@@ -1,0 +1,126 @@
+// What a per-entity system's rows change through its World is changed after
+// them from a log. Where the row knows which entity each write is of, the
+// tick's threads share the log's run out, each entity's changes in the rows'
+// order, and the schedule says that; a singleton's changes beside them keep
+// one order. Where the row can't know (an entity read from what's edited), or
+// the order of what's printed could show (code that asserts), the log's run is
+// one thread's, in the rows' order, and the schedule says what it said.
+
+component Unit
+{
+    Entity target;
+    Entity other;
+    int power;
+    float weight;
+}
+component Health
+{
+    int value = 100;
+    int hits;
+}
+component Armor { int value; }
+component Link
+{
+    Entity next;
+    int walked;
+}
+singleton Score { int total; }
+scene Main { }
+
+event(EarlySpawned) Setup(with Main)
+{
+    var a = Spawn(Health, Armor);
+    var b = Spawn(Health, Link { next = a });
+    Spawn(Unit { target = a, other = b, power = 3 });
+    Spawn(Unit { target = b, other = a, power = 1 });
+}
+
+void Hit(mut World world, Entity target, int amount)
+{
+    world.Edit<Health>(target, health) { health.value = health.value * 3 - amount; }
+}
+int Checked(int hits)
+{
+    Debug.Assert(hits >= 0);
+    return hits;
+}
+
+// An Edit of an entity the row names
+system Shoot(Unit unit, mut World world)
+{
+    mut var y = unit.weight;
+    for (var i = 0; i < 8; i++) y = Math.Sin(y) + Math.Cos(y);
+    world.Edit<Health>(unit.target, health) { health.value -= int(y); }
+}
+// A Set, and an Edit of two names with an Edit inside: every entity is the row's to name
+system Plate(Unit unit, mut World world)
+{
+    mut var y = unit.weight;
+    for (var i = 0; i < 8; i++) y = Math.Sin(y) + Math.Cos(y);
+    world.Set<Armor>(unit.other, Armor { value = unit.power + int(y) });
+    world.Edit<Health>(unit.target, health), world.Edit<Health>(unit.other, more)
+    {
+        health.hits += more.hits;
+        more.hits++;
+        world.Edit<Armor>(unit.target, armor) { armor.value += health.hits; }
+    }
+}
+// A write in a function it calls
+system Strike(Unit unit, mut World world)
+{
+    mut var y = unit.weight;
+    for (var i = 0; i < 8; i++) y = Math.Sin(y) + Math.Cos(y);
+    Hit(world, unit.target, int(y));
+}
+// With a singleton it adds to: the singleton's changes in the rows' order, beside each entity's
+system Count(Unit unit, mut Score score, mut World world)
+{
+    mut var y = unit.weight;
+    for (var i = 0; i < 8; i++) y = Math.Sin(y) + Math.Cos(y);
+    score.total += unit.power;
+    world.Edit<Health>(unit.target, health) { health.value -= int(y); }
+}
+// An Edit of an entity read from what the Edit around it edits: one thread's log, in the rows' order
+system Chase(Unit unit, mut World world)
+{
+    mut var y = unit.weight;
+    for (var i = 0; i < 8; i++) y = Math.Sin(y) + Math.Cos(y);
+    world.Edit<Link>(unit.other, link)
+    {
+        link.walked += int(y);
+        world.Edit<Health>(link.next, health) { health.hits += link.walked; }
+    }
+}
+// A block that calls a function that asserts: what a failing one prints comes in the order its calls run
+system Shout(Unit unit, mut World world)
+{
+    mut var y = unit.weight;
+    for (var i = 0; i < 8; i++) y = Math.Sin(y) + Math.Cos(y);
+    world.Edit<Health>(unit.target, health) { health.hits = Checked(health.hits) + int(y); }
+    Hit(world, unit.other, unit.power);
+}
+// What it reads of Health when the log runs is of entities the row names: theirs are the entry's entities too
+system Guard(Unit unit, mut World world)
+{
+    mut var y = unit.weight;
+    for (var i = 0; i < 8; i++) y = Math.Sin(y) + Math.Cos(y);
+    if (world.Get<Health>(unit.target).value > 0)
+    {
+        world.Edit<Health>(unit.target, health) { health.value -= world.Get<Health>(unit.other).hits + int(y); }
+    }
+}
+// A read of an entity read from what the Edit around it edits, of a component the system writes: one thread's log
+system Trail(Unit unit, mut World world)
+{
+    mut var y = unit.weight;
+    for (var i = 0; i < 8; i++) y = Math.Sin(y) + Math.Cos(y);
+    world.Edit<Link>(unit.other, link) { link.walked += world.Get<Health>(link.next).hits + int(y); }
+    world.Edit<Health>(unit.target, health) { health.hits++; }
+}
+// ...and of one nothing it reaches writes, which is the same whenever it's read: no order to keep
+system Weigh(Unit unit, mut World world)
+{
+    mut var y = unit.weight;
+    for (var i = 0; i < 8; i++) y = Math.Sin(y) + Math.Cos(y);
+    world.Edit<Link>(unit.other, link) { link.walked += world.Get<Armor>(link.next).value + int(y); }
+}

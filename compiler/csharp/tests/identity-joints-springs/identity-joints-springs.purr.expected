@@ -1,0 +1,608 @@
+settings
+{
+    title = "Unity's springs from code, run";
+    tickRate = 50;
+    maxPlayers = 1;
+}
+
+component Bob
+{
+    float stiffness;
+    float damper;
+    float minDistance;
+    float maxDistance;
+    float tolerance;
+    int ticks;
+    int found;
+    Entity spring;
+}
+
+[Tick]
+[FixedStep]
+system Bob_FixedUpdate(mut Bob bob, mut World world)
+{
+    bob.ticks += 1;
+    if (bob.ticks == 1)
+    {
+        mut var springMade = UnityJointMade { on = this };
+        springMade.stiffness = 50;
+        springMade.damper = 10;
+        bob.spring = UnityAddSpringJoint(world, springMade);
+        return;
+    }
+    if (!world.Has<Box3D.Joint>(bob.spring)) return;
+    if (world.Has<Box3D.Joint>(UnitySpringJointOn(world, this))) bob.found += 1;
+    bob.stiffness = world.Get<UnityJointSprung>(bob.spring).spring;
+    bob.damper = world.Get<UnityJointSprung>(bob.spring).damper;
+    bob.minDistance = world.Get<UnityJointSprung>(bob.spring).minDistance;
+    bob.maxDistance = world.Get<UnityJointSprung>(bob.spring).maxDistance;
+    bob.tolerance = world.Get<UnityJointSprung>(bob.spring).tolerance;
+    if (bob.ticks == 50) UnitySpringSetMaxDistance(world, bob.spring, 1);
+}
+
+scene Main { }
+
+event(EarlySpawned) Rules_Setup(with Main)
+{
+    Spawn(Swing, Box3D.Body { position = float3(0, 3, 0), mass = 1 }, Box3D.Box);
+    Spawn(Bob, Box3D.Body { position = float3(10, 5, 0), mass = 1 }, Box3D.Sphere { radius = 0.25 });
+    Spawn(Wild, Box3D.Body { position = float3(20, 5, 0), mass = 1 }, Box3D.Box);
+}
+
+component Swing
+{
+    float angle;
+    float stiffness;
+    float damper;
+    float target;
+    bool on;
+    bool accelerated;
+    int ticks;
+    Entity hinge;
+}
+
+[Tick]
+[FixedStep]
+system Swing_FixedUpdate(mut Swing swing, mut World world)
+{
+    swing.ticks += 1;
+    if (swing.ticks == 1)
+    {
+        mut var hingeMade = UnityJointMade { on = this };
+        hingeMade.axis = float3(0, 1, 0);
+        hingeMade.useSpring = true;
+        hingeMade.spring = UnityJointSpring { spring = 20, damper = 3, targetPosition = 45 };
+        swing.hinge = UnityAddHingeJoint(world, hingeMade);
+        return;
+    }
+    if (!world.Has<Box3D.Joint>(swing.hinge)) return;
+    swing.angle = UnityHingeAngle(world, swing.hinge);
+    swing.on = UnityHingeUseSpring(world, swing.hinge);
+    swing.accelerated = world.Get<UnityJointSprung>(swing.hinge).acceleration;
+    swing.stiffness = UnityHingeSpring(world, swing.hinge).spring;
+    swing.damper = UnityHingeSpring(world, swing.hinge).damper;
+    swing.target = UnityHingeSpring(world, swing.hinge).targetPosition;
+    if (swing.ticks == 60)
+    {
+        mut var spring = UnityHingeSpring(world, swing.hinge);
+        spring.targetPosition = -30;
+        spring.spring = 120;
+        spring.damper = 18;
+        UnityHingeSetSpring(world, swing.hinge, spring);
+        UnityHingeSetUseAcceleration(world, swing.hinge, true);
+    }
+    if (swing.ticks == 90) UnityHingeSetUseSpring(world, swing.hinge, false);
+}
+
+component Wild
+{
+    float zero;
+    int ticks;
+    int there;
+    Entity hinge;
+    Entity spring;
+}
+
+[Tick]
+[FixedStep]
+system Wild_FixedUpdate(mut Wild wild, mut World world, with Box3D.Body)
+{
+    wild.ticks += 1;
+    float nan = wild.zero / wild.zero;
+    float infinite = 1 / wild.zero;
+    if (wild.ticks == 1)
+    {
+        mut var hingeMade = UnityJointMade { on = this };
+        hingeMade.useSpring = true;
+        hingeMade.spring = UnityJointSpring { spring = nan, damper = infinite, targetPosition = nan };
+        wild.hinge = UnityAddHingeJoint(world, hingeMade);
+        mut var springMade = UnityJointMade { on = this };
+        springMade.connectedBody = this;
+        springMade.stiffness = -5;
+        springMade.damper = nan;
+        springMade.maxDistance = infinite;
+        springMade.tolerance = -1;
+        wild.spring = UnityAddSpringJoint(world, springMade);
+        return;
+    }
+    if (!world.Has<Box3D.Joint>(wild.hinge) || !world.Has<Box3D.Joint>(wild.spring)) return;
+    wild.there += 1;
+    if (wild.ticks == 5)
+    {
+        UnityHingeSetSpring(world, wild.hinge, UnityJointSpring { spring = infinite, damper = nan, targetPosition = -infinite });
+        UnitySpringSetSpring(world, wild.spring, infinite);
+        UnitySpringSetMinDistance(world, wild.spring, nan);
+        UnitySpringSetMaxDistance(world, wild.spring, -infinite);
+        UnitySpringSetTolerance(world, wild.spring, nan);
+    }
+    if (wild.ticks == 10)
+    {
+        UnityHingeSetSpring(world, wild.hinge, UnityJointSpring { spring = 3E+38, damper = 3E+38, targetPosition = 1E+30 });
+        UnitySpringSetSpring(world, wild.spring, 3E+38);
+        UnitySpringSetDamper(world, wild.spring, 3E+38);
+    }
+}
+
+// Unity's AddComponent<HingeJoint>(): made at the end of the tick, turning about its axis from where it is
+// (and springing, where its spring is on: UnityJointSprungSet).
+// None where the object has no body (Unity's would give it a Rigidbody)
+Entity UnityAddHingeJoint(World world, UnityJointMade made)
+{
+    if (!world.Has<Box3D.Body>(made.on))
+    {
+        return default;
+    }
+    float low = UnityJointAngle(made.limits.min);
+    float high = UnityJointAngle(made.limits.max);
+    var held = UnityJointMadeHold(world, made, UnityJointTurn(UnityJointVector(made.axis), float3(0)), out float3 place);
+    var joint = Spawn(Box3D.Body { type = Box3D.BodyType.Static, position = place }, Box3D.RevoluteJoint { enableLimit = made.useLimits, lowerAngle = Math.Min(low, high), upperAngle = Math.Max(low, high), enableMotor = made.useMotor, motorSpeed = UnityJointSpeed(made.motor.targetVelocity, 0), maxMotorTorque = UnityJointForce(made.motor.force, 0), targetAngle = UnityJointAngle(made.spring.targetPosition) });
+    var sprung = UnityJointSprung { use = made.useSpring, spring = UnityJointKept(made.spring.spring, 0), damper = UnityJointKept(made.spring.damper, 0), targetPosition = UnityJointKept(made.spring.targetPosition, 0), acceleration = made.useAcceleration };
+    joint.Add(sprung);
+    joint.Add(UnityJointPulls(sprung));
+    UnityJointMadeEnd(joint, made, held);
+    return joint;
+}
+
+// Unity's AddComponent<SpringJoint>(): made at the end of the tick, pulling its object to its connected body
+// or the world where the two are further apart than Max Distance and its Tolerance. None where the object
+// has no body (Unity's would give it a Rigidbody)
+Entity UnityAddSpringJoint(World world, UnityJointMade made)
+{
+    if (!world.Has<Box3D.Body>(made.on))
+    {
+        return default;
+    }
+    var held = UnityJointMadeHold(world, made, quaternion.identity, out float3 place);
+    var sprung = UnityJointSprung { use = true, spring = UnityJointKept(made.stiffness, 10), damper = UnityJointKept(made.damper, 0.2), minDistance = UnityJointKept(made.minDistance, 0), maxDistance = UnityJointKept(made.maxDistance, 0), tolerance = UnityJointKept(made.tolerance, 0.025) };
+    var joint = Spawn(Box3D.Body { type = Box3D.BodyType.Static, position = place }, Box3D.DistanceJoint { length = UnitySpringLength(sprung), upperSpringForce = UnitySpringUpper(sprung) }, UnityJointPulls(sprung), sprung);
+    UnityJointMadeEnd(joint, made, held);
+    return joint;
+}
+
+// A joint whose Connected Anchor is given, Unity's autoConfigureConnectedAnchor off (one its code turned off,
+// or made so): its anchor moved, it stays where it is on the connected body
+component UnityAnchorKept { }
+
+// Unity's HingeJoint.angle: how far its object has turned about its axis from where it was when the joint was
+// made (or connected, or turned), in degrees from -180 to 180
+float UnityHingeAngle(World world, Entity joint)
+{
+    var held = world.Get<Box3D.Joint>(joint);
+    quaternion turnA = Math.Mul(world.Get<Box3D.Body>(held.a).rotation, held.rotationA);
+    quaternion turnB = Math.Mul(world.Get<Box3D.Body>(held.b).rotation, held.rotationB);
+    return Box3D.TurnAbout(turnA, turnB, float3(0, 0, 1));
+}
+
+
+// Unity's HingeJoint.useAcceleration, set: its spring a stiffness of acceleration, or of force, from the
+// next step
+void UnityHingeSetUseAcceleration(mut World world, Entity joint, bool on)
+{
+    if (!world.Has<Box3D.RevoluteJoint>(joint))
+    {
+        return;
+    }
+    mut var sprung = world.Get<UnityJointSprung>(joint);
+    sprung.acceleration = on;
+    UnityJointSprungSet(world, joint, sprung);
+}
+
+// Unity's HingeJoint.useSpring and spring, set: from the next step
+void UnityHingeSetUseSpring(mut World world, Entity joint, bool on)
+{
+    if (!world.Has<Box3D.RevoluteJoint>(joint))
+    {
+        return;
+    }
+    mut var sprung = world.Get<UnityJointSprung>(joint);
+    sprung.use = on;
+    UnityJointSprungSet(world, joint, sprung);
+}
+
+void UnityHingeSetSpring(mut World world, Entity joint, UnityJointSpring spring)
+{
+    if (!world.Has<Box3D.RevoluteJoint>(joint))
+    {
+        return;
+    }
+    mut var sprung = world.Get<UnityJointSprung>(joint);
+    if (!world.Has<UnityJointSprung>(joint))
+    {
+        sprung.use = world.Has<Box3D.JointDrive>(joint);
+    }
+    sprung.spring = UnityJointKept(spring.spring, sprung.spring);
+    sprung.damper = UnityJointKept(spring.damper, sprung.damper);
+    sprung.targetPosition = UnityJointKept(spring.targetPosition, sprung.targetPosition);
+    UnityJointSprungSet(world, joint, sprung);
+}
+
+
+// Unity's HingeJoint.useSpring and spring, read: as the code or the scene set them
+bool UnityHingeUseSpring(World world, Entity joint)
+{
+    return world.Has<UnityJointSprung>(joint) ? world.Get<UnityJointSprung>(joint).use : world.Has<Box3D.JointDrive>(joint);
+}
+
+UnityJointSpring UnityHingeSpring(World world, Entity joint)
+{
+    var sprung = world.Get<UnityJointSprung>(joint);
+    return UnityJointSpring { spring = sprung.spring, damper = sprung.damper, targetPosition = sprung.targetPosition };
+}
+
+// Degrees of a hinge's limit or a twist's, in the radians Box3D holds: none past 178.2 either way, as purr
+// unity holds a scene's, and NaN none
+float UnityJointAngle(float degrees)
+{
+    float held = Math.Abs(degrees) <= 178.2 ? degrees : degrees > 0 ? 178.2 : degrees < 0 ? -178.2 : 0;
+    return Math.Radians(held);
+}
+
+// The package's drive beside a joint, set: now where it has one, as purr unity gives each joint whose
+// spring or drive the code reaches, and at the end of the tick where it hasn't
+void UnityJointDriveSet(mut World world, Entity joint, Box3D.JointDrive drive)
+{
+    if (world.Has<Box3D.JointDrive>(joint))
+    {
+        world.Set<Box3D.JointDrive>(joint, drive);
+        return;
+    }
+    joint.Add(drive);
+}
+
+// A stiffness, a damper or a most force as the drive takes one: none below 0 or for a number that isn't
+// one, and 1e12 at the most
+float UnityJointPull(float x)
+{
+    return x > 0 ? Math.Min(x, 1e12) : 0;
+}
+
+// A motor's force: none below 0, NaN keeps `had`, the force it had, and an infinity or one past 1e12 is
+// 1e12, the most the package's joints take
+float UnityJointForce(float force, float had)
+{
+    return force >= 0 ? Math.Min(force, 1e12) : force < 0 ? 0 : had;
+}
+
+// A number of a joint's spring given from code, as Unity's joint keeps one: NaN keeps `had`, the number it
+// had, and an infinity is the largest float either way (a spring that stiff is as stiff as Box3D's gets)
+float UnityJointKept(float x, float had)
+{
+    return Math.Abs(x) <= 3.4028235E+38 ? x : x > 0 ? 3.4028235E+38 : x < 0 ? -3.4028235E+38 : had;
+}
+
+// Unity's JointLimits, a hinge's: degrees each way. Bounciness, its velocity and the contact distance are
+// kept and do nothing: the simulation's limits are hard
+struct UnityJointLimits
+{
+    float min;
+    float max;
+    float bounciness;
+    float bounceMinVelocity;
+    float contactDistance;
+}
+
+// A joint AddComponent makes: Unity's defaults (but its anchor at the object's place, where Unity's is at
+// the top of its mesh's bounds), and what the lines right after it set (its spring's too, a hinge's or a
+// SpringJoint's: the game's code reaches a spring)
+struct UnityJointMade
+{
+    Entity on;
+    Entity connectedBody;
+    float3 anchor;
+    float3 connectedAnchor;
+    bool autoConfigureConnectedAnchor = true;
+    float3 axis = float3(1, 0, 0);
+    float3 swingAxis = float3(0, 1, 0);
+    float breakForce = 3.4028235E+38;
+    float breakTorque = 3.4028235E+38;
+    bool enableCollision;
+    bool useLimits;
+    UnityJointLimits limits;
+    bool useMotor;
+    UnityJointMotor motor;
+    float lowTwist = -20;
+    float highTwist = 70;
+    float swing = 40;
+    bool useSpring;
+    UnityJointSpring spring;
+    bool useAcceleration;
+    float stiffness = 10; // A SpringJoint's spring
+    float damper = 0.2;
+    float minDistance;
+    float maxDistance;
+    float tolerance = 0.025;
+}
+
+// A made joint's entity, spawned: its Box3D joint (to its own static body, for the world), and under its
+// object, as purr unity puts a scene's
+void UnityJointMadeEnd(Entity joint, UnityJointMade made, Box3D.Joint held)
+{
+    mut var hold = held;
+    if (hold.a == default)
+    {
+        hold.a = joint;
+    }
+    joint.Add(hold);
+    if (!made.autoConfigureConnectedAnchor)
+    {
+        joint.Add(UnityAnchorKept);
+    }
+    joint.SetParent(made.on, false);
+}
+
+// The Box3D joint a made one holds its object's body by (`b`), its frame turned by `turn` on it, and where
+// the static body of its own goes: to its connected body (`a`), or to none (`a` none, for the world: the
+// static body, which the maker puts where its anchor is, or where a given Connected Anchor is). A connected
+// body that's the object's own, or that has no body, is none, as Unity has it
+Box3D.Joint UnityJointMadeHold(World world, UnityJointMade made, quaternion turn, out float3 at)
+{
+    var bodyB = world.Get<Box3D.Body>(made.on);
+    float3 point = UnityJointPoint(world, made.on, UnityJointVector(made.anchor));
+    quaternion turned = Math.Mul(bodyB.rotation, turn);
+    float3 given = UnityJointVector(made.connectedAnchor);
+    at = point;
+    if (made.connectedBody == made.on || !world.Has<Box3D.Body>(made.connectedBody))
+    {
+        if (!made.autoConfigureConnectedAnchor)
+        {
+            at = given;
+        }
+        return Box3D.Joint { b = made.on, anchorB = Box3D.PointOn(bodyB, point), rotationA = turned, rotationB = turn, collideConnected = made.enableCollision };
+    }
+    var bodyA = world.Get<Box3D.Body>(made.connectedBody);
+    float3 held = made.autoConfigureConnectedAnchor ? point : UnityJointPoint(world, made.connectedBody, given);
+    return Box3D.Joint { a = made.connectedBody, b = made.on, anchorA = Box3D.PointOn(bodyA, held), anchorB = Box3D.PointOn(bodyB, point), rotationA = Math.Mul(Math.Inverse(bodyA.rotation), turned), rotationB = turn, collideConnected = made.enableCollision };
+}
+
+// Unity's JointMotor, a hinge's: the speed it drives to, in degrees a second, by a torque up to `force`. Free
+// Spin is kept and does nothing: the simulation's motor brakes as well as drives
+struct UnityJointMotor
+{
+    float targetVelocity;
+    float force;
+    bool freeSpin;
+}
+
+// A number given a joint, as the simulation's joints hold one: NaN and an infinity are none (0), which Box3D
+// would refuse, and the package take the joint away for
+float UnityJointNumber(float x)
+{
+    return Math.Abs(x) <= 3.4028235E+38 ? x : 0;
+}
+
+// A point of an object's space in the world, and back: by its body's place and turn, where PhysX holds a
+// joint (as purr unity's joint_point has a scene's), and its object's scale, which an anchor is scaled by
+float3 UnityJointPoint(World world, Entity of, float3 local)
+{
+    var body = world.Get<Box3D.Body>(of);
+    return body.position + Math.Rotate(body.rotation, local * UnityJointScale(world, of));
+}
+
+float3 UnityJointLocal(World world, Entity of, float3 point)
+{
+    float3 scale = UnityJointScale(world, of);
+    float3 at = Box3D.PointOn(world.Get<Box3D.Body>(of), point);
+    return float3(scale.x > 0 ? at.x / scale.x : 0, scale.y > 0 ? at.y / scale.y : 0, scale.z > 0 ? at.z / scale.z : 0);
+}
+
+// An object's scale in the world: its Transform's, through those above it (none for an entity with none)
+float3 UnityJointScale(World world, Entity of)
+{
+    float4x4 m = world.LocalToWorld(of);
+    return float3(Math.Length(m.c0.xyz), Math.Length(m.c1.xyz), Math.Length(m.c2.xyz));
+}
+
+// A motor's speed, degrees a second, in the radians a second Box3D's motor turns at: NaN keeps `had`, the
+// speed it had (radians), and past 1e12 either way, the most the package's joints take, 1e12
+float UnityJointSpeed(float degrees, float had)
+{
+    float radians = Math.Radians(degrees);
+    return Math.Abs(radians) <= 1e12 ? radians : radians > 0 ? 1e12 : radians < 0 ? -1e12 : had;
+}
+
+// Unity's JointSpring, a hinge's: newton meters a radian it pulls toward its target, in degrees, and its
+// damper
+struct UnityJointSpring
+{
+    float spring;
+    float damper;
+    float targetPosition;
+}
+
+// Unity's spring of a joint, as Unity has it: a hinge's (HingeJoint.useSpring, spring and useAcceleration) or a
+// SpringJoint's.
+// purr unity gives every hinge and SpringJoint one where the code reaches a spring (the facts'
+// "jointsSprung"), and AddComponent each it makes, for what the code reads back; the package's drive
+// beside the joint (Box3D.JointDrive) is what pulls, and is set with it (UnityJointSprungSet)
+component UnityJointSprung
+{
+    bool use; // A hinge's useSpring
+    float spring; // Newton meters a radian (a hinge's), newtons a meter (a SpringJoint's)
+    float damper;
+    float targetPosition; // A hinge's, degrees
+    float minDistance; // A SpringJoint's, meters
+    float maxDistance;
+    float tolerance;
+    bool acceleration; // A hinge's useAcceleration: its spring a stiffness of acceleration, whatever the bodies weigh
+}
+
+// How a joint's spring pulls: Unity's stiffness and damper as they are. None where a hinge's is off
+Box3D.JointDrive UnityJointPulls(UnityJointSprung sprung)
+{
+    if (!sprung.use)
+    {
+        return Box3D.JointDrive { };
+    }
+    return Box3D.JointDrive { stiffness = UnityJointPull(sprung.spring), damping = UnityJointPull(sprung.damper), acceleration = sprung.acceleration };
+}
+
+// How long a SpringJoint's distance joint is: Max Distance and its Tolerance, where PhysX's starts to pull,
+// no shorter than the least the package takes and no longer than the most, 1e12
+float UnitySpringLength(UnityJointSprung sprung)
+{
+    return Math.Min(Math.Max(Math.Max(UnityJointNumber(sprung.maxDistance), 0) + Math.Max(UnityJointNumber(sprung.tolerance), 0), 0.005), 1e12);
+}
+
+// ...and the most it pushes: nothing, where it only pulls (under Min Distance less its Tolerance, PhysX's
+// pushes, which the simulation's doesn't), as purr unity makes a scene's
+float UnitySpringUpper(UnityJointSprung sprung)
+{
+    float tolerance = Math.Max(UnityJointNumber(sprung.tolerance), 0);
+    float high = Math.Max(UnityJointNumber(sprung.maxDistance), 0) + tolerance;
+    float low = Math.Max(UnityJointNumber(sprung.minDistance), 0) - tolerance;
+    return low < high ? 0 : 1e12;
+}
+
+// A joint's spring as Unity has it, set, and what of it the joint itself has: how it pulls, a hinge's
+// target and how long a SpringJoint is. The numbers now where it has them, and at the end of the tick
+// where it hasn't (a scene's hinge where no code reached a spring when the game was built)
+void UnityJointSprungSet(mut World world, Entity joint, UnityJointSprung sprung)
+{
+    if (world.Has<UnityJointSprung>(joint))
+    {
+        world.Set<UnityJointSprung>(joint, sprung);
+    }
+    else
+    {
+        joint.Add(sprung);
+    }
+    UnityJointDriveSet(world, joint, UnityJointPulls(sprung));
+    if (world.Has<Box3D.RevoluteJoint>(joint))
+    {
+        world.Edit<Box3D.RevoluteJoint>(joint, hinge)
+        {
+            hinge.targetAngle = UnityJointAngle(sprung.targetPosition);
+        }
+    }
+    else if (world.Has<Box3D.DistanceJoint>(joint))
+    {
+        world.Edit<Box3D.DistanceJoint>(joint, spring)
+        {
+            spring.length = UnitySpringLength(sprung);
+            spring.upperSpringForce = UnitySpringUpper(sprung);
+        }
+    }
+}
+
+// Unity's joint axes in the object's space, as the turn of Box3D's frame on its body (purr unity's joint_axes
+// and joint_turn_of): x the axis, y the secondary made square to it (none, or one along the axis: whichever
+// of the object's y and z is further from the axis), z the two's cross product. Box3D's x, y and z are
+// Unity's y, z and x, as its revolute and spherical joints turn about their frame's z
+quaternion UnityJointTurn(float3 axis, float3 secondary)
+{
+    mut float3 x = axis;
+    if (!(Math.Dot(x, x) > 1e-18 && Math.Dot(x, x) < 1e30))
+    {
+        x = float3(1, 0, 0);
+    }
+    x = Math.Normalize(x);
+    mut float3 y = secondary - Math.Dot(secondary, x) * x;
+    if (!(Math.Dot(y, y) > 1e-12 && Math.Dot(y, y) < 1e30))
+    {
+        float3 s = Math.Abs(x.y) < 0.9 ? float3(0, 1, 0) : float3(0, 0, 1);
+        y = s - Math.Dot(s, x) * x;
+    }
+    y = Math.Normalize(y);
+    return quaternion.LookRotation(x, Math.Cross(x, y));
+}
+
+float3 UnityJointVector(float3 v)
+{
+    return float3(UnityJointNumber(v.x), UnityJointNumber(v.y), UnityJointNumber(v.z));
+}
+
+// The first SpringJoint of an object, Unity's GetComponent<SpringJoint>(): the first entity under its that holds it by
+// Box3D.DistanceJoint (as purr unity bakes a scene's, and AddComponent makes the code's), or none
+Entity UnitySpringJointOn(World world, Entity on)
+{
+    mut var child = world.FirstChild(on);
+    while (child != default)
+    {
+        if (world.Has<Box3D.DistanceJoint>(child) && world.Get<Box3D.Joint>(child).b == on)
+        {
+            return child;
+        }
+        child = world.NextSibling(child);
+    }
+    return default;
+}
+
+// Unity's SpringJoint.damper, set: from the next step
+void UnitySpringSetDamper(mut World world, Entity joint, float value)
+{
+    if (!world.Has<Box3D.DistanceJoint>(joint))
+    {
+        return;
+    }
+    mut var sprung = world.Get<UnityJointSprung>(joint);
+    sprung.damper = UnityJointKept(value, sprung.damper);
+    UnityJointSprungSet(world, joint, sprung);
+}
+
+// Unity's SpringJoint.maxDistance, set: from the next step
+void UnitySpringSetMaxDistance(mut World world, Entity joint, float value)
+{
+    if (!world.Has<Box3D.DistanceJoint>(joint))
+    {
+        return;
+    }
+    mut var sprung = world.Get<UnityJointSprung>(joint);
+    sprung.maxDistance = UnityJointKept(value, sprung.maxDistance);
+    UnityJointSprungSet(world, joint, sprung);
+}
+
+// Unity's SpringJoint.minDistance, set: from the next step
+void UnitySpringSetMinDistance(mut World world, Entity joint, float value)
+{
+    if (!world.Has<Box3D.DistanceJoint>(joint))
+    {
+        return;
+    }
+    mut var sprung = world.Get<UnityJointSprung>(joint);
+    sprung.minDistance = UnityJointKept(value, sprung.minDistance);
+    UnityJointSprungSet(world, joint, sprung);
+}
+
+// Unity's SpringJoint.spring, set: from the next step
+void UnitySpringSetSpring(mut World world, Entity joint, float value)
+{
+    if (!world.Has<Box3D.DistanceJoint>(joint))
+    {
+        return;
+    }
+    mut var sprung = world.Get<UnityJointSprung>(joint);
+    sprung.spring = UnityJointKept(value, sprung.spring);
+    UnityJointSprungSet(world, joint, sprung);
+}
+
+// Unity's SpringJoint.tolerance, set: from the next step
+void UnitySpringSetTolerance(mut World world, Entity joint, float value)
+{
+    if (!world.Has<Box3D.DistanceJoint>(joint))
+    {
+        return;
+    }
+    mut var sprung = world.Get<UnityJointSprung>(joint);
+    sprung.tolerance = UnityJointKept(value, sprung.tolerance);
+    UnityJointSprungSet(world, joint, sprung);
+}

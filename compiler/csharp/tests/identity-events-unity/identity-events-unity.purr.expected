@@ -1,0 +1,284 @@
+settings
+{
+    title = "Listeners";
+    tickRate = 30;
+    maxPlayers = 1;
+}
+
+component Chaser
+{
+    int died;
+}
+
+event(Spawned) Chaser_OnSpawned(mut Health health, World world, with Chaser)
+{
+    Health_onDeath_subscribe(health.onDeath, world, this, 1);
+}
+
+scene Main { }
+
+event(EarlySpawned) Game_Setup(with Main)
+{
+    var health = Spawn(Health, Chaser, Transform);
+    Spawn(Keeper { watched = health });
+}
+
+component Health
+{
+    int hp = 2;
+    int seenAfter;
+    // The methods the simulation's code subscribed to `onDeath`, in the order it did
+    List<PurrHeard> onDeath;
+    // The methods the simulation's code subscribed to `onHit`, in the order it did
+    List<PurrHeard_Health_onHit> onHit;
+    // The methods the simulation's code subscribed to `onChanged`, in the order it did
+    List<PurrHeard> onChanged;
+}
+
+[Tick]
+system Health_Update(mut Health health, mut World world, mut KeeperStatics keeperStatics)
+{
+    if (health.hp <= 0) return;
+    health.hp -= 1;
+    Send(PurrShown_Game_int { self = this, line = 397902007, a0 = health.hp });
+    Health_onHit_raise(health.onHit, world, keeperStatics, health.hp);
+    Health_onChanged_raise(health.onChanged, world, health.hp, 2);
+    if (health.hp == 0)
+    {
+        Send(PurrShown_Game { self = this, line = 247929499 });
+        Health_onDeath_raise(health.onDeath, world, keeperStatics);
+        health.seenAfter = keeperStatics.order;
+    }
+}
+
+component Keeper
+{
+    Entity<Health> watched;
+    int last = -1;
+    int counted;
+    int bonusTotal;
+    int changed;
+}
+
+event(Spawned) Keeper_OnSpawned(Keeper keeper, mut World world)
+{
+    world.Edit<Health>(keeper.watched, watched)
+    {
+        Health_onHit_subscribe(watched.onHit, world, PurrHeard_Health_onHit { who = this, which = 1 });
+        Health_onHit_subscribe(watched.onHit, world, PurrHeard_Health_onHit { who = this, which = 1 });
+        Health_onHit_subscribe(watched.onHit, world, PurrHeard_Health_onHit { who = this, which = 2 });
+    }
+    int bonus = 7;
+    world.Edit<Health>(keeper.watched, watched)
+    {
+        Health_onHit_subscribe(watched.onHit, world, PurrHeard_Health_onHit { who = this, which = 3, bonus3 = bonus });
+    }
+    world.Edit<Health>(keeper.watched, watched)
+    {
+        PurrUnlisten_Health_onHit(watched.onHit, this, 1);
+        Health_onHit_subscribe(watched.onHit, world, PurrHeard_Health_onHit { who = this, which = 1 });
+        Health_onChanged_subscribe(watched.onChanged, world, this, 1);
+        Health_onDeath_subscribe(watched.onDeath, world, this, 2);
+    }
+    world.Edit<Health>(keeper.watched, watched)
+    {
+        Health_onDeath_subscribe(watched.onDeath, world, this, 3);
+    }
+}
+
+// `Health.onHit` raised: each method subscribed to it by the simulation's code, in the order they were subscribed
+void Health_onHit_raise(List<PurrHeard_Health_onHit> subscribed, mut World world, mut KeeperStatics keeperStatics, int value0)
+{
+    foreach (var heard in subscribed)
+    {
+        switch (heard.which)
+        {
+            case 1:
+                world.Edit<Keeper>(Entity<Keeper>(heard.who), keeper)
+                {
+                    Keeper_Hit(keeper, keeperStatics, value0);
+                }
+                break;
+            case 2:
+                world.Edit<Keeper>(Entity<Keeper>(heard.who), keeper)
+                {
+                    Keeper_Count(keeper, keeperStatics, value0);
+                }
+                break;
+            case 3:
+                world.Edit<Keeper>(Entity<Keeper>(heard.who), keeper)
+                {
+                    Keeper_OnSpawned_heard1(keeper, heard.bonus3, value0);
+                }
+                break;
+        }
+    }
+}
+
+void Keeper_Hit(mut Keeper keeper, mut KeeperStatics keeperStatics, int left)
+{
+    keeper.last = left;
+    keeperStatics.order = keeperStatics.order * 10 + 2;
+}
+
+void Keeper_Count(mut Keeper keeper, mut KeeperStatics keeperStatics, int left)
+{
+    keeper.counted += 1;
+    keeperStatics.order = keeperStatics.order * 10 + 4;
+}
+
+// The lambda `left => bonusTotal += bonus` in `Keeper.OnSpawned`, subscribed to `Health.onHit`: a method of its class's, which a raise calls
+void Keeper_OnSpawned_heard1(mut Keeper keeper, int bonus, int left)
+{
+    keeper.bonusTotal += bonus;
+}
+
+// `Health.onChanged` raised: each method subscribed to it by the simulation's code, in the order they were subscribed
+void Health_onChanged_raise(List<PurrHeard> subscribed, mut World world, int value0, int value1)
+{
+    foreach (var heard in subscribed)
+    {
+        world.Edit<Keeper>(Entity<Keeper>(heard.who), keeper)
+        {
+            Keeper_Changed(keeper, value0, value1);
+        }
+    }
+}
+
+void Keeper_Changed(mut Keeper keeper, int now, int most)
+{
+    keeper.changed = keeper.changed * 100 + now * 10 + most;
+}
+
+// `Health.onDeath` raised: each method subscribed to it by the simulation's code, in the order they were subscribed
+void Health_onDeath_raise(List<PurrHeard> subscribed, mut World world, mut KeeperStatics keeperStatics)
+{
+    foreach (var heard in subscribed)
+    {
+        switch (heard.which)
+        {
+            case 1:
+                world.Edit<Transform>(Entity<Chaser>(heard.who), transform), world.Edit<Chaser>(Entity<Chaser>(heard.who), chaser)
+                {
+                    Chaser_OnDied(transform, chaser, keeperStatics);
+                }
+                break;
+            case 2:
+                if (world.Has<Keeper>(heard.who)) Keeper_GameOver(world.Get<Keeper>(Entity<Keeper>(heard.who)), world, keeperStatics);
+                break;
+            case 3:
+                if (world.Has<Keeper>(heard.who)) Keeper_OnSpawned_heard2(keeperStatics);
+                break;
+        }
+    }
+}
+
+void Chaser_OnDied(mut Transform transform, mut Chaser chaser, mut KeeperStatics keeperStatics)
+{
+    chaser.died += 1;
+    keeperStatics.order = keeperStatics.order * 10 + 1;
+    transform.position += float3(0, 1, 0);
+}
+
+void Keeper_GameOver(Keeper keeper, mut World world, mut KeeperStatics keeperStatics)
+{
+    keeperStatics.order = keeperStatics.order * 10 + 5;
+    world.Edit<Health>(keeper.watched, watched)
+    {
+        watched.onHit.Clear();
+    }
+}
+
+// The lambda `() => order = order * 10 + 3` in `Keeper.OnSpawned`, subscribed to `Health.onDeath`: a method of its class's, which a raise calls
+void Keeper_OnSpawned_heard2(mut KeeperStatics keeperStatics)
+{
+    keeperStatics.order = keeperStatics.order * 10 + 3;
+}
+
+// `onDeath.AddListener(...)` in the simulation's code: the method at the end of `Health.onDeath`'s list, after the subscriptions of objects that are gone are taken off
+void Health_onDeath_subscribe(mut List<PurrHeard> subscribed, World world, Entity who, int which)
+{
+    for (mut int i = subscribed.count - 1; i >= 0; i--)
+    {
+        var heard = subscribed[i];
+        switch (heard.which)
+        {
+            case 1:
+                if (!world.Has<Chaser>(Entity<Chaser>(heard.who))) subscribed.RemoveAt(i);
+                break;
+            case 2:
+            case 3:
+                if (!world.Has<Keeper>(Entity<Keeper>(heard.who))) subscribed.RemoveAt(i);
+                break;
+        }
+    }
+    subscribed.Add(PurrHeard { who = who, which = which });
+}
+
+// `onHit.AddListener(...)` in the simulation's code: the method at the end of `Health.onHit`'s list, after the subscriptions of objects that are gone are taken off
+void Health_onHit_subscribe(mut List<PurrHeard_Health_onHit> subscribed, World world, PurrHeard_Health_onHit added)
+{
+    for (mut int i = subscribed.count - 1; i >= 0; i--)
+    {
+        var heard = subscribed[i];
+        if (!world.Has<Keeper>(Entity<Keeper>(heard.who))) subscribed.RemoveAt(i);
+    }
+    subscribed.Add(added);
+}
+
+// `onChanged.AddListener(...)` in the simulation's code: the method at the end of `Health.onChanged`'s list, after the subscriptions of objects that are gone are taken off
+void Health_onChanged_subscribe(mut List<PurrHeard> subscribed, World world, Entity who, int which)
+{
+    for (mut int i = subscribed.count - 1; i >= 0; i--)
+    {
+        var heard = subscribed[i];
+        if (!world.Has<Keeper>(Entity<Keeper>(heard.who))) subscribed.RemoveAt(i);
+    }
+    subscribed.Add(PurrHeard { who = who, which = which });
+}
+
+// The statics of `Keeper` that the simulation's code reads or writes: one value each for the match
+singleton KeeperStatics
+{
+    int order;
+}
+
+// Unity's RemoveListener of a method listening to a UnityEvent: every subscription of that method for that entity goes
+void PurrUnlisten_Health_onHit(mut List<PurrHeard_Health_onHit> heard, Entity who, int which)
+{
+    for (mut int i = heard.count - 1; i >= 0; i--)
+    {
+        if (heard[i].who == who && heard[i].which == which)
+            heard.RemoveAt(i);
+    }
+}
+
+[Shown]
+event PurrShown_Game
+{
+    Entity self;
+    int line;
+}
+
+[Shown]
+event PurrShown_Game_int
+{
+    Entity self;
+    int line;
+    int a0;
+}
+
+// A method subscribed to a C# event by the simulation's code: the entity it runs for, and which method it is
+struct PurrHeard
+{
+    Entity who;
+    int which;
+}
+
+// A method subscribed to `Health.onHit` by the simulation's code: the entity it runs for, which method it is, and what a lambda subscribed takes with it
+struct PurrHeard_Health_onHit
+{
+    Entity who;
+    int which;
+    int bonus3;
+}

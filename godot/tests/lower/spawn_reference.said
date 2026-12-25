@@ -1,0 +1,4 @@
+boat.gd:14:9 can't store it in a field before or after `add_child` or `add_sibling`
+boat.gd:14:9 Simulated.find_all(Buoy)
+boat.gd:16:9 can't store it in a field before or after `add_child` or `add_sibling`
+boat.gd:16:9 Simulated.find_all(Buoy)

@@ -1,0 +1,5 @@
+// expect: 'Rename' is a command, so an event handler can't handle it
+// expect: send an event from the command, and handle that
+command(string name) Rename(PlayerID sender) { }
+event(Rename rename) Handle() { }
+scene Main { }

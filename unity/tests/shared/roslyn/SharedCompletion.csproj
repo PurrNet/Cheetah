@@ -1,0 +1,19 @@
+<Project>
+  <PropertyGroup>
+    <ArtifactsPath>$(MSBuildThisFileDirectory)../../../../build/shared-roslyn</ArtifactsPath>
+  </PropertyGroup>
+  <Import Project="Sdk.props" Sdk="Microsoft.NET.Sdk" />
+  <PropertyGroup>
+    <!-- Match the runtime of the SDK's own Roslyn, without downloading a second copy. -->
+    <TargetFramework>net$(NETCoreAppMaximumVersion)</TargetFramework>
+    <OutputType>Exe</OutputType>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <Format>$(MSBuildSDKsPath)/../DotnetTools/dotnet-format</Format>
+  </PropertyGroup>
+  <ItemGroup>
+    <Reference Include="$(Format)/Microsoft.CodeAnalysis*.dll;$(Format)/System.Composition*.dll;$(Format)/Humanizer.dll;$(Format)/Microsoft.DiaSymReader.dll" />
+  </ItemGroup>
+  <Import Project="Sdk.targets" Sdk="Microsoft.NET.Sdk" />
+</Project>

@@ -1,0 +1,75 @@
+// Written by @purrnet/vite from the game's simulated TypeScript. Don't edit it: it's written again
+// each time the TypeScript changes, and purr's errors in it are said at the TypeScript's lines.
+settings
+{
+    title = "behavior-trees-two";
+}
+
+scene Main { }
+
+/// Two trees of one class, both run each tick: each goes on from where it was, whatever the other does.
+component Sentry
+{
+    int steps;
+    int shouts;
+    bool startled;
+    BehaviorTrees.Mind purrTree_legs;
+    BehaviorTrees.Mind purrTree_voice;
+}
+
+event(EarlySpawned) Sentry_start(with Main)
+{
+    Spawn(Sentry, Transform);
+}
+
+[Tick]
+system Sentry_think(mut Sentry purrSelf, Time purrTime)
+{
+    Sentry_legs_Run(purrSelf, purrTime);
+    Sentry_voice_Run(purrSelf, purrTime);
+    if (purrSelf.startled)
+    {
+        purrSelf.startled = false;
+        purrSelf.purrTree_legs.Reset();
+    }
+}
+
+BehaviorTrees.Status Sentry_step(mut Sentry purrSelf)
+{
+    purrSelf.steps += 1;
+    return BehaviorTrees.Status.Success;
+}
+
+BehaviorTrees.Status Sentry_shout(mut Sentry purrSelf)
+{
+    purrSelf.shouts += 1;
+    return BehaviorTrees.Status.Success;
+}
+
+BehaviorTrees.Status Sentry_legs_Run(mut Sentry purrSelf, Time purrTime)
+{
+    tree (purrSelf.purrTree_legs, purrTime.tick)
+    {
+        Sequence
+        {
+            Wait (3);
+            Sentry_step(purrSelf);
+        }
+    }
+    return purrSelf.purrTree_legs.last;
+}
+
+BehaviorTrees.Status Sentry_voice_Run(mut Sentry purrSelf, Time purrTime)
+{
+    tree (purrSelf.purrTree_voice, purrTime.tick)
+    {
+        Selector
+        {
+            Cooldown (5)
+            {
+                Sentry_shout(purrSelf);
+            }
+        }
+    }
+    return purrSelf.purrTree_voice.last;
+}

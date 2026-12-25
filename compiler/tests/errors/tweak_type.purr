@@ -1,0 +1,3 @@
+// expect: a tweak must be a number, a bool, a vector, a Color or an enum, not string
+tweak string Title = "Hi";
+scene Main { }

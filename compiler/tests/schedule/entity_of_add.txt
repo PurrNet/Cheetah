@@ -1,0 +1,15 @@
+entity_of_add: 3 systems each tick, 1 stage deep; 3 can run alongside others.
+A system starts once everything it runs after is done.
+
+stage 1  Ignite  (per entity)
+         reads Squad
+         alongside Cool, Mend
+stage 1  Cool  (per entity)
+         writes Burning, Health
+         alongside Ignite, Mend
+stage 1  Mend  (per entity)
+         writes Health
+         alongside Ignite, Cool
+
+Event handlers, at the end of the tick, as their events are sent:
+         EarlySpawned: Setup

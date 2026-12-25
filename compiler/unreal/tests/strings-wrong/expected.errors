@@ -1,0 +1,123 @@
+Wrong.h:19:46: error: PUE0005: %f takes a number with a fraction, and this is int32
+   19 | 		FString Text = FString::Printf(TEXT("%f"), Count);
+      | 		                                           ^
+      = note: write %d
+Wrong.h:20:38: error: PUE0005: %d takes a whole number, and this is float
+   20 | 		Text = FString::Printf(TEXT("%d"), Speed);
+      | 		                                   ^
+      = note: write %f, as %.2f, or FMath::RoundToInt(...)
+Wrong.h:21:38: error: PUE0005: %d takes a whole number, and this is FString
+   21 | 		Text = FString::Printf(TEXT("%d"), *Name);
+      | 		                                   ^
+      = note: write %s
+Wrong.h:22:38: error: PUE0005: %s takes text, and this is int32
+   22 | 		Text = FString::Printf(TEXT("%s"), Count);
+      | 		                                   ^
+      = note: write %d for a whole number
+Wrong.h:23:38: error: PUE0005: %s takes text, and this is float
+   23 | 		Text = FString::Printf(TEXT("%s"), Speed);
+      | 		                                   ^
+      = note: write %f for a number with a fraction, as %.2f
+Wrong.h:24:38: error: PUE0005: %d takes a whole number, and this is ETone
+   24 | 		Text = FString::Printf(TEXT("%d"), Tone);
+      | 		                                   ^
+      = note: write static_cast<int32>(Mode), or %s and *UEnum::GetValueAsString(Mode) for its name
+Wrong.h:25:38: error: PUE0005: %c takes one character, and this is FString
+   25 | 		Text = FString::Printf(TEXT("%c"), *Name);
+      | 		                                   ^
+      = note: write %s for text
+Wrong.h:26:31: error: PUE0005: the match's text has no %*
+   26 | 		Text = FString::Printf(TEXT("%*d"), 5, Count);
+      | 		                            ^
+      = note: write how wide it is in the format, as %5d, or use Text.LeftPad(Width) and RightPad(Width)
+Wrong.h:27:31: error: PUE0005: the match's text has no %g
+   27 | 		Text = FString::Printf(TEXT("%g"), Speed);
+      | 		                            ^
+      = note: write %f, or its decimals, as %.2f. FString::SanitizeFloat(X) leaves out the 0s at its end
+Wrong.h:28:31: error: PUE0005: the match's text has no %p
+   28 | 		Text = FString::Printf(TEXT("%p"), this);
+      | 		                            ^
+      = note: where something is in memory is this machine's
+Wrong.h:29:31: error: PUE0005: the match's text has no %.99f
+   29 | 		Text = FString::Printf(TEXT("%.99f"), Speed);
+      | 		                            ^
+      = note: write 17 decimals at most
+Wrong.h:30:31: error: PUE0005: the format has more values than are given
+   30 | 		Text = FString::Printf(TEXT("%d %d"), Count);
+      | 		                            ^
+Wrong.h:31:45: error: PUE0005: the format has no % for this value
+   31 | 		Text = FString::Printf(TEXT("%d"), Count, Count);
+      | 		                                          ^
+Wrong.h:32:26: error: PUE0005: the format is written here, as TEXT("...")
+   32 | 		Text = FString::Printf(*Name);
+      | 		                       ^
+      = note: to write a text as it is: TEXT("%s"), *Text
+Wrong.h:36:7: error: PUE0005: a text isn't changed one character at a time in simulated code
+   36 | 		Name[0] = TEXT('a');
+      | 		    ^
+      = note: write it anew: Text = Text.Left(Index) + TEXT("x") + Text.Mid(Index + 1);
+Wrong.h:37:26: error: PUE0005: this is FString, and TCHAR goes here
+   37 | 		const TCHAR Two = TEXT("ab");
+      | 		                       ^
+      = note: write one character as TEXT('a'), or a text's first as Text[0]
+Wrong.h:38:21: error: PUE0005: a TCHAR is one character, and text is in double quotes: TEXT("ab")
+   38 | 		const TCHAR One = 'ab';
+      | 		                  ^
+Wrong.h:39:15: error: PUE0005: the match's text has no \a
+   39 | 		Name = TEXT("\a");
+      | 		            ^
+      = note: of what isn't written it has \n, \r and \t, and any letter by its number, as \u00e9
+Wrong.h:40:8: error: PUE0005: there's no FString + int32 in simulated code
+   40 | 		Name += Count;
+      | 		     ^
+      = note: write the number as text: FString::FromInt(...)
+Wrong.h:44:15: error: PUE0002: simulated code can't call FString::GetCharArray this way
+   44 | 		Name = Name.GetCharArray();
+      | 		            ^
+      = note: read a character as Text[Index], and go through them by for (const TCHAR C : Text)
+Wrong.h:45:22: error: PUE0002: simulated code can't call FString::Encode this way
+   45 | 		Name = Name.Mid(1).Encode();
+      | 		                   ^
+      = note: it has Len, IsEmpty, [Index], Contains, StartsWith, EndsWith, Find, FindChar, FindLastChar, Equals, Compare, MatchesWildcard, IsNumeric, ToBool, Left, Right, Mid, LeftChop, RightChop, ToUpper, ToLower, TrimStart, TrimEnd, TrimStartAndEnd, Replace, Reverse, LeftPad, RightPad, Split, ParseIntoArray, Append, AppendChar, AppendInt, Appendf, InsertAt, RemoveAt, RemoveFromStart, RemoveFromEnd, Empty and those that end in Inline, and the static Printf, FromInt, SanitizeFloat, FormatAsNumber, Join, Chr and ChrN
+Wrong.h:46:46: error: PUE0005: write ESearchCase::CaseSensitive or ESearchCase::IgnoreCase here
+   46 | 		const bool bHas = Name.Contains(TEXT("a"), Count);
+      | 		                                           ^
+Wrong.h:47:66: error: PUE0005: write ESearchDir::FromStart or ESearchDir::FromEnd here
+   47 | 		const int32 At = Name.Find(TEXT("a"), ESearchCase::IgnoreCase, Count);
+      | 		                                                               ^
+Wrong.h:48:40: error: PUE0005: write how many decimals it has at least here, 0 to 6
+   48 | 		Name = FString::SanitizeFloat(Speed, Count);
+      | 		                                     ^
+Wrong.h:49:24: error: PUE0005: FString::Join joins a TArray<FString>
+   49 | 		Name = FString::Join(Numbers, TEXT(","));
+      | 		                     ^
+Wrong.h:50:10: error: PUE0002: simulated code can't call FString::FromHexBlob this way
+   50 | 		Name = FString::FromHexBlob(nullptr, 0);
+      | 		       ^
+      = note: it has Len, IsEmpty, [Index], Contains, StartsWith, EndsWith, Find, FindChar, FindLastChar, Equals, Compare, MatchesWildcard, IsNumeric, ToBool, Left, Right, Mid, LeftChop, RightChop, ToUpper, ToLower, TrimStart, TrimEnd, TrimStartAndEnd, Replace, Reverse, LeftPad, RightPad, Split, ParseIntoArray, Append, AppendChar, AppendInt, Appendf, InsertAt, RemoveAt, RemoveFromStart, RemoveFromEnd, Empty and those that end in Inline, and the static Printf, FromInt, SanitizeFloat, FormatAsNumber, Join, Chr and ChrN
+Wrong.h:51:10: error: PUE0005: LexToString writes a number, a bool or text, and this is ETone
+   51 | 		Name = LexToString(Tone);
+      | 		       ^
+      = note: write UEnum::GetValueAsString(Mode)
+Wrong.h:52:17: error: PUE0005: LexFromString reads a number or a bool, and this is FString
+   52 | 		LexFromString(Name, TEXT("5"));
+      | 		              ^
+Wrong.h:54:10: error: PUE0002: simulated code can't call UKismetStringLibrary::ToUpper
+   54 | 		Name = UKismetStringLibrary::ToUpper(Name);
+      | 		       ^
+      = note: call FString's own, as Text.ToUpper(). Those Blueprint alone has are FindSubstring, Contains, ParseIntoArray, GetCharacterArrayFromString and TimeSecondsToString
+Wrong.h:55:11: error: PUE0002: simulated code can't call FChar::IsVowel
+   55 | 		Count = FChar::IsVowel(Name[0]);
+      | 		        ^
+      = note: it has IsDigit, IsAlpha, IsAlnum, IsUpper, IsLower, IsWhitespace, IsPunct, IsHexDigit, ToUpper, ToLower and ConvertCharDigitToInt
+Wrong.h:56:28: error: PUE0005: this is float, and int32 goes here
+   56 | 		Name.FindChar(TEXT('a'), Speed);
+      | 		                         ^
+Wrong.h:57:10: error: PUE0002: simulated code can't call FText::AsNumber
+   57 | 		Name = FText::AsNumber(Count).ToString();
+      | 		       ^
+      = note: FText writes in the machine's own language. Write FString::FormatAsNumber(Points), or FString::Printf(TEXT("%.2f"), Speed)
+Wrong.h:58:10: error: PUE0002: simulated code can't call FDateTime::Now
+   58 | 		Name = FDateTime::Now().ToString();
+      | 		       ^
+      = note: each machine's clock is its own. The match's is Match::Time(), in seconds, and Match::Tick()

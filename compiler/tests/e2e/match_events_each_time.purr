@@ -1,0 +1,52 @@
+// What [Each] costs beside the loop over a query a game would write by hand, for one that reads each entity and one that
+// changes it: match_events_each_time_test.c holds them to the same result, and prints their times when asked.
+
+scene Main;
+
+component Post { int number; int rung; int read; }
+component Other { int number; }
+
+singleton Log { int turn; int count; int made; int read; }
+
+event Ring { int by; }
+event Told { int by; }
+event RingByHand { int by; }
+event ToldByHand { int by; }
+
+// As many as the test asks for
+system Makes(mut Log log)
+{
+    while (log.made < log.count)
+    {
+        Spawn(Post { number = log.made });
+        Spawn(Other { number = log.made });
+        log.made++;
+    }
+}
+
+system Says(Log log)
+{
+    if (log.turn == 1) Send(Ring { by = 1 });
+    if (log.turn == 2) Send(Told { by = 1 });
+    if (log.turn == 3) Send(RingByHand { by = 1 });
+    if (log.turn == 4) Send(ToldByHand { by = 1 });
+}
+
+[Each] event(Ring ring) Rung(mut Post post) { post.rung += ring.by + post.number; }
+
+[Each] event(Told told) Heard(Post post, mut Log log) { log.read += told.by * post.number; }
+
+void RungOne(RingByHand ring, mut Post post) { post.rung += ring.by + post.number; }
+
+event(RingByHand ring) RungByHand(query (with Post) every, mut World world)
+{
+    foreach (var each in every)
+        world.Edit<Post>(each.entity, post) { RungOne(ring, post); }
+}
+
+void HeardOne(ToldByHand told, Post post, mut Log log) { log.read += told.by * post.number; }
+
+event(ToldByHand told) HeardByHand(query (Post post) every, mut Log log)
+{
+    foreach (var each in every) HeardOne(told, each.post, log);
+}

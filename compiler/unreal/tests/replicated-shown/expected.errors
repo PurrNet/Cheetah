@@ -1,0 +1,12 @@
+Networked.h:17:3: error: PUE0020: SetReplicates is Unreal's own replication, which carries nothing of a match
+   17 | 		SetReplicates(true);
+      | 		^
+      = note: take it off: every machine has the match by itself
+Networked.h:18:3: error: PUE0006: whether something meets the Actor is the match's, and BeginPlay is this machine's
+   18 | 		SetActorEnableCollision(false);
+      | 		^
+      = note: write SetActorEnableCollision(...) in an ON(Spawned) method
+Networked.h:20:51: error: PUE0006: whether something meets the Actor is the match's, and Tick is this machine's
+   20 | 	virtual void Tick(float DeltaSeconds) override { SetActorEnableCollision(Hp > 0); }
+      | 	                                                 ^
+      = note: write SetActorEnableCollision(...) in a SIMULATE or ON method, or in a COMMAND method this sends with SendCommand

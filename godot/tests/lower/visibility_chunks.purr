@@ -1,0 +1,116 @@
+// Generated from the project's simulated GDScript by Purr's Godot addon. Do not edit: edit the scripts.
+settings { title = "Test"; tickRate = 60; maxPlayers = 16; }
+scene Main { }
+component GodotSource { int node; } // Which node of the main scene an entity stands for
+component GodotScene { int scene; } // Which scene an entity code instantiated stands for
+
+component ChunkVault
+{
+}
+
+[Each]
+event(Chunks.ChunkLoading purrHeard) ChunkVault__fill(with ChunkVault, mut World world)
+{
+    Chunks.Chunk chunk = Chunks.ChunkOf(purrHeard.chunk);
+    Godot.VisSetComp_ChunkVault_Aud(world, this, Audience.None);
+    Godot.VisSetGroup(world, this, chunk.group);
+    VisibilityGroup group = Visibility.CreateGroup(Audience.All);
+    ChunkVault a = Godot.Scenes.ChunkVault(0, out var a__position, out var a__rotation);
+    mut VisibilityGroup a__group = default;
+    mut bool a__grouped = false;
+    a__group = group;
+    a__grouped = true;
+    if (chunk.at.x == 0)
+    {
+        a__group = chunk.group;
+        a__grouped = true;
+    }
+    var a__ent = Godot.Scenes.SpawnChunkVault(0, a__position, a__rotation, a, false, default);
+    if (a__grouped) a__ent.PatchVisibility(Visibility { group = a__group });
+    a__ent.SetParent(this, false);
+    ChunkVault b = Godot.Scenes.ChunkVault(0, out var b__position, out var b__rotation);
+    mut VisibilityGroup b__group = default;
+    mut bool b__grouped = false;
+    b__group = chunk.group;
+    b__grouped = true;
+    b__group = group;
+    b__grouped = true;
+    var b__ent = Godot.Scenes.SpawnChunkVault(0, b__position, b__rotation, b, false, default);
+    if (b__grouped) b__ent.PatchVisibility(Visibility { group = b__group });
+    b__ent.SetParent(this, false);
+    b__ent.PatchVisibility(Visibility { group = chunk.group });
+}
+
+event(EarlySpawned) FillMain(with Main)
+{
+}
+
+// The scenes code instantiates: each one's root as the scene has it, spawned where the code puts it
+namespace Godot.Scenes
+{
+    ChunkVault ChunkVault(int scene, out float3 position, out quaternion rotation)
+    {
+        if (scene == 0)
+        {
+            position = float3(0.0, 0.0, 0.0);
+            rotation = quaternion(0.0, 0.0, 0.0, 1.0);
+            return ChunkVault {  };
+        }
+        position = default;
+        rotation = quaternion.identity;
+        return ChunkVault { };
+    }
+    Entity SpawnChunkVault(int scene, float3 position, quaternion rotation, ChunkVault value, bool owned, PlayerID owner)
+    {
+        if (scene == 0)
+        {
+            if (owned) return Spawn(Transform { localPosition = position, localRotation = rotation, localScale = float3(1.0, 1.0, 1.0) }, value, Owner { player = owner }, GodotScene { scene = 0 });
+            return Spawn(Transform { localPosition = position, localRotation = rotation, localScale = float3(1.0, 1.0, 1.0) }, value, GodotScene { scene = 0 });
+        }
+        Debug.Log($"Purr: no scene with a ChunkVault at its root is number {scene}: set the PackedScene in the Inspector");
+        return default;
+    }
+}
+
+// What this machine's code hears of Purr's own events (the runner's signals)
+[Embed] local event(PlayerJoined heard) PurrEmbed_PlayerJoined() { }
+[Embed] local event(verified PlayerJoined heard) PurrEmbed_PlayerJoined_Verified() { }
+[Embed] local event(PlayerLeft heard) PurrEmbed_PlayerLeft() { }
+[Embed] local event(verified PlayerLeft heard) PurrEmbed_PlayerLeft_Verified() { }
+[Embed] local event(Destroyed heard) PurrEmbed_Destroyed_GodotScene(with GodotScene) { }
+[Embed] local event(verified Destroyed heard) PurrEmbed_Destroyed_Verified() { }
+[Embed] local event(Shown heard) PurrEmbed_Shown_GodotScene(with GodotScene) { }
+[Embed] local event(verified Shown heard) PurrEmbed_Shown_Verified() { }
+[Embed] local event(Hidden heard) PurrEmbed_Hidden_GodotScene(with GodotScene) { }
+[Embed] local event(verified Hidden heard) PurrEmbed_Hidden_Verified() { }
+
+// What the scripts call of Godot's nodes, on another entity
+namespace Godot
+{
+    void VisSetComp_ChunkVault_Aud(mut World world, Entity e, Audience val)
+    {
+        Expected(e);
+        if (world.Has<Visibility>(e))
+        {
+            world.Edit<Visibility>(e, v) { v.Set<ChunkVault>(val); }
+        }
+        else
+        {
+            mut Visibility v = default;
+            v.Set<ChunkVault>(val);
+            e.PatchVisibility<ChunkVault>(v);
+        }
+    }
+    void VisSetGroup(mut World world, Entity e, VisibilityGroup g)
+    {
+        Expected(e);
+        if (world.Has<Visibility>(e))
+        {
+            world.Edit<Visibility>(e, v) { v.group = g; }
+        }
+        else
+        {
+            e.PatchVisibility(Visibility { group = g });
+        }
+    }
+}

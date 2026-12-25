@@ -1,0 +1,7 @@
+// expect: FixedStep only works on systems and match events, not 'Ball'
+// expect: a system with it runs only in the ticks that have the fixed step
+[FixedStep]
+component Ball { float x; }
+scene Main { }
+event(EarlySpawned) Setup(with Main) { Spawn(Ball); }
+system Move(mut Ball ball) { ball.x += 1; }

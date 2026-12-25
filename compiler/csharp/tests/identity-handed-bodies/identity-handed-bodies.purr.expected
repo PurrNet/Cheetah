@@ -1,0 +1,308 @@
+settings
+{
+    title = "Bodies handed as parameters";
+    tickRate = 50;
+    maxPlayers = 1;
+}
+
+component BounceOnSpace
+{
+    int state;
+}
+
+[Tick]
+system BounceOnSpace_Bounce(mut Box3D.Body rb, Devices devices, with BounceOnSpace)
+{
+    if (devices.keyboard.space.down) rb.impulse += float3(0, 1, 0);
+}
+
+[Tick]
+system BounceOnSpace_SetMass(mut BounceOnSpaceStatics bounceOnSpaceStatics)
+{
+    bounceOnSpaceStatics.mass = 2;
+}
+
+[Each]
+event(Changed<BounceOnSpaceStatics.mass> purrChange) BounceOnSpace_MassChanged(mut Box3D.Body rb)
+{
+    float oldValue = purrChange.old;
+    float value = purrChange.value;
+    if (value > oldValue) rb.mass = UnityMass(rb.mass, value);
+}
+
+event(Changed<BounceOnSpace.state> purrChange) BounceOnSpace_StateChanged(mut Box3D.Body rb)
+{
+    int value = purrChange.value;
+    if (value > 0) rb.mass = UnityMass(rb.mass, value);
+}
+
+[Tick]
+system BounceOnSpace_BounceEq(mut BounceOnSpace mine, mut Box3D.Body rb, Devices devices)
+{
+    if (devices.keyboard.f.down)
+    {
+        rb.impulse += float3(0, 1, 0) * 10;
+        mine.state += 10;
+    }
+}
+
+[Tick]
+[Before(Box3D.PhysicsStages.Step, Box2D.PhysicsStages.Step)]
+system BounceOnSpace_Raw(mut BounceOnSpace mine, mut Box3D.Body rb, Devices devices)
+{
+    if (devices.keyboard.f.down)
+    {
+        rb.impulse += float3(0, 10, 0);
+        mine.state += 10;
+    }
+}
+
+component Fuel
+{
+    float left;
+}
+
+component Handed
+{
+    float speed;
+    int ticks;
+    int spawned;
+    local float shown;
+}
+
+[Tick]
+system Handed_Watch(mut Handed handed, Box3D.Body rb)
+{
+    handed.speed = Math.Length(rb.velocity);
+}
+
+[Tick]
+system Handed_Count(mut Handed handed, with Box3D.Body)
+{
+    handed.ticks++;
+}
+
+event(Spawned) Handed_OnSpawned(mut Handed handed, mut Box3D.Body rb)
+{
+    rb.mass = UnityMass(rb.mass, 3);
+    handed.spawned = 1;
+}
+
+[Tick]
+system Handed_Both(mut Box3D.Body rb, with Handed)
+{
+    if (rb.asleep) rb.asleep = false;
+}
+
+[Tick]
+system Handed_Tested(mut Box3D.Body rb, with Handed)
+{
+    rb.linearDamping = 1;
+}
+
+[Tick]
+system Handed_Sent(Box3D.Body rb, mut Box3D.Target target, mut Box3D.BodySettings bodySettings, with Handed)
+{
+    UnityMovePosition(target, rb.position + float3(0, 0, 1));
+    UnityConstrain(bodySettings, 112);
+}
+
+[Tick]
+system Handed_Twice(mut Box3D.Body a, with Handed)
+{
+    a.angularDamping = a.linearDamping;
+}
+
+[Tick]
+system Handed_ByRef(mut Handed handed, with Box3D.Body)
+{
+    handed.ticks++;
+}
+
+[Tick]
+system Handed_ReadIn(mut Handed handed, Box3D.Body rb)
+{
+    handed.speed = Math.Length(rb.angularVelocity);
+}
+
+[Tick]
+system Handed_Burn(mut Box3D.Body rb, mut Fuel fuel, Time time, with Handed)
+{
+    if (fuel.left > 0)
+    {
+        fuel.left -= 1;
+        rb.impulse += (float3(0, 1, 0)) * time.dt;
+    }
+}
+
+component Hopper
+{
+    float rising;
+}
+
+[Tick]
+system Hopper_Hop(mut Box2D.Body rb, with Hopper)
+{
+    if (rb.velocity.y == 0) rb.impulse += float2(0, 1);
+}
+
+[Tick]
+system Hopper_Watch(mut Hopper hopper, Box2D.Body rb)
+{
+    hopper.rising = rb.velocity.y;
+}
+
+scene Main { }
+
+[Each]
+event(PlayerLeft) Rules_Clear(mut Fuel fuel)
+{
+    fuel.left = 0;
+}
+
+[Each]
+event(PlayerJoined) Rules_Joined(mut Handed mine, Box3D.Body rb, Fuel fuel)
+{
+    mine.speed = rb.mass + fuel.left;
+}
+
+event(Spawned) Rules_SetupBody(mut Handed mine, mut Box3D.Body rb)
+{
+    rb.mass = UnityMass(rb.mass, 4);
+    mine.ticks++;
+}
+
+[Tick]
+system Rules_Fall(mut Box3D.Body rb, Time time)
+{
+    rb.impulse += (float3(0, -1, 0)) * time.dt;
+}
+
+[Tick]
+system Rules_Watch(mut Handed mine, Box3D.Body rb)
+{
+    mine.speed = Math.Length(rb.velocity);
+}
+
+[Tick]
+system Rules_Count(mut Handed mine, with Box3D.Body)
+{
+    mine.ticks++;
+}
+
+[Tick]
+system Rules_Twice(mut Box3D.Body a)
+{
+    a.angularDamping = a.linearDamping;
+}
+
+[Tick]
+system Rules_Walk(mut Transform transform, mut Box3D.CharacterController controller, Box3D.Capsule capsule, Box3D.CollisionFilter collisionFilter, Time time, Box3D.Physics physics)
+{
+    UnityControllerMove(physics, controller, capsule, collisionFilter, transform, float3(0, 0, 1) * time.delta, time.delta);
+}
+
+[Tick]
+system Rules_Hop(mut Box2D.Body rb)
+{
+    rb.impulse += float2(0, 1);
+}
+
+view Rules_Show(mut Handed mine, Box3D.Body rb)
+{
+    mine.shown = Math.Length(rb.velocity);
+}
+
+local event(Spawned) Rules_Heard(mut Handed mine, Box3D.Body rb)
+{
+    mine.shown = rb.mass;
+}
+
+event(EarlySpawned) Rules_Setup(with Main)
+{
+    Spawn(BounceOnSpace, Box3D.Body, Box3D.Box { density = 2 });
+    Spawn(Handed, Box3D.Body { gravityScale = 0 }, Box3D.Box { density = 2 }, Box3D.Target, Box3D.BodySettings, Fuel { left = 3 });
+    Spawn(Strider, Transform { localRotation = quaternion.identity, localScale = float3(1, 1, 1) }, Box3D.Body { type = Box3D.BodyType.Kinematic }, Box3D.Capsule { offset = float3(0, 1, 0) }, Box3D.CharacterController, Box3D.Target, Box3D.CollisionFilter);
+    Spawn(Hopper, Box2D.Body, Box2D.Box { density = 2 });
+}
+
+component Strider
+{
+    bool grounded;
+}
+
+[Tick]
+system Strider_Walk(mut Transform transform, mut Strider strider, mut Box3D.CharacterController controller, Box3D.Capsule capsule, Box3D.CollisionFilter collisionFilter, Time time, Box3D.Physics physics)
+{
+    UnityControllerMove(physics, controller, capsule, collisionFilter, transform, float3(0, 0, 1) * time.delta, time.delta);
+    strider.grounded = ((controller.collisionFlags & 4) != 0);
+}
+
+// The statics of `BounceOnSpace` that the simulation's code reads or writes: one value each for the match
+singleton BounceOnSpaceStatics
+{
+    float mass;
+}
+
+// Unity's Rigidbody.constraints, set: the body's locks of the world's axes, Freeze Position X (2), Y (4) and Z (8),
+// and Freeze Rotation X (16), Y (32) and Z (64), as the build bakes the Inspector's. Any other bit is none of them.
+void UnityConstrain(mut Box3D.BodySettings settings, int constraints)
+{
+    settings.lockPositionX = (constraints & 2) != 0;
+    settings.lockPositionY = (constraints & 4) != 0;
+    settings.lockPositionZ = (constraints & 8) != 0;
+    settings.lockRotationX = (constraints & 16) != 0;
+    settings.lockRotationY = (constraints & 32) != 0;
+    settings.lockRotationZ = (constraints & 64) != 0;
+}
+
+// What a character's move meets: what its filter does, or the filter the package keeps aside while bodies pass
+// through it (ControllerApart)
+Box3D.QueryFilter UnityControllerMeets(Box3D.CharacterController controller, Box3D.CollisionFilter filter)
+{
+    return controller.apart ? Box3D.QueryFilter { category = controller.kept.category, mask = controller.kept.mask }
+                            : Box3D.QueryFilter { category = filter.category, mask = filter.mask };
+}
+
+// Unity's CharacterController.Move: the character's capsule taken from where its Transform is, along `motion`,
+// through the world as the last step left it (Box3D's Physics.Move). The Transform is put where it got to, which
+// its body is sent to at the step, and what it touched is Unity's CollisionFlags (1 sides, 2 above, 4 below).
+// Off (`enabled`), it isn't moved and touches nothing, as Unity's.
+int UnityControllerMove(Box3D.Physics physics, mut Box3D.CharacterController controller, Box3D.Capsule capsule, Box3D.CollisionFilter filter,
+                        mut Transform transform, float3 motion, float dt)
+{
+    if (!controller.enabled)
+    {
+        return 0;
+    }
+    transform.position = physics.Move(controller, capsule, transform.position, motion, dt, UnityControllerMeets(controller, filter));
+    return controller.collisionFlags;
+}
+
+// Unity's Rigidbody.mass, set: kept from 1e-7 to 1e9 kilograms, as Unity keeps it (the package's 0 is what the
+// shapes' densities make it, and an infinity is the nearer end), and left as it was for a NaN, which no step
+// of a body takes.
+float UnityMass(float was, float mass)
+{
+    if (mass != mass)
+    {
+        return was;
+    }
+    if (mass < 0.0000001)
+    {
+        return 0.0000001;
+    }
+    if (mass > 1000000000)
+    {
+        return 1000000000;
+    }
+    return mass;
+}
+
+// Unity's Rigidbody.MovePosition: where the body is to be after the next step (Box3D.Target), which takes a
+// kinematic one there over the step and puts any other there as it starts
+void UnityMovePosition(mut Box3D.Target target, float3 position)
+{
+    target.position = position;
+    target.moves = true;
+}

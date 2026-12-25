@@ -1,0 +1,9 @@
+// expect: Kind has no method 'Has'
+// expect: compare a Kind with '==', or declare it as 'flags enum Kind' to use Has and HasAny
+enum Kind { One, Two }
+scene Main { }
+singleton Board { Kind kind; bool one; }
+system Test(mut Board board)
+{
+    board.one = board.kind.Has(Kind.One);
+}

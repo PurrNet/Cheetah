@@ -1,0 +1,269 @@
+settings
+{
+    title = "Unity's 2D touch questions, run";
+    tickRate = 50;
+    maxPlayers = 1;
+}
+
+component Grounder
+{
+    int ticks;
+    bool grounded;
+    bool wet;
+    bool anything;
+    bool nowhere;
+    bool onFloor;
+    bool colliderOnFloor;
+    bool askedOnFloor;
+    bool askedWet;
+    int points;
+    int listedPoints;
+    int fitted;
+    int colliders;
+    float2 normal;
+    bool floorFirst;
+}
+
+[Tick]
+system Grounder_Ask(mut Grounder grounder, Box2D.Body rb, Box2D.Physics physics2D, World world)
+{
+    grounder.ticks += 1;
+    if (grounder.ticks != 10) return;
+    var own = UnityCollider2DOn(world, this);
+    var floor = UnityOverlapPoint2D(physics2D, float2(3, -0.5), -5);
+    grounder.grounded = UnityBodyTouchingLayers2D(physics2D, rb, 1);
+    grounder.wet = UnityBodyTouchingLayers2D(physics2D, rb, 1 << 4);
+    grounder.anything = UnityBodyTouchingLayers2D(physics2D, rb, -1);
+    grounder.nowhere = UnityBodyTouchingLayers2D(physics2D, rb, 1 << 8);
+    grounder.onFloor = UnityBodyTouching2D(physics2D, rb, floor);
+    grounder.colliderOnFloor = UnityTouching2D(physics2D, own, floor);
+    grounder.askedOnFloor = UnityTouching2D(physics2D, own, floor);
+    grounder.askedWet = UnityTouchingLayers2D(physics2D, own, 1 << 4);
+    mut List<UnityContactPoint2D> contacts = []; contacts.Resize(4);
+    grounder.points = UnityBodyContacts2D(physics2D, rb, contacts, true);
+    grounder.normal = contacts[0].normal;
+    grounder.floorFirst = contacts[0].collider == floor && contacts[0].otherCollider == own;
+    mut List<UnityContactPoint2D> listed = [];
+    grounder.listedPoints = UnityBodyContacts2D(physics2D, rb, listed, false);
+    mut List<Entity> one = []; one.Resize(1);
+    grounder.fitted = UnityColliders2DOf(physics2D, own, one, true);
+    mut List<Entity> all = [];
+    grounder.colliders = UnityBodyColliders2D(physics2D, rb, all, false);
+}
+
+component Pool
+{
+    int ticks;
+    int held;
+    bool holdsCrate;
+    bool touchesCrate;
+    bool touchesFloor;
+    bool onDefault;
+}
+
+[Tick]
+system Pool_Ask(mut Pool pool, Box2D.Physics physics2D, World world)
+{
+    pool.ticks += 1;
+    if (pool.ticks != 10) return;
+    var own = UnityCollider2DOn(world, this);
+    var crate = UnityOverlapPoint2D(physics2D, float2(-0.3, 0.5), -5);
+    var floor = UnityOverlapPoint2D(physics2D, float2(3, -0.5), -5);
+    mut List<Entity> inside = [];
+    pool.held = UnityColliders2DOf(physics2D, own, inside, false);
+    pool.holdsCrate = pool.held == 1 && inside[0] == crate;
+    pool.touchesCrate = UnityTouching2D(physics2D, own, crate);
+    pool.touchesFloor = UnityTouching2D(physics2D, own, floor);
+    pool.onDefault = UnityTouchingLayers2D(physics2D, own, 1);
+}
+
+scene Main { }
+
+event(EarlySpawned) Rules_Setup(with Main)
+{
+    Spawn(Box2D.Body { type = Box2D.BodyType.Static, position = float2(0, -0.5) }, Box2D.Box { size = float2(10, 1) });
+    Spawn(Grounder, Box2D.Body { position = float2(0, 0.5) }, Box2D.Box);
+    Spawn(Pool, Box2D.Body { type = Box2D.BodyType.Static, position = float2(0.4, 0.5) }, Box2D.Box { size = float2(0.4, 0.4), sensor = true }, Box2D.CollisionFilter { category = 16 });
+}
+
+// Unity's Rigidbody2D.GetContacts and Physics2D.GetContacts of the colliders any of a body's touches.
+int UnityBodyColliders2D(Box2D.Physics physics, Box2D.Body body, mut List<Entity> into, bool array)
+{
+    physics.Touches(body, out var touches);
+    return UnityFillColliders2D(touches, into, array);
+}
+
+// Unity's Rigidbody2D.GetContacts and Physics2D.GetContacts of a body's points: where any of its colliders
+// touches others.
+int UnityBodyContacts2D(Box2D.Physics physics, Box2D.Body body, mut List<UnityContactPoint2D> into, bool array)
+{
+    mut List<UnityContactPoint2D> found = [];
+    if (physics.Touching(body, out var points))
+    {
+        foreach (var point in points) found.Add(UnityContactPointOf2D(point));
+    }
+    return UnityFillContacts2D(found, into, array);
+}
+
+// Unity's Rigidbody2D.IsTouching: whether any of a body's colliders touches the collider.
+bool UnityBodyTouching2D(Box2D.Physics physics, Box2D.Body body, Entity other)
+{
+    if (other == default || !physics.Touches(body, out var touches)) return false;
+    foreach (var touch in touches)
+    {
+        if (touch.otherPart == other) return true;
+    }
+    return false;
+}
+
+// Unity's Rigidbody2D.IsTouchingLayers: whether any of a body's colliders touches one on the layers.
+bool UnityBodyTouchingLayers2D(Box2D.Physics physics, Box2D.Body body, int layers)
+{
+    if (!physics.Touches(body, out var touches)) return false;
+    foreach (var touch in touches)
+    {
+        if ((touch.layers & long(layers)) != 0) return true;
+    }
+    return false;
+}
+
+// Unity's GetComponent<Collider2D>(): the entity, where it has a shape of the Box2D package's (its colliders'), or none
+Entity UnityCollider2DOn(World world, Entity entity)
+{
+    if (world.Has<Box2D.Box>(entity) || world.Has<Box2D.Circle>(entity) || world.Has<Box2D.Capsule>(entity) ||
+        world.Has<Box2D.Polygon>(entity) || world.Has<Box2D.Segment>(entity) || world.Has<Box2D.Chain>(entity))
+    {
+        return entity;
+    }
+    return default;
+}
+
+// Unity's Collider2D.GetContacts and Physics2D.GetContacts of the colliders a collider touches (a trigger's
+// included), into the caller's array or list.
+int UnityColliders2DOf(Box2D.Physics physics, Entity collider, mut List<Entity> into, bool array)
+{
+    physics.Touches(collider, out var touches);
+    return UnityFillColliders2D(touches, into, array);
+}
+
+// Unity's ContactPoint2D: where two colliders touch, the way this one is pushed there (from the other towards
+// it), how far apart their surfaces are (negative where they overlap), how hard the step pushed the two apart
+// there, and the colliders as Unity 2D names them: `collider` the other's, `otherCollider` this one's (each an
+// entity: the body's own, or a part's).
+struct UnityContactPoint2D
+{
+    float2 point;
+    float2 normal;
+    float separation;
+    float normalImpulse;
+    Entity collider;
+    Entity otherCollider;
+}
+
+// A point the package gives as Unity's ContactPoint2D: `collider` the other's, `otherCollider` this one's.
+UnityContactPoint2D UnityContactPointOf2D(Box2D.TouchPoint point)
+{
+    return UnityContactPoint2D { point = point.point, normal = point.normal, separation = point.separation, normalImpulse = point.impulse,
+                                 collider = point.otherPart, otherCollider = point.part };
+}
+
+// The same of colliders: each that touches, once, in the order the package gives them.
+int UnityFillColliders2D(List<Box2D.Touch> touches, mut List<Entity> into, bool array)
+{
+    mut List<Entity> found = [];
+    foreach (var touch in touches)
+    {
+        mut bool seen = false;
+        foreach (var each in found) seen = seen || each == touch.otherPart;
+        if (!seen) found.Add(touch.otherPart);
+    }
+    if (!array)
+    {
+        into.Clear();
+        foreach (var each in found) into.Add(each);
+        return found.count;
+    }
+    int count = Math.Min(found.count, into.count);
+    for (int i = 0; i < count; i++) into[i] = found[i];
+    return count;
+}
+
+// How Unity's GetContacts fills the caller's: an array up to its length, a list made what was found; how
+// many it holds.
+int UnityFillContacts2D(List<UnityContactPoint2D> found, mut List<UnityContactPoint2D> into, bool array)
+{
+    if (!array)
+    {
+        into.Clear();
+        foreach (var each in found) into.Add(each);
+        return found.count;
+    }
+    int count = Math.Min(found.count, into.count);
+    for (int i = 0; i < count; i++) into[i] = found[i];
+    return count;
+}
+
+// The first of what an overlap found, or none.
+Entity UnityFirst2D(List<Entity> found)
+{
+    if (found.count == 0) return default;
+    return found[0];
+}
+
+// Unity's Physics2D.OverlapPoint: the first of them.
+Entity UnityOverlapPoint2D(Box2D.Physics physics, float2 point, int layers)
+{
+    return UnityFirst2D(UnityOverlapPointAll2D(physics, point, layers));
+}
+
+// Unity's Physics2D.OverlapPointAll: the entities of the colliders a point is in, or on (a child collider's own).
+List<Entity> UnityOverlapPointAll2D(Box2D.Physics physics, float2 point, int layers)
+{
+    physics.OverlapPointParts(point, out var found, true, UnityQueryFilter2D(layers));
+    return found;
+}
+
+// Unity's layers as the package's filter: a collider is met where its layer's bit is in the mask, which has no bit
+// past Unity's 32 (a one-way platform's category has one).
+Box2D.QueryFilter UnityQueryFilter2D(int layers)
+{
+    return Box2D.QueryFilter { category = -1, mask = long(layers) & 0xFFFFFFFFL };
+}
+
+// Unity's RaycastHit2D: the entity of the body met (`transform`), that of its collider (`collider`: a part's,
+// or the body's own), where, the surface there, where the cast's middle was, how far it went, and how much of
+// the way that was.
+struct UnityRaycastHit2D
+{
+    Entity entity;
+    Entity part;
+    float2 point;
+    float2 normal;
+    float2 centroid;
+    float distance;
+    float fraction;
+}
+
+// Unity's Collider2D.IsTouching and Physics2D.IsTouching: whether a collider touches another, as the last step
+// left them: with points, or one a trigger the other is in.
+bool UnityTouching2D(Box2D.Physics physics, Entity collider, Entity other)
+{
+    if (other == default || !physics.Touches(collider, out var touches)) return false;
+    foreach (var touch in touches)
+    {
+        if (touch.otherPart == other) return true;
+    }
+    return false;
+}
+
+// Unity's Collider2D.IsTouchingLayers and Physics2D.IsTouchingLayers: whether a collider touches one on the
+// layers (a trigger's included), as the last step left them.
+bool UnityTouchingLayers2D(Box2D.Physics physics, Entity collider, int layers)
+{
+    if (!physics.Touches(collider, out var touches)) return false;
+    foreach (var touch in touches)
+    {
+        if ((touch.layers & long(layers)) != 0) return true;
+    }
+    return false;
+}

@@ -1,0 +1,8 @@
+// expect: Purr has no 'try { } catch'
+scene Main { }
+system Count()
+{
+    try
+    {
+    }
+}

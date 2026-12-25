@@ -1,0 +1,10 @@
+// expect: Sides has no method 'HasFlag'
+// expect: a flags enum's value has Has(members), for all of them, and HasAny(members), for any
+// C#'s name for it
+flags enum Sides { Left, Right }
+scene Main { }
+singleton Board { Sides sides; bool left; }
+system Test(mut Board board)
+{
+    board.left = board.sides.HasFlag(Sides.Left);
+}

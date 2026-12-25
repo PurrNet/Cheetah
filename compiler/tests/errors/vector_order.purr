@@ -1,0 +1,5 @@
+// expect: operator '<' can't be used with int2 and int2
+// expect: '<' can't compare vectors. Compare components, like 'a.x < b.x', or lengths, like 'Math.LengthSq(a) < Math.LengthSq(b)'
+singleton Marks { int2 a; int2 b; bool before; }
+scene Main { }
+system Check(mut Marks marks) { marks.before = marks.a < marks.b; }

@@ -1,0 +1,3 @@
+caller.gd:20:9 public simulated helper on `Keeper`
+caller.gd:20:9 node.history = ...
+caller.gd:20:9 signal handler

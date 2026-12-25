@@ -1,0 +1,100 @@
+#pragma once
+
+#include "CoreMinimal.h"
+#include "Engine/DeveloperSettings.h"
+#include "MatchAuthenticator.h"
+#include "PurrSettings.generated.h"
+
+/** Who runs the matches this game opens to others. */
+UENUM()
+enum class EPurrHostingMode : uint8
+{
+	/** The machine that opens a match runs it for everyone, and it ends when that machine leaves. */
+	PlayerHosted,
+	/** Every player's machine runs the match and PurrLay puts their inputs in order, so it goes on when whoever opened it leaves. */
+	Consensus,
+};
+
+/** The games that the start flags name. */
+UENUM(meta = (Bitflags, UseEnumValuesAsMaskValuesInEditor = "true"))
+enum class EPurrStartFlags : uint8
+{
+	None = 0 UMETA(Hidden),
+	/** The editor, when you press Play. */
+	Editor = 1,
+	/** Another game of this project beside the editor: Play as Standalone Game, a further player with a process of its own, or the editor's program run with -game. */
+	StandaloneGame = 2,
+	/** A packaged game with a window. */
+	ClientBuild = 4,
+	/** A packaged game that draws nothing: a server's, or one run with -nullrhi. */
+	ServerBuild = 8,
+};
+
+/** Project Settings > Plugins > PurrNet Cheetah. */
+UCLASS(Config = Game, DefaultConfig, meta = (DisplayName = "PurrNet Cheetah"))
+class PURR_API UPurrSettings : public UDeveloperSettings
+{
+	GENERATED_BODY()
+
+public:
+	virtual FName GetCategoryName() const override { return TEXT("Plugins"); }
+
+	/** Ticks a second. Match::DeltaTime() is one tick. The next Play or package has it, and every machine in a match needs a build with the same. */
+	UPROPERTY(Config, EditAnywhere, Category = "Match", meta = (ClampMin = "1", ClampMax = "1000", UIMin = "10", UIMax = "120"))
+	int32 TickRate = 60;
+
+	/** The most players in a match. Network traffic grows with the square of it. Players need builds with the same value to play together. */
+	UPROPERTY(Config, EditAnywhere, Category = "Match", meta = (ClampMin = "1", ClampMax = "65536", UIMin = "1", UIMax = "64"))
+	int32 MaxPlayers = 16;
+
+	/** How many seconds a player can go silent before they're dropped from the match, and how long players wait for a silent host. */
+	UPROPERTY(Config, EditAnywhere, Category = "Match", meta = (ClampMin = "2", ClampMax = "3600", UIMin = "2", UIMax = "60", Units = "s"))
+	int32 Timeout = 5;
+
+	/** When the host leaves, another player's machine takes the match over. It can only restore what that player could see, so leave it off in a game that hides state from players. */
+	UPROPERTY(Config, EditAnywhere, Category = "Match", meta = (EditCondition = "HostingMode == EPurrHostingMode::PlayerHosted"))
+	bool bHostMigration = false;
+
+	/** How far back Match::Rewind can look, for lag compensation. 0 keeps no history. */
+	UPROPERTY(Config, EditAnywhere, Category = "Match", meta = (ClampMin = "0", UIMax = "1", Units = "s"))
+	float MaxRewind = 0;
+
+	/** How softly Actors move to their right place after a wrong prediction. 1 adapts to the player's ping, 2 takes twice as long, 0 jumps at once. Changes only what this machine shows. UPurrMatch::SetCorrectionSmoothing changes it while playing. */
+	UPROPERTY(Config, EditAnywhere, Category = "Match", meta = (ClampMin = "0", UIMin = "0", UIMax = "4"))
+	float CorrectionSmoothing = 1;
+
+	/** Keeps Unreal's own collision on simulated Actors, beside the match's. Off, many of them cost Unreal far less to move, and your own line traces, overlaps and clicks don't hit them: the match's still do. A component can turn its own back on from BeginPlay, as a ragdoll does. */
+	UPROPERTY(Config, EditAnywhere, Category = "Match")
+	bool bUnrealCollision = true;
+
+	/** The public key of the purrnet.dev project this game's matches are counted for. Empty: rooms for testing alone, which a packaged game's Consensus matches can't open. */
+	UPROPERTY(Config, EditAnywhere, Category = "Online")
+	FString ProjectKey;
+
+	/** Who runs the matches this game opens. Consensus works without a Project Key while you play in the editor. A packaged game needs one, and its build registered with that project: Play and packaging register them with the account signed in to Tools > PurrNet > PurrNet Packages. */
+	UPROPERTY(Config, EditAnywhere, Category = "Online")
+	EPurrHostingMode HostingMode = EPurrHostingMode::Consensus;
+
+	/** Where a Consensus match runs, by the name PurrLay gives the region, such as france. Empty: the region that answers this player first. */
+	UPROPERTY(Config, EditAnywhere, Category = "Online", meta = (EditCondition = "HostingMode == EPurrHostingMode::Consensus"))
+	FString Region;
+
+	/** The class that checks who may join a match. None: anyone who has the game. */
+	UPROPERTY(Config, EditAnywhere, Category = "Online")
+	TSoftClassPtr<UMatchAuthenticator> Authenticator;
+
+	/** The games that open their match by themselves as it starts, in your own test room, so you test two players with no menu. A game both name hosts. Clear them before you release a game whose menu opens its matches. */
+	UPROPERTY(Config, EditAnywhere, Category = "Testing", meta = (Bitmask, BitmaskEnum = "/Script/Purr.EPurrStartFlags"))
+	int32 StartServerFlags = 0;
+
+	/** The games that join that match by themselves as they start. With Consensus nobody hosts: whoever starts first opens the room, and the others join it. */
+	UPROPERTY(Config, EditAnywhere, Category = "Testing", meta = (Bitmask, BitmaskEnum = "/Script/Purr.EPurrStartFlags"))
+	int32 StartClientFlags = 0;
+
+	/**
+	 * Runs each tick of the match twice, and says in the Output Log where the two came out differently: what would desync
+	 * another player's machine. For finding one, as it costs each tick twice. Shipping games never run it.
+	 */
+	UPROPERTY(Config, EditAnywhere, Category = "Debug")
+	bool bDesyncCheck = false;
+};

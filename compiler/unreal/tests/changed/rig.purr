@@ -1,0 +1,6 @@
+// What a level would: one of each class, and a line a tick of what they hold
+event(EarlySpawned) Rig(with Main)
+{
+    Spawn(ASimulatedActor, AForge, USimulatedComponent, UFuel, Transform { localPosition = float3(0, 0, 0) });
+    Spawn(ASimulatedActor, AForge, ABigForge, USimulatedComponent, UFuel, Transform { localPosition = float3(0, 0, 0) });
+}

@@ -1,0 +1,7 @@
+// expect: local code can't end an entity's tasks, which belong to the match
+// expect: send a command, and end them in its handler
+component Unit { int hp; }
+scene Main { }
+event(EarlySpawned) Setup(with Main) { Spawn(Unit); }
+async void Burn(mut Unit unit) { await Wait.Ticks(1); unit.hp -= 1; }
+view Show(with Unit) { Task.CancelAll(this); }

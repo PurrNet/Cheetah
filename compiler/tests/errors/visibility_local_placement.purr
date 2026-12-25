@@ -1,0 +1,3 @@
+// expect: Visibility only works on match entities, not local ones
+view Change() { local Spawn(Visibility); }
+scene Main { }

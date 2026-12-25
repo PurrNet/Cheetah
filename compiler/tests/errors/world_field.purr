@@ -1,0 +1,3 @@
+// expect: the World can only be a parameter: 'system Name(World world)'
+component Health { int value; World world; }
+scene Main { }

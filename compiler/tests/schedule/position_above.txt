@@ -1,0 +1,66 @@
+position_above: 12 systems each tick, 4 stages deep; 12 can run alongside others.
+A system starts once everything it runs after is done.
+
+stage 1  MoveHulls  (per entity)
+         reads Hull, Time
+         writes Transform
+         alongside Bob, Swing, Launch, Arm, Home
+stage 1  Bob  (per entity)
+         writes Transform, Boat
+         position reads the Transform of the entities above its own, which can be (Pier, Transform): one of its own is given a parent here (position_above.purr:31)
+         alongside MoveHulls, Aim, Point, Swing, Launch, Arm, Guide, Home, Survey
+stage 1  Swing  (per entity)
+         writes Transform, Link
+         position reads the Transform of the entities above its own, which can be (Link, Transform): one of its own is given a parent here (position_above.purr:34)
+         on one thread: it changes Transform, and its entities can be under one another, where position of the one below reads it (give the ones below a component of their own, and a system for each kind would run across threads): a (Link, Transform) can be under a (Link, Transform), by the parent given here (position_above.purr:34)
+         alongside MoveHulls, Aim, Point, Bob, Launch, Arm, Guide, Home, Survey
+stage 1  Launch  (per entity)
+         reads Time
+         alongside MoveHulls, Aim, Point, Bob, Swing, Arm, Guide, Home, Fly, Float, Survey
+stage 1  Arm  (per entity)
+         reads Time
+         alongside MoveHulls, Aim, Point, Bob, Swing, Launch, Guide, Home, Fly, Float, Survey
+stage 1  Home  (per entity)
+         reads Shell, Time
+         alongside MoveHulls, Aim, Point, Bob, Swing, Launch, Arm, Guide, Fly, Float, Survey
+
+stage 2  Aim  (per entity)
+         writes Transform, Turret
+         position reads the Transform of the entities above its own, which can be (Hull, Transform): one of its own is given a parent here (position_above.purr:24)
+         after MoveHulls: it writes Transform.localPosition, which this reads through position: a (Hull, Transform) can be above an entity this runs for
+         alongside Point, Bob, Swing, Launch, Arm, Guide, Home, Survey
+stage 2  Point  (per entity)
+         writes Transform, Barrel
+         position reads the Transform of the entities above its own, which can be (Hull, Transform) or (Mount, Transform): one of its own is given a parent here (position_above.purr:28)
+         after MoveHulls: it writes Transform.localPosition, which this reads through position: a (Hull, Transform) can be above an entity this runs for
+         alongside Aim, Bob, Swing, Launch, Arm, Guide, Home, Survey
+stage 2  Guide  (per entity)
+         writes Transform, Drone
+         position reads the Transform of the entities above its own, which can be (Hull, Transform): one of its own is given a parent here (position_above.purr:79)
+         after MoveHulls: it writes Transform.localPosition, which this reads through position: a (Hull, Transform) can be above an entity this runs for
+         alongside Aim, Point, Bob, Swing, Launch, Arm, Home, Survey
+stage 2  Survey  (per entity)
+         writes Hull
+         reads Transform of entities with Hull and the entities above them, through World
+         after MoveHulls: it reads Hull, which this writes; it writes Transform.localPosition of a (Hull, Transform), which this reads
+         alongside Aim, Point, Bob, Swing, Launch, Arm, Guide, Home, Fly, Float
+
+stage 3  Fly  (per entity)
+         writes Transform, Shell
+         position reads the Transform of the entities above its own, which can be (Hull, Transform), (Turret, Transform), (Mount, Transform) or 8 more kinds: one of its own is given a parent here (position_above.purr:98)
+         on one thread: it changes Transform, and its entities can be under one another, where position of the one below reads it (give the ones below a component of their own, and a system for each kind would run across threads): a (Shell, Transform) can be under a (Shell, Transform), by the parent given here (position_above.purr:98)
+         after MoveHulls: it writes Transform.localPosition, which this reads through position: a (Hull, Transform) can be above an entity this runs for (and through Aim)
+         after Aim: it writes Transform, which this reads through position: a (Turret, Transform) can be above an entity this runs for
+         after Point: it writes Transform, which this reads through position: a (Barrel, Transform) can be above an entity this runs for
+         after Bob: it writes Transform, which this reads through position: a (Boat, Transform) can be above an entity this runs for
+         after Swing: it writes Transform, which this reads through position: a (Link, Transform) can be above an entity this runs for
+         after Guide: it writes Transform, which this reads through position: a (Drone, Armed, Transform) can be above an entity this runs for
+         alongside Launch, Arm, Home, Survey
+
+stage 4  Float  (per entity)
+         writes Transform, Buoy
+         after Fly: it reads Transform through position, which this writes: a (Buoy, Transform) can be above an entity it runs for
+         alongside Launch, Arm, Home, Survey
+
+Event handlers, at the end of the tick, as their events are sent:
+         EarlySpawned: Setup

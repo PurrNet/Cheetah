@@ -1,0 +1,203 @@
+// Written by @purrnet/vite from the game's simulated TypeScript. Don't edit it: it's written again
+// each time the TypeScript changes, and purr's errors in it are said at the TypeScript's lines.
+settings
+{
+    title = "view-calls";
+}
+
+scene Main { }
+
+event Struck
+{
+    int amount = 1;
+}
+
+/// The page's scoreboard: a static view call needs no entity.
+component Banner
+{
+}
+
+/// Banner's statics: one value of each for the match
+singleton BannerStatics
+{
+    int shown;
+}
+
+component Knight
+{
+    int hp = 10;
+    Entity<Knight> rival;
+}
+
+/// A class under one with a view call: its override plays in the marked method's place.
+component Paladin
+{
+    int faith = 3;
+}
+
+component Game
+{
+}
+
+[Tick]
+system Banner_toll(mut BannerStatics purrBannerStatics)
+{
+    purrBannerStatics.shown += 1;
+    if (purrBannerStatics.shown % 16 == 0)
+    {
+        Send(PurrShown_Banner_c1 { self = default, line = 1, a0 = purrBannerStatics.shown });
+    }
+}
+
+event(Struck struck) Knight_hurt(mut Knight purrSelf)
+{
+    purrSelf.hp -= struck.amount;
+    Send(PurrShown_Knight_c0 { self = this, line = 0, a0 = struck.amount, a1 = Blow.Light });
+    if (struck.amount > 4)
+    {
+        Send(PurrShown_Knight_c0 { self = this, line = 0, a0 = struck.amount, a1 = Blow.Heavy });
+    }
+    if (purrSelf.rival != default)
+    {
+        Send(PurrShown_Knight_c1 { self = purrSelf.rival, line = 1, a0 = 0.5, a1 = float3(0.0, 1.0, 0.0) });
+    }
+    if (purrSelf.hp <= 0)
+    {
+        Send(PurrShown_Knight_c2 { self = this, line = 2 });
+        Send(PurrShown_Banner_c0 { self = default, line = 0, a0 = purrSelf.hp, a1 = "the knight" });
+    }
+    Knight_reel(purrSelf, this);
+}
+
+/// A helper: its send names the entity the helper is handed.
+void Knight_reel(Knight purrSelf, Entity<Knight> purrEntity)
+{
+    if (purrSelf.hp < 3)
+    {
+        Send(PurrShown_Knight_c3 { self = purrEntity, line = 3, a0 = "low", a1 = purrSelf.rival, a2 = false, a3 = -1 });
+    }
+}
+
+[Tick]
+system Knight_tick(Knight purrSelf)
+{
+    if (purrSelf.hp == 2)
+    {
+        Send(PurrShown_Knight_0 { self = this, line = 0 });
+    }
+}
+
+[Tick]
+system Paladin_pray(mut Paladin purrSelf)
+{
+    purrSelf.faith += 1;
+    if (purrSelf.faith % 8 == 0)
+    {
+        Send(PurrShown_Knight_c4 { self = this, line = 4 });
+        Send(PurrShown_Paladin_c0 { self = this, line = 0 });
+    }
+}
+
+event(EarlySpawned) Game_start(with Main)
+{
+    Entity<Knight> first = Spawn(Knight, Transform);
+    Spawn(Paladin, Knight { hp = 9, rival = first }, Transform);
+}
+
+[Tick]
+system Game_strike(Knight knight)
+{
+    if (knight.hp > 0)
+    {
+        this.Send(Struck { amount = 3 });
+    }
+}
+
+/// Knight's View(() => ...) in tick: sent at its line, heard by the page
+[Shown]
+event PurrShown_Knight_0
+{
+    Entity self;
+    int line;
+}
+
+/// Banner's @viewCall flash: sent where simulated code calls it, played by the page
+[Shown]
+event PurrShown_Banner_c0
+{
+    Entity self;
+    int line;
+    int a0;
+    string a1;
+}
+
+/// Banner's @viewCall tolled: sent where simulated code calls it, played by the page
+[Shown]
+event PurrShown_Banner_c1
+{
+    Entity self;
+    int line;
+    int a0;
+}
+
+/// Knight's @viewCall playHit: sent where simulated code calls it, played by the page
+[Shown]
+event PurrShown_Knight_c0
+{
+    Entity self;
+    int line;
+    int a0;
+    Blow a1;
+}
+
+/// Knight's @viewCall cheer: sent where simulated code calls it, played by the page
+[Shown]
+event PurrShown_Knight_c1
+{
+    Entity self;
+    int line;
+    float a0;
+    float3 a1;
+}
+
+/// Knight's @viewCall playDeath: sent where simulated code calls it, played by the page
+[Shown]
+event PurrShown_Knight_c2
+{
+    Entity self;
+    int line;
+}
+
+/// Knight's @viewCall said: sent where simulated code calls it, played by the page
+[Shown]
+event PurrShown_Knight_c3
+{
+    Entity self;
+    int line;
+    string a0;
+    Entity<Knight> a1;
+    bool a2;
+    int a3;
+}
+
+/// Knight's @viewCall glow: sent where simulated code calls it, played by the page
+[Shown]
+event PurrShown_Knight_c4
+{
+    Entity self;
+    int line;
+}
+
+/// Paladin's @viewCall blessed: sent where simulated code calls it, played by the page
+[Shown]
+event PurrShown_Paladin_c0
+{
+    Entity self;
+    int line;
+}
+
+enum Blow
+{
+    Light = 0,
+    Heavy = 1
+}

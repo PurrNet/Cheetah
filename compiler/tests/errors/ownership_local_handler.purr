@@ -1,0 +1,5 @@
+// expect: 'with ownership' only works in views and local handlers of match events
+local event Blink { }
+scene Main { }
+view Show() { Send(Blink); }
+local event(Blink) Count(with ownership) { }

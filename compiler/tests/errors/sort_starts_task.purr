@@ -1,0 +1,31 @@
+// expect: a comparison can't start tasks
+singleton Board
+{
+    List<int> numbers;
+    bool begun;
+}
+
+scene Main { }
+
+async void Ring(int ticks)
+{
+    await Wait.Ticks(ticks);
+}
+
+// A task sorts with a comparison, and the comparison is still no place to start another
+async void Arrange(mut Board board)
+{
+    await Wait.Ticks(1);
+    board.numbers.Sort(a, b)
+    {
+        Ring(1);
+        return a < b;
+    }
+}
+
+system Order(mut Board board)
+{
+    if (board.begun) return;
+    board.begun = true;
+    Arrange(board);
+}

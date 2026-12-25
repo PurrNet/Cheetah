@@ -1,0 +1,5 @@
+// expect: a constant list must be written out, like '[1, 2, 3]', or be another constant list
+// expect: to compute it, call a function that returns the list: 'const List<int> SQUARES = Squares(16);'
+const int MODE = 1;
+const List<int> SIZES = MODE switch { 0 => [1, 2], _ => [3] };
+scene Main { }

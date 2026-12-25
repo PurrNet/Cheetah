@@ -1,0 +1,105 @@
+Wrong.h:29:24: error: PUE0005: SetActorLocation doesn't sweep in the match, so it goes through what's in the way: write false here
+   29 | 		SetActorLocation(To, true);
+      | 		                     ^
+      = note: to stop at it, ask the match first: FHitResult Hit; if (!Match::LineTrace(Hit, GetActorLocation(), To, this)) ... A UPurrCharacterMovement slides along it, as Match::MoveCapsule does
+Wrong.h:30:31: error: PUE0005: there's no hit without a sweep: write nullptr here
+   30 | 		SetActorLocation(To, false, &Hit);
+      | 		                            ^
+Wrong.h:31:40: error: PUE0005: write ETeleportType::TeleportPhysics here, for a move that isn't seen on its way, or ETeleportType::None
+   31 | 		SetActorLocation(To, false, nullptr, ETeleportType::ResetPhysics);
+      | 		                                     ^
+      = note: to stop its body too, write Body->SetPhysicsLinearVelocity(FVector::ZeroVector) after it
+Wrong.h:32:58: error: PUE0005: SetActorLocationAndRotation doesn't sweep in the match, so it goes through what's in the way: write false here
+   32 | 		SetActorLocationAndRotation(To, FRotator::ZeroRotator, true, &Hit);
+      | 		                                                       ^
+      = note: to stop at it, ask the match first: FHitResult Hit; if (!Match::LineTrace(Hit, GetActorLocation(), To, this)) ... A UPurrCharacterMovement slides along it, as Match::MoveCapsule does
+Wrong.h:33:39: error: PUE0005: AddActorWorldOffset doesn't sweep in the match, so it goes through what's in the way: write false here
+   33 | 		Seat->AddActorWorldOffset(To, Seat->bFar);
+      | 		                                    ^
+      = note: to stop at it, ask the match first: FHitResult Hit; if (!Match::LineTrace(Hit, GetActorLocation(), To, this)) ... A UPurrCharacterMovement slides along it, as Match::MoveCapsule does
+Wrong.h:34:3: error: PUE0005: it takes 1 value, not 2
+   34 | 		SetActorRelativeScale3D(To, true);
+      | 		^
+Wrong.h:35:41: error: PUE0005: TeleportTo tests nothing in the match: write false here, or leave it out
+   35 | 		TeleportTo(To, FRotator::ZeroRotator, true);
+      | 		                                      ^
+      = note: ask what's there first: TArray<ASimulatedActor*> There; if (!Match::SphereOverlapActors(There, At, 50, this)) TeleportTo(At, GetActorRotation());
+Wrong.h:36:23: error: PUE0006: an Actor's root component is this machine's. Of it the match has where it is on what it's attached to: GetRootComponent()->GetRelativeLocation(), GetRelativeRotation(), GetRelativeScale3D() and GetRelativeTransform()
+   36 | 		GetRootComponent()->SetRelativeLocation(To);
+      | 		                    ^
+      = note: the rest is the Actor's: GetActorLocation(), SetActorRelativeLocation(At), AttachToActor(Seat, FAttachmentTransformRules::KeepRelativeTransform)
+Wrong.h:37:18: error: PUE0006: an Actor's root component is this machine's. Of it the match has where it is on what it's attached to: GetRootComponent()->GetRelativeLocation(), GetRelativeRotation(), GetRelativeScale3D() and GetRelativeTransform()
+   37 | 		RootComponent->GetComponentLocation();
+      | 		               ^
+      = note: the rest is the Actor's: GetActorLocation(), SetActorRelativeLocation(At), AttachToActor(Seat, FAttachmentTransformRules::KeepRelativeTransform)
+Wrong.h:42:3: error: PUE0005: it takes 2 to 3 values, not 1
+   42 | 		AttachToActor(Seat);
+      | 		^
+Wrong.h:43:78: error: PUE0006: a socket goes by the animation this machine shows, and the match has none: leave it out, and say where it is on the Actor with SetActorRelativeLocation
+   43 | 		AttachToActor(Seat, FAttachmentTransformRules::KeepRelativeTransform, TEXT("hand_r"));
+      | 		                                                                           ^
+      = note: to show it in a hand, attach its mesh there in Tick, on this machine alone: Mesh->AttachToComponent(Hero->GetMesh(), FAttachmentTransformRules::SnapToTargetNotIncludingScale, TEXT("hand_r"))
+Wrong.h:44:23: error: PUE0005: write what it keeps here: FAttachmentTransformRules::KeepWorldTransform, or KeepRelativeTransform, SnapToTargetNotIncludingScale or SnapToTargetIncludingScale
+   44 | 		AttachToActor(Seat, FAttachmentTransformRules::KeepWorld);
+      | 		                    ^
+      = note: or a rule for its place, one for its turn and one for its scale: FAttachmentTransformRules(EAttachmentRule::SnapToTarget, EAttachmentRule::KeepWorld, EAttachmentRule::KeepWorld, false)
+Wrong.h:45:23: error: PUE0005: write what it keeps here: FAttachmentTransformRules::KeepWorldTransform, or KeepRelativeTransform, SnapToTargetNotIncludingScale or SnapToTargetIncludingScale
+   45 | 		AttachToActor(Seat, FAttachmentTransformRules(EAttachmentRule::Keep, true));
+      | 		                    ^
+      = note: or a rule for its place, one for its turn and one for its scale: FAttachmentTransformRules(EAttachmentRule::SnapToTarget, EAttachmentRule::KeepWorld, EAttachmentRule::KeepWorld, false)
+Wrong.h:46:17: error: PUE0005: what it's attached to is an Actor of the match: AttachToActor(Seat, FAttachmentTransformRules::KeepRelativeTransform)
+   46 | 		AttachToActor(nullptr, FAttachmentTransformRules::KeepWorldTransform);
+      | 		              ^
+      = note: to take it off what it's on, write DetachFromActor(FDetachmentTransformRules::KeepWorldTransform)
+Wrong.h:47:23: error: PUE0005: what it's attached to is an Actor of the match: AttachToActor(Seat, FAttachmentTransformRules::KeepRelativeTransform)
+   47 | 		AttachToActor(Seat->Body, FAttachmentTransformRules::KeepWorldTransform);
+      | 		                    ^
+Wrong.h:48:17: error: PUE0005: what it's attached to is an Actor of the match: AttachToActor(Seat, FAttachmentTransformRules::KeepRelativeTransform)
+   48 | 		AttachToActor(To, FAttachmentTransformRules::KeepWorldTransform);
+      | 		              ^
+Wrong.h:49:3: error: PUE0002: simulated code can't call AttachToComponent
+   49 | 		AttachToComponent(Seat->GetRootComponent(), FAttachmentTransformRules::KeepWorldTransform);
+      | 		^
+      = note: the match attaches Actors to Actors: AttachToActor(Hero, FAttachmentTransformRules::KeepRelativeTransform). A mesh shown in a hand is attached there in Tick, on this machine alone
+Wrong.h:50:19: error: PUE0005: write what it keeps here: FDetachmentTransformRules::KeepWorldTransform, or KeepRelativeTransform
+   50 | 		DetachFromActor(FAttachmentTransformRules::KeepWorldTransform);
+      | 		                ^
+      = note: or a rule for its place, one for its turn and one for its scale: FDetachmentTransformRules(EDetachmentRule::KeepRelative, EDetachmentRule::KeepWorld, EDetachmentRule::KeepWorld, false)
+Wrong.h:51:3: error: PUE0005: it takes 1 value, not 0
+   51 | 		DetachFromActor();
+      | 		^
+Wrong.h:52:3: error: PUE0002: simulated code can't call DetachRootComponentFromParent
+   52 | 		DetachRootComponentFromParent();
+      | 		^
+      = note: write DetachFromActor(FDetachmentTransformRules::KeepWorldTransform)
+Wrong.h:53:33: error: PUE0005: what's attached goes in a TArray of a simulated Actor's class, which says which are looked for
+   53 | 		Seat->GetAttachedActors(Seat->Numbers);
+      | 		                              ^
+      = note: TArray<AHero*> Riders; GetAttachedActors(Riders);
+Wrong.h:55:37: error: PUE0005: write true or false here
+   55 | 		Seat->GetAttachedActors(On, Seat->bFar);
+      | 		                                  ^
+Wrong.h:58:9: error: PUE0010: this Actor spawns at the end of the tick, so its place in the level can't be worked out here yet
+   58 | 		Made->AttachToActor(Seat, FAttachmentTransformRules::SnapToTargetNotIncludingScale);
+      | 		      ^
+      = note: write this line right after its Match::Spawn, which then spawns it there
+Wrong.h:68:4: error: PUE0010: what it's attached to changes as the tick ends, so after the line that changes it SetActorLocation would go by what it was attached to before
+   68 | 			SetActorLocation(To);
+      | 			^
+      = note: write this line before that one, which then takes KeepWorldTransform, or go by its place on the other: SetActorRelativeLocation(At)
+Wrong.h:69:9: error: PUE0010: what it's attached to changes as the tick ends, so after the line that changes it GetActorLocation would go by what it was attached to before
+   69 | 			To = GetActorLocation();
+      | 			     ^
+      = note: write this line before that one, which then takes KeepWorldTransform, or go by its place on the other: SetActorRelativeLocation(At)
+Wrong.h:75:4: error: PUE0010: what it's attached to changes as the tick ends, so after the line that changes it SetActorRelativeLocation would go by what it was attached to before
+   75 | 			SetActorRelativeLocation(To);
+      | 			^
+      = note: write FAttachmentTransformRules::KeepRelativeTransform or a SnapToTarget rule in that line, or go by its place in the level: SetActorLocation(At)
+Wrong.h:76:29: error: PUE0010: what it's attached to changes as the tick ends, so after the line that changes it GetRelativeLocation would go by what it was attached to before
+   76 | 			To = GetRootComponent()->GetRelativeLocation();
+      | 			                         ^
+      = note: write FAttachmentTransformRules::KeepRelativeTransform or a SnapToTarget rule in that line, or go by its place in the level: SetActorLocation(At)
+Wrong.h:79:3: error: PUE0010: what it's attached to changes as the tick ends, and a line before this one changes it too: this one alone lets go of what it was on
+   79 | 		AttachToActor(Seat, FAttachmentTransformRules::SnapToTargetIncludingScale);
+      | 		^
+      = note: leave out the DetachFromActor, or the AttachToActor, before this line

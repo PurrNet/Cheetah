@@ -1,0 +1,103 @@
+using Box3D;
+
+// How fast two bodies came together, as Physics.TouchVelocity has it (speeds_test.c), 50 steps a second, as Unity's own
+// physics was measured with (unity/Physics). Each pair is alone in a lane ten meters from the next, and nothing falls.
+// Everything the game changes it changes at ticks of its own, so a match played again from a snapshot does the same.
+scene Main { }
+
+// What a lane's mover does, which comes at a crate 1 m wide that's to its right
+enum Way
+{
+    Thrown,     // Both dynamic, the mover at 3 m/s and the crate at -2
+    Sent,       // Kinematic, sent 4 cm a tick: 2 m/s
+    SentOnce,   // ...sent once, 10 cm in tick 5, 5 m/s: the next step finds the two touching
+    SentSlower, // ...and in that next one sent 2 cm
+    PutAndSent, // ...put 1 m to the right by code in tick 5, and sent 10 cm from there
+    Put,        // ...only put there
+    Turned,     // A long arm to one side of a kinematic body's middle, turned in tick 5
+    Driven,     // Kinematic, with a velocity of its own: 3 m/s
+    Slowed,     // Dynamic at 5 m/s, which code makes 1 in tick 6, whose step finds the two touching
+    Pushed,     // ...which an impulse makes 2 there, once the two have met
+    Made,       // Spawned in the crate after the step of tick 5, at 5 m/s, with an impulse
+    Holds,      // A kinematic body sent 2 m/s that a part touches for
+}
+
+component Lane
+{
+    Way way;
+    bool mover;
+}
+
+// A touch as one of the two heard it: when, and how fast the other came at it
+struct Met
+{
+    int tick;
+    float3 speed;
+}
+
+const float[12] STARTS = [-1.2, -1.2, -1.05, -1.05, -2.05, -1.95, -0.7, -1.2, -1.45, -1.45, -5, -1.2];
+
+singleton Speeds
+{
+    int tick;
+    Met[12] movers;
+    Met[12] crates;
+    Met held; // What Holds's part heard, which its body does
+}
+
+event(EarlySpawned) Setup(with Main)
+{
+    for (int i = 0; i < 12; i++)
+    {
+        Way way = Way(i);
+        float z = 10 * i;
+        Spawn(Body { position = float3(0, 0, z), velocity = way == Way.Thrown ? float3(-2, 0, 0) : float3(0, 0, 0), gravityScale = 0 },
+              Box, Lane { way = way });
+        if (way == Way.Made) continue;
+        bool dynamic = way == Way.Thrown || way == Way.Slowed || way == Way.Pushed;
+        float speed = way == Way.Thrown || way == Way.Driven ? 3.0 : dynamic ? 5.0 : 0.0;
+        Entity mover = Spawn(Body { type = dynamic ? BodyType.Dynamic : BodyType.Kinematic, position = float3(STARTS[i], 0, z),
+                                    velocity = float3(speed, 0, 0), gravityScale = 0 }, Target, Lane { way = way, mover = true });
+        if (way == Way.Turned) mover.Add(Box { size = float3(0.2, 1, 4), offset = float3(0, 0, 2) });
+        else if (way == Way.Holds) Spawn(Part { of = mover }, Box);
+        else mover.Add(Box);
+    }
+}
+
+[Before(PhysicsStages.Step)]
+system Count(mut Speeds speeds)
+{
+    speeds.tick += 1;
+    if (speeds.tick != 5) return;
+    Spawn(Body { position = float3(-0.7, 0, 10 * int(Way.Made)), velocity = float3(5, 0, 0), impulse = float3(-2000, 0, 0), gravityScale = 0 },
+          Box, Lane { way = Way.Made, mover = true });
+}
+
+[Before(PhysicsStages.Step), After(Count)]
+system Move(Speeds speeds, Lane lane, mut Body body, mut Target target)
+{
+    bool fifth = speeds.tick == 5;
+    bool sixth = speeds.tick == 6;
+    if (fifth && (lane.way == Way.PutAndSent || lane.way == Way.Put)) body.position.x += 1;
+    if (fifth && lane.way == Way.Turned)
+    {
+        target.rotation = quaternion.AxisAngle(float3(0, 1, 0), 0.3);
+        target.turns = true;
+    }
+    if (sixth && lane.way == Way.Slowed) body.velocity.x = 1;
+    if (sixth && lane.way == Way.Pushed) body.impulse = float3(-3000, 0, 0);
+    float by = lane.way == Way.Sent || lane.way == Way.Holds ? 0.04
+             : fifth && (lane.way == Way.SentOnce || lane.way == Way.SentSlower || lane.way == Way.PutAndSent) ? 0.1
+             : sixth && lane.way == Way.SentSlower ? 0.02 : 0.0;
+    if (by == 0) return;
+    target.position = body.position + float3(by, 0, 0);
+    target.moves = true;
+}
+
+event(Touched touched) Hear(Lane lane, World world, Physics physics, mut Speeds speeds)
+{
+    Met met = Met { tick = speeds.tick, speed = physics.TouchVelocity(world, this, touched.other) };
+    if (touched.part != this) speeds.held = Met { tick = speeds.tick, speed = physics.TouchVelocity(world, touched.part, touched.other) };
+    if (lane.mover) speeds.movers[int(lane.way)] = met;
+    else speeds.crates[int(lane.way)] = met;
+}

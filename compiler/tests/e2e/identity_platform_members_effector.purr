@@ -1,0 +1,5 @@
+// What the build gives the Deck of compiler/csharp/tests/identity-platform-members, whose code sets its
+// PlatformEffector2D: its UnityPlatformEffector2D, a new one's but on its body's second platform's number
+// (compiler/cli/unity_physics2d.inc). A folder's C# has no scene the build reads, so the test gives it, as Rules.cs gives
+// the shapes and the OneWay.
+event(EarlySpawned) SetDecks(with Deck) { this.Add(UnityPlatformEffector2D { group = 2 }); }

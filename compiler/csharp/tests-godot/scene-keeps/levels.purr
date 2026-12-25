@@ -1,0 +1,16 @@
+// What the bake declares of a project whose simulated C# reads which scene the match has (PurrLower.levels_code, written
+// by purr_build_csharp.gd), as far as the lowered code calls it
+namespace Godot.Levels
+{
+    string ScenePath(SceneLoads.Scenes scenes)
+    {
+        if (scenes.current == 0) return "res://main.tscn";
+        return "";
+    }
+
+    string SceneName(SceneLoads.Scenes scenes)
+    {
+        if (scenes.current == 0) return "Main";
+        return "";
+    }
+}

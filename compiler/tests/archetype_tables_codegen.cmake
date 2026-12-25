@@ -1,0 +1,102 @@
+# Guard layout-parameterized archetype codegen (Fix c): world lifecycle, component access,
+# structural moves/apply/destroy, and split/canonical system dispatch stay O(1) in generated
+# C code instead of duplicating code per archetype.
+foreach(var IN ITEMS TAG_MOVES_C KEPT_LANES_C TAG_FALLBACK_C LOOP_KINDS_C)
+    if(NOT DEFINED ${var} OR NOT EXISTS "${${var}}")
+        message(FATAL_ERROR "${var} must name its generated C file")
+    endif()
+endforeach()
+
+function(require text what why)
+    string(FIND "${text}" "${what}" found)
+    if(found EQUAL -1)
+        message(FATAL_ERROR "archetype_tables_codegen: ${why} (missing: ${what})")
+    endif()
+endfunction()
+
+function(refuse text what why)
+    string(FIND "${text}" "${what}" found)
+    if(NOT found EQUAL -1)
+        message(FATAL_ERROR "archetype_tables_codegen: ${why} (found: ${what})")
+    endif()
+endfunction()
+
+function(function_body text start output)
+    string(FIND "${text}" "${start}" begin)
+    if(begin EQUAL -1)
+        message(FATAL_ERROR "archetype_tables_codegen: missing function ${start}")
+    endif()
+    string(SUBSTRING "${text}" ${begin} -1 tail)
+    string(FIND "${tail}" "\n}\n" end)
+    if(end EQUAL -1)
+        message(FATAL_ERROR "archetype_tables_codegen: unterminated function ${start}")
+    endif()
+    string(SUBSTRING "${tail}" 0 ${end} body)
+    set(${output} "${body}" PARENT_SCOPE)
+endfunction()
+
+file(READ "${TAG_MOVES_C}" tag_moves)
+require("${tag_moves}" "static const purr_arch_desc purr_arches[]" "missing archetype descriptor table")
+require("${tag_moves}" "static const uint16_t purr_match_arches[]" "missing match archetype index table")
+require("${tag_moves}" "static const int32_t purr_move_maps[]" "missing packed move map table")
+require("${tag_moves}" "PURR_HELPER uint32_t purr_move_row(" "missing shared move helper")
+refuse("${tag_moves}" "PURR_HELPER uint32_t purr_move0_" "per-transition move function still emitted")
+require("${tag_moves}" "static const purr_move_step purr_add_step_" "missing add transition table")
+require("${tag_moves}" "static const purr_move_step purr_rem_step_" "missing remove transition table")
+
+function_body("${tag_moves}" "uint64_t purr_world_hash(" world_hash)
+require("${world_hash}" "for (uint32_t purr_ai = 0u; purr_ai < PURR_MATCH_ARCHETYPES;" "purr_world_hash should loop over purr_match_arches")
+
+function_body("${tag_moves}" "PURR_HELPER void purr_destroy_at(" destroy_at)
+refuse("${destroy_at}" "switch (loc.archetype)" "purr_destroy_at should use O(1) descriptor lookup")
+
+function_body("${tag_moves}" "bool purr_has_Body(" has_body)
+refuse("${has_body}" "switch (loc.archetype)" "purr_has_ should use O(1) purr_comp_col_ lookup")
+
+function_body("${tag_moves}" "void purr_apply_add2(" apply_add_arch)
+refuse("${apply_add_arch}" "switch (loc.archetype)" "non-sparse purr_apply_add should use O(1) transition table")
+
+function_body("${tag_moves}" "void purr_apply_add3(" apply_add_sparse)
+refuse("${apply_add_sparse}" "switch (loc.archetype)" "sparse purr_apply_add should use O(1) purr_comp_col_ lookup")
+
+function_body("${tag_moves}" "void purr_apply_remove2(" apply_rem_arch)
+refuse("${apply_rem_arch}" "switch (loc.archetype)" "non-sparse purr_apply_remove should use O(1) transition table")
+
+function_body("${tag_moves}" "void purr_apply_remove3(" apply_rem_sparse)
+refuse("${apply_rem_sparse}" "switch (loc.archetype)" "sparse purr_apply_remove should use O(1) purr_comp_col_ lookup")
+
+file(READ "${KEPT_LANES_C}" kept_lanes)
+require("${kept_lanes}" "static const purr_sys_arch_Walk purr_arches_Walk[]" "canonical Walk should emit a layout table")
+require("${kept_lanes}" "static const int16_t purr_slot_Walk[PURR_ARCHETYPE_COUNT]" "canonical Walk should emit an O(1) slot map")
+function_body("${kept_lanes}" "static __attribute__((noinline)) void purr_task_Walk(" task_walk)
+refuse("${task_walk}" "switch (purr_loc.archetype)" "canonical Walk should dispatch via purr_slot_Walk instead of a switch")
+require("${task_walk}" "uint32_t purr_kept[" "canonical Walk should use indexed purr_kept[]")
+
+file(READ "${TAG_FALLBACK_C}" tag_fallback)
+require("${tag_fallback}" "purr_comp_col_Marker[purr_loc.archetype]" "the shared handler must use the target's column")
+string(REGEX MATCHALL "purr_handler_GiveId[(]purr_w," marker_calls "${tag_fallback}")
+list(LENGTH marker_calls marker_count)
+if(NOT marker_count EQUAL 1)
+    message(FATAL_ERROR "expected one shared GiveId call across all marker layouts, got ${marker_count}")
+endif()
+# ...of those that go by a bit of the row, one call for the layouts that have the bit and one for the rest
+string(REGEX MATCHALL "purr_handler_Poked[(]purr_w," poked_calls "${tag_fallback}")
+string(REGEX MATCHALL "purr_handler_Tagged[(]purr_w," tagged_calls "${tag_fallback}")
+list(LENGTH poked_calls poked_count)
+list(LENGTH tagged_calls tagged_count)
+if(NOT poked_count EQUAL 2 OR NOT tagged_count EQUAL 1)
+    message(FATAL_ERROR "expected two Poked calls and one Tagged across all marker layouts, got ${poked_count} and ${tagged_count}")
+endif()
+require("${tag_fallback}" "static const purr_sys_arch_Pulse purr_arches_Pulse[]" "a system that goes by a bit of the row should have one body for all its layouts")
+require("${tag_fallback}" "static const purr_arch_desc purr_arches[]" "tag_fallback missing purr_arches[]")
+require("${tag_fallback}" "static const int32_t purr_move_maps[]" "tag_fallback missing purr_move_maps[]")
+refuse("${tag_fallback}" "PURR_HELPER uint32_t purr_move0_" "tag_fallback should not emit per-transition move functions")
+
+# A loop over a query in a function has one body for its 64 kinds of entity, and so has the loop inside it
+file(READ "${LOOP_KINDS_C}" loop_kinds)
+string(REGEX MATCHALL "purr_mul_i[(]a[.]piece[.]number, b[.]piece[.]number[)]" pair_bodies "${loop_kinds}")
+list(LENGTH pair_bodies pair_count)
+if(NOT pair_count EQUAL 1)
+    message(FATAL_ERROR "expected one body for the loop in Pairs' loop, got ${pair_count}: a body for every two kinds of entity?")
+endif()
+require("${loop_kinds}" "static const uint16_t purr_query_tables[]" "what an index is made from should go through the query's tables by number")

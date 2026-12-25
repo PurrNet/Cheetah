@@ -1,0 +1,160 @@
+// The schedule narrowed by typed references: towers that read and write their
+// targets' Health through an Entity<Enemy> while other systems change the Health of entities that are no Enemy,
+// and their own. Whether an entity is an Enemy changes during the match: one target in eight loses its Enemy at
+// the end of tick 2, some go at the end of tick 3, the walls among the targets become Enemies at the end of
+// tick 4, and some Enemies are Burning from the end of tick 1. A call through a reference finds what one thread's
+// row finds, whatever ran beside it: the world's hash, tick by tick, is the one the compiler gave before the
+// schedule went by the references, when each of these calls was every entity's and its system waited
+// (typed_reach_test.c has the hashes). Every write through a `target` changes a Health's `hits`, so a target that
+// never was an Enemy keeps its first. Each row's loop is long enough that the systems' ticks are worth threads by
+// the web's bar too (PARALLEL_WORK, engine/src/jobs.c).
+
+component Tower
+{
+    int id;
+    Entity<Enemy> target; // One of the board's: many towers name each, and not every one is an Enemy
+    Entity<Wall> cover;   // ...another of them
+    Entity<Tower> mate;   // The tower made before it
+    int power;
+    float heat;
+    int seen;
+}
+component Enemy { int rank; }
+component Wall { int height; }
+component Health
+{
+    int value = 1000;
+    int hits;
+}
+component Armor { int value; }
+component Slot { int n; }
+[Sparse] component Burning { int ticks; }
+
+singleton Board
+{
+    Entity[48] slots;
+    int armor;
+}
+
+scene Main { }
+
+event(EarlySpawned) Setup(with Main, mut Board board)
+{
+    for (var i = 0; i < 48; i++)
+    {
+        // One in six has no Health; of the rest two in three are Enemies, half of them with Armor, and the others Walls
+        if (i % 6 == 5) board.slots[i] = Spawn(Slot { n = i }, Enemy { rank = i });
+        else if (i % 3 == 1) board.slots[i] = Spawn(Slot { n = i }, Wall { height = i }, Health);
+        else if (i % 2 == 0) board.slots[i] = Spawn(Slot { n = i }, Enemy { rank = i }, Health, Armor { value = i });
+        else board.slots[i] = Spawn(Slot { n = i }, Enemy { rank = i }, Health);
+    }
+    mut Entity<Tower> last = default;
+    for (var i = 0; i < 3000; i++)
+    {
+        var made = Spawn(Tower { id = i, target = Entity<Enemy>(board.slots[i % 48]), cover = Entity<Wall>(board.slots[(i * 5 + 1) % 48]),
+                                 mate = last, power = i % 5, heat = float(i % 13) * 0.1 }, Health, Armor { value = i % 9 });
+        last = made;
+    }
+}
+
+// What a target is changes at a tick's end: the towers keep their references
+system Change(Slot slot, Time time)
+{
+    if (time.tick == 1 && slot.n % 4 == 0) this.Add(Burning { ticks = slot.n });
+    if (time.tick == 2 && slot.n % 8 == 3) this.Remove(Enemy);
+    if (time.tick == 3 && slot.n % 8 == 2) this.Destroy();
+    if (time.tick == 4 && slot.n % 3 == 1) this.Add(Enemy { rank = 100 + slot.n });
+    if (time.tick == 5 && slot.n % 16 == 4) this.Remove(Burning);
+}
+
+// The Health of what is no Enemy, its own entities': the towers', the walls' until they are Enemies, and a
+// target's once it has lost its Enemy
+system Regen(mut Health health, without Enemy)
+{
+    health.value = (health.value * 3 + 1) % 100003;
+}
+
+int Left(World world, Entity<Enemy> who)
+{
+    return world.Get<Health>(who).value;
+}
+
+// Reads of an Enemy's Health, in the system's code and in a function: none of them is Regen's to write
+system Aim(mut Tower tower, World world)
+{
+    mut var y = tower.heat * 0.011;
+    for (var i = 0; i < 96; i++) y = Math.Sin(y * 1.3 + 0.7) + Math.Cos(y * 0.9);
+    mut var seen = Left(world, tower.target);
+    if (world.Has<Health>(tower.target) && world.TryGet<Armor>(tower.target, out var armor)) seen += armor.value;
+    tower.seen = (tower.seen * 7 + seen + int(y * 10)) % 100003;
+}
+
+// ...and through a reference said in the row, of a sparse component, which a target keeps when it stops being
+// an Enemy: Regen writes that one's, and this waits for it
+system Fire(mut Tower tower, World world)
+{
+    mut var y = tower.heat * 0.012;
+    for (var i = 0; i < 96; i++) y = Math.Sin(y * 1.3 + 0.6) + Math.Cos(y * 0.9);
+    tower.seen = (tower.seen * 5 + world.Get<Health>(Entity<Burning>(tower.target)).value + int(y * 10)) % 100003;
+}
+
+// A tower's own Health, changed from its target's: no Tower is an Enemy, so its rows read none they write
+system Guard(Tower tower, mut Health health, World world)
+{
+    mut var y = tower.heat * 0.013;
+    for (var i = 0; i < 96; i++) y = Math.Sin(y * 1.2 + 0.4) + Math.Cos(y * 0.8);
+    health.hits = (health.hits * 5 + world.Get<Health>(tower.target).value % 7 + world.Get<Armor>(this).value + int(y)) % 9973;
+}
+
+// A tower's own Health, changed from another tower's: a row it reads is one another of its rows writes, so they
+// stay in order, each finding what the tower before it left
+system Lean(Tower tower, mut Health health, World world)
+{
+    mut var y = tower.heat * 0.015;
+    for (var i = 0; i < 96; i++) y = Math.Sin(y * 1.2 + 0.5) + Math.Cos(y * 0.8);
+    health.hits = (health.hits * 3 + world.Get<Health>(tower.mate).hits % 11 + int(y)) % 9973;
+}
+
+// The Health of what is an Enemy, its own entities'
+system Burn(mut Health health, with Enemy)
+{
+    health.value = (health.value * 5 + 3) % 100003;
+}
+
+// A write through the reference, put off until the towers are done
+system Mend(Tower tower, mut World world)
+{
+    mut var y = tower.heat * 0.017;
+    for (var i = 0; i < 96; i++) y = Math.Sin(y * 1.1 + 0.3) + Math.Cos(y * 0.7);
+    world.Edit<Health>(tower.target, health) { health.hits = (health.hits * 3 + tower.power + int(y * 10)) % 9973; }
+}
+
+// What a tower reads of its own Health decides what it writes of its target's: a Tower's is none the write
+// reaches, so the read is the row's
+system Leech(Tower tower, mut World world)
+{
+    mut var y = tower.heat * 0.019;
+    for (var i = 0; i < 96; i++) y = Math.Sin(y * 1.4 + 0.2) + Math.Cos(y * 0.6);
+    var taken = world.Get<Health>(this).hits % 7 + int(y);
+    world.Edit<Health>(tower.target, health) { health.hits = (health.hits * 2 + taken + 1) % 9973; }
+}
+
+// ...and what it reads of a Wall's, which can be an Enemy's from the end of tick 4: put off with the write,
+// and read as the towers before it left it
+system Sap(Tower tower, mut World world)
+{
+    mut var y = tower.heat * 0.023;
+    for (var i = 0; i < 96; i++) y = Math.Sin(y * 1.5 + 0.1) + Math.Cos(y * 0.5);
+    if (world.Get<Health>(tower.cover).hits % 2 == 0)
+    {
+        world.Edit<Health>(tower.target, health) { health.hits = (health.hits + tower.id * 31 + int(y)) % 9973; }
+    }
+}
+
+// A query row's entity is known to be an Enemy
+system Tally(mut Board board, World world, query(with Enemy) foes)
+{
+    mut var total = 0;
+    foreach (var row in foes) total += world.Get<Armor>(row.entity).value + world.Get<Health>(row.entity).hits;
+    board.armor = (board.armor * 3 + total) % 100003;
+}

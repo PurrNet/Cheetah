@@ -1,0 +1,89 @@
+settings
+{
+    title = "Waypoints";
+    tickRate = 30;
+    maxPlayers = 2;
+}
+
+component Creep
+{
+    float speed = 4.0;
+    int waypointIndex;
+    float travelled;
+    bool done;
+    Entity target;
+}
+
+event(Spawned) Creep_OnSpawned(mut Creep creep, WaypointsStatics waypointsStatics)
+{
+    creep.target = waypointsStatics.points[0];
+}
+
+[Tick]
+system Creep_OnTick(mut Transform transform, mut Creep creep, Time time, World world, WaypointsStatics waypointsStatics)
+{
+    if (creep.done) return;
+    float3 dir = world.LocalToWorld(creep.target).c3.xyz - transform.position;
+    float step = creep.speed * time.delta;
+    transform.position += UnityVector3Normalized(dir) * step;
+    creep.travelled += step;
+    if (Math.Distance(transform.position, world.LocalToWorld(creep.target).c3.xyz) <= 0.2) Creep_GetNextWaypoint(creep, waypointsStatics);
+}
+
+scene Main { }
+
+component Level
+{
+    Prefab route;
+    Prefab creep;
+}
+
+event(EarlySpawned) Level_OnEarlySpawned(Level level)
+{
+    Spawn(level.route);
+    Spawn(level.creep);
+}
+
+component Waypoints { }
+
+event(EarlySpawned) Waypoints_OnEarlySpawned(World world, mut WaypointsStatics waypointsStatics, with Waypoints)
+{
+    {
+        var length = world.ChildCount(this);
+        waypointsStatics.points.Clear();
+        waypointsStatics.points.Resize(length);
+    }
+    {
+        mut Entity purrChild = default;
+        for (int i = 0; i < waypointsStatics.points.count; i++)
+        {
+            purrChild = i == 0 ? world.FirstChild(this) : world.NextSibling(purrChild);
+            waypointsStatics.points[i] = purrChild;
+        }
+    }
+}
+
+void Creep_GetNextWaypoint(mut Creep creep, WaypointsStatics waypointsStatics)
+{
+    if (creep.waypointIndex >= waypointsStatics.points.count - 1)
+    {
+        creep.done = true;
+        return;
+    }
+    creep.waypointIndex++;
+    creep.target = waypointsStatics.points[creep.waypointIndex];
+}
+
+// The statics of `Waypoints` that the simulation's code reads or writes: one value each for the match
+singleton WaypointsStatics
+{
+    List<Entity> points;
+}
+
+// Unity's Vector3.normalized: the vector over its length, or zero when its length is 1e-5 or less.
+float3 UnityVector3Normalized(float3 value)
+{
+    var length = Math.Length(value);
+    if (length > 0.00001) return value / length;
+    return float3(0);
+}

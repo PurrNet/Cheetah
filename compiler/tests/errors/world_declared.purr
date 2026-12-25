@@ -1,0 +1,3 @@
+// expect: 'World' is a built-in name
+singleton World { int seed; }
+scene Main { }

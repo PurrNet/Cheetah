@@ -1,0 +1,14 @@
+// expect: a query foreach must be directly in its system, not in a parallel loop or a callback
+component Body { float x; Entity friend; }
+event Hit { }
+scene Main { }
+system Hits(query (Body body) bodies, query (Body body) others)
+{
+    parallel (var f in bodies)
+    {
+        foreach (var o in others)
+        {
+            if (o.body.x > 1) f.entity.Send(Hit { });
+        }
+    }
+}

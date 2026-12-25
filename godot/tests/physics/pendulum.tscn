@@ -1,0 +1,36 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://tests/physics/pendulum.gd" id="root"]
+[ext_resource type="Script" path="res://tests/physics/pendulum_tag.gd" id="tag"]
+
+[sub_resource type="SphereShape3D" id="bob"]
+radius = 0.3
+
+[node name="Pendulum" type="Node3D" node_paths=PackedStringArray("tag")]
+script = ExtResource("root")
+tag = NodePath("Tag")
+
+[node name="Bob" type="RigidBody3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1.5, 0, 0)
+
+[node name="Shape" type="CollisionShape3D" parent="Bob"]
+shape = SubResource("bob")
+
+[node name="Bob2" type="RigidBody3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 3, 0, 0)
+
+[node name="Shape" type="CollisionShape3D" parent="Bob2"]
+shape = SubResource("bob")
+
+[node name="Pin" type="PinJoint3D" parent="."]
+node_a = NodePath("../Bob")
+
+[node name="Link" type="PinJoint3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1.5, 0, 0)
+node_a = NodePath("../Bob")
+node_b = NodePath("../Bob2")
+
+[node name="Tag" type="Node3D" parent="." node_paths=PackedStringArray("of")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1, 0)
+script = ExtResource("tag")
+of = NodePath("..")

@@ -1,0 +1,88 @@
+// Written by @purrnet/vite from the game's simulated TypeScript. Don't edit it: it's written again
+// each time the TypeScript changes, and purr's errors in it are said at the TypeScript's lines.
+using Box3D;
+settings
+{
+    title = "time-scale";
+}
+
+scene Main { }
+
+component ScaledClock
+{
+    float step;
+    float fixedStep;
+    float now;
+    float fixedNow;
+    float unscaledStep;
+    float unscaledNow;
+    float scale = 1.0;
+    float rawDt;
+    float rawT;
+    int ticks;
+    float bumpStep;
+    float bumpNow;
+    float paced;
+    float bumpPaced;
+    int blinks;
+}
+
+component ScaledBody { }
+
+event(EarlySpawned) ScaledClock_start(with Main)
+{
+    Spawn(ScaledBody, ScaledClock, Body { type = BodyType.Dynamic }, Box { size = float3(1.0, 1.0, 1.0) });
+}
+
+command(float value) ScaledClock_slow(with ScaledClock, mut Time.Scale purrTimeScale, PlayerID _sender)
+{
+    Time.SetScale(purrTimeScale, value, "Match.timeScale");
+}
+
+command() ScaledClock_halve(with ScaledClock, mut Time.Scale purrTimeScale, PlayerID _sender)
+{
+    Time.SetScale(purrTimeScale, purrTimeScale.value * (0.5), "Match.timeScale");
+}
+
+[Tick]
+system ScaledClock_sample(mut ScaledClock purrSelf, Time purrTime, Time.Scale purrTimeScale)
+{
+    purrSelf.step = purrTime.delta;
+    purrSelf.fixedStep = purrTime.dt;
+    purrSelf.now = purrTime.now;
+    purrSelf.fixedNow = purrTime.stepNow;
+    purrSelf.unscaledStep = purrTime.dt;
+    purrSelf.unscaledNow = purrTime.t;
+    purrSelf.scale = purrTimeScale.value;
+    purrSelf.rawDt = purrTime.dt;
+    purrSelf.rawT = purrTime.t;
+    purrSelf.ticks = purrTime.tick;
+    purrSelf.paced += ScaledClock_pace(purrTime, 2.0);
+    if (purrTime.tick == 1)
+    {
+        ScaledClock_blink(purrSelf);
+    }
+}
+
+float ScaledClock_pace(Time purrTime, float speed)
+{
+    return speed * purrTime.delta;
+}
+
+async void ScaledClock_blink(mut ScaledClock purrSelf)
+{
+    while (true)
+    {
+        await Wait.Seconds(0.5);
+        purrSelf.blinks += 1;
+        await Wait.Seconds(0.0);
+        purrSelf.blinks += 1;
+    }
+}
+
+event(Touched _e) ScaledClock_touched(mut ScaledClock purrSelf, Time purrTime)
+{
+    purrSelf.bumpStep = purrTime.delta;
+    purrSelf.bumpNow = purrTime.now;
+    purrSelf.bumpPaced += ScaledClock_pace(purrTime, 2.0);
+}

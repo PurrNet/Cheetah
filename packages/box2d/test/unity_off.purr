@@ -1,0 +1,53 @@
+using Box2D;
+
+// A Unity project's game, as far as the package goes (as unity.purr is, with the Purr the package's unity.json adds to
+// one): a gate, a static body (a collider with no Rigidbody2D) on an object saved off, which code slides by its
+// Transform while it is off and then turns on (unity_off_test.c). Both the glue's StaticAtTransform (a static body goes
+// where its Transform is) and the package's Off (a body out of the world while its entity has it) have it: in Unity a
+// collider of an object that is off is in no world, and is where its Transform is as the object comes on. A ray down
+// where the gate goes meets it from the step after it is on, and never before; one where it was, never.
+scene Main { }
+
+component Gate { }
+
+singleton Seen
+{
+    Entity gate;
+    int firstThere; // The tick a ray down at x = 6, where the gate goes, first met it
+    int there;      // ...and the ticks it met it in
+    int whileOff;   // The ticks a ray met it while it was off, at either place
+    int whereItWas; // The ticks a ray down at x = 0, where it was saved, met it
+    int tick;       // The last tick looked in
+}
+
+event(EarlySpawned) Build(with Main, mut Seen seen)
+{
+    seen.gate = Spawn(Transform { localPosition = float3(0, 0, 0) }, Body { type = BodyType.Static }, Box, Off, Gate);
+}
+
+// Code slides the gate by its Transform, 1 a tick in ticks 2 to 7, while it is off, and turns it on in tick 10
+[Before(PhysicsStages.Step)]
+system Slide(mut Transform transform, Time time, with Gate)
+{
+    if (time.tick >= 2 && time.tick <= 7) transform.localPosition = transform.localPosition + float3(1, 0, 0);
+    if (time.tick == 10) this.Remove(Off);
+}
+
+// What the rays meet, as the last step left Box2D's world
+[Before(PhysicsStages.Step)]
+system Look(mut Seen seen, Physics physics, Time time, World world)
+{
+    seen.tick = time.tick;
+    bool isOff = world.Has<Off>(seen.gate);
+    if (physics.Raycast(float2(6, 5), float2(6, -5), out _))
+    {
+        if (isOff) seen.whileOff += 1;
+        if (seen.firstThere == 0) seen.firstThere = time.tick;
+        seen.there += 1;
+    }
+    if (physics.Raycast(float2(0, 5), float2(0, -5), out _))
+    {
+        if (isOff) seen.whileOff += 1;
+        seen.whereItWas += 1;
+    }
+}

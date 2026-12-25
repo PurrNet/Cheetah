@@ -1,0 +1,143 @@
+// The web packages' test game: each player who joins gets a runner, which the arrow keys or WASD move. Small on
+// purpose: what the tests check is the page's side (purr web's module, @purrnet/cheetah, @purrnet/three). Its
+// fields are one of each kind the page reads, Mark a command the page sends, and Crash one that stops the program.
+settings { title = "Runners"; maxPlayers = 4; }
+
+scene Main { }
+
+/// Which side a runner is on.
+enum Team { Red, Blue }
+
+/// What a runner is good at: any of them together.
+flags enum Perks { Fast, Tough }
+
+/// A lap's record.
+struct Lap
+{
+    int number;
+    float time;
+}
+
+/// A player's runner: it moves with the arrow keys or WASD.
+component Runner
+{
+    /// How fast it runs, in units a second.
+    float speed = 4;
+    int laps;
+    Team team;
+    string title = "runner";
+    bool ready = true;
+    Perks perks;
+    Lap best;
+    List<int> splits;
+    Entity rival;
+    float3 aim;
+    long distance = 5000000000;
+}
+
+/// A text with a number.
+struct Named
+{
+    string name;
+    int count;
+}
+
+/// Texts in each container a component may keep them in.
+component Words
+{
+    Map<string, int> tallies;
+    Map<int, List<string>> groups;
+    Set<string> tags;
+    List<List<string>> lines;
+    List<Named> slots;
+}
+
+/// The runners that have joined, counted.
+singleton Tally
+{
+    int joined;
+    string last;
+    int bumps;
+    PlayerID lastBy;
+}
+
+/// The page marks where its runner aims, with a note.
+command(float3 at, string note = "marked") Mark(mut Runner runner, Owner owner, PlayerID sender)
+{
+    if (sender != owner.player) return;
+    runner.aim = at;
+    runner.title = note;
+    runner.splits.Add(runner.splits.count + 1);
+}
+
+/// A command for the match as a whole.
+command(int by = 1) Bump(mut Tally tally, PlayerID sender)
+{
+    if (by > 0) tally.bumps += by;
+    tally.lastBy = sender;
+}
+
+/// Has one of the texts say something else, as long as it was: the packet's numbers for its texts stay.
+command(int which) Reword(mut Words words, PlayerID sender)
+{
+    if (sender == default) return;
+    switch (which)
+    {
+        case 0: words.tallies.Remove("two"); words.tallies["six"] = 2; break;
+        case 1: words.groups[2][0] = "six"; break;
+        case 2: words.tags.Remove("two"); words.tags.Add("six"); break;
+        case 3: words.lines[1][1] = "seven"; break;
+        case 4: words.slots[0] = Named { name = "six", count = 1 }; break;
+    }
+}
+
+/// Stops the program on purpose: the page's test checks what PWB0005 says of it (web/tests/page.js).
+command(int limit = 0) Crash(Tally tally, PlayerID sender)
+{
+    Debug.Log("crashing past " + limit);
+    CheckBumps(tally.bumps, limit);
+}
+
+/// Called by Crash, so the failure is a line in a function that a line of the command called.
+void CheckBumps(int bumps, int limit)
+{
+    Debug.Assert(bumps <= limit, "bumps went past the limit");
+}
+
+input Controls
+{
+    float2 move;
+
+    Sample(Devices devices)
+    {
+        var k = devices.keyboard;
+        move = float2((k.d.pressed || k.rightArrow.pressed ? 1 : 0) - (k.a.pressed || k.leftArrow.pressed ? 1 : 0),
+                      (k.w.pressed || k.upArrow.pressed ? 1 : 0) - (k.s.pressed || k.downArrow.pressed ? 1 : 0));
+    }
+}
+
+event(EarlySpawned) Write(with Main)
+{
+    mut var words = Words { lines = [["one"], ["two", "three"]], slots = [Named { name = "one", count = 1 }] };
+    words.tallies["one"] = 1;
+    words.tallies["two"] = 2;
+    words.groups[1] = ["one"];
+    words.groups[2] = ["two"];
+    words.tags.Add("one");
+    words.tags.Add("two");
+    Spawn(words);
+}
+
+event(PlayerJoined joined) Arrive(mut Tally tally)
+{
+    tally.joined += 1;
+    tally.last = "joined";
+    Spawn(Runner { team = tally.joined % 2 == 0 ? Team.Blue : Team.Red, perks = Perks.Fast | Perks.Tough,
+                   best = Lap { number = 3, time = 1.5 } },
+          Transform { localPosition = float3(tally.joined * 2, 0, 0) }, Owner { player = joined.player });
+}
+
+system Run(Controls controls, Runner runner, mut Transform transform, Time time)
+{
+    transform.localPosition += float3(controls.move.x, 0, -controls.move.y) * runner.speed * time.dt;
+}

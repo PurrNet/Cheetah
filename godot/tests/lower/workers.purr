@@ -1,0 +1,103 @@
+// Generated from the project's simulated GDScript by Purr's Godot addon. Do not edit: edit the scripts.
+settings { title = "Test"; tickRate = 60; maxPlayers = 16; }
+scene Main { }
+component GodotSource { int node; } // Which node of the main scene an entity stands for
+component GodotScene { int scene; } // Which scene an entity code instantiated stands for
+
+component Terrain
+{
+    int cells = 0;
+}
+
+command(int count) Terrain_built(PlayerID sender, mut Terrain terrain)
+{
+    terrain.cells = count;
+}
+
+[Embed]
+local worker List<float> Terrain_build_heights(int world_seed, int size)
+{
+    mut List<float> heights = [];
+    heights.Resize(size * size);
+    for (mut int z = 0; z < size; z++)
+    {
+        for (mut int x = 0; x < size; x++)
+        {
+            heights[z * size + x] = Terrain_height_at(x, z, world_seed);
+        }
+    }
+    return heights;
+}
+
+float Terrain_height_at(int x, int z, int world_seed)
+{
+    return float(x * z + world_seed) * 0.5;
+}
+
+[Embed]
+local worker float Terrain_tallest(int size, int world_seed)
+{
+    return float(size * size + world_seed) * 0.5;
+}
+
+float Terrain_roughness(int world_seed)
+{
+    return float(world_seed) * 0.5;
+}
+
+[Embed]
+local worker string Terrain_label(string title, int world_seed)
+{
+    return $"{title} {world_seed}";
+}
+
+[Embed]
+local worker string Terrain_caption(string title, int count)
+{
+    return $"{title} {count}";
+}
+
+component BigTerrain
+{
+    float rough = 2.0;
+}
+
+float BigTerrain_height_at(int x, int z, int world_seed)
+{
+    return float(x + z + world_seed) * 2.0;
+}
+
+[Embed]
+local worker float BigTerrain_roughness(int world_seed)
+{
+    return float(world_seed) * 2.0;
+}
+
+[Embed]
+local worker List<float> BigTerrain_build_heights(int world_seed, int size)
+{
+    mut List<float> heights = [];
+    heights.Resize(size * size);
+    for (mut int z = 0; z < size; z++)
+    {
+        for (mut int x = 0; x < size; x++)
+        {
+            heights[z * size + x] = BigTerrain_height_at(x, z, world_seed);
+        }
+    }
+    return heights;
+}
+
+event(EarlySpawned) FillMain(with Main)
+{
+}
+
+// What this machine's code hears of Purr's own events (the runner's signals)
+[Embed] local event(PlayerJoined heard) PurrEmbed_PlayerJoined() { }
+[Embed] local event(verified PlayerJoined heard) PurrEmbed_PlayerJoined_Verified() { }
+[Embed] local event(PlayerLeft heard) PurrEmbed_PlayerLeft() { }
+[Embed] local event(verified PlayerLeft heard) PurrEmbed_PlayerLeft_Verified() { }
+[Embed] local event(verified Spawned heard) PurrEmbed_Spawned_Verified() { }
+[Embed] local event(verified Destroyed heard) PurrEmbed_Destroyed_Verified() { }
+[Embed] local event(verified Shown heard) PurrEmbed_Shown_Verified() { }
+[Embed] local event(verified Hidden heard) PurrEmbed_Hidden_Verified() { }

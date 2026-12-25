@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- The fixture: a game's assembly of simulated classes, compiled as Unity compiles one and then woven by the
+       tests. Nothing lowers it: Weaver.Game.identities.json beside it is what the lowering would have written. -->
+  <PropertyGroup>
+    <TargetFramework>netstandard2.1</TargetFramework>
+    <LangVersion>11.0</LangVersion>
+    <AssemblyName>Weaver.Game</AssemblyName>
+    <RootNamespace>Fixture</RootNamespace>
+    <NoWarn>$(NoWarn);CS0649;CS0414;CS0169;CS1717;CS0219</NoWarn>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="*.cs" />
+    <ProjectReference Include="../Api/Api.csproj" />
+    <ProjectReference Include="../Stubs/Stubs.csproj" />
+    <ProjectReference Include="../Mathematics/Mathematics.csproj" />
+  </ItemGroup>
+</Project>

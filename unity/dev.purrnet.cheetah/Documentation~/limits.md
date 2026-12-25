@@ -1,0 +1,47 @@
+<!-- Written by the framework's docs tool from its shared page limits.md: edit that page and write it again, not this file. -->
+
+# Known limits
+
+What PurrNet Cheetah doesn't do yet, and what to do instead. Simulated code that uses something the match can't run is
+refused before Play, at its line, with what to write. This page is for what you want to know before you choose it.
+
+## Where your game runs
+
+| A game for | Built on | The oldest it runs on |
+|---|---|---|
+| Windows, x64 | Windows | Windows 10 |
+| Linux, x64 | Windows, Linux or macOS | Ubuntu 20.04, Debian 11 (or newer, where your engine's own player asks for it) |
+| macOS, Apple silicon | macOS | macOS 12 |
+| Android, ARM64 and x64 | Windows, Linux or macOS | Android 10 |
+| iOS | Windows, Linux or macOS, then Xcode on a Mac | iOS 15 |
+| Web | Windows, Linux or macOS | Chrome, Edge, Firefox and Safari with WebAssembly threads and SIMD |
+
+- There are no builds for Intel Macs, for Windows or Linux on ARM, or for consoles.
+- A dedicated server runs on Windows, Linux or macOS.
+- The editor side runs on Windows 10, Ubuntu 20.04 or macOS 14 on Apple silicon, and newer.
+
+## Online play
+
+- A room nobody hosts takes 2 to 64 players, each within about 400 ms of its region.
+  [What a room takes](consensus.md#what-a-room-takes) has the whole list.
+- In such a room every machine has the whole match, so a changed game could read what a player shouldn't see. For
+  [hidden state](visibility.md) use a player host or a dedicated server.
+- Everybody in a match runs the same build. A changed simulation is a new build for all of them.
+
+## Movement and physics
+
+- **Physics isn't your engine's own.** The match steps Box3D, which gives every machine the same result. Weights, friction
+  and stacking feel close to your engine's and aren't equal to them: tune by playing. [Physics](physics.md) has the
+  differences.
+- **Paths, but no agent.** The match [finds paths](navigation.md) over triangles your code gives it. It doesn't read the
+  navigation mesh you baked in your editor, and nothing steers a crowd for you: your code follows the path.
+- **The match can slow down and pause, and can't run faster** than real time.
+
+## In Unity
+
+- Unity's own `NavMeshAgent`, `Rigidbody` and joints move only this machine's copy of an object. For what the match moves, use
+  the package's components, such as `PurrRigidbody` and its joints.
+- A terrain's trees have no colliders in the match. Put colliders on objects of their own.
+- Tiles changed by code while the game runs don't change a tilemap's colliders in the match.
+- A prefab loaded from an asset bundle or Addressables isn't in the match. Keep simulated prefabs in `Assets`.
+- [Turning objects off](active.md#not-yet) has the cases `SetActive` doesn't cover yet.

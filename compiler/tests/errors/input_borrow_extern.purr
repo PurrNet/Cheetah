@@ -1,0 +1,4 @@
+// expect: only ordinary functions and methods can take input
+input Controls { bool jump; }
+extern bool Read(Controls controls);
+scene Main { }

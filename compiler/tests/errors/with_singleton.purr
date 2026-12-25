@@ -1,0 +1,4 @@
+// expect: 'with' and 'without' only work on components, and 'Time' is a singleton
+component TestTransform { float3 position; }
+scene Main { }
+system Tick(mut TestTransform trs, with Time) { }

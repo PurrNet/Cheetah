@@ -1,0 +1,3 @@
+// expect: a BlendShapes pattern must be constant text: a shape's name, where * matches any characters
+[BlendShapes(3)] asset SkinnedMesh<Vertex3> head = "../e2e/fbx/shapes/shapes_ascii.fbx";
+scene Main { }

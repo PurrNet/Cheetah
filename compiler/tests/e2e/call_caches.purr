@@ -1,0 +1,212 @@
+// A function called again and again from one place keeps its list caches in its caller's (purr_lc, purr_lcn),
+// so what it found at one call it may find again at the next. Each case here
+// changes what a call is handed, or the list it reads, between calls from one place, and checks every
+// call read or wrote the list it was handed as it is then: lists alternated, grown, shrunk, replaced,
+// written through `mut`, a world list in chunks read at scattered places, calls nested three deep, calls
+// seldom come to and more of them than one cache can say, and a function that calls itself. Each check counts; call_caches_test.c reads them, and that the calls
+// were written to hand their caches on.
+
+scene Main { }
+
+singleton Data
+{
+    List<int> big;     // In chunks: read at scattered places
+    List<int> small;
+    int round;
+    int checks;
+    int passed;
+    int firstFailure;
+}
+
+struct Shelf
+{
+    List<int> items;
+
+    int At(int i) { return i < items.count ? items[i] : -1; }
+    int Twice(int i) { return At(i) + At(i); }
+}
+
+void Check(mut Data d, bool ok)
+{
+    d.checks++;
+    if (ok) d.passed++;
+    else if (d.firstFailure == 0) d.firstFailure = d.checks;
+}
+
+int Get(List<int> l, int i) { return i < l.count ? l[i] : -1; }
+
+void Put(mut List<int> l, int i, int v) { l[i] = v; }
+
+void Swap(mut List<int> l, int a, int b)
+{
+    int t = l[a];
+    l[a] = l[b];
+    l[b] = t;
+}
+
+// Three deep: each level reads the list again
+int Deep3(List<int> l, int i) { return Get(l, i); }
+int Deep2(List<int> l, int i) { return Deep3(l, i) + Get(l, i); }
+int Deep1(List<int> l, int i) { return Deep2(l, i) + Deep3(l, i); }
+
+// Five lists, more than are zeroed with a caller's own: ready where a call of it is first come to...
+int Wide(List<int> a, List<int> b, List<int> c, List<int> e, List<int> f, int i) { return a[i] + b[i] + c[i] + e[i] + f[i]; }
+// ...in a call that is itself seldom come to
+int Wider(List<int> a, List<int> b, int i, bool most)
+{
+    if (!most) return Wide(b, b, b, a, a, i);
+    return Wide(a, b, a, b, a, i) * 10 + Wide(a, a, a, b, b, i + 1);
+}
+// ...and from more places than one cache says of (32)
+int Many(List<int> a, List<int> b, int k)
+{
+    if (k == 0) return Wide(a, b, a, b, a, 0);
+    if (k == 1) return Wide(a, b, a, b, a, 1);
+    if (k == 2) return Wide(a, b, a, b, a, 2);
+    if (k == 3) return Wide(a, b, a, b, a, 3);
+    if (k == 4) return Wide(a, b, a, b, a, 4);
+    if (k == 5) return Wide(a, b, a, b, a, 5);
+    if (k == 6) return Wide(a, b, a, b, a, 6);
+    if (k == 7) return Wide(a, b, a, b, a, 7);
+    if (k == 8) return Wide(a, b, a, b, a, 8);
+    if (k == 9) return Wide(a, b, a, b, a, 9);
+    if (k == 10) return Wide(a, b, a, b, a, 10);
+    if (k == 11) return Wide(a, b, a, b, a, 11);
+    if (k == 12) return Wide(a, b, a, b, a, 12);
+    if (k == 13) return Wide(a, b, a, b, a, 13);
+    if (k == 14) return Wide(a, b, a, b, a, 14);
+    if (k == 15) return Wide(a, b, a, b, a, 15);
+    if (k == 16) return Wide(a, b, a, b, a, 16);
+    if (k == 17) return Wide(a, b, a, b, a, 17);
+    if (k == 18) return Wide(a, b, a, b, a, 18);
+    if (k == 19) return Wide(a, b, a, b, a, 19);
+    if (k == 20) return Wide(a, b, a, b, a, 20);
+    if (k == 21) return Wide(a, b, a, b, a, 21);
+    if (k == 22) return Wide(a, b, a, b, a, 22);
+    if (k == 23) return Wide(a, b, a, b, a, 23);
+    if (k == 24) return Wide(a, b, a, b, a, 24);
+    if (k == 25) return Wide(a, b, a, b, a, 25);
+    if (k == 26) return Wide(a, b, a, b, a, 26);
+    if (k == 27) return Wide(a, b, a, b, a, 27);
+    if (k == 28) return Wide(a, b, a, b, a, 28);
+    if (k == 29) return Wide(a, b, a, b, a, 29);
+    if (k == 30) return Wide(a, b, a, b, a, 30);
+    if (k == 31) return Wide(a, b, a, b, a, 31);
+    if (k == 32) return Wide(a, b, a, b, a, 32);
+    if (k == 33) return Wide(a, b, a, b, a, 33);
+    return -1;
+}
+
+// Calls itself, so it's called by its wrapper, each call with caches of its own
+int SumFrom(List<int> l, int i) { return i >= l.count ? 0 : l[i] + SumFrom(l, i + 1); }
+
+system Run(mut Data d)
+{
+    d.round++;
+    if (d.round == 1)
+    {
+        for (var i = 0; i < 20000; i++) d.big.Add(i * 3);
+        for (var i = 0; i < 8; i++) d.small.Add(i + 100);
+    }
+
+    // Two lists handed in turn to one call
+    mut List<int> a = [1, 2, 3];
+    mut List<int> b = [10, 20, 30, 40];
+    mut bool alternated = true;
+    for (var k = 0; k < 8; k++)
+    {
+        bool even = k % 2 == 0;
+        int got = Get(even ? a : b, 2);
+        alternated = alternated && got == (even ? 3 : 30);
+    }
+    Check(d, alternated);
+
+    // Grown between calls, past its room (another block), and shrunk
+    mut List<int> grows = [5];
+    mut bool grew = true;
+    for (var k = 0; k < 40; k++)
+    {
+        grew = grew && Get(grows, k) == k + 5;
+        grows.Add(k + 6);
+    }
+    Check(d, grew);
+    mut bool shrank = true;
+    for (var k = 0; k < 40; k++)
+    {
+        grows.RemoveAt(grows.count - 1);
+        shrank = shrank && Get(grows, grows.count) == -1 && Get(grows, grows.count - 1) == grows.count + 4;
+    }
+    Check(d, shrank);
+
+    // Replaced between calls: the call writes the new one, never the old
+    mut List<int> held = [0, 0, 0];
+    List<int> before = held;
+    mut bool replaced = true;
+    for (var k = 0; k < 6; k++)
+    {
+        Put(held, 1, k + 1);
+        replaced = replaced && held[1] == k + 1 && before[1] == 0;
+        held = [0, 0, 0];
+    }
+    Check(d, replaced);
+
+    // Written through mut by one call, read by another, again and again
+    mut List<int> order = [4, 3, 2, 1, 0];
+    for (var k = 0; k < 2; k++) Swap(order, k, 4 - k);
+    Check(d, order[0] == 0 && order[1] == 1 && order[2] == 2 && order[3] == 3 && order[4] == 4);
+
+    // A world list in chunks, read at scattered places, and written
+    mut bool scattered = true;
+    for (var k = 0; k < 200; k++)
+    {
+        int i = (k * 7919) % d.big.count;
+        scattered = scattered && (i == 12345 || Get(d.big, i) == i * 3); // (12345 is written below)
+    }
+    Check(d, scattered);
+    Put(d.big, 12345, d.round);
+    Check(d, Get(d.big, 12345) == d.round && Get(d.big, 12346) == 12346 * 3);
+
+    // Methods reading their own value's list, the value changed between calls
+    mut Shelf shelf = default;
+    mut bool shelved = true;
+    for (var k = 0; k < 10; k++)
+    {
+        shelf.items.Add(k * 2);
+        shelved = shelved && shelf.Twice(k) == k * 4 && shelf.At(k + 1) == -1;
+    }
+    Check(d, shelved);
+
+    // Nested three deep, and a function that calls itself
+    mut bool deep = true;
+    for (var k = 0; k < d.small.count; k++) deep = deep && Deep1(d.small, k) == (k + 100) * 3;
+    Check(d, deep);
+    Check(d, SumFrom(d.small, 0) == 8 * 100 + 28);
+
+    // Seldom come to, first in no order, and the lists changed between
+    mut List<int> ones = [];
+    mut List<int> tens = [];
+    for (var i = 0; i < 40; i++)
+    {
+        ones.Add(i);
+        tens.Add(i * 100);
+    }
+    mut bool seldom = true;
+    for (var k = 0; k < 30; k++)
+    {
+        if (k % 3 == 0) continue;
+        int sum = k * 3 + k * 2 * 100;
+        if (k % 7 == 0) seldom = seldom && Wider(ones, tens, k, false) == k * 3 * 100 + k * 2;
+        else seldom = seldom && Wider(ones, tens, k, true) == sum * 10 + (k + 1) * 3 + (k + 1) * 2 * 100;
+        ones.Add(0);
+        tens[39] = k;
+    }
+    Check(d, seldom);
+    mut bool many = true;
+    for (var k = 0; k < 68; k++)
+    {
+        int i = (k * 5) % 34;
+        many = many && Many(ones, tens, i) == i * 3 + i * 2 * 100;
+        ones.Add(k);
+    }
+    Check(d, many);
+}

@@ -1,0 +1,9 @@
+// A view written as Purr that uses two [Local] fields of a C# class (Scout.cs) which none of the game's C# touches
+// in simulated code: it reads `hailed`, which plain C# writes, and writes `hailedBack`, which plain C# reads. The
+// lowering of Scout.cs can't know of this file, so it says both fields are plain C#'s own; purr's build says what
+// this view does with them (Library/Purr/local-uses.json), and the scripts are compiled by that: the write is sent
+// to the simulation, and the read is of the simulation's value
+view Hail(mut Identities.Scout scout)
+{
+    scout.hailedBack = scout.hailed + 100;
+}

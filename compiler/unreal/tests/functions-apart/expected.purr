@@ -1,0 +1,76 @@
+// Generated from the project's simulated C++ by purr. Do not edit: edit the C++.
+settings { title = "functions-apart"; tickRate = 60; maxPlayers = 16; zUp = true; meter = 100; }
+scene Main { }
+
+component ASimulatedActor
+{
+}
+
+const int Step = 2;
+const int Rules_Step = 50;
+const int Step__2 = 300;
+const int Most = 1;
+component ATwins
+{
+    int Sum = Most;
+    int Firsts = 0;
+}
+
+int purrFn_Raised(int Value)
+{
+    return Value + Step;
+}
+
+int purrFn_Raised__2(int Value)
+{
+    return Value - Step__2;
+}
+
+int purrFn_Swap(mut int A, mut int B)
+{
+    A = B;
+    return A;
+}
+
+int purrFn_Kept(int Value)
+{
+    return Value + 1;
+}
+
+int purrFn_Kept__2(int Value)
+{
+    return Value + 100;
+}
+
+int purrFn_Halved(int Value)
+{
+    return Value / 2;
+}
+
+int Rules_Up(int Value)
+{
+    return Value + Rules_Step;
+}
+
+[Tick]
+system ATwins_First(mut ATwins self)
+{
+    self.Sum = purrFn_Raised(self.Sum) + Step + Most;
+    self.Sum = Rules_Up(self.Sum) + Rules_Step;
+    mut int A = 1;
+    mut int B = 2;
+    self.Firsts = purrFn_Swap(A, B) + B + purrFn_Kept(4);
+}
+
+[Tick]
+system ATwins_Second(mut ATwins self)
+{
+    self.Sum = purrFn_Raised__2(self.Sum) + Step__2;
+    mut int A = 1;
+    mut int B = 2;
+    int purrWas1 = A;
+    A = B;
+    B = purrWas1;
+    Debug.Log($"sum {self.Sum}, first's {self.Firsts}, {A} {B}, kept {purrFn_Kept__2(4)}, half {purrFn_Halved(9)}");
+}
+

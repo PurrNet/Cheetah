@@ -1,0 +1,109 @@
+// What the editor writes of a level with an Animation Blueprint in it, by hand: a skeleton of three bones, five clips, a
+// state machine and a layer over it, and what gives the match its notifies
+data Animator.Clip IdleClip
+{
+    length = 1,
+    loop = true,
+    rate = 1,
+    frames = 2,
+    tracks = 1,
+    trackOf = [-1, -1, 0],
+    samples = [80, 85, 82, 82, 67, 76, 73, 80, 1, 0, 0, 0, 1, 0, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 32, 65, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 128, 63, 0, 0, 128, 63, 0, 0, 128, 63, 0, 0, 128, 63, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 32, 65, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 128, 63, 0, 0, 128, 63, 0, 0, 128, 63, 0, 0, 128, 63],
+    rooted = false,
+    hash = 2013261928
+}
+
+data Animator.Clip WalkClip
+{
+    length = 0.5,
+    loop = true,
+    rate = 2,
+    frames = 2,
+    tracks = 1,
+    trackOf = [-1, -1, 0],
+    samples = [80, 85, 82, 82, 67, 76, 73, 80, 1, 0, 0, 0, 1, 0, 0, 0, 2, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 32, 65, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 128, 63, 0, 0, 128, 63, 0, 0, 128, 63, 0, 0, 128, 63, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 240, 65, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 128, 63, 0, 0, 128, 63, 0, 0, 128, 63, 0, 0, 128, 63, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 128, 63, 0, 0, 200, 66, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 128, 63],
+    rooted = true,
+    events = [Animator.ClipEvent { time = 0.1, kind = -1722445575, floatParameter = 0.5 }, Animator.ClipEvent { time = 0.35, kind = -1722445575, floatParameter = 0.75 }],
+    eventFunctions = ["Footstep", "Footstep"],
+    eventStrings = ["left", "right"],
+    hash = -205110601
+}
+
+data Animator.Clip SwingClip
+{
+    length = 0.25,
+    loop = false,
+    rate = 4,
+    frames = 2,
+    tracks = 1,
+    trackOf = [-1, -1, 0],
+    samples = [80, 85, 82, 82, 67, 76, 73, 80, 1, 0, 0, 0, 1, 0, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 32, 65, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 128, 63, 0, 0, 128, 63, 0, 0, 128, 63, 0, 0, 128, 63, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 72, 66, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 128, 63, 0, 0, 128, 63, 0, 0, 128, 63, 0, 0, 128, 63],
+    rooted = false,
+    hash = 34894861
+}
+
+data Animator.Clip TauntClip
+{
+    length = 0.5,
+    loop = false,
+    rate = 2,
+    frames = 2,
+    tracks = 1,
+    trackOf = [-1, -1, 0],
+    samples = [80, 85, 82, 82, 67, 76, 73, 80, 1, 0, 0, 0, 1, 0, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 32, 66, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 128, 63, 0, 0, 128, 63, 0, 0, 128, 63, 0, 0, 128, 63, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 32, 66, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 128, 63, 0, 0, 128, 63, 0, 0, 128, 63, 0, 0, 128, 63],
+    rooted = false,
+    hash = 1537161856
+}
+
+data Animator.Controller FighterBlueprint
+{
+    parameters = [Animator.Parameter { kind = Animator.ParameterKind.Float, hash = 254213878 }, Animator.Parameter { kind = Animator.ParameterKind.Trigger, hash = 142819818 }, Animator.Parameter { kind = Animator.ParameterKind.Bool, hash = -1357769780 }, Animator.Parameter { kind = Animator.ParameterKind.Int, hash = -1321455542 }],
+    parameterNames = ["Speed", "Swing1", "Guard", "Combo"],
+    layers = [Animator.Layer { machine = 0, hash = -1551626276 }, Animator.Layer { weight = 0, machine = 1, hash = 1851776924 }],
+    layerNames = ["Base Layer", "Upper"],
+    machines = [Animator.Machine { defaultState = 0 }, Animator.Machine { defaultState = 4 }],
+    states = [
+        Animator.State { machine = 0, motion = 0, firstTransition = 0, transitions = 2, hash = -601574123, pathHash = 851694089 },
+        Animator.State { machine = 0, motion = 1, firstTransition = 2, transitions = 1, hash = -1919845803, pathHash = 1668685129 },
+        Animator.State { machine = 0, motion = 2, firstTransition = 3, transitions = 1, hash = 142819818, pathHash = 1025640107 },
+        Animator.State { machine = 0, motion = 3, firstTransition = 0, transitions = 0, hash = -1211729725, pathHash = -1557543957 },
+        Animator.State { machine = 1, motion = 3, hash = 297142199, pathHash = 136335667 }
+    ],
+    stateNames = ["Idle", "Walk", "Swing1", "Taunt", "Raised"],
+    statePaths = ["Base Layer.Idle", "Base Layer.Walk", "Base Layer.Swing1", "Base Layer.Taunt", "Upper.Raised"],
+    stateTags = ["", "", "", "", ""],
+    transitions = [
+        Animator.Transition { destination = 1, firstCondition = 0, conditions = 1, duration = 0.1 },
+        Animator.Transition { destination = 2, firstCondition = 1, conditions = 1, duration = 0.1 },
+        Animator.Transition { destination = 0, firstCondition = 2, conditions = 1, duration = 0.1 },
+        Animator.Transition { destination = 0, hasExitTime = true, exitTime = 1, duration = 0.1 }
+    ],
+    conditions = [
+        Animator.Condition { mode = Animator.ConditionMode.Greater, parameter = 0, threshold = 150 },
+        Animator.Condition { mode = Animator.ConditionMode.If, parameter = 1 },
+        Animator.Condition { mode = Animator.ConditionMode.LessOrEqual, parameter = 0, threshold = 150 }
+    ],
+    motions = [Animator.MotionNode { clip = Animator.Clip.IdleClip }, Animator.MotionNode { clip = Animator.Clip.WalkClip }, Animator.MotionNode { clip = Animator.Clip.SwingClip }, Animator.MotionNode { clip = Animator.Clip.TauntClip }],
+    bones = [
+        Animator.Bone { },
+        Animator.Bone { parent = 0, position = float3(0, 0, 90) },
+        Animator.Bone { parent = 1, position = float3(20, 0, 10) }
+    ],
+    boneNames = ["root", "pelvis", "hand_r"],
+    boneHashes = [385153371, -1215432594, -432488402],
+    forward = float3(1, 0, 0)
+}
+
+// Each notify of what an animator played this tick that the match has an event of
+[After(Animator.AnimatorStages.Step)]
+system Notifies(Animator.Animated a)
+{
+    foreach (var f in a.fired)
+        if (f.kind == -1722445575) this.Send(FFootstep { Loudness = f.floatParameter, Foot = f.clip.eventStrings[f.index] });
+}
+
+event(EarlySpawned) Rig(with Main)
+{
+    Entity fighter = Spawn(ASimulatedActor, ASwordsman, Animator.Animated { controller = Animator.Controller.FighterBlueprint, applyRootMotion = true }, Transform { localPosition = float3(1000, 0, 0) });
+    Spawn(ASimulatedActor, AOnlooker { Held = fighter }, Transform { });
+}

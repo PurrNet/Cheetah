@@ -1,0 +1,4 @@
+Heals.h:20:2: error: PUE0003: IHeals is an interface, which runs nothing itself: mark the method of a class that implements it
+   20 | 	SIMULATE() virtual void Heal() = 0;
+      | 	^
+      = note: write virtual void Heal() = 0; here, and the mark in the class

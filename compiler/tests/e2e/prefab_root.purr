@@ -1,0 +1,39 @@
+// A prefab's root by name: `this.root` in a component's value, in any entity's block of the prefab's text.
+// The root of the prefab whose source wrote the value: its own
+// root in its own text, and the entity that stands for it where another prefab nests it.
+component Home { Entity home; Entity self; }
+component Kept { [SceneRequired] Entity home; Entity? maybe; List<Entity> all; }
+component Parts { Entity gun; Entity muzzle; }
+component Sides { Entity left; Entity right; Entity post; }
+component Label { int value; }
+component LocalHome { LocalEntity home; LocalEntity self; }
+component LocalParts { LocalEntity gun; }
+singleton Probe { Entity turret; Entity camp; bool spawnCamp; }
+local singleton LocalProbe { LocalEntity turret; bool started; }
+scene Main { }
+
+event(EarlySpawned) Setup(with Main, mut Probe probe)
+{
+    probe.turret = Spawn(Turret);
+}
+
+system Actions(mut Probe probe)
+{
+    if (probe.spawnCamp) { probe.camp = Scene.Load(Camp); probe.spawnCamp = false; }
+}
+
+view LocalSetup(mut LocalProbe probe)
+{
+    if (!probe.started) { probe.turret = local Spawn(LocalTurret); probe.started = true; }
+}
+
+// A prefab in a .purr file, which the graph round trip reads (purrc_graph_roundtrip): `this.root` comes back as written
+prefab LocalTurret
+{
+    LocalParts { gun = Gun };
+    LocalHome { home = this.root, self = this };
+    entity Gun
+    {
+        LocalHome { home = this.root, self = this };
+    }
+}

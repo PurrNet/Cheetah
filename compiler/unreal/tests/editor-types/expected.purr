@@ -1,0 +1,169 @@
+// Generated from the project's simulated C++ by purr. Do not edit: edit the C++.
+settings { title = "editor-types"; tickRate = 60; maxPlayers = 16; zUp = true; meter = 100; }
+scene Main { }
+
+component ASimulatedActor
+{
+}
+
+struct FLinearColor
+{
+    float R = 0;
+    float G = 0;
+    float B = 0;
+    float A = 0;
+}
+
+component BP_Chest_5a6b7c8d
+{
+    FS_Item_1a2b3c4d Held;
+    FS_Pack_2a3b4c5d Pack;
+    EE_Element_0a1b2c3d Now;
+    StateMachines.Machine purrMachine_Glow;
+}
+
+enum EE_Element_0a1b2c3d { NewEnumerator0 = 0, NewEnumerator1 = 1, NewEnumerator3 = 2 }
+struct FS_Item_1a2b3c4d
+{
+    string Label = "Fist";
+    int Damage = 5;
+    EE_Element_0a1b2c3d Element = EE_Element_0a1b2c3d.NewEnumerator1;
+    FLinearColor Tint;
+    float3 Offset = float3(1.0, 0.0, 2.5);
+}
+
+struct FS_Pack_2a3b4c5d
+{
+    List<FS_Item_1a2b3c4d> Items;
+    Map<string, int> Counts = ["coin": 3];
+    FS_Item_1a2b3c4d Worn = FS_Item_1a2b3c4d { Label = "Cap", Damage = 0 };
+    List<int> Slots = [1, 2];
+}
+
+bool FLinearColor_Op_eqeq(FLinearColor self, FLinearColor Other)
+{
+    return (self.R == Other.R) && (self.G == Other.G) && (self.B == Other.B) && (self.A == Other.A);
+}
+
+string purrFn_EE_Element_0a1b2c3d_Name(EE_Element_0a1b2c3d Is)
+{
+    switch (Is)
+    {
+        case EE_Element_0a1b2c3d.NewEnumerator0:
+            return "E_Element::NewEnumerator0";
+        case EE_Element_0a1b2c3d.NewEnumerator1:
+            return "E_Element::NewEnumerator1";
+        case EE_Element_0a1b2c3d.NewEnumerator3:
+            return "E_Element::NewEnumerator3";
+    }
+    return "";
+}
+
+string purrFn_EE_Element_0a1b2c3d_Text(EE_Element_0a1b2c3d Is)
+{
+    switch (Is)
+    {
+        case EE_Element_0a1b2c3d.NewEnumerator0:
+            return "Fire";
+        case EE_Element_0a1b2c3d.NewEnumerator1:
+            return "Frost";
+        case EE_Element_0a1b2c3d.NewEnumerator3:
+            return "Storm";
+    }
+    return "";
+}
+
+bool FS_Item_1a2b3c4d_Op_eqeq(FS_Item_1a2b3c4d self, FS_Item_1a2b3c4d Other)
+{
+    return (self.Label.ToLower() == Other.Label.ToLower()) && (self.Damage == Other.Damage) && (self.Element == Other.Element) && (FLinearColor_Op_eqeq(self.Tint, Other.Tint)) && (self.Offset == Other.Offset);
+}
+
+int FS_Item_1a2b3c4d_FindIn(List<FS_Item_1a2b3c4d> all, FS_Item_1a2b3c4d one)
+{
+    for (mut int i = 0; i < all.count; i++)
+        if (FS_Item_1a2b3c4d_Op_eqeq(all[i], one)) return i;
+    return -1;
+}
+
+bool FS_Pack_2a3b4c5d_Op_eqeq(FS_Pack_2a3b4c5d self, FS_Pack_2a3b4c5d Other)
+{
+    List<FS_Item_1a2b3c4d> purrA1 = self.Items;
+    List<FS_Item_1a2b3c4d> purrB1 = Other.Items;
+    mut bool purrSame1 = purrA1.count == purrB1.count;
+    for (mut int purrI1 = 0; purrSame1 && purrI1 < purrA1.count; purrI1++)
+    {
+        purrSame1 = FS_Item_1a2b3c4d_Op_eqeq(purrA1[purrI1], purrB1[purrI1]);
+    }
+    mut bool purrBoth3 = purrSame1;
+    if (purrBoth3)
+    {
+        Map<string, int> purrA2 = self.Counts;
+        Map<string, int> purrB2 = Other.Counts;
+        mut bool purrSame2 = purrA2.count == purrB2.count;
+        foreach (var purrOne2 in purrA2)
+        {
+            purrSame2 = purrSame2 && purrB2.Has(purrOne2.key);
+            if (!purrSame2) break;
+            purrSame2 = purrOne2.value == purrB2[purrOne2.key];
+        }
+        purrBoth3 = purrSame2;
+    }
+    mut bool purrBoth5 = purrBoth3 && (FS_Item_1a2b3c4d_Op_eqeq(self.Worn, Other.Worn));
+    if (purrBoth5)
+    {
+        List<int> purrA4 = self.Slots;
+        List<int> purrB4 = Other.Slots;
+        mut bool purrSame4 = purrA4.count == purrB4.count;
+        for (mut int purrI4 = 0; purrSame4 && purrI4 < purrA4.count; purrI4++)
+        {
+            purrSame4 = purrA4[purrI4] == purrB4[purrI4];
+        }
+        purrBoth5 = purrSame4;
+    }
+    return purrBoth5;
+}
+
+int FS_Pack_2a3b4c5d_FindIn(List<FS_Pack_2a3b4c5d> all, FS_Pack_2a3b4c5d one)
+{
+    for (mut int i = 0; i < all.count; i++)
+        if (FS_Pack_2a3b4c5d_Op_eqeq(all[i], one)) return i;
+    return -1;
+}
+
+void BP_Chest_5a6b7c8d_Glow_Lit(Time purrTime)
+{
+    Debug.Log($"{purrTime.tick}: lit");
+}
+
+[Tick]
+system BP_Chest_5a6b7c8d_SimulatedTick(mut BP_Chest_5a6b7c8d self, Time purrTime)
+{
+    BP_Chest_5a6b7c8d_Glow_Run(self, purrTime);
+    if (purrTime.tick != 1)
+    {
+        return;
+    }
+    Debug.Log($"starts as {self.Held.Label} {self.Held.Damage} {int(self.Held.Element)}, {double(self.Held.Offset.z):F1}");
+    FS_Item_1a2b3c4d Made = FS_Item_1a2b3c4d { Label = "Sword", Element = EE_Element_0a1b2c3d.NewEnumerator3 };
+    self.Held = Made;
+    self.Pack.Items.Add(FS_Item_1a2b3c4d { });
+    self.Pack.Items.Add(self.Held);
+    self.Now = self.Held.Element;
+    Debug.Log($"now {self.Held.Label} {self.Held.Damage}, in it {self.Pack.Items.count} at {FS_Item_1a2b3c4d_FindIn(self.Pack.Items, Made)}, {self.Pack.Counts["coin"]} coins, worn {self.Pack.Worn.Label} {self.Pack.Worn.Damage}, {self.Pack.Slots.count} slots");
+    FS_Item_1a2b3c4d Picked = ((self.Now == EE_Element_0a1b2c3d.NewEnumerator0) ? self.Held : FS_Item_1a2b3c4d { });
+    Debug.Log($"picked {Picked.Label}");
+    List<FS_Pack_2a3b4c5d> Packs = [FS_Pack_2a3b4c5d { }, self.Pack];
+    Debug.Log($"packed at {FS_Pack_2a3b4c5d_FindIn(Packs, self.Pack)}");
+    string Known = purrFn_EE_Element_0a1b2c3d_Name(self.Now);
+    Debug.Log($"called {purrFn_EE_Element_0a1b2c3d_Text(self.Now)}, {UnrealNameText(Known)}");
+}
+
+void BP_Chest_5a6b7c8d_Glow_Run(mut BP_Chest_5a6b7c8d self, Time purrTime)
+{
+    machine (self.purrMachine_Glow, self.Now, purrTime.tick)
+    {
+        case EE_Element_0a1b2c3d.NewEnumerator3: simulate BP_Chest_5a6b7c8d_Glow_Lit(purrTime);
+    }
+}
+
+string UnrealNameText(string name) { return name.length == 0 ? "None" : name; }

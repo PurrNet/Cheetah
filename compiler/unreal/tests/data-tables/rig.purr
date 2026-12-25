@@ -1,0 +1,15 @@
+// The project's tables, as the editor writes them, each row's names sorted beside them (PurrBuild.cpp)
+data FWeaponRow_PurrRow Weapons_Sword { purrClass = 1, Label = "a sword", Damage = 12, Hands = EHands.One, Levels = [1, 4, 90] }
+data FWeaponRow_PurrRow Weapons_Rifle { purrClass = 1, Label = "a rifle", Damage = 30, Hands = EHands.Two, Levels = [2, 5], Next = FDataTableRowHandle { DataTable = UDataTable.Weapons, RowName = "SWORD" } }
+data FWeaponRow_PurrRow Weapons_Axe { purrClass = 1, Label = "an axe", Damage = 17, Hands = EHands.Two, Next = FDataTableRowHandle { DataTable = UDataTable.Weapons, RowName = "Hammer" } }
+data FWeaponRow_PurrRow Bows_Short { purrClass = 2, Label = "a short bow", Damage = 6, Hands = EHands.Two, FBowRow_PurrRow_Draw = 0.25 }
+data FWeaponRow_PurrRow Bows_Long { purrClass = 2, Label = "a longbow", Damage = 33, Hands = EHands.Two, FBowRow_PurrRow_Draw = 1.5 }
+data FStageRow_PurrRow Stages_Cave { Waves = 4 }
+data UDataTable Weapons { purrName = "DT_Weapons", PurrNames = ["Sword", "Rifle", "Axe"], PurrKeys = ["axe", "rifle", "sword"], PurrOrder = [2, 1, 0], PurrRows_FWeaponRow = [FWeaponRow_PurrRow.Weapons_Sword, FWeaponRow_PurrRow.Weapons_Rifle, FWeaponRow_PurrRow.Weapons_Axe] }
+data UDataTable Bows { purrName = "DT_Bows", PurrNames = ["Short", "Long"], PurrKeys = ["long", "short"], PurrOrder = [1, 0], PurrRows_FWeaponRow = [FWeaponRow_PurrRow.Bows_Short, FWeaponRow_PurrRow.Bows_Long] }
+data UDataTable Stages { purrName = "DT_Stages", PurrNames = ["Cave"], PurrKeys = ["cave"], PurrOrder = [0], PurrRows_FStageRow = [FStageRow_PurrRow.Stages_Cave] }
+
+event(EarlySpawned) Rig(with Main)
+{
+    Spawn(ASimulatedActor, ASmith { Weapons = UDataTable.Weapons, Bows = UDataTable.Bows, Stages = UDataTable.Stages, First = FDataTableRowHandle { DataTable = UDataTable.Weapons, RowName = "Rifle" } }, Transform { });
+}

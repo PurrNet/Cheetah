@@ -1,0 +1,145 @@
+settings
+{
+    title = "Unity's PlatformEffector2D turned from code, run";
+    tickRate = 50;
+    maxPlayers = 1;
+}
+
+event Lifted { }
+
+component Ledge
+{
+    int ticks;
+    float offset;
+}
+
+[Tick]
+system Ledge_Tick(mut Ledge ledge, mut World world)
+{
+    ledge.ticks += 1;
+    if (ledge.ticks == 30) UnityPlatformRotationalOffset(world, this, UnityPlatformOf(world, this).rotationalOffset + (180));
+    if (ledge.ticks == 80) Ledge_Hold(world, this);
+    if (ledge.ticks == 150) this.Send(Lifted { });
+    ledge.offset = UnityPlatformOf(world, this).rotationalOffset;
+}
+
+event(Lifted) Ledge_Lift(mut World world, with Ledge)
+{
+    UnityPlatformRotationalOffset(world, this, 0);
+}
+
+scene Main { }
+
+component Crate { }
+
+event(EarlySpawned) Rules_Setup(with Main)
+{
+    Spawn(Box2D.Body { type = Box2D.BodyType.Static, position = float2(0, -5.5) }, Box2D.Box { size = float2(20, 1) });
+    Spawn(Ledge, Box2D.Body { type = Box2D.BodyType.Static }, Box2D.Box { size = float2(8, 0.5) }, Box2D.OneWay { sideArc = 0.017453292, sideFriction = false, sideBounce = false });
+    Spawn(Crate, Box2D.Body { position = float2(-2, 5) }, Box2D.Box);
+    Spawn(Crate, Box2D.Body { position = float2(2, 30) }, Box2D.Box);
+}
+
+void Ledge_Hold(mut World world, Entity self)
+{
+    mut var platform = self;
+    UnityPlatformRotationalOffset(world, platform, 0);
+}
+
+// A shape of one of Unity's colliders that isn't the first of its object: an entity under the object's, which the
+// build makes and marks with which of the object's colliders it is of, in the Inspector's order from 0. One of 0 is a
+// further shape of the first.
+component UnityColliderPart
+{
+    int collider;
+    int piece; // Which of its collider's shapes, from 0
+}
+
+// A PlatformEffector2D's angle as Unity takes one: held between its least and its most; a NaN or an infinity
+// changes nothing
+float UnityPlatformDegrees(float value, float least, float most, float had)
+{
+    return Math.Abs(value) <= 3.4028235E+38 ? Math.Min(Math.Max(value, least), most) : had;
+}
+
+// Unity's PlatformEffector2D of an object some code changes or reads: its members as Unity has them, `turn` its
+// object's turn on its body in radians, by which the platform's up is turned too, and `group` its number among its
+// body's effectors, by which its colliders let a body through as one (Box2D.OneWay.group). The build writes it from the
+// Inspector beside the entity's Box2D.OneWay.
+component UnityPlatformEffector2D
+{
+    float rotationalOffset;
+    float surfaceArc = 180;
+    float sideArc = 1;
+    float turn;
+    int colliderMask = -1;
+    int group = 1;
+    bool useOneWay = true;
+    bool useOneWayGrouping;
+    bool useSideFriction;
+    bool useSideBounce;
+    bool useColliderMask = true;
+    bool enabled = true;
+}
+
+// Unity's PlatformEffector2D of an object, its members as the Inspector set them or code since; none's are a new one's
+UnityPlatformEffector2D UnityPlatformOf(World world, Entity platform)
+{
+    Expected(platform);
+    return world.TryGet<UnityPlatformEffector2D>(platform, out var effector) ? effector : UnityPlatformEffector2D { };
+}
+
+// Unity's PlatformEffector2D.rotationalOffset set: the platform is so from the next step, which asks it again of each touch
+void UnityPlatformRotationalOffset(mut World world, Entity platform, float value)
+{
+    Expected(platform);
+    if (!world.TryGet<UnityPlatformEffector2D>(platform, out var had))
+    {
+        return;
+    }
+    float kept = UnityPlatformDegrees(value, -359.9999, 359.9999, had.rotationalOffset);
+    if (had.rotationalOffset == kept)
+    {
+        return;
+    }
+    world.Edit<UnityPlatformEffector2D>(platform, changed)
+    {
+        changed.rotationalOffset = kept;
+    }
+    UnityPlatformShapes(world, platform);
+}
+
+// A one-way collider as its PlatformEffector2D says, as the build bakes one (Box2D.OneWay, in radians): solid from
+// everywhere where Use One Way is off or the effector is, its sides' friction and bounce kept where that is
+void UnityPlatformShape(mut World world, Entity collider, UnityPlatformEffector2D effector)
+{
+    bool oneWay = effector.enabled && effector.useOneWay;
+    world.Edit<Box2D.OneWay>(collider, shape)
+    {
+        shape.angle = Math.Radians(effector.rotationalOffset) + effector.turn;
+        shape.arc = Math.Radians(oneWay ? effector.surfaceArc : 360);
+        shape.sideArc = Math.Radians(effector.sideArc);
+        shape.sideFriction = !effector.enabled || effector.useSideFriction;
+        shape.sideBounce = !effector.enabled || effector.useSideBounce;
+        shape.group = oneWay && effector.useOneWayGrouping ? effector.group : 0;
+    }
+}
+
+// Each one-way collider of a platform's as its PlatformEffector2D says. The Box2D package writes the OneWay to the
+// shapes before the step and asks it again of each touch, so a body standing on a platform turned a half turn falls
+// through, as Unity's does, and is held again from where the platform is turned back.
+void UnityPlatformShapes(mut World world, Entity platform)
+{
+    if (world.Has<Box2D.OneWay>(platform))
+    {
+        UnityPlatformShape(world, platform, UnityPlatformOf(world, platform));
+    }
+    Entity none = default;
+    for (mut var at = world.FirstChild(platform); at != none; at = world.NextSibling(at))
+    {
+        if (world.Has<UnityColliderPart>(at) && world.Has<Box2D.OneWay>(at))
+        {
+            UnityPlatformShape(world, at, UnityPlatformOf(world, platform));
+        }
+    }
+}

@@ -1,0 +1,168 @@
+settings
+{
+    title = "Another object's Rigidbody2D sent to a place, run";
+    tickRate = 50;
+    maxPlayers = 1;
+}
+
+component Ball
+{
+    int ticks;
+}
+
+[Tick]
+[FixedStep]
+system Ball_FixedUpdate(mut Ball ball, mut World world)
+{
+    ball.ticks += 1;
+    if (ball.ticks == 5 && (world.Has<Box2D.Body>(this) && !world.Has<Box2D.ColliderOnly>(this)))
+    {
+        world.Edit<Box2D.Target>(this, target)
+        {
+            UnityMovePosition2D(target, float2(4, 1.25));
+        }
+    }
+}
+
+component Lever
+{
+    int ticks;
+    Entity<Slab> slab;
+    Entity<Box2D.Body> lift;
+}
+
+[Tick]
+[FixedStep]
+system Lever_FixedUpdate(mut Lever lever, mut World world)
+{
+    lever.ticks += 1;
+    if (!world.Has<Box2D.Body>(lever.lift) && world.Has<Slab>(lever.slab)) lever.lift = UnityRigidbody2DOn(world, lever.slab);
+    if (lever.ticks >= 10 && lever.ticks < 20 && world.Has<Box2D.Body>(lever.lift))
+    {
+        var liftBody = world.Get<Box2D.Body>(lever.lift);
+        world.Edit<Box2D.Target>(lever.lift, target)
+        {
+            UnityMovePosition2D(target, liftBody.position + float2(0, 1) * 0.05);
+        }
+    }
+}
+
+[Tick]
+system Lever_Turn(Lever lever, Box2D.Physics physics2D, mut World world)
+{
+    if (lever.ticks != 30 && lever.ticks != 40) return;
+    var found = UnityOverlapPoint2D(physics2D, float2(0, 5), -5);
+    if (found == default) return;
+    var box = UnityRigidbody2D(world, found);
+    if (!world.Has<Box2D.Body>(box)) return;
+    if (lever.ticks == 30)
+    {
+        world.Edit<Box2D.Target>(box, target)
+        {
+            UnityMoveRotation2D(target, Math.Radians(90));
+        }
+    }
+    else
+    {
+        world.Edit<Box2D.Target>(box, target)
+        {
+            UnityMovePositionAndRotation2D(target, float2(1, 6), Math.Radians(0));
+        }
+    }
+}
+
+scene Main { }
+
+component Crate { }
+
+event(EarlySpawned) Rules_Setup(with Main)
+{
+    var slab = Spawn(Slab, Box2D.Body { type = Box2D.BodyType.Kinematic, position = float2(-4, 1) }, Box2D.Box { size = float2(2, 0.2) }, Box2D.Target);
+    Spawn(Ball, Box2D.Body { type = Box2D.BodyType.Kinematic, position = float2(4, 0.25) }, Box2D.Circle { radius = 0.25 }, Box2D.Target);
+    Spawn(Crate, Box2D.Body { type = Box2D.BodyType.Kinematic, position = float2(0, 5) }, Box2D.Box, Box2D.Target);
+    Spawn(Lever { slab = slab });
+}
+
+component Slab { }
+
+// The first of what an overlap found, or none.
+Entity UnityFirst2D(List<Entity> found)
+{
+    if (found.count == 0) return default;
+    return found[0];
+}
+
+// Unity's Rigidbody2D.MovePosition: where the body is to be after the next step (Box2D.Target), which gives it
+// the speed that takes it there and gives it back the one it had after
+void UnityMovePosition2D(mut Box2D.Target target, float2 position)
+{
+    target.position = position;
+    target.moves = true;
+}
+
+// Unity's Rigidbody2D.MovePositionAndRotation: both
+void UnityMovePositionAndRotation2D(mut Box2D.Target target, float2 position, float angle)
+{
+    target.position = position;
+    target.angle = angle;
+    target.moves = true;
+    target.turns = true;
+}
+
+// Unity's Rigidbody2D.MoveRotation: how the body is to be turned after the next step, in radians, the same way
+void UnityMoveRotation2D(mut Box2D.Target target, float angle)
+{
+    target.angle = angle;
+    target.turns = true;
+}
+
+// Unity's Physics2D.OverlapPoint: the first of them.
+Entity UnityOverlapPoint2D(Box2D.Physics physics, float2 point, int layers)
+{
+    return UnityFirst2D(UnityOverlapPointAll2D(physics, point, layers));
+}
+
+// Unity's Physics2D.OverlapPointAll: the entities of the colliders a point is in, or on (a child collider's own).
+List<Entity> UnityOverlapPointAll2D(Box2D.Physics physics, float2 point, int layers)
+{
+    physics.OverlapPointParts(point, out var found, true, UnityQueryFilter2D(layers));
+    return found;
+}
+
+// Unity's layers as the package's filter: a collider is met where its layer's bit is in the mask, which has no bit
+// past Unity's 32 (a one-way platform's category has one).
+Box2D.QueryFilter UnityQueryFilter2D(int layers)
+{
+    return Box2D.QueryFilter { category = -1, mask = long(layers) & 0xFFFFFFFFL };
+}
+
+// Unity's RaycastHit2D: the entity of the body met (`transform`), that of its collider (`collider`: a part's,
+// or the body's own), where, the surface there, where the cast's middle was, how far it went, and how much of
+// the way that was.
+struct UnityRaycastHit2D
+{
+    Entity entity;
+    Entity part;
+    float2 point;
+    float2 normal;
+    float2 centroid;
+    float distance;
+    float fraction;
+}
+
+// Unity's Rigidbody2D of a collider (Collider2D.attachedRigidbody, ContactPoint2D.rigidbody): the entity of the
+// body the collider is on, its own or, for a part, the body's, where that body moves; none for scenery.
+Entity<Box2D.Body> UnityRigidbody2D(World world, Entity collider)
+{
+    if (world.TryGet<Box2D.Part>(collider, out var part)) return UnityRigidbody2DOn(world, part.of);
+    return UnityRigidbody2DOn(world, collider);
+}
+
+// Unity's GetComponent<Rigidbody2D>() of an object: its entity, where it has a body of its own (one that moves, or a
+// Static one the object is marked as having), and none where it has none or is scenery.
+Entity<Box2D.Body> UnityRigidbody2DOn(World world, Entity entity)
+{
+    if (world.TryGet<Box2D.Body>(entity, out var body) && (body.type != Box2D.BodyType.Static || world.Has<Box2D.OwnBody>(entity)))
+        return Entity<Box2D.Body>(entity);
+    return default;
+}

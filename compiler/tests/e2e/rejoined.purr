@@ -1,0 +1,58 @@
+// PlayerJoined.rejoined (tests/e2e/rejoined_test.c): whether a player who joins was in this match before, the same on
+// every machine. Three slots, so that a fourth player is given the number of one who left.
+settings
+{
+    tickRate = 60;
+    maxPlayers = 3;
+    hostMigration = true;
+}
+
+scene Main { }
+
+input Controls { bool jump; }
+
+// What each PlayerJoined said of each number, a digit each, the newest last: 1 for somebody new, 2 for one who was
+// here before
+singleton Said
+{
+    int first;
+    int second;
+    int third;
+    int left;
+    int jumps;
+}
+
+component Body { }
+
+event(PlayerJoined joined) Join(mut Said said)
+{
+    if (joined.player == PlayerID(0)) said.first = said.first * 10 + (joined.rejoined ? 2 : 1);
+    else if (joined.player == PlayerID(1)) said.second = said.second * 10 + (joined.rejoined ? 2 : 1);
+    else said.third = said.third * 10 + (joined.rejoined ? 2 : 1);
+    Spawn(Body, Owner { player = joined.player });
+}
+
+event(PlayerLeft left) Leave(mut Said said)
+{
+    said.left += 1;
+}
+
+void Jump(Controls input, Body body, mut Said said)
+{
+    if (input.jump) said.jumps += 1;
+}
+
+// ...and what a machine's own code heard
+local singleton Heard
+{
+    int first;
+    int second;
+    int third;
+}
+
+local event(PlayerJoined joined) Hear(mut Heard heard)
+{
+    if (joined.player == PlayerID(0)) heard.first = heard.first * 10 + (joined.rejoined ? 2 : 1);
+    else if (joined.player == PlayerID(1)) heard.second = heard.second * 10 + (joined.rejoined ? 2 : 1);
+    else heard.third = heard.third * 10 + (joined.rejoined ? 2 : 1);
+}

@@ -1,0 +1,120 @@
+settings
+{
+    title = "Getters";
+    tickRate = 10;
+    maxPlayers = 1;
+}
+
+scene Main { }
+
+component Enemy
+{
+    int worth = 3;
+    int age;
+    bool mortal;
+}
+
+component Health
+{
+    int hp = 5;
+}
+
+component Tower
+{
+    Entity target;
+    Entity partner;
+    int shots;
+    float cool = 0.15;
+    int has;
+    int dead;
+    int cooled;
+    int twice;
+    int level;
+    int can;
+    int sum;
+    int me;
+    int weighed;
+    int guard;
+    int armed;
+    int partnerHas;
+    int partnerLevel;
+    int maybe;
+    int partnerGuard;
+    int bare;
+    float place;
+    local float glow;
+}
+
+[Tick]
+system Getters_Tick(mut Enemy enemy)
+{
+    enemy.age += 1;
+    if (enemy.mortal && enemy.age == 3) this.Destroy();
+}
+
+[Tick]
+system Getters_Wear(mut Health health)
+{
+    health.hp -= 1;
+}
+
+event(EarlySpawned) Getters_Setup(with Main)
+{
+    var enemy = Spawn(Enemy { mortal = true });
+    var first = Spawn(Tower { target = enemy }, Health, Transform { localPosition = float3(2, 3, 0) });
+    Spawn(Tower { partner = first }, Health { hp = 2 }, Transform { localPosition = float3(1, 1, 0) });
+}
+
+[Tick]
+system Getters_Look(Transform transform, mut Tower tower, Health health, Time time, World world)
+{
+    tower.has = world.Has<Enemy>(tower.target) ? 1 : 0;
+    tower.place = transform.localPosition.x + transform.position.y;
+    tower.dead = health.hp <= 0 ? 1 : 0;
+    tower.cooled = time.t >= tower.cool ? 1 : 0;
+}
+
+[Tick]
+system Getters_Count(mut Tower tower, Health health, Time time, World world)
+{
+    tower.twice = tower.shots * 2;
+    tower.level = tower.shots > 2 ? 2 : world.Has<Enemy>(tower.target) ? 1 : 0;
+    tower.can = world.Has<Enemy>(tower.target) && time.t >= tower.cool && !(health.hp <= 0) ? 1 : 0;
+    if (world.Has<Enemy>(tower.target) && time.t >= tower.cool && !(health.hp <= 0)) tower.shots += 1;
+    tower.sum = (world.Has<Enemy>(tower.target) ? world.Get<Enemy>(tower.target).worth : -1) + tower.shots * 2;
+    var self = this;
+    tower.me = self == this ? 1 : 0;
+    tower.weighed = tower.shots + 1;
+    tower.guard = world.Has<Health>(this) ? world.Get<Health>(this).hp : -1;
+}
+
+[Tick]
+system Getters_Ask(mut Tower tower, World world)
+{
+    tower.partnerHas = world.Has<Tower>(tower.partner) && world.Has<Enemy>(world.Get<Tower>(tower.partner).target) ? 1 : 0;
+    tower.partnerLevel = !world.Has<Tower>(tower.partner) ? -1 : world.Get<Tower>(tower.partner).shots > 2 ? 2 : world.Has<Enemy>(world.Get<Tower>(tower.partner).target) ? 1 : 0;
+    tower.maybe = !world.Has<Tower>(tower.partner) ? -2 : world.Has<Enemy>(world.Get<Tower>(tower.partner).target) ? world.Get<Enemy>(world.Get<Tower>(tower.partner).target).worth : -1;
+    tower.partnerGuard = !world.Has<Tower>(tower.partner) ? -3 : world.Has<Health>(tower.partner) ? world.Get<Health>(tower.partner).hp : -1;
+    tower.bare = world.Get<Tower>(tower.partner).shots > 2 ? 2 : world.Has<Enemy>(world.Get<Tower>(tower.partner).target) ? 1 : 0;
+}
+
+[Tick]
+system Getters_Survey(mut Tower tower, query (Tower tower) everyTower, World world)
+{
+    mut int found = 0;
+    foreach (var row in everyTower)
+    {
+        if (Getters_HasTarget(row.tower, world)) found += 1;
+    }
+    tower.armed = found;
+}
+
+view Getters_Show(mut Tower tower, World world)
+{
+    tower.glow = tower.shots * 2 + (world.Has<Tower>(tower.partner) ? world.Get<Tower>(tower.partner).shots * 2 : 0) + (tower.glow > 0.0 ? 1.0 : 0.0);
+}
+
+bool Getters_HasTarget(Tower tower, World world)
+{
+    return world.Has<Enemy>(tower.target);
+}

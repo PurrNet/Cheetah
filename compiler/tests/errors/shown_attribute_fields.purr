@@ -1,0 +1,6 @@
+// expect: a Shown event must start with 'Entity self; int line;', and 'Played' doesn't
+scene Main { }
+[Shown]
+event Played { int line; Entity self; float volume; }
+system Play(Time time) { Send(Played { line = 3 }); }
+local event(Played played) Hear() { }

@@ -1,0 +1,177 @@
+settings
+{
+    title = "CharacterTemplate3D";
+    tickRate = 60;
+}
+
+component Mark
+{
+    float3 Facing;
+    float3 World;
+    float3 Ahead;
+}
+
+[Tick]
+system Mark_Step(Transform transform, mut Mark mark, World world)
+{
+    mark.Facing = GodotBasis(transform, float3(0, 0, -1));
+    mark.World = Math.Rotate(world.LocalToWorld(this), float3(0, 0, -1));
+    mark.Ahead = -Math.Rotate(transform.localRotation, float3(0, 0, 1));
+}
+
+scene Main { }
+
+input Controls
+{
+    float2 Move;
+    bool Jump;
+
+    Sample(Devices devices)
+    {
+        Move = Godot.Vector(float2(Godot.Actions.ui_right.Raw(devices) - Godot.Actions.ui_left.Raw(devices), Godot.Actions.ui_down.Raw(devices) - Godot.Actions.ui_up.Raw(devices)), 0.5);
+        Jump = Godot.Actions.ui_accept.Down(devices);
+    }
+}
+
+component Template3D { }
+
+event(PlayerJoined joined) Template3D_Arrive()
+{
+    Spawn(Template3D, Owner { player = joined.player }, Box3D.Body, Godot.Character3D);
+    Spawn(Mark, Transform);
+    Spawn(Turns, Box3D.Body, Godot.Character3D);
+}
+
+[Tick]
+system Template3D_Step(mut Box3D.Body body, mut Godot.Character3D character, Controls input, Time time, Box3D.Physics physics, with Template3D)
+{
+    mut float3 velocity = character.velocity;
+    if (!character.onFloor)
+    {
+        velocity += physics.gravity * time.delta;
+    }
+    if (input.Jump && character.onFloor)
+    {
+        velocity.y = Template3D_JumpVelocity;
+    }
+    float2 inputDir = input.Move;
+    float3 direction = Math.Normalize((Math.Rotate(body.rotation, float3(inputDir.x, 0, inputDir.y))));
+    if (direction != float3(0, 0, 0))
+    {
+        velocity.x = direction.x * Template3D_Speed;
+        velocity.z = direction.z * Template3D_Speed;
+    }
+    else
+    {
+        velocity.x = UnityMathfMoveTowards(character.velocity.x, 0, Template3D_Speed);
+        velocity.z = UnityMathfMoveTowards(character.velocity.z, 0, Template3D_Speed);
+    }
+    character.velocity = velocity;
+    Godot.MoveAndSlide(physics, body, character, time.dt);
+}
+
+component Turns
+{
+    Entity<Mark> Other;
+    Entity<Template3D> Hero;
+    float3 Own;
+    float3 World;
+    float3 Whole;
+    float3 Theirs;
+    float3 TheirWorld;
+    float3 Heros;
+}
+
+[Tick]
+system Turns_Step(mut Box3D.Body body, mut Godot.Character3D character, mut Turns turns, Time time, Box3D.Physics physics, World world)
+{
+    turns.Own = Math.Rotate(body.rotation, float3(0, 0, -1));
+    turns.World = Math.Rotate(body.rotation, float3(0, 0, -1));
+    turns.Whole = Math.Rotate(body.rotation, float3(0, 0, -1));
+    if (world.Has<Mark>(turns.Other))
+    {
+        turns.Theirs = GodotBasis(world.Get<Transform>(turns.Other), float3(1, 0, 0));
+        turns.TheirWorld = Math.Rotate(world.LocalToWorld(turns.Other), float3(1, 0, 0));
+    }
+    if (world.Has<Template3D>(turns.Hero)) turns.Heros = Math.Rotate(world.Get<Box3D.Body>(turns.Hero).rotation, float3(1, 0, 0));
+    Turns_Fall(character, time, physics);
+    Godot.MoveAndSlide(physics, body, character, time.dt);
+}
+
+const float Template3D_JumpVelocity = 4.5;
+
+const float Template3D_Speed = 5.0;
+
+void Turns_Fall(mut Godot.Character3D character, Time time, Box3D.Physics physics)
+{
+    character.velocity += physics.gravity * time.delta;
+}
+
+// Godot's Node3D.Basis times a direction: scaled, then turned
+float3 GodotBasis(Transform transform, float3 v)
+{
+    return Math.Rotate(transform.localRotation, transform.localScale * v);
+}
+
+// Unity's Mathf.MoveTowards: current moved toward target by at most maxDelta.
+float UnityMathfMoveTowards(float current, float target, float maxDelta)
+{
+    if (Math.Abs(target - current) <= maxDelta) return target;
+    return current + UnityMathfSign(target - current) * maxDelta;
+}
+
+// Unity's Mathf.Sign: 1 for zero too.
+float UnityMathfSign(float value)
+{
+    return value >= 0 ? 1.0 : -1.0;
+}
+
+// The project's InputMap action "ui_accept", as Godot's Input reads it
+namespace Godot.Actions.ui_accept
+{
+    bool Held(Devices devices) { return devices.keyboard.enter.pressed || devices.keyboard.numpadEnter.pressed || devices.keyboard.space.pressed || devices.gamepad.buttonSouth.pressed; }
+    bool Down(Devices devices) { return devices.keyboard.enter.down || devices.keyboard.numpadEnter.down || devices.keyboard.space.down || devices.gamepad.buttonSouth.down; }
+    bool Up(Devices devices) { return devices.keyboard.enter.up || devices.keyboard.numpadEnter.up || devices.keyboard.space.up || devices.gamepad.buttonSouth.up; }
+    float Strength(Devices devices) { return Held(devices) ? 1.0 : 0.0; }
+    float Raw(Devices devices) { return devices.keyboard.enter.pressed || devices.keyboard.numpadEnter.pressed || devices.keyboard.space.pressed || devices.gamepad.buttonSouth.pressed ? 1.0 : 0.0; }
+}
+
+// The project's InputMap action "ui_down", as Godot's Input reads it
+namespace Godot.Actions.ui_down
+{
+    bool Held(Devices devices) { return devices.keyboard.downArrow.pressed || devices.gamepad.dpad.down.pressed || Godot.AxisHeld(-devices.gamepad.leftStick.y, 0.5); }
+    bool Down(Devices devices) { return devices.keyboard.downArrow.down || devices.gamepad.dpad.down.down; }
+    bool Up(Devices devices) { return devices.keyboard.downArrow.up || devices.gamepad.dpad.down.up; }
+    float Strength(Devices devices) { return Math.Max(devices.keyboard.downArrow.pressed || devices.gamepad.dpad.down.pressed ? 1.0 : 0.0, Godot.Axis(-devices.gamepad.leftStick.y, 0.5)); }
+    float Raw(Devices devices) { return Math.Max(devices.keyboard.downArrow.pressed || devices.gamepad.dpad.down.pressed ? 1.0 : 0.0, Math.Clamp(-devices.gamepad.leftStick.y, 0.0, 1.0)); }
+}
+
+// The project's InputMap action "ui_left", as Godot's Input reads it
+namespace Godot.Actions.ui_left
+{
+    bool Held(Devices devices) { return devices.keyboard.leftArrow.pressed || devices.gamepad.dpad.left.pressed || Godot.AxisHeld(-devices.gamepad.leftStick.x, 0.5); }
+    bool Down(Devices devices) { return devices.keyboard.leftArrow.down || devices.gamepad.dpad.left.down; }
+    bool Up(Devices devices) { return devices.keyboard.leftArrow.up || devices.gamepad.dpad.left.up; }
+    float Strength(Devices devices) { return Math.Max(devices.keyboard.leftArrow.pressed || devices.gamepad.dpad.left.pressed ? 1.0 : 0.0, Godot.Axis(-devices.gamepad.leftStick.x, 0.5)); }
+    float Raw(Devices devices) { return Math.Max(devices.keyboard.leftArrow.pressed || devices.gamepad.dpad.left.pressed ? 1.0 : 0.0, Math.Clamp(-devices.gamepad.leftStick.x, 0.0, 1.0)); }
+}
+
+// The project's InputMap action "ui_right", as Godot's Input reads it
+namespace Godot.Actions.ui_right
+{
+    bool Held(Devices devices) { return devices.keyboard.rightArrow.pressed || devices.gamepad.dpad.right.pressed || Godot.AxisHeld(devices.gamepad.leftStick.x, 0.5); }
+    bool Down(Devices devices) { return devices.keyboard.rightArrow.down || devices.gamepad.dpad.right.down; }
+    bool Up(Devices devices) { return devices.keyboard.rightArrow.up || devices.gamepad.dpad.right.up; }
+    float Strength(Devices devices) { return Math.Max(devices.keyboard.rightArrow.pressed || devices.gamepad.dpad.right.pressed ? 1.0 : 0.0, Godot.Axis(devices.gamepad.leftStick.x, 0.5)); }
+    float Raw(Devices devices) { return Math.Max(devices.keyboard.rightArrow.pressed || devices.gamepad.dpad.right.pressed ? 1.0 : 0.0, Math.Clamp(devices.gamepad.leftStick.x, 0.0, 1.0)); }
+}
+
+// The project's InputMap action "ui_up", as Godot's Input reads it
+namespace Godot.Actions.ui_up
+{
+    bool Held(Devices devices) { return devices.keyboard.upArrow.pressed || devices.gamepad.dpad.up.pressed || Godot.AxisHeld(devices.gamepad.leftStick.y, 0.5); }
+    bool Down(Devices devices) { return devices.keyboard.upArrow.down || devices.gamepad.dpad.up.down; }
+    bool Up(Devices devices) { return devices.keyboard.upArrow.up || devices.gamepad.dpad.up.up; }
+    float Strength(Devices devices) { return Math.Max(devices.keyboard.upArrow.pressed || devices.gamepad.dpad.up.pressed ? 1.0 : 0.0, Godot.Axis(devices.gamepad.leftStick.y, 0.5)); }
+    float Raw(Devices devices) { return Math.Max(devices.keyboard.upArrow.pressed || devices.gamepad.dpad.up.pressed ? 1.0 : 0.0, Math.Clamp(devices.gamepad.leftStick.y, 0.0, 1.0)); }
+}

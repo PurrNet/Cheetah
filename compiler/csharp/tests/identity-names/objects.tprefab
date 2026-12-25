@@ -1,0 +1,70 @@
+// What Unity's bake writes of the scene's objects for compiler/csharp/tests/identity-names: as a scene's own entity,
+// which has no Transform, with its top objects under it (Objects, which the Level makes), and SceneTop, because the
+// code finds an object at the top of its scene. Every object on a path the code finds by is an entity with that name's
+// component: the Finder's children, a Pad at the top that is not under a Base, which `GameObject.Find("Base/Pad")`
+// passes over, and a Base under it, which `GameObject.Find("/Base")` passes over.
+prefab Objects
+{
+    UnityEngine.SceneTop;
+    entity Yard
+    {
+        offered Transform { localPosition = float3(10, 0, 0) };
+        Finder { };
+        entity Body
+        {
+            offered Transform { localPosition = float3(1, 0, 0) };
+            UnityEngine.Names.Body;
+            Mark { };
+            entity Gun
+            {
+                offered Transform { localPosition = float3(0, 2, 0) };
+                UnityEngine.Names.Gun;
+            }
+        }
+        entity Muzzle
+        {
+            offered Transform { localPosition = float3(3, 0, 0) };
+            UnityEngine.Names.Muzzle;
+        }
+        entity Spare
+        {
+            offered Transform { localPosition = float3(4, 0, 0) };
+            UnityEngine.Names.Spare;
+            Mark { };
+        }
+        entity Beacon
+        {
+            offered Transform { localPosition = float3(5, 0, 0) };
+            UnityEngine.Names.Beacon;
+        }
+    }
+    entity Decoy
+    {
+        offered Transform { localPosition = float3(99, 0, 0) };
+        UnityEngine.Names.Pad;
+        entity Base
+        {
+            offered Transform { localPosition = float3(1, 0, 0) };
+            UnityEngine.Names.Base;
+        }
+    }
+    entity Base
+    {
+        offered Transform { localPosition = float3(20, 0, 0) };
+        UnityEngine.Names.Base;
+        entity Pad
+        {
+            offered Transform { localPosition = float3(1, 0, 0) };
+            UnityEngine.Names.Pad;
+        }
+    }
+    entity DropOff
+    {
+        offered Transform { localPosition = float3(30, 0, 0) };
+        UnityEngine.Names.DropOff;
+    }
+}
+prefab Start
+{
+    Level { objects = Objects };
+}

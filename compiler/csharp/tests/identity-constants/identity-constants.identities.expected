@@ -1,0 +1,29 @@
+{ "version": 1, "assembly": "Game",
+  "identities": [
+    { "name": "ArenaPlayer", "class": "ArenaPlayer", "file": "ArenaPlayer.cs", "line": 7, "transform": false,
+      "fields": [
+        { "name": "moved", "key": "moved", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "reach", "key": "reach", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "lives", "key": "lives", "kind": "state", "serialized": true, "shape": 1 }
+      ],
+      "requires": [],
+      "methods": [{ "purr": "ArenaPlayer_Move", "method": "Move", "kind": "simulate", "line": 16 }],
+      "commands": [] },
+    { "name": "ArenaProjectile", "class": "ArenaProjectile", "file": "ArenaProjectile.cs", "line": 4, "transform": false,
+      "fields": [
+        { "name": "flown", "key": "flown", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "size", "key": "size", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "lives", "key": "lives", "kind": "state", "serialized": true, "shape": 1 }
+      ],
+      "requires": [],
+      "methods": [{ "purr": "ArenaProjectile_Fly", "method": "Fly", "kind": "simulate", "line": 13 }],
+      "commands": [] }
+  ],
+  "shapes": [
+    { "form": "number", "type": "float" },
+    { "form": "number", "type": "int" }
+  ],
+  "enums": [],
+  "classes": [
+    { "name": "Game", "class": "Game", "file": "Game.cs", "line": 8, "methods": [{ "purr": "Game_Setup", "method": "Setup", "kind": "on", "line": 11 }], "commands": [] }
+  ] }

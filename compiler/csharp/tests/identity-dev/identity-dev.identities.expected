@@ -1,0 +1,33 @@
+{ "version": 1, "assembly": "Game",
+  "identities": [
+    { "name": "Gun", "class": "Gun", "file": "Gun.cs", "line": 9, "transform": false,
+      "fields": [
+        { "name": "ammo", "key": "ammo", "kind": "state", "serialized": true, "shape": 0, "default": "1" },
+        { "name": "shown", "key": "shown", "kind": "local", "serialized": true, "lowered": "none", "shape": 0 }
+      ],
+      "requires": [],
+      "methods": [{ "purr": "Gun_Fire", "method": "Fire", "kind": "simulate", "line": 14 }, { "purr": "Gun_OnCheated", "method": "OnCheated", "kind": "on", "line": 23 }, { "purr": "Gun_Refill", "method": "Refill", "kind": "simulate", "line": 24 }],
+      "commands": [{ "purr": "Gun_GiveAmmo", "method": "GiveAmmo", "dev": true, "payload": [0], "line": 17 }],
+      "shown": [
+        { "timing": "once", "view": "predicted", "method": "OnCheated", "line": 23, "lines": 1, "event": "PurrShown_Game_int", "id": 704693316, "plays": "Purr__Once0", "values": [{ "name": "cheated.amount", "type": "int" }], "reads": [] }
+      ],
+      "views": [{ "method": "DrawAmmo", "kind": "view", "takes": [], "line": 27 }] },
+    { "name": "GunRange", "class": "GunRange", "dev": true, "file": "GunRange.cs", "line": 4, "transform": false,
+      "fields": [
+        { "name": "targets", "key": "targets", "kind": "state", "serialized": true, "shape": 0, "default": "3" }
+      ],
+      "requires": [],
+      "methods": [{ "purr": "GunRange_SetUp", "method": "SetUp", "kind": "simulate", "line": 7 }],
+      "commands": [] }
+  ],
+  "shapes": [
+    { "form": "number", "type": "int" }
+  ],
+  "enums": [],
+  "clipEvents": [
+    { "function": "Cheated", "type": "Cheated", "float": null, "int": "amount", "string": null }
+  ],
+  "classes": [
+    { "name": "Cheats", "class": "Cheats", "file": "Gun.cs", "line": 30, "methods": [{ "purr": "Cheats_SetUp", "method": "SetUp", "kind": "on", "line": 34 }], "commands": [{ "purr": "Cheats_Refill", "method": "Refill", "line": 32 }] },
+    { "name": "Game", "class": "Game", "file": "Game.cs", "line": 7, "methods": [{ "purr": "Game_Setup", "method": "Setup", "kind": "on", "line": 10 }], "commands": [] }
+  ] }

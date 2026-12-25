@@ -1,0 +1,17 @@
+{ "version": 1, "assembly": "Game",
+  "identities": [
+    { "name": "Glider", "class": "Glider", "file": "Glider.cs", "line": 6, "transform": false,
+      "fields": [
+        { "name": "samples", "key": "samples", "kind": "unity", "serialized": false },
+        { "name": "verified", "key": "verified", "kind": "unity", "serialized": false }
+      ],
+      "requires": [],
+      "methods": [],
+      "commands": [],
+      "views": [{ "method": "Hear", "kind": "heard", "event": "SampleTickEvent", "takes": ["event"], "line": 12 }, { "method": "Confirm", "kind": "heard", "event": "SampleTickEvent", "verified": true, "takes": ["event"], "line": 15 }] }
+  ],
+  "shapes": [],
+  "enums": [],
+  "clipEvents": [
+    { "function": "SampleTickEvent", "type": "SampleTickEvent", "float": null, "int": "tick", "string": null }
+  ] }

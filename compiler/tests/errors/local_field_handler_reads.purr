@@ -1,0 +1,15 @@
+// expect: 'bakes' is a local field of 'Box', so the match can't use it
+component Box
+{
+    float3 pos;
+    local List<int> verts;
+    local int bakes;
+}
+scene Main { }
+
+event Hit { }
+
+event(Hit) Shake(mut Box box)
+{
+    box.pos.x += box.bakes;
+}

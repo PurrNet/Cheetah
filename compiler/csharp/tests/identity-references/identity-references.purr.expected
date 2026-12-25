@@ -1,0 +1,92 @@
+settings
+{
+    title = "References";
+    tickRate = 30;
+    maxPlayers = 2;
+}
+
+component Body
+{
+    float3 velocity;
+}
+
+[Tick]
+system Body_Move(mut Transform transform, Body body, Time time)
+{
+    transform.localPosition += body.velocity * time.delta;
+}
+
+component Chaser
+{
+    Entity<Body> target;
+    float speed;
+}
+
+[Tick]
+system Chaser_Chase(mut Transform transform, Chaser chaser, Time time, World world)
+{
+    var seen = chaser.target;
+    if (!world.HasPrevious<Body>(seen)) return;
+    var to = world.GetPrevious<Transform>(seen).localPosition - transform.localPosition;
+    transform.localPosition += UnityVector3Normalized(to) * chaser.speed * time.delta;
+}
+
+component Fighter { }
+
+component Health
+{
+    int value = 100;
+}
+
+scene Main { }
+
+event Hit
+{
+    int damage;
+}
+
+singleton Arena
+{
+    float3 center;
+    float radius = 10;
+}
+
+event(EarlySpawned) Rules_Setup(with Main)
+{
+    var mark = Spawn(Health, Body { velocity = float3(1, 0, 0) }, Fighter, Transform);
+    Spawn(Turret { target = mark, power = 3 });
+    Spawn(Chaser { target = mark, speed = 2 }, Transform);
+}
+
+[Tick]
+system Rules_Ring(query (Transform transform, with Fighter) rivals, Arena arena)
+{
+    parallel (var r in rivals)
+    {
+        if (Math.Distance(r.transform.localPosition, arena.center) < arena.radius) continue;
+        r.entity.Send(Hit { damage = 1 });
+    }
+}
+
+component Turret
+{
+    Entity<Health> target;
+    int power;
+}
+
+[Tick]
+system Turret_Shoot(Turret turret, mut World world)
+{
+    world.Edit<Health>(Maybe(turret.target), target)
+    {
+        target.value -= turret.power * 2;
+    }
+}
+
+// Unity's Vector3.normalized: the vector over its length, or zero when its length is 1e-5 or less.
+float3 UnityVector3Normalized(float3 value)
+{
+    var length = Math.Length(value);
+    if (length > 0.00001) return value / length;
+    return float3(0);
+}

@@ -1,0 +1,12 @@
+asset string rules = "assets/rules.txt";
+asset string visual = "assets/rules.txt";
+asset Grid2<Color> picture = "assets/hero.png";
+singleton State { int value; string source = rules; }
+scene Main { }
+int ReadRules() { return rules.length; }
+int VisualHelper() { return visual.length; }
+system Tick(mut State state) { state.value = ReadRules(); }
+view Show()
+{
+    Debug.Log($"{VisualHelper()} {picture.size.x}");
+}

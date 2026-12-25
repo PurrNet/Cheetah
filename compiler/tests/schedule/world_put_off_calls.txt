@@ -1,0 +1,392 @@
+world_put_off_calls: 24 systems each tick, 22 stages deep; 20 can run alongside others.
+A system starts once everything it runs after is done.
+
+stage 1  Direct  (per entity)
+         reads Unit
+         writes any entity's Health, through World
+         across threads: what its entities change of Health through its World is changed after them, each entity's changes in their order
+         alongside nothing
+
+stage 2  Deep  (per entity)
+         reads Unit
+         writes any entity's Armor and Health, through World
+         across threads: what its entities change of Armor and Health through its World is changed after them, each entity's changes in their order
+         after Direct: both write Health
+         alongside nothing
+
+stage 3  Method  (per entity)
+         reads Unit
+         writes any entity's Health, through World
+         across threads: what its entities change of Health through its World is changed after them, each entity's changes in their order
+         after Direct: both write Health (and through Deep)
+         after Deep: both write Health
+         alongside nothing
+
+stage 4  Own  (per entity)
+         writes Unit
+         writes any entity's Health, through World
+         across threads: what its entities change of Health through its World is changed after them, each entity's changes in their order
+         after Direct: both write Health; it reads Unit.target (and 1 more of its fields), which this writes (and through Deep)
+         after Deep: both write Health; it reads Unit.target (and 2 more of its fields), which this writes (and through Method)
+         after Method: both write Health; it reads Unit, which this writes
+         alongside nothing
+
+stage 5  Again  (per entity)
+         reads Unit
+         writes any entity's Health, through World
+         across threads: what its entities change of Health through its World is changed after them, each entity's changes in their order
+         after Direct: both write Health (and through Deep)
+         after Deep: both write Health (and through Method)
+         after Method: both write Health (and through Own)
+         after Own: both write Health; it writes Unit.target (and 2 more of its fields), which this reads
+         alongside Boards
+stage 5  Boards  (per entity)
+         reads Unit, Crew
+         writes any entity's Seat, through World
+         on one thread: it edits Seat through its World, on any entity, and in Board it passes on a component whose entity isn't known there (world_put_off_calls.purr:326)
+         after Own: it writes Unit.target (and 1 more of its fields), which this reads
+         alongside Again, Copied, Asks, Reads, Far, Brush, Drive, Rake, Shouts, Relays, Quits, Trips, Owes, Counts, Loops, Aims, Waves, Light, Burst
+
+stage 6  Copied  (per entity)
+         reads Unit
+         writes any entity's Armor and Health, through World
+         across threads: what its entities change of Armor and Health through its World is changed after them, each entity's changes in their order
+         after Direct: both write Health (and through Deep)
+         after Deep: both write Armor and Health (and through Method)
+         after Method: both write Health (and through Own)
+         after Own: both write Health; it writes Unit.target (and 2 more of its fields), which this reads (and through Again)
+         after Again: both write Health
+         alongside Boards
+
+stage 7  Asks  (per entity)
+         reads Unit
+         reads any entity's Health as the tick started: no wait over it
+         writes any entity's Health, through World
+         across threads: what its entities change of Health through its World is changed after them, each entity's changes in their order
+         after Direct: both write Health (and through Deep)
+         after Deep: both write Health (and through Method)
+         after Method: both write Health (and through Own)
+         after Own: both write Health; it writes Unit.target (and 1 more of its fields), which this reads (and through Again)
+         after Again: both write Health (and through Copied)
+         after Copied: both write Health
+         alongside Boards
+
+stage 8  Reads  (per entity)
+         reads Unit
+         writes any entity's Health, through World
+         on one thread: it edits Health through its World, on any entity, and calls Peek, which reads Health through the World (world_put_off_calls.purr:90)
+         after Direct: both write Health (and through Deep)
+         after Deep: both write Health (and through Method)
+         after Method: both write Health (and through Own)
+         after Own: both write Health; it writes Unit.target (and 1 more of its fields), which this reads (and through Again)
+         after Again: both write Health (and through Copied)
+         after Copied: both write Health (and through Asks)
+         after Asks: both write Health
+         alongside Boards
+
+stage 9  Far  (per entity)
+         reads Unit
+         writes any entity's Health, through World
+         on one thread: it edits Health through its World, on any entity, and calls Glance, which reads Health through the World (world_put_off_calls.purr:90)
+         after Direct: both write Health (and through Deep)
+         after Deep: both write Health (and through Method)
+         after Method: both write Health (and through Own)
+         after Own: both write Health; it writes Unit.target (and 1 more of its fields), which this reads (and through Again)
+         after Again: both write Health (and through Copied)
+         after Copied: both write Health (and through Asks)
+         after Asks: both write Health (and through Reads)
+         after Reads: both write Health
+         alongside Boards
+
+stage 10 Brush  (per entity)
+         reads Unit
+         writes any entity's Health, through World
+         on one thread: it edits Health through its World, on any entity, and does it through Graze, which is virtual (world_put_off_calls.purr:176)
+         after Direct: both write Health (and through Deep)
+         after Deep: both write Health (and through Method)
+         after Method: both write Health (and through Own)
+         after Own: both write Health; it writes Unit.target (and 1 more of its fields), which this reads (and through Again)
+         after Again: both write Health (and through Copied)
+         after Copied: both write Health (and through Asks)
+         after Asks: both write Health (and through Reads)
+         after Reads: both write Health (and through Far)
+         after Far: both write Health
+         alongside Boards
+
+stage 11 Drive  (per entity)
+         reads Unit
+         writes any entity's Health, through World
+         on one thread: it edits Health through its World, on any entity, and in Herd does it through Graze, which is virtual (world_put_off_calls.purr:179)
+         after Direct: both write Health (and through Deep)
+         after Deep: both write Health (and through Method)
+         after Method: both write Health (and through Own)
+         after Own: both write Health; it writes Unit.target (and 1 more of its fields), which this reads (and through Again)
+         after Again: both write Health (and through Copied)
+         after Copied: both write Health (and through Asks)
+         after Asks: both write Health (and through Reads)
+         after Reads: both write Health (and through Far)
+         after Far: both write Health (and through Brush)
+         after Brush: both write Health
+         alongside Boards
+
+stage 12 Rake  (per entity)
+         reads Unit
+         reads any entity's Health, through queries
+         writes any entity's Armor, through World
+         on one thread: it edits Armor through its World, on any entity, and does it through Sweep, which takes a query (world_put_off_calls.purr:197)
+         after Direct: it writes Health, which this reads (and through Deep)
+         after Deep: both write Armor; it writes Health, which this reads (and through Method)
+         after Method: it writes Health, which this reads (and through Own)
+         after Own: it writes Unit.target (and 1 more of its fields) and Health, which this reads (and through Again)
+         after Again: it writes Health, which this reads (and through Copied)
+         after Copied: both write Armor; it writes Health, which this reads (and through Asks)
+         after Asks: it writes Health, which this reads (and through Reads)
+         after Reads: it writes Health, which this reads (and through Far)
+         after Far: it writes Health, which this reads (and through Brush)
+         after Brush: it writes Health, which this reads (and through Drive)
+         after Drive: it writes Health, which this reads
+         alongside Boards
+
+stage 13 Shouts  (per entity)
+         reads Unit
+         writes any entity's Health, through World
+         on one thread: it edits Health through its World, on any entity, and in Shout its block sends (world_put_off_calls.purr:206)
+         after Direct: both write Health (and through Deep)
+         after Deep: both write Health (and through Method)
+         after Method: both write Health (and through Own)
+         after Own: both write Health; it writes Unit.target (and 1 more of its fields), which this reads (and through Again)
+         after Again: both write Health (and through Copied)
+         after Copied: both write Health (and through Asks)
+         after Asks: both write Health (and through Reads)
+         after Reads: both write Health (and through Far)
+         after Far: both write Health (and through Brush)
+         after Brush: both write Health (and through Drive)
+         after Drive: both write Health (and through Rake)
+         after Rake: it reads Health, which this writes
+         alongside Boards
+
+stage 14 Relays  (per entity)
+         reads Unit
+         writes any entity's Health, through World
+         on one thread: it edits Health through its World, on any entity, and in Shout its block sends (world_put_off_calls.purr:206)
+         after Direct: both write Health (and through Deep)
+         after Deep: both write Health (and through Method)
+         after Method: both write Health (and through Own)
+         after Own: both write Health; it writes Unit.target (and 1 more of its fields), which this reads (and through Again)
+         after Again: both write Health (and through Copied)
+         after Copied: both write Health (and through Asks)
+         after Asks: both write Health (and through Reads)
+         after Reads: both write Health (and through Far)
+         after Far: both write Health (and through Brush)
+         after Brush: both write Health (and through Drive)
+         after Drive: both write Health (and through Rake)
+         after Rake: it reads Health, which this writes (and through Shouts)
+         after Shouts: both write Health
+         alongside Boards
+
+stage 15 Quits  (per entity)
+         reads Unit
+         writes any entity's Armor and Health, through World
+         on one thread: it sets Armor through its World, on any entity, and in Quit its block returns (world_put_off_calls.purr:228)
+         after Direct: both write Health (and through Deep)
+         after Deep: both write Armor and Health (and through Method)
+         after Method: both write Health (and through Own)
+         after Own: both write Health; it writes Unit.target (and 1 more of its fields), which this reads (and through Again)
+         after Again: both write Health (and through Copied)
+         after Copied: both write Armor and Health (and through Asks)
+         after Asks: both write Health (and through Reads)
+         after Reads: both write Health (and through Far)
+         after Far: both write Health (and through Brush)
+         after Brush: both write Health (and through Drive)
+         after Drive: both write Health (and through Rake)
+         after Rake: both write Armor; it reads Health, which this writes (and through Shouts)
+         after Shouts: both write Health (and through Relays)
+         after Relays: both write Health
+         alongside Boards
+
+stage 16 Trips  (per entity)
+         reads Unit
+         writes any entity's Armor and Health, through World
+         on one thread: it sets Armor through its World, on any entity, and in Trip its block fails (world_put_off_calls.purr:245)
+         after Direct: both write Health (and through Deep)
+         after Deep: both write Armor and Health (and through Method)
+         after Method: both write Health (and through Own)
+         after Own: both write Health; it writes Unit.target (and 1 more of its fields), which this reads (and through Again)
+         after Again: both write Health (and through Copied)
+         after Copied: both write Armor and Health (and through Asks)
+         after Asks: both write Health (and through Reads)
+         after Reads: both write Health (and through Far)
+         after Far: both write Health (and through Brush)
+         after Brush: both write Health (and through Drive)
+         after Drive: both write Health (and through Rake)
+         after Rake: both write Armor; it reads Health, which this writes (and through Shouts)
+         after Shouts: both write Health (and through Relays)
+         after Relays: both write Health (and through Quits)
+         after Quits: both write Armor and Health
+         alongside Boards
+
+stage 17 Owes  (per entity)
+         reads Unit
+         writes any entity's Armor and Health, through World
+         on one thread: it sets Armor through its World, on any entity, and in Owe its block passes an error on with 'try' (world_put_off_calls.purr:265)
+         after Direct: both write Health (and through Deep)
+         after Deep: both write Armor and Health (and through Method)
+         after Method: both write Health (and through Own)
+         after Own: both write Health; it writes Unit.target (and 1 more of its fields), which this reads (and through Again)
+         after Again: both write Health (and through Copied)
+         after Copied: both write Armor and Health (and through Asks)
+         after Asks: both write Health (and through Reads)
+         after Reads: both write Health (and through Far)
+         after Far: both write Health (and through Brush)
+         after Brush: both write Health (and through Drive)
+         after Drive: both write Health (and through Rake)
+         after Rake: both write Armor; it reads Health, which this writes (and through Shouts)
+         after Shouts: both write Health (and through Relays)
+         after Relays: both write Health (and through Quits)
+         after Quits: both write Armor and Health (and through Trips)
+         after Trips: both write Armor and Health
+         alongside Boards
+
+stage 18 Counts  (per entity)
+         reads Unit
+         writes any entity's Armor and Health, through World
+         on one thread: it sets Armor through its World, on any entity, and in Count its block changes more than what it edits (world_put_off_calls.purr:280)
+         after Direct: both write Health (and through Deep)
+         after Deep: both write Armor and Health (and through Method)
+         after Method: both write Health (and through Own)
+         after Own: both write Health; it writes Unit.target (and 1 more of its fields), which this reads (and through Again)
+         after Again: both write Health (and through Copied)
+         after Copied: both write Armor and Health (and through Asks)
+         after Asks: both write Health (and through Reads)
+         after Reads: both write Health (and through Far)
+         after Far: both write Health (and through Brush)
+         after Brush: both write Health (and through Drive)
+         after Drive: both write Health (and through Rake)
+         after Rake: both write Armor; it reads Health, which this writes (and through Shouts)
+         after Shouts: both write Health (and through Relays)
+         after Relays: both write Health (and through Quits)
+         after Quits: both write Armor and Health (and through Trips)
+         after Trips: both write Armor and Health (and through Owes)
+         after Owes: both write Armor and Health
+         alongside Boards
+
+stage 19 Loops  (per entity)
+         reads Unit
+         writes any entity's Armor, through World
+         across threads: what its entities change of Armor through its World is changed after them, each entity's changes in their order
+         after Deep: both write Armor (and through Own)
+         after Own: it writes Unit.target (and 1 more of its fields), which this reads (and through Copied)
+         after Copied: both write Armor (and through Rake)
+         after Rake: both write Armor (and through Quits)
+         after Quits: both write Armor (and through Trips)
+         after Trips: both write Armor (and through Owes)
+         after Owes: both write Armor (and through Counts)
+         after Counts: both write Armor
+         alongside Aims, Waves, Boards, Light, Burst
+stage 19 Aims  (per entity)
+         reads Unit
+         writes any entity's Health, through World
+         on one thread: it edits Health through its World, on any entity, and in Aim the entity it names isn't a plain value of the row (world_put_off_calls.purr:307)
+         after Direct: both write Health (and through Deep)
+         after Deep: both write Health (and through Method)
+         after Method: both write Health (and through Own)
+         after Own: both write Health; it writes Unit.target (and 2 more of its fields), which this reads (and through Again)
+         after Again: both write Health (and through Copied)
+         after Copied: both write Health (and through Asks)
+         after Asks: both write Health (and through Reads)
+         after Reads: both write Health (and through Far)
+         after Far: both write Health (and through Brush)
+         after Brush: both write Health (and through Drive)
+         after Drive: both write Health (and through Rake)
+         after Rake: it reads Health, which this writes (and through Shouts)
+         after Shouts: both write Health (and through Relays)
+         after Relays: both write Health (and through Quits)
+         after Quits: both write Health (and through Trips)
+         after Trips: both write Health (and through Owes)
+         after Owes: both write Health (and through Counts)
+         after Counts: both write Health
+         alongside Loops, Boards
+
+stage 20 Waves  (per entity)
+         reads Unit
+         writes any entity's Health, through World
+         on one thread: it edits Health through its World, on any entity, and in Unit.Wave its block calls a method of the value its own method is called on (world_put_off_calls.purr:33)
+         after Direct: both write Health (and through Deep)
+         after Deep: both write Health (and through Method)
+         after Method: both write Health (and through Own)
+         after Own: both write Health; it writes Unit, which this reads (and through Again)
+         after Again: both write Health (and through Copied)
+         after Copied: both write Health (and through Asks)
+         after Asks: both write Health (and through Reads)
+         after Reads: both write Health (and through Far)
+         after Far: both write Health (and through Brush)
+         after Brush: both write Health (and through Drive)
+         after Drive: both write Health (and through Rake)
+         after Rake: it reads Health, which this writes (and through Shouts)
+         after Shouts: both write Health (and through Relays)
+         after Relays: both write Health (and through Quits)
+         after Quits: both write Health (and through Trips)
+         after Trips: both write Health (and through Owes)
+         after Owes: both write Health (and through Counts)
+         after Counts: both write Health (and through Aims)
+         after Aims: both write Health
+         alongside Loops, Boards
+
+stage 21 Light  (per entity)
+         reads Unit
+         writes any entity's Health, through World
+         on one thread: it edits Health through its World, on any entity, and that is most of what its entities do (world_put_off_calls.purr:339)
+         after Direct: both write Health (and through Deep)
+         after Deep: both write Health (and through Method)
+         after Method: both write Health (and through Own)
+         after Own: both write Health; it writes Unit.target (and 1 more of its fields), which this reads (and through Again)
+         after Again: both write Health (and through Copied)
+         after Copied: both write Health (and through Asks)
+         after Asks: both write Health (and through Reads)
+         after Reads: both write Health (and through Far)
+         after Far: both write Health (and through Brush)
+         after Brush: both write Health (and through Drive)
+         after Drive: both write Health (and through Rake)
+         after Rake: it reads Health, which this writes (and through Shouts)
+         after Shouts: both write Health (and through Relays)
+         after Relays: both write Health (and through Quits)
+         after Quits: both write Health (and through Trips)
+         after Trips: both write Health (and through Owes)
+         after Owes: both write Health (and through Counts)
+         after Counts: both write Health (and through Aims)
+         after Aims: both write Health (and through Waves)
+         after Waves: both write Health
+         alongside Loops, Boards
+
+stage 22 Burst  (per entity)
+         reads Unit
+         writes any entity's Health, through World
+         on one thread: it edits Health through its World, on any entity, and that is most of what its entities do (world_put_off_calls.purr:344)
+         after Direct: both write Health (and through Deep)
+         after Deep: both write Health (and through Method)
+         after Method: both write Health (and through Own)
+         after Own: both write Health; it writes Unit.target (and 1 more of its fields), which this reads (and through Again)
+         after Again: both write Health (and through Copied)
+         after Copied: both write Health (and through Asks)
+         after Asks: both write Health (and through Reads)
+         after Reads: both write Health (and through Far)
+         after Far: both write Health (and through Brush)
+         after Brush: both write Health (and through Drive)
+         after Drive: both write Health (and through Rake)
+         after Rake: it reads Health, which this writes (and through Shouts)
+         after Shouts: both write Health (and through Relays)
+         after Relays: both write Health (and through Quits)
+         after Quits: both write Health (and through Trips)
+         after Trips: both write Health (and through Owes)
+         after Owes: both write Health (and through Counts)
+         after Counts: both write Health (and through Aims)
+         after Aims: both write Health (and through Waves)
+         after Waves: both write Health (and through Light)
+         after Light: both write Health
+         alongside Loops, Boards
+
+Event handlers, at the end of the tick, as their events are sent:
+         EarlySpawned: Setup
+
+Plain loops over a query's rows, in functions handed the query: at once on the threads where a system that runs once a tick passes it, or in order and why:
+         Sweep, line 190: in order: is in a function that no system that runs once a tick passes its query to ('Rake' does, a system that runs for each entity) (line 190)

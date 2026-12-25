@@ -1,0 +1,8 @@
+// expect: a system and a view can't be ordered against each other
+component Body { float2 position; }
+scene Main { }
+
+event(EarlySpawned) Setup(with Main) { Spawn(Body); }
+view Show(Body body) { }
+[After(Show)]
+system Move(mut Body body) { }

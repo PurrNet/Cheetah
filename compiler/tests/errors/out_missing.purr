@@ -1,0 +1,10 @@
+// expect: 'TryHalf' sets its 'half', so the argument needs 'out'
+// expect: write 'out' before a variable, 'out var half' to declare one, or 'out _' to ignore it
+scene Main { }
+singleton Tally { int half; }
+bool TryHalf(int value, out int half)
+{
+    half = value / 2;
+    return value % 2 == 0;
+}
+system Run(mut Tally tally) { TryHalf(8, tally.half); }

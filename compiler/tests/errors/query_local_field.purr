@@ -1,0 +1,7 @@
+// expect: 'displayX' is a local field of 'Body', so the match can't use it
+component Body { local float displayX; }
+scene Main { }
+system Hits(query (Body body) bodies)
+{
+    foreach (var row in bodies) Debug.Log($"{row.body.displayX}");
+}

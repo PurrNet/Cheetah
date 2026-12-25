@@ -1,0 +1,39 @@
+using System.Collections.Generic;
+using System.Linq;
+using Godot;
+using PurrNet.Cheetah;
+
+// Test-only: hands a worker of Holder.cs a value of each kind few games keep, as C# has it, and says what came back unlike
+public partial class Asked : Node
+{
+    PurrTask<Rare> task;
+    Rare gave;
+
+    public void Start()
+    {
+        gave = new Rare
+        {
+            Area = new Rect2(1, 2, 3, 4), Facing = new Basis(new Vector3(0, 1, 0), new Vector3(-1, 0, 0), new Vector3(0, 0, 2)), Letter = 'é',
+            Lanes = new[] { 4, -5, 6 }, Pair = new[] { new Stone { Count = 7, Gem = Gem.Ruby }, new Stone { At = new Vector3(1, 2, 3), Cut = true } },
+            Areas = new List<Rect2> { new Rect2(5, 6, 7, 8) }, Letters = new List<char> { 'q', 'é' },
+            Paints = new Dictionary<int, Color> { [3] = new Color(1f, 0.5f, 0f, 0.25f) }, Best = 9,
+        };
+        task = Holder.SameRare(gave);
+    }
+
+    public bool Came() => task.GetAwaiter().IsCompleted;
+
+    public string Unlike()
+    {
+        var got = task.GetAwaiter().GetResult();
+        if (got.Area != gave.Area) return $"Area, {got.Area}";
+        if (got.Facing != gave.Facing) return $"Facing, {got.Facing}";
+        if (got.Letter != gave.Letter) return $"Letter, {(int)got.Letter}";
+        if (got.Lanes == null || !got.Lanes.SequenceEqual(gave.Lanes)) return $"Lanes, {string.Join(" ", got.Lanes ?? new int[0])}";
+        if (got.Pair == null || got.Pair.Length != 2 || !got.Pair[0].Equals(gave.Pair[0]) || !got.Pair[1].Equals(gave.Pair[1])) return "Pair";
+        if (got.Areas == null || !got.Areas.SequenceEqual(gave.Areas)) return $"Areas, {string.Join(" ", got.Areas ?? new List<Rect2>())}";
+        if (got.Letters == null || !got.Letters.SequenceEqual(gave.Letters)) return $"Letters, {string.Join(" ", got.Letters ?? new List<char>())}";
+        if (got.Paints == null || got.Paints.Count != 1 || !got.Paints.TryGetValue(3, out var paint) || paint != gave.Paints[3]) return "Paints";
+        return got.Best == gave.Best ? "" : $"Best, {got.Best}";
+    }
+}

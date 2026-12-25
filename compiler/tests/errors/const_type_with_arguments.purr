@@ -1,0 +1,6 @@
+// expect: unknown type 'GPUList<int>'
+// expect: a constant can't be Pair<int, int> yet
+struct Pair<A, B> { A a; B b; }
+const GPUList<int> LIST = 0;
+const Pair<int, int> PAIR = Pair(1, 2);
+scene Main { }

@@ -1,0 +1,12 @@
+// expect: Sort needs names for two elements, and a block that says whether the first goes before the second
+component Board
+{
+    List<int> numbers;
+}
+
+scene Main { }
+
+system Order(mut Board board)
+{
+    board.numbers.Sort();
+}

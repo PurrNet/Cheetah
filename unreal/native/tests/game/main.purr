@@ -1,0 +1,181 @@
+// The game of the bridge's tests (tests/bridge.c, and unreal/tests in the editor): a rider on a cart that goes 1 a second
+
+settings
+{
+    title = "Unreal bridge";
+    tickRate = 60;
+}
+
+scene Main { }
+
+component Cart
+{
+    float3 speed;
+    int ticks;
+}
+
+enum Wheel { Front, Back }
+enum Grip : byte { Loose, Firm = 200 }
+enum Reach : ushort { Near, Far = 40000 }
+struct Stop
+{
+    long at;
+    string name;
+}
+
+// What a map's and a set's keys and values are in a packet
+component Trip
+{
+    Map<string, Stop> stops = ["barn": Stop { at = 7, name = "Barn" }, "mill": Stop { at = 9 }];
+    Map<Wheel, byte> worn = [Wheel.Back: 5, Wheel.Front: 6, Wheel.Back: 7];
+    Map<Entity, float3> riders;
+    Set<byte> seen = [3, 1, 3];
+    Set<int> none;
+    Map<Grip, int> grips = [Grip.Firm: 5, Grip.Loose: 6];
+    Set<Reach> reaches = [Reach.Far];
+    local List<int> frames; // What this machine alone has of it
+}
+
+view Look(mut Trip trip)
+{
+    if (trip.frames.count == 0) trip.frames.Add(40);
+    trip.frames.Add(trip.frames.count);
+}
+
+component Rider { }
+
+// What a command's struct holds: text, lists, and a list of structs
+struct Crate
+{
+    byte kind;
+    float3 at;
+}
+
+struct Load
+{
+    Crate first;
+    string label;
+    List<int> weights;
+    List<Crate> crates;
+}
+
+component Hold
+{
+    string had;
+}
+
+command(int before, Load load, List<Wheel> on) Cart_Put(mut Hold hold, PlayerID sender)
+{
+    hold.had = $"{before} {load.first.kind} {load.first.at.y} {load.label}";
+    foreach (var weight in load.weights) hold.had += $" {weight}";
+    foreach (var crate in load.crates) hold.had += $" {crate.kind}:{crate.at.z}";
+    foreach (var wheel in on) hold.had += $" {wheel}";
+}
+
+event(EarlySpawned) Fill(with Main)
+{
+    Spawn(Trip);
+    var cart = Spawn(Cart { speed = float3(1, 0, 0) }, Hold, Transform {
+        localPosition = float3(0, 2, 0), localRotation = quaternion(0, 0, 0.70710678, 0.70710678), localScale = float3(2, 2, 2)
+    });
+    var rider = Spawn(Rider, Transform { localPosition = float3(3, 0, 0) });
+    rider.SetParent(cart, false); // A quarter turn and twice the size: 3 along the cart is 6 along Y
+    Debug.Log("the cart is off");
+}
+
+system Drive(mut Cart cart, mut Transform transform, Time time)
+{
+    cart.ticks += 1;
+    transform.localPosition += cart.speed * time.dt;
+}
+
+// What the machine typed, said where the test hears it
+view Typing(Devices devices)
+{
+    if (devices.keyboard.text != "") Debug.Log($"typed {devices.keyboard.text}");
+}
+
+// What the machine's devices said, kept where a test reads it
+input Controls
+{
+    bool go;
+    float2 stick;
+    float2 pointed;
+    bool click;
+    bool south;
+    float scroll;
+    bool tap;
+    bool dash;
+
+    // What the game's own code sets (purr_unreal_api.set_input)
+    float turn = 1;
+    bool fire;
+    Lean lean;
+    int in_ = 3;
+
+    Sample(Devices devices)
+    {
+        go = devices.keyboard.w.pressed;
+        stick = devices.gamepad.leftStick;
+        pointed = devices.mouse.delta;
+        click = devices.mouse.left.pressed;
+        south = devices.gamepad.buttonSouth.pressed;
+        scroll = devices.mouse.scroll.y;
+        tap = devices.touchscreen.primaryTouch.press.pressed;
+        dash = devices.keyboard.d.down;
+    }
+}
+
+struct Lean
+{
+    byte side;
+    float2 by;
+}
+
+component Hand
+{
+    float turn;
+    int fires;
+    float leant;
+    int within;
+    int going;
+    int clicks;
+    int souths;
+    int taps;
+    int dashes;
+    float2 stick;
+    float2 pointed;
+    float scrolled;
+}
+
+event(PlayerJoined joined) Arrive()
+{
+    Spawn(Hand, Owner { player = joined.player });
+}
+
+event(PlayerLeft left) Leave(query (Owner owner, with Hand) hands)
+{
+    foreach (var hand in hands)
+        if (hand.owner.player == left.player) hand.entity.Destroy();
+}
+
+system Use(mut Hand hand, Controls controls)
+{
+    if (controls.go) hand.going += 1;
+    if (controls.click) hand.clicks += 1;
+    if (controls.south) hand.souths += 1;
+    if (controls.tap) hand.taps += 1;
+    if (controls.dash) hand.dashes += 1;
+    if (controls.stick.x != 0) hand.stick = controls.stick;
+    hand.pointed += controls.pointed;
+    hand.scrolled += controls.scroll;
+    hand.turn = controls.turn;
+    if (controls.fire) hand.fires += 1;
+    hand.leant = controls.lean.by.y + float(controls.lean.side);
+    hand.within = controls.in_;
+}
+
+dev command(Wheel wheel, float3 speed, bool moving) Cart_SetSpeed(mut Cart cart, PlayerID sender)
+{
+    if (wheel == Wheel.Front && moving) cart.speed = speed;
+}

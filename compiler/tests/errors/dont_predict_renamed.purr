@@ -1,0 +1,2 @@
+// expect: [DontPredict] is now [DontExtrapolate]
+input I { [DontPredict] bool jump; }

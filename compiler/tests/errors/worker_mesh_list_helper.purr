@@ -1,0 +1,4 @@
+// expect: local worker 'Build' can't access frame assets
+int Count(List<Mesh<Vertex3>> meshes) { return meshes.count; }
+local worker int Build(int seed) { List<Mesh<Vertex3>> none = []; return Count(none) + seed; }
+scene Main;

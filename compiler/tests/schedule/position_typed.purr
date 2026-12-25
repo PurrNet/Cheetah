@@ -1,0 +1,127 @@
+// Another entity's place, through a reference that says what the entity has: world.LocalToWorld(target) through an
+// Entity<Enemy>, which is what the C# front end writes for a script's `target.transform.position`. It reads
+// Transform of the entities with an Enemy and of the entities that can be above them, and no other's, so the system
+// waits for the systems that write Transform there alone, and one that changes its own Transform by it has its rows
+// on threads where none of them is an entity it reads.
+// world.ParentToWorld(target) reads the ones above alone. Through a plain Entity both
+// are any entity's, as before.
+
+component Carrier { float3 velocity; }
+component Wagon { float3 velocity; }
+component Enemy { float3 velocity; }
+component Crate { float3 velocity; }
+component Tower { Entity<Enemy> target; Entity anyone; float3 at; }
+component Hunter { Entity<Enemy> target; float speed = 1; }
+component Rider { Entity<Enemy> target; float3 at; }
+component Scout { Entity<Scout> next; }
+component Guard { Entity<Carrier> post; float3 at; }
+
+scene Main { }
+
+event(EarlySpawned) Setup(with Main)
+{
+    var carrier = Spawn(Transform, Carrier { });
+    var foe = Spawn(Transform, Enemy { });
+    foe.SetParent(carrier);
+    Spawn(Transform, Crate { });
+    Spawn(Tower { target = foe, anyone = foe });
+    Spawn(Transform, Hunter { target = foe });
+    var wagon = Spawn(Transform, Wagon { });
+    var rider = Spawn(Transform, Rider { target = foe });
+    rider.SetParent(wagon);
+    var first = Spawn(Transform, Scout { });
+    Spawn(Transform, Scout { next = first });
+    Spawn(Guard { post = carrier });
+}
+
+float3 PlaceOf(Entity<Enemy> e, World world)
+{
+    return world.LocalToWorld(e).c3.xyz;
+}
+
+// The writers. A crate is nothing any reference here says, and nothing is under one
+system MoveCrates(mut Transform transform, Crate crate, Time time)
+{
+    transform.localPosition += crate.velocity * time.dt;
+}
+
+system MoveCarriers(mut Transform transform, Carrier carrier, Time time)
+{
+    transform.localPosition += carrier.velocity * time.dt;
+}
+
+system MoveEnemies(mut Transform transform, Enemy enemy, Time time)
+{
+    transform.localPosition += enemy.velocity * time.dt;
+}
+
+system MoveWagons(mut Transform transform, Wagon wagon, Time time)
+{
+    transform.localPosition += wagon.velocity * time.dt;
+}
+
+// Where its target is: an enemy's Transform and the carriers' above it. It waits for those two and not for the
+// crates' system
+system Aim(mut Tower tower, World world)
+{
+    tower.at = world.LocalToWorld(tower.target).c3.xyz;
+}
+
+// ...and what is above its target alone: the carriers'
+system Under(mut Tower tower, World world)
+{
+    tower.at = world.ParentToWorld(tower.target).c3.xyz;
+}
+
+// The same through a plain Entity is any entity's: it waits for all three
+system Stare(mut Tower tower, World world)
+{
+    tower.at = world.LocalToWorld(tower.anyone).c3.xyz;
+}
+
+// The line a script chases by, `transform.position = Vector3.MoveTowards(transform.position,
+// target.transform.position, ...)`: position of its own entity, which nothing can put under a Transform, and its
+// target's place. It changes its own Transform, and no hunter is an enemy or above one: its rows are on threads
+system Chase(mut Transform transform, Hunter hunter, Time time, World world)
+{
+    transform.position += (world.LocalToWorld(hunter.target).c3.xyz - transform.position) * (hunter.speed * time.dt);
+}
+
+// A rider is under a wagon: position of its own entity reads the wagons', which nothing its reference says is
+// under, beside its target's place. It waits for the wagons' system too, and no other system here does
+system Board(mut Transform transform, mut Rider rider, World world)
+{
+    rider.at = world.LocalToWorld(rider.target).c3.xyz - transform.position;
+    transform.localPosition += float3(0, 1, 0);
+}
+
+// A scout follows a scout: the entities it reads are the ones it changes, so its rows stay in their order
+system Follow(mut Transform transform, Scout scout, World world)
+{
+    transform.localPosition = world.LocalToWorld(scout.next).c3.xyz;
+}
+
+// A carrier is under nothing: its place is its own Transform's, and the enemies' system writes none of that
+system Watch(mut Guard guard, World world)
+{
+    guard.at = world.LocalToWorld(guard.post).c3.xyz;
+}
+
+// The call in a function is its caller's: the reference's type is the function's own to say
+system Find(mut Tower tower, World world)
+{
+    tower.at = PlaceOf(tower.target, world);
+}
+
+// A writer above that comes after: it waits for the systems that read the carriers', and not for the one that
+// reads none of them
+system TurnCarriers(mut Transform transform, with Carrier)
+{
+    transform.localRotation = quaternion.AxisAngle(float3(0, 1, 0), 0.1) * transform.localRotation;
+}
+
+// ...and the crates' again waits for the one system that reads any entity's
+system TurnCrates(mut Transform transform, with Crate)
+{
+    transform.localRotation = quaternion.AxisAngle(float3(0, 1, 0), 0.1) * transform.localRotation;
+}

@@ -1,0 +1,8 @@
+asset Grid2<Color> picture = "assets/hero.png";
+component Art { Color tint = picture[0, 0]; }
+scene Main { }
+view Show()
+{
+    local Spawn(Art { });
+    Debug.Log($"{picture.size.x}");
+}

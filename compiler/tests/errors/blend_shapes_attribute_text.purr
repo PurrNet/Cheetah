@@ -1,0 +1,3 @@
+// expect: BlendShapes only works on skinned models, and 'notes' is string
+[BlendShapes("jaw*")] asset string notes = "blend_shapes_attribute_text.purr";
+scene Main { }

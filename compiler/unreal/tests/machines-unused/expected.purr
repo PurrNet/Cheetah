@@ -1,0 +1,22 @@
+// Generated from the project's simulated C++ by purr. Do not edit: edit the C++.
+settings { title = "machines-unused"; tickRate = 60; maxPlayers = 16; zUp = true; meter = 100; }
+scene Main { }
+
+component ASimulatedActor
+{
+}
+
+enum EShadeMode { Up, Down }
+component AShade
+{
+    EShadeMode Mode = EShadeMode.Up;
+    int Pulls = 0;
+    StateMachines.Machine purrMachine_Machine;
+}
+
+[Tick]
+system AShade_Pull(mut AShade self)
+{
+    self.Pulls++;
+}
+

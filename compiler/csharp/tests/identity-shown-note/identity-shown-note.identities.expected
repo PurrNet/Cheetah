@@ -1,0 +1,29 @@
+{ "version": 1, "assembly": "Game",
+  "identities": [
+    { "name": "Health", "class": "Health", "file": "Health.cs", "line": 7, "transform": false,
+      "fields": [
+        { "name": "health", "key": "health", "kind": "state", "serialized": true, "shape": 0, "default": "100" },
+        { "name": "maxHealth", "key": "maxHealth", "kind": "state", "serialized": true, "shape": 0, "default": "100" },
+        { "name": "animator", "key": "animator", "kind": "unity", "serialized": true },
+        { "name": "hitSound", "key": "hitSound", "kind": "unity", "serialized": true },
+        { "name": "healthBar", "key": "healthBar", "kind": "unity", "serialized": true }
+      ],
+      "requires": [],
+      "methods": [{ "purr": "Health_OnHit", "method": "OnHit", "kind": "on", "line": 17 }],
+      "commands": [],
+      "shown": [
+        { "timing": "once", "view": "predicted", "method": "TakeDamage", "line": 22, "lines": 1, "event": "PurrShown_Game", "id": 1795770286, "plays": "Purr__Once0", "values": [], "reads": [] },
+        { "timing": "kept", "method": "TakeDamage", "line": 27, "lines": 1, "plays": "Purr__Kept0", "follows": ["health", "maxHealth"] }
+      ],
+      "views": [{ "method": "Bar", "kind": "view", "takes": [], "line": 32 }] }
+  ],
+  "shapes": [
+    { "form": "number", "type": "int" }
+  ],
+  "enums": [],
+  "clipEvents": [
+    { "function": "Hit", "type": "Hit", "float": null, "int": "damage", "string": null }
+  ],
+  "classes": [
+    { "name": "Support", "class": "Support", "file": "Support.cs", "line": 12, "methods": [{ "purr": "Support_Setup", "method": "Setup", "kind": "on", "line": 15 }, { "purr": "Support_Hurt", "method": "Hurt", "kind": "simulate", "line": 21 }], "commands": [] }
+  ] }

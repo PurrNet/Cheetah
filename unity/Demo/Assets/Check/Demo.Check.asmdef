@@ -1,0 +1,30 @@
+{
+    "name": "Demo.Check",
+    "rootNamespace": "",
+    "references": [
+        "Demo.Game",
+        "Demo.Menu",
+        "Demo.Network",
+        "PurrNet.Cheetah.Api",
+        "PurrNet.Cheetah.Runtime",
+        "PurrNet.Cheetah.Transports",
+        "PurrNet.Runtime"
+    ],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": false,
+    "defineConstraints": [
+        "DEMO_PURRNET"
+    ],
+    "versionDefines": [
+        {
+            "name": "dev.purrnet.purrnet",
+            "expression": "1.26.0",
+            "define": "DEMO_PURRNET"
+        }
+    ],
+    "noEngineReferences": false
+}

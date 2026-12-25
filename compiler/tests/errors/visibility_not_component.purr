@@ -1,0 +1,4 @@
+// expect: a visibility override needs an ordinary component, not a scene or Visibility
+singleton Secret { int value; }
+system Change(mut Visibility visibility) { visibility.Set<Secret>(Audience.None); }
+scene Main { }

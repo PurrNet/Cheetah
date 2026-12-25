@@ -1,0 +1,28 @@
+// A machine of no states, and composites and decorators of too few and too many children
+enum Mode { Calm, Angry }
+
+component Guard
+{
+    Mode mode;
+    StateMachines.Machine purrMachine_Mood;
+    BehaviorTrees.Mind purrTree_Brain;
+}
+
+BehaviorTrees.Status Look(Guard guard) { return guard.mode == Mode.Calm ? BehaviorTrees.Status.Success : BehaviorTrees.Status.Failure; }
+
+void Mood_Run(mut Guard guard, Time time)
+{
+    machine (guard.purrMachine_Mood, guard.mode, time.tick) { }
+}
+
+void Empty_Run(mut Guard guard, Time time)
+{
+    tree (guard.purrTree_Brain, time.tick) { Sequence { Selector { } Look(guard); } }
+}
+
+void Two_Run(mut Guard guard, Time time)
+{
+    tree (guard.purrTree_Brain, time.tick) { Cooldown (30) { Look(guard); Look(guard); } }
+}
+
+scene Main { }

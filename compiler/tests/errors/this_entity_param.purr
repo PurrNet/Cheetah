@@ -1,0 +1,8 @@
+// expect: a system can't take its entity as a parameter: use 'this'
+component Lifetime { int ticks; }
+scene Main { }
+system Expire(Entity self, mut Lifetime life)
+{
+    life.ticks -= 1;
+    if (life.ticks <= 0) self.Destroy();
+}

@@ -1,0 +1,158 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!1 &100
+GameObject:
+  m_Component:
+  - component: {fileID: 101}
+  - component: {fileID: 102}
+  - component: {fileID: 103}
+  - component: {fileID: 104}
+  m_Name: Fighter
+  m_IsActive: 1
+--- !u!4 &101
+Transform:
+  m_GameObject: {fileID: 100}
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_Children:
+  - {fileID: 201}
+  m_Father: {fileID: 0}
+--- !u!114 &102
+MonoBehaviour:
+  m_GameObject: {fileID: 100}
+  m_Enabled: 1
+  m_Script: {fileID: 11500000, guid: 50fc6548c246430487d600973f1ffc99, type: 3}
+  m_Controller: {fileID: 9100000, guid: a41e0000000000000000000000000001, type: 2}
+  m_Avatar: {fileID: 9000000, guid: a41e0000000000000000000000000002, type: 3}
+  m_ApplyRootMotion: 1
+--- !u!114 &103
+MonoBehaviour:
+  m_GameObject: {fileID: 100}
+  m_Enabled: 1
+  m_Script: {fileID: 11500000, guid: f8e2000234d74842ac12187a75f5c70d, type: 3}
+  m_Mass: 1
+  m_IsKinematic: 0
+--- !u!65 &104
+BoxCollider:
+  m_GameObject: {fileID: 100}
+  m_Enabled: 1
+  m_IsTrigger: 0
+  m_Size: {x: 1, y: 2, z: 1}
+  m_Center: {x: 0, y: 1, z: 0}
+--- !u!1 &200
+GameObject:
+  m_Component:
+  - component: {fileID: 201}
+  m_Name: Root
+  m_IsActive: 1
+--- !u!4 &201
+Transform:
+  m_GameObject: {fileID: 200}
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_Children:
+  - {fileID: 301}
+  - {fileID: 401}
+  m_Father: {fileID: 101}
+--- !u!1 &300
+GameObject:
+  m_Component:
+  - component: {fileID: 301}
+  - component: {fileID: 302}
+  m_Name: Hand
+  m_IsActive: 1
+--- !u!4 &301
+Transform:
+  m_GameObject: {fileID: 300}
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 1, z: 0}
+  m_LocalScale: {x: 2, y: 2, z: 2}
+  m_Children:
+  - {fileID: 501}
+  - {fileID: 601}
+  m_Father: {fileID: 201}
+--- !u!135 &302
+SphereCollider:
+  m_GameObject: {fileID: 300}
+  m_Enabled: 1
+  m_IsTrigger: 1
+  m_Radius: 0.25
+  m_Center: {x: 0, y: 0.5, z: 0}
+--- !u!1 &400
+GameObject:
+  m_Component:
+  - component: {fileID: 401}
+  - component: {fileID: 402}
+  - component: {fileID: 403}
+  m_Name: Guard
+  m_IsActive: 1
+--- !u!4 &401
+Transform:
+  m_GameObject: {fileID: 400}
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 1, z: 0.5}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_Children: []
+  m_Father: {fileID: 201}
+--- !u!65 &402
+BoxCollider:
+  m_GameObject: {fileID: 400}
+  m_Enabled: 1
+  m_IsTrigger: 1
+  m_Size: {x: 0.5, y: 1, z: 0.25}
+  m_Center: {x: 0, y: 0, z: 0}
+--- !u!64 &403
+MeshCollider:
+  m_GameObject: {fileID: 400}
+  m_Enabled: 1
+  m_IsTrigger: 1
+  m_Convex: 1
+  m_Mesh: {fileID: 4300000, guid: a41e0000000000000000000000000002, type: 3}
+--- !u!1 &500
+GameObject:
+  m_Component:
+  - component: {fileID: 501}
+  - component: {fileID: 502}
+  m_Name: Forearm
+  m_IsActive: 1
+--- !u!4 &501
+Transform:
+  m_GameObject: {fileID: 500}
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0.25, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_Children: []
+  m_Father: {fileID: 301}
+--- !u!136 &502
+CapsuleCollider:
+  m_GameObject: {fileID: 500}
+  m_Enabled: 1
+  m_IsTrigger: 1
+  m_Radius: 0.1
+  m_Height: 0.5
+  m_Direction: 0
+  m_Center: {x: 0, y: 0, z: 0}
+--- !u!1 &600
+GameObject:
+  m_Component:
+  - component: {fileID: 601}
+  - component: {fileID: 602}
+  m_Name: Knuckle
+  m_IsActive: 1
+--- !u!4 &601
+Transform:
+  m_GameObject: {fileID: 600}
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0.25, z: 0}
+  m_LocalScale: {x: 0.5, y: 0.5, z: 0.5}
+  m_Children: []
+  m_Father: {fileID: 301}
+--- !u!64 &602
+MeshCollider:
+  m_GameObject: {fileID: 600}
+  m_Enabled: 1
+  m_IsTrigger: 1
+  m_Convex: 1
+  m_Mesh: {fileID: 4300000, guid: a41e0000000000000000000000000002, type: 3}

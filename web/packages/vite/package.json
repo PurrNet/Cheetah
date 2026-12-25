@@ -1,0 +1,41 @@
+{
+  "name": "@purrnet/vite",
+  "version": "0.0.0",
+  "description": "A PurrNet Cheetah game in a Vite project: built as the dev server starts and on each save, its errors in Vite's overlay, and with the project's own build.",
+  "license": "MIT",
+  "type": "module",
+  "engines": { "node": ">=24.22.1" },
+  "bin": {
+    "purr-server": "./bin/purr-server.mjs",
+    "purr-relay": "./bin/purr-relay.mjs"
+  },
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./server": {
+      "types": "./dist/server.d.ts",
+      "default": "./dist/server.js"
+    },
+    "./lower": {
+      "types": "./dist/lower/index.d.ts",
+      "default": "./dist/lower/index.js"
+    }
+  },
+  "files": [
+    "bin",
+    "dist",
+    "relay",
+    "src",
+    "purr.json",
+    "README.md"
+  ],
+  "peerDependencies": {
+    "vite": ">=6.0.0"
+  },
+  "dependencies": {
+    "@typescript/typescript6": "6.0.2",
+    "magic-string": "0.30.21"
+  }
+}

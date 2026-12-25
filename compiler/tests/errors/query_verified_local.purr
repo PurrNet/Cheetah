@@ -1,0 +1,7 @@
+// expect: 'Spark' is local, so it can't be 'verified'
+component Spark { float x; }
+scene Main { }
+view Show(query (verified local Spark spark) sparks)
+{
+    foreach (var row in sparks) Debug.Log($"{row.spark.x}");
+}

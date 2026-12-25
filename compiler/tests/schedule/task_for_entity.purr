@@ -1,0 +1,43 @@
+// A task started with the component an Edit changes is the edited entity's.
+// It is a start like any other, so `Strikes` runs on one thread, in its entities' order, and
+// its Edit is made where it is written: the task's first step runs there, in that order, in the tick of the call.
+// `Heals` does the same work and makes the same Edit with no start in it: its entities go across threads and its
+// writes are put off until they are done. Nothing of a start is ever put off.
+component Health { int value; int wounds; }
+component Striker { Entity target; float weight; }
+component Healer { Entity target; float weight; }
+scene Main { }
+
+event(EarlySpawned) Setup(with Main)
+{
+    var target = Spawn(Health { value = 50 });
+    Spawn(Striker { target = target });
+    Spawn(Healer { target = target });
+}
+
+async void Wound(mut Health health, int by)
+{
+    health.value -= by;
+    await Wait.Ticks(2);
+    health.wounds += 1;
+}
+
+system Strikes(Striker striker, mut World world)
+{
+    mut var y = striker.weight;
+    for (var i = 0; i < 800; i++) y = Math.Sin(y) + Math.Cos(y);
+    world.Edit<Health>(striker.target, health)
+    {
+        Wound(health, 7);
+    }
+}
+
+system Heals(Healer healer, mut World world)
+{
+    mut var y = healer.weight;
+    for (var i = 0; i < 800; i++) y = Math.Sin(y) + Math.Cos(y);
+    world.Edit<Health>(healer.target, health)
+    {
+        health.value += 1;
+    }
+}

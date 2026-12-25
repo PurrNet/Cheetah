@@ -1,0 +1,34 @@
+component Strolling
+{
+    float speed;
+}
+
+system Strolling_Strolled(mut Strolling strolling)
+{
+    strolling.speed *= 0.5;
+}
+
+event Honk { }
+
+event(Honk) Strolling_Drift(mut Strolling strolling)
+{
+    strolling.speed = 1;
+}
+
+component PlayerSpawner
+{
+    int next;
+}
+
+system PlayerSpawner_Drift(mut PlayerSpawner spawner)
+{
+    spawner.next += 1;
+}
+
+event Ring { }
+
+event(Ring) Horn_Heard()
+{
+}
+
+scene Main { }

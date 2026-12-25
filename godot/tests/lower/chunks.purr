@@ -1,0 +1,70 @@
+// Generated from the project's simulated GDScript by Purr's Godot addon. Do not edit: edit the scripts.
+settings { title = "Test"; tickRate = 60; maxPlayers = 16; }
+scene Main { }
+component GodotSource { int node; } // Which node of the main scene an entity stands for
+component GodotScene { int scene; } // Which scene an entity code instantiated stands for
+
+component WorldStreamer
+{
+}
+
+singleton WorldStreamerStatics
+{
+    int loaded_count = 0;
+    string last_key = "";
+}
+
+event(EarlySpawned) WorldStreamer__setup(with WorldStreamer, World world, mut Chunks.Streaming chunksStreaming)
+{
+    chunksStreaming.size = 32.0;
+    chunksStreaming.linger = 30;
+    this.Add(Chunks.Viewer { player = Godot.OwnerOf(world, this), radius = int3(2, 1, 2) });
+}
+
+[Each]
+event(Chunks.ChunkLoading purrHeard) WorldStreamer__fill(with WorldStreamer, mut WorldStreamerStatics worldStreamerStatics, Chunks.Streaming chunksStreaming)
+{
+    Chunks.Chunk chunk = Chunks.ChunkOf(purrHeard.chunk);
+    worldStreamerStatics.loaded_count += 1;
+    worldStreamerStatics.last_key = Chunks.Key(chunk);
+    float3 c = ((float3(chunk.at) + float3(0.5)) * chunksStreaming.size);
+    int3 idx = Chunks.ChunkAt(c, chunksStreaming.size);
+    if (idx.x == chunk.at.x)
+    {
+        worldStreamerStatics.loaded_count += 0;
+    }
+}
+
+[Each]
+event(Chunks.ChunkUnloading purrHeard) WorldStreamer__save(with WorldStreamer, mut WorldStreamerStatics worldStreamerStatics)
+{
+    Chunks.Chunk chunk = Chunks.ChunkOf(purrHeard.chunk);
+    if (chunk.unloading)
+    {
+        worldStreamerStatics.loaded_count -= 1;
+    }
+}
+
+event(EarlySpawned) FillMain(with Main)
+{
+}
+
+// What this machine's code hears of Purr's own events (the runner's signals)
+[Embed] local event(PlayerJoined heard) PurrEmbed_PlayerJoined() { }
+[Embed] local event(verified PlayerJoined heard) PurrEmbed_PlayerJoined_Verified() { }
+[Embed] local event(PlayerLeft heard) PurrEmbed_PlayerLeft() { }
+[Embed] local event(verified PlayerLeft heard) PurrEmbed_PlayerLeft_Verified() { }
+[Embed] local event(verified Destroyed heard) PurrEmbed_Destroyed_Verified() { }
+[Embed] local event(verified Shown heard) PurrEmbed_Shown_Verified() { }
+[Embed] local event(verified Hidden heard) PurrEmbed_Hidden_Verified() { }
+
+// What the scripts call of Godot's nodes, on another entity
+namespace Godot
+{
+    PlayerID OwnerOf(World world, Entity e)
+    {
+        Expected(e);
+        if (world.TryGet<Owner>(e, out var o)) return o.player;
+        return default;
+    }
+}

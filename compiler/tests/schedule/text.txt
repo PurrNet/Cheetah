@@ -1,0 +1,18 @@
+text: 3 systems each tick, 2 stages deep; 3 can run alongside others.
+A system starts once everything it runs after is done.
+
+stage 1  Rename  (per entity)
+         writes Name
+         alongside Retitle
+stage 1  Retitle  (per entity)
+         writes Title
+         alongside Rename, Count
+
+stage 2  Count  (per entity)
+         reads Name
+         writes Score
+         after Rename: it writes Name, which this reads
+         alongside Retitle
+
+Event handlers, at the end of the tick, as their events are sent:
+         EarlySpawned: Setup

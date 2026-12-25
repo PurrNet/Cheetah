@@ -1,0 +1,206 @@
+row_changes: 33 systems each tick, 8 stages deep; 33 can run alongside others.
+A system starts once everything it runs after is done.
+
+stage 1  Draft  (once)
+         reads any entity's Body, through queries
+         alongside Shed, Cull, Join, Hatch, Brood, Litter, HatchValue, Through, HatchFar, OustFar, Choose, Name, Pack, Veil, Post, PostValue, Dub, NameFar, OpenFar, ShutFar, SoonFar, StopFar, First, Seek, Sort, Wander, Stride, Sift, WeighUntil, Deep, Until, Inner
+stage 1  Shed  (once)
+         reads any entity's Body, through queries
+         alongside Draft, Cull, Join, Hatch, Brood, Litter, HatchValue, Through, HatchFar, OustFar, Choose, Name, Pack, Veil, Post, PostValue, Dub, NameFar, OpenFar, ShutFar, SoonFar, StopFar, First, Seek, Sort, Wander, Stride, Sift, WeighUntil, Deep, Until, Inner
+stage 1  Cull  (once)
+         reads any entity's Body, through queries
+         alongside Draft, Shed, Join, Hatch, Brood, Litter, HatchValue, Through, HatchFar, OustFar, Choose, Name, Pack, Veil, Post, PostValue, Dub, NameFar, OpenFar, ShutFar, SoonFar, StopFar, First, Seek, Sort, Wander, Stride, Sift, WeighUntil, Deep, Until, Inner
+stage 1  Join  (once)
+         reads any entity's Body, through queries
+         alongside Draft, Shed, Cull, Hatch, Brood, Litter, HatchValue, Through, HatchFar, OustFar, Choose, Name, Pack, Veil, Post, PostValue, Dub, NameFar, OpenFar, ShutFar, SoonFar, StopFar, First, Seek, Sort, Wander, Stride, Sift, WeighUntil, Deep, Until, Inner
+stage 1  Hatch  (once)
+         reads any entity's Body, through queries
+         alongside Draft, Shed, Cull, Join, Brood, Litter, HatchValue, Through, HatchFar, OustFar, Choose, Name, Pack, Veil, Post, PostValue, Dub, NameFar, OpenFar, ShutFar, StopFar, First, Wander, Stride, WeighUntil, Deep, Until, Inner
+stage 1  Brood  (once)
+         writes Marks
+         reads any entity's Body, through queries
+         alongside Draft, Shed, Cull, Join, Hatch, Litter, HatchValue, Through, HatchFar, OustFar, Choose, Name, Pack, Veil, Post, PostValue, Dub, NameFar, OpenFar, ShutFar, StopFar, First, Wander, Stride, WeighUntil, Deep, Until, Inner
+stage 1  Litter  (once)
+         reads any entity's Body, through queries
+         alongside Draft, Shed, Cull, Join, Hatch, Brood, HatchValue, Through, HatchFar, OustFar, Choose, Name, Pack, Veil, Post, PostValue, Dub, NameFar, OpenFar, ShutFar, StopFar, First, Wander, Stride, WeighUntil, Deep, Until, Inner
+stage 1  HatchValue  (once)
+         reads any entity's Body, through queries
+         alongside Draft, Shed, Cull, Join, Hatch, Brood, Litter, Through, HatchFar, OustFar, Choose, Name, Pack, Veil, Post, PostValue, Dub, NameFar, OpenFar, ShutFar, StopFar, First, Wander, Stride, WeighUntil, Deep, Until, Inner
+stage 1  Through  (once)
+         reads any entity's Body, through queries
+         alongside Draft, Shed, Cull, Join, Hatch, Brood, Litter, HatchValue, HatchFar, OustFar, Choose, Name, Pack, Veil, Post, PostValue, Dub, NameFar, OpenFar, ShutFar, SoonFar, StopFar, First, Seek, Sort, Wander, Stride, Sift, WeighUntil, Deep, Until, Inner
+stage 1  HatchFar  (once)
+         writes Marks
+         reads any entity's Body, through queries
+         alongside Draft, Shed, Cull, Join, Hatch, Brood, Litter, HatchValue, Through, OustFar, Choose, Name, Pack, Veil, Post, PostValue, Dub, NameFar, OpenFar, ShutFar, StopFar, First, Wander, Stride, WeighUntil, Deep, Until, Inner
+stage 1  OustFar  (once)
+         reads any entity's Body, through queries
+         alongside Draft, Shed, Cull, Join, Hatch, Brood, Litter, HatchValue, Through, HatchFar, Choose, Name, Pack, Veil, Post, PostValue, Dub, NameFar, OpenFar, ShutFar, SoonFar, StopFar, First, Seek, Sort, Wander, Stride, Sift, WeighUntil, Deep, Until, Inner
+stage 1  Choose  (once)
+         reads any entity's Body, through queries
+         alongside Draft, Shed, Cull, Join, Hatch, Brood, Litter, HatchValue, Through, HatchFar, OustFar, Name, Pack, Veil, Post, PostValue, Dub, NameFar, OpenFar, ShutFar, SoonFar, StopFar, First, Seek, Sort, Wander, Stride, Sift, WeighUntil, Deep, Until, Inner
+stage 1  Name  (once)
+         reads any entity's Body, through queries
+         alongside Draft, Shed, Cull, Join, Hatch, Brood, Litter, HatchValue, Through, HatchFar, OustFar, Choose, Pack, Veil, OpenFar, ShutFar, StopFar, First, Wander, Stride, WeighUntil, Deep, Until, Inner
+stage 1  Pack  (once)
+         reads any entity's Body, through queries
+         alongside Draft, Shed, Cull, Join, Hatch, Brood, Litter, HatchValue, Through, HatchFar, OustFar, Choose, Name, Veil, Post, PostValue, Dub, NameFar, OpenFar, ShutFar, StopFar, First, Wander, Stride, WeighUntil, Deep, Until, Inner
+stage 1  Veil  (once)
+         reads any entity's Body and Cloak, through queries
+         alongside Draft, Shed, Cull, Join, Hatch, Brood, Litter, HatchValue, Through, HatchFar, OustFar, Choose, Name, Pack, Post, PostValue, Dub, NameFar, OpenFar, ShutFar, StopFar, First, Wander, Stride, WeighUntil, Deep, Until, Inner
+stage 1  OpenFar  (once)
+         reads any entity's Body, through queries
+         alongside Draft, Shed, Cull, Join, Hatch, Brood, Litter, HatchValue, Through, HatchFar, OustFar, Choose, Name, Pack, Veil, Post, PostValue, Dub, NameFar, ShutFar, StopFar, First, Wander, Stride, WeighUntil, Deep, Until, Inner
+stage 1  ShutFar  (once)
+         reads any entity's Body, through queries
+         alongside Draft, Shed, Cull, Join, Hatch, Brood, Litter, HatchValue, Through, HatchFar, OustFar, Choose, Name, Pack, Veil, Post, PostValue, Dub, NameFar, OpenFar, SoonFar, StopFar, First, Seek, Sort, Wander, Stride, Sift, WeighUntil, Deep, Until, Inner
+stage 1  StopFar  (once)
+         reads any entity's Body and Job, through queries
+         alongside Draft, Shed, Cull, Join, Hatch, Brood, Litter, HatchValue, Through, HatchFar, OustFar, Choose, Name, Pack, Veil, Post, PostValue, Dub, NameFar, OpenFar, ShutFar, SoonFar, First, Seek, Sort, Wander, Stride, Sift, WeighUntil, Deep, Until, Inner
+stage 1  First  (once)
+         reads any entity's Body, through queries
+         alongside Draft, Shed, Cull, Join, Hatch, Brood, Litter, HatchValue, Through, HatchFar, OustFar, Choose, Name, Pack, Veil, Post, PostValue, Dub, NameFar, OpenFar, ShutFar, SoonFar, StopFar, Seek, Sort, Wander, Stride, Sift, WeighUntil, Deep, Until, Inner
+stage 1  Wander  (once)
+         reads any entity's Body, through queries
+         alongside Draft, Shed, Cull, Join, Hatch, Brood, Litter, HatchValue, Through, HatchFar, OustFar, Choose, Name, Pack, Veil, Post, PostValue, Dub, NameFar, OpenFar, ShutFar, SoonFar, StopFar, First, Seek, Sort, Stride, Sift, WeighUntil, Deep, Until, Inner
+stage 1  Stride  (once)
+         reads any entity's Body, through queries
+         alongside Draft, Shed, Cull, Join, Hatch, Brood, Litter, HatchValue, Through, HatchFar, OustFar, Choose, Name, Pack, Veil, Post, PostValue, Dub, NameFar, OpenFar, ShutFar, SoonFar, StopFar, First, Seek, Sort, Wander, Sift, WeighUntil, Deep, Until, Inner
+stage 1  WeighUntil  (once)
+         reads any entity's Body, through queries
+         alongside Draft, Shed, Cull, Join, Hatch, Brood, Litter, HatchValue, Through, HatchFar, OustFar, Choose, Name, Pack, Veil, Post, PostValue, Dub, NameFar, OpenFar, ShutFar, SoonFar, StopFar, First, Seek, Sort, Wander, Stride, Sift, Deep, Until, Inner
+stage 1  Deep  (once)
+         reads any entity's Body, through queries
+         alongside Draft, Shed, Cull, Join, Hatch, Brood, Litter, HatchValue, Through, HatchFar, OustFar, Choose, Name, Pack, Veil, Post, PostValue, Dub, NameFar, OpenFar, ShutFar, SoonFar, StopFar, First, Seek, Sort, Wander, Stride, Sift, WeighUntil, Until, Inner
+stage 1  Until  (once)
+         reads any entity's Body, through queries
+         alongside Draft, Shed, Cull, Join, Hatch, Brood, Litter, HatchValue, Through, HatchFar, OustFar, Choose, Name, Pack, Veil, Post, PostValue, Dub, NameFar, OpenFar, ShutFar, SoonFar, StopFar, First, Seek, Sort, Wander, Stride, Sift, WeighUntil, Deep, Inner
+stage 1  Inner  (once)
+         reads any entity's Body, through queries
+         alongside Draft, Shed, Cull, Join, Hatch, Brood, Litter, HatchValue, Through, HatchFar, OustFar, Choose, Name, Pack, Veil, Post, PostValue, Dub, NameFar, OpenFar, ShutFar, SoonFar, StopFar, First, Seek, Sort, Wander, Stride, Sift, WeighUntil, Deep, Until
+
+stage 2  Post  (once)
+         reads any entity's Body, through queries
+         after Name: both change the text, lists or grids of Label
+         alongside Draft, Shed, Cull, Join, Hatch, Brood, Litter, HatchValue, Through, HatchFar, OustFar, Choose, Pack, Veil, OpenFar, ShutFar, StopFar, First, Wander, Stride, WeighUntil, Deep, Until, Inner
+
+stage 3  PostValue  (once)
+         reads any entity's Body, through queries
+         after Name: both change the text, lists or grids of Label (and through Post)
+         after Post: both change the text, lists or grids of Label
+         alongside Draft, Shed, Cull, Join, Hatch, Brood, Litter, HatchValue, Through, HatchFar, OustFar, Choose, Pack, Veil, OpenFar, ShutFar, StopFar, First, Wander, Stride, WeighUntil, Deep, Until, Inner
+
+stage 4  Dub  (once)
+         reads any entity's Body, through queries
+         after Name: both change the text, lists or grids of Label (and through Post)
+         after Post: both change the text, lists or grids of Label (and through PostValue)
+         after PostValue: both change the text, lists or grids of Label
+         alongside Draft, Shed, Cull, Join, Hatch, Brood, Litter, HatchValue, Through, HatchFar, OustFar, Choose, Pack, Veil, OpenFar, ShutFar, StopFar, First, Wander, Stride, WeighUntil, Deep, Until, Inner
+
+stage 5  NameFar  (once)
+         reads any entity's Body, through queries
+         after Name: both change the text, lists or grids of Label (and through Post)
+         after Post: both change the text, lists or grids of Label (and through PostValue)
+         after PostValue: both change the text, lists or grids of Label (and through Dub)
+         after Dub: both change the text, lists or grids of Label
+         alongside Draft, Shed, Cull, Join, Hatch, Brood, Litter, HatchValue, Through, HatchFar, OustFar, Choose, Pack, Veil, OpenFar, ShutFar, StopFar, First, Wander, Stride, WeighUntil, Deep, Until, Inner
+
+stage 6  SoonFar  (once)
+         reads any entity's Body, through queries
+         after Hatch: tasks start in order, and spawn and change text as they start
+         after Brood: tasks start in order, and spawn and change text as they start
+         after Litter: tasks start in order, and spawn and change text as they start
+         after HatchValue: tasks start in order, and spawn and change text as they start
+         after HatchFar: tasks start in order, and spawn and change text as they start
+         after Name: tasks start in order, and spawn and change text as they start (and through Post)
+         after Pack: tasks start in order, and spawn and change text as they start
+         after Veil: tasks start in order, and spawn and change text as they start
+         after Post: tasks start in order, and spawn and change text as they start (and through PostValue)
+         after PostValue: tasks start in order, and spawn and change text as they start (and through Dub)
+         after Dub: tasks start in order, and spawn and change text as they start (and through NameFar)
+         after NameFar: tasks start in order, and spawn and change text as they start
+         after OpenFar: tasks start in order, and spawn and change text as they start
+         alongside Draft, Shed, Cull, Join, Through, OustFar, Choose, ShutFar, StopFar, First, Wander, Stride, WeighUntil, Deep, Until, Inner
+
+stage 7  Seek  (once)
+         writes Marks
+         reads any entity's Body, through queries
+         after Brood: both change the text, lists or grids of Marks; both write Marks.made (and through SoonFar)
+         after HatchFar: both write Marks.who (and through SoonFar)
+         after SoonFar: tasks start in order, and spawn and change text as they start
+         alongside Draft, Shed, Cull, Join, Through, OustFar, Choose, ShutFar, StopFar, First, Wander, Stride, WeighUntil, Deep, Until, Inner
+
+stage 8  Sort  (once)
+         writes Marks
+         reads any entity's Body, through queries
+         after Seek: both write Marks.count
+         alongside Draft, Shed, Cull, Join, Through, OustFar, Choose, ShutFar, StopFar, First, Wander, Stride, Sift, WeighUntil, Deep, Until, Inner
+stage 8  Sift  (once)
+         reads Marks
+         reads any entity's Body, through queries
+         after Brood: it writes Marks.made, which this reads (and through Seek)
+         after Seek: it writes Marks.made, which this reads
+         alongside Draft, Shed, Cull, Join, Through, OustFar, Choose, ShutFar, StopFar, First, Sort, Wander, Stride, WeighUntil, Deep, Until, Inner
+
+Event handlers, at the end of the tick, as their events are sent:
+         EarlySpawned: Setup
+         Heard: Hear
+         Poke: Poked
+         Pick: Pick
+
+Tasks go on after the tick's changes, in the order they started; what they change applies after.
+
+Loops that skip rows, and whether an index finds the rest:
+         Draft, line 88: not indexed: its check doesn't compare a row's number or distance with a value the loop doesn't change
+         Shed, line 97: not indexed: its check doesn't compare a row's number or distance with a value the loop doesn't change
+         Hatch, line 126: not indexed: its check doesn't compare a row's number or distance with a value the loop doesn't change
+         Brood, line 136: not indexed: its check doesn't compare a row's number or distance with a value the loop doesn't change
+         Litter, line 151: not indexed: its check doesn't compare a row's number or distance with a value the loop doesn't change
+         HatchFar, line 183: not indexed: its check doesn't compare a row's number or distance with a value the loop doesn't change
+         OustFar, line 192: not indexed: its check doesn't compare a row's number or distance with a value the loop doesn't change
+         Choose, line 201: not indexed: its check doesn't compare a row's number or distance with a value the loop doesn't change
+         Name, line 210: not indexed: its check doesn't compare a row's number or distance with a value the loop doesn't change
+         Pack, line 218: not indexed: its check doesn't compare a row's number or distance with a value the loop doesn't change
+         Veil, line 227: not indexed: its check doesn't compare a row's number or distance with a value the loop doesn't change
+         Post, line 236: not indexed: its check doesn't compare a row's number or distance with a value the loop doesn't change
+         Dub, line 256: not indexed: its check doesn't compare a row's number or distance with a value the loop doesn't change
+         NameFar, line 265: not indexed: its check doesn't compare a row's number or distance with a value the loop doesn't change
+         OpenFar, line 274: not indexed: its check doesn't compare a row's number or distance with a value the loop doesn't change
+         ShutFar, line 283: not indexed: its check doesn't compare a row's number or distance with a value the loop doesn't change
+         SoonFar, line 292: not indexed: its check doesn't compare a row's number or distance with a value the loop doesn't change
+         StopFar, line 301: not indexed: its check doesn't compare a row's number or distance with a value the loop doesn't change
+
+Plain loops over a query's rows, in systems that run once a tick: at once on the threads, or in order and why:
+         Draft, line 88: at once from 2084 steps in a tick that's on the threads, 41667 in one that isn't (a step costs about 48)
+         Shed, line 97: at once from 2273 steps in a tick that's on the threads, 45455 in one that isn't (a step costs about 44)
+         Cull, line 106: at once from 1163 steps in a tick that's on the threads, 23256 in one that isn't (a step costs about 86)
+         Join, line 116: at once from 1099 steps in a tick that's on the threads, 21979 in one that isn't (a step costs about 91)
+         Hatch, line 126: at once from 2128 steps in a tick that's on the threads, 42554 in one that isn't (a step costs about 47)
+         Brood, line 136: at once from 524 steps in a tick that's on the threads, 10472 in one that isn't (a step costs about 191)
+         Litter, line 151: at once from 2381 steps in a tick that's on the threads, 47620 in one that isn't (a step costs about 42)
+         HatchValue, line 160: at once from 1755 steps in a tick that's on the threads, 35088 in one that isn't (a step costs about 57)
+         Through, line 171: at once from 870 steps in a tick that's on the threads, 17392 in one that isn't (a step costs about 115)
+         HatchFar, line 183: at once from 391 steps in a tick that's on the threads, 7813 in one that isn't (a step costs about 256)
+         OustFar, line 192: at once from 901 steps in a tick that's on the threads, 18019 in one that isn't (a step costs about 111)
+         Choose, line 201: at once from 2128 steps in a tick that's on the threads, 42554 in one that isn't (a step costs about 47)
+         Name, line 210: in order: spawns an entity with 'Label', which holds text or lists (Add each row's values to a list here, and spawn after the loop) (line 212)
+         Pack, line 218: in order: spawns an entity with 'Bag', which holds text or lists (Add each row's values to a list here, and spawn after the loop) (line 220)
+         Veil, line 227: in order: spawns an entity with 'Visibility', which holds a map (Add each row's values to a list here, and spawn after the loop) (line 229)
+         Post, line 236: in order: spawns an entity with 'Label', which holds text or lists (Add each row's values to a list here, and spawn after the loop) (line 238)
+         PostValue, line 245: in order: spawns an entity with 'Label', which holds text or lists (Add each row's values to a list here, and spawn after the loop) (line 249)
+         Dub, line 256: in order: adds 'Label', which holds text or lists (Add each row's entity to a list here, and add the component after the loop) (line 258)
+         NameFar, line 265: in order: calls 'Christen', which sends, spawns or adds something that holds text or lists (line 267)
+         OpenFar, line 274: in order: calls 'Open', which loads scenes (line 276)
+         ShutFar, line 283: in order: calls 'Shut', which unloads scenes (line 285)
+         SoonFar, line 292: in order: calls 'Soon', which starts 'Later', a task that changes the match (line 294)
+         StopFar, line 301: in order: calls 'Stop', which changes match tasks (line 303)
+         First, line 310: at once from 100 microseconds in (about 86957 steps), sooner once it has run long two ticks in a row: the steps before run in order, as its 'break' may end it (a step costs about 46)
+         Seek, line 323: at once from 100 microseconds in (about 12988 steps), sooner once it has run long two ticks in a row: the steps before run in order, as its 'break' may end it (a step costs about 308)
+         Sort, line 344: at once from 100 microseconds in (about 65574 steps), sooner once it has run long two ticks in a row: the steps before run in order, as its 'break' may end it (a step costs about 61)
+         Wander, line 362: in order: has a 'break', and it has a loop inside ('while') (line 365)
+         Stride, line 373: in order: has a 'break', and it has a loop inside ('for') (line 376)
+         Sift, line 384: in order: has a 'break', and it has a loop inside ('foreach') (line 387)
+         WeighUntil, line 396: in order: has a 'break', and calls 'Weigh', which loops or calls itself (line 398)
+         Deep, line 406: in order: has a 'break', and calls 'Depth', which loops or calls itself (line 408)
+         Until, line 416: in order: returns from the system (set a variable, 'break', and return after the loop) (line 418)
+         Inner, line 426: at once from 622 steps in a tick that's on the threads, 12423 in one that isn't (a step costs about 161)

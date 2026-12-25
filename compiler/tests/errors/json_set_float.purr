@@ -1,0 +1,6 @@
+// expect: a set's key can't be float. Use an int, long, char, int2, int3, int4, enum, Entity, PlayerID or text
+// expect: floats that look equal can differ slightly. Use an int key, like 'int(x * 100)'
+scene Main { }
+singleton Seen { string text; int count; }
+struct Picks { Set<float> taken; }
+system Run(mut Seen seen) { seen.text = Json.Write(Picks { }); }

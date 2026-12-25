@@ -1,0 +1,71 @@
+{
+  "about": "How every engine's package fetches its own purr: the numbers, and what it says. tools/fetch_words.mjs writes each language's copy.",
+  "rules": {
+    "attempts": 6,
+    "silence_seconds": 30,
+    "wait_seconds": [2, 4, 8],
+    "redirects": 8,
+    "renames": 41,
+    "rename_wait_ms": 250,
+    "lock_wait_ms": 200,
+    "lock_tries": 5
+  },
+  "engines": {
+    "unity": {
+      "file": "The package's Release~/purr.json",
+      "product": "the package",
+      "retry": "Press Play or Build now to try again",
+      "setting": "Project Settings > PurrNet Cheetah"
+    },
+    "godot": {
+      "file": "The addon's purr.json",
+      "product": "the addon",
+      "retry": "Press Play to try again",
+      "setting": "Editor Settings > Cheetah > Purr Path"
+    },
+    "unreal": {
+      "file": "The plugin's purr.json",
+      "product": "the plugin",
+      "retry": "Press Play to try again",
+      "setting": "Editor Preferences > Plugins > PurrNet Cheetah > Purr Path"
+    },
+    "web": {
+      "file": "@purrnet/vite's purr.json",
+      "product": "@purrnet/vite",
+      "retry": "The next build tries again (a dev server start, a save or vite build)",
+      "setting": "purr({ purr }) in vite.config"
+    }
+  },
+  "engine_says": {
+    "unread": "{file} can't be read. Install {product} again, or set another purr in {setting} or the environment variable PURR_COMMAND.",
+    "invalid": "{file} has an invalid archive for {host}. Install {product} again, or set another purr in {setting} or the environment variable PURR_COMMAND.",
+    "missing": "purr {version} has no release for this system ({host}). Build purr from source and set its path in {setting} or the environment variable PURR_COMMAND.",
+    "failed": "purr {version}, which builds the game, couldn't be downloaded: {why}. {retry}. Or download {url}, unpack it as the folder {folder}, or set another purr in {setting} or the environment variable PURR_COMMAND.",
+    "other": "{named} names {purr}{has}, but {product} needs purr {version}. Set a purr {version} there, or clear it to use {product}'s own.",
+    "absent": "{named} names {purr}, which isn't there. Set the path of a purr's bin/purr there, or clear it to use {product}'s own."
+  },
+  "says": {
+    "no_folder": "can't create {path}. Check that the disk has room and that you may write there",
+    "no_write": "can't write {path}. Check that the disk has room and that you may write there",
+    "no_read": "can't read {path}",
+    "no_rename": "can't rename {from} to {to}",
+    "address": "{url} isn't an http or https address",
+    "unreachable": "can't reach {url} ({why})",
+    "no_tls": "{url} has no secure connection this system trusts. Check this machine's date and certificates",
+    "insecure": "{url} redirects to {to}, which isn't https",
+    "nowhere": "{url} redirects ({status}) without an address",
+    "round": "{url} redirects too many times",
+    "gone": "{url} isn't there (404), so that release may have been removed",
+    "status": "{url} answered with HTTP {status}",
+    "no_resume": "{url} can't be resumed from byte {start}",
+    "wrong_part": "{url} sent the wrong part of the file",
+    "longer": "{url} is longer than the expected {bytes} bytes",
+    "cut": "{url} ended after {got} of {bytes} bytes",
+    "silent": "{url} didn't answer for {seconds} seconds",
+    "tried": "{why} (asked {times} times)",
+    "wrong_hash": "{url} has the wrong SHA-256, {hash} instead of {expected}",
+    "damaged": "{url} is damaged ({why})",
+    "outside": "{url} has a file that would land outside its folder ({name})",
+    "not_purr": "{url} has no bin/{program}, so it isn't purr for this system"
+  }
+}

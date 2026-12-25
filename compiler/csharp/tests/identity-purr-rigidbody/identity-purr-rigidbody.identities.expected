@@ -1,0 +1,67 @@
+{ "version": 1, "assembly": "Game",
+  "identities": [
+    { "name": "Kicker", "class": "Kicker", "file": "Kicker.cs", "line": 8, "transform": false,
+      "fields": [
+        { "name": "ticks", "key": "ticks", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "before", "key": "before", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "after", "key": "after", "kind": "state", "serialized": true, "shape": 1 }
+      ],
+      "requires": ["Box3D.Body"],
+      "methods": [{ "purr": "Kicker_Kick", "method": "Kick", "kind": "simulate", "line": 14 }, { "purr": "Kicker_Watch", "method": "Watch", "kind": "simulate", "line": 33 }],
+      "commands": [] },
+    { "name": "Spinner", "class": "Spinner", "file": "Spinner.cs", "line": 7, "transform": false,
+      "fields": [
+        { "name": "ticks", "key": "ticks", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "spin", "key": "spin", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "moving", "key": "moving", "kind": "state", "serialized": true, "shape": 1 }
+      ],
+      "requires": ["Box3D.Body"],
+      "methods": [{ "purr": "Spinner_Turn", "method": "Turn", "kind": "simulate", "line": 13 }],
+      "commands": [] },
+    { "name": "Switches", "class": "Switches", "file": "Switches.cs", "line": 8, "transform": false,
+      "fields": [
+        { "name": "ticks", "key": "ticks", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "kinematic", "key": "kinematic", "kind": "state", "serialized": true, "shape": 2 },
+        { "name": "pulled", "key": "pulled", "kind": "state", "serialized": true, "shape": 2 },
+        { "name": "sleeping", "key": "sleeping", "kind": "state", "serialized": true, "shape": 2 },
+        { "name": "drag", "key": "drag", "kind": "state", "serialized": true, "shape": 3 },
+        { "name": "moving", "key": "moving", "kind": "state", "serialized": true, "shape": 1 }
+      ],
+      "requires": ["Box3D.Body"],
+      "methods": [{ "purr": "Switches_Switch", "method": "Switch", "kind": "simulate", "line": 16 }],
+      "commands": [] },
+    { "name": "Tugger", "class": "Tugger", "file": "Tugger.cs", "line": 9, "transform": false,
+      "fields": [
+        { "name": "target", "key": "target", "kind": "state", "serialized": true, "shape": 4 },
+        { "name": "pulls", "key": "pulls", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "watches", "key": "watches", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "pushedAt", "key": "pushedAt", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "movingAt", "key": "movingAt", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "moving", "key": "moving", "kind": "state", "serialized": true, "shape": 1 }
+      ],
+      "requires": [],
+      "methods": [{ "purr": "Tugger_Find", "method": "Find", "kind": "simulate", "line": 16 }, { "purr": "Tugger_Pull", "method": "Pull", "kind": "simulate", "line": 25 }, { "purr": "Tugger_Watch", "method": "Watch", "kind": "simulate", "line": 35 }],
+      "commands": [] },
+    { "name": "Weigher", "class": "Weigher", "file": "Weigher.cs", "line": 10, "transform": false,
+      "fields": [
+        { "name": "ticks", "key": "ticks", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "mass", "key": "mass", "kind": "state", "serialized": true, "shape": 3 },
+        { "name": "automatic", "key": "automatic", "kind": "state", "serialized": true, "shape": 2 },
+        { "name": "moving", "key": "moving", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "at", "key": "at", "kind": "state", "serialized": true, "shape": 1 }
+      ],
+      "requires": ["Box3D.Body"],
+      "methods": [{ "purr": "Weigher_Weigh", "method": "Weigh", "kind": "simulate", "line": 18 }],
+      "commands": [] }
+  ],
+  "shapes": [
+    { "form": "number", "type": "int" },
+    { "form": "float3", "type": "float3", "cs": "UnityEngine.Vector3" },
+    { "form": "bool", "type": "bool" },
+    { "form": "number", "type": "float" },
+    { "form": "entity", "type": "Entity", "of": "PurrRigidbody" }
+  ],
+  "enums": [],
+  "classes": [
+    { "name": "Rules", "class": "Rules", "file": "Rules.cs", "line": 16, "methods": [{ "purr": "Rules_Setup", "method": "Setup", "kind": "on", "line": 19 }], "commands": [] }
+  ] }

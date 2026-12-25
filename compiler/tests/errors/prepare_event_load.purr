@@ -1,0 +1,5 @@
+// expect: prepare can't load a scene: load it after preparation
+event Travel {}
+scene Next;
+event(Travel) LoadNext() { Scene.Load(Next); }
+scene Main { prepare() { Send(Travel); } }

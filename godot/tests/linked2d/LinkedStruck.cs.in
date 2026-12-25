@@ -1,0 +1,43 @@
+using Godot;
+using PurrNet.Cheetah;
+
+// Test-only: a body thrown at a wall with no script (struck.nodes, which run.cmake puts in C#'s rig): what the match hears
+// of the hit, in pixels, and what this machine hears of it
+public partial class LinkedStruck : SimulatedRigidBody2D
+{
+    [Export] public Vector2 Throw;
+    public int Hits;
+    public float Speed;
+    public Vector2 Point, Normal;
+
+    [Local] public int Heard, Confirmed;
+    [Local] public string HeardOf = "";
+    [Local] public float HeardSpeed;
+    [Local] public Vector2 HeardPoint, HeardNormal;
+
+    [On<Events.EarlySpawned>]
+    void Begin() => LinearVelocity = Throw;
+
+    [On<Events.Hit2D>]
+    void Hit(Events.Hit2D h)
+    {
+        Hits++;
+        if (Hits > 1) return;
+        Speed = h.Speed;
+        Point = h.Point;
+        Normal = h.Normal;
+    }
+
+    [On<Events.Hit2D>, Local]
+    void Ring(Events.Hit2D h)
+    {
+        if (++Heard > 1) return;
+        HeardOf = h.Other?.Name ?? "nobody";
+        HeardSpeed = h.Speed;
+        HeardPoint = h.Point;
+        HeardNormal = h.Normal;
+    }
+
+    [On<Events.Hit2D>, Local, Verified]
+    void Ring2(Events.Hit2D h) => Confirmed++;
+}

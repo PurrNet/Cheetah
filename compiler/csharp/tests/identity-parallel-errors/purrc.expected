@@ -1,0 +1,2 @@
+Sweeper.cs(26): a parallel loop's step can't add, remove or destroy
+Sweeper.cs(34): a parallel loop's steps run at once, so each can only change its own place and the variables it declares

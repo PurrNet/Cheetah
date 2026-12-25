@@ -1,0 +1,9 @@
+// expect: a member's value must be an int, like 'Wrong = 3'
+// expect: or combine earlier members, like 'Wrong = Sides.Left | ...'
+flags enum Sides { Left, Right, Wrong = 1.5 }
+scene Main { }
+singleton Board { Sides sides; }
+system Set(mut Board board)
+{
+    board.sides = Sides.Left;
+}

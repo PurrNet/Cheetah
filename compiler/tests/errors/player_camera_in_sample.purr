@@ -1,0 +1,11 @@
+// expect: PurrPlayerCamera.Of reads the players' inputs in the match, which Sample has none of: call it in a system, a handler, a view or a function they call
+input Aim
+{
+    float yaw;
+
+    Sample(Devices devices)
+    {
+        yaw = PurrPlayerCamera.Of(PlayerID(0)).fieldOfView;
+    }
+}
+scene Main { }

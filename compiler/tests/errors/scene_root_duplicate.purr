@@ -1,0 +1,4 @@
+// expect: 'Visibility' appears twice. An entity has at most one of each component
+scene Main { }
+scene Hand { }
+event(EarlySpawned) Setup(with Main) { Scene.Load(Hand, Visibility, Visibility); }

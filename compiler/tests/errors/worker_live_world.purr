@@ -1,0 +1,4 @@
+// expect: a worker can't take Chunk. Pass the data it needs instead
+component Chunk { int value; }
+local worker int Build(Chunk chunk) { return chunk.value; }
+scene Main;

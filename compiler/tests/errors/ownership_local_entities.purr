@@ -1,0 +1,5 @@
+// expect: 'with ownership' only works on match entities, and 'Spark' is local
+component Spark { float life; }
+scene Main { }
+
+view Show(local Spark spark, with ownership) { }

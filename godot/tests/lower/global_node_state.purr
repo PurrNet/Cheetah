@@ -1,0 +1,123 @@
+// Generated from the project's simulated GDScript by Purr's Godot addon. Do not edit: edit the scripts.
+settings { title = "Test"; tickRate = 60; maxPlayers = 16; }
+scene Main { }
+component GodotSource { int node; } // Which node of the main scene an entity stands for
+component GodotScene { int scene; } // Which scene an entity code instantiated stands for
+
+// The scripts' signals: a signal emitted on a node is an event the match sends to its entity, an events autoload's
+// to the whole match
+namespace Godot.Signals
+{
+    event reset {  }
+}
+
+component Gate
+{
+}
+
+[Each]
+event(PlayerJoined e) Gate__on_joined(with Gate, mut Box3D.Body body, World world, mut Godot.Layers layers, mut Box3D.CollisionFilter filter)
+{
+    if (e.player == Godot.OwnerOf(world, this))
+    {
+        layers.layer = 0x2;
+        Godot.SetFilter(filter, layers.layer, layers.mask, false);
+        body.position.y += 1.0;
+    }
+}
+
+component Seat
+{
+    bool taken = false;
+    bool left = false;
+    int free_seats = 0;
+}
+
+[Each]
+event(PlayerJoined e) Seat__on_joined(mut Seat seat, World world, query (Seat seat) everySeat)
+{
+    mut int count = 0;
+    foreach (var other in everySeat)
+    {
+        if (!other.seat.taken)
+        {
+            count += 1;
+        }
+    }
+    seat.free_seats = count;
+    if (e.player == Godot.OwnerOf(world, this))
+    {
+        seat.taken = true;
+    }
+}
+
+[Each]
+async event(PlayerLeft e) Seat__on_left(mut Seat seat, World world)
+{
+    await Wait.Seconds(1.0);
+    if (e.player == Godot.OwnerOf(world, this))
+    {
+        seat.left = true;
+    }
+}
+
+[Each]
+event(Godot.Signals.reset e) Seat__on_reset(mut Seat seat, mut Transform transform)
+{
+    transform.localPosition = float3(0, 1, 0);
+    seat.taken = false;
+}
+
+[Tick]
+system Seat__step(Seat seat)
+{
+    if (seat.left)
+    {
+        Send(Godot.Signals.reset {  });
+    }
+}
+
+component KidSeat
+{
+    float height = 1.0;
+}
+
+[Each]
+event(Godot.Signals.reset e) KidSeat__on_kid_reset(mut KidSeat kidSeat, mut Seat seat)
+{
+    if (seat.taken)
+    {
+        seat.free_seats += 1;
+    }
+    kidSeat.height = 0.5;
+}
+
+event(EarlySpawned) FillMain(with Main, mut Box3D.Physics physics)
+{
+    physics.gravity = float3(0.0, -9.8, 0.0);
+}
+
+// What this machine's code hears of Purr's own events (the runner's signals)
+[Embed] local event(PlayerJoined heard) PurrEmbed_PlayerJoined() { }
+[Embed] local event(verified PlayerJoined heard) PurrEmbed_PlayerJoined_Verified() { }
+[Embed] local event(PlayerLeft heard) PurrEmbed_PlayerLeft() { }
+[Embed] local event(verified PlayerLeft heard) PurrEmbed_PlayerLeft_Verified() { }
+[Embed] local event(verified Spawned heard) PurrEmbed_Spawned_Verified() { }
+[Embed] local event(verified Destroyed heard) PurrEmbed_Destroyed_Verified() { }
+[Embed] local event(verified Shown heard) PurrEmbed_Shown_Verified() { }
+[Embed] local event(verified Hidden heard) PurrEmbed_Hidden_Verified() { }
+
+// What the scripts call of Godot's nodes, on another entity
+namespace Godot
+{
+    PlayerID OwnerOf(World world, Entity e)
+    {
+        Expected(e);
+        if (world.TryGet<Owner>(e, out var o)) return o.player;
+        return default;
+    }
+    PlayerID PlayerOfInt(int id)
+    {
+        return id <= 0 ? default : PlayerID(id - 1);
+    }
+}

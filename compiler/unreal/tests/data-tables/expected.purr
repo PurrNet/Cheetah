@@ -1,0 +1,320 @@
+// Generated from the project's simulated C++ by purr. Do not edit: edit the C++.
+settings { title = "data-tables"; tickRate = 60; maxPlayers = 16; zUp = true; meter = 100; }
+scene Main { }
+
+component ASimulatedActor
+{
+}
+
+data UDataTable
+{
+    string purrName;
+    List<string> PurrNames;
+    List<string> PurrKeys;
+    List<int> PurrOrder;
+    bool PurrOther;
+    List<FWeaponRow_PurrRow> PurrRows_FWeaponRow;
+    List<FStageRow_PurrRow> PurrRows_FStageRow;
+}
+
+struct FDataTableRowHandle
+{
+    UDataTable DataTable;
+    string RowName;
+}
+
+enum EHands { One, Two }
+const int FWeaponRow_Most = 40;
+struct FWeaponRow
+{
+    string Label;
+    int Damage = 5;
+    EHands Hands = EHands.One;
+    List<int> Levels;
+    Prefab<ASimulatedActor> Bullet;
+    FDataTableRowHandle Next;
+}
+
+component ASmith
+{
+    UDataTable Weapons;
+    UDataTable Bows;
+    UDataTable Stages;
+    FDataTableRowHandle First;
+    FWeaponRow Held;
+    List<string> Known;
+    List<string> Said;
+}
+
+data FWeaponRow_PurrRow
+{
+    int purrClass;
+    string Label;
+    int Damage;
+    EHands Hands;
+    List<int> Levels;
+    Prefab<ASimulatedActor> Bullet;
+    FDataTableRowHandle Next;
+    float FBowRow_PurrRow_Draw;
+}
+
+const int FWeaponRow_PurrRow_Most = 40;
+data FStageRow_PurrRow
+{
+    int Waves;
+}
+
+bool FDataTableRowHandle_IsNull(FDataTableRowHandle self)
+{
+    return (self.DataTable == default) || (self.RowName.length == 0);
+}
+
+bool FDataTableRowHandle_Op_eqeq(FDataTableRowHandle self, FDataTableRowHandle Other)
+{
+    return (self.DataTable == Other.DataTable) && (self.RowName.ToLower() == Other.RowName.ToLower());
+}
+
+int FWeaponRow_At(FWeaponRow self, int Level)
+{
+    return Math.Min(self.Damage + ((Level >= 0 && Level < self.Levels.count) ? self.Levels[Level] : 0), FWeaponRow_Most);
+}
+
+string FWeaponRow_Said(FWeaponRow self)
+{
+    return $"{self.Label} does {self.Damage}";
+}
+
+int FWeaponRow_PurrRow_At(FWeaponRow_PurrRow self, int Level)
+{
+    return Math.Min(self.Damage + ((Level >= 0 && Level < self.Levels.count) ? self.Levels[Level] : 0), FWeaponRow_PurrRow_Most);
+}
+
+string FWeaponRow_PurrRow_Said(FWeaponRow_PurrRow self)
+{
+    return $"{self.Label} does {self.Damage}";
+}
+
+string FBowRow_PurrRow_Said(FWeaponRow_PurrRow self)
+{
+    return $"{self.Label}, drawn in {double(self.FBowRow_PurrRow_Draw):F2}";
+}
+
+[Tick]
+system ASmith_Think(mut ASmith self, Time purrTime)
+{
+    if (purrTime.tick != 2)
+    {
+        return;
+    }
+    ASmith_Work(self);
+    foreach (var Line in self.Said)
+    {
+        Debug.Log($"{Line}");
+    }
+}
+
+void ASmith_Work(mut ASmith self)
+{
+    ASmith_Finds(self);
+    ASmith_Goes(self);
+    ASmith_Keeps(self);
+}
+
+command(FDataTableRowHandle Weapon, UDataTable From) ASmith_Take(PlayerID Sender, mut ASmith self)
+{
+    FWeaponRow_PurrRow Row = UnrealFindRow_FWeaponRow(Weapon.DataTable, Weapon.RowName.ToLower(), Weapon.RowName, "Take", true);
+    self.Said.Add($"took {(Row != default ? Row.Label : "nothing")}, {((Weapon.DataTable == self.Weapons) ? 1 : 0)} of its own, {((From != default ? From.purrName : "None"))}");
+}
+
+void ASmith_Finds(mut ASmith self)
+{
+    FWeaponRow_PurrRow Rifle = UnrealFindRow_FWeaponRow(self.Weapons, "rifle", "rifle", "Work", true);
+    if (Rifle != default)
+    {
+        self.Said.Add($"{Rifle.Label}, {((Rifle.Hands == EHands.Two) ? 2 : 1)} hands, {Rifle.Damage} and {FWeaponRow_PurrRow_At(Rifle, 1)} at level 1, {FWeaponRow_PurrRow_Most} at most");
+    }
+    string Asked = UnrealName($"Gun{self.Known.count}");
+    if (UnrealFindRow_FWeaponRow(self.Weapons, Asked.ToLower(), Asked, $"smith {self.Known.count}", true) == default)
+    {
+        self.Said.Add("no gun");
+    }
+    FWeaponRow_PurrRow None = UnrealFindRow_FWeaponRow(self.Weapons, "spoon", "Spoon", "", false);
+    UDataTable purrAt1 = self.Weapons;
+    self.Said.Add($"spoon {((None != default) ? 1 : 0)}, sword {((UnrealRowAt(purrAt1, "sword") >= 0) ? 1 : 0)}");
+    {
+        FWeaponRow_PurrRow Row = UnrealFindRow_FWeaponRow(self.First.DataTable, self.First.RowName.ToLower(), self.First.RowName, "Work", true);
+        if (Row != default)
+        {
+            FWeaponRow_PurrRow Next = UnrealFindRow_FWeaponRow(Row.Next.DataTable, Row.Next.RowName.ToLower(), Row.Next.RowName, "Next", true);
+            self.Said.Add($"{((Row.purrClass == 2 ? FBowRow_PurrRow_Said(Row) : FWeaponRow_PurrRow_Said(Row)))}, then {(Next != default ? (Next.purrClass == 2 ? FBowRow_PurrRow_Said(Next) : FWeaponRow_PurrRow_Said(Next)) : "nothing")}, then {(((Next != default) && !FDataTableRowHandle_IsNull(Next.Next)) ? 1 : 0)}");
+        }
+    }
+    FWeaponRow_PurrRow Long = UnrealFindRow_FWeaponRow(self.Bows, "long", "Long", "Work", true);
+    FWeaponRow_PurrRow Bow = UnrealFindRow_FBowRow(self.Bows, "long", "Long", "Work", true);
+    self.Said.Add($"{((Long.purrClass == 2 ? FBowRow_PurrRow_Said(Long) : FWeaponRow_PurrRow_Said(Long)))}; {double(Bow.FBowRow_PurrRow_Draw):F2}; {((UnrealFindRow_FBowRow(self.Weapons, "rifle", "Rifle", "Work", true) == default) ? 1 : 0)}");
+    self.Said.Add($"{UnrealFindRow_FStageRow(self.Stages, "cave", "Cave", "Work", true).Waves} waves");
+}
+
+void ASmith_Goes(mut ASmith self)
+{
+    FWeaponRow_PurrRow purrAt1 = ASmith_Best(self);
+    self.Said.Add($"best {((purrAt1.purrClass == 2 ? FBowRow_PurrRow_Said(purrAt1) : FWeaponRow_PurrRow_Said(purrAt1)))}");
+    mut int Sum = 0;
+    if (UnrealRowsAre_FWeaponRow(self.Weapons, "Goes"))
+    {
+        for (mut int purrI2 = 0; purrI2 < self.Weapons.PurrRows_FWeaponRow.count; purrI2++)
+        {
+            var purrOne2 = self.Weapons.PurrRows_FWeaponRow[purrI2];
+            while (true)
+            {
+                if (purrOne2.Hands == EHands.One)
+                {
+                    break;
+                }
+                Sum += FWeaponRow_PurrRow_At(purrOne2, 0);
+                self.Said.Add($"{UnrealNameText(self.Weapons.PurrNames[purrI2])} is {((purrOne2.purrClass == 2 ? FBowRow_PurrRow_Said(purrOne2) : FWeaponRow_PurrRow_Said(purrOne2)))}");
+                break;
+            }
+        }
+    }
+    foreach (var Name in self.Weapons.PurrNames)
+    {
+        self.Known.Add(Name);
+    }
+    mut List<string> Names = default;
+    UDataTable purrAt4 = self.Bows;
+    Names = purrAt4.PurrNames;
+    self.Said.Add($"sum {Sum}, {self.Known.count} known, the last {UnrealNameText(self.Known[self.Known.count - 1])}, {Names.count} bows");
+}
+
+void ASmith_Keeps(mut ASmith self)
+{
+    FWeaponRow_PurrRow Row = UnrealFindRow_FWeaponRow(self.Weapons, "sword", "Sword", "Keeps", true);
+    self.Held = UnrealRow_FWeaponRow(Row);
+    self.Held.Damage += 3;
+    mut FWeaponRow Copy = UnrealRow_FWeaponRow(Row);
+    Copy.Levels.Add(9);
+    self.Said.Add($"held {self.Held.Damage} of {Row.Damage}, {Copy.Levels.count} levels and {Row.Levels.count}, hits {ASmith_Hits(self.Held, 0)} and {ASmith_Hits(UnrealRow_FWeaponRow(Row), 0)}; {FWeaponRow_Said(self.Held)}");
+    FDataTableRowHandle Same = self.First;
+    self.Said.Add($"same {(FDataTableRowHandle_Op_eqeq(Same, self.First) ? 1 : 0)}, none {(FDataTableRowHandle_IsNull(FDataTableRowHandle { }) ? 1 : 0)}");
+}
+
+int ASmith_Hits(FWeaponRow With, int Level)
+{
+    return FWeaponRow_At(With, Level) * 2;
+}
+
+FWeaponRow_PurrRow ASmith_Best(ASmith self)
+{
+    mut FWeaponRow_PurrRow Most = default;
+    mut List<FWeaponRow_PurrRow> All = default;
+    if (UnrealRowsAre_FWeaponRow(self.Weapons, "Best"))
+    {
+        List<FWeaponRow_PurrRow> purrAt1 = self.Weapons.PurrRows_FWeaponRow;
+        foreach (var purrOne1 in purrAt1) All.Add(purrOne1);
+    }
+    if (UnrealRowsAre_FWeaponRow(self.Bows, "Best"))
+    {
+        List<FWeaponRow_PurrRow> purrAt2 = self.Bows.PurrRows_FWeaponRow;
+        foreach (var purrOne2 in purrAt2) All.Add(purrOne2);
+    }
+    foreach (var One in All)
+    {
+        if (Most == default || (One.Damage > Most.Damage))
+        {
+            Most = One;
+        }
+    }
+    return Most;
+}
+
+string UnrealName(string name) { return name.ToLower() == "none" ? "" : name; }
+string UnrealNameText(string name) { return name.length == 0 ? "None" : name; }
+bool UnrealRowsAre_FWeaponRow(UDataTable table, string context)
+{
+    if (table == default)
+    {
+        Debug.Log($"'{context}' asked no DataTable for its rows.");
+        return false;
+    }
+    if (table.PurrNames.count == 0 && !table.PurrOther) return true;
+    if (table.PurrRows_FWeaponRow.count > 0) return true;
+    Debug.Log($"'{context}' asked DataTable '{table.purrName}' for rows of FWeaponRow, which its Row Structure isn't.");
+    return false;
+}
+
+FWeaponRow_PurrRow UnrealFindRow_FWeaponRow(UDataTable table, string key, string name, string context, bool says)
+{
+    if (!UnrealRowsAre_FWeaponRow(table, context)) return default;
+    int at = UnrealRowAt(table, key);
+    if (at >= 0) return table.PurrRows_FWeaponRow[at];
+    if (says) Debug.Log($"Row '{UnrealNameText(name)}' not found in DataTable '{table.purrName}' for context '{context}'.");
+    return default;
+}
+
+FWeaponRow UnrealRow_FWeaponRow(FWeaponRow_PurrRow row) { return FWeaponRow { Label = row.Label, Damage = row.Damage, Hands = row.Hands, Levels = row.Levels, Bullet = row.Bullet, Next = row.Next }; }
+
+bool UnrealRowsAre_FBowRow(UDataTable table, string context)
+{
+    if (table == default)
+    {
+        Debug.Log($"'{context}' asked no DataTable for its rows.");
+        return false;
+    }
+    if (table.PurrNames.count == 0 && !table.PurrOther) return true;
+    if (table.PurrRows_FWeaponRow.count > 0)
+    {
+        var first = table.PurrRows_FWeaponRow[0];
+        if (first.purrClass == 2) return true;
+    }
+    Debug.Log($"'{context}' asked DataTable '{table.purrName}' for rows of FBowRow, which its Row Structure isn't.");
+    return false;
+}
+
+FWeaponRow_PurrRow UnrealFindRow_FBowRow(UDataTable table, string key, string name, string context, bool says)
+{
+    if (!UnrealRowsAre_FBowRow(table, context)) return default;
+    int at = UnrealRowAt(table, key);
+    if (at >= 0) return table.PurrRows_FWeaponRow[at];
+    if (says) Debug.Log($"Row '{UnrealNameText(name)}' not found in DataTable '{table.purrName}' for context '{context}'.");
+    return default;
+}
+
+bool UnrealRowsAre_FStageRow(UDataTable table, string context)
+{
+    if (table == default)
+    {
+        Debug.Log($"'{context}' asked no DataTable for its rows.");
+        return false;
+    }
+    if (table.PurrNames.count == 0 && !table.PurrOther) return true;
+    if (table.PurrRows_FStageRow.count > 0) return true;
+    Debug.Log($"'{context}' asked DataTable '{table.purrName}' for rows of FStageRow, which its Row Structure isn't.");
+    return false;
+}
+
+FStageRow_PurrRow UnrealFindRow_FStageRow(UDataTable table, string key, string name, string context, bool says)
+{
+    if (!UnrealRowsAre_FStageRow(table, context)) return default;
+    int at = UnrealRowAt(table, key);
+    if (at >= 0) return table.PurrRows_FStageRow[at];
+    if (says) Debug.Log($"Row '{UnrealNameText(name)}' not found in DataTable '{table.purrName}' for context '{context}'.");
+    return default;
+}
+
+int UnrealRowAt(UDataTable table, string key)
+{
+    if (table == default) return -1;
+    mut int low = 0;
+    mut int high = table.PurrKeys.count;
+    while (low < high)
+    {
+        int half = (low + high) / 2;
+        int way = table.PurrKeys[half].CompareTo(key);
+        if (way == 0) return table.PurrOrder[half];
+        if (way < 0) low = half + 1;
+        else high = half;
+    }
+    return -1;
+}
+

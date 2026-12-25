@@ -1,0 +1,57 @@
+// A for's variable isn't mut, and its step sets it all the same: declared with a Spawn, it is that entity on the
+// first turn only. Two things are reckoned from "a local set to a Spawn is that entity": which entities can come
+// under a Transform (where position is their localPosition) and which can get a component (their archetypes).
+// Both are wrong if the variable is taken for its first value.
+component Mover { int id; float3 at; float3 matrix; }
+component Hull { int id; }
+component Bait { }
+component Flag { int n; }
+
+singleton Fleet { List<Entity> movers; Entity hull; int flagged; }
+
+scene Main { }
+
+event(EarlySpawned) Setup(with Main, mut Fleet fleet)
+{
+    fleet.hull = Spawn(Transform { localPosition = float3(10, 20, 30) }, Hull { id = 1 });
+    for (var i = 0; i < 8; i++) fleet.movers.Add(Spawn(Transform { localPosition = float3(float(i), 1, 2) }, Mover { id = i }));
+}
+
+// At tick 2 the first four movers go under the hull, each named by the for's variable after its step
+system Hook(with Hull, Fleet fleet, Time time)
+{
+    if (time.tick != 2) return;
+    mut var n = 0;
+    for (var e = Spawn(Bait); n < 5; e = fleet.movers[n - 1])
+    {
+        if (n > 0) e.SetParent(this, false);
+        n++;
+    }
+}
+
+// ...and at tick 3 the last four get a component the same way
+system Mark(with Hull, Fleet fleet, Time time)
+{
+    if (time.tick != 3) return;
+    mut var n = 0;
+    for (var e = Spawn(Bait); n < 5; e = fleet.movers[8 - n])
+    {
+        if (n > 0) e.Add(Flag { n = n });
+        n++;
+    }
+}
+
+system Count(Flag flag, with Mover, mut Fleet fleet)
+{
+    fleet.flagged += flag.n;
+}
+
+system Read(Transform transform, mut Mover mover)
+{
+    mover.at = transform.position;
+}
+
+system Sound(mut Mover mover, World world)
+{
+    mover.matrix = world.LocalToWorld(this).c3.xyz;
+}

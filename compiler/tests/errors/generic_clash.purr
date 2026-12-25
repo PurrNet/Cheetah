@@ -1,0 +1,6 @@
+// expect: 'T' is int from an earlier argument, and this one gives another type
+// expect: write the type in '<>', like 'Max<int>(...)', to convert the arguments to it
+scene Main { }
+T Max<T>(T a, T b) { return a > b ? a : b; }
+singleton S { float x; }
+system Run(mut S s) { s.x = Max(1, 2.5); }

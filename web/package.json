@@ -1,0 +1,37 @@
+{
+  "name": "purrnet-web",
+  "private": true,
+  "description": "The PurrNet Cheetah's web packages: built with tsc, tested in headless Chrome (web/tests).",
+  "type": "module",
+  "workspaces": [
+    "packages/cheetah",
+    "packages/three",
+    "packages/pixi",
+    "packages/phaser",
+    "packages/r3f",
+    "packages/babylon",
+    "packages/vite",
+    "packages/ts-plugin"
+  ],
+  "scripts": {
+    "build": "tsc -b packages/cheetah packages/three packages/pixi packages/phaser packages/r3f packages/babylon packages/vite packages/ts-plugin",
+    "test": "node tests/run.mjs"
+  },
+  "devDependencies": {
+    "@babylonjs/core": "9.40.0",
+    "@react-three/fiber": "9.8.2",
+    "@types/node": "24.19.3",
+    "@types/react": "19.3.4",
+    "@types/react-dom": "19.3.0",
+    "@types/three": "0.187.0",
+    "@vitejs/plugin-react": "6.4.0",
+    "phaser": "4.3.0",
+    "pixi.js": "8.24.0",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "three": "0.187.0",
+    "three-oldest": "npm:three@0.170.0",
+    "typescript": "7.0.2",
+    "vite": "8.4.0"
+  }
+}

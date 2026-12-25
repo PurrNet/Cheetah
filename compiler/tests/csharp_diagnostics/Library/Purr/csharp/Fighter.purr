@@ -1,0 +1,21 @@
+component Hurt
+{
+    int amount;
+}
+
+component Fighter
+{
+    int hp;
+}
+
+component Hurtbox
+{
+    Entity<Fighter> fighter;
+}
+
+system Hurtbox_Tick(Hurtbox hurtbox, mut World world)
+{
+    if (world.Has<Hurt>(hurtbox.fighter)) world.Edit<Fighter>(hurtbox.fighter, f) { f.hp -= 1; }
+}
+
+scene Main { }

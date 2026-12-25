@@ -1,0 +1,7 @@
+// expect: a parallel loop's steps run at once, so each can only change its own place and the variables it declares
+singleton Field { List<int> items; }
+system Step(mut Field field)
+{
+    parallel (var i in field.items) { field.items.Resize(i); }
+}
+scene Main { }

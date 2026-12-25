@@ -1,0 +1,10 @@
+Rack_Calls (per entity): across threads
+Rack_Clears (per entity): across threads
+Rack_Counted (per entity): across threads
+Rack_Counts (per entity): across threads
+Rack_Left (per entity): across threads
+Rack_Moves (per entity): across threads
+Rack_Others (per entity): across threads
+Rack_Starts (per entity): on one thread: it changes text or lists and starts tasks, which run in the order they start
+Rack_Walks (per entity): across threads
+Slot_Fill (per entity): across threads

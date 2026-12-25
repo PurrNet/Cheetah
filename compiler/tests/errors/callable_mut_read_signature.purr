@@ -1,0 +1,4 @@
+// expect: function 'Read' doesn't match this Func's arguments, result or 'mut' parameters
+scene Main;
+void Read(float value) { _ = value; }
+view Test() { Func<mut float, void> fn = Read; mut float value = 0; fn(value); }

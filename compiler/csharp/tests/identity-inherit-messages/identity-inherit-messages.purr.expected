@@ -1,0 +1,153 @@
+settings
+{
+    title = "Inherited messages";
+    tickRate = 30;
+    maxPlayers = 1;
+}
+
+component Jogger { }
+
+component Mover
+{
+    int awakeAt;
+    int enabledAt;
+    int startedAt;
+    int paced;
+    int steps;
+    int laps;
+}
+
+event(EarlySpawned) Mover_Awake(mut Mover mover, mut Stamps stamps, without Runner)
+{
+    stamps.next += 1;
+    mover.awakeAt = stamps.next;
+}
+
+[After(Mover_Awake, Runner_Awake)]
+event(EarlySpawned) Mover_OnEnable(mut Mover mover, mut Stamps stamps)
+{
+    stamps.next += 1;
+    mover.enabledAt = stamps.next;
+}
+
+event(Spawned) Mover_Start(mut Mover mover, mut Stamps stamps, without Sprinter, without Jogger)
+{
+    stamps.next += 1;
+    mover.startedAt = stamps.next;
+    mover.paced = Mover_Pace();
+}
+
+event(Spawned) Jogger_Start(mut Mover mover, mut Stamps stamps, with Jogger)
+{
+    stamps.next += 1;
+    mover.startedAt = stamps.next;
+    mover.paced = Jogger_Pace();
+}
+
+[Tick]
+system Mover_Update(mut Mover mover, World world, TrackStatics trackStatics, without Runner, without Jogger)
+{
+    mover.steps += Mover_Pace();
+    mover.laps = world.Get<Track>(trackStatics.Instance).lap;
+}
+
+[Tick]
+system Jogger_Update(mut Mover mover, World world, TrackStatics trackStatics, with Jogger)
+{
+    mover.steps += Jogger_Pace();
+    mover.laps = world.Get<Track>(trackStatics.Instance).lap;
+}
+
+component Runner
+{
+    int awoke;
+    int strides;
+}
+
+event(EarlySpawned) Runner_Awake(mut Runner runner, mut Stamps stamps, mut Mover mover)
+{
+    Mover_Awake_base(mover, stamps);
+    runner.awoke = mover.awakeAt * 10;
+}
+
+[Tick]
+system Runner_Update(mut Runner runner, mut Mover mover, World world, TrackStatics trackStatics)
+{
+    Mover_Update_base(mover, world, trackStatics);
+    runner.strides += 2;
+}
+
+component Sprinter
+{
+    int dashed;
+}
+
+event(Spawned) Sprinter_Start(mut Sprinter sprinter, mut Stamps stamps, mut Mover mover, Runner runner)
+{
+    Mover_Start_base(mover, stamps);
+    sprinter.dashed = mover.startedAt + runner.awoke;
+}
+
+scene Main { }
+
+event(EarlySpawned) Support_Setup(with Main)
+{
+    Spawn(Mover);
+    Spawn(Runner, Mover);
+    Spawn(Jogger, Mover);
+    Spawn(Sprinter, Runner, Mover);
+    Spawn(Track);
+}
+
+component Track
+{
+    int lap = 4;
+}
+
+event(EarlySpawned) Track_Awake(mut TrackStatics trackStatics, with Track)
+{
+    trackStatics.Instance = this;
+}
+
+singleton Stamps
+{
+    int next;
+}
+
+int Mover_Pace()
+{
+    return 1;
+}
+
+int Jogger_Pace()
+{
+    return 3;
+}
+
+// `Mover.Awake` as a function, for `base.Awake(...)` in an override
+void Mover_Awake_base(mut Mover mover, mut Stamps stamps)
+{
+    stamps.next += 1;
+    mover.awakeAt = stamps.next;
+}
+
+// `Mover.Update` as a function, for `base.Update(...)` in an override
+void Mover_Update_base(mut Mover mover, World world, TrackStatics trackStatics)
+{
+    mover.steps += Mover_Pace();
+    mover.laps = world.Get<Track>(trackStatics.Instance).lap;
+}
+
+// `Mover.Start` as a function, for `base.Start(...)` in an override
+void Mover_Start_base(mut Mover mover, mut Stamps stamps)
+{
+    stamps.next += 1;
+    mover.startedAt = stamps.next;
+    mover.paced = Mover_Pace();
+}
+
+// The statics of `Track` that the simulation's code reads or writes: one value each for the match
+singleton TrackStatics
+{
+    Entity<Track> Instance;
+}

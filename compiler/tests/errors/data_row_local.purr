@@ -1,0 +1,4 @@
+// expect: a data row can't be 'local'
+data Item { int maxStack = 99; }
+local data Item Sword { maxStack = 1 }
+scene Main { }

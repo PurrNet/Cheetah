@@ -1,0 +1,3 @@
+// expect: [MatchResult] takes no arguments
+singleton Race { [MatchResult(1)] int score; }
+scene Main { }

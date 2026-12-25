@@ -1,0 +1,13 @@
+// expect: 'bakes' is a local field of 'Box', so the match can't use it
+component Box
+{
+    float3 pos;
+    local List<int> verts;
+    local int bakes;
+}
+scene Main { }
+
+system Bake(mut Box box)
+{
+    box.bakes = 1;
+}

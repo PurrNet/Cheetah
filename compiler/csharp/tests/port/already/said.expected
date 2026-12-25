@@ -1,0 +1,7 @@
+Ported.cs: nothing to change
+
+Left for you (1 thing):
+  Ported.cs:9: PCS0584: Unity calls `Update` itself. For the simulation's tick, write `[Simulate] void OnTick()`.
+
+Offered by your IDE, but not applied because each may change what the script does:
+  Ported.cs:9: PCS0584: Write it as `[Simulate] void OnTick()`: it runs the same in the new form.

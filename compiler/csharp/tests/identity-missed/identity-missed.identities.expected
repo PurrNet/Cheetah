@@ -1,0 +1,42 @@
+{ "version": 1, "assembly": "Game",
+  "identities": [
+    { "name": "Health", "class": "Health", "file": "Health.cs", "line": 5, "transform": false,
+      "fields": [
+        { "name": "hp", "key": "hp", "kind": "state", "serialized": true, "shape": 0, "default": "5" },
+        { "name": "next", "key": "next", "kind": "state", "serialized": true, "shape": 1 }
+      ],
+      "requires": [],
+      "methods": [],
+      "commands": [] },
+    { "name": "Seeker", "class": "Seeker", "file": "Seeker.cs", "line": 9, "transform": false,
+      "fields": [
+        { "name": "target", "key": "target", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "spare", "key": "spare", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "all", "key": "all", "kind": "state", "serialized": true, "shape": 2, "default": "[]" },
+        { "name": "mark", "key": "mark", "kind": "state", "serialized": true, "shape": 3 },
+        { "name": "read", "key": "read", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "seen", "key": "seen", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "peeked", "key": "peeked", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "taken", "key": "taken", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "total", "key": "total", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "kept", "key": "kept", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "children", "key": "children", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "dead", "key": "dead", "kind": "state", "serialized": true, "shape": 4 },
+        { "name": "sees", "key": "sees", "kind": "state", "serialized": true, "shape": 4 }
+      ],
+      "requires": [],
+      "methods": [{ "purr": "Seeker_Reads", "method": "Reads", "kind": "simulate", "line": 21 }, { "purr": "Seeker_Changes", "method": "Changes", "kind": "simulate", "line": 24 }, { "purr": "Seeker_Calls", "method": "Calls", "kind": "simulate", "line": 27 }, { "purr": "Seeker_Gives", "method": "Gives", "kind": "simulate", "line": 30 }, { "purr": "Seeker_Peeks", "method": "Peeks", "kind": "simulate", "line": 36 }, { "purr": "Seeker_Property", "method": "Property", "kind": "simulate", "line": 39 }, { "purr": "Seeker_Before", "method": "Before", "kind": "simulate", "line": 42 }, { "purr": "Seeker_Elements", "method": "Elements", "kind": "simulate", "line": 45 }, { "purr": "Seeker_Chain", "method": "Chain", "kind": "simulate", "line": 52 }, { "purr": "Seeker_Other", "method": "Other", "kind": "simulate", "line": 56 }, { "purr": "Seeker_Moved", "method": "Moved", "kind": "simulate", "line": 64 }, { "purr": "Seeker_CallsHelper", "method": "CallsHelper", "kind": "simulate", "line": 73 }, { "purr": "Seeker_Destroys", "method": "Destroys", "kind": "simulate", "line": 79 }, { "purr": "Seeker_DestroysLater", "method": "DestroysLater", "kind": "simulate", "line": 82 }, { "purr": "Seeker_Hangs", "method": "Hangs", "kind": "simulate", "line": 85 }, { "purr": "Seeker_Counts", "method": "Counts", "kind": "simulate", "line": 92 }, { "purr": "Seeker_Nulls", "method": "Nulls", "kind": "simulate", "line": 98 }, { "purr": "Seeker_Looks", "method": "Looks", "kind": "simulate", "line": 107 }, { "purr": "Seeker_Acts", "method": "Acts", "kind": "simulate", "line": 110 }, { "purr": "Seeker_Filters", "method": "Filters", "kind": "simulate", "line": 117 }, { "purr": "Seeker_Guard", "method": "Guard", "kind": "simulate", "line": 125 }, { "purr": "Seeker_GuardOr", "method": "GuardOr", "kind": "simulate", "line": 133 }, { "purr": "Seeker_Inside", "method": "Inside", "kind": "simulate", "line": 140 }, { "purr": "Seeker_Unity", "method": "Unity", "kind": "simulate", "line": 150 }, { "purr": "Seeker_Else", "method": "Else", "kind": "simulate", "line": 156 }, { "purr": "Seeker_And", "method": "And", "kind": "simulate", "line": 163 }, { "purr": "Seeker_Or", "method": "Or", "kind": "simulate", "line": 166 }, { "purr": "Seeker_Choice", "method": "Choice", "kind": "simulate", "line": 169 }, { "purr": "Seeker_Maybe", "method": "Maybe", "kind": "simulate", "line": 172 }, { "purr": "Seeker_Given", "method": "Given", "kind": "simulate", "line": 179 }, { "purr": "Seeker_Pattern", "method": "Pattern", "kind": "simulate", "line": 186 }, { "purr": "Seeker_Asked", "method": "Asked", "kind": "simulate", "line": 192 }, { "purr": "Seeker_Loop", "method": "Loop", "kind": "simulate", "line": 198 }, { "purr": "Seeker_PreviousTested", "method": "PreviousTested", "kind": "simulate", "line": 208 }, { "purr": "Seeker_CallsTested", "method": "CallsTested", "kind": "simulate", "line": 217 }],
+      "commands": [] }
+  ],
+  "shapes": [
+    { "form": "number", "type": "int" },
+    { "form": "entity", "type": "Entity", "of": "Health" },
+    { "form": "list", "type": "List<Entity>", "element": 1 },
+    { "form": "entity", "type": "Entity" },
+    { "form": "bool", "type": "bool" }
+  ],
+  "enums": [],
+  "childrenOfAny": true,
+  "classes": [
+    { "name": "Support", "class": "Support", "file": "Support.cs", "line": 11, "methods": [{ "purr": "Support_Setup", "method": "Setup", "kind": "on", "line": 14 }], "commands": [] }
+  ] }

@@ -1,0 +1,7 @@
+// expect: did you mean 'float3'?
+scene Main { }
+
+event(EarlySpawned) Setup(with Main)
+{
+    flaot3 v = float3(1);
+}

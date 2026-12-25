@@ -1,0 +1,20 @@
+{ "version": 1, "assembly": "Weaver.Dev",
+  "identities": [
+    { "name": "DevGame.Gun", "class": "DevGame.Gun", "file": "Dev.cs", "line": 23, "transform": false,
+      "fields": [
+        { "name": "ammo", "key": "ammo", "kind": "state", "serialized": true, "shape": 0 }
+      ],
+      "requires": [],
+      "methods": [{ "purr": "DevGame_Gun_Refill", "method": "Refill", "kind": "simulate", "line": 29 }],
+      "commands": [{ "purr": "DevGame.Gun_Reload", "method": "Reload", "payload": [0], "line": 27 }, { "purr": "DevGame.Gun_GiveAmmo", "method": "GiveAmmo", "payload": [0], "dev": true, "line": 28 }],
+      "views": [{ "method": "Show", "kind": "view", "takes": [], "line": 30 }, { "method": "DrawAmmo", "kind": "view", "takes": [], "line": 31 }, { "method": "Heard", "kind": "heard", "event": "DevGame.Hit", "takes": ["event"], "line": 32 }] },
+    { "name": "DevGame.GunRange", "class": "DevGame.GunRange", "dev": true, "file": "Dev.cs", "line": 36, "transform": false,
+      "fields": [
+        { "name": "targets", "key": "targets", "kind": "state", "serialized": true, "shape": 0 }
+      ],
+      "requires": [],
+      "methods": [{ "purr": "DevGame_GunRange_SetUp", "method": "SetUp", "kind": "simulate", "line": 40 }],
+      "commands": [],
+      "views": [{ "method": "Draw", "kind": "view", "takes": [], "line": 41 }] }
+  ],
+  "shapes": [{ "form": "number", "type": "int" }], "enums": [] }

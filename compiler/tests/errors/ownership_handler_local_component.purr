@@ -1,0 +1,4 @@
+// expect: 'without ownership' only works on match entities, and 'Spark' is local
+component Spark { }
+scene Main { }
+local event(EarlySpawned) Hear(local Spark spark, without ownership) { }

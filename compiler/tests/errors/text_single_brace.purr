@@ -1,0 +1,3 @@
+// expect: write '}}' for a '}' in text
+scene Main { }
+view V() { Debug.Log($"a } b"); }

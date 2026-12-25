@@ -1,0 +1,221 @@
+// A list's methods that take a block, each held to the loop a person would write, over
+// lists of every length to 12 whose elements are ints, structs and structs that hold a list.
+
+struct Row { int id; int hp; string name; }
+struct Squad { int id; List<int> scores; }
+
+singleton Seen { int checks; int firstFailure; int ran; string said; int places; }
+
+scene Main { }
+
+void Is(mut Seen seen, bool right)
+{
+    seen.checks++;
+    if (!right && seen.firstFailure == 0) seen.firstFailure = seen.checks;
+}
+
+bool Same(List<int> a, List<int> b)
+{
+    if (a.count != b.count) return false;
+    for (var i = 0; i < a.count; i++) { if (a[i] != b[i]) return false; }
+    return true;
+}
+
+List<int> Numbers(int count, int seed)
+{
+    mut List<int> made = [];
+    for (var i = 0; i < count; i++) made.Add((i * 37 + seed * 11) % 17 - 5);
+    return made;
+}
+
+int Asked(mut Seen seen, int value) { seen.ran++; return value; }
+
+system Plain(mut Seen seen)
+{
+    for (var count = 0; count <= 12; count++)
+    {
+        for (var seed = 0; seed < 5; seed++)
+        {
+            List<int> all = Numbers(count, seed);
+            mut bool any = false;
+            mut bool every = true;
+            mut int many = 0;
+            mut int first = -1;
+            mut int last = -1;
+            mut int total = 100;
+            mut int most = 0;
+            mut List<int> kept = [];
+            mut List<int> doubled = [];
+            mut List<int> left = [];
+            for (var i = 0; i < all.count; i++)
+            {
+                var n = all[i];
+                if (n > 4) { any = true; many++; last = i; kept.Add(n); if (first < 0) first = i; }
+                else { every = false; left.Add(n); }
+                doubled.Add(n * 2 + i);
+                total = total * 3 + n;
+                if (i == 0 || n > most) most = n;
+            }
+            Is(seen, all.Any(n) { return n > 4; } == any);
+            Is(seen, all.All(n) { return n > 4; } == every);
+            Is(seen, all.Count(n) { return n > 4; } == many);
+            Is(seen, all.FindIndex(n) { return n > 4; } == first);
+            Is(seen, all.FindLastIndex(n) { return n > 4; } == last);
+            Is(seen, Same(all.Where(n) { return n > 4; }, kept));
+            Is(seen, all.Where(n) { return n > 4; }.count == many);
+            Is(seen, Same(all.Select<int>(n, i) { return n * 2 + i; }, doubled));
+            Is(seen, all.Fold(100, sum, n) { return sum * 3 + n; } == total);
+            Is(seen, all.Fold<int>(100, sum, n) { sum *= 3; sum += n; return sum; } == total);
+            Is(seen, all.Reduce(best, n) { return n > best ? n : best; } == most);
+            int? found = all.First(n) { return n > 4; };
+            Is(seen, (found != null) == any && (found ?? 0) == (first < 0 ? 0 : all[first]));
+            mut List<int> cut = all;
+            int gone = cut.RemoveAll(n) { return n > 4; };
+            Is(seen, gone == many && Same(cut, left));
+            cut.RemoveAll(n, i) { return i % 2 == 1; }
+            Is(seen, cut.count == (left.count + 1) / 2 && (cut.count < 2 || cut[1] == left[2]));
+
+            // From a place, over a count: outside the list is its nearest end
+            for (var from = -2; from <= count + 1; from++)
+            {
+                mut int up = -1;
+                mut int down = -1;
+                mut int upTo = -1;
+                mut int downTo = -1;
+                for (var i = Math.Max(from, 0); i < all.count; i++) { if (all[i] > 4) { up = i; break; } }
+                for (var i = Math.Min(from, all.count - 1); i >= 0; i--) { if (all[i] > 4) { down = i; break; } }
+                for (var i = Math.Max(from, 0); i < all.count && i < from + 3; i++) { if (all[i] > 4) { upTo = i; break; } }
+                for (var i = Math.Min(from, all.count - 1); i >= 0 && i > from - 3; i--) { if (all[i] > 4) { downTo = i; break; } }
+                Is(seen, all.FindIndex(n, from: from) { return n > 4; } == up);
+                Is(seen, all.FindLastIndex(n, from: from) { return n > 4; } == down);
+                Is(seen, all.FindIndex(n, from: from, count: 3) { return n > 4; } == upTo);
+                Is(seen, all.FindLastIndex(n, from: from, count: 3) { return n > 4; } == downTo);
+            }
+            Is(seen, all.FindIndex(n, from: 2) { return n > 4; } == all.FindIndex(n, i) { return i >= 2 && n > 4; });
+        }
+    }
+}
+
+// Blocks that return early, and from a loop and a switch of their own
+int Sorted(int n)
+{
+    return n < 0 ? 0 : n % 3;
+}
+
+system Early(mut Seen seen)
+{
+    List<int> all = Numbers(12, 3);
+    mut int by = 0;
+    foreach (var n in all) { if (n >= 0 && (n % 2 == 0 || n > 8)) by++; }
+    Is(seen, all.Count(n)
+    {
+        if (n < 0) return false;
+        if (n % 2 == 0) { return true; }
+        else if (n > 8) return true;
+        return false;
+    } == by);
+    mut int primes = 0;
+    foreach (var n in all) { if (n == 2 || n == 3 || n == 5 || n == 7 || n == 11) primes++; }
+    Is(seen, all.Count(n)
+    {
+        if (n < 2) return false;
+        for (var d = 2; d < n; d++) { if (n % d == 0) return false; }
+        return true;
+    } == primes);
+    mut int middle = 0;
+    foreach (var n in all) { if (Sorted(n) == 1) middle += 10; else if (Sorted(n) == 2) middle += 3; else middle += 1; }
+    Is(seen, all.Fold(0, sum, n)
+    {
+        switch (Sorted(n))
+        {
+            case 1: return sum + 10;
+            case 2: return sum + 3;
+            default: break;
+        }
+        return sum + 1;
+    } == middle);
+}
+
+// Where one may stand: a loop's test, one side of `&&`, `||` and `?:`, a call's argument, a text, another's block
+system Places(mut Seen seen)
+{
+    mut List<int> left = Numbers(9, 1);
+    mut int rounds = 0;
+    while (left.Any(n) { return n > 0; } && rounds < 50)
+    {
+        left.RemoveAt(left.FindIndex(n) { return n > 0; });
+        rounds++;
+    }
+    Is(seen, rounds == Numbers(9, 1).Count(n) { return n > 0; });
+
+    List<int> all = Numbers(6, 2);
+    seen.ran = 0;
+    bool neither = all.count > 100 && all.Any(n) { return Asked(seen, n) > -100; };
+    Is(seen, !neither && seen.ran == 0);
+    bool either = all.count > 1 || all.Any(n) { return Asked(seen, n) > -100; };
+    Is(seen, either && seen.ran == 0);
+    int picked = all.count > 100 ? all.Count(n) { return Asked(seen, n) > -100; } : 7;
+    Is(seen, picked == 7 && seen.ran == 0);
+    bool asked = all.count > 1 && all.All(n) { return Asked(seen, n) > -100; };
+    Is(seen, asked && seen.ran == 6);
+    Is(seen, Math.Max(all.Count(n) { return n > 0; }, 1) >= 1);
+    seen.said = $"{all.Count(n) { return n >= -5; }} of {all.count}, {(all.Any(n) { return n > 100; } ? "one" : "none")}";
+
+    // One in another, and a name the first gave used in the second
+    List<int> lows = Numbers(5, 4);
+    mut int pairs = 0;
+    foreach (var a in all) { if (lows.IndexOf(a) >= 0) pairs++; }
+    Is(seen, all.Count(a) { return lows.Any(b) { return b == a; }; } == pairs);
+}
+
+// Structs, with text in them, and with lists in them
+system Rows(mut Seen seen)
+{
+    mut List<Row> rows = [];
+    for (var i = 0; i < 9; i++) rows.Add(Row { id = i, hp = (i * 5) % 7, name = $"r{i}" });
+    Is(seen, rows.FindIndex(r) { return r.name == "r4"; } == 4);
+    Row? weak = rows.First(r) { return r.hp == 0 && r.id > 0; };
+    Is(seen, weak != null && weak!.id == 7);
+    List<string> names = rows.Where(r) { return r.hp > 4; }.Select<string>(r) { return r.name; };
+    Is(seen, names.count == rows.Count(r) { return r.hp > 4; } && names[0] == "r1");
+    Is(seen, rows.Reduce(best, r) { return r.hp > best.hp ? r : best; }.hp == 6);
+    Is(seen, rows.RemoveAll(r) { return r.hp < 3; } + rows.count == 9 && rows.All(r) { return r.hp >= 3; });
+
+    // A call before the element is read, one that asks the list again, and a block in the block
+    seen.ran = 0;
+    Is(seen, rows.FindIndex(r) { return Asked(seen, 3) == 3 && r.hp == rows[1].hp; } == 1 && seen.ran == 2);
+    Is(seen, rows.FindLastIndex(r) { return names.Any(n) { return n == r.name; }; } == rows.FindIndex(r) { return r.name == names[names.count - 1]; });
+    Is(seen, rows.FindIndex(r) { var low = r.hp; return low == rows[2].hp; } == 2);
+
+    mut List<Squad> squads = [];
+    for (var i = 0; i < 6; i++) squads.Add(Squad { id = i, scores = Numbers(i, i) });
+    Is(seen, squads.FindIndex(s) { return s.scores.count == 3; } == 3);
+    Is(seen, squads.FindLastIndex(s) { return s.scores.count < 3; } == 2);
+    int gone = squads.RemoveAll(s) { return s.scores.count % 2 == 0; };
+    Is(seen, gone == 3 && squads.count == 3 && squads[1].id == 3 && Same(squads[2].scores, Numbers(5, 5)));
+}
+
+component Bag { List<int> items; }
+
+// A field of a component, of another entity's, and of a list's element
+system Fields(mut Bag bag, mut Seen seen)
+{
+    bag.items = Numbers(10, 6);
+    int before = bag.items.count;
+    int gone = bag.items.RemoveAll(n) { return n < 0; };
+    Is(seen, gone + bag.items.count == before && !bag.items.Any(n) { return n < 0; });
+}
+
+system Others(mut Seen seen, query(Bag bag) bags, World world)
+{
+    foreach (var row in bags)
+    {
+        Is(seen, world.Get<Bag>(row.entity).items.Count(n) { return n >= 0; } == row.bag.items.count);
+        seen.places++;
+    }
+}
+
+system Begin(Time time)
+{
+    if (time.tick <= 1) Spawn(Bag { });
+}

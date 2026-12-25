@@ -1,0 +1,9 @@
+// What the editor writes of a level with two Purr Player Spawners (compiler/unreal/tests/spawner), of the class its
+// property holds: one that destroys who leaves, at x = 1, and one with Despawn On Leave off, at x = 5
+prefab Class_AGuest { ASimulatedActor; AGuest; Transform; }
+
+event(EarlySpawned) Fill(with Main)
+{
+    Spawn(ASimulatedActor, APurrPlayerSpawner { PlayerClass = Class_AGuest }, Transform { localPosition = float3(1, 0, 0) });
+    Spawn(ASimulatedActor, APurrPlayerSpawner { PlayerClass = Class_AGuest, bDespawnOnLeave = false }, Transform { localPosition = float3(5, 0, 0) });
+}

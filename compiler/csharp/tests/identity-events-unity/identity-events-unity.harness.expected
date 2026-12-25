@@ -1,0 +1,12 @@
+== Health ==
+once 397902007: Update, line 18, the event PurrShown_Game_int, a0 = 100
+    UnityEvent.Invoke(100)
+    UnityEvent.Invoke(100, 2)
+once 247929499: Update, line 22, the event PurrShown_Game
+    UnityEvent.Invoke()
+a line the class doesn't have
+    not played
+with no `onDeath`
+    once 247929499: NullReferenceException at Health.cs:22
+with no `onChanged`
+    once 397902007: NullReferenceException at Health.cs:19

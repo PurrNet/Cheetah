@@ -1,0 +1,47 @@
+{ "version": 1, "assembly": "Game",
+  "identities": [
+    { "name": "Creep", "class": "Creep", "file": "Creep.cs", "line": 6, "transform": true,
+      "fields": [
+        { "name": "kind", "key": "kind", "kind": "state", "serialized": true, "shape": 0, "default": "UnityEngine.Tag.Enemy", "tag": true },
+        { "name": "walked", "key": "walked", "kind": "state", "serialized": true, "shape": 1 }
+      ],
+      "requires": [],
+      "methods": [{ "purr": "Creep_OnEarlySpawned", "method": "OnEarlySpawned", "kind": "on", "line": 12 }, { "purr": "Creep_OnTick", "method": "OnTick", "kind": "simulate", "line": 17 }],
+      "commands": [] },
+    { "name": "Turret", "class": "Turret", "file": "Turret.cs", "line": 7, "transform": true,
+      "fields": [
+        { "name": "enemyTag", "key": "enemyTag", "kind": "state", "serialized": true, "shape": 0, "default": "UnityEngine.Tag.Enemy", "tag": true },
+        { "name": "range", "key": "range", "kind": "state", "serialized": true, "shape": 2, "default": "6.0" },
+        { "name": "target", "key": "target", "kind": "state", "serialized": true, "shape": 3 },
+        { "name": "targetCreep", "key": "targetCreep", "kind": "state", "serialized": true, "shape": 4 },
+        { "name": "shortest", "key": "shortest", "kind": "state", "serialized": true, "shape": 2 },
+        { "name": "inRange", "key": "inRange", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "count", "key": "count", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "first", "key": "first", "kind": "state", "serialized": true, "shape": 3 },
+        { "name": "letters", "key": "letters", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "bossTicks", "key": "bossTicks", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "ticks", "key": "ticks", "kind": "state", "serialized": true, "shape": 1 }
+      ],
+      "requires": [],
+      "methods": [{ "purr": "Turret_OnTick", "method": "OnTick", "kind": "simulate", "line": 21 }],
+      "commands": [] }
+  ],
+  "shapes": [
+    { "form": "string", "type": "string" },
+    { "form": "number", "type": "int" },
+    { "form": "number", "type": "float" },
+    { "form": "entity", "type": "Entity" },
+    { "form": "entity", "type": "Entity", "of": "Creep" }
+  ],
+  "enums": [],
+  "tags": [
+    { "tag": "Boss", "component": "UnityEngine.Tags.Boss", "name": "Boss", "set": true },
+    { "tag": "Enemy", "component": "UnityEngine.Tags.Enemy", "name": "Enemy", "set": true }
+  ],
+  "tag_fields": [
+    { "class": "Creep", "field": "kind", "functions": "UnityEngine.TagFields.Creep.kind", "declared": "Enemy", "assigned": ["Boss"], "reads": ["set"], "number": true },
+    { "class": "Turret", "field": "enemyTag", "functions": "UnityEngine.TagFields.Turret.enemyTag", "declared": "Enemy", "assigned": ["Boss", "Enemy"], "reads": [], "number": true, "searched": ["Boss", "Enemy"] }
+  ],
+  "classes": [
+    { "name": "Game", "class": "Game", "file": "Game.cs", "line": 15, "methods": [{ "purr": "Game_Setup", "method": "Setup", "kind": "on", "line": 18 }], "commands": [] }
+  ] }

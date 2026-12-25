@@ -1,0 +1,7 @@
+// expect: a number can't be converted to 'Item'
+// expect: name a row, like 'Item.Sword', or use 'default' for none
+data Item { int maxStack = 99; }
+data Item Sword { }
+singleton Shop { Item item; }
+scene Main { }
+system Pick(mut Shop shop) { shop.item = Item(1); }

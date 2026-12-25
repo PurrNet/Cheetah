@@ -1,0 +1,16 @@
+// expect: an element of a list, map, set or grid can't be 'Tail': its array has more than 4096 elements, too many to copy
+struct Tail
+{
+    int at;
+    float[96000] line;
+}
+
+void Keep()
+{
+    List<Tail> tails = [];
+    tails.Clear();
+}
+
+scene Main
+{
+}

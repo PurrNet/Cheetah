@@ -1,0 +1,5 @@
+Alarm_OnTick (per entity): on one thread: it changes text or lists and starts tasks, which run in the order they start
+Beacon_OnTick (per entity): on one thread: it counts or ends an entity's tasks, which the match keeps in the order they start
+Bell_OnTick (per entity): across threads
+Dawn_OnTick (per entity): on one thread: it changes text or lists and starts tasks, which run in the order they start
+Siren_OnTick (per entity): on one thread: it changes text or lists and starts tasks, which run in the order they start

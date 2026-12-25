@@ -1,0 +1,12 @@
+{
+  "purr": { "windows": "Windows 10", "linux": "glibc 2.31 (Ubuntu 20.04, Debian 11)", "macos": "macOS 14 on Apple silicon" },
+  "targets": [
+    { "system": "windows", "cpu": "x86_64", "from": ["windows"], "flag": "", "oldest": "Windows 10", "server": true },
+    { "system": "linux", "cpu": "x86_64", "from": ["windows", "linux", "macos"], "flag": "--linux", "oldest": "glibc 2.31 (Ubuntu 20.04, Debian 11)", "server": true },
+    { "system": "macos", "cpu": "arm64", "from": ["macos"], "flag": "", "oldest": "macOS 12", "server": true },
+    { "system": "android", "cpu": "arm64", "from": ["windows", "linux", "macos"], "flag": "--android", "oldest": "Android 10 (API 29)", "server": false },
+    { "system": "android", "cpu": "x86_64", "from": ["windows", "linux", "macos"], "flag": "--android", "oldest": "Android 10 (API 29)", "server": false },
+    { "system": "ios", "cpu": "arm64", "from": ["windows", "linux", "macos"], "flag": "--ios", "oldest": "iOS 15", "server": false },
+    { "system": "web", "cpu": "wasm32", "from": ["windows", "linux", "macos"], "flag": "--web", "oldest": "Chrome, Edge, Firefox and Safari with WebAssembly threads and SIMD", "server": false }
+  ]
+}

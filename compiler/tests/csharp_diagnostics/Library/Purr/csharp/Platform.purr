@@ -1,0 +1,23 @@
+component PlatformEnemy
+{
+    int health;
+}
+
+component FlyerEnemy { }
+
+system FlyerEnemy_Tick(mut PlatformEnemy platformEnemy, with FlyerEnemy)
+{
+    platformEnemy.health += 0;
+}
+
+component PlatformPlayer
+{
+    float speed;
+}
+
+system PlatformPlayer_Move(PlatformPlayer platformPlayer, mut Box2D.Body body, with Owner)
+{
+    body.velocity = float2(platformPlayer.speed, 0);
+}
+
+scene Main { }

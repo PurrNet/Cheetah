@@ -1,0 +1,8 @@
+// expect: Sanitize runs on every machine, so it can't read Devices
+input PlayerInput
+{
+    bool jump;
+    Sample(Devices devices) { jump = devices.keyboard.space.pressed; }
+    Sanitize() { jump = Devices.keyboard.space.pressed; }
+}
+scene Main { }

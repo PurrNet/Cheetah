@@ -1,0 +1,197 @@
+settings
+{
+    title = "Namespaced stops";
+    tickRate = 10;
+    maxPlayers = 1;
+}
+
+scene Main { }
+
+event(EarlySpawned) Support_Setup(with Main)
+{
+    var lantern = Spawn(Lights.Lantern);
+    Spawn(Hands.Snuffer { lantern = lantern });
+}
+
+namespace Lights
+{
+    component Lantern
+    {
+        int ticks;
+        int flickers;
+        int glows;
+        int rings;
+        int chimes;
+        bool waiting;
+        // CancelInvoke: how often `Ring`'s later calls were cancelled, and for IsInvoking how many wait
+        int ringCancels;
+        int ringWaiting;
+        // CancelInvoke: how often `Chime`'s later calls were cancelled, and for IsInvoking how many wait
+        int chimeCancels;
+        int chimeWaiting;
+        // StopAllCoroutines: how often `Flicker` was stopped
+        int flickerStops;
+        // StopAllCoroutines: how often `Glow` was stopped
+        int glowStops;
+    }
+
+    [Tick]
+    system Lantern_Tick(mut Lantern lantern)
+    {
+        lantern.ticks += 1;
+        if (lantern.ticks == 1)
+        {
+            Lights_Lantern_FlickerByName(lantern);
+            Lantern_Flicker(lantern);
+            Lantern_Glow(lantern);
+            this.Send(Lantern_Ring_Invoked { seconds = 1.0, asked = Lights_Lantern_Ring_Asked(lantern) });
+            this.Send(Lantern_Chime_Invoked { seconds = 1.0, asked = Lights_Lantern_Chime_Asked(lantern) });
+        }
+        lantern.waiting = (lantern.ringWaiting > 0 || lantern.chimeWaiting > 0);
+        if (lantern.ticks == 3) Lights_Lantern_CancelInvoke_Ring(lantern);
+        if (lantern.ticks == 8) Lights_Lantern_StopAllCoroutines(lantern);
+    }
+
+    async void Lantern_Flicker(mut Lantern lantern)
+    {
+        var stops = lantern.flickerStops;
+        while (true)
+        {
+            lantern.flickers += 1;
+            await Wait.Ticks(1);
+            if (lantern.flickerStops != stops) return;
+        }
+    }
+
+    async void Lantern_Glow(mut Lantern lantern)
+    {
+        var stops = lantern.glowStops;
+        while (true)
+        {
+            lantern.glows += 1;
+            await Wait.Ticks(1);
+            if (lantern.glowStops != stops) return;
+        }
+    }
+
+    void Lantern_Ring(mut Lantern lantern)
+    {
+        lantern.rings += 1;
+    }
+
+    void Lantern_Chime(mut Lantern lantern)
+    {
+        lantern.chimes += 1;
+    }
+
+    event Lantern_Ring_Invoked
+    {
+        float seconds;
+        int asked;
+    }
+
+    async event(Lantern_Ring_Invoked invoked) Lantern_Ring_Invoke(mut Lantern lantern)
+    {
+        await Wait.Seconds(invoked.seconds);
+        if (invoked.asked != lantern.ringCancels) return;
+        lantern.ringWaiting -= 1;
+        Lantern_Ring(lantern);
+    }
+
+    event Lantern_Chime_Invoked
+    {
+        float seconds;
+        int asked;
+    }
+
+    async event(Lantern_Chime_Invoked invoked) Lantern_Chime_Invoke(mut Lantern lantern)
+    {
+        await Wait.Seconds(invoked.seconds);
+        if (invoked.asked != lantern.chimeCancels) return;
+        lantern.chimeWaiting -= 1;
+        Lantern_Chime(lantern);
+    }
+}
+
+namespace Hands
+{
+    component Snuffer
+    {
+        Entity<Lights.Lantern> lantern;
+        int ticks;
+        bool asked;
+    }
+
+    [Tick]
+    system Snuffer_Tick(mut Snuffer snuffer, mut World world)
+    {
+        snuffer.ticks += 1;
+        snuffer.asked = Lights_Lantern_IsInvoking(world.Get<Lights.Lantern>(snuffer.lantern));
+        if (snuffer.ticks == 2)
+        {
+            world.Edit<Lights.Lantern>(snuffer.lantern, lantern)
+            {
+                Lights_Lantern_CancelInvoke(lantern);
+            }
+        }
+        if (snuffer.ticks == 4) Task.CancelAll(snuffer.lantern, Lights_Lantern_FlickerByName);
+        if (snuffer.ticks == 6) Lights_Lantern_StopAllCoroutinesOf(snuffer.lantern);
+    }
+}
+
+// Unity's CancelInvoke(): a later call asked for before this ends where it would have called
+void Lights_Lantern_CancelInvoke(mut Lights.Lantern of)
+{
+    of.ringCancels += 1;
+    of.ringWaiting = 0;
+    of.chimeCancels += 1;
+    of.chimeWaiting = 0;
+}
+
+// Unity's CancelInvoke(nameof(Ring)): a later call asked for before this ends where it would have called
+void Lights_Lantern_CancelInvoke_Ring(mut Lights.Lantern of)
+{
+    of.ringCancels += 1;
+    of.ringWaiting = 0;
+}
+
+// A later call of `Chime` asked for: one more waits (IsInvoking), and it is handed the count of cancels as it is now
+int Lights_Lantern_Chime_Asked(mut Lights.Lantern of)
+{
+    of.chimeWaiting += 1;
+    return of.chimeCancels;
+}
+
+// `Flicker` started by its name (`StartCoroutine(nameof(Flicker))`): the tasks `StopCoroutine(nameof(Flicker))` ends
+async void Lights_Lantern_FlickerByName(mut Lights.Lantern lantern)
+{
+    await Lights.Lantern_Flicker(lantern);
+}
+
+// Unity's IsInvoking(): whether a later call of any method waits
+bool Lights_Lantern_IsInvoking(Lights.Lantern of)
+{
+    return of.ringWaiting > 0 || of.chimeWaiting > 0;
+}
+
+// A later call of `Ring` asked for: one more waits (IsInvoking), and it is handed the count of cancels as it is now
+int Lights_Lantern_Ring_Asked(mut Lights.Lantern of)
+{
+    of.ringWaiting += 1;
+    return of.ringCancels;
+}
+
+// Unity's StopAllCoroutines(): a coroutine started before this, however it was, ends where it next goes on
+void Lights_Lantern_StopAllCoroutines(mut Lights.Lantern of)
+{
+    of.flickerStops += 1;
+    of.glowStops += 1;
+}
+
+// Unity's other.StopAllCoroutines(): each coroutine of `Lantern` that `of` has running ends here
+void Lights_Lantern_StopAllCoroutinesOf(Entity of)
+{
+    Task.CancelAll(of, Lights.Lantern_Flicker);
+    Task.CancelAll(of, Lights_Lantern_FlickerByName);
+    Task.CancelAll(of, Lights.Lantern_Glow);
+}

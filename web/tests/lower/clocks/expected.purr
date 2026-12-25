@@ -1,0 +1,42 @@
+// Written by @purrnet/vite from the game's simulated TypeScript. Don't edit it: it's written again
+// each time the TypeScript changes, and purr's errors in it are said at the TypeScript's lines.
+settings
+{
+    title = "clocks";
+}
+
+scene Main { }
+
+component ClockReader
+{
+    float step;
+    float fixedStep;
+    float now;
+    float fixedNow;
+    float scale;
+    float rawDt;
+    float rawT;
+    float unscaledStep;
+    float unscaledNow;
+    int ticks;
+}
+
+event(EarlySpawned) ClockReader_start(with Main)
+{
+    Spawn(ClockReader, Transform);
+}
+
+[Tick]
+system ClockReader_sample(mut ClockReader purrSelf, Time purrTime, Time.Scale purrTimeScale)
+{
+    purrSelf.step = purrTime.delta;
+    purrSelf.fixedStep = purrTime.dt;
+    purrSelf.now = purrTime.now;
+    purrSelf.fixedNow = purrTime.stepNow;
+    purrSelf.scale = purrTimeScale.value;
+    purrSelf.rawDt = purrTime.dt;
+    purrSelf.rawT = purrTime.t;
+    purrSelf.unscaledStep = purrTime.dt;
+    purrSelf.unscaledNow = purrTime.t;
+    purrSelf.ticks = purrTime.tick;
+}

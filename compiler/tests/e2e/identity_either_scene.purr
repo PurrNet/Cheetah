@@ -1,0 +1,9 @@
+// What Unity's bake declares for a scene (compiler/cli/unity_assets.c, unity_declarations): its objects are made as
+// the scene loads. Here the three Guns of compiler/csharp/tests/identity-either/objects.tprefab, whose `shot` is set
+// there as the bake writes it from the Inspector: a prefab of the simulation's, the mark of an effect's, and none.
+event(EarlySpawned) Fill(with Main)
+{
+    Spawn(Armed);
+    Spawn(Sparks);
+    Spawn(Unarmed);
+}

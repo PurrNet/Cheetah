@@ -1,0 +1,6 @@
+car.gd:16:2 Bind it with `Simulated.on(spawned, _too_soon)`
+car.gd:20:13 Move the VehicleWheel3D in the scene, or set its `wheel_rest_length`, `suspension_travel` or `steering`
+car.gd:21:13 simulated code only reads it
+car.gd:25:31 `use_as_traction` is a bool
+car.gd:27:13 `is_in_contact()` takes no arguments
+car.gd:33:2 in a simulated handler or send a command

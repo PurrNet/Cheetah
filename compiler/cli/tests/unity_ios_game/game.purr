@@ -1,0 +1,6 @@
+// The game unity_ios_test.mjs builds for a Unity iOS player and runs: a match with a world that changes each tick
+scene Main { }
+
+singleton State { int value; }
+
+system Tick(mut State state) { state.value = state.value + 1; }

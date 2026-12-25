@@ -1,0 +1,4 @@
+// expect: Count's block doesn't return a value on every path
+component Bag { List<int> items; int n; }
+system Ask(mut Bag bag) { bag.n = bag.items.Count(one) { if (one > 0) return true; }; }
+scene Main { }

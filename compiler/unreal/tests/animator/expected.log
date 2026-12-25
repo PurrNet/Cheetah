@@ -1,0 +1,18 @@
+2: Walk 0.05 of 1.00, speed 200.0, combo 0, guard 0, busy 1
+8: its left foot, 0.5, is step 1
+12: Walk 0.33 of 0.50, speed 200.0, combo 0, guard 0, busy 0
+it went X=3.333 Y=0.000 Z=0.000 and is at 1025.0
+23: its right foot, 0.8, is step 2
+30: Swing1 0.17 of 1.00, speed 0.0, combo 2, guard 1, busy 1
+31: Swing1 0.18 of 1.00, speed 0.0, combo 2, guard 1, busy 1
+0.17 of a blend of 0.10 s, to swing 1
+45: Idle 1.00 of 0.25, speed 53.7, combo 2, guard 1, busy 1
+62: Taunt 0.28 of 1.00, speed 75.0, combo 2, guard 1, busy 1
+80: Taunt 0.70 of 0.50, speed 75.0, combo 2, guard 1, busy 0
+upper at 0.50, rate 2, applies 0
+its hand is at X=1090.000 Y=0.000 Z=120.000, reaching
+100: Taunt 2.03 of 0.50, speed 75.0, combo 2, guard 1, busy 0
+its hand is at X=1060.000 Y=0.000 Z=130.000, 40.0 over its hips; a tail 0
+thrown from X=1060.000 Y=0.000 Z=130.000
+held in Taunt, at 0
+and now in Idle, 0.00

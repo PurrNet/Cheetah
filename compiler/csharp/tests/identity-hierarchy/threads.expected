@@ -1,0 +1,8 @@
+Climber_Calls (per entity): across threads
+Climber_Follows (per entity): across threads
+Climber_Others (per entity): across threads
+Climber_Pushes (per entity): on one thread: it edits Transform through its World, on any entity, and Transform is one of the engine's
+Climber_Reads (per entity): across threads
+Climber_Sets (per entity): across threads
+Climber_Through (per entity): across threads
+Mark_Count (per entity): across threads

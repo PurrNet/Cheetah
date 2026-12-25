@@ -1,0 +1,2 @@
+PCS0511 `if (TryGetComponent(out Stamps s)) { ... }`, with nothing else in the condition. A guard that returns a value does not allow this write.
+PCS0511 `if (TryGetComponent(out Stamps found)) { ... }` >> `if (!TryGetComponent(out Stamps found)) return;`

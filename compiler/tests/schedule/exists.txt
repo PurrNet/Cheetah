@@ -1,0 +1,26 @@
+exists: 4 systems each tick, 3 stages deep; 4 can run alongside others.
+A system starts once everything it runs after is done.
+
+stage 1  Heat  (per entity)
+         writes Egg
+         alongside Watch
+stage 1  Watch  (per entity)
+         writes Nest
+         alongside Heat, Ask, Warm
+
+stage 2  Ask  (per entity)
+         writes Nest
+         reads any entity's Egg, through World
+         after Heat: it writes Egg, which this reads
+         alongside Watch
+
+stage 3  Warm  (per entity)
+         reads Nest
+         writes any entity's Egg, through World
+         across threads: what its entities change of Egg through its World is changed after them, each entity's changes in their order
+         after Heat: both write Egg (and through Ask)
+         after Ask: it reads Egg, which this writes; it writes Nest.warm, which this reads
+         alongside Watch
+
+Event handlers, at the end of the tick, as their events are sent:
+         EarlySpawned: Setup

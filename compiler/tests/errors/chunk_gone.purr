@@ -1,0 +1,4 @@
+// expect: chunk systems no longer exist: use a parallel loop
+singleton Field { Grid2<int> cells; }
+system Step(chunk mut Field.cells cells) { }
+scene Main { }

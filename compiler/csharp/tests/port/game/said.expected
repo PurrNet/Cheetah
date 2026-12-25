@@ -1,0 +1,18 @@
+Mover.cs: ported
+Pickup.cs: ported
+Score.cs: ported
+
+Done:
+  Mover.cs:1: using: `using PurrNet.Cheetah;`: for `SimulatedIdentity`, `[Simulate]`, `[On<T>]` and `[Command]`.
+  Mover.cs:5: simulated: `MonoBehaviour` is now `SimulatedIdentity`: its code runs in the match, the same on every machine.
+  Mover.cs:11: marked: `Update` is now `[Simulate] void OnTick()`: it runs every tick on every machine.
+  Mover.cs:11: fixed: Write Match.deltaTime: `Time.deltaTime` reads this machine's clock. For the simulation, write `Match.deltaTime`.
+  Pickup.cs:1: using: `using PurrNet.Cheetah;`: for `SimulatedIdentity`, `[Simulate]`, `[On<T>]` and `[Command]`.
+  Pickup.cs:5: simulated: `MonoBehaviour` is now `SimulatedIdentity`: its code runs in the match, the same on every machine.
+  Pickup.cs:12: marked: `Update` is now `[Simulate] void OnTick()`: it runs every tick on every machine.
+  Score.cs:1: using: `using PurrNet;`: for `PlayerID`, the player who sent a command.
+  Score.cs:2: using: `using PurrNet.Cheetah;`: for `SimulatedIdentity`, `[Simulate]`, `[On<T>]` and `[Command]`.
+  Score.cs:6: simulated: `MonoBehaviour` is now `SimulatedIdentity`: its code runs in the match, the same on every machine.
+
+Check who runs these now:
+  Score.cs:18: `Buy` is now a [Command]: it changes simulation state from plain C# (no script calls it, so a button or UnityEvent does). Calling it now asks the server, and it runs on every machine.

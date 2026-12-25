@@ -1,0 +1,3 @@
+Finder_Number (per entity): on one thread: it edits Mark through its World, on any entity, and that is most of what its entities do
+Finder_Tick (per entity): across threads
+Finder_Turns (per entity): across threads

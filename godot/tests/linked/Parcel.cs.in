@@ -1,0 +1,16 @@
+using Godot;
+using PurrNet.Cheetah;
+
+// Test-only: a plain node's script, on parcel.tscn's RigidBody3D and on the Node3D under it, which Maker's code makes.
+// It has nothing of the body's: run.cmake has it read its place, which the build refuses
+public partial class Parcel : SimulatedIdentity
+{
+    public int Ticks;
+    public float Height;
+
+    [Simulate]
+    void Step()
+    {
+        Ticks++;
+    }
+}

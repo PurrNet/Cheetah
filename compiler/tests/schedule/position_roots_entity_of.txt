@@ -1,0 +1,25 @@
+position_roots_entity_of: 5 systems each tick, 1 stage deep; 5 can run alongside others.
+A system starts once everything it runs after is done.
+
+stage 1  Hook  (once)
+         reads Fleet, Time
+         alongside Fit, ReadMover, ReadCrate, ReadPin
+stage 1  Fit  (once)
+         reads Fleet, Time
+         alongside Hook, ReadMover, ReadCrate, ReadPin
+stage 1  ReadMover  (per entity)
+         reads Transform
+         writes Mover
+         alongside Hook, Fit, ReadCrate, ReadPin
+stage 1  ReadCrate  (per entity)
+         reads Transform
+         writes Crate
+         position reads the Transform of the entities above its own, which can be (Hull, Transform): one of its own is given a parent here (position_roots_entity_of.purr:39)
+         alongside Hook, Fit, ReadMover, ReadPin
+stage 1  ReadPin  (per entity)
+         reads Transform
+         writes Pin
+         alongside Hook, Fit, ReadMover, ReadCrate
+
+Event handlers, at the end of the tick, as their events are sent:
+         EarlySpawned: Setup

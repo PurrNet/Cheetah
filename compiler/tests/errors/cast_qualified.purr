@@ -1,0 +1,6 @@
+// expect: Purr has no '(Game.Direction)value' cast
+// expect: write 'Game.Direction(number)'
+namespace Game;
+enum Direction { North, East }
+Direction Next(int number) { return (Game.Direction)number; }
+scene Main { }

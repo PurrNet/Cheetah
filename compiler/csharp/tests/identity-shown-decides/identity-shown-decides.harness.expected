@@ -1,0 +1,66 @@
+== Lamp ==
+first shown
+    Filled(0)
+a frame with nothing changed
+    (nothing)
+level changes, 0 to -1
+    Filled(-0.1)
+the tick is run again and agrees
+    (nothing)
+ceiling changes, 10 to 9
+    Filled(-0.11111111)
+the tick is run again and agrees
+    (nothing)
+a correction puts every field back
+    Filled(0)
+shown again by an object that begins to show the entity
+    Filled(0)
+the runner's pass over three objects, the second one's entity without the component: nothing changed
+    (nothing)
+...level changes in all three
+    object 0 has something to run
+    Filled(-0.1)
+    object 2 has something to run
+    Filled(-0.1)
+...and the pass again
+    (nothing)
+...from the third on, with the first changed
+    next from 2: 3
+    next from 0: 0
+once 1221324383: OnRaised, line 22, the event PurrShown_Game
+    Framed(10)
+a line the class doesn't have
+    not played
+== Lantern ==
+first shown
+    Filled(0)
+    Framed(10)
+a frame with nothing changed
+    (nothing)
+level changes, 0 to -1
+    Filled(-0.1)
+the tick is run again and agrees
+    (nothing)
+ceiling changes, 10 to 9
+    Filled(-0.11111111)
+    Framed(9)
+the tick is run again and agrees
+    (nothing)
+a correction puts every field back
+    Filled(0)
+    Framed(10)
+shown again by an object that begins to show the entity
+    Filled(0)
+    Framed(10)
+the runner's pass over three objects, the second one's entity without the component: nothing changed
+    (nothing)
+...level changes in all three
+    object 0 has something to run
+    Filled(-0.1)
+    object 2 has something to run
+    Filled(-0.1)
+...and the pass again
+    (nothing)
+...from the third on, with the first changed
+    next from 2: 3
+    next from 0: 0

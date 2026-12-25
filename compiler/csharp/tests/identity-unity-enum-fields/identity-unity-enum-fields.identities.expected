@@ -1,0 +1,21 @@
+{ "version": 1, "assembly": "Game",
+  "identities": [
+    { "name": "Crate", "class": "Crate", "file": "Crate.cs", "line": 7, "transform": false,
+      "fields": [
+        { "name": "locks", "key": "locks", "kind": "state", "serialized": true, "shape": 0, "default": "4" },
+        { "name": "waitFor", "key": "waitFor", "kind": "state", "serialized": true, "shape": 1, "default": "3" },
+        { "name": "frozenX", "key": "frozenX", "kind": "state", "serialized": true, "shape": 2 }
+      ],
+      "requires": [],
+      "methods": [{ "purr": "Crate_OnTick", "method": "OnTick", "kind": "simulate", "line": 13 }],
+      "commands": [] }
+  ],
+  "shapes": [
+    { "form": "number", "type": "int", "cs": "UnityEngine.RigidbodyConstraints2D" },
+    { "form": "number", "type": "int", "cs": "UnityEngine.TouchPhase" },
+    { "form": "number", "type": "int" }
+  ],
+  "enums": [],
+  "classes": [
+    { "name": "Game", "class": "Game", "file": "Game.cs", "line": 9, "methods": [{ "purr": "Game_Setup", "method": "Setup", "kind": "on", "line": 12 }], "commands": [] }
+  ] }

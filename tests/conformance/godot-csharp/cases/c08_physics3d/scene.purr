@@ -1,0 +1,105 @@
+// Baked 3D physics scene setup for C08_physics_3d (Godot C#).
+// Floor collides with layers 1 and 4 (mask = 5), NOT layer 2.
+component C08OverlapResult
+{
+    int overlapCount;
+    bool layer2Miss;
+    bool layer4Hit;
+}
+
+event(EarlySpawned) C08_SceneSetup(with Main)
+{
+    Spawn(C08OverlapResult { });
+
+    // Static floor: top surface at y = 0
+    Spawn(
+        Box3D.Body { type = Box3D.BodyType.Static, position = float3(0, -0.5, 0) },
+        Box3D.Box { size = float3(60, 1, 60) },
+        Box3D.CollisionFilter { category = 1, mask = 5 }
+    );
+
+    // Dynamic crate at (0, 3, 0) -> rests at y = 0.5
+    Spawn(
+        C08Crate { },
+        Box3D.Body { type = Box3D.BodyType.Dynamic, position = float3(0, 3, 0) },
+        Box3D.Box { size = float3(1, 1, 1) },
+        Box3D.CollisionFilter { category = 1, mask = 1 }
+    );
+
+    // Kinematic mover at (0, 1.5, -5)
+    Spawn(
+        C08Mover { },
+        Box3D.Body { type = Box3D.BodyType.Kinematic, position = float3(0, 1.5, -5) },
+        Box3D.Box { size = float3(1, 1, 1) },
+        Box3D.CollisionFilter { category = 1, mask = 1 }
+    );
+
+    // Compound body (Dumbbell) at (-3, 1.0, 0): lower 1x1x1 box + upper 0.6x0.6x0.6 Part box at +1.2 Y
+    var dumbbell = Spawn(
+        C08Dumbbell { },
+        Box3D.Body { type = Box3D.BodyType.Dynamic, position = float3(-3, 1.0, 0) },
+        Box3D.Box { size = float3(1, 1, 1) },
+        Box3D.CollisionFilter { category = 1, mask = 1 }
+    );
+    Spawn(
+        Box3D.Part { of = dumbbell },
+        Box3D.Box { size = float3(0.6, 0.6, 0.6), offset = float3(0, 1.2, 0) },
+        Box3D.CollisionFilter { category = 1, mask = 1 }
+    );
+
+    // Sensor zone at (-6, 3.0, 0) + Probe dropped from (-6, 5.5, 0) passing through it onto floor
+    Spawn(
+        C08Sensor { },
+        Box3D.Body { type = Box3D.BodyType.Static, position = float3(-6, 3.0, 0) },
+        Box3D.Sphere { radius = 1.5, sensor = true },
+        Box3D.CollisionFilter { category = 1, mask = 1 }
+    );
+    Spawn(
+        C08Probe { },
+        Box3D.Body { type = Box3D.BodyType.Dynamic, position = float3(-6, 5.5, 0) },
+        Box3D.Sphere { radius = 0.35, bounce = 0.3 },
+        Box3D.CollisionFilter { category = 1, mask = 1 }
+    );
+
+    // Pendulum anchor at (8, 6, 0) + bob at (10, 6, 0) joined by DistanceJoint length 2.0
+    var anchor = Spawn(
+        Box3D.Body { type = Box3D.BodyType.Static, position = float3(8, 6, 0) },
+        Box3D.Box { size = float3(0.4, 0.4, 0.4) },
+        Box3D.CollisionFilter { category = 16, mask = 0 }
+    );
+    var bob = Spawn(
+        C08Bob { },
+        Box3D.Body { type = Box3D.BodyType.Dynamic, position = float3(10, 6, 0), linearDamping = 0.3 },
+        Box3D.Sphere { radius = 0.4 },
+        Box3D.CollisionFilter { category = 16, mask = 0 }
+    );
+    Spawn(
+        Box3D.Joint { a = anchor, b = bob },
+        Box3D.DistanceJoint { length = 2.0 }
+    );
+
+    // Layer 2 Ghost (falls through floor) and Layer 4 Lander (lands on floor)
+    Spawn(
+        C08Ghost { },
+        Box3D.Body { type = Box3D.BodyType.Dynamic, position = float3(4, 2, 0) },
+        Box3D.Box { size = float3(1, 1, 1) },
+        Box3D.CollisionFilter { category = 2, mask = 2 }
+    );
+    Spawn(
+        C08Lander { },
+        Box3D.Body { type = Box3D.BodyType.Dynamic, position = float3(4, 2, 4) },
+        Box3D.Box { size = float3(1, 1, 1) },
+        Box3D.CollisionFilter { category = 4, mask = 1 }
+    );
+}
+
+[After(Box3D.PhysicsStages.Step)]
+system C08_OverlapAndLayerQueries(mut C08OverlapResult res, Box3D.Physics physics)
+{
+    physics.Overlap(Box3D.Sphere { radius = 2.0 }, float3(0, 0.5, 0), quaternion.identity, out var overlapped);
+    res.overlapCount = overlapped.count;
+    var hit2 = physics.Raycast(float3(4, 5, 4), float3(4, 0.1, 4), out _, Box3D.QueryFilter { mask = 2 });
+    res.layer2Miss = !hit2;
+    var hit4 = physics.Raycast(float3(4, 5, 4), float3(4, 0.1, 4), out _, Box3D.QueryFilter { mask = 4 });
+    res.layer4Hit = hit4;
+}

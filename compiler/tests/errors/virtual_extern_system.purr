@@ -1,0 +1,7 @@
+// expect: 'virtual' only works on a system, a view, a handler, a function or a method
+// expect: an extern system can't be replaced, only one written in Purr
+component Position { float value; }
+
+virtual extern system Move(mut Position position);
+
+scene Main { }

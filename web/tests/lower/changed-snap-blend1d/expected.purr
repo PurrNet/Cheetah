@@ -1,0 +1,86 @@
+// Written by @purrnet/vite from the game's simulated TypeScript. Don't edit it: it's written again
+// each time the TypeScript changes, and purr's errors in it are said at the TypeScript's lines.
+settings
+{
+    title = "changed-snap-blend1d";
+}
+
+scene Main { }
+
+component Forge
+{
+    [Position] float3 armTip;
+    float heat;
+    int transitions;
+}
+
+/// Forge's statics: one value of each for the match
+singleton ForgeStatics
+{
+    int alloyBonus;
+}
+
+component ForgeEntity { }
+
+event(EarlySpawned) Forge_start(with Main)
+{
+    Spawn(ForgeEntity, Forge { heat = 10.0 }, Transform { localPosition = float3(0, 0, 0) }, Animator.Animated { controller = Animator.Controller.K_ForgeAnim });
+}
+
+[Tick]
+system Forge_step(mut Forge purrSelf, mut Transform purrTransform, mut Animator.Animated anim)
+{
+    purrSelf.heat += 5.0;
+    if (purrSelf.heat > 50.0)
+    {
+        purrTransform.localPosition = float3(0.0, 0.0, 0.0);
+        Forge_cool(purrSelf, this);
+    }
+    Animator.SetValue(anim, Animator.ParameterOfHash(anim.controller, -1169889544), purrSelf.heat / 50.0);
+}
+
+void Forge_cool(mut Forge purrSelf, Entity<Forge> purrEntity)
+{
+    purrSelf.armTip = float3(0, 0, 0);
+    purrEntity.Snap();
+    purrSelf.heat = 0.0;
+}
+
+event(Changed<Forge.heat> purrChange) Forge_onHeatChanged(mut Forge purrSelf)
+{
+    float oldHeat = purrChange.old;
+    float newHeat = purrChange.value;
+    if (newHeat > oldHeat)
+    {
+        purrSelf.transitions += 1;
+    }
+}
+
+event(Changed<Forge.heat> purrChange) Forge_onHeatLatest(with Forge, mut ForgeStatics purrForgeStatics)
+{
+    float newHeat = purrChange.value;
+    if (newHeat == 0.0)
+    {
+        purrForgeStatics.alloyBonus += 1;
+    }
+}
+
+/// What the page hears for Forge.onHeatLocal
+[Embed]
+local event(verified Changed<Forge.heat> heard) PurrHeard_Forge_onHeatLocal(with Forge) { }
+
+event(Changed<ForgeStatics.alloyBonus> purrChange) Forge_onBonusChanged(query (with Forge) purrAllForge)
+{
+    int newBonus = purrChange.value;
+    if (newBonus > 0)
+    {
+        foreach (var purrRow1 in purrAllForge)
+        {
+            purrRow1.entity.Snap();
+        }
+    }
+}
+
+/// What the page hears for Forge.onBonusLocal
+[Embed]
+local event(Changed<ForgeStatics.alloyBonus> heard) PurrHeard_Forge_onBonusLocal() { }

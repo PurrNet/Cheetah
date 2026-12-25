@@ -1,0 +1,27 @@
+// What Unity's bake writes of the project's TurretBlueprint assets: a row each, in the order of their GUIDs, with
+// the values each asset has saved (a field it leaves out has the C# initializer's). Basic upgrades to Missile, which
+// upgrades to nothing.
+data TurretBlueprint Basic
+{
+    name = "Basic",
+    cost = 100,
+    prefab = Gun,
+    coverage = Coverage { range = 3.5, targets = 1 },
+    upgradeCosts = [20, 40],
+    stages = [Stage { shots = 2, delay = 0.5 }],
+    tags = ["cheap"],
+    upgrade = TurretBlueprint.Missile,
+    refund = 50
+}
+
+data TurretBlueprint Missile
+{
+    name = "Missile",
+    cost = 150,
+    prefab = Cannon,
+    tier = Tier.High,
+    coverage = Coverage { range = 8.0, targets = 2 },
+    upgradeCosts = [60],
+    stages = [Stage { shots = 1, delay = 1.0 }, Stage { shots = 3, delay = 0.25 }],
+    tags = ["air", "splash"]
+}

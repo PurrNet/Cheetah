@@ -1,0 +1,9 @@
+// expect: 'TryHalf' returns here without assigning its 'half'
+// expect: assign it on every path that returns, like 'half = default;'
+scene Main { }
+bool TryHalf(int value, out int half)
+{
+    if (value % 2 != 0) return false;
+    half = value / 2;
+    return true;
+}

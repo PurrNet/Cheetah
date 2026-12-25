@@ -1,0 +1,11 @@
+// expect: can't assign Entity to Entity<Health>
+component Enemy { int rank; }
+component Health { int value; }
+scene Main { }
+component Squad { Entity<Enemy> leader; Entity<Health> healer; }
+event(EarlySpawned) Setup(with Main) { Spawn(Enemy { rank = 1 }, Health { value = 2 }, Squad { }); }
+system Pick(mut Squad squad, with Enemy)
+{
+    squad.leader = this;
+    squad.healer = this;
+}

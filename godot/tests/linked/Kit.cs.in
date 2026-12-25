@@ -1,0 +1,24 @@
+using Godot;
+using PurrNet.Cheetah;
+
+// Test-only: a body that moves, with a Gun under it that holds it and that it holds, in rig.tscn and in kit.tscn, which
+// Maker's code makes, turned; that one has a Wheel too, and goes after 40 ticks.
+public partial class Kit : SimulatedRigidBody3D
+{
+    [Export] public Gun Weapon;
+    [Export] public bool Ends;
+    public int Load;
+    public int Ticks;
+    public float ShownSpeed;
+
+    [Simulate]
+    void Step()
+    {
+        Ticks++;
+        ShownSpeed = LinearVelocity.Length();
+        LinearVelocity = new Vector3(2, 0, 0);
+        Load = Weapon != null ? Weapon.Rounds : -1;
+        if (Ends && Ticks == 40)
+            QueueFree();
+    }
+}

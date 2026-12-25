@@ -1,0 +1,1095 @@
+{
+  "schemaVersion": 1,
+  "frontends": [
+    {
+      "id": "unity",
+      "name": "Unity",
+      "language": "C#",
+      "root": "unity",
+      "docsDir": "unity/dev.purrnet.cheetah/Documentation~",
+      "diagnosticPrefixes": ["PCS"],
+      "versionFiles": [
+        {
+          "path": "unity/dev.purrnet.cheetah/package.json",
+          "format": "json-version",
+          "label": "its Unity package"
+        }
+      ],
+      "purrJson": "unity/dev.purrnet.cheetah/Release~/purr.json",
+      "release": {
+        "enabled": true,
+        "repo": "PurrNet/Cheetah-Unity",
+        "secret": "UNITY_REPOSITORY_KEY",
+        "sourceDir": "unity/dev.purrnet.cheetah",
+        "targetDir": "."
+      },
+      "tests": {
+        "ctestLabels": ["unity"],
+        "ctestRegex": "^(purr_unity_|purr_cs_|identity-)",
+        "runners": ["unity/tests/run.mjs", "unity/tests/players.mjs"]
+      },
+      "features": {
+        "surface-spec": {
+          "status": "done",
+          "tests": ["compiler/csharp/tests"]
+        },
+        "embed-bridge": {
+          "status": "done",
+          "tests": ["unity/tests/run.mjs", "purr_unity_weaver"]
+        },
+        "input-devices": {
+          "status": "done",
+          "tests": ["unity/tests/run.mjs", "identity-input-note"]
+        },
+        "component-batches": { "status": "done", "tests": ["unity/Identities/Assets/Tests/Play/CrowdTests.cs"] },
+        "transform-sync": {
+          "status": "done",
+          "tests": ["unity/tests/run.mjs", "purr_docs_unity", "purrc_e2e_view_corrections_embed"]
+        },
+        "networking-purrlay": {
+          "status": "done",
+          "tests": ["unity/tests/guide.mjs", "unity/tests/transports", "unity/tests/consensus/runner.mjs"]
+        },
+        "purr-fetch": {
+          "status": "done",
+          "tests": ["unity/tests/install.mjs"]
+        },
+        "diagnostics-sourcemap": {
+          "status": "done",
+          "tests": ["purr_csharp_analyzer_fresh", "compiler/csharp/tests"]
+        },
+        "quiet-console": {
+          "status": "done",
+          "tests": ["unity/tests/run.mjs"]
+        },
+        "simulated-classes": {
+          "status": "done",
+          "tests": ["identity-note-examples", "identity-statics-note"]
+        },
+        "shared-purr": {
+          "status": "done",
+          "tests": ["compiler/csharp/tests/shared-library", "purr_cli_tests", "purr_cli_unity_once", "unity/tests/shared.mjs", "tests/conformance/shared/run.mjs"]
+        },
+        "types-math-random": {
+          "status": "done",
+          "tests": ["compiler/csharp/tests/unity-math", "compiler/csharp/tests/rolls"]
+        },
+        "tick-scheduling": {
+          "status": "done",
+          "tests": ["unity/tests/run.mjs"]
+        },
+        "match-result": {
+          "status": "done",
+          "tests": ["compiler/csharp/tests/match-result", "compiler/csharp/tests/match-result-errors", "purrc_e2e_match_result_over"]
+        },
+        "dev-console": {
+          "status": "done",
+          "tests": ["purr_platform_embed_view", "unity/tests/run.mjs"]
+        },
+        "commands-ownership": {
+          "status": "done",
+          "tests": ["unity/tests/run.mjs", "purr_unity_weaver"]
+        },
+        "events-local-verified": {
+          "status": "done",
+          "tests": ["unity/tests/run.mjs"]
+        },
+        "views-separation": {
+          "status": "done",
+          "tests": ["unity/tests/run.mjs", "compiler/csharp/tests"]
+        },
+        "view-calls": {
+          "status": "done",
+          "tests": ["compiler/csharp/tests", "unity/tests/run.mjs"]
+        },
+        "native-functions": {
+          "status": "done",
+          "tests": ["compiler/csharp/tests/native-functions", "purr_unity_weaver", "unity/Identities/Assets/Tests/Editor/NativeFunctionTests.cs"]
+        },
+        "workers": {
+          "status": "done",
+          "tests": ["compiler/csharp/tests", "purr_unity_weaver", "unity/tests/run.mjs"]
+        },
+        "entities-queries-refs": {
+          "status": "done",
+          "tests": ["compiler/csharp/tests/references", "unity/tests/run.mjs"]
+        },
+        "strings-collections": {
+          "status": "done",
+          "tests": ["identity-arrays-note", "unity/tests/run.mjs"]
+        },
+        "inheritance": {
+          "status": "done",
+          "tests": ["unity/tests/run.mjs"]
+        },
+        "coroutines-timers": {
+          "status": "done",
+          "tests": ["unity/tests/run.mjs"]
+        },
+        "scene-authoring": {
+          "status": "done",
+          "tests": ["unity/tests/run.mjs"]
+        },
+        "scene-loads": {"status": "done", "tests": ["identity-scene-loads", "purrc_e2e_scenes_join_again", "purr_cli_tests", "unity/tests/demo.mjs"]},
+        "physics-3d": {
+          "status": "done",
+          "tests": ["compiler/csharp/tests/unity-physics-coverage", "unity/Physics"]
+        },
+        "physics-2d": {
+          "status": "done",
+          "tests": ["compiler/csharp/tests/unity-physics2d-coverage", "unity/Physics2D"]
+        },
+        "character-controller": {
+          "status": "done",
+          "tests": ["unity/Physics"]
+        },
+        "wheel-colliders": {
+          "status": "done",
+          "tests": ["purr_box3d_wheels", "purrc_e2e_identity_wheels_run", "unity/Physics"]
+        },
+        "animator": {
+          "status": "done",
+          "tests": ["unity/tests/run.mjs"]
+        },
+        "geometry": {
+          "status": "done",
+          "tests": ["compiler/csharp/tests/geometry", "purr_geometry"]
+        },
+        "chunks": {
+          "status": "done",
+          "tests": ["compiler/csharp/tests/chunks", "purr_chunks"]
+        },
+        "behavior-trees": {
+          "status": "done",
+          "tests": ["compiler/csharp/tests/behavior-trees", "purr_behaviortrees"]
+        },
+        "state-machines": {
+          "status": "done",
+          "tests": ["compiler/csharp/tests/state-machines", "purrc_e2e_state_machines_run", "purr_statemachines"]
+        },
+        "editor-integration": {
+          "status": "done",
+          "tests": ["unity/tests/run.mjs", "unity/Porter"]
+        },
+        "player-export": {
+          "status": "done",
+          "tests": ["unity/tests/players.mjs"]
+        },
+        "hot-reload": {
+          "status": "done",
+          "tests": ["unity/tests/run.mjs", "unity/tests/transports.mjs"]
+        },
+        "time-travel-inspect": {
+          "status": "done",
+          "tests": ["unity/tests/run.mjs"]
+        },
+        "dedicated-server": {
+          "status": "done",
+          "tests": ["unity/tests/dedicated_server.mjs", "unity/tests/guide.mjs", "purr_unity_weaver", "purr_server_smoke"]
+        },
+        "authentication": {
+          "status": "done",
+          "tests": ["unity/tests/transports.mjs", "purr_csharp_authenticator", "purr_platform_gate"]
+        },
+        "desync-check": {
+          "status": "done",
+          "tests": ["purr_platform_embed_desync"]
+        },
+        "frame-perf-view-want": {
+          "status": "done",
+          "tests": ["unity/tests/run.mjs"]
+        },
+        "demos": {
+          "status": "done",
+          "tests": ["unity/Demo"]
+        },
+        "release-validate": {
+          "status": "done",
+          "tests": ["tools/release.mjs", ".github/workflows/release.yml", ".github/workflows/validate.yml"]
+        }
+      },
+      "conformance": {
+        "C01_lifecycle": { "status": "done", "tests": ["unity/tests/run.mjs", "identity-note-examples"] },
+        "C02_commands_ownership": { "status": "done", "tests": ["unity/tests/run.mjs", "purr_unity_weaver"] },
+        "C03_events_local_verified": { "status": "done", "tests": ["unity/tests/run.mjs"] },
+        "C04_refs_queries_inheritance": { "status": "done", "tests": ["unity/tests/run.mjs", "identity-arrays-note"] },
+        "C05_determinism_math": { "status": "done", "tests": ["compiler/csharp/tests/unity-math", "compiler/csharp/tests/rolls", "tests/conformance/c05/run_c05.mjs"] },
+        "C06_refusals_sourcemap": { "status": "done", "tests": ["compiler/csharp/tests/statements-errors", "unity/tests/run.mjs"] },
+        "C07_arena_multiplayer": { "status": "done", "tests": ["unity/Demo", "unity/tests/transports"] },
+        "C08_physics_3d": { "status": "done", "tests": ["unity/Physics"] },
+        "C09_physics_2d": { "status": "done", "tests": ["unity/Physics2D"] },
+        "C10_fetch_faults": { "status": "done", "tests": ["unity/Identities/Assets/Tests/Editor/ToolchainTests.cs", "unity/tests/install.mjs"] },
+        "C11_frame_perf": { "status": "done", "tests": ["unity/tests/run.mjs"] }
+      }
+    },
+    {
+      "id": "godot",
+      "name": "Godot",
+      "language": "GDScript",
+      "root": "godot",
+      "docsDir": "godot/addons/purr/docs",
+      "diagnosticPrefixes": ["PGD"],
+      "versionFiles": [
+        {
+          "path": "godot/addons/purr/plugin.cfg",
+          "format": "ini-version",
+          "label": "its Godot addon"
+        },
+        {
+          "path": "godot/addons/purrnet/plugin.cfg",
+          "format": "ini-version",
+          "label": "its Godot PurrNet Packages window"
+        }
+      ],
+      "purrJson": "godot/addons/purr/purr.json",
+      "nativeLibraries": {
+        "gdextension": "godot/addons/purr/purr.gdextension",
+        "binDir": "godot/addons/purr/bin"
+      },
+      "release": {
+        "enabled": true,
+        "repo": "PurrNet/Cheetah-Godot",
+        "secret": "GODOT_REPOSITORY_KEY",
+        "sourceDir": "godot/addons/purr",
+        "targetDir": "addons/purr",
+        "rootDir": "godot/release",
+        "sample": { "rootDir": "godot/Demo", "targetDir": "addons/purr" }
+      },
+      "tests": {
+        "ctestLabels": ["godot"],
+        "ctestRegex": "^purr_godot_",
+        "runners": ["godot/tests/run.cmake"]
+      },
+      "features": {
+        "surface-spec": {
+          "status": "done",
+          "tests": ["purr_godot_lower"]
+        },
+        "embed-bridge": {
+          "status": "done",
+          "tests": ["purr_godot_demo"]
+        },
+        "input-devices": {
+          "status": "done",
+          "tests": ["purr_godot_demo"]
+        },
+        "component-batches": { "status": "done", "tests": ["purr_godot_csharp_linked"] },
+        "transform-sync": {
+          "status": "done",
+          "tests": ["purr_godot_demo", "purr_godot_lower", "purr_docs_godot"]
+        },
+        "networking-purrlay": {
+          "status": "done",
+          "tests": ["purr_godot_demo", "purr_godot_demo2d", "purr_godot_consensus_rooms"]
+        },
+        "purr-fetch": {
+          "status": "done",
+          "tests": ["purr_godot_lower"]
+        },
+        "diagnostics-sourcemap": {
+          "status": "done",
+          "tests": ["purr_godot_lower", "purr_godot_panel"]
+        },
+        "quiet-console": {
+          "status": "done",
+          "tests": ["purr_godot_demo", "purr_godot_panel"]
+        },
+        "simulated-classes": {
+          "status": "done",
+          "tests": ["purr_godot_lower", "purr_godot_demo"]
+        },
+        "shared-purr": {
+          "status": "done",
+          "tests": ["godot/tests/shared_library.gd", "purr_godot_lower", "purr_godot_panel", "tests/conformance/shared/run.mjs"]
+        },
+        "types-math-random": {
+          "status": "done",
+          "tests": ["purr_godot_lower", "purr_godot_demo", "tests/conformance/c05/run_c05.mjs"]
+        },
+        "tick-scheduling": {
+          "status": "done",
+          "tests": ["purr_godot_lower", "purr_godot_demo"]
+        },
+        "match-result": {
+          "status": "done",
+          "tests": ["godot/tests/lower/match_result.gd", "purrc_e2e_match_result_over"]
+        },
+        "dev-console": {
+          "status": "done",
+          "tests": ["purr_platform_embed_view", "purr_godot_demo"]
+        },
+        "commands-ownership": {
+          "status": "done",
+          "tests": ["purr_godot_demo"]
+        },
+        "events-local-verified": {
+          "status": "done",
+          "tests": ["purr_godot_demo"]
+        },
+        "views-separation": {
+          "status": "done",
+          "tests": ["purr_godot_lower"]
+        },
+        "view-calls": {
+          "status": "done",
+          "tests": ["purr_godot_lower", "purr_godot_demo"]
+        },
+        "native-functions": {
+          "status": "done",
+          "tests": ["godot/tests/probe/native.gd", "purr_godot_demo"]
+        },
+        "workers": {
+          "status": "partial",
+          "tests": ["purr_godot_lower", "purr_godot_demo"],
+          "reason": "A worker takes no struct, since GDScript has none, and `_process` keeps its own flag while it waits."
+        },
+        "entities-queries-refs": {
+          "status": "done",
+          "tests": ["purr_godot_lower", "purr_godot_demo"]
+        },
+        "strings-collections": {
+          "status": "done",
+          "tests": ["purr_godot_lower", "purr_godot_demo"]
+        },
+        "inheritance": {
+          "status": "done",
+          "tests": ["purr_godot_lower", "purr_godot_demo", "purr_godot_physics"]
+        },
+        "coroutines-timers": {
+          "status": "done",
+          "tests": ["purr_godot_demo"]
+        },
+        "scene-authoring": {
+          "status": "done",
+          "tests": ["purr_godot_demo", "purr_godot_demo2d"]
+        },
+        "scene-loads": {"status": "partial", "tests": ["purr_godot_lower", "purr_godot_scenes"], "reason": "You can restart or replace the current scene and keep nodes across changes with `reparent(get_tree().root)`. Godot has one current scene. To load another part of a level alongside it, instantiate a PackedScene and free it when done."},
+        "physics-3d": {
+          "status": "done",
+          "tests": ["purr_godot_physics"]
+        },
+        "physics-2d": {
+          "status": "done",
+          "tests": ["purr_godot_physics2d", "purr_godot_demo2d"]
+        },
+        "character-controller": {
+          "status": "done",
+          "tests": ["purr_godot_demo2d", "purr_godot_physics2d", "purr_godot_lower"]
+        },
+        "wheel-colliders": {
+          "status": "done",
+          "tests": ["purr_godot_vehicles", "purr_godot_lower", "purr_vehicles"]
+        },
+        "animator": {
+          "status": "done",
+          "tests": ["purr_godot_lower", "purr_godot_animator", "purr_animator"],
+          "reason": "PurrAnimator node, CRC-32 parameter/state hashing, stage ordering, packages/animator lowering, the bake of a node's AnimationTree state machine, AnimationPlayer clips, Root Motion Track and Skeleton3D pose (purr_build_animator.gd), and bodies on a BoneAttachment3D are built."
+        },
+        "geometry": {
+          "status": "done",
+          "tests": ["purr_godot_lower", "purr_geometry"]
+        },
+        "chunks": {
+          "status": "done",
+          "tests": ["purr_godot_lower", "purr_chunks"]
+        },
+        "behavior-trees": {
+          "status": "done",
+          "tests": ["purr_godot_lower", "purr_behaviortrees"]
+        },
+        "state-machines": {
+          "status": "done",
+          "tests": ["purr_godot_lower", "purr_statemachines"]
+        },
+        "editor-integration": {
+          "status": "done",
+          "tests": ["purr_godot_panel", "purr_godot_demo2d"]
+        },
+        "player-export": {
+          "status": "done",
+          "tests": ["purr_godot_demo", "godot/tests/export_game.gd"]
+        },
+        "hot-reload": {
+          "status": "done",
+          "tests": ["purr_godot_demo", "purr_godot_demo2d", "purr_godot_lower"]
+        },
+        "time-travel-inspect": {
+          "status": "done",
+          "tests": ["purr_godot_demo2d", "godot/tests/demo2d/travel2d.gd"]
+        },
+        "dedicated-server": {
+          "status": "done",
+          "tests": ["purr_godot_demo2d", "godot/tests/demo2d/server2d.gd"]
+        },
+        "authentication": {
+          "status": "done",
+          "tests": ["purr_godot_auth", "purr_platform_gate"]
+        },
+        "desync-check": {
+          "status": "done",
+          "tests": ["purr_godot_demo2d", "godot/tests/demo2d/desync2d.gd"]
+        },
+        "frame-perf-view-want": {
+          "status": "done",
+          "tests": ["purr_godot_bench_tick"]
+        },
+        "demos": {
+          "status": "done",
+          "tests": ["purr_godot_demo", "purr_godot_demo2d"]
+        },
+        "release-validate": {
+          "status": "done",
+          "tests": ["tools/release.mjs", ".github/workflows/release.yml", ".github/workflows/validate.yml"]
+        }
+      },
+      "conformance": {
+        "C01_lifecycle": { "status": "done", "tests": ["purr_godot_demo"] },
+        "C02_commands_ownership": { "status": "done", "tests": ["purr_godot_demo"] },
+        "C03_events_local_verified": { "status": "done", "tests": ["purr_godot_demo"] },
+        "C04_refs_queries_inheritance": { "status": "done", "tests": ["purr_godot_lower", "purr_godot_demo", "purr_godot_physics"] },
+        "C05_determinism_math": { "status": "done", "tests": ["purr_godot_lower", "tests/conformance/c05/run_c05.mjs"] },
+        "C06_refusals_sourcemap": { "status": "done", "tests": ["purr_godot_lower", "purr_godot_panel"], "reason": "PGD0099 covers known assignments in static views, inline lambdas, _process, local handlers and named views. local_writes pins the script, line, column and remedy. The panel opens the assignment." },
+        "C07_arena_multiplayer": { "status": "done", "tests": ["purr_godot_demo"] },
+        "C08_physics_3d": { "status": "done", "tests": ["purr_godot_physics"] },
+        "C09_physics_2d": { "status": "done", "tests": ["purr_godot_physics2d", "purr_godot_demo2d"] },
+        "C10_fetch_faults": { "status": "done", "tests": ["purr_godot_fetch", "godot/tests/fetch.gd", "purr_get"] },
+        "C11_frame_perf": { "status": "done", "tests": ["purr_godot_bench_tick"] }
+      }
+    },
+    {
+      "id": "web",
+      "name": "Web (Three.js)",
+      "language": "TypeScript",
+      "root": "web",
+      "docsDir": "web/packages/cheetah/docs",
+      "diagnosticPrefixes": ["PTS", "PWB"],
+      "versionFiles": [
+        {
+          "path": "web/packages/cheetah/package.json",
+          "format": "json-version",
+          "label": "@purrnet/cheetah"
+        },
+        {
+          "path": "web/packages/three/package.json",
+          "format": "json-version",
+          "label": "@purrnet/three"
+        },
+        {
+          "path": "web/packages/three/package.json",
+          "format": "json-dep",
+          "dependency": "@purrnet/cheetah",
+          "label": "@purrnet/three's @purrnet/cheetah dependency"
+        },
+        {
+          "path": "web/packages/pixi/package.json",
+          "format": "json-version",
+          "label": "@purrnet/pixi"
+        },
+        {
+          "path": "web/packages/pixi/package.json",
+          "format": "json-dep",
+          "dependency": "@purrnet/cheetah",
+          "label": "@purrnet/pixi's @purrnet/cheetah dependency"
+        },
+        {
+          "path": "web/packages/phaser/package.json",
+          "format": "json-version",
+          "label": "@purrnet/phaser"
+        },
+        {
+          "path": "web/packages/phaser/package.json",
+          "format": "json-dep",
+          "dependency": "@purrnet/cheetah",
+          "label": "@purrnet/phaser's @purrnet/cheetah dependency"
+        },
+        {
+          "path": "web/packages/r3f/package.json",
+          "format": "json-version",
+          "label": "@purrnet/r3f"
+        },
+        {
+          "path": "web/packages/r3f/package.json",
+          "format": "json-dep",
+          "dependency": "@purrnet/cheetah",
+          "label": "@purrnet/r3f's @purrnet/cheetah dependency"
+        },
+        {
+          "path": "web/packages/r3f/package.json",
+          "format": "json-dep",
+          "dependency": "@purrnet/three",
+          "label": "@purrnet/r3f's @purrnet/three dependency"
+        },
+        {
+          "path": "web/packages/babylon/package.json",
+          "format": "json-version",
+          "label": "@purrnet/babylon"
+        },
+        {
+          "path": "web/packages/babylon/package.json",
+          "format": "json-dep",
+          "dependency": "@purrnet/cheetah",
+          "label": "@purrnet/babylon's @purrnet/cheetah dependency"
+        },
+        {
+          "path": "web/packages/vite/package.json",
+          "format": "json-version",
+          "label": "@purrnet/vite"
+        },
+        {
+          "path": "web/packages/ts-plugin/package.json",
+          "format": "json-version",
+          "label": "@purrnet/ts-plugin"
+        },
+        {
+          "path": "web/packages/ts-plugin/package.json",
+          "format": "json-dep",
+          "dependency": "@purrnet/vite",
+          "label": "@purrnet/ts-plugin's @purrnet/vite dependency"
+        },
+        {
+          "path": "web/packages/create-purr/package.json",
+          "format": "json-version",
+          "label": "create-purr"
+        }
+      ],
+      "purrJson": "web/packages/vite/purr.json",
+      "release": {
+        "enabled": true,
+        "repo": "PurrNet/Cheetah-Web",
+        "secret": "WEB_REPOSITORY_KEY",
+        "sourceDir": "web/packages",
+        "targetDir": "packages",
+        "rootDir": "web/release",
+        "gitignore": "node_modules/\n"
+      },
+      "tests": {
+        "ctestLabels": ["web"],
+        "ctestRegex": "^(purr_web_packages|purr_cli_embed_exports)$",
+        "runners": ["web/tests/run.mjs"]
+      },
+      "features": {
+        "surface-spec": {
+          "status": "done",
+          "tests": ["web/tests/lower.mjs"]
+        },
+        "embed-bridge": {
+          "status": "done",
+          "tests": ["web/tests/run.mjs", "purr_cli_embed_exports"]
+        },
+        "input-devices": {
+          "status": "done",
+          "tests": ["web/tests/run.mjs"]
+        },
+        "component-batches": { "status": "done", "tests": ["web/tests/view_want.mjs"] },
+        "transform-sync": {
+          "status": "done",
+          "tests": ["web/tests/run.mjs", "web/tests/lower.mjs", "purr_docs_web"]
+        },
+        "networking-purrlay": {
+          "status": "done",
+          "tests": ["web/tests/run.mjs", "web/tests/consensus.mjs"]
+        },
+        "purr-fetch": {
+          "status": "done",
+          "tests": ["web/tests/fetch.mjs"]
+        },
+        "diagnostics-sourcemap": {
+          "status": "done",
+          "tests": ["web/tests/lower.mjs", "web/tests/app.mjs", "web/tests/run.mjs"]
+        },
+        "quiet-console": {
+          "status": "done",
+          "tests": ["web/tests/app.mjs"]
+        },
+        "simulated-classes": {
+          "status": "done",
+          "tests": ["web/tests/lower.mjs", "web/tests/typescript.mjs"]
+        },
+        "shared-purr": {
+          "status": "done",
+          "tests": ["web/tests/shared.mjs", "web/tests/ts_service.mjs", "tests/conformance/shared/run.mjs"]
+        },
+        "types-math-random": {
+          "status": "done",
+          "tests": ["web/tests/lower.mjs", "web/tests/typescript.mjs"]
+        },
+        "tick-scheduling": {
+          "status": "done",
+          "tests": ["web/tests/lower.mjs"]
+        },
+        "match-result": {
+          "status": "done",
+          "tests": ["web/tests/lower/match-result", "purrc_e2e_match_result_over"]
+        },
+        "dev-console": {
+          "status": "done",
+          "tests": ["purr_platform_embed_view", "web/tests/typescript.mjs"]
+        },
+        "commands-ownership": {
+          "status": "done",
+          "tests": ["web/tests/typescript.mjs", "web/tests/run.mjs"]
+        },
+        "events-local-verified": {
+          "status": "done",
+          "tests": ["web/tests/typescript.mjs"]
+        },
+        "views-separation": {
+          "status": "done",
+          "tests": ["web/tests/lower.mjs", "web/tests/typescript.mjs"]
+        },
+        "view-calls": {
+          "status": "done",
+          "tests": ["web/tests/lower.mjs", "web/tests/typescript.mjs"]
+        },
+        "native-functions": {
+          "status": "done",
+          "tests": ["web/tests/typescript.mjs"]
+        },
+        "workers": {
+          "status": "done",
+          "tests": ["web/tests/lower.mjs", "web/tests/workers.mjs", "web/tests/typescript.mjs"]
+        },
+        "entities-queries-refs": {
+          "status": "done",
+          "tests": ["web/tests/lower.mjs", "web/tests/typescript.mjs"]
+        },
+        "strings-collections": {
+          "status": "done",
+          "tests": ["web/tests/lower.mjs", "web/tests/typescript.mjs"]
+        },
+        "inheritance": {
+          "status": "done",
+          "tests": ["web/tests/lower.mjs", "web/tests/typescript.mjs"]
+        },
+        "coroutines-timers": {
+          "status": "done",
+          "tests": ["web/tests/typescript.mjs", "web/tests/lower.mjs"]
+        },
+        "scene-authoring": {
+          "status": "n/a",
+          "reason": "There is no editor for the web: games spawn entities in code and read glTF only for simulation meshes."
+        },
+        "scene-loads": {"status": "n/a", "reason": "A game made in code loads its scenes with the match's own Scene.Load, Scene.Switch and Scene.Unload."},
+        "physics-3d": {
+          "status": "done",
+          "tests": ["web/tests/physics3d.mjs"]
+        },
+        "physics-2d": {
+          "status": "done",
+          "tests": ["web/tests/physics2d.mjs"]
+        },
+        "character-controller": {
+          "status": "done",
+          "tests": ["web/tests/lower.mjs"]
+        },
+        "wheel-colliders": {
+          "status": "done",
+          "tests": ["web/tests/lower.mjs", "web/tests/wheels.mjs", "web/tests/wheel_meshes.mjs", "purr_box3d_wheels"]
+        },
+        "animator": {
+          "status": "done",
+          "tests": ["web/tests/lower.mjs", "web/tests/animator_clips.mjs", "web/tests/animator.mjs", "purr_animator"],
+          "reason": "PurrAnimator entity slot, CRC-32 parameter/state hashing, stage ordering, packages/animator lowering, root motion of a rig's first bone, and the shown bone pose applied to a SkinnedMesh's bones by name (@purrnet/three) are built. Shapes on bones are not: a Three.js bone is no entity."
+        },
+        "geometry": {
+          "status": "done",
+          "tests": ["web/tests/lower.mjs", "purr_geometry"]
+        },
+        "chunks": {
+          "status": "done",
+          "tests": ["web/tests/lower.mjs", "purr_chunks"]
+        },
+        "behavior-trees": {
+          "status": "done",
+          "tests": ["web/tests/lower.mjs", "purr_behaviortrees"]
+        },
+        "state-machines": {
+          "status": "done",
+          "tests": ["web/tests/lower.mjs", "purr_statemachines"]
+        },
+        "editor-integration": {
+          "status": "done",
+          "tests": ["web/tests/app.mjs", "web/tests/ts_plugin.mjs"]
+        },
+        "player-export": {
+          "status": "done",
+          "tests": ["web/tests/app.mjs", "web/tests/typescript.mjs"]
+        },
+        "hot-reload": {
+          "status": "done",
+          "tests": ["web/tests/hot_reload.mjs", "web/tests/shared_play.mjs", "purr_cli_embed_exports"]
+        },
+        "time-travel-inspect": {
+          "status": "done",
+          "tests": ["web/tests/time_travel.mjs", "purr_cli_embed_exports"]
+        },
+        "dedicated-server": {
+          "status": "done",
+          "tests": ["web/tests/dedicated_server.mjs"]
+        },
+        "authentication": {
+          "status": "done",
+          "tests": ["web/tests/auth.mjs", "purr_platform_gate"]
+        },
+        "desync-check": {
+          "status": "done",
+          "tests": ["purr_platform_embed_desync", "web/tests/run.mjs"]
+        },
+        "frame-perf-view-want": {
+          "status": "done",
+          "tests": ["web/tests/view_want.mjs", "web/tests/bench.mjs"]
+        },
+        "demos": {
+          "status": "done",
+          "tests": ["web/tests/app.mjs", "web/tests/app_renderers.mjs", "web/tests/lower.mjs", "web/tests/arena_demo_check.mjs", "web/tests/pixi.mjs"],
+          "reason": "create-purr's 3D (Three.js, React Three Fiber, Babylon.js) and 2D (PixiJS, Phaser) starters, the playable Three.js 3D Arena demo (web/demos/arena) and the 2D PixiJS demo (web/demos/pixi) are built."
+        },
+        "release-validate": {
+          "status": "done",
+          "tests": ["tools/release.mjs", ".github/workflows/release.yml", ".github/workflows/validate.yml"]
+        }
+      },
+      "conformance": {
+        "C01_lifecycle": { "status": "done", "tests": ["web/tests/typescript.mjs", "web/tests/run.mjs"] },
+        "C02_commands_ownership": { "status": "done", "tests": ["web/tests/typescript.mjs", "web/tests/run.mjs"] },
+        "C03_events_local_verified": { "status": "done", "tests": ["web/tests/typescript.mjs"] },
+        "C04_refs_queries_inheritance": { "status": "done", "tests": ["web/tests/lower.mjs", "web/tests/typescript.mjs"] },
+        "C05_determinism_math": { "status": "done", "tests": ["web/tests/typescript.mjs", "tests/conformance/c05/run_c05.mjs"] },
+        "C06_refusals_sourcemap": { "status": "done", "tests": ["web/tests/lower.mjs", "web/tests/app.mjs", "web/tests/run.mjs"] },
+        "C07_arena_multiplayer": { "status": "done", "tests": ["web/tests/arena.mjs", "web/tests/lower.mjs"] },
+        "C08_physics_3d": { "status": "done", "tests": ["web/tests/physics3d.mjs"] },
+        "C09_physics_2d": { "status": "done", "tests": ["web/tests/physics2d.mjs"] },
+        "C10_fetch_faults": { "status": "done", "tests": ["web/tests/fetch.mjs", "purr_fetch_conformance"] },
+        "C11_frame_perf": { "status": "done", "tests": ["web/tests/bench.mjs"] }
+      }
+    },
+    {
+      "id": "godot-csharp",
+      "name": "Godot C#",
+      "language": "C#",
+      "root": "godot",
+      "docsDir": "godot/addons/purr/csharp/docs",
+      "diagnosticPrefixes": ["PGC"],
+      "release": {
+        "enabled": false,
+        "reason": "Its addon ships inside godot/addons/purr with the Godot addon release; purr-cs, which lowers its C#, ships in every purr archive (toolchainFiles)."
+      },
+      "toolchainFiles": ["bin/purr-cs.dll", "bin/purr-cs-any/purr-cs.dll"],
+      "tests": {
+        "ctestLabels": ["godot-csharp"],
+        "ctestRegex": "^(purr_godot_csharp_|purr_docs_godot_csharp)",
+        "runners": ["compiler/csharp/tests-godot", "tests/conformance/godot-csharp/run_godot_csharp.mjs"]
+      },
+      "features": {
+        "surface-spec": {
+          "status": "done",
+          "tests": ["purr_godot_csharp_lower"],
+          "reason": "A few Godot-specific differences from Unity's C# may still change."
+        },
+        "embed-bridge": {
+          "status": "done",
+          "tests": ["purr_godot_csharp_live", "purr_godot_csharp_demo"]
+        },
+        "input-devices": {
+          "status": "done",
+          "tests": ["purr_godot_csharp_live", "purr_godot_csharp_demo", "purr_godot_csharp_lower"]
+        },
+        "component-batches": { "status": "done", "tests": ["purr_godot_csharp_linked"] },
+        "transform-sync": {
+          "status": "done",
+          "tests": ["purr_godot_csharp_live", "purr_godot_csharp_lower", "purr_docs_godot_csharp"]
+        },
+        "networking-purrlay": {
+          "status": "done",
+          "tests": ["purr_godot_csharp_live", "purr_godot_csharp_demo"]
+        },
+        "purr-fetch": {
+          "status": "done",
+          "tests": ["purr_godot_lower"]
+        },
+        "diagnostics-sourcemap": {
+          "status": "done",
+          "tests": ["purr_godot_csharp_lower", "purr_csharp_analyzer_fresh"]
+        },
+        "quiet-console": {
+          "status": "done",
+          "tests": ["purr_godot_csharp_lower"]
+        },
+        "simulated-classes": {
+          "status": "done",
+          "tests": ["purr_godot_csharp_lower", "purr_godot_csharp_demo"]
+        },
+        "shared-purr": {
+          "status": "done",
+          "tests": ["godot/tests/shared_library.gd", "compiler/csharp/tests/shared-library", "purr_godot_csharp_panel", "tests/conformance/shared/run.mjs"]
+        },
+        "types-math-random": {
+          "status": "done",
+          "tests": ["purr_godot_csharp_lower", "tests/conformance/c05/run_c05.mjs"]
+        },
+        "tick-scheduling": {
+          "status": "done",
+          "tests": ["purr_godot_csharp_lower"]
+        },
+        "match-result": {
+          "status": "done",
+          "tests": ["compiler/csharp/tests-godot/match-result", "purrc_e2e_match_result_over"]
+        },
+        "dev-console": {
+          "status": "done",
+          "tests": ["purr_platform_embed_view", "purr_godot_csharp_lower", "purr_godot_csharp_demo"]
+        },
+        "commands-ownership": {
+          "status": "done",
+          "tests": ["purr_godot_csharp_lower", "purr_godot_csharp_demo"]
+        },
+        "events-local-verified": {
+          "status": "done",
+          "tests": ["purr_godot_csharp_lower", "purr_docs_godot_csharp"]
+        },
+        "views-separation": {
+          "status": "done",
+          "tests": ["purr_godot_csharp_lower", "purr_docs_godot_csharp"]
+        },
+        "view-calls": {
+          "status": "done",
+          "tests": ["purr_godot_csharp_lower", "purr_docs_godot_csharp"]
+        },
+        "native-functions": {
+          "status": "done",
+          "tests": ["compiler/csharp/tests-godot/native-functions", "purr_godot_csharp_demo"]
+        },
+        "workers": {
+          "status": "done",
+          "tests": ["purr_godot_csharp_lower", "purr_docs_godot_csharp", "godot/tests/csharp/worker.gd"]
+        },
+        "entities-queries-refs": {
+          "status": "done",
+          "tests": ["purr_godot_csharp_lower", "purr_godot_csharp_demo"]
+        },
+        "strings-collections": {
+          "status": "done",
+          "tests": ["purr_godot_csharp_lower"]
+        },
+        "inheritance": {
+          "status": "done",
+          "tests": ["purr_godot_csharp_lower"]
+        },
+        "coroutines-timers": {
+          "status": "done",
+          "tests": ["purr_godot_csharp_lower", "purr_godot_csharp_demo"]
+        },
+        "scene-authoring": {
+          "status": "done",
+          "tests": ["purr_godot_csharp_demo", "purr_godot_csharp_live", "purr_godot_csharp_linked"],
+          "reason": "The main .tscn's simulated nodes, bodies, scenery and joints, the PackedScenes code instantiates, [Export] values, nodes in fields and child SimulatedComponent nodes (their component on the parent's entity, in the main scene and in a PackedScene) are baked, and played in Godot 4.7.2 .NET by purr_godot_csharp_live and purr_godot_csharp_linked, which Validate runs (-L godot)."
+        },
+        "scene-loads": {"status": "partial", "tests": ["purr_godot_csharp_lower", "purr_godot_lower"], "reason": "You can restart or replace the current scene and keep nodes across changes with `Reparent(GetTree().Root)`. Godot has one current scene. To load another part of a level alongside it, instantiate a PackedScene and free it when done."},
+        "physics-3d": {
+          "status": "done",
+          "tests": ["purr_godot_csharp_lower", "purr_godot_csharp_demo"]
+        },
+        "physics-2d": {
+          "status": "done",
+          "tests": ["purr_godot_csharp_lower"]
+        },
+        "character-controller": {
+          "status": "done",
+          "tests": ["purr_godot_csharp_lower"]
+        },
+        "wheel-colliders": {
+          "status": "done",
+          "tests": ["purr_godot_csharp_vehicles", "purr_godot_csharp_lower", "purr_vehicles"]
+        },
+        "animator": {
+          "status": "done",
+          "tests": ["purr_godot_csharp_lower", "purr_godot_csharp_animator", "purr_animator"],
+          "reason": "PurrAnimator node API (parameter & GetNode<PurrAnimator>), stage ordering, packages/animator lowering, and the bake of a node's AnimationTree state machine, AnimationPlayer clips, Root Motion Track, Skeleton3D pose and bodies on a BoneAttachment3D (purr_build_animator.gd, shared with GDScript) are built."
+        },
+        "geometry": {
+          "status": "done",
+          "tests": ["purr_godot_csharp_lower", "purr_geometry"]
+        },
+        "chunks": {
+          "status": "done",
+          "tests": ["purr_godot_csharp_lower", "purr_chunks"]
+        },
+        "behavior-trees": {
+          "status": "done",
+          "tests": ["purr_godot_csharp_lower", "purr_behaviortrees"]
+        },
+        "state-machines": {
+          "status": "done",
+          "tests": ["purr_godot_csharp_lower", "purr_statemachines"]
+        },
+        "editor-integration": {
+          "status": "done",
+          "tests": ["purr_godot_csharp_panel", "purr_csharp_analyzer_fresh"]
+        },
+        "player-export": {
+          "status": "done",
+          "tests": ["purr_godot_csharp_live"]
+        },
+        "hot-reload": {
+          "status": "done",
+          "tests": ["purr_godot_csharp_live"]
+        },
+        "time-travel-inspect": {
+          "status": "done",
+          "tests": ["purr_godot_csharp_live", "purr_godot_csharp_demo"]
+        },
+        "dedicated-server": {
+          "status": "done",
+          "tests": ["purr_godot_csharp_live", "purr_godot_csharp_demo"]
+        },
+        "authentication": {
+          "status": "done",
+          "tests": ["purr_godot_csharp_auth", "purr_csharp_authenticator"]
+        },
+        "desync-check": {
+          "status": "done",
+          "tests": ["purr_godot_csharp_live", "purr_platform_embed_desync"]
+        },
+        "frame-perf-view-want": {
+          "status": "done",
+          "tests": ["purr_godot_csharp_live", "purr_godot_csharp_conformance"]
+        },
+        "demos": {
+          "status": "done",
+          "tests": ["purr_godot_csharp_live", "purr_godot_csharp_demo"]
+        },
+        "release-validate": {
+          "status": "done",
+          "tests": ["purr_godot_csharp_live", "purr_godot_csharp_panel", ".github/workflows/validate.yml"]
+        }
+      },
+      "conformance": {
+        "C01_lifecycle": { "status": "done", "tests": ["purr_godot_csharp_conformance", "purr_godot_csharp_lower"] },
+        "C02_commands_ownership": { "status": "done", "tests": ["purr_godot_csharp_conformance", "purr_godot_csharp_lower"] },
+        "C03_events_local_verified": { "status": "done", "tests": ["purr_godot_csharp_conformance", "purr_godot_csharp_lower", "purr_docs_godot_csharp"] },
+        "C04_refs_queries_inheritance": { "status": "done", "tests": ["purr_godot_csharp_conformance", "purr_godot_csharp_lower"] },
+        "C05_determinism_math": { "status": "done", "tests": ["tests/conformance/c05/run_c05.mjs", "purr_godot_csharp_lower"] },
+        "C06_refusals_sourcemap": { "status": "done", "tests": ["purr_godot_csharp_lower"] },
+        "C07_arena_multiplayer": { "status": "done", "tests": ["purr_godot_csharp_conformance", "purr_godot_csharp_demo"] },
+        "C08_physics_3d": { "status": "done", "tests": ["purr_godot_csharp_conformance", "purr_godot_csharp_lower"] },
+        "C09_physics_2d": { "status": "done", "tests": ["purr_godot_csharp_conformance", "purr_godot_csharp_lower"] },
+        "C10_fetch_faults": { "status": "done", "tests": ["purr_godot_fetch", "purr_get"] },
+        "C11_frame_perf": { "status": "done", "tests": ["purr_godot_csharp_conformance"] }
+      }
+    },
+    {
+      "id": "unreal",
+      "name": "Unreal",
+      "language": "C++",
+      "root": "unreal",
+      "docsDir": "unreal/Purr/Docs",
+      "diagnosticPrefixes": ["PUE"],
+      "versionFiles": [
+        { "path": "unreal/Purr/Purr.uplugin", "format": "json-version", "key": "VersionName", "label": "its Unreal plugin" },
+        { "path": "unreal/PurrNet/PurrNet.uplugin", "format": "json-version", "key": "VersionName", "label": "its Unreal PurrNet Packages window" }
+      ],
+      "purrJson": "unreal/Purr/purr.json",
+      "nativeLibraries": {
+        "files": {
+          "purr_unreal.dll": "unreal/Purr/Native/Win64/purr_unreal.dll",
+          "libpurr_unreal.dylib": "unreal/Purr/Native/Mac/libpurr_unreal.dylib",
+          "libpurr_unreal.so": "unreal/Purr/Native/Linux/libpurr_unreal.so"
+        },
+        "copies": { "unreal/native/purr_unreal.h": "unreal/Purr/Native/Include/purr_unreal.h" }
+      },
+      "release": {
+        "enabled": true,
+        "repo": "PurrNet/Cheetah-Unreal",
+        "secret": "UNREAL_REPOSITORY_KEY",
+        "sourceDir": "unreal/Purr",
+        "targetDir": ".",
+        "sample": { "rootDir": "unreal/Demo", "targetDir": "Plugins/Purr" },
+        "gitignore": "Binaries/\nDerivedDataCache/\nIntermediate/\nSaved/\n.vs/\n.idea/\n*.sln\n*.slnx\n"
+      },
+      "tests": {
+        "ctestLabels": ["unreal"],
+        "ctestRegex": "^purr_unreal_",
+        "runners": ["compiler/unreal/tests/run.mjs", "unreal/native/tests/bridge.cmake", "unreal/tests/run.mjs", "unreal/tests/demo.mjs", "unreal/tests/package.mjs"]
+      },
+      "features": {
+        "surface-spec": {
+          "status": "done",
+          "tests": ["purr_unreal_lower"],
+          "reason": "All of it is built."
+        },
+        "embed-bridge": { "status": "done", "tests": ["purr_unreal_lower", "purr_unreal_bridge", "purr_unreal_editor"], "reason": "A built match runs in Unreal 5.8 on Windows and Linux; its tick rate, players, host migration and rewind are Project Settings." },
+        "input-devices": { "status": "done", "tests": ["purr_unreal_lower", "purr_unreal_bridge", "purr_unreal_editor"], "reason": "Keyboard, mouse, gamepad, touch and UInputAction assets reach the match, and the player's camera, pointer and screen. Typed text goes to a view written in Purr alone, which no Unreal project has, and only on Windows." },
+        "component-batches": { "status": "done", "tests": ["purr_unreal_bridge", "purr_unreal_editor"], "reason": "A field of every Actor of a class in one call: Match::CopyTo and its callback in C++, and the Copy Match Field node in a Blueprint." },
+        "transform-sync": { "status": "done", "tests": ["purr_unreal_lower", "purr_unreal_editor"] },
+        "networking-purrlay": { "status": "done", "tests": ["purr_unreal_rooms", "purr_unreal_editor"], "reason": "Open, join and leave through PurrLay with the project key work, joining by address, and Consensus rooms with builds registered by the editor and by packaging (run in Unreal on Linux). The machine that hosts kicks, bans and ends the match. A match over Unreal's own networking or Steam isn't built." },
+        "purr-fetch": { "status": "done", "tests": ["purr_unreal_editor"], "reason": "The plugin fetches its version of purr, Play waits for it, and a purr the developer names is held to that version." },
+        "diagnostics-sourcemap": { "status": "done", "tests": ["purr_unreal_lower", "purr_unreal_editor"], "reason": "PUE errors and purrc's own are said at the C++ line in the Output Log, and on the node in a graph." },
+        "quiet-console": { "status": "done", "tests": ["purr_unreal_editor"], "reason": "The Output Log has purr's errors and warnings, and a game's own log; purr_unreal_editor fails on any other line." },
+        "simulated-classes": { "status": "done", "tests": ["purr_unreal_lower", "purr_unreal_editor"], "reason": "C++ classes, components and Blueprints, with their fields and simulated graphs, run on Play, hear and say USTRUCT events, and have commands; the project's own functions, and a graph's macros, collapsed graphs and function libraries, are theirs too." },
+        "shared-purr": { "status": "done", "tests": ["purr_unreal_lower", "purr_unreal_editor", "tests/conformance/shared/run.mjs"], "reason": "A project's .purr files and packages are C++ headers and Blueprint nodes, written as they are saved and before each build." },
+        "types-math-random": { "status": "done", "tests": ["purr_unreal_lower"], "reason": "Numbers, vectors, rotations, enums, structs, maps, sets, the match's random and its clocks lower." },
+        "tick-scheduling": { "status": "done", "tests": ["purr_unreal_lower"], "reason": "SIMULATE with After and Before lowers, by a method or the stages (Stages::Tick, Stages::Physics)." },
+        "match-result": {
+          "status": "done",
+          "tests": ["compiler/unreal/tests/result", "purr_unreal_bridge", "unreal/tests/run.mjs"]
+        },
+        "dev-console": {
+          "status": "done",
+          "tests": ["purr_platform_embed_view", "purr_unreal_bridge", "purr_unreal_lower", "purr_unreal_editor"]
+        },
+        "commands-ownership": { "status": "done", "tests": ["purr_unreal_lower", "purr_unreal_editor"], "reason": "Commands run, and SendCommand sends one from Unreal code, and a direct call from Tick is an error. A Blueprint's Custom Event is one by its Match Command node, and calling either sends it." },
+        "events-local-verified": { "status": "done", "tests": ["purr_unreal_lower", "purr_unreal_editor"], "reason": "ON runs in the match, and Local and Verified handlers in Unreal; ON_CHANGED does the same for a field that changed; Blueprint has a node for each. There is no View lambda, as C++ can't run one." },
+        "views-separation": { "status": "done", "tests": ["purr_unreal_lower", "purr_unreal_editor", "purr_docs_unreal"], "reason": "Tick, Local handlers and VIEW_CALL show the match, in C++ and in a Blueprint's own events, and one that would change it, or open a level on its own, is PUE0006 or an error on the node." },
+        "view-calls": { "status": "done", "tests": ["purr_unreal_lower", "purr_unreal_editor"], "reason": "VIEW_CALL() in C++, and the Match View Call node after a Blueprint's Custom Event, are played by the plugin in Unreal 5.8." },
+        "native-functions": {
+          "status": "n/a",
+          "reason": "The TArrayView<float> function is ordinary C++ compiled by Unreal and needs no frontend binding.",
+          "tests": ["unreal/tests/PurrTest/Source/PurrTest/PurrBridgeCommandlet.cpp"]
+        },
+        "workers": {
+          "status": "n/a",
+          "reason": "Unreal compiles ordinary C++ and runs Async(EAsyncExecution::ThreadPool, ...) with moved inputs.",
+          "tests": ["unreal/tests/PurrTest/Source/PurrTest/PurrBridgeCommandlet.cpp"]
+        },
+        "entities-queries-refs": { "status": "done", "tests": ["purr_unreal_lower"], "reason": "Spawn, Destroy, pointers, FindAll and calls on another Actor lower, and a TSubclassOf spawns a class or a Blueprint." },
+        "strings-collections": { "status": "done", "tests": ["purr_unreal_lower", "purr_unreal_bridge", "purr_unreal_editor"], "reason": "FString, TArray, TMap and TSet lower with their common methods, start as Details have them and are shown on the Actor; a Blueprint graph has arrays, maps and sets by their nodes, and a function's local ones that start with numbers, text or enums; a command takes a TArray of USTRUCTs." },
+        "inheritance": { "status": "done", "tests": ["purr_unreal_lower", "purr_unreal_editor"], "reason": "Bases' fields, virtual methods, Super and pure ones are in, and a Blueprint overrides a C++ BlueprintNativeEvent, its Parent node too." },
+        "coroutines-timers": { "status": "done", "tests": ["purr_unreal_lower", "purr_unreal_editor"], "reason": "Methods that wait by co_await are in, their tasks kept, stopped and waited for, a Blueprint graph's Delays and Timelines, and FTimerManager's timers and life spans in C++ and Blueprint." },
+        "scene-authoring": { "status": "done", "tests": ["purr_unreal_editor", "purr_unreal_package"], "reason": "A level's simulated Actors start the match on Play. Spawned classes and Blueprints use their Details, and data assets, Data Tables and curves are read-only data. A package can contain several levels, each built as a separate match." },
+        "scene-loads": {"status": "done", "tests": ["purr_unreal_lower", "purr_unreal_editor"], "reason": "UGameplayStatics::OpenLevel in simulated C++ switches the match's level, every machine's Unreal follows it and the match goes on. Match::Keep keeps an Actor across the change, LoadStreamLevel and UnloadStreamLevel stream one beside it, code reads which the match is in, and Blueprint has the nodes of each. A level a menu opens starts its own match, in the room the menu asked for or joined."},
+        "physics-3d": { "status": "done", "tests": ["purr_unreal_lower", "purr_unreal_editor", "purr_box3d_drives"], "reason": "Bodies, simple collision with its channels, which code changes as the match runs, scenery, Landscapes with their holes, Physics Constraints with their motors, those of a level, of a class that code spawns and those code holds, drives and breaks, touches, and line, sphere, box and capsule traces by channel or kind of object and overlaps, of the match as a player saw it too. A constraint's soft limits are held as hard ones." },
+        "physics-2d": { "status": "todo", "reason": "Box2D isn't there. A 2D game is Unreal's own: its 3D bodies held in a plane, by Project Settings > Physics > Default Degrees of Freedom or a Purr Body's Plane, on Paper2D sprites' collision." },
+        "character-controller": { "status": "done", "tests": ["purr_box3d_units", "purr_unreal_lower", "purr_unreal_editor"] },
+        "wheel-colliders": { "status": "done", "tests": ["purr_unreal_lower", "purr_box3d_wheels", "purr_unreal_editor"], "reason": "UPurrWheelComponent, in C++ and Blueprint. Its cars are played by value without the editor, and the same C++ and a Blueprint's car drive in Unreal 5.8." },
+        "animator": { "status": "done", "tests": ["purr_unreal_lower", "purr_animator", "purr_unreal_editor"], "reason": "UPurrAnimatorComponent plays its Actor's Animation Blueprint in the match, read by the editor and held to Unreal's own poses, in C++ and Blueprint." },
+        "geometry": { "status": "done", "tests": ["purr_unreal_lower", "purr_geometry", "purr_unreal_editor"], "reason": "FMatchMesh is made, stood on and drawn, and FMatchNavMesh finds paths over it, in C++ and Blueprint." },
+        "chunks": { "status": "done", "tests": ["purr_unreal_lower", "purr_chunks", "purr_unreal_editor", "purr_unreal_demo"], "reason": "Chunks, their events and the Purr Chunk Viewer, in C++ and Blueprint, with what is in each shown to the players near it alone." },
+        "behavior-trees": { "status": "done", "tests": ["purr_unreal_lower", "purr_behaviortrees", "purr_unreal_editor"], "reason": "TBehaviorTree in simulated C++, with every node of the package." },
+        "state-machines": { "status": "done", "tests": ["purr_unreal_lower", "purr_unreal_editor", "purr_statemachines"], "reason": "TStateMachine in simulated C++ and the State Machine node in Blueprint." },
+        "editor-integration": { "status": "done", "tests": ["purr_unreal_editor", "purr_unreal_bridge"], "reason": "Play builds and runs the match, the PurrNet Packages window installs the plugin, the Match, Profiler and Schedule windows say what a match does, the Outliner and the Details what it takes of an Actor, Make Simulated gives one a body, and New C++ Class writes a simulated class." },
+        "player-export": { "status": "partial", "tests": ["purr_unreal_package"], "reason": "Windows and Linux packages with a match for each level; Mac is written for and not run; no Android, iOS or consoles." },
+        "hot-reload": { "status": "done", "tests": ["purr_unreal_editor", "purr_unreal_shared_play"] },
+        "time-travel-inspect": { "status": "done", "tests": ["purr_unreal_bridge", "purr_unreal_editor"], "reason": "The Time Travel window pauses, steps, goes back, records and replays, Details changes the match with a body's and a wheel's settings and greys what can't be, and SaveCheckpoint and LoadCheckpoint save it." },
+        "dedicated-server": { "status": "done", "tests": ["purr_unreal_editor", "purr_unreal_package"] },
+        "authentication": { "status": "done", "tests": ["purr_unreal_editor", "purr_platform_gate", "purr_unreal_package"] },
+        "desync-check": { "status": "done", "tests": ["purr_unreal_bridge", "purr_unreal_editor"], "reason": "A setting and SetDesyncCheck, as the other engines have." },
+        "frame-perf-view-want": { "status": "done", "tests": ["purr_unreal_shown", "purr_unreal_crowd", "purr_platform_embed"] },
+        "demos": { "status": "done", "tests": ["purr_unreal_demo"], "reason": "Cheetah-Unreal ships the C++ arena with the plugins, played by two in the test. There is no Blueprint version of it." },
+        "release-validate": { "status": "done", "tests": ["tools/frontends.test.mjs", "purr_unreal_lower", "purr_unreal_bridge", "purr_unreal_editor", "purr_unreal_demo", "purr_unreal_package"], "reason": "Releases publish both plugins with the arena. Validate runs the compiler and bridge on Windows by default. The opt-in editor tests require Epic's Linux development image or a Windows Unreal installation." }
+      },
+      "conformance": {
+        "C01_lifecycle": { "status": "done", "tests": ["purr_unreal_lower", "purr_unreal_editor"] },
+        "C02_commands_ownership": { "status": "done", "tests": ["purr_unreal_lower", "purr_unreal_editor"], "reason": "PurrPassTest.cpp has two machines of one match hand a ball over by commands, one refused as its sender doesn't own it." },
+        "C03_events_local_verified": { "status": "done", "tests": ["purr_unreal_lower", "purr_unreal_editor"], "reason": "PurrPassTest.cpp hears an Actor's events and the match's on two machines, predicted at once and confirmed later." },
+        "C04_refs_queries_inheritance": { "status": "done", "tests": ["purr_unreal_lower", "purr_unreal_editor"], "reason": "The runs, virtual and functions fixtures, played in Unreal." },
+        "C05_determinism_math": { "status": "done", "tests": ["purr_unreal_lower", "tests/conformance/c05/run_c05.mjs"] },
+        "C06_refusals_sourcemap": { "status": "done", "tests": ["purr_unreal_lower", "purr_unreal_editor"], "reason": "Each PUE error and purrc's own is said at the C++ line, or at the Blueprint's node." },
+        "C07_arena_multiplayer": { "status": "done", "tests": ["purr_unreal_demo"] },
+        "C08_physics_3d": { "status": "done", "tests": ["purr_unreal_lower", "purr_unreal_editor", "purr_box3d_units"] },
+        "C09_physics_2d": { "status": "todo", "reason": "Not started yet." },
+        "C10_fetch_faults": { "status": "done", "tests": ["purr_unreal_editor", "purr_get"], "reason": "PurrFetchTest.cpp runs every case of tools/fetch_conformance.mjs on 127.0.0.1 against the plugin's fetch." },
+        "C11_frame_perf": { "status": "done", "tests": ["purr_unreal_crowd"], "reason": "10,000 Actors standing and walking, timed without Unreal; unreal/tests/crowd.mjs times the same game in the editor." }
+      }
+    }
+  ]
+}

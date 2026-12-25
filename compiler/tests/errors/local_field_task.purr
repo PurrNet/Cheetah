@@ -1,0 +1,15 @@
+// expect: 'bakes' is a local field of 'Box', so 'Rebake', a match task, can't use it
+component Box
+{
+    float3 pos;
+    local List<int> verts;
+    local int bakes;
+}
+scene Main { }
+
+// Waiting for ticks makes it the match's: local fields are this machine's tasks'
+async void Rebake(mut Box box)
+{
+    await Wait.Ticks(2);
+    box.bakes = 0;
+}

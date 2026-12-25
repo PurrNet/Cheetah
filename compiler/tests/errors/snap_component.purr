@@ -1,0 +1,8 @@
+// expect: snap the whole entity instead, like 'this.Snap()'
+component Body { float2 position; }
+scene Main { }
+system Teleport(mut Body body)
+{
+    body.position = float2(0, 0);
+    body.Snap();
+}

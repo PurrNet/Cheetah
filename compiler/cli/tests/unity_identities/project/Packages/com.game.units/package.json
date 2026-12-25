@@ -1,0 +1,6 @@
+{
+  "name": "com.game.units",
+  "version": "1.0.0",
+  "displayName": "Units",
+  "description": "A package of the game's with a simulated class of its own."
+}

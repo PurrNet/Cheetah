@@ -1,0 +1,40 @@
+// The call of transform_kept_anywhere.purr, with the entity read through an Entity<T>: it is one that can have T
+// (through the reference, an entity with no T is no entity), so the Transforms kept are those of the entities
+// that can have a Leader: a Wolf's root, which is spawned with one, and a Cub, which Grow's Add gives one. Not
+// the Tail below the Wolf, nor a Rock, nor the Dog that reads it: with a plain Entity every one would be kept.
+
+component Health { int hp = 10; }
+component Leader { int rank; }
+component Young { int age; }
+component Follower { Entity<Leader> leader; float3 at; }
+
+scene Main { }
+
+prefab Rock { offered Transform; Health; entity Part { offered Transform; Health; } }
+prefab Dog { offered Transform; Follower; }
+prefab Wolf { offered Transform; Leader; entity Tail { offered Transform; Health; } }
+prefab Cub { offered Transform; Young; }
+
+event(EarlySpawned) Setup(with Main)
+{
+    Spawn(Rock);
+    var wolf = Spawn(Wolf);
+    Spawn(Dog, Follower { leader = wolf });
+    Spawn(Cub);
+}
+
+system Hurt(mut Health health)
+{
+    health.hp -= 1;
+}
+
+system Grow(mut Young young)
+{
+    young.age += 1;
+    if (young.age == 10) this.Add(Leader { rank = 1 });
+}
+
+system Follow(mut Follower follower, World world)
+{
+    follower.at = world.Get<Transform>(follower.leader).localPosition;
+}

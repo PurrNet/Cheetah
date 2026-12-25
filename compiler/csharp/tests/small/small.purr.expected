@@ -1,0 +1,123 @@
+settings
+{
+    title = "Small";
+    tickRate = 10;
+    maxPlayers = 1;
+}
+
+scene Main { }
+
+component Camp
+{
+    int hp = 20;
+    int armor = 2;
+    int ticks;
+    int hurt;
+    int hurtLess;
+    int wrapped;
+    int total;
+    Wave wave;
+    Wave next;
+    Wave single;
+    float best = 3.4028235E+38;
+    float lowest = -3.4028235E+38;
+    float doubled;
+    float halved;
+    bool stillFar;
+    bool isFar;
+    bool isLow;
+    bool pastFar;
+    bool noLongerFar;
+    bool noNumber;
+    float3 flat;
+}
+
+view Camps_Show(Camp camp)
+{
+    Debug.Log($"{Camps_Apply((int x) => x * 2 + 1, camp.ticks)}");
+}
+
+[Tick]
+system Camps_Tick(mut Camp camp)
+{
+    camp.ticks += 1;
+    camp.hurt = Camps_Hurt(camp, 5);
+    camp.hurtLess = Camps_Hurt(camp, amount: 1);
+    camp.wrapped = int(Camps_Wrap(540.0));
+    var up = float3(1, 2, 3);
+    camp.flat = Camps_Flat(up);
+    camp.total = int((camp.flat.x + camp.flat.y + camp.flat.z + up.y));
+    camp.wave = Wave_New(3, 0.5);
+    camp.next = Wave_New(count: 5, delay: 1.0);
+    camp.single = Wave_New2(7);
+    camp.best -= 1.0;
+    camp.lowest += camp.ticks;
+    camp.stillFar = camp.best >= 3.4028235E+38 && camp.best >= 3.4028235E+38 && !(!(camp.best >= 3.4028235E+38));
+    camp.isFar = (Math.Abs(camp.best) >= 3.4028235E+38) && (camp.best >= 3.4028235E+38) && !(camp.best <= -3.4028235E+38);
+    camp.isLow = camp.lowest <= -3.4028235E+38 && (camp.lowest <= -3.4028235E+38) && (Math.Abs(camp.lowest) >= 3.4028235E+38);
+    camp.doubled = camp.best * 2.0;
+    camp.pastFar = camp.doubled >= 3.4028235E+38 && (Math.Abs(camp.doubled) >= 3.4028235E+38) && (-camp.doubled) <= -3.4028235E+38;
+    camp.halved = camp.best * 0.5;
+    camp.noLongerFar = camp.halved >= 3.4028235E+38 || (Math.Abs(camp.halved) >= 3.4028235E+38);
+    camp.noNumber = ((camp.doubled - camp.doubled) != (camp.doubled - camp.doubled)) && !(camp.halved != camp.halved);
+    Debug.Log($"{camp.ticks}");
+    Debug.Log($"{camp.hurt} of {camp.flat.z:F1}");
+    Debug.Log("Error: " + "none");
+}
+
+event(EarlySpawned) Camps_Setup(with Main)
+{
+    Spawn(Camp);
+}
+
+struct Wave
+{
+    int count;
+    float delay;
+    Mood mood;
+}
+
+int Camps_Apply(Func<int, int> change, int value)
+{
+    return change(value);
+}
+
+int Camps_Hurt(mut Camp camp, int amount)
+{
+    mut int amount2 = amount;
+    amount2 -= camp.armor;
+    if (amount2 < 0) amount2 = 0;
+    camp.hp -= amount2;
+    return amount2;
+}
+
+float Camps_Wrap(float angle)
+{
+    mut float angle2 = angle;
+    while (angle2 > 180.0) angle2 -= 360.0;
+    while (angle2 < -180.0) angle2 += 360.0;
+    return angle2;
+}
+
+float3 Camps_Flat(float3 v)
+{
+    mut float3 v2 = v;
+    v2.y = 0;
+    return v2;
+}
+
+Wave Wave_New(int count, float delay)
+{
+    return Wave { count = count, delay = delay, mood = count > 3 ? Mood.Angry : Mood.Calm };
+}
+
+Wave Wave_New2(int count)
+{
+    return Wave { count = count, delay = 0.0, mood = Mood.Calm };
+}
+
+enum Mood
+{
+    Calm,
+    Angry,
+}

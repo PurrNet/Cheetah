@@ -1,0 +1,200 @@
+// The scene of a Godot C# game's 2D characters (godot_character2d_test.c): in Godot's pixels, y down, a floor whose top
+// is 0, a wall whose left face is x 300, and a ledge solid from above at x -300, its top 65 up. Each hero is
+// compiler/csharp/tests-godot/character2d's, 20 wide and 40 tall, its feet at its place.
+
+component Which { int hero; } // 0 walks into the wall, 1 jumps up through the ledge, 2 meets no layer the floor is in,
+                               // 3 and 4 are carried, 5 and 6 start in each other and walk into each other, 7 and 8
+                               // start at one place, as 9 and 10 do, which are round, 11 starts flush with a wall
+                               // and then walks into it, 12 starts in two walls nearer to each other than it's wide,
+                               // 13 calls any slope a floor and walks off the edge of one,
+                               // 14 is put by code on the other side of a wall, flush, and walks into it
+
+singleton Answers
+{
+    float2 walker;
+    bool walkerOnGround;
+    bool walkerAtWall;
+    float2 jumper;
+    float jumperHighest;
+    bool jumperOnGround;
+    float2 ghost;
+    float2 cart;
+    float2 rider;
+    float2 carried;
+    float2 lift;
+    float2 lifted;
+    float2 slanted; // Floating, at a slant down at a floor
+    float2 square; // ...and straight down at it
+    float2 pressedLeft;
+    float2 pressedRight;
+    float2 twinA;
+    float2 twinB;
+    float2 roundA;
+    float2 roundB;
+    float2 flush;
+    float flushDeepest; // How far past the wall's face it has been
+    float2 squeezed;
+    float2 walkedOff;
+    bool walkedOffOnGround;
+    float2 put;
+    float putDeepest; // How far past the wall's face it has been since
+    int walls;
+    int floors;
+    float airFloor; // The longest floor normal the jumper has had in the air
+}
+
+component Cart { }
+component Lift { }
+
+[Before(Box2D.PhysicsStages.Step)]
+system Pixels()
+{
+    Box2D.UseLengthUnits(100.0);
+}
+
+event(EarlySpawned) Fill(with Main)
+{
+    Spawn(Box2D.Body { type = Box2D.BodyType.Static, position = float2(0, 10) }, Box2D.Box { size = float2(2000, 20) });
+    Spawn(Box2D.Body { type = Box2D.BodyType.Static, position = float2(310, -100) }, Box2D.Box { size = float2(20, 200) });
+    Spawn(Box2D.Body { type = Box2D.BodyType.Static, position = float2(-300, -60) }, Box2D.Box { size = float2(100, 10) },
+        Box2D.OneWay { angle = 3.1415927, arc = 3.1 });
+    Spawn(Which { hero = 0 }, Hero2D { Speed = 200 }, Box2D.Body { type = Box2D.BodyType.Kinematic, position = float2(0, -30) },
+        Godot.Character2D { shape = 0, size = float2(20, 40), offset = float2(0, -20) });
+    Spawn(Which { hero = 1 }, Hero2D { JumpSpeed = 450 }, Box2D.Body { type = Box2D.BodyType.Kinematic, position = float2(-300, -5) },
+        Godot.Character2D { shape = 0, size = float2(20, 40), offset = float2(0, -20) });
+    Spawn(Which { hero = 2 }, Hero2D { }, Box2D.Body { type = Box2D.BodyType.Kinematic, position = float2(100, -30) },
+        Godot.Character2D { shape = 0, size = float2(20, 40), offset = float2(0, -20), meets = 2 });
+    Spawn(Which { hero = 5 }, Hero2D { Speed = 200 }, Box2D.Body { type = Box2D.BodyType.Kinematic, position = float2(-705, -1) },
+        Box2D.Box { size = float2(20, 40), offset = float2(0, -20) }, Godot.Character2D { shape = 0, size = float2(20, 40), offset = float2(0, -20) });
+    Spawn(Which { hero = 6 }, Hero2D { Speed = -200 }, Box2D.Body { type = Box2D.BodyType.Kinematic, position = float2(-695, -1) },
+        Box2D.Box { size = float2(20, 40), offset = float2(0, -20) }, Godot.Character2D { shape = 0, size = float2(20, 40), offset = float2(0, -20) });
+    Spawn(Which { hero = 7 }, Hero2D { }, Box2D.Body { type = Box2D.BodyType.Kinematic, position = float2(-800, -1) },
+        Box2D.Box { size = float2(20, 40), offset = float2(0, -20) }, Godot.Character2D { shape = 0, size = float2(20, 40), offset = float2(0, -20) });
+    Spawn(Which { hero = 8 }, Hero2D { }, Box2D.Body { type = Box2D.BodyType.Kinematic, position = float2(-800, -1) },
+        Box2D.Box { size = float2(20, 40), offset = float2(0, -20) }, Godot.Character2D { shape = 0, size = float2(20, 40), offset = float2(0, -20) });
+    Spawn(Which { hero = 9 }, Hero2D { }, Box2D.Body { type = Box2D.BodyType.Kinematic, position = float2(-600, -1) },
+        Box2D.Circle { radius = 10, offset = float2(0, -10) }, Godot.Character2D { shape = 1, radius = 10, offset = float2(0, -10) });
+    Spawn(Which { hero = 10 }, Hero2D { }, Box2D.Body { type = Box2D.BodyType.Kinematic, position = float2(-600, -1) },
+        Box2D.Circle { radius = 10, offset = float2(0, -10) }, Godot.Character2D { shape = 1, radius = 10, offset = float2(0, -10) });
+    Spawn(Which { hero = 11 }, Hero2D { }, Box2D.Body { type = Box2D.BodyType.Kinematic, position = float2(330, -1) },
+        Box2D.Box { size = float2(20, 40), offset = float2(0, -20) }, Godot.Character2D { shape = 0, size = float2(20, 40), offset = float2(0, -20) });
+    Spawn(Which { hero = 12 }, Hero2D { }, Box2D.Body { type = Box2D.BodyType.Kinematic, position = float2(501, -1) },
+        Box2D.Box { size = float2(20, 40), offset = float2(0, -20) }, Godot.Character2D { shape = 0, size = float2(20, 40), offset = float2(0, -20) });
+    Spawn(Which { hero = 13 }, Hero2D { Speed = -200 }, Box2D.Body { type = Box2D.BodyType.Kinematic, position = float2(-950, -1) },
+        Godot.Character2D { shape = 0, size = float2(20, 40), offset = float2(0, -20), floorMaxAngle = 1.5707964 });
+    Spawn(Box2D.Body { type = Box2D.BodyType.Static, position = float2(482, -100) }, Box2D.Box { size = float2(20, 200) });
+    Spawn(Box2D.Body { type = Box2D.BodyType.Static, position = float2(518, -100) }, Box2D.Box { size = float2(20, 200) });
+    Spawn(Box2D.Body { type = Box2D.BodyType.Static, position = float2(700, -100) }, Box2D.Box { size = float2(20, 200) });
+    Spawn(Which { hero = 14 }, Hero2D { }, Box2D.Body { type = Box2D.BodyType.Kinematic, position = float2(730, -1) },
+        Box2D.Box { size = float2(20, 40), offset = float2(0, -20) }, Godot.Character2D { shape = 0, size = float2(20, 40), offset = float2(0, -20) });
+    // One on a cart with a speed, and one on a lift that code places each tick
+    Spawn(Cart { }, Box2D.Body { type = Box2D.BodyType.Kinematic, position = float2(2000, 10), velocity = float2(60, 0) }, Box2D.Box { size = float2(200, 20) });
+    Spawn(Which { hero = 3 }, Hero2D { }, Box2D.Body { type = Box2D.BodyType.Kinematic, position = float2(2000, -2) },
+        Godot.Character2D { shape = 0, size = float2(20, 40), offset = float2(0, -20) });
+    Spawn(Lift { }, Box2D.Body { type = Box2D.BodyType.Kinematic, position = float2(3000, 10) }, Box2D.Box { size = float2(200, 20) });
+    // Drifts2D: two in Floating motion mode, 90 over where they touch a floor
+    Spawn(Box2D.Body { type = Box2D.BodyType.Static, position = float2(5000, 10) }, Box2D.Box { size = float2(2000, 20) });
+    Spawn(Drifts2D { Speed = float2(90, 120) }, Box2D.Body { type = Box2D.BodyType.Kinematic, position = float2(5000, -90) },
+        Godot.Character2D { shape = 0, size = float2(20, 40), offset = float2(0, -20), floating = true, wallMinSlide = 0.261799 });
+    Spawn(Drifts2D { Speed = float2(12, 120) }, Box2D.Body { type = Box2D.BodyType.Kinematic, position = float2(4900, -90) },
+        Godot.Character2D { shape = 0, size = float2(20, 40), offset = float2(0, -20), floating = true, wallMinSlide = 0.261799 });
+    Spawn(Which { hero = 4 }, Hero2D { }, Box2D.Body { type = Box2D.BodyType.Kinematic, position = float2(3000, -2) },
+        Godot.Character2D { shape = 0, size = float2(20, 40), offset = float2(0, -20) });
+}
+
+// Once a step has both it and the wall
+[After(Box2D.PhysicsStages.Step)]
+system WalkFlush(Which which, mut Hero2D hero)
+{
+    if (which.hero == 11) hero.Speed = -200;
+}
+
+[After(Box2D.PhysicsStages.Step)]
+system Put(Which which, mut Hero2D hero, mut Box2D.Body body, mut Answers a)
+{
+    if (which.hero != 14) return;
+    if (hero.Speed == 0.0) body.position = float2(680, -1);
+    hero.Speed = 200;
+    a.put = body.position;
+    a.putDeepest = Math.Max(a.putDeepest, body.position.x - 680);
+}
+
+// (As a script's method is, before the package's systems)
+[Before(Godot.Character2DRides)]
+system Raise(mut Box2D.Body body, with Lift)
+{
+    body.position += float2(1, -0.5);
+}
+
+[After(Box2D.PhysicsStages.Step)]
+system AskCart(with Cart, Box2D.Body body, mut Answers a)
+{
+    a.cart = body.position;
+}
+
+[After(Box2D.PhysicsStages.Step)]
+system AskLift(with Lift, Box2D.Body body, mut Answers a)
+{
+    a.lift = body.position;
+}
+
+[After(Box2D.PhysicsStages.Step)]
+system AskDrifts(Drifts2D drifts, Box2D.Body body, mut Answers a)
+{
+    if (drifts.Speed.x == 0.0) return; // (The one Hero2D spawns)
+    if (drifts.Speed.x < 50.0)
+    {
+        a.square = body.position;
+        return;
+    }
+    a.slanted = body.position;
+    a.walls = drifts.Walls;
+    a.floors = drifts.Floors;
+}
+
+[After(Box2D.PhysicsStages.Step)]
+system AskAir(Which which, Godot.Character2D character, mut Answers a)
+{
+    if (which.hero == 1 && !character.onFloor) a.airFloor = Math.Max(a.airFloor, Math.Length(character.floorNormal));
+}
+
+[After(Box2D.PhysicsStages.Step)]
+system Ask(Which which, Hero2D hero, Box2D.Body body, mut Answers a)
+{
+    if (which.hero == 0)
+    {
+        a.walker = body.position;
+        a.walkerOnGround = hero.OnGround;
+        a.walkerAtWall = hero.AtWall;
+    }
+    if (which.hero == 1)
+    {
+        a.jumper = body.position;
+        a.jumperHighest = Math.Min(a.jumperHighest, body.position.y);
+        a.jumperOnGround = hero.OnGround;
+    }
+    if (which.hero == 2) a.ghost = body.position;
+    if (which.hero == 3)
+    {
+        a.rider = body.position;
+        a.carried = hero.Carried;
+    }
+    if (which.hero == 4) a.lifted = body.position;
+    if (which.hero == 5) a.pressedLeft = body.position;
+    if (which.hero == 6) a.pressedRight = body.position;
+    if (which.hero == 7) a.twinA = body.position;
+    if (which.hero == 8) a.twinB = body.position;
+    if (which.hero == 9) a.roundA = body.position;
+    if (which.hero == 10) a.roundB = body.position;
+    if (which.hero == 11)
+    {
+        a.flush = body.position;
+        a.flushDeepest = Math.Max(a.flushDeepest, 330 - body.position.x);
+    }
+    if (which.hero == 12) a.squeezed = body.position;
+    if (which.hero == 13)
+    {
+        a.walkedOff = body.position;
+        a.walkedOffOnGround = hero.OnGround;
+    }
+}

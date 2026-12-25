@@ -1,0 +1,36 @@
+// An Add through an Entity<T> reaches the entities that can have T, where one through an Entity read from a
+// field reaches any. Ignite gives a Burning to a squad's leader, an Entity<Enemy>: only an Enemy can burn, so
+// no Post ever has a Burning, Cool (the burning) and Mend (the posts) never meet one entity, and they run
+// alongside each other though both write Health. With a plain Entity in the field, a Post could burn and the two
+// would wait for each other.
+
+component Enemy { int rank; }
+component Post { int id; }
+component Health { int value; }
+component Burning { int ticks; }
+component Squad { Entity<Enemy> leader; }
+
+scene Main { }
+
+event(EarlySpawned) Setup(with Main)
+{
+    var foe = Spawn(Enemy { rank = 1 }, Health { value = 10 });
+    Spawn(Post { id = 1 }, Health { value = 5 });
+    Spawn(Squad { leader = foe });
+}
+
+system Ignite(Squad squad)
+{
+    squad.leader.Add(Burning { ticks = 3 });
+}
+
+system Cool(mut Burning burning, mut Health health)
+{
+    burning.ticks -= 1;
+    health.value -= 1;
+}
+
+system Mend(mut Health health, with Post)
+{
+    health.value += 1;
+}

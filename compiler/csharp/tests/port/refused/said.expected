@@ -1,0 +1,39 @@
+Bumper.cs: ported
+Gate.cs: ported
+Lever.cs: ported
+Shop.cs: ported
+Till.cs: left alone: `Till` looks like presentation: it uses `Text` (UnityEngine.UI, line 8). Name the file by itself to port it anyway.
+
+Done:
+  Bumper.cs:1: using: `using PurrNet.Cheetah;`: for `SimulatedIdentity`, `[Simulate]`, `[On<T>]` and `[Command]`.
+  Bumper.cs:6: simulated: `MonoBehaviour` is now `SimulatedIdentity`: its code runs in the match, the same on every machine.
+  Gate.cs:2: using: `using PurrNet;`: for `PlayerID`, the player who sent a command.
+  Gate.cs:3: using: `using PurrNet.Cheetah;`: for `SimulatedIdentity`, `[Simulate]`, `[On<T>]` and `[Command]`.
+  Gate.cs:8: simulated: `MonoBehaviour` is now `SimulatedIdentity`: its code runs in the match, the same on every machine.
+  Gate.cs:14: marked: `Start` is now `[On<Events.Spawned>] void OnSpawned()`: it runs on every machine when its entity spawns.
+  Lever.cs:2: using: `using PurrNet;`: for `PlayerID`, the player who sent a command.
+  Lever.cs:3: using: `using PurrNet.Cheetah;`: for `SimulatedIdentity`, `[Simulate]`, `[On<T>]` and `[Command]`.
+  Lever.cs:8: simulated: `MonoBehaviour` is now `SimulatedIdentity`: its code runs in the match, the same on every machine.
+  Lever.cs:8: partial: `partial`: `Lever` has a view line (line 15), so it must be partial: `public partial class Lever`.
+  Shop.cs:1: using: `using PurrNet;`: for `PlayerID`, the player who sent a command.
+  Shop.cs:2: using: `using PurrNet.Cheetah;`: for `SimulatedIdentity`, `[Simulate]`, `[On<T>]` and `[Command]`.
+  Shop.cs:6: simulated: `MonoBehaviour` is now `SimulatedIdentity`: its code runs in the match, the same on every machine.
+
+Check who runs these now:
+  Lever.cs:13: `Pull` is now a [Command]: it changes simulation state from plain C# (no script calls it, so a button or UnityEvent does). Calling it now asks the server, and it runs on every machine.
+  Shop.cs:21: `SellSword` is now a [Command]: it changes simulation state from plain C# (called by `Till.Update`, line 15 of Till.cs). Calling it now asks the server, and it runs on every machine. It now returns `void`, not `int`, because a command can't return a value.
+
+Left for you (6 things):
+  Bumper.cs:10: PCS0519: `OnCollisionEnter` left unmarked: `OnCollisionEnter` can't take `Collision2D`. Write `[On<Events.Touched>] void OnCollisionEnter(Collision collision)`.
+  Bumper.cs:12: PCS0506: `OnCollisionEnter` runs only on this machine, so it can't change `bumps`. Mark the method `[On<Events.Touched>]`. If `bumps` is only for display, mark it [Local].
+  Gate.cs:30: PCS0506: `Shut` not made a command: it's used as a delegate (`return Shut;`, line 27 of Gate.cs), and a command has an extra sender parameter: No overload for 'Shut' matches delegate 'Action' (CS0123)
+  Gate.cs:32: PCS0506: `open` is simulation state, and nothing the simulation runs calls `Shut`. Call it from a [Simulate] method, or make it a command: `[Command] void Shut(..., [Sender] PlayerID sender = default)`. If `open` is only for display, mark it [Local].
+  Shop.cs:11: PCS0506: `BuySword` not made a command: a command returns nothing, but `Till.Update` reads the `bool` it returns (line 12 of Till.cs)
+  Shop.cs:15,16: PCS0506: caused by `BuySword`, on 2 lines: `gold` is simulation state, and nothing the simulation runs calls `BuySword`. Call it from a [Simulate] method, or make it a command: `[Command] void BuySword(..., [Sender] PlayerID sender = default)`. If `gold` is only for display, mark it [Local].
+
+Offered by your IDE, but not applied because each may change what the script does:
+  Bumper.cs:12: PCS0506: Change it through a new command, SetBumps: the write then waits for the server's tick.
+  Bumper.cs:12: PCS0506: Make bumps [Local]: the field then exists only on this machine.
+  Gate.cs:32: PCS0506: Make open [Local]: the field then exists only on this machine.
+  Shop.cs:15: PCS0506: Make gold [Local]: the field then exists only on this machine.
+  Shop.cs:16: PCS0506: Make swords [Local]: the field then exists only on this machine.

@@ -1,0 +1,14 @@
+// expect: 'Owner' uses 'this', its Body's entity, and this one is a copy without one
+component Body
+{
+    Entity Owner() { return this; }
+}
+scene Main { }
+system Hits(query (Body body) bodies)
+{
+    foreach (var row in bodies)
+    {
+        var copied = row.body;
+        Debug.Log($"{copied.Owner()}");
+    }
+}

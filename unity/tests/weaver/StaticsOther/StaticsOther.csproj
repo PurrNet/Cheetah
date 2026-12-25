@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- A second assembly beside Weaver.Statics, with no simulated class of its own: a plain script that reads the
+       statics of Weaver.Statics' Bank, which that assembly was woven without knowing of. -->
+  <PropertyGroup>
+    <TargetFramework>netstandard2.1</TargetFramework>
+    <LangVersion>11.0</LangVersion>
+    <AssemblyName>Weaver.StaticsOther</AssemblyName>
+    <RootNamespace>KeptElsewhere</RootNamespace>
+    <NoWarn>$(NoWarn);CS0649</NoWarn>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="*.cs" />
+    <ProjectReference Include="../Statics/Statics.csproj" />
+    <ProjectReference Include="../Api/Api.csproj" />
+    <ProjectReference Include="../Stubs/Stubs.csproj" />
+    <ProjectReference Include="../Mathematics/Mathematics.csproj" />
+  </ItemGroup>
+</Project>

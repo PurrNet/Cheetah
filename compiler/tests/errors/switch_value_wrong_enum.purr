@@ -1,0 +1,5 @@
+// expect: the switch is on E, so a case can't be Other
+scene Main { }
+enum E { A }
+enum Other { A }
+int F(E n) { return n switch { Other.A => 2, _ => 4 }; }

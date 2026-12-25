@@ -1,0 +1,27 @@
+// A match whose code reads something besides its world: Leak, C that the test makes count up (embed_desync.c). The
+// desync check (purr_embed_desync_check) runs each tick again and finds the tick it came out otherwise at.
+
+scene Main { }
+
+component Drift
+{
+    int leaked;
+    int steady;
+    float speed;
+    string label;
+}
+
+extern int Leak();
+
+system Wander(mut Drift d)
+{
+    d.steady += 1;
+    d.speed = d.speed + 0.5f;
+    d.leaked += Leak();
+}
+
+event(EarlySpawned) Setup(with Main)
+{
+    Spawn(Drift { label = "one" });
+    Spawn(Drift { label = "two", speed = 2.0f });
+}

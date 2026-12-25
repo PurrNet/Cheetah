@@ -1,0 +1,91 @@
+// platform/tests/consensus_rooms.c runs this through purr/embed.h, its matches in Consensus rooms of the embed's own:
+// what a player presses reaches the others through the relay's closed ticks, and what a view sees is written out.
+//
+// The symbols are what its developer changes while a room plays on (consensus_rebuild.mjs): BUMPS a rule, WIDER the data
+// with it, SHOWN what a view shows and nothing else, FEWER how many players it takes.
+#if FEWER
+settings { tickRate = 50; maxPlayers = 32; }
+#else
+settings { tickRate = 50; maxPlayers = 64; } // As many players as a room takes, and a rate that isn't the relay's own
+#endif
+
+scene Main { }
+
+singleton Tally
+{
+#if WIDER
+    float3 wide;
+    int since;
+#endif
+    int ticks;
+    int players;
+    int held; // Ticks anyone held space in
+    int bumps;
+    int level; // What the match was opened in, and what its first tick found of it
+    int began;
+}
+
+input Keys
+{
+    bool space;
+    float2 move; // With each player's camera, over the 64 bytes an old relay takes
+    float2 look;
+
+    Sample(Devices devices)
+    {
+        space = devices.keyboard.space.pressed;
+    }
+}
+
+component Seat { int counts = 1; }
+
+event(PlayerJoined joined) Arrive(mut Tally tally)
+{
+    tally.players += 1;
+    Spawn(Seat {}, Owner { player = joined.player });
+}
+
+event(PlayerLeft gone) Depart(query (Owner owner, with Seat) seats, mut Tally tally)
+{
+    tally.players -= 1;
+    foreach (var row in seats)
+        if (row.owner.player == gone.player) row.entity.Destroy();
+}
+
+system Count(mut Tally tally)
+{
+    if (tally.ticks == 0) tally.began = tally.level;
+    tally.ticks += 1;
+#if WIDER
+    tally.since += 1;
+#endif
+}
+
+system Hold(Keys keys, Seat seat, mut Tally tally)
+{
+    if (keys.space) tally.held += seat.counts;
+}
+
+command(int by) Bump(mut Tally tally, PlayerID sender)
+{
+#if WIDER
+    if (tally.since > 0 && tally.since < tally.ticks) tally.bumps += 100;
+#else
+    tally.bumps += by * define(BUMPS, 1);
+#endif
+}
+
+// As Unity's OpenScene: the opening of a match's start, or a player's command
+command(int level) Place(mut Tally tally, PlayerID sender)
+{
+    tally.level = tally.level * 10 + level;
+}
+
+extern void Seen(int ticks, int players, int held, int bumps, int level, int began);
+extern int Bumping(); // 1 for a frame that bumps
+
+view Show(Tally tally)
+{
+    Seen(tally.ticks, tally.players, tally.held, tally.bumps, tally.level, tally.began + define(SHOWN, 0));
+    if (Bumping() == 1) Bump(1);
+}

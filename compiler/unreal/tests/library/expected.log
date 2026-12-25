@@ -1,0 +1,224 @@
+lerp 3.00
+divided 3.50
+by nothing 0.00
+left -1.50
+long side 5.00
+log 2.00
+times -3
+and -1.50
+times 6
+and 2.50
+-3 -2 -2 5000000001
+2 4 3 5
+sin 0.50
+cos 0.50
+tan 1.00
+asin 30.00
+acos 60.00
+atan 45.00
+atan2 135.00
+in range yes
+not in it no
+of its range 0.25
+mapped 20.00
+mapped past 25.00
+to 1.80
+steady 1.20
+base 3 4.00
+base 2 3.00
+pulse 0.21
+turned 5.00
+turned back 5.00
+turned there 120.00
+beads 2.00
+13 69
+X=3 Y=2, X=1 Y=2 Z=3
+eased 30.00
+  and 80.00
+eased 25.00
+  and 100.00
+eased 10.90
+  and 69.10
+eased 45.40
+  and 95.11
+eased 20.61
+  and 90.45
+eased 2.70
+  and 51.20
+eased 65.70
+  and 99.20
+eased 10.80
+  and 96.80
+eased 0.78
+  and 25.00
+eased 87.50
+  and 99.61
+eased 3.13
+  and 99.22
+eased 4.61
+  and 40.00
+eased 71.41
+  and 97.98
+eased 10.00
+  and 95.83
+a place 1.82 2.82 4.24
+a turn 0.00 17.20 0.00
+both 3.04 4.04 6.06
+  turned 0.00 45.95 0.00
+in and out 1.80
+a sine of places 4.18 5.18 7.76
+a line of places 3.80 4.80 7.20
+kept 0.15
+near 4.00
+near it 4.00 1.50 2.50
+nearly so 5.00 90.00 0.00
+by how far 6.00
+each by how far 6.00 1.60 2.40
+each angle 6.00 1.60 2.40
+a place later 1.80 2.80 4.20
+a place steadily 1.10 2.10 3.15
+a turn later 0.00 26.00 0.00
+a turn steadily 0.00 12.00 0.00
+most 9 at 2
+least -2 at 1
+most 9.5 at 2
+least -2.5 at 1
+most 90 at 2
+least 20 at 1
+middle 3.50
+average 4.00
+middle of them 5.00 5.00 0.00
+flat yes
+none 0 at -1
+way 4.33 2.50 8.66
+its yaw 63.43
+its pitch 53.30
+beside -77.12
+above 22.13
+x 0.93 0.34 0.17
+y -0.21 0.84 -0.49
+z -0.51 -0.12 0.85
+rotated -0.44 3.28 1.75
+unrotated 2.12 0.00 3.08
+about -2.00 1.00 3.00
+on the line 5.00 0.00 0.00
+on the segment 3.00 0.00 0.00
+from the segment 5.39
+from the line 5.00
+bounced 1.00 2.00 3.00
+mirrored -2.00 -1.00 -3.00
+on the floor 1.00 2.00 3.00
+up -36.87
+aside 0.00
+through yes
+  at 0.25
+  where 2.50 0.00 5.00
+beside it no
+  at -1.00
+inside yes
+outside no
+in the crate yes
+near 4.00 0.00 0.00
+  and 4.00 5.00 0.00
+ends 10.00 0.00 0.00
+  and 14.00 5.00 5.00
+beside each other 2.00 0.00 0.00
+  and 2.00 5.00 0.00
+a point 3.00 1.00 0.00
+  and 3.00 5.00 0.00
+snapped 15.00 -5.00 0.00
+in a cube 3.00 -4.00 5.00
+in a box 1.00 0.00 1.00
+signs 1.00 -1.00 1.00
+over 0.33 -0.25 0.08
+one long 0.23 -0.31 0.92
+so long 1.20 -1.60 12.00
+off it 3.00 -4.00 -12.00
+flattened 0.25 -0.33 1.00
+heading -0.93
+alike -0.14
+sphere 0.39 -0.93 0.00
+even yes
+uneven no
+unit yes
+in radians 3.14 1.57 0.00
+in degrees 57.30 114.59 0.00
+between 0.71 0.71 0.00
+toward 3.70 1.53 0.00
+bounced 3.00 4.00 12.00
+closest 3.00 0.00 0.00
+four 25.00
+a unit of three yes
+-4 3 4
+signs 1.00 -1.00 0.00
+clamped 2.00 -1.00 0.00
+rounded 3.00 -2.00 0.00
+from a sphere -0.35 0.77 0.54
+way 0.60 -0.80 0.00
+long 5.00
+shortest 0.128 -0.239 0.952 -0.145
+shortest back 0.128 -0.239 0.952 -0.145
+log 0.000 0.000 0.175 0.000
+and back 0.000 0.000 0.174 0.985
+as a vector 0.00 0.00 0.35
+of a vector 0.000 0.000 0.479 0.878
+X=0.500000000 Y=-0.500000000 Z=0.500000000 W=0.500000000
+by 0 0.00
+by 2 3.50
+by one with a 0 0.00 0.00 0.00
+by none 2.00 1.00 6.00
+all by 0 0.00 0.00 0.00
+all by 2 2.00 2.50 3.00
+onto nothing 0.00 0.00 0.00
+root of less than 0 0.00
+fraction -0.25
+frac 0.75
+acos past 1 0.00
+asin past 1 -1.57
+about a long axis 29.35 8.65 10.79
+about it as long as 1 2.89 -1.79 1.56
+about nothing 0.77 -1.53 2.30
+between long ones -0.813 0.181 0.391 0.391
+along them 1.72 2.05 2.62
+the other way -18.20 -13.06 -26.13
+back -1.0 -2.0 3.0 8.0
+its way 0.0 0.6 0.8 0.0
+its way 0.0 0.0 0.0 1.0
+X=0.000 Y=0.000 Z=1.000 W=0.000
+in degrees 25.38 -47.56 189.13
+of degrees 0.086 0.171 0.257 0.947
+past the second -2.00 -2.50 -3.00
+  turned 0.00 68.85 0.00
+by a sum 1.11
+less a difference 5.00
+by a double 11.11
+by one made as C does 1.11
+by a shift 0.75
+scaled 5.00 10.00 15.00
+scaled first 9.00 18.00 27.00
+a part 3.50
+a part of doubles 3.50
+a part, whole 3
+past 32 bits 4000000000.00
+past them by a sum 4000000000.00
+past them by a shift 7696581394432.00
+made by a function 4000000000.00
+of a byte 3355443200.00
+in a double 16777218.00
+a part of numbers written 8.00
+a part of what's kept 2.75
+a part of what's given 7.50
+a flag's part 0.50
+told to be floats 14.00
+told by a cast 7.00
+ints stay ints 31
+as it's asked 3.50
+picked 2.50
+less a cast 3
+has a name yes
+has none yes
+has a bit no
+hasn't one yes
+turned round yes
+below it -5.00
+of both no

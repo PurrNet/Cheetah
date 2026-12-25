@@ -1,0 +1,297 @@
+settings
+{
+    title = "Time scale";
+    tickRate = 50;
+    maxPlayers = 1;
+}
+
+component Fuse
+{
+    int age;
+}
+
+[Tick]
+system Fuse_Update(mut Fuse fuse)
+{
+    fuse.age += 1;
+    if (fuse.age == 1) Send(UnityDestroyAfter { entity = this, seconds = 0.1 });
+}
+
+component Menu
+{
+    float shown;
+    int presses;
+}
+
+command() Menu_Pause(mut Menu menu, PlayerID sender, mut Time.Scale timeScale)
+{
+    menu.presses += 1;
+    Time.SetScale(timeScale, 0, "Match.timeScale");
+}
+
+command() Menu_Resume(mut Menu menu, PlayerID sender, mut Time.Scale timeScale)
+{
+    menu.presses += 1;
+    Time.SetScale(timeScale, 1, "Match.timeScale");
+}
+
+command(float scale) Menu_Slow(mut Menu menu, PlayerID sender, mut Time.Scale timeScale)
+{
+    menu.presses += 1;
+    Time.SetScale(timeScale, scale, "Match.timeScale");
+}
+
+command() Menu_Halve(mut Menu menu, PlayerID sender, mut Time.Scale timeScale)
+{
+    menu.presses += 1;
+    Time.SetScale(timeScale, timeScale.value * 0.5, "Match.timeScale");
+}
+
+[Tick]
+system Menu_Update(mut Menu menu, Time.Scale timeScale)
+{
+    menu.shown = timeScale.value;
+}
+
+component Stepper
+{
+    int age;
+    int steps;
+    int frames;
+    float stepped;
+    float stepDelta;
+    float stepNow;
+    float paced;
+    float framed;
+    float frameDelta;
+    float frameNow;
+}
+
+[Tick]
+system Stepper_Update(mut Stepper stepper, Time time)
+{
+    stepper.age += 1;
+    if (stepper.age == 1) Stepper_Steps(stepper, time);
+}
+
+component Stopwatch
+{
+    int startAt = 6;
+    int age;
+    int secondsAfter;
+    int invokedAfter;
+}
+
+[Tick]
+system Stopwatch_Update(mut Stopwatch stopwatch)
+{
+    stopwatch.age += 1;
+    if (stopwatch.age == stopwatch.startAt)
+    {
+        Stopwatch_Seconds(stopwatch);
+        this.Send(Stopwatch_Later_Invoked { seconds = 0.1 });
+    }
+}
+
+scene Main { }
+
+event(EarlySpawned) Support_Setup(with Main)
+{
+    Spawn(Menu);
+    Spawn(Ticker);
+    Spawn(Waiter);
+    Spawn(Fuse);
+    Spawn(Stopwatch);
+    Spawn(Stepper);
+}
+
+component Ticker
+{
+    int updates;
+    int fixedUpdates;
+    int lates;
+    float moved;
+    float fixedMoved;
+    float delta;
+    float fixedDelta;
+    float now;
+    float fixedNow;
+    float lastStep;
+    float unscaled;
+    float unscaledNow;
+}
+
+[Tick]
+system Ticker_Update(mut Ticker ticker, Time time)
+{
+    ticker.updates += 1;
+    ticker.moved += time.delta;
+    ticker.delta = time.delta;
+    ticker.now = time.now;
+    ticker.lastStep = time.stepNow;
+    ticker.unscaled += time.dt;
+    ticker.unscaledNow = time.t;
+}
+
+[Tick]
+[FixedStep]
+system Ticker_FixedUpdate(mut Ticker ticker, Time time)
+{
+    ticker.fixedUpdates += 1;
+    ticker.fixedMoved += time.delta;
+    ticker.fixedDelta = time.dt;
+    ticker.fixedNow = time.now;
+}
+
+[Tick]
+[After(Fuse_Update, Menu_Update, Stepper_Update, Stopwatch_Update, Ticker_FixedUpdate, Ticker_Update, Waiter_Update)]
+system Ticker_LateUpdate(mut Ticker ticker)
+{
+    ticker.lates += 1;
+}
+
+component Waiter
+{
+    float wait = 0.1;
+    int age;
+    int secondsAt;
+    int fieldAt;
+    int fixedAt;
+    int realAt;
+    int nullAt;
+    int invokedAt;
+    int repeats;
+    int lastRepeatAt;
+}
+
+[Tick]
+system Waiter_Update(mut Waiter waiter)
+{
+    waiter.age += 1;
+    if (waiter.age == 1)
+    {
+        Waiter_Seconds(waiter);
+        Waiter_Fixed(waiter);
+        Waiter_Real(waiter);
+        this.Send(Waiter_Later_Invoked { seconds = 0.1 });
+        this.Send(Waiter_Repeat_Repeated { seconds = 0.1, every = 0.1 });
+    }
+}
+
+async void Stepper_Steps(mut Stepper stepper, Time time)
+{
+    while (true)
+    {
+        await Wait.Steps(1);
+        stepper.steps += 1;
+        stepper.stepped += time.delta;
+        stepper.stepDelta = time.delta;
+        stepper.stepNow = time.now;
+        Stepper_Pace(stepper, time);
+        await Wait.Ticks(1);
+        stepper.frames += 1;
+        stepper.framed += time.delta;
+        stepper.frameDelta = time.delta;
+        stepper.frameNow = time.now;
+    }
+}
+
+async void Stopwatch_Seconds(mut Stopwatch stopwatch)
+{
+    await Wait.Seconds(0.1);
+    stopwatch.secondsAfter = stopwatch.age - stopwatch.startAt;
+}
+
+void Stopwatch_Later(mut Stopwatch stopwatch)
+{
+    stopwatch.invokedAfter = stopwatch.age - stopwatch.startAt;
+}
+
+async void Waiter_Seconds(mut Waiter waiter)
+{
+    await Wait.Seconds(0.1);
+    waiter.secondsAt = waiter.age;
+    await Wait.Seconds(waiter.wait);
+    waiter.fieldAt = waiter.age;
+}
+
+async void Waiter_Fixed(mut Waiter waiter)
+{
+    await Wait.Ticks(1);
+    waiter.nullAt = waiter.age;
+    await Wait.Steps(1);
+    waiter.fixedAt = waiter.age;
+}
+
+async void Waiter_Real(mut Waiter waiter)
+{
+    await Wait.UnscaledSeconds(0.1);
+    waiter.realAt = waiter.age;
+}
+
+void Waiter_Later(mut Waiter waiter)
+{
+    waiter.invokedAt = waiter.age;
+}
+
+void Waiter_Repeat(mut Waiter waiter)
+{
+    waiter.repeats += 1;
+    waiter.lastRepeatAt = waiter.age;
+}
+
+void Stepper_Pace(mut Stepper stepper, Time time)
+{
+    stepper.paced += time.delta;
+}
+
+event Stopwatch_Later_Invoked
+{
+    float seconds;
+}
+
+async event(Stopwatch_Later_Invoked invoked) Stopwatch_Later_Invoke(mut Stopwatch stopwatch)
+{
+    await Wait.Seconds(invoked.seconds);
+    Stopwatch_Later(stopwatch);
+}
+
+event Waiter_Later_Invoked
+{
+    float seconds;
+}
+
+async event(Waiter_Later_Invoked invoked) Waiter_Later_Invoke(mut Waiter waiter)
+{
+    await Wait.Seconds(invoked.seconds);
+    Waiter_Later(waiter);
+}
+
+event Waiter_Repeat_Repeated
+{
+    float seconds;
+    float every;
+}
+
+async event(Waiter_Repeat_Repeated invoked) Waiter_Repeat_Repeat(mut Waiter waiter)
+{
+    await Wait.Seconds(invoked.seconds);
+    while (true)
+    {
+        Waiter_Repeat(waiter);
+        await Wait.Seconds(invoked.every);
+    }
+}
+
+// Unity's Destroy(object, seconds): the entity is destroyed once the match's time has passed, whoever asked
+event UnityDestroyAfter
+{
+    Entity entity;
+    float seconds;
+}
+
+async event(UnityDestroyAfter after) UnityDestroyLater()
+{
+    if (after.seconds > 0) await Wait.Seconds(after.seconds);
+    after.entity.Destroy();
+}

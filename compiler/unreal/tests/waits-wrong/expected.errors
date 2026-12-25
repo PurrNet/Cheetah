@@ -1,0 +1,53 @@
+Wrong.h:17:24: error: PUE0003: a SIMULATE method can't wait itself: make it void, and have it start one that does
+   17 | 	SIMULATE() FMatchTask Step();
+      | 	                      ^
+Wrong.cpp:20:2: error: PUE0002: Match::Wait waits by co_await, on a line of its own: co_await Match::Wait(1.5f);
+   20 | 	Match::Wait(1);
+      | 	^
+Wrong.cpp:21:16: error: PUE0002: Fine can be started here, and not kept or waited for: its task is the other Actor's
+   21 | 	Kept = Other->Fine();
+      | 	              ^
+      = note: start it on a line of its own: Other->Fine(...);
+Wrong.cpp:22:12: error: PUE0005: this is FMatchTask, and int32 goes here
+   22 | 	int32 N = Fine();
+      | 	          ^
+Wrong.h:19:36: error: PUE0003: a COMMAND method can't wait itself: make it void, and have it start one that does
+   19 | 	COMMAND(WithOwnership) FMatchTask Ask();
+      | 	                                  ^
+Wrong.cpp:27:2: error: PUE0003: a method that waits returns its task: FMatchTask Waits(...)
+   27 | 	co_await Match::Wait(1);
+      | 	^
+Wrong.h:21:13: error: PUE0003: Never returns an FMatchTask and never waits: write co_await in it, or make it void
+   21 | 	FMatchTask Never();
+      | 	           ^
+Wrong.h:22:19: error: PUE0003: a method that waits is given copies, as what it's called with may be gone when it goes on: take int32 Number
+   22 | 	FMatchTask Takes(int32& Number);
+      | 	                 ^
+Wrong.cpp:49:31: error: PUE0005: this waits by a lambda, asked again each tick: co_await Match::WaitUntil([this] { return bReady; });
+   49 | 	co_await Match::WaitUntil(Hp < 3);
+      | 	                             ^
+Wrong.cpp:50:28: error: PUE0005: this lambda returns nothing, and it's asked for bool
+   50 | 	co_await Match::WaitWhile([this] { Hp--; });
+      | 	                          ^
+Wrong.cpp:51:2: error: PUE0002: Match::WaitUntil waits by co_await, on a line of its own: co_await Match::WaitUntil([this] { return bReady; });
+   51 | 	Match::WaitUntil([this] { return Hp < 3; });
+      | 	^
+Wrong.cpp:52:2: error: PUE0002: co_await can't wait for this
+   52 | 	co_await Hp;
+      | 	^
+      = note: it waits for Match::Wait(Seconds), Match::NextTick(), Match::WaitUntil([this] { return bReady; }), Match::WaitWhile and an FMatchTask
+Wrong.cpp:53:18: error: PUE0002: Fine can be started here, and not kept or waited for: its task is the other Actor's
+   53 | 	co_await Other->Fine();
+      | 	                ^
+      = note: start it on a line of its own: Other->Fine(...);
+Wrong.cpp:54:14: error: PUE0002: co_await gives nothing in simulated code: write it on a line of its own
+   54 | 	int32 Got = co_await Fine();
+      | 	            ^
+      = note: what the method that waited has to say goes in a UPROPERTY, read once it's done
+Wrong.cpp:55:6: error: PUE0011: Input::IsKeyDown is one tick's, and a method that waits goes on in later ticks
+   55 | 	if (Input::IsKeyDown(EKeys::SpaceBar)) Hp++;
+      | 	    ^
+      = note: ask in a SIMULATE method, and start this with what it needs, like Charge(Yaw), or keep that in a UPROPERTY
+Wrong.cpp:56:2: error: PUE0003: a method that waits ends by co_return, not return
+   56 | 	return;
+      | 	^

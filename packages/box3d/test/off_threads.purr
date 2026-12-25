@@ -1,0 +1,54 @@
+using Box3D;
+
+// Bodies going out and back every tick on the tick's threads (off_threads_test.c): a row of boxes resting on a floor,
+// each out every other tick, half of them in the ticks the other half are out, so that TurnOff takes some out every
+// tick; beside them, wheels on revolute joints whose motors are sped up every tick, so that SynchronizeJoints changes
+// C's world in the same ticks. Every body is awake, and every step shared out.
+scene Main { }
+
+singleton Turns
+{
+    int tick;
+}
+
+component Blinking { int phase; }
+component Spun { }
+
+event(EarlySpawned) Setup(with Main, mut Turns turns)
+{
+    Spawn(Body { type = BodyType.Static, position = float3(0, -0.5, 0) }, Box { size = float3(40, 1, 10) });
+    for (int i = 0; i < 8; i++)
+    {
+        Spawn(Body { position = float3(i * 2 - 8, 0.5, 2) }, Box, Blinking { phase = i % 2 });
+        var hub = Spawn(Body { type = BodyType.Static, position = float3(i * 2 - 8, 3, -2) }, Sphere { radius = 0.1 });
+        var wheel = Spawn(Body { position = float3(i * 2 - 8, 3, -2) }, Sphere { radius = 0.5, density = 1 });
+        Spawn(Joint { a = hub, b = wheel }, RevoluteJoint { enableMotor = true, maxMotorTorque = 100, motorSpeed = 0 }, Spun);
+    }
+    turns.tick = 0;
+}
+
+[Before(PhysicsStages.Step)]
+system Count(mut Turns turns)
+{
+    turns.tick += 1;
+}
+
+// Out in the ticks after those of its phase: an Off added or taken away in a tick is the next tick's
+[Before(PhysicsStages.Step)]
+system GoOut(Turns turns, Blinking blinking, without Off)
+{
+    if (turns.tick % 2 == blinking.phase) this.Add(Off);
+}
+
+[Before(PhysicsStages.Step)]
+system ComeBack(Turns turns, Blinking blinking, with Off)
+{
+    if (turns.tick % 2 != blinking.phase) this.Remove(Off);
+}
+
+// Each motor a little faster every tick, which SynchronizeJoints gives C's world
+[Before(PhysicsStages.Step)]
+system SpeedUp(Turns turns, mut RevoluteJoint joint, with Spun)
+{
+    joint.motorSpeed = turns.tick * 0.05;
+}

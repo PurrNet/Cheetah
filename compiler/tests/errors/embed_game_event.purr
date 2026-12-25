@@ -1,0 +1,6 @@
+// expect: Embed only works on views, local workers and local handlers of built-in match events, not 'PurrEmbed_Hit'
+scene Main { }
+event Hit { int damage; }
+system Strike(Time time) { if (time.tick % 4 == 0) Send(Hit { damage = 1 }); }
+[Embed]
+local event(Hit heard) PurrEmbed_Hit() { }

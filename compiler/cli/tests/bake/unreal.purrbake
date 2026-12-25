@@ -1,0 +1,21 @@
+{ "purrbake": 1, "host": "unreal", "animators": {
+"foldsCase": true,
+"clips": [
+{ "name": "Walk_0a1b2c3d", "called": "/Game/Rig/Walk.Walk|loop", "file": "walk.clip", "length": 1.03333336, "loop": true, "frames": 2, "tracks": 1, "trackOf": [-1, 0, -1], "events": [{ "time": 0.5, "function": "Step", "float": 0.25, "int": 3, "string": "left \"foot\"" }] },
+{ "name": "Hold_11111111", "file": "walk.clip", "length": 1, "frames": 2, "tracks": 1, "trackOf": [-1, 0, -1] }
+],
+"controllers": [
+{ "name": "Anim_Fighter", "called": "ABP_Fighter", "parameters": [{ "name": "Speed", "kind": "Float" }, { "kind": "Float", "value": 1 }, { "name": "Aiming", "kind": "Bool" }], "machines": [{ "defaultState": 0 }, { "defaultState": 1, "waits": true }], "layers": [{ "name": "Base", "blending": "Override", "machine": 0 }, { "name": "Upper", "blending": "OverrideOnMesh", "machine": 1, "shares": [0, 0.5, 1], "weightParameter": 2, "jumps": true }, { "name": "Again", "blending": "AdditiveOnParent", "machine": 0, "synced": 0, "quiet": true }], "states": [{ "name": "Move", "path": "Base.Move", "machine": 0, "motion": 0, "transitions": [{ "destination": 2, "conditions": [{ "mode": "If", "parameter": 2, "of": "Parameter" }, { "mode": "Greater", "threshold": 0.2, "of": "Left" }], "duration": 0.2, "ease": 0, "takes": "Whole", "early": true }], "group": 0, "leads": "ByWeight", "entered": ["Step"] }, { "name": "Aim", "path": "Upper.Aim", "machine": 1, "motion": 2 }, { "name": "Stop", "path": "Base.Stop", "machine": 0, "motion": 1, "added": 2, "addedOnMesh": true }], "motions": [{ "kind": "Triangles2D", "parameterX": 0, "parameterY": 1, "led": true, "plane": { "low": [-1, -1], "high": [1, 1], "wrapX": true, "triangles": [0, 1, 2] }, "children": [{ "motion": 1, "position": [-1, -1] }, { "motion": 1, "position": [1, -1], "timeScale": 1.5 }, { "motion": 2, "position": [0, 1] }] }, { "clip": "Walk_0a1b2c3d", "marks": [{ }, { "time": 0.5, "own": 0.4 }, { "time": 1, "own": 1 }] }, { "clip": "Hold_11111111" }], "eases": [[0, 0.03125, 0.0625, 0.09375, 0.125, 0.15625, 0.1875, 0.21875, 0.25, 0.28125, 0.3125, 0.34375, 0.375, 0.40625, 0.4375, 0.46875, 0.5, 0.53125, 0.5625, 0.59375, 0.625, 0.65625, 0.6875, 0.71875, 0.75, 0.78125, 0.8125, 0.84375, 0.875, 0.90625, 0.9375, 0.96875, 1]], "groups": 1, "bones": [{ }, { "name": "pelvis", "parent": 0, "position": [0, 0, 96.5] }, { "name": "head", "parent": 1, "position": [0, 0, 60], "rotation": [0, 0, 0.707106781, 0.707106781], "scale": [1, 1, 2] }], "human": [1, -1, -1, -1, -1, -1, -1, -1, -1, -1, 2, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1], "boneHashes": true, "goesOn": true, "tellsClips": true, "stacked": true, "forward": [1, 0, 0] }
+],
+"clipEvents": [
+{ "function": "Step", "type": "Step", "float": "loud", "int": "foot", "string": "on" }
+],
+"players": [
+{ "controller": "Anim_Fighter", "classes": ["Fighter", "Pawn"] }
+],
+"uses": [
+{ "class": "Fighter", "kind": "parameter", "name": "speed", "type": "Float", "at": 1 },
+{ "class": "Fighter", "kind": "state", "name": "move", "layer": 0, "at": 2 },
+{ "kind": "bone", "name": "Head", "at": 3 }
+]
+} }

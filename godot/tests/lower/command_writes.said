@@ -1,0 +1,3 @@
+10:2 var next_mode = mode
+11:2 A callback registered with `Simulated.on` can start with `_`. Remove the leading `_` from an ordinary simulated helper's name and its calls.
+18:2 send a command

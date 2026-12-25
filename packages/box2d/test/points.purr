@@ -1,0 +1,166 @@
+// A match for the package's test of points and distances (points_test.c,
+// Physics.Contains, ClosestPoint and Distance): the boxes, circles and bodies
+// Unity's own 2D physics was asked the same of, where they were, with its
+// answers in the test (unity-physics2d, item 2: Unity's OverlapPoint,
+// ClosestPoint and Distance of colliders and bodies, and its ColliderDistance2D).
+
+using Box2D;
+
+scene Main { }
+
+component Square { } // A box, 1 by 1, at (940, 10)
+component Round { } // A circle, a half across, at (945, 10)
+component Turned { } // A box, 1 by 1, turned an eighth, at (950, 10)
+component Pair { } // A body at (955, 10) by its box, and a circle 2 over it as its part
+component A { } // A box at (960, 10)
+component B { } // ...2 to its right
+component C { } // ...as far, a half up
+component D { } // ...over it by 0.2
+component E { } // A circle 3 over A
+component F { } // A box turned an eighth, 3 to E's right
+component G { } // A body at (970, 10) by its box, and a circle 2 to its right as its part
+component GCircle { }
+component H { } // A box at (974, 10)
+component Nothing { } // An entity with no shape
+
+// What was asked in the last tick
+singleton Answers
+{
+    int ticks;
+    // Contains
+    bool squareEdge; // (940.5, 10): on its edge
+    bool squareOut; // (940.505, 10): out by 5 mm, with no skin
+    bool squareCorner; // (940.5, 10.5)
+    bool roundEdge; // (945.5, 10)
+    bool roundOut; // (945.501, 10)
+    bool turnedCorner; // (950.7071, 10)
+    bool turnedOut; // (950.715, 10)
+    bool turnedSide; // (950.5, 10.5): out where the square was
+    bool pairBox; // The body's: (955, 10) in its box...
+    bool pairCircle; // ...(955, 12) in its part...
+    bool pairBetween; // ...(955, 11) in neither
+    bool pairOwn; // Its own box's, not its part's: (955, 12) isn't
+    bool nothing;
+    // ClosestPoint, with Unity's skin
+    float2 nearBox; // The body's, of (955, 11): its box's top with the skin
+    float2 nearCircle; // ...of (955, 11.4): its part's bottom
+    float2 nearOwn; // Its own box's, of (955, 11.4)
+    float2 nearInside; // Of a point in it: the point
+    float2 nearNothing;
+    // Distance, with Unity's skin
+    Separation ab;
+    Separation ba;
+    Separation ac;
+    Separation ad;
+    Separation ae;
+    Separation ef;
+    Separation gh; // The body's
+    Separation gBoxH; // Its box's
+    Separation gCircleH; // Its part's
+    Separation aNothing;
+}
+
+singleton Made
+{
+    bool done;
+}
+
+system Arrange(mut Made made)
+{
+    if (made.done) return;
+    made.done = true;
+    Spawn(Body { type = BodyType.Static, position = float2(940, 10) }, Box, Square);
+    Spawn(Body { type = BodyType.Static, position = float2(945, 10) }, Circle, Round);
+    Spawn(Body { type = BodyType.Static, position = float2(950, 10), angle = 0.7853982 }, Box, Turned);
+    var pair = Spawn(Body { type = BodyType.Static, position = float2(955, 10) }, Box, Pair);
+    Spawn(Circle { offset = float2(0, 2) }, Part { of = pair });
+    Spawn(Body { type = BodyType.Static, position = float2(960, 10) }, Box, A);
+    Spawn(Body { type = BodyType.Static, position = float2(963, 10) }, Box, B);
+    Spawn(Body { type = BodyType.Static, position = float2(963, 10.5) }, Box, C);
+    Spawn(Body { type = BodyType.Static, position = float2(960.8, 10) }, Box, D);
+    Spawn(Body { type = BodyType.Static, position = float2(960, 13) }, Circle, E);
+    Spawn(Body { type = BodyType.Static, position = float2(963, 13), angle = 0.7853982 }, Box, F);
+    var g = Spawn(Body { type = BodyType.Static, position = float2(970, 10) }, Box, G);
+    Spawn(Circle { offset = float2(2, 0) }, Part { of = g }, GCircle);
+    Spawn(Body { type = BodyType.Static, position = float2(974, 10) }, Box, H);
+    Spawn(Nothing);
+}
+
+// After the step, as a game's system is unless it says otherwise
+system Ask(mut Answers answers, Physics physics, query (with Square) squares, query (with Round) rounds,
+           query (with Turned) turneds, query (Body body, with Pair) pairs, query (with A) aRows, query (with B) bs, query (with C) cs,
+           query (with D) ds, query (with E) es, query (with F) fs, query (Body body, with G) gs,
+           query (with GCircle) gCircles, query (with H) hs, query (with Nothing) nothings)
+{
+    mut Entity square = default;
+    foreach (var row in squares) square = row.entity;
+    mut Entity round = default;
+    foreach (var row in rounds) round = row.entity;
+    mut Entity turned = default;
+    foreach (var row in turneds) turned = row.entity;
+    mut Entity pair = default;
+    mut Body pairBody = default;
+    foreach (var row in pairs)
+    {
+        pair = row.entity;
+        pairBody = row.body;
+    }
+    mut Entity a = default;
+    foreach (var row in aRows) a = row.entity;
+    mut Entity b = default;
+    foreach (var row in bs) b = row.entity;
+    mut Entity c = default;
+    foreach (var row in cs) c = row.entity;
+    mut Entity d = default;
+    foreach (var row in ds) d = row.entity;
+    mut Entity e = default;
+    foreach (var row in es) e = row.entity;
+    mut Entity f = default;
+    foreach (var row in fs) f = row.entity;
+    mut Entity g = default;
+    mut Body gBody = default;
+    foreach (var row in gs)
+    {
+        g = row.entity;
+        gBody = row.body;
+    }
+    mut Entity gCircle = default;
+    foreach (var row in gCircles) gCircle = row.entity;
+    mut Entity h = default;
+    foreach (var row in hs) h = row.entity;
+    mut Entity nothing = default;
+    foreach (var row in nothings) nothing = row.entity;
+    if (square == default) return;
+    answers.ticks += 1;
+
+    answers.squareEdge = physics.Contains(square, float2(940.5, 10));
+    answers.squareOut = physics.Contains(square, float2(940.505, 10));
+    answers.squareCorner = physics.Contains(square, float2(940.5, 10.5));
+    answers.roundEdge = physics.Contains(round, float2(945.5, 10));
+    answers.roundOut = physics.Contains(round, float2(945.501, 10));
+    answers.turnedCorner = physics.Contains(turned, float2(950.7071, 10));
+    answers.turnedOut = physics.Contains(turned, float2(950.715, 10));
+    answers.turnedSide = physics.Contains(turned, float2(950.5, 10.5));
+    answers.pairBox = physics.Contains(pairBody, float2(955, 10));
+    answers.pairCircle = physics.Contains(pairBody, float2(955, 12));
+    answers.pairBetween = physics.Contains(pairBody, float2(955, 11));
+    answers.pairOwn = physics.Contains(pair, float2(955, 12));
+    answers.nothing = physics.Contains(nothing, float2(0, 0));
+
+    answers.nearBox = physics.ClosestPoint(pairBody, float2(955, 11), 0.01);
+    answers.nearCircle = physics.ClosestPoint(pairBody, float2(955, 11.4), 0.01);
+    answers.nearOwn = physics.ClosestPoint(pair, float2(955, 11.4), 0.01);
+    answers.nearInside = physics.ClosestPoint(pair, float2(955.2, 10.1), 0.01);
+    answers.nearNothing = physics.ClosestPoint(nothing, float2(1, 2), 0.01);
+
+    answers.ab = physics.Distance(a, b, 0.01);
+    answers.ba = physics.Distance(b, a, 0.01);
+    answers.ac = physics.Distance(a, c, 0.01);
+    answers.ad = physics.Distance(a, d, 0.01);
+    answers.ae = physics.Distance(a, e, 0.01);
+    answers.ef = physics.Distance(e, f, 0.01);
+    answers.gh = physics.Distance(gBody, h, 0.01);
+    answers.gBoxH = physics.Distance(g, h, 0.01);
+    answers.gCircleH = physics.Distance(gCircle, h, 0.01);
+    answers.aNothing = physics.Distance(a, nothing, 0.01);
+}

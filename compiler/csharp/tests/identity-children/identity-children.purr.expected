@@ -1,0 +1,198 @@
+settings
+{
+    title = "Children";
+    tickRate = 30;
+    maxPlayers = 2;
+}
+
+scene Main { }
+
+event(EarlySpawned) Game_Setup(with Main)
+{
+    var rack = Spawn(Rack, Transform);
+    Spawn(Slot).SetParent(rack);
+}
+
+component Rack
+{
+    Entity<Rack> other;
+    Entity shelf;
+    int count;
+    int filled;
+    int siblings;
+    int deep;
+    float3 first;
+    float3 sum;
+    bool holds;
+    bool same;
+}
+
+[Tick]
+system Rack_Counts(mut Rack rack, World world)
+{
+    rack.count = world.ChildCount(this);
+    if (world.ChildCount(this) > 0)
+    {
+        rack.first = world.LocalToWorld(world.Child(this, 0)).c3.xyz;
+        rack.holds = world.Child(this, 0) == world.Child(this, world.ChildCount(this) - 1);
+        if (world.Has<Slot>(world.Child(this, 0))) rack.filled = world.Get<Slot>(world.Child(this, 0)).items;
+        rack.same = world.Parent(world.Child(this, 0)) == this;
+    }
+    rack.deep = world.Child(world.Child(this, 0), 0) == default ? 0 : 1;
+    rack.siblings = world.Parent(this) == default ? 0 : world.ChildCount(world.Parent(this));
+}
+
+[Tick]
+system Rack_Walks(mut Rack rack, World world)
+{
+    rack.sum = float3(0, 0, 0);
+    for (var child = world.FirstChild(this); child != default; child = world.NextSibling(child))
+    {
+        rack.sum += world.Get<Transform>(child).localPosition;
+        if (world.ChildCount(child) > 0) continue;
+        rack.filled += 1;
+    }
+    for (var purrChild = world.FirstChild(this); purrChild != default; purrChild = world.NextSibling(purrChild)) rack.sum += world.LocalToWorld(purrChild).c3.xyz;
+}
+
+[Tick]
+system Rack_Others(mut Rack rack, World world)
+{
+    rack.count = world.ChildCount(rack.other) + world.ChildCount(rack.shelf);
+    rack.first = world.Get<Transform>(world.Child(rack.other, 1)).localPosition;
+    for (var kept = world.FirstChild(rack.shelf); kept != default; kept = world.NextSibling(kept)) rack.sum += world.LocalToWorld(kept).c3.xyz;
+}
+
+[Tick]
+system Rack_Counted(mut Rack rack, World world)
+{
+    {
+        mut int i = -1;
+        for (var purrChild = world.FirstChild(this); purrChild != default; purrChild = world.NextSibling(purrChild))
+        {
+            i++;
+            Entity slot = purrChild;
+            if (world.ChildCount(slot) > 0) continue;
+            rack.sum += world.Get<Transform>(slot).localPosition * i;
+        }
+    }
+    for (var purrChild2 = world.FirstChild(rack.shelf); purrChild2 != default; purrChild2 = world.NextSibling(purrChild2)) rack.sum += world.LocalToWorld(purrChild2).c3.xyz;
+    {
+        mut int row = -1;
+        for (var purrChild3 = world.FirstChild(this); purrChild3 != default; purrChild3 = world.NextSibling(purrChild3))
+        {
+            row++;
+            for (var purrChild4 = world.FirstChild(purrChild3); purrChild4 != default; purrChild4 = world.NextSibling(purrChild4)) rack.sum += world.Get<Transform>(purrChild4).localPosition * row;
+        }
+    }
+    {
+        mut Entity purrChild5 = default;
+        for (int i = 0; i < rack.filled; i++)
+        {
+            purrChild5 = i == 0 ? world.FirstChild(this) : world.NextSibling(purrChild5);
+            Entity slot = purrChild5;
+            if (slot == default) break;
+            rack.sum += world.Get<Transform>(slot).localPosition;
+        }
+    }
+}
+
+[Tick]
+system Rack_Left(mut Rack rack, World world)
+{
+    for (mut int i = 0; i < world.ChildCount(this); i++)
+    {
+        if (world.ChildCount(world.Child(this, i)) > 0) i++;
+    }
+    for (int i = 0; i < world.ChildCount(rack.shelf); i++)
+    {
+        rack.sum += world.LocalToWorld(world.Child(rack.shelf, i)).c3.xyz;
+        if (i == 2) rack.shelf = default;
+    }
+    for (int i = 0; i < world.ChildCount(rack.shelf); i++)
+    {
+        rack.sum += world.LocalToWorld(world.Child(rack.shelf, i)).c3.xyz;
+        Rack_Swap(rack, i);
+    }
+    for (int i = 0; i < world.ChildCount(rack.other); i++)
+    {
+        if (i > 1) rack.sum += world.LocalToWorld(world.Child(this, i)).c3.xyz;
+    }
+    for (int i = 1; i < world.ChildCount(this); i++) rack.sum += world.LocalToWorld(world.Child(this, i)).c3.xyz;
+}
+
+[Tick]
+system Rack_Clears(Rack rack, World world)
+{
+    if (rack.count == 3) UnityDetachChildren(world, this);
+    if (rack.count == 4)
+    {
+        for (var child = world.FirstChild(this); child != default; child = world.NextSibling(child)) child.Destroy();
+    }
+    if (rack.count == 5) UnityDetachChildren(world, rack.shelf);
+}
+
+[Tick]
+system Rack_Moves(mut Transform transform, World world, with Rack)
+{
+    if (world.ChildCount(this) == 0) transform.localPosition += float3(0, 1, 0);
+}
+
+[Tick]
+system Rack_Starts(mut Rack rack, World world)
+{
+    if (rack.count == 6) Rack_Visit(rack, world, this);
+}
+
+[Tick]
+system Rack_Calls(mut Rack rack, World world)
+{
+    rack.count = Rack_Children(world, this) + Rack_Under(world, rack.shelf);
+}
+
+component Slot
+{
+    int items;
+}
+
+[Tick]
+system Slot_Fill(mut Slot slot)
+{
+    slot.items++;
+}
+
+void Rack_Swap(mut Rack rack, int i)
+{
+    if (i == 3) rack.shelf = default;
+}
+
+async void Rack_Visit(mut Rack rack, World world, Entity self)
+{
+    mut List<Entity> childKept = [];
+    for (var childNow = world.FirstChild(self); childNow != default; childNow = world.NextSibling(childNow)) childKept.Add(childNow);
+    foreach (var child in childKept)
+    {
+        rack.sum += world.Get<Transform>(child).localPosition;
+        await Wait.Ticks(1);
+    }
+}
+
+int Rack_Children(World world, Entity self)
+{
+    return world.ChildCount(self);
+}
+
+int Rack_Under(World world, Entity t)
+{
+    mut int n = 0;
+    for (var c = world.FirstChild(t); c != default; c = world.NextSibling(c)) n += world.ChildCount(c);
+    return n;
+}
+
+// Unity's transform.DetachChildren(): each child of `parent` given no parent, its place in the world kept. As
+// every parent given, the children have none when the tick ends.
+void UnityDetachChildren(World world, Entity parent)
+{
+    for (var child = world.FirstChild(parent); child != default; child = world.NextSibling(child))
+        child.SetParent(default);
+}

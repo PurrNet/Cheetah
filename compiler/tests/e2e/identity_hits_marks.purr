@@ -1,0 +1,7 @@
+// What purr unity writes on the entity of a collider's object under a Rigidbody whose script hears its touches
+// (compiler/cli/unity_physics.inc, physics_part_hears), for the parts compiler/csharp/tests/identity-hits's Rules.cs
+// makes with no bake: the Hitbox's and the GroundSensor's, triggers. The Feet, a solid box's, is not marked, as the bake
+// marks no solid part in 3D (Unity's PhysX tells its object of no touch). The glue that sends the parts their touches is
+// unity.json's "partsSource", as the build adds it (compiler/tests/CMakeLists.txt, identity_hits_run).
+event(EarlySpawned) MarkHitbox(with Hitbox, with Box3D.Part) { this.Add(Box3D.PartHears { above = false }); }
+event(EarlySpawned) MarkSensor(with GroundSensor, with Box3D.Part) { this.Add(Box3D.PartHears { above = false }); }

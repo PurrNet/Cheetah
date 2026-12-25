@@ -1,0 +1,2 @@
+15:1 `_numbered` must take the player: `func _numbered(player: int) -> void:`, or the player and whether they were in the match before: `func _numbered(player: int, rejoined: bool) -> void:`.
+23:1 `_left` must take the player: `func _left(player: int) -> void:`.

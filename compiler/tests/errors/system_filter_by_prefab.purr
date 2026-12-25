@@ -1,0 +1,6 @@
+// expect: 'Level' is a prefab, and a system can only take components and singletons
+// expect: filter by it, 'with InLevel', or add a component to the prefab and take that
+component Spin { float speed; }
+prefab Level { Spin; }
+system Spinning(mut Spin spin, with Level) { spin.speed += 1; }
+scene Main { }

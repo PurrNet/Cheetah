@@ -1,0 +1,95 @@
+pop 42, 4 left, top 16, last but one 15
+added 4 8 15 16 5 6 7 4 8 15 16 5 6 7
+cut 4 5 6 7 4 8 15 16 5 6 7
+swapped 7 5 6 7 4 8 15 16 5 6
+two swapped 7 5 6 7 4 8 15 16
+inserted 9 7 1 2 3 5 6 7 4 8 15 16
+more 9 7 3 3 3 3 0 0 1 2 3 5 6 7 4 8 15 16
+at 0: 1 2, 0 -1, last 3 at 10
+5 swapped
+no 3 9 7 16 15 8 4 0 0 1 2 7 5 6
+1 and 0
+no 9 6 7 16 15 8 4 0 0 1 2 7 5
+0
+zeros 0 0 0 0 0
+stacks gold:1 coal:7 iron:3 dust:1
+first 2, last 6, none -1
+before 6: 2
+one is less
+over 5 8 9 8
+found 3, asked 4, 17
+prime at 5
+not there
+iron gold:1 coal:7 iron:13 dust:1
+8
+1 6 2.00 1.00
+noted 0 of 4
+again 0 of 4
+again 1 of 4
+100
+sorted 1 2 3 5 8 8 9
+greatest first 9 8 8 5 3 2 1
+by thirds 3 9 1 7 2 5 8
+stable 3 9 1 7 2 5 8
+by key 8 5 2 7 1 9 3
+names Apple,Banana,cherry,fig,pear
+pear, cherry
+by rank gold:1 iron:13 coal:7 dust:1
+marks 1 2 3
+-1.0 2.0
+3 gone
+small 5 3 1 2
+small, swapped 5 3 2 1
+used iron:11 coal:5
+marks 4
+the 1 is gone
+round 5 2
+round 5
+0 1
+1 0
+1 1
+1 0 1
+2 4, 36
+1 9
+2.0
+81
+names coal!,iron,iron!
+few 3 1 2
+by weight coal:5 iron:11
+by name, last first iron:11 coal:5
+coal
+counted iron:50 coal:6
+4 0
+turned coal:12 iron:100
+by key di,cy,bo,ann
+by value cy,ann,di,bo
+1 0, 9, 3 left
+30 4
+ed
+3 100 1
+3 of 5
+either 1 2 3 4 6
+both 4 2
+first alone 1 3
+one of them 1 3 6
+0 1
+1 0
+greatest first 9 8 6 4 3 2 1
+4
+walked 5 13 1 9 2
+walked iron:101
+154, 3 left
+3
+cy 2
+di 8
+gus 7
+weakest 14
+1
+strongest 30
+its own 1 7 8 3
+1
+1 weak, 2 left
+54
+a325
+b325
+2 and 2

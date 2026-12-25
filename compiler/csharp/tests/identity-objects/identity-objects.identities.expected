@@ -1,0 +1,37 @@
+{ "version": 1, "assembly": "Game",
+  "identities": [
+    { "name": "Gun", "class": "Gun", "file": "Gun.cs", "line": 6, "transform": false,
+      "fields": [
+        { "name": "muzzle", "key": "muzzle", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "spawnPoint", "key": "spawnPoint", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "waypoints", "key": "waypoints", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "effects", "key": "effects", "kind": "unity", "serialized": true },
+        { "name": "owner", "key": "owner", "kind": "state", "serialized": true, "shape": 2 },
+        { "name": "at", "key": "at", "kind": "state", "serialized": true, "shape": 3 },
+        { "name": "ahead", "key": "ahead", "kind": "state", "serialized": true, "shape": 3 },
+        { "name": "count", "key": "count", "kind": "state", "serialized": true, "shape": 4 },
+        { "name": "there", "key": "there", "kind": "state", "serialized": true, "shape": 5 }
+      ],
+      "requires": [],
+      "methods": [{ "purr": "Gun_Reads", "method": "Reads", "kind": "simulate", "line": 20 }, { "purr": "Gun_Changes", "method": "Changes", "kind": "simulate", "line": 34 }, { "purr": "Gun_Keeps", "method": "Keeps", "kind": "simulate", "line": 43 }, { "purr": "Gun_Ends", "method": "Ends", "kind": "simulate", "line": 63 }],
+      "commands": [] },
+    { "name": "Health", "class": "Health", "file": "Health.cs", "line": 3, "transform": false,
+      "fields": [
+        { "name": "hp", "key": "hp", "kind": "state", "serialized": true, "shape": 4, "default": "10" }
+      ],
+      "requires": [],
+      "methods": [{ "purr": "Health_Mend", "method": "Mend", "kind": "simulate", "line": 8 }],
+      "commands": [] }
+  ],
+  "shapes": [
+    { "form": "entity", "type": "Entity" },
+    { "form": "list", "type": "List<Entity>", "element": 0 },
+    { "form": "entity", "type": "Entity", "of": "Health" },
+    { "form": "float3", "type": "float3", "cs": "UnityEngine.Vector3" },
+    { "form": "number", "type": "int" },
+    { "form": "bool", "type": "bool" }
+  ],
+  "enums": [],
+  "classes": [
+    { "name": "Game", "class": "Game", "file": "Game.cs", "line": 12, "methods": [{ "purr": "Game_Setup", "method": "Setup", "kind": "on", "line": 15 }], "commands": [] }
+  ] }

@@ -1,0 +1,54 @@
+// Generated from the project's simulated C++ by purr. Do not edit: edit the C++.
+settings { title = "shared"; tickRate = 60; maxPlayers = 16; zUp = true; meter = 100; }
+scene Main { }
+
+component ASimulatedActor
+{
+}
+
+component AFighter
+{
+    Combat.Stats Stats;
+    Combat.Stance Stance = Combat.Stance.Guard;
+    List<Combat.Stats> Others;
+    Entity Rival;
+    int Score = 0;
+    int Rest = 0;
+    Combat.Rules.Odds Odds;
+    int Favored = 0;
+}
+
+event(Spawned) AFighter_Begin(mut AFighter self)
+{
+    self.Stats = Combat.CreateStats(100, 3.0);
+    self.Others.Add(Combat.CreateStats(40, 4.0));
+}
+
+[Tick]
+system AFighter_Fight(mut AFighter self, mut World purrWorld)
+{
+    Combat.Hurt(self.Stats, 5);
+    { mut Combat.Stats purrItem1 = self.Others[0]; Combat.Hurt(purrItem1, 7); self.Others[0] = purrItem1; }
+    if (purrWorld.Has<AFighter>(self.Rival))
+    {
+        purrWorld.Edit<AFighter>(self.Rival, purrOther) { Combat.Hurt(purrOther.Stats, 1); }
+    }
+    mut int Left = 0;
+    self.Score = Combat.Third(Scoring.Worth(self.Stats), out Left);
+    self.Rest = Left + Combat.Sum(1, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10);
+    Combat.Third(self.Stats.health, out self.Rest);
+    if ((self.Stats.stance == Combat.Stance.Strike) && (self.Stats.health < 90))
+    {
+        self.Stance = self.Stats.stance;
+        self.Stats.stance = Combat.Stance.Guard;
+    }
+    mut Combat.Pair Both = Combat.Pair { };
+    Both.first = self.Stats;
+    Both.second = self.Others[0];
+    Combat.Stats Best = Combat.Stronger(Both);
+    self.Stats.speed += Combat.CreateStats(1, 3.0).speed;
+    self.Odds.on = self.Stats;
+    self.Favored = Combat.Rules.Favor(self.Odds, 2);
+    Debug.Log($"{self.Stats.health} left, {self.Others[0].health} of {self.Stats.hits.count} hits, {Best.health} best, {self.Score} and {self.Rest}, stance {int(self.Stance)}, speed {double(self.Stats.speed):F6}, {self.Favored} favored");
+}
+

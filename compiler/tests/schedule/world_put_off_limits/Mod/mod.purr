@@ -1,0 +1,7 @@
+namespace Mod;
+
+override void Graze(mut Health health, int amount) { health.value -= amount * 2; }
+override void Trample(mut World world, Entity target)
+{
+    world.Edit<Health>(target, health) { health.value -= 2; }
+}

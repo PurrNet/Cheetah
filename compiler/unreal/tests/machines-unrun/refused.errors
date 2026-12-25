@@ -1,0 +1,4 @@
+Unrun.h(21,51): error: 'Machine' is restarted or read but never run, so its states never run
+   21 | 	static inline const TStateMachine<AUnrun, EMode> Machine = TStateMachine(&AUnrun::Mode).State(EMode::Walk, nullptr, &AUnrun::Walk);
+      | 	                                                 ^
+      = note: call 'Machine.Run(this)' each tick, from a SIMULATE method

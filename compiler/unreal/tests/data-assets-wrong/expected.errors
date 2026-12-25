@@ -1,0 +1,85 @@
+Wrong.h:34:16: error: PUE0021: simulated code can't read UThing's Sold, which has no UPROPERTY: no asset saves it
+   34 | 	void Sell() { Sold++; }
+      | 	              ^
+      = note: put UPROPERTY(EditAnywhere) before it, and set it in each asset
+Wrong.h:35:27: error: PUE0021: this is a data asset's or a Data Table's, which is the same the whole match
+   35 | 	void Reprice(int32 To) { Price = To; }
+      | 	                         ^
+      = note: keep what changes in a UPROPERTY of the Actor's or in a copy: UPROPERTY() int32 Shots = 0;, set where it comes into the match, Shots = Weapon->Shots;
+Wrong.h:66:10: error: PUE0021: this is a data asset's or a Data Table's, which is the same the whole match
+   66 | 		Thing->Price = 5;
+      | 		       ^
+      = note: keep what changes in a UPROPERTY of the Actor's or in a copy: UPROPERTY() int32 Shots = 0;, set where it comes into the match, Shots = Weapon->Shots;
+Wrong.h:67:19: error: PUE0021: this is a data asset's or a Data Table's, which is the same the whole match
+   67 | 		Thing->Slots[0].Count++;
+      | 		                ^
+      = note: keep what changes in a UPROPERTY of the Actor's or in a copy: UPROPERTY() int32 Shots = 0;, set where it comes into the match, Shots = Weapon->Shots;
+Wrong.h:68:10: error: PUE0021: this is a data asset's or a Data Table's, which is the same the whole match
+   68 | 		Thing->Slots.Add(FSlot());
+      | 		       ^
+      = note: keep what changes in a UPROPERTY of the Actor's or in a copy: UPROPERTY() int32 Shots = 0;, set where it comes into the match, Shots = Weapon->Shots;
+Wrong.h:69:41: error: PUE0021: this is a data asset's or a Data Table's, which is the same the whole match
+   69 | 		for (FSlot& Slot : Thing->Slots) Slot.Count = 1;
+      | 		                                      ^
+      = note: keep what changes in a UPROPERTY of the Actor's or in a copy: UPROPERTY() int32 Shots = 0;, set where it comes into the match, Shots = Weapon->Shots;
+Wrong.h:71:9: error: PUE0021: this is a data asset's or a Data Table's, which is the same the whole match
+   71 | 		First.Count = 2;
+      | 		      ^
+      = note: keep what changes in a UPROPERTY of the Actor's or in a copy: UPROPERTY() int32 Shots = 0;, set where it comes into the match, Shots = Weapon->Shots;
+Wrong.h:74:29: error: PUE0021: simulated code can't read UThing's Costs: the match has no TMap<FString, int32> of a data asset
+   74 | 		const int32 Cost = Thing->Costs[TEXT("wood")];
+      | 		                          ^
+      = note: write a TArray of a USTRUCT with the key in it: USTRUCT(BlueprintType) struct FCost { GENERATED_BODY() UPROPERTY(EditAnywhere) EAmmo Ammo; UPROPERTY(EditAnywhere) int32 Cost = 0; };
+Wrong.h:75:31: error: PUE0021: simulated code can't read UThing's Marks: the match has no TSet<int32> of a data asset
+   75 | 		const bool bMarked = Thing->Marks.Contains(3);
+      | 		                            ^
+      = note: write a TArray
+Wrong.h:76:14: error: PUE0021: simulated code can't read UThing's Icon: the match has no UTexture2D of a data asset
+   76 | 		if (Thing->Icon) return;
+      | 		           ^
+      = note: what only Unreal has is read where this machine shows it, in Tick or an ON(..., Local) method, from the same asset
+Wrong.h:77:14: error: PUE0021: simulated code can't read UThing's Row: the match has no FText of a data asset
+   77 | 		if (Thing->Row == TEXT("a")) return;
+      | 		           ^
+      = note: write FString, or an enum class for a fixed set of names
+Wrong.h:78:27: error: PUE0021: simulated code can't read UThing's Curve: the match has no int32[3] of a data asset
+   78 | 		const int32 At = Thing->Curve[0];
+      | 		                        ^
+      = note: write TArray
+Wrong.h:79:14: error: PUE0021: simulated code can't read UThing's Last: the match has no AHolder* of a data asset
+   79 | 		if (Thing->Last) return;
+      | 		           ^
+      = note: an asset names no Actor of a level. A class to spawn is a TSubclassOf<AHolder>
+Wrong.h:80:17: error: PUE0005: a UThing* isn't a UTool*
+   80 | 		UTool* Tool = Thing;
+      | 		              ^
+      = note: write Cast<UTool>(...), which is nullptr for another class
+Wrong.h:81:18: error: PUE0005: a UFood* is never a UTool
+   81 | 		UTool* Never = Cast<UTool>(Food);
+      | 		               ^
+Wrong.h:82:12: error: PUE0005: there's no UFood* == UTool* in simulated code
+   82 | 		if (Food == Tool) return;
+      | 		         ^
+Wrong.h:83:14: error: PUE0005: a UThing* is never a AHolder
+   83 | 		if (Thing->IsA<AHolder>()) return;
+      | 		           ^
+      = note: a data asset is cast to a class that derives from its own
+Wrong.h:84:17: error: PUE0005: a UThing* is never a AHolder
+   84 | 		AHolder* Me = Cast<AHolder>(Thing);
+      | 		              ^
+      = note: a data asset is cast to a class that derives from its own
+Wrong.h:85:28: error: PUE0007: UThing has no 'Reach' simulated code can read
+   85 | 		const float Far = Thing->Reach;
+      | 		                         ^
+Wrong.h:86:31: error: PUE0007: UThing has no Costt simulated code can call
+   86 | 		const int32 Costly = Thing->Costt();
+      | 		                            ^
+      = note: did you mean 'Cost'?
+Wrong.h:87:18: error: PUE0021: a match's data assets are those of the project, with the values they were built with: simulated code makes and loads none
+   87 | 		UThing* Made = NewObject<UThing>();
+      | 		               ^
+      = note: make the asset in the Content Browser, and name it by a field: UPROPERTY(EditAnywhere) TObjectPtr<UThing> Data;. What changes in a match is a USTRUCT's
+Wrong.h:88:19: error: PUE0004: simulated code can't hold TSoftObjectPtr<UTool>
+   88 | 		UTool* Loaded = Soft.LoadSynchronous();
+      | 		                ^
+      = note: the match has what your data assets hold built in, so there's nothing to load: write TObjectPtr<UTool>

@@ -1,0 +1,7 @@
+Damage.cs: ported
+
+Done:
+  Damage.cs:2: using: `using PurrNet.Cheetah;`: for `SimulatedIdentity`, `[Simulate]`, `[On<T>]` and `[Command]`.
+  Damage.cs:4: names: `using Math = System.Math;`: `Math` is in `PurrNet.Cheetah` and another namespace. The alias keeps what it meant before (`System.Math`).
+  Damage.cs:7: simulated: `MonoBehaviour` is now `SimulatedIdentity`: its code runs in the match, the same on every machine.
+  Damage.cs:13: marked: `FixedUpdate` is now [Simulate]: it runs every tick on every machine. It keeps Unity's name because it runs after the physics step when the match's time is scaled.

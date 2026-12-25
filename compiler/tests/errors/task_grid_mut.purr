@@ -1,0 +1,9 @@
+// expect: a task can't change the caller's grid 'cells'
+singleton Field { Grid2<int> cells = Grid2(4, 4); }
+async void Fill(mut Grid2<int> cells)
+{
+    await Wait.Ticks(1);
+    cells[0, 0] = 1;
+}
+system Go(mut Field field) { Fill(field.cells); }
+scene Main { }

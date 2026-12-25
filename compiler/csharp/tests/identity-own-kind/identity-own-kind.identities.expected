@@ -1,0 +1,33 @@
+{ "version": 1, "assembly": "Game",
+  "identities": [
+    { "name": "Boss", "class": "Boss", "file": "Boss.cs", "line": 6, "transform": false,
+      "fields": [
+        { "name": "enemies", "key": "enemies", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "bosses", "key": "bosses", "kind": "state", "serialized": true, "shape": 0 }
+      ],
+      "requires": [],
+      "methods": [{ "purr": "Boss_OnTick", "method": "OnTick", "kind": "simulate", "line": 10 }],
+      "commands": [] },
+    { "name": "Enemy", "class": "Enemy", "file": "Enemy.cs", "line": 8, "transform": false,
+      "fields": [
+        { "name": "hp", "key": "hp", "kind": "state", "serialized": true, "shape": 0, "default": "10" },
+        { "name": "left", "key": "left", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "seen", "key": "seen", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "order", "key": "order", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "any", "key": "any", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "last", "key": "last", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "first", "key": "first", "kind": "state", "serialized": true, "shape": 2 }
+      ],
+      "requires": [],
+      "methods": [{ "purr": "Enemy_OnTick", "method": "OnTick", "kind": "simulate", "line": 14 }, { "purr": "Enemy_OnSpawned", "method": "OnSpawned", "kind": "on", "line": 40 }],
+      "commands": [{ "purr": "Enemy_Look", "method": "Look", "payload": [], "line": 35 }] }
+  ],
+  "shapes": [
+    { "form": "number", "type": "int" },
+    { "form": "bool", "type": "bool" },
+    { "form": "entity", "type": "Entity", "of": "Enemy" }
+  ],
+  "enums": [],
+  "classes": [
+    { "name": "Support", "class": "Support", "file": "Support.cs", "line": 9, "methods": [{ "purr": "Support_Setup", "method": "Setup", "kind": "on", "line": 12 }], "commands": [] }
+  ] }

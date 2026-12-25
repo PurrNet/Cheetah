@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- A second assembly of the fixture's game, with no simulated class of its own: plain scripts that read the fields
+       of Weaver.Game's classes and ask for one. -->
+  <PropertyGroup>
+    <TargetFramework>netstandard2.1</TargetFramework>
+    <LangVersion>11.0</LangVersion>
+    <AssemblyName>Weaver.Other</AssemblyName>
+    <RootNamespace>Elsewhere</RootNamespace>
+    <NoWarn>$(NoWarn);CS0649</NoWarn>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="*.cs" />
+    <ProjectReference Include="../Game/Game.csproj" />
+    <ProjectReference Include="../Api/Api.csproj" />
+    <ProjectReference Include="../Stubs/Stubs.csproj" />
+    <ProjectReference Include="../Mathematics/Mathematics.csproj" />
+  </ItemGroup>
+</Project>

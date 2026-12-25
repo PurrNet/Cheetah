@@ -1,0 +1,79 @@
+// Spawned of a scene's objects, made as the bake makes them (compiler/cli/unity_assets.c, unity_declarations): the
+// scene loaded, and its EarlySpawned spawning the prefab of its contents. At the match's start (Build Settings' first
+// scene) and in a later tick (the editor's or PurrNet's OpenScene). Covers simulated handlers AND local handlers
+// (predicted and verified, both in a plain host and in a session's own player).
+
+singleton Log
+{
+    int early;      // EarlySpawned of the first scene's objects
+    int late;       // ...and their Spawned
+    int laterEarly; // The same for the scene loaded in a later tick
+    int laterLate;
+    int ticks;
+}
+
+component Lamp { int scene; int id; }
+
+scene Main { }
+scene Level { }
+scene Other { }
+
+event(EarlySpawned) Begin(with Main)
+{
+    Scene.Load(Level);
+}
+
+event(EarlySpawned) FillLevel(with Level)
+{
+    Spawn(LevelContents);
+}
+
+event(EarlySpawned) FillOther(with Other)
+{
+    Spawn(OtherContents);
+}
+
+system Later(mut Log log)
+{
+    log.ticks += 1;
+    if (log.ticks == 2) Scene.Load(Other);
+}
+
+event(EarlySpawned) LampEarly(Lamp lamp, mut Log log)
+{
+    if (lamp.scene == 1) log.early += 1; else log.laterEarly += 1;
+}
+
+event(Spawned) LampSpawned(Lamp lamp, mut Log log)
+{
+    if (lamp.scene == 1) log.late += 1; else log.laterLate += 1;
+    if (lamp.id == 2) this.Destroy(); // Destroyed during start: must not reach own player's local Spawned
+}
+
+local singleton Heard
+{
+    int startSpawned;      // Bitmask of start-scene lamp ids heard by local Spawned
+    int startSpawnedCount;
+    int startVerified;     // Bitmask of start-scene lamp ids heard by local verified Spawned
+    int laterSpawned;      // Bitmask of later-scene lamp ids heard by local Spawned
+    int laterVerified;
+}
+
+local event(Spawned) HearLampSpawned(Lamp lamp, mut Heard heard)
+{
+    if (lamp.scene == 1)
+    {
+        heard.startSpawned |= 1 << lamp.id;
+        heard.startSpawnedCount += 1;
+    }
+    else
+    {
+        heard.laterSpawned |= 1 << lamp.id;
+    }
+}
+
+local event(verified Spawned) HearLampSpawnedVerified(Lamp lamp, mut Heard heard)
+{
+    if (lamp.scene == 1) heard.startVerified |= 1 << lamp.id;
+    else heard.laterVerified |= 1 << lamp.id;
+}

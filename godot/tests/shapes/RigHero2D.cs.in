@@ -1,0 +1,20 @@
+using Godot;
+using PurrNet.Cheetah;
+
+// hero2d.gd in C#: walks into a beam it can't walk under, and crouches
+public partial class RigHero2D : SimulatedCharacterBody2D
+{
+    public int Ticks;
+
+    [Simulate]
+    void Step()
+    {
+        if (++Ticks == 60)
+        {
+            GetNode<CollisionShape2D>("Standing").Disabled = true;
+            GetNode<CollisionShape2D>("Crouched").Disabled = false;
+        }
+        Velocity = new Vector2(150, Velocity.Y + 980f * Match.DeltaTime);
+        MoveAndSlide();
+    }
+}

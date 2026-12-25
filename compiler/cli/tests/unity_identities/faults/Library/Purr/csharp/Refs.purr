@@ -1,0 +1,11 @@
+namespace Game
+{
+    component Spawner
+    {
+        Entity target;
+        List<Entity> others;
+        Entity buddy;
+        Entity home;
+        Entity spawns;
+    }
+}

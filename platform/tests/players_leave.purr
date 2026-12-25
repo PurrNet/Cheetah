@@ -1,0 +1,97 @@
+// A game for a script's leave, drop, rejoin and sleep lines, in a run of
+// several players (platform/tests/players.mjs): Main is the match's, so the
+// run's first player opens it and the others join. Each PlayerID gets a seat
+// the first time it arrives, in the match or away once it left: a player who
+// comes back as the same PlayerID has its seat back, where another one would
+// take a new seat. Every frame a machine writes into seen.txt in its own data
+// folder the seats of the match it has, where its session stands, and why it
+// was last disconnected.
+
+settings { appId = "dev.purrnet.playersLeaveTest"; maxPlayers = 4; }
+
+scene Main { }
+
+singleton Roster
+{
+    int arrivals;
+    PlayerID seat0;
+    PlayerID seat1;
+    PlayerID seat2;
+    PlayerID seat3;
+    int away; // A bit a seat
+}
+
+int SeatOf(Roster roster, PlayerID player)
+{
+    if (roster.arrivals > 0 && roster.seat0 == player) return 0;
+    if (roster.arrivals > 1 && roster.seat1 == player) return 1;
+    if (roster.arrivals > 2 && roster.seat2 == player) return 2;
+    if (roster.arrivals > 3 && roster.seat3 == player) return 3;
+    return -1;
+}
+
+event(PlayerJoined joined) Arrive(mut Roster roster)
+{
+    mut var seat = SeatOf(roster, joined.player);
+    if (seat < 0)
+    {
+        seat = roster.arrivals;
+        roster.arrivals += 1;
+        if (seat == 0) roster.seat0 = joined.player;
+        else if (seat == 1) roster.seat1 = joined.player;
+        else if (seat == 2) roster.seat2 = joined.player;
+        else roster.seat3 = joined.player;
+    }
+    roster.away = roster.away & ~(1 << seat);
+}
+
+event(PlayerLeft left) Depart(mut Roster roster)
+{
+    var seat = SeatOf(roster, left.player);
+    if (seat >= 0) roster.away = roster.away | (1 << seat);
+}
+
+local singleton Why
+{
+    int frame;
+    bool timedOut;
+    bool serverLeft;
+    bool left;
+}
+
+local event(Disconnected gone) Say(mut Why why)
+{
+    if (gone.reason == DisconnectReason.TimedOut) why.timedOut = true;
+    if (gone.reason == DisconnectReason.ServerLeft) why.serverLeft = true;
+    if (gone.reason == DisconnectReason.Left) why.left = true;
+}
+
+void Write(string line) fails IOError
+{
+    try File.AppendAllText("seen.txt", line);
+}
+
+void Note(string line)
+{
+    if (Write(line) is IOError error) Debug.Assert(false, $"seen.txt can't be written: {error}");
+}
+
+view Count(mut Why why)
+{
+    why.frame += 1;
+}
+
+view Stands(Session session, Why why)
+{
+    var connected = session.state == SessionState.Connected ? 1 : 0;
+    var timedOut = why.timedOut ? 1 : 0;
+    var serverLeft = why.serverLeft ? 1 : 0;
+    var left = why.left ? 1 : 0;
+    Note($"frame {why.frame} stands connected {connected} timedOut {timedOut} serverLeft {serverLeft} left {left}\n");
+}
+
+// The match this machine has: nothing is written of one it isn't in
+view Seats(Roster roster, Why why)
+{
+    Note($"frame {why.frame} seats {roster.arrivals} away {roster.away}\n");
+}

@@ -1,0 +1,112 @@
+// Generated from the project's simulated C++ by purr. Do not edit: edit the C++.
+settings { title = "rescale"; tickRate = 60; maxPlayers = 16; zUp = true; meter = 100; }
+scene Main { }
+
+component ASimulatedActor
+{
+}
+
+component ABlock
+{
+    int Ticks = 0;
+}
+
+component ABuilder
+{
+    int Ticks = 0;
+}
+
+event(EarlySpawned) UnrealRescaleWheels(Box3D.MadeAt made, Transform at, mut World world)
+{
+    if (at.localScale == made.scale) return;
+    float by = Box3D.Rescaled(at.localScale.z, made.scale.z);
+    for (var e = world.FirstChild(this); e != default; e = world.NextSibling(e))
+    {
+        if (!world.Has<UPurrWheelComponent>(e)) continue;
+        world.Edit<Box3D.Wheel>(e, wheel)
+        {
+            float3 rest = Box3D.RescaledPlace(wheel.center - float3(0, 0, UnrealRaiseOf(wheel)), at.localScale, made.scale);
+            wheel.radius *= by;
+            wheel.suspensionDistance *= by;
+            wheel.forceAppPointDistance *= by;
+            wheel.center = rest + float3(0, 0, UnrealRaiseOf(wheel));
+        }
+        world.Edit<UPurrWheelComponent>(e, its)
+        {
+            its.Scale *= by;
+            its.Size = at.localScale;
+        }
+    }
+}
+
+[Tick]
+system ABlock_Step(mut ABlock self, Transform purrPlace)
+{
+    self.Ticks++;
+    if (self.Ticks == 120)
+    {
+        Debug.Log($"a block at {double(purrPlace.position.x):F0} rests at {double(purrPlace.position.z):F0}");
+    }
+}
+
+[Tick]
+system ABuilder_Build(mut ABuilder self)
+{
+    self.Ticks++;
+    if (self.Ticks == 100)
+    {
+        Spawn(Class_ABlock, Transform { localPosition = float3(0, 500, 300), localScale = float3(2) });
+    }
+}
+
+event(EarlySpawned) UnrealPhysics(with Main, mut Box3D.Physics physics)
+{
+    physics.gravity = float3(0, 0, -980);
+    physics.contactSpeed = 300;
+    physics.bounceSpeed = 100;
+    physics.hitSpeed = 100;
+}
+
+// Box3D in Unreal's units, a meter 100 of them, told before each step. As the match starts nothing calls C, so that every
+// machine of a Consensus room may start the same one
+[Before(Box3D.PhysicsStages.Step)]
+system UnrealUnits() { Box3D.UseLengthUnits(100); }
+
+event(EarlySpawned) UnrealPlaceBody(mut Box3D.Body body, Transform at)
+{
+    body.position = at.localPosition;
+    body.rotation = at.localRotation;
+}
+
+// One that code moved is put there, and a kinematic one goes there over the step, pushing what's in its way
+// Not in a tick the time scale gives no physics step: what code moved goes its whole way in the next that has one
+[FixedStep, Before(Box3D.PhysicsStages.Step)]
+system UnrealToBody(Box3D.Body body, mut Box3D.Target target, Transform at)
+{
+    if (at.localPosition != body.position)
+    {
+        target.position = at.localPosition;
+        target.moves = true;
+    }
+    if (at.localRotation.value != body.rotation.value)
+    {
+        target.rotation = at.localRotation;
+        target.turns = true;
+    }
+}
+
+// The step's last system: every method after the step finds its Actor there
+[FixedStep, Stage(Box3D.PhysicsStages.Step, 1000)]
+system UnrealFromBody(Box3D.Body body, mut Transform at)
+{
+    if (body.position != at.localPosition) at.localPosition = body.position;
+    if (body.rotation.value != at.localRotation.value) at.localRotation = body.rotation;
+}
+
+// A UPurrWheelComponent, on the entity of its own that is its Actor's child: `Which` of its Actor's it is, how its
+// component is turned, and what its lengths and its place are times what Unreal calls them
+component UPurrWheelComponent { long Which; quaternion Turn = quaternion.identity; float Scale = 1; float3 Size = float3(1, 1, 1); }
+
+// How far it goes up from where it rests
+float UnrealRaiseOf(Box3D.Wheel wheel) { return wheel.suspensionDistance * (1 - wheel.targetPosition); }
+

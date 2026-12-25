@@ -1,0 +1,65 @@
+scene Main { }
+
+event Raised
+{
+    int by;
+}
+
+event Widened
+{
+    int to;
+}
+
+event(EarlySpawned) Game_Setup(with Main)
+{
+    Spawn(Lamp);
+    Spawn(Lantern);
+}
+
+[Tick]
+system Game_Raise(Time time, with Lamp)
+{
+    if (time.tick % 3 == 0) this.Send(Raised { by = 1 });
+}
+
+[Tick]
+system Game_Widen(Time time, with Lantern)
+{
+    if (time.tick % 3 == 0) this.Send(Raised { by = 1 });
+    if (time.tick % 10 == 0) this.Send(Widened { to = 10 + time.tick });
+}
+
+component Lamp
+{
+    int level;
+    int ceiling = 10;
+}
+
+event(Raised raised) Lamp_OnRaised(mut Lamp lamp)
+{
+    lamp.level += raised.by;
+    Send(PurrShown_Game { self = this, line = 1221324383 });
+}
+
+component Lantern
+{
+    int level;
+    int ceiling = 10;
+}
+
+event(Raised raised) Lantern_OnRaised(mut Lantern lantern)
+{
+    lantern.level += raised.by;
+}
+
+event(Widened widened) Lantern_OnWidened(mut Lantern lantern)
+{
+    lantern.ceiling = widened.to;
+}
+
+[Shown]
+event PurrShown_Game
+{
+    Entity self;
+    int line;
+}

@@ -1,0 +1,3 @@
+// expect: this map's keys are int, not string
+scene Main { }
+singleton Values { Map<int, int> map = ["one": 1]; }

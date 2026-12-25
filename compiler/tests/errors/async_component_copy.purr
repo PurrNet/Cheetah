@@ -1,0 +1,14 @@
+// expect: 'Push' is async, so its 'body' must be one of this code's own parameters
+component Body { float speed; }
+scene Main { }
+
+async void Push(Body body)
+{
+    await Wait.Ticks(1);
+}
+
+system Start(Body body)
+{
+    var copy = body;
+    Push(copy);
+}

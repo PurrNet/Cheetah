@@ -1,0 +1,96 @@
+// Where a game's ticks go against the steps that take what they write and give what they read: [Tick] on the ticks,
+// [Before] and [After] a step on components (compiler/src/tick_order.inc). Each says where it's to be.
+
+enum AnimatorStages { Step }
+enum PhysicsStages { Step }
+
+[Before(AnimatorStages.Step), After(AnimatorStages.Step)]
+component Animated { int state; }
+[Before(PhysicsStages.Step)]
+component Body { float speed; float at; }
+[Before(PhysicsStages.Step)]
+singleton Physics { int asked; }
+component Hero { int seen; Entity other; }
+singleton Said { int count; }
+
+scene Main { }
+event(EarlySpawned) Setup(with Main) { Spawn(Hero, Body, Animated); }
+
+[Stage(AnimatorStages.Step)]
+system Play(mut Animated animated) { animated.state++; }
+
+[Stage(PhysicsStages.Step)]
+system Move(mut Body body, mut Physics physics) { body.at += body.speed; physics.asked = 0; }
+
+// After the animators' step, as it only reads one
+[Tick]
+system Reads(mut Hero hero, Animated animated) { hero.seen = animated.state; }
+
+// It only finds who has one, which is nothing the step gives: on neither side, so what's after it can still set one
+[Tick]
+system Finds(mut Hero hero, World world, query (with Hero, with Animated) heroes)
+{
+    if (!HasOne(world, hero.other)) hero.seen = 0;
+    foreach (var row in heroes) hero.other = row.entity;
+}
+
+bool HasOne(World world, Entity e) { return world.Has<Animated>(e); }
+
+[Tick, After(Finds)]
+system SetsFound(mut World world, Hero hero)
+{
+    if (world.Has<Animated>(hero.other)) world.Edit<Animated>(hero.other, animated) { animated.state = 1; }
+}
+
+// ...but what it holds, taken in a helper, is: after the step
+[Tick]
+system Looks(mut Hero hero, World world) { hero.seen = StateOf(world, hero.other); }
+
+int StateOf(World world, Entity e) { return world.TryGet<Animated>(e, out var animated) ? animated.state : 0; }
+
+// Before the physics step: a body changed, one changed through a helper, and the physics asked
+[Tick]
+system Pushes(mut Body body) { body.speed = 1; }
+
+[Tick]
+system PushesOther(mut World world, Hero hero) { Push(world, hero.other); }
+
+void Push(mut World world, Entity e) { if (world.Exists(e)) world.Edit<Body>(e, body) { body.speed = 2; } }
+
+[Tick]
+system Asks(mut Hero hero, Physics physics) { hero.seen = physics.asked; }
+
+// Its order against another tick changes nothing of that, though the other is put after the animators' step...
+[Tick, After(Reads)]
+system PushesAfter(mut Body body) { body.speed = 3; }
+
+// ...but one its own orders put after the step stays there, and so does what's after that
+[Tick, After(PhysicsStages.Step)]
+system Lands(mut Body body) { body.at = 0; }
+
+[Tick, After(Lands)]
+system Settles(mut Body body) { body.speed = 0; }
+
+// Of two that name each other the one that reads says so itself, so it runs before the one that sets: no loop
+[Tick, Before(Sets)]
+system Peeks(mut Hero hero, Animated animated) { hero.seen = animated.state; }
+
+[Tick, After(Peeks)]
+system Sets(mut Animated animated) { animated.state = 0; }
+
+// What a front end knows of a tick and purrc doesn't (a Transform written, on what has a body)
+[Tick(PhysicsStages.Step)]
+system Places(mut Said said) { said.count++; }
+
+// After every other tick but those after the step it's before, and before every other
+[Tick(Last)]
+system Clamps(mut Body body) { body.speed = Math.Min(body.speed, 2); }
+
+[Tick(Last)]
+system Counts(mut Said said, query (with Hero) heroes) { foreach (var row in heroes) said.count++; }
+
+[Tick(First)]
+system Prepares(mut Said said) { said.count = 0; }
+
+// Not a developer's tick: a front end's own, which stays where it's written
+system Glue(mut Body body) { body.speed += 0; }

@@ -1,0 +1,7 @@
+{ "version": 1, "assembly": "Game",
+  "identities": [],
+  "shapes": [],
+  "enums": [],
+  "classes": [
+    { "name": "Watch", "class": "Watch", "file": "Watch.cs", "line": 28, "methods": [{ "purr": "Watch_Look", "method": "Look", "kind": "simulate", "line": 31 }, { "purr": "Watch_Frame", "method": "Frame", "kind": "view", "line": 41 }], "commands": [] }
+  ] }

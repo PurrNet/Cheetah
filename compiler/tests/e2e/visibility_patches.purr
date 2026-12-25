@@ -1,0 +1,54 @@
+settings { maxPlayers = 2; }
+component Slip { int limit = 300; string marker = "SLIP-PRIVATE"; }
+component Wallet { int budget = 1000; string marker = "WALLET-PRIVATE"; }
+component Bid { int variant; }
+singleton Bids { Entity forward; Entity reverse; Entity shared; Entity reset; Entity later; }
+scene Main { }
+
+event(PlayerJoined joined) Join(mut Bids bids)
+{
+    if (joined.player == PlayerID(0)) bids.later = Spawn(Bid { variant = 4 }, Slip, Wallet);
+}
+
+event(EarlySpawned) Setup(with Main, mut Bids bids)
+{
+    bids.forward = Spawn(Bid, Slip, Wallet);
+    bids.reverse = Spawn(Bid { variant = 1 }, Slip, Wallet);
+    bids.shared = Spawn(Bid { variant = 2 }, Slip, Wallet);
+    bids.reset = Spawn(Bid { variant = 3 }, Slip, Wallet);
+    // Still pending. A reset must leave the other override alone.
+    mut Visibility v = default;
+    v.Set<Slip>(Audience.None);
+    bids.reset.PatchVisibility<Slip>(v);
+    v.Set<Wallet>(Audience.None);
+    bids.reset.PatchVisibility<Wallet>(v);
+    bids.reset.PatchVisibility<Slip>(Visibility);
+    bids.reset.PatchVisibility(Visibility { group = Visibility.CreateGroup(Audience.Only(PlayerID(0))) });
+}
+
+event(Spawned) Hide(Bid bid, mut Slip deal, mut Wallet funds)
+{
+    if (bid.variant == 3) return;
+    var owner = Audience.Only(PlayerID(0));
+    mut Visibility slip = default;
+    mut Visibility wallet = default;
+    if (bid.variant == 2) {
+        var group = Visibility.CreateGroup(owner);
+        slip.Set<Slip>(group);
+        wallet.Set<Wallet>(group);
+    } else {
+        slip.Set<Slip>(owner);
+        wallet.Set<Wallet>(owner);
+    }
+    if (bid.variant == 1) {
+        this.PatchVisibility<Wallet>(wallet);
+        this.PatchVisibility<Slip>(slip);
+    } else {
+        this.PatchVisibility<Slip>(slip);
+        this.PatchVisibility<Wallet>(wallet);
+    }
+    if (bid.variant == 4) {
+        deal.limit = Random.NextInt(1, 10);
+        funds.budget = Random.NextInt(10, 31);
+    }
+}

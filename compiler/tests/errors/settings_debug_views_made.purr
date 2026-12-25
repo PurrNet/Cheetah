@@ -1,0 +1,3 @@
+// expect: debugViews must be true or false
+settings { debugViews = !false; }
+scene Main { }

@@ -1,0 +1,85 @@
+// Written by @purrnet/vite from the game's simulated TypeScript. Don't edit it: it's written again
+// each time the TypeScript changes, and purr's errors in it are said at the TypeScript's lines.
+settings
+{
+    title = "match-result";
+}
+
+scene Main { }
+
+component Runner
+{
+    float distance;
+    int lap;
+}
+
+/// Runner's statics: one value of each for the match
+singleton RunnerStatics
+{
+    /// What the race came to.
+    [MatchResult] RaceResult result = RaceResult { ending = Ending.Finished };
+}
+
+event(PlayerJoined e) Runner_join()
+{
+    Spawn(Runner, Transform, Owner { player = e.player });
+}
+
+[Tick]
+system Runner_run(mut Runner purrSelf, Time purrTime, mut RunnerStatics purrRunnerStatics, World purrWorld)
+{
+    purrSelf.distance += 40.0 * purrTime.delta;
+    if (purrSelf.distance < 100.0)
+    {
+        return;
+    }
+    purrSelf.distance -= 100.0;
+    purrSelf.lap += 1;
+    purrRunnerStatics.result.laps[purrWorld.Get<Owner>(this).player] = purrSelf.lap;
+    if (purrSelf.lap == 1)
+    {
+        purrRunnerStatics.result.track = "Harbour";
+    }
+    if (purrSelf.lap < 3)
+    {
+        return;
+    }
+    purrRunnerStatics.result.placements.Add(Placement { player = purrWorld.Get<Owner>(this).player, time = purrTime.now });
+    if (purrRunnerStatics.result.winner == default)
+    {
+        purrRunnerStatics.result.winner = purrWorld.Get<Owner>(this).player;
+    }
+    Scene.Finish();
+}
+
+[Tick]
+system Runner_clock(Time purrTime, mut RunnerStatics purrRunnerStatics)
+{
+    if (purrTime.now < 60.0)
+    {
+        return;
+    }
+    purrRunnerStatics.result.ending = Ending.TimeUp;
+    Scene.Finish();
+}
+
+enum Ending
+{
+    Finished = 0,
+    TimeUp = 1
+}
+
+struct RaceResult
+{
+    PlayerID winner;
+    Ending ending;
+    List<Placement> placements;
+    Map<PlayerID, int> laps;
+    string track;
+}
+
+struct Placement
+{
+    PlayerID player;
+    float time;
+}

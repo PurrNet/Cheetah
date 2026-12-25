@@ -1,0 +1,4 @@
+// expect: this char isn't valid UTF-8: save the file as UTF-8
+scene Main { }
+singleton Seen { char mark; }
+system S(mut Seen seen) { seen.mark = 'í €'; }

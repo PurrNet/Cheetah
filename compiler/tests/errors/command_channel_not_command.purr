@@ -1,0 +1,6 @@
+// expect: Channel only works on commands, not 'Hit'
+// expect: put it before a command: '[Channel(Channels.Chat)] command(int at) Ping(PlayerID sender) { ... }'
+enum Channels { Chat }
+[Channel(Channels.Chat)]
+event Hit { int damage; }
+scene Main { }

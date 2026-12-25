@@ -1,0 +1,4 @@
+// expect: a system can't return a value; use 'return;'
+scene Main { }
+
+event(EarlySpawned) Setup(with Main) { return 1; }

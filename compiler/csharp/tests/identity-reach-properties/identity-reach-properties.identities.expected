@@ -1,0 +1,69 @@
+{ "version": 1, "assembly": "Game",
+  "identities": [
+    { "name": "AuraWeapon", "class": "AuraWeapon", "base": "WeaponBase", "file": "AuraWeapon.cs", "line": 3, "transform": false,
+      "fields": [
+        { "name": "radius", "key": "radius", "kind": "state", "serialized": true, "shape": 0, "default": "2.0" },
+        { "name": "radiusPerLevel", "key": "radiusPerLevel", "kind": "state", "serialized": true, "shape": 0, "default": "0.25" },
+        { "name": "shown", "key": "shown", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "hit", "key": "hit", "kind": "state", "serialized": true, "shape": 0 }
+      ],
+      "requires": ["WeaponBase"],
+      "methods": [],
+      "commands": [] },
+    { "name": "Gatherer", "class": "Gatherer", "base": "Worker", "file": "Gatherer.cs", "line": 3, "transform": false,
+      "fields": [
+        { "name": "node", "key": "node", "kind": "state", "serialized": false, "shape": 1 },
+        { "name": "carried", "key": "carried", "kind": "state", "serialized": true, "shape": 2 },
+        { "name": "switches", "key": "switches", "kind": "state", "serialized": true, "shape": 2 },
+        { "name": "idle", "key": "idle", "kind": "state", "serialized": true, "shape": 2 }
+      ],
+      "requires": ["Worker"],
+      "methods": [{ "purr": "Gatherer_Tick", "method": "Tick", "kind": "simulate", "line": 8 }],
+      "commands": [] },
+    { "name": "Node", "class": "Node", "file": "Node.cs", "line": 4, "transform": false,
+      "fields": [
+        { "name": "amount", "key": "amount", "kind": "state", "serialized": true, "shape": 2, "default": "10" },
+        { "name": "maxHarvesters", "key": "maxHarvesters", "kind": "state", "serialized": true, "shape": 2, "default": "2" },
+        { "name": "harvesters", "key": "harvesters", "kind": "state", "serialized": true, "shape": 2 },
+        { "name": "rested", "key": "rested", "kind": "state", "serialized": true, "shape": 2 }
+      ],
+      "requires": [],
+      "methods": [{ "purr": "Node_Init", "method": "Init", "kind": "on", "line": 18 }, { "purr": "Node_Rest", "method": "Rest", "kind": "simulate", "line": 25 }],
+      "commands": [],
+      "statics": { "singleton": "NodeStatics", "fields": [{ "name": "Nodes", "key": "Nodes", "kind": "state", "shape": 3, "default": "[]" }] } },
+    { "name": "Watcher", "class": "Watcher", "file": "Watcher.cs", "line": 3, "transform": false,
+      "fields": [
+        { "name": "aura", "key": "aura", "kind": "state", "serialized": true, "shape": 4 },
+        { "name": "seen", "key": "seen", "kind": "state", "serialized": true, "shape": 0 }
+      ],
+      "requires": [],
+      "methods": [{ "purr": "Watcher_Look", "method": "Look", "kind": "simulate", "line": 9 }],
+      "commands": [] },
+    { "name": "WeaponBase", "class": "WeaponBase", "file": "WeaponBase.cs", "line": 3, "transform": false,
+      "fields": [
+        { "name": "level", "key": "level", "kind": "state", "serialized": true, "shape": 2, "default": "1" },
+        { "name": "ticks", "key": "ticks", "kind": "state", "serialized": true, "shape": 2 },
+        { "name": "baseDamage", "key": "baseDamage", "kind": "state", "serialized": true, "shape": 0, "default": "2.0" }
+      ],
+      "requires": [],
+      "methods": [{ "purr": "WeaponBase_Tick", "method": "Tick", "kind": "simulate", "line": 12 }],
+      "commands": [] },
+    { "name": "Worker", "class": "Worker", "file": "Worker.cs", "line": 3, "transform": false,
+      "fields": [
+        { "name": "ticks", "key": "ticks", "kind": "state", "serialized": true, "shape": 2 }
+      ],
+      "requires": [],
+      "methods": [{ "purr": "Worker_Tick", "method": "Tick", "kind": "simulate", "line": 8 }],
+      "commands": [] }
+  ],
+  "shapes": [
+    { "form": "number", "type": "float" },
+    { "form": "entity", "type": "Entity", "of": "Node" },
+    { "form": "number", "type": "int" },
+    { "form": "list", "type": "List<Entity>", "element": 1 },
+    { "form": "entity", "type": "Entity", "of": "AuraWeapon" }
+  ],
+  "enums": [],
+  "classes": [
+    { "name": "Rules", "class": "Rules", "file": "Rules.cs", "line": 15, "methods": [{ "purr": "Rules_Setup", "method": "Setup", "kind": "on", "line": 18 }], "commands": [] }
+  ] }

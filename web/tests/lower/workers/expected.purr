@@ -1,0 +1,192 @@
+// Written by @purrnet/vite from the game's simulated TypeScript. Don't edit it: it's written again
+// each time the TypeScript changes, and purr's errors in it are said at the TypeScript's lines.
+settings
+{
+    title = "workers";
+}
+
+scene Main { }
+
+/// A piece of ground: the match has its seed, and each machine builds its heights to show them.
+component Terrain
+{
+    int seed = 1;
+    Biome biome = Biome.Hills;
+    int checked;
+}
+
+event(EarlySpawned) Terrain_start(with Main)
+{
+    Spawn(Terrain { seed = 7 }, Transform);
+}
+
+[Tick]
+system Terrain_tick(mut Terrain purrSelf)
+{
+    if (purrSelf.checked == 0)
+    {
+        purrSelf.checked = Terrain_height(purrSelf.seed, 0, 0) > 0.0 ? 1 : -1;
+    }
+}
+
+/// What the match and the workers share: an undecorated static method both call.
+float Terrain_height(int seed, int x, int z)
+{
+    mut int h = (seed * 31 + x * 17 + z * 13) % 97;
+    if (h < 0)
+    {
+        h += 97;
+    }
+    return float(h) / 97 * 0.5;
+}
+
+float Terrain_scaled(Biome biome)
+{
+    return biome == Biome.Peaks ? 8.0 : biome == Biome.Hills ? 3.0 : 1.0;
+}
+
+/// The heights of a size by size piece, row by row.
+[Embed]
+local worker List<float> Terrain_buildHeights(int seed, int size)
+{
+    mut List<float> heights = [];
+    for (int z = 0; z < size; z++)
+    {
+        for (int x = 0; x < size; x++)
+        {
+            heights.Add(Terrain_height(seed, x, z));
+        }
+    }
+    return heights;
+}
+
+[Embed]
+local worker string Terrain_describe(string name, Biome biome, float3 at)
+{
+    return "" + (name) + ": " + ($"{(Terrain_scaled(biome)):F1}") + " at " + (Math.Floor(at.x));
+}
+
+/// Lists, a Map and a Set in, a Map back.
+[Embed]
+local worker Map<string, int> Terrain_count(List<string> names, Map<string, float> weights, Set<int> skip, List<float3> points)
+{
+    mut Map<string, int> counts = default;
+    for (int i = 0; i < names.count; i++)
+    {
+        if (skip.Has(i))
+        {
+            continue;
+        }
+        float weight = (weights.Get(names[i]) ?? 1.0);
+        counts[names[i]] = int(((counts.Get(names[i]) ?? 0)) + Math.Floor(weight) + points.count);
+    }
+    return counts;
+}
+
+[Embed]
+local worker bool Terrain_nothing()
+{
+    return true;
+}
+
+/// Every call of this one waits behind the others, unless a call says its own priority.
+[Embed]
+local worker int Terrain_countTrees(int seed)
+{
+    return seed % 7;
+}
+
+[Embed]
+local worker int Terrain_nearest(List<float3> points, float3 to)
+{
+    mut int best = -1;
+    for (int i = 0; i < points.count; i++)
+    {
+        if (best < 0 || Math.Distance(points[i], to) < Math.Distance(points[best], to))
+        {
+            best = i;
+        }
+    }
+    return best;
+}
+
+[Embed]
+local worker int Terrain_plain(int seed)
+{
+    return seed;
+}
+
+/// A struct and a list of structs in, a struct of lists back.
+[Embed]
+local worker ChunkMesh Terrain_buildMesh(ChunkInput input, List<ChunkInput> more)
+{
+    mut ChunkMesh mesh = ChunkMesh { vertices = [], triangles = [], from = input, corners = [] };
+    for (int z = 0; z < input.size; z++)
+    {
+        for (int x = 0; x < input.size; x++)
+        {
+            mesh.vertices.Add(float3(x, Terrain_height(input.seed, x, z), z));
+            mesh.triangles.Add(z * input.size + x);
+        }
+    }
+    foreach (var other in more)
+    {
+        mesh.triangles.Add(other.seed + other.size);
+    }
+    mesh.corners.Add(Corner { at = float3(0, 0, 0), name = "origin" });
+    mesh.corners.Add(Terrain_corner(input, "far"));
+    mesh.from.size = mesh.vertices.count;
+    return mesh;
+}
+
+/// A struct the workers' code makes with a method both they and the match may call.
+Corner Terrain_corner(ChunkInput input, string name)
+{
+    return Corner { at = float3(input.size, 0.0, input.size), name = name };
+}
+
+/// A struct back, written where it is returned.
+[Embed]
+local worker ChunkInput Terrain_inputOf(int seed)
+{
+    return ChunkInput { seed = seed, size = seed > 100 ? 64 : 32 };
+}
+
+command(int seed) Terrain_reseed(mut Terrain purrSelf, World purrWorld, PlayerID sender)
+{
+    if (sender == purrWorld.Get<Owner>(this).player)
+    {
+        purrSelf.seed = seed;
+    }
+}
+
+enum Biome
+{
+    Plains = 0,
+    Hills = 1,
+    Peaks = 2
+}
+
+/// What a piece's mesh is built from.
+struct ChunkInput
+{
+    int seed;
+    int size;
+}
+
+/// What building a piece gives: lists, the input it came from, and a list of structs.
+struct ChunkMesh
+{
+    List<float3> vertices;
+    List<int> triangles;
+    ChunkInput from;
+    /// Its four corners, named.
+    List<Corner> corners;
+}
+
+/// A named place on a piece.
+struct Corner
+{
+    float3 at;
+    string name;
+}

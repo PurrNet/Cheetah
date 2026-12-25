@@ -1,0 +1,18 @@
+# What a message advises, where the advice is the point (compiler/csharp/Cli/Program.cs, CheckErrors): `<ID> <text>`,
+# or `<ID> <text> >> <text>`, the parts of one message in their order. Joins.cs raises each.
+
+PCS0533 `shown` can't be set from the Inspector yet. Make it private or [NonSerialized], and set it in `Awake`: `shown = GetComponent<PurrHingeJoint>();`.
+PCS0504 Check a joint against null instead: `var joint = GetComponent<PurrHingeJoint>(); if (joint != null) ...`
+PCS0533 `PurrConfigurableJoint` can't be added during a match. Add it in the Inspector, or spawn a prefab that has it.
+PCS0533 Set `joint` right after its `AddComponent`, before any other line: `var joint = gameObject.AddComponent<PurrHingeJoint>(); joint.connectedBody = body; joint.anchor = ...;`
+PCS0533 `PurrHingeJoint.extendedLimits` isn't supported in simulated physics. Hinge limits stop at 178 degrees either way.
+PCS0533 `PurrJoint.massScale` isn't supported in simulated physics. Remove this line.
+PCS0533 Set all of `hinge.breakForce` at once, in its own statement: `hinge.breakForce = ...;`
+PCS0512 `Destroy` can't take a delay for a joint. Use a coroutine: `IEnumerator Let() { yield return new WaitForSeconds(seconds); Destroy(hinge); }`, started with `StartCoroutine(Let());`.
+PCS0533 `PurrConfigurableJoint.xMotion` can't be used in simulated code. Set it in the Inspector. Code can only change a configurable joint's drives.
+PCS0533 `PurrConfigurableJoint.swapBodies` can't be used in simulated code. Set it in the Inspector. Code can only change a configurable joint's drives.
+PCS0533 Set all of `configurable.targetPosition` at once, in its own statement: `configurable.targetPosition = ...;`
+PCS0533 Set all of `configurable.targetVelocity` at once, in its own statement: `configurable.targetVelocity = ...;`
+PCS0533 `JointLimits.bounciness` would do nothing: simulated joint limits are always hard and never bounce. Remove this line, or set it to 0.
+PCS0533 `JointMotor.freeSpin` would do nothing: the simulated motor brakes as well as drives. Remove this line, or set it to false.
+PCS0533 Create a joint with `gameObject.AddComponent<PurrFixedJoint>()`, not `new PurrFixedJoint()`.

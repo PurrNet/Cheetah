@@ -1,0 +1,6 @@
+// expect: Clipboard has no 'Paste', only Copy
+local scene Main { }
+view Menu()
+{
+    Clipboard.Paste();
+}

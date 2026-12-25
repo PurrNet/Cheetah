@@ -1,0 +1,84 @@
+// Generated from the project's simulated C++ by purr. Do not edit: edit the C++.
+settings { title = "compares"; tickRate = 60; maxPlayers = 16; zUp = true; meter = 100; }
+scene Main { }
+
+component ASimulatedActor
+{
+}
+
+struct FMark
+{
+    int At = 0;
+    string Said;
+}
+
+struct FTrail
+{
+    string Name;
+    List<FMark> Marks;
+    FMark Last;
+    float3 Way = float3(0);
+}
+
+component AWalker
+{
+    int Far = 0;
+    List<FTrail> Trails;
+}
+
+bool FMark_Op_eqeq(FMark self, FMark Other)
+{
+    return self.At == Other.At;
+}
+
+bool FTrail_Op_eqeq(FTrail self, FTrail Other)
+{
+    mut bool purrBoth2 = self.Name.ToLower() == Other.Name.ToLower();
+    if (purrBoth2)
+    {
+        List<FMark> purrA1 = self.Marks;
+        List<FMark> purrB1 = Other.Marks;
+        mut bool purrSame1 = purrA1.count == purrB1.count;
+        for (mut int purrI1 = 0; purrSame1 && purrI1 < purrA1.count; purrI1++)
+        {
+            purrSame1 = FMark_Op_eqeq(purrA1[purrI1], purrB1[purrI1]);
+        }
+        purrBoth2 = purrSame1;
+    }
+    return purrBoth2 && (FMark_Op_eqeq(self.Last, Other.Last)) && (self.Way == Other.Way);
+}
+
+int FTrail_FindIn(List<FTrail> all, FTrail one)
+{
+    for (mut int i = 0; i < all.count; i++)
+        if (FTrail_Op_eqeq(all[i], one)) return i;
+    return -1;
+}
+
+[Tick]
+system AWalker_Walk(mut AWalker self, Time purrTime, World purrWorld, query (AWalker purrAWalker) everyAWalker)
+{
+    if (purrTime.tick != 1)
+    {
+        return;
+    }
+    mut Entity Best = default;
+    foreach (var purrRow1 in everyAWalker)
+    {
+        if (!purrWorld.Has<AWalker>(Best) || (purrRow1.purrAWalker.Far > purrWorld.Get<AWalker>(Best).Far))
+        {
+            Best = purrRow1.entity;
+        }
+    }
+    mut FTrail Trail = FTrail { };
+    Trail.Name = "North";
+    Trail.Marks = [FMark { At = 1, Said = "a" }, FMark { At = 2, Said = "b" }];
+    mut FTrail Other = Trail;
+    Other.Name = "north";
+    { mut FMark purrItem2 = Other.Marks[1]; purrItem2.Said = "c"; Other.Marks[1] = purrItem2; }
+    bool bSame = FTrail_Op_eqeq(Trail, Other);
+    Other.Marks[1].At = 3;
+    self.Trails = [Other, Trail];
+    Debug.Log($"{self.Far}: best {purrWorld.Get<AWalker>(Best).Far}, same {(bSame ? 1 : 0)}, then {(!FTrail_Op_eqeq(Trail, Other) ? 1 : 0)}, found at {FTrail_FindIn(self.Trails, Trail)} of {self.Trails.count}");
+}
+

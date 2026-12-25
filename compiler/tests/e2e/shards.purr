@@ -1,0 +1,224 @@
+// A world split across shards (tests/e2e/shards_test.c runs it with the
+// engine's orchestrator): movers going back and forth across the border,
+// two banks paying each other through the World (a change across the border,
+// which waits until one shard owns both), movers paying a bank with events,
+// which go to the shard that owns it, and couriers paying one as they're
+// destroyed.
+settings
+{
+    shards = true;
+    reach = 8;
+}
+
+component Mover
+{
+    [Position] float2 position;
+    float2 velocity;
+    int id;
+    int wallet;
+    Entity bank;
+}
+
+component Bank { int coins; int received; }
+component Transfer { Entity to; int amount; int left; }
+event Pay { int amount; }
+
+scene Main { }
+
+event(EarlySpawned) Setup(with Main)
+{
+    var a = Spawn(Mover { position = float2(-20, 5), id = 100 }, Bank { coins = 1000 }, Levied { });
+    var b = Spawn(Mover { position = float2(20, 5), id = 101 }, Bank { coins = 1000 }, Levied { });
+    a.Add(Transfer { to = b, amount = 3, left = 40 });
+    b.Add(Transfer { to = a, amount = 5, left = 40 });
+    for (int i = 0; i < 20; i++)
+    {
+        float speed = i % 2 == 0 ? 6.0 : -6.0;
+        var mover = Spawn(Mover { position = float2(-28 + i * 3, -5), velocity = float2(speed, 0), id = i, wallet = 10, bank = a });
+        if (i % 5 == 0) mover.Add(Ticker { bank = b });
+        if (i % 5 == 1) mover.Add(Fuse { at = 90, left = a, right = b });
+        if (i % 5 == 2) mover.Add(Dun { at = 90, bank = i % 2 == 0 ? a : b });
+        if (i % 4 == 0) mover.Add(Pack { });
+    }
+    for (int i = 0; i < 6; i++)
+    {
+        Spawn(Mover { position = float2(-30 + i * 2, 8), id = 50 + i }, Courier { purse = 20, until = 240 + i * 45, bank = b });
+    }
+}
+
+// A task of some movers', counting ticks for ten seconds as they cross the
+// border back and forth: it goes on on whichever shard has the mover, and
+// pays a bank across the border once it's done
+component Ticker { int counted; bool started; Entity bank; }
+
+event Begin { }
+
+system StartTicking(mut Ticker t)
+{
+    if (t.started) return;
+    t.started = true;
+    this.Send(Begin { });
+}
+
+async event(Begin begin) Count(mut Ticker t, mut World world)
+{
+    for (int i = 0; i < 600; i++)
+    {
+        await Wait.Ticks(1);
+        t.counted += 1;
+    }
+    // Then it pays the right's bank, which waits while the mover's on the left
+    Bank bank = world.Get<Bank>(t.bank);
+    world.Set<Bank>(t.bank, Bank { coins = bank.coins + 5, received = bank.received });
+}
+
+// A task of other movers' that is an async function's, handed the World by the system that starts it once the
+// movers are in their regions. What it changes before its first wait is its starter's change: a coin to each bank,
+// which no shard does that doesn't own both, so the system's row waits on the border and the task is started when
+// it goes. Then it counts its ticks wherever its mover is, as the Ticker's does, and pays the right's bank through
+// a function it awaits and the left's through a task it starts: each a change of the task's own, at a tick's end,
+// that waits while the bank is another shard's, and none of them made twice or lost
+component Fuse
+{
+    int at;      // The tick its system first tries to start it
+    int started; // ...the tick that start was kept, 1 more: later than `at` where the start waited on the border
+    int ended;   // The tick it came to its end, 404 after the start where nothing it did waited
+    int burned;
+    int paid;
+    Entity left;
+    Entity right;
+}
+
+// Awaited: it runs in the awaiting task, its change of the bank that task's
+async int Tip(Entity bank, int coins, mut World world)
+{
+    await Wait.Ticks(1);
+    world.Edit<Bank>(bank, b) { b.coins += coins; }
+    return coins;
+}
+
+// Started by a task that has waited: the mover's own too, it goes where the mover goes and pays once it's done
+async void Spark(Entity bank, mut World world)
+{
+    await Wait.Ticks(50);
+    Bank b = world.Get<Bank>(bank);
+    world.Set<Bank>(bank, Bank { coins = b.coins + 2, received = b.received });
+}
+
+async void Burn(mut Fuse fuse, Time time, mut World world)
+{
+    fuse.started = time.tick + 1;
+    world.Edit<Bank>(fuse.left, bank) { bank.coins += 1; }
+    world.Edit<Bank>(fuse.right, bank) { bank.coins += 1; }
+    for (int i = 0; i < 400; i++)
+    {
+        await Wait.Ticks(1);
+        fuse.burned += 1;
+        if (i % 100 == 99)
+        {
+            int got = await Tip(fuse.right, 1, world);
+            fuse.paid += got;
+        }
+        if (i == 199) Spark(fuse.left, world);
+    }
+    fuse.ended = time.tick;
+}
+
+system Light(mut Fuse fuse, Time time, mut World world)
+{
+    if (fuse.started != 0 || time.tick < fuse.at) return;
+    Burn(fuse, time, world);
+}
+
+// A task of another entity: a mover's system edits a bank and starts the bank's own task with the component the
+// Edit holds. The mover's row waits on the border
+// until its shard has the bank too, as for any Edit, and the start that waited leaves nothing; the task is the
+// bank's from its first step, so it counts its ticks on the bank's own component wherever the bank is and whatever
+// the mover that started it does meanwhile. A task of the mover's would find no Levied on its entity and end at once
+component Levied { int begun; int ticks; int ended; }
+
+component Dun
+{
+    int at;     // The tick its system first tries
+    int asked;  // ...and the tick the start was kept, 1 more
+    Entity bank;
+}
+
+async void Levy(mut Levied levied)
+{
+    levied.begun += 1;
+    for (int i = 0; i < 200; i++)
+    {
+        await Wait.Ticks(1);
+        levied.ticks += 1;
+    }
+    levied.ended += 1;
+}
+
+system Collect(mut Dun dun, Time time, mut World world)
+{
+    if (dun.asked != 0 || time.tick < dun.at) return;
+    world.Edit<Levied>(dun.bank, levied)
+    {
+        Levy(levied);
+        dun.asked = time.tick + 1;
+    }
+}
+
+// Some movers spawn a bag, which has no position: it goes where its mover is
+component Pack { bool packed; }
+component Bag { int id; Entity holder; }
+
+system PackUp(mut Pack pack, Mover m)
+{
+    if (pack.packed) return;
+    pack.packed = true;
+    Spawn(Bag { id = m.id, holder = this });
+}
+
+// Couriers on the left carry a purse to the right's bank, paid as they're
+// destroyed: their Destroyed handler changes a bank another shard owns, so
+// the destroy waits, the courier with it, until this shard owns the bank
+component Courier { int purse; int until; Entity bank; }
+
+system Expire(Courier c, Time time)
+{
+    if (time.tick >= c.until) this.Destroy();
+}
+
+event(Destroyed) Bequeath(Courier c, mut World world)
+{
+    Bank bank = world.Get<Bank>(c.bank);
+    world.Set<Bank>(c.bank, Bank { coins = bank.coins + c.purse, received = bank.received });
+}
+
+system Move(mut Mover m, Time time)
+{
+    m.position += m.velocity * time.dt;
+    if (m.position.x > 36 || m.position.x < -36) m.velocity.x = -m.velocity.x;
+}
+
+// Each bank pays the other a little every few ticks: both banks change at once
+system Pay(mut Transfer t, mut World world, Time time, with Mover)
+{
+    if (t.left <= 0 || time.tick % 4 != 0) return;
+    Bank mine = world.Get<Bank>(this);
+    Bank theirs = world.Get<Bank>(t.to);
+    world.Set<Bank>(this, Bank { coins = mine.coins - t.amount, received = mine.received });
+    world.Set<Bank>(t.to, Bank { coins = theirs.coins + t.amount, received = theirs.received });
+    t.left -= 1;
+}
+
+// Movers pay their bank a coin now and then, wherever it is
+system Spend(mut Mover m, Time time)
+{
+    if (m.wallet <= 0 || (time.tick + m.id * 7) % 31 != 0) return;
+    m.wallet -= 1;
+    m.bank.Send(Pay { amount = 1 });
+}
+
+event(Pay pay) Receive(mut Bank bank)
+{
+    bank.coins += pay.amount;
+    bank.received += 1;
+}

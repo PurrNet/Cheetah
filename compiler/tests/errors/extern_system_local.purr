@@ -1,0 +1,4 @@
+// expect: a system can't be local: use a view for code that runs every frame
+scene Main { }
+component Body { float x; }
+local extern system Move(mut Body body);

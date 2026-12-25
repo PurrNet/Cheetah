@@ -1,0 +1,327 @@
+settings
+{
+    title = "A PurrAnimator on a child";
+    tickRate = 60;
+    maxPlayers = 1;
+}
+
+component Hero
+{
+    Entity<Animator.Animated> model;
+    Entity<Animator.Animated> weapon;
+    Entity<Animator.Animated> found;
+    List<Entity<Animator.Animated>> crowd = [];
+    float velocity;
+    float frames;
+    float speed;
+    float before;
+    bool punch;
+    bool standing;
+    bool there;
+    bool onRoot;
+    int count;
+    float3 foot;
+    float3 moved;
+    float3 footGoal;
+}
+
+event(EarlySpawned) Hero_Begin(Hero hero, mut World world)
+{
+    if (!world.Has<Animator.Animated>(hero.model)) return;
+    hero.model.SetParent(this, false);
+    if (world.Has<Model>(hero.model))
+    {
+        world.Edit<Model>(hero.model, model)
+        {
+            model.hero = this;
+        }
+    }
+}
+
+[Tick]
+system Hero_Find(mut Hero hero, World world)
+{
+    if (!world.Has<Animator.Animated>(hero.found)) hero.found = FirstUnderWithAnimatorAnimated(world, this);
+    hero.crowd.Clear();
+    foreach (var a in AllUnderWithAnimatorAnimated(world, this)) hero.crowd.Add(a);
+}
+
+[After(Hero_Find)]
+[Tick]
+system Hero_Drive(mut Hero hero, mut World world)
+{
+    hero.velocity += 1;
+    world.Edit<Animator.Animated>(hero.model, model)
+    {
+        Animator.SetValue(model, Animator.ParameterOfHash(model.controller, -823668238), hero.velocity);
+    }
+    world.Edit<Animator.Animated>(FirstUnderWithAnimatorAnimated(world, this), purrAnimator)
+    {
+        Animator.SetValue(purrAnimator, Animator.ParameterOfHash(purrAnimator.controller, -1285759343), Math.Length(float3(3, 0, 4)));
+    }
+    world.Edit<Animator.Animated>(hero.model, model)
+    {
+        model.speed = 1.5;
+    }
+    if (hero.punch)
+    {
+        world.Edit<Animator.Animated>(hero.model, model)
+        {
+            AnimatorCrossFade(model, -1518848078, 0.1, false, -1, AnimatorNone());
+        }
+    }
+}
+
+[After(Hero_Drive)]
+[Tick]
+system Hero_Others(Hero hero, mut World world)
+{
+    foreach (var a in hero.crowd)
+    {
+        if (world.Has<Animator.Animated>(a))
+        {
+            world.Edit<Animator.Animated>(a, purrAnimator)
+            {
+                Animator.SetValue(purrAnimator, Animator.ParameterOfHash(purrAnimator.controller, 1121630246), AnimatorFlag(true));
+            }
+        }
+    }
+    if (world.Has<Animator.Animated>(hero.found))
+    {
+        world.Edit<Animator.Animated>(hero.found, found)
+        {
+            Animator.SetValue(found, Animator.ParameterOfHash(found.controller, 1895636814), float(2));
+        }
+    }
+    world.Edit<Animator.Animated>(Maybe(hero.found), found)
+    {
+        Animator.SetValue(found, Animator.ParameterOfHash(found.controller, 1891841998), float(3));
+    }
+    if (world.Has<Animator.Animated>(hero.weapon))
+    {
+        world.Edit<Animator.Animated>(hero.weapon, weapon)
+        {
+            Animator.SetValue(weapon, Animator.ParameterOfHash(weapon.controller, -316645540), 1);
+        }
+    }
+    if (world.Has<Animator.Animated>(hero.model))
+    {
+        world.Edit<Animator.Animated>(hero.model, model)
+        {
+            Animator.SetValue(model, Animator.ParameterOfHash(model.controller, -539739123), 2);
+        }
+    }
+    world.Edit<Animator.Animated>(this, own)
+    {
+        Animator.SetValue(own, Animator.ParameterOfHash(own.controller, -823668238), 100);
+    }
+    Hero_Handed(world, hero.model);
+    var above = NearestWithAnimatorAnimated(world, this);
+    if (world.Has<Animator.Animated>(above))
+    {
+        world.Edit<Animator.Animated>(above, purrAnimator)
+        {
+            Animator.SetValue(purrAnimator, Animator.ParameterOfHash(purrAnimator.controller, -316645540), 1);
+        }
+    }
+}
+
+[After(Hero_Drive)]
+[Tick]
+system Hero_Reach(Hero hero, Time time, mut World world)
+{
+    if (!world.Has<Animator.Animated>(hero.model)) return;
+    var modelWorld = world.LocalToWorld(hero.model);
+    world.Edit<Animator.Animated>(hero.model, model)
+    {
+        Animator.SetIKPosition(model, time, Animator.HumanBone(model.controller, 5), AnimatorIKPlace(modelWorld, hero.footGoal));
+    }
+    world.Edit<Animator.Animated>(hero.model, model)
+    {
+        Animator.SetIKPositionWeight(model, time, Animator.HumanBone(model.controller, 5), 1);
+    }
+}
+
+[Tick]
+system Hero_Watch(mut Hero hero, query (with Animator.Animated) everyPurrAnimator, World world)
+{
+    if (!world.Has<Animator.Animated>(hero.model)) return;
+    var state = Animator.Info(world.Get<Animator.Animated>(hero.model), 0, false);
+    hero.frames = state.normalizedTime;
+    hero.standing = AnimatorIsName(state, -1518848078);
+    hero.foot = AnimatorBonePosition(world.LocalToWorld(hero.model), world.Get<Animator.Animated>(hero.model), Animator.HumanBone(world.Get<Animator.Animated>(hero.model).controller, 5));
+    hero.moved = AnimatorMoved(world.LocalToWorld(hero.model), world.Get<Animator.Animated>(hero.model).rootPosition);
+    hero.there = hero.found == hero.model;
+    hero.onRoot = world.Has<Animator.Animated>(this);
+    hero.count = CountOfAnimatorAnimated(everyPurrAnimator) + world.Get<Animator.Animated>(hero.model).controller.layers.count;
+    hero.speed = Animator.Value(world.Get<Animator.Animated>(hero.model), Animator.ParameterOfHash(world.Get<Animator.Animated>(hero.model).controller, -823668238));
+    hero.before = Animator.Value(world.GetPrevious<Animator.Animated>(hero.model), Animator.ParameterOfHash(world.GetPrevious<Animator.Animated>(hero.model).controller, -823668238));
+}
+
+component Model
+{
+    Entity<Hero> hero;
+    float seen;
+}
+
+[Tick]
+system Model_Read(mut Model model, Animator.Animated anim)
+{
+    model.seen = Animator.Value(anim, Animator.ParameterOfHash(anim.controller, -823668238));
+}
+
+[Tick]
+system Model_Back(Model model, mut World world)
+{
+    if (world.Has<Hero>(model.hero) && world.Has<Animator.Animated>(world.Get<Hero>(model.hero).model))
+    {
+        world.Edit<Animator.Animated>(world.Get<Hero>(model.hero).model, purrAnimator)
+        {
+            Animator.SetValue(purrAnimator, Animator.ParameterOfHash(purrAnimator.controller, -839094775), 3);
+        }
+    }
+}
+
+scene Main { }
+
+event(EarlySpawned) Rules_Setup(with Main)
+{
+    var model = Spawn(Model, Animator.Animated, Transform);
+    Spawn(Hero { model = Entity<Animator.Animated>(model) }, Transform);
+}
+
+void Hero_Handed(mut World world, Entity<Animator.Animated> a)
+{
+    if (world.Has<Animator.Animated>(a))
+    {
+        world.Edit<Animator.Animated>(a, purrAnimator)
+        {
+            Animator.SetValue(purrAnimator, Animator.ParameterOfHash(purrAnimator.controller, 820620848), 4);
+        }
+    }
+}
+
+// Unity's GetComponentsInChildren<PurrAnimator>(): every entity with a PurrAnimator from `from` down, `from` first and
+// then each child and what is under it, depth first in Unity's order. The walk goes down to a child only where it names
+// the entity above as its parent, and never back to `from`, so it ends whatever links a world from bytes holds.
+List<Entity<Animator.Animated>> AllUnderWithAnimatorAnimated(World world, Entity from)
+{
+    mut List<Entity<Animator.Animated>> found = [];
+    mut var at = from;
+    while (at != default)
+    {
+        if (world.Has<Animator.Animated>(at))
+            found.Add(Entity<Animator.Animated>(at));
+        at = world.NextUnder(from, at, true);
+    }
+    return found;
+}
+
+// A bone's pose in the animated object's space; where the avatar has no such bone, the object's own place.
+Animator.BonePose AnimatorBoneModel(Animator.Animated a, int bone)
+{
+    if (bone < 0 || bone >= a.controller.bones.count)
+    {
+        return Animator.BonePose { };
+    }
+    return Animator.ModelPose(a, bone);
+}
+
+// Unity's GetBoneTransform(bone).position: the bone's place in the object, placed in the world by the object's matrix.
+float3 AnimatorBonePosition(float4x4 world, Animator.Animated a, int bone)
+{
+    return Math.Mul(world, float4(AnimatorBoneModel(a, bone).position, 1)).xyz;
+}
+
+// Unity's Animator.CrossFade and CrossFadeInFixedTime, the state by its name's hash: an offset that isn't a number
+// is none.
+void AnimatorCrossFade(mut Animator.Animated a, int state, float duration, bool fixedTime, int layer, float offset)
+{
+    Animator.Start(a);
+    var c = a.controller;
+    var s = Animator.StateOfHash(c, state, layer);
+    var at = Animator.PlayedLayer(c, s, layer);
+    if (at < 0)
+    {
+        return;
+    }
+    mut var into = offset;
+    if (fixedTime && offset == offset)
+    {
+        var length = Animator.StateLength(c, a, at, s);
+        into = length > 0 ? offset / length : 0;
+    }
+    Animator.CrossFade(a, s, duration, fixedTime, at, into);
+}
+
+// A bool as the animator keeps a parameter: 1 or 0.
+float AnimatorFlag(bool on)
+{
+    if (on)
+    {
+        return 1;
+    }
+    return 0;
+}
+
+// An IK goal's place in the world, as Unity's SetIKPosition takes it, in the animated object's space, as the animator's:
+// where GetBoneTransform(bone).position, the object's matrix on the bone's place, is that place.
+float3 AnimatorIKPlace(float4x4 world, float3 position)
+{
+    return Math.Transform(Math.Inverse(world), position);
+}
+
+// Unity's AnimatorStateInfo.IsName: the state's name or its full path, by its hash.
+bool AnimatorIsName(Animator.StateInfo info, int hash)
+{
+    return info.state >= 0 && (info.shortNameHash == hash || info.fullPathHash == hash);
+}
+
+// Unity's Animator.deltaPosition: this tick's root motion, in the object's space, as the world sees it.
+float3 AnimatorMoved(float4x4 world, float3 moved)
+{
+    return Math.Mul(world, float4(moved, 0)).xyz;
+}
+
+// Unity's float.NegativeInfinity of Play and CrossFade, "no time": the animator's NaN, which keeps the state's own.
+float AnimatorNone()
+{
+    mut var none = 0.0;
+    return float(none / none);
+}
+
+// Unity's FindObjectsOfType<Animator>().Length: how many entities have an animator
+int CountOfAnimatorAnimated(query (with Animator.Animated) rows)
+{
+    mut var count = 0;
+    foreach (var row in rows)
+        count += 1;
+    return count;
+}
+
+// Unity's GetComponentInChildren<PurrAnimator>(): the first entity with a PurrAnimator from `from` down, `from` first
+// and then each child and what is under it, depth first in Unity's order; none where there is none. The walk goes down
+// to a child only where it names the entity above as its parent, and never back to `from`, so it ends whatever links a
+// world from bytes holds.
+Entity<Animator.Animated> FirstUnderWithAnimatorAnimated(World world, Entity from)
+{
+    Entity none = default;
+    mut var at = from;
+    while (at != default)
+    {
+        if (world.Has<Animator.Animated>(at))
+            return Entity<Animator.Animated>(at);
+        at = world.NextUnder(from, at, true);
+    }
+    return Entity<Animator.Animated>(none);
+}
+
+// Unity's GetComponentInParent<PurrAnimator>(): the nearest entity with a PurrAnimator, from `from` up its parents; none where there is none.
+Entity<Animator.Animated> NearestWithAnimatorAnimated(World world, Entity from)
+{
+    Entity none = default;
+    mut var at = from;
+    while (at != none && !world.Has<Animator.Animated>(at))
+        at = world.Parent(at);
+    return Entity<Animator.Animated>(at);
+}

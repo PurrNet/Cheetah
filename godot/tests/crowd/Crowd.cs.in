@@ -1,0 +1,30 @@
+using Godot;
+using PurrNet.Cheetah;
+
+// Same data as Unity's CrowdBullet. Only the spawner has a node.
+public struct Bullet : IComponent
+{
+    public Vector3 Position;
+    public Vector3 Velocity;
+}
+
+public partial class Crowd : SimulatedIdentity
+{
+    public bool Started;
+
+    [Simulate]
+    void StartCrowd()
+    {
+        if (Started) return;
+        Started = true;
+        for (int i = 0; i < 10000; i++)
+            Match.Spawn(new Bullet
+            {
+                Position = new Vector3(i % 100, i / 100, 1),
+                Velocity = new Vector3(0, 0, 20)
+            });
+    }
+
+    [Simulate]
+    static void Fly(ref Bullet bullet) => bullet.Position += bullet.Velocity * Match.DeltaTime;
+}

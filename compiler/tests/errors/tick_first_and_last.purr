@@ -1,0 +1,4 @@
+// expect: 'Work' can't be both First and Last: keep one
+scene Main { }
+[Tick(First, Last)]
+system Work() { }

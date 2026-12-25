@@ -1,0 +1,128 @@
+// Generated from the project's simulated C++ by purr. Do not edit: edit the C++.
+settings { title = "tick-order"; tickRate = 60; maxPlayers = 16; zUp = true; meter = 100; }
+scene Main { }
+
+component ASimulatedActor
+{
+}
+
+component ASled
+{
+    int Pushes = 0;
+}
+
+component ADancer
+{
+}
+
+[Tick]
+[After(Box3D.PhysicsStages.Step)]
+system ASled_Look(ASled self, Transform purrPlace, Time purrTime)
+{
+    if ((purrTime.tick == 4) || (purrTime.tick == 5))
+    {
+        Debug.Log($"{self.Pushes} pushes, {double(purrPlace.position.x):F0} cm along at {purrTime.tick}");
+    }
+}
+
+[Tick(Last)]
+system ASled_Push(ASled self, mut Box3D.Body purrBody, Time purrTime)
+{
+    if (purrTime.tick == 5)
+    {
+        purrBody.velocity = float3(600, 0, 0);
+    }
+    if (purrTime.tick == 5)
+    {
+        Debug.Log($"pushed after {self.Pushes}");
+    }
+}
+
+[Tick]
+system ASled_Count(mut ASled self, Time purrTime)
+{
+    if (purrTime.tick == 5)
+    {
+        self.Pushes++;
+    }
+}
+
+[Tick]
+system ADancer_Watch(with ADancer, Animator.Animated purrAnimator, Time purrTime)
+{
+    bool bWalks = UnrealIsState(Animator.Info(purrAnimator, 0, false), -1919845803);
+    if ((purrTime.tick == 4) || (purrTime.tick == 5))
+    {
+        Debug.Log($"the dancer {(bWalks ? "walks" : "stands")} at {purrTime.tick}");
+    }
+}
+
+[Tick(Last)]
+system ADancer_Lead(with ADancer, mut Animator.Animated purrAnimator, Time purrTime)
+{
+    if (purrTime.tick == 5)
+    {
+        Animator.SetValue(purrAnimator, Animator.ParameterOfHash(purrAnimator.controller, -1234660522), (true) ? 1.0 : 0.0);
+    }
+}
+
+event(EarlySpawned) UnrealPhysics(with Main, mut Box3D.Physics physics)
+{
+    physics.gravity = float3(0, 0, -980);
+    physics.contactSpeed = 300;
+    physics.bounceSpeed = 100;
+    physics.hitSpeed = 100;
+}
+
+// Box3D in Unreal's units, a meter 100 of them, told before each step. As the match starts nothing calls C, so that every
+// machine of a Consensus room may start the same one
+[Before(Box3D.PhysicsStages.Step)]
+system UnrealUnits() { Box3D.UseLengthUnits(100); }
+
+event(EarlySpawned) UnrealPlaceBody(mut Box3D.Body body, Transform at)
+{
+    body.position = at.localPosition;
+    body.rotation = at.localRotation;
+}
+
+// One that code moved is put there, and a kinematic one goes there over the step, pushing what's in its way
+// Not in a tick the time scale gives no physics step: what code moved goes its whole way in the next that has one
+[After(Animator.AnimatorStages.Step)] // Root motion moved it too
+[FixedStep, Before(Box3D.PhysicsStages.Step)]
+system UnrealToBody(Box3D.Body body, mut Box3D.Target target, Transform at)
+{
+    if (at.localPosition != body.position)
+    {
+        target.position = at.localPosition;
+        target.moves = true;
+    }
+    if (at.localRotation.value != body.rotation.value)
+    {
+        target.rotation = at.localRotation;
+        target.turns = true;
+    }
+}
+
+// The step's last system: every method after the step finds its Actor there
+[FixedStep, Stage(Box3D.PhysicsStages.Step, 1000)]
+system UnrealFromBody(Box3D.Body body, mut Transform at)
+{
+    if (body.position != at.localPosition) at.localPosition = body.position;
+    if (body.rotation.value != at.localRotation.value) at.localRotation = body.rotation;
+}
+
+// A UPurrWheelComponent, on the entity of its own that is its Actor's child: `Which` of its Actor's it is, how its
+// component is turned, and what its lengths and its place are times what Unreal calls them
+component UPurrWheelComponent { long Which; quaternion Turn = quaternion.identity; float Scale = 1; float3 Size = float3(1, 1, 1); }
+
+// How far it goes up from where it rests
+float UnrealRaiseOf(Box3D.Wheel wheel) { return wheel.suspensionDistance * (1 - wheel.targetPosition); }
+
+// The bone a shape is on (Animator.OnBone), on an entity of its own that is its Actor's body's (Box3D.Part)
+string UnrealBoneMet(World world, Entity part)
+{
+    if (!world.TryGet<Animator.OnBone>(part, out var on) || !world.TryGet<Animator.Animated>(on.animated, out var a)) return "";
+    return on.bone < a.controller.boneNames.count ? a.controller.boneNames[on.bone] : "";
+}
+
+bool UnrealIsState(Animator.StateInfo info, int state) { return info.state >= 0 && (info.shortNameHash == state || info.fullPathHash == state); }

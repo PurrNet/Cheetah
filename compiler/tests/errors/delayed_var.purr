@@ -1,0 +1,4 @@
+// expect: local variable 'value' needs a value or a type
+// expect: write 'var value = ...;', or a type to set it later, like 'int value;'
+scene Main { }
+int F() { var value; return value; }

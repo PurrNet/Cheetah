@@ -1,0 +1,266 @@
+settings
+{
+    title = "A change through a reference inside an expression";
+    tickRate = 30;
+    maxPlayers = 1;
+}
+
+component Bank
+{
+    int coins = 12;
+}
+
+component Card
+{
+    int worth;
+}
+
+component Deck
+{
+    int left = 100;
+    Entity<Card> top;
+    Entity<Card> spare;
+    CardArt art;
+    int shown;
+}
+
+component Hand
+{
+    Entity<Deck> deck;
+    Entity<Deck> pile;
+    Entity<Deck> stack;
+    Entity<Shop> shop;
+    Entity<Bank> bank;
+    Entity<Card> fallback;
+    List<int> cards = [];
+    List<int> slots = [0, 0];
+    int ticks;
+    int first;
+    int both;
+    int seen;
+    int reserved;
+    int peeled;
+    int picked;
+    int total;
+    int odd;
+    int late;
+    int taken;
+    int paid;
+    int slot0;
+    int slot1;
+    int bare;
+    bool ready;
+}
+
+[Tick]
+system Hand_Play(mut Hand hand, mut World world)
+{
+    hand.ticks++;
+    hand.ready = !hand.ready;
+    mut int draw = default;
+    world.Edit<Deck>(hand.deck, deck)
+    {
+        draw = Deck_Draw(deck);
+    }
+    hand.cards.Add(draw);
+    hand.first = hand.cards[hand.cards.count - 1];
+    mut int draw2 = default;
+    world.Edit<Deck>(hand.deck, deck)
+    {
+        draw2 = Deck_Draw(deck);
+    }
+    mut int draw3 = default;
+    world.Edit<Deck>(hand.deck, deck)
+    {
+        draw3 = Deck_Draw(deck);
+    }
+    hand.both = draw2 * 100 + draw3;
+    var leftBefore = world.Get<Deck>(hand.deck).left * 100;
+    mut int draw4 = default;
+    world.Edit<Deck>(hand.deck, deck)
+    {
+        draw4 = Deck_Draw(deck);
+    }
+    hand.seen = leftBefore + draw4;
+    mut bool reserve = default;
+    if (hand.ready)
+    {
+        world.Edit<Deck>(hand.deck, deck)
+        {
+            reserve = Deck_Reserve(deck);
+        }
+    }
+    if (hand.ready && reserve) hand.reserved++;
+    mut int? peel = default;
+    world.Edit<Deck>(hand.deck, deck)
+    {
+        peel = Deck_Peel(deck);
+    }
+    var p = peel ?? -1;
+    hand.peeled = p;
+    mut Entity<Card> pick = default;
+    world.Edit<Deck>(hand.deck, deck)
+    {
+        pick = Deck_Pick(deck);
+    }
+    var card = (world.Has<Card>(pick) ? pick : hand.fallback);
+    hand.picked = world.Get<Card>(card).worth;
+    mut CardArt show = default;
+    world.Edit<Deck>(hand.deck, deck)
+    {
+        show = Deck_Show(deck);
+    }
+    CardArt art = show;
+    if (art == default) hand.bare++;
+    mut int buy = default;
+    world.Edit<Shop>(hand.shop, shop)
+    {
+        buy = Shop_Buy(shop, 3);
+    }
+    hand.total += buy;
+    var leftBefore2 = world.Get<Deck>(hand.stack).left % 2;
+    mut int draw5 = default;
+    world.Edit<Deck>(hand.stack, stack)
+    {
+        draw5 = Deck_Draw(stack);
+    }
+    hand.slots[leftBefore2] += draw5;
+    hand.slot0 = hand.slots[0];
+    hand.slot1 = hand.slots[1];
+    mut int buy2 = default;
+    if (hand.ticks % 2 == 1)
+    {
+        world.Edit<Shop>(hand.shop, shop)
+        {
+            buy2 = Shop_Buy(shop, 1);
+        }
+    }
+    hand.odd = hand.ticks % 2 == 1 ? buy2 : 0;
+    if (hand.ticks == 2) hand.late = 1;
+    else
+    {
+        mut int buy3 = default;
+        world.Edit<Shop>(hand.shop, shop)
+        {
+            buy3 = Shop_Buy(shop, 0);
+        }
+        if (buy3 == 0) hand.late = 2;
+    }
+    while (true)
+    {
+        mut bool reserve2 = default;
+        world.Edit<Deck>(hand.pile, pile)
+        {
+            reserve2 = Deck_Reserve(pile);
+        }
+        if (!reserve2) break;
+        hand.taken++;
+    }
+    if (Hand_Pay(hand, world)) hand.paid++;
+    mut int gained = default;
+    mut bool tryBuy = default;
+    world.Edit<Shop>(hand.shop, shop)
+    {
+        tryBuy = Shop_TryBuy(shop, out gained);
+    }
+    if (!tryBuy) return;
+    hand.total += gained;
+    mut int extra = default;
+    mut bool tryBuy2 = default;
+    if (hand.ready)
+    {
+        world.Edit<Shop>(hand.shop, shop)
+        {
+            tryBuy2 = Shop_TryBuy(shop, out extra);
+        }
+    }
+    if (hand.ready && tryBuy2) hand.total += extra;
+}
+
+scene Main { }
+
+event(EarlySpawned) Rules_Setup(with Main)
+{
+    var spare = Spawn(Card { worth = 7 });
+    var fallback = Spawn(Card { worth = 1 });
+    var deck = Spawn(Deck { spare = spare });
+    var pile = Spawn(Deck { left = 3 });
+    var stack = Spawn(Deck { left = 1000 });
+    var shop = Spawn(Shop);
+    var bank = Spawn(Bank);
+    Spawn(Hand { deck = deck, pile = pile, stack = stack, shop = shop, bank = bank, fallback = fallback });
+}
+
+component Shop
+{
+    int stock = 50;
+}
+
+data CardArt
+{
+    string name;
+    int hue;
+}
+
+int Deck_Draw(mut Deck deck)
+{
+    deck.left -= 1;
+    return deck.left;
+}
+
+bool Deck_Reserve(mut Deck deck)
+{
+    if (deck.left <= 0) return false;
+    deck.left -= 1;
+    return true;
+}
+
+int? Deck_Peel(mut Deck deck)
+{
+    deck.left -= 1;
+    if (deck.left % 2 == 0) return null;
+    return deck.left;
+}
+
+Entity<Card> Deck_Pick(mut Deck deck)
+{
+    var was = deck.top;
+    deck.top = deck.spare;
+    return was;
+}
+
+CardArt Deck_Show(mut Deck deck)
+{
+    deck.shown++;
+    return deck.art;
+}
+
+int Shop_Buy(mut Shop shop, int item)
+{
+    shop.stock -= 1;
+    return item * 2;
+}
+
+bool Hand_Pay(Hand hand, mut World world)
+{
+    mut int take = default;
+    world.Edit<Bank>(hand.bank, bank)
+    {
+        take = Bank_Take(bank, 5);
+    }
+    return take > 0;
+}
+
+bool Shop_TryBuy(mut Shop shop, out int amount)
+{
+    shop.stock -= 1;
+    amount = shop.stock;
+    return shop.stock % 3 != 0;
+}
+
+int Bank_Take(mut Bank bank, int n)
+{
+    if (bank.coins < n) return 0;
+    bank.coins -= n;
+    return n;
+}

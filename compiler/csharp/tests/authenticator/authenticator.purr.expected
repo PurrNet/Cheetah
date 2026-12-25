@@ -1,0 +1,23 @@
+settings
+{
+    title = "Arena";
+    maxPlayers = 4;
+}
+
+scene Main { }
+
+event(EarlySpawned) Game_Setup(with Main)
+{
+    Spawn(Mover, Transform);
+}
+
+component Mover
+{
+    float speed = 2.0;
+}
+
+[Tick]
+system Mover_OnTick(mut Transform transform, Mover mover, Time time)
+{
+    transform.position += float3(1, 0, 0) * mover.speed * time.delta;
+}

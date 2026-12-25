@@ -1,0 +1,209 @@
+// Transform.position reads its entity's ancestors' Transform, which another system writes: the schedule counts
+// that read, so the world on threads is one thread's. Hulls tow hulls and carry turrets, a barrel under each
+// turret, and crates on a rack that holds no Transform; movers never have a parent, and loose ones dock on a
+// hull and leave it while the match runs. A skiff is given its hull only while it's moored, and keeps it when it
+// no longer is: one that isn't moored can be under a hull all the same.
+//
+// And what position is: its entity's localPosition, bit for bit, where nothing above it holds a Transform, and
+// else the product of the Transforms above it, root to leaf, applied to it, with no identity multiplied in.
+
+component Hull { int id; float3 velocity; float turn; float3 at; }
+component Turret { float3 at; }
+component Barrel { float3 at; float3 matrix; }
+component Rack { int id; }
+component Crate { float3 at; float3 matrix; }
+component Pod { float3 at; }
+component Mover { int id; float3 velocity; float3 at; }
+component Loose { int id; Entity home; float3 at; float3 matrix; }
+component Marked { }
+component Pier { }
+component Buoy { float3 at; float3 matrix; }
+component Skiff { int id; Entity home; float3 at; float3 matrix; }
+component Moored { }
+
+// What the test looks at, each list in the order they were made. A hull and its turret have the same place in
+// theirs, a mover and a loose one start in the same place, and a buoy is under its pier, which is under its mooring
+singleton Fleet
+{
+    List<Entity> hulls;
+    List<Entity> turrets;
+    List<Entity> movers;
+    List<Entity> loose;
+    List<Entity> boxes;
+    List<Entity> moorings;
+    List<Entity> piers;
+    List<Entity> buoys;
+    List<Entity> skiffs;
+}
+
+scene Main { }
+
+// Coordinates a multiply by the identity would change, or lose: zero's sign, the largest floats, the smallest
+float3 Odd(int i)
+{
+    switch (i % 8)
+    {
+        case 0: return float3(-0.0, 0, -0.0);
+        case 1: return float3(3.0e38, -3.0e38, 1);
+        case 2: return float3(1e-40, -1e-42, 1e-45);
+        case 3: return float3(-0.0, 5, 1e-39);
+    }
+    return float3(float(i % 29) * 3.5, float(i % 5), float(i % 31) * -2.25);
+}
+
+event(EarlySpawned) Setup(with Main, mut Fleet fleet)
+{
+    mut Entity last = default;
+    for (var i = 0; i < 600; i++)
+    {
+        var turn = quaternion.AxisAngle(Math.Normalize(float3(0.3, 1, 0.2)), float(i) * 0.37);
+        var hull = Spawn(Transform { localPosition = float3(float(i % 29) * 3.5, float(i % 5), float(i % 31) * -2.25),
+                                     localRotation = i % 4 == 0 ? quaternion.identity : turn,
+                                     localScale = float3(1 + float(i % 3) * 0.5) },
+                         Hull { id = i, velocity = float3(float(i % 7) - 3, 0, float(i % 5) - 2), turn = float(i % 9) * 0.01 });
+        if (i % 6 == 5) hull.SetParent(last, false); // Towed
+        last = hull;
+        var turret = Spawn(Transform { localPosition = i % 4 == 0 ? float3(-0.0, 1.5, -0.0) : float3(0, 1.5, 0.25) }, Turret);
+        turret.SetParent(hull, false);
+        fleet.hulls.Add(hull);
+        fleet.turrets.Add(turret);
+        var barrel = Spawn(Transform { localPosition = float3(0, 0.25, 2), localRotation = turn }, Barrel);
+        barrel.SetParent(turret, false);
+        var rack = Spawn(Rack { id = i });
+        rack.SetParent(hull, false);
+        var crate = Spawn(Transform { localPosition = float3(-1, 0.5, float(i % 4)) }, Crate);
+        crate.SetParent(rack, false);
+        if (i % 10 == 0) Spawn(Carrier, Transform { localPosition = float3(float(i), 2, -4) });
+        // An odd one stays where it is: a zero with its sign set, added to it, leaves its bits as they are
+        fleet.movers.Add(Spawn(Transform { localPosition = Odd(i) },
+                               Mover { id = i, velocity = i % 8 < 4 ? float3(-0.0, -0.0, -0.0) : float3(1, 0, 0.5) }));
+        fleet.loose.Add(Spawn(Transform { localPosition = Odd(i) }, Loose { id = i, home = hull }));
+        if (i % 4 == 0) fleet.skiffs.Add(Spawn(Transform { localPosition = Odd(i / 4) }, Skiff { id = i / 4, home = hull }));
+        if (i % 5 == 0)
+        {
+            // A box on a shelf that is under nothing: it has a parent, and nothing above it holds a Transform
+            var shelf = Spawn(Rack { id = -i });
+            var box = Spawn(Transform { localPosition = Odd(i / 5) }, Crate);
+            box.SetParent(shelf, false);
+            fleet.boxes.Add(box);
+        }
+        if (i % 75 == 0)
+        {
+            // A mooring and a pier under it whose Transforms are all zeros with their signs set, and a buoy under
+            // the pier: the product of the two keeps the signs an identity multiplied in first would lose
+            var mooring = Spawn(Transform { localPosition = float3(-0.0, -0.0, -0.0) }, Pier);
+            var pier = Spawn(Transform { localPosition = float3(-0.0, -0.0, -0.0) }, Pier);
+            pier.SetParent(mooring, false);
+            var buoy = Spawn(Transform { localPosition = float3(-0.0, -1.5, -0.0) }, Buoy);
+            buoy.SetParent(pier, false);
+            fleet.moorings.Add(mooring);
+            fleet.piers.Add(pier);
+            fleet.buoys.Add(buoy);
+        }
+    }
+}
+
+// The writer. A hull can be towed, so its position reads another hull's Transform and it runs on one thread.
+// Work enough that every tick is worth threads, and long enough that the systems after it would be done before
+// it, did they not wait
+system MoveHulls(mut Transform transform, mut Hull hull, Time time)
+{
+    mut var y = float(hull.id + time.tick) * 0.001;
+    for (var i = 0; i < 100; i++) y = Math.Sin(y * 1.3 + 0.7) + Math.Cos(y * 0.9);
+    for (var i = 0; i < 1600; i++) y = Math.Max(y * 0.5, Math.Min(y + 0.25, 1));
+    hull.at = transform.position;
+    if (Math.Abs(hull.at.x) > 400) hull.velocity.x = -hull.velocity.x;
+    transform.localPosition += hull.velocity * time.dt + float3(0, y * 0.001, 0);
+    transform.localRotation = quaternion.AxisAngle(float3(0, 1, 0), hull.turn) * transform.localRotation;
+}
+
+// The readers: each reads Transforms MoveHulls has written, of entities that aren't its own
+system Aim(Transform transform, mut Turret turret)
+{
+    turret.at = transform.position;
+}
+
+system Point(Transform transform, mut Barrel barrel, World world)
+{
+    barrel.at = transform.position;
+    barrel.matrix = world.LocalToWorld(this).c3.xyz;
+}
+
+system Stow(Transform transform, mut Crate crate, World world)
+{
+    crate.at = transform.position;
+    crate.matrix = world.LocalToWorld(this).c3.xyz;
+}
+
+system Ride(Transform transform, mut Pod pod)
+{
+    pod.at = transform.position;
+}
+
+system Float(Transform transform, mut Buoy buoy, World world)
+{
+    buoy.at = transform.position;
+    buoy.matrix = world.LocalToWorld(this).c3.xyz;
+}
+
+// Moored, given its hull, and no longer moored with the hull still its parent; then it leaves
+system Moor(Skiff skiff, Time time, without Moored)
+{
+    var beat = (skiff.id + time.tick) % 16;
+    if (beat == 1) this.Add(Moored);
+    if (beat == 12) this.SetParent(null, false);
+}
+
+system Berth(Skiff skiff, Time time, with Moored)
+{
+    var beat = (skiff.id + time.tick) % 16;
+    if (beat == 3) this.SetParent(skiff.home, false);
+    if (beat == 5) this.Remove(Moored);
+}
+
+// One that isn't moored, the same rows twice: through the property, and through the World
+system Wander(Transform transform, mut Skiff skiff, without Moored)
+{
+    skiff.at = transform.position;
+}
+
+system Sound(mut Skiff skiff, World world, without Moored)
+{
+    skiff.matrix = world.LocalToWorld(this).c3.xyz;
+}
+
+// Never under anything: what it reads and sets is its own, with no lookup. Work enough that its rows are worth
+// threads. One whose place is as far as floats go asks to be put past them, which position refuses
+system Drift(mut Transform transform, mut Mover mover, Time time)
+{
+    mut var y = float(mover.id) * 0.001;
+    for (var i = 0; i < 64; i++) y = Math.Max(y * 0.5, Math.Min(y + 0.25, 1));
+    transform.position += mover.velocity * time.dt * (y > 2 ? 2 : 1);
+    if (mover.id % 8 == 1) transform.position = transform.position * 4;
+    mover.at = transform.position;
+}
+
+// Through the setter: a marked one is put where it is in the world, whatever it's under
+system Hold(mut Transform transform, Loose loose, with Marked)
+{
+    if (loose.id % 5 == 0) transform.position = float3(float(loose.id), 3, -1.5);
+}
+
+// Docks on its hull, and leaves it; marked and unmarked while docked, which moves it between archetypes. An odd
+// one (Odd) never docks, though its archetype's others do
+[After(Hold)]
+system Dock(Transform transform, mut Loose loose, Time time, World world)
+{
+    loose.at = transform.position;
+    loose.matrix = world.LocalToWorld(this).c3.xyz;
+    var beat = (loose.id + time.tick) % 16;
+    var docks = loose.id % 8 >= 4 && loose.id % 3 == 0;
+    if (docks && beat == 2) this.SetParent(loose.home, loose.id % 2 == 0);
+    if (docks && beat == 9) this.SetParent(null, loose.id % 2 == 0);
+    if (loose.id % 3 != 2 && beat == 4) this.Add(Marked);
+}
+
+system Unmark(Loose loose, Time time, with Marked)
+{
+    if ((loose.id + time.tick) % 16 == 7) this.Remove(Marked);
+}

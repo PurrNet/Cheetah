@@ -1,0 +1,7 @@
+// expect: TestTransform has no field 'pos'
+component TestTransform { float3 position; }
+scene Main { }
+system Move(mut TestTransform trs)
+{
+    trs.pos = float3(0, 0, 0);
+}

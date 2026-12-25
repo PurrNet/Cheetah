@@ -1,0 +1,64 @@
+using BehaviorTrees;
+
+scene Main;
+
+// Three walkers, each with a place in every one of three trees and running its own. The host (game_test.c) says what each
+// leaf answers (0 Running, 1 Success, 2 Failure) and reads which leaves ran, walker by walker, and what each root last gave.
+component Walker
+{
+    int which;
+    Mind guard;
+    Mind drill;
+    Mind rest;
+}
+
+const int See = 0;
+const int Attack = 1;
+const int Patrol = 2;
+const int Step = 3;
+const int Rest = 4;
+
+singleton Script
+{
+    int[6] answers; // by leaf
+    List<int> log; // which * 100 + leaf, in the order run
+    Status[3] last;
+}
+
+event(EarlySpawned) Build(with Main)
+{
+    for (var i = 0; i < 3; i++) Spawn(Walker { which = i });
+}
+
+Status Ask(mut Script script, int which, int leaf)
+{
+    script.log.Add(which * 100 + leaf);
+    return Status(script.answers[leaf]);
+}
+
+system Think(mut Walker walker, mut Script script, Time time)
+{
+    int which = walker.which;
+    if (which == 0)
+    {
+        tree (walker.guard, time.tick)
+        {
+            Selector
+            {
+                Sequence { Ask(script, which, See); Ask(script, which, Attack); }
+                Sequence { Ask(script, which, Patrol); Wait (3); }
+            }
+        }
+        script.last[0] = walker.guard.last;
+    }
+    else if (which == 1)
+    {
+        tree (walker.drill, time.tick) { Repeat (3) { Ask(script, which, Step); } }
+        script.last[1] = walker.drill.last;
+    }
+    else
+    {
+        tree (walker.rest, time.tick) { Inverter { Cooldown (5) { Ask(script, which, Rest); } } }
+        script.last[2] = walker.rest.last;
+    }
+}

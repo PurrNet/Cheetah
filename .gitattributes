@@ -1,0 +1,103 @@
+# Fixtures C tests read byte for byte (a C# folder's expected Purr and facts,
+# a Unity project's scenes and settings): Unix line endings on every checkout,
+# so one with core.autocrlf makes them no other text. The -text lines below
+# win where both match.
+compiler/csharp/tests/** text=auto eol=lf
+compiler/cli/tests/unity_*/** text=auto eol=lf
+# The repository's Unity projects as Unity writes them (Unix line endings), which their tests read: a prefab's
+# `  speed: 6\n` is no other text on a checkout with core.autocrlf
+unity/*/Assets/** text=auto eol=lf
+unity/*/Packages/** text=auto eol=lf
+unity/*/ProjectSettings/** text=auto eol=lf
+unity/tests/*/project/Assets/** text=auto eol=lf
+unity/tests/*/project/Packages/** text=auto eol=lf
+unity/tests/*/project/ProjectSettings/** text=auto eol=lf
+
+# Tests of Windows line endings (CRLF): git keeps them as they are, whatever
+# the checkout's settings.
+compiler/tests/errors/*_crlf.purr -text
+compiler/tests/e2e/crlf.purr -text
+compiler/csharp/tests/port/crlf-bom/** -text
+
+# The files the asset tests' games are built with: a game reads an asset's
+# bytes as they are, so a checkout that made their line endings Windows' would
+# give the tests other text than they expect.
+compiler/tests/e2e/assets/** -text
+
+# A Unity project's assets as Unity wrote them, for purr unity's converter.
+compiler/cli/tests/unity_project/** -text
+
+# The platform's font, and code vendored as it came.
+*.ttf binary
+
+# Meshes the Unity editor exported, as it wrote them.
+*.mesh binary
+
+# Sounds the tests play.
+*.wav binary
+*.ogg binary
+*.pcm binary
+platform/third_party/* -text
+platform/third_party/fflate/** -text
+
+# Box2D, as it came (packages/box2d/box2d/CHANGES.md lists what is changed).
+packages/box2d/box2d/** -text
+
+# Box3D, the same (packages/box3d/box3d/CHANGES.md).
+packages/box3d/box3d/** -text
+
+# The Linux runner's setup runs in WSL from a Windows checkout.
+.github/runner/*.sh text eol=lf
+# Publishing checks run in bash on any checkout.
+.github/*.sh text eol=lf
+
+# Models the tests and the examples draw.
+*.glb binary
+*.fbx binary
+compiler/third_party/ufbx/** -text
+compiler/third_party/stb_image/** -text
+compiler/third_party/dr_libs/** -text
+packages/voice/opus/** -text -whitespace
+packages/newton/vendor/** -text -whitespace
+packages/newton/kernels/** text eol=lf
+packages/newton/UPSTREAM.sha256 text eol=lf
+examples/robotics/microduck/upstream/** -text -whitespace
+examples/robotics/microduck/model.purr text eol=lf
+examples/robotics/microduck/test/model_expected.h text eol=lf
+compiler/tests/e2e/audio_import/** -text
+
+# Reproducible skinned fixture and saved measurements retain their hashed bytes.
+bench/skinned/model.gltf text eol=lf
+bench/results/skinned.jsonl text eol=lf
+bench/results/skinned-baseline-metadata.json text eol=lf
+bench/results/skinned-gpu-monitor.csv text eol=lf
+bench/results/skinned-cpu/** text eol=lf
+bench/results/skinned-cpu2/** text eol=lf
+bench/results/skinned-cpu3/** text eol=lf
+bench/results/skinned-cpu4/** text eol=lf
+bench/results/skinned-cpu5/** text eol=lf
+bench/results/skinned-10k/** text eol=lf
+bench/results/asset-sharing-prototype/** text eol=lf
+bench/results/asset-owned-reuse/** text eol=lf
+bench/results/asset-relative-delta/** text eol=lf
+bench/results/optimization-levels/** text eol=lf
+
+# Correction benchmark evidence keeps captured bytes/whitespace, including CRLF.
+bench/results/transform-corrections-*/** -text -whitespace
+
+# Cross-engine benchmark raw stdout retains its SHA-256 across checkouts.
+bench/results/bevy-*/** -text -whitespace
+
+# Private-rig playback evidence retains its captured bytes across checkouts.
+bench/results/retarget-playback-20261030/** -text -whitespace
+
+# The C# front end's analyzer, built by compiler/csharp/Analyzer/build.mjs, which checks its bytes.
+unity/dev.purrnet.cheetah/Runtime/Api/Analyzer/*.dll binary
+
+
+# A Unity project as Unity saved it and as the lowering wrote its facts: the simulated classes' fixture.
+compiler/cli/tests/unity_identities/** -text
+# The porter the package runs (purr-port.dll and its runtimeconfig), built by the same script, which checks both.
+unity/dev.purrnet.cheetah/Editor/Porter~/* binary
+# The quick fixes the package hands the IDEs, built by the same script, which checks them.
+unity/dev.purrnet.cheetah/Runtime/Api/Analyzer/IDE~/* binary

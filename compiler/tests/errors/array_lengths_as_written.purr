@@ -1,0 +1,4 @@
+// expect: can't initialize int with float[2][3]
+component Board { float[2][3] cells; }
+scene Main { }
+system Fill(mut Board board) { int count = board.cells; }

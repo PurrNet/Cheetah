@@ -1,0 +1,66 @@
+{ "version": 1, "assembly": "Game",
+  "identities": [
+    { "name": "Crate", "class": "Crate", "file": "Crate.cs", "line": 3, "transform": false,
+      "fields": [
+        { "name": "weight", "key": "weight", "kind": "state", "serialized": true, "shape": 0, "default": "1" }
+      ],
+      "requires": [],
+      "methods": [],
+      "commands": [] },
+    { "name": "Enemy", "class": "Enemy", "file": "Enemy.cs", "line": 3, "transform": false,
+      "fields": [
+        { "name": "health", "key": "health", "kind": "state", "serialized": true, "shape": 0, "default": "10" },
+        { "name": "rank", "key": "rank", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "leader", "key": "leader", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "woke", "key": "woke", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "started", "key": "started", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "tier", "key": "tier", "kind": "state", "serialized": true, "shape": 0 }
+      ],
+      "requires": [],
+      "methods": [{ "purr": "Enemy_OnEarlySpawned", "method": "OnEarlySpawned", "kind": "on", "line": 14 }, { "purr": "Enemy_OnSpawned", "method": "OnSpawned", "kind": "on", "line": 23 }],
+      "commands": [] },
+    { "name": "Probe", "class": "Probe", "file": "Probe.cs", "line": 7, "transform": false,
+      "fields": [
+        { "name": "ticks", "key": "ticks", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "enemies", "key": "enemies", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "health", "key": "health", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "ranks", "key": "ranks", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "led", "key": "led", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "under", "key": "under", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "woke", "key": "woke", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "started", "key": "started", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "tiers", "key": "tiers", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "x", "key": "x", "kind": "state", "serialized": true, "shape": 2 },
+        { "name": "crates", "key": "crates", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "weight", "key": "weight", "kind": "state", "serialized": true, "shape": 0 }
+      ],
+      "requires": [],
+      "methods": [{ "purr": "Probe_Count", "method": "Count", "kind": "simulate", "line": 15 }],
+      "commands": [] },
+    { "name": "Spawner", "class": "Spawner", "file": "Spawner.cs", "line": 10, "transform": false,
+      "fields": [
+        { "name": "enemyPrefab", "key": "enemyPrefab", "kind": "prefab", "serialized": true, "spawned": { "file": "Spawner.cs", "line": 26 }, "shape": 3 },
+        { "name": "cratePrefab", "key": "cratePrefab", "kind": "prefab", "serialized": true, "spawned": { "file": "Spawner.cs", "line": 52 }, "shape": 4 },
+        { "name": "shotPrefab", "key": "shotPrefab", "kind": "prefab", "serialized": true, "spawned": { "file": "Spawner.cs", "line": 53 }, "shape": 5 },
+        { "name": "waves", "key": "waves", "kind": "prefab", "serialized": true, "spawned": { "file": "Spawner.cs", "line": 46 }, "shape": 6 },
+        { "name": "wave", "key": "wave", "kind": "state", "serialized": true, "shape": 7 },
+        { "name": "none", "key": "none", "kind": "prefab", "serialized": true, "spawned": { "file": "Spawner.cs", "line": 59 }, "shape": 3 },
+        { "name": "last", "key": "last", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "ticks", "key": "ticks", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "skipped", "key": "skipped", "kind": "state", "serialized": true, "shape": 0 }
+      ],
+      "requires": [],
+      "methods": [{ "purr": "Spawner_Run", "method": "Run", "kind": "simulate", "line": 22 }],
+      "commands": [] }
+  ],
+  "shapes": [
+    { "form": "number", "type": "int" },
+    { "form": "entity", "type": "Entity", "of": "Enemy" },
+    { "form": "number", "type": "float" },
+    { "form": "prefab", "type": "Prefab<Enemy>", "of": "Enemy" },
+    { "form": "prefab", "type": "Prefab" },
+    { "form": "prefab", "type": "Prefab<Crate>", "of": "Crate" },
+    { "form": "list", "type": "List<Prefab<Enemy>>", "element": 3 },
+    { "form": "struct", "type": "Wave", "fields": [{ "name": "what", "key": "what", "shape": 3 }, { "name": "count", "key": "count", "shape": 0 }] }
+  ],
+  "enums": [] }

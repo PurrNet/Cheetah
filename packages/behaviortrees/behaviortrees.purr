@@ -1,0 +1,183 @@
+namespace BehaviorTrees;
+
+// Behavior trees for the match's AI. A `Mind` is an entity's place in one tree, a field of the game's component: kept in
+// the match, so rolled back, sent and hashed as any. The tree itself is written where it runs, its leaves calls of the
+// game's own functions, and purrc checks it and keeps its nodes as a constant:
+//
+//     tree (guard.brain, time.tick)
+//     {
+//         Selector { Sequence { See(guard); Attack(guard); } Cooldown (30) { Patrol(guard); } }
+//     }
+//
+// `Next` walks the tree to the next leaf this tick, or says the tick's walk is over: a leaf or `Wait` is Running, or
+// the root finished (it starts again at the next tick). A leaf that answers Running is asked again first next tick.
+
+enum Status { Running, Success, Failure }
+
+enum Kind
+{
+    Leaf, // the game's: `value` says which
+    Sequence, // its children in turn while they succeed: Success when all have, Failure at the first that fails
+    Selector, // its children in turn while they fail: Success at the first that succeeds, Failure when all have failed
+    Inverter, // its child's Success is Failure and Failure Success
+    Succeeder, // Success whatever its child gives
+    Repeat, // its child again, `value` times (0: for ever), one a tick at most; Failure at the child's first
+    Wait, // Running for `value` ticks, then Success
+    Cooldown // its child, then Failure without running it for `value` ticks after it finished
+}
+
+struct Node
+{
+    Kind kind;
+    int value;
+    int parent = -1;
+    int first = -1; // first child
+    int next = -1; // next sibling
+}
+
+// What the tree's walk is doing: going down into the node on top, or handing `returned` up to it
+enum Walk { Down, Up, Leaf, Over }
+
+// A place in a tree. A component has one for each tree it runs
+struct Mind
+{
+    List<int> path; // the nodes from the root to the one running
+    List<int> memory; // each node's: a composite's child, a Repeat's count, a Wait's or Cooldown's tick
+    Walk walk;
+    Status returned;
+    Status last; // what the root gave when it last finished
+    int tick = -1; // the tick the walk is of
+    int steps; // nodes gone through this tick: a tree that would go round for ever stops
+
+    // The next leaf to run this tick, true; or false: nothing more runs this tick.
+    mut bool Next(List<Node> nodes, int now, out int leaf)
+    {
+        leaf = 0;
+        if (nodes.count == 0) return false;
+        if (memory.count != nodes.count)
+        {
+            memory.Clear();
+            memory.Resize(nodes.count);
+            path.Clear();
+        }
+        if (now != tick)
+        {
+            tick = now;
+            steps = 0;
+            if (path.count == 0) Enter(nodes, 0, now);
+            else walk = Walk.Down; // where it was: the leaf, Wait or Repeat on top is asked again
+        }
+        int most = nodes.count * 4 + 16;
+        while (walk != Walk.Over && walk != Walk.Leaf)
+        {
+            steps++;
+            if (steps > most)
+            {
+                walk = Walk.Over;
+                break;
+            }
+            if (walk == Walk.Down) Down(nodes, now);
+            else Up(nodes, now);
+        }
+        if (walk != Walk.Leaf) return false;
+        leaf = nodes[path[path.count - 1]].value;
+        return true;
+    }
+
+    // What the leaf `Next` gave did: Running asks it again next tick; Success or Failure goes on up the tree.
+    mut void Report(Status status)
+    {
+        if (walk != Walk.Leaf) return;
+        if (status == Status.Running)
+        {
+            walk = Walk.Over;
+            return;
+        }
+        Finish(status);
+    }
+
+    // The tree from its root again, at the next tick's walk.
+    mut void Reset()
+    {
+        path.Clear();
+        tick = -1;
+        walk = Walk.Over;
+    }
+
+    mut void Enter(List<Node> nodes, int node, int now)
+    {
+        path.Add(node);
+        Kind kind = nodes[node].kind;
+        if (kind == Kind.Sequence || kind == Kind.Selector || kind == Kind.Repeat) memory[node] = 0;
+        if (kind == Kind.Wait) memory[node] = now + nodes[node].value;
+        walk = Walk.Down;
+    }
+
+    mut void Finish(Status status)
+    {
+        path.RemoveAt(path.count - 1);
+        returned = status;
+        walk = Walk.Up;
+    }
+
+    mut void Down(List<Node> nodes, int now)
+    {
+        int node = path[path.count - 1];
+        Node n = nodes[node];
+        if (n.kind == Kind.Leaf) walk = Walk.Leaf;
+        else if (n.kind == Kind.Wait)
+        {
+            if (now >= memory[node]) Finish(Status.Success);
+            else walk = Walk.Over;
+        }
+        else if (n.kind == Kind.Cooldown && now < memory[node]) Finish(Status.Failure);
+        else if (n.kind == Kind.Sequence || n.kind == Kind.Selector) Enter(nodes, Child(nodes, node, memory[node]), now);
+        else Enter(nodes, n.first, now);
+    }
+
+    mut void Up(List<Node> nodes, int now)
+    {
+        if (path.count == 0)
+        {
+            last = returned;
+            walk = Walk.Over;
+            return;
+        }
+        int node = path[path.count - 1];
+        Node n = nodes[node];
+        Status s = returned;
+        if (n.kind == Kind.Sequence || n.kind == Kind.Selector)
+        {
+            Status goOn = n.kind == Kind.Sequence ? Status.Success : Status.Failure;
+            int at = memory[node] + 1;
+            if (s == goOn && Child(nodes, node, at) >= 0)
+            {
+                memory[node] = at;
+                Enter(nodes, Child(nodes, node, at), now);
+            }
+            else Finish(s);
+        }
+        else if (n.kind == Kind.Inverter) Finish(s == Status.Success ? Status.Failure : Status.Success);
+        else if (n.kind == Kind.Succeeder) Finish(Status.Success);
+        else if (n.kind == Kind.Cooldown)
+        {
+            memory[node] = now + n.value;
+            Finish(s);
+        }
+        else if (n.kind == Kind.Repeat)
+        {
+            memory[node] = memory[node] + 1;
+            if (s == Status.Failure) Finish(Status.Failure);
+            else if (n.value > 0 && memory[node] >= n.value) Finish(Status.Success);
+            else walk = Walk.Over; // the next round next tick: Down on a Repeat enters its child
+        }
+        else Finish(s);
+    }
+
+    int Child(List<Node> nodes, int node, int index)
+    {
+        mut int c = nodes[node].first;
+        for (var i = 0; i < index && c >= 0; i++) c = nodes[c].next;
+        return c;
+    }
+}

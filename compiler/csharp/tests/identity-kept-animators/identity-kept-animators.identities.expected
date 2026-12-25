@@ -1,0 +1,63 @@
+{ "version": 1, "assembly": "Game",
+  "identities": [
+    { "name": "Hero", "class": "Hero", "file": "Hero.cs", "line": 8, "transform": false,
+      "fields": [
+        { "name": "model", "key": "model", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "weapon", "key": "weapon", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "found", "key": "found", "kind": "state", "serialized": false, "shape": 0 },
+        { "name": "crowd", "key": "crowd", "kind": "state", "serialized": false, "shape": 1, "default": "[]" },
+        { "name": "velocity", "key": "velocity", "kind": "state", "serialized": true, "shape": 2 },
+        { "name": "frames", "key": "frames", "kind": "state", "serialized": true, "shape": 2 },
+        { "name": "speed", "key": "speed", "kind": "state", "serialized": true, "shape": 2 },
+        { "name": "before", "key": "before", "kind": "state", "serialized": true, "shape": 2 },
+        { "name": "punch", "key": "punch", "kind": "state", "serialized": true, "shape": 3 },
+        { "name": "standing", "key": "standing", "kind": "state", "serialized": true, "shape": 3 },
+        { "name": "there", "key": "there", "kind": "state", "serialized": true, "shape": 3 },
+        { "name": "onRoot", "key": "onRoot", "kind": "state", "serialized": true, "shape": 3 },
+        { "name": "count", "key": "count", "kind": "state", "serialized": true, "shape": 4 },
+        { "name": "foot", "key": "foot", "kind": "state", "serialized": true, "shape": 5 },
+        { "name": "moved", "key": "moved", "kind": "state", "serialized": true, "shape": 5 },
+        { "name": "footGoal", "key": "footGoal", "kind": "state", "serialized": true, "shape": 5 }
+      ],
+      "requires": [],
+      "methods": [{ "purr": "Hero_Begin", "method": "Begin", "kind": "on", "line": 21 }, { "purr": "Hero_Find", "method": "Find", "kind": "simulate", "line": 29 }, { "purr": "Hero_Drive", "method": "Drive", "kind": "simulate", "line": 38 }, { "purr": "Hero_Others", "method": "Others", "kind": "simulate", "line": 48 }, { "purr": "Hero_Reach", "method": "Reach", "kind": "simulate", "line": 65 }, { "purr": "Hero_Watch", "method": "Watch", "kind": "simulate", "line": 73 }],
+      "commands": [] },
+    { "name": "Model", "class": "Model", "file": "Model.cs", "line": 5, "transform": false,
+      "fields": [
+        { "name": "hero", "key": "hero", "kind": "state", "serialized": true, "shape": 6 },
+        { "name": "seen", "key": "seen", "kind": "state", "serialized": true, "shape": 2 },
+        { "name": "anim", "key": "anim", "kind": "unity", "serialized": false, "own": true }
+      ],
+      "requires": ["Animator.Animated"],
+      "methods": [{ "purr": "Model_Read", "method": "Read", "kind": "simulate", "line": 13 }, { "purr": "Model_Back", "method": "Back", "kind": "simulate", "line": 15 }],
+      "commands": [] }
+  ],
+  "shapes": [
+    { "form": "entity", "type": "Entity", "of": "PurrAnimator" },
+    { "form": "list", "type": "List<Entity>", "element": 0 },
+    { "form": "number", "type": "float" },
+    { "form": "bool", "type": "bool" },
+    { "form": "number", "type": "int" },
+    { "form": "float3", "type": "float3", "cs": "UnityEngine.Vector3" },
+    { "form": "entity", "type": "Entity", "of": "Hero" }
+  ],
+  "enums": [],
+  "animator": [
+    { "class": "Hero", "kind": "parameter", "name": "Speed", "type": "Float", "layer": -1, "on": "elsewhere", "at": "Hero.cs:41" },
+    { "class": "Hero", "kind": "parameter", "name": "Search", "type": "Float", "layer": -1, "on": "under", "at": "Hero.cs:42" },
+    { "class": "Hero", "kind": "state", "name": "Stand", "type": null, "layer": -1, "on": "elsewhere", "at": "Hero.cs:44" },
+    { "class": "Hero", "kind": "parameter", "name": "Block", "type": "Bool", "layer": -1, "on": "elsewhere", "at": "Hero.cs:51" },
+    { "class": "Hero", "kind": "parameter", "name": "Combo", "type": "Int", "layer": -1, "on": "under", "at": "Hero.cs:52" },
+    { "class": "Hero", "kind": "parameter", "name": "Chain", "type": "Int", "layer": -1, "on": "under", "at": "Hero.cs:53" },
+    { "class": "Hero", "kind": "parameter", "name": "Punch", "type": "Trigger", "layer": -1, "on": "field weapon", "at": "Hero.cs:54" },
+    { "class": "Hero", "kind": "parameter", "name": "Tried", "type": "Float", "layer": -1, "on": "elsewhere", "at": "Hero.cs:55" },
+    { "class": "Hero", "kind": "parameter", "name": "Speed", "type": "Float", "layer": -1, "at": "Hero.cs:56" },
+    { "class": "Hero", "kind": "parameter", "name": "Punch", "type": "Trigger", "layer": -1, "on": "above", "at": "Hero.cs:59" },
+    { "class": "Hero", "kind": "state", "name": "Stand", "type": null, "layer": 0, "on": "elsewhere", "at": "Hero.cs:78" },
+    { "class": "Model", "kind": "parameter", "name": "Speed", "type": "Float", "layer": -1, "at": "Model.cs:13" },
+    { "class": "Model", "kind": "parameter", "name": "Back", "type": "Float", "layer": -1, "on": "elsewhere", "at": "Model.cs:15" },
+    { "class": "Hero", "kind": "parameter", "name": "Handed", "type": "Float", "layer": -1, "on": "elsewhere", "at": "Hero.cs:62" }
+  ],
+  "classes": [
+    { "name": "Rules", "class": "Rules", "file": "Rules.cs", "line": 14, "methods": [{ "purr": "Rules_Setup", "method": "Setup", "kind": "on", "line": 17 }], "commands": [] }
+  ] }

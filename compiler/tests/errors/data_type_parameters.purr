@@ -1,0 +1,3 @@
+// expect: a data type can't be generic
+data Item<T> { T value; }
+scene Main { }

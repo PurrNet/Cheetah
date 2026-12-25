@@ -1,0 +1,9 @@
+// expect: HasAny takes the members to look for: 'value.HasAny(Sides.Left)'
+// Several members to look for are one value: Sides.Left | Sides.Right
+flags enum Sides { Left, Right }
+scene Main { }
+singleton Board { Sides sides; bool wall; }
+system Test(mut Board board)
+{
+    board.wall = board.sides.HasAny(Sides.Left, Sides.Right);
+}

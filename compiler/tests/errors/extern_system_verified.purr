@@ -1,0 +1,4 @@
+// expect: a system can't read 'verified' state: only local code can
+scene Main { }
+component Body { float x; }
+extern system Move(verified Body body);

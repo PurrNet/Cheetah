@@ -1,0 +1,624 @@
+// Generated from the project's simulated C++ by purr. Do not edit: edit the C++.
+settings { title = "traces"; tickRate = 60; maxPlayers = 16; zUp = true; meter = 100; }
+scene Main { }
+
+component ASimulatedActor
+{
+}
+
+struct FHitResult
+{
+    bool bBlockingHit = false;
+    float Time = 1;
+    float Distance = 0;
+    float3 Location;
+    float3 ImpactPoint;
+    float3 ImpactNormal;
+    Entity HitActor;
+}
+
+const float3 From = float3(0, 0, 0);
+const float3 To = float3(2000, 0, 0);
+component AThing
+{
+    int Number = 0;
+}
+
+component ATracer
+{
+    List<Entity> Kept;
+}
+
+[Tick]
+system ATracer_Think(mut ATracer self, Transform purrPlace, Time purrTime, Box3D.Physics purrPhysics, World purrWorld, query (AThing purrAThing) everyAThing)
+{
+    Entity purrMe = this;
+    if (purrTime.tick == 3)
+    {
+        ATracer_Lines(purrMe, purrPhysics, purrWorld);
+    }
+    if (purrTime.tick == 4)
+    {
+        ATracer_Shapes(purrMe, purrPlace, purrPhysics, purrWorld);
+    }
+    if (purrTime.tick == 5)
+    {
+        ATracer_Overlaps(self, purrMe, purrPhysics, purrWorld);
+    }
+    if (purrTime.tick == 6)
+    {
+        ATracer_PastSome(self, purrMe, purrPhysics, purrWorld, everyAThing);
+    }
+    if (purrTime.tick == 7)
+    {
+        ATracer_Kinds(purrMe, purrPhysics, purrWorld, everyAThing);
+    }
+}
+
+void ATracer_Lines(Entity purrMe, Box3D.Physics purrPhysics, World purrWorld)
+{
+    mut FHitResult Hit = FHitResult { };
+    mut bool bMet = UnrealTrace(purrPhysics, purrWorld, From, To, purrMe, Box3D.QueryFilter { category = 8 }, true, out Hit);
+    Debug.Log($"line {(bMet ? 1 : 0)}: {double(Hit.Location.x):F0}");
+    bMet = UnrealTrace(purrPhysics, purrWorld, From, To, purrMe, Box3D.QueryFilter { category = 1073741828 }, false, out Hit);
+    Debug.Log($"line on Pawn {(bMet ? 1 : 0)}: {double(Hit.Location.x):F0}");
+    bMet = UnrealTrace(purrPhysics, purrWorld, From, To, purrMe, Box3D.QueryFilter { category = UnrealAsked, mask = 4 }, true, out Hit);
+    Debug.Log($"line for Pawns {(bMet ? 1 : 0)}: {double(Hit.Location.x):F0} {(purrWorld.Has<ASimulatedActor>(Hit.HitActor) ? 1 : 0)}");
+    bMet = UnrealTrace(purrPhysics, purrWorld, From, To, default, Box3D.QueryFilter { category = UnrealAsked, mask = 64 }, true, out Hit);
+    Debug.Log($"line for Vehicles {(bMet ? 1 : 0)}: {double(Hit.Location.x):F0}");
+    mut List<FHitResult> Hits = default;
+    bMet = UnrealTraceMulti(purrPhysics, purrWorld, From, To, purrMe, Box3D.QueryFilter { category = 8 }, true, Box3D.QueryFilter { category = 34359738368 }, out Hits);
+    Debug.Log($"lines {(bMet ? 1 : 0)}:{ATracer_Told(Hits, purrWorld)}");
+    bMet = UnrealTraceMulti(purrPhysics, purrWorld, From, float3(450, 0, 0), purrMe, Box3D.QueryFilter { category = 8 }, true, Box3D.QueryFilter { category = 34359738368 }, out Hits);
+    Debug.Log($"lines, none blocked {(bMet ? 1 : 0)}:{ATracer_Told(Hits, purrWorld)}");
+    bMet = UnrealTraceAll(purrPhysics, purrWorld, From, To, purrMe, 231, out Hits);
+    Debug.Log($"lines for all {(bMet ? 1 : 0)}:{ATracer_Told(Hits, purrWorld)}");
+    bMet = UnrealTraceAll(purrPhysics, purrWorld, From, To, default, 6, out Hits);
+    Debug.Log($"lines for two {(bMet ? 1 : 0)}:{ATracer_Told(Hits, purrWorld)}");
+    if (!UnrealTraceAll(purrPhysics, purrWorld, From, To, default, 64, out Hits) && (Hits.count == 0))
+    {
+        Debug.Log($"and none for vehicles");
+    }
+    if (bMet)
+    {
+        mut FHitResult Met = FHitResult { };
+        _ = Met;
+        mut List<FHitResult> All = default;
+        _ = All;
+        mut List<Entity> Near = default;
+        _ = Near;
+        bool bAny = UnrealTrace(purrPhysics, purrWorld, From, To, default, Box3D.QueryFilter { category = 8 }, true, out Met) && UnrealTraceMulti(purrPhysics, purrWorld, From, To, default, Box3D.QueryFilter { category = 8 }, true, Box3D.QueryFilter { category = 34359738368 }, out All);
+        mut List<Entity> purrFound1 = [];
+        foreach (var purrOne1 in UnrealOverlap(purrPhysics, Box3D.Sphere { radius = 400 }, float3(450, 0, 0)))
+        {
+            if (purrOne1 != default && purrWorld.Has<AThing>(purrOne1)) purrFound1.Add(purrOne1);
+        }
+        Near = purrFound1;
+        Debug.Log($"each way {(bAny ? 1 : 0)}, and near it {((purrFound1.count > 0) ? 1 : 0)}");
+    }
+}
+
+void ATracer_Shapes(Entity purrMe, Transform purrPlace, Box3D.Physics purrPhysics, World purrWorld)
+{
+    mut FHitResult Hit = FHitResult { };
+    mut List<FHitResult> Hits = default;
+    UnrealTrace(purrPhysics, purrWorld, Box3D.Sphere { radius = 50 }, quaternion.identity, From, To, purrMe, Box3D.QueryFilter { category = 8 }, true, out Hit);
+    Debug.Log($"ball {double(Hit.Location.x):F0} touches at {double(Hit.ImpactPoint.x):F0}");
+    UnrealTrace(purrPhysics, purrWorld, Box3D.Sphere { radius = 0 }, quaternion.identity, From, To, purrMe, Box3D.QueryFilter { category = 8 }, true, out Hit);
+    Debug.Log($"a ball of nothing {double(Hit.Location.x):F0}");
+    UnrealTrace(purrPhysics, purrWorld, Box3D.Box { size = float3(20, 20, 20) * 2.0 }, UnrealRotator(float3(0)), From, To, purrMe, Box3D.QueryFilter { category = 8 }, true, out Hit);
+    Debug.Log($"box {double(Hit.Location.x):F0}");
+    UnrealTrace(purrPhysics, purrWorld, Box3D.Box { size = float3(20, 20, 20) * 2.0 }, UnrealRotator(float3(0, 45, 0)), From, To, purrMe, Box3D.QueryFilter { category = 8 }, true, out Hit);
+    Debug.Log($"turned box {double(Hit.Location.x):F0}");
+    UnrealTrace(purrPhysics, purrWorld, Box3D.Capsule { radius = 30, height = 80 * 2.0 }, UnrealUpright, From, To, purrMe, Box3D.QueryFilter { category = 8 }, true, out Hit);
+    Debug.Log($"capsule {double(Hit.Location.x):F0}");
+    bool bUnder = UnrealTrace(purrPhysics, purrWorld, Box3D.Capsule { radius = 30, height = 80 * 2.0 }, UnrealUpright, float3(0, 0, 160), float3(2000, 0, 160), purrMe, Box3D.QueryFilter { category = 8 }, true, out Hit);
+    bool bOver = UnrealTrace(purrPhysics, purrWorld, Box3D.Sphere { radius = 30 }, quaternion.identity, float3(0, 0, 160), float3(2000, 0, 160), purrMe, Box3D.QueryFilter { category = 8 }, true, out Hit);
+    Debug.Log($"a capsule stands {(bUnder ? 1 : 0)}, where a ball goes over {(bOver ? 1 : 0)}");
+    UnrealTraceMulti(purrPhysics, purrWorld, Box3D.Sphere { radius = 50 }, quaternion.identity, From, To, purrMe, Box3D.QueryFilter { category = 8 }, true, Box3D.QueryFilter { category = 34359738368 }, out Hits);
+    Debug.Log($"balls:{ATracer_Told(Hits, purrWorld)}");
+    UnrealTraceMulti(purrPhysics, purrWorld, Box3D.Box { size = float3(20, 20, 20) * 2.0 }, UnrealRotator(float3(0)), From, To, purrMe, Box3D.QueryFilter { category = 16 }, true, Box3D.QueryFilter { category = 68719476736 }, out Hits);
+    Debug.Log($"boxes on Camera:{ATracer_Told(Hits, purrWorld)}");
+    UnrealTraceMulti(purrPhysics, purrWorld, Box3D.Capsule { radius = 30, height = 80 * 2.0 }, UnrealUpright, From, To, purrMe, Box3D.QueryFilter { category = 8 }, true, Box3D.QueryFilter { category = 34359738368 }, out Hits);
+    Debug.Log($"capsules:{ATracer_Told(Hits, purrWorld)}");
+    UnrealTrace(purrPhysics, purrWorld, Box3D.Sphere { radius = 50 }, quaternion.identity, From, To, purrMe, Box3D.QueryFilter { category = UnrealAsked, mask = 2 }, true, out Hit);
+    Debug.Log($"ball for WorldDynamic {double(Hit.Location.x):F0}");
+    UnrealTrace(purrPhysics, purrWorld, Box3D.Box { size = float3(20, 20, 20) * 2.0 }, Math.Mul(UnrealRotationOf(purrWorld.ParentToWorld(purrMe)), purrPlace.localRotation), From, To, purrMe, Box3D.QueryFilter { category = UnrealAsked, mask = 4 }, true, out Hit);
+    Debug.Log($"box for Pawns {double(Hit.Location.x):F0}");
+    UnrealTrace(purrPhysics, purrWorld, Box3D.Capsule { radius = 30, height = 80 * 2.0 }, UnrealUpright, From, To, purrMe, Box3D.QueryFilter { category = UnrealAsked, mask = 230 }, true, out Hit);
+    Debug.Log($"capsule for what moves {double(Hit.Location.x):F0}");
+    UnrealTraceAll(purrPhysics, purrWorld, Box3D.Sphere { radius = 50 }, quaternion.identity, From, To, purrMe, 1, out Hits);
+    UnrealTraceAll(purrPhysics, purrWorld, Box3D.Box { size = float3(20, 20, 20) * 2.0 }, UnrealRotator(float3(0)), From, To, purrMe, 4, out Hits);
+    UnrealTraceAll(purrPhysics, purrWorld, Box3D.Capsule { radius = 30, height = 80 * 2.0 }, UnrealUpright, From, To, purrMe, 230, out Hits);
+    Debug.Log($"capsules for what moves:{ATracer_Told(Hits, purrWorld)}");
+}
+
+void ATracer_Overlaps(mut ATracer self, Entity purrMe, Box3D.Physics purrPhysics, World purrWorld)
+{
+    mut List<Entity> purrFound1 = [];
+    foreach (var purrOne1 in UnrealOverlap(purrPhysics, Box3D.Capsule { radius = 30, height = 80 * 2.0 }, UnrealUpright, float3(800, 0, 160)))
+    {
+        if (purrOne1 != purrMe && purrWorld.Has<AThing>(purrOne1)) purrFound1.Add(purrOne1);
+    }
+    self.Kept = purrFound1;
+    int Stood = self.Kept.count;
+    mut List<Entity> purrFound2 = [];
+    foreach (var purrOne2 in UnrealOverlap(purrPhysics, Box3D.Sphere { radius = 30 }, float3(800, 0, 160)))
+    {
+        if (purrOne2 != purrMe && purrWorld.Has<AThing>(purrOne2)) purrFound2.Add(purrOne2);
+    }
+    self.Kept = purrFound2;
+    Debug.Log($"a capsule there meets {Stood}, and a ball {self.Kept.count}");
+}
+
+void ATracer_PastSome(mut ATracer self, Entity purrMe, Box3D.Physics purrPhysics, World purrWorld, query (AThing purrAThing) everyAThing)
+{
+    mut List<Entity> Pawns = default;
+    mut List<Entity> Glass = default;
+    List<Entity> None = default;
+    foreach (var purrRow1 in everyAThing)
+    {
+        if (purrRow1.purrAThing.Number == 3)
+        {
+            Pawns.Add(purrRow1.entity);
+        }
+        if (purrRow1.purrAThing.Number == 2)
+        {
+            Glass.Add(purrRow1.entity);
+        }
+    }
+    Entity Pawn = Pawns[0];
+    mut FHitResult Hit = FHitResult { };
+    mut List<FHitResult> Hits = default;
+    UnrealTracePast(purrPhysics, purrWorld, From, To, [purrMe, Pawn], Box3D.QueryFilter { category = 8 }, true, out Hit);
+    Debug.Log($"past the pawn {double(Hit.Location.x):F0}");
+    UnrealTrace(purrPhysics, purrWorld, From, To, Pawn, Box3D.QueryFilter { category = 8 }, true, out Hit);
+    float Alone = Hit.Location.x;
+    UnrealTrace(purrPhysics, purrWorld, From, To, default, Box3D.QueryFilter { category = 8 }, true, out Hit);
+    Debug.Log($"past it alone {double(Alone):F0}, past nothing {double(Hit.Location.x):F0}");
+    UnrealTracePast(purrPhysics, purrWorld, From, To, None, Box3D.QueryFilter { category = 1073741828 }, false, out Hit);
+    float First = Hit.Location.x;
+    UnrealTracePast(purrPhysics, purrWorld, From, To, Glass, Box3D.QueryFilter { category = 1073741828 }, false, out Hit);
+    Debug.Log($"a list of none {double(First):F0}, and past the glass {double(Hit.Location.x):F0}");
+    UnrealTracePast(purrPhysics, purrWorld, Box3D.Sphere { radius = 50 }, quaternion.identity, float3(760, 0, 0), To, Glass, Box3D.QueryFilter { category = 8 }, true, out Hit);
+    Debug.Log($"ball {double(Hit.Location.x):F0}");
+    UnrealTracePast(purrPhysics, purrWorld, Box3D.Sphere { radius = 0 }, quaternion.identity, From, To, Pawns, Box3D.QueryFilter { category = 8 }, true, out Hit);
+    Debug.Log($"a ball of nothing {double(Hit.Location.x):F0}");
+    UnrealTraceMultiPast(purrPhysics, purrWorld, Box3D.Box { size = float3(20, 20, 20) * 2.0 }, UnrealRotator(float3(0)), From, To, Glass, Box3D.QueryFilter { category = 8 }, true, Box3D.QueryFilter { category = 34359738368 }, out Hits);
+    Debug.Log($"boxes:{ATracer_Told(Hits, purrWorld)}");
+    mut List<Entity> purrAll2 = [];
+    foreach (var purrRow3 in everyAThing)
+    {
+        purrAll2.Add(purrRow3.entity);
+    }
+    UnrealTraceAllPast(purrPhysics, purrWorld, From, To, purrAll2, 231, out Hits);
+    Debug.Log($"lines for all but things:{ATracer_Told(Hits, purrWorld)}");
+    mut List<Entity> purrFound4 = [];
+    foreach (var purrOne4 in UnrealOverlap(purrPhysics, Box3D.Sphere { radius = 400 }, float3(450, 0, 0)))
+    {
+        if (purrOne4 != default && purrWorld.Has<AThing>(purrOne4)) purrFound4.Add(purrOne4);
+    }
+    self.Kept = purrFound4;
+    int Near = self.Kept.count;
+    mut List<Entity> purrFound5 = [];
+    foreach (var purrOne5 in UnrealOverlap(purrPhysics, Box3D.Sphere { radius = 400 }, float3(450, 0, 0)))
+    {
+        if (!Glass.Contains(purrOne5) && purrWorld.Has<AThing>(purrOne5)) purrFound5.Add(purrOne5);
+    }
+    self.Kept = purrFound5;
+    Debug.Log($"a ball there meets {Near}, and {self.Kept.count} past the glass");
+}
+
+void ATracer_Kinds(Entity purrMe, Box3D.Physics purrPhysics, World purrWorld, query (AThing purrAThing) everyAThing)
+{
+    float3 Start = float3(0, 5000, 0);
+    float3 End = float3(2000, 5000, 0);
+    mut FHitResult Hit = FHitResult { };
+    mut List<FHitResult> Hits = default;
+    mut List<Entity> Glass = default;
+    foreach (var purrRow1 in everyAThing)
+    {
+        if (purrRow1.purrAThing.Number == 5)
+        {
+            Glass.Add(purrRow1.entity);
+        }
+    }
+    UnrealTrace(purrPhysics, purrWorld, Start, End, purrMe, Box3D.QueryFilter { category = 1073741828 }, false, out Hit);
+    float Pawn = Hit.Location.x;
+    UnrealTrace(purrPhysics, purrWorld, Start, End, purrMe, Box3D.QueryFilter { category = 1073741888 }, false, out Hit);
+    float Vehicle = Hit.Location.x;
+    bool bMet = UnrealTrace(purrPhysics, purrWorld, Start, End, purrMe, Box3D.QueryFilter { category = 1073741826 }, false, out Hit);
+    Debug.Log($"on Pawn {double(Pawn):F0}, on Vehicle {double(Vehicle):F0}, on WorldDynamic {double(Hit.Location.x):F0} {(bMet ? 1 : 0)}");
+    bool bShort = UnrealTrace(purrPhysics, purrWorld, Start, float3(700, 5000, 0), purrMe, Box3D.QueryFilter { category = 1073741826 }, false, out Hit);
+    Debug.Log($"short of what is solid {(bShort ? 1 : 0)} {double(Hit.Location.x):F0}");
+    UnrealTrace(purrPhysics, purrWorld, Box3D.Sphere { radius = 50 }, quaternion.identity, Start, End, purrMe, Box3D.QueryFilter { category = 1073741888 }, false, out Hit);
+    float Ball = Hit.Location.x;
+    UnrealTrace(purrPhysics, purrWorld, Box3D.Sphere { radius = 50 }, quaternion.identity, float3(200, 5000, 0), End, purrMe, Box3D.QueryFilter { category = 1073741828 }, false, out Hit);
+    Debug.Log($"ball on Vehicle {double(Ball):F0}, and on Pawn {double(Hit.Location.x):F0}");
+    UnrealTracePast(purrPhysics, purrWorld, Start, End, Glass, Box3D.QueryFilter { category = 1073741828 }, false, out Hit);
+    float Past = Hit.Location.x;
+    UnrealTrace(purrPhysics, purrWorld, Start, End, purrMe, Box3D.QueryFilter { category = 8 }, true, out Hit);
+    Debug.Log($"past the glass on Pawn {double(Past):F0}, and on Visibility {double(Hit.Location.x):F0}");
+    UnrealTraceMulti(purrPhysics, purrWorld, Start, End, purrMe, Box3D.QueryFilter { category = 1073741888 }, false, Box3D.QueryFilter { category = 274877906944 }, out Hits);
+    Debug.Log($"lines on Vehicle:{ATracer_Told(Hits, purrWorld)}");
+    UnrealTraceAll(purrPhysics, purrWorld, Start, End, purrMe, 231, out Hits);
+    Debug.Log($"lines for all:{ATracer_Told(Hits, purrWorld)}");
+}
+
+string ATracer_Told(List<FHitResult> Hits, World purrWorld)
+{
+    mut string Said = "";
+    foreach (var Hit in Hits)
+    {
+        Entity Thing = (purrWorld.Has<AThing>(Hit.HitActor) ? Hit.HitActor : default);
+        Said += $" {(purrWorld.Has<AThing>(Thing) ? purrWorld.Get<AThing>(Thing).Number : 0)} at {double(Hit.Location.x):F0}{(Hit.bBlockingHit ? "!" : "")}";
+    }
+    return Said;
+}
+
+event(EarlySpawned) UnrealPhysics(with Main, mut Box3D.Physics physics)
+{
+    physics.gravity = float3(0, 0, -980);
+    physics.contactSpeed = 300;
+    physics.bounceSpeed = 100;
+    physics.hitSpeed = 100;
+}
+
+// Box3D in Unreal's units, a meter 100 of them, told before each step. As the match starts nothing calls C, so that every
+// machine of a Consensus room may start the same one
+[Before(Box3D.PhysicsStages.Step)]
+system UnrealUnits() { Box3D.UseLengthUnits(100); }
+
+event(EarlySpawned) UnrealPlaceBody(mut Box3D.Body body, Transform at)
+{
+    body.position = at.localPosition;
+    body.rotation = at.localRotation;
+}
+
+// One that code moved is put there, and a kinematic one goes there over the step, pushing what's in its way
+// Not in a tick the time scale gives no physics step: what code moved goes its whole way in the next that has one
+[FixedStep, Before(Box3D.PhysicsStages.Step)]
+system UnrealToBody(Box3D.Body body, mut Box3D.Target target, Transform at)
+{
+    if (at.localPosition != body.position)
+    {
+        target.position = at.localPosition;
+        target.moves = true;
+    }
+    if (at.localRotation.value != body.rotation.value)
+    {
+        target.rotation = at.localRotation;
+        target.turns = true;
+    }
+}
+
+// The step's last system: every method after the step finds its Actor there
+[FixedStep, Stage(Box3D.PhysicsStages.Step, 1000)]
+system UnrealFromBody(Box3D.Body body, mut Transform at)
+{
+    if (body.position != at.localPosition) at.localPosition = body.position;
+    if (body.rotation.value != at.localRotation.value) at.localRotation = body.rotation;
+}
+
+// A UPurrWheelComponent, on the entity of its own that is its Actor's child: `Which` of its Actor's it is, how its
+// component is turned, and what its lengths and its place are times what Unreal calls them
+component UPurrWheelComponent { long Which; quaternion Turn = quaternion.identity; float Scale = 1; float3 Size = float3(1, 1, 1); }
+
+// How far it goes up from where it rests
+float UnrealRaiseOf(Box3D.Wheel wheel) { return wheel.suspensionDistance * (1 - wheel.targetPosition); }
+
+const long UnrealAsked = 0x4000000000000000; // In the mask of every shape a query may meet
+const quaternion UnrealUpright = quaternion(0.70710678, 0, 0, 0.70710678); // Box3D's capsule lies along its y, and Unreal's stands along z
+FHitResult UnrealMet(World world, float3 start, float3 end, Box3D.RayHit met, bool blocks)
+{
+    return FHitResult { bBlockingHit = blocks, Time = met.fraction, Distance = Math.Distance(start, end) * met.fraction, Location = start + (end - start) * met.fraction,
+        ImpactPoint = met.point, ImpactNormal = met.normal, HitActor = world.Has<ASimulatedActor>(met.entity) ? met.entity : default };
+}
+
+Box3D.Body UnrealPassed(World world, Entity ignore)
+{
+    if (world.TryGet<Box3D.Body>(ignore, out var body)) return body;
+    return Box3D.Body { };
+}
+
+// On a shape that is only asked for (Query Only), which stops nothing whatever it answers, and the kinds of object it blocks
+component UnrealAsks { long kinds; }
+
+// Whether a shape blocks the channel of a kind of object, `asked`: what stops such a body does, where queries may ask of it
+bool UnrealAnswersTo(World world, Entity shape, long asked)
+{
+    long channel = asked & 0x3FFFFFFFL;
+    if (!world.TryGet<Box3D.CollisionFilter>(shape, out var its)) return true;
+    if ((its.mask & channel) != 0) return (its.mask & 0x4000000000000000) != 0;
+    return world.TryGet<UnrealAsks>(shape, out var asks) && (asks.kinds & channel) != 0;
+}
+
+// The first that blocks it. What it starts inside is passed by
+bool UnrealTrace(Box3D.Physics physics, World world, float3 start, float3 end, Entity ignore, Box3D.QueryFilter filter, bool sensors, out FHitResult hit)
+{
+    hit = FHitResult { Time = 1.0, Location = end, ImpactPoint = end };
+    if (!physics.Raycast(start, end, out var met, UnrealPassed(world, ignore), sensors, filter)) return false;
+    if (!sensors && !UnrealAnswersTo(world, met.part, filter.category)) // The next that does
+    {
+        physics.RaycastAll(start, end, out var all, UnrealPassed(world, ignore), sensors, filter);
+        foreach (var next in all)
+        {
+            if (!UnrealAnswersTo(world, next.part, filter.category)) continue;
+            hit = UnrealMet(world, start, end, next, true);
+            return true;
+        }
+        return false;
+    }
+    hit = UnrealMet(world, start, end, met, true);
+    return true;
+}
+
+// Each that overlaps the channel on the way to the first that blocks it, and that one last
+bool UnrealTraceMulti(Box3D.Physics physics, World world, float3 start, float3 end, Entity ignore, Box3D.QueryFilter blocks, bool sensors, Box3D.QueryFilter overlaps,
+    out List<FHitResult> hits)
+{
+    hits = [];
+    var blocked = UnrealTrace(physics, world, start, end, ignore, blocks, sensors, out var last);
+    physics.RaycastAll(start, end, out var all, UnrealPassed(world, ignore), true, overlaps);
+    foreach (var met in all)
+    {
+        if (met.fraction <= last.Time) hits.Add(UnrealMet(world, start, end, met, false));
+    }
+    if (blocked) hits.Add(last);
+    return blocked;
+}
+
+// Each of those kinds of object on the way, nearest first, whatever it answers to a channel
+bool UnrealTraceAll(Box3D.Physics physics, World world, float3 start, float3 end, Entity ignore, long objects, out List<FHitResult> hits)
+{
+    hits = [];
+    physics.RaycastAll(start, end, out var all, UnrealPassed(world, ignore), true, Box3D.QueryFilter { category = UnrealAsked, mask = objects });
+    foreach (var met in all) hits.Add(UnrealMet(world, start, end, met, true));
+    return hits.count > 0;
+}
+
+bool UnrealTracePast(Box3D.Physics physics, World world, float3 start, float3 end, List<Entity> ignore, Box3D.QueryFilter filter, bool sensors, out FHitResult hit)
+{
+    hit = FHitResult { Time = 1.0, Location = end, ImpactPoint = end };
+    physics.RaycastAll(start, end, out var all, sensors, filter);
+    foreach (var met in all)
+    {
+        if (ignore.Contains(met.entity)) continue;
+        if (!sensors && !UnrealAnswersTo(world, met.part, filter.category)) continue;
+        hit = UnrealMet(world, start, end, met, true);
+        return true;
+    }
+    return false;
+}
+
+bool UnrealTraceAllPast(Box3D.Physics physics, World world, float3 start, float3 end, List<Entity> ignore, long objects, out List<FHitResult> hits)
+{
+    hits = [];
+    physics.RaycastAll(start, end, out var all, true, Box3D.QueryFilter { category = UnrealAsked, mask = objects });
+    foreach (var met in all)
+    {
+        if (!ignore.Contains(met.entity)) hits.Add(UnrealMet(world, start, end, met, true));
+    }
+    return hits.count > 0;
+}
+
+// The first that blocks it. What it starts inside is passed by
+bool UnrealTrace(Box3D.Physics physics, World world, Box3D.Sphere shape, quaternion turn, float3 start, float3 end, Entity ignore, Box3D.QueryFilter filter, bool sensors, out FHitResult hit)
+{
+    if (shape.radius <= 0) return UnrealTrace(physics, world, start, end, ignore, filter, sensors, out hit);
+    hit = FHitResult { Time = 1.0, Location = end, ImpactPoint = end };
+    if (!physics.Cast(shape, start, turn, end, out var met, UnrealPassed(world, ignore), sensors, false, filter)) return false;
+    if (!sensors && !UnrealAnswersTo(world, met.part, filter.category)) // The next that does
+    {
+        physics.CastAll(shape, start, turn, end, out var all, UnrealPassed(world, ignore), sensors, filter);
+        foreach (var next in all)
+        {
+            if (next.fraction == 0) continue; // What it starts inside
+            if (!UnrealAnswersTo(world, next.part, filter.category)) continue;
+            hit = UnrealMet(world, start, end, next, true);
+            return true;
+        }
+        return false;
+    }
+    hit = UnrealMet(world, start, end, met, true);
+    return true;
+}
+
+// Each that overlaps the channel on the way to the first that blocks it, and that one last
+bool UnrealTraceMulti(Box3D.Physics physics, World world, Box3D.Sphere shape, quaternion turn, float3 start, float3 end, Entity ignore, Box3D.QueryFilter blocks, bool sensors, Box3D.QueryFilter overlaps,
+    out List<FHitResult> hits)
+{
+    hits = [];
+    var blocked = UnrealTrace(physics, world, shape, turn, start, end, ignore, blocks, sensors, out var last);
+    physics.CastAll(shape, start, turn, end, out var all, UnrealPassed(world, ignore), true, overlaps);
+    foreach (var met in all)
+    {
+        if (met.fraction <= last.Time) hits.Add(UnrealMet(world, start, end, met, false));
+    }
+    if (blocked) hits.Add(last);
+    return blocked;
+}
+
+// Each of those kinds of object on the way, nearest first, whatever it answers to a channel
+bool UnrealTraceAll(Box3D.Physics physics, World world, Box3D.Sphere shape, quaternion turn, float3 start, float3 end, Entity ignore, long objects, out List<FHitResult> hits)
+{
+    hits = [];
+    physics.CastAll(shape, start, turn, end, out var all, UnrealPassed(world, ignore), true, Box3D.QueryFilter { category = UnrealAsked, mask = objects });
+    foreach (var met in all) hits.Add(UnrealMet(world, start, end, met, true));
+    return hits.count > 0;
+}
+
+bool UnrealTracePast(Box3D.Physics physics, World world, Box3D.Sphere shape, quaternion turn, float3 start, float3 end, List<Entity> ignore, Box3D.QueryFilter filter, bool sensors, out FHitResult hit)
+{
+    if (shape.radius <= 0) return UnrealTracePast(physics, world, start, end, ignore, filter, sensors, out hit);
+    hit = FHitResult { Time = 1.0, Location = end, ImpactPoint = end };
+    physics.CastAll(shape, start, turn, end, out var all, sensors, filter);
+    foreach (var met in all)
+    {
+        if (met.fraction == 0) continue; // What it starts inside
+        if (ignore.Contains(met.entity)) continue;
+        if (!sensors && !UnrealAnswersTo(world, met.part, filter.category)) continue;
+        hit = UnrealMet(world, start, end, met, true);
+        return true;
+    }
+    return false;
+}
+
+// The first that blocks it. What it starts inside is passed by
+bool UnrealTrace(Box3D.Physics physics, World world, Box3D.Box shape, quaternion turn, float3 start, float3 end, Entity ignore, Box3D.QueryFilter filter, bool sensors, out FHitResult hit)
+{
+    if (shape.size.x <= 0 && shape.size.y <= 0 && shape.size.z <= 0) return UnrealTrace(physics, world, start, end, ignore, filter, sensors, out hit);
+    hit = FHitResult { Time = 1.0, Location = end, ImpactPoint = end };
+    if (!physics.Cast(shape, start, turn, end, out var met, UnrealPassed(world, ignore), sensors, false, filter)) return false;
+    if (!sensors && !UnrealAnswersTo(world, met.part, filter.category)) // The next that does
+    {
+        physics.CastAll(shape, start, turn, end, out var all, UnrealPassed(world, ignore), sensors, filter);
+        foreach (var next in all)
+        {
+            if (next.fraction == 0) continue; // What it starts inside
+            if (!UnrealAnswersTo(world, next.part, filter.category)) continue;
+            hit = UnrealMet(world, start, end, next, true);
+            return true;
+        }
+        return false;
+    }
+    hit = UnrealMet(world, start, end, met, true);
+    return true;
+}
+
+// Each that overlaps the channel on the way to the first that blocks it, and that one last
+bool UnrealTraceMulti(Box3D.Physics physics, World world, Box3D.Box shape, quaternion turn, float3 start, float3 end, Entity ignore, Box3D.QueryFilter blocks, bool sensors, Box3D.QueryFilter overlaps,
+    out List<FHitResult> hits)
+{
+    hits = [];
+    var blocked = UnrealTrace(physics, world, shape, turn, start, end, ignore, blocks, sensors, out var last);
+    physics.CastAll(shape, start, turn, end, out var all, UnrealPassed(world, ignore), true, overlaps);
+    foreach (var met in all)
+    {
+        if (met.fraction <= last.Time) hits.Add(UnrealMet(world, start, end, met, false));
+    }
+    if (blocked) hits.Add(last);
+    return blocked;
+}
+
+// Each of those kinds of object on the way, nearest first, whatever it answers to a channel
+bool UnrealTraceAll(Box3D.Physics physics, World world, Box3D.Box shape, quaternion turn, float3 start, float3 end, Entity ignore, long objects, out List<FHitResult> hits)
+{
+    hits = [];
+    physics.CastAll(shape, start, turn, end, out var all, UnrealPassed(world, ignore), true, Box3D.QueryFilter { category = UnrealAsked, mask = objects });
+    foreach (var met in all) hits.Add(UnrealMet(world, start, end, met, true));
+    return hits.count > 0;
+}
+
+bool UnrealTracePast(Box3D.Physics physics, World world, Box3D.Box shape, quaternion turn, float3 start, float3 end, List<Entity> ignore, Box3D.QueryFilter filter, bool sensors, out FHitResult hit)
+{
+    if (shape.size.x <= 0 && shape.size.y <= 0 && shape.size.z <= 0) return UnrealTracePast(physics, world, start, end, ignore, filter, sensors, out hit);
+    hit = FHitResult { Time = 1.0, Location = end, ImpactPoint = end };
+    physics.CastAll(shape, start, turn, end, out var all, sensors, filter);
+    foreach (var met in all)
+    {
+        if (met.fraction == 0) continue; // What it starts inside
+        if (ignore.Contains(met.entity)) continue;
+        if (!sensors && !UnrealAnswersTo(world, met.part, filter.category)) continue;
+        hit = UnrealMet(world, start, end, met, true);
+        return true;
+    }
+    return false;
+}
+
+bool UnrealTraceMultiPast(Box3D.Physics physics, World world, Box3D.Box shape, quaternion turn, float3 start, float3 end, List<Entity> ignore, Box3D.QueryFilter blocks, bool sensors, Box3D.QueryFilter overlaps,
+    out List<FHitResult> hits)
+{
+    hits = [];
+    var blocked = UnrealTracePast(physics, world, shape, turn, start, end, ignore, blocks, sensors, out var last);
+    physics.CastAll(shape, start, turn, end, out var all, true, overlaps);
+    foreach (var met in all)
+    {
+        if (met.fraction <= last.Time && !ignore.Contains(met.entity)) hits.Add(UnrealMet(world, start, end, met, false));
+    }
+    if (blocked) hits.Add(last);
+    return blocked;
+}
+
+// The first that blocks it. What it starts inside is passed by
+bool UnrealTrace(Box3D.Physics physics, World world, Box3D.Capsule shape, quaternion turn, float3 start, float3 end, Entity ignore, Box3D.QueryFilter filter, bool sensors, out FHitResult hit)
+{
+    if (shape.radius <= 0) return UnrealTrace(physics, world, start, end, ignore, filter, sensors, out hit);
+    hit = FHitResult { Time = 1.0, Location = end, ImpactPoint = end };
+    if (!physics.Cast(shape, start, turn, end, out var met, UnrealPassed(world, ignore), sensors, false, filter)) return false;
+    if (!sensors && !UnrealAnswersTo(world, met.part, filter.category)) // The next that does
+    {
+        physics.CastAll(shape, start, turn, end, out var all, UnrealPassed(world, ignore), sensors, filter);
+        foreach (var next in all)
+        {
+            if (next.fraction == 0) continue; // What it starts inside
+            if (!UnrealAnswersTo(world, next.part, filter.category)) continue;
+            hit = UnrealMet(world, start, end, next, true);
+            return true;
+        }
+        return false;
+    }
+    hit = UnrealMet(world, start, end, met, true);
+    return true;
+}
+
+// Each that overlaps the channel on the way to the first that blocks it, and that one last
+bool UnrealTraceMulti(Box3D.Physics physics, World world, Box3D.Capsule shape, quaternion turn, float3 start, float3 end, Entity ignore, Box3D.QueryFilter blocks, bool sensors, Box3D.QueryFilter overlaps,
+    out List<FHitResult> hits)
+{
+    hits = [];
+    var blocked = UnrealTrace(physics, world, shape, turn, start, end, ignore, blocks, sensors, out var last);
+    physics.CastAll(shape, start, turn, end, out var all, UnrealPassed(world, ignore), true, overlaps);
+    foreach (var met in all)
+    {
+        if (met.fraction <= last.Time) hits.Add(UnrealMet(world, start, end, met, false));
+    }
+    if (blocked) hits.Add(last);
+    return blocked;
+}
+
+// Each of those kinds of object on the way, nearest first, whatever it answers to a channel
+bool UnrealTraceAll(Box3D.Physics physics, World world, Box3D.Capsule shape, quaternion turn, float3 start, float3 end, Entity ignore, long objects, out List<FHitResult> hits)
+{
+    hits = [];
+    physics.CastAll(shape, start, turn, end, out var all, UnrealPassed(world, ignore), true, Box3D.QueryFilter { category = UnrealAsked, mask = objects });
+    foreach (var met in all) hits.Add(UnrealMet(world, start, end, met, true));
+    return hits.count > 0;
+}
+
+// Whose collision a shape meets, one that only overlaps too, each once and in an order every machine has
+List<Entity> UnrealOverlap(Box3D.Physics physics, Box3D.Sphere shape, float3 at)
+{
+    physics.Overlap(shape, at, quaternion.identity, out var met, true, Box3D.QueryFilter { category = UnrealAsked });
+    return met;
+}
+
+// Whose collision a shape meets, one that only overlaps too, each once and in an order every machine has
+List<Entity> UnrealOverlap(Box3D.Physics physics, Box3D.Capsule shape, quaternion turn, float3 at)
+{
+    physics.Overlap(shape, at, turn, out var met, true, Box3D.QueryFilter { category = UnrealAsked });
+    return met;
+}
+
+quaternion UnrealRotationOf(float4x4 m) { return quaternion.LookRotation(m.c2.xyz, m.c1.xyz); }
+float UnrealUnwindDegrees(float a) { return a >= -180.0 && a <= 180.0 ? a : a - 360.0 * Math.Round(a / 360.0); }
+quaternion UnrealRotator(float3 turn) // FRotator::Quaternion: its pitch, yaw and roll are x, y and z
+{
+    float3 half = turn * 0.008726646;
+    float sp = Math.Sin(half.x); float cp = Math.Cos(half.x);
+    float sy = Math.Sin(half.y); float cy = Math.Cos(half.y);
+    float sr = Math.Sin(half.z); float cr = Math.Cos(half.z);
+    return quaternion(cr * sp * sy - sr * cp * cy, -cr * sp * cy - sr * cp * sy, cr * cp * sy - sr * sp * cy, cr * cp * cy + sr * sp * sy);
+}
+float3 UnrealDegrees(quaternion turn) // FQuat::Rotator: its pitch, yaw and roll
+{
+    float4 q = turn.value;
+    float up = q.z * q.x - q.w * q.y;
+    if (Math.Abs(up) > 0.4999995)
+    {
+        float side = up < 0.0 ? -1.0 : 1.0;
+        return float3(90.0 * side, UnrealUnwindDegrees(side * 2.0 * Math.Degrees(Math.Atan2(q.x, q.w))), 0.0);
+    }
+    return float3(Math.Degrees(Math.Asin(2.0 * up)), Math.Degrees(Math.Atan2(2.0 * (q.w * q.z + q.x * q.y), 1.0 - 2.0 * (q.y * q.y + q.z * q.z))),
+        Math.Degrees(Math.Atan2(-2.0 * (q.w * q.x + q.y * q.z), 1.0 - 2.0 * (q.x * q.x + q.y * q.y))));
+}

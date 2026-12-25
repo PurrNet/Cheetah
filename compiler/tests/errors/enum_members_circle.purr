@@ -1,0 +1,4 @@
+// expect: 'Back.Q' uses 'Front', whose members depend on 'Back'
+enum Front { P = int(Back.Q) + 1 }
+enum Back { Q = int(Front.P) + 1 }
+scene Main { }

@@ -1,0 +1,168 @@
+// What a run's `get` prints (purr/inspect.h's purr_inspect_get): every kind of value a class can hold, asked for by the
+// class, by a field and by a field in a field.
+
+enum Block : byte { Air, Stone, Gold }
+enum Phase { Lobby, Fight }
+flags enum Marks { Seen, Hit, Lost }
+
+struct Item
+{
+    string name;
+    int count;
+}
+
+namespace Arena
+{
+    component Player
+    {
+        int health = 3;
+        float speed = 0.1;
+        double exact = 0.1d;
+        long big = 9007199254740993;
+        bool ready = true;
+        float3 facing = float3(0, 0, 1);
+        quaternion turn = quaternion.identity;
+        Color tint = Color(1, 0.5, 0, 1);
+        Phase phase = Phase.Fight;
+        Marks marks;
+        Block hand = Block.Gold;
+        string name;
+        Item item;
+        Entity target;
+        PlayerID shooter;
+        int? best;
+        int? worst;
+        local float shown = 0.5;
+    }
+
+    component Dead { }
+}
+
+namespace Zoo
+{
+    component Player
+    {
+        int legs = 4;
+    }
+}
+
+component Bag
+{
+    List<int> scores;
+    List<Item> items;
+    List<Block> blocks;
+    List<string> none;
+    Map<string, int> stock;
+    Map<int2, Block> placed;
+    Set<int> seen;
+    Grid2<Block> floor;
+    int[3] dials;
+    int[3][2] rows;
+    int[2][1][3] deep;
+    char grade = 'C';
+    char[2] marks;
+    List<string> lines;
+    Map<int, string> rooms;
+    string[2] pair;
+    string? note;
+    Prefab built;
+}
+
+prefab Hut
+{
+    Zoo.Player { };
+}
+
+component Projectile // Nobody has shot
+{
+    int damage;
+}
+
+component Unused
+{
+    int left;
+}
+
+singleton Score
+{
+    int points;
+    float gone;
+    local int glow = 2;
+}
+
+local singleton Panel
+{
+    float width = 200;
+}
+
+component Spark
+{
+    float size;
+}
+
+scene Main { }
+
+event(EarlySpawned) Setup(with Main, mut Score score)
+{
+    var ann = Spawn(Arena.Player { name = "Ann \"A\"\n\\", marks = Marks.Seen | Marks.Lost, item = Item { name = "key", count = 2 }, best = 7 });
+    Spawn(Arena.Player { health = 1, name = "Bo", target = ann, shooter = PlayerID(0) });
+    Spawn(Zoo.Player { });
+    Spawn(Bag { });
+    score.gone = 1.0 / 0.0;
+}
+
+event(EarlySpawned) Fill(mut Bag bag)
+{
+    bag.scores.Add(3);
+    bag.scores.Add(-4);
+    bag.items.Add(Item { name = "rope", count = 1 });
+    bag.blocks.Add(Block.Stone);
+    bag.blocks.Add(Block.Gold);
+    bag.blocks.Add(Block.Air);
+    bag.blocks.Add(Block.Gold);
+    bag.stock["ore"] = 5;
+    bag.stock["ash"] = 6;
+    bag.placed[int2(1, -2)] = Block.Gold;
+    bag.placed[int2(3, 4)] = Block.Stone;
+    bag.seen.Add(8);
+    bag.seen.Add(9);
+    bag.floor[2, 1] = Block.Stone;
+    bag.floor[-1, -1] = Block.Gold;
+    bag.dials[1] = 6;
+    bag.rows[2][1] = 1;
+    bag.deep[1][0][2] = 4;
+    bag.marks[1] = 'Z';
+    bag.lines.Add("one");
+    bag.lines.Add("two");
+    bag.rooms[4] = "attic";
+    bag.pair[1] = "right";
+    bag.note = "kept";
+}
+
+system Shoot(Score score)
+{
+    if (score.points > 0) Spawn(Projectile { });
+}
+
+// What a compared bag has that the other hasn't, a kind of value a number (inspect_get_test.c)
+system Change(mut Bag bag, Score score)
+{
+    if (score.points == -1) bag.lines[1] = "ten";
+    if (score.points == -2) bag.rooms[4] = "vault";
+    if (score.points == -3) bag.seen.Add(10);
+    if (score.points == -4) bag.floor[2, 1] = Block.Gold;
+    if (score.points == -5) bag.grade = 'B';
+    if (score.points == -6) bag.pair[1] = "wrong";
+    if (score.points == -7) bag.stock["ore"] = 6;
+    if (score.points == -8) bag.built = Hut;
+    if (score.points == -9) bag.blocks[1] = Block.Air;
+    if (score.points == -10) bag.note = null;
+    if (score.points == -11) bag.lines.Add("more");
+}
+
+view Make(mut Panel panel)
+{
+    if (panel.width != 200) return;
+    panel.width = 320;
+    local Spawn(Spark { size = 2 });
+}

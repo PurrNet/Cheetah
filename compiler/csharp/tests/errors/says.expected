@@ -1,0 +1,40 @@
+# A command is sent by its name, so one class has one of a name
+PCS0019 `Mortars` has two [Command] methods named `Shoot`, and a command is sent by its name. Rename one.
+# A marked method that isn't a class's, and a static property that can't be read in place
+PCS0039 `Fly` is marked [Simulate], but `Shell` is a struct, and only a class's methods run. Move it into a static class, or into a class that derives from SimulatedIdentity.
+PCS0039 `Fire` is marked [Command], but `IFired` is an interface, and only a class's methods run.
+PCS0537 `Burning` is a static property that calls the method `Lit`. Make it a static method: `public static int GetBurning() ...`.
+PCS0019 `Mortars.Shoot` and `Cannons.Shoot` are both called as `PurrCommands.Shoot` with the same values. Rename one.
+# What a message says, where the words are the point: `<ID> <text>`, a diagnostic of that id whose message has the
+# text (compiler/csharp/Cli/Program.cs, CheckErrors). Names.cs raises each.
+
+# A name the simulation's code can't have, in C#'s terms: what it names, and what to do
+PCS0038 `café` can't name a field in simulated code. Use only A-Z, a-z, digits and underscores.
+PCS0038 `Path` is a built-in name in simulated code. Rename a struct to `GamePath`.
+PCS0038 `component` is a reserved word in simulated code. Rename a struct to `GameComponent`.
+PCS0038 Names starting with `purr_` are reserved for generated code. Rename `purr_steps`.
+PCS0038 `épaisseur` can't name a constant in simulated code. Use only A-Z, a-z, digits and underscores.
+
+# UnityEngine's type where the API has one of its name (Mistakes.cs): which is which, and how to name the API's
+PCS0017 Replace `UnityEngine.Transform` with `PurrNet.Cheetah.Builtins.Transform`.
+PCS0017 `Stats stats` is invalid for a [Simulate] method. Store the value in an IComponent or ISingleton struct and pass that.
+
+# Flags.cs: what an enum of flags is refused for, and what to write (`a >> b`: parts of one message, in their order)
+PCS0023 `Signed` can't be stored as a `sbyte` in simulated code. Its members fit an `int`, so use `enum Signed : int`.
+PCS0023 `Unsigned` can't be stored as a `uint` in simulated code. Its members fit an `int`, so use `enum Unsigned : int`.
+PCS0023 `Longest` can't be stored as a `ulong` in simulated code. `Far` (1099511627776) doesn't fit an `int`, which holds 31 flags. Move the extra flags to a second enum.
+PCS0023 `Wide` can't be stored as a `long` in simulated code. `Far` (5000000000) doesn't fit an `int`. Use smaller values and `enum Wide : int`.
+PCS0152 `All` is negative (-1), which isn't supported for flags in simulated code. For every flag, write `All = A | B`.
+PCS0152 `Top` uses bit 32, and an enum can only have 31 flags in simulated code. Move it to a second enum.
+PCS0153 `(Doors)8` has a bit (8) that no member of `Doors` has, so it would be lost. Add a member (`Other = 8`), or store the number in an `int`.
+PCS0151 `HasFlag` on a `Doors` needs a `Doors` value: `value.HasFlag(Doors.Front)`.
+PCS0151 `|` can't be used on `AttributeTargets`, because it isn't one of your enums. Declare your own enum with the members you need, and convert to it in plain C#.
+PCS0151 `HasFlag` can't be used on `AttributeTargets`, because it isn't one of your enums. Declare your own enum with the members you need, and convert to it in plain C#.
+# ...and an enum joined with no [Flags]: which operator, and where
+PCS0913 `ByOr` is used as flags (Flags.cs line 88: `|`) but has no [Flags]. Add it: `[System.Flags] enum ByOr`.
+PCS0913 `BySet` is used as flags (Flags.cs line 89: `|=`) but has no [Flags]. Add it: `[System.Flags] enum BySet`.
+PCS0913 `ByNot` is used as flags (Flags.cs line 90: `~`) but has no [Flags]. Add it: `[System.Flags] enum ByNot`.
+PCS0913 `ByHas` is used as flags (Flags.cs line 91: `HasFlag`) but has no [Flags]. Add it: `[System.Flags] enum ByHas`.
+# A wait inside a loop over a query's rows (Waits.cs): the list to keep and the read to write
+PCS0508 A loop over a query can't wait. Copy the entities first (`var kept = new List<Entity>(); foreach (var row in crates) kept.Add(row.entity);`), then loop over `kept` and read each with `world.TryGet`.
+PCS0583 `System.MathF.Abs` is a .NET method, which `half` can't hold in simulated code. Wrap it in a lambda: `x => System.MathF.Abs(x)`.

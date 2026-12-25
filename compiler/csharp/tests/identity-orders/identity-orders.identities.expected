@@ -1,0 +1,38 @@
+{ "version": 1, "assembly": "Game",
+  "identities": [
+    { "name": "Board", "class": "Board", "file": "Board.cs", "line": 7, "transform": false,
+      "fields": [
+        { "name": "first", "key": "first", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "second", "key": "second", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "way", "key": "way", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "ticks", "key": "ticks", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "orders", "key": "orders", "kind": "state", "serialized": true, "shape": 3, "default": "[]" },
+        { "name": "current", "key": "current", "kind": "state", "serialized": true, "shape": 2 },
+        { "name": "total", "key": "total", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "hauls", "key": "hauls", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "waits", "key": "waits", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "nulls", "key": "nulls", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "heavy", "key": "heavy", "kind": "state", "serialized": true, "shape": 1 }
+      ],
+      "requires": [],
+      "methods": [{ "purr": "Board_OnTick", "method": "OnTick", "kind": "simulate", "line": 17 }],
+      "commands": [] },
+    { "name": "Worker", "class": "Worker", "file": "Worker.cs", "line": 5, "transform": false,
+      "fields": [
+        { "name": "stamina", "key": "stamina", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "healed", "key": "healed", "kind": "state", "serialized": true, "shape": 1 }
+      ],
+      "requires": [],
+      "methods": [],
+      "commands": [] }
+  ],
+  "shapes": [
+    { "form": "entity", "type": "Entity", "of": "Worker" },
+    { "form": "number", "type": "int" },
+    { "form": "struct", "type": "IOrder", "fields": [] },
+    { "form": "list", "type": "List<IOrder>", "element": 2 }
+  ],
+  "enums": [],
+  "classes": [
+    { "name": "Game", "class": "Game", "file": "Rules.cs", "line": 11, "methods": [{ "purr": "Game_Setup", "method": "Setup", "kind": "on", "line": 14 }], "commands": [] }
+  ] }

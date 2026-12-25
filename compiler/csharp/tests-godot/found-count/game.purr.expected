@@ -1,0 +1,63 @@
+settings
+{
+    title = "FoundCountTest";
+    tickRate = 60;
+}
+
+component Field
+{
+    int Rocks;
+    bool Crowded;
+    Entity<Rock> Chosen;
+    bool HasSelection;
+    bool SawLiveRow;
+    int SelectedSize;
+}
+
+[Tick]
+system Field_Count(mut Field field, query (with Rock) everyRock)
+{
+    mut int count = 0;
+    foreach (var rock in everyRock)
+    {
+        count += 1;
+    }
+    field.Rocks = count;
+    mut int count2 = 0;
+    foreach (var rock in everyRock)
+    {
+        count2 += 1;
+    }
+    if (count2 > 3) field.Crowded = true;
+}
+
+[Tick]
+system Field_CheckPresence(mut Field field, World world)
+{
+    field.HasSelection = world.Has<Rock>(field.Chosen);
+}
+
+[Tick]
+system Field_CheckSelection(mut Field field, World world)
+{
+    if (world.TryGet<Rock>(field.Chosen, out var Chosen)) field.SelectedSize = Chosen.Size;
+}
+
+[Tick]
+system Field_CheckRows(mut Field field, query (with Rock) everyRock)
+{
+    foreach (var rock in everyRock) field.SawLiveRow = true;
+}
+
+scene Main { }
+
+component Rock
+{
+    int Size = 1;
+}
+
+event(EarlySpawned) Rock_Setup(with Main)
+{
+    Spawn(Rock);
+    Spawn(Field);
+}

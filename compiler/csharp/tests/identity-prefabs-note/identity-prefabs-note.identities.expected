@@ -1,0 +1,44 @@
+{ "version": 1, "assembly": "Game",
+  "identities": [
+    { "name": "Bullet", "class": "Bullet", "file": "Bullet.cs", "line": 5, "transform": false,
+      "fields": [
+        { "name": "speed", "key": "speed", "kind": "state", "serialized": true, "shape": 0, "default": "5" },
+        { "name": "owner", "key": "owner", "kind": "state", "serialized": true, "shape": 1 }
+      ],
+      "requires": [],
+      "methods": [],
+      "commands": [] },
+    { "name": "Enemy", "class": "Enemy", "file": "Enemy.cs", "line": 5, "transform": false,
+      "fields": [
+        { "name": "health", "key": "health", "kind": "state", "serialized": true, "shape": 2, "default": "10" },
+        { "name": "from", "key": "from", "kind": "state", "serialized": true, "shape": 1 }
+      ],
+      "requires": [],
+      "methods": [],
+      "commands": [] },
+    { "name": "Spawner", "class": "Spawner", "file": "Spawner.cs", "line": 5, "transform": true,
+      "fields": [
+        { "name": "enemyPrefab", "key": "enemyPrefab", "kind": "prefab", "serialized": true, "spawned": { "file": "Spawner.cs", "line": 20 }, "shape": 3 },
+        { "name": "bulletPrefab", "key": "bulletPrefab", "kind": "prefab", "serialized": true, "spawned": { "file": "Spawner.cs", "line": 31 }, "shape": 4 },
+        { "name": "muzzle", "key": "muzzle", "kind": "state", "serialized": true, "shape": 5 },
+        { "name": "last", "key": "last", "kind": "state", "serialized": true, "shape": 6 },
+        { "name": "every", "key": "every", "kind": "state", "serialized": true, "shape": 0, "default": "1" },
+        { "name": "wait", "key": "wait", "kind": "state", "serialized": true, "shape": 0 }
+      ],
+      "requires": [],
+      "methods": [{ "purr": "Spawner_Wave", "method": "Wave", "kind": "simulate", "line": 15 }, { "purr": "Spawner_Shoot", "method": "Shoot", "kind": "simulate", "line": 28 }],
+      "commands": [] }
+  ],
+  "shapes": [
+    { "form": "number", "type": "float" },
+    { "form": "entity", "type": "Entity", "of": "Spawner" },
+    { "form": "number", "type": "int" },
+    { "form": "prefab", "type": "Prefab<Enemy>", "of": "Enemy" },
+    { "form": "prefab", "type": "Prefab<Bullet>", "of": "Bullet" },
+    { "form": "entity", "type": "Entity" },
+    { "form": "entity", "type": "Entity", "of": "Enemy" }
+  ],
+  "enums": [],
+  "classes": [
+    { "name": "Support", "class": "Support", "file": "Support.cs", "line": 11, "methods": [{ "purr": "Support_Setup", "method": "Setup", "kind": "on", "line": 14 }], "commands": [] }
+  ] }

@@ -1,0 +1,3284 @@
+// Box3D, Erin Catto's 3D physics engine (box3d/, as it came, with the changes
+// box3d/CHANGES.md lists), for a match: bodies and their shapes are components,
+// and every tick steps them.
+//
+// Box3D's state lives in an arena, whose resident pages (Physics.state) the
+// match keeps after each step. Before a tick C's world is either at that
+// state already or its pages are restored. Joins and layout migrations use
+// a canonical image and its geometry. Everything that changes Box3D's world
+// happens in these systems, from what the components say: code that wants a
+// body to move writes its component.
+
+namespace Box3D;
+
+// Where the package's systems are in a tick: all of them are one stage, in
+// the order of their explicit stage offsets. A system of a game's that has to write
+// into this tick's step says so with [Before(PhysicsStages.Step)]: it then
+// runs before any of these, so what it writes into a body is what this tick
+// steps from. Any other runs after them, as a package's files compile before
+// the game's, and what it writes is the next tick's: but for the ones written
+// above a system that's before the stage, which the default order then has
+// before it too. [After(PhysicsStages.Step)] holds a system after.
+// A [Tick] system, which a front end writes of a developer's method, needs
+// neither: the components below that say [Before(PhysicsStages.Step)] put one
+// that changes them before the step, as Physics puts one that asks for it.
+enum PhysicsStages
+{
+    Step
+}
+
+enum BodyType
+{
+    Static,
+    Kinematic,
+    Dynamic
+}
+
+// A rigid body. Its place and speeds are Box3D's after each step, and a system
+// that writes them moves the body: the next step starts from what they say.
+// How it's to be (its type, how gravity pulls on it, how it slows and whether
+// it's a bullet) is what code says, when it's spawned or later: the next step
+// has it that way.
+//
+// Whether it's asleep is Box3D's after each step too: at rest, and stepped no
+// more until something wakes it. A system that writes `asleep` puts the body
+// to sleep or wakes it, at the next step, and one spawned with it starts
+// asleep. Box3D sleeps and wakes bodies an island at a time, the bodies that
+// touch each other, so a body that's put to sleep takes what it touches with
+// it, and one that's woken wakes what it fell asleep with. What code puts to
+// sleep in a tick is asleep as that tick's step starts, whatever else it wrote
+// into it or into the others that tick.
+//
+// Where it is and how it's turned are said to be that, for views: when the
+// server corrects where this machine had a body, they see it get there over a
+// few frames, turning the short way. It changes nothing of the match.
+[Before(PhysicsStages.Step)]
+component Body
+{
+    [Native] long id; // Box3D's own handle: 0 until the body's first step, and on a shard it came to
+    BodyType type = BodyType.Dynamic;
+    [Position] float3 position; // Where it is: in a sharded world, which shard has it
+    [Rotation] quaternion rotation = quaternion.identity;
+    float3 velocity;
+    float3 angularVelocity; // Around each axis, in radians a second
+    float3 impulse; // Given to the body at the next step, once
+    float3 angularImpulse; // The same, around
+    float gravityScale = 1;
+    float linearDamping;
+    float angularDamping;
+    // The package's own: where the last step left the body, which is how
+    // what's written since is told, without asking Box3D
+    float3 stepPosition;
+    quaternion stepRotation = quaternion.identity;
+    float3 stepVelocity;
+    float3 stepAngularVelocity;
+    bool bullet;
+    // The package's own: what Box3D has of how the body is to be, which is how
+    // a type, a scale, a damping or a bullet that's written later is told
+    bool stepBullet;
+    bool asleep; // At rest, and not stepped until something wakes it: never so for a static body
+    // The package's own: whether the last step left it asleep, which is how
+    // an `asleep` that code wrote since is told
+    bool stepAsleep;
+    BodyType stepType = BodyType.Dynamic;
+    float stepGravityScale = 1;
+    float stepLinearDamping;
+    float stepAngularDamping;
+    bool rewind; // Opt this body and all its shapes into bounded collider history
+    [Native] bool settingsApplied; // The package's own: restore defaults if BodySettings is removed
+    // How heavy it is and where its weight is centered, where code says so (Unity's Rigidbody.mass, centerOfMass
+    // and automaticCenterOfMass): otherwise its shapes' densities and volumes say. Its shapes still spread the
+    // weight, so it turns as they make it turn, as much heavier or lighter as `mass` makes it. Only a dynamic
+    // body has a mass.
+    bool automaticCenterOfMass = true; // Its weight is centered where its shapes put it, not at centerOfMass
+    byte weighed; // The package's own: which of the two below Box3D has (Weigh)
+    float mass; // In kilograms, whatever its shapes' volumes: 0 is what their densities make it
+    float3 centerOfMass; // From where the body is, in its own frame, where automaticCenterOfMass is false
+    float stepSleepTime = -1; // The package's own: -1 before its first step, then time still (for projections)
+}
+
+// A box on the entity's body, `size` wide, high and deep around `offset`, and
+// turned by `rotation` around it.
+[Before(PhysicsStages.Step)]
+component Box
+{
+    float3 size = float3(1, 1, 1);
+    float3 offset;
+    quaternion rotation = quaternion.identity;
+    float density = 1000; // Water's, in kilograms a cubic meter
+    float friction = 0.6;
+    float bounce;
+    bool sensor; // Bodies pass through it, and it sends Touched and Parted for the ones in it
+    bool off; // Nothing meets it, no query finds it and it's no part of what its body weighs, until it's false again
+    [Native] int cache; // The package's own attachment record
+}
+
+// A sphere on the entity's body.
+[Before(PhysicsStages.Step)]
+component Sphere
+{
+    float radius = 0.5;
+    float3 offset;
+    float density = 1000;
+    float friction = 0.6;
+    float bounce;
+    bool sensor;
+    bool off;
+    [Native] int cache; // The package's own attachment record
+}
+
+// A capsule on the entity's body, standing along its y: `height` from end to
+// end, round ends included, around `offset`, and turned by `rotation` around it
+// (a quarter turn about z lays it along x, as Unity's Direction X does).
+[Before(PhysicsStages.Step)]
+component Capsule
+{
+    float radius = 0.5;
+    float height = 2;
+    float3 offset;
+    quaternion rotation = quaternion.identity;
+    float density = 1000;
+    float friction = 0.6;
+    float bounce;
+    bool sensor;
+    bool off;
+    [Native] int cache; // The package's own attachment record
+}
+
+// Optional controls beyond Body's pose, speeds and impulses. Forces are world
+// space, applied at the center of mass for one tick, and then cleared.
+[Before(PhysicsStages.Step)]
+component BodySettings
+{
+    float3 force;
+    float3 torque;
+    float sleepSpeed = 0.05;
+    float safetyFactor = 0.5;
+    bool enabled = true;
+    bool sleeping = true;
+    bool lockPositionX;
+    bool lockPositionY;
+    bool lockPositionZ;
+    bool lockRotationX;
+    bool lockRotationY;
+    bool lockRotationZ;
+    bool fastRotation;
+    bool contactRecycling = true;
+}
+
+// An entity that is off (Unity's object turned off, `SetActive(false)`): its body is out of the world while it has
+// this, as BodySettings.enabled false has it, and apart from that: out while either says so. Nothing meets it, no
+// query finds it, nothing moves it, a Target sends it nowhere, and what it touched stops touching it. When it's in
+// again it's where its component says, awake, with the speeds its component has (which Unity's 3D physics keeps
+// through an object being off, a speed set while it was off among them), and what it touches starts touching it.
+// An entity that's never off pays nothing for it.
+[Sparse] component Off { }
+
+// Shared by the shapes on this entity, including a Part's shapes. Categories
+// and masks are bit sets. Equal nonzero groups override the masks: positive
+// groups collide and negative groups do not. Sensors never see other sensors.
+[Before(PhysicsStages.Step)]
+component CollisionFilter
+{
+    long category = 1;
+    long mask = -1;
+    int group;
+}
+
+// On a Part whose CollisionFilter is its body's (a host where the body has the layers, as Godot's, whose shapes have
+// none): the step has it say what the body's entity's says. A part without this has a filter of its own. On a wheel's
+// Part, the wheel's `category` and `mask` do, but for the ones code gave the wheel itself (SetWheelCategory, SetWheelMask).
+[Sparse] component FiltersAsBody { }
+
+// An indexed triangle surface on a static body: its points and triangles, or a mesh
+// the engine's editor exported (`baked`), not both.
+// Indices are zero-based triples, counterclockwise from the front. Scale, then
+// rotation, then offset apply in body space. At most 1,048,576 points and as
+// many triangles. Geometry and material changes apply at the next physics step.
+[Before(PhysicsStages.Step)]
+component MeshCollider
+{
+    List<float3> vertices;
+    List<int> indices;
+    List<byte> baked; // An asset's, whose ID is all a step compares
+    float3 scale = float3(1);
+    float3 offset;
+    quaternion rotation = quaternion.identity;
+    float friction = 0.6;
+    float bounce;
+    bool off;
+    [Native] int cache; // The package's own attachment record
+}
+
+// A convex hull of points, on any body: its own points, or those of a mesh the Unity editor exported (`baked`;
+// its triangles aren't read), not both. Scale, then rotation, then offset apply in body
+// space. Box3D keeps at most 128 corners, 128 faces and 128 edges, the furthest out.
+//
+// The hull cooked is then moved as a whole, without cooking it again: scaled by `moveScale`, turned by
+// `moveRotation`, then moved by `moveOffset`. What changes every tick goes there (a collider on an animated bone:
+// the hull cooked in the bone's frame, moved where the bone is), and costs a few numbers a corner and a face.
+[Before(PhysicsStages.Step)]
+component HullCollider
+{
+    List<float3> vertices;
+    List<byte> baked; // An asset's, whose ID is all a step compares
+    float3 scale = float3(1);
+    float3 offset;
+    quaternion rotation = quaternion.identity;
+    float3 moveScale = float3(1);
+    quaternion moveRotation = quaternion.identity;
+    float3 moveOffset;
+    float density = 1000;
+    float friction = 0.6;
+    float bounce;
+    bool sensor;
+    bool off;
+    [Native] int cache; // The package's own attachment record
+}
+
+[Before(PhysicsStages.Step)]
+component HeightFieldCollider
+{
+    List<float> heights; // Row major: x + z * columns
+    List<byte> holes; // Optional: one byte per cell; nonzero means a hole
+    // Or, not both, a terrain the engine's editor exported: its heights, holes, columns,
+    // rows and the spacing of its grid, which `scale` multiplies
+    List<byte> baked;
+    int columns;
+    int rows;
+    float3 scale = float3(1);
+    float minimumHeight;
+    float maximumHeight = 1;
+    float friction = 0.6;
+    float bounce;
+    bool off;
+    [Native] int cache; // The package's own attachment record
+}
+
+// The entity's shapes are on another entity's body: `of`'s. An entity has one
+// shape of each kind at most, so a body of several boxes is a body and a part
+// for each box past its first. A part is an entity of its own: destroying it
+// takes its shapes off the body, and it's destroyed with the body. One whose
+// `of` has no body when its shapes would be made is destroyed too.
+[Before(PhysicsStages.Step)]
+component Part
+{
+    Entity of; // The body it's part of
+    // The package's own: Box3D's handles to the shapes made for this entity
+    [Native] long box;
+    [Native] long sphere;
+    [Native] long capsule;
+    [Native] long mesh;
+    [Native] long hull;
+    [Native] long heightField;
+    [Native] long body; // Resolved owner during the physics step
+}
+
+// Two bodies started touching, or stopped: sent to each, with the other, once
+// for each pair of their shapes. `part` is whose shape of this entity's it
+// was, and `otherPart` whose of the other's: the entity itself, for a shape of
+// its own, or the part the shape is on.
+//
+// A shape that's a sensor stops nothing, and sends them for what comes into it
+// and leaves it, to its own entity and to the other's; two sensors say nothing
+// of each other. `other` is no entity when the other one was destroyed while
+// they touched: its parting still comes, from `default`. A part that was
+// destroyed, on a body that stays, still says its body: the part is `default`.
+// `sensor` says it was a sensor's: one of the two shapes is a sensor, and the
+// other came into it or left it.
+[FixedStep]
+event Touched
+{
+    Entity other;
+    Entity part;
+    Entity otherPart;
+    bool sensor;
+}
+
+[FixedStep]
+event Parted
+{
+    Entity other;
+    Entity part;
+    Entity otherPart;
+    bool sensor;
+}
+
+// Two bodies met faster than Physics.hitSpeed: sent to each, with the other,
+// once a step for each pair of their shapes, while they go on meeting that
+// fast. `point` is where, `speed` how fast they closed on each other there,
+// and `normal` the way this entity was pushed: from the other towards it.
+[FixedStep]
+event Hit
+{
+    Entity other;
+    float3 point;
+    float3 normal;
+    float speed;
+}
+
+// A point where an entity's body touches another's, as the last step left it
+// (Physics.Touching): the other, which shape of each touches as Touched names
+// them (the entity itself for a shape of its own, or its part), where in the
+// world, the way this entity is pushed there (from the other towards it), how
+// far apart the two surfaces are (negative where they overlap), and how hard
+// the step pushed the two apart there, over all its substeps, in newton
+// seconds.
+struct TouchPoint
+{
+    Entity other;
+    Entity part;
+    Entity otherPart;
+    float3 point;
+    float3 normal;
+    float separation;
+    float impulse;
+}
+
+// What a ray or a shape that's cast met first: the body's entity, the part
+// its shape is on (the entity itself, for a shape of its own), where, the
+// shape's surface there, and how far along the way from 0 to 1.
+struct QueryFilter
+{
+    long category = 1; // -1, every category, asks nothing of a shape's own mask
+    long mask = -1;
+    bool Accepts(Collider collider)
+    {
+        return (mask & collider.category) != 0 && (category == -1 || (category & collider.mask) != 0);
+    }
+}
+
+struct RayHit
+{
+    Entity entity;
+    Entity part;
+    float3 point;
+    float3 normal;
+    float fraction;
+}
+
+struct ShapeRecord
+{
+    Entity owner;
+    long body;
+    long shape;
+    List<byte> source;
+    int kind;
+}
+struct ShapeSlots { int box; int sphere; int capsule; int mesh; int hull; int heightField; }
+struct ShapeChange { Entity owner; long body; long before; long after; int kind; bool sensor; }
+
+// Box3D's world. In a sharded world each shard keeps its own ([Native]) of
+// the bodies it owns, and a body that goes to another shard is made there anew
+// from its Body; the settings are the world's, as a game sets them.
+[Before(PhysicsStages.Step)]
+singleton Physics
+{
+    float3 gravity = float3(0, -10, 0);
+    int substeps = 4;
+    // How the world steps, as Box3D has it unless a game says: how stiff two
+    // bodies that touch are held apart, in cycles a second, how fast that
+    // springing dies down (1 just stops it), and how fast two that overlap are
+    // pushed apart at most, in meters a second
+    float contactStiffness = 30;
+    float contactDamping = 10;
+    float contactSpeed = 3;
+    float bounceSpeed = 1; // Slower than this, in meters a second, nothing bounces
+    float hitSpeed = 1; // Faster than this, two bodies that meet are sent Hit
+    bool sleeping = true; // Bodies at rest fall asleep
+    [Native] int bodies; // Made so far
+    [Native] int shapes;
+    [Native] long stamp; // Which state `state` is, by all that was ever done to the world: what C's world is told apart by
+    [Native] Resident state; // Box3D's whole state after the last step, as pages of the world's (purr/resident.h): C's alone
+    [Native] bool moved; // The last tick stepped the world: nothing awake and nothing done to it, and it doesn't
+    [Native] List<long> gone; // Bodies whose entities were destroyed, until the next step
+    [Native] Map<long, Entity> owners; // Each body's entity
+    [Native] List<long> goneShapes; // Parts' shapes whose entities were destroyed, until the next step
+    [Native] Map<long, Entity> parts; // Each part's shape's entity
+    [Native] Map<Entity, Sensors> sensors; // The sensors of each entity that has any
+
+    [Native] Map<long, Entity> joints; // Native joints and their owning entities
+
+    [Native] float historyDt;
+    [Native] float historyLimit;
+    [Native] int historyTick;
+    [Native] Map<long, bool> selected;
+    [Native] List<Collider> pending;
+    [Native] List<HistoryFrame> history;
+    [Native] List<ShapeRecord> colliders; // Native attachment records; the package's own
+    [Native] Map<Entity, ShapeSlots> colliderIndex;
+    [Native] List<int> freeColliders;
+    [Native] List<HullGeometry> pendingHulls;
+    [Native] List<byte> topology;
+    [Native] bool topologyChanged; // Entities changed, or came or went: what's Box3D's is looked over
+    [Native] long shardMoves; // How many entities came to this shard or left it, as the last tick had it (purr_shard_moves_now)
+    // In a sharded world: Box3D's copies of other shards' bodies near this
+    // one's border, by entity, and whose each copy is (CopyBodies)
+    [Native] Map<Entity, Copy> copies;
+    [Native] Map<long, Entity> copyOf;
+    [Native] Map<Entity, CopyPart> copiedParts;
+
+    // A prepared, read-only scene: opted-in bodies at the presented time,
+    // all other geometry at the current physics step. Invalid times fail.
+    bool Rewind(ViewTime time, out Query query)
+    {
+        query = default;
+        if (!time.valid || time.tick < 0 || !(time.alpha >= 0 && time.alpha <= 1) ||
+            !(historyDt > 0) || !(historyLimit > 0)) return false;
+        float age = (float(long(historyTick) - long(time.tick) + 1) - time.alpha) * historyDt;
+        if (!(age >= 0 && age <= historyLimit)) return false;
+        mut int upper = -1;
+        mut int lower = -1;
+        for (int i = 0; i < history.count; i++)
+        {
+            if (history[i].tick == time.tick) upper = i;
+            if (history[i].tick == time.tick - 1) lower = i;
+        }
+        if (upper < 0 || (time.alpha < 1 && lower < 0)) return false;
+        if (!Ready()) return false;
+        mut List<Collider> scene = [];
+        mut List<HullGeometry> hulls = [];
+        foreach (var owner in owners)
+        {
+            if (selected.Has(owner.key) || gone.Contains(owner.key)) continue;
+            ReadColliders(owner.key, out var current, out var currentHulls);
+            int hullBase = hulls.count;
+            foreach (var hull in currentHulls) hulls.Add(hull);
+            foreach (var record in current)
+            {
+                mut var collider = record;
+                if (goneShapes.Contains(collider.shape)) continue;
+                if (collider.geometry > 0) collider.geometry += hullBase;
+                collider.entity = owner.value;
+                collider.part = PartOf(parts, collider.shape, owner.value);
+                scene.Add(collider);
+            }
+        }
+        mut Map<long, Collider> previousShapes = default;
+        if (time.alpha < 1)
+            foreach (var before in history[lower].colliders) previousShapes[before.shape] = before;
+        int historicalHullBase = hulls.count;
+        foreach (var hull in history[upper].hulls) hulls.Add(hull);
+        foreach (var record in history[upper].colliders)
+        {
+            mut var collider = record;
+            // Despawned bodies remain in history; live bodies can opt out.
+            if (owners.Has(collider.body) && !selected.Has(collider.body)) continue;
+            if (time.alpha < 1 && previousShapes.TryGet(collider.shape, out var before) &&
+                before.body == collider.body && before.snaps == collider.snaps)
+                collider = BlendCollider(before, collider, time.alpha);
+            if (collider.geometry > 0) collider.geometry += historicalHullBase;
+            scene.Add(collider);
+        }
+        // Native handle order also determines overlap order and equal-distance ties.
+        SortScene(scene);
+        BuildScene(scene, out var nodes);
+        query = Query { colliders = scene, nodes = nodes, hulls = hulls };
+        return true;
+    }
+
+    // Whether C has the match's world to ask: its resident pages are restored
+    // when it doesn't, as before a tick. False for a match no step was taken in.
+    bool Ready()
+    {
+        if (stamp == 0) return false;
+        if (!FindWorld(stamp))
+        {
+            RebuildWorld(state);
+        }
+        return true;
+    }
+
+    // Where a body's weight is centered, in its own frame: where code put it (`centerOfMass`, with
+    // `automaticCenterOfMass` false), or where Box3D worked it out of its shapes at the last step. The body's origin
+    // where Box3D has no such body yet (Unity's Rigidbody.centerOfMass, read)
+    float3 LocalCenterOf(Body body)
+    {
+        if (!body.automaticCenterOfMass) return body.centerOfMass;
+        if (body.id == 0 || !Ready()) return float3(0, 0, 0);
+        return BodyCenter(stamp, body.id);
+    }
+
+    // The same in the world, where the body's component has it now (Unity's Rigidbody.worldCenterOfMass)
+    float3 CenterOf(Body body)
+    {
+        return body.position + Math.Rotate(body.rotation, LocalCenterOf(body));
+    }
+
+    // How heavy a body is, as Box3D worked it out of its shapes and `mass` at the last step: 0 for one no force moves
+    // (kinematic, static) and where Box3D has no such body yet
+    float MassOf(Body body)
+    {
+        if (body.type != BodyType.Dynamic || body.id == 0 || !Ready()) return 0;
+        return BodyMass(stamp, body.id);
+    }
+
+    // The box along the world's axes around a body's shapes, its parts' too, where its component has it now: what
+    // Unity calls a Rigidbody's bounds (ClosestPointOnBounds, AddExplosionForce). A point at the body where Box3D has
+    // no such body yet, or no shape on it
+    Extent ExtentOf(Body body)
+    {
+        if (body.id == 0 || !Ready()) return Extent { low = body.position, high = body.position };
+        return BodyExtent(stamp, body.id, body.position, body.rotation, goneShapes, goneShapes.count);
+    }
+
+    // Unity's Rigidbody.AddExplosionForce, as Unity 6 gives it:
+    // the push of a blast of `force` at `at` that reaches `radius` (0: as far as there is), and the point it's
+    // given at, which turns the body about its center of mass; false, and none, where the body's box is farther than
+    // the radius. The push is `force` less the fraction of the radius the box is from the blast, along the way from
+    // the blast, seen `upwards` lower, to the nearest point of the box, and given there. From a blast inside the box
+    // (seen lower), it's along the way from the blast to the center of mass, as long as that is, and straight up from
+    // the center itself.
+    bool Explosion(Body body, float force, float3 at, float radius, float upwards, out float3 push, out float3 point)
+    {
+        push = float3(0, 0, 0);
+        point = body.position;
+        Extent box = ExtentOf(body);
+        float distance = Math.Length(Math.Clamp(at, box.low, box.high) - at);
+        if (radius > 0 && distance > radius) return false;
+        float falloff = radius > 0 ? 1 - distance / radius : 1;
+        float3 blast = float3(at.x, at.y - upwards, at.z);
+        point = Math.Clamp(blast, box.low, box.high);
+        mut float3 along = point - blast;
+        float length = Math.Length(along);
+        if (length > 0.00001)
+        {
+            along = along / length;
+        }
+        else
+        {
+            along = CenterOf(body) - blast;
+            if (Math.Length(along) <= 0.00001) along = float3(0, 1, 0);
+        }
+        push = along * (force * falloff);
+        return true;
+    }
+
+    RayHit Met(Found found)
+    {
+        Entity entity = owners[found.body];
+        return RayHit { entity = entity, part = PartOf(parts, found.shape, entity), point = found.point, normal = found.normal,
+                        fraction = found.fraction };
+    }
+
+    // All-hit queries return each collider's first hit, nearest first. Sensors
+    // are optional; the ignored body includes every shape attached to it.
+    bool AllHits(List<Found> found, out List<RayHit> hits)
+    {
+        hits = [];
+        foreach (var met in found)
+        {
+            hits.Add(Met(met));
+        }
+        return hits.count > 0;
+    }
+
+    bool RaycastAll(float3 from, float3 to, out List<RayHit> hits, bool includeSensors = false, QueryFilter filter = default)
+    {
+        return RaycastAll(from, to, out hits, default, includeSensors, filter);
+    }
+
+    bool RaycastAll(float3 from, float3 to, out List<RayHit> hits, Body ignore, bool includeSensors = false, QueryFilter filter = default)
+    {
+        hits = [];
+        if (!Ready()) return false;
+        CastRayAll(out var found, stamp, from, to, gone, gone.count, goneShapes, goneShapes.count, ignore.id, includeSensors, filter.category, filter.mask);
+        return AllHits(found, out hits);
+    }
+
+    bool CastAll(Box shape, float3 from, quaternion rotation, float3 to, out List<RayHit> hits, bool includeSensors = false, QueryFilter filter = default)
+    {
+        return CastAll(shape, from, rotation, to, out hits, default, includeSensors, filter);
+    }
+
+    bool CastAll(Box shape, float3 from, quaternion rotation, float3 to, out List<RayHit> hits, Body ignore, bool includeSensors = false, QueryFilter filter = default)
+    {
+        hits = [];
+        if (!Ready()) return false;
+        CastBoxAll(out var found, stamp, shape, from, rotation, to, gone, gone.count, goneShapes, goneShapes.count, ignore.id, includeSensors, filter.category, filter.mask);
+        return AllHits(found, out hits);
+    }
+
+    bool CastAll(Sphere shape, float3 from, quaternion rotation, float3 to, out List<RayHit> hits, bool includeSensors = false, QueryFilter filter = default)
+    {
+        return CastAll(shape, from, rotation, to, out hits, default, includeSensors, filter);
+    }
+
+    bool CastAll(Sphere shape, float3 from, quaternion rotation, float3 to, out List<RayHit> hits, Body ignore, bool includeSensors = false, QueryFilter filter = default)
+    {
+        hits = [];
+        if (!Ready()) return false;
+        CastSphereAll(out var found, stamp, shape, from, rotation, to, gone, gone.count, goneShapes, goneShapes.count, ignore.id, includeSensors, filter.category, filter.mask);
+        return AllHits(found, out hits);
+    }
+
+    bool CastAll(Capsule shape, float3 from, quaternion rotation, float3 to, out List<RayHit> hits, bool includeSensors = false, QueryFilter filter = default)
+    {
+        return CastAll(shape, from, rotation, to, out hits, default, includeSensors, filter);
+    }
+
+    bool CastAll(Capsule shape, float3 from, quaternion rotation, float3 to, out List<RayHit> hits, Body ignore, bool includeSensors = false, QueryFilter filter = default)
+    {
+        hits = [];
+        if (!Ready()) return false;
+        CastCapsuleAll(out var found, stamp, shape, from, rotation, to, gone, gone.count, goneShapes, goneShapes.count, ignore.id, includeSensors, filter.category, filter.mask);
+        return AllHits(found, out hits);
+    }
+
+    // The first thing on the way from one point to another: whether there's any,
+    // and what. A ray says nothing of a shape it starts inside, and passes
+    // through sensors unless `includeSensors`.
+    bool Raycast(float3 from, float3 to, out RayHit hit, QueryFilter filter = default)
+    {
+        return Raycast(from, to, out hit, default, false, filter);
+    }
+
+    bool Raycast(float3 from, float3 to, out RayHit hit, Body ignore, QueryFilter filter = default)
+    {
+        return Raycast(from, to, out hit, ignore, false, filter);
+    }
+
+    bool Raycast(float3 from, float3 to, out RayHit hit, Body ignore, bool includeSensors, QueryFilter filter = default)
+    {
+        hit = default;
+        if (!Ready()) return false;
+        Found found = CastRay(stamp, from, to, gone, gone.count, goneShapes, goneShapes.count, ignore.id, includeSensors,
+                              filter.category, filter.mask);
+        if (found.body == 0) return false;
+        hit = Met(found);
+        return true;
+    }
+
+    // The first thing a shape meets that's moved from one place to another,
+    // turned by `rotation` all the way: a box, a sphere or a capsule as one on a
+    // body is, with its size and its offset. `hit.point` is where the two touch.
+    // What the shape is in at `from` is met there, with a fraction of 0 and no
+    // normal; or, with `includeStart` false, passed by as a ray passes what it
+    // starts inside. Sensors are passed by unless `includeSensors`.
+    bool Cast(Box shape, float3 from, quaternion rotation, float3 to, out RayHit hit, QueryFilter filter = default)
+    {
+        return Cast(shape, from, rotation, to, out hit, default, false, true, filter);
+    }
+
+    bool Cast(Box shape, float3 from, quaternion rotation, float3 to, out RayHit hit, Body ignore, QueryFilter filter = default)
+    {
+        return Cast(shape, from, rotation, to, out hit, ignore, false, true, filter);
+    }
+
+    bool Cast(Box shape, float3 from, quaternion rotation, float3 to, out RayHit hit, Body ignore, bool includeSensors, bool includeStart,
+              QueryFilter filter = default)
+    {
+        hit = default;
+        if (!Ready()) return false;
+        Found found = CastBox(stamp, shape, from, rotation, to, gone, gone.count, goneShapes,
+                              goneShapes.count, ignore.id, includeSensors, includeStart, filter.category, filter.mask);
+        if (found.body == 0) return false;
+        hit = Met(found);
+        return true;
+    }
+
+    bool Cast(Sphere shape, float3 from, quaternion rotation, float3 to, out RayHit hit, QueryFilter filter = default)
+    {
+        return Cast(shape, from, rotation, to, out hit, default, false, true, filter);
+    }
+
+    bool Cast(Sphere shape, float3 from, quaternion rotation, float3 to, out RayHit hit, Body ignore, QueryFilter filter = default)
+    {
+        return Cast(shape, from, rotation, to, out hit, ignore, false, true, filter);
+    }
+
+    bool Cast(Sphere shape, float3 from, quaternion rotation, float3 to, out RayHit hit, Body ignore, bool includeSensors, bool includeStart,
+              QueryFilter filter = default)
+    {
+        hit = default;
+        if (!Ready()) return false;
+        Found found = CastSphere(stamp, shape, from, rotation, to, gone, gone.count, goneShapes,
+                                 goneShapes.count, ignore.id, includeSensors, includeStart, filter.category, filter.mask);
+        if (found.body == 0) return false;
+        hit = Met(found);
+        return true;
+    }
+
+    bool Cast(Capsule shape, float3 from, quaternion rotation, float3 to, out RayHit hit, QueryFilter filter = default)
+    {
+        return Cast(shape, from, rotation, to, out hit, default, false, true, filter);
+    }
+
+    bool Cast(Capsule shape, float3 from, quaternion rotation, float3 to, out RayHit hit, Body ignore, QueryFilter filter = default)
+    {
+        return Cast(shape, from, rotation, to, out hit, ignore, false, true, filter);
+    }
+
+    bool Cast(Capsule shape, float3 from, quaternion rotation, float3 to, out RayHit hit, Body ignore, bool includeSensors, bool includeStart,
+              QueryFilter filter = default)
+    {
+        hit = default;
+        if (!Ready()) return false;
+        Found found = CastCapsule(stamp, shape, from, rotation, to, gone, gone.count, goneShapes,
+                                  goneShapes.count, ignore.id, includeSensors, includeStart, filter.category, filter.mask);
+        if (found.body == 0) return false;
+        hit = Met(found);
+        return true;
+    }
+
+    // The entities of the bodies C found, in its order: their bodies' ids'.
+    void Owners(List<long> bodies, out List<Entity> found)
+    {
+        found = [];
+        for (int i = 0; i < bodies.count; i++) found.Add(owners[bodies[i]]);
+    }
+
+    // The entities whose bodies a shape at a place overlaps or touches: whether
+    // there's any, and which, each once, in the order of their bodies' ids. A
+    // sensor's body is one only with `includeSensors`.
+    bool Overlap(Box shape, float3 at, quaternion rotation, out List<Entity> found, QueryFilter filter = default)
+    {
+        return Overlap(shape, at, rotation, out found, false, filter);
+    }
+
+    bool Overlap(Box shape, float3 at, quaternion rotation, out List<Entity> found, bool includeSensors, QueryFilter filter = default)
+    {
+        found = [];
+        if (!Ready()) return false;
+        OverlapBox(out var bodies, stamp, shape, at, rotation, gone, gone.count, goneShapes,
+                   goneShapes.count, includeSensors, false, filter.category, filter.mask);
+        Owners(bodies, out found);
+        return found.count > 0;
+    }
+
+    bool Overlap(Sphere shape, float3 at, quaternion rotation, out List<Entity> found, QueryFilter filter = default)
+    {
+        return Overlap(shape, at, rotation, out found, false, filter);
+    }
+
+    bool Overlap(Sphere shape, float3 at, quaternion rotation, out List<Entity> found, bool includeSensors, QueryFilter filter = default)
+    {
+        found = [];
+        if (!Ready()) return false;
+        OverlapSphere(out var bodies, stamp, shape, at, rotation, gone, gone.count, goneShapes,
+                      goneShapes.count, includeSensors, false, filter.category, filter.mask);
+        Owners(bodies, out found);
+        return found.count > 0;
+    }
+
+    bool Overlap(Capsule shape, float3 at, quaternion rotation, out List<Entity> found, QueryFilter filter = default)
+    {
+        return Overlap(shape, at, rotation, out found, false, filter);
+    }
+
+    bool Overlap(Capsule shape, float3 at, quaternion rotation, out List<Entity> found, bool includeSensors, QueryFilter filter = default)
+    {
+        found = [];
+        if (!Ready()) return false;
+        OverlapCapsule(out var bodies, stamp, shape, at, rotation, gone, gone.count, goneShapes,
+                       goneShapes.count, includeSensors, false, filter.category, filter.mask);
+        Owners(bodies, out found);
+        return found.count > 0;
+    }
+
+    // The entities of the shapes C found, each with its body, in its order: a
+    // part's for a part's shape, the body's for its own (PartOf), each once.
+    void PartsFound(List<long> met, out List<Entity> found)
+    {
+        found = [];
+        for (int i = 0; i + 1 < met.count; i += 2)
+        {
+            var part = PartOf(parts, met[i], owners[met[i + 1]]);
+            if (part != default && !found.Contains(part)) found.Add(part);
+        }
+    }
+
+    // As Overlap, the entities of the shapes met rather than of their bodies: a
+    // part's for a shape of a part (a child collider in Unity), the body's for a
+    // shape of its own, each once (Unity's Physics.OverlapSphere and the others,
+    // which give the colliders met).
+
+    bool OverlapParts(Box shape, float3 at, quaternion rotation, out List<Entity> found, bool includeSensors, QueryFilter filter = default)
+    {
+        found = [];
+        if (!Ready()) return false;
+        OverlapBox(out var met, stamp, shape, at, rotation, gone, gone.count, goneShapes,
+            goneShapes.count, includeSensors, true, filter.category, filter.mask);
+        PartsFound(met, out found);
+        return found.count > 0;
+    }
+
+    bool OverlapParts(Sphere shape, float3 at, quaternion rotation, out List<Entity> found, bool includeSensors, QueryFilter filter = default)
+    {
+        found = [];
+        if (!Ready()) return false;
+        OverlapSphere(out var met, stamp, shape, at, rotation, gone, gone.count, goneShapes,
+            goneShapes.count, includeSensors, true, filter.category, filter.mask);
+        PartsFound(met, out found);
+        return found.count > 0;
+    }
+
+    bool OverlapParts(Capsule shape, float3 at, quaternion rotation, out List<Entity> found, bool includeSensors, QueryFilter filter = default)
+    {
+        found = [];
+        if (!Ready()) return false;
+        OverlapCapsule(out var met, stamp, shape, at, rotation, gone, gone.count, goneShapes,
+            goneShapes.count, includeSensors, true, filter.category, filter.mask);
+        PartsFound(met, out found);
+        return found.count > 0;
+    }
+
+    // The entities whose bodies have a shape in an entity's sensors, as the last
+    // step found them: whether there's any, and which, each once, in the order of
+    // their bodies' ids. `sensor` is the entity the sensor shape is a component
+    // of: a body's, or a part's. None, for an entity with no sensor.
+    bool Inside(Entity sensor, out List<Entity> found)
+    {
+        found = [];
+        if (sensors.count == 0 || !sensors.TryGet(sensor, out var heldSensors)) return false;
+        if (!Ready()) return false;
+        SensorBodies(out var bodies, stamp, heldSensors.box, heldSensors.sphere, heldSensors.capsule, heldSensors.hull, gone, gone.count,
+                     goneShapes, goneShapes.count);
+        Owners(bodies, out found);
+        return found.count > 0;
+    }
+
+    // Where a body touches others, as the last step left them: whether it
+    // touches any, and each point of each pair of shapes that touch, in the
+    // order of the other's shape and then its own (their ids), each pair's
+    // points as Box3D has them. A sensor touches nothing. Nothing is worked out
+    // for it until it's asked; what it gives is what Touched told of, so the
+    // points of a Touched are there to ask for in its handler.
+    bool Touching(Body body, out List<TouchPoint> points)
+    {
+        points = [];
+        if (body.id == 0 || !Ready()) return false;
+        Contacts(out var contacts, stamp, body.id, gone, gone.count, goneShapes, goneShapes.count);
+        if (contacts.count == 0) return false;
+        Entity entity = OwnerOf(body.id);
+        for (int i = 0; i < contacts.count; i++)
+        {
+            Contacted contact = contacts[i];
+            Entity other = OwnerOf(contact.other);
+            points.Add(TouchPoint { other = other, part = PartOf(parts, contact.shape, entity), otherPart = PartOf(parts, contact.otherShape, other),
+                                    point = contact.point, normal = contact.normal, separation = contact.separation, impulse = contact.impulse });
+        }
+        return true;
+    }
+
+#if PACKAGE_NAMED_TouchVelocity
+    // How fast another entity's body came at an entity's own where the two touch: its center's velocity less this one's,
+    // each as the step that found them touching had it (SpeedAtTouch; Unity's Collision.relativeVelocity)
+    float3 TouchVelocity(World world, Entity self, Entity other)
+    {
+        return SpeedAtTouch(world, other) - SpeedAtTouch(world, self);
+    }
+#endif
+
+    // Whose a body is: its entity's, or for a copy of another shard's body, the
+    // entity it copies; none for one that's neither
+    Entity OwnerOf(long body)
+    {
+        if (owners.TryGet(body, out var owner)) return owner;
+        if (copyOf.count > 0 && copyOf.TryGet(body, out var copied)) return copied;
+        return default;
+    }
+
+    // What a wheel stands on, as the last step left it: false in the air (Unity's WheelCollider.GetGroundHit)
+    bool GroundOf(Wheel wheel, out WheelGround ground)
+    {
+        ground = default;
+        if (!wheel.grounded) return false;
+        Entity on = OwnerOf(wheel.groundBody);
+        ground = WheelGround { entity = on, part = wheel.ground, point = wheel.point, normal = wheel.normal,
+                               forward = wheel.forward, sideways = Math.Cross(wheel.normal, wheel.forward), force = wheel.force,
+                               forwardSlip = wheel.forwardSlip, sidewaysSlip = wheel.sidewaysSlip };
+        return true;
+    }
+
+    // A character's capsule (`capsule`, upright, on its entity's body) taken from `from` along `motion` through the
+    // world as the last step left it, as Unity's CharacterController.Move takes one: where it gets to. `controller`
+    // gets what the move touched (collisionFlags) and its velocity, the way it went over `dt`. Before the match's first
+    // step there's nothing to meet. What's in `filter` is met; its own body, sensors and what's destroyed are passed
+    // by (mover.inc). One that's off (`enabled`) isn't moved, and keeps what it last touched.
+    // With `zUp` the capsule stands along z, and up is +z, as Unreal's is, and collisionFlags has 8 too where what it
+    // touched on its sides is a dynamic body.
+    float3 Move(mut CharacterController controller, Capsule capsule, float3 from, float3 motion, float dt, QueryFilter filter = default, bool zUp = false)
+    {
+        if (!controller.enabled) return from;
+        long asked = Ready() ? stamp : 0;
+        Moved moved = MoveCharacter(asked, capsule, from, motion, Math.Cos(Math.Radians(controller.slopeLimit)), controller.stepOffset,
+                                    controller.skinWidth, controller.minMoveDistance, zUp, gone, gone.count, goneShapes, goneShapes.count,
+                                    controller.body, filter.category, filter.mask);
+        controller.collisionFlags = moved.flags;
+        controller.velocity = dt > 0 ? (moved.position - from) / dt : float3(0, 0, 0);
+        return moved.position;
+    }
+
+    // As Unity's CharacterController.SimpleMove: along `speed` over the ground, in meters a second, its y passed by,
+    // falling as `gravity` takes it from the speed it was falling at (`fallSpeed`), which the ground it stood on at
+    // the last move stops. Whether it's on the ground is the move's Below.
+    float3 SimpleMove(mut CharacterController controller, Capsule capsule, float3 from, float3 speed, float dt, QueryFilter filter = default)
+    {
+        if (!controller.enabled) return from;
+        if ((controller.collisionFlags & 4) != 0) controller.fallSpeed = 0;
+        controller.fallSpeed += gravity.y * dt;
+        return Move(controller, capsule, from, float3(speed.x, controller.fallSpeed, speed.z) * dt, dt, filter);
+    }
+}
+
+// The package's own: what its systems and its questions pass to C and back
+struct Contact
+{
+    long a;
+    long b;
+    long shapeA;
+    long shapeB;
+    bool began;
+    bool sensor;
+}
+
+// A point where a body touches another, as C gives it (b3t_contacts)
+struct Contacted
+{
+    long other;
+    long shape;
+    long otherShape;
+    float3 point;
+    float3 normal;
+    float separation;
+    float impulse;
+}
+
+struct Strike
+{
+    long a;
+    long b;
+    float3 point;
+    float3 normal;
+    float speed;
+}
+
+struct Found
+{
+    long body;
+    long shape;
+    float3 point;
+    float3 normal;
+    float fraction;
+}
+
+// A box along the world's axes, from its lowest corner to its highest
+struct Extent
+{
+    float3 low;
+    float3 high;
+}
+
+// An entity's sensors: Box3D's handle to each of its shapes that is one
+struct Sensors
+{
+    long box;
+    long sphere;
+    long capsule;
+    long hull;
+}
+
+[NativeName("b3t_open")]
+extern bool OpenWorld(mut Resident state);
+
+// This tick has no step: the match's time scale gives it none (held.inc)
+[NativeName("b3t_hold")]
+extern void HoldStep();
+
+
+[NativeName("b3t_gone")]
+extern void RemoveBodies(List<long> bodies, int count);
+
+[NativeName("b3t_gone_shapes")]
+extern void RemoveShapes(List<long> shapes, int count);
+
+[NativeName("b3t_body_shapes")]
+extern int CountShapes(long body);
+
+[NativeName("b3t_body_shape")]
+extern long ShapeAt(int index);
+
+[NativeName("b3t_orphan")]
+extern void Orphan(long body);
+
+[NativeName("b3t_made_count")]
+extern int CountMade();
+
+[NativeName("b3t_made_body")]
+extern long MadeBody(int index);
+
+[NativeName("b3t_made_entity")]
+extern Entity MadeEntity(int index);
+
+[NativeName("b3t_box")]
+extern long AttachBox(long body, in Box box);
+
+[NativeName("b3t_sphere")]
+extern long AttachSphere(long body, in Sphere sphere);
+
+[NativeName("b3t_capsule")]
+extern long AttachCapsule(long body, in Capsule capsule);
+
+// How long a meter is in the game's units (Box3D's b3SetLengthUnitsPerMeter): Box3D's tolerances, its speeds at
+// rest and its greatest speed are a meter's, so a game in centimeters says 100. It holds for every world of the
+// program, and a game that uses it calls it before each step ([Before(PhysicsStages.Step)]), with the same value:
+// 1 (meters) where it never does. The world's own speeds (Physics.contactSpeed, bounceSpeed, hitSpeed,
+// BodySettings.sleepSpeed), its gravity and the shapes' densities are the game's units, and the game sets them.
+[NativeName("b3t_length_units")]
+extern void UseLengthUnits(float units);
+
+[NativeName("b3t_step")]
+extern long StepWorld(mut Resident state, float dt, int substeps, float3 gravity, float contactStiffness, float contactDamping, float contactSpeed,
+                      float bounceSpeed, float hitSpeed, bool sleeping);
+
+
+[NativeName("b3t_touches")]
+extern int CountTouches(long stamp);
+
+[NativeName("b3t_touch")]
+extern Contact ReadTouch(int index);
+
+[NativeName("b3t_hits")]
+extern int CountHits();
+
+[NativeName("b3t_hit")]
+extern Strike ReadHit(int index);
+
+[NativeName("b3t_find")]
+extern bool FindWorld(long stamp);
+
+[NativeName("b3t_rebuild")]
+extern void RebuildWorld(in Resident state);
+
+[NativeName("b3t_ray_all")]
+extern void CastRayAll(out List<Found> hits, long stamp, float3 from, float3 to, List<long> gone, int goneCount, List<long> goneShapes, int goneShapeCount, long ignore, bool includeSensors, long queryCategory, long queryMask);
+
+[NativeName("b3t_cast_box_all")]
+extern void CastBoxAll(out List<Found> hits, long stamp, in Box shape, float3 from, quaternion rotation, float3 to, List<long> gone, int goneCount, List<long> goneShapes, int goneShapeCount, long ignore, bool includeSensors, long queryCategory, long queryMask);
+
+[NativeName("b3t_cast_sphere_all")]
+extern void CastSphereAll(out List<Found> hits, long stamp, in Sphere shape, float3 from, quaternion rotation, float3 to, List<long> gone, int goneCount, List<long> goneShapes, int goneShapeCount, long ignore, bool includeSensors, long queryCategory, long queryMask);
+
+[NativeName("b3t_cast_capsule_all")]
+extern void CastCapsuleAll(out List<Found> hits, long stamp, in Capsule shape, float3 from, quaternion rotation, float3 to, List<long> gone, int goneCount, List<long> goneShapes, int goneShapeCount, long ignore, bool includeSensors, long queryCategory, long queryMask);
+
+[NativeName("b3t_body_center")]
+extern float3 BodyCenter(long stamp, long body);
+
+[NativeName("b3t_body_mass")]
+extern float BodyMass(long stamp, long body);
+
+[NativeName("b3t_body_extent")]
+extern Extent BodyExtent(long stamp, long body, float3 position, quaternion rotation, List<long> goneShapes, int goneShapeCount);
+
+[NativeName("b3t_ray")]
+extern Found CastRay(long stamp, float3 from, float3 to, List<long> gone, int goneCount, List<long> goneShapes, int goneShapeCount, long ignore,
+                     bool includeSensors, long queryCategory, long queryMask);
+
+[NativeName("b3t_cast_box")]
+extern Found CastBox(long stamp, in Box shape, float3 from, quaternion rotation, float3 to, List<long> gone, int goneCount,
+                     List<long> goneShapes, int goneShapeCount, long ignore, bool includeSensors, bool includeStart, long queryCategory, long queryMask);
+
+[NativeName("b3t_cast_sphere")]
+extern Found CastSphere(long stamp, in Sphere shape, float3 from, quaternion rotation, float3 to, List<long> gone, int goneCount,
+                        List<long> goneShapes, int goneShapeCount, long ignore, bool includeSensors, bool includeStart, long queryCategory, long queryMask);
+
+[NativeName("b3t_cast_capsule")]
+extern Found CastCapsule(long stamp, in Capsule shape, float3 from, quaternion rotation, float3 to, List<long> gone, int goneCount,
+                         List<long> goneShapes, int goneShapeCount, long ignore, bool includeSensors, bool includeStart, long queryCategory, long queryMask);
+
+[NativeName("b3t_overlap_box")]
+extern void OverlapBox(out List<long> bodies, long stamp, in Box shape, float3 at, quaternion rotation, List<long> gone,
+                       int goneCount, List<long> goneShapes, int goneShapeCount, bool includeSensors, bool parts, long queryCategory, long queryMask);
+
+[NativeName("b3t_overlap_sphere")]
+extern void OverlapSphere(out List<long> bodies, long stamp, in Sphere shape, float3 at, quaternion rotation, List<long> gone,
+                          int goneCount, List<long> goneShapes, int goneShapeCount, bool includeSensors, bool parts, long queryCategory, long queryMask);
+
+[NativeName("b3t_overlap_capsule")]
+extern void OverlapCapsule(out List<long> bodies, long stamp, in Capsule shape, float3 at, quaternion rotation, List<long> gone,
+                           int goneCount, List<long> goneShapes, int goneShapeCount, bool includeSensors, bool parts, long queryCategory, long queryMask);
+
+[NativeName("b3t_inside")]
+extern void SensorBodies(out List<long> bodies, long stamp, long first, long second, long third, long fourth, List<long> gone, int goneCount,
+                         List<long> goneShapes, int goneShapeCount);
+
+[NativeName("b3t_contacts")]
+extern void Contacts(out List<Contacted> contacts, long stamp, long body, List<long> gone, int goneCount, List<long> goneShapes,
+                     int goneShapeCount);
+
+// C's world for this match, at the state the match is in: the one it has, or
+// the state restored from its resident pages. Then what went since the last
+// step goes from it: the parts of the bodies that went are destroyed with them, the shapes of the
+// parts that went by themselves, and the bodies.
+//
+// Each of these systems says where it is in the stage, so that nothing a game
+// orders its own systems by, naming the stage or one of these, can put them in
+// another order: each rests on what the ones before it did to C's world.
+[Stage(PhysicsStages.Step, 1)]
+system Begin(Time time, World world, mut Physics physics)
+{
+    if (!time.stepping) HoldStep(); // Ahead of all that asks whether this tick's step is held
+    OpenWorld(physics.state);
+#if PACKAGE_NAMED_TouchVelocity
+    KeepStarts();
+#endif
+    // In a tick in which an entity came, went or changed: every owner whose entity no longer has its body. The
+    // bridge followed the tick's bodies (changed.inc), and where every body that has an owner is still its
+    // entity's there's none to find
+    if (physics.topologyChanged && !OwnersWhole(physics.owners.count)) foreach (var entry in physics.owners)
+    {
+        if (!world.TryGet<Body>(entry.value, out var body) || body.id != entry.key || !Shards.Owns(entry.value))
+        {
+            if (!physics.gone.Contains(entry.key)) physics.gone.Add(entry.key);
+            physics.owners.Remove(entry.key);
+        }
+    }
+    // An entity that went to another shard takes its sensors with it
+    if (physics.topologyChanged && physics.sensors.count > 0) foreach (var entry in physics.sensors)
+    {
+        if (!Shards.Owns(entry.key)) physics.sensors.Remove(entry.key);
+    }
+    if (physics.parts.count > 0)
+    {
+        for (int i = 0; i < physics.gone.count; i++)
+        {
+            int shapes = CountShapes(physics.gone[i]);
+            for (int k = 0; k < shapes; k++)
+            {
+                long shape = ShapeAt(k);
+                if (physics.parts.TryGet(shape, out var part))
+                {
+                    physics.parts.Remove(shape);
+                    if (Shards.Owns(part)) part.Destroy(); // One that went to another shard went with its body
+                }
+            }
+        }
+    }
+    RemoveShapes(physics.goneShapes, physics.goneShapes.count);
+    physics.goneShapes.Clear();
+    RemoveBodies(physics.gone, physics.gone.count);
+    physics.gone.Clear();
+}
+
+// New bodies are made, and what code wrote into a body since the last step
+// goes to Box3D.
+//
+// Every body is looked at every tick, and most ticks most have nothing
+// written, so this and Leave are systems written in C: they go through the
+// bodies' fields as the arrays the match keeps them in, and write the fields
+// of the ones there's something to write for. A system written in Purr would
+// copy each body out to look at it. It takes Physics to write, which keeps it
+// on one thread: what it does to the world is noted in the order of its rows.
+[Stage(PhysicsStages.Step, 4)]
+[NativeName("b3t_enter")]
+extern system Enter(mut Body body, mut Physics physics);
+
+// The bodies Enter made are their entities' from here on: whose each body is,
+// the match keeps in a map, which is Purr's to write. C says which it made,
+// in the order it made them, so a tick that makes none asks once.
+[Stage(PhysicsStages.Step, 5)]
+system Own(mut Physics physics)
+{
+    int made = CountMade();
+    for (int i = 0; i < made; i++)
+    {
+        physics.bodies += 1;
+        physics.owners[MadeBody(i)] = MadeEntity(i);
+    }
+}
+
+[Stage(PhysicsStages.Step, 5)]
+system PrepareParts(mut Part part, World world)
+{
+    part.body = 0;
+    if (world.TryGet<Body>(part.of, out var body)) { part.body = body.id; return; }
+    // In a sharded world, one whose body is another shard's waits: it goes where its body is
+    if (part.body == 0 && Shards.Owns(part.of)) this.Destroy();
+}
+
+[Stage(PhysicsStages.Step, 2)]
+[NativeName("b3t_begin_shapes")]
+extern system BeginShapes(mut Physics physics);
+
+long ColliderBody(World world, Entity entity)
+{
+    if (world.TryGet<Part>(entity, out var part))
+    {
+        if (world.TryGet<Body>(part.of, out var parent)) return parent.id;
+        return 0;
+    }
+    if (world.TryGet<Body>(entity, out var body)) return body.id;
+    return 0;
+}
+
+// A copy of another shard's body near this one's border, and when it was last seen
+struct Copy
+{
+    long body;
+    int tick;
+}
+
+// ...and a part whose shapes are on a copy, and when it was last seen
+struct CopyPart
+{
+    Entity of;
+    long body;
+    int tick;
+}
+
+[NativeName("b3t_copy")]
+extern long CopyBody(long id, in Body body);
+
+[NativeName("b3t_copy_mesh")]
+extern long CopyMesh(long body, List<float3> vertices, int vertexCount, List<int> indices, int indexCount, List<byte> baked,
+                     int bakedCount, float3 scale, float3 offset, quaternion rotation, float friction, float bounce);
+
+[NativeName("b3t_copy_hull")]
+extern long CopyHull(long body, List<float3> vertices, int count, List<byte> baked, int bakedCount, float3 scale, float3 offset,
+                     quaternion rotation, float3 moveScale, quaternion moveRotation, float3 moveOffset, float density, float friction,
+                     float bounce, bool sensor);
+
+[NativeName("b3t_copy_height")]
+extern long CopyHeightField(long body, List<float> heights, int heightCount, List<byte> holes, int holeCount, List<byte> baked,
+                            int bakedCount, int columns, int rows, float3 scale, float minimumHeight, float maximumHeight,
+                            float friction, float bounce);
+
+// The shapes an entity has, on a copy
+void CopyShapes(World world, Entity entity, long body)
+{
+    if (world.TryGet<Box>(entity, out var box) && !box.off) AttachBox(body, box);
+    if (world.TryGet<Sphere>(entity, out var sphere) && !sphere.off) AttachSphere(body, sphere);
+    if (world.TryGet<Capsule>(entity, out var capsule) && !capsule.off) AttachCapsule(body, capsule);
+    if (world.TryGet<MeshCollider>(entity, out var mesh) && !mesh.off)
+        CopyMesh(body, mesh.vertices, mesh.vertices.count, mesh.indices, mesh.indices.count, mesh.baked, mesh.baked.count, mesh.scale,
+                 mesh.offset, mesh.rotation, mesh.friction, mesh.bounce);
+    if (world.TryGet<HullCollider>(entity, out var hull) && !hull.off)
+        CopyHull(body, hull.vertices, hull.vertices.count, hull.baked, hull.baked.count, hull.scale, hull.offset, hull.rotation,
+                 hull.moveScale, hull.moveRotation, hull.moveOffset, hull.density, hull.friction, hull.bounce, hull.sensor);
+    if (world.TryGet<HeightFieldCollider>(entity, out var height) && !height.off)
+        CopyHeightField(body, height.heights, height.heights.count, height.holes, height.holes.count, height.baked,
+                        height.baked.count, height.columns, height.rows, height.scale, height.minimumHeight,
+                        height.maximumHeight, height.friction, height.bounce);
+}
+
+[NativeName("b3t_drop_copy")]
+extern void DropCopy(long id);
+
+// The box a body's shapes cover, by Box's handle
+struct Span
+{
+    float3 lo;
+    float3 hi;
+}
+
+[NativeName("b3t_span")]
+extern Span BodySpan(long id);
+
+// In a sharded world, the bodies other shards own near this one's border are
+// here as copies, and Box3D has each as a copy this shard's bodies run into:
+// kinematic (static for a static one), where its owner last had it and as
+// fast, with its shapes. In a world that isn't sharded, every body is this
+// shard's own, and these do nothing.
+[NativeName("b3t_copy_pass")]
+extern void CopyPass();
+
+[Stage(PhysicsStages.Step, 3)]
+system CopyBodies(World world, Time time, mut Physics physics, query (Body body) bodies)
+{
+    // A game that isn't sharded owns every body, and none reaches into another shard: nothing below would do
+    // anything, and going through the bodies to find that out is what a world at rest spent a seventh of its tick on
+    if (!Shards.on) return;
+    CopyPass(); // Counted: the cost tests hold a world that isn't sharded to none
+    foreach (var row in bodies)
+    {
+        if (Shards.Owns(row.entity))
+        {
+            // A static body reaching past where it is, like a floor: every shard near any of it has a copy
+            if (Shards.on && row.body.type == BodyType.Static && row.body.id != 0)
+            {
+                Span span = BodySpan(row.body.id);
+                Shards.Spans(row.entity, (span.lo + span.hi) * 0.5, span.hi - span.lo);
+            }
+            continue;
+        }
+        long had = physics.copies.TryGet(row.entity, out var copy) ? copy.body : 0;
+        long made = CopyBody(had, row.body);
+        if (had != 0 && made != had) physics.copyOf.Remove(had);
+        if (made != 0 && made != had)
+        {
+            CopyShapes(world, row.entity, made);
+            physics.copyOf[made] = row.entity;
+        }
+        physics.copies[row.entity] = Copy { body = made, tick = time.tick };
+    }
+}
+
+// A part another shard owns, on a body copied here: its shapes are on the copy
+[Stage(PhysicsStages.Step, 4)]
+system CopyParts(World world, Time time, mut Physics physics, query (Part part) parts)
+{
+    if (physics.copies.count == 0) return;
+    foreach (var row in parts)
+    {
+        if (Shards.Owns(row.entity) || !physics.copies.TryGet(row.part.of, out var copy) || copy.body == 0) continue;
+        if (!physics.copiedParts.TryGet(row.entity, out var on) || on.body != copy.body) CopyShapes(world, row.entity, copy.body);
+        physics.copiedParts[row.entity] = CopyPart { of = row.part.of, body = copy.body, tick = time.tick };
+    }
+}
+
+// A copy whose ghost went last tick, or that this shard owns now, goes
+[Stage(PhysicsStages.Step, 2)]
+system DropCopies(Time time, mut Physics physics)
+{
+    if (physics.copies.count == 0) return;
+    // A copied part that went, or that this shard owns now: its body's copy is
+    // made again, without it
+    if (physics.copiedParts.count > 0) foreach (var entry in physics.copiedParts)
+    {
+        if (entry.value.tick >= time.tick - 1 && !Shards.Owns(entry.key)) continue;
+        if (physics.copies.TryGet(entry.value.of, out var copy) && copy.body == entry.value.body)
+        {
+            DropCopy(copy.body);
+            physics.copyOf.Remove(copy.body);
+            physics.copies.Remove(entry.value.of);
+        }
+        physics.copiedParts.Remove(entry.key);
+    }
+    foreach (var entry in physics.copies)
+    {
+        if (entry.value.tick >= time.tick - 1 && !Shards.Owns(entry.key)) continue;
+        DropCopy(entry.value.body);
+        physics.copyOf.Remove(entry.value.body);
+        physics.copies.Remove(entry.key);
+    }
+}
+
+// A record PruneShapes found to drop, which DropPruned drops: C keeps the index until then
+[NativeName("b3t_prune")]
+extern void Prune(int index);
+
+[NativeName("b3t_owners_whole")]
+extern bool OwnersWhole(int owners);
+[NativeName("b3t_prune_some")]
+extern int PruneSome();
+[NativeName("b3t_filtered_some")]
+extern int FilteredSome();
+[NativeName("b3t_found")]
+extern int FoundRecord(int index);
+
+// In a tick in which an entity came, went or changed: the records of shapes their entity no longer has, or
+// whose body is another than the entity's (a part's: its body's entity's), are dropped. The bridge says which
+// records those can be, the ones of the entities that changed (changed.inc), or that it can't say, and then
+// every record is looked at. A part's shapes are on another entity's body, which its own slot says nothing
+// of: with a Part in the world, every record is looked at.
+//
+// This only finds them, and DropPruned drops them: dropping one changes Physics's lists and map and gives
+// blocks back to the match's heap, and the schedule knows that of a system that takes Physics `mut` in C, not of
+// C that a system written in Purr calls, which it knows by what the call hands it.
+// Nothing found depends on what was dropped before it, so the records go as they did.
+[Stage(PhysicsStages.Step, 3)]
+system PruneShapes(World world, Physics physics, query (with Part) parts)
+{
+    if (!physics.topologyChanged) return;
+    mut bool parted = false;
+    foreach (var row in parts)
+    {
+        parted = true;
+        break;
+    }
+    int some = parted ? -1 : PruneSome();
+    int count = some < 0 ? physics.colliders.count : some;
+    for (int k = 0; k < count; k++)
+    {
+        int i = some < 0 ? k : FoundRecord(k);
+        long on = physics.colliders[i].body;
+        if (on == 0) continue;
+        Entity owner = physics.colliders[i].owner;
+        int kind = physics.colliders[i].kind & 7;
+        bool present = (kind == 0 && world.Has<Box>(owner)) || (kind == 1 && world.Has<Sphere>(owner)) ||
+            (kind == 2 && world.Has<Capsule>(owner)) || (kind == 3 && world.Has<MeshCollider>(owner)) ||
+            (kind == 4 && world.Has<HullCollider>(owner)) || (kind == 5 && world.Has<HeightFieldCollider>(owner));
+        if (!present || ColliderBody(world, owner) != on) Prune(i);
+    }
+}
+
+// ...and the records it found go, in the order it found them: their shapes off Box3D's world, their slots free
+[Stage(PhysicsStages.Step, 3)]
+[NativeName("b3t_drop_pruned")]
+extern system DropPruned(mut Physics physics);
+
+[Stage(PhysicsStages.Step, 6)]
+[NativeName("b3t_live_box")]
+extern system AttachBoxes(mut Body body, mut Box shape, mut Physics physics, without Part);
+[Stage(PhysicsStages.Step, 9)]
+[NativeName("b3t_live_box_parts")]
+extern system AttachBoxesParts(Part part, mut Box shape, mut Physics physics);
+
+[Stage(PhysicsStages.Step, 7)]
+[NativeName("b3t_live_sphere")]
+extern system AttachSpheres(mut Body body, mut Sphere shape, mut Physics physics, without Part);
+[Stage(PhysicsStages.Step, 10)]
+[NativeName("b3t_live_sphere_parts")]
+extern system AttachSpheresParts(Part part, mut Sphere shape, mut Physics physics);
+
+[Stage(PhysicsStages.Step, 8)]
+[NativeName("b3t_live_capsule")]
+extern system AttachCapsules(mut Body body, mut Capsule shape, mut Physics physics, without Part);
+[Stage(PhysicsStages.Step, 11)]
+[NativeName("b3t_live_capsule_parts")]
+extern system AttachCapsulesParts(Part part, mut Capsule shape, mut Physics physics);
+
+[Stage(PhysicsStages.Step, 12)]
+[NativeName("b3t_live_mesh")]
+extern system AttachMeshes(mut Body body, mut MeshCollider shape, mut Physics physics, without Part);
+[Stage(PhysicsStages.Step, 13)]
+[NativeName("b3t_live_mesh_parts")]
+extern system AttachMeshesParts(Part part, mut MeshCollider shape, mut Physics physics);
+
+[Stage(PhysicsStages.Step, 14)]
+[NativeName("b3t_live_hull")]
+extern system AttachHulls(mut Body body, mut HullCollider shape, mut Physics physics, without Part);
+[Stage(PhysicsStages.Step, 15)]
+[NativeName("b3t_live_hull_parts")]
+extern system AttachHullsParts(Part part, mut HullCollider shape, mut Physics physics);
+
+[Stage(PhysicsStages.Step, 16)]
+[NativeName("b3t_live_height")]
+extern system AttachHeightFields(mut Body body, mut HeightFieldCollider shape, mut Physics physics, without Part);
+[Stage(PhysicsStages.Step, 17)]
+[NativeName("b3t_live_height_parts")]
+extern system AttachHeightFieldsParts(Part part, mut HeightFieldCollider shape, mut Physics physics);
+
+
+[NativeName("b3t_shape_changes")]
+extern int CountShapeChanges();
+[NativeName("b3t_shape_change")]
+extern ShapeChange ReadShapeChange(int index);
+
+[Stage(PhysicsStages.Step, 18)]
+system RegisterShapes(mut Physics physics)
+{
+    for (int i = 0; i < CountShapeChanges(); i++)
+    {
+        var change = ReadShapeChange(i);
+        if (change.before != 0) physics.parts.Remove(change.before);
+        if (change.after != 0 && change.owner != physics.owners[change.body]) physics.parts[change.after] = change.owner;
+        mut var sensors = physics.sensors[change.owner];
+        long sensor = change.sensor ? change.after : 0;
+        if (change.kind == 0) sensors.box = sensor;
+        if (change.kind == 1) sensors.sphere = sensor;
+        if (change.kind == 2) sensors.capsule = sensor;
+        if (change.kind == 4) sensors.hull = sensor;
+        if (sensors.box == 0 && sensors.sphere == 0 && sensors.capsule == 0 && sensors.hull == 0) physics.sensors.Remove(change.owner);
+        else physics.sensors[change.owner] = sensors;
+    }
+}
+
+[Stage(PhysicsStages.Step, 18)]
+system RecordParts(mut Part part, Physics physics)
+{
+    var slots = physics.colliderIndex[this];
+    part.box = slots.box > 0 ? physics.colliders[slots.box - 1].shape : 0;
+    part.sphere = slots.sphere > 0 ? physics.colliders[slots.sphere - 1].shape : 0;
+    part.capsule = slots.capsule > 0 ? physics.colliders[slots.capsule - 1].shape : 0;
+    part.mesh = slots.mesh > 0 ? physics.colliders[slots.mesh - 1].shape : 0;
+    part.hull = slots.hull > 0 ? physics.colliders[slots.hull - 1].shape : 0;
+    part.heightField = slots.heightField > 0 ? physics.colliders[slots.heightField - 1].shape : 0;
+}
+
+[Stage(PhysicsStages.Step, 20)]
+// The step isn't named Step: games name the phase, PhysicsStages.Step.
+system Simulate(Time time, mut Physics physics)
+{
+    long stamp = StepWorld(physics.state, time.dt, physics.substeps, physics.gravity, physics.contactStiffness, physics.contactDamping,
+                           physics.contactSpeed, physics.bounceSpeed, physics.hitSpeed, physics.sleeping);
+    physics.moved = stamp != physics.stamp;
+    if (!physics.moved) return;
+    physics.stamp = stamp;
+}
+
+// Where the step left each body that it moved, into the fields that say so.
+[Stage(PhysicsStages.Step, 21)]
+[NativeName("b3t_leave")]
+extern system Leave(mut Body body, Physics physics, without Far);
+
+// What's far from this client's player, in its predicted ticks under
+// predictionRange, is held where it is for the step (b3World_HoldBodies): a
+// near body meets it as a static one, and Leave writes nothing of it, so its
+// component stays as last confirmed. A server's tick and a confirmed one have
+// nothing Far.
+[Stage(PhysicsStages.Step, 19)]
+[NativeName("b3t_hold_far")]
+extern system HoldFar(Body body, mut Physics physics, with Far);
+
+// Whose a body is: its entity's, or for a copy of another shard's body (in a
+// sharded world), the entity it copies
+Entity BodyOwner(Physics physics, long body)
+{
+    if (physics.owners.TryGet(body, out var owner)) return owner;
+    return physics.copyOf[body];
+}
+
+// The entity a shape is on: a part's, or else its body's own, and none for a
+// shape that's gone.
+Entity PartOf(Map<long, Entity> parts, long shape, Entity owner)
+{
+    if (shape == 0) return default;
+    if (parts.count > 0 && parts.TryGet(shape, out var part)) return part;
+    return owner;
+}
+
+// Whether two bodies push each other: both dynamic. A sharded world keeps the two
+// on one shard while they touch, so each has its weight against the other; a
+// copy of a static or kinematic body pushes as the body itself does
+bool Pushing(World world, Entity a, Entity b)
+{
+    return world.Get<Body>(a).type == BodyType.Dynamic && world.Get<Body>(b).type == BodyType.Dynamic;
+}
+
+[Stage(PhysicsStages.Step, 21)]
+system Report(Physics physics, World world)
+{
+    int count = physics.moved ? CountTouches(physics.stamp) : 0;
+    for (int i = 0; i < count; i++)
+    {
+        Contact contact = ReadTouch(i);
+        Entity a = BodyOwner(physics, contact.a);
+        Entity b = BodyOwner(physics, contact.b);
+        Entity partA = PartOf(physics.parts, contact.shapeA, a);
+        Entity partB = PartOf(physics.parts, contact.shapeB, b);
+        // In a sharded world each side of a border tells its own entities, of a copy too: the copy's own shard tells it
+        if (contact.began)
+        {
+            if (Pushing(world, a, b)) Shards.Together(a, b);
+            if (Shards.Owns(a)) a.Send(Touched { other = b, part = partA, otherPart = partB, sensor = contact.sensor });
+            if (Shards.Owns(b)) b.Send(Touched { other = a, part = partB, otherPart = partA, sensor = contact.sensor });
+        }
+        else
+        {
+            Shards.Apart(a, b); // As many as touched, whatever they are now: one that wasn't is nothing
+            if (Shards.Owns(a)) a.Send(Parted { other = b, part = partA, otherPart = partB, sensor = contact.sensor });
+            if (Shards.Owns(b)) b.Send(Parted { other = a, part = partB, otherPart = partA, sensor = contact.sensor });
+        }
+    }
+    int hits = physics.moved ? CountHits() : 0;
+    for (int i = 0; i < hits; i++)
+    {
+        Strike strike = ReadHit(i);
+        Entity a = BodyOwner(physics, strike.a);
+        Entity b = BodyOwner(physics, strike.b);
+        if (Shards.Owns(a)) a.Send(Hit { other = b, point = strike.point, normal = -strike.normal, speed = strike.speed });
+        if (Shards.Owns(b)) b.Send(Hit { other = a, point = strike.point, normal = strike.normal, speed = strike.speed });
+    }
+}
+
+// An entity that goes takes its body with it, at the next step.
+event(Destroyed) Remove(Body body, mut Physics physics)
+{
+    if (body.id != 0)
+    {
+        // Another entity's body, which this one's Body named (a copy of the owner's): it goes all the same, from
+        // under an owner whose rows say nothing of it, and the bridge is told so (shapes.inc, b3t_orphan)
+        if (physics.owners.TryGet(body.id, out var owner) && owner != this) Orphan(body.id);
+        physics.gone.Add(body.id);
+        physics.owners.Remove(body.id);
+    }
+    if (physics.sensors.count > 0) physics.sensors.Remove(this);
+}
+
+// A part that goes takes its shapes off its body, at the next step: the ones
+// that didn't go with the body already.
+event(Destroyed) RemovePart(Part part, mut Physics physics)
+{
+    if (part.box != 0 && physics.parts.Remove(part.box)) physics.goneShapes.Add(part.box);
+    if (part.sphere != 0 && physics.parts.Remove(part.sphere)) physics.goneShapes.Add(part.sphere);
+    if (part.capsule != 0 && physics.parts.Remove(part.capsule)) physics.goneShapes.Add(part.capsule);
+    if (part.mesh != 0 && physics.parts.Remove(part.mesh)) physics.goneShapes.Add(part.mesh);
+    if (part.hull != 0 && physics.parts.Remove(part.hull)) physics.goneShapes.Add(part.hull);
+    if (part.heightField != 0 && physics.parts.Remove(part.heightField)) physics.goneShapes.Add(part.heightField);
+    if (physics.sensors.count > 0) physics.sensors.Remove(this);
+}
+
+// ---------------------------------------------------------------------------
+// Questions: what's in the world, asked without changing it. Each takes the
+// Physics singleton, and can be asked from a system, a handler or a view.
+//
+// They see the world as the last step left it. What code wrote into a body
+// since isn't there yet, nor a body that was spawned since, and an entity
+// that was destroyed since is found no more.
+
+
+// Immutable geometry records: local shape points and the body's pose.
+struct Collider
+{
+    long body;
+    long shape;
+    Entity entity;
+    Entity part;
+    int snaps;
+    float3 position;
+    quaternion rotation;
+    float3[8] points;
+    int count;
+    float radius;
+    bool sensor;
+    int geometry; // One-based index in the accompanying hull geometry list; -1 for a mesh or a terrain, which Box3D's world answers for
+    long category;
+    long mask;
+}
+
+struct HullGeometry
+{
+    float3[128] points;
+    float4[128] planes;
+    int count;
+    int faces;
+}
+
+struct HistoryFrame
+{
+    int tick;
+    List<Collider> colliders;
+    List<HullGeometry> hulls;
+}
+
+struct SceneBounds { float3 min; float3 max; bool valid; }
+struct SceneNode { float3 min; float3 max; int collider; int next; }
+[NativeName("b3t_collider_bounds")]
+extern SceneBounds ColliderBounds(in Collider collider);
+// A read-only query scene, for the tick that prepared it. Preparing it never moves live bodies. All of it is its own
+// but the triangles of meshes and terrains, which it asks Box3D's world for: kept longer, it still answers, and a mesh
+// that's gone from the world since isn't met.
+struct Query
+{
+    List<Collider> colliders;
+    List<SceneNode> nodes;
+    List<HullGeometry> hulls;
+
+    bool RaycastAll(float3 from, float3 to, out List<RayHit> hits, bool includeSensors = false, QueryFilter filter = default)
+    {
+        return RaycastAll(from, to, out hits, default, includeSensors, filter);
+    }
+
+    bool RaycastAll(float3 from, float3 to, out List<RayHit> hits, Body ignore, bool includeSensors = false, QueryFilter filter = default)
+    {
+        mut List<SceneHit> found = [];
+        foreach (var index in Candidates(SceneBounds { min = Math.Min(from, to), max = Math.Max(from, to), valid = true }))
+        {
+            var collider = colliders[index];
+            if (!filter.Accepts(collider) || (!includeSensors && collider.sensor) || collider.body == ignore.id) continue;
+            AddSceneHit(found, collider, (collider.geometry > 0 ? HullRay(collider, hulls[collider.geometry - 1], from, to) : SceneRay(collider, from, to)));
+        }
+        return FinishSceneHits(found, out hits);
+    }
+
+    bool CastAll(Box shape, float3 from, quaternion rotation, float3 to, out List<RayHit> hits, bool includeSensors = false, QueryFilter filter = default)
+    {
+        return CastAll(shape, from, rotation, to, out hits, default, includeSensors, filter);
+    }
+
+    bool CastAll(Box shape, float3 from, quaternion rotation, float3 to, out List<RayHit> hits, Body ignore, bool includeSensors = false, QueryFilter filter = default)
+    {
+        mut List<SceneHit> found = [];
+        foreach (var index in Candidates(BoxBounds(shape, rotation, from, to)))
+        {
+            var collider = colliders[index];
+            if (!filter.Accepts(collider) || (!includeSensors && collider.sensor) || collider.body == ignore.id) continue;
+            AddSceneHit(found, collider, (collider.geometry > 0 ? HullCastBox(collider, hulls[collider.geometry - 1], shape, from, rotation, to) : SceneCastBox(collider, shape, from, rotation, to)));
+        }
+        return FinishSceneHits(found, out hits);
+    }
+
+    bool CastAll(Sphere shape, float3 from, quaternion rotation, float3 to, out List<RayHit> hits, bool includeSensors = false, QueryFilter filter = default)
+    {
+        return CastAll(shape, from, rotation, to, out hits, default, includeSensors, filter);
+    }
+
+    bool CastAll(Sphere shape, float3 from, quaternion rotation, float3 to, out List<RayHit> hits, Body ignore, bool includeSensors = false, QueryFilter filter = default)
+    {
+        mut List<SceneHit> found = [];
+        foreach (var index in Candidates(SphereBounds(shape, rotation, from, to)))
+        {
+            var collider = colliders[index];
+            if (!filter.Accepts(collider) || (!includeSensors && collider.sensor) || collider.body == ignore.id) continue;
+            AddSceneHit(found, collider, (collider.geometry > 0 ? HullCastSphere(collider, hulls[collider.geometry - 1], shape, from, rotation, to) : SceneCastSphere(collider, shape, from, rotation, to)));
+        }
+        return FinishSceneHits(found, out hits);
+    }
+
+    bool CastAll(Capsule shape, float3 from, quaternion rotation, float3 to, out List<RayHit> hits, bool includeSensors = false, QueryFilter filter = default)
+    {
+        return CastAll(shape, from, rotation, to, out hits, default, includeSensors, filter);
+    }
+
+    bool CastAll(Capsule shape, float3 from, quaternion rotation, float3 to, out List<RayHit> hits, Body ignore, bool includeSensors = false, QueryFilter filter = default)
+    {
+        mut List<SceneHit> found = [];
+        foreach (var index in Candidates(CapsuleBounds(shape, rotation, from, to)))
+        {
+            var collider = colliders[index];
+            if (!filter.Accepts(collider) || (!includeSensors && collider.sensor) || collider.body == ignore.id) continue;
+            AddSceneHit(found, collider, (collider.geometry > 0 ? HullCastCapsule(collider, hulls[collider.geometry - 1], shape, from, rotation, to) : SceneCastCapsule(collider, shape, from, rotation, to)));
+        }
+        return FinishSceneHits(found, out hits);
+    }
+
+    List<int> Candidates(SceneBounds bounds)
+    {
+        mut List<int> found = [];
+        if (!bounds.valid) return found;
+        mut int i = 0;
+        while (i < nodes.count)
+        {
+            var node = nodes[i];
+            if (node.max.x < bounds.min.x || node.min.x > bounds.max.x || node.max.y < bounds.min.y || node.min.y > bounds.max.y || node.max.z < bounds.min.z || node.min.z > bounds.max.z)
+                i = node.next > i && node.next <= nodes.count ? node.next : i + 1;
+            else
+            {
+                if (node.collider >= 0) found.Add(node.collider);
+                i++;
+            }
+        }
+        SortCandidates(found);
+        return found;
+    }
+
+
+    bool Raycast(float3 from, float3 to, out RayHit hit, QueryFilter filter = default)
+    {
+        return Raycast(from, to, out hit, default, false, filter);
+    }
+
+    bool Raycast(float3 from, float3 to, out RayHit hit, Body ignore, QueryFilter filter = default)
+    {
+        return Raycast(from, to, out hit, ignore, false, filter);
+    }
+
+    bool Raycast(float3 from, float3 to, out RayHit hit, Body ignore, bool includeSensors, QueryFilter filter = default)
+    {
+        hit = default;
+        mut bool any = false;
+        mut long nearestShape = 0;
+        foreach (var index in Candidates(SceneBounds { min = Math.Min(from, to), max = Math.Max(from, to), valid = true }))
+        {
+            var collider = colliders[index];
+            if (!filter.Accepts(collider) || (!includeSensors && collider.sensor) || collider.body == ignore.id) continue;
+            var met = (collider.geometry > 0 ? HullRay(collider, hulls[collider.geometry - 1], from, to) : SceneRay(collider, from, to));
+            if (met.body == 0 || (any && (met.fraction > hit.fraction ||
+                (met.fraction == hit.fraction && met.shape >= nearestShape)))) continue;
+            hit = RayHit { entity = collider.entity, part = collider.part, point = met.point,
+                           normal = met.normal, fraction = met.fraction };
+            nearestShape = met.shape;
+            any = true;
+        }
+        return any;
+    }
+
+    bool Cast(Box shape, float3 from, quaternion rotation, float3 to, out RayHit hit, QueryFilter filter = default)
+    {
+        return Cast(shape, from, rotation, to, out hit, default, false, true, filter);
+    }
+
+    bool Cast(Box shape, float3 from, quaternion rotation, float3 to, out RayHit hit, Body ignore, QueryFilter filter = default)
+    {
+        return Cast(shape, from, rotation, to, out hit, ignore, false, true, filter);
+    }
+
+    bool Cast(Box shape, float3 from, quaternion rotation, float3 to, out RayHit hit, Body ignore, bool includeSensors, bool includeStart, QueryFilter filter = default)
+    {
+        hit = default;
+        mut bool any = false;
+        mut long nearestShape = 0;
+        foreach (var index in Candidates(BoxBounds(shape, rotation, from, to)))
+        {
+            var collider = colliders[index];
+            if (!filter.Accepts(collider) || (!includeSensors && collider.sensor) || collider.body == ignore.id) continue;
+            var met = (collider.geometry > 0 ? HullCastBox(collider, hulls[collider.geometry - 1], shape, from, rotation, to) : SceneCastBox(collider, shape, from, rotation, to));
+            if (met.body == 0 || (!includeStart && met.fraction == 0) || (any && (met.fraction > hit.fraction ||
+                (met.fraction == hit.fraction && met.shape >= nearestShape)))) continue;
+            hit = RayHit { entity = collider.entity, part = collider.part, point = met.point,
+                           normal = met.normal, fraction = met.fraction };
+            nearestShape = met.shape;
+            any = true;
+        }
+        return any;
+    }
+
+    bool Overlap(Box shape, float3 at, quaternion rotation, out List<Entity> found, QueryFilter filter = default)
+    {
+        return Overlap(shape, at, rotation, out found, false, filter);
+    }
+
+    bool Overlap(Box shape, float3 at, quaternion rotation, out List<Entity> found, bool includeSensors, QueryFilter filter = default)
+    {
+        found = [];
+        foreach (var index in Candidates(BoxBounds(shape, rotation, at, at)))
+        {
+            var collider = colliders[index];
+            if (!filter.Accepts(collider) || (!includeSensors && collider.sensor) || found.Contains(collider.entity)) continue;
+            if ((collider.geometry > 0 ? HullOverlapBox(collider, hulls[collider.geometry - 1], shape, at, rotation) : SceneOverlapBox(collider, shape, at, rotation))) found.Add(collider.entity);
+        }
+        return found.count > 0;
+    }
+
+    // ...the entities of the shapes met: a part's for a part's shape, as Physics.OverlapParts gives
+    bool OverlapParts(Box shape, float3 at, quaternion rotation, out List<Entity> found, bool includeSensors, QueryFilter filter = default)
+    {
+        found = [];
+        foreach (var index in Candidates(BoxBounds(shape, rotation, at, at)))
+        {
+            var collider = colliders[index];
+            if (!filter.Accepts(collider) || (!includeSensors && collider.sensor) || found.Contains(collider.part)) continue;
+            if ((collider.geometry > 0 ? HullOverlapBox(collider, hulls[collider.geometry - 1], shape, at, rotation) : SceneOverlapBox(collider, shape, at, rotation))) found.Add(collider.part);
+        }
+        return found.count > 0;
+    }
+
+    bool Cast(Sphere shape, float3 from, quaternion rotation, float3 to, out RayHit hit, QueryFilter filter = default)
+    {
+        return Cast(shape, from, rotation, to, out hit, default, false, true, filter);
+    }
+
+    bool Cast(Sphere shape, float3 from, quaternion rotation, float3 to, out RayHit hit, Body ignore, QueryFilter filter = default)
+    {
+        return Cast(shape, from, rotation, to, out hit, ignore, false, true, filter);
+    }
+
+    bool Cast(Sphere shape, float3 from, quaternion rotation, float3 to, out RayHit hit, Body ignore, bool includeSensors, bool includeStart, QueryFilter filter = default)
+    {
+        hit = default;
+        mut bool any = false;
+        mut long nearestShape = 0;
+        foreach (var index in Candidates(SphereBounds(shape, rotation, from, to)))
+        {
+            var collider = colliders[index];
+            if (!filter.Accepts(collider) || (!includeSensors && collider.sensor) || collider.body == ignore.id) continue;
+            var met = (collider.geometry > 0 ? HullCastSphere(collider, hulls[collider.geometry - 1], shape, from, rotation, to) : SceneCastSphere(collider, shape, from, rotation, to));
+            if (met.body == 0 || (!includeStart && met.fraction == 0) || (any && (met.fraction > hit.fraction ||
+                (met.fraction == hit.fraction && met.shape >= nearestShape)))) continue;
+            hit = RayHit { entity = collider.entity, part = collider.part, point = met.point,
+                           normal = met.normal, fraction = met.fraction };
+            nearestShape = met.shape;
+            any = true;
+        }
+        return any;
+    }
+
+    bool Overlap(Sphere shape, float3 at, quaternion rotation, out List<Entity> found, QueryFilter filter = default)
+    {
+        return Overlap(shape, at, rotation, out found, false, filter);
+    }
+
+    bool Overlap(Sphere shape, float3 at, quaternion rotation, out List<Entity> found, bool includeSensors, QueryFilter filter = default)
+    {
+        found = [];
+        foreach (var index in Candidates(SphereBounds(shape, rotation, at, at)))
+        {
+            var collider = colliders[index];
+            if (!filter.Accepts(collider) || (!includeSensors && collider.sensor) || found.Contains(collider.entity)) continue;
+            if ((collider.geometry > 0 ? HullOverlapSphere(collider, hulls[collider.geometry - 1], shape, at, rotation) : SceneOverlapSphere(collider, shape, at, rotation))) found.Add(collider.entity);
+        }
+        return found.count > 0;
+    }
+
+    // ...the entities of the shapes met: a part's for a part's shape, as Physics.OverlapParts gives
+    bool OverlapParts(Sphere shape, float3 at, quaternion rotation, out List<Entity> found, bool includeSensors, QueryFilter filter = default)
+    {
+        found = [];
+        foreach (var index in Candidates(SphereBounds(shape, rotation, at, at)))
+        {
+            var collider = colliders[index];
+            if (!filter.Accepts(collider) || (!includeSensors && collider.sensor) || found.Contains(collider.part)) continue;
+            if ((collider.geometry > 0 ? HullOverlapSphere(collider, hulls[collider.geometry - 1], shape, at, rotation) : SceneOverlapSphere(collider, shape, at, rotation))) found.Add(collider.part);
+        }
+        return found.count > 0;
+    }
+
+    bool Cast(Capsule shape, float3 from, quaternion rotation, float3 to, out RayHit hit, QueryFilter filter = default)
+    {
+        return Cast(shape, from, rotation, to, out hit, default, false, true, filter);
+    }
+
+    bool Cast(Capsule shape, float3 from, quaternion rotation, float3 to, out RayHit hit, Body ignore, QueryFilter filter = default)
+    {
+        return Cast(shape, from, rotation, to, out hit, ignore, false, true, filter);
+    }
+
+    bool Cast(Capsule shape, float3 from, quaternion rotation, float3 to, out RayHit hit, Body ignore, bool includeSensors, bool includeStart, QueryFilter filter = default)
+    {
+        hit = default;
+        mut bool any = false;
+        mut long nearestShape = 0;
+        foreach (var index in Candidates(CapsuleBounds(shape, rotation, from, to)))
+        {
+            var collider = colliders[index];
+            if (!filter.Accepts(collider) || (!includeSensors && collider.sensor) || collider.body == ignore.id) continue;
+            var met = (collider.geometry > 0 ? HullCastCapsule(collider, hulls[collider.geometry - 1], shape, from, rotation, to) : SceneCastCapsule(collider, shape, from, rotation, to));
+            if (met.body == 0 || (!includeStart && met.fraction == 0) || (any && (met.fraction > hit.fraction ||
+                (met.fraction == hit.fraction && met.shape >= nearestShape)))) continue;
+            hit = RayHit { entity = collider.entity, part = collider.part, point = met.point,
+                           normal = met.normal, fraction = met.fraction };
+            nearestShape = met.shape;
+            any = true;
+        }
+        return any;
+    }
+
+    bool Overlap(Capsule shape, float3 at, quaternion rotation, out List<Entity> found, QueryFilter filter = default)
+    {
+        return Overlap(shape, at, rotation, out found, false, filter);
+    }
+
+    bool Overlap(Capsule shape, float3 at, quaternion rotation, out List<Entity> found, bool includeSensors, QueryFilter filter = default)
+    {
+        found = [];
+        foreach (var index in Candidates(CapsuleBounds(shape, rotation, at, at)))
+        {
+            var collider = colliders[index];
+            if (!filter.Accepts(collider) || (!includeSensors && collider.sensor) || found.Contains(collider.entity)) continue;
+            if ((collider.geometry > 0 ? HullOverlapCapsule(collider, hulls[collider.geometry - 1], shape, at, rotation) : SceneOverlapCapsule(collider, shape, at, rotation))) found.Add(collider.entity);
+        }
+        return found.count > 0;
+    }
+
+    // ...the entities of the shapes met: a part's for a part's shape, as Physics.OverlapParts gives
+    bool OverlapParts(Capsule shape, float3 at, quaternion rotation, out List<Entity> found, bool includeSensors, QueryFilter filter = default)
+    {
+        found = [];
+        foreach (var index in Candidates(CapsuleBounds(shape, rotation, at, at)))
+        {
+            var collider = colliders[index];
+            if (!filter.Accepts(collider) || (!includeSensors && collider.sensor) || found.Contains(collider.part)) continue;
+            if ((collider.geometry > 0 ? HullOverlapCapsule(collider, hulls[collider.geometry - 1], shape, at, rotation) : SceneOverlapCapsule(collider, shape, at, rotation))) found.Add(collider.part);
+        }
+        return found.count > 0;
+    }
+
+    bool Inside(Entity sensor, out List<Entity> found)
+    {
+        found = [];
+        mut List<int> visitors = [];
+        foreach (var volume in colliders)
+        {
+            if (!volume.sensor || volume.part != sensor) continue;
+            foreach (var index in Candidates(ColliderBounds(volume)))
+            {
+                var collider = colliders[index];
+                if (collider.sensor || collider.body == volume.body || visitors.Contains(index)) continue;
+                if ((volume.geometry > 0 || collider.geometry > 0 ? HullTouch(volume, hulls[volume.geometry - 1], collider, hulls[collider.geometry - 1]) : SceneTouch(volume, collider))) visitors.Add(index);
+            }
+        }
+        SortCandidates(visitors);
+        foreach (var index in visitors)
+        {
+            var entity = colliders[index].entity;
+            if (!found.Contains(entity)) found.Add(entity);
+        }
+        return found.count > 0;
+    }
+}
+
+
+// Temporary query results retain the collider key while sorting. Adjacent
+// candidates of a mesh share that key, so only its nearest triangle is kept.
+struct SceneHit { long shape; RayHit hit; }
+void AddSceneHit(mut List<SceneHit> found, Collider collider, Found met)
+{
+    if (met.body == 0) return;
+    var value = SceneHit { shape = met.shape, hit = RayHit { entity = collider.entity, part = collider.part,
+        point = met.point, normal = met.normal, fraction = met.fraction } };
+    var last = found.count - 1;
+    if (last >= 0 && found[last].shape == met.shape)
+    {
+        if (met.fraction < found[last].hit.fraction) found[last] = value;
+    }
+    else found.Add(value);
+}
+
+bool FinishSceneHits(mut List<SceneHit> found, out List<RayHit> hits)
+{
+    found.Sort(a, b) { return a.hit.fraction < b.hit.fraction || (a.hit.fraction == b.hit.fraction &&
+        a.shape < b.shape); }
+    hits = [];
+    foreach (var value in found) hits.Add(value.hit);
+    return hits.count > 0;
+}
+
+struct SceneLeaf { SceneBounds bounds; int collider; float key; }
+struct SceneBranch { int first; int count; }
+void BuildScene(List<Collider> colliders, out List<SceneNode> nodes)
+{
+    nodes = [];
+    mut List<SceneLeaf> leaves = [];
+    for (int i = 0; i < colliders.count; i++)
+    {
+        var bounds = ColliderBounds(colliders[i]);
+        if (bounds.valid) leaves.Add(SceneLeaf { bounds = bounds, collider = i });
+    }
+    if (leaves.count == 0) return;
+    mut var low = leaves[0].bounds.min;
+    mut var high = leaves[0].bounds.max;
+    foreach (var leaf in leaves)
+    {
+        low = Math.Min(low, leaf.bounds.min);
+        high = Math.Max(high, leaf.bounds.max);
+    }
+    mut int axis = 0;
+    mut float extent = high.x - low.x;
+    if (high.y - low.y > extent) { axis = 1; extent = high.y - low.y; }
+    if (high.z - low.z > extent) { axis = 2; extent = high.z - low.z; }
+    for (int i = 0; i < leaves.count; i++)
+    {
+        mut var leaf = leaves[i];
+        leaf.key = 0.5 * leaf.bounds.min.x + 0.5 * leaf.bounds.max.x;
+        if (axis == 1) leaf.key = 0.5 * leaf.bounds.min.y + 0.5 * leaf.bounds.max.y;
+        if (axis == 2) leaf.key = 0.5 * leaf.bounds.min.z + 0.5 * leaf.bounds.max.z;
+        leaves[i] = leaf;
+    }
+    leaves.Sort(a, b) { return a.key < b.key || (a.key == b.key && a.collider < b.collider); }
+    mut List<SceneBranch> branches = [SceneBranch { first = 0, count = leaves.count }];
+    while (branches.count > 0)
+    {
+        var branch = branches[branches.count - 1];
+        branches.RemoveAt(branches.count - 1);
+        int first = branch.first;
+        int count = branch.count;
+        mut var node = SceneNode { min = leaves[first].bounds.min, max = leaves[first].bounds.max,
+            collider = -1, next = nodes.count + count * 2 - 1 };
+        for (int i = first + 1; i < first + count; i++)
+        {
+            node.min = Math.Min(node.min, leaves[i].bounds.min);
+            node.max = Math.Max(node.max, leaves[i].bounds.max);
+        }
+        if (count == 1) node.collider = leaves[first].collider;
+        else
+        {
+            int middle = count / 2;
+            branches.Add(SceneBranch { first = first + middle, count = count - middle });
+            branches.Add(SceneBranch { first = first, count = middle });
+        }
+        nodes.Add(node);
+    }
+}
+
+
+void SortCandidates(mut List<int> candidates)
+{
+    candidates.Sort(a, b) { return a < b; }
+}
+
+[NativeName("b3t_box_bounds")]
+extern SceneBounds BoxBounds(in Box shape, quaternion rotation, float3 from, float3 to);
+
+[NativeName("b3t_sphere_bounds")]
+extern SceneBounds SphereBounds(in Sphere shape, quaternion rotation, float3 from, float3 to);
+
+[NativeName("b3t_capsule_bounds")]
+extern SceneBounds CapsuleBounds(in Capsule shape, quaternion rotation, float3 from, float3 to);
+
+[NativeName("b3t_read_colliders")]
+extern void ReadColliders(long body, out List<Collider> colliders, out List<HullGeometry> hulls);
+[NativeName("b3t_blend_collider")]
+extern Collider BlendCollider(in Collider before, in Collider current, float alpha);
+[NativeName("b3t_scene_ray")]
+extern Found SceneRay(in Collider collider, float3 from, float3 to);
+[NativeName("b3t_scene_touch")]
+extern bool SceneTouch(in Collider a, in Collider b);
+[NativeName("b3t_scene_cast_box")]
+extern Found SceneCastBox(in Collider collider, in Box shape, float3 from, quaternion rotation, float3 to);
+[NativeName("b3t_scene_overlap_box")]
+extern bool SceneOverlapBox(in Collider collider, in Box shape, float3 at, quaternion rotation);
+[NativeName("b3t_scene_cast_sphere")]
+extern Found SceneCastSphere(in Collider collider, in Sphere shape, float3 from, quaternion rotation, float3 to);
+[NativeName("b3t_scene_overlap_sphere")]
+extern bool SceneOverlapSphere(in Collider collider, in Sphere shape, float3 at, quaternion rotation);
+[NativeName("b3t_scene_cast_capsule")]
+extern Found SceneCastCapsule(in Collider collider, in Capsule shape, float3 from, quaternion rotation, float3 to);
+[NativeName("b3t_scene_overlap_capsule")]
+extern bool SceneOverlapCapsule(in Collider collider, in Capsule shape, float3 at, quaternion rotation);
+
+[Stage(PhysicsStages.Step, 22)]
+system BeginHistory(Time time, mut Physics physics)
+{
+    if (!(time.maxRewind > 0))
+    {
+        if (physics.historyLimit > 0)
+        {
+            physics.historyLimit = 0;
+            physics.historyDt = 0;
+            physics.historyTick = 0;
+            physics.selected.Clear();
+            physics.pending = [];
+    physics.pendingHulls = [];
+            physics.pendingHulls = [];
+            physics.history = [];
+        }
+        return;
+    }
+    physics.historyTick = time.tick + 1;
+    physics.historyDt = time.dt;
+    physics.historyLimit = time.maxRewind;
+    physics.selected.Clear();
+    physics.pending = [];
+    physics.pendingHulls = [];
+    // Keep the extra lower endpoint required by fractional timestamps.
+    while (physics.history.count > 1 &&
+           float(long(physics.historyTick) - long(physics.history[1].tick)) * time.dt > time.maxRewind)
+        physics.history.RemoveAt(0);
+}
+
+[Stage(PhysicsStages.Step, 23)]
+[NativeName("b3t_capture_history")]
+extern system CaptureHistory(Body body, mut Physics physics);
+
+[Stage(PhysicsStages.Step, 24)]
+system EndHistory(mut Physics physics)
+{
+    if (!(physics.historyLimit > 0)) return;
+    for (int i = 0; i < physics.pending.count; i++)
+    {
+        mut var collider = physics.pending[i];
+        collider.part = PartOf(physics.parts, collider.shape, collider.entity);
+        physics.pending[i] = collider;
+        physics.selected[collider.body] = true;
+    }
+    physics.history.Add(HistoryFrame { tick = physics.historyTick, colliders = physics.pending, hulls = physics.pendingHulls });
+}
+
+[Stage(PhysicsStages.Step, 25)]
+[NativeName("b3t_seal_history")]
+extern system SealHistory(mut Physics physics);
+
+void SortScene(mut List<Collider> scene)
+{
+    scene.Sort(a, b) { return a.body < b.body || (a.body == b.body && a.shape < b.shape); }
+}
+
+// ---------------------------------------------------------------------------
+// Joints are entities with Joint and exactly one type's settings component.
+// Anchors and rotations are local to the corresponding body's origin.
+[Before(PhysicsStages.Step)]
+component Joint
+{
+    [Together] Entity a; // The bodies it joins, which in a sharded world are kept on one shard with it
+    [Together] Entity b;
+    float3 anchorA;
+    float3 anchorB;
+    quaternion rotationA = quaternion.identity;
+    quaternion rotationB = quaternion.identity;
+    float constraintHertz = 60;
+    float constraintDampingRatio = 2;
+    bool enabled = true;
+    bool collideConnected;
+    [Native] long id; // The package's own native handle, zero before attachment
+    float3 force; // Read back after the step, in newtons
+    float3 torque; // Read back after the step, in newton meters
+}
+
+[Before(PhysicsStages.Step)]
+component DistanceJoint
+{
+    float length = 1;
+    float lowerSpringForce = -1e12;
+    float upperSpringForce = 1e12;
+    float hertz = 0;
+    float dampingRatio = 0;
+    float minLength = 0;
+    float maxLength = 1e6;
+    float maxMotorForce = 0;
+    float motorSpeed = 0;
+    bool enableSpring = false;
+    bool enableLimit = false;
+    bool enableMotor = false;
+}
+
+[Before(PhysicsStages.Step)]
+component MotorJoint
+{
+    float3 linearVelocity = float3(0);
+    float3 angularVelocity = float3(0);
+    float maxVelocityForce = 0;
+    float maxVelocityTorque = 0;
+    float linearHertz = 0;
+    float linearDampingRatio = 0;
+    float maxSpringForce = 0;
+    float angularHertz = 0;
+    float angularDampingRatio = 0;
+    float maxSpringTorque = 0;
+}
+
+[Before(PhysicsStages.Step)]
+component FilterJoint
+{
+    bool enabled = true;
+}
+
+[Before(PhysicsStages.Step)]
+component ParallelJoint
+{
+    float hertz = 1;
+    float dampingRatio = 1;
+    float maxTorque = 1e12;
+}
+
+[Before(PhysicsStages.Step)]
+component PrismaticJoint
+{
+    float hertz = 0;
+    float dampingRatio = 0;
+    float targetTranslation = 0;
+    float lowerTranslation = 0;
+    float upperTranslation = 0;
+    float maxMotorForce = 0;
+    float motorSpeed = 0;
+    bool enableSpring = false;
+    bool enableLimit = false;
+    bool enableMotor = false;
+}
+
+[Before(PhysicsStages.Step)]
+component RevoluteJoint
+{
+    float targetAngle = 0;
+    float hertz = 0;
+    float dampingRatio = 0;
+    float lowerAngle = 0;
+    float upperAngle = 0;
+    float maxMotorTorque = 0;
+    float motorSpeed = 0;
+    bool enableSpring = false;
+    bool enableLimit = false;
+    bool enableMotor = false;
+}
+
+[Before(PhysicsStages.Step)]
+component SphericalJoint
+{
+    float hertz = 0;
+    float dampingRatio = 0;
+    quaternion targetRotation = quaternion.identity;
+    float coneAngle = 0;
+    float lowerTwistAngle = 0;
+    float upperTwistAngle = 0;
+    float maxMotorTorque = 0;
+    float3 motorVelocity = float3(0);
+    bool enableSpring = false;
+    bool enableConeLimit = false;
+    bool enableTwistLimit = false;
+    bool enableMotor = false;
+}
+
+[Before(PhysicsStages.Step)]
+component WeldJoint
+{
+    float linearHertz = 0;
+    float angularHertz = 0;
+    float linearDampingRatio = 0;
+    float angularDampingRatio = 0;
+}
+
+// A drive, beside a PrismaticJoint, a RevoluteJoint, a SphericalJoint or a DistanceJoint and in place of its spring, as
+// PhysX's joints, Godot's and Unreal's constraints have them: it pulls to the joint's target (targetTranslation,
+// targetAngle, targetRotation, length) by `stiffness` times how far that is, and to its speed by `damping` times how far
+// that is, with `maxForce` at the most.
+[Before(PhysicsStages.Step)]
+component JointDrive
+{
+    float stiffness = 0; // Newtons a meter, or newton meters a radian; a ball's swing
+    float damping = 0; // Newton seconds a meter, or newton meter seconds a radian
+    float maxForce = 1e12;
+    float twistStiffness = 0; // A ball's twist
+    float twistDamping = 0;
+    float twistMaxForce = 1e12;
+    float speed = 0; // A slider's and a distance's meters a second, a hinge's radians; a ball's of its twist, about b's own axis
+    float3 velocity = float3(0); // A ball's radians a second beside that, in a's joint frame
+    bool acceleration = false; // Each of the numbers is for a kilogram (or kilogram square meter) of what it moves
+    bool forceLimit = false; // ...but maxForce and twistMaxForce, which are of force even so
+}
+
+[Before(PhysicsStages.Step)]
+component WheelJoint
+{
+    float suspensionHertz = 1;
+    float suspensionDampingRatio = 0.7;
+    float lowerSuspensionLimit = 0;
+    float upperSuspensionLimit = 0;
+    float maxSpinTorque = 0;
+    float spinSpeed = 0;
+    float steeringHertz = 1;
+    float steeringDampingRatio = 0.7;
+    float targetSteeringAngle = 0;
+    float maxSteeringTorque = 0;
+    float lowerSteeringLimit = 0;
+    float upperSteeringLimit = 0;
+    bool enableSuspensionSpring = true;
+    bool enableSuspensionLimit = false;
+    bool enableSpinMotor = false;
+    bool enableSteering = false;
+    bool enableSteeringLimit = false;
+}
+
+[NativeName("b3t_sync_distance_joint")]
+extern bool SyncDistanceJoint(mut Joint joint, long a, long b, in DistanceJoint settings, mut Resident state);
+
+[NativeName("b3t_sync_motor_joint")]
+extern bool SyncMotorJoint(mut Joint joint, long a, long b, in MotorJoint settings, mut Resident state);
+
+[NativeName("b3t_sync_filter_joint")]
+extern bool SyncFilterJoint(mut Joint joint, long a, long b, in FilterJoint settings, mut Resident state);
+
+[NativeName("b3t_sync_parallel_joint")]
+extern bool SyncParallelJoint(mut Joint joint, long a, long b, in ParallelJoint settings, mut Resident state);
+
+[NativeName("b3t_sync_prismatic_joint")]
+extern bool SyncPrismaticJoint(mut Joint joint, long a, long b, in PrismaticJoint settings, mut Resident state);
+
+[NativeName("b3t_sync_revolute_joint")]
+extern bool SyncRevoluteJoint(mut Joint joint, long a, long b, in RevoluteJoint settings, mut Resident state);
+
+[NativeName("b3t_sync_spherical_joint")]
+extern bool SyncSphericalJoint(mut Joint joint, long a, long b, in SphericalJoint settings, mut Resident state);
+
+// Says why a joint with no kind, or two, or an end with no Body, holds nothing (joints.inc)
+[NativeName("b3t_say_joint")]
+extern void SayJoint(in Joint joint, int kinds, bool hasA, bool hasB);
+
+[NativeName("b3t_sync_weld_joint")]
+extern bool SyncWeldJoint(mut Joint joint, long a, long b, in WeldJoint settings, mut Resident state);
+
+[NativeName("b3t_sync_wheel_joint")]
+extern bool SyncWheelJoint(mut Joint joint, long a, long b, in WheelJoint settings, mut Resident state);
+
+[NativeName("b3t_sync_joint_drive")]
+extern bool SyncJointDrive(in Joint joint, bool driven, in JointDrive drive, mut Resident state);
+
+[NativeName("b3t_drop_joint")]
+extern void DropJoint(long id, mut Resident state);
+[NativeName("b3t_read_joint")]
+extern void ReadJoint(mut Joint joint);
+
+// Removes orphaned handles too, including removal of the Joint component.
+[Stage(PhysicsStages.Step, 2)]
+system RemoveJoints(World world, mut Physics physics)
+{
+    foreach (var entry in physics.joints)
+    {
+        if (!world.TryGet<Joint>(entry.value, out var joint) || joint.id != entry.key)
+        {
+            DropJoint(entry.key, physics.state);
+            physics.joints.Remove(entry.key);
+        }
+    }
+}
+
+[Stage(PhysicsStages.Step, 19)]
+system SynchronizeJoints(mut Joint joint, World world, mut Physics physics)
+{
+    long old = joint.id;
+    mut int count = 0;
+    if (world.Has<DistanceJoint>(this)) count += 1;
+    if (world.Has<MotorJoint>(this)) count += 1;
+    if (world.Has<FilterJoint>(this)) count += 1;
+    if (world.Has<ParallelJoint>(this)) count += 1;
+    if (world.Has<PrismaticJoint>(this)) count += 1;
+    if (world.Has<RevoluteJoint>(this)) count += 1;
+    if (world.Has<SphericalJoint>(this)) count += 1;
+    if (world.Has<WeldJoint>(this)) count += 1;
+    if (world.Has<WheelJoint>(this)) count += 1;
+    // In a sharded world, a joint whose bodies aren't both this shard's holds nothing until they are
+    if (!Shards.Owns(joint.a) || !Shards.Owns(joint.b))
+    {
+        if (joint.id != 0)
+        {
+            DropJoint(joint.id, physics.state);
+            physics.joints.Remove(joint.id);
+            joint.id = 0;
+        }
+        return;
+    }
+    if (count != 1 || !world.Has<Body>(joint.a) || !world.Has<Body>(joint.b))
+    {
+        if (old == 0 || count != 1) SayJoint(joint, count, world.Has<Body>(joint.a), world.Has<Body>(joint.b));
+        DropJoint(joint.id, physics.state);
+        physics.joints.Remove(old);
+        this.Destroy();
+        return;
+    }
+    long a = world.Get<Body>(joint.a).id;
+    long b = world.Get<Body>(joint.b).id;
+    mut bool valid = false;
+    if (world.TryGet<DistanceJoint>(this, out var distance)) valid = SyncDistanceJoint(joint, a, b, distance, physics.state);
+    else if (world.TryGet<MotorJoint>(this, out var motor)) valid = SyncMotorJoint(joint, a, b, motor, physics.state);
+    else if (world.TryGet<FilterJoint>(this, out var filter)) valid = SyncFilterJoint(joint, a, b, filter, physics.state);
+    else if (world.TryGet<ParallelJoint>(this, out var parallelSettings)) valid = SyncParallelJoint(joint, a, b, parallelSettings, physics.state);
+    else if (world.TryGet<PrismaticJoint>(this, out var prismatic)) valid = SyncPrismaticJoint(joint, a, b, prismatic, physics.state);
+    else if (world.TryGet<RevoluteJoint>(this, out var revolute)) valid = SyncRevoluteJoint(joint, a, b, revolute, physics.state);
+    else if (world.TryGet<SphericalJoint>(this, out var spherical)) valid = SyncSphericalJoint(joint, a, b, spherical, physics.state);
+    else if (world.TryGet<WeldJoint>(this, out var weld)) valid = SyncWeldJoint(joint, a, b, weld, physics.state);
+    else if (world.TryGet<WheelJoint>(this, out var wheel)) valid = SyncWheelJoint(joint, a, b, wheel, physics.state);
+    bool driven = world.TryGet<JointDrive>(this, out var drive);
+    if (valid) valid = SyncJointDrive(joint, driven, drive, physics.state);
+    if (old != joint.id)
+    {
+        physics.joints.Remove(old);
+        if (joint.id != 0) physics.joints[joint.id] = this;
+    }
+    if (!valid) this.Destroy();
+}
+
+[Stage(PhysicsStages.Step, 21)]
+system ReadJoints(mut Joint joint, Physics physics)
+{
+    if (physics.moved) ReadJoint(joint);
+}
+
+// A joint measured as PhysX measures one, over the whole step, and broken as Unity breaks one: Unity's
+// currentForce, currentTorque, breakForce and breakTorque. `force`
+// and `torque` are the mean, over the last step's substeps, of what the joint held `b` by after each (the torque
+// about its anchor): the force the joint gave over the step, as a body stopped in one step from 1 m/s by a
+// joint holding its kilogram reads 59.81 newtons, where Joint.force, the last substep's, reads 9.81. A step in
+// which the joint isn't solved (its bodies asleep) leaves them as they were. Once its force is longer than
+// `breakForce` newtons, or its torque than `breakTorque` newton meters, its bodies are sent JointBroke and the joint's
+// entity is destroyed: the step it broke in held, as PhysX's does, and the next holds nothing. Not in the first
+// SETTLE_STEPS steps of the joint the world made for it, while Box3D's joint settles: a hinge holding 9.81 newton
+// meters reads 7.0, 13.2, 9.4 over its first steps and is within 1% from its sixth. A limit that isn't a number
+// never breaks the joint; one below zero breaks it as soon as it's tested.
+component Measured
+{
+    float breakForce = 3.4028235e38;
+    float breakTorque = 3.4028235e38;
+    float3 force;
+    float3 torque;
+    long joint; // The world's joint those were measured of (Joint.id), whose steps `steps` counts
+    int steps;  // ...up to SETTLE_STEPS + 1
+    bool own;   // `b`'s own joint, as Unity has one on the object it holds: `b` alone is sent JointBroke
+}
+
+// The steps a joint the world made is measured in before it can break (Measured)
+const int SETTLE_STEPS = 5;
+
+// A joint broke (Measured): sent to both bodies it held, `b` and then `a`, in the tick it broke, while the joint's
+// entity is still there; to `b` alone for one that's `own`. `other` is the body it was joined to (for a joint the
+// Unity bake makes to the world, the static body of the joint's own entity), and `force` and `torque` are what it was
+// held by over the step it broke in: for `b` as Measured has them, in world space, newtons, and newton meters about
+// its anchor, and for `a` those turned round. Unity hands OnJointBreak the force's length, whichever of its limits the
+// joint passed.
+[FixedStep]
+event JointBroke
+{
+    Entity joint;
+    Entity other;
+    float3 force;
+    float3 torque;
+}
+
+// What the step measured of a joint (b3t_read_measure)
+struct JointMeasure { float3 force; float3 torque; bool solved; }
+
+[NativeName("b3t_measure_joint")]
+extern void MeasureJoint(long id, mut Resident state);
+[NativeName("b3t_read_measure")]
+extern JointMeasure ReadMeasure(long id);
+
+// Before the step, the joints it measures: only those with a Measured, so a game with none runs it over nothing
+// and its step is handed nothing to measure. Its C changes no world, only what the step is asked for, which
+// Simulate's C takes
+[Stage(PhysicsStages.Step, 19)]
+system MeasureJoints(Joint joint, mut Physics physics, with Measured)
+{
+    if (joint.id != 0) MeasureJoint(joint.id, physics.state);
+}
+
+// After the step, what it measured, and the joints that broke. Its C reads what the step left and changes nothing
+[Stage(PhysicsStages.Step, 21)]
+system BreakJoints(Joint joint, mut Measured measured, Physics physics)
+{
+    if (!physics.moved || joint.id == 0) return;
+    if (joint.id != measured.joint)
+    {
+        measured.joint = joint.id;
+        measured.steps = 0;
+    }
+    var measure = ReadMeasure(joint.id);
+    if (!measure.solved) return;
+    measured.force = measure.force;
+    measured.torque = measure.torque;
+    if (measured.steps <= SETTLE_STEPS) measured.steps += 1;
+    if (measured.steps <= SETTLE_STEPS) return;
+    if (Math.Length(measure.force) > measured.breakForce || Math.Length(measure.torque) > measured.breakTorque)
+    {
+        if (Shards.Owns(joint.b)) joint.b.Send(JointBroke { joint = this, other = joint.a, force = measure.force, torque = measure.torque });
+        if (!measured.own && Shards.Owns(joint.a))
+            joint.a.Send(JointBroke { joint = this, other = joint.b, force = -measure.force, torque = -measure.torque });
+        this.Destroy();
+    }
+}
+
+// The bodies of entities that are off taken out of the world (Off, off.inc): each is seen every tick, which keeps
+// ConfigureBodies and DefaultBodySettings from putting it back, and is taken out once. Before them, at their stage.
+[NativeName("b3t_still_in")]
+extern bool StillIn(long body);
+[NativeName("b3t_take_out")]
+extern void TakeOut(long body, mut Resident state);
+
+[Stage(PhysicsStages.Step, 19)]
+system TurnOff(Body body, mut Physics physics, with Off)
+{
+    if (body.id != 0 && StillIn(body.id)) TakeOut(body.id, physics.state);
+}
+
+[Stage(PhysicsStages.Step, 19)]
+[NativeName("b3t_body_settings")]
+extern system ConfigureBodies(mut Body body, mut BodySettings settings, mut Physics physics);
+
+// A record whose entity's filter was taken away, found by FilterColliders, which ClearFilters gives `filter`
+[NativeName("b3t_unfilter")]
+extern void Unfilter(int index, in CollisionFilter filter);
+// Finds them, and ClearFilters clears them: clearing a record's flag writes Physics's list, which the schedule
+// knows of a system that takes Physics `mut` in C, as PruneShapes and DropPruned
+[Stage(PhysicsStages.Step, 18)]
+system FilterColliders(World world, Physics physics)
+{
+    if (!physics.topologyChanged) return;
+    // The records a filter was applied to, as the bridge reads them out of the list (changed.inc)
+    int some = FilteredSome();
+    int count = some < 0 ? physics.colliders.count : some;
+    for (int k = 0; k < count; k++)
+    {
+        int i = some < 0 ? k : FoundRecord(k);
+        if ((physics.colliders[i].kind & 64) == 0) continue;
+        if (!world.Has<CollisionFilter>(physics.colliders[i].owner)) Unfilter(i, default);
+    }
+}
+
+// ...and their shapes get the filter a shape with none has, in the order FilterColliders found them
+[Stage(PhysicsStages.Step, 18)]
+[NativeName("b3t_clear_filters")]
+extern system ClearFilters(mut Physics physics);
+
+[NativeName("b3t_hull_ray")]
+extern Found HullRay(in Collider collider, in HullGeometry hull, float3 from, float3 to);
+
+[NativeName("b3t_hull_touch")]
+extern bool HullTouch(in Collider a, in HullGeometry hullA, in Collider b, in HullGeometry hullB);
+
+[NativeName("b3t_hull_cast_box")]
+extern Found HullCastBox(in Collider collider, in HullGeometry hull, in Box shape, float3 from, quaternion rotation, float3 to);
+
+[NativeName("b3t_hull_overlap_box")]
+extern bool HullOverlapBox(in Collider collider, in HullGeometry hull, in Box shape, float3 at, quaternion rotation);
+
+[NativeName("b3t_hull_cast_sphere")]
+extern Found HullCastSphere(in Collider collider, in HullGeometry hull, in Sphere shape, float3 from, quaternion rotation, float3 to);
+
+[NativeName("b3t_hull_overlap_sphere")]
+extern bool HullOverlapSphere(in Collider collider, in HullGeometry hull, in Sphere shape, float3 at, quaternion rotation);
+
+[NativeName("b3t_hull_cast_capsule")]
+extern Found HullCastCapsule(in Collider collider, in HullGeometry hull, in Capsule shape, float3 from, quaternion rotation, float3 to);
+
+[NativeName("b3t_hull_overlap_capsule")]
+extern bool HullOverlapCapsule(in Collider collider, in HullGeometry hull, in Capsule shape, float3 at, quaternion rotation);
+
+[Stage(PhysicsStages.Step, 19)]
+[NativeName("b3t_default_body_settings")]
+extern system DefaultBodySettings(mut Body body, mut Physics physics, without BodySettings);
+
+// ...and the bodies whose entity is on again, back in the world with the speeds their component has: the ones out of
+// it that neither an Off nor their BodySettings kept out this tick (off.inc). A body with BodySettings that say it's
+// in was brought back by ConfigureBodies, the same way. A tick with none asks once.
+[NativeName("b3t_returning")]
+extern int Returning();
+[NativeName("b3t_returning_body")]
+extern long ReturningBody(int index);
+[NativeName("b3t_bring_back")]
+extern void BringBack(long body, float3 velocity, float3 angularVelocity, mut Resident state);
+
+[Stage(PhysicsStages.Step, 19)]
+system TurnOn(World world, mut Physics physics)
+{
+    int count = Returning();
+    for (int i = 0; i < count; i++)
+    {
+        long id = ReturningBody(i);
+        if (physics.owners.TryGet(id, out var owner) && world.TryGet<Body>(owner, out var body))
+            BringBack(id, body.velocity, body.angularVelocity, physics.state);
+        else
+            BringBack(id, default, default, physics.state);
+    }
+}
+
+// A body's `mass` and `centerOfMass`, where code set them, as Box3D's: after
+// whatever had Box3D work the body's mass out again from its shapes this tick
+// (a shape made, taken off or changed, its type, its locks), and before the
+// step. Box3D is asked only on a change.
+[Stage(PhysicsStages.Step, 19)]
+[NativeName("b3t_weigh")]
+extern system Weigh(mut Body body, mut Physics physics);
+
+[Stage(PhysicsStages.Step, 0)]
+[NativeName("b3t_topology")]
+extern system CheckTopology(mut Physics physics);
+[Stage(PhysicsStages.Step, 18)]
+[NativeName("b3t_apply_filters")]
+extern system ApplyFilters(CollisionFilter filter, mut Physics physics);
+
+// A remove/add can return an entity to exactly the same archetype and row.
+// Its fresh Body still has id zero, so the old owner must be pruned.
+[Stage(PhysicsStages.Step, 0)]
+[NativeName("b3t_check_bodies")]
+extern system CheckBodies(Body body, mut Physics physics);
+
+// Where a body is to be after the next step, which takes it there (Unity's Rigidbody.MovePosition and MoveRotation):
+// a kinematic body goes there over the step, as fast as that takes, so it carries what rides it and pushes what's in
+// its way, and is left there, to the bit, with no speed; any other is put there as the step starts, as writing its
+// place would. `moves` and `turns` say which of the two the code set, and the step spends them: one it doesn't say
+// stays as it is. An entity that's to be moved this way is spawned with one, set when it's to move: an entity that
+// has none pays nothing for any of it, and one that has one moves to no other archetype for it.
+[Before(PhysicsStages.Step)]
+component Target
+{
+    float3 position;
+    quaternion rotation = quaternion.identity;
+    bool moves; // `position` is where the body is to be
+    bool turns; // `rotation` is how it's to be turned
+#if PACKAGE_NAMED_TouchVelocity
+    float3 sent; // How fast the step takes a kinematic body there...
+    float3 sentBefore; // ...and the last one took it, by which the step found what it touches (Physics.TouchVelocity)
+#endif
+}
+
+// A level box moving sideways or turning into an upright capsule. In box space the
+// segment against the box is a point against a box extended by the segment half length.
+// Only pay back distance lost to the box this tick, never eject a pre-existing overlap.
+float3 IncomingCapsulePush(World world, Entity entity, Body obstacle, Box box, float3 center, float radius, float height,
+                           QueryFilter filter)
+{
+    if (obstacle.type != BodyType.Kinematic || obstacle.id == 0 || box.sensor ||
+        (obstacle.position.xz == obstacle.stepPosition.xz && obstacle.rotation.value == obstacle.stepRotation.value))
+        return default;
+    if (obstacle.rotation.value.x != 0 || obstacle.rotation.value.z != 0 ||
+        obstacle.stepRotation.value.x != 0 || obstacle.stepRotation.value.z != 0 ||
+        box.rotation.value.x != 0 || box.rotation.value.z != 0) return default;
+    float3 halfSize = box.size * 0.5 + float3(0, Math.Max(0.0, height * 0.5 - radius), 0);
+    float3 arm = center - obstacle.position;
+    float reach = halfSize.x + halfSize.z + Math.Abs(box.offset.x) + Math.Abs(box.offset.z) + radius;
+    if (Math.Abs(arm.x) > reach || Math.Abs(arm.z) > reach || Math.Abs(arm.y - box.offset.y) > halfSize.y + radius)
+        return default;
+    float3 now = Math.Rotate(Math.Inverse(box.rotation), Math.Rotate(Math.Inverse(obstacle.rotation), arm) - box.offset);
+    float3 delta = now - Math.Clamp(now, -halfSize, halfSize);
+    float squared = Math.LengthSq(delta);
+    bool outside = squared >= radius * radius || squared < 0.00000001;
+    // For a centered bar turning up to a quarter turn, inside the tip
+    // disk a point entering the broad face cannot slip around a tip. Bound travel
+    // by the chord to skip the old transform for ordinary clear turns.
+    float span = Math.Max(halfSize.x, halfSize.z);
+    float width = Math.Min(halfSize.x, halfSize.z);
+    float yaw = obstacle.rotation.value.y * obstacle.stepRotation.value.w -
+                obstacle.rotation.value.w * obstacle.stepRotation.value.y;
+    bool sweep = obstacle.position == obstacle.stepPosition && box.offset.xz == float2(0, 0) &&
+                 Math.Abs(now.y) <= halfSize.y && Math.LengthSq(arm.xz) <= span * span &&
+                 yaw * yaw <= 0.5 && 2.0 * Math.Abs(yaw) * span >= width;
+    if (outside && !sweep) return default;
+    if (world.TryGet<BodySettings>(entity, out var settings) && !settings.enabled) return default;
+    CollisionFilter bits = world.TryGet<CollisionFilter>(entity, out var layers) ? layers : CollisionFilter { };
+    if ((bits.mask & filter.category) == 0 || (bits.category & filter.mask) == 0) return default;
+    float3 old = Math.Rotate(Math.Inverse(box.rotation), Math.Rotate(Math.Inverse(obstacle.stepRotation), center - obstacle.stepPosition) - box.offset);
+    if (sweep)
+    {
+        bool alongX = halfSize.x >= halfSize.z;
+        float start = alongX ? old.z : old.x;
+        float end = alongX ? now.z : now.x;
+        float sign = start < 0 ? -1.0 : 1.0;
+        // Keep the entry side even when the new closest face is the far side.
+        // Never repay a deficit left by a wall on a preceding tick.
+        if (Math.Abs(start) > width && end * sign <= width)
+        {
+            float shift = sign * Math.Min(Math.Abs(start), width + radius) - end;
+            float3 move = alongX ? float3(0, 0, shift) : float3(shift, 0, 0);
+            return Math.Rotate(obstacle.rotation, Math.Rotate(box.rotation, move));
+        }
+    }
+    if (outside) return default;
+    float3 before = old - Math.Clamp(old, -halfSize, halfSize);
+    float distance = Math.Sqrt(squared);
+    float depth = Math.Min(radius, Math.Length(before)) - distance;
+    if (depth <= 0.0) return default;
+    return Math.Rotate(obstacle.rotation, Math.Rotate(box.rotation, delta * (depth / distance)));
+}
+
+// A body other than a kinematic one put where its target says, before Enter tells Box3D what code wrote. In C
+// (targets.inc), as a game whose code moves any object's body gives every body a target, few of them set in a tick:
+// where none is sent, no copy of the bodies is made to write to. What's off is sent nowhere: its target is dropped first.
+[Stage(PhysicsStages.Step, 2)]
+system DropTargets(mut Target target, with Off)
+{
+#if PACKAGE_NAMED_TouchVelocity
+    if (target.sent != default) target.sent = default;
+    if (target.sentBefore != default) target.sentBefore = default;
+#endif
+    if (!(target.moves || target.turns)) return;
+    target.moves = false;
+    target.turns = false;
+}
+
+[Stage(PhysicsStages.Step, 2)]
+[NativeName("b3t_place_targets")]
+extern system PlaceTargets(mut Body body, Target target);
+
+#if PACKAGE_NAMED_TouchVelocity // Only in a game that asks how fast two came together
+// How fast each body is sent, ahead of its sending: nothing for one that isn't, that only turns, or that's sent to no
+// place (MoveTo)
+[Stage(PhysicsStages.Step, 19)]
+system KeepSent(Body body, mut Target target, Time time, without Far, without Off)
+{
+    if (!time.stepping) return;
+    float3 way = body.type == BodyType.Kinematic && body.id != 0 && target.moves ? target.position - body.position : float3(0, 0, 0);
+    float3 sent = Math.LengthSq(way) < 1e38 ? way / time.dt : float3(0, 0, 0);
+    if (target.sentBefore != target.sent) target.sentBefore = target.sent;
+    if (target.sent != sent) target.sent = sent;
+}
+
+[NativeName("b3t_keep_starts")]
+extern void KeepStarts();
+
+[NativeName("b3t_started")]
+extern float3 Started(long body, float3 was);
+
+// How fast the body an entity's touches are of (its own, or the one it's a part of) was as the step found it:
+// what the step before left, with what the tick's code wrote in it (starts.inc), and of a kinematic one a Target sends,
+// how fast the last step took it, which the touch was found by. Nothing for a collider that never moves.
+float3 SpeedAtTouch(World world, Entity entity)
+{
+    mut Entity of = entity;
+    if (!world.Has<Body>(of) && world.TryGet<Part>(of, out var part)) of = part.of;
+    if (!world.TryGet<Body>(of, out var body) || body.type == BodyType.Static) return default;
+    float3 speed = Started(body.id, world.TryGetPrevious<Body>(of, out var before) ? before.velocity : default);
+    return body.type == BodyType.Kinematic && world.TryGet<Target>(of, out var target) ? speed + target.sentBefore : speed;
+}
+#endif
+
+// A kinematic body given the speeds that take it where its target says over this step (b3Body_SetTargetTransform),
+// once Enter has it where its component says: after the step it's put there and stilled (targets.inc). Last of this
+// offset's, so that a body made able to move this tick moves. What's far is held, and goes nowhere.
+[NativeName("b3t_move_to")]
+extern void MoveTo(long body, float3 position, quaternion rotation, float dt, mut Resident state);
+
+[Stage(PhysicsStages.Step, 19)]
+system MoveTargets(Body body, Target target, Time time, mut Physics physics, without Far, without Off)
+{
+    if (body.type != BodyType.Kinematic || body.id == 0 || !(target.moves || target.turns)) return;
+    MoveTo(body.id, target.moves ? target.position : body.position, target.turns ? target.rotation : body.rotation, time.dt,
+           physics.state);
+}
+
+// ...and every target spent, once the step has taken it
+[Stage(PhysicsStages.Step, 21)]
+system SpendTargets(mut Target target)
+{
+    if (!(target.moves || target.turns)) return;
+    target.moves = false;
+    target.turns = false;
+}
+
+// A mark for a host whose objects have bodies and colliders apart, as Unity's do: a collider with no Rigidbody is in the
+// match on a Static body all the same, and a character on a kinematic one. An object whose own code asks whether it has
+// a body and that has none of its own has this. Nothing here reads it.
+[Sparse]
+component ColliderOnly { }
+
+// A character moved by code, as Unity's CharacterController is: an upright capsule, the entity's Capsule on a kinematic
+// Body, that Physics.Move takes along a motion through the world as the last step left it. It stops at what it meets
+// and slides along it, climbs a step up to `stepOffset` high and ground up to `slopeLimit` steep, and is kept
+// `skinWidth` from what it touches (mover.inc). The code that moves it places it where it got to, and its body there
+// with a Target: in Unity, at its Transform at each step (unity.json). What it meets doesn't move it; what comes at it
+// is stopped by its body, unless it's off or lets bodies through (`enabled`, `detectCollisions`), which its
+// CollisionFilter says (ControllerApart).
+[Before(PhysicsStages.Step)]
+component CharacterController
+{
+    float slopeLimit = 45; // In degrees: ground steeper than this is a wall
+    float stepOffset = 0.3; // A step up to this high is climbed
+    float skinWidth = 0.08; // How far the capsule is kept from what it touches
+    float minMoveDistance = 0.001; // A shorter motion doesn't move it
+    float3 scale = float3(1, 1, 1); // Its object's in the world, which its Capsule was sized by where the host sizes it so
+    float3 velocity; // The last Move's, in meters a second
+    int collisionFlags; // What the last Move touched: 1 on its sides, 2 above, 4 below (Unity's CollisionFlags)
+    bool enabled = true; // Off, a move doesn't move it, and nothing meets it or finds it
+    bool detectCollisions = true; // Off, bodies pass through it and queries don't find it; its own moves still meet them
+    float fallSpeed; // SimpleMove's: how fast it falls, which gravity adds to and the ground it lands on stops
+    bool apart; // The package's own: whether its CollisionFilter is kept aside in `kept`, as nothing meets it (ControllerApart)
+    KeptFilter kept;
+    [Native] long body; // The package's own: its entity's body's handle, which its moves pass by (KnowOwnBody)
+}
+
+// A CollisionFilter kept aside (ControllerApart)
+struct KeptFilter
+{
+    long category;
+    long mask;
+    int group;
+}
+
+// Each character knows its own body, once Enter has made it, and again on a shard it came to
+[Stage(PhysicsStages.Step, 5)]
+system KnowOwnBody(Body body, mut CharacterController controller)
+{
+    if (controller.body != body.id) controller.body = body.id;
+}
+
+// A character that's off, or that lets bodies through, meets nothing: its CollisionFilter is kept aside in it, and the
+// filter of no category and no mask is the entity's, until it's on and meets them again and gets it back. Its own moves
+// meet what the kept one does (Physics.Move). Written through the World where that changes, so that the filters of a
+// tick in which none did are as they were (ApplyFilters, shapes.inc).
+[Stage(PhysicsStages.Step, 5)]
+system ControllerApart(mut CharacterController controller, CollisionFilter filter, mut World world)
+{
+    bool apart = !(controller.enabled && controller.detectCollisions);
+    if (apart == controller.apart) return;
+    controller.apart = apart;
+    if (apart) controller.kept = KeptFilter { category = filter.category, mask = filter.mask, group = filter.group };
+    KeptFilter kept = controller.kept;
+    world.Set<CollisionFilter>(this, apart ? CollisionFilter { category = 0, mask = 0, group = 0 }
+                                           : CollisionFilter { category = kept.category, mask = kept.mask, group = kept.group });
+}
+
+// One with no CollisionFilter, which meets everything, is given one the first time it's apart: what's kept aside is what
+// it did without one
+[Stage(PhysicsStages.Step, 5)]
+system ControllerApartUnfiltered(mut CharacterController controller, without CollisionFilter)
+{
+    if (controller.enabled && controller.detectCollisions) return;
+    CollisionFilter all = CollisionFilter {};
+    controller.apart = true;
+    controller.kept = KeptFilter { category = all.category, mask = all.mask, group = all.group };
+    this.Add(CollisionFilter { category = 0, mask = 0, group = 0 });
+}
+
+// Written through the World where the two differ, so that the filters of a tick in which no layer was set are as they were
+[Stage(PhysicsStages.Step, 6)]
+system FilterPartsAsBodies(with FiltersAsBody, Part part, CollisionFilter filter, mut World world)
+{
+    if (!world.TryGet<CollisionFilter>(part.of, out var its)) return;
+    if (filter.category == its.category && filter.mask == its.mask && filter.group == its.group) return;
+    world.Edit<CollisionFilter>(this, own)
+    {
+        own.category = its.category;
+        own.mask = its.mask;
+        own.group = its.group;
+    }
+}
+
+// The same of a wheel, which is no shape and so has them in its Wheel
+[Stage(PhysicsStages.Step, 6)]
+system FilterWheelsAsBodies(with FiltersAsBody, Part part, mut Wheel wheel, World world)
+{
+    if (!world.TryGet<CollisionFilter>(part.of, out var its)) return;
+    if ((wheel.asks & 8) == 0 && wheel.category != its.category) wheel.category = its.category;
+    if ((wheel.asks & 16) == 0 && wheel.mask != its.mask) wheel.mask = its.mask;
+}
+
+// What a character's move did: where it ends, and what it touched (mover.inc)
+struct Moved
+{
+    float3 position;
+    int flags;
+}
+
+[NativeName("b3t_move_character")]
+extern Moved MoveCharacter(long stamp, in Capsule shape, float3 from, float3 motion, float walkable, float stepOffset, float skinWidth,
+                           float minMoveDistance, bool zUp, List<long> gone, int goneCount, List<long> goneShapes, int goneShapeCount, long ignore,
+                           long queryCategory, long queryMask);
+
+// How a wheel's tire grips, along the way it rolls or across it, by how far it slips: more and more up to
+// `extremumSlip`, where each newton it's pressed by is worth `extremumValue`, then less, down to `asymptoteValue` from
+// `asymptoteSlip` on. All of it times `stiffness`. Unity's WheelFrictionCurve.
+struct WheelFriction
+{
+    float extremumSlip;
+    float extremumValue;
+    float asymptoteSlip;
+    float asymptoteValue;
+    float stiffness;
+}
+
+// How far a wheel is turned, in radians, and how much of that is the last step's
+struct WheelTurn
+{
+    float angle; // Less than half a turn either way
+    float by;
+
+    // Between two ticks it turns the way it went, however fast: `by` says how many whole turns are in it
+    WheelTurn Interpolate(WheelTurn from, WheelTurn to, float t)
+    {
+        float round = 2 * Math.PI;
+        float way = to.angle - from.angle;
+        if (way == 0) return to; // No step turned it: its body is held, or the match is, and `by` is an older step's
+        return WheelTurn { angle = from.angle + (way + round * Math.Round((to.by - way) / round)) * t, by = to.by };
+    }
+}
+
+// How a wheel holds the ground: a tire that slips to grip, Unity's, or one that's Firm, Bullet's raycast vehicle's
+enum WheelTire { Slips, Firm }
+
+// A wheel, as Unity's WheelCollider is one: a ray down from a body, a spring that holds up the wheel's share of it,
+// and a tire that a motor turns, a brake stops and the ground drags. It's on its body's own entity, or on a Part of it,
+// one wheel an entity; a car is a body and four parts. Every tick each wheel finds the ground under it and gives its
+// body what its spring and its tire do (wheels.inc, which is Unity's model): it has no shape, so nothing touches it and
+// no query finds it. Its settings and what drives it are code's to write at any time. What the last step left it as is
+// below them, and `Physics.GroundOf` and `WheelPose` read that.
+//
+// What's moved from outside a wheel's ground wakes it as another body would: a body at rest on its wheels sleeps, and
+// is woken by a motor that's on, by anything written into a wheel, and by ground that moves, changes or goes.
+[Before(PhysicsStages.Step)]
+component Wheel
+{
+    float3 center; // The top of its travel, from where its body is, in the body's own frame
+    quaternion rotation = quaternion.identity; // Its frame in its body's: its suspension is along its y, and it rolls along its z
+    float radius = 0.5;
+    float mass = 20; // Only what it takes to spin it: the body weighs what the body weighs
+    float dampingRate = 0.25; // How its spin dies down by itself
+    float suspensionDistance = 0.3; // How far it goes, from the top of its travel to hanging
+    float forceAppPointDistance; // How far above the bottom of the wheel, at rest, what it gives its body is given
+    float spring = 35000; // Newtons a meter
+    float damper = 4500;
+    float targetPosition = 0.5; // Where it rests in its travel: 0 hanging, 1 at the top
+    WheelFriction forwardFriction = WheelFriction { extremumSlip = 0.4, extremumValue = 1, asymptoteSlip = 0.8, asymptoteValue = 0.5, stiffness = 1 };
+    WheelFriction sidewaysFriction = WheelFriction { extremumSlip = 0.2, extremumValue = 1, asymptoteSlip = 0.5, asymptoteValue = 0.75, stiffness = 1 };
+    float ownSprungMass = -1; // How much of its body it holds up, where code says: below 0, its share of the weight
+    // The step's wheels are taken in smaller steps: this many while the body goes slower than `substepSpeed` along
+    // itself, and this many above it. All of a body's wheels have the same (ConfigureWheels)
+    float substepSpeed = 5;
+    int substepsBelow = 5;
+    int substepsAbove = 1;
+    float motorTorque; // Newton meters, forward where it's above 0
+    float brakeTorque; // Newton meters, against the way it turns
+    float steerAngle; // Degrees about its y
+    long category = -1; // What its ray meets, as a QueryFilter says it
+    long mask = -1;
+    bool enabled = true; // Off, it finds no ground and holds nothing up
+    bool expansionLimited; // It falls away from its body no faster than its spring and its weight take it
+    // The package's own: what code asked of all its body's wheels (1, 2 and 4: ConfigureWheels, ShareWeight), and which of
+    // `category` (8) and `mask` (16) is the wheel's own, where it's FiltersAsBody
+    byte asks;
+    bool off; // ...and whether its entity is (Off), which its wheel is then too
+    // A Firm wheel is Bullet's raycast vehicle's, which Godot's VehicleWheel3D is, and not Unity's. Its spring starts from
+    // nothing where it hangs, so how far it sinks is what the body weighs. Its tire doesn't slip to grip: a motor pushes
+    // the body itself, a brake stops the body and not the wheel, and it's held sideways, up to what its friction is worth
+    // (extremumValue * stiffness, each way). Its forceAppPointDistance is how much of the way from the ground up to its
+    // body's position it's held sideways at: 1 is level with that, where a turn doesn't lean the body. Of its slips it
+    // says how much of what was asked of its friction it didn't give. packages/vehicles has a car of them
+    WheelTire tire;
+    float rebound = 4500; // Its damper while it falls away from its body
+    float mostForce; // The most its spring and damper push with: 0 for any
+    float sidewaysGrip = 0.4; // How much of its body's momentum it's held sideways by in a step, from 0 to 1: less is softer
+    // As the last step left it
+    WheelTurn turned; // As it's seen
+    int settled; // The package's own, as are `rolled` and `holds`
+    [Native] long groundBody;
+    [Native] long groundShape;
+    bool grounded;
+    bool rolled; // It has a compression to go on from
+    byte holds;
+    float spin; // How fast it turns, in radians a second, and code's to write
+    float compression; // How far above where it rests it is, in meters: below 0 where it hangs lower
+    float sprungMass; // How much of its body it holds up
+    float forwardStill; // The package's own: how long its tire has stood still each way, and what's held against
+    float sidewaysStill;
+    float forwardHold;
+    float sidewaysHold;
+    float3 point; // Where on the ground, and the ground's normal there
+    float3 normal;
+    float3 forward; // The way it rolls along the ground
+    float force; // How hard it presses on the ground, over the step
+    float forwardSlip;
+    float sidewaysSlip;
+    Entity ground; // The entity of what it stands on, or the part of it its shape is on
+}
+
+// What a wheel stands on (Physics.GroundOf): Unity's WheelHit
+struct WheelGround
+{
+    Entity entity; // The body, and the part its shape is on: the entity itself, for a shape of its own
+    Entity part;
+    float3 point;
+    float3 normal;
+    float3 forward; // The way the wheel rolls, and the way across it, along the ground
+    float3 sideways;
+    float force;
+    float forwardSlip;
+    float sidewaysSlip;
+}
+
+// How many small steps all the wheels of this one's body are taken in, from the next step on (Unity's
+// WheelCollider.ConfigureVehicleSubsteps)
+void ConfigureWheels(mut Wheel wheel, float speed, int below, int above)
+{
+    wheel.substepSpeed = speed;
+    wheel.substepsBelow = below;
+    wheel.substepsAbove = above;
+    wheel.asks |= 1;
+}
+
+// Each wheel of this one's body has its share of the weight again, whatever code said of it (Unity's
+// WheelCollider.ResetSprungMasses)
+void ShareWeight(mut Wheel wheel)
+{
+    wheel.ownSprungMass = -1;
+    wheel.asks = byte((wheel.asks | 2) & ~4);
+}
+
+// How much of its body a wheel holds up, from the next step on (Unity's WheelCollider.sprungMass set)
+void SetSprungMass(mut Wheel wheel, float mass)
+{
+    wheel.ownSprungMass = mass > 0 ? mass : 0;
+    wheel.sprungMass = wheel.ownSprungMass;
+    wheel.asks |= 4;
+}
+
+// What its ray meets, its own from now on, whatever its body's CollisionFilter says after (FiltersAsBody)
+void SetWheelCategory(mut Wheel wheel, long category)
+{
+    wheel.category = category;
+    wheel.asks |= 8;
+}
+
+void SetWheelMask(mut Wheel wheel, long mask)
+{
+    wheel.mask = mask;
+    wheel.asks |= 16;
+}
+
+// Where a wheel is and how it's turned, with its body at `position` and `rotation`: its center, on its suspension as the
+// last step left it, steered and rolled as it's seen (Unity's WheelCollider.GetWorldPose)
+void WheelPose(Wheel wheel, float3 position, quaternion rotation, out float3 at, out quaternion turned)
+{
+    quaternion frame = Math.Mul(rotation, wheel.rotation);
+    float3 up = Math.Rotate(frame, float3(0, 1, 0));
+    float rests = wheel.suspensionDistance * (1 - Math.Clamp(wheel.targetPosition, 0, 1));
+    at = position + Math.Rotate(rotation, wheel.center) + up * (wheel.compression - rests);
+    float steer = Math.Radians(wheel.steerAngle) * 0.5;
+    float roll = wheel.turned.angle * 0.5;
+    turned = Math.Mul(frame, Math.Mul(quaternion(0, Math.Sin(steer), 0, Math.Cos(steer)), quaternion(Math.Sin(roll), 0, 0, Math.Cos(roll))));
+}
+
+[NativeName("b3t_unweighed_wheels")]
+extern int UnweighedWheels(int from);
+[NativeName("b3t_wheels_body")]
+extern long WheelsBody(int at);
+[NativeName("b3t_weigh_wheels")]
+extern void WeighWheels(int at, float mass, bool automatic, float3 center);
+[NativeName("b3t_roll_wheels")]
+extern void StepWheels(float dt, float3 gravity, mut Resident state);
+[NativeName("b3t_new_ground")]
+extern int NewGround(int from);
+[NativeName("b3t_ground_body")]
+extern long GroundBody(int at);
+[NativeName("b3t_ground_shape")]
+extern long GroundShape(int at);
+[NativeName("b3t_set_ground")]
+extern void SetGround(int at, Entity ground);
+
+// A wheel whose entity is off, until it's on again: it's out of its car as a body that's off is out of the world, and
+// what holds the car up is the others. Kept beside it, so that a wheel that never is costs nothing
+[Sparse] component WheelOff { }
+
+[Stage(PhysicsStages.Step, 19)]
+system TakeWheelsOff(mut Wheel wheel, with Off, without WheelOff)
+{
+    wheel.off = true;
+    this.Add(WheelOff);
+}
+
+[Stage(PhysicsStages.Step, 19)]
+system PutWheelsBack(mut Wheel wheel, with WheelOff, without Off)
+{
+    wheel.off = false;
+    this.Remove(WheelOff);
+}
+
+// The wheels, last of what's done to the world before its step: looked at with the body each is on, the ones that roll
+// gathered, stepped a body at a time, and written back (wheels.inc). The three pairs go through the same rows in the same
+// order
+[Stage(PhysicsStages.Step, 19)]
+[NativeName("b3t_look_at_wheels")]
+extern system LookAtWheels(Body body, Wheel wheel, mut Physics physics, without Part);
+[Stage(PhysicsStages.Step, 19)]
+[NativeName("b3t_look_at_wheel_parts")]
+extern system LookAtWheelParts(Part part, Wheel wheel, mut Physics physics);
+[Stage(PhysicsStages.Step, 19)]
+[NativeName("b3t_gather_wheels")]
+extern system GatherWheels(Body body, Wheel wheel, mut Physics physics, without Part);
+[Stage(PhysicsStages.Step, 19)]
+[NativeName("b3t_gather_wheel_parts")]
+extern system GatherWheelParts(Part part, Wheel wheel, mut Physics physics);
+
+[Stage(PhysicsStages.Step, 19)]
+system RollWheels(Time time, mut Physics physics, World world)
+{
+    // A body only code moves has no mass in Box3D, and its wheels go by the one its component has
+    for (int at = UnweighedWheels(0); at >= 0; at = UnweighedWheels(at + 1))
+    {
+        if (world.TryGet<Body>(physics.OwnerOf(WheelsBody(at)), out var body))
+            WeighWheels(at, body.mass, body.automaticCenterOfMass, body.centerOfMass);
+    }
+    StepWheels(time.dt, physics.gravity, physics.state);
+    for (int at = NewGround(0); at >= 0; at = NewGround(at + 1))
+        SetGround(at, PartOf(physics.parts, GroundShape(at), physics.OwnerOf(GroundBody(at))));
+}
+
+[Stage(PhysicsStages.Step, 19)]
+[NativeName("b3t_write_wheels")]
+extern system WriteWheels(mut Wheel wheel, mut Physics physics, with Body, without Part);
+[Stage(PhysicsStages.Step, 19)]
+[NativeName("b3t_write_wheel_parts")]
+extern system WriteWheelParts(mut Wheel wheel, mut Physics physics, with Part);
+
+// ---------------------------------------------------------------------------
+// A joint's ends, as code that makes one or asks of one works them out
+// ---------------------------------------------------------------------------
+
+// Where a point of the world is on what stands at `position`, turned by `rotation`: a joint's anchor on it
+float3 PointOn(float3 position, quaternion rotation, float3 point)
+{
+    return Math.Rotate(Math.Inverse(rotation), point - position);
+}
+
+float3 PointOn(Body body, float3 point) { return PointOn(body.position, body.rotation, point); }
+
+// How far `to` is turned from `from` about an axis of theirs, in degrees from -180 to 180: a hinge's angle, from where the
+// joint's frame is on each of its two ends
+float TurnAbout(quaternion from, quaternion to, float3 axis)
+{
+    mut float4 r = Math.Mul(Math.Inverse(from), to).value;
+    if (r.w < 0) r = -r;
+    return Math.Degrees(2 * Math.Atan2(Math.Dot(r.xyz, axis), r.w));
+}
+
+#if PACKAGE_NAMED_MadeAt // Only in a game that has one, which only an engine's bake writes
+// ---------------------------------------------------------------------------
+// Spawned at another scale. A shape has no scale of its own: an engine's editor sizes it by its object's, and writes that
+// scale beside it (MadeAt) where the game's code may spawn the object at another. The shape is then sized again as the
+// entity is spawned, before its body is in the world at its first step. One spawned at the scale it was made at is left
+// as it is, and a scale set later resizes nothing.
+// ---------------------------------------------------------------------------
+
+// The scale in the world an entity's shapes were sized by
+component MadeAt
+{
+    float3 scale = float3(1, 1, 1);
+}
+
+// An entity's scale in the world: its own where nothing is above it, and else that of its matrix there with its turn
+// taken out (Unity's lossyScale)
+float3 ScaleOf(World world, Entity of, Transform transform)
+{
+    if (world.Parent(of) == default) return transform.localScale;
+    float4x4 above = world.ParentToWorld(of);
+    float4x4 matrix = Math.Mul(above, float4x4.TRS(float3(0, 0, 0), transform.localRotation, transform.localScale));
+    float3x3 turned = float3x3(Math.Mul(quaternion.LookRotation(above.c2.xyz, above.c1.xyz), transform.localRotation));
+    return float3(Math.Dot(turned.c0, matrix.c0.xyz), Math.Dot(turned.c1, matrix.c1.xyz), Math.Dot(turned.c2, matrix.c2.xyz));
+}
+
+// How much longer a length is that was made at a scale of `was` (an axis', or the largest of several) and is at `now`:
+// as it was where it had none, which no size can be made again from
+float Rescaled(float now, float was)
+{
+    return was == 0 ? 1 : Math.Abs(now) / Math.Abs(was);
+}
+
+// A place on the body made at the scale `was`, at `now`: with its sign, so that a mirrored object's is mirrored
+float3 RescaledPlace(float3 at, float3 now, float3 was)
+{
+    return float3(was.x == 0 ? at.x : at.x * now.x / was.x, was.y == 0 ? at.y : at.y * now.y / was.y, was.z == 0 ? at.z : at.z * now.z / was.z);
+}
+
+// A turned entity under another is sized by its own axes and placed by them: an uneven scale isn't sheared into it
+event(EarlySpawned) RescaleBox(mut Box box, MadeAt made, Transform transform, World world)
+{
+    float3 now = ScaleOf(world, this, transform);
+    if (now == made.scale) return;
+    box.size = box.size * float3(Rescaled(now.x, made.scale.x), Rescaled(now.y, made.scale.y), Rescaled(now.z, made.scale.z));
+    box.offset = RescaledPlace(box.offset, now, made.scale);
+}
+
+// By the largest axis
+event(EarlySpawned) RescaleSphere(mut Sphere sphere, MadeAt made, Transform transform, World world)
+{
+    float3 now = ScaleOf(world, this, transform);
+    if (now == made.scale) return;
+    float3 a = Math.Abs(now);
+    float3 b = Math.Abs(made.scale);
+    sphere.radius = sphere.radius * Rescaled(Math.Max(a.x, Math.Max(a.y, a.z)), Math.Max(b.x, Math.Max(b.y, b.z)));
+    sphere.offset = RescaledPlace(sphere.offset, now, made.scale);
+}
+
+// A capsule stands along its y, turned onto the axis it's along: its height by that axis, its radius by the larger of
+// the two across it. A character's is RescaleCharacter's
+event(EarlySpawned) RescaleCapsule(mut Capsule capsule, MadeAt made, Transform transform, World world, without CharacterController)
+{
+    float3 now = ScaleOf(world, this, transform);
+    if (now == made.scale) return;
+    float3 along = Math.Abs(Math.Rotate(capsule.rotation, float3(0, 1, 0)));
+    float3 a = Math.Abs(now);
+    float3 b = Math.Abs(made.scale);
+    if (along.x >= along.y && along.x >= along.z)
+    {
+        capsule.height = capsule.height * Rescaled(a.x, b.x);
+        capsule.radius = capsule.radius * Rescaled(Math.Max(a.y, a.z), Math.Max(b.y, b.z));
+    }
+    else if (along.y >= along.z)
+    {
+        capsule.height = capsule.height * Rescaled(a.y, b.y);
+        capsule.radius = capsule.radius * Rescaled(Math.Max(a.x, a.z), Math.Max(b.x, b.z));
+    }
+    else
+    {
+        capsule.height = capsule.height * Rescaled(a.z, b.z);
+        capsule.radius = capsule.radius * Rescaled(Math.Max(a.x, a.y), Math.Max(b.x, b.y));
+    }
+    capsule.offset = RescaledPlace(capsule.offset, now, made.scale);
+}
+
+// A character's stands along the world's y however its object is turned, and it keeps the scale it was sized by
+event(EarlySpawned) RescaleCharacter(mut Capsule capsule, mut CharacterController controller, MadeAt made, Transform transform, World world)
+{
+    float3 now = ScaleOf(world, this, transform);
+    if (now == made.scale) return;
+    capsule.height = capsule.height * Rescaled(now.y, made.scale.y);
+    capsule.radius = capsule.radius * Rescaled(Math.Max(Math.Abs(now.x), Math.Abs(now.z)), Math.Max(Math.Abs(made.scale.x), Math.Abs(made.scale.z)));
+    capsule.offset = RescaledPlace(capsule.offset, now, made.scale);
+    controller.scale = now;
+}
+
+// A hull's points and a mesh's by each axis, with its sign
+event(EarlySpawned) RescaleHull(mut HullCollider hull, MadeAt made, Transform transform, World world)
+{
+    float3 now = ScaleOf(world, this, transform);
+    if (now == made.scale) return;
+    hull.scale = RescaledPlace(hull.scale, now, made.scale);
+    hull.offset = RescaledPlace(hull.offset, now, made.scale);
+}
+
+event(EarlySpawned) RescaleMesh(mut MeshCollider mesh, MadeAt made, Transform transform, World world)
+{
+    float3 now = ScaleOf(world, this, transform);
+    if (now == made.scale) return;
+    mesh.scale = RescaledPlace(mesh.scale, now, made.scale);
+    mesh.offset = RescaledPlace(mesh.offset, now, made.scale);
+}
+
+// A wheel's radius, its travel and where it pushes by the scale up its suspension, and its place on its body as a shape's
+event(EarlySpawned) RescaleWheel(mut Wheel wheel, MadeAt made, Transform transform, World world)
+{
+    float3 now = ScaleOf(world, this, transform);
+    if (now == made.scale) return;
+    float by = Rescaled(now.y, made.scale.y);
+    wheel.radius = wheel.radius * by;
+    wheel.suspensionDistance = wheel.suspensionDistance * by;
+    wheel.forceAppPointDistance = wheel.forceAppPointDistance * by;
+    wheel.center = RescaledPlace(wheel.center, now, made.scale);
+}
+#endif

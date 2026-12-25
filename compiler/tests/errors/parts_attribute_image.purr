@@ -1,0 +1,3 @@
+// expect: Parts only works on skinned models, and 'image' is Grid2<Color>
+[Parts("Hat")] asset Grid2<Color> image = "../e2e/fbx/parts/parts_ascii.fbx";
+scene Main { }

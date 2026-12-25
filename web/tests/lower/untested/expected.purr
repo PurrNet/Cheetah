@@ -1,0 +1,591 @@
+// Written by @purrnet/vite from the game's simulated TypeScript. Don't edit it: it's written again
+// each time the TypeScript changes, and purr's errors in it are said at the TypeScript's lines.
+using Box3D;
+settings
+{
+    title = "untested";
+}
+
+scene Main { }
+
+event Seen
+{
+}
+
+component Health
+{
+    Entity<Health> next;
+    float hp = 100.0;
+    bool shut;
+}
+
+component Boss
+{
+}
+
+component Shell
+{
+    bool shut;
+}
+
+component Seeker
+{
+    Entity<Health> target;
+    Entity<Health> spare;
+    List<Entity<Health>> all;
+    float read;
+    quaternion facing = quaternion.identity;
+    bool sees;
+}
+
+component Crate { }
+
+void Health_hurt(mut Health purrSelf, float by)
+{
+    purrSelf.hp -= by;
+}
+
+void Health_heal(mut Health purrSelf, float by)
+{
+    purrSelf.hp += by;
+}
+
+void Health_look(Entity<Health> purrEntity)
+{
+    purrEntity.Send(Seen { });
+}
+
+bool Health_lives(Health purrSelf)
+{
+    return purrSelf.hp > 0.0;
+}
+
+void Boss_heal(mut Health purrHealth, float by)
+{
+    purrHealth.hp += by * 2.0;
+}
+
+event(EarlySpawned) Seeker_start(with Main)
+{
+    Spawn(Health, Transform { localPosition = float3(0, 0, 0) });
+    Spawn(Boss, Health, Transform { localPosition = float3(0, 0, 0) });
+    Spawn(Seeker, Transform { localPosition = float3(0, 1, 0) });
+    Spawn(Crate, Shell, Body { position = float3(1, 0, 0) }, Box);
+}
+
+[Tick]
+system Seeker_reads(mut Seeker purrSelf, World purrWorld)
+{
+    purrSelf.read = purrWorld.Get<Health>(purrSelf.target).hp;
+}
+
+[Tick]
+system Seeker_changes(Seeker purrSelf, mut World purrWorld)
+{
+    purrWorld.Edit<Health>(purrSelf.target, purrEdit1)
+    {
+        purrEdit1.hp -= 1.0;
+    }
+    purrWorld.Edit<Health>(purrSelf.spare, purrEdit2)
+    {
+        purrEdit2.hp = 3.0;
+    }
+}
+
+[Tick]
+system Seeker_calls(Seeker purrSelf, mut World purrWorld)
+{
+    purrWorld.Edit<Health>(purrSelf.target, purrEdit1)
+    {
+        Health_hurt(purrEdit1, 1.0);
+    }
+}
+
+[Tick]
+system Seeker_asks(mut Seeker purrSelf, World purrWorld)
+{
+    if (Health_lives(purrWorld.Get<Health>(purrSelf.target)))
+    {
+        purrSelf.read = 1.0;
+    }
+}
+
+[Tick]
+system Seeker_chain(mut Seeker purrSelf, World purrWorld)
+{
+    purrSelf.read = purrWorld.Get<Health>(purrWorld.Get<Health>(purrSelf.target).next).hp;
+}
+
+[Tick]
+system Seeker_elements(mut Seeker purrSelf, World purrWorld)
+{
+    foreach (var each in purrSelf.all)
+    {
+        purrSelf.read += purrWorld.Get<Health>(each).hp;
+    }
+    for (int i = 0; i < purrSelf.all.count; i++)
+    {
+        purrSelf.read += purrWorld.Get<Health>(purrSelf.all[i]).hp;
+    }
+}
+
+[Tick]
+system Seeker_places(mut Seeker purrSelf, World purrWorld)
+{
+    purrSelf.read = purrWorld.LocalToWorld(purrSelf.target).c3.xyz.x;
+}
+
+[Tick]
+system Seeker_turns(mut Seeker purrSelf, World purrWorld)
+{
+    purrSelf.facing = purrRotationOf(purrWorld, purrSelf.target);
+}
+
+[Tick]
+system Seeker_moves(Seeker purrSelf, mut World purrWorld)
+{
+    float3 purrValue1 = float3(1.0, 2.0, 3.0);
+    purrWorld.Edit<Transform>(purrSelf.target, purrEdit1)
+    {
+        purrEdit1.position = purrValue1;
+    }
+}
+
+[Tick]
+system Seeker_kept(mut Seeker purrSelf, World purrWorld)
+{
+    Entity<Health> now = purrSelf.target;
+    purrSelf.read = purrWorld.Get<Health>(now).hp;
+}
+
+[Tick]
+system Seeker_gives(mut Seeker purrSelf, World purrWorld)
+{
+    purrSelf.read = Seeker_worth(purrSelf, purrWorld);
+}
+
+[Tick]
+system Seeker_compared(mut Seeker purrSelf, World purrWorld)
+{
+    if (purrWorld.Get<Health>(purrSelf.target).hp == 0.0)
+    {
+        purrSelf.read = 1.0;
+    }
+}
+
+[Tick]
+system Seeker_destroys(Seeker purrSelf)
+{
+    purrSelf.target.Destroy();
+}
+
+[Tick]
+system Seeker_hangs(Seeker purrSelf)
+{
+    purrSelf.target.SetParent(this);
+    this.SetParent(purrSelf.spare);
+}
+
+[Tick]
+system Seeker_hides(Seeker purrSelf, mut World purrWorld)
+{
+    purrVisSetGroup(purrWorld, purrSelf.target, Visibility.CreateGroup(Audience.None));
+    purrVisSetComp_Health_Aud(purrWorld, purrSelf.spare, Audience.None);
+}
+
+[Tick]
+system Seeker_shows(Seeker purrSelf, mut World purrWorld)
+{
+    purrVisResetComp_Health(purrWorld, purrSelf.target);
+}
+
+[Tick]
+system Seeker_tested(mut Seeker purrSelf, mut World purrWorld)
+{
+    if (purrSelf.target != default)
+    {
+        purrSelf.read = purrWorld.Get<Health>(purrSelf.target).hp;
+    }
+    if (purrSelf.spare != default)
+    {
+        purrWorld.Edit<Health>(purrSelf.spare, purrEdit1)
+        {
+            Health_hurt(purrEdit1, 1.0);
+        }
+    }
+}
+
+[Tick]
+system Seeker_returns(mut Seeker purrSelf, mut World purrWorld)
+{
+    if (purrSelf.target == default)
+    {
+        return;
+    }
+    purrSelf.read = purrWorld.Get<Health>(purrSelf.target).hp;
+    if (Health_lives(purrWorld.Get<Health>(purrSelf.target)))
+    {
+        purrWorld.Edit<Health>(purrSelf.target, purrEdit1)
+        {
+            Health_hurt(purrEdit1, 1.0);
+        }
+    }
+}
+
+[Tick]
+system Seeker_returnsEither(mut Seeker purrSelf, World purrWorld)
+{
+    if (purrSelf.target == default || purrSelf.spare == default)
+    {
+        return;
+    }
+    purrSelf.read = purrWorld.Get<Health>(purrSelf.target).hp + purrWorld.Get<Health>(purrSelf.spare).hp;
+}
+
+[Tick]
+system Seeker_and(mut Seeker purrSelf, mut World purrWorld)
+{
+    if (purrSelf.target != default && purrWorld.Get<Health>(purrSelf.target).hp > 0.0)
+    {
+        purrWorld.Edit<Health>(purrSelf.target, purrEdit1)
+        {
+            purrEdit1.hp -= 1.0;
+        }
+    }
+    if (purrSelf.target != default && purrWorld.Get<Health>(purrSelf.target).next != default)
+    {
+        purrSelf.read = purrWorld.Get<Health>(purrWorld.Get<Health>(purrSelf.target).next).hp;
+    }
+}
+
+[Tick]
+system Seeker_either(mut Seeker purrSelf, World purrWorld)
+{
+    purrSelf.read = purrSelf.target != default ? purrWorld.Get<Health>(purrSelf.target).hp : 0.0;
+}
+
+[Tick]
+system Seeker_optional(mut Seeker purrSelf, mut World purrWorld)
+{
+    purrWorld.Edit<Health>(Maybe(purrSelf.target), purrEdit1)
+    {
+        Health_hurt(purrEdit1, 1.0);
+    }
+    if (purrWorld.Has<Health>(purrSelf.target))
+    {
+        Health_look(purrSelf.target);
+    }
+    if (purrWorld.Has<Health>(purrSelf.target))
+    {
+        Health_heal_any(purrSelf.target, purrWorld, 1.0);
+    }
+    if ((purrWorld.Has<Health>(purrSelf.target) && Health_lives(purrWorld.Get<Health>(purrSelf.target))))
+    {
+        purrSelf.read = 1.0;
+    }
+    if (!(purrWorld.Has<Health>(purrSelf.target) && purrWorld.Get<Health>(purrSelf.target).shut))
+    {
+        purrSelf.read = 2.0;
+    }
+    if ((purrWorld.Has<Health>(purrSelf.target) && purrWorld.Has<Health>(purrWorld.Get<Health>(Maybe(purrSelf.target)).next) && Health_lives(purrWorld.Get<Health>(purrWorld.Get<Health>(Maybe(purrSelf.target)).next))) && (purrWorld.Has<Health>(purrSelf.spare) && purrWorld.Get<Health>(purrSelf.spare).shut))
+    {
+        purrSelf.read = 3.0;
+    }
+    if (purrWorld.Get<Health>(Maybe(purrSelf.target)).next != default)
+    {
+        purrSelf.read = purrWorld.Get<Health>(purrWorld.Get<Health>(purrSelf.target).next).hp;
+    }
+    Entity<Health> next = purrWorld.Get<Health>(Maybe(purrSelf.target)).next;
+    if (next != default)
+    {
+        Health_heal_any(next, purrWorld, 1.0);
+    }
+}
+
+[Tick]
+system Seeker_alives(Seeker purrSelf, mut World purrWorld)
+{
+    if (!purrWorld.Has<Health>(purrSelf.target))
+    {
+        return;
+    }
+    purrWorld.Edit<Health>(purrSelf.target, purrEdit1)
+    {
+        purrEdit1.hp -= 1.0;
+    }
+    if (purrWorld.Has<Health>(purrSelf.spare))
+    {
+        purrWorld.Edit<Health>(purrSelf.spare, purrEdit2)
+        {
+            Health_hurt(purrEdit2, 1.0);
+        }
+    }
+}
+
+[Tick]
+system Seeker_held(mut Seeker purrSelf, mut World purrWorld)
+{
+    Entity<Health> now = purrSelf.target;
+    if (now == default)
+    {
+        return;
+    }
+    purrWorld.Edit<Health>(now, purrEdit1)
+    {
+        purrEdit1.hp -= 1.0;
+    }
+    bool has = purrSelf.spare != default;
+    if (has)
+    {
+        purrSelf.read = purrWorld.Get<Health>(purrSelf.spare).hp;
+    }
+}
+
+[Tick]
+system Seeker_narrows(with Seeker, mut World purrWorld)
+{
+    Entity above = purrWorld.Parent(this);
+    if (purrWorld.Has<Health>(above))
+    {
+        purrWorld.Edit<Health>(Entity<Health>(above), purrEdit1)
+        {
+            Health_hurt(purrEdit1, 1.0);
+        }
+    }
+}
+
+[Tick]
+system Seeker_loops(mut Seeker purrSelf, World purrWorld)
+{
+    foreach (var each in purrSelf.all)
+    {
+        if (each == default)
+        {
+            continue;
+        }
+        purrSelf.read += purrWorld.Get<Health>(each).hp;
+    }
+}
+
+[Tick]
+system Seeker_walks(mut Seeker purrSelf, World purrWorld)
+{
+    mut Entity<Health> at = purrSelf.target;
+    while (at != default)
+    {
+        purrSelf.read += purrWorld.Get<Health>(at).hp;
+        at = purrWorld.Get<Health>(at).next;
+    }
+}
+
+[Tick]
+system Seeker_finds(with Seeker, query (Health purrHealth) purrAllHealth, mut World purrWorld)
+{
+    mut Entity<Health> best = default;
+    foreach (var purrRow1 in purrAllHealth)
+    {
+        if (best == default || purrRow1.purrHealth.hp < purrWorld.Get<Health>(best).hp)
+        {
+            best = purrRow1.entity;
+        }
+    }
+    if (best != default)
+    {
+        purrWorld.Edit<Health>(best, purrEdit2)
+        {
+            Health_hurt(purrEdit2, 1.0);
+        }
+    }
+}
+
+[Tick]
+system Seeker_helped(mut Seeker purrSelf, World purrWorld)
+{
+    if (Seeker_hasTarget(purrSelf))
+    {
+        purrSelf.read = purrWorld.Get<Health>(purrSelf.target).hp;
+    }
+}
+
+[Tick]
+system Seeker_testedPlaces(mut Seeker purrSelf, mut World purrWorld)
+{
+    if (purrSelf.target == default)
+    {
+        return;
+    }
+    float3 purrValue1 = (purrWorld.LocalToWorld(purrSelf.target).c3.xyz + float3(0, 1, 0));
+    purrWorld.Edit<Transform>(purrSelf.target, purrEdit1)
+    {
+        purrEdit1.position = purrValue1;
+    }
+    purrSelf.facing = purrRotationOf(purrWorld, purrSelf.target);
+    if (purrWorld.Parent(purrSelf.target) == default)
+    {
+        purrSelf.target.SetParent(this);
+    }
+}
+
+[Tick]
+system Seeker_testedChanges(Seeker purrSelf, mut World purrWorld)
+{
+    Maybe(purrSelf.target).Destroy();
+    Maybe(purrSelf.spare).SetParent(this);
+    Maybe(purrSelf.spare).Remove(Owner);
+    this.SetParent(Maybe(purrSelf.target));
+    purrParentSpawn_Shell(Spawn(Shell, Transform { localPosition = float3(0, 0, 0) }), Maybe(purrSelf.spare), true);
+    if (purrSelf.spare == default)
+    {
+        return;
+    }
+    this.SetParent(purrSelf.spare);
+    purrVisSetComp_Health_Aud(purrWorld, purrSelf.spare, Audience.None);
+    purrVisResetComp_Health(purrWorld, purrSelf.spare);
+    purrSelf.spare.Destroy();
+}
+
+[Tick]
+system Seeker_looks(mut Seeker purrSelf)
+{
+    purrSelf.sees = purrSelf.target != default;
+}
+
+[Tick]
+system Seeker_acts(mut Seeker purrSelf, World purrWorld)
+{
+    if (purrSelf.sees)
+    {
+        purrSelf.read = purrWorld.Get<Health>(purrSelf.target).hp;
+    }
+}
+
+[Tick]
+system Seeker_filters(mut Seeker purrSelf, World purrWorld)
+{
+    List<Entity<Health>> there = purrSelf.all.Where(each) { return each != default && purrWorld.Get<Health>(each).hp > 0.0; };
+    foreach (var each in there)
+    {
+        purrSelf.read += purrWorld.Get<Health>(each).hp;
+    }
+}
+
+[Tick]
+system Seeker_crates(with Seeker, query (with Crate) purrAllCrate, mut World purrWorld)
+{
+    foreach (var purrRow1 in purrAllCrate)
+    {
+        float3 purrValue2 = float3(0, 1, 0);
+        purrWorld.Edit<Body>(purrRow1.entity, purrEdit2)
+        {
+            purrEdit2.velocity = purrValue2;
+        }
+    }
+}
+
+event(Seen) Seeker_seen(mut Seeker purrSelf)
+{
+    purrSelf.read = 0.0;
+}
+
+event(Touched hit) Seeker_struck(with Seeker, mut World purrWorld)
+{
+    if (purrWorld.Has<Health>(hit.other))
+    {
+        purrWorld.Edit<Health>(Entity<Health>(hit.other), purrEdit1)
+        {
+            Health_hurt(purrEdit1, 1.0);
+        }
+    }
+}
+
+bool Seeker_hasTarget(Seeker purrSelf)
+{
+    return purrSelf.target != default;
+}
+
+float Seeker_worth(Seeker purrSelf, World purrWorld)
+{
+    return purrWorld.Get<Health>(purrSelf.spare).hp;
+}
+
+/// Health.heal called through a reference: the body that runs for the entity's class
+void Health_heal_any(Entity<Health> purrTarget, mut World purrWorld, float by)
+{
+    if (purrWorld.Has<Boss>(purrTarget))
+    {
+        purrWorld.Edit<Health>(purrTarget, purrEdit1)
+        {
+            Boss_heal(purrEdit1, by);
+        }
+        return;
+    }
+    purrWorld.Edit<Health>(purrTarget, purrEdit1)
+    {
+        Health_heal(purrEdit1, by);
+    }
+}
+
+void purrVisSetGroup(mut World world, Entity e, VisibilityGroup g)
+{
+    Expected(e);
+    if (world.Has<Visibility>(e))
+    {
+        world.Edit<Visibility>(e, v) { v.group = g; }
+    }
+    else
+    {
+        e.PatchVisibility(Visibility { group = g });
+    }
+}
+
+Entity<Shell> purrParentSpawn_Shell(Entity<Shell> made, Entity parent, bool stays)
+{
+    made.SetParent(parent, stays);
+    return made;
+}
+
+quaternion purrRotationChain(World world, Entity first)
+{
+    mut Entity up = first;
+    mut quaternion turn = quaternion.identity;
+    while (up != default)
+    {
+        turn = world.Get<Transform>(up).localRotation * turn;
+        up = world.Parent(up);
+    }
+    return turn;
+}
+
+quaternion purrRotationOf(World world, Entity entity)
+{
+    Expected(entity);
+    return purrRotationChain(world, entity);
+}
+
+void purrVisResetComp_Health(mut World world, Entity e)
+{
+    Expected(e);
+    if (world.Has<Visibility>(e))
+    {
+        world.Edit<Visibility>(e, v) { v.Reset<Health>(); }
+    }
+    else
+    {
+        e.PatchVisibility<Health>(Visibility);
+    }
+}
+
+void purrVisSetComp_Health_Aud(mut World world, Entity e, Audience val)
+{
+    Expected(e);
+    if (world.Has<Visibility>(e))
+    {
+        world.Edit<Visibility>(e, v) { v.Set<Health>(val); }
+    }
+    else
+    {
+        mut Visibility v = default;
+        v.Set<Health>(val);
+        e.PatchVisibility<Health>(v);
+    }
+}

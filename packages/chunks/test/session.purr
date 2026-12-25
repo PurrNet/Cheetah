@@ -1,0 +1,120 @@
+using Chunks;
+
+// Chunks in a match with players on other machines (session_test.c): each player's viewer goes where their input
+// says, and each chunk keeps in the server's store how many times it was made, saved as it goes and loaded back as
+// someone comes near again.
+
+settings { maxPlayers = 3; }
+
+scene Main;
+
+input Place { float3 at; bool pulse; }
+
+event GlobalPulse { int tag; }
+event TreePing { int visits; }
+[Shown]
+event ShownTree { Entity self; int line; int visits; }
+
+local singleton Heard
+{
+    int predictedPulse;
+    int verifiedPulse;
+    int verifiedTreePing;
+    int verifiedShownTree;
+    int verifiedVisibleChanges;
+    int verifiedSecretChanges;
+}
+
+component Badge { int pulseCount; }
+component Secret { int code; }
+
+component Tree
+{
+    int4 key; // its chunk's
+    int visits; // the times its chunk was made, this one included
+}
+
+// What the server heard, and the chunks whose trees go this tick
+singleton Tally
+{
+    int loads;
+    int found;
+    int saves;
+    Map<int4, bool> felled;
+}
+
+string SavedAs(int4 key) { return $"chunks/{key.w}/{key.x}/{key.y}/{key.z}"; }
+
+int4 KeyOf(Chunk chunk) { return int4(chunk.at.x, chunk.at.y, chunk.at.z, chunk.dimension); }
+
+event(EarlySpawned) Start(with Main, mut Streaming streaming)
+{
+    streaming.linger = 5;
+}
+
+event(PlayerJoined joined) Join()
+{
+    mut Visibility vis = Visibility { };
+    vis.Set<Secret>(Audience.Only(joined.player));
+    Spawn(Transform { localScale = float3(1), localPosition = float3(-100000, 0, 0) },
+        Viewer { player = joined.player, radius = int3(1, 0, 1) }, Owner { player = joined.player },
+        Badge { pulseCount = 0 }, Secret { code = 100 }, vis);
+}
+
+[Before(Chunks.Want)] // so the chunks follow this tick's place
+system Walk(Place input, mut Transform transform, mut Badge badge, mut Secret secret, with Owner)
+{
+    transform.position = input.at;
+    if (input.pulse)
+    {
+        badge.pulseCount += 1;
+        secret.code += 1;
+        Send(GlobalPulse { tag = 7 });
+    }
+}
+
+event(Loading) Fill(Chunk chunk)
+{
+    Storage.Load(SavedAs(KeyOf(chunk)), this);
+}
+
+event(Loaded loaded) Filled(Chunk chunk, mut Tally tally)
+{
+    tally.loads++;
+    mut int visits = 1;
+    if (loaded.found && loaded.bytes.count == 1)
+    {
+        tally.found++;
+        visits = int(loaded.bytes[0]) + 1;
+    }
+    var tree = Spawn(Tree { key = KeyOf(chunk), visits = visits }, Visibility { group = chunk.group });
+    tree.Send(TreePing { visits = visits });
+    Send(ShownTree { self = tree, line = 1, visits = visits });
+}
+
+local event(GlobalPulse p) OnPulsePredicted(mut Heard h) { h.predictedPulse += p.tag; }
+local event(verified GlobalPulse p) OnPulseVerified(mut Heard h) { h.verifiedPulse += p.tag; }
+local event(verified TreePing p) OnTreePingVerified(mut Heard h) { h.verifiedTreePing += p.visits; }
+local event(verified ShownTree s) OnShownTreeVerified(mut Heard h) { h.verifiedShownTree += s.visits; }
+local event(verified Changed<Badge.pulseCount> c) OnBadgeChanged(mut Heard h) { h.verifiedVisibleChanges += c.value - c.old; }
+local event(verified Changed<Secret.code> c) OnSecretChanged(mut Heard h) { h.verifiedSecretChanges += c.value - c.old; }
+
+event(Unloading) Save(Chunk chunk, mut Tally tally)
+{
+    tally.saves++;
+    tally.felled[KeyOf(chunk)] = true;
+}
+
+// A chunk's tree is saved as its visits and goes with it
+system Fell(Tree tree, Tally tally)
+{
+    if (!tally.felled.Has(tree.key)) return;
+    Storage.Save(SavedAs(tree.key), [byte(tree.visits)]);
+    this.Destroy();
+}
+
+[After(Fell)]
+system Felled(mut Tally tally)
+{
+    tally.felled.Clear();
+}

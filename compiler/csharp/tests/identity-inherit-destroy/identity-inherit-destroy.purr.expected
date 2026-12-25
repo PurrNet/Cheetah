@@ -1,0 +1,37 @@
+component Elite
+{
+    int rank;
+}
+
+component Harvester
+{
+    int carried;
+}
+
+[Tick]
+system Harvester_Tick(Harvester harvester)
+{
+    if (harvester.carried < 0) this.Remove(Harvester, Unit, Elite);
+}
+
+scene Main { }
+
+event(EarlySpawned) Rules_Setup(with Main)
+{
+    Spawn(Unit { health = 1 });
+    Spawn(Harvester { carried = -1 }, Unit { health = 2 });
+    Spawn(Elite { rank = 1 }, Harvester { carried = -1 }, Unit { health = 3 });
+}
+
+component Unit
+{
+    int health;
+    Entity<Unit> target;
+}
+
+[Tick]
+system Unit_Tick(Unit unit, World world, without Harvester)
+{
+    if (unit.health <= 0) this.Remove(Unit, Harvester, Elite);
+    if (world.Has<Unit>(unit.target) && unit.health == 1) Maybe(unit.target).Remove(Unit, Harvester, Elite);
+}

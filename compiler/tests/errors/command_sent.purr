@@ -1,0 +1,4 @@
+// expect: call a command like a function: 'Rename(...)'
+command(string name) Rename(PlayerID sender) { }
+view Ask() { Send(Rename { name = "x" }); }
+scene Main { }

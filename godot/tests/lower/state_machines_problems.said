@@ -1,0 +1,5 @@
+10:56 must be typed as an enum of the game's
+13:26 a lambda that calls a function of Brute with no arguments, like `func(g): g.chase()`
+15:9 A state is a value of `Mode`, like `Mode.CALM`
+26:7 Pass `self`: `fine.run(self)`. To change another node's state, set its `mode` field.
+27:7 `StateMachine` has no method `reset` here

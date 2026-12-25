@@ -1,0 +1,121 @@
+scene Main { }
+
+singleton Scores
+{
+    long class;
+    long int;
+}
+
+[Tick]
+system Logic_Step(mut Scores scores)
+{
+    scores.class += 0b_1010 + 1__000 + 0x_FF;
+    scores.int += scores.class + 0B1111L + 1_000;
+}
+
+namespace Gameplay.system
+{
+    component Rank
+    {
+        int @system;
+        int @component;
+        bool @mut;
+        Gait @indexed;
+        Pair @with;
+
+        int Sum(int without_)
+        {
+            return @component + @with.fail + without_;
+        }
+
+        mut void Reset()
+        {
+            @component = 0;
+            @with.fail = 1;
+        }
+    }
+
+    component Runner
+    {
+        int @fail = 3;
+        Gait @parallel = Gait.parallel;
+        List<int> @await = [];
+        int @system;
+        int @singleton;
+    }
+
+    [Tick]
+    system Runner_Run(mut Runner runner)
+    {
+        mut int component_ = runner.fail + runner.fail;
+        foreach (var mut_ in runner.await) component_ += mut_;
+        for (int indexed_ = 0; indexed_ < 2; indexed_++) component_ += indexed_;
+        Runner_Find(runner, out var with_, without_: 2);
+        var var_ = with_;
+        var parallelTo = component_;
+        for (int without_ = 0; without_ < 2; without_++) runner.system += var_;
+        mut int count = 0;
+        foreach (var parallel_ in runner.await)
+        {
+            if (!(parallel_ > 1)) continue;
+            count += 1;
+        }
+        runner.singleton = Runner_Run_Twice(parallelTo) + count;
+        runner.parallel = runner.parallel == Gait.default ? Gait.walk : Gait.default;
+        if (component_ > 4) Send(PurrShown_Game_int_int { self = this, line = 58053889, a0 = component_, a1 = runner.fail });
+        Runner_Move(component_, else_: 1);
+    }
+
+    command(int system_, int else_) Runner_Move(mut Runner runner, with ownership)
+    {
+        runner.fail = system_ + else_;
+    }
+
+    event(EarlySpawned) Ranks_Fill(with Main)
+    {
+        Spawn(Runner { @fail = 4, @parallel = Gait.walk }, Rank { @component = 1, @with = Pair { @fail = 2, @else = 3 } });
+    }
+
+    [Tick]
+    system Ranks_Raise(mut Rank component_)
+    {
+        component_.system += Ranks_indexed;
+        component_.with = Pair { @fail = component_.Sum(without_: 2), @else = component_.with.else };
+        if (component_.indexed == Gait.parallel) component_.Reset();
+        component_.mut = !component_.mut;
+    }
+
+    enum Gait
+    {
+        walk,
+        @parallel,
+        @default,
+    }
+
+    struct Pair
+    {
+        int @fail;
+        int @else;
+    }
+
+    void Runner_Find(Runner runner, out int fail_, int without_)
+    {
+        fail_ = without_ + runner.fail;
+    }
+
+    int Runner_Run_Twice(int fail_)
+    {
+        return fail_ * 2;
+    }
+
+    const int Ranks_indexed = 3;
+}
+
+[Shown]
+event PurrShown_Game_int_int
+{
+    Entity self;
+    int line;
+    int a0;
+    int a1;
+}

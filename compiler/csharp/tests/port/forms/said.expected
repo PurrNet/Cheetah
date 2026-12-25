@@ -1,0 +1,23 @@
+Car.cs: ported
+Clock.cs: ported
+Door.cs: ported
+Lamp.cs: ported
+
+Done:
+  Car.cs:1: using: `using PurrNet.Cheetah;`: for `SimulatedIdentity`, `[Simulate]`, `[On<T>]` and `[Command]`.
+  Car.cs:5: simulated: `MonoBehaviour` is now `SimulatedIdentity`: its code runs in the match, the same on every machine.
+  Car.cs:11: marked: `Update` is now [Simulate]: it runs every tick on every machine. It keeps Unity's name because the class has two ticks (`Update` and `FixedUpdate`).
+  Car.cs:11: fixed: Write Match.deltaTime: `Time.deltaTime` reads this machine's clock. For the simulation, write `Match.deltaTime`.
+  Car.cs:17: marked: `FixedUpdate` is now [Simulate]: it runs every tick on every machine. It keeps Unity's name because it runs after the physics step when the match's time is scaled.
+  Car.cs:17: fixed: Write Match.deltaTime: `Time.deltaTime` reads this machine's clock. For the simulation, write `Match.deltaTime`.
+  Clock.cs:1: using: `using PurrNet.Cheetah;`: for `SimulatedIdentity`, `[Simulate]`, `[On<T>]` and `[Command]`.
+  Clock.cs:6: simulated: `MonoBehaviour` is now `SimulatedIdentity`: its code runs in the match, the same on every machine.
+  Clock.cs:11: marked: `Update` is now `[Simulate] void OnTick()`: it runs every tick on every machine.
+  Clock.cs:17: marked: `OnDestroy` is now `[On<Events.Destroyed>] void OnDestroyed()`: it runs on every machine when its entity is destroyed.
+  Door.cs:1: using: `using PurrNet.Cheetah;`: for `SimulatedIdentity`, `[Simulate]`, `[On<T>]` and `[Command]`.
+  Door.cs:5: simulated: `MonoBehaviour` is now `SimulatedIdentity`: its code runs in the match, the same on every machine.
+  Door.cs:10: marked: `Start` is now [On<Events.Spawned>]: it runs on every machine when its entity spawns. It keeps Unity's name because the class already has a `OnSpawned`.
+  Lamp.cs:1: using: `using PurrNet.Cheetah;`: for `SimulatedIdentity`, `[Simulate]`, `[On<T>]` and `[Command]`.
+  Lamp.cs:5: simulated: `MonoBehaviour` is now `SimulatedIdentity`: its code runs in the match, the same on every machine.
+  Lamp.cs:10: marked: `Awake` is now `[On<Events.EarlySpawned>] void OnEarlySpawned()`: it runs on every machine when its entity spawns.
+  Lamp.cs:16: marked: `OnEnable` is now `[On<Events.Enabled>] void OnEnabled()`: it runs on every machine when it or the script is enabled.

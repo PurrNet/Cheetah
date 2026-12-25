@@ -1,0 +1,15 @@
+// The project's assets, as the editor writes them, and three who buy: one with a gun, one with a potion, one with nothing
+data UArmoryItem Pistol { purrName = "Pistol", purrClass = 2, Title = "a pistol", Price = 20, Weight = 1.5, Upgrade = UArmoryItem.Rifle, Parts = [FPart { Title = "barrel", Count = 1 }, FPart { Title = "screw", Count = 6 }],
+    UArmoryGun_Grip = EGrip.OneHand, UArmoryGun_Muzzle = float3(50, 0, 0), UArmoryGun_Charges = [FCharge { Damage = 3, Ticks = 0 }, FCharge { Damage = 7.5, Ticks = 15 }], UArmoryGun_Bolt = Class_ABolt, UArmoryGun_Uses = 6 }
+data UArmoryItem Rifle { purrName = "Rifle", purrClass = 2, Title = "a rifle", Price = 45, Weight = 4, UArmoryGun_Grip = EGrip.TwoHands, UArmoryGun_Muzzle = float3(90, 0, 0), UArmoryGun_Charges = [FCharge { Damage = 12, Ticks = 0 }], UArmoryGun_Uses = 30 }
+data UArmoryItem Longbow { purrName = "Longbow", purrClass = 3, Title = "a longbow", Price = 30, Weight = 2, UArmoryBow_Draw = 0.75, UArmoryGun_Uses = 1 }
+data UArmoryItem Elixir { purrName = "Elixir", purrClass = 4, Title = "an elixir", Price = 5, Weight = 0.5, UArmoryPotion_Uses = 3 }
+data UArmoryBadge Star { purrNothing = false }
+
+event(EarlySpawned) Rig(with Main)
+{
+    Spawn(ASimulatedActor, ABuyer { Item = UArmoryItem.Pistol, Shop = [UArmoryItem.Rifle, UArmoryItem.Elixir, UArmoryItem.Longbow], Badge = UArmoryBadge.Star, Other = UArmoryBadge.Star }, Transform { });
+    Spawn(ASimulatedActor, ABuyer { Item = UArmoryItem.Elixir, Shop = [UArmoryItem.Longbow, UArmoryItem.Rifle], Gold = 65 }, Transform { });
+    Spawn(ASimulatedActor, ABuyer { Item = UArmoryItem.Longbow, Shop = [UArmoryItem.Elixir] }, Transform { localPosition = float3(1000, 0, 0) });
+    Spawn(ASimulatedActor, ABuyer { Shop = [UArmoryItem.Elixir], Gold = 0 }, Transform { });
+}

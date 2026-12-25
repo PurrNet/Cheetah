@@ -1,0 +1,4 @@
+// expect: 'LocalValue' has a local field 'entity', so it can't be placed in the match
+component LocalValue { LocalEntity entity; }
+system Change(mut Visibility visibility) { visibility.Set<LocalValue>(Audience.None); }
+scene Main { }

@@ -1,0 +1,56 @@
+{ "version": 1, "assembly": "Game",
+  "identities": [
+    { "name": "Bullet", "class": "Bullet", "file": "Bullet.cs", "line": 6, "transform": true,
+      "fields": [
+        { "name": "age", "key": "age", "kind": "state", "serialized": true, "shape": 0 }
+      ],
+      "requires": [],
+      "methods": [{ "purr": "Bullet_Fly", "method": "Fly", "kind": "simulate", "line": 11 }],
+      "commands": [] },
+    { "name": "Gun", "class": "Gun", "file": "Gun.cs", "line": 11, "transform": true,
+      "fields": [
+        { "name": "shot", "key": "shot", "kind": "prefab", "serialized": true, "spawned": { "file": "Gun.cs", "line": 25 }, "either": true, "shape": 1 },
+        { "name": "ticks", "key": "ticks", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "fired", "key": "fired", "kind": "state", "serialized": true, "shape": 0 }
+      ],
+      "requires": [],
+      "methods": [{ "purr": "Gun_Fire", "method": "Fire", "kind": "simulate", "line": 17 }],
+      "commands": [],
+      "shown": [
+        { "timing": "once", "method": "Fire", "line": 25, "lines": 2, "event": "PurrShown_Game_float3_quaternion", "id": 329061519, "plays": "Purr__Once0", "values": [{ "name": "transform.position", "type": "float3" }, { "name": "transform.rotation", "type": "quaternion" }], "reads": [] }
+      ] },
+    { "name": "Launcher", "class": "Launcher", "file": "Launcher.cs", "line": 6, "transform": true,
+      "fields": [
+        { "name": "flare", "key": "flare", "kind": "prefab", "serialized": true, "spawned": { "file": "Launcher.cs", "line": 22 }, "either": true, "shape": 1 },
+        { "name": "smoke", "key": "smoke", "kind": "prefab", "serialized": true, "spawned": { "file": "Launcher.cs", "line": 26 }, "either": true, "shape": 1 },
+        { "name": "crate", "key": "crate", "kind": "prefab", "serialized": true, "spawned": { "file": "Launcher.cs", "line": 27 }, "shape": 1 },
+        { "name": "hold", "key": "hold", "kind": "state", "serialized": true, "shape": 2 },
+        { "name": "kept", "key": "kept", "kind": "prefab", "serialized": true, "spawned": { "file": "Launcher.cs", "line": 28 }, "shape": 1 },
+        { "name": "last", "key": "last", "kind": "state", "serialized": true, "shape": 2 },
+        { "name": "named", "key": "named", "kind": "prefab", "serialized": true, "spawned": { "file": "Launcher.cs", "line": 29 }, "shape": 1 },
+        { "name": "other", "key": "other", "kind": "prefab", "serialized": true, "spawned": { "file": "Launcher.cs", "line": 30 }, "shape": 1 },
+        { "name": "count", "key": "count", "kind": "state", "serialized": true, "shape": 0 }
+      ],
+      "requires": [],
+      "methods": [{ "purr": "Launcher_Launch", "method": "Launch", "kind": "simulate", "line": 19 }],
+      "commands": [],
+      "shown": [
+        { "timing": "once", "method": "Launch", "line": 22, "lines": 1, "event": "PurrShown_Game", "id": 300288044, "plays": "Purr__Once0", "values": [], "reads": [] },
+        { "timing": "once", "method": "Launch", "line": 24, "lines": 1, "event": "PurrShown_Game", "id": 374873084, "plays": "Purr__Once1", "values": [], "reads": [] },
+        { "timing": "once", "method": "Launch", "line": 25, "lines": 1, "event": "PurrShown_Game_float3", "id": 672248189, "plays": "Purr__Once2", "values": [{ "name": "transform.position", "type": "float3" }], "reads": [] },
+        { "timing": "once", "method": "Launch", "line": 26, "lines": 1, "event": "PurrShown_Game_float3_int", "id": 1912593879, "plays": "Purr__Once3", "values": [{ "name": "transform.position", "type": "float3" }, { "name": "count", "type": "int" }], "reads": [] }
+      ] },
+    { "name": "Thrower", "class": "Thrower", "file": "Thrower.cs", "line": 5, "transform": true,
+      "fields": [
+        { "name": "rock", "key": "rock", "kind": "prefab", "serialized": true, "spawned": { "file": "Thrower.cs", "line": 10 }, "shape": 1 }
+      ],
+      "requires": [],
+      "methods": [{ "purr": "Thrower_Throw", "method": "Throw", "kind": "simulate", "line": 10 }],
+      "commands": [] }
+  ],
+  "shapes": [
+    { "form": "number", "type": "int" },
+    { "form": "prefab", "type": "Prefab" },
+    { "form": "entity", "type": "Entity" }
+  ],
+  "enums": [] }

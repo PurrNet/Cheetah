@@ -1,0 +1,6 @@
+// expect: a view can't change the match, and 'ReplaceThrough' changes match fields of its 'score'
+singleton Score { int value; local int paint; }
+void Replace(mut Score score) { score = default; }
+void ReplaceThrough(mut Score score) { Replace(score); }
+scene Main { }
+view Change(mut Score score) { ReplaceThrough(score); }

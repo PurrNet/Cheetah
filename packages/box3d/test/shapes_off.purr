@@ -1,0 +1,106 @@
+using Box3D;
+
+// Each kind of collider turned off and on again by its own `off` (shapes_off_test.c): a floor of each at x = 0, 20, 40,
+// ... with a ball resting on it, and what a ray down through it meets. The seventh is a box and a sphere of one entity,
+// of which the sphere alone goes off; the eighth a box on a part, with a filter of its own that's set while it's off.
+scene Main { }
+
+component Floor { int kind; }
+component Ball { int kind; bool rested; }
+component Mover { }
+
+singleton Seen
+{
+    int tick;
+    List<Entity> floors;
+    List<Entity> balls;
+    Entity layers; // A body whose first part has its layers, and whose second its own
+    int laid;      // A bit a part: a ray that asks for the body's new layer finds it
+    int on;      // A bit a floor: a ray down through its ball's place finds it
+    bool second; // ...and one that asks for the second category, the part's
+    int touched; // How often a ball touched something, and parted from it
+    int parted;
+    float3 mover;
+}
+
+event(EarlySpawned) Setup(with Main, mut Seen s)
+{
+    for (int i = 0; i < 8; i++)
+    {
+        var body = Body { type = BodyType.Static, position = float3(i * 20, 0, 0) };
+        mut Entity floor = default;
+        if (i == 0) floor = Spawn(body, Box { size = float3(4, 1, 4), offset = float3(0, -0.5, 0) });
+        if (i == 1) floor = Spawn(body, Sphere { radius = 40, offset = float3(0, -40, 0) }, CollisionFilter);
+        if (i == 2) floor = Spawn(body, Capsule { radius = 1, height = 8, offset = float3(0, -1, 0), rotation = quaternion.AxisAngle(float3(1, 0, 0), Math.PI * 0.5) });
+        if (i == 3) floor = Spawn(body, MeshCollider { vertices = [float3(-2, 0, -2), float3(-2, 0, 2), float3(2, 0, 2), float3(2, 0, -2)],
+                                                       indices = [0, 1, 2, 0, 2, 3] }, CollisionFilter);
+        if (i == 4) floor = Spawn(body, HullCollider { vertices = [float3(-2, 0, -2), float3(-2, 0, 2), float3(2, 0, 2), float3(2, 0, -2), float3(0, -2, 0)] });
+        if (i == 5) floor = Spawn(body, HeightFieldCollider { heights = [0, 0, 0, 0, 0, 0, 0, 0, 0], columns = 3, rows = 3, scale = float3(3, 1, 3) });
+        if (i == 6) floor = Spawn(body, Box { size = float3(4, 1, 4), offset = float3(0, -2.5, 0) }, Sphere { radius = 40, offset = float3(0, -40, 0) });
+        if (i == 7) floor = Spawn(Part { of = Spawn(body, Box { offset = float3(0, 0, 8) }) }, Box { size = float3(4, 1, 4), offset = float3(0, -0.5, 0) }, CollisionFilter);
+        s.floors.Add(floor);
+        s.balls.Add(Spawn(Body { position = float3(i * 20 + (i == 5 ? 3 : 0), 0.5, i == 5 ? 3 : 0), angularDamping = 5 }, Sphere, Ball { kind = i }));
+    }
+    s.layers = Spawn(Body { type = BodyType.Static, position = float3(200, 0, 0) }, CollisionFilter);
+    Spawn(Part { of = s.layers }, Box, CollisionFilter, FiltersAsBody);
+    Spawn(Part { of = s.layers }, Box { offset = float3(5, 0, 0) }, CollisionFilter);
+    // A character through a wall, its own capsule off from the start
+    Spawn(Body { type = BodyType.Static, position = float3(0, 1, 60) }, Box { size = float3(1, 4, 4) });
+    Spawn(Body { type = BodyType.Kinematic, position = float3(-3, 1, 60) }, Capsule { off = true }, CharacterController, Mover);
+}
+
+void Turn(mut World world, Entity floor, int kind, bool off)
+{
+    if (kind == 0 || kind == 7) world.Edit<Box>(floor, shape) { shape.off = off; }
+    if (kind == 1 || kind == 6) world.Edit<Sphere>(floor, shape) { shape.off = off; }
+    if (kind == 2) world.Edit<Capsule>(floor, shape) { shape.off = off; }
+    if (kind == 3) world.Edit<MeshCollider>(floor, shape) { shape.off = off; }
+    if (kind == 4) world.Edit<HullCollider>(floor, shape) { shape.off = off; }
+    if (kind == 5) world.Edit<HeightFieldCollider>(floor, shape) { shape.off = off; }
+}
+
+// At rest by tick 30: off at 30, the part's layer set at 35, on again at 90; at 100 the first two off with what else of
+// them changes, and on at 110
+[Before(PhysicsStages.Step)]
+system Switch(mut Seen s, mut World world)
+{
+    s.tick += 1;
+    if (s.tick == 30 || s.tick == 90)
+        for (int i = 0; i < 8; i++) Turn(world, s.floors[i], i, s.tick == 30);
+    if (s.tick == 40) world.Edit<CollisionFilter>(s.layers, filter) { filter.category = 4; }
+    if (s.tick == 35) world.Edit<CollisionFilter>(s.floors[7], filter) { filter.category = 2; }
+    if (s.tick == 100)
+    {
+        world.Edit<Box>(s.floors[0], box) { box.off = true; box.friction = 0.2; }
+        world.Edit<Sphere>(s.floors[1], sphere) { sphere.off = true; sphere.sensor = true; }
+    }
+    if (s.tick == 110)
+    {
+        world.Edit<Box>(s.floors[0], box) { box.off = false; box.size = float3(4, 2, 4); }
+        world.Edit<Sphere>(s.floors[1], sphere) { sphere.off = false; sphere.sensor = false; }
+    }
+}
+
+[After(PhysicsStages.Step)]
+system Look(mut Seen s, Physics physics)
+{
+    s.on = 0;
+    s.laid = 0;
+    for (int i = 0; i < 2; i++) if (physics.Raycast(float3(200 + i * 5, 5, 0), float3(200 + i * 5, -5, 0), out var _, QueryFilter { mask = 4 })) s.laid |= 1 << i;
+    s.second = physics.Raycast(float3(141, 5, 1), float3(141, -5, 1), out var other, QueryFilter { mask = 2 }) && other.part == s.floors[7];
+    for (int i = 0; i < 8; i++)
+    {
+        float x = i * 20 + (i == 5 ? 4 : 1);
+        float z = i == 5 ? 4 : 1;
+        if (physics.Raycast(float3(x, 5, z), float3(x, -5, z), out var hit) && hit.part == s.floors[i] && hit.point.y > -1.5) s.on |= 1 << i;
+    }
+}
+
+system Walk(mut Seen s, mut CharacterController controller, Capsule capsule, mut Body body, with Mover, Physics physics, Time time)
+{
+    body.position = physics.Move(controller, capsule, body.position, float3(0.1, 0, 0), time.dt);
+    s.mover = body.position;
+}
+
+event(Touched touched) Hear(mut Seen s, with Ball) { s.touched += 1; }
+event(Parted parted) Unhear(mut Seen s, with Ball) { s.parted += 1; }

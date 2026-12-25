@@ -1,0 +1,3 @@
+// expect: an AnimationCatalog needs at least one file
+asset AnimationCatalog run = [];
+scene Main { }

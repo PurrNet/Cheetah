@@ -1,0 +1,7 @@
+// expect: Item has no field 'maxStak'
+// expect: did you mean 'maxStack'?
+data Item { int maxStack = 99; }
+data Item Sword { }
+singleton Shop { Item item = Item.Sword; int stack; }
+scene Main { }
+system Read(mut Shop shop) { shop.stack = shop.item.maxStak; }

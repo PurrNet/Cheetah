@@ -1,0 +1,4 @@
+// expect: 'Arena' is a match scene. Remove 'local', or declare it as 'local scene'
+scene Arena { }
+local scene Main { }
+view Show() { local Scene.Load(Arena); }

@@ -1,0 +1,7 @@
+// expect: an operator in 'Money' must take a 'Money'
+struct Money
+{
+    int cents;
+    int operator +(int a, int b) { return a + b; }
+}
+scene Main { }

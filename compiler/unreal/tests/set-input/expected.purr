@@ -1,0 +1,152 @@
+// Generated from the project's simulated C++ by purr. Do not edit: edit the C++.
+settings { title = "set-input"; tickRate = 60; maxPlayers = 16; zUp = true; meter = 100; }
+scene Main { }
+
+component ASimulatedActor
+{
+}
+
+component USimulatedComponent
+{
+}
+
+enum EAimStance { Stand, Crouch }
+struct FAimLean
+{
+    float Left = 0;
+    float Right = 0;
+}
+
+event FPushed
+{
+    float By = 0;
+}
+
+component AAimer
+{
+    float Facing = 0;
+    int Shots = 0;
+    bool bCrouched = false;
+    Entity Mark;
+}
+
+component AQuickAimer
+{
+}
+
+component USteering
+{
+    float Wheel = 0;
+}
+
+local singleton UnrealActions
+{
+    bool AAimer_JumpAction_held;
+}
+
+input FAimInput
+{
+    float Yaw = 0;
+    float2 Move = float2(0);
+    float3 View = float3(0);
+    [DontExtrapolate] bool bFire = false;
+    EAimStance Stance = EAimStance.Stand;
+    FAimLean Lean;
+    [Absolute] Entity Target;
+    bool AAimer_JumpAction_held;
+
+    Sample(UnrealActions actions)
+    {
+        AAimer_JumpAction_held = actions.AAimer_JumpAction_held;
+    }
+}
+
+float FAimInput_Sideways(FAimInput self)
+{
+    return self.Move.x + self.Lean.Left;
+}
+
+[Tick]
+system AAimer_Walk(mut AAimer self, mut Transform purrPlace, Time purrTime, FAimInput purrInput, mut World purrWorld, with Owner)
+{
+    AAimer_Turn(purrInput, 90, self);
+    purrPlace.position = purrPlace.position + (float3(purrInput.Move.x, purrInput.Move.y, 0) * purrTime.delta);
+    if (purrInput.bFire && purrInput.AAimer_JumpAction_held.down)
+    {
+        self.Shots++;
+    }
+    if (purrWorld.Has<AAimer>(purrInput.Target))
+    {
+        purrWorld.Edit<AAimer>(purrInput.Target, purrOtherAAimer) { AAimer_Follow(purrInput, purrOtherAAimer); }
+        self.Mark = purrInput.Target;
+    }
+}
+
+[Tick]
+[After(AAimer_Walk)]
+system AAimer_Look(mut AAimer self, FAimInput purrInput, with Owner)
+{
+    Entity purrMe = this;
+    self.bCrouched = purrInput.Stance == EAimStance.Crouch;
+    if (AAimer_Wish(purrInput) > 1)
+    {
+        purrMe.Send(FPushed { By = purrInput.Yaw });
+    }
+}
+
+void AAimer_Act_Each(FAimInput In, mut AAimer self, FAimInput purrInput)
+{
+    self.Facing += In.Lean.Right;
+}
+
+[Tick]
+system AAimer_Act(mut AAimer self, FAimInput purrInput, without AQuickAimer)
+{
+    AAimer_Act_Each(purrInput, self, purrInput);
+}
+
+[Each]
+event(PlayerJoined purrHeard) AAimer_Take(with AAimer)
+{
+    Entity purrMe = this;
+    Entity<AAimer>(purrMe).Add(Owner { player = purrHeard.player });
+}
+
+event(Spawned) AAimer_Begin(mut AAimer self, FAimInput purrInput)
+{
+    self.Facing = purrInput.Yaw;
+}
+
+event(FPushed E) AAimer_Push(mut AAimer self, FAimInput purrInput)
+{
+    self.Facing += E.By * purrInput.Yaw;
+}
+
+void AAimer_Turn(FAimInput In, float Speed, mut AAimer self)
+{
+    self.Facing = In.Yaw * Speed;
+}
+
+void AAimer_Follow(FAimInput In, mut AAimer self)
+{
+    self.Facing = In.Yaw;
+}
+
+float AAimer_Wish(FAimInput In)
+{
+    return FAimInput_Sideways(In);
+}
+
+[Tick]
+system AQuickAimer_Act(mut AAimer self_AAimer, with AQuickAimer, FAimInput purrInput)
+{
+    AAimer_Act_Each(purrInput, self_AAimer, purrInput);
+    self_AAimer.Facing *= 2;
+}
+
+[Tick]
+system USteering_Steer(mut USteering self, Devices purrDevices, FAimInput purrInput, with Owner)
+{
+    self.Wheel = purrDevices.keyboard.w.pressed ? 0.0 : purrInput.View.y;
+}
+

@@ -1,0 +1,14 @@
+// A machine and a tree that are asked for and never run
+component Guard
+{
+    StateMachines.Machine purrMachine_Idle;
+    BehaviorTrees.Mind purrTree_Brain;
+}
+
+system Moods(mut Guard guard)
+{
+    guard.purrMachine_Idle.Restart();
+    guard.purrTree_Brain.Reset();
+}
+
+scene Main { }

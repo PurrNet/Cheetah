@@ -1,0 +1,8 @@
+// expect: text has no closing '"'
+// Saved with Windows line endings on purpose (see .gitattributes).
+scene Main { }
+view Label()
+{
+    Debug.Log("oops\
+    , float2(0, 0), 1, Color.white);
+}

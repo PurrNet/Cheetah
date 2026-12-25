@@ -1,0 +1,2 @@
+// expect: 'TryGetByName' sets its 'result', so the argument needs 'out'
+bool Read(AnimationCatalog clips, mut Animation result) { return clips.TryGetByName("Run", result); }

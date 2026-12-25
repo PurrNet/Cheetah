@@ -1,0 +1,12 @@
+// expect: '../e2e/assets/meshes/*.glb' can match many files, and this type holds one
+struct Corner
+{
+    float3 position;
+    float3 normal;
+}
+
+asset Mesh<Corner> all = "../e2e/assets/meshes/*.glb";
+
+scene Main
+{
+}

@@ -1,0 +1,4 @@
+// expect: a condition is missing
+scene Main { }
+#if PURR_0_0_OR_NEWER &&
+#endif

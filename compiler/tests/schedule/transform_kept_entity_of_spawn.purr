@@ -1,0 +1,21 @@
+// A Spawn's entity as an Entity<Transform>. A Tree's Transform is its own, and a Rock that the Spawn gives one has
+// it: both are known to have one, and calls through them ask nothing. A Rock's is only offered, so its Spawn's
+// entity is said to have one, `Entity<Transform>(Spawn(Rock))`, and the call through it asks: that keeps the
+// Transform of that Spawn's root, and of no other Rock. The last Rock, which nothing reads, is made without.
+
+component Health { int hp = 10; }
+singleton Seen { int total; }
+
+scene Main { }
+
+prefab Tree { Transform; Health; }
+prefab Rock { offered Transform; Health; }
+
+event(EarlySpawned) Setup(with Main, mut Seen seen, World world)
+{
+    Entity<Transform> tree = Spawn(Tree);
+    Entity<Transform> given = Spawn(Rock, Transform { localPosition = float3(1, 2, 3) });
+    var said = Entity<Transform>(Spawn(Rock));
+    Spawn(Rock);
+    seen.total = world.Get<Health>(tree).hp + world.Get<Health>(given).hp + world.Get<Health>(said).hp;
+}

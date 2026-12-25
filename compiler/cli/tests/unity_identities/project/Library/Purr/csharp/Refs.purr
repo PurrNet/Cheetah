@@ -1,0 +1,19 @@
+namespace Game
+{
+    component Aim { Entity target; }
+
+    component Links
+    {
+        Entity childObject;
+        Entity aTransform;
+        Entity otherComponent;
+        List<Entity> objects;
+        Entity nullObject;
+    }
+
+    component Spawner
+    {
+        Entity target;
+        Entity home;
+    }
+}

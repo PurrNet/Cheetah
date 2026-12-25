@@ -1,0 +1,53 @@
+{ "version": 1, "assembly": "Game",
+  "identities": [
+    { "name": "Barrel", "class": "Barrel", "file": "Barrel.cs", "line": 9, "transform": false,
+      "fields": [
+        { "name": "ticks", "key": "ticks", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "pushed", "key": "pushed", "kind": "state", "serialized": true, "shape": 0 }
+      ],
+      "requires": [],
+      "methods": [{ "purr": "Barrel_Fuse", "method": "Fuse", "kind": "simulate", "line": 15 }],
+      "commands": [] },
+    { "name": "Charge", "class": "Charge", "file": "Charge.cs", "line": 8, "transform": false,
+      "fields": [
+        { "name": "radius", "key": "radius", "kind": "state", "serialized": true, "shape": 1, "default": "6.0" },
+        { "name": "force", "key": "force", "kind": "state", "serialized": true, "shape": 1, "default": "700.0" },
+        { "name": "upwards", "key": "upwards", "kind": "state", "serialized": true, "shape": 1, "default": "1.5" },
+        { "name": "ticks", "key": "ticks", "kind": "state", "serialized": true, "shape": 0 }
+      ],
+      "requires": [],
+      "methods": [{ "purr": "Charge_Fuse", "method": "Fuse", "kind": "simulate", "line": 16 }],
+      "commands": [] },
+    { "name": "Spinner", "class": "Spinner", "file": "Spinner.cs", "line": 11, "transform": false,
+      "fields": [
+        { "name": "ticks", "key": "ticks", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "speed", "key": "speed", "kind": "state", "serialized": true, "shape": 2 },
+        { "name": "spin", "key": "spin", "kind": "state", "serialized": true, "shape": 2 },
+        { "name": "side", "key": "side", "kind": "state", "serialized": true, "shape": 2 },
+        { "name": "top", "key": "top", "kind": "state", "serialized": true, "shape": 2 },
+        { "name": "turn", "key": "turn", "kind": "state", "serialized": true, "shape": 3 },
+        { "name": "rb", "key": "rb", "kind": "unity", "serialized": false, "own": true }
+      ],
+      "requires": ["Box3D.Body"],
+      "methods": [{ "purr": "Spinner_Spin", "method": "Spin", "kind": "simulate", "line": 24 }],
+      "commands": [] },
+    { "name": "Weigher", "class": "Weigher", "file": "Weigher.cs", "line": 8, "transform": false,
+      "fields": [
+        { "name": "center", "key": "center", "kind": "state", "serialized": true, "shape": 2 },
+        { "name": "worldCenter", "key": "worldCenter", "kind": "state", "serialized": true, "shape": 2 },
+        { "name": "nearest", "key": "nearest", "kind": "state", "serialized": true, "shape": 2 }
+      ],
+      "requires": ["Box3D.Body"],
+      "methods": [{ "purr": "Weigher_Weigh", "method": "Weigh", "kind": "simulate", "line": 13 }],
+      "commands": [] }
+  ],
+  "shapes": [
+    { "form": "number", "type": "int" },
+    { "form": "number", "type": "float" },
+    { "form": "float3", "type": "float3", "cs": "UnityEngine.Vector3" },
+    { "form": "quaternion", "type": "quaternion", "cs": "UnityEngine.Quaternion" }
+  ],
+  "enums": [],
+  "classes": [
+    { "name": "Rules", "class": "Rules", "file": "Rules.cs", "line": 26, "methods": [{ "purr": "Rules_Setup", "method": "Setup", "kind": "on", "line": 29 }], "commands": [] }
+  ] }

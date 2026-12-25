@@ -1,0 +1,6 @@
+// What Unity's bake declares for a scene (compiler/cli/unity_assets.c, unity_declarations): its objects are made as
+// the scene loads. Here the Level of compiler/csharp/tests/identity-purr-joints2d/rigs.tprefab, which makes the rigs.
+event(EarlySpawned) Fill(with Main)
+{
+    Spawn(Start);
+}

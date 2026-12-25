@@ -1,0 +1,52 @@
+// A system that calls a function that starts a task with its component parameter starts tasks: one thread, its
+// entities' order, and nothing of its Edits put off, as where the start is written in the system.
+// `Burns` hands the function its own
+// Health and `Strikes` the one an Edit changes; `Heals` does the same work with no start and goes across threads.
+component Health { int value; int wounds; }
+component Striker { Entity target; float weight; }
+component Healer { Entity target; float weight; }
+scene Main { }
+
+event(EarlySpawned) Setup(with Main)
+{
+    var target = Spawn(Health { value = 50 });
+    Spawn(Striker { target = target });
+    Spawn(Healer { target = target });
+}
+
+async void Wound(mut Health health, int by)
+{
+    health.value -= by;
+    await Wait.Ticks(2);
+    health.wounds += 1;
+}
+
+void Hit(mut Health health, int by)
+{
+    Wound(health, by);
+}
+
+system Burns(mut Health health)
+{
+    if (health.value > 40) Hit(health, 1);
+}
+
+system Strikes(Striker striker, mut World world)
+{
+    mut var y = striker.weight;
+    for (var i = 0; i < 800; i++) y = Math.Sin(y) + Math.Cos(y);
+    world.Edit<Health>(striker.target, health)
+    {
+        Hit(health, 7);
+    }
+}
+
+system Heals(Healer healer, mut World world)
+{
+    mut var y = healer.weight;
+    for (var i = 0; i < 800; i++) y = Math.Sin(y) + Math.Cos(y);
+    world.Edit<Health>(healer.target, health)
+    {
+        health.value += 1;
+    }
+}

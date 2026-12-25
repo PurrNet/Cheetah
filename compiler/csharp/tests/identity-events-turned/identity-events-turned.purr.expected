@@ -1,0 +1,249 @@
+settings
+{
+    title = "Turned";
+    tickRate = 30;
+    maxPlayers = 1;
+}
+
+component Bell
+{
+    int ticks;
+    // The methods the simulation's code subscribed to `Rang`, in the order it did
+    List<PurrHeard> Rang;
+}
+
+[Tick]
+system Bell_Ring(mut Bell bell, mut World world, without UnityEngine.Inactive)
+{
+    bell.ticks++;
+    Send(PurrShown_Game_int { self = this, line = 794842090, a0 = bell.ticks });
+    Bell_Rang_raise(bell.Rang, world, bell.ticks);
+}
+
+scene Main { }
+
+event(EarlySpawned) Game_Setup(with Main)
+{
+    var bell = Spawn(Bell);
+    var lamp = Spawn(Lamp { bell = bell }, Glimmer);
+    Spawn(Sleeper { bell = bell });
+    Spawn(Switcher { lamp = lamp });
+}
+
+component Glimmer
+{
+    int lit;
+}
+
+event(EarlySpawned) Glimmer_OnEnabled(mut Glimmer glimmer, without UnityEngine.Inactive)
+{
+    glimmer.lit += 1;
+}
+
+event(UnityEngine.Enabling) Glimmer_OnEnabled_TurnedOn(mut Glimmer glimmer, World world)
+{
+    if (!world.Has<UnityEngine.Inactive>(this)) return;
+    glimmer.lit += 1;
+}
+
+event(Destroyed) Glimmer_OnDisabled(mut Glimmer glimmer, without UnityEngine.Inactive)
+{
+    glimmer.lit -= 1;
+}
+
+event(UnityEngine.Disabling) Glimmer_OnDisabled_TurnedOff(mut Glimmer glimmer, without UnityEngine.Inactive)
+{
+    glimmer.lit -= 1;
+}
+
+component Lamp
+{
+    Entity<Bell> bell;
+    int heard;
+    int lastTick;
+}
+
+event(EarlySpawned) Lamp_OnEnabled(Lamp lamp, mut World world, without UnityEngine.Inactive)
+{
+    world.Edit<Bell>(lamp.bell, bell)
+    {
+        Bell_Rang_subscribe(bell.Rang, world, this, 1);
+    }
+}
+
+event(UnityEngine.Enabling) Lamp_OnEnabled_TurnedOn(Lamp lamp, mut World world)
+{
+    if (!world.Has<UnityEngine.Inactive>(this)) return;
+    world.Edit<Bell>(lamp.bell, bell)
+    {
+        Bell_Rang_subscribe(bell.Rang, world, this, 1);
+    }
+}
+
+event(Destroyed) Lamp_OnDisabled(Lamp lamp, mut World world, without UnityEngine.Inactive)
+{
+    world.Edit<Bell>(lamp.bell, bell)
+    {
+        PurrUnsubscribe(bell.Rang, this, 1);
+    }
+}
+
+event(UnityEngine.Disabling) Lamp_OnDisabled_TurnedOff(Lamp lamp, mut World world, without UnityEngine.Inactive)
+{
+    world.Edit<Bell>(lamp.bell, bell)
+    {
+        PurrUnsubscribe(bell.Rang, this, 1);
+    }
+}
+
+component Sleeper
+{
+    Entity<Bell> bell;
+    int heard;
+    int updates;
+}
+
+// Unity's `enabled` of a Sleeper: Sleeper_Disabled while it is false, which its [Simulate] and [View] methods
+// leave out; Sleeper_Unstarted while it was never on (Unity sent it no `Start`)
+component Sleeper_Disabled { }
+[Sparse] component Sleeper_Unstarted { }
+
+event(EarlySpawned) Sleeper_OnEarlySpawned(Sleeper sleeper, mut World world, without UnityEngine.Inactive)
+{
+    world.Edit<Bell>(sleeper.bell, bell)
+    {
+        Bell_Rang_subscribe(bell.Rang, world, this, 2);
+    }
+    this.Add(Sleeper_Disabled);
+}
+
+event(UnityEngine.Enabling) Sleeper_OnEarlySpawned_TurnedOn(Sleeper sleeper, mut World world)
+{
+    if (!world.Has<UnityEngine.Unawoken>(this)) return;
+    world.Edit<Bell>(sleeper.bell, bell)
+    {
+        Bell_Rang_subscribe(bell.Rang, world, this, 2);
+    }
+    this.Add(Sleeper_Disabled);
+}
+
+[Tick]
+system Sleeper_OnTick(mut Sleeper sleeper, without UnityEngine.Inactive, without Sleeper_Disabled)
+{
+    sleeper.updates++;
+}
+
+component Switcher
+{
+    Entity<Lamp> lamp;
+    int ticks;
+}
+
+[Tick]
+system Switcher_Flip(mut Switcher switcher, without UnityEngine.Inactive)
+{
+    switcher.ticks++;
+    if (switcher.ticks == 3)
+    {
+        switcher.lamp.Send(UnityEngine.Disabling { });
+        switcher.lamp.Add(UnityEngine.InactiveSelf, UnityEngine.Inactive);
+    }
+    if (switcher.ticks == 6)
+    {
+        switcher.lamp.Send(UnityEngine.Enabling { });
+        switcher.lamp.Remove(UnityEngine.InactiveSelf, UnityEngine.Inactive, UnityEngine.Unawoken);
+    }
+}
+
+// `Bell.Rang` raised: each method subscribed to it by the simulation's code, in the order they were subscribed
+void Bell_Rang_raise(List<PurrHeard> subscribed, mut World world, int obj)
+{
+    foreach (var heard in subscribed)
+    {
+        switch (heard.which)
+        {
+            case 1:
+                world.Edit<Lamp>(Entity<Lamp>(heard.who), lamp)
+                {
+                    Lamp_Count(lamp, obj);
+                }
+                break;
+            case 2:
+                world.Edit<Sleeper>(Entity<Sleeper>(heard.who), sleeper)
+                {
+                    Sleeper_Count(sleeper, obj);
+                }
+                break;
+        }
+    }
+}
+
+void Lamp_Count(mut Lamp lamp, int tick)
+{
+    lamp.heard++;
+    lamp.lastTick = tick;
+}
+
+void Sleeper_Count(mut Sleeper sleeper, int tick)
+{
+    sleeper.heard++;
+}
+
+// `Rang += ...` in the simulation's code: the method at the end of `Bell.Rang`'s list, after the subscriptions of objects that are gone are taken off
+void Bell_Rang_subscribe(mut List<PurrHeard> subscribed, World world, Entity who, int which)
+{
+    for (mut int i = subscribed.count - 1; i >= 0; i--)
+    {
+        var heard = subscribed[i];
+        switch (heard.which)
+        {
+            case 1:
+                if (!world.Has<Lamp>(Entity<Lamp>(heard.who))) subscribed.RemoveAt(i);
+                break;
+            case 2:
+                if (!world.Has<Sleeper>(Entity<Sleeper>(heard.who))) subscribed.RemoveAt(i);
+                break;
+        }
+    }
+    subscribed.Add(PurrHeard { who = who, which = which });
+}
+
+// C#'s `-=` of a method subscribed to an event: the last subscription of that method for that entity goes
+void PurrUnsubscribe(mut List<PurrHeard> heard, Entity who, int which)
+{
+    for (mut int i = heard.count - 1; i >= 0; i--)
+    {
+        if (heard[i].who == who && heard[i].which == which)
+        {
+            heard.RemoveAt(i);
+            return;
+        }
+    }
+}
+
+[Shown]
+event PurrShown_Game_int
+{
+    Entity self;
+    int line;
+    int a0;
+}
+
+// A method subscribed to a C# event by the simulation's code: the entity it runs for, and which method it is
+struct PurrHeard
+{
+    Entity who;
+    int which;
+}
+
+// Unity's objects that are off: an entity has InactiveSelf while `activeSelf` is false, and Inactive while
+// `activeInHierarchy` is (what Unity runs no method of); Unawoken while it was never on (Unity sent it no
+// Awake). A turn sends it Enabling or Disabling where Unity's messages hear them
+namespace UnityEngine
+{
+    [Sparse] component InactiveSelf { }
+    component Inactive { }
+    [Sparse] component Unawoken { }
+    event Enabling { }
+    event Disabling { }
+}

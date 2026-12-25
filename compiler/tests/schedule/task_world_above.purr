@@ -1,0 +1,94 @@
+// A task that takes the World and asks where another entity is before its first wait.
+// world.LocalToWorld(target)
+// through an Entity<Enemy> reads Transform of the entities with an Enemy and of the entities that can be above them,
+// and world.ParentToWorld(target) of the ones above alone. In a task's start that is the reach of the system that
+// starts the task, as the same call in a function the system calls is: the starter waits for the systems that write
+// Transform there, and runs beside the ones that move crates and rocks. The same call after a wait is the task's
+// own, at the tick's end, and its starter waits for nothing. Through a plain Entity it is any entity's. A start that
+// reads one kind's Transform and asks the place of another's reaches both: the place is no less a read for having
+// no entity of its own to name (a record of it with no reach would leave the start held to the other read alone).
+
+component Carrier { float3 velocity; }
+component Enemy { float3 velocity; }
+component Crate { float3 velocity; }
+component Rock { float3 velocity; }
+component Tower { Entity<Enemy> target; Entity<Crate> box; Entity anyone; }
+
+scene Main { }
+
+event(EarlySpawned) Setup(with Main)
+{
+    var carrier = Spawn(Transform, Carrier { });
+    var foe = Spawn(Transform, Enemy { });
+    foe.SetParent(carrier);
+    var box = Spawn(Transform, Crate { });
+    Spawn(Transform, Rock { });
+    Spawn(Tower { target = foe, box = box, anyone = foe });
+}
+
+// The writers. A rock is nothing any reference here says, and nothing is under one or under a crate
+system MoveCrates(mut Transform transform, Crate crate, Time time)
+{
+    transform.localPosition += crate.velocity * time.dt;
+}
+
+system MoveRocks(mut Transform transform, Rock rock, Time time)
+{
+    transform.localPosition += rock.velocity * time.dt;
+}
+
+system MoveCarriers(mut Transform transform, Carrier carrier, Time time)
+{
+    transform.localPosition += carrier.velocity * time.dt;
+}
+
+system MoveEnemies(mut Transform transform, Enemy enemy, Time time)
+{
+    transform.localPosition += enemy.velocity * time.dt;
+}
+
+// The place, then the wait: its starter reads the enemies' Transform and the carriers' above them
+async void Sight(Entity<Enemy> target, World world)
+{
+    var at = world.LocalToWorld(target).c3.xyz;
+    await Wait.Ticks(1);
+    Debug.Assert(at.x == at.x);
+}
+system StartsSight(Tower tower, World world) { Sight(tower.target, world); }
+
+// ...what is above its target alone: the carriers'
+async void Lift(Entity<Enemy> target, World world)
+{
+    var at = world.ParentToWorld(target).c3.xyz;
+    await Wait.Ticks(1);
+    Debug.Assert(at.x == at.x);
+}
+system StartsLift(Tower tower, World world) { Lift(tower.target, world); }
+
+// The wait, then the place: the task's own, and nothing of its starter's
+async void SightAfter(Entity<Enemy> target, World world)
+{
+    await Wait.Ticks(1);
+    var at = world.LocalToWorld(target).c3.xyz;
+    Debug.Assert(at.x == at.x);
+}
+system StartsSightAfter(Tower tower, World world) { SightAfter(tower.target, world); }
+
+// By a reference that says nothing: any entity's
+async void SightPlain(Entity target, World world)
+{
+    var at = world.LocalToWorld(target).c3.xyz;
+    await Wait.Ticks(1);
+    Debug.Assert(at.x == at.x);
+}
+system StartsSightPlain(Tower tower, World world) { SightPlain(tower.anyone, world); }
+
+// One kind's Transform read and the place of another's asked: the crates', the enemies' and the carriers' above them
+async void Both(Entity<Enemy> target, Entity<Crate> box, World world)
+{
+    var local = world.Get<Transform>(box).localPosition;
+    var at = world.LocalToWorld(target).c3.xyz;
+    await Wait.Ticks(1);
+    Debug.Assert(at.x == at.x && local.x == local.x);
+}
+system StartsBoth(Tower tower, World world) { Both(tower.target, tower.box, world); }

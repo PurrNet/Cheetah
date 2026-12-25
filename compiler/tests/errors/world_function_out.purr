@@ -1,0 +1,5 @@
+// expect: a World parameter can't be 'out'
+// expect: use 'World world' to read, or 'mut World world' to change it
+component Health { int value; }
+scene Main { }
+bool Alive(Entity target, out World world) { return world.Has<Health>(target); }

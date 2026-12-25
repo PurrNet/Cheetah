@@ -1,0 +1,6 @@
+// expect: this grid's cell type isn't known here
+system Make()
+{
+    var x = Grid2(4, 4);
+}
+scene Main { }

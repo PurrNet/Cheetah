@@ -1,0 +1,29 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- The quick fixes as dev.purrnet.cheetah ships them to the IDEs (Rider, Visual Studio, VS Code), beside the
+       analyzer: unity/dev.purrnet.cheetah/Runtime/Api/Analyzer/IDE~/PurrNet.Cheetah.CSharp.CodeFixes.dll, which
+       compiler/csharp/Analyzer/build.mjs writes and checks. The same sources as the fixes' own project (../), built
+       against the oldest workspace API an IDE of Unity 6's time hosts, 4.3 as the analyzer's Roslyn is: a provider
+       built against a newer one isn't loaded by an older IDE. Unity's compile never sees it (a '~' folder): only the
+       generated project files name it (Editor/PurrIdeFixes.cs). -->
+  <PropertyGroup>
+    <TargetFramework>netstandard2.0</TargetFramework>
+    <LangVersion>12.0</LangVersion>
+    <Nullable>disable</Nullable>
+    <AssemblyName>PurrNet.Cheetah.CSharp.CodeFixes</AssemblyName>
+    <RootNamespace>PurrNet.Cheetah.CSharp.CodeFixes</RootNamespace>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <EnforceExtendedAnalyzerRules>true</EnforceExtendedAnalyzerRules>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <Deterministic>true</Deterministic>
+    <DebugType>none</DebugType>
+    <GenerateDocumentationFile>false</GenerateDocumentationFile>
+    <Version>0.0.0</Version>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../FixOffers.cs" Link="FixOffers.cs" />
+    <Compile Include="../Fixes.cs" Link="Fixes.cs" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.CodeAnalysis.CSharp.Workspaces" Version="4.3.0" PrivateAssets="all" />
+  </ItemGroup>
+</Project>

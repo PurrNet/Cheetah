@@ -1,0 +1,56 @@
+scene Main { }
+
+component Race
+{
+    int laps = 3;
+    int lap;
+}
+
+[Tick]
+system Race_Run(Transform transform, mut Race race, Time time, World world, mut RaceStatics raceStatics)
+{
+    if (world.Get<Owner>(this).player == default) return;
+    race.lap++;
+    raceStatics.result.laps[world.Get<Owner>(this).player] = race.lap;
+    if (race.lap < race.laps) return;
+    if (raceStatics.finished == 0) raceStatics.result.winner = world.Get<Owner>(this).player;
+    raceStatics.finished++;
+    raceStatics.result.placements.Add(Placement { player = world.Get<Owner>(this).player, medal = raceStatics.finished == 1 ? Medal.Gold : Medal.Silver, seconds = time.now });
+    raceStatics.result.finish = transform.position;
+    if (raceStatics.finished == 2) Scene.Finish();
+}
+
+event(EarlySpawned) Race_Setup(with Main)
+{
+    Spawn(Race, Transform);
+}
+
+struct Placement
+{
+    PlayerID player;
+    Medal medal;
+    float seconds;
+}
+
+enum Medal
+{
+    None,
+    Bronze,
+    Silver,
+    Gold,
+}
+
+// The statics of `Race` that the simulation's code reads or writes: one value each for the match
+singleton RaceStatics
+{
+    [MatchResult] RaceResult result;
+    int finished;
+}
+
+struct RaceResult
+{
+    PlayerID winner;
+    List<Placement> placements;
+    Map<PlayerID, int> laps;
+    float3 finish;
+}

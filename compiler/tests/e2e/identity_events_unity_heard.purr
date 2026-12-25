@@ -1,0 +1,22 @@
+// What a machine hears of the made events of compiler/csharp/tests/identity-events-unity: the Invokes of
+// `Health.onHit` (handed the hp left) and of `Health.onDeath`, which are shown lines as well as the simulation's
+// calls, so the HealthBar's plain C# listeners hear them as they did.
+// Unity's runner plays each run's lines; here a local handler counts them (identity_events_unity_test.c).
+
+local singleton ShownHeard
+{
+    int hits;    // `onHit` runs played
+    int left;    // ...and what the last was handed
+    int deaths;  // `onDeath` runs played
+}
+
+local event(PurrShown_Game_int heard) HearHit(mut ShownHeard total)
+{
+    total.hits += 1;
+    total.left = heard.a0;
+}
+
+local event(PurrShown_Game heard) HearDeath(mut ShownHeard total)
+{
+    total.deaths += 1;
+}

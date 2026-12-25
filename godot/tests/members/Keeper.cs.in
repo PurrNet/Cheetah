@@ -1,0 +1,22 @@
+using System.Collections.Generic;
+using Godot;
+using PurrNet.Cheetah;
+
+// Test-only: keeper.gd in C#. A member that walks, and holds a list that never changes, as a unit does its inventory.
+public partial class Keeper : SimulatedIdentity
+{
+    public int Number;
+    public bool Walking = true;
+    public int Steps;
+    public float Health = 100f;
+    public List<int> Marks = new List<int>();
+
+    [Simulate]
+    void Step()
+    {
+        if (Marks.Count == 0)
+            for (int i = 0; i < 16; i++) Marks.Add(Number + i);
+        Steps += 1;
+        Position += new Vector3(0f, 0f, 0.01f);
+    }
+}

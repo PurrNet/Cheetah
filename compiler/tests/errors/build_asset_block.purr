@@ -1,0 +1,6 @@
+// expect: an asset can't have a block
+// expect: to make or change it with code, call a function: 'asset Grid2<Color> hero = Outlined(source, Color.red);'
+asset Grid2<Color> hero = "../e2e/assets/hero.png"
+{
+}
+scene Main { }

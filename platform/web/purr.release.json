@@ -1,0 +1,19 @@
+{
+  "minifier": "rolldown@1.2.12",
+  "options": {
+    "module": false,
+    "compress": false,
+    "mangle": {
+      "toplevel": false
+    }
+  },
+  "inputs": {
+    "platform/web/purr.js": "99a3f7ef1c68a186c82ab4dcf25052182c1922ebd3407abc0a41c12ccbebf714",
+    "platform/web/inflate.mjs": "90b7231efa06b5dbc285babecd9fc496f6bad66aba2e188c58af226df7cb951d",
+    "platform/third_party/fflate/browser.js": "b7ca4450b19559a1d50eb381adcee94b82449674be4cd17789d9beba7e6122a1",
+    "platform/third_party/fflate/LICENSE": "0a1df3a083d0c010560aa342e87959c8c1070e6fd54545741f083f22d0c8b551",
+    "cmake/web_runtime.mjs": "7a202012a9e4139dfe396633b2d9a8e8ac498af67804a77d4094eb90a5597074",
+    "cmake/WebRuntime.cmake": "b8a1b8613837404b2cc8f6d3c30073888a534df23a5836917065fd6d0060935e"
+  },
+  "output": "8be2bcb73882515204bece6b6f45fc77a02d9e3b3126ae4e62884ae044f86adb"
+}

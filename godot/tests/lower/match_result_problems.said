@@ -1,0 +1,9 @@
+13:33 Every Race has its own `lap`, and a match has one result. Make it static: `static var lap`
+13:38 `_shown` is this machine's own, and the result is the match's. Remove the underscore: `static var shown`
+13:46 `missing` is no static variable of this script. Declare it here: `static var missing := 0`
+13:55 `winner` is named twice
+13:63 `leader` holds a node (Race), which is gone when the match is over. Keep its `owner_id`
+13:71 The match's result can't hold the Dictionary by Vector2i in `cells`
+13:78 No simulated code sets `unset`, so it would be the same in every match
+14:2 A match has one result, and match_result_problems.gd says it already (line 13)
+17:3 Move `Simulated.match_result(...)` to the top of `_ready()`

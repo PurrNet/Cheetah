@@ -1,0 +1,384 @@
+using System.IO;
+using PurrNet.Cheetah.Unity;
+using UnityEditor;
+using UnityEditor.SceneManagement;
+using UnityEngine;
+
+namespace Yard.Editor
+{
+    // The bake's fixture of Unity's own physics components (tests/unity_own_physics), saved by a real editor: kept
+    // as .txt so no project compiles it. It was copied into the Assets/Editor of a scratch project with the package
+    // and the physics modules (a copy of unity/Physics, with com.unity.modules.physics2d added to its manifest for the
+    // one 2D object, has them; its namespace is that project's) and run with
+    //   Unity -batchmode -nographics -quit -projectPath <copy> -executeMethod Yard.Editor.FixtureMaker.Make
+    // and then .MakeMass and .MakeShapes, under a time limit, through unity/tests/batch.mjs, in 6000.0.85f2: the fixture's Assets/Fixture
+    // and its ProjectSettings/TimeManager.asset and DynamicsManager.asset are what that editor wrote. CrateNewer.prefab
+    // is Crate.prefab as 6000.6.3f1 saved it, renamed: the one file whose form differs between the two editors.
+    // Joints.unity and Chain.prefab weren't made here: Joints.unity is the joints' rigs unity/Physics's Setup.cs makes,
+    // as 6000.0.85f2 saved them, taken out of its Physics.unity (the UnityOnlyPhysics twins left behind), with cases
+    // made by hand from copies of those documents; Chain.prefab and the scene's instance of it are by hand in the same
+    // form.
+    public static class FixtureMaker
+    {
+        public static void Make()
+        {
+            Directory.CreateDirectory("Assets/Fixture");
+            AssetDatabase.Refresh();
+
+            var material = new PhysicsMaterial("Rubber") { dynamicFriction = 0.9f, staticFriction = 0.9f, bounciness = 0.8f };
+            AssetDatabase.CreateAsset(material, "Assets/Fixture/Rubber.physicMaterial");
+
+            // A prefab of a crate: a Rigidbody of 3 kilograms and a box. Its damping is saved under the names of the
+            // editor that saves it (m_Drag and m_AngularDrag before 6000.6, m_LinearDamping and m_AngularDamping since)
+            var crate = new GameObject("Crate");
+            crate.AddComponent<BoxCollider>().size = new Vector3(1, 2, 1);
+            var crateBody = crate.AddComponent<Rigidbody>();
+            crateBody.mass = 3;
+            crateBody.linearDamping = 0.25f;
+            crateBody.angularDamping = 0.5f;
+            PrefabUtility.SaveAsPrefabAsset(crate, "Assets/Fixture/Crate.prefab");
+            Object.DestroyImmediate(crate);
+            var cratePrefab = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Fixture/Crate.prefab");
+
+            var scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
+            var floor = new GameObject("Floor");
+            floor.transform.localPosition = new Vector3(0, -0.5f, 0);
+            floor.transform.localScale = new Vector3(10, 1, 10);
+            floor.AddComponent<BoxCollider>();
+
+            var ramp = new GameObject("Ramp");
+            ramp.transform.localPosition = new Vector3(5, 0, 0);
+            ramp.transform.localRotation = Quaternion.Euler(0, 0, 30);
+            ramp.AddComponent<BoxCollider>().center = new Vector3(0, 0.5f, 0);
+
+            var ball = new GameObject("Ball");
+            ball.transform.localPosition = new Vector3(0, 4, 0);
+            ball.transform.localScale = new Vector3(2, 3, 1);
+            ball.AddComponent<SphereCollider>().center = new Vector3(0, 0.25f, 0);
+            var ballBody = ball.AddComponent<Rigidbody>();
+            ballBody.mass = 2;
+            ballBody.linearDamping = 0.5f;
+            ballBody.angularDamping = 0;
+
+            var platform = new GameObject("Platform");
+            platform.transform.localPosition = new Vector3(-4, 1, 0);
+            platform.AddComponent<BoxCollider>().size = new Vector3(4, 0.5f, 4);
+            platform.AddComponent<Rigidbody>().isKinematic = true;
+
+            var floater = new GameObject("Floater");
+            floater.transform.localPosition = new Vector3(0, 2, 3);
+            var pill = floater.AddComponent<CapsuleCollider>();
+            pill.height = 3;
+            var floaterBody = floater.AddComponent<Rigidbody>();
+            floaterBody.useGravity = false;
+            floaterBody.collisionDetectionMode = CollisionDetectionMode.ContinuousDynamic;
+
+            var zone = new GameObject("Zone");
+            zone.transform.localPosition = new Vector3(0, 1, -3);
+            zone.AddComponent<BoxCollider>().isTrigger = true;
+            zone.layer = 2; // Ignore Raycast, which meets nothing on layer 9 (the matrix, below)
+
+            var cart = new GameObject("Cart");
+            cart.transform.localPosition = new Vector3(3, 1, 3);
+            cart.AddComponent<BoxCollider>();
+            cart.AddComponent<Rigidbody>();
+            var wheel = new GameObject("Wheel");
+            wheel.transform.SetParent(cart.transform, false);
+            wheel.transform.localPosition = new Vector3(1, -0.5f, 0);
+            wheel.AddComponent<SphereCollider>().radius = 0.25f;
+            var fin = new GameObject("Fin");
+            fin.transform.SetParent(cart.transform, false);
+            fin.transform.localPosition = new Vector3(0, 0.5f, -1);
+            fin.transform.localRotation = Quaternion.Euler(0, 45, 0);
+            fin.AddComponent<BoxCollider>();
+            fin.layer = 9; // Its own, the cart on Default
+            var sensor = new GameObject("Sensor");
+            sensor.transform.SetParent(cart.transform, false);
+            sensor.AddComponent<SphereCollider>().isTrigger = true;
+
+            var shelf = new GameObject("Shelf");
+            shelf.transform.localPosition = new Vector3(-3, 0, -3);
+            shelf.AddComponent<BoxCollider>();
+            var onShelf = (GameObject)PrefabUtility.InstantiatePrefab(cratePrefab);
+            onShelf.name = "Heavy";
+            onShelf.transform.SetParent(shelf.transform, false);
+            onShelf.transform.localPosition = new Vector3(0, 1.5f, 0);
+            var heavyBody = onShelf.GetComponent<Rigidbody>();
+            heavyBody.mass = 6;
+            PrefabUtility.RecordPrefabInstancePropertyModifications(heavyBody);
+
+            var pinned = (GameObject)PrefabUtility.InstantiatePrefab(cratePrefab);
+            pinned.name = "Pinned";
+            pinned.transform.localPosition = new Vector3(6, 1, 6);
+            Object.DestroyImmediate(pinned.GetComponent<Rigidbody>());
+
+            var pipe = new GameObject("Pipe");
+            pipe.transform.localPosition = new Vector3(0, 0.5f, 6);
+            pipe.AddComponent<CapsuleCollider>().direction = 0;
+
+            var stub = new GameObject("Stub");
+            stub.transform.localPosition = new Vector3(2, 0.5f, 6);
+            var stubCapsule = stub.AddComponent<CapsuleCollider>();
+            stubCapsule.height = 0.5f;
+
+            var rock = new GameObject("Rock");
+            rock.transform.localPosition = new Vector3(-6, 0, 6);
+            var cube = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            rock.AddComponent<MeshCollider>().sharedMesh = cube.GetComponent<MeshFilter>().sharedMesh;
+            Object.DestroyImmediate(cube);
+
+            var debris = new GameObject("Debris");
+            debris.transform.localPosition = new Vector3(8, 2, 0);
+            debris.AddComponent<Rigidbody>();
+            debris.AddComponent<UnityOnlyPhysics>();
+            var shard = new GameObject("Shard");
+            shard.transform.SetParent(debris.transform, false);
+            shard.AddComponent<BoxCollider>();
+
+            var flat = new GameObject("Flat");
+            flat.transform.localPosition = new Vector3(8, 2, 4);
+            flat.AddComponent<Rigidbody2D>();
+            flat.AddComponent<CircleCollider2D>();
+
+            var twin = new GameObject("Twin");
+            twin.transform.localPosition = new Vector3(-8, 0.5f, 0);
+            twin.AddComponent<BoxCollider>();
+            twin.AddComponent<BoxCollider>().center = new Vector3(0, 1, 0);
+
+            var off = new GameObject("Off");
+            off.transform.localPosition = new Vector3(-8, 0.5f, 3);
+            off.AddComponent<SphereCollider>().enabled = false;
+
+            var asleep = new GameObject("Asleep");
+            asleep.transform.localPosition = new Vector3(-8, 0.5f, 6);
+            asleep.AddComponent<SphereCollider>();
+            asleep.AddComponent<Rigidbody>();
+            asleep.SetActive(false);
+
+            var locked = new GameObject("Locked");
+            locked.transform.localPosition = new Vector3(-8, 0.5f, -3);
+            locked.AddComponent<SphereCollider>();
+            locked.AddComponent<Rigidbody>().constraints = RigidbodyConstraints.FreezePositionX | RigidbodyConstraints.FreezePositionZ
+                | RigidbodyConstraints.FreezeRotationX | RigidbodyConstraints.FreezeRotationZ;
+
+            var bouncy = new GameObject("Bouncy");
+            bouncy.transform.localPosition = new Vector3(-8, 0.5f, -6);
+            bouncy.AddComponent<SphereCollider>().sharedMaterial = material;
+
+            EditorSceneManager.SaveScene(scene, "Assets/Fixture/Yard.unity");
+
+            Physics.gravity = new Vector3(0, -20, 0);
+            Physics.IgnoreLayerCollision(2, 9); // The Layer Collision Matrix: Ignore Raycast and layer 9 meet nothing of each other
+            Physics.bounceThreshold = 3;
+            Time.fixedDeltaTime = 0.025f;
+            foreach (var path in new[] { "ProjectSettings/TimeManager.asset", "ProjectSettings/DynamicsManager.asset" })
+            {
+                foreach (var setting in AssetDatabase.LoadAllAssetsAtPath(path)) EditorUtility.SetDirty(setting);
+            }
+            AssetDatabase.SaveAssets();
+            Debug.Log("[fixture] fixedDeltaTime " + Time.fixedDeltaTime + " gravity " + Physics.gravity);
+        }
+
+        // Bodies whose mass the simulation has no solid collider to spread over
+        public static void MakeMass()
+        {
+            Directory.CreateDirectory("Assets/Fixture");
+            AssetDatabase.Refresh();
+            var scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
+            // A trigger and a Rigidbody of 2 kg: the trigger carries the mass
+            var ghost = new GameObject("Ghost");
+            ghost.transform.localPosition = new Vector3(0, 3, 0);
+            ghost.AddComponent<SphereCollider>().isTrigger = true;
+            ghost.AddComponent<Rigidbody>().mass = 2;
+            // A Rigidbody with no collider at all: warned of
+            var lone = new GameObject("Lone");
+            lone.transform.localPosition = new Vector3(2, 3, 0);
+            lone.AddComponent<Rigidbody>();
+            // A kinematic one with none: no mass needed, nothing said
+            var carried = new GameObject("Carried");
+            carried.transform.localPosition = new Vector3(4, 3, 0);
+            carried.AddComponent<Rigidbody>().isKinematic = true;
+            // A Rigidbody whose only collider is a MeshCollider: both said
+            var meshy = new GameObject("Meshy");
+            meshy.transform.localPosition = new Vector3(6, 3, 0);
+            meshy.AddComponent<MeshCollider>();
+            meshy.AddComponent<Rigidbody>();
+            // A Rigidbody of 3 kg over a child's trigger box: the child's trigger carries it, as a part
+            var holder = new GameObject("Holder");
+            holder.transform.localPosition = new Vector3(8, 3, 0);
+            holder.AddComponent<Rigidbody>().mass = 3;
+            var held = new GameObject("Held");
+            held.transform.SetParent(holder.transform, false);
+            held.transform.localPosition = new Vector3(0, 1, 0);
+            var box = held.AddComponent<BoxCollider>();
+            box.isTrigger = true;
+            box.size = new Vector3(1, 2, 1);
+            EditorSceneManager.SaveScene(scene, "Assets/Fixture/Mass.unity");
+            AssetDatabase.SaveAssets();
+        }
+
+        static PhysicsMaterial Material(string name, float friction, float bounce, PhysicsMaterialCombine frictionCombine,
+            PhysicsMaterialCombine bounceCombine)
+        {
+            var material = new PhysicsMaterial(name)
+            {
+                dynamicFriction = friction, staticFriction = friction, bounciness = bounce,
+                frictionCombine = frictionCombine, bounceCombine = bounceCombine,
+            };
+            AssetDatabase.CreateAsset(material, "Assets/Fixture/" + name + ".physicMaterial");
+            return material;
+        }
+
+        // Shapes as Unity makes them: colliders on turned children under children, capsules along X and Z, scales
+        // that aren't the same on every axis, several colliders of a kind on an object (in a prefab, and changed by
+        // its instances), a Rigidbody's own mass, center of mass and inertia tensor, and Physics Materials
+        public static void MakeShapes()
+        {
+            Directory.CreateDirectory("Assets/Fixture");
+            AssetDatabase.Refresh();
+            // Ice takes the smaller friction, Glue multiplies both: far from the simulation's mixing against Unity's
+            // default. Even takes the smaller of two like the default, and Felt averages: nothing to say of either
+            var ice = Material("Ice", 0.05f, 0, PhysicsMaterialCombine.Minimum, PhysicsMaterialCombine.Average);
+            var glue = Material("Glue", 1, 0.5f, PhysicsMaterialCombine.Multiply, PhysicsMaterialCombine.Multiply);
+            var even = Material("Even", 0.6f, 0, PhysicsMaterialCombine.Minimum, PhysicsMaterialCombine.Minimum);
+            var felt = Material("Felt", 0.3f, 0.2f, PhysicsMaterialCombine.Average, PhysicsMaterialCombine.Maximum);
+
+            // A dumbbell: a Rigidbody of 2 kg and two spheres, and a capsule along X between them
+            var dumbbell = new GameObject("Dumbbell");
+            dumbbell.layer = 9; // ...and its second sphere, a part, with it
+            dumbbell.AddComponent<Rigidbody>().mass = 2;
+            var left = dumbbell.AddComponent<SphereCollider>();
+            left.center = new Vector3(-0.75f, 0, 0);
+            left.radius = 0.25f;
+            var right = dumbbell.AddComponent<SphereCollider>();
+            right.center = new Vector3(0.75f, 0, 0);
+            right.radius = 0.25f;
+            var bar = dumbbell.AddComponent<CapsuleCollider>();
+            bar.direction = 0;
+            bar.radius = 0.05f;
+            bar.height = 1.5f;
+            PrefabUtility.SaveAsPrefabAsset(dumbbell, "Assets/Fixture/Dumbbell.prefab");
+            Object.DestroyImmediate(dumbbell);
+            var dumbbellPrefab = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Fixture/Dumbbell.prefab");
+
+            var scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
+
+            // An L: a Rigidbody of 4 kg with a foot and a leg, two boxes on one object
+            var l = new GameObject("L");
+            l.transform.localPosition = new Vector3(0, 2, 0);
+            var foot = l.AddComponent<BoxCollider>();
+            foot.size = new Vector3(2, 0.5f, 0.5f);
+            foot.center = new Vector3(0.75f, -0.75f, 0);
+            l.AddComponent<BoxCollider>().size = new Vector3(0.5f, 2, 0.5f);
+            l.AddComponent<Rigidbody>().mass = 4;
+
+            // A body turned 30 degrees about z, with a hand under an elbow (no collider of its own, turned a quarter
+            // about y and twice the size) that is turned 45 degrees about x: a box and a capsule along Z on the hand
+            var arm = new GameObject("Arm");
+            arm.transform.localPosition = new Vector3(4, 2, 0);
+            arm.transform.localRotation = Quaternion.Euler(0, 0, 30);
+            arm.AddComponent<Rigidbody>();
+            var elbow = new GameObject("Elbow");
+            elbow.transform.SetParent(arm.transform, false);
+            elbow.transform.localPosition = new Vector3(1, 0, 0);
+            elbow.transform.localRotation = Quaternion.Euler(0, 90, 0);
+            elbow.transform.localScale = new Vector3(2, 2, 2);
+            var hand = new GameObject("Hand");
+            hand.transform.SetParent(elbow.transform, false);
+            hand.transform.localPosition = new Vector3(0, 0, 0.5f);
+            hand.transform.localRotation = Quaternion.Euler(45, 0, 0);
+            var palm = hand.AddComponent<BoxCollider>();
+            palm.size = new Vector3(0.5f, 0.25f, 1);
+            palm.center = new Vector3(0, 0, 0.25f);
+            var finger = hand.AddComponent<CapsuleCollider>();
+            finger.direction = 2;
+            finger.radius = 0.1f;
+            finger.height = 0.8f;
+            finger.center = new Vector3(0, 0.2f, 0);
+
+            // A capsule along X that rolls, and one along Z that is scenery
+            var roller = new GameObject("Roller");
+            roller.transform.localPosition = new Vector3(-4, 1, 0);
+            var pin = roller.AddComponent<CapsuleCollider>();
+            pin.direction = 0;
+            pin.radius = 0.25f;
+            pin.height = 2;
+            roller.AddComponent<Rigidbody>();
+            var rail = new GameObject("Rail");
+            rail.transform.localPosition = new Vector3(-4, 0.2f, 4);
+            var along = rail.AddComponent<CapsuleCollider>();
+            along.direction = 2;
+            along.radius = 0.2f;
+            along.height = 3;
+
+            // Scales that aren't the same on every axis: a sphere by the largest, a capsule along X by its axis and
+            // the larger across it
+            var egg = new GameObject("Egg");
+            egg.transform.localPosition = new Vector3(0, 0.75f, 4);
+            egg.transform.localScale = new Vector3(1, 1.5f, 1);
+            egg.AddComponent<SphereCollider>();
+            var log = new GameObject("Log");
+            log.transform.localPosition = new Vector3(4, 1.5f, 4);
+            log.transform.localScale = new Vector3(2, 1, 3);
+            var trunk = log.AddComponent<CapsuleCollider>();
+            trunk.direction = 0;
+            trunk.height = 2;
+
+            // A box turned under an object scaled unevenly, which no box is, and a sphere beside it, which is one
+            var squashed = new GameObject("Squashed");
+            squashed.transform.localPosition = new Vector3(8, 0.5f, 4);
+            squashed.transform.localScale = new Vector3(2, 1, 1);
+            var slanted = new GameObject("Slanted");
+            slanted.transform.SetParent(squashed.transform, false);
+            slanted.transform.localRotation = Quaternion.Euler(0, 45, 0);
+            slanted.AddComponent<BoxCollider>();
+            slanted.AddComponent<SphereCollider>().radius = 0.25f;
+
+            // A Rigidbody of 5 kg whose center of mass is its own, and one whose inertia tensor is
+            var weighted = new GameObject("Weighted");
+            weighted.transform.localPosition = new Vector3(-4, 1, -4);
+            weighted.AddComponent<BoxCollider>();
+            var weightedBody = weighted.AddComponent<Rigidbody>();
+            weightedBody.mass = 5;
+            weightedBody.automaticCenterOfMass = false;
+            weightedBody.centerOfMass = new Vector3(0, -0.25f, 0);
+            var spun = new GameObject("Spun");
+            spun.transform.localPosition = new Vector3(0, 1, -4);
+            spun.AddComponent<SphereCollider>();
+            var spunBody = spun.AddComponent<Rigidbody>();
+            spunBody.automaticInertiaTensor = false;
+            spunBody.inertiaTensor = new Vector3(1, 2, 3);
+
+            // Each material on a box of its own
+            var placed = 0;
+            foreach (var material in new[] { ice, glue, even, felt })
+            {
+                var on = new GameObject(material.name + "Box");
+                on.transform.localPosition = new Vector3(-8 + 2 * placed++, 0.5f, -8);
+                on.AddComponent<BoxCollider>().sharedMaterial = material;
+            }
+
+            // The dumbbell as it is; with its right sphere larger and a third sphere added; and with its left sphere
+            // taken off
+            var lifted = (GameObject)PrefabUtility.InstantiatePrefab(dumbbellPrefab);
+            lifted.name = "Lifted";
+            lifted.transform.localPosition = new Vector3(8, 1, -4);
+            var barbell = (GameObject)PrefabUtility.InstantiatePrefab(dumbbellPrefab);
+            barbell.name = "Barbell";
+            barbell.transform.localPosition = new Vector3(8, 1, -6);
+            var larger = barbell.GetComponents<SphereCollider>()[1];
+            larger.radius = 0.4f;
+            PrefabUtility.RecordPrefabInstancePropertyModifications(larger);
+            var third = barbell.AddComponent<SphereCollider>();
+            third.center = new Vector3(0, 0.5f, 0);
+            third.radius = 0.1f;
+            var halved = (GameObject)PrefabUtility.InstantiatePrefab(dumbbellPrefab);
+            halved.name = "Halved";
+            halved.transform.localPosition = new Vector3(8, 1, -8);
+            Object.DestroyImmediate(halved.GetComponents<SphereCollider>()[0]);
+
+            EditorSceneManager.SaveScene(scene, "Assets/Fixture/Shapes.unity");
+            AssetDatabase.SaveAssets();
+        }
+    }
+}

@@ -1,0 +1,4 @@
+// expect: 'Die' rolls with Random, so this code can't call it
+int Die() { return Random.NextInt(6); }
+input I { int luck; Extrapolate() { luck = Die(); } }
+scene Main { }

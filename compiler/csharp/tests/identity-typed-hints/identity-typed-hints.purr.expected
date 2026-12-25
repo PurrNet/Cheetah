@@ -1,0 +1,150 @@
+settings
+{
+    title = "Typed hints";
+    tickRate = 30;
+    maxPlayers = 2;
+}
+
+component Brute
+{
+    Entity<Enemy> target;
+}
+
+[Tick]
+system Brute_Leech(Brute brute, mut Health health, World world)
+{
+    if (!world.Has<Enemy>(brute.target)) return;
+    health.hp += world.Get<Health>(brute.target).hp > 0 ? 1 : 0;
+}
+
+component Enemy
+{
+    float speed = 1;
+    Entity<Enemy> rival;
+}
+
+[Tick]
+system Enemy_Walk(mut Transform transform, Enemy enemy, Time time)
+{
+    transform.localPosition += float3(0, 0, 1) * enemy.speed * time.delta;
+}
+
+[Tick]
+system Enemy_Envy(mut Enemy enemy, World world)
+{
+    if (!world.TryGet<Enemy>(enemy.rival, out var rival)) return;
+    enemy.speed = rival.speed + 1;
+}
+
+[Tick]
+system Enemy_Chase(mut Enemy enemy, World world)
+{
+    var ahead = enemy.rival;
+    if (world.TryGet<Enemy>(ahead, out var enemy2)) enemy.speed = enemy2.speed;
+}
+
+scene Main { }
+
+event(EarlySpawned) Game_Setup(with Main)
+{
+    var enemy = Spawn(Enemy, Health, Transform);
+    Spawn(Tower { target = enemy }, Health);
+    Spawn(Turret { target = enemy }, Health, Transform);
+    Spawn(Mortar { target = enemy }, Health, Transform);
+    Spawn(Typed { target = enemy }, Health, Transform);
+    Spawn(Brute { target = enemy }, Enemy { rival = enemy }, Health, Transform);
+}
+
+component Health
+{
+    int hp = 10;
+}
+
+component Mortar
+{
+    Entity target;
+}
+
+[Tick]
+system Mortar_Lob(mut Transform transform, Mortar mortar, Time time, World world)
+{
+    if (!world.Exists(mortar.target)) return;
+    Mortar_Toward(transform, time, world, mortar.target);
+}
+
+[Tick]
+system Mortar_Turn(mut Transform transform, Mortar mortar, World world)
+{
+    var aim = mortar.target;
+    if (!world.Exists(aim)) return;
+    transform.localRotation = quaternion.LookRotation(world.Get<Transform>(aim).localPosition - transform.localPosition, float3(0, 1, 0));
+}
+
+component Tower
+{
+    Entity target;
+    int seen;
+}
+
+[Tick]
+system Tower_Leech(Tower tower, mut Health health, World world)
+{
+    if (!world.Exists(tower.target)) return;
+    health.hp += world.Get<Health>(tower.target).hp > 0 ? 1 : 0;
+}
+
+[Tick]
+system Tower_Drain(Tower tower, mut Health health, World world)
+{
+    if (!world.Exists(tower.target)) return;
+    health.hp -= world.Get<Health>(tower.target).hp > 5 ? 1 : 0;
+}
+
+[Tick]
+system Tower_Watch(mut Tower tower, World world)
+{
+    if (world.Exists(tower.target)) tower.seen = world.Get<Health>(tower.target).hp;
+}
+
+component Turret
+{
+    Entity target;
+}
+
+[Tick]
+system Turret_Face(mut Transform transform, Turret turret, World world)
+{
+    if (!world.Exists(turret.target)) return;
+    transform.localRotation = quaternion.LookRotation(world.Get<Transform>(turret.target).localPosition - transform.localPosition, float3(0, 1, 0));
+}
+
+[Tick]
+system Turret_Scale(mut Transform transform, Turret turret, World world)
+{
+    if (!world.Exists(turret.target)) return;
+    transform.localScale = float3(1, 1, 1) * world.LocalToWorld(turret.target).c3.xyz.y;
+}
+
+component Typed
+{
+    Entity<Enemy> target;
+}
+
+[Tick]
+system Typed_Leech(Typed typed, mut Health health, World world)
+{
+    if (!world.Has<Enemy>(typed.target)) return;
+    health.hp += world.Get<Health>(typed.target).hp > 0 ? 1 : 0;
+}
+
+[Tick]
+system Typed_Face(mut Transform transform, Typed typed, World world)
+{
+    if (!world.Has<Enemy>(typed.target)) return;
+    transform.localRotation = quaternion.LookRotation(world.Get<Transform>(typed.target).localPosition - transform.localPosition, float3(0, 1, 0));
+}
+
+void Mortar_Toward(mut Transform transform, Time time, World world, Entity at)
+{
+    transform.localPosition += (world.Get<Transform>(at).localPosition - transform.localPosition) * time.delta;
+}

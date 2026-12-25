@@ -1,0 +1,103 @@
+settings
+{
+    title = "Data";
+    tickRate = 30;
+    maxPlayers = 2;
+}
+
+component Inventory
+{
+    List<Slot> slots = [];
+    int selected;
+    int used;
+}
+
+[Tick]
+system Inventory_OnTick(mut Inventory inventory)
+{
+    if (inventory.slots.count == 0) return;
+    inventory.slots[inventory.selected].count--;
+    if (inventory.slots[inventory.selected].count <= 0) inventory.slots[inventory.selected].item = "";
+    for (int eachAt = 0; eachAt < inventory.slots.count; eachAt++)
+    {
+        mut var each = inventory.slots[eachAt];
+        each.Take(1);
+        inventory.slots[eachAt] = each;
+    }
+    foreach (Slot each in inventory.slots) inventory.used += each.count;
+    inventory.selected = (inventory.selected + 1) % inventory.slots.count;
+}
+
+component Shop
+{
+    Entity<Inventory> customer;
+    int sold;
+}
+
+[Tick]
+system Shop_Sell(mut Shop shop, mut World world)
+{
+    if (!world.Has<Inventory>(shop.customer)) return;
+    world.Edit<Inventory>(shop.customer, customer)
+    {
+        {
+            mut var first = customer.slots[0];
+            Shop_Fill(first, "potion");
+            customer.slots[0] = first;
+        }
+    }
+    shop.sold++;
+}
+
+scene Main { }
+
+event(EarlySpawned) Game_Setup(with Main)
+{
+    Spawn(WaveSpawner { waves = [Wave { count = 2 }, Wave { count = 4, rate = 2.0 }] });
+    var inventory = Spawn(Inventory { slots = [Slot { count = 1, item = "key" }, Slot { count = 3 }] });
+    Spawn(Shop { customer = inventory });
+}
+
+component WaveSpawner
+{
+    List<Wave> waves = [];
+    Wave current;
+    int index;
+    int sent;
+    float wait;
+}
+
+[Tick]
+system WaveSpawner_OnTick(mut WaveSpawner waveSpawner)
+{
+    if (waveSpawner.index >= waveSpawner.waves.count) return;
+    Wave wave = waveSpawner.waves[waveSpawner.index];
+    waveSpawner.sent += wave.count;
+    waveSpawner.wait = wave.count / wave.rate;
+    waveSpawner.current = wave;
+    waveSpawner.index++;
+}
+
+struct Slot
+{
+    int count;
+    string item = "";
+
+    mut void Take(int amount)
+    {
+        count -= amount;
+    }
+}
+
+void Shop_Fill(mut Slot slot, string item)
+{
+    slot.item = item;
+    slot.count++;
+}
+
+struct Wave
+{
+    int count;
+    float rate = 1.0;
+    string title = "wave";
+}

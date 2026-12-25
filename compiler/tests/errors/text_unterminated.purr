@@ -1,0 +1,6 @@
+// expect: text has no closing '"'
+scene Main { }
+view Label()
+{
+    Debug.Log("oops);
+}

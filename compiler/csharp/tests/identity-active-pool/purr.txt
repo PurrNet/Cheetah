@@ -1,0 +1,2 @@
+objects.tprefab
+../../../../packages/box3d/box3d.purr

@@ -1,0 +1,29 @@
+// A match for the package's test of one-way platforms turned under what rests on them (one_way_turned_test.c): four
+// platforms 4 wide and half a meter thick whose middle is 3 up, each a OneWay, with a crate dropped onto each from 5 up,
+// which lands and falls asleep there, but the fourth's, which never sleeps (a sleep speed of 0): its touch is kept by
+// Box2D from step to step. The test turns the first two and the fourth to let through from above (an angle of a half
+// turn) and gives the third no arc, and each crate falls through to the floor, as Unity's own do (unity/Physics2D's
+// Stays2DMeasured, AOneWayPlatformTurnedUnderACrate).
+
+using Box2D;
+
+scene Main { }
+
+component Platform { int number; }
+component Crate { int number; }
+
+singleton Made { bool done; }
+
+system Arrange(mut Made made)
+{
+    if (made.done) return;
+    made.done = true;
+    Spawn(Body { type = BodyType.Static, position = float2(15, -0.5) }, Box { size = float2(60, 1) });
+    for (int i = 0; i < 4; i++)
+    {
+        float x = i * 10;
+        Spawn(Body { type = BodyType.Static, position = float2(x, 3) }, Box { size = float2(4, 0.5) }, OneWay { }, Platform { number = i });
+        float sleepSpeed = i == 3 ? 0 : 0.05;
+        Spawn(Body { position = float2(x, 5), sleepSpeed = sleepSpeed }, Box, Crate { number = i });
+    }
+}

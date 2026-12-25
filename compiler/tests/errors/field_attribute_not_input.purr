@@ -1,0 +1,8 @@
+// expect: [Clamp] only works on input and struct fields
+component Health
+{
+    [Clamp(0, 100)] int value;
+}
+scene Main { }
+
+event(EarlySpawned) Setup(with Main) { Spawn(Health); }

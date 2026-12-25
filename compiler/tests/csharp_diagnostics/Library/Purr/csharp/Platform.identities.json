@@ -1,0 +1,22 @@
+{ "version": 1, "assembly": "Platform",
+  "identities": [
+    { "name": "PlatformEnemy", "class": "PlatformEnemy", "file": "Assets/Platform.cs", "line": 4, "transform": false,
+      "fields": [
+        { "name": "health", "key": "health", "kind": "state", "serialized": true, "shape": 0 }
+      ],
+      "requires": [],
+      "methods": [],
+      "commands": [] },
+    { "name": "FlyerEnemy", "class": "FlyerEnemy", "base": "PlatformEnemy", "file": "Assets/Platform.cs", "line": 6, "transform": false,
+      "fields": [],
+      "requires": [],
+      "methods": [{ "purr": "FlyerEnemy_Tick", "method": "Tick", "kind": "simulate", "line": 8 }],
+      "commands": [] },
+    { "name": "PlatformPlayer", "class": "PlatformPlayer", "file": "Assets/Platform.cs", "line": 11, "transform": false,
+      "fields": [
+        { "name": "speed", "key": "speed", "kind": "state", "serialized": true, "shape": 0 }
+      ],
+      "requires": [],
+      "methods": [{ "purr": "PlatformPlayer_Move", "method": "Move", "kind": "simulate", "line": 16 }],
+      "commands": [] }
+  ] }

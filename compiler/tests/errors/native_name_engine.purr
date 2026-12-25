@@ -1,0 +1,4 @@
+// expect: names starting with 'purr_' are reserved
+scene Main { }
+[NativeName("purr_world_tick")]
+extern void Tick();

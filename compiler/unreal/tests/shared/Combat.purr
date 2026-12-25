@@ -1,0 +1,53 @@
+namespace Combat;
+
+/// How a fighter stands.
+enum Stance
+{
+    Guard,
+    /// Hits as it can.
+    Strike = 3
+}
+
+/// What a fighter has.
+struct Stats
+{
+    /// What's left.
+    int health = 100;
+    float speed = 2.5;
+    float3 home = float3(1, 2, 3);
+    Stance stance = Stance.Strike;
+    List<int> hits;
+
+    int Taken() { return hits.count; }
+}
+
+struct Pair
+{
+    Stats first;
+    Stats second;
+}
+
+component Marked { int by; }
+
+/// Fresh ones, of that much health.
+Stats CreateStats(int health, float speed = 3) { return Stats { health = health, speed = speed }; }
+
+/// Takes `by` of it, and writes it down.
+void Hurt(mut Stats stats, int by)
+{
+    stats.health -= by;
+    stats.hits.Add(by);
+}
+
+// A third, and what's over
+int Third(int all, out int rest)
+{
+    rest = all % 3;
+    return all / 3;
+}
+
+Stats Stronger(Pair of) { return of.first.health > of.second.health ? of.first : of.second; }
+
+int Sum(int a, int b = 1, int c = 2, int d = 3, int e = 4, int f = 5, int g = 6, int h = 7, int i = 8, int j = 9, int k = 10) { return a + b * 2 + c + d + e + f + g + h + i + j + k * 100; }
+
+T Same<T>(T it) { return it; }

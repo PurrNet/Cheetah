@@ -1,0 +1,88 @@
+singleton Flock
+{
+    float pull;
+}
+
+component Boid
+{
+    float3 velocity;
+    local float3 smoothed;
+    local float age;
+}
+
+[Tick]
+system Boid_Fly(mut Boid boid)
+{
+    boid.velocity += float3(0.1, 0, 0);
+}
+
+// What `Boid.Smooth` does for one entity: `Boid_Smooth`, below, runs it for each that has a Boid, at once
+void Boid_Smooth_Each(mut Boid boid, Flock flock, Entity self)
+{
+    boid.smoothed = (boid.smoothed + (boid.velocity - boid.smoothed) * UnityMathfClamp(flock.pull, 0, 1));
+    boid.age += Frame.dt;
+    if (boid.age > 60) Debug.Log($"{self}");
+}
+
+view Boid_Smooth(query (mut Boid boid) everyBoid, Flock flock)
+{
+    parallel (var each in everyBoid)
+        Boid_Smooth_Each(each.boid, flock, each.entity);
+}
+
+view Boid_Calm(query (mut Boid boid) everyBoid)
+{
+    parallel (var boid in everyBoid)
+    {
+        if (boid.boid.age > 120) Boid_Settle(boid.boid);
+    }
+}
+
+scene Main { }
+
+event(EarlySpawned) Game_Setup(with Main)
+{
+    Spawn(Boid);
+    Spawn(Boid);
+    Spawn(Trails);
+}
+
+component Trails
+{
+    int length = 8;
+    local List<float> points = [];
+    local float drift;
+}
+
+view Trails_Grow(query (mut Trails trails) everyTrails)
+{
+    foreach (var trails in everyTrails)
+    {
+        trails.trails.points.Add(trails.trails.drift);
+        if (trails.trails.points.count > trails.trails.length) trails.trails.points.RemoveAt(0);
+    }
+}
+
+view Trails_Wander(query (mut Trails trails) everyTrails)
+{
+    parallel (var trails in everyTrails) trails.trails.drift += 0.5;
+}
+
+void Boid_Settle(mut Boid boid)
+{
+    boid.age = 0;
+}
+
+// Unity's Mathf.Clamp: min first, so a min above max gives min.
+float UnityMathfClamp(float value, float min, float max)
+{
+    if (value < min) return min;
+    if (value > max) return max;
+    return value;
+}
+
+// Unity's Vector3.LerpUnclamped, for an `a` that is worked out: once.
+float3 UnityVector3LerpUnclamped(float3 a, float3 b, float t)
+{
+    return a + (b - a) * t;
+}

@@ -1,0 +1,441 @@
+## What the match has of Godot's 2D physics nodes, for the lowering (PurrLower, its 2D half): a body's kind and settings
+## and its shapes as Box2D's, already in the body's own frame (its place and turn, no scale), a TileMapLayer's tiles as
+## a static body's shapes (full square tiles merged into boxes), and a Joint2D's ends and settings. Box2D's world is in
+## Godot's own units, pixels (PurrLower.PIXELS_PER_METER is what Box2D is told a meter is).
+@tool
+class_name PurrBuild2D
+extends RefCounted
+
+
+## {path, class, fields, parent, flat: true, position (Vector2), angle, scale (Vector2), body ({} for none)}; a Joint2D's
+## {path, class, joint}; {} for a node the match hasn't. A TileMapLayer's physics layers after its first are in `more`.
+static func describe(root: Node, node: Node2D, simulated: Dictionary) -> Dictionary:
+	if node is Joint2D:
+		return _joint(root, node as Joint2D)
+	var script := node.get_script() as Script
+	var cls := ""
+	var fields := {}
+	if script and simulated.has(script.resource_path):
+		for p in script.get_script_property_list():
+			if p.usage & PROPERTY_USAGE_SCRIPT_VARIABLE:
+				fields[p.name] = node.get(p.name)
+		cls = script.get_global_name()
+		if cls == "":
+			cls = PurrGDParser._pascal(script.resource_path.get_file().get_basename())
+	var put := place_of(root, node)
+	var d := {"path": str(root.get_path_to(node)), "class": cls, "fields": fields, "links": _build().links(root, fields), "parent": "", "flat": true,
+		"position": put.position, "angle": put.angle, "scale": put.scale}
+	if node is TileMapLayer:
+		var layers := _tiles(root, node as TileMapLayer)
+		if layers.is_empty():
+			return {}
+		d["body"] = layers[0]
+		var more := []
+		for i in range(1, layers.size()):
+			var m := d.duplicate()
+			m["path"] = "%s#%d" % [d.path, i]
+			m["body"] = layers[i]
+			more.append(m)
+		d["more"] = more
+		return d
+	var body := _body(root, node)
+	if cls == "" and body.get("type", "") in ["", "Area"]:
+		return {}
+	d["body"] = body
+	if cls != "" and body.is_empty():
+		d["parent"] = _build().simulated_above(root, node, simulated)
+	return d
+
+
+## From a scene's frame to its root's own place and turn, which code that makes the scene sets
+static func from_root(root: Node2D) -> Transform2D:
+	return Transform2D(root.rotation, root.position).affine_inverse()
+
+
+## A node or a joint as `describe` says, put from there
+static func put_from(to_root: Transform2D, at: Dictionary) -> void:
+	at.position = to_root * (at.position as Vector2)
+	at.angle = float(at.angle) + to_root.get_rotation()
+	if at.has("down"):
+		at.down = to_root.basis_xform(at.down)
+
+
+## A node's transform in the scene's root's frame (the scene isn't in the tree, so global_transform isn't there)
+static func world_of(root: Node, node: Node2D) -> Transform2D:
+	var t := node.transform
+	var parent := node.get_parent() if node != root else null
+	while parent is Node2D:
+		t = (parent as Node2D).transform * t
+		parent = parent.get_parent() if parent != root else null
+	return t
+
+
+## Where a node is in its scene: {position, angle, scale}. Godot tells a mirrored one by its turn, as `global_rotation`
+## does: half a turn, and its height below zero. A scene's root is as the Inspector has it instead, since what makes the
+## scene turns it by `rotation`
+static func place_of(root: Node, node: Node2D) -> Dictionary:
+	if node == root:
+		return {"position": node.position, "angle": node.rotation, "scale": node.scale}
+	var t := world_of(root, node)
+	return {"position": t.origin, "angle": t.get_rotation(), "scale": t.get_scale()}
+
+
+# The frame Box2D's body has: the node's place and turn, no scale (Box2D's bodies have none: the shapes take it)
+static func _frame(root: Node, node: Node2D) -> Transform2D:
+	var put := place_of(root, node)
+	return Transform2D(put.angle, put.position)
+
+
+# A physics node as Box2D's body: its kind, its settings, its CollisionShape2D and CollisionPolygon2D children's shapes
+static func _body(root: Node, node: Node2D) -> Dictionary:
+	var b := {}
+	if node is RigidBody2D:
+		var r := node as RigidBody2D
+		var damp := PurrBuild.dampings(r, "2d", 1.0)
+		b = {"type": "Dynamic", "mass": r.mass, "gravity_scale": r.gravity_scale, "linear_damp": damp[0],
+			"angular_damp": damp[1], "lock_rotation": r.lock_rotation, "can_sleep": r.can_sleep, "sleeping": r.sleeping,
+			"velocity": r.linear_velocity, "spin": r.angular_velocity,
+			"continuous": r.continuous_cd != RigidBody2D.CCD_MODE_DISABLED, "inertia": r.inertia,
+			"custom_center": r.center_of_mass_mode == RigidBody2D.CENTER_OF_MASS_MODE_CUSTOM,
+			"pushed": r.constant_force != Vector2.ZERO or r.constant_torque != 0.0}
+		if r.freeze:
+			b.type = "Static" if r.freeze_mode == RigidBody2D.FREEZE_MODE_STATIC else "Kinematic"
+	elif node is CharacterBody2D:
+		var c := node as CharacterBody2D
+		b = {"type": "Character", "character": {"up": c.up_direction, "floor_max_angle": c.floor_max_angle,
+			"snap": c.floor_snap_length, "stop_on_slope": c.floor_stop_on_slope, "margin": c.safe_margin,
+			"slides": c.max_slides, "floating": c.motion_mode == CharacterBody2D.MOTION_MODE_FLOATING,
+			"wall_min_slide": c.wall_min_slide_angle,
+			"velocity": c.velocity}}
+	elif node is AnimatableBody2D:
+		b = {"type": "Kinematic", "animatable": true}
+	elif node is StaticBody2D:
+		b = {"type": "Static"}
+	elif node is Area2D:
+		b = {"type": "Area"}
+	else:
+		return {}
+	var co := node as CollisionObject2D
+	b["native_class"] = node.get_class()
+	b["layer"] = co.collision_layer
+	b["mask"] = co.collision_mask
+	if node.get("rewind") == true or node.get("Rewind") == true:   # null on a body without the property, which bool() can't take
+		b["rewind"] = true
+	b["sleep_speed"] = float(ProjectSettings.get_setting("physics/2d/sleep_threshold_linear", 2.0))
+	var material: PhysicsMaterial = node.get("physics_material_override") if "physics_material_override" in node else null
+	var frame := _frame(root, node).affine_inverse()
+	var shapes := []
+	var shapes_off := []   # those disabled in the scene, which only code that names one can turn on (PurrLowerShape.link)
+	for child in node.get_children():
+		if not (child is CollisionShape2D or child is CollisionPolygon2D):
+			continue
+		var local := frame * world_of(root, child as Node2D)
+		var made := []
+		if child is CollisionShape2D:
+			var c := child as CollisionShape2D
+			if c.shape == null:
+				continue
+			made = shapes_of(c.shape, local, str(c.name))
+			if c.one_way_collision and not node is Area2D:   # an area is entered from anywhere, as in Godot
+				for s in made:
+					s["one_way"] = _up_of(local, c)
+		else:
+			var p := child as CollisionPolygon2D
+			if p.polygon.size() < 2:
+				continue
+			made = polygon_shapes(p.polygon, local, p.build_mode == CollisionPolygon2D.BUILD_SEGMENTS)
+			if p.one_way_collision and not node is Area2D:
+				for s in made:
+					s["one_way"] = _up_of(local, p)
+		for s in made:
+			s["friction"] = material.friction if material else 1.0
+			if material and material.bounce != 0.0:
+				s["bounce"] = material.bounce
+			s.merge({"node": str(child.name), "unique": child.unique_name_in_owner, "at": shapes.size() + shapes_off.size()})
+			(shapes_off if child.disabled else shapes).append(s)
+	b["shapes"] = shapes
+	b["shapes_off"] = shapes_off
+	return b
+
+
+# Which way a one-way shape is solid from, as the angle from +Y (Box2D.OneWay's, whose up is +Y): against its node's One
+# Way Collision Direction (Godot 4.7's; its +Y otherwise, and a tile's)
+static func _up_of(local: Transform2D, shape: Node2D = null) -> float:
+	var through = shape.get("one_way_collision_direction") if shape else null
+	var way := local.basis_xform(through if through is Vector2 and through != Vector2.ZERO else Vector2.DOWN)
+	return atan2(way.x + 0.0, -way.y)   # + 0.0: a -0.0 would make a half turn the other way about
+
+
+## A Shape2D as Box2D's shapes, its points put through `local` (the shape node in its body's frame, scale and all):
+## [{kind: Box (size, offset) / Circle (radius, offset) / Capsule (a, b, radius) / Polygon (points) / Segment (a, b) /
+## Unsupported (class, path)}], each with its `area` (0 for a segment)
+static func shapes_of(shape: Shape2D, local: Transform2D, name: String) -> Array:
+	if shape is RectangleShape2D:
+		var h := (shape as RectangleShape2D).size / 2.0
+		var square := absf(local.x.y) < 1e-6 and absf(local.y.x) < 1e-6
+		if square:
+			var size := Vector2(absf(local.x.x), absf(local.y.y)) * h * 2.0
+			return [{"kind": "Box", "size": size, "offset": local.origin, "area": size.x * size.y}]
+		return polygon_shapes(PackedVector2Array([-h, Vector2(h.x, -h.y), h, Vector2(-h.x, h.y)]), local, false)
+	if shape is CircleShape2D:
+		var r: float = (shape as CircleShape2D).radius * maxf(local.x.length(), local.y.length())
+		return [{"kind": "Circle", "radius": r, "offset": local.origin, "area": PI * r * r}]
+	if shape is CapsuleShape2D:
+		var c := shape as CapsuleShape2D
+		var half := maxf(c.height / 2.0 - c.radius, 0.0)
+		var r: float = c.radius * local.x.length()
+		var a := local * Vector2(0.0, -half)
+		var b := local * Vector2(0.0, half)
+		if a.distance_to(b) < 1e-4:
+			return [{"kind": "Circle", "radius": r, "offset": local.origin, "area": PI * r * r}]
+		return [{"kind": "Capsule", "a": a, "b": b, "radius": r, "area": PI * r * r + 2.0 * r * a.distance_to(b)}]
+	if shape is ConvexPolygonShape2D:
+		return polygon_shapes((shape as ConvexPolygonShape2D).points, local, false)
+	if shape is ConcavePolygonShape2D:
+		var s := (shape as ConcavePolygonShape2D).segments
+		var out := []
+		for i in range(0, s.size() - 1, 2):
+			out.append({"kind": "Segment", "a": local * s[i], "b": local * s[i + 1], "area": 0.0})
+		return out
+	if shape is SegmentShape2D:
+		var g := shape as SegmentShape2D
+		return [{"kind": "Segment", "a": local * g.a, "b": local * g.b, "area": 0.0}]
+	return [{"kind": "Unsupported", "class": shape.get_class(), "path": name}]
+
+
+## A polygon's points as Box2D's polygons (`segments`: its edges, the last back to the first, as Segments): cut into
+## convex pieces (Godot's own decomposition, as a CollisionPolygon2D's solids are) and each piece into fans of no more
+## than Box2D's 8 points, each put through `local`
+static func polygon_shapes(points: PackedVector2Array, local: Transform2D, segments: bool) -> Array:
+	var out := []
+	if segments:
+		for i in points.size():
+			out.append({"kind": "Segment", "a": local * points[i], "b": local * points[(i + 1) % points.size()], "area": 0.0})
+		return out
+	var pieces: Array = [points] if _convex(points) else Geometry2D.decompose_polygon_in_convex(points)
+	for piece in pieces:
+		var p: PackedVector2Array = piece
+		var at := 1
+		while at < p.size() - 1:
+			var fan := PackedVector2Array([p[0]])
+			var end := mini(at + 7, p.size())
+			for i in range(at, end):
+				fan.append(p[i])
+			at = end - 1
+			if fan.size() >= 3:
+				var placed := []
+				for v in fan:
+					placed.append(local * v)
+				out.append({"kind": "Polygon", "points": placed, "area": absf(_area(placed))})
+			if end >= p.size():
+				break
+	return out
+
+
+static func _convex(p: PackedVector2Array) -> bool:
+	if p.size() < 3:
+		return false
+	var sign := 0.0
+	for i in p.size():
+		var a := p[i]
+		var b := p[(i + 1) % p.size()]
+		var c := p[(i + 2) % p.size()]
+		var z := (b - a).cross(c - b)
+		if absf(z) < 1e-9:
+			continue
+		if sign == 0.0:
+			sign = signf(z)
+		elif signf(z) != sign:
+			return false
+	return sign != 0.0
+
+
+static func _area(points: Array) -> float:
+	var s := 0.0
+	for i in points.size():
+		var a: Vector2 = points[i]
+		var b: Vector2 = points[(i + 1) % points.size()]
+		s += a.cross(b)
+	return s / 2.0
+
+
+# A TileMapLayer's tiles, a static body a physics layer of its TileSet (its collision layer, mask and material): each
+# tile's collision polygons where the TileSet puts them, and every tile whose one polygon is its whole square merged
+# with its neighbours into as few boxes as rows and columns allow. [] where it collides with nothing.
+static func _tiles(root: Node, layer: TileMapLayer) -> Array:
+	var set := layer.tile_set
+	if set == null or not layer.collision_enabled:
+		return []
+	var frame := _frame(root, layer)
+	var local := frame.affine_inverse() * world_of(root, layer)
+	var size := Vector2(set.tile_size)
+	var square := set.tile_shape == TileSet.TILE_SHAPE_SQUARE
+	var out := []
+	for l in set.get_physics_layers_count():
+		var full := {}   # Vector2i: true, a tile whose collision is its whole square
+		var ledges := {}   # ...and one-way, by row: merged along it only, since each row is stood on from above
+		var shapes := []
+		var tiles := 0
+		for cell in layer.get_used_cells():
+			var td := layer.get_cell_tile_data(cell)
+			if td == null:
+				continue
+			var count := td.get_collision_polygons_count(l)
+			if count == 0:
+				continue
+			tiles += 1
+			var alt := layer.get_cell_alternative_tile(cell)
+			var center := layer.map_to_local(cell)
+			for i in count:
+				var points := _transformed(td.get_collision_polygon_points(l, i), alt)
+				var one_way := td.is_collision_polygon_one_way(l, i)
+				if square and count == 1 and _whole(points, size):
+					if one_way:
+						ledges.get_or_add(cell.y, {})[cell] = true
+					else:
+						full[cell] = true
+					continue
+				var moved := PackedVector2Array()
+				for p in points:
+					moved.append(center + p)
+				for s in polygon_shapes(moved, local, false):
+					if one_way:
+						s["one_way"] = _up_of(local)
+					shapes.append(s)
+		if tiles == 0:
+			continue
+		var boxes := []
+		for cells in [full] + ledges.values():
+			for r in merge_cells(cells):
+				var a := layer.map_to_local(Vector2i(r.x, r.y))
+				var b := layer.map_to_local(Vector2i(r.x + r.w - 1, r.y + r.h - 1))
+				for s in shapes_of(_rect(Vector2(r.w, r.h) * size), local * Transform2D(0.0, (a + b) / 2.0), "tiles"):
+					if not is_same(cells, full):
+						s["one_way"] = _up_of(local)
+					boxes.append(s)
+		shapes = boxes + shapes
+		var material: PhysicsMaterial = set.get_physics_layer_physics_material(l)
+		for s in shapes:
+			s["friction"] = material.friction if material else 1.0
+			if material and material.bounce != 0.0:
+				s["bounce"] = material.bounce
+		out.append({"type": "Static", "layer": set.get_physics_layer_collision_layer(l), "mask": set.get_physics_layer_collision_mask(l),
+			"shapes": shapes, "tiles": tiles, "merged": boxes.size()})
+	return out
+
+
+static func _rect(size: Vector2) -> RectangleShape2D:
+	var r := RectangleShape2D.new()
+	r.size = size
+	return r
+
+
+# A tile's polygon as the cell's alternative turns it: transposed, then flipped (TileSetAtlasSource's TRANSFORM_ bits)
+static func _transformed(points: PackedVector2Array, alt: int) -> PackedVector2Array:
+	var out := PackedVector2Array()
+	for p in points:
+		var v := p
+		if alt & TileSetAtlasSource.TRANSFORM_TRANSPOSE:
+			v = Vector2(v.y, v.x)
+		if alt & TileSetAtlasSource.TRANSFORM_FLIP_H:
+			v.x = -v.x
+		if alt & TileSetAtlasSource.TRANSFORM_FLIP_V:
+			v.y = -v.y
+		out.append(v)
+	return out
+
+
+# Whether a tile's polygon is its whole square: four corners at half the tile's size from its middle
+static func _whole(points: PackedVector2Array, size: Vector2) -> bool:
+	if points.size() != 4:
+		return false
+	for p in points:
+		if not (is_equal_approx(absf(p.x), size.x / 2.0) and is_equal_approx(absf(p.y), size.y / 2.0)):
+			return false
+	var corners := {}
+	for p in points:
+		corners[Vector2i(signi(int(signf(p.x))), signi(int(signf(p.y))))] = true
+	return corners.size() == 4
+
+
+## Cells merged into rectangles: each row's runs of cells side by side, and a run with the same one in the row below
+## made one rectangle with it. [{x, y, w, h}] in cells, in the order they're found (by row, then column)
+static func merge_cells(cells: Dictionary) -> Array:
+	var rows := {}
+	for c in cells:
+		var v: Vector2i = c
+		if not rows.has(v.y):
+			rows[v.y] = []
+		rows[v.y].append(v.x)
+	var ys := rows.keys()
+	ys.sort()
+	var out := []
+	var open := {}   # "x:w" of the row above: its rectangle
+	for y in ys:
+		var xs: Array = rows[y]
+		xs.sort()
+		var runs := []
+		var start: int = xs[0]
+		var last: int = xs[0]
+		for i in range(1, xs.size()):
+			if xs[i] != last + 1:
+				runs.append([start, last - start + 1])
+				start = xs[i]
+			last = xs[i]
+		runs.append([start, last - start + 1])
+		var now := {}
+		for run in runs:
+			var key := "%d:%d" % run
+			var r: Dictionary = open.get(key, {})
+			if not r.is_empty() and r.y + r.h == y:
+				r.h += 1
+			else:
+				r = {"x": run[0], "y": y, "w": run[1], "h": 1}
+				out.append(r)
+			now[key] = r
+		open = now
+	return out
+
+
+# A Joint2D as the match has it: {path, class: "", joint: {kind, a, b (paths from the root, "" for the world),
+# position, angle (its frame in the scene), collide, and its settings}}, flat
+static func _joint(root: Node, j: Joint2D) -> Dictionary:
+	var t := world_of(root, j)
+	var d := {"kind": "", "a": _end(root, j, j.node_a), "b": _end(root, j, j.node_b), "position": t.origin,
+		"angle": t.get_rotation(), "down": t.y.normalized(), "collide": not j.disable_collision, "flat": true}
+	if j is PinJoint2D:
+		var p := j as PinJoint2D
+		d.kind = "Pin"
+		d["softness"] = p.softness
+		d["limit"] = p.angular_limit_enabled
+		d["lower"] = p.angular_limit_lower
+		d["upper"] = p.angular_limit_upper
+		d["motor"] = p.motor_enabled
+		d["speed"] = p.motor_target_velocity
+	elif j is GrooveJoint2D:
+		var g := j as GrooveJoint2D
+		d.kind = "Groove"
+		d["length"] = g.length * t.y.length()
+		d["offset"] = g.initial_offset * t.y.length()
+	elif j is DampedSpringJoint2D:
+		var s := j as DampedSpringJoint2D
+		d.kind = "DampedSpring"
+		d["length"] = s.length * t.y.length()
+		d["rest"] = s.rest_length * t.y.length()
+		d["stiffness"] = s.stiffness
+		d["damping"] = s.damping
+	else:
+		d.kind = j.get_class()
+	return {"path": str(root.get_path_to(j)), "class": "", "joint": d}
+
+
+static func _end(root: Node, j: Joint2D, path: NodePath) -> String:
+	if path.is_empty():
+		return ""
+	var n := j.get_node_or_null(path)
+	return str(root.get_path_to(n)) if n else "?" + str(path)
+
+
+# PurrBuild, which isn't named here: it names this class, and a cycle of names leaks both scripts at exit
+static func _build() -> Script:
+	return load("res://addons/purr/build/purr_build.gd")

@@ -1,0 +1,20 @@
+Roulette.h:19:10: error: PUE0007: simulated code's UKismetMathLibrary has no RandomFloatInRange
+   19 | 		Turn = K::RandomFloatInRange(0, 360);
+      | 		       ^
+      = note: write Match::RandRange(0, 9), Match::FRandRange(0, 1) or Match::FRand(), which every machine rolls the same
+Roulette.h:20:11: error: PUE0007: simulated code's UKismetMathLibrary has no RandomInteger
+   20 | 		Turn += K::RandomInteger(5);
+      | 		        ^
+      = note: write Match::RandRange(0, 9), Match::FRandRange(0, 1) or Match::FRand(), which every machine rolls the same
+Roulette.h:21:11: error: PUE0007: simulated code's UKismetMathLibrary has no RandomBool
+   21 | 		Turn += UKismetMathLibrary::RandomBool() ? 1 : 0;
+      | 		        ^
+      = note: write Match::RandRange(0, 9), Match::FRandRange(0, 1) or Match::FRand(), which every machine rolls the same
+Roulette.h:22:10: error: PUE0007: simulated code's UKismetMathLibrary has no Percent_FloatFloat
+   22 | 		Turn = K::Percent_FloatFloat(Turn, 360);
+      | 		       ^
+      = note: Unreal's own stops the game where C++ calls it: write FMath::Fmod(A, B)
+Roulette.h:23:10: error: PUE0007: simulated code's UKismetMathLibrary has no PerlinNoise1D
+   23 | 		Turn = K::PerlinNoise1D(Turn);
+      | 		       ^
+      = note: it has the library's math of numbers, vectors, rotators, transforms and colors. The rest is called from Tick, which runs every frame on this machine

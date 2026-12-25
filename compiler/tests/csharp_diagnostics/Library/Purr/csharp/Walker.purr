@@ -1,0 +1,16 @@
+component Walker
+{
+    float speed;
+}
+
+system Walker_Walk(mut Transform transform, Walker walker, Time time)
+{
+    transform.localPosition += float3(walker.speed, 0, 0) * time.dt;
+}
+
+system Walker_Drift(mut Walker walker)
+{
+    walker.speed *= 0.5;
+}
+
+scene Main { }

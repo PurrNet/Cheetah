@@ -1,0 +1,44 @@
+{ "version": 1, "assembly": "Game",
+  "identities": [
+    { "name": "Around", "class": "Around", "file": "Around.cs", "line": 6, "transform": false,
+      "fields": [
+        { "name": "above", "key": "above", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "body", "key": "body", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "wheel", "key": "wheel", "kind": "state", "serialized": true, "shape": 2 },
+        { "name": "bodies", "key": "bodies", "kind": "state", "serialized": true, "shape": 3 },
+        { "name": "wheels", "key": "wheels", "kind": "state", "serialized": true, "shape": 3 }
+      ],
+      "requires": [],
+      "methods": [{ "purr": "Around_Above", "method": "Above", "kind": "simulate", "line": 14 }, { "purr": "Around_Under", "method": "Under", "kind": "simulate", "line": 22 }, { "purr": "Around_OthersUnder", "method": "OthersUnder", "kind": "simulate", "line": 25 }, { "purr": "Around_OthersAbove", "method": "OthersAbove", "kind": "simulate", "line": 28 }, { "purr": "Around_Every", "method": "Every", "kind": "simulate", "line": 31 }],
+      "commands": [] },
+    { "name": "Kept", "class": "Kept", "file": "Kept.cs", "line": 8, "transform": false,
+      "fields": [
+        { "name": "beside", "key": "beside", "kind": "state", "serialized": true, "shape": 4 },
+        { "name": "body", "key": "body", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "wheel", "key": "wheel", "kind": "state", "serialized": true, "shape": 2 },
+        { "name": "bodies", "key": "bodies", "kind": "state", "serialized": true, "shape": 5, "default": "[]" },
+        { "name": "wheels", "key": "wheels", "kind": "state", "serialized": true, "shape": 6, "default": "[]" },
+        { "name": "same", "key": "same", "kind": "state", "serialized": true, "shape": 7 },
+        { "name": "other", "key": "other", "kind": "state", "serialized": true, "shape": 7 },
+        { "name": "asked", "key": "asked", "kind": "state", "serialized": true, "shape": 7 },
+        { "name": "rb", "key": "rb", "kind": "unity", "serialized": false, "own": true },
+        { "name": "own", "key": "own", "kind": "unity", "serialized": false, "own": true }
+      ],
+      "requires": ["Box3D.Body", "Box3D.Wheel"],
+      "methods": [{ "purr": "Kept_Compared", "method": "Compared", "kind": "simulate", "line": 26 }, { "purr": "Kept_Set", "method": "Set", "kind": "simulate", "line": 33 }, { "purr": "Kept_Listed", "method": "Listed", "kind": "simulate", "line": 40 }, { "purr": "Kept_Local", "method": "Local", "kind": "simulate", "line": 49 }, { "purr": "Kept_Either", "method": "Either", "kind": "simulate", "line": 58 }, { "purr": "Kept_Handed", "method": "Handed", "kind": "simulate", "line": 67 }],
+      "commands": [] }
+  ],
+  "shapes": [
+    { "form": "entity", "type": "Entity", "of": "Around" },
+    { "form": "entity", "type": "Entity", "of": "PurrRigidbody" },
+    { "form": "entity", "type": "Entity", "of": "PurrWheelCollider" },
+    { "form": "number", "type": "int" },
+    { "form": "entity", "type": "Entity", "of": "Kept" },
+    { "form": "list", "type": "List<Entity>", "element": 1 },
+    { "form": "list", "type": "List<Entity>", "element": 2 },
+    { "form": "bool", "type": "bool" }
+  ],
+  "enums": [],
+  "classes": [
+    { "name": "Rules", "class": "Rules", "file": "Rules.cs", "line": 9, "methods": [{ "purr": "Rules_Setup", "method": "Setup", "kind": "on", "line": 12 }], "commands": [] }
+  ] }

@@ -1,0 +1,10 @@
+// expect: operator '|' can't be used with Kind and Kind
+// expect: a Kind holds one member. Declare it as 'flags enum Kind' to use '|'
+// An enum's value is one of its members: joining two is a flags enum's
+enum Kind { One, Two }
+scene Main { }
+singleton Board { Kind kind; }
+system Join(mut Board board)
+{
+    board.kind = Kind.One | Kind.Two;
+}

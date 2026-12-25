@@ -1,0 +1,74 @@
+{ "version": 1, "assembly": "Game",
+  "identities": [
+    { "name": "Arena.Flasher", "class": "Arena.Flasher", "file": "Flasher.cs", "line": 15, "transform": false,
+      "fields": [
+        { "name": "health", "key": "health", "kind": "state", "serialized": true, "shape": 0, "default": "10" },
+        { "name": "age", "key": "age", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "flashes", "key": "flashes", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "flashedAt", "key": "flashedAt", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "laterAt", "key": "laterAt", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "healedAt", "key": "healedAt", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "flashing", "key": "flashing", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "animator", "key": "animator", "kind": "unity", "serialized": true },
+        { "name": "sound", "key": "sound", "kind": "unity", "serialized": true },
+        { "name": "glow", "key": "glow", "kind": "unity", "serialized": true }
+      ],
+      "requires": [],
+      "methods": [{ "purr": "Arena.Flasher_Update", "method": "Update", "kind": "simulate", "line": 26 }, { "purr": "Arena.Flasher_OnStruck", "method": "OnStruck", "kind": "on", "line": 61 }, { "purr": "Arena.Flasher_Later_Invoke", "method": "Later", "kind": "on", "line": 54 }],
+      "commands": [],
+      "shown": [
+        { "timing": "once", "view": "predicted", "method": "Flash", "line": 40, "lines": 1, "event": "PurrShown_Game", "id": 1483762513, "plays": "Purr__Once0", "values": [], "reads": [] },
+        { "timing": "once", "view": "predicted", "method": "Flash", "line": 44, "lines": 1, "event": "PurrShown_Game", "id": 536831906, "plays": "Purr__Once1", "values": [], "reads": [] },
+        { "timing": "once", "view": "predicted", "method": "Flash", "line": 46, "lines": 1, "event": "PurrShown_Game_int", "id": 1169658187, "plays": "Purr__Once2", "values": [{ "name": "flashes", "type": "int" }], "reads": [] },
+        { "timing": "once", "method": "Flash", "line": 47, "lines": 1, "event": "PurrShown_Game_int", "id": 413730519, "plays": "Purr__Once3", "values": [{ "name": "flashes", "type": "int" }], "reads": [] },
+        { "timing": "once", "view": "predicted", "method": "Flash", "line": 49, "lines": 1, "event": "PurrShown_Game_int", "id": 1151717809, "plays": "Purr__Once4", "values": [{ "name": "times", "type": "int" }], "reads": [] },
+        { "timing": "once", "view": "predicted", "method": "Later", "line": 57, "lines": 1, "event": "PurrShown_Game", "id": 1735635748, "plays": "Purr__Once5", "values": [], "reads": [] },
+        { "timing": "once", "view": "predicted", "method": "OnStruck", "line": 64, "lines": 1, "event": "PurrShown_Game_int", "id": 1159611794, "plays": "Purr__Once6", "values": [{ "name": "health", "type": "int" }], "reads": [] },
+        { "timing": "once", "method": "OnStruck", "line": 67, "lines": 1, "event": "PurrShown_Game_int", "id": 519309734, "plays": "Purr__Once7", "values": [{ "name": "health", "type": "int" }], "reads": [] }
+      ] },
+    { "name": "Arena.Reloader", "class": "Arena.Reloader", "file": "Reloader.cs", "line": 10, "transform": false,
+      "fields": [
+        { "name": "reloadTime", "key": "reloadTime", "kind": "state", "serialized": true, "shape": 2, "default": "0.3" },
+        { "name": "age", "key": "age", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "ammo", "key": "ammo", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "reloads", "key": "reloads", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "startedAt", "key": "startedAt", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "doneAt", "key": "doneAt", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "counted", "key": "counted", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "stoppedAt", "key": "stoppedAt", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "afterKept", "key": "afterKept", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "afterStarted", "key": "afterStarted", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "hits", "key": "hits", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "hitsSeen", "key": "hitsSeen", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "flashedAt", "key": "flashedAt", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "reloading", "key": "reloading", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "flashing", "key": "flashing", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "counting", "key": "counting", "kind": "state", "serialized": false, "shape": 3 },
+        { "name": "reload", "key": "reload", "kind": "state", "serialized": false, "shape": 3 }
+      ],
+      "requires": [],
+      "methods": [{ "purr": "Arena.Reloader_OnTick", "method": "OnTick", "kind": "simulate", "line": 18 }, { "purr": "Arena.Reloader_Fire_Invoke", "method": "Fire", "kind": "on", "line": 88 }],
+      "commands": [] },
+    { "name": "Arena.Turret", "class": "Arena.Turret", "file": "Turret.cs", "line": 10, "transform": true,
+      "fields": [
+        { "name": "age", "key": "age", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "aimed", "key": "aimed", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "aims", "key": "aims", "kind": "state", "serialized": true, "shape": 0 }
+      ],
+      "requires": ["Arena.Reloader"],
+      "methods": [{ "purr": "Arena.Turret_OnTick", "method": "OnTick", "kind": "simulate", "line": 14 }, { "purr": "Arena.Turret_Aim_Repeat", "method": "Aim", "kind": "on", "line": 20 }],
+      "commands": [] }
+  ],
+  "shapes": [
+    { "form": "number", "type": "int" },
+    { "form": "bool", "type": "bool" },
+    { "form": "number", "type": "float" },
+    { "form": "literal", "type": "Task", "cs": "UnityEngine.Coroutine" }
+  ],
+  "enums": [],
+  "clipEvents": [
+    { "function": "Struck", "type": "Arena.Struck", "float": null, "int": "damage", "string": null }
+  ],
+  "classes": [
+    { "name": "Support", "class": "Support", "file": "Support.cs", "line": 13, "methods": [{ "purr": "Support_Setup", "method": "Setup", "kind": "on", "line": 16 }], "commands": [] }
+  ] }

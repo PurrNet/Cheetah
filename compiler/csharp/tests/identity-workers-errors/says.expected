@@ -1,0 +1,40 @@
+# What a [Worker] and its calls refuse, with what to write (Chunk.cs).
+
+# What a worker is
+PCS0597 `Own` is a [Worker], so it must be static >> pass it the fields it reads
+PCS0597 `Gives` is a [Worker], so it must return its result >> `static PurrTask<Result> Gives(...)`
+PCS0597 `Nothing` is a [Worker], so it must return its result
+PCS0597 `Plain` is a [Worker], so it must return `PurrTask<int>` >> `await Plain(...)` gives the int
+PCS0597 `Waits` is a [Worker], so it can't wait >> `await Waits(...)` waits for it
+PCS0597 `Any` is a [Worker], so it can't have type parameters
+PCS0597 `Both` can't be both [Worker] and [Simulate]
+
+# What it takes and gives
+PCS0597 `Into` is a [Worker], so `x` can't be `ref`
+PCS0597 it can't take `Transform map`. >> lists
+PCS0597 it can't take `Holds holds`, which holds `Settings`
+PCS0597 it can't take `Func<int> f`
+PCS0597 it can't return `Settings`
+PCS0597 it can't have a parameter named `priority` >> `Named(...).With(WorkerPriority.Urgent)`
+
+# What it reaches
+PCS0597 it can't use `UnityEngine.Time.time` >> pass it in
+PCS0597 it can't use `UnityEngine.Random.value`
+PCS0597 it can't use `new GameObject()` >> after the `await`
+PCS0597 The [Worker] method `Counts` calls `Next`, so it can't use `calls` >> `readonly`
+PCS0597 it can't use `Match.Spawn` >> it is part of the match
+PCS0597 it can't start the worker `Good` >> a plain static method
+PCS0597 it can't call the [ViewCall] `Beeps` >> in the code that awaits `Calls`
+
+# Where one is started
+PCS0598 Simulated code can't start the worker `Good` >> Await it in a [View] or an [On<T>, Local] method
+PCS0598 Here a worker's priority is said where it is started >> `var task = BuildMesh(input).With(WorkerPriority.Urgent);`
+PCS0598 `Rows` waits, and the rows of `rows` change while it does >> Copy what it needs of them into a singleton
+
+# A view that waits
+PCS0553 `Shows` is a [View], so it returns `void`, or waits as `async PurrTask Shows(...)`
+PCS0553 `Hands` is a [View]
+PCS0012 `Gives` can't return a value >> `async PurrTask` to wait inside it
+
+# [Local]
+PCS0026 [Local] goes on a field or on an [On<T>] method, and `Helper` is neither

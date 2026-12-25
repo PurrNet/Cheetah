@@ -1,0 +1,315 @@
+// An async function takes the World:
+// what its task reaches through the World before its first wait is the reach of the system that starts it, and what
+// it reaches after is the task's own, at the tick's end, which no system waits for. One task for each rule of where
+// the first wait is, and one system that starts each: a system whose task reaches nothing until it has waited runs
+// beside Heal and Mend, which write the Life the tasks reach, and the others wait for one of them or both.
+
+component Unit
+{
+    int id;
+    Entity<Foe> target; // Life of entities with Foe: Heal's rows, and never Mend's
+    Entity plain;       // Any entity's Life: Heal's rows and Mend's
+}
+component Foe { int rank; }
+component Life { int value; }
+singleton Count { int ended; }
+
+scene Main { }
+
+event(EarlySpawned) Setup(with Main)
+{
+    var foe = Spawn(Foe { rank = 1 }, Life { value = 10 });
+    var other = Spawn(Life { value = 5 });
+    Spawn(Unit { id = 1, target = Entity<Foe>(foe), plain = other });
+}
+
+system Heal(mut Life life, with Foe) { life.value += 1; }
+system Mend(mut Life life, without Foe) { life.value += 2; }
+
+void Hit(mut World world, Entity<Foe> target)
+{
+    world.Edit<Life>(target, life) { life.value -= 1; }
+}
+
+enum Refusal { Small }
+
+int Checked(int n) fails Refusal
+{
+    if (n < 1) fail Refusal.Small;
+    return n;
+}
+
+// A wait of a tick or more, then the write: nothing before its first wait
+async void After(Entity<Foe> target, mut World world)
+{
+    await Wait.Ticks(1);
+    Hit(world, target);
+}
+system StartsAfter(Unit unit, mut World world) { After(unit.target, world); }
+
+// The write, then the wait: its starter's write
+async void Before(Entity<Foe> target, mut World world)
+{
+    Hit(world, target);
+    await Wait.Ticks(1);
+}
+system StartsBefore(Unit unit, mut World world) { Before(unit.target, world); }
+
+// A read, the wait, the write: its starter reads, and writes nothing
+async void ReadsFirst(Entity<Foe> target, mut World world)
+{
+    var life = world.Get<Life>(target);
+    await Wait.Ticks(1);
+    world.Set<Life>(target, Life { value = life.value - 1 });
+}
+system StartsReadsFirst(Unit unit, mut World world) { ReadsFirst(unit.target, world); }
+
+// By a reference that says nothing: any entity's
+async void Plain(Entity target, mut World world)
+{
+    world.Edit<Life>(target, life) { life.value -= 1; }
+    await Wait.Ticks(1);
+}
+system StartsPlain(Unit unit, mut World world) { Plain(unit.plain, world); }
+
+// ...and nothing of it once the wait is first, whatever the reference
+async void PlainAfter(Entity target, mut World world)
+{
+    await Wait.Seconds(0.5);
+    world.Edit<Life>(target, life) { life.value -= 1; }
+}
+system StartsPlainAfter(Unit unit, mut World world) { PlainAfter(unit.plain, world); }
+
+// One branch waits and the other doesn't: what follows may run in the start
+async void OneBranch(Entity<Foe> target, int n, mut World world)
+{
+    if (n > 0) await Wait.Ticks(1);
+    Hit(world, target);
+}
+system StartsOneBranch(Unit unit, mut World world) { OneBranch(unit.target, unit.id, world); }
+
+// Both branches wait: what follows is after a wait
+async void BothBranches(Entity<Foe> target, int n, mut World world)
+{
+    if (n > 0) await Wait.Ticks(1);
+    else await Wait.Ticks(2);
+    Hit(world, target);
+}
+system StartsBothBranches(Unit unit, mut World world) { BothBranches(unit.target, unit.id, world); }
+
+// A loop that may not run once: what follows may run in the start
+async void WhileWaits(Entity<Foe> target, int n, mut World world)
+{
+    mut var left = n;
+    while (left > 0)
+    {
+        await Wait.Ticks(1);
+        left--;
+    }
+    Hit(world, target);
+}
+system StartsWhileWaits(Unit unit, mut World world) { WhileWaits(unit.target, unit.id, world); }
+
+// A loop whose first test holds, with the wait first in its body: all of it is after a wait
+async void ForWaits(Entity<Foe> target, mut World world)
+{
+    for (var i = 0; i < 3; i++)
+    {
+        await Wait.Ticks(1);
+        Hit(world, target);
+    }
+    Hit(world, target);
+}
+system StartsForWaits(Unit unit, mut World world) { ForWaits(unit.target, world); }
+
+// A loop with no end: the write of its first round is the start's when it comes before the wait...
+async void RoundsBefore(Entity<Foe> target, mut World world)
+{
+    while (true)
+    {
+        Hit(world, target);
+        await Wait.Ticks(1);
+    }
+}
+system StartsRoundsBefore(Unit unit, mut World world) { RoundsBefore(unit.target, world); }
+
+// ...and no round's when the wait comes first
+async void RoundsAfter(Entity<Foe> target, mut World world)
+{
+    while (true)
+    {
+        await Wait.Ticks(1);
+        Hit(world, target);
+    }
+}
+system StartsRoundsAfter(Unit unit, mut World world) { RoundsAfter(unit.target, world); }
+
+// A loop left by a `break` that comes before its wait: what follows may run in the start
+async void BreaksOut(Entity<Foe> target, int n, mut World world)
+{
+    while (true)
+    {
+        if (n > 3) break;
+        await Wait.Ticks(1);
+    }
+    Hit(world, target);
+}
+system StartsBreaksOut(Unit unit, mut World world) { BreaksOut(unit.target, unit.id, world); }
+
+// ...and so may what follows a loop a round of which can `continue` past its wait
+async void SkipsRounds(Entity<Foe> target, int n, mut World world)
+{
+    for (var i = 0; i < 3; i++)
+    {
+        if (i == n) continue;
+        await Wait.Ticks(1);
+    }
+    Hit(world, target);
+}
+system StartsSkipsRounds(Unit unit, mut World world) { SkipsRounds(unit.target, unit.id, world); }
+
+// A wait of a count the game works out may be of none: what follows may run in the start
+async void CountedWait(Entity<Foe> target, int n, mut World world)
+{
+    await Wait.Ticks(n);
+    Hit(world, target);
+}
+system StartsCountedWait(Unit unit, mut World world) { CountedWait(unit.target, unit.id, world); }
+
+// ...and so may what follows a wait of no ticks
+async void NoWait(Entity<Foe> target, mut World world)
+{
+    await Wait.Ticks(0);
+    Hit(world, target);
+}
+system StartsNoWait(Unit unit, mut World world) { NoWait(unit.target, world); }
+
+// A return before the wait on one path: the write is still after a wait on every path that comes to it...
+async void LeavesEarly(Entity<Foe> target, int n, mut World world)
+{
+    if (n > 3) return;
+    await Wait.Ticks(1);
+    Hit(world, target);
+}
+system StartsLeavesEarly(Unit unit, mut World world) { LeavesEarly(unit.target, unit.id, world); }
+
+// A switch every part of which waits, with a default: what follows is after a wait
+async void EveryCase(Entity<Foe> target, int n, mut World world)
+{
+    switch (n)
+    {
+        case 1: await Wait.Ticks(1); break;
+        default: await Wait.Ticks(2); break;
+    }
+    Hit(world, target);
+}
+system StartsEveryCase(Unit unit, mut World world) { EveryCase(unit.target, unit.id, world); }
+
+// ...and with no default, a count none of its cases names waits nowhere
+async void SomeCases(Entity<Foe> target, int n, mut World world)
+{
+    switch (n)
+    {
+        case 1: await Wait.Ticks(1); break;
+        case 2: await Wait.Ticks(2); break;
+    }
+    Hit(world, target);
+}
+system StartsSomeCases(Unit unit, mut World world) { SomeCases(unit.target, unit.id, world); }
+
+// An await of a task that is sure to wait is a wait: nothing before it but that task's own start, which is nothing
+async void AwaitsAfter(Entity<Foe> target, mut World world, mut Count count)
+{
+    await After(target, world);
+    Hit(world, target);
+    count.ended++;
+}
+system StartsAwaitsAfter(Unit unit, mut World world, mut Count count) { AwaitsAfter(unit.target, world, count); }
+
+// ...and the awaited task's start is this one's start
+async void AwaitsBefore(Entity<Foe> target, mut World world, mut Count count)
+{
+    await Before(target, world);
+    count.ended++;
+}
+system StartsAwaitsBefore(Unit unit, mut World world, mut Count count) { AwaitsBefore(unit.target, world, count); }
+
+// An await of a task that may leave without waiting is no sure wait: what follows may run in the start
+async void AwaitsLeavesEarly(Entity<Foe> target, int n, mut World world)
+{
+    await LeavesEarly(target, n, world);
+    world.Edit<Life>(target, life) { life.value -= 2; }
+}
+system StartsAwaitsLeavesEarly(Unit unit, mut World world) { AwaitsLeavesEarly(unit.target, unit.id, world); }
+
+// An error passed on before the wait ends the function there: its own write is after a wait on every path that
+// comes to it...
+async void Tries(Entity<Foe> target, int n, mut World world) fails Refusal
+{
+    var by = try Checked(n);
+    await Wait.Ticks(1);
+    world.Edit<Life>(target, life) { life.value -= by; }
+}
+system StartsTries(Unit unit, mut World world) { Tries(unit.target, unit.id, world); }
+
+// ...and a task that awaits it can't count on its waiting
+async void AwaitsTries(Entity<Foe> target, int n, mut World world)
+{
+    await Tries(target, n, world)!;
+    Hit(world, target);
+}
+system StartsAwaitsTries(Unit unit, mut World world) { AwaitsTries(unit.target, unit.id, world); }
+
+// A task that starts another once it has waited: the second's start is no reach of the first's starter...
+async void StartsLater(Entity<Foe> target, mut World world)
+{
+    await Wait.Ticks(1);
+    Before(target, world);
+}
+system StartsStartsLater(Unit unit, mut World world) { StartsLater(unit.target, world); }
+
+// ...and is when it starts it before it waits
+async void StartsNow(Entity<Foe> target, mut World world)
+{
+    Before(target, world);
+    await Wait.Ticks(1);
+}
+system StartsStartsNow(Unit unit, mut World world) { StartsNow(unit.target, world); }
+
+// Started by a function the system calls: the function's reach is the start's, and the system's
+void Sends(mut World world, Entity<Foe> target)
+{
+    Before(target, world);
+    After(target, world);
+}
+system StartsThroughFunction(Unit unit, mut World world) { Sends(world, unit.target); }
+
+// A loop over a query once it has waited: the rows are the tick's the task goes on in, and no read of its starter's
+// but the query the starter passes
+async void Sweeps(mut World world, mut Count count, query(Life life, with Foe) foes)
+{
+    await Wait.Ticks(1);
+    foreach (var row in foes)
+    {
+        if (row.life.value > 100) world.Edit<Life>(row.entity, life) { life.value = 100; }
+    }
+    count.ended++;
+}
+system StartsSweeps(Time time, mut World world, mut Count count, query(Life life, with Foe) foes)
+{
+    if (time.tick % 8 == 0) Sweeps(world, count, foes);
+}
+
+// A handle kept and awaited: it may be done already, so what follows may run in the start
+async int Counts(Entity<Foe> target, World world)
+{
+    await Wait.Ticks(2);
+    return world.Get<Life>(target).value;
+}
+async void AwaitsHandle(Entity<Foe> target, mut World world)
+{
+    var job = Counts(target, world);
+    var value = await job;
+    world.Set<Life>(target, Life { value = value + 1 });
+}
+system StartsAwaitsHandle(Unit unit, mut World world) { AwaitsHandle(unit.target, world); }

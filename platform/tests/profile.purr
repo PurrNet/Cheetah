@@ -1,0 +1,46 @@
+// A known workload for --profile's report (platform/tests/profile.mjs): one
+// system of the match and two views, one of them over entities, so the report
+// has rows whose names, places in this file and counts are known. How long
+// anything took is the machine's; how often it ran is not.
+
+settings { maxPlayers = 2; }
+
+scene Main { }
+
+component Mark
+{
+    int at;
+}
+
+event(EarlySpawned) Setup(with Main)
+{
+    Spawn(Mark { at = 1 });
+    Spawn(Mark { at = 2 });
+    Spawn(Mark { at = 3 });
+}
+
+singleton Counter
+{
+    int ticks;
+}
+
+system Advance(mut Counter counter)
+{
+    counter.ticks += 1;
+}
+
+local singleton Seen
+{
+    int frames;
+    int marks;
+}
+
+view Count(mut Seen seen)
+{
+    seen.frames += 1;
+}
+
+view Marks(Mark mark, mut Seen seen)
+{
+    seen.marks += mark.at;
+}

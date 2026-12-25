@@ -1,0 +1,15 @@
+// expect: can't assign Entity<Enemy> to Entity<Loot>
+// What a Spawn through a Prefab<Enemy> makes is an Entity<Enemy>, known to have what every prefab it can name has
+// at its root: both have Health here, and Loot is only the Wolf's
+component Enemy { int rank; }
+component Health { int value; }
+component Loot { int coins; }
+scene Main { }
+prefab Wolf { Enemy; Health; Loot; }
+prefab Bear { Enemy; Health; }
+component Den { Prefab<Enemy> what; Entity<Health> hurt; Entity<Loot> rich; }
+system Make(mut Den den)
+{
+    den.hurt = Spawn(den.what);
+    den.rich = Spawn(den.what);
+}

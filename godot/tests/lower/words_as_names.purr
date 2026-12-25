@@ -1,0 +1,79 @@
+// Generated from the project's simulated GDScript by Purr's Godot addon. Do not edit: edit the scripts.
+settings { title = "Test"; tickRate = 60; maxPlayers = 16; }
+scene Main { }
+component GodotSource { int node; } // Which node of the main scene an entity stands for
+component GodotScene { int scene; } // Which scene an entity code instantiated stands for
+
+enum Runner_Gait { walk = 0, @parallel = 1, @default = 2 }
+
+// The scripts' signals: a signal emitted on a node is an event the match sends to its entity, an events autoload's
+// to the whole match
+namespace Godot.Signals
+{
+    event @fail { int @system; string @mut; }
+}
+
+component Runner
+{
+    int @component = 0;
+    Entity @system;
+    Runner_Gait @parallel = Runner_Gait.parallel;
+    List<int> @indexed;
+    Map<string, int> @singleton;
+}
+
+[Tick]
+system Runner__step(mut Runner runner, mut World world)
+{
+    int @with = runner.component + 1;
+    mut int @without = @with;
+    for (mut int @mut = 0; @mut < 3; @mut++)
+    {
+        @without += @mut;
+    }
+    foreach (var @foreach in runner.indexed)
+    {
+        runner.component += @foreach;
+    }
+    if (world.Exists(runner.system))
+    {
+        world.Edit<Runner>(runner.system, edited) { edited.component = Runner_twice(@without, 2); }
+    }
+    if (runner.indexed.Any(one__31_13) { return one__31_13 % 2 == 1; })
+    {
+        runner.parallel = Runner_Gait.default;
+    }
+    runner.singleton["b"] = @without;
+    this.Send(Godot.Signals.fail { @system = @with, @mut = $"{(@without)}" });
+    Send(Godot.Views.V0 { self = this, line = 35, a0 = @without });
+}
+
+event(Godot.Signals.fail e) Runner__on_fail(mut Runner runner)
+{
+    runner.component += e.system + e.mut.length;
+}
+
+int Runner_twice(int fail_by, int @try)
+{
+    return fail_by * @try;
+}
+
+event(EarlySpawned) FillMain(with Main)
+{
+}
+
+// View lambdas sent from simulated code to this machine (Simulated.view / Simulated.view_verified)
+namespace Godot.Views
+{
+    [Shown] event V0 { Entity self; int line; int a0; }
+}
+
+// What this machine's code hears of Purr's own events (the runner's signals)
+[Embed] local event(PlayerJoined heard) PurrEmbed_PlayerJoined() { }
+[Embed] local event(verified PlayerJoined heard) PurrEmbed_PlayerJoined_Verified() { }
+[Embed] local event(PlayerLeft heard) PurrEmbed_PlayerLeft() { }
+[Embed] local event(verified PlayerLeft heard) PurrEmbed_PlayerLeft_Verified() { }
+[Embed] local event(verified Spawned heard) PurrEmbed_Spawned_Verified() { }
+[Embed] local event(verified Destroyed heard) PurrEmbed_Destroyed_Verified() { }
+[Embed] local event(verified Shown heard) PurrEmbed_Shown_Verified() { }
+[Embed] local event(verified Hidden heard) PurrEmbed_Hidden_Verified() { }

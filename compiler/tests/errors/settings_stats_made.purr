@@ -1,0 +1,3 @@
+// expect: stats must be true or false
+settings { stats = !false; }
+scene Main { }

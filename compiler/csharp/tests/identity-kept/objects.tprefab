@@ -1,0 +1,16 @@
+prefab Spark
+{
+    offered Transform { localPosition = float3(0, 0, 0) };
+}
+prefab Start
+{
+    offered Transform { localPosition = float3(0, 0, 0) };
+    Keeper { spark = Spark, spots = [First, Third] };
+    entity First
+    {
+        offered Transform { localPosition = float3(1, 0, 0) };
+        Spot { };
+    }
+    entity Second { offered Transform { localPosition = float3(2, 0, 0) }; }
+    entity Third { offered Transform { localPosition = float3(3, 0, 0) }; }
+}

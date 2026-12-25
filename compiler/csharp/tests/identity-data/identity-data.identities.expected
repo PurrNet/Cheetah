@@ -1,0 +1,74 @@
+{ "version": 1, "assembly": "Game",
+  "identities": [
+    { "name": "Inventory", "class": "Inventory", "file": "Inventory.cs", "line": 44, "transform": false,
+      "fields": [
+        { "name": "slots", "key": "slots", "kind": "state", "serialized": true, "shape": 4, "default": "[]" },
+        { "name": "bags", "key": "bags", "kind": "state", "serialized": true, "shape": 6, "default": "[]" },
+        { "name": "bag", "key": "bag", "kind": "state", "serialized": true, "shape": 5, "default": "Bag { }" },
+        { "name": "hand", "key": "hand", "kind": "state", "serialized": true, "shape": 0, "default": "Slot { }" },
+        { "name": "index", "key": "index", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "total", "key": "total", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "taken", "key": "taken", "kind": "state", "serialized": true, "shape": 1 }
+      ],
+      "requires": [],
+      "methods": [{ "purr": "Inventory_Update", "method": "Update", "kind": "simulate", "line": 55 }],
+      "commands": [] },
+    { "name": "Only", "class": "Only", "file": "Only.cs", "line": 15, "transform": false,
+      "fields": [
+        { "name": "slots", "key": "slots", "kind": "state", "serialized": true, "shape": 4, "default": "[]" },
+        { "name": "pockets", "key": "pockets", "kind": "state", "serialized": true, "shape": 8, "default": "[]" },
+        { "name": "spare", "key": "spare", "kind": "state", "serialized": true, "shape": 4, "default": "[]" }
+      ],
+      "requires": [],
+      "methods": [{ "purr": "Only_Each", "method": "Each", "kind": "simulate", "line": 22 }, { "purr": "Only_Named", "method": "Named", "kind": "simulate", "line": 29 }, { "purr": "Only_Handed", "method": "Handed", "kind": "simulate", "line": 38 }, { "purr": "Only_Pocketed", "method": "Pocketed", "kind": "simulate", "line": 49 }, { "purr": "Only_Passed", "method": "Passed", "kind": "simulate", "line": 59 }, { "purr": "Only_Grown", "method": "Grown", "kind": "simulate", "line": 74 }],
+      "commands": [] },
+    { "name": "Porter", "class": "Porter", "file": "Porter.cs", "line": 8, "transform": false,
+      "fields": [
+        { "name": "target", "key": "target", "kind": "state", "serialized": true, "shape": 9 },
+        { "name": "carried", "key": "carried", "kind": "state", "serialized": true, "shape": 1 }
+      ],
+      "requires": [],
+      "methods": [{ "purr": "Porter_Update", "method": "Update", "kind": "simulate", "line": 14 }],
+      "commands": [] },
+    { "name": "WaveSpawner", "class": "WaveSpawner", "file": "WaveSpawner.cs", "line": 32, "transform": false,
+      "fields": [
+        { "name": "waves", "key": "waves", "kind": "state", "serialized": true, "shape": 14, "default": "[]" },
+        { "name": "steps", "key": "steps", "kind": "state", "serialized": true, "shape": 16, "default": "[]" },
+        { "name": "boss", "key": "boss", "kind": "state", "serialized": true, "shape": 10 },
+        { "name": "picked", "key": "picked", "kind": "state", "serialized": true, "shape": 10 },
+        { "name": "seen", "key": "seen", "kind": "state", "serialized": true, "shape": 14, "default": "[]" },
+        { "name": "index", "key": "index", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "sent", "key": "sent", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "gold", "key": "gold", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "longest", "key": "longest", "kind": "state", "serialized": true, "shape": 11 },
+        { "name": "gateAt", "key": "gateAt", "kind": "state", "serialized": true, "shape": 17 },
+        { "name": "shownLast", "key": "shownLast", "kind": "unity", "serialized": true }
+      ],
+      "requires": [],
+      "methods": [{ "purr": "WaveSpawner_Update", "method": "Update", "kind": "simulate", "line": 57 }],
+      "commands": [] }
+  ],
+  "shapes": [
+    { "form": "struct", "type": "Slot", "fields": [{ "name": "count", "key": "count", "shape": 1 }, { "name": "name", "key": "name", "shape": 2 }, { "name": "marks", "key": "marks", "shape": 3 }] },
+    { "form": "number", "type": "int" },
+    { "form": "string", "type": "string" },
+    { "form": "list", "type": "List<int>", "element": 1 },
+    { "form": "list", "type": "List<Slot>", "element": 0 },
+    { "form": "struct", "type": "Bag", "fields": [{ "name": "weight", "key": "weight", "shape": 1 }, { "name": "hand", "key": "hand", "shape": 0 }, { "name": "slots", "key": "slots", "shape": 4 }] },
+    { "form": "list", "type": "List<Bag>", "element": 5 },
+    { "form": "struct", "type": "Pocket", "fields": [{ "name": "slot", "key": "slot", "shape": 0 }, { "name": "n", "key": "n", "shape": 1 }] },
+    { "form": "list", "type": "List<Pocket>", "element": 7 },
+    { "form": "entity", "type": "Entity", "of": "Inventory" },
+    { "form": "struct", "type": "Wave", "fields": [{ "name": "count", "key": "count", "shape": 1 }, { "name": "rate", "key": "rate", "shape": 11 }, { "name": "gate", "key": "gate", "shape": 12 }, { "name": "reward", "key": "reward", "shape": 13 }, { "name": "bonus", "key": "bonus", "shape": 3 }, { "name": "hidden", "key": "hidden", "shape": 1 }] },
+    { "form": "number", "type": "float" },
+    { "form": "entity", "type": "Entity" },
+    { "form": "struct", "type": "Reward", "fields": [{ "name": "gold", "key": "gold", "shape": 1 }, { "name": "title", "key": "title", "shape": 2 }] },
+    { "form": "list", "type": "List<Wave>", "element": 10 },
+    { "form": "struct", "type": "Step", "cs": "WaveSpawner+Step", "fields": [{ "name": "at", "key": "at", "shape": 1 }, { "name": "worth", "key": "worth", "shape": 1 }] },
+    { "form": "list", "type": "List<Step>", "element": 15 },
+    { "form": "float3", "type": "float3", "cs": "UnityEngine.Vector3" }
+  ],
+  "enums": [],
+  "classes": [
+    { "name": "Game", "class": "Game", "file": "Support.cs", "line": 12, "methods": [{ "purr": "Game_Setup", "method": "Setup", "kind": "on", "line": 15 }], "commands": [] }
+  ] }

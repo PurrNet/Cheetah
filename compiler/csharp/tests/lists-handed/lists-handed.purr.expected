@@ -1,0 +1,259 @@
+settings
+{
+    title = "Lists handed to methods that change them, and typed as interfaces";
+    tickRate = 30;
+    maxPlayers = 2;
+}
+
+component Barracks
+{
+    List<Unit> units = [];
+    List<Unit> guards = [Unit { id = 50 }, Unit { id = 51 }];
+    Squad squad = Squad { };
+    Map<int, Unit> byId = [];
+    List<int> marks = [];
+    Set<int> seen = [];
+    List<int> scores = [default, default, default, default];
+    Pair pair;
+    int ticks;
+    int read;
+    int sum;
+}
+
+[Tick]
+system Barracks_Tick(mut Barracks barracks)
+{
+    barracks.ticks++;
+    if (barracks.ticks % 2 == 1 && barracks.units.count < 5) barracks.units.Add(Unit { id = barracks.ticks });
+    if (barracks.ticks % 7 == 3)
+    {
+        barracks.byId[barracks.ticks % 4] = Unit { id = barracks.ticks };
+    }
+    if (barracks.squad.men.count < 2) barracks.squad.men.Add(Unit { id = barracks.ticks });
+    barracks.seen.Add(barracks.ticks % 11);
+    barracks.scores[barracks.ticks % 4] = barracks.ticks;
+    barracks.pair.a = barracks.ticks;
+    barracks.pair.b++;
+    Barracks_DamageAll(barracks.units, barracks.ticks % 3);
+    Barracks_HurtAll(barracks.units);
+    Barracks_HandAll(barracks.units);
+    Barracks_Weakest(barracks.units);
+    Barracks_On(barracks.squad.men);
+    Barracks_HurtAll(barracks.squad.men);
+    Barracks_Guard(barracks.guards);
+    Barracks_Values(barracks.byId);
+    Barracks_Fill(barracks, barracks.marks);
+    Barracks_Push(barracks.marks, barracks.ticks % 5);
+    Barracks_Soothe(barracks.units);
+    barracks.read = (barracks.read * 5 + Barracks_Total(barracks.units[0].hits) + Barracks_Spread(barracks.scores) + Barracks_Again(barracks.marks) + (Barracks_Has(barracks.seen, 3) ? 1 : 0) + barracks.units[0].hits.count + barracks.units[0].hits[0] + barracks.pair.Twice() + Barracks_Prices(barracks.byId)) % 100003;
+    barracks.sum = 0;
+    foreach (var unit in barracks.units) barracks.sum = (barracks.sum * 7 + unit.hp * 3 + unit.hits.count) % 100003;
+    foreach (var unit in barracks.guards) barracks.sum = (barracks.sum * 7 + unit.hp) % 100003;
+    foreach (var unit in barracks.squad.men) barracks.sum = (barracks.sum * 7 + unit.hp) % 100003;
+    for (int i = 0; i < 4; i++)
+    {
+        if (barracks.byId.Has(i)) barracks.sum = (barracks.sum * 7 + barracks.byId[i].hp) % 100003;
+    }
+    foreach (int x in barracks.marks) barracks.sum = (barracks.sum * 7 + x) % 100003;
+}
+
+scene Main { }
+
+event(EarlySpawned) Game_Setup(with Main)
+{
+    Spawn(Barracks);
+}
+
+struct Unit
+{
+    int id;
+    int hp = 20;
+    List<int> hits = [];
+
+    bool Alive()
+    {
+        return hp > 0;
+    }
+
+    mut void Hurt(int amount)
+    {
+        hp -= amount;
+        if (!Alive()) Rise();
+        Note(amount);
+    }
+
+    mut void Rise()
+    {
+        hp = 20 + id % 4;
+    }
+
+    mut void Note(int amount)
+    {
+        hits.Add(amount);
+        if (hits.count > 3) hits.RemoveAt(0);
+    }
+}
+
+struct Squad
+{
+    List<Unit> men = [];
+}
+
+struct Pair
+{
+    int a;
+    int b;
+
+    int Sum()
+    {
+        return a + b;
+    }
+
+    int Twice()
+    {
+        return Sum() * 2;
+    }
+}
+
+void Barracks_DamageAll(mut List<Unit> all, int amount)
+{
+    for (int unitAt = 0; unitAt < all.count; unitAt++) all[unitAt].hp -= amount;
+}
+
+void Barracks_HurtAll(mut List<Unit> all)
+{
+    for (int unitAt = 0; unitAt < all.count; unitAt++)
+    {
+        mut var unit = all[unitAt];
+        unit.Hurt(unit.id % 3);
+        all[unitAt] = unit;
+    }
+}
+
+void Barracks_HandAll(mut List<Unit> all)
+{
+    for (int unitAt = 0; unitAt < all.count; unitAt++)
+    {
+        mut var unit = all[unitAt];
+        Barracks_Poke(unit);
+        all[unitAt] = unit;
+    }
+}
+
+void Barracks_Weakest(mut List<Unit> all)
+{
+    mut int weakAt = -1;
+    for (int unitAt = 0; unitAt < all.count; unitAt++)
+    {
+        if (weakAt < 0 || all[unitAt].hp < all[weakAt].hp)
+        {
+            weakAt = unitAt;
+        }
+    }
+    if (weakAt >= 0) all[weakAt].hp += 3;
+    mut int strongAt = -1;
+    for (int uAt = 0; uAt < all.count; uAt++)
+    {
+        if (!(all[uAt].hp > 18)) continue;
+        strongAt = uAt;
+        break;
+    }
+    if (strongAt >= 0) all[strongAt].hp -= 4;
+    for (int unitAt = 0; unitAt < all.count; unitAt++)
+    {
+        if (!(all[unitAt].id % 2 == 0)) continue;
+        all[unitAt].hp++;
+    }
+}
+
+void Barracks_On(mut List<Unit> all)
+{
+    Barracks_DamageAll(all, 1);
+}
+
+void Barracks_Guard(mut List<Unit> all)
+{
+    for (int unitAt = 0; unitAt < all.count; unitAt++)
+    {
+        mut var unit = all[unitAt];
+        unit.Hurt(2);
+        all[unitAt] = unit;
+    }
+}
+
+void Barracks_Values(mut Map<int, Unit> all)
+{
+    foreach (var entry in all)
+    {
+        all[entry.key].hp -= 1;
+    }
+    if (all.Has(2)) all[2].hp += 2;
+}
+
+void Barracks_Fill(Barracks barracks, mut List<int> into)
+{
+    into.Add(barracks.ticks);
+    if (into.count > 5) into.RemoveAt(0);
+}
+
+void Barracks_Push(mut List<int> xs, int x)
+{
+    xs.Add(x);
+    if (xs.count > 4) xs.RemoveAt(0);
+    xs[0] = xs[0] + 1;
+}
+
+void Barracks_Soothe(mut List<Unit> all)
+{
+    for (int unitAt = 0; unitAt < all.count; unitAt++)
+    {
+        if (all[unitAt].hp < 6) all[unitAt].hp += 9;
+    }
+}
+
+int Barracks_Total(List<int> xs)
+{
+    mut int t = 0;
+    for (int i = 0; i < xs.count; i++) t += xs[i] * (i + 1);
+    return t;
+}
+
+int Barracks_Spread(List<int> xs)
+{
+    mut int t = xs.count;
+    foreach (int x in xs) t = t * 3 % 1009 + x;
+    return t;
+}
+
+int Barracks_Again(List<int> xs)
+{
+    return Barracks_Most(xs);
+}
+
+bool Barracks_Has(Set<int> xs, int x)
+{
+    return xs.Has(x) && xs.count > 2;
+}
+
+int Barracks_Prices(Map<int, Unit> all)
+{
+    return all.Has(1) ? all[1].hp + all.count : all.count;
+}
+
+void Barracks_Poke(mut Unit unit)
+{
+    unit.hp += 1;
+}
+
+int Barracks_Most(List<int> xs)
+{
+    mut int greatest = -2147483647 - 1;
+    if ((xs.count > 0))
+    {
+        foreach (var item in xs)
+        {
+            greatest = Math.Max(greatest, item);
+        }
+    }
+    return (xs.count > 0) ? greatest + xs.count : 0;
+}

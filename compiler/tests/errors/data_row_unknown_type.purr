@@ -1,0 +1,5 @@
+// expect: no data type is named 'Itme'
+// expect: did you mean 'Item'?
+data Item { int maxStack = 99; }
+data Itme Sword { maxStack = 1 }
+scene Main { }

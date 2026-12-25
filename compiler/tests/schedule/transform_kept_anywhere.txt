@@ -1,0 +1,22 @@
+transform_kept_anywhere: 2 systems each tick, 1 stage deep; 2 can run alongside others.
+A system starts once everything it runs after is done.
+
+stage 1  Hurt  (per entity)
+         writes Health
+         alongside Follow
+stage 1  Follow  (per entity)
+         writes Follower
+         reads any entity's Transform, through World
+         alongside Hurt
+
+Views, every frame in this order (they only read, so nothing waits):
+         Blow
+
+Event handlers, at the end of the tick, as their events are sent:
+         EarlySpawned: Setup
+
+Transforms that prefabs offer (a Unity GameObject's own, which no PurrEntity lists): 3 of 4 kept. An entity keeps one that code can reach, and has none otherwise.
+         every one of the match's is kept: world.Get<Transform> (transform_kept_anywhere.purr:28) is of an entity that can be any: it isn't 'this', a query's row, what a Spawn made, nor what a prefab's text alone names
+           a system that takes 'Transform' reaches its own entity's alone, and so does a call on 'this'
+           an 'Entity<T>' reaches the entities that can have T alone
+         local Spawn(Puff) (transform_kept_anywhere.purr:34): none of 1 kept

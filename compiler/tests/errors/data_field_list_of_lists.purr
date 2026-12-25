@@ -1,0 +1,4 @@
+// expect: 'waves' can't hold a list of lists, because a data row is fixed at build time
+// expect: make each inner list a row of its own data type, and list those
+data Level { List<List<int>> waves; }
+scene Main { }

@@ -1,0 +1,237 @@
+settings
+{
+    title = "Unity's casts of a collider, run";
+    tickRate = 50;
+    maxPlayers = 1;
+}
+
+component Caster
+{
+    int ticks;
+    int casts;
+    int siblings;
+    int left;
+    int bodyCasts;
+    int listedCasts;
+    int rays;
+    int wet;
+    int knobRays;
+    int down;
+    int fitted;
+    float castDistance;
+    float castFraction;
+    float siblingDistance;
+    float bodyFirst;
+    float bodyLast;
+    float listedFirst;
+    float listedLast;
+    float rayDistance;
+    float rayFraction;
+    float wetDistance;
+    float wetFraction;
+    float knobDistance;
+    float2 castPoint;
+    float2 castNormal;
+    float2 castCentroid;
+    float2 rayPoint;
+    float2 rayNormal;
+    bool knobFirst;
+    bool boxMet;
+    bool triggerFirst;
+    int kept;
+    float keptFirst;
+    List<UnityRaycastHit2D> keep = [default, default];
+}
+
+[Tick]
+system Caster_Ask(mut Caster caster, Box2D.Body rb, Box2D.Physics physics2D, World world)
+{
+    caster.ticks += 1;
+    if (caster.ticks != 2) return;
+    var box = UnityCollider2DOn(world, this);
+    mut List<UnityRaycastHit2D> hits = []; hits.Resize(8);
+    caster.casts = UnityColliderCast2D(physics2D, box, float2(1, 0), 10, true, hits, true);
+    caster.castDistance = hits[0].distance;
+    caster.castFraction = hits[0].fraction;
+    caster.castPoint = hits[0].point;
+    caster.castNormal = hits[0].normal;
+    caster.castCentroid = hits[0].centroid;
+    caster.triggerFirst = hits[0].part != box && hits[0].entity != this;
+    caster.siblings = UnityColliderCast2D(physics2D, box, float2(1, 0), 10, false, hits, true);
+    caster.siblingDistance = hits[0].distance;
+    caster.left = UnityColliderCast2D(physics2D, box, float2(-1, 0), 10, true, hits, true);
+    caster.bodyCasts = UnityBodyCast2D(physics2D, rb, float2(1, 0), 10, hits, true);
+    caster.bodyFirst = hits[0].distance;
+    caster.bodyLast = hits[caster.bodyCasts - 1].distance;
+    mut List<UnityRaycastHit2D> listed = [];
+    caster.listedCasts = UnityColliderCast2D(physics2D, box, float2(1, 0), 3.4028235E+38, false, listed, false);
+    caster.listedFirst = listed[0].distance;
+    caster.listedLast = listed[listed.count - 1].fraction;
+    caster.rays = UnityColliderRaycast2D(physics2D, box, float2(1, 0), 10, -1, hits, true);
+    caster.rayDistance = hits[0].distance;
+    caster.rayFraction = hits[0].fraction;
+    caster.rayPoint = hits[0].point;
+    caster.rayNormal = hits[0].normal;
+    var knob = hits[0].part;
+    caster.knobFirst = hits[0].entity == this && knob != box;
+    caster.wet = UnityColliderRaycast2D(physics2D, box, float2(1, 0), 3.4028235E+38, 1 << 4, hits, true);
+    caster.wetDistance = hits[0].distance;
+    caster.wetFraction = hits[0].fraction;
+    caster.knobRays = UnityColliderRaycast2D(physics2D, knob, float2(-1, 0), 10, -1, hits, true);
+    caster.knobDistance = hits[0].distance;
+    caster.boxMet = hits[0].part == box;
+    caster.down = UnityColliderRaycast2D(physics2D, box, float2(0, -1), 10, -1, hits, true);
+    mut List<UnityRaycastHit2D> one = []; one.Resize(1);
+    caster.fitted = UnityColliderCast2D(physics2D, box, float2(1, 0), 10, true, one, true);
+    caster.kept = UnityBodyCast2D(physics2D, rb, float2(1, 0), 10, caster.keep, true);
+    caster.keptFirst = caster.keep[1].distance;
+}
+
+scene Main { }
+
+event(EarlySpawned) Rules_Setup(with Main)
+{
+    var caster = Spawn(Caster, Box2D.Body { type = Box2D.BodyType.Kinematic }, Box2D.Box { offset = float2(0, 0.3) });
+    Spawn(Box2D.Part { of = caster }, Box2D.Circle { radius = 0.25, offset = float2(2, 0.3) });
+    Spawn(Box2D.Body { type = Box2D.BodyType.Static, position = float2(3.5, 0) }, Box2D.Box { size = float2(0.2, 4), sensor = true });
+    Spawn(Box2D.Body { type = Box2D.BodyType.Static, position = float2(4, 0) }, Box2D.Box { size = float2(0.2, 4) }, Box2D.CollisionFilter { category = 4 });
+    Spawn(Box2D.Body { type = Box2D.BodyType.Static, position = float2(4.2, 0) }, Box2D.Box { size = float2(0.1, 4) }, Box2D.CollisionFilter { category = 16 });
+    Spawn(Box2D.Body { type = Box2D.BodyType.Static, position = float2(5, 0) }, Box2D.Box { size = float2(1, 4) });
+}
+
+// Unity's Rigidbody2D.Cast: every collider a body's colliders meet moved `distance` along `direction`, nearest
+// first, into the caller's array.
+int UnityBodyCast2D(Box2D.Physics physics, Box2D.Body body, float2 direction, float distance, mut List<UnityRaycastHit2D> into, bool array)
+{
+    mut List<UnityRaycastHit2D> found = [];
+    if (UnityQueryAlong2D(direction, distance, out var along, out var reach)
+        && physics.CastAll(body, along * reach, out var met, true, UnityQueryFilter2D(-1), 0.01))
+    {
+        var from = physics.PlaceOf(body);
+        foreach (var each in met) found.Add(UnityShapeHit2D(each, from, along, reach, distance));
+    }
+    return UnityFillHits2D(found, into, array);
+}
+
+// Unity's GetComponent<Collider2D>(): the entity, where it has a shape of the Box2D package's (its colliders'), or none
+Entity UnityCollider2DOn(World world, Entity entity)
+{
+    if (world.Has<Box2D.Box>(entity) || world.Has<Box2D.Circle>(entity) || world.Has<Box2D.Capsule>(entity) ||
+        world.Has<Box2D.Polygon>(entity) || world.Has<Box2D.Segment>(entity) || world.Has<Box2D.Chain>(entity))
+    {
+        return entity;
+    }
+    return default;
+}
+
+// Unity's Collider2D.Cast: every collider a collider's shapes meet moved `distance` along `direction` from where
+// they are, nearest first, its body's others passed over where `ignoreSiblings`, into the caller's array.
+int UnityColliderCast2D(Box2D.Physics physics, Entity collider, float2 direction, float distance, bool ignoreSiblings, mut List<UnityRaycastHit2D> into,
+                        bool array)
+{
+    mut List<UnityRaycastHit2D> found = [];
+    if (UnityQueryAlong2D(direction, distance, out var along, out var reach)
+        && physics.CastAll(collider, along * reach, out var met, !ignoreSiblings, true, UnityQueryFilter2D(-1), 0.01))
+    {
+        var from = physics.PlaceOf(collider);
+        foreach (var each in met) found.Add(UnityShapeHit2D(each, from, along, reach, distance));
+    }
+    return UnityFillHits2D(found, into, array);
+}
+
+// Unity's Collider2D.Raycast: every collider on the layers a ray from the middle of a collider's bounds meets
+// going `distance` along `direction`, nearest first, passing over that collider, into the caller's array; the
+// fraction as a collider's cast gives it.
+int UnityColliderRaycast2D(Box2D.Physics physics, Entity collider, float2 direction, float distance, int layers, mut List<UnityRaycastHit2D> into,
+                           bool array)
+{
+    mut List<UnityRaycastHit2D> found = [];
+    if (UnityQueryAlong2D(direction, distance, out var along, out var reach)
+        && physics.RaycastAll(collider, along * reach, out var met, true, UnityQueryFilter2D(layers)))
+    {
+        var from = physics.MiddleOf(collider);
+        foreach (var each in met)
+        {
+            mut var hit = UnityRayHit2D(each, from, along, reach);
+            hit.fraction = distance < 3.4028235E+38 ? hit.distance / distance : hit.distance;
+            found.Add(hit);
+        }
+    }
+    return UnityFillHits2D(found, into, array);
+}
+
+// How Unity's casts of a collider fill the caller's: an array up to its length, a list made what was found;
+// how many it holds.
+int UnityFillHits2D(List<UnityRaycastHit2D> found, mut List<UnityRaycastHit2D> into, bool array)
+{
+    if (!array)
+    {
+        into.Clear();
+        foreach (var each in found) into.Add(each);
+        return found.count;
+    }
+    int count = Math.Min(found.count, into.count);
+    for (int i = 0; i < count; i++) into[i] = found[i];
+    return count;
+}
+
+// The way a 2D query of Unity's goes and how far, from its direction and its distance: false for one that
+// goes nowhere, which meets nothing.
+bool UnityQueryAlong2D(float2 direction, float distance, out float2 along, out float reach)
+{
+    along = float2(0, 0);
+    reach = 0;
+    float length = Math.Length(direction);
+    if (!(length > 1.401298E-45) || !(distance > 0)) return false;
+    along = direction / length;
+    reach = distance < 10000 ? distance : 10000;
+    return true;
+}
+
+// Unity's layers as the package's filter: a collider is met where its layer's bit is in the mask, which has no bit
+// past Unity's 32 (a one-way platform's category has one).
+Box2D.QueryFilter UnityQueryFilter2D(int layers)
+{
+    return Box2D.QueryFilter { category = -1, mask = long(layers) & 0xFFFFFFFFL };
+}
+
+// What the package's ray met as Unity's RaycastHit2D, `reach` the length of the whole way. A ray that starts in a
+// collider meets it where it starts, its normal against the way, as Unity's.
+UnityRaycastHit2D UnityRayHit2D(Box2D.RayHit met, float2 origin, float2 along, float reach)
+{
+    mut var hit = UnityRaycastHit2D { entity = met.entity, part = met.part, point = met.point, normal = met.normal, centroid = met.point, distance = met.fraction * reach, fraction = met.fraction };
+    if (met.fraction == 0)
+    {
+        hit.point = origin;
+        hit.centroid = origin;
+        hit.normal = -along;
+    }
+    return hit;
+}
+
+// Unity's RaycastHit2D: the entity of the body met (`transform`), that of its collider (`collider`: a part's,
+// or the body's own), where, the surface there, where the cast's middle was, how far it went, and how much of
+// the way that was.
+struct UnityRaycastHit2D
+{
+    Entity entity;
+    Entity part;
+    float2 point;
+    float2 normal;
+    float2 centroid;
+    float distance;
+    float fraction;
+}
+
+// What the package's cast of a collider's or a body's own shapes met as Unity's RaycastHit2D: the centroid is
+// the body's place moved along to where it met, and the fraction the share of the distance asked, or where that
+// was none (Mathf.Infinity) the distance itself, as Unity's. A cast that starts in a collider meets it there, its
+// normal against the way.
+UnityRaycastHit2D UnityShapeHit2D(Box2D.RayHit met, float2 from, float2 along, float reach, float distance)
+{
+    float gone = met.fraction * reach;
+    mut var hit = UnityRaycastHit2D { entity = met.entity, part = met.part, point = met.point, normal = met.normal, centroid = from + along * gone, distance = gone,
+                                      fraction = distance < 3.4028235E+38 ? gone / distance : gone };
+    if (met.fraction == 0) hit.normal = -along;
+    return hit;
+}

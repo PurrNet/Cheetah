@@ -1,0 +1,8 @@
+// The ledge of compiler/csharp/tests/identity-queries on layer 8, as Unity's build gives an object on a layer other
+// than Default where the game's code reads one (UnityEngine.Layer: compiler/cli/unity_physics.inc, layer_declarations):
+// what its Sorter's ray reads of `hit.collider.gameObject.layer`. A folder's C# has no scene the build reads, so the
+// test gives the ledge its layer, as the scene gives it its filter (Rules.cs).
+event(EarlySpawned) LayLedge(with Target)
+{
+    this.Add(UnityEngine.Layer { value = 8 });
+}

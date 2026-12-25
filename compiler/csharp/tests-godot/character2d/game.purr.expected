@@ -1,0 +1,77 @@
+settings
+{
+    title = "Character2DTest";
+    tickRate = 60;
+}
+
+component Drifts2D
+{
+    float2 Speed;
+    int Walls;
+    int Floors;
+}
+
+[Tick]
+system Drifts2D_Step(mut Box2D.Body body, mut Godot.Character2D character, mut Drifts2D drifts2D, Time time, Box2D.Physics physics2D)
+{
+    character.velocity = drifts2D.Speed;
+    Godot.MoveAndSlide(physics2D, body, character, time.dt);
+    if (character.onWall) drifts2D.Walls += 1;
+    if (character.onFloor || character.onCeiling) drifts2D.Floors += 1;
+    drifts2D.Speed = character.velocity;
+}
+
+scene Main { }
+
+component Hero2D
+{
+    float Speed;
+    float JumpSpeed;
+    int Jumps;
+    bool OnGround;
+    bool AtWall;
+    float2 Carried;
+}
+
+event(EarlySpawned) Hero2D_Setup(with Main)
+{
+    Spawn(Hero2D, Box2D.Body, Godot.Character2D);
+    Spawn(Slides2D, Box2D.Body, Godot.Character2D);
+    Spawn(Drifts2D, Box2D.Body, Godot.Character2D);
+}
+
+[Tick]
+system Hero2D_Step(mut Box2D.Body body, mut Godot.Character2D character, mut Hero2D hero2D, Time time, Box2D.Physics physics2D)
+{
+    mut var vel = character.velocity;
+    vel.x = hero2D.Speed;
+    vel.y += 980.0 * time.delta;
+    if (hero2D.JumpSpeed > 0.0 && hero2D.Jumps == 0 && character.onFloor)
+    {
+        vel.y = -hero2D.JumpSpeed;
+        hero2D.Jumps += 1;
+    }
+    character.velocity = vel;
+    Godot.MoveAndSlide(physics2D, body, character, time.dt);
+    hero2D.OnGround = character.onFloor;
+    hero2D.AtWall = character.onWall;
+    hero2D.Carried = character.floorVelocity;
+}
+
+component Slides2D
+{
+    float2 Speed;
+    int Turns;
+}
+
+[Tick]
+system Slides2D_Step(mut Box2D.Body body, mut Godot.Character2D character, mut Slides2D slides2D, Time time, Box2D.Physics physics2D)
+{
+    var hit = Godot.MoveAndCollide(physics2D, body, character, slides2D.Speed * time.delta, time.dt);
+    if (hit.there)
+    {
+        slides2D.Turns += 1;
+        slides2D.Speed = Math.Reflect(slides2D.Speed, hit.normal);
+        if (Math.Acos(Math.Clamp(Math.Dot(hit.normal, float2(0.0, -1.0)), -1.0, 1.0)) < 0.5) slides2D.Turns += 100;
+    }
+}

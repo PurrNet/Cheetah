@@ -1,0 +1,202 @@
+// A plain function starts a task with its component parameter.
+// The task is the entity's the component is of, which every call names: the calling code's own
+// parameter, or the one an Edit changes. The function has the caller's component by its address (`mut`) or as a
+// value, and either way the task's first step finds what the caller changed and the caller finds what it did.
+// compiler/tests/e2e/task_from_function_test.c has what each number must be.
+//
+// Ten units, each with 50 health, a body of mass 4 and a target of its own with 50 health, all acting in tick 2:
+//   1  its own health through a function: changed before the call, in the function before and after the start
+//   2  the same through two functions
+//   3  its own, changed, handed as a value to a function whose task only reads it
+//   4  its target's, in an Edit, through a function; the unit is destroyed in tick 3 and the task goes on
+//   5  its target's, in an Edit, changed, handed as a value
+//   6  two components of its own through a function; then its health through a function that takes a block
+//   7  a function that starts a task and returns a value
+//   8  as 1, and its tasks are ended in tick 3
+//   9  from a task of its own that has waited a tick
+//  10  two tasks of its target's, in one Edit; in tick 3 it ends the target's tasks of one function, by its name
+
+component Health
+{
+    int value;
+    int wounds;  // First steps a Wound took for it
+    int flashes; // ...and steps after the wait
+    int seen;    // Its value as the step after the wait found it
+}
+
+component Body
+{
+    int mass;
+    int shoved;
+}
+
+component Unit
+{
+    int id;
+    Entity target;
+    int took;    // What the system read of the health after the call
+    int mine;    // Its own entity's tasks, in tick 3
+    int theirs;  // ...and its target's
+    int left;    // Unit 10: its target's tasks once the Wounds were ended, tens, and its Wounds, ones
+}
+
+singleton Board
+{
+    int flashes; // The steps Wounds took after their wait: 1 for unit 1's, 10 for 2's, 100 for 3's and so on
+    int first;   // What Watch's first step read
+    int watched; // ...and its step after the wait
+}
+
+scene Main
+{
+}
+
+event(EarlySpawned) Setup(with Main)
+{
+    for (mut var id = 1; id <= 10; id++)
+    {
+        var target = Spawn(Health { value = 50 });
+        Spawn(Unit { id = id, target = target }, Health { value = 50 }, Body { mass = 4 });
+    }
+}
+
+int Place(int id)
+{
+    mut var place = 1;
+    for (mut var i = 1; i < id; i++) place *= 10;
+    return place;
+}
+
+async void Wound(mut Health health, mut Board board, int id, int by)
+{
+    health.value -= by;
+    health.wounds += 1;
+    await Wait.Ticks(2);
+    health.flashes += 1;
+    health.seen = health.value;
+    board.flashes += Place(id);
+}
+
+async void Watch(Health health, mut Board board)
+{
+    board.first += health.value;
+    await Wait.Ticks(1);
+    board.watched += health.value;
+}
+
+async void Shove(mut Health health, mut Body body, int by)
+{
+    health.value -= body.mass;
+    body.shoved += by;
+    await Wait.Ticks(1);
+    body.shoved += health.value;
+}
+
+// The function has its caller's Health by its address: the task's first step finds what was changed until the
+// start, and the lines after it what the first step did
+void Hit(mut Health health, mut Board board, int id, int by)
+{
+    health.value += 100;
+    Wound(health, board, id, by);
+    health.value += 1000;
+}
+
+void Through(mut Health health, mut Board board, int id)
+{
+    Hit(health, board, id, 7);
+}
+
+// ...and here as a value, which the calling code may have changed: the task's first step finds that too
+void Look(Health health, mut Board board)
+{
+    Watch(health, board);
+}
+
+void Push(mut Health health, mut Body body, int by)
+{
+    Shove(health, body, by);
+}
+
+// A function that takes a block is written into the code that calls it, and starts the task there
+void Around(Health health, mut Board board, Action each)
+{
+    Watch(health, board);
+    each();
+}
+
+int Bleed(mut Health health, mut Board board, int id)
+{
+    Wound(health, board, id, 3);
+    return health.value;
+}
+
+async void Later(Unit unit, mut Health health, mut Board board)
+{
+    await Wait.Ticks(1);
+    Hit(health, board, unit.id, 7);
+}
+
+system Act(mut Unit unit, mut Health health, mut Body body, mut World world, mut Board board, Time time)
+{
+    if (time.tick == 3)
+    {
+        unit.mine = Task.Count(this);
+        unit.theirs = Task.Count(unit.target);
+        if (unit.id == 4) this.Destroy();
+        if (unit.id == 8) Task.CancelAll(this);
+        if (unit.id == 10)
+        {
+            // The target's tasks of that function and no other: its Watch goes on
+            Task.CancelAll(unit.target, Wound);
+            unit.left = Task.Count(unit.target) * 10 + Task.Count(unit.target, Wound);
+        }
+    }
+    if (time.tick != 2) return;
+    if (unit.id == 1 || unit.id == 8)
+    {
+        health.value += 10;
+        Hit(health, board, unit.id, 7);
+        unit.took = health.value;
+    }
+    if (unit.id == 2) Through(health, board, 2);
+    if (unit.id == 3)
+    {
+        health.value += 5;
+        Look(health, board);
+    }
+    if (unit.id == 4)
+    {
+        world.Edit<Health>(unit.target, other)
+        {
+            Hit(other, board, 4, 7);
+            unit.took = other.value;
+        }
+    }
+    if (unit.id == 5)
+    {
+        world.Edit<Health>(unit.target, other)
+        {
+            other.value += 6;
+            Look(other, board);
+        }
+    }
+    if (unit.id == 6)
+    {
+        Push(health, body, 2);
+        health.value += 1;
+        Around(health, board)
+        {
+            health.value += 2;
+        }
+    }
+    if (unit.id == 7) unit.took = Bleed(health, board, 7);
+    if (unit.id == 9) Later(unit, health, board);
+    if (unit.id == 10)
+    {
+        world.Edit<Health>(unit.target, other)
+        {
+            Hit(other, board, 10, 7);
+            Look(other, board);
+        }
+    }
+}

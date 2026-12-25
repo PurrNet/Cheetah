@@ -1,0 +1,8 @@
+// expect: 'null' only works for a T? value, and this is int
+singleton Score { int value; }
+scene Main { }
+system Count(mut Score score)
+{
+    int x = null;
+    score.value = x;
+}

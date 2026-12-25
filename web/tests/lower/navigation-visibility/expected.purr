@@ -1,0 +1,128 @@
+// Written by @purrnet/vite from the game's simulated TypeScript. Don't edit it: it's written again
+// each time the TypeScript changes, and purr's errors in it are said at the TypeScript's lines.
+settings
+{
+    title = "navigation-visibility";
+}
+
+scene Main { }
+
+component SecretVault
+{
+    int code = 42;
+    bool navBuilt;
+    int navTriangles;
+    int navCorners;
+    bool rayBlocked;
+    bool nearestFound;
+}
+
+event(PlayerJoined e) SecretVault_onJoin(mut World purrWorld)
+{
+    Entity<SecretVault> vault = Spawn(SecretVault, Transform { localPosition = float3(0, 0, 0) }, Owner { player = e.player });
+    mut Audience aud = Audience.Only(e.player);
+    aud.Add(e.player);
+    VisibilityGroup grp = Visibility.CreateGroup(aud);
+    Visibility.Set(grp, aud);
+    purrVisSetGroup(purrWorld, vault, grp);
+    purrVisSetComp_SecretVault_Aud(purrWorld, vault, aud);
+    purrVisSetComp_SecretVault_Grp(purrWorld, vault, grp);
+    purrVisResetComp_SecretVault(purrWorld, vault);
+    Visibility.DestroyGroup(grp);
+}
+
+event(EarlySpawned) SecretVault_buildNav(mut SecretVault purrSelf)
+{
+    mut Geometry.Mesh mesh = Geometry.Mesh { };
+    mesh.AddGrid(float3(0, 0, 0), float2(12.0, 12.0), int2(4, 4), default);
+    Navigation.NavMesh nav = Navigation.FromMesh(mesh);
+    purrSelf.navBuilt = nav.built;
+    purrSelf.navTriangles = nav.TriangleCount();
+    PurrNavNearest near = purrNavNearest(nav, float3(-4.0, 0.0, -4.0), -1);
+    purrSelf.nearestFound = near.found && near.triangle >= 0;
+    PurrNavHit ray = purrNavRaycast(nav, float3(-4.0, 0.0, -4.0), float3(4.0, 0.0, 4.0), -1);
+    purrSelf.rayBlocked = ray.hit;
+    PurrNavPath path = purrNavFindPath(nav, float3(-4.0, 0.0, -4.0), float3(4.0, 0.0, 4.0), -1);
+    if (path.status == Navigation.PathStatus.Complete)
+    {
+        purrSelf.navCorners = path.corners.count;
+    }
+}
+
+struct PurrNavPath { Navigation.PathStatus status; List<float3> corners; }
+PurrNavPath purrNavFindPath(Navigation.NavMesh nav, float3 from, float3 to, int mask)
+{
+    mut List<float3> corners = [];
+    Navigation.PathStatus st = nav.FindPath(from, to, mask, corners);
+    return PurrNavPath { status = st, corners = corners };
+}
+
+struct PurrNavNearest { bool found; int triangle; float3 point; }
+PurrNavNearest purrNavNearest(Navigation.NavMesh nav, float3 p, int mask)
+{
+    int tri = nav.Nearest(p, mask, out var pt);
+    return PurrNavNearest { found = tri >= 0, triangle = tri, point = pt };
+}
+
+struct PurrNavHit { bool hit; float3 point; }
+PurrNavHit purrNavRaycast(Navigation.NavMesh nav, float3 from, float3 to, int mask)
+{
+    bool blocked = nav.Raycast(from, to, mask, out var pt);
+    return PurrNavHit { hit = blocked, point = pt };
+}
+
+void purrVisSetGroup(mut World world, Entity e, VisibilityGroup g)
+{
+    Expected(e);
+    if (world.Has<Visibility>(e))
+    {
+        world.Edit<Visibility>(e, v) { v.group = g; }
+    }
+    else
+    {
+        e.PatchVisibility(Visibility { group = g });
+    }
+}
+
+void purrVisResetComp_SecretVault(mut World world, Entity e)
+{
+    Expected(e);
+    if (world.Has<Visibility>(e))
+    {
+        world.Edit<Visibility>(e, v) { v.Reset<SecretVault>(); }
+    }
+    else
+    {
+        e.PatchVisibility<SecretVault>(Visibility);
+    }
+}
+
+void purrVisSetComp_SecretVault_Aud(mut World world, Entity e, Audience val)
+{
+    Expected(e);
+    if (world.Has<Visibility>(e))
+    {
+        world.Edit<Visibility>(e, v) { v.Set<SecretVault>(val); }
+    }
+    else
+    {
+        mut Visibility v = default;
+        v.Set<SecretVault>(val);
+        e.PatchVisibility<SecretVault>(v);
+    }
+}
+
+void purrVisSetComp_SecretVault_Grp(mut World world, Entity e, VisibilityGroup val)
+{
+    Expected(e);
+    if (world.Has<Visibility>(e))
+    {
+        world.Edit<Visibility>(e, v) { v.Set<SecretVault>(val); }
+    }
+    else
+    {
+        mut Visibility v = default;
+        v.Set<SecretVault>(val);
+        e.PatchVisibility<SecretVault>(v);
+    }
+}

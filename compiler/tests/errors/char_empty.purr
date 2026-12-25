@@ -1,0 +1,5 @@
+// expect: a char can't be empty
+// expect: use '\0' for no character, or "" for empty text
+scene Main { }
+singleton Seen { char mark; }
+system S(mut Seen seen) { seen.mark = ''; }

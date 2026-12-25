@@ -1,0 +1,8 @@
+Shown.h:27:19: error: PUE0006: Tick is this machine's, and the tag marked, which simulated code asks for, is the match's, which writes over this
+   27 | 		if (Marked > 3) Tags.AddUnique(TEXT("marked"));
+      | 		                ^
+      = note: write it in a SIMULATE or ON method, or in a COMMAND method this sends with SendCommand
+Shown.h:28:21: error: PUE0006: Tick is this machine's, and the tag Marked, which simulated code asks for, is the match's, which writes over this
+   28 | 		if (Other) Other->Tags.Remove(FName(TEXT("Marked")));
+      | 		                  ^
+      = note: write it in a SIMULATE or ON method, or in a COMMAND method this sends with SendCommand

@@ -1,0 +1,11 @@
+// expect: a method can't be cached, only a function can
+// expect: write a function outside 'Stats': 'cached float Name(Stats value) { ... }'
+scene Main { }
+struct Stats
+{
+    int power;
+    cached int Doubled()
+    {
+        return power * 2;
+    }
+}

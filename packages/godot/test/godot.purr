@@ -1,0 +1,237 @@
+// Characters of packages/godot in both dimensions, in one world: what each keeps in the air, at a wall and as it lands,
+// and the package's math asked for values Godot gave (godot_test.c)
+
+scene Main { }
+
+enum Mode { Grounded, Floating }
+
+component Walker2D { Mode mode; int step; }
+component Walker3D { Mode mode; int step; }
+
+struct Seen
+{
+    bool floor;
+    bool wall;
+    float2 floorNormal;
+    float2 wallNormal;
+    int slid;
+}
+
+singleton Course
+{
+    List<Seen> flat; // After each step's move, the grounded one's then the floating one's
+    List<Seen> solid;
+    List<Seen> flatFloating;
+    List<Seen> solidFloating;
+}
+
+singleton Asked
+{
+    quaternion turn;
+    float3 angles;
+    float3 angles2; // ...by GodotSharp's rule
+    float2 v;
+    float x;
+    float y;
+    float z;
+    float4 round; // Round(x), FMod(x, y), FPosMod(x, y), Wrap(x, y, z)
+    float4 snapped; // Snapped(x, y), Snapped(v, v2).x, CSharp.Snapped(v, v2).x, CSharp.Wrap(x, y, z)
+    bool zero; // IsZeroApprox(x), then by GodotSharp's rule
+    bool zeroSharp;
+    bool equal; // IsEqualApprox(y, z), then by GodotSharp's rule
+    bool equalSharp;
+}
+
+singleton Layered
+{
+    int pairs; // Of bodies on every two of a few layers with every two masks, by Category and MaskOf
+    int wrong; // ...that meet where Godot's don't, or don't where they do
+    int misses; // Queries that find a body whose layer their mask hasn't, or none where it has
+    Entity diver; // On the floor till code puts it on a layer the floor doesn't have in its mask, and takes the floor from its own
+    Entity guard; // A character whose mask code sets
+    Entity wheel; // ...and a wheel on its body, which goes by that mask
+    bool ghostFound; // An Area with no mask, by a ray that finds Areas
+    Entity shelf; // Put on layer 32 by code...
+    Entity lander; // ...and what lands on it, whose mask alone has that layer
+    bool stood;
+}
+
+bool Meet(long layerA, long maskA, bool areaA, long layerB, long maskB, bool areaB)
+{
+    return (Godot.Category(layerA, maskA) & Godot.MaskOf(layerB, maskB, areaB)) != 0
+        && (Godot.Category(layerB, maskB) & Godot.MaskOf(layerA, maskA, areaA)) != 0;
+}
+
+event(EarlySpawned) AskLayers(with Main, mut Layered layered)
+{
+    List<long> layers = [0, 1, 4, 5, 0x80000000L, 0x80000001L];
+    List<long> masks = [0, 1, 4, 5, 0x40000000, 0x80000000L, 0xFFFFFFFFL];
+    int kinds = layers.count * masks.count * 2; // Each layer with each mask, a body's and an Area's
+    for (mut int i = 0; i < kinds; i += 1)
+    {
+        long la = layers[i / 2 % layers.count];
+        long ma = masks[i / 2 / layers.count];
+        bool areaA = i % 2 == 1;
+        for (mut int j = 0; j < kinds; j += 1)
+        {
+            long lb = layers[j / 2 % layers.count];
+            long mb = masks[j / 2 / layers.count];
+            bool areaB = j % 2 == 1;
+            if (areaA && areaB) continue; // Box has no two sensors meet
+            bool godot = !areaB && (ma & lb) != 0 || !areaA && (mb & la) != 0;
+            layered.pairs += 1;
+            if (Meet(la, ma, areaA, lb, mb, areaB) != godot) layered.wrong += 1;
+        }
+        foreach (var query in masks)
+        {
+            bool found = (Godot.Category(la, ma) & query) != 0;
+            if (found != ((la & query) != 0)) layered.misses += 1;
+        }
+    }
+    layered.diver = Spawn(Box3D.Body { position = float3(-5, 0.5, 0) }, Box3D.Sphere { radius = 0.5 }, Godot.Layers { layer = 1, mask = 1 },
+        Box3D.CollisionFilter { category = 0x100000001, mask = 0x100000001 });
+    layered.guard = Spawn(Box3D.Body { type = Box3D.BodyType.Kinematic, position = float3(-9, 1.05, 0) }, Godot.Character3D { meets = 1 },
+        Godot.Layers { layer = 1, mask = 1 }, Box3D.CollisionFilter { category = 0x100000001, mask = 0x100000001 });
+    layered.wheel = Spawn(Box3D.Part { of = layered.guard }, Box3D.Wheel { category = -1, mask = 1 });
+    layered.shelf = Spawn(Box3D.Body { type = Box3D.BodyType.Static, position = float3(-13, 2, 0) }, Box3D.Box, Godot.Layers { layer = 1, mask = 0 },
+        Box3D.CollisionFilter { category = 1, mask = 1L << 32 });
+    layered.lander = Spawn(Box3D.Body { position = float3(-13, 4, 0) }, Box3D.Sphere { radius = 0.25 }, Godot.Layers { layer = 0, mask = 1 });
+    layered.lander.Add(Box3D.CollisionFilter { category = 1L << 32, mask = 1 });
+    Spawn(Box3D.Body { type = Box3D.BodyType.Kinematic, position = float3(-5, 5, 0) }, Box3D.Sphere { radius = 0.5, sensor = true },
+        Box3D.CollisionFilter { category = 4, mask = 0 });
+}
+
+[Before(Box3D.PhysicsStages.Step)]
+system SetLayers(mut Layered layered, mut World world, Box3D.Physics physics, Time time)
+{
+    if (time.tick == 2)
+    {
+        Godot.SetLayer(world, layered.shelf, 0x80000000L);
+        Godot.SetMask(world, layered.lander, 0x80000000L);
+    }
+    if (time.tick != 40) return;
+    layered.stood = world.Get<Box3D.Body>(layered.diver).position.y > 0.4;
+    layered.ghostFound = physics.Raycast(float3(-5, 8, 0), float3(-5, 3, 0), out _, default, true, Box3D.QueryFilter { category = -1, mask = 4 })
+        && !physics.Raycast(float3(-5, 8, 0), float3(-5, 3, 0), out _, default, true, Box3D.QueryFilter { category = -1, mask = 1 });
+    Godot.SetLayer(world, layered.diver, 2);
+    Godot.SetMask(world, layered.diver, world.Get<Godot.Layers>(layered.diver).mask & ~1L);
+    Godot.SetMask(world, layered.guard, 6);
+}
+
+// Walks into walls of two bodies: what a slide lists of all it touches (godot_test.c has what Godot lists)
+component Pusher { float3 velocity; int step; }
+
+singleton Pushed
+{
+    List<Entity> things; // The floor, two walls side by side, and two that make a corner
+    List<Entity> pushers;
+    List<int> touched; // By each pusher, which of the things its first slide lists, a bit each
+    List<int> count; // ...how many contacts that has, and the first is the slide's own
+    List<int> apart; // Contacts whose point isn't on the face their normal says
+    List<int> alone; // ...and how many MoveAndCollide keeps of the same move, asked for one and for four
+    List<int> four;
+}
+
+event(EarlySpawned) Walls(with Main, mut Pushed pushed)
+{
+    pushed.things.Add(Spawn(Box3D.Body { type = Box3D.BodyType.Static, position = float3(1000, -0.5, 0) }, Box3D.Box { size = float3(40, 1, 40) }));
+    pushed.things.Add(Spawn(Box3D.Body { type = Box3D.BodyType.Static, position = float3(1002, 1, -1) }, Box3D.Box { size = float3(1, 2, 2) }));
+    pushed.things.Add(Spawn(Box3D.Body { type = Box3D.BodyType.Static, position = float3(1002, 1, 1) }, Box3D.Box { size = float3(1, 2, 2) }));
+    pushed.things.Add(Spawn(Box3D.Body { type = Box3D.BodyType.Static, position = float3(1002, 1, 11) }, Box3D.Box { size = float3(1, 2, 2) }));
+    pushed.things.Add(Spawn(Box3D.Body { type = Box3D.BodyType.Static, position = float3(1001, 1, 12.5) }, Box3D.Box { size = float3(3, 2, 1) }));
+    List<float3> from = [float3(1000, 1.01, 0), float3(1000.9, 1.01, 11.4), float3(1000, 1.01, 0)];
+    List<float3> ways = [float3(20, 0, 0), float3(20, 0, 20), float3(20, -5, 0)];
+    for (int i = 0; i < 6; i++)
+        pushed.pushers.Add(Spawn(Pusher { velocity = ways[i % 3] }, Box3D.Body { type = Box3D.BodyType.Kinematic, position = from[i % 3] },
+            Godot.Character3D { shape = i < 3 ? 0 : 2, size = float3(1, 2, 1) }));
+}
+
+[Before(Box3D.PhysicsStages.Step)]
+system PushWalls(mut Pusher pusher, mut Box3D.Body body, mut Godot.Character3D character, Box3D.Physics physics, mut Pushed pushed, Time time)
+{
+    pusher.step += 1;
+    if (pusher.step <= 2 || pusher.step > 12) return; // (No query finds a body before its first step)
+    character.velocity = pusher.velocity;
+    if (pusher.step == 12)
+    {
+        var one = Godot.MoveAndCollide(physics, body, character, pusher.velocity * time.dt, time.dt);
+        pushed.alone.Add(one.contacts.count);
+        body.velocity = default;
+        character.shifted = default;
+        var some = Godot.MoveAndCollide(physics, body, character, pusher.velocity * time.dt, time.dt, 4);
+        pushed.four.Add(some.contacts.count);
+        body.velocity = default;
+        character.shifted = default;
+    }
+    Godot.MoveAndSlide(physics, body, character, time.dt);
+    if (pusher.step < 12) return;
+    mut int touched = 0;
+    mut int apart = 0;
+    var first = character.slid[0];
+    foreach (var each in first.contacts)
+    {
+        for (int i = 0; i < pushed.things.count; i++)
+            if (pushed.things[i] == each.entity) touched |= 1 << i;
+        // Each thing is a box with its faces along the axes: the point is on the one that faces the character
+        if (Math.Abs(Math.Dot(each.point - body.position, each.normal) + (Math.Abs(each.normal.y) > 0.5 ? 1.0 : 0.5)) > 0.03) apart += 1;
+    }
+    pushed.touched.Add(touched);
+    pushed.count.Add(first.contacts.count);
+    pushed.apart.Add(apart + (first.contacts[0].entity == first.entity && Math.Distance(first.contacts[0].point, first.point) < 0.001 ? 0 : 100));
+}
+
+event(EarlySpawned) SetUp(with Main)
+{
+    Box2D.UseLengthUnits(100.0);
+    Spawn(Box2D.Body { type = Box2D.BodyType.Static, position = float2(0, 10) }, Box2D.CollisionFilter { category = 0x100000001, mask = 0x100000001 }, Box2D.Box { size = float2(2000, 20) });
+    Spawn(Box2D.Body { type = Box2D.BodyType.Static, position = float2(110, -100) }, Box2D.Box { size = float2(20, 200) });
+    Spawn(Box3D.Body { type = Box3D.BodyType.Static, position = float3(0, -0.5, 0) }, Box3D.CollisionFilter { category = 0x100000001, mask = 0x100000001 }, Box3D.Box { size = float3(40, 1, 40) });
+    Spawn(Box3D.Body { type = Box3D.BodyType.Static, position = float3(2, 1, 0) }, Box3D.Box { size = float3(1, 2, 10) });
+    List<Mode> modes = [Mode.Grounded, Mode.Floating];
+    foreach (var mode in modes)
+    {
+        Spawn(Walker2D { mode = mode }, Box2D.Body { type = Box2D.BodyType.Kinematic, position = float2(0, -5) },
+            Godot.Character2D { shape = 0, size = float2(20, 40), offset = float2(0, -20), floating = mode == Mode.Floating });
+        Spawn(Walker3D { mode = mode }, Box3D.Body { type = Box3D.BodyType.Kinematic, position = float3(0, 1.05, mode == Mode.Floating ? 3 : 0) },
+            Godot.Character3D { floating = mode == Mode.Floating });
+    }
+}
+
+// Down to the floor, along it to a wall, then up and away from both
+const int Land = 10;
+const int Push = 60;
+
+[Before(Box2D.PhysicsStages.Step)]
+system Walk2D(mut Walker2D walker, mut Box2D.Body body, mut Godot.Character2D c, Box2D.Physics physics, mut Course course, Time time)
+{
+    walker.step += 1;
+    c.velocity = walker.step <= Land ? float2(0, 120) : walker.step <= Push ? float2(240, 60) : float2(-120, -240);
+    Godot.MoveAndSlide(physics, body, c, time.dt);
+    var seen = Seen { floor = c.onFloor, wall = c.onWall, floorNormal = c.floorNormal, wallNormal = c.wallNormal, slid = c.slid.count };
+    if (walker.mode == Mode.Floating) course.flatFloating.Add(seen);
+    else course.flat.Add(seen);
+}
+
+[Before(Box3D.PhysicsStages.Step)]
+system Walk3D(mut Walker3D walker, mut Box3D.Body body, mut Godot.Character3D c, Box3D.Physics physics, mut Course course, Time time)
+{
+    walker.step += 1;
+    c.velocity = walker.step <= Land ? float3(0, -2, 0) : walker.step <= Push ? float3(4, -1, 0) : float3(-2, 4, 0);
+    Godot.MoveAndSlide(physics, body, c, time.dt);
+    var seen = Seen { floor = c.onFloor, wall = c.onWall, floorNormal = c.floorNormal.xy, wallNormal = c.wallNormal.xy, slid = c.slid.count };
+    if (walker.mode == Mode.Floating) course.solidFloating.Add(seen);
+    else course.solid.Add(seen);
+}
+
+system Answer(mut Asked a)
+{
+    a.angles = Godot.Euler(a.turn);
+    a.angles2 = Godot.Euler(a.turn, 0.000001);
+    a.round = float4(Godot.Round(a.x), Godot.FMod(a.x, a.y), Godot.FPosMod(a.x, a.y), Godot.Wrap(a.x, a.y, a.z));
+    a.snapped = float4(Godot.Snapped(a.x, a.y), Godot.Snapped(a.v, float2(a.y, a.y)).x, Godot.CSharp.Snapped(a.v, float2(a.y, a.y)).x,
+        Godot.CSharp.Wrap(a.x, a.y, a.z));
+    a.zero = Godot.IsZeroApprox(a.x);
+    a.zeroSharp = Godot.CSharp.IsZeroApprox(a.x);
+    a.equal = Godot.IsEqualApprox(a.y, a.z);
+    a.equalSharp = Godot.CSharp.IsEqualApprox(a.y, a.z);
+}

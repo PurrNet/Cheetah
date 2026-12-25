@@ -1,0 +1,32 @@
+// Generated from the project's simulated C++ by purr. Do not edit: edit the C++.
+settings { title = "texts"; tickRate = 60; maxPlayers = 16; zUp = true; meter = 100; }
+scene Main { }
+
+component ASimulatedActor
+{
+}
+
+const int Lines = 2;
+const int Signs_Lines = 3;
+const float Wide = 1.5;
+const float Signs_Neon_Wide = Wide * 2;
+const float Doors_Wood_Wide = 0.5;
+component ASign
+{
+    string Says = "Open";
+}
+
+[Tick]
+system ASign_Read(ASign self, Time purrTime)
+{
+    if (purrTime.tick != 1)
+    {
+        return;
+    }
+    string Shout = "OPEN";
+    string Hush = "open";
+    Debug.Log($"{((self.Says.ToLower() == Shout.ToLower()) ? 1 : 0)} {((self.Says.ToLower() == "open") ? 1 : 0)} {((self.Says.ToLower() != Hush.ToLower()) ? 1 : 0)} {((self.Says.ToLower() == "opened") ? 1 : 0)}");
+    Debug.Log($"{((self.Says.length == 0) ? 1 : 0)} {((self.Says.length != 0) ? 1 : 0)}");
+    Debug.Log($"{Lines} {Signs_Lines}, {double(Wide):F1} {double(Signs_Neon_Wide):F1} {double(Doors_Wood_Wide):F1}");
+}
+

@@ -1,0 +1,31 @@
+{
+    "name": "PurrNet.Cheetah.Samples.ConsensusSprint",
+    "rootNamespace": "ConsensusSprint",
+    "references": [
+        "PurrNet.Runtime",
+        "PurrNet.Cheetah.Api",
+        "PurrNet.Cheetah.Runtime",
+        "UnityEngine.UI",
+        "Unity.InputSystem"
+    ],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": true,
+    "defineConstraints": [],
+    "versionDefines": [
+        {
+            "name": "dev.purrnet.purrnet",
+            "expression": "1.27.0-beta.13",
+            "define": "SPRINT_HAS_CONSENSUS"
+        },
+        {
+            "name": "com.unity.inputsystem",
+            "expression": "1.0.0",
+            "define": "SPRINT_INPUT_SYSTEM"
+        }
+    ],
+    "noEngineReferences": false
+}

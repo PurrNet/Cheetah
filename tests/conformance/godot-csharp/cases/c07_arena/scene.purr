@@ -1,0 +1,38 @@
+// Baked scene setup for godot/DemoCSharp C07_arena_multiplayer conformance test.
+// All simulation logic (Arena, Player, Target, Bullet, Crate) comes directly from godot/DemoCSharp/*.cs.
+event(EarlySpawned) C07_ArenaSetup(with Main)
+{
+    Spawn(Arena { });
+    // Static arena floor
+    Spawn(
+        Box3D.Body { type = Box3D.BodyType.Static, position = float3(0, -0.5, 0) },
+        Box3D.Box { size = float3(40, 1, 40) }
+    );
+    // Swaying targets (Target1 starts directly along Player 0's initial aim from (-9, 1, -5) toward (0, 1, 0))
+    Spawn(
+        Target { Sway = 2.0, Pace = 1.5, Hp = 3 },
+        Box3D.Body { type = Box3D.BodyType.Kinematic, position = float3(-4.5, 1.0, -2.5) },
+        Box3D.Sphere { radius = 1.2 }
+    );
+    Spawn(
+        Target { Sway = 2.0, Pace = 1.0, Hp = 3 },
+        Box3D.Body { type = Box3D.BodyType.Kinematic, position = float3(0.0, 1.0, 0.0) },
+        Box3D.Sphere { radius = 1.0 }
+    );
+    // Dynamic crate
+    Spawn(
+        Crate { },
+        Box3D.Body { type = Box3D.BodyType.Dynamic, position = float3(3.0, 1.0, 0.0) },
+        Box3D.Box { size = float3(1.0, 1.0, 1.0) }
+    );
+}
+
+event(EarlySpawned) C07_PlayerCollider(with Player)
+{
+    this.Add(Box3D.Box { size = float3(0.9, 1.6, 0.9) });
+}
+
+event(EarlySpawned) C07_BulletCollider(with Bullet)
+{
+    this.Add(Box3D.Sphere { radius = 0.45, sensor = true });
+}

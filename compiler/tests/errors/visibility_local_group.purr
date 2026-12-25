@@ -1,0 +1,3 @@
+// expect: only match code can change visibility groups
+view Change() { Visibility.Set(default, Audience.All); }
+scene Main { }

@@ -1,0 +1,77 @@
+singleton State
+{
+    Task<string> cached;
+    Task<string> pending;
+    Task<string> later;
+    bool started;
+    bool startLater;
+    bool stitch;
+    int pinned;
+    int sewn;
+    bool spin;
+    int turns;
+}
+
+event Stitch { string label; }
+
+async event(Stitch stitch) Sew(mut State state)
+{
+    state.pinned++;
+    await Wait.Ticks(2);
+    if (stitch.label == "patch 0") state.sewn++;
+}
+
+// One that goes on for good, every tick
+event Spin { }
+async event(Spin) Turn(mut State state)
+{
+    while (true)
+    {
+        await Wait.Ticks(1);
+        state.turns++;
+    }
+}
+
+async string Cached() { return "CACHED-TASK-RESULT"; }
+async string Pending(string words)
+{
+    await Wait.Ticks(8);
+    return words;
+}
+
+system Start(mut State state)
+{
+    if (state.stitch)
+    {
+        state.stitch = false;
+        Send(Stitch { label = $"patch {state.pinned}" });
+    }
+    if (state.spin)
+    {
+        state.spin = false;
+        Send(Spin { });
+    }
+    if (!state.started)
+    {
+        state.started = true;
+        state.cached = Cached();
+        state.pending = Pending("WAITING-TASK-INPUT");
+    }
+    if (state.startLater)
+    {
+        state.startLater = false;
+        state.later = Cached();
+    }
+}
+
+local singleton Observed { bool cached; bool pending; bool later; bool absent; }
+view Observe(State state, mut Observed observed)
+{
+    observed.cached = state.cached.isCompleted;
+    observed.pending = state.pending.isRunning;
+    observed.later = state.later.isCompleted;
+    observed.absent = state.cached.isCancelled && state.pending.isCancelled;
+}
+
+scene Main;
+event(EarlySpawned) Setup(with Main) { Spawn(Visibility); }

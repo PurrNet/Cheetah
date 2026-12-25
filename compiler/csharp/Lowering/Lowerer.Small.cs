@@ -1,0 +1,369 @@
+// The small forms a Unity script has: a struct's constructor that only sets fields (a function that makes the value),
+// whether a float is still the infinity it was set to, Unity's log lines written with a format or handed the object
+// they are about, and what to write for a `SendMessage` whose name is a constant. A parameter the code assigns to is
+// in Lowerer.Code.cs (`Body`), a lambda that is a block of one `return` in Lowerer.Expressions.cs (`Lambda`), and
+// `Time.timeScale` in Lowerer.Identity.Code.cs (`TimeMember`).
+
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
+using Microsoft.CodeAnalysis.CSharp.Syntax;
+
+namespace PurrNet.Cheetah.CSharp
+{
+    public sealed partial class Lowerer
+    {
+        // ---- A struct's constructor ----
+
+        // What a constructor of a struct of the game's is to the simulation: a function that makes the value from
+        // the fields it sets, or the reason it is none.
+        sealed class MadeBy
+        {
+            public string Name;
+            public readonly List<KeyValuePair<string, ExpressionSyntax>> Sets = new List<KeyValuePair<string, ExpressionSyntax>>();
+            public string Why;
+        }
+
+        readonly Dictionary<ISymbol, MadeBy> makers = new Dictionary<ISymbol, MadeBy>(SymbolEqualityComparer.Default);
+
+        // A constructor that sets fields from what it is handed, and nothing else, is the value written with those
+        // fields: `public Wave(int count, float delay) { this.count = count; this.delay = delay; }` makes
+        // `Wave { count = count, delay = delay }`. The fields it leaves take their defaults, as in C# since its
+        // field initializers. Anything more (a statement of another kind, a field read back, a clock, a roll) has
+        // no meaning in a value made in one expression, and says what to write.
+        MadeBy MakerOf(IMethodSymbol constructor)
+        {
+            constructor = constructor.OriginalDefinition;
+            if (makers.TryGetValue(constructor, out var known))
+                return known;
+            var made = new MadeBy();
+            makers[constructor] = made;
+            var type = constructor.ContainingType;
+            var syntax = constructor.DeclaringSyntaxReferences.Select(r => r.GetSyntax()).OfType<ConstructorDeclarationSyntax>().FirstOrDefault();
+            // The struct's constructors that take something, in the order they are written, are New, New2, ...
+            var others = type.InstanceConstructors.Where(c => c.Parameters.Length > 0 && c.DeclaringSyntaxReferences.Length > 0)
+                .OrderBy(c => c.DeclaringSyntaxReferences[0].SyntaxTree.FilePath, StringComparer.Ordinal).ThenBy(c => c.DeclaringSyntaxReferences[0].Span.Start).ToList();
+            int index = others.FindIndex(c => Same(c, constructor));
+            made.Name = PurrName(type) + "_New" + (index <= 0 ? "" : (index + 1).ToString(System.Globalization.CultureInfo.InvariantCulture));
+            made.Why = syntax == null ? "isn't in your game's code" : NotAMaker(syntax, constructor, type, made, ModelOf(syntax.SyntaxTree));
+            return made;
+        }
+
+        string NotAMaker(ConstructorDeclarationSyntax syntax, IMethodSymbol constructor, INamedTypeSymbol type, MadeBy made, CachedModel m)
+        {
+            if (constructor.IsStatic)
+                return "is static";
+            if (constructor.Parameters.Length == 0)
+                return "takes no parameters";
+            if (type.IsGenericType)
+                return "is in a generic struct";
+            if (syntax.Initializer != null)
+                return $"calls another constructor (`{Short(syntax.Initializer)}`)";
+            if (constructor.Parameters.FirstOrDefault(p => p.RefKind != RefKind.None || p.IsParams) is IParameterSymbol odd)
+                return $"takes `{odd.Name}` as `{(odd.IsParams ? "params" : odd.RefKind == RefKind.Out ? "out" : "ref")}`";
+            if (constructor.Parameters.FirstOrDefault(p => IsIdentity(p.Type)) is IParameterSymbol reference)
+                return $"takes the reference `{reference.Name}`";
+            var lines = new List<ExpressionSyntax>();
+            if (syntax.ExpressionBody != null)
+                lines.Add(syntax.ExpressionBody.Expression);
+            foreach (var statement in syntax.Body?.Statements ?? default)
+            {
+                if (!(statement is ExpressionStatementSyntax line))
+                    return $"has a statement that doesn't set a field (`{Short(statement)}`)";
+                lines.Add(line.Expression);
+            }
+            foreach (var line in lines)
+            {
+                if (!(line is AssignmentExpressionSyntax set) || !set.IsKind(SyntaxKind.SimpleAssignmentExpression))
+                    return $"has a statement that doesn't set a field (`{Short(line)}`)";
+                // `(this.count, this.delay) = (count, delay);` sets each in turn
+                var targets = set.Left is TupleExpressionSyntax left && set.Right is TupleExpressionSyntax right && left.Arguments.Count == right.Arguments.Count
+                    ? left.Arguments.Select((a, i) => new KeyValuePair<ExpressionSyntax, ExpressionSyntax>(a.Expression, right.Arguments[i].Expression)).ToList()
+                    : new List<KeyValuePair<ExpressionSyntax, ExpressionSyntax>> { new KeyValuePair<ExpressionSyntax, ExpressionSyntax>(set.Left, set.Right) };
+                foreach (var pair in targets)
+                {
+                    var target = Strip(pair.Key);
+                    var field = m.GetSymbolInfo(target).Symbol;
+                    bool own = field != null && !field.IsStatic && Same(field.ContainingType, type) && (field is IFieldSymbol || field is IPropertySymbol auto && IsAutoProperty(auto))
+                        && (target is IdentifierNameSyntax || target is MemberAccessExpressionSyntax on && on.Expression is ThisExpressionSyntax);
+                    if (!own)
+                        return $"sets something that isn't its own field (`{Short(pair.Key)}`)";
+                    if (made.Sets.Any(s => s.Key == field.Name))
+                        return $"sets `{field.Name}` twice";
+                    if (NotHanded(pair.Value, type, m) is string why)
+                        return why;
+                    made.Sets.Add(new KeyValuePair<string, ExpressionSyntax>(field.Name, pair.Value));
+                }
+            }
+            return null;
+        }
+
+        // Why a value a constructor sets a field to is more than what the constructor is handed: null where it is not.
+        string NotHanded(ExpressionSyntax value, INamedTypeSymbol type, CachedModel m)
+        {
+            foreach (var node in value.DescendantNodesAndSelf())
+            {
+                switch (node)
+                {
+                    case ThisExpressionSyntax _:
+                        return "uses `this`";
+                    case AssignmentExpressionSyntax _:
+                    case AwaitExpressionSyntax _:
+                    case AnonymousFunctionExpressionSyntax _:
+                    case PrefixUnaryExpressionSyntax up when up.IsKind(SyntaxKind.PreIncrementExpression) || up.IsKind(SyntaxKind.PreDecrementExpression):
+                    case PostfixUnaryExpressionSyntax down when down.IsKind(SyntaxKind.PostIncrementExpression) || down.IsKind(SyntaxKind.PostDecrementExpression):
+                        return $"does more than set a field (`{Short(value)}`)";
+                    case IdentifierNameSyntax id when !(id.Parent is MemberAccessExpressionSyntax of && of.Name == id) && m.GetSymbolInfo(id).Symbol is ISymbol named
+                        && !named.IsStatic && Same(named.ContainingType, type) && (named is IFieldSymbol || named is IPropertySymbol || named is IMethodSymbol):
+                        return $"reads its own `{named.Name}`";
+                    case InvocationExpressionSyntax call when m.GetSymbolInfo(call).Symbol is IMethodSymbol method:
+                        if (method.ContainingType?.Name == "Random")
+                            return $"uses a random value (`{Short(call)}`)";
+                        if (method.DeclaringSyntaxReferences.Length > 0 && !IsGenerated(method) && HiddenParameters(Known(method.OriginalDefinition)).Count > 0)
+                            return $"calls `{method.Name}`, which needs the match time or an entity";
+                        break;
+                    case MemberAccessExpressionSyntax member when m.GetSymbolInfo(member).Symbol is ISymbol reached && reached.IsStatic
+                        && (IsMatchClock(reached) || (reached.ContainingType?.Name == "Time" || reached.ContainingType?.Name == "Random") && (IsUnity(reached.ContainingType) || IsPurrApi(reached))):
+                        return $"reads `{reached.ContainingType.Name}.{reached.Name}`";
+                }
+            }
+            return null;
+        }
+
+        const string MakerAdvice = "In simulated code, a constructor can only set fields from its parameters.";
+
+        // The function a constructor is: `Wave Wave_New(int count, float delay) { return Wave { count = count, delay = delay }; }`
+        void Maker(ConstructorDeclarationSyntax syntax, IMethodSymbol constructor)
+        {
+            // One of a closed hierarchy's makes its family's value (Lowerer.Values.Hierarchy.cs)
+            if (KeptFamily(constructor.ContainingType) is Family family)
+            {
+                FamilyMaker(syntax, constructor, family);
+                return;
+            }
+            var made = MakerOf(constructor);
+            if (made.Why != null)
+                return;
+            var type = constructor.ContainingType;
+            Begin(syntax, "function");
+            From(syntax);
+            Into(SpaceOf(type), type);
+            if (output.Length > 0)
+                output.Append('\n');
+            string name = TypeName(type, syntax);
+            Line(0, name + " " + made.Name + "(" + Parameters(constructor.Parameters, syntax) + ")");
+            Line(0, "{");
+            Line(1, "return " + name + " { " + string.Join(", ", made.Sets.Select(s => s.Key + " = " + Expression(s.Value))) + (made.Sets.Count > 0 ? " " : "") + "};");
+            Line(0, "}");
+        }
+
+        // `new Wave(3, 0.5f)`: the call of the function its constructor is, or null where the type has none of the game's
+        string Made(BaseObjectCreationExpressionSyntax creation, INamedTypeSymbol type, SeparatedSyntaxList<ArgumentSyntax> args)
+        {
+            // (one of a closed hierarchy makes its family's value: Lowerer.Values.Hierarchy.cs)
+            if (KeptFamily(type) is Family family)
+                return FamilyMade(creation, type, args, family);
+            // (a class of the game's that is data is a struct here, and its constructor the same function: Lowerer.Data.cs)
+            if (type.TypeKind != TypeKind.Struct && !IsDataClass(type) || IsGenerated(type) || !(model.GetSymbolInfo(creation).Symbol is IMethodSymbol constructor) || constructor.DeclaringSyntaxReferences.Length == 0)
+                return null;
+            var made = MakerOf(constructor);
+            if (made.Why != null)
+            {
+                Report(creation, "PCS0109", $"The constructor of `{type.Name}` {made.Why}. {MakerAdvice} Use `new {type.Name} {{ field = value }}` instead.");
+                return "default";
+            }
+            if (creation.Initializer != null)
+            {
+                Report(creation.Initializer, "PCS0109", $"`new {type.Name}(...)` can't also set fields in braces in simulated code. Set them after: `var made = new {type.Name}(...); made.field = value;`");
+                return "default";
+            }
+            // (the struct and the function are written where the game's other declarations are)
+            string name = TypeName(type, creation);
+            if (inDefault)
+                return MadeInPlace(name, constructor, made, args);
+            Reach(constructor);
+            var of = SpaceOf(type);
+            return (of.Length == 0 || of == space ? "" : of + ".") + made.Name + "(" + string.Join(", ", args.Select(Argument)) + ")";
+        }
+
+        // ---- A constructor in a field's default ----
+
+        // Whether what is lowered is a field's default or a `static readonly` value, a constant that runs no function
+        bool inDefault;
+
+        // What a constructor's parameters are, where its value is written in place
+        readonly Dictionary<ISymbol, string> handed = new Dictionary<ISymbol, string>(SymbolEqualityComparer.Default);
+
+        string DefaultExpression(ExpressionSyntax value)
+        {
+            bool outer = inDefault;
+            inDefault = true;
+            try
+            {
+                return Expression(value);
+            }
+            finally
+            {
+                inDefault = outer;
+            }
+        }
+
+        // `public Stat health = new Stat(20);`: the value with the fields its constructor sets, each parameter what
+        // it is handed here: `Stat health = Stat { max = 20, current = 20 };`
+        string MadeInPlace(string name, IMethodSymbol constructor, MadeBy made, SeparatedSyntaxList<ArgumentSyntax> args)
+        {
+            constructor = constructor.OriginalDefinition;
+            var given = new Dictionary<IParameterSymbol, string>(SymbolEqualityComparer.Default);
+            for (int i = 0; i < args.Count; i++)
+            {
+                var p = args[i].NameColon is NameColonSyntax named ? constructor.Parameters.FirstOrDefault(q => q.Name == named.Name.Identifier.ValueText) : i < constructor.Parameters.Length ? constructor.Parameters[i] : null;
+                if (p != null)
+                    given[p] = Handed(args[i].Expression, p.Type);
+            }
+            var saved = model;
+            try
+            {
+                foreach (var p in constructor.Parameters.Where(q => !given.ContainsKey(q)))
+                {
+                    if (!(p.DeclaringSyntaxReferences.FirstOrDefault()?.GetSyntax() is ParameterSyntax { Default: EqualsValueClauseSyntax omitted }))
+                        continue;
+                    model = ModelOf(omitted.SyntaxTree);
+                    given[p] = Handed(omitted.Value, p.Type);
+                }
+                foreach (var pair in given)
+                    handed[pair.Key] = pair.Value;
+                var sets = new List<string>();
+                foreach (var set in made.Sets)
+                {
+                    model = ModelOf(set.Value.SyntaxTree);
+                    sets.Add(set.Key + " = " + Expression(set.Value));
+                }
+                return name + " { " + string.Join(", ", sets) + (sets.Count > 0 ? " " : "") + "}";
+            }
+            finally
+            {
+                model = saved;
+                foreach (var pair in given)
+                    handed.Remove(pair.Key);
+            }
+        }
+
+        // An argument as its parameter has it: a whole number handed to a `float` divides as a float does
+        string Handed(ExpressionSyntax argument, ITypeSymbol to)
+        {
+            string text = Operand(argument);
+            var from = model.GetTypeInfo(argument).Type;
+            bool number = to.SpecialType >= SpecialType.System_SByte && to.SpecialType <= SpecialType.System_Double;
+            return !number || from == null || Same(from, to) ? text : TypeName(to, argument) + "(" + text + ")";
+        }
+
+        // ---- Infinity, kept and asked for ----
+
+        // Whether an expression is an infinity written as a constant (`Mathf.Infinity`, `-float.PositiveInfinity`)
+        bool InfiniteConstant(ExpressionSyntax e, out bool negative)
+        {
+            negative = false;
+            var value = model.GetConstantValue(e);
+            if (!value.HasValue)
+                return false;
+            if (value.Value is float f && float.IsInfinity(f))
+                negative = f < 0;
+            else if (value.Value is double d && double.IsInfinity(d))
+                negative = d < 0;
+            else
+                return false;
+            return true;
+        }
+
+        // `best == Mathf.Infinity`: whether a float is still the infinity it was set to. An infinity is the largest
+        // float here (Lowerer.Unity.Math.cs), and a kept one that was added to, taken from or doubled is that number
+        // still or IEEE's own infinity, so the test is "at or past the largest float". `!=` is its `!`, which a
+        // value that is no number answers as C#'s `!=` does.
+        string AgainstInfinity(BinaryExpressionSyntax b)
+        {
+            bool left = InfiniteConstant(b.Left, out bool negative);
+            if (left == InfiniteConstant(b.Right, out bool right))
+                return null;
+            if (!left)
+                negative = right;
+            var other = left ? b.Right : b.Left;
+            if (model.GetTypeInfo(other).Type?.SpecialType != SpecialType.System_Single)
+                return null;
+            string test = Operand(other) + (negative ? " <= -" : " >= ") + LargestFloat;
+            return b.IsKind(SyntaxKind.EqualsExpression) ? test : "!(" + test + ")";
+        }
+
+        // `float.IsInfinity(x)`, `float.IsPositiveInfinity(x)`, `float.IsNegativeInfinity(x)`, `float.IsNaN(x)`,
+        // `float.IsFinite(x)`: null for any other name
+        string InfinityTest(InvocationExpressionSyntax call, string name)
+        {
+            var of = call.ArgumentList.Arguments[0].Expression;
+            switch (name)
+            {
+                case "IsPositiveInfinity": return "(" + Operand(of) + " >= " + LargestFloat + ")";
+                case "IsNegativeInfinity": return "(" + Operand(of) + " <= -" + LargestFloat + ")";
+                case "IsInfinity": return "(Math.Abs(" + Expression(of) + ") >= " + LargestFloat + ")";
+                case "IsFinite": return "(Math.Abs(" + Expression(of) + ") < " + LargestFloat + ")";
+                case "IsNaN":
+                    // No number is the one value that is not itself: its test reads what it is asked of twice
+                    if (!Calm(of))
+                        return Refused(call, $"Store `{Short(of)}` in a local before calling `float.IsNaN`: `var value = {Short(of)};`");
+                    return "(" + Operand(of) + " != " + Operand(of) + ")";
+            }
+            return null;
+        }
+
+        // ---- Unity's log lines ----
+
+        // `Debug.Log(message, context)` and its warning and error: the object a line is about is the Console's to
+        // show (a click on the line selects it), and the simulation's log is text, so the line is logged and the
+        // object left out. `Debug.LogFormat("{0} of {1:F1}", a, b)`, with or without the object first: the format
+        // with its values in their places (Lowerer.Text.cs). Null for the forms that take the message alone.
+        string Logged(InvocationExpressionSyntax call, IMethodSymbol method)
+        {
+            string name = method.Name;
+            var args = call.ArgumentList.Arguments;
+            // What kind the line is, is said at its start: the simulation has one log
+            string kind = name.StartsWith("LogWarning", StringComparison.Ordinal) ? "Warning: " : name.StartsWith("LogError", StringComparison.Ordinal) ? "Error: " : "";
+            if ((name == "Log" || name == "LogWarning" || name == "LogError") && args.Count == 2)
+            {
+                var logged = Strip(args[0].Expression);
+                string text = Expression(logged);
+                bool isText = model.GetTypeInfo(logged).Type?.SpecialType == SpecialType.System_String;
+                if (kind.Length == 0)
+                    return "Debug.Log(" + (isText ? text : "$\"{" + text + "}\"") + ")";
+                return "Debug.Log(\"" + kind + "\" + " + (!isText ? "$\"{" + text + "}\"" : logged is InterpolatedStringExpressionSyntax ? text : Operand(logged, text)) + ")";
+            }
+            if (name == "LogFormat" || name == "LogWarningFormat" || name == "LogErrorFormat")
+            {
+                int formatAt = args.Count > 0 && model.GetTypeInfo(args[0].Expression).Type?.SpecialType == SpecialType.System_String ? 0 : 1;
+                if (args.Count <= formatAt || model.GetTypeInfo(args[formatAt].Expression).Type?.SpecialType != SpecialType.System_String)
+                    return null;
+                var parts = new TextParts();
+                if (!Formatted(parts, call, formatAt))
+                    return "Debug.Log(\"\")";
+                if (parts.Unheld)
+                {
+                    Unheld(call);
+                    return "Debug.Log(\"\")";
+                }
+                return "Debug.Log(" + (kind.Length == 0 ? "" : "\"" + kind + "\" + ") + parts + ")";
+            }
+            return null;
+        }
+
+        // ---- SendMessage ----
+
+        // `SendMessage("Heal", 5)`, `SendMessageUpwards`, `BroadcastMessage`: one by a constant name that can be called
+        // directly was read as its calls before the lowering (Lowerer.Identity.Sent.cs); what reaches here is refused,
+        // with the plan's words where it has some.
+        string MessageAdvice(InvocationExpressionSyntax call, string name)
+        {
+            if (SendPlan(call, model, out _, out _, out _) is string why)
+                return why;
+            return $"`{name}` isn't supported here. Send an event instead (`Send(new Hit {{ ... }})`) and handle it in an [On<Hit>] method.";
+        }
+    }
+}

@@ -1,0 +1,6 @@
+// expect: Item has no rows, so Item.Values() would be empty
+// expect: add a row: 'data Item Name { ... }'. In a Unity project, each of its assets is a row
+data Item { int maxStack = 99; }
+singleton Shop { int stacks; }
+scene Main { }
+system Count(mut Shop shop) { foreach (Item item in Item.Values()) shop.stacks += item.maxStack; }

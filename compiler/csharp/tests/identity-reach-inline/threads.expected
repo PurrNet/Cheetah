@@ -1,0 +1,1 @@
+Hand_Play (per entity): on one thread: it edits Deck through its World, on any entity, and it changes text, lists or grids

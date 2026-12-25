@@ -1,0 +1,27 @@
+# What Unity and purr make as the project is opened and built: none of it is the project.
+/Library/
+/Temp/
+/Logs/
+/obj/
+/UserSettings/
+/Build/
+/Builds/
+/*.csproj
+/*.sln
+/*.slnx
+/Packages/packages-lock.json
+# The C# purr writes of the game, a package of its own that each build makes again
+/Packages/dev.purrnet.cheetah.generated/
+# Unity writes its default for every setting as it opens a project. The project sets five files: the editor it was last
+# saved with, the scenes of a build, the Fixed Timestep of Unity's own physics, and Physics 2D's gravity, bounce threshold
+# and Layer Collision Matrix that purr reads as the match's, and the layers' names (Assets/Editor/Setup.cs makes them). A setting the
+# project comes to need is committed by adding its file here.
+/ProjectSettings/*
+!/ProjectSettings/ProjectVersion.txt
+!/ProjectSettings/EditorBuildSettings.asset
+!/ProjectSettings/TimeManager.asset
+!/ProjectSettings/Physics2DSettings.asset
+!/ProjectSettings/TagManager.asset
+# PurrNet's package, where it is copied into the project to open it by hand: the tests copy it into their own copy
+/Packages/dev.purrnet.purrnet/
+/Packages/.purrnet-copied

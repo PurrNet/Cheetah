@@ -1,0 +1,32 @@
+Syntax.h:15:20: error: PUE0004: Raw is a C array, which simulated code doesn't hold. Write TArray
+   15 | 	UPROPERTY() int32 Raw[4];
+      | 	                  ^
+Syntax.h:16:11: error: PUE0003: SIMULATE doesn't take 'WithSender'
+   16 | 	SIMULATE(WithSender) void Odd() { }
+      | 	         ^
+      = note: it takes WithOwner, After = Method and Before = Method, and a stage: After = Stages::Tick, Stages::Animation, Stages::Physics
+Syntax.h:5:59: error: PUE0003: ASyntax::Over is marked otherwise, and this overrides it. Take its mark off: it runs as its base's does
+    5 | UCLASS() class AUnder : public ASyntax { GENERATED_BODY() ON(Spawned) void Over() override { } };
+      |                                                           ^
+Syntax.h:28:38: error: PUE0002: a COMMAND can't be virtual: Asked is sent by the class that has it
+   28 | 	COMMAND(WithOwnership) virtual void Asked() { }
+      | 	                                    ^
+      = note: have it call a virtual method, which each class overrides
+Syntax.h:8:134: error: PUE0004: APaired has two UPart components, One and Two, and an Actor of the match has one of a class
+    8 | UCLASS() class APaired : public ASimulatedActor { GENERATED_BODY() UPROPERTY() TObjectPtr<UPart> One; UPROPERTY() TObjectPtr<UFiner> Two; };
+      |                                                                                                                                      ^
+      = note: keep them in a TArray of a USTRUCT in one component
+Syntax.h:26:18: error: PUE0009: ASyntax::Missing has no body in the project's sources
+   26 | 	SIMULATE() void Missing();
+      | 	                ^
+Syntax.h:24:37: error: PUE0002: simulated code can't use `new`
+   24 | 	SIMULATE() void Old() { int32* P = new int32; }
+      | 	                                   ^
+      = note: to put an Actor in the match, write Match::Spawn<AClass>(Location)
+Syntax.h:25:27: error: PUE0002: simulated code can't keep a static: it isn't rolled back, so machines would differ
+   25 | 	SIMULATE() void Kept() { static int32 Count = 0; }
+      | 	                         ^
+      = note: make it a UPROPERTY of the class, or constexpr outside it
+Syntax.h:29:36: error: PUE0001: expected ')', found '{'
+   29 | 	SIMULATE() void Open() { if (true { } }
+      | 	                                  ^

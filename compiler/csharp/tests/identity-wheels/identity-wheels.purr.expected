@@ -1,0 +1,559 @@
+settings
+{
+    title = "Wheels";
+    tickRate = 50;
+    maxPlayers = 1;
+}
+
+component Corner
+{
+    Entity<Driver> car;
+    int at;
+    bool hung;
+}
+
+event(EarlySpawned) Corner_Hang(mut Corner corner, mut World world, with Box3D.Wheel)
+{
+    if (!world.Has<Driver>(corner.car)) return;
+    this.SetParent(corner.car, false);
+    world.Edit<Driver>(corner.car, car)
+    {
+        Driver_Fit(car, corner.at, Entity<Box3D.Wheel>(this));
+    }
+    corner.hung = true;
+}
+
+component Driver
+{
+    Entity<Box3D.Wheel> frontLeft;
+    Entity<Box3D.Wheel> frontRight;
+    List<Entity<Box3D.Wheel>> rear;
+    List<AxleInfo> axles;
+    float gas;
+    float turn;
+    float slip;
+    float speed;
+    bool braking;
+    int grounded;
+}
+
+event(EarlySpawned) Driver_Axled(mut Driver driver)
+{
+    {
+        driver.rear.Clear();
+        driver.rear.Resize(2);
+    }
+    driver.axles = [AxleInfo { steering = true }, AxleInfo { motor = true }];
+}
+
+[Tick]
+system Driver_Drive(mut Driver driver, Box3D.Physics physics, mut World world)
+{
+    world.Edit<Box3D.Wheel>(driver.frontLeft, frontLeft)
+    {
+        frontLeft.motorTorque = driver.gas * 1500;
+    }
+    world.Edit<Box3D.Wheel>(driver.frontRight, frontRight)
+    {
+        frontRight.motorTorque = driver.gas * 1500;
+    }
+    world.Edit<Box3D.Wheel>(driver.frontLeft, frontLeft)
+    {
+        frontLeft.steerAngle = Math.Clamp(driver.turn * 30, -360, 360);
+    }
+    world.Edit<Box3D.Wheel>(driver.frontRight, frontRight)
+    {
+        frontRight.steerAngle = Math.Clamp(driver.turn * 30, -360, 360);
+    }
+    foreach (var wheel in driver.rear)
+    {
+        world.Edit<Box3D.Wheel>(wheel, wheelCollider)
+        {
+            wheelCollider.brakeTorque = driver.braking ? 3000 : 0;
+        }
+    }
+    if (UnityWheelGround(physics, world.Get<Box3D.Wheel>(driver.frontLeft), out UnityWheelHit hit)) driver.slip = hit.sidewaysSlip;
+    driver.speed = ((world.Get<Box3D.Wheel>(driver.frontLeft).spin * 9.549296) + (world.Get<Box3D.Wheel>(driver.frontRight).spin * 9.549296)) * 0.5;
+}
+
+[Tick]
+system Driver_Axles(Driver driver, mut World world)
+{
+    for (int axleAt = 0; axleAt < driver.axles.count; axleAt++)
+    {
+        if (driver.axles[axleAt].steering)
+        {
+            world.Edit<Box3D.Wheel>(driver.axles[axleAt].left, left)
+            {
+                left.steerAngle = Math.Clamp(driver.turn * 20, -360, 360);
+            }
+            world.Edit<Box3D.Wheel>(driver.axles[axleAt].right, right)
+            {
+                right.steerAngle = Math.Clamp(driver.turn * 20, -360, 360);
+            }
+        }
+        if (driver.axles[axleAt].motor)
+        {
+            world.Edit<Box3D.Wheel>(driver.axles[axleAt].left, left)
+            {
+                left.motorTorque += driver.gas * 10;
+            }
+            world.Edit<Box3D.Wheel>(driver.axles[axleAt].right, right)
+            {
+                right.motorTorque += driver.gas * 10;
+            }
+        }
+    }
+}
+
+[Tick]
+system Driver_Count(mut Driver driver, World world)
+{
+    driver.grounded = 0;
+    foreach (var wheel in AllUnderWithBox3DWheel(world, this))
+    {
+        if (world.Get<Box3D.Wheel>(wheel).grounded) driver.grounded++;
+    }
+}
+
+component Gauge
+{
+    Entity<Box3D.Wheel> watched;
+    local float turns;
+    local float slip;
+    local float other;
+    local float3 at;
+    local quaternion turned;
+}
+
+// What `Gauge.Quick` does for one entity: `Gauge_Quick`, below, runs it for each that has a Gauge, at once
+void Gauge_Quick_Each(mut Gauge gauge, Box3D.Wheel wheel, Box3D.Physics physics, World world, Entity self)
+{
+    gauge.turns += (wheel.spin * 9.549296) / 60 * Frame.dt;
+    UnityWheelPose(world, self, wheel, out gauge.at, out gauge.turned);
+    if (world.Has<Box3D.Wheel>(gauge.watched) && UnityWheelGround(physics, world.Get<Box3D.Wheel>(gauge.watched), out var hit)) gauge.slip = hit.forwardSlip;
+}
+
+view Gauge_Quick(query (mut Gauge gauge, Box3D.Wheel wheel) everyGauge, Box3D.Physics physics, World world)
+{
+    parallel (var each in everyGauge)
+        Gauge_Quick_Each(each.gauge, each.wheel, physics, world, each.entity);
+}
+
+component Mechanic
+{
+    Entity<Corner> beside;
+    Entity<Box3D.Wheel> spare;
+    float reach;
+    float was;
+    float pressed;
+    int wheels;
+    int parts;
+    bool carried;
+    bool mine;
+    float3 at;
+    Entity<Box3D.Body> holds;
+}
+
+event(EarlySpawned) Mechanic_Minds(mut Mechanic mechanic)
+{
+    mechanic.spare = Entity<Box3D.Wheel>(mechanic.beside);
+}
+
+[Tick]
+system Mechanic_Fix(mut Mechanic mechanic, mut Box3D.Wheel own, Box3D.Physics physics, mut World world)
+{
+    own.brakeTorque = 50;
+    if (!world.Has<Box3D.Wheel>(mechanic.spare)) return;
+    var spare = world.Get<Box3D.Wheel>(mechanic.spare);
+    mechanic.reach = UnityWheelUnscaled(spare.radius, UnityWheelScale(world, mechanic.spare)) + UnityWheelUnscaled(spare.suspensionDistance, UnityWheelScale(world, mechanic.spare));
+    mechanic.was = (world.GetPrevious<Box3D.Wheel>(mechanic.spare).spin * 9.549296);
+    if (UnityWheelGround(physics, world.GetPrevious<Box3D.Wheel>(mechanic.spare), out var hit)) mechanic.pressed = hit.force;
+    var wheelScale = UnityWheelScale(world, mechanic.spare);
+    var wheelFrame = UnityWheelFrame(world, mechanic.spare);
+    world.Edit<Box3D.Wheel>(mechanic.spare, wheelCollider)
+    {
+        wheelCollider.radius = Math.Max(0.2, 0) * wheelScale;
+        wheelCollider.center = Math.Transform(wheelFrame, float3(0, -1, 0) * 0.1);
+        wheelCollider.suspensionDistance = Math.Max(UnityWheelUnscaled(wheelCollider.suspensionDistance, wheelScale) - (0.05), 0) * wheelScale;
+        wheelCollider.mass = Math.Max(30, 0.00001);
+        wheelCollider.forceAppPointDistance = (0.05) * wheelScale;
+    }
+    world.Edit<Box3D.Wheel>(mechanic.spare, wheelCollider)
+    {
+        wheelCollider.mask = ~(long(UnityEngine.LayerMasks.Water) & 0xFFFFFFFFL);
+    }
+    world.Edit<Box3D.Wheel>(mechanic.spare, wheelCollider)
+    {
+        UnityWheelSetSpring(wheelCollider, UnityWheelSpring(own));
+        wheelCollider.enabled = true;
+    }
+    world.Edit<Box3D.Wheel>(mechanic.spare, wheelCollider)
+    {
+        Box3D.ConfigureWheels(wheelCollider, 5, 12, 15);
+    }
+    UnityWheelPose(world, mechanic.spare, world.Get<Box3D.Wheel>(mechanic.spare), out mechanic.at, out _);
+    mechanic.holds = UnityRigidbody(world, mechanic.spare);
+    mechanic.carried = world.Has<Box3D.Body>(mechanic.holds) && mechanic.holds == UnityRigidbody(world, this) && world.Get<Box3D.Body>(mechanic.holds).mass > 1;
+    mechanic.mine = UnityRigidbodyAbove(world, this) == mechanic.holds;
+}
+
+[Tick]
+system Mechanic_Find(mut Mechanic mechanic, query (with Box3D.Wheel) everyWheelCollider, mut World world)
+{
+    mechanic.wheels = CountOfBox3DWheel(everyWheelCollider);
+    mechanic.parts = 0;
+    foreach (var wheel in AllOfBox3DWheel(everyWheelCollider))
+    {
+        if (world.Has<Box3D.Body>(UnityRigidbody(world, wheel))) mechanic.parts++;
+    }
+    Entity<Box3D.Wheel> first = FirstOfBox3DWheel(everyWheelCollider);
+    var hasFirst = world.Has<Mechanic>(first);
+    world.Edit<Box3D.Wheel>(Maybe(first), wheelCollider)
+    {
+        if (!hasFirst) wheelCollider.dampingRate = Math.Max(0.375, 0.001);
+    }
+}
+
+scene Main { }
+
+event(EarlySpawned) Rules_Setup(with Main)
+{
+    Spawn(Box3D.Body { type = Box3D.BodyType.Static, position = Rules_Down }, Box3D.Box { size = float3(200, 1, 200) });
+    var car = Spawn(Driver, Box3D.Body { position = float3(0, 0.8, 0), mass = 1500 }, Box3D.Box { size = float3(2, 0.6, 4) });
+    Rules_Fit(car, 0, float3(-0.9, 0, 1.4));
+    Rules_Fit(car, 1, float3(0.9, 0, 1.4));
+    Rules_Fit(car, 2, float3(-0.9, 0, -1.4));
+    Rules_Fit(car, 3, float3(0.9, 0, -1.4));
+    var trailer = Spawn(Box3D.Body { position = float3(20, 0.8, 0), mass = 400 }, Box3D.Box { size = float3(1.6, 0.6, 2) });
+    Spawn(Gauge, Box3D.Part { of = trailer }, Box3D.Wheel { center = float3(-0.8, 0, 0.8), radius = 0.35 });
+    var spare = Spawn(Corner, Transform { localPosition = float3(0.8, 0, 0.8), localRotation = quaternion.identity, localScale = float3(2, 2, 2) }, Box3D.Part { of = trailer }, Box3D.Wheel { center = float3(0.8, 0, 0.8), radius = 0.35 });
+    Spawn(Tuner, Box3D.Part { of = trailer }, Box3D.Wheel { center = float3(-0.8, 0, -0.8), radius = 0.35 });
+    Spawn(Mechanic { beside = spare }, Box3D.Part { of = trailer }, Box3D.Wheel { center = float3(0.8, 0, -0.8), radius = 0.35 });
+}
+
+component Tuner
+{
+    int ticks;
+    float radius;
+    float distance;
+    float mass;
+    float damping;
+    float app;
+    float spring;
+    float stiffness;
+    float sprung;
+    float turning;
+    float spun;
+    float driven;
+    float braked;
+    float steered;
+    float3 center;
+    float3 at;
+    float3 point;
+    quaternion turned;
+    bool on;
+    bool limited;
+    bool stands;
+    bool onGround;
+    int left;
+    Entity under;
+}
+
+[Tick]
+system Tuner_Read(mut Tuner tuner, Box3D.Wheel wheel, Box3D.Physics physics, World world)
+{
+    tuner.radius = UnityWheelUnscaled(wheel.radius, UnityWheelScale(world, this));
+    tuner.distance = UnityWheelUnscaled(wheel.suspensionDistance, UnityWheelScale(world, this));
+    tuner.center = UnityWheelCenter(UnityWheelFrame(world, this), wheel.center);
+    tuner.mass = wheel.mass;
+    tuner.damping = wheel.dampingRate;
+    tuner.app = UnityWheelUnscaled(wheel.forceAppPointDistance, UnityWheelScale(world, this));
+    tuner.spring = UnityWheelSpring(wheel).spring + UnityWheelSpring(wheel).damper;
+    tuner.stiffness = wheel.forwardFriction.stiffness + wheel.sidewaysFriction.extremumSlip;
+    tuner.sprung = wheel.sprungMass;
+    tuner.turning = Math.Degrees(wheel.spin);
+    tuner.spun = (wheel.spin * 9.549296);
+    tuner.driven = wheel.motorTorque;
+    tuner.braked = wheel.brakeTorque;
+    tuner.steered = wheel.steerAngle;
+    tuner.on = wheel.enabled;
+    tuner.limited = wheel.expansionLimited;
+    tuner.left = int(~wheel.mask);
+    tuner.stands = wheel.grounded;
+    UnityWheelPose(world, this, wheel, out tuner.at, out tuner.turned);
+    if (UnityWheelGround(physics, wheel, out var hit))
+    {
+        tuner.point = hit.point;
+        tuner.onGround = hit.normal.y > 0.5 && hit.force > 0;
+        tuner.under = hit.collider;
+    }
+}
+
+[Tick]
+system Tuner_Set(mut Tuner tuner, mut Box3D.Wheel wheel, World world)
+{
+    tuner.ticks++;
+    if (tuner.ticks == 1)
+    {
+        wheel.radius = Math.Max(0.4, 0) * UnityWheelScale(world, this);
+        wheel.suspensionDistance = Math.Max(0.2, 0) * UnityWheelScale(world, this);
+        wheel.center = Math.Transform(UnityWheelFrame(world, this), float3(0, 0.1, 0));
+        wheel.mass = Math.Max(0, 0.00001);
+        wheel.dampingRate = Math.Max(0, 0.001);
+        wheel.forceAppPointDistance = (0.1) * UnityWheelScale(world, this);
+        UnityWheelSetSpring(wheel, UnityJointSpring { spring = 20000, damper = 3000, targetPosition = 2 });
+        mut var forward = wheel.forwardFriction;
+        forward.stiffness = 2;
+        wheel.forwardFriction = forward;
+        wheel.sidewaysFriction = Box3D.WheelFriction { extremumSlip = 0.3, extremumValue = 1, asymptoteSlip = 0.6, asymptoteValue = 0.8, stiffness = 1.5 };
+        wheel.expansionLimited = true;
+        wheel.mask = ~(long(1 << 4) & 0xFFFFFFFFL);
+        wheel.steerAngle = Math.Clamp(400, -360, 360);
+        Box3D.ConfigureWheels(wheel, 10, 8, 2);
+    }
+    else if (tuner.ticks == 2)
+    {
+        wheel.radius = Math.Max(UnityWheelUnscaled(wheel.radius, UnityWheelScale(world, this)) + (0.1), 0) * UnityWheelScale(world, this);
+        wheel.suspensionDistance = Math.Max(UnityWheelUnscaled(wheel.suspensionDistance, UnityWheelScale(world, this)) * (2), 0) * UnityWheelScale(world, this);
+        wheel.center = Math.Transform(UnityWheelFrame(world, this), UnityWheelCenter(UnityWheelFrame(world, this), wheel.center) + (float3(0, 1, 0)));
+        wheel.steerAngle = Math.Clamp(wheel.steerAngle - (350), -360, 360);
+        wheel.mass = Math.Max(20, 0.00001);
+        Box3D.SetSprungMass(wheel, 100);
+        wheel.spin = Math.Radians(90);
+    }
+    else if (tuner.ticks == 3)
+    {
+        Box3D.ShareWeight(wheel);
+        wheel.enabled = false;
+    }
+    else if (tuner.ticks == 4) wheel.enabled = !wheel.enabled;
+}
+
+void Driver_Fit(mut Driver driver, int at, Entity<Box3D.Wheel> wheel)
+{
+    if (at == 0) driver.frontLeft = wheel;
+    else if (at == 1) driver.frontRight = wheel;
+    else driver.rear[at - 2] = wheel;
+    if (at % 2 == 0) driver.axles[at / 2].left = wheel;
+    else driver.axles[at / 2].right = wheel;
+}
+
+struct AxleInfo
+{
+    Entity<Box3D.Wheel> left;
+    Entity<Box3D.Wheel> right;
+    bool motor;
+    bool steering;
+}
+
+const float3 Rules_Down = float3(0, -0.5, 0);
+
+void Rules_Fit(Entity car, int at, float3 center)
+{
+    Spawn(Corner { car = Entity<Driver>(car), at = at }, Box3D.Part { of = car }, Box3D.Wheel { center = center, radius = 0.35, mass = 20 });
+}
+
+// Unity's FindObjectsOfType<WheelCollider>(): every entity that has a wheel, in the order the simulation keeps its
+// entities: a list made where it is asked for
+List<Entity<Box3D.Wheel>> AllOfBox3DWheel(query (with Box3D.Wheel) rows)
+{
+    mut List<Entity<Box3D.Wheel>> found = [];
+    foreach (var row in rows)
+        found.Add(row.entity);
+    return found;
+}
+
+// Unity's GetComponentsInChildren<PurrWheelCollider>(): every entity with a PurrWheelCollider from `from` down, `from`
+// first and then each child and what is under it, depth first in Unity's order. The walk goes down to a child only
+// where it names the entity above as its parent, and never back to `from`, so it ends whatever links a world from bytes
+// holds.
+List<Entity<Box3D.Wheel>> AllUnderWithBox3DWheel(World world, Entity from)
+{
+    mut List<Entity<Box3D.Wheel>> found = [];
+    mut var at = from;
+    while (at != default)
+    {
+        if (world.Has<Box3D.Wheel>(at))
+            found.Add(Entity<Box3D.Wheel>(at));
+        at = world.NextUnder(from, at, true);
+    }
+    return found;
+}
+
+// Unity's FindObjectsOfType<WheelCollider>().Length: how many entities have a wheel
+int CountOfBox3DWheel(query (with Box3D.Wheel) rows)
+{
+    mut var count = 0;
+    foreach (var row in rows)
+        count += 1;
+    return count;
+}
+
+// Unity's FindObjectOfType<WheelCollider>(): the first entity that has a wheel, in the order the simulation keeps
+// its entities; none where there is none
+Entity<Box3D.Wheel> FirstOfBox3DWheel(query (with Box3D.Wheel) rows)
+{
+    mut Entity<Box3D.Wheel> found = default;
+    foreach (var row in rows)
+    {
+        found = row.entity;
+        break;
+    }
+    return found;
+}
+
+// Unity's JointSpring, a hinge's: newton meters a radian it pulls toward its target, in degrees, and its
+// damper
+struct UnityJointSpring
+{
+    float spring;
+    float damper;
+    float targetPosition;
+}
+
+// Unity's transform.lossyScale: the entity's matrix in the world with its rotation in the world taken out, of
+// which Unity keeps the three numbers along the axes. `above` is what is above the entity (world.ParentToWorld).
+float3 UnityLossyScale(float4x4 above, quaternion rotation, float3 scale)
+{
+    var matrix = Math.Mul(above, float4x4.TRS(float3(0, 0, 0), rotation, scale));
+    var turned = float3x3(Math.Mul(UnityRotationOf(above), rotation));
+    return float3(Math.Dot(turned.c0, matrix.c0.xyz), Math.Dot(turned.c1, matrix.c1.xyz), Math.Dot(turned.c2, matrix.c2.xyz));
+}
+
+// Unity's Rigidbody of a collider (Collider.attachedRigidbody, Collision.rigidbody, RaycastHit.rigidbody): the
+// entity of the body the collider is on, its own or, for a part, the body's, where that body moves; none for
+// scenery, which has no Rigidbody.
+Entity<Box3D.Body> UnityRigidbody(World world, Entity collider)
+{
+    if (world.TryGet<Box3D.Part>(collider, out var part)) return UnityRigidbodyOn(world, part.of);
+    return UnityRigidbodyOn(world, collider);
+}
+
+// Unity's GetComponentInParent<Rigidbody>(): the entity of the nearest body that moves, from `from` up its parents;
+// none where there is none.
+Entity<Box3D.Body> UnityRigidbodyAbove(World world, Entity from)
+{
+    Entity none = default;
+    mut var at = from;
+    while (at != none && UnityRigidbodyOn(world, at) == default)
+        at = world.Parent(at);
+    return Entity<Box3D.Body>(at);
+}
+
+// Unity's GetComponent<Rigidbody>() of an object: its entity, where it has a body that moves (dynamic or kinematic,
+// as a Rigidbody is), and none where it has none, is scenery or is a character (a CharacterController's own body).
+Entity<Box3D.Body> UnityRigidbodyOn(World world, Entity entity)
+{
+    if (world.TryGet<Box3D.Body>(entity, out var body) && body.type != Box3D.BodyType.Static && !world.Has<Box3D.CharacterController>(entity))
+        return Entity<Box3D.Body>(entity);
+    return default;
+}
+
+// The rotation of what a matrix places: where its z axis points, with its y axis up. Unity's transform.rotation
+// of an entity is this of what is above it (world.ParentToWorld), before its own localRotation. Under a parent
+// that is turned and scaled unevenly Unity's differs: it keeps each parent's rotation whatever the scales do.
+quaternion UnityRotationOf(float4x4 matrix)
+{
+    return quaternion.LookRotation(matrix.c2.xyz, matrix.c1.xyz);
+}
+
+// Unity's WheelCollider.center: the wheel's, from its object (UnityWheelFrame)
+float3 UnityWheelCenter(float4x4 frame, float3 center)
+{
+    return Math.Transform(Math.Inverse(frame), center);
+}
+
+// What takes a point of a wheel's object into its body's frame, where the Wheel has its center: up from the object to
+// the body's, and by the size that is in the world. By each object's own place, so it's the same wherever the car is.
+float4x4 UnityWheelFrame(World world, Entity wheel)
+{
+    Entity body = world.TryGet<Box3D.Part>(wheel, out var part) ? part.of : wheel;
+    mut var frame = float4x4.identity;
+    mut Entity at = wheel;
+    for (var above = 0; above < 64 && at != body && world.TryGet<Transform>(at, out var own); above += 1)
+    {
+        frame = Math.Mul(float4x4.TRS(own.localPosition, own.localRotation, own.localScale), frame);
+        at = world.Parent(at);
+    }
+    if (!world.TryGet<Transform>(body, out var placed)) return frame;
+    float3 scale = UnityLossyScale(world.ParentToWorld(body), placed.localRotation, placed.localScale);
+    return Math.Mul(float4x4.TRS(float3(0, 0, 0), quaternion.identity, scale), frame);
+}
+
+// Unity's WheelCollider.GetGroundHit: whether the wheel stands on something, and what
+bool UnityWheelGround(Box3D.Physics physics, Box3D.Wheel wheel, out UnityWheelHit hit)
+{
+    bool stands = physics.GroundOf(wheel, out var ground);
+    hit = UnityWheelHit { collider = ground.part, point = ground.point, normal = ground.normal, forwardDir = ground.forward,
+                          sidewaysDir = ground.sideways, force = ground.force, forwardSlip = ground.forwardSlip, sidewaysSlip = ground.sidewaysSlip };
+    return stands;
+}
+
+// Unity's WheelHit: what a wheel stands on, as the last step left it
+struct UnityWheelHit
+{
+    Entity collider;
+    float3 point;
+    float3 normal;
+    float3 forwardDir;
+    float3 sidewaysDir;
+    float force;
+    float forwardSlip;
+    float sidewaysSlip;
+}
+
+// Unity's WheelCollider.GetWorldPose: where the wheel is and how it's turned, for where its body is now; its
+// object's place, where nothing holds it
+void UnityWheelPose(World world, Entity entity, Box3D.Wheel wheel, out float3 pos, out quaternion quat)
+{
+    Entity on = world.TryGet<Box3D.Part>(entity, out var part) ? part.of : entity;
+    if (world.TryGet<Box3D.Body>(on, out var body))
+    {
+        Box3D.WheelPose(wheel, body.position, body.rotation, out pos, out quat);
+        return;
+    }
+    float4x4 placed = world.LocalToWorld(entity);
+    pos = placed.c3.xyz;
+    quat = UnityRotationOf(placed);
+}
+
+// How large a wheel's object is in the world along its suspension, which Unity sizes its radius and its travel by
+float UnityWheelScale(World world, Entity wheel)
+{
+    if (!world.TryGet<Transform>(wheel, out var at)) return 1;
+    return Math.Abs(UnityLossyScale(world.ParentToWorld(wheel), at.localRotation, at.localScale).y);
+}
+
+// Unity's WheelCollider.suspensionSpring, set
+void UnityWheelSetSpring(mut Box3D.Wheel wheel, UnityJointSpring spring)
+{
+    wheel.spring = Math.Max(spring.spring, 0);
+    wheel.damper = Math.Max(spring.damper, 0);
+    wheel.targetPosition = Math.Clamp(spring.targetPosition, 0, 1);
+}
+
+// Unity's WheelCollider.suspensionSpring
+UnityJointSpring UnityWheelSpring(Box3D.Wheel wheel)
+{
+    return UnityJointSpring { spring = wheel.spring, damper = wheel.damper, targetPosition = wheel.targetPosition };
+}
+
+// A length of a wheel's, as its object has it (UnityWheelScale)
+float UnityWheelUnscaled(float length, float scale)
+{
+    return scale == 0 ? 0 : length / scale;
+}
+
+// Unity's layers that the code names: each one's number (LayerMask.NameToLayer), its built-in one or the
+// next from 8
+namespace UnityEngine.Layers
+{
+    const int Water = 4;
+}
+
+// ...and each one's bit (LayerMask.GetMask)
+namespace UnityEngine.LayerMasks
+{
+    const int Water = 0x10;
+}

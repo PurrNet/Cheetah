@@ -1,0 +1,186 @@
+settings
+{
+    title = "Statics";
+    tickRate = 30;
+    maxPlayers = 2;
+}
+
+scene Main { }
+
+component Coin
+{
+    int worth = 1;
+    int life = 3;
+}
+
+singleton CoinStatics
+{
+    int Collected;
+}
+
+component Creep
+{
+    int health = 10;
+    float3 at;
+}
+
+component Door
+{
+    int needs = 3;
+    bool open;
+}
+
+component GameManager
+{
+    int score;
+}
+
+singleton GameManagerStatics
+{
+    Entity Instance;
+}
+
+component Ghost
+{
+    int seen;
+}
+
+component Haunt
+{
+    int scares;
+}
+
+singleton HauntStatics
+{
+    Entity Instance;
+}
+
+component Pickup
+{
+    int worth = 5;
+    int seen;
+}
+
+component Tower
+{
+    float range = 3;
+    int inRange;
+    int total;
+}
+
+[Tick]
+system Statics_Coin_Tick(mut Coin coin, mut CoinStatics coinStatics)
+{
+    coin.life--;
+    if (coin.life > 0) return;
+    coinStatics.Collected += coin.worth;
+    this.Destroy();
+}
+
+[Tick]
+system Statics_Door_Check(mut Door door, CoinStatics coinStatics)
+{
+    door.open = coinStatics.Collected >= door.needs;
+}
+
+[Tick]
+system Statics_Ghost_Update(mut Ghost ghost, query (with Ghost) everyGhost, mut World world, HauntStatics hauntStatics)
+{
+    ghost.seen = Statics_CountOfGhost(everyGhost);
+    int seen = ghost.seen;
+    world.Edit<Haunt>(hauntStatics.Instance, haunt)
+    {
+        Statics_Scare(haunt, seen);
+    }
+}
+
+event(EarlySpawned) Statics_Haunt_Awake(World world, mut HauntStatics hauntStatics, with Haunt)
+{
+    if (world.Has<Haunt>(hauntStatics.Instance) && hauntStatics.Instance != this)
+    {
+        this.Destroy();
+        return;
+    }
+    hauntStatics.Instance = this;
+}
+
+event(EarlySpawned) Statics_Setup(with Main)
+{
+    Spawn(GameManager);
+    Spawn(Coin { worth = 2 });
+    Spawn(Door);
+    Spawn(Creep { at = float3(1, 0, 0) });
+    Spawn(Creep { at = float3(9, 0, 0) });
+    Spawn(Tower, Transform);
+    Spawn(Pickup);
+    Spawn(Haunt);
+    Spawn(Ghost);
+    Spawn(Ghost);
+}
+
+[Tick]
+system Statics_Pickup_Look(mut Pickup pickup, World world, GameManagerStatics gameManagerStatics)
+{
+    if (!world.Has<GameManager>(gameManagerStatics.Instance)) return;
+    pickup.seen = world.Get<GameManager>(gameManagerStatics.Instance).score;
+}
+
+[Tick]
+system Statics_Pickup_Give(Pickup pickup, mut World world, GameManagerStatics gameManagerStatics)
+{
+    int worth = pickup.worth;
+    world.Edit<GameManager>(gameManagerStatics.Instance, manager)
+    {
+        Statics_AddScore(manager, worth);
+    }
+}
+
+[Tick]
+system Statics_Tower_Scan(Transform transform, mut Tower tower, query (Creep creep) everyCreep)
+{
+    tower.inRange = 0;
+    foreach (var creep in everyCreep)
+    {
+        if (Math.Distance(creep.creep.at, transform.localPosition) < tower.range) tower.inRange++;
+    }
+}
+
+[Tick]
+system Statics_Tower_Tally(mut Tower tower, query (with Creep) everyCreep)
+{
+    tower.total = Statics_CountOfCreep(everyCreep);
+}
+
+event(EarlySpawned) Statics_GameManager_KeepsInstance(World world, mut GameManagerStatics gameManagerStatics, with GameManager)
+{
+    if (world.Has<GameManager>(gameManagerStatics.Instance) && gameManagerStatics.Instance != this)
+    {
+        this.Destroy();
+        return;
+    }
+    gameManagerStatics.Instance = this;
+}
+
+int Statics_CountOfGhost(query (with Ghost) rows)
+{
+    mut int count = 0;
+    foreach (var row in rows) count += 1;
+    return count;
+}
+
+void Statics_Scare(mut Haunt haunt, int by)
+{
+    haunt.scares += by;
+}
+
+void Statics_AddScore(mut GameManager manager, int amount)
+{
+    manager.score += amount;
+}
+
+int Statics_CountOfCreep(query (with Creep) rows)
+{
+    mut int count = 0;
+    foreach (var row in rows) count += 1;
+    return count;
+}

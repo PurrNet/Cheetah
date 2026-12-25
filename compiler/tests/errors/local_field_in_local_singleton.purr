@@ -1,0 +1,7 @@
+// expect: 'Settings' is already local, so its fields are too
+scene Main { }
+
+local singleton Settings
+{
+    local float volume = 1;
+}

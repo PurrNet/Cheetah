@@ -1,0 +1,42 @@
+settings
+{
+    title = "Tick rate";
+    tickRate = 5;
+    maxPlayers = 1;
+}
+
+component Mover
+{
+    float angle;
+    float2 position;
+    [Snap] float2 stepped;
+}
+
+scene Main { }
+
+local singleton Markers
+{
+    float2 blended;
+    float2 stepped;
+    string caption;
+}
+
+event(EarlySpawned) TickRate_Setup(with Main)
+{
+    Spawn(Mover { position = float2(1.3, 0), stepped = float2(1.3, 0) });
+}
+
+[Tick]
+system TickRate_Orbit(mut Mover mover, Time time)
+{
+    mover.angle += time.dt * 1.6;
+    mover.position = float2(Math.Cos(mover.angle), Math.Sin(mover.angle)) * 1.3;
+    mover.stepped = mover.position;
+}
+
+view TickRate_Show(Mover mover, Time time, mut Markers markers)
+{
+    markers.blended = mover.position;
+    markers.stepped = mover.stepped;
+    markers.caption = $"tick {time.tick}, at {time.tickRate} ticks a second";
+}

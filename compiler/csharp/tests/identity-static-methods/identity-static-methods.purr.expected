@@ -1,0 +1,52 @@
+settings
+{
+    title = "Static methods";
+    tickRate = 30;
+}
+
+component Archer
+{
+    float aim;
+    float drawn;
+}
+
+[Tick]
+system Archer_Aim(mut Archer archer)
+{
+    archer.aim = Archer_Step(archer.aim) + Bowman_Step(1.0);
+    archer.drawn = Rules_Step(archer.aim, 1.0);
+}
+
+component Bowman
+{
+    float pull;
+}
+
+[Tick]
+system Bowman_Pull(mut Bowman bowman)
+{
+    bowman.pull = Bowman_Step(bowman.pull);
+}
+
+scene Main { }
+
+event(EarlySpawned) Game_Setup(with Main)
+{
+    Spawn(Archer);
+    Spawn(Bowman);
+}
+
+float Archer_Step(float x)
+{
+    return x * 2.0;
+}
+
+float Bowman_Step(float x)
+{
+    return x + 1.0;
+}
+
+float Rules_Step(float x, float by)
+{
+    return x + by;
+}

@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Unity.Mathematics for the fixture: the C# front end's stand-in, read as it is. -->
+  <PropertyGroup>
+    <TargetFramework>netstandard2.1</TargetFramework>
+    <LangVersion>9.0</LangVersion>
+    <AssemblyName>Unity.Mathematics</AssemblyName>
+    <RootNamespace>Unity.Mathematics</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../../../../compiler/csharp/MathematicsStubs/*.cs" Link="Stubs/%(Filename)%(Extension)" />
+    <ProjectReference Include="../Stubs/Stubs.csproj" />
+  </ItemGroup>
+</Project>

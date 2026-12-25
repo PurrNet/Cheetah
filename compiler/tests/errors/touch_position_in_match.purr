@@ -1,0 +1,10 @@
+// expect: match code can't read a touch's position, which depends on this machine's screen
+component Finger { float2 at; }
+scene Main { }
+system Follow(Devices devices, mut Finger f)
+{
+    foreach (var touch in devices.touchscreen.touches)
+    {
+        if (touch.press.pressed) f.at = touch.position;
+    }
+}

@@ -1,0 +1,7 @@
+// expect: expected ';'
+scene Main { }
+
+event(EarlySpawned) Setup(with Main)
+{
+    var x = 1
+}

@@ -1,0 +1,8 @@
+// expect: a parallel loop can't change 'Body', because its local fields hold text or lists
+component Body { float x; local float shown; local List<float> trail; }
+scene Main { }
+void Show(mut Body body) { body.shown = body.x; }
+view Look(query (mut Body body) bodies)
+{
+    parallel (var f in bodies) Show(f.body);
+}

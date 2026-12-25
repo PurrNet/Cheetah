@@ -1,0 +1,159 @@
+/* Match the web panel in web/packages/cheetah/src/console.ts. PurrRunner adds this sheet to the console document's root.
+   Keep it out of CheetahConsole.tss: Unity 6.7 warns of every theme that styles its controls. */
+.console-frame, .console-notice {
+    position: absolute;
+    top: 12px;
+    left: 12px;
+    font-size: 14px;
+}
+.console-notice {
+    overflow: hidden;
+    max-width: 75%;
+    padding: 9px 14px;
+    color: #dcfff5;
+    background-color: rgba(16, 24, 34, 0.94);
+    border-radius: 6px;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+}
+.console-frame {
+    right: 12px;
+    max-width: 780px;
+}
+.console-shadow {
+    position: absolute;
+    left: -38px;
+    right: -38px;
+    top: -26px;
+    bottom: -50px;
+}
+.console-panel {
+    overflow: hidden;
+    min-height: 0;
+    color: #e7eef6;
+    background-color: rgba(16, 24, 34, 0.97);
+    border-width: 1px;
+    border-color: #405265;
+    border-radius: 9px;
+}
+.console-panel .unity-label {
+    padding: 0;
+    margin: 0;
+}
+.console-header, .console-footer {
+    flex-direction: row;
+    align-items: center;
+    flex-shrink: 0;
+    color: #abc0d5;
+    font-size: 12px;
+    padding: 8px 14px;
+}
+.console-header {
+    -unity-font-style: bold;
+    letter-spacing: 1px;
+    border-bottom-width: 1px;
+    border-bottom-color: #314150;
+}
+.console-panel .console-title {
+    flex-grow: 1;
+    margin-left: 12px;
+}
+.console-panel .console-close {
+    margin: 0;
+    padding: 0;
+    border-width: 0;
+    background-color: transparent;
+    background-image: none;
+    color: #abc0d5;
+    font-size: 18px;
+    -unity-font-style: normal;
+    width: 24px;
+    height: 24px;
+}
+.console-panel .console-close:hover { color: white; }
+.console-panel .console-accent { color: #82ebcd; }
+.console-log, .console-hints {
+    flex-grow: 0;
+    flex-shrink: 1;
+    min-height: 0;
+}
+.console-panel .unity-scroller--vertical, .console-panel .unity-scroller__slider {
+    width: 10px;
+    min-width: 0;
+}
+.console-panel .unity-scroller__low-button, .console-panel .unity-scroller__high-button {
+    display: none;
+}
+.console-panel .unity-base-slider__tracker {
+    background-color: #15202e;
+    border-width: 0;
+    border-radius: 5px;
+}
+.console-panel .unity-base-slider__dragger {
+    background-color: #586c80;
+    width: 8px;
+    left: 1px;
+    border-width: 0;
+    border-radius: 4px;
+}
+.console-panel .unity-base-slider__dragger:hover { background-color: #92adc6; }
+.console-log { margin: 4px 14px; }
+.console-entry {
+    flex-shrink: 0;
+    margin: 6px 0 4px;
+}
+.console-panel .console-command, .console-panel .console-text {
+    min-height: 21px;
+    white-space: normal;
+    -unity-text-align: middle-left;
+    -unity-paragraph-spacing: 4px;
+    color: #e7eef6;
+}
+.console-panel .console-command { color: #92adc6; }
+.console-panel .console-error { color: #ffb89a; }
+.console-prompt {
+    flex-direction: row;
+    flex-shrink: 0;
+    align-items: center;
+    margin: 8px 12px 0;
+    padding: 8px 11px;
+    background-color: #1b2938;
+    border-width: 1px;
+    border-color: #586c80;
+    border-radius: 5px;
+}
+.console-prompt.console-focused { border-color: #82ebcd; }
+.console-panel .console-field {
+    flex-grow: 1;
+    min-width: 0;
+    margin: 0 0 0 8px;
+    height: 21px;
+}
+.console-field .unity-base-text-field__input {
+    padding: 0;
+    margin: 0;
+    background-color: transparent;
+    border-width: 0;
+    color: white;
+    --unity-cursor-color: white;
+}
+.console-field .unity-base-text-field__input--placeholder { color: #9cacbc; }
+.console-hints { margin: 8px 15px; }
+.console-hints .console-text { color: #c1d5e7; }
+.console-footer {
+    flex-wrap: wrap;
+    background-color: #15202e;
+    border-top-width: 1px;
+    border-top-color: #314150;
+}
+.console-shortcut {
+    flex-direction: row;
+    align-items: center;
+    min-height: 18px;
+    margin-right: 16px;
+}
+.console-footer .console-keys {
+    -unity-font-style: bold;
+    color: #e7eef6;
+    margin-right: 7px;
+}

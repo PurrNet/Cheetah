@@ -1,0 +1,5 @@
+// expect: 'Rename' has no parameter 'nam'
+// expect: did you mean 'name'?
+command(string name) Rename(PlayerID sender) { }
+view Ask() { Rename(nam: "x"); }
+scene Main { }

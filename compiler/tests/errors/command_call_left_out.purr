@@ -1,0 +1,5 @@
+// expect: 'Rename' needs its 'name'
+// expect: pass it, or give it a default where the command is declared: 'command(string name = ...)'
+command(string name, int times = 1) Rename(PlayerID sender) { }
+view Ask() { Rename(times: 2); }
+scene Main { }

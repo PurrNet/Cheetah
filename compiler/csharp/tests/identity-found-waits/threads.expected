@@ -1,0 +1,6 @@
+Finder_OnTick (per entity): on one thread: it edits Foe through its World, on any entity, and a query of its has Foe: if it only reads it, take 'previous Foe'
+Foe_OnTick (per entity): across threads
+Lookout_OnTick (per entity): on one thread: it changes text or lists and starts tasks, which run in the order they start
+Scout_OnTick (per entity): across threads
+Squint_OnTick (per entity): on one thread: it changes text or lists and starts tasks, which run in the order they start
+Sweeper_OnTick (per entity): on one thread: it changes text or lists and starts tasks, which run in the order they start

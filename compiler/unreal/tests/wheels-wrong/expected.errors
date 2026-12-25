@@ -1,0 +1,88 @@
+Car.cpp:5:13: error: PUE0007: a UPurrWheelComponent has no SetSteerAngel in simulated code
+    5 | 	FrontLeft->SetSteerAngel(30);
+      | 	           ^
+      = note: did you mean 'SetSteerAngle'?
+Car.cpp:6:13: error: PUE0007: a UPurrWheelComponent has no SetThrottleInput in simulated code
+    6 | 	FrontLeft->SetThrottleInput(1);
+      | 	           ^
+      = note: a wheel is given its torque: SetDriveTorque(NewtonMeters)
+Car.cpp:7:13: error: PUE0005: it takes 1 value, not 0
+    7 | 	FrontLeft->SetSteerAngle();
+      | 	           ^
+Car.cpp:8:27: error: PUE0005: this is FVector, and float goes here
+    8 | 	FrontLeft->SetSteerAngle(FVector(1, 0, 0));
+      | 	                         ^
+Car.cpp:9:13: error: PUE0007: a UPurrWheelComponent has no SetRelativeLocation in simulated code
+    9 | 	FrontLeft->SetRelativeLocation(FVector(0, 0, 10));
+      | 	           ^
+      = note: write SetRestLocation(FVector(...)): where it rests, from its Actor's own place
+Car.cpp:10:13: error: PUE0006: WheelRadius is what Details gives a wheel, which the match made it with: simulated code can't use it
+   10 | 	FrontLeft->WheelRadius = 40;
+      | 	           ^
+      = note: write GetWheelRadius() to read what it is now, and SetWheelRadius(...) to change it
+Car.cpp:11:20: error: PUE0006: WheelRadius is what Details gives a wheel, which the match made it with: simulated code can't use it
+   11 | 	Slip = FrontLeft->WheelRadius;
+      | 	                  ^
+      = note: write GetWheelRadius() to read what it is now, and SetWheelRadius(...) to change it
+Car.cpp:12:20: error: PUE0007: a UPurrWheelComponent has no Slip in simulated code
+   12 | 	Slip = FrontLeft->Slip;
+      | 	                  ^
+      = note: did you mean 'GetForwardSlip'?
+Car.cpp:13:20: error: PUE0007: a UPurrWheelComponent has no OwnerId in simulated code
+   13 | 	Slip = FrontLeft->OwnerId.Id;
+      | 	                  ^
+      = note: its Actor has it: Wheel->GetOwner()->OwnerId
+Car.cpp:14:13: error: PUE0007: a UPurrWheelComponent has no Destroy in simulated code
+   14 | 	FrontLeft->Destroy();
+      | 	           ^
+      = note: a car keeps its wheels: write SetWheelEnabled(false), and it finds no ground and holds nothing up
+Car.cpp:15:53: error: PUE0005: write ECR_Block or ECR_Ignore here: a wheel stands on what is of a channel, or goes through it
+   15 | 	FrontLeft->SetCollisionResponseToChannel(ECC_Pawn, ECR_Overlap);
+      | 	                                                   ^
+Car.cpp:16:43: error: PUE0005: write the channel here, like ECC_WorldDynamic or ECC_GameTraceChannel1
+   16 | 	FrontLeft->SetCollisionResponseToChannel(Slip, ECR_Block);
+      | 	                                         ^
+Car.cpp:17:2: error: PUE0005: Match::Spawn takes the simulated class to put in the match: Match::Spawn<ABullet>(Location), or a TSubclassOf: Match::Spawn(Class, Location)
+   17 | 	Match::Spawn<UPurrWheelComponent>(FVector(0, 0, 100));
+      | 	^
+      = note: UPurrWheelComponent is a part of an Actor: spawn the Actor that has it
+Car.cpp:18:10: error: PUE0005: a UPurrWheelComponent* isn't a ACar*
+   18 | 	Other = FrontLeft;
+      | 	        ^
+      = note: a wheel is no Actor: Wheel->GetOwner() is the Actor it's on, and GetOwner<ACar>() that as one, or nullptr
+Car.cpp:19:14: error: PUE0005: a ACar* isn't a UPurrWheelComponent*
+   19 | 	FrontLeft = Other;
+      | 	            ^
+      = note: name the Actor's wheel, as Car->FrontLeft, or take its first: Car->FindComponentByClass<UPurrWheelComponent>()
+Car.cpp:20:10: error: PUE0005: a wheel is only a wheel in simulated code, so there's nothing to Cast
+   20 | 	Other = Cast<ACar>(FrontLeft);
+      | 	        ^
+      = note: the Actor it's on is Wheel->GetOwner(), and GetOwner<ACar>() that as one, or nullptr
+Car.cpp:21:14: error: PUE0005: a wheel is only a wheel in simulated code, so there's nothing to Cast
+   21 | 	FrontLeft = Cast<UPurrWheelComponent>(Other);
+      | 	            ^
+      = note: name the Actor's wheel, as Car->FrontLeft, or take its first: Car->FindComponentByClass<UPurrWheelComponent>()
+Car.cpp:23:65: error: PUE0005: the Actor to pass by goes here, a TArray of them, or nullptr: Match::LineTrace(Hit, Start, End, this)
+   23 | 	Match::LineTrace(Hit, FVector(0, 0, 100), FVector(0, 0, -100), FrontLeft);
+      | 	                                                               ^
+      = note: a wheel is no Actor: write Wheel->GetOwner(), the Actor it's on
+Car.cpp:24:28: error: PUE0002: a UFrontWheel is a UPurrWheelComponent in the match, which can't tell it from the others
+   24 | 	for (UFrontWheel* Wheel : Match::FindAll<UFrontWheel>()) Slip++;
+      | 	                          ^
+      = note: look for UPurrWheelComponent, or keep the ones meant in a UPROPERTY() TArray<UPurrWheelComponent*>
+Car.cpp:25:14: error: PUE0002: a UFrontWheel is a UPurrWheelComponent in the match, which can't tell it from the others
+   25 | 	FrontLeft = FindComponentByClass<UFrontWheel>();
+      | 	            ^
+      = note: look for UPurrWheelComponent, or keep the ones meant in a UPROPERTY() TArray<UPurrWheelComponent*>
+Car.cpp:27:2: error: PUE0002: a UFrontWheel is a UPurrWheelComponent in the match, which can't tell it from the others
+   27 | 	GetComponents(Fronts);
+      | 	^
+      = note: look for UPurrWheelComponent, or keep the ones meant in a UPROPERTY() TArray<UPurrWheelComponent*>
+Car.cpp:29:2: error: PUE0002: GetComponents gives simulated code an Actor's wheels, or its Physics Constraints: TArray<UPurrWheelComponent*> Wheels; GetComponents(Wheels);
+   29 | 	GetComponents(Cars);
+      | 	^
+      = note: a UPROPERTY names any other component, and FindComponentByClass finds it
+Car.cpp:30:25: error: PUE0002: simulated code can't call SetSteerAngle here
+   30 | 	FrontLeft->GetOwner()->SetSteerAngle(30);
+      | 	                       ^
+      = note: what Unreal alone has is reached from Tick, which runs every frame on this machine

@@ -1,0 +1,44 @@
+Enemy_Close (per entity): on one thread: it changes Enemy and reads other entities' through its World or a query
+Enemy_Infect (per entity): on one thread: it edits Enemy through its World, on any entity, and takes Enemy as a parameter: read it with 'world.Get<Enemy>(this)' in the statement that writes, or with 'world.GetPrevious<Enemy>(this)' anywhere, as the tick started
+Enemy_Warn (per entity): across threads
+Game_Count (once)
+Game_Pull (per entity): across threads
+Game_Rows (once)
+Glider_Land (per entity): across threads
+Glider_Rise (per entity): across threads
+Hangar_Lend (per entity): across threads
+Hangar_Refit (per entity): across threads
+Tower_Commands (per entity): across threads
+Tower_Entities (per entity): across threads
+Tower_Fire (per entity): across threads: what its entities change of Enemy through its World is changed after them, each entity's changes in their order
+Tower_FireIf (per entity): across threads: what its entities change of Enemy through its World is changed after them, each entity's changes in their order
+Tower_FireLight (per entity): on one thread: it edits Enemy through its World, on any entity, and that is most of what its entities do
+Tower_Objects (per entity): across threads
+Tower_Others (per entity): across threads
+Tower_OthersBefore (per entity): across threads
+Tower_OthersMove (per entity): on one thread: it edits Transform through its World, on entities with Enemy, and Transform is one of the engine's
+Tower_OthersWrite (per entity): on one thread: it edits Body through its World, on entities with Enemy, and that is most of what its entities do
+Tower_Parents (per entity): across threads
+Tower_Read (per entity): across threads
+Tower_ReadBefore (per entity): across threads
+Tower_ReadChain (per entity): across threads
+Tower_ReadLocal (per entity): across threads
+Tower_ReadOr (per entity): across threads
+Tower_Tests (per entity): across threads
+Tower_Turn (per entity): across threads: what its entities change of Enemy through its World is changed after them, each entity's changes in their order
+Tower_Values (per entity): across threads
+Tower_Write (per entity): on one thread: it edits Enemy through its World, on any entity, and that is most of what its entities do
+Tower_WriteCall (per entity): on one thread: it edits Enemy through its World, on any entity, and that is most of what its entities do
+Tower_WriteEach (per entity): on one thread: it edits Enemy through its World, on any entity, and that is most of what its entities do
+Tower_WriteFromBefore (per entity): on one thread: it edits Enemy through its World, on any entity, and that is most of what its entities do
+Tower_WriteFromBody (per entity): on one thread: it edits Enemy through its World, on any entity, and that is most of what its entities do
+Tower_WriteFromOther (per entity): on one thread: it edits Enemy through its World, on any entity, and that is most of what its entities do
+Tower_WriteGuarded (per entity): on one thread: it edits Enemy through its World, on any entity, and that is most of what its entities do
+Tower_WriteHelper (per entity): on one thread: it edits Enemy through its World, on any entity, and what it reads of Enemy reaches code that changes more than what it edits
+Tower_WriteIf (per entity): on one thread: it edits Enemy through its World, on any entity, and that is most of what its entities do
+Tower_WriteLoop (per entity): on one thread: it edits Enemy through its World, on any entity, and that is most of what its entities do
+Tower_WriteMaybe (per entity): on one thread: it edits Enemy through its World, on any entity, and that is most of what its entities do
+Tower_WriteOwnToo (per entity): across threads: what its entities change of Enemy through its World is changed after them, each entity's changes in their order
+Tower_WriteSeveral (per entity): on one thread: it edits Enemy through its World, on any entity, and that is most of what its entities do
+Tower_WriteTested (per entity): on one thread: it edits Enemy through its World, on any entity, and that is most of what its entities do
+Tower_WriteThrough (per entity): across threads: what its entities change of Enemy through its World is changed after them, each entity's changes in their order

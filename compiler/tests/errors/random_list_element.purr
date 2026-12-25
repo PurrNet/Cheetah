@@ -1,0 +1,7 @@
+// expect: an indexed Random is a copy, so 'NextInt' can't update its state in place
+singleton Deck { List<Random> dice; int top; }
+scene Main { }
+system Shuffle(mut Deck deck)
+{
+    deck.top = deck.dice[0].NextInt(6);
+}

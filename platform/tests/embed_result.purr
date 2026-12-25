@@ -1,0 +1,35 @@
+// A match that ends by itself, whose last tick says what it came to: platform/tests/embed_result.c reads it from the view
+// packets of the frames after it.
+settings { tickRate = 60; maxPlayers = 2; }
+
+struct Placement
+{
+    int place;
+    string name;
+}
+
+struct RaceResult
+{
+    int laps;
+    string track = "Harbour";
+    List<Placement> placed;
+}
+
+scene Main { }
+component Runner { int steps; }
+singleton Weather { int rain; }
+singleton Race { [MatchResult] RaceResult result; }
+
+event(EarlySpawned) Begin(with Main) { Spawn(Runner { }); }
+
+system Run(mut Runner runner, mut Race race, mut Weather weather)
+{
+    runner.steps++;
+    weather.rain++;
+    race.result.laps++;
+    if (race.result.laps != 30) return;
+    Scene.Finish();
+    race.result.laps++; // The tick goes on, and what it leaves is what counts
+    race.result.track = "The last tick's, longer than text that is kept in place";
+    race.result.placed = [Placement { place = 1, name = "Ann" }, Placement { place = 2, name = "Bo" }];
+}

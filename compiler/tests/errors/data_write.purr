@@ -1,0 +1,7 @@
+// expect: 'maxStack' is a field of a data row, so it can't change
+// expect: copy it into a 'mut var', or keep what changes in a component or a singleton
+data Item { int maxStack = 99; }
+data Item Sword { maxStack = 1 }
+component Slot { Item item; }
+scene Main { }
+system Grow(Slot slot) { slot.item.maxStack = 3; }

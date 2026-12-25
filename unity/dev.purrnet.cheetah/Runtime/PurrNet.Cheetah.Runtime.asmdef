@@ -1,0 +1,48 @@
+{
+    "name": "PurrNet.Cheetah.Runtime",
+    "rootNamespace": "PurrNet.Cheetah.Unity",
+    "references": [
+        "Unity.InputSystem",
+        "PurrNet.Runtime"
+    ],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": true,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": true,
+    "defineConstraints": [],
+    "versionDefines": [
+        {
+            "name": "com.unity.inputsystem",
+            "expression": "1.0.0",
+            "define": "PURR_INPUT_SYSTEM"
+        },
+        {
+            "name": "com.unity.modules.physics",
+            "expression": "1.0.0",
+            "define": "PURR_UNITY_PHYSICS"
+        },
+        {
+            "name": "com.unity.modules.physics2d",
+            "expression": "1.0.0",
+            "define": "PURR_UNITY_PHYSICS2D"
+        },
+        {
+            "name": "com.unity.modules.terrainphysics",
+            "expression": "1.0.0",
+            "define": "PURR_UNITY_TERRAIN_PHYSICS"
+        },
+        {
+            "name": "dev.purrnet.purrnet",
+            "expression": "1.26.0",
+            "define": "PURR_PURRNET"
+        },
+        {
+            "name": "dev.purrnet.purrnet",
+            "expression": "",
+            "define": "PURR_HAS_PLAYER_ID"
+        }
+    ],
+    "noEngineReferences": false
+}

@@ -1,0 +1,10 @@
+{ "version": 1, "assembly": "Walker",
+  "identities": [
+    { "name": "Walker", "class": "Walker", "file": "Assets/Walker.cs", "line": 4, "transform": true,
+      "fields": [
+        { "name": "speed", "key": "speed", "kind": "state", "serialized": true, "shape": 0 }
+      ],
+      "requires": [],
+      "methods": [{ "purr": "Walker_Walk", "method": "Walk", "kind": "simulate", "line": 9 }, { "purr": "Walker_Drift", "method": "Drift", "kind": "simulate", "line": 16 }],
+      "commands": [] }
+  ] }

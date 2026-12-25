@@ -1,0 +1,46 @@
+settings
+{
+    title = "PlayerCamera";
+    tickRate = 60;
+}
+
+scene Main { }
+
+component Watcher
+{
+    PlayerID Watching;
+    float3 Eye;
+    float3 Forward;
+    float HalfHeight;
+    float Reach;
+    float Start;
+    float Lens;
+    float Tall;
+}
+
+event(PlayerJoined joined) Watcher_Arrive()
+{
+    Spawn(Watcher { Watching = joined.player }, Owner { player = joined.player });
+}
+
+[Tick]
+system Watcher_Look(mut Watcher watcher, GodotInput playerInput, with Owner)
+{
+    PurrPlayerCamera cam = PurrPlayerCamera.Of(watcher.Watching);
+    watcher.Eye = cam.position;
+    watcher.Forward = Math.Rotate(PurrCameraLookingBack(cam.rotation), float3(0, 0, -1));
+    watcher.HalfHeight = cam.orthographic ? (cam.orthographicSize * 2.0) * 0.5 : cam.farClipPlane * Math.Tan((cam.fieldOfView * 0.017453292) * 0.5);
+    watcher.Reach = PurrCameraFar(playerInput.purrCamera);
+    watcher.Start = PurrCameraNear(playerInput.purrCamera);
+    watcher.Lens = PurrCameraFieldOfView(playerInput.purrCamera);
+    watcher.Tall = (PurrCameraSize(playerInput.purrCamera) * 2.0);
+}
+
+// The player's input, made for what the code asks of the camera and the screen: each where it is, so a guess keeps it.
+input GodotInput
+{
+
+    Sample()
+    {
+    }
+}

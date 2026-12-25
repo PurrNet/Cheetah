@@ -1,0 +1,15 @@
+// expect: 'Gun.Muzzle' has no 'Gunner' in prefab 'Turret', so it can't be an Entity<Gunner>
+// expect: give that entity a 'Gunner', or declare the field as 'Entity'
+scene Main { }
+component Gunner { int n; }
+component Label { int value; }
+component Parts { Entity<Gunner> gun; Entity<Gunner> wrong; }
+prefab Turret
+{
+    Parts { gun = Gun, wrong = Gun.Muzzle };
+    entity Gun
+    {
+        Gunner { n = 2 };
+        entity Muzzle { Label { value = 3 }; }
+    }
+}

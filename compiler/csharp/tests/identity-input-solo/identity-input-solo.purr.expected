@@ -1,0 +1,49 @@
+settings
+{
+    title = "Solo";
+    tickRate = 30;
+    maxPlayers = 1;
+}
+
+scene Main { }
+
+singleton Paused
+{
+    bool on;
+    int skips;
+    int starts;
+}
+
+component Solo
+{
+    int jumps;
+    List<int> scores = [];
+}
+
+[Tick]
+system Solo_OnTick(mut Solo solo, Devices devices)
+{
+    if (devices.keyboard.space.down) solo.jumps++;
+    solo.scores.Sort(a, b)
+    {
+        return (devices.keyboard.r.pressed ? (b < a ? -1 : b > a ? 1 : 0) : (a < b ? -1 : a > b ? 1 : 0)) < 0;
+    }
+}
+
+event(EarlySpawned) Game_Setup(with Main)
+{
+    Spawn(Solo);
+}
+
+[Tick]
+system Game_Toggle(mut Paused paused, Devices pad)
+{
+    if (pad.keyboard.escape.down) paused.on = !paused.on;
+    if (pad.gamepad.start.down) paused.starts++;
+}
+
+[Tick]
+system Game_Skip(mut Paused paused, Devices devices)
+{
+    if (devices.keyboard.tab.down) paused.skips++;
+}

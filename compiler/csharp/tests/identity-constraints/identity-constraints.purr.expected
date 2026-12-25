@@ -1,0 +1,100 @@
+settings
+{
+    title = "Unity's Rigidbody constraints, run";
+    tickRate = 50;
+    maxPlayers = 1;
+}
+
+component Freezer
+{
+    int ticks;
+    int constraints;
+    int bits;
+    bool frozen;
+    bool xLocked;
+    float3 place;
+    float3 moving;
+}
+
+[Tick]
+[FixedStep]
+system Freezer_FixedUpdate(mut Freezer freezer, mut Box3D.Body rb, mut Box3D.BodySettings bodySettings)
+{
+    freezer.ticks += 1;
+    freezer.constraints = UnityConstraints(bodySettings);
+    freezer.frozen = (bodySettings.lockRotationX && bodySettings.lockRotationY && bodySettings.lockRotationZ);
+    freezer.xLocked = (UnityConstraints(bodySettings) & 2) != 0;
+    if (freezer.ticks == 1)
+    {
+        UnityConstrain(bodySettings, 4 | 112);
+        rb.velocity += UnityPushed(rb.type, float3(1, 2, 0));
+        rb.angularVelocity += UnityPushed(rb.type, float3(0, 1, 0) * 5);
+    }
+    else if (freezer.ticks == 10)
+    {
+        UnityFreezeRotation(bodySettings, false);
+        UnityConstrain(bodySettings, UnityConstraints(bodySettings) | (2));
+    }
+    else if (freezer.ticks == 11) UnityConstrain(bodySettings, UnityConstraints(bodySettings) & (~4));
+    else if (freezer.ticks >= 20) UnityConstrain(bodySettings, freezer.bits);
+}
+
+[After(Box3D.PhysicsStages.Step)]
+[Tick]
+system Freezer_Watch(mut Freezer freezer, Box3D.Body rb)
+{
+    freezer.place = rb.position;
+    freezer.moving = rb.velocity;
+}
+
+scene Main { }
+
+event(EarlySpawned) Rules_Setup(with Main)
+{
+    Spawn(Freezer, Box3D.Body { position = float3(0, 5, 0) }, Box3D.Box, Box3D.BodySettings);
+}
+
+// Unity's Rigidbody.constraints, set: the body's locks of the world's axes, Freeze Position X (2), Y (4) and Z (8),
+// and Freeze Rotation X (16), Y (32) and Z (64), as the build bakes the Inspector's. Any other bit is none of them.
+void UnityConstrain(mut Box3D.BodySettings settings, int constraints)
+{
+    settings.lockPositionX = (constraints & 2) != 0;
+    settings.lockPositionY = (constraints & 4) != 0;
+    settings.lockPositionZ = (constraints & 8) != 0;
+    settings.lockRotationX = (constraints & 16) != 0;
+    settings.lockRotationY = (constraints & 32) != 0;
+    settings.lockRotationZ = (constraints & 64) != 0;
+}
+
+// ...and the body's locks as Unity's Rigidbody.constraints.
+int UnityConstraints(Box3D.BodySettings settings)
+{
+    mut int constraints = 0;
+    if (settings.lockPositionX) constraints |= 2;
+    if (settings.lockPositionY) constraints |= 4;
+    if (settings.lockPositionZ) constraints |= 8;
+    if (settings.lockRotationX) constraints |= 16;
+    if (settings.lockRotationY) constraints |= 32;
+    if (settings.lockRotationZ) constraints |= 64;
+    return constraints;
+}
+
+// Unity's Rigidbody.freezeRotation, set: Freeze Rotation on each axis, or off on each, the position's locks as
+// they were.
+void UnityFreezeRotation(mut Box3D.BodySettings settings, bool frozen)
+{
+    settings.lockRotationX = frozen;
+    settings.lockRotationY = frozen;
+    settings.lockRotationZ = frozen;
+}
+
+// What a push that no mass divides (Unity's ForceMode.Acceleration and VelocityChange) changes of a body's
+// velocity: nothing of a kinematic or a static one's, as Unity's.
+float3 UnityPushed(Box3D.BodyType type, float3 change)
+{
+    if (type == Box3D.BodyType.Dynamic)
+    {
+        return change;
+    }
+    return float3(0, 0, 0);
+}

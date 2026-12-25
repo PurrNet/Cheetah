@@ -1,0 +1,3 @@
+// expect: a field can't have both [Snap] and [Position]
+component Body { [Position, Snap] float2 position; }
+scene Main {}

@@ -1,0 +1,4 @@
+// expect: Scene has no 'Open'. It has Load, Switch, Unload, IsPrepared, Finish, JoinAgain, Keep and Of
+scene Arena { }
+scene Main { }
+event(EarlySpawned) Setup(with Main) { Scene.Open(Arena); }

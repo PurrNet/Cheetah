@@ -1,0 +1,3 @@
+Bell_Ring (per entity): on one thread: it edits Lamp through its World, on any entity, and that is most of what its entities do
+Sleeper_OnTick (per entity): across threads
+Switcher_Flip (per entity): across threads

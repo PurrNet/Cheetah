@@ -1,0 +1,2 @@
+// expect: a scene can only have one prepare block
+scene Main { prepare() {} prepare() {} }

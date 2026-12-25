@@ -1,0 +1,61 @@
+{ "version": 1, "assembly": "Game",
+  "identities": [
+    { "name": "Auto2D", "class": "Auto2D", "file": "Auto2D.cs", "line": 7, "transform": false,
+      "fields": [
+        { "name": "ticks", "key": "ticks", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "firstMass", "key": "firstMass", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "laterMass", "key": "laterMass", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "laterInertia", "key": "laterInertia", "kind": "state", "serialized": true, "shape": 1 }
+      ],
+      "requires": ["Box2D.Body", "Box2D.Weight"],
+      "methods": [{ "purr": "Auto2D_FixedUpdate", "method": "FixedUpdate", "kind": "simulate", "line": 13 }],
+      "commands": [] },
+    { "name": "Heavy2D", "class": "Heavy2D", "file": "Heavy2D.cs", "line": 18, "transform": false,
+      "fields": [
+        { "name": "ticks", "key": "ticks", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "firstMass", "key": "firstMass", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "firstInertia", "key": "firstInertia", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "secondMass", "key": "secondMass", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "secondInertia", "key": "secondInertia", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "heavierInertia", "key": "heavierInertia", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "spin", "key": "spin", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "velocity", "key": "velocity", "kind": "state", "serialized": true, "shape": 2 },
+        { "name": "nanMass", "key": "nanMass", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "infiniteInertia", "key": "infiniteInertia", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "negativeMass", "key": "negativeMass", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "hugeMass", "key": "hugeMass", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "zeroInertia", "key": "zeroInertia", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "halvedMass", "key": "halvedMass", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "doubledInertia", "key": "doubledInertia", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "lockedInertia", "key": "lockedInertia", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "kinematicMass", "key": "kinematicMass", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "kinematicInertia", "key": "kinematicInertia", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "zero", "key": "zero", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "rb", "key": "rb", "kind": "unity", "serialized": false, "own": true }
+      ],
+      "requires": ["Box2D.Body", "Box2D.Weight"],
+      "methods": [{ "purr": "Heavy2D_OnSpawned", "method": "OnSpawned", "kind": "on", "line": 30 }, { "purr": "Heavy2D_FixedUpdate", "method": "FixedUpdate", "kind": "simulate", "line": 36 }],
+      "commands": [] },
+    { "name": "Weigher2D", "class": "Weigher2D", "file": "Weigher2D.cs", "line": 8, "transform": false,
+      "fields": [
+        { "name": "ticks", "key": "ticks", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "otherMass", "key": "otherMass", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "otherInertia", "key": "otherInertia", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "setMass", "key": "setMass", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "setInertia", "key": "setInertia", "kind": "state", "serialized": true, "shape": 1 }
+      ],
+      "requires": [],
+      "methods": [{ "purr": "Weigher2D_FixedUpdate", "method": "FixedUpdate", "kind": "simulate", "line": 14 }, { "purr": "Weigher2D_Later", "method": "Later", "kind": "simulate", "line": 31 }],
+      "commands": [] }
+  ],
+  "shapes": [
+    { "form": "number", "type": "int" },
+    { "form": "number", "type": "float" },
+    { "form": "float2", "type": "float2", "cs": "UnityEngine.Vector2" }
+  ],
+  "enums": [],
+  "asksBodies2D": true,
+  "weighsEveryBody2D": true,
+  "classes": [
+    { "name": "Rules", "class": "Rules", "file": "Rules.cs", "line": 20, "methods": [{ "purr": "Rules_Setup", "method": "Setup", "kind": "on", "line": 25 }], "commands": [] }
+  ] }

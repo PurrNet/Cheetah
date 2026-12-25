@@ -1,0 +1,22 @@
+// Two functions of tasks and two systems, each two of one name of the developer's (GDScript's, bound twice)
+scene Main { }
+component Burner { float left; }
+async void Burner_burn_1(mut Burner burner, World world, Entity me)
+{
+    await Wait.Ticks(1);
+    burner.left -= 1;
+}
+async void Burner_burn_2(mut Burner burner, World world, Entity me)
+{
+    await Wait.Ticks(1);
+    burner.left -= 2;
+}
+system Burner_step(mut Burner burner, World world)
+{
+    if (burner.left > 2) Burner_burn_1(burner, world, this);
+    else if (burner.left > 0) Burner_burn_2(burner, world, this);
+}
+system Burner_step_1(mut Burner burner)
+{
+    burner.left += 0.5;
+}

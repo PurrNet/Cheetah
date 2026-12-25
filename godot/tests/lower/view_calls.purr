@@ -1,0 +1,59 @@
+// Generated from the project's simulated GDScript by Purr's Godot addon. Do not edit: edit the scripts.
+settings { title = "Test"; tickRate = 60; maxPlayers = 16; }
+scene Main { }
+component GodotSource { int node; } // Which node of the main scene an entity stands for
+component GodotScene { int scene; } // Which scene an entity code instantiated stands for
+
+// The scripts' signals: a signal emitted on a node is an event the match sends to its entity, an events autoload's
+// to the whole match
+namespace Godot.Signals
+{
+    event struck { int amount; }
+}
+
+component Knight
+{
+    int hp = 10;
+    Entity rival;
+}
+
+event(Godot.Signals.struck purrEvent) Knight__hurt(mut Knight knight, World world)
+{
+    int e = purrEvent.amount;
+    knight.hp -= e;
+    Send(Godot.Views.Knight__play_hit { self = this, line = 0, a0 = purrEvent.amount, a1 = 1.0, a2 = "light" });
+    Send(Godot.Views.Knight__play_hit { self = this, line = 0, a0 = purrEvent.amount, a1 = 2.0, a2 = "heavy" });
+    if (world.Exists(knight.rival))
+    {
+        Send(Godot.Views.Knight__cheer { self = knight.rival, line = 1, a0 = 0.5, a1 = float3(1, 2, 3) });
+    }
+    Send(Godot.Views.Knight__flash { self = default, line = 2, a0 = knight.hp, a1 = false });
+    Send(Godot.Views.Knight__flash { self = default, line = 2, a0 = knight.hp, a1 = true });
+    if (knight.hp <= 0)
+    {
+        Send(Godot.Views.Knight__play_death { self = this, line = 3 });
+    }
+}
+
+event(EarlySpawned) FillMain(with Main)
+{
+}
+
+// View lambdas sent from simulated code to this machine (Simulated.view / Simulated.view_verified)
+namespace Godot.Views
+{
+    [Shown] event Knight__play_hit { Entity self; int line; int a0; float a1; string a2; }
+    [Shown] event Knight__cheer { Entity self; int line; float a0; float3 a1; }
+    [Shown] event Knight__flash { Entity self; int line; int a0; bool a1; }
+    [Shown] event Knight__play_death { Entity self; int line; }
+}
+
+// What this machine's code hears of Purr's own events (the runner's signals)
+[Embed] local event(PlayerJoined heard) PurrEmbed_PlayerJoined() { }
+[Embed] local event(verified PlayerJoined heard) PurrEmbed_PlayerJoined_Verified() { }
+[Embed] local event(PlayerLeft heard) PurrEmbed_PlayerLeft() { }
+[Embed] local event(verified PlayerLeft heard) PurrEmbed_PlayerLeft_Verified() { }
+[Embed] local event(verified Spawned heard) PurrEmbed_Spawned_Verified() { }
+[Embed] local event(verified Destroyed heard) PurrEmbed_Destroyed_Verified() { }
+[Embed] local event(verified Shown heard) PurrEmbed_Shown_Verified() { }
+[Embed] local event(verified Hidden heard) PurrEmbed_Hidden_Verified() { }

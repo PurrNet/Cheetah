@@ -1,0 +1,230 @@
+// Written by @purrnet/vite from the game's simulated TypeScript. Don't edit it: it's written again
+// each time the TypeScript changes, and purr's errors in it are said at the TypeScript's lines.
+using Box3D;
+settings
+{
+    title = "parts";
+}
+
+scene Main { }
+
+component Cargo
+{
+    float weight;
+    Entity<Cargo> next;
+}
+
+component Truck
+{
+    float speed;
+    Entity<Cargo> cargo;
+    List<Entity<Cargo>> all;
+}
+
+component Racer
+{
+}
+
+component Champion
+{
+}
+
+component Yard
+{
+    float slip;
+}
+
+component Lorry { }
+
+/// The roof of an entity: a BoxCollider that is a part of it, on an entity of its own
+component PurrBox_roof { Entity<Box> of; }
+
+/// The frontLeft of an entity: a WheelCollider that is a part of it, on an entity of its own
+component PurrWheel_frontLeft { Entity<Box3D.Wheel> of; }
+
+void Cargo_load(mut Cargo purrSelf, float by)
+{
+    purrSelf.weight += by;
+}
+
+[Tick]
+system Truck_pack(mut Truck purrSelf, mut Cargo cargo, mut World purrWorld)
+{
+    purrSelf.cargo = Entity<Cargo>(this);
+    if (purrSelf.all.count == 0)
+    {
+        purrSelf.all.Add(Entity<Cargo>(this));
+    }
+    if (cargo.next == Entity<Cargo>(this))
+    {
+        cargo.next = default;
+    }
+    Entity<Cargo> same = Entity<Cargo>(this);
+    purrWorld.Edit<Cargo>(same, purrEdit2)
+    {
+        purrEdit2.weight = 1.0;
+    }
+    purrWorld.Edit<Cargo>(Entity<Cargo>(this), purrEdit3)
+    {
+        Cargo_load(purrEdit3, 2.0);
+    }
+    Truck_empty(purrWorld, Entity<Cargo>(this));
+}
+
+void Truck_empty(mut World purrWorld, Entity<Cargo> cargo)
+{
+    purrWorld.Edit<Cargo>(cargo, purrEdit1)
+    {
+        purrEdit1.weight = 0.0;
+    }
+}
+
+float Truck_fast(Body body)
+{
+    return Math.Length(body.velocity) + 1.0;
+}
+
+[Tick]
+system Champion_drive(with Champion, mut Body body, mut Cargo cargo, Box box, PurrBox_roof roof, PurrWheel_frontLeft frontLeft, mut World purrWorld)
+{
+    Racer_drive_base(purrWorld, body, cargo, box, roof.of, frontLeft.of);
+}
+
+event(EarlySpawned) Champion_begin(with Main)
+{
+    purrAttachParts_Lorry(Spawn(Lorry, Champion, Racer, Truck, Cargo, Body { position = float3(0, 0, 0), mass = 3000.0 }, Box { size = float3(2.0, 1.0, 5.0) }, PurrBox_roof { of = purrPart_Box(Box { size = float3(1.0, 2.0, 1.0), offset = float3(0.0, 1.0, 1.0), friction = 0.9 }, out var purrPart1) }, Sphere { radius = 0.2 }, PurrWheel_frontLeft { of = purrPart_Wheel(Box3D.Wheel { center = float3(1.0, 0.0, 2.0), radius = 0.5, motorTorque = 5.0, category = 1 }, out var purrPart2) }), purrPart1, purrPart2);
+}
+
+[Tick]
+system Yard_inspect(query (with Lorry) purrAllLorry, mut World purrWorld)
+{
+    foreach (var purrRow1 in purrAllLorry)
+    {
+        float purrValue2 = purrWorld.Get<Box>(purrRow1.entity).friction * 2.0;
+        purrWorld.Edit<Box>(purrWorld.Get<PurrBox_roof>(purrRow1.entity).of, purrEdit2)
+        {
+            purrEdit2.friction = purrValue2;
+        }
+        List<Entity<Box3D.Wheel>> wheels = [purrWorld.Get<PurrWheel_frontLeft>(purrRow1.entity).of];
+        Send(PurrShown_Yard_0 { self = default, line = 0, a0 = purrWorld.Get<Box>(purrWorld.Get<PurrBox_roof>(purrRow1.entity).of).friction, a1 = purrWorld.Get<Body>(purrRow1.entity).velocity.x, a2 = (purrWorld.Get<Box3D.Wheel>(purrWorld.Get<PurrWheel_frontLeft>(purrRow1.entity).of).spin * 9.549296), a3 = purrWorld.Get<Box3D.Wheel>(wheels[0]).grounded, a4 = purrWorld.Get<Body>(purrRow1.entity).position.y });
+    }
+}
+
+[Tick]
+system Yard_report(with Truck, Body body, PurrWheel_frontLeft frontLeft, Physics purrPhysics, World purrWorld)
+{
+    Box3D.WheelGround hit = purrGroundHit3D(purrPhysics, purrWorld.Get<Box3D.Wheel>(frontLeft.of));
+    Send(PurrShown_Yard_1 { self = default, line = 1, a0 = purrWorld.Get<Box3D.Wheel>(frontLeft.of).sidewaysFriction.stiffness, a1 = body.velocity, a2 = body.velocity.y, a3 = Entity<Truck>(this) });
+    if (hit.entity != default)
+    {
+        Send(PurrShown_Yard_2 { self = default, line = 2, a0 = hit.point, a1 = hit.sidewaysSlip, a2 = hit.entity });
+    }
+}
+
+command() Yard_polish(PurrBox_roof roof, mut World purrWorld, PlayerID _sender)
+{
+    purrWorld.Edit<Box>(roof.of, purrEdit1)
+    {
+        purrEdit1.friction = 0.0;
+    }
+}
+
+event(Spawned) Yard_made(PurrWheel_frontLeft frontLeft, PurrBox_roof roof, mut World purrWorld)
+{
+    purrWorld.Edit<Box3D.Wheel>(frontLeft.of, purrEdit1)
+    {
+        Box3D.ConfigureWheels(purrEdit1, 5.0, 8, 4);
+    }
+    purrWorld.Edit<Box>(roof.of, purrEdit2)
+    {
+        purrEdit2.bounce = 0.5;
+    }
+}
+
+/// Racer.drive as a function, for super.drive() in an override
+void Racer_drive_base(mut World purrWorld, mut Body body, mut Cargo cargo, Box box, Entity<Box> roof, Entity<Box3D.Wheel> frontLeft)
+{
+    Truck_drive_base(purrWorld, body, cargo, box, roof, frontLeft);
+    purrWorld.Edit<Box3D.Wheel>(frontLeft, purrEdit1)
+    {
+        purrEdit1.motorTorque *= 2.0;
+    }
+}
+
+/// Truck.drive as a function, for super.drive() in an override
+void Truck_drive_base(mut World purrWorld, mut Body body, mut Cargo cargo, Box box, Entity<Box> roof, Entity<Box3D.Wheel> frontLeft)
+{
+    body.velocity = float3(Truck_fast(body), 0.0, 0.0);
+    cargo.weight += box.friction;
+    purrWorld.Edit<Box>(roof, purrEdit1)
+    {
+        purrEdit1.friction = 0.2;
+    }
+    purrWorld.Edit<Box3D.Wheel>(frontLeft, purrEdit2)
+    {
+        purrEdit2.motorTorque = 100.0;
+    }
+}
+
+/// Yard's View(() => ...) in inspect: sent at its line, heard by the page
+[Shown]
+event PurrShown_Yard_0
+{
+    Entity self;
+    int line;
+    float a0;
+    float a1;
+    float a2;
+    bool a3;
+    float a4;
+}
+
+/// Yard's View(() => ...) in report: sent at its line, heard by the page
+[Shown]
+event PurrShown_Yard_1
+{
+    Entity self;
+    int line;
+    float a0;
+    float3 a1;
+    float a2;
+    Entity<Truck> a3;
+}
+
+/// Yard's View(() => ...) in report: sent at its line, heard by the page
+[Shown]
+event PurrShown_Yard_2
+{
+    Entity self;
+    int line;
+    float3 a0;
+    float a1;
+    Entity a2;
+}
+
+Entity<Lorry> purrAttachParts_Lorry(Entity<Lorry> owner, Entity<Box> roof, Entity<Box3D.Wheel> frontLeft)
+{
+    roof.Add(Part { of = owner });
+    Spawn(Part { of = owner }, Box { size = float3(2.0, 0.2, 0.2), offset = float3(0.0, 0.0, 2.6) });
+    frontLeft.Add(Part { of = owner });
+    return owner;
+}
+
+// What a wheel stands on, as the last step left it: no entity in the air
+Box3D.WheelGround purrGroundHit3D(Physics physics, Box3D.Wheel wheel)
+{
+    physics.GroundOf(wheel, out var ground);
+    return ground;
+}
+
+Entity<Box> purrPart_Box(Box shape, out Entity<Box> part)
+{
+    part = Spawn(Part, shape);
+    return part;
+}
+
+Entity<Box3D.Wheel> purrPart_Wheel(Box3D.Wheel shape, out Entity<Box3D.Wheel> part)
+{
+    part = Spawn(Part, shape);
+    return part;
+}

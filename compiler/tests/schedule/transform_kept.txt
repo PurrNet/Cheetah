@@ -1,0 +1,144 @@
+transform_kept: 19 systems each tick, 3 stages deep; 19 can run alongside others.
+A system starts once everything it runs after is done.
+
+stage 1  Move  (per entity)
+         reads Mover, Time
+         writes Transform
+         alongside Hurt, CountLoose, ReadIt, AskIt, TryIt, EchoIt, MarkIt, HookIt, Tow, Carry, Loosen, Sprout, Shed, Look
+stage 1  Hurt  (per entity)
+         writes Health
+         alongside Move, CountLoose, ReadIt, AskIt, TryIt, EchoIt, MarkIt, HookIt, Tow, Carry, Loosen, Sprout, Shed, Look
+stage 1  CountLoose  (per entity)
+         writes Loose
+         alongside Move, Hurt, Aim, Herd, ReadIt, AskIt, TryIt, PutIt, EditIt, EchoIt, MarkIt, HookIt, Tow, Carry, Loosen, Sprout, Shed, Look
+stage 1  ReadIt  (per entity)
+         writes Read
+         reads Transform of entities with Read, through World
+         alongside Move, Hurt, CountLoose, Aim, Herd, AskIt, TryIt, PutIt, EditIt, EchoIt, MarkIt, HookIt, Tow, Carry, Loosen, Sprout, Shed, Look
+stage 1  AskIt  (per entity)
+         writes Asked
+         reads Transform of entities with Asked, through World
+         alongside Move, Hurt, CountLoose, Aim, Herd, ReadIt, TryIt, PutIt, EditIt, EchoIt, MarkIt, HookIt, Tow, Carry, Loosen, Sprout, Shed, Look
+stage 1  TryIt  (per entity)
+         writes Tried
+         reads Transform of entities with Tried, through World
+         alongside Move, Hurt, CountLoose, Aim, Herd, ReadIt, AskIt, PutIt, EditIt, EchoIt, MarkIt, HookIt, Tow, Carry, Loosen, Sprout, Shed, Look
+stage 1  EchoIt  (per entity)
+         writes Before
+         reads any entity's Transform as the tick started: no wait over it
+         alongside Move, Hurt, CountLoose, Aim, Herd, ReadIt, AskIt, TryIt, PutIt, EditIt, MarkIt, HookIt, Tow, Carry, Loosen, Sprout, Shed, Look
+stage 1  MarkIt  (per entity)
+         writes Matrix
+         reads Transform of entities with Matrix and the entities above them, through World
+         alongside Move, Hurt, CountLoose, Aim, Herd, ReadIt, AskIt, TryIt, PutIt, EditIt, EchoIt, HookIt, Tow, Carry, Loosen, Sprout, Shed, Look
+stage 1  HookIt  (per entity)
+         writes Above
+         alongside Move, Hurt, CountLoose, Aim, Herd, ReadIt, AskIt, TryIt, PutIt, EditIt, EchoIt, MarkIt, Tow, Carry, Loosen, Sprout, Shed, Look
+stage 1  Tow  (per entity)
+         alongside Move, Hurt, CountLoose, Aim, Herd, ReadIt, AskIt, TryIt, PutIt, EditIt, EchoIt, MarkIt, HookIt, Carry, Loosen, Sprout, Shed, Look
+stage 1  Carry  (per entity)
+         alongside Move, Hurt, CountLoose, Aim, Herd, ReadIt, AskIt, TryIt, PutIt, EditIt, EchoIt, MarkIt, HookIt, Tow, Loosen, Sprout, Shed, Look
+stage 1  Loosen  (per entity)
+         alongside Move, Hurt, CountLoose, Aim, Herd, ReadIt, AskIt, TryIt, PutIt, EditIt, EchoIt, MarkIt, HookIt, Tow, Carry, Sprout, Shed, Look
+stage 1  Sprout  (per entity)
+         alongside Move, Hurt, CountLoose, Aim, Herd, ReadIt, AskIt, TryIt, PutIt, EditIt, EchoIt, MarkIt, HookIt, Tow, Carry, Loosen, Shed, Look
+stage 1  Shed  (per entity)
+         alongside Move, Hurt, CountLoose, Aim, Herd, ReadIt, AskIt, TryIt, PutIt, EditIt, EchoIt, MarkIt, HookIt, Tow, Carry, Loosen, Sprout, Look
+stage 1  Look  (per entity)
+         writes Leaf
+         reads Transform of entities with Leaf and the entities above them, through World
+         alongside Move, Hurt, CountLoose, Aim, Herd, ReadIt, AskIt, TryIt, PutIt, EditIt, EchoIt, MarkIt, HookIt, Tow, Carry, Loosen, Sprout, Shed
+
+stage 2  Aim  (per entity)
+         writes Health
+         reads any entity's Transform, through queries
+         after Move: it writes Transform.localPosition, which this reads
+         after Hurt: both write Health
+         alongside CountLoose, ReadIt, AskIt, TryIt, EchoIt, MarkIt, HookIt, Tow, Carry, Loosen, Sprout, Shed, Look
+
+stage 3  Herd  (per entity)
+         writes Health
+         after Hurt: both write Health (and through Aim)
+         after Aim: both write Health
+         alongside CountLoose, ReadIt, AskIt, TryIt, PutIt, EditIt, EchoIt, MarkIt, HookIt, Tow, Carry, Loosen, Sprout, Shed, Look
+stage 3  PutIt  (per entity)
+         writes Transform of entities with Put, through World
+         on one thread: it sets Transform through its World, on entities with Put, and Transform is one of the engine's (transform_kept.purr:186)
+         after Aim: it reads Transform.localPosition of a (Put, Transform), which this writes
+         alongside CountLoose, Herd, ReadIt, AskIt, TryIt, EditIt, EchoIt, MarkIt, HookIt, Tow, Carry, Loosen, Sprout, Shed, Look
+stage 3  EditIt  (per entity)
+         writes Transform of entities with Edited, through World
+         on one thread: it edits Transform through its World, on entities with Edited, and Transform is one of the engine's (transform_kept.purr:191)
+         after Aim: it reads Transform.localPosition of a (Edited, Transform), which this writes
+         alongside CountLoose, Herd, ReadIt, AskIt, TryIt, PutIt, EchoIt, MarkIt, HookIt, Tow, Carry, Loosen, Sprout, Shed, Look
+
+Views, every frame in this order (they only read, so nothing waits):
+         Trust
+         Light
+         Rise
+         Settle
+
+Event handlers, at the end of the tick, as their events are sent:
+         EarlySpawned: Setup
+
+Transforms that prefabs offer (a Unity GameObject's own, which no PurrEntity lists): 30 of 64 kept. An entity keeps one that code can reach, and has none otherwise.
+         Spawn(Walker) (transform_kept.purr:107): 1 of 2 kept
+           Walker: system Move takes Transform
+         Spawn(Shelf) (transform_kept.purr:108): 1 of 2 kept
+           Shelf: system CountLoose leaves out entities that have a Transform
+         Spawn(Ghost) (transform_kept.purr:109): 1 of 2 kept
+           Ghost: view Trust takes Transform
+         Spawn(Target) (transform_kept.purr:110): 1 of 2 kept
+           Target: a query of system Aim takes Transform (transform_kept.purr:159)
+         Spawn(Drifter) (transform_kept.purr:111): 1 of 2 kept
+           Drifter: a query of system Herd leaves out entities that have a Transform (transform_kept.purr:164)
+         Spawn(Sign) (transform_kept.purr:112): 1 of 2 kept
+           Sign: world.Get<Transform> reaches it (transform_kept.purr:171)
+         Spawn(Door) (transform_kept.purr:113): 1 of 2 kept
+           Door: world.Has<Transform> reaches it (transform_kept.purr:176)
+         Spawn(Lamp) (transform_kept.purr:114): 1 of 2 kept
+           Lamp: world.TryGet<Transform> reaches it (transform_kept.purr:181)
+         Spawn(Lift) (transform_kept.purr:115): 1 of 2 kept
+           Lift: world.Set<Transform> reaches it (transform_kept.purr:186)
+         Spawn(Dial) (transform_kept.purr:116): 1 of 2 kept
+           Dial: world.Edit<Transform> reaches it (transform_kept.purr:191)
+         Spawn(Echo) (transform_kept.purr:117): 1 of 2 kept
+           Echo: a World call of Transform as the tick started reaches it (transform_kept.purr:196)
+         Spawn(Mark) (transform_kept.purr:118): 1 of 2 kept
+           Mark: world.LocalToWorld reaches it (transform_kept.purr:201)
+         Spawn(Hook) (transform_kept.purr:119): 1 of 2 kept
+           Hook: world.ParentToWorld reaches it (transform_kept.purr:206)
+         Spawn(Barge) (transform_kept.purr:120): 1 of 2 kept
+           Barge: SetParent reaches it (transform_kept.purr:212)
+         Spawn(Ferry) (transform_kept.purr:121): 1 of 2 kept
+           Ferry: SetParent reaches it (transform_kept.purr:218)
+         Spawn(Raft) (transform_kept.purr:122): 1 of 2 kept
+           Raft: SetParent reaches it (transform_kept.purr:223)
+         Spawn(Seed) (transform_kept.purr:123): 1 of 2 kept
+           Seed: Add(Transform) reaches it (transform_kept.purr:228)
+         Spawn(Husk) (transform_kept.purr:124): 1 of 2 kept
+           Husk: Remove(Transform) reaches it (transform_kept.purr:233)
+         Spawn(Dock) (transform_kept.purr:125): 1 of 2 kept
+           Dock: SetParent reaches it (transform_kept.purr:127)
+         Spawn(Buoy) (transform_kept.purr:126): 1 of 2 kept
+           Buoy: SetParent reaches it (transform_kept.purr:127)
+         Spawn(Dock) (transform_kept.purr:128): none of 2 kept
+         Spawn(Crate) (transform_kept.purr:129): 1 of 2 kept
+           Crate: the Spawn gives it one
+         Spawn(Crate) (transform_kept.purr:130): none of 2 kept
+         Spawn(Cart) (transform_kept.purr:131): 3 of 4 kept
+           Cart, Cart.Axle: an entity below is placed by them, as Cart.Axle.Wheel is
+           Cart.Axle.Wheel: system Move takes Transform
+         Spawn(Post) (transform_kept.purr:132): 1 of 2 kept
+           Post: an entity below is placed by it, as Post.Board is
+         Spawn(Mast) (transform_kept.purr:133): 1 of 2 kept
+           Mast: an entity below is placed by it, as Mast.Top is
+         Spawn(Yard) (transform_kept.purr:134): 1 of 2 kept
+           Yard: an entity below is placed by it, as Yard.Gate is
+         Spawn(Rock) (transform_kept.purr:135): none of 2 kept
+         Spawn(Boat) (transform_kept.purr:211): 1 of 2 kept
+           Boat: SetParent reaches it (transform_kept.purr:212)
+         Spawn(Skiff) (transform_kept.purr:217): 1 of 2 kept
+           Skiff: SetParent reaches it (transform_kept.purr:218)
+         local Spawn(Flare) (transform_kept.purr:244): 1 of 2 kept
+           Flare: view Rise takes Transform

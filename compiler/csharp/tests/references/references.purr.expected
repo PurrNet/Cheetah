@@ -1,0 +1,85 @@
+settings
+{
+    title = "References";
+    tickRate = 30;
+    maxPlayers = 2;
+}
+
+scene Main { }
+
+component Body
+{
+    float3 velocity;
+}
+
+component Chaser
+{
+    Entity target;
+    float speed;
+}
+
+component Fighter { }
+
+component Health
+{
+    int value = 100;
+}
+
+event Hit
+{
+    int damage;
+}
+
+singleton Arena
+{
+    float3 center;
+    float radius = 10;
+}
+
+component Turret
+{
+    Entity target;
+    int power;
+}
+
+[Tick]
+system References_Move(mut Transform transform, Body body, Time time)
+{
+    transform.localPosition += body.velocity * time.dt;
+}
+
+[Tick]
+system References_Chase(mut Transform transform, Chaser chaser, Time time, World world)
+{
+    var seen = chaser.target;
+    if (!world.HasPrevious<Body>(seen)) return;
+    var to = world.GetPrevious<Transform>(seen).localPosition - transform.localPosition;
+    transform.localPosition += Math.Normalize(to) * chaser.speed * time.dt;
+}
+
+event(EarlySpawned) References_Setup(with Main)
+{
+    var mark = Spawn(Health, Body { velocity = float3(1, 0, 0) }, Fighter, Transform);
+    Spawn(Turret { target = mark, power = 3 });
+    Spawn(Chaser { target = mark, speed = 2 }, Transform);
+}
+
+[Tick]
+system References_Ring(query (Transform transform, with Fighter) rivals, Arena arena)
+{
+    parallel (var r in rivals)
+    {
+        if (Math.Distance(r.transform.localPosition, arena.center) < arena.radius) continue;
+        r.entity.Send(Hit { damage = 1 });
+    }
+}
+
+[Tick]
+system References_Shoot(Turret turret, mut World world)
+{
+    int damage = turret.power * 2;
+    world.Edit<Health>(turret.target, health)
+    {
+        health.value -= damage;
+    }
+}

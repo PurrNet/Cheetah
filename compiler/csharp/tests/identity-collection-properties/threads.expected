@@ -1,0 +1,3 @@
+Clerk_Tidy (per entity): on one thread: it edits Inventory through its World, on any entity, and Inventory holds text, lists or grids
+Inventory_Stock (per entity): across threads
+Shopper_Browse (per entity): across threads

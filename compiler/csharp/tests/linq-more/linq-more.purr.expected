@@ -1,0 +1,2279 @@
+settings
+{
+    title = "LINQ more";
+    tickRate = 30;
+    maxPlayers = 2;
+}
+
+scene Main { }
+
+event(EarlySpawned) Game_Setup(with Main)
+{
+    Spawn(Shelf);
+}
+
+component Shelf
+{
+    int ticks;
+    List<Item> items = [];
+    List<string> names = [];
+    List<string> mixed = [];
+    int sortedByKindThenName;
+    int firstByName;
+    int lastByName;
+    int firstByNameDown;
+    int thenByName;
+    int thenByNameLast;
+    int leastLength;
+    int leastFirst;
+    int greatestLength;
+    int greatestFirst;
+    int maxNameLength;
+    int compared;
+    int comparedStatic;
+    int comparedOrdinal;
+    int comparedIgnoringCase;
+    int comparedUnder;
+    int comparedCase;
+    int comparedCaseIgnored;
+    int ordinalSorted;
+    int ignoringCaseSorted;
+    int sortedNames;
+    int sortedDown;
+    int sortedByLength;
+    int sortedOrdinal;
+    int itemsByName;
+    int itemsByNameThenId;
+    int firstByTag;
+    int lastByTag;
+    int firstByTagDown;
+    int lastByTagDown;
+    int itemsByTag;
+    int itemsByTagDown;
+    int leastByThree;
+    int greatestByThree;
+    int leastByTag;
+    int greatestByTag;
+    int greatestIgnoringCase;
+    int leastHeavy;
+    int longestName;
+    int queried;
+    int queriedFirst;
+    int queriedSum;
+    int queriedList;
+    int queriedNames;
+    int queriedLetSorted;
+    int queriedInto;
+    int queriedLooped;
+    int queriedChars;
+    int queriedFromChain;
+    int queriedThenCalls;
+    int queriedMax;
+    int stagedWhere;
+    int stagedSkip;
+    int stagedTake;
+    int stagedPlace;
+    int stagedTotal;
+    int stagedWhile;
+    int stagedDistinct;
+    int cultureSorted;
+    int cultureCompared;
+    List<List<int>> bins = [];
+    int flattened;
+    int flattenedFirst;
+    int flattenedPairs;
+    int flattenedQuery;
+    int flattenedLooped;
+    int flattenedTaken;
+    int flattenedFound;
+    int flattenedBroken;
+    int zipped;
+    int zippedPairs;
+    int chunked;
+    int chunkedLast;
+    int chunksLooped;
+    int appended;
+    int prepended;
+    int appendedFirst;
+    int prependedFirst;
+    int appendedFound;
+    int defaulted;
+    int defaultedSome;
+    int defaultedCount;
+    int united;
+    int unitedCount;
+    int excepted;
+    int intersected;
+    int exceptedSet;
+    int intersectedCount;
+    int unitedTwice;
+    int exceptedTwice;
+    int setTested;
+    int setKept;
+    int intersectedTwice;
+    int cast;
+    int ofType;
+    int sameAsCopy;
+    int sameAsOther;
+    int sameFloats;
+    int sameShorter;
+    int grouped;
+    int groupedKeys;
+    int groupedSums;
+    int groupedWhere;
+    int groupedSorted;
+    int groupedDict;
+    int groupedQuery;
+    int groupedBest;
+    int groupedLongest;
+    int groupedByFlag;
+    int groupedRows;
+    int groupedLooped;
+    int groupedLast;
+    int groupedTop;
+    int groupedKept;
+    int groupedMixed;
+    int joined;
+    int joinedQuery;
+    int joinedBins;
+    int addedMany;
+    int addedJoined;
+    int sortedByCalls;
+    List<int> ranks = [default, default, default, default, default, default];
+    List<int> settled = [5, 3, 9, 1];
+    int byComparer;
+    int byComparerBlock;
+    int byMethod;
+    int byCreate;
+    int byDelegate;
+    int byDefault;
+    int byOrdinal;
+    int byIgnoringCase;
+    int arraySorted;
+    int arrayByLambda;
+    int arrayByComparer;
+    int arrayByMethod;
+    int fieldArraySorted;
+    int defaultFirst;
+    int defaultMax;
+    int sortedCopyFirst;
+    int tiedByComparer;
+    int tiedByLambda;
+    int settledFirst;
+}
+
+[Tick]
+system Shelf_Fill(mut Shelf shelf)
+{
+    shelf.ticks++;
+    shelf.names.Add(Shelf_Word(shelf.ticks * 4));
+    if (shelf.names.count > 6) shelf.names.RemoveAt(0);
+    shelf.mixed.Add(Shelf_Mixed(shelf.ticks * 3));
+    if (shelf.mixed.count > 6) shelf.mixed.RemoveAt(0);
+    shelf.items.Add(Item { id = shelf.ticks, kind = Kind((shelf.ticks % 3)), name = Shelf_Word(shelf.ticks * 2), weight = shelf.ticks * 5 % 7, tag = shelf.ticks % 3 == 0 ? "odd" : "even" });
+    if (shelf.items.count > 7) shelf.items.RemoveAt(0);
+}
+
+[Tick]
+system Shelf_Texts(mut Shelf shelf)
+{
+    mut List<Item> list = [];
+    foreach (var i in shelf.items)
+    {
+        if (!(i.weight > 0)) continue;
+        list.Add(i);
+    }
+    list.Sort(a2, b2)
+    {
+        if (a2.kind != b2.kind) return a2.kind < b2.kind;
+        return a2.name.CompareTo(b2.name) < 0;
+    }
+    shelf.sortedByKindThenName = Shelf_HashItems(list);
+    mut bool firstTaken = false;
+    mut string firstKey = default;
+    mut Item first = default;
+    foreach (var i in shelf.items)
+    {
+        var key = i.name;
+        if (!firstTaken || key.CompareTo(firstKey) < 0)
+        {
+            firstTaken = true;
+            firstKey = key;
+            first = i;
+        }
+    }
+    shelf.firstByName = first.id;
+    mut bool lastTaken = false;
+    mut string lastKey = default;
+    mut Item last = default;
+    foreach (var i in shelf.items)
+    {
+        var key2 = i.name;
+        if (!lastTaken || key2.CompareTo(lastKey) >= 0)
+        {
+            lastTaken = true;
+            lastKey = key2;
+            last = i;
+        }
+    }
+    shelf.lastByName = last.id;
+    mut bool first2Taken = false;
+    mut string first2Key = default;
+    mut Item first2 = default;
+    foreach (var i in shelf.items)
+    {
+        var key3 = i.name;
+        if (!first2Taken || key3.CompareTo(first2Key) > 0)
+        {
+            first2Taken = true;
+            first2Key = key3;
+            first2 = i;
+        }
+    }
+    shelf.firstByNameDown = first2.id;
+    mut bool first3Taken = false;
+    mut Kind first3Key = default;
+    mut string first3Key2 = default;
+    mut Item first3 = default;
+    foreach (var i in shelf.items)
+    {
+        var key4 = i.kind;
+        var tie = i.name;
+        if (!first3Taken || key4 < first3Key || key4 == first3Key && tie.CompareTo(first3Key2) < 0)
+        {
+            first3Taken = true;
+            first3Key = key4;
+            first3Key2 = tie;
+            first3 = i;
+        }
+    }
+    shelf.thenByName = first3.id;
+    mut bool last2Taken = false;
+    mut int last2Key = default;
+    mut string last2Key2 = default;
+    mut Item last2 = default;
+    foreach (var i in shelf.items)
+    {
+        var key5 = i.weight % 2;
+        var tie2 = i.name;
+        if (!last2Taken || key5 > last2Key || key5 == last2Key && tie2.CompareTo(last2Key2) <= 0)
+        {
+            last2Taken = true;
+            last2Key = key5;
+            last2Key2 = tie2;
+            last2 = i;
+        }
+    }
+    shelf.thenByNameLast = last2.id;
+    mut bool first4Taken = false;
+    mut string first4Key = default;
+    mut Item first4 = default;
+    foreach (var i in shelf.items)
+    {
+        var key6 = i.tag;
+        if (!first4Taken || key6.CompareTo(first4Key) < 0)
+        {
+            first4Taken = true;
+            first4Key = key6;
+            first4 = i;
+        }
+    }
+    shelf.firstByTag = first4.id;
+    mut bool last3Taken = false;
+    mut string last3Key = default;
+    mut Item last3 = default;
+    foreach (var i in shelf.items)
+    {
+        var key7 = i.tag;
+        if (!last3Taken || key7.CompareTo(last3Key) >= 0)
+        {
+            last3Taken = true;
+            last3Key = key7;
+            last3 = i;
+        }
+    }
+    shelf.lastByTag = last3.id;
+    mut bool first5Taken = false;
+    mut string first5Key = default;
+    mut Item first5 = default;
+    foreach (var i in shelf.items)
+    {
+        var key8 = i.tag;
+        if (!first5Taken || key8.CompareTo(first5Key) > 0)
+        {
+            first5Taken = true;
+            first5Key = key8;
+            first5 = i;
+        }
+    }
+    shelf.firstByTagDown = first5.id;
+    mut bool last4Taken = false;
+    mut string last4Key = default;
+    mut Item last4 = default;
+    foreach (var i in shelf.items)
+    {
+        var key9 = i.tag;
+        if (!last4Taken || key9.CompareTo(last4Key) <= 0)
+        {
+            last4Taken = true;
+            last4Key = key9;
+            last4 = i;
+        }
+    }
+    shelf.lastByTagDown = last4.id;
+    mut List<Item> list2 = shelf.items;
+    list2.Sort(a3, b3)
+    {
+        return a3.tag.CompareTo(b3.tag) < 0;
+    }
+    shelf.itemsByTag = Shelf_HashItems(list2);
+    mut List<Item> list3 = shelf.items;
+    list3.Sort(a4, b4)
+    {
+        return a4.tag.CompareTo(b4.tag) > 0;
+    }
+    shelf.itemsByTagDown = Shelf_HashItems(list3);
+    mut bool leastTaken = false;
+    mut string least = "";
+    foreach (var item in shelf.names)
+    {
+        if (!leastTaken || item.CompareTo(least) < 0)
+        {
+            leastTaken = true;
+            least = item;
+        }
+    }
+    shelf.leastLength = least.length;
+    mut bool least2Taken = false;
+    mut string least2 = "";
+    foreach (var item in shelf.names)
+    {
+        if (!least2Taken || item.CompareTo(least2) < 0)
+        {
+            least2Taken = true;
+            least2 = item;
+        }
+    }
+    shelf.leastFirst = least2[0];
+    mut bool greatestTaken = false;
+    mut string greatest = "";
+    foreach (var item in shelf.names)
+    {
+        if (!greatestTaken || item.CompareTo(greatest) > 0)
+        {
+            greatestTaken = true;
+            greatest = item;
+        }
+    }
+    shelf.greatestLength = greatest.length;
+    mut bool greatest2Taken = false;
+    mut string greatest2 = "";
+    foreach (var item in shelf.names)
+    {
+        if (!greatest2Taken || item.CompareTo(greatest2) > 0)
+        {
+            greatest2Taken = true;
+            greatest2 = item;
+        }
+    }
+    shelf.greatestFirst = greatest2[0];
+    mut bool greatest3Taken = false;
+    mut string greatest3 = "";
+    foreach (var i in shelf.items)
+    {
+        if (!greatest3Taken || i.name.CompareTo(greatest3) > 0)
+        {
+            greatest3Taken = true;
+            greatest3 = i.name;
+        }
+    }
+    shelf.maxNameLength = greatest3.length;
+    shelf.compared = Shelf_Sign(shelf.names[0].CompareTo(shelf.names[shelf.names.count - 1]));
+    shelf.comparedStatic = Shelf_Sign(shelf.names[1 % shelf.names.count].CompareTo(shelf.names[0]));
+    shelf.comparedOrdinal = Shelf_Sign(shelf.mixed[0].CompareTo(shelf.mixed[shelf.mixed.count - 1]));
+    shelf.comparedIgnoringCase = Shelf_Sign(shelf.mixed[0].ToUpper().CompareTo(shelf.mixed[shelf.mixed.count - 1].ToUpper()));
+    shelf.comparedUnder = Shelf_Sign("_under".ToUpper().CompareTo("apple".ToUpper()));
+    shelf.comparedCase = Shelf_Sign("Apple".CompareTo("apple"));
+    shelf.comparedCaseIgnored = Shelf_Sign("Apple".ToUpper().CompareTo("apple".ToUpper()));
+    mut List<string> list4 = shelf.mixed;
+    list4.Sort(a5, b5)
+    {
+        return a5.CompareTo(b5) < 0;
+    }
+    shelf.ordinalSorted = Shelf_HashNames(list4);
+    mut List<string> list5 = shelf.mixed;
+    list5.Sort(a6, b6)
+    {
+        return a6.ToUpper().CompareTo(b6.ToUpper()) < 0;
+    }
+    shelf.ignoringCaseSorted = Shelf_HashNames(list5);
+    mut List<string> copy = shelf.names;
+    copy.Sort(a7, b7)
+    {
+        return a7.CompareTo(b7) < 0;
+    }
+    shelf.sortedNames = Shelf_HashNames(copy);
+    copy.Sort(a, b)
+    {
+        return b.CompareTo(a) < 0;
+    }
+    shelf.sortedDown = Shelf_HashNames(copy);
+    copy.Sort(a, b)
+    {
+        if (a.length != b.length) return (a.length - b.length) < 0;
+        return (a.CompareTo(b)) < 0;
+    }
+    shelf.sortedByLength = Shelf_HashNames(copy);
+    mut List<string> other = shelf.mixed;
+    other.Sort(a, b)
+    {
+        return (a.CompareTo(b)) < 0;
+    }
+    shelf.sortedOrdinal = Shelf_HashNames(other);
+    mut List<Item> byName = shelf.items;
+    byName.Sort(a, b)
+    {
+        return a.name.CompareTo(b.name) < 0;
+    }
+    shelf.itemsByName = Shelf_HashItems(byName);
+    byName.Sort(a, b)
+    {
+        return (a.name != b.name ? a.name.CompareTo(b.name) : (b.id < a.id ? -1 : b.id > a.id ? 1 : 0)) < 0;
+    }
+    shelf.itemsByNameThenId = Shelf_HashItems(byName);
+}
+
+[Tick]
+system Shelf_Queries(mut Shelf shelf)
+{
+    mut bool leastTaken = false;
+    mut int leastKey = default;
+    mut Item least = default;
+    foreach (var i in shelf.items)
+    {
+        var key = i.weight % 3;
+        if (!leastTaken || key < leastKey)
+        {
+            leastTaken = true;
+            leastKey = key;
+            least = i;
+        }
+    }
+    shelf.leastByThree = least.id;
+    mut bool greatestTaken = false;
+    mut int greatestKey = default;
+    mut Item greatest = default;
+    foreach (var i in shelf.items)
+    {
+        var key2 = i.weight % 3;
+        if (!greatestTaken || key2 > greatestKey)
+        {
+            greatestTaken = true;
+            greatestKey = key2;
+            greatest = i;
+        }
+    }
+    shelf.greatestByThree = greatest.id;
+    mut bool least2Taken = false;
+    mut string least2Key = default;
+    mut Item least2 = default;
+    foreach (var i in shelf.items)
+    {
+        var key3 = i.tag;
+        if (!least2Taken || key3.CompareTo(least2Key) < 0)
+        {
+            least2Taken = true;
+            least2Key = key3;
+            least2 = i;
+        }
+    }
+    shelf.leastByTag = least2.id;
+    mut bool greatest2Taken = false;
+    mut string greatest2Key = default;
+    mut Item greatest2 = default;
+    foreach (var i in shelf.items)
+    {
+        var key4 = i.tag;
+        if (!greatest2Taken || key4.CompareTo(greatest2Key) > 0)
+        {
+            greatest2Taken = true;
+            greatest2Key = key4;
+            greatest2 = i;
+        }
+    }
+    shelf.greatestByTag = greatest2.id;
+    mut bool loudestTaken = false;
+    mut string loudestKey = default;
+    mut string loudest = default;
+    foreach (var item in shelf.mixed)
+    {
+        var key5 = item.ToUpper();
+        if (!loudestTaken || key5.CompareTo(loudestKey) > 0)
+        {
+            loudestTaken = true;
+            loudestKey = key5;
+            loudest = item;
+        }
+    }
+    shelf.greatestIgnoringCase = loudest.length * 1000 + loudest[0];
+    mut bool least3Taken = false;
+    mut int least3Key = default;
+    mut Item least3 = default;
+    foreach (var i in shelf.items)
+    {
+        if (!(i.weight > 0)) continue;
+        var key6 = i.weight;
+        if (!least3Taken || key6 < least3Key)
+        {
+            least3Taken = true;
+            least3Key = key6;
+            least3 = i;
+        }
+    }
+    shelf.leastHeavy = least3.id;
+    mut bool greatest3Taken = false;
+    mut int greatest3Key = default;
+    mut string greatest3 = default;
+    foreach (var i in shelf.items)
+    {
+        var n2 = i.name;
+        var key7 = n2.length;
+        if (!greatest3Taken || key7 > greatest3Key)
+        {
+            greatest3Taken = true;
+            greatest3Key = key7;
+            greatest3 = n2;
+        }
+    }
+    shelf.longestName = greatest3.length;
+    mut int count = 0;
+    foreach (var i in shelf.items)
+    {
+        if (!(i.weight > 2)) continue;
+        count += 1;
+    }
+    shelf.queried = count;
+    mut bool firstTaken = false;
+    mut string firstKey = default;
+    mut int firstKey2 = default;
+    mut int first = default;
+    foreach (var i in shelf.items)
+    {
+        var key8 = i.name;
+        var tie = i.id;
+        if (!firstTaken || key8.CompareTo(firstKey) < 0 || key8 == firstKey && tie > firstKey2)
+        {
+            firstTaken = true;
+            firstKey = key8;
+            firstKey2 = tie;
+            first = i.id;
+        }
+    }
+    shelf.queriedFirst = first;
+    mut int sum = 0;
+    foreach (var i in shelf.items)
+    {
+        var w2 = i.weight * 2;
+        if (!(w2 > 4)) continue;
+        sum += w2 + i.id;
+    }
+    shelf.queriedSum = sum;
+    mut List<Item> sorted = [];
+    foreach (var i in shelf.items)
+    {
+        if (!(i.kind != Kind.Gem)) continue;
+        sorted.Add(i);
+    }
+    sorted.Sort(a, b)
+    {
+        return a.weight < b.weight;
+    }
+    mut List<int> list = [];
+    foreach (var i in sorted)
+    {
+        list.Add(i.id);
+    }
+    shelf.queriedList = Shelf_HashInts(list);
+    mut List<string> list2 = shelf.names;
+    list2.Sort(a2, b2)
+    {
+        return a2.CompareTo(b2) > 0;
+    }
+    shelf.queriedNames = Shelf_HashNames(list2);
+    mut List<Item> sorted2 = [];
+    foreach (var i in shelf.items)
+    {
+        sorted2.Add(i);
+    }
+    sorted2.Sort(a3, b3)
+    {
+        if ((a3.weight % 4) != (b3.weight % 4)) return (a3.weight % 4) < (b3.weight % 4);
+        return a3.id < b3.id;
+    }
+    mut List<int> list3 = [];
+    foreach (var i in sorted2)
+    {
+        var k2 = i.weight % 4;
+        list3.Add(i.id * 10 + k2);
+    }
+    shelf.queriedLetSorted = Shelf_HashInts(list3);
+    mut int sum2 = 0;
+    foreach (var i in shelf.items)
+    {
+        var w3 = i.weight * 3;
+        if (!(w3 > 6)) continue;
+        sum2 += w3;
+    }
+    shelf.queriedInto = sum2;
+    shelf.queriedLooped = 0;
+    mut List<Item> idSorted = shelf.items;
+    idSorted.Sort(a4, b4)
+    {
+        if (a4.tag != b4.tag) return a4.tag.CompareTo(b4.tag) < 0;
+        return a4.weight > b4.weight;
+    }
+    foreach (var i in idSorted)
+    {
+        var id = i.id;
+        shelf.queriedLooped = shelf.queriedLooped * 7 % 100003 + id;
+    }
+    mut int count2 = 0;
+    foreach (var c in shelf.names[0])
+    {
+        if (!(c != 'p')) continue;
+        count2 += 1;
+    }
+    shelf.queriedChars = count2;
+    mut int sum3 = 0;
+    foreach (var x in shelf.items)
+    {
+        if (!(x.id % 2 == 0)) continue;
+        sum3 += x.id;
+    }
+    shelf.queriedFromChain = sum3;
+    mut int sum4 = 0;
+    foreach (var i in shelf.items)
+    {
+        if (!(i.weight > 0)) continue;
+        var x2 = i.id;
+        if (!(x2 > 2)) continue;
+        sum4 += x2;
+    }
+    shelf.queriedThenCalls = sum4;
+    mut int greatest4 = -2147483647 - 1;
+    foreach (var i in shelf.items)
+    {
+        if (!(i.weight > 1)) continue;
+        greatest4 = Math.Max(greatest4, i.weight * 10 + i.id);
+    }
+    shelf.queriedMax = greatest4;
+    mut List<Item> sorted3 = shelf.items;
+    sorted3.Sort(a5, b5)
+    {
+        return a5.weight < b5.weight;
+    }
+    mut List<int> list4 = [];
+    foreach (var i in sorted3)
+    {
+        if (!(i.id % 2 == 1)) continue;
+        list4.Add(i.id);
+    }
+    shelf.stagedWhere = Shelf_HashInts(list4);
+    mut List<Item> sorted4 = shelf.items;
+    sorted4.Sort(a6, b6)
+    {
+        return a6.name.CompareTo(b6.name) < 0;
+    }
+    mut int first2 = default;
+    mut int skipped = 0;
+    foreach (var i in sorted4)
+    {
+        if (skipped < 1)
+        {
+            skipped += 1;
+            continue;
+        }
+        first2 = i.id;
+        break;
+    }
+    shelf.stagedSkip = first2;
+    mut List<Item> sorted5 = shelf.items;
+    sorted5.Sort(a7, b7)
+    {
+        return a7.weight > b7.weight;
+    }
+    mut int sum5 = 0;
+    mut int taken = 0;
+    foreach (var i in sorted5)
+    {
+        if (taken >= 3) break;
+        taken += 1;
+        sum5 += i.id;
+    }
+    shelf.stagedTake = sum5;
+    mut List<Item> sorted6 = shelf.items;
+    sorted6.Sort(a8, b8)
+    {
+        if (a8.weight != b8.weight) return a8.weight < b8.weight;
+        return a8.id < b8.id;
+    }
+    var place = shelf.items.count / 2;
+    mut int counted = 0;
+    mut Item element = default;
+    foreach (var item in sorted6)
+    {
+        if (counted == place)
+        {
+            element = item;
+            break;
+        }
+        counted += 1;
+    }
+    shelf.stagedPlace = element.id;
+    mut List<Item> sorted7 = shelf.items;
+    sorted7.Sort(a9, b9)
+    {
+        return a9.id % 4 < b9.id % 4;
+    }
+    mut int result = 0;
+    foreach (var item in sorted7)
+    {
+        result = result * 3 % 10007 + item.id;
+    }
+    shelf.stagedTotal = result;
+    mut List<Item> sorted8 = shelf.items;
+    sorted8.Sort(a10, b10)
+    {
+        return a10.weight < b10.weight;
+    }
+    mut int count3 = 0;
+    foreach (var i in sorted8)
+    {
+        if (!(i.weight < 4)) break;
+        count3 += 1;
+    }
+    shelf.stagedWhile = count3;
+    mut List<Item> sorted9 = shelf.items;
+    sorted9.Sort(a11, b11)
+    {
+        return a11.name.CompareTo(b11.name) < 0;
+    }
+    mut List<int> list5 = [];
+    mut Set<int> seen = [];
+    foreach (var i in sorted9)
+    {
+        var weight = i.weight;
+        if (!seen.Add(weight)) continue;
+        list5.Add(weight);
+    }
+    shelf.stagedDistinct = Shelf_HashInts(list5);
+    mut List<string> list6 = shelf.names;
+    list6.Sort(a12, b12)
+    {
+        return a12.CompareTo(b12) < 0;
+    }
+    shelf.cultureSorted = Shelf_HashNames(list6);
+    shelf.cultureCompared = Shelf_Sign(shelf.names[0].CompareTo(shelf.names[shelf.names.count - 1]));
+}
+
+[Tick]
+system Shelf_Many(mut Shelf shelf)
+{
+    shelf.bins.Clear();
+    for (int b = 0; b < 3; b++)
+    {
+        mut List<int> bin = [];
+        for (int k = 0; k < (shelf.ticks + b) % 4; k++) bin.Add(shelf.ticks * 3 + b * 7 + k);
+        shelf.bins.Add(bin);
+    }
+    mut List<int> list = [];
+    foreach (var b in shelf.bins)
+    {
+        foreach (var part2 in b)
+        {
+            list.Add(part2);
+        }
+    }
+    shelf.flattened = Shelf_HashInts(list);
+    mut int first = default;
+    mut bool ended2 = false;
+    foreach (var b in shelf.bins)
+    {
+        foreach (var v2 in b)
+        {
+            if (!(v2 % 2 == 0)) continue;
+            first = v2;
+            ended2 = true;
+            break;
+        }
+        if (ended2) break;
+    }
+    shelf.flattenedFirst = first;
+    mut int sum = 0;
+    foreach (var item in shelf.items)
+    {
+        foreach (var v3 in shelf.bins[item.id % 3])
+        {
+            var v4 = item.id * 100 + v3;
+            sum += v4;
+        }
+    }
+    shelf.flattenedPairs = sum;
+    mut int sum2 = 0;
+    foreach (var i in shelf.items)
+    {
+        foreach (var v5 in shelf.bins[i.id % 3])
+        {
+            if (!(v5 % 3 != 0)) continue;
+            sum2 += v5 + i.weight;
+        }
+    }
+    shelf.flattenedQuery = sum2;
+    shelf.flattenedLooped = 0;
+    foreach (var b in shelf.bins)
+    {
+        foreach (var v in b)
+        {
+            shelf.flattenedLooped = shelf.flattenedLooped * 7 % 100003 + v;
+        }
+    }
+    shelf.flattenedBroken = 0;
+    mut List<int> vItems = [];
+    foreach (var b in shelf.bins)
+    {
+        foreach (var part3 in b)
+        {
+            vItems.Add(part3);
+        }
+    }
+    foreach (var v in vItems)
+    {
+        if (v > shelf.ticks * 3 + 8) break;
+        shelf.flattenedBroken += v;
+    }
+    mut int sum3 = 0;
+    mut int taken = 0;
+    mut bool ended7 = false;
+    foreach (var b in shelf.bins)
+    {
+        foreach (var part4 in b)
+        {
+            if (taken >= 3)
+            {
+                ended7 = true;
+                break;
+            }
+            taken += 1;
+            sum3 += part4;
+        }
+        if (ended7) break;
+    }
+    shelf.flattenedTaken = sum3;
+    mut bool any = false;
+    mut bool ended8 = false;
+    foreach (var b in shelf.bins)
+    {
+        foreach (var v6 in b)
+        {
+            if (v6 > shelf.ticks * 3 + 8)
+            {
+                any = true;
+                ended8 = true;
+                break;
+            }
+        }
+        if (ended8) break;
+    }
+    shelf.flattenedFound = any ? 1 : 0;
+    mut List<int> list2 = [];
+    mut int zipped = 0;
+    foreach (var i in shelf.items)
+    {
+        var weight = i.weight;
+        if (zipped >= shelf.names.count) break;
+        var n2 = shelf.names[zipped];
+        zipped += 1;
+        var pair = weight * 10 + n2.length;
+        list2.Add(pair);
+    }
+    shelf.zipped = Shelf_HashInts(list2);
+    mut int count = 0;
+    mut int zipped2 = 0;
+    foreach (var item in shelf.items)
+    {
+        if (zipped2 >= shelf.names.count) break;
+        var other = shelf.names[zipped2];
+        zipped2 += 1;
+        var p2 = Tuple2<Item, string> { Item1 = item, Item2 = other };
+        if (p2.Item1.weight > p2.Item2.length) count += 1;
+    }
+    shelf.zippedPairs = count;
+    mut int count2 = 0;
+    mut List<Item> chunk = [];
+    foreach (var item in shelf.items)
+    {
+        chunk.Add(item);
+        if (chunk.count < 3) continue;
+        chunk = [];
+        count2 += 1;
+    }
+    if (chunk.count > 0)
+    {
+        for (int once = 0; once < 1; once++)
+        {
+            count2 += 1;
+        }
+    }
+    shelf.chunked = count2;
+    mut List<Item> last = default;
+    mut List<Item> chunk2 = [];
+    foreach (var item in shelf.items)
+    {
+        chunk2.Add(item);
+        if (chunk2.count < 3) continue;
+        var part6 = chunk2;
+        chunk2 = [];
+        last = part6;
+    }
+    if (chunk2.count > 0)
+    {
+        for (int once2 = 0; once2 < 1; once2++)
+        {
+            var part6 = chunk2;
+            last = part6;
+        }
+    }
+    shelf.chunkedLast = last.count;
+    shelf.chunksLooped = 0;
+    mut List<List<Item>> partItems = [];
+    mut List<Item> chunk3 = [];
+    foreach (var item in shelf.items)
+    {
+        chunk3.Add(item);
+        if (chunk3.count < 3) continue;
+        var part7 = chunk3;
+        chunk3 = [];
+        partItems.Add(part7);
+    }
+    if (chunk3.count > 0)
+    {
+        for (int once3 = 0; once3 < 1; once3++)
+        {
+            var part7 = chunk3;
+            partItems.Add(part7);
+        }
+    }
+    foreach (var part in partItems) shelf.chunksLooped = shelf.chunksLooped * 7 % 100003 + part.count * 10 + part[0].id;
+    mut List<int> list3 = [];
+    foreach (var i in shelf.items)
+    {
+        var id = i.id;
+        list3.Add(id);
+    }
+    for (int once4 = 0; once4 < 1; once4++)
+    {
+        var id = 99;
+        list3.Add(id);
+    }
+    shelf.appended = Shelf_HashInts(list3);
+    mut List<int> list4 = [];
+    for (int once5 = 0; once5 < 1; once5++)
+    {
+        var v7 = -1;
+        if (!(v7 != 3)) continue;
+        list4.Add(v7);
+    }
+    foreach (var i in shelf.items)
+    {
+        var v7 = i.id;
+        if (!(v7 != 3)) continue;
+        list4.Add(v7);
+    }
+    shelf.prepended = Shelf_HashInts(list4);
+    mut int first2 = default;
+    mut bool ended9 = false;
+    foreach (var i in shelf.items)
+    {
+        if (!(i.weight > 5)) continue;
+        var id2 = i.id;
+        first2 = id2;
+        ended9 = true;
+        break;
+    }
+    if (!ended9)
+    {
+        for (int once6 = 0; once6 < 1; once6++)
+        {
+            var id2 = 42;
+            first2 = id2;
+            break;
+        }
+    }
+    shelf.appendedFirst = first2;
+    mut int first3 = default;
+    mut int skipped = 0;
+    mut bool ended10 = false;
+    for (int once7 = 0; once7 < 1; once7++)
+    {
+        var id3 = 7;
+        if (skipped < 1)
+        {
+            skipped += 1;
+            continue;
+        }
+        first3 = id3;
+        ended10 = true;
+        break;
+    }
+    if (!ended10)
+    {
+        foreach (var i in shelf.items)
+        {
+            var id3 = i.id;
+            if (skipped < 1)
+            {
+                skipped += 1;
+                continue;
+            }
+            first3 = id3;
+            break;
+        }
+    }
+    shelf.prependedFirst = first3;
+    mut int count3 = 0;
+    foreach (var i in shelf.items)
+    {
+        var w2 = i.weight;
+        if (w2 > 3) count3 += 1;
+    }
+    for (int once8 = 0; once8 < 1; once8++)
+    {
+        var w2 = 9;
+        if (w2 > 3) count3 += 1;
+    }
+    shelf.appendedFound = count3;
+    mut int sum4 = 0;
+    mut bool passed = false;
+    foreach (var i in shelf.items)
+    {
+        if (!(i.weight > 9)) continue;
+        var id4 = i.id;
+        passed = true;
+        sum4 += id4;
+    }
+    if (!passed)
+    {
+        for (int once9 = 0; once9 < 1; once9++)
+        {
+            var id4 = -5;
+            sum4 += id4;
+        }
+    }
+    shelf.defaulted = sum4;
+    mut int sum5 = 0;
+    mut bool passed2 = false;
+    foreach (var i in shelf.items)
+    {
+        if (!(i.weight > 2)) continue;
+        var id5 = i.id;
+        passed2 = true;
+        sum5 += id5;
+    }
+    if (!passed2)
+    {
+        for (int once10 = 0; once10 < 1; once10++)
+        {
+            int id5 = default;
+            sum5 += id5;
+        }
+    }
+    shelf.defaultedSome = sum5;
+    mut int count4 = 0;
+    mut bool passed3 = false;
+    foreach (var i in shelf.items)
+    {
+        if (!(i.id > shelf.ticks)) continue;
+        passed3 = true;
+        count4 += 1;
+    }
+    if (!passed3)
+    {
+        for (int once11 = 0; once11 < 1; once11++)
+        {
+            count4 += 1;
+        }
+    }
+    shelf.defaultedCount = count4;
+    mut List<int> evens = [];
+    foreach (var i in shelf.items)
+    {
+        if (!(i.id % 2 == 0)) continue;
+        evens.Add(i.weight * 2 % 7);
+    }
+    mut List<int> weights = [];
+    foreach (var i in shelf.items)
+    {
+        weights.Add(i.weight);
+    }
+    mut List<int> list5 = [];
+    mut Set<int> seen = [];
+    foreach (var item in weights)
+    {
+        if (!seen.Add(item)) continue;
+        list5.Add(item);
+    }
+    foreach (var item in evens)
+    {
+        if (!seen.Add(item)) continue;
+        list5.Add(item);
+    }
+    shelf.united = Shelf_HashInts(list5);
+    mut int count5 = 0;
+    mut Set<string> seen2 = [];
+    foreach (var item in shelf.names)
+    {
+        if (!seen2.Add(item)) continue;
+        count5 += 1;
+    }
+    foreach (var item in shelf.mixed)
+    {
+        if (!seen2.Add(item)) continue;
+        count5 += 1;
+    }
+    shelf.unitedCount = count5;
+    mut List<int> list6 = [];
+    mut Set<int> excluded = [];
+    foreach (var other2 in evens)
+    {
+        excluded.Add(other2);
+    }
+    foreach (var item in weights)
+    {
+        if (!excluded.Add(item)) continue;
+        list6.Add(item);
+    }
+    shelf.excepted = Shelf_HashInts(list6);
+    mut List<int> list7 = [];
+    mut Set<int> shared = [];
+    foreach (var other3 in evens)
+    {
+        shared.Add(other3);
+    }
+    foreach (var item in weights)
+    {
+        if (!shared.Remove(item)) continue;
+        list7.Add(item);
+    }
+    shelf.intersected = Shelf_HashInts(list7);
+    mut Set<int> evenSet = ListSet(evens);
+    mut int sum6 = 0;
+    mut Set<int> excluded2 = evenSet;
+    foreach (var item in weights)
+    {
+        if (!excluded2.Add(item)) continue;
+        sum6 += item;
+    }
+    shelf.exceptedSet = sum6;
+    mut int count6 = 0;
+    mut Set<string> shared2 = [];
+    foreach (var other4 in shelf.mixed)
+    {
+        shared2.Add(other4);
+    }
+    foreach (var item in shelf.names)
+    {
+        if (!shared2.Remove(item)) continue;
+        count6 += 1;
+    }
+    shelf.intersectedCount = count6;
+    mut List<int> twice = [];
+    foreach (var item in weights)
+    {
+        twice.Add(item);
+    }
+    foreach (var item in weights)
+    {
+        twice.Add(item);
+    }
+    mut int count7 = 0;
+    mut Set<int> seen3 = [];
+    foreach (var item in twice)
+    {
+        if (!seen3.Add(item)) continue;
+        count7 += 1;
+    }
+    foreach (var item in evens)
+    {
+        if (!seen3.Add(item)) continue;
+        count7 += 1;
+    }
+    shelf.unitedTwice = count7;
+    mut int count8 = 0;
+    mut Set<int> excluded3 = [];
+    foreach (var other5 in evens)
+    {
+        excluded3.Add(other5);
+    }
+    foreach (var item in twice)
+    {
+        if (!excluded3.Add(item)) continue;
+        count8 += 1;
+    }
+    shelf.exceptedTwice = count8;
+    mut List<int> list8 = [];
+    mut Set<int> shared3 = [];
+    foreach (var other6 in weights)
+    {
+        shared3.Add(other6);
+    }
+    foreach (var item in twice)
+    {
+        if (!shared3.Remove(item)) continue;
+        list8.Add(item);
+    }
+    shelf.intersectedTwice = Shelf_HashInts(list8);
+    Set<int> heavy = ListSet(twice);
+    mut int sum7 = 0;
+    foreach (var item in heavy)
+    {
+        if (evenSet.Has(item)) continue;
+        sum7 += item;
+    }
+    mut int count9 = 0;
+    foreach (var item in heavy)
+    {
+        if (!evenSet.Has(item)) continue;
+        count9 += 1;
+    }
+    mut int greatest = -2147483647 - 1;
+    foreach (var item in twice)
+    {
+        if (evenSet.Has(item)) continue;
+        greatest = Math.Max(greatest, item);
+    }
+    mut bool any2 = false;
+    foreach (var w in twice)
+    {
+        if (!evenSet.Has(w)) continue;
+        if (w > 2)
+        {
+            any2 = true;
+            break;
+        }
+    }
+    mut int least = 2147483647;
+    foreach (var w in twice)
+    {
+        least = Math.Min(least, w * 3);
+    }
+    mut int count10 = 0;
+    foreach (var item in heavy)
+    {
+        count10 += 1;
+    }
+    mut int first4 = default;
+    foreach (var item in twice)
+    {
+        if (evenSet.Has(item)) continue;
+        first4 = item;
+        break;
+    }
+    mut int sum8 = 0;
+    mut Set<int> shared6 = evenSet;
+    foreach (var w in twice)
+    {
+        if (!shared6.Remove(w)) continue;
+        if (!(w > 1)) continue;
+        sum8 += w;
+    }
+    mut int count11 = 0;
+    mut Set<int> seen4 = [];
+    foreach (var item in twice)
+    {
+        if (!seen4.Add(item)) continue;
+        count11 += 1;
+    }
+    shelf.setTested = sum7 * 7 + count9 + greatest * 100 + (any2 ? 1000 : 0) + least + count10 * 10000 + first4 * 13 + sum8 * 17 + count11 * 19;
+    mut int count12 = 0;
+    mut Set<int> excluded7 = evenSet;
+    foreach (var w in twice)
+    {
+        var w3 = w % 3;
+        if (!excluded7.Add(w3)) continue;
+        count12 += 1;
+    }
+    shelf.setKept = count12;
+    var excluded8 = evenSet;
+    foreach (var w in heavy)
+    {
+        if (excluded8.Has(w)) continue;
+        evenSet.Add(w + 1);
+        shelf.setKept = shelf.setKept * 31 % 100003 + w;
+    }
+    mut Set<int> unique = [];
+    foreach (var item in heavy)
+    {
+        if (evenSet.Has(item)) continue;
+        unique.Add(item);
+    }
+    evenSet = unique;
+    shelf.setKept = shelf.setKept * 31 % 100003 + evenSet.count;
+    mut int sum9 = 0;
+    foreach (var item in weights)
+    {
+        sum9 += item;
+    }
+    shelf.cast = sum9;
+    mut int count13 = 0;
+    foreach (var n in shelf.names)
+    {
+        if (n.length > 3) count13 += 1;
+    }
+    shelf.ofType = count13;
+    mut List<int> copy = weights;
+    mut bool same = true;
+    mut int matched = 0;
+    foreach (var item in weights)
+    {
+        if (matched >= copy.count || !(item == copy[matched]))
+        {
+            same = false;
+            break;
+        }
+        matched += 1;
+    }
+    if (matched < copy.count) same = false;
+    shelf.sameAsCopy = same ? 1 : 0;
+    mut bool same2 = true;
+    mut int matched2 = 0;
+    foreach (var item in weights)
+    {
+        if (matched2 >= evens.count || !(item == evens[matched2]))
+        {
+            same2 = false;
+            break;
+        }
+        matched2 += 1;
+    }
+    if (matched2 < evens.count) same2 = false;
+    shelf.sameAsOther = same2 ? 1 : 0;
+    mut List<float> halves = [];
+    foreach (var w in weights)
+    {
+        halves.Add(w * 0.5);
+    }
+    mut bool same3 = true;
+    mut int matched3 = 0;
+    foreach (var h in halves)
+    {
+        if (matched3 >= halves.count || !(h == halves[matched3] || h != h && halves[matched3] != halves[matched3]))
+        {
+            same3 = false;
+            break;
+        }
+        matched3 += 1;
+    }
+    if (matched3 < halves.count) same3 = false;
+    shelf.sameFloats = same3 ? 1 : 0;
+    copy.RemoveAt(copy.count - 1);
+    mut bool same4 = true;
+    mut int matched4 = 0;
+    foreach (var item in weights)
+    {
+        if (matched4 >= copy.count || !(item == copy[matched4]))
+        {
+            same4 = false;
+            break;
+        }
+        matched4 += 1;
+    }
+    if (matched4 < copy.count) same4 = false;
+    shelf.sameShorter = same4 ? 1 : 0;
+    shelf.grouped = 0;
+    mut Map<Kind, int> groupOf = [];
+    mut List<Kind> groupKeys = [];
+    mut List<List<Item>> groupRows = [];
+    foreach (var i in shelf.items)
+    {
+        var groupKey = i.kind;
+        mut var groupPlace = groupOf.Get(groupKey) ?? -1;
+        if (groupPlace < 0)
+        {
+            groupPlace = groupKeys.count;
+            groupOf[groupKey] = groupPlace;
+            groupKeys.Add(groupKey);
+            groupRows.Add([]);
+        }
+        groupRows[groupPlace].Add(i);
+    }
+    for (int g = 0; g < groupKeys.count; g++)
+    {
+        mut int sum10 = 0;
+        foreach (var i in groupRows[g])
+        {
+            sum10 += i.weight;
+        }
+        shelf.grouped = shelf.grouped * 31 % 100003 + int(groupKeys[g]) * 1000 + groupRows[g].count * 100 + sum10 + groupRows[g][0].id;
+        foreach (var i in groupRows[g])
+        {
+            shelf.grouped = shelf.grouped * 3 % 100003 + i.id;
+        }
+    }
+    mut Map<int, int> groupOf2 = [];
+    mut List<int> groupKeys2 = [];
+    foreach (var i in shelf.items)
+    {
+        var groupKey2 = i.weight % 3;
+        if (!groupOf2.Has(groupKey2))
+        {
+            groupOf2[groupKey2] = groupKeys2.count;
+            groupKeys2.Add(groupKey2);
+        }
+    }
+    mut List<int> list9 = [];
+    for (int g = 0; g < groupKeys2.count; g++)
+    {
+        list9.Add(groupKeys2[g]);
+    }
+    shelf.groupedKeys = Shelf_HashInts(list9);
+    mut Map<Kind, int> groupOf3 = [];
+    mut List<Kind> groupKeys3 = [];
+    mut List<int> groupSums = [];
+    mut List<int> groupCounts = [];
+    foreach (var i in shelf.items)
+    {
+        var groupKey3 = i.kind;
+        mut var groupPlace3 = groupOf3.Get(groupKey3) ?? -1;
+        if (groupPlace3 < 0)
+        {
+            groupPlace3 = groupKeys3.count;
+            groupOf3[groupKey3] = groupPlace3;
+            groupKeys3.Add(groupKey3);
+            groupSums.Add(0);
+            groupCounts.Add(0);
+        }
+        groupSums[groupPlace3] += i.weight;
+        groupCounts[groupPlace3] += 1;
+    }
+    mut List<int> list10 = [];
+    for (int g = 0; g < groupKeys3.count; g++)
+    {
+        list10.Add(groupSums[g] * 10 + groupCounts[g]);
+    }
+    shelf.groupedSums = Shelf_HashInts(list10);
+    mut Map<string, int> groupOf4 = [];
+    mut List<string> groupKeys4 = [];
+    mut List<int> groupCounts2 = [];
+    mut List<int> groupGreatest = [];
+    foreach (var i in shelf.items)
+    {
+        var groupKey4 = i.tag;
+        mut var groupPlace4 = groupOf4.Get(groupKey4) ?? -1;
+        if (groupPlace4 < 0)
+        {
+            groupPlace4 = groupKeys4.count;
+            groupOf4[groupKey4] = groupPlace4;
+            groupKeys4.Add(groupKey4);
+            groupCounts2.Add(0);
+            groupGreatest.Add(-2147483647 - 1);
+        }
+        groupCounts2[groupPlace4] += 1;
+        groupGreatest[groupPlace4] = Math.Max(groupGreatest[groupPlace4], i.id);
+    }
+    mut int sum11 = 0;
+    for (int g = 0; g < groupKeys4.count; g++)
+    {
+        if (!(groupCounts2[g] > 1)) continue;
+        sum11 += groupGreatest[g];
+    }
+    shelf.groupedWhere = sum11;
+    mut Map<int, int> groupOf5 = [];
+    mut List<int> groupKeys5 = [];
+    mut List<int> groupCounts3 = [];
+    foreach (var i in shelf.items)
+    {
+        var groupKey5 = i.weight % 4;
+        mut var groupPlace5 = groupOf5.Get(groupKey5) ?? -1;
+        if (groupPlace5 < 0)
+        {
+            groupPlace5 = groupKeys5.count;
+            groupOf5[groupKey5] = groupPlace5;
+            groupKeys5.Add(groupKey5);
+            groupCounts3.Add(0);
+        }
+        groupCounts3[groupPlace5] += 1;
+    }
+    mut List<int> order = [];
+    for (int group = 0; group < groupKeys5.count; group++)
+    {
+        order.Add(group);
+    }
+    order.Sort(a2, b2)
+    {
+        if (groupKeys5[a2] != groupKeys5[b2]) return groupKeys5[a2] > groupKeys5[b2];
+        return groupCounts3[a2] < groupCounts3[b2];
+    }
+    mut List<int> list11 = [];
+    foreach (var g in order)
+    {
+        list11.Add(groupCounts3[g] * 10 + groupKeys5[g]);
+    }
+    shelf.groupedSorted = Shelf_HashInts(list11);
+    mut Map<Kind, int> groupOf6 = [];
+    mut List<Kind> groupKeys6 = [];
+    mut List<int> groupCounts4 = [];
+    foreach (var i in shelf.items)
+    {
+        var groupKey6 = i.kind;
+        mut var groupPlace6 = groupOf6.Get(groupKey6) ?? -1;
+        if (groupPlace6 < 0)
+        {
+            groupPlace6 = groupKeys6.count;
+            groupOf6[groupKey6] = groupPlace6;
+            groupKeys6.Add(groupKey6);
+            groupCounts4.Add(0);
+        }
+        groupCounts4[groupPlace6] += 1;
+    }
+    mut Map<Kind, int> byKind = [];
+    for (int group = 0; group < groupKeys6.count; group++)
+    {
+        byKind[groupKeys6[group]] = groupCounts4[group];
+    }
+    shelf.groupedDict = byKind.count * 100 + (byKind.Has(Kind.Gem) ? byKind[Kind.Gem] : 0);
+    mut Map<Kind, int> groupOf7 = [];
+    mut List<Kind> groupKeys7 = [];
+    mut List<int> groupCounts5 = [];
+    mut List<int> groupSums2 = [];
+    foreach (var i in shelf.items)
+    {
+        var groupKey7 = i.kind;
+        mut var groupPlace7 = groupOf7.Get(groupKey7) ?? -1;
+        if (groupPlace7 < 0)
+        {
+            groupPlace7 = groupKeys7.count;
+            groupOf7[groupKey7] = groupPlace7;
+            groupKeys7.Add(groupKey7);
+            groupCounts5.Add(0);
+            groupSums2.Add(0);
+        }
+        var groupValue = i.weight;
+        groupCounts5[groupPlace7] += 1;
+        groupSums2[groupPlace7] += groupValue;
+    }
+    mut int sum12 = 0;
+    for (int g = 0; g < groupKeys7.count; g++)
+    {
+        if (!(groupCounts5[g] > 1)) continue;
+        sum12 += groupSums2[g];
+    }
+    shelf.groupedQuery = sum12;
+    mut Map<int, int> groupOf8 = [];
+    mut List<int> groupKeys8 = [];
+    mut List<int> groupCounts6 = [];
+    foreach (var i in shelf.items)
+    {
+        var groupKey8 = i.weight % 3;
+        mut var groupPlace8 = groupOf8.Get(groupKey8) ?? -1;
+        if (groupPlace8 < 0)
+        {
+            groupPlace8 = groupKeys8.count;
+            groupOf8[groupKey8] = groupPlace8;
+            groupKeys8.Add(groupKey8);
+            groupCounts6.Add(0);
+        }
+        groupCounts6[groupPlace8] += 1;
+    }
+    mut bool first5Taken = false;
+    mut int first5Key = default;
+    mut int first5 = default;
+    for (int g = 0; g < groupKeys8.count; g++)
+    {
+        var key = groupCounts6[g];
+        if (!first5Taken || key > first5Key)
+        {
+            first5Taken = true;
+            first5Key = key;
+            first5 = groupKeys8[g];
+        }
+    }
+    shelf.groupedBest = first5;
+    mut Map<string, int> groupOf9 = [];
+    mut List<string> groupKeys9 = [];
+    mut List<int> groupSums3 = [];
+    foreach (var i in shelf.items)
+    {
+        var groupKey9 = i.tag;
+        mut var groupPlace9 = groupOf9.Get(groupKey9) ?? -1;
+        if (groupPlace9 < 0)
+        {
+            groupPlace9 = groupKeys9.count;
+            groupOf9[groupKey9] = groupPlace9;
+            groupKeys9.Add(groupKey9);
+            groupSums3.Add(0);
+        }
+        groupSums3[groupPlace9] += i.weight;
+    }
+    mut bool greatest2Taken = false;
+    mut int greatest2Key = default;
+    mut string greatest2 = default;
+    for (int g = 0; g < groupKeys9.count; g++)
+    {
+        var key2 = groupSums3[g];
+        if (!greatest2Taken || key2 > greatest2Key)
+        {
+            greatest2Taken = true;
+            greatest2Key = key2;
+            greatest2 = groupKeys9[g];
+        }
+    }
+    shelf.groupedLongest = greatest2.length;
+    mut Map<int, int> groupOf10 = [];
+    mut List<bool> groupKeys10 = [];
+    mut List<int> groupCounts7 = [];
+    foreach (var i in shelf.items)
+    {
+        var groupKey10 = i.weight > 3;
+        mut var groupPlace10 = groupOf10.Get((groupKey10 ? 1 : 0)) ?? -1;
+        if (groupPlace10 < 0)
+        {
+            groupPlace10 = groupKeys10.count;
+            groupOf10[(groupKey10 ? 1 : 0)] = groupPlace10;
+            groupKeys10.Add(groupKey10);
+            groupCounts7.Add(0);
+        }
+        groupCounts7[groupPlace10] += 1;
+    }
+    mut int sum13 = 0;
+    for (int g = 0; g < groupKeys10.count; g++)
+    {
+        sum13 += (groupKeys10[g] ? 1000 : 0) + groupCounts7[g];
+    }
+    shelf.groupedByFlag = sum13;
+    mut Map<Kind, int> groupOf11 = [];
+    mut List<Kind> groupKeys11 = [];
+    mut List<List<int>> groupRows11 = [];
+    foreach (var i in shelf.items)
+    {
+        var groupKey11 = i.kind;
+        mut var groupPlace11 = groupOf11.Get(groupKey11) ?? -1;
+        if (groupPlace11 < 0)
+        {
+            groupPlace11 = groupKeys11.count;
+            groupOf11[groupKey11] = groupPlace11;
+            groupKeys11.Add(groupKey11);
+            groupRows11.Add([]);
+        }
+        groupRows11[groupPlace11].Add(i.id);
+    }
+    mut List<int> list12 = [];
+    for (int g = 0; g < groupKeys11.count; g++)
+    {
+        foreach (var part8 in groupRows11[g])
+        {
+            list12.Add(part8);
+        }
+    }
+    shelf.groupedRows = Shelf_HashInts(list12);
+    shelf.groupedLooped = 0;
+    mut Map<string, int> groupOf12 = [];
+    mut List<string> groupKeys12 = [];
+    mut List<List<Item>> groupRows12 = [];
+    foreach (var i in shelf.items)
+    {
+        var groupKey12 = i.name;
+        mut var groupPlace12 = groupOf12.Get(groupKey12) ?? -1;
+        if (groupPlace12 < 0)
+        {
+            groupPlace12 = groupKeys12.count;
+            groupOf12[groupKey12] = groupPlace12;
+            groupKeys12.Add(groupKey12);
+            groupRows12.Add([]);
+        }
+        groupRows12[groupPlace12].Add(i);
+    }
+    mut List<int> order2 = [];
+    for (int group = 0; group < groupKeys12.count; group++)
+    {
+        order2.Add(group);
+    }
+    order2.Sort(a3, b3)
+    {
+        return groupKeys12[a3].CompareTo(groupKeys12[b3]) < 0;
+    }
+    foreach (var g in order2)
+    {
+        foreach (var i in groupRows12[g])
+        {
+            shelf.groupedLooped = shelf.groupedLooped * 7 % 100003 + i.id + groupKeys12[g].length;
+        }
+    }
+    mut List<Item> sorted = shelf.items;
+    sorted.Sort(a4, b4)
+    {
+        return a4.weight < b4.weight;
+    }
+    mut Map<int, int> groupOf13 = [];
+    mut List<int> groupKeys13 = [];
+    mut List<List<Item>> groupRows13 = [];
+    foreach (var i in sorted)
+    {
+        var groupKey13 = i.weight % 2;
+        mut var groupPlace13 = groupOf13.Get(groupKey13) ?? -1;
+        if (groupPlace13 < 0)
+        {
+            groupPlace13 = groupKeys13.count;
+            groupOf13[groupKey13] = groupPlace13;
+            groupKeys13.Add(groupKey13);
+            groupRows13.Add([]);
+        }
+        groupRows13[groupPlace13].Add(i);
+    }
+    mut int sum14 = 0;
+    for (int g = 0; g < groupKeys13.count; g++)
+    {
+        sum14 += groupRows13[g][groupRows13[g].count - 1].id;
+    }
+    shelf.groupedLast = sum14;
+    mut Map<Kind, int> groupOf14 = [];
+    mut List<Kind> groupKeys14 = [];
+    mut List<List<Item>> groupRows14 = [];
+    foreach (var i in shelf.items)
+    {
+        var groupKey14 = i.kind;
+        mut var groupPlace14 = groupOf14.Get(groupKey14) ?? -1;
+        if (groupPlace14 < 0)
+        {
+            groupPlace14 = groupKeys14.count;
+            groupOf14[groupKey14] = groupPlace14;
+            groupKeys14.Add(groupKey14);
+            groupRows14.Add([]);
+        }
+        groupRows14[groupPlace14].Add(i);
+    }
+    mut int sum15 = 0;
+    for (int g = 0; g < groupKeys14.count; g++)
+    {
+        mut bool first6Taken = false;
+        mut int first6Key = default;
+        mut Item first6 = default;
+        foreach (var i in groupRows14[g])
+        {
+            var key3 = i.weight;
+            if (!first6Taken || key3 > first6Key)
+            {
+                first6Taken = true;
+                first6Key = key3;
+                first6 = i;
+            }
+        }
+        sum15 += first6.id;
+    }
+    shelf.groupedTop = sum15;
+    shelf.groupedKept = 0;
+    mut Map<Kind, int> groupOf15 = [];
+    mut List<Kind> groupKeys15 = [];
+    mut List<int> groupCounts8 = [];
+    mut List<double> groupSums4 = [];
+    mut List<int> groupLeast = [];
+    mut List<int> groupGreatest2 = [];
+    mut List<int> groupCounts9 = [];
+    foreach (var i in shelf.items)
+    {
+        var groupKey15 = i.kind;
+        mut var groupPlace15 = groupOf15.Get(groupKey15) ?? -1;
+        if (groupPlace15 < 0)
+        {
+            groupPlace15 = groupKeys15.count;
+            groupOf15[groupKey15] = groupPlace15;
+            groupKeys15.Add(groupKey15);
+            groupCounts8.Add(0);
+            groupSums4.Add(0);
+            groupLeast.Add(2147483647);
+            groupGreatest2.Add(-2147483647 - 1);
+            groupCounts9.Add(0);
+        }
+        groupCounts8[groupPlace15] += 1;
+        groupSums4[groupPlace15] += double(i.weight * 0.1);
+        groupLeast[groupPlace15] = Math.Min(groupLeast[groupPlace15], i.weight);
+        groupGreatest2[groupPlace15] = Math.Max(groupGreatest2[groupPlace15], i.id - i.weight);
+        if (i.weight > 3) groupCounts9[groupPlace15] += 1;
+    }
+    for (int g = 0; g < groupKeys15.count; g++)
+    {
+        if (groupCounts8[g] > 2)
+        {
+            if (float(groupSums4[g]) > 0.5) shelf.groupedKept += int((float(groupSums4[g]) * 1000.0));
+        }
+        shelf.groupedKept = shelf.groupedKept * 31 % 100003 + groupLeast[g] * 10 + groupGreatest2[g] + groupCounts9[g];
+    }
+    mut Map<int, int> groupOf16 = [];
+    mut List<int> groupKeys16 = [];
+    mut List<int> groupLeast2 = [];
+    mut List<int> groupCounts10 = [];
+    mut List<int> groupGreatest3 = [];
+    mut List<int> groupSums5 = [];
+    foreach (var i in shelf.items)
+    {
+        var groupKey16 = i.id % 3;
+        mut var groupPlace16 = groupOf16.Get(groupKey16) ?? -1;
+        if (groupPlace16 < 0)
+        {
+            groupPlace16 = groupKeys16.count;
+            groupOf16[groupKey16] = groupPlace16;
+            groupKeys16.Add(groupKey16);
+            groupLeast2.Add(2147483647);
+            groupCounts10.Add(0);
+            groupGreatest3.Add(-2147483647 - 1);
+            groupSums5.Add(0);
+        }
+        var groupValue2 = i.weight * 2 - 3;
+        groupLeast2[groupPlace16] = Math.Min(groupLeast2[groupPlace16], groupValue2);
+        groupCounts10[groupPlace16] += 1;
+        groupGreatest3[groupPlace16] = Math.Max(groupGreatest3[groupPlace16], groupValue2);
+        groupSums5[groupPlace16] += groupValue2 > 0 ? groupValue2 : -groupValue2;
+    }
+    mut List<int> order3 = [];
+    for (int g = 0; g < groupKeys16.count; g++)
+    {
+        if (!(groupLeast2[g] < 9)) continue;
+        order3.Add(g);
+    }
+    order3.Sort(a5, b5)
+    {
+        return groupCounts10[a5] > groupCounts10[b5];
+    }
+    mut int sum16 = 0;
+    foreach (var g in order3)
+    {
+        sum16 += groupGreatest3[g] * groupSums5[g];
+    }
+    shelf.groupedMixed = sum16;
+    mut int sum17 = 0;
+    mut Map<int, int> joinOf = [];
+    mut List<List<Item>> joinRows = [];
+    foreach (var b6 in shelf.items)
+    {
+        var joinKey = b6.id % 3;
+        mut var joinPlace = joinOf.Get(joinKey) ?? -1;
+        if (joinPlace < 0)
+        {
+            joinPlace = joinRows.count;
+            joinOf[joinKey] = joinPlace;
+            joinRows.Add([]);
+        }
+        joinRows[joinPlace].Add(b6);
+    }
+    foreach (var item in shelf.items)
+    {
+        var joinedKey = item.weight % 3;
+        var joinedPlace = joinOf.Get(joinedKey) ?? -1;
+        if (joinedPlace < 0) continue;
+        foreach (var b6 in joinRows[joinedPlace])
+        {
+            var id6 = item.id * 10 + b6.id;
+            sum17 += id6;
+        }
+    }
+    shelf.joined = sum17;
+    mut int count14 = 0;
+    mut Map<string, int> joinOf2 = [];
+    mut List<List<string>> joinRows2 = [];
+    foreach (var n3 in shelf.names)
+    {
+        var joinKey2 = n3;
+        mut var joinPlace2 = joinOf2.Get(joinKey2) ?? -1;
+        if (joinPlace2 < 0)
+        {
+            joinPlace2 = joinRows2.count;
+            joinOf2[joinKey2] = joinPlace2;
+            joinRows2.Add([]);
+        }
+        joinRows2[joinPlace2].Add(n3);
+    }
+    foreach (var a in shelf.items)
+    {
+        var joinedKey2 = a.name;
+        var joinedPlace2 = joinOf2.Get(joinedKey2) ?? -1;
+        if (joinedPlace2 < 0) continue;
+        foreach (var n3 in joinRows2[joinedPlace2])
+        {
+            count14 += 1;
+        }
+    }
+    shelf.joinedQuery = count14;
+    mut int sum18 = 0;
+    mut Map<int, int> joinOf3 = [];
+    mut List<List<List<int>>> joinRows3 = [];
+    foreach (var b7 in shelf.bins)
+    {
+        var joinKey3 = b7.count;
+        mut var joinPlace3 = joinOf3.Get(joinKey3) ?? -1;
+        if (joinPlace3 < 0)
+        {
+            joinPlace3 = joinRows3.count;
+            joinOf3[joinKey3] = joinPlace3;
+            joinRows3.Add([]);
+        }
+        joinRows3[joinPlace3].Add(b7);
+    }
+    foreach (var item in shelf.items)
+    {
+        var joinedKey3 = item.id % 4;
+        var joinedPlace3 = joinOf3.Get(joinedKey3) ?? -1;
+        if (joinedPlace3 < 0) continue;
+        foreach (var b7 in joinRows3[joinedPlace3])
+        {
+            var id7 = b7.count * 100 + item.id;
+            sum18 += id7;
+        }
+    }
+    shelf.joinedBins = sum18;
+    mut List<int> added = [];
+    foreach (var b in shelf.bins)
+    {
+        foreach (var v8 in b)
+        {
+            if (!(v8 % 2 == 1)) continue;
+            added.Add(v8);
+        }
+    }
+    mut Map<Kind, int> groupOf17 = [];
+    mut List<Kind> groupKeys17 = [];
+    mut List<int> groupCounts11 = [];
+    foreach (var i in shelf.items)
+    {
+        var groupKey17 = i.kind;
+        mut var groupPlace17 = groupOf17.Get(groupKey17) ?? -1;
+        if (groupPlace17 < 0)
+        {
+            groupPlace17 = groupKeys17.count;
+            groupOf17[groupKey17] = groupPlace17;
+            groupKeys17.Add(groupKey17);
+            groupCounts11.Add(0);
+        }
+        groupCounts11[groupPlace17] += 1;
+    }
+    for (int g = 0; g < groupKeys17.count; g++)
+    {
+        added.Add(groupCounts11[g]);
+    }
+    shelf.addedMany = Shelf_HashInts(added);
+    foreach (var item in weights)
+    {
+        added.Add(item);
+    }
+    foreach (var item in evens)
+    {
+        added.Add(item);
+    }
+    foreach (var w in weights)
+    {
+        if (!(w > 2)) continue;
+        added.Add(w * 3);
+    }
+    foreach (var w in evens)
+    {
+        if (!(w > 2)) continue;
+        added.Add(w * 3);
+    }
+    mut List<int> added2 = [];
+    foreach (var item in weights)
+    {
+        added2.Add(item);
+    }
+    foreach (var item in added.count % 2 == 0 ? weights : evens)
+    {
+        added2.Add(item);
+    }
+    foreach (var item in added2) added.Add(item);
+    var limit = evens.count + 2;
+    mut int taken2 = 0;
+    mut bool ended16 = false;
+    foreach (var item in evens)
+    {
+        if (taken2 >= limit)
+        {
+            ended16 = true;
+            break;
+        }
+        taken2 += 1;
+        added.Add(item);
+    }
+    if (!ended16)
+    {
+        foreach (var item in weights)
+        {
+            if (taken2 >= limit) break;
+            taken2 += 1;
+            added.Add(item);
+        }
+    }
+    shelf.addedJoined = Shelf_HashInts(added);
+    mut List<Item> list13 = shelf.items;
+    list13.Sort(a6, b8)
+    {
+        if (Math.Abs(a6.weight - 4) != Math.Abs(b8.weight - 4)) return Math.Abs(a6.weight - 4) < Math.Abs(b8.weight - 4);
+        if (Math.Min(a6.weight, 5) != Math.Min(b8.weight, 5)) return Math.Min(a6.weight, 5) > Math.Min(b8.weight, 5);
+        return -a6.id < -b8.id;
+    }
+    shelf.sortedByCalls = Shelf_HashItems(list13);
+}
+
+[Tick]
+system Shelf_Orders(mut Shelf shelf)
+{
+    mut List<Item> sorted = shelf.items;
+    sorted.Sort(a2, b2)
+    {
+        return (a2.weight != b2.weight ? (a2.weight < b2.weight ? -1 : a2.weight > b2.weight ? 1 : 0) : (a2.id < b2.id ? -1 : a2.id > b2.id ? 1 : 0)) < 0;
+    }
+    shelf.byComparer = Shelf_HashItems(sorted);
+    sorted.Sort(x, y)
+    {
+        int byName = x.name.CompareTo(y.name);
+        if (byName != 0) return (byName) < 0;
+        return (y.id - x.id) < 0;
+    }
+    shelf.byComparerBlock = Shelf_HashItems(sorted);
+    sorted.Sort(a3, b3)
+    {
+        return Shelf_HeavierFirst(a3, b3) < 0;
+    }
+    shelf.byMethod = Shelf_HashItems(sorted);
+    sorted.Sort(a, b)
+    {
+        return a.id < b.id;
+    }
+    shelf.byCreate = Shelf_HashItems(sorted);
+    sorted.Sort(a, b)
+    {
+        return (b.id - a.id) < 0;
+    }
+    shelf.byDelegate = Shelf_HashItems(sorted);
+    mut List<int> marks = [];
+    foreach (var i in shelf.items) marks.Add(i.weight * 100 + i.id);
+    marks.Sort(a4, b4)
+    {
+        return a4 < b4;
+    }
+    shelf.byDefault = Shelf_HashInts(marks);
+    mut List<string> words = shelf.mixed;
+    words.Sort(a5, b5)
+    {
+        return a5.CompareTo(b5) < 0;
+    }
+    shelf.byOrdinal = Shelf_HashNames(words);
+    words.Sort(a6, b6)
+    {
+        return a6.ToUpper().CompareTo(b6.ToUpper()) < 0;
+    }
+    shelf.byIgnoringCase = Shelf_HashNames(words);
+    mut List<int> row = []; row.Resize(shelf.items.count);
+    for (int k = 0; k < row.count; k++) row[k] = shelf.items[k].weight * 100 + shelf.items[k].id;
+    row.Sort(a7, b7)
+    {
+        return a7 < b7;
+    }
+    shelf.arraySorted = Shelf_HashArray(row);
+    row.Sort(a, b)
+    {
+        return b < a;
+    }
+    shelf.arrayByLambda = Shelf_HashArray(row);
+    mut List<Item> shelfRow = []; shelfRow.Resize(shelf.items.count);
+    for (int k = 0; k < shelfRow.count; k++) shelfRow[k] = shelf.items[k];
+    shelfRow.Sort(a8, b8)
+    {
+        return (a8.weight != b8.weight ? (a8.weight < b8.weight ? -1 : a8.weight > b8.weight ? 1 : 0) : (a8.id < b8.id ? -1 : a8.id > b8.id ? 1 : 0)) < 0;
+    }
+    shelf.arrayByComparer = shelfRow[0].id * 100 + shelfRow[shelfRow.count - 1].id;
+    shelfRow.Sort(a9, b9)
+    {
+        return Shelf_HeavierFirst(a9, b9) < 0;
+    }
+    shelf.arrayByMethod = shelfRow[0].id * 100 + shelfRow[shelfRow.count - 1].id;
+    for (int k = 0; k < shelf.ranks.count; k++) shelf.ranks[k] = shelf.ticks * (k + 3) % 11;
+    shelf.ranks.Sort(a10, b10)
+    {
+        return a10 < b10;
+    }
+    shelf.fieldArraySorted = Shelf_HashArray(shelf.ranks);
+    mut bool firstTaken = false;
+    mut int firstKey = default;
+    mut int firstKey2 = default;
+    mut Item first = default;
+    foreach (var i in shelf.items)
+    {
+        var key = i.weight;
+        var tie = i.id;
+        if (!firstTaken || key < firstKey || key == firstKey && tie < firstKey2)
+        {
+            firstTaken = true;
+            firstKey = key;
+            firstKey2 = tie;
+            first = i;
+        }
+    }
+    shelf.defaultFirst = first.id;
+    mut bool greatestTaken = false;
+    mut int greatestKey = default;
+    mut Item greatest = default;
+    foreach (var item in shelf.items)
+    {
+        var key2 = item.weight * 10 + item.id;
+        if (!greatestTaken || key2 > greatestKey)
+        {
+            greatestTaken = true;
+            greatestKey = key2;
+            greatest = item;
+        }
+    }
+    shelf.defaultMax = greatest.id;
+    mut List<Item> copy = shelf.items;
+    copy.Sort(a11, b11)
+    {
+        return (a11.weight != b11.weight ? (a11.weight < b11.weight ? -1 : a11.weight > b11.weight ? 1 : 0) : (a11.id < b11.id ? -1 : a11.id > b11.id ? 1 : 0)) < 0;
+    }
+    shelf.sortedCopyFirst = copy[0].id;
+    mut List<Item> tied = [];
+    for (int k = 0; k < 20; k++) tied.Add(Item { id = k, weight = (k * 7 + shelf.ticks) % 3 });
+    mut List<Item> tiedRow = []; tiedRow.Resize(tied.count);
+    for (int k = 0; k < tiedRow.count; k++) tiedRow[k] = tied[k];
+    tied.Sort(a12, b12)
+    {
+        return (a12.weight - b12.weight) < 0;
+    }
+    shelf.tiedByComparer = Shelf_HashItems(tied);
+    tiedRow.Sort(a, b)
+    {
+        return (a.weight - b.weight) < 0;
+    }
+    shelf.tiedByLambda = 17;
+    foreach (var t in tiedRow) shelf.tiedByLambda = (shelf.tiedByLambda * 31 + t.id + 1000) % 1000003;
+    shelf.settledFirst = shelf.settled[0] * 1000 + shelf.settled[3];
+}
+
+[Tick]
+system Shelf_Settle(mut Shelf shelf)
+{
+    shelf.settled.Sort(a, b)
+    {
+        return a < b;
+    }
+}
+
+struct Item
+{
+    int id;
+    Kind kind;
+    string name;
+    int weight;
+    string tag;
+}
+
+string Shelf_Word(int k)
+{
+    switch (k % 9)
+    {
+        case 0:
+            return "pear";
+        case 1:
+            return "apple";
+        case 2:
+            return "fig";
+        case 3:
+            return "app";
+        case 4:
+            return "plum";
+        case 5:
+            return "apples";
+        case 6:
+            return "kiwi";
+        case 7:
+            return "fig";
+        default:
+            return "melon";
+    }
+}
+
+string Shelf_Mixed(int k)
+{
+    switch (k % 7)
+    {
+        case 0:
+            return "Zebra";
+        case 1:
+            return "apple";
+        case 2:
+            return "Apple";
+        case 3:
+            return "_under";
+        case 4:
+            return "banana";
+        case 5:
+            return "Banana";
+        default:
+            return "zoo";
+    }
+}
+
+enum Kind
+{
+    Tool,
+    Food,
+    Gem,
+}
+
+int Shelf_HashItems(List<Item> values)
+{
+    mut int h = 17;
+    foreach (var i in values) h = (h * 31 + i.id + 1000) % 1000003;
+    return h;
+}
+
+int Shelf_Sign(int v)
+{
+    return v < 0 ? -1 : v > 0 ? 1 : 0;
+}
+
+int Shelf_HashNames(List<string> values)
+{
+    mut int h = 17;
+    foreach (var v in values) h = (h * 31 + v.length * 7 + (v.length > 0 ? v[0] : 0) + 1000) % 1000003;
+    return h;
+}
+
+int Shelf_HashInts(List<int> values)
+{
+    mut int h = 17;
+    foreach (var v in values) h = (h * 31 + v + 1000) % 1000003;
+    return h;
+}
+
+int Shelf_HeavierFirst(Item a, Item b)
+{
+    return a.weight != b.weight ? b.weight - a.weight : b.id - a.id;
+}
+
+int Shelf_HashArray(List<int> values)
+{
+    mut int h = 17;
+    foreach (var v in values) h = (h * 31 + v + 1000) % 1000003;
+    return h;
+}
+
+// A HashSet made from a list (`new HashSet<T>(list)`): each element once, in the order it is first met.
+Set<T> ListSet<T>(List<T> list)
+{
+    mut Set<T> keys = [];
+    foreach (var item in list) keys.Add(item);
+    return keys;
+}
+
+// C#'s tuple of 2 values: its values in order, Item1 on
+struct Tuple2<T1, T2>
+{
+    T1 Item1;
+    T2 Item2;
+}

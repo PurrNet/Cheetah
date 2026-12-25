@@ -1,0 +1,14 @@
+// These tests load a scene and then make its runner themselves, so the package doesn't make one as the scene loads
+// (PurrRunner.LaterRunners), which it does in a game.
+
+using PurrNet.Cheetah.Unity;
+using UnityEngine;
+
+namespace Porter.Tests
+{
+    static class OwnRunners
+    {
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
+        static void Take() => PurrRunner.LaterRunners = false;
+    }
+}

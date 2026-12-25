@@ -1,0 +1,4 @@
+// expect: 'Far' can only be a filter: 'with Far' or 'without Far'
+component Body { [Position] float2 position; }
+system Look(query (Body body, Far far) rows) { }
+scene Main { }

@@ -1,0 +1,52 @@
+using Box3D;
+// A flat floor of 3,200 triangles, once with the points its triangles share and once with three points a triangle, as
+// Godot's shapes, a model's seams and a non-indexed geometry have them: nothing catches on either, and both are one mesh.
+settings { maxPlayers = 2; }
+const int SIDE = 40;
+component Slid { }
+scene Main { }
+singleton Told { local int apart; local int rows; local float kicked; }
+float3 Point(int x, int z) { return float3(x * 0.5 - 10, 0, z * 0.5 - 10); }
+event(EarlySpawned) Setup(with Main, mut Physics physics)
+{
+    physics.sleeping = false;
+    mut List<float3> shared = [];
+    for (int z = 0; z <= SIDE; z++)
+        for (int x = 0; x <= SIDE; x++) shared.Add(Point(x, z));
+    mut List<int> corners = [];
+    for (int z = 0; z < SIDE; z++)
+        for (int x = 0; x < SIDE; x++)
+        {
+            int at = z * (SIDE + 1) + x;
+            corners.Add(at); corners.Add(at + SIDE + 1); corners.Add(at + 1);
+            corners.Add(at + 1); corners.Add(at + SIDE + 1); corners.Add(at + SIDE + 2);
+        }
+    mut List<float3> apart = [];
+    mut List<int> each = [];
+    for (int i = 0; i < corners.count; i++)
+    {
+        float3 p = shared[corners[i]];
+        apart.Add(i % 2 == 0 ? p : float3(p.x, -0.0, p.z)); // One place, whichever zero it's written with
+        each.Add(i);
+    }
+    Spawn(Body { type = BodyType.Static }, MeshCollider { vertices = shared, indices = corners, friction = 0.1 }, CollisionFilter { category = 1, mask = 1 });
+    Spawn(Body { type = BodyType.Static }, MeshCollider { vertices = apart, indices = each, friction = 0.1 }, CollisionFilter { category = 2, mask = 2 });
+    for (int on = 0; on < 2; on++)
+        for (int i = 0; i < 8; i++)
+            Spawn(Body { position = float3(-8, 0.31, i * 1.5 - 6), rotation = quaternion.AxisAngle(float3(0, 1, 0), i * 0.13), velocity = float3(6, 0, 0.7) },
+                  Box { size = float3(0.6) }, CollisionFilter { category = 1 << on, mask = 1 << on }, Slid);
+}
+view Look(mut Told told, query (Body body, with Slid) boxes)
+{
+    told.apart = 0;
+    told.rows = 0;
+    told.kicked = 0;
+    mut List<float3> at = [];
+    foreach (var row in boxes)
+    {
+        at.Add(row.body.position);
+        told.rows += 1;
+        told.kicked = Math.Max(told.kicked, Math.Abs(row.body.velocity.y) + Math.Abs(row.body.angularVelocity.y));
+    }
+    for (int i = 0; i < 8 && at.count == 16; i++) if (at[i] != at[8 + i]) told.apart += 1;
+}

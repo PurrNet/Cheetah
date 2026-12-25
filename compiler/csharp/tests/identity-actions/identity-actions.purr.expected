@@ -1,0 +1,161 @@
+settings
+{
+    title = "Actions";
+    tickRate = 60;
+    maxPlayers = 4;
+}
+
+component Driver
+{
+    float3 look;
+    int uses;
+    float3 aim;
+}
+
+[Tick]
+system Driver_Drive(mut Driver driver, UnityInput playerInput)
+{
+    mut float2 turn = playerInput.action0;
+    turn = UnityVector2ClampMagnitude(turn, 10.0);
+    driver.look += float3(turn.y, turn.x, 0.0);
+    if (playerInput.action1) driver.uses++;
+    if (playerInput.action2 || !playerInput.action3) driver.uses += 10;
+    if (playerInput.action4) driver.uses += 100;
+}
+
+[Tick]
+system Driver_Aim(mut Driver driver, UnityInput playerInput)
+{
+    driver.aim = playerInput.screen0;
+}
+
+component Hopper
+{
+    float speed = 5.0;
+    float2 dir;
+    int jumps;
+    float held;
+}
+
+[Tick]
+system Hopper_Steer(mut Transform transform, mut Hopper hopper, Time time, UnityInput playerInput)
+{
+    hopper.dir = playerInput.action5 * hopper.speed;
+    if (playerInput.action6.down) hopper.jumps++;
+    if (playerInput.action6) hopper.held += time.delta;
+    if (playerInput.action6.up) hopper.held = 0.0;
+    if (playerInput.action7 && hopper.jumps > 0) hopper.jumps += 100;
+    hopper.held += playerInput.action8;
+    transform.position += Hopper_Forward(playerInput) * time.delta;
+}
+
+scene Main { }
+
+event(PlayerJoined joined) Game_AddPlayer()
+{
+    Spawn(Hopper, Owner { player = joined.player }, Transform);
+    Spawn(Driver, Owner { player = joined.player });
+}
+
+float3 Hopper_Forward(UnityInput playerInput)
+{
+    float fast = playerInput.action9 ? 2.0 : 1.0;
+    return UnityVector3Normalized(float3(playerInput.action5.x, 0.0, playerInput.action5.y)) * fast;
+}
+
+// The Input System's actions the simulation's code reads, evaluated on the player's machine each frame (Unity's side:
+// what the generator writes, ActionSampling) and sent as the player's input. A [Gather] field keeps what happens between
+// two ticks for the next one.
+local singleton UnityActions
+{
+    // game.Look.ReadValue<Vector2>() (Driver.cs line 23)
+    float2 action0;
+    [Gather] float2 action0Moved;
+    // InputManager.Instance.Interact.WasPerformedThisFrame() (Driver.cs line 26)
+    [Gather] int action1;
+    // controls.Game.Jump.WasPerformedThisFrame() (Driver.cs line 27)
+    [Gather] int action2;
+    // game.Jump.IsPressed() (Driver.cs line 27)
+    [Gather] bool action3;
+    // InputManager.Instance.Driving.Throttle.IsInProgress() (Driver.cs line 28)
+    [Gather] bool action4;
+    // move.ReadValue<Vector2>() (Hopper.cs line 30)
+    float2 action5;
+    [Gather] float2 action5Moved;
+    // jump.WasPressedThisFrame() (Hopper.cs line 31)
+    [Gather] bool action6;
+    // fire.action.triggered (Hopper.cs line 34)
+    [Gather] int action7;
+    // zoom.action.ReadValue<float>() (Hopper.cs line 35)
+    float action8;
+    [Gather] float action8Moved;
+    // sprint.IsPressed() (Hopper.cs line 44)
+    [Gather] bool action9;
+}
+
+// The player's input, made for what the code reads of the Input System's actions and asks of the camera and the screen.
+input UnityInput
+{
+    [Absolute] float3 screen0;
+    [Clamp(-UnityEngine.ActionLimits.Game_002fLook, UnityEngine.ActionLimits.Game_002fLook)] float2 action0;
+    [DontExtrapolate] bool action1;
+    [DontExtrapolate] bool action2;
+    bool action3;
+    bool action4;
+    [Clamp(-UnityEngine.ActionLimits.Move, UnityEngine.ActionLimits.Move)] float2 action5;
+    bool action6;
+    [DontExtrapolate] bool action7;
+    [Clamp(-UnityEngine.ActionLimits._003azoom, UnityEngine.ActionLimits._003azoom)] float action8;
+    bool action9;
+
+    Sample(UnityScreen screen, UnityActions actions)
+    {
+        screen0 = screen.screen0;
+        action0 = actions.action0 + actions.action0Moved;
+        action1 = actions.action1 > 0;
+        action2 = actions.action2 > 0;
+        action3 = actions.action3;
+        action4 = actions.action4;
+        action5 = actions.action5 + actions.action5Moved;
+        action6 = actions.action6;
+        action7 = actions.action7 > 0;
+        action8 = actions.action8 + actions.action8Moved;
+        action9 = actions.action9;
+    }
+}
+
+// What the simulation's code asks of the player's camera and screen, worked out on the player's machine each frame
+// (Unity's side: what the generator writes, ScreenSampling) and sent as the player's input: the owner's for an
+// object a player owns, the host's for one nobody owns.
+local singleton UnityScreen
+{
+    // ray.GetPoint(10f) (Driver.cs line 36)
+    float3 screen0;
+}
+
+// Unity's Vector2.ClampMagnitude: the vector, no longer than maxLength.
+float2 UnityVector2ClampMagnitude(float2 value, float maxLength)
+{
+    var squared = Math.LengthSq(value);
+    if (squared > maxLength * maxLength) return value / Math.Sqrt(squared) * maxLength;
+    return value;
+}
+
+// Unity's Vector3.normalized: the vector over its length, or zero when its length is 1e-5 or less.
+float3 UnityVector3Normalized(float3 value)
+{
+    var length = Math.Length(value);
+    if (length > 0.00001) return value / length;
+    return float3(0);
+}
+
+// How far each action's value can go: a folder's C# has no bindings, so any number
+namespace UnityEngine.ActionLimits
+{
+    const float Game_002fLook = 340282346638528859811704183484516925440.0;
+    const int Game_002fLook_whole = 2147483647;
+    const float Move = 340282346638528859811704183484516925440.0;
+    const int Move_whole = 2147483647;
+    const float _003azoom = 340282346638528859811704183484516925440.0;
+    const int _003azoom_whole = 2147483647;
+}

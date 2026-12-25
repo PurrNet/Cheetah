@@ -1,0 +1,19 @@
+# What the Inspector would fill: the bake writes no class of a hierarchy yet, so the value is made in code
+PCS0570 Simulated code can't load `picked` from the Inspector. Mark it [System.NonSerialized] and create it in `[On<Events.EarlySpawned>] void OnEarlySpawned()`: `picked = new Walk(...);`
+PCS0570 Simulated code can't load `walked` from the Inspector. Mark it [System.NonSerialized] and create it in `[On<Events.EarlySpawned>] void OnEarlySpawned()`: `walked = new Walk(...);`
+
+# A hierarchy that is no value, said with what to write
+PCS0547 `shape` is a `Shape`, a plain C# class >> `Shape.Area` is a virtual property >> `int GetArea()`
+
+# What only an object can say: a copy named as one class, null tested by `??`, a call's value where the object is null
+PCS0130 `last is Jump jump` would make a copy. Use `is Jump` and read `((Jump)last).field`.
+PCS0130 `as` isn't supported on `IStep` in simulated code. Use `if (last is Walk)` and read `((Walk)last).field`.
+PCS0535 `??` isn't supported on `IStep` in simulated code. Use `last != null ? last : new Hop()`.
+PCS0535 `??=` isn't supported on `IStep` in simulated code. Use `if (last == null) last = new Hop();`.
+PCS0535 `?.` isn't supported here on `IStep`. Use `last != null ? last.Size() : ...`.
+
+# A call on a value always null: what it does, the same words the notes give
+PCS0942 `unset` is always null here, so this call returns the default `int`. Assign it first, or check `if (unset != null)`.
+
+# A constructor and fields in braces
+PCS0109 `new Jump(...)` can't also set fields in braces in simulated code. Set them after: `var made = new Jump(...); made.field = value;`

@@ -1,0 +1,5 @@
+// expect: a parameter can't have a default here
+scene Main { }
+component Body { float x; }
+singleton Rules { float pull; }
+extern system Move(mut Body body, Rules rules = default);

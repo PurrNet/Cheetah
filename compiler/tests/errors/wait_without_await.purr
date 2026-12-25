@@ -1,0 +1,8 @@
+// expect: a task handle has isRunning, isCompleted and isCancelled. Await it for its result
+scene Main { }
+
+async void Later()
+{
+    var waiting = Wait.Ticks(1);
+    Debug.Log(waiting.result);
+}

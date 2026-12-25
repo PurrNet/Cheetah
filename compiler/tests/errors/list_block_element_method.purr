@@ -1,0 +1,5 @@
+// expect: 'one' is a read-only copy of a foreach element
+struct Thing { int hp; mut bool Hurt() { hp--; return hp < 0; } }
+component Bag { List<Thing> things; int n; }
+system Ask(mut Bag bag) { bag.n = bag.things.FindIndex(one) { return one.Hurt(); }; }
+scene Main { }

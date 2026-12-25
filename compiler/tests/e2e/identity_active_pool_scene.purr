@@ -1,0 +1,7 @@
+// What Unity's bake declares for a scene (compiler/cli/unity_assets.c, unity_declarations): its objects are made as
+// the scene loads. Here the one object is the Armory of compiler/csharp/tests/identity-active-pool/objects.tprefab,
+// whose Gun's prefabs are set there as the Inspector would set them.
+event(EarlySpawned) Fill(with Main)
+{
+    Spawn(Armory);
+}

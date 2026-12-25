@@ -1,0 +1,365 @@
+// Generated from the project's simulated C++ by purr. Do not edit: edit the C++.
+settings { title = "channels"; tickRate = 60; maxPlayers = 16; zUp = true; meter = 100; }
+scene Main { }
+
+component ASimulatedActor
+{
+}
+
+event FTouched
+{
+    Entity Other;
+    bool bSensor = false;
+}
+
+event FParted
+{
+    Entity Other;
+    bool bSensor = false;
+}
+
+struct FHitResult
+{
+    bool bBlockingHit = false;
+    float Time = 1;
+    float Distance = 0;
+    float3 Location;
+    float3 ImpactPoint;
+    float3 ImpactNormal;
+    Entity HitActor;
+}
+
+component AGhost
+{
+    string Named;
+    int Haunt = 0;
+    int Ticks = 0;
+    int Into = 0;
+}
+
+component AScreen
+{
+    int Ticks = 0;
+}
+
+component AGate
+{
+    Entity Turns;
+    int Met = 0;
+    int Ticks = 0;
+}
+
+[Tick]
+system AGhost_Step(mut AGhost self, Transform purrPlace, mut World purrWorld)
+{
+    Entity purrMe = this;
+    self.Ticks++;
+    if (self.Ticks == 30)
+    {
+        Debug.Log($"{self.Named} is at {double(purrPlace.position.z):F0}");
+    }
+    if ((self.Haunt == 1) && (self.Ticks == 30))
+    {
+        AGhost_Fade(true, purrMe, purrWorld);
+    }
+    if ((self.Haunt == 2) && (self.Ticks == 30))
+    {
+        AGhost_Fade(true, purrMe, purrWorld);
+    }
+    if ((self.Haunt == 2) && (self.Ticks == 31))
+    {
+        AGhost_Fade(false, purrMe, purrWorld);
+    }
+    if ((self.Haunt == 3) && (self.Ticks == 40))
+    {
+        UnrealAnswer(purrWorld, purrMe, 32L, 1);
+    }
+    if ((self.Haunt == 3) && (self.Ticks == 50))
+    {
+        UnrealAnswer(purrWorld, purrMe, 32L, 2);
+    }
+    if (self.Ticks == 60)
+    {
+        Debug.Log($"{self.Named} is at {double(purrPlace.position.z):F0} after");
+    }
+}
+
+void AGhost_Fade(bool bGhost, Entity purrMe, mut World purrWorld)
+{
+    UnrealAnswer(purrWorld, purrMe, 1L, ((bGhost) ? 0 : 2));
+}
+
+event(FTouched Touch) AGhost_Enter(mut AGhost self, World purrWorld)
+{
+    Entity Met = (purrWorld.Has<AGhost>(Touch.Other) ? Touch.Other : default);
+    if (!purrWorld.Has<AGhost>(Met))
+    {
+        return;
+    }
+    if (Touch.bSensor)
+    {
+        self.Into++;
+    }
+    Debug.Log($"{self.Named} met {purrWorld.Get<AGhost>(Met).Named} at {self.Ticks}, a sensor {(Touch.bSensor ? 1 : 0)}");
+}
+
+event(FParted Touch) AGhost_Leave(AGhost self, World purrWorld)
+{
+    {
+        Entity Met = (purrWorld.Has<AGhost>(Touch.Other) ? Touch.Other : default);
+        if (Met != default)
+        {
+            Debug.Log($"{self.Named} left {purrWorld.Get<AGhost>(Met).Named} at {self.Ticks}, a sensor {(Touch.bSensor ? 1 : 0)}");
+        }
+    }
+}
+
+[Tick]
+system AScreen_Step(mut AScreen self, Transform purrPlace, Box3D.Physics purrPhysics, mut World purrWorld)
+{
+    Entity purrMe = this;
+    self.Ticks++;
+    if (self.Ticks == 5)
+    {
+        UnrealAnswer(purrWorld, purrMe, 4L, 2);
+    }
+    if (self.Ticks == 10)
+    {
+        UnrealAnswer(purrWorld, purrMe, 1073741823L, 2);
+    }
+    if (self.Ticks == 15)
+    {
+        UnrealAnswer(purrWorld, purrMe, 4L, 0);
+    }
+    if ((self.Ticks % 5 != 3) || (self.Ticks > 20))
+    {
+        return;
+    }
+    mut FHitResult Hit = FHitResult { };
+    _ = Hit;
+    bool bPawn = UnrealTrace(purrPhysics, purrWorld, purrPlace.position + float3(0, 0, 100), purrPlace.position, default, Box3D.QueryFilter { category = 1073741828 }, false, out Hit);
+    bool bVehicle = UnrealTrace(purrPhysics, purrWorld, purrPlace.position + float3(0, 0, 100), purrPlace.position, default, Box3D.QueryFilter { category = 1073741888 }, false, out Hit);
+    Debug.Log($"by {self.Ticks} the screen is met on Pawn {(bPawn ? 1 : 0)}, on Vehicle {(bVehicle ? 1 : 0)}");
+}
+
+[Tick]
+system AGate_Open(mut AGate self, Transform purrPlace, Box3D.Physics purrPhysics, mut World purrWorld)
+{
+    Entity purrMe = this;
+    self.Ticks++;
+    if (self.Ticks == 5)
+    {
+        UnrealAnswer(purrWorld, purrMe, 1073741823L, 0);
+    }
+    if ((self.Ticks == 5) && (purrWorld.Has<AGhost>(self.Turns)))
+    {
+        UnrealBecome(purrWorld, self.Turns, 64L);
+    }
+    if (self.Ticks == 10)
+    {
+        UnrealAnswer(purrWorld, purrMe, 32L, 2);
+    }
+    if (self.Ticks == 10)
+    {
+        UnrealAnswer(purrWorld, purrMe, 8L, 2);
+    }
+    if ((self.Ticks != 3) && (self.Ticks != 9) && (self.Ticks != 12))
+    {
+        return;
+    }
+    mut FHitResult Hit = FHitResult { };
+    if (UnrealTrace(purrPhysics, purrWorld, purrPlace.position + float3(0, 0, 100), purrPlace.position, self.Turns, Box3D.QueryFilter { category = 8 }, true, out Hit) && (Hit.HitActor == purrMe))
+    {
+        self.Met += self.Ticks;
+    }
+    Debug.Log($"by {self.Ticks} a trace met the gate {self.Met}");
+}
+
+event(EarlySpawned) UnrealPhysics(with Main, mut Box3D.Physics physics)
+{
+    physics.gravity = float3(0, 0, -980);
+    physics.contactSpeed = 300;
+    physics.bounceSpeed = 100;
+    physics.hitSpeed = 100;
+}
+
+// Box3D in Unreal's units, a meter 100 of them, told before each step. As the match starts nothing calls C, so that every
+// machine of a Consensus room may start the same one
+[Before(Box3D.PhysicsStages.Step)]
+system UnrealUnits() { Box3D.UseLengthUnits(100); }
+
+event(EarlySpawned) UnrealPlaceBody(mut Box3D.Body body, Transform at)
+{
+    body.position = at.localPosition;
+    body.rotation = at.localRotation;
+}
+
+// One that code moved is put there, and a kinematic one goes there over the step, pushing what's in its way
+// Not in a tick the time scale gives no physics step: what code moved goes its whole way in the next that has one
+[FixedStep, Before(Box3D.PhysicsStages.Step)]
+system UnrealToBody(Box3D.Body body, mut Box3D.Target target, Transform at)
+{
+    if (at.localPosition != body.position)
+    {
+        target.position = at.localPosition;
+        target.moves = true;
+    }
+    if (at.localRotation.value != body.rotation.value)
+    {
+        target.rotation = at.localRotation;
+        target.turns = true;
+    }
+}
+
+// The step's last system: every method after the step finds its Actor there
+[FixedStep, Stage(Box3D.PhysicsStages.Step, 1000)]
+system UnrealFromBody(Box3D.Body body, mut Transform at)
+{
+    if (body.position != at.localPosition) at.localPosition = body.position;
+    if (body.rotation.value != at.localRotation.value) at.localRotation = body.rotation;
+}
+
+// A UPurrWheelComponent, on the entity of its own that is its Actor's child: `Which` of its Actor's it is, how its
+// component is turned, and what its lengths and its place are times what Unreal calls them
+component UPurrWheelComponent { long Which; quaternion Turn = quaternion.identity; float Scale = 1; float3 Size = float3(1, 1, 1); }
+
+// How far it goes up from where it rests
+float UnrealRaiseOf(Box3D.Wheel wheel) { return wheel.suspensionDistance * (1 - wheel.targetPosition); }
+
+// A component that stops some kinds of object and lets others come into it has a sensor beside its shape (PurrBodies.cpp):
+// on that sensor what kind of object it is, and on the shape which come into it
+component UnrealTwin { long kind; }
+component UnrealSees { long kinds; }
+
+// Two of those, each in the other's sensor, are told of it by both. Each takes it from its own
+bool UnrealSaysTwice(World world, Entity part, Entity otherPart)
+{
+    return world.TryGet<UnrealTwin>(otherPart, out var its) && world.TryGet<UnrealSees>(part, out var ours) && (ours.kinds & its.kind) != 0;
+}
+
+event(Box3D.Touched heard) UnrealTouched(World world, with ASimulatedActor)
+{
+    if (UnrealSaysTwice(world, heard.part, heard.otherPart)) return;
+    this.Send(FTouched { Other = world.Has<ASimulatedActor>(heard.other) ? heard.other : default, bSensor = heard.sensor });
+}
+
+event(Box3D.Parted heard) UnrealParted(World world, with ASimulatedActor)
+{
+    if (UnrealSaysTwice(world, heard.part, heard.otherPart)) return;
+    this.Send(FParted { Other = world.Has<ASimulatedActor>(heard.other) ? heard.other : default, bSensor = heard.sensor });
+}
+
+// The shapes of a body past its first, each on a Part. PurrAddParts adds them where the match changes what the body meets
+component UnrealShapes { List<Entity> all; }
+
+// On a shape that is only asked for (Query Only), which stops nothing whatever it answers, and the kinds of object it blocks
+component UnrealAsks { long kinds; }
+// ...or that only stops (Physics Only), which no trace finds and nothing hears of coming into
+component UnrealStops { }
+
+// What one shape does from now on with what is of `channels`: 0 lets it through, 1 has it come into it, 2 stops it
+void UnrealAnswerShape(mut World world, Entity shape, long channels, int how)
+{
+    if (!world.TryGet<Box3D.CollisionFilter>(shape, out var was)) return;
+    if (world.Has<UnrealTwin>(shape))
+    {
+        long into = how == 1 ? was.mask | (channels & 231L) : was.mask & ~channels;
+        if (into != was.mask) world.Edit<Box3D.CollisionFilter>(shape, its) { its.mask = into; }
+        return;
+    }
+    mut long stops = was.mask & 0x3FFFFFFFL & ~channels;
+    mut long sees = (was.mask >> 32) & 0x3FFFFFFFL & ~channels;
+    if (how == 1) sees |= channels;
+    mut long kinds = 0;
+    if (world.TryGet<UnrealAsks>(shape, out var asks))
+    {
+        kinds = asks.kinds & ~channels;
+        if (how == 2) kinds |= channels & 231L;
+        if (how == 2) stops |= channels & ~231L;
+        if (kinds != asks.kinds) world.Edit<UnrealAsks>(shape, its) { its.kinds = kinds; }
+    }
+    else if (how == 2) stops |= channels;
+    bool asked = !world.Has<UnrealStops>(shape);
+    if (!asked) stops = stops & 231L;
+    if (!asked) sees = 0;
+    long mask = (stops | sees | kinds) == 0 ? 0 : stops | (sees << 32) | (kinds == 0 ? 0 : 0x40000000) | (asked ? 0x4000000000000000 : 0);
+    if (mask == was.mask) return;
+    world.Edit<Box3D.CollisionFilter>(shape, its) { its.mask = mask; }
+    if (world.Has<UnrealSees>(shape)) world.Edit<UnrealSees>(shape, its) { its.kinds = sees & 231L; }
+}
+
+void UnrealAnswer(mut World world, Entity e, long channels, int how)
+{
+    Expected(e);
+    UnrealAnswerShape(world, e, channels, how);
+    if (!world.TryGet<UnrealShapes>(e, out var more)) return;
+    foreach (var shape in more.all) UnrealAnswerShape(world, shape, channels, how);
+}
+
+// The kind of object one shape is from now on, a bit
+void UnrealBecomeShape(mut World world, Entity shape, long kind)
+{
+    if (!world.Has<Box3D.CollisionFilter>(shape)) return;
+    if (world.Has<UnrealTwin>(shape))
+    {
+        world.Edit<Box3D.CollisionFilter>(shape, its) { its.category = kind | (kind << 32); }
+        world.Edit<UnrealTwin>(shape, its) { its.kind = kind; }
+        return;
+    }
+    world.Edit<Box3D.CollisionFilter>(shape, its) { its.category = kind; }
+}
+
+// ...and to what its wheels stand on
+void UnrealBecome(mut World world, Entity e, long kind)
+{
+    Expected(e);
+    UnrealBecomeShape(world, e, kind);
+    for (var part = world.FirstChild(e); part != default; part = world.NextSibling(part))
+    {
+        if (world.Has<Box3D.Wheel>(part)) world.Edit<Box3D.Wheel>(part, wheel) { wheel.category = kind; }
+    }
+    if (!world.TryGet<UnrealShapes>(e, out var more)) return;
+    foreach (var shape in more.all) UnrealBecomeShape(world, shape, kind);
+}
+
+FHitResult UnrealMet(World world, float3 start, float3 end, Box3D.RayHit met, bool blocks)
+{
+    return FHitResult { bBlockingHit = blocks, Time = met.fraction, Distance = Math.Distance(start, end) * met.fraction, Location = start + (end - start) * met.fraction,
+        ImpactPoint = met.point, ImpactNormal = met.normal, HitActor = world.Has<ASimulatedActor>(met.entity) ? met.entity : default };
+}
+
+Box3D.Body UnrealPassed(World world, Entity ignore)
+{
+    if (world.TryGet<Box3D.Body>(ignore, out var body)) return body;
+    return Box3D.Body { };
+}
+
+// Whether a shape blocks the channel of a kind of object, `asked`: what stops such a body does, where queries may ask of it
+bool UnrealAnswersTo(World world, Entity shape, long asked)
+{
+    long channel = asked & 0x3FFFFFFFL;
+    if (!world.TryGet<Box3D.CollisionFilter>(shape, out var its)) return true;
+    if ((its.mask & channel) != 0) return (its.mask & 0x4000000000000000) != 0;
+    return world.TryGet<UnrealAsks>(shape, out var asks) && (asks.kinds & channel) != 0;
+}
+
+// The first that blocks it. What it starts inside is passed by
+bool UnrealTrace(Box3D.Physics physics, World world, float3 start, float3 end, Entity ignore, Box3D.QueryFilter filter, bool sensors, out FHitResult hit)
+{
+    hit = FHitResult { Time = 1.0, Location = end, ImpactPoint = end };
+    if (!physics.Raycast(start, end, out var met, UnrealPassed(world, ignore), sensors, filter)) return false;
+    if (!sensors && !UnrealAnswersTo(world, met.part, filter.category)) // The next that does
+    {
+        physics.RaycastAll(start, end, out var all, UnrealPassed(world, ignore), sensors, filter);
+        foreach (var next in all)
+        {
+            if (!UnrealAnswersTo(world, next.part, filter.category)) continue;
+            hit = UnrealMet(world, start, end, next, true);
+            return true;
+        }
+        return false;
+    }
+    hit = UnrealMet(world, start, end, met, true);
+    return true;
+}
+

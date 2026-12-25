@@ -1,0 +1,8 @@
+// expect: match code can't use 'Marker', which is local
+component Marker { int shown; }
+component Body { float3 position; }
+scene Main { }
+system Look(Body body, query (previous local Marker marker) markers)
+{
+    foreach (var m in markers) { }
+}

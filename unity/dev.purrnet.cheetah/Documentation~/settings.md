@@ -1,0 +1,86 @@
+<!-- Written by the framework's docs tool from its shared page settings.md: edit that page and write it again, not this file. -->
+
+# A game's settings
+
+What the match is (how fast it ticks, how many play, whether another player takes it over when its host leaves) is
+set once for the whole game. Every machine in a match needs a build with the same settings; the host's tick rate is
+the one every player uses.
+
+| Setting | What it does |
+|---|---|
+| Tick rate | Ticks per second, from 1 to 1000. The match's delta time is one tick. A change takes effect in the next match |
+| Max players | The most players in a match. Network traffic grows with the square of it. Players need builds with the same value to play together |
+| Timeout | How many seconds a player can go silent before they're dropped, and how long players wait for a silent host, from 2 to 3600 ([When a player's game freezes](network.md#when-a-players-game-freezes)). It can change without a new build for the others: each machine goes by its own |
+| Max rewind | How many seconds back physics queries can look, for lag compensation ([Physics](physics.md)). `0` keeps no collider history |
+| Host migration | When the host leaves, another player's machine takes the match over ([Where a match is played](network.md#when-the-host-leaves)). It can only restore what that player could see, so leave it off in a game that hides state from players ([Visibility](visibility.md)) |
+| Authenticator | Who may join ([Who may join a match](who-joins.md)). Without one, anyone can join |
+
+One line of C#, once, in any script of the game:
+
+```csharp
+using PurrNet.Cheetah;
+using UnityEngine;
+
+[assembly: Settings(maxPlayers = 4, hostMigration = true)]
+
+public class Ship : SimulatedIdentity
+{
+    public float speed = 5;
+
+    [Simulate]
+    void Fly() => transform.localPosition += transform.localRotation * Vector3.forward * speed * Match.deltaTime;
+}
+```
+
+A field you leave out keeps its default.
+
+| Field | What it does | Default |
+|---|---|---|
+| `tickRate` | Godot only: ticks per second. `Match.DeltaTime` is one tick. Unity sets it in the Inspector (below) | `60` |
+| `maxPlayers` | Max players, from 1 to 65536 | `16` |
+| `timeout` | Timeout, in whole seconds. In Unity the `PurrRunner` can override it (below) | `5` |
+| `prediction` | How clients keep up. `Prediction.Rollback` has little or no input delay: a client guesses others' inputs and runs ticks again when a guess was wrong. `Prediction.Delay` never guesses, and delays input until it reaches the host in time. `Prediction.Owned` predicts what this player owns (and its children), and shows everything else from the host's confirmed ticks | `Prediction.Rollback` |
+| `predictionRange` | With `Prediction.Rollback`, how far from this player's objects a client predicts, in world units; objects farther away show their last confirmed state. Needs a place (a `Transform`, a node's position) | everything is predicted |
+| `maxRewind` | Max rewind, in seconds | `0` |
+| `hostMigration` | Host migration | `false` |
+| `shards` | Splits the world between several servers by position, for worlds too big for one. Needs `reach` | `false` |
+| `reach` | With `shards`, how far anything in the game can see or act, in world units | none |
+| `authenticator` | Who may join: `typeof` a `MatchAuthenticator<T>` of yours | anyone can join |
+
+## The tick rate
+
+It is set in the Inspector:
+
+- **With a PurrNet NetworkManager**: its **Tick Rate**. The match and PurrNet's own RPCs and SyncVars run at the same
+  rate. A new NetworkManager starts at 20.
+- **Without one**: the **Tick Rate** of the scene's `PurrRunner`, 60 unless you change it.
+- **With one, at another rate**: turn on **Override NetworkManager** on the `PurrRunner` and set its **Tick Rate**. The
+  match runs at the runner's, and PurrNet's RPCs and SyncVars stay at the NetworkManager's.
+
+The `PurrRunner` always shows the rate the match gets and where it comes from.
+
+`Match.deltaTime` is one tick. The rate is read as the game starts and stays the same for the whole match. Players who
+join run at the rate of the match or Consensus room they join, whatever their own build says. Consensus rooms take up
+to 120. From plain C#, set `NetworkManager.tickRate` before it starts, or `PurrRunner.current.tickRate` for the next
+match, which overrides the NetworkManager's. Unity's **Fixed Timestep** is only for Unity's own physics and doesn't change the match. A dedicated server is
+built with the rate of the build's scenes, and `--tick-rate <n>` starts it at another.
+
+## The timeout
+
+`[assembly: Settings(timeout = 10)]` sets it for the game. The `PurrRunner`'s Inspector shows it as **Timeout**; turn
+on **Override Timeout** there to use another. From plain C#, `PurrRunner.current.timeout = 30` changes it at once, in a
+running match too, and `0` goes back to the game's.
+
+**On PurrNet, its transport's timeout is used instead.** When the transport disconnects a player, they leave the match
+right away, and until then nobody is dropped for being silent. Set it on the transport: **Timeout In Seconds** on PurrNet's UDP Transport and Purr Transport,
+5 unless you change it. Cheetah's own is still
+used in [Consensus rooms](consensus.md) and for machines joined with `Session.Connect`.
+
+A dedicated server is built with the timeout of the build's scenes, and `--timeout <n>` starts it with another.
+
+## More settings
+
+The attribute has seven more fields, for games built by `purr` with no engine: `title`, `appId`, `version`,
+`startScene`, `stats`, `debugViews` and `ticksAlongsideViews`. In Unity they change nothing. A Unity build's title,
+app ID and version are its Player Settings, the match starts in the first simulated scene of the Scene List
+([Scenes](scenes.md)), and the match's ticks run on Unity's frames.

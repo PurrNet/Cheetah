@@ -1,0 +1,10 @@
+// expect: 'Refresh' uses local state on line 5, so it's a local task and can't use Storage.Load
+// expect: keep this machine's files with File and Directory, or use Storage in a match task
+scene Main { }
+local singleton Menu { int bytes; }
+async void Refresh(mut Menu menu)
+{
+    var got = await Storage.Load("menu") ?? [];
+    menu.bytes = got.count;
+}
+view Show(mut Menu menu) { if (menu.bytes == 0) Refresh(menu); }

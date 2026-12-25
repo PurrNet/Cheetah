@@ -1,0 +1,296 @@
+component Health
+{
+    int hp = 100;
+    int armor;
+    int regen = 1;
+    int Cap = 100;
+    local float shown;
+    local float Glow;
+}
+
+[Tick]
+system Health_Bleed(mut Health health, without Shielded)
+{
+    health.hp -= 1;
+}
+
+[After(Health_Bleed)]
+[Tick]
+system Health_Burn(mut Health health, Burning burning)
+{
+    health.hp -= burning.heat;
+}
+
+[Tick]
+system Health_Soak(mut Shielded shield, with Health)
+{
+    shield.left -= 1;
+}
+
+[Tick]
+system Health_Mend(mut Health health, Medic medic, without Burning)
+{
+    health.hp += medic.rate;
+    if (health.hp > health.Cap) health.hp = health.Cap;
+}
+
+[Tick]
+system Health_Rest(mut Health health, with Medic, without Shielded)
+{
+    health.hp += health.regen;
+}
+
+[Tick]
+system Health_Check(mut Health health, World world)
+{
+    health.armor += 1;
+    if (world.Has<Burning>(this)) health.armor -= 1;
+    if (world.TryGet<Medic>(this, out var medic)) health.hp += medic.rate;
+    var hasShield = world.TryGet<Shielded>(this, out var shield);
+    if (hasShield && shield.left > 3) health.hp += 1;
+}
+
+[Tick]
+system Health_Chill(mut Health health, mut World world)
+{
+    health.armor += 1;
+    world.Edit<Burning>(this, burning)
+    {
+        burning.heat -= 1;
+    }
+}
+
+[Tick]
+system Health_Quench(mut Health health, mut World world)
+{
+    health.armor += 1;
+    world.Edit<Burning>(this, burning)
+    {
+        burning.heat = 0;
+        Burning_Cool(burning, 1);
+    }
+}
+
+[Tick]
+system Health_Expire(Health health)
+{
+    if (Health_Dead(health)) this.Destroy();
+    if (health.hp > health.Cap * 2) this.Destroy();
+}
+
+[Before(Health_Expire)]
+[Tick]
+system Health_Warn(Health health, World world)
+{
+    if (!Health_Safe(health, world, this)) Debug.Log("low");
+}
+
+command(int amount) Health_Heal(mut Health health, PlayerID sender)
+{
+    health.hp += amount;
+}
+
+command() Health_Ignite(with Health, with ownership)
+{
+    this.Add(Burning { heat = 5 });
+}
+
+component Shielded
+{
+    int left = 5;
+}
+
+component Medic
+{
+    int rate = 1;
+}
+
+component Burning
+{
+    int heat = 3;
+}
+
+[Tick]
+system Burning_Scorch(Burning burning, mut Health health)
+{
+    health.hp -= burning.heat;
+}
+
+[Tick]
+system Burning_Flare(Burning burning, mut Health health)
+{
+    Health_Hurt(health, burning.heat);
+    if (Health_Dead(health)) this.Remove(Burning);
+}
+
+[Tick]
+system Burning_Spread(World world, with Burning, with Health)
+{
+    if (world.Has<Shielded>(this)) this.Remove(Burning);
+}
+
+component Mover
+{
+    float3 velocity;
+    float turn = 90;
+    float age;
+    int born;
+}
+
+[Tick]
+system Mover_Move(mut Transform transform, Mover mover, Time time)
+{
+    transform.localPosition += mover.velocity * time.delta;
+}
+
+[Tick]
+system Mover_Turn(mut Transform transform, Mover mover, Time time)
+{
+    transform.localRotation = Math.Mul(transform.localRotation, quaternion.Euler(float3(0, mover.turn * time.dt, 0) * 0.017453292));
+    transform.localRotation = Math.Mul(transform.localRotation, quaternion.Euler((float3(0, mover.turn, 0) * time.dt) * 0.017453292));
+    transform.localRotation = Math.Mul(transform.localRotation, quaternion.AxisAngle(Math.Normalize(float3(0, 1, 0)), (mover.turn * time.dt) * 0.017453292));
+    transform.localRotation = Math.Mul(transform.localRotation, quaternion.Euler((float3(0, 1, 0) * mover.turn) * 0.017453292));
+}
+
+[Tick]
+system Mover_Settle(mut Transform transform, mut Mover mover)
+{
+    if (transform.localPosition.y < 0)
+    {
+        transform.localPosition = float3(0, 0, 0);
+        transform.localRotation = quaternion.identity;
+        transform.localScale = float3(1, 1, 1);
+        transform.localRotation = quaternion.Euler(float3(0, mover.turn + 90, 0) * 0.017453292);
+    }
+    var at = transform.localPosition;
+    var facing = transform.localRotation;
+    mover.velocity = Math.Mul(facing, float3(0, 0, 1)) * Math.Length(at);
+}
+
+[Tick]
+system Mover_Wrap(mut Transform transform, with Mover)
+{
+    if (transform.position.x > 100) transform.position = float3(0, 0, 0);
+    transform.position += float3(0, 1, 0);
+}
+
+[Tick]
+system Mover_Grow(mut Transform transform, mut Mover mover, Time time)
+{
+    mover.age = time.now;
+    mover.born = time.tick;
+    Mover_Nudge(transform, mover, time, 0.5);
+}
+
+[Tick]
+system Mover_Old(Mover mover, Time time)
+{
+    if (time.t - mover.age > 60) this.Destroy();
+}
+
+component Spawner
+{
+    int left = 3;
+}
+
+[Tick]
+system Spawner_Make(mut Spawner spawner)
+{
+    if (spawner.left <= 0) return;
+    spawner.left -= 1;
+    Spawn(Mover { velocity = float3(1, 0, 0) }, Transform);
+    Spawn(Health { hp = 10 }, Burning);
+}
+
+event(EarlySpawned) Spawner_Setup(with Spawner)
+{
+    this.Add(Health { hp = 50, regen = 2 });
+    this.Add(Medic);
+}
+
+view Spawner_Mark(Spawner spawner)
+{
+    if (spawner.left == 1) local Spawn(Shielded);
+}
+
+[Tick]
+system Spawner_Done(Spawner spawner)
+{
+    if (spawner.left > 0) return;
+    Send(Emptied { });
+    this.Remove(Medic);
+    this.Remove(Health);
+    this.Remove(Spawner);
+}
+
+singleton Clock
+{
+    float waited;
+    int flares;
+}
+
+scene Main { }
+
+event(EarlySpawned) Rules_Start(with Main)
+{
+    Spawn(Spawner);
+    Spawn(Health, Burning { heat = 2 }, Shielded, Medic);
+}
+
+[Tick]
+system Rules_Wait(mut Clock clock, Time time)
+{
+    clock.waited += Rules_Step(time, 1);
+}
+
+[Tick]
+system Rules_Smolder(mut Health health, Burning burning, mut Clock clock)
+{
+    Rules_Singe(health, burning.heat);
+    clock.flares += 1;
+}
+
+void Burning_Cool(mut Burning burning, int by)
+{
+    burning.heat -= by;
+}
+
+bool Health_Dead(Health health)
+{
+    return health.hp <= 0;
+}
+
+bool Health_Safe(Health health, World world, Entity self)
+{
+    return health.hp > 50 || world.Has<Shielded>(self);
+}
+
+void Health_Hurt(mut Health health, int amount)
+{
+    health.hp -= amount > health.armor ? amount - health.armor : 0;
+}
+
+void Mover_Nudge(mut Transform transform, Mover mover, Time time, float amount)
+{
+    transform.localPosition += UnityVector3Normalized(mover.velocity) * amount * time.delta;
+}
+
+event Emptied { }
+
+float Rules_Step(Time time, float speed)
+{
+    return speed * time.delta;
+}
+
+void Rules_Singe(mut Health health, int heat)
+{
+    health.hp -= heat / 2;
+}
+
+// Unity's Vector3.normalized: the vector over its length, or zero when its length is 1e-5 or less.
+float3 UnityVector3Normalized(float3 value)
+{
+    var length = Math.Length(value);
+    if (length > 0.00001) return value / length;
+    return float3(0);
+}

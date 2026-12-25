@@ -1,0 +1,303 @@
+// Generated from the project's simulated C++ by purr. Do not edit: edit the C++.
+settings { title = "runs"; tickRate = 60; maxPlayers = 16; zUp = true; meter = 100; }
+scene Main { }
+
+component ASimulatedActor
+{
+}
+
+struct FTransform
+{
+    quaternion Rotation = quaternion.identity;
+    float3 Translation;
+    float3 Scale3D = float3(1);
+}
+
+enum EStep { First, Second, Last = 7, Never }
+event FPoke
+{
+    int By = 1;
+    string Why = "none";
+}
+
+struct FAim
+{
+    float3 At = float3(0);
+    int Power = 0;
+    bool bHard = false;
+    EStep Step = EStep.First;
+}
+
+event FBell
+{
+    int Rung = 0;
+}
+
+component ABase
+{
+    int Beats = 0;
+    int Asked = 0;
+    PlayerID Asker;
+}
+
+component AMark
+{
+    int Poked = 10;
+    string Heard = "";
+    Map<string, int> Worth;
+}
+
+const float ACounter_Half = 0.5;
+component ACounter
+{
+    Entity Mark;
+    List<int> Numbers;
+    EStep Step = EStep.Last;
+    Entity Whom;
+    PlayerID By;
+    string Told;
+    Prefab<ABase> Thing;
+    List<Prefab<ABase>> Things;
+    Entity Made;
+    Entity Named;
+    int Aimed = 0;
+}
+
+[Tick]
+system ABase_Beat(mut ABase self)
+{
+    self.Beats++;
+}
+
+void ABase_Skip(int By, mut ABase self)
+{
+    self.Beats += By;
+}
+
+command(List<int> All, EStep To) ABase_Ask(PlayerID Sender, mut ABase self)
+{
+    self.Asked = All[0] * 100 + int(To);
+    self.Asker = Sender;
+}
+
+event(FPoke P) AMark_Take(mut AMark self)
+{
+    self.Poked -= P.By;
+    self.Heard += P.Why;
+}
+
+[Each]
+event(FBell B) AMark_Ring(mut AMark self)
+{
+    self.Heard = $"{self.Heard} bell {B.Rung}";
+}
+
+void AMark_Nudge(float3 By, mut AMark self, mut Transform purrPlace)
+{
+    purrPlace.position = purrPlace.position + By;
+    self.Poked++;
+}
+
+int AMark_Spend(int Cost, mut AMark self)
+{
+    self.Poked -= Cost;
+    return self.Poked;
+}
+
+event(Spawned) ACounter_Start(mut ACounter self)
+{
+    self.Mark = Spawn(Class_AMark, AMark { Poked = 15 }, Transform { localPosition = float3(1, 2, 3), localRotation = UnrealRotator(float3(0, 90, 0)) });
+    self.Numbers = [4, 5, 6];
+}
+
+[Tick]
+[After(ACounter_Run)]
+system ACounter_Choose(mut ACounter self, Time purrTime, World purrWorld, query (AMark purrAMark, Transform purrWhere) everyAMark)
+{
+    if (purrTime.tick == 3)
+    {
+        self.Made = Spawn(self.Thing, ABase { Beats = 50 }, Transform { localPosition = float3(1, 1, 1) });
+        Debug.Log($"of none {((self.Made != default) ? 1 : 0)} {((self.Thing == default) ? 1 : 0)}");
+        self.Things.Add(Class_AMark);
+        Prefab<AMark> Only = Class_AMark;
+        self.Thing = self.Things[0];
+        Spawn(Only, AMark { Heard = "chosen" }, Transform { localPosition = float3(7, 7, 7) });
+    }
+    if (purrTime.tick == 4)
+    {
+        float3 purrGiven1 = float3(4, 5, 6);
+        FTransform purrTo2 = FTransform { Translation = purrGiven1 };
+        self.Made = Spawn(self.Thing, ABase { Beats = 70 }, Transform { localPosition = purrTo2.Translation, localRotation = purrTo2.Rotation, localScale = purrTo2.Scale3D });
+        if ((self.Thing != default) && (self.Made != default))
+        {
+            Debug.Log($"one is on its way");
+        }
+    }
+    if (purrTime.tick == 6)
+    {
+        Entity Is = (purrWorld.Has<AMark>(self.Made) ? self.Made : default);
+        Debug.Log($"made {(purrWorld.Has<AMark>(Is) ? 1 : 0)} {purrWorld.Get<ABase>(self.Made).Beats} by {((self.Thing == Class_AMark) ? 1 : 0)}");
+        ACounter_Say("at", purrWorld.LocalToWorld(self.Made).c3.xyz);
+        foreach (var purrRow3 in everyAMark)
+        {
+            if ((purrRow3.entity != self.Made) && (purrRow3.entity != self.Mark))
+            {
+                ACounter_Say(purrRow3.purrAMark.Heard, purrRow3.purrWhere.position);
+            }
+        }
+        Entity Kept = Spawn(Class_ABase, ABase { Beats = 500 }, Transform { localPosition = float3(9, 9, 9) });
+        self.Named = Kept;
+    }
+    if (purrTime.tick == 7)
+    {
+        Debug.Log($"by another name {((purrWorld.Get<ABase>(self.Named).Beats >= 500) ? 1 : 0)}");
+        ACounter_Say("at", purrWorld.LocalToWorld(self.Named).c3.xyz);
+    }
+}
+
+[Tick]
+[After(ABase_Beat)]
+system ACounter_Run(ACounter self, ABase self_ABase, mut Transform purrPlace, Time purrTime, mut World purrWorld, query (AMark purrAMark) everyAMark)
+{
+    Entity purrMe = this;
+    if (purrTime.tick == 2)
+    {
+        int A = -7;
+        float F = A / 2;
+        Debug.Log($"divided {double(F):F2} {double(A / 2.0):F2} {(A % 3)} {int(-2.9)}");
+        mut int Scaled = 5;
+        Scaled = int(Scaled * 1.5);
+        mut byte Small = byte(250);
+        Small = byte(Small + 10);
+        Debug.Log($"kept {Scaled} {Small} {(1 << 4 | 3)} {(((6 & 3) == 2) ? 1 : 0)}");
+        Debug.Log($"enum {int(self.Step)} {((self.Step == EStep.Last) ? 1 : 0)}");
+        mut double Wide = 0.1d;
+        Wide += ACounter_Half;
+        Debug.Log($"wide {Wide:F3}");
+        int Low = 2;
+        int High = Low + 3;
+        int Unset = 0;
+        Debug.Log($"on one line {Low} {High} {Unset}");
+        mut int Walked = 1;
+        for (; Walked < 4; Walked++)
+        {
+        }
+        mut int Rounds = 0;
+        for (; ; )
+        {
+            Rounds++;
+            if (Rounds == 3)
+            {
+                break;
+            }
+        }
+        Debug.Log($"a for's parts left out {Walked} {Rounds}");
+        mut int purrSaid1 = 0;
+        purrWorld.Edit<AMark>(self.Mark, purrOtherAMark) { purrSaid1 = AMark_Spend(3, purrOtherAMark); }
+        int Left = purrSaid1;
+        purrWorld.Edit<AMark>(self.Mark, purrOtherAMark) { AMark_Spend(1, purrOtherAMark); }
+        mut int purrSaid2 = 0;
+        purrWorld.Edit<AMark>(self.Mark, purrOtherAMark) { purrSaid2 = AMark_Spend(1, purrOtherAMark); }
+        mut int purrSaid3 = 0;
+        purrWorld.Edit<AMark>(self.Mark, purrOtherAMark) { purrSaid3 = AMark_Spend(1, purrOtherAMark); }
+        int Both = purrSaid2 + purrSaid3;
+        Debug.Log($"spent {Left} {Both} {purrWorld.Get<AMark>(self.Mark).Poked}");
+        ACounter_Say("yaw", Math.Rotate(UnrealRotator(float3(0, 90, 0)), float3(1, 0, 0)));
+        ACounter_Say("pitch", Math.Rotate(UnrealRotator(float3(90, 0, 0)), float3(1, 0, 0)));
+        ACounter_Say("roll", Math.Rotate(UnrealRotator(float3(0, 0, 90)), float3(0, 0, 1)));
+        ACounter_Say("all", Math.Rotate(UnrealRotator(float3(30, 45, 60)), float3(0, 1, 0)));
+        ACounter_Say("cross", Math.Cross(float3(1, 0, 0), float3(0, 1, 0)));
+        ACounter_Say("normal", Math.Normalize(float3(0, 3, 4)));
+        ACounter_Say("mark", purrWorld.LocalToWorld(self.Mark).c3.xyz);
+        ACounter_Say("mark's right", Math.Rotate(UnrealRotationOf(purrWorld.LocalToWorld(self.Mark)), float3(0, 1, 0)));
+        mut int Total = 0;
+        foreach (var N in self.Numbers)
+        {
+            Total = Total * 10 + N;
+        }
+        for (mut int I = self.Numbers.count - 1; I >= 0; I--)
+        {
+            Total += self.Numbers[I];
+        }
+        Debug.Log($"list {Total} last {self.Numbers[self.Numbers.count - 1]} sum {ACounter_Sum(1, 4)}");
+        purrWorld.Edit<AMark>(self.Mark, purrOtherAMark) { purrWorld.Edit<Transform>(self.Mark, purrOtherPlace) { AMark_Nudge(float3(0, 0, 7), purrOtherAMark, purrOtherPlace); } }
+        purrWorld.Edit<ABase>(self.Mark, purrOtherABase) { ABase_Skip(100, purrOtherABase); }
+        self.Mark.Send(FPoke { By = 3, Why = "ow" });
+        Send(FBell { Rung = 9 });
+        purrPlace.position = float3(10, 0, 0);
+        purrPlace.localRotation = Math.Mul(Math.Inverse(UnrealRotationOf(purrWorld.ParentToWorld(purrMe))), UnrealRotator(float3(0, 90, 0)));
+        purrPlace.position = purrPlace.position + Math.Rotate(Math.Mul(UnrealRotationOf(purrWorld.ParentToWorld(purrMe)), purrPlace.localRotation), float3(5, 0, 0));
+    }
+    else
+    {
+        if (purrTime.tick == 4)
+        {
+            ACounter_Say("moved", purrPlace.position);
+            ACounter_Say("nudged", purrWorld.LocalToWorld(self.Mark).c3.xyz);
+            Debug.Log($"mark {purrWorld.Get<AMark>(self.Mark).Poked} '{purrWorld.Get<AMark>(self.Mark).Heard}' old {((purrWorld.Get<ABase>(self.Mark).Beats > 100) ? 1 : 0)}");
+            self.Mark.Destroy();
+        }
+        else
+        {
+            if (purrTime.tick == 6)
+            {
+                mut int Found = 0;
+                foreach (var purrRow4 in everyAMark)
+                {
+                    Found += purrRow4.purrAMark.Poked;
+                }
+                Debug.Log($"gone {(!purrWorld.Has<AMark>(self.Mark) ? 1 : 0)} {(purrWorld.Has<AMark>(self.Mark) ? 1 : 0)} {Found}");
+                Debug.Log($"beats {self_ABase.Beats} of {purrTime.tick}");
+            }
+        }
+    }
+}
+
+command(List<int> All, EStep To, Entity Of, float3 At, bool bYes, float Share, string Why) ACounter_Tell(PlayerID Sender, mut ACounter self, World purrWorld)
+{
+    self.By = Sender;
+    self.Numbers = All;
+    self.Whom = Of;
+    self.Told = $"{((To == EStep.Second) ? 1 : 0)} {(purrWorld.Has<ASimulatedActor>(Of) ? 1 : 0)} {double(At.y):F2} {(bYes ? 1 : 0)} {double(Share):F1} '{Why}'";
+}
+
+command(FAim Where, int After) ACounter_Aim(PlayerID Sender, mut ACounter self)
+{
+    self.Aimed = Where.Power * 10000 + int(Where.At.z) * 100 + (Where.bHard ? 10 : 0) + ((Where.Step == EStep.Last) ? 1 : 0) + After * 100000;
+}
+
+command(List<FAim> All) ACounter_AimAll(PlayerID Sender, mut ACounter self)
+{
+    self.Aimed = All.count * 1000;
+    foreach (var One in All)
+    {
+        self.Aimed += One.Power * 10 + (One.bHard ? 1 : 0) + ((One.Step == EStep.Last) ? 100 : 0);
+    }
+}
+
+void ACounter_Say(string What, float3 V)
+{
+    Debug.Log($"{What} {double(V.x):F2} {double(V.y):F2} {double(V.z):F2}");
+}
+
+int ACounter_Sum(int From__given, int To)
+{
+    mut int From = From__given;
+    mut int All = 0;
+    while (From <= To)
+    {
+        All += From;
+        From++;
+    }
+    return All;
+}
+
+quaternion UnrealRotationOf(float4x4 m) { return quaternion.LookRotation(m.c2.xyz, m.c1.xyz); }
+quaternion UnrealRotator(float3 turn) // FRotator::Quaternion: its pitch, yaw and roll are x, y and z
+{
+    float3 half = turn * 0.008726646;
+    float sp = Math.Sin(half.x); float cp = Math.Cos(half.x);
+    float sy = Math.Sin(half.y); float cy = Math.Cos(half.y);
+    float sr = Math.Sin(half.z); float cr = Math.Cos(half.z);
+    return quaternion(cr * sp * sy - sr * cp * cy, -cr * sp * cy - sr * cp * sy, cr * cp * sy - sr * sp * cy, cr * cp * cy + sr * sp * sy);
+}

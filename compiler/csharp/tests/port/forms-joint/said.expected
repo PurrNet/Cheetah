@@ -1,0 +1,14 @@
+Bulb.cs: ported
+Lamp.cs: ported
+Sign.cs: ported
+
+Done:
+  Bulb.cs:1: using: `using PurrNet.Cheetah;`: for `SimulatedIdentity`, `[Simulate]`, `[On<T>]` and `[Command]`.
+  Bulb.cs:5: simulated: `MonoBehaviour` is now `SimulatedIdentity`: its code runs in the match, the same on every machine.
+  Bulb.cs:10: marked: `OnJointBreak` is now `[On<Events.JointBroke>] void OnJointBroke(Events.JointBroke j)`: it runs on every machine when one of its joints breaks.
+  Lamp.cs:1: using: `using PurrNet.Cheetah;`: for `SimulatedIdentity`, `[Simulate]`, `[On<T>]` and `[Command]`.
+  Lamp.cs:6: simulated: `MonoBehaviour` is now `SimulatedIdentity`: its code runs in the match, the same on every machine.
+  Lamp.cs:12: marked: `OnJointBreak` is now `[On<Events.JointBroke>] void OnJointBroke(Events.JointBroke j)`: it runs on every machine when one of its joints breaks.
+  Sign.cs:1: using: `using PurrNet.Cheetah;`: for `SimulatedIdentity`, `[Simulate]`, `[On<T>]` and `[Command]`.
+  Sign.cs:5: simulated: `MonoBehaviour` is now `SimulatedIdentity`: its code runs in the match, the same on every machine.
+  Sign.cs:10: marked: `OnJointBreak` is now `[On<Events.JointBroke>] void OnJointBroke(Events.JointBroke j)`: it runs on every machine when one of its joints breaks.

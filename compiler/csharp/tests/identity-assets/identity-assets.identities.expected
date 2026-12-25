@@ -1,0 +1,71 @@
+{ "version": 1, "assembly": "Game",
+  "identities": [
+    { "name": "Builder", "class": "Builder", "file": "Builder.cs", "line": 8, "transform": false,
+      "fields": [
+        { "name": "turretToBuild", "key": "turretToBuild", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "shop", "key": "shop", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "owned", "key": "owned", "kind": "state", "serialized": true, "shape": 2, "default": "[]" },
+        { "name": "deal", "key": "deal", "kind": "state", "serialized": true, "shape": 3 },
+        { "name": "money", "key": "money", "kind": "state", "serialized": true, "shape": 4, "default": "300" },
+        { "name": "cooldown", "key": "cooldown", "kind": "state", "serialized": true, "shape": 5, "default": "1.0" },
+        { "name": "ticks", "key": "ticks", "kind": "state", "serialized": true, "shape": 4 },
+        { "name": "built", "key": "built", "kind": "state", "serialized": true, "shape": 4 },
+        { "name": "refunds", "key": "refunds", "kind": "state", "serialized": true, "shape": 4 },
+        { "name": "tags", "key": "tags", "kind": "state", "serialized": true, "shape": 4 },
+        { "name": "range", "key": "range", "kind": "state", "serialized": true, "shape": 4 },
+        { "name": "high", "key": "high", "kind": "state", "serialized": true, "shape": 4 },
+        { "name": "priced", "key": "priced", "kind": "state", "serialized": true, "shape": 4 },
+        { "name": "named", "key": "named", "kind": "state", "serialized": true, "shape": 4 },
+        { "name": "shots", "key": "shots", "kind": "state", "serialized": true, "shape": 4 }
+      ],
+      "requires": [],
+      "methods": [{ "purr": "Builder_Build", "method": "Build", "kind": "simulate", "line": 19 }, { "purr": "Builder_Count", "method": "Count", "kind": "simulate", "line": 57 }],
+      "commands": [{ "purr": "Builder_Pick", "method": "Pick", "payload": [0], "line": 67 }] },
+    { "name": "Turret", "class": "Turret", "file": "Turret.cs", "line": 3, "transform": false,
+      "fields": [
+        { "name": "blueprint", "key": "blueprint", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "level", "key": "level", "kind": "state", "serialized": true, "shape": 4 }
+      ],
+      "requires": [],
+      "methods": [{ "purr": "Turret_Rise", "method": "Rise", "kind": "simulate", "line": 14 }],
+      "commands": [],
+      "shown": [
+        { "timing": "once", "method": "Rise", "line": 20, "lines": 2, "event": "PurrShown_Game_TurretBlueprint_int", "id": 1306318920, "plays": "Purr__Once0", "values": [{ "name": "next", "type": "TurretBlueprint" }, { "name": "level", "type": "int" }], "reads": ["blueprint"] }
+      ] }
+  ],
+  "shapes": [
+    { "form": "data", "type": "TurretBlueprint" },
+    { "form": "list", "type": "List<TurretBlueprint>", "element": 0 },
+    { "form": "literal", "type": "Map<TurretBlueprint, int>", "cs": "System.Collections.Generic.Dictionary<TurretBlueprint, int>" },
+    { "form": "struct", "type": "Deal", "fields": [{ "name": "blueprint", "key": "blueprint", "shape": 0 }, { "name": "discount", "key": "discount", "shape": 4 }] },
+    { "form": "number", "type": "int" },
+    { "form": "number", "type": "float" },
+    { "form": "prefab", "type": "Prefab" },
+    { "form": "enum", "type": "Tier", "enum": "Tier" },
+    { "form": "struct", "type": "Coverage", "fields": [{ "name": "range", "key": "range", "shape": 5 }, { "name": "targets", "key": "targets", "shape": 4 }] },
+    { "form": "list", "type": "List<int>", "element": 4 },
+    { "form": "struct", "type": "Stage", "fields": [{ "name": "shots", "key": "shots", "shape": 4 }, { "name": "delay", "key": "delay", "shape": 5 }] },
+    { "form": "list", "type": "List<Stage>", "element": 10 },
+    { "form": "string", "type": "string" },
+    { "form": "list", "type": "List<string>", "element": 12 }
+  ],
+  "enums": [
+    { "name": "Tier", "members": ["Low", "High"], "values": [0, 1] }
+  ],
+  "data": [
+    { "name": "TurretBlueprint", "class": "TurretBlueprint", "file": "Blueprints.cs", "line": 41,
+      "fields": [
+        { "name": "cost", "key": "cost", "shape": 4 },
+        { "name": "prefab", "key": "prefab", "spawned": { "file": "Builder.cs", "line": 52 }, "shape": 6 },
+        { "name": "tier", "key": "tier", "shape": 7 },
+        { "name": "coverage", "key": "coverage", "shape": 8 },
+        { "name": "upgradeCosts", "key": "upgradeCosts", "shape": 9 },
+        { "name": "stages", "key": "stages", "shape": 11 },
+        { "name": "tags", "key": "tags", "shape": 13 },
+        { "name": "upgrade", "key": "upgrade", "shape": 0 },
+        { "name": "refund", "key": "refund", "shape": 4 }
+      ] }
+  ],
+  "classes": [
+    { "name": "Prices", "class": "Prices", "file": "Blueprints.cs", "line": 80, "methods": [], "commands": [] }
+  ] }

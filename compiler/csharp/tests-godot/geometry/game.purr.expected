@@ -1,0 +1,43 @@
+settings
+{
+    title = "GodotGeometryTest";
+    tickRate = 60;
+}
+
+scene Main { }
+
+component ProceduralGround
+{
+    int Triangles;
+    float3 BoundsCenter;
+}
+
+event(EarlySpawned) ProceduralGround_Setup(with Main)
+{
+    Spawn(ProceduralGround, Box3D.MeshCollider { });
+}
+
+event(Spawned) ProceduralGround_Build(mut ProceduralGround proceduralGround, mut Box3D.MeshCollider mc)
+{
+    mut var mesh = Geometry.Mesh { };
+    mut List<float> heights = [];
+    for (int z = 0; z < 5; z++)
+    {
+        for (int x = 0; x < 5; x++) heights.Add(0.25 * (x + z));
+    }
+    mesh.AddGrid(float3(0, 0, 0), float2(8.0, 8.0), int2(4, 4), heights);
+    mesh.Weld(0.0);
+    mesh.RecalculateNormals();
+    if (mesh.Valid())
+    {
+        proceduralGround.Triangles = mesh.TriangleCount();
+        proceduralGround.BoundsCenter = mesh.GetBounds().Center();
+        PurrSetMeshCollider(mc, mesh);
+    }
+}
+
+void PurrSetMeshCollider(mut Box3D.MeshCollider mc, Geometry.Mesh mesh)
+{
+    mc.vertices = mesh.vertices;
+    mc.indices = mesh.indices;
+}

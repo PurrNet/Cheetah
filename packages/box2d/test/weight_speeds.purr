@@ -1,0 +1,49 @@
+using Box2D;
+
+// Speeds a game's system writes into a body that has a Weight (weight_speeds_test.c), as Unity's Rigidbody2D.linearVelocity
+// set in a [Simulate] method the lowering puts after the step (one ordered after a method that is after it): the system
+// runs after the stage, and the next step starts from what it wrote. The game declares nothing of the Weight's: the package's Weigh gives it to Box2D. `weighed` is a box of a kilogram that weighs 5, `bare` the same box with no Weight; both
+// float in no gravity. Tick 3 sets each going (0, 3), tick 6 (0, -2).
+scene Main { }
+
+singleton Driven
+{
+    Entity weighed;
+    Entity bare;
+    float2 weighedVelocity; // What each has as the tick ends
+    float2 bareVelocity;
+    float2 weighedWeight;   // What Box2D has of `weighed` after the step: (mass, inertia)
+    int tick;
+}
+
+event(EarlySpawned) Setup(with Main, mut Driven driven)
+{
+    driven.weighed = Spawn(Body { position = float2(0, 0), gravityScale = 0 }, Box, Weight { mass = 5 });
+    driven.bare = Spawn(Body { position = float2(10, 0), gravityScale = 0 }, Box);
+}
+
+// After the stage, as a system of the game's is that isn't ordered before it: the next step starts from what it writes
+system Script(mut Driven driven, mut World world)
+{
+    driven.tick += 1;
+    if (driven.tick == 3 || driven.tick == 6)
+    {
+        float y = driven.tick == 3 ? 3 : -2;
+        world.Edit<Body>(driven.weighed, body)
+        {
+            body.velocity = float2(0, y);
+        }
+        world.Edit<Body>(driven.bare, body)
+        {
+            body.velocity = float2(0, y);
+        }
+    }
+}
+
+[After(PhysicsStages.Step)]
+system Read(mut Driven driven, World world, Physics physics)
+{
+    driven.weighedVelocity = world.Get<Body>(driven.weighed).velocity;
+    driven.bareVelocity = world.Get<Body>(driven.bare).velocity;
+    driven.weighedWeight = physics.WeightOf(world.Get<Body>(driven.weighed));
+}

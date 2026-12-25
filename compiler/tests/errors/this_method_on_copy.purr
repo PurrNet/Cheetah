@@ -1,0 +1,14 @@
+// expect: 'IsMine' uses 'this', its Health's entity, and this one is a copy without one
+component Health
+{
+    int value;
+
+    bool IsMine(Entity e) { return e == this; }
+}
+singleton Stats { int mine; }
+scene Main { }
+system Count(Health health, mut Stats stats)
+{
+    var copy = health;
+    if (copy.IsMine(this)) stats.mine += 1;
+}

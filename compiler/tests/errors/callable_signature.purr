@@ -1,0 +1,4 @@
+// expect: function 'Wrong' doesn't match this Func's arguments, result or 'mut' parameters
+scene Main;
+float Wrong(float value) { return value; }
+view Test() { Func<float2, float> distance = Wrong; _ = distance(float2(0)); }

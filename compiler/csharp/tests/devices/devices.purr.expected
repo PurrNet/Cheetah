@@ -1,0 +1,119 @@
+settings
+{
+    title = "Input";
+    tickRate = 30;
+    maxPlayers = 2;
+}
+
+scene Main { }
+
+input Aim
+{
+    [Absolute] float3 at;
+}
+
+component Crosshair
+{
+    local float3 shown;
+}
+
+component Driver
+{
+    float2 steer;
+    float gas;
+    bool horn;
+}
+
+component Mover
+{
+    float speed = 5;
+    float3 velocity;
+    int jumps;
+    int slot;
+}
+
+component Turret
+{
+    float3 target;
+}
+
+view Game_Crosshair_Show(mut Crosshair crosshair, Devices devices)
+{
+    crosshair.shown = float3(devices.mouse.position.x, devices.mouse.position.y, 0);
+}
+
+[Tick]
+system Game_Driver_Update(mut Driver driver, Devices devices, with Owner)
+{
+    driver.horn = devices.keyboard.space.pressed;
+    if (!devices.gamepad.connected) return;
+    driver.steer = devices.gamepad.leftStick;
+    driver.gas = devices.gamepad.rightTrigger;
+}
+
+[Tick]
+system Game_Mover_Update(mut Transform transform, mut Mover mover, Time time, Devices devices, with Owner)
+{
+    float x = Game_Axis(devices.keyboard.a, devices.keyboard.d, devices.keyboard.leftArrow, devices.keyboard.rightArrow, devices.gamepad.leftStick.x);
+    float z = Game_Axis(devices.keyboard.s, devices.keyboard.w, devices.keyboard.downArrow, devices.keyboard.upArrow, devices.gamepad.leftStick.y);
+    mover.speed = devices.keyboard.leftShift.pressed ? 8.0 : 5.0;
+    mover.velocity = float3(x, 0, z) * mover.speed;
+    transform.localPosition += mover.velocity * time.dt;
+    if (devices.keyboard.space.down || devices.gamepad.buttonNorth.down) mover.jumps++;
+    for (int i = 0; i < 9; i++)
+    {
+        if (Game_DigitDown(devices.keyboard, 1 + i)) mover.slot = i;
+    }
+}
+
+event(PlayerJoined joined) Game_AddPlayer()
+{
+    Spawn(Mover, Transform, Owner { player = joined.player });
+    Spawn(Driver, Owner { player = joined.player });
+    Spawn(Turret, Owner { player = joined.player });
+    Spawn(Crosshair);
+}
+
+[Tick]
+system Game_Turret_Update(mut Turret turret, Aim aim, with Owner)
+{
+    turret.target = aim.at;
+}
+
+float Game_Axis(Button negative, Button positive, Button otherNegative, Button otherPositive, float stick)
+{
+    mut float value = 0;
+    if (positive.pressed || otherPositive.pressed) value += 1;
+    if (negative.pressed || otherNegative.pressed) value -= 1;
+    if (Math.Abs(stick) > 0.19 && Math.Abs(stick) > Math.Abs(value)) value = stick;
+    return value;
+}
+
+bool Game_DigitDown(Keyboard keys, int n)
+{
+    switch (n)
+    {
+        case 0:
+            return keys.digit0.down;
+        case 1:
+            return keys.digit1.down;
+        case 2:
+            return keys.digit2.down;
+        case 3:
+            return keys.digit3.down;
+        case 4:
+            return keys.digit4.down;
+        case 5:
+            return keys.digit5.down;
+        case 6:
+            return keys.digit6.down;
+        case 7:
+            return keys.digit7.down;
+        case 8:
+            return keys.digit8.down;
+        case 9:
+            return keys.digit9.down;
+        default:
+            return false;
+    }
+}

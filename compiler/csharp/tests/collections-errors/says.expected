@@ -1,0 +1,49 @@
+# What a message advises, where the advice is the point: `<ID> <text>`, a diagnostic of that id whose message has
+# the text, or `<ID> <text> >> <text>`, one that has both in that order (compiler/csharp/Cli/Program.cs,
+# CheckErrors). Shelf.cs raises each.
+
+# .NET's other collections: the one of the simulation's to keep, and how its order or its node is written
+PCS0300 `LinkedList<int>` isn't supported in simulated code. Use a `List<int>`.
+PCS0300 `SortedDictionary<int, int>` isn't supported in simulated code. Use a `Dictionary<int, int>`, and sort the keys when you need them in order: `var keys = new List<int>(map.Keys); keys.Sort();`
+PCS0300 `SortedSet<int>` isn't supported in simulated code. Use a `HashSet<int>`, and sort a copy when you need it in order: `var sorted = new List<int>(set); sorted.Sort();`
+PCS0300 `PriorityQueue<int, int>` isn't supported in simulated code. Use a `List<int>` and take the lowest with `list.OrderBy(x => ...).First()`.
+PCS0300 `IList<int>` isn't supported in simulated code. Use a `List<int>`, a `HashSet<int>` or an array.
+PCS0300 `IReadOnlyDictionary<int, int>` isn't supported in simulated code. Use a `Dictionary<int, int>`.
+
+# A local that is one of two lists: the change written where each is, and the read after the change
+PCS0403 `pick` is a copy of `xs` or `ys`, so this change is lost. Change the original instead: `if (n > 2) xs.Add(2); else ys.Add(2);`
+PCS0403 `looked` is a copy of `xs` or `ys`, so it misses the change to `xs`. Assign `looked` after that change.
+
+# A list made on the line, handed to a method that changes it
+PCS0015 `Fill` changes this list, so store it in a local first: `var made = new List<int>();`
+PCS0015 `xs.CopyTo` changes this array, so store it in a local first: `var made = new int[4];`
+
+# A list in an element handed to a method that changes it: taken out, handed, put back; a struct's copy, put back
+PCS0015 `Fill` can't change `slots[0].items` in place, because it's inside another collection. Change a copy and put it back: `var slot = slots[0]; Fill(slot.items); slots[0] = slot;`
+PCS0015 `Fill` can't change `byKey[2]` in place, because it's inside another collection. Change a copy and put it back: `var list = new List<int>(byKey[2]); Fill(list); byKey[2] = list;`
+PCS0401 `slot` is a copy of `slots[1]`, so this changes only the copy's `items`. Write it back on the next line: `slots[1] = slot;`
+
+# What .NET hands on of its own
+PCS0143 A set can't take a comparer in simulated code. Use `new HashSet<...>()`.
+PCS0143 A list can't be made from `name`, which is a string. Create it empty and add each item in a loop.
+PCS0551 `Comparer<int>.Default.Compare` can't be used as a sort order in simulated code. Write a comparison in the call: `xs.Sort((a, b) => a.CompareTo(b));`
+PCS0551 `EnsureCapacity` returns no value in simulated code. Write `map.EnsureCapacity(n);` as its own statement, and read `Count` for the size.
+PCS0551 `Capacity` can't be read in simulated code. Use `Count`.
+PCS0551 `CopyTo` isn't supported for a dictionary's Keys. Use `new List<...>(map.Keys)`, or a loop.
+
+# Loops with what they are handed written into them
+PCS0551 `InsertRange` takes a List or an array, and `seen` is a HashSet<int>. Convert it with `.ToList()` first.
+PCS0551 `IntersectWith` takes a HashSet, List or array stored in a field or local, and `Made()` is computed here. Store it in a local first.
+PCS0551 `return` can't leave a `ForEach` lambda from inside an inner loop. Use `foreach`, and leave the inner loop with a `bool` and `break`.
+
+# A list a dictionary's TryGetValue hands out, changed after: why its place can't be named for it, and what to write
+PCS0400 `mine` is a copy, so changes to it are lost (line 141 changes `n`, which the key uses). Use `byKey[n]` directly: `if (!byKey.ContainsKey(n)) byKey[n] = new List<int>();`
+PCS0400 `made` is a copy, so changes to it are lost (the new list isn't stored with `byKey[n + 1] = made;` in the same block). Use `byKey[n + 1]` directly: `if (!byKey.ContainsKey(n + 1)) byKey[n + 1] = new List<int>();`
+
+# Where C# throws and the simulation goes on, by the language's rule
+PCS0918 If the key is missing, `prices[3]` returns the default value instead of throwing. Check with `prices.TryGetValue(key, out var value)`, or use `GetValueOrDefault(key)` if that's intended.
+PCS0918 `orders.Dequeue()` returns the default value when the queue is empty, instead of throwing. Check `orders.Count > 0` first, or use `TryDequeue(out var item)`.
+PCS0918 `prices.Add(1, 2)` replaces the value if the key already exists, instead of throwing. Check `ContainsKey(key)` first, or use `TryAdd`.
+PCS0918 `xs.Add(1)` changes `xs` while `foreach` is looping over it. Loop over a copy: `foreach (var item in new List<int>(xs))`.
+
+# A queue that is an element of an element (Lowerer.Identity.Collections.cs, HeldQueueCall)

@@ -1,0 +1,5 @@
+// What a level would: a chest whose Details hold what the struct starts with
+event(EarlySpawned) Rig(with Main)
+{
+    Spawn(ASimulatedActor, BP_Chest_5a6b7c8d, Transform { });
+}

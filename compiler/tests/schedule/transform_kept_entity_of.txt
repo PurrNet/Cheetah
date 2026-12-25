@@ -1,0 +1,24 @@
+transform_kept_entity_of: 3 systems each tick, 1 stage deep; 3 can run alongside others.
+A system starts once everything it runs after is done.
+
+stage 1  Hurt  (per entity)
+         writes Health
+         alongside Grow, Follow
+stage 1  Grow  (per entity)
+         writes Young
+         alongside Hurt, Follow
+stage 1  Follow  (per entity)
+         writes Follower
+         reads Transform of entities with Leader, through World
+         alongside Hurt, Grow
+
+Event handlers, at the end of the tick, as their events are sent:
+         EarlySpawned: Setup
+
+Transforms that prefabs offer (a Unity GameObject's own, which no PurrEntity lists): 2 of 6 kept. An entity keeps one that code can reach, and has none otherwise.
+         Spawn(Rock) (transform_kept_entity_of.purr:20): none of 2 kept
+         Spawn(Wolf) (transform_kept_entity_of.purr:21): 1 of 2 kept
+           Wolf: world.Get<Transform> of an Entity<Leader> reaches it, which can have Leader (transform_kept_entity_of.purr:39)
+         Spawn(Dog) (transform_kept_entity_of.purr:22): none of 1 kept
+         Spawn(Cub) (transform_kept_entity_of.purr:23): 1 of 1 kept
+           Cub: world.Get<Transform> of an Entity<Leader> reaches it, which can have Leader (transform_kept_entity_of.purr:39)

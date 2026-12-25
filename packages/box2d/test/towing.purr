@@ -1,0 +1,23 @@
+using Box2D;
+scene Main { }
+singleton Tow { bool setup; List<Entity> bodies; List<Entity> joints; }
+
+[Before(PhysicsStages.Step)]
+system TowRopes(mut Tow tow)
+{
+    if (!tow.setup) return;
+    tow.setup = false;
+    mut var body = Body { position = float2(-7, 0), gravityScale = 0, linearDamping = 2, fixedRotation = true };
+    var rover = Spawn(body, Circle { radius = 0.45 }, Weight { mass = 1 });
+    tow.bodies.Add(rover);
+    float distance = Math.Sqrt(5.0);
+    for (int side = -1; side <= 1; side += 2)
+    {
+        body.position = float2(-5, side);
+        var tractor = Spawn(body, Circle { radius = 0.45 }, Weight { mass = 1 });
+        tow.bodies.Add(tractor);
+        tow.joints.Add(Spawn(Joint { a = tractor, b = rover },
+            DistanceJoint { length = distance, enableSpring = true, enableLimit = true, maxLength = distance },
+            Breakable { breakForce = 30, disable = true }));
+    }
+}

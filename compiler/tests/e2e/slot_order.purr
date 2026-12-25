@@ -1,0 +1,96 @@
+// A call in a statement that changes an element where it is may add to the
+// list or map the element is in, which moves it: `rows[0].Add(Grow(rows))`.
+// The call runs first, then the element is found and changed.
+
+struct Bag
+{
+    int id;
+    int[2] cells;
+    List<int> parts;
+}
+
+component Held
+{
+    List<List<int>> rows;
+    List<Bag> bags;
+    Map<int, List<int>> lists;
+    Map<int, Bag> byKey;
+}
+
+singleton Said
+{
+    int ticks;
+    int wrong;
+    int first;
+}
+
+scene Main { }
+
+event(EarlySpawned) Setup(with Main)
+{
+    Spawn(Held { rows = [[]], bags = [Bag { }] });
+}
+
+int GrowRows(mut List<List<int>> rows)
+{
+    for (mut int i = 0; i < 40; i++) rows.Add([i]);
+    return rows.count;
+}
+
+int GrowBags(mut List<Bag> bags)
+{
+    for (mut int i = 0; i < 40; i++) bags.Add(Bag { id = i });
+    return bags.count;
+}
+
+int GrowLists(mut Map<int, List<int>> lists)
+{
+    for (mut int i = 0; i < 40; i++) lists[lists.count] = [i];
+    return lists.count;
+}
+
+int GrowKeys(mut Map<int, Bag> byKey)
+{
+    for (mut int i = 0; i < 40; i++) byKey[byKey.count] = Bag { id = i };
+    return byKey.count;
+}
+
+void Expect(mut Said said, bool ok, int which)
+{
+    if (ok) return;
+    said.wrong++;
+    if (said.first == 0) said.first = which;
+}
+
+system Change(mut Held h, mut Said said)
+{
+    said.ticks++;
+    if (h.rows.count > 1000) return;
+    h.rows[0].Clear();
+    h.rows[0].Add(GrowRows(h.rows));
+    Expect(said, h.rows[0].count == 1 && h.rows[0][0] == h.rows.count, 1);
+    h.rows[0][0] = GrowRows(h.rows);
+    Expect(said, h.rows[0][0] == h.rows.count, 2);
+    int before = h.rows.count;
+    h.rows[0].Add(before + 40);
+    if (!h.rows[0].Remove(GrowRows(h.rows))) Expect(said, false, 3);
+    Expect(said, h.rows[0].count == 1, 4);
+
+    h.bags[0].id = GrowBags(h.bags);
+    Expect(said, h.bags[0].id == h.bags.count, 5);
+    h.bags[0].cells[1] = GrowBags(h.bags);
+    Expect(said, h.bags[0].cells[1] == h.bags.count, 6);
+    h.bags[0].parts.Clear();
+    h.bags[0].parts.Add(GrowBags(h.bags));
+    Expect(said, h.bags[0].parts.count == 1 && h.bags[0].parts[0] == h.bags.count, 7);
+    h.bags[0].parts[0] = GrowBags(h.bags);
+    Expect(said, h.bags[0].parts[0] == h.bags.count, 8);
+
+    if (h.lists.count == 0) h.lists[0] = [];
+    h.lists[0].Clear();
+    h.lists[0].Add(GrowLists(h.lists));
+    Expect(said, h.lists[0].count == 1 && h.lists[0][0] == h.lists.count, 9);
+    if (h.byKey.count == 0) h.byKey[0] = Bag { };
+    h.byKey[0].id = GrowKeys(h.byKey);
+    Expect(said, h.byKey[0].id == h.byKey.count, 10);
+}

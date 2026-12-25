@@ -1,0 +1,38 @@
+using Box3D;
+
+// What OverlapParts gives (overlap_parts_test.c): the entity of each shape met, a part's for a part's shape (a child
+// collider in Unity) and the body's for its own, where Overlap gives the body's for both. A static body at the origin
+// with a sphere of its own, and a part with a box two meters along x; each query asked once the shapes are on.
+scene Main { }
+
+singleton Asked
+{
+    Entity body;  // A sphere of its own, half a meter across, at the origin
+    Entity piece; // Its part: a box half a meter across, at (2, 0, 0)
+    int tick;
+    List<Entity> bodiesAtPiece;  // Overlap at the part's box
+    List<Entity> partsAtPiece;   // OverlapParts there
+    List<Entity> partsAtBody;    // ...at the body's own sphere
+    List<Entity> partsAround;    // ...in a box over both
+}
+
+event(EarlySpawned) Setup(with Main, mut Asked asked)
+{
+    asked.body = Spawn(Body { type = BodyType.Static }, Sphere { radius = 0.25 });
+    asked.piece = Spawn(Box { size = float3(0.5), offset = float3(2, 0, 0) }, Part { of = asked.body });
+}
+
+[After(PhysicsStages.Step)]
+system Ask(mut Asked asked, Physics physics)
+{
+    asked.tick += 1;
+    if (asked.tick != 3) return;
+    physics.Overlap(Box { size = float3(0.2) }, float3(2, 0, 0), quaternion.identity, out var bodies, true);
+    asked.bodiesAtPiece = bodies;
+    physics.OverlapParts(Box { size = float3(0.2) }, float3(2, 0, 0), quaternion.identity, out var atPiece, true);
+    asked.partsAtPiece = atPiece;
+    physics.OverlapParts(Sphere { radius = 0.1 }, float3(0, 0, 0), quaternion.identity, out var atBody, true);
+    asked.partsAtBody = atBody;
+    physics.OverlapParts(Box { size = float3(5, 1, 1) }, float3(1, 0, 0), quaternion.identity, out var around, true);
+    asked.partsAround = around;
+}

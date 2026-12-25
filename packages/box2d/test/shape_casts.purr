@@ -1,0 +1,185 @@
+// A match for the package's test of a shape cast's point (shape_casts_test.c, Physics.Cast and CastAll of a box, a
+// circle and a capsule from a place): the colliders Unity's own 2D physics was asked the same of, where they were, with
+// its answers in the test (Physics2D's BoxCast, CircleCast and CapsuleCast), each cast with
+// Unity's skin of 0.01 on polygons, as the C# lowering asks them; two with none, as the package's own are.
+
+using Box2D;
+
+scene Main { }
+
+component Wall { } // A box 1 wide and 4 tall at (5, 0): its face at 4.5, its top at 2
+component Round { } // A circle 1 across at (5, 10)
+component Slope { } // A box 1 by 4 at (5, 20), turned 30 degrees
+
+// What was asked in the last tick: each cast's point and fraction, a few normals
+singleton Answers
+{
+    int ticks;
+    // A box 1 across along +x 10 from (0, 0), from (0, 1.8) over the wall's top, from (0, -2.3) under its foot
+    float2 b1;
+    float b1f;
+    float2 b2;
+    float2 b2n;
+    float2 b3;
+    // ...a box 2 by 6 from (0, 0), taller than the wall
+    float2 b4;
+    float b4f;
+    // ...turned 45 degrees from (0, 0.3), turned 10 from (0, 0)
+    float2 b5;
+    float b5f;
+    float2 b6;
+    // ...from (0, 10.3) at the round, from (0, 20) at the slope
+    float2 b7;
+    float b7f;
+    float2 b8;
+    float2 b8n;
+    // The all form from (0, 1.8)
+    int b2s;
+    float2 b2all;
+    // A circle a half across from (0, 0), from (0, 1.8), from (0, 10.3) at the round
+    float2 c1;
+    float c1f;
+    float2 c2;
+    float2 c3;
+    float c3f;
+    float2 c3n;
+    // ...its all form from (0, 1.8)
+    int c2s;
+    float2 c2all;
+    // A capsule 1 by 2 standing from (0, 0) and from (0, 1.6); 2 by 1 lying; 1 by 3 standing, turned 90
+    float2 k1;
+    float k1f;
+    float2 k2;
+    float2 k3;
+    float k3f;
+    float2 k4;
+    float k4f;
+    // ...its all form from (0, 1.6)
+    int k2s;
+    float2 k2all;
+    // A box 1 across down onto the wall's top from (5.2, 3); a box that starts in the wall at (4.6, 0)
+    float2 d1;
+    float d1f;
+    float2 d1n;
+    float2 d2;
+    float d2f;
+    // A ray from (0, 0)
+    float2 r1;
+    // The package's own, with no skin: the circle at the wall, the box at the round
+    float2 c1bare;
+    float2 b7bare;
+}
+
+singleton Made
+{
+    bool done;
+}
+
+system Arrange(mut Made made)
+{
+    if (made.done) return;
+    made.done = true;
+    Spawn(Body { type = BodyType.Static, position = float2(5, 0) }, Box { size = float2(1, 4) }, Wall);
+    Spawn(Body { type = BodyType.Static, position = float2(5, 10) }, Circle { radius = 1 }, Round);
+    Spawn(Body { type = BodyType.Static, position = float2(5, 20), angle = 0.5235988 }, Box { size = float2(1, 4) }, Slope);
+}
+
+// After the step, as a game's system is unless it says otherwise
+system Ask(mut Answers answers, Physics physics, query (with Wall) walls)
+{
+    mut bool any = false;
+    foreach (var row in walls) any = true;
+    if (!any) return;
+    answers.ticks += 1;
+    var box = Box { size = float2(1, 1) };
+    var ball = Circle { radius = 0.5 };
+    var standing = Capsule { a = float2(0, -0.5), b = float2(0, 0.5), radius = 0.5 };
+
+    if (physics.Cast(box, float2(0, 0), 0, float2(10, 0), out var b1, QueryFilter { }, 0.01))
+    {
+        answers.b1 = b1.point;
+        answers.b1f = b1.fraction;
+    }
+    if (physics.Cast(box, float2(0, 1.8), 0, float2(10, 1.8), out var b2, QueryFilter { }, 0.01))
+    {
+        answers.b2 = b2.point;
+        answers.b2n = b2.normal;
+    }
+    if (physics.Cast(box, float2(0, -2.3), 0, float2(10, -2.3), out var b3, QueryFilter { }, 0.01)) answers.b3 = b3.point;
+    if (physics.Cast(Box { size = float2(2, 6) }, float2(0, 0), 0, float2(10, 0), out var b4, QueryFilter { }, 0.01))
+    {
+        answers.b4 = b4.point;
+        answers.b4f = b4.fraction;
+    }
+    if (physics.Cast(box, float2(0, 0.3), 0.7853982, float2(10, 0.3), out var b5, QueryFilter { }, 0.01))
+    {
+        answers.b5 = b5.point;
+        answers.b5f = b5.fraction;
+    }
+    if (physics.Cast(box, float2(0, 0), 0.17453292, float2(10, 0), out var b6, QueryFilter { }, 0.01)) answers.b6 = b6.point;
+    if (physics.Cast(box, float2(0, 10.3), 0, float2(10, 10.3), out var b7, QueryFilter { }, 0.01))
+    {
+        answers.b7 = b7.point;
+        answers.b7f = b7.fraction;
+    }
+    if (physics.Cast(box, float2(0, 20), 0, float2(10, 20), out var b8, QueryFilter { }, 0.01))
+    {
+        answers.b8 = b8.point;
+        answers.b8n = b8.normal;
+    }
+    physics.CastAll(box, float2(0, 1.8), 0, float2(10, 1.8), out var b2s, false, QueryFilter { }, 0.01);
+    answers.b2s = b2s.count;
+    if (b2s.count > 0) answers.b2all = b2s[0].point;
+
+    if (physics.Cast(ball, float2(0, 0), 0, float2(10, 0), out var c1, QueryFilter { }, 0.01))
+    {
+        answers.c1 = c1.point;
+        answers.c1f = c1.fraction;
+    }
+    if (physics.Cast(ball, float2(0, 1.8), 0, float2(10, 1.8), out var c2, QueryFilter { }, 0.01)) answers.c2 = c2.point;
+    if (physics.Cast(ball, float2(0, 10.3), 0, float2(10, 10.3), out var c3, QueryFilter { }, 0.01))
+    {
+        answers.c3 = c3.point;
+        answers.c3f = c3.fraction;
+        answers.c3n = c3.normal;
+    }
+    physics.CastAll(ball, float2(0, 1.8), 0, float2(10, 1.8), out var c2s, false, QueryFilter { }, 0.01);
+    answers.c2s = c2s.count;
+    if (c2s.count > 0) answers.c2all = c2s[0].point;
+
+    if (physics.Cast(standing, float2(0, 0), 0, float2(10, 0), out var k1, QueryFilter { }, 0.01))
+    {
+        answers.k1 = k1.point;
+        answers.k1f = k1.fraction;
+    }
+    if (physics.Cast(standing, float2(0, 1.6), 0, float2(10, 1.6), out var k2, QueryFilter { }, 0.01)) answers.k2 = k2.point;
+    if (physics.Cast(Capsule { a = float2(-0.5, 0), b = float2(0.5, 0), radius = 0.5 }, float2(0, 0), 0, float2(10, 0), out var k3, QueryFilter { }, 0.01))
+    {
+        answers.k3 = k3.point;
+        answers.k3f = k3.fraction;
+    }
+    if (physics.Cast(Capsule { a = float2(0, -1), b = float2(0, 1), radius = 0.5 }, float2(0, 0), 1.5707964, float2(10, 0), out var k4, QueryFilter { }, 0.01))
+    {
+        answers.k4 = k4.point;
+        answers.k4f = k4.fraction;
+    }
+    physics.CastAll(standing, float2(0, 1.6), 0, float2(10, 1.6), out var k2s, false, QueryFilter { }, 0.01);
+    answers.k2s = k2s.count;
+    if (k2s.count > 0) answers.k2all = k2s[0].point;
+
+    if (physics.Cast(box, float2(5.2, 3), 0, float2(5.2, -7), out var d1, QueryFilter { }, 0.01))
+    {
+        answers.d1 = d1.point;
+        answers.d1f = d1.fraction;
+        answers.d1n = d1.normal;
+    }
+    if (physics.Cast(box, float2(4.6, 0), 0, float2(14.6, 0), out var d2, QueryFilter { }, 0.01))
+    {
+        answers.d2 = d2.point;
+        answers.d2f = d2.fraction;
+    }
+    if (physics.Raycast(float2(0, 0), float2(10, 0), out var r1)) answers.r1 = r1.point;
+
+    if (physics.Cast(ball, float2(0, 0), 0, float2(10, 0), out var c1bare)) answers.c1bare = c1bare.point;
+    if (physics.Cast(box, float2(0, 10.3), 0, float2(10, 10.3), out var b7bare)) answers.b7bare = b7bare.point;
+}

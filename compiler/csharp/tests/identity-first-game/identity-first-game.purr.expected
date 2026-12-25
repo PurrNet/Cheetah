@@ -1,0 +1,63 @@
+component Body
+{
+    [Position] float2 position;
+    float2 velocity;
+    float radius = 20;
+    local float2 shown;
+    local Color shade;
+}
+
+[Tick]
+system Body_Steer(mut Body body, Controls input, with Owner)
+{
+    body.velocity = UnityVector2Normalized(input.move) * 250;
+}
+
+[Tick]
+system Body_Move(mut Body body, Time time)
+{
+    body.position += body.velocity * time.delta;
+}
+
+component Ball { }
+
+[Tick]
+system Ball_Bounce(mut Body body, with Ball)
+{
+    if (Math.Abs(body.position.x) > 160) body.velocity.x = -body.velocity.x;
+    if (Math.Abs(body.position.y) > 160) body.velocity.y = -body.velocity.y;
+}
+
+scene Main { }
+
+event(EarlySpawned) FirstGame_Setup(with Main)
+{
+    Spawn(Body { velocity = float2(160, 120) }, Ball);
+}
+
+event(PlayerJoined joined) FirstGame_AddPlayer()
+{
+    Spawn(Body { radius = 16 }, Owner { player = joined.player });
+}
+
+input Controls
+{
+    float2 move;
+
+    Sample(Devices devices)
+    {
+        var keys = devices.keyboard;
+        if (keys.d.pressed) move.x += 1;
+        if (keys.a.pressed) move.x -= 1;
+        if (keys.w.pressed) move.y += 1;
+        if (keys.s.pressed) move.y -= 1;
+    }
+}
+
+// Unity's Vector2.normalized: the vector over its length, or zero when its length is 1e-5 or less.
+float2 UnityVector2Normalized(float2 value)
+{
+    var length = Math.Length(value);
+    if (length > 0.00001) return value / length;
+    return float2(0);
+}

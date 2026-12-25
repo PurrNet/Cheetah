@@ -1,0 +1,8 @@
+PCS0589 `Reparent` keeps the global position, so `Position` on line 19 would be lost >> `Reparent(Rope, false);`
+PCS0589 `Reparent` keeps the global position >> `Rope.Quaternion` on line 24 >> `Rope.Reparent(this, false);`
+PGC0007 `Reparent(Box)` >> a node under `Box`, a `Crate` >> A physics body can't have a parent >> `SimulatedIdentity`
+PGC0007 `Box.Reparent(this)` moves `Box`, a `Crate`
+PGC0007 `AddChild(Box)` moves `Box`, a `Crate`
+PGC0007 `Reparent(null)` moves this node, a `Crate`
+PGC0003 can't include internal children >> Remove `includeInternal`
+PGC0007 `Box.AddChild(Rope)` puts `Rope` under a body

@@ -1,0 +1,5 @@
+// expect: '[default; n]' is a list, and this is int[4]
+// expect: write 'default' for an array of zeros
+singleton Match { int[4] n = [default; 4]; }
+system Tick(mut Match m) { m.n[0] += 1; }
+scene Main { }

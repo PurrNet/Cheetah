@@ -1,0 +1,17 @@
+{"declarations": [
+  {"kind": "scene", "name": "Main", "file": "game.purr", "line": 5, "column": 7},
+  {"kind": "component", "name": "Spin", "file": "game.purr", "line": 9, "column": 11, "doc": "A thing that spins:\u000aturns about y", "fields": [{"name": "speed", "type": "float", "shape": {"kind": "float"}, "line": 12, "default": true, "doc": "Turns a second"}, {"name": "handle", "type": "long", "shape": {"kind": "long"}, "line": 14, "native": true, "doc": "A C library's, which the outline says"}, {"name": "shown", "type": "float", "shape": {"kind": "float"}, "line": 13, "local": true}]},
+  {"kind": "singleton", "name": "Score", "file": "game.purr", "line": 17, "column": 11, "fields": [{"name": "points", "type": "int", "shape": {"kind": "int"}, "line": 17}]},
+  {"kind": "event", "name": "Hit", "file": "game.purr", "line": 19, "column": 7, "fields": [{"name": "damage", "type": "int", "shape": {"kind": "int"}, "line": 19}], "handlers": ["Ouch"]},
+  {"kind": "enum", "name": "Mode", "file": "game.purr", "line": 22, "column": 6, "doc": "How it feels", "members": ["Calm", "Angry"], "memberDocs": ["", "Shouting \"no\""]},
+  {"kind": "system", "name": "Spinning", "file": "game.purr", "line": 28, "column": 8, "perEntity": true, "access": [{"name": "Spin"}, {"name": "Transform", "writes": true}, {"name": "Time"}], "stage": 1, "alongside": ["Tally", "Faster"]},
+  {"kind": "system", "name": "Tally", "file": "game.purr", "line": 33, "column": 8, "perEntity": true, "access": [{"name": "Score", "writes": true}], "with": ["Spin"], "stage": 1, "alongside": ["Spinning", "Faster", "Slower"]},
+  {"kind": "system", "name": "Faster", "file": "game.purr", "line": 38, "column": 8, "perEntity": true, "access": [{"name": "Spin", "writes": true}], "without": ["Transform"], "stage": 1, "alongside": ["Spinning", "Tally"]},
+  {"kind": "handler", "name": "Ouch", "file": "game.purr", "line": 43, "column": 16, "event": "Hit", "access": [{"name": "Score", "writes": true}]},
+  {"kind": "command", "name": "Push", "file": "game.purr", "line": 48, "column": 23, "fields": [{"name": "force", "type": "float2", "shape": {"kind": "float", "dim": 2}, "line": 48}], "access": [{"name": "Score", "writes": true}]},
+  {"kind": "view", "name": "Show", "file": "game.purr", "line": 53, "column": 6, "perEntity": true, "access": [{"name": "Spin"}]},
+  {"kind": "handler", "name": "Setup", "file": "game.purr", "line": 57, "column": 21, "perEntity": true, "event": "EarlySpawned", "with": ["Main"]},
+  {"kind": "system", "name": "Slower", "file": "game.purr", "line": 65, "column": 8, "doc": "Writes what Faster writes, so it waits for it", "perEntity": true, "access": [{"name": "Spin", "writes": true}], "stage": 2, "after": [{"name": "Spinning", "why": "it reads Spin.speed, which this writes"}, {"name": "Faster", "why": "both write Spin.speed"}], "alongside": ["Tally"]},
+  {"kind": "component", "name": "Combat.Marker", "file": "game.purr", "line": 72, "column": 15, "fields": [{"name": "count", "type": "int", "shape": {"kind": "int"}, "line": 72}]},
+  {"kind": "function", "name": "Combat.Help", "file": "game.purr", "line": 74, "column": 10}
+]}

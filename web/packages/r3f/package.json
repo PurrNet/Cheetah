@@ -1,0 +1,29 @@
+{
+  "name": "@purrnet/r3f",
+  "version": "0.0.0",
+  "description": "A PurrNet Cheetah game shown with React Three Fiber: components for each entity, moved to where the match has it without rendering React.",
+  "license": "MIT",
+  "type": "module",
+  "engines": { "node": ">=24.22.1" },
+  "sideEffects": false,
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist",
+    "src",
+    "README.md"
+  ],
+  "dependencies": {
+    "@purrnet/cheetah": "0.0.0",
+    "@purrnet/three": "0.0.0"
+  },
+  "peerDependencies": {
+    "@react-three/fiber": ">=9.0.0",
+    "react": ">=19.0.0",
+    "three": ">=0.170.0"
+  }
+}

@@ -1,0 +1,32 @@
+{"hash": "7C4E0B9A31D5F862", "components": [
+  {"name": "Owner", "guid": "30c7521d82af2a15bae300235742f92b", "fields": [{"name": "player", "key": "player", "shape": 0}]},
+  {"name": "Spinner", "guid": "eaeb8c45f96631d76614f5569df984f8", "fields": [{"name": "speed", "key": "speed", "shape": 1}, {"name": "badge", "key": "badge", "shape": 2}, {"name": "steps", "key": "steps", "shape": 3}]},
+  {"name": "Ball", "guid": "18e91fa09cbe771fd854a850aca40821", "fields": [{"name": "velocity", "key": "velocity", "shape": 4}, {"name": "color", "key": "color", "shape": 5}, {"name": "seat", "key": "seat", "shape": 6}, {"name": "bounces", "key": "bounces", "shape": 6}, {"name": "trail", "key": "trail", "shape": 7}]},
+  {"name": "Spark", "guid": "5402f7f7e7f651b0987fcb7d95542e9e", "fields": [{"name": "heat", "key": "heat", "shape": 1}, {"name": "label", "key": "label", "shape": 8}, {"name": "beats", "key": "beats", "shape": 9}, {"name": "copied", "key": "copied", "shape": 6}, {"name": "imageSize", "key": "imageSize", "shape": 10}, {"name": "done", "key": "done", "shape": 11}]},
+  {"name": "Flame", "guid": "c3187356c0b55cb5b954730242a1f4d4", "fields": [{"name": "size", "key": "size", "shape": 1}]}
+], "shapes": [
+  {"form": "number", "type": "PlayerID"},
+  {"form": "number", "type": "float"},
+  {"form": "char", "type": "char"},
+  {"form": "list", "type": "List<float>", "element": 1},
+  {"form": "float3", "type": "float3"},
+  {"form": "color", "type": "Color"},
+  {"form": "number", "type": "int"},
+  {"form": "struct", "type": "Trail", "fields": [{"name": "length", "key": "length", "shape": 1}, {"name": "tint", "key": "tint", "shape": 5}]},
+  {"form": "string", "type": "string"},
+  {"form": "list", "type": "List<int>", "element": 6},
+  {"form": "int2", "type": "int2"},
+  {"form": "bool", "type": "bool"}
+], "enums": [
+  {"name": "Prediction", "members": ["Rollback","Delay","Owned"], "values": [0,1,2]},
+  {"name": "IOError", "members": ["None","NotFound","AlreadyExists","AccessDenied","InvalidPath","NotDirectory","DirectoryNotEmpty","OutOfSpace","StorageUnavailable","InvalidData","Failed"], "values": [0,1,2,3,4,5,6,7,8,9,10]},
+  {"name": "Anchor", "members": ["UpperLeft","UpperCenter","UpperRight","MiddleLeft","MiddleCenter","MiddleRight","LowerLeft","LowerCenter","LowerRight"], "values": [0,1,2,3,4,5,6,7,8]},
+  {"name": "Filter", "members": ["Point","Bilinear"], "values": [0,1]},
+  {"name": "Blend", "members": ["Alpha","Add","Multiply","Replace"], "values": [0,1,2,3]},
+  {"name": "StencilTest", "members": ["Always","Never","Less","Equal","LessEqual","Greater","NotEqual","GreaterEqual"], "values": [0,1,2,3,4,5,6,7]},
+  {"name": "StencilOp", "members": ["Keep","Replace","Increment","Decrement","Zero","Invert"], "values": [0,1,2,3,4,5]},
+  {"name": "SessionState", "members": ["Offline","Connecting","Connected"], "values": [0,1,2]},
+  {"name": "DisconnectReason", "members": ["Left","TimedOut","Refused","ServerLeft","Failed","Ended","Kicked","Banned"], "values": [0,1,2,3,4,5,6,7]},
+  {"name": "Mood", "members": ["Calm","Keen"], "values": [0,1]},
+  {"name": "Voxel", "members": ["Air","Stone","Water"], "values": [0,1,2]}
+]}

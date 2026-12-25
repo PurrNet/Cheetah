@@ -1,0 +1,5 @@
+// expect: 'Rarity' isn't a data type, so it has no rows
+// expect: declare the type first: 'data Rarity { ... }'
+enum Rarity { Common, Rare }
+data Rarity Epic { }
+scene Main { }

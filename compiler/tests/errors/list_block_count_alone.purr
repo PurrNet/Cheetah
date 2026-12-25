@@ -1,0 +1,4 @@
+// expect: FindIndex's 'count' goes with a 'from'
+component Bag { List<int> items; int n; }
+system Ask(mut Bag bag) { bag.n = bag.items.FindIndex(one, count: 3) { return one > 0; }; }
+scene Main { }

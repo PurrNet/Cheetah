@@ -1,0 +1,22 @@
+{
+    "name": "Identities.Record",
+    "rootNamespace": "Identities",
+    "references": [
+        "PurrNet.Runtime",
+        "Identities.Game",
+        "PurrNet.Cheetah.Api",
+        "PurrNet.Cheetah.Runtime",
+        "PurrNet.Cheetah.Runtime.CSharp",
+        "Unity.Mathematics",
+        "UnityEngine.UI"
+    ],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": true,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": false
+}

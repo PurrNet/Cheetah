@@ -1,0 +1,85 @@
+// A game for a run of several players (platform/tests/players.mjs): Main is
+// the match's, so the run's first player opens it and the others join. Each
+// player has a block, with a seat in the order it arrived, which its own D key
+// moves, 40 steps at most. Every frame a machine writes what it sees into
+// seen.txt in its own data folder (--data-dir gives each player of a run one):
+// where it stands in the session, each block of its match, and which block is
+// its own player's. So the test reads off each player's file whose it is and
+// what match it's of.
+
+settings { appId = "dev.purrnet.playersTest"; maxPlayers = 4; }
+
+scene Main { }
+
+component Block
+{
+    int seat; // The order its player arrived in
+    int steps;
+}
+
+singleton Roster
+{
+    int arrivals;
+}
+
+input Keys
+{
+    bool right;
+
+    Sample(Devices devices)
+    {
+        right = devices.keyboard.d.pressed;
+    }
+}
+
+event(PlayerJoined joined) Arrive(mut Roster roster)
+{
+    Spawn(Block { seat = roster.arrivals }, Owner { player = joined.player });
+    roster.arrivals += 1;
+}
+
+system Step(Keys keys, mut Block block)
+{
+    if (keys.right && block.steps < 40) block.steps += 1;
+}
+
+local singleton Frames
+{
+    int count;
+}
+
+void Write(string line) fails IOError
+{
+    try File.AppendAllText("seen.txt", line);
+}
+
+void Note(string line)
+{
+    if (Write(line) is IOError error) Debug.Assert(false, $"seen.txt can't be written: {error}");
+}
+
+// X stops the program of the machine it's pressed on, as a game that breaks would
+view Count(Devices devices, mut Frames frames)
+{
+    frames.count += 1;
+    if (devices.keyboard.x.down) Debug.Assert(false, "stopped, as the test asked");
+}
+
+// Where this machine stands: whether it runs the server, its match's room,
+// and its ping: none, a network's (under 100 ms), or a slow one's (150 and up)
+view Where(Session session, Frames frames)
+{
+    var server = session.server ? 1 : 0;
+    var ping = session.ping <= 0 ? "none" : session.ping < 100 ? "near" : session.ping >= 150 ? "far" : "between";
+    Note($"frame {frames.count} where server {server} room '{session.room}' ping {ping}\n");
+}
+
+view Blocks(Block block, Frames frames)
+{
+    Note($"frame {frames.count} block {block.seat} steps {block.steps}\n");
+}
+
+view Mine(Block block, Frames frames, with ownership)
+{
+    Note($"frame {frames.count} mine {block.seat}\n");
+}

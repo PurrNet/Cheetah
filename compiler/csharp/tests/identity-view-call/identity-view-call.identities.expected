@@ -1,0 +1,52 @@
+{ "version": 1, "assembly": "Game",
+  "identities": [
+    { "name": "Knight", "class": "Knight", "file": "Knight.cs", "line": 10, "transform": true,
+      "fields": [
+        { "name": "hp", "key": "hp", "kind": "state", "serialized": true, "shape": 0, "default": "10" },
+        { "name": "rival", "key": "rival", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "animator", "key": "animator", "kind": "unity", "serialized": true },
+        { "name": "hitSound", "key": "hitSound", "kind": "unity", "serialized": true },
+        { "name": "deathScreen", "key": "deathScreen", "kind": "unity", "serialized": true }
+      ],
+      "requires": [],
+      "methods": [{ "purr": "Knight_Hurt", "method": "Hurt", "kind": "on", "line": 38 }],
+      "commands": [],
+      "shown": [
+        { "timing": "once", "view": "predicted", "method": "PlayHit", "line": 18, "lines": 1, "event": "PurrShown_Game_int_Blow", "id": 137680458, "plays": "Purr__Once0", "values": [{ "name": "amount", "type": "int" }, { "name": "blow", "type": "Blow" }], "reads": [] },
+        { "timing": "once", "view": "predicted", "method": "Cheer", "line": 25, "lines": 1, "event": "PurrShown_Game_float_float3", "id": 1469555314, "plays": "Purr__Once1", "values": [{ "name": "loud", "type": "float" }, { "name": "at", "type": "float3" }], "reads": [] },
+        { "timing": "once", "view": "verified", "method": "PlayDeath", "line": 27, "lines": 1, "event": "PurrShownVerified_Game", "id": 1314923357, "plays": "Purr__Once2", "values": [], "reads": [] },
+        { "timing": "once", "view": "predicted", "method": "Glow", "line": 33, "lines": 1, "event": "PurrShown_Game", "id": 1379789854, "plays": "Purr__Once3", "values": [], "reads": [] },
+        { "timing": "once", "view": "predicted", "method": "Rally", "line": 36, "lines": 1, "event": "PurrShown_Game_int", "id": 485551198, "plays": "Purr__Once4", "values": [{ "name": "men", "type": "int" }], "reads": [] }
+      ],
+      "views": [{ "method": "Show", "kind": "view", "takes": [], "line": 63 }, { "method": "Heard", "kind": "heard", "event": "Damage", "takes": ["event"], "line": 68 }] },
+    { "name": "Paladin", "class": "Paladin", "base": "Knight", "file": "Paladin.cs", "line": 6, "transform": true,
+      "fields": [
+        { "name": "halo", "key": "halo", "kind": "unity", "serialized": true }
+      ],
+      "requires": ["Knight"],
+      "methods": [{ "purr": "Paladin_Blessed", "method": "Blessed", "kind": "on", "line": 16 }],
+      "commands": [],
+      "shown": [
+        { "timing": "once", "view": "predicted", "method": "Shine", "line": 14, "lines": 1, "event": "PurrShown_Game_int", "id": 1829265781, "plays": "Purr__Once0", "values": [{ "name": "much", "type": "int" }], "reads": [] },
+        { "timing": "once", "view": "predicted", "method": "Blessed", "line": 20, "lines": 1, "event": "PurrShown_Game", "id": 743047066, "plays": "Purr__Once1", "values": [], "reads": [] }
+      ] }
+  ],
+  "shapes": [
+    { "form": "number", "type": "int" },
+    { "form": "entity", "type": "Entity", "of": "Knight" }
+  ],
+  "enums": [],
+  "clipEvents": [
+    { "function": "Damage", "type": "Damage", "float": null, "int": "amount", "string": null }
+  ],
+  "viewCalls": [
+    { "class": "Banner", "method": "Flash", "view": "predicted", "event": "PurrShown_Game_int_Color", "id": 1138487012, "constant": "Purr__CallLine0", "values": [{ "name": "hp", "type": "int" }, { "name": "color", "type": "Color" }], "file": "Game.cs", "line": 16 },
+    { "class": "Banner", "method": "Badge", "view": "predicted", "event": "PurrShown_Game_int_int", "id": 1848855035, "constant": "Purr__CallLine1", "values": [{ "name": "blows", "type": "int" }, { "name": "stars", "type": "int" }], "file": "Game.cs", "line": 24 },
+    { "class": "Banner", "method": "Tolled", "view": "verified", "event": "PurrShownVerified_Game_long", "id": 1590381916, "constant": "Purr__CallLine2", "values": [{ "name": "tick", "type": "long" }], "file": "Game.cs", "line": 26 },
+    { "class": "Herald", "method": "Announce", "view": "predicted", "event": "PurrShown_Game_int", "id": 1767869406, "constant": "Purr__CallLine0", "values": [{ "name": "round", "type": "int" }], "file": "Herald.cs", "line": 10 }
+  ],
+  "classes": [
+    { "name": "Banner", "class": "Banner", "file": "Game.cs", "line": 12, "methods": [{ "purr": "Banner_Toll", "method": "Toll", "kind": "simulate", "line": 29 }], "commands": [] },
+    { "name": "Game", "class": "Game", "file": "Game.cs", "line": 35, "methods": [{ "purr": "Game_Setup", "method": "Setup", "kind": "on", "line": 38 }, { "purr": "Game_Strike", "method": "Strike", "kind": "simulate", "line": 45 }], "commands": [] },
+    { "name": "Herald", "class": "Herald", "file": "Herald.cs", "line": 8, "methods": [{ "purr": "Herald_Call", "method": "Call", "kind": "simulate", "line": 13 }], "commands": [] }
+  ] }

@@ -1,0 +1,25 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <!-- The relay's project, by its name since 2026-12-22 or the one before -->
+    <Relay>PurrRelay</Relay>
+    <Relay Condition="!Exists('$(RelaySite)/relay/PurrRelay')">PurrLay</Relay>
+    <DefineConstants>$(DefineConstants);$(Relay)</DefineConstants>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="Program.cs" />
+    <Compile Include="$(RelaySite)/relay/$(Relay)/Consensus/ConsensusUdp*.cs" />
+    <Using Include="$(Relay)" />
+    <Using Include="$(Relay).Consensus" />
+    <ProjectReference Include="$(RelaySite)/relay/$(Relay)/$(Relay).UdpV2/$(Relay).UdpV2.csproj" Aliases="server" />
+  </ItemGroup>
+  <Target Name="RequireRelay" BeforeTargets="PrepareForBuild">
+    <Error Condition="'$(RelaySite)' == ''" Text="Set RelaySite to the website checkout." />
+  </Target>
+</Project>

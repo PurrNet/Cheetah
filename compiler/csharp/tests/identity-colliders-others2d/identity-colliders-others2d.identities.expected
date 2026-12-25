@@ -1,0 +1,48 @@
+{ "version": 1, "assembly": "Game",
+  "identities": [
+    { "name": "Keeper2D", "class": "Keeper2D", "file": "Keeper2D.cs", "line": 18, "transform": false,
+      "fields": [
+        { "name": "wall", "key": "wall", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "poly", "key": "poly", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "ball", "key": "ball", "kind": "state", "serialized": true, "shape": 2 },
+        { "name": "ledge", "key": "ledge", "kind": "state", "serialized": true, "shape": 3 },
+        { "name": "ice", "key": "ice", "kind": "state", "serialized": true, "shape": 4 },
+        { "name": "ticks", "key": "ticks", "kind": "state", "serialized": true, "shape": 5 },
+        { "name": "found", "key": "found", "kind": "state", "serialized": true, "shape": 5 },
+        { "name": "turned", "key": "turned", "kind": "state", "serialized": true, "shape": 6 },
+        { "name": "place", "key": "place", "kind": "state", "serialized": true, "shape": 7 },
+        { "name": "polyOn", "key": "polyOn", "kind": "state", "serialized": true, "shape": 8 },
+        { "name": "boxTrigger", "key": "boxTrigger", "kind": "state", "serialized": true, "shape": 8 },
+        { "name": "isPoly", "key": "isPoly", "kind": "state", "serialized": true, "shape": 8 },
+        { "name": "noEdge", "key": "noEdge", "kind": "state", "serialized": true, "shape": 8 }
+      ],
+      "requires": [],
+      "methods": [{ "purr": "Keeper2D_Keep", "method": "Keep", "kind": "simulate", "line": 32 }],
+      "commands": [] },
+    { "name": "Level", "class": "Level", "file": "Level.cs", "line": 5, "transform": false,
+      "fields": [
+        { "name": "yard", "key": "yard", "kind": "prefab", "serialized": true, "spawned": { "file": "Level.cs", "line": 10 }, "shape": 9 }
+      ],
+      "requires": [],
+      "methods": [{ "purr": "Level_OnEarlySpawned", "method": "OnEarlySpawned", "kind": "on", "line": 10 }],
+      "commands": [] }
+  ],
+  "shapes": [
+    { "form": "entity", "type": "Entity" },
+    { "form": "entity", "type": "Entity", "of": "PolygonCollider2D" },
+    { "form": "entity", "type": "Entity", "of": "CircleCollider2D" },
+    { "form": "entity", "type": "Entity", "of": "PlatformEffector2D" },
+    { "form": "material2d", "type": "UnityPhysicsMaterial2D" },
+    { "form": "number", "type": "int" },
+    { "form": "number", "type": "float" },
+    { "form": "float2", "type": "float2", "cs": "UnityEngine.Vector2" },
+    { "form": "bool", "type": "bool" },
+    { "form": "prefab", "type": "Prefab" }
+  ],
+  "enums": [],
+  "collidersApart2D": true,
+  "shapesEveryCollider2D": true,
+  "switchesEveryCollider2D": true,
+  "turnsEveryPlatform2D": true,
+  "namesColliderParts": true,
+  "namesCollider2DKinds": true }

@@ -1,0 +1,5 @@
+prefab Wolf
+{
+    offered Transform;
+    Enemy { health = 20 };
+}

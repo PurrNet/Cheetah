@@ -1,0 +1,546 @@
+# What a message advises, where the advice is the point: `<ID> <text>`, a diagnostic of that id whose message has
+# the text, or `<ID> <text> >> <text>`, one that has both in that order (compiler/csharp/Cli/Program.cs,
+# CheckErrors). Mine.cs raises each.
+
+PCS0103 PurrRigidbody body = default; >> body != null
+PCS0103 PurrRigidbody2D body = default; >> body != null
+
+# Unity's own messages that change what the simulation keeps: where the change goes instead, by the message. One the
+# simulation runs under Unity's own name once it is marked (step 3a) is told the mark, which the quick fix writes
+PCS0506 `Awake` runs only on this machine, so it can't change `charge`. Write it as `[On<Events.EarlySpawned>] void OnEarlySpawned()`, or give `charge` its starting value where it's declared. If `charge` is only for display, mark it [Local].
+PCS0506 `Start` runs only on this machine, so it can't change `charge`. Write it as `[On<Events.Spawned>] void OnSpawned()`, or give `charge` its starting value where it's declared. If `charge` is only for display, mark it [Local].
+PCS0506 `OnEnable` runs only on this machine, so it can't change `charge`. Write it as `[On<Events.Enabled>] void OnEnabled()`, or give `charge` its starting value where it's declared. If `charge` is only for display, mark it [Local].
+PCS0506 `Ranked` is a static shared by the match, and `OnDestroy` is plain C#, so it can't change it >> `[On<Events.Destroyed>] void OnDestroyed()`
+PCS0506 `Fastest` is a static shared by the match, and `Update` is plain C#, so it can't change it >> `[Simulate]`
+PCS0506 `LateUpdate` runs only on this machine, so it can't change `charge`. Mark the method `[Simulate]`. For player input, use a [Command]. If `charge` is only for display, mark it [Local].
+PCS0506 `OnTriggerEnter` runs only on this machine, so it can't change `charge`. Mark the method `[On<Events.Touched>]`. If `charge` is only for display, mark it [Local].
+PCS0506 `OnMouseUp` runs only on this machine, so it can't change `charge`. Change it in a [Command] and call that here: `[Command] void SetCharge(..., [Sender] PlayerID sender = default)`. If `charge` is only for display, mark it [Local].
+
+# What plain C# does to the simulation's entity, and a message of Unity's physics, which Unity never sends a body the
+# simulation's physics moves: the mark is what to do, which the quick fix writes
+PCS0532 `Destroy(gameObject)` would only destroy this machine's copy of this entity. Mark the method `[On<Events.Touched>]`.
+PCS0532 `Destroy(this)` would only destroy this machine's copy of this `Mine`. Put the `Destroy` in a [Command] method and call that here.
+PCS0532 `Destroy(other.gameObject)` would only destroy this machine's copy of `other`'s entity, as nothing the simulation runs calls `Defuse`. Call it from a [Simulate] method, or make it a command: `[Command] void Defuse(..., [Sender] PlayerID sender = default)`.
+PCS0909 `OnTriggerEnter` never runs here as plain C#, because the simulation moves this object. Mark the method `[On<Events.Touched>]`. For effects only, use `[On<Events.Touched>, Local] void OnTriggerEnter(Collider other)`.
+PCS0909 `OnCollisionEnter` never runs here as plain C#, because the simulation moves this object. Mark the method `[On<Events.Touched>]`. For effects only, use `[On<Events.Touched>, Local] void OnCollisionEnter(Collision collision)`.
+
+# Marked ones the simulation never sends, or handed what Unity doesn't hand them (Touches.cs), and what a Collision
+# has that the simulation's code can't reach
+PCS0519 `OnTriggerStay` can't be Local. Remove `Local`, set a field and read it in a [View] method: `[On<Events.Touched>] void OnTriggerStay(Collider other) { touching = true; }`.
+PCS0519 `OnCollisionStay2D` can't use `Events.Parted2D`. Write `[On<Events.Touched2D>] void OnCollisionStay2D(Collision2D collision)`, or rename the method to `OnParted2D`.
+PCS0519 `OnCollisionStay` can't be marked [Simulate]. Write `[On<Events.Touched>] void OnCollisionStay(Collision collision)`, or rename the method.
+PCS0519 `OnTriggerStay2D` can't use `Events.Touched2D`. Write `[On<Events.Touched2D>] void OnTriggerStay2D(Collider2D other)`, or rename the method to `OnTouched2D`.
+PCS0519 `OnCollisionExit` can't take `Collider`. Write `[On<Events.Parted>] void OnCollisionExit(Collision collision)`.
+PCS0519 `OnTriggerExit` can't take `Events.EarlySpawned`. Write `[On<Events.Parted>] void OnTriggerExit(Collider other)`, or rename the method to `OnEarlySpawned`.
+PCS0519 `Events.Enabled` has no data, so `enabled` isn't needed. Remove the parameter.
+PCS0519 `Events.Disabled` has no data, so `disabled` isn't needed. Remove the parameter.
+PCS0519 `[On<Events.Enabled>]` must be on an instance method of a SimulatedIdentity, but `Brightened` is static. Move it to the object's class as `[On<Events.Enabled>] void OnEnabled()`.
+PCS0533 `Collision.thisRigidbody` isn't supported in simulated code. Use `GetComponent<PurrRigidbody>()`.
+PCS0533 `Collision.GetContacts` isn't supported in simulated code. Use `collision.contacts`, or `collision.GetContact(i)` up to `collision.contactCount`.
+PCS0533 `Collision.relativeVelocity` isn't available in an [On<T>, Local] method. Remove `Local`, set a field and read it in a [View] method: `[On<Events.Touched>] void OnCollisionEnter(Collision collision) { hitSpeed = collision.relativeVelocity.magnitude; }`.
+PCS0533 `OnTriggerEnter` is Local, so it can't read another object of the match. Remove `Local`, set a field and read it in a [View] method: `[On<Events.Touched>] void OnTriggerEnter(Collider other) { byPlayer = other.CompareTag("Player"); }`
+PCS0533 `Touched.relativeVelocity` can't be read in `OnTouchedLocal`. Store it in a field from a simulated method, then read that field: `[On<Events.Touched>] void OnTouched(Events.Touched t) { hitSpeed = t.relativeVelocity.magnitude; }`
+
+# Unity's OnJointBreak (Creaks.cs, Snaps.cs, Counted.cs, Twice.cs, Heard.cs): unmarked, told the mark and where a
+# change it makes goes; marked and handed what Unity doesn't hand it, told what Unity does
+PCS0909 `OnJointBreak` never runs here as plain C#, because the simulation moves this object. Mark the method `[On<Events.JointBroke>]`. For effects only, use `[On<Events.JointBroke>, Local] void OnJointBreak(float breakForce)`.
+PCS0506 `OnJointBreak` runs only on this machine, so it can't change `snapped`. Mark the method `[On<Events.JointBroke>]`. If `snapped` is only for display, mark it [Local].
+PCS0519 `OnJointBreak` can't take `int breakForce`. Write `[On<Events.JointBroke>] void OnJointBreak(float breakForce)`.
+PCS0519 `OnJointBreak` can't take `float breakTorque`. Write `[On<Events.JointBroke>] void OnJointBreak(float breakForce)`.
+PCS0519 `OnJointBreak` can't take `Events.EarlySpawned`. Write `[On<Events.JointBroke>] void OnJointBreak(float breakForce)`, or rename the method to `OnEarlySpawned`.
+
+# The game's own scripts are the game's, never "Unity's own" (its ScriptableObjects are the build's data: identity-assets)
+PCS0910 `wobble` is of type `Wobble`, so it isn't simulated. `Wobble` isn't a SimulatedIdentity, so simulated code can't use it. Derive `Wobble` from SimulatedIdentity, or use it from plain C#. If that's intended, mark the field [Local].
+PCS0542 This sets the simulated field `charge` from `wobble.speed`, which isn't simulated. `Wobble` isn't a SimulatedIdentity, so simulated code can't use it. Derive `Wobble` from SimulatedIdentity, or use it from plain C#.
+PCS0542 This sets the simulated field `charge` from `GetComponent<Wobble>()`, which isn't simulated. `Wobble` isn't a SimulatedIdentity, so simulated code can't use it. Derive `Wobble` from SimulatedIdentity, or use it from plain C#.
+
+# A GameObject the simulation reads as an entity is one in every line: what Unity alone has of it says what the
+# simulation has instead, and how to have Unity's object too (Objects.cs)
+PCS0510 `name` isn't available in simulated code >> `spawnPoint` is an entity here >> use a separate field that only View lines read
+PCS0544 `spawnPoint` is a simulated entity, so a View can't use it as Unity's object >> on the line before >> use a separate field that only Views read
+
+# One the code only asks Unity's own of stays Unity's object: its lines are shown lines, and the one that can't be
+# shown says what the simulation has instead (Panels.cs)
+PCS0540 `Panels` has a `View(...)` (line 15), so it must be partial: `public partial class Panels`
+PCS0542 This sets the simulated field `seen` based on `hearts[0].activeSelf`, which isn't simulated >> `public bool active;`
+PCS0542 This sets the simulated field `seen` based on `hearts`, which isn't simulated
+PCS0542 This sets the simulated field `seen` based on `panel.activeSelf`, which isn't simulated >> `public bool active;`
+
+# Tags and searches of the scene (Tags.cs): a tag the code works out while the game runs, the empty one, a tag read
+# as its name, two compared, one added to; a search by an object's name, by a type handed over as a value, and for
+# what is Unity's own
+PCS0538 `picked` must be a constant tag >> `const string picked = "Enemy";`
+PCS0538 `enemyTag += "s"` gives `Tags.enemyTag` a tag chosen while the game runs, but `other.CompareTag(enemyTag)` needs a constant one >> `enemyTag = "Boss";`
+PCS0538 `enemyTag = seen.ToString()` gives `Tags.enemyTag` a tag chosen while the game runs, but `other.CompareTag(enemyTag)` needs a constant one >> `enemyTag = seen.ToString() == "Boss" ? "Boss" : "Enemy";`
+PCS0538 An empty tag matches nothing >> `CompareTag("Untagged")`
+PCS0538 Simulated code can't compare the tags of two objects >> `other.CompareTag("Enemy") && CompareTag("Enemy")`
+PCS0538 Simulated code can't read `tag` as text >> `other.CompareTag("Enemy")`
+PCS0538 Set a tag in its own statement: `tag = "Dead";`
+PCS0509 "" is empty >> `GameObject.Find("Muzzle")`
+PCS0509 `which` must be a constant name in simulated code >> `const string which = "Muzzle";`
+PCS0509 "Body//Gun" has an empty name in it >> `transform.Find("Body/Turret")`
+PCS0509 `transform.Find` searches below this transform, so "/Body" can't start with `/` >> `transform.Find("Body/Turret")`
+PCS0515 `transform.SetSiblingIndex` isn't available in simulated code. Use `SetAsLastSibling()` to move this one last, or keep the order in a field, like `public int slot;`.
+PCS0509 `FindObjectOfType(typeof(Tags))` isn't supported in simulated code. Use `FindObjectOfType<Tags>()`.
+PCS0933 `FindGameObjectsWithTag` goes through every entity that has the tag Enemy, every tick, for each `Tags` >> `foreach (var found in GameObject.FindGameObjectsWithTag("Enemy"))`
+PCS0933 `FindObjectsOfType` goes through every entity that has Tags, every tick, for each `Tags` >> `[On<Events.Spawned>] void OnSpawned()`
+PCS0521 `FindObjectsOfType` only works in a method >> Move the search into one, out of the property, operator or constant
+
+# Whose a method is that the simulation's code can't call
+PCS0108 `wobble.Shake` isn't a method of a simulated class, so simulated code can't add it to `onBoom`. Add it in plain C#, such as an unmarked `void OnEnable()`.
+PCS0200 `File.Exists` is a .NET API and isn't available in simulated code. Use `math`, `Mathf` or another `PurrNet.Cheetah` API.
+
+# Unity's Physics queries in the simulation's code: what isn't carried, with why and what to write (Asks.cs, Mine.cs)
+PCS0533 `Physics.queriesHitTriggers` isn't supported in simulated code. Pass `QueryTriggerInteraction.Ignore` to queries that should skip triggers.
+PCS0533 `Physics.OverlapSphereNonAlloc` needs an array with a fixed length: `static readonly Collider[] found = new Collider[16];`.
+PCS0533 `LayerMask.LayerToName` isn't supported in simulated code. Compare numbers: `layer == LayerMask.NameToLayer("Enemy")`.
+PCS0533 Set `gameObject.layer` in its own statement: `gameObject.layer = LayerMask.NameToLayer("Ghost");`
+PCS0538 `ghostLayer` must be a constant layer name in simulated code: `LayerMask.NameToLayer("Ground")` or `const string ghostLayer = "Ground";`. To choose it in the Inspector, use a LayerMask field.
+PCS0538 `LayerMask.GetMask` needs a layer name, like `"Ground"`.
+PCS0533 `LayerMask.GetMask` can't take an array in simulated code. Write each layer name: `LayerMask.GetMask("Ground", "Water")`.
+PCS0533 Write the QueryTriggerInteraction directly in the query, like `QueryTriggerInteraction.Ignore`. It can't be a variable in simulated code.
+PCS0533 Set `GetComponent<Collider>().enabled` in its own statement: `GetComponent<Collider>().enabled = false;`
+PCS0533 `Physics.IgnoreLayerCollision` isn't supported in simulated code yet. Set it in Project Settings > Physics > Layer Collision Matrix.
+
+# Arrays (Tiers.cs): what [Length] says, two dimensions, one array in two places, one made inside a larger
+# expression, which object of an array one is, .NET's own for one, an element changed through a parameter
+PCS0021 [Length] on `none` needs a one-dimensional array and a length of at least 1: `[Length(8)] public int[] none;`
+PCS0020 `By` changes, so it can't be a static of `Rates` in simulated code. Declare it in a class that derives from SimulatedIdentity, where the match keeps it.
+PCS0021 [Length] on `sheet` needs a one-dimensional array and a length of at least 1: `[Length(8)] public int[] sheet;`
+PCS0300 `int[,,,]` isn't supported in simulated code. An array can have up to three dimensions. Use one array and work the index out: `cells[(x * height + y) * depth + z]`.
+PCS0402 `spare` and `costs` can't share one array in simulated code. Copy it: `spare = (int[])costs.Clone();`
+PCS0402 `drawn` and `cells` can't share one array in simulated code. Copy it: `drawn = (int[,])cells.Clone();`
+PCS0551 Store `Drawn(3)` in a local before reading an element of it.
+PCS0551 Write the dimension as a number from 0 to 1: `cells.GetLength(0)`.
+PCS0535 `Array.IndexOf` can't find a `Stage` object, because they're stored by value. Loop over `stages` and compare a field, or store its index.
+PCS0200 `Array.BinarySearch` isn't supported in simulated code. Use `Array.IndexOf`, `Resize`, `Clear`, `Fill`, `Reverse`, `Copy`, `Sort`, `Empty<T>()` or a loop.
+PCS0200 `lanes` has a fixed length. To resize it, remove `[Length]` from the field, or create it with `new int[n]`.
+PCS0534 `made` is stored twice in this statement. Create a separate `Stage` for each place.
+
+# The calls of .NET's own (Borrowed.cs): `params` where no method is, one whose array the method changes, and forms of
+# text's, char's and System.Math's methods that have no words here
+PCS0015 `Twofold` changes `values`, so store the array in a local first: `var made = new int[] { 1, total };`
+PCS0534 `mine` is already stored elsewhere, so it can't also go in the new array. Store its index, or create a new one: `new Cog { ... }`.
+PCS0200 `char.IsDigit` takes one character in simulated code: `char.IsDigit(text[0])`.
+PCS0200 `char.IsPunctuation` has no simulated version. Use IsDigit, IsLetter, IsLetterOrDigit, IsUpper, IsLower, IsWhiteSpace, ToUpper or ToLower, or compare it: `c >= '0' && c <= '9'`.
+PCS0200 `Math.Round` takes one number in simulated code. For decimals, scale it: `Math.Round(x * 100) / 100`.
+PCS0200 `Math.Cbrt` has no simulated version. Use Abs, Min, Max, Clamp, Sign, Sqrt, Pow, Floor, Ceiling, Round, Truncate, Exp, Log, Sin, Cos, Tan or their inverses.
+PCS0200 `string.Join` can't take a part of an array in simulated code. Join a list of the ones you want.
+PCS0200 `Split` can't take a count in simulated code. Split it all and use the pieces you need.
+PCS0200 `Split` takes `StringSplitOptions.None` or `RemoveEmptyEntries` in simulated code. Trim each piece in a loop.
+PCS0200 `Split` by several texts has no simulated version. Split by characters, or replace them with one first: `text.Replace("; ", ",").Split(',')`.
+PCS0200 `how` must be a constant here, like `StringComparison.OrdinalIgnoreCase`.
+PCS0551 Store `total++` in a local before using it in a range.
+
+# A static of a simulated class is the match's (Counts.cs, Kept.cs): what plain C# changes of one, a registry only
+# the simulation fills, a static the simulation can't keep, and one of a class that is no simulated one
+PCS0506 `everyone` is a static shared by the match, and `Update` is plain C#, so it can't change it >> Mark the method `[Simulate]`
+PCS0931 Changing the static `everyone` here keeps `Pay` on one thread >> `var amount = fees[laps]; everyone += amount;`
+PCS0506 `Ranked` is a static shared by the match, and `Awake` is plain C#, so it can't change it >> because it is read by index (`Ranked[0]`) >> `[On<Events.EarlySpawned>] void OnEarlySpawned()`
+PCS0533 `Heard` is empty in plain C#, because an [On<T>] method fills it (Kept.cs line 39) >> `void OnEnable() { Heard.Add(this); }` and `void OnDisable() { Heard.Remove(this); }`
+# ...filled in a message that is marked, and read through a static property with code (Wraith.cs); and the static
+# properties a read can't be written in place of
+PCS0533 `All` is empty in plain C# (read through `Alive`), because an [On<T>] method fills it (Wraith.cs line 42) >> `void OnDisable() { All.Remove(this); }`
+PCS0533 `All` is empty in plain C#, because an [On<T>] method fills it (Wraith.cs line 42) >> Or call `Counted` from simulated code
+PCS0537 `Top` is a static property that reads another object, `Lead.count` (Wraith) >> `public static int GetTop() ...`
+PCS0537 `Best` is a static property that has a `set` with code
+PCS0537 `Most` is a static property that has a `get` of several statements
+PCS0537 `Since` is a static property that reads the clock (`Match.time`)
+PCS0537 `Twice` is a static property that reads `Top`, a static property that reads another object, `Lead.count` (Wraith) >> `public static int GetTwice() ...`
+PCS0530 `log` is a static `StringBuilder`, which simulated code can't read >> `public static Kept Instance;`
+PCS0530 `shown` is a mutable static outside the simulation. Move it to a SimulatedIdentity class or a singleton: `public struct Totals : ISingleton { public int shown; }`.
+PCS0521 `total` is a static shared by the match, which only a method can read >> Move this into a method, out of the property, operator or constant
+PCS0019 The simulation needs the name `KeptStatics` for `Kept`'s statics, and Kept.cs line 57 declares one too >> Rename that
+PCS0019 `Clashing_Most_Seen` is already declared in Clashing.cs line 7. Class members are named `Class_Member` in the simulation, so rename one.
+PCS0525 `.Parallel()` only works directly in a [Simulate], [On<T>] or [View] method. Move the loop there, or remove `.Parallel()` from `Count`.
+PCS0535 `Label` is stored by value and can't be `null`. Add `public bool hasLabel;`, or store an index with -1 for none.
+PCS0535 `shown == labels[0]` can't compare `Label` objects, because they're stored by value. Compare a field instead: `a.id == b.id`.
+PCS0535 `Contains` can't find a `Label` object, because they're stored by value. Loop over `labels` and compare a field, or store its index.
+PCS0300 `Dictionary<Label, int>` isn't supported in simulated code. A `Label` can't be a Dictionary key. Use a field like its `id` instead: `Dictionary<int, ...>`.
+PCS0300 `HashSet<Label>` isn't supported in simulated code. A `Label` can't be a HashSet item. Use a field like its `id` instead: `HashSet<int>`.
+PCS0300 `Wired` can't be simulation data because its field `done` is a `UnityAction`. Use an `Action` instead.
+# A field of a class the simulation can't keep as a value is plain C#'s own, and a line that reaches it is refused
+# under the shown lines' id with why that class is no value and what to write, never "make it a struct"
+PCS0547 `chained` is a `Chained`, a plain C# class >> Keep its data in fields of `Datas` >> its field `next` is a `Chained`, and a value can't hold itself >> `public int next;`
+PCS0547 `square` is a `Square`, a plain C# class >> `Figure.Corners` is a virtual property >> `int GetCorners()`
+PCS0547 `named` is a `Named`, a plain C# class >> `INamed.Title` is a virtual property >> `string GetTitle()`
+PCS0547 `boxed` is a `Boxed<int>`, a plain C# class >> it has type parameters
+PCS0547 `wired` is a `Wired`, a plain C# class >> its field `done` is a `UnityAction`
+PCS0547 `drawn` is a `Drawn`, a plain C# class >> its field `material` is a `Material`, a Unity object
+PCS0003 The constructor of `Built` has a statement that doesn't set a field (`if (size > 0) this.size = size;`). In simulated code, a constructor can only set fields from its parameters. Use `new Built { ... }` instead.
+PCS0534 `crates[0]` is already stored elsewhere, so it can't also go in `held`. To move it, take it out first (`var moved = crates[0]; crates.RemoveAt(0);`), then store `moved`. Store its index, or create a new one: `new Crate { ... }`.
+PCS0534 `held` is already stored elsewhere, so it can't also go in the new `Pallet`. Store its index, or create a new one: `new Crate { ... }`.
+PCS0534 `other` is already stored elsewhere, so it can't also go in the new list. Store its index, or create a new one: `new Crate { ... }`.
+PCS0534 This would store the same `Crate` objects in `spare` and `crates`. Store indexes (`List<int>`), or create new ones: `new Crate { ... }`.
+PCS0534 Both lists would share the same `Crate` objects, which isn't supported in simulated code. Store indexes (`List<int>`), or create new `Crate` objects.
+PCS0534 `made` was already stored in `crates` on line 182. Set its fields before storing it, or change the stored one.
+PCS0534 `twin` is stored twice in this statement
+PCS0534 Each loop iteration stores the same `same` in `crates`. Create it inside the loop: `var same = new ...;`
+PCS0534 `named` already refers to `crates[0]` and can't be reassigned. Use a new local: `Crate other = pallet.crates[1];`
+PCS0534 `fresh` can't be reassigned to another `Crate`. Use a new local: `var next = new Crate();`
+PCS0534 Initialize `late` where you declare it: `Crate late = crates[0];`. Or store the index and use `list[index]`.
+PCS0536 Initialize `late` where you declare it: `Crate late = list[i];`. Or store the index and use `list[index]`.
+PCS0536 `either` would be a copy, so changes to it would be lost. Initialize it from one place: `Crate either = list[i];`
+PCS0536 Store the key in a local first: `var key = "a" + Pick();`
+PCS0536 Test what `TryGetValue` returns instead of `missing`: `if (byName.TryGetValue("b", out var missing))`.
+PCS0536 Ask for it by its key: `if (byName.TryGetValue("c", out var found))`, and change `found`.
+PCS0536 can change what `gone` refers to. Finish using `gone` before that line, or call `TryGetValue` again after it.
+PCS0536 Line 225 can change what `first` refers to. Finish using `first` before that line, or read `crates[0]` again after it.
+PCS0536 Line 233 can change what `current` refers to. Finish using `current` before that line, or read `crates[at]` again after it.
+PCS0536 Line 236 can change what `reached` refers to. Finish using `reached` before that line, or read `crates[at]` again after it.
+PCS0536 Line 384 can change what `waited` refers to. Finish using `waited` before that line, or read `crates[at]` again after it.
+PCS0536 The index `Pick()` can change between uses of `picked`. Store it in a local first: `int index = Pick();`
+PCS0536 To change `Crate` values in a loop, loop over the stored list directly: `foreach (Crate each in list)`.
+PCS0536 `crates.Add(new Crate())` changes the list while `foreach` is looping over it. Use `for (int i = crates.Count - 1; i >= 0; i--)` instead.
+PCS0536 `Load` changes its argument, so store it in a local first: `var made = new Crate();`
+PCS0536 This statement changes an element of `crates` and reads `crates` from the same list. Read it into a local first.
+PCS0536 `crates[0]` can't be changed inside a condition. Use an `if`, and change it in the body.
+PCS0536 Store the index in a local first: `int index = Pick();`
+PCS0536 `Describe()` can read `crates` while this statement changes it. Call `Describe` in its own statement first, then use the result.
+PCS0536 This statement changes `at` and also uses it as an index. Change `at` in its own statement.
+PCS0536 `Remade()` can move `crates[0].label` while this statement changes it. Call `Remade` in its own statement first, then use the result.
+PCS0536 `Total` can move `crates[0].label` while this statement changes it. Read it into a local first.
+PCS0536 This statement changes two list elements (`crates[0]` and `spare[0]`). Split it into one statement for each.
+PCS0536 Move the change to `crates[0]` to its own statement, then use the result here.
+PCS0536 `crates[0]` can't be changed in an `else if` condition. Use `else { if (...) }` instead.
+PCS0536 `to` and `from` could be the same object, and `Move` changes one of them. Pass only the values it needs from `from`, or pass an index: `Move(List<Crate> list, int index)`.
+PCS0536 `Pour` changes `into`, which could be the object it's called on. Make it a static method, or pass an index: `Pour(List<Crate> list, int index)`.
+PCS0536 `crates[0]` could be the same object as `crate`, which `Stamp` changes. Make `Stamp` a method of `Crate`, or pass an index: `Stamp(List<Crate> list, int index)`.
+PCS0536 `Shuffle()` could change `crate` while `Count` is changing it. Move it before or after the call to `Count`.
+PCS0536 `held.weight = 0` may change `crate` before this line reads it. Read the values you need into locals first.
+PCS0536 `weight += other.weight` may change `other` before this line reads it. Read the values you need into locals first.
+PCS0536 This returns a copy of the `Crate` in `at > 0 ? crates[0] : spare[0]`, so the caller's changes would be lost. Return its index (an `int`, -1 for none).
+PCS0536 This returns copies of the `Crate` objects in `crates`, so the caller's changes would be lost. Return their indexes (`List<int>`).
+PCS0528 `theirs` refers to `neighbour.crates[0]` on another entity, so changing it must be its own statement. Move the change to its own line and use the result here.
+PCS0544 `shown` is a `Label`, which a View can't capture whole >> `var value = ...;`
+PCS0547 `rung` is a `Rung`, a plain C# class >> it has a C# event (`rang`)
+PCS0534 `shelves[0]` is already stored elsewhere, so it can't also go in `shelf`. To move it, take it out first (`var moved = shelves[0]; shelves.RemoveAt(0);`), then store `moved`. Store its index, or create a new one: `new Shelf { ... }`.
+PCS0534 This would store the same `Crate` objects in `stock.spare` and `stock.crates`. Store indexes (`List<int>`), or create new ones: `new Crate { ... }`.
+PCS0536 Line 245 can change what `looped` refers to. Finish using `looped` before that line, or read `crates[0]` again after it.
+PCS0536 Line 249 can change what `handed` refers to. Finish using `handed` before that line, or read `crates[at]` again after it.
+PCS0536 Line 253 can change what `asked` refers to. Finish using `asked` before that line, or read `crates[at]` again after it.
+PCS0536 Line 257 can change what `kept` refers to. Finish using `kept` before that line, or read `swapped[0]` again after it.
+PCS0536 Line 355 can change what `first` refers to. Finish using `first` before that line, or read `crates[0]` again after it.
+PCS0510 `Input.GetKey` needs a known key. Use a fixed one (`Input.GetKey(KeyCode.Space)`), a `KeyCode` field set in the Inspector, or test each: `picked == KeyCode.E ? Input.GetKey(KeyCode.E) : Input.GetKey(KeyCode.F)`.
+PCS0510 `Rebound.useKey` is read as a key, so it can't be given one chosen while the game runs. Assign a fixed key (`useKey = KeyCode.F;`) or set it in the Inspector. If players can rebind it, read the key in plain C# and call a [Command], or sample it in an `IInput` struct.
+PCS0510 `KeyCode.ScrollLock` isn't supported in simulated code, and `Rebound.useKey` is read as a key. Use a keyboard key, `KeyCode.Mouse0` to `Mouse4`, or `KeyCode.JoystickButton0` to `JoystickButton9`.
+PCS0510 `KeyCode.F13` isn't supported in simulated code, and `Rebound.f13Key` is read as a key. Use a keyboard key, `KeyCode.Mouse0` to `Mouse4`, or `KeyCode.JoystickButton0` to `JoystickButton9`.
+PCS0510 `Input.anyKey` can't be used in simulated code. Name the keys (`Input.GetKeyDown(KeyCode.Space)`), or check it in a [View] method.
+PCS0510 "Dash" isn't in Unity's default Input Manager. Add it in Project Settings > Input Manager, or use one of these: "Horizontal", "Vertical", "Fire1", "Fire2", "Fire3", "Jump", "Mouse X", "Mouse Y", "Mouse ScrollWheel", "Submit", "Cancel".
+PCS0510 "Strafe" isn't in Unity's default Input Manager. Add it in Project Settings > Input Manager, or use one of these: "Horizontal", "Vertical", "Fire1", "Fire2", "Fire3", "Jump", "Mouse X", "Mouse Y", "Mouse ScrollWheel", "Submit", "Cancel".
+PCS0510 `Input.GetButton` needs a fixed button name. Use a literal (`Input.GetButton("Jump")`) or a field set in the Inspector (`public string fireButton = "Fire1";`).
+PCS0510 `Keyed.dashButton` is given "Dash", which isn't in Unity's default Input Manager. Add it in Project Settings > Input Manager, or use one of these: "Horizontal", "Vertical", "Fire1", "Fire2", "Fire3", "Jump", "Mouse X", "Mouse Y", "Mouse ScrollWheel", "Submit", "Cancel".
+PCS0510 `Keyed.moveButton` is read as a button, but "Horizontal" is an axis. Give it a button's name, or read the axis with `Input.GetAxisRaw`.
+PCS0510 `Keyed.pickedButton` is read as an input name, so it can't be given one chosen while the game runs. Assign a literal (`pickedButton = "Fire2";`) or set it in the Inspector.
+PCS0510 `Input.GetMouseButton(7)` isn't a supported mouse button. Use 0 (left), 1 (right), 2 (middle), 3 (back) or 4 (forward).
+PCS0510 `Input.mousePosition` is in pixels of this player's screen, so `aim` would mean nothing on other machines >> `Camera.main.ScreenToWorldPoint(new Vector3(Input.mousePosition.x, Input.mousePosition.y, 10f))`
+PCS0510 `Mouse.current.position.ReadValue()` is in pixels of this player's screen, so `aim` would mean nothing on other machines >> `Camera.main.ScreenToWorldPoint(new Vector3(Input.mousePosition.x, Input.mousePosition.y, 10f))`
+PCS0510 Simulated code can only read `Camera.main`, and `eye` may be another camera: only the Inspector sets it >> `eye = Camera.main;`
+PCS0510 Simulated code can only read `Camera.main`, and `spare` may be another camera: it's set to `eye` (Pointed.cs line 23) >> `spare = Camera.main;`
+PCS0510 Simulated code can only read `Camera.main`, and `guarded` may be another camera: the Inspector can set it (it is public), and the code only sets it in `if (guarded == null)` (Pointed.cs line 24) >> `guarded = Camera.main;`
+PCS0510 Simulated code can only read `Camera.main`, and `lost` may be another camera: it's set to null (`lost = null`, Pointed.cs line 32) >> `lost = Camera.main;`
+PCS0510 Simulated code can only read `Camera.main`, and `rig` may be another camera: the Inspector can set it (it is public), and the code only sets it in `if (rig == null)` >> `rig = Camera.main.transform;`
+PCS0510 Simulated code can only read `Camera.main`, and `mixed` may be another camera: it's set to `transform` (Pointed.cs line 33) >> set `mixed` only to `Camera.main.transform`
+PCS0542 `Camera.main.transform.TransformPoint(at)`, which isn't simulated >> Write `Camera.main.transform.position + Camera.main.transform.TransformDirection(at)`
+PCS0542 `Camera.main.transform.childCount`, which isn't simulated >> simulated code can read `position`, `rotation`
+PCS0510 `Camera.main.ScreenToWorldPoint(Input.mousePosition)` reads the player's camera and screen, and `Later` is a coroutine >> [Simulate]
+PCS0510 `Camera.main.ScreenToWorldPoint(Input.mousePosition)` can't be read in a [Command] >> `[Command] void Clicked(Vector3 place, [Sender] PlayerID sender = default)`
+PCS0510 A trigger has no `wasPressedThisFrame` in simulated code. Keep whether it was held in a field (`bool held = trigger.ReadValue() >= 0.5f;`) and compare it with the last tick.
+PCS0510 Remove the `?.` from `Keyboard.current?.spaceKey.isPressed`. Devices are never null in simulated code. To check for a gamepad, use `Gamepad.current != null`.
+PCS0510 A stick's `up` can't be read as a button. Compare its value: `leftStick.ReadValue().y > 0.5f`.
+PCS0510 `later` is given a second device further down. Give it one, where it's declared (`var later = Keyboard.current;`), and use another local for the other.
+PCS0510 `shiftKey` is two keys. Check each: `keys.leftShiftKey.isPressed || keys.rightShiftKey.isPressed`.
+PCS0510 `Steer` reads player input, which is only available here for this object's owner, not `other`'s. Read it in a [Simulate] method of `Keyed`, or pass `Steer` the values.
+PCS0510 `Steer` reads player input, so `Invoke` can't run it later. Read it in a [Simulate] method and store it in a field.
+PCS0510 `Steer` reads player input and can't be called here, because `Waits` is a coroutine. Read input in a [Simulate] method and store what you need in a field.
+PCS0510 `Input.GetKey` can't be read here, because `Fire` is a [Command] >> `if (Input.GetKeyDown(KeyCode.E)) Fire();`
+PCS0510 `Input.GetKey` can't be read here, because `Joined` runs once for the match, not for a player's object. Read input in a [Simulate] method.
+PCS0935 `Unowned` reads player input (`Input.GetKey(KeyCode.U)`), but its object may have no owner and would get the host's input. Spawn it with `new Owner { player = joined.player }` and mark `Unowned` `[With<Owner>]`. For a single-player game, set `[assembly: Settings(maxPlayers = 1)]`.
+PCS0935 `Toggle` reads player input (`Input.GetKeyDown(KeyCode.Escape)`) but runs for no object, so it gets the host's input on every machine. For each player's input, read it in a method of the player's own object.
+PCS0934 `Input.GetAxis("Vertical")` isn't smoothed in simulated code. Use `GetAxisRaw`, or smooth it yourself: `move = Mathf.MoveTowards(move, Input.GetAxisRaw("Vertical"), 3 * Match.deltaTime);`
+
+# A property with code that isn't the component's own: what keeps it, and a `get`'s name as its author wrote it
+PCS0517 `Now` has a `set`, and it reads the clock (`Match.time`) >> `void SetNow(float value) ...`
+PCS0517 `Seen` reads the [Local] field `shown`, so simulated code can't use it >> [Local]
+PCS0517 The `get` of `Bumped` changes state >> `int Bumped() ...`
+PCS0517 `Either` is a property that builds an `IReadOnlyList<int>`, which would be a copy in simulated code >> `=> items;`
+PCS0517 Return one of the class's fields (`=> items;`), or use the field directly
+PCS0505 which `Properties.Kept` needs
+PCS0505 This Spawn makes a `Properties` with no `Shield`, which `Properties.Kept` needs (Properties.cs line 50). Add `new Shield()` to this Spawn, or test for it there with `TryGetComponent(out Shield shield)`.
+
+# Cancelling and stopping by a name: what the name must be, and whose
+PCS0508 `CancelInvoke("Quiet")` has nothing to cancel, because `Stops` never calls `Invoke(nameof(Quiet), seconds)` >> It invokes `Bang`
+PCS0508 `IsInvoking("Quiet")` is always false, because `Stops` never calls `Invoke(nameof(Quiet), seconds)` >> It invokes `Bang`
+PCS0508 `StopCoroutine("Bang")` has nothing to stop, because `Stops` has no coroutine named `Bang` >> It has `Fine`
+PCS0508 `StopCoroutine(Fine(...))` stops nothing, because it creates a new coroutine. Use `StopCoroutine(nameof(Fine));`.
+PCS0508 `other.Previous()` is the object from the start of the tick, which can't be changed >> `other.StopAllCoroutines(...)`
+# A stop in a sort's comparison, which runs as often and in whatever order the sort asks (Stops.cs, Sorting)
+PCS0508 `StopCoroutine(nameof(Fine))` can't be called in `Sort`'s comparison. Stop before or after the sort.
+PCS0508 `CancelInvoke()` can't be called in `Sort`'s comparison. Cancel before or after the sort.
+PCS0508 `other.StopAllCoroutines()` can't be called in `Sort`'s comparison. Stop before or after the sort.
+# A start by a name, which Unity finds while the game runs: what it would fail on, said where it's written (Waits.cs)
+PCS0508 `Steps` takes an `int`, and `2L` is a `long` >> Pass an `int`
+PCS0508 `Steps` takes an `int`, and `"2"` is a `string` >> Pass an `int`
+PCS0508 `Slow` needs a `float` >> `StartCoroutine(nameof(Slow), value)`
+PCS0508 `Fine` takes no value >> `StartCoroutine(nameof(Fine))`
+PCS0508 `Fine` takes no value, so `1` would go nowhere >> `StartCoroutine(nameof(Fine))`
+PCS0508 `Waits` has no coroutine named `Missing` (a method that returns `IEnumerator`) >> It has `Frame`
+PCS0508 `Ready` isn't a coroutine: it returns `bool`, not `IEnumerator`
+PCS0508 `StartCoroutine` needs a fixed coroutine name. Use `StartCoroutine(M());`.
+PCS0508 `other`'s coroutine can't be started by name from here >> `routine = other.StartCoroutine(other.Fine(...));`
+# A stop by a name of a coroutine never started by its name, which stops nothing in Unity either (Stops.cs): refused, a statement of its own or not
+PCS0508 `StopCoroutine(nameof(Fine))` does nothing, because `Stops` never starts `Fine` by name >> `fineRoutine = StartCoroutine(Fine(...));`
+PCS0508 `other.StopCoroutine(nameof(Fine))` does nothing, because `Stops` never starts `Fine` by name >> `fineRoutine = other.StartCoroutine(other.Fine(...));`
+PCS0508 `StopCoroutine(nameof(Fine))` does nothing, because `Stops` never starts `Fine` by name >> Or start it by name: `StartCoroutine(nameof(Fine))`
+PCS0508 `CancelInvoke` has nothing to cancel, because `Idle` never uses `Invoke` or `InvokeRepeating` >> `StopCoroutine`
+PCS0508 `StopAllCoroutines` has nothing to stop, because `Idle` has no coroutines (methods that return `IEnumerator`) >> `CancelInvoke`
+# A coroutine started on another object: whose it is and whose code it runs are one object, and the start is a
+# statement of its own (Waits.cs)
+PCS0508 `StartCoroutine(other.Fine())` starts `other`'s coroutine on this object. Use `other.StartCoroutine(other.Fine());`.
+PCS0508 `other.StartCoroutine(Fine())` starts this object's coroutine on `other`. Use `StartCoroutine(Fine());`, or start one of `other`'s own.
+PCS0508 `shield.StartCoroutine(other.Fine())` starts another object's coroutine. Start its own: `shield.StartCoroutine(shield.Fine(...));`
+PCS0508 `other.Previous()` is the object as the tick started, which can't start a coroutine. Use `other.StartCoroutine(...)`.
+PCS0508 Put `other.StartCoroutine(other.Fine());` on its own line, or keep what it returns in a `Coroutine routine;` field: `routine = other.StartCoroutine(other.Fine());`
+PCS0508 `Bleed` starts a coroutine on another entity. Call `other.Bleed(...)` on its own line, then read the result.
+PCS0508 This coroutine can't run `other`'s `Fine` itself. Start it, then wait for it: `routine = other.StartCoroutine(other.Fine()); yield return routine;`, with a `Coroutine routine;` field.
+PCS0132 Store `Roll()` in a local before this line, then use the local.
+PCS0132 `target?.hp + 1` may have no value. Add a default (`(target?.hp + 1) ?? 0`), or store it on the line before: `var kept = target?.hp + 1;`.
+PCS0132 This `?.` may give no value. Add a default (`target?.health ?? 0`), store it (`int? health = target?.health;`), or check `if (target != null)` first.
+PCS0132 `?.` isn't supported in this statement. Use `if (target != null) ...` and replace `?.` with `.`.
+# LINQ: where a chain's loop can stand, what it may hold, and the steps there are
+PCS0550 Call `Count` on the collection: `items.Count(...)`.
+PCS0550 The result of `scores.Where(s => s > 2)` is never used. Add `.ToList()`, `.Count()`, `.Any()` or `.FirstOrDefault()`, or loop over it with `foreach`.
+PCS0550 `scores.Any(s => s == a.legs)` is a query inside `Count`. Use two nested `foreach` loops, or move it to a method.
+PCS0550 `scores.Any(s => s > 100)` can't run here. Store it on the line before: `var found = scores.Any(s => s > 100);`. For a loop condition, compute it inside the loop and `break`.
+PCS0550 `animals.FirstOrDefault(a => a.legs > 2)` can't run under `??`, `?.` or a `switch` expression. Use an `if` and store the result in a local on the line before.
+PCS0550 `scores.Any(s => s > 2)` runs only sometimes, and this line also changes something. Use an `if` and store the result in a local on the line before.
+PCS0550 `Roll()` may change what `scores.Count(s => s > count)` reads. Store one of them in a local on the line before.
+PCS0550 `Roll()` may change something, so it can't run inside a query. Store it in a local on the line before.
+PCS0550 `ToLookup` isn't supported in simulated code. Use `foreach (var g in items.GroupBy(x => x.team))`, or fill a `Dictionary<key, List<T>>`.
+PCS0550 `TakeLast` isn't supported in simulated code. Use `var found = ... .ToList();` and `for (int i = Math.Max(0, found.Count - n); i < found.Count; i++)`.
+PCS0550 A query can only be sorted once in simulated code. Use `.ToList()` and `Sort` with a comparison that checks both keys.
+PCS0550 Remove `OrderBy`. The order doesn't matter to `Count`.
+PCS0550 Remove `OrderBy`. The order doesn't matter to `Sum`.
+PCS0550 `Concat` can't follow `OrderBy`. Move it before the sort, or store `.OrderBy(...).ToList()` and read it by index.
+PCS0550 `ElementAt` can't follow `OrderBy`. Store the sorted list with `.OrderBy(...).ToList()`, then read it by index: `list[2]`.
+PCS0550 `OrderBy` can't sort by a bool. Use a number, an enum or text: `OrderBy(x => x.done ? 1 : 0)`.
+PCS0550 `Parallel()` and `Indexed()` only work directly in a `foreach`. Remove them from this query.
+PCS0550 `Count` needs a single-expression lambda. Move the block to a method and write `item => ...`.
+PCS0550 The lambda in `Count` changes something, which a query can't do in simulated code. Use a loop: `foreach (var item in ...) { ... }`
+PCS0550 Store this Queue in a local before running a query on it.
+PCS0550 A query can't read `(IEnumerable<int>)scores`, which is an `IEnumerable<int>`. Copy it into a List first, or use a loop.
+PCS0550 `scores.Select(s => s > 2).Min()` isn't supported in simulated code. Use `Min` on numbers or text, or a loop.
+# .NET's collections: a loop is a statement, on a list the method holds; what a queue, a stack and a dictionary have
+PCS0551 `RemoveAll` must be its own statement, on a list in a field or local. To change another entity's list, call a method of its class.
+PCS0551 `Reverse` can't run on `Made()` directly. Store it in a local first.
+PCS0551 `Sort()` needs a comparison to sort `Vector3`: `items.Sort((a, b) => a.x.CompareTo(b.x));`
+PCS0551 `scores.AddRange` takes a List, an array, a HashSet or a LINQ chain, and `stock.Keys` is a KeyCollection. Loop over it and `Add` each item.
+PCS0551 A Queue can't be made from `seen`, which is a HashSet<int>. Create it empty and `Enqueue` each item in a loop.
+PCS0551 Copying a Stack this way reverses it. Push each item instead: `var copy = new Stack<...>(); foreach (var item in undo) copy.Push(item);`
+PCS0551 `CopyTo` isn't supported for a Queue. Use `queue.ToArray()`.
+PCS0551 Store this Queue in a local before looping over it.
+PCS0551 Store the key in a local before calling `TryAdd`.
+PCS0551 Store `Next()` in a local before calling `GetValueOrDefault`.
+PCS0551 `TryAdd` must come first in its line, on a dictionary in a field or local. Write `bool added = map.TryAdd(key, value);` on the line before, then use `added`.
+PCS0551 `ContainsValue` can't compare `List<int>` values. Loop and compare a field: `foreach (var entry in map) if (entry.Value.id == wanted.id) ...`
+# Text: the same characters on every machine
+PCS0552 The format `C` isn't supported in simulated code, because it depends on the machine's language. Use `N2` with the currency sign as text: `$"${price:N2}"`.
+PCS0552 The format `E2` isn't supported in simulated code. Use `F2` or a pattern like `0.###`.
+PCS0552 The format `G3` isn't supported in simulated code. Use `F2` or a pattern like `0.###`.
+PCS0552 The format `0.0 m` isn't supported in simulated code, because it has text (` m`). Move the text out: `$"{value:0.0} m"`.
+PCS0552 The format `0%` isn't supported in simulated code, because it has a percent sign. Use `P0`, or `$"{value * 100:0}%"`.
+PCS0552 The format `#;(#)` isn't supported in simulated code, because it has sections (`;`). Use `value < 0 ? ... : ...`.
+PCS0552 The format `F12` has too many decimals. Use `F9` or fewer.
+PCS0552 The format `D2` only works on whole numbers. Use `F0`, or convert first: `((int)value).ToString("D2")`.
+PCS0552 The format `F1` only works on numbers, not a bool. Remove it.
+PCS0552 `CultureInfo.CurrentCulture` can't be used in simulated code, because it depends on the machine's language. Remove it, or pass `CultureInfo.InvariantCulture`.
+PCS0552 `new CultureInfo("de-DE")` can't be used in simulated code, because it depends on the machine's language. Remove it, or pass `CultureInfo.InvariantCulture`.
+PCS0552 The format must be a constant here: `ToString("F1")`.
+PCS0552 The format string must be a constant here. Use `$"..."` with the values in it.
+PCS0552 Pass the format's values one by one, not as an array.
+PCS0552 This format uses `{2}`, but only 2 values are passed. Placeholders start at `{0}`.
+PCS0147 Alignment in formats (`{0,8}`) isn't supported in simulated code. Pad the text yourself.
+PCS0552 `Next()` is used twice in this format. Store it in a local first.
+PCS0552 The text in this value's format contains a quote, which isn't supported here. Store the formatted value in a local first.
+PCS0552 `StringBuilder.Insert` isn't supported in simulated code. Use Append, AppendLine, AppendFormat or Clear, or build the text with `$"..."`.
+PCS0552 `Append` must be its own statement: `sb.Append(...);`. Read the text on another line with `sb.ToString()`.
+PCS0552 Store the StringBuilder in a local or a field first: `var sb = new StringBuilder();`.
+
+# The small forms (Small.cs, Clocks.cs, Ways.cs): each says what to write
+PCS0003 The constructor of `Shot` uses `this`. In simulated code, a constructor can only set fields from its parameters. Use `new Shot { ... }` instead.
+PCS0003 The constructor of `Burst` calls another constructor (`: this(count, 1f)`). In simulated code, a constructor can only set fields from its parameters. Use `new Burst { ... }` instead.
+PCS0003 The constructor of `Timed` reads `Match.time`. In simulated code, a constructor can only set fields from its parameters. Use `new Timed { ... }` instead.
+PCS0003 The constructor of `Capped` has a statement that doesn't set a field (`if (most < 0) most = 0;`). In simulated code, a constructor can only set fields from its parameters. Use `new Capped { ... }` instead.
+PCS0109 The constructor of `Shot` uses `this`. In simulated code, a constructor can only set fields from its parameters. Use `new Shot { field = value }` instead.
+PCS0109 `new Burst(...)` can't also set fields in braces in simulated code. Set them after: `var made = new Burst(...); made.field = value;`
+PCS0015 `into` is read-only here. Take it as `ref List<int> into` to change the caller's, or change a copy: `var intoCopy = new List<int>(into);`
+PCS0583 `Mathf.Abs` is a Unity method, which `change` can't hold in simulated code. Wrap it in a lambda: `value => Mathf.Abs(value)`.
+# `SendMessage` by a name where the simulation can't call the methods itself (Sends.cs): each told what to write
+PCS0504 `SendMessage` needs a constant method name, not `which` >> `if (TryGetComponent(out Health health)) health.Heal(amount);`
+PCS0504 `Gleams` also has a `Gleam`, and it's plain C#, which simulated code can't call >> Rename it, or send the message from plain C#
+PCS0504 `Sends` has 2 methods named `Doubled` >> `Doubled(...);`
+PCS0504 `Sends.Lingers` is a coroutine, so a message can't start it >> `StartCoroutine(Lingers());`
+PCS0504 `Sends.Paired` takes 2 values, and a message passes one value at most >> `Paired(...);`
+PCS0504 `Sends.Labeled` takes a `string`, but this message passes an `int` >> Pass a `string`
+PCS0504 `Sends.Soak` needs an `int` >> `SendMessage("Soak", value)`
+PCS0504 `Sends.Soak` takes an `int`, but this message passes a `float` >> Pass an `int`
+PCS0504 No class in the game has a method named `Nobody`, so nothing receives this message >> `SendMessageOptions.DontRequireReceiver`
+PCS0504 `Sends.Pinned` is static, so a message can't reach it >> `Sends.Pinned(...)`
+PCS0504 `Brighter.Shimmer` hides the `Shimmer` of its base class >> Make it an `override`
+PCS0504 `Shimmers.Ward` is `private protected`, so this message can't call it >> Make it `internal`
+PCS0504 `Update` is a message Unity sends itself, so simulated code can't send it >> Move its code to a method with another name and send that
+PCS0504 `SendMessage` needs a constant option, not `hp > 0 ? SendMessageOptions.RequireReceiver : SendMessageOptions.DontRequireReceiver` >> `SendMessageOptions.DontRequireReceiver`
+PCS0504 `?.` isn't supported with `SendMessage` >> `if (other != null) other.SendMessage("Soak", ...);`
+PCS0504 `SendMessageUpwards` needs a constant method name, not `which` >> `foreach (var health in GetComponentsInParent<Health>()) health.Heal(amount);`
+PCS0504 `Sends` has 2 methods named `Doubled` >> call the one you mean: `foreach (var sends in GetComponentsInChildren<Sends>()) sends.Doubled(...);`
+PCS0112 The local function `Local` can't send messages. Make it a method of the class and pass in what it needs.
+PCS0200 Store `Random.value` in a local before calling `float.IsNaN`: `var value = Random.value;`
+PCS0015 You can't assign another `Small` to the parameter `target`. Use a local: `var current = target;`
+PCS0003 The constructor of `Odd` sets `a` twice. In simulated code, a constructor can only set fields from its parameters. Use `new Odd { ... }` instead.
+PCS0003 The constructor of `Odd` takes the reference `owner`. In simulated code, a constructor can only set fields from its parameters. Use `new Odd { ... }` instead.
+PCS0003 The constructor of `Odd` takes `was` as `out`. In simulated code, a constructor can only set fields from its parameters. Use `new Odd { ... }` instead.
+PCS0003 The constructor of `Odd` reads its own `a`. In simulated code, a constructor can only set fields from its parameters. Use `new Odd { ... }` instead.
+PCS0003 The constructor of `Odd` sets something that isn't its own field (`c`). In simulated code, a constructor can only set fields from its parameters. Use `new Odd { ... }` instead.
+# A loop over what FindAll<T>() finds that waits, and a method other code calls that loops: what is refused of them
+# says what to write (FoundWaits.cs)
+PCS0508 A `Parallel()` loop can't wait. Remove `Parallel()`.
+PCS0525 `Legged` loops over entities, which can't be done inside a `Parallel()` loop. Store its result before the loop (`var found = Legged(...);`), or remove `Parallel()`.
+PCS0525 `FindAll<Shield>()` can't be stored. Loop over it (`foreach (var found in FindAll<Shield>())`), or make a list: `FindAll<Shield>().ToList()`.
+# The package's PurrRigidbody in the simulation's code: what isn't carried, with why and what to write (Asks.cs)
+PCS0510 `ArticulationBody` is a Unity component and isn't available in simulated code. Use it in a [View] method, an [On<T>, Local] method, or `View(() => ...)`.
+PCS0533 `PurrRigidbody.SweepTest` isn't supported in simulated code yet. Use a query like `Physics.SphereCast` or `Physics.BoxCast`.
+PCS0533 `AddExplosionForce` can't use argument names in simulated code. Pass them in order.
+PCS0528 `pushed.Previous()` is the body from the start of the tick, which can't be changed. Call `pushed.MovePosition(...)`.
+PCS0533 Write the ForceMode directly in the call, like `ForceMode.Impulse`.
+PCS0533 Set `rb.useGravity` in its own statement: `rb.useGravity = ...;`
+PCS0528 Change another entity's PurrRigidbody in its own statement. Put the value in a local first.
+PCS0528 `pushed.Previous()` is the body from the start of the tick, which can't be changed. Write to `pushed.mass`.
+PCS0528 `pushed.Previous()` is the body from the start of the tick, which can't be changed. Call `pushed.AddForce(...)`.
+PCS0504 Declare the body in the call: `TryGetComponent(out PurrRigidbody body)`
+PCS0533 `shown` may be another object's PurrRigidbody, because the Inspector can set it. Make it private or [NonSerialized], or set it in `Awake`, in its own statement: `shown = GetComponent<PurrRigidbody>();`.
+PCS0533 Set `own` in its own statement: `own = GetComponent<PurrRigidbody>();`. Or use `GetComponent<PurrRigidbody>()` here.
+# A class of the game's that is no data in a field, alone or in a collection: plain C#'s own, never "Unity's own
+# object", with step 3b's reason the simulation can't keep it as a value (Depot.cs)
+PCS0510 `waiting` is a Queue<Parcel>, which isn't available in simulated code. `Parcel` can't be simulation data: `Freight.Size` is a virtual property. Make it a method: `int GetSize()`. To keep it as it is, use it in a [View] method or an [On<T>, Local] method.
+PCS0510 `shownAs` is a Dictionary<Parcel, GameObject>, which isn't available in simulated code. Use it in a [View] method, an [On<T>, Local] method, or `View(() => ...)`.
+PCS0510 A Spawn can't set `one`, which holds a plain C# object. Set it from plain C#. `Parcel` can't be simulation data: `Freight.Size` is a virtual property. Make it a method: `int GetSize()`.
+PCS0542 This sets the simulated field `built` from `first.weight`, which isn't simulated. `Parcel` can't be simulation data: `Freight.Size` is a virtual property. Make it a method: `int GetSize()`.
+PCS0542 This sets the simulated field `built` from `held.Weight`, which isn't simulated. `ICargo` is an interface, so simulated code can't read the object behind it. Keep what it needs in a field of the identity, and read the object from plain C#.
+# The line that reaches the field itself is the shown lines' refusal, with the same reason
+PCS0547 `one` is a `Parcel`, a plain C# class >> Keep its data in fields of `Depot` >> `int GetSize()`
+PCS0547 `waiting` is a `Queue<Parcel>`, and `Parcel` is a plain C# class >> `Freight.Size` is a virtual property >> `int GetSize()`
+PCS0522 `Shove` changes its `transform`, and a query's rows are read-only. Loop with `foreach (var found in FindAll<Body>())`.
+PCS0528 `Shove` changes its `transform`, and `target.Previous()` is the entity as the tick started, which can't change. Use `target.Shove(...)`.
+PCS0515 `Up` reads its place in the world, and `target.Previous()` only has its local place as the tick started. Use `target.Up(...)`, or read `transform.localPosition` in `Up`.
+PCS0506 `Up` needs the match entity, and `ShowHeight` runs only on this machine >> Compute the displayed value here >> store the result in a simulated field
+PCS0506 `Lift` changes simulation state, and `ChangeHeight` runs only on this machine >> Call it from a [Command] method
+
+# An object turned off where the match can't change, and a search told while the game runs whether it finds the objects
+# that are off (Asks.cs, Off.cs); a script turned off where the match can't change, or in no statement of its own
+# (Dimmer.cs)
+PCS0510 Turn the script on or off on its own line: `enabled = !enabled;`
+PCS0510 Turn the script on or off on its own line: `other.enabled = ...;`
+PCS0538 `includeOff` must be a fixed value, like `true` or `FindObjectsInactive.Include`. To choose while the game runs, test `includeOff` and write one search for each.
+PCS0538 `includeOff ? FindObjectsInactive.Include : FindObjectsInactive.Exclude` must be a fixed value, like `true` or `FindObjectsInactive.Include`. To choose while the game runs, test `includeOff ? FindObjectsInactive.Include : FindObjectsInactive.Exclude` and write one search for each.
+
+# A method of a new object's called where it is made that does more than set its fields to what it is handed, or that
+# would be taken but is under a test of something else, and one taken so that plain C# calls (Makes.cs)
+PCS0524 `one` spawns at the end of the tick, and `Wear` does more than set the object's fields (`left -= by`), so it can't be called yet. Set the fields here (`one.health = 50;`), and do the rest in its own `[On<Events.EarlySpawned>] void OnEarlySpawned()`.
+PCS0524 `other` spawns at the end of the tick, and `Take` returns a value, so it can't be called yet. Set the fields here (`other.health = 50;`), and do the rest in its own `[On<Events.EarlySpawned>] void OnEarlySpawned()`.
+PCS0524 `two` spawns at the end of the tick, so `Arm` can only be called right after the Spawn. `Ready()` calls code or changes something. Store its result before the Spawn: `bool rally = ...;`
+PCS0524 `five` spawns at the end of the tick, so `Arm` can only be called right after the Spawn. Put these calls and the object's field sets under one `if`, and any other line after it.
+PCS0524 `four` spawns at the end of the tick, so `Arm` can only be called right after the Spawn. Move this call above `count += 1`.
+PCS0524 `copy.left` can't read `copy.capacity` yet >> Store the initial value in a local before `Instantiate` >> assign that local to both fields
+PCS0524 `Initial(count)` calls code >> Store the result in a local before `Instantiate` >> `bad.left`
+PCS0524 `shield` spawns at the end of the tick >> Set its fields right after `Instantiate`
+PCS0524 `Initial(count)` calls code >> `plank.mass` and the following fields >> Store the result in a local before `Instantiate`
+PCS0506 `Arm` changes simulation state, and `Rearm` runs only on this machine. Call it from a [Command] method, and call that here.
+
+# A function handed another object's component calls a method of it that reaches more of the object than its fields
+# and its entity, which the function is handed beside the component (Carton.cs)
+PCS0522 `Lift` needs the object's `transform`, and `Raise` only gets the `Carton` component. Add `if (carton == null) return;` to `Raise` to get the whole object.
+PCS0522 `Guard` needs the object's `Shield`, and `Raise` only gets the `Carton` component. Add `if (carton == null) return;` to `Raise` to get the whole object.
+
+# An effect prefab (Makes.cs): what makes one, said where an
+# `Instantiate` of one of Unity's own makes none, with the line that kept it from being one; and a field tested on a
+# line of the simulation's, which keeps no such field, told at the test with the effect's line to write.
+PCS0523 `sparks` is a `ParticleSystem`, which simulated code can't spawn. Use a prefab whose root has a simulated class (`public Enemy enemyPrefab;`). For a local effect, use a field set in the Inspector (`public GameObject hitEffect;`) and make it in a View: `View(() => Instantiate(hitEffect, transform.position, Quaternion.identity));`. `sparks` can't be an effect here, because Makes.cs line 252 uses it in simulated code (`made.sparks = null`).
+PCS0523 `made` uses features only Unity has, so simulated code can't spawn it. For a local effect, use a field set in the Inspector (`public GameObject hitEffect;`) and make it in a View: `View(() => Instantiate(hitEffect, transform.position, Quaternion.identity));`.
+PCS0523 `blastEffect` is a local effect, so simulated code can't test it. Test it in the View: `View(() => { if (blastEffect != null) Instantiate(blastEffect).GetComponent<ParticleSystem>().Play(); });`. If its prefab has a simulated class, type the field as that class: `public Enemy blastEffect;`
+PCS0523 `smokeEffect` is a local effect, so simulated code can't test it. Test it in the View: `View(() => { if (smokeEffect != null) { var fx = Instantiate(smokeEffect, ...); ... } });`. If its prefab has a simulated class, type the field as that class: `public Enemy smokeEffect;`
+# A GameObject parameter that a call hands one of Unity's own objects to stays Unity's: what is refused of its read and
+# its turn names that call (Handed.cs)
+PCS0542 `return` depends on `obj.activeSelf`, which isn't simulated. `activeSelf` isn't available here, because this object isn't simulated. Read it in a [View] method, or keep the state in a field (`public bool active;`). `obj` is a Unity object here, because Handed.cs line 22 passes one (`Shelve(lamp)`). Pass a simulated object instead, such as an identity's `gameObject`.
+PCS0544 `obj` is a `GameObject`, which a View can't capture whole >> `obj` is a Unity object here, because Handed.cs line 22 passes one (`Shelve(lamp)`). Pass a simulated object instead, such as an identity's `gameObject`.
+
+# A lambda's GameObject parameter handed through what isn't a list's own method or a LINQ chain stays Unity's: what is
+# refused of it says what hands it the entity (Sweeper.cs, active-off)
+PCS0542 This sets the simulated field `seen` based on `o.activeSelf`, which isn't simulated. `activeSelf` isn't available here, because this object isn't simulated. Read it in a [View] method, or keep the state in a field (`public bool active;`). `o` is a Unity object here, because what this lambda receives isn't known. Use it on a simulated list or array, like `objects.ForEach(o => ...)`.
+
+# What PlayerPrefs answers, set on a line the simulation runs (Saved.cs): the field marked [Local], its line written, and
+# the line to move into an OnEnable with no mark; a field [Local] already said as one (`kept`, set so, lowers)
+PCS0542 This sets the simulated field `best` from `PlayerPrefs.GetInt("Best", 0)` >> Mark the field `[Local]` (`[Local] int best;`) >> `void OnEnable() { best = PlayerPrefs.GetInt("Best", 0); }` >> send it in a [Command]
+PCS0542 This sets the [Local] field `shown` (only plain C# may set it) >> `void OnEnable() { shown = PlayerPrefs.GetInt("Shown", 0); }`
+PCS0542 This sets the simulated field `volume` based on `PlayerPrefs.GetFloat("Volume")` >> `[Local] float volume;` >> `void OnEnable() { if (PlayerPrefs.GetFloat("Volume") > 0.5f) volume = 1f; }`
+PCS0506 `n` is simulation state, and an [On<T>, Local] method can't change it >> If `n` is only for display, mark it [Local]
+PCS0925 `Shown` may read `n` a few ticks after `Tapped` happened
+
+# A component added and used in one tick: where what it needs is done, the moments it hears being the entity's
+PCS0512 `AddComponent<Shield>()` adds it at the end of the tick, so it can't be used yet. Set its values with `AddComponent(new Shield { ... })`, and do the rest in its own [Simulate] method.
+
+# The devices read where a method's aren't handed (Readers.cs): a chain's lambda, a local function, a lambda kept
+PCS0550 `Where`'s lambda can't read player input (`Input.GetKey(KeyCode.W)`). Read it on the line before, `var held = Input.GetKey(KeyCode.W);`, and use `held`.
+PCS0550 `Find`'s lambda can't read player input (`Input.GetKey(KeyCode.F)`). Read it on the line before, `var held = Input.GetKey(KeyCode.F);`, and use `held`.
+PCS0510 `Input.GetKey` can't be read in a lambda or a local function. Read it in `Local`'s own lines and keep the value in a local.
+PCS0581 The lambda `() => Input.GetKey(KeyCode.Q)` reads player input, which it can't do when `held` calls it. Do that in a [Simulate] method of `Readers`, and store what it needs in a field.
+# What PurrNet has of a player, asked of the simulation (Players.cs)
+PCS0586 `sender.id` can only be read in [View], `View(() => ...)` or an [On<T>, Local] method. In simulated code, compare PlayerIDs directly.
+PCS0586 `sender.isBot` can only be read in [View], `View(() => ...)` or an [On<T>, Local] method. In simulated code, compare PlayerIDs directly.
+PCS0586 `sender.isServer` isn't available in simulated code, because the server isn't a player. Use `sender == default` to check for no player.
+PCS0586 `PlayerID.Server` isn't a player in the match. Use `default` for no player: `if (owner == default)`.
+PCS0586 You can't create a `PlayerID` in simulated code. Use one from a [Sender] parameter or `PlayerJoined`, or `default` for no player.
+PCS0586 `PlayerID.GetNullable` isn't available in simulated code. Use the `PlayerID` from a [Sender] parameter or `PlayerJoined`.
+# isOwner in simulated code (Actor.cs)
+PCS0587 `isOwner` differs between machines, so simulated code can't read it. Check it in a [View] method, or limit a [Command] to the owner with `[WithOwnership]`.
+
+# UnityEngine.Time in simulated code (Clocks.cs): refused with PCS0588, saying Match.<member>
+PCS0588 `Time.deltaTime` reads this machine's clock. For the simulation, write `Match.deltaTime`.
+PCS0588 `Time.time` reads this machine's clock. For the simulation, write `Match.time`.
+PCS0588 `Time.timeScale` only changes this machine. For the simulation, write `Match.timeScale`.
+PCS0588 `Time.frameCount` counts this machine's frames >> write `Match.tick`
+PCS0588 `Match.tick` isn't available in plain C# >> PurrRunner.current.status.predictedTick >> PurrRunner.current.status.verifiedTick
+PCS0588 `Match.dt` isn't available in plain C# >> UnityEngine.Time.deltaTime
+PCS0588 `Match.timeScale` isn't available in plain C# >> UnityEngine.Time.timeScale
+PCS0588 `Time.realtimeSinceStartup` reads this machine's clock. Use `Match.deltaTime`, `Match.time` or `Match.tick`.
+
+# A loop over a component struct's rows: they are read, and one tick's (StructRows.cs)
+PCS0525 `ember.at.Normalize()` changes a copy of the row's Ember. Loop over a `Query<Row>` with a `public Entity entity;` in `Row`, and use `world.Edit(row.entity, (ref Ember changed) => { ... })`.
+PCS0525 This loop waits, and `FindAll<Ember>()` rows only last one tick. Copy what you need into a list first: `var heats = new List<float>(); foreach (var ember in FindAll<Ember>()) heats.Add(ember.heat);`
+
+# A menu's event in simulated code (Menus.cs)
+PCS0506 `Session.Disconnected` is for plain C#, such as a menu. In simulated code, write `[On<Events.Disconnected>, Local] static void Gone(Events.Disconnected gone)`.
+
+# An entity a Spawn made, reached through another name before the tick ends (Spawner.cs)
+PCS0524 `kept` is `made`, which spawns at the end of the tick, so it can't be used here yet. Set its fields right after the Spawn (`made.health = 50;`)
+PCS0524 `viewer` is `made`, which spawns at the end of the tick
+
+# A touch event's handler under a name of its own, handed Unity's value (Touchy.cs)
+PCS0017 `Touch` hears `Events.Touched2D`, not a `Collider2D`: name it `OnTriggerEnter2D`, or take `Events.Touched2D e` and read `e.collider`.
+PCS0017 `Bump` hears `Events.Touched2D`, not a `Collision2D`: name it `OnCollisionEnter2D`, or take `Events.Touched2D e` and read `e.other`.
+PCS0017 `Leave` hears `Events.Parted2D`, not a `Collider2D`: name it `OnTriggerExit2D`
+PCS0017 `Touch3` hears `Events.Touched`, not a `Collider`: name it `OnTriggerEnter`
+PCS0017 `Bump3` hears `Events.Parted`, not a `Collision`: name it `OnCollisionExit`
+PCS0017 `Struck` hears `Events.Hit2D`, not a `Collision2D`: take `Events.Hit2D e` instead.
+PCS0531 Use separate event types for broadcasts and targeted sends.
+PCS0525 `Match.FindAll<Snapper>()` in plain C# reads component structs >> UnityEngine.Object.FindObjectsByType<Snapper>(FindObjectsSortMode.None)
+PCS0527 The body's binding can't be replaced. Pass `body` by value and change its members inside `Replace`.
+
+# How a command is sent, said of a method that isn't sent (Sent.cs)
+PCS0009 [Secret] only works on [Command] methods. Mark `Swing` as one, or remove [Secret].
+PCS0009 [Unordered] only works on [Command] methods. Mark `Strike` as one, or remove [Unordered].
+PCS0009 Use [Dev, Command, Local] alone. Local commands aren't sent, and have no sender, ownership or match filters.
+
+# Steps.cs: a value that may be missing, stepped in place or given by a side of `?:`
+PCS0132 `pick` may have no value, so `pick += 2` can't change it in place. Write `pick = pick + 2;` on its own line.
+PCS0132 `pick` may have no value, so `pick++` can't change it in place. Write `pick = pick + 1;` on its own line.
+PCS0132 `pick + 1` may have no value, which `? :` can't give in simulated code. Use `if` and `else` with an assignment in each

@@ -1,0 +1,11 @@
+prefab AvatarPrefab
+{
+    offered Transform { localPosition = float3(0, 0, 0) };
+    Avatar { health = 3 };
+}
+
+prefab SpawnerPrefab
+{
+    Transform { localPosition = float3(1, 0, 0) };
+    PlayerSpawner { playerPrefab = AvatarPrefab };
+}

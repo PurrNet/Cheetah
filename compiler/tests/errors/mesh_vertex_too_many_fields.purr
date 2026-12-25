@@ -1,0 +1,24 @@
+// expect: 'Wide' has 13 fields, and a mesh's vertex can have 12 at most
+// expect: combine values, like four floats in a float4, or remove unused fields
+struct Wide
+{
+    float3 position;
+    float a;
+    float b;
+    float c;
+    float d;
+    float e;
+    float f;
+    float g;
+    float h;
+    float i;
+    float j;
+    float k;
+    float l;
+}
+
+asset Mesh<Wide> quad = "../e2e/assets/meshes/quad.glb";
+
+scene Main
+{
+}

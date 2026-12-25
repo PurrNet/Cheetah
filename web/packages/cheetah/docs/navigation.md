@@ -1,0 +1,114 @@
+<!-- Written by the framework's docs tool from its shared page navigation.md: edit that page and write it again, not this file. -->
+
+# Navigation
+
+`Navigation.NavMesh` finds paths over walkable triangles you give it: the shortest path between two points, the
+nearest walkable point, and whether a straight walk along the ground is blocked. It runs in simulated code, and every
+machine gets the same path, to the bit.
+
+Up is +Y, and the triangles face up. Build one from a mesh made in code (see [Procedural geometry](geometry.md)),
+keep it in a field, and query it each tick.
+
+The first corner is the start projected onto the mesh. On open ground a direct path usually
+has just two corners, the start and the goal. A turn can lie on a tile edge, and adjacent corners
+can coincide. Skip points already within reach. If none remain, stay put. On a partial path the
+last point is reachable even though the goal is beyond it.
+
+```ts
+import { Events, Geometry, Navigation, on, PathStatus, Simulated, simulate, Vec2, Vec3 } from "@purrnet/cheetah";
+
+export class Walker extends Simulated {
+    nav = new Navigation.NavMesh();
+    goal = new Vec3(8, 0, 8);
+    nextCorner = Vec3.zero;
+    blocked = false;
+
+    @on(Events.EarlySpawned)
+    buildNav() {
+        const ground = new Geometry.Mesh();
+        ground.addGrid(Vec3.zero, new Vec2(20, 20), 8, 8);
+        this.nav = Navigation.NavMesh.fromMesh(ground);    // built and ready
+    }
+
+    @simulate walk() {
+        const path = this.nav.findPath(this.position, this.goal);
+        this.nextCorner = this.position;
+        if (path.status !== PathStatus.Invalid) {
+            for (let i = 0; i < path.corners.length; i++) {
+                if (this.position.distance(path.corners[i]) <= 0.01) continue;
+                this.nextCorner = path.corners[i];
+                break;
+            }
+        }
+
+        this.blocked = this.nav.raycast(this.position, this.goal).hit;
+        const near = this.nav.nearest(this.goal);
+        if (near.found) this.goal = near.point;
+    }
+}
+```
+
+## What it answers
+
+| Call | Gives |
+|---|---|
+| `Navigation.NavMesh.fromMesh(mesh)` | A navigation mesh built from a `Geometry.Mesh`, ready to ask |
+| `nav.findPath(from, to)` | `status` (`PathStatus.Complete`; `Partial`, as near as it gets; or `Invalid`) and `corners` |
+| `nav.nearest(point)` | `found`, `triangle` (`-1` if none), and `point`, the nearest walkable one |
+| `nav.raycast(from, to)` | `hit`, true when the walk leaves the walkable surface, and `point`, where it stops |
+| `nav.triangleCount()` | How many triangles it has |
+| `nav.build()` | Builds it again after you change its lists (`true` when the triangles are valid) |
+
+A path starts and ends at the walkable points nearest to the two you give.
+
+## A grid with blocked cells
+
+A floor of open cells and walls, as in a maze or a tile game: put a tile in each open cell and leave the blocked ones
+out. A navigation mesh needs no weld: it joins triangles where their corners meet, so paths cross from tile to tile
+and go around the gaps.
+
+```ts
+import { Events, Geometry, Navigation, on, PathStatus, Simulated, simulate, Vec2, Vec3, type i32 } from "@purrnet/cheetah";
+
+export class MazeNav extends Simulated {
+    nav = new Navigation.NavMesh();
+    reached = false;
+    turns: i32 = 0;
+
+    @on(Events.EarlySpawned)
+    buildNav() {
+        const floor = new Geometry.Mesh();
+        for (let z = 0; z < 5; z++)
+            for (let x = 0; x < 5; x++)
+                if (x !== 2 || z === 4)   // a wall along x = 2, with a gap at the far end
+                    floor.addGrid(new Vec3(x + 0.5, 0, z + 0.5), new Vec2(1, 1), 1, 1);   // a 1 by 1 tile
+        this.nav = Navigation.NavMesh.fromMesh(floor);
+    }
+
+    // From one side of the wall to the other: Complete, around the wall through the gap
+    @simulate plan() {
+        const path = this.nav.findPath(new Vec3(0.5, 0, 0.5), new Vec3(4.5, 0, 0.5));
+        this.reached = path.status === PathStatus.Complete;
+        this.turns = path.corners.length;
+    }
+}
+```
+
+## Areas and costs
+
+Each triangle has an area, `0` to `31`, and each area a cost (at least `1`). A path prefers cheap ground: a road at
+cost `1` beside mud at cost `4`. Set the navigation mesh's `areas` (one a triangle) and `costs` (one an area), then
+build it again.
+
+Every call above also takes a **mask** of the areas it may use, `1 << area` for each:
+
+```ts
+const roadsOnly = 1 << 0;
+this.nav.findPath(from, to, roadsOnly);
+```
+
+The mask comes last.
+
+A goal inside an area the mask leaves out is moved to the nearest allowed triangle, and the path is `Complete` to
+that border. A path is `Partial` when the goal is on allowed ground that can't be reached: two rooms of area `0` with a
+locked doorway of another area between them.

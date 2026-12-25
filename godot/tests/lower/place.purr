@@ -1,0 +1,69 @@
+// Generated from the project's simulated GDScript by Purr's Godot addon. Do not edit: edit the scripts.
+settings { title = "Test"; tickRate = 60; maxPlayers = 16; }
+scene Main { }
+component GodotSource { int node; } // Which node of the main scene an entity stands for
+component GodotScene { int scene; } // Which scene an entity code instantiated stands for
+
+component Seeker
+{
+    Entity target;
+    float gap = 0.0;
+    [Rotation] quaternion facing = quaternion.identity;
+    [Position] float3 nearest = float3(0, 0, 0);
+}
+
+singleton SeekerStatics
+{
+    [Rotation] float heading = 0.0;
+}
+
+[Tick]
+system Seeker__step(mut Seeker seeker, Transform transform, World world, query (with Seeker) everySeeker)
+{
+    if (world.Exists(seeker.target))
+    {
+        seeker.gap = Math.Distance(transform.position, Godot.PositionOf(world, seeker.target));
+        seeker.facing = Godot.RotationOf(world, seeker.target);
+    }
+    foreach (var s in everySeeker)
+    {
+        seeker.nearest = Godot.LocalPositionOf(world, s.entity);
+    }
+}
+
+event(EarlySpawned) FillMain(with Main)
+{
+}
+
+// What this machine's code hears of Purr's own events (the runner's signals)
+[Embed] local event(PlayerJoined heard) PurrEmbed_PlayerJoined() { }
+[Embed] local event(verified PlayerJoined heard) PurrEmbed_PlayerJoined_Verified() { }
+[Embed] local event(PlayerLeft heard) PurrEmbed_PlayerLeft() { }
+[Embed] local event(verified PlayerLeft heard) PurrEmbed_PlayerLeft_Verified() { }
+[Embed] local event(verified Spawned heard) PurrEmbed_Spawned_Verified() { }
+[Embed] local event(verified Destroyed heard) PurrEmbed_Destroyed_Verified() { }
+[Embed] local event(verified Shown heard) PurrEmbed_Shown_Verified() { }
+[Embed] local event(verified Hidden heard) PurrEmbed_Hidden_Verified() { }
+
+// What the scripts call of Godot's nodes, on another entity
+namespace Godot
+{
+    float3 PositionOf(World world, Entity e)
+    {
+        Expected(e);
+        if (world.Has<Transform>(e)) return world.LocalToWorld(e).c3.xyz;
+        return default;
+    }
+    float3 LocalPositionOf(World world, Entity e)
+    {
+        Expected(e);
+        if (world.TryGet<Transform>(e, out var t)) return t.localPosition;
+        return default;
+    }
+    quaternion RotationOf(World world, Entity e)
+    {
+        Expected(e);
+        if (world.TryGet<Transform>(e, out var t)) return t.localRotation;
+        return quaternion.identity;
+    }
+}

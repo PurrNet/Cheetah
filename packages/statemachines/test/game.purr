@@ -1,0 +1,54 @@
+using StateMachines;
+
+scene Main;
+
+// One guard whose state is its own field. The host (game_test.c) sets the state, or asks for a restart, between
+// ticks, and reads what ran: 100 + state for an exit, 200 + state for an enter, 300 + state for a tick, in order.
+enum Mode { Patrol, Chase, Bounce, Lost } // Lost: a value no state is given for (Which: -1)
+
+component Guard
+{
+    Mode state;
+    Machine machine;
+}
+
+singleton Script
+{
+    int set = -1; // the state the host sets before the next tick (-1: none)
+    bool restart;
+    List<int> log;
+    int ticksIn; // TicksIn at the guard's last tick
+}
+
+event(EarlySpawned) Build(with Main)
+{
+    Spawn(Guard { state = Mode.Patrol });
+}
+
+int Which(Mode m)
+{
+    if (m == Mode.Patrol) return 0;
+    if (m == Mode.Chase) return 1;
+    if (m == Mode.Bounce) return 2;
+    return -1;
+}
+
+system Think(mut Guard guard, mut Script script, Time time)
+{
+    if (script.set == 0) guard.state = Mode.Patrol;
+    if (script.set == 1) guard.state = Mode.Chase;
+    if (script.set == 2) guard.state = Mode.Bounce;
+    if (script.set == 3) guard.state = Mode.Lost;
+    script.set = -1;
+    if (script.restart) guard.machine.Restart();
+    script.restart = false;
+
+    if (guard.machine.Change(Which(guard.state), time.tick, out var from))
+    {
+        if (from >= 0) script.log.Add(100 + from);
+        if (guard.machine.entered >= 0) script.log.Add(200 + guard.machine.entered);
+        if (guard.machine.entered == 2) guard.state = Mode.Patrol; // Bounce goes back at once: at the next run
+    }
+    if (guard.machine.entered >= 0) script.log.Add(300 + guard.machine.entered);
+    script.ticksIn = guard.machine.TicksIn(time.tick);
+}

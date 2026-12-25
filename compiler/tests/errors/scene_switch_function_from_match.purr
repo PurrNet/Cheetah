@@ -1,0 +1,5 @@
+// expect: match code can't call 'Back', which switches local scenes
+local scene Menu { }
+scene Main { }
+void Back() { Scene.Switch(Menu); }
+event(EarlySpawned) Setup(with Main) { Back(); }

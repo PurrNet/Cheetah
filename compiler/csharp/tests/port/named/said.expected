@@ -1,0 +1,9 @@
+Thermostat.cs: ported
+
+Done:
+  Thermostat.cs:1: using: `using PurrNet.Cheetah;`: for `SimulatedIdentity`, `[Simulate]`, `[On<T>]` and `[Command]`.
+  Thermostat.cs:5: simulated: `MonoBehaviour` is now `SimulatedIdentity`: its code runs in the match, the same on every machine.
+  Thermostat.cs:5: partial: `partial`: `Thermostat` has a `View(...)` (line 14), so it must be partial: `public partial class Thermostat`.
+  Thermostat.cs:11: marked: `Update` is now `[Simulate] void OnTick()`: it runs every tick on every machine.
+  Thermostat.cs:11: fixed: Write Match.deltaTime: `Time.deltaTime` reads this machine's clock. For the simulation, write `Match.deltaTime`.
+  Thermostat.cs:14: wrapped: `view.fieldOfView = 50f + temperature;` in `View(() => ...)`: it uses Unity objects, so it runs on each machine after the tick. To show it every frame, also for players who join later, use a [View] method: `[View] void Show() { ... }`.

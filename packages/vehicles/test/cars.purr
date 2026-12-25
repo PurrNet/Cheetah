@@ -1,0 +1,94 @@
+using Box3D;
+using Vehicles;
+
+// One car (cars_test.c), as Godot's was measured: a VehicleBody3D of 1000 kg on a floor, its two rear wheels driving and
+// its two front ones steering, told what to do at steps of its own
+scene Main { }
+
+enum Kind { Drive, Steer, Brake, Slide, Own, Many }
+
+singleton Road
+{
+    Kind kind; // The test's to say, before the first tick
+    int cars = 1;
+    int step; // The physics steps the first car has had
+    bool built;
+    Entity car;
+    float2 said; // The rear left wheel's brake as the World has it, and as code that has its car in hand does (Kind.Own)
+    float3 at; // Where that wheel is
+    Entity floor;
+    bool stands; // It stands on that, and the car, which is no wheel, on nothing and nowhere
+    List<Entity> wheels; // Every car's: front left, front right, rear left, rear right
+}
+
+component Place { int index; }
+
+void MakeCar(float3 at, mut Road road)
+{
+    Entity car = Spawn(Body { position = at, mass = 1000, linearDamping = 0.1, angularDamping = 0.1 }, Box { size = float3(1.6, 0.5, 3.6) },
+                       Vehicle);
+    if (road.car == default) road.car = car;
+    for (int i = 0; i < 4; i++)
+    {
+        float3 place = float3(i % 2 == 0 ? 0.8 : -0.8, -0.1, i < 2 ? 1.3 : -1.3);
+        road.wheels.Add(Spawn(Part { of = car }, Wheel, Place { index = i },
+                              VehicleWheel { position = place, radius = 0.4, restLength = 0.3, travel = 0.3, stiffness = 40,
+                                             mostForce = 20000, compression = 2, relaxation = 3, frictionSlip = 3,
+                                             drives = i >= 2, steers = i < 2 }));
+    }
+}
+
+[Before(PhysicsStages.Step)]
+system Build(mut Road road, mut Physics physics)
+{
+    if (road.built) { road.step += 1; return; }
+    road.built = true;
+    physics.gravity = float3(0, -9.8, 0);
+    road.floor = Spawn(Body { type = BodyType.Static, position = float3(0, -1, 0) }, Box { size = float3(4000, 2, 4000) });
+    for (int i = 0; i < road.cars; i++) MakeCar(float3(i * 6, 1, 0), road);
+}
+
+[Before(PhysicsStages.Step)]
+system Drive(Road road, mut Vehicle vehicle)
+{
+    int step = road.step - 1;
+    Kind kind = road.kind;
+    if (kind == Kind.Own) return;
+    bool driven = step >= 120 && (step < 300 || kind == Kind.Drive);
+    SetEngineForce(vehicle, driven ? (kind == Kind.Slide ? 6000 : 1500) : 0);
+    if (kind == Kind.Steer || kind == Kind.Many) SetSteering(vehicle, step >= 300 ? 0.3 : 0);
+    if (kind == Kind.Slide) SetSteering(vehicle, step >= 300 ? 0.6 : 0);
+    if (kind == Kind.Brake) SetBrake(vehicle, step >= 330 ? 20 : 0);
+}
+
+// One wheel by itself, and the whole car after it: the last said is what each does
+[Before(PhysicsStages.Step)]
+system Apart(Road road, mut World world)
+{
+    int step = road.step - 1;
+    if (road.kind != Kind.Own || road.car == default) return;
+    Entity left = road.wheels[2];
+    Vehicle car = CarOf(world, left);
+    if (step == 10) world.Edit<Vehicle>(road.car, vehicle) { SetEngineForce(vehicle, 100); }
+    if (step == 20) world.Edit<VehicleWheel>(left, wheel) { SetEngineForce(wheel, car, 700); }
+    if (step == 30) world.Edit<VehicleWheel>(left, wheel) { SetDrives(wheel, car, false); }
+    if (step == 40) world.Edit<Vehicle>(road.car, vehicle) { SetEngineForce(vehicle, 300); }
+    if (step == 50) world.Edit<VehicleWheel>(left, wheel) { SetDrives(wheel, car, true); }
+    if (step == 60) world.Edit<Vehicle>(road.car, vehicle) { SetEngineForce(vehicle, 300); }
+    if (step == 70) world.Edit<VehicleWheel>(left, wheel) { SetBrake(wheel, car, 5); }
+    if (step == 80) world.Edit<Vehicle>(road.car, vehicle) { SetBrake(vehicle, 0); }
+}
+
+// The car's own code says it of the car and then of a wheel, in one tick: the wheel's is the last
+[Before(PhysicsStages.Step)]
+system Both(mut Road road, mut Vehicle vehicle, mut World world)
+{
+    if (road.kind != Kind.Own || road.step - 1 != 90) return;
+    Entity left = road.wheels[2];
+    SetBrake(vehicle, 3);
+    road.said = float2(BrakeOf(world, left), BrakeOf(world, left, this, vehicle));
+    world.Edit<VehicleWheel>(left, wheel) { SetBrake(wheel, CarOf(world, left, this, vehicle), 8); }
+    bool found = PoseOf(world, left, out var at, out _);
+    road.at = at;
+    road.stands = found && GroundOf(world, left) == road.floor && !PoseOf(world, this, out _, out _) && GroundOf(world, this) == default;
+}

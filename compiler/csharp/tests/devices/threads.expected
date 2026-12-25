@@ -1,0 +1,3 @@
+Game_Driver_Update (per entity): across threads
+Game_Mover_Update (per entity): across threads
+Game_Turret_Update (per entity): across threads

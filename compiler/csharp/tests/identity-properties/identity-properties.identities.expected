@@ -1,0 +1,43 @@
+{ "version": 1, "assembly": "Game",
+  "identities": [
+    { "name": "Health", "class": "Health", "file": "Health.cs", "line": 6, "transform": false,
+      "fields": [
+        { "name": "hp", "key": "hp", "kind": "state", "serialized": true, "shape": 0, "default": "5" },
+        { "name": "max", "key": "max", "kind": "state", "serialized": true, "shape": 0, "default": "10" },
+        { "name": "mood", "key": "mood", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "pair", "key": "pair", "kind": "state", "serialized": true, "shape": 2 },
+        { "name": "hearts", "key": "hearts", "kind": "state", "serialized": true, "shape": 0, "default": "3" },
+        { "name": "maxHearts", "key": "maxHearts", "kind": "state", "serialized": true, "shape": 0, "default": "3" },
+        { "name": "age", "key": "age", "kind": "state", "serialized": true, "shape": 0 }
+      ],
+      "requires": [],
+      "methods": [{ "purr": "Health_OnTick", "method": "OnTick", "kind": "simulate", "line": 50 }],
+      "commands": [] },
+    { "name": "Hunter", "class": "Hunter", "file": "Hunter.cs", "line": 5, "transform": false,
+      "fields": [
+        { "name": "target", "key": "target", "kind": "state", "serialized": true, "shape": 3 },
+        { "name": "age", "key": "age", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "seenDead", "key": "seenDead", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "ownAlive", "key": "ownAlive", "kind": "state", "serialized": true, "shape": 4 },
+        { "name": "shown", "key": "shown", "kind": "local", "serialized": true, "lowered": "none", "shape": 5 }
+      ],
+      "requires": ["Health"],
+      "methods": [{ "purr": "Hunter_OnTick", "method": "OnTick", "kind": "simulate", "line": 13 }, { "purr": "Hunter_Count", "method": "Count", "kind": "simulate", "line": 29 }],
+      "commands": [],
+      "views": [{ "method": "Show", "kind": "view", "takes": [], "line": 40 }] }
+  ],
+  "shapes": [
+    { "form": "number", "type": "int" },
+    { "form": "enum", "type": "Mood", "enum": "Mood" },
+    { "form": "struct", "type": "Pair", "fields": [{ "name": "a", "key": "a", "shape": 0 }, { "name": "b", "key": "b", "shape": 0 }] },
+    { "form": "entity", "type": "Entity", "of": "Health" },
+    { "form": "bool", "type": "bool" },
+    { "form": "number", "type": "float" }
+  ],
+  "enums": [
+    { "name": "Mood", "members": ["Calm", "Angry"], "values": [0, 1] }
+  ],
+  "classes": [
+    { "name": "Maths", "class": "Maths", "file": "Support.cs", "line": 25, "methods": [], "commands": [] },
+    { "name": "Support", "class": "Support", "file": "Support.cs", "line": 30, "methods": [{ "purr": "Support_Setup", "method": "Setup", "kind": "on", "line": 33 }], "commands": [] }
+  ] }

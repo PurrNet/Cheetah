@@ -1,0 +1,40 @@
+{ "version": 1, "assembly": "Game",
+  "identities": [
+    { "name": "Arena.Fighter", "class": "Arena.Fighter", "file": "Fighter.cs", "line": 11, "transform": false,
+      "fields": [
+        { "name": "target", "key": "target", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "picks", "key": "picks", "kind": "state", "serialized": true, "shape": 2 }
+      ],
+      "requires": ["Arena.Body"],
+      "methods": [{ "purr": "Arena.Fighter_Aim", "method": "Aim", "kind": "simulate", "line": 18 }, { "purr": "Arena.Fighter_Strike", "method": "Strike", "kind": "simulate", "line": 37 }],
+      "commands": [] },
+    { "name": "Arena.Body", "class": "Arena.Body", "file": "Movement/Body.cs", "line": 11, "transform": false,
+      "fields": [
+        { "name": "position", "key": "position", "kind": "state", "serialized": true, "shape": 3 },
+        { "name": "velocity", "key": "velocity", "kind": "state", "serialized": true, "shape": 3 },
+        { "name": "flash", "key": "flash", "kind": "local", "serialized": true, "lowered": "none", "shape": 4 },
+        { "name": "shade", "key": "shade", "kind": "local", "serialized": true, "lowered": "none", "shape": 5 },
+        { "name": "badge", "key": "badge", "kind": "local", "serialized": true, "lowered": "none", "shape": 6 }
+      ],
+      "requires": [],
+      "methods": [],
+      "commands": [],
+      "views": [{ "method": "ShowHit", "kind": "heard", "event": "Arena.Hit", "takes": ["event"], "line": 20 }, { "method": "ShowDeath", "kind": "heard", "event": "Arena.Died", "verified": true, "takes": ["event"], "line": 23 }, { "method": "Show", "kind": "view", "takes": [], "line": 27 }] }
+  ],
+  "shapes": [
+    { "form": "entity", "type": "Entity" },
+    { "form": "number", "type": "int" },
+    { "form": "list", "type": "List<int>", "element": 1 },
+    { "form": "float2", "type": "float2", "cs": "UnityEngine.Vector2" },
+    { "form": "number", "type": "float" },
+    { "form": "color", "type": "Color", "cs": "UnityEngine.Color" },
+    { "form": "literal", "type": "UnityEngine.Mesh" }
+  ],
+  "enums": [],
+  "clipEvents": [
+    { "function": "Hit", "type": "Arena.Hit", "refused": "`Hit.attacker` is an `Entity`, but a clip event carries only a float, an int and a string. Use one of those, or send `Hit` from code." },
+    { "function": "Died", "type": "Arena.Died", "float": null, "int": null, "string": null }
+  ],
+  "classes": [
+    { "name": "Arena.Game", "class": "Arena.Game", "file": "Arena.cs", "line": 107, "methods": [{ "purr": "Arena.Game_Setup", "method": "Setup", "kind": "on", "line": 110 }, { "purr": "Arena.Game_Advance", "method": "Advance", "kind": "simulate", "line": 117 }, { "purr": "Arena.Game_Score", "method": "Score", "kind": "simulate", "line": 137 }, { "purr": "Arena.Game_Regenerate", "method": "Regenerate", "kind": "simulate", "line": 151 }, { "purr": "Arena.Game_TakeHit", "method": "TakeHit", "kind": "on", "file": "Fighter.cs", "line": 51 }, { "purr": "Arena.Game_Count", "method": "Count", "kind": "simulate", "file": "Movement/Body.cs", "line": 37 }], "commands": [] }
+  ] }

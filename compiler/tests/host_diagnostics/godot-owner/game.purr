@@ -1,0 +1,21 @@
+component GodotSource { int node; }
+component Researcher { int steps; }
+component Diver { int steps; }
+component Pilot { int steps; }
+scene Main { }
+
+event(EarlySpawned) FillMain(with Main)
+{
+    Spawn(Researcher, Transform { }, GodotSource { node = 1 });
+    Spawn(Pilot, Transform { }, GodotSource { node = 2 }, Owner { player = PlayerID(0) });
+}
+
+system Researcher_Move(mut Researcher researcher, with Transform, with Owner)
+{
+    researcher.steps += 1;
+}
+
+system Diver_Move(mut Diver diver, with Owner)
+{
+    diver.steps += 1;
+}

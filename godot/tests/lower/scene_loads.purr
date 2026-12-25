@@ -1,0 +1,117 @@
+// Generated from the project's simulated GDScript by Purr's Godot addon. Do not edit: edit the scripts.
+settings { title = "Test"; tickRate = 60; maxPlayers = 16; }
+scene Main { }
+component GodotSource { int node; } // Which node of the main scene an entity stands for
+component GodotScene { int scene; } // Which scene an entity code instantiated stands for
+
+component Arena
+{
+    int next_level = -1;
+    int joined = 0;
+}
+
+[Each]
+event(PlayerJoined e) Arena__on_joined(mut Arena arena)
+{
+    arena.joined += 1;
+}
+
+command() Arena_restart(PlayerID sender, with Arena)
+{
+    SceneLoads.Again();
+}
+
+command() Arena_next(PlayerID sender, with Arena)
+{
+    SceneLoads.To(1);
+}
+
+command(string path) Arena_go(PlayerID sender, with Arena)
+{
+    Godot.Levels.Named(path);
+}
+
+command() Arena_go_packed(PlayerID sender, Arena arena)
+{
+    Godot.Levels.Packed(arena.next_level);
+}
+
+command() Arena_home(PlayerID sender, with Arena)
+{
+    SceneLoads.To(0);
+}
+
+event(EarlySpawned) FillMain(with Main)
+{
+    this.Add(GodotSource { node = -2 }); // the runner shows the scene this stands for
+}
+
+[SceneNumber(1)] scene GodotLevel1 { } // res://level_2.tscn, which simulated code changes to
+
+event(EarlySpawned) FillGodotLevel1(with GodotLevel1)
+{
+    this.Add(GodotSource { node = -3 }); // the runner shows the scene this stands for
+}
+
+// The scenes simulated code changes to, as Godot names them, by their numbers in SceneLoads (0: the main scene)
+namespace Godot.Levels
+{
+    int Numbered(string path)
+    {
+        if (path == "res://arena.tscn") return 0;
+        if (path == "res://level_2.tscn") return 1;
+        return -1;
+    }
+
+    void Named(string path)
+    {
+        var level = Numbered(path);
+        if (level < 0)
+        {
+            Debug.Log("Purr: can't change to " + path + ": the build has no scene of the match there. Save the scene with a simulated node in it, or name the scene in a change_scene_to_file of simulated code, and build again");
+            return;
+        }
+        SceneLoads.To(level);
+    }
+
+    int OfScene(int scene)
+    {
+        return -1;
+    }
+
+    void Packed(int scene)
+    {
+        var level = OfScene(scene);
+        if (level < 0)
+        {
+            Debug.Log("Purr: change_scene_to_packed was given no scene: set the PackedScene in the Inspector");
+            return;
+        }
+        SceneLoads.To(level);
+    }
+
+    // get_tree().current_scene.scene_file_path and .name of simulated code: the scene the match has
+    string ScenePath(SceneLoads.Scenes scenes)
+    {
+        if (scenes.current == 0) return "res://arena.tscn";
+        if (scenes.current == 1) return "res://level_2.tscn";
+        return "";
+    }
+
+    string SceneName(SceneLoads.Scenes scenes)
+    {
+        if (scenes.current == 0) return "Main";
+        if (scenes.current == 1) return "Level2";
+        return "";
+    }
+}
+
+// What this machine's code hears of Purr's own events (the runner's signals)
+[Embed] local event(PlayerJoined heard) PurrEmbed_PlayerJoined() { }
+[Embed] local event(verified PlayerJoined heard) PurrEmbed_PlayerJoined_Verified() { }
+[Embed] local event(PlayerLeft heard) PurrEmbed_PlayerLeft() { }
+[Embed] local event(verified PlayerLeft heard) PurrEmbed_PlayerLeft_Verified() { }
+[Embed] local event(verified Spawned heard) PurrEmbed_Spawned_Verified() { }
+[Embed] local event(verified Destroyed heard) PurrEmbed_Destroyed_Verified() { }
+[Embed] local event(verified Shown heard) PurrEmbed_Shown_Verified() { }
+[Embed] local event(verified Hidden heard) PurrEmbed_Hidden_Verified() { }

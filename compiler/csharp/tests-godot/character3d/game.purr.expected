@@ -1,0 +1,132 @@
+settings
+{
+    title = "Character3DTest";
+    tickRate = 60;
+}
+
+component Drifts3D
+{
+    float3 Speed;
+    int Walls;
+    int Floors;
+}
+
+[Tick]
+system Drifts3D_Step(mut Box3D.Body body, mut Godot.Character3D character, mut Drifts3D drifts3D, Time time, Box3D.Physics physics)
+{
+    character.velocity = drifts3D.Speed;
+    Godot.MoveAndSlide(physics, body, character, time.dt);
+    if (character.onWall) drifts3D.Walls += 1;
+    if (character.onFloor || character.onCeiling) drifts3D.Floors += 1;
+    drifts3D.Speed = character.velocity;
+}
+
+scene Main { }
+
+component Hero3D
+{
+    float Speed = 5.0;
+    float JumpSpeed = 6.0;
+    int Jumped;
+}
+
+event(EarlySpawned) Hero3D_Setup(with Main)
+{
+    Spawn(Hero3D, Box3D.Body, Godot.Character3D);
+    Spawn(Rider3D, Box3D.Body, Godot.Character3D);
+    Spawn(Slides3D, Box3D.Body, Godot.Character3D);
+    Spawn(Drifts3D, Box3D.Body, Godot.Character3D);
+}
+
+[Tick]
+system Hero3D_Step(mut Box3D.Body body, mut Godot.Character3D character, mut Hero3D hero3D, Time time, Box3D.Physics physics)
+{
+    mut var vel = character.velocity;
+    vel.x = hero3D.Speed;
+    if (character.onFloor)
+    {
+        vel.y = hero3D.JumpSpeed;
+        hero3D.Jumped += 1;
+    }
+    else
+    {
+        vel.y -= 9.8 * time.delta;
+    }
+    character.velocity = vel;
+    Godot.MoveAndSlide(physics, body, character, time.dt);
+    if (character.onWall)
+    {
+        var wn = character.wallNormal;
+        if (wn.x != 0.0) character.velocity = float3(0.0, character.velocity.y, character.velocity.z);
+    }
+}
+
+component Rider3D
+{
+    bool Jump;
+    bool OnGround;
+    float3 Carried;
+}
+
+[Tick]
+system Rider3D_Step(mut Box3D.Body body, mut Godot.Character3D character, mut Rider3D rider3D, Time time, Box3D.Physics physics)
+{
+    mut var vel = character.velocity;
+    vel.y -= 9.8 * time.delta;
+    if (character.onFloor)
+    {
+        vel = float3(0, 0, 0);
+        if (rider3D.Jump) vel.y = 5.0;
+        rider3D.Jump = false;
+    }
+    character.velocity = vel;
+    Godot.MoveAndSlide(physics, body, character, time.dt);
+    rider3D.OnGround = character.onFloor;
+    rider3D.Carried = character.floorVelocity;
+}
+
+component Slides3D
+{
+    bool Bounces;
+    float3 Speed;
+    int Met;
+    int Riders;
+    float Steep;
+    float Real;
+    float Last;
+    int Turns;
+    float3 Whole;
+}
+
+[Tick]
+system Slides3D_Step(mut Box3D.Body body, mut Godot.Character3D character, mut Slides3D slides3D, Time time, Box3D.Physics physics, World world)
+{
+    if (slides3D.Bounces)
+    {
+        var hit = Godot.MoveAndCollide(physics, body, character, slides3D.Speed * time.delta, time.dt);
+        if (!hit.there) return;
+        slides3D.Turns += 1;
+        slides3D.Whole = hit.travel + hit.remainder;
+        slides3D.Speed = Math.Reflect(slides3D.Speed, hit.normal);
+        return;
+    }
+    character.velocity = slides3D.Speed;
+    Godot.MoveAndSlide(physics, body, character, time.dt);
+    for (int i = 0; i < character.slid.count; i++)
+    {
+        var c = character.slid[i];
+        if (world.Has<Rider3D>(c.entity))
+        {
+            slides3D.Riders += c.contacts.count;
+            slides3D.Steep = Math.Acos(Math.Clamp(Math.Dot(c.normal, float3(0, 1, 0)), -1.0, 1.0));
+        }
+    }
+    slides3D.Met = character.slid.count;
+    Godot.Collision3D last = Godot.LastSlid(character.slid);
+    if (last.there && last.normal.x < -0.9)
+    {
+        slides3D.Real = character.realVelocity.x;
+        slides3D.Last = character.lastMotion.x;
+    }
+    if (!last.there) slides3D.Met = -1;
+}

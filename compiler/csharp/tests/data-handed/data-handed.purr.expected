@@ -1,0 +1,307 @@
+settings
+{
+    title = "An object handed to a method that keeps it";
+    tickRate = 30;
+    maxPlayers = 2;
+}
+
+component Bags
+{
+    Bag bag = Bag { };
+    Bag other = Bag { };
+    List<Item> ground = [];
+    List<Item> loot = [];
+    Queue<Item> line = Queue<Item> { };
+    int ticks;
+    int state;
+    int last;
+    int tried;
+    int sum;
+    int rest;
+}
+
+[Tick]
+system Bags_Tick(mut Bags bags)
+{
+    bags.ticks++;
+    Bags_Lay(bags, Item { id = 1 + Bags_Roll(bags, 6), count = Bags_Roll(bags, 4) });
+    bags.bag.Take(Item { id = 1 + Bags_Roll(bags, 6) });
+    mut var made2 = Item { id = 1 + Bags_Roll(bags, 6) };
+    bags.bag.Own(made2, Bags_Roll(bags, 3));
+    mut Item made3 = Item { id = 1 + Bags_Roll(bags, 6) };
+    bags.other.Own(made3, 4);
+    mut var made = Item { id = 1 + Bags_Roll(bags, 6) };
+    made.count = Bags_Roll(bags, 5);
+    bags.bag.Mark(made, 2);
+    var kept = Item { id = 1 + Bags_Roll(bags, 6) };
+    bags.bag.Take(kept);
+    bags.last = kept.id;
+    if (bags.bag.Try(Item { id = 2 }, 6)) bags.tried++;
+    bags.bag.Hold(Item { id = 1 + Bags_Roll(bags, 6), count = 3 });
+    if (!bags.other.Fill(Item { id = 1 + Bags_Roll(bags, 3), count = bags.ticks % 5 })) bags.other.places[Bags_Roll(bags, 4)].id = 0;
+    var first = bags.ground[0];
+    bags.ground.RemoveAt(0);
+    Bags_Give(bags, first);
+    var secondAt = Bags_Roll(bags, bags.bag.items.count);
+    var second = bags.bag.items[secondAt];
+    bags.other.Take(second);
+    bags.bag.items.RemoveAt(secondAt);
+    mut int thirdAt = -1;
+    for (int iAt = 0; iAt < bags.bag.items.count; iAt++)
+    {
+        if (!(bags.bag.items[iAt].id == 2)) continue;
+        thirdAt = iAt;
+        break;
+    }
+    if (thirdAt >= 0)
+    {
+        bags.loot.Add(bags.bag.items[thirdAt]);
+        if (thirdAt >= 0) bags.bag.items.RemoveAt(thirdAt);
+    }
+    if (Bags_Roll(bags, 3) == 0) bags.line.Enqueue(Item { id = 9, count = bags.ticks });
+    if (QueueTryDequeue(bags.line, out var next)) Bags_Lay(bags, next);
+    if (bags.loot.count > 2)
+    {
+        for (int itemAt = 0; itemAt < bags.loot.count; itemAt++)
+        {
+            if (bags.loot[itemAt].id == 5) continue;
+            {
+                mut var item = bags.loot[itemAt];
+                bags.other.Mark(item, 7);
+                bags.loot[itemAt] = item;
+            }
+        }
+        bags.loot.Clear();
+    }
+    if (bags.bag.items.count > 8) ListRemoveRange(bags.bag.items, 0, 5);
+    if (bags.other.items.count > 8) ListRemoveRange(bags.other.items, 1, 6);
+    for (int itemAt = 0; itemAt < bags.bag.items.count; itemAt++)
+    {
+        if (bags.bag.items[itemAt].id == 4) bags.bag.items[itemAt].count++;
+    }
+    bags.sum = bags.bag.Sum();
+    bags.rest = bags.other.Sum() + bags.ground.count + bags.loot.count;
+}
+
+component Crafts
+{
+    List<Part> parts = [];
+    List<Tool> tools = [];
+    Map<int, Part> bySize = [];
+    int ticks;
+    int built;
+    int sum;
+}
+
+[Tick]
+system Crafts_Tick(mut Crafts crafts)
+{
+    crafts.ticks++;
+    Crafts_Shelve(crafts.parts, Part { size = crafts.ticks * 5 % 7 });
+    Crafts_Build(crafts, Part { size = crafts.ticks * 3 % 8, wear = 1 });
+    if (crafts.parts.count > 3)
+    {
+        Crafts_Build(crafts, crafts.parts[1]);
+        crafts.parts.RemoveAt(1);
+    }
+    for (int toolAt = 0; toolAt < crafts.tools.count; toolAt++) crafts.tools[toolAt].head.wear += crafts.tools[toolAt].made % 2;
+    if (crafts.tools.count > 5) crafts.tools.RemoveAt(0);
+    crafts.sum = 0;
+    foreach (var tool in crafts.tools) crafts.sum = (crafts.sum * 7 + tool.head.size * 3 + tool.head.wear + tool.made) % 100003;
+    foreach (var part in crafts.parts) crafts.sum = (crafts.sum * 7 + part.size) % 100003;
+    foreach (var pair in crafts.bySize) crafts.sum = (crafts.sum * 7 + pair.key + pair.value.wear) % 100003;
+}
+
+scene Main { }
+
+event(EarlySpawned) Game_Setup(with Main)
+{
+    Spawn(Bags);
+    Spawn(Crafts);
+}
+
+struct Bag
+{
+    List<Item> items = [];
+    Item held = Item { };
+    List<Item> places = [Item { }, Item { }, Item { }, Item { }];
+    int refused;
+
+    mut void Take(Item item)
+    {
+        items.Add(item);
+    }
+
+    mut void Own(mut Item item, int owner)
+    {
+        item.owner = owner;
+        items.Add(item);
+        int itemAt = items.count - 1;
+        items[itemAt].count++;
+    }
+
+    mut void Mark(mut Item item, int owner)
+    {
+        item.owner = owner;
+        Take(item);
+    }
+
+    mut bool Try(Item item, int max)
+    {
+        if (false) return false;
+        if (items.count >= max)
+        {
+            refused++;
+            return false;
+        }
+        items.Add(item);
+        return true;
+    }
+
+    mut void Hold(Item item)
+    {
+        if (item.id > 3) held = item;
+        else items.Add(item);
+    }
+
+    mut bool Fill(Item item)
+    {
+        for (int i = 0; i < places.count; i++)
+        {
+            if (places[i].id != 0) continue;
+            places[i] = item;
+            return true;
+        }
+        return false;
+    }
+
+    int Sum()
+    {
+        mut int sum = held.id * 5 + held.count + refused;
+        foreach (var item in items) sum = (sum * 7 + item.id * 3 + item.count + item.owner) % 100003;
+        foreach (var item in places) sum = (sum * 7 + item.id + item.count) % 100003;
+        return sum;
+    }
+}
+
+struct Item
+{
+    int id;
+    int count;
+    int owner;
+}
+
+void Bags_Lay(mut Bags bags, Item item)
+{
+    if (false) return;
+    bags.ground.Add(item);
+}
+
+int Bags_Roll(mut Bags bags, int below)
+{
+    bags.state = (bags.state * 1103 + 12345) % 65536;
+    return bags.state / 7 % below;
+}
+
+void Bags_Give(mut Bags bags, Item item)
+{
+    bags.bag.Take(item);
+}
+
+struct Part
+{
+    int size;
+    int wear;
+}
+
+struct Tool
+{
+    Part head;
+    int made;
+}
+
+void Crafts_Shelve(mut List<Part> shelf, Part part)
+{
+    shelf.Add(part);
+}
+
+void Crafts_Build(mut Crafts crafts, Part head)
+{
+    if (head.size > 2) crafts.tools.Add(Tool_New(head, crafts.ticks));
+    else crafts.bySize[head.size] = head;
+    crafts.built++;
+}
+
+Tool Tool_New(Part head, int made)
+{
+    return Tool { head = head, made = made };
+}
+
+// .NET's List<T>.RemoveRange: `count` elements from `index` taken out, and what follows moved down once. Where
+// .NET throws (a range past either end of the list), the part of the range that is in the list.
+void ListRemoveRange<T>(mut List<T> list, int index, int count)
+{
+    mut long end = index;
+    end += count;
+    int from = index < 0 ? 0 : index;
+    int to = end > list.count ? list.count : int(end);
+    if (to <= from) return;
+    int gone = to - from;
+    for (int i = to; i < list.count; i++) list[i - gone] = list[i];
+    list.Resize(list.count - gone);
+}
+
+// .NET's Queue<T>: a list, and the place of its first element beside it, so that taking one moves nothing. What
+// was taken is dropped once it is half of the list (and 16 at least): each element is moved once at most.
+// An empty queue gives the type's zero where .NET throws.
+[InPlace]
+struct Queue<T>
+{
+    List<T> items;
+    int head;
+
+    int Count() { return items.count - head; }
+    mut void Enqueue(T item) { items.Add(item); }
+    T Peek()
+    {
+        T none = default;
+        return head < items.count ? items[head] : none;
+    }
+    mut T Dequeue()
+    {
+        mut T item = default;
+        if (head >= items.count) return item;
+        item = items[head];
+        head += 1;
+        if (head == items.count)
+        {
+            items.Clear();
+            head = 0;
+        }
+        else if (head >= 16 && head * 2 >= items.count)
+        {
+            for (int i = head; i < items.count; i++) items[i - head] = items[i];
+            items.Resize(items.count - head);
+            head = 0;
+        }
+        return item;
+    }
+    mut void Clear()
+    {
+        items.Clear();
+        head = 0;
+    }
+}
+
+// .NET's Queue<T>.TryDequeue: whether there was a first element, taken out into `item` (the type's zero where
+// there was none).
+bool QueueTryDequeue<T>(mut Queue<T> queue, out T item)
+{
+    if (queue.head >= queue.items.count)
+    {
+        item = default;
+        return false;
+    }
+    item = queue.Dequeue();
+    return true;
+}

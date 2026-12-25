@@ -1,0 +1,4 @@
+// expect: 'PlayerJoined' isn't sent to an entity, so 'Greet' can't take components
+component Health { int value; }
+scene Main { }
+event(PlayerJoined joined) Greet(Health health) { }

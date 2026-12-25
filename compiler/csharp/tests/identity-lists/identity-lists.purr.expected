@@ -1,0 +1,332 @@
+settings
+{
+    title = "Lists";
+    tickRate = 10;
+    maxPlayers = 1;
+}
+
+component Depot
+{
+    List<int> scores = [];
+    List<int> extra = [];
+    List<Entity<Unit>> units = [];
+    Queue<int> orders = Queue<int> { };
+    Queue<int> burst = Queue<int> { };
+    Stack<int> undo = Stack<int> { };
+    Set<int> seen = [];
+    Map<int, int> stock = [];
+    string journal = "";
+    int ticks;
+    float ratio = 2.5;
+    int doubledCount;
+    int removedCount;
+    int reversedFirst;
+    int reversedLast;
+    int sortedFirst;
+    int sortedLast;
+    int downFirst;
+    int indexOf;
+    int total;
+    int unitCount;
+    int again;
+    bool contains;
+    int taken;
+    int peeked;
+    int queued;
+    int queueOrder;
+    int burstSum;
+    int burstLeft;
+    int top;
+    int popped;
+    int stacked;
+    int stackOrder;
+    int laterCount;
+    int pileTop;
+    bool queueHas;
+    bool queueHasNot;
+    bool stackHas;
+    int seenCount;
+    int seenOrder;
+    int stockCount;
+    int got;
+    int gotDefault;
+    int keyOrder;
+    int valueOrder;
+    int chained;
+    int pairs;
+    string line = "";
+    string formats = "";
+    string built = "";
+    string cleared = "";
+    string upper = "";
+    string kept = "";
+    string joined = "";
+    int builtLength;
+    int blank;
+}
+
+[Tick]
+system Depot_Lists(mut Depot depot, World world)
+{
+    depot.ticks += 1;
+    depot.scores.Clear();
+    depot.scores.Add(4);
+    depot.scores.Add(-1);
+    depot.scores.Add(0);
+    depot.scores.Add(2);
+    foreach (var item in depot.extra) depot.scores.Add(item);
+    foreach (var x in depot.extra)
+    {
+        if (!(x > 2)) continue;
+        depot.scores.Add(x);
+    }
+    var count = depot.scores.count;
+    for (int i = 0; i < count; i++) depot.scores.Add(depot.scores[i]);
+    depot.doubledCount = depot.scores.count;
+    depot.scores.RemoveAll(s2) { return s2 < 1; };
+    depot.removedCount = depot.scores.count;
+    mut int last = depot.scores.count - 1;
+    for (int i2 = 0; i2 < last; i2++)
+    {
+        var swapped = depot.scores[i2];
+        depot.scores[i2] = depot.scores[last];
+        depot.scores[last] = swapped;
+        last -= 1;
+    }
+    depot.reversedFirst = depot.scores[0];
+    depot.reversedLast = depot.scores[depot.scores.count - 1];
+    depot.scores.Sort(a2, b2)
+    {
+        return a2 < b2;
+    }
+    depot.sortedFirst = depot.scores[0];
+    depot.sortedLast = depot.scores[13];
+    depot.scores.Sort(a, b)
+    {
+        return b < a;
+    }
+    depot.scores.Insert(1, 9);
+    depot.scores.RemoveAt(0);
+    depot.downFirst = depot.scores[0];
+    depot.contains = depot.scores.Contains(9);
+    depot.indexOf = depot.scores.IndexOf(4);
+    mut List<int> copy = depot.scores;
+    copy.Add(7);
+    mut List<int> sized = [];
+    sized.Add(copy.count);
+    depot.total = sized[0] * 100 + depot.scores.count;
+    depot.unitCount = depot.units.count;
+    depot.units.RemoveAll(u2) { return world.Get<Unit>(u2).hp == 0; };
+    if (depot.scores.count > 20)
+    {
+        depot.scores.RemoveAll(s3) { return s3 == 0; };
+    }
+    mut List<int> added = [];
+    foreach (var s in depot.scores)
+    {
+        if (!(s > 8)) continue;
+        added.Add(s);
+    }
+    foreach (var item3 in added) depot.scores.Add(item3);
+    depot.again = depot.scores.count;
+    depot.scores.RemoveAt(depot.scores.count - 1);
+}
+
+[Tick]
+system Depot_Lines(mut Depot depot)
+{
+    depot.orders.Enqueue(depot.ticks);
+    depot.orders.Enqueue(depot.ticks * 10);
+    depot.taken = 0;
+    if (depot.orders.Count() > 2) depot.taken = depot.orders.Dequeue();
+    depot.peeked = depot.orders.Peek();
+    depot.queued = depot.orders.Count();
+    depot.queueOrder = 0;
+    for (int i2 = depot.orders.head; i2 < depot.orders.items.count; i2++) depot.queueOrder = depot.queueOrder * 3 + depot.orders.items[i2];
+    depot.queueHas = QueueContains(depot.orders, 10);
+    depot.queueHasNot = QueueContains(depot.orders, 99);
+    if (depot.ticks == 1)
+    {
+        for (int i = 0; i < 40; i++) depot.burst.Enqueue(i);
+    }
+    depot.burstSum += depot.burst.Dequeue() + depot.burst.Dequeue() + depot.burst.Dequeue();
+    depot.burstLeft = depot.burst.Count();
+    depot.undo.Push(depot.ticks);
+    depot.undo.Push(depot.ticks + 100);
+    depot.top = depot.undo.Peek();
+    depot.popped = 0;
+    if (depot.undo.Count() > 3) depot.popped = depot.undo.Pop();
+    depot.stacked = depot.undo.Count();
+    depot.stackOrder = 0;
+    for (int i3 = depot.undo.items.count - 1; i3 >= 0; i3--) depot.stackOrder = depot.stackOrder * 3 + depot.undo.items[i3];
+    depot.stackHas = depot.undo.items.Contains(101);
+    mut Queue<int> later = Queue<int> { };
+    later.Enqueue(5);
+    later.Enqueue(6);
+    later.Dequeue();
+    depot.laterCount = later.Count() * 10 + later.Peek();
+    mut Stack<int> pile = Stack<int> { items = depot.scores };
+    depot.pileTop = pile.Pop() * 100 + pile.Count();
+    if (depot.ticks == 20)
+    {
+        depot.orders.Clear();
+        depot.undo.Clear();
+    }
+}
+
+[Tick]
+system Depot_Maps(mut Depot depot)
+{
+    depot.seen.Clear();
+    foreach (var item in depot.scores) depot.seen.Add(item);
+    foreach (var item2 in depot.extra) depot.seen.Remove(item2);
+    depot.seenCount = depot.seen.count;
+    depot.seenOrder = 0;
+    foreach (var number in depot.seen) depot.seenOrder = depot.seenOrder * 10 + number;
+    depot.stock.Clear();
+    depot.stock[1] = 5;
+    depot.stock[2] = 7;
+    if (!depot.stock.Has(1)) depot.stock[1] = 50;
+    if (!depot.stock.Has(3)) depot.stock[3] = 9;
+    depot.stockCount = depot.stock.count;
+    depot.got = depot.stock[2];
+    depot.gotDefault = depot.stock[8] * 100 + (depot.stock.Has(9) ? depot.stock[9] : 42);
+    depot.keyOrder = 0;
+    foreach (var entry in depot.stock) depot.keyOrder = depot.keyOrder * 10 + entry.key;
+    depot.valueOrder = 0;
+    foreach (var entry2 in depot.stock) depot.valueOrder = depot.valueOrder * 10 + entry2.value;
+    mut int sum = 0;
+    foreach (var entry3 in depot.stock)
+    {
+        sum += entry3.value;
+    }
+    mut int count = 0;
+    foreach (var entry4 in depot.stock)
+    {
+        if (entry4.key > 1) count += 1;
+    }
+    mut int count2 = 0;
+    foreach (var e in depot.stock)
+    {
+        if (e.value > 6) count2 += 1;
+    }
+    depot.chained = sum * 100 + count * 10 + count2;
+    depot.pairs = 0;
+    foreach (var pair in depot.stock) depot.pairs += pair.key * pair.value;
+}
+
+[Tick]
+system Depot_Text(mut Depot depot)
+{
+    depot.line = $"{depot.total} of {depot.ratio:F1} ({depot.indexOf:D2})";
+    depot.formats = $"{depot.ratio:F2}" + $"{depot.total:D5}" + $"{depot.ratio:0.0}" + $"{depot.indexOf:D2}" + $"{depot.ratio:F1}/{depot.indexOf:D2}/{depot.total:X}";
+    depot.formats += $"{depot.ratio}" + $"{depot.ratio:F0}";
+    mut var sb = "";
+    sb += $"hp {depot.indexOf}/\n";
+    sb += "done\n";
+    sb += $"{depot.indexOf}:{depot.ratio:F2}";
+    depot.builtLength = sb.length;
+    depot.built = sb;
+    if (sb.length > 10) sb = "";
+    sb += "x";
+    depot.cleared = sb;
+    depot.upper = depot.built.ToUpper();
+    depot.joined = ("" + (depot.ticks) + " is " + (depot.ticks > 1 ? "late " : "") + $"{depot.ratio:F1}");
+    sb = "";
+    sb += ("" + (depot.ticks > 1 ? "b" : "a") + (depot.ticks) + (depot.ticks > 2 ? "!" : "?") + "\n");
+    depot.joined += sb;
+    depot.blank = (depot.cleared.Trim().length == 0) ? 1 : 0;
+    depot.journal += $"{depot.ticks};";
+    depot.kept = depot.journal;
+}
+
+scene Main { }
+
+event(EarlySpawned) Support_Setup(with Main)
+{
+    var a = Spawn(Unit { hp = 3 });
+    var b = Spawn(Unit { hp = 0 });
+    var c = Spawn(Unit { hp = 5 });
+    Spawn(Depot { extra = [5, 1, 3], units = [a, b, c] });
+}
+
+component Unit
+{
+    int hp;
+}
+
+// .NET's Queue<T>: a list, and the place of its first element beside it, so that taking one moves nothing. What
+// was taken is dropped once it is half of the list (and 16 at least): each element is moved once at most.
+// An empty queue gives the type's zero where .NET throws.
+[InPlace]
+struct Queue<T>
+{
+    List<T> items;
+    int head;
+
+    int Count() { return items.count - head; }
+    mut void Enqueue(T item) { items.Add(item); }
+    T Peek()
+    {
+        T none = default;
+        return head < items.count ? items[head] : none;
+    }
+    mut T Dequeue()
+    {
+        mut T item = default;
+        if (head >= items.count) return item;
+        item = items[head];
+        head += 1;
+        if (head == items.count)
+        {
+            items.Clear();
+            head = 0;
+        }
+        else if (head >= 16 && head * 2 >= items.count)
+        {
+            for (int i = head; i < items.count; i++) items[i - head] = items[i];
+            items.Resize(items.count - head);
+            head = 0;
+        }
+        return item;
+    }
+    mut void Clear()
+    {
+        items.Clear();
+        head = 0;
+    }
+}
+
+// .NET's Queue<T>.Contains: every element still in the queue is looked at.
+bool QueueContains<T>(Queue<T> queue, T item)
+{
+    for (int i = queue.head; i < queue.items.count; i++)
+    {
+        if (queue.items[i] == item) return true;
+    }
+    return false;
+}
+
+// .NET's Stack<T>: a list whose last element is the top. An empty stack gives the type's zero where .NET throws.
+[InPlace]
+struct Stack<T>
+{
+    List<T> items;
+
+    int Count() { return items.count; }
+    mut void Push(T item) { items.Add(item); }
+    T Peek()
+    {
+        T none = default;
+        return items.count > 0 ? items[items.count - 1] : none;
+    }
+    mut T Pop()
+    {
+        mut T top = default;
+        if (items.count == 0) return top;
+        top = items[items.count - 1];
+        items.Resize(items.count - 1);
+        return top;
+    }
+    mut void Clear() { items.Clear(); }
+}

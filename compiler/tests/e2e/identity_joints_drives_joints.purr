@@ -1,0 +1,36 @@
+// What the build gives each object of compiler/csharp/tests/identity-joints-drives: its ConfigurableJoint to the world
+// at its middle, its Axis the world's x and its secondary y, as purr unity joins one where the code reaches a drive
+// (compiler/cli/unity_joints.inc, joint_configurable): an entity under the object's with a static body of its own, the
+// Box3D joint its motions make with a drive beside it, and Unity's numbers of its drives, none set in the Inspector. A folder's C# has no scene
+// the build reads, so the test gives it, as Rules.cs gives the bodies. A hinge and a ball joint turn about their frame's
+// z, Unity's Axis (Box3D's x, y and z along Unity's y, z and x); a slider slides along its frame's x, Unity's Axis.
+void Join(Entity on, Entity joint, quaternion frame)
+{
+    joint.Add(Box3D.Joint { a = joint, b = on, rotationA = frame, rotationB = frame });
+    joint.SetParent(on, false);
+}
+
+event(EarlySpawned) JoinTurners(with Turner, Box3D.Body body)
+{
+    Join(this, Spawn(Box3D.Body { type = Box3D.BodyType.Static, position = body.position }, Box3D.RevoluteJoint, Box3D.JointDrive, UnityJointDriven { }), quaternion(0.5, 0.5, 0.5, 0.5));
+}
+
+event(EarlySpawned) JoinSpinners(with Spinner, Box3D.Body body)
+{
+    Join(this, Spawn(Box3D.Body { type = Box3D.BodyType.Static, position = body.position }, Box3D.RevoluteJoint, Box3D.JointDrive, UnityJointDriven { }), quaternion(0.5, 0.5, 0.5, 0.5));
+}
+
+event(EarlySpawned) JoinWilds(with Wild, Box3D.Body body)
+{
+    Join(this, Spawn(Box3D.Body { type = Box3D.BodyType.Static, position = body.position }, Box3D.RevoluteJoint, Box3D.JointDrive, UnityJointDriven { }), quaternion(0.5, 0.5, 0.5, 0.5));
+}
+
+event(EarlySpawned) JoinLifters(with Lifter, Box3D.Body body)
+{
+    Join(this, Spawn(Box3D.Body { type = Box3D.BodyType.Static, position = body.position }, Box3D.PrismaticJoint, Box3D.JointDrive, UnityJointDriven { }), quaternion.identity);
+}
+
+event(EarlySpawned) JoinBallers(with Baller, Box3D.Body body)
+{
+    Join(this, Spawn(Box3D.Body { type = Box3D.BodyType.Static, position = body.position }, Box3D.SphericalJoint, Box3D.JointDrive, UnityJointDriven { }), quaternion(0.5, 0.5, 0.5, 0.5));
+}

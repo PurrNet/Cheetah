@@ -1,0 +1,104 @@
+scene Main { }
+
+event(EarlySpawned) Game_Setup(with Main)
+{
+    Spawn(Beacon);
+    Spawn(Switch);
+}
+
+component Beacon
+{
+    UnityEngine.Tag wantedTag = UnityEngine.Tag.Player;
+    Entity seen;
+    int found;
+    int lit;
+}
+
+[Tick]
+system Beacon_Look(mut Beacon beacon, World world)
+{
+    if (world.Exists(beacon.seen) && UnityEngine.TagFields.Beacon.wantedTag.Has(world, beacon.seen, beacon.wantedTag)) beacon.found++;
+}
+
+component Switch
+{
+    Entity<Beacon> beacon;
+    Lamp lamp;
+    int turns;
+    string nameUsed = "Switch";
+}
+
+[Tick]
+system Switch_Turn(mut Switch ownSwitch, mut World world)
+{
+    world.Edit<Beacon>(ownSwitch.beacon, beacon)
+    {
+        beacon.wantedTag = UnityEngine.Tag.Boss;
+        Beacon_Light(beacon);
+    }
+    switch (ownSwitch.lamp)
+    {
+        case Lamp.Dim:
+            ownSwitch.turns++;
+            ownSwitch.turns += 2;
+            break;
+        case Lamp.Full:
+            ownSwitch.turns += 2;
+            break;
+    }
+}
+
+enum Lamp
+{
+    Off,
+    Dim,
+    Full,
+}
+
+void Beacon_Light(mut Beacon beacon)
+{
+    beacon.lit++;
+}
+
+// Unity's tags that the code names: an entity has a tag's component while it has the tag
+namespace UnityEngine.Tags
+{
+    component Boss { }
+    component Player { }
+}
+
+// The tags a string field of a simulated class read as a tag can be: the one it is declared with, those its code gives it
+// and those the Inspector gives its objects; an entity has none of the others
+namespace UnityEngine.TagFields.Beacon.wantedTag
+{
+    bool Has(World world, Entity entity, UnityEngine.Tag tag)
+    {
+        switch (tag)
+        {
+            case UnityEngine.Tag.Boss: return world.Has<UnityEngine.Tags.Boss>(entity);
+            case UnityEngine.Tag.Player: return world.Has<UnityEngine.Tags.Player>(entity);
+        }
+        return false;
+    }
+}
+
+// A field read as a tag holds which of the tags the code names it is: a number, 0 for none
+namespace UnityEngine
+{
+    enum Tag
+    {
+        Boss = 1,
+        Player,
+    }
+
+    // Its name, read as text: "" for none
+    string TagName(Tag tag)
+    {
+        switch (tag)
+        {
+            case Tag.Boss: return "Boss";
+            case Tag.Player: return "Player";
+        }
+        return "";
+    }
+}

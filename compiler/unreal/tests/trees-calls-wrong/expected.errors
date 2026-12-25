@@ -1,0 +1,37 @@
+Calls.cpp:10:8: error: PUE0017: say whose: Brain.Run(this)
+   10 | 	Brain.Run();
+      | 	      ^
+Calls.cpp:11:8: error: PUE0017: a tree runs on its own Actor: Brain.Run(this) in a SIMULATE method of AWorker's
+   11 | 	Brain.Run(Mate);
+      | 	      ^
+      = note: to have another start again from its root, call Brain.Reset(Other)
+Calls.cpp:12:14: error: PUE0017: a tree runs on its own Actor: Brain.Run(this) in a SIMULATE method of AWorker's
+   12 | 	Mate->Brain.Run(Mate);
+      | 	            ^
+      = note: to have another start again from its root, call Brain.Reset(Other)
+Calls.cpp:13:8: error: PUE0017: a TBehaviorTree has Run and Reset, not Stop
+   13 | 	Brain.Stop(this);
+      | 	      ^
+Calls.cpp:14:14: error: PUE0017: Brain.Reset takes AWorker*, whose tree it is
+   14 | 	Brain.Reset(3);
+      | 	            ^
+Calls.cpp:15:14: error: PUE0017: Brain is a behavior tree, which is called, not held: Brain.Run(this) or Brain.Reset(this)
+   15 | 	auto Copy = Brain;
+      | 	            ^
+Calls.h:17:85: error: PUE0007: Many is each AWorker's own, and what's written here is the same for all of them
+   17 | 	static inline const TBehaviorTree<AWorker> Counts = TBehaviorTree<AWorker>::Repeat(Many, &AWorker::Work);
+      | 	                                                                                   ^
+      = note: write the value itself, or a constant of the class's: static constexpr int32 Many = ...
+Calls.h:18:87: error: PUE0009: AWorker::Bodiless has no body in the project's sources
+   18 | 	static inline const TBehaviorTree<AWorker> Hollow = TBehaviorTree<AWorker>::Selector(&AWorker::Bodiless);
+      | 	                                                                                     ^
+Calls.cpp:22:17: error: PUE0017: Brain is AWorker's, and this isn't one
+   22 | 	AWorker::Brain.Run(this);
+      | 	               ^
+Calls.cpp:23:17: error: PUE0017: Brain is AWorker's, and this isn't one
+   23 | 	AWorker::Brain.Reset(this);
+      | 	               ^
+Calls.cpp:25:2: error: PUE0002: simulated code can't call Tick
+   25 | 	Tick(0);
+      | 	^
+      = note: it calls methods of simulated classes, the project's own functions, and Match, Input, FMath and the Actor's place. What Unreal alone has is reached from Tick, which runs every frame on this machine

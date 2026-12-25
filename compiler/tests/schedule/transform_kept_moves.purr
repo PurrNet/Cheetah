@@ -1,0 +1,105 @@
+// Whether a system that takes Transform can run for an entity is asked of everything the entity can come to hold:
+// its own components, those an Add that reaches it gives, less those a Remove that reaches it takes
+// (kept_reach_of in compiler/src/transform_kept.inc). And a [Sparse] component is a row's own, not its
+// archetype's: a filter by one admits an entity either way.
+
+component Health { int hp = 10; }
+component Dozy { }
+component Awake { }
+component Cold { }
+component Furred { }
+component Scaled { }
+component Bald { }
+component Wick { }
+component Wet { }
+component Glass { }
+component Wax { }
+[Sparse] component Lit { }
+
+scene Main { }
+
+// Wake gives it Awake, and then Stretch takes its Transform
+prefab Sleeper { offered Transform; Dozy; entity Part { offered Transform; Health; } }
+// Nothing gives it Awake
+prefab Stone { offered Transform; Cold; entity Part { offered Transform; Health; } }
+// Molt takes Furred from it, and then Bask takes its Transform
+prefab Lizard { offered Transform; Furred; Scaled; entity Part { offered Transform; Health; } }
+// Nothing takes Furred from it
+prefab Mole { offered Transform; Furred; Bald; entity Part { offered Transform; Health; } }
+// Whether its row has Lit is the row's to say
+prefab Torch { offered Transform; Wick; entity Part { offered Transform; Health; } }
+// ...but it has no Wick, and never comes to
+prefab Log { offered Transform; Wet; entity Part { offered Transform; Health; } }
+// Made with the [Sparse] component, which a system asks for, and with one a system leaves out
+prefab Lantern { offered Transform; Glass; Lit; entity Part { offered Transform; Health; } }
+prefab Candle { offered Transform; Wax; Lit; entity Part { offered Transform; Health; } }
+
+event(EarlySpawned) Setup(with Main)
+{
+    Spawn(Sleeper);
+    Spawn(Stone);
+    Spawn(Lizard);
+    Spawn(Mole);
+    Spawn(Torch);
+    Spawn(Log);
+    Spawn(Lantern);
+    Spawn(Candle);
+    // What Dig and Burn do run for
+    Spawn(Transform, Bald { });
+    Spawn(Transform, Wet { }, Wick { });
+}
+
+system Hurt(mut Health health)
+{
+    health.hp -= 1;
+}
+
+system Wake(with Dozy, without Awake)
+{
+    this.Add(Awake { });
+}
+
+system Stretch(mut Transform transform, with Awake)
+{
+    transform.localPosition.y += 1;
+}
+
+system Molt(with Scaled, with Furred)
+{
+    this.Remove(Furred);
+}
+
+system Bask(mut Transform transform, with Scaled, without Furred)
+{
+    transform.localPosition.x += 1;
+}
+
+system Dig(mut Transform transform, with Bald, without Furred)
+{
+    transform.localPosition.y -= 1;
+}
+
+system Kindle(with Wick, without Lit)
+{
+    this.Add(Lit { });
+}
+
+system Glow(mut Transform transform, with Wick, with Lit)
+{
+    transform.localPosition.z += 1;
+}
+
+system Burn(mut Transform transform, with Wet, with Wick)
+{
+    transform.localPosition.z -= 1;
+}
+
+system Shine(mut Transform transform, with Glass, with Lit)
+{
+    transform.localPosition.x -= 1;
+}
+
+system Melt(mut Transform transform, with Wax, without Lit)
+{
+    transform.localPosition.y -= 1;
+}

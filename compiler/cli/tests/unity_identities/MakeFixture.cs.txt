@@ -1,0 +1,330 @@
+// Makes the assets of project/ here, in Unity, from the project's own C#: the prefabs and scenes the bake's tests
+// read (compiler/cli/tests/unity_assets_test.c, compiler/cli/tests/unity_csharp_test.cmake) are the files Unity saved,
+// not text written after them. To make them again, in a Unity project that is a copy of project/ with
+// unity/dev.purrnet.cheetah's Runtime as the package dev.purrnet.cheetah and this file as
+// Assets/Editor/MakeFixture.cs:
+//
+//   1. With Assets/Scripts/Renamed.cs as ../Renamed.v1.cs.txt has it:
+//        Unity -batchmode -nographics -quit -projectPath <project> -executeMethod MakeFixture.First
+//      which saves Assets/Renamed.prefab and Assets/Renames.unity with the names the class had then.
+//   2. With Assets/Scripts/Renamed.cs as the project has it:
+//        Unity -batchmode -nographics -quit -projectPath <project> -executeMethod MakeFixture.Second
+//      which saves the rest.
+//
+// Then copy Assets' prefabs, scenes and .meta files back. The files here were saved by Unity 6000.6.3f1; the
+// values this sets are the ones the tests expect, so a change here is a change there.
+//
+// Packages/dev.purrnet.cheetah.generated/Components/Cargo.cs stands in for a component purr unity generates from
+// the game's Purr (components.json names its script), and Assets/Refs's classes are typed as Unity's own until the
+// lowering writes a reference to another identity (Assets/Refs/Links.cs).
+
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using Unity.Mathematics;
+using UnityEditor;
+using UnityEditor.SceneManagement;
+using UnityEngine;
+
+public static class MakeFixture
+{
+    public static void First() => Guarded(Renames);
+
+    public static void Second() => Guarded(() =>
+    {
+        Prefabs();
+        Level();
+    });
+
+    static void Guarded(Action make)
+    {
+        try
+        {
+            make();
+            AssetDatabase.SaveAssets();
+        }
+        catch (Exception e)
+        {
+            Debug.LogError("MakeFixture failed: " + e);
+            EditorApplication.Exit(1);
+        }
+    }
+
+    // An asset's GUID is its .meta's, written before the asset so each run gives the same one
+    static void Guid(string path, string guid, string importer)
+    {
+        Directory.CreateDirectory(Path.GetDirectoryName(path));
+        File.WriteAllText(path + ".meta", "fileFormatVersion: 2\nguid: " + guid + "\n" + importer + ":\n  externalObjects: {}\n  userData: \n  assetBundleName: \n  assetBundleVariant: \n");
+    }
+
+    static GameObject Save(GameObject root, string path, string guid)
+    {
+        Guid(path, guid, "PrefabImporter");
+        var prefab = PrefabUtility.SaveAsPrefabAsset(root, path);
+        UnityEngine.Object.DestroyImmediate(root);
+        return prefab;
+    }
+
+    static GameObject Under(GameObject parent, string name, Vector3 at)
+    {
+        var child = new GameObject(name);
+        child.transform.SetParent(parent.transform, false);
+        child.transform.localPosition = at;
+        return child;
+    }
+
+    // ---- First: Renamed, with the names it had ----
+
+    static void Renames()
+    {
+        var root = new GameObject("Renamed");
+        Set(root.AddComponent<Renamed>(), so =>
+        {
+            so.FindProperty("oldName").intValue = 5;
+            so.FindProperty("pace").floatValue = 2.5f;
+            so.FindProperty("step.was").intValue = 2;
+            so.FindProperty("step.kept").intValue = 3;
+            var trail = so.FindProperty("trail");
+            trail.arraySize = 2;
+            trail.GetArrayElementAtIndex(0).FindPropertyRelative("was").intValue = 4;
+            trail.GetArrayElementAtIndex(0).FindPropertyRelative("kept").intValue = 5;
+            trail.GetArrayElementAtIndex(1).FindPropertyRelative("was").intValue = 6;
+            trail.GetArrayElementAtIndex(1).FindPropertyRelative("kept").intValue = 7;
+        });
+        var prefab = Save(root, "Assets/Renamed.prefab", "a0000000000000000000000000000007");
+
+        // A scene with the prefab twice: the first with each renamed field changed there, the second as it is
+        var scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
+        var changed = (GameObject)PrefabUtility.InstantiatePrefab(prefab, scene);
+        changed.name = "Changed";
+        Set(changed.GetComponent<Renamed>(), so =>
+        {
+            so.FindProperty("oldName").intValue = 9;
+            so.FindProperty("pace").floatValue = 3.5f;
+            so.FindProperty("step.was").intValue = 8;
+            so.FindProperty("trail").GetArrayElementAtIndex(1).FindPropertyRelative("was").intValue = 10;
+        });
+        var same = (GameObject)PrefabUtility.InstantiatePrefab(prefab, scene);
+        same.transform.localPosition = new Vector3(2, 0, 0);
+        Guid("Assets/Renames.unity", "a0000000000000000000000000000008", "DefaultImporter");
+        EditorSceneManager.SaveScene(scene, "Assets/Renames.unity");
+    }
+
+    static void Set(Component component, Action<SerializedObject> change)
+    {
+        var so = new SerializedObject(component);
+        change(so);
+        so.ApplyModifiedPropertiesWithoutUndo();
+        if (PrefabUtility.IsPartOfPrefabInstance(component))
+            PrefabUtility.RecordPrefabInstancePropertyModifications(component);
+    }
+
+    // ---- Second: the prefabs ----
+
+    static void Prefabs()
+    {
+        // Unit: a field of every form, a generated component beside it, and objects under it
+        var unit = new GameObject("Unit");
+        var u = unit.AddComponent<Game.Unit>();
+        u.aBool = true;
+        u.anInt = -42;
+        u.aLong = 9007199254740993L;
+        u.aFloat = 0.1f;
+        u.aDouble = 1.0 / 3;
+        u.bigDouble = 1.2345678901234567e300;
+        u.wholeDouble = -3;
+        u.aChar = 'x';
+        u.aString = "a: b # c 'd' \"e\" {f} [g] - h, i\\j";
+        u.emptyString = "";
+        u.multiLine = "line one\n# line two\n\nline four";
+        u.unicode = "héllo ☃ 日本 \U0001F600";
+        u.padded = "  padded  ";
+        u.longString = "0123456789 0123456789 0123456789 0123456789 0123456789 0123456789 0123456789 0123456789 0123456789 end";
+        u.joined = "one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen\n";
+        u.anEnum = Game.Kind.Second;
+        u.aSmall = Game.Small.High;
+        u.aWide = Game.Wide.Far;
+        u.sides = Game.Sides.Left | Game.Sides.Up;
+        u.aVector2 = new Vector2(1.5f, -2);
+        u.aVector3 = new Vector3(1, 2, 3);
+        u.aVector4 = new Vector4(1, 2, 3, 4);
+        u.aQuaternion = new Quaternion(0, 0.70710677f, 0, 0.70710677f);
+        u.aColor = new Color(0.25f, 0.5f, 0.75f, 1);
+        u.aFloat2 = new float2(1.5f, -2);
+        u.aFloat3 = new float3(1, 2, 3);
+        u.aFloat4 = new float4(1, 2, 3, 4);
+        u.anInt2 = new int2(-1, 2);
+        u.anInt3 = new int3(1, -2, 3);
+        u.anInt4 = new int4(1, -2, 3, -4);
+        u.aDouble2 = new double2(0.1, -2);
+        u.aDouble3 = new double3(1, 2.5, 1.0 / 3);
+        u.aDouble4 = new double4(1, 2, 3, 4);
+        u.aMathQuaternion = new quaternion(0, 0.70710677f, 0, 0.70710677f);
+        u.vector2Int = new Vector2Int(-1, 2);
+        u.vector3Int = new Vector3Int(1, -2, 3);
+        u.area = new Rect(1, 2, 3, 4.5f);
+        // Each number its row and column: 12 is row 1, column 2
+        var matrix = new Matrix4x4();
+        for (int row = 0; row < 4; row++)
+            for (int column = 0; column < 4; column++)
+                matrix[row, column] = row * 10 + column;
+        u.matrix = matrix;
+        u.matrix2 = new float2x2(0, 1, 10, 11);
+        u.matrix3 = new float3x3(0, 1, 2, 10, 11, 12, 20, 21, 22);
+        u.matrix4 = new float4x4(0, 1, 2, 3, 10, 11, 12, 13, 20, 21, 22, 23, 30, 31, 32, 33);
+        u.doubleMatrix2 = new double2x2(0.1, 1, 10, 11);
+        u.aStruct = new Game.Item { count = 3, at = new Vector3(4, 5, 6) };
+        u.aCrate = new Game.Crate
+        {
+            first = new Game.Item { count = 7, at = new Vector3(8, 9, 10) },
+            counts = new List<int> { 4, 5 },
+            kind = Game.Kind.Second,
+        };
+        u.anIntList = new List<int> { 1, 2, 3 };
+        u.anIntArray = new[] { 7, 8, 9 };
+        u.aStructList = new List<Game.Item>
+        {
+            new Game.Item { count = 1, at = new Vector3(1, 1, 1) },
+            new Game.Item { count = 2, at = new Vector3(2, 2, 2) },
+        };
+        u.floats = new List<float> { 0.5f, -1.25f, 100 };
+        u.doubles = new List<double> { 0.1, -2, 1e300 };
+        u.strings = new List<string> { "a", "", "b c", "d: e" };
+        u.enums = new List<Game.Kind> { Game.Kind.First, Game.Kind.Second };
+        u.smalls = new List<Game.Small> { Game.Small.Mid, Game.Small.High, Game.Small.Low };
+        u.wides = new List<Game.Wide> { Game.Wide.Far, Game.Wide.Near };
+        u.manySides = new List<Game.Sides> { Game.Sides.Left, Game.Sides.Left | Game.Sides.Right };
+        u.bools = new List<bool> { true, false, true };
+        u.bytes = new List<byte> { 0, 1, 127, 128, 254, 255 };
+        u.longs = new List<long> { 1, -1, 9007199254740993L };
+        u.chars = new List<char> { 'a', 'é', '☃' };
+        u.emptyList = new List<int>();
+        u.vectors = new List<Vector3> { new Vector3(1, 0, 0), new Vector3(0, 1, 0) };
+        u.matrices = new List<float4x4> { float4x4.identity, u.matrix4 };
+        u.AutoProperty = 12;
+        u.aSet = new HashSet<int> { 1, 2 };
+        u.view = 7;
+        Set(u, so => so.FindProperty("privateSerialized").intValue = 11);
+
+        var cargo = unit.AddComponent(TypeCache.GetTypesDerivedFrom<MonoBehaviour>().First(t => t.Name == "Cargo"));
+        Set(cargo, so =>
+        {
+            so.FindProperty("mass").floatValue = 4;
+            so.FindProperty("tint").colorValue = new Color(1, 0, 0, 1);
+        });
+
+        var child = Under(unit, "Child", new Vector3(0, 1, 0));
+        child.AddComponent<Health>().hp = 5;
+        var grandChild = Under(child, "GrandChild", Vector3.zero);
+        grandChild.AddComponent<Health>().hp = 6;
+        // Two simulated classes on one object, one of them a package's
+        var other = Under(unit, "Other", Vector3.zero);
+        other.AddComponent<Health>().hp = 7;
+        var turret = other.AddComponent<Units.Turret>();
+        turret.aim = new float3(0, 0, 1);
+        turret.range = 12.5f;
+        turret.loud = true;
+        // An object that is no entity, a script of the game's on it that is no simulated class; under it one that is
+        var plain = Under(unit, "Plain", new Vector3(2, 0, 0));
+        plain.transform.localScale = new Vector3(2, 2, 2);
+        plain.AddComponent<View>().shown = 1;
+        var deep = Under(plain, "Deep", new Vector3(0, 1, 0));
+        deep.AddComponent<Pair>().left = 3;
+
+        var links = unit.AddComponent<Game.Links>();
+        links.childObject = child;
+        links.aTransform = grandChild.transform;
+        links.otherComponent = other.GetComponent<Health>();
+        links.objects = new List<GameObject> { child, null, deep };
+        links.nullObject = null;
+        Save(unit, "Assets/Unit.prefab", "a0000000000000000000000000000001");
+
+        // An enemy: what it needs is beside it, and a decoy under it with Health alone
+        var enemy = new GameObject("Enemy");
+        var e = enemy.AddComponent<Game.Enemy>();
+        e.speed = 2.5f;
+        e.kind = Game.Kind.First;
+        enemy.AddComponent<Health>().hp = 30;
+        enemy.AddComponent<Game.Aim>();
+        Under(enemy, "Decoy", new Vector3(1, 0, 0)).AddComponent<Health>().hp = 1;
+        Save(enemy, "Assets/Enemy.prefab", "a0000000000000000000000000000002");
+
+        // Prefabs in a folder. Guard holds Game.Enemy, whose name's end the prefab in the folder above has, and Health,
+        // the name of the prefab beside it; that one holds the class it is named after
+        var guard = new GameObject("Guard");
+        var g = guard.AddComponent<Game.Enemy>();
+        g.speed = 4;
+        g.kind = Game.Kind.First;
+        guard.AddComponent<Health>().hp = 8;
+        Save(guard, "Assets/Sub/Guard.prefab", "a0000000000000000000000000000005");
+        var health = new GameObject("Health");
+        health.AddComponent<Health>().hp = 2;
+        Save(health, "Assets/Sub/Health.prefab", "a0000000000000000000000000000006");
+
+        // A prefab in a folder named as the classes' namespace is, holding the class it is named after: Game.Enemy both
+        var namesake = new GameObject("Enemy");
+        var n = namesake.AddComponent<Game.Enemy>();
+        n.speed = 6;
+        namesake.AddComponent<Health>().hp = 3;
+        Save(namesake, "Assets/Game/Enemy.prefab", "a0000000000000000000000000000009");
+
+        // A prefab with no simulated class and no PurrEntity: no entity's, so not baked
+        var decor = new GameObject("Decor");
+        decor.AddComponent<View>().shown = 1;
+        Save(decor, "Assets/Decor.prefab", "a0000000000000000000000000000004");
+    }
+
+    // ---- Second: a scene ----
+
+    // The enemy twice. The first renamed, its values changed, its decoy's Health taken away (so the decoy is no entity
+    // there), a turret added to it; the second as it is. A spawner naming the first one's Enemy and a base. And the
+    // unit once.
+    static void Level()
+    {
+        var scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
+        var spawner = new GameObject("Spawner").AddComponent<Game.Spawner>();
+        var home = new GameObject("Base");
+        home.transform.localPosition = new Vector3(5, 0, 0);
+        home.AddComponent<Health>().hp = 100;
+
+        var enemy = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Enemy.prefab");
+        var grunt = (GameObject)PrefabUtility.InstantiatePrefab(enemy, scene);
+        var second = (GameObject)PrefabUtility.InstantiatePrefab(enemy, scene);
+        second.transform.localPosition = new Vector3(-3, 0, 0);
+        grunt.name = "Grunt";
+        grunt.transform.localPosition = new Vector3(3, 0, 0);
+        grunt.GetComponent<Game.Enemy>().speed = 9;
+        grunt.GetComponent<Health>().hp = 45;
+        grunt.GetComponent<Game.Aim>().target = second.GetComponent<Game.Enemy>();
+        UnityEngine.Object.DestroyImmediate(grunt.transform.Find("Decoy").GetComponent<Health>());
+        var turret = grunt.AddComponent<Units.Turret>();
+        turret.aim = new float3(1, 0, 0);
+        turret.range = 3;
+        turret.loud = false;
+        foreach (var changed in grunt.GetComponentsInChildren<Component>().Concat(second.GetComponentsInChildren<Component>()))
+            PrefabUtility.RecordPrefabInstancePropertyModifications(changed);
+        PrefabUtility.RecordPrefabInstancePropertyModifications(grunt);
+
+        // The unit, with a part of a value, an element of two lists, a field of a struct in a struct and an enum
+        // changed there
+        var unit = (GameObject)PrefabUtility.InstantiatePrefab(AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Unit.prefab"), scene);
+        unit.name = "Placed";
+        unit.transform.localPosition = new Vector3(0, 0, 4);
+        var u = unit.GetComponent<Game.Unit>();
+        u.area = new Rect(1, 2, 30, 4.5f);
+        u.matrix2 = new float2x2(0, 1, 10, 110);
+        u.anIntList[1] = 20;
+        u.smalls[0] = Game.Small.High;
+        var crate = u.aCrate;
+        crate.first.count = 70;
+        u.aCrate = crate;
+        u.sides = Game.Sides.Right;
+        PrefabUtility.RecordPrefabInstancePropertyModifications(u);
+
+        spawner.target = grunt.GetComponent<Game.Enemy>();
+        spawner.home = home;
+        Guid("Assets/Level.unity", "a0000000000000000000000000000003", "DefaultImporter");
+        EditorSceneManager.SaveScene(scene, "Assets/Level.unity");
+    }
+}

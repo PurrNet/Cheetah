@@ -1,0 +1,85 @@
+// Generated from the project's simulated C++ by purr. Do not edit: edit the C++.
+settings { title = "streams"; tickRate = 60; maxPlayers = 16; zUp = true; meter = 100; }
+scene Main { }
+
+component ASimulatedActor
+{
+}
+
+component AStreamer
+{
+    int LoadsAt = 2;
+    int UnloadsAt = 6;
+    bool bBeside = false;
+}
+
+component AStreamed
+{
+    int Began = -1;
+}
+
+[Tick]
+system AStreamer_Wait(mut AStreamer self, Time purrTime, SceneLoads.Scenes purrScenes)
+{
+    int Tick = purrTime.tick;
+    if ((Tick == self.LoadsAt) || (Tick == self.LoadsAt + 1))
+    {
+        Unreal.Streams.Load(1); // /Game/PurrLevels/Rooms
+    }
+    if (Tick == self.UnloadsAt)
+    {
+        Unreal.Streams.Unload(1); // /Game/PurrLevels/Rooms
+    }
+    bool bHas = Unreal.Streams.Loaded(purrScenes, 1);
+    if (bHas != self.bBeside)
+    {
+        Debug.Log($"beside it from {Tick}: {(bHas ? 1 : 0)}, in {"Main"} for {double(purrTime.now):F2} s");
+    }
+    self.bBeside = bHas;
+}
+
+event(Spawned) AStreamed_Came(mut AStreamed self, Time purrTime)
+{
+    self.Began = purrTime.tick;
+    Debug.Log($"the streamed level's Actor comes at {purrTime.tick}");
+}
+
+event(Destroyed) AStreamed_Gone(with AStreamed, Time purrTime)
+{
+    Debug.Log($"the streamed level's Actor goes at {purrTime.tick}");
+}
+
+
+component UnrealStream { int which; } // A streamed level's scene, by its number in Unreal.Streams
+[SceneNumber(1)] scene UnrealStream1 { } // /Game/PurrLevels/Rooms
+event(EarlySpawned) UnrealStream1Shown(with UnrealStream1) { this.Add(UnrealStream { which = 1 }); }
+namespace Unreal.Streams
+{
+    event Stream { int level; bool load; }
+
+    void Load(int level)
+    {
+        Send(Stream { level = level, load = true });
+    }
+
+    void Unload(int level)
+    {
+        Send(Stream { level = level, load = false });
+    }
+
+    bool Loaded(SceneLoads.Scenes scenes, int level) { return scenes.loaded.Has(level); }
+
+    // The match opens with it loaded (Unreal.Levels.Begin)
+    command(int level) Begin(mut SceneLoads.Scenes scenes, PlayerID sender)
+    {
+        if (!scenes.Starts(sender) || level < 1 || level > 1) return;
+        Load(level);
+    }
+
+    // As Unreal, which loads a level once, and lets go of none it hasn't
+    event(Stream stream) Streamed(mut SceneLoads.Scenes scenes)
+    {
+        if (stream.load) scenes.Beside(stream.level);
+        else scenes.Unload(stream.level);
+    }
+}

@@ -1,0 +1,63 @@
+{ "version": 1, "assembly": "Game",
+  "identities": [
+    { "name": "Car", "class": "Car", "file": "Car.cs", "line": 8, "transform": false,
+      "fields": [
+        { "name": "steerBySpeed", "key": "steerBySpeed", "kind": "state", "serialized": true, "shape": 4, "default": "UnityAnimationCurve { keys = [UnityKeyframe { time = 0, value = 1, inSlope = 0, outSlope = -0.6 }, UnityKeyframe { time = 1, value = 0.4, inSlope = -0.6, outSlope = 0 }] }" },
+        { "name": "ease", "key": "ease", "kind": "state", "serialized": true, "shape": 4, "default": "UnityAnimationCurve { keys = [UnityKeyframe { time = 0, value = 0, inSlope = 0, outSlope = 0 }, UnityKeyframe { time = 2, value = 1, inSlope = 0, outSlope = 0 }] }" },
+        { "name": "flat", "key": "flat", "kind": "state", "serialized": true, "shape": 4, "default": "UnityAnimationCurve { keys = [UnityKeyframe { time = 0, value = 5, inSlope = 0, outSlope = 0 }, UnityKeyframe { time = 1, value = 5, inSlope = 0, outSlope = 0 }] }" },
+        { "name": "made", "key": "made", "kind": "state", "serialized": true, "shape": 4, "default": "UnityAnimationCurve { keys = [UnityKeyframe { time = 0, value = 0, inSlope = 0, outSlope = 4 }, UnityKeyframe { time = 1, value = 2 }] }" },
+        { "name": "none", "key": "none", "kind": "state", "serialized": true, "shape": 4, "default": "UnityAnimationCurve { }" },
+        { "name": "white", "key": "white", "kind": "state", "serialized": true, "shape": 6, "default": "UnityGradient { }" },
+        { "name": "speed", "key": "speed", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "steer", "key": "steer", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "eased", "key": "eased", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "held", "key": "held", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "first", "key": "first", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "slope", "key": "slope", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "sorted", "key": "sorted", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "nothing", "key": "nothing", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "keys", "key": "keys", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "shade", "key": "shade", "kind": "state", "serialized": true, "shape": 5 }
+      ],
+      "requires": [],
+      "methods": [{ "purr": "Car_Drive", "method": "Drive", "kind": "simulate", "line": 21 }],
+      "commands": [] },
+    { "name": "WaveDirector", "class": "WaveDirector", "file": "WaveDirector.cs", "line": 6, "transform": true,
+      "fields": [
+        { "name": "settings", "key": "settings", "kind": "state", "serialized": true, "shape": 7 },
+        { "name": "enemy", "key": "enemy", "kind": "prefab", "serialized": true, "spawned": { "file": "WaveDirector.cs", "line": 24 }, "shape": 8 },
+        { "name": "leg", "key": "leg", "kind": "state", "serialized": true, "shape": 9 },
+        { "name": "steps", "key": "steps", "kind": "state", "serialized": true, "shape": 10 },
+        { "name": "elapsed", "key": "elapsed", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "spawns", "key": "spawns", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "due", "key": "due", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "high", "key": "high", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "stepped", "key": "stepped", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "spawned", "key": "spawned", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "color", "key": "color", "kind": "state", "serialized": true, "shape": 5 }
+      ],
+      "requires": [],
+      "methods": [{ "purr": "WaveDirector_Direct", "method": "Direct", "kind": "simulate", "line": 17 }],
+      "commands": [] }
+  ],
+  "shapes": [
+    { "form": "number", "type": "float" },
+    { "form": "number", "type": "int" },
+    { "form": "struct", "type": "UnityKeyframe", "fields": [{ "name": "time", "key": "time", "shape": 0 }, { "name": "value", "key": "value", "shape": 0 }, { "name": "inSlope", "key": "inSlope", "shape": 0 }, { "name": "outSlope", "key": "outSlope", "shape": 0 }, { "name": "weightedMode", "key": "weightedMode", "shape": 1 }, { "name": "inWeight", "key": "inWeight", "shape": 0 }, { "name": "outWeight", "key": "outWeight", "shape": 0 }] },
+    { "form": "list", "type": "List<UnityKeyframe>", "element": 2 },
+    { "form": "struct", "type": "UnityAnimationCurve", "fields": [{ "name": "keys", "key": "m_Curve", "shape": 3 }, { "name": "before", "key": "m_PreInfinity", "shape": 1 }, { "name": "after", "key": "m_PostInfinity", "shape": 1 }] },
+    { "form": "color", "type": "Color", "cs": "UnityEngine.Color" },
+    { "form": "struct", "type": "UnityGradient", "fields": [{ "name": "key0", "key": "key0", "shape": 5 }, { "name": "key1", "key": "key1", "shape": 5 }, { "name": "key2", "key": "key2", "shape": 5 }, { "name": "key3", "key": "key3", "shape": 5 }, { "name": "key4", "key": "key4", "shape": 5 }, { "name": "key5", "key": "key5", "shape": 5 }, { "name": "key6", "key": "key6", "shape": 5 }, { "name": "key7", "key": "key7", "shape": 5 }, { "name": "ctime0", "key": "ctime0", "shape": 1 }, { "name": "ctime1", "key": "ctime1", "shape": 1 }, { "name": "ctime2", "key": "ctime2", "shape": 1 }, { "name": "ctime3", "key": "ctime3", "shape": 1 }, { "name": "ctime4", "key": "ctime4", "shape": 1 }, { "name": "ctime5", "key": "ctime5", "shape": 1 }, { "name": "ctime6", "key": "ctime6", "shape": 1 }, { "name": "ctime7", "key": "ctime7", "shape": 1 }, { "name": "atime0", "key": "atime0", "shape": 1 }, { "name": "atime1", "key": "atime1", "shape": 1 }, { "name": "atime2", "key": "atime2", "shape": 1 }, { "name": "atime3", "key": "atime3", "shape": 1 }, { "name": "atime4", "key": "atime4", "shape": 1 }, { "name": "atime5", "key": "atime5", "shape": 1 }, { "name": "atime6", "key": "atime6", "shape": 1 }, { "name": "atime7", "key": "atime7", "shape": 1 }, { "name": "mode", "key": "m_Mode", "shape": 1 }, { "name": "colors", "key": "m_NumColorKeys", "shape": 1 }, { "name": "alphas", "key": "m_NumAlphaKeys", "shape": 1 }] },
+    { "form": "data", "type": "WaveSettings" },
+    { "form": "prefab", "type": "Prefab" },
+    { "form": "struct", "type": "Leg", "fields": [{ "name": "height", "key": "height", "shape": 4 }, { "name": "length", "key": "length", "shape": 0 }] },
+    { "form": "list", "type": "List<UnityAnimationCurve>", "element": 4 }
+  ],
+  "enums": [],
+  "data": [
+    { "name": "WaveSettings", "class": "WaveSettings", "file": "WaveSettings.cs", "line": 15,
+      "fields": [
+        { "name": "spawnsPerSecond", "key": "spawnsPerSecond", "shape": 4 },
+        { "name": "tint", "key": "tint", "shape": 6 }
+      ] }
+  ] }

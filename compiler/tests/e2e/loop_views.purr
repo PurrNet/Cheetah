@@ -1,0 +1,360 @@
+// Loops that index lists whose shape they keep read and write them through a
+// view found before the loop (purr_list_loop): lists in chunks and side by
+// side, a function's local list, an asset's list read and a copy of it
+// written, indexes past either end, nested loops sharing a view, loops that
+// hand lists to functions which keep their shape, and the loops that keep
+// caches instead (they add to the list, or hand it to one that may not), and
+// methods called on the elements of lists their systems only read.
+// Each check counts; loop_views_test.c reads them, and checks a snapshot
+// taken before a tick keeps what the tick's loops wrote over.
+
+scene Main { }
+
+struct Cell
+{
+    int id;
+    float3 p;
+    float w;
+
+    float Heft() { return w + p.x; }
+}
+
+struct Corner
+{
+    float3 position;
+    float3 normal;
+}
+
+asset Mesh<Corner> quad = "assets/meshes/quad.glb";
+
+const int BIG = 3000; // 20-byte cells: several chunks
+
+singleton Data
+{
+    List<Cell> big;
+    List<int> small;
+    List<int> order;
+    int round;
+    int checks;
+    int passed;
+    int firstFailure;
+    float weight;   // What the scattered writes leave in big[7].w
+}
+
+// What the loops over singletons taken read-only leave
+singleton Tally
+{
+    List<Entity> pins;
+    int pings;
+    float heft;
+}
+
+component Pin { int hits; }
+event Ping { int by; }
+
+const int PINS = 40;
+
+event(EarlySpawned) Setup(with Main, mut Tally tally)
+{
+    for (var i = 0; i < PINS; i++) tally.pins.Add(Spawn(Pin));
+}
+
+event(Ping ping) OnPing(mut Pin pin, mut Tally tally)
+{
+    pin.hits += ping.by;
+    tally.pings += ping.by;
+}
+
+int Turn(int k) { return (k * 7 + 3) % PINS; }
+
+// A method called on an element reads it: an entity's goes by the handle, and a struct's that isn't `mut`
+// only has its fields to read. Neither makes its loop one that writes the list, which a singleton taken
+// read-only couldn't be prepared for.
+system Reads(Tally tally)
+{
+    for (var k = 0; k < PINS; k++) tally.pins[Turn(k)].Send(Ping { by = k + 1 });
+}
+
+void Check(mut Data d, bool ok)
+{
+    d.checks++;
+    if (ok) d.passed++;
+    else if (d.firstFailure == 0) d.firstFailure = d.checks;
+}
+
+// A function's own lists, in the scratch area
+int Scratch(int n)
+{
+    mut List<int> values = [];
+    values.Resize(n);
+    for (var i = 0; i < values.count; i++) values[i] = i * 2;
+    mut int sum = 0;
+    for (var i = 0; i < values.count; i++) sum += values[i];
+    return sum;
+}
+
+// A list a mut parameter names, written through a view
+void Double(mut List<Cell> cells)
+{
+    for (var i = 0; i < cells.count; i++) cells[i].w = cells[i].w * 2;
+}
+
+// A heap's sift-down: the loop reads the lists and hands them on to functions that only read and write their
+// elements (Exchange, through ExchangeVia), so it takes views of them, written through as Exchange writes
+void Exchange(mut List<int> items, mut List<float> keys, int a, int b)
+{
+    int t = items[a];
+    items[a] = items[b];
+    items[b] = t;
+    float k = keys[a];
+    keys[a] = keys[b];
+    keys[b] = k;
+}
+
+void ExchangeVia(mut List<int> items, mut List<float> keys, int a, int b) { Exchange(items, keys, a, b); }
+
+void Sift(mut List<int> items, mut List<float> keys)
+{
+    mut int i = 0;
+    while (true)
+    {
+        int l = i * 2 + 1;
+        int r = l + 1;
+        mut int least = i;
+        if (l < items.count && (keys[l] < keys[least] || (keys[l] == keys[least] && items[l] < items[least]))) least = l;
+        if (r < items.count && (keys[r] < keys[least] || (keys[r] == keys[least] && items[r] < items[least]))) least = r;
+        if (least == i) break;
+        ExchangeVia(items, keys, i, least);
+        i = least;
+    }
+}
+
+// A heap in chunks whose top is too big, sifted down: what was second is on top, and it's a heap again
+bool Sifts()
+{
+    mut List<int> items = [];
+    mut List<float> keys = [];
+    for (var i = 0; i < BIG * 4; i++)
+    {
+        items.Add(i);
+        keys.Add(i);
+    }
+    keys[0] = BIG * 10;
+    Sift(items, keys);
+    mut bool heap = items[0] == 1 && keys[0] == 1;
+    for (var i = 1; i < keys.count; i++)
+    {
+        heap = heap && keys[(i - 1) / 2] <= keys[i] && (keys[i] == items[i] || (items[i] == 0 && keys[i] == BIG * 10));
+    }
+    return heap && items[BIG * 2] == BIG * 2;
+}
+
+// A switch in a loop: its arms read and write the list as the loop does, so the loop takes a view of it
+int Switches()
+{
+    mut List<int> items = [];
+    items.Resize(BIG);
+    for (var i = 0; i < items.count; i++)
+    {
+        switch (i % 3)
+        {
+            case 0:
+                items[i] = i;
+                break;
+            case 1:
+                items[i] = items[i - 1] + 1;
+                break;
+            default:
+                items[i] = 0;
+                break;
+        }
+    }
+    mut int sum = 0;
+    for (var i = 0; i < items.count; i++) sum += items[i];
+    return sum;
+}
+
+// ...and one whose arm adds to the list keeps caches: what's added is read back
+int SwitchGrows()
+{
+    mut List<int> items = [];
+    mut int sum = 0;
+    for (var i = 0; i < 300; i++)
+    {
+        switch (i % 2)
+        {
+            case 0:
+                items.Add(i);
+                break;
+            default:
+                items.Add(items[i - 1] + 1);
+                break;
+        }
+        sum += items[i];
+    }
+    return sum;
+}
+
+// One list handed as two mut parameters, grown through one while it's read through the other, in a switch's arm
+// and in an if: the loop keeps caches, as the parameters may name one list, and reads what was added
+int Aliased(mut List<int> a, mut List<int> b)
+{
+    mut int sum = 0;
+    for (var i = 0; i < 300; i++)
+    {
+        switch (i % 2)
+        {
+            case 0:
+                b.Add(i);
+                break;
+            default:
+                b.Add(i);
+                break;
+        }
+        sum += a[a.count - 1];
+    }
+    return sum;
+}
+
+int AliasedIf(mut List<int> a, mut List<int> b)
+{
+    mut int sum = 0;
+    for (var i = 0; i < 300; i++)
+    {
+        if (i >= 0) b.Add(i);
+        sum += a[a.count - 1];
+    }
+    return sum;
+}
+
+int Aliases()
+{
+    mut List<int> l = [];
+    mut List<int> m = [];
+    return Aliased(l, l) + AliasedIf(m, m);
+}
+
+// A loop that hands its list to a function that adds to it keeps caches: what's added is read back
+void Append(mut List<int> items, int value) { items.Add(value); }
+
+int Appends()
+{
+    mut List<int> items = [];
+    mut int sum = 0;
+    for (var i = 0; i < 300; i++)
+    {
+        Append(items, i);
+        sum += items[i];
+    }
+    return sum;
+}
+
+// ...and one that hands it to a function calling itself, which isn't looked into
+int Back(mut List<int> items, int n)
+{
+    if (n == 0) return items[0];
+    items[n] = items[n - 1] + 1;
+    return Back(items, n - 1);
+}
+
+int Recurses()
+{
+    mut List<int> items = [];
+    items.Resize(50);
+    mut int sum = 0;
+    for (var i = 1; i < 50; i++) sum += Back(items, i) + items[i];
+    return sum;
+}
+
+system Weighs(Data d, mut Tally tally)
+{
+    mut float heft = 0;
+    for (var i = 0; i < d.big.count; i += 500) heft += d.big[i].Heft();
+    tally.heft = heft;
+}
+
+system Run(mut Data d)
+{
+    d.round++;
+    if (d.round == 1)
+    {
+        for (var i = 0; i < BIG; i++) d.big.Add(Cell { id = i, p = float3(i, 0, 0), w = 1 });
+        for (var i = 0; i < 10; i++) d.small.Add(i);
+        for (var i = 0; i < BIG; i++) d.order.Add(i * 977 % BIG); // Scattered across the chunks
+        return;
+    }
+    // Scattered reads and writes of a list in chunks, two indexes going back and forth
+    for (var k = 0; k < d.order.count; k++)
+    {
+        int j = d.order[k];
+        int back = BIG - 1 - j;
+        d.big[j].w += 1;
+        d.big[back].p.y = d.big[j].p.x;
+    }
+    d.weight = d.big[7].w;
+    Check(d, d.big[7].w == d.round);
+    Check(d, d.big[BIG - 1 - 7].p.y == 7);
+
+    // Past either end: zero to read, nothing written
+    mut float outside = 0;
+    for (var k = -2; k < 2; k++)
+    {
+        outside += d.big[k * BIG].w;
+        d.big[k * BIG - 1].w = 99;
+    }
+    Check(d, outside == d.round);
+    Check(d, d.big.count == BIG);
+
+    // A list side by side, whole elements written
+    for (var i = 0; i < d.small.count; i++) d.small[i] = d.small[i] + 1;
+    Check(d, d.small[0] == d.round - 1 && d.small[9] == 9 + d.round - 1);
+
+    // Nested loops: the inner one goes on with the outer one's view
+    mut int nested = 0;
+    for (var a = 0; a < d.small.count; a++)
+    {
+        for (var b = 0; b < d.small.count; b++) nested += d.small[a] - d.small[b];
+    }
+    Check(d, nested == 0);
+
+    // A loop that adds to the list keeps the cache: what it adds is read back
+    mut List<int> grown = [];
+    for (var i = 0; i < 300; i++)
+    {
+        grown.Add(i);
+        if (i > 0) grown[i - 1] = grown[i] + grown[i - 1];
+    }
+    Check(d, grown.count == 300 && grown[0] == 1 && grown[298] == 299 + 298);
+
+    // A loop that hands the list on: written by the call, read after it
+    mut List<Cell> handed = [];
+    for (var i = 0; i < 400; i++) handed.Add(Cell { w = 1 });
+    mut float handedSum = 0;
+    for (var i = 0; i < 2; i++)
+    {
+        Double(handed);
+        handedSum += handed[399].w;
+    }
+    Check(d, handedSum == 2 + 4);
+
+    Check(d, Scratch(1000) == 999 * 1000);
+    Check(d, Sifts());
+    Check(d, Appends() == 299 * 300 / 2);
+    Check(d, Switches() == 2999 * 3000 / 2 - 1000 * (2 + 2999) / 2);
+    Check(d, SwitchGrows() == 299 * 300 / 2);
+    Check(d, Aliases() == 299 * 300);
+    Check(d, Recurses() == 49 * 50 / 2);
+
+    // An asset's list read, and a copy of it written: the copy made its own, the asset as it was
+    mut float ys = 0;
+    for (var i = 0; i < quad.vertices.count; i++) ys += quad.vertices[i].position.y;
+    mut var corners = quad.vertices;
+    for (var i = 0; i < corners.count; i++) corners[i].position.y += 10;
+    mut bool moved = corners.count == quad.vertices.count;
+    for (var i = 0; i < corners.count; i++) moved = moved && corners[i].position.y == quad.vertices[i].position.y + 10;
+    mut float again = 0;
+    for (var i = 0; i < quad.vertices.count; i++) again += quad.vertices[i].position.y;
+    Check(d, quad.vertices.count > 0);
+    Check(d, moved);
+    Check(d, again == ys);
+}

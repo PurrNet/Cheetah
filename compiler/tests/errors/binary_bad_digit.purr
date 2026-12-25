@@ -1,0 +1,8 @@
+// expect: invalid number '0b102'
+// expect: a binary integer can only have 0, 1, '_' between digits and an L suffix
+scene Main { }
+
+event(EarlySpawned) Setup(with Main)
+{
+    var x = 0b102;
+}

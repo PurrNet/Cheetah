@@ -1,0 +1,3 @@
+// expect: 'PURR_0_9_OR_NEWER' can't be defined here: names starting with PURR_ or PACKAGE_ are reserved
+#define PURR_0_9_OR_NEWER
+scene Main { }

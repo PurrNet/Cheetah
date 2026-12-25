@@ -1,0 +1,678 @@
+namespace Navigation;
+
+// The measure of function calls' list caches: the package as it was before its search's heap
+// and area checks were written in Search (cabd66ad), Push, Pop, Swap, Before, Walkable, Corner and CostOf small
+// functions handed its lists. Built as purr_navigation_calls, with the package's own test: the same corners, timed.
+
+// Paths over a walkable surface of triangles (a NavMesh): the nearest point on it, the path between two points as
+// its corners (A* over the triangles, then the funnel), and a ray along the surface. Ordinary Purr: the same corners
+// on every machine. Up is +y; the surface is searched seen from above (x and z), its heights from the triangles.
+//
+// Triangles face up (cross(b - a, c - a).y > 0), as `Geometry`'s grid makes them. Each triangle has an area
+// (0 to 31): a path takes only areas whose bit is in its mask, and each area costs its `costs` entry (at least 1) a
+// metre.
+
+enum PathStatus
+{
+    Complete, // from the start to the end
+    Partial, // the end can't be reached: to the reachable point nearest it
+    Invalid // no surface, or a point that isn't a number
+}
+
+#if PACKAGE_GEOMETRY
+NavMesh FromMesh(Geometry.Mesh mesh)
+{
+    mut NavMesh nav = default;
+    nav.vertices = mesh.vertices;
+    nav.indices = mesh.indices;
+    nav.Build();
+    return nav;
+}
+#endif
+
+struct NavMesh
+{
+    List<float3> vertices;
+    List<int> indices; // three a triangle
+    List<int> areas; // one a triangle (0 to 31), or empty: all 0
+    List<float> costs; // a metre's cost in each area, or empty: all 1
+
+    List<int> neighbors; // built: three a triangle, the one across edge i (corners i and i + 1), or -1
+    List<float3> centers; // built
+    // built: buckets seen from above, `gridCols` by `gridRows` cells of `gridCell` from (`gridX`, `gridZ`), each
+    // holding the triangles whose bounds reach over it, in order (bucket b's are bucketItems[bucketStart[b]] up to
+    // bucketStart[b + 1])
+    float gridX;
+    float gridZ;
+    float gridCell;
+    int gridCols;
+    int gridRows;
+    List<int> bucketStart;
+    List<int> bucketItems;
+    bool built;
+
+    int TriangleCount() { return indices.count / 3; }
+
+    // Works out which triangles meet. False, and nothing to search, for indices out of range or not three a
+    // triangle, points that aren't finite, or areas not one a triangle.
+    mut bool Build()
+    {
+        built = false;
+        neighbors.Clear();
+        centers.Clear();
+        int n = TriangleCount();
+        if (n == 0 || indices.count % 3 != 0 || (areas.count != 0 && areas.count != n)) return false;
+        for (var i = 0; i < vertices.count; i++)
+            if (!Finite(vertices[i])) return false;
+        for (var i = 0; i < indices.count; i++)
+            if (indices[i] < 0 || indices[i] >= vertices.count) return false;
+        neighbors.Resize(n * 3);
+        List<int> point = SamePoints();
+        mut Map<long, int> edges = default;
+        for (var t = 0; t < n; t++)
+        {
+            centers.Add((Corner(t, 0) + Corner(t, 1) + Corner(t, 2)) / 3);
+            for (var e = 0; e < 3; e++)
+            {
+                neighbors[t * 3 + e] = -1;
+                int a = point[indices[t * 3 + e]];
+                int b = point[indices[t * 3 + (e + 1) % 3]];
+                if (a == b) continue; // a corner twice: no edge
+                long key = long(Math.Min(a, b)) * 4294967296L + long(Math.Max(a, b));
+                if (edges.TryGet(key, out var other))
+                {
+                    if (other >= 0)
+                    {
+                        neighbors[t * 3 + e] = other / 3;
+                        neighbors[other] = t;
+                        edges[key] = -1; // an edge a third triangle shares joins none of them more
+                    }
+                }
+                else edges[key] = t * 3 + e;
+            }
+        }
+        Bucket();
+        built = true;
+        return true;
+    }
+
+    // Each vertex's point: the first vertex at the same place, within a ten-thousandth of a metre on every axis (a
+    // millionth of the farthest coordinate, past 100 m), so triangles that meet at a place meet whatever their
+    // vertices are: separate tiles of a grid, and vertices kept apart by their uvs or normals
+    List<int> SamePoints()
+    {
+        int count = vertices.count;
+        mut float far = 0;
+        for (var i = 0; i < count; i++)
+            far = Math.Max(far, Math.Max(Math.Abs(vertices[i].x), Math.Max(Math.Abs(vertices[i].y), Math.Abs(vertices[i].z))));
+        float tolerance = Math.Max(0.0001, far * 0.000001);
+        float step = tolerance * 4; // a cell: a point within the tolerance of another is in its cell or, near a side, beside it
+        mut List<int> point = default;
+        mut List<int> next = default; // the vertex before it in its cell, or -1
+        point.Resize(count);
+        next.Resize(count);
+        mut Map<int3, int> last = default; // each cell's last vertex
+        for (var i = 0; i < count; i++)
+        {
+            float3 v = vertices[i];
+            float3 scaled = v / step;
+            float3 low = float3(Math.Floor(scaled.x), Math.Floor(scaled.y), Math.Floor(scaled.z));
+            float3 into = scaled - low; // where in its cell, 0 to 1 each way
+            int3 cell = int3(int(low.x), int(low.y), int(low.z));
+            point[i] = i;
+            for (var near = 0; near < 27 && point[i] == i; near++)
+            {
+                int3 by = int3(near % 3 - 1, near / 3 % 3 - 1, near / 9 - 1);
+                if ((by.x < 0 && into.x > 0.25) || (by.x > 0 && into.x < 0.75) || (by.y < 0 && into.y > 0.25) ||
+                    (by.y > 0 && into.y < 0.75) || (by.z < 0 && into.z > 0.25) || (by.z > 0 && into.z < 0.75))
+                    continue;
+                if (!last.TryGet(cell + by, out var k)) continue;
+                for (var j = k; j >= 0; j = next[j])
+                {
+                    float3 d = vertices[j] - v;
+                    if (Math.Abs(d.x) <= tolerance && Math.Abs(d.y) <= tolerance && Math.Abs(d.z) <= tolerance)
+                    {
+                        point[i] = point[j];
+                        break;
+                    }
+                }
+            }
+            if (last.TryGet(cell, out var before)) next[i] = before;
+            else next[i] = -1;
+            last[cell] = i;
+        }
+        return point;
+    }
+
+    // The buckets: about two triangles a bucket, each triangle in every bucket its bounds (a little wider, so a
+    // point on its edge is in one of them) reach over
+    mut void Bucket()
+    {
+        bucketStart.Clear();
+        bucketItems.Clear();
+        int n = TriangleCount();
+        mut float minX = vertices[0].x;
+        mut float maxX = minX;
+        mut float minZ = vertices[0].z;
+        mut float maxZ = minZ;
+        for (var i = 1; i < vertices.count; i++)
+        {
+            minX = Math.Min(minX, vertices[i].x);
+            maxX = Math.Max(maxX, vertices[i].x);
+            minZ = Math.Min(minZ, vertices[i].z);
+            maxZ = Math.Max(maxZ, vertices[i].z);
+        }
+        float w = Math.Max(maxX - minX, 0.001);
+        float h = Math.Max(maxZ - minZ, 0.001);
+        gridX = minX;
+        gridZ = minZ;
+        gridCell = Math.Max(Math.Sqrt(w * h * 2 / float(n)), 0.001);
+        gridCols = int(Math.Clamp(Math.Floor(w / gridCell) + 1, 1, 1024));
+        gridRows = int(Math.Clamp(Math.Floor(h / gridCell) + 1, 1, 1024));
+        gridCell = Math.Max(gridCell, Math.Max(w / float(gridCols), h / float(gridRows)));
+        float pad = gridCell * 0.0001;
+        bucketStart.Resize(gridCols * gridRows + 1);
+        for (var pass = 0; pass < 2; pass++)
+        {
+            if (pass == 1)
+            {
+                // counts become starts; each bucket's end is filled up to as its triangles come
+                mut int sum = 0;
+                for (var b = 0; b <= gridCols * gridRows; b++)
+                {
+                    int c = bucketStart[b];
+                    bucketStart[b] = sum;
+                    sum += c;
+                }
+                bucketItems.Resize(sum);
+            }
+            for (var t = 0; t < n; t++)
+            {
+                float3 a = Corner(t, 0);
+                float3 b = Corner(t, 1);
+                float3 c = Corner(t, 2);
+                int x0 = BucketX(Math.Min(a.x, Math.Min(b.x, c.x)) - pad);
+                int x1 = BucketX(Math.Max(a.x, Math.Max(b.x, c.x)) + pad);
+                int z0 = BucketZ(Math.Min(a.z, Math.Min(b.z, c.z)) - pad);
+                int z1 = BucketZ(Math.Max(a.z, Math.Max(b.z, c.z)) + pad);
+                for (var z = z0; z <= z1; z++)
+                    for (var x = x0; x <= x1; x++)
+                    {
+                        int k = z * gridCols + x;
+                        if (pass == 0) bucketStart[k] += 1;
+                        else
+                        {
+                            bucketItems[bucketStart[k]] = t;
+                            bucketStart[k] += 1;
+                        }
+                    }
+            }
+        }
+        // each start was moved to its bucket's end, the next one's start: put back one along
+        for (var b = gridCols * gridRows; b > 0; b--)
+            bucketStart[b] = bucketStart[b - 1];
+        bucketStart[0] = 0;
+    }
+
+    int BucketX(float x) { return int(Math.Clamp(Math.Floor((x - gridX) / gridCell), 0, float(gridCols - 1))); }
+    int BucketZ(float z) { return int(Math.Clamp(Math.Floor((z - gridZ) / gridCell), 0, float(gridRows - 1))); }
+
+    float3 Corner(int triangle, int i) { return vertices[indices[triangle * 3 + i]]; }
+
+    int AreaOf(int triangle) { return areas.count > 0 ? areas[triangle] : 0; }
+
+    bool Walkable(int triangle, int mask)
+    {
+        int area = AreaOf(triangle);
+        return area >= 0 && area < 32 && ((mask >> area) & 1) != 0;
+    }
+
+    float CostOf(int triangle)
+    {
+        int area = AreaOf(triangle);
+        return area >= 0 && area < costs.count ? Math.Max(costs[area], 1) : 1;
+    }
+
+    // The point on a walkable triangle nearest `p`, and its triangle; -1 with no walkable triangle.
+    int Nearest(float3 p, int mask, out float3 point)
+    {
+        point = p;
+        mut int best = -1;
+        mut float bestSq = 0;
+        if (!built || !Finite(p)) return -1;
+        // The point's bucket, then the rings of buckets around it, until no triangle not yet looked at can be
+        // nearer: one not looked at is wholly outside the rings, so at least as far as their nearest side. A
+        // triangle in several buckets is looked at again to no effect; a tie goes to the lower triangle.
+        int cx = BucketX(p.x);
+        int cz = BucketZ(p.z);
+        int most = Math.Max(gridCols, gridRows);
+        for (var r = 0; r < most; r++)
+        {
+            for (var z = cz - r; z <= cz + r; z++)
+            {
+                if (z < 0 || z >= gridRows) continue;
+                int step = z == cz - r || z == cz + r || r == 0 ? 1 : 2 * r; // a ring's sides, not its inside
+                for (var x = cx - r; x <= cx + r; x += step)
+                {
+                    if (x < 0 || x >= gridCols) continue;
+                    int k = z * gridCols + x;
+                    for (var i = bucketStart[k]; i < bucketStart[k + 1]; i++)
+                    {
+                        int t = bucketItems[i];
+                        if (!Walkable(t, mask)) continue;
+                        float3 on = ClosestOnTriangle(p, Corner(t, 0), Corner(t, 1), Corner(t, 2));
+                        float d = Math.LengthSq(on - p);
+                        if (best < 0 || d < bestSq || (d == bestSq && t < best))
+                        {
+                            best = t;
+                            bestSq = d;
+                            point = on;
+                        }
+                    }
+                }
+            }
+            mut bool more = false;
+            mut float lower = 3.4e38;
+            if (cx + r + 1 < gridCols) { more = true; lower = Math.Min(lower, gridX + float(cx + r + 1) * gridCell - p.x); }
+            if (cx - r > 0) { more = true; lower = Math.Min(lower, p.x - (gridX + float(cx - r) * gridCell)); }
+            if (cz + r + 1 < gridRows) { more = true; lower = Math.Min(lower, gridZ + float(cz + r + 1) * gridCell - p.z); }
+            if (cz - r > 0) { more = true; lower = Math.Min(lower, p.z - (gridZ + float(cz - r) * gridCell)); }
+            if (!more) break;
+            float sure = Math.Max(lower - gridCell * 0.01, 0); // less a margin for the rounding of the sides
+            if (best >= 0 && sure * sure > bestSq) break;
+        }
+        return best;
+    }
+
+    // The path from `from` to `to` as its corners (both ends included, each on the surface), through the triangles
+    // `mask` lets it walk, cheapest by the areas' costs.
+    PathStatus FindPath(float3 from, float3 to, int mask, mut List<float3> corners)
+    {
+        corners.Clear();
+        int start = Nearest(from, mask, out var a);
+        int goal = Nearest(to, mask, out var b);
+        if (start < 0 || goal < 0) return PathStatus.Invalid;
+        mut List<int> route = default;
+        bool reached = Search(start, goal, a, b, mask, route);
+        int last = route[route.count - 1];
+        float3 finish = reached ? b : ClosestOnTriangle(b, Corner(last, 0), Corner(last, 1), Corner(last, 2));
+        Funnel(route, a, finish, corners);
+        // a shortcut crosses only areas the route walked: one through a dearer area isn't cheaper
+        mut int walked = 0;
+        for (var i = 0; i < route.count; i++)
+            walked |= 1 << AreaOf(route[i]);
+        Straighten(corners, mask & walked);
+        return reached ? PathStatus.Complete : PathStatus.Partial;
+    }
+
+    // The funnel's line is the shortest in the triangles A* went through, which may bend where a straight line fits
+    // (a grid's diagonals all one way): each corner the surface lets one see past is dropped.
+    void Straighten(mut List<float3> corners, int mask)
+    {
+        if (corners.count < 3) return;
+        mut List<float3> kept = default;
+        kept.Add(corners[0]);
+        mut int i = 0;
+        while (i < corners.count - 1)
+        {
+            mut int j = corners.count - 1;
+            while (j > i + 1 && Raycast(corners[i], corners[j], mask, out _)) j--;
+            kept.Add(corners[j]);
+            i = j;
+        }
+        corners = kept;
+    }
+
+    // A* over the triangles: their order from start to goal (or to the reachable one nearest the goal) in `route`.
+    bool Search(int start, int goal, float3 from, float3 to, int mask, mut List<int> route)
+    {
+        int n = TriangleCount();
+        mut List<float> cost = default;
+        mut List<int> came = default;
+        mut List<float3> at = default; // where a triangle was entered: its edge's middle
+        mut List<byte> closed = default;
+        cost.Resize(n);
+        came.Resize(n);
+        at.Resize(n);
+        closed.Resize(n);
+        for (var i = 0; i < n; i++)
+        {
+            cost[i] = -1;
+            came[i] = -1;
+        }
+        mut List<int> heap = default;
+        mut List<float> keys = default;
+        cost[start] = 0;
+        at[start] = from;
+        Push(heap, keys,start, Math.Distance(from, to));
+        mut int nearest = start;
+        mut float nearestSq = Math.LengthSq(centers[start] - to);
+        while (heap.count > 0)
+        {
+            int t = Pop(heap, keys);
+            if (closed[t] != 0) continue;
+            closed[t] = 1;
+            if (t == goal)
+            {
+                nearest = goal;
+                break;
+            }
+            float sq = Math.LengthSq(centers[t] - to);
+            if (sq < nearestSq || (sq == nearestSq && t < nearest))
+            {
+                nearest = t;
+                nearestSq = sq;
+            }
+            for (var e = 0; e < 3; e++)
+            {
+                int next = neighbors[t * 3 + e];
+                if (next < 0 || closed[next] != 0 || !Walkable(next, mask)) continue;
+                float3 middle = (Corner(t, e) + Corner(t, (e + 1) % 3)) * 0.5;
+                float g = cost[t] + Math.Distance(at[t], middle) * CostOf(t);
+                if (cost[next] >= 0 && g >= cost[next]) continue;
+                cost[next] = g;
+                came[next] = t;
+                at[next] = middle;
+                Push(heap, keys,next, g + Math.Distance(middle, to));
+            }
+        }
+        route.Clear();
+        for (var t = nearest; t >= 0; t = came[t]) route.Add(t);
+        for (var i = 0; i < route.count / 2; i++)
+        {
+            int j = route.count - 1 - i;
+            int kept = route[i];
+            route[i] = route[j];
+            route[j] = kept;
+        }
+        return nearest == goal;
+    }
+
+    // The corners of the straightest line through the triangles of `route` (the simple stupid funnel)
+    void Funnel(List<int> route, float3 from, float3 to, mut List<float3> corners)
+    {
+        // Each step's portal: the edge two triangles share, its left and right as one walks through it
+        mut List<float3> lefts = default;
+        mut List<float3> rights = default;
+        lefts.Add(from);
+        rights.Add(from);
+        // A point on an edge or a corner is in each triangle there: the walk starts from the last of the route's
+        // triangles that holds the start, and ends at the first after it that holds the end
+        mut int first = 0;
+        for (var i = 0; i < route.count; i++)
+            if (Inside(route[i], float2(from.x, from.z))) first = i;
+        mut int end = route.count - 1;
+        for (var i = route.count - 1; i >= first; i--)
+            if (Inside(route[i], float2(to.x, to.z))) end = i;
+        for (var i = first; i < end; i++)
+        {
+            int t = route[i];
+            int next = route[i + 1];
+            for (var e = 0; e < 3; e++)
+            {
+                if (neighbors[t * 3 + e] != next) continue;
+                // a triangle facing up, walked out across edge (e, e + 1): corner e is on the left
+                lefts.Add(Corner(t, e));
+                rights.Add(Corner(t, (e + 1) % 3));
+                break;
+            }
+        }
+        lefts.Add(to);
+        rights.Add(to);
+        corners.Add(from);
+        mut float3 apex = from;
+        mut float3 left = lefts[0];
+        mut float3 right = rights[0];
+        mut int apexAt = 0;
+        mut int leftAt = 0;
+        mut int rightAt = 0;
+        mut int guard = 0;
+        for (mut var i = 1; i < lefts.count; i++)
+        {
+            guard++;
+            if (guard > lefts.count * 4) break;
+            float3 l = lefts[i];
+            float3 r = rights[i];
+            // the right side narrows the funnel
+            if (Side(apex, right, r) <= 0)
+            {
+                if (Same(apex, right) || Side(apex, left, r) >= 0) // on the left side's line narrows, not crosses
+                {
+                    right = r;
+                    rightAt = i;
+                }
+                else
+                {
+                    // past the left side: its corner is a corner of the path
+                    apex = left;
+                    apexAt = leftAt;
+                    Add(corners,apex);
+                    left = apex;
+                    right = apex;
+                    leftAt = apexAt;
+                    rightAt = apexAt;
+                    i = apexAt;
+                    continue;
+                }
+            }
+            // the left side narrows it
+            if (Side(apex, left, l) >= 0)
+            {
+                if (Same(apex, left) || Side(apex, right, l) <= 0)
+                {
+                    left = l;
+                    leftAt = i;
+                }
+                else
+                {
+                    apex = right;
+                    apexAt = rightAt;
+                    Add(corners,apex);
+                    left = apex;
+                    right = apex;
+                    leftAt = apexAt;
+                    rightAt = apexAt;
+                    i = apexAt;
+                    continue;
+                }
+            }
+        }
+        Add(corners,to);
+    }
+
+    // How far along the surface from `from` toward `to` one can walk in a straight line: true and where, where an
+    // edge with nothing walkable across it is met first; false where `to` is reached (`hit` is then `to`, on the
+    // surface).
+    bool Raycast(float3 from, float3 to, int mask, out float3 hit)
+    {
+        hit = from;
+        mut int t = Nearest(from, mask, out var start);
+        if (t < 0 || !Finite(to)) return true;
+        hit = start;
+        float2 a = float2(start.x, start.z);
+        float2 b = float2(to.x, to.z);
+        // On an edge or a corner several triangles hold the start: the one the ray goes into
+        if (Math.LengthSq(b - a) == 0) return false;
+        float2 ahead = a + Math.Normalize(b - a) * 0.001;
+        mut bool into = false;
+        int k = BucketZ(a.y) * gridCols + BucketX(a.x); // every triangle holding the start is in its bucket, in order
+        for (var j = bucketStart[k]; j < bucketStart[k + 1] && !into; j++)
+        {
+            int i = bucketItems[j];
+            if (Walkable(i, mask) && Inside(i, a) && Inside(i, ahead))
+            {
+                t = i;
+                into = true;
+            }
+        }
+        if (!into) return true; // from an edge straight off the surface
+
+        mut int came = -1;
+        for (var steps = 0; steps < TriangleCount() + 1; steps++)
+        {
+            if (Inside(t, b))
+            {
+                hit = OnTriangle(t, b);
+                return false;
+            }
+            mut int exit = -1;
+            mut float along = 0;
+            for (var e = 0; e < 3; e++)
+            {
+                if (neighbors[t * 3 + e] == came && came >= 0) continue;
+                float3 p = Corner(t, e);
+                float3 q = Corner(t, (e + 1) % 3);
+                if (Crosses(a, b, float2(p.x, p.z), float2(q.x, q.z), out var f) && f >= along)
+                {
+                    exit = e;
+                    along = f;
+                }
+            }
+            if (exit < 0)
+            {
+                hit = OnTriangle(t, b);
+                return false;
+            }
+            float2 there = a + (b - a) * along;
+            int next = neighbors[t * 3 + exit];
+            if (next < 0 || !Walkable(next, mask))
+            {
+                hit = OnTriangle(t, there);
+                return true;
+            }
+            came = t;
+            t = next;
+        }
+        return true;
+    }
+
+    // Whether a point seen from above is in a triangle (its edges included)
+    bool Inside(int t, float2 p)
+    {
+        float3 a = Corner(t, 0);
+        float3 b = Corner(t, 1);
+        float3 c = Corner(t, 2);
+        float3 q = float3(p.x, 0, p.y);
+        return Side(a, b, q) >= 0 && Side(b, c, q) >= 0 && Side(c, a, q) >= 0;
+    }
+
+    // A point seen from above, put on a triangle's plane (its height there)
+    float3 OnTriangle(int t, float2 p)
+    {
+        float3 a = Corner(t, 0);
+        float3 b = Corner(t, 1);
+        float3 c = Corner(t, 2);
+        float3 n = Math.Cross(b - a, c - a);
+        float y = Math.Abs(n.y) > 0 ? a.y - (n.x * (p.x - a.x) + n.z * (p.y - a.z)) / n.y : a.y;
+        return float3(p.x, y, p.y);
+    }
+}
+
+// Twice the area of a, b, c seen from above, above 0 for a triangle facing up (cross(b - a, c - a).y > 0): c is on
+// the right of a to b, walking on the surface
+float Side(float3 a, float3 b, float3 c)
+{
+    return (c.x - a.x) * (b.z - a.z) - (b.x - a.x) * (c.z - a.z);
+}
+
+bool Same(float3 a, float3 b) { return Math.LengthSq(a - b) < 1e-12; }
+
+void Add(mut List<float3> corners, float3 p)
+{
+    if (corners.count == 0 || !Same(corners[corners.count - 1], p)) corners.Add(p);
+}
+
+bool Finite(float v) { return v >= -3.402823e38 && v <= 3.402823e38; }
+bool Finite(float3 v) { return Finite(v.x) && Finite(v.y) && Finite(v.z); }
+
+// Where segment a to b crosses segment p to q, as a fraction of a to b
+bool Crosses(float2 a, float2 b, float2 p, float2 q, out float along)
+{
+    along = 0;
+    float2 r = b - a;
+    float2 s = q - p;
+    float d = r.x * s.y - r.y * s.x;
+    if (d == 0) return false;
+    float2 w = p - a;
+    float t = (w.x * s.y - w.y * s.x) / d;
+    float u = (w.x * r.y - w.y * r.x) / d;
+    if (t < 0 || t > 1 || u < 0 || u > 1) return false;
+    along = t;
+    return true;
+}
+
+// The point of triangle a, b, c nearest p (Ericson, Real-Time Collision Detection, 5.1.5)
+float3 ClosestOnTriangle(float3 p, float3 a, float3 b, float3 c)
+{
+    float3 ab = b - a;
+    float3 ac = c - a;
+    float3 ap = p - a;
+    float d1 = Math.Dot(ab, ap);
+    float d2 = Math.Dot(ac, ap);
+    if (d1 <= 0 && d2 <= 0) return a;
+    float3 bp = p - b;
+    float d3 = Math.Dot(ab, bp);
+    float d4 = Math.Dot(ac, bp);
+    if (d3 >= 0 && d4 <= d3) return b;
+    float vc = d1 * d4 - d3 * d2;
+    if (vc <= 0 && d1 >= 0 && d3 <= 0) return a + ab * (d1 / (d1 - d3));
+    float3 cp = p - c;
+    float d5 = Math.Dot(ab, cp);
+    float d6 = Math.Dot(ac, cp);
+    if (d6 >= 0 && d5 <= d6) return c;
+    float vb = d5 * d2 - d1 * d6;
+    if (vb <= 0 && d2 >= 0 && d6 <= 0) return a + ac * (d2 / (d2 - d6));
+    float va = d3 * d6 - d5 * d4;
+    if (va <= 0 && (d4 - d3) >= 0 && (d5 - d6) >= 0) return b + (c - b) * ((d4 - d3) / ((d4 - d3) + (d5 - d6)));
+    float denom = 1 / (va + vb + vc);
+    return a + ab * (vb * denom) + ac * (vc * denom);
+}
+
+// A binary heap of triangles by key, least first; ties by the lower triangle, so every machine pops the same
+void Push(mut List<int> heap, mut List<float> keys, int item, float key)
+{
+    heap.Add(item);
+    keys.Add(key);
+    mut int i = heap.count - 1;
+    while (i > 0)
+    {
+        int up = (i - 1) / 2;
+        if (!Before(keys[i], heap[i], keys[up], heap[up])) break;
+        Swap(heap, keys,i, up);
+        i = up;
+    }
+}
+
+int Pop(mut List<int> heap, mut List<float> keys)
+{
+    int top = heap[0];
+    int last = heap.count - 1;
+    Swap(heap, keys,0, last);
+    heap.RemoveAt(last);
+    keys.RemoveAt(last);
+    mut int i = 0;
+    while (true)
+    {
+        int l = i * 2 + 1;
+        int r = l + 1;
+        mut int least = i;
+        if (l < heap.count && Before(keys[l], heap[l], keys[least], heap[least])) least = l;
+        if (r < heap.count && Before(keys[r], heap[r], keys[least], heap[least])) least = r;
+        if (least == i) break;
+        Swap(heap, keys,i, least);
+        i = least;
+    }
+    return top;
+}
+
+bool Before(float a, int ai, float b, int bi) { return a < b || (a == b && ai < bi); }
+
+void Swap(mut List<int> heap, mut List<float> keys, int a, int b)
+{
+    int h = heap[a];
+    heap[a] = heap[b];
+    heap[b] = h;
+    float k = keys[a];
+    keys[a] = keys[b];
+    keys[b] = k;
+}

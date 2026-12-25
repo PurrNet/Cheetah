@@ -1,0 +1,151 @@
+settings
+{
+    title = "Active";
+    tickRate = 30;
+    maxPlayers = 1;
+}
+
+component Asleep { }
+
+component Blinker
+{
+    int ticks;
+    int seenOn;
+    int bumps;
+    int lates;
+    local int shown;
+}
+
+[Tick]
+system Blinker_Update(mut Blinker blinker, World world, without UnityEngine.Inactive)
+{
+    blinker.ticks += 1;
+    if (!world.Has<UnityEngine.InactiveSelf>(this)) blinker.seenOn += 1;
+    if (blinker.ticks == 3)
+    {
+        this.Add(UnityEngine.InactiveSelf, UnityEngine.Inactive);
+    }
+}
+
+[Tick]
+[After(Blinker_Update, Counter_Update, Partner_Update, Sleeper_Update)]
+system Blinker_LateUpdate(mut Blinker blinker, without UnityEngine.Inactive)
+{
+    blinker.lates += 1;
+}
+
+component Counter
+{
+    int on;
+    int every;
+    int looped;
+    int included;
+    int first;
+}
+
+[Tick]
+system Counter_Update(mut Counter counter, query (with Blinker, without UnityEngine.Inactive) everyBlinker, query (with Blinker) everyBlinkerOnOrOff, World world, without UnityEngine.Inactive)
+{
+    mut var count = 0;
+    foreach (var row in everyBlinker) count += 1;
+    counter.on = count;
+    mut var count2 = 0;
+    foreach (var row in everyBlinkerOnOrOff) count2 += 1;
+    counter.every = count2;
+    counter.looped = 0;
+    foreach (var blinker in everyBlinker) counter.looped += 1;
+    counter.included = 0;
+    foreach (var blinker in everyBlinkerOnOrOff) counter.included += 1;
+    counter.first = world.Has<Blinker>(FirstOfBlinker(everyBlinker)) ? 1 : 0;
+}
+
+scene Main { }
+
+event(EarlySpawned) Game_Setup(with Main)
+{
+    var blinker = Spawn(Blinker);
+    var lamp = Spawn(Lamp);
+    Spawn(Partner { blinker = blinker, lamp = lamp });
+    Spawn(Counter);
+    Spawn(Sleeper);
+}
+
+component Lamp
+{
+    int lit;
+}
+
+[Tick]
+system Lamp_Glow(mut Lamp lamp, without UnityEngine.Inactive)
+{
+    lamp.lit += 1;
+}
+
+component Partner
+{
+    Entity<Blinker> blinker;
+    Entity lamp;
+    int age;
+    int offSeen;
+    int lampOff;
+}
+
+[Tick]
+system Partner_Update(mut Partner partner, mut World world, without UnityEngine.Inactive)
+{
+    partner.age += 1;
+    if (world.Has<UnityEngine.InactiveSelf>(Entity<UnityEngine.InactiveSelf>(partner.blinker)))
+    {
+        partner.offSeen += 1;
+        world.Edit<Blinker>(partner.blinker, blinker)
+        {
+            Blinker_Bump(blinker);
+        }
+    }
+    if (partner.age == 6)
+    {
+        partner.blinker.Remove(UnityEngine.InactiveSelf, UnityEngine.Inactive, UnityEngine.Unawoken);
+    }
+    if (!world.Exists(partner.lamp)) return;
+    if (world.Has<UnityEngine.Inactive>(Entity<UnityEngine.Inactive>(partner.lamp))) partner.lampOff += 1;
+    if (partner.age % 2 == 0) partner.lamp.Remove(UnityEngine.InactiveSelf, UnityEngine.Inactive, UnityEngine.Unawoken); else partner.lamp.Add(UnityEngine.InactiveSelf, UnityEngine.Inactive);
+}
+
+component Sleeper
+{
+    int ticks;
+}
+
+[Tick]
+system Sleeper_Update(mut Sleeper sleeper, without UnityEngine.Inactive)
+{
+    sleeper.ticks += 1;
+    if (sleeper.ticks == 3) this.Add(Asleep);
+}
+
+void Blinker_Bump(mut Blinker blinker)
+{
+    blinker.bumps += 1;
+}
+
+// The first entity that has Blinker, in the order the simulation keeps its entities: no entity where there is none
+Entity<Blinker> FirstOfBlinker(query (with Blinker) rows)
+{
+    mut Entity<Blinker> found = default;
+    foreach (var row in rows)
+    {
+        found = row.entity;
+        break;
+    }
+    return found;
+}
+
+// Unity's objects that are off: an entity has InactiveSelf while `activeSelf` is false, and Inactive while
+// `activeInHierarchy` is (what Unity runs no method of); Unawoken while it was never on (Unity sent it no
+// Awake). A turn sends it Enabling or Disabling where Unity's messages hear them
+namespace UnityEngine
+{
+    [Sparse] component InactiveSelf { }
+    component Inactive { }
+    [Sparse] component Unawoken { }
+}

@@ -1,0 +1,3 @@
+// expect: expected parameter type, found '['
+scene Main { }
+int Twice([Linear] int count) { return count * 2; }

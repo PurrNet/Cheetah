@@ -1,0 +1,426 @@
+settings
+{
+    title = "Arrays of many dimensions";
+    tickRate = 30;
+    maxPlayers = 2;
+}
+
+component Boards
+{
+    int ticks;
+    Array2<int> well = Array2<int> { items = [default; Boards_Width * Boards_Height], length0 = Boards_Width, length1 = Boards_Height };
+    Array2<int> piece;
+    int px;
+    int py;
+    int rows;
+    int landed;
+    int wellHash;
+    Array2<bool> alive = Array2<bool> { items = [default; Boards_Side * Boards_Side], length0 = Boards_Side, length1 = Boards_Side };
+    int living;
+    List<int> heat = [default; 1000];
+    List<float> trail = [default; Boards_Width * Boards_Height * 5];
+    int warm;
+    int handed;
+}
+
+[Tick]
+system Boards_Count(mut Boards boards)
+{
+    boards.ticks++;
+}
+
+[Tick]
+system Boards_Fall(mut Boards boards, BoardsStatics boardsStatics)
+{
+    if (boards.ticks == 1 || boards.piece.items.count == 0)
+    {
+        boards.piece = boardsStatics.Tee;
+        boards.px = boards.ticks * 3 % (Boards_Width - 2);
+        boards.py = 0;
+    }
+    if (boards.ticks % 4 == 0)
+    {
+        var turned = Boards_Turned(boards.piece);
+        if (Boards_Fits(boards, turned, boards.px, boards.py)) boards.piece = turned;
+    }
+    for (int drop = 0; drop < 3; drop++)
+    {
+        if (Boards_Fits(boards, boards.piece, boards.px, boards.py + 1))
+        {
+            boards.py++;
+            continue;
+        }
+        for (int x = 0; x < boards.piece.length0; x++)
+        {
+            for (int y = 0; y < boards.piece.length1; y++)
+            {
+                if (boards.piece.items[Array2At(boards.piece.length1, x, y)] != 0 && boards.px + x < Boards_Width) boards.well.items[Array2At(boards.well.length1, boards.px + x, boards.py + y)] = boards.ticks % 5 + 1;
+            }
+        }
+        boards.landed++;
+        boards.piece.Make(0, 0);
+        break;
+    }
+    for (int y = Boards_Height - 1; y >= 0; y--)
+    {
+        mut int full = 0;
+        for (int x = 0; x < Boards_Width; x++)
+        {
+            if (boards.well.items[Array2At(boards.well.length1, x, y)] != 0) full++;
+        }
+        if (full < Boards_Width - 2) continue;
+        for (int up = y; up > 0; up--)
+        {
+            for (int x = 0; x < Boards_Width; x++) boards.well.items[Array2At(boards.well.length1, x, up)] = boards.well.items[Array2At(boards.well.length1, x, up - 1)];
+        }
+        for (int x = 0; x < Boards_Width; x++) boards.well.items[Array2At(boards.well.length1, x, 0)] = 0;
+        boards.rows++;
+    }
+    if (boards.landed % 7 == 6)
+    {
+        {
+            int count = boards.well.items.count;
+            for (int i = 0; i < count; i++) boards.well.items[i] = default;
+        }
+        boards.landed++;
+    }
+    boards.wellHash = Boards_Hash(boards.well);
+}
+
+[Tick]
+system Boards_Live(mut Boards boards)
+{
+    if (boards.ticks == 1)
+    {
+        for (int x = 0; x < Boards_Side; x++)
+        {
+            for (int y = 0; y < Boards_Side; y++) boards.alive.items[Array2At(boards.alive.length1, x, y)] = (x * 7 + y * 13 + x * y) % 5 < 2;
+        }
+    }
+    mut Array2<bool> next = Array2Of<bool>(Boards_Side, Boards_Side);
+    boards.living = 0;
+    for (int x = 0; x < boards.alive.length0; x++)
+    {
+        for (int y = 0; y < boards.alive.length1; y++)
+        {
+            mut int near = 0;
+            for (int dx = -1; dx <= 1; dx++)
+            {
+                for (int dy = -1; dy <= 1; dy++)
+                {
+                    if ((dx != 0 || dy != 0) && boards.alive.items[Array2At(boards.alive.length1, (x + dx + Boards_Side) % Boards_Side, (y + dy + Boards_Side) % Boards_Side)]) near++;
+                }
+            }
+            next.items[Array2At(next.length1, x, y)] = near == 3 || boards.alive.items[Array2At(boards.alive.length1, x, y)] && near == 2;
+            if (next.items[Array2At(next.length1, x, y)]) boards.living++;
+        }
+    }
+    boards.alive = next;
+}
+
+[Tick]
+system Boards_Warm(mut Boards boards)
+{
+    boards.heat[boards.ticks * 37 % boards.heat.count] += boards.ticks;
+    boards.heat[999] = boards.heat[999] / 2 + boards.ticks;
+    boards.trail[boards.trail.count - boards.ticks] = boards.ticks * 0.5;
+    boards.warm = Boards_Sum(boards.heat) + boards.trail.count + int(boards.trail[384]);
+    boards.handed = Boards_Sum([default; boards.ticks * 20]) + Boards_Sum([default; 300]);
+}
+
+scene Main { }
+
+event(EarlySpawned) Game_Setup(with Main)
+{
+    Spawn(Boards);
+    Spawn(Sheets);
+}
+
+component Sheets
+{
+    int ticks;
+    Array2<Cell> cells = Array2<Cell> { items = [default; 3 * 4], length0 = 3, length1 = 4 };
+    Array2<Tile> tiles = Array2<Tile> { items = [default; 2 * 2], length0 = 2, length1 = 2 };
+    Array2<string> names = Array2<string> { items = ["a", "bb", "ccc", "", "e", "f"], length0 = 3, length1 = 2 };
+    Array3<int> cube = Array3<int> { items = [default; 3 * 4 * 5], length0 = 3, length1 = 4, length2 = 5 };
+    Array2<List<int>> rows = Array2<List<int>> { items = [default; 2 * 2], length0 = 2, length1 = 2 };
+    List<Room> rooms = [];
+    List<Array2<int>> kept = [];
+    int cellSum;
+    int tileSum;
+    int nameSum;
+    int cubeSum;
+    int rowSum;
+    int roomSum;
+    int keptSum;
+    int bounds;
+}
+
+[Tick]
+system Sheets_Start2(mut Sheets sheets)
+{
+    sheets.ticks++;
+    if (sheets.ticks > 1) return;
+    for (int x = 0; x < 2; x++)
+    {
+        for (int y = 0; y < 2; y++)
+        {
+            sheets.tiles.items[Array2At(sheets.tiles.length1, x, y)] = Tile { kind = x * 2 + y };
+            {
+                var length = x + y + 1;
+                sheets.rows.items[Array2At(sheets.rows.length1, x, y)].Clear();
+                sheets.rows.items[Array2At(sheets.rows.length1, x, y)].Resize(length);
+            }
+        }
+    }
+    sheets.rooms.Add(Room { });
+    sheets.rooms.Add(Room { seen = 3 });
+}
+
+[Tick]
+system Sheets_Cells(mut Sheets sheets)
+{
+    int x = sheets.ticks % 3;
+    int y = sheets.ticks * 3 % 4;
+    sheets.cells.items[Array2At(sheets.cells.length1, x, y)].hp += sheets.ticks;
+    sheets.cells.items[Array2At(sheets.cells.length1, x, y)].lit = !sheets.cells.items[Array2At(sheets.cells.length1, x, y)].lit;
+    {
+        mut var taken = sheets.cells.items[Array2At(sheets.cells.length1, (x + 1) % 3, y)];
+        taken.Hit(2);
+        sheets.cells.items[Array2At(sheets.cells.length1, (x + 1) % 3, y)] = taken;
+    }
+    sheets.cellSum = 0;
+    foreach (var c in sheets.cells.items) sheets.cellSum = sheets.cellSum * 3 % 100003 + c.hp + (c.lit ? 1 : 0);
+}
+
+[Tick]
+system Sheets_Tiles(mut Sheets sheets)
+{
+    {
+        mut var taken = sheets.tiles.items[Array2At(sheets.tiles.length1, sheets.ticks % 2, 1)];
+        taken.Mark(sheets.ticks % 3);
+        sheets.tiles.items[Array2At(sheets.tiles.length1, sheets.ticks % 2, 1)] = taken;
+    }
+    sheets.tiles.items[Array2At(sheets.tiles.length1, 1, sheets.ticks % 2)].kind--;
+    sheets.tiles.items[Array2At(sheets.tiles.length1, 0, 0)].kind += 2;
+    sheets.tiles.items[Array2At(sheets.tiles.length1, 0, 0)].marks[1] += 3;
+    sheets.tileSum = 0;
+    foreach (var each in sheets.tiles.items) sheets.tileSum = sheets.tileSum * 7 % 100003 + each.kind + each.label.length + each.marks[0] * 2 + each.marks[1];
+    for (int eachAt = 0; eachAt < sheets.tiles.items.count; eachAt++) sheets.tiles.items[eachAt].kind %= 50;
+}
+
+[Tick]
+system Sheets_Words(mut Sheets sheets)
+{
+    sheets.names.items[Array2At(sheets.names.length1, sheets.ticks % 3, sheets.ticks % 2)] += "x";
+    if (sheets.names.items[Array2At(sheets.names.length1, 2, 0)].length > 4) sheets.names.items[Array2At(sheets.names.length1, 2, 0)] = "";
+    sheets.nameSum = 0;
+    for (int i = 0; i < sheets.names.length0; i++)
+    {
+        for (int j = 0; j < sheets.names.length1; j++) sheets.nameSum = sheets.nameSum * 5 % 100003 + sheets.names.items[Array2At(sheets.names.length1, i, j)].length;
+    }
+}
+
+[Tick]
+system Sheets_Cube(mut Sheets sheets)
+{
+    sheets.cube.items[Array3At(sheets.cube.length1, sheets.cube.length2, sheets.ticks % 3, sheets.ticks % 4, sheets.ticks % 5)] += sheets.ticks;
+    sheets.cube.items[Array3At(sheets.cube.length1, sheets.cube.length2, 2, 3, 4)]++;
+    sheets.cubeSum = sheets.cube.items.count;
+    for (int z = 0; z < sheets.cube.length2; z++)
+    {
+        for (int y = 0; y < sheets.cube.length1; y++)
+        {
+            for (int x = 0; x < sheets.cube.length0; x++) sheets.cubeSum = sheets.cubeSum * 3 % 100003 + sheets.cube.items[Array3At(sheets.cube.length1, sheets.cube.length2, x, y, z)];
+        }
+    }
+    Array3<int> small = Array3<int> { items = [1, 2, 3, 4, 5, 6, 7, sheets.ticks], length0 = 2, length1 = 2, length2 = 2 };
+    foreach (int v in small.items) sheets.cubeSum += v;
+    sheets.cubeSum += small.items[Array3At(small.length1, small.length2, 1, 0, 1)] * 10 + 3;
+}
+
+[Tick]
+system Sheets_Rows(mut Sheets sheets)
+{
+    sheets.rows.items[Array2At(sheets.rows.length1, 1, 1)][sheets.ticks % 3] += 2;
+    sheets.rows.items[Array2At(sheets.rows.length1, 0, 1)][sheets.ticks % 2]++;
+    sheets.rowSum = sheets.rows.items[Array2At(sheets.rows.length1, 1, 1)][0] + sheets.rows.items[Array2At(sheets.rows.length1, 1, 1)][1] * 3 + sheets.rows.items[Array2At(sheets.rows.length1, 1, 1)][2] * 5 + sheets.rows.items[Array2At(sheets.rows.length1, 0, 1)][1] * 7 + sheets.rows.items[Array2At(sheets.rows.length1, 1, 0)].count;
+}
+
+[Tick]
+system Sheets_Rooms(mut Sheets sheets)
+{
+    sheets.rooms[sheets.ticks % 2].floor.items[Array2At(sheets.rooms[sheets.ticks % 2].floor.length1, 1, sheets.ticks % 3)] += sheets.ticks;
+    sheets.rooms[sheets.ticks % 2].seen++;
+    sheets.rooms[1].floor.items[Array2At(sheets.rooms[1].floor.length1, 0, 2)]++;
+    sheets.roomSum = 0;
+    foreach (var r in sheets.rooms)
+    {
+        sheets.roomSum += r.seen;
+        foreach (int f in r.floor.items) sheets.roomSum = sheets.roomSum * 3 % 100003 + f;
+    }
+}
+
+[Tick]
+system Sheets_Kept(mut Sheets sheets)
+{
+    mut Array2<int> made = Array2Of<int>(2 + sheets.ticks % 2, 3);
+    Sheets_Bump(made, 1, sheets.ticks);
+    if (sheets.kept.count < 5) sheets.kept.Add(made);
+    else sheets.kept[sheets.ticks % 5] = made;
+    mut Array2<int> grown = Array2Of<int>(1, 1);
+    Sheets_Grow(grown);
+    Sheets_Grow(grown);
+    sheets.keptSum = grown.items.count + grown.items[Array2At(grown.length1, 2, 1)] + grown.items[Array2At(grown.length1, 1, 1)];
+    foreach (var k in sheets.kept)
+    {
+        foreach (int v in k.items) sheets.keptSum = sheets.keptSum * 3 % 100003 + v;
+    }
+    sheets.bounds = made.length0 * 100 + (made.length1 - 1) * 10 + 0 + 2;
+    Array2<int> alias = sheets.cube.items.count > 0 ? made : grown;
+    sheets.bounds += alias.items.count;
+}
+
+const int Boards_Width = 7;
+
+const int Boards_Height = 11;
+
+const int Boards_Side = 24;
+
+Array2<int> Boards_Turned(Array2<int> shape)
+{
+    int w = shape.length0;
+    int h = shape.length1;
+    mut Array2<int> turned = Array2Of<int>(h, w);
+    for (int x = 0; x < w; x++)
+    {
+        for (int y = 0; y < h; y++) turned.items[Array2At(turned.length1, h - 1 - y, x)] = shape.items[Array2At(shape.length1, x, y)];
+    }
+    return turned;
+}
+
+bool Boards_Fits(Boards boards, Array2<int> shape, int atX, int atY)
+{
+    for (int x = 0; x < shape.length0; x++)
+    {
+        for (int y = 0; y <= (shape.length1 - 1); y++)
+        {
+            if (shape.items[Array2At(shape.length1, x, y)] == 0) continue;
+            if (atX + x < 0 || atX + x >= Boards_Width || atY + y >= Boards_Height) return false;
+            if (boards.well.items[Array2At(boards.well.length1, atX + x, atY + y)] != 0) return false;
+        }
+    }
+    return true;
+}
+
+int Boards_Hash(Array2<int> cells)
+{
+    mut int h = cells.length0 * 31 + cells.length1;
+    foreach (int c in cells.items) h = h * 31 % 1000003 + c;
+    return h;
+}
+
+int Boards_Sum(List<int> values)
+{
+    mut int t = values.count;
+    foreach (int v in values) t += v;
+    return t;
+}
+
+struct Cell
+{
+    int hp;
+    bool lit;
+
+    mut void Hit(int by)
+    {
+        hp -= by;
+        if (hp < 0) hp = 9;
+    }
+}
+
+struct Tile
+{
+    int kind = 2;
+    string label = "t";
+    List<int> marks = [default, default];
+
+    mut void Mark(int by)
+    {
+        kind += by;
+        label = kind % 2 == 0 ? "even" : "odd";
+        marks[by % 2]++;
+    }
+}
+
+struct Room
+{
+    Array2<int> floor = Array2<int> { items = [default; 2 * 3], length0 = 2, length1 = 3 };
+    int seen;
+}
+
+void Sheets_Bump(mut Array2<int> of, int x, int by)
+{
+    of.items[Array2At(of.length1, x, 1)] += by;
+    of.items[Array2At(of.length1, 0, 0)]--;
+}
+
+void Sheets_Grow(mut Array2<int> of)
+{
+    of.Make(of.length0 + 1, 2);
+    of.items[Array2At(of.length1, (of.length0 - 1), 1)] = 5;
+}
+
+// The statics of `Boards` that the simulation's code reads or writes: one value each for the match
+singleton BoardsStatics
+{
+    Array2<int> Tee = Array2<int> { items = [0, 1, 0, 1, 1, 1], length0 = 2, length1 = 3 };
+}
+
+// .NET's T[,]: every element in one list, row by row, with the two lengths beside it.
+[InPlace]
+struct Array2<T>
+{
+    List<T> items;
+    int length0;
+    int length1;
+
+    mut void Make(int a, int b)
+    {
+        items.Clear();
+        items.Resize(a * b);
+        length0 = a;
+        length1 = b;
+    }
+}
+
+// Where `cells[x, y]` is in the list, or -1 where .NET throws, which reads as zero and writes nothing.
+int Array2At(int length1, int x, int y) { return y >= 0 && y < length1 ? x * length1 + y : -1; }
+
+// `new T[a, b]`: each element its type's zero.
+Array2<T> Array2Of<T>(int a, int b) { return Array2<T> { items = [default; a * b], length0 = a, length1 = b }; }
+
+// .NET's T[,,]: every element in one list, the last index going fastest, with the three lengths beside it.
+[InPlace]
+struct Array3<T>
+{
+    List<T> items;
+    int length0;
+    int length1;
+    int length2;
+
+    mut void Make(int a, int b, int c)
+    {
+        items.Clear();
+        items.Resize(a * b * c);
+        length0 = a;
+        length1 = b;
+        length2 = c;
+    }
+}
+
+// Where `cells[x, y, z]` is in the list, or -1 where .NET throws, which reads as zero and writes nothing.
+int Array3At(int length1, int length2, int x, int y, int z)
+{
+    return y >= 0 && y < length1 && z >= 0 && z < length2 ? (x * length1 + y) * length2 + z : -1;
+}

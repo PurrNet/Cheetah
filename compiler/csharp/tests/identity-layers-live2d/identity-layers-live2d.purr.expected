@@ -1,0 +1,289 @@
+// Physics2D's statics that the match keeps, as a simulated class's are: Physics 2D's Layer Collision Matrix as the
+// code changes it (Physics2D.IgnoreLayerCollision, SetLayerCollisionMask), and as the last step had it
+namespace UnityEngine
+{
+    singleton Physics2DStatics
+    {
+        List<int> layerRows;
+        List<int> layerRowsApplied;
+    }
+
+    // The matrix's rows, each a bit for each layer that layer's 2D colliders meet: the project's
+    // (UnityEngine.LayerMatrix2D) until the code first changes them
+    void ReadyLayerRows2D(mut Physics2DStatics statics)
+    {
+        if (statics.layerRows.count == 32)
+        {
+            return;
+        }
+        statics.layerRows.Clear();
+        statics.layerRowsApplied.Clear();
+        for (int i = 0; i < 32; i++)
+        {
+            statics.layerRows.Add(UnityEngine.LayerMatrix2D.COLLIDES[i]);
+            statics.layerRowsApplied.Add(UnityEngine.LayerMatrix2D.COLLIDES[i]);
+        }
+    }
+
+    // ...which Box2D is told before each step (Box2D.UseLayerMatrix)
+    [Stage(Box2D.PhysicsStages.Step, 19)]
+    system LayerRows2D(mut Physics2DStatics statics, mut Box2D.Physics physics)
+    {
+        ReadyLayerRows2D(statics);
+        Box2D.UseLayerMatrix(physics, statics.layerRows, statics.layerRowsApplied);
+    }
+}
+
+settings
+{
+    title = "Unity's Physics2D.IgnoreLayerCollision, run";
+    tickRate = 50;
+    maxPlayers = 1;
+}
+
+component Masker2D
+{
+    int ticks;
+    int defaultRow;
+    int row;
+}
+
+[Tick]
+system Masker2D_Mask(mut Masker2D masker2D, mut UnityEngine.Physics2DStatics physics2DStatics)
+{
+    masker2D.ticks += 1;
+    if (masker2D.ticks == 10) Masker2D_Row(physics2DStatics, ~1);
+    if (masker2D.ticks == 13) Masker2D_Row(physics2DStatics, -1);
+    Masker2D_Read(masker2D, physics2DStatics);
+}
+
+component Phaser2D
+{
+    int ticks;
+    bool apart;
+    bool apartBack;
+}
+
+[Tick(Box2D.PhysicsStages.Step)]
+system Phaser2D_Phase(mut Phaser2D phaser2D, mut World world, mut UnityEngine.Physics2DStatics physics2DStatics)
+{
+    phaser2D.ticks += 1;
+    if (phaser2D.ticks == 10) UnityIgnoreLayerCollision2D(physics2DStatics, 8, 0, true);
+    if (phaser2D.ticks == 20) UnityIgnoreLayerCollision2D(physics2DStatics, phaser2D.ticks + 21, 0, true);
+    if (phaser2D.ticks == 40) UnitySetLayer(world, this, 11);
+    phaser2D.apart = ((UnityLayerRow2D(physics2DStatics, 8) & (1 << 0)) == 0);
+    phaser2D.apartBack = ((UnityLayerRow2D(physics2DStatics, 0) & (1 << 8)) == 0);
+}
+
+scene Main { }
+
+event(EarlySpawned) Rules_Setup(with Main)
+{
+    Spawn(Box2D.Body { type = Box2D.BodyType.Static, position = float2(0, -0.5) }, Box2D.Box { size = float2(40, 1) }, Rules_On(0));
+    Spawn(Phaser2D, Box2D.Body { position = float2(-5, 0.5) }, Box2D.Box { size = float2(1, 1) }, Rules_On(8));
+    Spawn(Masker2D, Box2D.Body { position = float2(5, 0.5) }, Box2D.Box { size = float2(1, 1) }, Rules_On(9));
+    Spawn(Box2D.Body { position = float2(0, 0.5) }, Box2D.Box { size = float2(1, 1) }, Rules_On(10));
+    Spawn(Vaulter2D, Box2D.Body { position = float2(-12, 0.5) }, Box2D.Box { size = float2(1, 1) }, Rules_On(12));
+}
+
+component Vaulter2D
+{
+    int ticks;
+    bool grounded;
+}
+
+[Tick]
+system Vaulter2D_Look(mut Vaulter2D vaulter2D)
+{
+    vaulter2D.ticks += 1;
+}
+
+[After(Vaulter2D_Look)]
+[Tick]
+system Vaulter2D_Jump(mut Vaulter2D vaulter2D, mut Box2D.Body rigidbody2D, Box2D.Physics physics2D)
+{
+    vaulter2D.grounded = UnityOverlapPoint2D(physics2D, float2(-12, -0.5), -5) != default;
+    if (vaulter2D.ticks == 5 && vaulter2D.grounded) rigidbody2D.velocity = float2(0, 2);
+}
+
+void Masker2D_Row(mut UnityEngine.Physics2DStatics physics2DStatics, int mask)
+{
+    UnitySetLayerCollisionMask2D(physics2DStatics, 9, mask);
+}
+
+void Masker2D_Read(mut Masker2D masker2D, UnityEngine.Physics2DStatics physics2DStatics)
+{
+    masker2D.defaultRow = UnityLayerRow2D(physics2DStatics, 0);
+    masker2D.row = UnityLayerRow2D(physics2DStatics, 9);
+}
+
+Box2D.CollisionFilter Rules_On(int layer)
+{
+    return Box2D.CollisionFilter { category = 1L << layer, mask = 0x1FFFFFFFF, layered = true };
+}
+
+// The first of what an overlap found, or none.
+Entity UnityFirst2D(List<Entity> found)
+{
+    if (found.count == 0) return default;
+    return found[0];
+}
+
+// Unity's Physics2D.IgnoreLayerCollision: two layers set to meet or not in the matrix the match keeps
+// (UnityEngine.Physics2DStatics), each in the other's row. Box2D has it from this tick's step (Box2D.UseLayerMatrix). A
+// layer out of 0 to 31 changes nothing (Unity's throws)
+void UnityIgnoreLayerCollision2D(mut UnityEngine.Physics2DStatics statics, int a, int b, bool ignore)
+{
+    if (a < 0 || a > 31 || b < 0 || b > 31)
+    {
+        return;
+    }
+    UnityEngine.ReadyLayerRows2D(statics);
+    if (ignore)
+    {
+        statics.layerRows[a] = statics.layerRows[a] & ~(1 << b);
+        statics.layerRows[b] = statics.layerRows[b] & ~(1 << a);
+    }
+    else
+    {
+        statics.layerRows[a] = statics.layerRows[a] | (1 << b);
+        statics.layerRows[b] = statics.layerRows[b] | (1 << a);
+    }
+}
+
+// Unity's Physics2D.GetLayerCollisionMask where the code changes the matrix: the layer's row as the match keeps it
+// (UnityEngine.Physics2DStatics), which is the project's (UnityEngine.LayerMatrix2D) until the first tick's step or the
+// code's first change
+int UnityLayerRow2D(UnityEngine.Physics2DStatics statics, int layer)
+{
+    return statics.layerRows.count == 32 ? statics.layerRows[layer] : UnityEngine.LayerMatrix2D.COLLIDES[layer];
+}
+
+// Unity's Physics2D.OverlapPoint: the first of them.
+Entity UnityOverlapPoint2D(Box2D.Physics physics, float2 point, int layers)
+{
+    return UnityFirst2D(UnityOverlapPointAll2D(physics, point, layers));
+}
+
+// Unity's Physics2D.OverlapPointAll: the entities of the colliders a point is in, or on (a child collider's own).
+List<Entity> UnityOverlapPointAll2D(Box2D.Physics physics, float2 point, int layers)
+{
+    physics.OverlapPointParts(point, out var found, true, UnityQueryFilter2D(layers));
+    return found;
+}
+
+// Unity's layers as the package's filter: a collider is met where its layer's bit is in the mask, which has no bit
+// past Unity's 32 (a one-way platform's category has one).
+Box2D.QueryFilter UnityQueryFilter2D(int layers)
+{
+    return Box2D.QueryFilter { category = -1, mask = long(layers) & 0xFFFFFFFFL };
+}
+
+// Unity's RaycastHit2D: the entity of the body met (`transform`), that of its collider (`collider`: a part's,
+// or the body's own), where, the surface there, where the cast's middle was, how far it went, and how much of
+// the way that was.
+struct UnityRaycastHit2D
+{
+    Entity entity;
+    Entity part;
+    float2 point;
+    float2 normal;
+    float2 centroid;
+    float distance;
+    float fraction;
+}
+
+// Unity's gameObject.layer, set: the object on the layer (UnityEngine.Layer), and its colliders meeting what the
+// layer meets (UnityEngine.LayerColliders: the build's, by the physics it has). A layer outside 0 to 31 changes
+// nothing, as Unity's refuses one.
+void UnitySetLayer(mut World world, Entity entity, int layer)
+{
+    if (layer < 0 || layer > 31)
+    {
+        return;
+    }
+    if (world.Has<UnityEngine.Layer>(entity))
+    {
+        world.Edit<UnityEngine.Layer>(entity, on)
+        {
+            on.value = layer;
+        }
+    }
+    else
+    {
+        entity.Add(UnityEngine.Layer { value = layer });
+    }
+    UnityEngine.LayerColliders(world, entity, layer);
+}
+
+// Unity's Physics2D.SetLayerCollisionMask: the layer's row of the matrix the match keeps (UnityEngine.Physics2DStatics),
+// and its bit in every other layer's row as the mask has that layer's, as Unity's keeps the matrix the same both ways.
+// Box2D has it from this tick's step (Box2D.UseLayerMatrix). A layer out of 0 to 31 changes nothing (Unity's throws)
+void UnitySetLayerCollisionMask2D(mut UnityEngine.Physics2DStatics statics, int layer, int mask)
+{
+    if (layer < 0 || layer > 31)
+    {
+        return;
+    }
+    UnityEngine.ReadyLayerRows2D(statics);
+    statics.layerRows[layer] = mask;
+    for (int other = 0; other < 32; other++)
+    {
+        if (other == layer)
+        {
+            continue;
+        }
+        if ((mask & (1 << other)) != 0)
+        {
+            statics.layerRows[other] = statics.layerRows[other] | (1 << layer);
+        }
+        else
+        {
+            statics.layerRows[other] = statics.layerRows[other] & ~(1 << layer);
+        }
+    }
+}
+
+// An object's layer (`gameObject.layer`), where it isn't Default
+namespace UnityEngine
+{
+    component Layer
+    {
+        int value;
+    }
+}
+
+// The Layer Collision Matrix: for each layer, a bit for each layer its colliders meet (Physics.GetIgnoreLayerCollision)
+namespace UnityEngine.LayerMatrix
+{
+    const int[32] COLLIDES = [0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF];
+}
+
+// An object's colliders on the layer code set (UnitySetLayer): the filter of its own entity's, as the build
+// bakes one on its object's layer
+namespace UnityEngine
+{
+    void LayerColliders(mut World world, Entity entity, int layer)
+    {
+        if (world.Has<Box2D.CollisionFilter>(entity))
+        {
+            world.Edit<Box2D.CollisionFilter>(entity, filter)
+            {
+                filter.layered = (filter.category & 0x100000000L) == 0;
+                filter.mask = filter.layered ? 0x1FFFFFFFFL : filter.mask;
+                filter.category = 1L << layer | (filter.category & 0x100000000L);
+            }
+        }
+        else if (world.Has<Box2D.Body>(entity) || world.Has<Box2D.Part>(entity))
+        {
+            entity.Add(Box2D.CollisionFilter { category = 1L << layer, mask = 0x1FFFFFFFFL, layered = true });
+        }
+    }
+}
+
+// Physics 2D's Layer Collision Matrix: for each layer, a bit for each layer its 2D colliders meet
+// (Physics2D.GetIgnoreLayerCollision)
+namespace UnityEngine.LayerMatrix2D
+{
+    const int[32] COLLIDES = [0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF];
+}

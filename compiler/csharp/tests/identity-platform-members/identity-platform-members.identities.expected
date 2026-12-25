@@ -1,0 +1,28 @@
+{ "version": 1, "assembly": "Game",
+  "identities": [
+    { "name": "Deck", "class": "Deck", "file": "Deck.cs", "line": 8, "transform": false,
+      "fields": [
+        { "name": "ticks", "key": "ticks", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "surface", "key": "surface", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "side", "key": "side", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "mask", "key": "mask", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "oneWay", "key": "oneWay", "kind": "state", "serialized": true, "shape": 2 },
+        { "name": "on", "key": "on", "kind": "state", "serialized": true, "shape": 2 },
+        { "name": "effector", "key": "effector", "kind": "unity", "serialized": false }
+      ],
+      "requires": ["UnityPlatformEffector2D"],
+      "methods": [{ "purr": "Deck_Tick", "method": "Tick", "kind": "simulate", "line": 22 }],
+      "commands": [] }
+  ],
+  "shapes": [
+    { "form": "number", "type": "int" },
+    { "form": "number", "type": "float" },
+    { "form": "bool", "type": "bool" }
+  ],
+  "enums": [],
+  "objectLayers": true,
+  "layersSet": true,
+  "namesColliderParts": true,
+  "classes": [
+    { "name": "Rules", "class": "Rules", "file": "Rules.cs", "line": 24, "methods": [{ "purr": "Rules_Setup", "method": "Setup", "kind": "on", "line": 29 }], "commands": [] }
+  ] }

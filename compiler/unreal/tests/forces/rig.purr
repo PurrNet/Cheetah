@@ -1,0 +1,15 @@
+// Eight apart from one another, 20 kg each and with no gravity, and three about a blast: 1 and 3 meters off it, and past it
+event(EarlySpawned) Rig(with Main)
+{
+    for (var i = 1; i < 9; i++) Floats(AShoved { Which = i, From = float3(-100, i * 1000, 0) }, float3(0, i * 1000, 0), 20);
+    Entity near = Floats(AShoved { Which = 11 }, float3(100, 0, 0), 20);
+    Entity far = Floats(AShoved { Which = 12 }, float3(0, -300, 0), 40);
+    Entity past = Floats(AShoved { Which = 13 }, float3(0, 0, 500), 20);
+    Spawn(ASimulatedActor, ABlast { Near = near, Far = far, Past = past }, Transform);
+}
+
+Entity Floats(AShoved shoved, float3 at, float mass)
+{
+    return Spawn(ASimulatedActor, shoved, Transform { localPosition = at }, Box3D.Body { mass = mass, gravityScale = 0 }, Box3D.Target, UnrealCentered,
+                 Box3D.Box { size = float3(100, 100, 100), density = 0.001 });
+}

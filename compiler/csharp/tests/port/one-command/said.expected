@@ -1,0 +1,24 @@
+Cards.cs: ported
+Fighter.cs: ported
+Shield.cs: ported
+Turns.cs: ported
+
+Done:
+  Cards.cs:1: using: `using PurrNet;`: for `PlayerID`, the player who sent a command.
+  Cards.cs:2: using: `using PurrNet.Cheetah;`: for `SimulatedIdentity`, `[Simulate]`, `[On<T>]` and `[Command]`.
+  Cards.cs:5: simulated: `MonoBehaviour` is now `SimulatedIdentity`: its code runs in the match, the same on every machine.
+  Fighter.cs:1: using: `using PurrNet.Cheetah;`: for `SimulatedIdentity`, `[Simulate]`, `[On<T>]` and `[Command]`.
+  Fighter.cs:4: simulated: `MonoBehaviour` is now `SimulatedIdentity`: its code runs in the match, the same on every machine.
+  Shield.cs:1: using: `using PurrNet;`: for `PlayerID`, the player who sent a command.
+  Shield.cs:2: using: `using PurrNet.Cheetah;`: for `SimulatedIdentity`, `[Simulate]`, `[On<T>]` and `[Command]`.
+  Shield.cs:5: simulated: `MonoBehaviour` is now `SimulatedIdentity`: its code runs in the match, the same on every machine.
+  Turns.cs:2: using: `using PurrNet;`: for `PlayerID`, the player who sent a command.
+  Turns.cs:3: using: `using PurrNet.Cheetah;`: for `SimulatedIdentity`, `[Simulate]`, `[On<T>]` and `[Command]`.
+  Turns.cs:8: simulated: `MonoBehaviour` is now `SimulatedIdentity`: its code runs in the match, the same on every machine.
+  Turns.cs:17: marked: `Awake` is now `[On<Events.EarlySpawned>] void OnEarlySpawned()`: it runs on every machine when its entity spawns.
+
+Check who runs these now:
+  Cards.cs:19: `Play` is now a [Command]: it changes simulation state in several methods (`Play`, `Spend`) from plain C# (no script calls it, so a button or UnityEvent does). Calling it now asks the server once, and all of it runs on every machine. `Spend` stays as written.
+  Shield.cs:11: `Raise` is now a [Command]: it changes simulation state from plain C# (no script calls it, so a button or UnityEvent does). Calling it now asks the server, and it runs on every machine.
+  Turns.cs:22: `Update` stays plain C#, not [Simulate]: it reads this player's keyboard, but `Turns` is one object shared by the match (`Instance = this`, line 16). Its changes go to the server through `EndTurn`.
+  Turns.cs:29: `EndTurn` is now a [Command]: it changes simulation state in several methods (`DiscardAll`, `Guard`, `Hit`, `Rest`, `EnemyTurn`) from plain C# (called by `Turns.Update`, line 25 of Turns.cs). Calling it now asks the server once, and all of it runs on every machine. `DiscardAll`, `Guard`, `Hit`, `Rest`, `EnemyTurn` stay as written. Plain C# also calls `Guard` (`Shield.Raise`), which asks the server too.

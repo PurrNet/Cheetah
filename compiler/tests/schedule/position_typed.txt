@@ -1,0 +1,100 @@
+position_typed: 14 systems each tick, 6 stages deep; 14 can run alongside others.
+A system starts once everything it runs after is done.
+
+stage 1  MoveCrates  (per entity)
+         reads Crate, Time
+         writes Transform
+         alongside MoveCarriers, MoveEnemies, MoveWagons, Aim, Under, Watch
+stage 1  MoveCarriers  (per entity)
+         reads Carrier, Time
+         writes Transform
+         alongside MoveCrates, MoveEnemies, MoveWagons
+stage 1  MoveEnemies  (per entity)
+         reads Enemy, Time
+         writes Transform
+         alongside MoveCrates, MoveCarriers, MoveWagons, Watch
+stage 1  MoveWagons  (per entity)
+         reads Wagon, Time
+         writes Transform
+         alongside MoveCrates, MoveCarriers, MoveEnemies, Aim, Under, Watch
+
+stage 2  Aim  (per entity)
+         writes Tower
+         reads Transform of entities with Enemy and the entities above them, through World
+         after MoveCarriers: it writes Transform.localPosition of a (Carrier, Transform), which this reads
+         after MoveEnemies: it writes Transform.localPosition of a (Enemy, Transform), which this reads
+         alongside MoveCrates, MoveWagons, Watch
+stage 2  Watch  (per entity)
+         writes Guard
+         reads Transform of entities with Carrier and the entities above them, through World
+         after MoveCarriers: it writes Transform.localPosition of a (Carrier, Transform), which this reads
+         alongside MoveCrates, MoveEnemies, MoveWagons, Aim, Under, Stare, Chase, Board, Follow, Find, TurnCrates
+
+stage 3  Under  (per entity)
+         writes Tower
+         reads Transform of the entities above entities with Enemy, through World
+         after MoveCarriers: it writes Transform.localPosition of a (Carrier, Transform), which this reads (and through Aim)
+         after Aim: both write Tower.at
+         alongside MoveCrates, MoveWagons, Watch
+
+stage 4  Stare  (per entity)
+         writes Tower
+         reads any entity's Transform, through World
+         after MoveCrates: it writes Transform.localPosition, which this reads
+         after MoveCarriers: it writes Transform.localPosition, which this reads (and through Aim)
+         after MoveEnemies: it writes Transform.localPosition, which this reads (and through Aim)
+         after MoveWagons: it writes Transform.localPosition, which this reads
+         after Aim: both write Tower.at (and through Under)
+         after Under: both write Tower.at
+         alongside Watch
+
+stage 5  Chase  (per entity)
+         reads Hunter, Time
+         writes Transform
+         reads Transform of entities with Enemy and the entities above entities with Enemy or with Hunter and Transform, through World
+         after MoveCarriers: it writes Transform.localPosition of a (Carrier, Transform), which this reads (and through Stare)
+         after MoveEnemies: it writes Transform.localPosition of a (Enemy, Transform), which this reads (and through Stare)
+         after Stare: it reads Transform, which this writes
+         alongside Board, Follow, Watch, Find, TurnCrates
+stage 5  Board  (per entity)
+         writes Transform, Rider
+         reads Transform of entities with Enemy and the entities above entities with Enemy or with Rider and Transform, through World
+         after MoveCarriers: it writes Transform.localPosition of a (Carrier, Transform), which this reads (and through Stare)
+         after MoveEnemies: it writes Transform.localPosition of a (Enemy, Transform), which this reads (and through Stare)
+         after MoveWagons: it writes Transform.localPosition of a (Wagon, Transform), which this reads (and through Stare)
+         after Stare: it reads Transform, which this writes
+         alongside Chase, Follow, Watch, Find, TurnCrates
+stage 5  Follow  (per entity)
+         reads Scout
+         writes Transform
+         reads Transform of entities with Scout and the entities above them, through World
+         on one thread: it changes Transform and reads it through its World of entities with Scout and the entities above them, which its own entities can be (position_typed.purr:101)
+         after Stare: it reads Transform.localPosition, which this writes
+         alongside Chase, Board, Watch, Find, TurnCarriers, TurnCrates
+stage 5  Find  (per entity)
+         writes Tower
+         reads Transform of entities with Enemy and the entities above them, through World
+         after MoveCarriers: it writes Transform.localPosition of a (Carrier, Transform), which this reads (and through Aim)
+         after MoveEnemies: it writes Transform.localPosition of a (Enemy, Transform), which this reads (and through Aim)
+         after Aim: both write Tower.at (and through Under)
+         after Under: both write Tower.at (and through Stare)
+         after Stare: both write Tower.at
+         alongside Chase, Board, Follow, Watch, TurnCrates
+stage 5  TurnCrates  (per entity)
+         writes Transform
+         after Stare: it reads Transform.localRotation, which this writes
+         alongside Chase, Board, Follow, Watch, Find, TurnCarriers
+
+stage 6  TurnCarriers  (per entity)
+         writes Transform
+         after Aim: it reads Transform.localRotation of a (Carrier, Transform), which this writes (and through Under)
+         after Under: it reads Transform.localRotation of a (Carrier, Transform), which this writes (and through Stare)
+         after Stare: it reads Transform.localRotation, which this writes (and through Chase)
+         after Chase: it reads Transform.localRotation of a (Carrier, Transform), which this writes
+         after Board: it reads Transform.localRotation of a (Carrier, Transform), which this writes
+         after Watch: it reads Transform.localRotation of a (Carrier, Transform), which this writes
+         after Find: it reads Transform.localRotation of a (Carrier, Transform), which this writes
+         alongside Follow, TurnCrates
+
+Event handlers, at the end of the tick, as their events are sent:
+         EarlySpawned: Setup

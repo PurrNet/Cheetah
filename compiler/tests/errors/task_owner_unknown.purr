@@ -1,0 +1,7 @@
+// expect: Task has no 'Stop'. It has Count and CancelAll
+// expect: use 'Task.Count(entity)' or 'Task.CancelAll(entity, Burn)', or call Cancel() on a task's handle
+component Unit { int hp; }
+scene Main { }
+event(EarlySpawned) Setup(with Main) { Spawn(Unit); }
+async void Burn(mut Unit unit) { await Wait.Ticks(1); unit.hp -= 1; }
+system Quench(Unit unit) { Task.Stop(this); }

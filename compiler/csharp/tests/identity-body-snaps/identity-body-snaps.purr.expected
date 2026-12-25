@@ -1,0 +1,103 @@
+settings
+{
+    title = "Bodies snapped where they are put";
+}
+
+component Rig
+{
+    Entity<Rig> other;
+    float3 home;
+}
+
+command(float3 to, float yaw) Rig_Teleport(mut Transform transform, PlayerID sender, mut Box3D.Body rb, with Rig)
+{
+    rb.velocity = float3(0, 0, 0);
+    rb.position = to;
+    transform.position = rb.position;
+    rb.rotation = quaternion.Euler(float3(0.0, yaw, 0.0) * 0.017453292);
+    transform.localRotation = rb.rotation;
+    this.Snap();
+}
+
+event(Moved moved) Rig_Hear(mut Transform transform, Rig rig, mut Box3D.Body rb)
+{
+    if (moved.home)
+    {
+        rb.position = rig.home;
+        transform.position = rb.position;
+    }
+    else Rig_Shift(transform, rb, moved.by);
+    this.Snap();
+}
+
+command() Rig_Return(mut Transform transform, Rig rig, PlayerID sender, mut Box3D.Body rb)
+{
+    rb.rotation = quaternion.identity;
+    transform.localRotation = rb.rotation;
+    Rig_Reset(transform, rig, rb, this);
+}
+
+event(Moved) Rig_Bring(Rig rig, mut World world)
+{
+    if (!world.Has<Rig>(rig.other)) return;
+    var body = UnityRigidbodyOn(world, rig.other);
+    world.Edit<Box3D.Body>(body, rigidbody)
+    {
+        rigidbody.position = rig.home;
+        world.Edit<Transform>(body, rigidbodyTransform)
+        {
+            rigidbodyTransform.position = rigidbody.position;
+        }
+        rigidbody.velocity = float3(0, 0, 0);
+    }
+    rig.other.Snap();
+}
+
+event(Moved moved) Rig_Nudge(mut Box3D.Body rb, with Rig)
+{
+    rb.position += moved.by;
+}
+
+[Tick]
+system Rig_Wrap(Rig rig, mut Box3D.Body rb)
+{
+    if (rb.position.x < 100.0) return;
+    rb.position = rig.home;
+    this.Snap();
+    this.Send(Moved { home = true });
+}
+
+scene Main { }
+
+event(EarlySpawned) Rules_Setup(with Main)
+{
+    Spawn(Rig, Box3D.Body, Box3D.Box, Transform);
+}
+
+event Moved
+{
+    bool home;
+    float3 by;
+}
+
+void Rig_Shift(mut Transform transform, mut Box3D.Body rb, float3 by)
+{
+    rb.position += by;
+    transform.position = rb.position;
+}
+
+void Rig_Reset(mut Transform transform, Rig rig, mut Box3D.Body rb, Entity self)
+{
+    rb.position = rig.home;
+    transform.position = rb.position;
+    self.Snap();
+}
+
+// Unity's GetComponent<Rigidbody>() of an object: its entity, where it has a body that moves (dynamic or kinematic,
+// as a Rigidbody is), and none where it has none, is scenery or is a character (a CharacterController's own body).
+Entity<Box3D.Body> UnityRigidbodyOn(World world, Entity entity)
+{
+    if (world.TryGet<Box3D.Body>(entity, out var body) && body.type != Box3D.BodyType.Static && !world.Has<Box3D.CharacterController>(entity))
+        return Entity<Box3D.Body>(entity);
+    return default;
+}

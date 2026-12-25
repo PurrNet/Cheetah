@@ -1,0 +1,262 @@
+// Entity<T>: a reference that says which component its entity is expected to have
+// The same handle as an Entity in every byte. Through it, an entity that has no T as the code runs is no entity:
+// Get gives the zero value, Has and TryGet false, Edit and Set do nothing, and so do Add, Remove, Destroy and a
+// SetParent on either side.
+component Enemy { int rank; }
+component Health { int value; }
+component Burning { int ticks; }
+[Sparse] component Marked { int n; }
+component Post { int id; } // An entity no Enemy is ever
+component Squad
+{
+    Entity<Enemy> leader;
+    Entity<Enemy>? second;
+    List<Entity<Enemy>> members;
+    Entity<Enemy>[2] pair;
+    Map<int, Entity<Enemy>> byRank;
+    Entity any;
+}
+struct Slot { Entity<Enemy> who; int weight; }
+enum Act { None, Strip, Restore, Burn, Destroy, Adopt, Follow, Leave, Mark, Unmark, Fresh, Fake, BurnPost, Turn }
+singleton Probe
+{
+    Entity<Enemy> foe;     // Read every tick; it loses its Enemy mid-match
+    Entity<Marked> marked; // The same entity, by a sparse component
+    Entity post;
+    Entity child;
+    Entity fresh;
+    Entity freshChild;
+    Entity fake;      // A Post made in a tick and said to be an Enemy
+    Entity fakeChild;
+    Entity fakeParent; // world.Parent(fakeChild)
+    int made;          // Values an Add's components were made from, done or not
+    Act act;
+    // What the reads through `foe` gave this tick
+    int got;
+    bool has;
+    bool tried;
+    int triedValue;
+    int previous;
+    bool hadPrevious;
+    int own;       // world.Get<Enemy> through it: the lookup is the test
+    int plain;     // world.Get<Health> of the same handle as a plain Entity
+    bool same;     // Handles compare as handles, whatever their entity has
+    Entity parent; // world.Parent(child)
+    Entity above;  // world.Parent(foe), read through it
+    Entity abovePlain;  // ...and of the same handle as a plain Entity
+    Entity freshParent; // world.Parent(freshChild)
+    int viaMarked; // world.Get<Health> through `marked`
+    int edits;     // Blocks of world.Edit<Health>(foe) that ran
+    int squad;     // What Count's reads through the Squad's fields added up to
+    int known;     // What Known's reads through `this` and a row's entity added up to
+    int wagon;     // What Roll read through the references a prefab's text gave the wagon's Cart
+    int wagonFront; // ...and its front wheel's
+    Slot slot;
+}
+scene Main { }
+
+event(EarlySpawned) Setup(with Main, mut Probe probe)
+{
+    var foe = Spawn(Enemy { rank = 3 }, Health { value = 10 });
+    probe.foe = foe;                    // Known to have Enemy: the Spawn says so
+    probe.marked = Entity<Marked>(foe); // Not known: said
+    probe.post = Spawn(Post { id = 1 }, Health { value = 7 });
+    probe.child = Spawn(Post { id = 2 });
+    probe.slot = Slot { who = foe, weight = 2 };
+    Spawn(Squad { leader = foe, any = probe.post });
+}
+
+int Rank(World world, Entity<Enemy> who)
+{
+    return world.Get<Enemy>(who).rank * 100 + world.Get<Health>(who).value;
+}
+
+Entity MakePost()
+{
+    return Spawn(Post { id = 4 }, Health { value = 2 });
+}
+
+int Made(mut Probe probe)
+{
+    probe.made += 1;
+    return probe.made;
+}
+
+Entity Make()
+{
+    return Spawn(Enemy { rank = 9 }, Health { value = 1 });
+}
+
+// Every way of reading an entity through an Entity<Enemy>
+system Read(mut Probe probe, mut World world)
+{
+    probe.got = world.Get<Health>(probe.foe).value;
+    probe.has = world.Has<Health>(probe.foe);
+    probe.tried = world.TryGet<Health>(probe.foe, out var health);
+    probe.triedValue = health.value;
+    probe.previous = world.GetPrevious<Health>(probe.foe).value;
+    probe.hadPrevious = world.HasPrevious<Health>(probe.foe);
+    probe.own = world.Get<Enemy>(probe.foe).rank;
+    Entity plain = probe.foe; // An Entity<Enemy> is an Entity
+    probe.plain = world.Get<Health>(plain).value;
+    probe.same = plain == probe.foe && probe.foe == probe.slot.who;
+    probe.parent = world.Parent(probe.child);
+    probe.above = world.Parent(probe.foe);
+    probe.abovePlain = world.Parent(plain);
+    probe.freshParent = world.Parent(probe.freshChild);
+    probe.fakeParent = world.Parent(probe.fakeChild);
+    probe.viaMarked = world.Get<Health>(probe.marked).value;
+    world.Edit<Health>(probe.foe, edited)
+    {
+        edited.value += 1;
+        probe.edits += 1;
+    }
+    world.Set<Health>(probe.foe, Health { value = world.Get<Health>(plain).value + 10 });
+}
+
+// What the test asks for, one thing a tick. Each change is the tick's end's, so the tick after shows it.
+system Actions(mut Probe probe)
+{
+    if (probe.act == Act.Strip) probe.foe.Remove(Enemy); // Through it, while it has one
+    if (probe.act == Act.Restore) {
+        Entity plain = probe.foe;
+        plain.Add(Enemy { rank = 4 });
+    }
+    if (probe.act == Act.Burn) probe.foe.Add(Burning { ticks = Made(probe) }); // (Made, whether the Add is done or not)
+    if (probe.act == Act.Destroy) probe.foe.Destroy();
+    if (probe.act == Act.Adopt) probe.child.SetParent(probe.foe, false);
+    if (probe.act == Act.Follow) probe.foe.SetParent(probe.post, false);
+    if (probe.act == Act.Leave) probe.child.SetParent(default, false);
+    if (probe.act == Act.Mark) {
+        Entity plain = probe.foe;
+        plain.Add(Marked { n = 5 });
+    }
+    if (probe.act == Act.Unmark) probe.marked.Remove(Marked);
+    if (probe.act == Act.Fresh) {
+        // An entity made this tick is in the world when the tick ends: nothing is asked of it before, and what
+        // is recorded for it is done
+        Entity<Enemy> fresh = Entity<Enemy>(Make());
+        fresh.Add(Burning { ticks = 2 });
+        probe.fresh = fresh;
+        probe.freshChild = Spawn(Post { id = 3 });
+        probe.freshChild.SetParent(fresh, false);
+    }
+    if (probe.act == Act.Fake) {
+        // ...and one made this tick with no Enemy is no entity when the tick's changes are done, whatever was said
+        Entity<Enemy> fake = Entity<Enemy>(MakePost());
+        fake.Add(Burning { ticks = 3 });
+        probe.fake = fake;
+        probe.fakeChild = Spawn(Post { id = 5 });
+        probe.fakeChild.SetParent(fake, false);
+        fake.SetParent(probe.post, false);
+        fake.Destroy();
+    }
+    if (probe.act == Act.BurnPost) probe.post.Add(Burning { ticks = 7 }); // A plain Entity's: a Post can burn
+    // The entity as the statements run: an Enemy for both, so both are done, the Remove of its Enemy first
+    if (probe.act == Act.Turn) {
+        probe.foe.Remove(Enemy);
+        probe.foe.Add(Burning { ticks = Made(probe) });
+    }
+    probe.act = Act.None;
+}
+
+// The reference as a field, a T?, a list's element, an array's, a map's value, a struct's field and a parameter
+system Count(mut Squad squad, mut Probe probe, World world)
+{
+    if (squad.members.count == 0) {
+        squad.members.Add(squad.leader);
+        squad.members.Add(Entity<Enemy>(squad.any)); // A Post: said to be an Enemy, and no entity through the list
+        squad.pair[0] = squad.leader;
+        squad.byRank[3] = squad.leader;
+        squad.second = squad.leader;
+    }
+    mut int total = Rank(world, squad.leader);
+    foreach (var member in squad.members) total += Rank(world, member);
+    total += Rank(world, squad.pair[0]) + Rank(world, squad.pair[1]);
+    foreach (var entry in squad.byRank) total += Rank(world, entry.value);
+    if (squad.second is Entity<Enemy> second) total += Rank(world, second);
+    total += Rank(world, probe.slot.who);
+    total += world.Get<Health>(squad.any).value; // A plain Entity: whatever it has
+    probe.squad = total;
+}
+
+// Known without being said: `this` where the code's filters need the component, and a query row's entity
+system Known(Enemy enemy, Health health, mut Probe probe, World world, query(Enemy foe, with Health) foes)
+{
+    Entity<Enemy> me = this;
+    mut int total = Rank(world, me) + enemy.rank + health.value;
+    foreach (var row in foes) total += Rank(world, row.entity) + row.foe.rank;
+    probe.known = total;
+}
+
+// A prefab's text gives an Entity<T> field its entities by their paths, `this` and `this.root`: each is one where
+// the text gives that entity the component (and an error where it doesn't: errors/entity_of_prefab)
+component Wheel { int size; }
+component Cart
+{
+    Entity<Wheel> front;
+    Entity<Wheel> self;
+    Entity<Wheel> root;
+    List<Entity<Wheel>> all;
+    Entity<Wheel>? spare;
+}
+prefab Wagon
+{
+    Wheel { size = 1 };
+    Cart { front = Front, self = this, all = [Front, this, Front.Hub], spare = Front.Hub };
+    entity Front
+    {
+        Wheel { size = 2 };
+        Cart { root = this.root };
+        entity Hub { Wheel { size = 4 }; }
+    }
+}
+
+event(EarlySpawned) Park(with Main)
+{
+    Spawn(Wagon);
+}
+
+// The wagon's own Cart names its front wheel, and the front wheel's Cart only the wagon
+system Roll(Cart cart, mut Probe probe, World world)
+{
+    mut int total = world.Get<Wheel>(cart.front).size * 1000 + world.Get<Wheel>(cart.self).size * 100;
+    total += world.Get<Wheel>(cart.root).size * 10;
+    foreach (var wheel in cart.all) total += world.Get<Wheel>(wheel).size;
+    if (cart.spare is Entity<Wheel> spare) total += world.Get<Wheel>(spare).size;
+    if (world.Has<Wheel>(cart.front)) probe.wagon = total;
+    else probe.wagonFront = total;
+}
+
+// The local world's the same: a LocalEntity<T>, of a component a local Spawn puts there
+component Glow { int lit; }
+component Dim { int n; }
+local singleton Lamp
+{
+    LocalEntity<Glow> lit; // Has a Glow, until the third frame takes it
+    LocalEntity<Glow> dim; // Said to have one: it has a Dim alone
+    int frames;
+    int got;
+    bool has;
+    int gotDim;
+    int plain;
+}
+
+view Shine(mut Lamp lamp, World world)
+{
+    lamp.frames += 1;
+    if (lamp.frames == 1) {
+        lamp.lit = local Spawn(Glow { lit = 5 }, Dim { n = 6 });
+        lamp.dim = LocalEntity<Glow>(local Spawn(Dim { n = 7 }));
+    }
+    lamp.got = world.Get<Dim>(lamp.lit).n;
+    lamp.has = world.Has<Dim>(lamp.lit);
+    lamp.gotDim = world.Get<Dim>(lamp.dim).n;
+    LocalEntity plain = lamp.dim;
+    lamp.plain = world.Get<Dim>(plain).n;
+    if (lamp.frames == 3) lamp.lit.Remove(Glow);
+    if (lamp.frames == 5) {
+        lamp.lit.Destroy(); // Neither has a Glow by now
+        lamp.dim.Destroy();
+    }
+}

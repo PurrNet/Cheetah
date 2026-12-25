@@ -1,0 +1,29 @@
+0: at 1.00, 0.000 s, 0.000 of the physics, 0.000 unscaled, 1.0 moved, menu 0.017, 0 beats
+  1 is at 100.00, turned 0.0
+  rider 0.0 0.0 109.0 off its ride, going 0 0
+15: at 1.00, 0.250 s, 0.250 of the physics, 0.250 unscaled, 16.0 moved, menu 0.267, 2 beats
+  1 is at 68.86, turned 0.0
+  rider -2.0 0.0 110.0 off its ride, going 0 0
+  1 met something at 0.317, a step of 0.0167
+30: at 0.50, 0.425 s, 0.417 of the physics, 0.500 unscaled, 26.0 moved, menu 0.517, 4 beats
+  1 is at 49.99, turned 0.0
+  rider -2.5 0.0 109.8 off its ride, going 0 0
+45: at 0.00, 0.517 s, 0.517 of the physics, 0.750 unscaled, 31.0 moved, menu 0.767, 5 beats
+  1 is at 49.99, turned 0.0
+  rider -2.0 0.0 110.0 off its ride, going 0 0
+60: at 1.00, 0.517 s, 0.517 of the physics, 1.000 unscaled, 31.0 moved, menu 1.017, 5 beats
+  1 is at 49.99, turned 0.0
+  rider -2.0 0.0 110.0 off its ride, going 0 0
+75: at 1.00, 0.750 s, 0.750 of the physics, 1.250 unscaled, 46.0 moved, menu 1.267, 7 beats
+  1 is at 49.99, turned 0.0
+  rider -2.0 0.0 110.0 off its ride, going 0 0
+90: at 1.00, 1.000 s, 1.000 of the physics, 1.500 unscaled, 61.0 moved, menu 1.517, 9 beats
+  1 is at 49.99, turned 0.0
+  rider -2.0 0.0 110.0 off its ride, going 0 0
+Match::TimeScale() can't be -98.833336, so it stays 1. Use 0 to pause the match, 1 for normal speed, or a number between to slow it down.
+105: at 1.00, 1.250 s, 1.250 of the physics, 1.750 unscaled, 76.0 moved, menu 1.767, 12 beats
+  1 is at 49.99, turned 0.0
+  rider -2.0 0.0 141.6 off its ride, going 60 368
+120: at 1.00, 1.500 s, 1.500 of the physics, 2.000 unscaled, 91.0 moved, menu 2.017, 14 beats
+  1 is at 49.99, turned 0.0
+  rider -2.0 0.0 195.6 off its ride, going 60 123

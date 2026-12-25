@@ -1,0 +1,58 @@
+settings
+{
+    title = "ArraysStructs";
+    tickRate = 30;
+    maxPlayers = 2;
+}
+
+scene Main { }
+
+component Fixed
+{
+    Mark[2] marks;
+    List<Mark> more = [default, default];
+    int total;
+}
+
+[Tick]
+system Fixed_OnTick(mut Fixed fixed)
+{
+    {
+        mut var taken = fixed.marks[0];
+        taken.Bump();
+        fixed.marks[0] = taken;
+    }
+    fixed.marks[1].label = "x";
+    fixed.marks[1].n += 2;
+    {
+        mut var taken = fixed.more[0];
+        taken.Bump();
+        fixed.more[0] = taken;
+    }
+    fixed.more[1].label = "y";
+    mut Mark[2] two = [Mark { }, Mark { }];
+    {
+        mut var taken = two[0];
+        taken.Bump();
+        two[0] = taken;
+    }
+    two[1].label = "z";
+    fixed.total += two[0].n + fixed.marks[0].n + fixed.more[0].n;
+    foreach (Mark mark in fixed.marks) fixed.total += mark.n;
+}
+
+event(EarlySpawned) Game_Setup(with Main)
+{
+    Spawn(Fixed);
+}
+
+struct Mark
+{
+    int n;
+    string label;
+
+    mut void Bump()
+    {
+        n++;
+    }
+}

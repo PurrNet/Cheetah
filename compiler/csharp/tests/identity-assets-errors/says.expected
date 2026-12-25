@@ -1,0 +1,18 @@
+# A write: the asset is the build's, and what changes is kept in the simulation's own field, started from it
+PCS0564 `Recipe.amount` is an asset field, so it's read-only. Copy it to your own field first: `amount = recipe.amount;`
+PCS0564 `Recipe.parts` is an asset field, so it's read-only. Copy it to your own field first: `parts = recipe.parts;`
+
+# What the build doesn't hold, and what to write for it to
+PCS0566 `uses` isn't saved with the asset. Make it public or mark it [SerializeField].
+PCS0566 `Spent` is an auto-property, which Unity doesn't save with the asset. Make it a field: `public int Spent;`
+PCS0566 `waves` can't be read in simulated code. `Wave` can't be simulation data because its field `done` is a `UnityAction`. Use an `Action` instead.
+PCS0566 `table` is a Dictionary<int, int>, which Unity can't save with the asset. Use a List or an array.
+
+# Made, loaded or copied while the game runs: named in a field set in the Inspector instead
+PCS0560 `CreateInstance` isn't available in simulated code. Create the asset in the Project window and use it through a field: `public Recipe recipe;`
+PCS0561 `Resources.Load` isn't available in simulated code. Use a field set in the Inspector: `public Recipe recipe;`
+PCS0562 `Resources.LoadAll` isn't available in simulated code. Use a list set in the Inspector: `public List<Recipe> recipes;`
+PCS0563 `Instantiate` can't copy an asset in simulated code. Copy the values you change into a struct: `public struct RecipeState { ... }`.
+
+# One derived from another: a row is of one class
+PCS0565 `Spell` derives from `Card`, and simulated code doesn't support asset classes that inherit from each other. Give each kind of asset its own class that derives directly from ScriptableObject.

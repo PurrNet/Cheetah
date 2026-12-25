@@ -1,0 +1,48 @@
+{ "version": 1, "assembly": "Game",
+  "identities": [
+    { "name": "CameraRig", "class": "CameraRig", "file": "CameraRig.cs", "line": 3, "transform": false,
+      "fields": [
+        { "name": "followed", "key": "followed", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "finalized", "key": "finalized", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "preStep", "key": "preStep", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "postStep", "key": "postStep", "kind": "state", "serialized": true, "shape": 0 }
+      ],
+      "requires": [],
+      "methods": [{ "purr": "CameraRig_Follow", "method": "Follow", "kind": "simulate", "line": 11 }, { "purr": "CameraRig_Finalize", "method": "Finalize", "kind": "simulate", "line": 14 }, { "purr": "CameraRig_PreStep", "method": "PreStep", "kind": "simulate", "line": 17 }, { "purr": "CameraRig_PostStep", "method": "PostStep", "kind": "simulate", "line": 20 }, { "purr": "CameraRig_Watch", "method": "Watch", "kind": "simulate", "line": 23 }],
+      "commands": [] },
+    { "name": "Mover", "class": "Mover", "file": "Mover.cs", "line": 11, "transform": false,
+      "fields": [],
+      "requires": ["Box3D.Body"],
+      "methods": [{ "purr": "Mover_Nudge", "method": "Nudge", "kind": "simulate", "line": 14 }, { "purr": "Mover_Brake", "method": "Brake", "kind": "simulate", "line": 17 }, { "purr": "Mover_Settle", "method": "Settle", "kind": "simulate", "line": 20 }, { "purr": "Mover_Steady", "method": "Steady", "kind": "simulate", "line": 23 }, { "purr": "Mover_Last", "method": "Last", "kind": "simulate", "line": 26 }],
+      "commands": [] },
+    { "name": "Player", "class": "Player", "file": "Player.cs", "line": 3, "transform": false,
+      "fields": [
+        { "name": "step", "key": "step", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "hp", "key": "hp", "kind": "state", "serialized": true, "shape": 0, "default": "10" },
+        { "name": "flashes", "key": "flashes", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "pings", "key": "pings", "kind": "local", "serialized": true, "lowered": "none", "shape": 0 },
+        { "name": "confirmedPings", "key": "confirmedPings", "kind": "local", "serialized": true, "lowered": "none", "shape": 0 }
+      ],
+      "requires": [],
+      "methods": [{ "purr": "Player_Ready", "method": "Ready", "kind": "on", "line": 12 }, { "purr": "Player_Move", "method": "Move", "kind": "simulate", "line": 15 }, { "purr": "Player_Flash", "method": "Flash", "kind": "on", "line": 22 }, { "purr": "Player_Hurt", "method": "Hurt", "kind": "on", "line": 25 }],
+      "commands": [],
+      "views": [{ "method": "Ping", "kind": "heard", "event": "Hit", "takes": [], "line": 28 }, { "method": "ConfirmedPing", "kind": "heard", "event": "Hit", "verified": true, "takes": [], "line": 31 }] },
+    { "name": "Prep", "class": "Prep", "file": "Prep.cs", "line": 3, "transform": false,
+      "fields": [
+        { "name": "prepared", "key": "prepared", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "buffed", "key": "buffed", "kind": "state", "serialized": true, "shape": 0 }
+      ],
+      "requires": [],
+      "methods": [{ "purr": "Prep_Prepare", "method": "Prepare", "kind": "simulate", "line": 9 }, { "purr": "Prep_Buff", "method": "Buff", "kind": "simulate", "line": 12 }],
+      "commands": [] }
+  ],
+  "shapes": [
+    { "form": "number", "type": "int" }
+  ],
+  "enums": [],
+  "clipEvents": [
+    { "function": "Hit", "type": "Hit", "float": null, "int": "damage", "string": null }
+  ],
+  "classes": [
+    { "name": "Game", "class": "Game", "file": "Game.cs", "line": 16, "methods": [{ "purr": "Game_Setup", "method": "Setup", "kind": "on", "line": 19 }], "commands": [] }
+  ] }

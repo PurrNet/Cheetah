@@ -1,0 +1,140 @@
+settings
+{
+    title = "Active physics";
+    tickRate = 60;
+    maxPlayers = 1;
+}
+
+component Crate
+{
+    int ticks;
+    int enters;
+    int exits;
+    int leaves;
+}
+
+[Tick]
+system Crate_OnTick(mut Crate crate, without UnityEngine.Inactive)
+{
+    crate.ticks += 1;
+    if (crate.ticks == 3)
+    {
+        this.Add(UnityEngine.InactiveSelf, UnityEngine.Inactive, Box3D.Off);
+    }
+}
+
+event(Box3D.Touched touched) Crate_OnCollisionEnter(mut Crate crate)
+{
+    if (touched.sensor) return;
+    crate.enters += 1;
+}
+
+event(Box3D.Parted parted) Crate_OnCollisionExit(mut Crate crate, World world)
+{
+    if (parted.sensor) return;
+    if (world.Has<UnityEngine.Inactive>(this) || world.Has<UnityEngine.Inactive>(parted.other)) return;
+    crate.exits += 1;
+}
+
+event(Box3D.Parted parted) Crate_OnTriggerExit(mut Crate crate, World world)
+{
+    if (!parted.sensor) return;
+    if (world.Has<UnityEngine.Inactive>(this) || world.Has<UnityEngine.Inactive>(parted.other)) return;
+    crate.leaves += 1;
+}
+
+component Floor
+{
+    int enters;
+    int exits;
+}
+
+event(Box3D.Touched touched) Floor_OnCollisionEnter(mut Floor floor)
+{
+    if (touched.sensor) return;
+    floor.enters += 1;
+}
+
+event(Box3D.Parted parted) Floor_OnCollisionExit(mut Floor floor, World world)
+{
+    if (parted.sensor) return;
+    if (world.Has<UnityEngine.Inactive>(this) || world.Has<UnityEngine.Inactive>(parted.other)) return;
+    floor.exits += 1;
+}
+
+scene Main { }
+
+event(EarlySpawned) Game_Setup(with Main)
+{
+    Spawn(Floor, Box3D.Body { type = Box3D.BodyType.Static, position = float3(0, -0.5, 0) }, Box3D.Box { size = float3(40, 1, 40) });
+    var crate = Spawn(Crate, Box3D.Body { position = float3(0, 0.5, 0) }, Box3D.Box);
+    Spawn(Keeper { crate = crate });
+    Spawn(Plate, Box3D.Body { type = Box3D.BodyType.Static, position = float3(0, 1, 0) }, Box3D.Box { size = float3(2, 1, 2), sensor = true });
+}
+
+component Keeper
+{
+    int ticks;
+    int found;
+    int foundOff;
+    Entity<Crate> crate;
+}
+
+[Tick]
+system Keeper_OnTick(mut Keeper keeper, query (Box3D.Body rigidbody, without Box3D.CharacterController, without UnityEngine.Inactive) everyRigidbody, query (Box3D.Body rigidbodyOnOrOff, without Box3D.CharacterController) everyRigidbodyOnOrOff, without UnityEngine.Inactive)
+{
+    keeper.ticks += 1;
+    keeper.found = CountOfBox3DBody(everyRigidbody);
+    keeper.foundOff = CountOfBox3DBodyOnOrOff(everyRigidbodyOnOrOff);
+    if (keeper.ticks == 6)
+    {
+        keeper.crate.Remove(UnityEngine.InactiveSelf, UnityEngine.Inactive, UnityEngine.Unawoken, Box3D.Off);
+    }
+}
+
+component Plate
+{
+    int enters;
+    int exits;
+}
+
+event(Box3D.Touched) Plate_OnTouched(mut Plate plate)
+{
+    plate.enters += 1;
+}
+
+event(Box3D.Parted p) Plate_OnParted(mut Plate plate, World world)
+{
+    if (world.Has<UnityEngine.Inactive>(this) || world.Has<UnityEngine.Inactive>(p.other)) return;
+    plate.exits += 1;
+}
+
+// Unity's FindObjectsOfType<Rigidbody>().Length: how many entities have a body that moves (scenery, a static body, has
+// no Rigidbody in Unity)
+int CountOfBox3DBody(query (Box3D.Body rigidbody) rows)
+{
+    mut var count = 0;
+    foreach (var row in rows)
+        if (row.rigidbody.type != Box3D.BodyType.Static) count += 1;
+    return count;
+}
+
+// Unity's FindObjectsOfType<Rigidbody>().Length: how many entities have a body that moves (scenery, a static body, has
+// no Rigidbody in Unity)
+int CountOfBox3DBodyOnOrOff(query (Box3D.Body rigidbodyOnOrOff) rows)
+{
+    mut var count = 0;
+    foreach (var row in rows)
+        if (row.rigidbodyOnOrOff.type != Box3D.BodyType.Static) count += 1;
+    return count;
+}
+
+// Unity's objects that are off: an entity has InactiveSelf while `activeSelf` is false, and Inactive while
+// `activeInHierarchy` is (what Unity runs no method of); Unawoken while it was never on (Unity sent it no
+// Awake). A turn sends it Enabling or Disabling where Unity's messages hear them
+namespace UnityEngine
+{
+    [Sparse] component InactiveSelf { }
+    component Inactive { }
+    [Sparse] component Unawoken { }
+}

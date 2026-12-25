@@ -1,0 +1,381 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://tests/physics2d/runner2d.gd" id="runner"]
+[ext_resource type="Script" path="res://tests/physics2d/jumper2d.gd" id="jumper"]
+[ext_resource type="Script" path="res://tests/physics2d/cart2d.gd" id="cart"]
+[ext_resource type="Script" path="res://tests/physics2d/rider2d.gd" id="rider"]
+[ext_resource type="Script" path="res://tests/physics2d/bouncer2d.gd" id="bouncer"]
+[ext_resource type="Script" path="res://tests/physics2d/drifter2d.gd" id="drifter"]
+[ext_resource type="Script" path="res://tests/physics2d/presser2d.gd" id="presser"]
+[ext_resource type="Script" path="res://tests/physics2d/zone2d.gd" id="zone"]
+[ext_resource type="Script" path="res://tests/physics2d/probe2d.gd" id="probe"]
+[ext_resource type="Texture2D" path="res://addons/purrnet/icons/purricon.png" id="icon"]
+
+[sub_resource type="RectangleShape2D" id="floor"]
+size = Vector2(2000, 40)
+
+[sub_resource type="RectangleShape2D" id="wall"]
+size = Vector2(400, 40)
+
+[sub_resource type="RectangleShape2D" id="crate"]
+size = Vector2(64, 64)
+
+[sub_resource type="CircleShape2D" id="ball"]
+radius = 20.0
+
+[sub_resource type="CircleShape2D" id="bob"]
+radius = 10.0
+
+[sub_resource type="RectangleShape2D" id="peg"]
+size = Vector2(8, 8)
+
+[sub_resource type="RectangleShape2D" id="hero"]
+size = Vector2(20, 40)
+
+[sub_resource type="RectangleShape2D" id="ledge"]
+size = Vector2(120, 10)
+
+[sub_resource type="RectangleShape2D" id="gate"]
+size = Vector2(10, 30)
+
+[sub_resource type="RectangleShape2D" id="zone"]
+size = Vector2(100, 100)
+
+[sub_resource type="TileSetAtlasSource" id="atlas"]
+texture = ExtResource("icon")
+texture_region_size = Vector2i(32, 32)
+0:0/0 = 0
+0:0/0/physics_layer_0/polygon_0/points = PackedVector2Array(-32, -32, 32, -32, 32, 32, -32, 32)
+
+[sub_resource type="TileSet" id="tiles"]
+tile_size = Vector2i(64, 64)
+physics_layer_0/collision_layer = 1
+sources/0 = SubResource("atlas")
+
+[node name="Rig2D" type="Node2D"]
+
+[node name="Floor" type="StaticBody2D" parent="."]
+
+[node name="Shape" type="CollisionShape2D" parent="Floor"]
+shape = SubResource("floor")
+
+[node name="Ground" type="TileMapLayer" parent="."]
+position = Vector2(300, -264)
+tile_map_data = PackedByteArray(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 3, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0)
+tile_set = SubResource("tiles")
+
+[node name="Crate" type="RigidBody2D" parent="."]
+position = Vector2(-300, -300)
+
+[node name="Shape" type="CollisionShape2D" parent="Crate"]
+shape = SubResource("crate")
+
+[node name="Ball" type="RigidBody2D" parent="."]
+position = Vector2(-150, -300)
+
+[node name="Shape" type="CollisionShape2D" parent="Ball"]
+shape = SubResource("ball")
+
+[node name="TileBox" type="RigidBody2D" parent="."]
+position = Vector2(428, -500)
+
+[node name="Shape" type="CollisionShape2D" parent="TileBox"]
+shape = SubResource("crate")
+
+[node name="Anchor" type="StaticBody2D" parent="."]
+position = Vector2(0, -500)
+collision_layer = 0
+collision_mask = 0
+
+[node name="Shape" type="CollisionShape2D" parent="Anchor"]
+shape = SubResource("peg")
+
+[node name="Bob" type="RigidBody2D" parent="."]
+position = Vector2(100, -500)
+
+[node name="Shape" type="CollisionShape2D" parent="Bob"]
+shape = SubResource("bob")
+
+[node name="Pin" type="PinJoint2D" parent="."]
+position = Vector2(0, -500)
+node_a = NodePath("../Anchor")
+node_b = NodePath("../Bob")
+
+[node name="Rail" type="StaticBody2D" parent="."]
+position = Vector2(-600, -400)
+collision_layer = 0
+collision_mask = 0
+
+[node name="Shape" type="CollisionShape2D" parent="Rail"]
+shape = SubResource("peg")
+
+[node name="Slider" type="RigidBody2D" parent="."]
+position = Vector2(-600, -380)
+
+[node name="Shape" type="CollisionShape2D" parent="Slider"]
+shape = SubResource("bob")
+
+[node name="Groove" type="GrooveJoint2D" parent="."]
+position = Vector2(-600, -400)
+node_a = NodePath("../Rail")
+node_b = NodePath("../Slider")
+length = 150.0
+initial_offset = 20.0
+
+[node name="Hook" type="StaticBody2D" parent="."]
+position = Vector2(600, -600)
+collision_layer = 0
+collision_mask = 0
+
+[node name="Shape" type="CollisionShape2D" parent="Hook"]
+shape = SubResource("peg")
+
+[node name="Weight" type="RigidBody2D" parent="."]
+position = Vector2(600, -550)
+
+[node name="Shape" type="CollisionShape2D" parent="Weight"]
+shape = SubResource("bob")
+
+[node name="Spring" type="DampedSpringJoint2D" parent="."]
+position = Vector2(600, -600)
+node_a = NodePath("../Hook")
+node_b = NodePath("../Weight")
+length = 50.0
+rest_length = 50.0
+stiffness = 20.0
+damping = 1.0
+
+[node name="Zone" type="Area2D" parent="."]
+position = Vector2(-300, -150)
+script = ExtResource("zone")
+
+[node name="Shape" type="CollisionShape2D" parent="Zone"]
+shape = SubResource("zone")
+
+[node name="Hero" type="CharacterBody2D" parent="."]
+position = Vector2(-800, -100)
+script = ExtResource("runner")
+
+[node name="Shape" type="CollisionShape2D" parent="Hero"]
+shape = SubResource("hero")
+
+[node name="Probe" type="AnimatableBody2D" parent="."]
+position = Vector2(0, -2000)
+collision_layer = 0
+collision_mask = 0
+script = ExtResource("probe")
+
+[node name="Ledge" type="StaticBody2D" parent="."]
+position = Vector2(840, -150)
+
+[node name="Shape" type="CollisionShape2D" parent="Ledge"]
+shape = SubResource("ledge")
+one_way_collision = true
+
+[node name="Gate" type="StaticBody2D" parent="."]
+position = Vector2(790, -40)
+
+[node name="Shape" type="CollisionShape2D" parent="Gate"]
+shape = SubResource("gate")
+one_way_collision = true
+
+[node name="Jumper" type="CharacterBody2D" parent="."]
+position = Vector2(740, -42)
+script = ExtResource("jumper")
+
+[node name="Shape" type="CollisionShape2D" parent="Jumper"]
+shape = SubResource("hero")
+
+[node name="Shelf" type="StaticBody2D" parent="."]
+position = Vector2(-450, -150)
+
+[node name="Shape" type="CollisionShape2D" parent="Shelf"]
+shape = SubResource("ledge")
+one_way_collision = true
+
+[node name="Drop" type="RigidBody2D" parent="."]
+position = Vector2(-480, -300)
+
+[node name="Shape" type="CollisionShape2D" parent="Drop"]
+shape = SubResource("bob")
+
+[node name="Riser" type="RigidBody2D" parent="."]
+position = Vector2(-420, -60)
+linear_velocity = Vector2(0, -560)
+
+[node name="Shape" type="CollisionShape2D" parent="Riser"]
+shape = SubResource("bob")
+
+[node name="Rider" type="CharacterBody2D" parent="."]
+position = Vector2(-900, -930)
+script = ExtResource("rider")
+jump_at = 150
+
+[node name="Shape" type="CollisionShape2D" parent="Rider"]
+shape = SubResource("hero")
+
+[node name="Cart" type="AnimatableBody2D" parent="."]
+position = Vector2(-900, -900)
+script = ExtResource("cart")
+
+[node name="Shape" type="CollisionShape2D" parent="Cart"]
+shape = SubResource("ledge")
+
+[node name="Deck" type="AnimatableBody2D" parent="."]
+position = Vector2(-2000, -900)
+script = ExtResource("cart")
+
+[node name="Shape" type="CollisionShape2D" parent="Deck"]
+shape = SubResource("ledge")
+
+[node name="Cargo" type="RigidBody2D" parent="."]
+position = Vector2(-2000, -937)
+lock_rotation = true
+
+[node name="Shape" type="CollisionShape2D" parent="Cargo"]
+shape = SubResource("crate")
+
+[node name="LiftRider" type="CharacterBody2D" parent="."]
+position = Vector2(150, -930)
+script = ExtResource("rider")
+
+[node name="Shape" type="CollisionShape2D" parent="LiftRider"]
+shape = SubResource("hero")
+
+[node name="Lift" type="AnimatableBody2D" parent="."]
+position = Vector2(150, -900)
+script = ExtResource("cart")
+speed = Vector2(0, -60)
+back_at = 150
+
+[node name="Shape" type="CollisionShape2D" parent="Lift"]
+shape = SubResource("ledge")
+
+[node name="Bouncer" type="CharacterBody2D" parent="."]
+position = Vector2(0, -1200)
+script = ExtResource("bouncer")
+
+[node name="Shape" type="CollisionShape2D" parent="Bouncer"]
+shape = SubResource("hero")
+
+[node name="BounceRight" type="StaticBody2D" parent="."]
+position = Vector2(61, -1200)
+
+[node name="Shape" type="CollisionShape2D" parent="BounceRight"]
+shape = SubResource("gate")
+
+[node name="BounceLeft" type="StaticBody2D" parent="."]
+position = Vector2(-61, -1200)
+
+[node name="Shape" type="CollisionShape2D" parent="BounceLeft"]
+shape = SubResource("gate")
+
+[node name="Drifter" type="CharacterBody2D" parent="."]
+position = Vector2(1800, -900)
+motion_mode = 1
+script = ExtResource("drifter")
+
+[node name="Shape" type="CollisionShape2D" parent="Drifter"]
+shape = SubResource("ball")
+
+[node name="DriftRight" type="StaticBody2D" parent="."]
+position = Vector2(1925, -900)
+rotation = 1.9
+
+[node name="Shape" type="CollisionShape2D" parent="DriftRight"]
+shape = SubResource("wall")
+
+[node name="DriftDown" type="StaticBody2D" parent="."]
+position = Vector2(1800, -775)
+
+[node name="Shape" type="CollisionShape2D" parent="DriftDown"]
+shape = SubResource("wall")
+
+[node name="DriftLeft" type="StaticBody2D" parent="."]
+position = Vector2(1675, -900)
+rotation = 1.5707964
+
+[node name="Shape" type="CollisionShape2D" parent="DriftLeft"]
+shape = SubResource("wall")
+
+[node name="DriftUp" type="StaticBody2D" parent="."]
+position = Vector2(1800, -1025)
+
+[node name="Shape" type="CollisionShape2D" parent="DriftUp"]
+shape = SubResource("wall")
+
+[node name="PressFloor" type="StaticBody2D" parent="."]
+position = Vector2(-2000, -1480)
+
+[node name="Shape" type="CollisionShape2D" parent="PressFloor"]
+shape = SubResource("floor")
+
+[node name="PressLeft" type="CharacterBody2D" parent="."]
+position = Vector2(-2006, -1521)
+script = ExtResource("presser")
+walk = 120.0
+
+[node name="Shape" type="CollisionShape2D" parent="PressLeft"]
+shape = SubResource("hero")
+
+[node name="PressRight" type="CharacterBody2D" parent="."]
+position = Vector2(-1994, -1521)
+script = ExtResource("presser")
+walk = -120.0
+
+[node name="Shape" type="CollisionShape2D" parent="PressRight"]
+shape = SubResource("hero")
+
+[node name="PressWall" type="StaticBody2D" parent="."]
+position = Vector2(-1500, -1600)
+rotation = 1.5707964
+
+[node name="Shape" type="CollisionShape2D" parent="PressWall"]
+shape = SubResource("floor")
+
+[node name="PressBall" type="RigidBody2D" parent="."]
+position = Vector2(-1550, -1520)
+
+[node name="Shape" type="CollisionShape2D" parent="PressBall"]
+shape = SubResource("ball")
+
+[node name="Climber" type="CharacterBody2D" parent="."]
+position = Vector2(-1532, -1561)
+script = ExtResource("presser")
+walk = 200.0
+
+[node name="Shape" type="CollisionShape2D" parent="Climber"]
+shape = SubResource("hero")
+
+[node name="Pushed" type="CharacterBody2D" parent="."]
+position = Vector2(-2500, -1521)
+script = ExtResource("presser")
+walk = 0.0
+
+[node name="Shape" type="CollisionShape2D" parent="Pushed"]
+shape = SubResource("hero")
+
+[node name="Pusher" type="AnimatableBody2D" parent="."]
+position = Vector2(-2600, -1525)
+script = ExtResource("cart")
+back_at = 200
+
+[node name="Shape" type="CollisionShape2D" parent="Pusher"]
+shape = SubResource("ledge")
+
+[node name="Ducker" type="CharacterBody2D" parent="."]
+position = Vector2(-2800, -1521)
+script = ExtResource("presser")
+walk = 0.0
+
+[node name="Shape" type="CollisionShape2D" parent="Ducker"]
+shape = SubResource("hero")
+
+[node name="Press" type="AnimatableBody2D" parent="."]
+position = Vector2(-2800, -1560)
+script = ExtResource("cart")
+speed = Vector2(0, 30)
+back_at = 40
+
+[node name="Shape" type="CollisionShape2D" parent="Press"]
+shape = SubResource("ledge")

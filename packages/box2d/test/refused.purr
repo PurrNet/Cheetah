@@ -1,0 +1,65 @@
+using Box2D;
+
+// Shapes and joints Box2D can't make, each on an entity of a component of the game's own: refused_test.c hears what's said
+scene Main { }
+component Crate { }
+component Coin { }
+component Pill { }
+component Rock { }
+component Wall { }
+component Cave { }
+component Slope { }
+component Handle { }
+component Star { }
+component Post { }
+component Door { }
+component Loose { }
+component Quiet { }
+singleton Objects { Entity crate; Entity crossed; Entity hinge; Entity itself; Entity gone; Entity loose; }
+singleton Request { Entity destroy; }
+
+Entity Fixed(float x)
+{
+    return Spawn(Body { type = BodyType.Static, position = float2(x, 5) }, Circle { radius = 0.1 }, Post);
+}
+Entity Hung(float x)
+{
+    return Spawn(Body { position = float2(x, 4) }, Circle { radius = 0.2, density = 1 }, Door);
+}
+
+event(EarlySpawned) Setup(with Main, mut Objects objects)
+{
+    objects.crate = Spawn(Body { type = BodyType.Static, position = float2(1, 2) }, Box { size = float2(1, -1) }, Crate);
+    // Another of the same kind for the same reason: said once for both
+    Spawn(Body { type = BodyType.Static, position = float2(2, 2) }, Box { size = float2(1, -2) }, Crate);
+    Spawn(Body { type = BodyType.Static, position = float2(3, 0) }, Circle { radius = 0 }, Coin);
+    Spawn(Body { type = BodyType.Static, position = float2(4, 0) }, Capsule { radius = -2 }, Pill);
+    Spawn(Body { type = BodyType.Static, position = float2(5, 0) }, Polygon { points = [float2(0, 0), float2(1, 0), float2(2, 0)] }, Rock);
+    Spawn(Body { type = BodyType.Static, position = float2(6, 0) }, Segment { a = float2(1, 1), b = float2(1, 1) }, Wall);
+    Spawn(Body { type = BodyType.Static, position = float2(7, 0) }, Chain { points = [float2(0, 0), float2(1, 0), float2(1, 0), float2(2, 0)] }, Cave);
+    Spawn(Body { position = float2(8, 0) }, Chain { points = [float2(0, 0), float2(1, 0), float2(2, 0)] }, Slope);
+    // A part's shape, on another entity's body
+    var handled = Spawn(Body { type = BodyType.Static, position = float2(9, 1) }, Circle);
+    Spawn(Part { of = handled }, Polygon { points = [float2(0, 0), float2(1, 0)] }, Handle);
+    // One that turns inward is made as what's around it; one with a point on a side, or whose points are in no order, is as given
+    Spawn(Body { type = BodyType.Static, position = float2(12, 3) }, Polygon { points = [float2(0, 0), float2(2, 0), float2(0.5, 0.5), float2(0, 2)] }, Star);
+    Spawn(Body { type = BodyType.Static, position = float2(16, 0) }, Quiet, Polygon { points = [float2(0, 0), float2(1, 0), float2(2, 0), float2(0, 2), float2(2, 2)] });
+    // Off, or with no points yet: nothing's said
+    Spawn(Body { type = BodyType.Static, position = float2(10, 0) }, Quiet, Circle { radius = -1, off = true }, Polygon, Chain);
+
+    objects.crossed = Spawn(Joint { a = Fixed(22), b = Hung(22), anchorA = float2(0, -1) },
+        RevoluteJoint { enableLimit = true, lowerAngle = 0.5, upperAngle = -0.25 });
+    objects.hinge = Spawn(Joint { a = Fixed(24), b = Hung(24), anchorA = float2(0, -1) }, RevoluteJoint { hertz = -1 });
+    var own = Hung(26);
+    objects.itself = Spawn(Joint { a = own, b = own }, WeldJoint);
+    objects.loose = Spawn(Joint { a = Fixed(28), b = Spawn(Loose) }, WeldJoint);
+    // An end that was destroyed takes its joint with it: nothing's said
+    objects.gone = Spawn(Joint { a = Fixed(30), b = Hung(30) }, DistanceJoint);
+}
+
+[Before(PhysicsStages.Step)]
+system Commands(mut Request request, World world)
+{
+    if (world.TryGet<Joint>(request.destroy, out var joint)) joint.b.Destroy();
+    request = default;
+}

@@ -1,0 +1,76 @@
+// New image formats use the existing pixels, pack, collections and runtime.
+asset Grid2<Color> jpeg = "assets/images/baseline.jpg";
+asset Grid2<Color> progressive = "assets/images/progressive.jpg";
+asset Grid2<Color> tga = "assets/images/rle_top_right.tga";
+asset Grid2<Color> bmp = "assets/images/rgb24_top.bmp";
+asset List<Grid2<Color>> jpegList = "assets/images/baseline.jpg";
+asset Map<string, Grid2<Color>> bmpMap = "assets/images/rgb24_top.bmp";
+asset List<byte> source = "assets/images/baseline.jpg";
+
+singleton Probe
+{
+    int2 jpegSize;
+    int2 tgaSize;
+    int2 bmpSize;
+    Color jpegPixel;
+    Color progressivePixel;
+    Color tgaPixel;
+    Color bmpPixel;
+    Color listed;
+    Color keyed;
+    int listCount;
+    int mapCount;
+    int sourceSize;
+    byte sourceFirst;
+    Grid2<Color> runtime;
+    bool runtimeRefusedJpeg;
+}
+
+system Read(mut Probe probe)
+{
+    probe.jpegSize = jpeg.size;
+    probe.tgaSize = tga.size;
+    probe.bmpSize = bmp.size;
+    probe.jpegPixel = jpeg[2, 3];
+    probe.progressivePixel = progressive[2, 3];
+    probe.tgaPixel = tga[1, 0];
+    probe.bmpPixel = bmp[1, 0];
+    probe.listed = jpegList[0][2, 3];
+    probe.keyed = bmpMap["assets/images/rgb24_top.bmp"][1, 0];
+    probe.listCount = jpegList.count;
+    probe.mapCount = bmpMap.count;
+    probe.sourceSize = source.count;
+    probe.sourceFirst = source[0];
+    probe.runtime = Grid2(1, 1);
+    probe.runtime[0, 0] = Color(1, 0, 0);
+    if (probe.runtime.Decode(source) is IOError error) probe.runtimeRefusedJpeg = error == IOError.InvalidData;
+}
+
+// What a view read of them, on this machine: a grid's cells, row by row
+local singleton Art
+{
+    List<Color> tga;
+    List<Color> keyed;
+    int2 listedSize;
+    Color listed;
+}
+
+List<Color> Cells(Grid2<Color> grid)
+{
+    mut List<Color> cells = [];
+    for (int y = 0; y < grid.size.y; y++)
+    {
+        for (int x = 0; x < grid.size.x; x++) cells.Add(grid[x, y]);
+    }
+    return cells;
+}
+
+view Show(mut Art art)
+{
+    art.tga = Cells(tga);
+    art.keyed = Cells(bmpMap["assets/images/rgb24_top.bmp"]);
+    art.listedSize = jpegList[0].size;
+    art.listed = jpegList[0][2, 3];
+}
+
+scene Main { }

@@ -1,0 +1,632 @@
+task_world: 30 systems each tick, 28 stages deep; 5 can run alongside others.
+A system starts once everything it runs after is done.
+
+stage 1  Heal  (per entity)
+         writes Life
+         alongside Mend, StartsAfter
+stage 1  Mend  (per entity)
+         writes Life
+         alongside Heal, StartsAfter, StartsBefore, StartsReadsFirst
+stage 1  StartsAfter  (per entity)
+         reads Unit
+         starts After: it reaches nothing through its World until it has waited, and what it reaches then is its task's, at the tick's end
+         on one thread: it changes text or lists and starts tasks, which run in the order they start (task_world.purr:48)
+         alongside Heal, Mend
+
+stage 2  StartsBefore  (per entity)
+         reads Unit
+         writes Life of entities with Foe, through World
+         starts Before: what it reaches through its World before its first wait is this system's (writes Life of entities with Foe)
+         on one thread: it changes text or lists and starts tasks, which run in the order they start (task_world.purr:56)
+         after Heal: both write Life of a (Foe, Life)
+         after StartsAfter: tasks start in order, and spawn and change text as they start
+         alongside Mend
+
+stage 3  StartsReadsFirst  (per entity)
+         reads Unit
+         reads Life of entities with Foe, through World
+         starts ReadsFirst: what it reaches through its World before its first wait is this system's (reads Life of entities with Foe)
+         on one thread: it changes text or lists and starts tasks, which run in the order they start (task_world.purr:65)
+         after Heal: it writes Life of a (Foe, Life), which this reads (and through StartsBefore)
+         after StartsAfter: tasks start in order, and spawn and change text as they start (and through StartsBefore)
+         after StartsBefore: tasks start in order, and spawn and change text as they start; it writes Life of a (Foe, Life), which this reads
+         alongside Mend
+
+stage 4  StartsPlain  (per entity)
+         reads Unit
+         writes any entity's Life, through World
+         starts Plain: what it reaches through its World before its first wait is this system's (writes any entity's Life)
+         on one thread: it changes text or lists and starts tasks, which run in the order they start (task_world.purr:73)
+         after Heal: both write Life (and through StartsBefore)
+         after Mend: both write Life: through an 'Entity<Foe>' this would write none it writes
+         after StartsAfter: tasks start in order, and spawn and change text as they start (and through StartsBefore)
+         after StartsBefore: tasks start in order, and spawn and change text as they start; both write Life of a (Foe, Life) (and through StartsReadsFirst)
+         after StartsReadsFirst: tasks start in order, and spawn and change text as they start; it reads Life of a (Foe, Life), which this writes
+         alongside nothing
+
+stage 5  StartsPlainAfter  (per entity)
+         reads Unit
+         starts PlainAfter: it reaches nothing through its World until it has waited, and what it reaches then is its task's, at the tick's end
+         on one thread: it changes text or lists and starts tasks, which run in the order they start (task_world.purr:81)
+         after StartsAfter: tasks start in order, and spawn and change text as they start (and through StartsBefore)
+         after StartsBefore: tasks start in order, and spawn and change text as they start (and through StartsReadsFirst)
+         after StartsReadsFirst: tasks start in order, and spawn and change text as they start (and through StartsPlain)
+         after StartsPlain: tasks start in order, and spawn and change text as they start
+         alongside nothing
+
+stage 6  StartsOneBranch  (per entity)
+         reads Unit
+         writes Life of entities with Foe, through World
+         starts OneBranch: what it reaches through its World before its first wait is this system's (writes Life of entities with Foe)
+         on one thread: it changes text or lists and starts tasks, which run in the order they start (task_world.purr:89)
+         after Heal: both write Life of a (Foe, Life) (and through StartsBefore)
+         after StartsAfter: tasks start in order, and spawn and change text as they start (and through StartsBefore)
+         after StartsBefore: tasks start in order, and spawn and change text as they start; both write Life of a (Foe, Life) (and through StartsReadsFirst)
+         after StartsReadsFirst: tasks start in order, and spawn and change text as they start; it reads Life of a (Foe, Life), which this writes (and through StartsPlain)
+         after StartsPlain: tasks start in order, and spawn and change text as they start; both write Life of a (Foe, Life) (and through StartsPlainAfter)
+         after StartsPlainAfter: tasks start in order, and spawn and change text as they start
+         alongside nothing
+
+stage 7  StartsBothBranches  (per entity)
+         reads Unit
+         starts BothBranches: it reaches nothing through its World until it has waited, and what it reaches then is its task's, at the tick's end
+         on one thread: it changes text or lists and starts tasks, which run in the order they start (task_world.purr:98)
+         after StartsAfter: tasks start in order, and spawn and change text as they start (and through StartsBefore)
+         after StartsBefore: tasks start in order, and spawn and change text as they start (and through StartsReadsFirst)
+         after StartsReadsFirst: tasks start in order, and spawn and change text as they start (and through StartsPlain)
+         after StartsPlain: tasks start in order, and spawn and change text as they start (and through StartsPlainAfter)
+         after StartsPlainAfter: tasks start in order, and spawn and change text as they start (and through StartsOneBranch)
+         after StartsOneBranch: tasks start in order, and spawn and change text as they start
+         alongside nothing
+
+stage 8  StartsWhileWaits  (per entity)
+         reads Unit
+         writes Life of entities with Foe, through World
+         starts WhileWaits: what it reaches through its World before its first wait is this system's (writes Life of entities with Foe)
+         on one thread: it changes text or lists and starts tasks, which run in the order they start (task_world.purr:111)
+         after Heal: both write Life of a (Foe, Life) (and through StartsBefore)
+         after StartsAfter: tasks start in order, and spawn and change text as they start (and through StartsBefore)
+         after StartsBefore: tasks start in order, and spawn and change text as they start; both write Life of a (Foe, Life) (and through StartsReadsFirst)
+         after StartsReadsFirst: tasks start in order, and spawn and change text as they start; it reads Life of a (Foe, Life), which this writes (and through StartsPlain)
+         after StartsPlain: tasks start in order, and spawn and change text as they start; both write Life of a (Foe, Life) (and through StartsPlainAfter)
+         after StartsPlainAfter: tasks start in order, and spawn and change text as they start (and through StartsOneBranch)
+         after StartsOneBranch: tasks start in order, and spawn and change text as they start; both write Life of a (Foe, Life) (and through StartsBothBranches)
+         after StartsBothBranches: tasks start in order, and spawn and change text as they start
+         alongside nothing
+
+stage 9  StartsForWaits  (per entity)
+         reads Unit
+         starts ForWaits: it reaches nothing through its World until it has waited, and what it reaches then is its task's, at the tick's end
+         on one thread: it changes text or lists and starts tasks, which run in the order they start (task_world.purr:123)
+         after StartsAfter: tasks start in order, and spawn and change text as they start (and through StartsBefore)
+         after StartsBefore: tasks start in order, and spawn and change text as they start (and through StartsReadsFirst)
+         after StartsReadsFirst: tasks start in order, and spawn and change text as they start (and through StartsPlain)
+         after StartsPlain: tasks start in order, and spawn and change text as they start (and through StartsPlainAfter)
+         after StartsPlainAfter: tasks start in order, and spawn and change text as they start (and through StartsOneBranch)
+         after StartsOneBranch: tasks start in order, and spawn and change text as they start (and through StartsBothBranches)
+         after StartsBothBranches: tasks start in order, and spawn and change text as they start (and through StartsWhileWaits)
+         after StartsWhileWaits: tasks start in order, and spawn and change text as they start
+         alongside nothing
+
+stage 10 StartsRoundsBefore  (per entity)
+         reads Unit
+         writes Life of entities with Foe, through World
+         starts RoundsBefore: what it reaches through its World before its first wait is this system's (writes Life of entities with Foe)
+         on one thread: it changes text or lists and starts tasks, which run in the order they start (task_world.purr:134)
+         after Heal: both write Life of a (Foe, Life) (and through StartsBefore)
+         after StartsAfter: tasks start in order, and spawn and change text as they start (and through StartsBefore)
+         after StartsBefore: tasks start in order, and spawn and change text as they start; both write Life of a (Foe, Life) (and through StartsReadsFirst)
+         after StartsReadsFirst: tasks start in order, and spawn and change text as they start; it reads Life of a (Foe, Life), which this writes (and through StartsPlain)
+         after StartsPlain: tasks start in order, and spawn and change text as they start; both write Life of a (Foe, Life) (and through StartsPlainAfter)
+         after StartsPlainAfter: tasks start in order, and spawn and change text as they start (and through StartsOneBranch)
+         after StartsOneBranch: tasks start in order, and spawn and change text as they start; both write Life of a (Foe, Life) (and through StartsBothBranches)
+         after StartsBothBranches: tasks start in order, and spawn and change text as they start (and through StartsWhileWaits)
+         after StartsWhileWaits: tasks start in order, and spawn and change text as they start; both write Life of a (Foe, Life) (and through StartsForWaits)
+         after StartsForWaits: tasks start in order, and spawn and change text as they start
+         alongside nothing
+
+stage 11 StartsRoundsAfter  (per entity)
+         reads Unit
+         starts RoundsAfter: it reaches nothing through its World until it has waited, and what it reaches then is its task's, at the tick's end
+         on one thread: it changes text or lists and starts tasks, which run in the order they start (task_world.purr:145)
+         after StartsAfter: tasks start in order, and spawn and change text as they start (and through StartsBefore)
+         after StartsBefore: tasks start in order, and spawn and change text as they start (and through StartsReadsFirst)
+         after StartsReadsFirst: tasks start in order, and spawn and change text as they start (and through StartsPlain)
+         after StartsPlain: tasks start in order, and spawn and change text as they start (and through StartsPlainAfter)
+         after StartsPlainAfter: tasks start in order, and spawn and change text as they start (and through StartsOneBranch)
+         after StartsOneBranch: tasks start in order, and spawn and change text as they start (and through StartsBothBranches)
+         after StartsBothBranches: tasks start in order, and spawn and change text as they start (and through StartsWhileWaits)
+         after StartsWhileWaits: tasks start in order, and spawn and change text as they start (and through StartsForWaits)
+         after StartsForWaits: tasks start in order, and spawn and change text as they start (and through StartsRoundsBefore)
+         after StartsRoundsBefore: tasks start in order, and spawn and change text as they start
+         alongside nothing
+
+stage 12 StartsBreaksOut  (per entity)
+         reads Unit
+         writes Life of entities with Foe, through World
+         starts BreaksOut: what it reaches through its World before its first wait is this system's (writes Life of entities with Foe)
+         on one thread: it changes text or lists and starts tasks, which run in the order they start (task_world.purr:157)
+         after Heal: both write Life of a (Foe, Life) (and through StartsBefore)
+         after StartsAfter: tasks start in order, and spawn and change text as they start (and through StartsBefore)
+         after StartsBefore: tasks start in order, and spawn and change text as they start; both write Life of a (Foe, Life) (and through StartsReadsFirst)
+         after StartsReadsFirst: tasks start in order, and spawn and change text as they start; it reads Life of a (Foe, Life), which this writes (and through StartsPlain)
+         after StartsPlain: tasks start in order, and spawn and change text as they start; both write Life of a (Foe, Life) (and through StartsPlainAfter)
+         after StartsPlainAfter: tasks start in order, and spawn and change text as they start (and through StartsOneBranch)
+         after StartsOneBranch: tasks start in order, and spawn and change text as they start; both write Life of a (Foe, Life) (and through StartsBothBranches)
+         after StartsBothBranches: tasks start in order, and spawn and change text as they start (and through StartsWhileWaits)
+         after StartsWhileWaits: tasks start in order, and spawn and change text as they start; both write Life of a (Foe, Life) (and through StartsForWaits)
+         after StartsForWaits: tasks start in order, and spawn and change text as they start (and through StartsRoundsBefore)
+         after StartsRoundsBefore: tasks start in order, and spawn and change text as they start; both write Life of a (Foe, Life) (and through StartsRoundsAfter)
+         after StartsRoundsAfter: tasks start in order, and spawn and change text as they start
+         alongside nothing
+
+stage 13 StartsSkipsRounds  (per entity)
+         reads Unit
+         writes Life of entities with Foe, through World
+         starts SkipsRounds: what it reaches through its World before its first wait is this system's (writes Life of entities with Foe)
+         on one thread: it changes text or lists and starts tasks, which run in the order they start (task_world.purr:169)
+         after Heal: both write Life of a (Foe, Life) (and through StartsBefore)
+         after StartsAfter: tasks start in order, and spawn and change text as they start (and through StartsBefore)
+         after StartsBefore: tasks start in order, and spawn and change text as they start; both write Life of a (Foe, Life) (and through StartsReadsFirst)
+         after StartsReadsFirst: tasks start in order, and spawn and change text as they start; it reads Life of a (Foe, Life), which this writes (and through StartsPlain)
+         after StartsPlain: tasks start in order, and spawn and change text as they start; both write Life of a (Foe, Life) (and through StartsPlainAfter)
+         after StartsPlainAfter: tasks start in order, and spawn and change text as they start (and through StartsOneBranch)
+         after StartsOneBranch: tasks start in order, and spawn and change text as they start; both write Life of a (Foe, Life) (and through StartsBothBranches)
+         after StartsBothBranches: tasks start in order, and spawn and change text as they start (and through StartsWhileWaits)
+         after StartsWhileWaits: tasks start in order, and spawn and change text as they start; both write Life of a (Foe, Life) (and through StartsForWaits)
+         after StartsForWaits: tasks start in order, and spawn and change text as they start (and through StartsRoundsBefore)
+         after StartsRoundsBefore: tasks start in order, and spawn and change text as they start; both write Life of a (Foe, Life) (and through StartsRoundsAfter)
+         after StartsRoundsAfter: tasks start in order, and spawn and change text as they start (and through StartsBreaksOut)
+         after StartsBreaksOut: tasks start in order, and spawn and change text as they start; both write Life of a (Foe, Life)
+         alongside nothing
+
+stage 14 StartsCountedWait  (per entity)
+         reads Unit
+         writes Life of entities with Foe, through World
+         starts CountedWait: what it reaches through its World before its first wait is this system's (writes Life of entities with Foe)
+         on one thread: it changes text or lists and starts tasks, which run in the order they start (task_world.purr:177)
+         after Heal: both write Life of a (Foe, Life) (and through StartsBefore)
+         after StartsAfter: tasks start in order, and spawn and change text as they start (and through StartsBefore)
+         after StartsBefore: tasks start in order, and spawn and change text as they start; both write Life of a (Foe, Life) (and through StartsReadsFirst)
+         after StartsReadsFirst: tasks start in order, and spawn and change text as they start; it reads Life of a (Foe, Life), which this writes (and through StartsPlain)
+         after StartsPlain: tasks start in order, and spawn and change text as they start; both write Life of a (Foe, Life) (and through StartsPlainAfter)
+         after StartsPlainAfter: tasks start in order, and spawn and change text as they start (and through StartsOneBranch)
+         after StartsOneBranch: tasks start in order, and spawn and change text as they start; both write Life of a (Foe, Life) (and through StartsBothBranches)
+         after StartsBothBranches: tasks start in order, and spawn and change text as they start (and through StartsWhileWaits)
+         after StartsWhileWaits: tasks start in order, and spawn and change text as they start; both write Life of a (Foe, Life) (and through StartsForWaits)
+         after StartsForWaits: tasks start in order, and spawn and change text as they start (and through StartsRoundsBefore)
+         after StartsRoundsBefore: tasks start in order, and spawn and change text as they start; both write Life of a (Foe, Life) (and through StartsRoundsAfter)
+         after StartsRoundsAfter: tasks start in order, and spawn and change text as they start (and through StartsBreaksOut)
+         after StartsBreaksOut: tasks start in order, and spawn and change text as they start; both write Life of a (Foe, Life) (and through StartsSkipsRounds)
+         after StartsSkipsRounds: tasks start in order, and spawn and change text as they start; both write Life of a (Foe, Life)
+         alongside nothing
+
+stage 15 StartsNoWait  (per entity)
+         reads Unit
+         writes Life of entities with Foe, through World
+         starts NoWait: what it reaches through its World before its first wait is this system's (writes Life of entities with Foe)
+         on one thread: it changes text or lists and starts tasks, which run in the order they start (task_world.purr:185)
+         after Heal: both write Life of a (Foe, Life) (and through StartsBefore)
+         after StartsAfter: tasks start in order, and spawn and change text as they start (and through StartsBefore)
+         after StartsBefore: tasks start in order, and spawn and change text as they start; both write Life of a (Foe, Life) (and through StartsReadsFirst)
+         after StartsReadsFirst: tasks start in order, and spawn and change text as they start; it reads Life of a (Foe, Life), which this writes (and through StartsPlain)
+         after StartsPlain: tasks start in order, and spawn and change text as they start; both write Life of a (Foe, Life) (and through StartsPlainAfter)
+         after StartsPlainAfter: tasks start in order, and spawn and change text as they start (and through StartsOneBranch)
+         after StartsOneBranch: tasks start in order, and spawn and change text as they start; both write Life of a (Foe, Life) (and through StartsBothBranches)
+         after StartsBothBranches: tasks start in order, and spawn and change text as they start (and through StartsWhileWaits)
+         after StartsWhileWaits: tasks start in order, and spawn and change text as they start; both write Life of a (Foe, Life) (and through StartsForWaits)
+         after StartsForWaits: tasks start in order, and spawn and change text as they start (and through StartsRoundsBefore)
+         after StartsRoundsBefore: tasks start in order, and spawn and change text as they start; both write Life of a (Foe, Life) (and through StartsRoundsAfter)
+         after StartsRoundsAfter: tasks start in order, and spawn and change text as they start (and through StartsBreaksOut)
+         after StartsBreaksOut: tasks start in order, and spawn and change text as they start; both write Life of a (Foe, Life) (and through StartsSkipsRounds)
+         after StartsSkipsRounds: tasks start in order, and spawn and change text as they start; both write Life of a (Foe, Life) (and through StartsCountedWait)
+         after StartsCountedWait: tasks start in order, and spawn and change text as they start; both write Life of a (Foe, Life)
+         alongside nothing
+
+stage 16 StartsLeavesEarly  (per entity)
+         reads Unit
+         starts LeavesEarly: it reaches nothing through its World until it has waited, and what it reaches then is its task's, at the tick's end
+         on one thread: it changes text or lists and starts tasks, which run in the order they start (task_world.purr:194)
+         after StartsAfter: tasks start in order, and spawn and change text as they start (and through StartsBefore)
+         after StartsBefore: tasks start in order, and spawn and change text as they start (and through StartsReadsFirst)
+         after StartsReadsFirst: tasks start in order, and spawn and change text as they start (and through StartsPlain)
+         after StartsPlain: tasks start in order, and spawn and change text as they start (and through StartsPlainAfter)
+         after StartsPlainAfter: tasks start in order, and spawn and change text as they start (and through StartsOneBranch)
+         after StartsOneBranch: tasks start in order, and spawn and change text as they start (and through StartsBothBranches)
+         after StartsBothBranches: tasks start in order, and spawn and change text as they start (and through StartsWhileWaits)
+         after StartsWhileWaits: tasks start in order, and spawn and change text as they start (and through StartsForWaits)
+         after StartsForWaits: tasks start in order, and spawn and change text as they start (and through StartsRoundsBefore)
+         after StartsRoundsBefore: tasks start in order, and spawn and change text as they start (and through StartsRoundsAfter)
+         after StartsRoundsAfter: tasks start in order, and spawn and change text as they start (and through StartsBreaksOut)
+         after StartsBreaksOut: tasks start in order, and spawn and change text as they start (and through StartsSkipsRounds)
+         after StartsSkipsRounds: tasks start in order, and spawn and change text as they start (and through StartsCountedWait)
+         after StartsCountedWait: tasks start in order, and spawn and change text as they start (and through StartsNoWait)
+         after StartsNoWait: tasks start in order, and spawn and change text as they start
+         alongside nothing
+
+stage 17 StartsEveryCase  (per entity)
+         reads Unit
+         starts EveryCase: it reaches nothing through its World until it has waited, and what it reaches then is its task's, at the tick's end
+         on one thread: it changes text or lists and starts tasks, which run in the order they start (task_world.purr:206)
+         after StartsAfter: tasks start in order, and spawn and change text as they start (and through StartsBefore)
+         after StartsBefore: tasks start in order, and spawn and change text as they start (and through StartsReadsFirst)
+         after StartsReadsFirst: tasks start in order, and spawn and change text as they start (and through StartsPlain)
+         after StartsPlain: tasks start in order, and spawn and change text as they start (and through StartsPlainAfter)
+         after StartsPlainAfter: tasks start in order, and spawn and change text as they start (and through StartsOneBranch)
+         after StartsOneBranch: tasks start in order, and spawn and change text as they start (and through StartsBothBranches)
+         after StartsBothBranches: tasks start in order, and spawn and change text as they start (and through StartsWhileWaits)
+         after StartsWhileWaits: tasks start in order, and spawn and change text as they start (and through StartsForWaits)
+         after StartsForWaits: tasks start in order, and spawn and change text as they start (and through StartsRoundsBefore)
+         after StartsRoundsBefore: tasks start in order, and spawn and change text as they start (and through StartsRoundsAfter)
+         after StartsRoundsAfter: tasks start in order, and spawn and change text as they start (and through StartsBreaksOut)
+         after StartsBreaksOut: tasks start in order, and spawn and change text as they start (and through StartsSkipsRounds)
+         after StartsSkipsRounds: tasks start in order, and spawn and change text as they start (and through StartsCountedWait)
+         after StartsCountedWait: tasks start in order, and spawn and change text as they start (and through StartsNoWait)
+         after StartsNoWait: tasks start in order, and spawn and change text as they start (and through StartsLeavesEarly)
+         after StartsLeavesEarly: tasks start in order, and spawn and change text as they start
+         alongside nothing
+
+stage 18 StartsSomeCases  (per entity)
+         reads Unit
+         writes Life of entities with Foe, through World
+         starts SomeCases: what it reaches through its World before its first wait is this system's (writes Life of entities with Foe)
+         on one thread: it changes text or lists and starts tasks, which run in the order they start (task_world.purr:218)
+         after Heal: both write Life of a (Foe, Life) (and through StartsBefore)
+         after StartsAfter: tasks start in order, and spawn and change text as they start (and through StartsBefore)
+         after StartsBefore: tasks start in order, and spawn and change text as they start; both write Life of a (Foe, Life) (and through StartsReadsFirst)
+         after StartsReadsFirst: tasks start in order, and spawn and change text as they start; it reads Life of a (Foe, Life), which this writes (and through StartsPlain)
+         after StartsPlain: tasks start in order, and spawn and change text as they start; both write Life of a (Foe, Life) (and through StartsPlainAfter)
+         after StartsPlainAfter: tasks start in order, and spawn and change text as they start (and through StartsOneBranch)
+         after StartsOneBranch: tasks start in order, and spawn and change text as they start; both write Life of a (Foe, Life) (and through StartsBothBranches)
+         after StartsBothBranches: tasks start in order, and spawn and change text as they start (and through StartsWhileWaits)
+         after StartsWhileWaits: tasks start in order, and spawn and change text as they start; both write Life of a (Foe, Life) (and through StartsForWaits)
+         after StartsForWaits: tasks start in order, and spawn and change text as they start (and through StartsRoundsBefore)
+         after StartsRoundsBefore: tasks start in order, and spawn and change text as they start; both write Life of a (Foe, Life) (and through StartsRoundsAfter)
+         after StartsRoundsAfter: tasks start in order, and spawn and change text as they start (and through StartsBreaksOut)
+         after StartsBreaksOut: tasks start in order, and spawn and change text as they start; both write Life of a (Foe, Life) (and through StartsSkipsRounds)
+         after StartsSkipsRounds: tasks start in order, and spawn and change text as they start; both write Life of a (Foe, Life) (and through StartsCountedWait)
+         after StartsCountedWait: tasks start in order, and spawn and change text as they start; both write Life of a (Foe, Life) (and through StartsNoWait)
+         after StartsNoWait: tasks start in order, and spawn and change text as they start; both write Life of a (Foe, Life) (and through StartsLeavesEarly)
+         after StartsLeavesEarly: tasks start in order, and spawn and change text as they start (and through StartsEveryCase)
+         after StartsEveryCase: tasks start in order, and spawn and change text as they start
+         alongside nothing
+
+stage 19 StartsAwaitsAfter  (per entity)
+         reads Unit
+         writes Count
+         starts AwaitsAfter: it reaches nothing through its World until it has waited, and what it reaches then is its task's, at the tick's end
+         on one thread: it changes the singleton Count (task_world.purr:227)
+         after StartsAfter: tasks start in order, and spawn and change text as they start (and through StartsBefore)
+         after StartsBefore: tasks start in order, and spawn and change text as they start (and through StartsReadsFirst)
+         after StartsReadsFirst: tasks start in order, and spawn and change text as they start (and through StartsPlain)
+         after StartsPlain: tasks start in order, and spawn and change text as they start (and through StartsPlainAfter)
+         after StartsPlainAfter: tasks start in order, and spawn and change text as they start (and through StartsOneBranch)
+         after StartsOneBranch: tasks start in order, and spawn and change text as they start (and through StartsBothBranches)
+         after StartsBothBranches: tasks start in order, and spawn and change text as they start (and through StartsWhileWaits)
+         after StartsWhileWaits: tasks start in order, and spawn and change text as they start (and through StartsForWaits)
+         after StartsForWaits: tasks start in order, and spawn and change text as they start (and through StartsRoundsBefore)
+         after StartsRoundsBefore: tasks start in order, and spawn and change text as they start (and through StartsRoundsAfter)
+         after StartsRoundsAfter: tasks start in order, and spawn and change text as they start (and through StartsBreaksOut)
+         after StartsBreaksOut: tasks start in order, and spawn and change text as they start (and through StartsSkipsRounds)
+         after StartsSkipsRounds: tasks start in order, and spawn and change text as they start (and through StartsCountedWait)
+         after StartsCountedWait: tasks start in order, and spawn and change text as they start (and through StartsNoWait)
+         after StartsNoWait: tasks start in order, and spawn and change text as they start (and through StartsLeavesEarly)
+         after StartsLeavesEarly: tasks start in order, and spawn and change text as they start (and through StartsEveryCase)
+         after StartsEveryCase: tasks start in order, and spawn and change text as they start (and through StartsSomeCases)
+         after StartsSomeCases: tasks start in order, and spawn and change text as they start
+         alongside nothing
+
+stage 20 StartsAwaitsBefore  (per entity)
+         reads Unit
+         writes Count
+         writes Life of entities with Foe, through World
+         starts AwaitsBefore: what it reaches through its World before its first wait is this system's (writes Life of entities with Foe)
+         on one thread: it changes text or lists and starts tasks, which run in the order they start (task_world.purr:235)
+         after Heal: both write Life of a (Foe, Life) (and through StartsBefore)
+         after StartsAfter: tasks start in order, and spawn and change text as they start (and through StartsBefore)
+         after StartsBefore: tasks start in order, and spawn and change text as they start; both write Life of a (Foe, Life) (and through StartsReadsFirst)
+         after StartsReadsFirst: tasks start in order, and spawn and change text as they start; it reads Life of a (Foe, Life), which this writes (and through StartsPlain)
+         after StartsPlain: tasks start in order, and spawn and change text as they start; both write Life of a (Foe, Life) (and through StartsPlainAfter)
+         after StartsPlainAfter: tasks start in order, and spawn and change text as they start (and through StartsOneBranch)
+         after StartsOneBranch: tasks start in order, and spawn and change text as they start; both write Life of a (Foe, Life) (and through StartsBothBranches)
+         after StartsBothBranches: tasks start in order, and spawn and change text as they start (and through StartsWhileWaits)
+         after StartsWhileWaits: tasks start in order, and spawn and change text as they start; both write Life of a (Foe, Life) (and through StartsForWaits)
+         after StartsForWaits: tasks start in order, and spawn and change text as they start (and through StartsRoundsBefore)
+         after StartsRoundsBefore: tasks start in order, and spawn and change text as they start; both write Life of a (Foe, Life) (and through StartsRoundsAfter)
+         after StartsRoundsAfter: tasks start in order, and spawn and change text as they start (and through StartsBreaksOut)
+         after StartsBreaksOut: tasks start in order, and spawn and change text as they start; both write Life of a (Foe, Life) (and through StartsSkipsRounds)
+         after StartsSkipsRounds: tasks start in order, and spawn and change text as they start; both write Life of a (Foe, Life) (and through StartsCountedWait)
+         after StartsCountedWait: tasks start in order, and spawn and change text as they start; both write Life of a (Foe, Life) (and through StartsNoWait)
+         after StartsNoWait: tasks start in order, and spawn and change text as they start; both write Life of a (Foe, Life) (and through StartsLeavesEarly)
+         after StartsLeavesEarly: tasks start in order, and spawn and change text as they start (and through StartsEveryCase)
+         after StartsEveryCase: tasks start in order, and spawn and change text as they start (and through StartsSomeCases)
+         after StartsSomeCases: tasks start in order, and spawn and change text as they start; both write Life of a (Foe, Life) (and through StartsAwaitsAfter)
+         after StartsAwaitsAfter: tasks start in order, and spawn and change text as they start; both write Count
+         alongside nothing
+
+stage 21 StartsAwaitsLeavesEarly  (per entity)
+         reads Unit
+         writes Life of entities with Foe, through World
+         starts AwaitsLeavesEarly: what it reaches through its World before its first wait is this system's (writes Life of entities with Foe)
+         on one thread: it changes text or lists and starts tasks, which run in the order they start (task_world.purr:243)
+         after Heal: both write Life of a (Foe, Life) (and through StartsBefore)
+         after StartsAfter: tasks start in order, and spawn and change text as they start (and through StartsBefore)
+         after StartsBefore: tasks start in order, and spawn and change text as they start; both write Life of a (Foe, Life) (and through StartsReadsFirst)
+         after StartsReadsFirst: tasks start in order, and spawn and change text as they start; it reads Life of a (Foe, Life), which this writes (and through StartsPlain)
+         after StartsPlain: tasks start in order, and spawn and change text as they start; both write Life of a (Foe, Life) (and through StartsPlainAfter)
+         after StartsPlainAfter: tasks start in order, and spawn and change text as they start (and through StartsOneBranch)
+         after StartsOneBranch: tasks start in order, and spawn and change text as they start; both write Life of a (Foe, Life) (and through StartsBothBranches)
+         after StartsBothBranches: tasks start in order, and spawn and change text as they start (and through StartsWhileWaits)
+         after StartsWhileWaits: tasks start in order, and spawn and change text as they start; both write Life of a (Foe, Life) (and through StartsForWaits)
+         after StartsForWaits: tasks start in order, and spawn and change text as they start (and through StartsRoundsBefore)
+         after StartsRoundsBefore: tasks start in order, and spawn and change text as they start; both write Life of a (Foe, Life) (and through StartsRoundsAfter)
+         after StartsRoundsAfter: tasks start in order, and spawn and change text as they start (and through StartsBreaksOut)
+         after StartsBreaksOut: tasks start in order, and spawn and change text as they start; both write Life of a (Foe, Life) (and through StartsSkipsRounds)
+         after StartsSkipsRounds: tasks start in order, and spawn and change text as they start; both write Life of a (Foe, Life) (and through StartsCountedWait)
+         after StartsCountedWait: tasks start in order, and spawn and change text as they start; both write Life of a (Foe, Life) (and through StartsNoWait)
+         after StartsNoWait: tasks start in order, and spawn and change text as they start; both write Life of a (Foe, Life) (and through StartsLeavesEarly)
+         after StartsLeavesEarly: tasks start in order, and spawn and change text as they start (and through StartsEveryCase)
+         after StartsEveryCase: tasks start in order, and spawn and change text as they start (and through StartsSomeCases)
+         after StartsSomeCases: tasks start in order, and spawn and change text as they start; both write Life of a (Foe, Life) (and through StartsAwaitsAfter)
+         after StartsAwaitsAfter: tasks start in order, and spawn and change text as they start (and through StartsAwaitsBefore)
+         after StartsAwaitsBefore: tasks start in order, and spawn and change text as they start; both write Life of a (Foe, Life)
+         alongside nothing
+
+stage 22 StartsTries  (per entity)
+         reads Unit
+         starts Tries: it reaches nothing through its World until it has waited, and what it reaches then is its task's, at the tick's end
+         on one thread: it changes text or lists and starts tasks, which run in the order they start (task_world.purr:253)
+         after StartsAfter: tasks start in order, and spawn and change text as they start (and through StartsBefore)
+         after StartsBefore: tasks start in order, and spawn and change text as they start (and through StartsReadsFirst)
+         after StartsReadsFirst: tasks start in order, and spawn and change text as they start (and through StartsPlain)
+         after StartsPlain: tasks start in order, and spawn and change text as they start (and through StartsPlainAfter)
+         after StartsPlainAfter: tasks start in order, and spawn and change text as they start (and through StartsOneBranch)
+         after StartsOneBranch: tasks start in order, and spawn and change text as they start (and through StartsBothBranches)
+         after StartsBothBranches: tasks start in order, and spawn and change text as they start (and through StartsWhileWaits)
+         after StartsWhileWaits: tasks start in order, and spawn and change text as they start (and through StartsForWaits)
+         after StartsForWaits: tasks start in order, and spawn and change text as they start (and through StartsRoundsBefore)
+         after StartsRoundsBefore: tasks start in order, and spawn and change text as they start (and through StartsRoundsAfter)
+         after StartsRoundsAfter: tasks start in order, and spawn and change text as they start (and through StartsBreaksOut)
+         after StartsBreaksOut: tasks start in order, and spawn and change text as they start (and through StartsSkipsRounds)
+         after StartsSkipsRounds: tasks start in order, and spawn and change text as they start (and through StartsCountedWait)
+         after StartsCountedWait: tasks start in order, and spawn and change text as they start (and through StartsNoWait)
+         after StartsNoWait: tasks start in order, and spawn and change text as they start (and through StartsLeavesEarly)
+         after StartsLeavesEarly: tasks start in order, and spawn and change text as they start (and through StartsEveryCase)
+         after StartsEveryCase: tasks start in order, and spawn and change text as they start (and through StartsSomeCases)
+         after StartsSomeCases: tasks start in order, and spawn and change text as they start (and through StartsAwaitsAfter)
+         after StartsAwaitsAfter: tasks start in order, and spawn and change text as they start (and through StartsAwaitsBefore)
+         after StartsAwaitsBefore: tasks start in order, and spawn and change text as they start (and through StartsAwaitsLeavesEarly)
+         after StartsAwaitsLeavesEarly: tasks start in order, and spawn and change text as they start
+         alongside nothing
+
+stage 23 StartsAwaitsTries  (per entity)
+         reads Unit
+         writes Life of entities with Foe, through World
+         starts AwaitsTries: what it reaches through its World before its first wait is this system's (writes Life of entities with Foe)
+         on one thread: it changes text or lists and starts tasks, which run in the order they start (task_world.purr:261)
+         after Heal: both write Life of a (Foe, Life) (and through StartsBefore)
+         after StartsAfter: tasks start in order, and spawn and change text as they start (and through StartsBefore)
+         after StartsBefore: tasks start in order, and spawn and change text as they start; both write Life of a (Foe, Life) (and through StartsReadsFirst)
+         after StartsReadsFirst: tasks start in order, and spawn and change text as they start; it reads Life of a (Foe, Life), which this writes (and through StartsPlain)
+         after StartsPlain: tasks start in order, and spawn and change text as they start; both write Life of a (Foe, Life) (and through StartsPlainAfter)
+         after StartsPlainAfter: tasks start in order, and spawn and change text as they start (and through StartsOneBranch)
+         after StartsOneBranch: tasks start in order, and spawn and change text as they start; both write Life of a (Foe, Life) (and through StartsBothBranches)
+         after StartsBothBranches: tasks start in order, and spawn and change text as they start (and through StartsWhileWaits)
+         after StartsWhileWaits: tasks start in order, and spawn and change text as they start; both write Life of a (Foe, Life) (and through StartsForWaits)
+         after StartsForWaits: tasks start in order, and spawn and change text as they start (and through StartsRoundsBefore)
+         after StartsRoundsBefore: tasks start in order, and spawn and change text as they start; both write Life of a (Foe, Life) (and through StartsRoundsAfter)
+         after StartsRoundsAfter: tasks start in order, and spawn and change text as they start (and through StartsBreaksOut)
+         after StartsBreaksOut: tasks start in order, and spawn and change text as they start; both write Life of a (Foe, Life) (and through StartsSkipsRounds)
+         after StartsSkipsRounds: tasks start in order, and spawn and change text as they start; both write Life of a (Foe, Life) (and through StartsCountedWait)
+         after StartsCountedWait: tasks start in order, and spawn and change text as they start; both write Life of a (Foe, Life) (and through StartsNoWait)
+         after StartsNoWait: tasks start in order, and spawn and change text as they start; both write Life of a (Foe, Life) (and through StartsLeavesEarly)
+         after StartsLeavesEarly: tasks start in order, and spawn and change text as they start (and through StartsEveryCase)
+         after StartsEveryCase: tasks start in order, and spawn and change text as they start (and through StartsSomeCases)
+         after StartsSomeCases: tasks start in order, and spawn and change text as they start; both write Life of a (Foe, Life) (and through StartsAwaitsAfter)
+         after StartsAwaitsAfter: tasks start in order, and spawn and change text as they start (and through StartsAwaitsBefore)
+         after StartsAwaitsBefore: tasks start in order, and spawn and change text as they start; both write Life of a (Foe, Life) (and through StartsAwaitsLeavesEarly)
+         after StartsAwaitsLeavesEarly: tasks start in order, and spawn and change text as they start; both write Life of a (Foe, Life) (and through StartsTries)
+         after StartsTries: tasks start in order, and spawn and change text as they start
+         alongside nothing
+
+stage 24 StartsStartsLater  (per entity)
+         reads Unit
+         starts StartsLater: it reaches nothing through its World until it has waited, and what it reaches then is its task's, at the tick's end
+         on one thread: it changes text or lists and starts tasks, which run in the order they start (task_world.purr:269)
+         after StartsAfter: tasks start in order, and spawn and change text as they start (and through StartsBefore)
+         after StartsBefore: tasks start in order, and spawn and change text as they start (and through StartsReadsFirst)
+         after StartsReadsFirst: tasks start in order, and spawn and change text as they start (and through StartsPlain)
+         after StartsPlain: tasks start in order, and spawn and change text as they start (and through StartsPlainAfter)
+         after StartsPlainAfter: tasks start in order, and spawn and change text as they start (and through StartsOneBranch)
+         after StartsOneBranch: tasks start in order, and spawn and change text as they start (and through StartsBothBranches)
+         after StartsBothBranches: tasks start in order, and spawn and change text as they start (and through StartsWhileWaits)
+         after StartsWhileWaits: tasks start in order, and spawn and change text as they start (and through StartsForWaits)
+         after StartsForWaits: tasks start in order, and spawn and change text as they start (and through StartsRoundsBefore)
+         after StartsRoundsBefore: tasks start in order, and spawn and change text as they start (and through StartsRoundsAfter)
+         after StartsRoundsAfter: tasks start in order, and spawn and change text as they start (and through StartsBreaksOut)
+         after StartsBreaksOut: tasks start in order, and spawn and change text as they start (and through StartsSkipsRounds)
+         after StartsSkipsRounds: tasks start in order, and spawn and change text as they start (and through StartsCountedWait)
+         after StartsCountedWait: tasks start in order, and spawn and change text as they start (and through StartsNoWait)
+         after StartsNoWait: tasks start in order, and spawn and change text as they start (and through StartsLeavesEarly)
+         after StartsLeavesEarly: tasks start in order, and spawn and change text as they start (and through StartsEveryCase)
+         after StartsEveryCase: tasks start in order, and spawn and change text as they start (and through StartsSomeCases)
+         after StartsSomeCases: tasks start in order, and spawn and change text as they start (and through StartsAwaitsAfter)
+         after StartsAwaitsAfter: tasks start in order, and spawn and change text as they start (and through StartsAwaitsBefore)
+         after StartsAwaitsBefore: tasks start in order, and spawn and change text as they start (and through StartsAwaitsLeavesEarly)
+         after StartsAwaitsLeavesEarly: tasks start in order, and spawn and change text as they start (and through StartsTries)
+         after StartsTries: tasks start in order, and spawn and change text as they start (and through StartsAwaitsTries)
+         after StartsAwaitsTries: tasks start in order, and spawn and change text as they start
+         alongside nothing
+
+stage 25 StartsStartsNow  (per entity)
+         reads Unit
+         writes Life of entities with Foe, through World
+         starts StartsNow: what it reaches through its World before its first wait is this system's (writes Life of entities with Foe)
+         on one thread: it changes text or lists and starts tasks, which run in the order they start (task_world.purr:277)
+         after Heal: both write Life of a (Foe, Life) (and through StartsBefore)
+         after StartsAfter: tasks start in order, and spawn and change text as they start (and through StartsBefore)
+         after StartsBefore: tasks start in order, and spawn and change text as they start; both write Life of a (Foe, Life) (and through StartsReadsFirst)
+         after StartsReadsFirst: tasks start in order, and spawn and change text as they start; it reads Life of a (Foe, Life), which this writes (and through StartsPlain)
+         after StartsPlain: tasks start in order, and spawn and change text as they start; both write Life of a (Foe, Life) (and through StartsPlainAfter)
+         after StartsPlainAfter: tasks start in order, and spawn and change text as they start (and through StartsOneBranch)
+         after StartsOneBranch: tasks start in order, and spawn and change text as they start; both write Life of a (Foe, Life) (and through StartsBothBranches)
+         after StartsBothBranches: tasks start in order, and spawn and change text as they start (and through StartsWhileWaits)
+         after StartsWhileWaits: tasks start in order, and spawn and change text as they start; both write Life of a (Foe, Life) (and through StartsForWaits)
+         after StartsForWaits: tasks start in order, and spawn and change text as they start (and through StartsRoundsBefore)
+         after StartsRoundsBefore: tasks start in order, and spawn and change text as they start; both write Life of a (Foe, Life) (and through StartsRoundsAfter)
+         after StartsRoundsAfter: tasks start in order, and spawn and change text as they start (and through StartsBreaksOut)
+         after StartsBreaksOut: tasks start in order, and spawn and change text as they start; both write Life of a (Foe, Life) (and through StartsSkipsRounds)
+         after StartsSkipsRounds: tasks start in order, and spawn and change text as they start; both write Life of a (Foe, Life) (and through StartsCountedWait)
+         after StartsCountedWait: tasks start in order, and spawn and change text as they start; both write Life of a (Foe, Life) (and through StartsNoWait)
+         after StartsNoWait: tasks start in order, and spawn and change text as they start; both write Life of a (Foe, Life) (and through StartsLeavesEarly)
+         after StartsLeavesEarly: tasks start in order, and spawn and change text as they start (and through StartsEveryCase)
+         after StartsEveryCase: tasks start in order, and spawn and change text as they start (and through StartsSomeCases)
+         after StartsSomeCases: tasks start in order, and spawn and change text as they start; both write Life of a (Foe, Life) (and through StartsAwaitsAfter)
+         after StartsAwaitsAfter: tasks start in order, and spawn and change text as they start (and through StartsAwaitsBefore)
+         after StartsAwaitsBefore: tasks start in order, and spawn and change text as they start; both write Life of a (Foe, Life) (and through StartsAwaitsLeavesEarly)
+         after StartsAwaitsLeavesEarly: tasks start in order, and spawn and change text as they start; both write Life of a (Foe, Life) (and through StartsTries)
+         after StartsTries: tasks start in order, and spawn and change text as they start (and through StartsAwaitsTries)
+         after StartsAwaitsTries: tasks start in order, and spawn and change text as they start; both write Life of a (Foe, Life) (and through StartsStartsLater)
+         after StartsStartsLater: tasks start in order, and spawn and change text as they start
+         alongside nothing
+
+stage 26 StartsThroughFunction  (per entity)
+         reads Unit
+         writes Life of entities with Foe, through World
+         starts Before: what it reaches through its World before its first wait is this system's (writes Life of entities with Foe)
+         starts After: it reaches nothing through its World until it has waited, and what it reaches then is its task's, at the tick's end
+         on one thread: it changes text or lists and starts tasks, which run in the order they start (task_world.purr:285)
+         after Heal: both write Life of a (Foe, Life) (and through StartsBefore)
+         after StartsAfter: tasks start in order, and spawn and change text as they start (and through StartsBefore)
+         after StartsBefore: tasks start in order, and spawn and change text as they start; both write Life of a (Foe, Life) (and through StartsReadsFirst)
+         after StartsReadsFirst: tasks start in order, and spawn and change text as they start; it reads Life of a (Foe, Life), which this writes (and through StartsPlain)
+         after StartsPlain: tasks start in order, and spawn and change text as they start; both write Life of a (Foe, Life) (and through StartsPlainAfter)
+         after StartsPlainAfter: tasks start in order, and spawn and change text as they start (and through StartsOneBranch)
+         after StartsOneBranch: tasks start in order, and spawn and change text as they start; both write Life of a (Foe, Life) (and through StartsBothBranches)
+         after StartsBothBranches: tasks start in order, and spawn and change text as they start (and through StartsWhileWaits)
+         after StartsWhileWaits: tasks start in order, and spawn and change text as they start; both write Life of a (Foe, Life) (and through StartsForWaits)
+         after StartsForWaits: tasks start in order, and spawn and change text as they start (and through StartsRoundsBefore)
+         after StartsRoundsBefore: tasks start in order, and spawn and change text as they start; both write Life of a (Foe, Life) (and through StartsRoundsAfter)
+         after StartsRoundsAfter: tasks start in order, and spawn and change text as they start (and through StartsBreaksOut)
+         after StartsBreaksOut: tasks start in order, and spawn and change text as they start; both write Life of a (Foe, Life) (and through StartsSkipsRounds)
+         after StartsSkipsRounds: tasks start in order, and spawn and change text as they start; both write Life of a (Foe, Life) (and through StartsCountedWait)
+         after StartsCountedWait: tasks start in order, and spawn and change text as they start; both write Life of a (Foe, Life) (and through StartsNoWait)
+         after StartsNoWait: tasks start in order, and spawn and change text as they start; both write Life of a (Foe, Life) (and through StartsLeavesEarly)
+         after StartsLeavesEarly: tasks start in order, and spawn and change text as they start (and through StartsEveryCase)
+         after StartsEveryCase: tasks start in order, and spawn and change text as they start (and through StartsSomeCases)
+         after StartsSomeCases: tasks start in order, and spawn and change text as they start; both write Life of a (Foe, Life) (and through StartsAwaitsAfter)
+         after StartsAwaitsAfter: tasks start in order, and spawn and change text as they start (and through StartsAwaitsBefore)
+         after StartsAwaitsBefore: tasks start in order, and spawn and change text as they start; both write Life of a (Foe, Life) (and through StartsAwaitsLeavesEarly)
+         after StartsAwaitsLeavesEarly: tasks start in order, and spawn and change text as they start; both write Life of a (Foe, Life) (and through StartsTries)
+         after StartsTries: tasks start in order, and spawn and change text as they start (and through StartsAwaitsTries)
+         after StartsAwaitsTries: tasks start in order, and spawn and change text as they start; both write Life of a (Foe, Life) (and through StartsStartsLater)
+         after StartsStartsLater: tasks start in order, and spawn and change text as they start (and through StartsStartsNow)
+         after StartsStartsNow: tasks start in order, and spawn and change text as they start; both write Life of a (Foe, Life)
+         alongside nothing
+
+stage 27 StartsSweeps  (once)
+         reads Time
+         writes Count
+         reads any entity's Life, through queries
+         starts Sweeps: it reaches nothing through its World until it has waited, and what it reaches then is its task's, at the tick's end
+         after Heal: it writes Life, which this reads (and through StartsBefore)
+         after Mend: it writes Life, which this reads (and through StartsPlain)
+         after StartsAfter: tasks start in order, and spawn and change text as they start (and through StartsBefore)
+         after StartsBefore: tasks start in order, and spawn and change text as they start; it writes Life of a (Foe, Life), which this reads (and through StartsReadsFirst)
+         after StartsReadsFirst: tasks start in order, and spawn and change text as they start (and through StartsPlain)
+         after StartsPlain: tasks start in order, and spawn and change text as they start; it writes Life, which this reads (and through StartsPlainAfter)
+         after StartsPlainAfter: tasks start in order, and spawn and change text as they start (and through StartsOneBranch)
+         after StartsOneBranch: tasks start in order, and spawn and change text as they start; it writes Life of a (Foe, Life), which this reads (and through StartsBothBranches)
+         after StartsBothBranches: tasks start in order, and spawn and change text as they start (and through StartsWhileWaits)
+         after StartsWhileWaits: tasks start in order, and spawn and change text as they start; it writes Life of a (Foe, Life), which this reads (and through StartsForWaits)
+         after StartsForWaits: tasks start in order, and spawn and change text as they start (and through StartsRoundsBefore)
+         after StartsRoundsBefore: tasks start in order, and spawn and change text as they start; it writes Life of a (Foe, Life), which this reads (and through StartsRoundsAfter)
+         after StartsRoundsAfter: tasks start in order, and spawn and change text as they start (and through StartsBreaksOut)
+         after StartsBreaksOut: tasks start in order, and spawn and change text as they start; it writes Life of a (Foe, Life), which this reads (and through StartsSkipsRounds)
+         after StartsSkipsRounds: tasks start in order, and spawn and change text as they start; it writes Life of a (Foe, Life), which this reads (and through StartsCountedWait)
+         after StartsCountedWait: tasks start in order, and spawn and change text as they start; it writes Life of a (Foe, Life), which this reads (and through StartsNoWait)
+         after StartsNoWait: tasks start in order, and spawn and change text as they start; it writes Life of a (Foe, Life), which this reads (and through StartsLeavesEarly)
+         after StartsLeavesEarly: tasks start in order, and spawn and change text as they start (and through StartsEveryCase)
+         after StartsEveryCase: tasks start in order, and spawn and change text as they start (and through StartsSomeCases)
+         after StartsSomeCases: tasks start in order, and spawn and change text as they start; it writes Life of a (Foe, Life), which this reads (and through StartsAwaitsAfter)
+         after StartsAwaitsAfter: tasks start in order, and spawn and change text as they start; both write Count (and through StartsAwaitsBefore)
+         after StartsAwaitsBefore: tasks start in order, and spawn and change text as they start; both write Count; it writes Life of a (Foe, Life), which this reads (and through StartsAwaitsLeavesEarly)
+         after StartsAwaitsLeavesEarly: tasks start in order, and spawn and change text as they start; it writes Life of a (Foe, Life), which this reads (and through StartsTries)
+         after StartsTries: tasks start in order, and spawn and change text as they start (and through StartsAwaitsTries)
+         after StartsAwaitsTries: tasks start in order, and spawn and change text as they start; it writes Life of a (Foe, Life), which this reads (and through StartsStartsLater)
+         after StartsStartsLater: tasks start in order, and spawn and change text as they start (and through StartsStartsNow)
+         after StartsStartsNow: tasks start in order, and spawn and change text as they start; it writes Life of a (Foe, Life), which this reads (and through StartsThroughFunction)
+         after StartsThroughFunction: tasks start in order, and spawn and change text as they start; it writes Life of a (Foe, Life), which this reads
+         alongside nothing
+
+stage 28 StartsAwaitsHandle  (per entity)
+         reads Unit
+         writes Life of entities with Foe, through World
+         starts AwaitsHandle: what it reaches through its World before its first wait is this system's (writes Life of entities with Foe)
+         on one thread: it changes text or lists and starts tasks, which run in the order they start (task_world.purr:315)
+         after Heal: both write Life of a (Foe, Life) (and through StartsBefore)
+         after StartsAfter: tasks start in order, and spawn and change text as they start (and through StartsBefore)
+         after StartsBefore: tasks start in order, and spawn and change text as they start; both write Life of a (Foe, Life) (and through StartsReadsFirst)
+         after StartsReadsFirst: tasks start in order, and spawn and change text as they start; it reads Life of a (Foe, Life), which this writes (and through StartsPlain)
+         after StartsPlain: tasks start in order, and spawn and change text as they start; both write Life of a (Foe, Life) (and through StartsPlainAfter)
+         after StartsPlainAfter: tasks start in order, and spawn and change text as they start (and through StartsOneBranch)
+         after StartsOneBranch: tasks start in order, and spawn and change text as they start; both write Life of a (Foe, Life) (and through StartsBothBranches)
+         after StartsBothBranches: tasks start in order, and spawn and change text as they start (and through StartsWhileWaits)
+         after StartsWhileWaits: tasks start in order, and spawn and change text as they start; both write Life of a (Foe, Life) (and through StartsForWaits)
+         after StartsForWaits: tasks start in order, and spawn and change text as they start (and through StartsRoundsBefore)
+         after StartsRoundsBefore: tasks start in order, and spawn and change text as they start; both write Life of a (Foe, Life) (and through StartsRoundsAfter)
+         after StartsRoundsAfter: tasks start in order, and spawn and change text as they start (and through StartsBreaksOut)
+         after StartsBreaksOut: tasks start in order, and spawn and change text as they start; both write Life of a (Foe, Life) (and through StartsSkipsRounds)
+         after StartsSkipsRounds: tasks start in order, and spawn and change text as they start; both write Life of a (Foe, Life) (and through StartsCountedWait)
+         after StartsCountedWait: tasks start in order, and spawn and change text as they start; both write Life of a (Foe, Life) (and through StartsNoWait)
+         after StartsNoWait: tasks start in order, and spawn and change text as they start; both write Life of a (Foe, Life) (and through StartsLeavesEarly)
+         after StartsLeavesEarly: tasks start in order, and spawn and change text as they start (and through StartsEveryCase)
+         after StartsEveryCase: tasks start in order, and spawn and change text as they start (and through StartsSomeCases)
+         after StartsSomeCases: tasks start in order, and spawn and change text as they start; both write Life of a (Foe, Life) (and through StartsAwaitsAfter)
+         after StartsAwaitsAfter: tasks start in order, and spawn and change text as they start (and through StartsAwaitsBefore)
+         after StartsAwaitsBefore: tasks start in order, and spawn and change text as they start; both write Life of a (Foe, Life) (and through StartsAwaitsLeavesEarly)
+         after StartsAwaitsLeavesEarly: tasks start in order, and spawn and change text as they start; both write Life of a (Foe, Life) (and through StartsTries)
+         after StartsTries: tasks start in order, and spawn and change text as they start (and through StartsAwaitsTries)
+         after StartsAwaitsTries: tasks start in order, and spawn and change text as they start; both write Life of a (Foe, Life) (and through StartsStartsLater)
+         after StartsStartsLater: tasks start in order, and spawn and change text as they start (and through StartsStartsNow)
+         after StartsStartsNow: tasks start in order, and spawn and change text as they start; both write Life of a (Foe, Life) (and through StartsThroughFunction)
+         after StartsThroughFunction: tasks start in order, and spawn and change text as they start; both write Life of a (Foe, Life) (and through StartsSweeps)
+         after StartsSweeps: tasks start in order, and spawn and change text as they start; it reads Life of a (Foe, Life), which this writes
+         alongside nothing
+
+Event handlers, at the end of the tick, as their events are sent:
+         EarlySpawned: Setup
+
+Tasks go on after the tick's changes, in the order they started; what they change applies after.
+Tasks that take the World reach other entities as they go on, one task at a time, so no system waits for that. What one reaches before its first wait is the reach of the code that starts it:
+         After: writes Life of entities with Foe; nothing before its first wait
+         Before: writes Life of entities with Foe; before its first wait too
+         ReadsFirst: writes Life of entities with Foe; before its first wait, reads Life of entities with Foe
+         Plain: writes any entity's Life; before its first wait too
+         PlainAfter: writes any entity's Life; nothing before its first wait
+         OneBranch: writes Life of entities with Foe; before its first wait too
+         BothBranches: writes Life of entities with Foe; nothing before its first wait
+         WhileWaits: writes Life of entities with Foe; before its first wait too
+         ForWaits: writes Life of entities with Foe; nothing before its first wait
+         RoundsBefore: writes Life of entities with Foe; before its first wait too
+         RoundsAfter: writes Life of entities with Foe; nothing before its first wait
+         BreaksOut: writes Life of entities with Foe; before its first wait too
+         SkipsRounds: writes Life of entities with Foe; before its first wait too
+         CountedWait: writes Life of entities with Foe; before its first wait too
+         NoWait: writes Life of entities with Foe; before its first wait too
+         LeavesEarly: writes Life of entities with Foe; nothing before its first wait
+         EveryCase: writes Life of entities with Foe; nothing before its first wait
+         SomeCases: writes Life of entities with Foe; before its first wait too
+         AwaitsAfter: writes Life of entities with Foe; nothing before its first wait
+         AwaitsBefore: writes Life of entities with Foe; before its first wait too
+         AwaitsLeavesEarly: writes Life of entities with Foe; before its first wait too
+         Tries: writes Life of entities with Foe; nothing before its first wait
+         AwaitsTries: writes Life of entities with Foe; before its first wait too
+         StartsLater: writes Life of entities with Foe; nothing before its first wait
+         StartsNow: writes Life of entities with Foe; before its first wait too
+         Sweeps: writes any entity's Life; nothing before its first wait
+         Counts: reads Life of entities with Foe; nothing before its first wait
+         AwaitsHandle: writes Life of entities with Foe; before its first wait too
+
+Loops that skip rows, and whether an index finds the rest:
+         Sweeps, line 292: not indexed: the loop sets Life, which it searches by, through its World

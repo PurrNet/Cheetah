@@ -1,0 +1,22 @@
+{
+    "name": "Physics2D.Setup",
+    "rootNamespace": "Yard2D.Editor",
+    "references": [
+        "PurrNet.Runtime",
+        "Physics2D.Game",
+        "PurrNet.Cheetah.Api",
+        "PurrNet.Cheetah.Runtime",
+        "PurrNet.Cheetah.Editor"
+    ],
+    "includePlatforms": [
+        "Editor"
+    ],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": true,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": false
+}

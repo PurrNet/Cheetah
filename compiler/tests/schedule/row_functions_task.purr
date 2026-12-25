@@ -1,0 +1,56 @@
+// A function a task hands its query. An async function's query is its task's
+// own, as a system's is, and a task is no system that runs once a tick (it
+// goes on at the tick's end): the function's loop is in order where a task
+// hands it the query, and at once where a system that runs once a tick does.
+//
+// Its schedule, and the same text from the compile that writes its C (the
+// twin, purrc_schedule_to_row_functions_task); row_functions_task_codegen.cmake
+// holds that C: the form of Sum a task calls, and Waited, ask for no thread.
+
+component Body { int id; }
+
+singleton Tally
+{
+    long total;
+    int count;
+}
+
+scene Main { }
+
+// At once where Count hands it its query, in order where Sweep does
+long Sum(query (Body body) rows)
+{
+    mut var total = 0L;
+    foreach (var r in rows) total += r.body.id;
+    return total;
+}
+
+// In order: only a task hands it one
+int Waited(query (Body body) rows)
+{
+    mut var n = 0;
+    foreach (var r in rows) n += r.body.id;
+    return n;
+}
+
+async void Sweep(mut Tally tally, query (Body body) rows)
+{
+    await Wait.Ticks(1);
+    tally.count += Waited(rows) + int(Sum(rows));
+}
+
+system Count(mut Tally tally, query (Body body) all)
+{
+    tally.total += Sum(all);
+}
+
+system Start(Time time, mut Tally tally, query (Body body) all)
+{
+    if (time.tick == 1) Sweep(tally, all);
+}
+
+// Something for the queries to find: a loop over no archetype is no C at all
+event(EarlySpawned) Setup(with Main)
+{
+    Spawn(Body { id = 1 });
+}

@@ -1,0 +1,245 @@
+// Generated from the project's simulated C++ by purr. Do not edit: edit the C++.
+settings { title = "visibility"; tickRate = 60; maxPlayers = 16; zUp = true; meter = 100; }
+scene Main { }
+
+component ASimulatedActor
+{
+}
+
+component USimulatedComponent
+{
+}
+
+component UHand
+{
+    List<int> Cards;
+}
+
+component UNotes
+{
+    string Text;
+}
+
+component ASeat
+{
+}
+
+component AClue
+{
+    int Number = 0;
+}
+
+component ADealer
+{
+    VisibilityGroup Clues;
+    Audience Finders = Audience.None;
+    Map<PlayerID, Audience> Teams;
+    Entity Seat;
+    Entity Other;
+    Entity Clue;
+}
+
+event(Spawned) ASeat_Deal(mut UHand self_UHand, with ASeat, mut World purrWorld)
+{
+    Entity purrMe = this;
+    UnrealSeen_UHand(purrWorld, purrMe, Audience.Only(UnrealOwnerOf(purrWorld, purrMe)));
+    UnrealSeen_UNotes(purrWorld, purrMe, Audience.None);
+    self_UHand.Cards.Add(7);
+}
+
+[Tick]
+system ASeat_Play(UHand self_UHand, with ASeat, Time purrTime, mut World purrWorld)
+{
+    Entity purrMe = this;
+    if (purrTime.tick == 6)
+    {
+        UnrealReset_UNotes(purrWorld, purrMe);
+        UnrealSee_ASeat(purrWorld, purrMe, Audience.Only(UnrealOwnerOf(purrWorld, purrMe)));
+    }
+    if (purrTime.tick == 7)
+    {
+        UnrealSee_ASeat(purrWorld, purrMe, Audience.All);
+    }
+    if (purrTime.tick == 9)
+    {
+        Debug.Log($"the seat has {self_UHand.Cards.count} cards still, which the server always knows");
+    }
+}
+
+[Embed] local event(Shown heard) PurrEmbed_Shown(with ASimulatedActor) { }
+[Embed] local event(Hidden heard) PurrEmbed_Hidden(with ASimulatedActor) { }
+event(EarlySpawned) ADealer_Open(mut ADealer self)
+{
+    self.Clues = Visibility.CreateGroup(Audience.None);
+}
+
+[Tick]
+system ADealer_Run(mut ADealer self, Time purrTime, mut World purrWorld)
+{
+    if (purrTime.tick == 3)
+    {
+        self.Clue = Spawn(Class_AClue, AClue { Number = 5 }, Transform { localPosition = float3(0) });
+        ADealer_Share(self.Clue, self.Clues, purrWorld);
+    }
+    if (purrTime.tick == 4)
+    {
+        PlayerID Friend = UnrealOwnerOf(purrWorld, self.Other);
+        List<PlayerID> Known = [UnrealOwnerOf(purrWorld, self.Seat), Friend];
+        mut Audience Told = Audience.Only(UnrealOwnerOf(purrWorld, self.Seat));
+        Told.Add(Friend);
+        Told.Remove(UnrealOwnerOf(purrWorld, self.Seat));
+        if ((Told != self.Finders) && Told.Contains(Friend) && !Told.Contains(UnrealOwnerOf(purrWorld, self.Seat)))
+        {
+            Debug.Log($"told the friend alone");
+        }
+        Visibility.Set(self.Clues, Told);
+        UnrealSeen_UHand(purrWorld, self.Seat, self.Clues);
+        self.Finders = ADealer_Everyone(Known);
+    }
+    if (purrTime.tick == 8)
+    {
+        if (self.Finders.Contains(UnrealOwnerOf(purrWorld, self.Other)))
+        {
+            Debug.Log($"the friend too");
+        }
+        Audience Nobody = default;
+        if (Nobody == Audience.None)
+        {
+            Debug.Log($"and by itself nobody");
+        }
+        Visibility.DestroyGroup(self.Clues);
+        self.Clues = default;
+        self.Clue.Destroy();
+    }
+}
+
+[Each]
+event(PlayerJoined purrHeard) ADealer_Join(mut ADealer self)
+{
+    self.Finders.Add(purrHeard.player);
+}
+
+[Each]
+event(PlayerLeft purrHeard) ADealer_Leave(mut ADealer self)
+{
+    self.Finders.Remove(purrHeard.player);
+    Visibility.Set(self.Clues, self.Finders);
+}
+
+command() ADealer_Find(PlayerID Sender, mut ADealer self, mut World purrWorld)
+{
+    PlayerID purrAt1 = Sender;
+    if (!self.Teams.Has(purrAt1)) self.Teams[purrAt1] = default;
+    self.Teams[purrAt1].Add(Sender);
+    UnrealSee_AClue(purrWorld, self.Clue, self.Teams[purrAt1]);
+}
+
+Audience ADealer_Everyone(List<PlayerID> Players)
+{
+    return (Players.count != 0) ? Audience.From(Players) : Audience.All;
+}
+
+void ADealer_Share(Entity What, VisibilityGroup With, mut World purrWorld)
+{
+    UnrealSee_AClue(purrWorld, What, With);
+}
+
+PlayerID UnrealOwnerOf(World world, Entity e)
+{
+    Expected(e);
+    if (world.TryGet<Owner>(e, out var o)) return o.player;
+    return default;
+}
+[Embed] local event(Destroyed heard) PurrEmbed_Destroyed(with ASimulatedActor) { }
+// The group of one Actor's own audience. It goes a tick after the Actor, whose Destroyed only those who may see it hear
+component UnrealAudience { VisibilityGroup group; }
+component UnrealLeaving { VisibilityGroup group; }
+event(Destroyed) UnrealLastSeen(UnrealAudience own) { Spawn(UnrealLeaving { group = own.group }, Visibility { group = own.group }); }
+system UnrealLeave(with UnrealLeaving) { this.Destroy(); }
+event(Destroyed) UnrealLeft(UnrealLeaving own) { Visibility.DestroyGroup(own.group); }
+
+void UnrealSeen_UHand(mut World world, Entity e, Audience by)
+{
+    Expected(e);
+    if (world.Has<Visibility>(e))
+    {
+        world.Edit<Visibility>(e, seen) { seen.Set<UHand>(by); }
+        return;
+    }
+    mut Visibility seen = default; seen.Set<UHand>(by);
+    Entity<USimulatedComponent>(e).PatchVisibility<UHand>(seen);
+}
+
+void UnrealSeen_UHand(mut World world, Entity e, VisibilityGroup by)
+{
+    Expected(e);
+    if (world.Has<Visibility>(e))
+    {
+        world.Edit<Visibility>(e, seen) { seen.Set<UHand>(by); }
+        return;
+    }
+    mut Visibility seen = default; seen.Set<UHand>(by);
+    Entity<USimulatedComponent>(e).PatchVisibility<UHand>(seen);
+}
+
+void UnrealSeen_UNotes(mut World world, Entity e, Audience by)
+{
+    Expected(e);
+    if (world.Has<Visibility>(e))
+    {
+        world.Edit<Visibility>(e, seen) { seen.Set<UNotes>(by); }
+        return;
+    }
+    mut Visibility seen = default; seen.Set<UNotes>(by);
+    Entity<USimulatedComponent>(e).PatchVisibility<UNotes>(seen);
+}
+
+void UnrealReset_UNotes(mut World world, Entity e)
+{
+    Expected(e);
+    if (world.Has<Visibility>(e))
+    {
+        world.Edit<Visibility>(e, seen) { seen.Reset<UNotes>(); }
+        return;
+    }
+    Entity<USimulatedComponent>(e).PatchVisibility<UNotes>(Visibility);
+}
+
+void UnrealSee_ASeat(mut World world, Entity e, VisibilityGroup by)
+{
+    Expected(e);
+    if (!world.Has<Visibility>(e)) Entity<ASeat>(e).PatchVisibility(Visibility { group = by });
+    else world.Edit<Visibility>(e, seen) { seen.group = by; }
+}
+
+void UnrealSee_ASeat(mut World world, Entity e, Audience by)
+{
+    Expected(e);
+    if (world.TryGet<UnrealAudience>(e, out mut var own)) Visibility.Set(own.group, by);
+    else
+    {
+        own.group = Visibility.CreateGroup(by);
+        Entity<ASeat>(e).Add(UnrealAudience { group = own.group });
+    }
+    UnrealSee_ASeat(world, e, own.group);
+}
+
+void UnrealSee_AClue(mut World world, Entity e, VisibilityGroup by)
+{
+    Expected(e);
+    if (!world.Has<Visibility>(e)) Entity<AClue>(e).PatchVisibility(Visibility { group = by });
+    else world.Edit<Visibility>(e, seen) { seen.group = by; }
+}
+
+void UnrealSee_AClue(mut World world, Entity e, Audience by)
+{
+    Expected(e);
+    if (world.TryGet<UnrealAudience>(e, out mut var own)) Visibility.Set(own.group, by);
+    else
+    {
+        own.group = Visibility.CreateGroup(by);
+        Entity<AClue>(e).Add(UnrealAudience { group = own.group });
+    }
+    UnrealSee_AClue(world, e, own.group);
+}
+

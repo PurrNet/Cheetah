@@ -1,0 +1,685 @@
+settings
+{
+    title = "Idioms";
+    tickRate = 30;
+    maxPlayers = 2;
+}
+
+scene Main { }
+
+event(EarlySpawned) Game_Setup(with Main)
+{
+    Spawn(Idioms);
+}
+
+component Idioms
+{
+    int ticks;
+    List<Slot> slots = [default, default, default, default];
+    int slotSum;
+    int added;
+    Stat health = Stat { max = 20, current = 20 };
+    int ratio;
+    int deaths;
+    int filled;
+    int farthest;
+    Buff buffs;
+    int buffCount;
+    int sorted;
+    int found;
+    int gcd;
+    int primes;
+    int digits;
+    Map<int, List<int>> groups = [];
+    int grouped;
+    int biggest;
+    int weighted;
+    int summed;
+    int scaled;
+    int fib;
+    int split;
+    int swapped;
+    int best;
+    int textLength;
+    int words;
+    string title = "";
+    int? target;
+    int picked;
+    int bits;
+    int graded;
+    int moved;
+    int angle;
+    int clamped;
+    float3 at;
+    float3 velocity = float3(1, 0, 2);
+    int nested;
+    int jumped;
+    State state;
+    float timer;
+    int stateNow;
+    int linq;
+}
+
+[Tick]
+system Idioms_Count(mut Idioms idioms)
+{
+    idioms.ticks++;
+}
+
+[Tick]
+system Idioms_Inventory(mut Idioms idioms)
+{
+    mut Kind k = Kind((idioms.ticks % 3 + 1));
+    if (k == Kind(3)) k = Kind.Potion;
+    if (Idioms_AddItem(idioms, k, idioms.ticks % 2 + 1)) idioms.added++;
+    else idioms.slots[idioms.ticks % idioms.slots.count] = default;
+    idioms.slotSum = 0;
+    foreach (var s in idioms.slots) idioms.slotSum = idioms.slotSum * 7 + s.count + int(s.kind);
+}
+
+[Tick]
+system Idioms_Damage(mut Idioms idioms)
+{
+    idioms.health.Hit(3);
+    idioms.ratio = int((idioms.health.Ratio * 1000));
+    if (idioms.health.Dead)
+    {
+        idioms.deaths++;
+        idioms.health = Stat_New(20 + idioms.deaths);
+    }
+}
+
+[Tick]
+system Idioms_Flood(mut Idioms idioms)
+{
+    mut var seen = Grid2<bool>(Idioms_Width, Idioms_Height);
+    mut var dist = Grid2<int>(Idioms_Width, Idioms_Height);
+    mut Queue<Cell> open = Queue<Cell> { };
+    var start = Cell_New(idioms.ticks % Idioms_Width, idioms.ticks % Idioms_Height);
+    open.Enqueue(start);
+    seen[start.x, start.y] = true;
+    idioms.filled = 0;
+    idioms.farthest = 0;
+    while (open.Count() > 0)
+    {
+        var at = open.Dequeue();
+        idioms.filled++;
+        idioms.farthest = Math.Max(idioms.farthest, dist[at.x, at.y]);
+        foreach (var d in Idioms_Dirs)
+        {
+            var to = at + d;
+            if (to.x < 0 || to.y < 0 || to.x >= Idioms_Width || to.y >= Idioms_Height) continue;
+            if (seen[to.x, to.y] || (to.x * 3 + to.y * 5 + idioms.ticks) % 4 == 0) continue;
+            seen[to.x, to.y] = true;
+            dist[to.x, to.y] = dist[at.x, at.y] + 1;
+            open.Enqueue(to);
+        }
+    }
+}
+
+[Tick]
+system Idioms_Buffs(mut Idioms idioms)
+{
+    Buff b = Buff((1 << (idioms.ticks % 3)));
+    if ((idioms.buffs & b) != default) idioms.buffs &= ~b;
+    else idioms.buffs |= b;
+    if (idioms.buffs.Has(Buff.Armor)) idioms.buffs ^= Buff.Haste;
+    idioms.buffCount = 0;
+    for (int v = int(idioms.buffs); v != 0; v >>= 1) idioms.buffCount += v & 1;
+    if (idioms.buffs == Buff.All) idioms.buffs = Buff.None;
+}
+
+[Tick]
+system Idioms_Algorithms(mut Idioms idioms)
+{
+    mut List<int> a = []; a.Resize(8);
+    for (int i = 0; i < a.count; i++) a[i] = (i * 37 + idioms.ticks * 11) % 23;
+    for (int i = 0; i < a.count - 1; i++)
+    {
+        for (int j = 0; j < a.count - i - 1; j++)
+        {
+            if (a[j] > a[j + 1])
+            {
+                int t = a[j];
+                a[j] = a[j + 1];
+                a[j + 1] = t;
+            }
+        }
+    }
+    idioms.sorted = 0;
+    for (int i = a.count - 1; i >= 0; i--) idioms.sorted = (idioms.sorted * 5 + a[i]) % 100003;
+    mut int lo = 0;
+    mut int hi = a.count - 1;
+    idioms.found = -1;
+    while (lo <= hi)
+    {
+        int mid = (lo + hi) / 2;
+        if (a[mid] == 9)
+        {
+            idioms.found = mid;
+            break;
+        }
+        if (a[mid] < 9) lo = mid + 1;
+        else hi = mid - 1;
+    }
+    mut int x = idioms.ticks * 12;
+    mut int y = 42;
+    while (y != 0)
+    {
+        int r = x % y;
+        x = y;
+        y = r;
+    }
+    idioms.gcd = x;
+    idioms.primes = 0;
+    for (int n = 2; n < idioms.ticks * 3; n++)
+    {
+        mut bool prime = true;
+        for (int d = 2; d * d <= n; d++)
+        {
+            if (n % d == 0)
+            {
+                prime = false;
+                break;
+            }
+        }
+        if (prime) idioms.primes++;
+    }
+    idioms.digits = 0;
+    mut int value = idioms.ticks * 1234567;
+    while (true)
+    {
+        idioms.digits += value % 10;
+        value /= 10;
+        if (!(value > 0)) break;
+    }
+}
+
+[Tick]
+system Idioms_Groups(mut Idioms idioms)
+{
+    int key = idioms.ticks % 4;
+    if (!idioms.groups.Has(key))
+    {
+        idioms.groups[key] = [];
+    }
+    idioms.groups[key].Add(idioms.ticks);
+    for (int i = idioms.groups[key].count - 1; i >= 0; i--)
+    {
+        if (idioms.groups[key][i] % 5 == 0) idioms.groups[key].RemoveAt(i);
+    }
+    idioms.grouped = 0;
+    idioms.biggest = -1;
+    foreach (var pair in idioms.groups)
+    {
+        idioms.grouped += pair.key * pair.value.count;
+        if (idioms.biggest < 0 || pair.value.count > idioms.groups[idioms.biggest].count) idioms.biggest = pair.key;
+    }
+    foreach (var entry in idioms.groups)
+    {
+        var k = entry.key;
+        var v = entry.value;
+        mut int sum = 0;
+        foreach (var item in v)
+        {
+            sum += item;
+        }
+        idioms.grouped += sum * k;
+    }
+}
+
+[Tick]
+system Idioms_Calls(mut Idioms idioms, World world)
+{
+    mut int total = 0;
+    foreach (var c in Idioms_Costs) total += c;
+    mut int roll = idioms.ticks * 7 % total;
+    idioms.weighted = -1;
+    for (int i = 0; i < Idioms_Costs.count; i++)
+    {
+        roll -= Idioms_Costs[i];
+        if (roll < 0)
+        {
+            idioms.weighted = i;
+            break;
+        }
+    }
+    idioms.summed = Idioms_Sum([1, 2, idioms.ticks]) + Idioms_Sum([]) + Idioms_Sum([idioms.ticks, idioms.ticks]);
+    idioms.scaled = Idioms_Scale(idioms.ticks) + Idioms_Scale(idioms.ticks, negate: true) * 100 + Idioms_Scale(by: 3, v: idioms.ticks);
+    idioms.fib = Idioms_Fib(idioms.ticks % 10);
+    idioms.split = Idioms_Split(idioms.ticks * 3, out int tens, out var ones) ? tens * 100 + ones : -ones;
+    mut int p = idioms.ticks;
+    mut int q = 100;
+    Idioms_Swap(p, q);
+    idioms.swapped = p * 1000 + q;
+    idioms.best = Idioms_Best(world, [4, idioms.ticks, 9, 2], PurrHeard { who = this, which = 1 });
+}
+
+[Tick]
+system Idioms_Text(mut Idioms idioms)
+{
+    idioms.title = idioms.ticks % 2 == 0 ? "even" : "odd";
+    idioms.title += " " + $"{idioms.ticks}";
+    string pad = $"{idioms.ticks:D3}";
+    idioms.textLength = idioms.title.length * 100 + pad.length;
+    if (idioms.title.StartsWith("even")) idioms.textLength++;
+    if (idioms.title.Contains("d 1")) idioms.textLength += 7;
+    idioms.words = 0;
+    foreach (char ch in idioms.title)
+    {
+        if (ch >= '0' && ch <= '9') idioms.words = idioms.words * 10 + (ch - '0');
+    }
+    if (idioms.title == "odd 3")
+    {
+        idioms.words += 1000;
+    }
+    else if (idioms.title == "even 4" || idioms.title == "even 6")
+    {
+        idioms.words += 2000;
+    }
+}
+
+[Tick]
+system Idioms_Maybe(mut Idioms idioms)
+{
+    if (idioms.ticks % 3 == 0) idioms.target = null;
+    else if (idioms.ticks % 3 == 1) idioms.target = idioms.ticks;
+    idioms.picked = idioms.target ?? -1;
+    if ((idioms.target != null) && idioms.target! > 5) idioms.picked += 100;
+    if (idioms.target is int t && t % 2 == 0) idioms.picked += 1000;
+    idioms.bits = (idioms.ticks << 3 | idioms.ticks >> 1) ^ 0x2A & ~1;
+    idioms.bits = idioms.bits * 31 + 77777;
+    idioms.graded = idioms.ticks > 12 ? 3 : idioms.ticks > 8 ? 2 : idioms.ticks > 4 ? 1 : 0;
+}
+
+[Tick]
+system Idioms_Move(mut Idioms idioms)
+{
+    idioms.velocity.y -= 0.5;
+    idioms.at += idioms.velocity * 0.25;
+    if (idioms.at.y < -2.0)
+    {
+        idioms.at.y = -2.0;
+        idioms.velocity.y = -idioms.velocity.y * 0.5;
+    }
+    idioms.at = float3(UnityMathfRepeat(idioms.at.x, 4.0), idioms.at.y, UnityMathfPingPong(idioms.at.z, 3.0));
+    idioms.moved = int(Math.Round((idioms.at.x + idioms.at.y * 10 + idioms.at.z * 100) * 16));
+    idioms.clamped = int((UnityMathfClamp(Math.Length(idioms.at), 0.5, 2.5) * 64)) + int(Math.Floor(-idioms.at.x)) * 1000 + int(Math.Ceil(idioms.at.z)) * 100;
+    var cell = int2(int(Math.Floor(idioms.at.x)), int(Math.Floor(idioms.at.z)));
+    idioms.angle = cell.x * 10 + cell.y + (Math.Dot(UnityVector3Normalized(idioms.at), float3(1, 0, 0)) > 0.5 ? 1000 : 0);
+}
+
+[Tick]
+system Idioms_Leave(mut Idioms idioms)
+{
+    idioms.nested = -1;
+    mut bool done = false;
+    for (int i = 0; i < 6 && !done; i++)
+    {
+        for (int j = 0; j < 6; j++)
+        {
+            if (i * j != idioms.ticks) continue;
+            idioms.nested = i * 10 + j;
+            done = true;
+            break;
+        }
+    }
+    idioms.jumped = 0;
+    for (int i = 0; i < 4; i++)
+    {
+        switch (i)
+        {
+            case 1:
+                continue;
+            case 3:
+                break;
+        }
+        idioms.jumped += i + 1;
+    }
+}
+
+[Tick]
+system Idioms_Think(mut Idioms idioms)
+{
+    idioms.timer += 0.25;
+    if (idioms.state == State.Idle && idioms.timer >= 1.0)
+    {
+        Idioms_Go(idioms, State.Chase);
+    }
+    else if (idioms.state == State.Chase && idioms.timer >= 0.75)
+    {
+        Idioms_Go(idioms, State.Flee);
+    }
+    else if (idioms.state == State.Flee)
+    {
+        if (idioms.timer >= 0.5) Idioms_Go(idioms, State.Idle);
+    }
+    idioms.stateNow = int(idioms.state) * 10 + int((idioms.timer * 4));
+    mut List<int> all = [];
+    for (int i = 0; i < idioms.ticks; i++)
+    {
+        var n = 1 + i;
+        if (!(n % 2 == 1)) continue;
+        all.Add(n * n);
+    }
+    mut int sum = 0;
+    foreach (var item in all)
+    {
+        sum += item;
+    }
+    mut bool any = false;
+    foreach (var n in all)
+    {
+        if (n > 50)
+        {
+            any = true;
+            break;
+        }
+    }
+    mut bool firstTaken = false;
+    mut int firstKey = default;
+    mut int first = default;
+    foreach (var n in all)
+    {
+        var key = n % 7;
+        if (!firstTaken || key > firstKey)
+        {
+            firstTaken = true;
+            firstKey = key;
+            first = n;
+        }
+    }
+    mut int greatest = -2147483647 - 1;
+    foreach (var item in all)
+    {
+        greatest = Math.Max(greatest, item);
+    }
+    idioms.linq = sum + all.count * 1000 + (any ? 1 : 0) + first + all[all.count - 1] + greatest;
+}
+
+struct Slot
+{
+    Kind kind;
+    int count;
+
+    bool Empty
+    {
+        get
+        {
+            return count == 0;
+        }
+    }
+
+}
+
+struct Stat
+{
+    int current;
+    int max;
+
+    float Ratio
+    {
+        get
+        {
+            return max == 0 ? 0.0 : float(current) / max;
+        }
+    }
+
+    bool Dead
+    {
+        get
+        {
+            return current <= 0;
+        }
+    }
+
+    mut void Hit(int n)
+    {
+        current = Math.Max(0, current - n);
+    }
+}
+
+flags enum Buff
+{
+    None = 0,
+    Haste = 1,
+    Regen = 2,
+    Armor = 4,
+    All = 7,
+}
+
+enum State
+{
+    Idle,
+    Chase,
+    Flee,
+}
+
+enum Kind
+{
+    None,
+    Sword,
+    Bow,
+    Potion = 10,
+    Shield,
+}
+
+bool Idioms_AddItem(mut Idioms idioms, Kind kind, int amount)
+{
+    for (int i = 0; i < idioms.slots.count; i++)
+    {
+        if (idioms.slots[i].kind == kind && idioms.slots[i].count + amount <= 5)
+        {
+            idioms.slots[i].count += amount;
+            return true;
+        }
+    }
+    for (int i = 0; i < idioms.slots.count; i++)
+    {
+        if (!idioms.slots[i].Empty) continue;
+        idioms.slots[i] = Slot_Of(kind, amount);
+        return true;
+    }
+    return false;
+}
+
+Stat Stat_New(int m)
+{
+    return Stat { max = m, current = m };
+}
+
+const int Idioms_Width = 5;
+
+const int Idioms_Height = 4;
+
+struct Cell
+{
+    int x;
+    int y;
+
+    bool Equals(Cell o)
+    {
+        return x == o.x && y == o.y;
+    }
+
+    bool operator ==(Cell a, Cell b)
+    {
+        return a.Equals(b);
+    }
+
+    bool operator !=(Cell a, Cell b)
+    {
+        return !a.Equals(b);
+    }
+
+    Cell operator +(Cell a, Cell b)
+    {
+        return Cell_New(a.x + b.x, a.y + b.y);
+    }
+}
+
+Cell Cell_New(int x, int y)
+{
+    return Cell { x = x, y = y };
+}
+
+const List<Cell> Idioms_Dirs = [Cell { x = 1, y = 0 }, Cell { x = (-1), y = 0 }, Cell { x = 0, y = 1 }, Cell { x = 0, y = (-1) }];
+
+const List<int> Idioms_Costs = [1, 3, 5, 7];
+
+int Idioms_Sum(List<int> numbers)
+{
+    mut int s = 0;
+    foreach (int v in numbers) s += v;
+    return s;
+}
+
+int Idioms_Scale(int v, int by = 2, bool negate = false)
+{
+    return negate ? -v * by : v * by;
+}
+
+int Idioms_Fib(int n)
+{
+    return n < 2 ? n : Idioms_Fib(n - 1) + Idioms_Fib(n - 2);
+}
+
+bool Idioms_Split(int v, out int tens, out int ones)
+{
+    tens = v / 10;
+    ones = v % 10;
+    return tens > 0;
+}
+
+void Idioms_Swap<T>(mut T a, mut T b)
+{
+    T t = a;
+    a = b;
+    b = t;
+}
+
+int Idioms_Best(World world, List<int> items, PurrHeard score)
+{
+    mut int best = default;
+    mut int most = 0x80000000;
+    foreach (var i in items)
+    {
+        int s = Idioms_Best_score_call(score, world, i);
+        if (s > most)
+        {
+            most = s;
+            best = i;
+        }
+    }
+    return best;
+}
+
+void Idioms_Go(mut Idioms idioms, State next)
+{
+    idioms.state = next;
+    idioms.timer = 0;
+}
+
+Slot Slot_Of(Kind k, int n)
+{
+    return Slot { kind = k, count = n };
+}
+
+// `score` called: the method or the lambda it holds, for the object it was set for (nothing where it is null, which gives the result's default)
+int Idioms_Best_score_call(PurrHeard heard, World world, int value0)
+{
+    mut int result = default;
+    switch (heard.which)
+    {
+        case 1:
+            if (world.Has<Idioms>(heard.who)) result = Idioms_Calls_heard1(value0);
+            break;
+    }
+    return result;
+}
+
+// The lambda `v => v % 7` in `Idioms.Calls`, kept in `score`: a method of its class's, which a call of it runs
+int Idioms_Calls_heard1(int v)
+{
+    return v % 7;
+}
+
+// .NET's Queue<T>: a list, and the place of its first element beside it, so that taking one moves nothing. What
+// was taken is dropped once it is half of the list (and 16 at least): each element is moved once at most.
+// An empty queue gives the type's zero where .NET throws.
+[InPlace]
+struct Queue<T>
+{
+    List<T> items;
+    int head;
+
+    int Count() { return items.count - head; }
+    mut void Enqueue(T item) { items.Add(item); }
+    T Peek()
+    {
+        T none = default;
+        return head < items.count ? items[head] : none;
+    }
+    mut T Dequeue()
+    {
+        mut T item = default;
+        if (head >= items.count) return item;
+        item = items[head];
+        head += 1;
+        if (head == items.count)
+        {
+            items.Clear();
+            head = 0;
+        }
+        else if (head >= 16 && head * 2 >= items.count)
+        {
+            for (int i = head; i < items.count; i++) items[i - head] = items[i];
+            items.Resize(items.count - head);
+            head = 0;
+        }
+        return item;
+    }
+    mut void Clear()
+    {
+        items.Clear();
+        head = 0;
+    }
+}
+
+// Unity's Mathf.Clamp: min first, so a min above max gives min.
+float UnityMathfClamp(float value, float min, float max)
+{
+    if (value < min) return min;
+    if (value > max) return max;
+    return value;
+}
+
+// Unity's Mathf.PingPong: t going from 0 up to length and back down.
+float UnityMathfPingPong(float t, float length)
+{
+    return length - Math.Abs(UnityMathfRepeat(t, length * 2) - length);
+}
+
+// Unity's Mathf.Repeat: t wrapped into 0 to length.
+float UnityMathfRepeat(float t, float length)
+{
+    var wrapped = t - Math.Floor(t / length) * length;
+    if (wrapped < 0) return 0;
+    if (wrapped > length) return length;
+    return wrapped;
+}
+
+// Unity's Vector3.normalized: the vector over its length, or zero when its length is 1e-5 or less.
+float3 UnityVector3Normalized(float3 value)
+{
+    var length = Math.Length(value);
+    if (length > 0.00001) return value / length;
+    return float3(0);
+}
+
+// A method subscribed to a C# event by the simulation's code: the entity it runs for, and which method it is
+struct PurrHeard
+{
+    Entity who;
+    int which;
+}

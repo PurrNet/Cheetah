@@ -1,0 +1,44 @@
+Wrong.h:23:13: error: PUE0005: it takes 2 to 4 values, not 1
+   23 | 		Animator->SetFloat(TEXT("Speed"));
+      | 		          ^
+      = note: SetFloat(FName Parameter, float Value, float DampTime (or none), float DeltaTime (or none))
+Wrong.h:24:13: error: PUE0007: a UPurrAnimatorComponent has no SetFlot
+   24 | 		Animator->SetFlot(TEXT("Speed"), 1);
+      | 		          ^
+      = note: did you mean 'SetFloat'?
+Wrong.h:25:22: error: PUE0018: this is int32, and the name of a parameter goes here
+   25 | 		Animator->SetFloat(3, 1);
+      | 		                   ^
+      = note: write it as the Animation Blueprint has it, TEXT("Speed"), an FName, or an FString worked out: FName(*FString::Printf(TEXT("Attack%d"), Combo))
+Wrong.h:26:22: error: PUE0018: Later has no text where it's declared, so purr can't read it
+   26 | 		Animator->SetFloat(Later, 1);
+      | 		                   ^
+      = note: write it there: static inline const FName Later = TEXT("...");
+Wrong.h:27:26: error: PUE0018: this names no parameter
+   27 | 		Animator->SetBool(TEXT(""), true);
+      | 		                       ^
+Wrong.h:28:13: error: PUE0007: a UPurrAnimatorComponent has no PlayAnimMontage
+   28 | 		Animator->PlayAnimMontage(Swing);
+      | 		          ^
+      = note: the match plays the Animation Blueprint's states: Animator->Play(TEXT("Attack")), or Animator->SetTrigger(TEXT("Attack")), a bool that one transition takes
+Wrong.h:29:13: error: PUE0007: a UPurrAnimatorComponent has no GetAnimInstance
+   29 | 		Animator->GetAnimInstance();
+      | 		          ^
+      = note: the match reads the Animation Blueprint's states and variables, and never runs its AnimInstance. Animator->SetFloat(TEXT("Speed"), Speed) sets a variable
+Wrong.h:30:13: error: PUE0007: a UPurrAnimatorComponent has no SetVector
+   30 | 		Animator->SetVector(TEXT("Way"), FVector(1, 0, 0));
+      | 		          ^
+      = note: a transition's rule compares numbers and bools: SetFloat each part of the vector that one does
+Wrong.h:31:42: error: PUE0005: this is FString, and float goes here
+   31 | 		Animator->SetFloat(TEXT("Speed"), TEXT("fast"));
+      | 		                                       ^
+Wrong.h:32:3: error: PUE0005: this can't be changed
+   32 | 		Animator = nullptr;
+      | 		^
+Wrong.h:33:41: error: PUE0005: there's no float == FString in simulated code
+   33 | 		if (Animator->GetFloat(TEXT("Speed")) == TEXT("fast")) Swing++;
+      | 		                                      ^
+Wrong.h:35:2: error: PUE0014: Animator is a component of the Actor's, and stays the same one
+   35 | 	ON_CHANGED(Animator) void Turned() { Swing++; }
+      | 	^
+      = note: read the animator in a SIMULATE method, and keep what you compare in a UPROPERTY

@@ -1,0 +1,371 @@
+settings
+{
+    title = "Names";
+    tickRate = 30;
+    maxPlayers = 2;
+}
+
+component Finder
+{
+    int ticks;
+    int numbered;
+    int muzzleX;
+    int gunX;
+    int missing;
+    int padX;
+    int topX;
+    int dropX;
+    int beaconOn;
+    int beaconFound;
+    int spareAt;
+    int order;
+    int turns;
+    int firstTwo;
+    int past;
+}
+
+[Tick]
+system Finder_Tick(mut Finder finder, query (with UnityEngine.Names.Pad, without UnityEngine.Inactive) everyNamedPad, query (with UnityEngine.Names.Base, without UnityEngine.Inactive) everyNamedBase, query (with UnityEngine.Names.DropOff, without UnityEngine.Inactive) everyNamedDropOff, query (with UnityEngine.Names.Beacon, without UnityEngine.Inactive) everyNamedBeacon, World world, without UnityEngine.Inactive)
+{
+    finder.ticks++;
+    Entity muzzle = UnityChildNamedMuzzle(world, this);
+    finder.muzzleX = muzzle != default ? int(world.Get<Transform>(muzzle).localPosition.x) : -1;
+    Entity gun = UnityChildNamedGun(world, Maybe(UnityChildNamedBody(world, this)));
+    finder.gunX = gun != default ? int(world.LocalToWorld(gun).c3.xyz.x) : -1;
+    finder.missing = UnityChildNamedGun(world, this) == default ? 1 : 0;
+    Entity pad = UnityFindNamedBase_002fPad(world, everyNamedPad);
+    finder.padX = pad != default ? int(world.LocalToWorld(pad).c3.xyz.x) : -1;
+    Entity top = UnityFindNamed_002fBase(world, everyNamedBase);
+    finder.topX = top != default ? int(world.LocalToWorld(top).c3.xyz.x) : -1;
+    Entity drop = UnityFindNamedDropOff(everyNamedDropOff);
+    finder.dropX = drop != default ? int(world.LocalToWorld(drop).c3.xyz.x) : -1;
+    finder.beaconOn = UnityFindNamedBeacon(everyNamedBeacon) != default ? 1 : 0;
+    finder.beaconFound = UnityChildNamedBeacon(world, this) != default ? 1 : 0;
+    finder.spareAt = UnitySiblingIndex(world, UnityChildNamedSpare(world, this));
+    finder.order = 0;
+    for (var purrChild = world.FirstChild(this); purrChild != default; purrChild = world.NextSibling(purrChild)) finder.order = finder.order * 10 + int(world.Get<Transform>(purrChild).localPosition.x);
+    if (finder.ticks == 2)
+    {
+        var moved = UnityChildNamedSpare(world, this);
+        var above = world.Parent(Maybe(moved));
+        moved.SetParent(default, false);
+        moved.SetParent(Maybe(above), false);
+    }
+    if (finder.ticks == 3)
+    {
+        var turned = UnityChildNamedBeacon(world, this);
+        turned.Add(UnityEngine.InactiveSelf);
+        turned.Send(UnityEngine.Settle { of = turned });
+    }
+}
+
+[Tick]
+system Finder_Number(mut Finder finder, mut World world, without UnityEngine.Inactive)
+{
+    finder.numbered++;
+    {
+        mut int i = -1;
+        for (var purrChild = world.FirstChild(this); purrChild != default; purrChild = world.NextSibling(purrChild))
+        {
+            i++;
+            world.Edit<Mark>(purrChild, mark)
+            {
+                mark.n = finder.numbered * 10 + i;
+            }
+        }
+    }
+}
+
+[Tick]
+system Finder_Turns(mut Finder finder, World world, without UnityEngine.Inactive)
+{
+    finder.turns = 0;
+    {
+        mut int i = -1;
+        for (var purrChild = world.FirstChild(this); purrChild != default; purrChild = world.NextSibling(purrChild))
+        {
+            i++;
+            int x = int(world.Get<Transform>(purrChild).localPosition.x);
+            if (x == 3) continue;
+            if (i == 3) break;
+            finder.turns = finder.turns * 100 + i * 10 + x;
+        }
+    }
+    finder.firstTwo = 0;
+    {
+        mut Entity purrChild2 = default;
+        for (int i = 0; i < 2; i++)
+        {
+            purrChild2 = i == 0 ? world.FirstChild(this) : world.NextSibling(purrChild2);
+            finder.firstTwo = finder.firstTwo * 10 + int(world.Get<Transform>(purrChild2).localPosition.x);
+        }
+    }
+    finder.past = 0;
+    {
+        mut Entity purrChild3 = default;
+        for (int i = 0; i < world.ChildCount(this) + 2; i++)
+        {
+            purrChild3 = i == 0 ? world.FirstChild(this) : world.NextSibling(purrChild3);
+            Entity child = purrChild3;
+            if (child == default) finder.past += i;
+        }
+    }
+}
+
+scene Main { }
+
+component Level
+{
+    Prefab objects;
+}
+
+event(EarlySpawned) Level_OnEarlySpawned(Level level, without UnityEngine.Inactive)
+{
+    Spawn(level.objects);
+}
+
+component Mark
+{
+    int n;
+}
+
+// Unity's transform.Find("Beacon") of one name: the first of `parent`'s children whose object has the name, on or off,
+// in the hierarchy's order; no entity where there is none.
+Entity UnityChildNamedBeacon(World world, Entity parent)
+{
+    for (var child = world.FirstChild(parent); child != default; child = world.NextSibling(child))
+    {
+        if (world.Has<UnityEngine.Names.Beacon>(child))
+            return child;
+    }
+    return default;
+}
+
+// Unity's transform.Find("Body") of one name: the first of `parent`'s children whose object has the name, on or off, in
+// the hierarchy's order; no entity where there is none.
+Entity UnityChildNamedBody(World world, Entity parent)
+{
+    for (var child = world.FirstChild(parent); child != default; child = world.NextSibling(child))
+    {
+        if (world.Has<UnityEngine.Names.Body>(child))
+            return child;
+    }
+    return default;
+}
+
+// Unity's transform.Find("Gun") of one name: the first of `parent`'s children whose object has the name, on or off, in
+// the hierarchy's order; no entity where there is none.
+Entity UnityChildNamedGun(World world, Entity parent)
+{
+    for (var child = world.FirstChild(parent); child != default; child = world.NextSibling(child))
+    {
+        if (world.Has<UnityEngine.Names.Gun>(child))
+            return child;
+    }
+    return default;
+}
+
+// Unity's transform.Find("Muzzle") of one name: the first of `parent`'s children whose object has the name, on or off,
+// in the hierarchy's order; no entity where there is none.
+Entity UnityChildNamedMuzzle(World world, Entity parent)
+{
+    for (var child = world.FirstChild(parent); child != default; child = world.NextSibling(child))
+    {
+        if (world.Has<UnityEngine.Names.Muzzle>(child))
+            return child;
+    }
+    return default;
+}
+
+// Unity's transform.Find("Spare") of one name: the first of `parent`'s children whose object has the name, on or off,
+// in the hierarchy's order; no entity where there is none.
+Entity UnityChildNamedSpare(World world, Entity parent)
+{
+    for (var child = world.FirstChild(parent); child != default; child = world.NextSibling(child))
+    {
+        if (world.Has<UnityEngine.Names.Spare>(child))
+            return child;
+    }
+    return default;
+}
+
+// Unity's GameObject.Find("Base/Pad"): the first entity that is on and whose object is named "Pad", under objects named
+// "Base" in turn, in the order the simulation keeps its entities; no entity where there is none.
+Entity UnityFindNamedBase_002fPad(World world, query (with UnityEngine.Names.Pad) rows)
+{
+    mut Entity found = default;
+    foreach (var row in rows)
+    {
+        mut var at = row.entity;
+        at = world.Parent(at);
+        if (!world.Has<UnityEngine.Names.Base>(at))
+            continue;
+        found = row.entity;
+        break;
+    }
+    return found;
+}
+
+// Unity's GameObject.Find("Beacon"): the first entity that is on and whose object is named "Beacon", in the order the
+// simulation keeps its entities; no entity where there is none.
+Entity UnityFindNamedBeacon(query (with UnityEngine.Names.Beacon) rows)
+{
+    mut Entity found = default;
+    foreach (var row in rows)
+    {
+        found = row.entity;
+        break;
+    }
+    return found;
+}
+
+// Unity's GameObject.Find("DropOff"): the first entity that is on and whose object is named "DropOff", in the order the
+// simulation keeps its entities; no entity where there is none.
+Entity UnityFindNamedDropOff(query (with UnityEngine.Names.DropOff) rows)
+{
+    mut Entity found = default;
+    foreach (var row in rows)
+    {
+        found = row.entity;
+        break;
+    }
+    return found;
+}
+
+// Unity's GameObject.Find("/Base"): the first entity that is on and whose object is named "Base", the last at the top
+// of its scene, in the order the simulation keeps its entities; no entity where there is none.
+Entity UnityFindNamed_002fBase(World world, query (with UnityEngine.Names.Base) rows)
+{
+    mut Entity found = default;
+    foreach (var row in rows)
+    {
+        var at = row.entity;
+        var above = world.Parent(at);
+        if (above != default && !world.Has<UnityEngine.SceneTop>(above))
+            continue;
+        found = row.entity;
+        break;
+    }
+    return found;
+}
+
+// Unity's transform.GetSiblingIndex(): the entity's place among the children of the entity above it, the first
+// given its parent first (a scene's top objects among the scene's); 0 where nothing is above it.
+int UnitySiblingIndex(World world, Entity entity)
+{
+    mut var index = 0;
+    for (var at = world.FirstChild(world.Parent(entity)); at != default && at != entity; at = world.NextSibling(at))
+        index++;
+    return index;
+}
+
+// Unity's objects that are off: an entity has InactiveSelf while `activeSelf` is false, and Inactive while
+// `activeInHierarchy` is (what Unity runs no method of); Unawoken while it was never on (Unity sent it no
+// Awake). A turn sends it Enabling or Disabling where Unity's messages hear them
+namespace UnityEngine
+{
+    [Sparse] component InactiveSelf { }
+    component Inactive { }
+    [Sparse] component Unawoken { }
+
+    // Where objects are under others, a turn and a change of parent send the object Settle: its place in the scene,
+    // and that of every object under it, is worked out again as its turn in the tick's queue comes
+    event Settle { Entity of; }
+
+    // Whether an object above `at` is off by its own flag. A chain of parents from bytes that comes back on itself
+    // ends where the walk meets `mark` again.
+    bool AboveOff(World world, Entity at)
+    {
+        mut var up = world.Parent(at);
+        mut var mark = up;
+        mut var span = 1;
+        mut var walked = 0;
+        while (up != default)
+        {
+            if (world.Has<InactiveSelf>(up))
+                return true;
+            up = world.Parent(up);
+            walked += 1;
+            if (up == mark)
+                return false;
+            if (walked == span)
+            {
+                mark = up;
+                span = span * 2;
+                walked = 0;
+            }
+        }
+        return false;
+    }
+
+    // `of` and every object under it, depth first in Unity's order, passing over what is under an object off by its
+    // own flag: each is off where `of` or an object above it is off by its own, and on where none is. Each is told and
+    // given what it is, where it was so already too: what hears a turn runs only where it changes, and the last word
+    // the tick says of an object is the one it ends with. One going on is told as the walk reaches it, before what is
+    // under it; one going off as the walk leaves it, after what is under it (Unity's OnEnable comes before its
+    // children's, and its OnDisable after theirs). The walk goes down to a child only where it names the entity above
+    // as its parent, and never back to `of`, so it ends whatever links a world from bytes holds.
+    event(Settle settle) Settled(World world)
+    {
+        Entity none = default;
+        var from = settle.of;
+        bool off = world.Has<InactiveSelf>(from) || AboveOff(world, from);
+        mut var at = from;
+        while (true)
+        {
+            if (!off)
+            {
+                at.Remove(Inactive, Unawoken);
+            }
+            mut var down = world.FirstChild(at);
+            while (down != none && down != from && world.Parent(down) == at && world.Has<InactiveSelf>(down))
+                down = world.NextSibling(down);
+            if (down != none && down != from && world.Parent(down) == at)
+            {
+                at = down;
+                continue;
+            }
+            // `at` is left, everything under it told; then the one after it, or after the nearest above it that has one
+            while (true)
+            {
+                if (at == none)
+                    return;
+                if (off)
+                {
+                    at.Add(Inactive);
+                }
+                if (at == from)
+                    return;
+                mut var after = world.NextSibling(at);
+                var above = world.Parent(at);
+                while (after != none && after != from && world.Parent(after) == above && world.Has<InactiveSelf>(after))
+                    after = world.NextSibling(after);
+                if (after != none && after != from && world.Parent(after) == above)
+                {
+                    at = after;
+                    break;
+                }
+                at = above;
+            }
+        }
+    }
+}
+
+// The names the code finds Unity's objects by: an entity has a name's component where its object has the name
+namespace UnityEngine.Names
+{
+    component Base { }
+    component Beacon { }
+    component Body { }
+    component DropOff { }
+    component Gun { }
+    component Muzzle { }
+    component Pad { }
+    component Spare { }
+}
+
+// A scene's own entity, which is no object: the objects under it are at the top of the scene
+namespace UnityEngine
+{
+    component SceneTop { }
+}

@@ -1,0 +1,193 @@
+settings
+{
+    title = "Properties";
+    tickRate = 10;
+    maxPlayers = 1;
+}
+
+component Health
+{
+    int hp = 5;
+    int max = 10;
+    Mood mood;
+    Pair pair;
+    int hearts = 3;
+    int maxHearts = 3;
+    int age;
+
+    bool IsDead
+    {
+        get
+        {
+            return hp <= 0;
+        }
+    }
+
+    bool Alive
+    {
+        get
+        {
+            return !IsDead && hp > 0;
+        }
+    }
+
+    float Normalized
+    {
+        get
+        {
+            return float(hp) / Full;
+        }
+    }
+
+    int Full
+    {
+        get
+        {
+            return max;
+        }
+    }
+
+    bool Angry
+    {
+        get
+        {
+            return mood != Mood.Calm;
+        }
+    }
+
+    int Hearts
+    {
+        get
+        {
+            return hearts;
+        }
+        set
+        {
+            hearts = UnityMathfClampInt(value, 0, maxHearts);
+        }
+    }
+
+    int Doubled
+    {
+        get
+        {
+            int twice = Maths_Twice(hp);
+            if (twice > max) return max;
+            return twice + pair.Sum;
+        }
+        set
+        {
+            hp = value / 2;
+        }
+    }
+}
+
+[Tick]
+system Health_OnTick(mut Health health)
+{
+    health.age += 1;
+    if (health.IsDead) return;
+    if (health.age == 2) health.Hearts -= 1;
+    if (health.age == 3) health.Hearts++;
+    if (health.age == 4) health.Hearts = 9;
+    if (health.age == 5 && health.Normalized >= 0.5 && health.Alive && !health.Angry) health.Doubled = 6;
+    if (health.age == 6) health.hp = health.Doubled;
+    if (health.age == 7) health.Hearts = -4;
+    if (health.age == 10)
+    {
+        health.hp = 8;
+        health.hp = health.Doubled;
+    }
+    if (Health_Weak(health)) health.mood = Mood.Angry;
+}
+
+component Hunter
+{
+    Entity<Health> target;
+    int age;
+    int seenDead;
+    bool ownAlive;
+    local float shown;
+}
+
+[Tick]
+system Hunter_OnTick(mut Hunter hunter, Health health, mut World world)
+{
+    hunter.age += 1;
+    hunter.ownAlive = health.Alive;
+    if (!world.Has<Health>(hunter.target)) return;
+    if (world.Get<Health>(hunter.target).IsDead)
+    {
+        hunter.seenDead += 1;
+        return;
+    }
+    world.Edit<Health>(hunter.target, target)
+    {
+        if (hunter.age == 2) target.Doubled = 2;
+        if (hunter.age == 4) target.Doubled += 4;
+        if (hunter.age == 8) target.hp = 0;
+    }
+}
+
+[Tick]
+system Hunter_Count(mut Tally tally, query (Health health) everyHealth, with Hunter)
+{
+    tally.dead = 0;
+    foreach (var health in everyHealth)
+    {
+        tally.seen += 1;
+        if (health.health.IsDead) tally.dead += 1;
+    }
+}
+
+scene Main { }
+
+event(EarlySpawned) Support_Setup(with Main)
+{
+    var prey = Spawn(Health { hp = 4, pair = Pair { a = 1, b = 2 } });
+    Spawn(Hunter { target = prey }, Health);
+}
+
+enum Mood
+{
+    Calm,
+    Angry,
+}
+
+struct Pair
+{
+    int a;
+    int b;
+
+    int Sum
+    {
+        get
+        {
+            return a + b;
+        }
+    }
+}
+
+int Maths_Twice(int n)
+{
+    return n * 2;
+}
+
+bool Health_Weak(Health health)
+{
+    return health.Normalized < 0.25 && health.Alive;
+}
+
+singleton Tally
+{
+    int dead;
+    int seen;
+}
+
+// Unity's Mathf.Clamp of ints: min first, so a min above max gives min.
+int UnityMathfClampInt(int value, int min, int max)
+{
+    if (value < min) return min;
+    if (value > max) return max;
+    return value;
+}

@@ -1,0 +1,49 @@
+scene Main { }
+
+event(EarlySpawned) Game_Setup(with Main)
+{
+    Spawn(Hud);
+}
+
+component Hud
+{
+    int level;
+    int scenes;
+    int shops;
+    int builds;
+    bool inArena;
+    bool shopOpen;
+    bool sameAsFirst;
+    float since;
+    int entered;
+}
+
+[Tick]
+system Hud_OnTick(mut Hud hud, Time time, SceneLoads.Scenes loadedScenes)
+{
+    hud.level = UnityEngine.SceneBuildIndex(UnityEngine.ActiveScene(loadedScenes));
+    hud.inArena = UnityEngine.SceneName(UnityEngine.ActiveScene(loadedScenes)) == "Arena";
+    hud.scenes = UnityEngine.LoadedSceneCount(loadedScenes);
+    hud.builds = UnityEngine.BuildSceneCount();
+    hud.shopOpen = UnityEngine.SceneLoaded(loadedScenes, UnityEngine.LoadedSceneNamed(loadedScenes, "Shop"));
+    var first = UnityEngine.LoadedSceneAt(loadedScenes, 0);
+    hud.sameAsFirst = first == UnityEngine.ActiveScene(loadedScenes) && UnityEngine.SceneLoaded(loadedScenes, first);
+    hud.since = (time.now - loadedScenes.loadedAt);
+    if (!UnityEngine.SceneLoaded(loadedScenes, hud.entered)) hud.entered = UnityEngine.ActiveScene(loadedScenes);
+    Hud_Count(hud, loadedScenes);
+}
+
+command() Hud_Next(PlayerID sender, SceneLoads.Scenes loadedScenes, with Hud)
+{
+    if (UnityEngine.SceneBuildIndex(UnityEngine.ActiveScene(loadedScenes)) + 1 < UnityEngine.BuildSceneCount()) UnityEngine.LoadSceneAgain(1, 0);
+    else UnityEngine.LoadSceneNamed(UnityEngine.ScenePath(UnityEngine.LoadedSceneAt(loadedScenes, 1)), 2);
+}
+
+void Hud_Count(mut Hud hud, SceneLoads.Scenes loadedScenes)
+{
+    hud.shops = 0;
+    for (int i = 0; i < UnityEngine.LoadedSceneCount(loadedScenes); i++)
+    {
+        if (UnityEngine.ScenePath(UnityEngine.LoadedSceneAt(loadedScenes, i)).EndsWith("Shop.unity")) hud.shops++;
+    }
+}

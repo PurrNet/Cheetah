@@ -1,0 +1,93 @@
+// A local or a parameter named with one of the simulation language's words (`component`, `parallel`, `@default`), read as
+// one named `component_`: its name says nothing outside its method, so no line the lowering writes of it has to know.
+// What keeps its name (a field, an enum's member) is written `@component` where it is declared or stands alone (Word).
+
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
+using Microsoft.CodeAnalysis.CSharp.Syntax;
+
+namespace PurrNet.Cheetah.CSharp
+{
+    public sealed partial class Lowerer
+    {
+        // A name as the simulation's language has it where it is declared, or stands alone. After a `.` it needs nothing.
+        internal static string Word(string name) => PurrWords.Words.Contains(name) ? "@" + name : name;
+
+        // A name the lowering makes up for a local: none of the language's (one that is a word only before another name does)
+        static bool IsLanguages(string name) => PurrWords.Words.Contains(name) || PurrWords.Builtin.Contains(name) || PurrWords.Generic.Contains(name);
+
+        // The name a node declares for its own method alone; none for another's
+        static SyntaxToken LocalName(SyntaxNode node)
+        {
+            switch (node)
+            {
+                case ParameterSyntax p when !(p.Parent?.Parent is TypeDeclarationSyntax): // (a record's is its property's)
+                    return p.Identifier;
+                case VariableDeclaratorSyntax v when !(v.Parent?.Parent is BaseFieldDeclarationSyntax):
+                    return v.Identifier;
+                case ForEachStatementSyntax f:
+                    return f.Identifier;
+                case SingleVariableDesignationSyntax d:
+                    return d.Identifier;
+                case LocalFunctionStatementSyntax l:
+                    return l.Identifier;
+                case FromClauseSyntax from:
+                    return from.Identifier;
+                case LetClauseSyntax let:
+                    return let.Identifier;
+                default:
+                    return default;
+            }
+        }
+
+        static SentMessages WordsAsNames(Reading reading)
+        {
+            var (compilation, cancel) = (reading.Compilation, reading.Cancel);
+            Dictionary<ISymbol, string> named = null;
+            Lowerer planner = null;
+            foreach (var tree in reading.InSimulation())
+                foreach (var node in tree.AllOf<ParameterSyntax, VariableDeclaratorSyntax, ForEachStatementSyntax, SingleVariableDesignationSyntax, LocalFunctionStatementSyntax>()
+                    .Concat(tree.AllOf<FromClauseSyntax, LetClauseSyntax>()))
+                {
+                    string name = LocalName(node).ValueText;
+                    if (name == null || !PurrWords.Words.Contains(name))
+                        continue;
+                    planner ??= reading.Planner();
+                    if (!(planner.ModelOf(tree).GetDeclaredSymbol(node) is ISymbol symbol))
+                        continue;
+                    string other = name + "_";
+                    for (int n = 2; MayHave(tree, other); n++)
+                        other = name + "_" + n;
+                    (named ??= new Dictionary<ISymbol, string>(SymbolEqualityComparer.Default))[symbol] = other;
+                }
+            if (named == null)
+                return null;
+            var rewrites = new Dictionary<SyntaxTree, List<Rewrite>>();
+            var words = named.Keys.Select(s => s.Name).Distinct().ToList();
+            foreach (var tree in compilation.SyntaxTrees)
+            {
+                cancel.ThrowIfCancellationRequested();
+                if (IsShownTree(tree) || !MayHaveAny(tree, words))
+                    continue;
+                var m = planner.ModelOf(tree);
+                foreach (var node in tree.All())
+                {
+                    if (LocalName(node) is { RawKind: not 0 } declared && words.Contains(declared.ValueText) && m.GetDeclaredSymbol(node) is ISymbol own && named.TryGetValue(own, out var its))
+                        Add(rewrites, tree, new Rewrite(declared.Span).Write(its, declared.Span));
+                    if (!(node is IdentifierNameSyntax id) || !words.Contains(id.Identifier.ValueText) || !(m.GetSymbolInfo(id).Symbol is ISymbol used) || !named.TryGetValue(used, out its))
+                        continue;
+                    // (`nameof(component)` is the text it was)
+                    if (id.Parent is ArgumentSyntax { Parent: ArgumentListSyntax { Parent: InvocationExpressionSyntax { Expression: IdentifierNameSyntax { Identifier: { ValueText: "nameof" } } } text } }
+                        && m.GetConstantValue(text) is { HasValue: true, Value: string said })
+                        Add(rewrites, tree, new Rewrite(text.Span).Write(SymbolDisplay.FormatLiteral(said, quote: true), text.Span));
+                    else
+                        Add(rewrites, tree, new Rewrite(id.Span).Write(its, id.Span));
+                }
+            }
+            return Rewritten(compilation, rewrites, cancel);
+        }
+    }
+}

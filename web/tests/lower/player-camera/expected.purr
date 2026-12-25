@@ -1,0 +1,58 @@
+// Written by @purrnet/vite from the game's simulated TypeScript. Don't edit it: it's written again
+// each time the TypeScript changes, and purr's errors in it are said at the TypeScript's lines.
+settings
+{
+    title = "player-camera";
+}
+
+scene Main { }
+
+input Controls
+{
+    bool jump;
+
+    Sample(Devices devices)
+    {
+        jump = devices.keyboard.space.pressed;
+    }
+}
+
+component Watcher
+{
+    PlayerID watching;
+    float3 eye;
+    float3 forward;
+    float fov;
+    float aspect;
+    float near;
+    float far;
+    bool flat;
+    float size;
+    /// Half the height the camera sees at its far plane.
+    float halfHeight;
+}
+
+event(PlayerJoined joined) Watcher_join()
+{
+    PurrPlayerCamera cam = PurrPlayerCamera.Of(joined.player);
+    Spawn(Watcher { watching = joined.player, eye = cam.position }, Transform);
+}
+
+[Tick]
+system Watcher_look(Controls controls, mut Watcher purrSelf)
+{
+    PurrPlayerCamera cam = PurrPlayerCamera.Of(purrSelf.watching);
+    purrSelf.eye = cam.position;
+    purrSelf.forward = (PurrCameraLookingBack(cam.rotation) * float3(0.0, 0.0, -1.0));
+    purrSelf.fov = cam.fieldOfView;
+    purrSelf.aspect = cam.aspect;
+    purrSelf.near = cam.nearClipPlane;
+    purrSelf.far = PurrPlayerCamera.Of(purrSelf.watching).farClipPlane;
+    purrSelf.flat = cam.orthographic;
+    purrSelf.size = cam.orthographicSize;
+    purrSelf.halfHeight = cam.orthographic ? cam.orthographicSize : cam.farClipPlane * Math.Tan(cam.fieldOfView * 0.5 * Math.PI / 180.0);
+    if (controls.jump)
+    {
+        purrSelf.eye = (purrSelf.eye + float3(0, 1, 0));
+    }
+}

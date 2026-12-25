@@ -1,0 +1,4 @@
+// expect: only functions and methods can have 'out' parameters
+scene Main { }
+local singleton Displayed { int size; }
+view Show(out Displayed shown) { shown.size = 1; }

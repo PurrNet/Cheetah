@@ -1,0 +1,4 @@
+// expect: a constant list can only hold plain values, not string
+// expect: pick the text with a switch expression: 'i switch { 0 => "Easy", 1 => "Hard", _ => "" }'
+const List<string> NAMES = ["Easy", "Hard"];
+scene Main { }

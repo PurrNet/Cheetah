@@ -1,0 +1,216 @@
+settings
+{
+    title = "Callbacks";
+    tickRate = 60;
+    maxPlayers = 4;
+}
+
+component Jumper
+{
+    bool jumpPerformed;
+    bool movePerformed;
+    bool moveCanceled;
+    bool fireStarted;
+    bool firePerformed;
+    bool aimStarted;
+    bool aimCanceled;
+    float2 dir;
+    int jumps;
+    int shots;
+    int starts;
+    float charge;
+    bool aiming;
+}
+
+[Tick]
+system Jumper_InputCallbacks(mut Jumper jumper, UnityInput playerInput)
+{
+    if (jumper.jumpPerformed && playerInput.action0) Jumper_OnJump(jumper, PurrActionContext { performed = true });
+    if (jumper.moveCanceled && playerInput.action1 && playerInput.action2) Jumper_OnMove(jumper, PurrActionContext { canceled = true });
+    if (jumper.movePerformed && playerInput.action3) Jumper_OnMove(jumper, PurrActionContext { performed = true, value = float3(playerInput.action4, 0) });
+    if (jumper.moveCanceled && playerInput.action1 && !playerInput.action2) Jumper_OnMove(jumper, PurrActionContext { canceled = true });
+    if (jumper.fireStarted && playerInput.action5) Jumper_FireStarted(jumper);
+    if (jumper.firePerformed && playerInput.action6) Jumper_FirePerformed(jumper, PurrActionContext { performed = true, value = float3(playerInput.action7, 0.0, 0.0) });
+    if (jumper.aimCanceled && playerInput.action8 && playerInput.action9) Jumper_AimCanceled(jumper);
+    if (jumper.aimStarted && playerInput.action10) Jumper_AimStarted(jumper);
+    if (jumper.aimCanceled && playerInput.action8 && !playerInput.action9) Jumper_AimCanceled(jumper);
+}
+
+event(Spawned) Jumper_Listen(mut Jumper jumper)
+{
+    jumper.jumpPerformed = true;
+    jumper.movePerformed = true;
+    jumper.moveCanceled = true;
+    jumper.fireStarted = true;
+    jumper.firePerformed = true;
+    jumper.aimStarted = true;
+    jumper.aimCanceled = true;
+}
+
+[Tick]
+system Jumper_Walk(mut Transform transform, mut Jumper jumper, Time time, UnityInput playerInput)
+{
+    transform.position += float3(jumper.dir.x, 0.0, jumper.dir.y) * time.delta;
+    if (playerInput.action11) jumper.charge += time.delta;
+}
+
+component Owned
+{
+    bool shootPerformed;
+    int bullets = 10;
+}
+
+[Tick]
+system Owned_InputCallbacks(mut Owned owned, UnityInput playerInput, with Owner)
+{
+    if (owned.shootPerformed && playerInput.action12) Owned_OnShoot(owned, PurrActionContext { performed = true });
+}
+
+event(Spawned) Owned_Listen(mut Owned owned)
+{
+    owned.shootPerformed = true;
+}
+
+[Tick]
+system Owned_Empty(mut Owned owned, with Owner)
+{
+    if (owned.bullets == 0) owned.shootPerformed = false;
+}
+
+scene Main { }
+
+event(PlayerJoined joined) Game_AddPlayer()
+{
+    Spawn(Jumper, Owner { player = joined.player }, Transform);
+    Spawn(Owned, Owner { player = joined.player });
+}
+
+void Jumper_OnJump(mut Jumper jumper, PurrActionContext context)
+{
+    jumper.jumps++;
+    if (jumper.jumps == 3) jumper.jumpPerformed = false;
+}
+
+struct PurrActionContext
+{
+    float3 value;
+    bool pressed;
+    bool started;
+    bool performed;
+    bool canceled;
+}
+
+void Jumper_OnMove(mut Jumper jumper, PurrActionContext context)
+{
+    jumper.dir = context.canceled ? float2(0, 0) : Jumper_Read(context);
+}
+
+void Jumper_FireStarted(mut Jumper jumper)
+{
+    jumper.starts++;
+}
+
+void Jumper_FirePerformed(mut Jumper jumper, PurrActionContext ctx)
+{
+    jumper.shots++;
+    jumper.charge = ctx.value.x;
+}
+
+void Jumper_AimCanceled(mut Jumper jumper)
+{
+    jumper.aiming = false;
+}
+
+void Jumper_AimStarted(mut Jumper jumper)
+{
+    jumper.aiming = true;
+}
+
+void Owned_OnShoot(mut Owned owned, PurrActionContext context)
+{
+    owned.bullets--;
+}
+
+float2 Jumper_Read(PurrActionContext context)
+{
+    return (context.value.xy);
+}
+
+// The Input System's actions the simulation's code reads, evaluated on the player's machine each frame (Unity's side:
+// what the generator writes, ActionSampling) and sent as the player's input. A [Gather] field keeps what happens between
+// two ticks for the next one.
+local singleton UnityActions
+{
+    // jump.performed (Jumper.cs line 28)
+    [Gather] int action0;
+    // move.canceled (Jumper.cs line 30)
+    [Gather] int action1;
+    // move, while it is active (Jumper.cs line 30)
+    bool action2;
+    // move.performed (Jumper.cs line 29)
+    [Gather] int action3;
+    // move, as its callbacks are told it (Jumper.cs line 29)
+    float2 action4;
+    [Gather] float2 action4Moved;
+    // fire.action.started (Jumper.cs line 31)
+    [Gather] int action5;
+    // fire.action.performed (Jumper.cs line 32)
+    [Gather] int action6;
+    // fire.action, as its callbacks are told it (Jumper.cs line 32)
+    float action7;
+    [Gather] float action7Moved;
+    // InputSystem.actions.FindAction("Player/Aim").canceled (Jumper.cs line 35)
+    [Gather] int action8;
+    // InputSystem.actions.FindAction("Player/Aim"), while it is active (Jumper.cs line 35)
+    bool action9;
+    // InputSystem.actions.FindAction("Player/Aim").started (Jumper.cs line 34)
+    [Gather] int action10;
+    // jump.IsPressed() (Jumper.cs line 56)
+    [Gather] bool action11;
+    // shoot.action.performed (Owned.cs line 14)
+    [Gather] int action12;
+}
+
+// The player's input, made for what the code reads of the Input System's actions.
+input UnityInput
+{
+    [DontExtrapolate] bool action0;
+    [DontExtrapolate] bool action1;
+    bool action2;
+    [DontExtrapolate] bool action3;
+    [Clamp(-UnityEngine.ActionLimits.Move, UnityEngine.ActionLimits.Move)] [DontExtrapolate] float2 action4;
+    [DontExtrapolate] bool action5;
+    [DontExtrapolate] bool action6;
+    [Clamp(-UnityEngine.ActionLimits._003afire, UnityEngine.ActionLimits._003afire)] [DontExtrapolate] float action7;
+    [DontExtrapolate] bool action8;
+    bool action9;
+    [DontExtrapolate] bool action10;
+    bool action11;
+    [DontExtrapolate] bool action12;
+
+    Sample(UnityActions actions)
+    {
+        action0 = actions.action0 > 0;
+        action1 = actions.action1 > 0;
+        action2 = actions.action2;
+        action3 = actions.action3 > 0;
+        action4 = actions.action4 + actions.action4Moved;
+        action5 = actions.action5 > 0;
+        action6 = actions.action6 > 0;
+        action7 = actions.action7 + actions.action7Moved;
+        action8 = actions.action8 > 0;
+        action9 = actions.action9;
+        action10 = actions.action10 > 0;
+        action11 = actions.action11;
+        action12 = actions.action12 > 0;
+    }
+}
+
+// How far each action's value can go: a folder's C# has no bindings, so any number
+namespace UnityEngine.ActionLimits
+{
+    const float Move = 340282346638528859811704183484516925440.0;
+    const int Move_whole = 2147483647;
+    const float _003afire = 340282346638528859811704183484516925440.0;
+    const int _003afire_whole = 2147483647;
+}

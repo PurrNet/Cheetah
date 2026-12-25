@@ -1,0 +1,54 @@
+{ "version": 1, "assembly": "Game",
+  "identities": [
+    { "name": "Bag", "class": "Bag", "file": "Bag.cs", "line": 5, "transform": false,
+      "fields": [
+        { "name": "count", "key": "count", "kind": "state", "serialized": true, "shape": 0, "default": "10" },
+        { "name": "taken", "key": "taken", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "heard", "key": "heard", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "sound", "key": "sound", "kind": "unity", "serialized": true }
+      ],
+      "requires": [],
+      "methods": [{ "purr": "Bag_Heard", "method": "Heard", "kind": "on", "line": 32 }],
+      "commands": [],
+      "shown": [
+        { "timing": "once", "view": "predicted", "method": "Remove", "line": 16, "lines": 1, "event": "PurrShown_Game", "id": 1570071984, "plays": "Purr__Once0", "values": [], "reads": [] }
+      ] },
+    { "name": "Pack", "class": "Pack", "file": "Pack.cs", "line": 4, "transform": false,
+      "fields": [],
+      "requires": ["Bag"],
+      "methods": [{ "purr": "Pack_Tick", "method": "Tick", "kind": "simulate", "line": 7 }],
+      "commands": [] },
+    { "name": "Station", "class": "Station", "file": "Station.cs", "line": 4, "transform": false,
+      "fields": [
+        { "name": "bag", "key": "bag", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "store", "key": "store", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "trash", "key": "trash", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "recipe", "key": "recipe", "kind": "state", "serialized": true, "shape": 2 },
+        { "name": "ledger", "key": "ledger", "kind": "state", "serialized": true, "shape": 3, "default": "Ledger { }" },
+        { "name": "ticks", "key": "ticks", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "heard", "key": "heard", "kind": "state", "serialized": true, "shape": 0 }
+      ],
+      "requires": [],
+      "methods": [{ "purr": "Station_Work", "method": "Work", "kind": "simulate", "line": 12 }, { "purr": "Station_Heard", "method": "Heard", "kind": "on", "line": 34 }],
+      "commands": [] }
+  ],
+  "shapes": [
+    { "form": "number", "type": "int" },
+    { "form": "entity", "type": "Entity", "of": "Bag" },
+    { "form": "data", "type": "Recipe" },
+    { "form": "struct", "type": "Ledger", "fields": [{ "name": "charged", "key": "charged", "shape": 0 }] }
+  ],
+  "enums": [],
+  "data": [
+    { "name": "Recipe", "class": "Recipe", "file": "Recipe.cs", "line": 4,
+      "fields": [
+        { "name": "cost", "key": "cost", "shape": 0 }
+      ] }
+  ],
+  "clipEvents": [
+    { "function": "Emptied", "type": "Emptied", "float": null, "int": "by", "string": null }
+  ],
+  "classes": [
+    { "name": "Helper", "class": "Helper", "file": "Helper.cs", "line": 2, "methods": [], "commands": [] },
+    { "name": "Rules", "class": "Rules", "file": "Game.cs", "line": 18, "methods": [{ "purr": "Rules_Setup", "method": "Setup", "kind": "on", "line": 21 }], "commands": [] }
+  ] }

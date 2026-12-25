@@ -1,0 +1,100 @@
+// Generated from the project's simulated C++ by purr. Do not edit: edit the C++.
+settings { title = "machines"; tickRate = 60; maxPlayers = 16; zUp = true; meter = 100; }
+scene Main { }
+
+component ASimulatedActor
+{
+}
+
+enum EWardenMode { Patrol, Chase, Attack }
+enum EWardenMood { Calm, Angry }
+component AWarden
+{
+    EWardenMode Mode = EWardenMode.Patrol;
+    EWardenMood Mood = EWardenMood.Calm;
+    int Steps = 0;
+    int Swings = 0;
+    float Speed = 0;
+    StateMachines.Machine purrMachine_Machine;
+    StateMachines.Machine purrMachine_Temper;
+}
+
+[Tick]
+system AWarden_Think(mut AWarden self, mut Transform purrPlace, Time purrTime, World purrWorld)
+{
+    Entity purrMe = this;
+    AWarden_Machine_Run(self, purrMe, purrPlace, purrTime, purrWorld);
+    AWarden_Temper_Run(self, purrTime);
+}
+
+void AWarden_Patrol(mut AWarden self, Time purrTime)
+{
+    self.Steps++;
+    Debug.Log($"{purrTime.tick} patrol {self.Steps}");
+    if (self.Steps == 3)
+    {
+        self.Mode = EWardenMode.Chase;
+    }
+}
+
+void AWarden_Shout(mut AWarden self, Time purrTime)
+{
+    self.Speed = 600;
+    self.Mood = EWardenMood.Angry;
+    Debug.Log($"{purrTime.tick} shout");
+}
+
+void AWarden_Chase(mut AWarden self, Entity purrMe, mut Transform purrPlace, Time purrTime, World purrWorld)
+{
+    purrPlace.position = purrPlace.position + (Math.Rotate(Math.Mul(UnrealRotationOf(purrWorld.ParentToWorld(purrMe)), purrPlace.localRotation), float3(1, 0, 0)) * self.Speed * purrTime.delta);
+    Debug.Log($"{purrTime.tick} chase, {self.purrMachine_Machine.TicksIn(purrTime.tick)} in it, at {double(purrPlace.position.x):F0}");
+    if (self.purrMachine_Machine.TicksIn(purrTime.tick) >= 2)
+    {
+        self.Mode = EWardenMode.Attack;
+    }
+}
+
+void AWarden_Calm(mut AWarden self, Time purrTime)
+{
+    self.Speed = 0;
+    Debug.Log($"{purrTime.tick} calm");
+}
+
+void AWarden_Swing(mut AWarden self, Time purrTime)
+{
+    self.Swings++;
+    Debug.Log($"{purrTime.tick} swing {self.Swings}, {self.purrMachine_Machine.TicksIn(purrTime.tick)} in it");
+    if (self.Swings == 2)
+    {
+        self.purrMachine_Machine.Restart();
+    }
+    if (self.Swings == 4)
+    {
+        self.Mode = EWardenMode.Chase;
+    }
+}
+
+void AWarden_Fume(Time purrTime)
+{
+    Debug.Log($"{purrTime.tick} fume");
+}
+
+void AWarden_Machine_Run(mut AWarden self, Entity purrMe, mut Transform purrPlace, Time purrTime, World purrWorld)
+{
+    machine (self.purrMachine_Machine, self.Mode, purrTime.tick)
+    {
+        case EWardenMode.Patrol: simulate AWarden_Patrol(self, purrTime);
+        case EWardenMode.Chase: enter AWarden_Shout(self, purrTime); simulate AWarden_Chase(self, purrMe, purrPlace, purrTime, purrWorld); exit AWarden_Calm(self, purrTime);
+        case EWardenMode.Attack: simulate AWarden_Swing(self, purrTime);
+    }
+}
+
+void AWarden_Temper_Run(mut AWarden self, Time purrTime)
+{
+    machine (self.purrMachine_Temper, self.Mood, purrTime.tick)
+    {
+        case EWardenMood.Angry: enter AWarden_Fume(purrTime);
+    }
+}
+
+quaternion UnrealRotationOf(float4x4 m) { return quaternion.LookRotation(m.c2.xyz, m.c1.xyz); }

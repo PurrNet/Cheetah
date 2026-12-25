@@ -1,0 +1,5 @@
+namespace Combat;
+struct Stats { int health; int armor; }
+enum Kind { Normal, Heavy }
+int CalculateDamage(int damage, int armor) { return Math.Max(0, damage - armor); }
+Stats CreateStats(int hp) { return Stats { health = hp }; }

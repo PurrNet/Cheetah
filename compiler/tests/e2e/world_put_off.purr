@@ -1,0 +1,195 @@
+// A per-entity system that changes other entities' components through its
+// World (world.Edit, world.Set) runs its rows on threads: each run logs those
+// statements with the row's values, and one thread runs the logs in the
+// entities' order. Many guns name one target, and every edit here is one whose
+// order shows, so the targets' bytes are one thread's only if the order is.
+
+component Gun
+{
+    int id;
+    Entity target; // One of the board's: many guns name each
+    Entity spare;  // ...another of them
+    Entity mate;   // Another gun
+    int power;
+    float heat;
+}
+component Mark // On most guns: edited by other guns, in the archetypes the editing system is going through
+{
+    int value;
+    int steps;
+}
+component Health
+{
+    int value = 1000;
+    int hits;
+}
+component Armor
+{
+    int value;
+    int dents;
+}
+component Target { int slot; }
+component Chick { int from; }
+component Mounted { }
+component Resting { }
+
+singleton Board
+{
+    Entity[48] slots;
+    Entity last;
+}
+singleton Tally
+{
+    int shots;
+    float heat; // A float sum: the order it's added in is its value
+    List<int> ids;
+}
+singleton Rules { int cap = 5000; }
+singleton Log { List<int> seen; }
+event Seen { int id; }
+
+scene Main { }
+
+event(EarlySpawned) Setup(with Main, mut Board board)
+{
+    for (var i = 0; i < 48; i++)
+    {
+        // One in six has no Health, and half of the rest no Armor
+        if (i % 6 == 5) board.slots[i] = Spawn(Target { slot = i }, Armor { value = i });
+        else if (i % 2 == 0) board.slots[i] = Spawn(Target { slot = i }, Health, Armor { value = i });
+        else board.slots[i] = Spawn(Target { slot = i }, Health);
+    }
+    for (var i = 0; i < 3000; i++)
+    {
+        var e = Spawn(Gun { id = i, target = board.slots[i % 48], spare = board.slots[(i * 7 + 3) % 48], mate = board.last,
+                            power = i % 5, heat = float(i % 13) * 0.1 });
+        if (i % 4 != 1) e.Add(Mark);
+        if (i % 3 == 0) e.Add(Mounted);
+        if (i % 7 == 2) e.Add(Resting);
+        board.last = e;
+    }
+}
+
+void Hurt(mut Health health, int amount)
+{
+    health.value = (health.value * 3 + amount) % 100003;
+    health.hits++;
+}
+
+// Some targets go at the end of tick 3: the guns keep their handles
+system Reap(Target target, Time time)
+{
+    if (time.tick == 3 && target.slot % 8 == 1) this.Destroy();
+}
+
+// An Edit after work of the row's own, one under an `if`, one in a loop. Whether the target has a Health is the
+// same whenever it's asked. Its rows change their own Gun, in the chunks the log then changes the Marks of.
+[After(Reap)]
+system Shoot(mut Gun gun, Time time, mut World world)
+{
+    mut var y = (gun.heat + float(gun.id + time.tick)) * 0.001;
+    for (var i = 0; i < 200; i++) y = Math.Sin(y * 1.3 + 0.7) + Math.Cos(y * 0.9);
+    gun.heat = y * 0.5;
+    var damage = gun.power * 2 + int(y * 10);
+    world.Edit<Health>(gun.target, health)
+    {
+        health.value = (health.value * 2 - damage) % 100003;
+        health.hits++;
+    }
+    if (gun.power > 2 && world.Has<Health>(gun.spare))
+    {
+        world.Edit<Health>(gun.spare, health) { health.value = (health.value * 5 + gun.id) % 100003; }
+    }
+    for (var k = 0; k < gun.id % 3; k++)
+    {
+        world.Edit<Health>(gun.mate, health) { health.hits += k; } // A gun has none
+        world.Edit<Mark>(gun.mate, mark) { mark.value = (mark.value * 3 + k + gun.id) % 9973; }
+    }
+}
+
+// A Set of plain values: the last gun's in the order is what's left
+[After(Shoot)]
+system Plate(Gun gun, Time time, mut World world, without Resting)
+{
+    mut var y = gun.heat * 0.01;
+    for (var i = 0; i < 200; i++) y = Math.Sin(y * 1.3 + 0.7) + Math.Cos(y * 0.9);
+    if ((gun.id + time.tick) % 4 == 0) world.Set<Armor>(gun.spare, Armor { value = gun.power + int(y * 100), dents = gun.id });
+}
+
+// Two names in one Edit, and a block with a local, a test, a loop, a switch, a function handed what's edited, a
+// read-only singleton, and another write inside it
+[After(Plate)]
+system Burn(Gun gun, Rules rules, mut World world)
+{
+    mut var y = gun.heat * 0.02;
+    for (var i = 0; i < 200; i++) y = Math.Sin(y * 1.1 + 0.3) + Math.Cos(y * 0.7);
+    world.Edit<Health>(gun.target, health), world.Edit<Armor>(gun.spare, armor)
+    {
+        var left = armor.value - gun.power;
+        if (left < 0) Hurt(health, gun.id - left);
+        else armor.dents = (armor.dents * 3 + gun.id) % 9973;
+        for (var i = 0; i < gun.power; i++)
+        {
+            if (armor.value > 400) break;
+            armor.value = armor.value * 2 - i + int(y);
+        }
+        switch (gun.id % 3)
+        {
+            case 0: health.hits = (health.hits * 7 + 1) % 9973; break;
+            case 1: health.hits += armor.dents % 5; break;
+            default: break;
+        }
+        if (health.value > rules.cap) health.value = rules.cap - gun.id % 11;
+        world.Edit<Mark>(gun.mate, mark) { mark.steps = (mark.steps * 2 + health.hits) % 9973; }
+        world.Set<Armor>(gun.target, Armor { value = armor.value + 1, dents = health.hits });
+    }
+}
+
+// It gathers into a singleton and edits: one log, in one order. What its rows send is theirs.
+[After(Burn)]
+system Count(Gun gun, mut Tally tally, Time time, mut World world)
+{
+    mut var y = gun.heat * 0.03;
+    for (var i = 0; i < 200; i++) y = Math.Sin(y * 1.2 + 0.5) + Math.Cos(y * 0.8);
+    tally.shots += gun.power;
+    world.Edit<Mark>(gun.mate, mark)
+    {
+        mark.value = (mark.value * 5 + gun.id) % 9973;
+        mark.steps++;
+    }
+    tally.heat += y;
+    if (gun.id % 211 == 7) tally.ids.Add(gun.id);
+    if ((gun.id + time.tick) % 50 == 0) Send(Seen { id = gun.id });
+}
+
+// It reads what it edits into a variable the Edit after it is made from: the two are put off as one, and the read
+// is made from the log's run, of the world as the rows before it left it (world_put_off_reads.purr has more of those)
+[After(Count)]
+system Chain(Gun gun, mut World world, with Mounted)
+{
+    mut var y = gun.heat * 0.04;
+    for (var i = 0; i < 200; i++) y = Math.Sin(y * 1.4 + 0.2) + Math.Cos(y * 0.6);
+    var seen = world.Get<Health>(gun.target).hits + int(y * 10);
+    world.Edit<Health>(gun.target, health) { health.hits = (health.hits * 3 + seen + gun.id) % 9973; }
+}
+
+// A row that spawns and edits what it spawned: the entity isn't there until the tick's end, whenever it's asked,
+// so the Edit finds nothing in the row and nothing from the log. The edit after it is of a target.
+[After(Chain)]
+system Hatch(Gun gun, Time time, mut World world)
+{
+    mut var y = gun.heat * 0.05;
+    for (var i = 0; i < 200; i++) y = Math.Sin(y * 1.1 + 0.4) + Math.Cos(y * 0.5);
+    if ((gun.id + time.tick) % 97 == 0)
+    {
+        var chick = Spawn(Chick { from = gun.id }, Health);
+        world.Edit<Health>(chick, health) { health.value = gun.id + int(y * 10); health.hits = 7; }
+        world.Edit<Health>(gun.target, health) { health.hits = (health.hits * 3 + gun.id) % 9973; }
+    }
+}
+
+// The targets' own systems, which wait for all of the above
+[After(Hatch)]
+system Mend(mut Health health) { health.value += health.hits % 3; }
+
+event(Seen seen) OnSeen(mut Log log) { log.seen.Add(seen.id); }

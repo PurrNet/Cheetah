@@ -1,0 +1,292 @@
+// A level made of the shapes that aren't boxes or circles, for what leaving them alone must never change
+// (shapes_test.c): static bodies with a capsule, a polygon, a segment or a chain each, one in ten with a
+// CollisionFilter, parts hung on some of them, crates that fall beside them, and everything code can do to
+// one of them, one thing a tick, as the host says. scenery.purr is the same for a box.
+
+using Box2D;
+
+scene Main { }
+
+// The pieces in the order they were made: capsule, polygon, segment, chain, and round again
+component Piece
+{
+    int index;
+}
+
+component Crate { }
+
+component Marked { }
+
+// A part, on the piece `on`
+component Hung
+{
+    int on;
+}
+
+// What there is to be, which the host says before the first tick, and what's done this tick, to the piece
+// `which`: 0 for nothing.
+singleton Plan
+{
+    int pieces;
+    int parts; // The first this many pieces have a part each, of the kind the piece after has
+    bool circles; // ...and every sixteenth of them a part more, with a circle
+    int crates;
+    bool longest; // A chain of more points than a list keeps side by side, as the piece 900000
+    bool built;
+    int edit;
+    int which;
+    int more;
+    long held; // A piece's body, for another's Body to name (Hold)
+}
+
+List<float2> Corners(float size)
+{
+    return [float2(-size, -size), float2(size, -size), float2(size, size), float2(-size, size)];
+}
+
+List<float2> Line(float size)
+{
+    return [float2(-size, 0), float2(0, 0.25 * size), float2(size, 0)];
+}
+
+system Build(mut Plan plan)
+{
+    if (plan.built) return;
+    plan.built = true;
+    Spawn(Body { type = BodyType.Static, position = float2(0, -0.5) }, Box { size = float2(4000, 1) });
+    // Under the floor, in rows of 100, where nothing falls on them
+    for (int i = 0; i < plan.pieces; i++)
+    {
+        var body = Body { type = BodyType.Static, position = float2(3.0 * (i % 100) - 150, -10 - 3.0 * (i / 100)) };
+        var piece = Piece { index = i };
+        var filter = CollisionFilter { category = 2 };
+        bool filtered = (i / 4) % 10 == 9;
+        mut Entity made = default;
+        if (i % 4 == 0 && !filtered) made = Spawn(body, Capsule { radius = 0.4 }, piece);
+        if (i % 4 == 0 && filtered) made = Spawn(body, Capsule { radius = 0.4 }, filter, piece);
+        if (i % 4 == 1 && !filtered) made = Spawn(body, Polygon { points = Corners(0.5) }, piece);
+        if (i % 4 == 1 && filtered) made = Spawn(body, Polygon { points = Corners(0.5) }, filter, piece);
+        if (i % 4 == 2 && !filtered) made = Spawn(body, Segment, piece);
+        if (i % 4 == 2 && filtered) made = Spawn(body, Segment, filter, piece);
+        if (i % 4 == 3 && !filtered) made = Spawn(body, Chain { points = Line(1) }, piece);
+        if (i % 4 == 3 && filtered) made = Spawn(body, Chain { points = Line(1) }, filter, piece);
+        if (i >= plan.parts) continue;
+        // Made after its piece and before the next, which has a shape of its kind: the parts' shapes and the
+        // bodies' come by turns in the entities' order
+        var part = Part { of = made };
+        var hung = Hung { on = i };
+        if (i % 4 == 0) Spawn(part, Polygon { points = Corners(0.2) }, hung);
+        if (i % 4 == 1) Spawn(part, Segment { a = float2(-0.3, 0.8), b = float2(0.3, 0.8) }, hung);
+        if (i % 4 == 2) Spawn(part, Chain { points = Line(0.4) }, hung);
+        if (i % 4 == 3) Spawn(part, Capsule { a = float2(0, 0.8), b = float2(0, 1.2), radius = 0.2 }, hung);
+        // A part's circle is made after every capsule, polygon, segment and chain: the ones still owed a look
+        // when the last part of their kind has gone by are looked at before it, and no part here has a box
+        if (plan.circles && i % 16 == 9) Spawn(part, Circle { radius = 0.15, offset = float2(0, -0.8) }, hung);
+    }
+    if (plan.longest)
+    {
+        mut List<float2> points = [];
+        for (int i = 0; i < 2500; i++) points.Add(float2(0.05 * i, 0.05 * (i % 2)));
+        Spawn(Body { type = BodyType.Static, position = float2(0, -500) }, Chain { points = points }, Piece { index = 900000 });
+    }
+    // Capsules and polygons that fall, a little off each other
+    for (int i = 0; i < plan.crates; i++)
+    {
+        var body = Body { position = float2(2.5 * (i / 4) + 0.02 * (i % 4), 0.6 + 1.3 * (i % 4)) };
+        if (i % 2 == 0) Spawn(body, Capsule { a = float2(-0.3, 0), b = float2(0.3, 0), radius = 0.3 }, Crate);
+        else Spawn(body, Polygon { points = Corners(0.4) }, Crate);
+    }
+}
+
+// Before the step, so that the tick's own look at the shapes finds it
+[Before(PhysicsStages.Step)]
+system ShapeCapsule(mut Capsule shape, Piece piece, Plan plan)
+{
+    if (piece.index != plan.which) return;
+    if (plan.edit == 1) shape.radius = 0.6;
+    if (plan.edit == 2) shape.radius = 0.4; // What it was
+    if (plan.edit == 3) shape.friction = 0.9;
+    if (plan.edit == 4) shape.sensor = !shape.sensor;
+    if (plan.edit == 5) shape.radius = -1; // Not a capsule: its shape goes
+    if (plan.edit == 6) shape.radius = -2; // ...and another that isn't, which changes nothing
+}
+
+[Before(PhysicsStages.Step)]
+system ShapePolygon(mut Polygon shape, Piece piece, Plan plan)
+{
+    if (piece.index != plan.which) return;
+    // A point where it is: the row holds what it held, which is where its points are
+    if (plan.edit == 1) shape.points[1] = shape.points[1] + float2(0.1, 0);
+    if (plan.edit == 2) shape.points[1] = shape.points[1] - float2(0.1, 0);
+    if (plan.edit == 3) shape.friction = 0.9;
+    if (plan.edit == 4) shape.sensor = !shape.sensor;
+    if (plan.edit == 5) shape.points.Clear(); // Not a polygon: its shape goes
+    if (plan.edit == 6) shape.radius = -2;    // ...and another way of not being one, which changes nothing
+    if (plan.edit == 7) shape.points = Corners(0.3); // Other points, in another place
+    if (plan.edit == 8) shape.points.Add(float2(0, 0.9));
+    if (plan.edit == 9) shape.radius = 0.1;
+}
+
+[Before(PhysicsStages.Step)]
+system ShapeSegment(mut Segment shape, Piece piece, Plan plan)
+{
+    if (piece.index != plan.which) return;
+    if (plan.edit == 1) shape.b = shape.b + float2(0.2, 0);
+    if (plan.edit == 2) shape.b = shape.b - float2(0.2, 0);
+    if (plan.edit == 3) shape.friction = 0.9;
+    if (plan.edit == 4) shape.sensor = !shape.sensor;
+    if (plan.edit == 5) shape.b = shape.a;              // Not a segment: its shape goes
+    if (plan.edit == 6) shape.a = float2(-0.25, 0.5);   // ...and from another point, which changes nothing
+    if (plan.edit == 6) shape.b = float2(-0.25, 0.5);
+    if (plan.edit == 7) shape.b = shape.a + float2(1, 0);
+}
+
+[Before(PhysicsStages.Step)]
+system ShapeChain(mut Chain shape, Piece piece, Plan plan)
+{
+    if (piece.index != plan.which) return;
+    // A point where it is, and one far along a chain whose points are in more places than one
+    if (plan.edit == 1) shape.points[1] = shape.points[1] + float2(0, 0.1);
+    if (plan.edit == 2) shape.points[1] = shape.points[1] - float2(0, 0.1);
+    if (plan.edit == 3) shape.friction = 0.9;
+    if (plan.edit == 4) shape.loop = !shape.loop;
+    if (plan.edit == 5) shape.points.Clear(); // Not a chain: its shape goes
+    if (plan.edit == 6) shape.bounce = -1;    // ...and another way of not being one, which changes nothing
+    if (plan.edit == 7) shape.points = Line(0.7);
+    if (plan.edit == 8) shape.points.Add(float2(2, 1));
+    if (plan.edit == 10) shape.points[2300] = shape.points[2300] + float2(0, 0.01);
+}
+
+[Before(PhysicsStages.Step)]
+system Filter(mut CollisionFilter filter, Piece piece, Plan plan)
+{
+    if (piece.index != plan.which) return;
+    if (plan.edit == 11) filter.category = filter.category == 2 ? 4 : 2;
+    if (plan.edit == 12) filter.group = filter.group + 1;
+}
+
+// After it: the match is kept with a shape that isn't what Box2D has, until the next tick's look
+[After(PhysicsStages.Step)]
+system LateCapsule(mut Capsule shape, Piece piece, Plan plan)
+{
+    if (piece.index != plan.which) return;
+    if (plan.edit == 13) shape.radius = shape.radius == 0.4 ? 0.7 : 0.4;
+    if (plan.edit == 14) shape.radius = -3;
+}
+
+[After(PhysicsStages.Step)]
+system LatePolygon(mut Polygon shape, Piece piece, Plan plan)
+{
+    if (piece.index != plan.which) return;
+    if (plan.edit == 13) shape.points[0] = shape.points[0] - float2(0.1, 0.1);
+    if (plan.edit == 14) shape.points.Clear();
+    if (plan.edit == 15) shape.points = Corners(0.5);
+}
+
+[After(PhysicsStages.Step)]
+system LateSegment(mut Segment shape, Piece piece, Plan plan)
+{
+    if (piece.index != plan.which) return;
+    if (plan.edit == 13) shape.a = shape.a - float2(0.1, 0);
+}
+
+[After(PhysicsStages.Step)]
+system LateChain(mut Chain shape, Piece piece, Plan plan)
+{
+    if (piece.index != plan.which) return;
+    if (plan.edit == 13) shape.points[0] = shape.points[0] - float2(0.1, 0);
+    if (plan.edit == 14) shape.points.Clear();
+    if (plan.edit == 15) shape.points = Line(1);
+}
+
+// The body of the piece before `which`, for that piece's Body to name (Place, LatePlace)
+[Before(PhysicsStages.Step)]
+system Hold(mut Plan plan, query (Body body, Piece piece) pieces)
+{
+    if (plan.edit != 24 && plan.edit != 26) return;
+    foreach (var row in pieces)
+    {
+        if (row.piece.index == plan.which - 1) plan.held = row.body.id;
+    }
+}
+
+[Before(PhysicsStages.Step)]
+system Place(mut Body body, Piece piece, Plan plan)
+{
+    if (piece.index != plan.which) return;
+    if (plan.edit == 20) body.position = body.position + float2(0, -1);
+    if (plan.edit == 21) body.type = body.type == BodyType.Static ? BodyType.Kinematic : BodyType.Static;
+    // A body that moves has no chain: its shape goes, and comes again when the body is still
+    if (plan.edit == 22) body.type = body.type == BodyType.Static ? BodyType.Dynamic : BodyType.Static;
+    if (plan.edit == 22) body.gravityScale = 0;
+    // Put back as new: the row has no body, and the one it had is nobody's
+    if (plan.edit == 23) body = Body { type = BodyType.Static, position = body.position };
+    // Another piece's: the row names a body that's another entity's, with its own shape on the one it had
+    if (plan.edit == 24) body.id = plan.held;
+}
+
+[After(PhysicsStages.Step)]
+system LatePlace(mut Body body, Piece piece, Plan plan)
+{
+    if (piece.index != plan.which) return;
+    if (plan.edit == 25) body = Body { type = BodyType.Static, position = body.position };
+    if (plan.edit == 26) body.id = plan.held;
+}
+
+system Raze(Piece piece, Plan plan)
+{
+    // Two pieces in one tick: what went with each is looked for in the order the match has them in
+    if (plan.edit == 30 && (piece.index == plan.which || piece.index == plan.which + 8)) this.Destroy();
+    if (piece.index != plan.which) return;
+    if (plan.edit == 31) this.Destroy();
+    // Another archetype, and back: its row leaves the others' and comes again
+    if (plan.edit == 32) this.Add(Marked);
+    if (plan.edit == 33) this.Remove(Marked);
+    if (plan.edit == 34) this.Add(CollisionFilter { category = 8 });
+    if (plan.edit == 35) this.Remove(CollisionFilter);
+    // Without its shape, and with one again
+    if (plan.edit == 36 && piece.index % 4 == 0) this.Remove(Capsule);
+    if (plan.edit == 36 && piece.index % 4 == 1) this.Remove(Polygon);
+    if (plan.edit == 36 && piece.index % 4 == 2) this.Remove(Segment);
+    if (plan.edit == 36 && piece.index % 4 == 3) this.Remove(Chain);
+    if (plan.edit == 37 && piece.index % 4 == 0) this.Add(Capsule { radius = 0.3 });
+    if (plan.edit == 37 && piece.index % 4 == 1) this.Add(Polygon { points = Corners(0.3) });
+    if (plan.edit == 37 && piece.index % 4 == 2) this.Add(Segment { a = float2(-0.3, 0), b = float2(0.3, 0) });
+    if (plan.edit == 37 && piece.index % 4 == 3) this.Add(Chain { points = Line(0.6) });
+    // A part comes to it
+    if (plan.edit == 40) Spawn(Part { of = this }, Capsule { a = float2(0, 1.5), b = float2(0, 1.9), radius = 0.2 }, Hung { on = piece.index });
+    if (plan.edit == 41) Spawn(Part { of = this }, Polygon { points = Corners(0.15) }, Hung { on = piece.index });
+    // ...and one with a box, the first there is
+    if (plan.edit == 44) Spawn(Part { of = this }, Box { size = float2(0.3, 0.2), offset = float2(0, 1.2) }, Hung { on = piece.index });
+}
+
+// More pieces, one a tick, of each kind in turn
+system More(mut Plan plan)
+{
+    if (plan.edit != 38) return;
+    var body = Body { type = BodyType.Static, position = float2(-200 - 3.0 * plan.more, -10) };
+    var piece = Piece { index = 1000000 + plan.more };
+    if (plan.more % 4 == 0) Spawn(body, Capsule { radius = 0.4 }, piece);
+    if (plan.more % 4 == 1) Spawn(body, Polygon { points = Corners(0.5) }, piece);
+    if (plan.more % 4 == 2) Spawn(body, Segment, piece);
+    if (plan.more % 4 == 3) Spawn(body, Chain { points = Line(1) }, piece);
+    plan.more += 1;
+}
+
+// What can happen to a part: it goes, and its shape is another
+system Unhang(Hung hung, Plan plan)
+{
+    if (hung.on == plan.which && plan.edit == 42) this.Destroy();
+}
+
+[Before(PhysicsStages.Step)]
+system HungCapsule(mut Capsule shape, Hung hung, Plan plan)
+{
+    if (hung.on == plan.which && plan.edit == 43) shape.radius = shape.radius == 0.2 ? 0.25 : 0.2;
+}
+
+[Before(PhysicsStages.Step)]
+system HungPolygon(mut Polygon shape, Hung hung, Plan plan)
+{
+    if (hung.on == plan.which && plan.edit == 43) shape.points[2] = shape.points[2] + float2(0.05, 0.05);
+}

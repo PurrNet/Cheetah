@@ -1,0 +1,37 @@
+scene Main { }
+
+[Native]
+Point Terrain_Offset(Point p, float by)
+{
+    return Point { x = p.x + by, y = p.y };
+}
+
+[Native]
+float Terrain_Sample(float x)
+{
+    return Terrain_Height(x, 2.0);
+}
+
+[Native]
+void Terrain_Scale(mut List<float> heights, float scale)
+{
+    for (int i = 0; i < heights.count; i++) heights[i] = Terrain_Height(heights[i], scale);
+}
+
+[Native]
+int Terrain_Fill(mut List<int> values)
+{
+    for (int i = 0; i < values.count; i++) values[i] = i + 1;
+    return values.count;
+}
+
+struct Point
+{
+    float x;
+    float y;
+}
+
+float Terrain_Height(float x, float scale)
+{
+    return x * scale + 1.0;
+}

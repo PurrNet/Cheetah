@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Purr Consensus rooms test</title>
+</head>
+<body>
+<script>
+  // One player of consensus_rooms.mjs --web (consensus_page.mjs opens it in a frame): the query says its number,
+  // arguments, relay and project's key, and each line it prints goes to the server, in order.
+  const query = new URLSearchParams(location.search);
+  const lines = [];
+  let sending = false;
+  const tell = async line => {
+    lines.push(String(line));
+    if (sending) return;
+    sending = true;
+    while (lines.length) await fetch('say?id=' + query.get('id'), { method: 'POST', body: lines.splice(0).join('\n') + '\n' });
+    sending = false;
+  };
+  var Purr = {
+    arguments: JSON.parse(query.get('args')),
+    relay: query.get('relay'),
+    projectKey: query.get('key'),
+    unlinked: query.has('unlinked'), // As a page under purrgames.dev is
+    print: tell,
+    printErr: tell,
+    onExit: code => tell('exited ' + code),
+    onAbort: reason => tell('FAIL: ' + reason),
+  };
+</script>
+{{{ SCRIPT }}}
+</body>
+</html>

@@ -1,0 +1,15 @@
+// expect: the scene's entity is 'this' here: 'Scene.Unload(this)'
+local scene Main
+{
+    string address = "127.0.0.1";
+    bool host;
+}
+scene Game { }
+view Menu(mut Main main)
+{
+    if (main.host)
+    {
+        Session.Start(Game);
+        Scene.Unload(main);
+    }
+}

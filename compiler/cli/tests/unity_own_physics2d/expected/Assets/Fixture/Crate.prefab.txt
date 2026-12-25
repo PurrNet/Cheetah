@@ -1,0 +1,10 @@
+// From Assets/Fixture/Crate.prefab, as Purr's package for Unity writes it (PurrEntity)
+namespace UnityEngine.Prefabs.Fixture;
+
+prefab Crate
+{
+    UnityEngine.Source { asset = 0, node = 0 };
+    offered Transform { localPosition = float3(0, 0, 0), localRotation = quaternion(0, 0, 0, 1), localScale = float3(1, 1, 1) };
+    Box2D.Body { linearDamping = 0.25, angularDamping = 0.5 };
+    Box2D.Box { size = float2(1, 2), density = 1.5, friction = 0.4 };
+}

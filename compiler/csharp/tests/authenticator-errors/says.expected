@@ -1,0 +1,3 @@
+# The setting `authenticator` names a class the package can't run
+
+PCS0596 names `NoDoor`, which isn't a MatchAuthenticator >> `MatchAuthenticator<string>`

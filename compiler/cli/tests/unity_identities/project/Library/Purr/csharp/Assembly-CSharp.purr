@@ -1,0 +1,162 @@
+component Health
+{
+    int hp = 10;
+}
+
+component Pair
+{
+    int left;
+}
+
+component Renamed
+{
+    int newName = 1;
+    float speed;
+    Step step;
+    List<Step> steps;
+    int added = 7;
+}
+
+struct Step
+{
+    int now;
+    int kept;
+}
+
+namespace Game
+{
+    component Enemy
+    {
+        float speed;
+        Kind kind;
+    }
+
+    [Tick]
+    system Enemy_Chase(mut Transform transform, mut Enemy enemy, Health health, Time time, without UnityEngine.Inactive)
+    {
+        if (health.hp > 0) enemy.speed += 1;
+        transform.localPosition += float3(enemy.speed, 0, 0) * time.delta;
+    }
+
+    command(int ticks, float strength) Enemy_Poison(mut Enemy enemy, with ownership)
+    {
+        enemy.speed -= ticks * strength;
+    }
+
+    command() Enemy_Heal(mut Enemy enemy, with ownership)
+    {
+        enemy.speed = 1;
+    }
+
+    component Unit
+    {
+        bool aBool;
+        int anInt;
+        long aLong;
+        float aFloat;
+        double aDouble;
+        double bigDouble;
+        double wholeDouble;
+        char aChar;
+        string aString;
+        string emptyString;
+        string multiLine;
+        string unicode;
+        string padded;
+        string longString;
+        string joined;
+        Kind anEnum;
+        Small aSmall;
+        Wide aWide;
+        Sides sides;
+        float2 aVector2;
+        float3 aVector3;
+        float4 aVector4;
+        quaternion aQuaternion;
+        Color aColor;
+        float2 aFloat2;
+        float3 aFloat3;
+        float4 aFloat4;
+        int2 anInt2;
+        int3 anInt3;
+        int4 anInt4;
+        double2 aDouble2;
+        double3 aDouble3;
+        double4 aDouble4;
+        quaternion aMathQuaternion;
+        int2 vector2Int;
+        int3 vector3Int;
+        Rect area;
+        float4x4 matrix;
+        float2x2 matrix2;
+        float3x3 matrix3;
+        float4x4 matrix4;
+        double2x2 doubleMatrix2;
+        Item aStruct;
+        Crate aCrate;
+        List<int> anIntList;
+        int[3] anIntArray;
+        List<Item> aStructList;
+        List<float> floats;
+        List<double> doubles;
+        List<string> strings;
+        List<Kind> enums;
+        List<Small> smalls;
+        List<Wide> wides;
+        List<Sides> manySides;
+        List<bool> bools;
+        List<byte> bytes;
+        List<long> longs;
+        List<char> chars;
+        List<int> emptyList;
+        List<float3> vectors;
+        List<float4x4> matrices;
+        int privateSerialized;
+        int AutoProperty;
+        Entity anEntity;
+        Set<int> aSet;
+        int hidden = 3;
+        local int view;
+    }
+
+    enum Kind
+    {
+        None,
+        First,
+        Second = 5,
+    }
+
+    enum Small : byte
+    {
+        Low,
+        Mid,
+        High = 200,
+    }
+
+    enum Wide : ushort
+    {
+        Near,
+        Far = 40000,
+    }
+
+    flags enum Sides
+    {
+        None = 0,
+        Left = 1,
+        Right = 2,
+        Up = 4,
+    }
+
+    struct Item
+    {
+        int count;
+        float3 at;
+    }
+
+    struct Crate
+    {
+        Item first;
+        List<int> counts;
+        Kind kind;
+    }
+}

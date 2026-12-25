@@ -1,0 +1,8 @@
+// expect: a task can't change the caller's 'count'
+scene Main { }
+
+async void Bump(mut int count)
+{
+    await Wait.Ticks(1);
+    count += 1;
+}

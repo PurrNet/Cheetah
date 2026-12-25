@@ -1,0 +1,10 @@
+// expect: 'Mask.NotA' can't use '~' on its own enum: later members have no numbers yet
+// expect: use members declared before it, or members of another enum
+// What `~` gives is every member but those it's given: all of them have to be known first
+flags enum Mask { A, B, NotA = ~Mask.A, C }
+scene Main { }
+singleton Board { Mask mask; }
+system Set(mut Board board)
+{
+    board.mask = Mask.NotA;
+}

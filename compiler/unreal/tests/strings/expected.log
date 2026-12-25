@@ -1,0 +1,91 @@
+00:07.070
+[    7] [7    ] [-0007] [+7] [-7]
+[  3.14] [3.1     ] [-003.14] [3] [3.141590] [+3.1]
+[       Ann] [Ann       ] [An] [{plain}]
+12345678901 ff FF 0000beef ok 100%
+9 1 1234.5 joined "quoted" \ é	tab
+16777216.00 12345.678
+-7|1,234,567|--->
+1.5 2.0 2 0.250 3.14159
+7true 3.141590Ann
+EMood::Angry
+contains: yes
+contains, cased: no
+contains nothing: yes
+starts: yes
+starts, cased: no
+starts with nothing: no
+ends: yes
+ends, cased: no
+equals: no
+equals, any case: yes
+==: yes
+<: yes
+compares below: yes
+1 5 17 -1
+10 4
+a dot: yes
+the last slash: yes
+14 10
+Maps|.umap|Arena|Red.umap|Maps/Arena/Red|Red.umap
+||Map|Maps/Arena/Red.umap|Maps/Arena/Red.umap|
+MAPS/ARENA/RED.UMAPmaps/arena/red.umappamu.deR/anerA/spaM
+Maps/A_ena/_ed.umapMaps/Arena/_ed.umapMapsArenaRed.umap
+[Give:Sword:3  ] [  Give:Sword:3] [Give:Sword:3]
+[   ab] [ab   ]
+empty: yes
+Say hello there!?.18 05
+a command: yes
+no command: no
+its end: yes
+<llo there!?.18>
+2 of them, <rro there!?.18>
+RRO T
+Sword:3
+
+splits: yes
+a|b=c
+from its end: yes
+a=b|b=c
+into itself: yes
+b=c
+over itself: yes
+by what it hasn't: no
+b|a|b=c
+2 
+one+two
+4 
+one++two+
+2 
+one+two
+3 2 6 rOOM42B,ok?
+R S 63
+letters: yes
+two
+-42 0 7 2147483647
+150.000 -0.250 3.0 0.0
+-9000000000
+numeric: yes
+true: yes
+a number: yes
+zero: yes
+not one: no
+0 2.5
+in the list: yes
+5 3
+2 bob Cid Eve
+a map: yes
+as it is: yes
+1 5 9
+contains: yes
+a|b|ca||b
+H-e-l-l-o
+01:05.50 -59:59.99 00:00.00
+ScribeRed None ScribeBlue ScribeGreen None ScribeRed
+the same: yes
+none: yes
+worked out: yes
+in order: yes
+ScribeGreen 3 1 0
+2 3 10 0
+4 1 3

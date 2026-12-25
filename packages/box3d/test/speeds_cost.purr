@@ -1,0 +1,52 @@
+using Box3D;
+
+// What a touch's handler pays to ask how fast the two met (speeds_cost.c): a thousand crates put back over a floor every
+// ten ticks, falling at 5 m/s, each hearing its landing. ASKS reads Physics.TouchVelocity, LOOKS_BACK the two bodies'
+// velocities in the tick before (what the front ends wrote out until they called the package), and neither reads nothing.
+scene Main { }
+
+singleton Bench
+{
+    float spin; // Of each crate, in radians a second
+    int touches;
+    float sum;
+}
+
+component Crate { }
+
+event(EarlySpawned) Setup(with Main)
+{
+    Spawn(Body { type = BodyType.Static, position = float3(1000, -0.5, 0) }, Box { size = float3(3000, 1, 10) });
+    for (int i = 0; i < 1000; i++) Spawn(Body { position = float3(2 * i, 5, 0) }, Box, Crate);
+}
+
+[Before(PhysicsStages.Step)]
+system Lift(Time time, Bench bench, mut Body body, with Crate)
+{
+    if (time.tick % 10 != 0) return;
+    body.position.y = 0.72;
+    body.rotation = quaternion.identity;
+    body.velocity = float3(0, -5, 0);
+    body.angularVelocity = float3(0, bench.spin, 0);
+}
+
+#if ASKS
+event(Touched touched) Hear(with Crate, World world, Physics physics, mut Bench bench)
+{
+    bench.touches += 1;
+    bench.sum += physics.TouchVelocity(world, this, touched.other).y;
+}
+#elif LOOKS_BACK
+event(Touched touched) Hear(with Crate, World world, mut Bench bench)
+{
+    bench.touches += 1;
+    float3 mine = world.TryGetPrevious<Body>(this, out var own) ? own.velocity : default;
+    float3 theirs = world.TryGetPrevious<Body>(touched.other, out var their) ? their.velocity : default;
+    bench.sum += (theirs - mine).y;
+}
+#else
+event(Touched) Hear(with Crate, mut Bench bench)
+{
+    bench.touches += 1;
+}
+#endif

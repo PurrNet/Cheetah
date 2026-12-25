@@ -1,0 +1,5 @@
+12:34 There's no scene at `res://missing_level.tscn` to change to
+13:44 in `Simulated.view` would change the scene on this machine alone
+14:34 isn't a scene: change to a scene file
+15:36 `change_scene_to_packed` takes a PackedScene
+20:14 `reload_current_scene` in `_process` would change the scene on this machine alone

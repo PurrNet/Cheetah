@@ -1,0 +1,46 @@
+// Two kinematic targets and a pair of projectiles strike a stack of dynamic boxes.
+using Box3D;
+using Animator;
+settings { tickRate = 60; maxPlayers = 4; }
+scene Main { }
+asset List<byte> JabSamples = "Jab.clip";
+data Clip JabClip { length = 0.5, loop = true, rate = 4, frames = 3, tracks = 1, trackOf = [-1,0], samples = JabSamples }
+data Controller Rig {
+    layers = [Layer { machine = 0 }],
+    machines = [Machine { defaultState = 0 }],
+    states = [State { motion = 0 }],
+    motions = [MotionNode { clip = Clip.JabClip }],
+    bones = [Bone { mirror = 0 }, Bone { parent = 0, position = float3(0, 1, 0), mirror = 1 }],
+    boneNames = ["Root","Hand"]
+}
+component Glove { }
+event(EarlySpawned) Setup(with Main) {
+    Spawn(Transform { localPosition = float3(0,-0.25,0) }, Body { type = BodyType.Static }, Box { size = float3(12,0.5,9) });
+    for (var i = 0; i < 2; i++) {
+        float side = i == 0 ? -1 : 1;
+        Spawn(Transform { localPosition = float3(5.9 * side,0.28,0) }, Body { type = BodyType.Static }, Box { size = float3(0.2,0.56,9) });
+        Spawn(Transform { localPosition = float3(0,0.28,4.4 * side) }, Body { type = BodyType.Static }, Box { size = float3(11.6,0.56,0.2) });
+        float3 at = float3(3.9 * side,0.85,-1.7 * side);
+        var bot = Spawn(Transform { localPosition = at }, Body { type = BodyType.Kinematic }, Capsule { radius = 0.38, height = 1.7 },
+            Animated { controller = Controller.Rig }, Owner { player = PlayerID(i) });
+        Spawn(Part { of = bot }, Glove, Sphere { radius = 0.26, offset = float3(0,1,0) });
+        Spawn(Transform { localPosition = at + float3(-0.75 * side,0.4,0) }, Body { velocity = float3(-6 * side,1.8,2.2 * side) },
+            Sphere { radius = 0.55, bounce = 0.76, density = 3000 }, Owner { player = PlayerID(i) });
+    }
+    for (var z = 0; z < 3; z++) {
+        for (var x = 0; x < 3; x++) {
+            for (var y = 0; y < 3; y++) {
+                Spawn(Transform { localPosition = float3((x-1)*0.82,0.405+y*0.81,(z-1)*0.82) },
+                    Body, Box { size = float3(0.8), density = 280 });
+            }
+        }
+    }
+}
+[After(AnimatorStages.Step)]
+system Hand(Part part, with Glove, mut Sphere sphere, World world) {
+    if (world.TryGet<Animated>(part.of, out var a))
+        sphere.offset = ModelPose(a, 1).position;
+}
+
+asset string visual = "visual.txt";
+view Show() { Debug.Assert(visual.length > 0); }

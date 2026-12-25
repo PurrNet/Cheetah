@@ -1,0 +1,5 @@
+// expect: a view can't be written in C yet, only a system can: 'extern system Name(...);'
+// expect: write it in Purr, and call an 'extern' function from it
+scene Main { }
+component Body { float x; }
+extern view Show(Body body);

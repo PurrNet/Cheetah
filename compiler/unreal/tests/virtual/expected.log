@@ -1,0 +1,19 @@
+a unit wakes, unit
+a unit wakes, harvester
+a unit wakes, elite harvester
+takes 7, weighs 901, keeps 1003 (3), from 101 to 101
+takes 6, weighs 8, keeps 1005 (5), from 100 to 101
+unit greets, 0
+harvester greets, 0
+elite harvester greets, 0
+one reaches 112
+one reaches 101
+harvester makes unit pay, 4
+elite harvester makes harvester pay, 40
+made 20 at 5 each
+made 1200 at 3 each
+unit: -2 of 100, 6 alarms, 2 shoves, at 0
+harvester: -2 of 80, 206 alarms, 20 shoves, at 5
+...carries 1, hit 3 times
+elite harvester: 47 of 80, 206 alarms, 20 shoves, at 5
+...carries 30, hit 0 times

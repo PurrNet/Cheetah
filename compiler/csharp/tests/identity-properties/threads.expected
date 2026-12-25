@@ -1,0 +1,3 @@
+Health_OnTick (per entity): across threads
+Hunter_Count (per entity): across threads: what its entities change of Tally is changed after them, in their order
+Hunter_OnTick (per entity): on one thread: it edits Health through its World, on any entity, and takes Health as a parameter: read it with 'world.Get<Health>(this)' in the statement that writes, or with 'world.GetPrevious<Health>(this)' anywhere, as the tick started

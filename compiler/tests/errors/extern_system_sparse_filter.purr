@@ -1,0 +1,11 @@
+// expect: a system written in C can't filter by a sparse component yet, and 'Done' is sparse
+scene Main { }
+component Body { float x; }
+[Sparse]
+component Done { }
+extern system Move(mut Body body, without Done);
+system Finish(Body body, without Done)
+{
+    if (body.x > 3) this.Add(Done);
+}
+event(EarlySpawned) Setup(with Main) { Spawn(Body { x = 1 }); }

@@ -1,0 +1,33 @@
+{ "version": 1, "assembly": "Game",
+  "identities": [
+    { "name": "Crate", "class": "Crate", "file": "Crate.cs", "line": 8, "transform": false,
+      "fields": [
+        { "name": "landings", "key": "landings", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "thuds", "key": "thuds", "kind": "local", "serialized": true, "lowered": "none", "shape": 0 },
+        { "name": "partings", "key": "partings", "kind": "local", "serialized": true, "lowered": "none", "shape": 0 },
+        { "name": "hardest", "key": "hardest", "kind": "local", "serialized": true, "lowered": "none", "shape": 1 },
+        { "name": "shownOn", "key": "shownOn", "kind": "unity", "serialized": true },
+        { "name": "shownCollider", "key": "shownCollider", "kind": "unity", "serialized": true },
+        { "name": "ownCollider", "key": "ownCollider", "kind": "unity", "serialized": true },
+        { "name": "onGround", "key": "onGround", "kind": "local", "serialized": true, "lowered": "none", "shape": 2 }
+      ],
+      "requires": [],
+      "touches": ["Box3D.Hit", "Box3D.Parted", "Box3D.Touched"],
+      "methods": [{ "purr": "Crate_OnTouched", "method": "OnTouched", "kind": "on", "line": 18 }],
+      "commands": [],
+      "views": [{ "method": "OnTouchedLocal", "kind": "heard", "event": "PurrNet.Cheetah.Events+Touched", "takes": ["event"], "line": 24 }, { "method": "OnPartedLocal", "kind": "heard", "event": "PurrNet.Cheetah.Events+Parted", "verified": true, "takes": ["event"], "line": 35 }, { "method": "OnHitLocal", "kind": "heard", "event": "PurrNet.Cheetah.Events+Hit", "takes": ["event"], "line": 38 }] },
+    { "name": "Floor", "class": "Floor", "file": "Floor.cs", "line": 4, "transform": false,
+      "fields": [],
+      "requires": [],
+      "methods": [],
+      "commands": [] }
+  ],
+  "shapes": [
+    { "form": "number", "type": "int" },
+    { "form": "number", "type": "float" },
+    { "form": "bool", "type": "bool" }
+  ],
+  "enums": [],
+  "classes": [
+    { "name": "Rules", "class": "Rules", "file": "Rules.cs", "line": 13, "methods": [{ "purr": "Rules_Setup", "method": "Setup", "kind": "on", "line": 16 }], "commands": [] }
+  ] }

@@ -1,0 +1,21 @@
+{
+    "name": "PurrNet.Cheetah.Editor.iOS",
+    "rootNamespace": "PurrNet.Cheetah.Editor",
+    "references": [
+        "PurrNet.Cheetah.Runtime",
+        "PurrNet.Cheetah.Editor"
+    ],
+    "includePlatforms": [
+        "Editor"
+    ],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": false,
+    "defineConstraints": [
+        "UNITY_IOS"
+    ],
+    "versionDefines": [],
+    "noEngineReferences": false
+}

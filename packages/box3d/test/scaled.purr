@@ -1,0 +1,66 @@
+using Box3D;
+
+// Shapes sized by a scale of 1 (MadeAt), or 2, each on an entity spawned at another (scaled_test.c): as each is spawned, in
+// the order of `made`, and what comes to rest on a hull and on a mesh that were.
+scene Main { }
+
+singleton Scaled
+{
+    List<Entity> made;
+    Entity onHull;
+    Entity onMesh;
+    Entity part;
+}
+
+component Kept { }
+
+prefab Holder
+{
+    Transform { };
+    Body { type = BodyType.Static };
+    entity Held { Transform { localScale = float3(1, 3, 1) }; Kept; Part; Box { size = float3(1, 1, 1), offset = float3(1, 1, 1) }; MadeAt { scale = float3(1, 3, 1) }; }
+}
+
+event(EarlySpawned) Setup(with Main, mut Scaled all)
+{
+    MadeAt one = MadeAt { };
+    var turned = quaternion.Euler(float3(0.3, 0.7, 0.2));
+    // 0: a box by each axis, one of them mirrored. 1: as it was made, whose numbers stay. 2: made at 2, at 1. 3: made at none
+    all.made.Add(Spawn(Transform { localPosition = float3(0, 50, 0), localScale = float3(2, 3, -4) }, Body { type = BodyType.Static, position = float3(0, 50, 0) },
+                       Box { size = float3(1, 2, 3), offset = float3(1, 1, 1) }, one));
+    all.made.Add(Spawn(Transform { localPosition = float3(10, 50, 0), localRotation = turned, localScale = float3(1.1, 1.3, 1.7) }, Body { type = BodyType.Static, position = float3(10, 50, 0) },
+                       Box { size = float3(0.1, 0.2, 0.3), offset = float3(0.7, 0.9, 1.3) }, MadeAt { scale = float3(1.1, 1.3, 1.7) }));
+    all.made.Add(Spawn(Transform { localPosition = float3(20, 50, 0) }, Body { type = BodyType.Static, position = float3(20, 50, 0) },
+                       Box { size = float3(2, 4, 6), offset = float3(2, 2, 2) }, MadeAt { scale = float3(2, 2, 2) }));
+    all.made.Add(Spawn(Transform { localPosition = float3(30, 50, 0), localScale = float3(5, 5, 5) }, Body { type = BodyType.Static, position = float3(30, 50, 0) },
+                       Box { size = float3(1, 2, 3) }));
+    // 4: a sphere by its largest axis. 5: a capsule along y, 6: one turned along x. 7: a character
+    all.made.Add(Spawn(Transform { localPosition = float3(40, 50, 0), localScale = float3(2, 3, -4) }, Body { type = BodyType.Static, position = float3(40, 50, 0) },
+                       Sphere { radius = 0.5, offset = float3(1, 0, 0) }, one));
+    all.made.Add(Spawn(Transform { localPosition = float3(50, 50, 0), localScale = float3(2, 3, 4) }, Body { type = BodyType.Static, position = float3(50, 50, 0) },
+                       Capsule { radius = 0.5, height = 2 }, one));
+    all.made.Add(Spawn(Transform { localPosition = float3(60, 50, 0), localScale = float3(2, 3, 4) }, Body { type = BodyType.Static, position = float3(60, 50, 0) },
+                       Capsule { radius = 0.5, height = 2, rotation = quaternion.Euler(float3(0, 0, Math.Radians(90))) }, one));
+    all.made.Add(Spawn(Transform { localPosition = float3(70, 50, 0), localScale = float3(2, 3, 4) }, Body { type = BodyType.Kinematic, position = float3(70, 50, 0) },
+                       Capsule { radius = 0.5, height = 2, offset = float3(0, 1, 0) }, CharacterController, one));
+    // 8: a wheel
+    all.made.Add(Spawn(Transform { localPosition = float3(80, 50, 0), localScale = float3(2, 3, 4) }, Body { type = BodyType.Static, position = float3(80, 50, 0) },
+                       Wheel { radius = 0.5, suspensionDistance = 0.25, forceAppPointDistance = 0.5, center = float3(1, 1, 1) }, one));
+    // 9: a hull a meter on a side at twice it, its middle a meter up. 10: a mesh of a meter's square at three times it. A
+    // box is dropped on each, on the second near the edge it has now
+    all.made.Add(Spawn(Transform { localScale = float3(2, 2, 2) }, Body { type = BodyType.Static },
+                       HullCollider { vertices = [float3(-0.5, -0.5, -0.5), float3(0.5, -0.5, -0.5), float3(-0.5, 0.5, -0.5), float3(0.5, 0.5, -0.5),
+                                                  float3(-0.5, -0.5, 0.5), float3(0.5, -0.5, 0.5), float3(-0.5, 0.5, 0.5), float3(0.5, 0.5, 0.5)], offset = float3(0, 0.5, 0) }, one));
+    all.onHull = Spawn(Body { position = float3(0.7, 3, 0.7) }, Box { size = float3(0.5, 0.5, 0.5) });
+    all.made.Add(Spawn(Transform { localPosition = float3(10, 0, 0), localScale = float3(3, 3, 3) }, Body { type = BodyType.Static, position = float3(10, 0, 0) },
+                       MeshCollider { vertices = [float3(-0.5, 0, -0.5), float3(0.5, 0, -0.5), float3(0.5, 0, 0.5), float3(-0.5, 0, 0.5)], indices = [0, 2, 1, 0, 3, 2] }, one));
+    all.onMesh = Spawn(Body { position = float3(11.1, 2, 1.1) }, Box { size = float3(0.5, 0.5, 0.5) });
+    // One under another, whose scale in the world is the product
+    Spawn(Holder, Transform { localPosition = float3(90, 50, 0), localRotation = turned, localScale = float3(2, 2, 2) });
+}
+
+event(EarlySpawned) Keep(with Kept, mut Part part, mut Scaled all, World world)
+{
+    part.of = world.Parent(this);
+    all.part = this;
+}

@@ -1,0 +1,15 @@
+settings
+{
+    title = "Unreal component batches";
+    tickRate = 60;
+}
+
+scene Main { }
+component Shot { int number; }
+component VisibleUnit { }
+
+event(EarlySpawned) Fill(with Main)
+{
+    for (var i = 0; i < 10000; i++) Spawn(Shot { number = i });
+    for (var i = 0; i < 100; i++) Spawn(VisibleUnit);
+}

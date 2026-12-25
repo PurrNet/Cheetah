@@ -1,0 +1,28 @@
+// A namespace in the library's own, a parameter that can be left out, and the values that have another name in each engine
+namespace Combat.Rules;
+
+enum Zone { Near, Far }
+
+struct Mark
+{
+    int2 cell = int2(3, 5);
+    float4 weights = float4(0.5, 1, 1.5, 2);
+    Zone zone = Zone.Far;
+}
+
+Mark Start() { return Mark { }; }
+int2 Cell(int x, int y = 1) { return int2(x, y); }
+
+Mark Place(Mark last, int2 by, int turn, int step = 2)
+{
+    mut Mark next = last;
+    next.cell = int2((last.cell.x + by.x * step) % 7, last.cell.y + by.y);
+    next.weights.w = turn * 0.25;
+    next.zone = last.zone == Zone.Far ? Zone.Near : Zone.Far;
+    return next;
+}
+
+int Reach(Mark mark) { return mark.cell.x + mark.cell.y * 10 + int(mark.weights.w * 4.0) + (mark.zone == Zone.Near ? 10000 : 0); }
+
+// C++ has no type for a Color, and is told so where it asks for this one alone
+Color Shade(Color of, float by = 0.5) { return Color(of.r * by, of.g * by, of.b * by, of.a); }

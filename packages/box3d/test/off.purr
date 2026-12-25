@@ -1,0 +1,112 @@
+using Box3D;
+
+// Bodies out of the world while their entity has Off (off_test.c): out, nothing moves them, no query finds them and
+// what touched them parts; back where their component says, with its speeds. Everything the game changes it changes
+// at ticks of its own, so a match played again from a snapshot does the same. An Off added or taken away in a tick is
+// the next tick's, as any component is.
+scene Main { }
+
+singleton Offs
+{
+    Entity floor;   // From -20 to 20 along x
+    Entity ball;    // No gravity, going 3 m/s along x: off from tick 11 to 20; off again from 31 to 35, put at (0, 5, 4)
+                    // and sent 2 m/s along z at tick 33, while it's out
+    Entity crate;   // At rest on the floor: off from tick 41 to 45
+    Entity held;    // No gravity, going 2 m/s along z, with BodySettings: off from tick 13 to 27
+    Entity sleeper; // No gravity, going 1 m/s along x, with BodySettings: enabled false from tick 50 to 59, and off from
+                    // tick 53 to 56, inside that
+    Entity lift;    // Kinematic, sent 10 cm up a tick by its Target: off from tick 16 to 24
+    Entity seen;    // What a ray down onto the crate meets after the step
+    int touched;    // Touches of the crate's that started, and that ended
+    int parted;
+    int tick;
+}
+
+component Ball { }
+component Crate { }
+component Held { }
+component Sleeper { }
+component Lift { }
+
+event(EarlySpawned) Setup(with Main, mut Offs offs)
+{
+    offs.floor = Spawn(Body { type = BodyType.Static, position = float3(0, -0.5, 0) }, Box { size = float3(40, 1, 10) });
+    offs.ball = Spawn(Body { position = float3(-10, 5, 0), gravityScale = 0, velocity = float3(3, 0, 0) }, Sphere { radius = 0.25 }, Ball);
+    offs.crate = Spawn(Body { position = float3(5, 0.5, 0) }, Box, Crate);
+    offs.held = Spawn(Body { position = float3(-5, 5, 3), gravityScale = 0, velocity = float3(0, 0, 2) }, Box { size = float3(0.5, 0.5, 0.5) },
+        BodySettings { lockRotationX = true }, Held);
+    offs.sleeper = Spawn(Body { position = float3(-5, 8, -3), gravityScale = 0, velocity = float3(1, 0, 0) }, Sphere { radius = 0.25 },
+        BodySettings, Sleeper);
+    offs.lift = Spawn(Body { type = BodyType.Kinematic, position = float3(10, 1, -3) }, Box, Target, Lift);
+}
+
+[Before(PhysicsStages.Step)]
+system Count(mut Offs offs)
+{
+    offs.tick += 1;
+}
+
+[Before(PhysicsStages.Step)]
+system TurnBall(Offs offs, mut Body body, with Ball)
+{
+    if (offs.tick == 10 || offs.tick == 30) this.Add(Off);
+    if (offs.tick == 20 || offs.tick == 35) this.Remove(Off);
+    // Put and sped while it's out, as a pool does before it turns one on
+    if (offs.tick == 33)
+    {
+        body.position = float3(0, 5, 4);
+        body.velocity = float3(0, 0, 2);
+    }
+}
+
+[Before(PhysicsStages.Step)]
+system TurnCrate(Offs offs, with Crate)
+{
+    if (offs.tick == 40) this.Add(Off);
+    if (offs.tick == 45) this.Remove(Off);
+}
+
+[Before(PhysicsStages.Step)]
+system TurnHeld(Offs offs, with Held)
+{
+    if (offs.tick == 12) this.Add(Off);
+    if (offs.tick == 27) this.Remove(Off);
+}
+
+[Before(PhysicsStages.Step)]
+system TurnSleeper(Offs offs, mut BodySettings settings, with Sleeper)
+{
+    if (offs.tick == 50) settings.enabled = false;
+    if (offs.tick == 52) this.Add(Off);
+    if (offs.tick == 56) this.Remove(Off);
+    if (offs.tick == 60) settings.enabled = true;
+}
+
+[Before(PhysicsStages.Step)]
+system Raise(Offs offs, Body body, mut Target target, with Lift)
+{
+    if (offs.tick == 15) this.Add(Off);
+    if (offs.tick == 24) this.Remove(Off);
+    if (offs.tick >= 5)
+    {
+        target.position = body.position + float3(0, 0.1, 0);
+        target.moves = true;
+    }
+}
+
+event(Touched touched) CrateTouched(with Crate, mut Offs offs)
+{
+    offs.touched += 1;
+}
+
+event(Parted parted) CrateParted(with Crate, mut Offs offs)
+{
+    offs.parted += 1;
+}
+
+// After the step, as a game's systems are unless they say
+system Look(mut Offs offs, Physics physics)
+{
+    offs.seen = default;
+    if (physics.Raycast(float3(5, 5, 0), float3(5, -5, 0), out var hit)) offs.seen = hit.entity;
+}

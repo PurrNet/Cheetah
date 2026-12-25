@@ -1,0 +1,2 @@
+bad_system.gd:55:28 signal arguments first, then the node and its components
+bad_system.gd:59:1 before any node or component parameters

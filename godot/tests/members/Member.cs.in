@@ -1,0 +1,46 @@
+using Godot;
+using PurrNet.Cheetah;
+
+public struct Shouted : IEvent
+{
+    public int Steps;
+}
+
+public struct Rang : IEvent
+{
+    public int Made;
+}
+
+// Test-only: member.gd in C#. One of a crowd, with a few fields, as a unit of a game has.
+public partial class Member : SimulatedIdentity
+{
+    public int Number;
+    public bool Walking;
+    public bool Shouting;
+    public bool Beating;
+    public int Beats;
+    public int Steps;
+    public float Health = 100f;
+    [Local] public int Heard;
+    [Local] public int Felt;
+    [Local] public int Rung;
+
+    [Simulate]
+    void Step()
+    {
+        if (Shouting) this.Send(new Shouted { Steps = Steps });
+        if (Beating) Beats += 1;
+        if (!Walking) return;
+        Steps += 1;
+        Position += new Vector3(0f, 0f, 0.01f);
+    }
+
+    [On<Shouted>, Local]
+    void Hear(Shouted shouted) => Heard += 1;
+
+    [On<Rang>, Local]
+    void Hear(Rang rang) => Rung += rang.Made > 0 ? 1 : 0;
+
+    [OnChanged(nameof(Beats)), Local]
+    void Feel(int oldBeats, int newBeats) => Felt += newBeats - oldBeats;
+}

@@ -1,0 +1,7 @@
+held broke 0
+lamp let go of the level, which held it up, and turned it 0
+lamp broke 1
+lower let go of upper, which held it up, and turned it 0
+lower broke 1
+upper let go of lower, which held it down, and turned it 0
+upper broke 1

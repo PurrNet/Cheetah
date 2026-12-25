@@ -1,0 +1,10 @@
+// expect: query row 'f' is read-only in a parallel loop
+component Body { float x; local float shown; }
+scene Main { }
+view Look(query (Body body) bodies)
+{
+    parallel (var f in bodies)
+    {
+        f.body.shown = f.body.x;
+    }
+}

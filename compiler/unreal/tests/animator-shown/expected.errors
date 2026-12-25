@@ -1,0 +1,16 @@
+Shown.h:27:81: error: PUE0006: SetTrigger changes the match's animator, and Heard is this machine's: it does nothing here
+   27 | 	ON(Poked, Local) UFUNCTION() void Heard(const FPoked& Poke) { Other->Animator->SetTrigger(TEXT("Wave")); }
+      | 	                                                                               ^
+      = note: write it in a SIMULATE or ON method, or in a COMMAND method this sends with SendCommand
+Shown.h:30:13: error: PUE0006: SetFloat changes the match's animator, and Tick is this machine's: it does nothing here
+   30 | 		Animator->SetFloat(TEXT("Speed"), 1);
+      | 		          ^
+      = note: write it in a SIMULATE or ON method, or in a COMMAND method this sends with SendCommand
+Shown.h:31:9: error: PUE0006: AddImpulse changes the match's body, and Tick is this machine's: it does nothing here
+   31 | 		Body->AddImpulse(FVector(1, 0, 0));
+      | 		      ^
+      = note: write it in a SIMULATE or ON method, or in a COMMAND method this sends with SendCommand
+Shown.h:34:48: error: PUE0006: Play changes the match's animator, and BeginPlay is this machine's: it does nothing here
+   34 | 	virtual void BeginPlay() override { Animator->Play(TEXT("Idle")); }
+      | 	                                              ^
+      = note: write it in an ON(Spawned) method

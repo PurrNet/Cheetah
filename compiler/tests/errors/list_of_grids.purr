@@ -1,0 +1,4 @@
+// expect: a list can't hold grids
+// expect: keep grids in a component, a singleton or a scene
+scene Main { }
+component Layers { List<Grid2<int>> layers; }

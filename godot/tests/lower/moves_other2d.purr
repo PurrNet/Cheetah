@@ -1,0 +1,95 @@
+// Generated from the project's simulated GDScript by Purr's Godot addon. Do not edit: edit the scripts.
+settings { title = "Test"; tickRate = 60; maxPlayers = 16; }
+scene Main { }
+component GodotSource { int node; } // Which node of the main scene an entity stands for
+component GodotScene { int scene; } // Which scene an entity code instantiated stands for
+
+component Marionette
+{
+    Entity puppet;
+    float2 near = float2(0, 0);
+}
+
+[Tick]
+system Marionette__step(mut Marionette marionette, Box2D.Body body, Time time, mut World world)
+{
+    float delta = time.delta;
+    marionette.near = Godot.Rotated(float2(0, 0) - body.position, -body.angle) + (body.position + Godot.Rotated(marionette.near, body.angle));
+    if (world.Exists(marionette.puppet))
+    {
+        Godot.SetPositionOf2D(world, marionette.puppet, Godot.PositionOf2D(world, marionette.puppet) + float2(delta, 0));
+        Godot.SetAngleOf2D(world, marionette.puppet, Godot.AngleOf2D(world, marionette.puppet) + delta);
+        Godot.SetAngleOf2D(world, marionette.puppet, Godot.Angle(body.position - Godot.PositionOf2D(world, marionette.puppet)));
+        marionette.near = Godot.Rotated(body.position - Godot.PositionOf2D(world, marionette.puppet), -Godot.GlobalAngleOf2D(world, marionette.puppet)) + (Godot.PositionOf2D(world, marionette.puppet) + Godot.Rotated(float2(1, 0), Godot.GlobalAngleOf2D(world, marionette.puppet)));
+    }
+}
+
+// Box2D's world in Godot's 2D units: a meter is 100.0 pixels, told before each step (a machine that joins from a
+// snapshot never had the scene's fill)
+[Before(Box2D.PhysicsStages.Step)]
+system Godot_Pixels()
+{
+    Box2D.UseLengthUnits(100.0);
+}
+
+event(EarlySpawned) FillMain(with Main, mut Box2D.Physics physics)
+{
+    physics.gravity = float2(0.0, 980.0);
+    physics.contactSpeed = 300.0;
+    physics.bounceSpeed = 100.0;
+    physics.hitSpeed = 100.0;
+}
+
+// What this machine's code hears of Purr's own events (the runner's signals)
+[Embed] local event(PlayerJoined heard) PurrEmbed_PlayerJoined() { }
+[Embed] local event(verified PlayerJoined heard) PurrEmbed_PlayerJoined_Verified() { }
+[Embed] local event(PlayerLeft heard) PurrEmbed_PlayerLeft() { }
+[Embed] local event(verified PlayerLeft heard) PurrEmbed_PlayerLeft_Verified() { }
+[Embed] local event(verified Spawned heard) PurrEmbed_Spawned_Verified() { }
+[Embed] local event(verified Destroyed heard) PurrEmbed_Destroyed_Verified() { }
+[Embed] local event(verified Shown heard) PurrEmbed_Shown_Verified() { }
+[Embed] local event(verified Hidden heard) PurrEmbed_Hidden_Verified() { }
+
+// What the scripts call of Godot's nodes, on another entity
+namespace Godot
+{
+    float2 PositionOf2D(World world, Entity e)
+    {
+        Expected(e);
+        if (world.TryGet<Box2D.Body>(e, out var b)) return b.position;
+        if (world.Has<Transform>(e)) return world.LocalToWorld(e).c3.xy;
+        return default;
+    }
+    float AngleOf2D(World world, Entity e)
+    {
+        Expected(e);
+        if (world.TryGet<Box2D.Body>(e, out var b)) return b.angle;
+        if (world.TryGet<Transform>(e, out var t)) return Math.Atan2(2.0 * (t.localRotation.value.w * t.localRotation.value.z + t.localRotation.value.x * t.localRotation.value.y), 1.0 - 2.0 * (t.localRotation.value.y * t.localRotation.value.y + t.localRotation.value.z * t.localRotation.value.z));
+        return 0.0;
+    }
+    float GlobalAngleOf2D(World world, Entity e)
+    {
+        Expected(e);
+        if (world.TryGet<Box2D.Body>(e, out var b)) return b.angle;
+        if (world.Has<Transform>(e)) { var at = world.LocalToWorld(e); return Math.Atan2(at.c0.y, at.c0.x); }
+        return 0.0;
+    }
+    void SetPositionOf2D(mut World world, Entity e, float2 v)
+    {
+        if (world.Has<Box2D.Body>(e))
+        {
+            world.Edit<Box2D.Body>(e, b) { b.position = v; }
+            return;
+        }
+        world.Edit<Transform>(e, t) { t.position = float3(v.x, v.y, t.position.z); }
+    }
+    void SetAngleOf2D(mut World world, Entity e, float v)
+    {
+        if (world.Has<Box2D.Body>(e))
+        {
+            world.Edit<Box2D.Body>(e, b) { b.angle = v; }
+            return;
+        }
+        world.Edit<Transform>(e, t) { t.localRotation = quaternion.AxisAngle(float3(0.0, 0.0, 1.0), v); }
+    }
+}

@@ -1,0 +1,28 @@
+Alarm_OnTick (per entity): across threads
+Bank_Count (per entity): on one thread: it changes the singleton BankStatics
+Bank_Watch (per entity): across threads
+Camp_Warm (per entity): on one thread: it changes the singleton CampStatics
+Creep_Tick (per entity): across threads: what its entities change of BankStatics is changed after them, in their order
+Fallen_Tick (per entity): on one thread: it changes Fallen and reads other entities' through its World or a query
+Fan_OnTick (per entity): on one thread: it edits Keeper through its World, on any entity, and it reads through its World or a query a component it changes
+Game_ByHand (per entity): across threads
+Game_ByNothing (per entity): across threads
+Game_Fill (once)
+Game_Rounds (once)
+Herald_OnTick (per entity): on one thread: it changes text or lists and starts tasks, which run in the order they start
+Hub_Leave (per entity): across threads
+Keeper_OnTick (per entity): across threads
+Looks_Look (per entity): across threads
+Manager_Leave (per entity): across threads
+Node_Rank (per entity): on one thread: it changes Node and reads other entities' through its World or a query
+Scorer_Read (per entity): across threads
+Scorer_Score (per entity): on one thread: it edits Manager through its World, on any entity, and that is most of what its entities do
+Squad_Lead (per entity): on one thread: it changes the singleton SquadStatics
+Tower_Aim (per entity): across threads
+Tower_Alive (per entity): across threads
+Tower_Scan (per entity): across threads
+Tower_Strongest (per entity): across threads
+Tower_Tally (per entity): across threads
+ViaGuard_Read (per entity): across threads
+ViaInstance_Read (per entity): across threads
+Wisp_OnTick (per entity): on one thread: it changes the singleton WispStatics

@@ -1,0 +1,8 @@
+// expect: this is a method of Health, so its fields are already this entity's Health
+component Health
+{
+    int value;
+    void Hurt(mut World world) { world.Edit<Health>(this, mine) { mine.value -= 1; } }
+}
+scene Main { }
+system Tick(Health health, mut World world) { health.Hurt(world); }

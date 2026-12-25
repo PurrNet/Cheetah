@@ -1,0 +1,81 @@
+scene Main;
+scene Race;
+
+[SceneContainer] component Container { }
+component Source { }
+component EarlyScore { }
+component LateScore { }
+component Room { int level; }
+component Car { int level; }
+
+prefab LobbyContents
+{
+    Source;
+    entity First { Transform; EarlyScore; }
+    entity Second { Transform; LateScore; }
+    entity LobbyRoom { Transform; Room { level = 1 }; }
+}
+
+singleton Probe
+{
+    Entity container;
+    Entity early;
+    Entity late;
+    Entity earlyParent;
+    Entity lateParent;
+    Entity lobbyCar;
+    Entity raceCar;
+    int destroyed;
+    int made;
+    bool replace;
+}
+
+event(EarlySpawned) Lobby(with Main, mut Probe probe)
+{
+    probe.container = Spawn(LobbyContents, Container { });
+}
+
+event(EarlySpawned) KeepEarly(with EarlyScore, World world, mut Probe probe)
+{
+    probe.early = this;
+    probe.earlyParent = world.Parent(this);
+    Scene.Keep(this);
+}
+
+event(Spawned) KeepLate(with LateScore, World world, mut Probe probe)
+{
+    probe.late = this;
+    probe.lateParent = world.Parent(this);
+    Scene.Keep(this);
+}
+
+event(EarlySpawned) Track(with Race)
+{
+    Spawn(Room { level = 2 });
+}
+
+// A read-only spawner: its car joins its room's scene, and only the new scene's rooms hear a player join again
+[Each] event(PlayerJoined) Join(Room room)
+{
+    Spawn(Car { level = room.level });
+}
+
+event(Spawned) Made(Car car, mut Probe probe)
+{
+    probe.made += 1;
+    if (car.level == 1) probe.lobbyCar = this;
+    else probe.raceCar = this;
+}
+
+event(Destroyed) Gone(with Car, mut Probe probe)
+{
+    probe.destroyed += 1;
+}
+
+system Replace(mut Probe probe)
+{
+    if (!probe.replace) return;
+    probe.replace = false;
+    var race = Scene.Switch(Race);
+    Scene.JoinAgain(race);
+}

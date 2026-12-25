@@ -1,0 +1,2 @@
+// What a level would: one of each Actor the run starts with
+event(EarlySpawned) Rig(with Main) { Spawn(ASimulatedActor, ABase, ACounter, Transform { }); }

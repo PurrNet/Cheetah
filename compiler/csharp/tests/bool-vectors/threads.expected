@@ -1,0 +1,7 @@
+Game_Joined (per entity): across threads
+Game_Kept (per entity): across threads
+Game_Parts (per entity): across threads
+Game_Passed (per entity): across threads
+Game_Select (per entity): across threads
+Game_Whole (per entity): across threads
+Game_Worked (per entity): across threads

@@ -1,0 +1,7 @@
+// What Unity's bake declares for a scene (compiler/cli/unity_assets.c, unity_declarations): its objects are made as
+// the scene loads. Here the one object is the Tower of compiler/csharp/tests/identity-made-calls/objects.tprefab,
+// whose Launcher's fields are set there as the Inspector would set them, each prefab by its name.
+event(EarlySpawned) Fill(with Main)
+{
+    Spawn(Tower);
+}

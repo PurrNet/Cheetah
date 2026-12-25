@@ -1,0 +1,42 @@
+using Box2D;
+
+// A part's pair and a pair with none (ignore_parts_test.c), apart from ignore.purr, whose hashes are pinned: a body at
+// rest on the floor by a part's box alone, the part's pair with the floor ignored at tick 10, and a pair with none said
+// in the same tick, as the Unity glue's IgnoreCollision helper never says one (Unity's Physics2D.IgnoreCollision of a
+// collider and none).
+scene Main { }
+
+singleton Ignoring
+{
+    List<IgnoredPair> ignored;
+    List<IgnoredPair> applied;
+    Entity floor;   // From -10 to 10 along x, its top at y 0
+    Entity carrier; // At rest on the floor by its part's box alone
+    Entity piece;   // The carrier's part, a box a meter across
+    int tick;
+}
+
+event(EarlySpawned) Setup(with Main, mut Ignoring ignoring)
+{
+    ignoring.floor = Spawn(Body { type = BodyType.Static, position = float2(0, -0.5) }, Box { size = float2(20, 1) });
+    ignoring.carrier = Spawn(Body { position = float2(0, 0.5) });
+    ignoring.piece = Spawn(Box, Part { of = ignoring.carrier });
+}
+
+[Before(PhysicsStages.Step)]
+system Script(mut Ignoring ignoring)
+{
+    ignoring.tick += 1;
+    if (ignoring.tick == 10)
+    {
+        ignoring.ignored.Add(IgnoredPair { a = ignoring.piece, b = ignoring.floor });
+        ignoring.ignored.Add(IgnoredPair { a = ignoring.carrier });
+    }
+}
+
+// As the Unity glue's system is
+[Stage(PhysicsStages.Step, 19)]
+system Ignore(mut Ignoring ignoring, mut Physics physics, World world)
+{
+    IgnorePairs(physics, world, ignoring.ignored, ignoring.applied);
+}

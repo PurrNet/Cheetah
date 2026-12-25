@@ -1,0 +1,7 @@
+// expect: Prefab<...> takes a component, and Stats is a struct
+// expect: for any prefab, use 'Prefab'
+struct Stats { int rank; }
+component Enemy { Stats stats; }
+scene Main { }
+prefab Wolf { Enemy; }
+component Den { Prefab<Stats> what; }

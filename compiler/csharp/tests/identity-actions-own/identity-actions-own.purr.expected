@@ -1,0 +1,70 @@
+settings
+{
+    title = "Own input";
+    tickRate = 60;
+    maxPlayers = 4;
+}
+
+input DiverInput
+{
+    float2 aim;
+    // The Input System's actions the code reads (UnityActions)
+    [DontExtrapolate] bool action0;
+    bool action1;
+
+    Sample(Devices devices, UnityActions purrActions)
+    {
+        action0 = purrActions.action0 > 0;
+        action1 = purrActions.action1;
+        aim = devices.mouse.delta;
+    }
+}
+
+component Diver
+{
+    bool divePerformed;
+    float2 aimed;
+    int dives;
+    int heard;
+}
+
+[Tick]
+system Diver_InputCallbacks(mut Diver diver, DiverInput playerInput, with Owner)
+{
+    if (diver.divePerformed && playerInput.action0) Diver_DivePerformed(diver);
+}
+
+event(Spawned) Diver_Listen(mut Diver diver)
+{
+    diver.divePerformed = true;
+}
+
+[Tick]
+system Diver_Swim(mut Diver diver, DiverInput input, with Owner)
+{
+    diver.aimed += input.aim;
+    if (input.action1.down) diver.dives++;
+}
+
+scene Main { }
+
+event(PlayerJoined joined) Game_AddPlayer()
+{
+    Spawn(Diver, Owner { player = joined.player });
+}
+
+void Diver_DivePerformed(mut Diver diver)
+{
+    diver.heard++;
+}
+
+// The Input System's actions the simulation's code reads, evaluated on the player's machine each frame (Unity's side:
+// what the generator writes, ActionSampling) and sent as the player's input. A [Gather] field keeps what happens between
+// two ticks for the next one.
+local singleton UnityActions
+{
+    // dive.performed (Diver.cs line 24)
+    [Gather] int action0;
+    // dive.WasPressedThisFrame() (Diver.cs line 30)
+    [Gather] bool action1;
+}

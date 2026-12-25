@@ -1,0 +1,6 @@
+// expect: compare their fields, like 'a.cell == b.cell', or declare 'bool operator ==(Range a, Range b)' in Range
+struct Range { float lo; float hi; }
+singleton Limits { Range a; Range b; bool same; }
+scene Main { }
+
+event(EarlySpawned) Setup(with Main, mut Limits limits) { limits.same = limits.a == limits.b; }

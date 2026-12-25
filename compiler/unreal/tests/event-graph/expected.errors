@@ -1,0 +1,64 @@
+Gate.h:57:2: error: PUE0006: Tick is this machine's, and the Actor's place (SetActorTransform) is the match's, which writes over this
+   57 | 	SetActorTransform(FTransform());
+      | 	^
+      = note: write it in a SIMULATE or ON method, or in a COMMAND method this sends with SendCommand
+Gate.h:58:2: error: PUE0006: Ask is a COMMAND, which the match runs: called from Tick it does nothing that lasts
+   58 | 	Ask(FPlayerID());
+      | 	^
+      = note: send it: SendCommand<&AGate::Ask>(...)
+Gate.h:79:3: error: PUE0006: PurrEventGraph is this machine's, and Uses is the match's, which writes over this
+   79 | 		Uses = 0;
+      | 		^
+      = note: write it in a SIMULATE or ON method, or in a COMMAND method this sends with SendCommand
+Gate.h:80:30: error: PUE0006: PurrEventGraph is this machine's, and Hp is the match's, which writes over this
+   80 | 		AGate* It1 = nullptr; It1->Hp = 0;
+      | 		                           ^
+      = note: write it in a SIMULATE or ON method, or in a COMMAND method this sends with SendCommand
+Gate.h:81:8: error: PUE0006: PurrEventGraph is this machine's, and Keys is the match's, which writes over this
+   81 | 		It1->Keys = 0;
+      | 		     ^
+      = note: write it in a SIMULATE or ON method, or in a COMMAND method this sends with SendCommand
+Gate.h:84:3: error: PUE0006: PurrEventGraph is this machine's, and what Heal changes is the match's, which writes over this
+   84 | 		Heal();
+      | 		^
+      = note: write it in a SIMULATE or ON method, or in a COMMAND method this sends with SendCommand
+Gate.h:85:3: error: PUE0006: PurrEventGraph is this machine's, and what Close changes is the match's, which writes over this
+   85 | 		Close();
+      | 		^
+      = note: write it in a SIMULATE or ON method, or in a COMMAND method this sends with SendCommand
+Gate.h:86:3: error: PUE0006: Timer_Close names a timer of the match's, and PurrEventGraph is this machine's, whose own timers it isn't among
+   86 | 		Timer_Close.IsValid();
+      | 		^
+      = note: to show how long is left, keep it where the match sets it: UPROPERTY() float Timer_CloseLeft = 0, and Timer_CloseLeft = GetWorldTimerManager().GetTimerRemaining(Timer_Close) in a SIMULATE method. For a timer of this machine's own, write an FTimerHandle of its own
+Gate.h:87:41: error: PUE0006: Timer_Close names a timer of the match's, and PurrEventGraph is this machine's, whose own timers it isn't among
+   87 | 		BP_Gate_1234abcd* It2 = nullptr; It2->Timer_Close.IsValid();
+      | 		                                      ^
+      = note: to show how long is left, keep it where the match sets it: UPROPERTY() float Timer_CloseLeft = 0, and Timer_CloseLeft = GetWorldTimerManager().GetTimerRemaining(Timer_Close) in a SIMULATE method. For a timer of this machine's own, write an FTimerHandle of its own
+Gate.h:88:9: error: PUE0006: AddForce changes the match's body, and PurrEventGraph is this machine's: it does nothing here
+   88 | 		Body->AddForce();
+      | 		      ^
+      = note: write it in a SIMULATE or ON method, or in a COMMAND method this sends with SendCommand
+Gate.h:89:36: error: PUE0006: SetMass changes the match's body, and PurrEventGraph is this machine's: it does nothing here
+   89 | 		AGate* It3 = nullptr; It3->Body->SetMass();
+      | 		                                 ^
+      = note: write it in a SIMULATE or ON method, or in a COMMAND method this sends with SendCommand
+Gate.h:90:3: error: PUE0006: PurrEventGraph is this machine's, and the Actor's place (SetActorLocation) is the match's, which writes over this
+   90 | 		SetActorLocation();
+      | 		^
+      = note: write it in a SIMULATE or ON method, or in a COMMAND method this sends with SendCommand
+Gate.h:91:3: error: PUE0006: PurrEventGraph is this machine's, and the Actor's place (TeleportTo) is the match's, which writes over this
+   91 | 		TeleportTo();
+      | 		^
+      = note: write it in a SIMULATE or ON method, or in a COMMAND method this sends with SendCommand
+Gate.h:92:30: error: PUE0006: when an Actor of the match's ends is the match's to say, and PurrEventGraph is this machine's
+   92 | 		AGate* It4 = nullptr; It4->Destroy();
+      | 		                           ^
+      = note: write Destroy() in a SIMULATE or ON method, or in a COMMAND method this sends with SendCommand
+Gate.h:93:3: error: PUE0006: when an Actor of the match's ends is the match's to say, and PurrEventGraph is this machine's
+   93 | 		SetLifeSpan(0);
+      | 		^
+      = note: write SetLifeSpan(2) in a SIMULATE or ON method, or in a COMMAND method this sends with SendCommand
+Gate.h:94:3: error: PUE0006: the match counts how long an Actor lasts, and PurrEventGraph is this machine's: GetLifeSpan is 0 here
+   94 | 		GetLifeSpan();
+      | 		^
+      = note: to show it, keep it where the match counts it: UPROPERTY() float LifeLeft = 0, and LifeLeft = GetLifeSpan() in a SIMULATE method

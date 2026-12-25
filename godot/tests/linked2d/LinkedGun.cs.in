@@ -1,0 +1,19 @@
+using Godot;
+using PurrNet.Cheetah;
+
+public partial class LinkedGun : SimulatedIdentity2D
+{
+    [Export] public int Rounds = 1;
+    [Export] public LinkedCar Holder;
+    public int Shots;
+    public Vector2 Away;
+
+    [Simulate]
+    void Step()
+    {
+        if (Holder == null)
+            return;
+        Shots = Holder.Loaded;
+        Away = GlobalPosition - Holder.GlobalPosition;
+    }
+}

@@ -1,0 +1,16 @@
+// expect: no entity has both 'Enemy' and 'Health', so this is never there
+// expect: spawn them together, 'Spawn(Enemy { ... }, Health { ... })', or use a plain 'Entity' instead of Entity<Enemy>
+component Enemy { int rank; }
+component Health { int value; }
+scene Main { }
+component Squad { Entity<Enemy> leader; int seen; }
+event(EarlySpawned) Setup(with Main)
+{
+    Spawn(Enemy { rank = 1 });
+    Spawn(Health { value = 2 });
+    Spawn(Squad { });
+}
+system Pick(mut Squad squad, World world)
+{
+    squad.seen = world.Get<Health>(squad.leader).value;
+}

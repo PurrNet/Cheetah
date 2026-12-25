@@ -1,0 +1,2 @@
+// What a level would: one warden
+event(EarlySpawned) Rig(with Main) { Spawn(ASimulatedActor, AWarden, Transform { }); }

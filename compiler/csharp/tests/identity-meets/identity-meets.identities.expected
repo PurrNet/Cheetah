@@ -1,0 +1,63 @@
+{ "version": 1, "assembly": "Game",
+  "identities": [
+    { "name": "Stall", "class": "Stall", "file": "Stall.cs", "line": 20, "transform": false,
+      "fields": [
+        { "name": "orders", "key": "orders", "kind": "state", "serialized": true, "shape": 0, "default": "Queue<Order> { }" },
+        { "name": "done", "key": "done", "kind": "state", "serialized": true, "shape": 4, "default": "[]" },
+        { "name": "last", "key": "last", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "age", "key": "age", "kind": "state", "serialized": true, "shape": 2 },
+        { "name": "paid", "key": "paid", "kind": "state", "serialized": true, "shape": 2 },
+        { "name": "waiting", "key": "waiting", "kind": "state", "serialized": true, "shape": 2 },
+        { "name": "big", "key": "big", "kind": "state", "serialized": true, "shape": 2 },
+        { "name": "lastTime", "key": "lastTime", "kind": "state", "serialized": true, "shape": 3 }
+      ],
+      "requires": [],
+      "methods": [{ "purr": "Stall_OnTick", "method": "OnTick", "kind": "simulate", "line": 34 }],
+      "commands": [],
+      "statics": { "singleton": "StallStatics", "fields": [{ "name": "Only", "key": "Only", "kind": "state", "shape": 5, "plain": true }] } },
+    { "name": "Walker", "class": "Walker", "file": "Walker.cs", "line": 7, "transform": false,
+      "fields": [
+        { "name": "hp", "key": "hp", "kind": "state", "serialized": true, "shape": 2 },
+        { "name": "age", "key": "age", "kind": "state", "serialized": true, "shape": 2 },
+        { "name": "enemyTicks", "key": "enemyTicks", "kind": "state", "serialized": true, "shape": 2 },
+        { "name": "served", "key": "served", "kind": "state", "serialized": true, "shape": 2 }
+      ],
+      "requires": [],
+      "methods": [{ "purr": "Walker_OnEarlySpawned", "method": "OnEarlySpawned", "kind": "on", "line": 19 }, { "purr": "Walker_OnTick", "method": "OnTick", "kind": "simulate", "line": 29 }],
+      "commands": [] },
+    { "name": "Watch", "class": "Watch", "file": "Watch.cs", "line": 7, "transform": false,
+      "fields": [
+        { "name": "age", "key": "age", "kind": "state", "serialized": true, "shape": 2 },
+        { "name": "strong", "key": "strong", "kind": "state", "serialized": true, "shape": 2 },
+        { "name": "walkers", "key": "walkers", "kind": "state", "serialized": true, "shape": 2 },
+        { "name": "tagged", "key": "tagged", "kind": "state", "serialized": true, "shape": 2 },
+        { "name": "registered", "key": "registered", "kind": "state", "serialized": true, "shape": 2 },
+        { "name": "firstHp", "key": "firstHp", "kind": "state", "serialized": true, "shape": 2 },
+        { "name": "swept", "key": "swept", "kind": "state", "serialized": true, "shape": 2 },
+        { "name": "sweptGone", "key": "sweptGone", "kind": "state", "serialized": true, "shape": 2 },
+        { "name": "sweptAt", "key": "sweptAt", "kind": "state", "serialized": true, "shape": 2 },
+        { "name": "heard", "key": "heard", "kind": "state", "serialized": true, "shape": 2 },
+        { "name": "heardGone", "key": "heardGone", "kind": "state", "serialized": true, "shape": 2 },
+        { "name": "heardAt", "key": "heardAt", "kind": "state", "serialized": true, "shape": 2 },
+        { "name": "first", "key": "first", "kind": "state", "serialized": true, "shape": 6 }
+      ],
+      "requires": [],
+      "methods": [{ "purr": "Watch_OnSpawned", "method": "OnSpawned", "kind": "on", "line": 14 }, { "purr": "Watch_OnTick", "method": "OnTick", "kind": "simulate", "line": 21 }],
+      "commands": [] }
+  ],
+  "shapes": [
+    { "form": "literal", "type": "Queue<Order>", "cs": "System.Collections.Generic.Queue<Order>" },
+    { "form": "struct", "type": "Order", "fields": [{ "name": "cost", "key": "cost", "shape": 2 }, { "name": "time", "key": "time", "shape": 3 }] },
+    { "form": "number", "type": "int" },
+    { "form": "number", "type": "float" },
+    { "form": "list", "type": "List<Order>", "element": 1 },
+    { "form": "entity", "type": "Entity", "of": "Stall" },
+    { "form": "entity", "type": "Entity", "of": "Walker" }
+  ],
+  "enums": [],
+  "tags": [
+    { "tag": "Enemy", "component": "UnityEngine.Tags.Enemy", "name": "Enemy", "set": true }
+  ],
+  "classes": [
+    { "name": "Support", "class": "Support", "file": "Support.cs", "line": 13, "methods": [{ "purr": "Support_Setup", "method": "Setup", "kind": "on", "line": 16 }], "commands": [] }
+  ] }

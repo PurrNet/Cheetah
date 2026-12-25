@@ -1,0 +1,7 @@
+// expect: Embed takes no arguments on a worker: '[Embed] local worker'
+scene Main { }
+[Embed(1)]
+local worker int Twice(int value)
+{
+    return value * 2;
+}

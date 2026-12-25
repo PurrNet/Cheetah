@@ -1,0 +1,52 @@
+// Written by @purrnet/vite from the game's simulated TypeScript. Don't edit it: it's written again
+// each time the TypeScript changes, and purr's errors in it are said at the TypeScript's lines.
+using Box2D;
+settings
+{
+    title = "body2d-pose";
+}
+
+scene Main { }
+
+component CrateState
+{
+    float3 at;
+    float height;
+}
+
+component Magnet
+{
+    float3 nearest;
+}
+
+component Crate { }
+
+event(Touched e) CrateState_touched(mut CrateState purrSelf, Body purrBody)
+{
+    if (e.sensor)
+    {
+        return;
+    }
+    purrSelf.at = float3(purrBody.position.x, purrBody.position.y, 0.0);
+}
+
+[Tick]
+system CrateState_rise(mut CrateState purrSelf, Body body)
+{
+    purrSelf.height = float3(body.position.x, body.position.y, 0.0).y - body.velocity.y;
+}
+
+event(EarlySpawned) CrateState_start(with Main)
+{
+    Spawn(Crate, CrateState, Body { position = float2(0.0, 3.0) }, Box { size = float2(1.0, 1.0) });
+    Spawn(Magnet, Transform);
+}
+
+[Tick]
+system Magnet_seek(mut Magnet purrSelf, query (with CrateState) purrAllCrateState, World purrWorld)
+{
+    foreach (var purrRow1 in purrAllCrateState)
+    {
+        purrSelf.nearest = float3(purrWorld.Get<Body>(purrRow1.entity).position.x, purrWorld.Get<Body>(purrRow1.entity).position.y, 0.0);
+    }
+}

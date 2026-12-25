@@ -1,0 +1,110 @@
+// Generated from the project's simulated GDScript by Purr's Godot addon. Do not edit: edit the scripts.
+settings { title = "Test"; tickRate = 60; maxPlayers = 16; }
+scene Main { }
+component GodotSource { int node; } // Which node of the main scene an entity stands for
+component GodotScene { int scene; } // Which scene an entity code instantiated stands for
+
+component Rocket
+{
+    float thrust = 400.0;
+    float ground = 0.0;
+    Entity seen;
+    int touching = 0;
+    int near = 0;
+    float drop = 0.0;
+}
+
+[Tick]
+system Rocket__step(mut Rocket rocket, mut Box2D.Body body, Time time, Box2D.Physics physics, mut Godot.Layers layers, mut Box2D.CollisionFilter filter)
+{
+    float delta = time.delta;
+    if (body.position.y > 500.0)
+    {
+        body.impulse += float2(0, -1) * rocket.thrust * delta;
+    }
+    body.impulse += (float2(10.0, 0.0)); body.turn += (float2(0.0, -8.0)).x * (float2(10.0, 0.0)).y - (float2(0.0, -8.0)).y * (float2(10.0, 0.0)).x;
+    body.impulse += (float2(0.0, -rocket.thrust)) * time.dt;
+    body.impulse += ((float2(5.0, 0.0)) * time.dt); body.turn += (float2(0.0, 4.0)).x * ((float2(5.0, 0.0)) * time.dt).y - (float2(0.0, 4.0)).y * ((float2(5.0, 0.0)) * time.dt).x;
+    body.turn += 2.0;
+    body.turn += (-1.0) * time.dt;
+    if (Math.Length(body.velocity) > 900.0)
+    {
+        body.velocity = Math.Normalize(body.velocity) * 900.0;
+    }
+    body.spin *= 0.5;
+    body.angle += 0.01;
+    body.position.x = Math.Clamp(body.position.x, 0.0, 1000.0);
+    if (rocket.touching > 3)
+    {
+        layers.mask = layers.mask & ~0x2;
+        Godot.SetFilter(filter, layers.layer, layers.mask, false);
+    }
+    bool down_found = physics.Raycast(body.position, body.position + float2(0, 1) * 200.0, out var down, Box2D.QueryFilter { category = -1, mask = 0x5 });
+    if (down_found)
+    {
+        rocket.ground = down.point.y;
+        rocket.seen = down.entity;
+    }
+    float2 query_from = body.position;
+    float2 query_to = body.position + float2(64.0, 0.0);
+    bool ahead_found = physics.Raycast(query_from, query_to, out var ahead, body, true, Box2D.QueryFilter { category = -1, mask = 0xffffffffL });
+    if (ahead_found && ahead.normal.x < -0.5)
+    {
+        rocket.seen = ahead.entity;
+    }
+    mut float ball_radius = 10.0;
+    ball_radius = 48.0;
+    physics.Overlap(Box2D.Circle { radius = ball_radius }, body.position, body.angle, out mut var crowd, false, Box2D.QueryFilter { category = -1, mask = 0xffffffffL });
+    crowd.Remove(this);
+    foreach (var other in crowd)
+    {
+        rocket.near += 1;
+    }
+    bool moved_hit = physics.Cast(Box2D.Box { size = float2(20.0, 20.0) }, body.position, 0.0, body.position + float2(0, 1) * 100.0, out var moved_cast, body, false, Box2D.QueryFilter { category = -1, mask = 0xffffffffL });
+    float moved_fraction = moved_hit ? moved_cast.fraction : 1.0;
+    rocket.drop = moved_fraction * 100.0;
+    float pill_radius = 10.0;
+    mut float pill_height = 30.0;
+    pill_height = 40.0;
+    physics.Overlap(Box2D.Capsule { a = float2(0.0, -Math.Max(pill_height * 0.5 - pill_radius, 0.0)), b = float2(0.0, Math.Max(pill_height * 0.5 - pill_radius, 0.0)), radius = pill_radius }, body.position, body.angle, out mut var stack, false, Box2D.QueryFilter { category = -1, mask = 0x2 });
+    if ((stack.count > 0))
+    {
+        rocket.near += 1;
+    }
+}
+
+event(Box2D.Touched t) Rocket__entered(mut Rocket rocket)
+{
+    rocket.touching += 1;
+}
+
+event(Box2D.Parted t) Rocket__exited(mut Rocket rocket)
+{
+    rocket.touching -= 1;
+}
+
+// Box2D's world in Godot's 2D units: a meter is 100.0 pixels, told before each step (a machine that joins from a
+// snapshot never had the scene's fill)
+[Before(Box2D.PhysicsStages.Step)]
+system Godot_Pixels()
+{
+    Box2D.UseLengthUnits(100.0);
+}
+
+event(EarlySpawned) FillMain(with Main, mut Box2D.Physics physics)
+{
+    physics.gravity = float2(0.0, 980.0);
+    physics.contactSpeed = 300.0;
+    physics.bounceSpeed = 100.0;
+    physics.hitSpeed = 100.0;
+}
+
+// What this machine's code hears of Purr's own events (the runner's signals)
+[Embed] local event(PlayerJoined heard) PurrEmbed_PlayerJoined() { }
+[Embed] local event(verified PlayerJoined heard) PurrEmbed_PlayerJoined_Verified() { }
+[Embed] local event(PlayerLeft heard) PurrEmbed_PlayerLeft() { }
+[Embed] local event(verified PlayerLeft heard) PurrEmbed_PlayerLeft_Verified() { }
+[Embed] local event(verified Spawned heard) PurrEmbed_Spawned_Verified() { }
+[Embed] local event(verified Destroyed heard) PurrEmbed_Destroyed_Verified() { }
+[Embed] local event(verified Shown heard) PurrEmbed_Shown_Verified() { }
+[Embed] local event(verified Hidden heard) PurrEmbed_Hidden_Verified() { }

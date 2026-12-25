@@ -1,0 +1,26 @@
+{
+    "name": "Physics.Tests",
+    "rootNamespace": "Yard.Tests",
+    "references": [
+        "PurrNet.Runtime",
+        "UnityEngine.TestRunner",
+        "UnityEditor.TestRunner",
+        "Physics.Game",
+        "PurrNet.Cheetah.Api",
+        "PurrNet.Cheetah.Runtime",
+        "Unity.Mathematics"
+    ],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": true,
+    "overrideReferences": true,
+    "precompiledReferences": [
+        "nunit.framework.dll"
+    ],
+    "autoReferenced": false,
+    "defineConstraints": [
+        "UNITY_INCLUDE_TESTS"
+    ],
+    "versionDefines": [],
+    "noEngineReferences": false
+}

@@ -1,0 +1,7 @@
+// expect: maxPlayers must be 1 to 65536, not 65537
+settings
+{
+    maxPlayers = 65537;
+}
+
+scene Main { }

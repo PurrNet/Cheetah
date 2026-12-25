@@ -1,0 +1,38 @@
+// What the editor writes of these (PurrBuild.cpp, PurrBodies.cpp): each constraint of an Actor's is an entity under it, whose
+// static body of its own is the world, for an end that is none. A door, a lift and a head whose class has them hold
+// themselves, each spawned by code; a crane whose constraints hold nothing until its code says; and the crate it picks up
+prefab Class_AHatch
+{
+    ASimulatedActor; ACargo; AHatch { Hinge = PurrConstraint0 };
+    Box3D.Body; Box3D.Target; Box3D.Box { size = float3(100, 10, 200), density = 0.001 }; Transform;
+    entity PurrConstraint0 { Box3D.Body { type = Box3D.BodyType.Static }; UPhysicsConstraintComponent { Which = 1, Slerps = true, Offset = float3(-50, 0, 0), Turns = int3(2, 2, 0), Collides = false, First = this.root, Holds = true }; }
+}
+prefab Class_AElevator
+{
+    ASimulatedActor; ACargo; AElevator { Rail = PurrConstraint0 };
+    Box3D.Body; Box3D.Target; Box3D.Box { size = float3(100, 100, 20), density = 0.001 }; Transform;
+    entity PurrConstraint0 { Box3D.Body { type = Box3D.BodyType.Static }; UPhysicsConstraintComponent { Which = 1, Slerps = true, Turns = int3(2, 2, 2), First = this.root, Holds = true }; }
+}
+prefab Class_AGazer
+{
+    ASimulatedActor; ACargo; AGazer { Neck = PurrConstraint0 };
+    Box3D.Body; Box3D.Target; Box3D.Box { size = float3(30, 30, 30), density = 0.001 }; Transform;
+    entity PurrConstraint0 { Box3D.Body { type = Box3D.BodyType.Static }; UPhysicsConstraintComponent { Which = 1, Slerps = true, First = this.root, Holds = true }; }
+}
+prefab PurrWheels0
+{
+    AWinch { Holds = [PurrConstraint0, PurrConstraint1] };
+    entity PurrConstraint0 { Box3D.Body { type = Box3D.BodyType.Static }; UPhysicsConstraintComponent { Which = 1, Slerps = true, Offset = float3(0, 0, -25) }; }
+    entity PurrConstraint1 { Box3D.Body { type = Box3D.BodyType.Static }; UPhysicsConstraintComponent { Which = 2, Slerps = true }; }
+}
+
+event(EarlySpawned) Rig(with Main)
+{
+    Spawn(Box3D.Body { type = Box3D.BodyType.Static, position = float3(0, 0, -50) }, Box3D.Box { size = float3(20000, 20000, 100), density = 0.001 });
+    Spawn(ASimulatedActor, AJoiner, Transform { localPosition = float3(0, 1000, 110) }); // It spawns the door
+    Spawn(Class_AElevator, Transform { localPosition = float3(0, 2000, 500) });
+    Spawn(Class_AGazer, Transform { localPosition = float3(0, 3000, 500) });
+    Entity crate = Spawn(ASimulatedActor, ACargo, Box3D.Body, Box3D.Target, Box3D.Box { size = float3(100, 100, 100), density = 0.001 }, Transform { localPosition = float3(0, 0, 50) });
+    Spawn(PurrWheels0, ASimulatedActor, AWinch { Crate = crate }, Box3D.Body { type = Box3D.BodyType.Kinematic }, Box3D.Target, Box3D.Box { size = float3(50, 50, 50), density = 0.001 },
+        Transform { localPosition = float3(0, 0, 150) });
+}

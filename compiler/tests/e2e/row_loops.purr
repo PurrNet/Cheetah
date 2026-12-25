@@ -1,0 +1,427 @@
+// Plain foreach loops over a query's rows, in systems that run once a tick
+// (row_loops_test.c). A loop whose steps change nothing but their own
+// variables can go through its rows on threads: what it sends, to the world
+// and to the rows' entities, comes in the order one thread sends it: steps
+// that send none to three events, that read other entities through the World,
+// that make lists and text of their own, that read rows as the tick started,
+// two loops in one system, a loop in a loop, and one run three times. Beside
+// those, the loops that stay in order whatever the threads: one that rolls,
+// one that keeps a total outside, one that spawns and destroys, one that ends
+// early, one that reads the row of the loop around it, and a match handler's.
+// Rows come and go while the match runs, so their order isn't the one they
+// were made in, and from tick 4 Warm's rows put the tick itself on the threads.
+
+component Body
+{
+    int id;
+    float x;
+    float y;
+    int team;
+    float heat; // Warm's alone: it writes this while the loops read the fields beside it
+    Entity friend;
+}
+
+component Fighter { }
+component Benched { }
+component Armored { } // Its fighters are an archetype of their own
+component Captain { }
+component Hot { }     // Warm's rows: every body from tick 4 on
+
+singleton Settings
+{
+    int skip;
+}
+
+singleton Log
+{
+    List<int> heard;   // Shout's ids, as its events came
+    List<int> struck;  // ...and the entities' ids, as their Hit came
+    List<float> sums;  // What each event carried, from a costly step
+    List<int> many;    // Burst's: none to three a row
+    List<int> friends; // Reach's: what its rows read through the World
+    List<int> pairs;   // Twice's two loops: all of the first's, then the second's
+    List<int> nested;  // Each's loops inside a loop
+    List<int> rolled;  // Dice's, which rolls
+    List<int> early;   // Early's, which ends before its rows do
+    List<int> swept;   // The handler's
+    List<int> wide;    // Flood's: events that fill pages of the queue
+    List<int> pinged;  // Ping's: a cheap step, and no rows at all before tick 5
+    List<int> crafted; // Craft's: steps that make lists and text of their own
+    List<int> rounds;  // Rounds': one loop, three times a tick
+    List<int> old;     // Past's: rows as the tick started
+}
+
+singleton Totals
+{
+    int count;
+    float mass; // A float sum: the order it's added in is its value
+    int born;
+}
+
+event Heard { int id; float sum; }
+event Hit { int from; }
+event Many { int key; float sum; }
+event Friend { int id; int other; }
+event Pair { int key; }
+event Nested { int key; }
+event Rolled { int value; }
+event Left { int id; }
+event Swept { int id; }
+event Sweep { }
+event Wide { int key; float3 a; float3 b; float3 c; float3 d; float3 e; float3 f; float3 g; float3 h; }
+event Pinged { int id; }
+event Crafted { int key; float sum; }
+event Round { int key; }
+event Old { int key; float heat; }
+
+scene Main { }
+
+event(EarlySpawned) Setup(with Main, mut Settings settings)
+{
+    settings.skip = 7;
+    mut Entity last = default;
+    for (var i = 0; i < 6000; i++)
+    {
+        var e = Spawn(Body { id = i, x = float(i) * 0.5, y = float(i % 13), team = i % 3, friend = last });
+        if (i % 3 != 2) e.Add(Fighter);
+        if (i % 5 == 0) e.Add(Benched);
+        if (i % 4 == 1) e.Add(Armored);
+        if (i % 2500 == 7) e.Add(Captain);
+        last = e;
+    }
+}
+
+// Work enough that a run of rows is worth a thread
+float Heavy(float x)
+{
+    mut var y = x * 0.001;
+    for (var i = 0; i < 40; i++) y = Math.Sin(y * 1.3 + 0.7) + Math.Cos(y * 0.9);
+    return y;
+}
+
+void Halve(mut float value) { value *= 0.5; }
+bool Near(float x, out float how) { how = Math.Abs(x); return how < 4; }
+
+// A per-entity system on a field no loop below reads: it runs beside them
+system Warm(mut Body body, Time time, with Hot)
+{
+    mut var y = body.heat + float(body.id + time.tick) * 0.001;
+    for (var i = 0; i < 200; i++) y = Math.Sin(y * 1.3 + 0.7) + Math.Cos(y * 0.9);
+    body.heat = y;
+}
+
+// Rows across archetypes, some left out by the query's filters and some by
+// the steps' own guard; an event to the world and one to the row's entity
+system Shout(query (Body body, with Fighter, without Benched) fighters, Settings settings, Time time)
+{
+    var limit = 5900.0;
+    foreach (var f in fighters)
+    {
+        if ((f.body.id + time.tick) % settings.skip == 3 || f.body.x * 2 > limit) continue;
+        Send(Heard { id = f.body.id, sum = Heavy(f.body.x + float(time.tick)) });
+        f.entity.Send(Hit { from = int(time.tick) });
+    }
+}
+
+// None to three events a row, from a loop of the step's own that ends early
+// for some rows and skips a turn for others
+system Burst(query (Body body) bodies, Time time)
+{
+    foreach (var b in bodies)
+    {
+        mut var acc = b.body.y;
+        mut var left = b.body.id % 4;
+        for (var k = 0; k < 3; k++)
+        {
+            if (left == 0) break;
+            left--;
+            acc += Heavy(b.body.x + float(k));
+            if (b.body.team == 1 && k == 1) continue;
+            Send(Many { key = b.body.id * 4 + k, sum = acc });
+        }
+        mut var spins = 0;
+        while (spins < b.body.team) spins++;
+        if (spins == 2 && b.body.id % 97 == time.tick) b.entity.Send(Hit { from = 100 + spins });
+    }
+}
+
+// Its steps read other entities through the World
+system Reach(query (Body body, with Armored) armored, World world)
+{
+    foreach (var a in armored)
+    {
+        if (!world.TryGet<Body>(a.body.friend, out var other)) continue;
+        if (world.Has<Benched>(a.body.friend)) continue;
+        var h = Heavy(other.x);
+        if (h > 1.9) continue;
+        Send(Friend { id = a.body.id, other = other.id });
+    }
+}
+
+// Two loops in one system: all of the first's events come before the second's
+system Twice(query (Body body, with Fighter) fighters, query (Body body, without Fighter) others, Settings settings)
+{
+    foreach (var f in fighters)
+    {
+        var h = Heavy(f.body.x);
+        if (h > 1.2 || f.body.id % settings.skip == 0) continue;
+        Send(Pair { key = f.body.id * 2 });
+    }
+    var odd = settings.skip - 6;
+    foreach (var o in others)
+    {
+        var h = Heavy(o.body.y + o.body.x);
+        if (h < -1.2) continue;
+        Send(Pair { key = o.body.id * 2 + odd });
+    }
+}
+
+// Loops inside a loop: one that reads the outer loop's row, and one that
+// reads what the outer step took from it
+system Each(query (Body body, with Captain) captains, query (Body body, with Fighter, without Benched) fighters)
+{
+    foreach (var c in captains)
+    {
+        foreach (var f in fighters)
+        {
+            if ((f.body.id + c.body.id) % 5 != 0) continue;
+            if (Heavy(f.body.x) > 1.9) continue;
+            Send(Nested { key = c.body.id * 10000 + f.body.id });
+        }
+        var captain = c.body.id;
+        foreach (var f in fighters)
+        {
+            if ((f.body.id + captain) % 7 != 0) continue;
+            if (Heavy(f.body.y) > 1.9) continue;
+            Send(Nested { key = -(captain * 10000 + f.body.id) });
+        }
+    }
+}
+
+// A roll in a step: the rolls come in the rows' order
+system Dice(query (Body body) bodies)
+{
+    foreach (var b in bodies)
+    {
+        if (Heavy(b.body.x) > 1.5) continue;
+        Send(Rolled { value = b.body.id * 1000 + Random.NextInt(1000) });
+    }
+}
+
+// Totals kept outside the loop
+system Tally(query (Body body) bodies, mut Totals totals)
+{
+    mut var count = 0;
+    mut var mass = 0.0;
+    foreach (var b in bodies)
+    {
+        var h = Heavy(b.body.x);
+        if (h > 1.5) continue;
+        count += 1;
+        mass += h * 0.37 + b.body.y;
+    }
+    totals.count += count;
+    totals.mass += mass;
+}
+
+// A loop that ends before its rows do
+system Early(query (Body body, with Fighter) fighters, Time time)
+{
+    foreach (var f in fighters)
+    {
+        if (f.body.id > 4000 + 100 * time.tick) break;
+        if (Heavy(f.body.x) > 1.2) continue;
+        Send(Left { id = f.body.id });
+    }
+}
+
+// Rows come and go: the loops' rows aren't in the order they were made in
+system Hatch(query (Body body, with Armored) armored, Time time, mut Totals totals)
+{
+    if (time.tick != 2 && time.tick != 5) return;
+    foreach (var a in armored)
+    {
+        if (a.body.id % 9 == 4) a.entity.Destroy();
+        else if (a.body.id % 9 == 1)
+        {
+            Spawn(Body { id = 6000 * int(time.tick) + a.body.id, x = a.body.x + 0.25, y = 1.0, team = 2, friend = a.entity }, Fighter);
+            totals.born += 1;
+        }
+    }
+}
+
+system Ignite(query (Body body, without Hot) cold, Time time)
+{
+    if (time.tick != 4) return;
+    foreach (var c in cold)
+    {
+        if (c.body.id >= 0) c.entity.Add(Hot);
+    }
+}
+
+// Events wide enough that a few rows' fill a page of the queue, up to three a row
+system Flood(query (Body body) bodies, Time time)
+{
+    foreach (var b in bodies)
+    {
+        var p = float3(b.body.x, b.body.y, float(b.body.team));
+        for (var k = 0; k < (b.body.id + time.tick) % 4; k++)
+        {
+            var q = p * float(k + 1);
+            Send(Wide { key = b.body.id * 4 + k, a = p, b = q, c = p + q, d = p - q, e = q * 0.5, f = p * 0.25, g = q + q, h = float3(float(k), b.body.x, 1.0) });
+        }
+    }
+}
+
+// A cheap step, over rows there are none of before Ignite
+system Ping(query (Body body, with Hot) hot, Time time)
+{
+    foreach (var b in hot)
+    {
+        if ((b.body.id + time.tick) % 3 != 0) continue;
+        Send(Pinged { id = b.body.id });
+    }
+}
+
+// What a step makes for itself: a list, text, a value a function changes and one an 'out' gives it; and what
+// it reads of two singletons, one of them a list's count
+system Craft(query (Body body, with Armored) armored, Settings settings, Log log)
+{
+    foreach (var a in armored)
+    {
+        mut List<float> parts = [];
+        mut var k = 0;
+        while (k < 3 + a.body.id % 3)
+        {
+            parts.Add(Heavy(a.body.x + float(k)));
+            k++;
+        }
+        mut var sum = 0.0;
+        foreach (var p in parts) sum += p;
+        Halve(sum);
+        var name = $"{a.body.id}:{parts.count}";
+        if (!Near(sum, out var how)) continue;
+        mut var kind = 0;
+        switch (a.body.team)
+        {
+            case 0: kind = name.length; break;
+            case 1: kind = settings.skip; break;
+            default: kind = log.heard.count % 5; break;
+        }
+        Send(Crafted { key = a.body.id * 10 + kind, sum = how > 1 ? sum : -sum });
+    }
+}
+
+// The same loop three times a tick: each time's events after the time before's. What its steps read of the
+// system's is named as a loop's tasks name their own in the C they're made into.
+system Rounds(query (Body body, with Fighter) fighters)
+{
+    var count = 11;
+    var per = 2;
+    var keys = 4;
+    var slots = 1.9;
+    var sends = 0;
+    for (var round = 0; round < 3; round++)
+    {
+        var shift = round * per;
+        foreach (var f in fighters)
+        {
+            if ((f.body.id + shift) % count != sends) continue;
+            if (Heavy(f.body.x) > slots) continue;
+            Send(Round { key = f.body.id * keys + round });
+        }
+    }
+}
+
+// Rows read as the tick started, while Warm changes them, and another entity's as it was then
+system Past(query (previous Body was, with Fighter) fighters, World world)
+{
+    foreach (var f in fighters)
+    {
+        if (f.was.id % 5 != 1) continue;
+        var friend = world.GetPrevious<Body>(f.was.friend);
+        if (Heavy(f.was.x + friend.y) > 1.9) continue;
+        Send(Old { key = f.was.id, heat = f.was.heat + friend.heat });
+    }
+}
+
+system Trigger(Time time)
+{
+    if (time.tick % 2 == 1) Send(Sweep { });
+}
+
+// A match handler's loop, which sends while its event's tick dispatches
+event(Sweep) Sweeper(query (Body body, with Fighter, without Benched) fighters, Settings settings)
+{
+    foreach (var f in fighters)
+    {
+        if (f.body.id % settings.skip == 3) continue;
+        if (Heavy(f.body.x) > 1.9) continue;
+        Send(Swept { id = f.body.id });
+    }
+}
+
+event(Heard heard) Hear(mut Log log)
+{
+    log.heard.Add(heard.id);
+    log.sums.Add(heard.sum);
+}
+
+event(Hit hit) Struck(Body body, mut Log log)
+{
+    log.struck.Add(body.id * 1000 + hit.from);
+}
+
+event(Many many) Count(mut Log log)
+{
+    log.many.Add(many.key);
+    log.sums.Add(many.sum);
+}
+
+event(Friend friend) Meet(mut Log log)
+{
+    log.friends.Add(friend.id);
+    log.friends.Add(friend.other);
+}
+
+event(Pair pair) Match(mut Log log) { log.pairs.Add(pair.key); }
+event(Nested nested) Nest(mut Log log) { log.nested.Add(nested.key); }
+event(Rolled rolled) Roll(mut Log log) { log.rolled.Add(rolled.value); }
+event(Left left) Leave(mut Log log) { log.early.Add(left.id); }
+event(Swept swept) Sweeps(mut Log log) { log.swept.Add(swept.id); }
+event(Pinged pinged) Pong(mut Log log) { log.pinged.Add(pinged.id); }
+event(Round round) Rounded(mut Log log) { log.rounds.Add(round.key); }
+
+event(Old old) Olden(mut Log log)
+{
+    log.old.Add(old.key);
+    log.sums.Add(old.heat);
+}
+
+event(Crafted crafted) Craftsman(mut Log log)
+{
+    log.crafted.Add(crafted.key);
+    log.sums.Add(crafted.sum);
+}
+
+event(Wide wide) Widen(mut Log log)
+{
+    log.wide.Add(wide.key);
+    log.sums.Add(wide.c.x + wide.d.y + wide.e.z + wide.f.x + wide.g.y + wide.h.x + wide.a.z + wide.b.x);
+}
+
+local singleton Seen
+{
+    int frames;
+}
+
+// A view's loop: its rows are made for it, and it goes through them where they are
+view Look(query (Body body, with Fighter) bodies, mut Seen seen)
+{
+    seen.frames++;
+    foreach (var b in bodies)
+    {
+        var far = b.body.x > 100;
+        if (far) continue;
+    }
+}

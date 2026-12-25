@@ -1,0 +1,53 @@
+// Generated from the project's simulated C++ by purr. Do not edit: edit the C++.
+settings { title = "idle"; tickRate = 60; maxPlayers = 16; zUp = true; meter = 100; }
+scene Main { }
+
+component ASimulatedActor
+{
+}
+
+component USimulatedComponent
+{
+}
+
+component ACrate
+{
+    int Age = 0;
+}
+
+component ALamp
+{
+    int Light = 0;
+}
+
+component ASpotlight
+{
+    int Width = 0;
+}
+
+component ASensor
+{
+    int Seen = 0;
+}
+
+component ADoor
+{
+    int Open = 0;
+}
+
+component UFuse
+{
+    int Left = 0;
+}
+
+component UGlow
+{
+    int Heat = 0;
+}
+
+[Tick(First)]
+system ACrate_Grow(mut ACrate self, Time purrTime)
+{
+    self.Age = purrTime.tick;
+}
+

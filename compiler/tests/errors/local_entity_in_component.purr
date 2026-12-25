@@ -1,0 +1,4 @@
+// expect: 'Link' has a local field 'to', so it can't be placed in the match
+component Link { LocalEntity to; }
+scene Main { }
+event(EarlySpawned) Setup(with Main) { Spawn(Link); }

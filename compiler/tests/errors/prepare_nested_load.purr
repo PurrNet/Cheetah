@@ -1,0 +1,4 @@
+// expect: prepare can't load a scene: load it after preparation
+scene Next;
+void LoadNext() { Scene.Load(Next); }
+scene Main { prepare() { LoadNext(); } }

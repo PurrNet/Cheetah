@@ -1,0 +1,29 @@
+== Fighter ==
+once 1546407034: Hurt, line 25, the event PurrShown_Game
+    Animator.SetTrigger(Hit)
+    AudioSource.Play()
+once 239254519: Hurt, line 26, the event PurrShownVerified_Game
+    threw NullReferenceException at Fighter.cs:12
+a line the class doesn't have
+    not played
+with no `animator`
+    once 1546407034: NullReferenceException at Fighter.cs:25
+    once 239254519: NullReferenceException at Fighter.cs:12
+with no `hitSound`
+    once 1546407034: NullReferenceException at Fighter.cs:25
+    once 239254519: NullReferenceException at Fighter.cs:12
+with no `deathScreen`
+    once 239254519: NullReferenceException at Fighter.cs:26
+== Medic ==
+once 1106800404: OnSpawned, line 13, the event PurrShown_Game
+    ParticleSystem.Play()
+once 636488269: Mend, line 19, the event PurrShown_Game_int_int, a0 = 100, a1 = 101
+    ParticleSystem.Play()
+    Slider.value = 101
+a line the class doesn't have
+    not played
+with no `bar`
+    once 636488269: NullReferenceException at Medic.cs:22
+with no `glow`
+    once 1106800404: NullReferenceException at Medic.cs:13
+    once 636488269: NullReferenceException at Medic.cs:21

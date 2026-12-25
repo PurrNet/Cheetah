@@ -1,0 +1,309 @@
+<!-- Written by the framework's docs tool from its shared page scripts.md: edit that page and write it again, not this file. -->
+
+# Simulated scripts
+
+A script is part of the match when it is a script that extends `SimulatedIdentity` (or one of the simulated bodies). Every machine runs the match's code the same way, on
+the same ticks, with the same values: it is predicted, rolled back and checked every tick. Every other script (a HUD,
+a camera, a sound) stays a plain script and runs on this machine alone.
+
+```gdscript
+class_name Enemy
+extends SimulatedIdentity
+
+@export var speed := 2.0                                 # the match's, set in the Inspector
+var hp := 3                                              # the match's: the same on every machine
+var leader: Enemy                                        # another simulated node
+static var rage := 1.0                                   # the match's, one for the whole match
+var _flash := 0.0                                        # this machine's
+
+
+func _ready() -> void:
+	Simulated.on(spawned, _on_spawned)                   # once it, and what was made with it, is made
+	Simulated.on(tick, _move)                            # every tick, on every machine
+
+
+func _on_spawned() -> void:
+	if leader != null:
+		speed = leader.speed
+
+
+func _move(delta: float) -> void:
+	position += -basis.z * speed * rage * delta
+
+
+func _process(delta: float) -> void:                     # Godot's, every frame, this machine
+	_flash = maxf(0.0, _flash - delta)
+```
+
+## Which class to extend
+
+| Extend | In place of | For |
+|---|---|---|
+| `SimulatedIdentity` | `Node3D` | Anything in 3D without physics |
+| `SimulatedIdentity2D` | `Node2D` | Anything in 2D without physics, and 2D managers |
+| `SimulatedRigidBody3D`, `SimulatedRigidBody2D` | `RigidBody3D`, `RigidBody2D` | A body that falls and collides |
+| `SimulatedCharacterBody3D`, `SimulatedCharacterBody2D` | `CharacterBody3D`, `CharacterBody2D` | A character moved by its velocity and the slide (see [Physics](physics.md)) |
+| `SimulatedAnimatableBody3D`, `SimulatedAnimatableBody2D` | `AnimatableBody3D`, `AnimatableBody2D` | A moving platform or door |
+| `SimulatedVehicleBody3D` | `VehicleBody3D` | A car on wheels (see [Cars](cars.md)) |
+| `SimulatedArea3D`, `SimulatedArea2D` | `Area3D`, `Area2D` | A zone that notices who enters and leaves |
+| `SimulatedComponent` | `Node` | A child that adds data to the simulated node above it |
+
+Walls and floors need no script: plain `StaticBody3D`, `StaticBody2D` and `TileMapLayer` nodes of your main scene are
+in the match by themselves. A game is 3D or 2D: its simulated bodies are all of one kind.
+
+Extend the class of the node the script is on. `SimulatedIdentity` on a `RigidBody3D` has no place of its own to move,
+because the body has it: the build says so, and which class to extend.
+
+Two more have no node of their own: `SimulatedSystem` (in place of `RefCounted`), code over many nodes (below), and `SimulatedEvents`, an autoload of signals the whole match hears
+(see [Events](events.md)).
+
+## The match's and this machine's
+
+- **The match's fields** are sent, rolled back and checked every tick, and are the same on every machine. Only the
+  match's code changes them.
+- **Statics** of a script that extends `SimulatedIdentity` (or one of the simulated bodies) are the match's too: one value for the whole match, which starts again at its
+  first value when a match starts.
+- **A field whose name starts with `_`** is this machine's: never sent, rolled back or checked. This machine's code reads and writes it.
+- **This machine's code reads the match.** A plain script, the page or a `_process` reads a simulated object's
+  fields as this frame shows them, and changes nothing of the match: to change it, send a [command](commands.md). A
+  floating-point field is read blended between the last tick and this one, as a moving object is shown gliding, so a
+  timer going from 0.1 back to 60 reads the values between for a frame. What must show exactly goes in an integer
+  field (whole seconds left), which isn't blended.
+
+- **A leading underscore says which is which**: `var _flash`, `static var _cache` and `@onready var _visual` are this
+  machine's; every other field, typed, is the match's.
+- **A node dragged into a field in the Inspector** (`@export var goal: Goal`, `@export var doors: Array[Door]`) is the
+  match's too. It has to be one the match has: a simulated script's node, a physics body, or a [car](cars.md)'s wheel. For any other (a camera,
+  a label), start the field's name with `_`. Simulated code that names a field starting with `_` is refused (PGD0074).
+- **Simulated functions** are the ones you connect with `Simulated.on` or `Simulated.command`, and the helpers they
+  call. A helper's name doesn't start with `_`.
+
+### Wiring a node in a text scene
+
+Dragging a node into an exported node field in the Inspector writes two things to `.tscn`.
+If you write the scene by hand, list the field name in the referring node's header as well as
+setting its path. For example, a bell with a field named `tower` can refer to its sibling `Tower`.
+
+```
+[node name="Bell" type="Node3D" parent="." node_paths=PackedStringArray("tower")]
+script = ExtResource("1")
+tower = NodePath("../Tower")
+```
+
+Use the field's exact spelling in both places. If the exported property is `Tower`, capitalize
+both occurrences of `tower`. Without the header entry, Godot can leave the field null even when
+the target exists. A field that stores a `NodePath` value itself needs only the path.
+
+## What every simulated node has
+
+The simulated classes give your script these, so your own fields and functions need other names (Godot refuses a
+second `alive`, say):
+
+| Name | What it is |
+|---|---|
+| `owner_id` | The player who owns the node, or 0 for nobody ([Owners](spawning.md#owners)) |
+| `is_owner` | Whether this machine's player owns it. For plain code and views |
+| `alive` | For plain code and views. A destroyed node is hidden first because a correction can bring it back. In simulated code, `is_instance_valid(target)`, `target != null` and `if target:` say whether the node is still in the match |
+| `entity` | Which of the match's entities the node shows. Empty until the match makes it |
+| `give_ownership(player)`, `remove_ownership()` | Change the owner, in simulated code |
+| `tick` | The signal of every tick: `Simulated.on(tick, _move)` |
+| `early_spawned`, `spawned`, `destroyed` | Signals: the node is made (before its first tick), is in the match, is gone |
+| `shown`, `hidden` | Signals: this machine starts or stops showing it ([Hiding state from players](visibility.md)) |
+| `joint_broke` | A signal of `SimulatedRigidBody3D`, `SimulatedAnimatableBody3D` and `SimulatedVehicleBody3D`: a joint on it broke ([Physics](physics.md#joints)) |
+
+A `SimulatedComponent` has `owner_id`, `is_owner`, `alive` and `entity` too.
+
+## Every tick
+
+A function connected with `Simulated.on(tick, fn)` in `_ready` runs every tick, on every machine, for every object of its class. Name it as you like. Within a
+class, methods run in the order they're written; say otherwise where it matters:
+
+```gdscript
+class_name Wolf
+extends SimulatedIdentity
+
+var hunger := 0.0
+
+
+func _ready() -> void:
+	Simulated.on(tick, _move)
+	Simulated.on(tick, _bite).after(_move)               # after another function of this script
+	Simulated.on(tick, _chase).after(Enemy)              # after Enemy's
+	Simulated.on(tick, _prep).before(Stages.TICK)        # before every other tick function
+	Simulated.on(tick, _clamp).after(Stages.TICK)        # after every other tick function
+	Simulated.on(tick, _land).after(Stages.PHYSICS)      # after the physics step
+
+
+func _move(delta: float) -> void:
+	hunger += delta
+
+
+func _bite(_delta: float) -> void:
+	pass
+
+
+func _chase(_delta: float) -> void:
+	pass
+
+
+func _prep(_delta: float) -> void:
+	pass
+
+
+func _clamp(_delta: float) -> void:
+	pass
+
+
+func _land(_delta: float) -> void:
+	pass
+```
+
+A tick that changes a body or queries physics runs before the physics step. A tick that sets its animator runs
+before the animator step. One that only reads its animator runs after it. Ordering ticks against each other
+keeps those defaults unless the order puts a tick on the other side of a step. One set to
+run after every other tick runs after those that follow the physics step too. If it changes a body, it still
+runs before that step, and skips the ticks after it.
+
+The match's clock (its tick, the tick's length, pausing) is on `Match`: see
+[The match clock, pausing and slow motion](time-scale.md).
+
+Connect what a script runs at the very top of `_ready()`, one line after another, before anything else. A tick
+function takes the tick's length, `delta`.
+
+## When it is made, and destroyed
+
+Two events start an object. The first comes as it is made; the second once everything made with it (the scene's
+objects, a prefab's parts) has had its first, so another object it names is ready. Then the object ticks until it is
+destroyed.
+
+| Moment | Connect |
+|---|---|
+| As it is made | `Simulated.on(early_spawned, fn)` |
+| Everything made with it is ready | `Simulated.on(spawned, fn)` |
+| Destroyed | `Simulated.on(destroyed, fn)` |
+
+Use `early_spawned` to initialize the node's own fields. Read exported links to other scene nodes
+in `spawned`, after the scene has wired them. For example, a puzzle can compute its grid position in
+`early_spawned` and count the mirrors in an exported array in `spawned`.
+
+`_ready()` connects; `_process` is this machine's code. Simulated functions run only once connected: an unconnected
+`_tick` or `_on_<signal>` is refused (PGD0097).
+
+## Methods with no mark
+
+A method with no mark is a helper: the match's code calls it, and it runs in the match where it's called. It can call
+another object's methods through a reference (see [Spawning](spawning.md)).
+
+One that nothing in the match calls runs on this machine alone. It reads the match, and changing the match there would do
+nothing that lasts, so it's an error where the change is written, a call's too:
+
+```gdscript
+func refill() -> void:
+	gold = 100          # PGD0099: change it in a simulated handler, or send a command
+
+func _exit_tree() -> void:
+	coins.clear()       # PGD0099
+```
+
+Give it the mark it's missing, call it from a method that has one, or make it a command for a player to send. What an object
+does as it goes belongs in the method that hears it destroyed ([When it is made, and destroyed](#when-it-is-made-and-destroyed)).
+
+`Simulated.on(tick, _move)` registers a callback, so `_move` can run in the match. Inside it, call
+`advance(direction, delta)` as in [Your first game](getting-started.md). An unregistered
+`_advance` is local. For PGD0021, rename both the helper and its calls if it does simulation work.
+Keep display work in a view.
+
+### Constants and grid cells
+
+A simulation `const` holds one `int`, `float`, `bool`, `String`, `Vector2`, `Vector3`, `Vector4`,
+`Vector2i`, `Vector3i`, `Quaternion` or `Color`, or an array of one of those but `String`:
+`const STEPS: Array[int] = [3, 5, 8]`. A constant array of text gives PGD0031. An array that changes during the match is
+a typed field. For a grid, keep the cell size constant and fill the field when the board spawns.
+
+```gdscript
+class_name Board
+extends SimulatedIdentity2D
+
+const CELL_SIZE := 32
+var cells: Array[Vector2i] = []
+
+func _ready() -> void:
+	Simulated.on(spawned, _fill)
+
+func _fill() -> void:
+	cells.append(Vector2i(0, 0))
+	cells.append(Vector2i(1, 0))
+```
+
+The field is mutable match state.
+
+## The types a field may have
+
+- `int`, `float`, `bool`, `String`, vectors (`Vector2`, `Vector3`, `Vector2i`, `Vector3i`), `Quaternion`, `Color`, and
+  their usual methods.
+- Enums: `enum ZoneKind { SAFE, REPAIR = 2, HAZARD }`, as field types, dictionary keys and `match` arms.
+  Use `ZoneKind` for a helper that takes or returns a zone. Where the signature says `int`, pass or return
+  `int(ZoneKind.REPAIR)` to use its number.
+- Other simulated nodes.
+- Typed arrays (`Array[Player]`), `Packed*Array`s and typed dictionaries (`Dictionary[String, int]`) of those (see
+  [Collections](collections.md)). An untyped `Array` or `Dictionary` is refused (PGD0005, PGD0008).
+
+Math is the match's own, bit for bit the same on every machine. Random numbers are the match's too: see
+[Random numbers](random.md).
+
+A simulated class can extend another (see [Inheritance](inheritance.md)), and the match's code can wait, in the
+match's time, which stops while the match is paused (see [Coroutines](coroutines.md)).
+
+- **Moving and turning**: `translate`, `rotate_y`, `look_at` and the others work as in Godot, with `Quaternion` math.
+- **Waiting**: `await get_tree().create_timer(0.4).timeout`, `await get_tree().physics_frame`, or a function of yours
+  that waits.
+
+## Code over many objects
+
+A static function connected with `Simulated.on(tick, fn)` in `_ready` that takes several simulated classes runs once for each object that has them all. Use it in
+place of looking up another script of the same object.
+
+Here a `SimulatedComponent` child (`Stunnable`) adds data to the node above it, and a `SimulatedSystem`, which holds no
+state of its own, runs over every node that has the parts its function asks for.
+
+```gdscript
+class_name StunSystem
+extends SimulatedSystem
+
+
+static func _ready() -> void:
+	Simulated.on(Simulated.tick, recover).before(Stages.PHYSICS)
+
+
+static func recover(guard: Guard, stunnable: Stunnable, delta: float) -> void:   # each node with both
+	stunnable.seconds_left = maxf(0.0, stunnable.seconds_left - delta)
+```
+
+## Data with no object
+
+### Reading a batch in a view
+
+One view can draw every bullet. Ask for the component each frame to get the same blended values a view would
+see. Copy a field into your own buffer for an instanced mesh, or read the batch once to build your own instance
+data. Rows can move when entities spawn or disappear. Use the returned count for this frame.
+
+Use the component and field names from the game. The extension packs the field in native code and replaces the
+contents of your packed array. For custom packing, `read` hands the callback a packed byte copy of the rows and
+the distance in bytes between them. `Simulated.find_all(Enemy)` still finds nodes.
+
+```gdscript
+var positions := PackedVector3Array()
+
+func _process(_delta: float) -> void:
+    var bullets := Purr.find_all("Bullet")
+    var count := bullets.copy_to(positions, "position")
+    # Upload positions for count instances.
+    bullets.read(func(bytes: PackedByteArray, stride: int) -> void:
+        # A Vector3 at offset 0, for a Bullet whose first field is position.
+        for i in count:
+            var x := bytes.decode_float(i * stride)
+            # Use x in your own layout.
+    )
+```
+
+A line the match can't run is refused before Play, at its line, with what to write instead.

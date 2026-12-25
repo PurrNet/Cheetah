@@ -1,0 +1,3 @@
+Mover.cs
+Pickup.cs
+Score.cs

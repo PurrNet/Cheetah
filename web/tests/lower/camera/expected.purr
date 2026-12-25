@@ -1,0 +1,137 @@
+// Written by @purrnet/vite from the game's simulated TypeScript. Don't edit it: it's written again
+// each time the TypeScript changes, and purr's errors in it are said at the TypeScript's lines.
+settings
+{
+    title = "camera";
+}
+
+scene Main { }
+
+input Controls
+{
+    float2 move;
+    /// The ground under the pointer, or (0, -1, 0) where the ray never reaches it.
+    float3 aim;
+    /// Whether the pointer's ray reaches the ground.
+    bool hits;
+    /// Where it reaches the height of 100, or (0, -1, 0) where it never does.
+    float3 above;
+    float3 origin;
+    float3 direction;
+    /// The middle of the screen, 10 along the camera's view.
+    float3 ahead;
+    float width;
+    float height;
+
+    Sample(Devices devices, PurrPageCamera purrPage)
+    {
+        var k = devices.keyboard;
+        move = float2((k.d.pressed ? 1.0 : 0.0) - (k.a.pressed ? 1.0 : 0.0), (k.w.pressed ? 1.0 : 0.0) - (k.s.pressed ? 1.0 : 0.0));
+        PurrRay ray = purrPointerRay(purrPage, devices.pointer.position);
+        var ground = purrRayAtHeight(ray, 0.0);
+        hits = ground != null;
+        if (ground != null)
+        {
+            aim = ground!;
+        }
+        else
+        {
+            aim = float3(0.0, -1.0, 0.0);
+        }
+        above = (purrRayAtHeight(ray, 100.0) ?? float3(0.0, -1.0, 0.0));
+        origin = ray.origin;
+        direction = ray.direction;
+        ahead = purrScreenToWorld(purrPage, float2(purrPage.screen.x / 2.0, purrPage.screen.y / 2.0), 10.0);
+        width = purrPage.screen.x;
+        height = purrPage.screen.y;
+    }
+}
+
+component Shooter
+{
+    PlayerID who;
+    float3 aim;
+    bool hits;
+    float3 above;
+    float3 origin;
+    float3 direction;
+    float3 ahead;
+    float width;
+    float height;
+    /// Which way it faces on the ground: toward the ground under its player's pointer.
+    float3 facing = float3(0.0, 0.0, 1.0);
+}
+
+/// Shooter's statics: one value of each for the match
+singleton ShooterStatics
+{
+    float joined;
+}
+
+event(PlayerJoined joined) Shooter_join(mut ShooterStatics purrShooterStatics)
+{
+    Entity<Shooter> shooter = Spawn(Shooter { who = joined.player }, Transform { localPosition = float3(purrShooterStatics.joined * 4.0 - 2.0, 0.0, 0.0) });
+    shooter.Add(Owner { player = joined.player });
+    purrShooterStatics.joined += 1.0;
+}
+
+[Tick]
+system Shooter_aimAt(Controls controls, mut Shooter purrSelf, mut Transform purrTransform)
+{
+    purrTransform.localPosition = (purrTransform.localPosition + (float3(controls.move.x, 0.0, -controls.move.y) * 0.1));
+    purrSelf.aim = controls.aim;
+    purrSelf.hits = controls.hits;
+    purrSelf.above = controls.above;
+    purrSelf.origin = controls.origin;
+    purrSelf.direction = controls.direction;
+    purrSelf.ahead = controls.ahead;
+    purrSelf.width = controls.width;
+    purrSelf.height = controls.height;
+    float3 toward = float3(controls.aim.x - purrTransform.localPosition.x, 0.0, controls.aim.z - purrTransform.localPosition.z);
+    if (Math.LengthSq(toward) > 0.0001)
+    {
+        purrSelf.facing = Math.Normalize(toward);
+    }
+}
+
+/// The camera the page draws with: clip space to the world by columns, where it is, the way it looks, the screen's size
+local singleton PurrPageCamera
+{
+    float4 toWorld0;
+    float4 toWorld1;
+    float4 toWorld2;
+    float4 toWorld3;
+    float3 position;
+    float3 forward;
+    float2 screen;
+}
+
+struct PurrRay { float3 origin; float3 direction; }
+float3 purrClipToWorld(PurrPageCamera camera, float2 screenPoint, float z)
+{
+    float2 size = Math.Max(camera.screen, float2(1.0, 1.0));
+    float4 clip = float4(screenPoint.x / size.x * 2.0 - 1.0, screenPoint.y / size.y * 2.0 - 1.0, z, 1.0);
+    float4 world = Math.Mul(float4x4(camera.toWorld0, camera.toWorld1, camera.toWorld2, camera.toWorld3), clip);
+    if (world.w == 0.0) return float3(world.x, world.y, world.z);
+    return float3(world.x, world.y, world.z) / world.w;
+}
+PurrRay purrPointerRay(PurrPageCamera camera, float2 screenPoint)
+{
+    float3 near = purrClipToWorld(camera, screenPoint, -1.0);
+    float3 far = purrClipToWorld(camera, screenPoint, 1.0);
+    return PurrRay { origin = near, direction = Math.Normalize(far - near) };
+}
+float3 purrScreenToWorld(PurrPageCamera camera, float2 screenPoint, float depth)
+{
+    PurrRay ray = purrPointerRay(camera, screenPoint);
+    float along = Math.Dot(ray.direction, camera.forward);
+    if (along == 0.0) return ray.origin;
+    return ray.origin + ray.direction * ((depth - Math.Dot(ray.origin - camera.position, camera.forward)) / along);
+}
+float3? purrRayAtHeight(PurrRay ray, float height)
+{
+    if (ray.direction.y == 0.0) return null;
+    float along = (height - ray.origin.y) / ray.direction.y;
+    if (along < 0.0) return null;
+    return ray.origin + ray.direction * along;
+}

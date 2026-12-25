@@ -1,0 +1,75 @@
+// Generated from the project's simulated GDScript by Purr's Godot addon. Do not edit: edit the scripts.
+settings { title = "Test"; tickRate = 60; maxPlayers = 16; }
+scene Main { }
+component GodotSource { int node; } // Which node of the main scene an entity stands for
+component GodotScene { int scene; } // Which scene an entity code instantiated stands for
+
+// The scripts' signals: a signal emitted on a node is an event the match sends to its entity, an events autoload's
+// to the whole match
+namespace Godot.Signals
+{
+    event tinted { PlayerID player; int nacre_tone; int core_tone; }
+}
+
+component CoreLayer
+{
+    int tone = 0;
+}
+
+component NacreLayer
+{
+    int tone = 0;
+}
+
+component Pearl
+{
+}
+
+command(int nacre_tone, int core_tone) Pearl_tint(with Pearl, World world, with ownership)
+{
+    Send(Godot.Signals.tinted { player = Godot.OwnerOf(world, this), nacre_tone = nacre_tone, core_tone = core_tone });
+}
+
+[Each]
+event(Godot.Signals.tinted e) PearlSystem__deal(with Pearl, mut NacreLayer nacre, mut CoreLayer core, World world)
+{
+    if (Godot.OwnerOf(world, this) == e.player)
+    {
+        nacre.tone = e.nacre_tone;
+        core.tone = e.core_tone;
+    }
+}
+
+[Each]
+event(PlayerLeft e) PearlSystem__release(with Pearl, World world)
+{
+    if (Godot.OwnerOf(world, this) == e.player)
+    {
+        this.Remove(Owner);
+    }
+}
+
+event(EarlySpawned) FillMain(with Main)
+{
+}
+
+// What this machine's code hears of Purr's own events (the runner's signals)
+[Embed] local event(PlayerJoined heard) PurrEmbed_PlayerJoined() { }
+[Embed] local event(verified PlayerJoined heard) PurrEmbed_PlayerJoined_Verified() { }
+[Embed] local event(PlayerLeft heard) PurrEmbed_PlayerLeft() { }
+[Embed] local event(verified PlayerLeft heard) PurrEmbed_PlayerLeft_Verified() { }
+[Embed] local event(verified Spawned heard) PurrEmbed_Spawned_Verified() { }
+[Embed] local event(verified Destroyed heard) PurrEmbed_Destroyed_Verified() { }
+[Embed] local event(verified Shown heard) PurrEmbed_Shown_Verified() { }
+[Embed] local event(verified Hidden heard) PurrEmbed_Hidden_Verified() { }
+
+// What the scripts call of Godot's nodes, on another entity
+namespace Godot
+{
+    PlayerID OwnerOf(World world, Entity e)
+    {
+        Expected(e);
+        if (world.TryGet<Owner>(e, out var o)) return o.player;
+        return default;
+    }
+}

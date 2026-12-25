@@ -1,0 +1,44 @@
+scene Main { }
+
+struct Point { float x; float y; }
+float Height(float x, float scale) { return x * scale + 1.0; }
+
+[Native]
+void Scale(mut List<float> heights, float scale)
+{
+    for (int i = 0; i < heights.count; i++) heights[i] = Height(heights[i], scale);
+}
+
+[Native]
+Point Move(Point point, float offset)
+{
+    return Point { x = point.x + offset, y = point.y };
+}
+
+[Native]
+int Probe(mut List<int> data, int index)
+{
+    data[index] += 5;
+    return data[index];
+}
+
+[Native]
+void Mix(mut List<float> dst, List<float> src)
+{
+    for (int i = 0; i < dst.count; i++) dst[i] += src[i];
+}
+
+[Native]
+void Integrate(mut List<float> xs, List<float> speed, float dt)
+{
+    for (int i = 0; i < xs.count; i++) xs[i] = xs[i] + speed[i] * dt;
+}
+
+[Native]
+void IntegrateBySpeed(mut List<float> xs, List<float> speed, float dt)
+{
+    for (int i = 0; i < speed.count; i++) xs[i] = xs[i] + speed[i] * dt;
+}
+
+[Native]
+int Answer() { return 42; }

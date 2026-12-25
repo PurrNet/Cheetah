@@ -1,0 +1,7 @@
+// expect: extern systems with the same name need different C functions, and both of these are Move
+// expect: name each one's C function: '[NativeName("...")] extern system Move(...);'
+scene Main { }
+component Body { float x; }
+component Other { float y; }
+extern system Move(mut Body body);
+extern system Move(mut Other other);

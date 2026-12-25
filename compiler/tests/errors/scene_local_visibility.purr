@@ -1,0 +1,4 @@
+// expect: Visibility only works on match entities, not local ones
+local scene Menu { }
+local scene Main { }
+view Show() { Scene.Load(Menu, Visibility); }

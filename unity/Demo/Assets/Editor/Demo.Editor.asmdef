@@ -1,0 +1,22 @@
+{
+    "name": "Demo.Editor",
+    "rootNamespace": "Demo.Editor",
+    "references": [
+        "PurrNet.Runtime",
+        "Demo.Game",
+        "Demo.Menu",
+        "PurrNet.Cheetah.Api",
+        "PurrNet.Cheetah.Runtime"
+    ],
+    "includePlatforms": [
+        "Editor"
+    ],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": true,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": false
+}

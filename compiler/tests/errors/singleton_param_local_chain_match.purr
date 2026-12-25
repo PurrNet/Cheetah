@@ -1,0 +1,6 @@
+// expect: match code can't call 'ReadThrough', which uses the local fields of 'Score'
+singleton Score { int value; local int paint; }
+int Read(Score score) { return score.paint; }
+int ReadThrough(Score score) { return Read(score); }
+scene Main { }
+system Change(mut Score score) { score.value = ReadThrough(score); }

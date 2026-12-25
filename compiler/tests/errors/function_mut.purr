@@ -1,0 +1,3 @@
+// expect: a function can't be 'mut', only a method can
+mut void Reset() { }
+scene Main { }

@@ -1,0 +1,288 @@
+// Generated from the project's simulated C++ by purr. Do not edit: edit the C++.
+settings { title = "forces"; tickRate = 60; maxPlayers = 16; zUp = true; meter = 100; }
+scene Main { }
+
+component ASimulatedActor
+{
+}
+
+component AShoved
+{
+    int Which = 0;
+    int Ticks = 0;
+    float3 From = float3(0, 0, 0);
+}
+
+component ABlast
+{
+    Entity Near;
+    Entity Far;
+    Entity Past;
+    int Ticks = 0;
+}
+
+[Tick]
+system AShoved_Pushed(mut AShoved self, Transform purrPlace, mut Box3D.Body purrBody, Time purrTime, Box3D.Physics purrPhysics, mut World purrWorld)
+{
+    Entity purrMe = this;
+    self.Ticks++;
+    float3 At = purrPlace.position;
+    bool bNow = self.Ticks == 5;
+    switch (self.Which)
+    {
+        case 1:
+            if (bNow)
+            {
+                UnrealPushAt(purrBody, purrPhysics, float3(2000, 0, 0), At);
+            }
+            if (self.Ticks == 7)
+            {
+                UnrealPushAt(purrBody, purrPhysics, float3(2000, 0, 0), At + float3(0, 0, 50));
+            }
+            break;
+        case 2:
+            if ((self.Ticks >= 5) && (self.Ticks < 35))
+            {
+                UnrealPushAt(purrBody, purrPhysics, (float3(0, 4000, 0)) * purrTime.delta, At);
+            }
+            break;
+        case 3:
+            if ((self.Ticks >= 5) && (self.Ticks < 35))
+            {
+                if (purrBody.type == Box3D.BodyType.Dynamic) purrBody.velocity = purrBody.velocity + (float3(0, 200, 0)) * purrTime.delta;
+            }
+            break;
+        case 4:
+            if (bNow)
+            {
+                purrBody.angularImpulse = purrBody.angularImpulse + (float3(0, 0, 90 * 20 * 1666.6667)) * Math.Radians(1.0);
+            }
+            break;
+        case 5:
+            if (bNow)
+            {
+                if (purrBody.type == Box3D.BodyType.Dynamic) purrBody.angularVelocity = purrBody.angularVelocity + (float3(0, 0, 90)) * Math.Radians(1.0);
+            }
+            if (self.Ticks >= 7)
+            {
+                if (purrBody.type == Box3D.BodyType.Dynamic) purrBody.angularVelocity = purrBody.angularVelocity + (float3(0, 0, 60)) * (Math.Radians(1.0) * purrTime.delta);
+            }
+            break;
+        case 6:
+            if (bNow)
+            {
+                purrBody.mass = 40;
+            }
+            if (self.Ticks == 7)
+            {
+                Debug.Log($"6 weighs {double(purrPhysics.MassOf(purrBody)):F0}");
+            }
+            if (self.Ticks == 7)
+            {
+                purrBody.mass = 0;
+            }
+            if (self.Ticks == 9)
+            {
+                Debug.Log($"6 weighs {double(purrPhysics.MassOf(purrBody)):F0} by its shapes");
+            }
+            break;
+        case 7:
+            if (bNow)
+            {
+                purrWorld.Edit<UnrealCentered>(purrMe, purrOther) { purrOther.by = float3(0, 0, -40); purrOther.set = false; }
+            }
+            if (self.Ticks == 7)
+            {
+                Debug.Log($"7 weighs {double(At.z - purrPhysics.CenterOf(purrBody).z):F0} under its middle");
+            }
+            if (self.Ticks == 7)
+            {
+                UnrealPushAt(purrBody, purrPhysics, float3(2000, 0, 0), At);
+            }
+            break;
+        case 8:
+            if (bNow)
+            {
+                UnrealPushAway(purrBody, purrPhysics, self.From, 400, 2000, false, false);
+            }
+            if (self.Ticks == 7)
+            {
+                purrBody.angularVelocity = float3(0, 0, 2);
+            }
+            if (self.Ticks == 9)
+            {
+                Debug.Log($"8's far side goes at {UnrealText(UnrealSpeedAt(purrBody, purrPhysics, At + float3(50, 0, 0)))}");
+            }
+            break;
+        default:
+            break;
+    }
+}
+
+[Tick]
+system AShoved_Said(AShoved self, Box3D.Body purrBody)
+{
+    if (self.Ticks != 40)
+    {
+        return;
+    }
+    float3 Is = AShoved_Goes(purrBody);
+    float3 Turn = AShoved_Turns(purrBody);
+    Debug.Log($"{self.Which} goes at {double(Is.x):F0} {double(Is.y):F0} {double(Is.z):F0}, turning {double(Turn.x):F0} {double(Turn.y):F0} {double(Turn.z):F0}");
+}
+
+float3 AShoved_Goes(Box3D.Body purrBody)
+{
+    return purrBody.velocity;
+}
+
+float3 AShoved_Turns(Box3D.Body purrBody)
+{
+    return purrBody.angularVelocity * Math.Degrees(1.0);
+}
+
+[Tick]
+system ABlast_Blow(mut ABlast self, Transform purrPlace, Time purrTime, Box3D.Physics purrPhysics, mut World purrWorld)
+{
+    self.Ticks++;
+    ABlast_Blows(self.Near, self, purrPlace, purrTime, purrPhysics, purrWorld);
+    ABlast_Blows(self.Far, self, purrPlace, purrTime, purrPhysics, purrWorld);
+    ABlast_Blows(self.Past, self, purrPlace, purrTime, purrPhysics, purrWorld);
+}
+
+void ABlast_Blows(Entity At, ABlast self, Transform purrPlace, Time purrTime, Box3D.Physics purrPhysics, mut World purrWorld)
+{
+    float3 From = purrPlace.position;
+    if (self.Ticks == 5)
+    {
+        purrWorld.Edit<Box3D.Body>(At, purrOther) { UnrealPushAway(purrOther, purrPhysics, From, 400, 2000, true, false); }
+    }
+    if (self.Ticks == 41)
+    {
+        Debug.Log($"{purrWorld.Get<AShoved>(At).Which} is blown at {double(Math.Length(AShoved_Goes(purrWorld.Get<Box3D.Body>(At)))):F0}");
+        purrWorld.Edit<Box3D.Body>(At, purrOther) { purrOther.velocity = float3(0); }
+        purrWorld.Edit<Box3D.Body>(At, purrOther) { UnrealPushAway(purrOther, purrPhysics, From, 4000, 100, false, true); }
+    }
+    if (self.Ticks == 43)
+    {
+        Debug.Log($"{purrWorld.Get<AShoved>(At).Which} at {double(Math.Length(AShoved_Goes(purrWorld.Get<Box3D.Body>(At)))):F0}, whatever it weighs");
+        purrWorld.Edit<Box3D.Body>(At, purrOther) { purrOther.velocity = float3(0); }
+    }
+    if ((self.Ticks >= 44) && (self.Ticks < 74))
+    {
+        purrWorld.Edit<Box3D.Body>(At, purrOther) { UnrealPushAway(purrOther, purrPhysics, From, 4000, (100) * purrTime.delta, false, true); }
+    }
+    if ((self.Ticks >= 75) && (self.Ticks < 105))
+    {
+        purrWorld.Edit<Box3D.Body>(At, purrOther) { UnrealPushAway(purrOther, purrPhysics, From, 4000, (1000) * purrTime.delta, false, purrWorld.Get<AShoved>(At).Which < 0); }
+    }
+    if ((self.Ticks == 75) || (self.Ticks == 106))
+    {
+        Debug.Log($"{purrWorld.Get<AShoved>(At).Which} is drawn out at {double(Math.Length(AShoved_Goes(purrWorld.Get<Box3D.Body>(At)))):F0}");
+    }
+}
+
+event(EarlySpawned) UnrealPhysics(with Main, mut Box3D.Physics physics)
+{
+    physics.gravity = float3(0, 0, -980);
+    physics.contactSpeed = 300;
+    physics.bounceSpeed = 100;
+    physics.hitSpeed = 100;
+}
+
+// Box3D in Unreal's units, a meter 100 of them, told before each step. As the match starts nothing calls C, so that every
+// machine of a Consensus room may start the same one
+[Before(Box3D.PhysicsStages.Step)]
+system UnrealUnits() { Box3D.UseLengthUnits(100); }
+
+event(EarlySpawned) UnrealPlaceBody(mut Box3D.Body body, Transform at)
+{
+    body.position = at.localPosition;
+    body.rotation = at.localRotation;
+}
+
+// One that code moved is put there, and a kinematic one goes there over the step, pushing what's in its way
+// Not in a tick the time scale gives no physics step: what code moved goes its whole way in the next that has one
+[FixedStep, Before(Box3D.PhysicsStages.Step)]
+system UnrealToBody(Box3D.Body body, mut Box3D.Target target, Transform at)
+{
+    if (at.localPosition != body.position)
+    {
+        target.position = at.localPosition;
+        target.moves = true;
+    }
+    if (at.localRotation.value != body.rotation.value)
+    {
+        target.rotation = at.localRotation;
+        target.turns = true;
+    }
+}
+
+// The step's last system: every method after the step finds its Actor there
+[FixedStep, Stage(Box3D.PhysicsStages.Step, 1000)]
+system UnrealFromBody(Box3D.Body body, mut Transform at)
+{
+    if (body.position != at.localPosition) at.localPosition = body.position;
+    if (body.rotation.value != at.localRotation.value) at.localRotation = body.rotation;
+}
+
+// A UPurrWheelComponent, on the entity of its own that is its Actor's child: `Which` of its Actor's it is, how its
+// component is turned, and what its lengths and its place are times what Unreal calls them
+component UPurrWheelComponent { long Which; quaternion Turn = quaternion.identity; float Scale = 1; float3 Size = float3(1, 1, 1); }
+
+// How far it goes up from where it rests
+float UnrealRaiseOf(Box3D.Wheel wheel) { return wheel.suspensionDistance * (1 - wheel.targetPosition); }
+
+// A push at a point of a body, which turns it about where its weight is centered
+void UnrealPushAt(mut Box3D.Body body, Box3D.Physics physics, float3 push, float3 at)
+{
+    body.impulse += push;
+    body.angularImpulse += Math.Cross(at - physics.CenterOf(body), push);
+}
+
+// One away from a point, of a body whose weight is centered within `radius` of it. `less`: the farther, the weaker, none at
+// the radius. `speed`: whatever it weighs
+void UnrealPushAway(mut Box3D.Body body, Box3D.Physics physics, float3 at, float radius, float strength, bool less, bool speed)
+{
+    if (body.type != Box3D.BodyType.Dynamic) return;
+    float3 way = physics.CenterOf(body) - at;
+    float far = Math.Length(way);
+    if (far > radius || far < 0.0001) return;
+    float3 push = way / far * (less ? strength * (1 - far / radius) : strength);
+    if (speed) body.velocity += push;
+    else body.impulse += push;
+}
+
+// How fast a point of a body goes, its turning included
+float3 UnrealSpeedAt(Box3D.Body body, Box3D.Physics physics, float3 at)
+{
+    return body.velocity + Math.Cross(body.angularVelocity, at - physics.CenterOf(body));
+}
+
+// How far from where its shapes center a body's weight it's to be, and where that is, known as Box3D has the body
+[Before(Box3D.PhysicsStages.Step)]
+component UnrealCentered
+{
+    float3 by;
+    float3 own;
+    bool known;
+    bool set;
+}
+
+// In the step, once its shapes are on it and before what it weighs is told Box3D
+[Stage(Box3D.PhysicsStages.Step, 18)]
+system UnrealCenter(Box3D.Physics physics, mut Box3D.Body body, mut UnrealCentered center)
+{
+    if (center.set || body.id == 0 || body.type != Box3D.BodyType.Dynamic) return;
+    if (!center.known) center.own = physics.LocalCenterOf(body);
+    center.known = true;
+    center.set = true;
+    body.automaticCenterOfMass = false;
+    body.centerOfMass = center.own + center.by;
+}
+
+string UnrealText(float2 v) { return $"X={double(v.x):F3} Y={double(v.y):F3}"; }
+string UnrealText(float3 v) { return $"X={double(v.x):F3} Y={double(v.y):F3} Z={double(v.z):F3}"; }
+string UnrealText(float4 v) { return $"X={double(v.x):F3} Y={double(v.y):F3} Z={double(v.z):F3} W={double(v.w):F3}"; }
+string UnrealText(int2 v) { return $"X={v.x} Y={v.y}"; }
+string UnrealText(int3 v) { return $"X={v.x} Y={v.y} Z={v.z}"; }

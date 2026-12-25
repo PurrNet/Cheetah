@@ -1,0 +1,4 @@
+// expect: a system's parameter can't be a T?
+component Health { int value; }
+scene Main { }
+system Heal(Health? health) { }

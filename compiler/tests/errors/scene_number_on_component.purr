@@ -1,0 +1,3 @@
+// expect: put [SceneNumber] on a scene of the match
+scene Main { }
+[SceneNumber(1)] component Level { }

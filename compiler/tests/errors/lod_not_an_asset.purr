@@ -1,0 +1,10 @@
+// expect: LOD only works on a mesh asset, not 'Rock'
+// expect: put it before a Mesh<V> or SkinnedMesh<V> asset: '[LOD] asset Mesh<Vertex3> rock = "art/rock.glb";'
+[LOD] component Rock
+{
+    float3 position;
+}
+
+scene Main
+{
+}

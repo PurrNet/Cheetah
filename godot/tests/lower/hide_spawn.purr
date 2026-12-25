@@ -1,0 +1,78 @@
+// Generated from the project's simulated GDScript by Purr's Godot addon. Do not edit: edit the scripts.
+settings { title = "Test"; tickRate = 60; maxPlayers = 16; }
+scene Main { }
+component GodotSource { int node; } // Which node of the main scene an entity stands for
+component GodotScene { int scene; } // Which scene an entity code instantiated stands for
+
+component HideArena
+{
+}
+
+[Each]
+event(PlayerJoined e) HideArena__on_joined(with HideArena)
+{
+    HideArena body = Godot.Scenes.HideArena(0, out var body__position, out var body__rotation);
+    mut VisibilityGroup body__group = default;
+    mut bool body__grouped = false;
+    Audience audience = Audience.Only(e.player);
+    body__group = Visibility.CreateGroup(audience);
+    body__grouped = true;
+    var body__ent = Godot.Scenes.SpawnHideArena(0, body__position, body__rotation, body, false, default);
+    if (body__grouped) body__ent.PatchVisibility(Visibility { group = body__group });
+    body__ent.SetParent(this, false);
+    HideArena other = Godot.Scenes.HideArena(0, out var other__position, out var other__rotation);
+    mut VisibilityGroup other__group = default;
+    mut bool other__grouped = false;
+    if (e.player != PlayerID(0))
+    {
+        Audience later = Audience.Only(e.player);
+        other__group = Visibility.CreateGroup(later);
+        other__grouped = true;
+    }
+    var other__ent = Godot.Scenes.SpawnHideArena(0, other__position, other__rotation, other, false, default);
+    if (other__grouped) other__ent.PatchVisibility(Visibility { group = other__group });
+    other__ent.SetParent(this, false);
+}
+
+event(EarlySpawned) FillMain(with Main)
+{
+}
+
+// The scenes code instantiates: each one's root as the scene has it, spawned where the code puts it
+namespace Godot.Scenes
+{
+    HideArena HideArena(int scene, out float3 position, out quaternion rotation)
+    {
+        if (scene == 0)
+        {
+            position = float3(0.0, 0.0, 0.0);
+            rotation = quaternion(0.0, 0.0, 0.0, 1.0);
+            return HideArena {  };
+        }
+        position = default;
+        rotation = quaternion.identity;
+        return HideArena { };
+    }
+    Entity SpawnHideArena(int scene, float3 position, quaternion rotation, HideArena value, bool owned, PlayerID owner)
+    {
+        if (scene == 0)
+        {
+            if (owned) return Spawn(Transform { localPosition = position, localRotation = rotation, localScale = float3(1.0, 1.0, 1.0) }, value, Owner { player = owner }, GodotScene { scene = 0 });
+            return Spawn(Transform { localPosition = position, localRotation = rotation, localScale = float3(1.0, 1.0, 1.0) }, value, GodotScene { scene = 0 });
+        }
+        Debug.Log($"Purr: no scene with a HideArena at its root is number {scene}: set the PackedScene in the Inspector");
+        return default;
+    }
+}
+
+// What this machine's code hears of Purr's own events (the runner's signals)
+[Embed] local event(PlayerJoined heard) PurrEmbed_PlayerJoined() { }
+[Embed] local event(verified PlayerJoined heard) PurrEmbed_PlayerJoined_Verified() { }
+[Embed] local event(PlayerLeft heard) PurrEmbed_PlayerLeft() { }
+[Embed] local event(verified PlayerLeft heard) PurrEmbed_PlayerLeft_Verified() { }
+[Embed] local event(Destroyed heard) PurrEmbed_Destroyed_GodotScene(with GodotScene) { }
+[Embed] local event(verified Destroyed heard) PurrEmbed_Destroyed_Verified() { }
+[Embed] local event(Shown heard) PurrEmbed_Shown_GodotScene(with GodotScene) { }
+[Embed] local event(verified Shown heard) PurrEmbed_Shown_Verified() { }
+[Embed] local event(Hidden heard) PurrEmbed_Hidden_GodotScene(with GodotScene) { }
+[Embed] local event(verified Hidden heard) PurrEmbed_Hidden_Verified() { }

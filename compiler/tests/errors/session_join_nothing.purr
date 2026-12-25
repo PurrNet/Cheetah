@@ -1,0 +1,6 @@
+// expect: Session.Join needs a room's code, like "K7QF2M", and "" is empty
+local scene Main { }
+view Start()
+{
+    Session.Join("");
+}

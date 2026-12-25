@@ -1,0 +1,21 @@
+// expect: a singleton's field can't be 'Hall': its array has more than 4096 elements, too many to copy
+// Through a struct that holds two of them
+struct Tail
+{
+    int at;
+    float[96000] line;
+}
+
+struct Hall
+{
+    Tail[2] sides;
+}
+
+local singleton Room
+{
+    Hall hall;
+}
+
+scene Main
+{
+}

@@ -1,0 +1,123 @@
+// platform/tests/embed_network.c runs this through purr/embed.h, the match's network supplied by the test: one end of
+// each match is the embed, the other the engine's own server or client, which the test makes of the same game.
+settings { tickRate = 60; maxPlayers = 4; }
+
+scene Main { }
+
+singleton Tally
+{
+    int ticks;
+    int joined;       // Players who joined, and who left
+    int left;
+    int held;         // Ticks a player held space in, a count for each player who did
+    int bumps;        // What the Bump commands added up to
+    int numbered;     // What the program's network calls the players who joined, added up as each join is heard
+    int[6] numbers;   // ...and each player's now, by its place (PlayerID(0) is the first player)
+    int present;      // The players in the match, a bit for each place
+    List<int> weight; // Makes the world several datagrams long on any network
+}
+
+input Keys
+{
+    bool space;
+
+    Sample(Devices devices)
+    {
+        space = devices.keyboard.space.pressed;
+    }
+}
+
+// A player's, so its system reads that player's input
+component Seat { int counts = 1; }
+
+// ...and where that input took it, twice: as views draw a place, a wrong guess eased out, and as the match has it
+component Walker { [Position] float drawn; float plain; }
+
+// A game built for another program has PurrEmbedPlayers (purr/embed.h, purr_embed_network_self): a player's number
+// is there as its join is heard
+event(PlayerJoined joined) Arrive(mut Tally tally, PurrEmbedPlayers players)
+{
+    tally.joined += 1;
+    tally.numbered += players.numbers[joined.player];
+    Spawn(Seat {}, Walker {}, Owner { player = joined.player });
+}
+
+event(PlayerLeft gone) Depart(mut Tally tally)
+{
+    tally.left += 1;
+}
+
+system Weigh(mut Tally tally)
+{
+    tally.ticks += 1;
+    if (tally.weight.count > 0) return;
+    for (var i = 0; i < 3000; i++) tally.weight.Add(i * 7);
+}
+
+system Number(PurrEmbedPlayers players, mut Tally tally)
+{
+    tally.present = 0;
+    for (var i = 0; i < 6; i++)
+    {
+        tally.numbers[i] = players.numbers[PlayerID(i)];
+        if (players.present.Has(PlayerID(i))) tally.present += 1 << i;
+    }
+}
+
+// A tick that costs what the test says, on the machine's clock
+extern void Burn();
+
+system Costly()
+{
+    Burn();
+}
+
+system Hold(Keys keys, Seat seat, mut Tally tally)
+{
+    if (keys.space) tally.held += seat.counts;
+}
+
+system Walk(Keys keys, mut Walker walker)
+{
+    walker.plain += keys.space ? 0.1 : -0.1;
+    walker.drawn = walker.plain;
+}
+
+command(int by) Bump(mut Tally tally, PlayerID sender)
+{
+    tally.bumps += by;
+}
+
+// What a view sees of the match at each frame, which the test's C writes down by its tick
+extern void Seen(int ticks, int joined, int left, int held, int bumps, int weight);
+extern void Seeded(int seed);
+extern void Numbered(int numbered, int a, int b, int c, int d, int e, int f);
+extern void Present(int players);
+extern void Walked(float drawn, float plain);
+
+view Show(Tally tally)
+{
+    Seen(tally.ticks, tally.joined, tally.left, tally.held, tally.bumps, tally.weight.count);
+    Seeded(Random.seed);
+    Numbered(tally.numbered, tally.numbers[0], tally.numbers[1], tally.numbers[2], tally.numbers[3], tally.numbers[4], tally.numbers[5]);
+    Present(tally.present);
+}
+
+view Walking(Walker walker) { Walked(walker.drawn, walker.plain); }
+
+// Why this machine's match ended, as the game hears it: the test reads it where the other program shows what a game says
+local event(Disconnected gone) Gone()
+{
+    Debug.Log($"gone {gone.reason}: {gone.message}");
+}
+
+local event(Connected here) Here()
+{
+    Debug.Log("here");
+}
+
+// What the game's own code asks of a match it may not run, each frame K is down
+view Asking(Devices devices)
+{
+    if (devices.keyboard.k.down) Session.Kick(PlayerID(1), "Out.");
+}

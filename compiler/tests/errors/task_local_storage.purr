@@ -1,0 +1,4 @@
+// expect: a LocalTask field must be in local state
+struct Held { LocalTask<int> task; }
+singleton State { List<Held> tasks; }
+scene Main;

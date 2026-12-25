@@ -1,0 +1,17 @@
+// expect: Sanitize can't roll random numbers
+// expect: repair the input from the input alone, and roll in Sample
+input Keys
+{
+    int luck;
+
+    Sample(Devices devices)
+    {
+        luck = devices.keyboard.space.pressed ? 1 : 0;
+    }
+
+    Sanitize()
+    {
+        luck = Random.NextInt(6);
+    }
+}
+scene Main { }

@@ -1,0 +1,274 @@
+settings
+{
+    title = "Another object's own";
+    tickRate = 30;
+    maxPlayers = 1;
+}
+
+component Armor
+{
+    int value;
+    int worn;
+}
+
+component Attacker
+{
+    Entity<Enemy> target;
+    Entity mark;
+    Entity<Crate> crate;
+    int power;
+    int ticks;
+}
+
+[Tick]
+system Attacker_Attack(mut Attacker attacker, mut World world)
+{
+    attacker.ticks += 1;
+    if (world.Has<Enemy>(attacker.target) && attacker.ticks % 2 == 1)
+    {
+        var targetArmor = world.Get<Armor>(attacker.target);
+        world.Edit<Enemy>(attacker.target, target), world.Edit<Transform>(attacker.target, targetTransform)
+        {
+            Enemy_TakeDamage(targetTransform, target, targetArmor, attacker.power);
+        }
+    }
+    if (IHittable_has(attacker.mark, world)) IHittable_Hit_any(attacker.mark, world, 1);
+    if (world.Has<Crate>(attacker.crate)) Crate_Shove_any(attacker.crate, world, 2);
+}
+
+component Barrel
+{
+    int struck;
+}
+
+component Bell
+{
+    Entity<Echo> echo;
+    int rung;
+}
+
+component Crate
+{
+    int shoved;
+}
+
+component Echo
+{
+    Entity<Bell> bell;
+    int answered;
+}
+
+component Enemy
+{
+    int hp;
+    int hits;
+    float peak;
+}
+
+[Tick]
+system Enemy_Rise(Transform transform, mut Enemy enemy, World world)
+{
+    enemy.peak = Math.Max(enemy.peak, Enemy_Ground(transform, world, this));
+}
+
+component Ringer
+{
+    Entity<Bell> bell;
+    Entity<Echo> echo;
+}
+
+[Tick]
+system Ringer_Go(Ringer ringer, mut World world)
+{
+    if (!world.Has<Bell>(ringer.bell)) return;
+    world.Edit<Bell>(ringer.bell, bell)
+    {
+        bell.echo = ringer.echo;
+    }
+    world.Edit<Bell>(ringer.bell, bell), world.Edit<Transform>(ringer.bell, bellTransform)
+    {
+        Bell_Ring(bellTransform, bell, world, 3);
+    }
+}
+
+scene Main { }
+
+event(EarlySpawned) Rules_Setup(with Main)
+{
+    var a = Spawn(Enemy { hp = 100 }, Armor { value = 1 }, Transform);
+    var b = Spawn(Enemy { hp = 50 }, Armor { value = 2 }, Transform);
+    var barrel = Spawn(Barrel, Transform);
+    var crate = Spawn(Crate, Transform);
+    var safe = Spawn(Safe { weight = 4 }, Crate, Transform);
+    Spawn(Attacker { target = a, mark = b, crate = crate, power = 5 });
+    Spawn(Attacker { target = b, mark = barrel, crate = safe, power = 3 });
+    Spawn(Watcher { target = a });
+    Spawn(Sweeper);
+    var bell = Spawn(Bell, Transform);
+    var echo = Spawn(Echo { bell = bell }, Transform);
+    Spawn(Ringer { bell = bell, echo = echo });
+}
+
+component Safe
+{
+    float weight;
+}
+
+component Sweeper
+{
+    int swept;
+    float heights;
+}
+
+[Tick]
+system Sweeper_Sweep(mut Sweeper sweeper, query (with Enemy) everyEnemy, mut World world)
+{
+    sweeper.swept += 1;
+    if (sweeper.swept % 3 != 0) return;
+    sweeper.heights = 0;
+    foreach (var e in everyEnemy)
+    {
+        world.Edit<Transform>(e.entity, otherTransform), world.Edit<Armor>(e.entity, armor)
+        {
+            Enemy_Mark(otherTransform, armor);
+        }
+        sweeper.heights += Enemy_Height(world.Get<Transform>(e.entity));
+    }
+}
+
+component Watcher
+{
+    Entity<Enemy> target;
+    float height;
+    float before;
+    int guard;
+    float ground;
+}
+
+[Tick]
+system Watcher_Watch(mut Watcher watcher, World world)
+{
+    if (!world.Has<Enemy>(watcher.target)) return;
+    watcher.height = Enemy_Height(world.Get<Transform>(watcher.target));
+    watcher.before = Enemy_Height(world.GetPrevious<Transform>(watcher.target));
+    watcher.guard = Enemy_Guard(world.Get<Armor>(watcher.target));
+    watcher.ground = Enemy_Ground(world.Get<Transform>(watcher.target), world, watcher.target);
+}
+
+void Enemy_TakeDamage(mut Transform transform, mut Enemy enemy, Armor armor, int amount)
+{
+    int through = amount - armor.value;
+    enemy.hp -= through;
+    enemy.hits += 1;
+    transform.localPosition += float3(0, through, 0);
+}
+
+void Barrel_Hit(mut Transform transform, mut Barrel barrel, int n)
+{
+    barrel.struck += n;
+    transform.localPosition += float3(n, 0, 0);
+}
+
+void Enemy_Hit(mut Transform transform, mut Enemy enemy, Armor armor, int n)
+{
+    Enemy_TakeDamage(transform, enemy, armor, n * 2);
+}
+
+void Safe_Shove(mut Transform transform, Safe safe, mut Crate crate, float by)
+{
+    Crate_Shove(transform, crate, 0);
+    transform.localPosition += float3(0, 0, by / safe.weight);
+}
+
+void Crate_Shove(mut Transform transform, mut Crate crate, float by)
+{
+    crate.shoved += 1;
+    transform.localPosition += float3(by, 0, 0);
+}
+
+float Enemy_Ground(Transform transform, World world, Entity self)
+{
+    return world.LocalToWorld(self).c3.xyz.y;
+}
+
+void Bell_Ring(mut Transform transform, mut Bell bell, mut World world, int left)
+{
+    bell.rung += 1;
+    transform.localPosition += float3(1, 0, 0);
+    if (left > 0 && world.Has<Echo>(bell.echo))
+    {
+        world.Edit<Echo>(bell.echo, echo), world.Edit<Transform>(bell.echo, echoTransform)
+        {
+            Echo_Answer(echoTransform, echo, world, left - 1);
+        }
+    }
+}
+
+void Enemy_Mark(mut Transform transform, mut Armor armor)
+{
+    transform.localPosition += float3(0, 0, 1);
+    armor.worn += 1;
+}
+
+float Enemy_Height(Transform transform)
+{
+    return transform.localPosition.y;
+}
+
+int Enemy_Guard(Armor armor)
+{
+    return armor.value * 10 + armor.worn;
+}
+
+void Echo_Answer(mut Transform transform, mut Echo echo, mut World world, int left)
+{
+    echo.answered += 1;
+    transform.localPosition += float3(0, 10, 0);
+    if (left > 0 && world.Has<Bell>(echo.bell))
+    {
+        world.Edit<Bell>(echo.bell, bell), world.Edit<Transform>(echo.bell, bellTransform)
+        {
+            Bell_Ring(bellTransform, bell, world, left - 1);
+        }
+    }
+}
+
+// `IHittable.Hit` called through a reference: the body that runs for the entity's class
+void IHittable_Hit_any(Entity self, mut World world, int n)
+{
+    if (world.Has<Barrel>(self))
+    {
+        world.Edit<Transform>(Entity<Barrel>(self), transform), world.Edit<Barrel>(Entity<Barrel>(self), barrel)
+        {
+            Barrel_Hit(transform, barrel, n);
+        }
+        return;
+    }
+    world.Edit<Transform>(Entity<Enemy>(self), transform), world.Edit<Enemy>(Entity<Enemy>(self), enemy)
+    {
+        Enemy_Hit(transform, enemy, world.Get<Armor>(Entity<Armor>(self)), n);
+    }
+}
+
+// `Crate.Shove` called through a reference: the body that runs for the entity's class
+void Crate_Shove_any(Entity<Crate> self, mut World world, float by)
+{
+    if (world.Has<Safe>(self))
+    {
+        world.Edit<Transform>(Entity<Safe>(self), transform), world.Edit<Crate>(self, crate)
+        {
+            Safe_Shove(transform, world.Get<Safe>(Entity<Safe>(self)), crate, by);
+        }
+        return;
+    }
+    world.Edit<Transform>(self, transform), world.Edit<Crate>(self, crate)
+    {
+        Crate_Shove(transform, crate, by);
+    }
+}
+
+// Whether the entity is an `IHittable`: whether it has a class that implements it
+bool IHittable_has(Entity self, World world)
+{
+    return world.Has<Barrel>(self) || world.Has<Enemy>(self);
+}

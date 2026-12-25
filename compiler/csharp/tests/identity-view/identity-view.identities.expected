@@ -1,0 +1,40 @@
+{ "version": 1, "assembly": "Game",
+  "identities": [
+    { "name": "Fighter", "class": "Fighter", "file": "Fighter.cs", "line": 15, "transform": false,
+      "fields": [
+        { "name": "hp", "key": "hp", "kind": "state", "serialized": true, "shape": 0, "default": "10" },
+        { "name": "animator", "key": "animator", "kind": "unity", "serialized": true },
+        { "name": "hitSound", "key": "hitSound", "kind": "unity", "serialized": true },
+        { "name": "deathScreen", "key": "deathScreen", "kind": "unity", "serialized": true }
+      ],
+      "requires": [],
+      "methods": [{ "purr": "Fighter_Hurt", "method": "Hurt", "kind": "on", "line": 22 }],
+      "commands": [],
+      "shown": [
+        { "timing": "once", "view": "predicted", "method": "Hurt", "line": 25, "lines": 1, "event": "PurrShown_Game", "id": 1546407034, "plays": "Purr__Once0", "values": [], "reads": [] },
+        { "timing": "once", "view": "verified", "method": "Hurt", "line": 26, "lines": 1, "event": "PurrShownVerified_Game", "id": 239254519, "plays": "Purr__Once1", "values": [], "reads": [] }
+      ] },
+    { "name": "Medic", "class": "Medic", "file": "Medic.cs", "line": 7, "transform": false,
+      "fields": [
+        { "name": "healed", "key": "healed", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "bar", "key": "bar", "kind": "unity", "serialized": true },
+        { "name": "glow", "key": "glow", "kind": "unity", "serialized": true }
+      ],
+      "requires": [],
+      "methods": [{ "purr": "Medic_OnSpawned", "method": "OnSpawned", "kind": "on", "line": 13 }, { "purr": "Medic_Mend", "method": "Mend", "kind": "on", "line": 15 }],
+      "commands": [],
+      "shown": [
+        { "timing": "once", "view": "predicted", "method": "OnSpawned", "line": 13, "lines": 1, "event": "PurrShown_Game", "id": 1106800404, "plays": "Purr__Once0", "values": [], "reads": [] },
+        { "timing": "once", "view": "predicted", "method": "Mend", "line": 19, "lines": 1, "event": "PurrShown_Game_int_int", "id": 636488269, "plays": "Purr__Once1", "values": [{ "name": "amount", "type": "int" }, { "name": "healed", "type": "int" }], "reads": [] }
+      ] }
+  ],
+  "shapes": [
+    { "form": "number", "type": "int" }
+  ],
+  "enums": [],
+  "clipEvents": [
+    { "function": "Damage", "type": "Damage", "float": null, "int": "amount", "string": null }
+  ],
+  "classes": [
+    { "name": "Game", "class": "Game", "file": "Game.cs", "line": 13, "methods": [{ "purr": "Game_Setup", "method": "Setup", "kind": "on", "line": 16 }, { "purr": "Game_Call", "method": "Call", "kind": "simulate", "line": 23 }, { "purr": "Game_Strike", "method": "Strike", "kind": "simulate", "line": 30 }, { "purr": "Game_Wound", "method": "Wound", "kind": "simulate", "line": 37 }], "commands": [] }
+  ] }

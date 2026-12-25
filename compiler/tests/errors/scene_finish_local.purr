@@ -1,0 +1,6 @@
+// expect: only the simulation can finish the match. Call Scene.Finish() in a match system or handler
+// expect: a view can't call 'Close', which finishes the match
+scene Main { }
+view Menu() { Scene.Finish(); }
+void Close() { Scene.Finish(); }
+view AnotherMenu() { Close(); }

@@ -1,0 +1,265 @@
+{
+  "version": 6,
+  "configurePresets": [
+    {
+      "name": "base",
+      "hidden": true,
+      "generator": "Ninja",
+      "binaryDir": "${sourceDir}/build/${presetName}"
+    },
+    {
+      "name": "debug",
+      "inherits": "base",
+      "displayName": "Debug",
+      "description": "No optimization, full debug info.",
+      "cacheVariables": { "CMAKE_BUILD_TYPE": "Debug" }
+    },
+    {
+      "name": "release",
+      "inherits": "base",
+      "displayName": "Release",
+      "description": "Optimized, with debug info so profilers can read symbols.",
+      "cacheVariables": { "CMAKE_BUILD_TYPE": "RelWithDebInfo" }
+    },
+    {
+      "name": "sanitize",
+      "inherits": "base",
+      "displayName": "Sanitize",
+      "description": "Native correctness tests: AddressSanitizer on Windows; AddressSanitizer and UndefinedBehaviorSanitizer on Linux/macOS. Optimized with debug info. Leak detection is disabled for tools and tests that retain allocations until exit.",
+      "cacheVariables": { "CMAKE_BUILD_TYPE": "RelWithDebInfo", "PURR_SANITIZE": "ON" },
+      "environment": { "ASAN_OPTIONS": "detect_leaks=0", "UBSAN_OPTIONS": "print_stacktrace=1" }
+    },
+    {
+      "name": "tsan",
+      "inherits": "base",
+      "displayName": "Thread sanitizer",
+      "description": "ThreadSanitizer on Linux and macOS (on Windows, in WSL): the programs that start threads, the tests labelled threads, optimized with debug info. Its build preset builds only those programs.",
+      "cacheVariables": { "CMAKE_BUILD_TYPE": "RelWithDebInfo", "PURR_SANITIZE_THREAD": "ON" },
+      "environment": { "TSAN_OPTIONS": "halt_on_error=1 second_deadlock_stack=1 history_size=4" },
+      "condition": { "type": "notEquals", "lhs": "${hostSystemName}", "rhs": "Windows" }
+    },
+    {
+      "name": "web-base",
+      "hidden": true,
+      "inherits": "base",
+      "toolchainFile": "${sourceDir}/cmake/wasi-toolchain.cmake"
+    },
+    {
+      "name": "web-debug",
+      "inherits": "web-base",
+      "displayName": "Web Debug",
+      "description": "WebAssembly through clang and wasi-libc, no optimization. Tests run under Node.",
+      "cacheVariables": { "CMAKE_BUILD_TYPE": "Debug" }
+    },
+    {
+      "name": "web-release",
+      "inherits": "web-base",
+      "displayName": "Web Release",
+      "description": "WebAssembly through clang and wasi-libc, optimized. Tests run under Node.",
+      "cacheVariables": { "CMAKE_BUILD_TYPE": "Release" }
+    },
+    {
+      "name": "mingw-release",
+      "inherits": "base",
+      "displayName": "MinGW Release",
+      "description": "The MinGW-w64 target that purr builds Windows games for, optimized. Its platform layer goes in the Windows package. On another system than Windows it's a cross build, whose tests can't run.",
+      "toolchainFile": "${sourceDir}/cmake/mingw-toolchain.cmake",
+      "cacheVariables": { "CMAKE_BUILD_TYPE": "Release" }
+    },
+    {
+      "name": "linux-release",
+      "inherits": "base",
+      "displayName": "Linux Release",
+      "description": "The Linux target that purr builds games for, on glibc 2.31 and newer, optimized. Its platform layer goes in every system's package. On another system than Linux it's a cross build, whose tests can't run.",
+      "toolchainFile": "${sourceDir}/cmake/linux-toolchain.cmake",
+      "cacheVariables": { "CMAKE_BUILD_TYPE": "Release" }
+    },
+    {
+      "name": "ios-base",
+      "hidden": true,
+      "inherits": "base",
+      "toolchainFile": "${sourceDir}/cmake/ios-toolchain.cmake"
+    },
+    {
+      "name": "ios-simulator",
+      "inherits": "ios-base",
+      "displayName": "iOS simulator",
+      "description": "The engine and the platform layer with no window of its own (a game inside Unity's player), for the iOS simulator on an Apple-silicon Mac, through Xcode's clang, optimized. Tests run in a booted simulator: build the purr_cpu_tests target (cmake/cpu_tests.cmake).",
+      "cacheVariables": { "CMAKE_BUILD_TYPE": "RelWithDebInfo", "PURR_IOS_SDK": "iphonesimulator" }
+    },
+    {
+      "name": "ios-device",
+      "inherits": "ios-base",
+      "displayName": "iOS devices",
+      "description": "The same libraries (purr, purr_platform) for iOS devices, arm64. A build to check they compile for a device's SDK: its programs aren't signed, so nothing of it runs.",
+      "cacheVariables": { "CMAKE_BUILD_TYPE": "RelWithDebInfo", "PURR_IOS_SDK": "iphoneos" }
+    },
+    {
+      "name": "android-base",
+      "hidden": true,
+      "inherits": "base",
+      "toolchainFile": "${sourceDir}/cmake/android-toolchain.cmake"
+    },
+    {
+      "name": "android-debug",
+      "inherits": "android-base",
+      "displayName": "Android Debug",
+      "description": "Android on x86_64, the emulator's, through clang and Android's NDK, no optimization. Tests run on a device or emulator through adb.",
+      "cacheVariables": { "CMAKE_BUILD_TYPE": "Debug", "PURR_ANDROID_ABI": "x86_64" }
+    },
+    {
+      "name": "android-release",
+      "inherits": "android-base",
+      "displayName": "Android Release",
+      "description": "Android on x86_64, the emulator's, through clang and Android's NDK, optimized. Tests run on a device or emulator through adb.",
+      "cacheVariables": { "CMAKE_BUILD_TYPE": "Release", "PURR_ANDROID_ABI": "x86_64" }
+    },
+    {
+      "name": "android-arm64",
+      "inherits": "android-base",
+      "displayName": "Android arm64",
+      "description": "Android on arm64, phones' and tablets', optimized. Tests run on an arm64 device through adb.",
+      "cacheVariables": { "CMAKE_BUILD_TYPE": "Release", "PURR_ANDROID_ABI": "arm64-v8a" }
+    },
+    {
+      "name": "android-package-arm64",
+      "inherits": "android-base",
+      "displayName": "Android Package arm64",
+      "description": "The purr package's Android half for phones: the platform layer for arm64.",
+      "cacheVariables": { "CMAKE_BUILD_TYPE": "Release", "PURR_ANDROID_ABI": "arm64-v8a" }
+    },
+    {
+      "name": "android-package-x86_64",
+      "inherits": "android-base",
+      "displayName": "Android Package x86_64",
+      "description": "The purr package's Android half for the emulator: the platform layer for x86_64.",
+      "cacheVariables": { "CMAKE_BUILD_TYPE": "Release", "PURR_ANDROID_ABI": "x86_64" }
+    },
+    {
+      "name": "package",
+      "inherits": "base",
+      "displayName": "Package",
+      "description": "The purr package's native half: optimized, with clang and lld built into purr, the C runtime linked statically on Windows, and the editor extensions.",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Release",
+        "CMAKE_MSVC_RUNTIME_LIBRARY": "MultiThreaded",
+        "PURR_EDITOR_EXTENSIONS": "ON",
+        "PURR_EMBED_LLVM": "ON"
+      }
+    },
+    {
+      "name": "windows-package",
+      "inherits": "package",
+      "displayName": "Windows Package (from another system)",
+      "description": "The Windows package's native half built on Linux: purr and purrls for Windows' own target, with Microsoft's headers and libraries from xwin (cmake/windows-msvc-toolchain.cmake).",
+      "toolchainFile": "${sourceDir}/cmake/windows-msvc-toolchain.cmake",
+      "condition": { "type": "notEquals", "lhs": "${hostSystemName}", "rhs": "Windows" }
+    },
+    {
+      "name": "web-package",
+      "inherits": "web-base",
+      "displayName": "Web Package",
+      "description": "The purr package's web half: the platform layer as WebAssembly.",
+      "cacheVariables": { "CMAKE_BUILD_TYPE": "Release" }
+    }
+  ],
+  "buildPresets": [
+    { "name": "debug", "configurePreset": "debug" },
+    { "name": "release", "configurePreset": "release" },
+    { "name": "sanitize", "configurePreset": "sanitize" },
+    { "name": "tsan", "configurePreset": "tsan", "targets": ["purr_threads_programs"] },
+    { "name": "web-debug", "configurePreset": "web-debug" },
+    { "name": "web-release", "configurePreset": "web-release" },
+    { "name": "mingw-release", "configurePreset": "mingw-release" },
+    { "name": "linux-release", "configurePreset": "linux-release" },
+    { "name": "android-debug", "configurePreset": "android-debug" },
+    { "name": "android-release", "configurePreset": "android-release" },
+    { "name": "android-arm64", "configurePreset": "android-arm64" },
+    { "name": "ios-simulator", "configurePreset": "ios-simulator" },
+    { "name": "ios-device", "configurePreset": "ios-device" },
+    { "name": "android-package-arm64", "configurePreset": "android-package-arm64" },
+    { "name": "android-package-x86_64", "configurePreset": "android-package-x86_64" },
+    { "name": "package", "configurePreset": "package" },
+    { "name": "windows-package", "configurePreset": "windows-package" },
+    { "name": "web-package", "configurePreset": "web-package" }
+  ],
+  "testPresets": [
+    { "name": "debug", "configurePreset": "debug", "output": { "outputOnFailure": true } },
+    { "name": "release", "configurePreset": "release", "output": { "outputOnFailure": true } },
+    { "name": "sanitize", "configurePreset": "sanitize", "output": { "outputOnFailure": true } },
+    { "name": "tsan", "configurePreset": "tsan", "output": { "outputOnFailure": true }, "filter": { "include": { "label": "threads" } } },
+    { "name": "web-debug", "configurePreset": "web-debug", "output": { "outputOnFailure": true } },
+    { "name": "web-release", "configurePreset": "web-release", "output": { "outputOnFailure": true } },
+    { "name": "mingw-release", "configurePreset": "mingw-release", "output": { "outputOnFailure": true } },
+    { "name": "android-debug", "configurePreset": "android-debug", "output": { "outputOnFailure": true } },
+    { "name": "android-release", "configurePreset": "android-release", "output": { "outputOnFailure": true } },
+    { "name": "android-arm64", "configurePreset": "android-arm64", "output": { "outputOnFailure": true } },
+    { "name": "ios-simulator", "configurePreset": "ios-simulator", "output": { "outputOnFailure": true } }
+  ],
+  "workflowPresets": [
+    {
+      "name": "debug",
+      "steps": [
+        { "type": "configure", "name": "debug" },
+        { "type": "build", "name": "debug" },
+        { "type": "test", "name": "debug" }
+      ]
+    },
+    {
+      "name": "release",
+      "steps": [
+        { "type": "configure", "name": "release" },
+        { "type": "build", "name": "release" },
+        { "type": "test", "name": "release" }
+      ]
+    },
+    {
+      "name": "sanitize",
+      "steps": [
+        { "type": "configure", "name": "sanitize" },
+        { "type": "build", "name": "sanitize" },
+        { "type": "test", "name": "sanitize" }
+      ]
+    },
+    {
+      "name": "web-debug",
+      "steps": [
+        { "type": "configure", "name": "web-debug" },
+        { "type": "build", "name": "web-debug" },
+        { "type": "test", "name": "web-debug" }
+      ]
+    },
+    {
+      "name": "web-release",
+      "steps": [
+        { "type": "configure", "name": "web-release" },
+        { "type": "build", "name": "web-release" },
+        { "type": "test", "name": "web-release" }
+      ]
+    },
+    {
+      "name": "mingw-release",
+      "steps": [
+        { "type": "configure", "name": "mingw-release" },
+        { "type": "build", "name": "mingw-release" },
+        { "type": "test", "name": "mingw-release" }
+      ]
+    },
+    {
+      "name": "android-debug",
+      "steps": [
+        { "type": "configure", "name": "android-debug" },
+        { "type": "build", "name": "android-debug" },
+        { "type": "test", "name": "android-debug" }
+      ]
+    },
+    {
+      "name": "android-release",
+      "steps": [
+        { "type": "configure", "name": "android-release" },
+        { "type": "build", "name": "android-release" },
+        { "type": "test", "name": "android-release" }
+      ]
+    }
+  ]
+}

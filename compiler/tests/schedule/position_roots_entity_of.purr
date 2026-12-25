@@ -1,0 +1,61 @@
+// A SetParent, and an Add, of entities read through an Entity<T>: each is of the entities that can have T, and no
+// others (position_roots_for_parent.purr has a parent that can be any). A Crate is given a Hull for its parent,
+// which holds a Transform: ReadCrate keeps the lookup of the Transforms above. A Pin is given a Rack, which holds
+// none and can be given none (Fit's Add reaches the entities that can have a Hull, not a Rack), and nothing gives
+// a Mover a parent: ReadPin and ReadMover read their own Transform alone. With plain Entity handles all three
+// would keep the lookup.
+component Mover { int id; float3 at; }
+component Crate { int id; float3 at; }
+component Pin { float3 at; }
+component Hull { int id; }
+component Rack { int id; }
+
+singleton Fleet
+{
+    List<Entity<Crate>> crates;
+    List<Entity<Pin>> pins;
+    Entity<Hull> hull;
+    Entity<Hull> bare;
+    Entity<Rack> rack;
+}
+
+scene Main { }
+
+event(EarlySpawned) Setup(with Main, mut Fleet fleet)
+{
+    fleet.hull = Spawn(Transform { localPosition = float3(10, 20, 30) }, Hull { id = 1 });
+    fleet.bare = Spawn(Hull { id = 2 });
+    fleet.rack = Spawn(Rack { id = 3 });
+    for (var i = 0; i < 8; i++) {
+        Spawn(Transform { localPosition = float3(float(i), 1, 2) }, Mover { id = i });
+        fleet.crates.Add(Spawn(Transform { localPosition = float3(float(i), 3, 4) }, Crate { id = i }));
+        fleet.pins.Add(Spawn(Transform { localPosition = float3(float(i), 5, 6) }, Pin { }));
+    }
+}
+
+system Hook(Fleet fleet, Time time)
+{
+    if (time.tick != 2) return;
+    foreach (var crate in fleet.crates) crate.SetParent(fleet.hull, false);
+    foreach (var pin in fleet.pins) pin.SetParent(fleet.rack, false);
+}
+
+system Fit(Fleet fleet, Time time)
+{
+    if (time.tick == 1) fleet.bare.Add(Transform { localPosition = float3(1, 1, 1) });
+}
+
+system ReadMover(Transform transform, mut Mover mover)
+{
+    mover.at = transform.position;
+}
+
+system ReadCrate(Transform transform, mut Crate crate)
+{
+    crate.at = transform.position;
+}
+
+system ReadPin(Transform transform, mut Pin pin)
+{
+    pin.at = transform.position;
+}

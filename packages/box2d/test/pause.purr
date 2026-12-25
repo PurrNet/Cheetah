@@ -1,0 +1,125 @@
+using Box2D;
+
+// A body's locks and its `paused` (pause_test.c): Unity's Rigidbody2D Freeze Position X and Y, and its `simulated`
+// false. A body locked along an axis doesn't move along it; one that's paused is out of the world as an entity's
+// that's off is, keeping its speeds, and comes back at them. Everything the game changes it changes at ticks of its own,
+// so a match played again from a snapshot does the same.
+scene Main { }
+
+singleton Pauses
+{
+    Entity floor;  // From -40 to 40 along x
+    Entity upright; // Locked along x, going (3, 0): falls, and goes nowhere along x
+    Entity level;  // Locked along y, going (3, 0) with gravity: goes along x, and doesn't fall
+    Entity pinned; // Locked along both and turning none, going (3, 1) and spinning 2: still
+    Entity late;   // Going (3, 0) with no gravity: locked along x at tick 10, and freed at 20 when sent (2, 1)
+    Entity ball;   // No gravity, going (3, 0) and spinning 1: paused from tick 10 to 19; sent (0, 2) at 15 and put at
+                   // (1, 5) at 16, while it's paused
+    Entity crate;  // At rest on the floor: paused from tick 40 to 44
+    Entity twin;   // No gravity, going (2, 0): paused at 50, off at 52, on at 55 (still paused), unpaused at 60
+    Entity other;  // No gravity, going (2, 0): paused and off at 70, unpaused at 72 (still off), on at 75
+    Entity ghost;  // Spawned paused, going (1, 0) with no gravity: unpaused at 30
+    Entity seen;   // What a ray down onto the crate meets after the step
+    int touched;   // Touches of the crate's that started, and that ended
+    int parted;
+    int tick;
+}
+
+component Upright { }
+component Late { }
+component Ball { }
+component Crate { }
+component Twin { }
+component Other { }
+component Ghost { }
+
+event(EarlySpawned) Setup(with Main, mut Pauses pauses)
+{
+    pauses.floor = Spawn(Body { type = BodyType.Static, position = float2(0, -0.5) }, Box { size = float2(80, 1) });
+    pauses.upright = Spawn(Body { position = float2(-30, 20), velocity = float2(3, 0), lockPositionX = true }, Box, Upright);
+    pauses.level = Spawn(Body { position = float2(-25, 20), velocity = float2(3, 0), lockPositionY = true }, Box);
+    pauses.pinned = Spawn(Body { position = float2(-20, 20), velocity = float2(3, 1), spin = 2, lockPositionX = true,
+                                 lockPositionY = true, fixedRotation = true }, Box);
+    pauses.late = Spawn(Body { position = float2(-10, 20), velocity = float2(3, 0), gravityScale = 0 }, Box, Late);
+    pauses.ball = Spawn(Body { position = float2(0, 10), velocity = float2(3, 0), spin = 1, gravityScale = 0 },
+                        Circle { radius = 0.25 }, Ball);
+    pauses.crate = Spawn(Body { position = float2(5, 0.5) }, Box, Crate);
+    pauses.twin = Spawn(Body { position = float2(10, 10), velocity = float2(2, 0), gravityScale = 0 }, Circle, Twin);
+    pauses.other = Spawn(Body { position = float2(10, 15), velocity = float2(2, 0), gravityScale = 0 }, Circle, Other);
+    pauses.ghost = Spawn(Body { position = float2(20, 10), velocity = float2(1, 0), gravityScale = 0, paused = true }, Box, Ghost);
+}
+
+[Before(PhysicsStages.Step)]
+system Count(mut Pauses pauses)
+{
+    pauses.tick += 1;
+}
+
+[Before(PhysicsStages.Step)]
+system Lock(Pauses pauses, mut Body body, with Late)
+{
+    if (pauses.tick == 10) body.lockPositionX = true;
+    if (pauses.tick == 20)
+    {
+        body.lockPositionX = false;
+        body.velocity = float2(2, 1);
+    }
+}
+
+[Before(PhysicsStages.Step)]
+system PauseBall(Pauses pauses, mut Body body, with Ball)
+{
+    if (pauses.tick == 10) body.paused = true;
+    if (pauses.tick == 15) body.velocity = float2(0, 2);
+    if (pauses.tick == 16) body.position = float2(1, 5);
+    if (pauses.tick == 20) body.paused = false;
+}
+
+[Before(PhysicsStages.Step)]
+system PauseCrate(Pauses pauses, mut Body body, with Crate)
+{
+    if (pauses.tick == 40) body.paused = true;
+    if (pauses.tick == 45) body.paused = false;
+}
+
+// An Off added or taken away in a tick is the next tick's, as any component is; `paused` is the tick's own
+[Before(PhysicsStages.Step)]
+system PauseTwin(Pauses pauses, mut Body body, with Twin)
+{
+    if (pauses.tick == 50) body.paused = true;
+    if (pauses.tick == 51) this.Add(Off);
+    if (pauses.tick == 54) this.Remove(Off);
+    if (pauses.tick == 60) body.paused = false;
+}
+
+[Before(PhysicsStages.Step)]
+system PauseOther(Pauses pauses, mut Body body, with Other)
+{
+    if (pauses.tick == 69) this.Add(Off);
+    if (pauses.tick == 70) body.paused = true;
+    if (pauses.tick == 72) body.paused = false;
+    if (pauses.tick == 74) this.Remove(Off);
+}
+
+[Before(PhysicsStages.Step)]
+system Unpause(Pauses pauses, mut Body body, with Ghost)
+{
+    if (pauses.tick == 30) body.paused = false;
+}
+
+event(Touched touched) CrateTouched(with Crate, mut Pauses pauses)
+{
+    pauses.touched += 1;
+}
+
+event(Parted parted) CrateParted(with Crate, mut Pauses pauses)
+{
+    pauses.parted += 1;
+}
+
+// After the step, as a game's systems are unless they say
+system Look(mut Pauses pauses, Physics physics)
+{
+    pauses.seen = default;
+    if (physics.Raycast(float2(5, 5), float2(5, -5), out var hit)) pauses.seen = hit.entity;
+}

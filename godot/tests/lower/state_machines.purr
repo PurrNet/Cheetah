@@ -1,0 +1,88 @@
+// Generated from the project's simulated GDScript by Purr's Godot addon. Do not edit: edit the scripts.
+settings { title = "Test"; tickRate = 60; maxPlayers = 16; }
+scene Main { }
+component GodotSource { int node; } // Which node of the main scene an entity stands for
+component GodotScene { int scene; } // Which scene an entity code instantiated stands for
+
+enum Guard_Mode { PATROL = 0, CHASE = 1, ATTACK = 2 }
+
+component Guard
+{
+    Guard_Mode mode = Guard_Mode.PATROL;
+    bool sees = false;
+    int shouts = 0;
+    int steps = 0;
+    int calms = 0;
+    int swings = 0;
+    StateMachines.Machine purrMachine_machine;
+}
+
+[Tick]
+system Guard__step(mut Guard guard, Time time)
+{
+    Guard_machine_Run(guard, time, this);
+}
+
+void Guard_patrol(mut Guard guard)
+{
+    if (guard.sees)
+    {
+        guard.mode = Guard_Mode.CHASE;
+    }
+}
+
+void Guard_shout(mut Guard guard)
+{
+    guard.shouts += 1;
+}
+
+void Guard_chase(mut Guard guard, Time time, Entity me)
+{
+    guard.steps += 1;
+    if (guard.purrMachine_machine.TicksIn(time.tick) >= 30)
+    {
+        guard.mode = Guard_Mode.ATTACK;
+    }
+}
+
+void Guard_calm(mut Guard guard)
+{
+    guard.calms += 1;
+}
+
+void Guard_swing(mut Guard guard, Entity me)
+{
+    guard.swings += 1;
+    if (guard.swings % 10 == 0)
+    {
+        guard.purrMachine_machine.Restart();
+    }
+    if (!guard.sees)
+    {
+        guard.mode = Guard_Mode.PATROL;
+    }
+}
+
+void Guard_machine_Run(mut Guard guard, Time time, Entity me)
+{
+    machine (guard.purrMachine_machine, guard.mode, time.tick)
+    {
+        case Guard_Mode.PATROL: simulate Guard_patrol(guard);
+        case Guard_Mode.CHASE: enter Guard_shout(guard); simulate Guard_chase(guard, time, me); exit Guard_calm(guard);
+        case Guard_Mode.ATTACK: simulate Guard_swing(guard, me);
+    }
+}
+
+event(EarlySpawned) FillMain(with Main)
+{
+}
+
+// What this machine's code hears of Purr's own events (the runner's signals)
+[Embed] local event(PlayerJoined heard) PurrEmbed_PlayerJoined() { }
+[Embed] local event(verified PlayerJoined heard) PurrEmbed_PlayerJoined_Verified() { }
+[Embed] local event(PlayerLeft heard) PurrEmbed_PlayerLeft() { }
+[Embed] local event(verified PlayerLeft heard) PurrEmbed_PlayerLeft_Verified() { }
+[Embed] local event(verified Spawned heard) PurrEmbed_Spawned_Verified() { }
+[Embed] local event(verified Destroyed heard) PurrEmbed_Destroyed_Verified() { }
+[Embed] local event(verified Shown heard) PurrEmbed_Shown_Verified() { }
+[Embed] local event(verified Hidden heard) PurrEmbed_Hidden_Verified() { }

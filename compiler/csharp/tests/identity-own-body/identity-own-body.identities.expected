@@ -1,0 +1,50 @@
+{ "version": 1, "assembly": "Game",
+  "identities": [
+    { "name": "Holder", "class": "Holder", "file": "Holder.cs", "line": 7, "transform": false,
+      "fields": [
+        { "name": "first", "key": "first", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "held", "key": "held", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "alone", "key": "alone", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "both", "key": "both", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "ticks", "key": "ticks", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "has", "key": "has", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "lacks", "key": "lacks", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "kept", "key": "kept", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "mass", "key": "mass", "kind": "state", "serialized": true, "shape": 2 }
+      ],
+      "requires": ["Box3D.ColliderOnly"],
+      "methods": [{ "purr": "Holder_First", "method": "First", "kind": "simulate", "line": 15 }, { "purr": "Holder_Held", "method": "Held", "kind": "simulate", "line": 24 }, { "purr": "Holder_Alone", "method": "Alone", "kind": "simulate", "line": 32 }, { "purr": "Holder_Both", "method": "Both", "kind": "simulate", "line": 40 }, { "purr": "Holder_Asked", "method": "Asked", "kind": "simulate", "line": 51 }, { "purr": "Holder_Pushed", "method": "Pushed", "kind": "simulate", "line": 59 }, { "purr": "Holder_Looked", "method": "Looked", "kind": "simulate", "line": 67 }],
+      "commands": [] },
+    { "name": "Marked", "class": "Marked", "file": "Marked.cs", "line": 3, "transform": false,
+      "fields": [
+        { "name": "mark", "key": "mark", "kind": "state", "serialized": true, "shape": 0 }
+      ],
+      "requires": [],
+      "methods": [],
+      "commands": [] },
+    { "name": "Watcher", "class": "Watcher", "file": "Watcher.cs", "line": 6, "transform": false,
+      "fields": [
+        { "name": "boxed", "key": "boxed", "kind": "state", "serialized": true, "shape": 3 },
+        { "name": "scenery", "key": "scenery", "kind": "state", "serialized": true, "shape": 3 },
+        { "name": "character", "key": "character", "kind": "state", "serialized": true, "shape": 3 },
+        { "name": "bare", "key": "bare", "kind": "state", "serialized": true, "shape": 3 },
+        { "name": "boxedHas", "key": "boxedHas", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "sceneryHas", "key": "sceneryHas", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "characterHas", "key": "characterHas", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "bareHas", "key": "bareHas", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "all", "key": "all", "kind": "state", "serialized": true, "shape": 0 }
+      ],
+      "requires": [],
+      "methods": [{ "purr": "Watcher_Asked", "method": "Asked", "kind": "simulate", "line": 13 }],
+      "commands": [] }
+  ],
+  "shapes": [
+    { "form": "number", "type": "int" },
+    { "form": "bool", "type": "bool" },
+    { "form": "number", "type": "float" },
+    { "form": "entity", "type": "Entity", "of": "Holder" }
+  ],
+  "enums": [],
+  "classes": [
+    { "name": "Rules", "class": "Rules", "file": "Rules.cs", "line": 12, "methods": [{ "purr": "Rules_Setup", "method": "Setup", "kind": "on", "line": 15 }], "commands": [] }
+  ] }

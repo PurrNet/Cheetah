@@ -1,0 +1,8 @@
+// expect: a task's World is the match's, so it can't ask whether a local entity exists
+component Health { int value; }
+scene Main { }
+async void Fade(LocalEntity target, World world)
+{
+    await Wait.Ticks(1);
+    var there = world.Exists(target);
+}

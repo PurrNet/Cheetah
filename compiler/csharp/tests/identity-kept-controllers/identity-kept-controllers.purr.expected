@@ -1,0 +1,246 @@
+settings
+{
+    title = "Another object's CharacterController";
+    tickRate = 50;
+    maxPlayers = 1;
+}
+
+component Commander
+{
+    Entity<Box3D.CharacterController> walker;
+    Entity<Walker> second;
+    Entity<Box3D.CharacterController> unitys;
+    float3 at;
+    float3 center;
+    float height;
+    float radius;
+    float slope;
+    float tall;
+    float wasTall;
+    bool grounded;
+    bool on;
+    bool moved;
+    bool rewinds;
+    bool missing;
+    int touched;
+    int found;
+    int counted;
+    List<Entity<Box3D.CharacterController>> all = [];
+}
+
+[Tick]
+system Commander_Move(mut Commander commander, Time time, Box3D.Physics physics, mut World world)
+{
+    if (!world.Has<Box3D.CharacterController>(commander.walker)) return;
+    int flags = UnityControllerMoveOf(world, physics, commander.walker, world.Get<Box3D.CharacterController>(commander.walker).enabled, float3(1, 0, 0) * 3 * time.delta, time.delta);
+    commander.touched = flags;
+    commander.at = world.LocalToWorld(commander.walker).c3.xyz;
+    commander.grounded = ((world.Get<Box3D.CharacterController>(commander.walker).collisionFlags & 4) != 0);
+    if ((world.Get<Box3D.CharacterController>(commander.walker).collisionFlags & 4) == 0) UnityControllerMoveOf(world, physics, commander.walker, world.Get<Box3D.CharacterController>(commander.walker).enabled, float3(0, -1, 0) * time.delta, time.delta);
+    var other = Entity<Box3D.CharacterController>(commander.second);
+    if (other != default) commander.moved = UnityControllerSimpleMoveOf(world, physics, other, world.Get<Box3D.CharacterController>(other).enabled, float3(0, 0, 1), time.delta);
+}
+
+[After(Commander_Move)]
+[Tick]
+system Commander_Set(mut Commander commander, Time time, mut World world)
+{
+    if (!world.Has<Box3D.CharacterController>(commander.walker)) return;
+    if (time.tick == 10)
+    {
+        world.Edit<Box3D.CharacterController>(commander.walker, walker)
+        {
+            walker.slopeLimit = 30;
+            walker.stepOffset += 0.1;
+        }
+        var walkerCharacter = world.Get<Box3D.CharacterController>(commander.walker);
+        world.Edit<Box3D.Capsule>(commander.walker, capsule)
+        {
+            capsule.height = (1) * Math.Abs(walkerCharacter.scale.y);
+            capsule.radius = (UnityControllerUnscaled(capsule.radius, UnityControllerAcross(walkerCharacter.scale)) * (0.5)) * UnityControllerAcross(walkerCharacter.scale);
+            capsule.offset = (float3(0, 1, 0) * 0.5) * walkerCharacter.scale;
+        }
+        world.Edit<Box3D.Body>(commander.walker, body)
+        {
+            body.rewind = true;
+        }
+    }
+    world.Edit<Box3D.CharacterController>(commander.walker, walker)
+    {
+        if (time.tick == 20) walker.enabled = false;
+        if (time.tick == 22)
+        {
+            walker.enabled = true;
+            walker.detectCollisions = false;
+        }
+    }
+    var walker = world.Get<Box3D.CharacterController>(commander.walker);
+    commander.slope = walker.slopeLimit;
+    var capsule = world.Get<Box3D.Capsule>(commander.walker);
+    commander.height = UnityControllerUnscaled(capsule.height, Math.Abs(walker.scale.y));
+    commander.radius = UnityControllerUnscaled(capsule.radius, UnityControllerAcross(walker.scale));
+    commander.center = UnityControllerCenter(capsule.offset, walker.scale);
+    commander.rewinds = world.Get<Box3D.Body>(commander.walker).rewind;
+    commander.on = walker.enabled;
+    commander.wasTall = UnityControllerUnscaled(world.GetPrevious<Box3D.Capsule>(commander.walker).height, Math.Abs(world.GetPrevious<Box3D.CharacterController>(commander.walker).scale.y));
+}
+
+[After(Commander_Set)]
+[Tick]
+system Commander_Find(mut Commander commander, query (with Box3D.CharacterController) everyPurrCharacterController, Time time, Box3D.Physics physics, mut World world)
+{
+    commander.all.Clear();
+    foreach (var c in AllOfBox3DCharacterController(everyPurrCharacterController)) commander.all.Add(c);
+    commander.found = commander.all.count;
+    commander.counted = 0;
+    foreach (var c in commander.all)
+    {
+        if (Commander_Standing(world, c)) commander.counted++;
+    }
+    if (world.Has<Box3D.CharacterController>(commander.second)) commander.tall = UnityControllerUnscaled(world.Get<Box3D.Capsule>(commander.second).height, Math.Abs(world.Get<Box3D.CharacterController>(commander.second).scale.y));
+    commander.missing = !world.Has<Box3D.CharacterController>(FirstUnderWithBox3DCharacterController(world, this));
+    if (world.Exists(commander.unitys)) UnityControllerMoveOf(world, physics, commander.unitys, world.Get<Box3D.CharacterController>(commander.unitys).enabled, float3(0, 0, -1) * time.delta, time.delta);
+}
+
+scene Main { }
+
+event(EarlySpawned) Rules_Setup(with Main)
+{
+    Spawn(Box3D.Body { type = Box3D.BodyType.Static, position = float3(0, -0.5, 4) }, Box3D.Box { size = float3(40, 1, 40) });
+    var first = Rules_Walker(0);
+    var second = Rules_Walker(1);
+    var third = Rules_Walker(2);
+    Spawn(Commander { walker = Entity<Box3D.CharacterController>(first), second = second, unitys = Entity<Box3D.CharacterController>(third) }, Transform { localPosition = float3(0, 5, 0), localRotation = quaternion.identity, localScale = float3(1, 1, 1) });
+}
+
+component Walker
+{
+    int lane;
+}
+
+bool Commander_Standing(World world, Entity<Box3D.CharacterController> c)
+{
+    return world.TryGet<Box3D.CharacterController>(c, out var purrCharacterController) && ((purrCharacterController.collisionFlags & 4) != 0);
+}
+
+Entity<Walker> Rules_Walker(int lane)
+{
+    return Spawn(Walker { lane = lane }, Transform { localPosition = float3(0, 0.1, 4 * lane), localRotation = quaternion.identity, localScale = float3(1, 1, 1) }, Box3D.Body { type = Box3D.BodyType.Kinematic }, Box3D.Capsule { offset = float3(0, 1, 0) }, Box3D.CharacterController, Box3D.Target, Box3D.CollisionFilter);
+}
+
+// Unity's FindObjectsOfType<CharacterController>(): every entity that has a character, in the order the simulation keeps its
+// entities: a list made where it is asked for
+List<Entity<Box3D.CharacterController>> AllOfBox3DCharacterController(query (with Box3D.CharacterController) rows)
+{
+    mut List<Entity<Box3D.CharacterController>> found = [];
+    foreach (var row in rows)
+        found.Add(row.entity);
+    return found;
+}
+
+// Unity's GetComponentInChildren<PurrCharacterController>(): the first entity with a PurrCharacterController from
+// `from` down, `from` first and then each child and what is under it, depth first in Unity's order; none where there is
+// none. The walk goes down to a child only where it names the entity above as its parent, and never back to `from`, so
+// it ends whatever links a world from bytes holds.
+Entity<Box3D.CharacterController> FirstUnderWithBox3DCharacterController(World world, Entity from)
+{
+    Entity none = default;
+    mut var at = from;
+    while (at != default)
+    {
+        if (world.Has<Box3D.CharacterController>(at))
+            return Entity<Box3D.CharacterController>(at);
+        at = world.NextUnder(from, at, true);
+    }
+    return Entity<Box3D.CharacterController>(none);
+}
+
+// What Unity sizes a character's radius by: its object's scale, the larger of the two across it
+float UnityControllerAcross(float3 scale)
+{
+    return Math.Max(Math.Abs(scale.x), Math.Abs(scale.z));
+}
+
+// A character's center, as its object has it
+float3 UnityControllerCenter(float3 center, float3 scale)
+{
+    return float3(UnityControllerUnscaled(center.x, scale.x), UnityControllerUnscaled(center.y, scale.y), UnityControllerUnscaled(center.z, scale.z));
+}
+
+// What a character's move meets: what its filter does, or the filter the package keeps aside while bodies pass
+// through it (ControllerApart)
+Box3D.QueryFilter UnityControllerMeets(Box3D.CharacterController controller, Box3D.CollisionFilter filter)
+{
+    return controller.apart ? Box3D.QueryFilter { category = controller.kept.category, mask = controller.kept.mask }
+                            : Box3D.QueryFilter { category = filter.category, mask = filter.mask };
+}
+
+// Unity's CharacterController.Move: the character's capsule taken from where its Transform is, along `motion`,
+// through the world as the last step left it (Box3D's Physics.Move). The Transform is put where it got to, which
+// its body is sent to at the step, and what it touched is Unity's CollisionFlags (1 sides, 2 above, 4 below).
+// Off (`enabled`), it isn't moved and touches nothing, as Unity's.
+int UnityControllerMove(Box3D.Physics physics, mut Box3D.CharacterController controller, Box3D.Capsule capsule, Box3D.CollisionFilter filter,
+                        mut Transform transform, float3 motion, float dt)
+{
+    if (!controller.enabled)
+    {
+        return 0;
+    }
+    transform.position = physics.Move(controller, capsule, transform.position, motion, dt, UnityControllerMeets(controller, filter));
+    return controller.collisionFlags;
+}
+
+// Unity's CharacterController.Move of another entity's controller: moved at the call, so what is read of it after is
+// where it got to. Off (`enabled`), or where the entity has none, it isn't moved and touches nothing.
+int UnityControllerMoveOf(mut World world, Box3D.Physics physics, Entity entity, bool enabled, float3 motion, float dt)
+{
+    if (!enabled)
+    {
+        return 0;
+    }
+    var capsule = world.Get<Box3D.Capsule>(entity);
+    var filter = world.Get<Box3D.CollisionFilter>(entity);
+    mut int met = 0;
+    world.Edit<Box3D.CharacterController>(entity, controller), world.Edit<Transform>(entity, transform)
+    {
+        met = UnityControllerMove(physics, controller, capsule, filter, transform, motion, dt);
+    }
+    return met;
+}
+
+// Unity's CharacterController.SimpleMove: along `speed` over the ground, its y passed by, falling as gravity takes it
+// (Box3D's Physics.SimpleMove), from where its Transform is, which is put where it got to. Whether it's on the ground.
+bool UnityControllerSimpleMove(Box3D.Physics physics, mut Box3D.CharacterController controller, Box3D.Capsule capsule, Box3D.CollisionFilter filter,
+                               mut Transform transform, float3 speed, float dt)
+{
+    if (!controller.enabled)
+    {
+        return false;
+    }
+    transform.position = physics.SimpleMove(controller, capsule, transform.position, speed, dt, UnityControllerMeets(controller, filter));
+    return (controller.collisionFlags & 4) != 0;
+}
+
+// Unity's CharacterController.SimpleMove of another entity's controller: moved at the call, so what is read of it after is
+// where it got to. Off (`enabled`), or where the entity has none, it isn't moved and touches nothing.
+bool UnityControllerSimpleMoveOf(mut World world, Box3D.Physics physics, Entity entity, bool enabled, float3 speed, float dt)
+{
+    if (!enabled)
+    {
+        return false;
+    }
+    var capsule = world.Get<Box3D.Capsule>(entity);
+    var filter = world.Get<Box3D.CollisionFilter>(entity);
+    mut bool met = false;
+    world.Edit<Box3D.CharacterController>(entity, controller), world.Edit<Transform>(entity, transform)
+    {
+        met = UnityControllerSimpleMove(physics, controller, capsule, filter, transform, speed, dt);
+    }
+    return met;
+}
+
+// A length of a character's, as its object has it
+float UnityControllerUnscaled(float length, float scale)
+{
+    return scale == 0 ? 0 : length / scale;
+}

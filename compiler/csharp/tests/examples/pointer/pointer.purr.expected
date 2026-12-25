@@ -1,0 +1,63 @@
+settings
+{
+    title = "Pointer and touch";
+}
+
+local scene Main { }
+
+local singleton Trace
+{
+    float2 area = float2(1280, 720);
+    int presses;
+    float flash;
+    float2 last;
+    string edge = "Move the pointer, then press.\nOn a touchscreen, try dragging several fingers.";
+    float2 at;
+    float ring;
+    float2 mouse;
+    List<Finger> fingers;
+    string status;
+    string summary;
+}
+
+view PointerExample_Inspect(Devices devices, mut Trace trace)
+{
+    var pointer = devices.pointer;
+    var at = PointerExample_InArea(pointer.position, trace.area);
+    trace.flash = Math.Max(0, trace.flash - Frame.dt);
+    if (pointer.press.down)
+    {
+        trace.presses += 1;
+        trace.last = at;
+        trace.flash = 0.7;
+        trace.edge = "down: the press began";
+    }
+    if (pointer.press.up) trace.edge = "up: the press ended";
+    trace.at = at;
+    trace.ring = pointer.press.pressed ? 20 : 15;
+    trace.status = $"held: {pointer.press.pressed}    presses: {trace.presses}";
+    trace.mouse = PointerExample_InArea(devices.mouse.position, trace.area);
+    mut var held = 0;
+    trace.fingers.Clear();
+    for (var i = 0; i < devices.touchscreen.touches.count; i++)
+    {
+        var touch = devices.touchscreen.touches[i];
+        if (!touch.press.pressed) continue;
+        held += 1;
+        trace.fingers.Add(Finger { slot = i, id = touch.id, start = PointerExample_InArea(touch.startPosition, trace.area), at = PointerExample_InArea(touch.position, trace.area) });
+    }
+    trace.summary = $"{held} fingers held; slots 0 to 9";
+}
+
+struct Finger
+{
+    int slot;
+    int id;
+    float2 start;
+    float2 at;
+}
+
+float2 PointerExample_InArea(float2 position, float2 area)
+{
+    return float2(position.x, area.y - position.y);
+}

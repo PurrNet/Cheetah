@@ -1,0 +1,246 @@
+settings
+{
+    title = "Flags";
+    tickRate = 30;
+    maxPlayers = 2;
+}
+
+scene Main { }
+
+event(EarlySpawned) Game_Setup(with Main)
+{
+    Spawn(Walls);
+    Spawn(Strays);
+}
+
+component Strays
+{
+    Sides held = Sides.Left;
+    int seventeen = 17;
+    int others;
+    int kept;
+    int text;
+    int every;
+}
+
+[Tick]
+system Strays_Differ(mut Strays strays)
+{
+    strays.every = int(Traits((-1)));
+    strays.others = int(~strays.held);
+    strays.kept = int(Sides(strays.seventeen));
+    strays.text = $"{(Team.Red | Team.Blue)}".length;
+}
+
+component Walls
+{
+    int ticks;
+    Sides open = Sides.Left | Sides.Top;
+    Traits traits = Traits.Fast;
+    int tests;
+    bool any;
+    Mode mode;
+    Sides joined;
+    Sides both;
+    Sides either;
+    Sides rest;
+    Sides cleared;
+    Sides sets;
+    Sides pick;
+    Sides last;
+    Mood mood;
+    Team teams;
+    List<Sides> seen;
+    int seenCount;
+    int number;
+    Sides back;
+    Sides low;
+    Sides none;
+    long wide;
+    Traits narrowed;
+    Mode fromSides;
+    Team fromSome;
+    float half;
+    int kind;
+    int texts;
+    Sides handed;
+    bool top;
+    int over;
+    Sides given;
+    Sides zero;
+}
+
+[Tick]
+system Walls_Turns(mut Walls walls)
+{
+    walls.ticks++;
+    walls.open = Sides((walls.ticks * 5 % 16));
+    walls.traits = Traits((1 << walls.ticks % 3)) | (walls.ticks % 4 == 0 ? Traits.Boss : Traits(0));
+}
+
+[Tick]
+system Walls_Tests(mut Walls walls)
+{
+    walls.tests = 0;
+    if (walls.open.Has(Sides.Left)) walls.tests += 1;
+    if (walls.open.Has(Sides.Left | Sides.Top)) walls.tests += 2;
+    if ((walls.open & Sides.Right) != default) walls.tests += 4;
+    if ((walls.open & Sides.Right) == default) walls.tests += 8;
+    if (default != (walls.open & Sides.Walls)) walls.tests += 16;
+    if ((walls.open & Walls_Corner) == Walls_Corner) walls.tests += 32;
+    if ((walls.open & Sides.Walls) == Sides.Left) walls.tests += 64;
+    if (walls.open == default) walls.tests += 128;
+    if (walls.open != default) walls.tests += 256;
+    if (walls.open == Sides.None) walls.tests += 512;
+    if (walls.open == (Sides.Left | Sides.Top)) walls.tests += 1024;
+    if (walls.open.Has(Sides.None)) walls.tests += 2048;
+    if (walls.mode == default) walls.tests += 4096;
+    if (!walls.open.Has(Sides.Bottom) && (walls.open | Sides.Bottom).Has(Sides.Bottom)) walls.tests += 8192;
+    walls.any = walls.traits.Has(Traits.Boss) || (walls.traits & (Traits.Fast | Traits.Flying)) != default;
+}
+
+[Tick]
+system Walls_Joins(mut Walls walls)
+{
+    walls.joined = walls.open | Sides.Bottom;
+    walls.both = walls.open & Sides.Walls;
+    walls.either = walls.open ^ Sides.All;
+    walls.rest = ~walls.open & Sides.All;
+    walls.cleared = walls.open & ~Sides.Left;
+    walls.sets = walls.open;
+    walls.sets |= Sides.Right;
+    walls.sets &= ~Sides.Left;
+    walls.sets ^= Sides.Top;
+    walls.traits |= Traits.Strong;
+    walls.mood = Mood.Hot | (walls.ticks % 2 == 0 ? Mood.Cold : Mood.Calm);
+    walls.teams = Team.Red | Team.Blue;
+    walls.teams &= ~Team.Red;
+    if (walls.ticks % 3 == 0) walls.teams ^= Team.Green;
+    walls.pick = walls.any ? Sides.Left : Sides.Right | Sides.Top;
+    walls.seen.Add(walls.open | walls.pick);
+    walls.seenCount = walls.seen.count;
+    walls.last = walls.seen[walls.seen.count - 1];
+}
+
+[Tick]
+system Walls_Numbers(mut Walls walls)
+{
+    walls.number = int(walls.open) + int((walls.open & Sides.Walls)) * 16 + byte(walls.rest) * 256;
+    walls.back = Sides((walls.number % 16));
+    walls.low = Sides((walls.number & 3));
+    walls.none = Sides(0);
+    walls.wide = long(walls.traits);
+    walls.narrowed = Traits(int(walls.wide));
+    walls.mode = Mode((walls.ticks % 3));
+    walls.fromSides = Mode(int(walls.open));
+    walls.fromSome = Team(int((walls.open & (Sides.Left | Sides.Right | Sides.Top))));
+    walls.half = float(int(walls.open)) / 2;
+}
+
+[Tick]
+system Walls_Says(mut Walls walls)
+{
+    switch (walls.open)
+    {
+        case Sides.None:
+            walls.kind = 0;
+            break;
+        case Sides.Left | Sides.Top:
+        case Sides.All:
+            walls.kind = 2;
+            break;
+        default:
+            walls.kind = 1;
+            break;
+    }
+    walls.texts = $"{walls.open}".length + $"{walls.traits}".length * 100;
+    if ($"{walls.open}" == "Left, Top") walls.texts += 10000;
+    if ($"{walls.open}" == "All") walls.texts += 20000;
+    if ($"{walls.open}" == "Walls, Top") walls.texts += 40000;
+    if ($"{walls.mood}" == "Both") walls.texts += 80000;
+    walls.handed = Walls_Without(walls.open, Sides.Left);
+    walls.top = Walls_Has(walls, Sides.Top);
+}
+
+[Tick]
+system Walls_Zeros(mut Walls walls)
+{
+    walls.over = 0;
+    if ((walls.open & Sides.Walls) > Sides(0)) walls.over += 1;
+    switch (walls.open & Sides.Left)
+    {
+        case Sides(0):
+            walls.over += 2;
+            break;
+        default:
+            walls.over += 4;
+            break;
+    }
+    walls.given = Walls_Or(walls.open & Sides.Walls);
+    walls.zero = Walls_Or(walls.open, Sides.Top) == Sides.All ? Walls_NoSides() : Walls_Or(walls.open, Sides.Right);
+    if (Walls_NoSides() == default) walls.over += 8;
+}
+
+flags enum Sides : byte
+{
+    None = 0,
+    Left = 1,
+    Right = 2,
+    Top = 4,
+    Bottom = 8,
+    Walls = 3,
+    All = 15,
+}
+
+flags enum Traits
+{
+    Fast = 1,
+    Strong = 2,
+    Flying = 4,
+    Boss = 1073741824,
+}
+
+flags enum Team
+{
+    Red = 1,
+    Blue = 2,
+    Green = 4,
+}
+
+enum Mode
+{
+    Idle,
+    Open,
+    Shut,
+    Past = 3,
+}
+
+flags enum Mood : ushort
+{
+    Calm = 0,
+    Hot = 1,
+    Cold = 2,
+    Both = 3,
+}
+
+const Sides Walls_Corner = Sides.Left | Sides.Top;
+
+Sides Walls_Without(Sides from, Sides what)
+{
+    return from & ~what;
+}
+
+bool Walls_Has(Walls walls, Sides what)
+{
+    return (walls.open & what) == what;
+}
+
+Sides Walls_Or(Sides a, Sides b = Sides.Bottom)
+{
+    return a | b;
+}
+
+Sides Walls_NoSides()
+{
+    return Sides(0);
+}

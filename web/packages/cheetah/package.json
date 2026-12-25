@@ -1,0 +1,25 @@
+{
+  "name": "@purrnet/cheetah",
+  "version": "0.0.0",
+  "description": "A PurrNet Cheetah game on a web page: deterministic, server-authoritative, predicted and rolled back, built by purr web. Draws nothing; @purrnet/three shows it.",
+  "license": "MIT",
+  "type": "module",
+  "engines": { "node": ">=24.22.1" },
+  "sideEffects": false,
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./binding": {
+      "types": "./dist/binding.d.ts",
+      "default": "./dist/binding.js"
+    }
+  },
+  "files": [
+    "dist",
+    "src",
+    "docs",
+    "README.md"
+  ]
+}

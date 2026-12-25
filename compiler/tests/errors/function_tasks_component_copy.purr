@@ -1,0 +1,19 @@
+// expect: 'Shove' starts a task with its 'body', so it needs an entity's component, not a copy
+// expect: it starts the task on line 12
+// expect: pass this code's own parameter, or call 'Shove' in 'world.Edit<Body>(entity, body) { ... }'
+component Body { float speed; }
+scene Main { }
+
+async void Push(Body body)
+{
+    await Wait.Ticks(1);
+}
+
+void Shove(Body body) { Push(body); }
+
+system Start(Body body)
+{
+    Shove(body);
+    var copy = body;
+    Shove(copy);
+}

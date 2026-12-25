@@ -1,0 +1,12 @@
+<Project Sdk="Godot.NET.Sdk/4.7.2">
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <EnableDynamicLoading>true</EnableDynamicLoading>
+    <Nullable>disable</Nullable>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+  </PropertyGroup>
+  <Import Project="addons/purr/csharp/PurrNet.Cheetah.Godot.props"
+          Condition="Exists('addons/purr/csharp/PurrNet.Cheetah.Godot.props')" />
+  <Import Project="../addons/purr/csharp/PurrNet.Cheetah.Godot.props"
+          Condition="!Exists('addons/purr/csharp/PurrNet.Cheetah.Godot.props') and Exists('../addons/purr/csharp/PurrNet.Cheetah.Godot.props')" />
+</Project>

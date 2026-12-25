@@ -1,0 +1,317 @@
+settings
+{
+    title = "Broadcast";
+    tickRate = 30;
+    maxPlayers = 2;
+}
+
+scene Main { }
+
+component Level
+{
+    Prefab tree;
+}
+
+event(EarlySpawned) Level_OnEarlySpawned(Level level, without UnityEngine.Inactive)
+{
+    Spawn(level.tree);
+}
+
+component Health
+{
+    int id;
+    int hp;
+}
+
+component Hub
+{
+    Entity<Leafer> leaf;
+    Entity<Health> b;
+    int ticks;
+    int down;
+    int up;
+}
+
+[Tick]
+system Hub_OnTick(mut Hub hub, mut World world, mut HubStatics hubStatics, without UnityEngine.Inactive)
+{
+    hub.ticks++;
+    {
+        foreach (var sentHealth in AllUnderWithHealth(world, this))
+        {
+            world.Edit<Health>(sentHealth, health)
+            {
+                Health_Heal(health, 1);
+            }
+        }
+        foreach (var sentShield in AllUnderWithShield(world, this))
+        {
+            world.Edit<Shield>(sentShield, shield)
+            {
+                Shield_Heal(shield, 1);
+            }
+        }
+    }
+    if (hub.ticks == 1)
+    {
+        hubStatics.marks = 0;
+        {
+            foreach (var sentHealth in AllUnderWithHealth(world, this)) Health_Mark(world.Get<Health>(sentHealth), hubStatics);
+            foreach (var sentShield in AllUnderWithShield(world, this)) Shield_Mark(world.Get<Shield>(sentShield), hubStatics);
+        }
+        hub.down = hubStatics.marks;
+    }
+    if (hub.ticks == 2)
+    {
+        hubStatics.marks = 0;
+        {
+            foreach (var sentHealth in AllAboveWithHealth(world, hub.leaf)) Health_Mark(world.Get<Health>(sentHealth), hubStatics);
+            foreach (var sentShield in AllAboveWithShield(world, hub.leaf)) Shield_Mark(world.Get<Shield>(sentShield), hubStatics);
+        }
+        hub.up = hubStatics.marks;
+    }
+    if (hub.ticks == 3)
+    {
+        hub.b.Add(UnityEngine.InactiveSelf);
+        hub.b.Send(UnityEngine.Settle { of = hub.b });
+    }
+}
+
+component Leafer { }
+
+[Tick]
+system Leafer_Climb(mut World world, with Leafer, without UnityEngine.Inactive)
+{
+    foreach (var sentHealth in AllAboveWithHealth(world, this))
+    {
+        world.Edit<Health>(sentHealth, health)
+        {
+            Health_Heal(health, 10);
+        }
+    }
+    foreach (var sentShield in AllAboveWithShield(world, this))
+    {
+        world.Edit<Shield>(sentShield, shield)
+        {
+            Shield_Heal(shield, 10);
+        }
+    }
+}
+
+component Shield
+{
+    int id;
+    int points;
+}
+
+void Health_Heal(mut Health health, int amount)
+{
+    health.hp += amount;
+}
+
+void Shield_Heal(mut Shield shield, int amount)
+{
+    shield.points += amount;
+}
+
+void Health_Mark(Health health, mut HubStatics hubStatics)
+{
+    hubStatics.marks = hubStatics.marks * 10 + health.id;
+}
+
+void Shield_Mark(Shield shield, mut HubStatics hubStatics)
+{
+    hubStatics.marks = hubStatics.marks * 10 + shield.id;
+}
+
+// The statics of `Hub` that the simulation's code reads or writes: one value each for the match
+singleton HubStatics
+{
+    int marks;
+}
+
+// Unity's GetComponentsInParent<Health>(): every entity with a Health from `from` up its parents, `from` first, passing
+// over the entities that are off. A chain of parents from bytes that comes back on itself ends where the walk meets
+// `mark` again.
+List<Entity<Health>> AllAboveWithHealth(World world, Entity from)
+{
+    Entity none = default;
+    mut List<Entity<Health>> found = [];
+    mut var at = from;
+    mut var mark = from;
+    mut var span = 1;
+    mut var walked = 0;
+    while (at != none)
+    {
+        if (!world.Has<UnityEngine.Inactive>(at) && world.Has<Health>(at))
+            found.Add(Entity<Health>(at));
+        at = world.Parent(at);
+        walked += 1;
+        if (at == mark)
+            break;
+        if (walked == span)
+        {
+            mark = at;
+            span = span * 2;
+            walked = 0;
+        }
+    }
+    return found;
+}
+
+// Unity's GetComponentsInParent<Shield>(): every entity with a Shield from `from` up its parents, `from` first, passing
+// over the entities that are off. A chain of parents from bytes that comes back on itself ends where the walk meets
+// `mark` again.
+List<Entity<Shield>> AllAboveWithShield(World world, Entity from)
+{
+    Entity none = default;
+    mut List<Entity<Shield>> found = [];
+    mut var at = from;
+    mut var mark = from;
+    mut var span = 1;
+    mut var walked = 0;
+    while (at != none)
+    {
+        if (!world.Has<UnityEngine.Inactive>(at) && world.Has<Shield>(at))
+            found.Add(Entity<Shield>(at));
+        at = world.Parent(at);
+        walked += 1;
+        if (at == mark)
+            break;
+        if (walked == span)
+        {
+            mark = at;
+            span = span * 2;
+            walked = 0;
+        }
+    }
+    return found;
+}
+
+// Unity's GetComponentsInChildren<Health>(): every entity with a Health from `from` down, `from` first and then each
+// child and what is under it, depth first in Unity's order, passing over the entities that are off and what is under
+// them. The walk goes down to a child only where it names the entity above as its parent, and never back to `from`, so
+// it ends whatever links a world from bytes holds.
+List<Entity<Health>> AllUnderWithHealth(World world, Entity from)
+{
+    mut List<Entity<Health>> found = [];
+    mut var at = from;
+    while (at != default)
+    {
+        var on = !world.Has<UnityEngine.Inactive>(at);
+        if (on && world.Has<Health>(at))
+            found.Add(Entity<Health>(at));
+        at = world.NextUnder(from, at, on);
+    }
+    return found;
+}
+
+// Unity's GetComponentsInChildren<Shield>(): every entity with a Shield from `from` down, `from` first and then each
+// child and what is under it, depth first in Unity's order, passing over the entities that are off and what is under
+// them. The walk goes down to a child only where it names the entity above as its parent, and never back to `from`, so
+// it ends whatever links a world from bytes holds.
+List<Entity<Shield>> AllUnderWithShield(World world, Entity from)
+{
+    mut List<Entity<Shield>> found = [];
+    mut var at = from;
+    while (at != default)
+    {
+        var on = !world.Has<UnityEngine.Inactive>(at);
+        if (on && world.Has<Shield>(at))
+            found.Add(Entity<Shield>(at));
+        at = world.NextUnder(from, at, on);
+    }
+    return found;
+}
+
+// Unity's objects that are off: an entity has InactiveSelf while `activeSelf` is false, and Inactive while
+// `activeInHierarchy` is (what Unity runs no method of); Unawoken while it was never on (Unity sent it no
+// Awake). A turn sends it Enabling or Disabling where Unity's messages hear them
+namespace UnityEngine
+{
+    [Sparse] component InactiveSelf { }
+    component Inactive { }
+    [Sparse] component Unawoken { }
+
+    // Where objects are under others, a turn and a change of parent send the object Settle: its place in the scene,
+    // and that of every object under it, is worked out again as its turn in the tick's queue comes
+    event Settle { Entity of; }
+
+    // Whether an object above `at` is off by its own flag. A chain of parents from bytes that comes back on itself
+    // ends where the walk meets `mark` again.
+    bool AboveOff(World world, Entity at)
+    {
+        mut var up = world.Parent(at);
+        mut var mark = up;
+        mut var span = 1;
+        mut var walked = 0;
+        while (up != default)
+        {
+            if (world.Has<InactiveSelf>(up))
+                return true;
+            up = world.Parent(up);
+            walked += 1;
+            if (up == mark)
+                return false;
+            if (walked == span)
+            {
+                mark = up;
+                span = span * 2;
+                walked = 0;
+            }
+        }
+        return false;
+    }
+
+    // `of` and every object under it, depth first in Unity's order, passing over what is under an object off by its
+    // own flag: each is off where `of` or an object above it is off by its own, and on where none is. Each is told and
+    // given what it is, where it was so already too: what hears a turn runs only where it changes, and the last word
+    // the tick says of an object is the one it ends with. One going on is told as the walk reaches it, before what is
+    // under it; one going off as the walk leaves it, after what is under it (Unity's OnEnable comes before its
+    // children's, and its OnDisable after theirs). The walk goes down to a child only where it names the entity above
+    // as its parent, and never back to `of`, so it ends whatever links a world from bytes holds.
+    event(Settle settle) Settled(World world)
+    {
+        Entity none = default;
+        var from = settle.of;
+        bool off = world.Has<InactiveSelf>(from) || AboveOff(world, from);
+        mut var at = from;
+        while (true)
+        {
+            if (!off)
+            {
+                at.Remove(Inactive, Unawoken);
+            }
+            mut var down = world.FirstChild(at);
+            while (down != none && down != from && world.Parent(down) == at && world.Has<InactiveSelf>(down))
+                down = world.NextSibling(down);
+            if (down != none && down != from && world.Parent(down) == at)
+            {
+                at = down;
+                continue;
+            }
+            // `at` is left, everything under it told; then the one after it, or after the nearest above it that has one
+            while (true)
+            {
+                if (at == none)
+                    return;
+                if (off)
+                {
+                    at.Add(Inactive);
+                }
+                if (at == from)
+                    return;
+                mut var after = world.NextSibling(at);
+                var above = world.Parent(at);
+                while (after != none && after != from && world.Parent(after) == above && world.Has<InactiveSelf>(after))
+                    after = world.NextSibling(after);
+                if (after != none && after != from && world.Parent(after) == above)
+                {
+                    at = after;
+                    break;
+                }
+                at = above;
+            }
+        }
+    }
+}

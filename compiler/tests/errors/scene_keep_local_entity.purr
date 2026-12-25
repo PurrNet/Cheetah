@@ -1,0 +1,4 @@
+// expect: Scene.Keep keeps an entity of the match. This machine's entities stay until this machine's code destroys them or unloads their scene
+scene Main { }
+component Marker { }
+view Show() { var marker = local Spawn(Marker); Scene.Keep(marker); }

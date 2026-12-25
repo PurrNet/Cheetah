@@ -1,0 +1,168 @@
+settings
+{
+    title = "Statements";
+    tickRate = 30;
+    maxPlayers = 2;
+}
+
+component Bag
+{
+    List<Item> items;
+    Map<int, int> counts;
+    List<Tuple2<int, float>> scores;
+    Tuple2<int, int> range;
+    int[4] lanes;
+    int total;
+    int steps;
+    string label;
+}
+
+component Counter
+{
+    Entity bag;
+    int seen;
+}
+
+scene Main { }
+
+event(EarlySpawned) Game_Setup(with Main)
+{
+    Spawn(Counter { bag = Spawn(Bag) });
+}
+
+[Tick]
+system Game_Work(mut Bag bag)
+{
+    var values = Game_Range(bag.items);
+    var min = values.Item1;
+    var max = values.Item2;
+    bag.range = Tuple2<int, int> { Item1 = min, Item2 = max };
+    if (bag.range.Item1 == 0 && bag.range.Item2 == 0) bag.total++;
+    if ((min != 1 || max != 2)) bag.total--;
+    foreach (var item in bag.scores)
+    {
+        var id = item.Item1;
+        var score = item.Item2;
+        if (score > 1) bag.total += id;
+    }
+    foreach (var entry in bag.counts)
+    {
+        var key = entry.key;
+        var count = entry.value;
+        bag.total += key * count;
+    }
+    foreach (var it in bag.items)
+    {
+        bag.label = Game_Describe(it);
+        if (it.weight > 3 && it.kind != Kind.Small) bag.steps++;
+        if (it.kind == Kind.Big && it.weight > 10)
+        {
+            bag.total += 10;
+        }
+        else if (it.weight < 0)
+        {
+            var w = it.weight;
+            bag.total -= w;
+        }
+    }
+    bag.total += Game_Score(bag.label, bag.total);
+    {
+        var value = Game_Pick(bag.total);
+        if (value > 10 && bag.total % 2 == 0)
+        {
+            bag.total /= 2;
+        }
+        else
+        {
+            var small = value;
+            bag.total += small;
+        }
+    }
+    for (int k = 0; k < 4; k++)
+    {
+        bag.lanes[k] += k;
+    }
+    mut int j = 0;
+    var firstIndex = j;
+    j = 3;
+    bag.lanes[firstIndex] = j;
+    bag.steps += 4 + 8;
+    bag.label = $"C:\\games\\{bag.label} \"{bag.steps}\" {{kept}}";
+    bag.label = $"first {bag.steps}\nsecond";
+    bag.label += "tab\there\r\n" + "it's é" + "C:\\dir" + "A";
+    int floor = 0x80000000;
+    bag.steps += floor + 2147483647 + 1;
+}
+
+[Tick]
+system Game_Peek(mut Counter counter, World world)
+{
+    counter.seen = Game_Peek_Weight(world, counter.bag);
+}
+
+[Tick]
+system Game_Count(Counter counter, mut World world)
+{
+    if (counter.seen > 100) Game_Count_Bump(world, counter.bag);
+}
+
+struct Item
+{
+    int weight;
+    Kind kind;
+    float2 at;
+}
+
+Tuple2<int, int> Game_Range(List<Item> items)
+{
+    mut int min = 2147483647;
+    mut int max = -2147483647;
+    foreach (var it in items)
+    {
+        if (it.weight < min) min = it.weight;
+        if (it.weight > max) max = it.weight;
+    }
+    return Tuple2<int, int> { Item1 = min, Item2 = max };
+}
+
+string Game_Describe(Item item)
+{
+    return (item.weight == 0 ? "empty" : item.kind == Kind.Huge && item.weight > 50 ? "huge" : item.at.x > 0 ? "right" : "other");
+}
+
+enum Kind
+{
+    Small,
+    Big,
+    Huge,
+}
+
+int Game_Score(string label, int n)
+{
+    return (label == "a" && n == 0 ? 1 : label == "a" ? 2 : n > 10 ? 3 : 0);
+}
+
+int Game_Pick(int n)
+{
+    return n % 17;
+}
+
+int Game_Peek_Weight(World world, Entity e)
+{
+    return world.Has<Bag>(e) ? world.Get<Bag>(e).total : 0;
+}
+
+void Game_Count_Bump(mut World w, Entity e)
+{
+    w.Edit<Bag>(e, other)
+    {
+        other.steps++;
+    }
+}
+
+// C#'s tuple of 2 values: its values in order, Item1 on
+struct Tuple2<T1, T2>
+{
+    T1 Item1;
+    T2 Item2;
+}

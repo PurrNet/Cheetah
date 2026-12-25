@@ -1,0 +1,10 @@
+// expect: match code can't call 'Kids', which asks about local entities through its World
+scene Main { }
+local singleton Grove { LocalEntity root; int kids; }
+singleton Tree { int kids; }
+int Kids(World world, LocalEntity e) { return world.ChildCount(e); }
+system Look(mut Tree tree, World world)
+{
+    LocalEntity none = default;
+    tree.kids = Kids(world, none);
+}

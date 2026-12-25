@@ -1,0 +1,128 @@
+// Mesh asset lists and maps handed to synchronous helpers: overloads, recursion,
+// a method, named arguments, a map's read-only methods, foreach, beside an
+// effectful argument and a mutable list, to an Action and to a sort's comparison.
+// Nothing of the pack is kept, and what a helper gives back is a value like any other.
+// The pack's own list or map is handed over as it is: the scratch area's mark says
+// nothing was copied on the way in, beside a list the helper changes or to an Action.
+struct Point
+{
+    float3 position;
+}
+
+asset List<Mesh<Vertex3>> models = "assets/meshes/*.glb";          // pair.glb, quad.glb
+asset Map<string, Mesh<Vertex3>> meshes = "assets/meshes/*.glb";
+asset List<Mesh<Point>> shapes = "assets/meshes/*.gl*";            // inline.gltf, pair.glb, quad.glb, strip.gltf
+asset Map<string, Mesh<Point>> outlines = "assets/meshes/*.gl*";
+
+scene Main { }
+singleton Geometry { int count; int vertices; }
+local singleton Seen
+{
+    int models;
+    int shapes;
+    int entries;
+    int vertices;
+    int misses;
+    int order;
+    int before;
+    int inside;
+    int action;
+    int named;
+    int namedAction;
+    bool found;
+    Mesh<Vertex3> kept;
+    Mesh<Point> outline;
+    int picked;
+    int keptVertices;
+    int outlineFaces;
+    List<int> values;
+}
+
+extern int ScratchMark();
+
+int Count(List<Mesh<Vertex3>> values) { return values.count; }
+int Count(List<Mesh<Point>> values) { return values.count; }
+
+Mesh<Vertex3> Pick(List<Mesh<Vertex3>> values, int index, int depth)
+{
+    return depth > 0 ? Pick(values, index, depth - 1) : values[index];
+}
+
+struct Picker
+{
+    int index;
+    Mesh<Vertex3> From(List<Mesh<Vertex3>> values) { return Pick(values, index, 2); }
+}
+
+int Vertices(List<Mesh<Vertex3>> values)
+{
+    mut int sum = 0;
+    foreach (var model in values) sum += model.vertices.count;
+    return sum;
+}
+
+system GeometryCount(mut Geometry geometry)
+{
+    geometry.count = Count(models);
+    geometry.vertices = Vertices(models);
+}
+
+void Inspect(Map<string, Mesh<Vertex3>> geometry, Map<string, Mesh<Point>> points, mut Seen seen)
+{
+    seen.entries = geometry.count + points.count;
+    if (geometry.Has("assets/meshes/pair.glb") && geometry.TryGet("assets/meshes/quad.glb", out var model))
+    {
+        seen.found = true;
+        seen.kept = model;
+    }
+    if (!points.TryGet("missing", out _)) seen.misses++;
+    seen.outline = points["assets/meshes/strip.gltf"];
+    foreach (var entry in geometry) if (entry.key != "") seen.models++;
+    foreach (var entry in points) seen.shapes += entry.value.indices.count > 0 ? 1 : 0;
+    foreach (var entry in geometry) seen.vertices += entry.value.vertices.count;
+}
+
+int Bump(mut Seen seen) { seen.order++; return seen.order; }
+
+// Beside a list the helper changes, of ints as a mesh's indices are: by the types alone a list of meshes could
+// hold it, and any other list of meshes is handed over as a copy. The asset is the pack's, which nothing changes.
+int Observe(List<Mesh<Vertex3>> values, mut List<int> ordinary, int flag)
+{
+    var mark = ScratchMark();
+    ordinary.Add(flag + values.count);
+    return mark;
+}
+
+int ObserveNamed(Map<string, Mesh<Vertex3>> values, mut List<int> ordinary)
+{
+    var mark = ScratchMark();
+    ordinary.Add(values.count);
+    return mark;
+}
+
+void With(List<Mesh<Vertex3>> values, Action body) { if (values.count > 0) body(); }
+void WithNamed(Map<string, Mesh<Vertex3>> values, Action body) { if (values.count > 0) body(); }
+
+void Sort(List<Mesh<Vertex3>> solids, mut List<int> values)
+{
+    values.Sort(a, b) { return Count(solids) > 0 ? a < b : a > b; }
+}
+
+view Exercise(mut Seen seen)
+{
+    seen.models = Count(models);
+    seen.shapes = Count(shapes);
+    seen.vertices = 0;
+    Inspect(points: outlines, geometry: meshes, seen: seen);
+    seen.kept = Picker { index = 1 }.From(models);
+    seen.before = ScratchMark();
+    seen.inside = Observe(models, seen.values, Bump(seen));
+    seen.named = ObserveNamed(meshes, seen.values);
+    With(models) { seen.action = ScratchMark() == seen.before ? Count(models) : -1; }
+    WithNamed(meshes) { seen.namedAction = ScratchMark() == seen.before ? 1 : -1; }
+    Sort(models, seen.values);
+    // An element a helper gave back is a value like any other: its lists are read where it's kept
+    seen.picked = Pick(models, 0, 1).vertices.count;
+    seen.keptVertices = seen.kept.vertices.count;
+    seen.outlineFaces = seen.outline.indices.count;
+}

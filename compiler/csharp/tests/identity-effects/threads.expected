@@ -1,0 +1,4 @@
+Barrel_Burn (per entity): across threads
+Bullet_Fly (per entity): across threads
+Crate_Rot (per entity): across threads
+Turret_Fire (per entity): across threads

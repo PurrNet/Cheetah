@@ -1,0 +1,41 @@
+component Picker
+{
+    int? pick;
+    int? none;
+    int? down;
+    int? stepped;
+    float? speed;
+    int age;
+}
+
+[Tick]
+system Picker_Tick(mut Picker picker)
+{
+    picker.age += 1;
+    if (picker.none != null) picker.none = picker.none! + 1;
+    if (picker.age == 1) picker.down = 5;
+    else
+    {
+        if (picker.down != null) picker.down = picker.down! - 1;
+    }
+    if (picker.stepped != null) picker.stepped = picker.stepped! + 1;
+    if (picker.age == 2) picker.stepped = 7;
+    if (picker.age > 1)
+    {
+        if (picker.speed != null) picker.speed = picker.speed! - 1;
+    }
+    else picker.speed = 1.5;
+    picker.pick = (picker.pick != null) ? picker.pick! + 1 : 0;
+    if (picker.speed != null) picker.speed = picker.speed! * 2;
+    else picker.speed = null;
+    mut int? local = picker.pick;
+    if (local != null) local = local! + 1;
+    if ((local != null && local! > 3)) picker.pick = null;
+}
+
+scene Main { }
+
+event(EarlySpawned) Rules_Setup(with Main)
+{
+    Spawn(Picker);
+}

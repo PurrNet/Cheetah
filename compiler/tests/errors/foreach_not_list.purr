@@ -1,0 +1,4 @@
+// expect: foreach can't go over int: use a list, array, map, set, grid, text or query
+scene Main { }
+singleton Seen { int n; string name = "ab"; char mark; }
+system S(mut Seen seen) { foreach (var c in seen.n) seen.n += 1; }

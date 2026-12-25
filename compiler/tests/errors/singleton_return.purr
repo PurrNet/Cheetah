@@ -1,0 +1,4 @@
+// expect: a function can't return a singleton
+singleton Score { int value; }
+Score Copy(Score score) { return score; }
+scene Main { }

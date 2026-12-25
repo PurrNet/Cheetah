@@ -1,0 +1,141 @@
+#include "PurrPlaces.h"
+
+#include "Dom/JsonObject.h"
+#include "EdGraph/EdGraphNode.h"
+#include "Editor.h"
+#include "Engine/Blueprint.h"
+#include "HAL/FileManager.h"
+#include "Kismet2/KismetEditorUtilities.h"
+#include "Misc/FileHelper.h"
+#include "Misc/Paths.h"
+#include "PurrBlueprints.h"
+#include "PurrMatch.h"
+#include "Serialization/JsonReader.h"
+#include "Serialization/JsonSerializer.h"
+#include "SourceCodeNavigation.h"
+#include "Subsystems/AssetEditorSubsystem.h"
+
+FString FPurrPlace::ToString() const
+{
+	return Blueprint.IsEmpty() ? FString::Printf(TEXT("%s:%d"), *FPaths::GetCleanFilename(File), Line) : FPaths::GetBaseFilename(Blueprint);
+}
+
+void FPurrPlace::Open() const
+{
+	if (Blueprint.IsEmpty())
+	{
+		FSourceCodeNavigation::OpenSourceFile(File, Line, Column);
+	}
+	else if (const UEdGraphNode* Node = FPurrBlueprints::NodeAt(FPaths::GetCleanFilename(File), Line))
+	{
+		FKismetEditorUtilities::BringKismetToFocusAttentionOnObject(Node);
+	}
+	else if (UBlueprint* Asset = LoadObject<UBlueprint>(nullptr, *Blueprint)) // Written before this editor opened
+	{
+		GEditor->GetEditorSubsystem<UAssetEditorSubsystem>()->OpenEditorForAsset(Asset);
+	}
+}
+
+// A Blueprint's code is a file of the editor's, whose first line says which asset it was written of
+FPurrPlace FPurrPlaces::At(const FString& File, int32 Line, int32 Column)
+{
+	FPurrPlace Place;
+	if (File.IsEmpty() || FPaths::IsRelative(File)) // The plugin's own, which no project has
+	{
+		return Place;
+	}
+	if (FPaths::GetCleanFilename(FPaths::GetPath(File)) == TEXT("PurrBlueprints"))
+	{
+		FString Text, First, Rest;
+		FFileHelper::LoadFileToString(Text, *File, FFileHelper::EHashOptions::None, FILEREAD_Silent);
+		if (!Text.Left(1024).Split(TEXT("Generated from the Blueprint "), nullptr, &Rest) || !Rest.Split(TEXT(" by the "), &First, nullptr))
+		{
+			return Place; // Gone since: what was written of it is nothing to open
+		}
+		Place.Blueprint = First;
+	}
+	Place.File = File;
+	Place.Line = Line;
+	Place.Column = Column;
+	return Place;
+}
+
+bool FPurrPlaces::Renew()
+{
+	const FString File = FPaths::GetPath(UPurrMatch::LevelFile()) / TEXT("schedule.json");
+	const FDateTime Now = IFileManager::Get().GetTimeStamp(*File);
+	if (Now == Of)
+	{
+		return false;
+	}
+	FString Text;
+	TSharedPtr<FJsonObject> Whole;
+	if (Now != FDateTime::MinValue() && (!FFileHelper::LoadFileToString(Text, *File, FFileHelper::EHashOptions::None, FILEREAD_Silent)
+		|| !FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(Text), Whole) || !Whole))
+	{
+		return false; // A build is writing it: whole the next time
+	}
+	Of = Now;
+	Names.Reset();
+	Lines.Reset();
+	Hints.Reset();
+	const auto Each = [&Whole](const TCHAR* Field, TFunctionRef<void(const FJsonObject&)> Do)
+	{
+		const TArray<TSharedPtr<FJsonValue>>* All = nullptr;
+		if (Whole && Whole->TryGetArrayField(Field, All))
+		{
+			for (const TSharedPtr<FJsonValue>& One : *All)
+			{
+				Do(*One->AsObject());
+			}
+		}
+	};
+	TMap<FString, FPurrPlace> Known; // One a Blueprint's file is read for is asked for by many lines
+	const auto PlaceOf = [&Known](const FJsonObject& Is)
+	{
+		FString Named;
+		int32 Line = 0, Column = 0;
+		if (!Is.TryGetStringField(TEXT("file"), Named) || !Is.TryGetNumberField(TEXT("line"), Line) || !Is.TryGetNumberField(TEXT("column"), Column))
+		{
+			return FPurrPlace();
+		}
+		const FPurrPlace* Its = Known.Find(Named);
+		FPurrPlace Place = Its ? *Its : Known.Add(Named, At(Named, Line, Column));
+		Place.Line = Line;
+		Place.Column = Column;
+		return Place;
+	};
+	Each(TEXT("systems"), [&](const FJsonObject& Is)
+	{
+		if (const FPurrPlace Place = PlaceOf(Is); Place.IsKnown())
+		{
+			Names.Add(Is.GetStringField(TEXT("name")), Place);
+		}
+	});
+	Each(TEXT("lines"), [&](const FJsonObject& Is)
+	{
+		TArray<FPurrSpan>& Line = Lines.AddDefaulted_GetRef();
+		for (const TSharedPtr<FJsonValue>& One : Is.GetArrayField(TEXT("spans")))
+		{
+			const FJsonObject& Span = *One->AsObject();
+			FPurrSpan& To = Line.Add_GetRef({ Span.GetStringField(TEXT("text")), PlaceOf(Span) });
+			Span.TryGetStringField(TEXT("tip"), To.Tip);
+			if (To.Place.Blueprint.Len() && To.Text == FString::Printf(TEXT("%s:%d"), *FPaths::GetCleanFilename(To.Place.File), To.Place.Line))
+			{
+				To.Text = To.Place.ToString(); // No line of a file its author has
+			}
+		}
+	});
+	if (Lines.Num() && Lines[0].Num())
+	{
+		Lines[0][0].Text.RemoveFromStart(TEXT("PurrSource: ")); // The folder it was built of
+	}
+	Each(TEXT("hints"), [&](const FJsonObject& Is)
+	{
+		if (const FPurrPlace Place = PlaceOf(Is); Place.IsKnown())
+		{
+			Hints.Add({ Place, Is.GetStringField(TEXT("id")) + TEXT(": ") + Is.GetStringField(TEXT("message")) });
+		}
+	});
+	return true;
+}

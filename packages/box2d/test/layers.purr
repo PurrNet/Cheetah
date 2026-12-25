@@ -1,0 +1,169 @@
+using Box2D;
+
+// The game's own layer matrix (layers_test.c): Unity's Physics2D.IgnoreLayerCollision as a game runs, kept by
+// UseLayerMatrix from the game's own rows, as the Unity glue declares them for a game whose code changes the matrix.
+// Every shape is on one of Unity's layers' category bits, with a mask of every layer and its filter `layered`, as such a
+// game's colliders are baked. The rows start empty (every layer meets every layer) and the script fills them as the
+// glue's IgnoreLayerCollision does, both ways round, as far as the layers it names: a row past the list's end meets
+// every layer. Everything the game changes it changes at ticks of its own, so a match played again from a snapshot does
+// the same.
+scene Main { }
+
+singleton Layers
+{
+    List<int> rows;    // As the code says them
+    List<int> applied; // ...and as the last step had them
+    Entity floor;     // Layer 0, from -40 to 40 along x, its top at y 0
+    Entity crate;     // Layer 8, at rest on the floor: 8 and 0 ignored at tick 20
+    Entity sunk;      // Layer 9, at rest on the floor: 9 and 0 ignored at 20, and no more at 24
+    Entity sleeper;   // Layer 10, at rest on the floor, asleep by tick 60: 10 and 0 ignored then
+    Entity bystander; // Layer 25, past the rows the list has, at rest on the floor through it all: row 0 changes, its
+                      // pair with the floor never
+    Entity grown;     // Layer 18, at rest on its stand: 18 and 19 ignored at tick 1, both boxes made larger at 3
+    Entity stand;     // Layer 19, from 48 to 52 along x, its top at y 0
+    Entity inside;    // Layer 12, spawned inside the block with no gravity, 12 and 13 ignored at tick 1, asleep by 49:
+    Entity block;     // layer 13; no longer ignored at 50
+    Entity trigger;   // Layer 14, a sensor at (10, 3), which `faller` (layer 15) falls through: 14 and 15 ignored at 1
+    Entity faller;
+    Entity trigger2;  // Layer 14, the same at (14, 3), which `faller2` (layer 16) falls through, not ignored
+    Entity faller2;
+    Entity top;       // Layer 17, at rest on `base`, also 17: 17 with itself ignored at tick 30
+    Entity base;
+    int crateParted;
+    int sunkTouched;
+    int sunkParted;
+    int bystanderTouched;
+    int bystanderParted;
+    int topParted;
+    int fallerSensed;
+    int faller2Sensed;
+    int tick;
+}
+
+component Crate { }
+component Sunk { }
+component Bystander { }
+component Top { }
+component Faller { }
+component Faller2 { }
+
+CollisionFilter On(int layer)
+{
+    return CollisionFilter { category = 1L << layer, layered = true };
+}
+
+event(EarlySpawned) Setup(with Main, mut Layers layers)
+{
+    layers.floor = Spawn(Body { type = BodyType.Static, position = float2(0, -0.5) }, Box { size = float2(80, 1) }, On(0));
+    layers.crate = Spawn(Body { position = float2(-20, 0.5) }, Box, On(8), Crate);
+    layers.sunk = Spawn(Body { position = float2(-10, 0.5) }, Box, On(9), Sunk);
+    layers.sleeper = Spawn(Body { position = float2(-30, 0.5) }, Box, On(10));
+    layers.bystander = Spawn(Body { position = float2(-25, 0.5) }, Box, On(25), Bystander);
+    layers.grown = Spawn(Body { position = float2(50, 0.5) }, Box, On(18));
+    layers.stand = Spawn(Body { type = BodyType.Static, position = float2(50, -0.5) }, Box { size = float2(4, 1) }, On(19));
+    layers.inside = Spawn(Body { position = float2(60, 3), gravityScale = 0 }, Box, On(12));
+    layers.block = Spawn(Body { type = BodyType.Static, position = float2(60.6, 3) }, Box, On(13));
+    layers.trigger = Spawn(Body { type = BodyType.Static, position = float2(10, 3) }, Box { size = float2(2, 1), sensor = true }, On(14));
+    layers.faller = Spawn(Body { position = float2(10, 6) }, Box { size = float2(0.5, 0.5) }, On(15), Faller);
+    layers.trigger2 = Spawn(Body { type = BodyType.Static, position = float2(14, 3) }, Box { size = float2(2, 1), sensor = true }, On(14));
+    layers.faller2 = Spawn(Body { position = float2(14, 6) }, Box { size = float2(0.5, 0.5) }, On(16), Faller2);
+    layers.base = Spawn(Body { type = BodyType.Static, position = float2(70, -0.5) }, Box { size = float2(4, 1) }, On(17));
+    layers.top = Spawn(Body { position = float2(70, 0.5) }, Box, On(17), Top);
+}
+
+// Layers `a` and `b` set to meet or not, both ways round, as the glue's IgnoreLayerCollision does: rows the list
+// doesn't have yet, up to the higher of the two, are every layer's first
+void Ignore(mut List<int> rows, int a, int b, bool ignore)
+{
+    int top = a > b ? a : b;
+    while (rows.count <= top) rows.Add(-1);
+    if (ignore)
+    {
+        rows[a] = rows[a] & ~(1 << b);
+        rows[b] = rows[b] & ~(1 << a);
+    }
+    else
+    {
+        rows[a] = rows[a] | (1 << b);
+        rows[b] = rows[b] | (1 << a);
+    }
+}
+
+[Before(PhysicsStages.Step)]
+system Script(mut Layers layers, mut World world)
+{
+    layers.tick += 1;
+    if (layers.tick == 1)
+    {
+        Ignore(layers.rows, 14, 15, true);
+        Ignore(layers.rows, 18, 19, true);
+        Ignore(layers.rows, 12, 13, true);
+    }
+    if (layers.tick == 3)
+    {
+        world.Edit<Box>(layers.grown, box)
+        {
+            box.size = float2(1.2, 1.2);
+        }
+        world.Edit<Box>(layers.stand, box)
+        {
+            box.size = float2(4.2, 1);
+        }
+    }
+    if (layers.tick == 20)
+    {
+        Ignore(layers.rows, 8, 0, true);
+        Ignore(layers.rows, 9, 0, true);
+    }
+    if (layers.tick == 24) Ignore(layers.rows, 0, 9, false);
+    if (layers.tick == 30) Ignore(layers.rows, 17, 17, true);
+    if (layers.tick == 50) Ignore(layers.rows, 13, 12, false);
+    if (layers.tick == 60) Ignore(layers.rows, 10, 0, true);
+}
+
+// As the Unity glue's system is
+[Stage(PhysicsStages.Step, 19)]
+system Matrix(mut Layers layers, mut Physics physics)
+{
+    UseLayerMatrix(physics, layers.rows, layers.applied);
+}
+
+event(Parted parted) CrateParted(with Crate, mut Layers layers)
+{
+    layers.crateParted += 1;
+}
+
+event(Touched touched) SunkTouched(with Sunk, mut Layers layers)
+{
+    layers.sunkTouched += 1;
+}
+
+event(Parted parted) SunkParted(with Sunk, mut Layers layers)
+{
+    layers.sunkParted += 1;
+}
+
+event(Touched touched) BystanderTouched(with Bystander, mut Layers layers)
+{
+    layers.bystanderTouched += 1;
+}
+
+event(Parted parted) BystanderParted(with Bystander, mut Layers layers)
+{
+    layers.bystanderParted += 1;
+}
+
+event(Parted parted) TopParted(with Top, mut Layers layers)
+{
+    layers.topParted += 1;
+}
+
+event(Touched touched) FallerTouched(with Faller, mut Layers layers)
+{
+    if (touched.sensor) layers.fallerSensed += 1;
+}
+
+event(Touched touched) Faller2Touched(with Faller2, mut Layers layers)
+{
+    if (touched.sensor) layers.faller2Sensed += 1;
+}

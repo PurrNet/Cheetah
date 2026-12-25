@@ -1,0 +1,238 @@
+settings
+{
+    title = "Orders";
+    tickRate = 30;
+    maxPlayers = 2;
+}
+
+component Board
+{
+    Entity<Worker> first;
+    Entity<Worker> second;
+    int way;
+    int ticks;
+    List<IOrder> orders = [];
+    IOrder current;
+    int total;
+    int hauls;
+    int waits;
+    int nulls;
+    int heavy;
+}
+
+[Tick]
+system Board_OnTick(mut Board board, mut World world)
+{
+    board.ticks++;
+    if (board.ticks == 2) Board_Fill(board);
+    board.total = 0;
+    for (int orderAt = 0; orderAt < board.orders.count; orderAt++)
+    {
+        world.Edit<Worker>(board.first, first)
+        {
+            world.Edit<Worker>(board.second, second)
+            {
+                board.orders[orderAt].Carry(first, second);
+            }
+        }
+        board.total += board.orders[orderAt].Cost();
+        if ((board.orders[orderAt].kind == 1 || board.orders[orderAt].kind == 2)) board.hauls++;
+        if ((board.orders[orderAt].kind == 4)) board.waits++;
+    }
+    for (int orderAt = 0; orderAt < board.orders.count; orderAt++)
+    {
+        mut var order = board.orders[orderAt];
+        order.Age();
+        board.orders[orderAt] = order;
+    }
+    if (board.current.kind == 0)
+    {
+        board.nulls++;
+        if (board.ticks == 3) board.current = Mend_New(6);
+    }
+    else
+    {
+        world.Edit<Worker>(board.second, second)
+        {
+            world.Edit<Worker>(board.first, first)
+            {
+                board.current.Carry(second, first);
+            }
+        }
+        if ((board.current).Heavy) board.heavy++;
+        if (board.ticks == 5) board.current = IOrder { };
+    }
+}
+
+scene Main { }
+
+event(EarlySpawned) Game_Setup(with Main)
+{
+    var first = Spawn(Worker { stamina = 100 });
+    var second = Spawn(Worker { stamina = 50 });
+    Spawn(Board { first = first, second = second, way = 1 });
+}
+
+component Worker
+{
+    int stamina;
+    int healed;
+}
+
+struct IOrder
+{
+    int kind;
+    int weight;
+    int trips;
+    int bonus;
+    int ticks;
+
+    bool Heavy
+    {
+        get
+        {
+            return weight > 5;
+        }
+    }
+
+    int Weight()
+    {
+        return weight;
+    }
+
+    int Order_Cost()
+    {
+        return weight;
+    }
+
+    void Order_Age()
+    {
+    }
+
+    void Haul_Carry(mut Worker by, Worker helper)
+    {
+        for (int i = 0; i < trips; i++) Worker_Tire(by, weight);
+    }
+
+    int Haul_Cost()
+    {
+        return Order_Cost() * trips;
+    }
+
+    void Rush_Carry(mut Worker by, mut Worker helper)
+    {
+        Haul_Carry(by, helper);
+        Worker_Tire(helper, bonus);
+    }
+
+    mut void Rush_Age()
+    {
+        bonus++;
+    }
+
+    void Mend_Carry(mut Worker by, Worker helper)
+    {
+        Worker_Heal(by, weight);
+    }
+
+    void Wait_Carry(Worker by, mut Worker helper)
+    {
+        if (ticks == 0) Worker_Heal(helper, 1);
+    }
+
+    int Wait_Cost()
+    {
+        return 0;
+    }
+
+    mut void Wait_Age()
+    {
+        if (ticks > 0) ticks--;
+    }
+
+    void Carry(mut Worker by, mut Worker helper)
+    {
+        if (kind == 1) Haul_Carry(by, helper);
+        else if (kind == 2) Rush_Carry(by, helper);
+        else if (kind == 3) Mend_Carry(by, helper);
+        else if (kind == 4) Wait_Carry(by, helper);
+    }
+
+    int Cost()
+    {
+        if (kind == 1 || kind == 2) return Haul_Cost();
+        if (kind == 3) return Order_Cost();
+        if (kind == 4) return Wait_Cost();
+        return default;
+    }
+
+    mut void Age()
+    {
+        if (kind == 1 || kind == 3) Order_Age();
+        else if (kind == 2) Rush_Age();
+        else if (kind == 4) Wait_Age();
+    }
+}
+
+void Board_Fill(mut Board board)
+{
+    if (board.way == 1)
+    {
+        board.orders.Add(Haul_New(3, 2));
+        board.orders.Add(Mend_New(4));
+        board.orders.Add(Rush_New(2));
+        board.orders.Add(IOrder { kind = 4, ticks = 5 });
+    }
+    else
+    {
+        board.orders.Add(Rush_New(9));
+        board.orders.Add(IOrder { kind = 4, ticks = 7 });
+        board.orders.Add(Haul_New(5, 5));
+        board.orders.Add(Haul_New(1, 1));
+        board.orders[0] = Haul_New(3, 2);
+        board.orders[1] = Mend_New(4);
+        board.orders[2] = Rush_New(2);
+        board.orders[3] = IOrder { kind = 4, ticks = 5 };
+    }
+    board.way = 0;
+}
+
+IOrder Mend_New(int weight)
+{
+    mut var made = Order_New(weight);
+    made.kind = 3;
+    return made;
+}
+
+void Worker_Tire(mut Worker worker, int by)
+{
+    worker.stamina -= by;
+}
+
+void Worker_Heal(mut Worker worker, int by)
+{
+    worker.healed += by;
+}
+
+IOrder Haul_New(int weight, int trips)
+{
+    mut var made = Order_New(weight);
+    made.kind = 1;
+    made.trips = trips;
+    return made;
+}
+
+IOrder Rush_New(int weight)
+{
+    mut var made = Haul_New(weight, 1);
+    made.kind = 2;
+    made.bonus = 2;
+    return made;
+}
+
+IOrder Order_New(int weight)
+{
+    mut var made = IOrder { };
+    made.weight = weight;
+    return made;
+}

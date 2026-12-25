@@ -1,0 +1,114 @@
+component Dial
+{
+    int turns;
+    // The listeners the Inspector wires to `onSpin` (the bake writes them), then the methods the simulation's code subscribed to it, in the order it did
+    List<PurrHeard_Dial_onSpin> onSpin;
+}
+
+[Tick]
+system Dial_Spin(mut Dial dial, mut World world)
+{
+    dial.turns += 1;
+    if (dial.turns == 2)
+    {
+        Send(PurrShown_Game_int { self = this, line = 781819171, a0 = dial.turns });
+        Dial_onSpin_raise(dial.onSpin, world, dial.turns);
+    }
+}
+
+scene Main { }
+
+event(EarlySpawned) Game_Setup(with Main)
+{
+    Spawn(Gauge);
+    Spawn(Dial, Gauge);
+    Spawn(Panel);
+}
+
+component Gauge
+{
+    int level;
+    // The listeners the Inspector wires to `onFull` (the bake writes them), then the methods the simulation's code subscribed to it, in the order it did
+    List<PurrHeard> onFull;
+}
+
+[Tick]
+system Gauge_Rise(mut Gauge gauge, mut World world)
+{
+    gauge.level += 1;
+    if (gauge.level == 3)
+    {
+        Send(PurrShown_Game { self = this, line = 1354820613 });
+        Gauge_onFull_raise(gauge.onFull, world);
+    }
+}
+
+component Panel
+{
+    int flashes;
+    int counted;
+}
+
+// `Dial.onSpin` raised: each listener the Inspector wires to it, then each method subscribed to it by the simulation's code, in the order they were subscribed
+void Dial_onSpin_raise(List<PurrHeard_Dial_onSpin> subscribed, mut World world, int value0)
+{
+    foreach (var heard in subscribed)
+    {
+        world.Edit<Panel>(Entity<Panel>(heard.who), panel)
+        {
+            Panel_Count(panel, heard.turns1);
+        }
+    }
+}
+
+void Panel_Count(mut Panel panel, int turns)
+{
+    panel.counted += turns;
+}
+
+// `Gauge.onFull` raised: each listener the Inspector wires to it, then each method subscribed to it by the simulation's code, in the order they were subscribed
+void Gauge_onFull_raise(List<PurrHeard> subscribed, mut World world)
+{
+    foreach (var heard in subscribed)
+    {
+        world.Edit<Panel>(Entity<Panel>(heard.who), panel)
+        {
+            Panel_Flash(panel);
+        }
+    }
+}
+
+void Panel_Flash(mut Panel panel)
+{
+    panel.flashes += 1;
+}
+
+[Shown]
+event PurrShown_Game
+{
+    Entity self;
+    int line;
+}
+
+[Shown]
+event PurrShown_Game_int
+{
+    Entity self;
+    int line;
+    int a0;
+}
+
+// A method subscribed to a C# event by the simulation's code: the entity it runs for, and which method it is
+struct PurrHeard
+{
+    Entity who;
+    int which;
+}
+
+// A method subscribed to `Dial.onSpin` by the simulation's code or wired to it in the Inspector: the entity it runs for, which method it is, and what a lambda subscribed or the Inspector's argument takes with it
+struct PurrHeard_Dial_onSpin
+{
+    Entity who;
+    int which;
+    int turns1;
+}

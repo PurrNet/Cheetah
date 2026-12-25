@@ -1,0 +1,42 @@
+// A sled that floats, and a dancer of two states, by hand: Go takes it from one to the other at once
+data Animator.Clip IdleClip
+{
+    length = 1,
+    loop = true,
+    rate = 1,
+    frames = 2,
+    tracks = 1,
+    trackOf = [-1, -1, 0],
+    samples = [80, 85, 82, 82, 67, 76, 73, 80, 1, 0, 0, 0, 1, 0, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 32, 65, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 128, 63, 0, 0, 128, 63, 0, 0, 128, 63, 0, 0, 128, 63, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 32, 65, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 128, 63, 0, 0, 128, 63, 0, 0, 128, 63, 0, 0, 128, 63],
+    rooted = false,
+    hash = 2013261928
+}
+
+data Animator.Controller DancerBlueprint
+{
+    parameters = [Animator.Parameter { kind = Animator.ParameterKind.Bool, hash = -1234660522 }],
+    parameterNames = ["Go"],
+    layers = [Animator.Layer { machine = 0, hash = -1551626276 }],
+    layerNames = ["Base Layer"],
+    machines = [Animator.Machine { defaultState = 0 }],
+    states = [
+        Animator.State { machine = 0, motion = 0, firstTransition = 0, transitions = 1, hash = -601574123, pathHash = 851694089 },
+        Animator.State { machine = 0, motion = 1, firstTransition = 1, transitions = 0, hash = -1919845803, pathHash = 1668685129 }
+    ],
+    stateNames = ["Idle", "Walk"],
+    statePaths = ["Base Layer.Idle", "Base Layer.Walk"],
+    stateTags = ["", ""],
+    transitions = [Animator.Transition { destination = 1, firstCondition = 0, conditions = 1, duration = 0 }],
+    conditions = [Animator.Condition { mode = Animator.ConditionMode.If, parameter = 0 }],
+    motions = [Animator.MotionNode { clip = Animator.Clip.IdleClip }, Animator.MotionNode { clip = Animator.Clip.IdleClip }],
+    bones = [Animator.Bone { }, Animator.Bone { parent = 0, position = float3(0, 0, 90) }, Animator.Bone { parent = 1, position = float3(20, 0, 10) }],
+    boneNames = ["root", "pelvis", "hand_r"],
+    boneHashes = [385153371, -1215432594, -432488402],
+    forward = float3(1, 0, 0)
+}
+
+event(EarlySpawned) Rig(with Main)
+{
+    Spawn(ASimulatedActor, ASled, Transform { }, Box3D.Body { mass = 20, gravityScale = 0 }, Box3D.Target, Box3D.Box { size = float3(100, 100, 100), density = 0.001 });
+    Spawn(ASimulatedActor, ADancer, Animator.Animated { controller = Animator.Controller.DancerBlueprint }, Transform { localPosition = float3(1000, 0, 0) });
+}

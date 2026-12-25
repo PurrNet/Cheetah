@@ -1,0 +1,9 @@
+// expect: only local code can call 'Ask', which calls the command 'Rename'
+// expect: call the command directly from a system or a match handler
+component Enemy { int hp; }
+scene Main { }
+void Ask(int n) { Rename(n); }
+event(EarlySpawned) Setup(with Main) { Spawn(Enemy); }
+command(int n) Rename(PlayerID sender) { }
+view Show(Enemy enemy) { Ask(enemy.hp); }
+system Fight(Enemy enemy) { Ask(enemy.hp); }

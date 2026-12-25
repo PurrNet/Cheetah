@@ -1,0 +1,101 @@
+// The names of the match's time scale in a program that never changes it (match_clock.purr is one that does): they read
+// the plain clock, and nothing of a scale is in the match.
+
+settings { title = "Match clock, plain"; tickRate = 50; maxPlayers = 1; }
+
+component Reader
+{
+    int ticks;
+    int steps;
+    int bumps;
+    float delta;
+    float now;
+    float stepNow;
+    float dt;
+    float t;
+    float scale;
+    double count;
+    bool stepping;
+    float stepDelta;
+    float bumpDelta;
+    int seconds;
+    int real;
+    int step;
+    int loops;
+}
+
+[FixedStep]
+event Bumped { }
+
+scene Main { }
+
+event(EarlySpawned) Setup(with Main)
+{
+    Spawn(Reader { });
+}
+
+float Speed(Time.Scale scale)
+{
+    return scale.value;
+}
+
+system Read(mut Reader reader, Time time, Time.Scale scale)
+{
+    if (reader.ticks == 0)
+    {
+        Seconds(reader);
+        Real(reader);
+        Step(reader, time);
+        Loop(reader);
+    }
+    reader.ticks += 1;
+    reader.delta = time.delta;
+    reader.now = time.now;
+    reader.stepNow = time.stepNow;
+    reader.dt = time.dt;
+    reader.t = time.t;
+    reader.count = time.ticks;
+    reader.stepping = time.stepping;
+    reader.scale = Speed(scale) * scale.value;
+}
+
+[FixedStep, After(Read)]
+system EachStep(mut Reader reader, Time time)
+{
+    reader.steps += 1;
+    reader.stepDelta = time.delta;
+    this.Send(Bumped { });
+}
+
+event(Bumped bumped) Bump(mut Reader reader, Time time)
+{
+    reader.bumps += 1;
+    reader.bumpDelta = time.delta;
+}
+
+async void Seconds(mut Reader reader)
+{
+    await Wait.Seconds(0.1);
+    reader.seconds = reader.ticks;
+}
+
+async void Real(mut Reader reader)
+{
+    await Wait.UnscaledSeconds(0.1);
+    reader.real = reader.ticks;
+}
+
+async void Step(mut Reader reader, Time time)
+{
+    await Wait.Steps(2);
+    reader.step = reader.ticks;
+}
+
+async void Loop(mut Reader reader)
+{
+    while (true)
+    {
+        await Wait.Seconds(0);
+        reader.loops += 1;
+    }
+}

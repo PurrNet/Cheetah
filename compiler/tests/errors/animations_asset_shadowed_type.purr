@@ -1,0 +1,4 @@
+// expect: an AnimationCatalog asset must use the built-in animation catalog, and 'AnimationCatalog' is another type
+struct AnimationCatalog { int value; }
+asset AnimationCatalog movement = "../e2e/animations/clips/a.gltf";
+scene Main { }

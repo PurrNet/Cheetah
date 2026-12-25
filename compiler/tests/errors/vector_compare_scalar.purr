@@ -1,0 +1,5 @@
+// expect: operator '==' can't be used with float3 and int
+// expect: write 'float3(...)' with a number for each component, or compare one component, like 'v.x == 0'
+singleton Marks { float3 at; bool still; }
+scene Main { }
+system Check(mut Marks marks) { marks.still = marks.at == 0; }

@@ -1,0 +1,5 @@
+// What a level would: the one Actor that writes, and two others
+event(EarlySpawned) Rig(with Main)
+{
+    Spawn(ASimulatedActor, ASorter, Transform { });
+}

@@ -1,0 +1,3 @@
+// expect: '#endif' has no #if
+scene Main { }
+#endif

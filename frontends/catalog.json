@@ -1,0 +1,423 @@
+{
+  "schemaVersion": 1,
+  "statuses": ["done", "partial", "todo", "proposed", "n/a", "deferred"],
+  "tiers": [
+    {
+      "id": 0,
+      "name": "Surface",
+      "description": "Developer-facing syntax shown as code beside the other engines' and agreed on before it is built."
+    },
+    {
+      "id": 1,
+      "name": "Runtime Bridge & Toolchain",
+      "description": "Shared embed/WASM boundary, frame loop, input, blended transform sync, PurrLay, purr-fetch, source-mapped errors, quiet console."
+    },
+    {
+      "id": 2,
+      "name": "Language Front End",
+      "description": "Core simulation parity: classes, deterministic math/random, scheduling, commands, events, local/verified views, queries, collections, inheritance, timers."
+    },
+    {
+      "id": 3,
+      "name": "Engine Integration & Authoring",
+      "description": "Scene/prefab baking, Box3D, Box2D, CharacterController, PurrAnimator, editor/bundler workflow, standalone export."
+    },
+    {
+      "id": 4,
+      "name": "Production, Performance & Release",
+      "description": "Hot reload with migration, time travel/recording, view_want + benchmarked frame sync, canonical demos, release & validate automation."
+    }
+  ],
+  "features": [
+    {
+      "id": "surface-spec",
+      "tier": 0,
+      "title": "Developer surface spec",
+      "sharedCore": "docs/pages",
+      "notes": "The canonical idioms as code beside the existing frontends'; agreed on before Tier 1-4 work."
+    },
+    {
+      "id": "embed-bridge",
+      "tier": 1,
+      "title": "Shared embed / WASM runtime bridge",
+      "sharedCore": "platform/include/purr/embed.h or platform/web/purr.js (purr_page_*)",
+      "notes": "Polled host loop driving ticks, status, schema, view packet, commands, and clean teardown."
+    },
+    {
+      "id": "input-devices",
+      "tier": 1,
+      "title": "Host input mapped to Devices",
+      "sharedCore": "platform/include/purr/embed.h (purr_embed_input), engine/include/purr/devices.h",
+      "notes": "Keyboard, mouse, wheel, gamepad, text, and touch mapped in Purr key order."
+    },
+    {
+      "id": "component-batches",
+      "tier": 1,
+      "title": "Batch reads for entities without host objects",
+      "sharedCore": "platform/include/purr/embed_view.h (component sections), platform/web/purr.js",
+      "notes": "Copy a field into caller storage or visit the batch of blended values in host code without one object per entity."
+    },
+    {
+      "id": "transform-sync",
+      "tier": 1,
+      "title": "Blended Transform sync & rollback easing",
+      "sharedCore": "platform/include/purr/embed.h (view packet blending & correction)",
+      "notes": "Host objects and custom match fields marked for position or rotation share interpolation and rollback smoothing. Verified reads interpolate confirmed ticks without predicted errors."
+    },
+    {
+      "id": "networking-purrlay",
+      "tier": 1,
+      "title": "PurrLay relay networking & project key",
+      "sharedCore": "platform/src/purrlay.c, platform/web/purr.js",
+      "notes": "Default match networking over PurrLay (or host transport adapter) with project key support."
+    },
+    {
+      "id": "purr-fetch",
+      "tier": 1,
+      "title": "Automatic release purr fetch into shared cache",
+      "sharedCore": "Shared cache <localAppData>/PurrNet/Cheetah/purr/<ver>-<sha12>, purr.json contract",
+      "notes": "Fetch without asking, Range resume, SHA-256 + zip-slip verification, Play/build waits cleanly."
+    },
+    {
+      "id": "diagnostics-sourcemap",
+      "tier": 1,
+      "title": "Prefixed diagnostics & user source-line mapping",
+      "sharedCore": "compiler/src (origin/#line/.purr.map), purrc diagnostics",
+      "notes": "Unique diagnostic prefix (P<XX>xxxx), actionable fixes, compile and runtime errors mapped to user lines."
+    },
+    {
+      "id": "quiet-console",
+      "tier": 1,
+      "title": "Quiet host console contract",
+      "sharedCore": "platform/include/purr/embed.h (purr_embed_status)",
+      "notes": "Zero info spam on build, fetch, export, or reload; only actionable warnings/errors and game Debug.Log."
+    },
+    {
+      "id": "simulated-classes",
+      "tier": 2,
+      "title": "Simulated classes, fields, statics & local fields",
+      "sharedCore": "compiler/src (component, singleton, local fields)",
+      "notes": "Host-language class lowered to Purr component; statics to singleton; local fields kept off match state."
+    },
+    {
+      "id": "shared-purr",
+      "tier": 2,
+      "title": "Project Purr libraries in simulated code",
+      "sharedCore": "compiler/src/shared_api.c, compiler/src/script_api.c, compiler/src/unreal_api.c, compiler/src/csharp_api.c, compiler/cli/stage.c",
+      "notes": "Discover project .purr files, resolve shared packages and refresh namespaced value types, enums and free functions on save."
+    },
+    {
+      "id": "types-math-random",
+      "tier": 2,
+      "title": "Deterministic primitives, vectors & match random",
+      "sharedCore": "engine/include/purr/math.h",
+      "notes": "IEEE f32/i32/bool/Vec2/Vec3/Quat and deterministic match-seeded random; no host math in simulation."
+    },
+    {
+      "id": "tick-scheduling",
+      "tier": 2,
+      "title": "Tick systems & execution order (Before/After/Stages)",
+      "sharedCore": "compiler/src/check.c, engine/src/jobs.c",
+      "notes": "Per-tick simulated methods with explicit stage/dependency ordering."
+    },
+    {
+      "id": "match-result",
+      "tier": 2,
+      "title": "The match's result, set in any tick and read once it's over",
+      "sharedCore": "purr_session_over, purr_replay_result",
+      "notes": "One marked piece of match state says who won; the match is finished from simulated code, plain code reads the result after it, and a replay reads it back."
+    },
+    {
+      "id": "dev-console",
+      "tier": 2,
+      "title": "Developer console and development-only commands",
+      "sharedCore": "platform/src/embed_console.c",
+      "notes": "Expose development match commands and local host methods through the shared console parser and each host's UI."
+    },
+    {
+      "id": "commands-ownership",
+      "tier": 2,
+      "title": "Commands, sender identity & entity ownership",
+      "sharedCore": "engine/src/session.c, platform/include/purr/embed.h",
+      "notes": "Host code sends validated commands carrying sender PlayerID; ownership read and transferred in match."
+    },
+    {
+      "id": "events-local-verified",
+      "tier": 2,
+      "title": "Match/custom events with local & verified handlers",
+      "sharedCore": "compiler/src/embed_codegen.inc, platform/include/purr/embed.h",
+      "notes": "PlayerJoined/Left, Spawned/Destroyed, custom events, predicted local handlers, and server-verified handlers."
+    },
+    {
+      "id": "views-separation",
+      "tier": 2,
+      "title": "Strict simulation/view separation",
+      "sharedCore": "compiler/src/embed_codegen.inc",
+      "notes": "Host-only views and local handlers kept apart from simulation; mixing presentation into simulation is refused."
+    },
+    {
+      "id": "view-calls",
+      "tier": 2,
+      "title": "A named View: a host method whose call from simulated code is a View",
+      "sharedCore": "compiler/src ([Shown] events)",
+      "notes": "A method of the host's own code, marked, that simulated code calls on its own entity, on another or statically; the call's values are sent with the tick and each machine plays the method once, or once the server confirmed it."
+    },
+    {
+      "id": "native-functions",
+      "tier": 2,
+      "title": "Synchronous native functions on caller-owned values and buffers",
+      "sharedCore": "engine/include/purr/native.h, compiler/src/native_codegen.inc",
+      "notes": "A direct compiled call independent of a match. Missing code is an error. Unreal uses native C++ directly."
+    },
+    {
+      "id": "workers",
+      "tier": 2,
+      "title": "Workers: long work on the game's worker threads, awaited by host code",
+      "sharedCore": "platform/include/purr/embed.h (purr_embed_work)",
+      "notes": "A function of the game's own code, lowered to [Embed] local worker, that host code starts by calling it and awaits; its inputs are copied, it is never the match's, and a view that waits isn't called again until it is done."
+    },
+    {
+      "id": "entities-queries-refs",
+      "tier": 2,
+      "title": "Spawn, destroy, typed refs, queries & cross-entity calls",
+      "sharedCore": "engine/src, compiler/src (World.Get/Edit/query)",
+      "notes": "Spawn/destroy entities, store typed handles, iterate findAll, read/mutate other entities safely."
+    },
+    {
+      "id": "strings-collections",
+      "tier": 2,
+      "title": "Strings & lists/collections in match state",
+      "sharedCore": "engine/src (List, string, Map)",
+      "notes": "Deterministic strings and dynamic lists in simulated state and decoded on the host."
+    },
+    {
+      "id": "inheritance",
+      "tier": 2,
+      "title": "Simulated class inheritance & dispatch",
+      "sharedCore": "compiler/src (without filters, helper specialization)",
+      "notes": "Derived simulated classes, overrides, super/base calls, and runtime class checks."
+    },
+    {
+      "id": "coroutines-timers",
+      "tier": 2,
+      "title": "Deterministic timers / async waits",
+      "sharedCore": "compiler/src (async tasks, Wait.Seconds)",
+      "notes": "Tick-accurate waits/coroutines in simulated code, rolled back and hashed with the match."
+    },
+    {
+      "id": "scene-authoring",
+      "tier": 3,
+      "title": "Scene & prefab/prototype authoring bake",
+      "sharedCore": "compiler/src (scene/prefab declarations)",
+      "notes": "Engine scenes and prefabs baked into Purr declarations (n/a for code-first hosts without an editor)."
+    },
+    {
+      "id": "scene-loads",
+      "tier": 3,
+      "title": "Scene changes from simulated code",
+      "sharedCore": "compiler/src (Scene.Switch, Scene.JoinAgain, Scene.Of, Scene.Keep)",
+      "notes": "The engine's own scene load in simulated code (a restart, the next level, additive loads): the match's, on every machine at one tick, each player joining the new scene again, objects kept across loads."
+    },
+    {
+      "id": "physics-3d",
+      "tier": 3,
+      "title": "Deterministic 3D physics (Box3D)",
+      "sharedCore": "packages/box3d",
+      "notes": "Bodies, colliders, forces, raycasts/shape queries, touch events, joints, and collision layers."
+    },
+    {
+      "id": "physics-2d",
+      "tier": 3,
+      "title": "Deterministic 2D physics (Box2D)",
+      "sharedCore": "packages/box2d",
+      "notes": "2D bodies, shapes, tilemaps, queries, touch events, joints, and collision layers."
+    },
+    {
+      "id": "character-controller",
+      "tier": 3,
+      "title": "Deterministic CharacterController",
+      "sharedCore": "packages/box3d or packages/box2d",
+      "notes": "Simulated character movement, grounding, slopes, and collisions."
+    },
+    {
+      "id": "wheel-colliders",
+      "tier": 3,
+      "title": "Wheel colliders (cars)",
+      "sharedCore": "packages/box3d, packages/vehicles",
+      "notes": "Suspension, tires, motors, brakes and steering on a body, a wheel's ground and pose, and its mesh shown."
+    },
+    {
+      "id": "animator",
+      "tier": 3,
+      "title": "Deterministic match animator (PurrAnimator)",
+      "sharedCore": "packages/animator",
+      "notes": "State machine, parameters, root motion, and bone colliders driven by the match."
+    },
+    {
+      "id": "geometry",
+      "tier": 3,
+      "title": "Procedural geometry & runtime colliders (Geometry)",
+      "sharedCore": "packages/geometry",
+      "notes": "Meshes built in code (shapes, welding, normals, tangents, bounds) and procedural Box3D colliders."
+    },
+    {
+      "id": "chunks",
+      "tier": 3,
+      "title": "Endless worlds & chunk streaming (Chunks)",
+      "sharedCore": "packages/chunks",
+      "notes": "Player-scoped chunk streaming, loading/unloading as players move, and separate dimensions."
+    },
+    {
+      "id": "behavior-trees",
+      "tier": 3,
+      "title": "Deterministic AI behavior trees (BehaviorTrees)",
+      "sharedCore": "packages/behaviortrees",
+      "notes": "Match-owned behavior trees stepped one leaf at a time with per-agent state rolled back and hashed."
+    },
+    {
+      "id": "state-machines",
+      "tier": 3,
+      "title": "State machines (StateMachines)",
+      "sharedCore": "packages/statemachines",
+      "notes": "An enum field is the state; each state's enter, simulate and exit run at the machine's run, its last entered state kept in the match."
+    },
+    {
+      "id": "editor-integration",
+      "tier": 3,
+      "title": "Editor / bundler live build & diagnostics",
+      "sharedCore": "purr CLI, purr schedule --json, purr_embed_profile_window",
+      "notes": "Automatic build on save/Play or dev server reload with clickable source-mapped diagnostics."
+    },
+    {
+      "id": "player-export",
+      "tier": 3,
+      "title": "Standalone player / production export",
+      "sharedCore": "purr CLI (release builds, WASM/native/mobile)",
+      "notes": "Exported player or production web bundle ships its compiled game and loads cleanly."
+    },
+    {
+      "id": "hot-reload",
+      "tier": 4,
+      "title": "Hot reload with world state migration",
+      "sharedCore": "platform/src/reload.c, platform/src/migrate.c",
+      "notes": "Rebuild while playing and migrate live match state without restarting the session."
+    },
+    {
+      "id": "time-travel-inspect",
+      "tier": 4,
+      "title": "Time travel, recording & world inspector",
+      "sharedCore": "platform/include/purr/timeline.h, purr/recording.h",
+      "notes": "Pause, step, scrub kept ticks, record/replay matches, and inspect live simulation entities."
+    },
+    {
+      "id": "dedicated-server",
+      "tier": 4,
+      "title": "Headless dedicated server build & join workflow",
+      "sharedCore": "purr build --server --embedded-clients",
+      "notes": "Build a standalone native server with no host engine and connect embedded engine clients cleanly."
+    },
+    {
+      "id": "authentication",
+      "tier": 4,
+      "title": "The game's check of who joins & disconnect reasons",
+      "sharedCore": "platform/src/gate.c, platform/src/authenticator.c, purr_embed_prove / purr_embed_check_*",
+      "notes": "A MatchAuthenticator in the host's language: proof on the joining machine, check on the hosting one, the same class in a helper program beside a dedicated server; the player hears why a join failed."
+    },
+    {
+      "id": "desync-check",
+      "tier": 4,
+      "title": "Single-machine & client/server desync field diff",
+      "sharedCore": "platform/include/purr/embed.h (purr_embed_desync_check)",
+      "notes": "Toggle tick re-execution and report exact differing entity fields on nondeterminism or resync."
+    },
+    {
+      "id": "frame-perf-view-want",
+      "tier": 4,
+      "title": "Fast frame sync & view_want filtering",
+      "sharedCore": "platform/include/purr/embed.h (purr_embed_view_want)",
+      "notes": "Only read types requested via view_want; low-alloc/fast sync backed by a repeatable benchmark test."
+    },
+    {
+      "id": "demos",
+      "tier": 4,
+      "title": "Canonical Arena demo & starter project",
+      "sharedCore": "Canonical Arena game (players, shooting, swaying targets, crates, Restart)",
+      "notes": "Playable Arena demo (plus 2D demo where applicable) exercising multiplayer and core features."
+    },
+    {
+      "id": "release-validate",
+      "tier": 4,
+      "title": "Release publishing & Validate CI integration",
+      "sharedCore": "tools/release.mjs, .github/workflows/release.yml, .github/workflows/validate.yml",
+      "notes": "Versioned with VERSION, archives written by tools/release.mjs, published on release, tested in Validate."
+    }
+  ],
+  "conformance": [
+    {
+      "id": "C01_lifecycle",
+      "tier": 2,
+      "title": "Entity lifecycle & per-tick sync",
+      "asserts": "Spawn order (EarlySpawned before Spawned), per-tick state advance, blended host Transform sync, destroy + host view cleanup."
+    },
+    {
+      "id": "C02_commands_ownership",
+      "tier": 2,
+      "title": "Commands, sender & ownership",
+      "asserts": "Command round-trip with typed payload, sender PlayerID check, ownership transfer, invalid command refusal."
+    },
+    {
+      "id": "C03_events_local_verified",
+      "tier": 2,
+      "title": "Events, local & verified handlers",
+      "asserts": "Custom entity/world events, PlayerJoined/Left, predicted local handler fires immediately, verified handler fires once server-confirmed."
+    },
+    {
+      "id": "C04_refs_queries_inheritance",
+      "tier": 2,
+      "title": "Refs, queries, inheritance & collections",
+      "asserts": "Typed entity refs, findAll loop, cross-entity method mutation, override/super dispatch, statics, strings & lists."
+    },
+    {
+      "id": "C05_determinism_math",
+      "tier": 2,
+      "title": "Deterministic math, random & world hash",
+      "asserts": "Fixed-seed math + random produce identical values and world hashes across runs (and across frontends implementing the canonical hash fixture)."
+    },
+    {
+      "id": "C06_refusals_sourcemap",
+      "tier": 1,
+      "title": "Refusal diagnostics & source-line mapping",
+      "asserts": "Mixing host/presentation APIs in simulation, writing simulated fields from host/view, and unsupported types fail with P<XX>xxxx at the exact user source line."
+    },
+    {
+      "id": "C07_arena_multiplayer",
+      "tier": 4,
+      "title": "Canonical 3D Arena E2E & multiplayer",
+      "asserts": "Player spawn, input movement, firing, swaying targets, hit/damage, Restart command, and 2-machine networked session."
+    },
+    {
+      "id": "C08_physics_3d",
+      "tier": 3,
+      "title": "3D physics parity (Box3D)",
+      "asserts": "Dynamic/kinematic bodies, compound shapes, raycasts/overlaps, touch enter/exit events, joints, and collision layers."
+    },
+    {
+      "id": "C09_physics_2d",
+      "tier": 3,
+      "title": "2D physics parity (Box2D)",
+      "asserts": "2D bodies, polygons/tilemaps, queries, touch events, joints, layers, and parity against expected kinematics."
+    },
+    {
+      "id": "C10_fetch_faults",
+      "tier": 1,
+      "title": "Toolchain purr-fetch fault handling",
+      "asserts": "Redirect handling, Range resume, SHA-256 mismatch retry/refusal, zip-slip refusal, 404 actionable message, unsupported host refusal."
+    },
+    {
+      "id": "C11_frame_perf",
+      "tier": 4,
+      "title": "Frame-sync performance benchmark",
+      "asserts": "Repeatable timing test measuring per-frame host sync cost at scale (moving and resting entities)."
+    }
+  ]
+}

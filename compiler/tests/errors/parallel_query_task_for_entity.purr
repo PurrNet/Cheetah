@@ -1,0 +1,14 @@
+// expect: a parallel loop's step can't start tasks
+// expect: do it before or after the loop, or use a 'for' loop
+component Unit { int hp; Entity target; }
+component Health { int value; }
+scene Main { }
+event(EarlySpawned) Setup(with Main) { Spawn(Unit); }
+async void Wound(mut Health health) { health.value -= 1; await Wait.Ticks(1); health.value -= 1; }
+system Rank(query (Unit unit) units, mut World world)
+{
+    parallel (var u in units)
+    {
+        world.Edit<Health>(u.unit.target, health) { Wound(health); }
+    }
+}

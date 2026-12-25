@@ -1,0 +1,3 @@
+// expect: predictionRange must be a number above 0, in world units, like 'predictionRange = 40;'
+settings { predictionRange = 0; }
+scene Main { }

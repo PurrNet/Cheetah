@@ -1,0 +1,281 @@
+// A system that asks its World what is above the entity it runs for, world.ParentToWorld(this), reads what position
+// of that entity's Transform reads: the Transforms above it and no other entity's.
+// It is what the C# front end writes for a script's
+// `transform.position += transform.forward * speed * Time.deltaTime`, `transform.rotation = ...`,
+// `transform.Rotate(..., Space.World)` and the like, and the systems here are written as it writes them.
+//
+// Hulls move. Gunners are under hulls, one nested in a carrier's prefab; riders are under piers, which nothing
+// moves; walkers are under nothing; links are under links; cabs are under trucks, and one system runs for both;
+// drones are launched while the match runs, under the hull that launches them, arm themselves, which moves them to
+// another archetype, and some go under a tether they spawn or leave their parent; tags are under hulls, ask for
+// the link alone, and half are let go; and each tag asks where it is with world.LocalToWorld(this), which reads its own
+// Transform through the World as its row has just left it, and is no part of the rule.
+//
+// Each records what it read above it: the test works the same out from the world as the tick left it, bit for bit.
+
+component Hull { int id; float3 velocity; float turn; Entity drone; }
+component Gunner { int id; float3 above; float3 at; quaternion facing; float3 heard; int pings; }
+component Pier { }
+component Rider { int id; float3 above; float3 at; }
+component Walker { int id; float3 at; float3 heard; int pings; }
+component Link { int id; float3 at; }
+component Mover { int id; float3 at; }
+component Truck { }
+component Cab { }
+component Drone { int id; float3 above; float3 at; Entity up; Entity tether; }
+component Armed { }
+component Tether { }
+component Tag { int id; Entity up; float3 at; }
+
+// What the test looks at, each list in the order they were made. A hull and its gunner have the same place in
+// theirs, and so have a truck and its cab, and a hull and its tag; a rider's pier is piers[its place / 4]; a
+// link's parent is the link before it, but for every fourth, a root
+singleton Fleet
+{
+    List<Entity> hulls;
+    List<Entity> gunners;
+    List<Entity> carriers;
+    List<Entity> piers;
+    List<Entity> riders;
+    List<Entity> walkers;
+    List<Entity> links;
+    List<Entity> trucks;
+    List<Entity> cabs;
+    List<Entity> tags;
+}
+
+event Ping { float3 push; }
+
+scene Main { }
+
+event(EarlySpawned) Setup(with Main, mut Fleet fleet)
+{
+    for (var i = 0; i < 320; i++)
+    {
+        var turn = quaternion.AxisAngle(Math.Normalize(float3(0.3, 1, 0.2)), float(i) * 0.37);
+        var hull = Spawn(Transform { localPosition = float3(float(i % 29) * 3.5, float(i % 5), float(i % 31) * -2.25),
+                                     localRotation = i % 4 == 0 ? quaternion.identity : turn,
+                                     localScale = float3(1 + float(i % 3) * 0.5) },
+                         Hull { id = i, velocity = float3(float(i % 7) - 3, 0, float(i % 5) - 2), turn = float(i % 9) * 0.01 });
+        var gunner = Spawn(Transform { localPosition = float3(0, 1.5, 0.25),
+                                       localRotation = quaternion.AxisAngle(float3(0, 1, 0), float(i) * 0.21) }, Gunner { id = i });
+        gunner.SetParent(hull, false);
+        var tag = Spawn(Transform { localPosition = float3(1, float(i % 3), 0) }, Tag { id = i });
+        tag.SetParent(hull, false);
+        fleet.hulls.Add(hull);
+        fleet.gunners.Add(gunner);
+        fleet.tags.Add(tag);
+        if (i % 16 == 0) fleet.carriers.Add(Spawn(Carrier, Transform { localPosition = float3(float(i), 2, -4) }));
+        if (i % 16 == 1)
+        {
+            var pier = Spawn(Transform { localPosition = float3(float(i), -1, 8), localRotation = turn, localScale = float3(2, 1, 0.5) }, Pier);
+            fleet.piers.Add(pier);
+            for (var k = 0; k < 4; k++)
+            {
+                var rider = Spawn(Transform { localPosition = float3(float(k), 0, 1),
+                                              localRotation = quaternion.AxisAngle(float3(1, 0, 0), float(k) * 0.4) }, Rider { id = i * 4 + k });
+                rider.SetParent(pier, false);
+                fleet.riders.Add(rider);
+            }
+        }
+        // A walker's place: zeros of both signs, numbers near the floats' ends and ordinary ones
+        var x = i % 4 == 0 ? -0.0 : i % 4 == 1 ? 3.0e37 : float(i) * 0.75;
+        var z = i % 3 == 0 ? -0.0 : i % 3 == 1 ? 1.0e-40 : float(i) * -1.25;
+        var walker = Spawn(Transform { localPosition = float3(x, float(i % 6), z),
+                                       localRotation = i % 5 == 0 ? quaternion.identity : turn }, Walker { id = i });
+        fleet.walkers.Add(walker);
+#if TOWED
+        walker.SetParent(hull, false); // (position_own_codegen.cmake: a walker that can be under a Transform asks)
+#endif
+        if (i % 4 == 0)
+        {
+            var truck = Spawn(Transform { localPosition = float3(float(i), 0, 20), localRotation = turn }, Mover { id = i }, Truck);
+            var cab = Spawn(Transform { localPosition = float3(0, 1, 2) }, Mover { id = i + 1 }, Cab);
+            cab.SetParent(truck, false);
+            fleet.trucks.Add(truck);
+            fleet.cabs.Add(cab);
+        }
+    }
+    // Chains of four links, each under the one before it
+    for (var i = 0; i < 240; i += 4)
+    {
+        var root = Spawn(Transform { localPosition = float3(float(i % 6) * 0.5, 1, float(i % 7)),
+                                     localRotation = quaternion.AxisAngle(float3(0, 1, 0), float(i) * 0.11) }, Link { id = i });
+        var second = Spawn(Transform { localPosition = float3(0.5, 1, float(i % 5)), localScale = float3(1.5) }, Link { id = i + 1 });
+        second.SetParent(root, false);
+        var third = Spawn(Transform { localPosition = float3(-0.0, 1, 2),
+                                      localRotation = quaternion.AxisAngle(float3(1, 0, 0), float(i) * 0.07) }, Link { id = i + 2 });
+        third.SetParent(second, false);
+        var fourth = Spawn(Transform { localPosition = float3(1, 0, float(i % 3)) }, Link { id = i + 3 });
+        fourth.SetParent(third, false);
+        fleet.links.Add(root);
+        fleet.links.Add(second);
+        fleet.links.Add(third);
+        fleet.links.Add(fourth);
+    }
+}
+
+// As the C# front end writes them: Unity's transform.rotation of what a matrix places, and a turn about the
+// world's axes
+quaternion RotationOf(float4x4 matrix)
+{
+    return quaternion.LookRotation(matrix.c2.xyz, matrix.c1.xyz);
+}
+
+quaternion Turned(float4x4 above, quaternion rotation, quaternion turn)
+{
+    var parents = RotationOf(above);
+    return Math.Mul(Math.Mul(Math.Inverse(parents), Math.Mul(turn, parents)), rotation);
+}
+
+// The writer of the Transforms the others read. A hull is never under anything: its rows are on threads. Work
+// enough that a tick is worth threads, on the web too, which asks three times the work of one, and that a system
+// that didn't wait would be done first (the second loop is at its end, 1, long before it stops)
+system MoveHulls(mut Transform transform, mut Hull hull, Time time)
+{
+    mut var y = float(hull.id + time.tick) * 0.001;
+    for (var i = 0; i < 100; i++) y = Math.Sin(y * 1.3 + 0.7) + Math.Cos(y * 0.9);
+    for (var i = 0; i < 4800; i++) y = Math.Max(y * 0.5, Math.Min(y + 0.25, 1));
+    if (Math.Abs(transform.localPosition.x) > 400) hull.velocity.x = -hull.velocity.x;
+    transform.localPosition += hull.velocity * time.dt + float3(0, y * 0.001, 0);
+    transform.localRotation = quaternion.AxisAngle(float3(0, 1, 0), hull.turn) * transform.localRotation;
+}
+
+// The line. A gunner is under a hull and nothing else: it reads the hulls' Transforms, which MoveHulls has written,
+// and changes its own. No gunner is above a gunner, so its rows are on threads
+system Advance(mut Transform transform, mut Gunner gunner, Time time, World world)
+{
+    mut var y = float(gunner.id) * 0.001;
+    for (var i = 0; i < 200; i++) y = Math.Max(y * 0.5, Math.Min(y + 0.25, 1));
+    gunner.above = world.ParentToWorld(this).c3.xyz;
+    transform.position += Math.Forward(Math.Mul(RotationOf(world.ParentToWorld(this)), transform.localRotation)) * (y * time.dt);
+    gunner.at = transform.position;
+    if ((gunner.id + time.tick) % 5 == 0) this.Send(Ping { push = float3(0, 0.25, float(gunner.id % 3)) });
+}
+
+// `transform.rotation = ...` and `transform.Rotate(..., Space.World)`: the matrix alone, and a write of its own
+system Face(mut Transform transform, mut Gunner gunner, Time time, World world)
+{
+    var facing = quaternion.AxisAngle(float3(0, 1, 0), float(gunner.id + time.tick) * 0.05);
+    if (time.tick % 2 == 0) transform.localRotation = Math.Mul(Math.Inverse(RotationOf(world.ParentToWorld(this))), facing);
+    else transform.localRotation = Turned(world.ParentToWorld(this), transform.localRotation, quaternion.Euler(float3(0, 0.1, 0)));
+    gunner.facing = transform.localRotation;
+}
+
+// A rider is under a pier, and no system writes a pier's Transform: it waits for nothing
+system Ride(mut Transform transform, mut Rider rider, Time time, World world)
+{
+    mut var y = float(rider.id) * 0.003;
+    for (var i = 0; i < 200; i++) y = Math.Max(y * 0.5, Math.Min(y + 0.25, 1));
+    var ownParents = world.ParentToWorld(this);
+    rider.above = ownParents.c3.xyz;
+    transform.position += Math.Forward(Math.Mul(RotationOf(ownParents), transform.localRotation)) * (y * time.dt);
+    rider.at = transform.position;
+}
+
+// Nothing can put a walker under a Transform: what is above it is nothing, the matrix is the identity, and its
+// position is its localPosition
+system Walk(mut Transform transform, mut Walker walker, Time time, World world)
+{
+    mut var y = float(walker.id) * 0.002;
+    for (var i = 0; i < 200; i++) y = Math.Max(y * 0.5, Math.Min(y + 0.25, 1));
+    transform.position += Math.Forward(Math.Mul(RotationOf(world.ParentToWorld(this)), transform.localRotation)) * (y * time.dt);
+    if (time.tick % 3 == 0) transform.localRotation = Turned(world.ParentToWorld(this), transform.localRotation, quaternion.Euler(float3(0, 0.2, 0)));
+    walker.at = Math.Transform(world.ParentToWorld(this), transform.localPosition);
+    if ((walker.id + time.tick) % 3 == 0) this.Send(Ping { push = float3(0.5, 0, float(walker.id % 4)) });
+}
+
+// A link is under a link: a row reads what another row of the same system writes, so they go in their entities'
+// order, on one thread. A link reads its parent as this tick has already left it, or not yet, by which is first
+system Swing(mut Transform transform, mut Link link, Time time, World world)
+{
+    link.at = Math.Transform(world.ParentToWorld(this), transform.localPosition);
+    transform.localPosition += float3(float((link.id + time.tick) % 3) * 0.25, 0, 0.125);
+}
+
+// A cab is under a truck, and the system runs for both: on one thread, in their entities' order
+system Roll(mut Transform transform, mut Mover mover, Time time, World world)
+{
+    transform.position += Math.Forward(Math.Mul(RotationOf(world.ParentToWorld(this)), transform.localRotation)) * (float(1 + mover.id % 3) * time.dt);
+    mover.at = transform.position;
+}
+
+// Links made while the match runs. A hull launches a drone and is its parent: a drone can be under a hull
+system Launch(mut Hull hull, Time time)
+{
+    if (hull.id % 3 != 0 || time.tick != 2 + hull.id % 4) return;
+    var drone = Spawn(Transform { localPosition = float3(0, 3, float(hull.id % 5)) }, Drone { id = hull.id });
+    drone.SetParent(this, false);
+    hull.drone = drone;
+}
+
+// ...and arms itself, which moves it to another archetype with its parent still its parent; one in six then goes
+// under a tether it spawns, which nothing moves, and one in nine leaves its parent
+system Arm(Drone drone, Time time, without Armed)
+{
+    if (time.tick >= 6 + drone.id / 3 % 2) this.Add(Armed);
+}
+
+system Hitch(mut Drone drone, Time time, with Armed)
+{
+    if (drone.id % 6 == 0 && time.tick == 9)
+    {
+        var tether = Spawn(Transform { localPosition = float3(float(drone.id), 9, -3), localScale = float3(2) }, Tether);
+        this.SetParent(tether, false);
+        drone.tether = tether;
+    }
+    if (drone.id % 9 == 3 && time.tick == 10) this.SetParent(null, false);
+}
+
+// Both kinds of drone, each its own system: the armed ones' archetype is one only an Add reaches. The link, the
+// matrix and position, all three
+system Hover(mut Transform transform, mut Drone drone, Time time, World world, without Armed)
+{
+    drone.up = world.Parent(this);
+    drone.above = world.ParentToWorld(this).c3.xyz;
+    transform.position += Math.Forward(Math.Mul(RotationOf(world.ParentToWorld(this)), transform.localRotation)) * time.dt;
+    drone.at = transform.position;
+}
+
+system Guide(mut Transform transform, mut Drone drone, Time time, World world, with Armed)
+{
+    mut var y = float(drone.id) * 0.001;
+    for (var i = 0; i < 200; i++) y = Math.Max(y * 0.5, Math.Min(y + 0.25, 1));
+    drone.up = world.Parent(this);
+    drone.above = world.ParentToWorld(this).c3.xyz;
+    transform.position += Math.Forward(Math.Mul(RotationOf(world.ParentToWorld(this)), transform.localRotation)) * (y * time.dt);
+    drone.at = transform.position;
+}
+
+// The link up alone, in a system that changes its Transform: no Transform of any entity is read, and its rows are
+// on threads whatever is above them. Half the tags are let go
+system Up(mut Transform transform, mut Tag tag, Time time, World world)
+{
+    tag.up = world.Parent(this);
+    transform.localPosition += float3(0, world.Parent(this) != default ? 0.5 : 0.25, 0);
+    if (time.tick == 6 && tag.id % 2 == 0) this.SetParent(null, false);
+}
+
+// world.LocalToWorld(this) is the entity's own Transform too, read through the World as its table has it: what the
+// row found, as a row's changes are written when its code ends. Any entity's to the schedule, so the system is on
+// one thread, after every writer of a Transform
+system Place(mut Transform transform, mut Tag tag, World world)
+{
+    transform.localPosition += float3(0.125, 0, 0);
+    tag.at = world.LocalToWorld(this).c3.xyz;
+}
+
+// Handlers, at the tick's end: a walker's reads nothing above it, a gunner's asks
+event(Ping ping) WalkerHears(mut Transform transform, mut Walker walker, World world)
+{
+    transform.localRotation = Turned(world.ParentToWorld(this), transform.localRotation, quaternion.Euler(ping.push * 0.1));
+    walker.heard = Math.Transform(world.ParentToWorld(this), transform.localPosition) + ping.push;
+    walker.pings++;
+}
+
+event(Ping ping) GunnerHears(mut Transform transform, mut Gunner gunner, World world)
+{
+    transform.localRotation = Turned(world.ParentToWorld(this), transform.localRotation, quaternion.Euler(ping.push * 0.1));
+    gunner.heard = Math.Transform(world.ParentToWorld(this), transform.localPosition) + ping.push;
+    gunner.pings++;
+}

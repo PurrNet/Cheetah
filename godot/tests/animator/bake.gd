@@ -1,0 +1,228 @@
+## What Godot's bake takes of an AnimationTree and what it refuses (PurrBuildAnimator), read by the purr the PURR variable
+## names: a clip's last pose at its end whatever its length, advance expressions, 2D blend spaces, priorities, and an error
+## for each part the match would leave out without a word.
+extends SceneTree
+
+const LENGTH := 0.77   # not whole frames of a sixtieth
+var failed := false
+
+
+func check(good: bool, what: String) -> void:
+	if not good:
+		printerr("FAIL: " + what)
+		failed = true
+
+
+func animation(length: float) -> Animation:
+	var a := Animation.new()
+	a.length = length
+	var t := a.add_track(Animation.TYPE_POSITION_3D)
+	a.track_set_path(t, "Rig:Root")
+	a.position_track_insert_key(t, 0.0, Vector3.ZERO)
+	a.position_track_insert_key(t, length, Vector3(1, 2, 3))
+	return a
+
+
+func event(a: Animation, function: String, arguments: Array) -> void:
+	var t := a.add_track(Animation.TYPE_METHOD)
+	a.track_set_path(t, ".")
+	a.track_insert_key(t, 0.25, {"method": StringName(function), "args": arguments})
+
+
+func plays(name: String) -> AnimationNodeAnimation:
+	var n := AnimationNodeAnimation.new()
+	n.animation = name
+	return n
+
+
+# An object with a PurrAnimator, a one-bone skeleton and a state machine of the states
+func object(states: Dictionary, animations: Dictionary, settings := {}, node: Node3D = Node3D.new()) -> Node3D:
+	node.name = "Guard"
+	var rig := Skeleton3D.new()
+	rig.name = "Rig"
+	rig.add_bone("Root")
+	node.add_child(rig)
+	var library := AnimationLibrary.new()
+	for a: String in animations:
+		library.add_animation(a, animations[a])
+	var player := AnimationPlayer.new()
+	player.name = "AnimationPlayer"
+	player.add_animation_library("", library)
+	node.add_child(player)
+	var machine := AnimationNodeStateMachine.new()
+	for s: String in states:
+		machine.add_node(s, states[s])
+	var tree := AnimationTree.new()
+	tree.active = false
+	tree.tree_root = machine
+	node.add_child(tree)
+	var animator := PurrAnimator.new()
+	for s: String in settings:
+		animator.set(s, settings[s])
+	node.add_child(animator)
+	return node
+
+
+func connect_(node: Node3D, from: String, to: String, settings := {}) -> void:
+	var t := AnimationNodeStateMachineTransition.new()
+	for s: String in settings:
+		t.set(s, settings[s])
+	(node.get_child(2).tree_root as AnimationNodeStateMachine).add_transition(from, to, t)
+
+
+# [purr's exit code, what it said] of the object's animator baked
+func baked(d: Dictionary, uses := [], events := [], host := "godot") -> Array:
+	var folder := "user://animator_bake"
+	DirAccess.make_dir_recursive_absolute(folder)
+	check(PurrBuildAnimator.write([d], folder, host, [{"controller": d.purr_name, "classes": ["Guard"]}], uses, events) == "", "the bake's files are written")
+	var out := []
+	var code := OS.execute(OS.get_environment("PURR"), ["bake", ProjectSettings.globalize_path(folder.path_join(PurrBuildAnimator.FILE))], out, true)
+	return [code, "".join(out)]
+
+
+func faults(node: Node3D, code: String, words: Array) -> void:
+	var d := PurrBuildAnimator.describe(node)
+	var said := str(d.get("faults", []))
+	check(d.get("faults", []).size() == 1, "one fault with %s, and there were: %s" % [words, said])
+	for w: String in [code] + words:
+		check(w in said, "a fault that says `%s`, and it said: %s" % [w, said])
+	node.free()
+
+
+# A skeleton is bound by the names it's given, again when they're another controller's, of as many bones or not
+func bones_bind() -> void:
+	var runner := PurrRunner.new()
+	var rig := Skeleton3D.new()
+	rig.add_bone("Root")
+	rig.add_bone("Tip")
+	runner._slot_node = [rig]
+	runner._slot_is_scene_node.resize(1)
+	runner._slot_strayed.resize(1)
+	var pose := PackedFloat32Array([1, 0, 0, 0, 0, 0, 1, 1, 1, 1, 2, 0, 0, 0, 0, 0, 1, 1, 1, 1])
+	runner._apply_animator_poses([0, ["Root", "Tip"], pose])
+	check(rig.get_bone_pose_position(0).x == 1 and rig.get_bone_pose_position(1).x == 2, "the bones by their names")
+	runner._apply_animator_poses([0, ["Tip", "Root"], pose])
+	check(rig.get_bone_pose_position(0).x == 2 and rig.get_bone_pose_position(1).x == 1, "another controller's bones, as many of them")
+	runner.free()
+	rig.free()
+
+
+func _initialize() -> void:
+	var walk := animation(LENGTH)
+	event(walk, "step", [0.5, 3, "left"])
+	var guard := object({"Walk": plays("walk"), "Idle": plays("idle"), "Jump": plays("idle"), "Swim": plays("idle")}, {"walk": walk, "idle": animation(1.0)})
+	connect_(guard, "Start", "Idle", {"advance_mode": 2})
+	connect_(guard, "Idle", "Walk", {"advance_mode": 2, "advance_expression": "speed >= 0.5 and not crouched && combo == 3", "priority": 5})
+	connect_(guard, "Idle", "Jump", {"advance_mode": 2, "advance_condition": "go", "priority": 1})
+	connect_(guard, "Idle", "Swim", {"advance_mode": 0, "advance_condition": "never"})
+	connect_(guard, "Walk", "Idle", {"advance_mode": 2, "switch_mode": 2, "xfade_time": 0.25})
+	var d := PurrBuildAnimator.describe(guard)
+	check(d.faults.is_empty(), "no fault in a tree the match plays: %s" % str(d.faults))
+
+	# Its last frame is its last pose, and the rate reaches it at the clip's end
+	var clip: Dictionary = d.clips.filter(func(c: Dictionary) -> bool: return c.called == "walk")[0]
+	var frames: int = clip.frames
+	check(frames == 48, "a clip of 0.77 s has 48 frames, and had %d" % frames)
+	var last: int = 24 + (frames - 1) * 40
+	check(absf(clip.bytes.decode_float(last + 8) - 3.0) < 0.00001, "the last frame is the pose at the end")
+	check(absf(clip.bytes.decode_float(24 + 40) - 1.0 / (frames - 1)) < 0.00001, "the frames are evenly spaced")
+	var use := {"class": "Guard", "kind": "parameter", "name": "speed", "type": "Float", "layer": -1, "at": "guard.gd:3:5"}
+	var step := {"function": "step", "type": "Godot.Signals.step", "fields": [{"name": "loud", "type": "float"}, {"name": "foot", "type": "string"}]}
+	var got := baked(d, [use, use.merged({"name": "go", "type": "Trigger"}, true), use.merged({"kind": "state", "name": "Base.Walk", "type": ""}, true)], [step])
+	var text: String = got[1]
+	check(got[0] == 0, "purr bakes it: " + text)
+	var rate := RegEx.create_from_string("length = 0\\.7[0-9]*, rate = ([0-9.]+), frames = 48").search(text)
+	check(rate != null and absf(float(rate.get_string(1)) * LENGTH - 47) < 0.0001, "a rate that reaches frame 47 at 0.77 s: " + text)
+	check("this.Send(Godot.Signals.step { loud = e.floatParameter, foot = e.clip.eventStrings[e.index] })" in text, "the clip's event is the signal: " + text)
+	check("parameterNames = [\"go\", \"speed\", \"crouched\", \"combo\"]" in text, "the lowest priority's transition is first, and a disabled one none: " + text)
+	check("kind = Animator.ParameterKind.Trigger" in text, "a condition a script sets as a trigger is one: " + text)
+	check("ConditionMode.GreaterOrEqual" in text and "ConditionMode.IfNot" in text and "ConditionMode.Equals" in text, "each part of an advance expression: " + text)
+
+	# A name the scripts use that isn't in the tree, at the script's line
+	for wrong: Array in [[{"name": "sped"}, ["PGD0201", "guard.gd:3:5", "Guard uses the parameter \"sped\"", "\"speed\"", "Advance Condition"]],
+			[{"kind": "state", "name": "Wlak", "type": ""}, ["PGD0201", "guard.gd:3:5", "\"Wlak\"", "\"Idle\", \"Jump\", \"Swim\" and \"Walk\""]],
+			[{"name": "crouched"}, ["PGD0201", "as a Float", "set_bool"]]]:
+		got = baked(d, [use.merged(wrong[0], true)])
+		check(got[0] != 0, "purr refuses %s: %s" % [wrong[0], got[1]])
+		for w: String in wrong[1]:
+			check(w in got[1], "it says `%s`: %s" % [w, got[1]])
+	got = baked(d, [use.merged({"name": "sped"}, true)], [], "godot-csharp")
+	check(got[0] != 0 and "PGC0092" in got[1] and "Use one of those" in got[1], "Godot C#'s own code: " + got[1])
+
+	# An event that can't carry what it's sent with, and two with one hash
+	got = baked(d, [], [{"function": "step", "type": "Godot.Signals.step", "fields": [{"name": "a", "type": "int"}, {"name": "b", "type": "int"}]}])
+	check(got[0] != 0 and "PGD0202" in got[1] and "two ints" in got[1], "an event of two ints is refused: " + got[1])
+	guard.free()
+	var twice := animation(1.0)
+	event(twice, "plumless", [])
+	event(twice, "buckeroo", [])
+	guard = object({"Walk": plays("walk")}, {"walk": twice})
+	got = baked(PurrBuildAnimator.describe(guard), [], [{"function": "plumless", "type": "Godot.Signals.plumless"}, {"function": "buckeroo", "type": "Godot.Signals.buckeroo"}])
+	check(got[0] != 0 and "PGD0202" in got[1] and "plumless" in got[1] and "buckeroo" in got[1] and "same hash" in got[1], "two events of one hash are refused: " + got[1])
+	guard.free()
+
+	# A 2D blend space, by its triangles
+	var space := AnimationNodeBlendSpace2D.new()
+	for p in [Vector2(0, 0), Vector2(1, 0), Vector2(0, 2)]:
+		space.add_blend_point(plays("walk"), p, -1, "at %s" % p)
+	guard = object({"Move": space}, {"walk": animation(1.0)}, {"blend_parameters": {"Move": "x,y"}})
+	d = PurrBuildAnimator.describe(guard)
+	check(d.faults.is_empty(), "a 2D blend space is taken: %s" % str(d.faults))
+	got = baked(d)
+	check(got[0] == 0 and "MotionKind.Triangles2D" in got[1] and "position = float2(0, 2)" in got[1] and "triangles = 1" in got[1], "its triangle: " + got[1])
+	guard.free()
+	faults(object({"Move": space}, {"walk": animation(1.0)}), "PGD0204", ["BlendSpace2D `Move`", "Blend Parameters", "move_x,move_y"])
+
+	# What the match can't play or read is an error, never left out
+	faults(object({"Walk": plays("wlak")}, {"walk": animation(1.0)}), "PGD0204", ["`Walk`", "`wlak`", "AnimationPlayer"])
+	faults(object({"Shoot": AnimationNodeBlendTree.new()}, {}), "PGD0204", ["`Shoot`", "AnimationNodeBlendTree", "BlendSpace1D"])
+	for unread in ["velocity.length() > 1", "a or b", "speed > other", "speed >"]:
+		guard = object({"Walk": plays("walk"), "Idle": plays("walk")}, {"walk": animation(1.0)})
+		connect_(guard, "Idle", "Walk", {"advance_mode": 2, "advance_expression": unread})
+		faults(guard, "PGD0203", ["`%s`" % unread, "Idle to Walk", "joined with `and`"])
+	guard = object({}, {})
+	guard.get_child(2).free()
+	faults(guard, "PGD0204", ["has no AnimationTree"])
+
+	# Root motion: how far the AnimationTree's Root Motion Track goes is the object's, in its own space, and that bone stays
+	guard = object({"Walk": plays("walk")}, {"walk": animation(1.0)}, {"apply_root_motion": true})
+	(guard.get_child(0) as Node3D).transform = Transform3D(Basis(Vector3.UP, PI / 2).scaled(Vector3.ONE * 0.5), Vector3(0, 5, 0))
+	(guard.get_child(2) as AnimationTree).root_motion_track = ^"Rig:Root"
+	d = PurrBuildAnimator.describe(guard)
+	check(d.faults.is_empty(), "root motion is taken: %s" % str(d.faults))
+	clip = d.clips[0]
+	check(clip.rooted and clip.tracks == 0 and clip.trackOf == [-1] and clip.bytes.size() == 24 + 61 * 28, "a clip of root motion alone: %s" % str(clip.keys()))
+	for i in 7:
+		check(absf(clip.bytes.decode_float(24 + 60 * 28 + i * 4) - [1.5, 1.0, -0.5, 0.0, 0.0, 0.0, 1.0][i]) < 0.00001, "how far it went, by the skeleton's turn and size, %d" % i)
+	got = baked(d)
+	check(got[0] == 0 and "rooted = true" in got[1], "purr takes its root motion: " + got[1])
+	guard.free()
+	# ...which would move nothing with no track, a track of no bone, or one no animation has
+	faults(object({"Walk": plays("walk")}, {"walk": animation(1.0)}, {"apply_root_motion": true}), "PGD0204", ["`Guard`", "no Root Motion Track", "Root Motion > Track"])
+	for wrong: Array in [[^"Rig:Hips", "of `Hips`, a bone its Skeleton3D"], [^"Rig", "none of the animations its states play has"]]:
+		guard = object({"Walk": plays("walk")}, {"walk": animation(1.0)}, {"apply_root_motion": true})
+		(guard.get_child(2) as AnimationTree).root_motion_track = wrong[0]
+		faults(guard, "PGD0204", [wrong[1]])
+	# A character walks by its shape, over the slopes it may stand on
+	var person := CharacterBody3D.new()
+	person.floor_max_angle = deg_to_rad(30.0)
+	guard = object({"Walk": plays("walk")}, {"walk": animation(1.0)}, {"apply_root_motion": true}, person)
+	(guard.get_child(2) as AnimationTree).root_motion_track = ^"Rig:Root"
+	var shape := CollisionShape3D.new()
+	shape.shape = CapsuleShape3D.new()
+	shape.position = Vector3(0, 1, 0)
+	guard.add_child(shape)
+	var walks := PurrBuildAnimator.component_expr(PurrBuildAnimator.describe(guard))
+	check("applyRootMotion = true" in walks and "Animator.RootMotionWalks { slopeLimit = 30" in walks and "radius = 0.5" in walks and "height = 2" in walks and "offset = float3(0" in walks,
+		"a character's root motion walks it: " + walks)
+	guard.free()
+
+	# With no PurrAnimator the tree is this machine's own
+	guard = object({"Shoot": AnimationNodeBlendTree.new()}, {})
+	guard.get_child(3).free()
+	check(PurrBuildAnimator.describe(guard).is_empty(), "a tree with no PurrAnimator isn't the match's")
+	guard.free()
+	bones_bind()
+	if not failed:
+		print("passed: what the bake takes of an AnimationTree, and what it refuses")
+	quit(1 if failed else 0)

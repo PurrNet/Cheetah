@@ -1,0 +1,3 @@
+// expect: 'Math' is a built-in name
+component Math { int x; }
+scene Main { }

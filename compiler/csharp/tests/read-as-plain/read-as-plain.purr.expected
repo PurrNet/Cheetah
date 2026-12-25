@@ -1,0 +1,189 @@
+settings
+{
+    title = "Plain C# the simulation runs";
+    tickRate = 30;
+    maxPlayers = 2;
+}
+
+scene Main { }
+
+event(EarlySpawned) Game_Setup(with Main)
+{
+    Spawn(Runner);
+}
+
+component Runner
+{
+    List<int> weights = [];
+    int phase;
+    int heavy;
+    int scored;
+    int stepped;
+    Pack pack = Pack { };
+    int many;
+    int odd;
+
+    int Loaded
+    {
+        get
+        {
+            return Helpers_Loaded(weights, 3);
+        }
+    }
+}
+
+[Tick]
+system Runner_Step(mut Runner runner)
+{
+    runner.weights.Add(runner.phase % 7);
+    runner.heavy = Helpers_Heavy(runner.weights);
+    runner.scored = Score_Of(runner.phase);
+    runner.stepped = runner.Loaded;
+    runner.pack.items.Add(runner.phase % 5);
+    runner.many = runner.pack.Many(2);
+    runner.odd = (Tally_New(runner.weights) + runner.phase).odd;
+    runner.phase++;
+}
+
+struct Pack
+{
+    List<int> items = [];
+
+    int Many(int more)
+    {
+        return Many_Over(more);
+    }
+
+
+    int Many_Over(int least)
+    {
+        mut int count = 0;
+        foreach (var item in items)
+        {
+            if (Pack_IsBig(item)) count += 1;
+        }
+        return count + least;
+    }
+}
+
+int Helpers_Loaded(List<int> weights, int least)
+{
+    mut int sum = 0;
+    foreach (var item in weights)
+    {
+        if (!Helpers_IsHeavy(item)) continue;
+        sum += Helpers_Doubled(item);
+    }
+    return sum + least;
+}
+
+int Helpers_Heavy(List<int> weights)
+{
+    return Helpers_Counted(weights) + 1;
+}
+
+int Score_Of(int phase)
+{
+    mut int phase2 = phase;
+    switch (phase2 % 3)
+    {
+        case 0:
+            return Score_Of_With(1);
+        case 1:
+            phase2 += 2;
+            return Score_Of_With(1);
+        default:
+            return Score_Of_With(phase2);
+    }
+}
+
+struct Tally
+{
+    int odd;
+
+    Tally operator +(Tally a, int more)
+    {
+        mut Tally a2 = a;
+        a2.odd += Tally_Halved([more, more + 1]);
+        return a2;
+    }
+
+
+
+
+}
+
+Tally Tally_New(List<int> from)
+{
+    return Tally { odd = Tally_Odd(from) };
+}
+
+bool Pack_IsBig(int item)
+{
+    return item > 2;
+}
+
+bool Helpers_IsHeavy(int weight)
+{
+    return weight > Helpers_Limit();
+}
+
+int Helpers_Doubled(int weight)
+{
+    return weight * 2;
+}
+
+int Helpers_Counted(List<int> weights)
+{
+    mut int count = 0;
+    foreach (var item in weights)
+    {
+        if (Helpers_IsHeavy(item)) count += 1;
+    }
+    return count;
+}
+
+int Score_Of_With(int more)
+{
+    return Score_Base() + more;
+}
+
+int Tally_Halved(List<int> from)
+{
+    mut int sum = 0;
+    foreach (var item in from)
+    {
+        sum += Tally_Half(item);
+    }
+    return sum;
+}
+
+int Tally_Odd(List<int> from)
+{
+    mut int count = 0;
+    foreach (var item in from)
+    {
+        if (Tally_IsOdd(item)) count += 1;
+    }
+    return count;
+}
+
+bool Tally_IsOdd(int n)
+{
+    return n % 2 != 0;
+}
+
+int Tally_Half(int n)
+{
+    return n / 2;
+}
+
+int Helpers_Limit()
+{
+    return 4;
+}
+
+int Score_Base()
+{
+    return 10;
+}

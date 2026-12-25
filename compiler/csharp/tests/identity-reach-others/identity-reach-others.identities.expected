@@ -1,0 +1,110 @@
+{ "version": 1, "assembly": "Game",
+  "identities": [
+    { "name": "Armor", "class": "Armor", "file": "Armor.cs", "line": 3, "transform": false,
+      "fields": [
+        { "name": "value", "key": "value", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "worn", "key": "worn", "kind": "state", "serialized": true, "shape": 0 }
+      ],
+      "requires": [],
+      "methods": [],
+      "commands": [] },
+    { "name": "Attacker", "class": "Attacker", "file": "Attacker.cs", "line": 3, "transform": false,
+      "fields": [
+        { "name": "target", "key": "target", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "mark", "key": "mark", "saved": "<mark>k__BackingField", "formerly": ["mark"], "kind": "state", "serialized": true, "shape": 2 },
+        { "name": "crate", "key": "crate", "kind": "state", "serialized": true, "shape": 3 },
+        { "name": "power", "key": "power", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "ticks", "key": "ticks", "kind": "state", "serialized": true, "shape": 0 }
+      ],
+      "requires": [],
+      "methods": [{ "purr": "Attacker_Attack", "method": "Attack", "kind": "simulate", "line": 12 }],
+      "commands": [] },
+    { "name": "Barrel", "class": "Barrel", "file": "Barrel.cs", "line": 4, "transform": true,
+      "fields": [
+        { "name": "struck", "key": "struck", "kind": "state", "serialized": true, "shape": 0 }
+      ],
+      "requires": [],
+      "interfaces": ["IHittable"],
+      "methods": [],
+      "commands": [] },
+    { "name": "Bell", "class": "Bell", "file": "Bell.cs", "line": 5, "transform": true,
+      "fields": [
+        { "name": "echo", "key": "echo", "kind": "state", "serialized": true, "shape": 4 },
+        { "name": "rung", "key": "rung", "kind": "state", "serialized": true, "shape": 0 }
+      ],
+      "requires": [],
+      "methods": [],
+      "commands": [] },
+    { "name": "Crate", "class": "Crate", "file": "Crate.cs", "line": 5, "transform": true,
+      "fields": [
+        { "name": "shoved", "key": "shoved", "kind": "state", "serialized": true, "shape": 0 }
+      ],
+      "requires": [],
+      "methods": [],
+      "commands": [] },
+    { "name": "Echo", "class": "Echo", "file": "Echo.cs", "line": 4, "transform": true,
+      "fields": [
+        { "name": "bell", "key": "bell", "kind": "state", "serialized": true, "shape": 5 },
+        { "name": "answered", "key": "answered", "kind": "state", "serialized": true, "shape": 0 }
+      ],
+      "requires": [],
+      "methods": [],
+      "commands": [] },
+    { "name": "Enemy", "class": "Enemy", "file": "Enemy.cs", "line": 4, "transform": true,
+      "fields": [
+        { "name": "hp", "key": "hp", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "hits", "key": "hits", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "peak", "key": "peak", "kind": "state", "serialized": true, "shape": 6 }
+      ],
+      "requires": ["Armor"],
+      "interfaces": ["IHittable"],
+      "methods": [{ "purr": "Enemy_Rise", "method": "Rise", "kind": "simulate", "line": 12 }],
+      "commands": [] },
+    { "name": "Ringer", "class": "Ringer", "file": "Ringer.cs", "line": 3, "transform": false,
+      "fields": [
+        { "name": "bell", "key": "bell", "kind": "state", "serialized": true, "shape": 5 },
+        { "name": "echo", "key": "echo", "kind": "state", "serialized": true, "shape": 4 }
+      ],
+      "requires": [],
+      "methods": [{ "purr": "Ringer_Go", "method": "Go", "kind": "simulate", "line": 11 }],
+      "commands": [] },
+    { "name": "Safe", "class": "Safe", "base": "Crate", "file": "Safe.cs", "line": 4, "transform": true,
+      "fields": [
+        { "name": "weight", "key": "weight", "kind": "state", "serialized": true, "shape": 6 }
+      ],
+      "requires": ["Crate"],
+      "methods": [],
+      "commands": [] },
+    { "name": "Sweeper", "class": "Sweeper", "file": "Sweeper.cs", "line": 4, "transform": false,
+      "fields": [
+        { "name": "swept", "key": "swept", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "heights", "key": "heights", "kind": "state", "serialized": true, "shape": 6 }
+      ],
+      "requires": [],
+      "methods": [{ "purr": "Sweeper_Sweep", "method": "Sweep", "kind": "simulate", "line": 10 }],
+      "commands": [] },
+    { "name": "Watcher", "class": "Watcher", "file": "Watcher.cs", "line": 4, "transform": false,
+      "fields": [
+        { "name": "target", "key": "target", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "height", "key": "height", "kind": "state", "serialized": true, "shape": 6 },
+        { "name": "before", "key": "before", "kind": "state", "serialized": true, "shape": 6 },
+        { "name": "guard", "key": "guard", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "ground", "key": "ground", "kind": "state", "serialized": true, "shape": 6 }
+      ],
+      "requires": [],
+      "methods": [{ "purr": "Watcher_Watch", "method": "Watch", "kind": "simulate", "line": 13 }],
+      "commands": [] }
+  ],
+  "shapes": [
+    { "form": "number", "type": "int" },
+    { "form": "entity", "type": "Entity", "of": "Enemy" },
+    { "form": "entity", "type": "Entity", "of": "IHittable" },
+    { "form": "entity", "type": "Entity", "of": "Crate" },
+    { "form": "entity", "type": "Entity", "of": "Echo" },
+    { "form": "entity", "type": "Entity", "of": "Bell" },
+    { "form": "number", "type": "float" }
+  ],
+  "enums": [],
+  "classes": [
+    { "name": "Rules", "class": "Rules", "file": "Rules.cs", "line": 20, "methods": [{ "purr": "Rules_Setup", "method": "Setup", "kind": "on", "line": 23 }], "commands": [] }
+  ] }

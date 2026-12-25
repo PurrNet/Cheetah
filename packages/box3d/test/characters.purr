@@ -1,0 +1,43 @@
+using Box3D;
+
+// Characters with no CollisionFilter, turned off and on again from code (characters_test.c): one off (`enabled`), one that
+// lets bodies through (`detectCollisions`) and one that stands as made, a box dropped on each. The first two are back on
+// from tick 90, by when their boxes have fallen through them, and a second box is dropped on each.
+scene Main { }
+
+singleton Characters
+{
+    List<Entity> stand; // Off, letting bodies through, and as made
+    List<Entity> first; // The box dropped on each
+    List<Entity> second;
+    int tick;
+}
+
+event(EarlySpawned) Setup(with Main, mut Characters all)
+{
+    Spawn(Body { type = BodyType.Static, position = float3(0, -0.5, 0) }, Box { size = float3(100, 1, 100) });
+    all.stand.Add(Spawn(Body { type = BodyType.Kinematic, position = float3(-10, 0.08, 0) }, Capsule { offset = float3(0, 1, 0) },
+                        CharacterController { enabled = false }));
+    all.stand.Add(Spawn(Body { type = BodyType.Kinematic, position = float3(0, 0.08, 0) }, Capsule { offset = float3(0, 1, 0) },
+                        CharacterController { detectCollisions = false }));
+    all.stand.Add(Spawn(Body { type = BodyType.Kinematic, position = float3(10, 0.08, 0) }, Capsule { offset = float3(0, 1, 0) },
+                        CharacterController));
+    for (int i = 0; i < 3; i++) all.first.Add(Spawn(Body { position = float3(-10 + 10 * i, 4, 0) }, Box { size = float3(1, 1, 1) }));
+}
+
+[Before(PhysicsStages.Step)]
+system Switch(mut Characters all, mut World world)
+{
+    all.tick += 1;
+    if (all.tick != 90) return;
+    for (int i = 0; i < 2; i++)
+    {
+        world.Edit<CharacterController>(all.stand[i], controller)
+        {
+            controller.enabled = true;
+            controller.detectCollisions = true;
+        }
+        all.first[i].Destroy();
+        all.second.Add(Spawn(Body { position = float3(-10 + 10 * i, 4, 0) }, Box { size = float3(1, 1, 1) }));
+    }
+}

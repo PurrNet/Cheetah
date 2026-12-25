@@ -1,0 +1,49 @@
+<!-- Written by the framework's docs tool from its shared page upgrade.md: edit that page and write it again, not this file. -->
+
+# Installing and upgrading
+
+The package and the `purr` command go together: `purr` builds your game, and each version of the package fits one
+version of it. A released package downloads its own `purr` the first time it's needed, and the build waits for it.
+Each version is kept in its own folder under your local application data (`PurrNet/Cheetah/purr/`), so projects on
+different versions don't get in each other's way, and a Unity, a Godot and a web project of one version share it.
+
+## Installing
+
+1. Download [the addon's zip](https://github.com/PurrNet/Cheetah-Godot/archive/refs/heads/main.zip).
+2. In Godot's **AssetLib** tab, press **Import...** and pick the zip. Tick **Ignore Asset Root**, then press
+   **Install**.
+3. Turn on **Project > Project Settings > Plugins > PurrNet Cheetah**.
+
+To pin a release, copy the addon of its tag (`v0.3.0` here) into your project instead:
+
+```
+git clone --depth 1 --branch v0.3.0 https://github.com/PurrNet/Cheetah-Godot.git
+cp -R Cheetah-Godot/addons/purr <your project>/addons/purr
+```
+
+The addon fetches its `purr` the first time it's needed. The **Cheetah** panel at the bottom of the editor shows how
+far it is, and Play waits until it is there.
+
+## Another purr
+
+A `purr` you built yourself, or a cache of your own on a build server, is named here. It must be the version of the
+package, or a development build of it: another one is refused, with both versions.
+
+On a build server, or for one run, name it in the `PURR_COMMAND` environment variable. That comes before the project's own
+setting. `PURR_TOOLCHAINS` names the folder downloads are kept in.
+
+The setting is **Editor Settings > Cheetah > Purr Path**.
+
+## What purr writes
+
+The built game is in `.godot/purr`, which Godot's own `.godot` folder holds. Nothing there is yours to edit.
+
+## Upgrading
+
+Close Godot, delete `addons/purr`, and copy the new one in its place. Copied over the old one, files the new version no
+longer has stay behind, and a C# project then doesn't compile. Open the project: the addon fetches the new version's
+`purr`. (If you set Purr Path or `PURR_COMMAND`, update it to the matching version or clear it so the addon uses its own.)
+
+## From PurrNet Simulation (0.15 and older)
+
+Upgrade the addon as above, then rename the `[purr]` section of `project.godot` to `[cheetah]`.

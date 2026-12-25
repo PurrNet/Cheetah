@@ -1,0 +1,62 @@
+Wrong.h:39:2: error: PUE0014: AWrong has no field 'Hq' to watch
+   39 | 	ON_CHANGED(Hq) void Misspelt() {}
+      | 	^
+      = note: ON_CHANGED takes the name of a UPROPERTY of the class, or of one it derives from: ON_CHANGED(Hp)
+Wrong.h:40:2: error: PUE0014: Shown is this machine's own, so the match doesn't say when it changes
+   40 | 	ON_CHANGED(Shown) void Own() {}
+      | 	^
+      = note: write UPROPERTY() before it to put it in the match
+Wrong.h:41:2: error: PUE0014: Most is constexpr, so it never changes
+   41 | 	ON_CHANGED(Most) void Never() {}
+      | 	^
+      = note: make it a UPROPERTY() if the match changes it
+Wrong.h:42:2: error: PUE0014: Tank is a component of the Actor's, and stays the same one
+   42 | 	ON_CHANGED(Tank) void Part() {}
+      | 	^
+      = note: watch a field of it, in the component's own class: ON_CHANGED(Current) in UTank
+Wrong.h:43:2: error: PUE0014: Title's type is FString, and ON_CHANGED watches what has no text, container or FMatchTask in it
+   43 | 	ON_CHANGED(Title) void Text() {}
+      | 	^
+      = note: watch a number that changes with it: UPROPERTY() int32 TitleChanges = 0; and TitleChanges++; where it changes
+Wrong.h:44:2: error: PUE0014: Bag's type is TArray, and ON_CHANGED watches what has no text, container or FMatchTask in it
+   44 | 	ON_CHANGED(Bag) void Container() {}
+      | 	^
+      = note: watch a number that changes with it: UPROPERTY() int32 BagChanges = 0; and BagChanges++; where it changes
+Wrong.h:46:2: error: PUE0014: Waiting's type is FMatchTask, and ON_CHANGED watches what has no text, container or FMatchTask in it
+   46 | 	ON_CHANGED(Waiting) void Task() {}
+      | 	^
+      = note: watch a number that changes with it: UPROPERTY() int32 WaitingChanges = 0; and WaitingChanges++; where it changes
+Wrong.h:47:31: error: PUE0014: Hp is int32, and Fraction takes it as another type
+   47 | 	ON_CHANGED(Hp) void Fraction(float Was) {}
+      | 	                             ^
+      = note: write void Fraction(int32 Was)
+Wrong.h:48:69: error: PUE0014: ON_CHANGED(Aim) hands what it was and what it is, and nothing more
+   48 | 	ON_CHANGED(Aim) void Three(const FVector& Was, const FVector& Now, float More) {}
+      | 	                                                                   ^
+      = note: write void Three(const FVector& Was, const FVector& Now)
+Wrong.h:49:30: error: PUE0014: ON_CHANGED(Hp) hands a copy of what it was, so nothing may change it through Was
+   49 | 	ON_CHANGED(Hp) void Through(int32& Was) {}
+      | 	                            ^
+      = note: write void Through(int32 Was)
+Wrong.h:50:32: error: PUE0014: what ON_CHANGED(Hp) hands first is what it was, as OnRep's is, and this names it NewHp
+   50 | 	ON_CHANGED(Hp) void Backwards(int32 NewHp) {}
+      | 	                              ^
+      = note: write void Backwards(int32 Was) and read Hp for what it is now, or take both: (int32 Was, int32 Now)
+Wrong.h:51:23: error: PUE0003: a method the match calls returns nothing: make it void
+   51 | 	ON_CHANGED(Hp) int32 Gives() { return 1; }
+      | 	                     ^
+Wrong.h:45:2: error: PUE0014: Named's type is FNamed, and ON_CHANGED watches what has no text, container or FMatchTask in it
+   45 | 	ON_CHANGED(Named, Local) UFUNCTION() void Inside();
+      | 	^
+      = note: watch a number that changes with it: UPROPERTY() int32 NamedChanges = 0; and NamedChanges++; where it changes
+Wrong.h:52:29: error: PUE0014: Unreal finds Unfound by its name, so it has to be a UFUNCTION
+   52 | 	ON_CHANGED(Hp, Local) void Unfound(int32 Was);
+      | 	                           ^
+      = note: write ON_CHANGED(Hp, Local) UFUNCTION() void Unfound(...)
+Wrong.h:53:32: error: PUE0014: After and Before are for what the match runs. This machine's handlers run in the order the class has them
+   53 | 	ON_CHANGED(Hp, Local, After = Backwards) UFUNCTION() void Ordered();
+      | 	                              ^
+Wrong.h:54:55: error: PUE0014: what ON_CHANGED(Hp) hands first is what it was, as OnRep's is, and this names it NowHp
+   54 | 	ON_CHANGED(Hp, Local) UFUNCTION() void BackwardsHere(int32 NowHp);
+      | 	                                                     ^
+      = note: write void BackwardsHere(int32 Was) and read Hp for what it is now, or take both: (int32 Was, int32 Now)

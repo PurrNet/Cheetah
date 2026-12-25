@@ -1,0 +1,20 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://tests/scenes/scene_arena.gd" id="arena"]
+[ext_resource type="Script" path="res://tests/scenes/scene_spawner.gd" id="spawner"]
+[ext_resource type="PackedScene" path="res://tests/scenes/body.tscn" id="body"]
+
+[node name="Level2" type="Node3D"]
+
+[node name="Camera" type="Camera3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 0.70710677, 0.70710677, 0, -0.70710677, 0.70710677, 0, 10, 10)
+current = true
+
+[node name="Arena" type="Node3D" parent="."]
+script = ExtResource("arena")
+level = 2
+
+[node name="Spawner" type="Node3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 2)
+script = ExtResource("spawner")
+body = ExtResource("body")

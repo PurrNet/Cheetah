@@ -1,0 +1,135 @@
+// Spawned: sent to each entity once every EarlySpawned of the entities made with it has run, and what those recorded
+// at any depth; matched to what the entity is then; not to one gone by its turn. What a Spawned handler makes is sent
+// its own once the queue is empty again. A system's spawns are sent theirs in the tick that makes them. Local
+// entities in the local world alike.
+
+singleton Log
+{
+    int order;      // A digit per handler, in the order they ran: EarlySpawned's 1 to 3, then Spawned's 4 to 6
+    int sawReady;   // Spawned handlers that found all three pieces Ready, which their EarlySpawned recorded
+    int tagged;     // Spawned handlers of a piece that its EarlySpawned tagged
+    int gone;       // Spawned sent to a piece its EarlySpawned destroyed: none
+    int childEarly; // EarlySpawned of the child a Spawned made...
+    int childLate;  // ...and its Spawned, after
+    int childOrder; // 1 for each of them, then 2 for the second: what it saw of the first was done
+    int madeAt;     // The tick the system made one in
+    int made;       // Spawned of what the system made, as its tick ends
+    int madeTick;   // The tick it ran in
+}
+
+component Piece { int digit; }
+component Ready { }
+component Tagged { }
+component Doomed { }
+component Child { }
+component Made { int n; }
+
+scene Main { }
+
+event(EarlySpawned) Setup(with Main)
+{
+    Spawn(Piece { digit = 1 });
+    Spawn(Piece { digit = 2 });
+    Spawn(Piece { digit = 3 });
+    Spawn(Doomed { });
+}
+
+// Every piece is made ready, and the second tagged, by what its own EarlySpawned records
+event(EarlySpawned) Wake(Piece piece, mut Log log)
+{
+    log.order = log.order * 10 + piece.digit;
+    this.Add(Ready { });
+    if (piece.digit == 2) this.Add(Tagged { });
+}
+
+event(Spawned) Start(Piece piece, query (with Ready) readies, mut Log log)
+{
+    log.order = log.order * 10 + piece.digit + 3;
+    mut int n = 0;
+    foreach (var r in readies) n += 1;
+    if (n == 3) log.sawReady += 1;
+    if (piece.digit == 1) Spawn(Child { });
+}
+
+// Matched to what the piece is when its Spawned is sent: Tagged since its EarlySpawned's change applied
+event(Spawned) StartTagged(with Tagged, mut Log log)
+{
+    log.tagged += 1;
+}
+
+event(EarlySpawned) Doom(with Doomed)
+{
+    this.Destroy();
+}
+
+event(Spawned) Missed(with Doomed, mut Log log)
+{
+    log.gone += 1;
+}
+
+event(EarlySpawned) ChildWakes(with Child, mut Log log)
+{
+    log.childEarly += 1;
+    log.childOrder = log.childOrder * 10 + 1;
+}
+
+event(Spawned) ChildStarts(with Child, mut Log log)
+{
+    log.childLate += 1;
+    log.childOrder = log.childOrder * 10 + 2;
+}
+
+system Make(Time time, mut Log log)
+{
+    if (time.tick != 2) return;
+    Spawn(Made { n = 7 });
+    log.madeAt = time.tick;
+}
+
+event(Spawned) MadeStarts(with Made, Time time, mut Log log)
+{
+    log.made += 1;
+    log.madeTick = time.tick;
+}
+
+// Made ready by its EarlySpawned, which a local handler of its Spawned sees: heard as the Spawned's turn left it
+event(EarlySpawned) MadeWakes(with Made)
+{
+    this.Add(Ready { });
+}
+
+local event(EarlySpawned) HeardEarly(Made made, mut Frames frames)
+{
+    frames.heard = frames.heard * 10 + made.n - 6; // 1
+}
+
+local event(Spawned) HeardLate(Made made, with Ready, mut Frames frames)
+{
+    frames.heard = frames.heard * 10 + 2;
+    frames.heardN = made.n;
+}
+
+// The local world's: a spark behind each piece, made by a view, sent its Spawned after its EarlySpawned
+local singleton Frames
+{
+    int order;
+    int heard; // The local handlers of the made one's EarlySpawned (1) and Spawned (2), in the order they ran
+    int heardN;
+}
+
+component Spark { int n; }
+
+view Trail(with Piece, Frames frames)
+{
+    if (frames.order == 0) local Spawn(Spark { n = 1 });
+}
+
+local event(EarlySpawned) Lit(local Spark spark, mut Frames frames)
+{
+    frames.order = frames.order * 10 + spark.n;
+}
+
+local event(Spawned) Glow(local Spark spark, mut Frames frames)
+{
+    frames.order = frames.order * 10 + spark.n + 1;
+}

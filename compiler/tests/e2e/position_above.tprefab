@@ -1,0 +1,10 @@
+prefab Carrier
+{
+    Transform { localPosition = float3(0, 2, -4) };
+    Hull { id = 1000, velocity = float3(0.5, 0, 0.25), turn = 0.02 };
+    entity Bay
+    {
+        Transform { localPosition = float3(-0.0, 0.5, 1) };
+        Pod { id = 7 };
+    }
+}

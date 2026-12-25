@@ -1,0 +1,128 @@
+// Flags enums. A value is any of its members together: `|` joins, `&` keeps what two share, `^` flips, `~` is every
+// member but those it has, and nothing is `default`. A member with no value is the next bit no member before it
+// uses. An input and a command carry one from another machine, and what arrives is held to the members' union.
+
+flags enum Sides { Left, Right, Top, Bottom }                     // 1, 2, 4, 8
+flags enum Mask : byte { None = 0, A, B, C = 8, All = Mask.A | Mask.B | Mask.C, D } // 0, 1, 2, 8, 11, 16
+flags enum Wide : ushort { Low, High = 0x8000 }                    // 1 and the top bit of what it's stored as
+enum Plain { One, Two }
+struct Answer { Sides value; }
+
+const Sides WALLS = Sides.Left | Sides.Right;
+const int WALLS_NUMBER = int(WALLS);                               // 3
+const Sides NOT_WALLS = ~WALLS;                                    // Top | Bottom: 12, never a bit no member has
+const Mask FROM_NUMBER = Mask(0xFF);                               // Held to the union: 27
+
+input Pad
+{
+    Sides held;
+    Mask mask = Mask.A;
+}
+
+singleton Seen
+{
+    Sides held;          // What the input said this tick
+    Mask mask;
+    Sides ever;          // Every side held so far
+    Sides flipped;       // Flipped by what's held, each tick
+    Sides missing;       // ~held
+    Sides both;          // held & WALLS
+    bool left;           // held.Has(Sides.Left)
+    bool walls;          // held.Has(WALLS): both of them
+    bool anyWall;        // held.HasAny(WALLS)
+    bool none;           // held == default
+    int number;          // int(held)
+    Sides fromNumber;    // Sides(number + 16): a bit no member has is dropped
+    Sides chosen;        // What the last command chose
+    Mask chosenMask;
+    int commands;
+    int walled;          // switch (held) { case WALLS: ... }
+    int others;          // ...case ~WALLS:
+    int fives;           // ...case Sides(0x25):
+    string everSaid;     // $"{ever}", which the test's C can make any number
+    List<Sides> history;
+    string said;
+    Wide wide;
+    int constants;
+    int flags;           // The word is a name like any other everywhere but right before `enum`
+    Plain plain;
+    bool leftAndTop;     // Members written without their enum, where the value goes to one
+    int cells;           // A grid's cells read from bytes that say bits no member has
+    int wideCells;
+    int json;            // Json.Read of a number with such bits, and of a member's name
+    string written;      // Json.Write of what's held
+}
+
+scene Main { }
+
+command(Sides sides, Mask mask = Mask.B) Choose(mut Seen seen, PlayerID sender)
+{
+    _ = sender;
+    seen.chosen = sides;
+    seen.chosenMask = mask;
+    seen.commands++;
+}
+
+local singleton UI { bool send; Sides sides; }
+
+view Submit(mut UI ui)
+{
+    if (!ui.send) return;
+    ui.send = false;
+    Choose(ui.sides);
+}
+
+system Watch(Pad pad, mut Seen seen)
+{
+    seen.held = pad.held;
+    seen.mask = pad.mask;
+    seen.ever |= pad.held;
+    seen.flipped ^= pad.held;
+    seen.missing = ~pad.held;
+    seen.both = pad.held & WALLS;
+    seen.left = pad.held.Has(Sides.Left);
+    seen.walls = pad.held.Has(WALLS);
+    seen.anyWall = pad.held.HasAny(WALLS);
+    seen.none = pad.held == default;
+    seen.number = int(pad.held);
+    seen.fromNumber = Sides(seen.number + 16);
+    switch (pad.held)
+    {
+        case WALLS: seen.walled++; break;
+        case Sides.Top: break;
+        case ~WALLS: seen.others++; break;       // Top | Bottom, worked out by the compiler: 12, not C's ~3
+        case Sides(0x25): seen.fives++; break;   // ...and Left | Top: the 0x20 is no member's
+        default: break;
+    }
+    if (pad.held != default) seen.history.Add(pad.held);
+    seen.said = $"{pad.held} / {pad.mask}";
+    seen.everSaid = $"{seen.ever}";
+    mut Wide wide = Wide.Low;
+    wide |= Wide.High;
+    wide &= ~Wide.Low;
+    seen.wide = wide;
+    seen.constants = WALLS_NUMBER * 1000 + int(NOT_WALLS) * 100 + int(FROM_NUMBER);
+    var flags = int(seen.ever);
+    seen.flags = flags;
+    seen.plain = seen.ever > WALLS ? Plain.Two : Plain.One; // Ordered by their numbers, as any enum's values are
+    Sides wanted = .Left | .Top;
+    seen.leftAndTop = (pad.held & ~.Bottom) == wanted && pad.held.HasAny(.Left | .Right) && pad.held != (.Left | .Right);
+
+    // A grid's cells from bytes, here a grid of bytes' own: 0xFF is every member of Mask and nothing more, 5 is A
+    mut Grid2<byte> raw = Grid2(4, 4);
+    raw[0, 0] = 0xFF;
+    raw[1, 0] = 5;
+    raw[2, 0] = 2;
+    Grid2<Mask> masks = Grid2<Mask>.FromBytes(raw.ToBytes()) ?? Grid2(1, 1);
+    seen.cells = int(masks[0, 0]) * 10000 + int(masks[1, 0]) * 100 + int(masks[2, 0]) * 10 + int(masks[3, 3]);
+    // ...and bytes made by hand, of cells kept as ints: a 5, then -3 again and again
+    List<byte> made = [0x47, 0x13, 4, 0, 0x80, 0x03, 0, 1, 0, 0, 0, 0x00, 5, 0, 0, 0, 0xFD, 0x3F, 0xFD, 0xFF, 0xFF, 0xFF];
+    Grid3<Sides> sides = Grid3<Sides>.FromBytes(made) ?? Grid3(1, 1, 1);
+    seen.wideCells = int(sides[0, 0, 0]) * 100 + int(sides[1, 0, 0]);
+
+    // In JSON a value is one member's name, or its number: 21 is Left | Top and a bit that no member has
+    var several = Json.Read<Answer>("{\"value\":21}") ?? Answer { value = Sides.Bottom };
+    var one = Json.Read<Answer>("{\"value\":\"Top\"}") ?? Answer { value = Sides.Bottom };
+    seen.json = int(several.value) * 100 + int(one.value);
+    seen.written = Json.Write(Answer { value = pad.held });
+}

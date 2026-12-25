@@ -1,0 +1,7 @@
+// expect: a view can't change 'Wanderer', which is match state
+component Wanderer { Random random; }
+scene Main { }
+view Sparkle(mut Wanderer wanderer)
+{
+    Debug.Log($"{wanderer.random.NextFloat()}");
+}

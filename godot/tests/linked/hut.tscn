@@ -1,0 +1,19 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://tests/linked/Hut.cs" id="hut"]
+[ext_resource type="Script" path="res://tests/linked/Door.cs" id="door"]
+
+[sub_resource type="BoxShape3D" id="wall"]
+size = Vector3(4, 3, 4)
+
+[node name="Hut" type="StaticBody3D"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, -100)
+script = ExtResource("hut")
+
+[node name="Wall" type="CollisionShape3D" parent="."]
+shape = SubResource("wall")
+
+[node name="Door" type="Node3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 2)
+script = ExtResource("door")
+Width = 3

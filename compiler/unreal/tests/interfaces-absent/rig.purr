@@ -1,0 +1,7 @@
+event(EarlySpawned) Rig(with Main)
+{
+    Entity orc = Spawn(ASimulatedActor, AMonster, AOrc);
+    Entity soldier = Spawn(ASimulatedActor, ABP_Soldier_C);
+    Entity troll = Spawn(ASimulatedActor, AMonster, ATroll);
+    Spawn(ASimulatedActor, AWarden { All = [orc, soldier, troll] });
+}

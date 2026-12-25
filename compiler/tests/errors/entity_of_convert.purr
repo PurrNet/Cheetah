@@ -1,0 +1,10 @@
+// expect: Entity<Enemy>(entity) takes one Entity
+component Enemy { int rank; }
+component Health { int value; }
+scene Main { }
+component Squad { Entity<Enemy> leader; }
+event(EarlySpawned) Setup(with Main) { Spawn(Enemy { rank = 1 }, Squad { }); }
+system Pick(mut Squad squad)
+{
+    squad.leader = Entity<Enemy>(5);
+}

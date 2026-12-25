@@ -1,0 +1,254 @@
+// A per-entity system that puts off its writes through its World (world.Edit,
+// world.Set) may read through it too. What nothing of it writes is a plain
+// value of the row. What it writes it reads in the statements that are put off
+// with the read: an Edit's block, the `if` that decides a write, a variable the
+// writes after it are made from, a guard that ends the row. A read whose value
+// reaches code that isn't put off keeps its entities in order on one thread,
+// and the schedule says what the read reaches, and where.
+
+component Unit
+{
+    Entity target;
+    Entity other;
+    int power;
+    int dealt;
+    float weight;
+}
+component Health
+{
+    int value = 100;
+    int hits;
+}
+component Armor { int value; }
+component Link { Entity to; }
+singleton Score
+{
+    int total;
+    float sum;
+}
+event Hit { int amount; }
+scene Main { }
+
+event(EarlySpawned) Setup(with Main)
+{
+    var a = Spawn(Health, Armor);
+    Spawn(Unit { target = a, other = a, power = 3 }, Link { to = a });
+    Spawn(Unit { target = a, other = a, power = 1 }, Link { to = a }, Health);
+}
+
+// A read of what nothing of the system writes is a plain value of the row: the entity an Edit names, a value in
+// its block, what a TryGet of the row's own declared
+system Linked(Unit unit, mut World world)
+{
+    mut var y = unit.weight;
+    for (var i = 0; i < 8; i++) y = Math.Sin(y) + Math.Cos(y);
+    world.Edit<Health>(world.Get<Link>(this).to, health) { health.value -= unit.power - world.Get<Armor>(unit.other).value + int(y); }
+    if (world.TryGet<Armor>(unit.other, out var armor)) world.Set<Health>(unit.other, Health { value = armor.value });
+}
+// A read of what the system writes, in an Edit's block: read from the log's run
+system Leech(Unit unit, mut World world)
+{
+    mut var y = unit.weight;
+    for (var i = 0; i < 8; i++) y = Math.Sin(y) + Math.Cos(y);
+    world.Edit<Health>(unit.target, health) { health.value += world.Get<Health>(unit.other).value / 2 + int(y); }
+}
+// An `if` on such a read, with its `else`: put off whole
+system Guard(Unit unit, mut World world)
+{
+    mut var y = unit.weight;
+    for (var i = 0; i < 8; i++) y = Math.Sin(y) + Math.Cos(y);
+    if (world.Get<Health>(unit.target).value > 0) world.Edit<Health>(unit.target, health) { health.value -= unit.power + int(y); }
+    else world.Set<Health>(unit.other, Health { value = 1 });
+}
+// ...a `switch`
+system Pick(Unit unit, mut World world)
+{
+    mut var y = unit.weight;
+    for (var i = 0; i < 8; i++) y = Math.Sin(y) + Math.Cos(y);
+    switch (world.Get<Health>(unit.target).hits % 2)
+    {
+        case 0: world.Edit<Health>(unit.target, health) { health.hits += int(y); } break;
+        default: world.Set<Armor>(unit.other, Armor { value = unit.power }); break;
+    }
+}
+// ...a loop, which is counted as often as it's reckoned to run: its row has work to match
+system Soak(Unit unit, mut World world)
+{
+    mut var y = unit.weight;
+    for (var i = 0; i < 40; i++) y = Math.Sin(y) + Math.Cos(y);
+    for (var i = 0; i < 3 && world.Get<Health>(unit.target).value > 50; i++)
+    {
+        world.Edit<Health>(unit.target, health) { health.value -= 10 + int(y); }
+    }
+}
+// A variable from a read, with the statements after it that are made from it. `take` is the row's own between
+// them, and stays in the row.
+system Drain(Unit unit, mut World world)
+{
+    mut var y = unit.weight;
+    for (var i = 0; i < 8; i++) y = Math.Sin(y) + Math.Cos(y);
+    var before = world.Get<Health>(unit.target);
+    var take = unit.power + int(y);
+    mut var left = before.value - take;
+    if (left < 0) left = 0;
+    world.Set<Health>(unit.target, Health { value = left, hits = before.hits + 1 });
+}
+// Two variables from reads, the second between the first and what's made of it: it reads too, so it's put off
+// with them, where a variable made of the row's plain values would have stayed in the row
+system Twice(Unit unit, mut World world)
+{
+    mut var y = unit.weight;
+    for (var i = 0; i < 8; i++) y = Math.Sin(y) + Math.Cos(y);
+    var left = world.Get<Health>(unit.target).value;
+    var hits = world.Get<Health>(unit.other).hits;
+    if (left > hits) world.Edit<Health>(unit.target, health) { health.value -= hits + int(y); }
+}
+// Guards that end the row: the rest of the row is put off under them
+system Check(Unit unit, mut World world)
+{
+    mut var y = unit.weight;
+    for (var i = 0; i < 8; i++) y = Math.Sin(y) + Math.Cos(y);
+    if (!world.TryGet<Health>(unit.target, out var found)) return;
+    if (found.value < unit.power) return;
+    world.Edit<Health>(unit.target, health) { health.value -= unit.power + int(y); }
+}
+// The same in a function the rows call, which is written a second time
+void Strike(mut World world, Entity at, int by)
+{
+    if (world.Get<Health>(at).value > by) world.Edit<Health>(at, health) { health.value -= by; }
+    else world.Set<Health>(at, Health { value = 100 });
+}
+system Volley(Unit unit, mut World world)
+{
+    mut var y = unit.weight;
+    for (var i = 0; i < 8; i++) y = Math.Sin(y) + Math.Cos(y);
+    Strike(world, unit.target, unit.power + int(y));
+}
+// What a row adds to a singleton may be read through the World, where the system writes nothing there
+system Sum(Unit unit, mut Score score, World world)
+{
+    mut var y = unit.weight;
+    for (var i = 0; i < 8; i++) y = Math.Sin(y) + Math.Cos(y);
+    score.sum += float(world.Get<Armor>(unit.other).value) + y;
+}
+
+// What it reads decides a change of its own component: its entities in order
+system Reaches(mut Unit unit, mut World world)
+{
+    if (world.Get<Health>(unit.target).value > 0)
+    {
+        world.Edit<Health>(unit.target, health) { health.value -= unit.power; }
+        unit.dealt += unit.power;
+    }
+}
+// ...a `return` that isn't a guard of the row's own
+system Returns(Unit unit, mut World world)
+{
+    if (unit.power > 1)
+    {
+        if (world.Get<Health>(unit.target).value <= 0) return;
+        world.Edit<Health>(unit.target, health) { health.value -= unit.power; }
+    }
+    world.Edit<Health>(unit.other, health) { health.hits++; }
+}
+// ...what it sends
+system Tells(Unit unit, mut World world)
+{
+    world.Edit<Health>(unit.target, health) { health.value -= unit.power; }
+    if (world.Get<Health>(unit.target).value <= 0) Send(Hit { amount = unit.power });
+}
+// ...what it spawns
+system Raises(Unit unit, mut World world)
+{
+    var left = world.Get<Health>(unit.target).value;
+    world.Edit<Health>(unit.target, health) { health.value -= unit.power; }
+    if (left < 10) Spawn(Armor { value = left });
+}
+// ...a variable of the row's that a TryGet fills
+system Fills(Unit unit, mut World world)
+{
+    mut var seen = Health { value = 1 };
+    if (world.TryGet<Health>(unit.target, out seen)) world.Edit<Health>(unit.other, health) { health.value += seen.value; }
+}
+// ...a loop over a list
+system Walks(Unit unit, mut World world)
+{
+    List<int> steps = [1, 2, 3];
+    var left = world.Get<Health>(unit.target).value;
+    foreach (var step in steps) world.Edit<Health>(unit.target, health) { health.value = left - step; }
+}
+// Between a read and what's made from it, a statement of the row's own: it could go above the read
+system Between(mut Unit unit, mut World world)
+{
+    var left = world.Get<Health>(unit.target).value;
+    unit.dealt++;
+    if (left > 0) world.Edit<Health>(unit.target, health) { health.value -= unit.power; }
+}
+// ...and so is a variable declared there from what isn't the row's plain values: what makes this one changes the
+// unit, which the Edit before it took a value of
+int Raise(mut Unit unit)
+{
+    unit.dealt++;
+    return unit.dealt;
+}
+system Counts(mut Unit unit, mut World world)
+{
+    var left = world.Get<Health>(unit.target).value;
+    world.Edit<Health>(unit.target, health) { health.value = left - unit.dealt; }
+    var more = Raise(unit);
+    if (left > more) world.Edit<Health>(unit.target, health) { health.value -= more; }
+}
+// It takes the component it edits as a parameter, which its row reads where it is
+system Own(Unit unit, Health mine, mut World world)
+{
+    world.Edit<Health>(unit.target, health) { health.value -= mine.hits; }
+}
+// ...and changes it
+system Mine(Unit unit, mut Health mine, mut World world)
+{
+    mine.hits++;
+    world.Edit<Health>(unit.target, health) { health.value -= unit.power; }
+}
+// A function that reads what the system writes, in the row
+int Sight(Entity target, World world) { return world.Get<Health>(target).value; }
+system Looks(mut Unit unit, mut World world)
+{
+    unit.dealt = Sight(unit.target, world);
+    world.Edit<Health>(unit.target, health) { health.value -= unit.power; }
+}
+// ...and one that takes the read for a plain value, since it writes something else: its caller writes it
+void Lend(mut World world, Entity from, Entity to)
+{
+    world.Edit<Armor>(to, armor) { armor.value += world.Get<Health>(from).hits; }
+}
+system Mixed(Unit unit, mut World world)
+{
+    world.Edit<Health>(unit.target, health) { health.hits++; }
+    Lend(world, unit.target, unit.other);
+}
+// ...which a system that writes only what the function writes is put off through
+system Lender(Unit unit, mut World world)
+{
+    mut var y = unit.weight;
+    for (var i = 0; i < 8; i++) y = Math.Sin(y) + Math.Cos(y);
+    if (y > 0.5) Lend(world, unit.target, unit.other);
+}
+// In a function, a read that reaches what the function returns
+int Take(mut World world, Entity at)
+{
+    if (world.Get<Health>(at).value > 0)
+    {
+        world.Edit<Health>(at, health) { health.value -= 1; }
+        return 1;
+    }
+    return 0;
+}
+system Takes(mut Unit unit, mut World world)
+{
+    unit.dealt += Take(world, unit.target);
+}
+// A guard and an Edit, and nothing else: putting them off would leave its rows nothing to do
+system Bare(Unit unit, mut World world)
+{
+    if (world.Get<Health>(unit.target).value > 0) world.Edit<Health>(unit.target, health) { health.value -= unit.power; }
+}

@@ -1,0 +1,205 @@
+settings
+{
+    title = "Limits";
+    tickRate = 60;
+    maxPlayers = 4;
+}
+
+component Lost
+{
+    float2 dir;
+    float sum;
+}
+
+[Tick]
+system Lost_Tick(mut Lost lost, UnityInput playerInput, with Owner)
+{
+    lost.dir = playerInput.action0;
+    lost.sum += playerInput.action1;
+    lost.dir += playerInput.action2;
+    lost.dir += UnityVector2ClampMagnitude(playerInput.action0, 1.0);
+    lost.dir += UnityVector2Normalized(playerInput.action3);
+}
+
+component Rider
+{
+    bool moveCanceled;
+    float2 dir;
+    float2 look;
+    float2 wheel;
+    float sum;
+    int gear;
+}
+
+[Tick]
+system Rider_InputCallbacks(mut Rider rider, UnityInput playerInput, with Owner)
+{
+    if (rider.moveCanceled && playerInput.action4) Rider_MoveCanceled(rider, PurrActionContext { canceled = true });
+}
+
+event(Spawned) Rider_Listen(mut Rider rider)
+{
+    rider.moveCanceled = true;
+}
+
+[Tick]
+system Rider_Tick(mut Rider rider, UnityInput playerInput, with Owner)
+{
+    rider.dir = playerInput.action5;
+    rider.look += playerInput.action6;
+    rider.wheel = playerInput.action7;
+    rider.sum += playerInput.action8 + playerInput.action9;
+    rider.sum += playerInput.action10 + playerInput.action11 + playerInput.action12;
+    rider.sum += playerInput.action13;
+    rider.gear = playerInput.action14;
+}
+
+scene Main { }
+
+event(PlayerJoined joined) Game_AddPlayer()
+{
+    Spawn(Rider, Owner { player = joined.player });
+    Spawn(Lost, Owner { player = joined.player });
+}
+
+void Rider_MoveCanceled(mut Rider rider, PurrActionContext ctx)
+{
+    rider.dir = (ctx.value.xy);
+}
+
+struct PurrActionContext
+{
+    float3 value;
+    bool pressed;
+    bool started;
+    bool performed;
+    bool canceled;
+}
+
+// The Input System's actions the simulation's code reads, evaluated on the player's machine each frame (Unity's side:
+// what the generator writes, ActionSampling) and sent as the player's input. A [Gather] field keeps what happens between
+// two ticks for the next one.
+local singleton UnityActions
+{
+    // made.ReadValue<Vector2>() (Lost.cs line 25)
+    float2 action0;
+    [Gather] float2 action0Moved;
+    // given.ReadValue<float>() (Lost.cs line 26)
+    float action1;
+    [Gather] float action1Moved;
+    // twice.ReadValue<Vector2>() (Lost.cs line 27)
+    float2 action2;
+    [Gather] float2 action2Moved;
+    // given.ReadValue<Vector2>() (Lost.cs line 30)
+    float2 action3;
+    [Gather] float2 action3Moved;
+    // move.canceled (Rider.cs line 65)
+    [Gather] int action4;
+    // move.ReadValue<Vector2>() (Rider.cs line 70)
+    float2 action5;
+    [Gather] float2 action5Moved;
+    // controls.Foot.Look.ReadValue<Vector2>() (Rider.cs line 71)
+    float2 action6;
+    [Gather] float2 action6Moved;
+    // Steering.ReadValue<Vector2>() (Rider.cs line 72)
+    float2 action7;
+    [Gather] float2 action7Moved;
+    // late.ReadValue<float>() (Rider.cs line 73)
+    float action8;
+    [Gather] float action8Moved;
+    // climb.ReadValue<float>() (Rider.cs line 73)
+    float action9;
+    [Gather] float action9Moved;
+    // lean.action.ReadValue<float>() (Rider.cs line 74)
+    float action10;
+    [Gather] float action10Moved;
+    // zoom.action.ReadValue<float>() (Rider.cs line 74)
+    float action11;
+    [Gather] float action11Moved;
+    // Tilt.action.ReadValue<float>() (Rider.cs line 74)
+    float action12;
+    [Gather] float action12Moved;
+    // Turn.ReadValue<float>() (Rider.cs line 75)
+    float action13;
+    [Gather] float action13Moved;
+    // move.ReadValue<int>() (Rider.cs line 76)
+    int action14;
+}
+
+// The player's input, made for what the code reads of the Input System's actions.
+input UnityInput
+{
+    float2 action0;
+    float action1;
+    float2 action2;
+    float2 action3;
+    [DontExtrapolate] bool action4;
+    [Clamp(-UnityEngine.ActionLimits.Move, UnityEngine.ActionLimits.Move)] float2 action5;
+    [Clamp(-UnityEngine.ActionLimits.Foot_002fLook, UnityEngine.ActionLimits.Foot_002fLook)] float2 action6;
+    [Clamp(-UnityEngine.ActionLimits.Car_002fSteer_007cFoot_002fMove, UnityEngine.ActionLimits.Car_002fSteer_007cFoot_002fMove)] float2 action7;
+    [Clamp(-UnityEngine.ActionLimits.Foot_002fLate, UnityEngine.ActionLimits.Foot_002fLate)] float action8;
+    [Clamp(-UnityEngine.ActionLimits.Foot_002fClimb, UnityEngine.ActionLimits.Foot_002fClimb)] float action9;
+    [Clamp(-UnityEngine.ActionLimits._003alean, UnityEngine.ActionLimits._003alean)] float action10;
+    [Clamp(-UnityEngine.ActionLimits._003aoldZoom_007c_003azoom, UnityEngine.ActionLimits._003aoldZoom_007c_003azoom)] float action11;
+    [Clamp(-UnityEngine.ActionLimits._003a_003cTilt_003ek____BackingField, UnityEngine.ActionLimits._003a_003cTilt_003ek____BackingField)] float action12;
+    [Clamp(-UnityEngine.ActionLimits.Turn_007c_003aturn, UnityEngine.ActionLimits.Turn_007c_003aturn)] float action13;
+    [Clamp(-UnityEngine.ActionLimits.Move_whole, UnityEngine.ActionLimits.Move_whole)] int action14;
+
+    Sample(UnityActions actions)
+    {
+        action0 = actions.action0 + actions.action0Moved;
+        action1 = actions.action1 + actions.action1Moved;
+        action2 = actions.action2 + actions.action2Moved;
+        action3 = actions.action3 + actions.action3Moved;
+        action4 = actions.action4 > 0;
+        action5 = actions.action5 + actions.action5Moved;
+        action6 = actions.action6 + actions.action6Moved;
+        action7 = actions.action7 + actions.action7Moved;
+        action8 = actions.action8 + actions.action8Moved;
+        action9 = actions.action9 + actions.action9Moved;
+        action10 = actions.action10 + actions.action10Moved;
+        action11 = actions.action11 + actions.action11Moved;
+        action12 = actions.action12 + actions.action12Moved;
+        action13 = actions.action13 + actions.action13Moved;
+        action14 = actions.action14;
+    }
+}
+
+// Unity's Vector2.ClampMagnitude: the vector, no longer than maxLength.
+float2 UnityVector2ClampMagnitude(float2 value, float maxLength)
+{
+    var squared = Math.LengthSq(value);
+    if (squared > maxLength * maxLength) return value / Math.Sqrt(squared) * maxLength;
+    return value;
+}
+
+// Unity's Vector2.normalized: the vector over its length, or zero when its length is 1e-5 or less.
+float2 UnityVector2Normalized(float2 value)
+{
+    var length = Math.Length(value);
+    if (length > 0.00001) return value / length;
+    return float2(0);
+}
+
+// How far each action's value can go: a folder's C# has no bindings, so any number
+namespace UnityEngine.ActionLimits
+{
+    const float Car_002fSteer_007cFoot_002fMove = 340282346638528859811704183484516925440.0;
+    const int Car_002fSteer_007cFoot_002fMove_whole = 2147483647;
+    const float Foot_002fClimb = 340282346638528859811704183484516925440.0;
+    const int Foot_002fClimb_whole = 2147483647;
+    const float Foot_002fLate = 340282346638528859811704183484516925440.0;
+    const int Foot_002fLate_whole = 2147483647;
+    const float Foot_002fLook = 340282346638528859811704183484516925440.0;
+    const int Foot_002fLook_whole = 2147483647;
+    const float Move = 340282346638528859811704183484516925440.0;
+    const int Move_whole = 2147483647;
+    const float Turn_007c_003aturn = 340282346638528859811704183484516925440.0;
+    const int Turn_007c_003aturn_whole = 2147483647;
+    const float _003a_003cTilt_003ek____BackingField = 340282346638528859811704183484516925440.0;
+    const int _003a_003cTilt_003ek____BackingField_whole = 2147483647;
+    const float _003alean = 340282346638528859811704183484516925440.0;
+    const int _003alean_whole = 2147483647;
+    const float _003aoldZoom_007c_003azoom = 340282346638528859811704183484516925440.0;
+    const int _003aoldZoom_007c_003azoom_whole = 2147483647;
+}

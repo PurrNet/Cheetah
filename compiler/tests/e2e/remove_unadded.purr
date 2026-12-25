@@ -1,0 +1,46 @@
+// A component code removes that no entity can have: nothing adds it, and no spawn or prefab has it. The C# front end
+// writes this for Unity's tags (a tag the code only asks about is taken off as another is given, and in a game built
+// from a folder of C# no object has it). The C written for such a Remove had a function that read nothing of the
+// world, which a build that takes warnings as errors refused the whole game for. What it means is plain: nothing
+// happens. One kept as any component is, and one kept in the row.
+
+settings
+{
+    title = "RemoveUnadded";
+    tickRate = 30;
+    maxPlayers = 2;
+}
+
+component Unit
+{
+    int ticks;
+    int asked;
+}
+
+component Never { }
+
+[Sparse] component NeverKept { }
+
+component Given { }
+
+scene Main { }
+
+event(EarlySpawned) Setup(with Main)
+{
+    Spawn(Unit);
+    Spawn(Unit, Given);
+}
+
+void Clear(Entity entity)
+{
+    entity.Remove(Never);
+    entity.Remove(NeverKept);
+}
+
+system Tick(mut Unit unit, World world)
+{
+    unit.ticks++;
+    if (world.Has<Never>(this) || world.Has<NeverKept>(this)) unit.asked += 100;
+    if (world.Has<Given>(this)) unit.asked++;
+    Clear(this);
+}

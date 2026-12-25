@@ -1,0 +1,4 @@
+// expect: only functions and methods can have 'out' parameters
+scene Main { }
+component Body { float x; }
+extern system Move(out Body body);

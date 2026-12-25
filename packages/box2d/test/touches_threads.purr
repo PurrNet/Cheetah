@@ -1,0 +1,51 @@
+using Box2D;
+
+// Crates asking what touches them, each on its own (touches_threads_test.c): Physics.Touches of a crate's body and of
+// the crate as a collider, from a system over every crate before the step, whose crates the tick's threads share out.
+// Stacks of crates on a floor, the lower ones in a sensor; each crate's answers are written into it.
+scene Main { }
+
+singleton Ground
+{
+    Entity floor;
+}
+
+component Asker
+{
+    int touching; // What touches its body...
+    int own;      // ...and it, as a collider: the same, as its body has no other shape
+    int sensors;  // Of those, the sensors it's in
+    bool floor;   // The floor among them
+}
+
+event(EarlySpawned) Setup(with Main, mut Ground ground)
+{
+    ground.floor = Spawn(Body { type = BodyType.Static, position = float2(0, -0.5) }, Box { size = float2(400, 1) });
+    // Over the left half's lowest crates and some of the second ones
+    Spawn(Body { type = BodyType.Static, position = float2(-60, 1) }, Box { size = float2(120, 2), sensor = true });
+    for (var i = 0; i < 1200; i++)
+    {
+        Spawn(Body { position = float2(2.5 * (i / 12) - 120 + 0.02 * (i % 12), 0.5 + 1.05 * (i % 12)) }, Box, Asker);
+    }
+}
+
+// It takes nothing a tick has one of to write, so its crates are shared out over the tick's threads: each thread asks
+// of the same world, and where C has none at the match's stamp, the first to ask has it made
+[Before(PhysicsStages.Step)]
+system AskTouches(Body body, mut Asker asker, Ground ground, Physics physics)
+{
+    asker.touching = 0;
+    asker.own = 0;
+    asker.sensors = 0;
+    asker.floor = false;
+    if (physics.Touches(body, out var touches))
+    {
+        asker.touching = touches.count;
+        foreach (var touch in touches)
+        {
+            if (touch.sensor) asker.sensors += 1;
+            if (touch.other == ground.floor) asker.floor = true;
+        }
+    }
+    if (physics.Touches(this, out var own)) asker.own = own.count;
+}

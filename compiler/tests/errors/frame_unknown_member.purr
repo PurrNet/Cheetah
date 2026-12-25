@@ -1,0 +1,8 @@
+// expect: Frame has no member 'rate'
+// expect: use 'Frame.dt', the seconds since this machine's previous frame
+local scene Main { }
+local singleton Clock { float now; }
+view Tick(mut Clock clock)
+{
+    clock.now = Frame.rate;
+}

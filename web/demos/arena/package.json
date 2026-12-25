@@ -1,0 +1,23 @@
+{
+  "name": "purr-arena-demo",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "description": "Playable Three.js 3D multiplayer Arena demo built with @purrnet/cheetah, @purrnet/three, and @purrnet/vite.",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build && tsc",
+    "preview": "vite preview"
+  },
+  "dependencies": {
+    "@purrnet/cheetah": "file:../../packages/cheetah",
+    "@purrnet/three": "file:../../packages/three",
+    "three": "^0.187.0"
+  },
+  "devDependencies": {
+    "@purrnet/vite": "file:../../packages/vite",
+    "@types/three": "^0.187.0",
+    "typescript": "^7.0.2",
+    "vite": "^8.4.0"
+  }
+}

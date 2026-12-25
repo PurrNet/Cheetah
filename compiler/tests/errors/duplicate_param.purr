@@ -1,0 +1,4 @@
+// expect: 'TestTransform' appears twice
+component TestTransform { float3 position; }
+scene Main { }
+system Move(TestTransform a, mut TestTransform b) { }

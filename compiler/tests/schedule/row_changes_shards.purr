@@ -1,0 +1,64 @@
+// A sharded match's plain loops over a query's rows: one whose steps change entities stays in order, where each
+// change asks which shard its entity is on as it's recorded. What a step totals or sends goes at once as anywhere
+// (row_changes.purr has the rule where the match isn't sharded).
+
+settings
+{
+    shards = true;
+    reach = 8;
+}
+
+component Health { int hp = 10; }
+component Hurt { }
+
+singleton Tally { int sum; }
+
+event Low { int hp; }
+
+scene Main { }
+
+prefab Rock { Transform; Health; }
+
+event(EarlySpawned) Setup(with Main)
+{
+    Spawn(Rock);
+}
+
+// Totals and sends: at once
+system Count(query (Health health) rocks, mut Tally tally)
+{
+    mut var sum = 0;
+    foreach (var r in rocks)
+    {
+        sum += r.health.hp;
+        if (r.health.hp < 3) Send(Low { hp = r.health.hp });
+    }
+    tally.sum = sum;
+}
+
+// A component added, an entity destroyed, one spawned: in order
+system Mark(query (Health health, without Hurt) rocks)
+{
+    foreach (var r in rocks)
+    {
+        if (r.health.hp % 5 == 1) r.entity.Add(Hurt);
+    }
+}
+
+system Clear(query (Health health) rocks)
+{
+    foreach (var r in rocks)
+    {
+        if (r.health.hp % 5 == 2) r.entity.Destroy();
+    }
+}
+
+system Split(query (Health health) rocks)
+{
+    foreach (var r in rocks)
+    {
+        if (r.health.hp % 5 == 3) Spawn(Rock);
+    }
+}
+
+event(Low low) Heard(mut Tally tally) { tally.sum += low.hp; }

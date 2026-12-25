@@ -1,0 +1,1343 @@
+// A fighter's controller, as the bake writes one from Unity's. Its clips are
+// in clips/, which clips.mjs writes; each has 4 samples a second, so every
+// time below is exact in binary. Four bones: the root, a hand in the middle,
+// and a left and a right hand that are each other's mirror.
+//
+// Base Layer: Move (a 1D tree of Idle and Walk on Speed), Jab on Punch that
+// goes back by its exit time, Hit from Any State that goes to Exit, Air (a
+// sub-state machine: Rise, then out through its Exit to Move), Wave and Turn
+// mirrored by Mirrored, Scrub (Jab played by the Scrub parameter's time) and
+// Block (on Block, its transition interrupted by its destination's Release).
+// Upper: synced to Base Layer, the hand only, Hit where Base plays Move.
+// Lean: additive, Lean on the hand.
+
+using Animator;
+
+scene Main;
+
+asset List<byte> IdleSamples = "clips/Idle.clip";
+asset List<byte> WalkSamples = "clips/Walk.clip";
+asset List<byte> JabSamples = "clips/Jab.clip";
+asset List<byte> HitSamples = "clips/Hit.clip";
+asset List<byte> RiseSamples = "clips/Rise.clip";
+asset List<byte> WaveSamples = "clips/Wave.clip";
+asset List<byte> BlockSamples = "clips/Block.clip";
+asset List<byte> LeanSamples = "clips/Lean.clip";
+asset List<byte> TurnSamples = "clips/Turn.clip";
+
+data Clip IdleClip { length = 1, loop = true, rate = 4, frames = 5, tracks = 1, trackOf = [-1, 0, -1, -1], samples = IdleSamples }
+
+data Clip WalkClip
+{
+    length = 1, loop = true, rate = 4, frames = 5, tracks = 0, samples = WalkSamples, rooted = true,
+    events = [ClipEvent { time = 0.5, kind = 2 }], eventFunctions = ["Step"], eventStrings = [""]
+}
+
+data Clip JabClip
+{
+    length = 0.5, rate = 4, frames = 3, tracks = 1, trackOf = [-1, 0, -1, -1], samples = JabSamples,
+    events = [ClipEvent { time = 0.25, kind = 1, floatParameter = 0.3, intParameter = 7 }], eventFunctions = ["HitboxOn"],
+    eventStrings = ["RightHand"]
+}
+
+data Clip HitClip { length = 0.25, rate = 4, frames = 2, tracks = 1, trackOf = [-1, 0, -1, -1], samples = HitSamples }
+
+data Clip RiseClip { length = 0.5, rate = 4, frames = 3, tracks = 1, trackOf = [-1, 0, -1, -1], samples = RiseSamples }
+
+data Clip WaveClip { length = 0.25, rate = 4, frames = 2, tracks = 1, trackOf = [-1, -1, 0, -1], samples = WaveSamples }
+
+data Clip BlockClip { length = 0.25, loop = true, rate = 4, frames = 2, tracks = 1, trackOf = [-1, 0, -1, -1], samples = BlockSamples }
+
+data Clip LeanClip { length = 0.25, rate = 4, frames = 2, tracks = 1, trackOf = [-1, 0, -1, -1], samples = LeanSamples }
+
+data Clip TurnClip { length = 1, rate = 4, frames = 5, tracks = 0, samples = TurnSamples, rooted = true }
+
+data Clip SolidClip
+{
+    length = 0.61, events = [ClipEvent { time = 0.60, kind = 10 }, ClipEvent { time = 0.61, kind = 11 }]
+}
+data Clip FadeClip
+{
+    length = 0.37, events = [ClipEvent { time = 0, kind = 12 }, ClipEvent { time = 0.36, kind = 13 }]
+}
+
+data Clip Stand
+{
+    length = 1, loop = true, events = [ClipEvent { time = 0.04, kind = 20 }, ClipEvent { time = 0.1, kind = 21 }]
+}
+data Clip Spin
+{
+    length = 1, loop = true, events = [
+        ClipEvent { time = 0, kind = 22 }, ClipEvent { time = 0.4, kind = 23 }, ClipEvent { time = 1, kind = 24 }
+    ]
+}
+data Controller Stage
+{
+    parameters = [Parameter { kind = ParameterKind.Trigger }, Parameter { kind = ParameterKind.Trigger }],
+    layers = [Layer { machine = 0, anys = 2 }],
+    machines = [Machine { defaultState = 0 }],
+    states = [State { motion = 0 }, State { motion = 1 }],
+    transitions = [
+        Transition { destination = 1, conditions = 1, duration = 0.2 },
+        Transition { destination = 1, firstCondition = 1, conditions = 1 }
+    ],
+    conditions = [Condition { mode = ConditionMode.If, parameter = 0 }, Condition { mode = ConditionMode.If, parameter = 1 }],
+    motions = [MotionNode { clip = Clip.Stand }, MotionNode { clip = Clip.Spin }]
+}
+
+data Controller Glass
+{
+    layers = [Layer { machine = 0 }],
+    machines = [Machine { defaultState = 0 }],
+    states = [
+        State { motion = 0, firstTransition = 0, transitions = 1 },
+        State { motion = 1, firstTransition = 1, transitions = 1 }
+    ],
+    transitions = [
+        Transition { destination = 1, hasExitTime = true, exitTime = 1 },
+        Transition { destination = 0, hasExitTime = true, exitTime = 1 }
+    ],
+    motions = [MotionNode { clip = Clip.SolidClip }, MotionNode { clip = Clip.FadeClip }]
+}
+
+// Drift Hall: 22.5 ticks per state at 45 Hz.
+data Controller Dance
+{
+    layers = [Layer { machine = 0 }],
+    machines = [Machine { defaultState = 0 }],
+    states = [
+        State { motion = 0, firstTransition = 0, transitions = 1 },
+        State { motion = 0, firstTransition = 1, transitions = 1 },
+        State { motion = 0, firstTransition = 2, transitions = 1 }
+    ],
+    transitions = [
+        Transition { destination = 1, hasExitTime = true, exitTime = 1, duration = 0.1 },
+        Transition { destination = 2, hasExitTime = true, exitTime = 1, duration = 0.1 },
+        Transition { destination = 0, hasExitTime = true, exitTime = 1, duration = 0.1 }
+    ],
+    motions = [MotionNode { clip = Clip.JabClip }],
+    bones = [
+        Bone { mirror = 0 },
+        Bone { parent = 0, position = float3(0, 1, 0), mirror = 1 },
+        Bone { parent = 0, position = float3(-1, 1, 0), mirror = 3 },
+        Bone { parent = 0, position = float3(1, 1, 0), mirror = 2 }
+    ],
+    boneNames = ["Root", "Hand", "Left", "Right"]
+}
+
+data Controller Fighter
+{
+    parameters = [
+        Parameter { kind = ParameterKind.Float }, // 0 Speed
+        Parameter { kind = ParameterKind.Trigger }, // 1 Punch
+        Parameter { kind = ParameterKind.Trigger }, // 2 Hurt
+        Parameter { kind = ParameterKind.Trigger }, // 3 Jump
+        Parameter { kind = ParameterKind.Bool }, // 4 Mirrored
+        Parameter { kind = ParameterKind.Float }, // 5 Scrub
+        Parameter { kind = ParameterKind.Trigger }, // 6 Block
+        Parameter { kind = ParameterKind.Trigger }, // 7 Release
+        Parameter { kind = ParameterKind.Float }, // 8 X
+        Parameter { kind = ParameterKind.Float }, // 9 Y
+        Parameter { kind = ParameterKind.Float }, // 10 A
+        Parameter { kind = ParameterKind.Float } // 11 B
+    ],
+    parameterNames = ["Speed", "Punch", "Hurt", "Jump", "Mirrored", "Scrub", "Block", "Release", "X", "Y", "A", "B"],
+    layers = [
+        Layer { machine = 0, firstAny = 8, anys = 1 },
+        Layer { weight = 0, machine = 0, firstMask = 0, synced = 0, firstSyncedMotion = 0 },
+        Layer { weight = 0, blending = LayerBlending.Additive, machine = 2 }
+    ],
+    layerNames = ["Base Layer", "Upper", "Lean"],
+    machines = [
+        Machine { defaultState = 0 },
+        Machine { parent = 0, defaultState = 3, firstOut = 7, outs = 1 },
+        Machine { defaultState = 7 }
+    ],
+    states = [
+        State { machine = 0, motion = 0, firstTransition = 0, transitions = 3 }, // 0 Move
+        State { machine = 0, motion = 3, firstTransition = 3, transitions = 1 }, // 1 Jab
+        State { machine = 0, motion = 4, firstTransition = 4, transitions = 1 }, // 2 Hit
+        State { machine = 1, motion = 5, firstTransition = 5, transitions = 1 }, // 3 Rise
+        State { machine = 0, motion = 6, mirrorParameter = 4 }, // 4 Wave
+        State { machine = 0, motion = 3, timeParameter = 5 }, // 5 Scrub
+        State { machine = 0, motion = 7, firstTransition = 6, transitions = 1 }, // 6 Block
+        State { machine = 2, motion = 8 }, // 7 Lean
+        State { machine = 0, motion = 9, mirrorParameter = 4 } // 8 Turn
+    ],
+    stateNames = ["Move", "Jab", "Hit", "Rise", "Wave", "Scrub", "Block", "Lean", "Turn"],
+    statePaths = ["Base Layer.Move", "Base Layer.Jab", "Base Layer.Hit", "Base Layer.Air.Rise", "Base Layer.Wave",
+        "Base Layer.Scrub", "Base Layer.Block", "Lean.Lean", "Base Layer.Turn"],
+    stateTags = ["", "Attack", "", "", "", "", "", "", ""],
+    transitions = [
+        Transition { destination = 1, firstCondition = 0, conditions = 1 }, // 0 Move -> Jab on Punch
+        Transition { destinationMachine = 1, firstCondition = 1, conditions = 1 }, // 1 Move -> Air on Jump
+        // 2 Move -> Block on Block over half a second, which Block's own can interrupt
+        Transition { destination = 6, firstCondition = 2, conditions = 1, duration = 0.5, interruption = Interruption.Destination },
+        Transition { destination = 0, hasExitTime = true, exitTime = 1, duration = 0.125 }, // 3 Jab -> Move at its end
+        Transition { exit = true, hasExitTime = true, exitTime = 1 }, // 4 Hit -> Exit
+        Transition { exit = true, hasExitTime = true, exitTime = 1 }, // 5 Rise -> Exit (of Air)
+        Transition { destination = 0, firstCondition = 3, conditions = 1, duration = 0.5 }, // 6 Block -> Move on Release
+        Transition { destination = 0 }, // 7 Air's way out, to Move
+        // 8 Any State -> Hit on Hurt
+        Transition { destination = 2, firstCondition = 4, conditions = 1, duration = 0.125, canTransitionToSelf = false }
+    ],
+    conditions = [
+        Condition { mode = ConditionMode.If, parameter = 1 },
+        Condition { mode = ConditionMode.If, parameter = 3 },
+        Condition { mode = ConditionMode.If, parameter = 6 },
+        Condition { mode = ConditionMode.If, parameter = 7 },
+        Condition { mode = ConditionMode.If, parameter = 2 }
+    ],
+    motions = [
+        MotionNode { kind = MotionKind.Blend1D, parameterX = 0, firstChild = 0, children = 2 }, // 0
+        MotionNode { clip = Clip.IdleClip }, // 1
+        MotionNode { clip = Clip.WalkClip }, // 2
+        MotionNode { clip = Clip.JabClip }, // 3
+        MotionNode { clip = Clip.HitClip }, // 4
+        MotionNode { clip = Clip.RiseClip }, // 5
+        MotionNode { clip = Clip.WaveClip }, // 6
+        MotionNode { clip = Clip.BlockClip }, // 7
+        MotionNode { clip = Clip.LeanClip }, // 8
+        MotionNode { clip = Clip.TurnClip }, // 9
+        MotionNode { kind = MotionKind.FreeformCartesian2D, parameterX = 8, parameterY = 9, firstChild = 2, children = 3 }, // 10
+        MotionNode { kind = MotionKind.Direct, firstChild = 5, children = 2 }, // 11
+        MotionNode { kind = MotionKind.FreeformDirectional2D, parameterX = 8, parameterY = 9, firstChild = 7, children = 4 }, // 12
+        MotionNode { kind = MotionKind.Direct, firstChild = 5, children = 2, normalized = true } // 13
+    ],
+    children = [
+        Child { motion = 1, position = float2(0, 0) },
+        Child { motion = 2, position = float2(1, 0) },
+        Child { motion = 1, position = float2(0, 0) },
+        Child { motion = 1, position = float2(1, 0) },
+        Child { motion = 1, position = float2(0, 1) },
+        Child { motion = 1, directParameter = 10 },
+        Child { motion = 1, directParameter = 11 },
+        Child { motion = 1, position = float2(0, 0) },
+        Child { motion = 1, position = float2(1, 0) },
+        Child { motion = 1, position = float2(0, 1) },
+        Child { motion = 1, position = float2(-1, 0) }
+    ],
+    syncedMotions = [4, -1, -1, -1, -1, -1, -1, -1, -1],
+    bones = [
+        Bone { mirror = 0 },
+        Bone { parent = 0, position = float3(0, 1, 0), mirror = 1 },
+        Bone { parent = 0, position = float3(-1, 1, 0), mirror = 3 },
+        Bone { parent = 0, position = float3(1, 1, 0), mirror = 2 }
+    ],
+    boneNames = ["Root", "Hand", "Left", "Right"],
+    masks = [false, true, false, false]
+}
+
+// A rig of 60 bones, a blend of two clips that move every one of them: what a pose costs (animator_pose_cost)
+asset List<byte> SwingSamples = "clips/Swing.clip";
+asset List<byte> SwaySamples = "clips/Sway.clip";
+
+data Clip SwingClip { length = 1, loop = true, rate = 60, frames = 61, tracks = 60, samples = SwingSamples,
+    trackOf = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59] }
+
+data Clip SwayClip { length = 1, loop = true, rate = 60, frames = 61, tracks = 60, samples = SwaySamples,
+    trackOf = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59] }
+
+data Controller Rig
+{
+    parameters = [Parameter { kind = ParameterKind.Float, value = 0.5 }],
+    parameterNames = ["Blend"],
+    layers = [Layer { machine = 0 }],
+    layerNames = ["Base Layer"],
+    machines = [Machine { defaultState = 0 }],
+    states = [State { machine = 0, motion = 0 }],
+    stateNames = ["Swing"],
+    statePaths = ["Base Layer.Swing"],
+    stateTags = [""],
+    motions = [
+        MotionNode { kind = MotionKind.Blend1D, parameterX = 0, firstChild = 0, children = 2 },
+        MotionNode { clip = Clip.SwingClip },
+        MotionNode { clip = Clip.SwayClip }
+    ],
+    children = [Child { motion = 1, position = float2(0, 0) }, Child { motion = 2, position = float2(1, 0) }],
+    bones = [
+        Bone { position = float3(0, 1, 0) },
+        Bone { parent = 0, position = float3(0, 0.1, 0) },
+        Bone { parent = 1, position = float3(0, 0.1, 0) },
+        Bone { parent = 2, position = float3(0, 0.1, 0) },
+        Bone { parent = 3, position = float3(0, 0.1, 0) },
+        Bone { parent = 4, position = float3(0, 0.1, 0) },
+        Bone { parent = 5, position = float3(0, 0.1, 0) },
+        Bone { parent = 6, position = float3(0, 0.1, 0) },
+        Bone { parent = 7, position = float3(0, 0.1, 0) },
+        Bone { parent = 8, position = float3(0, 0.1, 0) },
+        Bone { parent = 9, position = float3(0, 0.1, 0) },
+        Bone { parent = 10, position = float3(0, 0.1, 0) },
+        Bone { parent = 11, position = float3(0, 0.1, 0) },
+        Bone { parent = 12, position = float3(0, 0.1, 0) },
+        Bone { parent = 13, position = float3(0, 0.1, 0) },
+        Bone { parent = 14, position = float3(0, 0.1, 0) },
+        Bone { parent = 15, position = float3(0, 0.1, 0) },
+        Bone { parent = 16, position = float3(0, 0.1, 0) },
+        Bone { parent = 17, position = float3(0, 0.1, 0) },
+        Bone { parent = 18, position = float3(0, 0.1, 0) },
+        Bone { parent = 19, position = float3(0, 0.1, 0) },
+        Bone { parent = 20, position = float3(0, 0.1, 0) },
+        Bone { parent = 21, position = float3(0, 0.1, 0) },
+        Bone { parent = 22, position = float3(0, 0.1, 0) },
+        Bone { parent = 23, position = float3(0, 0.1, 0) },
+        Bone { parent = 24, position = float3(0, 0.1, 0) },
+        Bone { parent = 25, position = float3(0, 0.1, 0) },
+        Bone { parent = 26, position = float3(0, 0.1, 0) },
+        Bone { parent = 27, position = float3(0, 0.1, 0) },
+        Bone { parent = 28, position = float3(0, 0.1, 0) },
+        Bone { parent = 29, position = float3(0, 0.1, 0) },
+        Bone { parent = 30, position = float3(0, 0.1, 0) },
+        Bone { parent = 31, position = float3(0, 0.1, 0) },
+        Bone { parent = 32, position = float3(0, 0.1, 0) },
+        Bone { parent = 33, position = float3(0, 0.1, 0) },
+        Bone { parent = 34, position = float3(0, 0.1, 0) },
+        Bone { parent = 35, position = float3(0, 0.1, 0) },
+        Bone { parent = 36, position = float3(0, 0.1, 0) },
+        Bone { parent = 37, position = float3(0, 0.1, 0) },
+        Bone { parent = 38, position = float3(0, 0.1, 0) },
+        Bone { parent = 39, position = float3(0, 0.1, 0) },
+        Bone { parent = 40, position = float3(0, 0.1, 0) },
+        Bone { parent = 41, position = float3(0, 0.1, 0) },
+        Bone { parent = 42, position = float3(0, 0.1, 0) },
+        Bone { parent = 43, position = float3(0, 0.1, 0) },
+        Bone { parent = 44, position = float3(0, 0.1, 0) },
+        Bone { parent = 45, position = float3(0, 0.1, 0) },
+        Bone { parent = 46, position = float3(0, 0.1, 0) },
+        Bone { parent = 47, position = float3(0, 0.1, 0) },
+        Bone { parent = 48, position = float3(0, 0.1, 0) },
+        Bone { parent = 49, position = float3(0, 0.1, 0) },
+        Bone { parent = 50, position = float3(0, 0.1, 0) },
+        Bone { parent = 51, position = float3(0, 0.1, 0) },
+        Bone { parent = 52, position = float3(0, 0.1, 0) },
+        Bone { parent = 53, position = float3(0, 0.1, 0) },
+        Bone { parent = 54, position = float3(0, 0.1, 0) },
+        Bone { parent = 55, position = float3(0, 0.1, 0) },
+        Bone { parent = 56, position = float3(0, 0.1, 0) },
+        Bone { parent = 57, position = float3(0, 0.1, 0) },
+        Bone { parent = 58, position = float3(0, 0.1, 0) }
+    ],
+    boneNames = ["Bone0", "Bone1", "Bone2", "Bone3", "Bone4", "Bone5", "Bone6", "Bone7", "Bone8", "Bone9", "Bone10", "Bone11", "Bone12", "Bone13", "Bone14", "Bone15", "Bone16", "Bone17", "Bone18", "Bone19", "Bone20", "Bone21", "Bone22", "Bone23", "Bone24", "Bone25", "Bone26", "Bone27", "Bone28", "Bone29", "Bone30", "Bone31", "Bone32", "Bone33", "Bone34", "Bone35", "Bone36", "Bone37", "Bone38", "Bone39", "Bone40", "Bone41", "Bone42", "Bone43", "Bone44", "Bone45", "Bone46", "Bone47", "Bone48", "Bone49", "Bone50", "Bone51", "Bone52", "Bone53", "Bone54", "Bone55", "Bone56", "Bone57", "Bone58", "Bone59"]
+}
+
+// A humanoid of 60 bones as an avatar has them (a spine, a head with eyes, arms with five fingers of three, legs with
+// toes), in the Rig's two clips: what IK costs (animator_ik_cost), and its weights of 0 (animator_ik_weight_zero...)
+data Controller Humanoid
+{
+    parameters = [Parameter { kind = ParameterKind.Float, value = 0.5 }],
+    parameterNames = ["Blend"],
+    layers = [Layer { machine = 0 }],
+    layerNames = ["Base Layer"],
+    machines = [Machine { defaultState = 0 }],
+    states = [State { machine = 0, motion = 0 }],
+    stateNames = ["Swing"],
+    statePaths = ["Base Layer.Swing"],
+    stateTags = [""],
+    motions = [
+        MotionNode { kind = MotionKind.Blend1D, parameterX = 0, firstChild = 0, children = 2 },
+        MotionNode { clip = Clip.SwingClip },
+        MotionNode { clip = Clip.SwayClip }
+    ],
+    children = [Child { motion = 1, position = float2(0, 0) }, Child { motion = 2, position = float2(1, 0) }],
+    bones = [
+        Bone { position = float3(0, 0, 0) }, // 0 Root
+        Bone { parent = 0, position = float3(0, 1, 0) }, // 1 Hips
+        Bone { parent = 1, position = float3(0, 0.1, 0) }, // 2 Spine
+        Bone { parent = 2, position = float3(0, 0.15, 0) }, // 3 Chest
+        Bone { parent = 3, position = float3(0, 0.15, 0) }, // 4 UpperChest
+        Bone { parent = 4, position = float3(0, 0.15, 0) }, // 5 Neck
+        Bone { parent = 5, position = float3(0, 0.1, 0) }, // 6 Head
+        Bone { parent = 6, position = float3(-0.03, 0.07, 0.08) }, // 7 LeftEye
+        Bone { parent = 6, position = float3(0.03, 0.07, 0.08) }, // 8 RightEye
+        Bone { parent = 6, position = float3(0, 0, 0.05) }, // 9 Jaw
+        Bone { parent = 4, position = float3(-0.05, 0.1, 0) }, // 10 LeftShoulder
+        Bone { parent = 10, position = float3(-0.1, 0, 0) }, // 11 LeftUpperArm
+        Bone { parent = 11, position = float3(-0.28, 0, 0) }, // 12 LeftLowerArm
+        Bone { parent = 12, position = float3(-0.25, 0, 0) }, // 13 LeftHand
+        Bone { parent = 13, position = float3(-0.04, 0, -0.06) }, // 14 LeftThumbProximal
+        Bone { parent = 14, position = float3(-0.03, 0, 0) }, // 15 LeftThumbIntermediate
+        Bone { parent = 15, position = float3(-0.03, 0, 0) }, // 16 LeftThumbDistal
+        Bone { parent = 13, position = float3(-0.04, 0, -0.03) }, // 17 LeftIndexProximal
+        Bone { parent = 17, position = float3(-0.03, 0, 0) }, // 18 LeftIndexIntermediate
+        Bone { parent = 18, position = float3(-0.03, 0, 0) }, // 19 LeftIndexDistal
+        Bone { parent = 13, position = float3(-0.04, 0, 0) }, // 20 LeftMiddleProximal
+        Bone { parent = 20, position = float3(-0.03, 0, 0) }, // 21 LeftMiddleIntermediate
+        Bone { parent = 21, position = float3(-0.03, 0, 0) }, // 22 LeftMiddleDistal
+        Bone { parent = 13, position = float3(-0.04, 0, 0.03) }, // 23 LeftRingProximal
+        Bone { parent = 23, position = float3(-0.03, 0, 0) }, // 24 LeftRingIntermediate
+        Bone { parent = 24, position = float3(-0.03, 0, 0) }, // 25 LeftRingDistal
+        Bone { parent = 13, position = float3(-0.04, 0, 0.06) }, // 26 LeftLittleProximal
+        Bone { parent = 26, position = float3(-0.03, 0, 0) }, // 27 LeftLittleIntermediate
+        Bone { parent = 27, position = float3(-0.03, 0, 0) }, // 28 LeftLittleDistal
+        Bone { parent = 4, position = float3(0.05, 0.1, 0) }, // 29 RightShoulder
+        Bone { parent = 29, position = float3(0.1, 0, 0) }, // 30 RightUpperArm
+        Bone { parent = 30, position = float3(0.28, 0, 0) }, // 31 RightLowerArm
+        Bone { parent = 31, position = float3(0.25, 0, 0) }, // 32 RightHand
+        Bone { parent = 32, position = float3(0.04, 0, -0.06) }, // 33 RightThumbProximal
+        Bone { parent = 33, position = float3(0.03, 0, 0) }, // 34 RightThumbIntermediate
+        Bone { parent = 34, position = float3(0.03, 0, 0) }, // 35 RightThumbDistal
+        Bone { parent = 32, position = float3(0.04, 0, -0.03) }, // 36 RightIndexProximal
+        Bone { parent = 36, position = float3(0.03, 0, 0) }, // 37 RightIndexIntermediate
+        Bone { parent = 37, position = float3(0.03, 0, 0) }, // 38 RightIndexDistal
+        Bone { parent = 32, position = float3(0.04, 0, 0) }, // 39 RightMiddleProximal
+        Bone { parent = 39, position = float3(0.03, 0, 0) }, // 40 RightMiddleIntermediate
+        Bone { parent = 40, position = float3(0.03, 0, 0) }, // 41 RightMiddleDistal
+        Bone { parent = 32, position = float3(0.04, 0, 0.03) }, // 42 RightRingProximal
+        Bone { parent = 42, position = float3(0.03, 0, 0) }, // 43 RightRingIntermediate
+        Bone { parent = 43, position = float3(0.03, 0, 0) }, // 44 RightRingDistal
+        Bone { parent = 32, position = float3(0.04, 0, 0.06) }, // 45 RightLittleProximal
+        Bone { parent = 45, position = float3(0.03, 0, 0) }, // 46 RightLittleIntermediate
+        Bone { parent = 46, position = float3(0.03, 0, 0) }, // 47 RightLittleDistal
+        Bone { parent = 1, position = float3(-0.1, 0, 0) }, // 48 LeftUpperLeg
+        Bone { parent = 48, position = float3(0, -0.45, 0) }, // 49 LeftLowerLeg
+        Bone { parent = 49, position = float3(0, -0.45, 0) }, // 50 LeftFoot
+        Bone { parent = 50, position = float3(0, -0.05, 0.12) }, // 51 LeftToes
+        Bone { parent = 1, position = float3(0.1, 0, 0) }, // 52 RightUpperLeg
+        Bone { parent = 52, position = float3(0, -0.45, 0) }, // 53 RightLowerLeg
+        Bone { parent = 53, position = float3(0, -0.45, 0) }, // 54 RightFoot
+        Bone { parent = 54, position = float3(0, -0.05, 0.12) }, // 55 RightToes
+        Bone { parent = 3, position = float3(0, 0, -0.1) }, // 56 Twist1
+        Bone { parent = 3, position = float3(0, 0, -0.1) }, // 57 Twist2
+        Bone { parent = 3, position = float3(0, 0, -0.1) }, // 58 Twist3
+        Bone { parent = 3, position = float3(0, 0, -0.1) } // 59 Twist4
+    ],
+    boneNames = [
+        "Root", "Hips", "Spine", "Chest", "UpperChest", "Neck", "Head", "LeftEye", "RightEye", "Jaw",
+        "LeftShoulder", "LeftUpperArm", "LeftLowerArm", "LeftHand", "LeftThumbProximal", "LeftThumbIntermediate",
+        "LeftThumbDistal", "LeftIndexProximal", "LeftIndexIntermediate", "LeftIndexDistal", "LeftMiddleProximal",
+        "LeftMiddleIntermediate", "LeftMiddleDistal", "LeftRingProximal", "LeftRingIntermediate", "LeftRingDistal",
+        "LeftLittleProximal", "LeftLittleIntermediate", "LeftLittleDistal", "RightShoulder", "RightUpperArm",
+        "RightLowerArm", "RightHand", "RightThumbProximal", "RightThumbIntermediate", "RightThumbDistal",
+        "RightIndexProximal", "RightIndexIntermediate", "RightIndexDistal", "RightMiddleProximal",
+        "RightMiddleIntermediate", "RightMiddleDistal", "RightRingProximal", "RightRingIntermediate",
+        "RightRingDistal", "RightLittleProximal", "RightLittleIntermediate", "RightLittleDistal", "LeftUpperLeg",
+        "LeftLowerLeg", "LeftFoot", "LeftToes", "RightUpperLeg", "RightLowerLeg", "RightFoot", "RightToes",
+        "Twist1", "Twist2", "Twist3", "Twist4"
+    ],
+    human = [
+        1, 48, 52, 49, 53, 50, 54, 2, 3, 5, 6, 10, 29, 11, 30, 12, 31, 13, 32, 51, 55, 7, 8, 9, 14, 15, 16, 17, 18,
+        19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 4
+    ]
+}
+
+// A humanoid at its rest, facing z, for IK: hips at 1, legs of two half meters, a spine, a head, arms out to the sides
+data Controller Body
+{
+    layers = [Layer { machine = 0 }],
+    layerNames = ["Base Layer"],
+    machines = [Machine { defaultState = 0 }],
+    states = [State { machine = 0 }],
+    stateNames = ["Stand"],
+    statePaths = ["Base Layer.Stand"],
+    stateTags = [""],
+    bones = [
+        Bone { position = float3(0, 1, 0) }, // 0 Hips
+        Bone { parent = 0, position = float3(-0.1, 0, 0) }, // 1 LeftUpperLeg
+        Bone { parent = 1, position = float3(0, -0.5, 0) }, // 2 LeftLowerLeg
+        Bone { parent = 2, position = float3(0, -0.5, 0) }, // 3 LeftFoot
+        Bone { parent = 0, position = float3(0.1, 0, 0) }, // 4 RightUpperLeg
+        Bone { parent = 4, position = float3(0, -0.5, 0) }, // 5 RightLowerLeg
+        Bone { parent = 5, position = float3(0, -0.5, 0) }, // 6 RightFoot
+        Bone { parent = 0, position = float3(0, 0.2, 0) }, // 7 Spine
+        Bone { parent = 7, position = float3(0, 0.2, 0) }, // 8 Chest
+        Bone { parent = 8, position = float3(0, 0.2, 0) }, // 9 Neck
+        Bone { parent = 9, position = float3(0, 0.1, 0) }, // 10 Head
+        Bone { parent = 8, position = float3(-0.2, 0.1, 0) }, // 11 LeftUpperArm
+        Bone { parent = 11, position = float3(-0.3, 0, 0) }, // 12 LeftLowerArm
+        Bone { parent = 12, position = float3(-0.3, 0, 0) }, // 13 LeftHand
+        Bone { parent = 8, position = float3(0.2, 0.1, 0) }, // 14 RightUpperArm
+        Bone { parent = 14, position = float3(0.3, 0, 0) }, // 15 RightLowerArm
+        Bone { parent = 15, position = float3(0.3, 0, 0) } // 16 RightHand
+    ],
+    boneNames = ["Hips", "Hips/LeftUpperLeg", "Hips/LeftUpperLeg/LeftLowerLeg", "Hips/LeftUpperLeg/LeftLowerLeg/LeftFoot",
+        "Hips/RightUpperLeg", "Hips/RightUpperLeg/RightLowerLeg", "Hips/RightUpperLeg/RightLowerLeg/RightFoot", "Hips/Spine",
+        "Hips/Spine/Chest", "Hips/Spine/Chest/Neck", "Hips/Spine/Chest/Neck/Head", "Hips/Spine/Chest/LeftUpperArm",
+        "Hips/Spine/Chest/LeftUpperArm/LeftLowerArm", "Hips/Spine/Chest/LeftUpperArm/LeftLowerArm/LeftHand",
+        "Hips/Spine/Chest/RightUpperArm", "Hips/Spine/Chest/RightUpperArm/RightLowerArm",
+        "Hips/Spine/Chest/RightUpperArm/RightLowerArm/RightHand"],
+    human = [0, 1, 4, 2, 5, 3, 6, 7, 8, 9, 10, -1, -1, 11, 14, 12, 15, 13, 16, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1,
+        -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1]
+}
+
+// A leg and a head with z up that face x, as Unreal's do: a straight knee bends that way, and a head turns from it
+data Controller Upward
+{
+    bones = [
+        Bone { position = float3(0, 0, 100) }, // the thigh
+        Bone { parent = 0, position = float3(0, 0, -50) }, // the calf
+        Bone { parent = 1, position = float3(0, 0, -50) }, // the foot
+        Bone { position = float3(0, 0, 160) } // the head
+    ],
+    boneNames = ["thigh", "calf", "foot", "head"],
+    boneHashes = [11, 12, 13, 14],
+    forward = float3(1, 0, 0)
+}
+
+asset List<byte> BentSamples = "clips/Bent.clip";
+asset List<byte> LevelSamples = "clips/Level.clip";
+asset List<byte> TwistSamples = "clips/Twist.clip";
+
+data Clip BentClip { length = 0.25, loop = true, rate = 4, frames = 2, tracks = 3, trackOf = [0, 1, 2], samples = BentSamples, hash = 71 }
+data Clip LevelClip { length = 0.25, loop = true, rate = 4, frames = 2, tracks = 3, trackOf = [0, 1, 2], samples = LevelSamples, hash = 72 }
+data Clip TwistClip { length = 0.25, loop = true, rate = 4, frames = 2, tracks = 1, trackOf = [-1, 0, -1], samples = TwistSamples, hash = 73 }
+
+// A bent chain with a layer of each of the ways Unreal puts one on another
+data Controller Stack
+{
+    layers = [
+        Layer { machine = 0 },
+        Layer { weight = 0, machine = 1, blending = LayerBlending.AdditiveOnParent },
+        Layer { weight = 0, machine = 1, blending = LayerBlending.AdditiveOnMesh },
+        Layer { weight = 0, machine = 2, blending = LayerBlending.OverrideOnMesh, firstMask = 0 },
+        Layer { weight = 0, machine = 2, firstShare = 0 },
+        Layer { weight = 0, machine = 2, blending = LayerBlending.OverrideOnMesh, firstShare = 0 },
+        Layer { weight = 0, machine = 3 } // Nothing, until it's faded to Level
+    ],
+    machines = [Machine { defaultState = 0 }, Machine { defaultState = 1 }, Machine { defaultState = 2 }, Machine { defaultState = 3 }],
+    states = [
+        State { machine = 0, motion = 0 }, State { machine = 1, motion = 1 }, State { machine = 2, motion = 2 },
+        State { machine = 3 }, State { machine = 3, motion = 2 }
+    ],
+    motions = [MotionNode { clip = Clip.BentClip }, MotionNode { clip = Clip.TwistClip }, MotionNode { clip = Clip.LevelClip }],
+    bones = [Bone { }, Bone { parent = 0, position = float3(0, 1, 0) }, Bone { parent = 1, position = float3(0, 1, 0) }],
+    boneNames = ["root", "spine", "arm"],
+    masks = [false, true, true],
+    shares = [0, 0.5, 1],
+    tellsClips = true
+}
+
+// A machine over a walk: a state that puts Twist on what's under it, one that puts it on its own pose in the object's
+// space, and one that walks twice as fast. The third layer plays the second's again, on the arm
+data Controller Pile
+{
+    layers = [
+        Layer { machine = 0 }, Layer { machine = 1 },
+        Layer { weight = 0, machine = 1, synced = 1, firstMask = 0, quiet = true }
+    ],
+    machines = [Machine { defaultState = 0 }, Machine { defaultState = 1 }],
+    states = [
+        State { machine = 0, motion = 0 }, State { machine = 1, added = 2 }, State { machine = 1, motion = 1, added = 2, addedOnMesh = true },
+        State { machine = 1, motion = 0, speed = 2 }
+    ],
+    motions = [MotionNode { clip = Clip.WalkClip }, MotionNode { clip = Clip.BentClip }, MotionNode { clip = Clip.TwistClip }],
+    syncedMotions = [0, -1, 1, 0],
+    bones = [Bone { }, Bone { parent = 0, position = float3(0, 1, 0) }, Bone { parent = 1, position = float3(0, 1, 0) }],
+    masks = [false, false, true],
+    tellsClips = true,
+    stacked = true
+}
+
+component Piled { }
+component Stacked { }
+component Fighter { }
+component Rigged { }
+component Legged { }
+component Human { }
+component Interrupter { }
+
+// A controller for Source interruption: Base (length 1) transitions to Short (length 0.25) with Interruption.Source,
+// interrupted by Base's higher-priority transition to Target with relative duration 0.5 (= 0.5 s of Base, not 0.125 s of Short).
+data Controller SourceInterrupt
+{
+    parameters = [
+        Parameter { kind = ParameterKind.Trigger }, // 0 GoShort
+        Parameter { kind = ParameterKind.Trigger } // 1 GoTarget
+    ],
+    parameterNames = ["GoShort", "GoTarget"],
+    layers = [Layer { machine = 0 }],
+    layerNames = ["Base Layer"],
+    machines = [Machine { defaultState = 0 }],
+    states = [
+        State { machine = 0, motion = 0, firstTransition = 0, transitions = 2 }, // 0 Base (length 1)
+        State { machine = 0, motion = 1 }, // 1 Short (length 0.25)
+        State { machine = 0, motion = 2 } // 2 Target (length 0.5)
+    ],
+    stateNames = ["Base", "Short", "Target"],
+    statePaths = ["Base Layer.Base", "Base Layer.Short", "Base Layer.Target"],
+    stateTags = ["", "", ""],
+    transitions = [
+        // 0 Base -> Target (ordered before transition 1, relative duration 0.5 of Base = 0.5 s)
+        Transition { destination = 2, firstCondition = 1, conditions = 1, fixedDuration = false, duration = 0.5 },
+        // 1 Base -> Short (0.5 s, interruptible by Source)
+        Transition { destination = 1, firstCondition = 0, conditions = 1, duration = 0.5, interruption = Interruption.Source }
+    ],
+    conditions = [
+        Condition { mode = ConditionMode.If, parameter = 0 },
+        Condition { mode = ConditionMode.If, parameter = 1 }
+    ],
+    motions = [
+        MotionNode { clip = Clip.IdleClip }, // length 1
+        MotionNode { clip = Clip.HitClip }, // length 0.25
+        MotionNode { clip = Clip.JabClip } // length 0.5
+    ],
+    bones = [Bone { }]
+}
+
+component Jumper { }
+
+// What an engine whose rules compare a state's own time says: Unreal's. Run (a 1D tree held between its parameter's ends)
+// goes to Start on Falling, Start to Loop with a quarter of it left, blending by a curve, and Loop back once Falling is
+// off. Swing is a bool a trigger sets, and Swing's state goes back as its clip ends. Aim blends the triangle its
+// parameters are in, and is reached where Speed is over Walk, another parameter.
+data Controller Jumps
+{
+    parameters = [
+        Parameter { kind = ParameterKind.Bool }, // 0 Falling
+        Parameter { kind = ParameterKind.Bool }, // 1 Swing
+        Parameter { kind = ParameterKind.Float }, // 2 Speed
+        Parameter { kind = ParameterKind.Float, value = 100 }, // 3 Walk
+        Parameter { kind = ParameterKind.Float }, // 4 Yaw
+        Parameter { kind = ParameterKind.Float }, // 5 Pitch
+        Parameter { kind = ParameterKind.Float, value = 0.25 } // 6 Arms
+    ],
+    parameterNames = ["Falling", "Swing", "Speed", "Walk", "Yaw", "Pitch", "Arms"],
+    layers = [Layer { machine = 0 }, Layer { machine = 1, weightParameter = 6 }],
+    layerNames = ["Base", "Arms"],
+    machines = [Machine { defaultState = 0 }, Machine { defaultState = 5 }],
+    states = [
+        State { motion = 0, transitions = 3 }, // 0 Run
+        State { motion = 3, firstTransition = 3, transitions = 1 }, // 1 Start: 0.5 s
+        State { motion = 4, firstTransition = 4, transitions = 1 }, // 2 Loop: 0.25 s
+        State { motion = 5, firstTransition = 5, transitions = 1 }, // 3 Swing: 0.5 s
+        State { motion = 6, firstTransition = 6, transitions = 1 }, // 4 Aim
+        State { machine = 1, motion = 1 } // 5 Arms
+    ],
+    stateNames = ["Run", "Start", "Loop", "Swing", "Aim", "Arms"],
+    transitions = [
+        Transition { destination = 1, conditions = 1 }, // 0 Run -> Start on Falling
+        Transition { destination = 3, firstCondition = 1, conditions = 1 }, // 1 Run -> Swing on Swing
+        Transition { destination = 4, firstCondition = 2, conditions = 1 }, // 2 Run -> Aim where Speed > Walk
+        Transition { destination = 2, firstCondition = 3, conditions = 2, duration = 0.5, ease = 0, interruption = Interruption.Destination }, // 3
+        Transition { firstCondition = 5, conditions = 1, destination = 0 }, // 4 Loop -> Run once Falling is off
+        Transition { firstCondition = 6, conditions = 1, destination = 0 }, // 5 Swing -> Run as it ends
+        Transition { firstCondition = 7, conditions = 2, destination = 0 } // 6 Aim -> Run a quarter of a second in
+    ],
+    conditions = [
+        Condition { mode = ConditionMode.If, parameter = 0 },
+        Condition { mode = ConditionMode.If, parameter = 1 },
+        Condition { mode = ConditionMode.Greater, parameter = 2, against = 3 },
+        Condition { mode = ConditionMode.LessOrEqual, of = Measure.PartLeft, threshold = 0.25 },
+        Condition { mode = ConditionMode.If, parameter = 0 },
+        Condition { mode = ConditionMode.IfNot, parameter = 0 },
+        Condition { mode = ConditionMode.LessOrEqual, of = Measure.Ending },
+        Condition { mode = ConditionMode.GreaterOrEqual, of = Measure.InState, threshold = 0.25 },
+        Condition { mode = ConditionMode.GreaterOrEqual, of = Measure.Seconds, threshold = 0.25 }
+    ],
+    motions = [
+        MotionNode { kind = MotionKind.Blend1D, parameterX = 2, firstChild = 0, children = 2, plane = 0 }, // 0
+        MotionNode { clip = Clip.IdleClip }, // 1
+        MotionNode { clip = Clip.WalkClip }, // 2
+        MotionNode { clip = Clip.RiseClip }, // 3
+        MotionNode { clip = Clip.BlockClip }, // 4
+        MotionNode { clip = Clip.JabClip }, // 5
+        MotionNode { kind = MotionKind.Triangles2D, parameterX = 4, parameterY = 5, firstChild = 2, children = 4, plane = 1 } // 6
+    ],
+    children = [
+        Child { motion = 1, position = float2(0, 0) },
+        Child { motion = 2, position = float2(100, 0) },
+        Child { motion = 1, position = float2(-180, 0) },
+        Child { motion = 1, position = float2(180, 0) },
+        Child { motion = 1, position = float2(0, 90) },
+        Child { motion = 1, position = float2(0, -90) }
+    ],
+    goesOn = true,
+    planes = [
+        Plane { high = float2(100, 1), wrapX = true },
+        Plane { low = float2(-180, -90), high = float2(180, 90), wrapX = true, triangles = 2 }
+    ],
+    triangles = [0, 1, 2, 0, 3, 1],
+    eases = [
+        0, 0.0009765625, 0.00390625, 0.0087890625, 0.015625, 0.0244140625, 0.03515625, 0.0478515625, 0.0625, 0.0791015625, 0.09765625,
+        0.1181640625, 0.140625, 0.1650390625, 0.19140625, 0.2197265625, 0.25, 0.2822265625, 0.31640625, 0.3525390625, 0.390625,
+        0.4306640625, 0.47265625, 0.5166015625, 0.5625, 0.6103515625, 0.66015625, 0.7119140625, 0.765625, 0.8212890625, 0.87890625,
+        0.9384765625, 1
+    ],
+    bones = [Bone { }]
+}
+
+// Two steps a loop, the left foot down at a quarter of it and the right at three
+data Clip StrideClip { length = 1, loop = true, hash = 81, events = [ClipEvent { time = 0.5, kind = 31 }] }
+// ...in half the time, the left down at its start and the right at a quarter
+data Clip DashClip { length = 0.5, loop = true, hash = 82, events = [ClipEvent { time = 0.25, kind = 32 }] }
+data Clip NodClip { length = 0.5, loop = true, hash = 83, events = [ClipEvent { time = 0.25, kind = 33 }] }
+
+component Strider { }
+
+// What Unreal's sync groups and sync markers say: Stride, Dash and the second layer's Nod are in one group, Nod never
+// leading, the first two in step by their marks. Both blends them at the pace of the one shown most
+data Controller Strides
+{
+    parameters = [Parameter { kind = ParameterKind.Bool }, Parameter { kind = ParameterKind.Bool }, Parameter { kind = ParameterKind.Float, value = 25 }],
+    parameterNames = ["Dash", "Both", "Speed"],
+    layers = [Layer { machine = 0 }, Layer { machine = 1 }],
+    machines = [Machine { defaultState = 0 }, Machine { defaultState = 3 }],
+    states = [
+        State { motion = 0, transitions = 1, group = 0 },
+        State { motion = 1, firstTransition = 1, transitions = 1, group = 0 },
+        State { motion = 3 },
+        State { machine = 1, motion = 2, group = 0, leads = Leads.Never }
+    ],
+    stateNames = ["Stride", "Dash", "Both", "Nod"],
+    transitions = [Transition { destination = 1, conditions = 1, duration = 0.5 }, Transition { destination = 2, firstCondition = 1, conditions = 1 }],
+    conditions = [Condition { mode = ConditionMode.If }, Condition { mode = ConditionMode.If, parameter = 1 }],
+    motions = [
+        MotionNode { clip = Clip.StrideClip, firstMark = 0, marks = 2 },
+        MotionNode { clip = Clip.DashClip, firstMark = 3, marks = 2 },
+        MotionNode { clip = Clip.NodClip },
+        MotionNode { kind = MotionKind.Blend1D, parameterX = 2, children = 2, led = true }
+    ],
+    children = [Child { motion = 0 }, Child { motion = 1, position = float2(100, 0) }],
+    marks = [
+        Mark { time = 0.25, own = 0.25 }, Mark { time = 0.75, own = 0.75 }, Mark { time = 1.25, own = 1.25 },
+        Mark { time = 0.25, own = 0 }, Mark { time = 0.75, own = 0.25 }, Mark { time = 1.25, own = 1 }
+    ],
+    goesOn = true,
+    groups = 1
+}
+
+component Goer { }
+
+// How Unreal's state machines go on. Stand and Go blend over half a second, and one that's gone back from takes the part
+// that's left. The second and third layers show by Arms, and the third starts over. The fourth is a Blend Poses: what's
+// interrupted stays as far as it was, and a pose that was left is gone back to where it was. The fifth goes on where it
+// doesn't show, and waits where the sixth, that Over fades in, is all there is
+data Controller Going
+{
+    parameters = [Parameter { kind = ParameterKind.Bool }, Parameter { kind = ParameterKind.Float }, Parameter { kind = ParameterKind.Bool }, Parameter { kind = ParameterKind.Bool }],
+    parameterNames = ["Go", "Arms", "Which", "Over"],
+    layers = [
+        Layer { machine = 0 }, Layer { machine = 1, weightParameter = 1 }, Layer { machine = 2, weightParameter = 1, startsOver = true },
+        Layer { machine = 3 }, Layer { machine = 4, weightParameter = 1, ticks = true }, Layer { machine = 5, hides = 4 }
+    ],
+    machines = [
+        Machine { defaultState = 0 }, Machine { defaultState = 2 }, Machine { defaultState = 3 }, Machine { defaultState = 4 }, Machine { defaultState = 6 },
+        Machine { defaultState = 7 }
+    ],
+    states = [
+        State { motion = 0, transitions = 1 }, State { motion = 1, firstTransition = 1, transitions = 1 },
+        State { machine = 1, motion = 2 }, State { machine = 2, motion = 2 },
+        State { machine = 3, motion = 3, firstTransition = 2, transitions = 1, waits = true },
+        State { machine = 3, motion = 4, firstTransition = 3, transitions = 1, waits = true },
+        State { machine = 4, motion = 2 },
+        State { machine = 5, firstTransition = 4, transitions = 1 }, State { machine = 5, motion = 0, firstTransition = 5, transitions = 1 }
+    ],
+    transitions = [
+        Transition { destination = 1, conditions = 1, duration = 0.5 },
+        Transition { destination = 0, firstCondition = 1, conditions = 1, duration = 0.5 },
+        Transition { destination = 5, firstCondition = 2, conditions = 1, duration = 0.25, stops = true },
+        Transition { destination = 4, firstCondition = 3, conditions = 1, duration = 0.5, stops = true },
+        Transition { destination = 8, firstCondition = 4, conditions = 1, duration = 0.125, takes = Takes.Whole, stops = true },
+        Transition { destination = 7, firstCondition = 5, conditions = 1, duration = 0.125, takes = Takes.Whole, stops = true }
+    ],
+    conditions = [
+        Condition { mode = ConditionMode.If }, Condition { mode = ConditionMode.IfNot },
+        Condition { mode = ConditionMode.If, parameter = 2 }, Condition { mode = ConditionMode.IfNot, parameter = 2 },
+        Condition { mode = ConditionMode.If, parameter = 3 }, Condition { mode = ConditionMode.IfNot, parameter = 3 }
+    ],
+    motions = [
+        MotionNode { clip = Clip.IdleClip }, MotionNode { clip = Clip.WalkClip }, MotionNode { clip = Clip.NodClip },
+        MotionNode { clip = Clip.StrideClip }, MotionNode { clip = Clip.DashClip }
+    ],
+    goesOn = true
+}
+
+struct Seen
+{
+    int layer;
+    int state; // the state's own motion, which is its number but for the third layer's
+    float weight;
+    float time;
+}
+
+singleton GoProbe
+{
+    int set = -1;
+    float value;
+    List<Seen> shows;
+    int under;
+}
+
+singleton StrideProbe
+{
+    int set = -1;
+    float value;
+    int current;
+    int next;
+    float stride; // how far through each clip its layer is, within a round
+    float dash;
+    float nod;
+    float dashes; // the second's weight
+    List<int> fired;
+}
+
+singleton JumpProbe
+{
+    int set = -1; // a parameter to set to value, or with trigger as one
+    float value;
+    bool trigger;
+    int probe = -1; // a motion whose children's weights to read
+    List<float> weights;
+    int current;
+    int next;
+    float at; // how far through its state it is
+    float swing; // the bool's value after the step
+    float into; // how much of its next state the base layer shows
+    float arms; // the second layer's weight
+    float3 knee; // of Upward's leg with its foot raised
+    float3 gaze; // ...and where its head faces, told to look aside
+}
+
+singleton StackProbe
+{
+    int layer = -1; // weighed as weight, the others as nothing
+    float weight;
+    int fade = -1; // the state to fade to this tick, over 4
+    List<BonePose> pose;
+    int differ; // bones whose LocalPose or ModelPose weren't their Poses' bits
+}
+
+local singleton StackShown { List<ShownClip> clips; }
+
+singleton PileProbe
+{
+    int go = -1; // the state to fade to this tick, over 4
+    List<BonePose> pose;
+    int differ;
+    float3 moved;
+    float length; // of what the second layer plays
+    int fired;
+    float loud; // the weight of what fired last
+}
+
+local singleton PileShown { List<ShownClip> clips; }
+
+singleton InterruptProbe
+{
+    int set = -1;
+    int current;
+    int next;
+    float duration;
+    List<int> entered;
+    List<int> left;
+    bool fadeNaN;
+    BonePose invalidLocal;
+}
+
+// What the IK tests ask of the Body and the Rig, and what they read back
+singleton Reach
+{
+    bool goal; // the Body's left foot to target, each tick
+    bool late; // ...set after the animator's step, not before it
+    float3 target;
+    float weight;
+    float3 hint;
+    float hintWeight;
+    quaternion rotation = quaternion.identity;
+    float rotationWeight;
+    bool look; // its head to lookAt
+    float3 lookAt;
+    float lookWeight;
+    float lookBody;
+    float lookClamp;
+    bool generic; // the left foot's goal by its bone alone, as a rig that isn't a humanoid's
+    float3 hip;
+    float3 knee;
+    float3 foot;
+    quaternion footRotation = quaternion.identity;
+    float3 chest;
+    float3 facing; // where the head faces
+    bool rig; // the Humanoid's four limbs and look, at rigWeight
+    float rigWeight;
+    List<BonePose> rigPose; // the Humanoid's Poses
+    List<BonePose> rigModel; // and each of its bones' ModelPose
+    List<BonePose> rigLocal; // and LocalPose
+    bool mutateMidTick; // test mid-tick IK and parameter changes against the pose cache
+    int cacheMismatch;
+    float3 midBefore;
+    float3 midAfterIK;
+    float3 midAfterParam;
+}
+
+// This machine's own goal for the Body's right foot, a view's (the view-only IK test)
+local singleton Shows
+{
+    bool goal;
+    float3 target;
+    float3 foot; // the right foot as Shown has it, in the object's space
+    int frames;
+}
+
+singleton Fixture
+{
+    int set = -1; // a parameter to set to value
+    float value;
+    bool damped; // ...damped over dampTime, deltaTime a call, as Unity's SetFloat with a damp time
+    float dampTime;
+    float deltaTime;
+    float speed; // Speed's value after the step
+    int play = -1; // a state to play at playTime, or to cross-fade to over fade
+    float playTime;
+    float fade;
+    bool fixedTime;
+    int weightLayer = -1; // a layer to weigh as weight
+    float weight;
+    int probe = -1; // a motion whose children's weights to read
+    StateInfo current;
+    StateInfo next;
+    TransitionInfo transition;
+    bool inTransition;
+    bool attack;
+    List<int> fired;
+    float firedFloat;
+    int firedInt;
+    List<int> entered;
+    List<int> left;
+    List<float> weights;
+    float3 hand;
+    float3 leftHand;
+    float3 rightHand;
+    float3 moved;
+    quaternion turned = quaternion.identity;
+    int posesDiffer; // bones whose Poses and LocalPose weren't the same bits, every tick so far
+    int bench; // how many times a tick works out the rig's pose (animator_pose_cost)
+    int benchBones;
+    int benchSteps;
+    int benchPlayback;
+    bool glass;
+    bool stage;
+    bool dance;
+    int humanBench; // ...and the Humanoid's, with its goals (animator_ik_cost)
+    int bonesBench; // ...and 10 bone ModelPose calls with IK per iteration (animator_ik_bones_cost)
+    float3 bonesSum;
+}
+
+event(EarlySpawned) Setup(with Main)
+{
+    Spawn(Fighter, Animated { controller = Controller.Fighter, applyRootMotion = true });
+    Spawn(Rigged, Animated { controller = Controller.Rig });
+    Spawn(Legged, Animated { controller = Controller.Body });
+    Spawn(Human, Animated { controller = Controller.Humanoid });
+    Spawn(Interrupter, Animated { controller = Controller.SourceInterrupt });
+    Spawn(Jumper, Animated { controller = Controller.Jumps });
+    Spawn(Stacked, Animated { controller = Controller.Stack });
+    Spawn(Piled, Animated { controller = Controller.Pile });
+    Spawn(Strider, Animated { controller = Controller.Strides });
+    Spawn(Goer, Animated { controller = Controller.Going });
+}
+
+[Before(AnimatorStages.Step)]
+system DrivePile(mut PileProbe p, mut Animated a, Time time, with Piled)
+{
+    if (p.go >= 0) CrossFade(a, p.go, 4 * time.dt, true, 1, 0);
+    SetLayerWeight(a, 2, 1);
+    p.go = -1;
+}
+
+[After(AnimatorStages.Step)]
+system WatchPile(mut PileProbe p, Animated a, with Piled)
+{
+    mut List<BonePose> all = [];
+    p.differ += Differ(a, all);
+    p.pose = all;
+    p.moved = a.rootPosition;
+    p.length = Info(a, 1, false).length;
+    p.fired += a.fired.count;
+    if (a.fired.count > 0) p.loud = a.fired[0].weight;
+}
+
+[After(Animator.Shown)]
+view SeePile(mut PileShown s, Animated a, with Piled) { s.clips = a.shownClips; }
+
+// How many bones' LocalPose or ModelPose aren't their Poses' bits
+int Differ(Animated a, mut List<BonePose> all)
+{
+    Poses(a, all);
+    mut int differ = 0;
+    for (var i = 0; i < all.count; i++)
+    {
+        var one = LocalPose(a, i);
+        var model = ModelPose(a, i);
+        var whole = ModelPoseOf(a.controller, all, i);
+        if (one.position != all[i].position || one.rotation.value != all[i].rotation.value || one.scale != all[i].scale) differ += 1;
+        if (model.position != whole.position || model.rotation.value != whole.rotation.value || model.scale != whole.scale) differ += 1;
+    }
+    return differ;
+}
+
+[Before(AnimatorStages.Step)]
+system DriveStack(mut StackProbe p, mut Animated a, Time time, with Stacked)
+{
+    for (var i = 1; i < a.weights.count; i++) SetLayerWeight(a, i, i == p.layer ? p.weight : 0);
+    if (p.fade >= 0) CrossFade(a, p.fade, 4 * time.dt, true, p.layer, 0);
+    p.fade = -1;
+}
+
+[After(AnimatorStages.Step)]
+system WatchStack(mut StackProbe p, Animated a, with Stacked)
+{
+    mut List<BonePose> all = [];
+    p.differ += Differ(a, all);
+    p.pose = all;
+}
+
+[After(Animator.Shown)]
+view SeeStack(mut StackShown s, Animated a, with Stacked) { s.clips = a.shownClips; }
+
+[Before(AnimatorStages.Step)]
+system DriveGoer(mut GoProbe p, mut Animated a, with Goer)
+{
+    if (p.set >= 0) SetValue(a, p.set, p.value);
+    p.set = -1;
+}
+
+[After(AnimatorStages.Step)]
+system WatchGoer(mut GoProbe p, Animated a, with Goer)
+{
+    p.shows.Clear();
+    p.under = a.under.count;
+    mut var played = Playing { };
+    for (var i = 0; i < a.layers.count; i++)
+    {
+        LayerLeaves(a.controller, a, i, played);
+        foreach (var leaf in played.leaves)
+        {
+            mut int state = -1;
+            for (var m = 0; m < a.controller.motions.count; m++) if (a.controller.motions[m].clip == leaf.clip) state = m;
+            p.shows.Add(Seen { layer = i, state = state, weight = leaf.weight, time = leaf.time });
+        }
+    }
+}
+
+[Before(AnimatorStages.Step)]
+system DriveStrides(mut StrideProbe p, mut Animated a, with Strider)
+{
+    if (p.set >= 0) SetValue(a, p.set, p.value);
+    p.set = -1;
+}
+
+[After(AnimatorStages.Step)]
+system WatchStrides(mut StrideProbe p, Animated a, with Strider)
+{
+    p.current = Info(a, 0, false).state;
+    p.next = Info(a, 0, true).state;
+    p.stride = -1;
+    p.dash = -1;
+    p.dashes = 0;
+    foreach (var e in a.fired) p.fired.Add(e.kind);
+    mut var played = Playing { };
+    for (var i = 0; i < 2; i++)
+    {
+        LayerLeaves(a.controller, a, i, played);
+        foreach (var leaf in played.leaves)
+        {
+            var at = leaf.time / leaf.clip.length;
+            var within = at - Math.Floor(at);
+            if (leaf.clip == Clip.StrideClip) p.stride = within;
+            else if (leaf.clip == Clip.NodClip) p.nod = within;
+            else
+            {
+                p.dash = within;
+                p.dashes = leaf.weight;
+            }
+        }
+    }
+}
+
+[Before(AnimatorStages.Step)]
+system DriveJumps(mut JumpProbe p, mut Animated a, with Jumper)
+{
+    if (p.set >= 0 && p.trigger) SetTrigger(a, p.set);
+    else if (p.set >= 0) SetValue(a, p.set, p.value);
+    p.set = -1;
+    p.trigger = false;
+}
+
+[After(AnimatorStages.Step)]
+system WatchJumps(mut JumpProbe p, Animated a, with Jumper)
+{
+    p.current = Info(a, 0, false).state;
+    p.next = Info(a, 0, true).state;
+    p.at = Info(a, 0, false).normalizedTime;
+    p.swing = Value(a, 1);
+    p.arms = LayerWeight(a, 1);
+    mut var played = Playing { };
+    LayerLeaves(a.controller, a, 0, played);
+    p.into = p.next >= 0 && played.leaves.count > 1 ? played.leaves[played.leaves.count - 1].weight : 0;
+    var up = Controller.Upward;
+    mut IK ik = default;
+    PutIKPosition(ik, BoneOfHash(up, 13), float3(0, 0, 20));
+    PutIKPositionWeight(ik, BoneOfHash(up, 13), 1);
+    ik.look.head = BoneOfHash(up, 14);
+    ik.look.position = float3(100, 100, 160);
+    PutLookAtWeight(ik, 1, 0, 1, 0, 0);
+    mut List<BonePose> local = [];
+    foreach (var bone in up.bones) local.Add(RestPose(bone));
+    SolveIK(up, ik, local);
+    p.knee = ModelPoseOf(up, local, 1).position;
+    p.gaze = Math.Rotate(ModelPoseOf(up, local, 3).rotation, float3(1, 0, 0));
+    if (p.probe < 0) return;
+    mut List<float> w = [];
+    ChildWeights(a.controller, a.values, a.controller.motions[p.probe], w);
+    p.weights = w;
+    p.probe = -1;
+}
+
+[Before(AnimatorStages.Step)]
+system DriveInterrupt(mut InterruptProbe p, mut Animated a, with Interrupter)
+{
+    if (p.set >= 0) SetValue(a, p.set, 1);
+    p.set = -1;
+    if (p.fadeNaN)
+    {
+        mut var z = 0.0;
+        CrossFade(a, 2, float(z / z), true, 0, 0);
+        p.fadeNaN = false;
+    }
+}
+
+[After(AnimatorStages.Step)]
+system WatchInterrupt(mut InterruptProbe p, Animated a, with Interrupter)
+{
+    p.current = Info(a, 0, false).state;
+    p.next = Info(a, 0, true).state;
+    p.duration = Transitioning(a, 0).duration;
+    foreach (var change in a.changes)
+    {
+        if (change.entered) p.entered.Add(change.state);
+        else p.left.Add(change.state);
+    }
+    p.invalidLocal = LocalPose(a, -1);
+}
+
+[Before(AnimatorStages.Step)]
+system Aim(Reach r, mut Animated a, Time time, with Legged)
+{
+    if (r.late) return;
+    var c = a.controller;
+    if (r.goal)
+    {
+        var foot = r.generic ? BoneIndex(c, "Hips/LeftUpperLeg/LeftLowerLeg/LeftFoot") : IKBone(c, HumanLimb.LeftFoot);
+        SetIKPosition(a, time, foot, r.target);
+        SetIKPositionWeight(a, time, foot, r.weight);
+        SetIKHintPosition(a, time, foot, r.hint);
+        SetIKHintPositionWeight(a, time, foot, r.hintWeight);
+        SetIKRotation(a, time, foot, r.rotation);
+        SetIKRotationWeight(a, time, foot, r.rotationWeight);
+    }
+    if (r.look)
+    {
+        SetLookAtPosition(a, time, r.lookAt);
+        SetLookAtWeight(a, time, r.lookWeight, r.lookBody, 1, 0, r.lookClamp);
+    }
+}
+
+// The same goal set after the step: the pose read after it in the tick is solved all the same
+[After(AnimatorStages.Step)]
+system AimLate(Reach r, mut Animated a, Time time, with Legged)
+{
+    if (!r.late || !r.goal) return;
+    var foot = IKBone(a.controller, HumanLimb.LeftFoot);
+    SetIKPosition(a, time, foot, r.target);
+    SetIKPositionWeight(a, time, foot, r.weight);
+}
+
+[After(AimLate)]
+system Solved(mut Reach r, Animated a, with Legged)
+{
+    var c = a.controller;
+    r.hip = ModelPose(a, HumanBone(c, 1)).position;
+    r.knee = ModelPose(a, HumanBone(c, 3)).position;
+    var foot = ModelPose(a, HumanBone(c, 5));
+    r.foot = foot.position;
+    r.footRotation = foot.rotation;
+    r.chest = ModelPose(a, HumanBone(c, 8)).position;
+    var head = HumanBone(c, 10);
+    r.facing = Math.Rotate(Math.Mul(ModelPose(a, head).rotation, Math.Inverse(RestRotation(c, head))), float3(0, 0, 1));
+}
+
+// The Humanoid's four limbs and its look, all at one weight
+[Before(AnimatorStages.Step)]
+system AimRig(Reach r, mut Animated a, Time time, with Human)
+{
+    if (!r.rig) return;
+    var c = a.controller;
+    for (var g = 0; g < 4; g++)
+    {
+        var bone = IKBone(c, g == 0 ? HumanLimb.LeftFoot : g == 1 ? HumanLimb.RightFoot : g == 2 ? HumanLimb.LeftHand
+            : HumanLimb.RightHand);
+        SetIKPosition(a, time, bone, float3(0.1 * float(g), 1.5 + 0.5 * float(g), 0.05));
+        SetIKPositionWeight(a, time, bone, r.rigWeight);
+        SetIKRotation(a, time, bone, quaternion.AxisAngle(float3(0, 1, 0), 0.5));
+        SetIKRotationWeight(a, time, bone, r.rigWeight);
+        SetIKHintPosition(a, time, bone, float3(0, 0, 1));
+        SetIKHintPositionWeight(a, time, bone, r.rigWeight);
+    }
+    SetLookAtPosition(a, time, float3(1, 6, 2));
+    SetLookAtWeight(a, time, r.rigWeight, 0.5, 1, 1, 0.5);
+}
+
+[After(AnimatorStages.Step)]
+system ReadRig(mut Reach r, mut Animated a, Time time, with Human)
+{
+    mut List<BonePose> all = [];
+    Poses(a, all);
+    r.rigPose = all;
+    r.rigModel.Clear();
+    r.rigLocal.Clear();
+    for (var i = 0; i < a.controller.bones.count; i++)
+    {
+        r.rigModel.Add(ModelPose(a, i));
+        r.rigLocal.Add(LocalPose(a, i));
+    }
+    if (r.mutateMidTick)
+    {
+        var c = a.controller;
+        var foot = IKBone(c, HumanLimb.LeftFoot);
+        var head = HumanBone(c, 10);
+        r.midBefore = ModelPose(a, foot).position;
+        // Mutate IK goal mid-tick: cache must miss and match fresh Poses bit for bit
+        SetIKPosition(a, time, foot, float3(-0.3, 0.9, 0.4));
+        var afterIK = ModelPose(a, foot);
+        r.midAfterIK = afterIK.position;
+        Poses(a, all);
+        var freshIK = ModelPoseOf(c, all, foot);
+        if (afterIK.position != freshIK.position || afterIK.rotation.value != freshIK.rotation.value) r.cacheMismatch += 1;
+        // Mutate a blend parameter mid-tick: cache must miss and match fresh Poses bit for bit
+        SetValue(a, 0, 0.95);
+        var afterParam = ModelPose(a, head);
+        r.midAfterParam = afterParam.position;
+        Poses(a, all);
+        var freshParam = ModelPoseOf(c, all, head);
+        if (afterParam.position != freshParam.position || afterParam.rotation.value != freshParam.rotation.value) r.cacheMismatch += 1;
+    }
+}
+
+// This machine's goal for the right foot, on top of the match's pose
+[Before(Animator.Shown)]
+view AimShown(Shows s, mut Animated a, with Legged)
+{
+    if (!s.goal) return;
+    var foot = IKBone(a.controller, HumanLimb.RightFoot);
+    SetViewIKPosition(a, foot, s.target);
+    SetViewIKPositionWeight(a, foot, 1);
+}
+
+view SeeShown(mut Shows s, Animated a, with Legged)
+{
+    s.frames += 1;
+    if (a.pose.count == a.controller.bones.count) s.foot = ModelPoseOf(a.controller, a.pose, IKBone(a.controller, HumanLimb.RightFoot)).position;
+}
+
+[Before(AnimatorStages.Step)]
+system Drive(mut Fixture f, mut Animated a, with Fighter)
+{
+    if (f.glass) a.controller = Controller.Glass;
+    if (f.stage) a.controller = Controller.Stage;
+    if (f.dance) a.controller = Controller.Dance;
+    if (f.set >= 0 && f.damped) SetValue(a, f.set, f.value, f.dampTime, f.deltaTime);
+    else if (f.set >= 0) SetValue(a, f.set, f.value);
+    if (f.play >= 0 && f.fade > 0) CrossFade(a, f.play, f.fade, f.fixedTime, -1, 0);
+    else if (f.play >= 0) Play(a, f.play, -1, f.playTime);
+    if (f.weightLayer >= 0) SetLayerWeight(a, f.weightLayer, f.weight);
+    f.set = -1;
+    f.play = -1;
+    f.weightLayer = -1;
+}
+
+[After(AnimatorStages.Step)]
+system Watch(mut Fixture f, Animated a, with Fighter)
+{
+    var c = a.controller;
+    f.current = Info(a, 0, false);
+    f.next = Info(a, 0, true);
+    f.transition = Transitioning(a, 0);
+    f.inTransition = InTransition(a, 0);
+    f.attack = InfoIsTag(c, f.current, "Attack");
+    f.speed = Value(a, 0);
+    foreach (var e in a.fired)
+    {
+        f.fired.Add(e.kind);
+        f.firedFloat = e.floatParameter;
+        f.firedInt = e.intParameter;
+    }
+    foreach (var change in a.changes)
+    {
+        if (change.entered) f.entered.Add(change.state);
+        else f.left.Add(change.state);
+    }
+    f.hand = ModelPose(a, BoneIndex(c, "Hand")).position;
+    f.leftHand = ModelPose(a, BoneIndex(c, "Left")).position;
+    f.rightHand = ModelPose(a, BoneIndex(c, "Right")).position;
+    // What a host shows is each bone's LocalPose, bit for bit, and ModelPose matches ModelPoseOf(Poses)
+    mut List<BonePose> all = [];
+    Poses(a, all);
+    for (var i = 0; i < c.bones.count; i++)
+    {
+        var one = LocalPose(a, i);
+        if (all[i].position != one.position || all[i].rotation.value != one.rotation.value || all[i].scale != one.scale)
+            f.posesDiffer += 1;
+        var mOne = ModelPose(a, i);
+        var mAll = ModelPoseOf(c, all, i);
+        if (mOne.position != mAll.position || mOne.rotation.value != mAll.rotation.value || mOne.scale != mAll.scale)
+            f.posesDiffer += 1;
+    }
+    f.moved += Math.Rotate(f.turned, a.rootPosition);
+    f.turned = Math.Normalize(Math.Mul(f.turned, a.rootRotation));
+    if (f.probe >= 0)
+    {
+        mut List<float> w = [];
+        ChildWeights(c, a.values, c.motions[f.probe], w);
+        f.weights = w;
+        f.probe = -1;
+    }
+}
+
+// Drive the same playing layer repeatedly to isolate playback from world tick and sampling costs.
+[After(AnimatorStages.Step)]
+system BenchPlayback(Fixture f, mut Animated a, with Rigged)
+{
+    mut List<ExitInterval> exits = [];
+    for (var i = 0; i < f.benchSteps; i++) StepLayer(a.controller, a, 0, 1.0 / 60.0, exits);
+}
+
+// Full playback with a looping root track and clip events.
+[After(Watch)]
+system BenchWalk(Fixture f, mut Animated a, with Fighter)
+{
+    var dt = f.dance ? 1.0 / 45.0 : 1.0 / 60.0;
+    for (var i = 0; i < f.benchPlayback; i++) Step(a, dt);
+}
+
+// The rig's every bone, `bench` times a tick: what a view's pose costs (animator_pose_cost)
+[After(AnimatorStages.Step)]
+system Bench(mut Fixture f, Animated a, with Rigged)
+{
+    mut List<BonePose> all = [];
+    for (var i = 0; i < f.bench; i++) Poses(a, all);
+    f.benchBones = all.count;
+}
+
+[After(AnimatorStages.Step)]
+system BenchHuman(Fixture f, Animated a, with Human)
+{
+    mut List<BonePose> all = [];
+    for (var i = 0; i < f.humanBench; i++) Poses(a, all);
+}
+
+// 10 bone-collider ModelPose reads per fresh IK pose, `bonesBench` times a tick (animator_ik_bones_cost)
+[After(AnimatorStages.Step)]
+system BenchHumanBones(mut Fixture f, mut Animated a, Time time, with Human)
+{
+    if (f.bonesBench <= 0) return;
+    mut var sum = float3(0);
+    for (var i = 0; i < f.bonesBench; i++)
+    {
+        // Change one goal slightly per outer iteration so each group of 10 reads starts from a fresh pose
+        SetIKPosition(a, time, 50, float3(0.001 * float(i), 1.5, 0.05));
+        sum += ModelPose(a, 3).position + ModelPose(a, 6).position
+             + ModelPose(a, 11).position + ModelPose(a, 12).position + ModelPose(a, 13).position
+             + ModelPose(a, 30).position + ModelPose(a, 31).position + ModelPose(a, 32).position
+             + ModelPose(a, 50).position + ModelPose(a, 54).position;
+    }
+    f.bonesSum = sum;
+}

@@ -1,0 +1,146 @@
+Wrong.cpp:5:2: error: PUE0006: simulated code can't reach Flash, which has no UPROPERTY: it's this machine's alone
+    5 | 	Flash = 1;
+      | 	^
+      = note: for a field of the match's, the same on every machine, put UPROPERTY() before it
+Wrong.cpp:6:2: error: PUE0007: there's no 'Helth' simulated code can read here
+    6 | 	Helth = 2;
+      | 	^
+      = note: did you mean 'Health'?
+Wrong.cpp:7:2: error: PUE0002: simulated code can't call GetWorld
+    7 | 	GetWorld()->SpawnActor<AWrong>();
+      | 	^
+      = note: spawn with Match::Spawn<AClass>(Location), and read time from Match::DeltaTime(), Match::Time() and Match::Tick()
+Wrong.cpp:8:15: error: PUE0002: simulated code can't call FMath::RandRange
+    8 | 	int32 Roll = FMath::RandRange(0, 5);
+      | 	             ^
+      = note: write Match::RandRange(0, 9), or Match::FRandRange(0, 1) for a number between, which every machine rolls the same
+Wrong.cpp:11:2: error: PUE0005: Fixed is const
+   11 | 	Fixed = 3;
+      | 	^
+Wrong.cpp:12:17: error: PUE0005: this is int32, and FString goes here
+   12 | 	FString Name = 5;
+      | 	               ^
+      = note: write FString::Printf(TEXT("%d"), ...) or FString::FromInt(...)
+Wrong.cpp:13:18: error: PUE0005: there's no FRotator / float in simulated code
+   13 | 	Facing = Facing / 2.0f;
+      | 	                ^
+      = note: an FRotator is only multiplied by a number: write * (1 / x)
+Wrong.cpp:14:34: error: PUE0008: an FQuat has no Yaw
+   14 | 	float Yaw = Facing.Quaternion().Yaw;
+      | 	                                ^
+      = note: write .Rotator().Yaw, which is its angle in degrees
+Wrong.cpp:16:8: error: PUE0010: this Actor spawns at the end of the tick, so it can't be used here yet
+   16 | 	Made->Health += 1;
+      | 	      ^
+      = note: on the lines right after Match::Spawn, set its fields (Bullet->Speed = 5), its location, rotation, scale, owner or life span. Do the rest in an ON(EarlySpawned) method of its own
+Wrong.cpp:17:8: error: PUE0010: this Actor spawns at the end of the tick, so it can't be used here yet
+   17 | 	Made->Change();
+      | 	      ^
+      = note: on the lines right after Match::Spawn, set its fields (Bullet->Speed = 5), its location, rotation, scale, owner or life span. Do the rest in an ON(EarlySpawned) method of its own
+Wrong.cpp:18:2: error: PUE0005: Match::Spawn takes the simulated class to put in the match: Match::Spawn<ABullet>(Location), or a TSubclassOf: Match::Spawn(Class, Location)
+   18 | 	Match::Spawn<APlain>(FVector::ZeroVector);
+      | 	^
+      = note: APlain doesn't derive from ASimulatedActor
+Wrong.cpp:19:2: error: PUE0005: Match::Send sends an event, a USTRUCT that derives from FMatchEvent
+   19 | 	Match::Send(Health);
+      | 	^
+Wrong.cpp:20:14: error: PUE0005: name an event's fields: FPing{.N = ...}
+   20 | 	Match::Send(FPing{1});
+      | 	            ^
+Wrong.cpp:21:25: error: PUE0007: FPing has no 'M' simulated code can read
+   21 | 	Match::Send(FPing{.M = 1});
+      | 	                       ^
+Wrong.cpp:22:23: error: PUE0007: Input::IsKeyDown has no EKeys::Banana
+   22 | 	if (Input::IsKeyDown(EKeys::Banana)) Later();
+      | 	                     ^
+      = note: it has the keyboard's keys, the mouse's buttons, the gamepad's and the screen's fingers, EKeys::TouchKeys[ETouchIndex::Touch1]
+Wrong.cpp:23:23: error: PUE0005: Input::IsKeyDown takes a key, like EKeys::SpaceBar
+   23 | 	if (Input::IsKeyDown(FireAction)) Next->Run();
+      | 	                     ^
+      = note: for a UInputAction there is Input::Triggered
+Wrong.cpp:24:9: error: PUE0004: simulated code can't hold uint32
+   24 | 	uint32 Bits = 1;
+      | 	       ^
+      = note: write int32, int64 or uint8
+Wrong.cpp:25:10: error: PUE0004: simulated code can't hold APlain
+   25 | 	APlain* Plain = nullptr;
+      | 	        ^
+      = note: simulated code holds pointers to simulated Actors: make APlain derive from ASimulatedActor
+Wrong.cpp:26:17: error: PUE0005: for (... : ...) goes through a TArray, a TMap, a TSet, an FString or Match::FindAll<AClass>()
+   26 | 	for (int32 I : Health) { }
+      | 	               ^
+Wrong.cpp:27:7: error: PUE0002: a for's first part declares its counter, or is left out: for (int32 I = 0; I < 3; I++)
+   27 | 	for (Health.Empty(); ;) { }
+      | 	     ^
+      = note: set a counter declared before it on the line above: I = 0; for (; I < 3; I++)
+Wrong.cpp:28:28: error: PUE0005: the format has more values than are given
+   28 | 	UE_LOG(LogTemp, Log, TEXT("%d"));
+      | 	                          ^
+Wrong.cpp:29:2: error: PUE0005: this does nothing
+   29 | 	Health;
+      | 	^
+Wrong.cpp:31:7: error: PUE0002: simulated code can't call TArray::Heapify this way
+   31 | 	List.Heapify();
+      | 	     ^
+      = note: keep the array sorted by Sort(...), or take the first by Algo::MinElement(Items, ...)
+Wrong.cpp:32:8: error: PUE0007: AWrong has no 'Nope' simulated code can read
+   32 | 	Next->Nope = 1;
+      | 	      ^
+Wrong.cpp:33:9: error: PUE0005: this is TSubclassOf<AOther>, and TSubclassOf<AWrong> goes here
+   33 | 	Kind = Other;
+      | 	       ^
+      = note: AOther doesn't derive from AWrong
+Wrong.cpp:34:9: error: PUE0005: this is TSubclassOf<AOther>, and TSubclassOf<AWrong> goes here
+   34 | 	Kind = AOther::StaticClass();
+      | 	       ^
+      = note: AOther doesn't derive from AWrong
+Wrong.cpp:35:2: error: PUE0005: TSubclassOf<AOther> isn't of a class that derives from AWrong
+   35 | 	Match::Spawn<AWrong>(Other, FVector::ZeroVector);
+      | 	^
+Wrong.cpp:36:15: error: PUE0004: simulated code can't hold TSubclassOf<APlain>
+   36 | 	Match::Spawn(Outside, FVector::ZeroVector);
+      | 	             ^
+      = note: the match spawns simulated Actors: write TSubclassOf of a class that derives from ASimulatedActor
+Wrong.cpp:37:2: error: PUE0005: it takes 2 to 3 values, not 1
+   37 | 	Match::Spawn(Kind);
+      | 	^
+Wrong.cpp:38:2: error: PUE0005: this can't be changed
+   38 | 	Heart = nullptr;
+      | 	^
+Wrong.cpp:39:2: error: PUE0005: Match::Spawn takes the simulated class to put in the match: Match::Spawn<ABullet>(Location), or a TSubclassOf: Match::Spawn(Class, Location)
+   39 | 	Match::Spawn<UHeart>(FVector::ZeroVector);
+      | 	^
+      = note: UHeart is a part of an Actor: spawn the Actor that has it
+Wrong.cpp:40:2: error: PUE0006: ULamp is this machine's: the match knows an Actor's USimulatedComponents, its UPurrBodyComponent, its UPurrAnimatorComponent, its UPurrWheelComponents and its UPhysicsConstraintComponents
+   40 | 	FindComponentByClass<ULamp>();
+      | 	^
+Wrong.cpp:41:2: error: PUE0002: simulated code can't call View
+   41 | 	View([this] { Flash = 1; });
+      | 	^
+      = note: C++ can't run a lambda of a method the match runs. Give the lines a method, VIEW_CALL() UFUNCTION() void PlayHit(int32 Amount), and call it here
+Wrong.cpp:43:8: error: PUE0010: this Actor spawns at the end of the tick, so it can't be used here yet
+   43 | 	Next->Health += 1;
+      | 	      ^
+      = note: on the lines right after Match::Spawn, set its fields (Bullet->Speed = 5), its location, rotation, scale, owner or life span. Do the rest in an ON(EarlySpawned) method of its own
+Wrong.cpp:47:29: error: PUE0005: what's found goes in a TArray of a simulated Actor's class, which says which are looked for
+   47 | 	Match::SphereOverlapActors(List, FVector(0, 0, 0), 5);
+      | 	                           ^
+      = note: TArray<AHero*> Found; if (Match::SphereOverlapActors(Found, Location, Radius, this)) ...
+Wrong.cpp:49:70: error: PUE0005: the Actor to pass by goes here, a TArray of them, or nullptr: Match::BoxOverlapActors(Found, Location, Extent, this)
+   49 | 	Match::BoxOverlapActors(Others, FVector(0, 0, 0), FVector(5, 5, 5), Health);
+      | 	                                                                    ^
+Wrong.cpp:50:25: error: PUE0019: nothing sets a timer of AWrong's, so there's none to clear
+   50 | 	GetWorldTimerManager().ClearAllTimersForObject(this);
+      | 	                       ^
+Wrong.cpp:51:6: error: PUE0002: simulated code can't call HasAuthority
+   51 | 	if (HasAuthority()) SetReplicates(true);
+      | 	    ^
+      = note: every machine runs this code, and the server's is what counts: write what happens, with no branch for the server
+Wrong.cpp:51:22: error: PUE0002: simulated code can't call SetReplicates
+   51 | 	if (HasAuthority()) SetReplicates(true);
+      | 	                    ^
+      = note: take it off: every machine has the match by itself
+Wrong.h:27:2: error: PUE0003: Both can't run both before and after every other SIMULATE method
+   27 | 	SIMULATE(Before = Stages::Tick, After = Stages::Tick) void Both() { Health = 1; }
+      | 	^
+      = note: keep Before = Stages::Tick or After = Stages::Tick

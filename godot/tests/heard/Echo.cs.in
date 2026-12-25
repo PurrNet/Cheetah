@@ -1,0 +1,14 @@
+using Godot;
+using PurrNet.Cheetah;
+
+// Test-only: echo.gd in C#. A part of a caller with a field of the same name, whose own handler hears it.
+public partial class Echo : SimulatedComponent
+{
+    public int Beat;
+
+    [Simulate]
+    void Step() => Beat += 100;
+
+    [OnChanged(nameof(Beat)), Local]
+    void BeatChanged(int was, int now) => HeardLog.Lines.Add($"echo {was} to {now}");
+}

@@ -1,0 +1,7 @@
+// What a level would: two crates, one of which changes the other
+event(EarlySpawned) Rig(with Main)
+{
+    Entity other = Spawn(ASimulatedActor, ACrate, Transform { localPosition = float3(500, 0, 20) }, Box3D.Body { gravityScale = 0, linearDamping = 0.5 }, Box3D.Target,
+        Box3D.Box { size = float3(20, 20, 20), density = 0.001 });
+    Spawn(ASimulatedActor, ACrate { Other = other }, Transform, Box3D.Body { gravityScale = 0 }, Box3D.Target, Box3D.Box { size = float3(20, 20, 20), density = 0.001 });
+}

@@ -1,0 +1,345 @@
+// A per-entity system's writes through its World may be in functions and
+// methods it calls, in functions those call, and in the blocks of calls that
+// are copied into it: its entities go across threads where each such write is
+// one that could be put off in the system's own code, and nothing the system
+// reaches reads the component. Anything else keeps them in order on one
+// thread, and the schedule says which rule did, in which function, and where.
+
+enum Oops { Low }
+
+component Unit
+{
+    Entity target;
+    Entity other;
+    int power;
+    float weight;
+
+    // A method's write, of its own fields
+    void Fire(mut World world, int more)
+    {
+        world.Edit<Health>(target, health) { health.value -= power + more; }
+    }
+    // ...through its own `world`, with its value as it is where the write stands
+    mut void Spend()
+    {
+        power--;
+        world.Edit<Health>(target, health) { health.value -= power; }
+        power--;
+    }
+    void Dent(mut Health health) { health.value -= power; }
+    // Its block calls another method of the value it's called on, which the log's run has none of
+    void Wave(mut World world)
+    {
+        world.Edit<Health>(target, health) { Dent(health); }
+    }
+}
+component Health
+{
+    int value = 100;
+    int hits;
+}
+component Armor { int value; }
+component Crew
+{
+    Entity leader;
+
+    Entity Self() { return this; }
+}
+component Seat { Entity by; }
+event Hurt { int amount; }
+scene Main { }
+
+event(EarlySpawned) Setup(with Main)
+{
+    var a = Spawn(Health, Armor, Seat);
+    Spawn(Unit { target = a, other = a, power = 3 });
+    Spawn(Unit { target = a, other = a, power = 2 }, Crew { leader = a });
+}
+
+void Hit(mut World world, Entity target, int amount)
+{
+    world.Edit<Health>(target, health)
+    {
+        health.value -= amount;
+        health.hits++;
+    }
+}
+int Volley(mut World world, Entity target, int amount)
+{
+    for (var i = 0; i < 3; i++) Hit(world, target, amount + i);
+    world.Set<Armor>(target, Armor { value = amount });
+    return amount * 3;
+}
+void Spread(mut World world, Entity a, Entity b, int depth)
+{
+    Hit(world, a, depth);
+    if (depth > 0) Spread(world, b, a, depth - 1);
+}
+void Twice(Action content)
+{
+    content();
+    content();
+}
+void Stamp(mut World world, Entity target, Action content)
+{
+    content();
+    world.Edit<Health>(target, health) { health.hits++; }
+}
+bool Alive(World world, Entity target) { return world.Has<Health>(target); }
+int Before(World world, Entity target) { return world.GetPrevious<Health>(target).value; }
+int Peek(World world, Entity target) { return world.Get<Health>(target).value; }
+int Glance(World world, Entity target) { return Peek(world, target) + 1; }
+
+// The write is a function's: its entities across threads
+system Direct(Unit unit, mut World world)
+{
+    mut var y = unit.weight;
+    for (var i = 0; i < 8; i++) y = Math.Sin(y) + Math.Cos(y);
+    Hit(world, unit.target, int(y));
+}
+// ...and a function's that the function calls, which gives back a value the row goes on with
+system Deep(Unit unit, mut World world)
+{
+    mut var y = unit.weight;
+    for (var i = 0; i < 8; i++) y = Math.Sin(y) + Math.Cos(y);
+    var done = Volley(world, unit.target, int(y));
+    if (done > 2) Hit(world, unit.other, done);
+}
+// A method's, through the World it's handed
+system Method(Unit unit, mut World world)
+{
+    mut var y = unit.weight;
+    for (var i = 0; i < 8; i++) y = Math.Sin(y) + Math.Cos(y);
+    unit.Fire(world, int(y));
+}
+// ...and through its component's own `world`: the system takes none
+system Own(mut Unit unit)
+{
+    mut var y = unit.weight;
+    for (var i = 0; i < 8; i++) y = Math.Sin(y) + Math.Cos(y);
+    if (y > 0.5) unit.Spend();
+}
+// A function that calls itself
+system Again(Unit unit, mut World world)
+{
+    mut var y = unit.weight;
+    for (var i = 0; i < 8; i++) y = Math.Sin(y) + Math.Cos(y);
+    Spread(world, unit.target, unit.other, int(y) % 3);
+}
+// A function copied into the call, with a write of its own around its block's
+system Copied(Unit unit, mut World world)
+{
+    mut var y = unit.weight;
+    for (var i = 0; i < 8; i++) y = Math.Sin(y) + Math.Cos(y);
+    Stamp(world, unit.target)
+    {
+        Hit(world, unit.other, int(y));
+        world.Set<Armor>(unit.other, Armor { value = int(y) });
+    }
+    Twice()
+    {
+        y += 1;
+        world.Edit<Health>(unit.target, health) { health.value -= int(y); }
+    }
+}
+// A function that asks whether the entity has one, or reads the tick's start: the same whenever it's asked
+system Asks(Unit unit, mut World world)
+{
+    mut var y = unit.weight;
+    for (var i = 0; i < 8; i++) y = Math.Sin(y) + Math.Cos(y);
+    if (Alive(world, unit.target)) Hit(world, unit.target, int(y) + Before(world, unit.target));
+}
+
+// A function reads the component as it is: a row would see the rows before it
+system Reads(Unit unit, mut World world)
+{
+    mut var y = unit.weight;
+    for (var i = 0; i < 8; i++) y = Math.Sin(y) + Math.Cos(y);
+    Hit(world, unit.target, int(y) + Peek(world, unit.target));
+}
+// ...or one it calls does: the one the system calls is named, at the place of the read
+system Far(Unit unit, mut World world)
+{
+    mut var y = unit.weight;
+    for (var i = 0; i < 8; i++) y = Math.Sin(y) + Math.Cos(y);
+    Hit(world, unit.target, int(y) + Glance(world, unit.target));
+}
+// The write is in a function another package may replace
+virtual void Graze(mut World world, Entity target)
+{
+    world.Edit<Health>(target, health) { health.value--; }
+}
+system Brush(Unit unit, mut World world)
+{
+    mut var y = unit.weight;
+    for (var i = 0; i < 8; i++) y = Math.Sin(y) + Math.Cos(y);
+    if (y > 0.5) Graze(world, unit.target);
+}
+// ...which a function it calls calls
+void Herd(mut World world, Entity target) { Graze(world, target); }
+system Drive(Unit unit, mut World world)
+{
+    mut var y = unit.weight;
+    for (var i = 0; i < 8; i++) y = Math.Sin(y) + Math.Cos(y);
+    if (y > 0.5) Herd(world, unit.target);
+}
+// ...in a function that takes a query, which is written once for each query it's handed
+void Sweep(mut World world, query (Health health) all, Entity target)
+{
+    mut var most = 0;
+    foreach (var row in all) most = Math.Max(most, row.health.hits);
+    world.Edit<Armor>(target, armor) { armor.value = most; }
+}
+system Rake(Unit unit, query (Health health) all, mut World world)
+{
+    mut var y = unit.weight;
+    for (var i = 0; i < 8; i++) y = Math.Sin(y) + Math.Cos(y);
+    if (y > 0.5) Sweep(world, all, unit.target);
+}
+
+// What keeps a write in the system's own code where it is keeps a function's: its block sends
+void Shout(mut World world, Entity target)
+{
+    world.Edit<Health>(target, health)
+    {
+        health.value--;
+        Send(Hurt { amount = 1 });
+    }
+}
+system Shouts(Unit unit, mut World world)
+{
+    mut var y = unit.weight;
+    for (var i = 0; i < 8; i++) y = Math.Sin(y) + Math.Cos(y);
+    if (y > 0.5) Shout(world, unit.target);
+}
+// ...in a function a function calls
+void Relay(mut World world, Entity target) { Shout(world, target); }
+system Relays(Unit unit, mut World world)
+{
+    mut var y = unit.weight;
+    for (var i = 0; i < 8; i++) y = Math.Sin(y) + Math.Cos(y);
+    if (y > 0.5) Relay(world, unit.target);
+}
+// ...returns, which would end the function
+bool Quit(mut World world, Entity target)
+{
+    world.Edit<Health>(target, health)
+    {
+        if (health.value < 0) return true;
+        health.value--;
+    }
+    return false;
+}
+system Quits(Unit unit, mut World world)
+{
+    mut var y = unit.weight;
+    for (var i = 0; i < 8; i++) y = Math.Sin(y) + Math.Cos(y);
+    if (Quit(world, unit.target)) y += 1;
+    world.Set<Armor>(unit.target, Armor { value = int(y) });
+}
+// ...fails, which would too
+int Trip(mut World world, Entity target) fails Oops
+{
+    world.Edit<Health>(target, health)
+    {
+        if (health.value < 0) fail Oops.Low;
+        health.value--;
+    }
+    return 1;
+}
+system Trips(Unit unit, mut World world)
+{
+    mut var y = unit.weight;
+    for (var i = 0; i < 8; i++) y = Math.Sin(y) + Math.Cos(y);
+    var paid = Trip(world, unit.target) ?? 0;
+    world.Set<Armor>(unit.target, Armor { value = int(y) + paid });
+}
+// ...or passes on another's failure
+int Pay(int cost) fails Oops
+{
+    if (cost > 3) fail Oops.Low;
+    return cost;
+}
+int Owe(mut World world, Entity target) fails Oops
+{
+    world.Edit<Health>(target, health) { health.value -= try Pay(health.hits); }
+    return 1;
+}
+system Owes(Unit unit, mut World world)
+{
+    mut var y = unit.weight;
+    for (var i = 0; i < 8; i++) y = Math.Sin(y) + Math.Cos(y);
+    var paid = Owe(world, unit.target) ?? 0;
+    world.Set<Armor>(unit.target, Armor { value = int(y) + paid });
+}
+// ...changes a variable of its caller's
+void Count(mut World world, Entity target, mut int n)
+{
+    world.Edit<Health>(target, health)
+    {
+        n++;
+        health.value -= n;
+    }
+}
+system Counts(Unit unit, mut World world)
+{
+    mut var y = unit.weight;
+    for (var i = 0; i < 8; i++) y = Math.Sin(y) + Math.Cos(y);
+    mut var n = int(y);
+    Count(world, unit.target, n);
+    world.Set<Armor>(unit.target, Armor { value = n });
+}
+// The write is in a loop's own line: a statement as any other is
+void Loop(mut World world, Entity target)
+{
+    for (mut var k = 0; k < 2; world.Set<Armor>(target, Armor { value = k })) k++;
+}
+system Loops(Unit unit, mut World world)
+{
+    mut var y = unit.weight;
+    for (var i = 0; i < 8; i++) y = Math.Sin(y) + Math.Cos(y);
+    if (y > 0.5) Loop(world, unit.target);
+}
+// The entity is a call of the game's
+Entity Pick(Entity a, Entity b, int which) { return which > 0 ? a : b; }
+void Aim(mut World world, Entity a, Entity b, int which)
+{
+    world.Edit<Health>(Pick(a, b, which), health) { health.value--; }
+}
+system Aims(Unit unit, mut World world)
+{
+    mut var y = unit.weight;
+    for (var i = 0; i < 8; i++) y = Math.Sin(y) + Math.Cos(y);
+    Aim(world, unit.target, unit.other, int(y));
+}
+// A method's block calls another method of the value it's called on
+system Waves(Unit unit, mut World world)
+{
+    mut var y = unit.weight;
+    for (var i = 0; i < 8; i++) y = Math.Sin(y) + Math.Cos(y);
+    if (y > 0.5) unit.Wave(world);
+}
+// A function's block hands a component the function was handed to code that asks whose it is
+void Sit(mut Seat seat, Crew crew) { seat.by = crew.Self(); }
+void Board(mut World world, Entity target, Crew crew)
+{
+    world.Edit<Seat>(target, seat) { Sit(seat, crew); }
+}
+system Boards(Unit unit, Crew crew, mut World world)
+{
+    mut var y = unit.weight;
+    for (var i = 0; i < 8; i++) y = Math.Sin(y) + Math.Cos(y);
+    if (y > 0.5) Board(world, unit.target, crew);
+}
+// The function's write is nearly all its entities do: nothing for a thread to take. The call is no work the
+// rows keep: the same row with the write as its own statement has none
+system Light(Unit unit, mut World world)
+{
+    var power = unit.power * 2 + 1;
+    Hit(world, unit.target, power);
+}
+// ...and so is a loop of them: a write counts as often as its loop runs
+system Burst(Unit unit, mut World world)
+{
+    for (var i = 0; i < 3; i++) Hit(world, unit.target, unit.power + i);
+}

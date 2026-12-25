@@ -1,0 +1,180 @@
+settings
+{
+    title = "What a 2D Stay costs";
+    tickRate = 50;
+    maxPlayers = 1;
+}
+
+component Listener
+{
+    int enters;
+    int stays;
+}
+
+event(Box2D.Touched touched) Listener_OnTriggerEnter2D(mut Listener listener)
+{
+    if (!touched.sensor) return;
+    listener.enters += 1;
+}
+
+event(UnityStayed2D stayed) Listener_OnTriggerStay2D(mut Listener listener, UnityStays2D unityStays)
+{
+    if (!stayed.sensor) return;
+    if (unityStays.pairs[stayed.pair].gone) return;
+    listener.stays += 1;
+}
+
+component Quiet
+{
+    int enters;
+}
+
+event(Box2D.Touched touched) Quiet_OnTriggerEnter2D(mut Quiet quiet)
+{
+    if (!touched.sensor) return;
+    quiet.enters += 1;
+}
+
+scene Main { }
+
+singleton Size
+{
+    int count;
+    bool stays;
+    int made;
+}
+
+[Tick]
+system Rules_Setup(mut Size size)
+{
+    for (; size.made < size.count; size.made++)
+    {
+        int i = size.made;
+        var at = float2(3 * (i % 40), 3 * (i / 40));
+        if (size.stays) Spawn(Listener, Box2D.Body { type = Box2D.BodyType.Static, position = at }, Box2D.Box { size = float2(2, 2), sensor = true });
+        else Spawn(Quiet, Box2D.Body { type = Box2D.BodyType.Static, position = at }, Box2D.Box { size = float2(2, 2), sensor = true });
+        Spawn(Box2D.Body { type = Box2D.BodyType.Kinematic, position = at, velocity = float2(0.1, 0) }, Box2D.Circle { radius = 0.25 });
+    }
+}
+
+// Listener's OnTriggerStay2D: the pairs of colliders its entities touch, kept as the physics says they start and end
+event(Box2D.Touched touched) Listener_StaysKept2D(with Listener, mut UnityStays2D unityStays)
+{
+    if (!touched.sensor) return;
+    UnityStayKept2D(unityStays, this, touched.other, touched.part, touched.otherPart, touched.sensor);
+}
+
+event(Box2D.Parted parted) Listener_StaysParted2D(with Listener, mut UnityStays2D unityStays, World world)
+{
+    if (!parted.sensor) return;
+    UnityStayParted2D(unityStays, world, this, parted.other, parted.part, parted.otherPart, parted.sensor);
+}
+
+// Unity's OnCollisionStay2D and OnTriggerStay2D: a pair of colliders that touch, sent to the entity whose
+// script hears it every tick they do (UnityStaysSent2D), with the Touched's fields and where the pair is
+// kept, which the handler asks first: a pair that parted this tick is gone there by then.
+[FixedStep]
+event UnityStayed2D
+{
+    Entity other;
+    Entity part;
+    Entity otherPart;
+    bool sensor;
+    int pair;
+}
+
+// A pair of colliders that touch, of an entity whose script hears a Stay2D: kept as the physics' Touched says
+// they start, gone as its Parted says they end, and let go of at the next tick's sending.
+struct UnityStay2D
+{
+    Entity self;
+    Entity other;
+    Entity part;
+    Entity otherPart;
+    bool sensor;
+    bool gone;
+}
+
+singleton UnityStays2D
+{
+    List<UnityStay2D> pairs;
+}
+
+// A pair kept: where it is, or -1 where it is kept already (an entity two of whose classes hear a Stay2D)
+int UnityStayKept2D(mut UnityStays2D stays, Entity self, Entity other, Entity part, Entity otherPart, bool sensor)
+{
+    for (int i = 0; i < stays.pairs.count; i++)
+    {
+        UnityStay2D pair = stays.pairs[i];
+        if (!pair.gone && pair.self == self && pair.other == other && pair.part == part && pair.otherPart == otherPart && pair.sensor == sensor)
+        {
+            return -1;
+        }
+    }
+    stays.pairs.Add(UnityStay2D { self = self, other = other, part = part, otherPart = otherPart, sensor = sensor });
+    return stays.pairs.count - 1;
+}
+
+// A pair that parted, gone. The other's entity, or a part, that went while they touched is the null one in the
+// Parted: then the pair of that part whose other has no body any more
+void UnityStayParted2D(mut UnityStays2D stays, World world, Entity self, Entity other, Entity part, Entity otherPart, bool sensor)
+{
+    for (int i = 0; i < stays.pairs.count; i++)
+    {
+        mut UnityStay2D pair = stays.pairs[i];
+        if (pair.gone || pair.self != self || pair.sensor != sensor)
+        {
+            continue;
+        }
+        bool same = pair.other == other || other == default && !world.Has<Box2D.Body>(pair.other);
+        if (same && (pair.part == part || part == default) && (pair.otherPart == otherPart || otherPart == default))
+        {
+            pair.gone = true;
+            stays.pairs[i] = pair;
+        }
+    }
+}
+
+// Whether a body is awake: a dynamic or kinematic one the step left awake; an entity's own body, or a part's
+bool UnityStayAwake2D(World world, Entity entity)
+{
+    if (world.TryGet<Box2D.Body>(entity, out var body))
+    {
+        return body.type != Box2D.BodyType.Static && !body.asleep;
+    }
+    if (world.TryGet<Box2D.Part>(entity, out var held) && world.TryGet<Box2D.Body>(held.of, out var whole))
+    {
+        return whole.type != Box2D.BodyType.Static && !whole.asleep;
+    }
+    return false;
+}
+
+// Each kept pair sent its Stay2D after the step, once the pairs that parted last tick are let go of: a
+// collision's while one of the two bodies is awake, a trigger's too
+[FixedStep, After(Box2D.PhysicsStages.Step)]
+system UnityStaysSent2D(mut UnityStays2D stays, World world)
+{
+    mut int kept = 0;
+    for (int i = 0; i < stays.pairs.count; i++)
+    {
+        if (stays.pairs[i].gone)
+        {
+            continue;
+        }
+        stays.pairs[kept] = stays.pairs[i];
+        kept += 1;
+    }
+    stays.pairs.Resize(kept);
+    for (int i = 0; i < stays.pairs.count; i++)
+    {
+        UnityStay2D pair = stays.pairs[i];
+        if (!world.TryGet<Box2D.Body>(pair.other, out var other))
+        {
+            continue;
+        }
+        if (UnityStayAwake2D(world, pair.self) || other.type != Box2D.BodyType.Static && !other.asleep)
+        {
+            pair.self.Send(UnityStayed2D { other = pair.other, part = pair.part, otherPart = pair.otherPart, sensor = pair.sensor, pair = i });
+        }
+    }
+}

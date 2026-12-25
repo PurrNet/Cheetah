@@ -1,0 +1,10 @@
+// From Assets/Sub/Guard.prefab, as Purr's package for Unity writes it (PurrEntity)
+namespace UnityEngine.Prefabs.Sub;
+
+prefab Guard
+{
+    UnityEngine.Source { asset = 6, node = 0 };
+    offered Transform { localPosition = float3(0, 0, 0), localRotation = quaternion(0, 0, 0, 1), localScale = float3(1, 1, 1) };
+    Game.Enemy { speed = 4, kind = Game.Kind.First };
+    PurrGame.Health.Type { hp = 8 };
+}

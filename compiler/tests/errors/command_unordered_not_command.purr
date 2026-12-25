@@ -1,0 +1,5 @@
+// expect: Unordered only works on commands, not 'Health'
+// expect: put it before a command: '[Unordered] command(int at) Ping(PlayerID sender) { ... }'
+[Unordered]
+component Health { int value; }
+scene Main { }

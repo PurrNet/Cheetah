@@ -1,0 +1,7 @@
+// expect: only match code, like a system or a handler, can call Shards.Together
+scene Main { }
+component Thing { Entity other; }
+view Look(Thing thing)
+{
+    Shards.Together(thing.other, thing.other);
+}

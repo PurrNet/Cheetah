@@ -1,0 +1,68 @@
+// A floor with a wall, a step, a ledge, and a walker for each
+event(EarlySpawned) Rig(with Main)
+{
+    Spawn(Box3D.Body { type = Box3D.BodyType.Static, position = float3(0, 0, -50) }, Box3D.Box { size = float3(4000, 4000, 100) });
+    Spawn(Box3D.Body { type = Box3D.BodyType.Static, position = float3(300, 300, 150) }, Box3D.Box { size = float3(20, 150, 300) });
+    Spawn(Box3D.Body { type = Box3D.BodyType.Static, position = float3(400, 600, 20) }, Box3D.Box { size = float3(400, 150, 40) });
+    Spawn(Box3D.Body { type = Box3D.BodyType.Static, position = float3(0, 900, 100) }, Box3D.Box { size = float3(400, 150, 200) });
+    // A beam 120 above the floor: one walks into it, one ducks under it and is told to stand while it's still beneath
+    Spawn(Box3D.Body { type = Box3D.BodyType.Static, position = float3(350, 1350, 220) }, Box3D.Box { size = float3(200, 450, 200) });
+    Walks(AWalker { Lane = 6, Way = float3(1, 0, 0) }, float3(0, 1200, 91));
+    Walks(AWalker { Lane = 7, Way = float3(1, 0, 0), CrouchAt = 15, StandAt = 60 }, float3(0, 1500, 91));
+    // Standing on what goes sideways (one jumps on it), up and down, and round, and on what physics moves
+    Lifts(ARide { Speed = float3(200, 0, 0) }, float3(0, -1000, 100));
+    Walks(AWalker { Lane = 8, JumpAt = 60 }, float3(0, -1000, 211));
+    Lifts(ARide { Speed = float3(0, 0, 200), BackAt = 70 }, float3(0, -1300, 100));
+    Walks(AWalker { Lane = 9 }, float3(0, -1300, 211));
+    Lifts(ARide { Turns = 90 }, float3(0, -1600, 100));
+    Walks(AWalker { Lane = 10 }, float3(100, -1600, 211));
+    Spawn(Box3D.Body { type = Box3D.BodyType.Kinematic, position = float3(0, -1850, 100), velocity = float3(100, 0, 0) }, Box3D.Box { size = float3(250, 200, 40) });
+    Walks(AWalker { Lane = 11 }, float3(0, -1850, 211));
+    Walks(AWalker { Lane = 1, Way = float3(1, 0, 0), StopAt = 100 }, float3(0, 0, 100));
+    Walks(AWalker { Lane = 2, Way = float3(1, 0, 0) }, float3(0, 300, 91));
+    Walks(AWalker { Lane = 3, Way = float3(0.5, 0, 0) }, float3(0, 600, 91));
+    Walks(AWalker { Lane = 4, Way = float3(1, 0, 0) }, float3(0, 900, 291));
+    Walks(AWalker { Lane = 5, Way = float3(0, 1, 0), JumpAt = 40 }, float3(0, -600, 91));
+    // Jumps in place: pressed again in the air with two jumps and with one, held for a quarter second and held with no hold
+    // time, and held from before it lands (which doesn't jump it again)
+    WalksWith(AWalker { Lane = 12, JumpAt = 40, JumpAgainAt = 55 }, UPurrCharacterMovement { JumpMaxCount = 2 }, float3(-1500, -400, 91));
+    WalksWith(AWalker { Lane = 13, JumpAt = 40, JumpAgainAt = 55 }, UPurrCharacterMovement { }, float3(-1500, -200, 91));
+    WalksWith(AWalker { Lane = 14, JumpAt = 40, HoldUntil = 70 }, UPurrCharacterMovement { JumpMaxHoldTime = 0.25 }, float3(-1500, 0, 91));
+    WalksWith(AWalker { Lane = 15, JumpAt = 40, HoldUntil = 70 }, UPurrCharacterMovement { }, float3(-1500, 200, 91));
+    WalksWith(AWalker { Lane = 16, JumpAt = 40, HoldUntil = 120 }, UPurrCharacterMovement { }, float3(-1500, 400, 91));
+    // Walks into a box of 200 kg, which goes ahead of it. One that pushes nothing is stopped by it. One stands on the end of a
+    // plank that rests on a bar, and goes down with it
+    Walks(AWalker { Lane = 17, Way = float3(1, 0, 0) }, float3(-1900, -1000, 91));
+    Crates(APushedCrate { Lane = 17 }, float3(-1750, -1000, 51), float3(100, 100, 100), 200);
+    WalksWith(AWalker { Lane = 18, Way = float3(1, 0, 0) }, UPurrCharacterMovement { bEnablePhysicsInteraction = false }, float3(-1900, -1300, 91));
+    Crates(APushedCrate { Lane = 18 }, float3(-1750, -1300, 51), float3(100, 100, 100), 200);
+    Walks(AWalker { Lane = 20, Way = float3(1, 0, 0) }, float3(-1900, -700, 91));
+    Crates(APushedCrate { Lane = 20 }, float3(-1750, -700, 51), float3(100, 100, 100), 40);
+    Spawn(Box3D.Body { type = Box3D.BodyType.Static, position = float3(-1200, -1650, 25) }, Box3D.Box { size = float3(10, 150, 50) });
+    Crates(APushedCrate { Lane = 19 }, float3(-1205, -1650, 56), float3(400, 100, 10), 40);
+    Walks(AWalker { Lane = 19 }, float3(-1050, -1650, 160));
+}
+
+void Crates(APushedCrate crate, float3 at, float3 size, float mass)
+{
+    Spawn(ASimulatedActor, crate, Transform { localPosition = at }, Box3D.Body { mass = mass }, Box3D.Target, Box3D.Box { size = size });
+}
+
+void WalksWith(AWalker walker, UPurrCharacterMovement movement, float3 at)
+{
+    Spawn(ASimulatedActor, walker, movement, Transform { localPosition = at }, Box3D.Body { type = Box3D.BodyType.Kinematic }, Box3D.Target,
+          Box3D.Capsule { radius = 34, height = 176, rotation = quaternion.AxisAngle(float3(1, 0, 0), Math.Radians(90)) });
+}
+
+void Lifts(ARide lift, float3 at)
+{
+    Spawn(ASimulatedActor, lift, Transform { localPosition = at }, Box3D.Body { type = Box3D.BodyType.Kinematic }, Box3D.Target,
+          Box3D.Box { size = float3(250, 250, 40) });
+}
+
+void Walks(AWalker walker, float3 at)
+{
+    Spawn(ASimulatedActor, walker, UPurrCharacterMovement { bOrientRotationToMovement = true }, Transform { localPosition = at },
+          Box3D.Body { type = Box3D.BodyType.Kinematic }, Box3D.Target,
+          Box3D.Capsule { radius = 34, height = 176, rotation = quaternion.AxisAngle(float3(1, 0, 0), Math.Radians(90)) });
+}

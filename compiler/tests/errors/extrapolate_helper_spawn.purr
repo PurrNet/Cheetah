@@ -1,0 +1,5 @@
+// expect: Extrapolate can't call 'Make', which spawns entities
+component Coin { }
+void Make() { Spawn(Coin); }
+input I { bool jump; Extrapolate() { Make(); } }
+scene Main { }

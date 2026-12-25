@@ -1,0 +1,7 @@
+// What a level would: a sentinel, a lookout and the gong
+event(EarlySpawned) Rig(with Main)
+{
+    Spawn(ASimulatedActor, ASentinel, Transform { });
+    Spawn(ASimulatedActor, ASentinel, ALookout, Transform { });
+    Spawn(ASimulatedActor, AGong, Transform { });
+}

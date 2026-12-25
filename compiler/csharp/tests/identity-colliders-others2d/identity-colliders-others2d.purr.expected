@@ -1,0 +1,569 @@
+settings
+{
+    title = "Another object's 2D colliders turned off, run";
+    tickRate = 50;
+    maxPlayers = 1;
+}
+
+scene Main { }
+
+component Crate
+{
+    int over;
+}
+
+component Keeper2D
+{
+    Entity wall;
+    Entity poly;
+    Entity ball;
+    Entity ledge;
+    UnityPhysicsMaterial2D ice;
+    int ticks;
+    int found;
+    float turned;
+    float2 place;
+    bool polyOn;
+    bool boxTrigger;
+    bool isPoly;
+    bool noEdge;
+}
+
+[Tick]
+system Keeper2D_Keep(mut Keeper2D keeper2D, mut World world)
+{
+    keeper2D.ticks += 1;
+    if (keeper2D.ticks == 3) UnityCollider2DSwitch(world, keeper2D.poly, false);
+    if (keeper2D.ticks == 10) UnityCollider2DTrigger(world, UnityBoxCollider2DOf(world, keeper2D.wall), true);
+    if (keeper2D.ticks == 30)
+    {
+        keeper2D.found = 0;
+        foreach (var each in AllUnderWithCollider2D(world, keeper2D.wall))
+        {
+            UnityCollider2DSwitch(world, each, true);
+            UnityCollider2DTrigger(world, each, false);
+            keeper2D.found += 1;
+        }
+    }
+    if (keeper2D.ticks == 40)
+    {
+        UnityCollider2DMove(world, keeper2D.ball, UnityCollider2DOffset(world, keeper2D.ball) + float2(0, 0.5));
+        UnityCollider2DSetMaterial(world, keeper2D.ball, keeper2D.ice);
+    }
+    if (keeper2D.ticks == 50) UnityPlatformRotationalOffset(world, keeper2D.ledge, UnityPlatformOf(world, keeper2D.ledge).rotationalOffset + (180));
+    keeper2D.polyOn = UnityCollider2DEnabled(world, keeper2D.poly);
+    keeper2D.boxTrigger = UnityCollider2DIsTrigger(world, UnityCollider2DOn(world, keeper2D.wall));
+    keeper2D.isPoly = FirstUnderWithPolygonCollider2D(world, keeper2D.wall) == keeper2D.poly;
+    keeper2D.noEdge = UnityEdgeCollider2DOf(world, keeper2D.wall) == default;
+    keeper2D.place = UnityCollider2DOffset(world, keeper2D.ball);
+    keeper2D.turned = UnityPlatformOf(world, keeper2D.ledge).rotationalOffset;
+}
+
+component Level
+{
+    Prefab yard;
+}
+
+event(EarlySpawned) Level_OnEarlySpawned(Level level)
+{
+    Spawn(level.yard);
+}
+
+// Unity's GetComponentsInChildren<Collider2D>(): every entity with a Collider2D from `from` down, `from` first and then
+// each child and what is under it, depth first in Unity's order. The walk goes down to a child only where it names the
+// entity above as its parent, and never back to `from`, so it ends whatever links a world from bytes holds.
+List<Entity> AllUnderWithCollider2D(World world, Entity from)
+{
+    mut List<Entity> found = [];
+    mut var at = from;
+    while (at != default)
+    {
+        if (UnityCollider2DOn(world, at) == at && !(world.TryGet<UnityColliderPart>(at, out var mark) && mark.piece != 0))
+            found.Add(at);
+        at = world.NextUnder(from, at, true);
+    }
+    return found;
+}
+
+// Unity's GetComponentInChildren<PolygonCollider2D>(): the first entity with a PolygonCollider2D from `from` down,
+// `from` first and then each child and what is under it, depth first in Unity's order; none where there is none. The
+// walk goes down to a child only where it names the entity above as its parent, and never back to `from`, so it ends
+// whatever links a world from bytes holds.
+Entity FirstUnderWithPolygonCollider2D(World world, Entity from)
+{
+    Entity none = default;
+    mut var at = from;
+    while (at != default)
+    {
+        if (UnityPolygonCollider2DOf(world, at) == at)
+            return at;
+        at = world.NextUnder(from, at, true);
+    }
+    return none;
+}
+
+// Unity's GetComponent<BoxCollider2D>() of an object: its entity where its first collider is one, the first part of
+// it that is, or none
+Entity UnityBoxCollider2DOf(World world, Entity entity)
+{
+    if (world.TryGet<UnityCollider2DKind>(entity, out var own) && own.kind == 1) return entity;
+    Entity none = default;
+    for (mut var at = world.FirstChild(entity); at != none; at = world.NextSibling(at))
+    {
+        if (world.Has<UnityColliderPart>(at) && world.TryGet<UnityCollider2DKind>(at, out var part) && part.kind == 1) return at;
+    }
+    return none;
+}
+
+// Unity's Collider2D.enabled: whether the collider is on (Box2D.CollisionFilter.off); none's is false
+bool UnityCollider2DEnabled(World world, Entity collider)
+{
+    Expected(collider);
+    if (world.TryGet<Box2D.CollisionFilter>(collider, out var filter))
+    {
+        return !filter.off;
+    }
+    return UnityCollider2DOn(world, collider) != default;
+}
+
+// Unity's Collider2D.isTrigger: whether the collider is a trigger, its shape a sensor of the Box2D package's; none's
+// is false
+bool UnityCollider2DIsTrigger(World world, Entity collider)
+{
+    Expected(collider);
+    if (world.Has<Box2D.Box>(collider)) return world.Get<Box2D.Box>(collider).sensor;
+    if (world.Has<Box2D.Circle>(collider)) return world.Get<Box2D.Circle>(collider).sensor;
+    if (world.Has<Box2D.Capsule>(collider)) return world.Get<Box2D.Capsule>(collider).sensor;
+    if (world.Has<Box2D.Polygon>(collider)) return world.Get<Box2D.Polygon>(collider).sensor;
+    if (world.Has<Box2D.Segment>(collider)) return world.Get<Box2D.Segment>(collider).sensor;
+    return false;
+}
+
+// Which of Unity's kinds of Collider2D an entity's shape is, or is the first of: 1 BoxCollider2D, 2 CircleCollider2D, 3 CapsuleCollider2D, 4 PolygonCollider2D, 5 EdgeCollider2D, 6 TilemapCollider2D, 7 CompositeCollider2D, 8 CustomCollider2D
+component UnityCollider2DKind
+{
+    int kind;
+}
+
+// Unity's Collider2D.offset set: the collider's shape moves on its body from the next step, by where the new
+// Offset is less where the old one was, each through the object's axes there. Box2D works out the body's center
+// and its turning again, as Unity's does; its mass stays, the shape's area the same. The build gives each shape
+// its UnityCollider2DShape.
+void UnityCollider2DMove(mut World world, Entity collider, float2 offset)
+{
+    Expected(collider);
+    int of = world.TryGet<UnityColliderPart>(collider, out var part) ? part.collider : 0;
+    UnityCollider2DMoveShape(world, collider, offset);
+    Entity none = default;
+    for (mut var at = world.FirstChild(UnityPartObject(world, collider)); at != none; at = world.NextSibling(at))
+    {
+        if (at != collider && world.TryGet<UnityColliderPart>(at, out var other) && other.collider == of) UnityCollider2DMoveShape(world, at, offset);
+    }
+}
+
+// ...of one of its shapes
+void UnityCollider2DMoveShape(mut World world, Entity collider, float2 offset)
+{
+    if (!world.TryGet<UnityCollider2DShape>(collider, out var shape))
+    {
+        return;
+    }
+    float2 to = float2(UnityOffsetNumber2D(offset.x), UnityOffsetNumber2D(offset.y));
+    if (to.x == shape.offset.x && to.y == shape.offset.y)
+    {
+        return;
+    }
+    float2 by = (shape.x * to.x + shape.y * to.y) - (shape.x * shape.offset.x + shape.y * shape.offset.y);
+    world.Edit<UnityCollider2DShape>(collider, kept)
+    {
+        kept.offset = to;
+    }
+    if (world.Has<Box2D.Box>(collider))
+    {
+        world.Edit<Box2D.Box>(collider, box)
+        {
+            box.offset += by;
+        }
+    }
+    if (world.Has<Box2D.Circle>(collider))
+    {
+        world.Edit<Box2D.Circle>(collider, circle)
+        {
+            circle.offset += by;
+        }
+    }
+    if (world.Has<Box2D.Capsule>(collider))
+    {
+        world.Edit<Box2D.Capsule>(collider, capsule)
+        {
+            capsule.a += by;
+            capsule.b += by;
+        }
+    }
+    if (world.Has<Box2D.Polygon>(collider))
+    {
+        world.Edit<Box2D.Polygon>(collider, polygon)
+        {
+            for (int i = 0; i < polygon.points.count; i++) polygon.points[i] += by;
+        }
+    }
+    if (world.Has<Box2D.Segment>(collider))
+    {
+        world.Edit<Box2D.Segment>(collider, segment)
+        {
+            segment.a += by;
+            segment.b += by;
+        }
+    }
+}
+
+// Unity's Collider2D.offset: where its shape is on its object, as the Inspector set it or code moved it since
+float2 UnityCollider2DOffset(World world, Entity collider)
+{
+    Expected(collider);
+    if (world.TryGet<UnityCollider2DShape>(collider, out var shape))
+    {
+        return shape.offset;
+    }
+    return float2(0, 0);
+}
+
+// Unity's GetComponent<Collider2D>(): the entity, where it has a shape of the Box2D package's (its colliders'), or none
+Entity UnityCollider2DOn(World world, Entity entity)
+{
+    if (world.Has<Box2D.Box>(entity) || world.Has<Box2D.Circle>(entity) || world.Has<Box2D.Capsule>(entity) ||
+        world.Has<Box2D.Polygon>(entity) || world.Has<Box2D.Segment>(entity) || world.Has<Box2D.Chain>(entity))
+    {
+        return entity;
+    }
+    return default;
+}
+
+// Unity's Collider2D.sharedMaterial set: the collider's shape meets others with the material's friction and
+// bounciness from the next step, as Unity's does; with none, its Rigidbody2D's, or Unity's default. A shape that
+// has them already isn't written.
+void UnityCollider2DSetMaterial(mut World world, Entity collider, UnityPhysicsMaterial2D material)
+{
+    Expected(collider);
+    int of = world.TryGet<UnityColliderPart>(collider, out var part) ? part.collider : 0;
+    UnityCollider2DSetMaterialShape(world, collider, material);
+    Entity none = default;
+    for (mut var at = world.FirstChild(UnityPartObject(world, collider)); at != none; at = world.NextSibling(at))
+    {
+        if (at != collider && world.TryGet<UnityColliderPart>(at, out var other) && other.collider == of) UnityCollider2DSetMaterialShape(world, at, material);
+    }
+}
+
+// ...of one of its shapes
+void UnityCollider2DSetMaterialShape(mut World world, Entity collider, UnityPhysicsMaterial2D material)
+{
+    mut float friction = UnityMaterialNumber2D(material.friction);
+    mut float bounce = UnityMaterialNumber2D(material.bounciness);
+    if (material.which == 0)
+    {
+        friction = 0.4;
+        bounce = 0;
+    }
+    if (world.TryGet<UnityCollider2DShape>(collider, out var shape))
+    {
+        if (material.which == 0)
+        {
+            friction = shape.friction;
+            bounce = shape.bounce;
+        }
+        if (shape.material != material.which)
+        {
+            world.Edit<UnityCollider2DShape>(collider, kept)
+            {
+                kept.material = material.which;
+            }
+        }
+    }
+    if (world.TryGet<Box2D.Box>(collider, out var box) && (box.friction != friction || box.bounce != bounce))
+    {
+        world.Edit<Box2D.Box>(collider, made)
+        {
+            made.friction = friction;
+            made.bounce = bounce;
+        }
+    }
+    if (world.TryGet<Box2D.Circle>(collider, out var circle) && (circle.friction != friction || circle.bounce != bounce))
+    {
+        world.Edit<Box2D.Circle>(collider, made)
+        {
+            made.friction = friction;
+            made.bounce = bounce;
+        }
+    }
+    if (world.TryGet<Box2D.Capsule>(collider, out var capsule) && (capsule.friction != friction || capsule.bounce != bounce))
+    {
+        world.Edit<Box2D.Capsule>(collider, made)
+        {
+            made.friction = friction;
+            made.bounce = bounce;
+        }
+    }
+    if (world.TryGet<Box2D.Polygon>(collider, out var polygon) && (polygon.friction != friction || polygon.bounce != bounce))
+    {
+        world.Edit<Box2D.Polygon>(collider, made)
+        {
+            made.friction = friction;
+            made.bounce = bounce;
+        }
+    }
+    if (world.TryGet<Box2D.Segment>(collider, out var segment) && (segment.friction != friction || segment.bounce != bounce))
+    {
+        world.Edit<Box2D.Segment>(collider, made)
+        {
+            made.friction = friction;
+            made.bounce = bounce;
+        }
+    }
+}
+
+// Unity's Collider2D some code changes the shape of (its offset, its material): its Offset as Unity has
+// it, in the object's space, and the object's x and y axes on its body, by which a new Offset moves the shape there;
+// which material of its own it has, 0 for none, and the friction and bounciness it has without one, its Rigidbody2D's material's
+// or Unity's default. The build writes it from the Inspector beside each of the collider's shapes.
+component UnityCollider2DShape
+{
+    float2 offset;
+    float2 x = float2(1, 0);
+    float2 y = float2(0, 1);
+    float friction = 0.4;
+    float bounce;
+    long material;
+}
+
+// Unity's Collider2D.enabled set: off, the collider meets nothing and no query finds it; on, it meets what its
+// filter says again, which the build gives it (Box2D.CollisionFilter.off)
+void UnityCollider2DSwitch(mut World world, Entity collider, bool on)
+{
+    Expected(collider);
+    int of = world.TryGet<UnityColliderPart>(collider, out var part) ? part.collider : 0;
+    UnityCollider2DSwitchShape(world, collider, on);
+    Entity none = default;
+    for (mut var at = world.FirstChild(UnityPartObject(world, collider)); at != none; at = world.NextSibling(at))
+    {
+        if (at != collider && world.TryGet<UnityColliderPart>(at, out var other) && other.collider == of) UnityCollider2DSwitchShape(world, at, on);
+    }
+}
+
+// ...of one of its shapes
+void UnityCollider2DSwitchShape(mut World world, Entity collider, bool on)
+{
+    world.Edit<Box2D.CollisionFilter>(collider, filter)
+    {
+        filter.off = !on;
+    }
+}
+
+// Unity's Collider2D.isTrigger set: a trigger's shape is a sensor, which bodies pass through and which hears what
+// comes in and goes out; else it's solid. The package makes the shape again, and a touch goes on through it as
+// Unity's does: nothing is said at the switch, and its end is said as the new kind's.
+void UnityCollider2DTrigger(mut World world, Entity collider, bool trigger)
+{
+    Expected(collider);
+    int of = world.TryGet<UnityColliderPart>(collider, out var part) ? part.collider : 0;
+    UnityCollider2DTriggerShape(world, collider, trigger);
+    Entity none = default;
+    for (mut var at = world.FirstChild(UnityPartObject(world, collider)); at != none; at = world.NextSibling(at))
+    {
+        if (at != collider && world.TryGet<UnityColliderPart>(at, out var other) && other.collider == of) UnityCollider2DTriggerShape(world, at, trigger);
+    }
+}
+
+// ...of one of its shapes
+void UnityCollider2DTriggerShape(mut World world, Entity collider, bool trigger)
+{
+    if (world.Has<Box2D.Box>(collider))
+    {
+        world.Edit<Box2D.Box>(collider, shape)
+        {
+            shape.sensor = trigger;
+        }
+    }
+    if (world.Has<Box2D.Circle>(collider))
+    {
+        world.Edit<Box2D.Circle>(collider, shape)
+        {
+            shape.sensor = trigger;
+        }
+    }
+    if (world.Has<Box2D.Capsule>(collider))
+    {
+        world.Edit<Box2D.Capsule>(collider, shape)
+        {
+            shape.sensor = trigger;
+        }
+    }
+    if (world.Has<Box2D.Polygon>(collider))
+    {
+        world.Edit<Box2D.Polygon>(collider, shape)
+        {
+            shape.sensor = trigger;
+        }
+    }
+    if (world.Has<Box2D.Segment>(collider))
+    {
+        world.Edit<Box2D.Segment>(collider, shape)
+        {
+            shape.sensor = trigger;
+        }
+    }
+}
+
+// A shape of one of Unity's colliders that isn't the first of its object: an entity under the object's, which the
+// build makes and marks with which of the object's colliders it is of, in the Inspector's order from 0. One of 0 is a
+// further shape of the first.
+component UnityColliderPart
+{
+    int collider;
+    int piece; // Which of its collider's shapes, from 0
+}
+
+// Unity's GetComponent<EdgeCollider2D>() of an object: its entity where its first collider is one, the first part of
+// it that is, or none
+Entity UnityEdgeCollider2DOf(World world, Entity entity)
+{
+    if (world.TryGet<UnityCollider2DKind>(entity, out var own) && own.kind == 5) return entity;
+    Entity none = default;
+    for (mut var at = world.FirstChild(entity); at != none; at = world.NextSibling(at))
+    {
+        if (world.Has<UnityColliderPart>(at) && world.TryGet<UnityCollider2DKind>(at, out var part) && part.kind == 5) return at;
+    }
+    return none;
+}
+
+// A friction or a bounciness as a 2D shape holds one: NaN and below 0 none, past a million a million (the Box2D
+// package drops a shape of one it can't take)
+float UnityMaterialNumber2D(float x)
+{
+    return x >= 0 ? Math.Min(x, 1000000) : 0;
+}
+
+// A part of a collider's offset as a 2D shape holds one: NaN none, past a million either way a million
+float UnityOffsetNumber2D(float x)
+{
+    return Math.Abs(x) <= 1000000 ? x : x > 0 ? 1000000 : x < 0 ? -1000000 : 0;
+}
+
+// The object a collider is on: its own entity, or the one above it for one the build made a part of its own
+Entity UnityPartObject(World world, Entity collider)
+{
+    return world.Has<UnityColliderPart>(collider) ? world.Parent(collider) : collider;
+}
+
+// Unity's PhysicsMaterial2D: the friction and bounciness a 2D collider meets others with, a value of the
+// simulation's. A new one is Unity's default, a friction of 0.4 and no bounce; the build bakes an asset's from its
+// file. Every two colliders mix as Unity's defaults do: the square root of the product of their frictions, and the
+// larger bounciness. `which` says which material it is: an asset's number above 0, one made in code's below, and 0
+// for none, a null in the C#.
+struct UnityPhysicsMaterial2D
+{
+    float friction = 0.4;
+    float bounciness;
+    long which;
+}
+
+// A PlatformEffector2D's angle as Unity takes one: held between its least and its most; a NaN or an infinity
+// changes nothing
+float UnityPlatformDegrees(float value, float least, float most, float had)
+{
+    return Math.Abs(value) <= 3.4028235E+38 ? Math.Min(Math.Max(value, least), most) : had;
+}
+
+// Unity's PlatformEffector2D of an object some code changes or reads: its members as Unity has them, `turn` its
+// object's turn on its body in radians, by which the platform's up is turned too, and `group` its number among its
+// body's effectors, by which its colliders let a body through as one (Box2D.OneWay.group). The build writes it from the
+// Inspector beside the entity's Box2D.OneWay.
+component UnityPlatformEffector2D
+{
+    float rotationalOffset;
+    float surfaceArc = 180;
+    float sideArc = 1;
+    float turn;
+    int colliderMask = -1;
+    int group = 1;
+    bool useOneWay = true;
+    bool useOneWayGrouping;
+    bool useSideFriction;
+    bool useSideBounce;
+    bool useColliderMask = true;
+    bool enabled = true;
+}
+
+// Unity's PlatformEffector2D of an object, its members as the Inspector set them or code since; none's are a new one's
+UnityPlatformEffector2D UnityPlatformOf(World world, Entity platform)
+{
+    Expected(platform);
+    return world.TryGet<UnityPlatformEffector2D>(platform, out var effector) ? effector : UnityPlatformEffector2D { };
+}
+
+// Unity's PlatformEffector2D.rotationalOffset set: the platform is so from the next step, which asks it again of each touch
+void UnityPlatformRotationalOffset(mut World world, Entity platform, float value)
+{
+    Expected(platform);
+    if (!world.TryGet<UnityPlatformEffector2D>(platform, out var had))
+    {
+        return;
+    }
+    float kept = UnityPlatformDegrees(value, -359.9999, 359.9999, had.rotationalOffset);
+    if (had.rotationalOffset == kept)
+    {
+        return;
+    }
+    world.Edit<UnityPlatformEffector2D>(platform, changed)
+    {
+        changed.rotationalOffset = kept;
+    }
+    UnityPlatformShapes(world, platform);
+}
+
+// A one-way collider as its PlatformEffector2D says, as the build bakes one (Box2D.OneWay, in radians): solid from
+// everywhere where Use One Way is off or the effector is, its sides' friction and bounce kept where that is
+void UnityPlatformShape(mut World world, Entity collider, UnityPlatformEffector2D effector)
+{
+    bool oneWay = effector.enabled && effector.useOneWay;
+    world.Edit<Box2D.OneWay>(collider, shape)
+    {
+        shape.angle = Math.Radians(effector.rotationalOffset) + effector.turn;
+        shape.arc = Math.Radians(oneWay ? effector.surfaceArc : 360);
+        shape.sideArc = Math.Radians(effector.sideArc);
+        shape.sideFriction = !effector.enabled || effector.useSideFriction;
+        shape.sideBounce = !effector.enabled || effector.useSideBounce;
+        shape.group = oneWay && effector.useOneWayGrouping ? effector.group : 0;
+    }
+}
+
+// Each one-way collider of a platform's as its PlatformEffector2D says. The Box2D package writes the OneWay to the
+// shapes before the step and asks it again of each touch, so a body standing on a platform turned a half turn falls
+// through, as Unity's does, and is held again from where the platform is turned back.
+void UnityPlatformShapes(mut World world, Entity platform)
+{
+    if (world.Has<Box2D.OneWay>(platform))
+    {
+        UnityPlatformShape(world, platform, UnityPlatformOf(world, platform));
+    }
+    Entity none = default;
+    for (mut var at = world.FirstChild(platform); at != none; at = world.NextSibling(at))
+    {
+        if (world.Has<UnityColliderPart>(at) && world.Has<Box2D.OneWay>(at))
+        {
+            UnityPlatformShape(world, at, UnityPlatformOf(world, platform));
+        }
+    }
+}
+
+// Unity's GetComponent<PolygonCollider2D>() of an object: its entity where its first collider is one, the first part of
+// it that is, or none
+Entity UnityPolygonCollider2DOf(World world, Entity entity)
+{
+    if (world.TryGet<UnityCollider2DKind>(entity, out var own) && own.kind == 4) return entity;
+    Entity none = default;
+    for (mut var at = world.FirstChild(entity); at != none; at = world.NextSibling(at))
+    {
+        if (world.Has<UnityColliderPart>(at) && world.TryGet<UnityCollider2DKind>(at, out var part) && part.kind == 4) return at;
+    }
+    return none;
+}

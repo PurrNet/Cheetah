@@ -1,0 +1,254 @@
+settings
+{
+    title = "Prefabs";
+    tickRate = 30;
+    maxPlayers = 2;
+}
+
+component Body
+{
+    float3 velocity;
+}
+
+component Bullet
+{
+    float speed = 5;
+    int damage = 1;
+    Entity<Spawner> owner;
+}
+
+component Enemy
+{
+    int health = 10;
+    float speed = 2;
+    Entity<Enemy> leader;
+    int woke;
+    int seen;
+    int marked;
+}
+
+event(EarlySpawned) Enemy_Awake(mut Enemy enemy)
+{
+    enemy.woke = enemy.health;
+    enemy.woke += enemy.health;
+    enemy.speed = 3;
+    enemy.seen = enemy.woke;
+    enemy.seen += enemy.marked;
+}
+
+[After(Enemy_Awake)]
+event(EarlySpawned) Enemy_OnEnable(mut Enemy enemy, World world)
+{
+    var first = enemy.leader;
+    if (world.TryGet<Enemy>(first, out var enemy2)) enemy.seen = enemy2.health;
+}
+
+event(Spawned) Enemy_OnSpawned(mut Enemy enemy)
+{
+    enemy.seen += enemy.health;
+    enemy.speed = 4;
+}
+
+scene Main { }
+
+component Spawner
+{
+    Prefab<Enemy> enemyPrefab;
+    Prefab<Bullet> bulletPrefab;
+    Prefab cratePrefab;
+    Prefab markerPrefab;
+    Prefab<Enemy> bossPrefab;
+    Prefab<Enemy>[2] waves;
+    List<Prefab> drops = [];
+    Wave wave;
+    Map<int, Prefab<Enemy>> byRank = [];
+    Prefab maybePrefab;
+    Entity<Enemy> last;
+    Entity muzzle;
+    int made;
+}
+
+[Tick]
+system Spawner_Forms(Transform transform, mut Spawner spawner, World world)
+{
+    if (spawner.enemyPrefab == default) return;
+    Spawn(spawner.enemyPrefab);
+    Spawn(spawner.enemyPrefab, Transform { localPosition = transform.position, localRotation = Math.Mul(UnityRotationOf(world.ParentToWorld(this)), transform.localRotation) });
+    Spawn(spawner.enemyPrefab).SetParent(this, false);
+    Spawn(spawner.enemyPrefab).SetParent(this, true);
+    Spawn(spawner.enemyPrefab, Transform { localPosition = float3(1, 2, 3), localRotation = quaternion.identity }).SetParent(Maybe(spawner.muzzle), true);
+    Spawn(spawner.bossPrefab);
+    Spawn(spawner.cratePrefab, Transform { localPosition = float3(0, 0, 0), localRotation = quaternion.identity });
+    Spawn(spawner.markerPrefab);
+    Spawn(spawner.enemyPrefab);
+    spawner.made += 1;
+}
+
+[Tick]
+system Spawner_Kept(mut Spawner spawner)
+{
+    var enemy = Spawn(spawner.enemyPrefab, Transform { localPosition = float3(1, 2, 3), localRotation = quaternion.identity, localScale = float3(1, 1, 1) * 2 }, Enemy { health = 50, leader = spawner.last }, Body { velocity = float3(0, 1, 0) });
+    spawner.last = enemy;
+}
+
+[Tick]
+system Spawner_Shoot(Spawner spawner, World world)
+{
+    Spawn(spawner.bulletPrefab, Transform { localPosition = world.LocalToWorld(spawner.muzzle).c3.xyz, localRotation = Math.Mul(UnityRotationOf(world.ParentToWorld(spawner.muzzle)), world.Get<Transform>(spawner.muzzle).localRotation) }, Bullet { speed = 9, owner = this });
+}
+
+[Tick]
+system Spawner_ShootDirect(Spawner spawner)
+{
+    Spawn(spawner.bulletPrefab, Bullet { damage = 2 });
+}
+
+[Tick]
+system Spawner_ShootAs(Spawner spawner)
+{
+    Spawn(spawner.bulletPrefab, Bullet { damage = 3 });
+}
+
+[Tick]
+system Spawner_ShootCast(Spawner spawner)
+{
+    Spawn(spawner.bulletPrefab, Transform { localPosition = float3(0, 0, 1) }, Bullet { damage = 4 }).SetParent(this, false);
+}
+
+[Tick]
+system Spawner_Placed(Transform transform, Spawner spawner)
+{
+    Spawn(spawner.cratePrefab, Transform { localPosition = transform.position + float3(0, 1, 0), localRotation = quaternion.identity });
+}
+
+[Tick]
+system Spawner_Remembered(mut Spawner spawner)
+{
+    spawner.last = Spawn(spawner.enemyPrefab, Enemy { health = 7 });
+}
+
+[Tick]
+system Spawner_Many(Transform transform, Spawner spawner)
+{
+    foreach (var each in spawner.waves)
+    {
+        if (each != default) Spawn(each);
+    }
+    if (spawner.drops.count > 0) Spawn(spawner.drops[spawner.made % spawner.drops.count], Transform { localPosition = transform.position, localRotation = quaternion.identity });
+    for (int i = 0; i < spawner.wave.count; i++) Spawn(spawner.wave.what);
+    var pick = spawner.made % 2 == 0 ? spawner.enemyPrefab : spawner.bossPrefab;
+    Spawner_Make(pick, 3);
+    Spawner_Make(Spawner_Strongest(spawner), 1);
+}
+
+[Tick]
+system Spawner_Picks(mut Spawner spawner)
+{
+    spawner.byRank[spawner.made] = spawner.enemyPrefab;
+    if (spawner.byRank.TryGet(spawner.made - 1, out var ranked)) Spawn(ranked);
+    if ((spawner.cratePrefab != default)) Spawn(spawner.cratePrefab);
+    if (spawner.bossPrefab != spawner.enemyPrefab) spawner.bossPrefab = spawner.enemyPrefab;
+    mut var crate = spawner.cratePrefab;
+    if (spawner.made > 2 && spawner.drops.count > 0) crate = spawner.drops[0];
+    Spawner_Drop(crate);
+    Spawn(spawner.maybePrefab, Body { velocity = float3(0, 1, 0) });
+    Spawn(spawner.enemyPrefab, Enemy { health = 3 });
+    Spawn(spawner.cratePrefab, Transform { localPosition = float3(0, spawner.made, 0) });
+}
+
+[Tick]
+system Spawner_Under(mut Spawner spawner)
+{
+    spawner.last = UnityPlacedEnemy(Spawn(spawner.enemyPrefab), this, false);
+    if (spawner.made > 3) UnityPlacedEnemy(Spawn(spawner.enemyPrefab), Maybe(spawner.muzzle), false).Destroy();
+}
+
+[Tick]
+system Spawner_Ends(Spawner spawner, World world)
+{
+    if (spawner.made == 5 && world.Has<Enemy>(spawner.last)) spawner.last.Destroy();
+}
+
+[Tick]
+system Spawner_Timed(Transform transform, mut Spawner spawner, World world)
+{
+    if (!world.TryGet<Enemy>(spawner.last, out var last)) return;
+    int health = last.health;
+    float speed = last.speed;
+    var enemy = Spawn(spawner.enemyPrefab, Enemy { health = health + world.Get<Enemy>(spawner.last).health, speed = speed });
+    var last2 = world.Get<Enemy>(spawner.last);
+    spawner.made += last2.health;
+    spawner.made += int(last2.speed);
+    Send(UnityDestroyAfter { entity = Expected(enemy), seconds = 2.0 });
+    Entity crate = Spawn(spawner.cratePrefab, Transform { localPosition = transform.position, localRotation = quaternion.identity });
+    Send(UnityDestroyAfter { entity = crate, seconds = 0.5 });
+    Send(UnityDestroyAfter { entity = Spawn(spawner.markerPrefab), seconds = spawner.made });
+}
+
+command(Prefab<Enemy> what, float3 where) Spawner_Build(mut Spawner spawner, PlayerID sender)
+{
+    if (what == default) return;
+    Spawn(what, Transform { localPosition = where, localRotation = quaternion.identity });
+    spawner.made += 1;
+}
+
+view Spawner_Mine(Spawner spawner)
+{
+    if (spawner.made == 2) local Spawn(spawner.enemyPrefab);
+}
+
+[Tick]
+system Spawner_Marks(Spawner spawner)
+{
+    if (spawner.made != 5) return;
+    Spawn(Enemy { marked = spawner.made });
+}
+
+struct Wave
+{
+    Prefab<Enemy> what;
+    int count;
+}
+
+void Spawner_Make(Prefab<Enemy> what, int health)
+{
+    Spawn(what, Enemy { health = health });
+}
+
+Prefab<Enemy> Spawner_Strongest(Spawner spawner)
+{
+    return spawner.bossPrefab != default ? spawner.bossPrefab : spawner.enemyPrefab;
+}
+
+void Spawner_Drop(Prefab what)
+{
+    Spawn(what, Transform { localPosition = float3(0, 0, 0), localRotation = quaternion.identity });
+}
+
+// Unity's Destroy(object, seconds): the entity is destroyed once the match's time has passed, whoever asked
+event UnityDestroyAfter
+{
+    Entity entity;
+    float seconds;
+}
+
+async event(UnityDestroyAfter after) UnityDestroyLater()
+{
+    if (after.seconds > 0) await Wait.Seconds(after.seconds);
+    after.entity.Destroy();
+}
+
+// Unity's Instantiate(original, parent): the new entity, under `parent` when the tick ends.
+Entity<Enemy> UnityPlacedEnemy(Entity<Enemy> made, Entity parent, bool worldPositionStays)
+{
+    made.SetParent(parent, worldPositionStays);
+    return made;
+}
+
+// The rotation of what a matrix places: where its z axis points, with its y axis up. Unity's transform.rotation
+// of an entity is this of what is above it (world.ParentToWorld), before its own localRotation. Under a parent
+// that is turned and scaled unevenly Unity's differs: it keeps each parent's rotation whatever the scales do.
+quaternion UnityRotationOf(float4x4 matrix)
+{
+    return quaternion.LookRotation(matrix.c2.xyz, matrix.c1.xyz);
+}

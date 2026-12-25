@@ -1,0 +1,13 @@
+# A state machine's refusals say what to write
+
+PCS0700 Make `Loose` `static readonly`
+PCS0700 Remove [Local] from `shown`
+PCS0700 that takes no parameters, like `g => g.Chase()`
+PCS0700 To change another object's state, set its `mood` field
+PCS0700 Declare `Away` in `Brute`, the script whose states it runs
+PCS0700 declare the machine on `Brute`, where `mood` is declared
+PCS0700 an override in a script under `Brute` wouldn't run
+PCS0700 `Brute.Clash_Run` has the name of `Clash`'s own function
+PCS0700 call `Machine.Run(this)` in `Brute`'s own methods
+PCS0700 `Run` changes the object's state in the match
+PCS0700 can't read `TicksIn`: only the match keeps it

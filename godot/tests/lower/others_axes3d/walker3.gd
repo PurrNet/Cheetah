@@ -1,0 +1,2 @@
+class_name Walker3
+extends SimulatedIdentity

@@ -1,0 +1,12 @@
+// expect: a field's default can't copy a grid
+// expect: start with an empty one, like 'Grid2(64, 64)', or read an asset's grid by its name
+asset Grid2<Color> hero = "../e2e/assets/hero.png";
+
+singleton Paint
+{
+    Grid2<Color> canvas = hero;
+}
+
+scene Main
+{
+}

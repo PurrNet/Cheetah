@@ -1,0 +1,20 @@
+// expect: match code can't call 'Corners', which uses the local fields of 'Box'
+component Box
+{
+    float3 pos;
+    local List<int> verts;
+    local int bakes;
+}
+scene Main { }
+
+int Corners(Box box)
+{
+    return box.verts.count;
+}
+
+singleton Count { int corners; }
+
+system Tally(Box box, mut Count count)
+{
+    count.corners += Corners(box);
+}

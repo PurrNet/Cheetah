@@ -1,0 +1,70 @@
+{ "version": 1, "assembly": "Game",
+  "identities": [
+    { "name": "Compass", "class": "Compass", "file": "Compass.cs", "line": 6, "transform": true,
+      "fields": [
+        { "name": "seen", "key": "seen", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "own", "key": "own", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "ownLong", "key": "ownLong", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "world", "key": "world", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "worldLong", "key": "worldLong", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "others", "key": "others", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "othersWorld", "key": "othersWorld", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "far", "key": "far", "kind": "state", "serialized": true, "shape": 2 },
+        { "name": "told", "key": "told", "kind": "state", "serialized": true, "shape": 2 }
+      ],
+      "requires": [],
+      "methods": [{ "purr": "Compass_Own", "method": "Own", "kind": "simulate", "line": 13 }, { "purr": "Compass_World", "method": "World", "kind": "simulate", "line": 20 }, { "purr": "Compass_Sees", "method": "Sees", "kind": "simulate", "line": 27 }, { "purr": "Compass_Tells", "method": "Tells", "kind": "simulate", "line": 37 }, { "purr": "Compass_Stands", "method": "Stands", "kind": "simulate", "line": 45 }],
+      "commands": [] },
+    { "name": "Mark", "class": "Mark", "file": "Mark.cs", "line": 3, "transform": false,
+      "fields": [
+        { "name": "worth", "key": "worth", "kind": "state", "serialized": true, "shape": 3 },
+        { "name": "rank", "key": "rank", "kind": "state", "serialized": true, "shape": 3 }
+      ],
+      "requires": [],
+      "methods": [],
+      "commands": [] },
+    { "name": "Picker", "class": "Picker", "file": "Picker.cs", "line": 7, "transform": false,
+      "fields": [
+        { "name": "marked", "key": "marked", "kind": "state", "serialized": true, "shape": 5, "default": "[]" },
+        { "name": "low", "key": "low", "kind": "state", "serialized": true, "shape": 4 },
+        { "name": "high", "key": "high", "kind": "state", "serialized": true, "shape": 4 },
+        { "name": "target", "key": "target", "kind": "state", "serialized": true, "shape": 4 },
+        { "name": "next", "key": "next", "kind": "state", "serialized": true, "shape": 6 },
+        { "name": "cursor", "key": "cursor", "kind": "state", "serialized": true, "shape": 3 },
+        { "name": "first", "key": "first", "kind": "state", "serialized": true, "shape": 3 },
+        { "name": "second", "key": "second", "kind": "state", "serialized": true, "shape": 3 },
+        { "name": "third", "key": "third", "kind": "state", "serialized": true, "shape": 3 },
+        { "name": "both", "key": "both", "kind": "state", "serialized": true, "shape": 3 },
+        { "name": "kept", "key": "kept", "kind": "state", "serialized": true, "shape": 3 },
+        { "name": "above", "key": "above", "kind": "state", "serialized": true, "shape": 3 },
+        { "name": "sure", "key": "sure", "kind": "state", "serialized": true, "shape": 3 },
+        { "name": "after", "key": "after", "kind": "state", "serialized": true, "shape": 3 },
+        { "name": "turns", "key": "turns", "kind": "state", "serialized": true, "shape": 3 },
+        { "name": "own", "key": "own", "kind": "state", "serialized": true, "shape": 3 },
+        { "name": "since", "key": "since", "kind": "state", "serialized": true, "shape": 3 },
+        { "name": "best", "key": "best", "kind": "state", "serialized": true, "shape": 7 },
+        { "name": "slot", "key": "slot", "kind": "state", "serialized": true, "shape": 7 },
+        { "name": "rotation", "key": "rotation", "kind": "state", "serialized": true, "shape": 8, "default": "quaternion.identity" },
+        { "name": "facing", "key": "facing", "kind": "state", "serialized": true, "shape": 8, "default": "quaternion.identity" },
+        { "name": "angles", "key": "angles", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "turn", "key": "turn", "kind": "state", "serialized": true, "shape": 2 }
+      ],
+      "requires": [],
+      "methods": [{ "purr": "Picker_OnSpawned", "method": "OnSpawned", "kind": "on", "line": 25 }, { "purr": "Picker_Picks", "method": "Picks", "kind": "simulate", "line": 33 }, { "purr": "Picker_Guards", "method": "Guards", "kind": "simulate", "line": 45 }, { "purr": "Picker_Fills", "method": "Fills", "kind": "simulate", "line": 57 }, { "purr": "Picker_Sure", "method": "Sure", "kind": "simulate", "line": 66 }, { "purr": "Picker_Turns", "method": "Turns", "kind": "simulate", "line": 78 }, { "purr": "Picker_Since", "method": "Since", "kind": "simulate", "line": 97 }, { "purr": "Picker_Own", "method": "Own", "kind": "simulate", "line": 109 }],
+      "commands": [] }
+  ],
+  "shapes": [
+    { "form": "entity", "type": "Entity", "of": "Compass" },
+    { "form": "float3", "type": "float3", "cs": "UnityEngine.Vector3" },
+    { "form": "number", "type": "float" },
+    { "form": "number", "type": "int" },
+    { "form": "entity", "type": "Entity", "of": "Mark" },
+    { "form": "list", "type": "List<Entity>", "element": 4 },
+    { "form": "entity", "type": "Entity", "of": "Picker" },
+    { "form": "literal", "type": "int?" },
+    { "form": "quaternion", "type": "quaternion", "cs": "UnityEngine.Quaternion" }
+  ],
+  "enums": [],
+  "classes": [
+    { "name": "Support", "class": "Support", "file": "Support.cs", "line": 17, "methods": [{ "purr": "Support_Setup", "method": "Setup", "kind": "on", "line": 20 }], "commands": [] }
+  ] }

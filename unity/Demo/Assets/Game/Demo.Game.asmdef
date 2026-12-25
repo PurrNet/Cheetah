@@ -1,0 +1,17 @@
+{
+    "name": "Demo.Game",
+    "rootNamespace": "",
+    "references": [
+        "PurrNet.Runtime",
+        "PurrNet.Cheetah.Api"
+    ],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": true,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": false
+}

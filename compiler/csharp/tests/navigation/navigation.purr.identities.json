@@ -1,0 +1,20 @@
+{ "version": 1, "assembly": "Game",
+  "identities": [
+    { "name": "ArenaNav", "class": "ArenaNav", "file": "ArenaNav.cs", "line": 10, "transform": false,
+      "fields": [
+        { "name": "built", "key": "built", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "triangles", "key": "triangles", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "cornersFound", "key": "cornersFound", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "rayBlocked", "key": "rayBlocked", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "snapped", "key": "snapped", "kind": "state", "serialized": true, "shape": 2 }
+      ],
+      "requires": [],
+      "methods": [{ "purr": "ArenaNav_Setup", "method": "Setup", "kind": "on", "line": 19 }, { "purr": "ArenaNav_BuildAndQuery", "method": "BuildAndQuery", "kind": "on", "line": 25 }],
+      "commands": [] }
+  ],
+  "shapes": [
+    { "form": "bool", "type": "bool" },
+    { "form": "number", "type": "int" },
+    { "form": "float3", "type": "float3", "cs": "UnityEngine.Vector3" }
+  ],
+  "enums": [] }

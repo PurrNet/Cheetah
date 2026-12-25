@@ -1,0 +1,6 @@
+// expect: string has no function 'Join'
+// expect: use 'string.FromBytes(bytes)', or call the function on the text, like 'name.Trim()'
+scene Main { }
+struct Info { string id; int players; }
+singleton Seen { string text; int count; }
+system Run(mut Seen seen) { seen.text = string.Join(seen.text); }

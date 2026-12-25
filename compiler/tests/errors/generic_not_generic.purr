@@ -1,0 +1,5 @@
+// expect: 'Twice' isn't generic, so it takes no types
+scene Main { }
+int Twice(int a) { return a * 2; }
+singleton S { int x; }
+system Run(mut S s) { s.x = Twice<int>(1); }

@@ -1,0 +1,36 @@
+// Generated from the project's simulated C++ by purr. Do not edit: edit the C++.
+settings { title = "data-assets-graph"; tickRate = 60; maxPlayers = 16; zUp = true; meter = 100; }
+scene Main { }
+
+component ASimulatedActor
+{
+}
+
+data USheetItem
+{
+    string purrName;
+    int Price;
+    int USheetTool_Uses;
+}
+
+component ASheet
+{
+    USheetItem Item;
+}
+
+[Tick]
+system ASheet_Think(mut ASheet self, Time purrTime)
+{
+    if (purrTime.tick != 1)
+    {
+        return;
+    }
+    if (self.Item == USheetItem.Lamp_0badcafe)
+    {
+        Debug.Log($"a lamp of {self.Item.Price}");
+    }
+    self.Item = USheetItem.Saw_12345678;
+    USheetItem Tool = USheetItem.Saw_12345678;
+    Debug.Log($"{((self.Item != default ? self.Item.purrName : "None"))}, used {Tool.USheetTool_Uses} of {USheetItem.Lamp_0badcafe.Price}");
+}
+

@@ -1,0 +1,6 @@
+// expect: the match can't call Session.Watch
+scene Main { }
+system Look()
+{
+    Session.Watch(float2(0, 0), float2(10, 10));
+}

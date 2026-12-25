@@ -1,0 +1,13 @@
+Marks.h:11:13: error: PUE0001: ON_CHANGED takes the field it watches, like ON_CHANGED(Hp), found ')'
+   11 | 	ON_CHANGED() void Nothing() {}
+      | 	           ^
+Marks.h:19:17: error: PUE0003: ON_CHANGED doesn't take 'WithSender'
+   19 | 	ON_CHANGED(Hp, WithSender) void Sender() {}
+      | 	               ^
+      = note: after the field it takes Local, Verified, WithOwner, After = Method and Before = Method
+Marks.h:27:14: error: PUE0003: a method has one of SIMULATE, ON, ON_CHANGED, COMMAND and VIEW_CALL
+   27 | 	ON(Spawned) ON_CHANGED(Hp) void Both() {}
+      | 	            ^
+Marks.h:35:2: error: PUE0003: Verified is for what this machine hears: ON_CHANGED(Hp, Local, Verified)
+   35 | 	ON_CHANGED(Hp, Verified) void Confirmed() {}
+      | 	^

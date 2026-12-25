@@ -1,0 +1,16 @@
+Shown.cpp:5:26: error: PUE0006: GetCurrentSwing1 gives this machine nothing in Tick: the match holds the two, and Unreal's own physics doesn't
+    5 | 	const float Is = Hinge->GetCurrentSwing1();
+      | 	                        ^
+      = note: keep it in a UPROPERTY in a SIMULATE method, Swung = Hinge->GetCurrentSwing1();, and read that here
+Shown.cpp:6:9: error: PUE0006: SetAngularVelocityTarget changes the match's Physics Constraint, and Tick is this machine's: it does nothing here
+    6 | 	Hinge->SetAngularVelocityTarget(FVector(Is, 0, 0));
+      | 	       ^
+      = note: write it in a SIMULATE or ON method, or in a COMMAND method this sends with SendCommand
+Shown.cpp:7:16: error: PUE0006: BreakConstraint changes the match's Physics Constraint, and Tick is this machine's: it does nothing here
+    7 | 	Other->Hinge->BreakConstraint();
+      | 	              ^
+      = note: write it in a SIMULATE or ON method, or in a COMMAND method this sends with SendCommand
+Shown.cpp:13:9: error: PUE0006: OnConstraintBroken is never called in BeginPlay: the match holds the two, and Unreal's own physics doesn't
+   13 | 	Hinge->OnConstraintBroken.AddDynamic(this, &AShown::Snaps);
+      | 	       ^
+      = note: write a method of the Actor's marked ON(ConstraintBroken, Local), which this machine hears it by, or ON(ConstraintBroken) for the match to

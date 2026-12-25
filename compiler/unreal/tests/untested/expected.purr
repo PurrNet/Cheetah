@@ -1,0 +1,636 @@
+// Generated from the project's simulated C++ by purr. Do not edit: edit the C++.
+settings { title = "untested"; tickRate = 60; maxPlayers = 16; zUp = true; meter = 100; }
+scene Main { }
+
+component ASimulatedActor
+{
+}
+
+component USimulatedComponent
+{
+}
+
+event FTouched
+{
+    Entity Other;
+    bool bSensor = false;
+}
+
+component UPurse
+{
+    int Gold = 0;
+}
+
+component AHealth
+{
+    Entity Next;
+    float Hp = 100;
+}
+
+component ASeeker
+{
+    Entity Target;
+    Entity Spare;
+    Entity Plain;
+    List<Entity> All;
+    float Read = 0;
+    bool bSees = false;
+}
+
+// A body that simulates goes by its physics alone, as in Unreal, so its Actor is attached to nothing
+system UnrealLoose(Box3D.Body body, World world)
+{
+    if (body.type != Box3D.BodyType.Dynamic || world.Parent(this) == default) return;
+    if (world.Get<Box3D.Wheel>(Expected(this, "An Actor whose body simulates physics was attached to another. In the match, as in Unreal, it isn't carried, so it was let go of. Call SetSimulatePhysics(false) on its Purr Body before AttachToActor.")).radius > 0) return; // It has none, which says so
+    this.SetParent(default);
+}
+
+void AHealth_Hurt(float By, mut AHealth self)
+{
+    self.Hp -= By;
+}
+
+bool AHealth_IsAlive(AHealth self)
+{
+    return self.Hp > 0;
+}
+
+[Tick]
+system ASeeker_Reads(mut ASeeker self, World purrWorld)
+{
+    self.Read = purrWorld.Get<AHealth>(self.Target).Hp;
+}
+
+[Tick]
+system ASeeker_Changes(ASeeker self, mut World purrWorld)
+{
+    purrWorld.Edit<AHealth>(self.Target, purrOther) { purrOther.Hp -= 1; }
+    purrWorld.Edit<AHealth>(self.Spare, purrOther) { purrOther.Hp = 3; }
+}
+
+[Tick]
+system ASeeker_Calls(ASeeker self, mut World purrWorld)
+{
+    purrWorld.Edit<AHealth>(self.Target, purrOtherAHealth) { AHealth_Hurt(1, purrOtherAHealth); }
+}
+
+[Tick]
+system ASeeker_Asks(mut ASeeker self, World purrWorld)
+{
+    if (AHealth_IsAlive(purrWorld.Get<AHealth>(self.Target)))
+    {
+        self.Read = 1;
+    }
+}
+
+[Tick]
+system ASeeker_Chain(mut ASeeker self, World purrWorld)
+{
+    self.Read = purrWorld.Get<AHealth>(purrWorld.Get<AHealth>(self.Target).Next).Hp;
+}
+
+[Tick]
+system ASeeker_Elements(mut ASeeker self, World purrWorld)
+{
+    foreach (var Each in self.All)
+    {
+        self.Read += purrWorld.Get<AHealth>(Each).Hp;
+    }
+    for (mut int I = 0; I < self.All.count; I++)
+    {
+        self.Read += purrWorld.Get<AHealth>(self.All[I]).Hp;
+    }
+}
+
+[Tick]
+system ASeeker_Places(mut ASeeker self, World purrWorld)
+{
+    self.Read = purrWorld.LocalToWorld(self.Target).c3.xyz.x + UnrealDegrees(UnrealRotationOf(purrWorld.LocalToWorld(self.Plain))).y;
+    self.Read += Math.Rotate(UnrealRotationOf(purrWorld.LocalToWorld(self.Spare)), float3(1, 0, 0)).x;
+}
+
+[Tick]
+system ASeeker_Moves(ASeeker self, mut World purrWorld)
+{
+    purrWorld.Edit<Transform>(self.Target, purrOther) { purrOther.position = float3(1, 2, 3); }
+    purrWorld.Edit<Transform>(self.Plain, purrOther) { purrOther.position = purrOther.position + (float3(1, 0, 0)); }
+}
+
+[Tick]
+system ASeeker_Attached(mut ASeeker self, World purrWorld)
+{
+    self.Read = purrWorld.LocalToWorld(purrWorld.Parent(self.Target)).c3.xyz.x;
+}
+
+[Tick]
+system ASeeker_Bodies(ASeeker self, mut World purrWorld)
+{
+    purrWorld.Edit<Box3D.Body>(self.Target, purrOther) { purrOther.impulse = purrOther.impulse + (float3(0, 0, 100)); }
+}
+
+[Tick]
+system ASeeker_CastOnce(mut ASeeker self, World purrWorld)
+{
+    self.Read = purrWorld.Get<AHealth>((purrWorld.Has<AHealth>(self.Plain) ? self.Plain : default)).Hp;
+}
+
+[Tick]
+system ASeeker_Stands(mut ASeeker self, World purrWorld)
+{
+    Entity purrMe = this;
+    self.Read = (purrWorld.Get<Transform>(self.Target).localScale * UnrealScaleAbove(purrWorld, self.Target)).x;
+    if (UnrealIsAttachedTo(purrWorld, self.Plain, purrMe))
+    {
+        self.Read = 1;
+    }
+}
+
+[Tick]
+system ASeeker_Destroys(ASeeker self, World purrWorld)
+{
+    UnrealDestroy(purrWorld, self.Target);
+}
+
+[Tick]
+system ASeeker_Hides(ASeeker self, mut World purrWorld)
+{
+    UnrealSee_AHealth(purrWorld, self.Target, Visibility.CreateGroup(Audience.None));
+    UnrealSee_AHealth(purrWorld, self.Spare, Audience.None);
+}
+
+[Tick]
+system ASeeker_Shows(ASeeker self, mut World purrWorld)
+{
+    UnrealReset_UPurse(purrWorld, self.Target);
+}
+
+[Tick]
+system ASeeker_Counts(mut ASeeker self, World purrWorld)
+{
+    mut List<Entity> On = default;
+    mut List<Entity> purrFound1 = [];
+    for (var purrOne1 = purrWorld.FirstChild(self.Plain); purrOne1 != default; purrOne1 = purrWorld.NextSibling(purrOne1))
+    {
+        if (!purrWorld.Has<ASimulatedActor>(purrOne1)) continue;
+        purrFound1.Add(purrOne1);
+    }
+    On = purrFound1;
+    self.Read = On.count;
+}
+
+[Tick]
+system ASeeker_If(mut ASeeker self, mut World purrWorld)
+{
+    if (purrWorld.Has<AHealth>(self.Target))
+    {
+        self.Read = purrWorld.Get<AHealth>(self.Target).Hp;
+    }
+    if (purrWorld.Has<AHealth>(self.Spare))
+    {
+        purrWorld.Edit<AHealth>(self.Spare, purrOther) { purrOther.Hp -= 1; }
+    }
+}
+
+[Tick]
+system ASeeker_Valid(ASeeker self, mut World purrWorld)
+{
+    if (purrWorld.Has<AHealth>(self.Target))
+    {
+        purrWorld.Edit<AHealth>(self.Target, purrOtherAHealth) { AHealth_Hurt(1, purrOtherAHealth); }
+    }
+    if (!purrWorld.Has<AHealth>(self.Spare))
+    {
+        return;
+    }
+    purrWorld.Edit<AHealth>(self.Spare, purrOtherAHealth) { AHealth_Hurt(1, purrOtherAHealth); }
+}
+
+[Tick]
+system ASeeker_Returns(mut ASeeker self, mut World purrWorld)
+{
+    if (!purrWorld.Has<AHealth>(self.Target))
+    {
+        return;
+    }
+    self.Read = purrWorld.Get<AHealth>(self.Target).Hp;
+    if (AHealth_IsAlive(purrWorld.Get<AHealth>(self.Target)))
+    {
+        purrWorld.Edit<AHealth>(self.Target, purrOtherAHealth) { AHealth_Hurt(1, purrOtherAHealth); }
+    }
+}
+
+[Tick]
+system ASeeker_ReturnsNull(mut ASeeker self, World purrWorld)
+{
+    if ((!purrWorld.Has<AHealth>(self.Target)) || !purrWorld.Has<AHealth>(self.Spare))
+    {
+        return;
+    }
+    self.Read = purrWorld.Get<AHealth>(self.Target).Hp + purrWorld.Get<AHealth>(self.Spare).Hp;
+}
+
+[Tick]
+system ASeeker_And(mut ASeeker self, mut World purrWorld)
+{
+    if ((purrWorld.Has<AHealth>(self.Target)) && (purrWorld.Get<AHealth>(self.Target).Hp > 0))
+    {
+        purrWorld.Edit<AHealth>(self.Target, purrOther) { purrOther.Hp -= 1; }
+    }
+    if ((purrWorld.Has<AHealth>(self.Target)) && (purrWorld.Has<AHealth>(purrWorld.Get<AHealth>(self.Target).Next)))
+    {
+        self.Read = purrWorld.Get<AHealth>(purrWorld.Get<AHealth>(self.Target).Next).Hp;
+    }
+}
+
+[Tick]
+system ASeeker_Either(mut ASeeker self, World purrWorld)
+{
+    self.Read = purrWorld.Has<AHealth>(self.Target) ? purrWorld.Get<AHealth>(self.Target).Hp : 0;
+}
+
+[Tick]
+system ASeeker_Kept(mut ASeeker self, mut World purrWorld)
+{
+    bool bHas = purrWorld.Has<AHealth>(self.Target);
+    if (bHas)
+    {
+        self.Read = purrWorld.Get<AHealth>(self.Target).Hp;
+    }
+    Entity Now = self.Target;
+    if (!purrWorld.Has<AHealth>(Now))
+    {
+        return;
+    }
+    purrWorld.Edit<AHealth>(Now, purrOther) { purrOther.Hp -= 1; }
+}
+
+[Tick]
+system ASeeker_Declared(ASeeker self, mut World purrWorld)
+{
+    {
+        Entity Now = self.Target;
+        if (purrWorld.Has<AHealth>(Now))
+        {
+            purrWorld.Edit<AHealth>(Now, purrOther) { purrOther.Hp -= 1; }
+        }
+    }
+    {
+        Entity After = purrWorld.Has<AHealth>(self.Target) ? purrWorld.Get<AHealth>(self.Target).Next : default;
+        if (purrWorld.Has<AHealth>(After))
+        {
+            purrWorld.Edit<AHealth>(After, purrOther) { purrOther.Hp -= 1; }
+        }
+    }
+}
+
+[Tick]
+system ASeeker_CastTo(mut ASeeker self, mut World purrWorld)
+{
+    {
+        Entity Now = (purrWorld.Has<AHealth>(self.Plain) ? self.Plain : default);
+        if (Now != default)
+        {
+            purrWorld.Edit<AHealth>(Now, purrOther) { purrOther.Hp -= 1; }
+        }
+    }
+    Entity It = (purrWorld.Has<AHealth>(self.Plain) ? self.Plain : default);
+    if (!purrWorld.Has<AHealth>(It))
+    {
+        return;
+    }
+    self.Read = purrWorld.Get<AHealth>(It).Hp;
+}
+
+[Tick]
+system ASeeker_Loops(mut ASeeker self, World purrWorld)
+{
+    foreach (var Each in self.All)
+    {
+        if (!purrWorld.Has<AHealth>(Each))
+        {
+            continue;
+        }
+        self.Read += purrWorld.Get<AHealth>(Each).Hp;
+    }
+    for (mut int I = 0; I < self.All.count; I++)
+    {
+        if (purrWorld.Has<AHealth>(self.All[I]))
+        {
+            self.Read += purrWorld.Get<AHealth>(self.All[I]).Hp;
+        }
+    }
+}
+
+[Tick]
+system ASeeker_Walks(mut ASeeker self, World purrWorld)
+{
+    for (mut Entity At = self.Target; purrWorld.Has<AHealth>(At); At = purrWorld.Get<AHealth>(At).Next)
+    {
+        self.Read += purrWorld.Get<AHealth>(At).Hp;
+    }
+    mut Entity At = self.Target;
+    while (purrWorld.Has<AHealth>(At))
+    {
+        self.Read += purrWorld.Get<AHealth>(At).Hp;
+        At = purrWorld.Get<AHealth>(At).Next;
+    }
+}
+
+[Tick]
+system ASeeker_Finds(with ASeeker, mut World purrWorld, query (AHealth purrAHealth) everyAHealth)
+{
+    mut Entity Best = default;
+    foreach (var purrRow1 in everyAHealth)
+    {
+        if (!purrWorld.Has<AHealth>(Best) || (purrRow1.purrAHealth.Hp < purrWorld.Get<AHealth>(Best).Hp))
+        {
+            Best = purrRow1.entity;
+        }
+    }
+    if (purrWorld.Has<AHealth>(Best))
+    {
+        purrWorld.Edit<AHealth>(Best, purrOtherAHealth) { AHealth_Hurt(1, purrOtherAHealth); }
+    }
+}
+
+[Tick]
+system ASeeker_Helper(mut ASeeker self, World purrWorld)
+{
+    if (ASeeker_HasTarget(self, purrWorld))
+    {
+        self.Read = purrWorld.Get<AHealth>(self.Target).Hp;
+    }
+}
+
+[Tick]
+system ASeeker_TestedPlaces(mut ASeeker self, Transform purrPlace, mut World purrWorld)
+{
+    if (!purrWorld.Has<AHealth>(self.Target) || !purrWorld.Has<ASimulatedActor>(self.Plain))
+    {
+        return;
+    }
+    float3 purrTo1 = purrWorld.LocalToWorld(self.Plain).c3.xyz + Math.Rotate(UnrealRotationOf(purrWorld.LocalToWorld(self.Target)), float3(1, 0, 0));
+    purrWorld.Edit<Transform>(self.Target, purrOther) { purrOther.position = purrTo1; }
+    self.Read = Math.Distance(purrWorld.LocalToWorld(self.Target).c3.xyz, purrPlace.position);
+    purrWorld.Edit<Box3D.Body>(self.Target, purrOther) { purrOther.impulse = purrOther.impulse + (float3(0, 0, 100)); }
+    {
+        Entity Above = purrWorld.Parent(self.Target);
+        if (purrWorld.Has<ASimulatedActor>(Above))
+        {
+            self.Read += purrWorld.LocalToWorld(Above).c3.xyz.x;
+        }
+    }
+}
+
+[Tick]
+system ASeeker_TestedChanges(ASeeker self, mut World purrWorld)
+{
+    Entity purrMe = this;
+    if (self.Plain != default)
+    {
+        Entity<ASeeker>(purrMe).SetParent(Entity<ASimulatedActor>(self.Plain));
+    }
+    if (!purrWorld.Has<AHealth>(self.Target) || !purrWorld.Has<AHealth>(self.Spare))
+    {
+        return;
+    }
+    Entity<AHealth>(self.Target).SetParent(Entity<ASeeker>(purrMe));
+    UnrealSee_AHealth(purrWorld, self.Target, Visibility.CreateGroup(Audience.None));
+    UnrealSeen_UPurse(purrWorld, self.Target, Audience.None);
+    UnrealReset_UPurse(purrWorld, self.Target);
+    UnrealDestroy(purrWorld, self.Spare);
+}
+
+[Tick]
+system ASeeker_Looks(mut ASeeker self, World purrWorld)
+{
+    self.bSees = purrWorld.Has<AHealth>(self.Target);
+}
+
+[Tick]
+system ASeeker_Acts(mut ASeeker self, World purrWorld)
+{
+    if (self.bSees)
+    {
+        self.Read = purrWorld.Get<AHealth>(self.Target).Hp;
+    }
+}
+
+[Tick]
+system ASeeker_Filters(mut ASeeker self, World purrWorld)
+{
+    List<Entity> purrAll1 = self.All.Where(purrOne2)
+    {
+        return (purrWorld.Has<AHealth>(purrOne2)) && (purrWorld.Get<AHealth>(purrOne2).Hp > 0);
+    };
+    foreach (var Each in purrAll1)
+    {
+        self.Read += purrWorld.Get<AHealth>(Each).Hp;
+    }
+}
+
+event(FTouched Touch) ASeeker_Struck(mut ASeeker self, mut World purrWorld)
+{
+    self.Read = purrWorld.LocalToWorld(Touch.Other).c3.xyz.x;
+    {
+        Entity It = (purrWorld.Has<AHealth>(Touch.Other) ? Touch.Other : default);
+        if (It != default)
+        {
+            purrWorld.Edit<AHealth>(It, purrOtherAHealth) { AHealth_Hurt(1, purrOtherAHealth); }
+        }
+    }
+}
+
+bool ASeeker_HasTarget(ASeeker self, World purrWorld)
+{
+    return purrWorld.Has<AHealth>(self.Target);
+}
+
+event(EarlySpawned) UnrealPhysics(with Main, mut Box3D.Physics physics)
+{
+    physics.gravity = float3(0, 0, -980);
+    physics.contactSpeed = 300;
+    physics.bounceSpeed = 100;
+    physics.hitSpeed = 100;
+}
+
+// Box3D in Unreal's units, a meter 100 of them, told before each step. As the match starts nothing calls C, so that every
+// machine of a Consensus room may start the same one
+[Before(Box3D.PhysicsStages.Step)]
+system UnrealUnits() { Box3D.UseLengthUnits(100); }
+
+event(EarlySpawned) UnrealPlaceBody(mut Box3D.Body body, Transform at, World world)
+{
+    body.position = at.position;
+    body.rotation = UnrealTurnOf(world, this, at);
+}
+
+// One that code moved is put there, and a kinematic one goes there over the step, pushing what's in its way
+// Not in a tick the time scale gives no physics step: what code moved goes its whole way in the next that has one
+[FixedStep, Before(Box3D.PhysicsStages.Step)]
+system UnrealToBody(Box3D.Body body, mut Box3D.Target target, Transform at, World world)
+{
+    quaternion turn = world.Parent(this) == default ? at.localRotation : Math.Normalize(Math.Mul(UnrealRotationOf(world.ParentToWorld(this)), at.localRotation));
+    if (at.position != body.position)
+    {
+        target.position = at.position;
+        target.moves = true;
+    }
+    if (turn.value != body.rotation.value)
+    {
+        target.rotation = turn;
+        target.turns = true;
+    }
+}
+
+// The step's last system: every method after the step finds its Actor there
+[FixedStep, Stage(Box3D.PhysicsStages.Step, 1000)]
+system UnrealFromBody(Box3D.Body body, mut Transform at, World world)
+{
+    if (world.Parent(this) != default) // Its body goes where it's carried, but for one that began to simulate in this tick
+    {
+        if (body.type != Box3D.BodyType.Dynamic) return;
+        at.position = body.position;
+        at.localRotation = Math.Mul(Math.Inverse(UnrealRotationOf(world.ParentToWorld(this))), body.rotation);
+        return;
+    }
+    if (body.position != at.localPosition) at.localPosition = body.position;
+    if (body.rotation.value != at.localRotation.value) at.localRotation = body.rotation;
+}
+
+// A UPurrWheelComponent, on the entity of its own that is its Actor's child: `Which` of its Actor's it is, how its
+// component is turned, and what its lengths and its place are times what Unreal calls them
+component UPurrWheelComponent { long Which; quaternion Turn = quaternion.identity; float Scale = 1; float3 Size = float3(1, 1, 1); }
+
+// How far it goes up from where it rests
+float UnrealRaiseOf(Box3D.Wheel wheel) { return wheel.suspensionDistance * (1 - wheel.targetPosition); }
+
+// A component that stops some kinds of object and lets others come into it has a sensor beside its shape (PurrBodies.cpp):
+// on that sensor what kind of object it is, and on the shape which come into it
+component UnrealTwin { long kind; }
+component UnrealSees { long kinds; }
+
+// Two of those, each in the other's sensor, are told of it by both. Each takes it from its own
+bool UnrealSaysTwice(World world, Entity part, Entity otherPart)
+{
+    return world.TryGet<UnrealTwin>(otherPart, out var its) && world.TryGet<UnrealSees>(part, out var ours) && (ours.kinds & its.kind) != 0;
+}
+
+event(Box3D.Touched heard) UnrealTouched(World world, with ASimulatedActor)
+{
+    if (UnrealSaysTwice(world, heard.part, heard.otherPart)) return;
+    this.Send(FTouched { Other = world.Has<ASimulatedActor>(heard.other) ? heard.other : default, bSensor = heard.sensor });
+}
+
+quaternion UnrealRotationOf(float4x4 m) { return quaternion.LookRotation(m.c2.xyz, m.c1.xyz); }
+// The scale of what it's attached to, all the way up, as Unreal counts it
+float3 UnrealScaleAbove(World world, Entity e)
+{
+    mut float3 scale = float3(1, 1, 1);
+    for (var up = world.Parent(e); up != default; up = world.Parent(up))
+        if (world.TryGet<Transform>(up, out var at)) scale = scale * at.localScale;
+    return scale;
+}
+
+float3 UnrealScaleIn(World world, Entity e)
+{
+    Expected(e);
+    return world.TryGet<Transform>(e, out var at) ? at.localScale * UnrealScaleAbove(world, e) : float3(1, 1, 1);
+}
+
+float3 UnrealOver(float3 a, float3 b) { return float3(b.x == 0 ? 0 : a.x / b.x, b.y == 0 ? 0 : a.y / b.y, b.z == 0 ? 0 : a.z / b.z); }
+
+// The turn an Actor has in the level, its own to the bit where it's attached to nothing
+quaternion UnrealTurnOf(World world, Entity e, Transform at)
+{
+    return world.Parent(e) == default ? at.localRotation : Math.Normalize(Math.Mul(UnrealRotationOf(world.ParentToWorld(e)), at.localRotation));
+}
+
+// As Unreal destroys one: what's attached to it is let go of, and stays where it is
+void UnrealDestroy(World world, Entity e)
+{
+    for (var under = world.FirstChild(e); under != default; under = world.NextSibling(under))
+        if (world.Has<ASimulatedActor>(under)) under.SetParent(default);
+    e.Destroy();
+}
+
+// One that's spawned on another has its body there from the start, and isn't brought there over a step
+event(Spawned) UnrealPlaceOn(mut Box3D.Body body, Transform at, World world)
+{
+    if (world.Parent(this) == default) return;
+    body.position = at.position;
+    body.rotation = UnrealTurnOf(world, this, at);
+}
+
+bool UnrealIsAttachedTo(World world, Entity e, Entity other)
+{
+    Expected(e);
+    if (other == default) return false;
+    for (var up = world.Parent(e); up != default; up = world.Parent(up))
+        if (up == other) return true;
+    return false;
+}
+
+float UnrealUnwindDegrees(float a) { return a >= -180.0 && a <= 180.0 ? a : a - 360.0 * Math.Round(a / 360.0); }
+float3 UnrealDegrees(quaternion turn) // FQuat::Rotator: its pitch, yaw and roll
+{
+    float4 q = turn.value;
+    float up = q.z * q.x - q.w * q.y;
+    if (Math.Abs(up) > 0.4999995)
+    {
+        float side = up < 0.0 ? -1.0 : 1.0;
+        return float3(90.0 * side, UnrealUnwindDegrees(side * 2.0 * Math.Degrees(Math.Atan2(q.x, q.w))), 0.0);
+    }
+    return float3(Math.Degrees(Math.Asin(2.0 * up)), Math.Degrees(Math.Atan2(2.0 * (q.w * q.z + q.x * q.y), 1.0 - 2.0 * (q.y * q.y + q.z * q.z))),
+        Math.Degrees(Math.Atan2(-2.0 * (q.w * q.x + q.y * q.z), 1.0 - 2.0 * (q.x * q.x + q.y * q.y))));
+}
+[Embed] local event(Destroyed heard) PurrEmbed_Destroyed(with ASimulatedActor) { }
+// The group of one Actor's own audience. It goes a tick after the Actor, whose Destroyed only those who may see it hear
+component UnrealAudience { VisibilityGroup group; }
+component UnrealLeaving { VisibilityGroup group; }
+event(Destroyed) UnrealLastSeen(UnrealAudience own) { Spawn(UnrealLeaving { group = own.group }, Visibility { group = own.group }); }
+system UnrealLeave(with UnrealLeaving) { this.Destroy(); }
+event(Destroyed) UnrealLeft(UnrealLeaving own) { Visibility.DestroyGroup(own.group); }
+
+void UnrealSeen_UPurse(mut World world, Entity e, Audience by)
+{
+    Expected(e);
+    if (world.Has<Visibility>(e))
+    {
+        world.Edit<Visibility>(e, seen) { seen.Set<UPurse>(by); }
+        return;
+    }
+    mut Visibility seen = default; seen.Set<UPurse>(by);
+    Entity<USimulatedComponent>(e).PatchVisibility<UPurse>(seen);
+}
+
+void UnrealReset_UPurse(mut World world, Entity e)
+{
+    Expected(e);
+    if (world.Has<Visibility>(e))
+    {
+        world.Edit<Visibility>(e, seen) { seen.Reset<UPurse>(); }
+        return;
+    }
+    Entity<USimulatedComponent>(e).PatchVisibility<UPurse>(Visibility);
+}
+
+void UnrealSee_AHealth(mut World world, Entity e, VisibilityGroup by)
+{
+    Expected(e);
+    if (!world.Has<Visibility>(e)) Entity<AHealth>(e).PatchVisibility(Visibility { group = by });
+    else world.Edit<Visibility>(e, seen) { seen.group = by; }
+}
+
+void UnrealSee_AHealth(mut World world, Entity e, Audience by)
+{
+    Expected(e);
+    if (world.TryGet<UnrealAudience>(e, out mut var own)) Visibility.Set(own.group, by);
+    else
+    {
+        own.group = Visibility.CreateGroup(by);
+        Entity<AHealth>(e).Add(UnrealAudience { group = own.group });
+    }
+    UnrealSee_AHealth(world, e, own.group);
+}
+

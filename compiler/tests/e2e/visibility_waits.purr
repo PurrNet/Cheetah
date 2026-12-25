@@ -1,0 +1,240 @@
+// What a player is told of the match's waits where it hides state: the ones of
+// what they see, with what they go on with, so a machine that never saw one start goes on with it.
+// Player 0 sees everything. Player 1 doesn't see `buried`, nor `chest`'s Vault.
+settings { maxPlayers = 2; }
+
+component Body
+{
+    int value;
+    Task glowing;       // The Glow it keeps
+    Task<int> build;    // ...a Build, which gives a number everyone may have
+    Task<string> note;  // ...a Recite, which gives its Vault's words
+    Task quiet;         // ...and a Flicker, which shows nothing
+}
+component Vault { string words; int gold; }
+component Lamp { int number; Task flicker; }
+
+singleton Pieces
+{
+    Entity open;     // Everyone's, with nothing hidden of it
+    Entity chest;    // Everyone's, but for its Vault
+    Entity buried;   // Player 0's
+    VisibilityGroup keepers;
+    VisibilityGroup diggers;
+}
+
+// What the test has the next tick do, by the number of `Ask`; and to whom
+singleton Say { int ask; int again; }
+enum Ask { Nothing, Glow, GlowBuried, Dig, Guard, Spy, Follow, FollowBuried, Order, Keep, Douse, KeepBuried, Build, Finish, Recite,
+    Chain, Clear, Lamps, Snuff, Deep, Dice, Quiet, Hush, Bury }
+
+singleton Tally { List<int> order; int built; int followed; int rolled; }
+
+scene Main { }
+
+event(EarlySpawned) Setup(with Main, mut Pieces pieces)
+{
+    pieces.keepers = Visibility.CreateGroup(Audience.Only(PlayerID(0)));
+    pieces.diggers = Visibility.CreateGroup(Audience.Only(PlayerID(0)));
+    pieces.open = Spawn(Body, Visibility);
+    pieces.chest = Spawn(Body { value = 100 }, Vault { words = "HIDDEN-VAULT-WORDS", gold = 7 }, Visibility);
+    pieces.buried = Spawn(Body { value = 200 }, Visibility { group = pieces.diggers });
+}
+event(EarlySpawned) Lock(with Vault, mut Visibility visibility, Pieces pieces) { visibility.Set<Vault>(pieces.keepers); }
+
+// Of its own entity, with nothing hidden: it goes on with its label and how far it is, and is done with `spent`
+async void Glow(mut Body body, int steps, string label)
+{
+    var spent = label + "-SPENT";
+    body.value += spent.length;
+    for (mut var i = 0; i < steps; i++)
+    {
+        await Wait.Ticks(2);
+        body.value += label.length + i;
+    }
+}
+
+// It keeps what it read of its entity's Vault
+async void Guard(mut Body body, Vault vault)
+{
+    var words = vault.words + "-KEPT";
+    await Wait.Ticks(3);
+    body.value += words.length;
+}
+
+// ...and what its caller read of another's
+async void Spy(mut Body body, string words)
+{
+    for (mut var i = 0; i < 3; i++)
+    {
+        await Wait.Ticks(3);
+        body.value += words.length;
+    }
+}
+
+// It names an entity its caller found
+async void Follow(mut Body body, Entity target, mut Tally tally)
+{
+    await Wait.Ticks(3);
+    if (target != default) tally.followed += 1;
+    await Wait.Ticks(3);
+    body.value += 1;
+}
+
+async void Step(int id, mut Tally tally)
+{
+    for (mut var i = 0; i < 4; i++)
+    {
+        await Wait.Ticks(2);
+        tally.order.Add(id);
+    }
+}
+
+async int Build(mut Body body)
+{
+    await Wait.Ticks(4);
+    body.value += 1;
+    return 42;
+}
+async void Finish(Task<int> build, mut Tally tally)
+{
+    var got = await build;
+    tally.built += got;
+    await Wait.Ticks(2);
+    tally.built += got * 100;
+}
+async string Recite(Vault vault)
+{
+    var words = vault.words;
+    await Wait.Ticks(2);
+    return words;
+}
+
+// Waits inside waits: how far each of them is
+async int Inner(int from)
+{
+    mut var sum = from;
+    for (mut var i = 0; i < 3; i++)
+    {
+        await Wait.Ticks(2);
+        sum += i;
+    }
+    return sum;
+}
+async void Outer(mut Body body)
+{
+    body.value += await Inner(10);
+    body.value += await Inner(20);
+}
+
+async void Roll(mut Tally tally)
+{
+    for (mut var i = 0; i < 5; i++)
+    {
+        await Wait.Ticks(2);
+        tally.rolled = tally.rolled * 10 + Random.NextInt(10);
+    }
+}
+
+async void Flicker(int ticks) { await Wait.Ticks(ticks); }
+async void After(Task quiet, mut Body body)
+{
+    for (mut var i = 0; i < 3; i++)
+    {
+        await quiet;
+        body.value += 1000;
+        await Wait.Ticks(1);
+    }
+}
+
+system Act(mut Say say, Pieces pieces, mut Tally tally)
+{
+    var ask = say.ask;
+    say.ask = 0;
+    if (ask == int(Ask.Dig)) Visibility.Set(pieces.diggers, Audience.All);
+    if (ask == int(Ask.Bury)) Visibility.Set(pieces.diggers, Audience.Only(PlayerID(0)));
+    if (ask == int(Ask.Order))
+    {
+        Step(1, tally);
+        Step(2, tally);
+        Step(3, tally);
+    }
+    if (ask == int(Ask.Dice)) Roll(tally);
+    if (ask == int(Ask.Lamps))
+    {
+        for (mut var i = 0; i < 100; i++) Spawn(Lamp { number = i }, Visibility);
+    }
+    say.again = ask;
+}
+
+event(EarlySpawned) Light(mut Lamp lamp) { lamp.flicker = Flicker(12); }
+system Snuff(mut Lamp lamp, Say say)
+{
+    if (say.again != int(Ask.Snuff)) return;
+    if (lamp.number % 3 == 0) lamp.flicker.Cancel();
+    if (lamp.number % 3 == 1) lamp.flicker = default;
+}
+system Clear(with Lamp, Say say) { if (say.again == int(Ask.Clear)) this.Destroy(); }
+
+// The same of each body, in its own code
+system Do(mut Body body, Say say, Pieces pieces, query (Body body) others, query (Vault vault) vaults, mut Tally tally)
+{
+    var open = this == pieces.open;
+    var buried = this == pieces.buried;
+    if (say.again == int(Ask.Glow) && open) Glow(body, 6, "GLOW-LABEL");
+    if (say.again == int(Ask.GlowBuried) && buried) Glow(body, 6, "GLOW-LABEL");
+    if (say.again == int(Ask.Spy) && open)
+    {
+        foreach (var row in vaults) Spy(body, row.vault.words);
+    }
+    if ((say.again == int(Ask.Follow) || say.again == int(Ask.FollowBuried)) && open)
+    {
+        mut Entity target = default;
+        foreach (var row in others)
+        {
+            if (row.body.value == (say.again == int(Ask.Follow) ? 100 : 200)) target = row.entity;
+        }
+        Follow(body, target, tally);
+    }
+    if (say.again == int(Ask.Keep) && open) body.glowing = Glow(body, 6, "GLOW-LABEL");
+    if (say.again == int(Ask.KeepBuried) && buried) body.glowing = Glow(body, 6, "GLOW-LABEL");
+    if (say.again == int(Ask.Douse)) body.glowing.Cancel();
+    if (say.again == int(Ask.Build) && open) body.build = Build(body);
+    if (say.again == int(Ask.Finish) && open) Finish(body.build, tally);
+    if (say.again == int(Ask.Chain) && open)
+    {
+        body.build = Build(body);
+        Finish(body.build, tally);
+    }
+    if (say.again == int(Ask.Deep) && open) Outer(body);
+    if (say.again == int(Ask.Quiet) && open)
+    {
+        body.quiet = Flicker(6);
+        After(body.quiet, body);
+    }
+    if (say.again == int(Ask.Hush)) body.quiet.Cancel();
+}
+
+system DoVault(mut Body body, Vault vault, Say say)
+{
+    if (say.again == int(Ask.Guard)) Guard(body, vault);
+    if (say.again == int(Ask.Recite)) body.note = Recite(vault);
+}
+
+// What the code of a player's machine finds a handle to be
+local singleton Seen { int glowing; int build; int note; int lamps; }
+int Told(bool running, bool cancelled) { return running ? 1 : cancelled ? 3 : 2; }
+view Look(Pieces pieces, query (Body body) bodies, query (Lamp lamp) lamps, mut Seen seen)
+{
+    seen.lamps = 0;
+    foreach (var row in bodies)
+    {
+        if (row.entity == pieces.open)
+        {
+            seen.glowing = Told(row.body.glowing.isRunning, row.body.glowing.isCancelled);
+            seen.build = Told(row.body.build.isRunning, row.body.build.isCancelled);
+        }
+        if (row.entity == pieces.chest) seen.note = Told(row.body.note.isRunning, row.body.note.isCancelled);
+    }
+    foreach (var row in lamps) if (row.lamp.flicker.isRunning) seen.lamps += 1;
+}

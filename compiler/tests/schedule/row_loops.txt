@@ -1,0 +1,496 @@
+row_loops: 51 systems each tick, 17 stages deep; 51 can run alongside others.
+A system starts once everything it runs after is done.
+
+stage 1  Free  (once)
+         reads Totals, Time
+         reads any entity's Body and Fighter, through World
+         reads any entity's Body, through queries
+         alongside Mass, Bits, Any, Lowest, Nearest, Found, Inside, Numbered, Loud, Half, Then, Tries, Names, Shrink, First, Until, Roll, RollFar, Log, LogFar, Hatch, Cull, Draft, Speak, Choose, ShoutFar, Grind
+stage 1  Mass  (once)
+         writes Totals
+         reads any entity's Body, through queries
+         alongside Free, Count, See, Bits, Any, Lowest, Nearest, Found, Gather, Average, Both, Inside, Halves, Numbered, Loud, Half, Then, Tries, Slots, Trim, Names, First, Until, Roll, RollFar, Log, LogFar, Hatch, Cull, Draft, Speak, Choose and 2 more
+stage 1  Bits  (once)
+         writes Marks
+         reads any entity's Body, through queries
+         alongside Free, Count, Mass, See, Any, Lowest, Nearest, Found, Gather, Average, Both, Inside, Halves, Numbered, Loud, Half, Tries, Slots, Trim, Shrink, First, Until, Roll, RollFar, Log, LogFar, Hatch, Cull, Draft, Speak, Choose, ShoutFar and 1 more
+stage 1  Any  (once)
+         writes Marks
+         reads any entity's Body, through queries
+         alongside Free, Count, Mass, See, Bits, Lowest, Nearest, Found, Gather, Average, Both, Inside, Halves, Numbered, Loud, Half, Then, Tries, Slots, Trim, Names, Shrink, First, Until, Roll, RollFar, Log, LogFar, Hatch, Cull, Draft, Speak and 3 more
+stage 1  Lowest  (once)
+         writes Marks
+         reads any entity's Body, through queries
+         alongside Free, Count, Mass, See, Bits, Any, Gather, Average, Both, Halves, Numbered, Tries, Slots, Trim, Shrink, First, Until, Roll, RollFar, Log, LogFar, Hatch, Cull, Draft, Speak, Choose, ShoutFar, Grind
+stage 1  Numbered  (once)
+         reads any entity's Body, through queries
+         alongside Free, Count, Mass, See, Bits, Any, Lowest, Nearest, Found, Gather, Average, Both, Inside, Halves, Loud, Half, Then, Tries, Slots, Trim, Names, Shrink, First, Until, Roll, RollFar, Log, LogFar, Hatch, Cull, Draft, Speak and 3 more
+stage 1  Tries  (once)
+         reads any entity's Body, through queries
+         alongside Free, Count, Mass, See, Bits, Any, Lowest, Nearest, Found, Gather, Average, Both, Inside, Halves, Numbered, Loud, Half, Then, Slots, Trim, Names, Shrink, First, Until, Roll, RollFar, Log, LogFar, Hatch, Cull, Draft, Speak and 3 more
+stage 1  First  (once)
+         reads any entity's Body, through queries
+         alongside Free, Count, Mass, See, Bits, Any, Lowest, Nearest, Found, Gather, Average, Both, Inside, Halves, Numbered, Loud, Half, Then, Tries, Slots, Trim, Names, Shrink, Until, Roll, RollFar, Log, LogFar, Hatch, Cull, Draft, Speak and 3 more
+stage 1  Until  (once)
+         reads any entity's Body, through queries
+         alongside Free, Count, Mass, See, Bits, Any, Lowest, Nearest, Found, Gather, Average, Both, Inside, Halves, Numbered, Loud, Half, Then, Tries, Slots, Trim, Names, Shrink, First, Roll, RollFar, Log, LogFar, Hatch, Cull, Draft, Speak and 3 more
+stage 1  Roll  (once)
+         reads any entity's Body, through queries
+         alongside Free, Count, Mass, See, Bits, Any, Lowest, Nearest, Found, Gather, Average, Both, Inside, Halves, Numbered, Loud, Half, Then, Tries, Slots, Trim, Names, Shrink, First, Until, RollFar, Log, LogFar, Hatch, Cull, Draft, Speak and 3 more
+stage 1  RollFar  (once)
+         reads any entity's Body, through queries
+         alongside Free, Count, Mass, See, Bits, Any, Lowest, Nearest, Found, Gather, Average, Both, Inside, Halves, Numbered, Loud, Half, Then, Tries, Slots, Trim, Names, Shrink, First, Until, Roll, Log, LogFar, Hatch, Cull, Draft, Speak and 3 more
+stage 1  Log  (once)
+         reads any entity's Body, through queries
+         alongside Free, Count, Mass, See, Bits, Any, Lowest, Nearest, Found, Gather, Average, Both, Inside, Halves, Numbered, Loud, Half, Then, Tries, Slots, Trim, Names, Shrink, First, Until, Roll, RollFar, LogFar, Hatch, Cull, Draft, Speak and 3 more
+stage 1  LogFar  (once)
+         reads any entity's Body, through queries
+         alongside Free, Count, Mass, See, Bits, Any, Lowest, Nearest, Found, Gather, Average, Both, Inside, Halves, Numbered, Loud, Half, Then, Tries, Slots, Trim, Names, Shrink, First, Until, Roll, RollFar, Log, Hatch, Cull, Draft, Speak and 3 more
+stage 1  Hatch  (once)
+         reads any entity's Body, through queries
+         alongside Free, Count, Mass, See, Bits, Any, Lowest, Nearest, Found, Gather, Average, Both, Inside, Halves, Numbered, Loud, Half, Then, Tries, Slots, Trim, Names, Shrink, First, Until, Roll, RollFar, Log, LogFar, Cull, Draft, Speak and 3 more
+stage 1  Cull  (once)
+         reads any entity's Body, through queries
+         alongside Free, Count, Mass, See, Bits, Any, Lowest, Nearest, Found, Gather, Average, Both, Inside, Halves, Numbered, Loud, Half, Then, Tries, Slots, Trim, Names, Shrink, First, Until, Roll, RollFar, Log, LogFar, Hatch, Draft, Speak and 3 more
+stage 1  Draft  (once)
+         reads any entity's Body, through queries
+         alongside Free, Count, Mass, See, Bits, Any, Lowest, Nearest, Found, Gather, Average, Both, Inside, Halves, Numbered, Loud, Half, Then, Tries, Slots, Trim, Names, Shrink, First, Until, Roll, RollFar, Log, LogFar, Hatch, Cull, Speak and 3 more
+stage 1  Speak  (once)
+         reads any entity's Label, through queries
+         alongside Free, Count, Mass, See, Bits, Any, Lowest, Nearest, Found, Gather, Average, Both, Inside, Halves, Numbered, Loud, Half, Then, Tries, Slots, Trim, Names, Shrink, First, Until, Roll, RollFar, Log, LogFar, Hatch, Cull, Draft and 18 more
+stage 1  Choose  (once)
+         reads any entity's Body, through queries
+         alongside Free, Count, Mass, See, Bits, Any, Lowest, Nearest, Found, Gather, Average, Both, Inside, Halves, Numbered, Loud, Half, Then, Tries, Slots, Trim, Names, Shrink, First, Until, Roll, RollFar, Log, LogFar, Hatch, Cull, Draft and 3 more
+stage 1  ShoutFar  (once)
+         reads any entity's Body, through queries
+         alongside Free, Count, Mass, See, Bits, Any, Lowest, Nearest, Found, Gather, Average, Both, Inside, Halves, Numbered, Loud, Half, Then, Tries, Slots, Trim, Names, Shrink, First, Until, Roll, RollFar, Log, LogFar, Hatch, Cull, Draft and 3 more
+stage 1  Grind  (once)
+         reads any entity's Body, through queries
+         alongside Free, Count, Mass, See, Bits, Any, Lowest, Nearest, Found, Gather, Average, Both, Inside, Halves, Numbered, Loud, Half, Then, Tries, Slots, Trim, Names, Shrink, First, Until, Roll, RollFar, Log, LogFar, Hatch, Cull, Draft and 3 more
+
+stage 2  Count  (once)
+         writes Totals
+         reads any entity's Body, through queries
+         after Free: it reads Totals.count, which this writes
+         alongside Mass, See, Bits, Any, Lowest, Nearest, Found, Inside, Numbered, Loud, Half, Then, Tries, Slots, Trim, Names, Shrink, First, Until, Roll, RollFar, Log, LogFar, Hatch, Cull, Draft, Speak, Choose, ShoutFar, Grind
+stage 2  See  (once)
+         writes Totals
+         reads any entity's Body, through queries
+         after Free: it reads Totals.seen, which this writes
+         alongside Count, Mass, Bits, Any, Lowest, Nearest, Found, Gather, Average, Both, Inside, Halves, Numbered, Loud, Half, Then, Tries, Names, Shrink, First, Until, Roll, RollFar, Log, LogFar, Hatch, Cull, Draft, Speak, Choose, ShoutFar, Grind
+stage 2  Nearest  (once)
+         writes Marks
+         reads any entity's Body, through queries
+         after Lowest: both write Marks.near
+         alongside Free, Count, Mass, See, Bits, Any, Gather, Average, Both, Halves, Numbered, Tries, Slots, Trim, Shrink, First, Until, Roll, RollFar, Log, LogFar, Hatch, Cull, Draft, Speak, Choose, ShoutFar, Grind
+stage 2  Shrink  (once)
+         writes Totals
+         reads any entity's Body, through queries
+         after Mass: both write Totals.mass
+         alongside Free, Count, See, Bits, Any, Lowest, Nearest, Found, Gather, Average, Both, Inside, Halves, Numbered, Loud, Half, Then, Tries, Slots, Trim, Names, First, Until, Roll, RollFar, Log, LogFar, Hatch, Cull, Draft, Speak, Choose and 2 more
+
+stage 3  Found  (once)
+         writes Marks
+         reads any entity's Body, through queries
+         after Nearest: both write Marks.who
+         alongside Free, Count, Mass, See, Bits, Any, Gather, Average, Both, Halves, Numbered, Loud, Tries, Slots, Trim, Shrink, First, Until, Roll, RollFar, Log, LogFar, Hatch, Cull, Draft, Speak, Choose, ShoutFar, Grind
+stage 3  Gather  (once)
+         writes Totals
+         reads any entity's Body, through queries
+         after Free: it reads Totals.count, which this writes (and through Count)
+         after Count: both write Totals.count
+         alongside Mass, See, Bits, Any, Lowest, Nearest, Found, Inside, Numbered, Loud, Half, Then, Tries, Slots, Trim, Names, Shrink, First, Until, Roll, RollFar, Log, LogFar, Hatch, Cull, Draft, Speak, Choose, ShoutFar, Grind
+stage 3  Loud  (once)
+         writes Marks
+         reads any entity's Body, through queries
+         after Lowest: both write Marks.near (and through Nearest)
+         after Nearest: both write Marks.near
+         alongside Free, Count, Mass, See, Bits, Any, Found, Gather, Average, Both, Inside, Halves, Numbered, Tries, Slots, Trim, Shrink, First, Until, Roll, RollFar, Log, LogFar, Hatch, Cull, Draft, Speak, Choose, ShoutFar, Grind
+stage 3  Slots  (once)
+         writes Totals
+         reads any entity's Body, through queries
+         after Free: it reads Totals.seen, which this writes (and through See)
+         after See: both change the text, lists or grids of Totals; both write Totals.seen
+         alongside Count, Mass, Bits, Any, Lowest, Nearest, Found, Gather, Average, Both, Inside, Halves, Numbered, Loud, Half, Then, Tries, Names, Shrink, First, Until, Roll, RollFar, Log, LogFar, Hatch, Cull, Draft, Speak, Choose, ShoutFar, Grind
+
+stage 4  Average  (once)
+         writes Totals
+         reads any entity's Body, through queries
+         after Free: it reads Totals.count, which this writes (and through Count)
+         after Count: both write Totals.count (and through Gather)
+         after Gather: both write Totals.count
+         alongside Mass, See, Bits, Any, Lowest, Nearest, Found, Inside, Numbered, Loud, Half, Then, Tries, Slots, Trim, Names, Shrink, First, Until, Roll, RollFar, Log, LogFar, Hatch, Cull, Draft, Speak, Choose, ShoutFar, Grind
+stage 4  Inside  (once)
+         writes Marks
+         reads any entity's Body, through queries
+         after Found: both write Marks.last
+         alongside Free, Count, Mass, See, Bits, Any, Gather, Average, Both, Halves, Numbered, Loud, Half, Then, Tries, Slots, Trim, Names, Shrink, First, Until, Roll, RollFar, Log, LogFar, Hatch, Cull, Draft, Speak, Choose, ShoutFar, Grind
+stage 4  Half  (once)
+         writes Marks
+         reads any entity's Body, through queries
+         after Lowest: both write Marks.near (and through Nearest)
+         after Nearest: both write Marks.near (and 1 more of its fields) (and through Found)
+         after Found: both write Marks.who
+         after Loud: both write Marks.near
+         alongside Free, Count, Mass, See, Bits, Any, Gather, Average, Both, Inside, Halves, Numbered, Tries, Slots, Trim, Shrink, First, Until, Roll, RollFar, Log, LogFar, Hatch, Cull, Draft, Speak, Choose, ShoutFar, Grind
+stage 4  Trim  (once)
+         writes Totals
+         reads any entity's Body, through queries
+         after Free: it reads Totals.seen, which this writes (and through See)
+         after See: both change the text, lists or grids of Totals; both write Totals.seen (and through Slots)
+         after Slots: both change the text, lists or grids of Totals; both write Totals.seen
+         alongside Count, Mass, Bits, Any, Lowest, Nearest, Found, Gather, Average, Both, Inside, Halves, Numbered, Loud, Half, Then, Tries, Names, Shrink, First, Until, Roll, RollFar, Log, LogFar, Hatch, Cull, Draft, Speak, Choose, ShoutFar, Grind
+
+stage 5  Both  (once)
+         writes Totals
+         reads any entity's Body, through queries
+         after Free: it reads Totals.count, which this writes (and through Count)
+         after Count: both write Totals.count (and through Gather)
+         after Gather: both write Totals.count (and through Average)
+         after Average: both write Totals.count
+         alongside Mass, See, Bits, Any, Lowest, Nearest, Found, Inside, Numbered, Loud, Half, Then, Tries, Slots, Trim, Names, Shrink, First, Until, Roll, RollFar, Log, LogFar, Hatch, Cull, Draft, Speak, Choose, ShoutFar, Grind
+stage 5  Then  (once)
+         writes Marks
+         reads any entity's Body, through queries
+         after Bits: both write Marks.any
+         after Lowest: both write Marks.near (and through Nearest)
+         after Nearest: both write Marks.near (and through Loud)
+         after Loud: both write Marks.near (and through Half)
+         after Half: both write Marks.near
+         alongside Free, Count, Mass, See, Any, Gather, Average, Both, Inside, Halves, Numbered, Tries, Slots, Trim, Shrink, First, Until, Roll, RollFar, Log, LogFar, Hatch, Cull, Draft, Speak, Choose, ShoutFar, Grind
+
+stage 6  Halves  (once)
+         writes Totals
+         reads any entity's Body, through queries
+         after Free: it reads Totals.count, which this writes (and through Count)
+         after Count: both write Totals.count (and through Gather)
+         after Gather: both write Totals.count (and through Average)
+         after Average: both write Totals.count (and through Both)
+         after Both: both write Totals.count
+         alongside Mass, See, Bits, Any, Lowest, Nearest, Found, Inside, Numbered, Loud, Half, Then, Tries, Slots, Trim, Names, Shrink, First, Until, Roll, RollFar, Log, LogFar, Hatch, Cull, Draft, Speak, Choose, ShoutFar, Grind
+stage 6  Names  (once)
+         writes Marks
+         reads any entity's Body and Label, through queries
+         after Bits: both write Marks.any (and through Then)
+         after Then: both write Marks.any
+         alongside Free, Count, Mass, See, Any, Gather, Average, Both, Inside, Halves, Numbered, Tries, Slots, Trim, Shrink, First, Until, Roll, RollFar, Log, LogFar, Hatch, Cull, Draft, Speak, Choose, ShoutFar, Grind
+
+stage 7  Stamp  (once)
+         reads any entity's Body, through queries
+         writes any entity's Body, through World
+         after Free: it reads Body, which this writes (and through Count)
+         after Count: it reads Body.id, which this writes (and through Gather)
+         after Mass: it reads Body.y, which this writes (and through Shrink)
+         after See: it reads Body.id, which this writes (and through Slots)
+         after Bits: it reads Body.id, which this writes (and through Then)
+         after Any: it reads Body.id (and 2 more of its fields), which this writes
+         after Lowest: it reads Body.id (and 2 more of its fields), which this writes (and through Nearest)
+         after Nearest: it reads Body.id (and 2 more of its fields), which this writes (and through Found)
+         after Found: it reads Body.id (and 1 more of its fields), which this writes (and through Inside)
+         after Gather: it reads Body.id, which this writes (and through Average)
+         after Average: it reads Body.id, which this writes (and through Both)
+         after Both: it reads Body.id, which this writes (and through Halves)
+         after Inside: it reads Body.id (and 1 more of its fields), which this writes
+         after Halves: it reads Body.id, which this writes
+         after Numbered: it reads Body.id, which this writes
+         after Loud: it reads Body.id (and 1 more of its fields), which this writes (and through Half)
+         after Half: it reads Body.x, which this writes (and through Then)
+         after Then: it reads Body.x (and 1 more of its fields), which this writes (and through Names)
+         after Tries: it reads Body.id, which this writes
+         after Slots: it reads Body.id, which this writes (and through Trim)
+         after Trim: it reads Body.id, which this writes
+         after Names: it reads Body.id, which this writes
+         after Shrink: it reads Body.y, which this writes
+         after First: it reads Body.id, which this writes
+         after Until: it reads Body.id, which this writes
+         after Roll: it reads Body.id, which this writes
+         after RollFar: it reads Body.id, which this writes
+         after Log: it reads Body.id, which this writes
+         after LogFar: it reads Body.id, which this writes
+         after Hatch: it reads Body.id, which this writes
+         after Cull: it reads Body.id, which this writes
+         after Draft: it reads Body.id, which this writes
+         after Choose: it reads Body.id, which this writes
+         after ShoutFar: it reads Body.id, which this writes
+         after Grind: it reads Body.id (and 1 more of its fields), which this writes
+         alongside Speak
+
+stage 8  Push  (once)
+         reads any entity's Body, through queries
+         writes any entity's Body, through World
+         after Free: it reads Body, which this writes (and through Count)
+         after Count: it reads Body.id, which this writes (and through Gather)
+         after Mass: it reads Body.y, which this writes (and through Shrink)
+         after See: it reads Body.id, which this writes (and through Slots)
+         after Bits: it reads Body.id, which this writes (and through Then)
+         after Any: it reads Body.id (and 2 more of its fields), which this writes (and through Stamp)
+         after Lowest: it reads Body.id (and 2 more of its fields), which this writes (and through Nearest)
+         after Nearest: it reads Body.id (and 2 more of its fields), which this writes (and through Found)
+         after Found: it reads Body.id (and 1 more of its fields), which this writes (and through Inside)
+         after Gather: it reads Body.id, which this writes (and through Average)
+         after Average: it reads Body.id, which this writes (and through Both)
+         after Both: it reads Body.id, which this writes (and through Halves)
+         after Inside: it reads Body.id (and 1 more of its fields), which this writes (and through Stamp)
+         after Halves: it reads Body.id, which this writes (and through Stamp)
+         after Numbered: it reads Body.id, which this writes (and through Stamp)
+         after Loud: it reads Body.id (and 1 more of its fields), which this writes (and through Half)
+         after Half: it reads Body.x, which this writes (and through Then)
+         after Then: it reads Body.x (and 1 more of its fields), which this writes (and through Names)
+         after Tries: it reads Body.id, which this writes (and through Stamp)
+         after Slots: it reads Body.id, which this writes (and through Trim)
+         after Trim: it reads Body.id, which this writes (and through Stamp)
+         after Names: it reads Body.id, which this writes (and through Stamp)
+         after Shrink: it reads Body.y, which this writes (and through Stamp)
+         after First: it reads Body.id, which this writes (and through Stamp)
+         after Until: it reads Body.id, which this writes (and through Stamp)
+         after Roll: it reads Body.id, which this writes (and through Stamp)
+         after RollFar: it reads Body.id, which this writes (and through Stamp)
+         after Log: it reads Body.id, which this writes (and through Stamp)
+         after LogFar: it reads Body.id, which this writes (and through Stamp)
+         after Hatch: it reads Body.id, which this writes (and through Stamp)
+         after Cull: it reads Body.id, which this writes (and through Stamp)
+         after Draft: it reads Body.id, which this writes (and through Stamp)
+         after Stamp: both write Body
+         after 3 more, through those
+         alongside Speak
+
+stage 9  Pairs  (once)
+         reads any entity's Body, through queries
+         after Stamp: it writes Body.id (and 1 more of its fields), which this reads (and through Push)
+         after Push: it writes Body.id (and 1 more of its fields), which this reads
+         alongside Speak, Listed, Close, Each, InArm, InChoice, InText, InValue, InIndex, InEither, InLoops, InFor, InSwitch
+stage 9  Listed  (once)
+         reads Totals
+         reads any entity's Body, through queries
+         after See: it writes Totals.seen, which this reads (and through Slots)
+         after Slots: it writes Totals.seen, which this reads (and through Trim)
+         after Trim: it writes Totals.seen, which this reads (and through Stamp)
+         after Stamp: it writes Body.id, which this reads (and through Push)
+         after Push: it writes Body.id, which this reads
+         alongside Speak, Pairs, Close, Each, InArm, InChoice, InText, InValue, InIndex, InEither, InLoops, InFor, InSwitch
+stage 9  Close  (once)
+         reads any entity's Body, through queries
+         after Stamp: it writes Body.id (and 1 more of its fields), which this reads (and through Push)
+         after Push: it writes Body.id (and 1 more of its fields), which this reads
+         alongside Speak, Pairs, Listed, Each, InArm, InChoice, InText, InValue, InIndex, InEither, InLoops, InFor, InSwitch
+stage 9  Each  (per entity)
+         reads Body
+         reads any entity's Body, through queries
+         after Stamp: it writes Body.id, which this reads (and through Push)
+         after Push: it writes Body.id, which this reads
+         alongside Speak, Pairs, Listed, Close, InArm, InChoice, InText, InValue, InIndex, InEither, InLoops, InFor, InSwitch
+stage 9  InArm  (once)
+         writes Marks
+         reads any entity's Body, through queries
+         after Bits: both write Marks.any (and through Then)
+         after Then: both write Marks.any (and through Names)
+         after Names: both write Marks.any (and through Stamp)
+         after Stamp: it writes Body.id, which this reads (and through Push)
+         after Push: it writes Body.id, which this reads
+         alongside Speak, Pairs, Listed, Close, Each
+
+stage 10 InChoice  (once)
+         writes Marks
+         reads any entity's Body, through queries
+         after Bits: both write Marks.any (and through Then)
+         after Then: both write Marks.any (and through Names)
+         after Names: both write Marks.any (and through Stamp)
+         after Stamp: it writes Body.id, which this reads (and through Push)
+         after Push: it writes Body.id, which this reads (and through InArm)
+         after InArm: both write Marks.any
+         alongside Speak, Pairs, Listed, Close, Each
+
+stage 11 InText  (once)
+         writes Marks
+         reads any entity's Body, through queries
+         after Bits: both write Marks.any (and through Then)
+         after Then: both write Marks.any (and through Names)
+         after Names: both write Marks.any (and through Stamp)
+         after Stamp: it writes Body.id, which this reads (and through Push)
+         after Push: it writes Body.id, which this reads (and through InArm)
+         after InArm: both write Marks.any (and through InChoice)
+         after InChoice: both write Marks.any
+         alongside Speak, Pairs, Listed, Close, Each
+
+stage 12 InValue  (once)
+         writes Marks
+         reads any entity's Body, through queries
+         after Bits: both write Marks.any (and through Then)
+         after Then: both write Marks.any (and through Names)
+         after Names: both write Marks.any (and through Stamp)
+         after Stamp: it writes Body.id (and 1 more of its fields), which this reads (and through Push)
+         after Push: it writes Body.id (and 1 more of its fields), which this reads (and through InArm)
+         after InArm: both write Marks.any (and through InChoice)
+         after InChoice: both write Marks.any (and through InText)
+         after InText: both write Marks.any
+         alongside Speak, Pairs, Listed, Close, Each
+
+stage 13 InIndex  (once)
+         writes Marks
+         reads any entity's Body, through queries
+         after Bits: both write Marks.any (and through Then)
+         after Then: both write Marks.any (and through Names)
+         after Names: both write Marks.any (and through Stamp)
+         after Stamp: it writes Body.id, which this reads (and through Push)
+         after Push: it writes Body.id, which this reads (and through InArm)
+         after InArm: both write Marks.any (and through InChoice)
+         after InChoice: both write Marks.any (and through InText)
+         after InText: both write Marks.any (and through InValue)
+         after InValue: both write Marks.any
+         alongside Speak, Pairs, Listed, Close, Each
+
+stage 14 InEither  (once)
+         writes Marks
+         reads any entity's Body, through queries
+         after Bits: both write Marks.any (and through Then)
+         after Then: both write Marks.any (and through Names)
+         after Names: both write Marks.any (and through Stamp)
+         after Stamp: it writes Body.id, which this reads (and through Push)
+         after Push: it writes Body.id, which this reads (and through InArm)
+         after InArm: both write Marks.any (and through InChoice)
+         after InChoice: both write Marks.any (and through InText)
+         after InText: both write Marks.any (and through InValue)
+         after InValue: both write Marks.any (and through InIndex)
+         after InIndex: both write Marks.any
+         alongside Speak, Pairs, Listed, Close, Each
+
+stage 15 InLoops  (once)
+         writes Marks
+         reads any entity's Body, through queries
+         after Bits: both write Marks.any (and through Then)
+         after Then: both write Marks.any (and through Names)
+         after Names: both write Marks.any (and through Stamp)
+         after Stamp: it writes Body.id, which this reads (and through Push)
+         after Push: it writes Body.id, which this reads (and through InArm)
+         after InArm: both write Marks.any (and through InChoice)
+         after InChoice: both write Marks.any (and through InText)
+         after InText: both write Marks.any (and through InValue)
+         after InValue: both write Marks.any (and through InIndex)
+         after InIndex: both write Marks.any (and through InEither)
+         after InEither: both write Marks.any
+         alongside Speak, Pairs, Listed, Close, Each
+
+stage 16 InFor  (once)
+         writes Marks
+         reads any entity's Body, through queries
+         after Bits: both write Marks.any (and through Then)
+         after Then: both write Marks.any (and through Names)
+         after Names: both write Marks.any (and through Stamp)
+         after Stamp: it writes Body.id, which this reads (and through Push)
+         after Push: it writes Body.id, which this reads (and through InArm)
+         after InArm: both write Marks.any (and through InChoice)
+         after InChoice: both write Marks.any (and through InText)
+         after InText: both write Marks.any (and through InValue)
+         after InValue: both write Marks.any (and through InIndex)
+         after InIndex: both write Marks.any (and through InEither)
+         after InEither: both write Marks.any (and through InLoops)
+         after InLoops: both write Marks.any
+         alongside Speak, Pairs, Listed, Close, Each
+
+stage 17 InSwitch  (once)
+         writes Marks
+         reads any entity's Body, through queries
+         after Bits: both write Marks.any (and through Then)
+         after Then: both write Marks.any (and through Names)
+         after Names: both write Marks.any (and through Stamp)
+         after Stamp: it writes Body.id, which this reads (and through Push)
+         after Push: it writes Body.id, which this reads (and through InArm)
+         after InArm: both write Marks.any (and through InChoice)
+         after InChoice: both write Marks.any (and through InText)
+         after InText: both write Marks.any (and through InValue)
+         after InValue: both write Marks.any (and through InIndex)
+         after InIndex: both write Marks.any (and through InEither)
+         after InEither: both write Marks.any (and through InLoops)
+         after InLoops: both write Marks.any (and through InFor)
+         after InFor: both write Marks.any
+         alongside Speak, Pairs, Listed, Close, Each
+
+Event handlers, at the end of the tick, as their events are sent:
+         EarlySpawned: Setup
+         Heard: Hear
+         Said: Listen
+         Poke: Poked
+         Pick: Pick
+
+Loops that skip rows, and whether an index finds the rest:
+         Free, line 83: not indexed: its check doesn't compare a row's number or distance with a value the loop doesn't change
+         Count, line 108: not indexed: its check doesn't compare a row's number or distance with a value the loop doesn't change
+         See, line 124: not indexed: its check doesn't compare a row's number or distance with a value the loop doesn't change
+         Nearest, line 177: not indexed: its check doesn't compare a row's number or distance with a value the loop doesn't change
+         Gather, line 206: not indexed: its check doesn't compare a row's number or distance with a value the loop doesn't change
+         Loud, line 270: not indexed: its bound reads 'nearest', which the loop changes
+         Half, line 286: not indexed: its bound reads 'nearest', which the loop changes
+         Trim, line 341: not indexed: its check doesn't compare a row's number or distance with a value the loop doesn't change
+         Names, line 351: not indexed: its check doesn't compare a row's number or distance with a value the loop doesn't change
+         Shrink, line 362: not indexed: its bound reads 'least', which the loop changes
+         Log, line 402: not indexed: its check doesn't compare a row's number or distance with a value the loop doesn't change
+         LogFar, line 410: not indexed: its check doesn't compare a row's number or distance with a value the loop doesn't change
+         Hatch, line 419: not indexed: its check doesn't compare a row's number or distance with a value the loop doesn't change
+         Cull, line 427: not indexed: its check doesn't compare a row's number or distance with a value the loop doesn't change
+         Draft, line 435: not indexed: its check doesn't compare a row's number or distance with a value the loop doesn't change
+         Choose, line 449: not indexed: its check doesn't compare a row's number or distance with a value the loop doesn't change
+         Grind, line 463: not indexed: its check doesn't compare a row's number or distance with a value the loop doesn't change
+         Pairs, line 485: not indexed: its check doesn't compare a row's number or distance with a value the loop doesn't change
+         Pairs, line 492: not indexed: its check doesn't compare a row's number or distance with a value the loop doesn't change
+         Close, line 514: indexed by b.body.x
+         Each, line 524: not indexed: its check doesn't compare a row's number or distance with a value the loop doesn't change
+         Poked, line 532: not indexed: its check doesn't compare a row's number or distance with a value the loop doesn't change
+
+Plain loops over a query's rows, in systems that run once a tick: at once on the threads, or in order and why:
+         Free, line 83: at once from 68 steps in a tick that's on the threads, 1359 in one that isn't (a step costs about 1472)
+         Count, line 108: at once from 8334 steps in a tick that's on the threads, 166667 in one that isn't (a step costs about 12)
+         Mass, line 118: in order: totals 'totals.mass', a float, and the order of additions changes a float total (Add each value to a list here, and total it after) (line 118)
+         See, line 124: at once from 2174 steps in a tick that's on the threads, 43479 in one that isn't (a step costs about 46)
+         Bits, line 133: at once from 2703 steps in a tick that's on the threads, 54055 in one that isn't (a step costs about 37)
+         Any, line 149: at once from 3572 steps in a tick that's on the threads, 71429 in one that isn't (a step costs about 28)
+         Lowest, line 163: at once from 855 steps in a tick that's on the threads, 17095 in one that isn't (a step costs about 117)
+         Nearest, line 177: at once from 2858 steps in a tick that's on the threads, 57143 in one that isn't (a step costs about 35)
+         Found, line 194: at once from 4348 steps in a tick that's on the threads, 86957 in one that isn't (a step costs about 23)
+         Gather, line 206: at once from 2223 steps in a tick that's on the threads, 44445 in one that isn't (a step costs about 45)
+         Average, line 217: in order: reads 'count', which earlier rows may have changed (line 220)
+         Both, line 229: in order: changes 'count' in more than one way (line 232)
+         Inside, line 240: in order: changes both 'marks.last.id' and 'marks.last', and one is inside the other (line 243)
+         Halves, line 251: in order: changes 'count' with '/=' (use '+=', '-=', '*=', '|=', '&=' or '^=') (line 251)
+         Numbered, line 259: in order: uses the value of 'count' while changing it (change it in its own statement) (line 261)
+         Loud, line 270: in order: reads 'nearest', which earlier rows may have set (write a best row as 'if (key < nearest) { nearest = key; ... }') (line 272)
+         Half, line 286: in order: reads 'nearest', which earlier rows may have set (write a best row as 'if (key < nearest) { nearest = key; ... }') (line 288)
+         Then, line 310: in order: reads 'nearest', which earlier rows may have set (write a best row as 'if (key < nearest) { nearest = key; ... }') (line 313)
+         Tries, line 324: in order: reads 'any', which earlier rows may have changed (line 327)
+         Slots, line 335: in order: changes 'totals', which isn't a whole-number total ('+='), a least or greatest ('m = Math.Min(m, v)'), a best row ('if (d < least) { least = d; ... }'), a last plain value or a list's Add (line 335)
+         Trim, line 341: in order: changes the list 'totals.seen' with 'Clear' (only Add can run on several threads) (line 343)
+         Names, line 351: in order: adds to 'names', a List<string>, and only lists of plain values can run on several threads (line 353)
+         Shrink, line 362: in order: changes 'least' through 'Halve' (line 364)
+         First, line 372: at once from 100 microseconds in (about 85107 steps), sooner once it has run long two ticks in a row: the steps before run in order, as its 'break' may end it (a step costs about 47)
+         Until, line 381: in order: returns from the system (set a variable, 'break', and return after the loop) (line 383)
+         Roll, line 391: in order: rolls with Random (line 391)
+         RollFar, line 396: in order: calls 'Dice', which rolls with Random (line 396)
+         Log, line 402: in order: calls 'Debug.Log', which must run in order (line 404)
+         LogFar, line 410: in order: calls 'TellTwice', which logs (line 412)
+         Hatch, line 419: at once from 2128 steps in a tick that's on the threads, 42554 in one that isn't (a step costs about 47)
+         Cull, line 427: at once from 2326 steps in a tick that's on the threads, 46512 in one that isn't (a step costs about 43)
+         Draft, line 435: at once from 2273 steps in a tick that's on the threads, 45455 in one that isn't (a step costs about 44)
+         Speak, line 444: in order: sends 'Said', which holds text or lists (line 444)
+         Choose, line 449: at once from 2223 steps in a tick that's on the threads, 44445 in one that isn't (a step costs about 45)
+         ShoutFar, line 458: at once from 1409 steps in a tick that's on the threads, 28170 in one that isn't (a step costs about 71)
+         Grind, line 463: in order: calls 'Rough', which calls C (line 465)
+         Stamp, line 471: in order: calls 'Mark', which sets components through its World (line 471)
+         Push, line 476: in order: changes an entity through the World ('Set') (line 476)
+         Pairs, line 483: in order: loops over a query inside (line 485)
+         Pairs, line 485: in order: reads 'f', the row of an outer loop (line 487)
+         Pairs, line 492: at once from 2041 steps in a tick that's on the threads, 40817 in one that isn't (a step costs about 49)
+         Listed, line 505: in order: reads 'wanted', which lives on the thread that made it, as text, lists, maps, sets and grids in variables do (line 505)
+         Close, line 514: in order: is served by an index, which goes through only the rows its guard can pass (line 514)
+         InArm, line 546: in order: reads 'count', which earlier rows may have changed (line 546)
+         InChoice, line 554: in order: reads 'count', which earlier rows may have changed (line 554)
+         InText, line 562: in order: reads 'count', which earlier rows may have changed (line 564)
+         InValue, line 575: in order: reads 'count', which earlier rows may have changed (line 577)
+         InValue, line 580: in order: reads 'seen', which earlier rows may have changed (line 582)
+         InIndex, line 592: in order: reads 'count', which earlier rows may have changed (line 595)
+         InEither, line 603: in order: reads 'marks.any', which earlier rows may have changed (line 603)
+         InLoops, line 612: in order: reads 'count', which earlier rows may have changed (line 614)
+         InLoops, line 620: in order: reads 'turns', which earlier rows may have changed (line 623)
+         InLoops, line 626: in order: reads 'all', which earlier rows may have changed (line 628)
+         InFor, line 639: in order: reads 'count', which earlier rows may have changed (line 641)
+         InFor, line 647: in order: reads 'strides', which earlier rows may have changed (line 649)
+         InSwitch, line 663: in order: reads 'count', which earlier rows may have changed (line 665)
+         InSwitch, line 671: in order: reads 'seen', which earlier rows may have changed (line 675)

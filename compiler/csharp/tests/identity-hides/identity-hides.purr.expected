@@ -1,0 +1,43 @@
+component BigRacket { }
+
+scene Main { }
+
+event(EarlySpawned) Game_Setup(with Main)
+{
+    var stick = Spawn(Stick);
+    Spawn(Racket { partner = stick });
+}
+
+component Racket
+{
+    bool raised;
+    Entity<Stick> partner;
+}
+
+[Tick]
+system Racket_Swing(mut Racket racket, without UnityEngine.Inactive)
+{
+    racket.raised = !racket.raised;
+    Send(PurrShown_Game_bool { self = this, line = 894756930, a0 = racket.raised });
+    if (racket.raised) racket.partner.Remove(UnityEngine.InactiveSelf, UnityEngine.Inactive, UnityEngine.Unawoken); else racket.partner.Add(UnityEngine.InactiveSelf, UnityEngine.Inactive);
+}
+
+component Stick { }
+
+[Shown]
+event PurrShown_Game_bool
+{
+    Entity self;
+    int line;
+    bool a0;
+}
+
+// Unity's objects that are off: an entity has InactiveSelf while `activeSelf` is false, and Inactive while
+// `activeInHierarchy` is (what Unity runs no method of); Unawoken while it was never on (Unity sent it no
+// Awake). A turn sends it Enabling or Disabling where Unity's messages hear them
+namespace UnityEngine
+{
+    [Sparse] component InactiveSelf { }
+    component Inactive { }
+    [Sparse] component Unawoken { }
+}

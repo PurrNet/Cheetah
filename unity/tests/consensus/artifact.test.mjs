@@ -1,0 +1,31 @@
+import assert from "node:assert/strict";
+import { existsSync, mkdtempSync, readFileSync, rmSync, unlinkSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { test } from "node:test";
+import { checkedExecutable, retain } from "./artifact.mjs";
+
+test("rebuilds cannot replace a selected worker and damaged copies fail closed", t => {
+    const work = mkdtempSync(join(tmpdir(), "purr-worker-"));
+    t.after(() => rmSync(work, { recursive: true, force: true }));
+    const source = join(work, "worker");
+    writeFileSync(source, "original");
+    const first = retain(work, source);
+    writeFileSync(source, "revision");
+    const second = retain(work, source);
+    unlinkSync(source);
+    assert.equal(readFileSync(checkedExecutable(first), "utf8"), "original");
+    assert.equal(readFileSync(checkedExecutable(second), "utf8"), "revision");
+    assert.notEqual(first.sha256, second.sha256);
+    assert.throws(() => checkedExecutable({ ...first, file: second.file }), /differs/);
+    unlinkSync(first.file);
+    assert.throws(() => checkedExecutable(first), { code: "ENOENT" });
+    writeFileSync(first.file, "tampered");
+    assert.throws(() => checkedExecutable(first), /differs/);
+    writeFileSync(first.file, "short");
+    assert.throws(() => checkedExecutable(first), /differs/);
+    first.dispose();
+    assert.ok(!existsSync(first.file));
+    assert.equal(readFileSync(checkedExecutable(second), "utf8"), "revision");
+    second.dispose();
+});

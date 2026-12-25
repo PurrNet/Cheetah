@@ -1,0 +1,4 @@
+// expect: [Together] can only go on an Entity field of a match component
+settings { shards = true; reach = 8; }
+scene Main { }
+singleton Herd { [Together] Entity leader; }

@@ -1,0 +1,12 @@
+// expect: a Prefab<Enemy> has no order, so it can't be compared with '<'
+// expect: use '==' or '!='
+// The number under a prefab's value is its place in the build, which says nothing of the prefab
+component Enemy { int rank; }
+scene Main { }
+prefab Wolf { Enemy; }
+prefab Bear { Enemy; }
+component Den { Prefab<Enemy> what; bool less; }
+system Sort(mut Den den)
+{
+    den.less = den.what < Bear;
+}

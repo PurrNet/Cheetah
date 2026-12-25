@@ -1,0 +1,235 @@
+using Box3D;
+
+// Cars on wheels (wheels_test.c): one a match, made in its first tick as `kind` says, which the test sets before it.
+// Each is a body of 1500 kg with four wheels, on ground of its own, and is driven at steps of its own, so a match
+// played again from a snapshot does the same. The first of them are the cars Unity 6000.0.85f2 was measured with, whose
+// numbers the test has.
+scene Main { }
+
+enum Kind
+{
+    Settle, Drive, Steer, Braked15, Free15, Braked40, Across20, Pushed, Three, Six, LowAndBack, PastTheWheels, Two, Bottoms, Limited,
+    Plank, Lift, Sideways, Stops, Fast, Leaned, Mixed, Own, Masked, Asked, Many, Follows
+}
+
+singleton Garage
+{
+    Kind kind = Kind.Stops; // The test's to say, but where the game is joined: one that rolls
+    int step; // The physics steps the car has had
+    bool built;
+    Entity ground;
+    Entity car;
+    Entity under; // What it stands on, where that's not the ground
+    List<Entity> wheels; // Every car's, a car after another
+    int cars = 1;
+    bool raze; // The test's: the ground, or what the car stands on, goes before the next step
+    Entity off; // ...a wheel whose entity is turned off in the next tick, and one turned on again
+    Entity back;
+    // The first wheel after the last step, by what code asks of one
+    bool stands;
+    WheelGround on;
+    float3 at;
+    quaternion turned;
+}
+
+component Place { int index; }
+
+// Which way the ground is turned, about its x and its z, in degrees
+quaternion Slope(Kind kind)
+{
+    if (kind == Kind.Braked15 || kind == Kind.Free15 || kind == Kind.Leaned) return quaternion.AxisAngle(float3(1, 0, 0), Math.Radians(15));
+    if (kind == Kind.Braked40) return quaternion.AxisAngle(float3(1, 0, 0), Math.Radians(40));
+    if (kind == Kind.Across20) return quaternion.AxisAngle(float3(0, 0, 1), Math.Radians(20));
+    return quaternion.identity;
+}
+
+Entity MakeCar(Kind kind, float3 at, quaternion turned, mut List<Entity> wheels)
+{
+    mut float mass = 1500;
+    mut float3 size = float3(1.6, 0.4, 3.6);
+    mut List<float3> places = [float3(-0.8, -0.1, 1.3), float3(0.8, -0.1, 1.3), float3(-0.8, -0.1, -1.3), float3(0.8, -0.1, -1.3)];
+    mut Wheel wheel = Wheel { radius = 0.4 };
+    mut Body body = Body { position = at, rotation = turned };
+    if (kind == Kind.Three)
+    {
+        mass = 900;
+        places = [float3(0, -0.1, 1.5), float3(-0.8, -0.1, -1.2), float3(0.8, -0.1, -1.2)];
+    }
+    if (kind == Kind.Six)
+    {
+        mass = 3000;
+        places = [float3(-0.8, -0.1, 1.7), float3(0.8, -0.1, 1.7), float3(-0.8, -0.1, -0.7), float3(0.8, -0.1, -0.7),
+                  float3(-0.8, -0.1, -1.6), float3(0.8, -0.1, -1.6)];
+    }
+    if (kind == Kind.Two)
+    {
+        mass = 300;
+        places = [float3(0, -0.1, 0.8), float3(0, -0.1, -0.6)];
+    }
+    if (kind == Kind.LowAndBack || kind == Kind.PastTheWheels)
+    {
+        body.automaticCenterOfMass = false;
+        body.centerOfMass = float3(0, -0.4, kind == Kind.LowAndBack ? -0.5 : -1.8);
+    }
+    if (kind == Kind.Bottoms)
+    {
+        size = float3(1.6, 0.05, 3.6);
+        wheel.spring = 8000;
+        wheel.damper = 500;
+    }
+    if (kind == Kind.Pushed) wheel.forceAppPointDistance = 0.7;
+    if (kind == Kind.Limited) wheel.expansionLimited = true;
+    if (kind == Kind.Stops) body.velocity = float3(0, 0, 10);
+    if (kind == Kind.Masked) wheel.mask = ~4L;
+    body.mass = mass;
+    if (kind == Kind.Own)
+    {
+        // One wheel, on the body's own entity, which a lock keeps upright
+        wheel.center = float3(0, -0.1, 0);
+        Entity one = Spawn(body, Box { size = size }, BodySettings { lockRotationX = true, lockRotationY = true, lockRotationZ = true }, wheel, Place);
+        wheels.Add(one);
+        return one;
+    }
+    Entity car = Spawn(body, Box { size = size }, BodySettings { lockRotationX = kind == Kind.Two, lockRotationY = kind == Kind.Two, lockRotationZ = kind == Kind.Two });
+    for (int i = 0; i < places.count; i++)
+    {
+        wheel.center = places[i];
+        Entity one = Spawn(Part { of = car }, wheel, Place { index = i });
+        if (kind == Kind.Follows) one.Add(FiltersAsBody);
+        wheels.Add(one);
+    }
+    if (kind == Kind.Follows) car.Add(CollisionFilter { category = 2 });
+    return car;
+}
+
+[Before(PhysicsStages.Step)]
+system Build(mut Garage garage, mut Physics physics)
+{
+    if (garage.built) { garage.step += 1; return; }
+    garage.built = true;
+    physics.gravity = float3(0, -9.81, 0);
+    Kind kind = garage.kind;
+    quaternion slope = Slope(kind);
+    float low = kind == Kind.Lift ? -5.5 : -0.5;
+    garage.ground = Spawn(Body { type = BodyType.Static, position = Math.Rotate(slope, float3(0, low, 0)), rotation = slope }, Box { size = float3(2000, 1, 2000) }, CollisionFilter { category = 4 });
+    if (kind == Kind.Plank)
+        garage.under = Spawn(Body { position = float3(0, 0.25, 0), mass = 500 }, Box { size = float3(4, 0.5, 6) });
+    if (kind == Kind.Lift)
+        garage.under = Spawn(Body { type = BodyType.Kinematic, position = float3(0, -0.5, 0) }, Box { size = float3(8, 1, 12) }, Target);
+    mut float high = 0.65;
+    if (kind == Kind.Bottoms) high = 6;
+    if (kind == Kind.Plank) high = 1.15;
+    if (kind != Kind.Many)
+    {
+        garage.car = MakeCar(kind, Math.Rotate(slope, float3(0, high, 0)), slope, garage.wheels);
+        return;
+    }
+    for (int i = 0; i < garage.cars; i++)
+    {
+        float3 at = float3((i % 32) * 6 - 93, high, (i / 32) * 8 - 124);
+        Entity car = MakeCar(kind, at, slope, garage.wheels);
+        if (i == 0) garage.car = car;
+    }
+}
+
+// The car's own changes, at the steps the ones measured had them
+[Before(PhysicsStages.Step)]
+system Refilter(Garage garage, mut CollisionFilter filter, with BodySettings)
+{
+    if (garage.kind == Kind.Follows && garage.step == 101) filter = CollisionFilter { category = 8, mask = ~4L };
+}
+
+[Before(PhysicsStages.Step)]
+system Move(Garage garage, mut Body body, mut BodySettings settings)
+{
+    int step = garage.step - 1;
+    if (garage.kind == Kind.Sideways && step == 50) body.velocity = float3(5, 0, 0);
+    if (garage.kind == Kind.Fast && step == 50) body.velocity = float3(0, 0, 20);
+    if (garage.kind == Kind.Leaned && step >= 100) settings.force = float3(300, 0, 2000); // Pushed all the while, down the slope
+}
+
+[Before(PhysicsStages.Step)]
+system Raze(mut Garage garage)
+{
+    if (!garage.raze) return;
+    garage.raze = false;
+    Entity gone = garage.under == default ? garage.ground : garage.under;
+    gone.Destroy();
+}
+
+[Before(PhysicsStages.Step)]
+system Turn(mut Garage garage)
+{
+    if (garage.off != default) garage.off.Add(Off);
+    if (garage.back != default) garage.back.Remove(Off);
+    garage.off = default;
+    garage.back = default;
+}
+
+// What a view sees of the first wheel's turn, between two ticks
+local singleton Seen { float angle; }
+
+view See(Wheel wheel, Place place, mut Seen seen)
+{
+    if (place.index == 0) seen.angle = wheel.turned.angle;
+}
+
+[After(PhysicsStages.Step)]
+system Look(mut Garage garage, Physics physics, World world)
+{
+    if (garage.wheels.count == 0) return;
+    Entity first = garage.wheels[0];
+    Wheel wheel = world.Get<Wheel>(first);
+    Body body = world.Get<Body>(garage.car);
+    garage.stands = physics.GroundOf(wheel, out garage.on);
+    WheelPose(wheel, body.position, body.rotation, out garage.at, out garage.turned);
+}
+
+[Before(PhysicsStages.Step)]
+system Raise(Garage garage, Body body, mut Target target)
+{
+    if (garage.kind != Kind.Lift || garage.step - 1 <= 50) return;
+    target.position = body.position + float3(0.02, 0, 0);
+    target.moves = true;
+}
+
+void Set(mut Wheel wheel, int index, float motor, float brake, float steer)
+{
+    wheel.motorTorque = index >= 2 ? motor : 0;
+    wheel.brakeTorque = brake;
+    wheel.steerAngle = index < 2 ? steer : 0;
+}
+
+[Before(PhysicsStages.Step)]
+system Handle(Garage garage, mut Wheel wheel, Place place)
+{
+    int step = garage.step - 1;
+    Kind kind = garage.kind;
+    int index = place.index;
+    if (kind == Kind.Drive)
+    {
+        if (step == 100) Set(wheel, index, 300, 0, 0);
+        if (step == 300) Set(wheel, index, 0, 0, 0);
+        if (step == 350) Set(wheel, index, 0, 800, 0);
+    }
+    if (kind == Kind.Steer || kind == Kind.Mixed || kind == Kind.Many)
+    {
+        if (step == 100) Set(wheel, index, 300, 0, 0);
+        if (step == 250) Set(wheel, index, 100, 0, 10);
+        if (step == 400) Set(wheel, index, 0, 0, -20);
+    }
+    if (kind == Kind.Braked15 && step == 0) Set(wheel, index, 0, 1000, 0);
+    if ((kind == Kind.Braked40 || kind == Kind.Leaned) && step == 0) Set(wheel, index, 0, 3000, 0);
+    if (kind == Kind.Pushed && step == 100) Set(wheel, index, 1500, 0, 0);
+    if (kind == Kind.Stops && step == 100) Set(wheel, index, 0, 1500, 0);
+    if (kind == Kind.Follows && step == 50 && index == 3) SetWheelMask(wheel, 4);
+    if (kind == Kind.Follows && step == 50 && index == 2) SetWheelCategory(wheel, 1);
+    if (kind == Kind.Asked)
+    {
+        if (step == 10 && index == 1) SetSprungMass(wheel, 200);
+        if (step == 20 && index == 2) ShareWeight(wheel);
+        if (step == 20 && index == 3) SetSprungMass(wheel, 300); // Said after the others were asked for, in one step: it stays
+        if (step == 30 && index == 0) ConfigureWheels(wheel, 3, 7, 2);
+        if (step == 30 && index == 1) ShareWeight(wheel);
+    }
+}

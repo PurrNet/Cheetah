@@ -1,0 +1,74 @@
+{ "version": 1, "assembly": "Game",
+  "identities": [
+    { "name": "Hero", "class": "Hero", "file": "Hero.cs", "line": 5, "transform": false,
+      "fields": [
+        { "name": "id", "key": "id", "kind": "state", "serialized": true, "shape": 0, "default": "7" },
+        { "name": "age", "key": "age", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "clearAt", "key": "clearAt", "kind": "state", "serialized": true, "shape": 0 }
+      ],
+      "requires": [],
+      "methods": [{ "purr": "Hero_OnEarlySpawned", "method": "OnEarlySpawned", "kind": "on", "line": 12 }, { "purr": "Hero_OnTick", "method": "OnTick", "kind": "simulate", "line": 20 }],
+      "commands": [] },
+    { "name": "Odd", "class": "Odd", "file": "Odd.cs", "line": 7, "transform": false,
+      "fields": [
+        { "name": "seen", "key": "seen", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "step", "key": "step", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "late", "key": "late", "kind": "state", "serialized": true, "shape": 0 }
+      ],
+      "requires": [],
+      "methods": [{ "purr": "Odd_OnSpawned", "method": "OnSpawned", "kind": "on", "line": 15 }, { "purr": "Odd_OnTick", "method": "OnTick", "kind": "simulate", "line": 24 }],
+      "commands": [] },
+    { "name": "Seeker", "class": "Seeker", "file": "Seeker.cs", "line": 6, "transform": true,
+      "fields": [
+        { "name": "hero", "key": "hero", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "marker", "key": "marker", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "marked", "key": "marked", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "same", "key": "same", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "heroAt", "key": "heroAt", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "first", "key": "first", "kind": "state", "serialized": true, "shape": 2 },
+        { "name": "firstBy", "key": "firstBy", "kind": "state", "serialized": true, "shape": 2 },
+        { "name": "any", "key": "any", "kind": "state", "serialized": true, "shape": 3 },
+        { "name": "ticks", "key": "ticks", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "alive", "key": "alive", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "dead", "key": "dead", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "health", "key": "health", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "units", "key": "units", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "heroes", "key": "heroes", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "firsts", "key": "firsts", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "far", "key": "far", "kind": "state", "serialized": true, "shape": 4 }
+      ],
+      "requires": [],
+      "methods": [{ "purr": "Seeker_OnSpawned", "method": "OnSpawned", "kind": "on", "line": 30 }, { "purr": "Seeker_OnTick", "method": "OnTick", "kind": "simulate", "line": 40 }],
+      "commands": [] },
+    { "name": "Unit", "class": "Unit", "file": "Unit.cs", "line": 5, "transform": false,
+      "fields": [
+        { "name": "health", "key": "health", "kind": "state", "serialized": true, "shape": 0, "default": "3" },
+        { "name": "asked", "key": "asked", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "deadFor", "key": "deadFor", "kind": "state", "serialized": true, "shape": 0 }
+      ],
+      "requires": [],
+      "methods": [{ "purr": "Unit_OnEarlySpawned", "method": "OnEarlySpawned", "kind": "on", "line": 12 }, { "purr": "Unit_OnTick", "method": "OnTick", "kind": "simulate", "line": 17 }],
+      "commands": [] }
+  ],
+  "shapes": [
+    { "form": "number", "type": "int" },
+    { "form": "entity", "type": "Entity" },
+    { "form": "entity", "type": "Entity", "of": "Unit" },
+    { "form": "entity", "type": "Entity", "of": "Hero" },
+    { "form": "number", "type": "float" }
+  ],
+  "enums": [],
+  "tags": [
+    { "tag": "2nd", "component": "UnityEngine.Tags._0032nd", "name": "_0032nd", "set": true },
+    { "tag": "Boss", "component": "UnityEngine.Tags.Boss", "name": "Boss" },
+    { "tag": "Dead", "component": "UnityEngine.Tags.Dead", "name": "Dead", "set": true },
+    { "tag": "Enemy", "component": "UnityEngine.Tags.Enemy", "name": "Enemy", "set": true },
+    { "tag": "Player", "component": "UnityEngine.Tags.Player", "name": "Player", "set": true },
+    { "tag": "Player 1", "component": "UnityEngine.Tags.Player_00201", "name": "Player_00201", "set": true },
+    { "tag": "Untagged", "component": "UnityEngine.Tags.Untagged", "name": "Untagged", "set": true },
+    { "tag": "_hidden_", "component": "UnityEngine.Tags.__hidden__", "name": "__hidden__", "set": true },
+    { "tag": "event", "component": "UnityEngine.Tags._0065vent", "name": "_0065vent", "set": true }
+  ],
+  "classes": [
+    { "name": "Game", "class": "Game", "file": "Support.cs", "line": 23, "methods": [{ "purr": "Game_Setup", "method": "Setup", "kind": "on", "line": 26 }, { "purr": "Game_Count", "method": "Count", "kind": "simulate", "line": 38 }], "commands": [] }
+  ] }

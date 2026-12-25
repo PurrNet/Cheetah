@@ -1,0 +1,80 @@
+Marks.h:5:62: error: PUE0004: simulated code can't hold FText
+    5 | USTRUCT() struct FOther { GENERATED_BODY() UPROPERTY() FText Who; UPROPERTY() TMap<float, int32> All; };
+      |                                                              ^
+      = note: write FString, or an enum class for a fixed set of names
+Marks.h:5:98: error: PUE0004: float can't be a TMap's key in simulated code
+    5 | USTRUCT() struct FOther { GENERATED_BODY() UPROPERTY() FText Who; UPROPERTY() TMap<float, int32> All; };
+      |                                                                                                  ^
+      = note: numbers with a fraction that look equal can differ. Use an int32, or an FIntPoint or FIntVector of whole ones
+Marks.h:15:24: error: PUE0003: a SIMULATE method takes the player's input or nothing
+   15 | 	SIMULATE() void Takes(float DeltaSeconds) { }
+      | 	                      ^
+      = note: the tick's length is Match::DeltaTime(), and an input is a USTRUCT of your own that derives from FMatchInput
+Marks.h:16:19: error: PUE0003: a method the match calls returns nothing: make it void
+   16 | 	SIMULATE() int32 Returns() { return 1; }
+      | 	                 ^
+Marks.h:17:28: error: PUE0004: simulated code can't hold UStaticMesh
+   17 | 	SIMULATE() void Looks() { Mesh = nullptr; }
+      | 	                          ^
+      = note: it holds numbers, bool, FString, FVector, FVector2D, FVector4, FIntPoint, FIntVector, FQuat, FRotator, FLinearColor, FColor, FPlayerID, enums, USTRUCTs, TArrays, TMaps and TSets of them and pointers to simulated Actors. A member this machine alone needs takes no UPROPERTY
+Marks.h:18:19: error: PUE0003: Nobody isn't a SIMULATE method
+   18 | 	SIMULATE(After = Nobody) void Ordered() { }
+      | 	                 ^
+      = note: name another class's as AClass::Method
+Marks.h:19:2: error: PUE0003: there's no event 'Pong' to hear
+   19 | 	ON(Pong) void Nothing() { }
+      | 	^
+      = note: hear Spawned, EarlySpawned, Destroyed, PlayerJoined, PlayerLeft, ChunkLoading, ChunkUnloading, or a USTRUCT of your own that derives from FMatchEvent
+Marks.h:20:25: error: PUE0003: ON(Ping) hears FPing: write const FPing& Event
+   20 | 	ON(Ping) void Mistaken(int32 N) { }
+      | 	                       ^
+Marks.h:21:27: error: PUE0003: ON(Spawned) has nothing to say: its method takes nothing
+   21 | 	ON(Spawned) void Started(int32 N) { }
+      | 	                         ^
+Marks.h:22:31: error: PUE0003: ON(PlayerJoined) hears who: write FPlayerID Player
+   22 | 	ON(PlayerJoined) void Joined(int32 Who) { }
+      | 	                             ^
+Marks.h:28:27: error: PUE0003: with WithSender its first parameter is the FPlayerID who sent it
+   28 | 	COMMAND(WithSender) void Sent(int32 Who) { }
+      | 	                         ^
+Marks.h:29:28: error: PUE0007: no simulated class that AMarks derives from has a Alone. Take this line off
+   29 | 	SIMULATE() void Alone() { Super::Alone(); }
+      | 	                          ^
+Marks.h:30:2: error: PUE0003: Anyone doesn't say who may send it
+   30 | 	COMMAND() void Anyone(int32 By) { }
+      | 	^
+      = note: write COMMAND(WithOwnership) for the Actor's owner alone, or COMMAND(WithSender) void Anyone(FPlayerID Sender, ...) and check Sender before acting
+Marks.h:31:19: error: PUE0003: there's no stage 'Render'
+   31 | 	SIMULATE(After = Stages::Render) void Drawn() { }
+      | 	                 ^
+      = note: SIMULATE takes After = or Before = with Stages::Tick, Stages::Animation or Stages::Physics
+Marks.h:32:19: error: PUE0003: a stage orders a SIMULATE method, and this is an ON method
+   32 | 	ON(Ping, After = Stages::Tick) void Staged(const FPing& P) { }
+      | 	                 ^
+      = note: SIMULATE takes After = or Before = with Stages::Tick, Stages::Animation or Stages::Physics
+Marks.h:33:44: error: PUE0003: ON(PlayerJoined) hears who, and whether they were in this match before: write FPlayerID Player, or FPlayerID Player, bool bRejoined
+   33 | 	ON(PlayerJoined) void Back(FPlayerID Who, int32 Before) { }
+      | 	                                          ^
+Marks.h:34:42: error: PUE0003: a method that hears an event takes the event, and the player's input where it wants it
+   34 | 	ON(PlayerLeft) void Gone(FPlayerID Who, bool bRejoined) { }
+      | 	                                        ^
+Marks.h:23:26: error: PUE0003: After and Before are for what the match runs. This machine's handlers run in the order the class has them
+   23 | 	ON(Ping, Local, After = Ordered) UFUNCTION() void Late() { }
+      | 	                        ^
+Marks.h:24:2: error: PUE0003: this machine hears Spawned as Unreal says it: override BeginPlay
+   24 | 	ON(Spawned, Local) UFUNCTION() void Show() { }
+      | 	^
+Marks.h:25:23: error: PUE0003: Unreal finds Plain by its name, so it has to be a UFUNCTION
+   25 | 	ON(Ping, Local) void Plain(const FPing& P) { }
+      | 	                     ^
+      = note: write ON(Ping, Local) UFUNCTION() void Plain(...)
+Marks.h:26:2: error: PUE0003: there's no event 'Pong' to hear
+   26 | 	ON(Pong, Local, Verified) UFUNCTION() void Nobody() { }
+      | 	^
+      = note: this machine hears PlayerJoined, PlayerLeft, Shown, Hidden, or a USTRUCT of your own that derives from FMatchEvent
+Marks.h:27:41: error: PUE0003: ON(Ping) hears FPing: write const FPing& Event
+   27 | 	ON(Ping, Local) UFUNCTION() void Given(int32 N) { }
+      | 	                                       ^
+Marks.h:35:65: error: PUE0003: ON(PlayerJoined) hears who, and whether they were in this match before: write FPlayerID Player, or FPlayerID Player, bool bRejoined
+   35 | 	ON(PlayerJoined, Local) UFUNCTION() void Greets(FPlayerID Who, int32 Before) { }
+      | 	                                                               ^

@@ -1,0 +1,4 @@
+// expect: [Together] needs an Entity field, not int
+settings { shards = true; reach = 8; }
+scene Main { }
+component Rider { [Together] int horse; }

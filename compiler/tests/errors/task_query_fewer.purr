@@ -1,0 +1,13 @@
+// expect: 'Drain' can't take 'all' as its 'foes', because they select different entities
+component Health { int value; }
+component Enemy { int rank; }
+scene Main { }
+async void Drain(mut World world, query(Health health, with Enemy) foes)
+{
+    await Wait.Ticks(1);
+    foreach (var row in foes) world.Edit<Health>(row.entity, health) { health.value -= 1; }
+}
+system Start(mut World world, query(Health health) all)
+{
+    Drain(world, all);
+}

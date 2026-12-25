@@ -1,0 +1,14 @@
+// expect: 'Drain' can't take 'foes' as its 'all', because they select different entities
+// expect: pass a query with the same components and the same 'with' and 'without' filters
+component Health { int value; }
+component Enemy { int rank; }
+scene Main { }
+async void Drain(mut World world, query(Health health) all)
+{
+    await Wait.Ticks(1);
+    foreach (var row in all) world.Edit<Health>(row.entity, health) { health.value -= 1; }
+}
+system Start(mut World world, query(Health health, with Enemy) foes)
+{
+    Drain(world, foes);
+}

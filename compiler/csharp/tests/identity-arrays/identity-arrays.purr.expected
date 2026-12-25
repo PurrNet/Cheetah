@@ -1,0 +1,284 @@
+settings
+{
+    title = "Arrays";
+    tickRate = 30;
+    maxPlayers = 2;
+}
+
+component Depot
+{
+    List<Bin> bins;
+    List<Entity<Depot>> neighbours;
+    List<Entity> crates;
+    List<List<int>> rows;
+    List<int> list = [];
+    List<int> costs = [1, 2, 3];
+    List<int> spare = [7];
+    int total;
+    Entity<Depot> next;
+}
+
+[Tick]
+system Depot_OnTick(mut Depot depot, mut World world)
+{
+    if (depot.bins.count == 0) return;
+    depot.bins[0].count++;
+    depot.bins[0].label = "first";
+    depot.bins[depot.bins.count - 1].count += 2;
+    depot.bins[depot.bins.count - 1].sizes[0] += 5;
+    for (int eachAt = 0; eachAt < depot.bins.count; eachAt++) depot.bins[eachAt].count++;
+    mut List<Bin> own = [Bin { count = 9 }];
+    own[0].count++;
+    depot.total += own[0].count - 10;
+    if (depot.total > 1000) depot.bins = [Bin { count = 1 }, Bin { }];
+    if (depot.total > 2000) depot.bins = [Bin { count = 2 }];
+    if (depot.total > 3000) depot.bins = own;
+    foreach (Entity<Depot> other in depot.neighbours) depot.total += world.Get<Depot>(other).total;
+    if (depot.neighbours.count > 0)
+    {
+        world.Edit<Depot>(depot.neighbours[0], otherDepot)
+        {
+            otherDepot.total += 3;
+        }
+    }
+    foreach (Entity crate in depot.crates) depot.total += world.Has<Depot>(crate) ? 1 : 0;
+    depot.total += Depot_Table[depot.total % Depot_Table.count];
+    depot.total += depot.rows.count > 0 ? depot.rows[0].count : 0;
+    if (depot.rows.count > 1) depot.rows[1][0] += 1;
+    List<int> made = depot.list;
+    depot.total += made.count;
+    depot.costs[0] += 4;
+    world.Edit<Depot>(depot.next, next)
+    {
+        {
+            var length = depot.costs.count;
+            next.spare.Clear();
+            next.spare.Resize(length);
+        }
+    }
+    depot.total += Depot_Pick(depot).count;
+    world.Edit<Depot>(Maybe(depot.next), next)
+    {
+        if (next.costs.count == 3)
+        {
+            next.costs.Clear();
+            next.costs.Resize(2);
+        }
+    }
+}
+
+component Lanes
+{
+    List<Wave> waves;
+    List<Entity> waypoints;
+    List<int> costs = [10, 20, 30];
+    List<float> weights = [default, default, default, default];
+    List<string> names = ["a", "b"];
+    List<Mark> marks = [default, default];
+    int[3] fixedLanes;
+    Mark[2] pair;
+    List<int> counts;
+    int index;
+    int total;
+    float3 at;
+}
+
+event(EarlySpawned) Lanes_OnEarlySpawned(mut Lanes lanes)
+{
+    {
+        var length = lanes.costs.count;
+        lanes.counts.Clear();
+        lanes.counts.Resize(length);
+    }
+    lanes.fixedLanes = [default, default, default];
+}
+
+[Tick]
+system Lanes_OnTick(mut Lanes lanes, World world)
+{
+    if (lanes.index >= lanes.waves.count) return;
+    Wave wave = lanes.waves[lanes.index];
+    lanes.total += wave.count + lanes.costs[lanes.index % lanes.costs.count];
+    foreach (int cost in lanes.costs) lanes.total += cost;
+    foreach (int extra in wave.bonus) lanes.total += extra;
+    for (int i = 0; i < lanes.counts.count; i++) lanes.counts[i] += i + 1;
+    if (lanes.waypoints.count > 0) lanes.at = world.LocalToWorld(lanes.waypoints[lanes.index % lanes.waypoints.count]).c3.xyz;
+    {
+        mut var taken = lanes.marks[0];
+        taken.Bump();
+        lanes.marks[0] = taken;
+    }
+    lanes.marks[1].label = lanes.names[lanes.index % lanes.names.count];
+    lanes.marks[1].n += 2;
+    lanes.fixedLanes[lanes.index % lanes.fixedLanes.count] += 1;
+    lanes.weights[lanes.index] += wave.rate;
+    int[3] steps = [1, 2, 4];
+    lanes.total += steps[lanes.index % steps.count];
+    foreach (int step in steps) lanes.total += step;
+    {
+        mut var taken = lanes.pair[0];
+        taken.Bump();
+        lanes.pair[0] = taken;
+    }
+    lanes.pair[1].label = "p";
+    mut Mark[2] two = [Mark { n = 5 }, Mark { }];
+    {
+        mut var taken = two[0];
+        taken.Bump();
+        two[0] = taken;
+    }
+    two[1].label = "q";
+    lanes.total += two[0].n + two[1].label.length;
+    lanes.index++;
+}
+
+scene Main { }
+
+component Post
+{
+    int id;
+}
+
+event(EarlySpawned) Game_Setup(with Main)
+{
+    var first = Spawn(Post { id = 1 }, Transform { localPosition = float3(1, 0, 0) });
+    var second = Spawn(Post { id = 2 }, Transform { localPosition = float3(0, 2, 0) });
+    Spawn(Lanes { waves = [Wave { count = 2, bonus = [1, 2] }, Wave { count = 4, rate = 2.0 }], waypoints = [first, second] });
+    var far = Spawn(Depot { total = 10 });
+    Spawn(Depot { bins = [Bin { count = 1 }, Bin { count = 5, label = "last" }], neighbours = [far], crates = [far, first], rows = [[1, 2, 3], [4]], list = [7, 8], next = far });
+    Spawn(Yard);
+}
+
+component Yard
+{
+    List<int> costs = [10, 20, 30];
+    List<int> spare;
+    List<int> kept;
+    List<int> blank = [7];
+    List<int> fresh = [5, 6];
+    List<string> names;
+    int total;
+}
+
+event(EarlySpawned) Yard_OnEarlySpawned(mut Yard yard)
+{
+    {
+        var length = yard.costs.count;
+        yard.spare.Clear();
+        yard.spare.Resize(length);
+    }
+    yard.names = ["a", "b"];
+    yard.kept = [];
+}
+
+[Tick]
+system Yard_OnTick(mut Yard yard)
+{
+    Yard_Fill(yard.costs);
+    Yard_Bump(yard.spare, 2);
+    yard.total += Yard_Total(yard.costs);
+    yard.spare.Resize(yard.spare.count + 1);
+    yard.total += yard.costs.IndexOf(20);
+    yard.names[0] = yard.names[1] + "c";
+    mut List<int> copy = yard.costs;
+    copy[1] = 99;
+    yard.total += copy[1];
+    if (yard.costs.count > 2)
+    {
+        yard.costs.Clear();
+        yard.costs.Resize(2);
+    }
+    for (int i = 0; i < yard.costs.count; i++) yard.costs[i] += i;
+    mut List<int> grown = []; grown.Resize(yard.total % 5);
+    yard.total += grown.count;
+    List<int> pair = [3, 4];
+    yard.total += Yard_Total(pair);
+    yard.kept = Yard_Double(yard.costs);
+    yard.blank = Yard_Zeros(yard.total % 4);
+    Yard_Remake(yard.fresh, yard.total % 7);
+}
+
+struct Bin
+{
+    int count;
+    string label = "bin";
+    List<int> sizes = [1, 2];
+}
+
+const List<int> Depot_Table = [3, 5, 8];
+
+List<int> Depot_Pick(Depot depot)
+{
+    return depot.costs;
+}
+
+struct Wave
+{
+    int count;
+    float rate = 1.0;
+    List<int> bonus = [];
+}
+
+struct Mark
+{
+    int n;
+    string label;
+
+    mut void Bump()
+    {
+        n++;
+    }
+}
+
+void Yard_Fill(mut List<int> values)
+{
+    values[0] = 1;
+}
+
+void Yard_Bump(mut List<int> values, int by)
+{
+    for (int i = 0; i < values.count; i++) values[i] += by;
+}
+
+int Yard_Total(List<int> values)
+{
+    mut int sum = 0;
+    foreach (int value in values) sum += value;
+    return sum;
+}
+
+List<int> Yard_Double(List<int> values)
+{
+    mut List<int> doubled = []; doubled.Resize(values.count);
+    for (int i = 0; i < values.count; i++) doubled[i] = values[i] * 2;
+    return doubled;
+}
+
+List<int> Yard_Zeros(int count)
+{
+    if (count > 8)
+    {
+        mut List<int> made = [];
+        made.Resize(8);
+        return made;
+    }
+    return Yard_Blank(count);
+}
+
+void Yard_Remake(mut List<int> values, int length)
+{
+    {
+        var length2 = length;
+        values.Clear();
+        values.Resize(length2);
+    }
+}
+
+List<int> Yard_Blank(int count)
+{
+    {
+        mut List<int> made = [];
+        made.Resize(count);
+        return made;
+    }
+}

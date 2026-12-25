@@ -1,0 +1,128 @@
+# What the simulation's devices (purr/devices.h) have of Godot's keys, mouse buttons, gamepad buttons and gamepad axes: the
+# one table the GDScript lowering (purr_lower_inputs.gd) and the C# lowering (Lowerer.Godot.InputMap.cs, which has this
+# file inside it) read an Input Map's events by, and Input.is_key_pressed's key and its like. A row is what it is,
+# Godot's name and number of it, and what it is there: a key there are two of has the left one and then the right one; an
+# axis has what it is past 0 and then below 0 (Godot's stick's y is down and the devices' up), and a trigger is pulled one
+# way only. What isn't here the simulation doesn't have, and code that reads it is refused. The rows are written from
+# every engine's one table (tools/keys.mjs).
+# <embed_api godotLower>
+key KEY_A 65 a
+key KEY_B 66 b
+key KEY_C 67 c
+key KEY_D 68 d
+key KEY_E 69 e
+key KEY_F 70 f
+key KEY_G 71 g
+key KEY_H 72 h
+key KEY_I 73 i
+key KEY_J 74 j
+key KEY_K 75 k
+key KEY_L 76 l
+key KEY_M 77 m
+key KEY_N 78 n
+key KEY_O 79 o
+key KEY_P 80 p
+key KEY_Q 81 q
+key KEY_R 82 r
+key KEY_S 83 s
+key KEY_T 84 t
+key KEY_U 85 u
+key KEY_V 86 v
+key KEY_W 87 w
+key KEY_X 88 x
+key KEY_Y 89 y
+key KEY_Z 90 z
+key KEY_0 48 digit0
+key KEY_1 49 digit1
+key KEY_2 50 digit2
+key KEY_3 51 digit3
+key KEY_4 52 digit4
+key KEY_5 53 digit5
+key KEY_6 54 digit6
+key KEY_7 55 digit7
+key KEY_8 56 digit8
+key KEY_9 57 digit9
+key KEY_SPACE 32 space
+key KEY_ENTER 4194309 enter
+key KEY_ESCAPE 4194305 escape
+key KEY_TAB 4194306 tab
+key KEY_BACKSPACE 4194308 backspace
+key KEY_INSERT 4194311 insert
+key KEY_DELETE 4194312 delete
+key KEY_HOME 4194317 home
+key KEY_END 4194318 end
+key KEY_PAGEUP 4194323 pageUp
+key KEY_PAGEDOWN 4194324 pageDown
+key KEY_UP 4194320 upArrow
+key KEY_DOWN 4194322 downArrow
+key KEY_LEFT 4194319 leftArrow
+key KEY_RIGHT 4194321 rightArrow
+key KEY_SHIFT 4194325 leftShift rightShift
+key KEY_CTRL 4194326 leftCtrl rightCtrl
+key KEY_ALT 4194328 leftAlt rightAlt
+key KEY_CAPSLOCK 4194329 capsLock
+key KEY_F1 4194332 f1
+key KEY_F2 4194333 f2
+key KEY_F3 4194334 f3
+key KEY_F4 4194335 f4
+key KEY_F5 4194336 f5
+key KEY_F6 4194337 f6
+key KEY_F7 4194338 f7
+key KEY_F8 4194339 f8
+key KEY_F9 4194340 f9
+key KEY_F10 4194341 f10
+key KEY_F11 4194342 f11
+key KEY_F12 4194343 f12
+key KEY_MINUS 45 minus
+key KEY_EQUAL 61 equals
+key KEY_BRACKETLEFT 91 leftBracket
+key KEY_BRACKETRIGHT 93 rightBracket
+key KEY_BACKSLASH 92 backslash
+key KEY_SEMICOLON 59 semicolon
+key KEY_APOSTROPHE 39 quote
+key KEY_COMMA 44 comma
+key KEY_PERIOD 46 period
+key KEY_SLASH 47 slash
+key KEY_QUOTELEFT 96 backquote
+key KEY_KP_0 4194438 numpad0
+key KEY_KP_1 4194439 numpad1
+key KEY_KP_2 4194440 numpad2
+key KEY_KP_3 4194441 numpad3
+key KEY_KP_4 4194442 numpad4
+key KEY_KP_5 4194443 numpad5
+key KEY_KP_6 4194444 numpad6
+key KEY_KP_7 4194445 numpad7
+key KEY_KP_8 4194446 numpad8
+key KEY_KP_9 4194447 numpad9
+key KEY_KP_ENTER 4194310 numpadEnter
+key KEY_KP_ADD 4194437 numpadPlus
+key KEY_KP_SUBTRACT 4194435 numpadMinus
+key KEY_KP_MULTIPLY 4194433 numpadMultiply
+key KEY_KP_DIVIDE 4194434 numpadDivide
+key KEY_KP_PERIOD 4194436 numpadPeriod
+mouse MOUSE_BUTTON_LEFT 1 left
+mouse MOUSE_BUTTON_RIGHT 2 right
+mouse MOUSE_BUTTON_MIDDLE 3 middle
+mouse MOUSE_BUTTON_XBUTTON1 8 back
+mouse MOUSE_BUTTON_XBUTTON2 9 forward
+button JOY_BUTTON_A 0 buttonSouth
+button JOY_BUTTON_B 1 buttonEast
+button JOY_BUTTON_X 2 buttonWest
+button JOY_BUTTON_Y 3 buttonNorth
+button JOY_BUTTON_BACK 4 select
+button JOY_BUTTON_START 6 start
+button JOY_BUTTON_LEFT_STICK 7 leftStickButton
+button JOY_BUTTON_RIGHT_STICK 8 rightStickButton
+button JOY_BUTTON_LEFT_SHOULDER 9 leftShoulder
+button JOY_BUTTON_RIGHT_SHOULDER 10 rightShoulder
+button JOY_BUTTON_DPAD_UP 11 dpad.up
+button JOY_BUTTON_DPAD_DOWN 12 dpad.down
+button JOY_BUTTON_DPAD_LEFT 13 dpad.left
+button JOY_BUTTON_DPAD_RIGHT 14 dpad.right
+axis JOY_AXIS_LEFT_X 0 leftStick.x -leftStick.x
+axis JOY_AXIS_LEFT_Y 1 -leftStick.y leftStick.y
+axis JOY_AXIS_RIGHT_X 2 rightStick.x -rightStick.x
+axis JOY_AXIS_RIGHT_Y 3 -rightStick.y rightStick.y
+axis JOY_AXIS_TRIGGER_LEFT 4 leftTrigger
+axis JOY_AXIS_TRIGGER_RIGHT 5 rightTrigger
+# </embed_api>

@@ -1,0 +1,4 @@
+// expect: 'Work' has two Tick attributes
+scene Main { }
+[Tick, Tick(Last)]
+system Work() { }

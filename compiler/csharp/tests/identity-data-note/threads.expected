@@ -1,0 +1,3 @@
+Inventory_OnTick (per entity): across threads
+Shop_Sell (per entity): on one thread: it edits Inventory through its World, on any entity, and Inventory holds text, lists or grids
+WaveSpawner_OnTick (per entity): across threads

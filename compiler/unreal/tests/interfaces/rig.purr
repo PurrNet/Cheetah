@@ -1,0 +1,10 @@
+// What a level would: a gunner whose targets are a crate, a sergeant, a marshal and a guard's shield, and a fighter that answers to nothing
+event(EarlySpawned) Rig(with Main)
+{
+    Entity crate = Spawn(ASimulatedActor, AStrongbox, Transform { localPosition = float3(0, 0, 0) });
+    Entity sergeant = Spawn(ASimulatedActor, ABrawler, ASergeant, Transform { localPosition = float3(1, 0, 0) });
+    Entity marshal = Spawn(ASimulatedActor, ABrawler { Hits = 40 }, ASergeant, ACaptain, Transform { localPosition = float3(2, 0, 0) });
+    Entity fighter = Spawn(ASimulatedActor, ABrawler, Transform { localPosition = float3(3, 0, 0) });
+    Entity guard = Spawn(ASimulatedActor, AWatchman, UBuckler, Transform { localPosition = float3(5, 0, 0) });
+    Spawn(ASimulatedActor, AGunner { Target = sergeant, All = [crate, sergeant, marshal, guard], Everyone = [crate, sergeant, marshal, fighter, guard] }, Transform { localPosition = float3(4, 0, 0) });
+}

@@ -1,0 +1,6 @@
+event HitboxOn { string bone; float radius; }
+event Stepped { }
+
+component Hits { int count; }
+
+event(HitboxOn) Open(mut Hits hits) { hits.count++; }

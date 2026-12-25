@@ -1,0 +1,3 @@
+// expect: 'int??' isn't a type
+component Target { int?? id; }
+scene Main { }

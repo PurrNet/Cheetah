@@ -1,0 +1,230 @@
+settings
+{
+    title = "Interfaces";
+    tickRate = 30;
+    maxPlayers = 1;
+}
+
+component Crate
+{
+    int hp = 10;
+    int dents;
+    int Armor = 2;
+
+    int Health
+    {
+        get
+        {
+            return hp;
+        }
+    }
+}
+
+component Gunner
+{
+    Entity target;
+    Entity other;
+    Entity none;
+    Entity tool;
+    Entity<Unit> ally;
+    Entity<Crate> box;
+    List<Entity> all = [];
+    int ticks;
+    int sum;
+    int weighed;
+    int used;
+    int kinds;
+    int armors;
+    int found;
+}
+
+[Tick]
+system Gunner_Tick(mut Gunner gunner, mut World world, with Unit)
+{
+    gunner.ticks++;
+    if (gunner.all.count == 0)
+    {
+        gunner.all.Add(gunner.target);
+        gunner.all.Add(gunner.other);
+        gunner.all.Add(gunner.ally);
+        gunner.all.Add(this);
+    }
+    if (IDamageable_has(gunner.target, world)) IDamageable_TakeDamage_any(gunner.target, world, 1, Entity<Unit>(this));
+    if (IDamageable_has(gunner.none, world)) IDamageable_TakeDamage_any(gunner.none, world, 5, Entity<Unit>(this));
+    Gunner_Hit(world, this, gunner.other, 3);
+    Gunner_Hit(world, this, gunner.none, 9);
+    gunner.sum = 0;
+    foreach (var d in gunner.all)
+    {
+        gunner.sum += IDamageable_Health_any(d, world);
+        gunner.armors += IDamageable_Armor_any(d, world);
+    }
+    gunner.weighed = Rules_Weigh(world, gunner.target, 2) + Rules_Weigh(world, gunner.none, 7);
+    gunner.used += IUsable_Use_any(gunner.tool, world, 1);
+    if (world.Has<Harvester>(gunner.other)) gunner.kinds += world.Get<Harvester>(Entity<Harvester>(gunner.other)).carried + 10;
+    if (world.Has<Crate>(gunner.target)) gunner.kinds += 100;
+    if (world.Has<Crate>(gunner.box)) gunner.armors += IDamageable_Armor_any(gunner.box, world);
+    if (IDamageable_has(gunner.none, world)) gunner.found += 100000;
+    Entity asked = gunner.box;
+    if (IUsable_has(asked, world)) gunner.used += IUsable_Use_any(asked, world, 2);
+    if (IDamageable_has(gunner.box, world)) gunner.found += IDamageable_Armor_any(gunner.box, world);
+    if (IUsable_has(gunner.ally, world)) gunner.found += 1000;
+    Entity usable = gunner.other;
+    if (!IUsable_has(usable, world)) gunner.found += 10;
+}
+
+component Harvester
+{
+    int carried;
+
+    int Armor
+    {
+        get
+        {
+            return 1;
+        }
+    }
+}
+
+component Lever
+{
+    int pulls;
+}
+
+scene Main { }
+
+event(EarlySpawned) Rules_Setup(with Main)
+{
+    var crate = Spawn(Crate { hp = 50 });
+    var unit = Spawn(Unit { health = 30 });
+    var harvester = Spawn(Harvester { carried = 3 }, Unit { health = 20 });
+    var lever = Spawn(Lever);
+    Spawn(Gunner { target = crate, other = harvester, tool = lever, ally = unit, box = crate }, Unit { health = 40 });
+}
+
+component Unit
+{
+    int health = 10;
+    int hits;
+
+    int Health
+    {
+        get
+        {
+            return health;
+        }
+    }
+
+    int Armor
+    {
+        get
+        {
+            return 0;
+        }
+    }
+}
+
+void Crate_TakeDamage(mut Crate crate, int amount, Unit from)
+{
+    crate.hp -= amount;
+    crate.dents += from.health > 35 ? 2 : 1;
+}
+
+void Harvester_TakeDamage(mut Harvester harvester, mut Unit unit, int amount, Unit from)
+{
+    Unit_TakeDamage(unit, amount - harvester.Armor, from);
+    harvester.carried = 0;
+}
+
+void Unit_TakeDamage(mut Unit unit, int amount, Unit from)
+{
+    unit.health -= amount;
+    unit.hits++;
+}
+
+void Gunner_Hit(mut World world, Entity self, Entity d, int amount)
+{
+    if (IDamageable_has(d, world)) IDamageable_TakeDamage_any(d, world, amount, Entity<Unit>(self));
+}
+
+int Rules_Weigh(World world, Entity d, int by)
+{
+    return IDamageable_has(d, world) ? IDamageable_Health_any(d, world) * by : 0;
+}
+
+int Crate_Use(int times)
+{
+    return times * 2;
+}
+
+int Lever_Use(mut Lever lever, int times)
+{
+    lever.pulls += times;
+    return lever.pulls;
+}
+
+// `IDamageable.TakeDamage` called through a reference: the body that runs for the entity's class
+void IDamageable_TakeDamage_any(Entity self, mut World world, int amount, Entity<Unit> from)
+{
+    if (world.Has<Crate>(self))
+    {
+        world.Edit<Crate>(Entity<Crate>(self), crate)
+        {
+            Crate_TakeDamage(crate, amount, world.Get<Unit>(from));
+        }
+        return;
+    }
+    if (world.Has<Harvester>(self))
+    {
+        world.Edit<Harvester>(Entity<Harvester>(self), harvester), world.Edit<Unit>(Entity<Unit>(self), unit)
+        {
+            Harvester_TakeDamage(harvester, unit, amount, world.Get<Unit>(from));
+        }
+        return;
+    }
+    world.Edit<Unit>(Entity<Unit>(self), unit)
+    {
+        Unit_TakeDamage(unit, amount, default);
+    }
+}
+
+// `IUsable.Use` called through a reference: the body that runs for the entity's class
+int IUsable_Use_any(Entity self, mut World world, int times)
+{
+    if (world.Has<Crate>(self))
+    {
+        return Crate_Use(times);
+    }
+    world.Edit<Lever>(Entity<Lever>(self), lever)
+    {
+        return Lever_Use(lever, times);
+    }
+    return default;
+}
+
+// `IDamageable.Health` read through a reference: the property of the entity's class
+int IDamageable_Health_any(Entity self, World world)
+{
+    if (world.Has<Crate>(self)) return world.Get<Crate>(Entity<Crate>(self)).Health;
+    return world.Get<Unit>(Entity<Unit>(self)).Health;
+}
+
+// `IDamageable.Armor` read through a reference: the property of the entity's class
+int IDamageable_Armor_any(Entity self, World world)
+{
+    if (world.Has<Crate>(self)) return world.Get<Crate>(Entity<Crate>(self)).Armor;
+    if (world.Has<Harvester>(self)) return world.Get<Harvester>(Entity<Harvester>(self)).Armor;
+    return world.Get<Unit>(Entity<Unit>(self)).Armor;
+}
+
+// Whether the entity is an `IDamageable`: whether it has a class that implements it
+bool IDamageable_has(Entity self, World world)
+{
+    return world.Has<Crate>(self) || world.Has<Unit>(self);
+}
+
+// Whether the entity is an `IUsable`: whether it has a class that implements it
+bool IUsable_has(Entity self, World world)
+{
+    return world.Has<Crate>(self) || world.Has<Lever>(self);
+}

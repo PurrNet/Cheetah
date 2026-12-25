@@ -1,0 +1,49 @@
+{ "version": 1, "assembly": "Game",
+  "identities": [
+    { "name": "BounceOnSpace", "class": "BounceOnSpace", "file": "BounceOnSpace.cs", "line": 10, "transform": false,
+      "fields": [
+        { "name": "state", "key": "state", "kind": "state", "serialized": true, "shape": 0 }
+      ],
+      "requires": ["Box3D.Body"],
+      "methods": [{ "purr": "BounceOnSpace_Bounce", "method": "Bounce", "kind": "simulate", "line": 13 }, { "purr": "BounceOnSpace_SetMass", "method": "SetMass", "kind": "simulate", "line": 22 }, { "purr": "BounceOnSpace_MassChanged", "method": "MassChanged", "kind": "on", "line": 24 }, { "purr": "BounceOnSpace_StateChanged", "method": "StateChanged", "kind": "on", "line": 30 }, { "purr": "BounceOnSpace_BounceEq", "method": "BounceEq", "kind": "simulate", "line": 36 }, { "purr": "BounceOnSpace_Raw", "method": "Raw", "kind": "simulate", "line": 46 }],
+      "commands": [],
+      "statics": { "singleton": "BounceOnSpaceStatics", "fields": [{ "name": "mass", "key": "mass", "kind": "state", "shape": 1 }] } },
+    { "name": "Handed", "class": "Handed", "file": "Handed.cs", "line": 12, "transform": false,
+      "fields": [
+        { "name": "speed", "key": "speed", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "ticks", "key": "ticks", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "spawned", "key": "spawned", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "shown", "key": "shown", "kind": "local", "serialized": true, "lowered": "write", "shape": 1 }
+      ],
+      "requires": ["Box3D.Body", "Box3D.Target", "Box3D.BodySettings"],
+      "methods": [{ "purr": "Handed_Watch", "method": "Watch", "kind": "simulate", "line": 18 }, { "purr": "Handed_Count", "method": "Count", "kind": "simulate", "line": 19 }, { "purr": "Handed_OnSpawned", "method": "OnSpawned", "kind": "on", "line": 20 }, { "purr": "Handed_Both", "method": "Both", "kind": "simulate", "line": 23 }, { "purr": "Handed_Tested", "method": "Tested", "kind": "simulate", "line": 29 }, { "purr": "Handed_Sent", "method": "Sent", "kind": "simulate", "line": 32 }, { "purr": "Handed_Twice", "method": "Twice", "kind": "simulate", "line": 38 }, { "purr": "Handed_ByRef", "method": "ByRef", "kind": "simulate", "line": 39 }, { "purr": "Handed_ReadIn", "method": "ReadIn", "kind": "simulate", "line": 40 }, { "purr": "Handed_Burn", "method": "Burn", "kind": "simulate", "line": 41 }],
+      "commands": [] },
+    { "name": "Hopper", "class": "Hopper", "file": "Hopper.cs", "line": 6, "transform": false,
+      "fields": [
+        { "name": "rising", "key": "rising", "kind": "state", "serialized": true, "shape": 1 }
+      ],
+      "requires": ["Box2D.Body"],
+      "methods": [{ "purr": "Hopper_Hop", "method": "Hop", "kind": "simulate", "line": 10 }, { "purr": "Hopper_Watch", "method": "Watch", "kind": "simulate", "line": 11 }],
+      "commands": [] },
+    { "name": "Strider", "class": "Strider", "file": "Strider.cs", "line": 6, "transform": true,
+      "fields": [
+        { "name": "grounded", "key": "grounded", "kind": "state", "serialized": true, "shape": 2 }
+      ],
+      "requires": ["Box3D.CharacterController", "Box3D.Capsule", "Box3D.CollisionFilter"],
+      "methods": [{ "purr": "Strider_Walk", "method": "Walk", "kind": "simulate", "line": 11 }],
+      "commands": [] }
+  ],
+  "shapes": [
+    { "form": "number", "type": "int" },
+    { "form": "number", "type": "float" },
+    { "form": "bool", "type": "bool" }
+  ],
+  "enums": [],
+  "staticViews": [
+    { "class": "Rules", "method": "Bodies", "takes": ["own"], "each": true, "file": "Rules.cs", "line": 28 },
+    { "class": "Rules", "method": "FlatBodies", "takes": ["in own"], "each": true, "file": "Rules.cs", "line": 29 },
+    { "class": "Rules", "method": "Speed", "takes": ["identity", "own"], "each": true, "file": "Rules.cs", "line": 30 }
+  ],
+  "classes": [
+    { "name": "Rules", "class": "Rules", "file": "Rules.cs", "line": 15, "methods": [{ "purr": "Rules_Clear", "method": "Clear", "kind": "on", "line": 17 }, { "purr": "Rules_Joined", "method": "Joined", "kind": "on", "line": 18 }, { "purr": "Rules_SetupBody", "method": "SetupBody", "kind": "on", "line": 19 }, { "purr": "Rules_Fall", "method": "Fall", "kind": "simulate", "line": 20 }, { "purr": "Rules_Watch", "method": "Watch", "kind": "simulate", "line": 21 }, { "purr": "Rules_Count", "method": "Count", "kind": "simulate", "line": 22 }, { "purr": "Rules_Twice", "method": "Twice", "kind": "simulate", "line": 23 }, { "purr": "Rules_Walk", "method": "Walk", "kind": "simulate", "line": 24 }, { "purr": "Rules_Hop", "method": "Hop", "kind": "simulate", "line": 25 }, { "purr": "Rules_Show", "method": "Show", "kind": "view", "line": 26 }, { "purr": "Rules_Heard", "method": "Heard", "kind": "on", "line": 27 }, { "purr": "Rules_Setup", "method": "Setup", "kind": "on", "line": 33 }], "commands": [] }
+  ] }

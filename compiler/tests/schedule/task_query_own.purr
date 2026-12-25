@@ -1,0 +1,70 @@
+// A call leaves an async function's queries out: the task finds its rows itself once
+// it has waited, so the system that starts it has no query of those entities, reads nothing of them, and runs beside
+// the system that writes them. `Sends` does, itself and through a function. A task that goes through its query before
+// it waits is passed one, and its system reads what the query reads: `Grow` waits for `Scouts`, and for `Sends` it
+// doesn't. (`Sends` is after `Scouts` as any two systems that start tasks are, in the order they're written.)
+component Foe { int hp; }
+component Mark { }
+component Hunter { bool started; int sum; int marks; }
+component Scout { bool started; int sum; }
+singleton Board { int seen; }
+scene Main { }
+
+event(EarlySpawned) Setup(with Main)
+{
+    Spawn(Foe { hp = 3 }, Mark);
+    Spawn(Hunter);
+    Spawn(Scout);
+}
+
+async void Hunt(mut Hunter hunter, query (Foe foe) foes)
+{
+    await Wait.Ticks(1);
+    foreach (var f in foes) hunter.sum += f.foe.hp;
+}
+
+async void Count(mut Hunter hunter, query (with Mark) marked, query (Foe foe, without Mark) plain)
+{
+    await Wait.Seconds(0.5);
+    foreach (var m in marked) hunter.marks += 1;
+    foreach (var p in plain) hunter.marks += p.foe.hp;
+}
+
+async void Tally(mut Board board, query (Foe foe) foes)
+{
+    await Wait.Ticks(2);
+    foreach (var f in foes) board.seen += f.foe.hp;
+}
+
+void Kick(mut Board board)
+{
+    Tally(board);
+}
+
+async void Look(mut Scout scout, query (Foe foe) foes)
+{
+    foreach (var f in foes) scout.sum += f.foe.hp;
+    await Wait.Ticks(1);
+    scout.sum += 1;
+}
+
+system Scouts(mut Scout scout, query (Foe foe) foes)
+{
+    if (scout.started) return;
+    scout.started = true;
+    Look(scout, foes);
+}
+
+system Sends(mut Hunter hunter, mut Board board)
+{
+    if (hunter.started) return;
+    hunter.started = true;
+    Hunt(hunter);
+    Count(hunter);
+    Kick(board);
+}
+
+system Grow(mut Foe foe)
+{
+    foe.hp += 1;
+}

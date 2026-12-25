@@ -1,0 +1,6 @@
+// expect: [Absolute] can only go on an input's own fields
+component Turret
+{
+    [Absolute] float2 aim;
+}
+scene Main { }

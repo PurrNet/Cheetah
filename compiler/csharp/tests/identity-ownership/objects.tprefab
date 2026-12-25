@@ -1,0 +1,10 @@
+prefab PlayerPrefab
+{
+    offered Transform { localPosition = float3(0, 0, 0) };
+    Player { number = 0 };
+}
+
+prefab ArenaPrefab
+{
+    Arena { playerPrefab = PlayerPrefab };
+}

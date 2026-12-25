@@ -1,0 +1,7 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://tests/linked2d/gun.gd" id="gun"]
+
+[node name="Gun" type="Node2D"]
+script = ExtResource("gun")
+rounds = 2

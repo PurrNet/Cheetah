@@ -1,0 +1,17 @@
+ground 128 triangles, 81 points, 0 welded, middle X=0.000 Y=0.000 Z=50.000, extent X=800.000 Y=800.000 Z=50.000, size X=1600.000 Y=1600.000 Z=100.000, top 100, 1
+its first faces up 1, and its first normal is X=0.000 Y=0.000 Z=1.000
+box 0 12, from X=-100.000 Y=-50.000 Z=0.000 to X=100.000 Y=50.000 Z=100.000
+round 80, from -50 to 250
+turned 50 100 260
+all 92, tangents 1 105, whole 1
+piece 0 104
+own 1, 2 pieces
+cleared 0 0
+path of 2, from X=-700.000 Y=-700.000 Z=0.000 to X=700.000 Y=700.000 Z=0.000
+kept 2 of 0
+nearest 0 0 100 of 128
+blocked 1 at -800 0
+masked 1
+rests at 50
+another's 1: 152, path 2, next 117
+falls 1

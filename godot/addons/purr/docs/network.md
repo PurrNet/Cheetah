@@ -1,0 +1,224 @@
+<!-- Written by the framework's docs tool from its shared page network.md: edit that page and write it again, not this file. -->
+
+# Where a match is played
+
+This page is about **Player Hosted** games and dedicated servers. By default a room is a
+[Consensus room](consensus.md) instead: every player is a client, and the match goes on when whoever opened it leaves.
+Pick Player Hosted for a game that needs a host: one that [checks who joins](who-joins.md),
+[hides state](visibility.md) or has [endless worlds](chunks.md).
+
+Set it in **Project Settings > Cheetah > Hosting Mode**.
+
+Pressing Play starts a match on this machine, with this machine as its host. `Session` opens that match to others,
+joins theirs and leaves. These are plain calls, made from a menu's buttons:
+
+```gdscript
+extends Control
+
+
+func _on_host_pressed() -> void:
+	Session.open(7777)                              # others can join, by its code or on UDP port 7777
+
+
+func _on_join_pressed() -> void:
+	Session.join(($Code as LineEdit).text)          # join the match with that code
+
+
+func _on_direct_pressed() -> void:
+	Session.connect_to(($Code as LineEdit).text, 7777)   # join a machine at that address, like "192.168.1.20"
+
+
+func _on_leave_pressed() -> void:
+	Session.leave()                                 # leave it
+
+
+func _on_alone_pressed() -> void:
+	Session.start()                                 # a match of this machine's own again, as Play starts one
+
+
+func _process(_delta: float) -> void:
+	($Room as Label).text = Session.room            # what others join with
+```
+
+The room is empty until the match is open: show it every frame, not on the line after the call.
+
+A guest can read the joined code in `Session.room` (C# `Session.Room`) once connected. Use it for the room label.
+A solo match can have an empty code, and a successful join request can still be waiting for the host.
+
+To hide the menu when a guest is playing, read `Purr.status` each frame. In C# use
+`GetNode<Node>("/root/Purr").Get("status").AsGodotDictionary()`. The `state` entry is 0 for offline, 1 while
+connecting and 2 while playing. A guest has `state` equal to 2 and `server` false. A solo player also has
+`state` equal to 2, with `server` true. On a host, `open` tells you whether it accepts new players.
+The host can be open before the room label is ready. If guests need a code or address, wait for
+both `open` and a nonempty `Session.room` (C# `Session.Room`) before sharing it. Hide the invite
+when the host closes the room. The address can remain visible until the last guest leaves.
+
+If a final action matters, wait for its verified result before leaving. A press shown locally
+can still be in flight when you disconnect. Allow for a timeout or a lost connection.
+
+`Session.leave()` (C# `Session.Leave()`) starts a fresh solo match with you as host and the tick back at 0.
+The old room clears immediately. The solo host can briefly show `state` 1 while its local player connects.
+Wait for `state` 2 and a nonzero `player` before using that player. You can omit the extra start call.
+Handle `Session.disconnected` (C# `Session.Disconnected`) to capture the
+reason and message when you leave or a join fails. A later frame may already describe another match.
+
+**A refused join leaves you offline** (`state` 0). The previous solo match is gone. Keep the menu outside the
+match so it can show the message and let the player retry. To resume solo, call `Session.start()` (C# `Session.Start()`)
+from the disconnect handler after a refusal such as Full or Closed. Skip that call on Left because leave already
+starts a match. Wait for state 2 before looking for the new match's objects.
+
+The host also decides who stays:
+
+| C# | GDScript | TypeScript | What it does |
+|---|---|---|---|
+| `Session.Kick(player, message)` | `Session.kick(player, message)` | `Session.kick(player, message)` | Removes a player. They hear `Kicked` and your message |
+| `Session.KickAll(message)` | `Session.kick_all(message)` | `Session.kickAll(message)` | Removes every player on another machine |
+| `Session.Ban(player, message)` | `Session.ban(player, message)` | `Session.ban(player, message)` | Removes a player and keeps them out for the rest of the match |
+| `Session.Unban(player)` | `Session.unban(player)` | `Session.unban(player)` | Lets a banned player join again |
+| `Session.Close()` | `Session.close()` | `Session.close()` | Nobody new joins. Players already in it stay |
+| `Session.End()` | `Session.end()` | `Session.end()` | Ends the match for everyone |
+
+Only the machine that runs the match can do these. Anywhere else, in a Consensus room, or for a player who isn't in the match,
+the call does nothing and says why.
+
+The Output has a warning, like `Session.kick: another machine runs this match, so this does nothing.` The call returns `false`.
+
+A machine that leaves a match, is removed from one or can't join one hears why: see
+[Show why a join failed](who-joins.md#show-why-a-join-failed).
+
+## How many can play
+
+**Project Settings > Cheetah > Max Players**. 16 unless you change it.
+
+Every machine in a match needs a build with the same number. The game's other settings are in
+[A game's settings](settings.md).
+
+## Rooms on PurrNet's relay
+
+Call `Session.open()` with the default transport to open a room on PurrNet's relay.
+
+A player anywhere can join with the room code. Nobody needs to forward a port.
+
+Until you link your PurrNet project, Player Hosted rooms are on PurrNet's shared test relay, which is not for a released
+game.
+
+**Sign In & Link Free Project**, at the top of the Cheetah panel, makes a project and links it.
+
+With a port, the room also listens on that UDP port: a machine on the same network, or a player on this one, joins it
+directly at the host's address (`"127.0.0.1"` on this one), with no relay between them.
+
+## Your own network, no relay
+
+Ports and IP addresses are for a local network and for your own servers. To play over the internet, use
+[a room code](#rooms-on-purrnets-relay).
+
+Godot's own UDP carries the match instead of the relay:
+
+```gdscript
+extends Control
+
+
+func _ready() -> void:
+	Purr.godot_network = true                       # the next match opened or joined goes on Godot's UDP
+	Purr.host_found.connect(func(room: String) -> void: Session.join(room))
+
+
+func _on_host_pressed() -> void:
+	Session.open(7777)                              # Session.room becomes "<this machine's address>:7777"
+
+
+func _on_find_pressed() -> void:
+	Purr.find_hosts()                               # hosts on this network, found without typing
+```
+
+A machine that knows the address joins with `Session.join("192.168.1.20:7777")`. `Purr.find_hosts(false)` stops looking.
+
+`Purr.bind_address` (the runner's, also in its Inspector) is the address Godot's network listens on: `"*"`, every
+address of the machine (the default), or `"127.0.0.1"`, this machine alone. Two Godots on one machine set
+`"127.0.0.1"` on both, before they open and join ([Two machines](testing.md#two-machines)).
+
+On the internet, a host behind a router forwards the port (UDP) and gives its public address out by hand: a machine
+doesn't know its own.
+
+## The same build on both sides
+
+A match is joined only by a build of the same scripts and scenes: after a change, build the game again. A join that is
+refused says why ([When a join is refused](refused-join.md)).
+
+## Joining late
+
+Someone who joins in the middle gets the match as it is at once. Events that happened before they came don't run again
+on their machine, so draw what lasts (an open door) from a field, not from an event.
+
+## Returning players and level changes
+
+Keep inventory and the current level in simulated state. A local scene change affects only that machine.
+
+A new account can receive a departed player's number. Clear personal state on leave and verify the
+account before restoring saved progress. See [when a player number is reused](who-joins.md#when-a-player-number-is-reused).
+
+## When the host leaves
+
+The match ends for everyone, and each player hears `ServerLeft`, unless host migration is on. Then another player's
+machine becomes the host and continues from its last verified world. Players who stay keep their player numbers.
+The match receives `PlayerLeft` for the departed host. See [recovering a player](who-joins.md) for what happens
+when a guest or the original host comes back.
+
+A clean departure or a disconnect reported by the transport can start the handover immediately.
+If the host simply goes silent, connected guests wait for the [timeout](settings.md) (five seconds unless you
+change it) after the last message before starting the handover. Reconnecting to the new host takes additional time.
+
+**Project Settings > Cheetah > Host Migration**. It works in relay rooms, not on Godot's UDP and not for a machine
+joined with `Session.connect_to`.
+
+No player holds the whole world in a game that hides state from players, so host migration doesn't go with
+[Visibility](visibility.md) or [chunks](chunks.md).
+
+## When a player's game freezes
+
+Loading a level, compiling shaders or building models can lock the game for seconds. While it's locked it sends
+nothing and hears nothing. How long the others wait is the game's [timeout](settings.md), 5 seconds unless you change it.
+What a longer freeze does depends on who runs the match:
+
+| Freeze longer than the timeout | In a [Consensus room](consensus.md) | In a match a player hosts |
+|---|---|---|
+| A guest | Stays in, and catches up. If the room does lose them, joining with the same code gives their seat back | The host drops them |
+| The host | Nobody hosts: like any other player | The guests lose the match, or move to a new host with host migration |
+
+After a freeze longer than the timeout in a match with others, that machine logs a warning with how long it lasted. If a
+player times out, look for that warning on both machines before you suspect the network or the relay. Shorter
+freezes drop nobody, but the player still sees a hitch.
+
+To avoid it, do the heavy work behind a loading screen, **before** you open or join a match.
+
+## Dedicated servers
+
+A dedicated server runs the match with no engine and no player in it, where players reach it.
+
+Build it with **Project > Tools > Cheetah: Build Dedicated Server...**. Choose whether exported games or the editor's
+Play join it (the other is refused), and Windows or Linux.
+
+A Linux server can be built on any system. It runs on Ubuntu 20.04, Debian 11 and newer with nothing to install.
+After copying it there from Windows, run `chmod +x` on it once.
+
+Start the built executable with `--port <n>`, `--anonymous` (anyone may make and join matches; a game with an
+[authenticator](who-joins.md) asks that instead, and needs no `--anonymous`) and `--udp-only` (direct UDP, without a
+room on the relay). `--help` lists the rest.
+
+The first player asks the server for a match with `/0`, and the others join that match by the room it names:
+
+```gdscript
+extends Node
+
+
+func first() -> void:
+	Session.connect_to("203.0.113.5/0", 7777)       # /0 makes a match. Session.room then names it
+
+
+func others(room: String) -> void:
+	Session.connect_to(room, 7777)                  # the others, with that name
+```
+
+A join without `/<match>` gets no match.
+
+Leave Godot's UDP off to join a server: it's for matches between players.

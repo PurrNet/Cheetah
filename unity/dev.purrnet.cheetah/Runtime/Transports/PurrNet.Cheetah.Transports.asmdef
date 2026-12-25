@@ -1,0 +1,30 @@
+{
+    "name": "PurrNet.Cheetah.Transports",
+    "rootNamespace": "PurrNet.Cheetah.Unity",
+    "references": [
+        "PurrNet.Cheetah.Runtime",
+        "PurrNet.Runtime"
+    ],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": true,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": true,
+    "defineConstraints": [
+        "PURR_PURRNET"
+    ],
+    "versionDefines": [
+        {
+            "name": "dev.purrnet.purrnet",
+            "expression": "1.26.0",
+            "define": "PURR_PURRNET"
+        },
+        {
+            "name": "dev.purrnet.purrnet",
+            "expression": "1.27.0-beta.1",
+            "define": "PURR_PURRNET_RECEIVE"
+        }
+    ],
+    "noEngineReferences": false
+}

@@ -1,0 +1,4 @@
+// expect: a function can't return an existing grid
+// expect: return a copy: 'return cells.Copy();'
+Grid2<int> Same(Grid2<int> cells) { return cells; }
+scene Main { }

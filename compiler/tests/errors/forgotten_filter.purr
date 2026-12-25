@@ -1,0 +1,14 @@
+// expect: a local event's handler can't take 'Tag', which is match state
+component Box
+{
+    float3 pos;
+    local List<int> verts;
+    local int bakes;
+}
+scene Main { }
+
+component Tag { }
+
+local event(Forgotten) Free(Box box, with Tag)
+{
+}

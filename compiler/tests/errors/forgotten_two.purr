@@ -1,0 +1,17 @@
+// expect: a Forgotten handler can only take one component, and it already takes 'Box'
+component Box
+{
+    float3 pos;
+    local List<int> verts;
+    local int bakes;
+}
+scene Main { }
+
+component Tag
+{
+    local int seen;
+}
+
+local event(Forgotten) Free(Box box, Tag tag)
+{
+}

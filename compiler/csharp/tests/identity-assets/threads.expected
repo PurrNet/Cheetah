@@ -1,0 +1,3 @@
+Builder_Build (per entity): across threads
+Builder_Count (per entity): across threads
+Turret_Rise (per entity): across threads

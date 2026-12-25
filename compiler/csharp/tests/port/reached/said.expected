@@ -1,0 +1,22 @@
+Board.cs: ported
+Game.cs: ported
+Spawner.cs: ported
+
+Done:
+  Board.cs:1: using: `using PurrNet.Cheetah;`: for `SimulatedIdentity`, `[Simulate]`, `[On<T>]` and `[Command]`.
+  Board.cs:6: simulated: `MonoBehaviour` is now `SimulatedIdentity`: its code runs in the match, the same on every machine. `Board` looks like presentation (it uses `Text` (UnityEngine.UI, line 7)), but it must be simulated because `Spawner` keeps one in a field (`board`, line 6 of Spawner.cs).
+  Board.cs:6: partial: `partial`: `Board` has a `View(...)` (line 14), so it must be partial: `public partial class Board`.
+  Board.cs:12: marked: `Update` is now `[Simulate] void OnTick()`: it runs every tick on every machine.
+  Board.cs:14: wrapped: `label.text = "Score: " + score;` in `View(() => ...)`: it uses Unity objects, so it runs on each machine after the tick. To show it every frame, also for players who join later, use a [View] method: `[View] void Show() { ... }`.
+  Game.cs:1: using: `using PurrNet.Cheetah;`: for `SimulatedIdentity`, `[Simulate]`, `[On<T>]` and `[Command]`.
+  Game.cs:6: simulated: `MonoBehaviour` is now `SimulatedIdentity`: its code runs in the match, the same on every machine. `Game` looks like presentation (it uses `Text` (UnityEngine.UI, line 8)), but it must be simulated because `Spawner` uses `Game.Instance.over` (line 11 of Spawner.cs).
+  Game.cs:6: partial: `partial`: `Game` has a `View(...)` (line 21), so it must be partial: `public partial class Game`.
+  Game.cs:13: marked: `Awake` is now `[On<Events.EarlySpawned>] void OnEarlySpawned()`: it runs on every machine when its entity spawns.
+  Game.cs:19: marked: `Update` is now `[Simulate] void OnTick()`: it runs every tick on every machine.
+  Game.cs:21: wrapped: `label.text = over ? "Game over" : "";` in `View(() => ...)`: it uses Unity objects, so it runs on each machine after the tick. To show it every frame, also for players who join later, use a [View] method: `[View] void Show() { ... }`.
+  Spawner.cs:1: using: `using PurrNet.Cheetah;`: for `SimulatedIdentity`, `[Simulate]`, `[On<T>]` and `[Command]`.
+  Spawner.cs:5: simulated: `MonoBehaviour` is now `SimulatedIdentity`: its code runs in the match, the same on every machine.
+  Spawner.cs:11: marked: `Update` is now `[Simulate] void OnTick()`: it runs every tick on every machine.
+
+Offered by your IDE, but not applied because each may change what the script does:
+  Spawner.cs:13: PCS0902: Read the start-of-tick value with .Previous(): it then reads the value from the start of the tick.

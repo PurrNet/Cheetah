@@ -1,0 +1,172 @@
+// What a sort of 1,000 names costs a tick, by how they are compared (perf_sorts.c)
+scene Main { }
+// how: 0 nothing, 1 as they are, 2 ignoring case in capitals, 3 in small letters, 4 names equal to one, ignoring case;
+// of 1,000 things by how far they are: 5 sorted and the first three read, 6 the three nearest kept as they come, 7 all
+// sorted with the distance worked out at each comparison, 8 with it worked out once; by a key that falls from each to
+// the next, the most a kept list moves: 9 sorted, 10 the first three kept. From 11, lists of `few` things sorted 100
+// times: 11 by a key, 12 by a comparison that shows none, 13 and 14 the same by whole numbers alone,
+// 15 and 16 by text. 17 the 1,000's places by two keys of what is there, the first read
+// twice a comparison, 18 read once
+struct Thing { float3 at; int id; int kind; float weight; int left; }
+struct Far { float key; int place; }
+singleton Shelf { List<string> names; List<Thing> things; List<Thing> some; List<int> numbers; List<string> few_names; int few; int how; int hash; }
+
+system Fill(mut Shelf shelf)
+{
+    if (shelf.names.count > 0) return;
+    for (var i = 0; i < 1000; i++)
+    {
+        var n = (i * 7919) % 1000;
+        shelf.things.Add(Thing { at = float3(float(n), float(n % 37), float(n % 11)), id = n, kind = n % 5, weight = float(n % 13), left = 1000 - i });
+        shelf.names.Add(n % 2 == 0 ? $"Item_Weapon_{n}" : $"item_weapon_{n}");
+    }
+}
+
+system Sorted(mut Shelf shelf)
+{
+    if (shelf.how == 0) return;
+    mut var hash = 17;
+    if (shelf.how == 4)
+    {
+        foreach (var name in shelf.names) { if (name.ToLower() == "item_weapon_7") hash++; }
+        shelf.hash = hash;
+        return;
+    }
+    var from = float3(500, 3, 2);
+    if (shelf.how == 5 || shelf.how == 7)
+    {
+        mut List<Thing> near = shelf.things;
+        near.Sort(a, b) { return Math.Distance(a.at, from) < Math.Distance(b.at, from); }
+        mut var read = 0;
+        foreach (var t in near)
+        {
+            if (shelf.how == 5 && read >= 3) break;
+            read++;
+            hash = hash * 31 + t.id;
+        }
+        shelf.hash = hash;
+        return;
+    }
+    if (shelf.how == 6)
+    {
+        mut List<Thing> kept = [];
+        foreach (var t in shelf.things)
+        {
+            var key = Math.Distance(t.at, from);
+            if (kept.count == 3 && !(key < Math.Distance(kept[2].at, from))) continue;
+            if (kept.count < 3) kept.Add(t);
+            mut var i = kept.count - 1;
+            while (i > 0 && key < Math.Distance(kept[i - 1].at, from))
+            {
+                kept[i] = kept[i - 1];
+                i--;
+            }
+            kept[i] = t;
+        }
+        foreach (var t in kept) hash = hash * 31 + t.id;
+        shelf.hash = hash;
+        return;
+    }
+    if (shelf.how >= 17)
+    {
+        mut List<int> places = [];
+        for (var i = 0; i < shelf.things.count; i++) places.Add(i);
+        if (shelf.how == 17)
+        {
+            places.Sort(a, b)
+            {
+                if (shelf.things[a].weight != shelf.things[b].weight) return shelf.things[a].weight < shelf.things[b].weight;
+                return shelf.things[a].id < shelf.things[b].id;
+            }
+        }
+        else
+        {
+            places.Sort(a, b)
+            {
+                var aKey = shelf.things[a].weight;
+                var bKey = shelf.things[b].weight;
+                if (aKey != bKey) return aKey < bKey;
+                return shelf.things[a].id < shelf.things[b].id;
+            }
+        }
+        foreach (var place in places) hash = hash * 31 + shelf.things[place].id;
+        shelf.hash = hash;
+        return;
+    }
+    if (shelf.how >= 11)
+    {
+        if (shelf.some.count != shelf.few)
+        {
+            shelf.some = [];
+            shelf.numbers = [];
+            shelf.few_names = [];
+            for (var i = 0; i < shelf.few; i++)
+            {
+                shelf.some.Add(shelf.things[i]);
+                shelf.few_names.Add(shelf.names[i]);
+                shelf.numbers.Add(shelf.things[i].id);
+            }
+        }
+        for (var i = 0; i < 100; i++)
+        {
+            mut List<Thing> some = shelf.some;
+            mut List<int> numbers = shelf.numbers;
+            if (shelf.how == 11) some.Sort(a, b) { return a.weight < b.weight; }
+            if (shelf.how == 12) some.Sort(a, b) { return a.weight < b.weight && a.left != b.left; }
+            if (shelf.how == 13) numbers.Sort(a, b) { return a < b; }
+            if (shelf.how == 14) numbers.Sort(a, b) { return a < b && a != b; }
+            if (shelf.how >= 15)
+            {
+                mut List<string> names = shelf.few_names;
+                if (shelf.how == 15) names.Sort(a, b) { return a.CompareTo(b) < 0; }
+                if (shelf.how == 16) names.Sort(a, b) { return a.CompareTo(b) < 0 == true; }
+                hash = hash * 31 + names[0].length;
+            }
+            hash = hash * 31 + some[0].id + numbers[0];
+        }
+        shelf.hash = hash;
+        return;
+    }
+    if (shelf.how == 9)
+    {
+        mut List<Thing> falling = shelf.things;
+        falling.Sort(a, b) { return a.left < b.left; }
+        for (var i = 0; i < 3; i++) hash = hash * 31 + falling[i].id;
+        shelf.hash = hash;
+        return;
+    }
+    if (shelf.how == 10)
+    {
+        mut List<Thing> kept = [];
+        foreach (var t in shelf.things)
+        {
+            if (kept.count < 3) kept.Add(t);
+            else if (!(t.left < kept[2].left)) continue;
+            mut int place = kept.count - 1;
+            while (place > 0 && t.left < kept[place - 1].left)
+            {
+                kept[place] = kept[place - 1];
+                place -= 1;
+            }
+            kept[place] = t;
+        }
+        foreach (var t in kept) hash = hash * 31 + t.id;
+        shelf.hash = hash;
+        return;
+    }
+    if (shelf.how == 8)
+    {
+        mut List<Far> keys = [];
+        for (var i = 0; i < shelf.things.count; i++) keys.Add(Far { key = Math.Distance(shelf.things[i].at, from), place = i });
+        keys.Sort(a, b) { return a.key < b.key; }
+        foreach (var k in keys) hash = hash * 31 + shelf.things[k.place].id;
+        shelf.hash = hash;
+        return;
+    }
+    mut List<string> sorted = shelf.names;
+    if (shelf.how == 1) sorted.Sort(a, b) { return a.CompareTo(b) < 0; }
+    if (shelf.how == 2) sorted.Sort(a, b) { return a.ToUpper().CompareTo(b.ToUpper()) < 0; }
+    if (shelf.how == 3) sorted.Sort(a, b) { return a.ToLower().CompareTo(b.ToLower()) < 0; }
+    foreach (var name in sorted) hash = hash * 31 + name[name.length - 1] + name.length;
+    shelf.hash = hash;
+}

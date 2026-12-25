@@ -1,0 +1,14 @@
+// expect: 'Hit' starts a task with its 'health', so it needs an entity's component, not a copy
+// expect: it starts the task on line 10
+// expect: pass this code's own parameter, or call 'Hit' in 'world.Edit<Health>(entity, health) { ... }'
+component Health { int value; }
+scene Main { }
+async void Wound(Health health)
+{
+    await Wait.Ticks(1);
+}
+void Hit(Health health) { Wound(health); }
+system Sweep(query (Health health) all)
+{
+    foreach (var row in all) Hit(row.health);
+}

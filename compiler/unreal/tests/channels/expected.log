@@ -1,0 +1,27 @@
+by 3 the screen is met on Pawn 0, on Vehicle 0
+by 3 a trace met the gate 3
+by 8 the screen is met on Pawn 1, on Vehicle 0
+by 9 a trace met the gate 3
+by 12 a trace met the gate 15
+by 13 the screen is met on Pawn 1, on Vehicle 1
+by 18 the screen is met on Pawn 0, on Vehicle 1
+over met under at 1, a sensor 0
+over is at 150
+over left under at 40, a sensor 0
+over met under at 40, a sensor 1
+over met under at 50, a sensor 0
+over left under at 50, a sensor 1
+over is at 145 after
+rider is at 314
+rider is at 49 after
+sinks is at 50
+sinks is at -74 after
+stays is at 50
+stays is at 50 after
+under met over at 1, a sensor 0
+under is at 50
+under left over at 40, a sensor 0
+under met over at 40, a sensor 1
+under met over at 50, a sensor 0
+under left over at 50, a sensor 1
+under is at 50 after

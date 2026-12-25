@@ -1,0 +1,91 @@
+// What a local made from an element that holds a list costs a tick (perf_locals.c)
+scene Main { }
+struct Slot { int id; List<int> values; }
+// how: 0 nothing; each slot in a local: 1 one that's changed, its own copy, 2 one only read; the first slot's list in a
+// local, read once: 3 and 4, by the same; every number of every slot's list changed: 5 the slot in a local for each
+// number, 6 for the slot's loop, 7 as 6 for the one number of eight that is changed, and 8 as 5 for those;
+// where it is: 9 every number, 10 one of eight
+singleton Slots { List<Slot> all; int count; int each; int how; int hash; }
+
+system Fill(mut Slots slots)
+{
+    if (slots.all.count == slots.count) return;
+    slots.all.Clear();
+    for (var i = 0; i < slots.count; i++)
+    {
+        mut var slot = Slot { id = i };
+        for (var k = 0; k < slots.each; k++) slot.values.Add(i * 31 + k);
+        slots.all.Add(slot);
+    }
+}
+
+system Read(mut Slots slots)
+{
+    mut var sum = 0;
+    if (slots.how == 1)
+    {
+        for (var i = 0; i < slots.all.count; i++)
+        {
+            mut var slot = slots.all[i];
+            slot.id += 1;
+            sum += slot.values[i % 4] + slot.id - 1;
+        }
+    }
+    else if (slots.how == 2)
+    {
+        for (var i = 0; i < slots.all.count; i++)
+        {
+            var slot = slots.all[i];
+            sum += slot.values[i % 4] + slot.id;
+        }
+    }
+    else if (slots.how == 3)
+    {
+        mut var values = slots.all[0].values;
+        values[1] = 0;
+        sum = values[2];
+    }
+    else if (slots.how == 4)
+    {
+        var values = slots.all[0].values;
+        sum = values[2];
+    }
+    else if (slots.how == 5 || slots.how == 8)
+    {
+        for (var i = 0; i < slots.all.count; i++)
+        {
+            for (var k = 0; k < slots.all[i].values.count; k++)
+            {
+                if (slots.how == 8 && k % 8 != 0) continue;
+                mut var slot = slots.all[i];
+                slot.values[k]++;
+                slots.all[i] = slot;
+            }
+        }
+    }
+    else if (slots.how == 6 || slots.how == 7)
+    {
+        for (var i = 0; i < slots.all.count; i++)
+        {
+            mut var slot = slots.all[i];
+            for (var k = 0; k < slot.values.count; k++)
+            {
+                if (slots.how == 7 && k % 8 != 0) continue;
+                slot.values[k]++;
+            }
+            slots.all[i] = slot;
+        }
+    }
+    else if (slots.how == 9 || slots.how == 10)
+    {
+        for (var i = 0; i < slots.all.count; i++)
+        {
+            for (var k = 0; k < slots.all[i].values.count; k++)
+            {
+                if (slots.how == 10 && k % 8 != 0) continue;
+                slots.all[i].values[k]++;
+            }
+        }
+    }
+    slots.hash = sum;
+}

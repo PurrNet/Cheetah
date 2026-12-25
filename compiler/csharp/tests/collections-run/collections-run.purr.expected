@@ -1,0 +1,895 @@
+settings
+{
+    title = "Collections";
+    tickRate = 30;
+    maxPlayers = 2;
+}
+
+scene Main { }
+
+event(EarlySpawned) Game_Setup(with Main)
+{
+    Spawn(Stock);
+}
+
+component Stock
+{
+    int ticks;
+    Queue<int> orders = Queue<int> { };
+    List<int> ordersByHand = [];
+    int taken;
+    int takenByHand;
+    int next;
+    int nextByHand;
+    int ordersHash;
+    int ordersHashByHand;
+    int waiting;
+    int waitingByHand;
+    bool tookOne;
+    bool tookOneByHand;
+    Stack<int> undo = Stack<int> { };
+    List<int> undoByHand = [];
+    int popped;
+    int poppedByHand;
+    int top;
+    int topByHand;
+    int undoHash;
+    int undoHashByHand;
+    List<int> items = [];
+    List<int> itemsByHand = [];
+    int place;
+    int placeByHand;
+    int lastTwo;
+    int lastTwoByHand;
+    int oneEarly;
+    int oneEarlyByHand;
+    int firstBig;
+    int firstBigByHand;
+    int lastBig;
+    int lastBigByHand;
+    int cut;
+    int cutByHand;
+    int gone;
+    int goneByHand;
+    int itemsHash;
+    int itemsHashByHand;
+    int total;
+    int totalByHand;
+    int doubled;
+    int doubledByHand;
+    int copied;
+    int copiedByHand;
+    Map<int, int> prices = [];
+    List<int> keysByHand = [];
+    List<int> valuesByHand = [];
+    int added;
+    int addedByHand;
+    int removed;
+    int removedByHand;
+    int keysHash;
+    int keysHashByHand;
+    int valuesHash;
+    int valuesHashByHand;
+    int keys;
+    int keysCountByHand;
+    bool took;
+    bool tookByHand;
+    bool hasPrice;
+    bool hasPriceByHand;
+    bool hasTwo;
+    bool hasTwoByHand;
+    Set<int> seen = [];
+    List<int> seenByHand = [];
+    int dropped;
+    int droppedByHand;
+    int seenHash;
+    int seenHashByHand;
+    int found;
+    int foundByHand;
+    int fromList;
+    int fromListByHand;
+    bool overlaps;
+    bool overlapsByHand;
+    bool within;
+    bool withinByHand;
+    bool same;
+    bool sameByHand;
+    bool hasFour;
+    bool hasFourByHand;
+    Map<int, List<int>> groups = [];
+    List<int> groupKeysByHand = [];
+    List<int> groupCountsByHand = [];
+    int grouped;
+    int groupedByHand;
+    int groupsMade;
+    int groupsMadeByHand;
+    Map<int, int> tally = [];
+    List<int> tallyByHand = [0, 0, 0, 0, 0];
+    int tallied;
+    int talliedByHand;
+}
+
+[Tick]
+system Stock_Count(mut Stock stock)
+{
+    stock.ticks++;
+}
+
+[Tick]
+system Stock_Orders(mut Stock stock)
+{
+    int leave = stock.ticks % 2 == 0 ? 3 : 1;
+    stock.orders.Enqueue(stock.ticks * 3 % 11);
+    stock.orders.Enqueue(stock.ticks * 5 % 7);
+    stock.taken = 0;
+    for (int i = 0; i < leave; i++)
+    {
+        if (QueueTryDequeue(stock.orders, out var order)) stock.taken += order;
+    }
+    if (stock.ticks % 5 == 0)
+    {
+        while (QueueTryDequeue(stock.orders, out var rest)) stock.taken += rest;
+    }
+    stock.tookOne = QueueTryPeek(stock.orders, out stock.next);
+    stock.ordersHash = Stock_HashArray(QueueItems(stock.orders));
+    stock.waiting = stock.orders.Count();
+    stock.ordersByHand.Add(stock.ticks * 3 % 11);
+    stock.ordersByHand.Add(stock.ticks * 5 % 7);
+    stock.takenByHand = 0;
+    for (int i = 0; i < leave && stock.ordersByHand.count > 0; i++)
+    {
+        stock.takenByHand += stock.ordersByHand[0];
+        stock.ordersByHand.RemoveAt(0);
+    }
+    if (stock.ticks % 5 == 0)
+    {
+        while (stock.ordersByHand.count > 0)
+        {
+            stock.takenByHand += stock.ordersByHand[0];
+            stock.ordersByHand.RemoveAt(0);
+        }
+    }
+    stock.tookOneByHand = stock.ordersByHand.count > 0;
+    stock.nextByHand = stock.ordersByHand.count > 0 ? stock.ordersByHand[0] : 0;
+    stock.ordersHashByHand = Stock_Hash(stock.ordersByHand);
+    stock.waitingByHand = stock.ordersByHand.count;
+}
+
+[Tick]
+system Stock_Undo(mut Stock stock)
+{
+    stock.undo.Push(stock.ticks % 9);
+    if (stock.ticks % 3 == 0)
+    {
+        stock.undo.Push(stock.ticks % 4);
+        stock.undo.Push(stock.ticks % 5);
+    }
+    stock.popped = 0;
+    if (stock.ticks % 2 == 1 && stock.undo.Count() > 2)
+    {
+        if (StackTryPop(stock.undo, out var step)) stock.popped += step;
+    }
+    if (stock.ticks % 7 == 0)
+    {
+        while (StackTryPop(stock.undo, out var gone)) stock.popped += gone;
+    }
+    if (!StackTryPeek(stock.undo, out stock.top)) stock.top = -1;
+    stock.undoHash = Stock_HashArray(StackItems(stock.undo));
+    stock.undoByHand.Add(stock.ticks % 9);
+    if (stock.ticks % 3 == 0)
+    {
+        stock.undoByHand.Add(stock.ticks % 4);
+        stock.undoByHand.Add(stock.ticks % 5);
+    }
+    stock.poppedByHand = 0;
+    if (stock.ticks % 2 == 1 && stock.undoByHand.count > 2)
+    {
+        stock.poppedByHand += stock.undoByHand[stock.undoByHand.count - 1];
+        stock.undoByHand.RemoveAt(stock.undoByHand.count - 1);
+    }
+    if (stock.ticks % 7 == 0)
+    {
+        while (stock.undoByHand.count > 0)
+        {
+            stock.poppedByHand += stock.undoByHand[stock.undoByHand.count - 1];
+            stock.undoByHand.RemoveAt(stock.undoByHand.count - 1);
+        }
+    }
+    stock.topByHand = stock.undoByHand.count > 0 ? stock.undoByHand[stock.undoByHand.count - 1] : -1;
+    mut List<int> topFirst = [];
+    for (int i = stock.undoByHand.count - 1; i >= 0; i--) topFirst.Add(stock.undoByHand[i]);
+    stock.undoHashByHand = Stock_Hash(topFirst);
+}
+
+[Tick]
+system Stock_Items(mut Stock stock)
+{
+    stock.items.Add(stock.ticks * 7 % 13);
+    stock.items.Add(stock.ticks * 3 % 5);
+    stock.items.Add(stock.ticks % 4);
+    stock.items.Sort(a, b)
+    {
+        return a < b;
+    }
+    stock.place = ListBinarySearch(stock.items, 3);
+    stock.lastTwo = ListLastIndexOf(stock.items, 2);
+    stock.oneEarly = ListIndexOfIn(stock.items, 1, 0, stock.items.count < 4 ? stock.items.count : 4);
+    stock.firstBig = stock.items.FindIndex(x2, from: 1) { return x2 > 6; };
+    stock.lastBig = stock.items.FindLastIndex(x3) { return x3 > 6; };
+    stock.cut = 0;
+    if (stock.items.count > 8)
+    {
+        var middle = ListRange(stock.items, stock.items.count / 2 - 1, 2);
+        stock.cut = middle[0] * 100 + middle[1];
+        ListRemoveRange(stock.items, stock.items.count / 2 - 1, 2);
+    }
+    stock.gone = stock.items.RemoveAll(x4) { return x4 > 10; };
+    if (stock.ticks % 4 == 0)
+    {
+        ListInsertRange(stock.items, 0, [9, 8]);
+        ListReverseRange(stock.items, 0, 3);
+    }
+    stock.itemsHash = Stock_Hash(stock.items);
+    stock.total = 0;
+    foreach (var x5 in stock.items)
+    {
+        stock.total += x5;
+    }
+    mut List<int> list = [];
+    foreach (var x in stock.items)
+    {
+        list.Add(x * 2);
+    }
+    stock.doubled = Stock_Hash(list);
+    mut List<int> copy = []; copy.Resize(stock.items.count + 1);
+    var at2 = 1;
+    for (int i2 = 0; i2 < stock.items.count; i2++) copy[at2 + i2] = stock.items[i2];
+    stock.copied = Stock_HashArray(copy);
+    stock.itemsByHand.Add(stock.ticks * 7 % 13);
+    stock.itemsByHand.Add(stock.ticks * 3 % 5);
+    stock.itemsByHand.Add(stock.ticks % 4);
+    Stock_SortByHand(stock.itemsByHand);
+    stock.placeByHand = Stock_SearchByHand(stock.itemsByHand, 3);
+    stock.lastTwoByHand = -1;
+    for (int i = stock.itemsByHand.count - 1; i >= 0 && stock.lastTwoByHand < 0; i--)
+    {
+        if (stock.itemsByHand[i] == 2) stock.lastTwoByHand = i;
+    }
+    stock.oneEarlyByHand = -1;
+    for (int i = 0; i < stock.itemsByHand.count && i < 4 && stock.oneEarlyByHand < 0; i++)
+    {
+        if (stock.itemsByHand[i] == 1) stock.oneEarlyByHand = i;
+    }
+    stock.firstBigByHand = -1;
+    for (int i = 1; i < stock.itemsByHand.count && stock.firstBigByHand < 0; i++)
+    {
+        if (stock.itemsByHand[i] > 6) stock.firstBigByHand = i;
+    }
+    stock.lastBigByHand = -1;
+    for (int i = stock.itemsByHand.count - 1; i >= 0 && stock.lastBigByHand < 0; i--)
+    {
+        if (stock.itemsByHand[i] > 6) stock.lastBigByHand = i;
+    }
+    stock.cutByHand = 0;
+    if (stock.itemsByHand.count > 8)
+    {
+        int at = stock.itemsByHand.count / 2 - 1;
+        stock.cutByHand = stock.itemsByHand[at] * 100 + stock.itemsByHand[at + 1];
+        stock.itemsByHand.RemoveAt(at);
+        stock.itemsByHand.RemoveAt(at);
+    }
+    stock.goneByHand = 0;
+    for (int i = stock.itemsByHand.count - 1; i >= 0; i--)
+    {
+        if (stock.itemsByHand[i] > 10)
+        {
+            stock.itemsByHand.RemoveAt(i);
+            stock.goneByHand++;
+        }
+    }
+    if (stock.ticks % 4 == 0)
+    {
+        stock.itemsByHand.Insert(0, 8);
+        stock.itemsByHand.Insert(0, 9);
+        int first = stock.itemsByHand[0];
+        stock.itemsByHand[0] = stock.itemsByHand[2];
+        stock.itemsByHand[2] = first;
+    }
+    stock.itemsHashByHand = Stock_Hash(stock.itemsByHand);
+    stock.totalByHand = 0;
+    foreach (var x in stock.itemsByHand) stock.totalByHand += x;
+    mut List<int> twice = [];
+    foreach (var x in stock.itemsByHand) twice.Add(x * 2);
+    stock.doubledByHand = Stock_Hash(twice);
+    mut List<int> shifted = [0];
+    foreach (var x in stock.itemsByHand) shifted.Add(x);
+    stock.copiedByHand = Stock_Hash(shifted);
+}
+
+[Tick]
+system Stock_Prices(mut Stock stock)
+{
+    stock.added = 0;
+    for (int k = 0; k < 3; k++)
+    {
+        bool added = !stock.prices.Has((stock.ticks + k) % 6);
+        if (added) stock.prices[(stock.ticks + k) % 6] = stock.ticks * 2 + k;
+        if (added) stock.added++;
+    }
+    stock.took = MapTake(stock.prices, stock.ticks % 9, out stock.removed);
+    stock.hasPrice = MapHasValue(stock.prices, stock.ticks + 3);
+    stock.hasTwo = stock.prices.Has(2);
+    mut List<int> keyList = MapKeys(stock.prices);
+    keyList.Sort(a, b)
+    {
+        return a < b;
+    }
+    stock.keysHash = Stock_Hash(keyList);
+    mut List<int> valueList = MapValues(stock.prices);
+    valueList.Sort(a2, b2)
+    {
+        return a2 < b2;
+    }
+    stock.valuesHash = Stock_Hash(valueList);
+    stock.keys = stock.prices.count;
+    stock.addedByHand = 0;
+    for (int k = 0; k < 3; k++)
+    {
+        if (Stock_IndexByHand(stock.keysByHand, (stock.ticks + k) % 6) < 0)
+        {
+            stock.keysByHand.Add((stock.ticks + k) % 6);
+            stock.valuesByHand.Add(stock.ticks * 2 + k);
+            stock.addedByHand++;
+        }
+    }
+    int at = Stock_IndexByHand(stock.keysByHand, stock.ticks % 9);
+    stock.tookByHand = at >= 0;
+    stock.removedByHand = 0;
+    if (at >= 0)
+    {
+        stock.removedByHand = stock.valuesByHand[at];
+        stock.keysByHand.RemoveAt(at);
+        stock.valuesByHand.RemoveAt(at);
+    }
+    stock.hasPriceByHand = Stock_IndexByHand(stock.valuesByHand, stock.ticks + 3) >= 0;
+    stock.hasTwoByHand = Stock_IndexByHand(stock.keysByHand, 2) >= 0;
+    mut List<int> sortedKeys = [];
+    foreach (var key in stock.keysByHand) sortedKeys.Add(key);
+    Stock_SortByHand(sortedKeys);
+    stock.keysHashByHand = Stock_Hash(sortedKeys);
+    mut List<int> sortedValues = [];
+    foreach (var value in stock.valuesByHand) sortedValues.Add(value);
+    Stock_SortByHand(sortedValues);
+    stock.valuesHashByHand = Stock_Hash(sortedValues);
+    stock.keysCountByHand = stock.keysByHand.count;
+}
+
+[Tick]
+system Stock_Seen(mut Stock stock)
+{
+    stock.seen.Add(stock.ticks % 10);
+    stock.seen.Add(stock.ticks * 3 % 10);
+    var before = stock.seen.count;
+    mut List<int> gone = [];
+    foreach (var key in stock.seen)
+    {
+        if (key == stock.ticks % 4) gone.Add(key);
+    }
+    foreach (var key in gone) stock.seen.Remove(key);
+    stock.dropped = before - stock.seen.count;
+    Set<int> recent = [stock.ticks % 10, (stock.ticks + 1) % 10, 5];
+    stock.overlaps = SetOverlaps(stock.seen, recent);
+    stock.within = SetIsSubsetOf(recent, stock.seen);
+    if (stock.ticks % 5 == 0)
+    {
+        foreach (var item in recent)
+        {
+            if (stock.seen.Has(item)) stock.seen.Remove(item);
+            else stock.seen.Add(item);
+        }
+    }
+    if (stock.ticks % 6 == 0)
+    {
+        mut Set<int> shared = [];
+        if (stock.items.count > 16) shared = SetMet(stock.seen, stock.items);
+        mut List<int> gone2 = [];
+        foreach (var key2 in stock.seen)
+        {
+            if (!(stock.items.count > 16 ? shared.Has(key2) : stock.items.Contains(key2))) gone2.Add(key2);
+        }
+        foreach (var key2 in gone2) stock.seen.Remove(key2);
+    }
+    mut Set<int> again = [5, stock.ticks % 10];
+    if (stock.ticks % 3 != 0) again.Add((stock.ticks + 1) % 10);
+    stock.same = SetEquals(recent, again);
+    stock.hasFour = SetTryGet(stock.seen, 4, out stock.found);
+    mut List<int> listed = SetItems(stock.seen);
+    listed.Sort(a, b)
+    {
+        return a < b;
+    }
+    stock.seenHash = Stock_Hash(listed);
+    stock.fromList = ListSet(stock.items).count;
+    if (Stock_IndexByHand(stock.seenByHand, stock.ticks % 10) < 0) stock.seenByHand.Add(stock.ticks % 10);
+    if (Stock_IndexByHand(stock.seenByHand, stock.ticks * 3 % 10) < 0) stock.seenByHand.Add(stock.ticks * 3 % 10);
+    stock.droppedByHand = 0;
+    for (int i = stock.seenByHand.count - 1; i >= 0; i--)
+    {
+        if (stock.seenByHand[i] == stock.ticks % 4)
+        {
+            stock.seenByHand.RemoveAt(i);
+            stock.droppedByHand++;
+        }
+    }
+    mut List<int> recentByHand = [];
+    {
+        List<int> rItems = [stock.ticks % 10, (stock.ticks + 1) % 10, 5];
+        foreach (var r in rItems)
+        {
+            if (Stock_IndexByHand(recentByHand, r) < 0) recentByHand.Add(r);
+        }
+    }
+    stock.overlapsByHand = false;
+    stock.withinByHand = true;
+    foreach (var r in recentByHand)
+    {
+        if (Stock_IndexByHand(stock.seenByHand, r) >= 0) stock.overlapsByHand = true;
+        else stock.withinByHand = false;
+    }
+    if (stock.ticks % 5 == 0)
+    {
+        foreach (var r in recentByHand)
+        {
+            int at = Stock_IndexByHand(stock.seenByHand, r);
+            if (at >= 0) stock.seenByHand.RemoveAt(at);
+            else stock.seenByHand.Add(r);
+        }
+    }
+    if (stock.ticks % 6 == 0)
+    {
+        for (int i = stock.seenByHand.count - 1; i >= 0; i--)
+        {
+            if (Stock_IndexByHand(stock.itemsByHand, stock.seenByHand[i]) < 0) stock.seenByHand.RemoveAt(i);
+        }
+    }
+    mut List<int> againByHand = [5];
+    if (Stock_IndexByHand(againByHand, stock.ticks % 10) < 0) againByHand.Add(stock.ticks % 10);
+    if (stock.ticks % 3 != 0 && Stock_IndexByHand(againByHand, (stock.ticks + 1) % 10) < 0) againByHand.Add((stock.ticks + 1) % 10);
+    stock.sameByHand = againByHand.count == recentByHand.count;
+    foreach (var r in recentByHand)
+    {
+        if (Stock_IndexByHand(againByHand, r) < 0) stock.sameByHand = false;
+    }
+    stock.hasFourByHand = Stock_IndexByHand(stock.seenByHand, 4) >= 0;
+    stock.foundByHand = stock.hasFourByHand ? 4 : 0;
+    mut List<int> sortedSeen = [];
+    foreach (var s in stock.seenByHand) sortedSeen.Add(s);
+    Stock_SortByHand(sortedSeen);
+    stock.seenHashByHand = Stock_Hash(sortedSeen);
+    mut List<int> distinct = [];
+    foreach (var x in stock.itemsByHand)
+    {
+        if (Stock_IndexByHand(distinct, x) < 0) distinct.Add(x);
+    }
+    stock.fromListByHand = distinct.count;
+}
+
+[Tick]
+system Stock_Group(mut Stock stock)
+{
+    int key = stock.ticks * 7 % 5;
+    if (!stock.groups.Has(key))
+    {
+        stock.groups[key] = [];
+        stock.groupsMade++;
+    }
+    stock.groups[key].Add(stock.ticks);
+    if (stock.groups.Has((key + 1) % 5)) stock.groups[(key + 1) % 5].Add(-stock.ticks);
+    stock.grouped = stock.groups[key].count;
+    if (!stock.tally.TryGet(key, out mut int count)) count = 0;
+    count += 2;
+    stock.tally[key] = count;
+    stock.tallied = stock.tally[key];
+    mut int at = Stock_IndexByHand(stock.groupKeysByHand, key);
+    if (at < 0)
+    {
+        stock.groupKeysByHand.Add(key);
+        stock.groupCountsByHand.Add(0);
+        at = stock.groupKeysByHand.count - 1;
+        stock.groupsMadeByHand++;
+    }
+    stock.groupCountsByHand[at] = stock.groupCountsByHand[at] + 1;
+    int there = Stock_IndexByHand(stock.groupKeysByHand, (key + 1) % 5);
+    if (there >= 0) stock.groupCountsByHand[there] = stock.groupCountsByHand[there] + 1;
+    stock.groupedByHand = stock.groupCountsByHand[at];
+    stock.tallyByHand[key] = stock.tallyByHand[key] + 2;
+    stock.talliedByHand = stock.tallyByHand[key];
+}
+
+int Stock_HashArray(List<int> values)
+{
+    mut int h = 17;
+    for (int i = 0; i < values.count; i++) h = (h * 31 + values[i] + 1000) % 1000003;
+    return h;
+}
+
+int Stock_Hash(List<int> values)
+{
+    mut int h = 17;
+    foreach (var v in values) h = (h * 31 + v + 1000) % 1000003;
+    return h;
+}
+
+void Stock_SortByHand(mut List<int> values)
+{
+    for (int i = 1; i < values.count; i++)
+    {
+        int v = values[i];
+        mut int j = i - 1;
+        while (j >= 0 && values[j] > v)
+        {
+            values[j + 1] = values[j];
+            j--;
+        }
+        values[j + 1] = v;
+    }
+}
+
+int Stock_SearchByHand(List<int> values, int wanted)
+{
+    mut int low = 0;
+    mut int high = values.count - 1;
+    while (low <= high)
+    {
+        int middle = low + (high - low) / 2;
+        if (values[middle] == wanted) return middle;
+        if (values[middle] < wanted) low = middle + 1;
+        else high = middle - 1;
+    }
+    return -low - 1;
+}
+
+int Stock_IndexByHand(List<int> values, int wanted)
+{
+    for (int i = 0; i < values.count; i++)
+    {
+        if (values[i] == wanted) return i;
+    }
+    return -1;
+}
+
+// .NET's List<T>.BinarySearch(item), of numbers and enums: the place of one equal to `item` in a list sorted from
+// the least, or where there is none, the place it would go as -(place) - 1. It halves as .NET does, so of several
+// equal ones it finds the one .NET finds.
+int ListBinarySearch<T>(List<T> list, T item)
+{
+    mut int low = 0;
+    mut int high = list.count - 1;
+    while (low <= high)
+    {
+        int middle = low + (high - low) / 2;
+        if (list[middle] == item) return middle;
+        if (list[middle] < item) low = middle + 1;
+        else high = middle - 1;
+    }
+    return -low - 1;
+}
+
+// .NET's List<T>.IndexOf(item, index, count): the first place from `index`, over `count` elements, of one equal
+// to `item`, or -1. Where .NET throws (a range past either end of the list), the part of the range in the list.
+int ListIndexOfIn<T>(List<T> list, T item, int index, int count)
+{
+    mut long end = index;
+    end += count;
+    int from = index < 0 ? 0 : index;
+    int to = end > list.count ? list.count : int(end);
+    for (int i = from; i < to; i++)
+    {
+        if (list[i] == item) return i;
+    }
+    return -1;
+}
+
+// .NET's List<T>.InsertRange: `items` put in at `index` in their order, and what was there moved up once. The
+// index is kept within the list, as `Insert` keeps it, where .NET throws.
+void ListInsertRange<T>(mut List<T> list, int index, List<T> items)
+{
+    int at = index < 0 ? 0 : index > list.count ? list.count : index;
+    int added = items.count;
+    int old = list.count;
+    list.Resize(old + added);
+    for (int i = old - 1; i >= at; i--) list[i + added] = list[i];
+    for (int k = 0; k < added; k++) list[at + k] = items[k];
+}
+
+// .NET's List<T>.LastIndexOf: the place of the last element equal to `item`, or -1.
+int ListLastIndexOf<T>(List<T> list, T item)
+{
+    for (int i = list.count - 1; i >= 0; i--)
+    {
+        if (list[i] == item) return i;
+    }
+    return -1;
+}
+
+// .NET's List<T>.GetRange: a copy of `count` elements from `index`. Where .NET throws (a range past either end
+// of the list), the part of the range that is in the list.
+List<T> ListRange<T>(List<T> list, int index, int count)
+{
+    mut List<T> part = [];
+    mut long end = index;
+    end += count;
+    int from = index < 0 ? 0 : index;
+    int to = end > list.count ? list.count : int(end);
+    for (int i = from; i < to; i++) part.Add(list[i]);
+    return part;
+}
+
+// .NET's List<T>.RemoveRange: `count` elements from `index` taken out, and what follows moved down once. Where
+// .NET throws (a range past either end of the list), the part of the range that is in the list.
+void ListRemoveRange<T>(mut List<T> list, int index, int count)
+{
+    mut long end = index;
+    end += count;
+    int from = index < 0 ? 0 : index;
+    int to = end > list.count ? list.count : int(end);
+    if (to <= from) return;
+    int gone = to - from;
+    for (int i = to; i < list.count; i++) list[i - gone] = list[i];
+    list.Resize(list.count - gone);
+}
+
+// .NET's List<T>.Reverse(index, count): those elements in the other order. Where .NET throws (a range past either
+// end of the list), the part of the range that is in the list.
+void ListReverseRange<T>(mut List<T> list, int index, int count)
+{
+    mut long end = index;
+    end += count;
+    mut int low = index < 0 ? 0 : index;
+    mut int high = (end > list.count ? list.count : int(end)) - 1;
+    while (low < high)
+    {
+        var swapped = list[low];
+        list[low] = list[high];
+        list[high] = swapped;
+        low += 1;
+        high -= 1;
+    }
+}
+
+// A HashSet made from a list (`new HashSet<T>(list)`): each element once, in the order it is first met.
+Set<T> ListSet<T>(List<T> list)
+{
+    mut Set<T> keys = [];
+    foreach (var item in list) keys.Add(item);
+    return keys;
+}
+
+// .NET's Dictionary.ContainsValue: every entry looked at.
+bool MapHasValue<K, V>(Map<K, V> map, V value)
+{
+    foreach (var entry in map)
+    {
+        if (entry.value == value) return true;
+    }
+    return false;
+}
+
+// .NET's Dictionary.Keys as a list (`new List<K>(map.Keys)`): in the order the keys were added.
+List<K> MapKeys<K, V>(Map<K, V> map)
+{
+    mut List<K> keys = [];
+    foreach (var entry in map) keys.Add(entry.key);
+    return keys;
+}
+
+// .NET's Dictionary.Remove(key, out value): whether the key was there, its value given and the key taken out.
+bool MapTake<K, V>(mut Map<K, V> map, K key, out V value)
+{
+    if (!map.Has(key))
+    {
+        value = default;
+        return false;
+    }
+    value = map[key];
+    map.Remove(key);
+    return true;
+}
+
+// .NET's Dictionary.Values as a list (`new List<V>(map.Values)`): in the order their keys were added.
+List<V> MapValues<K, V>(Map<K, V> map)
+{
+    mut List<V> values = [];
+    foreach (var entry in map) values.Add(entry.value);
+    return values;
+}
+
+// .NET's Queue<T>: a list, and the place of its first element beside it, so that taking one moves nothing. What
+// was taken is dropped once it is half of the list (and 16 at least): each element is moved once at most.
+// An empty queue gives the type's zero where .NET throws.
+[InPlace]
+struct Queue<T>
+{
+    List<T> items;
+    int head;
+
+    int Count() { return items.count - head; }
+    mut void Enqueue(T item) { items.Add(item); }
+    T Peek()
+    {
+        T none = default;
+        return head < items.count ? items[head] : none;
+    }
+    mut T Dequeue()
+    {
+        mut T item = default;
+        if (head >= items.count) return item;
+        item = items[head];
+        head += 1;
+        if (head == items.count)
+        {
+            items.Clear();
+            head = 0;
+        }
+        else if (head >= 16 && head * 2 >= items.count)
+        {
+            for (int i = head; i < items.count; i++) items[i - head] = items[i];
+            items.Resize(items.count - head);
+            head = 0;
+        }
+        return item;
+    }
+    mut void Clear()
+    {
+        items.Clear();
+        head = 0;
+    }
+}
+
+// .NET's Queue<T>.ToArray: its elements from the first, as a list.
+List<T> QueueItems<T>(Queue<T> queue)
+{
+    mut List<T> items = [];
+    for (int i = queue.head; i < queue.items.count; i++) items.Add(queue.items[i]);
+    return items;
+}
+
+// .NET's Queue<T>.TryDequeue: whether there was a first element, taken out into `item` (the type's zero where
+// there was none).
+bool QueueTryDequeue<T>(mut Queue<T> queue, out T item)
+{
+    if (queue.head >= queue.items.count)
+    {
+        item = default;
+        return false;
+    }
+    item = queue.Dequeue();
+    return true;
+}
+
+// .NET's Queue<T>.TryPeek: whether there is a first element, read into `item` (the type's zero where there is none).
+bool QueueTryPeek<T>(Queue<T> queue, out T item)
+{
+    if (queue.head >= queue.items.count)
+    {
+        item = default;
+        return false;
+    }
+    item = queue.items[queue.head];
+    return true;
+}
+
+// .NET's HashSet.SetEquals: whether the set and `other` have the same keys.
+bool SetEquals<T>(Set<T> set, Set<T> other)
+{
+    return set.count == other.count && SetIsSubsetOf(set, other);
+}
+
+// .NET's HashSet.IsSubsetOf: whether every key of the set is among `other`'s.
+bool SetIsSubsetOf<T>(Set<T> set, Set<T> other)
+{
+    if (set.count > other.count) return false;
+    foreach (var key in set)
+    {
+        if (!other.Has(key)) return false;
+    }
+    return true;
+}
+
+// A HashSet's keys as a list (`new List<T>(set)`): in the order they were added.
+List<T> SetItems<T>(Set<T> set)
+{
+    mut List<T> items = [];
+    foreach (var key in set) items.Add(key);
+    return items;
+}
+
+// The elements of a list that are keys of a set, each once.
+Set<T> SetMet<T>(Set<T> set, List<T> list)
+{
+    mut Set<T> met = [];
+    foreach (var item in list)
+    {
+        if (set.Has(item)) met.Add(item);
+    }
+    return met;
+}
+
+// .NET's HashSet.Overlaps: whether a key of the set is among `other`'s.
+bool SetOverlaps<T>(Set<T> set, Set<T> other)
+{
+    foreach (var item in other)
+    {
+        if (set.Has(item)) return true;
+    }
+    return false;
+}
+
+// .NET's HashSet.TryGetValue: whether `item` is there, and the key it equals (itself), or the type's zero.
+bool SetTryGet<T>(Set<T> set, T item, out T actual)
+{
+    if (set.Has(item))
+    {
+        actual = item;
+        return true;
+    }
+    actual = default;
+    return false;
+}
+
+// .NET's Stack<T>: a list whose last element is the top. An empty stack gives the type's zero where .NET throws.
+[InPlace]
+struct Stack<T>
+{
+    List<T> items;
+
+    int Count() { return items.count; }
+    mut void Push(T item) { items.Add(item); }
+    T Peek()
+    {
+        T none = default;
+        return items.count > 0 ? items[items.count - 1] : none;
+    }
+    mut T Pop()
+    {
+        mut T top = default;
+        if (items.count == 0) return top;
+        top = items[items.count - 1];
+        items.Resize(items.count - 1);
+        return top;
+    }
+    mut void Clear() { items.Clear(); }
+}
+
+// .NET's Stack<T>.ToArray: its elements from the top down, as a list.
+List<T> StackItems<T>(Stack<T> stack)
+{
+    mut List<T> items = [];
+    for (int i = stack.items.count - 1; i >= 0; i--) items.Add(stack.items[i]);
+    return items;
+}
+
+// .NET's Stack<T>.TryPeek: whether there is a top element, read into `item` (the type's zero where there is none).
+bool StackTryPeek<T>(Stack<T> stack, out T item)
+{
+    if (stack.items.count == 0)
+    {
+        item = default;
+        return false;
+    }
+    item = stack.items[stack.items.count - 1];
+    return true;
+}
+
+// .NET's Stack<T>.TryPop: whether there was a top element, taken off into `item` (the type's zero where there
+// was none).
+bool StackTryPop<T>(mut Stack<T> stack, out T item)
+{
+    if (stack.items.count == 0)
+    {
+        item = default;
+        return false;
+    }
+    item = stack.Pop();
+    return true;
+}

@@ -1,0 +1,160 @@
+settings
+{
+    title = "Physics2DTest";
+    tickRate = 60;
+}
+
+component Crate2D
+{
+    Entity Deck;
+    Entity Ice;
+    Entity Marker;
+    float DeckX;
+    float Spin;
+}
+
+[Tick]
+system Crate2D_Sail(Crate2D crate2D, mut World world)
+{
+    world.Edit<Box2D.Body>(crate2D.Deck, purrEd) { purrEd.position += float2(1, 0); }
+    world.Edit<Box2D.Body>(crate2D.Ice, purrEd) { purrEd.position += float2(1, 0); }
+}
+
+[Tick]
+system Crate2D_MoveDeck(mut Crate2D crate2D, mut World world)
+{
+    if (!world.Exists(crate2D.Deck) || !world.Exists(crate2D.Marker)) return;
+    crate2D.DeckX = world.Get<Box2D.Body>(crate2D.Deck).position.x;
+    world.Edit<Transform>(crate2D.Marker, purrEd) { purrEd.localPosition = Godot.Place(world.Get<Box2D.Body>(crate2D.Deck).position); }
+    world.Edit<Box2D.Body>(crate2D.Deck, purrEd) { purrEd.position = world.Get<Transform>(crate2D.Marker).localPosition.xy + float2(1, 0); }
+}
+
+[Tick]
+system Crate2D_SpinCrate(mut Box2D.Body body, Crate2D mine)
+{
+    body.turn += mine.Spin;
+    body.velocity = float2(0, -1);
+}
+
+component Kicker2D
+{
+    Entity<Crate2D> Crate;
+    int Contacts;
+}
+
+event(PlayerJoined) Kicker2D_Join()
+{
+    Spawn(Kicker2D, Box2D.Body, Godot.Layers { layer = 1, mask = 1 }, Box2D.CollisionFilter { category = 0x100000001, mask = 0x100000001 });
+}
+
+event(Box2D.Touched touch) Kicker2D_Enter(mut Kicker2D kicker2D, World world)
+{
+    if (!world.Has<Crate2D>(touch.other)) return;
+    kicker2D.Contacts++;
+}
+
+event(Box2D.Hit hit) Kicker2D_Struck(mut Box2D.Body body, World world, with Kicker2D)
+{
+    if (world.Has<Crate2D>(hit.other) && hit.speed > 200.0) body.impulse += hit.normal * hit.point.x;
+}
+
+[Tick]
+system Kicker2D_Kick(mut Box2D.Body body, Kicker2D kicker2D, Time time, mut World world)
+{
+    if (!world.Has<Crate2D>(kicker2D.Crate)) GodotPushAt2D(body, (float2(0, -1) * 10.0) * time.dt, float2(1, 0));
+    else GodotPushAt2D(body, float2(0, -1), float2(1, 0));
+    if (!world.Has<Crate2D>(kicker2D.Crate)) return;
+    GodotPushOtherAt2D(world, kicker2D.Crate, world.Get<Box2D.Body>(kicker2D.Crate).velocity, float2(1, 0));
+    GodotPushOther2D(world, kicker2D.Crate, (float2(0, -1)) * time.dt);
+    GodotTurnOther2D(world, kicker2D.Crate, (3.0) * time.dt);
+    world.Edit<Crate2D>(kicker2D.Crate, Crate), world.Edit<Box2D.Body>(kicker2D.Crate, CrateBox2DBody), world.Edit<Godot.Layers>(kicker2D.Crate, CrateGodotLayers), world.Edit<Box2D.CollisionFilter>(kicker2D.Crate, CrateBox2DCollisionFilter)
+    {
+        if (kicker2D.Contacts > 0) Crate2D_Deliver(CrateBox2DBody, CrateGodotLayers, CrateBox2DCollisionFilter, Crate);
+        else Crate2D_Cast(CrateGodotLayers, CrateBox2DCollisionFilter, Crate);
+    }
+}
+
+component Prober2D
+{
+    float Clear = 1.0;
+}
+
+event(PlayerJoined) Prober2D_Join()
+{
+    Spawn(Prober2D, Box2D.Body, Godot.Layers { layer = 1, mask = 1 }, Box2D.CollisionFilter { category = 0x100000001, mask = 0x100000001 });
+}
+
+[Tick]
+system Prober2D_Probe(Box2D.Body body, mut Prober2D prober2D, Box2D.Physics physics2D)
+{
+    mut float2 query_pos = body.position;
+    mut float query_rot = body.angle;
+    mut long query_mask = 0xFFFFFFFFL;
+    mut bool query_areas = false;
+    mut float2 query_motion = float2(1, 0) * 40.0;
+    bool cast_hit = physics2D.Cast(Box2D.Box { size = float2(8.0, 8.0) }, query_pos, query_rot, query_pos + query_motion, out var cast_cast, body, query_areas, Box2D.QueryFilter { category = -1, mask = query_mask });
+    float cast_fraction = cast_hit ? cast_cast.fraction : 1.0;
+    prober2D.Clear = cast_fraction;
+}
+
+scene Main { }
+
+component Walker2D
+{
+    float Speed = 4.0;
+    bool OnGround;
+}
+
+event(EarlySpawned) Walker2D_Setup(with Main)
+{
+    Spawn(Walker2D, Box2D.Body, Godot.Character2D, Godot.Layers { layer = 1, mask = 1 }, Box2D.CollisionFilter { category = 0x100000001, mask = 0x100000001 });
+    Spawn(Crate2D, Box2D.Body, Godot.Layers { layer = 1, mask = 1 }, Box2D.CollisionFilter { category = 0x100000001, mask = 0x100000001 });
+}
+
+[Tick]
+system Walker2D_Step(mut Box2D.Body body, mut Godot.Character2D character, mut Walker2D walker2D, Time time, Box2D.Physics physics2D)
+{
+    character.velocity = Godot.Rotated(float2(walker2D.Speed, 0.0), 0.1);
+    Godot.MoveAndSlide(physics2D, body, character, time.dt);
+    walker2D.OnGround = character.onFloor;
+}
+
+void Crate2D_Deliver(mut Box2D.Body body, mut Godot.Layers layers, mut Box2D.CollisionFilter filter, mut Crate2D crate2D)
+{
+    Crate2D_Cast(layers, filter, crate2D);
+    body.velocity = float2(0, 0);
+}
+
+void Crate2D_Cast(mut Godot.Layers layers, mut Box2D.CollisionFilter filter, mut Crate2D crate2D)
+{
+    crate2D.Spin = 0;
+    layers.layer = long(4) & 0xFFFFFFFFL;
+    Godot.SetFilter(filter, layers.layer, layers.mask, false);
+    layers.mask = long(7) & 0xFFFFFFFFL;
+    Godot.SetFilter(filter, layers.layer, layers.mask, false);
+}
+
+// Godot's ApplyImpulse (ApplyForce: a tick's worth) beside the body's middle: the push, and the turn it makes
+void GodotPushAt2D(mut Box2D.Body body, float2 push, float2 at)
+{
+    body.impulse += push;
+    body.turn += at.x * push.y - at.y * push.x;
+}
+
+// Godot's ApplyCentralImpulse (ApplyCentralForce: a tick's worth) of another entity's body
+void GodotPushOther2D(mut World world, Entity other, float2 push)
+{
+    world.Edit<Box2D.Body>(other, body) { body.impulse += push; }
+}
+
+// ...of another entity's body
+void GodotPushOtherAt2D(mut World world, Entity other, float2 push, float2 at)
+{
+    world.Edit<Box2D.Body>(other, body) { GodotPushAt2D(body, push, at); }
+}
+
+// Godot's ApplyTorqueImpulse (ApplyTorque: a tick's worth) of another entity's body
+void GodotTurnOther2D(mut World world, Entity other, float push)
+{
+    world.Edit<Box2D.Body>(other, body) { body.turn += push; }
+}

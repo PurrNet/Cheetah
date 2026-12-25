@@ -1,0 +1,15 @@
+event(EarlySpawned) Rig(with Main)
+{
+    var truck = Spawn(ASimulatedActor, ATruck, Transform { localPosition = float3(100, 0, 0), localRotation = quaternion.AxisAngle(float3(0, 0, 1), Math.Radians(90)), localScale = float3(2) });
+    var crate = Spawn(ASimulatedActor, ABale, Transform { localPosition = float3(100, 50, 0) }, Box3D.Body, Box3D.Target, Box3D.Box { size = float3(20, 20, 20), density = 0.001 });
+    var loose = Spawn(ASimulatedActor, ABale, Transform { localPosition = float3(500, 0, 0) }, Box3D.Body { gravityScale = 0 }, Box3D.Target, Box3D.Box { size = float3(20, 20, 20), density = 0.001 });
+    Spawn(ASimulatedActor, AYard { Truck = truck, Bale = crate, Loose = loose }, Transform);
+}
+
+// As the editor writes a class with a body that doesn't simulate
+event(EarlySpawned) Body(with ABale, without Box3D.Body)
+{
+    this.Add(Box3D.Body { type = Box3D.BodyType.Kinematic });
+    this.Add(Box3D.Target);
+    this.Add(Box3D.Box { size = float3(20, 20, 20), density = 0.001 });
+}

@@ -1,0 +1,30 @@
+// Another file of the same build: the build's symbols are here too, and the
+// game's file's own aren't.
+namespace Extra;
+
+const int BONUS = 7;
+
+// Parts a game that names nothing of them is built without
+#if PACKAGE_NAMED_ASKED_FOR
+const int ASKED_FOR = 9;
+#endif
+#if PACKAGE_NAMED_ASKED || PACKAGE_NAMED_FAST_THERE_TOO || PACKAGE_NAMED_LOCAL_
+const int PARTS = 1;
+#else
+const int PARTS = 0; // Named by no file of the game: a longer name, and this package's own words, aren't it
+#endif
+
+#if FAST
+const int FAST_THERE = 1;
+#else
+const int FAST_THERE = 0;
+#endif
+
+#if LOCAL
+const int LOCAL_THERE = 1;
+#else
+const int LOCAL_THERE = 0;
+#endif
+
+const bool SAYS_LOCAL = defined(LOCAL); // The game's file's own #define isn't this file's
+const int SIDE_THERE = define(SIDE, 0); // ...and the build's value is every file's

@@ -1,0 +1,101 @@
+// What taking from a pool and giving back to it costs a tick: a queue that is a map's value (perf_pools.c)
+scene Main { }
+// how: 0 nothing, 1 a map of queues, each taken out, changed and put back; 2 each changed where it is, as C#'s
+// `pools[key].Dequeue()` is written; 3 the queue a field of its own
+singleton Pools { Map<int, Queue<int>> held; Queue<int> own; int size; int how; int hash; }
+
+system Fill(mut Pools pools)
+{
+    if (pools.own.Count() == pools.size) return;
+    pools.held.Clear();
+    pools.own.Clear();
+    for (var k = 0; k < 4; k++)
+    {
+        mut Queue<int> queue = default;
+        for (var i = 0; i < pools.size; i++) queue.Enqueue(i);
+        pools.held[k] = queue;
+    }
+    for (var i = 0; i < pools.size; i++) pools.own.Enqueue(i);
+}
+
+system Take(mut Pools pools)
+{
+    if (pools.how == 0) return;
+    mut var sum = 0;
+    for (var i = 0; i < 100; i++)
+    {
+        if (pools.how == 1)
+        {
+            var taken = QueueDequeueInMap(pools.held, i & 3);
+            QueueEnqueueInMap(pools.held, i & 3, taken);
+            sum += taken;
+        }
+        else if (pools.how == 2)
+        {
+            var taken = pools.held[i & 3].Dequeue();
+            pools.held[i & 3].Enqueue(taken);
+            sum += taken;
+        }
+        else
+        {
+            var taken = pools.own.Dequeue();
+            pools.own.Enqueue(taken);
+            sum += taken;
+        }
+    }
+    pools.hash = sum;
+}
+
+[InPlace]
+struct Queue<T>
+{
+    List<T> items;
+    int head;
+
+    int Count() { return items.count - head; }
+    mut void Enqueue(T item) { items.Add(item); }
+    T Peek()
+    {
+        T none = default;
+        return head < items.count ? items[head] : none;
+    }
+    mut T Dequeue()
+    {
+        mut T item = default;
+        if (head >= items.count) return item;
+        item = items[head];
+        head += 1;
+        if (head == items.count)
+        {
+            items.Clear();
+            head = 0;
+        }
+        else if (head >= 16 && head * 2 >= items.count)
+        {
+            for (int i = head; i < items.count; i++) items[i - head] = items[i];
+            items.Resize(items.count - head);
+            head = 0;
+        }
+        return item;
+    }
+    mut void Clear()
+    {
+        items.Clear();
+        head = 0;
+    }
+}
+
+T QueueDequeueInMap<K, T>(mut Map<K, Queue<T>> held, K key)
+{
+    mut var queue = held[key];
+    var item = queue.Dequeue();
+    held[key] = queue;
+    return item;
+}
+
+void QueueEnqueueInMap<K, T>(mut Map<K, Queue<T>> held, K key, T item)
+{
+    mut var queue = held[key];
+    queue.Enqueue(item);
+    held[key] = queue;
+}

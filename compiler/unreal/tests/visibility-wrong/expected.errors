@@ -1,0 +1,69 @@
+Wrong.h:35:25: error: PUE0015: this is FPlayerID, and who sees it goes here: an FAudience or an FVisibilityGroup
+   35 | 		Visibility::Set(this, OwnerId);
+      | 		                      ^
+      = note: one player is FAudience::Only(Player)
+Wrong.h:36:19: error: PUE0015: the Actor goes first: Visibility::Set(this, FAudience::Only(OwnerId))
+   36 | 		Visibility::Set(OwnerId, FAudience::All());
+      | 		                ^
+Wrong.h:37:3: error: PUE0005: it takes 2 values, not 1
+   37 | 		Visibility::Set<UPurse>(FAudience::Only(OwnerId));
+      | 		^
+      = note: write Visibility::Set<UHand>(this, FAudience::Only(OwnerId))
+Wrong.h:38:3: error: PUE0015: what is hidden of an Actor is a USimulatedComponent of it, and UBoxComponent isn't one
+   38 | 		Visibility::Set<UBoxComponent>(this, FAudience::None());
+      | 		^
+      = note: put what is secret in one, on the Actor: Visibility::Set<UHand>(this, FAudience::Only(OwnerId)). The whole Actor is Visibility::Set(this, ...)
+Wrong.h:39:3: error: PUE0015: Reset is of one component: Visibility::Reset<UHand>(this)
+   39 | 		Visibility::Reset(this);
+      | 		^
+      = note: everyone sees the whole Actor again by Visibility::Set(this, FAudience::All())
+Wrong.h:40:3: error: PUE0007: Visibility has no Hide
+   40 | 		Visibility::Hide(this);
+      | 		^
+      = note: it has Set(this, FAudience::Only(OwnerId)), Set<UHand>(this, ...), Reset<UHand>(this), CreateGroup(Audience), Set(Group, Audience) and DestroyGroup(Group)
+Wrong.h:41:26: error: PUE0005: this is FVisibilityGroup, and FAudience goes here
+   41 | 		Visibility::Set(Group, Group);
+      | 		                       ^
+Wrong.h:42:20: error: PUE0007: FAudience has no Everybody
+   42 | 		FAudience Some = FAudience::Everybody();
+      | 		                 ^
+      = note: it has All(), None(), Only(Player) and From(Players), and of one you made Add(Player), Remove(Player) and Contains(Player)
+Wrong.h:43:8: error: PUE0007: an FAudience has no Clear
+   43 | 		Some.Clear();
+      | 		     ^
+      = note: it has Add(Player), Remove(Player) and Contains(Player)
+Wrong.h:44:9: error: PUE0007: FVisibilityGroup has nothing to call. Give it to Visibility::Set, as Visibility::Set(this, Clues)
+   44 | 		Group.Set(FAudience::All());
+      | 		      ^
+Wrong.h:45:3: error: PUE0005: this can't be changed
+   45 | 		FAudience::All().Add(OwnerId);
+      | 		^
+Wrong.h:50:3: error: PUE0005: Fixed is const
+   50 | 		Fixed.Add(OwnerId);
+      | 		^
+Wrong.h:51:40: error: PUE0005: %d takes a whole number, and this is FAudience
+   51 | 		UE_LOG(LogTemp, Display, TEXT("%d"), Fixed);
+      | 		                                     ^
+      = note: write a number
+Wrong.h:53:2: error: PUE0003: there's no event 'Shown' to hear
+   53 | 	ON(Shown) void Appear() { }
+      | 	^
+      = note: what each machine is shown is its own: write ON(Shown, Local) UFUNCTION()
+Wrong.h:58:35: error: PUE0003: a COMMAND can't be sent FAudience, which is the match's own to make
+   58 | 	COMMAND(WithOwnership) void Tell(FAudience Who) { Visibility::Set(this, Who); }
+      | 	                                 ^
+      = note: send the players it's made of, a TArray<FPlayerID> or one FPlayerID, and check who sends it
+Wrong.h:54:25: error: PUE0003: Unreal finds Vanish by its name, so it has to be a UFUNCTION
+   54 | 	ON(Hidden, Local) void Vanish();
+      | 	                       ^
+      = note: write ON(Hidden, Local) UFUNCTION() void Vanish(...)
+Wrong.h:55:45: error: PUE0015: ON(Shown) has nothing to say: its method takes nothing
+   55 | 	ON(Shown, Local) UFUNCTION() void AppearTo(FPlayerID Player);
+      | 	                                           ^
+Wrong.h:56:2: error: PUE0015: ON(Shown) is of what this machine shows, which is one thing: take Verified off
+   56 | 	ON(Shown, Local, Verified) UFUNCTION() void AppearSure();
+      | 	^
+Wrong.h:57:2: error: PUE0003: this machine can't hear FTold: its Who is FAudience, which only the match has
+   57 | 	ON(Told, Local) UFUNCTION() void Hear(const FTold& Who);
+      | 	^
+      = note: say what this machine needs in a field of its own, like an FPlayerID, in an event without Who

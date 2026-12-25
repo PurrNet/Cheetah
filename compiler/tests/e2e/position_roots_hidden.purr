@@ -1,0 +1,37 @@
+// A recipient who can't see an entity's parent reads the entity's position as the server does, bit for bit.
+// Where the hidden entities above it hold a Transform, it is given their product as an anchor. Where they hold
+// none there is nothing to stand in for: it gets no anchor, and its position is its localPosition on both.
+
+settings { maxPlayers = 2; }
+
+component Shelf { int id; }
+component Box { float3 at; float3 matrix; }
+
+singleton Probe
+{
+    Entity shelf;
+    Entity box;
+    Entity pier;
+    Entity buoy;
+}
+
+scene Main { }
+
+event(EarlySpawned) Setup(with Main, mut Probe probe)
+{
+    var others = Visibility.CreateGroup(Audience.Only(PlayerID(1)));
+    // A shelf that holds no Transform, which the first player can't see, and a box on it
+    probe.shelf = Spawn(Shelf { id = 1 }, Visibility { group = others });
+    probe.box = Spawn(Transform { localPosition = float3(-0.0, 2, -0.0) }, Box);
+    probe.box.SetParent(probe.shelf, false);
+    // A pier that holds one, hidden as the shelf is, and a buoy under it
+    probe.pier = Spawn(Transform { localPosition = float3(-0.0, -0.0, -0.0) }, Shelf { id = 2 }, Visibility { group = others });
+    probe.buoy = Spawn(Transform { localPosition = float3(-0.0, -1.5, -0.0) }, Box);
+    probe.buoy.SetParent(probe.pier, false);
+}
+
+system Measure(Transform transform, mut Box box, World world)
+{
+    box.at = transform.position;
+    box.matrix = world.LocalToWorld(this).c3.xyz;
+}

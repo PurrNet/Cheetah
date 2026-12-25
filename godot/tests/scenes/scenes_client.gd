@@ -1,0 +1,75 @@
+## The second machine of scenes_host.gd: joins the host on Godot's UDP at 127.0.0.1, and once it has shown the first
+## level, a fresh copy of it, then the next level, each with its two bodies, and its confirmed ticks past the change have
+## had the host's hashes, leaves and joins again in level 2. Reports to user://scenes_client.json for the host.
+extends SceneTree
+
+const ScenesHost := preload("res://tests/scenes/scenes_host.gd")
+const RESULT := "user://scenes_client.json"
+const LIMIT_MS := 80000
+
+var joined := false
+var step := 0
+var born := -1
+var said := PackedStringArray()
+var level_ticks: Array[int] = []   # the tick each level shown came at, by Match.time_since_level_load
+
+
+func _initialize() -> void:
+	change_scene_to_file(ProjectSettings.get_setting("application/run/main_scene"))
+
+
+func _process(_delta: float) -> bool:
+	var runner := root.get_node_or_null("Purr") as PurrRunner
+	var path := ScenesHost.LEVEL_2 if step >= 2 else ScenesHost.RIG
+	if Time.get_ticks_msec() > LIMIT_MS:
+		return _write(["at step %d: %s" % [step, ScenesHost.seen(self, path, born)]])
+	if runner == null or current_scene == null:
+		return false
+	if runner.error != "":
+		return _write(["the client's runner failed: " + runner.error])
+	if step == 4:
+		# Leave takes us back to a solo copy of the first scene. The next join starts in level 2.
+		if not runner.status.get("server", false) or current_scene.scene_file_path != ScenesHost.RIG:
+			return false
+		joined = false
+		step = 5
+	if not joined and runner.simulation:
+		runner.bind_address = "127.0.0.1"
+		runner.godot_network = true
+		if not runner.request(PurrRunner.Request.JOIN, "127.0.0.1:" + OS.get_cmdline_user_args()[0]):
+			return _write(["the client couldn't join: the error above says why"])
+		joined = true
+	if runner.status.get("server", true):
+		return false
+	var now := ScenesHost.seen(self, path, born)
+	if step < 3 and now.begins_with("ok"):
+		said.append(now.substr(3))
+		level_ticks.append(ScenesHost.level_tick())
+		born = (Simulated.find_all(SceneArena)[0] as SceneArena).born
+		step += 1
+		var file := FileAccess.open(ScenesHost.SHOWN, FileAccess.WRITE)
+		file.store_string(str(step))
+		file.close()
+	if step == 3:
+		var resyncs := int(runner.status.get("resyncs", 0))
+		if resyncs != 0:
+			return _write(["%d confirmed ticks had other hashes than the host's" % resyncs])
+		if runner.packet and runner.packet.verified_tick > born + 60:
+			said.append("confirmed to tick %d with the host's hashes" % runner.packet.verified_tick)
+			Session.leave()
+			born = level_ticks[1]
+			step = 4
+	if step == 5 and now.begins_with("ok") and ScenesHost.level_tick() == level_ticks[2]:
+		var roots := root.get_children().filter(func(node: Node) -> bool: return node is SceneKeeper)
+		if roots.size() != 1:
+			return _write(["after rejoin: %d keeper nodes under the root, including inactive copies" % roots.size()])
+		return _write([], "; ".join(said) + "; rejoined: " + now)
+	return false
+
+
+func _write(failures: Array, seen := "") -> bool:
+	var f := FileAccess.open(RESULT, FileAccess.WRITE)
+	f.store_string(JSON.stringify({"done": true, "failures": failures, "seen": seen, "level_ticks": level_ticks}))
+	f.close()
+	quit(0 if failures.is_empty() else 1)
+	return true

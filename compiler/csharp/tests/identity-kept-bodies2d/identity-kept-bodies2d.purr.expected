@@ -1,0 +1,594 @@
+settings
+{
+    title = "Unity's Rigidbody2D kept, and another's, run";
+    tickRate = 50;
+    maxPlayers = 1;
+}
+
+component Animated2D
+{
+    float speed = 3;
+}
+
+event(Spawned) Animated2D_Start(with Animated2D)
+{
+}
+
+[Tick]
+[FixedStep]
+system Animated2D_FixedUpdate(Animated2D animated2D, mut Box2D.Body rb)
+{
+    rb.velocity = float2(animated2D.speed, rb.velocity.y);
+    Send(PurrShown_Game_float2 { self = this, line = 1203288446, a0 = rb.velocity });
+}
+
+component Bumper2D
+{
+    int bodies;
+    int scenery;
+    int contactBodies;
+    float damped;
+}
+
+event(Box2D.Touched touched) Bumper2D_OnCollisionEnter2D(mut Bumper2D bumper2D, Box2D.Physics physics2D, mut World world)
+{
+    if (touched.sensor) return;
+    UnityCollision2D collision = UnityCollision2D { self = this, part = touched.part, other = touched.other, otherPart = touched.otherPart, contacts = UnityContacts2D(physics2D, world, this, touched.part, touched.other, touched.otherPart) };
+    if (collision.contacts.count > 0 && world.Has<Box2D.Body>(UnityRigidbody2D(world, collision.contacts[0].collider))) bumper2D.contactBodies += 1;
+    var body = UnityRigidbody2DOn(world, collision.other);
+    if (!world.Has<Box2D.Body>(body))
+    {
+        bumper2D.scenery += 1;
+        return;
+    }
+    bumper2D.bodies += 1;
+    world.Edit<Box2D.Body>(body, rigidbody2D)
+    {
+        rigidbody2D.linearDamping = 0.25;
+    }
+    bumper2D.damped = world.Get<Box2D.Body>(body).linearDamping;
+}
+
+component Faller
+{
+    int ticks;
+    float2 waited;
+    float2 fell;
+}
+
+event(Spawned) Faller_OnSpawned(mut Box2D.Body rb, with Faller)
+{
+    rb.type = Box2D.BodyType.Kinematic;
+}
+
+[Tick]
+[FixedStep]
+system Faller_FixedUpdate(mut Faller faller, mut Box2D.Body rb)
+{
+    faller.ticks += 1;
+    if (faller.ticks == 5)
+    {
+        faller.waited = rb.position;
+        rb.type = Box2D.BodyType.Dynamic;
+    }
+    if (faller.ticks == 10)
+    {
+        faller.fell = rb.velocity;
+        rb.type = Box2D.BodyType.Kinematic;
+        rb.velocity = float2(0, 0);
+    }
+}
+
+component Prober2D
+{
+    bool onScenery;
+    bool sceneryHasBody;
+    bool boxHasBody;
+    bool damped;
+    bool partHasBody;
+    bool partOwnBody;
+    float2 partBodyPlace;
+}
+
+[Tick]
+system Prober2D_Probe(mut Prober2D prober2D, Box2D.Physics physics2D, mut World world)
+{
+    var hit = UnityRaycast2D(physics2D, float2(30, 3), float2(0, -1), 10.0, -5);
+    prober2D.onScenery = hit.part != default;
+    if (prober2D.onScenery) prober2D.sceneryHasBody = world.Has<Box2D.Body>(UnityRigidbody2DOn(world, hit.entity));
+    var box = UnityRaycast2D(physics2D, float2(40, 3), float2(0, -1), 10.0, -5);
+    if (UnityMet2D(box) && world.Has<Box2D.Body>(UnityRigidbody2DOn(world, box.entity)))
+    {
+        prober2D.boxHasBody = true;
+        if (!prober2D.damped)
+        {
+            var body = UnityRigidbody2DOn(world, box.part);
+            world.Edit<Box2D.Body>(body, rigidbody2D)
+            {
+                rigidbody2D.angularDamping = 0.5;
+            }
+            prober2D.damped = true;
+        }
+    }
+    var part = UnityRaycast2D(physics2D, float2(50, 3), float2(0, -1), 10.0, -5);
+    if (UnityMet2D(part))
+    {
+        var above = UnityRigidbody2D(world, part.part);
+        prober2D.partHasBody = world.Has<Box2D.Body>(above);
+        if (prober2D.partHasBody) prober2D.partBodyPlace = world.Get<Box2D.Body>(above).position;
+        prober2D.partOwnBody = world.Has<Box2D.Body>(UnityRigidbody2DOn(world, part.part));
+    }
+}
+
+component Pusher2D
+{
+    int looks;
+    int met;
+    int bodies;
+    bool pushed;
+    float2 crate;
+    Entity<Box2D.Body> target;
+}
+
+[Tick]
+system Pusher2D_Push(mut Pusher2D pusher2D, Box2D.Physics physics2D, mut World world)
+{
+    if (!world.Has<Box2D.Body>(pusher2D.target))
+    {
+        pusher2D.looks += 1;
+        foreach (var near in UnityOverlapCircleAll2D(physics2D, float2(12, 0), 1.0, -5))
+        {
+            pusher2D.met += 1;
+            var body = UnityRigidbody2D(world, near);
+            if (world.Has<Box2D.Body>(body))
+            {
+                pusher2D.target = body;
+                pusher2D.bodies += 1;
+            }
+        }
+        return;
+    }
+    pusher2D.crate = world.Get<Box2D.Body>(pusher2D.target).velocity;
+    if (!pusher2D.pushed)
+    {
+        world.Edit<Box2D.Body>(pusher2D.target, target)
+        {
+            target.impulse += float2(1, 0) * 2;
+        }
+        pusher2D.pushed = true;
+    }
+}
+
+scene Main { }
+
+event(EarlySpawned) Rules_Setup(with Main)
+{
+    Spawn(Runner, Box2D.Body { gravityScale = 0 }, Box2D.Box { density = 2 });
+    Spawn(Pusher2D, Box2D.Body { gravityScale = 0, position = float2(10, 0) }, Box2D.Box { density = 2 });
+    Spawn(Box2D.Body { gravityScale = 0, position = float2(12, 0) }, Box2D.Box { size = float2(2, 1), density = 2 });
+    Spawn(Box2D.Body { type = Box2D.BodyType.Static, position = float2(12, -1.2) }, Box2D.Box);
+    Spawn(Bumper2D, Box2D.Body { gravityScale = 0, position = float2(20, 0) }, Box2D.Circle { density = 2 });
+    Spawn(Box2D.Body { gravityScale = 0, position = float2(20.8, 0) }, Box2D.Box { density = 2 });
+    Spawn(Box2D.Body { type = Box2D.BodyType.Static, position = float2(20, -0.9) }, Box2D.Box);
+    Spawn(Prober2D);
+    Spawn(Box2D.Body { type = Box2D.BodyType.Static, position = float2(30, -1) }, Box2D.Box { size = float2(2, 1) });
+    Spawn(Box2D.Body { gravityScale = 0, position = float2(40, 0) }, Box2D.Box { density = 2 });
+    var held = Spawn(Box2D.Body { gravityScale = 0, position = float2(50, 0) });
+    Spawn(Box2D.Part { of = held }, Box2D.Box { density = 2 });
+    Spawn(Tugger2D);
+    Spawn(Box2D.Body { gravityScale = 0, position = float2(60, 0) }, Box2D.Box { density = 2 });
+    Spawn(Stopper);
+    Spawn(Box2D.Body { gravityScale = 0, position = float2(70, 0), velocity = float2(3, 0) }, Box2D.Box { density = 2 });
+    Spawn(Faller, Box2D.Body { position = float2(80, 0) }, Box2D.Box { density = 2 });
+    Spawn(Animated2D, Box2D.Body { gravityScale = 0, position = float2(90, 0) }, Box2D.Box { density = 2 });
+    Spawn(Weigher2D);
+    Spawn(Box2D.Body { gravityScale = 0, position = float2(100, 0) }, Box2D.Box { density = 2 }, Box2D.Weight { mass = 5 });
+}
+
+component Runner
+{
+    int ticks;
+    float2 moving;
+    float2 place;
+    bool own;
+}
+
+[Tick]
+[FixedStep]
+system Runner_FixedUpdate(mut Runner runner, mut Box2D.Body rb)
+{
+    runner.ticks += 1;
+    runner.moving = rb.velocity;
+    if (Math.Length(rb.velocity) > 2.5) rb.velocity = UnityVector2Normalized(rb.velocity) * 2.5;
+    rb.impulse += float2(1, 0) * 2;
+}
+
+[After(Box2D.PhysicsStages.Step)]
+[Tick]
+system Runner_Watch(mut Runner runner, Box2D.Body rb)
+{
+    runner.place = rb.position;
+}
+
+[Tick]
+system Runner_Above(mut Runner runner, World world, with Box2D.Body)
+{
+    runner.own = UnityRigidbody2DAbove(world, this) == Entity<Box2D.Body>(this);
+}
+
+component Stopper
+{
+    Entity sled;
+    int ticks;
+    int stopped;
+}
+
+[Tick]
+[FixedStep]
+system Stopper_FixedUpdate(mut Stopper stopper, Box2D.Physics physics2D, mut World world)
+{
+    stopper.ticks += 1;
+    if (!world.Exists(stopper.sled))
+    {
+        var near = UnityOverlapCircle2D(physics2D, float2(70, 0), 0.25, -5);
+        if (near != default) stopper.sled = near;
+    }
+    if (stopper.ticks == 5 && world.Exists(stopper.sled))
+    {
+        Stopper_Stop(stopper, world, stopper.sled);
+        Stopper_Stop(stopper, world, this);
+    }
+}
+
+component Tugger2D
+{
+    Entity<Box2D.Body> target;
+    int pulls;
+    int watches;
+    int pushedAt;
+    int movingAt;
+    float2 moving;
+}
+
+[Tick]
+system Tugger2D_Find(mut Tugger2D tugger2D, Box2D.Physics physics2D, World world)
+{
+    if (world.Has<Box2D.Body>(tugger2D.target)) return;
+    var near = UnityOverlapCircle2D(physics2D, float2(60, 0), 0.25, -5);
+    if (near != default) tugger2D.target = UnityRigidbody2D(world, near);
+}
+
+[Tick]
+system Tugger2D_Pull(mut Tugger2D tugger2D, mut World world)
+{
+    tugger2D.pulls += 1;
+    if (!world.Has<Box2D.Body>(tugger2D.target) || tugger2D.pushedAt != 0) return;
+    world.Edit<Box2D.Body>(tugger2D.target, target)
+    {
+        target.impulse += float2(1, 0) * 2;
+    }
+    tugger2D.pushedAt = tugger2D.pulls;
+}
+
+[After(Box2D.PhysicsStages.Step)]
+[Tick]
+system Tugger2D_Watch(mut Tugger2D tugger2D, World world)
+{
+    tugger2D.watches += 1;
+    if (!world.TryGet<Box2D.Body>(tugger2D.target, out var target) || tugger2D.movingAt != 0) return;
+    tugger2D.moving = target.velocity;
+    if (tugger2D.moving.x != 0) tugger2D.movingAt = tugger2D.watches;
+}
+
+component Weigher2D
+{
+    Entity<Box2D.Body> target;
+    int shoves;
+    int weighs;
+    int shovedAt;
+    int missing;
+    float weight;
+    float scale;
+    float turned;
+    bool damped;
+    float tried;
+    float triedBefore;
+    float2 before;
+    float2 place;
+}
+
+[Tick]
+system Weigher2D_Find(mut Weigher2D weigher2D, Box2D.Physics physics2D, World world)
+{
+    if (world.Has<Box2D.Body>(weigher2D.target)) return;
+    var near = UnityOverlapCircle2D(physics2D, float2(100, 0), 0.25, -5);
+    if (near != default) weigher2D.target = UnityRigidbody2D(world, near);
+}
+
+[After(Weigher2D_Find)]
+[Tick]
+system Weigher2D_Shove(mut Weigher2D weigher2D, mut World world)
+{
+    weigher2D.shoves += 1;
+    if (!world.Has<Box2D.Body>(weigher2D.target) || weigher2D.shovedAt != 0) return;
+    world.Edit<Box2D.Body>(weigher2D.target, target)
+    {
+        target.gravityScale = 2;
+    }
+    weigher2D.shovedAt = weigher2D.shoves;
+}
+
+[After(Weigher2D_Shove)]
+[Tick]
+system Weigher2D_Weigh(mut Weigher2D weigher2D, mut World world)
+{
+    weigher2D.weighs += 1;
+    if (!world.Has<Box2D.Body>(weigher2D.target)) return;
+    if (!world.HasPrevious<Box2D.Body>(weigher2D.target))
+    {
+        weigher2D.missing += 1;
+        return;
+    }
+    var targetBefore = world.GetPrevious<Box2D.Body>(weigher2D.target);
+    weigher2D.scale = targetBefore.gravityScale;
+    weigher2D.before = targetBefore.velocity;
+    weigher2D.place = targetBefore.position;
+    weigher2D.turned = Math.Degrees(targetBefore.angle);
+    if (!weigher2D.damped)
+    {
+        world.Edit<Box2D.Body>(weigher2D.target, target)
+        {
+            target.linearDamping = 0.25;
+        }
+        weigher2D.damped = true;
+    }
+}
+
+[After(Weigher2D_Shove)]
+[Tick]
+system Weigher2D_Measure(mut Weigher2D weigher2D, Box2D.Physics physics2D, World world)
+{
+    if (world.Has<Box2D.Body>(weigher2D.target) && world.TryGetPrevious<Box2D.Body>(weigher2D.target, out var targetBefore)) weigher2D.weight = UnityMass2D(targetBefore, world.GetPrevious<Box2D.Weight>(weigher2D.target), physics2D);
+}
+
+[After(Weigher2D_Shove)]
+[Tick]
+system Weigher2D_Try(mut Weigher2D weigher2D, World world)
+{
+    if (!world.Has<Box2D.Body>(weigher2D.target)) return;
+    if (UnityRigidbody2DTried(world, weigher2D.target, out Entity<Box2D.Body> body)) weigher2D.tried = world.Get<Box2D.Body>(body).gravityScale;
+    if (UnityRigidbody2DTriedBefore(world, weigher2D.target, out Entity<Box2D.Body> was)) weigher2D.triedBefore = world.GetPrevious<Box2D.Body>(was).gravityScale;
+}
+
+void Stopper_Stop(mut Stopper stopper, mut World world, Entity who)
+{
+    Entity<Box2D.Body> rb = UnityRigidbody2DOn(world, who);
+    if (world.Has<Box2D.Body>(rb))
+    {
+        world.Edit<Box2D.Body>(rb, rigidbody2D)
+        {
+            rigidbody2D.velocity = float2(0, 0);
+        }
+        stopper.stopped += 1;
+    }
+}
+
+// Unity's Collision2D: what a 2D collision message is handed of a touch. `self` is the entity it is sent to
+// and `part` its collider's (Unity's `otherCollider`), `other` the other body's entity (Unity's `gameObject`
+// and `transform`) and `otherPart` its collider's (Unity's `collider`), each a part's or the body's own;
+// `contacts` where the two touch, as the step left them, asked only of a handler that reads them.
+struct UnityCollision2D
+{
+    Entity self;
+    Entity part;
+    Entity other;
+    Entity otherPart;
+    List<UnityContactPoint2D> contacts;
+}
+
+// Unity's ContactPoint2D: where two colliders touch, the way this one is pushed there (from the other towards
+// it), how far apart their surfaces are (negative where they overlap), how hard the step pushed the two apart
+// there, and the colliders as Unity 2D names them: `collider` the other's, `otherCollider` this one's (each an
+// entity: the body's own, or a part's).
+struct UnityContactPoint2D
+{
+    float2 point;
+    float2 normal;
+    float separation;
+    float normalImpulse;
+    Entity collider;
+    Entity otherCollider;
+}
+
+// Unity's Collision2D.contacts: where an entity's collider and another's touch, as the step left them, each as
+// Unity's ContactPoint2D has it. The package gives the points of each pair of shapes its body touches with,
+// and these are the pair's the touch was of.
+List<UnityContactPoint2D> UnityContacts2D(Box2D.Physics physics, World world, Entity self, Entity part, Entity other, Entity otherPart)
+{
+    mut List<UnityContactPoint2D> contacts = [];
+    if (!world.TryGet<Box2D.Body>(self, out mut var body))
+    {
+        // A part's, whose object's script hears its body's touches (the package's PartHears): its body's points
+        if (!world.TryGet<Box2D.Part>(self, out var held) || !world.TryGet<Box2D.Body>(held.of, out body))
+        {
+            return contacts;
+        }
+    }
+    if (!physics.Touching(body, out var points))
+    {
+        return contacts;
+    }
+    foreach (var point in points)
+    {
+        if (point.other == other && point.part == part && point.otherPart == otherPart)
+        {
+            contacts.Add(UnityContactPoint2D { point = point.point, normal = point.normal, separation = point.separation, normalImpulse = point.impulse, collider = otherPart, otherCollider = part });
+        }
+    }
+    return contacts;
+}
+
+// The first of what an overlap found, or none.
+Entity UnityFirst2D(List<Entity> found)
+{
+    if (found.count == 0) return default;
+    return found[0];
+}
+
+// Unity's Rigidbody2D.mass, read: the body's Weight's, or with Use Auto Mass a Dynamic body's colliders', as Box2D works
+// it out of them, and 1 where they weigh nothing. Before Box2D has the body (the tick it's made), what the build
+// worked out of them.
+float UnityMass2D(Box2D.Body body, Box2D.Weight weight, Box2D.Physics physics)
+{
+    if (!weight.automatic || body.type != Box2D.BodyType.Dynamic)
+    {
+        return weight.mass;
+    }
+    float3 shapes = physics.ShapesWeightOf(body);
+    if (shapes.z == 0)
+    {
+        return weight.mass;
+    }
+    return shapes.x > 0 ? shapes.x : 1;
+}
+
+// Unity's RaycastHit2D as a bool: whether it met a collider.
+bool UnityMet2D(UnityRaycastHit2D hit)
+{
+    return hit.part != default;
+}
+
+// Unity's Physics2D.OverlapCircle: the first of them.
+Entity UnityOverlapCircle2D(Box2D.Physics physics, float2 point, float radius, int layers)
+{
+    return UnityFirst2D(UnityOverlapCircleAll2D(physics, point, radius, layers));
+}
+
+// Unity's Physics2D.OverlapCircleAll: the entities of the colliders in the circle or touching it.
+List<Entity> UnityOverlapCircleAll2D(Box2D.Physics physics, float2 point, float radius, int layers)
+{
+    physics.OverlapParts(Box2D.Circle { radius = radius }, point, 0, out var found, true, UnityQueryFilter2D(layers));
+    return found;
+}
+
+// The way a 2D query of Unity's goes and how far, from its direction and its distance: false for one that
+// goes nowhere, which meets nothing.
+bool UnityQueryAlong2D(float2 direction, float distance, out float2 along, out float reach)
+{
+    along = float2(0, 0);
+    reach = 0;
+    float length = Math.Length(direction);
+    if (!(length > 1.401298E-45) || !(distance > 0)) return false;
+    along = direction / length;
+    reach = distance < 10000 ? distance : 10000;
+    return true;
+}
+
+// Unity's layers as the package's filter: a collider is met where its layer's bit is in the mask, which has no bit
+// past Unity's 32 (a one-way platform's category has one).
+Box2D.QueryFilter UnityQueryFilter2D(int layers)
+{
+    return Box2D.QueryFilter { category = -1, mask = long(layers) & 0xFFFFFFFFL };
+}
+
+// What the package's ray met as Unity's RaycastHit2D, `reach` the length of the whole way. A ray that starts in a
+// collider meets it where it starts, its normal against the way, as Unity's.
+UnityRaycastHit2D UnityRayHit2D(Box2D.RayHit met, float2 origin, float2 along, float reach)
+{
+    mut var hit = UnityRaycastHit2D { entity = met.entity, part = met.part, point = met.point, normal = met.normal, centroid = met.point, distance = met.fraction * reach, fraction = met.fraction };
+    if (met.fraction == 0)
+    {
+        hit.point = origin;
+        hit.centroid = origin;
+        hit.normal = -along;
+    }
+    return hit;
+}
+
+// Unity's Physics2D.Raycast: the first collider a ray meets within `distance`.
+UnityRaycastHit2D UnityRaycast2D(Box2D.Physics physics, float2 origin, float2 direction, float distance, int layers)
+{
+    if (!UnityQueryAlong2D(direction, distance, out var along, out var reach)) return default;
+    if (!physics.Raycast(origin, origin + along * reach, out var met, Box2D.Body { }, true, UnityQueryFilter2D(layers))) return default;
+    return UnityRayHit2D(met, origin, along, reach);
+}
+
+// Unity's RaycastHit2D: the entity of the body met (`transform`), that of its collider (`collider`: a part's,
+// or the body's own), where, the surface there, where the cast's middle was, how far it went, and how much of
+// the way that was.
+struct UnityRaycastHit2D
+{
+    Entity entity;
+    Entity part;
+    float2 point;
+    float2 normal;
+    float2 centroid;
+    float distance;
+    float fraction;
+}
+
+// Unity's Rigidbody2D of a collider (Collider2D.attachedRigidbody, ContactPoint2D.rigidbody): the entity of the
+// body the collider is on, its own or, for a part, the body's, where that body moves; none for scenery.
+Entity<Box2D.Body> UnityRigidbody2D(World world, Entity collider)
+{
+    if (world.TryGet<Box2D.Part>(collider, out var part)) return UnityRigidbody2DOn(world, part.of);
+    return UnityRigidbody2DOn(world, collider);
+}
+
+// Unity's GetComponentInParent<Rigidbody2D>(): the entity of the nearest body that moves, from `from` up its parents;
+// none where there is none.
+Entity<Box2D.Body> UnityRigidbody2DAbove(World world, Entity from)
+{
+    Entity none = default;
+    mut var at = from;
+    while (at != none && UnityRigidbody2DOn(world, at) == default)
+        at = world.Parent(at);
+    return Entity<Box2D.Body>(at);
+}
+
+// Unity's GetComponent<Rigidbody2D>() of an object: its entity, where it has a body of its own (one that moves, or a
+// Static one the object is marked as having), and none where it has none or is scenery.
+Entity<Box2D.Body> UnityRigidbody2DOn(World world, Entity entity)
+{
+    if (world.TryGet<Box2D.Body>(entity, out var body) && (body.type != Box2D.BodyType.Static || world.Has<Box2D.OwnBody>(entity)))
+        return Entity<Box2D.Body>(entity);
+    return default;
+}
+
+// ...as the tick started
+Entity<Box2D.Body> UnityRigidbody2DOnBefore(World world, Entity entity)
+{
+    if (world.TryGetPrevious<Box2D.Body>(entity, out var body) && (body.type != Box2D.BodyType.Static || world.HasPrevious<Box2D.OwnBody>(entity)))
+        return Entity<Box2D.Body>(entity);
+    return default;
+}
+
+// Unity's TryGetComponent(out Rigidbody2D body) of an object: whether it has a body UnityRigidbody2DOn finds, and that body.
+bool UnityRigidbody2DTried(World world, Entity entity, out Entity<Box2D.Body> body)
+{
+    body = UnityRigidbody2DOn(world, entity);
+    return body != default;
+}
+
+// Unity's TryGetComponent(out Rigidbody2D body) of an object: whether it has a body UnityRigidbody2DOnBefore finds, and that body.
+bool UnityRigidbody2DTriedBefore(World world, Entity entity, out Entity<Box2D.Body> body)
+{
+    body = UnityRigidbody2DOnBefore(world, entity);
+    return body != default;
+}
+
+// Unity's Vector2.normalized: the vector over its length, or zero when its length is 1e-5 or less.
+float2 UnityVector2Normalized(float2 value)
+{
+    var length = Math.Length(value);
+    if (length > 0.00001) return value / length;
+    return float2(0);
+}
+
+[Shown]
+event PurrShown_Game_float2
+{
+    Entity self;
+    int line;
+    float2 a0;
+}

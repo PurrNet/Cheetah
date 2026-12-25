@@ -1,0 +1,3 @@
+// expect: 'time' is never used
+scene Main { }
+system Rewind(mut Time time) { }

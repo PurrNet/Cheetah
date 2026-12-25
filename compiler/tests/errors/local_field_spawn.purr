@@ -1,0 +1,13 @@
+// expect: 'verts' is a local field of 'Box', so a value can't set it
+component Box
+{
+    float3 pos;
+    local List<int> verts;
+    local int bakes;
+}
+scene Main { }
+
+event(EarlySpawned) Setup(with Main)
+{
+    Spawn(Box { verts = [1, 2, 3] });
+}

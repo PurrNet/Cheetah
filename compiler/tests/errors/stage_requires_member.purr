@@ -1,0 +1,5 @@
+// expect: Stage needs an enum member, like [Stage(RenderStages.Objects)]
+enum Phases { First }
+scene Main { }
+[Stage(Phases)]
+system Work() { }

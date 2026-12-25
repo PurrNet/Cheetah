@@ -1,0 +1,12 @@
+// expect: local code's seconds follow no time scale: 'await Wait.Seconds(s);'
+component Ball { float x; }
+scene Main { }
+local singleton Seen { int n; }
+event(EarlySpawned) Setup(with Main) { Spawn(Ball); }
+system Move(mut Ball ball) { ball.x += 1; }
+async void Blink(mut Seen seen)
+{
+    await Wait.UnscaledSeconds(1);
+    seen.n += 1;
+}
+view Show(mut Seen seen, with Main) { if (seen.n == 0) Blink(seen); }

@@ -1,0 +1,48 @@
+# What purr makes of authored content: each .purrbake file of tests/bake, beside the
+# Purr it stands for (<name>.purr) or what purr says of it (<name>.txt, a part of its messages a line, none of which it
+# leaves out). The Purr is then the animator package's own rows: purrc reads them with the package.
+#   cmake -DPURR=<purr> -DPURRC=<purrc> -DCASES=<tests/bake> -DPACKAGE=<packages/animator> [-DUPDATE=1] -P bake_test.cmake
+file(GLOB cases RELATIVE "${CASES}" "${CASES}/*.purrbake")
+if(NOT cases)
+    message(FATAL_ERROR "no .purrbake files in ${CASES}")
+endif()
+foreach(case IN LISTS cases)
+    string(REPLACE ".purrbake" "" name "${case}")
+    # By its name alone, from its folder: the places its map has are from there too
+    execute_process(COMMAND "${PURR}" bake "${case}" WORKING_DIRECTORY "${CASES}" RESULT_VARIABLE result OUTPUT_VARIABLE printed ERROR_VARIABLE said)
+    if(EXISTS "${CASES}/${name}.txt")
+        if(result EQUAL 0)
+            message(SEND_ERROR "purr baked ${case}, which has errors:\n${printed}")
+        endif()
+        file(READ "${CASES}/${name}.txt" expected)
+        string(REPLACE "\r" "" expected "${expected}")
+        # Not file(STRINGS), nor a list: a line has [ and ; in it
+        while(expected MATCHES "^([^\n]*)\n(.*)$")
+            set(expected "${CMAKE_MATCH_2}")
+            string(FIND "${said}" "${CMAKE_MATCH_1}" at)
+            if(at EQUAL -1)
+                message(SEND_ERROR "purr didn't say of ${case}:\n  ${CMAKE_MATCH_1}\nIt said:\n${said}")
+            endif()
+        endwhile()
+        continue()
+    endif()
+    if(NOT result EQUAL 0)
+        message(SEND_ERROR "purr can't bake ${case}:\n${said}")
+        continue()
+    endif()
+    if(UPDATE)
+        file(WRITE "${CASES}/${name}.purr" "${printed}")
+    endif()
+    file(READ "${CASES}/${name}.purr" expected)
+    string(REPLACE "\r" "" expected "${expected}")
+    string(REPLACE "\r" "" printed "${printed}")
+    if(NOT printed STREQUAL expected)
+        message(SEND_ERROR "purr bakes ${case} as other Purr than ${name}.purr (-DUPDATE=1 writes it):\n${printed}")
+    endif()
+    # As a build reads it: a file of the game's, beside the event its clip sends
+    execute_process(COMMAND "${PURRC}" --schedule "${CASES}/${case}" "${CASES}/game/${name}.purr" --package Animator "${PACKAGE}/animator.purr"
+        RESULT_VARIABLE result OUTPUT_QUIET ERROR_VARIABLE said)
+    if(NOT result EQUAL 0 OR said MATCHES ": (error|warning): ")
+        message(SEND_ERROR "purrc doesn't take what ${case} stands for:\n${said}")
+    endif()
+endforeach()

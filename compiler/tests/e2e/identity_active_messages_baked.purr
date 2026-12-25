@@ -1,0 +1,7 @@
+// What the bake makes of two objects saved off in the scene (compiler/cli/unity_active.inc, active_write): each in
+// the match, off, and never woken. The C# front end's folder has no scene, so its run test spawns them so.
+event(EarlySpawned) Baked(with Main)
+{
+    Spawn(Lit { mark = 4 }, UnityEngine.InactiveSelf, UnityEngine.Inactive, UnityEngine.Unawoken);
+    Spawn(Lit { mark = 5 }, UnityEngine.InactiveSelf, UnityEngine.Inactive, UnityEngine.Unawoken);
+}

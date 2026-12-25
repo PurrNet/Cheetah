@@ -1,0 +1,137 @@
+using Godot;
+using PurrNet.Cheetah;
+
+// Test-only: the player's input, with no Sample: Aiming below sets it (Session.SetInput).
+public struct Aim : IInput
+{
+    public float Yaw;
+    public Vector2 Stick;
+    public int Weapon { get; set; }
+    public bool Fire;
+}
+
+// A plain node of this machine's, as a menu or a camera is.
+public partial class Aiming : Node
+{
+    // Measure the real GodotSharp conversion, without counting construction of the input batch,
+    // the first setter compilation, or the call into this test from GDScript.
+    public long PackedWriteBytes(int count)
+    {
+        const int batches = 1024;
+        var maker = new Maker();
+        var bridge = new PurrGlobals();
+        bridge.RegisterSlot(0, maker, 1, 1, null, null);
+        using var names = new Godot.Collections.Array { nameof(Maker), nameof(Maker.Ticks) };
+        bridge.BindFields(names);
+        var words = new int[4 * count];
+        for (int i = 0; i < count; ++i)
+        {
+            words[4 * i + 2] = 1; // integer written to slot 0, field 0
+            words[4 * i + 3] = i + 1;
+        }
+        using var changes = new Godot.Collections.Array { words };
+        using var warmup = new Godot.Collections.Array { new[] { 0, 0, 1, -1 } };
+        for (int i = 0; i < 64; ++i) bridge.ApplyFields(warmup);
+        // A one-time runtime allocation can land in a sample. Require two complete clean windows.
+        var samples = new long[3];
+        bool applied = true;
+        for (int sample = 0; sample < samples.Length; ++sample)
+        {
+            bridge.ApplyFields(warmup);
+            long start = System.GC.GetAllocatedBytesForCurrentThread();
+            for (int i = 0; i < batches; ++i) bridge.ApplyFields(changes);
+            samples[sample] = System.GC.GetAllocatedBytesForCurrentThread() - start;
+            applied &= maker.Ticks == count;
+        }
+        maker.Free();
+        System.Array.Sort(samples);
+        GD.Print($"[measured] Godot C# {count} packed writes, median of 3 x {batches} batches: {samples[1]} managed bytes");
+        return applied ? samples[1] : -1;
+    }
+
+    public bool CheckShots()
+    {
+        var shots = Match.FindAll<Shot>();
+        var positions = new Vector3[3];
+        var raw = new Shot[2];
+        int sum = 0;
+        shots.Read(rows => { foreach (ref readonly var shot in rows) sum += shot.Kind; });
+        if (shots.CopyTo(positions, b => b.Position) != 2 || shots.CopyTo(raw) != 2 ||
+            positions[1].Z != 6 || raw[0].Kind != 1 || sum != 3 || shots[0].Position.X != 1) return false;
+        try { shots.CopyTo(new Shot[1]); return false; }
+        catch (System.ArgumentException) { return true; }
+    }
+
+    // What plain C# reads of an entity: what is wrong, or nothing
+    public string CheckReads(Guard guard, bool undressed)
+    {
+        var shots = Match.FindAll<Shot>();
+        for (int i = 0; i < shots.Count; i++)
+        {
+            var entity = shots.Entity(i);
+            if (!entity.TryGetComponent(out Shot shot) || shot.Kind != shots[i].Kind || shot.Position != shots[i].Position)
+                return $"shot {i}'s entity has {shot.Kind}, and its row {shots[i].Kind}";
+            if (entity.HasComponent<Badge>() || entity.GetComponent<Guard>() != null) return "a shot is no guard";
+        }
+        if (!guard.TryGetComponent(out Badge badge) || badge.Title != "guard 5" || badge.Of != guard.Entity || badge.Rank != 5)
+            return $"the guard's badge says {badge.Title}, {badge.Rank}";
+        if (guard.Entity.GetComponent<Badge>().Rank != 5) return "the guard's entity has another badge";
+        if (guard.GetComponent<Guard>() != guard || guard.Entity.GetComponent<Guard>() != guard) return "the guard isn't its own";
+        var stun = guard.GetNode<Stunnable>("Stun");
+        if (!undressed && stun.GetComponent<Guard>() != guard) return "the Stunnable's guard isn't found";
+        if (undressed == guard.HasComponent<Mark>() || undressed == guard.Entity.TryGetComponent(out Mark mark))
+            return $"the guard's Mark should be {(undressed ? "gone" : "there")}";
+        if (!undressed && (mark.Value != 5 || mark.At != new Vector3(5, 2, 3))) return $"the guard's Mark is {mark.Value} at {mark.At}";
+        if (guard.GetComponent<Stunnable>() != (undressed ? null : stun) || undressed == guard.Entity.HasComponent<Stunnable>())
+            return $"the guard's Stunnable should be {(undressed ? "gone" : "its child's")}";
+        try { guard.GiveOwnership(default); }
+        catch (System.InvalidOperationException e) when (e.Message.StartsWith("SimulatedIdentity.GiveOwnership only works in simulated code")) { return ""; }
+        return "GiveOwnership in plain C# said nothing";
+    }
+
+    // What plain C# pays for the shots of a frame, for whose the first is, and for one entity's
+    public void MeasureReads()
+    {
+        var one = Match.FindAll<Shot>().Entity(0);
+        long sum = 0;
+        void Each(string what, System.Action read)
+        {
+            var samples = new double[65];
+            for (int sample = 0; sample < samples.Length; ++sample)
+            {
+                long start = System.Diagnostics.Stopwatch.GetTimestamp();
+                for (int i = 0; i < 64; ++i) read();
+                samples[sample] = System.Diagnostics.Stopwatch.GetElapsedTime(start).TotalMicroseconds / 64;
+            }
+            System.Array.Sort(samples);
+            GD.Print($"[measured] Godot C# {what}: {samples[32]:0.00} us (median of 65 x 64)");
+        }
+        Each($"Match.FindAll<Shot>(), {Match.FindAll<Shot>().Count} rows", () => sum += Match.FindAll<Shot>().Count);
+        Each("...and Entity(0) of it", () => sum += (long)Match.FindAll<Shot>().Entity(0).birth);
+        Each("entity.TryGetComponent(out Shot)", () => sum += one.TryGetComponent(out Shot shot) ? shot.Kind : 0);
+        Each("entity.HasComponent<Badge>()", () => sum += one.HasComponent<Badge>() ? 1 : 0);
+    }
+
+    public int CountMovingShots(float minX)
+    {
+        var shots = Match.FindAll<Shot>();
+        int count = shots.Count;
+        if (count == 0) return 0;
+        var positions = new Vector3[count];
+        if (shots.CopyTo(positions, b => b.Position) != count) return -1;
+        int moved = 0;
+        shots.Read(rows =>
+        {
+            for (int i = 0; i < rows.Length; i++)
+                if (rows[i].Kind >= 100 && positions[i].X >= minX) moved++;
+        });
+        return moved;
+    }
+
+    public void SpawnShots(Maker maker, int count) => maker.SpawnShots(count);
+    public void TrimShots(Maker maker, int below) => maker.TrimShots(below);
+    public void SpawnExtraMade(Maker maker) => maker.SpawnExtraMade();
+
+    public bool Set(float yaw, Vector2 stick, int weapon, bool fire) =>
+        Session.SetInput(new Aim { Yaw = yaw, Stick = stick, Weapon = weapon, Fire = fire });
+}

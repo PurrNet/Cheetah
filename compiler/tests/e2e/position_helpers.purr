@@ -1,0 +1,220 @@
+// Transform.position read and set in functions, and in a component's method, that a system hands its own
+// Transform: the position is that of the entity the system runs for, so the system waits and splits as if the code
+// were written in it.
+// Turrets are under hulls, which move; buoys are under nothing, ever; links are under links; scouts read a
+// hull's place through the World and a turret's through a query's row, which are other entities'; guns, under
+// nothing, write marks through the World in a function that reads the gun's own position.
+//
+// What each system reads is what it sets and reads again: the test works the same out from the world as the tick
+// left it, bit for bit.
+
+component Hull { int id; float3 velocity; float turn; }
+component Turret { int id; float3 at; }
+component Buoy
+{
+    int id;
+    float3 at;
+    float3 seen;
+    float3 kept;
+    // A method handed the Transform of the entity its own component is of
+    mut void Note(Transform transform) { seen = transform.position; }
+}
+component Link { int id; float3 at; }
+component Scout
+{
+    int id;
+    Entity hull;
+    float3 at;
+    float3 saw;
+    float3 spotted;
+    float3 sighted;
+    float3 recalled;
+    // A method handed a Transform that isn't its own entity's
+    mut void Sight(Transform transform) { sighted = transform.position; }
+}
+component Flagged { }
+component Gun { int id; Entity mark; float heat; }
+component Mark { float3 last; int hits; int by = -1; }
+
+// What the test looks at, each list in the order they were made. A hull and its turret have the same place in
+// theirs; a link's parent is the link before it, but for every fourth, a root; a scout's hull is hulls[its place]
+singleton Fleet
+{
+    List<Entity> hulls;
+    List<Entity> turrets;
+    List<Entity> buoys;
+    List<Entity> links;
+    List<Entity> scouts;
+    List<Entity> guns;
+    List<Entity> marks;
+}
+
+scene Main { }
+
+event(EarlySpawned) Setup(with Main, mut Fleet fleet)
+{
+    for (var i = 0; i < 16; i++) fleet.marks.Add(Spawn(Mark { }));
+    for (var i = 0; i < 320; i++)
+    {
+        var turn = quaternion.AxisAngle(Math.Normalize(float3(0.3, 1, 0.2)), float(i) * 0.37);
+        var hull = Spawn(Transform { localPosition = float3(float(i % 29) * 3.5, float(i % 5), float(i % 31) * -2.25),
+                                     localRotation = i % 4 == 0 ? quaternion.identity : turn,
+                                     localScale = float3(1 + float(i % 3) * 0.5) },
+                         Hull { id = i, velocity = float3(float(i % 7) - 3, 0, float(i % 5) - 2), turn = float(i % 9) * 0.01 });
+        var turret = Spawn(Transform { localPosition = float3(0, 1.5, 0.25) }, Turret { id = i });
+        turret.SetParent(hull, false);
+        if (i % 40 == 0) turret.Add(Flagged);
+        fleet.hulls.Add(hull);
+        fleet.turrets.Add(turret);
+        // A buoy's place: zeros of both signs, numbers at the floats' ends and ordinary ones
+        var x = i % 4 == 0 ? -0.0 : i % 4 == 1 ? 3.0e38 : float(i) * 0.75;
+        var z = i % 3 == 0 ? -0.0 : i % 3 == 1 ? 1.0e-40 : float(i) * -1.25;
+        var buoy = Spawn(Transform { localPosition = float3(x, float(i % 6), z) }, Buoy { id = i });
+#if MOORED
+        // (What position_helpers_codegen.cmake compiles: every buoy and gun can be under a hull, and none is settled)
+        buoy.SetParent(hull, false);
+#endif
+        fleet.buoys.Add(buoy);
+        fleet.scouts.Add(Spawn(Transform { localPosition = float3(float(i), 5, 2) }, Scout { id = i, hull = hull }));
+    }
+    for (var i = 0; i < 640; i++)
+    {
+        var gun = Spawn(Transform { localPosition = float3(float(i % 17), float(i % 3) * -0.0, float(i) * 0.5) },
+                        Gun { id = i, mark = fleet.marks[i % 16], heat = float(i % 13) * 0.1 });
+#if MOORED
+        gun.SetParent(fleet.hulls[i % 320], false);
+#endif
+        fleet.guns.Add(gun);
+    }
+    // Chains of four links, each under the one before it
+    for (var i = 0; i < 240; i += 4)
+    {
+        var root = Spawn(Transform { localPosition = float3(float(i % 6) * 0.5, 1, float(i % 7)),
+                                     localRotation = quaternion.AxisAngle(float3(0, 1, 0), float(i) * 0.11) }, Link { id = i });
+        var second = Spawn(Transform { localPosition = float3(0.5, 1, float(i % 5)), localScale = float3(1.5) }, Link { id = i + 1 });
+        second.SetParent(root, false);
+        var third = Spawn(Transform { localPosition = float3(-0.0, 1, 2),
+                                      localRotation = quaternion.AxisAngle(float3(1, 0, 0), float(i) * 0.07) }, Link { id = i + 2 });
+        third.SetParent(second, false);
+        var fourth = Spawn(Transform { localPosition = float3(1, 0, float(i % 3)) }, Link { id = i + 3 });
+        fourth.SetParent(third, false);
+        fleet.links.Add(root);
+        fleet.links.Add(second);
+        fleet.links.Add(third);
+        fleet.links.Add(fourth);
+    }
+}
+
+// The functions. Each asks position of the Transform it's handed, itself or in the functions it hands it on to,
+// and reaches no other entity's
+float3 Where(Transform transform) { return transform.position; }
+void Put(mut Transform transform, float3 at) { transform.position = at; }
+float3 Lifted(Transform transform, float by) { return Where(transform) + float3(0, by, 0); }
+void Step(mut Transform transform, float3 by)
+{
+    Put(transform, Where(transform) + by);
+}
+// ...and one that calls itself
+float3 Settled(Transform transform, int depth)
+{
+    if (depth <= 0) return transform.position;
+    return Settled(transform, depth - 1);
+}
+
+// Another entity's place, through the World: any entity's, as it was
+float3 Seen(World world, Entity other) { return Math.Transform(world.LocalToWorld(other), float3(0, 0, 0)); }
+
+// A write through the World, of what the function read of the Transform it was handed
+void Strike(mut World world, Transform transform, Entity mark, int amount, int by)
+{
+    var at = transform.position;
+    world.Edit<Mark>(mark, struck)
+    {
+        struck.last = at;
+        struck.hits = (struck.hits * 3 + amount) % 100003;
+        struck.by = by;
+    }
+}
+
+// The writer of the Transforms the turrets read. Work enough that a tick is worth threads, on the web too, which
+// asks three times the work of one, and that a system that didn't wait would be done first (the second loop is at
+// its end, 1, long before it stops)
+system MoveHulls(mut Transform transform, mut Hull hull, Time time)
+{
+    mut var y = float(hull.id + time.tick) * 0.001;
+    for (var i = 0; i < 100; i++) y = Math.Sin(y * 1.3 + 0.7) + Math.Cos(y * 0.9);
+    for (var i = 0; i < 4800; i++) y = Math.Max(y * 0.5, Math.Min(y + 0.25, 1));
+    if (Math.Abs(transform.localPosition.x) > 400) hull.velocity.x = -hull.velocity.x;
+    transform.localPosition += hull.velocity * time.dt + float3(0, y * 0.001, 0);
+    transform.localRotation = quaternion.AxisAngle(float3(0, 1, 0), hull.turn) * transform.localRotation;
+}
+
+// A turret is under a hull: through the functions it reads the hulls' Transforms, which MoveHulls has written, and
+// sets its own. No turret is above a turret, so its rows are on threads
+system Aim(mut Transform transform, mut Turret turret, Time time)
+{
+    mut var y = float(turret.id) * 0.001;
+    for (var i = 0; i < 200; i++) y = Math.Max(y * 0.5, Math.Min(y + 0.25, 1));
+    Step(transform, float3(0, y * 0.01, float((turret.id + time.tick) % 3) * 0.125));
+    turret.at = Settled(transform, 2);
+}
+
+// A buoy is never under anything: the functions' root forms, where position is localPosition, and no wait.
+// One in seven is set past the floats' range, which position refuses
+system Float(mut Transform transform, mut Buoy buoy, Time time)
+{
+    mut var y = float(buoy.id) * 0.003;
+    for (var i = 0; i < 200; i++) y = Math.Max(y * 0.5, Math.Min(y + 0.25, 1));
+    buoy.kept = transform.localPosition;
+    if (buoy.id % 7 == 3) Put(transform, float3(3.0e38, 1, 2) * float(2 + time.tick));
+    else if (buoy.id % 4 > 1) Step(transform, float3(0, y * 0.01 + float((buoy.id + time.tick) % 4) * 0.5, 0));
+    buoy.at = Lifted(transform, 0);
+    buoy.Note(transform);
+}
+
+// A link is under a link: through the functions a row reads what another row of the same system writes, so they
+// go in their entities' order, on one thread
+system Swing(mut Transform transform, mut Link link, Time time)
+{
+    Step(transform, float3(float((link.id + time.tick) % 3) * 0.25, 0, 0.125));
+    link.at = Where(transform);
+}
+
+// A scout reads its own place through a function and a hull's through the World: the second is any entity's
+system Watch(Transform transform, mut Scout scout, World world)
+{
+    scout.saw = Seen(world, scout.hull);
+    scout.at = Where(transform);
+}
+
+// A scout, which is never under anything, hands the same function and a method of its own a query's row: a
+// flagged turret's Transform, another entity's, which is under a hull. Not the scout's own position, so not the
+// functions' root forms, and it waits for every system that writes a Transform
+system Spot(mut Scout scout, query (Transform transform, Turret turret, with Flagged) flagged)
+{
+    foreach (var row in flagged)
+    {
+        if (row.turret.id != scout.id % 8 * 40) continue;
+        scout.spotted = Where(row.transform);
+        scout.Sight(row.transform);
+    }
+}
+
+// ...and a row as the tick started, which no system is waited for over: its position is still that turret's, under
+// the hull as MoveHulls left it
+system Recall(mut Scout scout, query (previous Transform transform, previous Turret turret, with Flagged) flagged)
+{
+    foreach (var row in flagged)
+    {
+        if (row.turret.id == scout.id % 8 * 40) scout.recalled = Where(row.transform);
+    }
+}
+
+// A gun's rows are on threads with their World writes put off, and the function they write through reads the
+// gun's own position: its root form of the form that logs
+system Fire(Transform transform, Gun gun, Time time, mut World world)
+{
+    mut var y = (gun.heat + float(gun.id + time.tick)) * 0.001;
+    for (var i = 0; i < 120; i++) y = Math.Sin(y * 1.3 + 0.7) + Math.Cos(y * 0.9);
+    Strike(world, transform, gun.mark, int(y * 10) + gun.id, gun.id);
+}

@@ -1,0 +1,11 @@
+// expect: Interpolate must be 'Angle Interpolate(Angle from, Angle to, float t)'
+struct Angle
+{
+    float degrees;
+
+    Angle Interpolate(Angle to, float t)
+    {
+        return to;
+    }
+}
+scene Main { }

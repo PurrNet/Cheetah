@@ -1,0 +1,445 @@
+settings
+{
+    title = "An object that may not be there";
+    tickRate = 30;
+    maxPlayers = 2;
+}
+
+component Asks
+{
+    List<Tile> tiles = [];
+    Map<int, Tile> byRow = [];
+    int ticks;
+    int state;
+    int read;
+    int compared;
+    int matched;
+    int looped;
+    int kept;
+    int rows;
+    int sum;
+}
+
+[Tick]
+system Asks_Tick(mut Asks asks)
+{
+    asks.ticks++;
+    if (asks.tiles.count < 9) asks.tiles.Add(Tile { id = Asks_Roll(asks, 12), heat = Asks_Roll(asks, 6) });
+    int id = Asks_Roll(asks, 12);
+    mut int foundAt = -1;
+    for (int tAt = 0; tAt < asks.tiles.count; tAt++)
+    {
+        if (!(asks.tiles[tAt].id == id)) continue;
+        foundAt = tAt;
+        break;
+    }
+    asks.read = asks.read * 3 % 10007 + ((foundAt >= 0 ? asks.tiles[foundAt].heat : 77));
+    mut int oneAt = -1;
+    for (int tAt = 0; tAt < asks.tiles.count; tAt++)
+    {
+        if (!(asks.tiles[tAt].id == id)) continue;
+        oneAt = tAt;
+        break;
+    }
+    asks.read += (oneAt >= 0 ? asks.tiles[oneAt].marks.count : 5);
+    if (oneAt >= 0)
+    {
+        mut var one = asks.tiles[oneAt];
+        one.Warm(2);
+        asks.tiles[oneAt] = one;
+    }
+    mut int found2At = -1;
+    for (int tAt = 0; tAt < asks.tiles.count; tAt++)
+    {
+        if (!(asks.tiles[tAt].heat > 9)) continue;
+        found2At = tAt;
+        break;
+    }
+    if (found2At >= 0)
+    {
+        mut var found2 = asks.tiles[found2At];
+        found2.Warm(-4);
+        asks.tiles[found2At] = found2;
+    }
+    mut int found3At = -1;
+    for (int tAt = asks.tiles.count - 1; tAt >= 0; tAt--)
+    {
+        if (!(asks.tiles[tAt].heat > 4)) continue;
+        found3At = tAt;
+        break;
+    }
+    int? heat = (found3At >= 0 ? asks.tiles[found3At].heat : default);
+    if ((heat != null)) asks.read += heat!;
+    if ((oneAt >= 0 && asks.tiles[oneAt].heat > 5)) asks.compared++;
+    if ((oneAt < 0 || asks.tiles[oneAt].heat != 3)) asks.compared += 2;
+    mut int found4At = -1;
+    for (int tAt = 0; tAt < asks.tiles.count; tAt++)
+    {
+        if (!(asks.tiles[tAt].id == asks.ticks % 12)) continue;
+        found4At = tAt;
+        break;
+    }
+    if ((found4At >= 0 && asks.tiles[found4At].lit == true)) asks.compared += 3;
+    asks.compared += (oneAt >= 0 && asks.tiles[oneAt].heat == 2) ? 7 : 1;
+    mut int nextAt = -1;
+    for (int tAt = 0; tAt < asks.tiles.count; tAt++)
+    {
+        if (!(asks.tiles[tAt].id == Asks_Next(id))) continue;
+        nextAt = tAt;
+        break;
+    }
+    if (nextAt >= 0) asks.tiles[nextAt].heat++;
+    if (asks.ticks % 3 != 0)
+    {
+        mut int coldAt = -1;
+        for (int tAt = 0; tAt < asks.tiles.count; tAt++)
+        {
+            if (!(asks.tiles[tAt].heat < 4)) continue;
+            coldAt = tAt;
+            break;
+        }
+        if ((coldAt >= 0 && asks.tiles[coldAt].id > 2 && asks.tiles[coldAt].lit == false) && asks.tiles[coldAt].marks.count < 2)
+        {
+            asks.tiles[coldAt].lit = true;
+            asks.matched = asks.matched * 3 % 10007 + asks.tiles[coldAt].id;
+        }
+    }
+    if ((oneAt >= 0 && asks.tiles[oneAt].heat > 6)) asks.matched++;
+    mut int hotAt = -1;
+    mut int hotKey = default;
+    for (int tAt = 0; tAt < asks.tiles.count; tAt++)
+    {
+        int key2 = asks.tiles[tAt].heat;
+        if (hotAt >= 0 && !(key2 > hotKey)) continue;
+        hotKey = key2;
+        hotAt = tAt;
+    }
+    if (asks.ticks % 4 == 0 && hotAt >= 0) asks.tiles[hotAt].heat -= 5;
+    else asks.matched += 4;
+    while (true)
+    {
+        mut int bigAt = -1;
+        for (int tAt = 0; tAt < asks.tiles.count; tAt++)
+        {
+            if (!(asks.tiles[tAt].heat > 7)) continue;
+            bigAt = tAt;
+            break;
+        }
+        if (!(bigAt >= 0)) break;
+        {
+            asks.tiles[bigAt].heat -= 3;
+            asks.looped++;
+            if (asks.tiles[bigAt].id == 4) continue;
+            asks.looped += 2;
+        }
+    }
+    mut int someAt = -1;
+    for (int tAt = 0; tAt < asks.tiles.count; tAt++)
+    {
+        if (!(asks.tiles[tAt].id == 5)) continue;
+        someAt = tAt;
+        break;
+    }
+    if (someAt < 0)
+    {
+        someAt = 0;
+    }
+    asks.tiles[someAt].heat++;
+    mut int found5At = -1;
+    for (int tAt = 0; tAt < asks.tiles.count; tAt++)
+    {
+        if (!(asks.tiles[tAt].id == 6)) continue;
+        found5At = tAt;
+        break;
+    }
+    if (found5At < 0) asks.kept++;
+    int row = Asks_Roll(asks, 4);
+    bool atIs = asks.byRow.Has(row);
+    if (!atIs)
+    {
+        Tile atMade = Tile { id = row };
+        asks.byRow[row] = atMade;
+    }
+    {
+        mut var taken = asks.byRow[row];
+        taken.Warm(1);
+        asks.byRow[row] = taken;
+    }
+    var key = Asks_Roll(asks, 5);
+    bool found6Is = asks.byRow.Has(key);
+    asks.rows = asks.rows * 3 % 10007 + ((found6Is ? asks.byRow[key].heat : 9));
+    bool otherIs = asks.byRow.Has(3);
+    if (otherIs && asks.byRow[3].heat > 5)
+    {
+        asks.byRow[3].heat = 0;
+        asks.byRow[3].lit = !asks.byRow[3].lit;
+    }
+    mut List<int> top = [];
+    for (int t = 0; t < asks.tiles.count; t++)
+    {
+        if (!(asks.tiles[t].id != 3)) continue;
+        top.Add(t);
+    }
+    top.Sort(a, b)
+    {
+        return asks.tiles[a].heat < asks.tiles[b].heat;
+    }
+    if (top.count > 1)
+    {
+        asks.tiles[top[0]].heat += 2;
+        asks.tiles[top[top.count - 1]].marks.Clear();
+    }
+    Asks_Pass(asks);
+    if (asks.tiles.count > 7) asks.tiles.RemoveAt(Asks_Roll(asks, 7));
+    asks.sum = 0;
+    foreach (var t in asks.tiles) asks.sum = (asks.sum * 7 + t.id * 3 + t.heat + t.marks.count + (t.lit ? 1 : 0)) % 100003;
+    foreach (var pair in asks.byRow) asks.sum = (asks.sum * 7 + pair.key + pair.value.heat) % 100003;
+}
+
+scene Main { }
+
+event(EarlySpawned) Game_Setup(with Main)
+{
+    Spawn(Asks);
+    Spawn(Hands);
+}
+
+component Hands
+{
+    Rack rack = Rack { };
+    List<Tile> own = [];
+    int ticks;
+    int state;
+    int found;
+    int changed;
+    int turns;
+    int sum;
+}
+
+[Tick]
+system Hands_Tick(mut Hands hands)
+{
+    hands.ticks++;
+    hands.rack.Fill(Hands_Roll(hands, 10), Hands_Roll(hands, 8));
+    hands.own.Add(Tile { id = Hands_Roll(hands, 9), heat = Hands_Roll(hands, 8) });
+    int namedAt = hands.rack.Named_At(Hands_Roll(hands, 10));
+    if (namedAt >= 0)
+    {
+        {
+            mut var named = hands.rack.tiles[namedAt];
+            named.Warm(3);
+            hands.rack.tiles[namedAt] = named;
+        }
+        hands.found++;
+    }
+    int found2At = hands.rack.Hottest_At();
+    hands.rack.tiles[found2At].heat -= 2;
+    int coldAt = hands.rack.Coldest_At();
+    if (coldAt >= 0) hands.rack.tiles[coldAt].heat++;
+    hands.rack.Choose(Hands_Roll(hands, hands.rack.Count));
+    hands.rack.tiles[hands.rack.chosen].heat += 2;
+    hands.rack.tiles[hands.rack.chosen].lit = !hands.rack.tiles[hands.rack.chosen].lit;
+    int found3At = hands.rack.Named_At(4);
+    hands.found += (found3At >= 0 ? hands.rack.tiles[found3At].heat : 1);
+    int firstAt = Hands_First_At(hands, 5);
+    if (firstAt >= 0) hands.own[firstAt].heat -= 4;
+    int found4At = Hands_Again_At(hands, 3);
+    if (found4At >= 0)
+    {
+        mut var found4 = hands.own[found4At];
+        found4.Warm(-1);
+        hands.own[found4At] = found4;
+    }
+    int lowAt = Hands_At_At(hands, Hands_Roll(hands, 6));
+    if ((lowAt >= 0 && hands.own[lowAt].heat < 3))
+    {
+        hands.own[lowAt].heat += 3;
+        hands.changed++;
+    }
+    int found5At = Hands_Turned_At(hands);
+    hands.own[found5At].heat++;
+    int found6At = Hands_Of_At(hands, 2);
+    if (found6At >= 0)
+    {
+        mut var found6 = hands.own[found6At];
+        found6.Warm(1);
+        hands.own[found6At] = found6;
+    }
+    int maybeAt = Hands_Maybe_At(hands, Hands_Roll(hands, 9));
+    if (maybeAt >= 0) hands.own[maybeAt].heat = (hands.own[maybeAt].heat + 2) % 9;
+    hands.own[hands.own.count - 1].marks.Add(hands.ticks);
+    hands.own[hands.own.count - 1].heat = (hands.own[hands.own.count - 1].heat + 1) % 9;
+    int found7At = Hands_First_At(hands, 100);
+    if (found7At < 0) hands.changed += 2;
+    if (hands.rack.Count > 6) hands.rack.Drop();
+    if (hands.own.count > 6) ListRemoveRange(hands.own, 1, 3);
+    hands.sum = 0;
+    foreach (var t in hands.own) hands.sum = (hands.sum * 7 + t.id * 3 + t.heat + t.marks.count) % 100003;
+    for (int i = 0; i < hands.rack.Count; i++)
+    {
+        hands.rack.Choose(i);
+        hands.sum = (hands.sum * 7 + hands.rack.tiles[hands.rack.chosen].id * 3 + hands.rack.tiles[hands.rack.chosen].heat + hands.rack.tiles[hands.rack.chosen].marks.count + (hands.rack.tiles[hands.rack.chosen].lit ? 1 : 0)) % 100003;
+    }
+}
+
+struct Tile
+{
+    int id;
+    int heat;
+    bool lit;
+    List<int> marks = [];
+
+    mut void Warm(int by)
+    {
+        heat += by;
+        marks.Add(heat);
+        if (marks.count > 3) marks.RemoveAt(0);
+    }
+}
+
+int Asks_Roll(mut Asks asks, int below)
+{
+    asks.state = (asks.state * 1103 + 12345) % 65536;
+    return asks.state / 7 % below;
+}
+
+int Asks_Next(int id)
+{
+    return (id + 1) % 12;
+}
+
+void Asks_Pass(mut Asks asks)
+{
+    mut int eightAt = -1;
+    for (int tAt = 0; tAt < asks.tiles.count; tAt++)
+    {
+        if (!(asks.tiles[tAt].id == 8)) continue;
+        eightAt = tAt;
+        break;
+    }
+    if (eightAt < 0) return;
+    asks.tiles[eightAt].heat = asks.ticks % 5;
+    asks.kept += 10;
+}
+
+struct Rack
+{
+    List<Tile> tiles = [];
+    int chosen;
+
+    int Coldest_At()
+    {
+        mut int leastAt = -1;
+        for (int tAt = 0; tAt < tiles.count; tAt++)
+        {
+            if (leastAt < 0 || tiles[tAt].heat < tiles[leastAt].heat)
+            {
+                leastAt = tAt;
+            }
+        }
+        return leastAt;
+    }
+
+    int Count
+    {
+        get
+        {
+            return tiles.count;
+        }
+    }
+
+    int Named_At(int id)
+    {
+        return tiles.FindIndex(t2) { return t2.id == id; };
+    }
+
+    int Hottest_At()
+    {
+        {
+            mut int foundAt = -1;
+            mut int foundKey = default;
+            mut int foundKey2 = default;
+            for (int tAt = 0; tAt < tiles.count; tAt++)
+            {
+                int key = tiles[tAt].heat;
+                int key2 = tiles[tAt].id;
+                if (foundAt >= 0 && !(key > foundKey || key == foundKey && (key2 < foundKey2))) continue;
+                foundKey = key;
+                foundKey2 = key2;
+                foundAt = tAt;
+            }
+            return foundAt;
+        }
+    }
+
+    mut void Fill(int id, int heat)
+    {
+        tiles.Add(Tile { id = id, heat = heat });
+    }
+
+    mut void Choose(int at)
+    {
+        chosen = at;
+    }
+
+    mut void Drop()
+    {
+        tiles.RemoveAt(0);
+        if (chosen >= tiles.count) chosen = 0;
+    }
+}
+
+int Hands_Roll(mut Hands hands, int below)
+{
+    hands.state = (hands.state * 1103 + 12345) % 65536;
+    return hands.state / 7 % below;
+}
+
+int Hands_First_At(Hands hands, int heat)
+{
+    for (int tileAt = 0; tileAt < hands.own.count; tileAt++)
+    {
+        if (hands.own[tileAt].heat >= heat) return tileAt;
+    }
+    return -1;
+}
+
+int Hands_Again_At(Hands hands, int heat)
+{
+    return Hands_First_At(hands, heat);
+}
+
+int Hands_At_At(Hands hands, int i)
+{
+    return (i < hands.own.count ? i : -1);
+}
+
+int Hands_Turned_At(mut Hands hands)
+{
+    hands.turns++;
+    return hands.turns % hands.own.count;
+}
+
+int Hands_Of_At(Hands hands, int id)
+{
+    return hands.own.FindIndex(t2) { return t2.id == id; };
+}
+
+int Hands_Maybe_At(Hands hands, int id)
+{
+    return (id > 3 ? hands.own.FindIndex(t2) { return t2.id == id; } : -1);
+}
+
+// .NET's List<T>.RemoveRange: `count` elements from `index` taken out, and what follows moved down once. Where
+// .NET throws (a range past either end of the list), the part of the range that is in the list.
+void ListRemoveRange<T>(mut List<T> list, int index, int count)
+{
+    mut long end = index;
+    end += count;
+    int from = index < 0 ? 0 : index;
+    int to = end > list.count ? list.count : int(end);
+    if (to <= from) return;
+    int gone = to - from;
+    for (int i = to; i < list.count; i++) list[i - gone] = list[i];
+    list.Resize(list.count - gone);
+}

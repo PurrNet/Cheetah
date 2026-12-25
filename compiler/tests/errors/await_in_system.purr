@@ -1,0 +1,9 @@
+// expect: only async functions and handlers can use 'await'
+singleton Clock { int ticks; }
+scene Main { }
+
+system Tick(mut Clock clock)
+{
+    await Wait.Ticks(1);
+    clock.ticks += 1;
+}

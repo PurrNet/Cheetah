@@ -1,0 +1,21 @@
+// predictionRange goes by where an entity is, which is its Transform's where it has no [Position]: an entity
+// without one is nowhere, and a client would predict it wherever its player is. So every Transform the match's
+// prefabs offer is kept, as in a sharded match, which goes by the same.
+
+settings { predictionRange = 40; }
+
+component Health { int hp = 10; }
+
+scene Main { }
+
+prefab Rock { offered Transform; Health; entity Part { offered Transform; Health; } }
+
+event(EarlySpawned) Setup(with Main)
+{
+    Spawn(Rock);
+}
+
+system Hurt(mut Health health)
+{
+    health.hp -= 1;
+}

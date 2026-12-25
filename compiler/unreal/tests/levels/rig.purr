@@ -1,0 +1,12 @@
+// What a level would: one door and one keeper, in the level the match starts in
+event(EarlySpawned) Rig(with Main)
+{
+    Spawn(ASimulatedActor, ADoor, Transform { });
+    Spawn(ASimulatedActor, AKeeper, Transform { });
+}
+
+// What the plugin follows: the level the match shows
+event(Spawned) RigLevel(UnrealLevel level)
+{
+    Debug.Log($"the match shows level {level.which}");
+}

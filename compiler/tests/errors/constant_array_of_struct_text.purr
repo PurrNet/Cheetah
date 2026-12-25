@@ -1,0 +1,5 @@
+// expect: a constant array can only hold plain values, not Level
+// expect: its field 'title' is text: store a number and pick the text where it's used, 'n switch { 0 => "Easy", _ => "Hard" }'
+struct Level { int size; string title; }
+const Level[2] LEVELS = [Level { size = 8, title = "Easy" }, Level { size = 16, title = "Hard" }];
+scene Main { }

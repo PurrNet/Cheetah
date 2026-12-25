@@ -1,0 +1,8 @@
+// expect: 'Audience' is a built-in name
+// expect: 'Visibility' is a built-in name
+namespace Game
+{
+    enum Audience { All, None }
+    enum Visibility { Open, Closed }
+}
+scene Main { }

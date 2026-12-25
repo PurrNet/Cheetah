@@ -1,0 +1,94 @@
+// A parallel loop's steps read variables of their system whose names were
+// once the names of the members beside them in the struct their tasks are
+// handed: `rows`, `count`, `per` and `queues` over a query, and `loop`,
+// `input` and `count` over a grid and over a list (a plain one, and one whose
+// counted loop reads a copy of the list). The C had two members of one name
+// and didn't compile; the members are named as no variable can be now
+// (parallel_names_test.c).
+
+component Body
+{
+    int id;
+}
+
+struct Item
+{
+    float mass;
+    float sum;
+}
+
+singleton Named
+{
+    List<int> heard;
+    Grid2<int> cells;
+    List<int> values;
+    List<Item> items;
+    bool ready;
+}
+
+event Heard { int id; }
+
+scene Main { }
+
+event(EarlySpawned) Setup(with Main, mut Named named)
+{
+    for (var i = 0; i < 300; i++) Spawn(Body { id = i });
+    named.cells = Grid2(16, 16);
+    named.values.Resize(200);
+    for (var i = 0; i < 64; i++) named.items.Add(Item { mass = 1 + float(i % 5) });
+    named.ready = true;
+}
+
+system OverQuery(query (Body body) bodies, Named named)
+{
+    if (!named.ready) return;
+    var rows = 3;
+    var count = 5;
+    var per = 7;
+    var queues = 11;
+    parallel (var b in bodies)
+    {
+        if (b.body.id % rows != 0) continue;
+        Send(Heard { id = b.body.id * count + per + queues });
+    }
+}
+
+[After(OverQuery)]
+system OverGrid(mut Named named)
+{
+    var loop = 2;
+    var input = 30;
+    var count = 400;
+    parallel (var at in named.cells) named.cells[at] = at.x * loop + at.y * input + count;
+}
+
+[After(OverGrid)]
+system OverList(mut Named named)
+{
+    var loop = 3;
+    var input = 50;
+    var count = 9;
+    parallel (var i in named.values) named.values[i] = i * loop + input + count;
+}
+
+// A counted loop in each step, over a copy of the list its tasks are handed
+[After(OverList)]
+system OverCopy(mut Named named)
+{
+    var loop = 0.5;
+    var input = 2.0;
+    var count = named.items.count;
+    parallel (var i in named.items)
+    {
+        mut var item = named.items[i];
+        mut var sum = 0.0;
+        for (var j = 0; j < count; j++)
+        {
+            sum += named.items[j].mass * input;
+        }
+        item.sum = sum + loop;
+        named.items[i] = item;
+    }
+}
+
+event(Heard heard) Hear(mut Named named) { named.heard.Add(heard.id); }

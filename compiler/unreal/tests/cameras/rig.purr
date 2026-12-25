@@ -1,0 +1,35 @@
+// A camera at 100 200 300, turned a quarter to the right and 30 degrees down, 90 degrees across at 16 to 9. From the
+// 20th step on it's one with no perspective, 1600 across. The plugin writes both each frame (PurrInput.cpp)
+view Host(mut PurrCameraNow now, mut UnrealScreen screen, query (ALooker looker) lookers)
+{
+    int turn = 16777216;
+    now.camera.position = int3(10000, 20000, 30000);
+    now.camera.angles = int3(turn / 12, turn / 4 + turn, 0);
+    now.camera.lens.fieldOfView = 5872;
+    now.camera.lens.aspect = 17778;
+    now.camera.lens.nearClipPlane = 100;
+    now.camera.lens.farClipPlane = 1000000;
+    now.camera.lens.orthographicSize = 4500;
+    foreach (var l in lookers) now.camera.lens.orthographic = l.looker.Steps >= 20;
+    screen.mouse = int2(960, 360);
+    screen.pointing = true;
+    screen.size = int2(1280, 720);
+    screen.control = int3(-turn / 12, turn / 360, 0);
+    screen.touch0 = false;
+    foreach (var l in lookers) screen.touch0 = l.looker.Steps >= 3 && l.looker.Steps < 8;
+    if (screen.touch0) screen.touchAt0 = int2(960, 360);
+    screen.touch1 = true;
+    screen.touchAt1 = int2(40, 50);
+}
+
+event(PlayerJoined joined) Join()
+{
+    Spawn(ASimulatedActor, ALooker { Watching = joined.player }, Transform { }, Owner { player = joined.player });
+}
+
+// What the pointer is over: on the floor ahead, half of the way to the right edge
+event(EarlySpawned) Rig(with Main)
+{
+    Spawn(ASimulatedActor, ALever, Transform { localPosition = float3(-200, 700, 0) }, Box3D.Body { type = Box3D.BodyType.Static }, Box3D.Target,
+        Box3D.Box { size = float3(200, 200, 20) }, Box3D.CollisionFilter { category = 1, mask = 0x40000000000000FF });
+}

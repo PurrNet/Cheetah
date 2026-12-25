@@ -1,0 +1,75 @@
+// What the bake would give the Reacher of compiler/csharp/tests/identity-purr-animator-ik (its lowered Purr is
+// game.purr beside this): a humanoid's controller, a place turned a quarter about y and twice the size, and goals in
+// the world. The test reads what the class read back (identity_purr_animator_ik_test.c).
+
+// A humanoid at its rest, facing z: hips at 1, legs of two half meters, a spine, a head, arms out to the sides
+// (packages/animator/test/game.purr's Body)
+data Animator.Controller Body
+{
+    layers = [Animator.Layer { machine = 0 }],
+    layerNames = ["Base Layer"],
+    machines = [Animator.Machine { defaultState = 0 }],
+    states = [Animator.State { machine = 0 }],
+    stateNames = ["Stand"],
+    statePaths = ["Base Layer.Stand"],
+    stateTags = [""],
+    bones = [
+        Animator.Bone { position = float3(0, 1, 0) }, // 0 Hips
+        Animator.Bone { parent = 0, position = float3(-0.1, 0, 0) }, // 1 LeftUpperLeg
+        Animator.Bone { parent = 1, position = float3(0, -0.5, 0) }, // 2 LeftLowerLeg
+        Animator.Bone { parent = 2, position = float3(0, -0.5, 0) }, // 3 LeftFoot
+        Animator.Bone { parent = 0, position = float3(0.1, 0, 0) }, // 4 RightUpperLeg
+        Animator.Bone { parent = 4, position = float3(0, -0.5, 0) }, // 5 RightLowerLeg
+        Animator.Bone { parent = 5, position = float3(0, -0.5, 0) }, // 6 RightFoot
+        Animator.Bone { parent = 0, position = float3(0, 0.2, 0) }, // 7 Spine
+        Animator.Bone { parent = 7, position = float3(0, 0.2, 0) }, // 8 Chest
+        Animator.Bone { parent = 8, position = float3(0, 0.2, 0) }, // 9 Neck
+        Animator.Bone { parent = 9, position = float3(0, 0.1, 0) }, // 10 Head
+        Animator.Bone { parent = 8, position = float3(-0.2, 0.1, 0) }, // 11 LeftUpperArm
+        Animator.Bone { parent = 11, position = float3(-0.3, 0, 0) }, // 12 LeftLowerArm
+        Animator.Bone { parent = 12, position = float3(-0.3, 0, 0) }, // 13 LeftHand
+        Animator.Bone { parent = 8, position = float3(0.2, 0.1, 0) }, // 14 RightUpperArm
+        Animator.Bone { parent = 14, position = float3(0.3, 0, 0) }, // 15 RightLowerArm
+        Animator.Bone { parent = 15, position = float3(0.3, 0, 0) } // 16 RightHand
+    ],
+    boneNames = ["Hips", "Hips/LeftUpperLeg", "Hips/LeftUpperLeg/LeftLowerLeg", "Hips/LeftUpperLeg/LeftLowerLeg/LeftFoot",
+        "Hips/RightUpperLeg", "Hips/RightUpperLeg/RightLowerLeg", "Hips/RightUpperLeg/RightLowerLeg/RightFoot", "Hips/Spine",
+        "Hips/Spine/Chest", "Hips/Spine/Chest/Neck", "Hips/Spine/Chest/Neck/Head", "Hips/Spine/Chest/LeftUpperArm",
+        "Hips/Spine/Chest/LeftUpperArm/LeftLowerArm", "Hips/Spine/Chest/LeftUpperArm/LeftLowerArm/LeftHand",
+        "Hips/Spine/Chest/RightUpperArm", "Hips/Spine/Chest/RightUpperArm/RightLowerArm",
+        "Hips/Spine/Chest/RightUpperArm/RightLowerArm/RightHand"],
+    human = [0, 1, 4, 2, 5, 3, 6, 7, 8, 9, 10, -1, -1, 11, 14, 12, 15, 13, 16, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1,
+        -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1]
+}
+
+// The humanoid, its place and its goals, before the class's code sets the goals. In the object's space the foot's
+// goal is (-0.1, 0.3, 0.3), within the leg's reach from the hip (-0.1, 1, 0), and the left hand's (-0.5, 1.5, 0.3),
+// within the arm's from the shoulder (-0.2, 1.5, 0): in the world, (3, 0, 1) and the turn (x to -z, z to x) of twice
+// those
+[Before(Reacher_Reach)]
+system Given(mut Animator.Animated a, mut Transform t, mut Reacher r)
+{
+    a.controller = Animator.Controller.Body;
+    t.localPosition = float3(3, 0, 1);
+    t.localRotation = quaternion.AxisAngle(float3(0, 1, 0), 1.57079637);
+    t.localScale = float3(2, 2, 2);
+    r.footGoal = float3(3.6, 0.6, 1.2);
+    r.handGoal = float3(3.6, 3, 2);
+    r.grip = quaternion.identity;
+}
+
+// What the class read back, for the test
+singleton Seen
+{
+    float3 foot;
+    float3 hand;
+    quaternion turned;
+}
+
+[After(Reacher_Read)]
+system Saw(Reacher r, mut Seen s)
+{
+    s.foot = r.foot;
+    s.hand = r.hand;
+    s.turned = r.turned;
+}

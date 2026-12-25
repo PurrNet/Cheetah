@@ -1,0 +1,16 @@
+29:18 A player isn't a number to do arithmetic on (`+`)
+30:11 A player isn't a number to do arithmetic on (`-`)
+31:19 A player isn't a number to do arithmetic on (`*`)
+32:20 A player isn't a number to do arithmetic on (`-`)
+33:20 A player isn't a number to do arithmetic on (`%`)
+34:2 A player isn't a number to do arithmetic on (`+=`)
+35:2 A player isn't a number to do arithmetic on (`+=`)
+36:12 A player is compared with `==` or `!=` only
+39:14 A player isn't a number to do arithmetic on (`+`)
+40:8 A player is compared with `==` or `!=` only
+42:16 A player isn't an array index
+43:14 A player isn't an array index
+44:17 Use `erase(player)` to remove a player from an `Array`
+45:7 A player can't be ordered, so `sort()` doesn't apply to a list of players
+46:11 A player isn't a number to do arithmetic on (`int`)
+47:11 A player isn't a number to do arithmetic on (`min`)

@@ -1,0 +1,109 @@
+settings
+{
+    title = "Keys";
+    tickRate = 30;
+    maxPlayers = 2;
+}
+
+component Door
+{
+    int useKey = 101;
+    int holdKey = 324;
+    int dropKey;
+    bool locked;
+    int opened;
+    int held;
+    int dropped;
+    int usesF;
+}
+
+[Tick]
+system Door_OnTick(mut Door door, Devices devices, with Owner)
+{
+    if (UnityEngine.Keys.Door.useKey.Down(devices, door.useKey)) door.opened++;
+    if (UnityEngine.Keys.Door.holdKey.Held(devices, door.holdKey)) door.held++;
+    if (UnityEngine.Keys.Door.dropKey.Up(devices, door.dropKey)) door.dropped++;
+    if (door.useKey == 102) door.usesF++;
+    if (door.opened == 2) door.useKey = 102;
+    if (door.held == 3) door.useKey = door.locked ? 337 : 101;
+    if (door.opened == 3) door.dropKey = 8;
+}
+
+component Lever
+{
+    Entity<Door> door;
+    int pulled;
+}
+
+[Tick]
+system Lever_OnTick(mut Lever lever, Devices devices, World world)
+{
+    if (world.Has<Door>(lever.door) && UnityEngine.Keys.Door.useKey.Held(devices, world.Get<Door>(lever.door).useKey)) lever.pulled++;
+}
+
+scene Main { }
+
+singleton Arrivals
+{
+    int count;
+}
+
+event(PlayerJoined joined) Rules_AddPlayer(mut Arrivals arrivals)
+{
+    var door = Spawn(Door { useKey = arrivals.count == 0 ? 103 : 101 }, Owner { player = joined.player });
+    if (arrivals.count == 0) Spawn(Lever { door = door });
+    arrivals.count += 1;
+}
+
+// The keys a KeyCode field of a simulated class can be: the one it is declared with, those its code gives it and
+// those the Inspector gives its objects, each read as Unity reads the key; any other is never held
+namespace UnityEngine.Keys.Door.dropKey
+{
+    bool Up(Devices devices, int key)
+    {
+        switch (key)
+        {
+            case 8: return devices.keyboard.backspace.up; // KeyCode.Backspace
+            default: return false;
+        }
+    }
+}
+
+namespace UnityEngine.Keys.Door.holdKey
+{
+    bool Held(Devices devices, int key)
+    {
+        switch (key)
+        {
+            case 324: return devices.mouse.right.pressed; // KeyCode.Mouse1
+            default: return false;
+        }
+    }
+}
+
+namespace UnityEngine.Keys.Door.useKey
+{
+    bool Held(Devices devices, int key)
+    {
+        switch (key)
+        {
+            case 101: return devices.keyboard.e.pressed; // KeyCode.E
+            case 102: return devices.keyboard.f.pressed; // KeyCode.F
+            case 103: return devices.keyboard.g.pressed; // KeyCode.G
+            case 337: return devices.gamepad.start.pressed; // KeyCode.JoystickButton7
+            default: return false;
+        }
+    }
+
+    bool Down(Devices devices, int key)
+    {
+        switch (key)
+        {
+            case 101: return devices.keyboard.e.down; // KeyCode.E
+            case 102: return devices.keyboard.f.down; // KeyCode.F
+            case 103: return devices.keyboard.g.down; // KeyCode.G
+            case 337: return devices.gamepad.start.down; // KeyCode.JoystickButton7
+            default: return false;
+        }
+    }
+}

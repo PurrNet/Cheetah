@@ -1,0 +1,110 @@
+// platform/tests/embed_crowd.c runs this through purr/embed.h and says what a frame's view packet costs to write
+// with ten thousand entities in it: a crowd that stands, then walks (every Transform other bytes each tick, and
+// blended between two ticks in a frame's packet), under no parent and, a second crowd, under one each. One in seven
+// goes at tick 5, so the kinds' rows have holes, which the packet's places are counted past.
+settings { tickRate = 60; }
+
+scene Main { }
+
+#if MANY_LAYOUTS
+// Spread the same crowd across 32 layouts. Keep different numbers of columns ahead of Member.
+component Team { int id; }
+component Red { }
+component Left { }
+component Veteran { }
+component Ready { }
+#endif
+
+component Member { int number; int steps; int health = 100; }
+
+// Under a parent of its own, so the packet has a parent's place to find for each
+component Rider { int number; }
+
+singleton Crowd { int made; }
+
+event(EarlySpawned) Fill(with Main, mut Crowd crowd)
+{
+    for (var i = 0; i < 10000; i++) {
+        Spawn(Transform { localPosition = float3(float(i % 100) * 2, 0, 20 + float(i / 100) * 2) }, Member { number = i });
+    }
+    for (var i = 0; i < 1000; i++) {
+        var horse = Spawn(Transform { localPosition = float3(float(i), 0, -20) }, Member { number = 10000 + i });
+        var rider = Spawn(Transform { localPosition = float3(0, 1, 0) }, Rider { number = i });
+        rider.SetParent(horse);
+    }
+    Spawn(Other { id = 1 });
+    crowd.made = 11000;
+}
+
+// Standing until tick 120, walking from then on
+system Step(mut Member member, mut Transform transform, Time time)
+{
+#if MANY_LAYOUTS
+    if (time.tick == 0) {
+        if (member.number % 2 == 1) this.Add(Team { id = member.number });
+        if (member.number % 4 >= 2) this.Add(Red);
+        if (member.number % 8 >= 4) this.Add(Left);
+        if (member.number % 16 >= 8) this.Add(Veteran);
+        if (member.number % 32 >= 16) this.Add(Ready);
+    }
+#endif
+    if (time.tick == 5 && member.number % 7 == 3) {
+        this.Destroy();
+        return;
+    }
+    if (time.tick < 120) return;
+    if (time.tick >= 240) {
+        // From here one in a hundred walks, and from 300 one goes and another comes each tick (Come), and some change
+        // otherwise: a component more or less, under another parent, a jump that isn't blended
+        if (time.tick >= 300 && member.number == (time.tick * 7) % 10000) {
+            this.Destroy();
+            return;
+        }
+        if (time.tick >= 360) {
+            if (member.number == (time.tick * 11) % 10000) this.Add(Burden { weight = time.tick });
+            if (member.number == (time.tick * 13) % 10000) {
+                transform.localPosition.x += 5;
+                this.Snap();
+            }
+        }
+        if (member.number % 100 != 0) return;
+    }
+    member.steps += 1;
+    transform.localPosition.z += 0.01;
+    if (time.tick >= 180) {
+        transform.localRotation = quaternion.AxisAngle(float3(0, 1, 0), float(member.number + member.steps) * 0.01);
+        transform.localScale.x = 1 + float(member.steps) * 0.001;
+    }
+}
+
+component Burden { int weight; }
+
+system Come(with Main, Time time)
+{
+    if (time.tick < 300) return;
+    Spawn(Transform { localPosition = float3(float(time.tick % 100), 0, -40) }, Member { number = 20000 + time.tick });
+}
+
+// A tick at a time a rider gets off, and a burden is put down
+system Change(Rider rider, Time time)
+{
+    if (time.tick < 360) return;
+    if (rider.number == (time.tick * 3) % 1000) this.SetParent(null);
+}
+
+system PutDown(Burden burden, Time time) { if (time.tick >= burden.weight + 3) this.Remove(Burden); }
+
+// Match no rows, just the scene, or every surviving member.
+component Other { int id; local int seen; }
+
+system Retire(with Other, Time time) { if (time.tick == 5) this.Destroy(); }
+local singleton Visits { int rows; }
+
+[Embed(1)]
+view EmptyPass(mut Other other, mut Visits visits) { other.seen += 1; visits.rows += 1; }
+
+[Embed(2)]
+view ScenePass(with Main, mut Visits visits) { visits.rows += 1; }
+
+[Embed(3)]
+view CrowdPass(with Member, mut Visits visits) { visits.rows += 1; }

@@ -1,0 +1,3 @@
+// expect: a system can't be local: use a view for code that runs every frame
+scene Main { }
+local system Tick() { }

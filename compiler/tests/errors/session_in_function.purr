@@ -1,0 +1,17 @@
+// expect: match code can't call 'Menu', which calls Session.Start
+// expect: call it from a view or a local handler
+local scene Main { }
+scene Arena { }
+component Enemy { int hp; }
+void Menu()
+{
+    Session.Start(Arena);
+}
+view Start()
+{
+    Menu();
+}
+system Fight(Enemy enemy)
+{
+    Menu();
+}

@@ -1,0 +1,7 @@
+// expect: 'virtual' only works on a system, a view, a handler, a function or a method
+// expect: an asset can't be replaced
+virtual asset string rules = "../e2e/assets/rules.txt";
+
+scene Main
+{
+}

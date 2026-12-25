@@ -1,0 +1,116 @@
+// Written by @purrnet/vite from the game's simulated TypeScript. Don't edit it: it's written again
+// each time the TypeScript changes, and purr's errors in it are said at the TypeScript's lines.
+settings
+{
+    title = "list-methods";
+}
+
+scene Main { }
+
+component Unit
+{
+    int hp = 10;
+}
+
+component Squad
+{
+    List<int> scores;
+    List<float> times;
+    List<string> names;
+    List<Entity<Unit>> units;
+    List<Slot> slots;
+    int total;
+    float average;
+    bool any;
+    string said;
+    Slot best;
+}
+
+void Unit_heal(mut Unit purrSelf)
+{
+    purrSelf.hp += 1;
+}
+
+event(EarlySpawned) Squad_start(with Main)
+{
+    Spawn(Squad, Transform);
+}
+
+bool Squad_living(World purrWorld, Entity<Unit> unit)
+{
+    return purrWorld.Get<Unit>(unit).hp > 0;
+}
+
+[Tick]
+system Squad_tick(mut Squad purrSelf, mut World purrWorld)
+{
+    int limit = 3;
+    purrSelf.any = purrSelf.scores.Any(s) { return s > limit; } && purrSelf.scores.All(s) { return s >= 0; };
+    if (!purrSelf.units.Any(u) { return Squad_living(purrWorld, u); })
+    {
+        purrSelf.total = 0;
+    }
+    purrSelf.total = purrSelf.scores.Where(s) { return s > limit; }.count;
+    while (purrSelf.scores.Any(s) { return s < 0; })
+    {
+        int purrValue1 = purrSelf.scores.FindIndex(s) { return s < 0; };
+        purrSelf.scores.RemoveAt((purrValue1 < 0 ? Math.Max(purrSelf.scores.count + purrValue1, 0) : purrValue1));
+    }
+    purrSelf.scores = purrSelf.scores.Where(s, i) { return s > 0 && i % 2 == 0; };
+    List<int> doubled = purrSelf.scores.Select<int>(s) { return s * 2; };
+    List<float> halves = purrSelf.scores.Select<float>(s, i) { return s * 0.5 + i; };
+    List<float3> places = purrSelf.times.Select<float3>(t) { return float3(t, 0.0, 0.0); };
+    purrSelf.names = purrSelf.slots.Where(s) { return s.weight > 1.0; }.Select<string>(s) { return s.name; };
+    List<float> ones = purrSelf.scores.Select<float>(purrUnused2) { return 1.0; };
+    purrSelf.average = halves.count + places.count + doubled.count + ones.count;
+    purrSelf.total = purrSelf.scores.Fold<int>(0, sum, s) { return sum + s; };
+    int sum = purrSelf.scores.Fold<int>(0, all, s) { return all + s; };
+    purrSelf.average = purrSelf.scores.Fold<float>(0.0, all, s) { return all + s * 0.5; } + sum;
+    int most = purrSelf.scores.Reduce(a, b) { return Math.Max(a, b); };
+    purrSelf.said = purrSelf.names.Fold<string>("", line, name, i) { return line + (i > 0 ? ", " : "") + name; };
+    List<float> spread = purrSelf.times.Fold<List<float>>([], all, t) { all.Add(t + most); return all; };
+    purrSelf.times = spread;
+    var hurt = purrSelf.units.First(u) { return purrWorld.Get<Unit>(u).hp < 5; };
+    if (hurt != null)
+    {
+        purrWorld.Edit<Unit>(hurt!, purrEdit4)
+        {
+            Unit_heal(purrEdit4);
+        }
+    }
+    int high = (purrSelf.scores.First(s) { return s > 100; } ?? 0);
+    var slot = purrSelf.slots.First(s) { return s.id == high; };
+    if (slot != null)
+    {
+        purrSelf.average += slot!.weight;
+    }
+    int at = purrSelf.slots.FindIndex(s) { return s.id == 3; };
+    if (at >= 0)
+    {
+        purrSelf.slots[at].weight += 1.0;
+    }
+    purrSelf.best = purrSelf.slots.Reduce(a, b) { return a.weight > b.weight ? a : b; };
+    List<int> odd = purrSelf.scores.Where(s) { if (s < 0) { return false; } int rest = s % 2; foreach (var other in purrSelf.scores) { if (other == s * 2) { return false; } } return rest == 1; };
+    purrSelf.total += odd.count;
+    foreach (var unit in purrSelf.units.Where(u) { return purrWorld.Get<Unit>(u).hp > 0; })
+    {
+        purrWorld.Edit<Unit>(unit, purrEdit5)
+        {
+            Unit_heal(purrEdit5);
+        }
+    }
+    purrSelf.any = purrSelf.scores.Any(s) { return purrSelf.slots.Any(one) { return one.id == s; }; };
+}
+
+[Embed]
+local worker int Squad_largest(List<int> values)
+{
+    return values.Where(v) { return v > 0; }.Reduce(a, b) { return a > b ? a : b; };
+}
+
+struct Slot
+{
+    int id;
+    float weight;
+    string name;
+}

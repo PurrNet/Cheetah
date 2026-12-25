@@ -1,0 +1,5 @@
+// expect: a constant can't read a character of text
+// expect: write the character itself, like 'a', or read it outside the constant
+const string NAME = "abc";
+const char FIRST = NAME[0];
+scene Main { }

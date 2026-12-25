@@ -1,0 +1,4 @@
+// expect: Shown only works on match events, not 'Body'
+scene Main { }
+[Shown]
+component Body { Entity self; int line; }

@@ -1,0 +1,5 @@
+// expect: prefab values must be constants, assets or named entities
+scene Main { }
+component Value { int x; }
+int Pick() { return 1; }
+prefab Broken { Value { x = Pick() }; }

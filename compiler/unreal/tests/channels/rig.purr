@@ -1,0 +1,33 @@
+// What PurrBodies.cpp writes of a level's, where code changes what the bodies of a class meet: each shape with a sensor
+// beside it, for what comes into it from now on. The floor stops every kind. One ghost goes through it, one was one for a tick
+// alone, one stands on another and sinks into it, and one stands on a gate
+event(EarlySpawned) Rig(with Main)
+{
+    Spawn(Box3D.Body { type = Box3D.BodyType.Static, position = float3(0, 0, -50) }, Box3D.Box { size = float3(9000, 1000, 100), density = 0.001 },
+        Box3D.CollisionFilter { category = 1, mask = 0x400000003FFFFFFF });
+    Haunts("sinks", float3(0, 0, 50), 1);
+    Haunts("stays", float3(900, 0, 50), 2);
+    Haunts("under", float3(1800, 0, 50), 0);
+    Haunts("over", float3(1800, 0, 150), 3);
+    Spawn(ASimulatedActor, AScreen, Transform { localPosition = float3(3600, 0, 300) }, Box3D.Body { type = Box3D.BodyType.Kinematic }, Box3D.Target,
+        Box3D.Box { size = float3(100, 100, 100), density = 0 }, Box3D.CollisionFilter { category = 2, mask = 0 }, UnrealAsks { kinds = 0 });
+    Entity rider = Haunts("rider", float3(2700, 0, 400), 0);
+    Spawn(ASimulatedActor, AGate { Turns = rider }, Transform { localPosition = float3(2700, 0, 300) }, Box3D.Body { type = Box3D.BodyType.Kinematic }, Box3D.Target,
+        Box3D.Box { size = float3(100, 100, 100), density = 0.001 }, Box3D.CollisionFilter { category = 2, mask = 0x400000003FFFFFFF }, UnrealSees { kinds = 0 }, UnrealShapes, PurrParts);
+}
+
+Entity Haunts(string named, float3 at, int haunt)
+{
+    return Spawn(ASimulatedActor, AGhost { Named = named, Haunt = haunt }, Transform { localPosition = at }, Box3D.Body, Box3D.Target, Box3D.Box { size = float3(100, 100, 100), density = 0.001 },
+        Box3D.CollisionFilter { category = 32, mask = 0x400000003FFFFFFF }, UnrealSees { kinds = 0 }, UnrealShapes, PurrParts);
+}
+
+component PurrParts { }
+
+event(EarlySpawned) PurrAddParts(Box3D.CollisionFilter filter, mut World world, with PurrParts)
+{
+    long kind = filter.category;
+    Entity part0 = Spawn(Box3D.Part { of = this }, Box3D.Box { size = float3(100, 100, 100), density = 0, sensor = true }, Box3D.CollisionFilter { category = kind | (kind << 32), mask = 0 },
+        UnrealTwin { kind = kind });
+    world.Edit<UnrealShapes>(this, its) { its.all.Add(part0); }
+}

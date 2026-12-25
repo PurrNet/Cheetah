@@ -1,0 +1,2 @@
+// The manifest of a program (1) as a resource of its kind (24, RT_MANIFEST)
+1 24 "purr.manifest"

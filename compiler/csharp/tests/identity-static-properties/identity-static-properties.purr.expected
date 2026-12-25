@@ -1,0 +1,69 @@
+settings
+{
+    title = "Properties that read a static";
+    tickRate = 30;
+    maxPlayers = 1;
+}
+
+component Bank { }
+
+[Tick]
+system Bank_Earn(mut BankStatics bankStatics, with Bank)
+{
+    bankStatics.Money += 1;
+}
+
+component Buyer
+{
+    Entity<Stall> stall;
+    int seen;
+    int spare;
+}
+
+[Tick]
+system Buyer_Look(mut Buyer buyer, World world, BankStatics bankStatics)
+{
+    if (world.TryGet<Stall>(buyer.stall, out var stall) && Stall_CanPay(stall, bankStatics)) buyer.seen++;
+    if (world.TryGet<Stall>(buyer.stall, out var stall2)) buyer.spare = Stall_Spare(stall2, bankStatics);
+}
+
+scene Main { }
+
+event(EarlySpawned) Rules_Setup(with Main)
+{
+    Spawn(Bank);
+    var stall = Spawn(Stall);
+    Spawn(Buyer { stall = stall });
+}
+
+component Stall
+{
+    int price = 7;
+    int sold;
+}
+
+[Tick]
+system Stall_Sell(mut Stall stall, mut BankStatics bankStatics)
+{
+    if (Stall_CanPay(stall, bankStatics))
+    {
+        bankStatics.Money -= stall.price;
+        stall.sold++;
+    }
+}
+
+bool Stall_CanPay(Stall stall, BankStatics bankStatics)
+{
+    return bankStatics.Money >= stall.price;
+}
+
+int Stall_Spare(Stall stall, BankStatics bankStatics)
+{
+    return bankStatics.Money - stall.price * 2;
+}
+
+// The statics of `Bank` that the simulation's code reads or writes: one value each for the match
+singleton BankStatics
+{
+    int Money = 20;
+}

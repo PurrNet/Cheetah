@@ -1,0 +1,9 @@
+// expect: Frame has no member 'time'
+// expect: add up 'Frame.dt' in a local field, and wrap it where it repeats: 'spinner.turn += Frame.dt * 4;'
+// expect: for the match's time, take 'Time time' and read 'time.t'
+local scene Main { }
+local singleton Clock { float now; }
+view Tick(mut Clock clock)
+{
+    clock.now = Frame.time;
+}

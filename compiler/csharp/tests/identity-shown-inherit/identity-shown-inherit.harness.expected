@@ -1,0 +1,128 @@
+== Flask ==
+first shown
+    OnFill(0, 10)
+a frame with nothing changed
+    (nothing)
+fill changes, 0 to -1
+    OnFill(-1, 10)
+the tick is run again and agrees
+    (nothing)
+max changes, 10 to 9
+    OnFill(-1, 9)
+the tick is run again and agrees
+    (nothing)
+a correction puts every field back
+    OnFill(0, 10)
+shown again by an object that begins to show the entity
+    OnFill(0, 10)
+the runner's pass over three objects, the second one's entity without the component: nothing changed
+    (nothing)
+...fill changes in all three
+    object 0 has something to run
+    OnFill(-1, 10)
+    object 2 has something to run
+    OnFill(-1, 10)
+...and the pass again
+    (nothing)
+...from the third on, with the first changed
+    next from 2: 3
+    next from 0: 0
+once 2010621341: Shake, line 15, the event PurrShown_Game
+    AudioSource.Play()
+once 1534497134 of Vessel: Pour, line 19
+    AudioSource.Play()
+a line the class doesn't have
+    not played
+with no `slosh`
+    once 2010621341: NullReferenceException at Flask.cs:15
+== Kettle ==
+first shown
+    OnFill(0, 10)
+    OnHeat(0)
+    OnBoil(0, 0)
+a frame with nothing changed
+    (nothing)
+heat changes, 0 to 0.5
+    OnHeat(0.5)
+    OnBoil(0, 0.5)
+the tick is run again and agrees
+    (nothing)
+fill changes, 0 to -1
+    OnFill(-1, 10)
+    OnBoil(-1, 0.5)
+the tick is run again and agrees
+    (nothing)
+max changes, 10 to 9
+    OnFill(-1, 9)
+the tick is run again and agrees
+    (nothing)
+a correction puts every field back
+    OnFill(0, 10)
+    OnHeat(0)
+    OnBoil(0, 0)
+shown again by an object that begins to show the entity
+    OnFill(0, 10)
+    OnHeat(0)
+    OnBoil(0, 0)
+the runner's pass over three objects, the second one's entity without the component: nothing changed
+    (nothing)
+...heat changes in all three
+    object 0 has something to run
+    OnHeat(0.5)
+    OnBoil(0, 0.5)
+    object 2 has something to run
+    OnHeat(0.5)
+    OnBoil(0, 0.5)
+...and the pass again
+    (nothing)
+...max, which a class above it follows, changes in all three
+    object 0 has something to run
+    OnFill(0, 9)
+    object 2 has something to run
+    OnFill(0, 9)
+...from the third on, with the first changed
+    next from 2: 3
+    next from 0: 0
+once 1210289622: Heat, line 18, the event PurrShown_Game
+    AudioSource.Play()
+once 1534497134 of Vessel: Pour, line 19
+    AudioSource.Play()
+a line the class doesn't have
+    not played
+with no `whistle`
+    once 1210289622: NullReferenceException at Kettle.cs:18
+== Vessel ==
+first shown
+    OnFill(0, 10)
+a frame with nothing changed
+    (nothing)
+fill changes, 0 to -1
+    OnFill(-1, 10)
+the tick is run again and agrees
+    (nothing)
+max changes, 10 to 9
+    OnFill(-1, 9)
+the tick is run again and agrees
+    (nothing)
+a correction puts every field back
+    OnFill(0, 10)
+shown again by an object that begins to show the entity
+    OnFill(0, 10)
+the runner's pass over three objects, the second one's entity without the component: nothing changed
+    (nothing)
+...fill changes in all three
+    object 0 has something to run
+    OnFill(-1, 10)
+    object 2 has something to run
+    OnFill(-1, 10)
+...and the pass again
+    (nothing)
+...from the third on, with the first changed
+    next from 2: 3
+    next from 0: 0
+once 1534497134: Pour, line 19, the event PurrShown_Game
+    AudioSource.Play()
+a line the class doesn't have
+    not played
+with no `splash`
+    once 1534497134: NullReferenceException at Vessel.cs:19

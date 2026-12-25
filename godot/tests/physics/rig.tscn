@@ -1,0 +1,378 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://tests/physics/ray_probe.gd" id="probe"]
+[ext_resource type="Script" path="res://tests/physics/pendulum_maker.gd" id="maker"]
+[ext_resource type="PackedScene" path="res://tests/physics/pendulum.tscn" id="pendulum"]
+[ext_resource type="Script" path="res://tests/physics/diver.gd" id="diver"]
+[ext_resource type="Script" path="res://tests/physics/target.gd" id="target"]
+[ext_resource type="Script" path="res://tests/physics/tough_target.gd" id="tough"]
+[ext_resource type="Script" path="res://tests/physics/shooter.gd" id="shooter"]
+[ext_resource type="Script" path="res://tests/physics/turner.gd" id="turner"]
+[ext_resource type="Script" path="res://tests/physics/standing.gd" id="standing"]
+[ext_resource type="Script" path="res://tests/physics/mover.gd" id="mover"]
+[ext_resource type="Script" path="res://tests/physics/angler.gd" id="angler"]
+[ext_resource type="Script" path="res://tests/physics/sums.gd" id="sums"]
+[ext_resource type="Script" path="res://tests/physics/shover.gd" id="shover"]
+[ext_resource type="Script" path="res://tests/physics/slider.gd" id="slider"]
+[ext_resource type="Script" path="res://tests/physics/bouncer.gd" id="bouncer"]
+[ext_resource type="Script" path="res://tests/physics/post.gd" id="post"]
+[ext_resource type="Script" path="res://tests/physics/drifter.gd" id="drifter"]
+[ext_resource type="Script" path="res://tests/physics/linked.gd" id="linked"]
+[ext_resource type="Script" path="res://tests/physics/link_rack.gd" id="rack"]
+
+[sub_resource type="BoxShape3D" id="floor"]
+size = Vector3(30, 1, 30)
+
+[sub_resource type="BoxShape3D" id="turntable"]
+size = Vector3(6, 0.4, 6)
+
+[sub_resource type="CapsuleShape3D" id="stander"]
+
+[sub_resource type="BoxShape3D" id="unit"]
+size = Vector3(1, 1, 1)
+
+[sub_resource type="SphereShape3D" id="ball"]
+radius = 0.5
+
+[sub_resource type="SphereShape3D" id="bob"]
+radius = 0.3
+
+[sub_resource type="ConvexPolygonShape3D" id="pyramid"]
+points = PackedVector3Array(-0.5, -0.5, -0.5, 0.5, -0.5, -0.5, 0.5, -0.5, 0.5, -0.5, -0.5, 0.5, 0, 0.5, 0)
+
+[sub_resource type="CylinderShape3D" id="can"]
+radius = 0.5
+height = 1.0
+
+[sub_resource type="ConcavePolygonShape3D" id="pad"]
+data = PackedVector3Array(-1, 0, -1, 1, 0, -1, 1, 0, 1, -1, 0, -1, 1, 0, 1, -1, 0, 1)
+
+[sub_resource type="ConcavePolygonShape3D" id="field"]
+data = PackedVector3Array(-6, 0, -6, -5, 0, -6, -5, 0, -5, -6, 0, -6, -5, 0, -5, -6, 0, -5, -5, 0, -6, -4, 0, -6, -4, 0, -5, -5, 0, -6, -4, 0, -5, -5, 0, -5, -4, 0, -6, -3, 0, -6, -3, 0, -5, -4, 0, -6, -3, 0, -5, -4, 0, -5, -3, 0, -6, -2, 0, -6, -2, 0, -5, -3, 0, -6, -2, 0, -5, -3, 0, -5, -2, 0, -6, -1, 0, -6, -1, 0, -5, -2, 0, -6, -1, 0, -5, -2, 0, -5, -1, 0, -6, 0, 0, -6, 0, 0, -5, -1, 0, -6, 0, 0, -5, -1, 0, -5, 0, 0, -6, 1, 0, -6, 1, 0, -5, 0, 0, -6, 1, 0, -5, 0, 0, -5, 1, 0, -6, 2, 0, -6, 2, 0, -5, 1, 0, -6, 2, 0, -5, 1, 0, -5, 2, 0, -6, 3, 0, -6, 3, 0, -5, 2, 0, -6, 3, 0, -5, 2, 0, -5, 3, 0, -6, 4, 0, -6, 4, 0, -5, 3, 0, -6, 4, 0, -5, 3, 0, -5, 4, 0, -6, 5, 0, -6, 5, 0, -5, 4, 0, -6, 5, 0, -5, 4, 0, -5, 5, 0, -6, 6, 0, -6, 6, 0, -5, 5, 0, -6, 6, 0, -5, 5, 0, -5, -6, 0, -5, -5, 0, -5, -5, 0, -4, -6, 0, -5, -5, 0, -4, -6, 0, -4, -5, 0, -5, -4, 0, -5, -4, 0, -4, -5, 0, -5, -4, 0, -4, -5, 0, -4, -4, 0, -5, -3, 0, -5, -3, 0, -4, -4, 0, -5, -3, 0, -4, -4, 0, -4, -3, 0, -5, -2, 0, -5, -2, 0, -4, -3, 0, -5, -2, 0, -4, -3, 0, -4, -2, 0, -5, -1, 0, -5, -1, 0, -4, -2, 0, -5, -1, 0, -4, -2, 0, -4, -1, 0, -5, 0, 0, -5, 0, 0, -4, -1, 0, -5, 0, 0, -4, -1, 0, -4, 0, 0, -5, 1, 0, -5, 1, 0, -4, 0, 0, -5, 1, 0, -4, 0, 0, -4, 1, 0, -5, 2, 0, -5, 2, 0, -4, 1, 0, -5, 2, 0, -4, 1, 0, -4, 2, 0, -5, 3, 0, -5, 3, 0, -4, 2, 0, -5, 3, 0, -4, 2, 0, -4, 3, 0, -5, 4, 0, -5, 4, 0, -4, 3, 0, -5, 4, 0, -4, 3, 0, -4, 4, 0, -5, 5, 0, -5, 5, 0, -4, 4, 0, -5, 5, 0, -4, 4, 0, -4, 5, 0, -5, 6, 0, -5, 6, 0, -4, 5, 0, -5, 6, 0, -4, 5, 0, -4, -6, 0, -4, -5, 0, -4, -5, 0, -3, -6, 0, -4, -5, 0, -3, -6, 0, -3, -5, 0, -4, -4, 0, -4, -4, 0, -3, -5, 0, -4, -4, 0, -3, -5, 0, -3, -4, 0, -4, -3, 0, -4, -3, 0, -3, -4, 0, -4, -3, 0, -3, -4, 0, -3, -3, 0, -4, -2, 0, -4, -2, 0, -3, -3, 0, -4, -2, 0, -3, -3, 0, -3, -2, 0, -4, -1, 0, -4, -1, 0, -3, -2, 0, -4, -1, 0, -3, -2, 0, -3, -1, 0, -4, 0, 0, -4, 0, 0, -3, -1, 0, -4, 0, 0, -3, -1, 0, -3, 0, 0, -4, 1, 0, -4, 1, 0, -3, 0, 0, -4, 1, 0, -3, 0, 0, -3, 1, 0, -4, 2, 0, -4, 2, 0, -3, 1, 0, -4, 2, 0, -3, 1, 0, -3, 2, 0, -4, 3, 0, -4, 3, 0, -3, 2, 0, -4, 3, 0, -3, 2, 0, -3, 3, 0, -4, 4, 0, -4, 4, 0, -3, 3, 0, -4, 4, 0, -3, 3, 0, -3, 4, 0, -4, 5, 0, -4, 5, 0, -3, 4, 0, -4, 5, 0, -3, 4, 0, -3, 5, 0, -4, 6, 0, -4, 6, 0, -3, 5, 0, -4, 6, 0, -3, 5, 0, -3, -6, 0, -3, -5, 0, -3, -5, 0, -2, -6, 0, -3, -5, 0, -2, -6, 0, -2, -5, 0, -3, -4, 0, -3, -4, 0, -2, -5, 0, -3, -4, 0, -2, -5, 0, -2, -4, 0, -3, -3, 0, -3, -3, 0, -2, -4, 0, -3, -3, 0, -2, -4, 0, -2, -3, 0, -3, -2, 0, -3, -2, 0, -2, -3, 0, -3, -2, 0, -2, -3, 0, -2, -2, 0, -3, -1, 0, -3, -1, 0, -2, -2, 0, -3, -1, 0, -2, -2, 0, -2, -1, 0, -3, 0, 0, -3, 0, 0, -2, -1, 0, -3, 0, 0, -2, -1, 0, -2, 0, 0, -3, 1, 0, -3, 1, 0, -2, 0, 0, -3, 1, 0, -2, 0, 0, -2, 1, 0, -3, 2, 0, -3, 2, 0, -2, 1, 0, -3, 2, 0, -2, 1, 0, -2, 2, 0, -3, 3, 0, -3, 3, 0, -2, 2, 0, -3, 3, 0, -2, 2, 0, -2, 3, 0, -3, 4, 0, -3, 4, 0, -2, 3, 0, -3, 4, 0, -2, 3, 0, -2, 4, 0, -3, 5, 0, -3, 5, 0, -2, 4, 0, -3, 5, 0, -2, 4, 0, -2, 5, 0, -3, 6, 0, -3, 6, 0, -2, 5, 0, -3, 6, 0, -2, 5, 0, -2, -6, 0, -2, -5, 0, -2, -5, 0, -1, -6, 0, -2, -5, 0, -1, -6, 0, -1, -5, 0, -2, -4, 0, -2, -4, 0, -1, -5, 0, -2, -4, 0, -1, -5, 0, -1, -4, 0, -2, -3, 0, -2, -3, 0, -1, -4, 0, -2, -3, 0, -1, -4, 0, -1, -3, 0, -2, -2, 0, -2, -2, 0, -1, -3, 0, -2, -2, 0, -1, -3, 0, -1, -2, 0, -2, -1, 0, -2, -1, 0, -1, -2, 0, -2, -1, 0, -1, -2, 0, -1, -1, 0, -2, 0, 0, -2, 0, 0, -1, -1, 0, -2, 0, 0, -1, -1, 0, -1, 0, 0, -2, 1, 0, -2, 1, 0, -1, 0, 0, -2, 1, 0, -1, 0, 0, -1, 1, 0, -2, 2, 0, -2, 2, 0, -1, 1, 0, -2, 2, 0, -1, 1, 0, -1, 2, 0, -2, 3, 0, -2, 3, 0, -1, 2, 0, -2, 3, 0, -1, 2, 0, -1, 3, 0, -2, 4, 0, -2, 4, 0, -1, 3, 0, -2, 4, 0, -1, 3, 0, -1, 4, 0, -2, 5, 0, -2, 5, 0, -1, 4, 0, -2, 5, 0, -1, 4, 0, -1, 5, 0, -2, 6, 0, -2, 6, 0, -1, 5, 0, -2, 6, 0, -1, 5, 0, -1, -6, 0, -1, -5, 0, -1, -5, 0, 0, -6, 0, -1, -5, 0, 0, -6, 0, 0, -5, 0, -1, -4, 0, -1, -4, 0, 0, -5, 0, -1, -4, 0, 0, -5, 0, 0, -4, 0, -1, -3, 0, -1, -3, 0, 0, -4, 0, -1, -3, 0, 0, -4, 0, 0, -3, 0, -1, -2, 0, -1, -2, 0, 0, -3, 0, -1, -2, 0, 0, -3, 0, 0, -2, 0, -1, -1, 0, -1, -1, 0, 0, -2, 0, -1, -1, 0, 0, -2, 0, 0, -1, 0, -1, 0, 0, -1, 0, 0, 0, -1, 0, -1, 0, 0, 0, -1, 0, 0, 0, 0, -1, 1, 0, -1, 1, 0, 0, 0, 0, -1, 1, 0, 0, 0, 0, 0, 1, 0, -1, 2, 0, -1, 2, 0, 0, 1, 0, -1, 2, 0, 0, 1, 0, 0, 2, 0, -1, 3, 0, -1, 3, 0, 0, 2, 0, -1, 3, 0, 0, 2, 0, 0, 3, 0, -1, 4, 0, -1, 4, 0, 0, 3, 0, -1, 4, 0, 0, 3, 0, 0, 4, 0, -1, 5, 0, -1, 5, 0, 0, 4, 0, -1, 5, 0, 0, 4, 0, 0, 5, 0, -1, 6, 0, -1, 6, 0, 0, 5, 0, -1, 6, 0, 0, 5, 0, 0, -6, 0, 0, -5, 0, 0, -5, 0, 1, -6, 0, 0, -5, 0, 1, -6, 0, 1, -5, 0, 0, -4, 0, 0, -4, 0, 1, -5, 0, 0, -4, 0, 1, -5, 0, 1, -4, 0, 0, -3, 0, 0, -3, 0, 1, -4, 0, 0, -3, 0, 1, -4, 0, 1, -3, 0, 0, -2, 0, 0, -2, 0, 1, -3, 0, 0, -2, 0, 1, -3, 0, 1, -2, 0, 0, -1, 0, 0, -1, 0, 1, -2, 0, 0, -1, 0, 1, -2, 0, 1, -1, 0, 0, 0, 0, 0, 0, 0, 1, -1, 0, 0, 0, 0, 1, -1, 0, 1, 0, 0, 0, 1, 0, 0, 1, 0, 1, 0, 0, 0, 1, 0, 1, 0, 0, 1, 1, 0, 0, 2, 0, 0, 2, 0, 1, 1, 0, 0, 2, 0, 1, 1, 0, 1, 2, 0, 0, 3, 0, 0, 3, 0, 1, 2, 0, 0, 3, 0, 1, 2, 0, 1, 3, 0, 0, 4, 0, 0, 4, 0, 1, 3, 0, 0, 4, 0, 1, 3, 0, 1, 4, 0, 0, 5, 0, 0, 5, 0, 1, 4, 0, 0, 5, 0, 1, 4, 0, 1, 5, 0, 0, 6, 0, 0, 6, 0, 1, 5, 0, 0, 6, 0, 1, 5, 0, 1, -6, 0, 1, -5, 0, 1, -5, 0, 2, -6, 0, 1, -5, 0, 2, -6, 0, 2, -5, 0, 1, -4, 0, 1, -4, 0, 2, -5, 0, 1, -4, 0, 2, -5, 0, 2, -4, 0, 1, -3, 0, 1, -3, 0, 2, -4, 0, 1, -3, 0, 2, -4, 0, 2, -3, 0, 1, -2, 0, 1, -2, 0, 2, -3, 0, 1, -2, 0, 2, -3, 0, 2, -2, 0, 1, -1, 0, 1, -1, 0, 2, -2, 0, 1, -1, 0, 2, -2, 0, 2, -1, 0, 1, 0, 0, 1, 0, 0, 2, -1, 0, 1, 0, 0, 2, -1, 0, 2, 0, 0, 1, 1, 0, 1, 1, 0, 2, 0, 0, 1, 1, 0, 2, 0, 0, 2, 1, 0, 1, 2, 0, 1, 2, 0, 2, 1, 0, 1, 2, 0, 2, 1, 0, 2, 2, 0, 1, 3, 0, 1, 3, 0, 2, 2, 0, 1, 3, 0, 2, 2, 0, 2, 3, 0, 1, 4, 0, 1, 4, 0, 2, 3, 0, 1, 4, 0, 2, 3, 0, 2, 4, 0, 1, 5, 0, 1, 5, 0, 2, 4, 0, 1, 5, 0, 2, 4, 0, 2, 5, 0, 1, 6, 0, 1, 6, 0, 2, 5, 0, 1, 6, 0, 2, 5, 0, 2, -6, 0, 2, -5, 0, 2, -5, 0, 3, -6, 0, 2, -5, 0, 3, -6, 0, 3, -5, 0, 2, -4, 0, 2, -4, 0, 3, -5, 0, 2, -4, 0, 3, -5, 0, 3, -4, 0, 2, -3, 0, 2, -3, 0, 3, -4, 0, 2, -3, 0, 3, -4, 0, 3, -3, 0, 2, -2, 0, 2, -2, 0, 3, -3, 0, 2, -2, 0, 3, -3, 0, 3, -2, 0, 2, -1, 0, 2, -1, 0, 3, -2, 0, 2, -1, 0, 3, -2, 0, 3, -1, 0, 2, 0, 0, 2, 0, 0, 3, -1, 0, 2, 0, 0, 3, -1, 0, 3, 0, 0, 2, 1, 0, 2, 1, 0, 3, 0, 0, 2, 1, 0, 3, 0, 0, 3, 1, 0, 2, 2, 0, 2, 2, 0, 3, 1, 0, 2, 2, 0, 3, 1, 0, 3, 2, 0, 2, 3, 0, 2, 3, 0, 3, 2, 0, 2, 3, 0, 3, 2, 0, 3, 3, 0, 2, 4, 0, 2, 4, 0, 3, 3, 0, 2, 4, 0, 3, 3, 0, 3, 4, 0, 2, 5, 0, 2, 5, 0, 3, 4, 0, 2, 5, 0, 3, 4, 0, 3, 5, 0, 2, 6, 0, 2, 6, 0, 3, 5, 0, 2, 6, 0, 3, 5, 0, 3, -6, 0, 3, -5, 0, 3, -5, 0, 4, -6, 0, 3, -5, 0, 4, -6, 0, 4, -5, 0, 3, -4, 0, 3, -4, 0, 4, -5, 0, 3, -4, 0, 4, -5, 0, 4, -4, 0, 3, -3, 0, 3, -3, 0, 4, -4, 0, 3, -3, 0, 4, -4, 0, 4, -3, 0, 3, -2, 0, 3, -2, 0, 4, -3, 0, 3, -2, 0, 4, -3, 0, 4, -2, 0, 3, -1, 0, 3, -1, 0, 4, -2, 0, 3, -1, 0, 4, -2, 0, 4, -1, 0, 3, 0, 0, 3, 0, 0, 4, -1, 0, 3, 0, 0, 4, -1, 0, 4, 0, 0, 3, 1, 0, 3, 1, 0, 4, 0, 0, 3, 1, 0, 4, 0, 0, 4, 1, 0, 3, 2, 0, 3, 2, 0, 4, 1, 0, 3, 2, 0, 4, 1, 0, 4, 2, 0, 3, 3, 0, 3, 3, 0, 4, 2, 0, 3, 3, 0, 4, 2, 0, 4, 3, 0, 3, 4, 0, 3, 4, 0, 4, 3, 0, 3, 4, 0, 4, 3, 0, 4, 4, 0, 3, 5, 0, 3, 5, 0, 4, 4, 0, 3, 5, 0, 4, 4, 0, 4, 5, 0, 3, 6, 0, 3, 6, 0, 4, 5, 0, 3, 6, 0, 4, 5, 0, 4, -6, 0, 4, -5, 0, 4, -5, 0, 5, -6, 0, 4, -5, 0, 5, -6, 0, 5, -5, 0, 4, -4, 0, 4, -4, 0, 5, -5, 0, 4, -4, 0, 5, -5, 0, 5, -4, 0, 4, -3, 0, 4, -3, 0, 5, -4, 0, 4, -3, 0, 5, -4, 0, 5, -3, 0, 4, -2, 0, 4, -2, 0, 5, -3, 0, 4, -2, 0, 5, -3, 0, 5, -2, 0, 4, -1, 0, 4, -1, 0, 5, -2, 0, 4, -1, 0, 5, -2, 0, 5, -1, 0, 4, 0, 0, 4, 0, 0, 5, -1, 0, 4, 0, 0, 5, -1, 0, 5, 0, 0, 4, 1, 0, 4, 1, 0, 5, 0, 0, 4, 1, 0, 5, 0, 0, 5, 1, 0, 4, 2, 0, 4, 2, 0, 5, 1, 0, 4, 2, 0, 5, 1, 0, 5, 2, 0, 4, 3, 0, 4, 3, 0, 5, 2, 0, 4, 3, 0, 5, 2, 0, 5, 3, 0, 4, 4, 0, 4, 4, 0, 5, 3, 0, 4, 4, 0, 5, 3, 0, 5, 4, 0, 4, 5, 0, 4, 5, 0, 5, 4, 0, 4, 5, 0, 5, 4, 0, 5, 5, 0, 4, 6, 0, 4, 6, 0, 5, 5, 0, 4, 6, 0, 5, 5, 0, 5, -6, 0, 5, -5, 0, 5, -5, 0, 6, -6, 0, 5, -5, 0, 6, -6, 0, 6, -5, 0, 5, -4, 0, 5, -4, 0, 6, -5, 0, 5, -4, 0, 6, -5, 0, 6, -4, 0, 5, -3, 0, 5, -3, 0, 6, -4, 0, 5, -3, 0, 6, -4, 0, 6, -3, 0, 5, -2, 0, 5, -2, 0, 6, -3, 0, 5, -2, 0, 6, -3, 0, 6, -2, 0, 5, -1, 0, 5, -1, 0, 6, -2, 0, 5, -1, 0, 6, -2, 0, 6, -1, 0, 5, 0, 0, 5, 0, 0, 6, -1, 0, 5, 0, 0, 6, -1, 0, 6, 0, 0, 5, 1, 0, 5, 1, 0, 6, 0, 0, 5, 1, 0, 6, 0, 0, 6, 1, 0, 5, 2, 0, 5, 2, 0, 6, 1, 0, 5, 2, 0, 6, 1, 0, 6, 2, 0, 5, 3, 0, 5, 3, 0, 6, 2, 0, 5, 3, 0, 6, 2, 0, 6, 3, 0, 5, 4, 0, 5, 4, 0, 6, 3, 0, 5, 4, 0, 6, 3, 0, 6, 4, 0, 5, 5, 0, 5, 5, 0, 6, 4, 0, 5, 5, 0, 6, 4, 0, 6, 5, 0, 5, 6, 0, 5, 6, 0, 6, 5, 0, 5, 6, 0, 6, 5, 0, 6)
+
+[sub_resource type="HeightMapShape3D" id="terrain"]
+map_width = 3
+map_depth = 3
+map_data = PackedFloat32Array(1, 1, 1, 1, 1, 1, 1, 1, 1)
+
+[node name="Rig" type="Node3D"]
+
+[node name="Floor" type="StaticBody3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.5, 0)
+
+[node name="Shape" type="CollisionShape3D" parent="Floor"]
+shape = SubResource("floor")
+
+[node name="Crate" type="RigidBody3D" parent="."]
+transform = Transform3D(2, 0, 0, 0, 2, 0, 0, 0, 2, -4, 3, 0)
+
+[node name="Shape" type="CollisionShape3D" parent="Crate"]
+shape = SubResource("unit")
+
+[node name="Dumbbell" type="RigidBody3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 4, 0.6, 0)
+lock_rotation = true
+
+[node name="Left" type="CollisionShape3D" parent="Dumbbell"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -1, 0, 0)
+shape = SubResource("ball")
+
+[node name="Right" type="CollisionShape3D" parent="Dumbbell"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1, 0, 0)
+shape = SubResource("ball")
+
+[node name="Bob" type="RigidBody3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1.5, 5, -4)
+
+[node name="Shape" type="CollisionShape3D" parent="Bob"]
+shape = SubResource("bob")
+
+[node name="Pin" type="PinJoint3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 5, -4)
+node_a = NodePath("../Bob")
+
+[node name="Swing" type="RigidBody3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1.5, 5, 4)
+
+[node name="Shape" type="CollisionShape3D" parent="Swing"]
+shape = SubResource("bob")
+
+[node name="Hinge" type="HingeJoint3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 5, 4)
+node_a = NodePath("../Swing")
+
+[node name="Coned" type="RigidBody3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -13.5, 6, -12)
+
+[node name="Shape" type="CollisionShape3D" parent="Coned"]
+shape = SubResource("bob")
+
+[node name="Cone" type="ConeTwistJoint3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -15, 6, -12)
+node_a = NodePath("../Coned")
+swing_span = 0.5235988
+
+[node name="Sixed" type="RigidBody3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -13, 6, 13.5)
+
+[node name="Shape" type="CollisionShape3D" parent="Sixed"]
+shape = SubResource("bob")
+
+[node name="Six" type="Generic6DOFJoint3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -13, 6, 12)
+node_a = NodePath("../Sixed")
+angular_limit_x/enabled = false
+
+[node name="Sprung" type="RigidBody3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 12, 6, -12)
+
+[node name="Shape" type="CollisionShape3D" parent="Sprung"]
+shape = SubResource("unit")
+
+[node name="Spring" type="Generic6DOFJoint3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 12, 6, -12)
+node_a = NodePath("../Sprung")
+linear_limit_y/enabled = false
+linear_spring_y/enabled = true
+linear_spring_y/stiffness = 50.0
+linear_spring_y/damping = 14.142136
+
+[node name="Ghost" type="RigidBody3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -10, 3, 0)
+collision_layer = 2
+collision_mask = 2
+
+[node name="Shape" type="CollisionShape3D" parent="Ghost"]
+shape = SubResource("unit")
+
+[node name="Lander" type="RigidBody3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 10, 3, 0)
+collision_layer = 4
+
+[node name="Shape" type="CollisionShape3D" parent="Lander"]
+shape = SubResource("unit")
+
+[node name="Pyramid" type="RigidBody3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -7, 1, -7)
+
+[node name="Shape" type="CollisionShape3D" parent="Pyramid"]
+shape = SubResource("pyramid")
+
+[node name="Can" type="RigidBody3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 7, 0.6, -7)
+
+[node name="Shape" type="CollisionShape3D" parent="Can"]
+shape = SubResource("can")
+
+[node name="Pad" type="StaticBody3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 7, 2, 7)
+
+[node name="Shape" type="CollisionShape3D" parent="Pad"]
+shape = SubResource("pad")
+
+[node name="Block" type="RigidBody3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 7, 3, 7)
+
+[node name="Shape" type="CollisionShape3D" parent="Block"]
+shape = SubResource("unit")
+
+[node name="Field" type="StaticBody3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -30, 20, 0)
+
+[node name="Shape" type="CollisionShape3D" parent="Field"]
+shape = SubResource("field")
+
+[node name="Bale" type="RigidBody3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -30, 21, 0)
+
+[node name="Shape" type="CollisionShape3D" parent="Bale"]
+shape = SubResource("unit")
+
+[node name="Terrain" type="StaticBody3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -7, 0, 7)
+
+[node name="Shape" type="CollisionShape3D" parent="Terrain"]
+shape = SubResource("terrain")
+
+[node name="Pebble" type="RigidBody3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -7, 2.5, 7)
+
+[node name="Shape" type="CollisionShape3D" parent="Pebble"]
+shape = SubResource("unit")
+
+[node name="Diver" type="RigidBody3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.5, 10)
+script = ExtResource("diver")
+
+[node name="Shape" type="CollisionShape3D" parent="Diver"]
+shape = SubResource("unit")
+
+[node name="Target" type="Node3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 20, 0, 20)
+script = ExtResource("target")
+
+[node name="ToughTarget" type="Node3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 24, 0, 20)
+script = ExtResource("tough")
+
+[node name="Shooter" type="Node3D" parent="."]
+script = ExtResource("shooter")
+
+[node name="RayProbe" type="Node3D" parent="."]
+script = ExtResource("probe")
+
+[node name="PendulumMaker" type="Node3D" parent="."]
+script = ExtResource("maker")
+pendulum = ExtResource("pendulum")
+
+[node name="Standing" type="CharacterBody3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 32, 21.21, 0)
+script = ExtResource("standing")
+
+[node name="Shape" type="CollisionShape3D" parent="Standing"]
+shape = SubResource("stander")
+
+[node name="Turner" type="AnimatableBody3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 30, 20, 0)
+script = ExtResource("turner")
+
+[node name="Shape" type="CollisionShape3D" parent="Turner"]
+shape = SubResource("turntable")
+
+[node name="Ramp" type="AnimatableBody3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 30, 20, 12)
+script = ExtResource("turner")
+tip = true
+
+[node name="Shape" type="CollisionShape3D" parent="Ramp"]
+shape = SubResource("turntable")
+
+[node name="RampBall" type="RigidBody3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 32, 20.7, 12)
+
+[node name="Shape" type="CollisionShape3D" parent="RampBall"]
+shape = SubResource("ball")
+
+[node name="Moved" type="Node3D" parent="."]
+transform = Transform3D(2, 0, 0, 0, 2, 0, 0, 0, 2, 50, 0, 0)
+script = ExtResource("mover")
+
+[node name="Looker" type="Node3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 50, 200, 0)
+script = ExtResource("mover")
+
+[node name="Angler" type="Node3D" parent="." node_paths=PackedStringArray("partner")]
+transform = Transform3D(2, 0, 0, 0, 2, 0, 0, 0, 2, 50, 300, 0)
+script = ExtResource("angler")
+partner = NodePath("Hooked")
+
+[node name="Hooked" type="Node3D" parent="Angler" node_paths=PackedStringArray("partner")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 5, 0)
+script = ExtResource("angler")
+partner = NodePath("..")
+hooked = true
+
+[node name="Shover" type="Node3D" parent="." node_paths=PackedStringArray("target")]
+transform = Transform3D(0, 0, 2, 0, 3, 0, -2, 0, 0, 50, 400, 0)
+script = ExtResource("shover")
+target = NodePath("Shoved")
+
+[node name="Shoved" type="Node3D" parent="Shover"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 5, 0)
+script = ExtResource("shover")
+
+[node name="Sums" type="Node3D" parent="."]
+script = ExtResource("sums")
+
+[node name="Perched" type="Node3D" parent="Moved"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 150, 0)
+script = ExtResource("mover")
+only_looks = true
+
+[node name="Shelf" type="StaticBody3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 60, 40, 0)
+
+[node name="Shape" type="CollisionShape3D" parent="Shelf"]
+shape = SubResource("turntable")
+
+[node name="Slider" type="CharacterBody3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 58, 41.3, 0)
+script = ExtResource("slider")
+
+[node name="Shape" type="CollisionShape3D" parent="Slider"]
+shape = SubResource("stander")
+
+[node name="Stop" type="AnimatableBody3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 62, 41.2, 0)
+script = ExtResource("post")
+
+[node name="Shape" type="CollisionShape3D" parent="Stop"]
+shape = SubResource("unit")
+
+[node name="Bouncer" type="CharacterBody3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 70, 40, 0)
+script = ExtResource("bouncer")
+
+[node name="Shape" type="CollisionShape3D" parent="Bouncer"]
+shape = SubResource("stander")
+
+[node name="Right" type="AnimatableBody3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 73, 40, 0)
+script = ExtResource("post")
+
+[node name="Shape" type="CollisionShape3D" parent="Right"]
+shape = SubResource("unit")
+
+[node name="Left" type="StaticBody3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 67, 40, 0)
+
+[node name="Shape" type="CollisionShape3D" parent="Left"]
+shape = SubResource("unit")
+
+[node name="Veil" type="StaticBody3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 72, 40, 0)
+collision_layer = 2
+
+[node name="Shape" type="CollisionShape3D" parent="Veil"]
+shape = SubResource("unit")
+
+[node name="Curtain" type="StaticBody3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 60, 41.2, 0)
+collision_layer = 2
+
+[node name="Shape" type="CollisionShape3D" parent="Curtain"]
+shape = SubResource("unit")
+
+[node name="Drifter" type="CharacterBody3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 90, 40, 0)
+motion_mode = 1
+script = ExtResource("drifter")
+
+[node name="Shape" type="CollisionShape3D" parent="Drifter"]
+shape = SubResource("ball")
+
+[node name="DriftSide" type="StaticBody3D" parent="."]
+transform = Transform3D(0.5, -0.8660254, 0, 0.8660254, 0.5, 0, 0, 0, 1, 93, 40, 0)
+
+[node name="Shape" type="CollisionShape3D" parent="DriftSide"]
+shape = SubResource("floor")
+
+[node name="DriftUnder" type="StaticBody3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 90, 37, 0)
+
+[node name="Shape" type="CollisionShape3D" parent="DriftUnder"]
+shape = SubResource("floor")
+
+[node name="LinkA" type="Node3D" parent="." node_paths=PackedStringArray("other")]
+script = ExtResource("linked")
+other = NodePath("../LinkB")
+number = 3
+
+[node name="LinkB" type="Node3D" parent="." node_paths=PackedStringArray("other")]
+script = ExtResource("linked")
+other = NodePath("../LinkA")
+number = 5
+
+[node name="LinkRack" type="Node3D" parent="." node_paths=PackedStringArray("all")]
+script = ExtResource("rack")
+all = [NodePath("../LinkA"), NodePath("../LinkB")]

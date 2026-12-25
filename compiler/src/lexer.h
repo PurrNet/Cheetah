@@ -1,0 +1,187 @@
+#pragma once
+
+#include "common.h"
+#include "words.h"
+
+typedef enum tok_kind {
+    T_EOF,
+    T_IDENT,
+    T_INT,
+    T_FLOAT,
+    T_STRING, // Text in double quotes; the token's text excludes them.
+    T_CHAR,   // A character in single quotes, 'a' or '\n'; the token's text includes them.
+    // Text with values in it, $"score {score} of {max:D3}", as tokens whose text
+    // is all they cover: T_INTERP is `$"score {`, then the value's own tokens,
+    // then T_INTERP_PART `} of {`, ... and the last part ends with the quote,
+    // `}"`. A format after a value is T_INTERP_FORMAT, `:D3`. Text with no
+    // values is one T_INTERP, `$"plain"`.
+    T_INTERP,
+    T_INTERP_PART,
+    T_INTERP_FORMAT,
+
+    // Keywords
+    T_COMPONENT,
+    T_SINGLETON,
+    T_SYSTEM,
+    T_MUT,
+    T_VAR,
+    T_WITH,
+    T_WITHOUT,
+    T_IF,
+    T_ELSE,
+    T_RETURN,
+    T_TRUE,
+    T_FALSE,
+    T_SWITCH,
+    T_CASE,
+    T_DEFAULT,
+    T_BREAK,
+    T_WHILE,
+    T_FOR,
+    T_FOREACH,
+    T_PARALLEL,
+    T_INDEXED, // indexed foreach/parallel: the loop must visit only rows its guard can pass
+    T_CONTINUE,
+    T_THIS, // The entity the code runs for
+    T_FAIL, // fail error;: ends a function that `fails`
+    T_TRY,  // try call: its value, or its error passed on
+    T_AWAIT, // await call: an async call's value, once it's done
+    T_IS,   // x is Type name
+    T_NULL, // The nothing of a T?
+
+    // Punctuation
+    T_LBRACE,
+    T_RBRACE,
+    T_LPAREN,
+    T_RPAREN,
+    T_LBRACKET,
+    T_RBRACKET,
+    T_SEMI,
+    T_COMMA,
+    T_DOT,
+    T_QUESTION,
+    T_COALESCE, // ??
+    T_COLON,
+
+    T_ASSIGN,
+    T_ARROW, // =>, a switch expression's arm
+    T_PLUS_ASSIGN,
+    T_MINUS_ASSIGN,
+    T_STAR_ASSIGN,
+    T_SLASH_ASSIGN,
+    T_PERCENT_ASSIGN,
+    T_SHL_ASSIGN,
+    T_SHR_ASSIGN,
+    T_AMP_ASSIGN,
+    T_PIPE_ASSIGN,
+    T_CARET_ASSIGN,
+
+    T_EQ,
+    T_NE,
+    T_LT,
+    T_LE,
+    T_GT,
+    T_GE,
+
+    T_PLUS,
+    T_MINUS,
+    T_STAR,
+    T_SLASH,
+    T_PERCENT,
+    T_SHL,
+    T_SHR,
+    T_AMP,
+    T_PIPE,
+    T_CARET,
+    T_TILDE,
+    T_NOT,
+    T_AND,
+    T_OR,
+    T_PLUS_PLUS,   // i++, a statement
+    T_MINUS_MINUS, // i--
+} tok_kind;
+
+typedef struct token {
+    tok_kind kind;
+    str text;
+    loc at;
+    bool escaped; // @fail: a name, whatever word it is (the text is without the '@')
+} token;
+
+// Returns an array terminated by a T_EOF token, or NULL after reporting errors.
+token *lex(const source *src);
+// Same tokens, but the array belongs to the caller. Use free after parsing.
+token *lex_temporary(const source *src);
+
+// Like lex, but returns the tokens even after errors, skipping what it couldn't
+// read. For editors, which need tokens while code is half typed.
+token *lex_all(const source *src);
+
+// Lines the lexer reads no code from:
+// a directive, like `#if PURR_0_3_OR_NEWER`, or the lines one
+// leaves out.
+typedef struct lex_span {
+    int first; // Lines, from 1
+    int last;
+    bool directive;
+} lex_span;
+
+typedef VEC(lex_span) lex_spans;
+
+// lex_all, listing in `spans` the lines of directives and those they leave
+// out, in order.
+token *lex_all_spans(const source *src, lex_spans *spans);
+
+// The symbols a build defines for every file it lexes, beside purr's versions
+// and each file's own #defines: named on the command line (`--define FAST`,
+// or with a value, `--define ARMY_SIDE=500`), DEBUG, and PACKAGE_<NAME> for
+// each package the game builds with. Reset before a game's files are lexed,
+// then defined. What's given is kept, not copied. A name defined again takes
+// the later value.
+void lex_symbols_reset(void);
+void lex_define(const char *spec); // "NAME" or "NAME=value"
+void lex_define_package(const char *package); // PACKAGE_BOX2D for "Box2D"
+// PACKAGE_NAMED_<word>, by which a package leaves out a part of its own that a game has no use for: whether the game's
+// own Purr, and no package's, has <word>. Asked of whoever lexes a game, once a word and only where a condition reads
+// one; false where nobody is given to ask, after a reset
+typedef bool lex_game_names(str word, const void *context);
+void lex_define_named(lex_game_names *names, const void *context);
+// Whether a text has a word by itself, in a comment or a string too
+bool lex_text_names(const char *text, size_t len, str word);
+
+// Whether a name can be defined: an identifier that isn't a condition's own
+// word or purr's to say (PURR_..., PACKAGE_...).
+bool lex_symbol_ok(const char *name);
+// Whether `spec` is what a command line's --define takes: a name lex_symbol_ok
+// takes, then nothing, or `=` and its value (any text, none too).
+bool lex_define_ok(const char *spec);
+// How many bytes of `spec` are its name: up to its `=`, or all of it.
+int lex_define_name_length(const char *spec);
+// A plain Purr identifier, excluding keyword and generated-code names.
+bool lex_identifier_ok(str name);
+
+// Each of the build's symbols a condition or code read since the reset,
+// defined or not, in order of their names, with the value a build gave it
+// (NULL for none): what the files read differently in another build.
+typedef struct lex_symbol {
+    const char *name;
+    bool defined;
+    const char *value;
+} lex_symbol;
+
+const lex_symbol *lex_symbols_read(int *count);
+
+// What code reads of symbol `name` (`defined(NAME)`, `define(NAME, default)`)
+// in the file `file` (a loc's): 1 when it's defined, with its value in
+// `*value` (NULL for none), 0 when it isn't, as `#if` would read it there (the
+// file's own #define and #undef first, then the build's, which is noted as a
+// condition's read is). -1 for a PURR_ name that's no version of purr, which
+// nothing can define. `*own` (when it's asked for) says the answer is the
+// file's own #define's or #undef's.
+int lex_read_symbol(str name, int file, const char **value, bool *own);
+
+const char *tok_kind_name(tok_kind kind);
+
+// The binary operator behind a compound assignment: T_PLUS for T_PLUS_ASSIGN,
+// and for T_PLUS_PLUS, which adds 1.
+tok_kind compound_op(tok_kind assign);

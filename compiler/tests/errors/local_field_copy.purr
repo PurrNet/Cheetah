@@ -1,0 +1,14 @@
+// expect: 'verts' is a local field of 'Box', and this copy doesn't have it
+component Box
+{
+    float3 pos;
+    local List<int> verts;
+    local int bakes;
+}
+scene Main { }
+
+view Count(Box box)
+{
+    var copy = box;
+    if (copy.verts.count > 0) Debug.Log("has some");
+}

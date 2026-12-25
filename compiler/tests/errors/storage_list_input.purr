@@ -1,0 +1,8 @@
+// expect: only match code can use the server's store
+scene Main { }
+input Keys
+{
+    bool jump;
+    Sample() { Storage.List("x"); }
+}
+event(Listed listed) Count() { }

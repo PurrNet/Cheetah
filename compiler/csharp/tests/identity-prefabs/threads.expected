@@ -1,0 +1,14 @@
+Spawner_Ends (per entity): across threads
+Spawner_Forms (per entity): across threads
+Spawner_Kept (per entity): across threads
+Spawner_Many (per entity): across threads
+Spawner_Marks (per entity): across threads
+Spawner_Picks (per entity): across threads
+Spawner_Placed (per entity): across threads
+Spawner_Remembered (per entity): across threads
+Spawner_Shoot (per entity): across threads
+Spawner_ShootAs (per entity): across threads
+Spawner_ShootCast (per entity): across threads
+Spawner_ShootDirect (per entity): across threads
+Spawner_Timed (per entity): across threads
+Spawner_Under (per entity): across threads

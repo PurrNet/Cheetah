@@ -1,0 +1,8 @@
+// expect: a parallel loop can't go over this list: its elements hold lists
+// expect: keep a number in the list instead, or use a 'for' loop
+singleton Table { List<List<int>> rows; }
+scene Main { }
+system Step(mut Table table)
+{
+    parallel (var i in table.rows) { }
+}

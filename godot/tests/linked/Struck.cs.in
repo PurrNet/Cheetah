@@ -1,0 +1,47 @@
+using Godot;
+using PurrNet.Cheetah;
+
+// Test-only: a body thrown at a wall with no script (rig.tscn's Hammer and Anvil), and one a platform rams. What
+// the match hears of the touch and of the hit, and what this machine hears of the hit
+public partial class Struck : SimulatedRigidBody3D
+{
+    [Export] public Vector3 Throw;
+    public int Touches, Hits;
+    public float Speed;
+    public Vector3 Point, Normal;
+
+    // This machine's, of the predicted tick and of the confirmed one
+    [Local] public int Heard, Confirmed;
+    [Local] public string HeardOf = "";
+    [Local] public float HeardSpeed;
+    [Local] public Vector3 HeardPoint, HeardNormal;
+
+    [On<Events.EarlySpawned>]
+    void Begin() => LinearVelocity = Throw;
+
+    [On<Events.Touched>]
+    void Touch(Events.Touched t) => Touches++;
+
+    [On<Events.Hit>]
+    void Hit(Events.Hit h)
+    {
+        Hits++;
+        if (Hits > 1) return;
+        Speed = h.Speed;
+        Point = h.Point;
+        Normal = h.Normal;
+    }
+
+    [On<Events.Hit>, Local]
+    void Ring(Events.Hit h)
+    {
+        if (++Heard > 1) return;
+        HeardOf = h.Other?.Name ?? "nobody";
+        HeardSpeed = h.Speed;
+        HeardPoint = h.Point;
+        HeardNormal = h.Normal;
+    }
+
+    [On<Events.Hit>, Local, Verified]
+    void Ring2(Events.Hit h) => Confirmed++;
+}

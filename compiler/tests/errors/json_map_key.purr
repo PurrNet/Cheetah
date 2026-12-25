@@ -1,0 +1,7 @@
+// expect: JSON can't hold Map<char, string>, which is in 'Names.byLetter'
+// expect: a JSON map's key must be a string, byte, int, long or enum. Use a List<T> of structs with the key in a field
+scene Main { }
+struct Info { string id; int players; }
+singleton Seen { string text; int count; }
+struct Names { Map<char, string> byLetter; }
+system Run(mut Seen seen) { seen.text = Json.Write(Names { }); }

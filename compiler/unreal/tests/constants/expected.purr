@@ -1,0 +1,335 @@
+// Generated from the project's simulated C++ by purr. Do not edit: edit the C++.
+settings { title = "constants"; tickRate = 60; maxPlayers = 16; zUp = true; meter = 100; }
+scene Main { }
+
+component ASimulatedActor
+{
+}
+
+const float3 Up = float3(0, 0, 1);
+const float3 Side = float3(0, 1, 0);
+const float3 Slanted = float3(Math.Sqrt(2.0), Up.z, Math.Max(1, 2));
+const float3 Ahead = float3(1, 0, 0);
+const float3 Turned = float3(0, 90, 0);
+const List<int> Primes = [2, 3, 5];
+const List<float> Rates = [0.5, 1, 2];
+const List<int> Sizes = [4, 5, 6];
+const string Greeting = "hello";
+List<string> Names_All()
+{
+    return ["ann", "bob", "cat"];
+}
+
+string Names_At(int at)
+{
+    switch (at)
+    {
+        case 0: return "ann";
+        case 1: return "bob";
+        case 2: return "cat";
+        default: return Names_All()[at]; // Which says it's past the end
+    }
+}
+
+const int Names_Num = 3;
+List<string> Words_All()
+{
+    return ["one", "two"];
+}
+
+string Words_At(int at)
+{
+    switch (at)
+    {
+        case 0: return "one";
+        case 1: return "two";
+        default: return Words_All()[at]; // Which says it's past the end
+    }
+}
+
+const int Words_Num = 2;
+List<FWare> Wares_All()
+{
+    return [FWare { Cost = 1, Weight = 1.5, Where = float3(1, 0, 1.5) }, FWare { Cost = 2, Weight = 2.5, Where = float3(2, 0, 2.5) }, FWare { Cost = 7, Weight = 1.5, Where = float3(7, 0, 1.5) }];
+}
+
+FWare Wares_At(int at)
+{
+    switch (at)
+    {
+        case 0: return FWare { Cost = 1, Weight = 1.5, Where = float3(1, 0, 1.5) };
+        case 1: return FWare { Cost = 2, Weight = 2.5, Where = float3(2, 0, 2.5) };
+        case 2: return FWare { Cost = 7, Weight = 1.5, Where = float3(7, 0, 1.5) };
+        default: return Wares_All()[at]; // Which says it's past the end
+    }
+}
+
+const int Wares_Num = 3;
+const List<float3> Places = [float3(1, 0, 0), Up, float3(0, 2, 0)];
+const List<FSpot> Spots = [FSpot { Row = 1, Height = 2.5 }, FSpot { Row = 3, Height = 4 }];
+const float Reach = 2.5;
+struct FWare
+{
+    string Name;
+    int Cost = 3;
+    float Weight = 0.5;
+    float3 Where = float3(1, 2, 3);
+}
+
+struct FSpot
+{
+    int Row = 0;
+    float Height = 0;
+}
+
+const int AShop_Slots = 4;
+const List<int> AShop_Costs = [10, 20];
+const float3 AShop_Door = float3(7, 8, 9);
+const string AShop_Title = "shop";
+component AShop
+{
+    List<string> Said;
+    FWare Strong = FWare { Cost = 500, Weight = 1.5, Where = float3(500, 0, 1.5) };
+    FWare Light = FWare { Cost = 5, Weight = 0.25, Where = float3(5, 0, 0.25) };
+    int Count = 0;
+    List<int> Kept;
+}
+
+const int Most = 9;
+const string purrKept_Own = "own";
+const List<int> purrKept_Steps = [7, 8];
+string purrFn_Listed(List<int> All)
+{
+    mut string Line = "";
+    foreach (var One in All)
+    {
+        Line += $"{One} ";
+    }
+    return UnrealTrimEnd(Line);
+}
+
+FWare FWare_Make__2(string InName)
+{
+    mut FWare self = FWare { };
+    self = FWare { Cost = 4, Weight = 1.5, Where = float3(4, 0, 1.5) };
+    self.Name = InName;
+    return self;
+}
+
+[Tick]
+system AShop_Step(mut AShop self)
+{
+    if (self.Said.count > 0)
+    {
+        return;
+    }
+    AShop_Work(self);
+    foreach (var One in self.Said)
+    {
+        Debug.Log($"{One}");
+    }
+}
+
+void AShop_Work(mut AShop self)
+{
+    AShop_Constants(self);
+    AShop_Texts(self);
+    AShop_Changes(self);
+    AShop_Numbers(self);
+}
+
+void AShop_Constants(mut AShop self)
+{
+    float3 Lifted = Up * 3 + Side + AShop_Door;
+    AShop_Say($"up {double(Lifted.x):F0} {double(Lifted.y):F0} {double(Lifted.z):F0}, yaw {double(Turned.y):F0}", self);
+    AShop_Say($"most {Most}, reach {double(Reach):F1}, slots {AShop_Slots}", self);
+    mut int Sum = 0;
+    mut float All = 0;
+    foreach (var One in Primes)
+    {
+        Sum += One;
+    }
+    foreach (var Rate in Rates)
+    {
+        All += Rate;
+    }
+    for (mut int I = 0; I < Sizes.count; I++)
+    {
+        Sum += Sizes[I] * 10;
+    }
+    AShop_Say($"sum {Sum}, rates {double(All):F1}, costs {purrFn_Listed(AShop_Costs)}, has {(Primes.Contains(3) ? 1 : 0)}", self);
+    AShop_Say($"wares {Wares_At(0).Cost} {double(Wares_At(1).Weight):F1}, {double(Wares_At(2).Weight):F1}, {double(Wares_At(2).Where.x):F0}", self);
+    AShop_Say($"strong {self.Strong.Cost} {double(self.Strong.Weight):F1} {double(self.Strong.Where.x):F0}, light {self.Light.Cost} {double(self.Light.Weight):F2}", self);
+    FWare Plain = FWare { };
+    FWare Named = FWare_Make__2("rope");
+    AShop_Say($"plain {Plain.Cost} {double(Plain.Weight):F1} {double(Plain.Where.z):F0}, named {Named.Name} {Named.Cost}", self);
+    AShop_Say($"places {Places.count}, {double(Places[2].y):F0}, spots {Spots[1].Row} {double(Spots[0].Height):F1}", self);
+}
+
+void AShop_Texts(mut AShop self)
+{
+    AShop_Say($"{Greeting} {AShop_Title} {purrKept_Own} {purrKept_Steps[1]}", self);
+    foreach (var One in Names_All())
+    {
+        AShop_Say(One + Words_At(One.length % 2), self);
+    }
+    List<string> purrAll1 = Names_All();
+    int At = UnrealFindText(purrAll1, "bob");
+    AShop_Say($"{Names_At(At)} is {At} of {Names_Num}, last {Names_At(Names_Num - 1)}, {((3 >= 0 && 3 < Names_Num) ? 1 : 0)}", self);
+}
+
+void AShop_Changes(mut AShop self)
+{
+    int purrWas1 = self.Count;
+    self.Count++;
+    int First = purrWas1;
+    int Second = AShop_Next(self);
+    AShop_Say($"first {First}, second {Second}, now {self.Count}", self);
+    mut int A = 0;
+    mut int B = 0;
+    B = 3;
+    A = B;
+    A = B * 2;
+    mut bool purrBoth2 = A > 5;
+    if (purrBoth2)
+    {
+        B++;
+        purrBoth2 = B > 3;
+    }
+    if (purrBoth2)
+    {
+        A++;
+    }
+    AShop_Say($"a {A}, b {B}", self);
+    while (true)
+    {
+        int purrWas3 = A;
+        A--;
+        if (!(purrWas3 > 4)) break;
+        self.Kept.Add(A);
+    }
+    mut int I = 0;
+    int purrWas4 = I;
+    I++;
+    self.Kept[purrWas4] = 30;
+    int purrRight5 = self.Kept[0] + 1;
+    int purrWas6 = I;
+    I++;
+    self.Kept[purrWas6] = purrRight5;
+    self.Kept[I] += 100;
+    AShop_Say($"a {A}, kept {purrFn_Listed(self.Kept)}, i {I}", self);
+    mut int Asked = 0;
+    mut bool purrBoth8 = false;
+    if (!purrBoth8)
+    {
+        int purrWas7 = Asked;
+        Asked++;
+        purrBoth8 = purrWas7 > 0;
+    }
+    mut bool purrBoth9 = purrBoth8;
+    if (!purrBoth9)
+    {
+        Asked = 10;
+        purrBoth9 = Asked > 5;
+    }
+    bool bEither = purrBoth9;
+    mut int purrOne12 = 0;
+    if (bEither)
+    {
+        int purrWas10 = Asked;
+        Asked--;
+        purrOne12 = purrWas10;
+    }
+    else
+    {
+        int purrWas11 = Asked;
+        Asked++;
+        purrOne12 = purrWas11;
+    }
+    int Side1 = purrOne12;
+    AShop_Say($"either {(bEither ? 1 : 0)}, side {Side1}, asked {Asked}", self);
+    mut float Part = 0;
+    mut int Whole = 0;
+    Whole = int(2.75);
+    Part = Whole;
+    mut bool purrFirst13 = true;
+    while (true)
+    {
+        if (!purrFirst13)
+        {
+            Asked--;
+            if (!(Asked > 7)) break;
+        }
+        purrFirst13 = false;
+        {
+            Whole += 2;
+        }
+    }
+    AShop_Say($"part {double(Part):F2}, whole {Whole}, asked {Asked}", self);
+}
+
+void AShop_Numbers(mut AShop self)
+{
+    List<float> Reached = [3, 1.5, 7];
+    mut List<int> Order = [5, 4];
+    int purrWas1 = Order[0];
+    Order[0] = Order[1];
+    Order[1] = purrWas1;
+    self.Kept = [1, 2, 3];
+    int purrAt2 = AShop_Next(self) % 3;
+    int purrWas3 = self.Kept[purrAt2];
+    self.Kept[purrAt2] = self.Count;
+    self.Count = purrWas3;
+    mut int Was = 9;
+    int purrWas4 = self.Kept[0];
+    self.Kept[0] = Was;
+    Was = purrWas4;
+    List<int> purrWas5 = self.Kept;
+    self.Kept = default;
+    List<int> Taken = purrWas5;
+    AShop_Say($"{Was}, {purrFn_Listed(Taken)}, has {self.Kept.count}", self);
+    mut float Least = 3.4028235e38;
+    mut float Most = -3.4028235e38;
+    mut int First = 2147483647;
+    foreach (var One in Reached)
+    {
+        Least = Math.Min(Least, One);
+        Most = Math.Max(Most, One);
+    }
+    foreach (var One in Order)
+    {
+        First = Math.Min(First, One);
+    }
+    AShop_Say($"least {double(Least):F1}, most {double(Most):F1}, first {First}, ordered {Order[0]} {Order[1]}", self);
+    AShop_Say($"pi {double(3.1415927):F4}, half {double(1.5707964):F4}, two {double(6.2831855):F4}, double {3.141592653589793d:F6}, near {((Math.Abs(0.00001) < 0.0001) ? 1 : 0)}", self);
+    AShop_Say($"ints {2147483647} {(-2147483648)}, bytes {255}, lowest {((-3.4028235e38 < -3.4e38) ? 1 : 0)}", self);
+    AShop_Say($"slanted {double(Slanted.x):F3} {double(Slanted.y):F0} {double(Slanted.z):F0}, ahead {double(Ahead.x):F0}", self);
+}
+
+void AShop_Say(string What, mut AShop self)
+{
+    self.Said.Add(What);
+}
+
+int AShop_Next(mut AShop self)
+{
+    self.Count++;
+    return self.Count;
+}
+
+bool UnrealIsWhitespace(char c) { return c == ' ' || (c >= char(9) && c <= char(13)); }
+string UnrealTrimEnd(string text)
+{
+    mut int end = text.length;
+    while (end > 0 && UnrealIsWhitespace(text[end - 1])) end--;
+    return text.Substring(0, end);
+}
+int UnrealFindText(List<string> all, string one) // As FString's == finds it, whatever its case
+{
+    string small = one.ToLower();
+    for (mut int i = 0; i < all.count; i++)
+    {
+        if (all[i].ToLower() == small) return i;
+    }
+    return -1;
+}

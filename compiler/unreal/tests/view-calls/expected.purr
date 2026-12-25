@@ -1,0 +1,121 @@
+// Generated from the project's simulated C++ by purr. Do not edit: edit the C++.
+settings { title = "view-calls"; tickRate = 60; maxPlayers = 16; zUp = true; meter = 100; }
+scene Main { }
+
+component ASimulatedActor
+{
+}
+
+enum EBlow { Light, Heavy }
+event FStruck
+{
+    int Amount = 1;
+}
+
+component ABanner
+{
+}
+
+component AKnight
+{
+    int Hp = 10;
+    Entity Rival;
+}
+
+component APaladin
+{
+}
+
+[Shown] event PurrShown_ABanner_Flash { Entity self; int line; int a0; float3 a1; }
+
+[Shown] event PurrShown_ABanner_Tolled { Entity self; int line; string a0; }
+
+event(FStruck Struck) AKnight_Hurt(mut AKnight self, Transform purrPlace, World purrWorld)
+{
+    Entity purrMe = this;
+    self.Hp -= Struck.Amount;
+    Send(PurrShown_AKnight_PlayHit { self = purrMe, line = 0, a0 = Struck.Amount, a1 = EBlow.Light });
+    if (Struck.Amount > 3)
+    {
+        Send(PurrShown_AKnight_PlayHit { self = purrMe, line = 0, a0 = Struck.Amount, a1 = EBlow.Heavy });
+    }
+    if (purrWorld.Has<AKnight>(self.Rival))
+    {
+        Send(PurrShown_AKnight_Cheer { self = self.Rival, line = 1, a0 = 0.5, a1 = purrPlace.position });
+    }
+    Send(PurrShown_ABanner_Flash { self = default, line = 0, a0 = self.Hp, a1 = purrPlace.position });
+    if (self.Hp <= 0)
+    {
+        AKnight_Fall(self, purrMe);
+    }
+}
+
+[Tick]
+system AKnight_Work(AKnight self, Transform purrPlace, World purrWorld)
+{
+    Entity purrMe = this;
+    if (self.Hp < 3)
+    {
+        Send(PurrShown_AKnight_Glow { self = purrMe, line = 4 });
+    }
+    if ((self.Hp > 8) && (purrWorld.Has<AKnight>(self.Rival)))
+    {
+        self.Rival.Send(FStruck { });
+    }
+    Send(PurrShown_AKnight_Seen { self = purrMe, line = 5, a0 = UnrealOwnerOf(purrWorld, purrMe), a1 = UnrealDegrees(Math.Mul(UnrealRotationOf(purrWorld.ParentToWorld(purrMe)), purrPlace.localRotation)), a2 = Math.Mul(UnrealRotationOf(purrWorld.ParentToWorld(purrMe)), purrPlace.localRotation), a3 = float2(1, 2), a4 = byte(3), a5 = 4, a6 = 0.5d });
+}
+
+void AKnight_Fall(AKnight self, Entity purrMe)
+{
+    Send(PurrShown_AKnight_PlayDeath { self = purrMe, line = 2 });
+    Send(PurrShown_ABanner_Tolled { self = default, line = 1, a0 = "a knight fell" });
+    Send(PurrShown_AKnight_Said { self = purrMe, line = 3, a0 = "farewell", a1 = self.Rival, a2 = false, a3 = -1 });
+    Send(PurrShown_AKnight_Said { self = purrMe, line = 3, a0 = $"{self.Hp} left", a1 = default, a2 = true, a3 = 2 });
+}
+
+[Shown] event PurrShown_AKnight_PlayHit { Entity self; int line; int a0; EBlow a1; }
+
+[Shown] event PurrShown_AKnight_Cheer { Entity self; int line; float a0; float3 a1; }
+
+[Shown] event PurrShown_AKnight_PlayDeath { Entity self; int line; }
+
+[Shown] event PurrShown_AKnight_Said { Entity self; int line; string a0; Entity a1; bool a2; int a3; }
+
+[Shown] event PurrShown_AKnight_Glow { Entity self; int line; }
+
+[Shown] event PurrShown_AKnight_Seen { Entity self; int line; PlayerID a0; float3 a1; quaternion a2; float2 a3; byte a4; long a5; double a6; }
+
+[Tick]
+system APaladin_Pray(AKnight self_AKnight, with APaladin, World purrWorld)
+{
+    Entity purrMe = this;
+    Send(PurrShown_AKnight_Glow { self = purrMe, line = 4 });
+    Send(PurrShown_APaladin_Blessed { self = purrMe, line = 0, a0 = self_AKnight.Hp });
+    if (purrWorld.Has<AKnight>(self_AKnight.Rival))
+    {
+        Send(PurrShown_AKnight_Glow { self = self_AKnight.Rival, line = 4 });
+    }
+}
+
+[Shown] event PurrShown_APaladin_Blessed { Entity self; int line; int a0; }
+
+quaternion UnrealRotationOf(float4x4 m) { return quaternion.LookRotation(m.c2.xyz, m.c1.xyz); }
+PlayerID UnrealOwnerOf(World world, Entity e)
+{
+    Expected(e);
+    if (world.TryGet<Owner>(e, out var o)) return o.player;
+    return default;
+}
+float UnrealUnwindDegrees(float a) { return a >= -180.0 && a <= 180.0 ? a : a - 360.0 * Math.Round(a / 360.0); }
+float3 UnrealDegrees(quaternion turn) // FQuat::Rotator: its pitch, yaw and roll
+{
+    float4 q = turn.value;
+    float up = q.z * q.x - q.w * q.y;
+    if (Math.Abs(up) > 0.4999995)
+    {
+        float side = up < 0.0 ? -1.0 : 1.0;
+        return float3(90.0 * side, UnrealUnwindDegrees(side * 2.0 * Math.Degrees(Math.Atan2(q.x, q.w))), 0.0);
+    }
+    return float3(Math.Degrees(Math.Asin(2.0 * up)), Math.Degrees(Math.Atan2(2.0 * (q.w * q.z + q.x * q.y), 1.0 - 2.0 * (q.y * q.y + q.z * q.z))),
+        Math.Degrees(Math.Atan2(-2.0 * (q.w * q.x + q.y * q.z), 1.0 - 2.0 * (q.x * q.x + q.y * q.y))));
+}

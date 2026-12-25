@@ -1,0 +1,8 @@
+// expect: JSON can't hold float4x4, which is in 'Spot.at'
+// expect: keep a matrix's columns in vector fields, or store its position, rotation and scale
+scene Main { }
+struct Info { string id; int players; }
+singleton Seen { string text; int count; }
+struct Spot { float4x4 at; }
+struct Level { List<Spot> spots; }
+system Run(mut Seen seen) { seen.count = (Json.Read<Level>(seen.text) ?? Level { }).spots.count; }

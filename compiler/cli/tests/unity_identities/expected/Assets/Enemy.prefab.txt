@@ -1,0 +1,17 @@
+// From Assets/Enemy.prefab, as Purr's package for Unity writes it (PurrEntity)
+namespace UnityEngine.Prefabs;
+
+prefab Enemy
+{
+    UnityEngine.Source { asset = 0, node = 0 };
+    offered Transform { localPosition = float3(0, 0, 0), localRotation = quaternion(0, 0, 0, 1), localScale = float3(1, 1, 1) };
+    Game.Enemy { speed = 2.5, kind = Game.Kind.First };
+    Health { hp = 30 };
+    Game.Aim { target = default };
+    entity Decoy // Decoy
+    {
+        UnityEngine.Source { asset = 0, node = 1 };
+        offered Transform { localPosition = float3(1, 0, 0), localRotation = quaternion(0, 0, 0, 1), localScale = float3(1, 1, 1) };
+        Health { hp = 1 };
+    }
+}

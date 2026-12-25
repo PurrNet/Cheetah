@@ -1,0 +1,9 @@
+// What Unity's bake declares for a scene (compiler/cli/unity_assets.c, unity_declarations): its objects are made as
+// the scene loads. Here the two Depots of compiler/csharp/tests/identity-either-pool/objects.tprefab, whose `puff` is
+// set there as the bake writes it from the Inspector: the mark of an effect's prefab (Dock), and a prefab of the
+// simulation's (Yard).
+event(EarlySpawned) Fill(with Main)
+{
+    Spawn(Dock);
+    Spawn(Yard);
+}

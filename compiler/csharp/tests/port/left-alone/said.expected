@@ -1,0 +1,16 @@
+CameraFollow.cs: left alone: `CameraFollow` looks like presentation: it only moves Transforms, in `LateUpdate` and `Start`, like a camera follow. Name the file by itself to port it anyway.
+Editor/SpinnerTools.cs: left alone: it is an editor script, in an `Editor` folder.
+GameSettings.cs: left alone: `GameSettings` is a ScriptableObject, which simulated code can read as it is.
+Hud.cs: left alone: `Hud` looks like presentation: it uses `Text` (UnityEngine.UI, line 7). Name the file by itself to port it anyway.
+Leash.cs: ported
+MathUtil.cs: left alone: it has no MonoBehaviour (`MathUtil`). Simulated code can use plain C# as it is.
+Spinner.cs: ported
+
+Done:
+  Leash.cs:1: using: `using PurrNet.Cheetah;`: for `SimulatedIdentity`, `[Simulate]`, `[On<T>]` and `[Command]`.
+  Leash.cs:6: simulated: `MonoBehaviour` is now `SimulatedIdentity`: its code runs in the match, the same on every machine.
+  Leash.cs:11: marked: `LateUpdate` is now [Simulate]: it runs every tick on every machine. It keeps Unity's name because it runs after the other ticks (by hand, use `[Simulate, After(Stages.Tick)]`).
+  Spinner.cs:1: using: `using PurrNet.Cheetah;`: for `SimulatedIdentity`, `[Simulate]`, `[On<T>]` and `[Command]`.
+  Spinner.cs:4: simulated: `MonoBehaviour` is now `SimulatedIdentity`: its code runs in the match, the same on every machine.
+  Spinner.cs:9: marked: `Update` is now `[Simulate] void OnTick()`: it runs every tick on every machine.
+  Spinner.cs:9: fixed: Write Match.deltaTime: `Time.deltaTime` reads this machine's clock. For the simulation, write `Match.deltaTime`.

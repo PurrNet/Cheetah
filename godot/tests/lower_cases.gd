@@ -1,0 +1,438 @@
+## The lowering's fixtures (godot/tests/lower): each <case>.gd is lowered alone, as a simulated script at
+## res://<case>.gd, with the project's InputMap (a folder's scripts together, at res://<case>/<file>.gd, one that
+## `extends Node` as a plain script). A <case>.purr beside it is the Purr it must become, whole; a
+## <case>.errors is the problems it must have, one `line:col CODE` a line, and a <case>.said beside it what their
+## sentences hold; a <case>.sampler, the runner's sampler of what it asks of the camera and the screen; a
+## <case>.answers, what the script itself says when Godot runs it; a <case>.untested, each use of a node purrc sees no
+## test of (run.cmake asks it, of the Purr and the map left in untested/<case>/). What came out is written to the second
+## folder given, <case>.actual, to compare or copy over.
+extends SceneTree
+
+
+func _initialize() -> void:
+	var args := OS.get_cmdline_user_args()
+	if args.size() != 2:
+		printerr("lower_cases.gd -- <fixtures folder> <folder for what came out>")
+		quit(2)
+		return
+	var dir: String = args[0]
+	var out: String = args[1]
+	DirAccess.make_dir_recursive_absolute(out)
+	var actions := {}
+	for p in ProjectSettings.get_property_list():
+		var name: String = p.name
+		if name.begins_with("input/"):
+			actions[name.substr(6)] = ProjectSettings.get_setting(name)   # {deadzone, events}, as the build hands them
+	var failed := 0
+	var cases := 0
+	# A case is a script, or a folder of scripts lowered together (a script and the one it extends), whose problems
+	# are written `file:line:col CODE`
+	var all := []
+	for file in DirAccess.get_files_at(dir):
+		if file.get_extension() == "gd":
+			all.append({"file": file, "base": file.get_basename(), "scripts": [{"path": "res://" + file, "text": FileAccess.get_file_as_string(dir.path_join(file))}]})
+	for folder in DirAccess.get_directories_at(dir):
+		var scripts := []
+		for file in DirAccess.get_files_at(dir.path_join(folder)):
+			if file.get_extension() == "gd":
+				scripts.append({"path": "res://%s/%s" % [folder, file], "text": FileAccess.get_file_as_string(dir.path_join(folder).path_join(file))})
+		all.append({"file": folder + "/", "base": folder, "scripts": scripts, "folder": true})
+	for case in all:
+		cases += 1
+		var file: String = case.file
+		var base: String = case.base
+		var lower := PurrLower.new()
+		# A scene a fixture instantiates, res://<class in snake_case>.tscn, has a root of that class and nothing more
+		lower.scene_reader = func(path: String) -> Dictionary: return {"class": path.get_file().get_basename().to_pascal_case(), "scale": Vector3.ONE}
+		# A scene a fixture changes to is there with no node of the match in it, but res://missing*.tscn, which isn't
+		lower.level_reader = func(path: String): return null if path.get_file().begins_with("missing") else []
+		# A script that extends SimulatedEvents is the events autoload named for its file (events.gd: Events), and one
+		# that extends Node is a plain script of the project, which the build hands the lowering apart (workers/hud.gd)
+		var simulated := []
+		for s in case.scripts:
+			if s.text.contains("\nextends SimulatedEvents") or s.text.begins_with("extends SimulatedEvents"):
+				lower.events_scripts.append({"path": s.path, "text": s.text, "autoload": s.path.get_file().get_basename().to_pascal_case()})
+			elif s.text.begins_with("extends Node\n") or s.text.begins_with("extends Node\r\n"):
+				lower.plain_scripts.append(s)
+			else:
+				simulated.append(s)
+		lower.lower(simulated, [], actions, "Test")
+		var got_errors := PackedStringArray()
+		for e in lower.errors:
+			got_errors.append(("%s:" % e.file.get_file() if case.has("folder") else "") + "%d:%d %s" % [e.line, e.col, e.code])
+		var got := lower.text if lower.errors.is_empty() else "\n".join(got_errors) + "\n"
+		_write(out.path_join(base + ".actual"), got)
+		# What the runner works out of the camera and the screen (PurrLower.screen_sampler), beside: <case>.sampler
+		var sampler := dir.path_join(base + ".sampler")
+		var sampled: String = lower.screen_sampler().get("source", "")
+		_write(out.path_join(base + ".sampler.actual"), sampled)
+		if FileAccess.file_exists(sampler) and FileAccess.get_file_as_string(sampler).replace("\r\n", "\n") != sampled:
+			failed += 1
+			printerr("FAIL %s: the camera's sampler differs from %s.sampler; what came out is %s" % [file, base, out.path_join(base + ".sampler.actual")])
+			continue
+		var purr := dir.path_join(base + ".purr")
+		var errors := dir.path_join(base + ".errors")
+		if FileAccess.file_exists(purr):
+			var want := FileAccess.get_file_as_string(purr).replace("\r\n", "\n")
+			if not lower.errors.is_empty():
+				failed += 1
+				printerr("FAIL %s: it should lower, and has problems:" % file)
+				for e in lower.errors:
+					printerr("    %s:%d:%d %s %s" % [file, e.line, e.col, e.code, e.message])
+			elif lower.text != want:
+				failed += 1
+				printerr("FAIL %s: the Purr differs from %s.purr at line %d; what came out is %s" % [file, base,
+					_first_difference(want, lower.text), out.path_join(base + ".actual")])
+			else:
+				print("ok   %s" % file)
+				if FileAccess.file_exists(dir.path_join(base + ".untested")):
+					var asked := out.path_join("untested").path_join(base)
+					DirAccess.make_dir_recursive_absolute(asked)
+					_write(asked.path_join("game.purr"), lower.text)
+					_write(asked.path_join("game.purr.map"), PurrLineMap.text(lower.lines, lower.host_names()))
+				failed += _answers(dir.path_join(base + ".answers"), file, case.scripts[0].text)
+				failed += _unnamed(file, lower)
+		elif FileAccess.file_exists(errors):
+			var want := FileAccess.get_file_as_string(errors).replace("\r\n", "\n").strip_edges().split("\n")
+			if Array(want) != Array(got_errors):
+				failed += 1
+				printerr("FAIL %s: problems\n    wanted %s\n    got    %s" % [file, ", ".join(want), ", ".join(got_errors)])
+				for e in lower.errors:
+					printerr("    %s:%d:%d %s %s" % [file, e.line, e.col, e.code, e.message])
+			else:
+				print("ok   %s (%d problems, each with its sentence)" % [file, got_errors.size()])
+				failed += _said(dir.path_join(base + ".said"), file, lower.errors, case.has("folder"))
+				for e in lower.errors:
+					if base == "systems_problems" and e.code in ["PGD0099", "PGD0053", "PGD0097"] and e.message.length() > 150:
+						failed += 1
+						printerr("FAIL %s: shorten the handler error: %s" % [file, e.message])
+					if e.message.length() < 20:
+						failed += 1
+						printerr("FAIL %s: %s's sentence says too little: %s" % [file, e.code, e.message])
+		else:
+			failed += 1
+			printerr("FAIL %s: there's no %s.purr or %s.errors beside it" % [file, base, base])
+	if cases == 0:
+		printerr("FAIL: no fixtures in %s" % dir)
+		failed += 1
+	# A packed root contributes its own local pose even when an override only runs in one branch.
+	for flat in [false, true]:
+		cases += 1
+		var spawn := PurrLower.new()
+		spawn.scene_reader = func(_path: String) -> Dictionary:
+			if flat:
+				return {"class": "Room", "flat": true, "position": Vector2(4, 5), "angle": 0.5, "scale": Vector2.ONE}
+			return {"class": "Room", "position": Vector3(4, 5, 6), "rotation": Quaternion(0, 1, 0, 0), "scale": Vector3.ONE}
+		spawn.lower([{"path": "res://room.gd", "text": """class_name Room
+extends SimulatedIdentity%s
+func _ready() -> void:
+	Simulated.on(Simulated.player_joined, _join)
+func _join(player: int) -> void:
+	var room := preload("res://room.tscn").instantiate() as Room
+	if player == 1:
+		room.position = Vector%s.ZERO
+	add_child(room)
+""" % ["2D" if flat else "", "2" if flat else "3"]}], [], actions, "Test")
+		var pos := "float2(4.0, 5.0)" if flat else "float3(4.0, 5.0, 6.0)"
+		var rot := "0.5" if flat else "quaternion(0.0, 1.0, 0.0, 0.0)"
+		if not spawn.text.contains("position = %s;" % pos) or not spawn.text.contains("rotation = %s;" % rot) \
+				or not spawn.text.contains("out mut var room__position, out var room__rotation") \
+				or not spawn.text.contains("SpawnRoom(0, room__position, room__rotation,") or not spawn.text.contains("room__ent.SetParent(this, false)"):
+			failed += 1
+			printerr("FAIL packed root pose (%s): %s %s" % [pos, spawn.errors, spawn.text.left(1200)])
+	cases += 1
+	failed += _inputs()
+	# Host migration (Project Settings > Cheetah > Host Migration, cheetah/host_migration) is the game's setting
+	var stick := [{"path": "res://stick.gd", "text": FileAccess.get_file_as_string(dir.path_join("stick.gd"))}]
+	var off := PurrLower.new()
+	off.lower(stick, [], actions, "Test")
+	var on := PurrLower.new()
+	on.set("host_migration", true)
+	on.lower(stick, [], actions, "Test")
+	cases += 1
+	if "hostMigration" in off.text or not "hostMigration = true;" in on.text.get_slice("\n", 1):
+		failed += 1
+		printerr("FAIL host migration: the game's settings should say hostMigration = true only when it's on: on, '%s'"
+			% on.text.get_slice("\n", 1))
+	else:
+		print("ok   host migration, on and off")
+	# The inherited tick still runs on the base system when no override or copy is needed.
+	var ordered := PurrLower.new()
+	ordered.lower([{"path": "res://skater.gd", "text": """class_name Skater
+extends SimulatedIdentity
+var laps := 0
+func _ready() -> void:
+	Simulated.on(tick, _track)
+func _track(_delta: float) -> void:
+	laps += 1
+"""}, {"path": "res://jammer.gd", "text": """class_name Jammer
+extends Skater
+var points := 0
+func _ready() -> void:
+	Simulated.on(tick, _lap).after(_track)
+func _lap(_delta: float) -> void:
+	points += laps
+"""}], [], actions, "Test")
+	cases += 1
+	if not ordered.errors.is_empty() or not "[After(Skater__track)]\nsystem Jammer__lap(" in ordered.text:
+		failed += 1
+		printerr("FAIL ordering against an inherited tick: ", ordered.errors, ordered.text)
+	# A join filtered by scene edits the car it seats the player in. Only the spawner needs
+	# an Edit of its own to give the new car the right scene, even through a chain of helpers.
+	var joins := PurrLower.new()
+	joins.scene_reader = func(_path: String) -> Dictionary: return {"class": "Car", "scale": Vector3.ONE}
+	joins.lower([{"path": "res://car.gd", "text": """class_name Car
+extends SimulatedIdentity
+var claimed := false
+func claim(player: int) -> void:
+	claimed = true
+	give_ownership(player)
+"""}, {"path": "res://ropeway.gd", "text": """class_name Ropeway
+extends SimulatedIdentity
+func _ready() -> void:
+	Simulated.on(Simulated.player_joined, _seat)
+	Simulated.command(restart).with_sender()
+func restart(_sender: int) -> void:
+	get_tree().reload_current_scene()
+func _seat(player: int) -> void:
+	var free: Car = null
+	for car: Car in Simulated.find_all(Car):
+		if not car.claimed:
+			free = car
+	if free != null:
+		free.claim(player)
+"""}, {"path": "res://depot.gd", "text": """class_name Depot
+extends SimulatedIdentity
+func _ready() -> void:
+	Simulated.on(Simulated.player_joined, _supply)
+func _supply(_player: int) -> void:
+	supply()
+func supply() -> void:
+	dispatch()
+func dispatch() -> void:
+	prepare()
+func prepare() -> void:
+	build_car()
+func build_car() -> void:
+	make_car()
+func make_car() -> void:
+	var car := preload("res://car.tscn").instantiate() as Car
+	add_child(car)
+"""}], [], actions, "Test")
+	cases += 1
+	if not joins.errors.is_empty() or not "[Each]\nevent(PlayerJoined e) Ropeway__seat(with Ropeway" in joins.text \
+			or not "[Each]\nevent(PlayerJoined e) Depot__supply(with Depot" in joins.text or "Scene.Of(" in joins.text \
+			or "world.Edit<Ropeway>" in joins.text or not "world.Edit<Car>" in joins.text:
+		failed += 1
+		printerr("FAIL player_joined scene filtering and ownership: ", joins.errors, joins.text)
+	# A node whose code keeps it when the scene changes (`reparent(get_tree().root)`), where the scene file shows it under
+	# another node, at its scene's root, or nested in a scene code instantiates: the build says which, the line that keeps
+	# it and the fix (PurrLower._keeps_nested); one at the top is kept
+	var keep := PurrLower.new()
+	keep.keeps["Score"] = {"file": "res://score.gd", "line": 12}
+	keep._keeps_nested({"path": "Hud/Score", "class": "Score"}, "res://main.tscn")
+	keep._keeps_nested({"path": "Score", "class": "Score"}, "res://main.tscn")
+	keep._keeps_nested({"path": ".", "class": "Score"}, "res://main.tscn")
+	keep._keeps_nested({"path": "Gun", "class": "Score"}, "res://enemy.tscn", true)
+	keep._keeps_nested({"path": "Hud/Label", "class": ""}, "res://main.tscn")
+	cases += 1
+	var keep_said := keep.errors.map(func(e: Dictionary) -> String: return "%s %s %s" % [e.file, e.code, e.message])
+	if keep_said.size() != 3 or not keep_said[0].begins_with("res://main.tscn PGD0114 Hud/Score has Score") or not "(res://score.gd:12)" in keep_said[0] \
+			or not "it is under Hud" in keep_said[0] or not "Keep Hud instead" in keep_said[0] or not "its scene's root" in keep_said[1] \
+			or not keep_said[2].begins_with("res://enemy.tscn PGD0114 Gun has Score") or not "under this scene's root" in keep_said[2]:
+		failed += 1
+		printerr("FAIL keeping a nested node: the build said\n    %s" % "\n    ".join(keep_said))
+	else:
+		print("ok   keeping a node under another, at its scene's root, or in a scene code instantiates")
+	# Max rewind (Project Settings > Cheetah > Max Rewind, cheetah/max_rewind) is the game's setting
+	var rw := PurrLower.new()
+	rw.set("max_rewind", 0.25)
+	rw.lower(stick, [], actions, "Test")
+	cases += 1
+	if "maxRewind" in off.text or not "maxRewind = 0.25;" in rw.text.get_slice("\n", 1):
+		failed += 1
+		printerr("FAIL max rewind: the game's settings should say maxRewind only when > 0: on, '%s'"
+			% rw.text.get_slice("\n", 1))
+	else:
+		print("ok   max rewind, on and off")
+	# Timeout (Project Settings > Cheetah > Timeout, cheetah/timeout) is the game's setting
+	var waits := PurrLower.new()
+	waits.set("timeout", 12)
+	waits.lower(stick, [], actions, "Test")
+	cases += 1
+	if "timeout" in off.text.get_slice("\n", 1) or not " timeout = 12;" in waits.text.get_slice("\n", 1):
+		failed += 1
+		printerr("FAIL timeout: the game's settings should say it only when it isn't 5: '%s'" % waits.text.get_slice("\n", 1))
+	else:
+		print("ok   timeout, the default and another")
+	# Max players (Project Settings > Cheetah > Max Players, cheetah/max_players) is the game's setting
+	var mp := PurrLower.new()
+	mp.set("max_players", 8)
+	mp.lower(stick, [], actions, "Test")
+	cases += 1
+	if not "maxPlayers = 16;" in off.text.get_slice("\n", 1) or not "maxPlayers = 8;" in mp.text.get_slice("\n", 1):
+		failed += 1
+		printerr("FAIL max players: expected default maxPlayers = 16 and override maxPlayers = 8: got '%s'"
+			% mp.text.get_slice("\n", 1))
+	else:
+		print("ok   max players, default 16 and 8")
+	# The suggested lookup must work in simulated code, where get_node is refused.
+	var dp := PurrLower.new()
+	dp.lower([{"path": "res://dollar_problem.gd", "text": FileAccess.get_file_as_string(dir.path_join("dollar_problem.gd"))}], [], actions, "Test")
+	cases += 1
+	var hint: String = "" if dp.errors.is_empty() else dp.errors[0].message
+	if "@export" not in hint or "Simulated.find_all" not in hint or "get_node" in hint:
+		failed += 1
+		printerr("FAIL PGD0035 message: expected simulated node lookup guidance, got %s" % str(dp.errors))
+	else:
+		print("ok   PGD0035 names @export and Simulated.find_all")
+	# A script with Windows' line ends (CRLF) continues a line with `\` too
+	var crlf := PurrLower.new()
+	crlf.lower([{"path": "res://continuation.gd", "text": FileAccess.get_file_as_string(dir.path_join("continuation.gd")).replace("\r\n", "\n").replace("\n", "\r\n")}], [], actions, "Test")
+	cases += 1
+	if not crlf.errors.is_empty() or not "continued.total = 1 + 2 + 3;" in crlf.text:
+		failed += 1
+		printerr("FAIL continued lines with CRLF: %s" % (str(crlf.errors) if not crlf.errors.is_empty() else "the sum isn't one line"))
+	# game.purr.map names each simulated function as GDScript has it, for purr's messages: `name<TAB>Purr's<TAB>GDScript's`
+	cases += 1
+	var map := PurrLineMap.text(crlf.lines, crlf.host_names())
+	if not "\nname\tContinued__step\tContinued._step\n" in map:
+		failed += 1
+		printerr("FAIL game.purr.map doesn't name Continued._step for purr:\n%s" % map.right(300))
+	# ...says it's a Godot build's, and where the lowering's own lines begin (no script's line: a mistake there isn't
+	# said at the script's line before it)
+	cases += 1
+	if not map.begins_with("host\tgodot\n") or RegEx.create_from_string("\n\\d+\t\t0\t0\n").search(map) == null:
+		failed += 1
+		printerr("FAIL game.purr.map doesn't say its host and where the lowering's own lines are:\n%s" % map.left(300))
+	# Problems said in GDScript's words: the lowering's own types (PurrLower.gd_words). The compiler says its own in
+	# them (purrc_host_diagnostics)
+	for said in [
+			["`Simulated.snap` can't snap `Entity:Snake`.", "`Simulated.snap` can't snap `Snake`."],
+			["Cannot call `Query:Coin.sort` in simulation.", "Cannot call `Simulated.find_all(Coin).sort` in simulation."]]:
+		cases += 1
+		var got_words := PurrLower.gd_words(said[0])
+		if got_words != said[1]:
+			failed += 1
+			printerr("FAIL GDScript's words: '%s' became '%s', not '%s'" % [said[0], got_words, said[1]])
+	print("%d of %d fixtures as they should be" % [cases - failed, cases])
+	print("PURR_CONFORMANCE " + JSON.stringify({"scenario": "C06_refusals_sourcemap", "frontend": "godot", "pass": failed == 0, "metrics": {"fixtures": cases, "failed": failed}}))
+	quit(1 if failed > 0 else 0)
+
+
+## Each function a script's line became is called what the script calls it (game.purr.map's `name` lines), as the schedule
+## and the profiler show it: 1 with one that isn't
+func _unnamed(file: String, lower: PurrLower) -> int:
+	var function := RegEx.create_from_string("^\\w.*\\W(\\w+)\\([^()]*\\)$")   # the name before the last parentheses: `event(Hit hit) Ball__on_hit(...)`
+	var names := lower.host_names()
+	var lines := lower.text.split("\n")
+	for i in lower.lines.size():
+		var its := function.search(lines[i])
+		if its != null and lower.lines[i].file != "" and not names.has(its.get_string(1)):
+			printerr("FAIL %s: game.purr.map has no name for %s, of line %d: host_names gives each what the script calls it" % [file, its.get_string(1), lower.lines[i].line])
+			return 1
+	return 0
+
+
+# A <case>.answers beside a <case>.purr: what `said` holds after the script's `_step` runs once in Godot, comma
+# separated, which the lowered Purr's test in compiler/tests/e2e is held to too. The failures counted
+func _answers(path: String, file: String, text: String) -> int:
+	if not FileAccess.file_exists(path):
+		return 0
+	# The project has no class of the script's name: what it calls by that name is its own
+	var name := text.get_slice("class_name ", 1).get_slice("\n", 0).strip_edges()
+	var script := GDScript.new()
+	script.source_code = text.replace("class_name " + name, "").replace(name + ".", "").replace("\r", "")   # (a checkout's line ends, which """text""" keeps in Godot and the match drops)
+	if script.reload() != OK:
+		printerr("FAIL %s: Godot can't run it" % file)
+		return 1
+	var node: Node = script.new()
+	node.call("_step", 0.0)
+	var got := ", ".join(node.get("said").map(func(v): return str(v)))
+	node.free()
+	var want := " ".join(FileAccess.get_file_as_string(path).replace("\r", "").strip_edges().split("\n"))
+	if got == want:
+		return 0
+	printerr("FAIL %s: Godot answers\n    %s\n    and the .answers beside it has\n    %s" % [file, got, want])
+	return 1
+
+
+# A <case>.said beside a <case>.errors: `line:col text` a line (`file:line:col text` for a folder), each problem's
+# sentence holding the text. The failures counted
+func _said(path: String, file: String, errors: Array, folder: bool) -> int:
+	if not FileAccess.file_exists(path):
+		return 0
+	var failed := 0
+	for raw in FileAccess.get_file_as_string(path).replace("\r\n", "\n").split("\n", false):
+		var at := raw.get_slice(" ", 0)
+		var want := raw.substr(at.length() + 1)
+		var found := false
+		for e in errors:
+			var key: String = ("%s:" % e.file.get_file() if folder else "") + "%d:%d" % [e.line, e.col]
+			if key == at and want in e.message:
+				found = true
+		if not found:
+			failed += 1
+			printerr("FAIL %s: the problem at %s should say '%s'" % [file, at, want])
+	return failed
+
+
+# An Input Map's events as the devices have them: a modifier either side's unless its event says one, and what the match
+# can't read of an action refused where it's read (PurrLowerInputs, as Lowerer.Godot.InputMap.cs in C#)
+func _inputs() -> int:
+	var key := func(code: int, side := KEY_LOCATION_UNSPECIFIED) -> InputEventKey:
+		var event := InputEventKey.new()
+		event.physical_keycode = code
+		event.location = side
+		return event
+	var pull := InputEventJoypadMotion.new()
+	pull.axis = JOY_AXIS_TRIGGER_RIGHT
+	pull.axis_value = 1.0
+	var wheel := InputEventMouseButton.new()
+	wheel.button_index = MOUSE_BUTTON_WHEEL_UP
+	var map := {"sprint": {"deadzone": 0.5, "events": [key.call(KEY_SHIFT)]}, "aim": {"deadzone": 0.5, "events": [key.call(KEY_CTRL, KEY_LOCATION_RIGHT)]},
+		"pull": {"deadzone": 0.3, "events": [pull]}, "scroll": {"deadzone": 0.5, "events": [wheel]}, "free": {"deadzone": 0.5, "events": []}}
+	var lowered := func(line: String) -> PurrLower:
+		var lower := PurrLower.new()
+		lower.lower([{"path": "res://hero.gd", "text": "class_name Hero\nextends SimulatedIdentity\nvar held := false\nfunc _ready() -> void:\n\tSimulated.on(tick, _step)\n"
+			+ "func _step(_delta: float) -> void:\n\theld = %s\n" % line}], [], map, "Test")
+		return lower
+	var failed := 0
+	for case: Array in [
+			["Input.is_key_pressed(KEY_ALT)", "(devices.keyboard.leftAlt.pressed || devices.keyboard.rightAlt.pressed)"],
+			["Input.is_physical_key_pressed(KEY_PAGEUP)", "devices.keyboard.pageUp.pressed"],
+			["Input.is_action_pressed(\"sprint\")", "bool Held(Devices devices) { return devices.keyboard.leftShift.pressed || devices.keyboard.rightShift.pressed; }"],
+			["Input.is_action_just_pressed(\"aim\")", "bool Down(Devices devices) { return devices.keyboard.rightCtrl.down; }"],
+			["Input.is_action_pressed(\"pull\")", "bool Held(Devices devices) { return Godot.AxisHeld(devices.gamepad.rightTrigger, 0.3); }"],
+			["Input.get_action_raw_strength(\"pull\") > 0.1", "Godot.Actions.pull.Raw(devices) > 0.1"],
+			["Input.is_mouse_button_pressed(MOUSE_BUTTON_XBUTTON1)", "devices.mouse.back.pressed"],
+			["Input.is_mouse_button_pressed(MOUSE_BUTTON_WHEEL_UP)", "PGD0024 `Input.is_mouse_button_pressed` needs a button's constant"],
+			["Input.is_action_pressed(\"free\")", "bool Held(Devices devices) { return false; }"],
+			["Input.is_action_just_pressed(\"pull\")", "PGD0027 `Input.is_action_just_pressed` needs a button"],
+			["Input.is_action_just_released(\"pull\")", "PGD0027 `Input.is_action_just_released` needs a button"],
+			["Input.is_action_pressed(\"scroll\")", "PGD0027 \"scroll\" isn't bound to an input the match can read"],
+			["Input.is_action_pressed(\"dsh\")", "PGD0027 The Input Map has no action \"dsh\""]]:
+		var lower: PurrLower = lowered.call(case[0])
+		var said := "; ".join(lower.errors.map(func(e: Dictionary) -> String: return "%s %s" % [e.code, e.message]))
+		var refused: bool = case[1].begins_with("PGD")
+		if refused != not lower.errors.is_empty() or not (said if refused else lower.text).contains(case[1]):
+			failed = 1
+			printerr("FAIL %s should be %s: %s" % [case[0], case[1], said if said != "" else lower.text])
+	if failed == 0:
+		print("ok   an Input Map's events")
+	return failed
+
+
+func _write(path: String, text: String) -> void:
+	var f := FileAccess.open(path, FileAccess.WRITE)
+	f.store_string(text)
+	f.close()
+
+
+func _first_difference(a: String, b: String) -> int:
+	var la := a.split("\n")
+	var lb := b.split("\n")
+	for i in mini(la.size(), lb.size()):
+		if la[i] != lb[i]:
+			return i + 1
+	return mini(la.size(), lb.size()) + 1

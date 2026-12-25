@@ -1,0 +1,3 @@
+Arena.Flasher_Update (per entity): on one thread: it changes text or lists and starts tasks, which run in the order they start
+Arena.Reloader_OnTick (per entity): on one thread: it changes text or lists and starts tasks, which run in the order they start
+Arena.Turret_OnTick (per entity): across threads

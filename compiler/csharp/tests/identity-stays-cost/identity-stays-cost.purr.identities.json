@@ -1,0 +1,24 @@
+{ "version": 1, "assembly": "Game",
+  "identities": [
+    { "name": "Listener", "class": "Listener", "file": "Listener.cs", "line": 6, "transform": false,
+      "fields": [
+        { "name": "enters", "key": "enters", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "stays", "key": "stays", "kind": "state", "serialized": true, "shape": 0 }
+      ],
+      "requires": [],
+      "touches": ["Box3D.Parted", "Box3D.Touched"],
+      "methods": [{ "purr": "Listener_OnTriggerEnter", "method": "OnTriggerEnter", "kind": "on", "line": 11 }, { "purr": "Listener_OnTriggerStay", "method": "OnTriggerStay", "kind": "on", "line": 14 }],
+      "commands": [] },
+    { "name": "Quiet", "class": "Quiet", "file": "Quiet.cs", "line": 6, "transform": false,
+      "fields": [
+        { "name": "enters", "key": "enters", "kind": "state", "serialized": true, "shape": 0 }
+      ],
+      "requires": [],
+      "touches": ["Box3D.Touched"],
+      "methods": [{ "purr": "Quiet_OnTriggerEnter", "method": "OnTriggerEnter", "kind": "on", "line": 11 }],
+      "commands": [] }
+  ],
+  "shapes": [
+    { "form": "number", "type": "int" }
+  ],
+  "enums": [] }

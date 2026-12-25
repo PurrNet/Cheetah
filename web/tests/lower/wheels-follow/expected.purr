@@ -1,0 +1,70 @@
+// Written by @purrnet/vite from the game's simulated TypeScript. Don't edit it: it's written again
+// each time the TypeScript changes, and purr's errors in it are said at the TypeScript's lines.
+using Box3D;
+settings
+{
+    title = "wheels-follow";
+}
+
+scene Main { }
+
+component Drives
+{
+    float ticks;
+}
+
+component Car { }
+
+/// The front of an entity: a WheelCollider that is a part of it, on an entity of its own
+component PurrWheel_front { Entity<Box3D.Wheel> of; }
+
+/// The rear of an entity: a WheelCollider that is a part of it, on an entity of its own
+component PurrWheel_rear { Entity<Box3D.Wheel> of; }
+
+/// The spare of an entity: a WheelCollider that is a part of it, on an entity of its own
+component PurrWheel_spare { Entity<Box3D.Wheel> of; }
+
+[Tick]
+system Drives_leave(mut Drives purrSelf, with Body, PurrWheel_rear rear, mut World purrWorld)
+{
+    purrSelf.ticks += 1.0;
+    if (purrSelf.ticks == 60.0)
+    {
+        purrWorld.Edit<CollisionFilter>(this, purrEdit1)
+        {
+            purrEdit1.mask = 2;
+        }
+    }
+    if (purrSelf.ticks == 90.0)
+    {
+        purrWorld.Edit<Box3D.Wheel>(rear.of, purrEdit2)
+        {
+            Box3D.SetWheelMask(purrEdit2, 1);
+        }
+        purrWorld.Edit<Box3D.Wheel>(rear.of, purrEdit3)
+        {
+            Box3D.SetWheelCategory(purrEdit3, long(int(purrEdit3.category) | 4));
+        }
+    }
+    if (purrSelf.ticks == 1.0)
+    {
+        purrAttachParts_Car(Spawn(Car, Drives, Body { position = float3(0, 0, 0), mass = 1000.0 }, CollisionFilter, Box { size = float3(1.6, 0.4, 3.6) }, PurrWheel_front { of = purrPart_Wheel(Box3D.Wheel { center = float3(0.0, 0.0, 1.0), category = 2, asks = 8 }, out var purrPart4) }, PurrWheel_rear { of = purrPart_Wheel(Box3D.Wheel { center = float3(0.0, 0.0, -1.0), category = 1 }, out var purrPart5) }, PurrWheel_spare { of = purrPart_Wheel(Box3D.Wheel { center = float3(0.0, 0.0, 0.0), category = 8, mask = 1, asks = 24 }, out var purrPart6) }), purrPart4, purrPart5, purrPart6);
+    }
+}
+
+Entity<Car> purrAttachParts_Car(Entity<Car> owner, Entity<Box3D.Wheel> front, Entity<Box3D.Wheel> rear, Entity<Box3D.Wheel> spare)
+{
+    front.Add(Part { of = owner });
+    front.Add(FiltersAsBody);
+    rear.Add(Part { of = owner });
+    rear.Add(FiltersAsBody);
+    spare.Add(Part { of = owner });
+    spare.Add(FiltersAsBody);
+    return owner;
+}
+
+Entity<Box3D.Wheel> purrPart_Wheel(Box3D.Wheel shape, out Entity<Box3D.Wheel> part)
+{
+    part = Spawn(Part, shape);
+    return part;
+}

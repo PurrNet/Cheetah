@@ -1,0 +1,42 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- purr-port: the porter (../Porter) as a program, which `purr port` and Unity's "Make Simulated" window run.
+       dev.purrnet.cheetah ships what this
+       builds in Editor/Porter~ (a folder Unity doesn't import), which build.mjs beside the analyzer writes and checks.
+       It runs on the .NET Unity's own compiler runs on (6000.0 to 6000.3 bring .NET 6, later ones 8), so it is built
+       for .NET 6 and takes the newest runtime there is; and it brings no Roslyn of its own: it loads the one Unity's
+       compile of the project ran (EditorBuild.Roslyn), so it is as old as the oldest Unity's,
+       4.3.1, which the analyzer is built against too. The lowering's, the fixes' and the porter's sources are
+       compiled in: one DLL, nothing to install. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net6.0</TargetFramework>
+    <RollForward>LatestMajor</RollForward>
+    <CheckEolTargetFramework>false</CheckEolTargetFramework>
+    <LangVersion>12.0</LangVersion>
+    <Nullable>disable</Nullable>
+    <AssemblyName>purr-port</AssemblyName>
+    <RootNamespace>PurrNet.Cheetah.CSharp.PortTool</RootNamespace>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <Deterministic>true</Deterministic>
+    <DebugType>none</DebugType>
+    <GenerateDocumentationFile>false</GenerateDocumentationFile>
+    <GenerateDependencyFile>false</GenerateDependencyFile>
+    <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
+    <UseAppHost>false</UseAppHost>
+    <Version>0.0.0</Version>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="*.cs" />
+    <Compile Include="../Porter/*.cs" Link="Porter/%(Filename)%(Extension)" />
+    <Compile Include="../CodeFixes/FixOffers.cs" Link="CodeFixes/FixOffers.cs" />
+    <Compile Include="../Lowering/**/*.cs" Exclude="../Lowering/obj/**;../Lowering/bin/**" Link="Lowering/%(RecursiveDir)%(Filename)%(Extension)" />
+    <Compile Include="../../../unity/dev.purrnet.cheetah/Editor/CodeGen/KeptLowerings.cs" Link="Shared/KeptLowerings.cs" />
+    <!-- Which of the devices' buttons Godot's keys and buttons are, which the GDScript lowering reads too (Lowerer.Godot.InputMap.cs) -->
+    <EmbeddedResource Include="../../../godot/addons/purr/build/purr_inputs.txt" LogicalName="purr_inputs.txt" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- To compile against: the program loads the Roslyn of the project's own compile (Program.cs, Roslyn) -->
+    <PackageReference Include="Microsoft.CodeAnalysis.CSharp" Version="4.3.1" ExcludeAssets="runtime" PrivateAssets="all" />
+  </ItemGroup>
+</Project>

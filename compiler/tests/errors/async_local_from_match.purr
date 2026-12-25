@@ -1,0 +1,14 @@
+// expect: 'Sparkle' uses local state on line 8, so match code can't start it
+component Spark { float x; }
+scene Main { }
+
+async void Sparkle()
+{
+    await Wait.Seconds(1);
+    local Spawn(Spark { });
+}
+
+system Start()
+{
+    Sparkle();
+}

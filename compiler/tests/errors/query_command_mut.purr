@@ -1,0 +1,4 @@
+// expect: a query's binding can't be 'mut'
+component Body { float x; }
+command() Inspect(query (mut Body body) bodies, PlayerID sender) { }
+scene Main { }

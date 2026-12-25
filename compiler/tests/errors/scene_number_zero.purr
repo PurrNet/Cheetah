@@ -1,0 +1,3 @@
+// expect: SceneNumber takes the scene's number, from 1: '[SceneNumber(1)]'. 0 is Main
+scene Main { }
+[SceneNumber(0)] scene Two { }

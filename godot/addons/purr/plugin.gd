@@ -1,0 +1,465 @@
+## The editor's side of Purr: builds the game before Play (a problem stops Play, and is listed at its script's line),
+## checks the simulated scripts as each is saved, and runs the game through an autoload, PurrRunner, so a scene needs
+## nothing added.
+@tool
+extends EditorPlugin
+
+const SETTING := "cheetah/purr_path"
+const CS_SETTING := "cheetah/purr_cs_path"
+
+var _dock: PurrDock
+var _schedule: PurrScheduleWindow
+var _tints := PurrLineTints.new()
+var _checking := false
+var _edits: RefCounted   # the host's edits in every editor of its match
+
+
+func _enter_tree() -> void:
+	var copies: String = load(PurrBuild.RUNNER).other_copies()
+	if copies != "":
+		push_error(copies)
+	var settings := EditorInterface.get_editor_settings()
+	if not settings.has_setting(SETTING):
+		settings.set_setting(SETTING, "")
+	settings.set_initial_value(SETTING, "", false)
+	settings.add_property_info({"name": SETTING, "type": TYPE_STRING, "hint": PROPERTY_HINT_GLOBAL_FILE,
+		"hint_string": "*.exe" if OS.get_name() == "Windows" else ""})
+	if not settings.has_setting(CS_SETTING):
+		settings.set_setting(CS_SETTING, "")
+	settings.set_initial_value(CS_SETTING, "", false)
+	settings.add_property_info({"name": CS_SETTING, "type": TYPE_STRING, "hint": PROPERTY_HINT_GLOBAL_FILE,
+		"hint_string": "*.exe,*.dll" if OS.get_name() == "Windows" else ""})
+	# Off unless the game turns it on: a game that keeps visibility or storage can't change hands, and says so when built
+	if not ProjectSettings.has_setting(PurrBuild.HOST_MIGRATION):
+		ProjectSettings.set_setting(PurrBuild.HOST_MIGRATION, false)
+	ProjectSettings.set_initial_value(PurrBuild.HOST_MIGRATION, false)
+	ProjectSettings.set_as_basic(PurrBuild.HOST_MIGRATION, true)
+	ProjectSettings.add_property_info({"name": PurrBuild.HOST_MIGRATION, "type": TYPE_BOOL})
+	# Who may join: none named, and anyone may
+	if not ProjectSettings.has_setting(PurrAuthentication.SETTING):
+		ProjectSettings.set_setting(PurrAuthentication.SETTING, "")
+	ProjectSettings.set_initial_value(PurrAuthentication.SETTING, "")
+	ProjectSettings.set_as_basic(PurrAuthentication.SETTING, true)
+	ProjectSettings.add_property_info({"name": PurrAuthentication.SETTING, "type": TYPE_STRING, "hint": PROPERTY_HINT_FILE, "hint_string": "*.gd"})
+	if not ProjectSettings.has_setting(PurrBuild.MAX_PLAYERS):
+		ProjectSettings.set_setting(PurrBuild.MAX_PLAYERS, PurrLower.DEFAULT_MAX_PLAYERS)
+	ProjectSettings.set_initial_value(PurrBuild.MAX_PLAYERS, PurrLower.DEFAULT_MAX_PLAYERS)
+	ProjectSettings.set_as_basic(PurrBuild.MAX_PLAYERS, true)
+	ProjectSettings.add_property_info({"name": PurrBuild.MAX_PLAYERS, "type": TYPE_INT, "hint": PROPERTY_HINT_RANGE, "hint_string": "1,256,1,or_greater"})
+	if not ProjectSettings.has_setting(PurrBuild.TIMEOUT):
+		ProjectSettings.set_setting(PurrBuild.TIMEOUT, PurrLower.DEFAULT_TIMEOUT)
+	ProjectSettings.set_initial_value(PurrBuild.TIMEOUT, PurrLower.DEFAULT_TIMEOUT)
+	ProjectSettings.set_as_basic(PurrBuild.TIMEOUT, true)
+	ProjectSettings.add_property_info({"name": PurrBuild.TIMEOUT, "type": TYPE_INT, "hint": PROPERTY_HINT_RANGE, "hint_string": "2,3600,1,suffix:s"})
+	# Consensus unless one was picked (opens_consensus reads the same where nothing is saved)
+	if not ProjectSettings.has_setting(PurrRunner.HOSTING_SETTING):
+		ProjectSettings.set_setting(PurrRunner.HOSTING_SETTING, 1)
+	ProjectSettings.set_initial_value(PurrRunner.HOSTING_SETTING, 1)
+	ProjectSettings.set_as_basic(PurrRunner.HOSTING_SETTING, true)
+	ProjectSettings.add_property_info({"name": PurrRunner.HOSTING_SETTING, "type": TYPE_INT, "hint": PROPERTY_HINT_ENUM, "hint_string": "Player Hosted,Consensus"})
+	if not ProjectSettings.has_setting(PurrRunner.REGION_SETTING):
+		ProjectSettings.set_setting(PurrRunner.REGION_SETTING, "")
+	ProjectSettings.set_initial_value(PurrRunner.REGION_SETTING, "")
+	ProjectSettings.set_as_basic(PurrRunner.REGION_SETTING, true)
+	ProjectSettings.add_property_info({"name": PurrRunner.REGION_SETTING, "type": TYPE_STRING, "hint": PROPERTY_HINT_PLACEHOLDER_TEXT, "hint_string": "the region that answers first"})
+	if not ProjectSettings.has_setting(PurrBuild.MAX_REWIND):
+		ProjectSettings.set_setting(PurrBuild.MAX_REWIND, 0.0)
+	ProjectSettings.set_initial_value(PurrBuild.MAX_REWIND, 0.0)
+	ProjectSettings.set_as_basic(PurrBuild.MAX_REWIND, true)
+	ProjectSettings.add_property_info({"name": PurrBuild.MAX_REWIND, "type": TYPE_FLOAT, "hint": PROPERTY_HINT_RANGE, "hint_string": "0.0,2.0,0.01,or_greater"})
+	if not ProjectSettings.has_setting(PurrRunner.CORRECTION_SMOOTHING_SETTING):
+		ProjectSettings.set_setting(PurrRunner.CORRECTION_SMOOTHING_SETTING, 1.0)
+	ProjectSettings.set_initial_value(PurrRunner.CORRECTION_SMOOTHING_SETTING, 1.0)
+	ProjectSettings.set_as_basic(PurrRunner.CORRECTION_SMOOTHING_SETTING, true)
+	ProjectSettings.add_property_info({"name": PurrRunner.CORRECTION_SMOOTHING_SETTING, "type": TYPE_FLOAT, "hint": PROPERTY_HINT_RANGE, "hint_string": "0.0,4.0,0.05,or_greater"})
+	# Off unless turned on: each tick runs twice while it's on
+	if not ProjectSettings.has_setting(PurrRunner.DESYNC_CHECK_SETTING):
+		ProjectSettings.set_setting(PurrRunner.DESYNC_CHECK_SETTING, false)
+	ProjectSettings.set_initial_value(PurrRunner.DESYNC_CHECK_SETTING, false)
+	ProjectSettings.add_property_info({"name": PurrRunner.DESYNC_CHECK_SETTING, "type": TYPE_BOOL})
+	if not ProjectSettings.has_setting("autoload/" + PurrBuild.AUTOLOAD):
+		add_autoload_singleton(PurrBuild.AUTOLOAD, PurrBuild.RUNNER)
+	_dock = PurrDock.new()
+	_dock.name = "Cheetah"
+	add_control_to_bottom_panel(_dock, "Cheetah")
+	add_tool_menu_item("Cheetah: Build", _build_now)
+	add_tool_menu_item("Cheetah: Check", _check_now)
+	add_tool_menu_item("Cheetah: Build Dedicated Server...", _build_server)
+	_schedule = PurrScheduleWindow.new()
+	EditorInterface.get_base_control().add_child(_schedule)
+	add_tool_menu_item("Cheetah: Schedule...", _schedule.open)
+	resource_saved.connect(_saved)
+	_actions = _input_map()
+	ProjectSettings.settings_changed.connect(_settings_changed)
+	EditorInterface.get_script_editor().editor_script_changed.connect(_script_opened)
+	_export = PurrExport.new()
+	add_export_plugin(_export)
+	_debugger = PurrDebugger.new()
+	_edits = preload("res://addons/purr/build/purr_edits.gd").new(_debugger, _dock.show_note)
+	_debugger.edits = _edits
+	add_debugger_plugin(_debugger)   # the debugger's Cheetah tab: where the match's time goes
+	var libraries := PurrBuild.new()
+	if not libraries.import_libraries():
+		_present_result(libraries, false, false)
+	_libraries = libraries.shared.watch
+	set_process(true)
+
+
+var _export: PurrExport
+var _debugger: PurrDebugger
+var _play_when_fetched := false
+var _last_waiting := false
+var _watching := false   # a fetch of the addon's purr seen going on, whose end is answered
+var _fetching_shown := -1.0
+enum SavePhase { LIBRARIES, CSHARP, BUILD }
+var _phase := SavePhase.LIBRARIES
+var _bg_thread: Thread = null
+var _bg_build: PurrBuild = null
+var _bg_plan: Dictionary = {}
+var _bg_full := false
+var _bg_queued := false
+var _bg_queued_full := false
+var _libraries: PurrBuild.Shared._Watch
+# A project opened for the first time has its scripts compiled again once Godot has found them all, the addon's too.
+# One of them running on another thread then crashes the editor, so nothing is started on one before that is over.
+const SETTLED_MS := 1000
+const SETTLED_FRAMES := 10
+var _settled := false
+var _quiet_since := -1
+var _quiet_frames := 0
+var _check_libraries_at := 0
+var _scan_task := -1
+var _scanning: PurrBuild.Shared._Watch
+
+
+# The addon's own purr on its way, and any background save/hot-reload build: polled without blocking the editor thread
+func _process(_delta: float) -> void:
+	_edits.poll()
+	if not _settled and not _settle():
+		return
+	if _bg_thread != null and not _bg_thread.is_alive():
+		var result: Variant = _bg_thread.wait_to_finish()
+		_bg_thread = null
+		_checking = true
+		_advance(result)
+		_checking = false
+	if _scan_task >= 0 and WorkerThreadPool.is_task_completed(_scan_task):
+		WorkerThreadPool.wait_for_task_completion(_scan_task)
+		_scan_task = -1
+		if _scanning == _libraries and _scanning.dirty:
+			_run_async(EditorInterface.is_playing_scene())
+		_scanning = null
+	if _libraries != null and _scan_task < 0 and not _libraries.dirty and Time.get_ticks_msec() >= _check_libraries_at:
+		_check_libraries_at = Time.get_ticks_msec() + 200
+		_scanning = _libraries
+		_scan_task = WorkerThreadPool.add_task(_scanning.scan)
+	var own: PurrToolchain = PurrToolchain.the()
+	var phase := own.phase
+	match phase:
+		PurrToolchain.Phase.FETCHING:
+			_watching = true
+			var now := snappedf(own.progress(), 0.01)
+			if now != _fetching_shown and _dock:
+				_fetching_shown = now
+				_dock.show_note("Purr: downloading purr %s, which builds the game (%d%%)%s" % [own.version, int(now * 100.0),
+					". Play starts when it's done" if _play_when_fetched else ""])
+		PurrToolchain.Phase.READY, PurrToolchain.Phase.FAILED:
+			if not _watching:
+				return
+			_watching = false
+			_fetching_shown = -1.0
+			_dock.show_note("")
+			if phase == PurrToolchain.Phase.FAILED:
+				_play_when_fetched = false
+				_run(false)   # says the fetch's failure, in the panel and as a toast
+			elif _play_when_fetched:
+				_play_when_fetched = false
+				if _run(true):
+					EditorInterface.play_main_scene()
+			else:
+				_run(false)
+
+
+# Whether Godot is done with the project's first scan, for a moment by now. Then a released addon's own purr is fetched,
+# the first time it's needed on this machine, without asking. Whoever named a purr of their own needs no other.
+func _settle() -> bool:
+	if EditorInterface.get_resource_filesystem().is_scanning():
+		_quiet_since = -1
+		return false
+	if _quiet_since < 0:
+		_quiet_since = Time.get_ticks_msec()
+		_quiet_frames = 0
+	_quiet_frames += 1
+	if _quiet_frames < SETTLED_FRAMES or Time.get_ticks_msec() - _quiet_since < SETTLED_MS:
+		return false
+	_settled = true
+	_dock.add_project_link()
+	if PurrBuild.named_purr()[0] == "":
+		var own: PurrToolchain = PurrToolchain.the()
+		own.begin()
+		_watching = own.phase == PurrToolchain.Phase.FAILED # At once: the extension isn't there to fetch it
+	return true
+
+
+func _exit_tree() -> void:
+	if _scan_task >= 0:
+		WorkerThreadPool.wait_for_task_completion(_scan_task)
+		_scan_task = -1
+	_join_bg()
+	PurrToolchain.the().stop()
+	resource_saved.disconnect(_saved)
+	ProjectSettings.settings_changed.disconnect(_settings_changed)
+	EditorInterface.get_script_editor().editor_script_changed.disconnect(_script_opened)
+	_tints.clear()
+	if _export:
+		remove_export_plugin(_export)
+		_export = null
+	_edits.stop()
+	if _debugger:
+		remove_debugger_plugin(_debugger)
+		_debugger.edits = null
+		_debugger = null
+	remove_tool_menu_item("Cheetah: Build")
+	remove_tool_menu_item("Cheetah: Check")
+	remove_tool_menu_item("Cheetah: Build Dedicated Server...")
+	remove_tool_menu_item("Cheetah: Schedule...")
+	if _schedule:
+		_schedule.queue_free()
+		_schedule = null
+	if _dock:
+		remove_control_from_bottom_panel(_dock)
+		_dock.queue_free()
+		_dock = null
+
+
+func _disable_plugin() -> void:
+	if ProjectSettings.has_setting("autoload/" + PurrBuild.AUTOLOAD):
+		remove_autoload_singleton(PurrBuild.AUTOLOAD)
+
+
+## Before Play: the game is built, or Play doesn't start and the dock says why
+func _build() -> bool:
+	# `godot --headless --build-solutions`: no panel to show a problem in and no Play to start later, so the build
+	# waits for the addon's purr where it's on its way and says each problem on the console, or Godot says only that
+	# "an EditorPlugin build callback failed"
+	if DisplayServer.get_name() == "headless":
+		_join_bg()
+		var build := PurrBuild.new()
+		build.waits = true
+		var built := build.run(true)
+		for line in PurrDock._headless_lines(built, build.diagnostics, build.output):
+			printerr(line)
+		for hint in build.hints:
+			print(PurrDock.line_of(hint))
+		_libraries = build.shared.watch
+		if built:
+			_built(build)   # a headless editor's Play too: its games take the host's edits
+		return built
+	_play_when_fetched = false
+	var ok := _run(true)
+	# The addon's own purr on its way: no error; the main scene plays when it's here (Godot doesn't say
+	# which Play was pressed)
+	_play_when_fetched = not ok and _last_waiting
+	return ok
+
+
+# Project > Tools > Cheetah: Build, pressed: its answer is a line (a Play's build says nothing when it works)
+func _build_now() -> void:
+	if _run(true):
+		print("Purr: built the game")
+
+
+func _check_now() -> void:
+	_run(false)
+
+
+# A dedicated server of the match, built by purr alone, where the developer picks
+func _build_server() -> void:
+	var dialog := EditorFileDialog.new()
+	dialog.file_mode = EditorFileDialog.FILE_MODE_SAVE_FILE
+	dialog.access = EditorFileDialog.ACCESS_FILESYSTEM
+	dialog.title = "Build Dedicated Server"
+	var name := String(ProjectSettings.get_setting("application/config/name", "game")).validate_filename().replace(" ", "_")
+	dialog.current_file = (name if name != "" else "game") + "-server" + (".exe" if OS.get_name() == "Windows" else "")
+	# A server is joined by games built as it is: an export's release build, or the editor's Play (DEBUG)
+	dialog.add_option("Joined by", PackedStringArray(["Exported games (release)", "The editor's Play (debug)"]), 0)
+	# Linux's server is built on every system
+	if OS.get_name() != "Linux":
+		dialog.add_option("Runs on", PackedStringArray([OS.get_name(), "Linux (x86_64)"]), 0)
+	dialog.file_selected.connect(func(path: String) -> void:
+		var release: bool = dialog.get_selected_options().get("Joined by", 0) == 0
+		var linux: bool = dialog.get_selected_options().get("Runs on", 0) == 1
+		dialog.queue_free()
+		var program := path.get_basename() if path.get_extension() == "exe" else path
+		if _run(true, program, release, "linux" if linux else ""):
+			EditorInterface.get_editor_toaster().push_toast(
+				"Purr: the dedicated server is %s%s" % [program if linux else path, ". On the Linux machine, run chmod +x on it" if linux and OS.get_name() == "Windows" else ""]))
+	dialog.canceled.connect(dialog.queue_free)
+	EditorInterface.get_base_control().add_child(dialog)
+	dialog.popup_file_dialog()
+
+
+# A saved simulated script is checked (purr schedule: no native build), and the dock shows what's wrong at once; while
+# the game plays it's built, and the running game swaps the new build in (hot reload). A saved scene is checked too,
+# as the match is baked from the main scene and the scenes code instantiates.
+func _saved(resource: Resource) -> void:
+	if _checking:
+		return
+	if resource is GDScript:
+		var source: String = (resource as GDScript).source_code
+		if not RegEx.create_from_string(PurrBuild.SIMULATED_SCRIPT).search(source) and not PurrBuild.is_simulated(resource as GDScript):
+			return
+	elif resource is Script and resource.resource_path.ends_with(".cs"):
+		pass
+	elif not (resource is PackedScene):
+		return
+	_run_async(EditorInterface.is_playing_scene())
+
+
+# The InputMap changed (Project Settings > Input Map): the actions the match reads are written from it, so check again
+func _settings_changed() -> void:
+	var actions := _input_map()
+	if actions == _actions or _checking:
+		return
+	_actions = actions
+	_run_async(false)
+
+
+func _script_opened(_script: Script) -> void:
+	_tints.refresh()
+
+
+var _actions := ""
+
+
+static func _input_map() -> String:
+	var out := PackedStringArray()
+	for p in ProjectSettings.get_property_list():
+		if str(p.name).begins_with("input/"):
+			out.append("%s=%s" % [p.name, var_to_str(ProjectSettings.get_setting(p.name))])
+	return "\n".join(out)
+
+
+# Play and export run a fresh synchronous build. Wait for any subprocess writing
+# the same staging folder first. An editor save never waits for a compiler here.
+func _join_bg() -> void:
+	if _bg_thread != null:
+		var said: Variant = _bg_thread.wait_to_finish()
+		if _phase == SavePhase.BUILD and _bg_full and said.code == 0:
+			_built(_bg_build)
+		_bg_thread = null
+		_bg_build = null
+		_bg_plan = {}
+	_bg_queued = false
+	_bg_queued_full = false
+
+
+func _work(phase: SavePhase, job: Callable) -> void:
+	_phase = phase
+	_bg_thread = Thread.new()
+	if _bg_thread.start(job) != OK:
+		_bg_thread = null
+		_bg_build._general("Purr: couldn't start a build. Try Cheetah: Check again.")
+		_done(false)
+
+
+func _run_async(full: bool) -> void:
+	if _bg_thread != null:
+		_bg_queued = true
+		_bg_queued_full = _bg_queued_full or full
+		return
+	_bg_build = PurrBuild.new()
+	_bg_full = full
+	var ready := _bg_build.begin(full)
+	_last_waiting = _bg_build.waiting
+	if _last_waiting:
+		_fetching_shown = -1.0
+		_watching = true
+		make_bottom_panel_item_visible(_dock)
+	elif ready:
+		_work(SavePhase.LIBRARIES, _bg_build.check_libraries)
+	else:
+		_done(false)
+
+
+# A new save supersedes the pending diagnostics. Only publish checked declarations,
+# and only touch the script cache or instantiate a scene back on the main thread.
+func _advance(result: Variant) -> void:
+	if _phase == SavePhase.BUILD and _bg_full and result.code == 0:
+		_built(_bg_build)   # superseded or not, a running game can have it
+	if _bg_queued:
+		_done(false)
+		return
+	match _phase:
+		SavePhase.LIBRARIES:
+			_libraries = _bg_build.shared.watch
+			if not _bg_build.publish_libraries(result):
+				_done(false)
+				return
+			if _bg_build.cs_build != null:
+				var cs := PurrBuildCSharp.find_purr_cs(_bg_build.purr_path)
+				_work(SavePhase.CSHARP, _bg_build.compile_csharp.bind(cs))
+				return
+		SavePhase.CSHARP:
+			if not result:
+				_done(false)
+				return
+		SavePhase.BUILD:
+			_done(_bg_build.finish(result, _bg_plan.lower, _bg_plan.args))
+			return
+	_bg_plan = _bg_build.bake(_bg_full)
+	if _bg_plan.ok:
+		_work(SavePhase.BUILD, PurrBuild.invoke_purr.bind(_bg_plan.purr_path, _bg_plan.args))
+	else:
+		_done(false)
+
+
+func _done(ok: bool) -> void:
+	if not _bg_queued:
+		_present_result(_bg_build, _bg_full, ok)
+	_bg_build = null
+	_bg_plan = {}
+	if _bg_queued:
+		var full := _bg_queued_full or _bg_full
+		_bg_queued = false
+		_bg_queued_full = false
+		_run_async(full)
+
+
+func _run(full: bool, server := "", release := false, system := "") -> bool:
+	_join_bg()
+	_checking = true
+	var build := PurrBuild.new()
+	var ok := build.run(full, release, server, system)
+	_checking = false
+	_libraries = build.shared.watch
+	_last_waiting = build.waiting
+	if build.waiting:
+		_fetching_shown = -1.0   # the panel's line of how far the fetch is, written again at once
+		_watching = true
+		make_bottom_panel_item_visible(_dock)
+		return false
+	if ok and full and server == "" and not release:
+		_built(build)
+	_present_result(build, full, ok)
+	return ok
+
+
+# The project's build, which the editor's games take, changed
+func _built(build: PurrBuild) -> void:
+	_edits.built(build.purr_path, build.shared.project_args())
+
+
+func _present_result(build: PurrBuild, full: bool, ok: bool) -> void:
+	_dock.show_result(build, full)
+	_tints.show(build.diagnostics + build.hints, build.texts)
+	var errors := 0
+	for d in build.diagnostics:
+		if d.severity == "error":
+			errors += 1
+			printerr(PurrDock.line_of(d))
+	if not ok:
+		var first: Dictionary = build.diagnostics[0] if not build.diagnostics.is_empty() else {"message": "the build failed"}
+		EditorInterface.get_editor_toaster().push_toast("Purr: %d problem%s: %s" % [errors, "" if errors == 1 else "s", first.message],
+			EditorToaster.SEVERITY_ERROR)
+		make_bottom_panel_item_visible(_dock)

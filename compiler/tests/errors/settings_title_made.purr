@@ -1,0 +1,3 @@
+// expect: title must be constant text, like 'title = "Asteroids";'
+settings { title = "Space" + "ships"; }
+scene Main { }

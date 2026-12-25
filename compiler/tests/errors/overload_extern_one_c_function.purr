@@ -1,0 +1,5 @@
+// expect: extern functions with the same name need different C functions, and both of these are Mix
+// expect: name each one's C function: '[NativeName("...")] extern ... Mix(...);'
+scene Main { }
+extern float Mix(float a, float b);
+extern int Mix(int a, int b);

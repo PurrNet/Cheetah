@@ -1,0 +1,4 @@
+// expect: 'lives' isn't a setting
+// expect: for your own value, declare a constant at the top of a file: 'const int lives = ...;'
+settings { lives = 3; }
+scene Main { }

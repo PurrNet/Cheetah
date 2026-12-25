@@ -1,0 +1,9 @@
+// expect: an [Embed] worker can't return an event, which another program can't read as a value
+scene Main { }
+event Hit { int damage; }
+[Embed]
+local worker Hit? Made(int damage)
+{
+    if (damage <= 0) return null;
+    return Hit { damage = damage };
+}

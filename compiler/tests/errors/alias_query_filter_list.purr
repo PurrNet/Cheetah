@@ -1,0 +1,4 @@
+// expect: a query can only take components, and 'Values' isn't one
+using Values = List<int>;
+system Step(query (with Values) values) { foreach (var row in values) { _ = row.entity; } }
+scene Main;

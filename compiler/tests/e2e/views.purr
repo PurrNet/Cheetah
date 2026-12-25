@@ -1,0 +1,66 @@
+// Views: run once per frame, read the world and hand the host what to show.
+
+singleton Palette
+{
+    Color background = Color(0.1, 0.2, 0.3);
+}
+
+component Body
+{
+    float2 position;
+    float radius = 1;
+}
+
+component Tint
+{
+    Color color = Color.red;
+}
+
+component Concealed
+{
+    bool yes;
+}
+
+scene Main { }
+
+event(EarlySpawned) Setup(with Main)
+{
+    Spawn(Body { position = float2(1, 2) }, Tint);
+    Spawn(Body { position = float2(3, 4), radius = 2 }, Tint { color = Color(0, 0.5, 1, 0.25) });
+    Spawn(Body { position = float2(5, 6) }, Concealed);
+}
+
+// What the views show, which the test's C writes down (shown_test.h)
+extern void ShowClear(Color color);
+extern void ShowCamera(float2 center, float size);
+extern void ShowText(string text, float2 position, float size, Color color);
+extern void ShowCircle(float2 center, float radius, Color color);
+extern void ShowRect(float2 center, float2 size, Color color);
+extern void ShowWireCircle(float2 center, float radius, Color color);
+extern void ShowWireRect(float2 center, float2 size, Color color);
+extern void ShowLine(float2 from, float2 to, Color color);
+
+// Once per frame: no entity parameters.
+view Background(Palette palette, Time time)
+{
+    ShowClear(palette.background);
+    ShowCamera(float2(time.tick, 0), 10);
+    ShowText("tick", float2(0, 0), 2, Color.white);
+}
+
+// Once per matching entity, skipping hidden ones.
+view Bodies(Body body, Tint tint, without Concealed)
+{
+    ShowCircle(body.position, body.radius, tint.color);
+    mut var solid = tint.color;
+    solid.a = 1;
+    ShowWireRect(body.position, float2(body.radius * 2), solid);
+}
+
+view Hints(Body body, with Concealed)
+{
+    ShowLine(body.position, body.position + float2(1, 0), Color.yellow);
+    ShowWireCircle(body.position, body.radius, Color(1, 1, 1));
+    ShowRect(body.position, float2(2, 1), Color.gray);
+    ShowText("say \"hi\"?", body.position, 1, Color.black);
+}

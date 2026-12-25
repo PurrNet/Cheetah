@@ -1,0 +1,209 @@
+// A match for the package's test of what touches a collider or a body
+// (touches_test.c, Physics.Touches): a crate on a floor, with a part over it
+// that touches nothing, and a sensor on another category over the crate's
+// box; another crate on a floor of that category; a kinematic body's sensor
+// over a solid and over another sensor; a dynamic body's sensor that rests in
+// a floor. What Unity's IsTouching, IsTouchingLayers and GetContacts of
+// colliders ask, as Unity's own answered of the same (unity-physics2d, item 2).
+
+using Box2D;
+
+scene Main { }
+
+component Floor { }
+component Crate { }
+component Cap { }
+component Trigger { }
+component WaterFloor { }
+component Crate2 { }
+component Watcher { }
+component Ledge { }
+component Gate { }
+component Drop { }
+component DropFloor { }
+
+// What Touches said in the last tick
+singleton Answers
+{
+    int ticks; // The ticks asked in
+    // Of the crate's own shapes, its part's, its body's, the floor's and the sensor's
+    bool crateFloor; // The crate's box touches the floor...
+    bool floorCrate; // ...and the floor the crate
+    bool capFloor; // The part over it doesn't
+    bool bodyFloor; // The crate's body does, by its box
+    Entity bodyFloorPart; // ...which is the crate's own entity
+    bool crateTrigger; // The crate's box is in the sensor...
+    bool triggerCrate; // ...the sensor has it in it
+    bool bodyTrigger;
+    bool capTrigger; // The part isn't in it
+    bool triggerSensed; // ...said a sensor's touch
+    int crateCount; // The crate's touches: the floor and the sensor
+    int bodyCount; // ...and its body's
+    int triggerCount; // The sensor's: the crate
+    int capCount; // The part's: none
+    // By category: the sensor is on 16, the floor on Box2D's default 1
+    bool crateOn16;
+    bool crateOn1;
+    bool crateOn256;
+    bool triggerOn16;
+    bool triggerOn1;
+    bool crate2On16;
+    bool crate2On1;
+    // A kinematic body's sensor over a solid, and another sensor
+    bool watcherLedge;
+    bool ledgeWatcher;
+    bool watcherGate;
+    // A dynamic body's sensor in a floor
+    bool dropFloor;
+    bool floorDrop;
+    // Touching of a collider: the crate's box's points, its part's none, the floor's the same pushed the other way
+    int cratePoints;
+    float crateNormalY;
+    Entity crateOther;
+    int capPoints;
+    int floorPoints;
+    float floorNormalY;
+    Entity floorOther;
+    Entity floorPart;
+}
+
+singleton Made
+{
+    bool done;
+}
+
+system Arrange(mut Made made)
+{
+    if (made.done) return;
+    made.done = true;
+    Spawn(Body { type = BodyType.Static, position = float2(0, -0.5) }, Box { size = float2(10, 1) }, Floor);
+    var crate = Spawn(Body { position = float2(0, 0.5) }, Box, Crate);
+    Spawn(Circle { radius = 0.25, offset = float2(0, 0.75) }, Part { of = crate }, Cap);
+    Spawn(Body { type = BodyType.Static, position = float2(0.4, 0.5) }, Box { size = float2(0.4, 0.4), sensor = true },
+          CollisionFilter { category = 16 }, Trigger);
+    Spawn(Body { type = BodyType.Static, position = float2(10, -0.5) }, Box { size = float2(4, 1) }, CollisionFilter { category = 16 }, WaterFloor);
+    Spawn(Body { position = float2(10, 0.5) }, Box, Crate2);
+    Spawn(Body { type = BodyType.Kinematic, position = float2(20, 0.5) }, Box { size = float2(0.5, 0.5), sensor = true }, Watcher);
+    Spawn(Body { type = BodyType.Static, position = float2(20, 0.4) }, Box { size = float2(2, 0.5) }, Ledge);
+    Spawn(Body { type = BodyType.Static, position = float2(20.2, 0.5) }, Box { size = float2(0.5, 0.5), sensor = true }, Gate);
+    Spawn(Body { position = float2(30, 0.6), gravityScale = 0 }, Circle { radius = 0.3, sensor = true }, Drop);
+    Spawn(Body { type = BodyType.Static, position = float2(30, 0) }, Box { size = float2(2, 1) }, DropFloor);
+}
+
+// Whether a collider's touches have the other, or one on a category
+bool Has(List<Touch> touches, Entity other)
+{
+    foreach (var touch in touches)
+    {
+        if (touch.otherPart == other) return true;
+    }
+    return false;
+}
+
+bool On(List<Touch> touches, long category)
+{
+    foreach (var touch in touches)
+    {
+        if ((touch.layers & category) != 0) return true;
+    }
+    return false;
+}
+
+// After the step, as a game's system is unless it says otherwise
+system Ask(mut Answers answers, Physics physics, query (with Floor) floors, query (Body body, with Crate) crates,
+           query (with Cap) caps, query (with Trigger) triggers, query (with Crate2) crates2,
+           query (with Watcher) watchers, query (with Ledge) ledges, query (with Gate) gates,
+           query (with Drop) drops, query (with DropFloor) dropFloors)
+{
+    mut Entity floor = default;
+    foreach (var row in floors) floor = row.entity;
+    mut Entity crate = default;
+    mut Body crateBody = default;
+    foreach (var row in crates)
+    {
+        crate = row.entity;
+        crateBody = row.body;
+    }
+    mut Entity cap = default;
+    foreach (var row in caps) cap = row.entity;
+    mut Entity trigger = default;
+    foreach (var row in triggers) trigger = row.entity;
+    mut Entity crate2 = default;
+    foreach (var row in crates2) crate2 = row.entity;
+    mut Entity watcher = default;
+    foreach (var row in watchers) watcher = row.entity;
+    mut Entity ledge = default;
+    foreach (var row in ledges) ledge = row.entity;
+    mut Entity gate = default;
+    foreach (var row in gates) gate = row.entity;
+    mut Entity drop = default;
+    foreach (var row in drops) drop = row.entity;
+    mut Entity dropFloor = default;
+    foreach (var row in dropFloors) dropFloor = row.entity;
+    if (crate == default) return;
+    answers.ticks += 1;
+
+    physics.Touches(crate, out var ofCrate);
+    physics.Touches(floor, out var ofFloor);
+    physics.Touches(cap, out var ofCap);
+    physics.Touches(crateBody, out var ofBody);
+    physics.Touches(trigger, out var ofTrigger);
+    physics.Touches(crate2, out var ofCrate2);
+    physics.Touches(watcher, out var ofWatcher);
+    physics.Touches(ledge, out var ofLedge);
+    physics.Touches(drop, out var ofDrop);
+    physics.Touches(dropFloor, out var ofDropFloor);
+
+    answers.crateFloor = Has(ofCrate, floor);
+    answers.floorCrate = Has(ofFloor, crate);
+    answers.capFloor = Has(ofCap, floor);
+    answers.bodyFloor = Has(ofBody, floor);
+    answers.bodyFloorPart = default;
+    foreach (var touch in ofBody)
+    {
+        if (touch.otherPart == floor) answers.bodyFloorPart = touch.part;
+    }
+    answers.crateTrigger = Has(ofCrate, trigger);
+    answers.triggerCrate = Has(ofTrigger, crate);
+    answers.bodyTrigger = Has(ofBody, trigger);
+    answers.capTrigger = Has(ofCap, trigger);
+    answers.triggerSensed = false;
+    foreach (var touch in ofTrigger)
+    {
+        if (touch.otherPart == crate) answers.triggerSensed = touch.sensor;
+    }
+    answers.crateCount = ofCrate.count;
+    answers.bodyCount = ofBody.count;
+    answers.triggerCount = ofTrigger.count;
+    answers.capCount = ofCap.count;
+    answers.crateOn16 = On(ofCrate, 16);
+    answers.crateOn1 = On(ofCrate, 1);
+    answers.crateOn256 = On(ofCrate, 256);
+    answers.triggerOn16 = On(ofTrigger, 16);
+    answers.triggerOn1 = On(ofTrigger, 1);
+    answers.crate2On16 = On(ofCrate2, 16);
+    answers.crate2On1 = On(ofCrate2, 1);
+    answers.watcherLedge = Has(ofWatcher, ledge);
+    answers.ledgeWatcher = Has(ofLedge, watcher);
+    answers.watcherGate = Has(ofWatcher, gate);
+    answers.dropFloor = Has(ofDrop, dropFloor);
+    answers.floorDrop = Has(ofDropFloor, drop);
+
+    physics.Touching(crate, out var crateAt);
+    physics.Touching(cap, out var capAt);
+    physics.Touching(floor, out var floorAt);
+    answers.cratePoints = crateAt.count;
+    answers.capPoints = capAt.count;
+    answers.floorPoints = floorAt.count;
+    if (crateAt.count > 0)
+    {
+        answers.crateNormalY = crateAt[0].normal.y;
+        answers.crateOther = crateAt[0].otherPart;
+    }
+    if (floorAt.count > 0)
+    {
+        answers.floorNormalY = floorAt[0].normal.y;
+        answers.floorOther = floorAt[0].otherPart;
+        answers.floorPart = floorAt[0].part;
+    }
+}

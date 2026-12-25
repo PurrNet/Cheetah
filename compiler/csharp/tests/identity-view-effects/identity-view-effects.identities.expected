@@ -1,0 +1,27 @@
+{ "version": 1, "assembly": "Game",
+  "identities": [
+    { "name": "Crate", "class": "Crate", "file": "Crate.cs", "line": 11, "transform": true,
+      "fields": [
+        { "name": "effect", "key": "effect", "kind": "unity", "serialized": true, "effect": { "file": "Crate.cs", "line": 21 } },
+        { "name": "model", "key": "model", "kind": "unity", "serialized": true },
+        { "name": "hp", "key": "hp", "kind": "state", "serialized": true, "shape": 0, "default": "3" }
+      ],
+      "requires": [],
+      "methods": [{ "purr": "Crate_OnStruck", "method": "OnStruck", "kind": "on", "line": 18 }],
+      "commands": [],
+      "shown": [
+        { "timing": "once", "view": "predicted", "method": "OnStruck", "line": 21, "lines": 1, "event": "PurrShown_Game_float3", "id": 1054665967, "plays": "Purr__Once0", "values": [{ "name": "transform.position", "type": "float3" }], "reads": [] },
+        { "timing": "once", "view": "predicted", "method": "OnStruck", "line": 22, "lines": 1, "event": "PurrShown_Game_int", "id": 1172336977, "plays": "Purr__Once1", "values": [{ "name": "hp", "type": "int" }], "reads": [] }
+      ] }
+  ],
+  "shapes": [
+    { "form": "number", "type": "int" }
+  ],
+  "enums": [],
+  "scalesSet": true,
+  "clipEvents": [
+    { "function": "Struck", "type": "Struck", "float": null, "int": "damage", "string": null }
+  ],
+  "classes": [
+    { "name": "Support", "class": "Support", "file": "Support.cs", "line": 10, "methods": [{ "purr": "Support_Setup", "method": "Setup", "kind": "on", "line": 13 }], "commands": [] }
+  ] }

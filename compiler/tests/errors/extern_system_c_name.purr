@@ -1,0 +1,4 @@
+// expect: the C function Body and 'Body' would have the same name in generated C
+scene Main { }
+component Body { float x; }
+extern system Body(mut Body body);

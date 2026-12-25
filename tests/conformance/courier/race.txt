@@ -1,0 +1,7 @@
+60 player 2 key d down
+180 player 2 key d up
+350 player 2 drop
+390 player 2 rejoin
+700 player 2 leave
+760 player 2 rejoin
+1350 quit

@@ -1,0 +1,65 @@
+// Reads through an Entity<T> that decide a put-off write. Whether the entity has its T now is a test of what it
+// has, which nothing changes while systems run, so a Get or a Has through the reference is a plain value of the row
+// where nothing the system reaches writes the component read, and is made from the log's run where it does. The
+// write through the reference is put off as one through a plain Entity is, and asks when the log runs.
+
+component Marked { }
+component Health { int value = 100; int hits; }
+component Armor { int value; }
+component Gun
+{
+    Entity<Marked> target;
+    Entity<Armor> spare;
+    int power;
+    float weight;
+}
+
+scene Main { }
+
+event(EarlySpawned) Setup(with Main)
+{
+    var marked = Spawn(Marked, Health, Armor { value = 2 });
+    var armored = Spawn(Health, Armor { value = 5 });
+    Spawn(Gun { target = marked, spare = armored, power = 7 });
+    Spawn(Health); // Neither reference's: nothing through one reaches it
+}
+
+// A Get of what nothing here writes, and a Has: plain values of the row
+system Shoot(Gun gun, mut World world)
+{
+    mut var y = gun.weight;
+    for (var i = 0; i < 8; i++) y = Math.Sin(y) + Math.Cos(y);
+    if (world.Has<Health>(gun.target) && world.Get<Armor>(gun.spare).value < gun.power)
+    {
+        world.Edit<Health>(gun.target, health) { health.value -= gun.power - world.Get<Armor>(gun.spare).value + int(y); }
+    }
+}
+
+// A Get of the component the system writes: the `if` is put off whole and the read is made from the log's run
+[After(Shoot)]
+system Finish(Gun gun, mut World world)
+{
+    mut var y = gun.weight;
+    for (var i = 0; i < 8; i++) y = Math.Sin(y) + Math.Cos(y);
+    if (world.Get<Health>(gun.target).value < 10 + int(y)) world.Set<Health>(gun.target, Health { value = 0, hits = gun.power });
+}
+
+// A value read through one reference and written through the other
+[After(Finish)]
+system Leech(Gun gun, mut World world)
+{
+    mut var y = gun.weight;
+    for (var i = 0; i < 8; i++) y = Math.Sin(y) + Math.Cos(y);
+    var taken = world.Get<Health>(gun.target).hits + int(y);
+    world.Edit<Health>(gun.spare, health) { health.hits += taken; }
+}
+
+// A reference said in the row, `Entity<Marked>(...)`, is a plain value too
+[After(Leech)]
+system Said(Gun gun, mut World world)
+{
+    mut var y = gun.weight;
+    for (var i = 0; i < 8; i++) y = Math.Sin(y) + Math.Cos(y);
+    var said = Entity<Marked>(gun.spare);
+    if (world.Get<Armor>(said).value > int(y)) world.Edit<Health>(said, health) { health.hits++; }
+}

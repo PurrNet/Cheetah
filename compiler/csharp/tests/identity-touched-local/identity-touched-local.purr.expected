@@ -1,0 +1,30 @@
+settings
+{
+    title = "Touches heard on this machine";
+    tickRate = 50;
+    maxPlayers = 1;
+}
+
+component Crate
+{
+    int landings;
+    local int thuds;
+    local int partings;
+    local float hardest;
+    local bool onGround;
+}
+
+event(Box3D.Touched t) Crate_OnTouched(mut Crate crate)
+{
+    if (!t.sensor) crate.landings += 1;
+}
+
+component Floor { }
+
+scene Main { }
+
+event(EarlySpawned) Rules_Setup(with Main)
+{
+    Spawn(Floor, Box3D.Body { type = Box3D.BodyType.Static, position = float3(0, -0.5, 0) }, Box3D.Box { size = float3(40, 1, 40) });
+    Spawn(Crate, Box3D.Body { position = float3(0, 3, 0) }, Box3D.Box);
+}

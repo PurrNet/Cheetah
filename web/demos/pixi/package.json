@@ -1,0 +1,22 @@
+{
+  "name": "purr-pixi-demo",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "description": "A small 2D multiplayer game on PurrNet Cheetah, drawn with PixiJS instead of Three.js.",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build && tsc",
+    "preview": "vite preview"
+  },
+  "dependencies": {
+    "@purrnet/cheetah": "file:../../packages/cheetah",
+    "@purrnet/pixi": "file:../../packages/pixi",
+    "pixi.js": "^8.24.0"
+  },
+  "devDependencies": {
+    "@purrnet/vite": "file:../../packages/vite",
+    "typescript": "^7.0.2",
+    "vite": "^8.4.0"
+  }
+}

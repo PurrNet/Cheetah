@@ -1,0 +1,6 @@
+19:22 is in pixels of this player's screen, so `at` would mean nothing on other machines
+21:13 `cam.unproject_position(position)` asks the camera of something the match holds
+22:19 `cam.global_position` is of Godot's own camera
+27:45 runs for every node at once, not for a player's node, so it can't ask the camera
+32:42 and `_later` waits (`await`)
+36:50 a command runs for what a player sent. Ask it where you send the command

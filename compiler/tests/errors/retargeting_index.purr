@@ -1,0 +1,3 @@
+// expect: a HumanoidRig's index must be a HumanoidBone, not int
+scene Main { }
+Bone Read(HumanoidRig rig) { return rig[0]; }

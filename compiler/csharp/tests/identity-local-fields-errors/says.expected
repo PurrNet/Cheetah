@@ -1,0 +1,5 @@
+# A [Local] field read in an [On<T>] handler, read where the line sets the match's field, set in a [Simulate] method, named through `this` in a [Command]
+PCS0585 `highScore` is a [Local] field, which is different on each machine, so `Over` can't read it. Wrap the line: `View(() => { if (Score > highScore) ... });`, or move it to `[On<GameOver>, Local] void OnGameOver(GameOver e) { ... }`.
+PCS0585 `highScore` is a [Local] field, which is different on each machine, so `Over` can't read it to set `beat`. Use a field that isn't [Local], or send the value in a [Command].
+PCS0585 `highScore` is a [Local] field, which is different on each machine, so `Tick` can't set it. Wrap the line: `View(() => highScore = 0);`, or move it to a [View] method.
+PCS0585 `highScore` is a [Local] field, which is different on each machine, so `Restart` can't read it to set `Score`. Use a field that isn't [Local], or send the value in a [Command].

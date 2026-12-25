@@ -1,0 +1,151 @@
+settings
+{
+    title = "CodeLists";
+    tickRate = 10;
+    maxPlayers = 1;
+}
+
+component Board
+{
+    List<Line> lines = [];
+    Upgrade upgrade = Upgrade { };
+    int sum;
+    int taken;
+    int after;
+    int forwarded;
+    // The method or the lambda the simulation's code keeps in `total` (`which` 0 where it is null)
+    PurrHeard total;
+    // The method or the lambda the simulation's code keeps in `take` (`which` 0 where it is null)
+    PurrHeard take;
+    // The method or the lambda the simulation's code keeps in `fill` (`which` 0 where it is null)
+    PurrHeard fill;
+    // The method or the lambda the simulation's code keeps in `raise` (`which` 0 where it is null)
+    PurrHeard raise;
+}
+
+event(EarlySpawned) Board_OnEarlySpawned(mut Board board)
+{
+    board.total = PurrHeard { who = this, which = 1 };
+    board.take = PurrHeard { who = this, which = 1 };
+    board.fill = PurrHeard { who = this, which = 1 };
+    board.raise = PurrHeard { who = this, which = 1 };
+}
+
+[Tick]
+system Board_Tick(mut Board board, World world)
+{
+    Board_fill_call(board.fill, world, board.lines);
+    Board_Use(board, world, board.fill, board.lines);
+    board.sum = Board_total_call(board.total, world, board.lines);
+    board.taken += Board_take_call(board.take, world, board.lines);
+    board.after = Board_total_call(board.total, world, board.lines);
+    Board_raise_call(board.raise, world, board.upgrade);
+}
+
+scene Main { }
+
+event(EarlySpawned) Support_Setup(with Main)
+{
+    Spawn(Board);
+}
+
+struct Line
+{
+    int count;
+}
+
+struct Upgrade
+{
+    int level;
+}
+
+void Board_Use(mut Board board, World world, PurrHeard with_, mut List<Line> of)
+{
+    Board_fill_call(with_, world, of);
+    board.forwarded = of.count;
+}
+
+// `Board.fill` called: the method or the lambda it holds, for the object it was set for (nothing where it is null)
+void Board_fill_call(PurrHeard heard, World world, mut List<Line> obj)
+{
+    switch (heard.which)
+    {
+        case 1:
+            if (world.Has<Board>(heard.who)) Board_OnEarlySpawned_heard2(obj);
+            break;
+    }
+}
+
+// The lambda `of => of.Add(new Line { count = 3 })` in `Board.OnEarlySpawned`, kept in `Board.fill`: a method of its class's, which a call of it runs
+void Board_OnEarlySpawned_heard2(mut List<Line> of)
+{
+    of.Add(Line { count = 3 });
+}
+
+// `Board.total` called: the method or the lambda it holds, for the object it was set for (nothing where it is null, which gives the result's default)
+int Board_total_call(PurrHeard heard, World world, List<Line> value0)
+{
+    mut int result = default;
+    switch (heard.which)
+    {
+        case 1:
+            if (world.Has<Board>(heard.who)) result = Board_OnEarlySpawned_heard1(value0);
+            break;
+    }
+    return result;
+}
+
+// The lambda `of => of.Sum(line => line.count)` in `Board.OnEarlySpawned`, kept in `Board.total`: a method of its class's, which a call of it runs
+int Board_OnEarlySpawned_heard1(List<Line> of)
+{
+    mut int sum = 0;
+    foreach (var line in of)
+    {
+        sum += line.count;
+    }
+    return sum;
+}
+
+// `Board.take` called: the method or the lambda it holds, for the object it was set for (nothing where it is null, which gives the result's default)
+int Board_take_call(PurrHeard heard, World world, mut List<Line> value0)
+{
+    mut int result = default;
+    switch (heard.which)
+    {
+        case 1:
+            if (world.Has<Board>(heard.who)) result = Board_Take(value0);
+            break;
+    }
+    return result;
+}
+
+int Board_Take(mut List<Line> of)
+{
+    int last = of[of.count - 1].count;
+    of.RemoveAt(of.count - 1);
+    return last;
+}
+
+// `Board.raise` called: the method or the lambda it holds, for the object it was set for (nothing where it is null)
+void Board_raise_call(PurrHeard heard, World world, mut Upgrade obj)
+{
+    switch (heard.which)
+    {
+        case 1:
+            if (world.Has<Board>(heard.who)) Board_OnEarlySpawned_heard3(obj);
+            break;
+    }
+}
+
+// The lambda `given => given.level += 2` in `Board.OnEarlySpawned`, kept in `Board.raise`: a method of its class's, which a call of it runs
+void Board_OnEarlySpawned_heard3(mut Upgrade given)
+{
+    given.level += 2;
+}
+
+// A method subscribed to a C# event by the simulation's code: the entity it runs for, and which method it is
+struct PurrHeard
+{
+    Entity who;
+    int which;
+}

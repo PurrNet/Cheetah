@@ -1,0 +1,96 @@
+Shows.cpp:16:2: error: PUE0006: Tick is this machine's, and Hp is the match's, which writes over this
+   16 | 	Hp -= 1;
+      | 	^
+      = note: write it in a SIMULATE or ON method, or in a COMMAND method this sends with SendCommand
+Shows.cpp:17:8: error: PUE0006: Tick is this machine's, and Hp is the match's, which writes over this
+   17 | 	this->Hp++;
+      | 	      ^
+      = note: write it in a SIMULATE or ON method, or in a COMMAND method this sends with SendCommand
+Shows.cpp:18:4: error: PUE0006: Tick is this machine's, and Hp is the match's, which writes over this
+   18 | 	--Hp;
+      | 	  ^
+      = note: write it in a SIMULATE or ON method, or in a COMMAND method this sends with SendCommand
+Shows.cpp:19:2: error: PUE0006: Tick is this machine's, and Bag is the match's, which writes over this
+   19 | 	Bag.Gold = 3;
+      | 	^
+      = note: write it in a SIMULATE or ON method, or in a COMMAND method this sends with SendCommand
+Shows.cpp:20:2: error: PUE0006: Tick is this machine's, and Bag is the match's, which writes over this
+   20 | 	Bag.Items[0] = 2;
+      | 	^
+      = note: write it in a SIMULATE or ON method, or in a COMMAND method this sends with SendCommand
+Shows.cpp:21:2: error: PUE0006: Tick is this machine's, and Bag is the match's, which writes over this
+   21 | 	Bag.Items.Add(1);
+      | 	^
+      = note: write it in a SIMULATE or ON method, or in a COMMAND method this sends with SendCommand
+Shows.cpp:22:2: error: PUE0006: Tick is this machine's, and List is the match's, which writes over this
+   22 | 	List.Empty();
+      | 	^
+      = note: write it in a SIMULATE or ON method, or in a COMMAND method this sends with SendCommand
+Shows.cpp:23:12: error: PUE0006: Tick is this machine's, and Hp is the match's, which writes over this
+   23 | 	Foe->Foe->Hp = 1;
+      | 	          ^
+      = note: write it in a SIMULATE or ON method, or in a COMMAND method this sends with SendCommand
+Shows.cpp:24:2: error: PUE0006: Tick is this machine's, and Foe is the match's, which writes over this
+   24 | 	Foe = nullptr;
+      | 	^
+      = note: write it in a SIMULATE or ON method, or in a COMMAND method this sends with SendCommand
+Shows.cpp:26:8: error: PUE0006: Tick is this machine's, and Hp is the match's, which writes over this
+   26 | 	Near->Hp = 2;
+      | 	      ^
+      = note: write it in a SIMULATE or ON method, or in a COMMAND method this sends with SendCommand
+Shows.cpp:27:8: error: PUE0006: Tick is this machine's, and what Lose changes is the match's, which writes over this
+   27 | 	Near->Lose(1);
+      | 	      ^
+      = note: write it in a SIMULATE or ON method, or in a COMMAND method this sends with SendCommand
+Shows.cpp:28:2: error: PUE0006: Tick is this machine's, and what Lose changes is the match's, which writes over this
+   28 | 	Lose(1);
+      | 	^
+      = note: write it in a SIMULATE or ON method, or in a COMMAND method this sends with SendCommand
+Shows.cpp:29:2: error: PUE0006: Heal is a COMMAND, which the match runs: called from Tick it does nothing that lasts
+   29 | 	Heal(1);
+      | 	^
+      = note: send it: SendCommand<&AShows::Heal>(...)
+Shows.cpp:30:2: error: PUE0006: Tick is this machine's, and Work is the match's, which writes over this
+   30 | 	Work();
+      | 	^
+      = note: write it in a SIMULATE or ON method, or in a COMMAND method this sends with SendCommand
+Shows.cpp:42:2: error: PUE0006: Blink is this machine's, and Hp is the match's, which writes over this
+   42 | 	Hp = Times;
+      | 	^
+      = note: nothing the match runs calls Blink. Call it from a SIMULATE, ON or COMMAND method, or mark it: SIMULATE() runs it every tick, and COMMAND() when a player sends it
+Shows.cpp:32:2: error: PUE0006: Tick is this machine's, and the Actor's place (SetActorLocation) is the match's, which writes over this
+   32 | 	SetActorLocation(FVector(1, 2, 3));
+      | 	^
+      = note: write it in a SIMULATE or ON method, or in a COMMAND method this sends with SendCommand
+Shows.cpp:33:8: error: PUE0006: Tick is this machine's, and the Actor's place (AddActorWorldOffset) is the match's, which writes over this
+   33 | 	Near->AddActorWorldOffset(FVector(1, 2, 3));
+      | 	      ^
+      = note: write it in a SIMULATE or ON method, or in a COMMAND method this sends with SendCommand
+Shows.cpp:34:2: error: PUE0006: Tick is this machine's, and Bags is the match's, which writes over this
+   34 | 	Bags.FindOrAdd(TEXT("a"));
+      | 	^
+      = note: write it in a SIMULATE or ON method, or in a COMMAND method this sends with SendCommand
+Shows.cpp:35:2: error: PUE0006: Tick is this machine's, and Bags is the match's, which writes over this
+   35 | 	Bags[TEXT("a")].Gold = 1;
+      | 	^
+      = note: write it in a SIMULATE or ON method, or in a COMMAND method this sends with SendCommand
+Shows.cpp:36:2: error: PUE0006: Tick is this machine's, and Bags is the match's, which writes over this
+   36 | 	Bags[TEXT("a")].Items.Add(1);
+      | 	^
+      = note: write it in a SIMULATE or ON method, or in a COMMAND method this sends with SendCommand
+Shows.cpp:37:2: error: PUE0006: Tick is this machine's, and Seen is the match's, which writes over this
+   37 | 	Seen.Remove(3);
+      | 	^
+      = note: write it in a SIMULATE or ON method, or in a COMMAND method this sends with SendCommand
+Shows.cpp:48:2: error: PUE0006: BeginPlay is this machine's, and Hp is the match's, which writes over this
+   48 | 	Hp = 5;
+      | 	^
+      = note: write it in an ON(Spawned) method
+Shows.cpp:49:20: error: PUE0006: BeginPlay is this machine's, and which levels the match is in is the match's: this would take this machine alone out of it
+   49 | 	UGameplayStatics::OpenLevel(this, TEXT("Level2"));
+      | 	                  ^
+      = note: write it in an ON(Spawned) method. To leave the match, as for a menu, call it from what isn't simulated: a widget, the Player Controller or the Game Mode
+Shows.cpp:50:20: error: PUE0006: BeginPlay is this machine's, and which levels the match is in is the match's: this would do it on this machine alone
+   50 | 	UGameplayStatics::LoadStreamLevel(this, TEXT("Rooms"), true, false, FLatentActionInfo());
+      | 	                  ^
+      = note: write it in an ON(Spawned) method. For a level with nothing of the match's in it, call it from an Actor that isn't simulated

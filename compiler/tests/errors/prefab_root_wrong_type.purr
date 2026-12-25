@@ -1,0 +1,7 @@
+// expect: field 'count' is int, not Entity
+scene Main { }
+component Home { int count; }
+prefab Turret
+{
+    entity Gun { Home { count = this.root }; }
+}

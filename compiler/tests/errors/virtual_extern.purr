@@ -1,0 +1,5 @@
+// expect: 'virtual' only works on a system, a view, a handler, a function or a method
+// expect: an extern function can't be replaced: call it from a virtual function instead
+virtual extern float Noise(float x);
+
+scene Main { }

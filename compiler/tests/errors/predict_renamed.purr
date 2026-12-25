@@ -1,0 +1,2 @@
+// expect: an input's 'Predict()' is now 'Extrapolate()'
+input I { bool jump; Predict() { jump = false; } }

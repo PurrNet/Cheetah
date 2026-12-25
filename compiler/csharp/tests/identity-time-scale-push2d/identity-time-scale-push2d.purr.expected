@@ -1,0 +1,47 @@
+settings
+{
+    title = "A push over the step under the match's time scale, 2D";
+    tickRate = 50;
+    maxPlayers = 1;
+}
+
+component Pusher
+{
+    float2 wind;
+    float scale;
+}
+
+command() Pusher_Pause(PlayerID sender, mut Time.Scale timeScale, with Pusher)
+{
+    Time.SetScale(timeScale, 0, "Match.timeScale");
+}
+
+command() Pusher_Resume(PlayerID sender, mut Time.Scale timeScale, with Pusher)
+{
+    Time.SetScale(timeScale, 1, "Match.timeScale");
+}
+
+[Tick]
+system Pusher_OnTick(Transform transform, mut Pusher pusher, mut Box2D.Body body, Time time, Box2D.Physics physics2D, Time.Scale timeScale)
+{
+    pusher.scale = timeScale.value;
+    body.impulse += (pusher.wind) * time.dt;
+    UnityPushAt2D(body, physics2D, (pusher.wind) * time.dt, transform.position.xy + float2(0, 1));
+}
+
+scene Main { }
+
+event(EarlySpawned) Rules_Setup(with Main)
+{
+    Spawn(Pusher, Box2D.Body { gravityScale = 0 }, Box2D.Box, Transform);
+}
+
+// Unity's Rigidbody2D.AddForceAtPosition with ForceMode2D.Impulse (Force: a tick's worth): the push at the body's
+// center of mass, and the turn it makes about it, which the package gives the body at the next step, divided by
+// its mass and its inertia, and wakes it; a kinematic or a static body takes none, as Unity's.
+void UnityPushAt2D(mut Box2D.Body body, Box2D.Physics physics, float2 push, float2 point)
+{
+    float2 arm = point - physics.CenterOf(body);
+    body.impulse += push;
+    body.turn += arm.x * push.y - arm.y * push.x;
+}

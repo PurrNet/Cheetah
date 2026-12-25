@@ -1,0 +1,31 @@
+Places_Mark_Watch (per entity): across threads
+Places_Mover_Advance (per entity): across threads
+Places_Mover_AdvanceAlone (per entity): across threads
+Places_Mover_Looks (per entity): on one thread: it changes Transform and reads other entities' through its World or a query
+Places_Mover_Moves (per entity): on one thread: it changes Transform and reads other entities' through its World or a query
+Places_Mover_Orbits (per entity): on one thread: it changes Transform and reads other entities' through its World or a query
+Places_Mover_Places (per entity): across threads
+Places_Mover_Sets (per entity): across threads
+Places_Mover_Turns (per entity): across threads
+Places_Pusher_Moves (per entity): on one thread: it edits Transform through its World, on any entity, and Transform is one of the engine's
+Places_Pusher_Orbits (per entity): on one thread: it edits Transform through its World, on any entity, and Transform is one of the engine's
+Places_Pusher_Places (per entity): on one thread: it edits Transform through its World, on any entity, and Transform is one of the engine's
+Places_Pusher_Sets (per entity): on one thread: it edits Transform through its World, on any entity, and Transform is one of the engine's
+Places_Pusher_Turns (per entity): on one thread: it edits Transform through its World, on any entity, and Transform is one of the engine's
+Places_Reader_Among (per entity): across threads
+Places_Reader_Between (per entity): across threads
+Places_Reader_Carried (per entity): on one thread: it changes Transform and reads other entities' through its World or a query
+Places_Reader_Maybe (per entity): across threads
+Places_Reader_Returned (per entity): across threads
+Places_Reader_Twice (per entity): across threads
+Places_Seeker_Before (per entity): across threads
+Places_Seeker_Near (per entity): across threads
+Places_Seeker_Other (per entity): across threads
+Places_Seeker_OtherBoth (per entity): across threads
+Places_Seeker_OtherChain (per entity): across threads
+Places_Seeker_OtherSpaces (per entity): across threads
+Places_Seeker_Own (per entity): across threads
+Places_Seeker_OwnBoth (per entity): across threads
+Places_Seeker_OwnNamed (per entity): across threads
+Places_Seeker_OwnSpaces (per entity): across threads
+Places_Seeker_OwnThrough (per entity): across threads

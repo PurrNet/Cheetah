@@ -1,0 +1,93 @@
+#pragma once
+
+// An animator's controller and clips, as an engine's editor hands them over (bake.h, "animators"), as the rows of
+// packages/animator (Animator.Controller, Animator.Clip). purr unity reads its exports with this too: it bakes the
+// prefabs and scenes itself, so it knows which object plays which controller and says so in its own messages.
+//
+//   "animators": {
+//     "controllers": [{ "name": "K_guard", "called": "guard.tres", "at": 1,
+//       "parameters": [{ "name": "Speed", "kind": "Float", "value": 0 }],
+//       "machines": [{ "defaultState": 0, "entries": [<transition>...], "outs": [...] }],
+//       "layers": [{ "name": "Base", "machine": 0, "anys": [<transition>...], "mask": [true, ...] }],
+//       "states": [{ "name": "Walk", "motion": 0, "transitions": [{ "destination": 1, "duration": 0.2,
+//                    "conditions": [{ "mode": "Greater", "parameter": "Speed", "threshold": 1 }] }] }],
+//       "motions": [{ "clip": "C_walk" }, { "kind": "Blend1D", "parameterX": "Speed",
+//                    "children": [{ "motion": 0, "position": [0, 0] }] }],
+//       "bones": [{ "name": "Hips", "parent": -1, "position": [0, 1, 0] }] }],
+//     "clips": [{ "name": "C_walk", "called": "Walk", "file": "clips/C_walk.clip", "length": 1.2, "loop": true,
+//       "frames": 73, "tracks": 1, "trackOf": [0], "events": [{ "time": 0.5, "function": "Footstep", "float": 1 }] }],
+//     "clipEvents": [{ "function": "Footstep", "type": "Footstep", "fields": [{ "name": "volume", "type": "float" }] }],
+//     "players": [{ "controller": "K_guard", "classes": ["Guard"] }],
+//     "uses": [{ "class": "Guard", "kind": "parameter", "name": "Speed", "type": "Float", "at": 2 }]
+//   }
+//
+// `uses` and `clipEvents` are also as purr-cs writes them beside a game's C# ("animator" and "clipEvents" of its
+// identities: Lowerer.Unity.Animator), so a host of C# hands those on.
+//
+// A row's fields are named as the package's, and one that's left out is the package's default. A part names a machine,
+// a state, a motion, a layer, a bone or an ease by its place in its list, a parameter by its name (or its place, for one
+// that has none) and a clip by its name; what a part has more of (a state's transitions, a transition's conditions, a
+// tree's children) is in it. A state's `entered` and `left` list the `clipEvents` it sends as it is, by their functions.
+
+#include "bake.h"
+
+enum { BAKE_FLAG = 4 };
+enum { BAKE_MACHINES, BAKE_STATES, BAKE_MOTIONS, BAKE_LAYERS, BAKE_BONES, BAKE_EASES, BAKE_TABLES };
+
+typedef struct bake_controller {
+    const graph_json *is;
+    str name;   // Its row's: Animator.Controller.<name>
+    str called; // ...and a message's
+    bool folds; // A name is the same in any case
+    int counts[BAKE_TABLES];
+    VEC(str) parameters;
+    VEC(int) kinds; // Each parameter's ParameterKind: 0 Float, 1 Int, 2 Bool, 3 Trigger. A "Flag" (BAKE_FLAG) is a Bool,
+                    // or a Trigger where the code sets it as one: Godot's conditions, which don't say which they are
+    VEC(str) states;
+    VEC(str) paths;
+    VEC(int) roots; // Each state's layer's root machine
+    VEC(str) layers;
+    VEC(int) layer_machines;
+    VEC(str) bones;
+    VEC(str) clips; // The rows of the clips it plays
+} bake_controller;
+typedef VEC(bake_controller *) bake_controllers;
+
+typedef struct bake_clip {
+    const graph_json *is;
+    str name;
+    VEC(str) functions; // Each event's, in their order
+} bake_clip;
+typedef VEC(bake_clip *) bake_clips;
+
+// A name the game's code uses of an animator
+typedef struct bake_use {
+    str kind; // "parameter", "state", "layer" or "bone"
+    str name;
+    str type;  // A parameter's kind as the code has it, "" for any
+    int layer; // The layer a state is asked of, -1 for any
+} bake_use;
+
+// One of the game's events a clip's can be, and its fields that take what the clip's says
+typedef struct bake_event {
+    str function; // The clip event's
+    str type;     // The game's, as Purr names it
+    str number, whole, text; // Its float, int and string fields; "" for none
+    str refused;  // Why it can't be a clip's, "" for one that can
+} bake_event;
+typedef VEC(bake_event) bake_events;
+
+// NULL after saying what's wrong with what's written
+bake_controller *bake_controller_read(baker *b, const graph_json *is, bool folds);
+bake_clip *bake_clip_read(baker *b, const graph_json *is);
+// Their rows, added to b->out
+void bake_controller_write(baker *b, const bake_controller *c);
+void bake_clip_write(baker *b, const bake_clip *clip, bool folds);
+// The system that sends the game each event a clip passed in this tick's step, and those of the states that were entered
+// and left, called `system`: nothing where none of `clips` and `controllers` has one of `events`. `say` is told what's
+// wrong: two functions with one hash, an event that can't be a clip's
+void bake_events_write(baker *b, const bake_clips *clips, const bake_controllers *controllers, const bake_events *events, bool folds,
+                       const char *system, void (*say)(void *user, const bake_clip *clip, const char *problem), void *user);
+// Whether the controller hasn't what the code uses: what's wrong ("uses the parameter "Sped", which isn't in the
+// controller. It has "Speed"") and what to do about it, in the words of `host`, each with no full stop
+bool bake_controller_lacks(diag_host host, const bake_controller *c, const bake_use *use, sb *problem, sb *fix);

@@ -1,0 +1,5 @@
+// expect: a field's JSON key can have 120 bytes at most, and this one has 130
+scene Main { }
+struct Info { string id; int players; }
+singleton Seen { string text; int count; }
+struct Lobby { [Json("kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk")] int maxPlayers; }

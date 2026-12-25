@@ -1,0 +1,6 @@
+// The streamer, and the 1st player's ship at the middle of the first chunk
+event(EarlySpawned) Rig(with Main)
+{
+    Spawn(ASimulatedActor, AWorldStreamer, Transform { });
+    Spawn(ASimulatedActor, AShip, UPurrChunkViewerComponent { Radius = int3(1, 1, 0) }, Transform { localPosition = float3(500, 500, 0) });
+}

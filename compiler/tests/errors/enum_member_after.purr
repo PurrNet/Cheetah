@@ -1,0 +1,4 @@
+// expect: 'Step.Third' depends on its own value
+// expect: use members declared before it, or members of another enum
+enum Step { First, Second, Third = int(Step.Values()[2]) + 7 }
+scene Main { }

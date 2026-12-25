@@ -1,0 +1,6 @@
+// expect: 'lookup' parameters no longer exist: use the World
+component Health { int value; }
+scene Main { }
+view Show(lookup Health health)
+{
+}

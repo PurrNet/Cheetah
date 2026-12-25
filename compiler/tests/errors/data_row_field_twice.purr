@@ -1,0 +1,4 @@
+// expect: 'maxStack' is given twice in row 'Sword'
+data Item { int maxStack = 99; }
+data Item Sword { maxStack = 1, maxStack = 2 }
+scene Main { }

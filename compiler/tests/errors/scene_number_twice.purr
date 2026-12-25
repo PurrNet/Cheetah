@@ -1,0 +1,4 @@
+// expect: 'Two' has the number 3 too
+scene Main { }
+[SceneNumber(3)] scene Two { }
+[SceneNumber(3)] scene Three { }

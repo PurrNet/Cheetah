@@ -1,0 +1,68 @@
+{ "version": 1, "assembly": "Game",
+  "identities": [
+    { "name": "Health", "class": "Health", "file": "Forms.cs", "line": 12, "transform": false,
+      "fields": [
+        { "name": "hp", "key": "hp", "kind": "state", "serialized": true, "shape": 0, "default": "100" },
+        { "name": "armor", "key": "armor", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "regen", "key": "regen", "formerly": ["heal"], "kind": "state", "serialized": true, "shape": 0, "default": "1" },
+        { "name": "Cap", "key": "<Cap>k__BackingField", "kind": "state", "serialized": true, "shape": 0, "default": "100" },
+        { "name": "shown", "key": "shown", "kind": "local", "serialized": true, "lowered": "none", "shape": 1 },
+        { "name": "Glow", "key": "<Glow>k__BackingField", "kind": "local", "serialized": false, "lowered": "none", "shape": 1 },
+        { "name": "sparks", "key": "sparks", "kind": "unity", "serialized": true }
+      ],
+      "requires": [],
+      "methods": [{ "purr": "Health_Bleed", "method": "Bleed", "kind": "simulate", "line": 26 }, { "purr": "Health_Burn", "method": "Burn", "kind": "simulate", "line": 35 }, { "purr": "Health_Soak", "method": "Soak", "kind": "simulate", "line": 43 }, { "purr": "Health_Mend", "method": "Mend", "kind": "simulate", "line": 52 }, { "purr": "Health_Rest", "method": "Rest", "kind": "simulate", "line": 62 }, { "purr": "Health_Check", "method": "Check", "kind": "simulate", "line": 73 }, { "purr": "Health_Chill", "method": "Chill", "kind": "simulate", "line": 85 }, { "purr": "Health_Quench", "method": "Quench", "kind": "simulate", "line": 96 }, { "purr": "Health_Expire", "method": "Expire", "kind": "simulate", "line": 127 }, { "purr": "Health_Warn", "method": "Warn", "kind": "simulate", "line": 136 }],
+      "commands": [{ "purr": "Health_Heal", "method": "Heal", "payload": [0], "line": 143 }, { "purr": "Health_Ignite", "method": "Ignite", "payload": [], "line": 147 }],
+      "views": [{ "method": "Show", "kind": "view", "takes": [], "line": 151 }] },
+    { "name": "Shielded", "class": "Shielded", "file": "Kinds/A/Shielded.cs", "line": 5, "transform": false,
+      "fields": [
+        { "name": "left", "key": "left", "kind": "state", "serialized": true, "shape": 0, "default": "5" }
+      ],
+      "requires": [],
+      "methods": [],
+      "commands": [] },
+    { "name": "Medic", "class": "Medic", "file": "Kinds/B/Medic.cs", "line": 5, "transform": false,
+      "fields": [
+        { "name": "rate", "key": "rate", "kind": "state", "serialized": true, "shape": 0, "default": "1" }
+      ],
+      "requires": [],
+      "methods": [],
+      "commands": [] },
+    { "name": "Burning", "class": "Burning", "file": "Kinds/C/Burning.cs", "line": 5, "transform": false,
+      "fields": [
+        { "name": "heat", "key": "heat", "kind": "state", "serialized": true, "shape": 0, "default": "3" }
+      ],
+      "requires": ["Health"],
+      "methods": [{ "purr": "Burning_Scorch", "method": "Scorch", "kind": "simulate", "line": 11 }, { "purr": "Burning_Flare", "method": "Flare", "kind": "simulate", "line": 16 }, { "purr": "Burning_Spread", "method": "Spread", "kind": "simulate", "line": 25 }],
+      "commands": [] },
+    { "name": "Mover", "class": "Mover", "file": "Mover.cs", "line": 5, "transform": true,
+      "fields": [
+        { "name": "velocity", "key": "velocity", "kind": "state", "serialized": true, "shape": 2 },
+        { "name": "turn", "key": "turn", "kind": "state", "serialized": true, "shape": 1, "default": "90" },
+        { "name": "age", "key": "age", "kind": "state", "serialized": false, "shape": 1 },
+        { "name": "born", "key": "born", "kind": "state", "serialized": false, "shape": 0 }
+      ],
+      "requires": [],
+      "methods": [{ "purr": "Mover_Move", "method": "Move", "kind": "simulate", "line": 14 }, { "purr": "Mover_Turn", "method": "Turn", "kind": "simulate", "line": 18 }, { "purr": "Mover_Settle", "method": "Settle", "kind": "simulate", "line": 28 }, { "purr": "Mover_Wrap", "method": "Wrap", "kind": "simulate", "line": 47 }, { "purr": "Mover_Grow", "method": "Grow", "kind": "simulate", "line": 56 }, { "purr": "Mover_Old", "method": "Old", "kind": "simulate", "line": 68 }],
+      "commands": [] },
+    { "name": "Spawner", "class": "Spawner", "file": "Spawner.cs", "line": 5, "transform": false,
+      "fields": [
+        { "name": "left", "key": "left", "kind": "state", "serialized": true, "shape": 0, "default": "3" }
+      ],
+      "requires": [],
+      "methods": [{ "purr": "Spawner_Make", "method": "Make", "kind": "simulate", "line": 11 }, { "purr": "Spawner_Setup", "method": "Setup", "kind": "on", "line": 21 }, { "purr": "Spawner_Mark", "method": "Mark", "kind": "view", "line": 30 }, { "purr": "Spawner_Done", "method": "Done", "kind": "simulate", "line": 36 }],
+      "commands": [] }
+  ],
+  "shapes": [
+    { "form": "number", "type": "int" },
+    { "form": "number", "type": "float" },
+    { "form": "float3", "type": "float3", "cs": "UnityEngine.Vector3" }
+  ],
+  "enums": [],
+  "scalesSet": true,
+  "clipEvents": [
+    { "function": "Emptied", "type": "Emptied", "float": null, "int": null, "string": null }
+  ],
+  "classes": [
+    { "name": "Rules", "class": "Rules", "file": "Spawner.cs", "line": 58, "methods": [{ "purr": "Rules_Start", "method": "Start", "kind": "on", "line": 61 }, { "purr": "Rules_Wait", "method": "Wait", "kind": "simulate", "line": 69 }, { "purr": "Rules_Smolder", "method": "Smolder", "kind": "simulate", "line": 76 }], "commands": [] }
+  ] }

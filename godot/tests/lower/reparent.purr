@@ -1,0 +1,102 @@
+// Generated from the project's simulated GDScript by Purr's Godot addon. Do not edit: edit the scripts.
+settings { title = "Test"; tickRate = 60; maxPlayers = 16; }
+scene Main { }
+component GodotSource { int node; } // Which node of the main scene an entity stands for
+component GodotScene { int scene; } // Which scene an entity code instantiated stands for
+
+component Pod
+{
+    Entity rig;
+    Entity payload;
+    int mode = 0;
+    bool docked = false;
+    int child_count = 0;
+    float seen_x = 0.0;
+}
+
+[Tick]
+system Pod__step(mut Pod pod, mut Transform transform, mut World world)
+{
+    if (pod.mode == 1 && world.Exists(pod.rig) && !world.Exists(world.Parent(this)))
+    {
+        this.SetParent(pod.rig);
+    }
+    else if (pod.mode == 2 && world.Exists(pod.rig) && world.Parent(this) == pod.rig)
+    {
+        this.SetParent(default);
+    }
+    else if (pod.mode == 3 && world.Exists(pod.rig))
+    {
+        Pod_snap_under(pod.rig, transform, this);
+    }
+    else if (pod.mode == 4 && world.Exists(pod.rig))
+    {
+        Pod_keep_under(pod.rig, this);
+    }
+    else if (pod.mode == 5)
+    {
+        Pod_detach_local(this);
+    }
+    if (world.Exists(pod.payload))
+    {
+        pod.payload.SetParent(this, false);
+        Godot.SetLocalPositionOf(world, pod.payload, float3(1.0, 0.0, 0.0));
+    }
+    pod.child_count = world.ChildCount(this);
+    if (pod.child_count > 0)
+    {
+        Entity first = world.Child(this, 0);
+        if (world.Exists(first))
+        {
+            pod.seen_x = Godot.PositionOf(world, first).x;
+        }
+    }
+    Entity parent = world.Parent(this);
+    pod.docked = world.Exists(parent);
+}
+
+void Pod_snap_under(Entity target, mut Transform transform, Entity me)
+{
+    me.SetParent(target, false);
+    transform.localPosition = float3(2.0, 0.0, 0.0);
+    transform.localRotation = quaternion.identity;
+}
+
+void Pod_keep_under(Entity target, Entity me)
+{
+    me.SetParent(target);
+}
+
+void Pod_detach_local(Entity me)
+{
+    me.SetParent(default, false);
+}
+
+event(EarlySpawned) FillMain(with Main)
+{
+}
+
+// What this machine's code hears of Purr's own events (the runner's signals)
+[Embed] local event(PlayerJoined heard) PurrEmbed_PlayerJoined() { }
+[Embed] local event(verified PlayerJoined heard) PurrEmbed_PlayerJoined_Verified() { }
+[Embed] local event(PlayerLeft heard) PurrEmbed_PlayerLeft() { }
+[Embed] local event(verified PlayerLeft heard) PurrEmbed_PlayerLeft_Verified() { }
+[Embed] local event(verified Spawned heard) PurrEmbed_Spawned_Verified() { }
+[Embed] local event(verified Destroyed heard) PurrEmbed_Destroyed_Verified() { }
+[Embed] local event(verified Shown heard) PurrEmbed_Shown_Verified() { }
+[Embed] local event(verified Hidden heard) PurrEmbed_Hidden_Verified() { }
+
+// What the scripts call of Godot's nodes, on another entity
+namespace Godot
+{
+    float3 PositionOf(World world, Entity e)
+    {
+        Expected(e);
+        if (world.Has<Transform>(e)) return world.LocalToWorld(e).c3.xyz;
+        return default;
+    }
+    void SetLocalPositionOf(mut World world, Entity e, float3 v)
+    {
+        world.Edit<Transform>(e, t) { t.localPosition = v; }
+    }
+}

@@ -1,0 +1,68 @@
+asset List<byte> S_Walk_0a1b2c3d = "walk.clip";
+data Animator.Clip Walk_0a1b2c3d
+{
+    length = 1.0333333, loop = true, rate = 0.967741966, frames = 2, tracks = 1,
+    trackOf = [-1, 0, -1],
+    samples = S_Walk_0a1b2c3d,
+    events = [Animator.ClipEvent { time = 0.5, kind = 1136262716, floatParameter = 0.25, intParameter = 3 }],
+    eventFunctions = ["Step"],
+    eventStrings = ["left \"foot\""],
+    hash = -1082399521
+}
+
+asset List<byte> S_Hold_11111111 = "walk.clip";
+data Animator.Clip Hold_11111111
+{
+    length = 1, rate = 1, frames = 2, tracks = 1,
+    trackOf = [-1, 0, -1],
+    samples = S_Hold_11111111,
+}
+
+data Animator.Controller Anim_Fighter
+{
+    parameters = [Animator.Parameter { hash = 254213878 }, Animator.Parameter { value = 1 }, Animator.Parameter { kind = Animator.ParameterKind.Bool, hash = 1084884419 }],
+    parameterNames = ["Speed", "", "Aiming"],
+    layers = [Animator.Layer { hash = -1061880223 }, Animator.Layer { blending = Animator.LayerBlending.OverrideOnMesh, machine = 1, weightParameter = 2, jumps = true, firstShare = 0, hash = 1851776924 }, Animator.Layer { blending = Animator.LayerBlending.AdditiveOnParent, synced = 0, quiet = true, hash = -1818141700 }],
+    layerNames = ["Base", "Upper", "Again"],
+    machines = [Animator.Machine { defaultState = 0 }, Animator.Machine { defaultState = 1, waits = true }],
+    states = [Animator.State { motion = 0, group = 0, transitions = 1, hash = -281135240, pathHash = -1108397833 }, Animator.State { machine = 1, motion = 2, hash = 828945678, pathHash = 1240091352 }, Animator.State { motion = 1, added = 2, addedOnMesh = true, hash = -1185540426, pathHash = -343469767 }],
+    stateNames = ["Move", "Aim", "Stop"],
+    statePaths = ["Base.Move", "Upper.Aim", "Base.Stop"],
+    stateTags = ["", "", ""],
+    transitions = [Animator.Transition { destination = 2, duration = 0.200000003, ease = 0, takes = Animator.Takes.Whole, early = true, conditions = 2 }],
+    conditions = [Animator.Condition { parameter = 2 }, Animator.Condition { mode = Animator.ConditionMode.Greater, threshold = 0.200000003, of = Animator.Measure.Left }],
+    motions = [Animator.MotionNode { kind = Animator.MotionKind.Triangles2D, parameterX = 0, parameterY = 1, led = true, children = 3, plane = 0 }, Animator.MotionNode { clip = Animator.Clip.Walk_0a1b2c3d, firstMark = 0, marks = 2 }, Animator.MotionNode { clip = Animator.Clip.Hold_11111111 }],
+    children = [Animator.Child { motion = 1, position = float2(-1, -1) }, Animator.Child { motion = 1, position = float2(1, -1), timeScale = 1.5 }, Animator.Child { motion = 2, position = float2(0, 1) }],
+    planes = [Animator.Plane { low = float2(-1, -1), wrapX = true, triangles = 1 }],
+    triangles = [0, 1, 2],
+    eases = [0, 0.03125, 0.0625, 0.09375, 0.125, 0.15625, 0.1875, 0.21875, 0.25, 0.28125, 0.3125, 0.34375, 0.375, 0.40625, 0.4375, 0.46875, 0.5, 0.53125, 0.5625, 0.59375, 0.625, 0.65625, 0.6875, 0.71875, 0.75, 0.78125, 0.8125, 0.84375, 0.875, 0.90625, 0.9375, 0.96875, 1],
+    marks = [Animator.Mark { }, Animator.Mark { time = 0.5, own = 0.400000006 }, Animator.Mark { time = 1, own = 1 }],
+    goesOn = true,
+    groups = 1,
+    syncedMotions = [0, 2, 1],
+    bones = [Animator.Bone { }, Animator.Bone { parent = 0, position = float3(0, 0, 96.5) }, Animator.Bone { parent = 1, position = float3(0, 0, 60), rotation = quaternion(0, 0, 0.707106769, 0.707106769), scale = float3(1, 1, 2) }],
+    boneNames = ["", "pelvis", "head"],
+    shares = [0, 0.5, 1],
+    human = [1, -1, -1, -1, -1, -1, -1, -1, -1, -1, 2, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1],
+    boneHashes = [0, -1215432594, -1477183844],
+    tellsClips = true,
+    stacked = true,
+    forward = float3(1, 0, 0),
+}
+
+// Each event a clip passed in this tick's step, and those of the states entered and left in it, sent to its animator's entity as the game's event of its name
+[After(Animator.AnimatorStages.Step)]
+system PurrAnimator_SendClipEvents(Animator.Animated a)
+{
+    foreach (var e in a.fired)
+    {
+        switch (e.kind)
+        {
+            case 1136262716: this.Send(Step { loud = e.floatParameter, foot = e.intParameter, on = e.clip.eventStrings[e.index] }); break;
+        }
+    }
+    foreach (var c in a.changes)
+    {
+        if (a.controller == Animator.Controller.Anim_Fighter && c.state == 0 && c.entered) this.Send(Step { });
+    }
+}

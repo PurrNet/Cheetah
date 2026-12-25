@@ -1,0 +1,22 @@
+// expect: 'Shove' also takes its 'body' from the entity, and the Edit of 'other' only gives one component
+// expect: 'Shove' also takes its 'health' from the entity, and the Edit of 'push' only gives one component
+// expect: 'Push' starts tasks with more than its 'health', and the Edit of 'other' only gives one component
+// expect: 'Push' starts tasks with more than its 'body', and the Edit of 'push' only gives one component
+// expect: 'Shove' also takes its 'body' from the entity, and the Edit of 'one' only gives one component
+// expect: 'Shove' also takes its 'health' from the entity, and the Edit of 'two' only gives one component
+// Two Edits of two entities, and two of one that a line between them could change: a task's components are one entity's
+component Health { int value; Entity target; Entity spare; }
+component Body { int mass; }
+scene Main { }
+async void Shove(mut Health health, mut Body body) { await Wait.Ticks(1); health.value -= body.mass; body.mass += 1; }
+void Push(mut Health health, mut Body body) { Shove(health, body); }
+system Hurt(mut Health health, mut World world)
+{
+    world.Edit<Health>(health.target, other), world.Edit<Body>(health.spare, push) { Shove(other, push); }
+    world.Edit<Health>(health.target, other), world.Edit<Body>(health.spare, push) { Push(other, push); }
+    world.Edit<Health>(health.target, one)
+    {
+        health.target = health.spare;
+        world.Edit<Body>(health.target, two) { Shove(one, two); }
+    }
+}

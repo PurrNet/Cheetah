@@ -1,0 +1,65 @@
+scene Main { }
+
+event(EarlySpawned) Game_Setup(with Main)
+{
+    Spawn(Scout);
+    Spawn(Scout);
+}
+
+component Scout
+{
+    float speed = 1;
+    local float gathered;
+    local float hitPoint;
+    local float planned;
+}
+
+[Tick]
+system Scout_Run(mut Scout scout)
+{
+    scout.speed += 0.1;
+}
+
+// What `Scout.Gather` does for one entity: `Scout_Gather`, below, runs it for each that has a Scout, at once
+void Scout_Gather_Each(mut Scout scout)
+{
+    scout.gathered += scout.speed;
+}
+
+view Scout_Gather(query (mut Scout scout) everyScout)
+{
+    parallel (var each in everyScout)
+        Scout_Gather_Each(each.scout);
+}
+
+// What `Scout.Tidy` does for one entity: `Scout_Tidy`, below, runs it for each that has a Scout, at once
+void Scout_Tidy_Each(mut Scout scout)
+{
+    scout.gathered *= 0.5;
+}
+
+[After(Scout_Gather)]
+view Scout_Tidy(query (mut Scout scout) everyScout)
+{
+    parallel (var each in everyScout)
+        Scout_Tidy_Each(each.scout);
+}
+
+// What `Scout.Plan` does for one entity: `Scout_Plan`, below, runs it for each that has a Scout, at once
+void Scout_Plan_Each(mut Scout scout)
+{
+    scout.planned = scout.hitPoint + scout.gathered;
+}
+
+[After(Scout_Tidy), Embed(1)]
+view Scout_Plan(query (mut Scout scout) everyScout)
+{
+    parallel (var each in everyScout)
+        Scout_Plan_Each(each.scout);
+}
+
+[Embed(2)]
+view Scout_Settle(query (mut Scout scout) everyScout)
+{
+    foreach (var scout in everyScout) scout.scout.planned = 0;
+}

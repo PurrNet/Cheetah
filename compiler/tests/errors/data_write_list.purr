@@ -1,0 +1,6 @@
+// expect: 'costs' is a field of a data row, so it can't change
+data Item { List<int> costs; }
+data Item Sword { costs = [1, 2] }
+singleton Shop { Item item = Item.Sword; }
+scene Main { }
+system Raise(mut Shop shop) { shop.item.costs.Add(3); }

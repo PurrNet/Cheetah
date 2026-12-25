@@ -1,0 +1,72 @@
+// Generated from the project's simulated GDScript by Purr's Godot addon. Do not edit: edit the scripts.
+settings { title = "Test"; tickRate = 60; maxPlayers = 16; }
+scene Main { }
+component GodotSource { int node; } // Which node of the main scene an entity stands for
+component GodotScene { int scene; } // Which scene an entity code instantiated stands for
+
+enum ZoneTracker_ZoneKind { SAFE = 0, REPAIR = 2, HAZARD = 3 }
+
+const int ZoneTracker_FLAG_OFF = 0;
+const int ZoneTracker_FLAG_ON = 1;
+
+component ZoneTracker
+{
+    ZoneTracker_ZoneKind state = ZoneTracker_ZoneKind.SAFE;
+    ZoneTracker_ZoneKind last_state = ZoneTracker_ZoneKind.REPAIR;
+    Map<ZoneTracker_ZoneKind, int> counts;
+    int transitions = 0;
+    int flags = ZoneTracker_FLAG_OFF;
+}
+
+[Tick]
+system ZoneTracker__step(mut ZoneTracker zoneTracker)
+{
+    if (zoneTracker.state == ZoneTracker_ZoneKind.SAFE)
+    {
+        zoneTracker.state = ZoneTracker_ZoneKind.REPAIR;
+    }
+    else if (zoneTracker.state == ZoneTracker_ZoneKind.REPAIR)
+    {
+        zoneTracker.state = ZoneTracker_ZoneKind.HAZARD;
+    }
+    else
+    {
+        zoneTracker.state = ZoneTracker_ZoneKind.SAFE;
+    }
+    zoneTracker.counts[zoneTracker.state] = (zoneTracker.counts.Get(zoneTracker.state) ?? 0) + 1;
+    if (zoneTracker.counts.Has(ZoneTracker_ZoneKind.HAZARD))
+    {
+        zoneTracker.flags = ZoneTracker_FLAG_ON;
+    }
+    int code = int(zoneTracker.state);
+    ZoneTracker_ZoneKind rebuilt = ZoneTracker_ZoneKind(code);
+    if (rebuilt == ZoneTracker_ZoneKind.REPAIR)
+    {
+        zoneTracker.last_state = rebuilt;
+    }
+}
+
+event(Changed<ZoneTracker.state> purrChange) ZoneTracker__on_state_changed(mut ZoneTracker zoneTracker)
+{
+    ZoneTracker_ZoneKind old_val = purrChange.old;
+    ZoneTracker_ZoneKind new_val = purrChange.value;
+    if (old_val != new_val)
+    {
+        zoneTracker.transitions += 1;
+    }
+}
+
+event(EarlySpawned) FillMain(with Main)
+{
+}
+
+// What this machine's code hears of Purr's own events (the runner's signals)
+[Embed] local event(PlayerJoined heard) PurrEmbed_PlayerJoined() { }
+[Embed] local event(verified PlayerJoined heard) PurrEmbed_PlayerJoined_Verified() { }
+[Embed] local event(PlayerLeft heard) PurrEmbed_PlayerLeft() { }
+[Embed] local event(verified PlayerLeft heard) PurrEmbed_PlayerLeft_Verified() { }
+[Embed] local event(verified Spawned heard) PurrEmbed_Spawned_Verified() { }
+[Embed] local event(verified Destroyed heard) PurrEmbed_Destroyed_Verified() { }
+[Embed] local event(verified Shown heard) PurrEmbed_Shown_Verified() { }
+[Embed] local event(verified Hidden heard) PurrEmbed_Hidden_Verified() { }
+[Embed] local event(Changed<ZoneTracker.state> heard) PurrEmbed_Changed_ZoneTracker_state_ZoneTracker(with ZoneTracker) { }

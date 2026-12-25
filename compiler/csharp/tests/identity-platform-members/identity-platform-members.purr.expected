@@ -1,0 +1,473 @@
+settings
+{
+    title = "Unity's PlatformEffector2D set from code, run";
+    tickRate = 50;
+    maxPlayers = 1;
+}
+
+component Deck
+{
+    int ticks;
+    float surface;
+    float side;
+    int mask;
+    bool oneWay;
+    bool on;
+}
+
+[Tick]
+system Deck_Tick(mut Deck deck, mut World world)
+{
+    deck.ticks += 1;
+    if (deck.ticks == 1)
+    {
+        UnityPlatformSurfaceArc(world, this, 90);
+        UnityPlatformSideArc(world, this, 200);
+        UnityPlatformUseSideFriction(world, this, true);
+        UnityPlatformUseOneWayGrouping(world, this, true);
+    }
+    if (deck.ticks == 2) UnityPlatformUseOneWay(world, this, false);
+    if (deck.ticks == 3)
+    {
+        UnityPlatformUseOneWay(world, this, true);
+        UnityPlatformUseSideBounce(world, this, true);
+        UnityPlatformEnabled(world, this, false);
+    }
+    if (deck.ticks == 4)
+    {
+        UnityPlatformEnabled(world, this, !UnityPlatformOf(world, this).enabled);
+        UnityPlatformColliderMask(world, this, ~(1 << 3));
+    }
+    if (deck.ticks == 5) UnityPlatformUseColliderMask(world, this, false);
+    if (deck.ticks == 6)
+    {
+        UnityPlatformUseColliderMask(world, this, true);
+        UnityPlatformColliderMask(world, this, UnityPlatformOf(world, this).colliderMask & (~(1 << 4)));
+        UnityPlatformRotationalOffset(world, this, UnityPlatformOf(world, this).rotationalOffset - (400));
+        UnityPlatformSurfaceArc(world, this, UnityPlatformOf(world, this).surfaceArc / (2));
+    }
+    if (deck.ticks == 7) UnityPlatformRotationalOffset(world, this, 0);
+    if (deck.ticks == 90) UnityPlatformColliderMask(world, this, UnityPlatformOf(world, this).colliderMask | (1 << 3));
+    deck.surface = UnityPlatformOf(world, this).surfaceArc;
+    deck.side = UnityPlatformOf(world, this).sideArc;
+    deck.mask = UnityPlatformOf(world, this).colliderMask;
+    deck.oneWay = UnityPlatformOf(world, this).useOneWay;
+    deck.on = UnityPlatformOf(world, this).enabled;
+}
+
+scene Main { }
+
+component Crate { }
+
+event(EarlySpawned) Rules_Setup(with Main)
+{
+    Spawn(Box2D.Body { type = Box2D.BodyType.Static, position = float2(0, -5.5) }, Box2D.Box { size = float2(20, 1) });
+    Spawn(Deck, Box2D.Body { type = Box2D.BodyType.Static }, Box2D.Box { size = float2(8, 0.5) }, Box2D.CollisionFilter { category = 1, mask = Rules_Every }, Box2D.OneWay { sideArc = 0.017453292, sideFriction = false, sideBounce = false });
+    Spawn(Crate, Box2D.Body { position = float2(-2, 3) }, Box2D.Box, Box2D.CollisionFilter { category = 8, mask = Rules_Every });
+    Spawn(Crate, Box2D.Body { position = float2(0, 30) }, Box2D.Box, Box2D.CollisionFilter { category = 8, mask = Rules_Every });
+    Spawn(Crate, Box2D.Body { position = float2(2, 3) }, Box2D.Box, Box2D.CollisionFilter { category = 32, mask = Rules_Every });
+}
+
+const long Rules_Every = 0x1FFFFFFFF;
+
+// A shape of one of Unity's colliders that isn't the first of its object: an entity under the object's, which the
+// build makes and marks with which of the object's colliders it is of, in the Inspector's order from 0. One of 0 is a
+// further shape of the first.
+component UnityColliderPart
+{
+    int collider;
+    int piece; // Which of its collider's shapes, from 0
+}
+
+// An object's layer (`gameObject.layer`): the one the build gave it, where it isn't Default (UnityEngine.Layer).
+int UnityLayer(World world, Entity entity)
+{
+    return world.TryGet<UnityEngine.Layer>(entity, out var layer) ? layer.value : 0;
+}
+
+// The object a collider is on: its own entity, or the one above it for one the build made a part of its own
+Entity UnityPartObject(World world, Entity collider)
+{
+    return world.Has<UnityColliderPart>(collider) ? world.Parent(collider) : collider;
+}
+
+// Unity's PlatformEffector2D.colliderMask set: the platform is so from the next step, which asks it again of each touch
+void UnityPlatformColliderMask(mut World world, Entity platform, int value)
+{
+    Expected(platform);
+    if (!world.TryGet<UnityPlatformEffector2D>(platform, out var had))
+    {
+        return;
+    }
+    if (had.colliderMask == value)
+    {
+        return;
+    }
+    world.Edit<UnityPlatformEffector2D>(platform, changed)
+    {
+        changed.colliderMask = value;
+    }
+    UnityPlatformMasks(world, platform);
+}
+
+// A PlatformEffector2D's angle as Unity takes one: held between its least and its most; a NaN or an infinity
+// changes nothing
+float UnityPlatformDegrees(float value, float least, float most, float had)
+{
+    return Math.Abs(value) <= 3.4028235E+38 ? Math.Min(Math.Max(value, least), most) : had;
+}
+
+// Unity's PlatformEffector2D of an object some code changes or reads: its members as Unity has them, `turn` its
+// object's turn on its body in radians, by which the platform's up is turned too, and `group` its number among its
+// body's effectors, by which its colliders let a body through as one (Box2D.OneWay.group). The build writes it from the
+// Inspector beside the entity's Box2D.OneWay.
+component UnityPlatformEffector2D
+{
+    float rotationalOffset;
+    float surfaceArc = 180;
+    float sideArc = 1;
+    float turn;
+    int colliderMask = -1;
+    int group = 1;
+    bool useOneWay = true;
+    bool useOneWayGrouping;
+    bool useSideFriction;
+    bool useSideBounce;
+    bool useColliderMask = true;
+    bool enabled = true;
+}
+
+// Unity's PlatformEffector2D.enabled set: the platform is so from the next step, which asks it again of each touch
+void UnityPlatformEnabled(mut World world, Entity platform, bool value)
+{
+    Expected(platform);
+    if (!world.TryGet<UnityPlatformEffector2D>(platform, out var had))
+    {
+        return;
+    }
+    if (had.enabled == value)
+    {
+        return;
+    }
+    world.Edit<UnityPlatformEffector2D>(platform, changed)
+    {
+        changed.enabled = value;
+    }
+    UnityPlatformShapes(world, platform);
+}
+
+// A one-way collider's filter as its PlatformEffector2D's Collider Mask says: it meets the mask's layers, whatever the
+// Layer Collision Matrix says of them, by a category every 2D collider's mask has (bit 32, past Unity's layers)
+void UnityPlatformMask(mut World world, Entity collider, UnityPlatformEffector2D effector)
+{
+    if (!world.Has<Box2D.CollisionFilter>(collider))
+    {
+        return;
+    }
+    if (effector.useColliderMask)
+    {
+        world.Edit<Box2D.CollisionFilter>(collider, filter)
+        {
+            filter.category |= 0x100000000L;
+            filter.mask = (long(effector.colliderMask) & 0xFFFFFFFFL) | 0x100000000L;
+            filter.layered = false;
+        }
+    }
+}
+
+// A one-way collider's filter as its PlatformEffector2D's Collider Mask says: it meets the mask's layers, whatever the
+// Layer Collision Matrix says of them, by a category every 2D collider's mask has (bit 32, past Unity's layers). With
+// Use Collider Mask off it meets what its layer does
+void UnityPlatformMaskUsed(mut World world, Entity collider, UnityPlatformEffector2D effector)
+{
+    if (!world.Has<Box2D.CollisionFilter>(collider))
+    {
+        return;
+    }
+    if (effector.useColliderMask)
+    {
+        world.Edit<Box2D.CollisionFilter>(collider, filter)
+        {
+            filter.category |= 0x100000000L;
+            filter.mask = (long(effector.colliderMask) & 0xFFFFFFFFL) | 0x100000000L;
+            filter.layered = false;
+        }
+    }
+    else
+    {
+        world.Edit<Box2D.CollisionFilter>(collider, filter)
+        {
+            filter.category &= 0xFFFFFFFFL;
+        }
+        UnityEngine.LayerColliders(world, collider, UnityLayer(world, UnityPartObject(world, collider)));
+    }
+}
+
+// ...of each one-way collider of a platform's
+void UnityPlatformMaskUseds(mut World world, Entity platform)
+{
+    if (world.Has<Box2D.OneWay>(platform))
+    {
+        UnityPlatformMaskUsed(world, platform, UnityPlatformOf(world, platform));
+    }
+    Entity none = default;
+    for (mut var at = world.FirstChild(platform); at != none; at = world.NextSibling(at))
+    {
+        if (world.Has<UnityColliderPart>(at) && world.Has<Box2D.OneWay>(at))
+        {
+            UnityPlatformMaskUsed(world, at, UnityPlatformOf(world, platform));
+        }
+    }
+}
+
+// ...of each one-way collider of a platform's
+void UnityPlatformMasks(mut World world, Entity platform)
+{
+    if (world.Has<Box2D.OneWay>(platform))
+    {
+        UnityPlatformMask(world, platform, UnityPlatformOf(world, platform));
+    }
+    Entity none = default;
+    for (mut var at = world.FirstChild(platform); at != none; at = world.NextSibling(at))
+    {
+        if (world.Has<UnityColliderPart>(at) && world.Has<Box2D.OneWay>(at))
+        {
+            UnityPlatformMask(world, at, UnityPlatformOf(world, platform));
+        }
+    }
+}
+
+// Unity's PlatformEffector2D of an object, its members as the Inspector set them or code since; none's are a new one's
+UnityPlatformEffector2D UnityPlatformOf(World world, Entity platform)
+{
+    Expected(platform);
+    return world.TryGet<UnityPlatformEffector2D>(platform, out var effector) ? effector : UnityPlatformEffector2D { };
+}
+
+// Unity's PlatformEffector2D.rotationalOffset set: the platform is so from the next step, which asks it again of each touch
+void UnityPlatformRotationalOffset(mut World world, Entity platform, float value)
+{
+    Expected(platform);
+    if (!world.TryGet<UnityPlatformEffector2D>(platform, out var had))
+    {
+        return;
+    }
+    float kept = UnityPlatformDegrees(value, -359.9999, 359.9999, had.rotationalOffset);
+    if (had.rotationalOffset == kept)
+    {
+        return;
+    }
+    world.Edit<UnityPlatformEffector2D>(platform, changed)
+    {
+        changed.rotationalOffset = kept;
+    }
+    UnityPlatformShapes(world, platform);
+}
+
+// A one-way collider as its PlatformEffector2D says, as the build bakes one (Box2D.OneWay, in radians): solid from
+// everywhere where Use One Way is off or the effector is, its sides' friction and bounce kept where that is
+void UnityPlatformShape(mut World world, Entity collider, UnityPlatformEffector2D effector)
+{
+    bool oneWay = effector.enabled && effector.useOneWay;
+    world.Edit<Box2D.OneWay>(collider, shape)
+    {
+        shape.angle = Math.Radians(effector.rotationalOffset) + effector.turn;
+        shape.arc = Math.Radians(oneWay ? effector.surfaceArc : 360);
+        shape.sideArc = Math.Radians(effector.sideArc);
+        shape.sideFriction = !effector.enabled || effector.useSideFriction;
+        shape.sideBounce = !effector.enabled || effector.useSideBounce;
+        shape.group = oneWay && effector.useOneWayGrouping ? effector.group : 0;
+    }
+}
+
+// Each one-way collider of a platform's as its PlatformEffector2D says. The Box2D package writes the OneWay to the
+// shapes before the step and asks it again of each touch, so a body standing on a platform turned a half turn falls
+// through, as Unity's does, and is held again from where the platform is turned back.
+void UnityPlatformShapes(mut World world, Entity platform)
+{
+    if (world.Has<Box2D.OneWay>(platform))
+    {
+        UnityPlatformShape(world, platform, UnityPlatformOf(world, platform));
+    }
+    Entity none = default;
+    for (mut var at = world.FirstChild(platform); at != none; at = world.NextSibling(at))
+    {
+        if (world.Has<UnityColliderPart>(at) && world.Has<Box2D.OneWay>(at))
+        {
+            UnityPlatformShape(world, at, UnityPlatformOf(world, platform));
+        }
+    }
+}
+
+// Unity's PlatformEffector2D.sideArc set: the platform is so from the next step, which asks it again of each touch
+void UnityPlatformSideArc(mut World world, Entity platform, float value)
+{
+    Expected(platform);
+    if (!world.TryGet<UnityPlatformEffector2D>(platform, out var had))
+    {
+        return;
+    }
+    float kept = UnityPlatformDegrees(value, 0, 180, had.sideArc);
+    if (had.sideArc == kept)
+    {
+        return;
+    }
+    world.Edit<UnityPlatformEffector2D>(platform, changed)
+    {
+        changed.sideArc = kept;
+    }
+    UnityPlatformShapes(world, platform);
+}
+
+// Unity's PlatformEffector2D.surfaceArc set: the platform is so from the next step, which asks it again of each touch
+void UnityPlatformSurfaceArc(mut World world, Entity platform, float value)
+{
+    Expected(platform);
+    if (!world.TryGet<UnityPlatformEffector2D>(platform, out var had))
+    {
+        return;
+    }
+    float kept = UnityPlatformDegrees(value, 0, 360, had.surfaceArc);
+    if (had.surfaceArc == kept)
+    {
+        return;
+    }
+    world.Edit<UnityPlatformEffector2D>(platform, changed)
+    {
+        changed.surfaceArc = kept;
+    }
+    UnityPlatformShapes(world, platform);
+}
+
+// Unity's PlatformEffector2D.useColliderMask set: the platform is so from the next step, which asks it again of each touch
+void UnityPlatformUseColliderMask(mut World world, Entity platform, bool value)
+{
+    Expected(platform);
+    if (!world.TryGet<UnityPlatformEffector2D>(platform, out var had))
+    {
+        return;
+    }
+    if (had.useColliderMask == value)
+    {
+        return;
+    }
+    world.Edit<UnityPlatformEffector2D>(platform, changed)
+    {
+        changed.useColliderMask = value;
+    }
+    UnityPlatformMaskUseds(world, platform);
+}
+
+// Unity's PlatformEffector2D.useOneWay set: the platform is so from the next step, which asks it again of each touch
+void UnityPlatformUseOneWay(mut World world, Entity platform, bool value)
+{
+    Expected(platform);
+    if (!world.TryGet<UnityPlatformEffector2D>(platform, out var had))
+    {
+        return;
+    }
+    if (had.useOneWay == value)
+    {
+        return;
+    }
+    world.Edit<UnityPlatformEffector2D>(platform, changed)
+    {
+        changed.useOneWay = value;
+    }
+    UnityPlatformShapes(world, platform);
+}
+
+// Unity's PlatformEffector2D.useOneWayGrouping set: the platform is so from the next step, which asks it again of each touch
+void UnityPlatformUseOneWayGrouping(mut World world, Entity platform, bool value)
+{
+    Expected(platform);
+    if (!world.TryGet<UnityPlatformEffector2D>(platform, out var had))
+    {
+        return;
+    }
+    if (had.useOneWayGrouping == value)
+    {
+        return;
+    }
+    world.Edit<UnityPlatformEffector2D>(platform, changed)
+    {
+        changed.useOneWayGrouping = value;
+    }
+    UnityPlatformShapes(world, platform);
+}
+
+// Unity's PlatformEffector2D.useSideBounce set: the platform is so from the next step, which asks it again of each touch
+void UnityPlatformUseSideBounce(mut World world, Entity platform, bool value)
+{
+    Expected(platform);
+    if (!world.TryGet<UnityPlatformEffector2D>(platform, out var had))
+    {
+        return;
+    }
+    if (had.useSideBounce == value)
+    {
+        return;
+    }
+    world.Edit<UnityPlatformEffector2D>(platform, changed)
+    {
+        changed.useSideBounce = value;
+    }
+    UnityPlatformShapes(world, platform);
+}
+
+// Unity's PlatformEffector2D.useSideFriction set: the platform is so from the next step, which asks it again of each touch
+void UnityPlatformUseSideFriction(mut World world, Entity platform, bool value)
+{
+    Expected(platform);
+    if (!world.TryGet<UnityPlatformEffector2D>(platform, out var had))
+    {
+        return;
+    }
+    if (had.useSideFriction == value)
+    {
+        return;
+    }
+    world.Edit<UnityPlatformEffector2D>(platform, changed)
+    {
+        changed.useSideFriction = value;
+    }
+    UnityPlatformShapes(world, platform);
+}
+
+// An object's layer (`gameObject.layer`), where it isn't Default
+namespace UnityEngine
+{
+    component Layer
+    {
+        int value;
+    }
+}
+
+// An object's colliders on the layer code set (UnitySetLayer): the filter of its own entity's, as the build
+// bakes one on its object's layer
+namespace UnityEngine
+{
+    void LayerColliders(mut World world, Entity entity, int layer)
+    {
+        long mask2D = (long(UnityEngine.LayerMatrix2D.COLLIDES[layer]) & 0xFFFFFFFFL) | 0x100000000L;
+        if (world.Has<Box2D.CollisionFilter>(entity))
+        {
+            world.Edit<Box2D.CollisionFilter>(entity, filter)
+            {
+                filter.mask = (filter.category & 0x100000000L) != 0 ? filter.mask : mask2D;
+                filter.category = 1L << layer | (filter.category & 0x100000000L);
+            }
+        }
+        else if (world.Has<Box2D.Body>(entity) || world.Has<Box2D.Part>(entity))
+        {
+            entity.Add(Box2D.CollisionFilter { category = 1L << layer, mask = mask2D });
+        }
+    }
+}
+
+// Physics 2D's Layer Collision Matrix: for each layer, a bit for each layer its 2D colliders meet
+// (Physics2D.GetIgnoreLayerCollision)
+namespace UnityEngine.LayerMatrix2D
+{
+    const int[32] COLLIDES = [0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF];
+}

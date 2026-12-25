@@ -1,0 +1,35 @@
+settings
+{
+    title = "SceneTime";
+    tickRate = 60;
+}
+
+scene Main { }
+
+component Waves
+{
+    int Wave = 1;
+    float Since;
+}
+
+[Tick]
+system Waves_Tick(mut Waves waves, Time time, SceneLoads.Scenes loadedScenes)
+{
+    waves.Since = (time.now - loadedScenes.loadedAt);
+    waves.Wave = 1 + Waves_WaveOf(time, loadedScenes);
+}
+
+command() Waves_Restart(PlayerID sender, with Waves)
+{
+    SceneLoads.Again();
+}
+
+event(EarlySpawned) Waves_Begin(with Main)
+{
+    Spawn(Waves);
+}
+
+int Waves_WaveOf(Time time, SceneLoads.Scenes loadedScenes)
+{
+    return int(((time.now - loadedScenes.loadedAt) / 30.0));
+}

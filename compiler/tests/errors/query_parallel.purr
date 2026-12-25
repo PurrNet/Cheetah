@@ -1,0 +1,11 @@
+// expect: a query foreach must be directly in its system, not in a parallel loop or a callback
+component Body { float x; }
+singleton Items { List<int> values; }
+scene Main { }
+system Hits(Items items, query (Body body) bodies)
+{
+    parallel (var i in items.values)
+    {
+        foreach (var row in bodies) Debug.Log($"{row.body.x + i}");
+    }
+}

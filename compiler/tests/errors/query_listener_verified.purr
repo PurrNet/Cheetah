@@ -1,0 +1,9 @@
+// expect: a local handler's query can't read 'verified' state on its own
+component Body { float x; }
+event Hit { int damage; }
+scene Main { }
+event(EarlySpawned) Setup(with Main) { Spawn(Body).Send(Hit { damage = 1 }); }
+local event(Hit hit) Show(query (verified Body body) bodies)
+{
+    foreach (var row in bodies) Debug.Log($"{row.body.x + hit.damage}");
+}

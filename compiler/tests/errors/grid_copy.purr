@@ -1,0 +1,8 @@
+// expect: a grid can't be copied by assignment
+// expect: use '.Copy()', or make a new one with 'Grid2(...)'
+singleton Field { Grid2<int> cells; Grid2<int> other; }
+system Copy(mut Field field)
+{
+    field.cells = field.other;
+}
+scene Main { }

@@ -1,0 +1,10 @@
+event(EarlySpawned) Setup(with Main)
+{
+    Spawn(Duel, Transform);
+}
+
+system Observe(Duel duel)
+{
+    if (duel.turn < 1 || duel.turn > 240) return;
+    Debug.Log($"DUEL {duel.turn} {duel.stats.health} {duel.stats.armor} {duel.stats.score} {duel.stats.wins} {duel.latest} {duel.reach}");
+}

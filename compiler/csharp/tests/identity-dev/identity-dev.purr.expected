@@ -1,0 +1,86 @@
+scene Main { }
+
+event(EarlySpawned) Game_Setup(with Main)
+{
+    Spawn(Gun, Ammo);
+}
+
+dev event Cheated
+{
+    int amount;
+}
+
+component Gun
+{
+    int ammo = 1;
+    local int shown;
+}
+
+[Tick]
+system Gun_Fire(mut Gun gun)
+{
+    if (gun.ammo > 0) Gun_Spend(gun, 1);
+}
+
+dev command(int amount) Gun_GiveAmmo(mut Gun gun, PlayerID sender)
+{
+    Gun_Give(gun, this, amount);
+}
+
+dev event(Cheated cheated) Gun_OnCheated(with Gun)
+{
+    Send(PurrShown_Game_int { self = this, line = 704693316, a0 = cheated.amount });
+}
+
+[Tick]
+dev system Gun_Refill(mut Gun gun)
+{
+    if (gun.ammo == 0) Gun_Give(gun, this, 5);
+}
+
+dev command() Cheats_Refill(mut Ammo ammo, PlayerID sender)
+{
+    ammo.left = Cheats_Most;
+}
+
+dev event(EarlySpawned) Cheats_SetUp(with Main)
+{
+    Spawn(GunRange);
+}
+
+dev component GunRange
+{
+    int targets = 3;
+}
+
+[Tick]
+dev system GunRange_SetUp(mut GunRange gunRange)
+{
+    if (gunRange.targets == 0) gunRange.targets = 3;
+}
+
+component Ammo
+{
+    int left;
+}
+
+void Gun_Spend(mut Gun gun, int count)
+{
+    gun.ammo -= count;
+}
+
+dev void Gun_Give(mut Gun gun, Entity self, int amount)
+{
+    Gun_Spend(gun, -amount);
+    self.Send(Cheated { amount = amount });
+}
+
+dev const int Cheats_Most = 30;
+
+[Shown]
+event PurrShown_Game_int
+{
+    Entity self;
+    int line;
+    int a0;
+}

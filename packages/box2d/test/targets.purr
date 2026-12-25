@@ -1,0 +1,142 @@
+using Box2D;
+
+// Bodies sent to a place over a step (targets_test.c), as Unity's 2D sends them: a Target says where a body is to be
+// after the next step, which gives it the speeds that take it there and gives it back the ones it had afterwards. A
+// kinematic body is put there after the step, pushing what was in its way and carrying what rode it; a dynamic one is
+// where the step took it, gravity and all. Everything the game changes it changes at ticks of its own, so a match
+// played again from a snapshot does the same.
+scene Main { }
+
+singleton Targets
+{
+    Entity floor;    // The floor under the rest, from -20 to 20 along x
+    Entity platform; // Kinematic, 4 m wide, sent 5 cm along +x a tick from tick 10 to 69 (3 m/s), and turned a quarter
+                     // at tick 80 as it's sent 1 m up
+    Entity rider;    // A box on the platform, which its friction takes along
+    Entity pusher;   // A kinematic wall, sent 25 cm along +x a tick from tick 10 to 39 (15 m/s)...
+    Entity pushed;   // ...into this box on the floor, in its way
+    Entity glider;   // Kinematic, going 1 m/s along +x, sent 10 cm up at tick 20: it goes on along x after; turned a
+                     // quarter at tick 25, which it goes on along x through
+    Entity lifted;   // Dynamic, falling, sent 1 m up at tick 20: gravity pulls on it in that step too
+    Entity spinner;  // Dynamic, going 2 m/s up with no gravity, turned an eighth at tick 30: it goes on up
+    Entity swinger;  // Dynamic with no gravity, its box a meter off its place, turned an eighth at tick 30: about its
+                     // centre, as Unity's 2D turns one
+    Entity late;     // Kinematic, sent 1 m along +x by a system after the step of tick 45: the step of tick 46 takes it
+    int tick;
+}
+
+component Rides { }
+component Pushes { }
+component Glides { }
+component Lifts { }
+component Spins { }
+component Swings { }
+component Late { }
+
+event(EarlySpawned) Setup(with Main, mut Targets targets)
+{
+    targets.floor = Spawn(Body { type = BodyType.Static, position = float2(0, -0.5) }, Box { size = float2(40, 1) });
+    targets.platform = Spawn(Body { type = BodyType.Kinematic, position = float2(-8, 1) }, Box { size = float2(4, 0.2), friction = 1 },
+        Target, Rides);
+    targets.rider = Spawn(Body { position = float2(-8, 1.35) }, Box { size = float2(0.5, 0.5), friction = 1 });
+    targets.pusher = Spawn(Body { type = BodyType.Kinematic, position = float2(2, 0.5) }, Box { size = float2(0.2, 1) }, Target, Pushes);
+    targets.pushed = Spawn(Body { position = float2(4, 0.25) }, Box { size = float2(0.5, 0.5) });
+    targets.glider = Spawn(Body { type = BodyType.Kinematic, position = float2(-15, 5), velocity = float2(1, 0) }, Box { size = float2(0.5, 0.5) },
+        Target, Glides);
+    targets.lifted = Spawn(Body { position = float2(15, 30) }, Box { size = float2(0.5, 0.5) }, Target, Lifts);
+    targets.spinner = Spawn(Body { position = float2(10, 8), velocity = float2(0, 2), gravityScale = 0 }, Box { size = float2(0.5, 0.5) },
+        Target, Spins);
+    targets.swinger = Spawn(Body { position = float2(-10, 8), gravityScale = 0 }, Box { size = float2(0.5, 0.5), offset = float2(1, 0) },
+        Target, Swings);
+    targets.late = Spawn(Body { type = BodyType.Kinematic, position = float2(15, 2) }, Box, Target, Late);
+}
+
+[Before(PhysicsStages.Step)]
+system Count(mut Targets targets)
+{
+    targets.tick += 1;
+}
+
+// Targets set before the step: the step of the same tick takes each body there
+[Before(PhysicsStages.Step)]
+system Carry(Targets targets, Body body, mut Target target, with Rides)
+{
+    if (targets.tick >= 10 && targets.tick < 70)
+    {
+        target.position = body.position + float2(0.05, 0);
+        target.moves = true;
+    }
+    if (targets.tick == 80)
+    {
+        target.position = body.position + float2(0, 1);
+        target.angle = Math.PI * 0.5;
+        target.moves = true;
+        target.turns = true;
+    }
+}
+
+[Before(PhysicsStages.Step)]
+system Push(Targets targets, Body body, mut Target target, with Pushes)
+{
+    if (targets.tick >= 10 && targets.tick < 40)
+    {
+        target.position = body.position + float2(0.25, 0);
+        target.moves = true;
+    }
+}
+
+[Before(PhysicsStages.Step)]
+system Glide(Targets targets, Body body, mut Target target, with Glides)
+{
+    if (targets.tick == 20)
+    {
+        target.position = body.position + float2(0, 0.1);
+        target.moves = true;
+    }
+    if (targets.tick == 25)
+    {
+        target.angle = Math.PI * 0.5;
+        target.turns = true;
+    }
+}
+
+[Before(PhysicsStages.Step)]
+system Lift(Targets targets, Body body, mut Target target, with Lifts)
+{
+    if (targets.tick == 20)
+    {
+        target.position = body.position + float2(0, 1);
+        target.moves = true;
+    }
+}
+
+[Before(PhysicsStages.Step)]
+system Spin(Targets targets, Body body, mut Target target, with Spins)
+{
+    if (targets.tick == 30)
+    {
+        target.angle = body.angle + Math.PI * 0.125;
+        target.turns = true;
+    }
+}
+
+[Before(PhysicsStages.Step)]
+system Swing(Targets targets, mut Target target, with Swings)
+{
+    if (targets.tick == 30)
+    {
+        target.angle = Math.PI * 0.125;
+        target.turns = true;
+    }
+}
+
+// After the step, as a game's systems are unless they say: the target it sets is the next tick's step's, and a
+// snapshot of this tick has it set and not yet taken
+system Later(Targets targets, Body body, mut Target target, with Late)
+{
+    if (targets.tick == 45)
+    {
+        target.position = body.position + float2(1, 0);
+        target.moves = true;
+    }
+}

@@ -1,0 +1,68 @@
+{ "version": 1, "assembly": "Game",
+  "identities": [
+    { "name": "Barrel", "class": "Barrel", "file": "Barrel.cs", "line": 12, "transform": true,
+      "fields": [
+        { "name": "explosionPrefab", "key": "explosionPrefab", "kind": "unity", "serialized": true, "effect": { "file": "Barrel.cs", "line": 34 } },
+        { "name": "fuse", "key": "fuse", "kind": "state", "serialized": true, "shape": 0, "default": "3" },
+        { "name": "blasts", "key": "blasts", "kind": "state", "serialized": true, "shape": 0 }
+      ],
+      "requires": [],
+      "methods": [{ "purr": "Barrel_Burn", "method": "Burn", "kind": "simulate", "line": 19 }],
+      "commands": [],
+      "shown": [
+        { "timing": "once", "view": "predicted", "method": "Explode", "line": 30, "lines": 1, "event": "PurrShown_Game_float3_int", "id": 647159002, "plays": "Purr__Once0", "values": [{ "name": "transform.position", "type": "float3" }, { "name": "blasts", "type": "int" }], "reads": [] }
+      ] },
+    { "name": "Breakable", "class": "Breakable", "file": "Breakable.cs", "line": 6, "transform": false,
+      "fields": [
+        { "name": "debris", "key": "debris", "kind": "unity", "serialized": true, "effect": { "file": "Crate.cs", "line": 18 } },
+        { "name": "hp", "key": "hp", "kind": "state", "serialized": true, "shape": 0, "default": "2" }
+      ],
+      "requires": [],
+      "methods": [],
+      "commands": [] },
+    { "name": "Bullet", "class": "Bullet", "file": "Bullet.cs", "line": 8, "transform": true,
+      "fields": [
+        { "name": "hitEffect", "key": "hitEffect", "kind": "unity", "serialized": true, "effect": { "file": "Bullet.cs", "line": 28 } },
+        { "name": "speed", "key": "speed", "kind": "state", "serialized": true, "shape": 1, "default": "2" },
+        { "name": "hits", "key": "hits", "kind": "state", "serialized": true, "shape": 0 }
+      ],
+      "requires": [],
+      "methods": [{ "purr": "Bullet_Fly", "method": "Fly", "kind": "simulate", "line": 15 }],
+      "commands": [],
+      "shown": [
+        { "timing": "once", "view": "predicted", "method": "Hit", "line": 25, "lines": 1, "event": "PurrShown_Game_float3", "id": 776759271, "plays": "Purr__Once0", "values": [{ "name": "transform.position", "type": "float3" }], "reads": [] }
+      ] },
+    { "name": "Crate", "class": "Crate", "base": "Breakable", "file": "Crate.cs", "line": 8, "transform": true,
+      "fields": [],
+      "requires": ["Breakable"],
+      "methods": [{ "purr": "Crate_Rot", "method": "Rot", "kind": "simulate", "line": 11 }],
+      "commands": [],
+      "shown": [
+        { "timing": "once", "view": "predicted", "method": "Rot", "line": 16, "lines": 1, "event": "PurrShown_Game_float3_quaternion", "id": 1137826236, "plays": "Purr__Once0", "values": [{ "name": "transform.position", "type": "float3" }, { "name": "transform.rotation", "type": "quaternion" }], "reads": [] }
+      ] },
+    { "name": "Turret", "class": "Turret", "file": "Turret.cs", "line": 11, "transform": true,
+      "fields": [
+        { "name": "muzzleFlash", "key": "muzzleFlash", "kind": "unity", "serialized": true, "effect": { "file": "Turret.cs", "line": 28 } },
+        { "name": "shotSound", "key": "shotSound", "kind": "unity", "serialized": true, "effect": { "file": "Turret.cs", "line": 31 } },
+        { "name": "impactEffect", "key": "impactEffect", "kind": "unity", "serialized": true, "effect": { "file": "Turret.cs", "line": 34 } },
+        { "name": "sparkPrefab", "key": "sparkPrefab", "kind": "unity", "serialized": true, "effect": { "file": "Turret.cs", "line": 35 } },
+        { "name": "shots", "key": "shots", "kind": "state", "serialized": true, "shape": 0 }
+      ],
+      "requires": [],
+      "methods": [{ "purr": "Turret_Fire", "method": "Fire", "kind": "simulate", "line": 20 }],
+      "commands": [],
+      "shown": [
+        { "timing": "once", "view": "predicted", "method": "Fire", "line": 26, "lines": 1, "event": "PurrShown_Game_float3_quaternion", "id": 1943635050, "plays": "Purr__Once0", "values": [{ "name": "transform.position", "type": "float3" }, { "name": "transform.rotation", "type": "quaternion" }], "reads": [] },
+        { "timing": "once", "view": "predicted", "method": "Fire", "line": 34, "lines": 1, "event": "PurrShown_Game_float3_int", "id": 925541964, "plays": "Purr__Once1", "values": [{ "name": "transform.position", "type": "float3" }, { "name": "i", "type": "int" }], "reads": [] },
+        { "timing": "once", "view": "predicted", "method": "Fire", "line": 35, "lines": 1, "event": "PurrShown_Game_float3_int", "id": 1676773029, "plays": "Purr__Once2", "values": [{ "name": "transform.position", "type": "float3" }, { "name": "shots", "type": "int" }], "reads": [] }
+      ] }
+  ],
+  "shapes": [
+    { "form": "number", "type": "int" },
+    { "form": "number", "type": "float" }
+  ],
+  "enums": [],
+  "scalesSet": true,
+  "classes": [
+    { "name": "Support", "class": "Support", "file": "Support.cs", "line": 11, "methods": [{ "purr": "Support_Setup", "method": "Setup", "kind": "on", "line": 14 }], "commands": [] }
+  ] }

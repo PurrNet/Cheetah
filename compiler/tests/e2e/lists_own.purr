@@ -1,0 +1,187 @@
+// A function's own lists (the scratch area's), added to and removed from where they are: with room in their block
+// one more goes in place, past it the list grows into another block; a removal moves the rest back and lets go of
+// what the removed one held. Lists handed to functions, strings in them, a copy that stays apart, a world's list
+// beside them (purr/list.h, purr_list_append); and counts read through a cache while the list changes
+// (purr_list_cached_count).
+
+singleton Results
+{
+    int checks;
+    int passed;
+    int firstFailure;
+    int ticks;
+}
+
+singleton Store
+{
+    List<int> numbers;
+    List<int> more;
+}
+
+void Grow(mut List<int> values, int n)
+{
+    for (var i = 0; i < n; i++) values.Add(i);
+}
+
+scene Main { }
+
+void Expect(mut Results t, bool ok)
+{
+    t.checks += 1;
+    if (ok) t.passed += 1;
+    else if (t.firstFailure == 0) t.firstFailure = t.checks;
+}
+
+// A binary heap's add and take, as a search keeps one: the caller's list changed where it is
+void Push(mut List<int> heap, int v)
+{
+    heap.Add(v);
+    mut int i = heap.count - 1;
+    while (i > 0)
+    {
+        int up = (i - 1) / 2;
+        if (heap[up] <= heap[i]) break;
+        int h = heap[i];
+        heap[i] = heap[up];
+        heap[up] = h;
+        i = up;
+    }
+}
+
+int Pop(mut List<int> heap)
+{
+    int top = heap[0];
+    int last = heap.count - 1;
+    heap[0] = heap[last];
+    heap.RemoveAt(last);
+    mut int i = 0;
+    while (true)
+    {
+        int l = i * 2 + 1;
+        int r = l + 1;
+        mut int least = i;
+        if (l < heap.count && heap[l] < heap[least]) least = l;
+        if (r < heap.count && heap[r] < heap[least]) least = r;
+        if (least == i) break;
+        int h = heap[i];
+        heap[i] = heap[least];
+        heap[least] = h;
+        i = least;
+    }
+    return top;
+}
+
+bool CountsUp(List<int> values, int from, int to, int first)
+{
+    if (values.count != to - from) return false;
+    for (var i = 0; i < values.count; i++)
+        if (values[i] != first + i) return false;
+    return true;
+}
+
+system Checks(mut Store store, mut Results t)
+{
+    if (t.checks > 0) return; // Once
+
+    // Added one by one, past each block's room: every one where it was put, the new ones zero before they're set
+    mut List<int> a = default;
+    for (var i = 0; i < 1000; i++) a.Add(i);
+    Expect(t, CountsUp(a, 0, 1000, 0));
+
+    // Removed: the last, the first, one in the middle, then past either end (nothing)
+    a.RemoveAt(999);
+    a.RemoveAt(0);
+    a.RemoveAt(499); // 500 was there
+    a.RemoveAt(998);
+    a.RemoveAt(-1);
+    Expect(t, a.count == 997 && a[0] == 1 && a[498] == 499 && a[499] == 501 && a[996] == 998);
+    // ...and added to again: the freed place reads zero till it's set
+    a.Add(5000);
+    Expect(t, a.count == 998 && a[997] == 5000);
+
+    // Emptied by removals, then added to again
+    mut List<int> b = [1, 2, 3];
+    b.RemoveAt(1);
+    b.RemoveAt(1);
+    b.RemoveAt(0);
+    Expect(t, b.count == 0);
+    b.Add(7);
+    Expect(t, b.count == 1 && b[0] == 7);
+
+    // A heap in functions handed the list: pops in order
+    mut List<int> heap = default;
+    for (var i = 0; i < 200; i++) Push(heap, (i * 37) % 200);
+    mut bool ordered = heap.count == 200;
+    for (var i = 0; i < 200; i++)
+        if (Pop(heap) != i) ordered = false;
+    Expect(t, ordered && heap.count == 0);
+
+    // A copy is its own: adding to and removing from one leaves the other
+    mut List<int> c = [10, 20, 30];
+    mut List<int> d = c;
+    d.Add(40);
+    d.RemoveAt(0);
+    Expect(t, c.count == 3 && c[0] == 10 && c[2] == 30 && d.count == 3 && d[0] == 20 && d[2] == 40);
+
+    // Strings: a removed one is let go of, the rest read as they were
+    mut List<string> names = default;
+    for (var i = 0; i < 40; i++) names.Add($"name {i}");
+    names.RemoveAt(0);
+    names.RemoveAt(38);
+    names.RemoveAt(10);
+    Expect(t, names.count == 37 && names[0] == "name 1" && names[9] == "name 10" && names[10] == "name 12" && names[36] == "name 38");
+    names.Add("last");
+    Expect(t, names.count == 38 && names[37] == "last");
+
+    // A world's list, added to and removed from the same way, beside them
+    for (var i = 0; i < 300; i++) store.numbers.Add(i);
+    store.numbers.RemoveAt(0);
+    store.numbers.RemoveAt(298);
+    Expect(t, CountsUp(store.numbers, 0, 298, 1));
+
+    // A count read again and again (through the function's cache for the list) while the list changes: added to in
+    // place and past its room, removed from, added to by a function it's handed, replaced, emptied
+    mut List<int> e = default;
+    mut int seen = 0;
+    for (var i = 0; i < 100; i++)
+    {
+        e.Add(i);
+        seen += e.count;
+    }
+    Expect(t, seen == 5050);
+    for (var i = 0; i < 50; i++)
+    {
+        e.RemoveAt(0);
+        seen -= e.count;
+    }
+    Expect(t, seen == 1325 && e.count == 50);
+    Grow(e, 30);
+    Expect(t, e.count == 80);
+    e = [1, 2];
+    Expect(t, e.count == 2);
+    e.Clear();
+    Expect(t, e.count == 0);
+    e.Add(3);
+    Expect(t, e.count == 1);
+
+    // ...and a world's list's, while it grows past its block and into chunks
+    mut int worldSeen = 0;
+    for (var i = 0; i < 5000; i++)
+    {
+        store.more.Add(i);
+        worldSeen += store.more.count;
+    }
+    Expect(t, worldSeen == 12502500 && store.more.count == 5000);
+}
+
+// The second tick, after the host took a snapshot (lists_own_test.c): the world's list's block is on a page the
+// snapshot shares, so the first write to it copies the page and the block moves under the same handle. A count read
+// before the write and one after it are each the list's as it is then.
+system Later(mut Store store, mut Results t)
+{
+    t.ticks += 1;
+    if (t.ticks != 2) return;
+    int before = store.numbers.count;
+    store.numbers.Add(1000);
+    Expect(t, before == 298 && store.numbers.count == 299);
+}

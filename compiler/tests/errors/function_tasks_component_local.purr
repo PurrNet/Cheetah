@@ -1,0 +1,25 @@
+// expect: 'Start' starts a task with its 'value' from a match entity, and 'v' in this Edit is local
+// expect: it starts the task on line 12
+// expect: pass the task the values it needs, or start it from code that runs for that entity
+component LocalValue { int value; }
+local singleton Viewer { bool ready; LocalEntity entity; }
+scene Main { }
+async void Pulse(mut local LocalValue value)
+{
+    await Wait.Seconds(0.1);
+    value.value += 1;
+}
+void Start(mut local LocalValue value) { Pulse(value); }
+view Make(mut Viewer viewer)
+{
+    if (viewer.ready) return;
+    viewer.ready = true;
+    viewer.entity = local Spawn(LocalValue);
+}
+view Advance(mut Viewer viewer, mut World world)
+{
+    world.Edit<LocalValue>(viewer.entity, v)
+    {
+        Start(v);
+    }
+}

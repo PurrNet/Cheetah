@@ -1,0 +1,8 @@
+// expect: only views and local handlers can call Shards.Of
+settings { shards = true; reach = 8; }
+scene Main { }
+component Rock { [Position] float2 position; int shard; }
+system Count(mut Rock rock)
+{
+    rock.shard = Shards.Of(this);
+}

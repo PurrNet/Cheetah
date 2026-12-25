@@ -1,0 +1,8 @@
+// expect: 'Player' appears twice. An entity has at most one of each component
+component Player { float3 speed; }
+scene Main { }
+
+event(EarlySpawned) Setup(with Main)
+{
+    Spawn(Player, Player);
+}

@@ -1,0 +1,48 @@
+// player_camera.purr for a host whose world is z up and in centimeters, as Unreal's (settings zUp and meter),
+// and the same camera by the helpers simulated code reads its own through.
+// Any function of the match reads another player's too, and a task. player_camera_z_up_test.c holds what comes out.
+settings { zUp = true; meter = 100; }
+
+singleton Read { float3 place; quaternion turn; float near; float far; float size; }
+
+component Turret { bool unused; }
+
+prefab Aiming { Turret { }; }
+
+input Hand { int unused; }
+
+event(PlayerJoined joined) Join() { if (joined.player == PlayerID(1)) Spawn(Aiming, Owner { player = joined.player }); }
+
+system Hold(with Turret, Hand hand, mut Read read)
+{
+    read.place = PurrCameraPlace(hand.purrCamera);
+    read.turn = PurrCameraTurn(hand.purrCamera);
+    read.near = PurrCameraNear(hand.purrCamera);
+    read.far = PurrCameraFar(hand.purrCamera);
+    read.size = PurrCameraSize(hand.purrCamera);
+}
+
+singleton Helped { float3 place; float3 event; float3 later; }
+
+float3 EyeOf(PlayerID who) { return PurrPlayerCamera.Of(who).position; }
+
+float3 Eye(int number) { return EyeOf(PlayerID(number)); } // Two calls from the system
+
+system Help(mut Helped helped) { helped.place = Eye(1); }
+
+async void Watch(mut Helped helped)
+{
+    await Wait.Ticks(5);
+    helped.later = EyeOf(PlayerID(1));
+}
+
+async event(Spawned) Began(with Turret, mut Helped helped)
+{
+    Watch(helped);
+    await Wait.Ticks(4);
+    helped.event = PurrPlayerCamera.Of(PlayerID(1)).position;
+}
+
+local singleton Drawn { float3 place; }
+
+view Draw(mut Drawn drawn) { drawn.place = Eye(1); }

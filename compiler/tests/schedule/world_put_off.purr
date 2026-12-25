@@ -1,0 +1,311 @@
+// A per-entity system that changes other entities' components through its
+// World (world.Edit, world.Set) goes across threads when those writes can be
+// put off until its entities are done: each takes only plain values from the
+// row, its block changes only what it edits, and nothing of the system reads
+// the component as it is but what's put off with the read
+// (world_put_off_reads.purr has those). Anything else keeps its entities in
+// order on one thread, and the schedule says which rule did, and where.
+
+component Unit
+{
+    Entity target;
+    Entity other;
+    int power;
+    float weight;
+}
+component Health
+{
+    int value = 100;
+    int hits;
+}
+component Armor { int value; }
+component Label { string name; }
+singleton Score
+{
+    int total;
+    int limit;
+}
+singleton Rules { int cap; }
+event Hit { int amount; }
+scene Main { }
+
+event(EarlySpawned) Setup(with Main)
+{
+    var a = Spawn(Health, Armor, Label);
+    Spawn(Unit { target = a, other = a, power = 3 });
+    Spawn(Unit { target = a, other = a, power = 1 }, Health);
+    Spawn(Unit { target = a, other = a, power = 2 }, Crew { leader = a }, Job, Seat);
+}
+
+void Hurt(mut Health health, int amount)
+{
+    health.value -= amount;
+    health.hits++;
+}
+int Sight(Entity target, World world) { return world.Get<Health>(target).value; }
+Entity Nearest(Unit unit) { return unit.power > 2 ? unit.target : unit.other; }
+Armor Plate(Unit unit) { return Armor { value = unit.power }; }
+void Twice(Action content)
+{
+    content();
+    content();
+}
+extern int Poke(int value);
+
+// An Edit of another entity, with a value the row worked out: its entities across threads. Whether the entity
+// has one is the same whenever it's asked.
+system Shoot(Unit unit, mut World world)
+{
+    if (!world.Has<Health>(unit.target)) return;
+    mut var y = unit.weight;
+    for (var i = 0; i < 8; i++) y = Math.Sin(y) + Math.Cos(y);
+    var damage = unit.power * 2 + int(y);
+    world.Edit<Health>(unit.target, health) { health.value -= damage; }
+}
+// A Set, its value made of the row's
+system Mark(Unit unit, mut World world)
+{
+    mut var y = unit.weight;
+    for (var i = 0; i < 8; i++) y = Math.Sin(y) + Math.Cos(y);
+    world.Set<Armor>(unit.target, Armor { value = unit.power + int(y) });
+}
+// Under an `if` and in a loop, two names in one Edit, a block with a local, a loop, a function handed what's
+// edited and a read-only singleton
+system Burn(Unit unit, Rules rules, mut World world)
+{
+    mut var y = unit.weight;
+    for (var i = 0; i < 16; i++) y = Math.Sin(y) + Math.Cos(y);
+    for (var round = 0; round < 2; round++)
+    {
+        if (unit.power <= round) continue;
+        world.Edit<Health>(unit.target, health), world.Edit<Armor>(unit.other, armor)
+        {
+            var left = armor.value - unit.power;
+            if (left < 0) Hurt(health, round - left);
+            for (var i = 0; i < round; i++) armor.value = armor.value * 2 - int(y);
+            if (health.value > rules.cap) health.value = rules.cap;
+        }
+    }
+}
+// It gathers into a singleton and edits: one log
+system Tally(Unit unit, mut Score score, mut World world)
+{
+    mut var y = unit.weight;
+    for (var i = 0; i < 16; i++) y = Math.Sin(y) + Math.Cos(y);
+    score.total += int(y);
+    world.Edit<Health>(unit.target, health) { health.hits += unit.power; }
+}
+// What the tick started with is the same whenever it's read
+system Recall(Unit unit, mut World world)
+{
+    mut var y = unit.weight;
+    for (var i = 0; i < 8; i++) y = Math.Sin(y) + Math.Cos(y);
+    var was = world.GetPrevious<Health>(unit.target).value;
+    world.Edit<Health>(unit.target, health) { health.value = was - int(y); }
+}
+
+// It reads the component it edits into a variable the Edit after it is made from: both would be put off as one,
+// and with nothing else in its rows that's most of what they do
+system Peek(Unit unit, mut World world)
+{
+    var seen = world.Get<Health>(unit.other).value;
+    world.Edit<Health>(unit.target, health) { health.value -= seen; }
+}
+// ...as a parameter
+system Own(Unit unit, Health mine, mut World world)
+{
+    world.Edit<Health>(unit.target, health) { health.value -= mine.hits; }
+}
+// ...through a query
+system Scan(Unit unit, query (Health health) all, mut World world)
+{
+    mut var most = 0;
+    foreach (var row in all) most = Math.Max(most, row.health.value);
+    world.Edit<Health>(unit.target, health) { health.value = most; }
+}
+// ...in a function it calls (one that writes it there is put off with the system's own: world_put_off_calls.purr)
+system Pass(Unit unit, mut World world)
+{
+    var seen = Sight(unit.target, world);
+    world.Edit<Health>(unit.target, health) { health.value -= seen; }
+}
+// Its block sends
+system Tell(Unit unit, mut World world)
+{
+    world.Edit<Health>(unit.target, health)
+    {
+        health.value -= unit.power;
+        Send(Hit { amount = unit.power });
+    }
+}
+// ...rolls
+system Gamble(Unit unit, mut World world)
+{
+    world.Edit<Health>(unit.target, health) { health.value -= Random.NextInt(6); }
+}
+// ...returns, which would end the row
+system Leave(Unit unit, mut World world)
+{
+    world.Edit<Health>(unit.target, health)
+    {
+        if (health.value < 0) return;
+        health.value -= unit.power;
+    }
+    world.Set<Armor>(unit.other, Armor { value = 1 });
+}
+// ...leaves a loop around it
+system Stop(Unit unit, mut World world)
+{
+    for (var i = 0; i < unit.power; i++)
+    {
+        world.Edit<Health>(unit.target, health)
+        {
+            if (health.value < i) break;
+            health.value -= i;
+        }
+    }
+}
+// ...changes a local of the row's
+system Carry(Unit unit, mut World world)
+{
+    mut var seen = 0;
+    world.Edit<Health>(unit.target, health)
+    {
+        seen = health.value;
+        health.value = 0;
+    }
+    world.Set<Armor>(unit.other, Armor { value = seen });
+}
+// ...names a singleton the system gathers into
+system Cap(Unit unit, mut Score score, mut World world)
+{
+    score.total += unit.power;
+    world.Edit<Health>(unit.target, health) { health.value = Math.Min(health.value, score.limit); }
+}
+// ...reads another component through the World, which nothing of it writes: a plain value of the row's, and with
+// nothing else in its rows the Edit is most of what they do
+system Lean(Unit unit, mut World world)
+{
+    world.Edit<Health>(unit.target, health) { health.value += world.Get<Armor>(unit.other).value; }
+}
+// The entity is a call of the game's
+system Seek(Unit unit, mut World world)
+{
+    world.Edit<Health>(Nearest(unit), health) { health.value -= 1; }
+}
+// ...and so is a Set's value
+system Forge(Unit unit, mut World world)
+{
+    world.Set<Armor>(unit.target, Plate(unit));
+}
+// A component with text changes a heap
+system Name(Unit unit, mut World world)
+{
+    world.Edit<Label>(unit.target, label) { label.name = "hit"; }
+}
+// One of the engine's
+system Shove(Unit unit, mut World world)
+{
+    world.Edit<Transform>(unit.target, transform) { transform.localPosition.x += 1; }
+}
+// In the block of a call that's copied into the system: the system's own statement, wherever the function runs it
+system Echo(Unit unit, mut World world)
+{
+    Twice()
+    {
+        world.Edit<Health>(unit.target, health) { health.value -= unit.power; }
+    }
+}
+// It calls C, which runs in its entities' order
+system Prod(Unit unit, mut World world)
+{
+    var amount = Poke(unit.power);
+    world.Edit<Health>(unit.target, health) { health.value -= amount; }
+}
+// The edit is all its entities do: nothing for a thread to take
+system Tiny(Unit unit, mut World world)
+{
+    world.Edit<Health>(unit.target, health) { health.value -= unit.power; }
+}
+
+// A block hands the row's own component, whole, to code that asks whose it is (a method that names `this`, or
+// reads the tick's start through its component's `world`, and a function that calls one on its parameter): the
+// component's entity is logged with it, and the world is the match's wherever the block runs
+component Crew
+{
+    Entity leader;
+    int rank;
+
+    Entity Self() { return this; }
+    void Tell(mut Health health) { health.hits += rank + world.GetPrevious<Health>(leader).hits; }
+}
+component Seat { Entity by; }
+void Sit(mut Seat seat, Crew crew) { seat.by = crew.Self(); }
+system Board(Unit unit, Crew crew, mut World world)
+{
+    mut var y = unit.weight;
+    for (var i = 0; i < 8; i++) y = Math.Sin(y) + Math.Cos(y);
+    world.Edit<Seat>(unit.target, seat) { Sit(seat, crew); }
+    world.Edit<Health>(crew.leader, health)
+    {
+        health.value -= int(y);
+        crew.Tell(health);
+    }
+}
+// ...and a component of a query's row has its row's entity (with work enough beside a loop of edits, which
+// counts as often as a loop of unknown length is reckoned to run)
+system Muster(Unit unit, query (Crew crew) all, mut World world)
+{
+    mut var y = unit.weight;
+    for (var i = 0; i < 32; i++) y = Math.Sin(y) + Math.Cos(y);
+    foreach (var row in all)
+    {
+        world.Edit<Seat>(unit.target, seat) { Sit(seat, row.crew); }
+    }
+}
+// A write in a loop's own line is a statement as any other is
+system Lap(Unit unit, mut World world)
+{
+    mut var y = unit.weight;
+    for (var i = 0; i < 8; i++) y = Math.Sin(y) + Math.Cos(y);
+    for (mut var k = 0; k < 2; world.Set<Armor>(unit.target, Armor { value = k }))
+    {
+        k++;
+        y += 1;
+    }
+}
+// Its block calls a function another package may replace
+virtual void Graze(mut Health health, int amount) { health.value -= amount; }
+system Brush(Unit unit, mut World world)
+{
+    mut var y = unit.weight;
+    for (var i = 0; i < 8; i++) y = Math.Sin(y) + Math.Cos(y);
+    world.Edit<Health>(unit.target, health) { Graze(health, int(y)); }
+}
+// ...hands the World on, if only to read the tick's start (worked out before the Edit, it's a plain value)
+int Before(World world, Entity e) { return world.GetPrevious<Armor>(e).value; }
+system Lend(Unit unit, mut World world)
+{
+    mut var y = unit.weight;
+    for (var i = 0; i < 8; i++) y = Math.Sin(y) + Math.Cos(y);
+    world.Edit<Health>(unit.target, health) { health.value -= Before(world, unit.other) + int(y); }
+}
+// It changes tasks, which are the match's in the order they start
+component Job { Task work; }
+system Halt(Unit unit, Job job, mut World world)
+{
+    mut var y = unit.weight;
+    for (var i = 0; i < 8; i++) y = Math.Sin(y) + Math.Cos(y);
+    job.work.Cancel();
+    world.Edit<Health>(unit.target, health) { health.value -= int(y); }
+}
+// A loop of edits and little else: each counts as often as its loop runs, and that's most of what its entities do
+system Salvo(Unit unit, mut World world)
+{
+    mut var y = unit.weight;
+    y = Math.Sin(y) + Math.Cos(y);
+    for (var i = 0; i < 3; i++)
+    {
+        world.Edit<Health>(unit.target, health) { health.value -= int(y) + i; }
+    }
+}

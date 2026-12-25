@@ -1,0 +1,16 @@
+// expect: 'Tail' holds an array of more than 4096 elements, so it can't have methods
+// expect: use a function with a 'mut' parameter, like 'void Push(mut Tail state, float sample)'
+struct Tail
+{
+    int at;
+    float[96000] line;
+
+    float First()
+    {
+        return line[0];
+    }
+}
+
+scene Main
+{
+}

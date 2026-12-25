@@ -1,0 +1,163 @@
+# List: 49 of 56 mapped, 7 refused with their reasons
+# Dictionary: 19 of 27 mapped, 8 refused with their reasons
+# Dictionary.KeyCollection: 2 of 5 mapped, 3 refused with their reasons
+# Dictionary.ValueCollection: 1 of 4 mapped, 3 refused with their reasons
+# HashSet: 21 of 32 mapped, 11 refused with their reasons
+# Queue: 13 of 16 mapped, 3 refused with their reasons
+# Stack: 13 of 16 mapped, 3 refused with their reasons
+List.Add(int): mapped
+List.AddRange(IEnumerable<int>): mapped
+List.AsReadOnly(): refused: PCS0551: `AsReadOnly` isn't supported in simulated code. Pass the list itself.
+List.BinarySearch(int): mapped
+List.BinarySearch(int, IComparer<int>?): refused: PCS0551: `BinarySearch` can't take a comparer in simulated code. Remove it. Numbers and enums are ordered by value.
+List.BinarySearch(int, int, int, IComparer<int>?): refused: PCS0551: `BinarySearch` can't take a comparer in simulated code. Remove it. Numbers and enums are ordered by value.
+List.Capacity: refused: PCS0551: `Capacity` can't be read in simulated code. Use `Count`.
+List.Capacity =: mapped
+List.Clear(): mapped
+List.Contains(int): mapped
+List.ConvertAll<TOutput>(Converter<int, TOutput>): mapped
+List.CopyTo(int, int[], int, int): mapped
+List.CopyTo(int[]): mapped
+List.CopyTo(int[], int): mapped
+List.Count: mapped
+List.EnsureCapacity(int): refused: PCS0551: `EnsureCapacity` returns no value in simulated code. Write `list.EnsureCapacity(n);` as its own statement, and read `Count` for the size.
+List.Exists(Predicate<int>): mapped
+List.Find(Predicate<int>): mapped
+List.FindAll(Predicate<int>): mapped
+List.FindIndex(Predicate<int>): mapped
+List.FindIndex(int, Predicate<int>): mapped
+List.FindIndex(int, int, Predicate<int>): mapped
+List.FindLast(Predicate<int>): mapped
+List.FindLastIndex(Predicate<int>): mapped
+List.FindLastIndex(int, Predicate<int>): mapped
+List.FindLastIndex(int, int, Predicate<int>): mapped
+List.ForEach(Action<int>): mapped
+List.GetEnumerator(): refused: PCS0551: `GetEnumerator` isn't supported in simulated code. Use `foreach`.
+List.GetRange(int, int): mapped
+List.IndexOf(int): mapped
+List.IndexOf(int, int): mapped
+List.IndexOf(int, int, int): mapped
+List.Insert(int, int): mapped
+List.InsertRange(int, IEnumerable<int>): mapped
+List.LastIndexOf(int): mapped
+List.LastIndexOf(int, int): mapped
+List.LastIndexOf(int, int, int): mapped
+List.Remove(int): mapped
+List.RemoveAll(Predicate<int>): mapped
+List.RemoveAt(int): mapped
+List.RemoveRange(int, int): mapped
+List.Reverse(): mapped
+List.Reverse(int, int): mapped
+List.Slice(int, int): mapped
+List.Sort(): mapped
+List.Sort(Comparison<int>): mapped
+List.Sort(IComparer<int>?): mapped
+List.Sort(int, int, IComparer<int>?): refused: PCS0551: `Sort` can't sort part of a list in simulated code. Copy that part to its own list, sort it, and copy it back.
+List.ToArray(): mapped
+List.TrimExcess(): mapped
+List.TrueForAll(Predicate<int>): mapped
+List.this[int]: mapped
+List.this[int] =: mapped
+new List(): mapped
+new List(IEnumerable<int>): mapped
+new List(int): mapped
+Dictionary.Add(int, int): mapped
+Dictionary.Clear(): mapped
+Dictionary.Comparer: refused: PCS0551: A Dictionary's `Comparer` isn't available in simulated code. Remove it. Keys are compared by value.
+Dictionary.ContainsKey(int): mapped
+Dictionary.ContainsValue(int): mapped
+Dictionary.Count: mapped
+Dictionary.EnsureCapacity(int): refused: PCS0551: `EnsureCapacity` returns no value in simulated code. Write `map.EnsureCapacity(n);` as its own statement, and read `Count` for the size.
+Dictionary.GetEnumerator(): refused: PCS0551: `GetEnumerator` isn't supported in simulated code. Use `foreach (var entry in map)` with `entry.Key` and `entry.Value`.
+Dictionary.Keys: mapped
+Dictionary.OnDeserialization(object?): refused: PCS0551: `OnDeserialization` isn't supported in simulated code. Remove it. Dictionaries are saved and synced for you.
+Dictionary.Remove(int): mapped
+Dictionary.Remove(int, out int): mapped
+Dictionary.TrimExcess(): mapped
+Dictionary.TrimExcess(int): mapped
+Dictionary.TryAdd(int, int): mapped
+Dictionary.TryGetValue(int, out int): mapped
+Dictionary.Values: mapped
+Dictionary.this[int]: mapped
+Dictionary.this[int] =: mapped
+new Dictionary(): mapped
+new Dictionary(IDictionary<int, int>): mapped
+new Dictionary(IDictionary<int, int>, IEqualityComparer<int>?): refused: PCS0143: A map can't take a comparer in simulated code. Use `new Dictionary<...>(map)`.
+new Dictionary(IEnumerable<KeyValuePair<int, int>>): mapped
+new Dictionary(IEnumerable<KeyValuePair<int, int>>, IEqualityComparer<int>?): refused: PCS0143: A map can't take a comparer in simulated code. Use `new Dictionary<...>(map)`.
+new Dictionary(IEqualityComparer<int>?): refused: PCS0143: A map can't take a comparer in simulated code. Use `new Dictionary<...>()`.
+new Dictionary(int): mapped
+new Dictionary(int, IEqualityComparer<int>?): refused: PCS0143: A map can't take a comparer in simulated code. Use `new Dictionary<...>(i)`.
+Dictionary.KeyCollection.Contains(int): mapped
+Dictionary.KeyCollection.CopyTo(int[], int): refused: PCS0551: `CopyTo` isn't supported for a dictionary's Keys. Use `new List<...>(map.Keys)`, or a loop.
+Dictionary.KeyCollection.Count: mapped
+Dictionary.KeyCollection.GetEnumerator(): refused: PCS0551: `GetEnumerator` isn't supported in simulated code. Use `foreach (var key in map.Keys)`.
+new Dictionary.KeyCollection(Dictionary<int, int>): refused: PCS0300: A dictionary's Keys can't be stored in simulated code. Use `foreach (var key in map.Keys)`, or copy them: `var keys = new List<...>(map.Keys);`
+Dictionary.ValueCollection.CopyTo(int[], int): refused: PCS0551: `CopyTo` isn't supported for a dictionary's Values. Use `new List<...>(map.Values)`, or a loop.
+Dictionary.ValueCollection.Count: mapped
+Dictionary.ValueCollection.GetEnumerator(): refused: PCS0551: `GetEnumerator` isn't supported in simulated code. Use `foreach (var value in map.Values)`.
+new Dictionary.ValueCollection(Dictionary<int, int>): refused: PCS0300: A dictionary's Values can't be stored in simulated code. Use `foreach (var value in map.Values)`, or copy them: `var values = new List<...>(map.Values);`
+HashSet.Add(int): mapped
+HashSet.Clear(): mapped
+HashSet.Comparer: refused: PCS0551: A HashSet's `Comparer` isn't available in simulated code. Remove it. Keys are compared by value.
+HashSet.Contains(int): mapped
+HashSet.CopyTo(int[]): refused: PCS0551: `CopyTo` isn't supported for a HashSet. Use `new List<T>(set)`, or a loop.
+HashSet.CopyTo(int[], int): refused: PCS0551: `CopyTo` isn't supported for a HashSet. Use `new List<T>(set)`, or a loop.
+HashSet.CopyTo(int[], int, int): refused: PCS0551: `CopyTo` isn't supported for a HashSet. Use `new List<T>(set)`, or a loop.
+HashSet.Count: mapped
+HashSet.CreateSetComparer(): refused: PCS0551: `CreateSetComparer` isn't supported in simulated code. Use a number as the key instead of a set.
+HashSet.EnsureCapacity(int): refused: PCS0551: `EnsureCapacity` returns no value in simulated code. Write `set.EnsureCapacity(n);` as its own statement, and read `Count` for the size.
+HashSet.ExceptWith(IEnumerable<int>): mapped
+HashSet.GetEnumerator(): refused: PCS0551: `GetEnumerator` isn't supported in simulated code. Use `foreach`.
+HashSet.IntersectWith(IEnumerable<int>): mapped
+HashSet.IsProperSubsetOf(IEnumerable<int>): mapped
+HashSet.IsProperSupersetOf(IEnumerable<int>): mapped
+HashSet.IsSubsetOf(IEnumerable<int>): mapped
+HashSet.IsSupersetOf(IEnumerable<int>): mapped
+HashSet.OnDeserialization(object?): refused: PCS0551: `OnDeserialization` isn't supported in simulated code. Remove it. Sets are saved and synced for you.
+HashSet.Overlaps(IEnumerable<int>): mapped
+HashSet.Remove(int): mapped
+HashSet.RemoveWhere(Predicate<int>): mapped
+HashSet.SetEquals(IEnumerable<int>): mapped
+HashSet.SymmetricExceptWith(IEnumerable<int>): mapped
+HashSet.TrimExcess(): mapped
+HashSet.TryGetValue(int, out int): mapped
+HashSet.UnionWith(IEnumerable<int>): mapped
+new HashSet(): mapped
+new HashSet(IEnumerable<int>): mapped
+new HashSet(IEnumerable<int>, IEqualityComparer<int>?): refused: PCS0143: A set can't take a comparer in simulated code. Use `new HashSet<...>(list)`.
+new HashSet(IEqualityComparer<int>?): refused: PCS0143: A set can't take a comparer in simulated code. Use `new HashSet<...>()`.
+new HashSet(int): mapped
+new HashSet(int, IEqualityComparer<int>?): refused: PCS0143: A set can't take a comparer in simulated code. Use `new HashSet<...>(i)`.
+Queue.Clear(): mapped
+Queue.Contains(int): mapped
+Queue.CopyTo(int[], int): refused: PCS0551: `CopyTo` isn't supported for a Queue. Use `queue.ToArray()`.
+Queue.Count: mapped
+Queue.Dequeue(): mapped
+Queue.Enqueue(int): mapped
+Queue.EnsureCapacity(int): refused: PCS0551: `EnsureCapacity` returns no value in simulated code. Write `queue.EnsureCapacity(n);` as its own statement, and read `Count` for the size.
+Queue.GetEnumerator(): refused: PCS0551: `GetEnumerator` isn't supported in simulated code. Use `foreach`.
+Queue.Peek(): mapped
+Queue.ToArray(): mapped
+Queue.TrimExcess(): mapped
+Queue.TryDequeue(out int): mapped
+Queue.TryPeek(out int): mapped
+new Queue(): mapped
+new Queue(IEnumerable<int>): mapped
+new Queue(int): mapped
+Stack.Clear(): mapped
+Stack.Contains(int): mapped
+Stack.CopyTo(int[], int): refused: PCS0551: `CopyTo` isn't supported for a Stack. Use `stack.ToArray()`.
+Stack.Count: mapped
+Stack.EnsureCapacity(int): refused: PCS0551: `EnsureCapacity` returns no value in simulated code. Write `stack.EnsureCapacity(n);` as its own statement, and read `Count` for the size.
+Stack.GetEnumerator(): refused: PCS0551: `GetEnumerator` isn't supported in simulated code. Use `foreach`.
+Stack.Peek(): mapped
+Stack.Pop(): mapped
+Stack.Push(int): mapped
+Stack.ToArray(): mapped
+Stack.TrimExcess(): mapped
+Stack.TryPeek(out int): mapped
+Stack.TryPop(out int): mapped
+new Stack(): mapped
+new Stack(IEnumerable<int>): mapped
+new Stack(int): mapped

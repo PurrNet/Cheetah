@@ -1,0 +1,27 @@
+seeker.gd:56 Seeker._reads: 'target' may have no Health here. If so, this read gives zeros and logs an error once. Test it first: if not is_instance_valid(target): return
+seeker.gd:60 Seeker._changes: 'target' may have no Health here. If so, this change does nothing and logs an error once. Test it first: if not is_instance_valid(target): return
+seeker.gd:61 Seeker._changes: 'spare' may have no Health here. If so, this change does nothing and logs an error once. Test it first: if not is_instance_valid(spare): return
+seeker.gd:65 Seeker._calls: 'target' may have no Health here. If so, hurt doesn't run and logs an error once. Test it first: if not is_instance_valid(target): return
+seeker.gd:69 Seeker._asks: 'target' may have no Health here. If so, lives runs on a Health of zeros and logs an error once. Test it first: if not is_instance_valid(target): return
+seeker.gd:74 Seeker._chain: 'target' may have no Health here. If so, this read gives zeros and logs an error once. Test it first: if not is_instance_valid(target): return
+seeker.gd:74 Seeker._chain: 'target.next' may have no Health here. If so, this read gives zeros and logs an error once. Test it first: if not is_instance_valid(target.next): return
+seeker.gd:79 Seeker._elements: 'each' may have no Health here. If so, this read gives zeros and logs an error once. Test it first: if not is_instance_valid(each): continue
+seeker.gd:81 Seeker._elements: 'all[i]' may have no Health here. If so, this read gives zeros and logs an error once. Test it first: if not is_instance_valid(all[i]): continue
+seeker.gd:85 Seeker._places: 'target' may have no node here. If so, this read gives zeros and logs an error once. Test it first: if not is_instance_valid(target): return
+seeker.gd:86 Seeker._places: 'plain' may have no node here. If so, this read gives zeros and logs an error once. Test it first: if not is_instance_valid(plain): return
+seeker.gd:90 Seeker._turns: 'plain' may have no node here. If so, this read gives zeros and logs an error once. Test it first: if not is_instance_valid(plain): return
+seeker.gd:91 Seeker._turns: 'target' may have no node here. If so, this read gives zeros and logs an error once. Test it first: if not is_instance_valid(target): return
+seeker.gd:95 Seeker._axes: 'plain' may have no node here. If so, this read gives zeros and logs an error once. Test it first: if not is_instance_valid(plain): return
+seeker.gd:96 Seeker._axes: 'target' may have no node here. If so, this read gives zeros and logs an error once. Test it first: if not is_instance_valid(target): return
+seeker.gd:100 Seeker._moves: 'target' may have no node here. If so, this change does nothing and logs an error once. Test it first: if not is_instance_valid(target): return
+seeker.gd:101 Seeker._moves: 'plain' may have no node here. If so, this read gives zeros and logs an error once. Test it first: if not is_instance_valid(plain): return
+seeker.gd:105 Seeker._bodies: 'target' may have no node here. If so, this change does nothing and logs an error once. Test it first: if not is_instance_valid(target): return
+seeker.gd:106 Seeker._bodies: 'spare' may have no SimulatedRigidBody3D here. If so, this change does nothing and logs an error once. Test it first: if not is_instance_valid(spare): return
+seeker.gd:110 Seeker._owners: 'plain' may have no node here. If so, this read gives zeros and logs an error once. Test it first: if not is_instance_valid(plain): return
+seeker.gd:115 Seeker._frees: 'target' may have no node here. If so, this destroys nothing and logs an error once. Test it first: if not is_instance_valid(target): return
+seeker.gd:119 Seeker._hangs: 'plain' may have no node here. If so, this change does nothing and logs an error once. Test it first: if not is_instance_valid(plain): return
+seeker.gd:123 Seeker._hangs_there: 'plain' may have no node here. If so, this gives it no parent and logs an error once. Test it first: if not is_instance_valid(plain): return
+seeker.gd:127 Seeker._counts: 'plain' may have no node here. If so, this count gives 0 and logs an error once. Test it first: if not is_instance_valid(plain): return
+seeker.gd:131 Seeker._hides: 'plain' may have no node here. If so, this change does nothing and logs an error once. Test it first: if not is_instance_valid(plain): return
+seeker.gd:132 Seeker._hides: 'target' may have no node here. If so, this change does nothing and logs an error once. Test it first: if not is_instance_valid(target): return
+seeker.gd:136 Seeker._shows: 'target' may have no node here. If so, this change does nothing and logs an error once. Test it first: if not is_instance_valid(target): return

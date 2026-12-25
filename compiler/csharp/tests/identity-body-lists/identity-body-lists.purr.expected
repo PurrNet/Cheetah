@@ -1,0 +1,288 @@
+settings
+{
+    title = "Unity's Rigidbody kept in a list, run";
+    tickRate = 50;
+    maxPlayers = 1;
+}
+
+component Census
+{
+    int ticks;
+    int bodies;
+    bool any;
+    float3 first;
+}
+
+[Tick]
+system Census_Count(mut Census census, query (Box3D.Body rigidbody, without Box3D.CharacterController) everyRigidbody, World world)
+{
+    census.ticks += 1;
+    census.bodies = CountOfBox3DBody(everyRigidbody);
+    Entity<Box3D.Body> one = FirstOfBox3DBody(everyRigidbody);
+    census.any = world.Has<Box3D.Body>(one);
+    if (census.any) census.first = world.Get<Box3D.Body>(one).position;
+}
+
+component Gust
+{
+    float3 wind;
+    List<Entity<Box3D.Body>> bodies;
+}
+
+event(Spawned) Gust_OnSpawned(mut Gust gust, query (Box3D.Body rigidbody, without Box3D.CharacterController) everyRigidbody)
+{
+    gust.bodies = AllOfBox3DBody(everyRigidbody);
+}
+
+[Tick]
+[FixedStep]
+system Gust_FixedUpdate(Gust gust, Time time, mut World world)
+{
+    for (int i = 0; i < gust.bodies.count; i++)
+    {
+        world.Edit<Box3D.Body>(gust.bodies[i], rigidbody)
+        {
+            rigidbody.impulse += (gust.wind) * time.dt;
+        }
+    }
+}
+
+component Magnet
+{
+    float strength = 50.0;
+    float range = 10.0;
+    bool repel = false;
+    UnityEngine.Tag affectedTag = UnityEngine.Tag.Metal;
+    int kept;
+    List<Entity<Box3D.Body>> bodies = [];
+}
+
+event(Spawned) Magnet_OnSpawned(mut Magnet magnet, query (Box3D.Body rigidbody, without Box3D.CharacterController) everyRigidbody, World world)
+{
+    foreach (Entity<Box3D.Body> rb in AllOfBox3DBody(everyRigidbody))
+    {
+        if (UnityEngine.TagFields.Magnet.affectedTag.Has(world, rb, magnet.affectedTag)) magnet.bodies.Add(rb);
+    }
+}
+
+[Tick]
+[FixedStep]
+system Magnet_FixedUpdate(Transform transform, mut Magnet magnet, Time time, mut World world)
+{
+    mut int count = 0;
+    foreach (var b in magnet.bodies)
+    {
+        if (!world.Has<Box3D.Body>(b)) continue;
+        count += 1;
+    }
+    magnet.kept = count;
+    for (int i = magnet.bodies.count - 1; i >= 0; i--)
+    {
+        Entity<Box3D.Body> rb = magnet.bodies[i];
+        if (!world.Has<Box3D.Body>(rb))
+        {
+            magnet.bodies.RemoveAt(i);
+            continue;
+        }
+        float3 offset = transform.position - world.Get<Box3D.Body>(rb).position;
+        float sqrDist = Math.LengthSq(offset);
+        if (sqrDist > magnet.range * magnet.range || sqrDist < 0.01) continue;
+        float magnitude = magnet.strength / sqrDist;
+        float3 force = UnityVector3Normalized(offset) * magnitude;
+        world.Edit<Box3D.Body>(rb, rigidbody)
+        {
+            rigidbody.impulse += (magnet.repel ? -force : force) * time.dt;
+        }
+    }
+}
+
+scene Main { }
+
+event(EarlySpawned) Rules_Setup(with Main)
+{
+    Spawn(Scrap, Box3D.Body { gravityScale = 0, position = float3(3, 0, 0), mass = 1 }, Box3D.Box);
+    Spawn(Magnet, Transform);
+    Spawn(Box3D.Body { gravityScale = 0, position = float3(0, 3, 0), mass = 1 }, Box3D.Box);
+    Spawn(Updraft, Box3D.Body { type = Box3D.BodyType.Static, position = float3(0, 0, 20) }, Box3D.Box { size = float3(4, 4, 4), sensor = true });
+    Spawn(Box3D.Body { gravityScale = 0, position = float3(0, 0, 15), velocity = float3(0, 0, 5), mass = 1 }, Box3D.Box);
+    Spawn(Census);
+    Spawn(Gust);
+}
+
+component Scrap
+{
+    int ticks;
+}
+
+event(EarlySpawned) Scrap_OnEarlySpawned(with Scrap)
+{
+    UnityEngine.SetTag.Metal(this);
+}
+
+[Tick]
+system Scrap_Rust(mut Scrap scrap)
+{
+    scrap.ticks += 1;
+    if (scrap.ticks == 30) this.Destroy();
+}
+
+component Updraft
+{
+    float lift = 5.0;
+    int holding;
+    int entered;
+    int left;
+    List<Entity<Box3D.Body>> inside = [];
+}
+
+event(Box3D.Touched touched) Updraft_OnTriggerEnter(mut Updraft updraft, World world)
+{
+    if (!touched.sensor) return;
+    Entity other = touched.otherPart;
+    Entity<Box3D.Body> rb = UnityRigidbody(world, other);
+    if (world.Has<Box3D.Body>(rb) && !updraft.inside.Contains(rb))
+    {
+        updraft.inside.Add(rb);
+        updraft.entered += 1;
+    }
+}
+
+event(Box3D.Parted parted) Updraft_OnTriggerExit(mut Updraft updraft, World world)
+{
+    if (!parted.sensor) return;
+    Entity other = parted.otherPart;
+    if (updraft.inside.Remove(UnityRigidbody(world, other))) updraft.left += 1;
+}
+
+[Tick]
+[FixedStep]
+system Updraft_FixedUpdate(mut Updraft updraft, Time time, mut World world)
+{
+    foreach (Entity<Box3D.Body> rb in updraft.inside)
+    {
+        world.Edit<Box3D.Body>(rb, rigidbody)
+        {
+            rigidbody.velocity += UnityPushed(rigidbody.type, (float3(0, 1, 0) * updraft.lift) * time.dt);
+        }
+    }
+    updraft.holding = updraft.inside.count;
+}
+
+// Unity's FindObjectsOfType<Rigidbody>(): every entity whose body moves (scenery, a static body, has no Rigidbody in
+// Unity), in the order the simulation keeps its entities: a list made where it is asked for
+List<Entity<Box3D.Body>> AllOfBox3DBody(query (Box3D.Body rigidbody) rows)
+{
+    mut List<Entity<Box3D.Body>> found = [];
+    foreach (var row in rows)
+        if (row.rigidbody.type != Box3D.BodyType.Static) found.Add(row.entity);
+    return found;
+}
+
+// Unity's FindObjectsOfType<Rigidbody>().Length: how many entities have a body that moves (scenery, a static body, has
+// no Rigidbody in Unity)
+int CountOfBox3DBody(query (Box3D.Body rigidbody) rows)
+{
+    mut var count = 0;
+    foreach (var row in rows)
+        if (row.rigidbody.type != Box3D.BodyType.Static) count += 1;
+    return count;
+}
+
+// Unity's FindObjectOfType<Rigidbody>(): the first entity whose body moves, in the order the simulation keeps its
+// entities; none where there is none
+Entity<Box3D.Body> FirstOfBox3DBody(query (Box3D.Body rigidbody) rows)
+{
+    mut Entity<Box3D.Body> found = default;
+    foreach (var row in rows)
+    {
+        if (row.rigidbody.type == Box3D.BodyType.Static) continue;
+        found = row.entity;
+        break;
+    }
+    return found;
+}
+
+// What a push that no mass divides (Unity's ForceMode.Acceleration and VelocityChange) changes of a body's
+// velocity: nothing of a kinematic or a static one's, as Unity's.
+float3 UnityPushed(Box3D.BodyType type, float3 change)
+{
+    if (type == Box3D.BodyType.Dynamic)
+    {
+        return change;
+    }
+    return float3(0, 0, 0);
+}
+
+// Unity's Rigidbody of a collider (Collider.attachedRigidbody, Collision.rigidbody, RaycastHit.rigidbody): the
+// entity of the body the collider is on, its own or, for a part, the body's, where that body moves; none for
+// scenery, which has no Rigidbody.
+Entity<Box3D.Body> UnityRigidbody(World world, Entity collider)
+{
+    if (world.TryGet<Box3D.Part>(collider, out var part)) return UnityRigidbodyOn(world, part.of);
+    return UnityRigidbodyOn(world, collider);
+}
+
+// Unity's GetComponent<Rigidbody>() of an object: its entity, where it has a body that moves (dynamic or kinematic,
+// as a Rigidbody is), and none where it has none, is scenery or is a character (a CharacterController's own body).
+Entity<Box3D.Body> UnityRigidbodyOn(World world, Entity entity)
+{
+    if (world.TryGet<Box3D.Body>(entity, out var body) && body.type != Box3D.BodyType.Static && !world.Has<Box3D.CharacterController>(entity))
+        return Entity<Box3D.Body>(entity);
+    return default;
+}
+
+// Unity's Vector3.normalized: the vector over its length, or zero when its length is 1e-5 or less.
+float3 UnityVector3Normalized(float3 value)
+{
+    var length = Math.Length(value);
+    if (length > 0.00001) return value / length;
+    return float3(0);
+}
+
+// Unity's tags that the code names: an entity has a tag's component while it has the tag
+namespace UnityEngine.Tags
+{
+    [Sparse] component Metal { }
+}
+
+// `tag = "..."`: an object has one tag, so every other is taken off the entity
+namespace UnityEngine.SetTag
+{
+    void Metal(Entity entity)
+    {
+        entity.Add(UnityEngine.Tags.Metal);
+    }
+}
+
+// The tags a string field of a simulated class read as a tag can be: the one it is declared with, those its code gives it
+// and those the Inspector gives its objects; an entity has none of the others
+namespace UnityEngine.TagFields.Magnet.affectedTag
+{
+    bool Has(World world, Entity entity, UnityEngine.Tag tag)
+    {
+        switch (tag)
+        {
+            case UnityEngine.Tag.Metal: return world.Has<UnityEngine.Tags.Metal>(entity);
+        }
+        return false;
+    }
+}
+
+// A field read as a tag holds which of the tags the code names it is: a number, 0 for none
+namespace UnityEngine
+{
+    enum Tag
+    {
+        Metal = 1,
+    }
+
+    // Its name, read as text: "" for none
+    string TagName(Tag tag)
+    {
+        switch (tag)
+        {
+            case Tag.Metal: return "Metal";
+        }
+        return "";
+    }
+}

@@ -1,0 +1,9 @@
+// expect: 'TakeHit' handles Hit on an entity, and this Send has none
+// expect: write 'entity.Send(Hit { ... })'
+component Health { int value; }
+event Hit { int damage; }
+scene Main { }
+
+event(EarlySpawned) Setup(with Main) { Spawn(Health); }
+system Strike() { Send(Hit { damage = 1 }); }
+event(Hit hit) TakeHit(mut Health health) { health.value -= hit.damage; }

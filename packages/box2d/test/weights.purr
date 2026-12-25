@@ -1,0 +1,161 @@
+using Box2D;
+
+// A body's own weight (weights_test.c): Weight, which the package's Weigh gives Box2D, as the Unity bake gives one to a
+// Rigidbody2D whose mass or inertia the code names, with Unity's 2D numbers.
+// Each body is a box a meter across of density 1 (a kilogram), in no gravity, unless it says. Everything the game
+// changes it changes at ticks of its own, and what Box2D has of each body's weight is read after every step, so a match
+// played again from a snapshot, or by a player who joins, does and reads the same.
+scene Main { }
+
+singleton Weights
+{
+    Entity light;     // Weighs 4: an impulse of (8, 0) and a turn of 1 at tick 5 make it go 2 m/s and turn 1.5 rad/s
+    Entity grown;     // Weighs 4: a ball of half a meter two meters along x comes at tick 10, its inertia is set to 1 at
+                      // 20, and the ball goes at 25
+    Entity ball;      // ...that ball, a part of it
+    Entity shed;      // Weighs 4, with a ball as `grown`'s from the start, which goes at 25; its box grows to 2 by 2 at 30
+    Entity shedBall;
+    Entity set;       // Weighs 8, of inertia 2: a turn of 1 at tick 5 makes it turn 0.5 rad/s
+    Entity odd;       // Told a mass of -3 and an inertia of 0 at tick 2: what its box weighs
+    Entity strange;   // ...a mass that isn't a number and an infinite inertia
+    Entity still;     // Kinematic, weighs 3, of inertia 5, made dynamic at tick 15
+    Entity frozen;    // Its turn locked, of inertia 2, unlocked at tick 12
+    Entity bare;      // No shape, weighs 4, in gravity: it falls, as Unity's does
+    Entity bareless;  // ...the same with no Weight: Box2D weighs it nothing, and it stays
+    Entity sensed;    // A sensor of 2 by 1 alone, weighs 4: nothing solid weighs anything, so its inertia is 1
+    Entity auto;      // Its box's density 2, automatic, of inertia 3, said to weigh 99: it weighs its box's 2
+    Entity pushed;    // Weighs 1 until tick 5, which sets it to weigh 8 and pushes it with (8, 0): it goes 1 m/s, as the
+                      // push is divided by the mass the tick left it
+    float2 lightWeight;    // What Box2D has of each after the step: (mass, inertia)
+    float2 grownWeight;
+    float2 grownCenter;
+    float2 shedWeight;
+    float2 setWeight;
+    float2 oddWeight;
+    float2 strangeWeight;
+    float2 stillWeight;
+    float2 frozenWeight;
+    float2 bareWeight;
+    float2 sensedWeight;
+    float2 autoWeight;
+    float2 pushedVelocity;
+    float3 grownShapes;    // What Box2D works out of each one's shapes: (mass, inertia where solid, 1)
+    float3 sensedShapes;
+    float huge;
+    int tick;
+}
+
+event(EarlySpawned) Setup(with Main, mut Weights weights)
+{
+    weights.huge = 3e38;
+    weights.light = Spawn(Body { position = float2(0, 0), gravityScale = 0 }, Box, Weight { mass = 4 });
+    weights.grown = Spawn(Body { position = float2(10, 0), gravityScale = 0 }, Box, Weight { mass = 4 });
+    weights.shed = Spawn(Body { position = float2(20, 0), gravityScale = 0 }, Box, Weight { mass = 4 });
+    weights.shedBall = Spawn(Circle { radius = 0.5, offset = float2(2, 0) }, Part { of = weights.shed });
+    weights.set = Spawn(Body { position = float2(30, 0), gravityScale = 0 }, Box, Weight { mass = 8, inertia = 2 });
+    weights.odd = Spawn(Body { position = float2(40, 0), gravityScale = 0 }, Box, Weight { mass = 1 });
+    weights.strange = Spawn(Body { position = float2(45, 0), gravityScale = 0 }, Box, Weight { mass = 1 });
+    weights.still = Spawn(Body { type = BodyType.Kinematic, position = float2(50, 0), gravityScale = 0 }, Box,
+        Weight { mass = 3, inertia = 5 });
+    weights.frozen = Spawn(Body { position = float2(60, 0), gravityScale = 0, fixedRotation = true }, Box, Weight { mass = 1, inertia = 2 });
+    weights.bare = Spawn(Body { position = float2(70, 0) }, Weight { mass = 4 });
+    weights.bareless = Spawn(Body { position = float2(75, 0) });
+    weights.sensed = Spawn(Body { position = float2(80, 0), gravityScale = 0 }, Box { size = float2(2, 1), sensor = true }, Weight { mass = 4 });
+    weights.auto = Spawn(Body { position = float2(90, 0), gravityScale = 0 }, Box { density = 2 }, Weight { mass = 99, inertia = 3, automatic = true });
+    weights.pushed = Spawn(Body { position = float2(100, 0), gravityScale = 0 }, Box, Weight { mass = 1 });
+}
+
+[Before(PhysicsStages.Step)]
+system Script(mut Weights weights, mut World world)
+{
+    weights.tick += 1;
+    if (weights.tick == 2)
+    {
+        world.Edit<Weight>(weights.odd, weight)
+        {
+            weight.mass = -3;
+            weight.inertia = 0;
+        }
+        float huge = weights.huge;
+        world.Edit<Weight>(weights.strange, weight)
+        {
+            weight.mass = Math.Sqrt(-1.0);
+            weight.inertia = huge * 10;
+        }
+    }
+    if (weights.tick == 5)
+    {
+        world.Edit<Body>(weights.light, body)
+        {
+            body.impulse = float2(8, 0);
+            body.turn = 1;
+        }
+        world.Edit<Body>(weights.set, body)
+        {
+            body.turn = 1;
+        }
+        world.Edit<Weight>(weights.pushed, weight)
+        {
+            weight.mass = 8;
+        }
+        world.Edit<Body>(weights.pushed, body)
+        {
+            body.impulse = float2(8, 0);
+        }
+    }
+    if (weights.tick == 10) weights.ball = Spawn(Circle { radius = 0.5, offset = float2(2, 0) }, Part { of = weights.grown });
+    if (weights.tick == 12)
+    {
+        world.Edit<Body>(weights.frozen, body)
+        {
+            body.fixedRotation = false;
+        }
+    }
+    if (weights.tick == 15)
+    {
+        world.Edit<Body>(weights.still, body)
+        {
+            body.type = BodyType.Dynamic;
+        }
+    }
+    if (weights.tick == 20)
+    {
+        world.Edit<Weight>(weights.grown, weight)
+        {
+            weight.inertia = 1;
+        }
+    }
+    if (weights.tick == 25)
+    {
+        weights.ball.Destroy();
+        weights.shedBall.Destroy();
+    }
+    if (weights.tick == 30)
+    {
+        world.Edit<Box>(weights.shed, box)
+        {
+            box.size = float2(2, 2);
+        }
+    }
+}
+
+// What Box2D has of each after the step
+[After(PhysicsStages.Step)]
+system Read(mut Weights weights, World world, Physics physics)
+{
+    weights.lightWeight = physics.WeightOf(world.Get<Body>(weights.light));
+    weights.grownWeight = physics.WeightOf(world.Get<Body>(weights.grown));
+    weights.grownCenter = physics.LocalCenterOf(world.Get<Body>(weights.grown));
+    weights.shedWeight = physics.WeightOf(world.Get<Body>(weights.shed));
+    weights.setWeight = physics.WeightOf(world.Get<Body>(weights.set));
+    weights.oddWeight = physics.WeightOf(world.Get<Body>(weights.odd));
+    weights.strangeWeight = physics.WeightOf(world.Get<Body>(weights.strange));
+    weights.stillWeight = physics.WeightOf(world.Get<Body>(weights.still));
+    weights.frozenWeight = physics.WeightOf(world.Get<Body>(weights.frozen));
+    weights.bareWeight = physics.WeightOf(world.Get<Body>(weights.bare));
+    weights.sensedWeight = physics.WeightOf(world.Get<Body>(weights.sensed));
+    weights.autoWeight = physics.WeightOf(world.Get<Body>(weights.auto));
+    weights.pushedVelocity = world.Get<Body>(weights.pushed).velocity;
+    weights.grownShapes = physics.ShapesWeightOf(world.Get<Body>(weights.grown));
+    weights.sensedShapes = physics.ShapesWeightOf(world.Get<Body>(weights.sensed));
+}

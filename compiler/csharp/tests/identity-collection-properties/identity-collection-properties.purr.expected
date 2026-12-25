@@ -1,0 +1,120 @@
+settings
+{
+    title = "Properties that hand on a collection";
+    tickRate = 30;
+    maxPlayers = 1;
+}
+
+component Clerk
+{
+    Entity<Inventory> inventory;
+    int ticks;
+}
+
+[Tick]
+system Clerk_Tidy(mut Clerk clerk, mut World world)
+{
+    clerk.ticks++;
+    world.Edit<Inventory>(Maybe(clerk.inventory), inventory)
+    {
+        if (clerk.ticks % 3 == 0) inventory.slots.Add(ItemStack { item = 100 + clerk.ticks, count = 1 });
+        if (clerk.ticks % 5 == 0) inventory.slots.RemoveAt(0);
+    }
+}
+
+component Inventory
+{
+    List<ItemStack> slots = [];
+    Map<int, int> prices = [];
+    Set<int> kinds = [];
+    List<int> hotbar = [default, default, default, default];
+    int ticks;
+    int count;
+    int first;
+    int carried;
+    int heavy;
+    int valued;
+    int sorts;
+    int bar;
+}
+
+[Tick]
+system Inventory_Stock(mut Inventory inventory)
+{
+    inventory.ticks++;
+    if (inventory.slots.count < 5) inventory.slots.Add(ItemStack { item = inventory.ticks, count = inventory.ticks * 2 });
+    inventory.prices[inventory.ticks % 3] = inventory.ticks * 10;
+    inventory.kinds.Add(inventory.ticks % 4);
+    inventory.hotbar[inventory.ticks % 4] = inventory.ticks;
+    inventory.count = inventory.slots.count;
+    inventory.first = inventory.slots[0].count;
+    inventory.carried = 0;
+    foreach (var held in inventory.slots) inventory.carried += held.count;
+    inventory.carried += inventory.slots.count;
+    mut int count = 0;
+    foreach (var s in inventory.slots)
+    {
+        if (s.count > 4) count += 1;
+    }
+    inventory.heavy = count;
+    inventory.valued = inventory.prices.Has(1) ? inventory.prices[1] : -1;
+    if (inventory.prices.TryGet(2, out var two)) inventory.valued += two;
+    inventory.sorts = inventory.kinds.count + (inventory.kinds.Has(3) ? 100 : 0);
+    var kept = inventory.hotbar;
+    var sought = 2;
+    mut bool has = false;
+    foreach (var item in inventory.hotbar)
+    {
+        if (item == sought)
+        {
+            has = true;
+            break;
+        }
+    }
+    inventory.bar = kept.count * 1000 + kept[inventory.ticks % 4] + (has ? 100 : 0);
+}
+
+scene Main { }
+
+event(EarlySpawned) Rules_Setup(with Main)
+{
+    var inventory = Spawn(Inventory);
+    Spawn(Shopper { inventory = inventory });
+    Spawn(Clerk { inventory = inventory });
+}
+
+component Shopper
+{
+    Entity<Inventory> inventory;
+    int seen;
+    int total;
+    int priced;
+    int kinds;
+    int last;
+    int bar;
+}
+
+[Tick]
+system Shopper_Browse(mut Shopper shopper, World world)
+{
+    if (!world.Has<Inventory>(shopper.inventory)) return;
+    shopper.seen = world.Get<Inventory>(shopper.inventory).slots.count;
+    mut int sum = 0;
+    foreach (var s in world.Get<Inventory>(shopper.inventory).slots)
+    {
+        sum += s.count;
+    }
+    shopper.total = sum;
+    shopper.priced = 0;
+    foreach (var price in world.Get<Inventory>(shopper.inventory).prices) shopper.priced += price.value;
+    var inventory = world.Get<Inventory>(shopper.inventory);
+    shopper.kinds = inventory.kinds.count;
+    shopper.last = inventory.slots.count > 0 ? inventory.slots[inventory.slots.count - 1].item : 0;
+    shopper.bar = world.Get<Inventory>(shopper.inventory).hotbar.count + (world.Get<Inventory>(shopper.inventory).kinds.Has(0) ? 10 : 0);
+}
+
+struct ItemStack
+{
+    int item;
+    int count;
+}

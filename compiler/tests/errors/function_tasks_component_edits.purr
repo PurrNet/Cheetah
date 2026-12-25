@@ -1,0 +1,16 @@
+// expect: 'Push' starts tasks with more than its 'health', and the Edit of 'other' only gives one component
+// expect: it starts a task on line 12
+// expect: call it from code that runs for that entity, or pass its tasks 'Entity target', and read the rest through their World
+component Health { int value; Entity target; }
+component Body { int mass; }
+scene Main { }
+async void Shove(mut Health health, Body body)
+{
+    await Wait.Ticks(1);
+    health.value -= body.mass;
+}
+void Push(mut Health health, Body body) { Shove(health, body); }
+system Hurt(Health health, Body body, mut World world)
+{
+    world.Edit<Health>(health.target, other) { Push(other, body); }
+}

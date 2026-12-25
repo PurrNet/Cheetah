@@ -1,0 +1,11 @@
+// expect: Wait has no 'Second'. It has Ticks, Frames, Seconds, UnscaledSeconds and Steps
+// expect: did you mean 'Seconds'?
+component Ball { float x; }
+scene Main { }
+event(EarlySpawned) Setup(with Main) { Spawn(Ball); }
+async void Later(mut Ball ball)
+{
+    await Wait.Second(1);
+    ball.x += 1;
+}
+system Move(mut Ball ball) { if (ball.x == 0) Later(ball); }

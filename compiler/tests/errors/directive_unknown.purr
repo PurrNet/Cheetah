@@ -1,0 +1,4 @@
+// expect: unknown directive '#iff'
+scene Main { }
+#iff PURR_0_0_OR_NEWER
+#endif

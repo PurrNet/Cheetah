@@ -1,0 +1,23 @@
+// expect: an indexed element is a copy, so the mut method 'Read' can't change it in place
+component Marker { int n; }
+
+[InPlace]
+struct Counted
+{
+    int n;
+    mut void Read(World world, Entity<Marker> of) { n += world.Get<Marker>(of).n; }
+}
+
+struct Plain
+{
+    int n;
+    mut void Bump() { n += 1; }
+}
+
+singleton Rows { List<Counted> counted; List<Plain> plain; Entity<Marker> of; }
+
+system Change(mut Rows rows, World world)
+{
+    rows.counted[0].Read(world, rows.of);
+    rows.plain[0].Bump();
+}

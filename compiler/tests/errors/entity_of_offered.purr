@@ -1,0 +1,13 @@
+// expect: can't assign Entity to Entity<Transform>
+// expect: 'Entity<Transform>(value)' converts it, without checking that the entity has a 'Transform'
+// A Transform a prefab only offers is its entity's where code reaches it, which isn't known where the Spawn is
+// written: the Spawn's entity isn't known to have one (one whose prefab writes its own Transform, or that the
+// Spawn gives one, is).
+component Health { int hp; }
+scene Main { }
+prefab Rock { offered Transform; Health; }
+component Marker { Entity<Transform> placed; }
+event(EarlySpawned) Setup(with Main, mut Marker marker)
+{
+    marker.placed = Spawn(Rock);
+}

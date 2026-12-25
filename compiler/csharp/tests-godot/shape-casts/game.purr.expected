@@ -1,0 +1,33 @@
+settings
+{
+    title = "ShapeCasts";
+    tickRate = 60;
+}
+
+scene Main { }
+
+component Lander
+{
+    float Clear = 1.0;
+    bool Near;
+}
+
+event(EarlySpawned) Lander_Setup(with Main)
+{
+    Spawn(Lander, Box3D.Body);
+}
+
+[Tick]
+system Lander_Probe(Box3D.Body body, mut Lander lander, Box3D.Physics physics)
+{
+    mut float3 query_pos = body.position;
+    mut quaternion query_rot = body.rotation;
+    mut long query_mask = long(1) & 0xFFFFFFFFL;
+    mut bool query_areas = false;
+    mut float3 query_motion = float3(0, 0, 0);
+    query_motion = float3(0, -1, 0) * 4.0;
+    bool cast_hit = physics.Cast(Box3D.Sphere { radius = 0.5 }, query_pos, query_rot, query_pos + query_motion, out var cast_cast, body, query_areas, true, Box3D.QueryFilter { category = -1, mask = query_mask });
+    float cast_fraction = cast_hit ? cast_cast.fraction : 1.0;
+    lander.Clear = cast_fraction;
+    lander.Near = cast_fraction < 0.5;
+}

@@ -1,0 +1,5 @@
+// expect: 'Shops.Buy' is a command, sent for an entity, and this is int
+scene Main { }
+component Body { int x; }
+namespace Shops { command(int price) Buy(mut Body body, PlayerID sender) { if (sender) body.x -= price; } }
+view Ask(Body body) { body.x.Shops.Buy(3); }

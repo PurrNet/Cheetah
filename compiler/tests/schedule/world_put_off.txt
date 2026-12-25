@@ -1,0 +1,479 @@
+world_put_off: 30 systems each tick, 24 stages deep; 30 can run alongside others.
+A system starts once everything it runs after is done.
+
+stage 1  Shoot  (per entity)
+         reads Unit
+         writes any entity's Health, through World
+         across threads: what its entities change of Health through its World is changed after them, each entity's changes in their order
+         alongside Mark, Name, Shove
+stage 1  Mark  (per entity)
+         reads Unit
+         writes any entity's Armor, through World
+         across threads: what its entities change of Armor through its World is changed after them, each entity's changes in their order
+         alongside Shoot, Name, Shove
+stage 1  Name  (per entity)
+         reads Unit
+         writes any entity's Label, through World
+         on one thread: it edits Label through its World, on any entity, and Label holds text, lists or grids (world_put_off.purr:204)
+         alongside Shoot, Mark, Burn, Tally, Recall, Peek, Own, Scan, Pass, Tell, Gamble, Leave, Stop, Carry, Cap, Lean, Seek, Forge, Shove, Echo, Prod, Tiny, Board, Muster, Lap, Brush, Lend, Halt, Salvo
+stage 1  Shove  (per entity)
+         reads Unit
+         writes any entity's Transform, through World
+         on one thread: it edits Transform through its World, on any entity, and Transform is one of the engine's (world_put_off.purr:209)
+         alongside Shoot, Mark, Burn, Tally, Recall, Peek, Own, Scan, Pass, Tell, Gamble, Leave, Stop, Carry, Cap, Lean, Seek, Forge, Name, Echo, Prod, Tiny, Board, Muster, Lap, Brush, Lend, Halt, Salvo
+
+stage 2  Burn  (per entity)
+         reads Unit, Rules
+         writes any entity's Health and Armor, through World
+         across threads: what its entities change of Health and Armor through its World is changed after them, each entity's changes in their order
+         after Shoot: both write Health
+         after Mark: both write Armor
+         alongside Name, Shove
+
+stage 3  Tally  (per entity)
+         reads Unit
+         writes Score
+         writes any entity's Health, through World
+         across threads: what its entities change of Score, and of Health through its World, is changed after them, in their order: through its World, each entity's changes in their order
+         after Shoot: both write Health (and through Burn)
+         after Burn: both write Health
+         alongside Name, Shove
+
+stage 4  Recall  (per entity)
+         reads Unit
+         reads any entity's Health as the tick started: no wait over it
+         writes any entity's Health, through World
+         across threads: what its entities change of Health through its World is changed after them, each entity's changes in their order
+         after Shoot: both write Health (and through Burn)
+         after Burn: both write Health (and through Tally)
+         after Tally: both write Health
+         alongside Name, Shove
+
+stage 5  Peek  (per entity)
+         reads Unit
+         writes any entity's Health, through World
+         on one thread: it edits Health through its World, on any entity, and that is most of what its entities do (world_put_off.purr:112)
+         after Shoot: both write Health (and through Burn)
+         after Burn: both write Health (and through Tally)
+         after Tally: both write Health (and through Recall)
+         after Recall: both write Health
+         alongside Name, Shove
+
+stage 6  Own  (per entity)
+         reads Unit, Health
+         writes any entity's Health, through World
+         on one thread: it edits Health through its World, on any entity, and takes Health as a parameter: read it with 'world.Get<Health>(this)' in the statement that writes, or with 'world.GetPrevious<Health>(this)' anywhere, as the tick started (world_put_off.purr:115)
+         after Shoot: both write Health; it writes Health, which this reads (and through Burn)
+         after Burn: both write Health; it writes Health, which this reads (and through Tally)
+         after Tally: both write Health; it writes Health, which this reads (and through Recall)
+         after Recall: both write Health; it writes Health, which this reads (and through Peek)
+         after Peek: both write Health; it writes Health, which this reads
+         alongside Name, Shove
+
+stage 7  Scan  (per entity)
+         reads Unit
+         reads any entity's Health, through queries
+         writes any entity's Health, through World
+         on one thread: it edits Health through its World, on any entity, and a query of its has Health: if it only reads it, take 'previous Health' (world_put_off.purr:120)
+         after Shoot: both write Health (and through Burn)
+         after Burn: both write Health (and through Tally)
+         after Tally: both write Health (and through Recall)
+         after Recall: both write Health (and through Peek)
+         after Peek: both write Health (and through Own)
+         after Own: both write Health; it reads Health, which this writes
+         alongside Name, Shove
+
+stage 8  Pass  (per entity)
+         reads Unit
+         writes any entity's Health, through World
+         on one thread: it edits Health through its World, on any entity, and calls Sight, which reads Health through the World (world_put_off.purr:45)
+         after Shoot: both write Health (and through Burn)
+         after Burn: both write Health (and through Tally)
+         after Tally: both write Health (and through Recall)
+         after Recall: both write Health (and through Peek)
+         after Peek: both write Health (and through Own)
+         after Own: both write Health; it reads Health, which this writes (and through Scan)
+         after Scan: both write Health
+         alongside Name, Shove
+
+stage 9  Tell  (per entity)
+         reads Unit
+         writes any entity's Health, through World
+         on one thread: it edits Health through its World, on any entity, and its block sends (world_put_off.purr:138)
+         after Shoot: both write Health (and through Burn)
+         after Burn: both write Health (and through Tally)
+         after Tally: both write Health (and through Recall)
+         after Recall: both write Health (and through Peek)
+         after Peek: both write Health (and through Own)
+         after Own: both write Health; it reads Health, which this writes (and through Scan)
+         after Scan: both write Health (and through Pass)
+         after Pass: both write Health
+         alongside Name, Shove
+
+stage 10 Gamble  (per entity)
+         reads Unit
+         writes any entity's Health, through World
+         on one thread: it edits Health through its World, on any entity, and its block rolls (world_put_off.purr:144)
+         after Shoot: both write Health (and through Burn)
+         after Burn: both write Health (and through Tally)
+         after Tally: both write Health (and through Recall)
+         after Recall: both write Health (and through Peek)
+         after Peek: both write Health (and through Own)
+         after Own: both write Health; it reads Health, which this writes (and through Scan)
+         after Scan: both write Health (and through Pass)
+         after Pass: both write Health (and through Tell)
+         after Tell: both write Health
+         alongside Name, Shove
+
+stage 11 Leave  (per entity)
+         reads Unit
+         writes any entity's Health and Armor, through World
+         on one thread: it edits Health through its World, on any entity, and its block returns (world_put_off.purr:151)
+         after Shoot: both write Health (and through Burn)
+         after Mark: both write Armor (and through Burn)
+         after Burn: both write Health and Armor (and through Tally)
+         after Tally: both write Health (and through Recall)
+         after Recall: both write Health (and through Peek)
+         after Peek: both write Health (and through Own)
+         after Own: both write Health; it reads Health, which this writes (and through Scan)
+         after Scan: both write Health (and through Pass)
+         after Pass: both write Health (and through Tell)
+         after Tell: both write Health (and through Gamble)
+         after Gamble: both write Health
+         alongside Name, Shove
+
+stage 12 Stop  (per entity)
+         reads Unit
+         writes any entity's Health, through World
+         on one thread: it edits Health through its World, on any entity, and its block leaves a loop around it (world_put_off.purr:163)
+         after Shoot: both write Health (and through Burn)
+         after Burn: both write Health (and through Tally)
+         after Tally: both write Health (and through Recall)
+         after Recall: both write Health (and through Peek)
+         after Peek: both write Health (and through Own)
+         after Own: both write Health; it reads Health, which this writes (and through Scan)
+         after Scan: both write Health (and through Pass)
+         after Pass: both write Health (and through Tell)
+         after Tell: both write Health (and through Gamble)
+         after Gamble: both write Health (and through Leave)
+         after Leave: both write Health
+         alongside Name, Shove
+
+stage 13 Carry  (per entity)
+         reads Unit
+         writes any entity's Health and Armor, through World
+         on one thread: it edits Health through its World, on any entity, and its block changes more than what it edits (world_put_off.purr:174)
+         after Shoot: both write Health (and through Burn)
+         after Mark: both write Armor (and through Burn)
+         after Burn: both write Health and Armor (and through Tally)
+         after Tally: both write Health (and through Recall)
+         after Recall: both write Health (and through Peek)
+         after Peek: both write Health (and through Own)
+         after Own: both write Health; it reads Health, which this writes (and through Scan)
+         after Scan: both write Health (and through Pass)
+         after Pass: both write Health (and through Tell)
+         after Tell: both write Health (and through Gamble)
+         after Gamble: both write Health (and through Leave)
+         after Leave: both write Health and Armor (and through Stop)
+         after Stop: both write Health
+         alongside Name, Shove
+
+stage 14 Cap  (per entity)
+         reads Unit
+         writes Score
+         writes any entity's Health, through World
+         on one thread: it edits Health through its World, on any entity, and its block names a singleton the system changes (world_put_off.purr:183)
+         after Shoot: both write Health (and through Burn)
+         after Burn: both write Health (and through Tally)
+         after Tally: both write Score.total and Health (and through Recall)
+         after Recall: both write Health (and through Peek)
+         after Peek: both write Health (and through Own)
+         after Own: both write Health; it reads Health, which this writes (and through Scan)
+         after Scan: both write Health (and through Pass)
+         after Pass: both write Health (and through Tell)
+         after Tell: both write Health (and through Gamble)
+         after Gamble: both write Health (and through Leave)
+         after Leave: both write Health (and through Stop)
+         after Stop: both write Health (and through Carry)
+         after Carry: both write Health
+         alongside Name, Shove
+
+stage 15 Lean  (per entity)
+         reads Unit
+         reads any entity's Armor, through World
+         writes any entity's Health, through World
+         on one thread: it edits Health through its World, on any entity, and that is most of what its entities do (world_put_off.purr:189)
+         after Shoot: both write Health (and through Burn)
+         after Mark: it writes Armor, which this reads (and through Burn)
+         after Burn: both write Health; it writes Armor, which this reads (and through Tally)
+         after Tally: both write Health (and through Recall)
+         after Recall: both write Health (and through Peek)
+         after Peek: both write Health (and through Own)
+         after Own: both write Health; it reads Health, which this writes (and through Scan)
+         after Scan: both write Health (and through Pass)
+         after Pass: both write Health (and through Tell)
+         after Tell: both write Health (and through Gamble)
+         after Gamble: both write Health (and through Leave)
+         after Leave: both write Health; it writes Armor, which this reads (and through Stop)
+         after Stop: both write Health (and through Carry)
+         after Carry: both write Health; it writes Armor, which this reads (and through Cap)
+         after Cap: both write Health
+         alongside Name, Shove
+
+stage 16 Seek  (per entity)
+         reads Unit
+         writes any entity's Health, through World
+         on one thread: it edits Health through its World, on any entity, and the entity it names isn't a plain value of the row (world_put_off.purr:194)
+         after Shoot: both write Health (and through Burn)
+         after Burn: both write Health (and through Tally)
+         after Tally: both write Health (and through Recall)
+         after Recall: both write Health (and through Peek)
+         after Peek: both write Health (and through Own)
+         after Own: both write Health; it reads Health, which this writes (and through Scan)
+         after Scan: both write Health (and through Pass)
+         after Pass: both write Health (and through Tell)
+         after Tell: both write Health (and through Gamble)
+         after Gamble: both write Health (and through Leave)
+         after Leave: both write Health (and through Stop)
+         after Stop: both write Health (and through Carry)
+         after Carry: both write Health (and through Cap)
+         after Cap: both write Health (and through Lean)
+         after Lean: both write Health
+         alongside Forge, Name, Shove, Lap
+stage 16 Forge  (per entity)
+         reads Unit
+         writes any entity's Armor, through World
+         on one thread: it sets Armor through its World, on any entity, and the value it sets isn't made of plain values of the row (world_put_off.purr:199)
+         after Mark: both write Armor (and through Burn)
+         after Burn: both write Armor (and through Leave)
+         after Leave: both write Armor (and through Carry)
+         after Carry: both write Armor (and through Lean)
+         after Lean: it reads Armor, which this writes
+         alongside Seek, Name, Shove, Echo, Prod, Tiny, Board, Muster, Brush, Lend, Halt, Salvo
+
+stage 17 Echo  (per entity)
+         reads Unit
+         writes any entity's Health, through World
+         across threads: what its entities change of Health through its World is changed after them, each entity's changes in their order
+         after Shoot: both write Health (and through Burn)
+         after Burn: both write Health (and through Tally)
+         after Tally: both write Health (and through Recall)
+         after Recall: both write Health (and through Peek)
+         after Peek: both write Health (and through Own)
+         after Own: both write Health; it reads Health, which this writes (and through Scan)
+         after Scan: both write Health (and through Pass)
+         after Pass: both write Health (and through Tell)
+         after Tell: both write Health (and through Gamble)
+         after Gamble: both write Health (and through Leave)
+         after Leave: both write Health (and through Stop)
+         after Stop: both write Health (and through Carry)
+         after Carry: both write Health (and through Cap)
+         after Cap: both write Health (and through Lean)
+         after Lean: both write Health (and through Seek)
+         after Seek: both write Health
+         alongside Forge, Name, Shove, Lap
+stage 17 Lap  (per entity)
+         reads Unit
+         writes any entity's Armor, through World
+         across threads: what its entities change of Armor through its World is changed after them, each entity's changes in their order
+         after Mark: both write Armor (and through Burn)
+         after Burn: both write Armor (and through Leave)
+         after Leave: both write Armor (and through Carry)
+         after Carry: both write Armor (and through Lean)
+         after Lean: it reads Armor, which this writes (and through Forge)
+         after Forge: both write Armor
+         alongside Seek, Name, Shove, Echo, Prod, Tiny, Board, Muster, Brush, Lend, Halt, Salvo
+
+stage 18 Prod  (per entity)
+         reads Unit
+         writes any entity's Health, through World
+         on one thread: it edits Health through its World, on any entity, and it calls C (world_put_off.purr:223)
+         after Shoot: both write Health (and through Burn)
+         after Burn: both write Health (and through Tally)
+         after Tally: both write Health (and through Recall)
+         after Recall: both write Health (and through Peek)
+         after Peek: both write Health (and through Own)
+         after Own: both write Health; it reads Health, which this writes (and through Scan)
+         after Scan: both write Health (and through Pass)
+         after Pass: both write Health (and through Tell)
+         after Tell: both write Health (and through Gamble)
+         after Gamble: both write Health (and through Leave)
+         after Leave: both write Health (and through Stop)
+         after Stop: both write Health (and through Carry)
+         after Carry: both write Health (and through Cap)
+         after Cap: both write Health (and through Lean)
+         after Lean: both write Health (and through Seek)
+         after Seek: both write Health (and through Echo)
+         after Echo: both write Health
+         alongside Forge, Name, Shove, Lap
+
+stage 19 Tiny  (per entity)
+         reads Unit
+         writes any entity's Health, through World
+         on one thread: it edits Health through its World, on any entity, and that is most of what its entities do (world_put_off.purr:228)
+         after Shoot: both write Health (and through Burn)
+         after Burn: both write Health (and through Tally)
+         after Tally: both write Health (and through Recall)
+         after Recall: both write Health (and through Peek)
+         after Peek: both write Health (and through Own)
+         after Own: both write Health; it reads Health, which this writes (and through Scan)
+         after Scan: both write Health (and through Pass)
+         after Pass: both write Health (and through Tell)
+         after Tell: both write Health (and through Gamble)
+         after Gamble: both write Health (and through Leave)
+         after Leave: both write Health (and through Stop)
+         after Stop: both write Health (and through Carry)
+         after Carry: both write Health (and through Cap)
+         after Cap: both write Health (and through Lean)
+         after Lean: both write Health (and through Seek)
+         after Seek: both write Health (and through Echo)
+         after Echo: both write Health (and through Prod)
+         after Prod: both write Health
+         alongside Forge, Name, Shove, Lap
+
+stage 20 Board  (per entity)
+         reads Unit, Crew
+         reads any entity's Health as the tick started: no wait over it
+         writes any entity's Seat and Health, through World
+         across threads: what its entities change of Seat and Health through its World is changed after them, each entity's changes in their order
+         after Shoot: both write Health (and through Burn)
+         after Burn: both write Health (and through Tally)
+         after Tally: both write Health (and through Recall)
+         after Recall: both write Health (and through Peek)
+         after Peek: both write Health (and through Own)
+         after Own: both write Health; it reads Health, which this writes (and through Scan)
+         after Scan: both write Health (and through Pass)
+         after Pass: both write Health (and through Tell)
+         after Tell: both write Health (and through Gamble)
+         after Gamble: both write Health (and through Leave)
+         after Leave: both write Health (and through Stop)
+         after Stop: both write Health (and through Carry)
+         after Carry: both write Health (and through Cap)
+         after Cap: both write Health (and through Lean)
+         after Lean: both write Health (and through Seek)
+         after Seek: both write Health (and through Echo)
+         after Echo: both write Health (and through Prod)
+         after Prod: both write Health (and through Tiny)
+         after Tiny: both write Health
+         alongside Forge, Name, Shove, Lap
+
+stage 21 Muster  (per entity)
+         reads Unit
+         reads any entity's Crew, through queries
+         writes any entity's Seat, through World
+         across threads: what its entities change of Seat through its World is changed after them, each entity's changes in their order
+         after Board: both write Seat
+         alongside Forge, Name, Shove, Lap, Brush, Lend, Halt, Salvo
+stage 21 Brush  (per entity)
+         reads Unit
+         writes any entity's Health, through World
+         on one thread: it edits Health through its World, on any entity, and its block calls Graze, which is virtual (world_put_off.purr:283)
+         after Shoot: both write Health (and through Burn)
+         after Burn: both write Health (and through Tally)
+         after Tally: both write Health (and through Recall)
+         after Recall: both write Health (and through Peek)
+         after Peek: both write Health (and through Own)
+         after Own: both write Health; it reads Health, which this writes (and through Scan)
+         after Scan: both write Health (and through Pass)
+         after Pass: both write Health (and through Tell)
+         after Tell: both write Health (and through Gamble)
+         after Gamble: both write Health (and through Leave)
+         after Leave: both write Health (and through Stop)
+         after Stop: both write Health (and through Carry)
+         after Carry: both write Health (and through Cap)
+         after Cap: both write Health (and through Lean)
+         after Lean: both write Health (and through Seek)
+         after Seek: both write Health (and through Echo)
+         after Echo: both write Health (and through Prod)
+         after Prod: both write Health (and through Tiny)
+         after Tiny: both write Health (and through Board)
+         after Board: both write Health
+         alongside Forge, Name, Shove, Muster, Lap
+
+stage 22 Lend  (per entity)
+         reads Unit
+         reads any entity's Armor as the tick started: no wait over it
+         writes any entity's Health, through World
+         on one thread: it edits Health through its World, on any entity, and its block hands the World to a function (world_put_off.purr:291)
+         after Shoot: both write Health (and through Burn)
+         after Burn: both write Health (and through Tally)
+         after Tally: both write Health (and through Recall)
+         after Recall: both write Health (and through Peek)
+         after Peek: both write Health (and through Own)
+         after Own: both write Health; it reads Health, which this writes (and through Scan)
+         after Scan: both write Health (and through Pass)
+         after Pass: both write Health (and through Tell)
+         after Tell: both write Health (and through Gamble)
+         after Gamble: both write Health (and through Leave)
+         after Leave: both write Health (and through Stop)
+         after Stop: both write Health (and through Carry)
+         after Carry: both write Health (and through Cap)
+         after Cap: both write Health (and through Lean)
+         after Lean: both write Health (and through Seek)
+         after Seek: both write Health (and through Echo)
+         after Echo: both write Health (and through Prod)
+         after Prod: both write Health (and through Tiny)
+         after Tiny: both write Health (and through Board)
+         after Board: both write Health (and through Brush)
+         after Brush: both write Health
+         alongside Forge, Name, Shove, Muster, Lap
+
+stage 23 Halt  (per entity)
+         reads Unit, Job
+         writes any entity's Health, through World
+         on one thread: it changes tasks, which the match keeps in the order they start (world_put_off.purr:299)
+         after Shoot: both write Health (and through Burn)
+         after Burn: both write Health (and through Tally)
+         after Tally: both write Health (and through Recall)
+         after Recall: both write Health (and through Peek)
+         after Peek: both write Health (and through Own)
+         after Own: both write Health; it reads Health, which this writes (and through Scan)
+         after Scan: both write Health (and through Pass)
+         after Pass: both write Health (and through Tell)
+         after Tell: both write Health (and through Gamble)
+         after Gamble: both write Health (and through Leave)
+         after Leave: both write Health (and through Stop)
+         after Stop: both write Health (and through Carry)
+         after Carry: both write Health (and through Cap)
+         after Cap: both write Health (and through Lean)
+         after Lean: both write Health (and through Seek)
+         after Seek: both write Health (and through Echo)
+         after Echo: both write Health (and through Prod)
+         after Prod: both write Health (and through Tiny)
+         after Tiny: both write Health (and through Board)
+         after Board: both write Health (and through Brush)
+         after Brush: both write Health (and through Lend)
+         after Lend: both write Health
+         alongside Forge, Name, Shove, Muster, Lap
+
+stage 24 Salvo  (per entity)
+         reads Unit
+         writes any entity's Health, through World
+         on one thread: it edits Health through its World, on any entity, and that is most of what its entities do (world_put_off.purr:309)
+         after Shoot: both write Health (and through Burn)
+         after Burn: both write Health (and through Tally)
+         after Tally: both write Health (and through Recall)
+         after Recall: both write Health (and through Peek)
+         after Peek: both write Health (and through Own)
+         after Own: both write Health; it reads Health, which this writes (and through Scan)
+         after Scan: both write Health (and through Pass)
+         after Pass: both write Health (and through Tell)
+         after Tell: both write Health (and through Gamble)
+         after Gamble: both write Health (and through Leave)
+         after Leave: both write Health (and through Stop)
+         after Stop: both write Health (and through Carry)
+         after Carry: both write Health (and through Cap)
+         after Cap: both write Health (and through Lean)
+         after Lean: both write Health (and through Seek)
+         after Seek: both write Health (and through Echo)
+         after Echo: both write Health (and through Prod)
+         after Prod: both write Health (and through Tiny)
+         after Tiny: both write Health (and through Board)
+         after Board: both write Health (and through Brush)
+         after Brush: both write Health (and through Lend)
+         after Lend: both write Health (and through Halt)
+         after Halt: both write Health
+         alongside Forge, Name, Shove, Muster, Lap
+
+Event handlers, at the end of the tick, as their events are sent:
+         EarlySpawned: Setup

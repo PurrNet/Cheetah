@@ -1,0 +1,37 @@
+settings
+{
+    title = "Watch";
+    maxPlayers = 4;
+}
+
+singleton Watched
+{
+    PlayerID watching;
+    float3 eye;
+    float3 forward;
+    float fov;
+    bool flat;
+}
+
+local singleton Lens
+{
+    float halfHeight;
+}
+
+scene Main { }
+
+[Tick]
+system Watch_Look(mut Watched watched)
+{
+    PurrPlayerCamera cam = PurrPlayerCamera.Of(watched.watching);
+    watched.eye = cam.position;
+    watched.forward = Math.Mul(cam.rotation, float3(0, 0, 1));
+    watched.fov = cam.fieldOfView;
+    watched.flat = cam.orthographic;
+}
+
+view Watch_Frame(Watched watched, mut Lens lens)
+{
+    var cam = PurrPlayerCamera.Of(watched.watching);
+    lens.halfHeight = cam.orthographic ? cam.orthographicSize : cam.farClipPlane * Math.Tan(cam.fieldOfView * 0.5 * 0.017453292);
+}

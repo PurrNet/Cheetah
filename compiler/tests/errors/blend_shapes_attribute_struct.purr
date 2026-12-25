@@ -1,0 +1,3 @@
+// expect: BlendShapes only works on a SkinnedMesh asset, not 'Face'
+[BlendShapes("jaw*")] struct Face { float x; }
+scene Main { }

@@ -1,0 +1,222 @@
+settings
+{
+    title = "Other bodies";
+    tickRate = 60;
+}
+
+scene Main { }
+
+component Ball
+{
+    float Power = 3.0;
+    int Kicks;
+}
+
+component Kicker
+{
+    Entity<Ball> Other;
+    Entity<Ball> Second;
+    int Ticks;
+}
+
+event(EarlySpawned) Kicker_Setup(with Main)
+{
+    Spawn(Ball, Box3D.Body, Godot.Layers { layer = 1, mask = 1 }, Box3D.CollisionFilter { category = 0x100000001, mask = 0x100000001 });
+    Spawn(Kicker);
+    Spawn(Pusher);
+    Spawn(Runner, Walker, Box3D.Body, Godot.Character3D, Godot.Layers { layer = 1, mask = 1 }, Box3D.CollisionFilter { category = 0x100000001, mask = 0x100000001 });
+    Spawn(Sitter, Walker, Box3D.Body, Godot.Character3D, Godot.Layers { layer = 1, mask = 1 }, Box3D.CollisionFilter { category = 0x100000001, mask = 0x100000001 });
+}
+
+[Tick]
+system Kicker_Step(mut Kicker kicker, mut World world)
+{
+    if (!world.Has<Ball>(kicker.Other)) return;
+    world.Edit<Box3D.Body>(kicker.Other, OtherBox3DBody)
+    {
+        Ball_Stop(OtherBox3DBody);
+        Ball_Kick(OtherBox3DBody, world.Get<Ball>(kicker.Other));
+    }
+    kicker.Ticks += 1;
+    world.Edit<Box3D.Body>(kicker.Other, OtherBox3DBody2)
+    {
+        Ball_Kick(OtherBox3DBody2, world.Get<Ball>(kicker.Other));
+    }
+    kicker.Ticks += 1;
+    world.Edit<Box3D.Body>(kicker.Other, OtherBox3DBody3)
+    {
+        Ball_Kick(OtherBox3DBody3, world.Get<Ball>(kicker.Other));
+    }
+    kicker.Ticks += 1;
+    world.Edit<Box3D.Body>(kicker.Second, SecondBox3DBody)
+    {
+        Ball_Kick(SecondBox3DBody, world.Get<Ball>(kicker.Second));
+    }
+    kicker.Ticks += 1;
+    var hasOther = world.Has<Ball>(kicker.Other);
+    world.Edit<Box3D.Body>(Maybe(kicker.Other), OtherBox3DBody4)
+    {
+        if (hasOther) Ball_Kick(OtherBox3DBody4, world.Get<Ball>(kicker.Other));
+        if (hasOther && kicker.Ticks > 4) Ball_Kick(OtherBox3DBody4, world.Get<Ball>(kicker.Other));
+    }
+}
+
+[Tick]
+system Kicker_Guarded(Kicker kicker, mut World world)
+{
+    var OtherKicks = world.Get<Ball>(kicker.Other).Kicks;
+    world.Edit<Box3D.Body>(Maybe(kicker.Other), OtherBox3DBody)
+    {
+        if (!(OtherKicks > 4))
+        {
+            Ball_Kick(OtherBox3DBody, world.Get<Ball>(kicker.Other));
+            Ball_Stop(OtherBox3DBody);
+        }
+    }
+}
+
+[Tick]
+system Kicker_Counted(Kicker kicker, mut World world)
+{
+    world.Edit<Ball>(Maybe(kicker.Other), Other), world.Edit<Box3D.Body>(kicker.Other, OtherBox3DBody)
+    {
+        Ball_Count(OtherBox3DBody, Other);
+        Ball_Stop(OtherBox3DBody);
+    }
+}
+
+[Tick]
+system Kicker_Rows(query (Ball ball) everyBall, mut World world, with Kicker)
+{
+    foreach (var ball in everyBall)
+    {
+        world.Edit<Box3D.Body>(ball.entity, otherBallBox3DBody)
+        {
+            Ball_Kick(otherBallBox3DBody, ball.ball);
+            Ball_Stop(otherBallBox3DBody);
+        }
+    }
+    foreach (var ball in everyBall)
+    {
+        world.Edit<Box3D.Body>(ball.entity, otherBallBox3DBody2)
+        {
+            Ball_Kick(otherBallBox3DBody2, ball.ball);
+        }
+    }
+    foreach (var ball in everyBall)
+    {
+        world.Edit<Ball>(ball.entity, otherBall), world.Edit<Box3D.Body>(ball.entity, otherBallBox3DBody3)
+        {
+            Ball_Count(otherBallBox3DBody3, otherBall);
+        }
+    }
+}
+
+component Pusher
+{
+    Entity<Ball> Other;
+    Entity Wall;
+    Entity Someone;
+    Entity<Kicker> Mate;
+    List<Entity> Marks;
+    float Height;
+}
+
+[Tick]
+system Pusher_Push(Pusher pusher, mut World world)
+{
+    GodotPushOther3D(world, pusher.Other, float3(0, 1, 0));
+}
+
+[Tick]
+system Pusher_Speed(Pusher pusher, mut World world)
+{
+    world.Edit<Box3D.Body>(pusher.Other, purrEd) { purrEd.velocity = float3(0, 1, 0); }
+}
+
+[Tick]
+system Pusher_Layers(Pusher pusher, mut World world)
+{
+    Godot.SetLayer(world, pusher.Other, world.Get<Godot.Layers>(pusher.Other).layer | 0x4L);
+}
+
+[Tick]
+system Pusher_Masks(Pusher pusher, mut World world)
+{
+    Godot.SetMask(world, pusher.Other, world.Get<Godot.Layers>(pusher.Other).mask | (long(4) & 0xFFFFFFFFL));
+    Godot.SetLayer(world, pusher.Other, world.Get<Godot.Layers>(pusher.Other).layer & (long(~2) & 0xFFFFFFFFL));
+    Godot.SetLayer(world, pusher.Other, long(5) & 0xFFFFFFFFL);
+}
+
+[Tick]
+system Pusher_Move(mut Pusher pusher, mut World world)
+{
+    world.Edit<Box3D.Body>(pusher.Wall, purrEd) { purrEd.position += float3(0, 1, 0); }
+    pusher.Height = world.Get<Box3D.Body>(pusher.Wall).position.y + world.Get<Box3D.Body>(pusher.Someone).position.y;
+}
+
+[Tick]
+system Pusher_Through(Pusher pusher, mut World world)
+{
+    if (!world.Has<Kicker>(pusher.Mate)) return;
+    world.Edit<Box3D.Body>(world.Get<Kicker>(pusher.Mate).Other, purrEd) { purrEd.velocity = float3(0, 0, 0); }
+    world.Edit<Transform>(pusher.Marks[0], purrEd) { purrEd.localPosition = float3(0, 1, 0); }
+    foreach (var mark in pusher.Marks)
+    {
+        world.Edit<Transform>(mark, purrEd) { purrEd.localPosition += float3(1, 0, 0); }
+    }
+}
+
+component Runner { }
+
+component Sitter
+{
+    bool Down;
+}
+
+component Walker { }
+
+[Tick]
+system Runner_Tick(mut Box3D.Body body, mut Godot.Character3D character, Time time, Box3D.Physics physics, with Walker, with Runner)
+{
+    Runner_Steer(body, character, time, physics);
+}
+
+[Tick]
+system Sitter_Tick(Godot.Character3D character, mut Sitter sitter, with Walker)
+{
+    Sitter_Steer(character, sitter);
+}
+
+void Ball_Stop(mut Box3D.Body body)
+{
+    body.velocity = float3(0, 0, 0);
+}
+
+void Ball_Kick(mut Box3D.Body body, Ball ball)
+{
+    body.velocity = float3(0, 1, 0) * ball.Power;
+}
+
+void Ball_Count(mut Box3D.Body body, mut Ball ball)
+{
+    Ball_Kick(body, ball);
+    ball.Kicks += 1;
+}
+
+void Runner_Steer(mut Box3D.Body body, mut Godot.Character3D character, Time time, Box3D.Physics physics)
+{
+    character.velocity = float3(1, 0, 0);
+    Godot.MoveAndSlide(physics, body, character, time.dt);
+}
+
+void Sitter_Steer(Godot.Character3D character, mut Sitter sitter)
+{
+    sitter.Down = character.onFloor;
+}
+
+// Godot's ApplyCentralImpulse (ApplyCentralForce: a tick's worth) of another entity's body
+void GodotPushOther3D(mut World world, Entity other, float3 push)
+{
+    world.Edit<Box3D.Body>(other, body) { body.impulse += push; }
+}

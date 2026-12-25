@@ -1,0 +1,26 @@
+// Extend the lowered C# Solo fixture with a player-owned copy of exactly
+// the same script and a predictor that would change an unprotected slot.
+event(PlayerJoined joined) AddRunner()
+{
+    Spawn(Solo, Owner { player = joined.player });
+}
+
+event(EarlySpawned) Scores(mut Solo solo)
+{
+    solo.scores.Add(2);
+    solo.scores.Add(1);
+}
+
+input Controls
+{
+    int step = 3;
+    Extrapolate() { step++; }
+    Sanitize() { if (step < 4) step = 4; }
+}
+
+singleton Progress { int ticks; int sum; }
+system Count(Controls input, mut Progress progress)
+{
+    progress.ticks++;
+    progress.sum += input.step;
+}

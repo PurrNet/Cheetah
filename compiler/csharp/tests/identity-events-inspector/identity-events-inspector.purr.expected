@@ -1,0 +1,316 @@
+settings
+{
+    title = "Inspector";
+    tickRate = 30;
+    maxPlayers = 2;
+}
+
+scene Main { }
+
+event(EarlySpawned) Game_Setup(with Main)
+{
+    var health = Spawn(Health);
+    Spawn(Manager { watching = health });
+}
+
+component Health
+{
+    int ticks;
+    // The listeners the Inspector wires to `onHit` (the bake writes them), then the methods the simulation's code subscribed to it, in the order it did
+    List<PurrHeard_Health_onHit> onHit;
+    // The listeners the Inspector wires to `onDeath` (the bake writes them), then the methods the simulation's code subscribed to it, in the order it did
+    List<PurrHeard_Health_onDeath> onDeath;
+}
+
+[Tick]
+system Health_Update(mut Health health, mut World world)
+{
+    health.ticks += 1;
+    Send(PurrShown_Game_int { self = this, line = 1862253531, a0 = health.ticks });
+    Health_onHit_raise(health.onHit, world, health.ticks);
+    if (health.ticks == 2) PurrUnlistenAdded_Health_onHit(health.onHit, 3);
+    if (health.ticks == 3)
+    {
+        Send(PurrShown_Game { self = this, line = 247929499 });
+        Health_onDeath_raise(health.onDeath, world);
+    }
+    if (health.ticks == 4)
+    {
+        Send(PurrShown_Game { self = this, line = 142491548 });
+        health.onDeath.Clear();
+        Health_onDeath_raise(health.onDeath, world);
+    }
+}
+
+component Manager
+{
+    int overs;
+    int score;
+    int hits;
+    long order;
+    float scale = 1;
+    bool flagged;
+    string said = "";
+    Entity<Health> watching;
+    Entity<Health> seen;
+    Entity<Spare> spare;
+}
+
+event(Spawned) Manager_OnSpawned(Manager manager, mut World world)
+{
+    world.Edit<Health>(manager.watching, watching)
+    {
+        Health_onHit_subscribe(watching.onHit, world, PurrHeard_Health_onHit { who = this, which = 1 });
+        Health_onHit_subscribe(watching.onHit, world, PurrHeard_Health_onHit { who = this, which = 2 });
+        Health_onDeath_subscribe(watching.onDeath, world, PurrHeard_Health_onDeath { who = this, which = 1 });
+    }
+}
+
+command() Manager_Restart(mut Manager manager, with ownership)
+{
+    manager.overs = 0;
+}
+
+[Tick]
+system Manager_Tick(with Manager)
+{
+}
+
+component Spare
+{
+    int noted;
+}
+
+// `Health.onHit` raised: each listener the Inspector wires to it, then each method subscribed to it by the simulation's code, in the order they were subscribed
+void Health_onHit_raise(List<PurrHeard_Health_onHit> subscribed, mut World world, int value0)
+{
+    foreach (var heard in subscribed)
+    {
+        switch (heard.which)
+        {
+            case 1:
+                world.Edit<Manager>(Entity<Manager>(heard.who), manager)
+                {
+                    Manager_Score(manager, value0);
+                }
+                break;
+            case 2:
+                world.Edit<Manager>(Entity<Manager>(heard.who), manager)
+                {
+                    Manager_Hit(manager, world, heard.who, value0);
+                }
+                break;
+            case 3:
+                world.Edit<Manager>(Entity<Manager>(heard.who), manager)
+                {
+                    Manager_Flag(manager, heard.on3);
+                }
+                break;
+            case 4:
+                world.Edit<Manager>(Entity<Manager>(heard.who), manager)
+                {
+                    Manager_Scale(manager, heard.by4);
+                }
+                break;
+            case 5:
+                world.Edit<Manager>(Entity<Manager>(heard.who), manager)
+                {
+                    Manager_Score(manager, value0);
+                }
+                break;
+            case 6:
+                world.Edit<Manager>(Entity<Manager>(heard.who), manager)
+                {
+                    Manager_Score(manager, heard.points6);
+                }
+                break;
+            case 7:
+                world.Edit<Spare>(Entity<Spare>(heard.who), spare)
+                {
+                    Spare_Note(spare);
+                }
+                break;
+        }
+    }
+}
+
+void Manager_Score(mut Manager manager, int points)
+{
+    manager.score += points;
+    manager.order = manager.order * 10 + 2;
+}
+
+void Manager_Hit(mut Manager manager, mut World world, Entity self, int left)
+{
+    manager.hits += 1;
+    manager.order = manager.order * 10 + 4;
+    if (manager.hits == 1)
+    {
+        world.Edit<Health>(manager.watching, watching)
+        {
+            PurrUnlisten_Health_onHit(watching.onHit, self, 1);
+        }
+    }
+    if (manager.hits == 2 && world.Has<Spare>(manager.spare)) manager.spare.Destroy();
+}
+
+void Manager_Flag(mut Manager manager, bool on)
+{
+    manager.flagged = on;
+}
+
+void Manager_Scale(mut Manager manager, float by)
+{
+    manager.scale *= by;
+}
+
+void Spare_Note(mut Spare spare)
+{
+    spare.noted += 1;
+}
+
+// `Health.onDeath` raised: each listener the Inspector wires to it, then each method subscribed to it by the simulation's code, in the order they were subscribed
+void Health_onDeath_raise(List<PurrHeard_Health_onDeath> subscribed, mut World world)
+{
+    foreach (var heard in subscribed)
+    {
+        switch (heard.which)
+        {
+            case 1:
+                world.Edit<Manager>(Entity<Manager>(heard.who), manager)
+                {
+                    Manager_Done(manager);
+                }
+                break;
+            case 2:
+                world.Edit<Manager>(Entity<Manager>(heard.who), manager)
+                {
+                    Manager_GameOver(manager);
+                }
+                break;
+            case 3:
+                world.Edit<Manager>(Entity<Manager>(heard.who), manager)
+                {
+                    Manager_Shout(manager, heard.word3);
+                }
+                break;
+            case 4:
+                world.Edit<Manager>(Entity<Manager>(heard.who), manager)
+                {
+                    Manager_Watch(manager, heard.health4);
+                }
+                break;
+        }
+    }
+}
+
+void Manager_Done(mut Manager manager)
+{
+    manager.order = manager.order * 10 + 5;
+}
+
+void Manager_GameOver(mut Manager manager)
+{
+    manager.overs += 1;
+    manager.order = manager.order * 10 + 1;
+}
+
+void Manager_Shout(mut Manager manager, string word)
+{
+    manager.said += word;
+}
+
+void Manager_Watch(mut Manager manager, Entity<Health> health)
+{
+    manager.seen = health;
+    manager.order = manager.order * 10 + 3;
+}
+
+// `onHit.AddListener(...)` in the simulation's code: the method at the end of `Health.onHit`'s list, after the subscriptions of objects that are gone are taken off
+void Health_onHit_subscribe(mut List<PurrHeard_Health_onHit> subscribed, World world, PurrHeard_Health_onHit added)
+{
+    for (mut int i = subscribed.count - 1; i >= 0; i--)
+    {
+        var heard = subscribed[i];
+        switch (heard.which)
+        {
+            case 1:
+            case 2:
+            case 3:
+            case 4:
+            case 5:
+            case 6:
+                if (!world.Has<Manager>(Entity<Manager>(heard.who))) subscribed.RemoveAt(i);
+                break;
+            case 7:
+                if (!world.Has<Spare>(Entity<Spare>(heard.who))) subscribed.RemoveAt(i);
+                break;
+        }
+    }
+    subscribed.Add(added);
+}
+
+// `onDeath.AddListener(...)` in the simulation's code: the method at the end of `Health.onDeath`'s list, after the subscriptions of objects that are gone are taken off
+void Health_onDeath_subscribe(mut List<PurrHeard_Health_onDeath> subscribed, World world, PurrHeard_Health_onDeath added)
+{
+    for (mut int i = subscribed.count - 1; i >= 0; i--)
+    {
+        var heard = subscribed[i];
+        if (!world.Has<Manager>(Entity<Manager>(heard.who))) subscribed.RemoveAt(i);
+    }
+    subscribed.Add(added);
+}
+
+// Unity's RemoveAllListeners of a UnityEvent the Inspector wired listeners to: what code added goes, and the Inspector's listeners, whose cases are from `inspector` on, stay
+void PurrUnlistenAdded_Health_onHit(mut List<PurrHeard_Health_onHit> heard, int inspector)
+{
+    for (mut int i = heard.count - 1; i >= 0; i--)
+    {
+        if (heard[i].which < inspector)
+            heard.RemoveAt(i);
+    }
+}
+
+// Unity's RemoveListener of a method listening to a UnityEvent: every subscription of that method for that entity goes
+void PurrUnlisten_Health_onHit(mut List<PurrHeard_Health_onHit> heard, Entity who, int which)
+{
+    for (mut int i = heard.count - 1; i >= 0; i--)
+    {
+        if (heard[i].who == who && heard[i].which == which)
+            heard.RemoveAt(i);
+    }
+}
+
+[Shown]
+event PurrShown_Game
+{
+    Entity self;
+    int line;
+}
+
+[Shown]
+event PurrShown_Game_int
+{
+    Entity self;
+    int line;
+    int a0;
+}
+
+// A method subscribed to `Health.onDeath` by the simulation's code or wired to it in the Inspector: the entity it runs for, which method it is, and what a lambda subscribed or the Inspector's argument takes with it
+struct PurrHeard_Health_onDeath
+{
+    Entity who;
+    int which;
+    string word3;
+    Entity<Health> health4;
+}
+
+// A method subscribed to `Health.onHit` by the simulation's code or wired to it in the Inspector: the entity it runs for, which method it is, and what a lambda subscribed or the Inspector's argument takes with it
+struct PurrHeard_Health_onHit
+{
+    Entity who;
+    int which;
+    bool on3;
+    float by4;
+    int points6;
+}

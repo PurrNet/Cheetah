@@ -1,0 +1,4 @@
+// expect: a function can't return input: take it as a parameter
+input Controls { bool jump; }
+Controls Read(Controls controls) { return controls; }
+scene Main { }

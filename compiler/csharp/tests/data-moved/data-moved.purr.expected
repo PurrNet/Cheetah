@@ -1,0 +1,429 @@
+settings
+{
+    title = "An object moved from one list to another";
+    tickRate = 30;
+    maxPlayers = 2;
+}
+
+component Culls
+{
+    List<Card> live = [];
+    List<Card> done = [];
+    int ticks;
+    int state;
+    int one;
+    int copied;
+    int tested;
+    int listed;
+    int found;
+    int back;
+    int sum;
+}
+
+[Tick]
+system Culls_Tick(mut Culls culls)
+{
+    culls.ticks++;
+    for (int i = 0; i < 3; i++)
+    {
+        culls.state = (culls.state * 1103 + 12345) % 65536;
+        culls.live.Add(Card { id = culls.ticks * 3 + i, power = culls.state % 13 });
+    }
+    for (int cardAt3 = 0; cardAt3 < culls.live.count; cardAt3++)
+    {
+        if (culls.live[cardAt3].power == 7)
+        {
+            var cardOut2 = culls.live[cardAt3];
+            if (cardAt3 >= 0) culls.live.RemoveAt(cardAt3);
+            culls.one = culls.one * 3 % 10007 + cardOut2.id;
+            break;
+        }
+    }
+    for (mut int cardAt = 0; cardAt < culls.live.count; cardAt++)
+    {
+        culls.live[cardAt].power--;
+        if (culls.live[cardAt].power < 0)
+        {
+            culls.live.RemoveAt(cardAt);
+            cardAt--;
+        }
+    }
+    culls.copied = culls.copied * 3 % 10007 + culls.live.count;
+    for (mut int cardAt2 = 0; cardAt2 < culls.live.count; cardAt2++)
+    {
+        var card = culls.live[cardAt2];
+        if (!(card.power == 3 && card.id != culls.ticks)) continue;
+        mut var cardOut = card;
+        culls.live.RemoveAt(cardAt2);
+        cardAt2--;
+        cardOut.Play(culls.ticks);
+        culls.done.Add(cardOut);
+    }
+    culls.tested = culls.tested * 3 % 10007 + culls.done.count + culls.live.count;
+    for (mut int dAt = 0; dAt < culls.live.count; dAt++)
+    {
+        var d = culls.live[dAt];
+        if (!(d.power == 1)) continue;
+        {
+            culls.live.RemoveAt(dAt);
+            dAt--;
+        }
+    }
+    culls.listed = culls.listed * 3 % 10007 + culls.live.count;
+    mut int mostAt = -1;
+    for (int cAt = 0; cAt < culls.live.count; cAt++)
+    {
+        if (!(culls.live[cAt].power > 9)) continue;
+        mostAt = cAt;
+        break;
+    }
+    if (mostAt >= 0)
+    {
+        mut var mostOut = culls.live[mostAt];
+        if (mostAt >= 0) culls.live.RemoveAt(mostAt);
+        mostOut.name = "most";
+        culls.done.Add(mostOut);
+        culls.found = culls.found * 3 % 10007 + mostOut.id;
+    }
+    for (int i = culls.live.count - 1; i >= 0; i--)
+    {
+        culls.live[i].power -= culls.live[i].id % 2;
+        if (culls.live[i].power == 5)
+        {
+            var cardOut3 = culls.live[i];
+            culls.live.RemoveAt(i);
+            culls.done.Insert(0, cardOut3);
+        }
+    }
+    if (culls.done.count > 12)
+    {
+        var last = culls.done[3];
+        var lastOut = last;
+        culls.done.RemoveAt(3);
+        culls.back = culls.back * 3 % 10007 + lastOut.id;
+    }
+    if (culls.done.count > 12) ListRemoveRange(culls.done, 5, 6);
+    culls.sum = 0;
+    foreach (var card in culls.live) culls.sum = (culls.sum * 5 + card.id + card.power) % 100003;
+    foreach (var card in culls.done) culls.sum = (culls.sum * 5 + card.id + card.power * 3 + card.name.length) % 100003;
+    if (culls.live.count > 10) ListRemoveRange(culls.live, 0, 4);
+}
+
+scene Main { }
+
+event(EarlySpawned) Game_Setup(with Main)
+{
+    Spawn(Moves);
+    Spawn(Culls);
+}
+
+component Moves
+{
+    List<Card> deck = [];
+    List<Card> hand = [];
+    List<Card> pile = [];
+    List<Card> spare = [];
+    Queue<Card> line = Queue<Card> { };
+    Stack<Card> top = Stack<Card> { };
+    Map<int, Card> byId = [];
+    List<Card> slots = [Card { id = 91, power = 1 }, Card { id = 92, power = 2 }, Card { id = 93, power = 3 }];
+    Card held = Card { id = 90 };
+    int ticks;
+    int state;
+    int drawn;
+    int best;
+    int queued;
+    int stacked;
+    int mapped;
+    int shuffled;
+    int traded;
+    int sorted;
+    int all;
+}
+
+[Tick]
+system Moves_Tick(mut Moves moves)
+{
+    moves.ticks++;
+    if (moves.deck.count < 4)
+    {
+        for (int i = 0; i < 4; i++) moves.deck.Add(Card { id = moves.ticks * 4 + i, power = Moves_Roll(moves, 9) });
+    }
+    for (int i = moves.deck.count - 1; i > 0; i--)
+    {
+        int j = Moves_Roll(moves, i + 1);
+        var t = moves.deck[i];
+        moves.deck[i] = moves.deck[j];
+        moves.deck[j] = t;
+    }
+    var deckNext = moves.deck[1];
+    var deckNext2 = moves.deck[0];
+    moves.deck[0] = deckNext;
+    moves.deck[1] = deckNext2;
+    var slotsNext = moves.slots[2];
+    var slotsNext2 = moves.slots[0];
+    var slotsNext3 = moves.slots[1];
+    moves.slots[0] = slotsNext;
+    moves.slots[1] = slotsNext2;
+    moves.slots[2] = slotsNext3;
+    moves.slots[1].power++;
+    moves.shuffled = Moves_Sum(moves.deck);
+    moves.traded = moves.traded * 3 % 10007 + moves.slots[0].id + moves.slots[1].power;
+    mut Card draw = moves.deck[0];
+    moves.deck.RemoveAt(0);
+    draw.Play(moves.ticks);
+    draw.name = "d" + moves.ticks % 3;
+    moves.hand.Add(draw);
+    moves.hand.Add(moves.deck[moves.deck.count - 1]);
+    moves.deck.RemoveAt(moves.deck.count - 1);
+    moves.drawn = Moves_Sum(moves.hand);
+    mut int strongestAt = -1;
+    mut int strongestKey = default;
+    mut int strongestKey2 = default;
+    for (int cAt = 0; cAt < moves.hand.count; cAt++)
+    {
+        int key2 = moves.hand[cAt].power;
+        int key3 = moves.hand[cAt].id;
+        if (strongestAt >= 0 && !(key2 > strongestKey || key2 == strongestKey && (key3 < strongestKey2))) continue;
+        strongestKey = key2;
+        strongestKey2 = key3;
+        strongestAt = cAt;
+    }
+    mut var strongestOut = moves.hand[strongestAt];
+    if (strongestAt >= 0) moves.hand.RemoveAt(strongestAt);
+    strongestOut.power -= 2;
+    moves.best = moves.best * 3 % 10007 + strongestOut.id;
+    moves.pile.Add(strongestOut);
+    if (moves.hand.count > 3)
+    {
+        moves.hand[1] = moves.hand[moves.hand.count - 1];
+        moves.hand.RemoveAt(moves.hand.count - 1);
+    }
+    moves.held = moves.pile[0];
+    moves.pile.RemoveAt(0);
+    moves.held.power += 3;
+    moves.line.Enqueue(Card { id = moves.held.id, power = moves.held.power });
+    if (moves.line.Count() > 2)
+    {
+        mut var first = moves.line.Dequeue();
+        first.power--;
+        moves.queued = moves.queued * 3 % 10007 + first.power;
+        moves.line.Enqueue(first);
+        if (QueueTryDequeue(moves.line, out mut var second))
+        {
+            second.Play(moves.ticks);
+            moves.top.Push(second);
+        }
+    }
+    if (moves.top.Count() > 1)
+    {
+        mut var card = moves.top.Pop();
+        card.power %= 5;
+        moves.pile.Add(card);
+        moves.stacked = Moves_Sum(moves.pile);
+    }
+    int key = Moves_Roll(moves, 5);
+    if (MapTake(moves.byId, key, out mut var gone))
+    {
+        gone.power++;
+        gone.name += "g";
+        moves.pile.Add(gone);
+    }
+    else if (moves.pile.count > 0)
+    {
+        moves.byId[key] = moves.pile[moves.pile.count - 1];
+        moves.pile.RemoveAt(moves.pile.count - 1);
+    }
+    moves.mapped = moves.mapped * 3 % 10007 + moves.byId.count + Moves_Sum(moves.pile);
+    if (moves.pile.count > 3)
+    {
+        foreach (var item in moves.pile) moves.deck.Add(item);
+        moves.pile.Clear();
+    }
+    if (moves.ticks % 11 == 5)
+    {
+        moves.spare = moves.pile;
+        moves.pile.Clear();
+    }
+    if (moves.ticks % 11 == 8)
+    {
+        foreach (var item2 in moves.spare) moves.pile.Add(item2);
+        moves.spare = [];
+    }
+    if (moves.hand.count > 1)
+    {
+        moves.hand.Add(moves.hand[0]);
+        moves.hand.RemoveAt(0);
+    }
+    if (moves.ticks % 6 == 0)
+    {
+        foreach (var c in moves.hand)
+        {
+            if (!(c.power < 5)) continue;
+            moves.deck.Add(c);
+        }
+        moves.hand.RemoveAll(c2) { return c2.power < 5; };
+    }
+    mut List<Card> list = moves.deck;
+    list.Sort(a, b)
+    {
+        if (a.power != b.power) return a.power < b.power;
+        return a.id > b.id;
+    }
+    moves.deck = list;
+    mut List<Card> few = [];
+    foreach (var c in moves.deck)
+    {
+        if (!(c.id % 7 != 3)) continue;
+        few.Add(c);
+    }
+    moves.deck = few;
+    if (moves.deck.count > 9)
+    {
+        mut List<Card> list2 = [];
+        mut int taken = 0;
+        foreach (var item in moves.deck)
+        {
+            if (taken >= 7) break;
+            taken += 1;
+            list2.Add(item);
+        }
+        moves.deck = list2;
+    }
+    for (int cardAt = 0; cardAt < moves.deck.count; cardAt++) moves.deck[cardAt].power = (moves.deck[cardAt].power + 1) % 11;
+    moves.sorted = Moves_Sum(moves.deck);
+    moves.all = (Moves_Sum(moves.deck) + Moves_Sum(moves.hand) * 3 + Moves_Sum(moves.pile) * 5 + Moves_Sum(moves.spare) + moves.held.power) % 100003;
+}
+
+struct Card
+{
+    int id;
+    int power;
+    string name = "";
+    List<int> played = [];
+
+    mut void Play(int tick)
+    {
+        played.Add(tick);
+        power++;
+    }
+}
+
+int Moves_Roll(mut Moves moves, int below)
+{
+    moves.state = (moves.state * 1103 + 12345) % 65536;
+    return moves.state % below;
+}
+
+int Moves_Sum(List<Card> cards)
+{
+    mut int sum = 0;
+    foreach (var card in cards) sum = (sum * 7 + card.id * 3 + card.power + card.played.count + card.name.length) % 100003;
+    return sum;
+}
+
+// .NET's List<T>.RemoveRange: `count` elements from `index` taken out, and what follows moved down once. Where
+// .NET throws (a range past either end of the list), the part of the range that is in the list.
+void ListRemoveRange<T>(mut List<T> list, int index, int count)
+{
+    mut long end = index;
+    end += count;
+    int from = index < 0 ? 0 : index;
+    int to = end > list.count ? list.count : int(end);
+    if (to <= from) return;
+    int gone = to - from;
+    for (int i = to; i < list.count; i++) list[i - gone] = list[i];
+    list.Resize(list.count - gone);
+}
+
+// .NET's Dictionary.Remove(key, out value): whether the key was there, its value given and the key taken out.
+bool MapTake<K, V>(mut Map<K, V> map, K key, out V value)
+{
+    if (!map.Has(key))
+    {
+        value = default;
+        return false;
+    }
+    value = map[key];
+    map.Remove(key);
+    return true;
+}
+
+// .NET's Queue<T>: a list, and the place of its first element beside it, so that taking one moves nothing. What
+// was taken is dropped once it is half of the list (and 16 at least): each element is moved once at most.
+// An empty queue gives the type's zero where .NET throws.
+[InPlace]
+struct Queue<T>
+{
+    List<T> items;
+    int head;
+
+    int Count() { return items.count - head; }
+    mut void Enqueue(T item) { items.Add(item); }
+    T Peek()
+    {
+        T none = default;
+        return head < items.count ? items[head] : none;
+    }
+    mut T Dequeue()
+    {
+        mut T item = default;
+        if (head >= items.count) return item;
+        item = items[head];
+        head += 1;
+        if (head == items.count)
+        {
+            items.Clear();
+            head = 0;
+        }
+        else if (head >= 16 && head * 2 >= items.count)
+        {
+            for (int i = head; i < items.count; i++) items[i - head] = items[i];
+            items.Resize(items.count - head);
+            head = 0;
+        }
+        return item;
+    }
+    mut void Clear()
+    {
+        items.Clear();
+        head = 0;
+    }
+}
+
+// .NET's Queue<T>.TryDequeue: whether there was a first element, taken out into `item` (the type's zero where
+// there was none).
+bool QueueTryDequeue<T>(mut Queue<T> queue, out T item)
+{
+    if (queue.head >= queue.items.count)
+    {
+        item = default;
+        return false;
+    }
+    item = queue.Dequeue();
+    return true;
+}
+
+// .NET's Stack<T>: a list whose last element is the top. An empty stack gives the type's zero where .NET throws.
+[InPlace]
+struct Stack<T>
+{
+    List<T> items;
+
+    int Count() { return items.count; }
+    mut void Push(T item) { items.Add(item); }
+    T Peek()
+    {
+        T none = default;
+        return items.count > 0 ? items[items.count - 1] : none;
+    }
+    mut T Pop()
+    {
+        mut T top = default;
+        if (items.count == 0) return top;
+        top = items[items.count - 1];
+        items.Resize(items.count - 1);
+        return top;
+    }
+    mut void Clear() { items.Clear(); }
+}

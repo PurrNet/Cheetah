@@ -1,0 +1,284 @@
+settings
+{
+    title = "Bodies and wheels as values";
+    tickRate = 50;
+    maxPlayers = 1;
+}
+
+component Around
+{
+    Entity<Around> above;
+    Entity<Box3D.Body> body;
+    Entity<Box3D.Wheel> wheel;
+    int bodies;
+    int wheels;
+}
+
+[Tick]
+system Around_Above(mut Around around, World world)
+{
+    around.above = NearestWithAround(world, this);
+    around.body = UnityRigidbodyAbove(world, this);
+    around.wheel = NearestWithBox3DWheel(world, this);
+}
+
+[Tick]
+system Around_Under(mut Around around, World world)
+{
+    around.body = FirstUnderWithBox3DBody(world, this);
+}
+
+[Tick]
+system Around_OthersUnder(mut Around around, World world)
+{
+    around.wheel = FirstUnderWithBox3DWheel(world, around.above);
+}
+
+[Tick]
+system Around_OthersAbove(mut Around around, World world)
+{
+    around.body = UnityRigidbodyAbove(world, around.above);
+}
+
+[Tick]
+system Around_Every(mut Around around, World world)
+{
+    around.bodies = 0;
+    foreach (var one in AllAboveWithBox3DBody(world, this)) around.bodies++;
+    foreach (var one in AllUnderWithBox3DBody(world, this)) around.bodies++;
+    around.wheels = AllUnderWithBox3DWheel(world, this).count;
+}
+
+component Kept
+{
+    Entity<Kept> beside;
+    Entity<Box3D.Body> body;
+    Entity<Box3D.Wheel> wheel;
+    List<Entity<Box3D.Body>> bodies = [];
+    List<Entity<Box3D.Wheel>> wheels = [];
+    bool same;
+    bool other;
+    bool asked;
+}
+
+[Tick]
+system Kept_Compared(mut Kept kept, with Box3D.Body, with Box3D.Wheel)
+{
+    kept.same = kept.body == Entity<Box3D.Body>(this) && kept.wheel == Entity<Box3D.Wheel>(this);
+    kept.other = kept.body != Entity<Box3D.Body>(this) || kept.wheel != Entity<Box3D.Wheel>(this);
+}
+
+[Tick]
+system Kept_Set(mut Kept kept, with Box3D.Body, with Box3D.Wheel)
+{
+    kept.body = Entity<Box3D.Body>(this);
+    kept.wheel = Entity<Box3D.Wheel>(this);
+}
+
+[Tick]
+system Kept_Listed(mut Kept kept, with Box3D.Body, with Box3D.Wheel)
+{
+    if (!kept.bodies.Contains(Entity<Box3D.Body>(this))) kept.bodies.Add(Entity<Box3D.Body>(this));
+    if (!kept.wheels.Contains(Entity<Box3D.Wheel>(this))) kept.wheels.Add(Entity<Box3D.Wheel>(this));
+}
+
+[Tick]
+system Kept_Local(mut Kept kept, mut Box3D.Wheel mine)
+{
+    kept.wheel = Entity<Box3D.Wheel>(this);
+    if (Entity<Box3D.Wheel>(this) == kept.wheel) mine.brakeTorque = 1;
+}
+
+[Tick]
+system Kept_Either(Kept kept, mut World world, with Box3D.Body, with Box3D.Wheel)
+{
+    var one = kept.same ? kept.body : Entity<Box3D.Body>(this);
+    world.Edit<Box3D.Body>(one, rigidbody)
+    {
+        rigidbody.mass = UnityMass(rigidbody.mass, 2);
+    }
+    var turned = kept.same ? kept.wheel : Entity<Box3D.Wheel>(this);
+    world.Edit<Box3D.Wheel>(turned, wheelCollider)
+    {
+        wheelCollider.steerAngle = Math.Clamp(3, -360, 360);
+    }
+}
+
+[Tick]
+system Kept_Handed(mut Kept kept, World world, with Box3D.Body, with Box3D.Wheel)
+{
+    kept.asked = Kept_Heavy(world, Entity<Box3D.Body>(this)) && Kept_Driven(world, Entity<Box3D.Wheel>(this));
+}
+
+scene Main { }
+
+event(EarlySpawned) Rules_Setup(with Main)
+{
+    Spawn(Kept, Around, Box3D.Body, Box3D.Box, Box3D.Wheel);
+}
+
+bool Kept_Heavy(World world, Entity<Box3D.Body> of)
+{
+    return world.Get<Box3D.Body>(of).mass > 1;
+}
+
+bool Kept_Driven(World world, Entity<Box3D.Wheel> of)
+{
+    return world.Get<Box3D.Wheel>(of).motorTorque > 0;
+}
+
+// Unity's GetComponentsInParent<PurrRigidbody>(): every entity with a PurrRigidbody from `from` up its parents, `from`
+// first. A chain of parents from bytes that comes back on itself ends where the walk meets `mark` again.
+List<Entity<Box3D.Body>> AllAboveWithBox3DBody(World world, Entity from)
+{
+    Entity none = default;
+    mut List<Entity<Box3D.Body>> found = [];
+    mut var at = from;
+    mut var mark = from;
+    mut var span = 1;
+    mut var walked = 0;
+    while (at != none)
+    {
+        if (UnityRigidbodyOn(world, at) != none)
+            found.Add(Entity<Box3D.Body>(at));
+        at = world.Parent(at);
+        walked += 1;
+        if (at == mark)
+            break;
+        if (walked == span)
+        {
+            mark = at;
+            span = span * 2;
+            walked = 0;
+        }
+    }
+    return found;
+}
+
+// Unity's GetComponentsInChildren<PurrRigidbody>(): every entity with a PurrRigidbody from `from` down, `from` first
+// and then each child and what is under it, depth first in Unity's order. The walk goes down to a child only where it
+// names the entity above as its parent, and never back to `from`, so it ends whatever links a world from bytes holds.
+List<Entity<Box3D.Body>> AllUnderWithBox3DBody(World world, Entity from)
+{
+    Entity none = default;
+    mut List<Entity<Box3D.Body>> found = [];
+    mut var at = from;
+    while (at != default)
+    {
+        if (UnityRigidbodyOn(world, at) != none)
+            found.Add(Entity<Box3D.Body>(at));
+        at = world.NextUnder(from, at, true);
+    }
+    return found;
+}
+
+// Unity's GetComponentsInChildren<PurrWheelCollider>(): every entity with a PurrWheelCollider from `from` down, `from`
+// first and then each child and what is under it, depth first in Unity's order. The walk goes down to a child only
+// where it names the entity above as its parent, and never back to `from`, so it ends whatever links a world from bytes
+// holds.
+List<Entity<Box3D.Wheel>> AllUnderWithBox3DWheel(World world, Entity from)
+{
+    mut List<Entity<Box3D.Wheel>> found = [];
+    mut var at = from;
+    while (at != default)
+    {
+        if (world.Has<Box3D.Wheel>(at))
+            found.Add(Entity<Box3D.Wheel>(at));
+        at = world.NextUnder(from, at, true);
+    }
+    return found;
+}
+
+// Unity's GetComponentInChildren<PurrRigidbody>(): the first entity with a PurrRigidbody from `from` down, `from` first
+// and then each child and what is under it, depth first in Unity's order; none where there is none. The walk goes down
+// to a child only where it names the entity above as its parent, and never back to `from`, so it ends whatever links a
+// world from bytes holds.
+Entity<Box3D.Body> FirstUnderWithBox3DBody(World world, Entity from)
+{
+    Entity none = default;
+    mut var at = from;
+    while (at != default)
+    {
+        if (UnityRigidbodyOn(world, at) != none)
+            return Entity<Box3D.Body>(at);
+        at = world.NextUnder(from, at, true);
+    }
+    return Entity<Box3D.Body>(none);
+}
+
+// Unity's GetComponentInChildren<PurrWheelCollider>(): the first entity with a PurrWheelCollider from `from` down,
+// `from` first and then each child and what is under it, depth first in Unity's order; none where there is none. The
+// walk goes down to a child only where it names the entity above as its parent, and never back to `from`, so it ends
+// whatever links a world from bytes holds.
+Entity<Box3D.Wheel> FirstUnderWithBox3DWheel(World world, Entity from)
+{
+    Entity none = default;
+    mut var at = from;
+    while (at != default)
+    {
+        if (world.Has<Box3D.Wheel>(at))
+            return Entity<Box3D.Wheel>(at);
+        at = world.NextUnder(from, at, true);
+    }
+    return Entity<Box3D.Wheel>(none);
+}
+
+// Unity's GetComponentInParent<Around>(): the nearest entity with a Around, from `from` up its parents; none where there is none.
+Entity<Around> NearestWithAround(World world, Entity from)
+{
+    Entity none = default;
+    mut var at = from;
+    while (at != none && !world.Has<Around>(at))
+        at = world.Parent(at);
+    return Entity<Around>(at);
+}
+
+// Unity's GetComponentInParent<PurrWheelCollider>(): the nearest entity with a PurrWheelCollider, from `from` up its parents; none where there is none.
+Entity<Box3D.Wheel> NearestWithBox3DWheel(World world, Entity from)
+{
+    Entity none = default;
+    mut var at = from;
+    while (at != none && !world.Has<Box3D.Wheel>(at))
+        at = world.Parent(at);
+    return Entity<Box3D.Wheel>(at);
+}
+
+// Unity's Rigidbody.mass, set: kept from 1e-7 to 1e9 kilograms, as Unity keeps it (the package's 0 is what the
+// shapes' densities make it, and an infinity is the nearer end), and left as it was for a NaN, which no step
+// of a body takes.
+float UnityMass(float was, float mass)
+{
+    if (mass != mass)
+    {
+        return was;
+    }
+    if (mass < 0.0000001)
+    {
+        return 0.0000001;
+    }
+    if (mass > 1000000000)
+    {
+        return 1000000000;
+    }
+    return mass;
+}
+
+// Unity's GetComponentInParent<Rigidbody>(): the entity of the nearest body that moves, from `from` up its parents;
+// none where there is none.
+Entity<Box3D.Body> UnityRigidbodyAbove(World world, Entity from)
+{
+    Entity none = default;
+    mut var at = from;
+    while (at != none && UnityRigidbodyOn(world, at) == default)
+        at = world.Parent(at);
+    return Entity<Box3D.Body>(at);
+}
+
+// Unity's GetComponent<Rigidbody>() of an object: its entity, where it has a body that moves (dynamic or kinematic,
+// as a Rigidbody is), and none where it has none, is scenery or is a character (a CharacterController's own body).
+Entity<Box3D.Body> UnityRigidbodyOn(World world, Entity entity)
+{
+    if (world.TryGet<Box3D.Body>(entity, out var body) && body.type != Box3D.BodyType.Static && !world.Has<Box3D.CharacterController>(entity))
+        return Entity<Box3D.Body>(entity);
+    return default;
+}

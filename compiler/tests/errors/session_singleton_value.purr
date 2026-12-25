@@ -1,0 +1,6 @@
+// expect: take the singleton as a parameter: '(Session session)'
+local scene Main { }
+view Status()
+{
+    var s = Session;
+}

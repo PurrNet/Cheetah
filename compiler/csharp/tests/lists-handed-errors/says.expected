@@ -1,0 +1,4 @@
+# What a message advises, where the advice is the point: `<ID> <text>` (compiler/csharp/Cli/Program.cs, CheckErrors).
+
+PCS0015 `Tire` can't change `barn.inside` in place, because it's inside another collection. Loop over it here: `foreach (var item in barn.inside) ...`, or pass `barn` to `Tire`, and change its `inside` there.
+PCS0536 `Tire` changes the `Horse` objects it's given, and `horses.Where(h => h.hp > 3).ToList()` makes copies of them in simulated code. Pass the stored list, or change each here: `foreach (var item in horses.Where(h => h.hp > 3)) ...`.

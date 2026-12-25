@@ -1,0 +1,193 @@
+// Generated from the project's simulated C++ by purr. Do not edit: edit the C++.
+settings { title = "changed"; tickRate = 60; maxPlayers = 16; zUp = true; meter = 100; }
+scene Main { }
+
+component ASimulatedActor
+{
+}
+
+component USimulatedComponent
+{
+}
+
+enum EHeat { Cold, Warm, Hot }
+struct FScore
+{
+    int Kills = 0;
+    float Best = 0;
+}
+
+component UFuel
+{
+    int Left = 3;
+    int Refills = 0;
+}
+
+component AForge
+{
+    int Hp = 10;
+    EHeat Heat = EHeat.Cold;
+    FScore Score;
+    float3 Aim = float3(0);
+    Entity Target;
+    int Lost = 0;
+    int Rises = 0;
+    int Heard = 0;
+    float Turned = 0;
+}
+
+component ABigForge
+{
+    int Big = 0;
+}
+
+[Tick]
+system UFuel_Burn(mut UFuel self, Time purrTime)
+{
+    if ((purrTime.tick % 2 == 0) && (self.Left > 0))
+    {
+        self.Left--;
+    }
+}
+
+event(Changed<UFuel.Left> purrChange) UFuel_Refill(mut UFuel self)
+{
+    if (self.Left > 0)
+    {
+        return;
+    }
+    self.Left = purrChange.old + 2;
+    self.Refills++;
+}
+
+[Embed] local event(Changed<UFuel.Left> heard) PurrChanged_UFuel_Left(with UFuel) { }
+[Tick]
+system AForge_Work(mut AForge self, Time purrTime)
+{
+    Entity purrMe = this;
+    if (purrTime.tick == 2)
+    {
+        self.Hp -= 4;
+    }
+    if (purrTime.tick == 3)
+    {
+        self.Hp += 1;
+        self.Heat = EHeat.Hot;
+        self.Score.Kills = 2;
+    }
+    if (purrTime.tick == 4)
+    {
+        self.Aim.x = 100;
+        self.Target = purrMe;
+    }
+    if (purrTime.tick == 5)
+    {
+        self.Hp += 0;
+    }
+}
+
+[Tick]
+[After(AForge_Work)]
+system AForge_Say(AForge self, UFuel self_UFuel, Time purrTime, without ABigForge)
+{
+    if (purrTime.tick > 8)
+    {
+        return;
+    }
+    Debug.Log($"{purrTime.tick}: hp {self.Hp}, lost {self.Lost}, rises {self.Rises}, heat {int(self.Heat)}, heard {self.Heard}, turned {double(self.Turned):F0}, fuel {self_UFuel.Left}, refills {self_UFuel.Refills}");
+}
+
+void AForge_Weaken_Each(int Was, mut AForge self)
+{
+    if (Was > self.Hp)
+    {
+        self.Lost += Was - self.Hp;
+    }
+}
+
+event(Changed<AForge.Hp> purrChange) AForge_Weaken(mut AForge self)
+{
+    AForge_Weaken_Each(purrChange.old, self);
+}
+
+[After(AForge_Weaken)]
+event(Changed<AForge.Hp> purrChange) AForge_Count(mut AForge self)
+{
+    mut int Was = purrChange.old;
+    Was = purrChange.value - Was;
+    if ((Was > 0) && (self.Lost > 0))
+    {
+        self.Rises++;
+    }
+}
+
+event(Changed<AForge.Heat> purrChange) AForge_Cool(mut AForge self)
+{
+    if (purrChange.old == EHeat.Cold)
+    {
+        self.Heat = EHeat.Warm;
+    }
+}
+
+event(Changed<AForge.Score> purrChange) AForge_Scored(mut AForge self)
+{
+    self.Heard += self.Score.Kills - purrChange.old.Kills;
+}
+
+void AForge_Turn_Each(float3 Was, mut AForge self)
+{
+    self.Turned += Math.Length((self.Aim - Was));
+}
+
+event(Changed<AForge.Aim> purrChange) AForge_Turn(mut AForge self, without ABigForge)
+{
+    AForge_Turn_Each(purrChange.old, self);
+}
+
+event(Changed<AForge.Target> purrChange) AForge_Found(mut AForge self)
+{
+    self.Heard += 10;
+}
+
+async event(Changed<AForge.Lost> purrChange) AForge_Mend(mut AForge self)
+{
+    int Owed = self.Lost - purrChange.old;
+    await Wait.Seconds(0.05);
+    self.Hp += Owed;
+}
+
+[Embed] local event(Changed<AForge.Hp> heard) PurrChanged_AForge_Hp(with AForge) { }
+[Embed] local event(verified Changed<AForge.Hp> heard) PurrChanged_AForge_Hp_Verified(with AForge) { }
+[Embed] local event(Changed<AForge.Aim> heard) PurrChanged_AForge_Aim(with AForge) { }
+[Embed] local event(Changed<AForge.Target> heard) PurrChanged_AForge_Target(with AForge) { }
+event(Changed<AForge.Hp>) ABigForge_Louder(mut ABigForge self)
+{
+    self.Big++;
+}
+
+event(Changed<AForge.Aim> purrChange) ABigForge_Turn(mut ABigForge self, mut AForge self_AForge)
+{
+    AForge_Turn_Each(purrChange.old, self_AForge);
+    self.Big += 100;
+}
+
+[Tick]
+[After(AForge_Work)]
+system ABigForge_Say(ABigForge self, AForge self_AForge, Time purrTime)
+{
+    if (purrTime.tick == 9)
+    {
+        Debug.Log($"big {self.Big}: hp {self_AForge.Hp}, lost {self_AForge.Lost}, rises {self_AForge.Rises}, heard {self_AForge.Heard}, turned {double(self_AForge.Turned):F0}");
+    }
+}
+
+void ABigForge_ByHand(mut AForge self_AForge)
+{
+    AForge_Weaken_Each(50, self_AForge);
+}
+
+event(Spawned) ABigForge_Begin(mut AForge self_AForge, with ABigForge)
+{
+    ABigForge_ByHand(self_AForge);
+}
+

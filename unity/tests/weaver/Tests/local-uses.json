@@ -1,0 +1,9 @@
+{"localFields": [
+  {"of": "Fixture.Body", "field": "seen", "reads": ["Library/Purr/csharp/Weaver.Game.purr"], "writes": ["Library/Purr/csharp/Weaver.Game.purr"]},
+  {"of": "Fixture.Body", "field": "who", "reads": ["Library/Purr/csharp/Weaver.Game.purr"], "writes": ["Assets/Game/Watch.purr"]},
+  {"of": "Fixture.Body", "field": "counted", "reads": ["Assets/Game/Watch.purr"], "writes": []},
+  {"of": "Fixture.Body", "field": "drawn", "reads": ["Library/Purr/csharp/Weaver.Game.purr"], "writes": ["Library/Purr/csharp/Weaver.Game.purr"]},
+  {"of": "Fixture.Body", "field": "mass", "reads": ["Assets/Game/Watch.purr"], "writes": ["Assets/Game/Watch.purr"]},
+  {"of": "Fixture.Elsewhere.Gone", "field": "lit", "reads": ["Library/Purr/csharp/Weaver.Missing.purr"], "writes": ["Library\Purr\csharp\Weaver.Game.purr"]},
+  {"of": "Fixture.Nowhere", "field": "seen", "reads": ["Assets/Game/Watch.purr"], "writes": []}
+]}

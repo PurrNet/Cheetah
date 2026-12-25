@@ -1,0 +1,33 @@
+scene Main { }
+
+component Glass
+{
+    float Health = 10;
+    int Touches;
+    float Closing;
+    float3 HitFrom;
+    local float Loudest;
+}
+
+event(EarlySpawned) Glass_Setup(with Main)
+{
+    Spawn(Glass, Box3D.Body);
+}
+
+event(Box3D.Touched t) Glass_Touched(mut Glass glass)
+{
+    if (t.sensor) return;
+    glass.Touches++;
+}
+
+event(Box3D.Hit h) Glass_Struck(mut Glass glass, World world)
+{
+    if (!world.Has<Glass>(h.other)) return;
+    glass.HitFrom = h.point + h.normal;
+    if (h.speed > 4) glass.Health -= h.speed;
+}
+
+event(Box3D.JointBroke j) Glass_Broke(mut Glass glass)
+{
+    glass.Closing = Math.Length(j.force);
+}

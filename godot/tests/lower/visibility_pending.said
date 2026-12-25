@@ -1,0 +1,4 @@
+market.gd:12:27 `Visibility.set_component` can't use `lot` before `add_child(lot)`
+market.gd:13:29 `Visibility.reset_component` can't use `lot` before `add_child(lot)`
+market.gd:12:27 `spawned` handler with `self` as the first argument, before the first visibility projection
+market.gd:13:29 `spawned` handler with `self` as the first argument, before the first visibility projection

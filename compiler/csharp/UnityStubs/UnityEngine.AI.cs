@@ -1,0 +1,59 @@
+// Unity's navigation, as far as the lowering's tests name it, written by hand from Unity's documented names: what the
+// simulation's code is told of it (PCS0510, PCS0108, PCS0300; Lowering/Lowerer.cs, NavigationWords). Nothing here
+// finds a path.
+
+namespace UnityEngine.AI
+{
+    public enum NavMeshPathStatus { PathComplete = 0, PathPartial = 1, PathInvalid = 2 }
+
+    public struct NavMeshHit
+    {
+        public Vector3 position { get; set; }
+        public Vector3 normal { get; set; }
+        public float distance { get; set; }
+        public int mask { get; set; }
+        public bool hit { get; set; }
+    }
+
+    public sealed class NavMeshPath
+    {
+        public Vector3[] corners => new Vector3[0];
+        public NavMeshPathStatus status => NavMeshPathStatus.PathInvalid;
+        public int GetCornersNonAlloc(Vector3[] results) => 0;
+        public void ClearCorners() { }
+    }
+
+    public static class NavMesh
+    {
+        public const int AllAreas = -1;
+        public static bool SamplePosition(Vector3 sourcePosition, out NavMeshHit hit, float maxDistance, int areaMask) { hit = default; return false; }
+        public static bool CalculatePath(Vector3 sourcePosition, Vector3 targetPosition, int areaMask, NavMeshPath path) => false;
+        public static bool Raycast(Vector3 sourcePosition, Vector3 targetPosition, out NavMeshHit hit, int areaMask) { hit = default; return false; }
+    }
+
+    public class NavMeshAgent : Behaviour
+    {
+        public Vector3 destination { get; set; }
+        public float speed { get; set; }
+        public float acceleration { get; set; }
+        public float angularSpeed { get; set; }
+        public float stoppingDistance { get; set; }
+        public float remainingDistance => 0f;
+        public bool pathPending => false;
+        public bool hasPath => false;
+        public bool isStopped { get; set; }
+        public bool isOnNavMesh => false;
+        public Vector3 velocity { get; set; }
+        public NavMeshPath path { get; set; }
+        public bool SetDestination(Vector3 target) => false;
+        public bool CalculatePath(Vector3 targetPosition, NavMeshPath path) => false;
+        public void ResetPath() { }
+        public bool Warp(Vector3 newPosition) => false;
+    }
+
+    public class NavMeshObstacle : Behaviour
+    {
+        public bool carving { get; set; }
+        public Vector3 size { get; set; }
+    }
+}

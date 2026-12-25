@@ -1,0 +1,54 @@
+// What the bake writes for compiler/csharp/tests/identity-events-inspector's scene (compiler/cli/unity_listeners.inc),
+// whose C# folder has no scene: the Inspector's listeners of each UnityEvent the simulation raises (the facts'
+// `"listeners": true`), as the first entries of its list, in the Inspector's order, each with the object it calls (by
+// its path), which listener it is (the facts' "which" for its pair) and the argument the Inspector gives it. Two
+// pairs placed, each with its own listeners: Left's Health calls its Boss's Score(100), Flag(true), Scale(2), Score
+// with the raise's value and its Extra's Note as it is hit, and GameOver, Shout("Over") and Watch(Left) as it dies;
+// Right's calls its Boss's Score(7) and Shout("Right"). Its object's Transform and Source lines are left out.
+
+prefab Level
+{
+    entity Left // Left
+    {
+        Health
+        {
+            onHit = [
+                PurrHeard_Health_onHit { who = Left.Boss, which = 6, points6 = 100 },
+                PurrHeard_Health_onHit { who = Left.Boss, which = 3, on3 = true },
+                PurrHeard_Health_onHit { who = Left.Boss, which = 4, by4 = 2 },
+                PurrHeard_Health_onHit { who = Left.Boss, which = 5 },
+                PurrHeard_Health_onHit { who = Left.Extra, which = 7 }
+            ],
+            onDeath = [
+                PurrHeard_Health_onDeath { who = Left.Boss, which = 2 },
+                PurrHeard_Health_onDeath { who = Left.Boss, which = 3, word3 = "Over" },
+                PurrHeard_Health_onDeath { who = Left.Boss, which = 4, health4 = this }
+            ]
+        };
+        entity Boss // Boss
+        {
+            Manager { watching = Left, spare = Left.Extra };
+        }
+        entity Extra // Extra
+        {
+            Spare;
+        }
+    }
+    entity Right // Right
+    {
+        Health
+        {
+            onHit = [PurrHeard_Health_onHit { who = Right.Boss, which = 6, points6 = 7 }],
+            onDeath = [PurrHeard_Health_onDeath { who = Right.Boss, which = 3, word3 = "Right" }]
+        };
+        entity Boss // Boss
+        {
+            Manager { watching = Right };
+        }
+    }
+}
+
+event(EarlySpawned) FillLevel(with Main)
+{
+    Spawn(Level);
+}

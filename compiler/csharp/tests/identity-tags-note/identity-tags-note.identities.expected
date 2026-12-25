@@ -1,0 +1,39 @@
+{ "version": 1, "assembly": "Game",
+  "identities": [
+    { "name": "Enemy", "class": "Enemy", "file": "Enemy.cs", "line": 5, "transform": false,
+      "fields": [
+        { "name": "health", "key": "health", "kind": "state", "serialized": true, "shape": 0, "default": "3" },
+        { "name": "bossTicks", "key": "bossTicks", "kind": "state", "serialized": true, "shape": 0 }
+      ],
+      "requires": [],
+      "methods": [{ "purr": "Enemy_OnTick", "method": "OnTick", "kind": "simulate", "line": 12 }],
+      "commands": [] },
+    { "name": "Turret", "class": "Turret", "file": "Turret.cs", "line": 7, "transform": true,
+      "fields": [
+        { "name": "player", "key": "player", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "weakest", "key": "weakest", "kind": "state", "serialized": true, "shape": 2 },
+        { "name": "near", "key": "near", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "wave", "key": "wave", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "range", "key": "range", "kind": "state", "serialized": true, "shape": 3, "default": "5.0" }
+      ],
+      "requires": [],
+      "methods": [{ "purr": "Turret_OnSpawned", "method": "OnSpawned", "kind": "on", "line": 17 }, { "purr": "Turret_OnTick", "method": "OnTick", "kind": "simulate", "line": 33 }],
+      "commands": [] }
+  ],
+  "shapes": [
+    { "form": "number", "type": "int" },
+    { "form": "entity", "type": "Entity" },
+    { "form": "entity", "type": "Entity", "of": "Enemy" },
+    { "form": "number", "type": "float" }
+  ],
+  "enums": [],
+  "tags": [
+    { "tag": "Boss", "component": "UnityEngine.Tags.Boss", "name": "Boss" },
+    { "tag": "Dead", "component": "UnityEngine.Tags.Dead", "name": "Dead", "set": true },
+    { "tag": "Enemy", "component": "UnityEngine.Tags.Enemy", "name": "Enemy" },
+    { "tag": "Player", "component": "UnityEngine.Tags.Player", "name": "Player" }
+  ],
+  "classes": [
+    { "name": "Game", "class": "Game", "file": "Support.cs", "line": 22, "methods": [{ "purr": "Game_Setup", "method": "Setup", "kind": "on", "line": 25 }], "commands": [] },
+    { "name": "Score", "class": "Score", "file": "Score.cs", "line": 7, "methods": [{ "purr": "Score_Count", "method": "Count", "kind": "simulate", "line": 11 }], "commands": [] }
+  ] }

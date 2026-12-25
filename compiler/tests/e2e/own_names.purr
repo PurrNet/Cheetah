@@ -1,0 +1,86 @@
+// The names the engine had for what draws and sounds are a game's to declare: its own types and function of them,
+// in match state and in code.
+enum Anchor { Left, Right }
+enum Filter { Low, High }
+enum Blend { Mix, Add }
+enum Depth { Near, Far }
+enum Cull { Small, Hidden }
+enum Format { Wide, Tall }
+enum StencilTest { Never, Always }
+enum StencilOp { Keep, Drop }
+struct Shape { float2 at; Anchor anchor; Blend blend; }
+struct GUITheme { int size; Filter filter; }
+struct GUIControl { int id; Depth depth; Cull cull; }
+struct Sound { float volume; Format format; }
+struct Samples { float left; float right; StencilTest test; StencilOp op; }
+struct Effect { int id; }
+struct GUI { int open; }
+struct GUILayout { int rows; }
+struct Screen { int2 size; }
+struct Cursor { float2 at; bool locked; }
+struct DrawList { int count; }
+
+float Wrap(float value)
+{
+    return value > 1 ? value - 1 : value;
+}
+
+// frag, vert, compute and audio are words like any other: a type, functions, a field, a parameter and a local
+struct vert { int frag; float compute; }
+int frag(int vert) { var compute = vert * 2; return compute; }
+float audio(float compute) { return compute + 1; }
+vert compute(int audio) { return vert { frag = audio, compute = 0.5 }; }
+
+singleton Board
+{
+    Shape shape;
+    GUITheme theme;
+    GUIControl control;
+    Sound sound;
+    Samples samples;
+    Effect effect;
+    GUI gui;
+    GUILayout layout;
+    Screen screen;
+    Cursor cursor;
+    DrawList drawn;
+    float wrapped;
+    vert vert;
+    int frag;
+    float audio;
+    int checks;
+}
+
+system Step(mut Board board)
+{
+    board.shape.at = float2(1, 2);
+    board.shape.anchor = Anchor.Right;
+    board.shape.blend = Blend.Add;
+    board.theme.size = 12;
+    board.theme.filter = Filter.High;
+    board.control.id = 7;
+    board.control.depth = Depth.Far;
+    board.control.cull = Cull.Hidden;
+    board.sound.volume = 0.5;
+    board.sound.format = Format.Tall;
+    board.samples.left = 0.25;
+    board.samples.test = StencilTest.Always;
+    board.samples.op = StencilOp.Drop;
+    board.effect.id = 3;
+    board.gui.open = 1;
+    board.layout.rows = 4;
+    board.screen.size = int2(640, 360);
+    board.cursor.at = float2(3, 4);
+    board.cursor.locked = true;
+    board.drawn.count = 9;
+    board.wrapped = Wrap(1.5);
+    board.frag = frag(4);
+    board.audio = audio(2);
+    board.vert = compute(board.frag);
+    if (board.shape.anchor == Anchor.Right && board.shape.blend == Blend.Add) board.checks++;
+    if (board.theme.filter == Filter.High && board.control.depth == Depth.Far && board.control.cull == Cull.Hidden) board.checks++;
+    if (board.sound.format == Format.Tall && board.samples.test == StencilTest.Always && board.samples.op == StencilOp.Drop) board.checks++;
+    if (board.gui.open == 1 && board.layout.rows == 4 && board.cursor.locked && board.drawn.count == 9) board.checks++;
+}
+
+scene Main { }

@@ -1,0 +1,36 @@
+{
+    "name": "Identities.Tests",
+    "rootNamespace": "Identities.Tests",
+    "references": [
+        "PurrNet.Runtime",
+        "UnityEngine.TestRunner",
+        "UnityEditor.TestRunner",
+        "Identities.Game",
+        "Identities.Record",
+        "PurrNet.Cheetah.Api",
+        "PurrNet.Cheetah.Runtime",
+        "PurrNet.Cheetah.Runtime.CSharp",
+        "Unity.Mathematics",
+        "Unity.Burst",
+        "UnityEngine.UI"
+    ],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": true,
+    "overrideReferences": true,
+    "precompiledReferences": [
+        "nunit.framework.dll"
+    ],
+    "autoReferenced": false,
+    "defineConstraints": [
+        "UNITY_INCLUDE_TESTS"
+    ],
+    "versionDefines": [
+        {
+            "name": "com.unity.burst",
+            "expression": "1.8.0",
+            "define": "PURR_TEST_BURST"
+        }
+    ],
+    "noEngineReferences": false
+}

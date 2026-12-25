@@ -1,0 +1,12 @@
+// What a level would: one of each class, each the next one's foe
+event(EarlySpawned) Rig(with Main)
+{
+    Entity plain = Spawn(ASimulatedActor, AUnit, Transform { localPosition = float3(0, 0, 0) });
+    Entity harvester = Spawn(ASimulatedActor, AUnit { Foe = plain }, AHarvester, Transform { localPosition = float3(0, 0, 0) });
+    Spawn(ASimulatedActor, AUnit { Foe = harvester, Health = 50 }, AHarvester, AElite, Transform { localPosition = float3(0, 0, 0) });
+    Spawn(ASimulatedActor, ABuilding, ABarracks, Transform { localPosition = float3(0, 0, 0) });
+    Spawn(ASimulatedActor, ABuilding, AMine, ASaltMine, Transform { localPosition = float3(0, 0, 0) });
+    Spawn(ASimulatedActor, AMule, Transform);
+    Spawn(ASimulatedActor, AMule, AOldMule, Transform);
+    Spawn(ASimulatedActor, AStable, Transform);
+}

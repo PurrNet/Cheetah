@@ -1,0 +1,5 @@
+// expect: Embed only works on views, local workers and local handlers of built-in match events, not 'Count'
+scene Main { }
+singleton Board { int joined; }
+[Embed]
+event(PlayerJoined joined) Count(mut Board board) { board.joined += 1; }

@@ -1,0 +1,124 @@
+// Generated from the project's simulated GDScript by Purr's Godot addon. Do not edit: edit the scripts.
+settings { title = "Test"; tickRate = 60; maxPlayers = 16; }
+scene Main { }
+component GodotSource { int node; } // Which node of the main scene an entity stands for
+component GodotScene { int scene; } // Which scene an entity code instantiated stands for
+
+component Puppeteer
+{
+    Entity puppet;
+    float3 near = float3(0, 0, 0);
+}
+
+[Tick]
+system Puppeteer__step(mut Puppeteer puppeteer, Transform transform, Time time, mut World world)
+{
+    float delta = time.delta;
+    puppeteer.near = Godot.Within(world, this, transform, float3(0, 0, 0)) + (transform.position + Godot.Above(world, this, (transform.localRotation * (transform.localScale * puppeteer.near))));
+    if (world.Exists(puppeteer.puppet))
+    {
+        Godot.SetLocalPositionOf(world, puppeteer.puppet, Godot.LocalPositionOf(world, puppeteer.puppet) + Godot.BasisOf(world, puppeteer.puppet, float3(0, 0, -delta)));
+        Godot.SetPositionOf(world, puppeteer.puppet, Godot.PositionOf(world, puppeteer.puppet) + (float3(0, 1, 0) * delta));
+        Godot.SetRotationOf(world, puppeteer.puppet, Math.Normalize(quaternion.AxisAngle(float3(0.0, 1.0, 0.0), delta) * Godot.RotationOf(world, puppeteer.puppet)));
+        Godot.SetRotationOf(world, puppeteer.puppet, Math.Normalize(Godot.RotationOf(world, puppeteer.puppet) * quaternion.AxisAngle(float3(0, 1, 0), delta)));
+        Godot.SetGlobalRotationOf(world, puppeteer.puppet, quaternion.LookRotation(Godot.PositionOf(world, puppeteer.puppet) - transform.position, float3(0.0, 1.0, 0.0)));
+        puppeteer.near = Godot.WithinOf(world, puppeteer.puppet, transform.position) + (Godot.PositionOf(world, puppeteer.puppet) + Godot.GlobalBasisOf(world, puppeteer.puppet, (float3(0, 0, -1))));
+    }
+}
+
+event(EarlySpawned) FillMain(with Main)
+{
+}
+
+// What this machine's code hears of Purr's own events (the runner's signals)
+[Embed] local event(PlayerJoined heard) PurrEmbed_PlayerJoined() { }
+[Embed] local event(verified PlayerJoined heard) PurrEmbed_PlayerJoined_Verified() { }
+[Embed] local event(PlayerLeft heard) PurrEmbed_PlayerLeft() { }
+[Embed] local event(verified PlayerLeft heard) PurrEmbed_PlayerLeft_Verified() { }
+[Embed] local event(verified Spawned heard) PurrEmbed_Spawned_Verified() { }
+[Embed] local event(verified Destroyed heard) PurrEmbed_Destroyed_Verified() { }
+[Embed] local event(verified Shown heard) PurrEmbed_Shown_Verified() { }
+[Embed] local event(verified Hidden heard) PurrEmbed_Hidden_Verified() { }
+
+// What the scripts call of Godot's nodes, on another entity
+namespace Godot
+{
+    quaternion TurnBack(World world, Entity e) // Its parents' rotation, undone
+    {
+        var above = world.ParentToWorld(e);
+        return Math.Inverse(quaternion.LookRotation(above.c2.xyz, above.c1.xyz));
+    }
+    float3 Above(World world, Entity e, float3 v) // Turned and scaled by its parents
+    {
+        var above = world.ParentToWorld(e);
+        return above.c0.xyz * v.x + above.c1.xyz * v.y + above.c2.xyz * v.z;
+    }
+    float3 Within(World world, Entity e, Transform t, float3 p) // Node3D.to_local: p by the node's own axes
+    {
+        var above = world.ParentToWorld(e);
+        float3 x = t.localRotation * float3(t.localScale.x, 0.0, 0.0);
+        float3 y = t.localRotation * float3(0.0, t.localScale.y, 0.0);
+        float3 z = t.localRotation * float3(0.0, 0.0, t.localScale.z);
+        float3 a = above.c0.xyz * x.x + above.c1.xyz * x.y + above.c2.xyz * x.z;
+        float3 b = above.c0.xyz * y.x + above.c1.xyz * y.y + above.c2.xyz * y.z;
+        float3 c = above.c0.xyz * z.x + above.c1.xyz * z.y + above.c2.xyz * z.z;
+        float3 o = t.localPosition;
+        float3 d = p - (above.c3.xyz + above.c0.xyz * o.x + above.c1.xyz * o.y + above.c2.xyz * o.z);
+        float3 bc = Math.Cross(b, c);
+        return float3(Math.Dot(d, bc), Math.Dot(d, Math.Cross(c, a)), Math.Dot(d, Math.Cross(a, b))) / Math.Dot(a, bc);
+    }
+    float3 WithinOf(World world, Entity e, float3 p)
+    {
+        Expected(e);
+        if (world.TryGet<Transform>(e, out var t)) return Godot.Within(world, e, t, p);
+        return default;
+    }
+    float3 BasisOf(World world, Entity e, float3 v)
+    {
+        Expected(e);
+        if (world.TryGet<Transform>(e, out var t)) return t.localRotation * (t.localScale * v);
+        return default;
+    }
+    float3 GlobalBasisOf(World world, Entity e, float3 v)
+    {
+        Expected(e);
+        if (!world.Has<Transform>(e)) return default;
+        var at = world.LocalToWorld(e);
+        return at.c0.xyz * v.x + at.c1.xyz * v.y + at.c2.xyz * v.z;
+    }
+    float3 PositionOf(World world, Entity e)
+    {
+        Expected(e);
+        if (world.Has<Transform>(e)) return world.LocalToWorld(e).c3.xyz;
+        return default;
+    }
+    float3 LocalPositionOf(World world, Entity e)
+    {
+        Expected(e);
+        if (world.TryGet<Transform>(e, out var t)) return t.localPosition;
+        return default;
+    }
+    quaternion RotationOf(World world, Entity e)
+    {
+        Expected(e);
+        if (world.TryGet<Transform>(e, out var t)) return t.localRotation;
+        return quaternion.identity;
+    }
+    void SetPositionOf(mut World world, Entity e, float3 v)
+    {
+        world.Edit<Transform>(e, t) { t.position = v; }
+    }
+    void SetLocalPositionOf(mut World world, Entity e, float3 v)
+    {
+        world.Edit<Transform>(e, t) { t.localPosition = v; }
+    }
+    void SetRotationOf(mut World world, Entity e, quaternion v)
+    {
+        world.Edit<Transform>(e, t) { t.localRotation = v; }
+    }
+    void SetGlobalRotationOf(mut World world, Entity e, quaternion v)
+    {
+        quaternion own = Godot.TurnBack(world, e) * v;
+        world.Edit<Transform>(e, t) { t.localRotation = own; }
+    }
+}

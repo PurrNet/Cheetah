@@ -1,0 +1,3 @@
+// expect: prepare needs 'Root' on the scene's root: pass it, like Scene.Load(Main, Root)
+component Root { int value; }
+scene Main { prepare(mut Root root) { root.value = 1; } }

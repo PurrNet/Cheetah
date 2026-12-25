@@ -1,0 +1,8 @@
+// expect: Get returns a copy, so this change would be lost
+component Health { int value; }
+component Attacker { Entity target; }
+scene Main { }
+system Attack(Attacker attacker, mut World world)
+{
+    world.Get<Health>(attacker.target).value -= 1;
+}

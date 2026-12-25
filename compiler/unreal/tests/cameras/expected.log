@@ -1,0 +1,23 @@
+5 mouse 1 from 95.0 208.7 295.0 way -0.447 0.775 -0.447
+5 middle from 100.0 208.7 295.0 way 0.000 0.866 -0.500
+5 under the pointer at -190 702 10
+5 nothing in the corner
+eye 100.0 200.0 300.0 turned -30.00 90.00 0.00 control 0.00 91.00 0.00
+walks to -0.017 1.000 0.000
+ahead is at 640.0 360.0
+behind is nowhere
+pointer 960 360 of 1280 720, 960 360
+5 sees 100.0 200.0 300.0 ahead 0.000 0.866 -0.500 pitch -30.00 yaw 90.00
+5 lens 90.01 1.778 near 10 far 100000 wide 90.0
+5 first finger 960 360 down 1
+5 under the finger at -190 702 10
+5 second finger 40 50
+9 lifted, taps 1
+12 first finger 960 360 down 0
+12 second finger 40 50
+later sees 100.0
+25 mouse 1 from -300.0 208.7 295.0 way 0.000 0.866 -0.500
+25 middle from 100.0 208.7 295.0 way 0.000 0.866 -0.500
+25 nothing in the corner
+25 sees 100.0 200.0 300.0 ahead 0.000 0.866 -0.500 pitch -30.00 yaw 90.00
+25 lens 90.01 1.778 near 10 far 100000 wide 1600.0

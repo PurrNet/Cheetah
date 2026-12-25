@@ -1,0 +1,33 @@
+// visibility_traffic.purr as a match that shows each player what is near: bots past the reach of a player aren't on
+// that player's machine, and a shot is seen by who sees its shooter
+settings { maxPlayers = 8; }
+
+component Seen { VisibilityGroup group; }
+
+void AddPlayer(PlayerID player)
+{
+    Spawn(Player { health = 100 }, Body { }, Owner { player = player }, Seen { });
+}
+
+void AddBot(int id)
+{
+    var group = Visibility.CreateGroup(Audience.None);
+    Spawn(Bot { id = id, health = 100, cooldown = id % 40, goal = PlaceOf(id * 3) }, Body { at = PlaceOf(id) },
+          Seen { group = group }, Visibility { group = group });
+}
+
+void AddShot(Entity shooter, Seen seen, float2 from, float2 velocity)
+{
+    Spawn(Shot { shooter = shooter, left = 45 }, Body { at = from, velocity = velocity }, Visibility { group = seen.group });
+}
+
+// Every bot's audience each tick: the players near it
+system See(Seen seen, Body body, with Bot, query (Body body, Owner owner, with Player) players)
+{
+    mut Audience who = Audience.None;
+    foreach (var row in players)
+    {
+        if (Math.Distance(row.body.at, body.at) < 30) who.Add(row.owner.player);
+    }
+    Visibility.Set(seen.group, who);
+}

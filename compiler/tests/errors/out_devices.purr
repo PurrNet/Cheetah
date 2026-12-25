@@ -1,0 +1,3 @@
+// expect: devices are read-only, so 'devices' can't be 'out'
+scene Main { }
+bool Pressed(out Devices devices) { return false; }

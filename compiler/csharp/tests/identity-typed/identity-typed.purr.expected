@@ -1,0 +1,177 @@
+settings
+{
+    title = "Typed references";
+    tickRate = 30;
+    maxPlayers = 2;
+}
+
+component Body
+{
+    int mass;
+}
+
+component Enemy
+{
+    int health;
+    Entity<Enemy> next;
+    Entity<Enemy> last;
+}
+
+[Tick]
+system Enemy_Close(mut Enemy enemy)
+{
+    if (enemy.health > 100) enemy.next = this;
+}
+
+[Tick]
+system Enemy_Ends(Enemy enemy, World world)
+{
+    if (enemy.health > 200) Enemy_End(enemy, world, this).Destroy();
+}
+
+[Tick]
+system Enemy_Strike(Enemy enemy, World world)
+{
+    if (world.Has<Enemy>(enemy.next) && enemy.health > 8) enemy.next.Send(Struck { by = this, damage = 1 });
+}
+
+event(Struck struck) Enemy_Hurt(mut Enemy enemy)
+{
+    enemy.health -= struck.damage;
+    enemy.last = struck.by;
+}
+
+scene Main { }
+
+event(EarlySpawned) Rules_Setup(with Main)
+{
+    var first = Spawn(Enemy { health = 9 }, Body { mass = 2 });
+    var second = Spawn(Enemy { health = 6, next = first }, Body { mass = 3 });
+    var plain = Spawn(Body { mass = 5 });
+    var spot = Spawn(Body { mass = 1 }, Enemy { health = 2 });
+    Spawn(Squad { leader = second, strongest = Spawn(Enemy { health = 1 }, Body), fake = Entity<Enemy>(plain), heavy = first, spot = spot, anchor = spot });
+}
+
+command(Entity to) Rules_Lead(mut Squad squad, PlayerID sender)
+{
+    squad.leader = Entity<Enemy>(to);
+}
+
+component Squad
+{
+    Entity<Enemy> leader;
+    Entity<Enemy> strongest;
+    Entity<Enemy> fake;
+    Entity<Body> heavy;
+    List<Entity<Enemy>> members = [];
+    Entity<Enemy>[2] guards;
+    Map<int, Entity<Enemy>> byLane = [];
+    Map<Entity, int> hits = [];
+    Set<Entity> seen = [];
+    Pairing pair;
+    Entity spot;
+    Entity anchor;
+    int total;
+}
+
+[Tick]
+system Squad_Takes(mut Squad squad, World world)
+{
+    squad.leader = Entity<Enemy>(squad.heavy);
+    squad.strongest = Entity<Enemy>(squad.spot);
+    squad.guards[0] = Entity<Enemy>(squad.anchor);
+    squad.guards[1] = squad.leader;
+    squad.pair.first = Entity<Enemy>(world.Parent(this));
+    squad.pair.second = NearestWithEnemy(world, this);
+}
+
+[Tick]
+system Squad_Keeps(mut Squad squad, World world)
+{
+    var best = Squad_Stronger(world, squad.leader, squad.strongest);
+    Entity<Enemy> other = best == squad.leader ? squad.strongest : squad.leader;
+    squad.members.Clear();
+    squad.members.Add(best);
+    squad.members.Add(other);
+    squad.byLane[0] = best;
+    squad.strongest = squad.byLane[0];
+    squad.leader = default;
+    squad.leader = squad.members[0];
+}
+
+[Tick]
+system Squad_Marks(mut Squad squad, World world)
+{
+    squad.seen.Add(squad.leader);
+    if (squad.seen.Has(squad.strongest)) squad.hits[squad.strongest] = 1;
+    foreach (var marked in squad.seen)
+    {
+        squad.total += world.Get<Enemy>(marked).health;
+        squad.strongest = Entity<Enemy>(marked);
+    }
+}
+
+[Tick]
+system Squad_Finds(mut Squad squad, query (Enemy enemy) everyEnemy)
+{
+    foreach (var enemy in everyEnemy)
+    {
+        if (enemy.enemy.health > squad.total) squad.leader = enemy.entity;
+    }
+}
+
+[Tick]
+system Squad_Reads(mut Squad squad, World world)
+{
+    squad.total = 0;
+    if (world.Has<Enemy>(squad.fake)) squad.total += 100;
+    squad.total += world.Get<Enemy>(squad.fake).health;
+    squad.total += world.Get<Body>(squad.fake).mass;
+    squad.total += world.Get<Body>(squad.leader).mass;
+    if (world.Has<Body>(squad.leader)) squad.total += world.Get<Body>(squad.leader).mass;
+}
+
+[Tick]
+system Squad_Clears(Squad squad)
+{
+    if (squad.total > 1000) squad.fake.Destroy();
+}
+
+command(Entity<Enemy> who) Squad_Follow(mut Squad squad, PlayerID sender)
+{
+    squad.leader = who;
+}
+
+Entity<Enemy> Enemy_End(Enemy enemy, World world, Entity self)
+{
+    return world.Has<Enemy>(enemy.next) ? enemy.next : Entity<Enemy>(self);
+}
+
+event Struck
+{
+    Entity<Enemy> by;
+    int damage;
+}
+
+struct Pairing
+{
+    Entity<Enemy> first;
+    Entity<Enemy> second;
+}
+
+Entity<Enemy> Squad_Stronger(World world, Entity<Enemy> a, Entity<Enemy> b)
+{
+    if (!world.TryGet<Enemy>(a, out var enemy)) return b;
+    if (!world.TryGet<Enemy>(b, out var enemy2)) return a;
+    return enemy.health >= enemy2.health ? a : b;
+}
+
+// Unity's GetComponentInParent<Enemy>(): the nearest entity with a Enemy, from `from` up its parents; none where there is none.
+Entity<Enemy> NearestWithEnemy(World world, Entity from)
+{
+    Entity none = default;
+    mut var at = from;
+    while (at != none && !world.Has<Enemy>(at))
+        at = world.Parent(at);
+    return Entity<Enemy>(at);
+}

@@ -1,0 +1,7 @@
+Coin_Tick (per entity): across threads: what its entities change of CoinStatics is changed after them, in their order
+Door_Check (per entity): across threads
+Ghost_OnTick (per entity): on one thread: it edits Haunt through its World, on any entity, and that is most of what its entities do
+Pickup_Give (per entity): on one thread: it edits GameManager through its World, on any entity, and that is most of what its entities do
+Pickup_Look (per entity): across threads
+Tower_Scan (per entity): across threads
+Tower_Tally (per entity): across threads

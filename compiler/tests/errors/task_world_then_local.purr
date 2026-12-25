@@ -1,0 +1,9 @@
+// expect: 'Shake' uses local state here, and takes the match's World on line 5, but a task runs in one world
+component Health { int value; }
+local singleton Screen { int shakes; }
+scene Main { }
+async void Shake(Entity target, World world, mut Screen screen)
+{
+    await Wait.Ticks(1);
+    screen.shakes += 1;
+}

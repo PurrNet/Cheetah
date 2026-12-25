@@ -1,0 +1,9 @@
+// expect: 'trs' is read-only
+component TestTransform { float3 position; }
+scene Main { }
+
+event(EarlySpawned) Setup(with Main) { Spawn(TestTransform); }
+system Clamp(TestTransform trs)
+{
+    trs.position.y = 0;
+}

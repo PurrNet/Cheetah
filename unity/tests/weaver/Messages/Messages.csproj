@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- A fixture of its own for Unity's messages under their own names: simulated classes whose marked methods are
+       named `Update`, `Start`, `Awake`, beside unmarked ones Unity goes on calling (Hidden.cs in Tests checks it). -->
+  <PropertyGroup>
+    <TargetFramework>netstandard2.1</TargetFramework>
+    <LangVersion>11.0</LangVersion>
+    <AssemblyName>Weaver.Messages</AssemblyName>
+    <RootNamespace>Messaged</RootNamespace>
+    <NoWarn>$(NoWarn);CS0649;CS1998</NoWarn>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="*.cs" />
+    <ProjectReference Include="../Api/Api.csproj" />
+    <ProjectReference Include="../Stubs/Stubs.csproj" />
+    <ProjectReference Include="../Mathematics/Mathematics.csproj" />
+  </ItemGroup>
+</Project>

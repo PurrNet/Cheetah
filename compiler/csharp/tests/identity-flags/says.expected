@@ -1,0 +1,7 @@
+# What a message says, where the words are the point: `<ID> <text>`, or `<ID> <text> >> <text>` for two parts of one
+# message in their order (compiler/csharp/Cli/Program.cs, CheckErrors). Sides.cs raises each.
+
+# An enum joined with no [Flags]: where it is joined, that it is kept as flags, and the mark to write
+PCS0913 `Team` is used as flags (Strays.cs line 25: `|`) but has no [Flags]. Add it: `[System.Flags] enum Team`.
+# A member C# numbered into two others' bits: which, and every member with a bit of its own
+PCS0914 `Both` has no value, so C# gives it 3, which is `Hot | Cold` together and not its own flag. Give each member its own bit: `Calm = 1, Hot = 2, Cold = 4, Both = 8`.

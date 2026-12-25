@@ -1,0 +1,105 @@
+settings
+{
+    title = "FlatNodesTest";
+    tickRate = 60;
+}
+
+component Post
+{
+    float Across;
+}
+
+[Tick]
+system Post_Step(Transform transform, mut Post post)
+{
+    post.Across = transform.localPosition.xy.x;
+}
+
+component Shell
+{
+    int Damage;
+}
+
+scene Main { }
+
+component Turret
+{
+    Entity<Post> Other;
+    Entity<Shell> Aim;
+    float Seen;
+    float2 From;
+}
+
+event(EarlySpawned) Turret_Setup(with Main)
+{
+    Spawn(Turret, Transform);
+    Spawn(Post, Transform);
+}
+
+[Tick]
+system Turret_Step(mut Transform transform, mut Turret turret, World world)
+{
+    transform.localPosition.xy += float2(1.0, 0.0);
+    transform.localPosition.xy = float2(transform.localPosition.xy.x, 2.0);
+    transform.position = Godot.Place(transform.position.xy + float2(1, 0));
+    transform.localRotation = Godot.Turn(0.5);
+    transform.localRotation = Godot.Turn(Godot.Angle(transform.localRotation) + (0.25));
+    transform.localRotation = Math.Mul(Math.Inverse(UnityRotationOf(world.ParentToWorld(this))), Godot.Turn(Godot.Angle(transform.localRotation)));
+    transform.localScale.xy = transform.localScale.xy * 2.0;
+    turret.Seen = Godot.Angle(Math.Mul(UnityRotationOf(world.ParentToWorld(this)), transform.localRotation));
+}
+
+[Tick]
+system Turret_Look(mut Turret turret, World world)
+{
+    if (world.Has<Post>(turret.Other))
+    {
+        turret.From = world.LocalToWorld(turret.Other).c3.xy + world.Get<Transform>(turret.Other).localPosition.xy;
+        turret.Seen += Godot.Angle(world.Get<Transform>(turret.Other).localRotation) + Godot.Angle(Math.Mul(UnityRotationOf(world.ParentToWorld(turret.Other)), world.Get<Transform>(turret.Other).localRotation));
+    }
+    if (world.Has<Shell>(turret.Aim)) turret.Seen += world.Get<Box2D.Body>(turret.Aim).angle;
+}
+
+event(PlayerJoined) Turret_Turn(query (with Turret) everyTurret, query (with Shell) everyShell, mut World world)
+{
+    foreach (var turret in everyTurret)
+    {
+        world.Edit<Transform>(turret.entity, purrEd) { purrEd.localPosition = Godot.Place(float2(1.0, 2.0)); }
+        world.Edit<Transform>(turret.entity, purrEd) { purrEd.localPosition = Godot.Place(float2(3.0, purrEd.localPosition.xy.y)); }
+        world.Edit<Transform>(turret.entity, purrEd) { purrEd.localPosition = Godot.Place(float2(purrEd.localPosition.xy.x, 4.0)); }
+        world.Edit<Transform>(turret.entity, purrEd) { purrEd.position = Godot.Place(purrEd.position.xy + (float2(0, -1))); }
+        world.Edit<Transform>(turret.entity, purrEd) { purrEd.localRotation = Godot.Turn(1.0); }
+    }
+    foreach (var shell in everyShell)
+    {
+        world.Edit<Box2D.Body>(shell.entity, purrEd) { purrEd.angle = 0.0; }
+    }
+}
+
+[Tick]
+system Turret_Fire(Transform transform, with Turret)
+{
+    Spawn(Shell { Damage = 3 }, Box2D.Body { position = transform.position.xy, angle = Godot.Angle(transform.localRotation), velocity = float2(1, 0), spin = 2.0 }, GodotScene { scene = 0 });
+    Spawn(GodotScene1_Turret(), Transform { localPosition = Godot.Place(transform.position.xy), localRotation = Godot.Turn(1.0) }, GodotScene { scene = 1 });
+    Entity<Turret> saved = Spawn(GodotScene1_Turret(), Transform { localPosition = Godot.Place(GodotScene1__position()), localRotation = Godot.Turn(GodotScene1__rotation()) }, GodotScene { scene = 1 });
+    saved.SetParent(this, false);
+    Entity<Turret> straight = Spawn(GodotScene1_Turret(), Transform { localPosition = Godot.Place(GodotScene1__position()), localRotation = Godot.Turn(0.0) }, GodotScene { scene = 1 });
+    straight.SetParent(this, false);
+}
+
+Turret GodotScene1_Turret() { return Turret { }; } // @scene 1 Turret
+
+float2 GodotScene1__position() { return default; } // @scene 1 @position float2
+
+float GodotScene1__rotation() { return default; } // @scene 1 @rotation float
+
+// The rotation of what a matrix places: where its z axis points, with its y axis up. Unity's transform.rotation
+// of an entity is this of what is above it (world.ParentToWorld), before its own localRotation. Under a parent
+// that is turned and scaled unevenly Unity's differs: it keeps each parent's rotation whatever the scales do.
+quaternion UnityRotationOf(float4x4 matrix)
+{
+    return quaternion.LookRotation(matrix.c2.xyz, matrix.c1.xyz);
+}
+
+// Which PackedScene an instantiated simulated node stands for (synced by PurrRunner)
+component GodotScene { int scene; }

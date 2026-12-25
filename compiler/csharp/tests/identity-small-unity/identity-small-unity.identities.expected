@@ -1,0 +1,22 @@
+{ "version": 1, "assembly": "Game",
+  "identities": [
+    { "name": "Fader", "class": "Fader", "file": "Fader.cs", "line": 8, "transform": false,
+      "fields": [
+        { "name": "ticks", "key": "ticks", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "fade", "key": "fade", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "rate", "key": "rate", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "faded", "key": "faded", "kind": "state", "serialized": true, "shape": 2 }
+      ],
+      "requires": [],
+      "methods": [{ "purr": "Fader_Tick", "method": "Tick", "kind": "simulate", "line": 27 }],
+      "commands": [] }
+  ],
+  "shapes": [
+    { "form": "number", "type": "int" },
+    { "form": "number", "type": "float" },
+    { "form": "bool", "type": "bool" }
+  ],
+  "enums": [],
+  "classes": [
+    { "name": "Support", "class": "Support", "file": "Support.cs", "line": 8, "methods": [{ "purr": "Support_Setup", "method": "Setup", "kind": "on", "line": 11 }], "commands": [] }
+  ] }

@@ -1,0 +1,5 @@
+// expect: [Each] is for a match handler of an event sent to the match, not for an event of an entity's own
+component Health { int value; }
+scene Main { }
+[Each]
+event(Spawned) Greet(Health health) { }

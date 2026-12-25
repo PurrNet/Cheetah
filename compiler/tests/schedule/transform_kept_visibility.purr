@@ -1,0 +1,27 @@
+// Who may have an entity's Transform decides where a player's copy of the hierarchy is cut: what's under an entity
+// whose Transform the player may not have is given a place of its own in its stead. So a game that restricts
+// Transform keeps every one its prefabs offer, and the schedule names the line.
+
+component Health { int hp = 10; }
+component Sealed { }
+
+scene Main { }
+
+prefab Rock { offered Transform; Health; entity Part { offered Transform; Health; } }
+prefab Vault { offered Transform; Sealed; Visibility; entity Part { offered Transform; Health; } }
+
+event(EarlySpawned) Setup(with Main)
+{
+    Spawn(Rock);
+    Spawn(Vault);
+}
+
+event(EarlySpawned) Hide(mut Visibility visibility, with Sealed)
+{
+    visibility.Set<Transform>(Audience.Only(PlayerID(0)));
+}
+
+system Hurt(mut Health health)
+{
+    health.hp -= 1;
+}

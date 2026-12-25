@@ -1,0 +1,51 @@
+{ "version": 1, "assembly": "Game",
+  "identities": [
+    { "name": "Body", "class": "Body", "file": "Body.cs", "line": 6, "transform": false,
+      "fields": [
+        { "name": "ticks", "key": "ticks", "kind": "state", "serialized": true, "shape": 0 }
+      ],
+      "requires": ["Glow"],
+      "methods": [{ "purr": "Body_OnTick", "method": "OnTick", "kind": "simulate", "line": 10 }],
+      "commands": [] },
+    { "name": "Glow", "class": "Glow", "file": "Glow.cs", "line": 6, "transform": false,
+      "fields": [
+        { "name": "mark", "key": "mark", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "awakes", "key": "awakes", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "enables", "key": "enables", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "starts", "key": "starts", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "disables", "key": "disables", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "awakeAt", "key": "awakeAt", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "enabledAt", "key": "enabledAt", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "startedAt", "key": "startedAt", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "disabledAt", "key": "disabledAt", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "updates", "key": "updates", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "pulses", "key": "pulses", "kind": "state", "serialized": true, "shape": 0 }
+      ],
+      "requires": [],
+      "methods": [{ "purr": "Glow_OnEarlySpawned", "method": "OnEarlySpawned", "kind": "on", "line": 14 }, { "purr": "Glow_OnEarlySpawned_TurnedOn", "method": "OnEarlySpawned", "kind": "on", "line": 14 }, { "purr": "Glow_OnEnabled", "method": "OnEnabled", "kind": "on", "line": 22 }, { "purr": "Glow_OnEnabled_TurnedOn", "method": "OnEnabled", "kind": "on", "line": 22 }, { "purr": "Glow_OnEnabled_Enabled", "method": "OnEnabled", "kind": "on", "line": 22 }, { "purr": "Glow_OnSpawned", "method": "OnSpawned", "kind": "on", "line": 29 }, { "purr": "Glow_OnSpawned_TurnedOn", "method": "OnSpawned", "kind": "on", "line": 29 }, { "purr": "Glow_Starts_TurnedOn", "method": "OnSpawned", "kind": "on", "line": 29 }, { "purr": "Glow_Starts_Enabled", "method": "OnSpawned", "kind": "on", "line": 29 }, { "purr": "Glow_OnDisabled", "method": "OnDisabled", "kind": "on", "line": 37 }, { "purr": "Glow_OnDisabled_Disabled", "method": "OnDisabled", "kind": "on", "line": 37 }, { "purr": "Glow_OnDestroyed", "method": "OnDestroyed", "kind": "on", "line": 45 }, { "purr": "Glow_OnTick", "method": "OnTick", "kind": "simulate", "line": 48 }],
+      "commands": [],
+      "disabled": ["Glow_Disabled", "Glow_Unstarted"] },
+    { "name": "Toggler", "class": "Toggler", "file": "Toggler.cs", "line": 7, "transform": false,
+      "fields": [
+        { "name": "a", "key": "a", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "b", "key": "b", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "c", "key": "c", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "age", "key": "age", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "seenOff", "key": "seenOff", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "bOff", "key": "bOff", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "bothOn", "key": "bothOn", "kind": "state", "serialized": true, "shape": 0 }
+      ],
+      "requires": [],
+      "methods": [{ "purr": "Toggler_OnTick", "method": "OnTick", "kind": "simulate", "line": 12 }],
+      "commands": [] }
+  ],
+  "shapes": [
+    { "form": "number", "type": "int" },
+    { "form": "entity", "type": "Entity", "of": "Glow" }
+  ],
+  "enums": [],
+  "active": true,
+  "enabling": true,
+  "classes": [
+    { "name": "Game", "class": "Game", "file": "Game.cs", "line": 21, "methods": [{ "purr": "Game_Setup", "method": "Setup", "kind": "on", "line": 24 }], "commands": [] }
+  ] }

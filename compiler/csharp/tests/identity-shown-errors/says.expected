@@ -1,0 +1,29 @@
+# What a message advises, where the advice is the point: `<ID> <text>`, parts of one message in their order (` >> `).
+
+# A plain class the simulation can't keep as a value: why that class is none, and what to write (never "make it a struct")
+PCS0547 `drawPile` is a `List<Stacked>`, and `Stacked` is a plain C# class >> Keep its data in a `List<int>` >> its field `under` is a `Stacked`, and a value can't hold itself >> `public int under;`
+PCS0547 `discards` is a `Queue<Stacked>`, and `Stacked` is a plain C# class >> `Stacked` can't be simulation data because its field `under` is a `Stacked`, and a value can't hold itself
+PCS0547 `byRank` is a `Dictionary<int, Stacked>`, and `Stacked` is a plain C# class >> `Stacked` can't be simulation data because its field `under` is a `Stacked`, and a value can't hold itself
+PCS0547 `hand` is a `Stacked[]`, and `Stacked` is a plain C# class >> `Stacked` can't be simulation data because its field `under` is a `Stacked`, and a value can't hold itself
+PCS0547 `purse` is a `Purse`, a plain C# class >> Keep its data in fields of `Table` >> it has a C# event (`Changed`)
+PCS0547 `seats` (`List<Renderer>`) holds Unity's objects, so a View may only read it, and `Add` may change it >> `List<int>`
+
+# A class the simulation keeps as a value: what is said is what a value can't be
+PCS0535 `Card` is stored by value and can't be `null`. To remove it, use `keptByRank.Remove(3);`. To mark it as unset, add `public bool hasCard;`.
+PCS0544 `kept` is a `List<Card>`, which a View can't capture whole >> `var value = ...;`
+
+# A line that reaches Unity's objects: where it goes. One that plays once is wrapped, or goes in a handler of the same event
+PCS0548 `animator.SetTrigger("Bump")` >> Write `View(() => animator.SetTrigger("Bump"));`, or move it to `[On<Bumped>, Local] void OnBumpedLocal(Bumped bumped)`. For animation in the match, use `GetComponent<PurrAnimator>()`.
+PCS0548 `burst` >> Write `View(() => { ... });`, or move it to `[On<Bumped>, Local] void OnBumpedLocal(Bumped bumped)`.
+PCS0548 Simulated code can't use Unity's objects (`hiss.Play()`). Write `View(() => hiss.Play());`.
+
+# ...and one that sets something has a [View] method first, for what should always match the fields
+PCS0548 Simulated code can't use Unity's objects (`lamp.intensity`). If it should always match the class's fields, move it to a `[View]` method, which runs every frame, so players who join later see it too. To show it only when this line runs, write `View(() => lamp.intensity = now);`.
+PCS0548 `glow.SetActive(heat > 3f)` >> move it to a `[View]` method, >> write `View(() => glow.SetActive(heat > 3f))`, or move it to `[On<Events.Spawned>, Local] void OnSpawned()`.
+PCS0548 Simulated code can't use Unity's objects (`forehandUp.SetActive(raiseForehand)`). If it should always match the class's fields, move it to a `[View]` method, which runs every frame, so players who join later see it too. To show it only when this line runs, write `View(() => forehandUp.SetActive(raiseForehand));`. `ApplyStick` is simulated code because `Begin` and `OnStickChanged` call it. If `ApplyStick` only shows things, mark it `[ViewCall]` and its calls become Views. If everything in it should run every frame, remove its calls and make it a `[View]` method instead.
+PCS0548 `lamp.range` >> `Cook` is simulated code because `OnHeat` calls it. If `Cook` only shows things, mark it `[ViewCall]` and its calls become Views.
+PCS0548 `flash.SetActive(true)` >> `Burn` is simulated code because `Tick` calls it. If `Burn` only shows things, mark it `[ViewCall]` and its calls become Views. If everything in it should run every frame, remove its calls and make it a `[View]` method instead.
+PCS0548 Simulated code can't use Unity's objects (`alarm.Play()`). Write `View(() => alarm.Play());`. `Burn` is simulated code because `Tick` calls it. If `Burn` only shows things, mark it `[ViewCall]` and its calls become Views.
+
+# A [View] is called by nobody, so what has to go is the call
+PCS0106 `Show` is a [View] method, which runs every frame by itself. Remove this call.

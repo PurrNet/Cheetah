@@ -1,0 +1,19 @@
+transform_kept_owned: 2 systems each tick, 1 stage deep; 2 can run alongside others.
+A system starts once everything it runs after is done.
+
+stage 1  Move  (per entity)
+         reads Mover, Time
+         writes Transform
+         alongside Hurt
+stage 1  Hurt  (per entity)
+         writes Health
+         alongside Move
+
+Event handlers, at the end of the tick, as their events are sent:
+         EarlySpawned: Setup
+         PlayerJoined: Join
+
+Transforms that prefabs offer (a Unity GameObject's own, which no PurrEntity lists): 1 of 4 kept. An entity keeps one that code can reach, and has none otherwise.
+         Spawn(Rock) (transform_kept_owned.purr:16): none of 2 kept
+         Spawn(Car) (transform_kept_owned.purr:21): 1 of 2 kept
+           Car: system Move takes Transform

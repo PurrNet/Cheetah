@@ -1,0 +1,5 @@
+// expect: the World can only be a parameter: 'system Name(World world)'
+// expect: read what you need through it, like 'world.Get<Health>(entity)'
+component Health { int value; }
+scene Main { }
+World Same(World world) { return world; }

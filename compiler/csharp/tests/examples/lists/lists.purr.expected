@@ -1,0 +1,67 @@
+settings
+{
+    title = "Lists";
+}
+
+local scene Main { }
+
+local singleton Bars
+{
+    List<int> heights = [5, 9, 2, 7, 12, 4, 10, 1, 8, 3, 11, 6];
+    Random random;
+    Pressed pressed;
+    int tallest;
+    string summary;
+}
+
+view ListsExample_Show(mut Bars bars)
+{
+    var count = bars.heights.count;
+    mut var tallest = 1;
+    for (var i = 0; i < count; i++) tallest = Math.Max(tallest, bars.heights[i]);
+    bars.tallest = tallest;
+    bars.summary = $"{count} items: {bars.heights}";
+    mut var order = 0;
+    if (bars.pressed.sortUp) order = 1;
+    if (bars.pressed.sortDown) order = -1;
+    if (bars.pressed.shuffle)
+    {
+        for (var i = count - 1; i > 0; i--)
+        {
+            var other = bars.random.NextInt(i + 1);
+            var height = bars.heights[i];
+            bars.heights[i] = bars.heights[other];
+            bars.heights[other] = height;
+        }
+    }
+    if (bars.pressed.add) bars.heights.Add(bars.random.NextInt(1, 13));
+    if (bars.pressed.insertFirst) bars.heights.Insert(0, bars.random.NextInt(1, 13));
+    if (bars.pressed.removeLast) bars.heights.RemoveAt(count - 1);
+    if (bars.pressed.clear) bars.heights.Clear();
+    bars.pressed = Pressed { };
+    if (order > 0)
+    {
+        bars.heights.Sort(a, b)
+        {
+            return a < b;
+        }
+    }
+    if (order < 0)
+    {
+        bars.heights.Sort(a, b)
+        {
+            return b < a;
+        }
+    }
+}
+
+struct Pressed
+{
+    bool sortUp;
+    bool sortDown;
+    bool shuffle;
+    bool add;
+    bool insertFirst;
+    bool removeLast;
+    bool clear;
+}

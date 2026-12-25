@@ -1,0 +1,84 @@
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using Godot;
+using PurrNet.Cheetah;
+
+// Test-only: the hand-written C# play.gd holds the runner's frame to, and the reads a plain script makes of the crowd.
+// Each returns nanoseconds.
+public partial class Hand : Node
+{
+    Node3D[] nodes;
+    Vector3[] places;
+    Member[] members;
+    public float Sum;
+
+    static long Since(long began) => (Stopwatch.GetTimestamp() - began) * 1000000000L / Stopwatch.Frequency;
+
+    // As many plain nodes, with the members' mesh under each
+    public void Make(Node under, PackedScene scene, int count)
+    {
+        nodes = new Node3D[count];
+        places = new Vector3[count];
+        for (int i = 0; i < count; i++)
+        {
+            nodes[i] = scene.Instantiate<Node3D>();
+            places[i] = new Vector3(i % 100 * 2f, 0f, 20f + i / 100 * 2f);
+            under.AddChild(nodes[i]);
+        }
+    }
+
+    public long Move(int every)
+    {
+        for (int i = 0; i < places.Length; i += every) places[i].Z += 0.01f;
+        long began = Stopwatch.GetTimestamp();
+        for (int i = 0; i < nodes.Length; i += every) nodes[i].Position = places[i];
+        return Since(began);
+    }
+
+    public void Know(Godot.Collections.Array<Node> found)
+    {
+        members = new Member[found.Count];
+        for (int i = 0; i < members.Length; i++) members[i] = (Member)found[i];
+    }
+
+    public int[] Marks(Node keeper) => ((Keeper)keeper).Marks.ToArray();
+
+    // By reflection: the compiler refuses a plain script a change of the match's state (PCS0506)
+    public void Spoil(Node keeper)
+    {
+        var held = (List<int>)typeof(Keeper).GetField("Marks").GetValue(keeper);
+        held[((Keeper)keeper).Number % 16] = -1;
+    }
+
+    // One field of each member, from an array of them
+    public long Read()
+    {
+        long began = Stopwatch.GetTimestamp();
+        float sum = 0f;
+        foreach (var member in members) sum += member.Health;
+        Sum = sum;
+        return Since(began);
+    }
+
+    // ...and found again each frame
+    public long Find()
+    {
+        long began = Stopwatch.GetTimestamp();
+        float sum = 0f;
+        foreach (var member in Match.FindAll<Member>()) sum += member.Health;
+        Sum = sum;
+        return Since(began);
+    }
+
+    // What a one-line view costs where the views are called from an array
+    public long Views()
+    {
+        long began = Stopwatch.GetTimestamp();
+        foreach (var member in members) ((Viewer)member).Seen = member.Health;
+        return Since(began);
+    }
+
+    public long Allocated() => GC.GetAllocatedBytesForCurrentThread();
+    public int Collections() => GC.CollectionCount(0);
+}

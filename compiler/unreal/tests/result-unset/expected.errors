@@ -1,0 +1,4 @@
+Unset.h:4:18: error: PUE0022: no simulated code sets FRaceResult, so every match would end with the same result
+    4 | USTRUCT() struct FRaceResult : public FMatchResult { GENERATED_BODY()  UPROPERTY() FPlayerID Winner; };
+      |                  ^
+      = note: set it before the match finishes: Match::Result<FRaceResult>().Winner = ...;

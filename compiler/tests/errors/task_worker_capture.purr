@@ -1,0 +1,3 @@
+// expect: a worker can't take LocalTask<int>. Pass the data it needs instead
+local worker int Read(LocalTask<int> task) { return task == default ? 0 : 1; }
+scene Main;

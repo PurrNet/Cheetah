@@ -1,0 +1,153 @@
+// world.ParentToWorld(this), in the text of a system that runs for an entity, reads what position of that entity's
+// Transform reads: the Transforms above it, and nothing else of any other entity's. So does the line a Unity script
+// moves by, `transform.position += transform.forward * speed * Time.deltaTime`, which is both. Such a system waits
+// for the systems that write Transform in the archetypes that can be above its own, and where none of those is one
+// of its own its rows are on threads though it changes Transform. world.Parent(this) reads the link up alone.
+
+component Hull { float3 velocity; }
+component Turret { quaternion facing; }
+component Probe { float3 at; }
+component Buoy { float3 at; }
+component Link { float3 at; }
+component Mover { float speed = 1; }
+component Truck { }
+component Cab { }
+component Tag { Entity up; }
+component Both { Entity up; float3 at; }
+component Whole { float3 at; }
+component Seat { Entity other; float3 at; }
+component Far { Entity other; float3 at; }
+
+scene Main { }
+
+event(EarlySpawned) Setup(with Main)
+{
+    var hull = Spawn(Transform, Hull { });
+    var turret = Spawn(Transform, Turret { });
+    turret.SetParent(hull);
+    var probe = Spawn(Transform, Probe { });
+    probe.SetParent(hull);
+    Spawn(Transform, Buoy { });
+    var root = Spawn(Transform, Link { });
+    var link = Spawn(Transform, Link { });
+    link.SetParent(root);
+    var truck = Spawn(Transform, Mover { }, Truck);
+    var cab = Spawn(Transform, Mover { }, Cab);
+    cab.SetParent(truck);
+    var tag = Spawn(Transform, Tag { });
+    tag.SetParent(hull);
+    var both = Spawn(Transform, Both { });
+    both.SetParent(hull);
+    Spawn(Transform, Whole { });
+    Spawn(Transform, Seat { other = hull });
+    Spawn(Transform, Far { other = hull });
+}
+
+quaternion RotationOf(float4x4 matrix)
+{
+    return quaternion.LookRotation(matrix.c2.xyz, matrix.c1.xyz);
+}
+
+float3 PlaceAbove(Entity e, World world)
+{
+    return world.ParentToWorld(e).c3.xyz;
+}
+
+system MoveHulls(mut Transform transform, Hull hull, Time time)
+{
+    transform.localPosition += hull.velocity * time.dt;
+}
+
+// The line. A turret is under a hull and no turret is under a turret: it waits for the systems that write a hull's
+// Transform and for no other, and its rows are on threads
+system Advance(mut Transform transform, Time time, World world, with Turret)
+{
+    transform.position += Math.Forward(Math.Mul(RotationOf(world.ParentToWorld(this)), transform.localRotation)) * time.dt;
+}
+
+// The matrix alone, and a write of the entity's own: the same
+system Face(mut Transform transform, Turret turret, World world)
+{
+    transform.localRotation = Math.Mul(Math.Inverse(RotationOf(world.ParentToWorld(this))), turret.facing);
+}
+
+// One that only reads waits for the writers above its entities and no other writer of Transform
+system Watch(Transform transform, mut Probe probe, World world)
+{
+    probe.at = Math.Transform(world.ParentToWorld(this), transform.localPosition);
+}
+
+// Nothing can put a buoy under a Transform: what is above it is nothing, the matrix is the identity, and the
+// system reaches no other entity
+system Float(mut Transform transform, mut Buoy buoy, Time time, World world)
+{
+    transform.position += Math.Forward(Math.Mul(RotationOf(world.ParentToWorld(this)), transform.localRotation)) * time.dt;
+    buoy.at = transform.position;
+}
+
+// A link is under a link: one kind under itself, which stays on one thread
+system Swing(mut Transform transform, mut Link link, World world)
+{
+    transform.localPosition += Math.Rotate(RotationOf(world.ParentToWorld(this)), float3(0, 1, 0));
+    link.at = transform.localPosition;
+}
+
+// A cab is under a truck and both are the system's: one thread, where a system for each kind would have threads
+system Roll(mut Transform transform, Mover mover, Time time, World world)
+{
+    transform.position += Math.Forward(Math.Mul(RotationOf(world.ParentToWorld(this)), transform.localRotation)) * (mover.speed * time.dt);
+}
+
+// ...as these two have: a truck is under nothing, and a cab waits for the trucks'
+system RollTrucks(mut Transform transform, Mover mover, Time time, World world, with Truck)
+{
+    transform.position += Math.Forward(Math.Mul(RotationOf(world.ParentToWorld(this)), transform.localRotation)) * (mover.speed * time.dt);
+}
+
+system RollCabs(mut Transform transform, Mover mover, Time time, World world, with Cab)
+{
+    transform.position += Math.Forward(Math.Mul(RotationOf(world.ParentToWorld(this)), transform.localRotation)) * (mover.speed * time.dt);
+}
+
+// The link up alone reads no Transform: nothing of the schedule's, whatever can be above the entity
+system Up(mut Transform transform, mut Tag tag, World world)
+{
+    tag.up = world.Parent(this);
+    transform.localPosition += float3(0, 1, 0);
+}
+
+// ...and beside position it is position's
+system Hang(mut Transform transform, mut Both both, World world)
+{
+    both.up = world.Parent(this);
+    both.at = transform.position;
+    transform.localPosition += float3(0, 1, 0);
+}
+
+// world.LocalToWorld(this) reads the entity's own Transform through the World too: its own entities' and what can be
+// above them, which are the ones it changes, so its rows stay in their order
+system Place(mut Transform transform, mut Whole whole, World world)
+{
+    whole.at = world.LocalToWorld(this).c3.xyz;
+    transform.localPosition += float3(0, 1, 0);
+}
+
+// What is above another entity is any entity's
+system Sit(mut Transform transform, mut Seat seat, World world)
+{
+    seat.at = world.ParentToWorld(seat.other).c3.xyz;
+    transform.localPosition += float3(0, 1, 0);
+}
+
+// ...and so is the call in a function, whose entity is its caller's to say
+system Reach(mut Transform transform, mut Far far, World world)
+{
+    far.at = PlaceAbove(this, world);
+    transform.localPosition += float3(0, 1, 0);
+}
+
+// A writer above that comes after: it waits for the readers below
+system TurnHulls(mut Transform transform, with Hull)
+{
+    transform.localRotation = Math.Mul(transform.localRotation, quaternion.Euler(float3(0, 0.1, 0)));
+}

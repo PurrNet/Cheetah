@@ -1,0 +1,35 @@
+// A shard game with a hierarchy and a match task, compiled and not run: no other game has the shard's walks of a
+// tree written (purr_shard_put_tree, _remove_tree, _mark_tree, _dying_tree, _in_tree), each bounded by the entity
+// table's slot count, which slot_count_codegen.cmake checks they read through purr_entity_slots_used.
+settings
+{
+    shards = true;
+    reach = 8;
+}
+
+component Mover
+{
+    [Position] float2 position;
+    int id;
+}
+
+scene Main { }
+
+event(EarlySpawned) Setup(with Main)
+{
+    var parent = Spawn(Mover { position = float2(-20, 5), id = 1 });
+    var child = Spawn(Mover { position = float2(-19, 5), id = 2 });
+    child.SetParent(parent, false);
+}
+
+// A task an entity owns: which tasks go with a tree that crosses is purr_shard_in_tree's
+async void Rest(mut Mover m)
+{
+    await Wait.Ticks(1);
+    m.id += 1;
+}
+
+system Start(mut Mover m)
+{
+    if (m.id == 2) Rest(m);
+}

@@ -1,0 +1,19 @@
+// expect: 'Corners' uses the local fields of its 'box', and this component is a copy without them
+component Box
+{
+    float3 pos;
+    local List<int> verts;
+    local int bakes;
+}
+scene Main { }
+
+int Corners(Box box)
+{
+    return box.verts.count;
+}
+
+view Count(Box box)
+{
+    var copy = box;
+    if (Corners(copy) > 0) Debug.Log("has some");
+}

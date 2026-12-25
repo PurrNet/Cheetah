@@ -1,0 +1,57 @@
+settings
+{
+    title = "Constants";
+    tickRate = 30;
+}
+
+component ArenaPlayer
+{
+    float moved;
+    float reach;
+    int lives;
+}
+
+[Tick]
+system ArenaPlayer_Move(mut ArenaPlayer arenaPlayer, Time time)
+{
+    arenaPlayer.moved += ArenaPlayer_Speed * time.delta;
+    arenaPlayer.reach = ArenaPlayer_Radius + ArenaProjectile_Radius;
+    arenaPlayer.lives = ArenaPlayer_Lives;
+}
+
+component ArenaProjectile
+{
+    float flown;
+    float size;
+    int lives;
+}
+
+[Tick]
+system ArenaProjectile_Fly(mut ArenaProjectile arenaProjectile, Time time)
+{
+    arenaProjectile.flown += ArenaProjectile_Speed * time.delta;
+    arenaProjectile.size = ArenaProjectile_Radius * 2 + Rules_Gap;
+    arenaProjectile.lives = ArenaProjectile_Lives;
+}
+
+scene Main { }
+
+event(EarlySpawned) Game_Setup(with Main)
+{
+    Spawn(ArenaPlayer);
+    Spawn(ArenaProjectile);
+}
+
+const float ArenaPlayer_Speed = 6.0;
+
+const float ArenaPlayer_Radius = 0.48;
+
+const float ArenaProjectile_Radius = 0.13;
+
+const int ArenaPlayer_Lives = 3;
+
+const float ArenaProjectile_Speed = 10.0;
+
+const float Rules_Gap = 0.5;
+
+const int ArenaProjectile_Lives = 1;

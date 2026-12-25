@@ -1,0 +1,5 @@
+// expect: define gives a bool, byte, int, long, float, double, string or enum, not float3
+// expect: define each part instead: 'float3(define(X, 0.0), define(Y, 0.0), 0)'
+const float3 START = define(START, float3(0, 1, 0));
+singleton Spawn { float3 at = START; }
+scene Main { }

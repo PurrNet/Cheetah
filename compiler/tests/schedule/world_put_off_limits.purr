@@ -1,0 +1,481 @@
+// What a per-entity system's writes through its World can't be put off past (world_put_off.purr has the rules
+// of what they are): 64 statements to put off, 64 parameters, 64 variables declared in one statement's blocks,
+// and a block's call of a function another package replaces (package Mod, in world_put_off_limits/Mod/mod.purr);
+// the same 64 of a function the system writes in, and a write in a function Mod replaces.
+// Each keeps the system's entities in order on one thread, and the schedule says which, and where.
+
+component Unit
+{
+    Entity target;
+    int power;
+    float weight;
+}
+component Health
+{
+    int value = 100;
+    int hits;
+}
+scene Main { }
+
+event(EarlySpawned) Setup(with Main)
+{
+    var a = Spawn(Health);
+    Spawn(Unit { target = a, power = 3 });
+}
+
+virtual void Graze(mut Health health, int amount) { health.value -= amount; }
+
+// 64 statements are put off
+system Most(Unit unit, mut World world)
+{
+    mut var y = unit.weight;
+    for (var i = 0; i < 800; i++) y = Math.Sin(y) + Math.Cos(y);
+    world.Edit<Health>(unit.target, health) { health.value -= 1; }
+    world.Edit<Health>(unit.target, health) { health.value -= 2; }
+    world.Edit<Health>(unit.target, health) { health.value -= 3; }
+    world.Edit<Health>(unit.target, health) { health.value -= 4; }
+    world.Edit<Health>(unit.target, health) { health.value -= 5; }
+    world.Edit<Health>(unit.target, health) { health.value -= 6; }
+    world.Edit<Health>(unit.target, health) { health.value -= 7; }
+    world.Edit<Health>(unit.target, health) { health.value -= 8; }
+    world.Edit<Health>(unit.target, health) { health.value -= 9; }
+    world.Edit<Health>(unit.target, health) { health.value -= 10; }
+    world.Edit<Health>(unit.target, health) { health.value -= 11; }
+    world.Edit<Health>(unit.target, health) { health.value -= 12; }
+    world.Edit<Health>(unit.target, health) { health.value -= 13; }
+    world.Edit<Health>(unit.target, health) { health.value -= 14; }
+    world.Edit<Health>(unit.target, health) { health.value -= 15; }
+    world.Edit<Health>(unit.target, health) { health.value -= 16; }
+    world.Edit<Health>(unit.target, health) { health.value -= 17; }
+    world.Edit<Health>(unit.target, health) { health.value -= 18; }
+    world.Edit<Health>(unit.target, health) { health.value -= 19; }
+    world.Edit<Health>(unit.target, health) { health.value -= 20; }
+    world.Edit<Health>(unit.target, health) { health.value -= 21; }
+    world.Edit<Health>(unit.target, health) { health.value -= 22; }
+    world.Edit<Health>(unit.target, health) { health.value -= 23; }
+    world.Edit<Health>(unit.target, health) { health.value -= 24; }
+    world.Edit<Health>(unit.target, health) { health.value -= 25; }
+    world.Edit<Health>(unit.target, health) { health.value -= 26; }
+    world.Edit<Health>(unit.target, health) { health.value -= 27; }
+    world.Edit<Health>(unit.target, health) { health.value -= 28; }
+    world.Edit<Health>(unit.target, health) { health.value -= 29; }
+    world.Edit<Health>(unit.target, health) { health.value -= 30; }
+    world.Edit<Health>(unit.target, health) { health.value -= 31; }
+    world.Edit<Health>(unit.target, health) { health.value -= 32; }
+    world.Edit<Health>(unit.target, health) { health.value -= 33; }
+    world.Edit<Health>(unit.target, health) { health.value -= 34; }
+    world.Edit<Health>(unit.target, health) { health.value -= 35; }
+    world.Edit<Health>(unit.target, health) { health.value -= 36; }
+    world.Edit<Health>(unit.target, health) { health.value -= 37; }
+    world.Edit<Health>(unit.target, health) { health.value -= 38; }
+    world.Edit<Health>(unit.target, health) { health.value -= 39; }
+    world.Edit<Health>(unit.target, health) { health.value -= 40; }
+    world.Edit<Health>(unit.target, health) { health.value -= 41; }
+    world.Edit<Health>(unit.target, health) { health.value -= 42; }
+    world.Edit<Health>(unit.target, health) { health.value -= 43; }
+    world.Edit<Health>(unit.target, health) { health.value -= 44; }
+    world.Edit<Health>(unit.target, health) { health.value -= 45; }
+    world.Edit<Health>(unit.target, health) { health.value -= 46; }
+    world.Edit<Health>(unit.target, health) { health.value -= 47; }
+    world.Edit<Health>(unit.target, health) { health.value -= 48; }
+    world.Edit<Health>(unit.target, health) { health.value -= 49; }
+    world.Edit<Health>(unit.target, health) { health.value -= 50; }
+    world.Edit<Health>(unit.target, health) { health.value -= 51; }
+    world.Edit<Health>(unit.target, health) { health.value -= 52; }
+    world.Edit<Health>(unit.target, health) { health.value -= 53; }
+    world.Edit<Health>(unit.target, health) { health.value -= 54; }
+    world.Edit<Health>(unit.target, health) { health.value -= 55; }
+    world.Edit<Health>(unit.target, health) { health.value -= 56; }
+    world.Edit<Health>(unit.target, health) { health.value -= 57; }
+    world.Edit<Health>(unit.target, health) { health.value -= 58; }
+    world.Edit<Health>(unit.target, health) { health.value -= 59; }
+    world.Edit<Health>(unit.target, health) { health.value -= 60; }
+    world.Edit<Health>(unit.target, health) { health.value -= 61; }
+    world.Edit<Health>(unit.target, health) { health.value -= 62; }
+    world.Edit<Health>(unit.target, health) { health.value -= 63; }
+    world.Edit<Health>(unit.target, health) { health.value -= 64; }
+}
+// ...and not 65
+system Many(Unit unit, mut World world)
+{
+    mut var y = unit.weight;
+    for (var i = 0; i < 800; i++) y = Math.Sin(y) + Math.Cos(y);
+    world.Edit<Health>(unit.target, health) { health.value -= 1; }
+    world.Edit<Health>(unit.target, health) { health.value -= 2; }
+    world.Edit<Health>(unit.target, health) { health.value -= 3; }
+    world.Edit<Health>(unit.target, health) { health.value -= 4; }
+    world.Edit<Health>(unit.target, health) { health.value -= 5; }
+    world.Edit<Health>(unit.target, health) { health.value -= 6; }
+    world.Edit<Health>(unit.target, health) { health.value -= 7; }
+    world.Edit<Health>(unit.target, health) { health.value -= 8; }
+    world.Edit<Health>(unit.target, health) { health.value -= 9; }
+    world.Edit<Health>(unit.target, health) { health.value -= 10; }
+    world.Edit<Health>(unit.target, health) { health.value -= 11; }
+    world.Edit<Health>(unit.target, health) { health.value -= 12; }
+    world.Edit<Health>(unit.target, health) { health.value -= 13; }
+    world.Edit<Health>(unit.target, health) { health.value -= 14; }
+    world.Edit<Health>(unit.target, health) { health.value -= 15; }
+    world.Edit<Health>(unit.target, health) { health.value -= 16; }
+    world.Edit<Health>(unit.target, health) { health.value -= 17; }
+    world.Edit<Health>(unit.target, health) { health.value -= 18; }
+    world.Edit<Health>(unit.target, health) { health.value -= 19; }
+    world.Edit<Health>(unit.target, health) { health.value -= 20; }
+    world.Edit<Health>(unit.target, health) { health.value -= 21; }
+    world.Edit<Health>(unit.target, health) { health.value -= 22; }
+    world.Edit<Health>(unit.target, health) { health.value -= 23; }
+    world.Edit<Health>(unit.target, health) { health.value -= 24; }
+    world.Edit<Health>(unit.target, health) { health.value -= 25; }
+    world.Edit<Health>(unit.target, health) { health.value -= 26; }
+    world.Edit<Health>(unit.target, health) { health.value -= 27; }
+    world.Edit<Health>(unit.target, health) { health.value -= 28; }
+    world.Edit<Health>(unit.target, health) { health.value -= 29; }
+    world.Edit<Health>(unit.target, health) { health.value -= 30; }
+    world.Edit<Health>(unit.target, health) { health.value -= 31; }
+    world.Edit<Health>(unit.target, health) { health.value -= 32; }
+    world.Edit<Health>(unit.target, health) { health.value -= 33; }
+    world.Edit<Health>(unit.target, health) { health.value -= 34; }
+    world.Edit<Health>(unit.target, health) { health.value -= 35; }
+    world.Edit<Health>(unit.target, health) { health.value -= 36; }
+    world.Edit<Health>(unit.target, health) { health.value -= 37; }
+    world.Edit<Health>(unit.target, health) { health.value -= 38; }
+    world.Edit<Health>(unit.target, health) { health.value -= 39; }
+    world.Edit<Health>(unit.target, health) { health.value -= 40; }
+    world.Edit<Health>(unit.target, health) { health.value -= 41; }
+    world.Edit<Health>(unit.target, health) { health.value -= 42; }
+    world.Edit<Health>(unit.target, health) { health.value -= 43; }
+    world.Edit<Health>(unit.target, health) { health.value -= 44; }
+    world.Edit<Health>(unit.target, health) { health.value -= 45; }
+    world.Edit<Health>(unit.target, health) { health.value -= 46; }
+    world.Edit<Health>(unit.target, health) { health.value -= 47; }
+    world.Edit<Health>(unit.target, health) { health.value -= 48; }
+    world.Edit<Health>(unit.target, health) { health.value -= 49; }
+    world.Edit<Health>(unit.target, health) { health.value -= 50; }
+    world.Edit<Health>(unit.target, health) { health.value -= 51; }
+    world.Edit<Health>(unit.target, health) { health.value -= 52; }
+    world.Edit<Health>(unit.target, health) { health.value -= 53; }
+    world.Edit<Health>(unit.target, health) { health.value -= 54; }
+    world.Edit<Health>(unit.target, health) { health.value -= 55; }
+    world.Edit<Health>(unit.target, health) { health.value -= 56; }
+    world.Edit<Health>(unit.target, health) { health.value -= 57; }
+    world.Edit<Health>(unit.target, health) { health.value -= 58; }
+    world.Edit<Health>(unit.target, health) { health.value -= 59; }
+    world.Edit<Health>(unit.target, health) { health.value -= 60; }
+    world.Edit<Health>(unit.target, health) { health.value -= 61; }
+    world.Edit<Health>(unit.target, health) { health.value -= 62; }
+    world.Edit<Health>(unit.target, health) { health.value -= 63; }
+    world.Edit<Health>(unit.target, health) { health.value -= 64; }
+    world.Edit<Health>(unit.target, health) { health.value -= 65; }
+}
+// 65 variables in one statement's blocks
+system Vars(Unit unit, mut World world)
+{
+    mut var y = unit.weight;
+    for (var i = 0; i < 800; i++) y = Math.Sin(y) + Math.Cos(y);
+    world.Edit<Health>(unit.target, health)
+    {
+        var l1 = health.value + 1;
+        var l2 = l1 + 2;
+        var l3 = l2 + 3;
+        var l4 = l3 + 4;
+        var l5 = l4 + 5;
+        var l6 = l5 + 6;
+        var l7 = l6 + 7;
+        var l8 = l7 + 8;
+        var l9 = l8 + 9;
+        var l10 = l9 + 10;
+        var l11 = l10 + 11;
+        var l12 = l11 + 12;
+        var l13 = l12 + 13;
+        var l14 = l13 + 14;
+        var l15 = l14 + 15;
+        var l16 = l15 + 16;
+        var l17 = l16 + 17;
+        var l18 = l17 + 18;
+        var l19 = l18 + 19;
+        var l20 = l19 + 20;
+        var l21 = l20 + 21;
+        var l22 = l21 + 22;
+        var l23 = l22 + 23;
+        var l24 = l23 + 24;
+        var l25 = l24 + 25;
+        var l26 = l25 + 26;
+        var l27 = l26 + 27;
+        var l28 = l27 + 28;
+        var l29 = l28 + 29;
+        var l30 = l29 + 30;
+        var l31 = l30 + 31;
+        var l32 = l31 + 32;
+        var l33 = l32 + 33;
+        var l34 = l33 + 34;
+        var l35 = l34 + 35;
+        var l36 = l35 + 36;
+        var l37 = l36 + 37;
+        var l38 = l37 + 38;
+        var l39 = l38 + 39;
+        var l40 = l39 + 40;
+        var l41 = l40 + 41;
+        var l42 = l41 + 42;
+        var l43 = l42 + 43;
+        var l44 = l43 + 44;
+        var l45 = l44 + 45;
+        var l46 = l45 + 46;
+        var l47 = l46 + 47;
+        var l48 = l47 + 48;
+        var l49 = l48 + 49;
+        var l50 = l49 + 50;
+        var l51 = l50 + 51;
+        var l52 = l51 + 52;
+        var l53 = l52 + 53;
+        var l54 = l53 + 54;
+        var l55 = l54 + 55;
+        var l56 = l55 + 56;
+        var l57 = l56 + 57;
+        var l58 = l57 + 58;
+        var l59 = l58 + 59;
+        var l60 = l59 + 60;
+        var l61 = l60 + 61;
+        var l62 = l61 + 62;
+        var l63 = l62 + 63;
+        var l64 = l63 + 64;
+        var l65 = l64 + 65;
+        health.value = l65 + int(y);
+    }
+}
+// 65 parameters
+singleton S1 { int v; }
+singleton S2 { int v; }
+singleton S3 { int v; }
+singleton S4 { int v; }
+singleton S5 { int v; }
+singleton S6 { int v; }
+singleton S7 { int v; }
+singleton S8 { int v; }
+singleton S9 { int v; }
+singleton S10 { int v; }
+singleton S11 { int v; }
+singleton S12 { int v; }
+singleton S13 { int v; }
+singleton S14 { int v; }
+singleton S15 { int v; }
+singleton S16 { int v; }
+singleton S17 { int v; }
+singleton S18 { int v; }
+singleton S19 { int v; }
+singleton S20 { int v; }
+singleton S21 { int v; }
+singleton S22 { int v; }
+singleton S23 { int v; }
+singleton S24 { int v; }
+singleton S25 { int v; }
+singleton S26 { int v; }
+singleton S27 { int v; }
+singleton S28 { int v; }
+singleton S29 { int v; }
+singleton S30 { int v; }
+singleton S31 { int v; }
+singleton S32 { int v; }
+singleton S33 { int v; }
+singleton S34 { int v; }
+singleton S35 { int v; }
+singleton S36 { int v; }
+singleton S37 { int v; }
+singleton S38 { int v; }
+singleton S39 { int v; }
+singleton S40 { int v; }
+singleton S41 { int v; }
+singleton S42 { int v; }
+singleton S43 { int v; }
+singleton S44 { int v; }
+singleton S45 { int v; }
+singleton S46 { int v; }
+singleton S47 { int v; }
+singleton S48 { int v; }
+singleton S49 { int v; }
+singleton S50 { int v; }
+singleton S51 { int v; }
+singleton S52 { int v; }
+singleton S53 { int v; }
+singleton S54 { int v; }
+singleton S55 { int v; }
+singleton S56 { int v; }
+singleton S57 { int v; }
+singleton S58 { int v; }
+singleton S59 { int v; }
+singleton S60 { int v; }
+singleton S61 { int v; }
+singleton S62 { int v; }
+singleton S63 { int v; }
+system Wide(Unit unit, S1 s1, S2 s2, S3 s3, S4 s4, S5 s5, S6 s6, S7 s7, S8 s8, S9 s9, S10 s10, S11 s11, S12 s12, S13 s13, S14 s14, S15 s15, S16 s16, S17 s17, S18 s18, S19 s19, S20 s20, S21 s21, S22 s22, S23 s23, S24 s24, S25 s25, S26 s26, S27 s27, S28 s28, S29 s29, S30 s30, S31 s31, S32 s32, S33 s33, S34 s34, S35 s35, S36 s36, S37 s37, S38 s38, S39 s39, S40 s40, S41 s41, S42 s42, S43 s43, S44 s44, S45 s45, S46 s46, S47 s47, S48 s48, S49 s49, S50 s50, S51 s51, S52 s52, S53 s53, S54 s54, S55 s55, S56 s56, S57 s57, S58 s58, S59 s59, S60 s60, S61 s61, S62 s62, S63 s63, mut World world)
+{
+    mut var y = unit.weight + float(s1.v + s2.v + s3.v + s4.v + s5.v + s6.v + s7.v + s8.v + s9.v + s10.v + s11.v + s12.v + s13.v + s14.v + s15.v + s16.v + s17.v + s18.v + s19.v + s20.v + s21.v + s22.v + s23.v + s24.v + s25.v + s26.v + s27.v + s28.v + s29.v + s30.v + s31.v + s32.v + s33.v + s34.v + s35.v + s36.v + s37.v + s38.v + s39.v + s40.v + s41.v + s42.v + s43.v + s44.v + s45.v + s46.v + s47.v + s48.v + s49.v + s50.v + s51.v + s52.v + s53.v + s54.v + s55.v + s56.v + s57.v + s58.v + s59.v + s60.v + s61.v + s62.v + s63.v);
+    for (var i = 0; i < 8; i++) y = Math.Sin(y) + Math.Cos(y);
+    world.Edit<Health>(unit.target, health) { health.value -= int(y); }
+}
+// Its block calls a function that package Mod replaces
+system Brush(Unit unit, mut World world)
+{
+    mut var y = unit.weight;
+    for (var i = 0; i < 8; i++) y = Math.Sin(y) + Math.Cos(y);
+    world.Edit<Health>(unit.target, health) { Graze(health, int(y)); }
+}
+
+// The same of a function the system writes through its World in: 64 statements of its are put off
+void Pour(mut World world, Entity target, int amount)
+{
+    world.Edit<Health>(target, health) { health.value -= amount + 0; }
+    world.Edit<Health>(target, health) { health.value -= amount + 1; }
+    world.Edit<Health>(target, health) { health.value -= amount + 2; }
+    world.Edit<Health>(target, health) { health.value -= amount + 3; }
+    world.Edit<Health>(target, health) { health.value -= amount + 4; }
+    world.Edit<Health>(target, health) { health.value -= amount + 5; }
+    world.Edit<Health>(target, health) { health.value -= amount + 6; }
+    world.Edit<Health>(target, health) { health.value -= amount + 7; }
+    world.Edit<Health>(target, health) { health.value -= amount + 8; }
+    world.Edit<Health>(target, health) { health.value -= amount + 9; }
+    world.Edit<Health>(target, health) { health.value -= amount + 10; }
+    world.Edit<Health>(target, health) { health.value -= amount + 11; }
+    world.Edit<Health>(target, health) { health.value -= amount + 12; }
+    world.Edit<Health>(target, health) { health.value -= amount + 13; }
+    world.Edit<Health>(target, health) { health.value -= amount + 14; }
+    world.Edit<Health>(target, health) { health.value -= amount + 15; }
+    world.Edit<Health>(target, health) { health.value -= amount + 16; }
+    world.Edit<Health>(target, health) { health.value -= amount + 17; }
+    world.Edit<Health>(target, health) { health.value -= amount + 18; }
+    world.Edit<Health>(target, health) { health.value -= amount + 19; }
+    world.Edit<Health>(target, health) { health.value -= amount + 20; }
+    world.Edit<Health>(target, health) { health.value -= amount + 21; }
+    world.Edit<Health>(target, health) { health.value -= amount + 22; }
+    world.Edit<Health>(target, health) { health.value -= amount + 23; }
+    world.Edit<Health>(target, health) { health.value -= amount + 24; }
+    world.Edit<Health>(target, health) { health.value -= amount + 25; }
+    world.Edit<Health>(target, health) { health.value -= amount + 26; }
+    world.Edit<Health>(target, health) { health.value -= amount + 27; }
+    world.Edit<Health>(target, health) { health.value -= amount + 28; }
+    world.Edit<Health>(target, health) { health.value -= amount + 29; }
+    world.Edit<Health>(target, health) { health.value -= amount + 30; }
+    world.Edit<Health>(target, health) { health.value -= amount + 31; }
+    world.Edit<Health>(target, health) { health.value -= amount + 32; }
+    world.Edit<Health>(target, health) { health.value -= amount + 33; }
+    world.Edit<Health>(target, health) { health.value -= amount + 34; }
+    world.Edit<Health>(target, health) { health.value -= amount + 35; }
+    world.Edit<Health>(target, health) { health.value -= amount + 36; }
+    world.Edit<Health>(target, health) { health.value -= amount + 37; }
+    world.Edit<Health>(target, health) { health.value -= amount + 38; }
+    world.Edit<Health>(target, health) { health.value -= amount + 39; }
+    world.Edit<Health>(target, health) { health.value -= amount + 40; }
+    world.Edit<Health>(target, health) { health.value -= amount + 41; }
+    world.Edit<Health>(target, health) { health.value -= amount + 42; }
+    world.Edit<Health>(target, health) { health.value -= amount + 43; }
+    world.Edit<Health>(target, health) { health.value -= amount + 44; }
+    world.Edit<Health>(target, health) { health.value -= amount + 45; }
+    world.Edit<Health>(target, health) { health.value -= amount + 46; }
+    world.Edit<Health>(target, health) { health.value -= amount + 47; }
+    world.Edit<Health>(target, health) { health.value -= amount + 48; }
+    world.Edit<Health>(target, health) { health.value -= amount + 49; }
+    world.Edit<Health>(target, health) { health.value -= amount + 50; }
+    world.Edit<Health>(target, health) { health.value -= amount + 51; }
+    world.Edit<Health>(target, health) { health.value -= amount + 52; }
+    world.Edit<Health>(target, health) { health.value -= amount + 53; }
+    world.Edit<Health>(target, health) { health.value -= amount + 54; }
+    world.Edit<Health>(target, health) { health.value -= amount + 55; }
+    world.Edit<Health>(target, health) { health.value -= amount + 56; }
+    world.Edit<Health>(target, health) { health.value -= amount + 57; }
+    world.Edit<Health>(target, health) { health.value -= amount + 58; }
+    world.Edit<Health>(target, health) { health.value -= amount + 59; }
+    world.Edit<Health>(target, health) { health.value -= amount + 60; }
+    world.Edit<Health>(target, health) { health.value -= amount + 61; }
+    world.Edit<Health>(target, health) { health.value -= amount + 62; }
+    world.Edit<Health>(target, health) { health.value -= amount + 63; }
+}
+system Pours(Unit unit, mut World world)
+{
+    mut var y = unit.weight;
+    for (var i = 0; i < 64; i++) y = Math.Sin(y) + Math.Cos(y);
+    Pour(world, unit.target, int(y));
+}
+// ...and 65 aren't
+void Flood(mut World world, Entity target, int amount)
+{
+    world.Edit<Health>(target, health) { health.value -= amount + 0; }
+    world.Edit<Health>(target, health) { health.value -= amount + 1; }
+    world.Edit<Health>(target, health) { health.value -= amount + 2; }
+    world.Edit<Health>(target, health) { health.value -= amount + 3; }
+    world.Edit<Health>(target, health) { health.value -= amount + 4; }
+    world.Edit<Health>(target, health) { health.value -= amount + 5; }
+    world.Edit<Health>(target, health) { health.value -= amount + 6; }
+    world.Edit<Health>(target, health) { health.value -= amount + 7; }
+    world.Edit<Health>(target, health) { health.value -= amount + 8; }
+    world.Edit<Health>(target, health) { health.value -= amount + 9; }
+    world.Edit<Health>(target, health) { health.value -= amount + 10; }
+    world.Edit<Health>(target, health) { health.value -= amount + 11; }
+    world.Edit<Health>(target, health) { health.value -= amount + 12; }
+    world.Edit<Health>(target, health) { health.value -= amount + 13; }
+    world.Edit<Health>(target, health) { health.value -= amount + 14; }
+    world.Edit<Health>(target, health) { health.value -= amount + 15; }
+    world.Edit<Health>(target, health) { health.value -= amount + 16; }
+    world.Edit<Health>(target, health) { health.value -= amount + 17; }
+    world.Edit<Health>(target, health) { health.value -= amount + 18; }
+    world.Edit<Health>(target, health) { health.value -= amount + 19; }
+    world.Edit<Health>(target, health) { health.value -= amount + 20; }
+    world.Edit<Health>(target, health) { health.value -= amount + 21; }
+    world.Edit<Health>(target, health) { health.value -= amount + 22; }
+    world.Edit<Health>(target, health) { health.value -= amount + 23; }
+    world.Edit<Health>(target, health) { health.value -= amount + 24; }
+    world.Edit<Health>(target, health) { health.value -= amount + 25; }
+    world.Edit<Health>(target, health) { health.value -= amount + 26; }
+    world.Edit<Health>(target, health) { health.value -= amount + 27; }
+    world.Edit<Health>(target, health) { health.value -= amount + 28; }
+    world.Edit<Health>(target, health) { health.value -= amount + 29; }
+    world.Edit<Health>(target, health) { health.value -= amount + 30; }
+    world.Edit<Health>(target, health) { health.value -= amount + 31; }
+    world.Edit<Health>(target, health) { health.value -= amount + 32; }
+    world.Edit<Health>(target, health) { health.value -= amount + 33; }
+    world.Edit<Health>(target, health) { health.value -= amount + 34; }
+    world.Edit<Health>(target, health) { health.value -= amount + 35; }
+    world.Edit<Health>(target, health) { health.value -= amount + 36; }
+    world.Edit<Health>(target, health) { health.value -= amount + 37; }
+    world.Edit<Health>(target, health) { health.value -= amount + 38; }
+    world.Edit<Health>(target, health) { health.value -= amount + 39; }
+    world.Edit<Health>(target, health) { health.value -= amount + 40; }
+    world.Edit<Health>(target, health) { health.value -= amount + 41; }
+    world.Edit<Health>(target, health) { health.value -= amount + 42; }
+    world.Edit<Health>(target, health) { health.value -= amount + 43; }
+    world.Edit<Health>(target, health) { health.value -= amount + 44; }
+    world.Edit<Health>(target, health) { health.value -= amount + 45; }
+    world.Edit<Health>(target, health) { health.value -= amount + 46; }
+    world.Edit<Health>(target, health) { health.value -= amount + 47; }
+    world.Edit<Health>(target, health) { health.value -= amount + 48; }
+    world.Edit<Health>(target, health) { health.value -= amount + 49; }
+    world.Edit<Health>(target, health) { health.value -= amount + 50; }
+    world.Edit<Health>(target, health) { health.value -= amount + 51; }
+    world.Edit<Health>(target, health) { health.value -= amount + 52; }
+    world.Edit<Health>(target, health) { health.value -= amount + 53; }
+    world.Edit<Health>(target, health) { health.value -= amount + 54; }
+    world.Edit<Health>(target, health) { health.value -= amount + 55; }
+    world.Edit<Health>(target, health) { health.value -= amount + 56; }
+    world.Edit<Health>(target, health) { health.value -= amount + 57; }
+    world.Edit<Health>(target, health) { health.value -= amount + 58; }
+    world.Edit<Health>(target, health) { health.value -= amount + 59; }
+    world.Edit<Health>(target, health) { health.value -= amount + 60; }
+    world.Edit<Health>(target, health) { health.value -= amount + 61; }
+    world.Edit<Health>(target, health) { health.value -= amount + 62; }
+    world.Edit<Health>(target, health) { health.value -= amount + 63; }
+    world.Edit<Health>(target, health) { health.value -= amount + 64; }
+}
+system Floods(Unit unit, mut World world)
+{
+    mut var y = unit.weight;
+    for (var i = 0; i < 8; i++) y = Math.Sin(y) + Math.Cos(y);
+    Flood(world, unit.target, int(y));
+}
+// The write is in a function that package Mod replaces
+virtual void Trample(mut World world, Entity target)
+{
+    world.Edit<Health>(target, health) { health.value--; }
+}
+system Stomps(Unit unit, mut World world)
+{
+    mut var y = unit.weight;
+    for (var i = 0; i < 8; i++) y = Math.Sin(y) + Math.Cos(y);
+    if (y > 0.5) Trample(world, unit.target);
+}

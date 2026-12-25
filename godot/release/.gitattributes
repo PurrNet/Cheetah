@@ -1,0 +1,5 @@
+# Import only the addon into the user's project (AssetLib > Import).
+/.gitattributes export-ignore
+/README.md export-ignore
+# The addon has its own, where it can't be taken for the game's.
+/LICENSE export-ignore

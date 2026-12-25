@@ -1,0 +1,3 @@
+// expect: 'define' is a built-in name
+int define(int side, int fallback) { return side + fallback; }
+scene Main { }

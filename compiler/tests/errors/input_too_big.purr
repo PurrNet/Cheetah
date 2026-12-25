@@ -1,0 +1,14 @@
+// expect: input 'PlayerInput' can pack to 1030 bytes, and the limit is 1029; make it smaller, and send big or rare data with a command
+component Jumps { int count; }
+input PlayerInput
+{
+    byte[915] samples; // Each a bit that says whether it changed and its 8: 8,235 bits -> 1,030 bytes
+    Sample(Devices devices) { samples[0] = devices.keyboard.space.pressed ? byte(1) : byte(0); }
+}
+scene Main { }
+
+event(EarlySpawned) Setup(with Main) { Spawn(Jumps, Owner); }
+system Land(PlayerInput input, mut Jumps jumps)
+{
+    jumps.count += input.samples[0];
+}

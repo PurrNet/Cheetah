@@ -1,0 +1,27 @@
+<Project>
+  <!-- Import this file from your Godot 4 .NET .csproj:
+         <Import Project="addons/purr/csharp/PurrNet.Cheetah.Godot.props" />
+       It enables C# generic attributes ([On<T>], [After<T>]), references the PurrNet.Cheetah Godot API
+       as a separate assembly, and attaches the Roslyn analyzer + incremental generator for live PCS/PGC
+       diagnostics and View(() => ...). -->
+  <PropertyGroup>
+    <LangVersion Condition="'$(LangVersion)' == '' or '$(LangVersion)' == 'default'">preview</LangVersion>
+    <InterceptorsNamespaces>$(InterceptorsNamespaces);PurrNet.Cheetah.Generated</InterceptorsNamespaces>
+    <InterceptorsPreviewNamespaces>$(InterceptorsPreviewNamespaces);PurrNet.Cheetah.Generated</InterceptorsPreviewNamespaces>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- Exclude the addon's own API sources from the host project's default glob so they compile only in
+         PurrNet.Cheetah.Godot.Api.csproj (prevents CS0436 duplicate-type warnings and keeps API metadata
+         distinct for PurrAnalyzer). -->
+    <Compile Remove="$(MSBuildThisFileDirectory)Api/**/*.cs" />
+    <Compile Remove="$(MSBuildThisFileDirectory)obj/**/*.cs" />
+    <Compile Remove="$(MSBuildThisFileDirectory)bin/**/*.cs" />
+    <ProjectReference Include="$(MSBuildThisFileDirectory)PurrNet.Cheetah.Godot.Api.csproj" />
+    <Analyzer Include="$(MSBuildThisFileDirectory)Analyzer/PurrNet.Cheetah.CSharp.Analyzer.dll"
+              Condition="Exists('$(MSBuildThisFileDirectory)Analyzer/PurrNet.Cheetah.CSharp.Analyzer.dll')" />
+    <!-- What the game's last build said of the whole game, which the analyzer's hints of it are held to
+         (build/purr_schedule.gd writes it) -->
+    <AdditionalFiles Include="$(MSBuildProjectDirectory)/.godot/purr/ide/PurrNet.Cheetah.schedule.txt"
+                     Condition="Exists('$(MSBuildProjectDirectory)/.godot/purr/ide/PurrNet.Cheetah.schedule.txt')" />
+  </ItemGroup>
+</Project>

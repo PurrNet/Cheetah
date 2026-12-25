@@ -1,0 +1,41 @@
+{ "version": 1, "assembly": "Game",
+  "identities": [
+    { "name": "Gauge", "class": "Gauge", "file": "Gauge.cs", "line": 16, "transform": false,
+      "fields": [
+        { "name": "ticks", "key": "ticks", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "point", "key": "point", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "relative", "key": "relative", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "center", "key": "center", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "worldCenter", "key": "worldCenter", "kind": "state", "serialized": true, "shape": 1 }
+      ],
+      "requires": ["Box2D.Body"],
+      "methods": [{ "purr": "Gauge_Read", "method": "Read", "kind": "simulate", "line": 22 }],
+      "commands": [] },
+    { "name": "Kicker", "class": "Kicker", "file": "Kicker.cs", "line": 8, "transform": false,
+      "fields": [
+        { "name": "kicked", "key": "kicked", "kind": "state", "serialized": true, "shape": 2 },
+        { "name": "target", "key": "target", "kind": "state", "serialized": true, "shape": 3 }
+      ],
+      "requires": [],
+      "methods": [{ "purr": "Kicker_Kick", "method": "Kick", "kind": "simulate", "line": 14 }],
+      "commands": [] },
+    { "name": "Pusher", "class": "Pusher", "file": "Pusher.cs", "line": 13, "transform": false,
+      "fields": [
+        { "name": "kind", "key": "kind", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "ticks", "key": "ticks", "kind": "state", "serialized": true, "shape": 0 }
+      ],
+      "requires": ["Box2D.Body"],
+      "methods": [{ "purr": "Pusher_Push", "method": "Push", "kind": "simulate", "line": 19 }],
+      "commands": [] }
+  ],
+  "shapes": [
+    { "form": "number", "type": "int" },
+    { "form": "float2", "type": "float2", "cs": "UnityEngine.Vector2" },
+    { "form": "bool", "type": "bool" },
+    { "form": "entity", "type": "Entity", "of": "PurrRigidbody2D" }
+  ],
+  "enums": [],
+  "asksBodies2D": true,
+  "classes": [
+    { "name": "Rules", "class": "Rules", "file": "Rules.cs", "line": 23, "methods": [{ "purr": "Rules_Setup", "method": "Setup", "kind": "on", "line": 26 }], "commands": [] }
+  ] }

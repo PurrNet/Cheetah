@@ -1,0 +1,28 @@
+# What a message advises, where the advice is the point (compiler/csharp/Cli/Program.cs, CheckErrors): `<ID> <text>`,
+# or `<ID> <text> >> <text>`, the parts of one message in their order. Own.cs and Own2D.cs raise each.
+
+# The type, where a value of it is declared
+PCS0533 `Rigidbody` isn't simulated. Use `PurrRigidbody`: right-click the object and choose PurrNet Cheetah > Make Bodies Simulated.
+PCS0533 `Rigidbody2D` isn't simulated. Use `PurrRigidbody2D`: right-click the object and choose PurrNet Cheetah > Make Bodies Simulated.
+PCS0533 `HingeJoint` isn't simulated. Use `PurrHingeJoint`: right-click the object and choose PurrNet Cheetah > Make Bodies Simulated.
+PCS0533 `HingeJoint2D` isn't simulated. Use `PurrHingeJoint2D`: right-click the object and choose PurrNet Cheetah > Make Bodies Simulated.
+
+# ...and where a component of it is asked for
+PCS0510 `Rigidbody` isn't simulated. Use `PurrRigidbody`: right-click the object and choose PurrNet Cheetah > Make Bodies Simulated.
+PCS0510 `Rigidbody2D` isn't simulated. Use `PurrRigidbody2D`: right-click the object and choose PurrNet Cheetah > Make Bodies Simulated.
+PCS0510 `HingeJoint` isn't simulated. Use `PurrHingeJoint`: right-click the object and choose PurrNet Cheetah > Make Bodies Simulated.
+PCS0510 `FixedJoint` isn't simulated. Use `PurrFixedJoint`: right-click the object and choose PurrNet Cheetah > Make Bodies Simulated.
+PCS0510 `HingeJoint2D` isn't simulated. Use `PurrHingeJoint2D`: right-click the object and choose PurrNet Cheetah > Make Bodies Simulated.
+PCS0510 `TargetJoint2D` has no simulated version. Use one of these: PurrHingeJoint2D, PurrFixedJoint2D, PurrDistanceJoint2D, PurrSpringJoint2D, PurrSliderJoint2D, PurrWheelJoint2D, PurrFrictionJoint2D.
+
+# The members of Unity's that hand one back, with the line that gives the match's
+PCS0533 `collision.rigidbody` isn't simulated. Use `collision.gameObject.GetComponent<PurrRigidbody>()`.
+PCS0533 `collision.body` isn't simulated. Use `collision.gameObject.GetComponent<PurrRigidbody>()`.
+PCS0533 `collision.collider.attachedRigidbody` isn't simulated. Use `collision.collider.GetComponentInParent<PurrRigidbody>()`.
+PCS0533 `other.attachedRigidbody` isn't simulated. Use `other.GetComponentInParent<PurrRigidbody>()`.
+PCS0533 `hit.rigidbody` isn't simulated. Use `hit.transform.GetComponent<PurrRigidbody>()`.
+PCS0533 `collision.rigidbody` isn't simulated. Use `collision.gameObject.GetComponent<PurrRigidbody2D>()`.
+PCS0533 `collision.GetContact(0).rigidbody` isn't simulated. Use `collision.GetContact(0).collider.GetComponentInParent<PurrRigidbody2D>()`.
+PCS0533 `collision.collider.attachedRigidbody` isn't simulated. Use `collision.collider.GetComponentInParent<PurrRigidbody2D>()`.
+PCS0533 `hit.rigidbody` isn't simulated. Use `hit.transform.GetComponent<PurrRigidbody2D>()`.
+PCS0533 `Collision2D.otherRigidbody` isn't supported in simulated code. Use `GetComponent<PurrRigidbody2D>()`.

@@ -1,0 +1,200 @@
+// An entity made from a Unity prefab keeps the Transform its GameObject offers only where code can reach it
+// (compiler/src/transform_kept.inc). transform_kept.tprefab has the prefabs, as `purr unity`
+// writes them, and says for each entity what reaches its Transform, or that nothing does.
+//
+// The test builds this game twice, as it is and with every offered Transform kept (purrc --keep-transforms), and
+// runs both: every other component of every entity, every singleton, and the Transforms that were kept are the
+// same bits in both, tick by tick (transform_kept_test.c prints them, transform_kept_same.cmake compares). What
+// makes that worth checking is here: entities whose archetypes differ between the two builds are gone through by
+// systems that write a singleton in the order they come, spawn prefabs, destroy what's under them, add and remove
+// components, roll their own generators, follow their parents and each other, and are found by queries.
+
+component Health { int id; int hp = 40; }
+component Mover { float3 velocity; float3 at; float work; }
+component Dice { Random random; int roll; int rolls; }
+component Linked { Entity other; Entity above; int seen; }
+component Stunned { int left; }
+component Laying { int id; int laid; }
+component Shell { int age; }
+component Watched { float3 at; bool has; }
+component Aimed { }
+// What's below a prefab's root, for the test to find
+component Parts { Entity first; Entity second; Entity third; }
+// No prefab's, and under nothing, ever (Drift)
+component Adrift { float3 at; }
+
+singleton Ledger
+{
+    long order;   // Every Health and every roll, in the order their entities came
+    long aimed;
+    long linked;
+    int laid;
+    int broken;
+    int hatched;
+    int stunned;
+    List<int> rolls; // The last tick's
+}
+
+// Every prefab's roots, in the order they were made, and the eggs a Spawn gave a Transform of their own
+singleton Roster
+{
+    List<Entity> rocks;
+    List<Entity> walkers;
+    List<Entity> carts;
+    List<Entity> towers;
+    List<Entity> targets;
+    List<Entity> nests;
+    List<Entity> docks;
+    List<Entity> buoys;
+    List<Entity> signposts;
+    List<Entity> spare; // Docks nothing is put under
+    List<Entity> plain; // No prefab's: spawned with no Transform, and with one
+    List<Entity> placed;
+    List<Entity> given;
+}
+
+scene Main { }
+
+event(EarlySpawned) Setup(with Main, mut Roster roster)
+{
+    for (var i = 0; i < 96; i++)
+    {
+        roster.rocks.Add(Spawn(Rock, Health { id = 100 + i, hp = 20 + i % 50 }));
+        roster.walkers.Add(Spawn(Walker, Health { id = 1000 + i }));
+        roster.carts.Add(Spawn(Cart, Health { id = 2000 + i }));
+        roster.towers.Add(Spawn(Tower, Health { id = 3000 + i }));
+        roster.targets.Add(Spawn(Target, Health { id = 4000 + i, hp = 30 + i % 60 }));
+        roster.nests.Add(Spawn(Nest, Laying { id = i }));
+        var dock = Spawn(Dock, Health { id = 5000 + i });
+        var buoy = Spawn(Buoy, Health { id = 6000 + i });
+        buoy.SetParent(dock, false);
+        roster.docks.Add(dock);
+        roster.buoys.Add(buoy);
+        roster.signposts.Add(Spawn(Signpost, Health { id = 7000 + i }));
+        roster.spare.Add(Spawn(Dock, Health { id = 8000 + i, hp = 30 + i % 40 }));
+        // The same components as a rock's root: in one archetype with the rocks whose Transforms are gone, and in
+        // another with every Transform kept
+        roster.plain.Add(Spawn(Health { id = 9000 + i, hp = 25 + i % 45 }, Dice, Parts));
+        roster.placed.Add(Spawn(Transform { localPosition = float3(float(i), 0, 0) }, Health { id = 9500 + i }, Dice, Parts));
+        Spawn(Transform { localPosition = float3(float(i) * 0.5, 3, -4) }, Adrift);
+    }
+}
+
+// The one system whose position purrc compiles as its entity's localPosition: nothing gives an Adrift a parent. A
+// game with such a system holds what purrc reckoned of parents (which archetypes can be under a Transform, and
+// which hold one or can come under one: derive_under), and a build that checks (PURR_PARENT_CHECKS, the sanitizer
+// builds) holds every link of every tick against it and stops where one doesn't fit. Here those are the links of
+// entities whose Transforms are gone, under entities that kept theirs and under ones that didn't, the buoys put
+// under docks, and whatever Hurt, Hatch, Stun and Recover leave of them: what purrc reckoned is of the entities as
+// they are made, since the Transforms are decided before the archetypes are.
+system Drift(mut Transform transform, mut Adrift adrift, Time time)
+{
+    transform.localPosition += float3(0.25, 0, 0.125) * time.dt;
+    adrift.at = transform.position;
+}
+
+// Takes the Transform of a prefab's entity: a walker's own, and a wheel's, whose position goes by its axle's and
+// cart's. Work enough that a tick is worth threads
+system Move(mut Transform transform, mut Mover mover, Time time)
+{
+    transform.localPosition += mover.velocity * time.dt;
+    mover.at = transform.position;
+    mut var work = mover.at.x * 0.001;
+    for (var i = 0; i < 100; i++) work = Math.Sin(work * 1.3 + 0.7) + Math.Cos(work * 0.9);
+    for (var i = 0; i < 6000; i++) work = Math.Max(work * 0.5, Math.Min(work + 0.25, 1));
+    mover.work = work;
+}
+
+// Each entity's own generator, seeded from what it is: on threads
+system Roll(mut Dice dice)
+{
+    for (var i = 0; i < 96; i++) dice.roll = dice.random.NextInt(1000);
+    dice.rolls += 1;
+}
+
+// In the order the entities come, whatever their archetypes are
+[After(Roll)]
+system Tally(Dice dice, mut Ledger ledger, Time time)
+{
+    ledger.order = ledger.order * 1000003 + dice.roll;
+    if (time.tick % 4 == 0) ledger.rolls.Add(dice.roll);
+}
+
+[After(Tally)]
+system Forget(mut Ledger ledger, Time time)
+{
+    if (time.tick % 4 == 1) ledger.rolls.Clear();
+}
+
+// Every Health, kept and not: what's worn out is destroyed, with everything under it
+system Hurt(mut Health health, mut Ledger ledger)
+{
+    health.hp -= 1 + health.id % 3;
+    ledger.order = ledger.order * 31 + health.id * 7 + health.hp;
+    if (health.hp <= 0)
+    {
+        ledger.broken += 1;
+        this.Destroy();
+    }
+}
+
+// Components that come and go, by the entity's own rolls
+[After(Roll)]
+system Stun(Dice dice, mut Ledger ledger, without Stunned)
+{
+    if (dice.roll % 7 != 0) return;
+    ledger.stunned += 1;
+    this.Add(Stunned { left = 2 + dice.roll % 3 });
+}
+
+system Recover(mut Stunned stunned)
+{
+    stunned.left -= 1;
+    if (stunned.left <= 0) this.Remove(Stunned);
+}
+
+// What's above an entity and what it names: the links and another entity's Health, never a Transform
+system Follow(mut Linked linked, mut Ledger ledger, World world)
+{
+    linked.above = world.Parent(this);
+    if (world.Has<Health>(linked.other)) linked.seen = world.Get<Health>(linked.other).hp;
+    else if (world.Has<Health>(linked.above)) linked.seen = -world.Get<Health>(linked.above).hp;
+    ledger.linked = ledger.linked * 131 + linked.seen;
+}
+
+// A nest lays an egg every third tick, and every twelfth one that the Spawn gives a Transform of its own
+system Lay(mut Laying nest, mut Ledger ledger, mut Roster roster, Time time)
+{
+    if ((time.tick + nest.id) % 3 != 0) return;
+    nest.laid += 1;
+    ledger.laid += 1;
+    if (nest.laid % 4 == 0) roster.given.Add(Spawn(Egg, Transform { localPosition = float3(float(nest.id), float(nest.laid), 0) }));
+    else Spawn(Egg);
+}
+
+system Hatch(mut Shell egg, mut Ledger ledger)
+{
+    egg.age += 1;
+    if (egg.age < 7) return;
+    ledger.hatched += 1;
+    this.Destroy();
+}
+
+// A tower's own Transform, through the World
+system Watch(mut Watched watched, World world)
+{
+    watched.has = world.Has<Transform>(this);
+    watched.at = world.Get<Transform>(this).localPosition;
+}
+
+[After(Watch)]
+system Raise(with Watched, mut World world, Time time)
+{
+    world.Set<Transform>(this, Transform { localPosition = float3(0, float(time.tick) * 0.5, 9) });
+}
+
+// The targets, found by a query that takes their Transform
+system Aim(mut Ledger ledger, query (Transform transform, Health health, with Aimed) targets)
+{
+    foreach (var target in targets) ledger.aimed = ledger.aimed * 31 + int(target.transform.localPosition.x) + target.health.hp;
+}

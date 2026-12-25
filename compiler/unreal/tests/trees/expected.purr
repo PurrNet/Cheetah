@@ -1,0 +1,190 @@
+// Generated from the project's simulated C++ by purr. Do not edit: edit the C++.
+settings { title = "trees"; tickRate = 60; maxPlayers = 16; zUp = true; meter = 100; }
+scene Main { }
+
+component ASimulatedActor
+{
+}
+
+enum EBehaviorStatus { Running, Success, Failure }
+const int ASentinel_Rest = 3;
+component ASentinel
+{
+    int StunnedFor = 0;
+    bool bSees = false;
+    int Steps = 0;
+    float Speed = 0;
+    BehaviorTrees.Mind purrTree_Brain;
+}
+
+component ALookout
+{
+    int Shouts = 0;
+    EBehaviorStatus Said = EBehaviorStatus.Running;
+    BehaviorTrees.Mind purrTree_Orders;
+}
+
+component AGong
+{
+    int Ticks = 0;
+}
+
+EBehaviorStatus ASentinel_HandleStunned(mut ASentinel self, Time purrTime)
+{
+    if (self.StunnedFor == 0)
+    {
+        return EBehaviorStatus.Failure;
+    }
+    self.StunnedFor--;
+    Debug.Log($"{purrTime.tick} stunned");
+    return EBehaviorStatus.Success;
+}
+
+EBehaviorStatus ASentinel_See(ASentinel self)
+{
+    return self.bSees ? EBehaviorStatus.Success : EBehaviorStatus.Failure;
+}
+
+EBehaviorStatus ASentinel_Chase(mut ASentinel self, Entity purrMe, mut Transform purrPlace, Time purrTime, World purrWorld)
+{
+    purrPlace.position = purrPlace.position + (Math.Rotate(Math.Mul(UnrealRotationOf(purrWorld.ParentToWorld(purrMe)), purrPlace.localRotation), float3(1, 0, 0)) * 100);
+    Debug.Log($"{purrTime.tick} chases to {double(purrPlace.position.x):F0}");
+    if (purrPlace.position.x < 300)
+    {
+        return EBehaviorStatus.Running;
+    }
+    self.bSees = false;
+    return EBehaviorStatus.Success;
+}
+
+EBehaviorStatus ASentinel_Patrol(mut ASentinel self, Time purrTime)
+{
+    self.Steps++;
+    Debug.Log($"{purrTime.tick} patrols, step {self.Steps}");
+    if (self.Steps == 2)
+    {
+        self.bSees = true;
+    }
+    return EBehaviorStatus.Success;
+}
+
+[Tick]
+system ASentinel_Think(mut ASentinel self, mut Transform purrPlace, Time purrTime, World purrWorld)
+{
+    Entity purrMe = this;
+    ASentinel_Brain_Run(self, purrMe, purrPlace, purrTime, purrWorld);
+}
+
+EBehaviorStatus ASentinel_Brain_Run(mut ASentinel self, Entity purrMe, mut Transform purrPlace, Time purrTime, World purrWorld)
+{
+    tree (self.purrTree_Brain, purrTime.tick)
+    {
+        Selector
+        {
+            BehaviorTrees.Status(int(ASentinel_HandleStunned(self, purrTime)));
+            Sequence
+            {
+                BehaviorTrees.Status(int(ASentinel_See(self)));
+                BehaviorTrees.Status(int(ASentinel_Chase(self, purrMe, purrPlace, purrTime, purrWorld)));
+            }
+            Cooldown (ASentinel_Rest)
+            {
+                {
+                mut EBehaviorStatus purrSaid1 = default;
+                if (purrWorld.Has<ALookout>(purrMe))
+                {
+                    purrSaid1 = ALookout_Patrol(self, purrTime);
+                }
+                else
+                {
+                    purrSaid1 = ASentinel_Patrol(self, purrTime);
+                }
+                BehaviorTrees.Status(int(purrSaid1));
+                }
+            }
+        }
+    }
+    return EBehaviorStatus(int(self.purrTree_Brain.last));
+}
+
+void ASentinel_Brain_Reset(mut ASentinel self)
+{
+    self.purrTree_Brain.Reset();
+}
+
+EBehaviorStatus ALookout_Patrol(mut ASentinel self_ASentinel, Time purrTime)
+{
+    self_ASentinel.StunnedFor = 1;
+    Debug.Log($"{purrTime.tick} looks about");
+    return EBehaviorStatus.Success;
+}
+
+EBehaviorStatus ALookout_Shout(mut ALookout self, Time purrTime)
+{
+    self.Shouts++;
+    Debug.Log($"{purrTime.tick} shouts {self.Shouts}");
+    return EBehaviorStatus.Success;
+}
+
+[Tick]
+[After(ASentinel_Think)]
+system ALookout_Command(mut ALookout self, ASentinel self_ASentinel, Time purrTime)
+{
+    EBehaviorStatus Was = self.Said;
+    self.Said = ALookout_Orders_Run(self, self_ASentinel, purrTime);
+    if (self.Said != Was)
+    {
+        Debug.Log($"{purrTime.tick} orders said {int(Was)}, then {int(self.Said)}");
+    }
+}
+
+EBehaviorStatus ALookout_Orders_Run(mut ALookout self, ASentinel self_ASentinel, Time purrTime)
+{
+    tree (self.purrTree_Orders, purrTime.tick)
+    {
+        Sequence
+        {
+            Inverter
+            {
+                BehaviorTrees.Status(int(ASentinel_See(self_ASentinel)));
+            }
+            Repeat (2)
+            {
+                BehaviorTrees.Status(int(ALookout_Shout(self, purrTime)));
+            }
+            Wait (2);
+            Succeeder
+            {
+                BehaviorTrees.Status(int(ASentinel_See(self_ASentinel)));
+            }
+        }
+    }
+    return EBehaviorStatus(int(self.purrTree_Orders.last));
+}
+
+void ALookout_Orders_Reset(mut ALookout self)
+{
+    self.purrTree_Orders.Reset();
+}
+
+[Tick]
+[After(ALookout_Command)]
+system AGong_Ring(mut AGong self, Time purrTime, mut World purrWorld, query (with ASentinel) everyASentinel, query (with ALookout) everyALookout)
+{
+    self.Ticks++;
+    if (self.Ticks != 6)
+    {
+        return;
+    }
+    Debug.Log($"{purrTime.tick} gong");
+    foreach (var purrRow1 in everyASentinel)
+    {
+        purrWorld.Edit<ASentinel>(purrRow1.entity, purrOtherASentinel) { ASentinel_Brain_Reset(purrOtherASentinel); }
+    }
+    foreach (var purrRow2 in everyALookout)
+    {
+        purrWorld.Edit<ALookout>(purrRow2.entity, purrOtherALookout) { ALookout_Orders_Reset(purrOtherALookout); }
+    }
+}
+
+quaternion UnrealRotationOf(float4x4 m) { return quaternion.LookRotation(m.c2.xyz, m.c1.xyz); }

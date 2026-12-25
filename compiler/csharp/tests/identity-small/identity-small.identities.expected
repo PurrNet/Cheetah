@@ -1,0 +1,50 @@
+{ "version": 1, "assembly": "Game",
+  "identities": [
+    { "name": "Camp", "class": "Camp", "file": "Camp.cs", "line": 47, "transform": false,
+      "fields": [
+        { "name": "hp", "key": "hp", "kind": "state", "serialized": true, "shape": 0, "default": "20" },
+        { "name": "armor", "key": "armor", "kind": "state", "serialized": true, "shape": 0, "default": "2" },
+        { "name": "ticks", "key": "ticks", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "hurt", "key": "hurt", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "hurtLess", "key": "hurtLess", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "wrapped", "key": "wrapped", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "total", "key": "total", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "wave", "key": "wave", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "next", "key": "next", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "single", "key": "single", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "first", "key": "first", "kind": "state", "serialized": true, "shape": 1, "default": "Wave { count = 4, delay = 0.25, mood = 4 > 3 ? Mood.Angry : Mood.Calm }" },
+        { "name": "named", "key": "named", "kind": "state", "serialized": true, "shape": 1, "default": "Wave { count = (1 + 1), delay = float(2), mood = (1 + 1) > 3 ? Mood.Angry : Mood.Calm }" },
+        { "name": "reload", "key": "reload", "kind": "state", "serialized": true, "shape": 4, "default": "Reload { wave = Wave { count = 9, delay = 0.0, mood = Mood.Calm }, share = float(5) / 2, twice = float(5) * 2, left = 6 - 1 }" },
+        { "name": "quick", "key": "quick", "kind": "state", "serialized": true, "shape": 4, "default": "Reload { wave = Wave { count = 1, delay = 1.0, mood = 1 > 3 ? Mood.Angry : Mood.Calm }, share = 2.5 / 2, twice = 2.5 * 2, left = (3 + 1) - 1 }" },
+        { "name": "best", "key": "best", "kind": "state", "serialized": true, "shape": 2, "default": "3.4028235E+38" },
+        { "name": "lowest", "key": "lowest", "kind": "state", "serialized": true, "shape": 2, "default": "-3.4028235E+38" },
+        { "name": "doubled", "key": "doubled", "kind": "state", "serialized": true, "shape": 2 },
+        { "name": "halved", "key": "halved", "kind": "state", "serialized": true, "shape": 2 },
+        { "name": "stillFar", "key": "stillFar", "kind": "state", "serialized": true, "shape": 5 },
+        { "name": "isFar", "key": "isFar", "kind": "state", "serialized": true, "shape": 5 },
+        { "name": "isLow", "key": "isLow", "kind": "state", "serialized": true, "shape": 5 },
+        { "name": "pastFar", "key": "pastFar", "kind": "state", "serialized": true, "shape": 5 },
+        { "name": "noLongerFar", "key": "noLongerFar", "kind": "state", "serialized": true, "shape": 5 },
+        { "name": "noNumber", "key": "noNumber", "kind": "state", "serialized": true, "shape": 5 },
+        { "name": "flat", "key": "flat", "kind": "state", "serialized": true, "shape": 6 }
+      ],
+      "requires": [],
+      "methods": [{ "purr": "Camp_Tick", "method": "Tick", "kind": "simulate", "line": 93 }],
+      "commands": [],
+      "views": [{ "method": "Show", "kind": "view", "takes": [], "line": 87 }] }
+  ],
+  "shapes": [
+    { "form": "number", "type": "int" },
+    { "form": "struct", "type": "Wave", "fields": [{ "name": "count", "key": "count", "shape": 0 }, { "name": "delay", "key": "delay", "shape": 2 }, { "name": "mood", "key": "mood", "shape": 3 }] },
+    { "form": "number", "type": "float" },
+    { "form": "enum", "type": "Mood", "enum": "Mood" },
+    { "form": "struct", "type": "Reload", "fields": [{ "name": "wave", "key": "wave", "shape": 1 }, { "name": "share", "key": "share", "shape": 2 }, { "name": "twice", "key": "twice", "shape": 2 }, { "name": "left", "key": "left", "shape": 0 }] },
+    { "form": "bool", "type": "bool" },
+    { "form": "float3", "type": "float3", "cs": "UnityEngine.Vector3" }
+  ],
+  "enums": [
+    { "name": "Mood", "members": ["Calm", "Angry"], "values": [0, 1] }
+  ],
+  "classes": [
+    { "name": "Support", "class": "Support", "file": "Support.cs", "line": 8, "methods": [{ "purr": "Support_Setup", "method": "Setup", "kind": "on", "line": 11 }], "commands": [] }
+  ] }

@@ -1,0 +1,79 @@
+{ "version": 1, "assembly": "Game",
+  "identities": [
+    { "name": "Beeper", "class": "Beeper", "file": "Beeper.cs", "line": 7, "transform": false,
+      "fields": [
+        { "name": "delay", "key": "delay", "kind": "state", "serialized": true, "shape": 0, "default": "0.3" },
+        { "name": "age", "key": "age", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "beeps", "key": "beeps", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "firstBeepAt", "key": "firstBeepAt", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "lastBeepAt", "key": "lastBeepAt", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "bangAt", "key": "bangAt", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "soonAt", "key": "soonAt", "kind": "state", "serialized": true, "shape": 1 }
+      ],
+      "requires": [],
+      "methods": [{ "purr": "Beeper_OnTick", "method": "OnTick", "kind": "simulate", "line": 12 }, { "purr": "Beeper_Bang_Invoke", "method": "Bang", "kind": "on", "line": 24 }, { "purr": "Beeper_Soon_Invoke", "method": "Soon", "kind": "on", "line": 26 }, { "purr": "Beeper_Beep_Repeat", "method": "Beep", "kind": "on", "line": 28 }],
+      "commands": [] },
+    { "name": "Fuse", "class": "Fuse", "file": "Fuse.cs", "line": 8, "transform": false,
+      "fields": [
+        { "name": "wait", "key": "wait", "kind": "state", "serialized": true, "shape": 0, "default": "0.3" },
+        { "name": "none", "key": "none", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "age", "key": "age", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "worked", "key": "worked", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "ready", "key": "ready", "kind": "state", "serialized": true, "shape": 2 },
+        { "name": "began", "key": "began", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "afterConstant", "key": "afterConstant", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "afterField", "key": "afterField", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "afterNone", "key": "afterNone", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "afterWorked", "key": "afterWorked", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "afterNull", "key": "afterNull", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "afterFixed", "key": "afterFixed", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "afterUntil", "key": "afterUntil", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "afterTrue", "key": "afterTrue", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "afterWhile", "key": "afterWhile", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "afterInner", "key": "afterInner", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "ended", "key": "ended", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "litAt", "key": "litAt", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "burntAt", "key": "burntAt", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "coolAt", "key": "coolAt", "kind": "state", "serialized": true, "shape": 1 }
+      ],
+      "requires": [],
+      "methods": [{ "purr": "Fuse_OnTick", "method": "OnTick", "kind": "simulate", "line": 16 }, { "purr": "Fuse_OnSpawned", "method": "OnSpawned", "kind": "on", "line": 25 }, { "purr": "Fuse_OnLit", "method": "OnLit", "kind": "on", "line": 70 }],
+      "commands": [] },
+    { "name": "Shell", "class": "Shell", "file": "Shell.cs", "line": 6, "transform": false,
+      "fields": [
+        { "name": "smoke", "key": "smoke", "kind": "state", "serialized": true, "shape": 3 },
+        { "name": "lifetime", "key": "lifetime", "kind": "state", "serialized": true, "shape": 0, "default": "0.2" },
+        { "name": "age", "key": "age", "kind": "state", "serialized": true, "shape": 1 }
+      ],
+      "requires": [],
+      "methods": [{ "purr": "Shell_OnTick", "method": "OnTick", "kind": "simulate", "line": 12 }],
+      "commands": [] },
+    { "name": "Smoke", "class": "Smoke", "file": "Smoke.cs", "line": 4, "transform": false,
+      "fields": [
+        { "name": "age", "key": "age", "kind": "state", "serialized": true, "shape": 1 }
+      ],
+      "requires": [],
+      "methods": [{ "purr": "Smoke_OnTick", "method": "OnTick", "kind": "simulate", "line": 8 }, { "purr": "Smoke_OnDestroyed", "method": "OnDestroyed", "kind": "on", "line": 11 }],
+      "commands": [] },
+    { "name": "Spark", "class": "Spark", "file": "Spark.cs", "line": 5, "transform": false,
+      "fields": [
+        { "name": "age", "key": "age", "kind": "state", "serialized": true, "shape": 1 }
+      ],
+      "requires": [],
+      "methods": [{ "purr": "Spark_OnTick", "method": "OnTick", "kind": "simulate", "line": 9 }],
+      "commands": [] }
+  ],
+  "shapes": [
+    { "form": "number", "type": "float" },
+    { "form": "number", "type": "int" },
+    { "form": "bool", "type": "bool" },
+    { "form": "entity", "type": "Entity", "of": "Smoke" }
+  ],
+  "enums": [],
+  "clipEvents": [
+    { "function": "Beeped", "type": "Beeped", "float": null, "int": null, "string": null },
+    { "function": "Lit", "type": "Lit", "float": null, "int": null, "string": null }
+  ],
+  "classes": [
+    { "name": "Support", "class": "Support", "file": "Support.cs", "line": 22, "methods": [{ "purr": "Support_Setup", "method": "Setup", "kind": "on", "line": 25 }, { "purr": "Support_Count", "method": "Count", "kind": "on", "line": 35 }], "commands": [] }
+  ] }

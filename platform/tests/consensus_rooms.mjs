@@ -1,0 +1,544 @@
+// Consensus rooms of the embed's own: players (consensus_rooms.c), a process each, meet
+// through a balancer and a relay of PurrLay's protocol on this machine (consensus_local.mjs).
+//
+//   node consensus_rooms.mjs <purr_platform_consensus_rooms> [part of a case's name]
+//   node consensus_rooms.mjs --web <browser> <purr_platform_consensus_rooms.html> <scratch folder> [part of a case's name]
+//
+// With --web each player is a frame of one page (consensus_rooms.html), in headless Chrome or Edge.
+
+import { spawn } from 'node:child_process';
+import { createSocket } from 'node:dgram';
+import { existsSync } from 'node:fs';
+
+import { createConsensus } from './consensus_local.mjs';
+import { openPlayers } from './consensus_page.mjs';
+
+const web = process.argv[2] === '--web';
+const [program, only] = web ? [null, process.argv[6]] : process.argv.slice(2);
+if (web && !existsSync(process.argv[3] ?? '')) {
+    console.log('SKIPPED: no Chrome or Edge found. Set PURR_BROWSER to run web tests.');
+    process.exit(0);
+}
+const page = web ? await openPlayers(...process.argv.slice(3, 6)) : null;
+const KEY = 'pk_pub_' + 'a1'.repeat(32);
+
+const within = (promise, seconds, what) => Promise.race([promise,
+    new Promise((_, reject) => setTimeout(() => reject(new Error(`${what} took over ${seconds} seconds`)), seconds * 1000).unref())]);
+
+function check(is, what) {
+    if (!is) throw new Error(what);
+}
+
+// Several cases at once: each has a PurrLay of its own
+const cases = [];
+const test = (name, options, run) => (!only || name.includes(only)) && cases.push(async () => {
+    const lay = await createConsensus({ projects: [KEY], ...options });
+    const log = [], players = [];
+    const player = (who, args, steps, env = {}) => {
+        const own = { PURR_RELAY: lay.url, PURR_PROJECT_KEY: KEY, ...env };
+        const child = page ? page.player([...args, '--', ...steps], own.PURR_RELAY, own.PURR_PROJECT_KEY, own.unlinked)
+            : spawn(program, [...args, '--', ...steps], { stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, ...own } });
+        const p = { child, lines: [], waiting: [], exited: new Promise(resolve => child.on('exit', resolve)) };
+        for (const stream of [child.stdout, child.stderr]) {
+            let rest = '';
+            stream.setEncoding('utf8').on('data', chunk => {
+                const lines = (rest + chunk).split(/\r?\n/);
+                rest = lines.pop();
+                for (const line of lines) {
+                    log.push(`${who}: ${line}`);
+                    p.lines.push(line);
+                    p.waiting = p.waiting.filter(w => !w(line));
+                }
+            });
+        }
+        p.line = (pattern, seconds = 40) => within(new Promise((resolve, reject) => {
+            const found = line => {
+                const m = pattern.exec(line);
+                if (m) resolve(m);
+                else if (line.startsWith('FAIL')) reject(new Error(`${who}: ${line}`));
+                return Boolean(m);
+            };
+            if (!p.lines.some(found)) p.waiting.push(found);
+        }), seconds, `${who}: ${pattern}`);
+        p.done = async () => {
+            await p.line(/^done$/);
+            check(await within(p.exited, 10, who + ' ending') === 0, who + ' failed');
+        };
+        players.push(p);
+        return p;
+    };
+    try {
+        await run(lay, player);
+        check(lay.apart === undefined, `the world came out differently for ${lay.apart}`);
+        check(lay.unknown === undefined, `the relay heard a message of kind ${lay.unknown}`);
+        console.log(`ok: ${name}`);
+        return true;
+    } catch (error) {
+        console.log(`FAILED: ${name}: ${error.message}\n    ${log.join('\n    ')}`);
+        console.log(`    asked: ${lay.asked.map(a => [a.path, a.headers.name, a.headers.region].filter(Boolean).join(' ')).join(', ')}`);
+        return false;
+    } finally {
+        for (const p of players) p.child.kill();
+        lay.close();
+    }
+});
+
+const mode = ['--hosting', 'consensus'];
+// Ports of this run's own: another checkout may run the same test at the same time
+const ports = 20000 + process.pid % 10000 * 2;
+const paths = lay => lay.asked.map(a => a.path);
+
+test('two players meet, a third comes late, and each hears the others', { regions: ['far', 'local'], slow: ['far'] }, async (lay, player) => {
+    // From a solo match that has run a while: the room's match is a fresh one. Each bumps once it saw three players, and
+    // nobody leaves before all did, so that one slow to a frame can't miss the third's whole visit
+    const a = player('opener', mode, ['ticks:60', 'open', 'opening', 'in', 'players:2', 'hold', 'held:60', 'release',
+        'players:3', 'bump', 'bumps:4', 'players:1', 'leave']);
+    const [, code, number, server, ticks] = await a.line(/^room (\w{6}) player (\d) server (\d) ticks (\d+)/);
+    check(server === '0' && Number(ticks) < 50, `the room's match isn't a fresh one with no host: server ${server}, ${ticks} ticks`);
+    const b = player('joiner', mode, [`join: ${code.toLowerCase()} `, 'in', 'players:2', 'bump', 'hold', 'held:60', 'players:3',
+        'bump', 'bumps:4', 'leave']);
+    await b.line(/^did held/);
+    const c = player('late', [...mode, '--join', code], ['in', 'held:60', 'players:3', 'bump', 'bumps:4', 'leave']);
+    const [, , second] = await b.line(/^room (\w{6}) player (\d)/), [, , third] = await c.line(/^room (\w{6}) player (\d)/);
+    check(new Set([number, second, third]).size === 3, 'two players have one number');
+    await Promise.all([a.done(), b.done(), c.done()]);
+    check(lay.farewells === 3 && lay.rooms.size === 0, `the relay heard ${lay.farewells} players leave, ${lay.rooms.size} rooms are left`);
+    check(lay.batched > 0, 'no frame sent its messages as one');
+    const grants = lay.asked.filter(x => x.path.startsWith('/consensus/'));
+    check(grants.length === 3 && grants[0].headers.region === 'local', 'not the region that answered');
+    check(lay.asked.filter(x => !x.path.startsWith('/consensus/')).every(x => !('project_key' in x.headers)), 'a ping had the project key');
+});
+
+test('a relay that takes no batches gets each message', { batches: false }, async (lay, player) => {
+    const a = player('opener', [...mode, '--host'], ['in', 'asks-host', 'hold', 'held:60', 'bump', 'bumps:1', 'leave']);
+    await a.done();
+    const asked = a.lines.filter(l => l.startsWith('asked '));
+    check(asked.length === 2 && /^asked 0: Session\.End: no machine runs a Consensus room's match.*Match\.Finish\(\)/.test(asked[0])
+        && /^asked 0: Session\.Kick: no machine runs a Consensus room's match.*nobody can be sent out/.test(asked[1]), asked.join('; '));
+    // Not how many: the relay plays a slow player's last input again, so 60 ticks held can be fewer inputs
+    check(!lay.batched && lay.plain > 0, `${lay.batched} batches, ${lay.plain} inputs`);
+});
+
+test('a tick longer than a message comes in parts', { piece: 40 }, async (lay, player) => {
+    const a = player('opener', [...mode, '--host'], ['in', 'players:2', 'hold', 'held:30', 'bumps:1', 'players:1', 'leave']);
+    const [, code] = await a.line(/^room (\w{6})/);
+    const b = player('joiner', [...mode, '--join', code], ['in', 'players:2', 'hold', 'held:60', 'bump', 'bumps:1', 'leave']);
+    await Promise.all([a.done(), b.done()]);
+    check(lay.parted > 0, 'every tick was sent whole');
+});
+
+test('a player who comes back has their place, lost or left', {}, async (lay, player) => {
+    const a = player('opener', [...mode, '--host', '--region', 'local'], ['in', 'players:2', 'players:1', 'players:2', 'stay']);
+    const [, code] = await a.line(/^room (\w{6})/);
+    // Lost past tick 300, it comes back with the world it had there, which this relay lets go; left, it has none
+    const b = player('joiner', mode, ['join:' + code, 'in', 'players:2', 'bump', 'bumps:1', 'ticks:330', 'gone', 'join:' + code, 'in',
+        'players:2', 'bump', 'bumps:2', 'leave', 'join:' + code, 'in', 'players:2', 'bump', 'bumps:3', 'leave']);
+    await b.line(/^did ticks:330/);
+    lay.drop(code, 1);
+    const [, why] = await b.line(/^gone \d+, server 0: (.*)/);
+    check(/^Lost the connection to the relay\. Join the same room/.test(why), why);
+    await b.done();
+    const numbers = b.lines.filter(l => l.startsWith('room ')).map(l => l.split(' ')[3]);
+    check(numbers.length === 3 && new Set(numbers).size === 1, `it was players ${numbers}`);
+    check(lay.claims === 1, `it came back with a world ${lay.claims} times`);
+    check(!paths(lay).includes('/servers'), 'the region was said, and the regions were asked for');
+});
+
+test('a code taken is another, and a region with no Consensus the next', { taken: 2, regions: ['one', 'two'], slow: ['two'], without: ['one'] },
+    async (lay, player) => {
+        await player('opener', [...mode, '--host'], ['in', 'leave']).done();
+        const asked = lay.asked.filter(x => x.path === '/consensus/allocate').map(x => x.headers);
+        check(asked.map(h => h.region).join() === 'one,one,one,two', 'regions ' + asked.map(h => h.region));
+        check(new Set(asked.map(h => h.name)).size === 3, 'the codes tried: ' + asked.map(h => h.name));
+    });
+
+// A code asked for (--room): no order to start in, and nobody refused
+const named = [...mode, '--room', 'FRXDAY', '--host'];
+test('players who ask for one room meet in it, whoever comes first', {}, async (lay, player) => {
+    const all = ['one', 'two', 'three'].map(who => player(who, named, ['in', 'players:3', 'wait:500', 'leave']));
+    for (const p of all) check((await p.line(/^room (\w{6})/))[1] === 'FRXDAY', 'another room');
+    await Promise.all(all.map(p => p.done()));
+    check(lay.rooms.size === 0, `${lay.rooms.size} rooms are left`);
+});
+
+test('a room asked for that has another build is left to it, and this build meets in its own', {}, async (lay, player) => {
+    lay.rooms.set('FRXDAY', { name: 'FRXDAY', build: '0'.repeat(64), seats: [] });
+    const a = player('one', named, ['in', 'players:2', 'wait:500', 'leave']), b = player('two', named, ['in', 'players:2', 'wait:500', 'leave']);
+    const [[, first], [, second]] = await Promise.all([a.line(/^room (\w{6})/), b.line(/^room (\w{6})/)]);
+    check(first === second && first !== 'FRXDAY', `rooms ${first} and ${second}`);
+    await a.line(/the room FRXDAY is running another build of this game/);
+    await Promise.all([a.done(), b.done()]);
+});
+
+test('a build is registered by a program that can, the match going on until then', { registered: [] }, async (lay, player) => {
+    const a = player('editor', mode, ['registers', 'ticks:30', 'open', 'opening', 'wait:300', 'register', 'gone', 'ticks:60', 'open',
+        'register', 'in', 'leave']);
+    const [, build] = await a.line(/^register (\w{64}) for 64, solo 1/);
+    await a.line(/^did gone/); // Said to be registered, and it isn't: refused, not asked for over and over
+    lay.registered.push(build);
+    const second = lay.asked.length;
+    await a.line(/^did open$/);
+    lay.registered.length = 0;
+    await within((async () => { while (!lay.asked.slice(second).some(x => x.path === '/consensus/allocate')) await new Promise(r => setTimeout(r, 2)); })(), 20, 'asking again');
+    lay.registered.push(build);
+    await a.done();
+});
+
+// An editor with no project linked: its rooms need no build registered and are apart from every project's
+test('editors with no project meet in rooms of their own', { registered: [] }, async (lay, player) => {
+    const none = { PURR_PROJECT_KEY: '' };
+    const a = player('opener', mode, ['registers', 'open', 'in', 'players:2', 'bump', 'bumps:1', 'players:1', 'leave'], none);
+    const [, code] = await a.line(/^room (\w{6})/);
+    const linked = player('linked', mode, ['registers', 'join:' + code, 'gone']);
+    check(/^No room with the code \w{6} is running in this project/.test((await linked.line(/^gone \d+, server \d: (.*)/))[1]), 'a project joined it');
+    await linked.done();
+    const b = player('joiner', mode, ['registers', 'join:' + code, 'in', 'players:2', 'bumps:1', 'leave'], none);
+    await Promise.all([a.done(), b.done()]);
+    check(lay.rooms.size === 0, `${lay.rooms.size} rooms are left`);
+    const asked = lay.asked.filter(x => x.path.startsWith('/consensus/') && !x.headers.project_key).map(x => x.headers.unlinked_players);
+    check(asked.length === 2 && asked.every(most => most === '64'), `they said ${asked} players`);
+});
+
+// A temporary game's page (Purr.unlinked, or any page under purrgames.dev): a released build's rooms with no project
+if (web) test('pages of a temporary game meet with no project', { registered: [] }, async (lay, player) => {
+    const hosted = { PURR_PROJECT_KEY: '', unlinked: true };
+    const a = player('opener', mode, ['open', 'in', 'players:2', 'bump', 'bumps:1', 'players:1', 'leave'], hosted);
+    const [, code] = await a.line(/^room (\w{6})/);
+    const b = player('joiner', [...mode, '--join', code], ['in', 'players:2', 'bumps:1', 'leave'], hosted);
+    await Promise.all([a.done(), b.done()]);
+    const asked = lay.asked.filter(x => x.path.startsWith('/consensus/')).map(x => x.headers);
+    check(asked.length === 2 && asked.every(h => !h.project_key && h.unlinked_players === '64'), 'they asked as no editor does');
+});
+
+test('a registration that failed says why, and a player that cannot says what to do', { registered: [] }, async (lay, player) => {
+    const no = player('editor', mode, ['registers', 'open', 'register:Sign in to PurrNet first.', 'gone', 'ticks:30']);
+    const [, server, why] = await no.line(/^gone \d+, server (\d): (.*)/);
+    check(server === '1' && why === 'Sign in to PurrNet first.', `server ${server}: ${why}`);
+    await no.done();
+    const p = player('player', mode, ['open', 'gone']);
+    check(/isn't registered for Consensus/.test((await p.line(/^gone \d+, server 1: (.*)/))[1]), 'the refusal');
+    await p.line(/couldn't open the match to other players\. This build isn't registered/);
+});
+
+// Listed first is the far side of the world for most: a nearest region with no room to give sends its player to the next
+// nearest, and a program that opens another room knows the order
+for (const says of [false, true]) test(`the next nearest region${says ? ', from a balancer that says which have Consensus' : ''}`,
+    { regions: ['far', 'none', 'near', 'nearest'], away: { far: 1600, near: 800 }, without: ['nearest', 'none'], slow: ['none'], says }, async (lay, player) => {
+        const a = player('opener', mode, ['open', 'in', 'leave', 'wait:300', 'open', 'in', 'leave']);
+        await a.done();
+        const asked = lay.asked.filter(x => x.path === '/consensus/allocate').map(x => x.headers.region);
+        check(asked.join() === (says ? 'near,near' : 'nearest,near,nearest,near'), 'regions ' + asked);
+        check(paths(lay).filter(p => p === '/servers').length === 1, 'the regions were listed again');
+        check(!paths(lay).some(p => p.startsWith('/relay/')), 'a relay was asked through the balancer');
+    });
+
+const refusal = (name, options, args, env, steps, pattern, asks) => test(name, options, async (lay, player) => {
+    const p = player('player', args, [...steps, 'gone'], env);
+    const [, why] = await p.line(/^gone \d+, server \d: (.*)/);
+    check(pattern.test(why), `it said "${why}"`);
+    await p.done();
+    if (asks !== undefined) check(lay.asked.length === asks, `asked ${paths(lay)}`);
+});
+// (A page has no editor to link a project in: it hears of the temporary links whose rooms need none)
+const unlinked = web ? /^To play with others, publish this page to a temporary link .*link a free PurrNet project/
+    : /^Consensus needs a PurrNet project outside the editor\. Link a free one/;
+refusal('no project', {}, mode, { PURR_PROJECT_KEY: '' }, ['open'], unlinked, 0);
+refusal('no project, joining', {}, mode, { PURR_PROJECT_KEY: '' }, ['join:FRXDAY'], unlinked, 0);
+refusal('an editor with no project hears a room is not there', {}, mode, { PURR_PROJECT_KEY: '' }, ['registers', 'join:ZZZZZZ'],
+    /^No room with the code ZZZZZZ is running among games with no PurrNet project linked/, 1);
+refusal('a relay that wants a project', { unlinked: false }, mode, { PURR_PROJECT_KEY: '' }, ['registers', 'open'], /^This relay takes Consensus rooms of a linked/);
+if (web) refusal('a hosted game that belongs to a project', { unlinked: false }, mode, { PURR_PROJECT_KEY: '', unlinked: true }, ['open'],
+    /^This relay takes Consensus rooms of a linked/);
+refusal('a secret key', {}, mode, { PURR_PROJECT_KEY: 'sk_' + 'a1'.repeat(32) }, ['open'], /isn't a public one/, 0);
+refusal('a relay with no Consensus', {}, mode, { PURR_RELAY: 'ws://127.0.0.1:9' }, ['open'], /has no Consensus/, 0);
+refusal('a project PurrLay does not know', { projects: [] }, mode, {}, ['open'], /doesn't know this game's project key/);
+refusal('no region has it', { without: ['local'] }, mode, {}, ['open'], /^No region this project can use has Consensus/);
+refusal('a room that is not there', {}, mode, {}, ['join:ZZZZZZ'], /^No room with the code ZZZZZZ/, 1);
+refusal('what is no code', {}, mode, {}, ['join:hello there'], /^'hello there' isn't a room code/, 0);
+refusal('a relay of fewer players', { sized: false }, mode, {}, ['open'], /^The relay couldn't open the room\./);
+refusal('a redirect', { redirect: 'http://127.0.0.1:9/elsewhere' }, [...mode, '--region', 'local'], {}, ['open'], /answered HTTP 302|didn't answer while opening a room/, 1);
+refusal('a relay that is down', { down: true }, mode, {}, ['open'], /^Couldn't reach PurrLay's relay/);
+refusal('an authenticator', {}, mode, {}, ['checks', 'open'], /checks its players with an authenticator/, 0);
+
+if (!web) test('a port said is Player Hosted', {}, async (lay, player) => {
+    const b = player('port', mode, [`openport:${ports}`, 'open-here', 'leave'], { PURR_RELAY: 'http://127.0.0.1:9' });
+    check((await b.line(/^open here, consensus (\d)/))[1] === '0', 'a port said opened a Consensus room');
+    await b.done();
+    check(!lay.asked.length, `asked ${paths(lay)}`);
+});
+
+// Player Hosted, with no relay to reach: what failed is what the game is told
+const nowhere = { PURR_RELAY: 'http://127.0.0.1:9' };
+const unreachable = /PurrLay's balancer at http:\/\/127\.0\.0\.1:9 didn't answer .*Check the connection/;
+if (!web) refusal('a Player Hosted room that cannot be reached', {}, [], nowhere, ['join:ABCDEF'], unreachable, 0);
+if (!web) test('a Player Hosted match with no port to be on either', {}, async (lay, player) => {
+    const taken = createSocket('udp4').on('error', () => {}); // By another program already: as good
+    await new Promise(resolve => taken.on('error', resolve).bind(7777, '127.0.0.1', resolve)); // Where a hidden host listens
+    try {
+        const p = player('host', [], ['open', 'gone'], nowhere);
+        const [, why] = await p.line(/^gone \d+, server \d: (.*)/);
+        check(unreachable.test(why), `it said "${why}"`);
+        await p.done();
+    } finally {
+        taken.close();
+    }
+});
+if (!web) test('a Player Hosted match on its port alone says why it has no room', {}, async (lay, player) => {
+    const p = player('host', [], [`openport:${ports + 1}`, 'no-room', 'ticks:60', 'leave'], nowhere);
+    const [, why] = await p.line(/^no room: (.*)/);
+    check(unreachable.test(why), `it said "${why}"`);
+    await p.done();
+});
+
+test('a room that is opening is let go by what comes next', { slow: ['local'] }, async (lay, player) => {
+    const a = player('opener', mode, ['open', 'opening', 'start', 'wait:3000', 'ticks:60', 'open', 'in', 'start', 'open', 'in', 'leave']);
+    await a.done();
+    const rooms = a.lines.filter(l => l.startsWith('room '));
+    check(rooms.length === 2 && rooms[0].split(' ')[1] !== rooms[1].split(' ')[1], rooms.join(', '));
+    check(lay.farewells === 2, `the relay heard ${lay.farewells} players leave`);
+});
+
+// Started with --host, as a Unity runner's start flags do: the room's match is the first, not one after a match alone
+test('a game started to host waits for its room', { slow: ['local'] }, async (lay, player) => {
+    const a = player('opener', [...mode, '--host'], ['alone', 'in', 'ticks:30', 'leave']);
+    await a.done();
+    check(Number(/ticks (\d+)/.exec(a.lines.find(l => l.startsWith('room ')))[1]) < 50, 'a match was played before the room');
+});
+test('a game started to host plays alone where its room did not open', { sized: false }, async (lay, player) => {
+    const a = player('opener', [...mode, '--host'], ['alone', 'gone', 'ticks:30', 'leave']);
+    const [, why] = await a.line(/^gone \d+, server 1: (.*)/);
+    check(/^The relay couldn't open the room\./.test(why), `it said "${why}"`);
+    await a.done();
+});
+test('a game started to host waits ten seconds at most', { taken: 1e9 }, async (lay, player) => { // The room is there and isn't, over and over
+    const a = player('opener', named, ['alone', 'gone', 'ticks:30', 'leave']);
+    const [, why] = await a.line(/^gone \d+, server 1: (.*)/);
+    check(/^The room took too long to open/.test(why), `it said "${why}"`);
+    await a.done();
+});
+test('a start that waits for its room gives way to what is asked', { slow: ['local'] }, async (lay, player) => {
+    const a = player('opener', [...mode, '--host'], ['alone', 'start', 'ticks:30', 'leave']);
+    const b = player('leaver', [...mode, '--host'], ['alone', 'leave', 'wait:3000', 'open', 'in', 'leave']);
+    await Promise.all([a.done(), b.done()]);
+    check(lay.farewells === 1, `the relay heard ${lay.farewells} players leave`);
+});
+
+// The match a player left is no reason they can't open a room: its match is a new one anyway
+test('a player in no match opens a room', {}, async (lay, player) => {
+    const a = player('opener', mode, ['open', 'in', 'leave', 'open', 'alone', 'in', 'hold', 'held:30', 'leave', 'open', 'alone',
+        'start', 'wait:1000', 'ticks:30']);
+    await a.done();
+    const rooms = a.lines.filter(l => l.startsWith('room '));
+    check(rooms.length === 2 && rooms[0].split(' ')[1] !== rooms[1].split(' ')[1], rooms.join(', '));
+    check(lay.farewells === 2, `the relay heard ${lay.farewells} players leave`);
+});
+refusal('a player in no match hears why the room did not open', { sized: false }, mode, {}, ['leave', 'open'], /^The relay couldn't open the room\./);
+if (!web) test('a player in no match opens one of their own', {}, async (lay, player) => { // Player Hosted: started and opened as one
+    const p = player('host', [], ['leave', 'openport:47115', 'open-here', 'ticks:30', 'leave'], nowhere);
+    await p.done();
+});
+
+// The levels a match's start opens with, as Unity gives it the scenes open: the room's match has the opener's
+const levels = p => p.lines.filter(l => l.startsWith('level ')).join('; ');
+test('a room is in the levels it was opened from, for everyone and from its first tick', {}, async (lay, player) => {
+    const a = player('opener', mode, ['starts:37', 'rooms:12', 'solo', 'open', 'opening', 'forget', 'wait:0', 'in', 'players:3', 'bump', 'bumps:2', 'players:1', 'leave']);
+    const [, code] = await a.line(/^room (\w{6})/);
+    const b = player('joiner', mode, ['starts:37', 'solo', 'forget', 'join:' + code, 'in', 'players:3', 'bump', 'bumps:2', 'leave']);
+    await b.line(/^room/);
+    const c = player('late', mode, ['starts:5', 'forget', 'join:' + code, 'in', 'bumps:2', 'leave']);
+    await Promise.all([a.done(), b.done(), c.done()]);
+    check(a.lines.includes('solo in 37'), a.lines.join('; '));
+    for (const p of [a, b, c]) check(/^level 12, began in 12,/.test(levels(p)), levels(p));
+});
+test('a match started and opened at once is the room\'s alone', { slow: ['local'] }, async (lay, player) => {
+    const a = player('opener', mode, ['starts:4', 'opens', 'alone', 'in', 'leave']);
+    await a.done();
+    check(levels(a) === 'level 4, began in 4, first seen in 4', levels(a));
+    const b = player('again', mode, ['starts:4', 'leave', 'forget', 'open', 'alone', 'in', 'leave']);
+    await b.done();
+    check(/^level 4, began in 4,/.test(levels(b)), levels(b));
+});
+test('players let in before the first tick start in the opener\'s level', { warmup: 1500 }, async (lay, player) => {
+    const args = [...mode, '--room', 'FRXDAY'];
+    const a = player('opener', args, ['starts:6', 'opens', 'forget', 'in', 'players:2', 'bump', 'bumps:2', 'leave']);
+    await within((async () => { while (!lay.rooms.get('FRXDAY')?.capacity) await new Promise(r => setTimeout(r, 2)); })(), 20, 'the room');
+    const b = player('second', args, ['starts:8', 'opens', 'forget', 'in', 'players:2', 'bump', 'bumps:2', 'leave']);
+    await Promise.all([a.done(), b.done()]);
+    for (const p of [a, b]) check(levels(p) === 'level 6, began in 6, first seen in 6', levels(p));
+});
+test('what of an opening comes after the first tick is still opened', { strays: 1 }, async (lay, player) => {
+    const a = player('opener', mode, ['starts:67', 'open', 'in', 'players:2', 'bump', 'bumps:2', 'level:67', 'players:1', 'leave']);
+    const [, code] = await a.line(/^room (\w{6})/);
+    const b = player('joiner', mode, ['starts:8', 'join:' + code, 'in', 'level:67', 'players:2', 'bump', 'bumps:2', 'leave']);
+    await Promise.all([a.done(), b.done()]);
+    check(/^level 6(, began in 6,|7, began in 6,)/.test(levels(b)), levels(b)); // One command each, so none is lost or heard twice
+});
+test('a room that did not open leaves the match where it is', { sized: false }, async (lay, player) => {
+    const a = player('opener', mode, ['starts:4', 'opens', 'alone', 'gone', 'solo', 'leave']);
+    await a.done();
+    check(a.lines.includes('solo in 4'), a.lines.join('; '));
+});
+
+// ---- What else reaches a relay than its WebSocket: UDP for a program, WebRTC for a page ----
+
+const meet = async (lay, player) => {
+    const a = player('opener', [...mode, '--host'], ['in', 'players:2', 'hold', 'held:60', 'release', 'bumps:1', 'players:1', 'leave']);
+    const [, code] = await a.line(/^room (\w{6})/);
+    const b = player('joiner', [...mode, '--join', code], ['in', 'players:2', 'hold', 'held:60', 'bump', 'bumps:1', 'leave']);
+    await Promise.all([a.done(), b.done()]);
+    // Where packets are lost, a program's last may be one: the relay goes by its silence then (relay_udp.mjs, SILENCE)
+    for (const end = Date.now() + 60000; lay.rooms.size && Date.now() < end;) await new Promise(next => setTimeout(next, 50));
+    check(lay.farewells === 2 && lay.rooms.size === 0, `the relay heard ${lay.farewells} players leave, ${lay.rooms.size} rooms are left`);
+};
+const came = (lay, way, n) => check(lay.over[way] === n && Object.values(lay.over).reduce((a, b) => a + b) === n,
+    `they came by ${JSON.stringify(lay.over)}, not ${n} by ${way}`);
+if (web) test('a page meets others over WebRTC', { webrtc: page.answer }, async (lay, player) => {
+    await meet(lay, player);
+    came(lay, 'webrtc', 2);
+});
+if (web) test('a page whose relay has no gateway free is on its WebSocket', { webrtc: () => null }, async (lay, player) => {
+    await meet(lay, player);
+    came(lay, 'websocket', 2);
+});
+if (web) test('a page whose offer is never answered is on its WebSocket', { webrtc: () => new Promise(() => {}) }, async (lay, player) => {
+    await meet(lay, player);
+    came(lay, 'websocket', 2);
+});
+if (!web) test('players meet over UDP', { udp: {} }, async (lay, player) => {
+    await meet(lay, player);
+    came(lay, 'udp', 2);
+});
+if (!web) test('players meet over UDP that loses one packet in ten', { udp: { loss: 0.1 } }, async (lay, player) => {
+    await meet(lay, player);
+    check(lay.over.udp > 0, 'nobody came by UDP');
+});
+if (!web) test('players meet over UDP with a relay on Windows, whose TLS has no ChaCha20', { udp: { ciphers: 'TLS_AES_128_GCM_SHA256' } }, async (lay, player) => {
+    await meet(lay, player);
+    came(lay, 'udp', 2);
+});
+if (!web) test('a relay that does not answer over UDP is on its WebSocket', { udp: { silent: true } }, async (lay, player) => {
+    await meet(lay, player);
+    came(lay, 'websocket', 2);
+});
+if (!web) test('a relay with another certificate than its ticket says is not spoken to over UDP', { udp: { other: true } }, async (lay, player) => {
+    await meet(lay, player);
+    came(lay, 'websocket', 2);
+});
+if (!web) test('a player lost over UDP comes back to their place', { udp: {} }, async (lay, player) => {
+    const a = player('opener', [...mode, '--host', '--region', 'local'], ['in', 'players:2', 'players:1', 'players:2', 'stay']);
+    const [, code] = await a.line(/^room (\w{6})/);
+    const b = player('joiner', mode, ['join:' + code, 'in', 'players:2', 'bump', 'bumps:1', 'gone', 'join:' + code, 'in', 'players:2',
+        'bump', 'bumps:2', 'leave']);
+    await b.line(/^did bumps:1/);
+    lay.drop(code, 1);
+    check(/^Lost the connection to the relay/.test((await b.line(/^gone \d+, server 0: (.*)/))[1]), 'why it was lost');
+    await b.done();
+    came(lay, 'udp', 3);
+});
+
+// ---- Rooms of another program's network, by a name (Unity's NetworkManager): purr_embed_consensus_room ----
+
+const network = ['--network', '1200', '--consensus'];
+const to = (lay, key = KEY, regions = ['local']) => 'route:' + [lay.url, key, ...regions].join('|');
+const direct = web ? { webrtc: page.answer } : { udp: {} };
+test('a room of another program\'s network, by its name', direct, async (lay, player) => {
+    const a = player('host', network, [to(lay), 'makes:Friday-1', 'in', 'players:2', 'bumps:1', 'players:1', 'leave']);
+    const [, name] = await a.line(/^room (\S+) player 1/);
+    check(name === 'Friday-1', `it's in ${name}`);
+    const b = player('client', network, [to(lay), 'enters:Friday-1', 'in', 'players:2', 'bump', 'bumps:1', 'leave']);
+    await Promise.all([a.done(), b.done()]);
+    const by = web ? 3 : 1;
+    check(a.lines.includes(`roster 1 0 by ${by}`) && a.lines.includes(`roster 3 0 by ${by}`), 'who was in: ' + a.lines.filter(l => l.startsWith('roster')));
+    const asked = lay.asked.filter(x => x.path.startsWith('/consensus/')).map(x => x.headers);
+    check(asked.length === 2 && asked.every(h => h.project_key === KEY && h.name === 'Friday-1'), JSON.stringify(asked));
+    check(!paths(lay).includes('/servers'), 'the regions were said, and asked for');
+});
+test('a named room goes to the next region where one has none', { regions: ['one', 'two'], without: ['one'] }, async (lay, player) => {
+    await player('host', network, [to(lay, KEY, ['one', 'two']), 'makes:next', 'in', 'leave']).done();
+    check(lay.asked.filter(x => x.path === '/consensus/allocate').map(x => x.headers.region).join() === 'one,two', 'regions');
+});
+// Its name is free a moment after its last player's goodbye, which the relay is slow to close it at
+test('a named room just left is made again', { kept: ['again'] }, async (lay, player) => {
+    const a = player('host', network, [to(lay), 'makes:again', 'in', 'ticks:20', 'leave', 'makes:again', 'in', 'leave']);
+    const asked = () => lay.asked.filter(x => x.path === '/consensus/allocate').length;
+    await a.line(/^did leave$/);
+    await within((async () => { while (asked() < 2) await new Promise(r => setTimeout(r, 2)); })(), 20, 'asking again');
+    clearInterval(lay.rooms.get('again').timer);
+    lay.rooms.delete('again');
+    lay.kept.length = 0;
+    await a.done();
+    check(asked() > 2, 'it was asked for once');
+});
+// ...and one that stays taken is refused as any other, within seconds, as is another's at once
+test('a named room just left whose name stays taken is refused', { kept: ['mine'] }, async (lay, player) => {
+    const p = player('host', network, [to(lay), 'makes:mine', 'in', 'leave', 'makes:mine', 'gone', 'makes:mine', 'gone']);
+    await p.line(/^did leave$/);
+    const began = performance.now();
+    check(/^A room named 'mine' is already running/.test((await p.line(/^gone \d+, server 0: (.*)/))[1]), 'the refusal');
+    check(performance.now() - began > 3500, 'it gave up on the name at once');
+    const asked = lay.asked.length;
+    await p.done();
+    check(lay.asked.length === asked + 1, 'a name that was given up is asked for again and again');
+});
+// A relay on this machine with no balancer, as unity/tests/consensus.mjs runs one: no ticket, and an older welcome
+test('a named room of a relay on this machine that says it the older way', { older: true }, async (lay, player) => {
+    const a = player('host', network, [`port:${lay.port}`, 'route:||', 'makes:near', 'in', 'bump', 'bumps:1', 'leave']);
+    await a.done();
+    check(!lay.asked.length, `asked ${paths(lay)}`);
+});
+// Leaving before the relay has answered: the seat it kept for this player is on its way, and joining again takes it. A
+// page hears nothing once it closes
+for (const udp of web ? [] : [null, {}]) test(`a player who left before their seat came has it (${udp ? 'UDP' : 'WebSocket'})`, { udp, late: 1 }, async (lay, player) => {
+    const a = player('host', network, [to(lay), 'makes:slow', 'wait:1000', 'leave', 'enters:slow', 'in', 'leave']);
+    const [, seat] = await a.line(/^room slow player (\d)/);
+    check(seat === '1', `it's player ${seat}: its first seat is nobody's for two minutes`);
+    await a.done();
+});
+// Where no project is linked: Unity's page on purrgames.dev was given no room, and an editor its own
+if (web) test('a NetworkManager\'s room on a temporary game\'s page needs no project', { registered: [] }, async (lay, player) => {
+    const hosted = { PURR_PROJECT_KEY: '', unlinked: true };
+    const a = player('host', network, [to(lay, ''), 'makes:tonight', 'in', 'players:2', 'players:1', 'leave'], hosted);
+    await a.line(/^room tonight/);
+    const b = player('client', network, [to(lay, ''), 'enters:tonight', 'in', 'players:2', 'leave'], hosted);
+    await Promise.all([a.done(), b.done()]);
+    const asked = lay.asked.filter(x => x.path.startsWith('/consensus/')).map(x => x.headers);
+    check(asked.length === 2 && asked.every(h => !('project_key' in h) && h.unlinked_players === '64'), JSON.stringify(asked));
+});
+test('a named room\'s build is registered by a program that can', { registered: [] }, async (lay, player) => {
+    const a = player('editor', network, ['registers', to(lay), 'makes:mine', 'register', 'in', 'leave']);
+    const [, build] = await a.line(/^register (\w{64}) for 64/);
+    lay.registered.push(build);
+    await a.done();
+});
+// Every refusal is in one list (refused in platform/src/consensus.c), in words that name what is set where
+const refusedRoom = (name, options, route, step, pattern, asks) => test('a named room: ' + name, options, async (lay, player) => {
+    const p = player('player', network, [route(lay), step, 'gone'], { PURR_PROJECT_KEY: '' });
+    const [, why] = await p.line(/^gone \d+, server 0: (.*)/);
+    check(pattern.test(why), `it said "${why}"`);
+    await p.done();
+    if (asks !== undefined) check(lay.asked.length === asks, `asked ${paths(lay)}`);
+});
+refusedRoom('not there', {}, to, 'enters:nowhere', /^No room named 'nowhere' is running in this project\. Check Room Name .*StartHost\(\)/, 1);
+refusedRoom('taken', { taken: 1 }, to, 'makes:taken', /^A room named 'taken' is already running\. Join it with StartClient\(\)/, 1);
+refusedRoom('no name', {}, to, 'makes:no name', /^Room Name has 1 to 64 letters/, 0);
+refusedRoom('no project', {}, lay => to(lay, ''), 'makes:room', web ? /^To play with others, publish this page/
+    : /^Consensus needs a project outside the editor\. Link a free one in Tools\/PurrNet\/PurrServices/, 0);
+refusedRoom('a build not registered', { registered: [] }, to, 'makes:room', /^This build isn't registered for Consensus\. Play it once in a Unity Editor/, 1);
+refusedRoom('a project not known', { projects: [] }, to, 'makes:room', /Tools\/PurrNet\/PurrServices, or set PurrTransport\.projectKey/, 1);
+refusedRoom('no region has it', { without: ['local'] }, to, 'makes:room', /^No region asked for has Consensus right now\. Set another Region on PurrTransport/, 1);
+refusedRoom('a server with no Consensus', {}, lay => to(lay).replace(lay.url, 'http://example.com'), 'makes:room', /has no Consensus, .*Master Server under Advanced/, 0);
+refusedRoom('a server that does not answer', {}, lay => to(lay).replace(/:\d+\|/, ':9|'), 'makes:room', /^PurrLay at http:\/\/127\.0\.0\.1:9 didn't answer/, 0);
+// A ticket sends a player nowhere but to a relay: on this machine from a balancer on it, with no more than its name and port
+for (const grant of [{ host: 'relay.invalid' }, { host: '127.0.0.1/path' }, { host: 'user@127.0.0.1' }, { host: 'localhost' }, { webSocketsPort: 0 },
+    { webSocketsPort: 65536 }, { roomName: 'another' }, { build: 'ab'.repeat(32) }, { ticket: 'short' }, { protocol: 2 }]) {
+    refusedRoom(`a ticket with ${JSON.stringify(grant)}`, { grant }, to, 'makes:room', /^PurrLay's answer doesn't fit this build of the game/, 1);
+}
+
+const results = [];
+const queue = cases.slice();
+await Promise.all(Array.from({ length: 6 }, async () => {
+    for (let run; (run = queue.shift());) results.push(await run());
+}));
+if (page) results.push(await page.close());
+console.log(results.every(Boolean) ? 'ok: Consensus rooms' : 'FAILED');
+process.exit(results.every(Boolean) ? 0 : 1);

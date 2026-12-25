@@ -1,0 +1,7 @@
+== Combatant ==
+once 1699412810: Update, line 17, the event PurrShown_Game_int, a0 = 100
+    Hurt(100)
+once 618360858: Update, line 20, the event PurrShown_Game
+    Died(Combatant)
+a line the class doesn't have
+    not played

@@ -1,0 +1,158 @@
+using Box3D;
+// Meshes as the Unity editor exports them: islands.mesh is mesh.purr's Islands, two
+// floors with a gap between them; crate.mesh a unit cube, whose hull is a crate.
+asset List<byte> islands = "baked/islands.mesh";
+asset List<byte> crate = "baked/crate.mesh";
+asset List<byte> many = "baked/many.mesh";
+asset List<byte> outside = "baked/outside.mesh";
+// A terrain as the Unity editor exports one: 9 by 9 heights, a ramp up along x from 0
+// to 1 over its 8 cells, its grid 1 m apart and 4 m high, and a hole at its cell x = 6, z = 6
+asset List<byte> hill = "baked/hill.terrain";
+// 6 by 5 heights all over the place, in Unity's own steps of 1/32766, 2 by 1.5 m apart and 8 m high (Steep, below)
+asset List<byte> ridges = "baked/ridges.terrain";
+// The ridges as Godot's and Unreal's bakes write a terrain: the same, but for whose it says it is
+build void Word(mut List<byte> to, int value)
+{
+    for (int i = 0; i < 4; i++) to.Add(byte((value >> (8 * i)) & 255));
+}
+build List<byte> Theirs()
+{
+    mut List<byte> to = [];
+    foreach (var c in "PURRTERR") to.Add(byte(int(c)));
+    Word(to, 2); Word(to, 6); Word(to, 5); Word(to, 0);
+    Word(to, Math.AsInt(2.0)); Word(to, Math.AsInt(8.0)); Word(to, Math.AsInt(1.5));
+    for (int z = 0; z < 5; z++)
+        for (int x = 0; x < 6; x++) Word(to, Math.AsInt(Steep(x, z)));
+    return to;
+}
+asset List<byte> theirs = Theirs();
+component Floor { }
+component Turned { }
+component Own { }
+component Crate { }
+component Hill { }
+component Falling { bool gap; }
+singleton Observed
+{
+    local bool floor;
+    local float fraction;
+    local bool gap;
+    local bool turned;
+    local bool turnedGap;
+    local bool own;
+    local bool crate;
+    local float crateFraction;
+    local bool hill;
+    local float hillFraction;
+    local bool hillHole;
+    local bool stretched;
+    local float stretchedFraction;
+    local int ridges; // How many places of the ridges were looked at
+    local float ridgesOff; // How far, at most, the ground was from where Unity has it, in meters
+    local float plainOff; // ...and of the same heights given as numbers, whose squares are cut the other way
+    local float theirsOff; // ...and of those numbers in a file of Godot's or Unreal's
+}
+// The ridges' height at a corner, of 1
+float Steep(int x, int z) { return float((x * 7919 + z * 10477 + x * z * 3301) % 32767) / 32766; }
+scene Main { }
+event(EarlySpawned) Setup(with Main)
+{
+    Spawn(Body { type = BodyType.Static }, MeshCollider { baked = islands }, Floor);
+    Spawn(Body { position = float3(-2, 3, 0) }, Sphere { radius = 0.25 }, Falling);
+    Spawn(Body { position = float3(0, 3, 0) }, Sphere { radius = 0.25 }, Falling { gap = true });
+    // A quarter turn about z and up by one, at x = 10: the islands stand in x = 10, from y = -2 to 0 and from 2 to 4
+    Spawn(Body { type = BodyType.Static, position = float3(10, 0, 0) },
+          MeshCollider { baked = islands, rotation = quaternion.AxisAngle(float3(0, 0, 1), Math.PI * 0.5), offset = float3(0, 1, 0) },
+          Turned);
+    // The same bytes in a list of the world's own, at z = 20: kept byte for byte
+    mut List<byte> own = [];
+    foreach (var b in islands) own.Add(b);
+    Spawn(Body { type = BodyType.Static, position = float3(0, 0, 20) }, MeshCollider { baked = own }, Own);
+    // No shape: both kinds of mesh, bytes that aren't one, a head past the most points, a point it hasn't, and a
+    // body that isn't static
+    Spawn(Body { type = BodyType.Static, position = float3(0, -50, 0) },
+          MeshCollider { baked = islands, vertices = [float3(0), float3(1, 0, 0), float3(0, 0, 1)], indices = [0, 1, 2] });
+    Spawn(Body { type = BodyType.Static, position = float3(0, -50, 0) }, MeshCollider { baked = [1, 2, 3] });
+    Spawn(Body { type = BodyType.Static, position = float3(0, -50, 0) }, MeshCollider { baked = many });
+    Spawn(Body { type = BodyType.Static, position = float3(0, -50, 0) }, MeshCollider { baked = outside });
+    Spawn(Body { position = float3(100, 0, 0) }, MeshCollider { baked = islands });
+    // A crate's hull, on a body that falls: 1 by 0.5 by 2, turned 45 degrees about y, onto a floor at x = 200
+    Spawn(Body { type = BodyType.Static, position = float3(200, -0.5, 0) }, Box { size = float3(20, 1, 20) });
+    Spawn(Body { position = float3(200, 3, 0) },
+          HullCollider { baked = crate, scale = float3(1, 0.5, 2), rotation = quaternion.AxisAngle(float3(0, 1, 0), Math.PI * 0.25) },
+          Crate);
+    // No hull: both kinds of points, and flat ones
+    Spawn(Body { position = float3(200, -50, 0) }, HullCollider { baked = crate, vertices = [float3(0), float3(1, 0, 0), float3(0, 1, 0), float3(0, 0, 1)] });
+    Spawn(Body { type = BodyType.Static, position = float3(200, -50, 0) }, HullCollider { baked = islands });
+    // A hull of points of its own, 60 on a ball, more than a hull can keep: said once, as Debug.Log is
+    mut List<float3> ball = [];
+    for (var i = 0; i < 60; i++)
+    {
+        var y = 1 - 2 * (i + 0.5) / 60;
+        var r = Math.Sqrt(1 - y * y);
+        ball.Add(float3(r * Math.Cos(2.4 * i), y, r * Math.Sin(2.4 * i)));
+    }
+    Spawn(Body { type = BodyType.Static, position = float3(300, 0, 0) }, HullCollider { vertices = ball });
+    // The terrain at x = 400, and at z = 420 the same stretched twice along x by its scale
+    Spawn(Body { type = BodyType.Static, position = float3(400, 0, 0) }, HeightFieldCollider { baked = hill }, Hill);
+    Spawn(Body { type = BodyType.Static, position = float3(400, 0, 420) }, HeightFieldCollider { baked = hill, scale = float3(2, 1, 1) });
+    // The ridges at x = 500, and beside them at x = 600 the same heights as numbers
+    Spawn(Body { type = BodyType.Static, position = float3(500, 0, 0) }, HeightFieldCollider { baked = ridges });
+    mut List<float> steep = [];
+    for (int z = 0; z < 5; z++)
+        for (int x = 0; x < 6; x++) steep.Add(Steep(x, z));
+    Spawn(Body { type = BodyType.Static, position = float3(600, 0, 0) },
+          HeightFieldCollider { heights = steep, columns = 6, rows = 5, scale = float3(2, 8, 1.5) });
+    // ...and at x = 700 those in a file
+    Spawn(Body { type = BodyType.Static, position = float3(700, 0, 0) }, HeightFieldCollider { baked = theirs });
+    // No height field: both kinds of heights, bytes that aren't a terrain, and a body that isn't static
+    Spawn(Body { type = BodyType.Static, position = float3(400, -50, 0) },
+          HeightFieldCollider { baked = hill, heights = [0, 0, 0, 0], columns = 2, rows = 2 });
+    Spawn(Body { type = BodyType.Static, position = float3(400, -50, 0) }, HeightFieldCollider { baked = crate });
+    Spawn(Body { position = float3(400, -50, 0) }, HeightFieldCollider { baked = hill });
+}
+view Probe(Physics physics, mut Observed observed)
+{
+    observed.floor = physics.Raycast(float3(-2.5, 5, 1), float3(-2.5, -5, 1), out var hit);
+    observed.fraction = hit.fraction;
+    observed.gap = physics.Raycast(float3(0, 5, 1), float3(0, -5, 1), out _);
+    observed.turned = physics.Raycast(float3(5, 3, 1), float3(15, 3, 1), out _);
+    observed.turnedGap = physics.Raycast(float3(5, 1, 1), float3(15, 1, 1), out _);
+    observed.own = physics.Raycast(float3(2.5, 5, 21), float3(2.5, -5, 21), out _);
+    // Across the crate as it rests, a quarter of its height up: its turned side is 1.5 * sqrt(0.5) from its middle
+    observed.crate = physics.Raycast(float3(190, 0.125, 0), float3(210, 0.125, 0), out var side);
+    observed.crateFraction = side.fraction;
+    // Down onto the terrain 2.5 m along its ramp, where it's 1.25 m up; down through its hole; and onto the stretched
+    // one 5 m along, where it's as high
+    observed.hill = physics.Raycast(float3(402.5, 10, 2.5), float3(402.5, -10, 2.5), out var ground);
+    observed.hillFraction = ground.fraction;
+    observed.hillHole = physics.Raycast(float3(406.5, 10, 6.5), float3(406.5, -10, 6.5), out _);
+    observed.stretched = physics.Raycast(float3(405, 10, 422.5), float3(405, -10, 422.5), out var far);
+    observed.stretchedFraction = far.fraction;
+    // Down onto each square of the ridges, both sides of both its diagonals
+    observed.ridges = 0;
+    observed.ridgesOff = 0;
+    observed.plainOff = 0;
+    observed.theirsOff = 0;
+    for (int i = 0; i < 80; i++)
+    {
+        int x = i / 4 % 5;
+        int z = i / 20;
+        float u = i % 4 == 0 ? 0.25 : i % 4 == 1 ? 0.75 : 0.5;
+        float v = i % 4 == 2 ? 0.25 : i % 4 == 3 ? 0.75 : 0.5;
+        float a = Steep(x, z);
+        float b = Steep(x + 1, z);
+        float c = Steep(x, z + 1);
+        float d = Steep(x + 1, z + 1);
+        // Unity's squares are cut from (x, z) to (x + 1, z + 1), and Godot's and Unreal's the other way
+        float unitys = 8 * (u > v ? a + (b - a) * u + (d - b) * v : a + (c - a) * v + (d - c) * u);
+        float other = 8 * (u + v < 1 ? a + (b - a) * u + (c - a) * v : d + (c - d) * (1 - u) + (b - d) * (1 - v));
+        if (!physics.Raycast(float3(500 + 2 * (x + u), 20, 1.5 * (z + v)), float3(500 + 2 * (x + u), -20, 1.5 * (z + v)), out var there)) continue;
+        if (!physics.Raycast(float3(600 + 2 * (x + u), 20, 1.5 * (z + v)), float3(600 + 2 * (x + u), -20, 1.5 * (z + v)), out var beside)) continue;
+        if (!physics.Raycast(float3(700 + 2 * (x + u), 20, 1.5 * (z + v)), float3(700 + 2 * (x + u), -20, 1.5 * (z + v)), out var file)) continue;
+        observed.ridges++;
+        observed.ridgesOff = Math.Max(observed.ridgesOff, Math.Abs(there.point.y - unitys));
+        observed.plainOff = Math.Max(observed.plainOff, Math.Abs(beside.point.y - other));
+        observed.theirsOff = Math.Max(observed.theirsOff, Math.Abs(file.point.y - other));
+    }
+}

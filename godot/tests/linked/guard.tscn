@@ -1,0 +1,28 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://tests/linked/Guard.cs" id="guard"]
+[ext_resource type="Script" path="res://tests/linked/Stunnable.cs" id="stunnable"]
+
+[node name="Guard" type="Node3D"]
+script = ExtResource("guard")
+Strength = 5
+
+[node name="Stun" type="Node" parent="."]
+script = ExtResource("stunnable")
+Hits = 7
+
+[node name="Inner" type="Node3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1, 0)
+script = ExtResource("guard")
+Strength = 8
+
+[node name="Stun" type="Node" parent="Inner"]
+script = ExtResource("stunnable")
+Hits = 9
+
+[node name="Post" type="Node3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 2, 0, 0)
+
+[node name="Stun" type="Node" parent="Post"]
+script = ExtResource("stunnable")
+Hits = 3

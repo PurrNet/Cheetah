@@ -1,0 +1,118 @@
+settings
+{
+    title = "Entities";
+    tickRate = 30;
+    maxPlayers = 1;
+}
+
+component Ball
+{
+    float2 position;
+    float radius = 0.3;
+    local float size;
+    local Color shade;
+}
+
+component Health
+{
+    int value = 100;
+}
+
+component Poisoned { }
+
+scene Main { }
+
+local singleton Pointing
+{
+    float2 world;
+    bool down;
+    bool onBall;
+    int balls;
+    int poisoned;
+    string status;
+}
+
+local singleton Camera
+{
+    float2 center;
+    float size;
+    float2 screen = float2(640, 480);
+}
+
+event(EarlySpawned) Entities_Setup(with Main)
+{
+    Spawn(Ball { position = float2(-1.2, 0.4) }, Health);
+    Spawn(Ball { position = float2(0, -0.3) }, Health, Poisoned);
+    Spawn(Ball { position = float2(1.2, 0.5) }, Health);
+}
+
+command(float2 at) Entities_Drop(PlayerID sender)
+{
+    Spawn(Ball { position = at }, Health { value = 40 });
+}
+
+command() Entities_Poison(PlayerID sender, with Ball)
+{
+    this.Add(Poisoned);
+}
+
+command() Entities_Cure(PlayerID sender, with Ball)
+{
+    this.Remove(Poisoned);
+}
+
+[Tick]
+system Entities_Sicken(mut Health health, with Poisoned)
+{
+    health.value -= 1;
+    if (health.value <= 0) this.Destroy();
+}
+
+[Tick]
+system Entities_Recover(mut Health health, without Poisoned)
+{
+    health.value = Math.Min(health.value + 1, 100);
+}
+
+view Entities_Begin(Devices devices, mut Pointing pointing, mut Camera camera)
+{
+    camera.center = float2(0);
+    camera.size = 2.2;
+    pointing.world = Entities_ToWorld(camera, devices.pointer.position);
+    pointing.down = devices.pointer.press.down;
+    pointing.onBall = false;
+    pointing.balls = 0;
+    pointing.poisoned = 0;
+}
+
+view Entities_Healthy(mut Ball ball, Health health, mut Pointing pointing, without Poisoned)
+{
+    ball.size = ball.radius * (0.4 + health.value * 0.006);
+    ball.shade = Color(0.98, 0.75, 0.14);
+    pointing.balls += 1;
+    if (Math.Distance(pointing.world, ball.position) > ball.radius) return;
+    pointing.onBall = true;
+    if (pointing.down) Entities_Poison();
+}
+
+view Entities_Sick(mut Ball ball, Health health, mut Pointing pointing, with Poisoned)
+{
+    ball.size = ball.radius * (0.4 + health.value * 0.006);
+    ball.shade = Color(0.18, 0.83, 0.75);
+    pointing.balls += 1;
+    pointing.poisoned += 1;
+    if (Math.Distance(pointing.world, ball.position) > ball.radius) return;
+    pointing.onBall = true;
+    if (pointing.down) Entities_Cure();
+}
+
+view Entities_Ground(mut Pointing pointing)
+{
+    if (pointing.down && !pointing.onBall) Entities_Drop(pointing.world);
+    pointing.status = $"{pointing.balls} entities, {pointing.poisoned} with Poisoned";
+}
+
+float2 Entities_ToWorld(Camera camera, float2 place)
+{
+    return camera.center + (place - camera.screen * 0.5) * (camera.size * 2 / camera.screen.y);
+}

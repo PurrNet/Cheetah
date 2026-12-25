@@ -1,0 +1,8 @@
+// expect: '0x' needs digits after it
+// expect: like 0x1F or 0b1010
+scene Main { }
+
+event(EarlySpawned) Setup(with Main)
+{
+    var x = 0x;
+}

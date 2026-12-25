@@ -1,0 +1,112 @@
+// Generated from the project's simulated C++ by purr. Do not edit: edit the C++.
+settings { title = "levels"; tickRate = 60; maxPlayers = 16; zUp = true; meter = 100; }
+scene Main { }
+
+component ASimulatedActor
+{
+}
+
+component ADoor
+{
+    int OpensAt = 3;
+    int Began = -1;
+}
+
+component AKeeper
+{
+    int Kept = 0;
+    float Since = 0;
+}
+
+event(Spawned) ADoor_Came(mut ADoor self, Time purrTime)
+{
+    self.Began = purrTime.tick;
+}
+
+[Tick]
+system ADoor_Wait(ADoor self, Time purrTime)
+{
+    if (purrTime.tick == self.OpensAt)
+    {
+        SceneLoads.To(1); // /Engine/Maps/Entry
+    }
+}
+
+event(Destroyed) ADoor_Gone(with ADoor, Time purrTime)
+{
+    Debug.Log($"the door goes with its level at {purrTime.tick}");
+}
+
+command() ADoor_Restart(PlayerID Sender, with ADoor)
+{
+    SceneLoads.Again();
+}
+
+command() ADoor_Out(PlayerID Sender, with ADoor)
+{
+    SceneLoads.To(1); // /Engine/Maps/Entry
+}
+
+event(Spawned) AKeeper_Came(with AKeeper)
+{
+    Entity purrMe = this;
+    Scene.Keep(purrMe);
+}
+
+[Tick]
+system AKeeper_Count(mut AKeeper self, Time purrTime, SceneLoads.Scenes purrScenes)
+{
+    self.Kept++;
+    self.Since = (purrTime.now - purrScenes.loadedAt);
+    bool bThere = UnrealLevelName(purrScenes.current).ToLower() == "entry";
+    if ((purrTime.tick == 2) || (purrTime.tick == 6))
+    {
+        Debug.Log($"in {UnrealLevelName(purrScenes.current)}{(bThere ? " now" : "")}, for {double(self.Since):F3} s");
+    }
+    if (purrTime.tick == 6)
+    {
+        Debug.Log($"the keeper is still here at {purrTime.tick}");
+    }
+}
+
+event(Destroyed) AKeeper_Gone(with AKeeper, Time purrTime)
+{
+    Debug.Log($"the keeper goes with its level at {purrTime.tick}");
+}
+
+
+component UnrealLevel { int which; } // The level a scene of the match is, by its number in SceneLoads
+singleton UnrealOpening
+{
+    int level; // The one its opening says, until it's open
+    bool began;
+    bool opened;
+}
+event(EarlySpawned) UnrealLevel0(with Main, mut UnrealOpening opening)
+{
+    opening.began = true;
+    if (opening.level > 0) SceneLoads.To(opening.level); // In this one's place, whose Actors don't come (PurrLevel)
+    else this.Add(UnrealLevel { which = 0 });
+}
+[SceneNumber(1)] scene UnrealLevel1 { } // /Engine/Maps/Entry
+event(EarlySpawned) UnrealLevel1Shown(with UnrealLevel1) { this.Add(UnrealLevel { which = 1 }); }
+string UnrealLevelName(int level)
+{
+    if (level == 1) return "Entry";
+    return "Main";
+}
+event(SceneLoads.Open) UnrealLevelOpened(mut UnrealOpening opening)
+{
+    opening.level = 0;
+    opening.opened = true;
+}
+namespace Unreal.Levels
+{
+    // The match opens in it, and not in the level it's built from
+    command(int level) Begin(mut SceneLoads.Scenes scenes, mut UnrealOpening opening, PlayerID sender)
+    {
+        if (!scenes.Starts(sender) || opening.opened || level < 1 || level > 1) return;
+        if (opening.began) SceneLoads.To(level);
+        else opening.level = level;
+    }
+}

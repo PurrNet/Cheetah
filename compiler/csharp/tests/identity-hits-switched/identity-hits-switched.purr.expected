@@ -1,0 +1,123 @@
+settings
+{
+    title = "A child collider made a trigger and solid again, run";
+    tickRate = 50;
+    maxPlayers = 1;
+}
+
+component Boot
+{
+    int ticks;
+    int triggers;
+    int exits;
+    int collisions;
+}
+
+[Tick]
+system Boot_Change(mut Boot boot, mut World world)
+{
+    boot.ticks += 1;
+    if (boot.ticks == 100) UnityColliderTrigger(world, this, true);
+    if (boot.ticks == 150) UnityColliderTrigger(world, this, false);
+}
+
+event(Box3D.Touched touched) Boot_OnTriggerEnter(mut Boot boot)
+{
+    if (!touched.sensor) return;
+    boot.triggers += 1;
+}
+
+event(Box3D.Parted parted) Boot_OnTriggerExit(mut Boot boot)
+{
+    if (!parted.sensor) return;
+    boot.exits += 1;
+}
+
+event(Box3D.Touched touched) Boot_OnCollisionEnter(mut Boot boot)
+{
+    if (touched.sensor) return;
+    boot.collisions += 1;
+}
+
+component Ground
+{
+    int boots;
+    int left;
+}
+
+event(Box3D.Touched touched) Ground_OnTriggerEnter(mut Ground ground, World world)
+{
+    if (!touched.sensor) return;
+    Entity other = touched.otherPart;
+    if (world.Has<Boot>(other)) ground.boots += 1;
+}
+
+event(Box3D.Parted parted) Ground_OnTriggerExit(mut Ground ground, World world)
+{
+    if (!parted.sensor) return;
+    Entity other = parted.otherPart;
+    if (world.Has<Boot>(other)) ground.left += 1;
+}
+
+component Hiker
+{
+    int triggers;
+    int exits;
+}
+
+event(Box3D.Touched touched) Hiker_OnTriggerEnter(mut Hiker hiker)
+{
+    if (!touched.sensor) return;
+    hiker.triggers += 1;
+}
+
+event(Box3D.Parted parted) Hiker_OnTriggerExit(mut Hiker hiker)
+{
+    if (!parted.sensor) return;
+    hiker.exits += 1;
+}
+
+scene Main { }
+
+event(EarlySpawned) Rules_Setup(with Main)
+{
+    Spawn(Ground, Box3D.Body { type = Box3D.BodyType.Static, position = float3(0, -0.5, 0) }, Box3D.Box { size = float3(40, 1, 40) });
+    Spawn(Box3D.Body { type = Box3D.BodyType.Static, position = float3(0, 2, 0) }, Box3D.Box { size = float3(2, 0.5, 2), sensor = true });
+    var hiker = Spawn(Hiker, Box3D.Body { position = float3(0, 4, 0) }, Box3D.Box { size = float3(0.5, 0.5, 0.5) });
+    Spawn(Boot, Box3D.Part { of = hiker }, Box3D.Box { size = float3(1, 0.2, 1), offset = float3(0, -0.4, 0) }, Box3D.CollisionFilter { category = 1, mask = 0x1FFFFFFFF });
+}
+
+// Unity's collider.isTrigger, set: its shape a sensor, which bodies pass through and which hears what comes in and
+// goes out, or solid again. The package makes a shape whose sensor changes again at its next step.
+void UnityColliderTrigger(mut World world, Entity entity, bool trigger)
+{
+    Expected(entity);
+    if (world.TryGet<Box3D.Box>(entity, out var box) && box.sensor != trigger)
+    {
+        world.Edit<Box3D.Box>(entity, changed)
+        {
+            changed.sensor = trigger;
+        }
+    }
+    if (world.TryGet<Box3D.Sphere>(entity, out var sphere) && sphere.sensor != trigger)
+    {
+        world.Edit<Box3D.Sphere>(entity, changed)
+        {
+            changed.sensor = trigger;
+        }
+    }
+    if (world.TryGet<Box3D.Capsule>(entity, out var capsule) && capsule.sensor != trigger)
+    {
+        world.Edit<Box3D.Capsule>(entity, changed)
+        {
+            changed.sensor = trigger;
+        }
+    }
+    if (world.TryGet<Box3D.HullCollider>(entity, out var hullCollider) && hullCollider.sensor != trigger)
+    {
+        world.Edit<Box3D.HullCollider>(entity, changed)
+        {
+            changed.sensor = trigger;
+        }
+    }
+}

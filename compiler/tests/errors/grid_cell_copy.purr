@@ -1,0 +1,9 @@
+// expect: a grid's cell is a copy, so it can't be changed in place
+// expect: copy it, change it, and put it back: 'mut var c = cells[p]; c.x = 5; cells[p] = c;'
+struct Cell { int id; }
+singleton Field { Grid2<Cell> cells; }
+system Paint(mut Field field)
+{
+    field.cells[1, 2].id = 3;
+}
+scene Main { }

@@ -1,0 +1,18 @@
+prefab Tree
+{
+    offered Transform { localPosition = float3(0, 0, 0) };
+    Health { id = 1 };
+    Hub { leaf = A.A1, b = B };
+    entity A
+    {
+        offered Transform { localPosition = float3(0, 0, 0) };
+        Health { id = 2 };
+        Shield { id = 3 };
+        entity A1 { offered Transform { localPosition = float3(0, 0, 0) }; Shield { id = 4 }; Leafer; }
+    }
+    entity B { offered Transform { localPosition = float3(0, 0, 0) }; Health { id = 5 }; }
+}
+prefab Start
+{
+    Level { tree = Tree };
+}

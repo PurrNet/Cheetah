@@ -1,0 +1,175 @@
+settings
+{
+    title = "Either";
+    tickRate = 30;
+    maxPlayers = 2;
+}
+
+component Bullet
+{
+    int age;
+}
+
+[Tick]
+system Bullet_Fly(mut Transform transform, mut Bullet bullet)
+{
+    bullet.age += 1;
+    transform.localPosition += float3(0, 0, 1);
+}
+
+scene Main { }
+
+component Gun
+{
+    Prefab shot;
+    int ticks;
+    int fired;
+}
+
+[Tick]
+system Gun_Fire(Transform transform, mut Gun gun, World world)
+{
+    gun.ticks += 1;
+    if (gun.ticks % 2 != 0) return;
+    if (gun.shot == default) return;
+    gun.fired += 1;
+    if (gun.shot == UnityEngine.Effect)
+    {
+        Send(PurrShown_Game_float3_quaternion { self = this, line = 329061519, a0 = transform.position, a1 = Math.Mul(UnityRotationOf(world.ParentToWorld(this)), transform.localRotation) });
+    }
+    else
+    {
+        var made = Spawn(gun.shot, Transform { localPosition = transform.position, localRotation = Math.Mul(UnityRotationOf(world.ParentToWorld(this)), transform.localRotation) });
+        Send(UnityDestroyAfter { entity = made, seconds = 0.1 });
+    }
+}
+
+component Launcher
+{
+    Prefab flare;
+    Prefab smoke;
+    Prefab crate;
+    Entity hold;
+    Prefab kept;
+    Entity last;
+    Prefab named;
+    Prefab other;
+    int count;
+}
+
+[Tick]
+system Launcher_Launch(Transform transform, mut Launcher launcher)
+{
+    launcher.count += 1;
+    if (launcher.flare == UnityEngine.Effect)
+    {
+        Send(PurrShown_Game { self = this, line = 300288044 });
+    }
+    else
+    {
+        Spawn(launcher.flare);
+    }
+    if (launcher.flare != default)
+    {
+        if (launcher.flare == UnityEngine.Effect)
+        {
+            Send(PurrShown_Game { self = this, line = 374873084 });
+        }
+        else
+        {
+            Spawn(launcher.flare).SetParent(this, false);
+        }
+    }
+    if (launcher.flare == UnityEngine.Effect)
+    {
+        Send(PurrShown_Game_float3 { self = this, line = 672248189, a0 = transform.position });
+    }
+    else
+    {
+        Send(UnityDestroyAfter { entity = Spawn(launcher.flare, Transform { localPosition = transform.position, localRotation = quaternion.identity }), seconds = 1.0 });
+    }
+    if (launcher.smoke == UnityEngine.Effect)
+    {
+        Send(PurrShown_Game_float3_int { self = this, line = 1912593879, a0 = transform.position, a1 = launcher.count });
+    }
+    else
+    {
+        Spawn(launcher.smoke, Transform { localPosition = transform.position + float3(0, 1, 0) * launcher.count, localRotation = quaternion.identity });
+    }
+    Spawn(launcher.crate).SetParent(Maybe(launcher.hold), false);
+    launcher.last = Spawn(launcher.kept);
+    Spawn(launcher.named);
+    launcher.other = launcher.named;
+}
+
+component Thrower
+{
+    Prefab rock;
+}
+
+[Tick]
+system Thrower_Throw(Transform transform, Thrower thrower)
+{
+    Spawn(thrower.rock, Transform { localPosition = transform.position, localRotation = quaternion.identity });
+}
+
+// Unity's Destroy(object, seconds): the entity is destroyed once the match's time has passed, whoever asked
+event UnityDestroyAfter
+{
+    Entity entity;
+    float seconds;
+}
+
+async event(UnityDestroyAfter after) UnityDestroyLater()
+{
+    if (after.seconds > 0) await Wait.Seconds(after.seconds);
+    after.entity.Destroy();
+}
+
+// The rotation of what a matrix places: where its z axis points, with its y axis up. Unity's transform.rotation
+// of an entity is this of what is above it (world.ParentToWorld), before its own localRotation. Under a parent
+// that is turned and scaled unevenly Unity's differs: it keeps each parent's rotation whatever the scales do.
+quaternion UnityRotationOf(float4x4 matrix)
+{
+    return quaternion.LookRotation(matrix.c2.xyz, matrix.c1.xyz);
+}
+
+[Shown]
+event PurrShown_Game
+{
+    Entity self;
+    int line;
+}
+
+[Shown]
+event PurrShown_Game_float3
+{
+    Entity self;
+    int line;
+    float3 a0;
+}
+
+[Shown]
+event PurrShown_Game_float3_int
+{
+    Entity self;
+    int line;
+    float3 a0;
+    int a1;
+}
+
+[Shown]
+event PurrShown_Game_float3_quaternion
+{
+    Entity self;
+    int line;
+    float3 a0;
+    quaternion a1;
+}
+
+// The prefab Unity's bake writes in a field the Inspector decides where it holds none of the simulation's objects
+// (an effect, which each machine shows): no line makes it
+namespace UnityEngine
+{
+    prefab Effect { }
+}

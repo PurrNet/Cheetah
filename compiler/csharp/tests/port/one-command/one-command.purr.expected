@@ -1,0 +1,119 @@
+component Cards
+{
+    Entity<Fighter> owner;
+    int inHand = 5;
+    int discarded;
+}
+
+command() Cards_Play(mut Cards cards, PlayerID sender, mut World world)
+{
+    if (cards.inHand == 0) return;
+    cards.inHand--;
+    world.Edit<Fighter>(cards.owner, owner)
+    {
+        Fighter_Spend(owner, 1);
+    }
+}
+
+component Fighter
+{
+    int hp = 20;
+    int guard;
+    int energy = 3;
+    int rested;
+}
+
+scene Main { }
+
+event(EarlySpawned) PortScene_Setup(with Main)
+{
+    Spawn(Cards);
+    Spawn(Fighter);
+    Spawn(Shield);
+    Spawn(Turns);
+}
+
+component Shield
+{
+    Entity<Fighter> owner;
+}
+
+command() Shield_Raise(Shield shield, PlayerID sender, mut World world)
+{
+    world.Edit<Fighter>(shield.owner, owner)
+    {
+        Fighter_Guard(owner, 5);
+    }
+}
+
+component Turns
+{
+    Entity<Fighter> player;
+    Entity<Fighter> enemy;
+    Entity<Cards> cards;
+    int turn;
+}
+
+event(EarlySpawned) Turns_OnEarlySpawned(mut TurnsStatics turnsStatics, with Turns)
+{
+    turnsStatics.Instance = this;
+}
+
+command() Turns_EndTurn(mut Turns turns, PlayerID sender, mut World world)
+{
+    world.Edit<Cards>(turns.cards, cards)
+    {
+        Cards_DiscardAll(cards);
+    }
+    world.Edit<Fighter>(turns.player, player)
+    {
+        Fighter_Rest(player);
+    }
+    Turns_EnemyTurn(turns, world);
+}
+
+void Fighter_Spend(mut Fighter fighter, int amount)
+{
+    fighter.energy -= amount;
+}
+
+void Fighter_Guard(mut Fighter fighter, int amount)
+{
+    fighter.guard += amount;
+}
+
+void Cards_DiscardAll(mut Cards cards)
+{
+    cards.discarded += cards.inHand;
+    cards.inHand = 0;
+}
+
+void Fighter_Rest(mut Fighter fighter)
+{
+    fighter.rested++;
+}
+
+async void Turns_EnemyTurn(mut Turns turns, mut World world)
+{
+    turns.turn++;
+    await Wait.Seconds(0.5);
+    world.Edit<Fighter>(turns.player, player)
+    {
+        Fighter_Hit(player, 3);
+    }
+    world.Edit<Fighter>(turns.enemy, enemy)
+    {
+        Fighter_Guard(enemy, 2);
+    }
+}
+
+void Fighter_Hit(mut Fighter fighter, int amount)
+{
+    fighter.hp -= amount;
+}
+
+// The statics of `Turns` that the simulation's code reads or writes: one value each for the match
+singleton TurnsStatics
+{
+    Entity<Turns> Instance;
+}

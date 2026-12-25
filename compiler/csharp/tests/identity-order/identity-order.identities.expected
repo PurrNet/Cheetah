@@ -1,0 +1,33 @@
+{ "version": 1, "assembly": "Game",
+  "identities": [
+    { "name": "Glow", "class": "Glow", "file": "effects/Glow.cs", "line": 3, "transform": false,
+      "fields": [],
+      "requires": [],
+      "methods": [{ "purr": "Glow_Tick", "method": "Tick", "kind": "simulate", "line": 6 }],
+      "commands": [] },
+    { "name": "Orc", "class": "Orc", "file": "Enemies/Orc.cs", "line": 3, "transform": false,
+      "fields": [],
+      "requires": [],
+      "methods": [{ "purr": "Orc_Tick", "method": "Tick", "kind": "simulate", "line": 6 }],
+      "commands": [] },
+    { "name": "Stats", "class": "Stats", "file": "Unit/Stats.cs", "line": 3, "transform": false,
+      "fields": [],
+      "requires": [],
+      "methods": [{ "purr": "Stats_Tick", "method": "Tick", "kind": "simulate", "line": 6 }],
+      "commands": [] },
+    { "name": "Unit", "class": "Unit", "file": "Unit.cs", "line": 3, "transform": false,
+      "fields": [],
+      "requires": [],
+      "methods": [{ "purr": "Unit_Walk", "method": "Walk", "kind": "simulate", "line": 6 }, { "purr": "Unit_Aim", "method": "Aim", "kind": "simulate", "line": 9 }],
+      "commands": [] },
+    { "name": "Archer", "class": "Archer", "file": "Units/Archer.cs", "line": 3, "transform": false,
+      "fields": [],
+      "requires": [],
+      "methods": [{ "purr": "Archer_Tick", "method": "Tick", "kind": "simulate", "line": 6 }],
+      "commands": [] }
+  ],
+  "shapes": [],
+  "enums": [],
+  "classes": [
+    { "name": "Game", "class": "Game", "file": "Game.cs", "line": 28, "methods": [{ "purr": "Game_Setup", "method": "Setup", "kind": "on", "line": 31 }, { "purr": "Game_Third", "method": "Third", "kind": "simulate", "line": 41 }], "commands": [] }
+  ] }

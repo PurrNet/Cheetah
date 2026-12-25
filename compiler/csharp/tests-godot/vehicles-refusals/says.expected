@@ -1,0 +1,10 @@
+PGC0011 A wheel's `Position` is where its scene hangs it >> set its `WheelRestLength`, `SuspensionTravel` or `Steering`
+PGC0011 A wheel's `parent` is where its scene hangs it >> Move the VehicleWheel3D in the scene
+PGC0011 `Visible` of a VehicleWheel3D isn't part of the match >> [View] method
+PGC0011 Set `FrontLeft.UseAsTraction` in a statement of its own >> `FrontLeft.UseAsTraction = ...;`
+PGC0011 Set `FrontLeft.Brake` in a statement of its own >> `FrontLeft.Brake += ...;`
+PGC0011 Set `EngineForce` in a statement of its own >> `EngineForce += ...;`
+PGC0011 `AddChild()` of a VehicleWheel3D isn't part of the match >> `GetSkidinfo()`
+PCS0506 `EngineForce` is the match's, and `_Process`, which runs on this machine only, can't change it >> [Simulate]
+PGC0010 `IsInContact` is what Godot's own physics has here >> `Sample = FrontLeft.IsInContact();`
+PGC0010 `Steering` is what Godot's own physics has here >> `Sample = Steering;`

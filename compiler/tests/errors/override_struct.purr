@@ -1,0 +1,5 @@
+// expect: 'override' only works on a system, a view, a handler, a function or a method
+// expect: a struct can't be replaced: mark its methods 'virtual' instead
+override struct Stats { float health; }
+
+scene Main { }

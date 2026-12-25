@@ -1,0 +1,33 @@
+{ "version": 1, "assembly": "Game",
+  "identities": [
+    { "name": "Boid", "class": "Boid", "file": "Boid.cs", "line": 11, "transform": false,
+      "fields": [
+        { "name": "velocity", "key": "velocity", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "model", "key": "model", "kind": "unity", "serialized": true },
+        { "name": "smoothed", "key": "smoothed", "kind": "local", "serialized": true, "lowered": "both", "shape": 0 },
+        { "name": "age", "key": "age", "kind": "local", "serialized": true, "lowered": "both", "shape": 1 }
+      ],
+      "requires": [],
+      "methods": [{ "purr": "Boid_Fly", "method": "Fly", "kind": "simulate", "line": 18 }, { "purr": "Boid_Smooth", "method": "Smooth", "kind": "view", "line": 21 }, { "purr": "Boid_Calm", "method": "Calm", "kind": "view", "line": 33 }],
+      "commands": [],
+      "views": [{ "method": "Show", "kind": "view", "takes": [], "line": 28 }] },
+    { "name": "Trails", "class": "Trails", "file": "Trails.cs", "line": 9, "transform": false,
+      "fields": [
+        { "name": "length", "key": "length", "kind": "state", "serialized": true, "shape": 2, "default": "8" },
+        { "name": "points", "key": "points", "kind": "local", "serialized": true, "lowered": "both", "shape": 3, "default": "[]" },
+        { "name": "drift", "key": "drift", "kind": "local", "serialized": true, "lowered": "both", "shape": 1 }
+      ],
+      "requires": [],
+      "methods": [{ "purr": "Trails_Grow", "method": "Grow", "kind": "view", "line": 16 }, { "purr": "Trails_Wander", "method": "Wander", "kind": "view", "line": 26 }],
+      "commands": [] }
+  ],
+  "shapes": [
+    { "form": "float3", "type": "float3", "cs": "UnityEngine.Vector3" },
+    { "form": "number", "type": "float" },
+    { "form": "number", "type": "int" },
+    { "form": "list", "type": "List<float>", "element": 1 }
+  ],
+  "enums": [],
+  "classes": [
+    { "name": "Game", "class": "Game", "file": "Game.cs", "line": 8, "methods": [{ "purr": "Game_Setup", "method": "Setup", "kind": "on", "line": 11 }], "commands": [] }
+  ] }

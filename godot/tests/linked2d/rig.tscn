@@ -1,0 +1,30 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://tests/linked2d/car.gd" id="car"]
+[ext_resource type="Script" path="res://tests/linked2d/gun.gd" id="gun"]
+[ext_resource type="Script" path="res://tests/linked2d/maker.gd" id="maker"]
+[ext_resource type="PackedScene" path="res://tests/linked2d/car.tscn" id="cars"]
+[ext_resource type="PackedScene" path="res://tests/linked2d/gun.tscn" id="guns"]
+
+[sub_resource type="RectangleShape2D" id="box"]
+
+[node name="Rig" type="Node2D"]
+
+[node name="Maker" type="Node2D" parent="."]
+script = ExtResource("maker")
+car_scene = ExtResource("cars")
+gun_scene = ExtResource("guns")
+
+[node name="Car" type="RigidBody2D" parent="." node_paths=PackedStringArray("weapon")]
+gravity_scale = 0.0
+script = ExtResource("car")
+weapon = NodePath("Gun")
+
+[node name="Shape" type="CollisionShape2D" parent="Car"]
+shape = SubResource("box")
+
+[node name="Gun" type="Node2D" parent="Car" node_paths=PackedStringArray("holder")]
+position = Vector2(20, 0)
+script = ExtResource("gun")
+rounds = 4
+holder = NodePath("..")

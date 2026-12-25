@@ -1,0 +1,31 @@
+row_changes_shards: 4 systems each tick, 1 stage deep; 4 can run alongside others.
+A system starts once everything it runs after is done.
+
+stage 1  Count  (once)
+         writes Tally
+         reads any entity's Health, through queries
+         alongside Mark, Clear, Split
+stage 1  Mark  (once)
+         reads any entity's Health, through queries
+         alongside Count, Clear, Split
+stage 1  Clear  (once)
+         reads any entity's Health, through queries
+         alongside Count, Mark, Split
+stage 1  Split  (once)
+         reads any entity's Health, through queries
+         alongside Count, Mark, Clear
+
+Event handlers, at the end of the tick, as their events are sent:
+         EarlySpawned: Setup
+         Low: Heard
+
+Loops that skip rows, and whether an index finds the rest:
+         Mark, line 42: not indexed: its check doesn't compare a row's number or distance with a value the loop doesn't change
+         Clear, line 50: not indexed: its check doesn't compare a row's number or distance with a value the loop doesn't change
+         Split, line 58: not indexed: its check doesn't compare a row's number or distance with a value the loop doesn't change
+
+Plain loops over a query's rows, in systems that run once a tick: at once on the threads, or in order and why:
+         Count, line 31: at once from 2084 steps in a tick that's on the threads, 41667 in one that isn't (a step costs about 48)
+         Mark, line 42: in order: changes entities in a sharded game (line 42)
+         Clear, line 50: in order: changes entities in a sharded game (line 50)
+         Split, line 58: in order: changes entities in a sharded game (line 58)

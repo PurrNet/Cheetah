@@ -1,0 +1,4 @@
+Beacon_OnTick (per entity): across threads
+Turret_OnTick (per entity): across threads
+Visor_OnTick (per entity): across threads
+Watcher_Update (per entity): across threads

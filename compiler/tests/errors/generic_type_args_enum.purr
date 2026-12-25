@@ -1,0 +1,5 @@
+// expect: 'Stance' isn't generic, so it takes no types
+scene Main { }
+namespace Combat { enum Stance { A, B } }
+singleton S { Combat.Stance x; }
+system Run(mut S s) { s.x = Combat.Stance<int>(1); }

@@ -1,0 +1,4 @@
+// expect: C functions can't take lists of lists yet
+// expect: use a list of numbers, vectors, enums or structs of them
+scene Main { }
+extern void Fill(List<List<int>> rows);

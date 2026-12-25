@@ -1,0 +1,4 @@
+// expect: a query can't filter by 'ownership'
+component Body { float x; }
+scene Main { }
+system Hits(query (Body body, with ownership) bodies) { }

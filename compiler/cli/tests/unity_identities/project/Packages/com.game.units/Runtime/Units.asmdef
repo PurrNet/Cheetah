@@ -1,0 +1,8 @@
+{
+    "name": "Units",
+    "references": [
+        "PurrNet.Cheetah.Api",
+        "Unity.Mathematics"
+    ],
+    "autoReferenced": true
+}

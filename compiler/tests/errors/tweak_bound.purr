@@ -1,0 +1,4 @@
+// expect: 'Slots' is a tweak, so it can't be used where a constant is needed
+tweak int Slots = 4;
+singleton Bag { int[Slots] items; }
+scene Main { }

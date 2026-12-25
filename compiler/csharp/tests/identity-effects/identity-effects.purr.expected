@@ -1,0 +1,123 @@
+settings
+{
+    title = "Effects";
+    tickRate = 30;
+    maxPlayers = 1;
+}
+
+component Barrel
+{
+    int fuse = 3;
+    int blasts;
+}
+
+[Tick]
+system Barrel_Burn(mut Transform transform, mut Barrel barrel)
+{
+    transform.position += float3(1, 0, 0);
+    barrel.fuse -= 1;
+    if (barrel.fuse == 0) Barrel_Explode(transform, barrel, this);
+}
+
+component Breakable
+{
+    int hp = 2;
+}
+
+component Bullet
+{
+    float speed = 2;
+    int hits;
+}
+
+[Tick]
+system Bullet_Fly(mut Transform transform, mut Bullet bullet)
+{
+    transform.position += float3(1, 0, 0) * bullet.speed;
+    if (transform.position.x >= 6) Bullet_Hit(transform, bullet, this);
+}
+
+component Crate { }
+
+[Tick]
+system Crate_Rot(Transform transform, mut Breakable breakable, World world, with Crate)
+{
+    breakable.hp -= 1;
+    if (breakable.hp > 0) return;
+    Send(PurrShown_Game_float3_quaternion { self = this, line = 1137826236, a0 = transform.position, a1 = Math.Mul(UnityRotationOf(world.ParentToWorld(this)), transform.localRotation) });
+    this.Destroy();
+}
+
+scene Main { }
+
+event(EarlySpawned) Support_Setup(with Main)
+{
+    Spawn(Barrel, Transform);
+    Spawn(Bullet, Transform);
+    Spawn(Turret, Transform);
+    Spawn(Crate, Breakable, Transform);
+}
+
+component Turret
+{
+    int shots;
+}
+
+[Tick]
+system Turret_Fire(Transform transform, mut Turret turret, World world)
+{
+    turret.shots += 1;
+    if (turret.shots % 4 != 0) return;
+    Spawn(Bullet { speed = 3 }, Transform);
+    Send(PurrShown_Game_float3_quaternion { self = this, line = 1943635050, a0 = transform.position, a1 = Math.Mul(UnityRotationOf(world.ParentToWorld(this)), transform.localRotation) });
+    for (int i = 1; i <= 3; i++) Send(PurrShown_Game_float3_int { self = this, line = 925541964, a0 = transform.position, a1 = i });
+    Send(PurrShown_Game_float3_int { self = this, line = 1676773029, a0 = transform.position, a1 = turret.shots });
+}
+
+void Barrel_Explode(Transform transform, mut Barrel barrel, Entity self)
+{
+    barrel.blasts += 1;
+    Send(PurrShown_Game_float3_int { self = self, line = 647159002, a0 = transform.position, a1 = barrel.blasts });
+    self.Destroy();
+}
+
+void Bullet_Hit(Transform transform, mut Bullet bullet, Entity self)
+{
+    bullet.hits += 1;
+    Send(PurrShown_Game_float3 { self = self, line = 776759271, a0 = transform.position });
+    self.Destroy();
+}
+
+// The rotation of what a matrix places: where its z axis points, with its y axis up. Unity's transform.rotation
+// of an entity is this of what is above it (world.ParentToWorld), before its own localRotation. Under a parent
+// that is turned and scaled unevenly Unity's differs: it keeps each parent's rotation whatever the scales do.
+quaternion UnityRotationOf(float4x4 matrix)
+{
+    return quaternion.LookRotation(matrix.c2.xyz, matrix.c1.xyz);
+}
+
+[Shown]
+event PurrShown_Game_float3
+{
+    Entity self;
+    int line;
+    float3 a0;
+}
+
+[Shown]
+event PurrShown_Game_float3_int
+{
+    Entity self;
+    int line;
+    float3 a0;
+    int a1;
+}
+
+[Shown]
+event PurrShown_Game_float3_quaternion
+{
+    Entity self;
+    int line;
+    float3 a0;
+    quaternion a1;
+}

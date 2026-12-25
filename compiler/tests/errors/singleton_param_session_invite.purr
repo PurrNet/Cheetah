@@ -1,0 +1,4 @@
+// expect: functions and methods can't read Session.invite, which belongs to the local world
+string Invite(Session session) { return session.invite; }
+local scene Main { }
+view Show(Session session) { Debug.Log(Invite(session)); }

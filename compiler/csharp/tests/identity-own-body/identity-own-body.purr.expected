@@ -1,0 +1,140 @@
+settings
+{
+    title = "Own body";
+    tickRate = 50;
+    maxPlayers = 1;
+}
+
+component Holder
+{
+    int first;
+    int held;
+    int alone;
+    int both;
+    int ticks;
+    bool has;
+    bool lacks;
+    bool kept;
+    float mass;
+}
+
+[Tick]
+system Holder_First(mut Holder holder, Box3D.Body rb, without Box3D.ColliderOnly)
+{
+    holder.first++;
+    holder.mass = rb.mass;
+}
+
+[Tick]
+system Holder_Held(mut Holder holder, with Box3D.Body, without Box3D.ColliderOnly)
+{
+    holder.held++;
+}
+
+[Tick]
+system Holder_Alone(mut Holder holder, World world)
+{
+    if (world.Has<Box3D.Body>(this) && !world.Has<Box3D.ColliderOnly>(this)) return;
+    holder.alone++;
+}
+
+[Tick]
+system Holder_Both(mut Holder holder, mut Box3D.Body rb, with Marked, without Box3D.ColliderOnly)
+{
+    holder.both++;
+    rb.gravityScale = UnityGravityScale(false);
+}
+
+[Tick]
+system Holder_Asked(mut Holder holder, World world)
+{
+    holder.ticks++;
+    holder.has = (world.Has<Box3D.Body>(this) && !world.Has<Box3D.ColliderOnly>(this));
+    holder.lacks = (!world.Has<Box3D.Body>(this) || world.Has<Box3D.ColliderOnly>(this));
+}
+
+[Tick]
+system Holder_Pushed(mut Holder holder, mut World world)
+{
+    holder.ticks++;
+    if (!world.Has<Box3D.ColliderOnly>(this)) world.Edit<Box3D.Body>(this, rb)
+    {
+        rb.velocity = float3(0, 1, 0);
+    }
+}
+
+[Tick]
+system Holder_Looked(mut Holder holder, World world)
+{
+    holder.ticks++;
+    var hasRb = world.TryGet<Box3D.Body>(this, out var rb) && !world.Has<Box3D.ColliderOnly>(this);
+    holder.kept = hasRb && rb.mass > 0;
+}
+
+component Marked
+{
+    int mark;
+}
+
+scene Main { }
+
+event(EarlySpawned) Rules_Setup(with Main)
+{
+    var boxed = Spawn(Holder, Marked, Box3D.Body { mass = 3, gravityScale = 0 }, Box3D.Box);
+    var scenery = Spawn(Holder, Marked, Box3D.Body { type = Box3D.BodyType.Static, position = float3(10, 0, 0) }, Box3D.ColliderOnly, Box3D.Box);
+    var character = Spawn(Holder, Marked, Transform { localPosition = float3(20, 0, 0) }, Box3D.Body { type = Box3D.BodyType.Kinematic, position = float3(20, 0, 0) }, Box3D.ColliderOnly, Box3D.Capsule, Box3D.CharacterController, Box3D.CollisionFilter);
+    var bare = Spawn(Holder, Marked);
+    Spawn(Watcher { boxed = boxed, scenery = scenery, character = character, bare = bare });
+}
+
+component Watcher
+{
+    Entity<Holder> boxed;
+    Entity<Holder> scenery;
+    Entity<Holder> character;
+    Entity<Holder> bare;
+    bool boxedHas;
+    bool sceneryHas;
+    bool characterHas;
+    bool bareHas;
+    int all;
+}
+
+[Tick]
+system Watcher_Asked(mut Watcher watcher, query (Box3D.Body rigidbody, without Box3D.CharacterController) everyRigidbody, World world)
+{
+    watcher.boxedHas = world.Has<Box3D.Body>(UnityRigidbodyOn(world, watcher.boxed));
+    watcher.sceneryHas = world.Has<Box3D.Body>(UnityRigidbodyOn(world, watcher.scenery));
+    watcher.characterHas = world.Has<Box3D.Body>(UnityRigidbodyOn(world, watcher.character));
+    watcher.bareHas = world.Has<Box3D.Body>(UnityRigidbodyOn(world, watcher.bare));
+    watcher.all = CountOfBox3DBody(everyRigidbody);
+}
+
+// Unity's FindObjectsOfType<Rigidbody>().Length: how many entities have a body that moves (scenery, a static body, has
+// no Rigidbody in Unity)
+int CountOfBox3DBody(query (Box3D.Body rigidbody) rows)
+{
+    mut var count = 0;
+    foreach (var row in rows)
+        if (row.rigidbody.type != Box3D.BodyType.Static) count += 1;
+    return count;
+}
+
+// Unity's Rigidbody.useGravity as the body's gravity scale: the match's gravity, or none.
+float UnityGravityScale(bool pulled)
+{
+    if (pulled)
+    {
+        return 1;
+    }
+    return 0;
+}
+
+// Unity's GetComponent<Rigidbody>() of an object: its entity, where it has a body that moves (dynamic or kinematic,
+// as a Rigidbody is), and none where it has none, is scenery or is a character (a CharacterController's own body).
+Entity<Box3D.Body> UnityRigidbodyOn(World world, Entity entity)
+{
+    if (world.TryGet<Box3D.Body>(entity, out var body) && body.type != Box3D.BodyType.Static && !world.Has<Box3D.CharacterController>(entity))
+        return Entity<Box3D.Body>(entity);
+    return default;
+}

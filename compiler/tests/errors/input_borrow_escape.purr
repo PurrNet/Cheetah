@@ -1,0 +1,4 @@
+// expect: an input can't be stored or returned
+input Controls { bool jump; }
+void Read(Controls controls) { var copy = controls; }
+scene Main { }

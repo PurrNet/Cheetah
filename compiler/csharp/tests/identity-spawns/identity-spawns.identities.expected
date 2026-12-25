@@ -1,0 +1,38 @@
+{ "version": 1, "assembly": "Game",
+  "identities": [
+    { "name": "Body", "class": "Body", "file": "Body.cs", "line": 4, "transform": false,
+      "fields": [
+        { "name": "velocity", "key": "velocity", "kind": "state", "serialized": true, "shape": 0 }
+      ],
+      "requires": [],
+      "methods": [],
+      "commands": [] },
+    { "name": "Enemy", "class": "Enemy", "file": "Enemy.cs", "line": 4, "transform": true,
+      "fields": [
+        { "name": "health", "key": "health", "kind": "state", "serialized": true, "shape": 1, "default": "10" },
+        { "name": "leader", "key": "leader", "kind": "state", "serialized": true, "shape": 2 }
+      ],
+      "requires": [],
+      "methods": [{ "purr": "Enemy_Fall", "method": "Fall", "kind": "simulate", "line": 10 }],
+      "commands": [] },
+    { "name": "Spawner", "class": "Spawner", "file": "Spawner.cs", "line": 9, "transform": false,
+      "fields": [
+        { "name": "last", "key": "last", "kind": "state", "serialized": true, "shape": 2 },
+        { "name": "enemyPrefab", "key": "enemyPrefab", "kind": "prefab", "serialized": true, "spawned": { "file": "Spawner.cs", "line": 59 }, "shape": 3 },
+        { "name": "made", "key": "made", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "at", "key": "at", "kind": "state", "serialized": true, "shape": 0 }
+      ],
+      "requires": [],
+      "methods": [{ "purr": "Spawner_Make", "method": "Make", "kind": "simulate", "line": 19 }, { "purr": "Spawner_MakePlain", "method": "MakePlain", "kind": "simulate", "line": 31 }, { "purr": "Spawner_MakeCounted", "method": "MakeCounted", "kind": "simulate", "line": 41 }, { "purr": "Spawner_MakeAtOnce", "method": "MakeAtOnce", "kind": "simulate", "line": 50 }],
+      "commands": [] }
+  ],
+  "shapes": [
+    { "form": "float3", "type": "float3", "cs": "UnityEngine.Vector3" },
+    { "form": "number", "type": "int" },
+    { "form": "entity", "type": "Entity", "of": "Enemy" },
+    { "form": "prefab", "type": "Prefab<Enemy>", "of": "Enemy" }
+  ],
+  "enums": [],
+  "classes": [
+    { "name": "Game", "class": "Game", "file": "Game.cs", "line": 9, "methods": [{ "purr": "Game_Setup", "method": "Setup", "kind": "on", "line": 13 }], "commands": [] }
+  ] }

@@ -1,0 +1,65 @@
+// Generated from the project's simulated GDScript by Purr's Godot addon. Do not edit: edit the scripts.
+settings { title = "Test"; tickRate = 60; maxPlayers = 16; }
+scene Main { }
+component GodotSource { int node; } // Which node of the main scene an entity stands for
+component GodotScene { int scene; } // Which scene an entity code instantiated stands for
+
+component Slides3D
+{
+    int hits = 0;
+    float steep = 0.0;
+    float3 fell = float3(0, 0, 0);
+    Entity seen;
+}
+
+[Tick]
+system Slides3D__step(mut Slides3D slides3D, mut Box3D.Body body, mut Godot.Character3D character, Time time, World world, Box3D.Physics physics)
+{
+    float delta = time.delta;
+    Godot.MoveAndSlide(physics, body, character, time.dt);
+    for (mut int i = 0; i < character.slid.count; i++)
+    {
+        Godot.Collision3D c = character.slid[i];
+        if (world.Has<Slides3D>(c.entity))
+        {
+            slides3D.hits += c.contacts.count;
+        }
+        slides3D.steep = Math.Max(slides3D.steep, Math.Acos(Math.Clamp(Math.Dot(c.normal, float3(0.0, 1.0, 0.0)), -1.0, 1.0)));
+    }
+    for (mut int i = 0; i < 2; i++)
+    {
+        slides3D.hits += i;
+    }
+    Godot.Collision3D last = Godot.LastSlid(character.slid);
+    if (last.there && Math.Length(character.realVelocity) < 0.1)
+    {
+        slides3D.fell = last.remainder + character.lastMotion;
+    }
+    Godot.Collision3D hit = Godot.MoveAndCollide(physics, body, character, character.velocity * delta, time.dt);
+    if (hit.there)
+    {
+        slides3D.seen = hit.entity;
+        character.velocity = Math.Reflect(character.velocity, hit.normal);
+        slides3D.fell = hit.travel + hit.point;
+        slides3D.steep = Math.Acos(Math.Clamp(Math.Dot(hit.normal, float3(1, 0, 0)), -1.0, 1.0));
+    }
+    if (!Godot.MoveAndCollide(physics, body, character, float3(0, -1, 0) * delta, time.dt).there)
+    {
+        slides3D.hits = 0;
+    }
+}
+
+event(EarlySpawned) FillMain(with Main, mut Box3D.Physics physics)
+{
+    physics.gravity = float3(0.0, -9.8, 0.0);
+}
+
+// What this machine's code hears of Purr's own events (the runner's signals)
+[Embed] local event(PlayerJoined heard) PurrEmbed_PlayerJoined() { }
+[Embed] local event(verified PlayerJoined heard) PurrEmbed_PlayerJoined_Verified() { }
+[Embed] local event(PlayerLeft heard) PurrEmbed_PlayerLeft() { }
+[Embed] local event(verified PlayerLeft heard) PurrEmbed_PlayerLeft_Verified() { }
+[Embed] local event(verified Spawned heard) PurrEmbed_Spawned_Verified() { }
+[Embed] local event(verified Destroyed heard) PurrEmbed_Destroyed_Verified() { }
+[Embed] local event(verified Shown heard) PurrEmbed_Shown_Verified() { }
+[Embed] local event(verified Hidden heard) PurrEmbed_Hidden_Verified() { }

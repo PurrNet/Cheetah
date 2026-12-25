@@ -1,0 +1,10 @@
+using PurrNet.Cheetah;
+
+// Test-only: a member with a one-line [View]
+public partial class Viewer : Member
+{
+    [Local] public float Seen;
+
+    [View]
+    void Look() => Seen = Health;
+}

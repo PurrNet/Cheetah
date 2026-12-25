@@ -1,0 +1,173 @@
+settings
+{
+    title = "Axes";
+    tickRate = 30;
+    maxPlayers = 2;
+}
+
+component Racer
+{
+    float steer;
+    float strafe;
+    float throttle;
+    float pitch;
+    float dpad;
+    float look;
+    float brake;
+    int sprints;
+    int sprinting;
+    int jumps;
+    int shots;
+    string fireButton = "Fire1";
+    string moveAxis = "Strafe";
+    int fired;
+    float moved;
+}
+
+[Tick]
+system Racer_OnTick(mut Racer racer, Devices devices, with Owner)
+{
+    racer.steer = UnityEngine.Axes.Horizontal.Raw(devices);
+    racer.strafe = UnityEngine.Axes.Strafe.Raw(devices);
+    racer.throttle = UnityEngine.Axes.Throttle.Raw(devices);
+    racer.pitch = UnityEngine.Axes.Pitch.Raw(devices);
+    racer.dpad = UnityEngine.Axes.Dpad_0020X.Raw(devices);
+    racer.look = UnityEngine.Axes.Mouse_0020X.Raw(devices);
+    racer.brake = UnityEngine.Axes.Brake.Raw(devices);
+    if (UnityEngine.Axes.Sprint.Down(devices)) racer.sprints++;
+    if (UnityEngine.Axes.Sprint.Held(devices)) racer.sprinting++;
+    if (UnityEngine.Axes.Jump.Up(devices)) racer.jumps++;
+    if (UnityEngine.Axes.Fire1.Held(devices)) racer.shots++;
+    if (UnityEngine.AxisFields.Racer.fireButton.Down(devices, racer.fireButton)) racer.fired++;
+    racer.moved = UnityEngine.AxisFields.Racer.moveAxis.Raw(devices, racer.moveAxis);
+    if (racer.fired == 2)
+    {
+        racer.fireButton = "Jump";
+        racer.moveAxis = "Horizontal";
+    }
+}
+
+scene Main { }
+
+event(PlayerJoined joined) Rules_AddPlayer()
+{
+    Spawn(Racer, Owner { player = joined.player });
+}
+
+// The Input Manager's buttons and axes the game's C# reads by name (ProjectSettings/InputManager.asset, or Unity's
+// defaults where there is none), each read from every entry of that name as Unity reads them, with no easing
+namespace UnityEngine.Axes.Brake
+{
+    float Raw(Devices devices)
+    {
+        return -(devices.keyboard.x.pressed ? 1.0 : 0.0);
+    }
+}
+
+namespace UnityEngine.Axes.Dpad_0020X
+{
+    float Raw(Devices devices)
+    {
+        return (devices.gamepad.dpad.right.pressed ? 1.0 : 0.0) - (devices.gamepad.dpad.left.pressed ? 1.0 : 0.0);
+    }
+}
+
+namespace UnityEngine.Axes.Fire1
+{
+    bool Held(Devices devices)
+    {
+        return devices.keyboard.leftCtrl.pressed || devices.mouse.left.pressed || devices.gamepad.buttonSouth.pressed;
+    }
+}
+
+namespace UnityEngine.Axes.Horizontal
+{
+    float Raw(Devices devices)
+    {
+        return (devices.keyboard.l.pressed ? 1.0 : 0.0) - (devices.keyboard.j.pressed ? 1.0 : 0.0);
+    }
+}
+
+namespace UnityEngine.Axes.Jump
+{
+    bool Up(Devices devices)
+    {
+        return devices.keyboard.space.up || devices.gamepad.buttonNorth.up;
+    }
+}
+
+namespace UnityEngine.Axes.Mouse_0020X
+{
+    float Raw(Devices devices)
+    {
+        return devices.mouse.delta.x * 0.5;
+    }
+}
+
+namespace UnityEngine.Axes.Pitch
+{
+    float Raw(Devices devices)
+    {
+        return Math.Abs(devices.gamepad.rightStick.y) > 0.19 ? -devices.gamepad.rightStick.y : 0.0;
+    }
+}
+
+namespace UnityEngine.Axes.Sprint
+{
+    bool Held(Devices devices)
+    {
+        return devices.keyboard.leftShift.pressed || devices.gamepad.leftStickButton.pressed;
+    }
+
+    bool Down(Devices devices)
+    {
+        return devices.keyboard.leftShift.down || devices.gamepad.leftStickButton.down;
+    }
+}
+
+namespace UnityEngine.Axes.Strafe
+{
+    float Raw(Devices devices)
+    {
+        mut float value = (devices.keyboard.e.pressed ? 1.0 : 0.0) - (devices.keyboard.q.pressed ? 1.0 : 0.0);
+        float axis2 = Math.Abs(devices.gamepad.rightStick.x) > 0.25 ? devices.gamepad.rightStick.x * 2.0 : 0.0;
+        if (Math.Abs(axis2) > Math.Abs(value)) value = axis2;
+        return value;
+    }
+}
+
+namespace UnityEngine.Axes.Throttle
+{
+    float Raw(Devices devices)
+    {
+        return Math.Abs(devices.gamepad.leftTrigger - devices.gamepad.rightTrigger) > 0.1 ? -(devices.gamepad.leftTrigger - devices.gamepad.rightTrigger) : 0.0;
+    }
+}
+
+// The Input Manager's names a string field of a simulated class read as one can be: the one it is declared with, those
+// its code gives it and those the Inspector gives its objects, each read as the name is; any other is never held
+namespace UnityEngine.AxisFields.Racer.fireButton
+{
+    bool Down(Devices devices, string name)
+    {
+        if (name == "Fire1") return devices.keyboard.leftCtrl.down || devices.mouse.left.down || devices.gamepad.buttonSouth.down;
+        if (name == "Jump") return devices.keyboard.space.down || devices.gamepad.buttonNorth.down;
+        return false;
+    }
+}
+
+namespace UnityEngine.AxisFields.Racer.moveAxis
+{
+    float Raw(Devices devices, string name)
+    {
+        if (name == "Horizontal") return (devices.keyboard.l.pressed ? 1.0 : 0.0) - (devices.keyboard.j.pressed ? 1.0 : 0.0);
+        if (name == "Strafe")
+        {
+            mut float value = (devices.keyboard.e.pressed ? 1.0 : 0.0) - (devices.keyboard.q.pressed ? 1.0 : 0.0);
+            float axis2 = Math.Abs(devices.gamepad.rightStick.x) > 0.25 ? devices.gamepad.rightStick.x * 2.0 : 0.0;
+            if (Math.Abs(axis2) > Math.Abs(value)) value = axis2;
+            return value;
+        }
+        return 0.0;
+    }
+}

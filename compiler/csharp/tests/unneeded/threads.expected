@@ -1,0 +1,12 @@
+Walking_Adds (per entity): across threads
+Walking_Amble (per entity): across threads
+Walking_Assigns (per entity): across threads
+Walking_Counts (per entity): across threads
+Walking_Drops (per entity): across threads
+Walking_HandsOn (per entity): across threads
+Walking_Keeps (per entity): across threads
+Walking_Look (per entity): across threads
+Walking_Strides (per entity): across threads
+Walking_Stroll (per entity): across threads
+Walking_Turns (per entity): across threads
+Walking_Walk (per entity): across threads

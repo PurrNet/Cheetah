@@ -1,0 +1,44 @@
+Purse.cpp:41:9: error: PUE0006: EndPlay is this machine's, and Gold is the match's, which writes over this
+   41 | 	Other->Gold += Gold;
+      | 	       ^
+      = note: write it in an ON(Destroyed) method
+Purse.cpp:45:46: error: PUE0006: Landed is this machine's, and Gold is the match's, which writes over this
+   45 | void APurse::Landed(const FHitResult& Hit) { Gold--; }
+      |                                              ^
+      = note: write it in a SIMULATE or ON method, or in a COMMAND method this sends with SendCommand
+Purse.cpp:21:2: error: PUE0006: Spend is this machine's, and Gold is the match's, which writes over this
+   21 | 	Gold -= Coin;
+      | 	^
+      = note: nothing the match runs calls Spend. Call it from a SIMULATE, ON or COMMAND method, or mark it: SIMULATE() runs it every tick, and COMMAND() when a player sends it
+Purse.cpp:22:2: error: PUE0006: Spend is this machine's, and Coins is the match's, which writes over this
+   22 | 	Coins.Remove(Coin);
+      | 	^
+      = note: nothing the match runs calls Spend. Call it from a SIMULATE, ON or COMMAND method, or mark it: SIMULATE() runs it every tick, and COMMAND() when a player sends it
+Purse.cpp:27:6: error: PUE0006: Give is this machine's, and Coins is the match's, which writes over this
+   27 | 	To->Coins.Add(Coin);
+      | 	    ^
+      = note: nothing the match runs calls Give. Call it from a SIMULATE, ON or COMMAND method, or mark it: SIMULATE() runs it every tick, and COMMAND() when a player sends it
+Purse.cpp:28:6: error: PUE0006: Give is this machine's, and what Take changes is the match's, which writes over this
+   28 | 	To->Take(Coin);
+      | 	    ^
+      = note: nothing the match runs calls Give. Call it from a SIMULATE, ON or COMMAND method, or mark it: SIMULATE() runs it every tick, and COMMAND() when a player sends it
+Purse.cpp:33:2: error: PUE0006: Throw is this machine's, and the Actor's place (SetActorLocation) is the match's, which writes over this
+   33 | 	SetActorLocation(FVector(0, 0, 1));
+      | 	^
+      = note: nothing the match runs calls Throw. Call it from a SIMULATE, ON or COMMAND method, or mark it: SIMULATE() runs it every tick, and COMMAND() when a player sends it
+Purse.cpp:34:2: error: PUE0006: when an Actor of the match's ends is the match's to say, and Throw is this machine's
+   34 | 	Destroy();
+      | 	^
+      = note: nothing the match runs calls Throw. Call it from a SIMULATE, ON or COMMAND method, or mark it: SIMULATE() runs it every tick, and COMMAND() when a player sends it
+Purse.cpp:37:36: error: PUE0006: Rob is this machine's, and Gold is the match's, which writes over this
+   37 | void APurse::Rob(APurse* Of) { Of->Gold = 0; }
+      |                                    ^
+      = note: nothing the match runs calls Rob. Call it from a SIMULATE, ON or COMMAND method, or mark it: SIMULATE() runs it every tick, and COMMAND() when a player sends it
+Purse.h:49:16: error: PUE0006: Walk is this machine's, and Steps is the match's, which writes over this
+   49 | 	void Walk() { Steps++; }
+      | 	              ^
+      = note: Feet runs Walk, and nothing runs Feet. Call Feet.Run(this) in a SIMULATE method
+Purse.h:52:3: error: PUE0006: Think is this machine's, and Steps is the match's, which writes over this
+   52 | 		Steps--;
+      | 		^
+      = note: Mind runs Think, and nothing runs Mind. Call Mind.Run(this) in a SIMULATE method

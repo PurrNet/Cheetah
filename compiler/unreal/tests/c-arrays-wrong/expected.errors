@@ -1,0 +1,12 @@
+Wrong.h:13:9: error: PUE0004: Cells is an array of arrays
+   13 | 		int32 Cells[2][2] = { { 1, 2 }, { 3, 4 } };
+      | 		      ^
+      = note: write one of all of them, and read it by its row and its column: Cells[Row * Columns + Column]
+Wrong.h:17:9: error: PUE0004: Steps is a C array with values left to say
+   17 | 		int32 Steps[3];
+      | 		      ^
+      = note: give each of them, or write a TArray: TArray<int32> Steps; Steps.Init(0, Count);
+Wrong.h:22:15: error: PUE0004: Costs is a C array with values left to say
+   22 | 		const float Costs[4] = { 1, 2 };
+      | 		            ^
+      = note: give each of them, or write a TArray: TArray<float> Costs; Costs.Init(0, Count);

@@ -1,0 +1,116 @@
+settings
+{
+    title = "Tasks";
+    tickRate = 30;
+    maxPlayers = 1;
+}
+
+component Runner
+{
+    float angle;
+    float speed = 1;
+    local float2 shown;
+    local Color shade;
+}
+
+singleton Round
+{
+    int count;
+    bool running;
+    bool busy;
+}
+
+event RoundStarted { }
+
+event Boost { }
+
+scene Main { }
+
+local singleton Hud
+{
+    string word;
+    string hint;
+    bool canStart;
+    bool start;
+}
+
+local singleton Camera
+{
+    float2 center;
+    float size;
+    float2 screen = float2(640, 480);
+}
+
+event(EarlySpawned) TasksExample_Setup(with Main)
+{
+    for (var i = 0; i < 3; i++) Spawn(Runner { angle = i * 2.1 });
+}
+
+command() TasksExample_StartRound(mut Round round, PlayerID sender)
+{
+    if (round.busy) return;
+    round.busy = true;
+    Send(RoundStarted { });
+}
+
+async event(RoundStarted) TasksExample_Countdown(mut Round round)
+{
+    for (var i = 3; i > 0; i--)
+    {
+        round.count = i;
+        await Wait.Seconds(1);
+    }
+    round.count = 0;
+    round.running = true;
+    await Wait.Seconds(5);
+    round.running = false;
+    round.busy = false;
+}
+
+command() TasksExample_Dash(PlayerID sender, with Runner)
+{
+    this.Send(Boost { });
+}
+
+async event(Boost) TasksExample_Sprint(mut Runner runner)
+{
+    runner.speed = 4;
+    await Wait.Seconds(0.6);
+    runner.speed = 1;
+}
+
+[Tick]
+system TasksExample_Run(mut Runner runner, Round round, Time time)
+{
+    if (round.running) runner.angle += runner.speed * time.dt;
+}
+
+view TasksExample_Track(Round round, mut Camera camera, mut Hud hud)
+{
+    camera.center = float2(0, -0.2);
+    camera.size = 2.3;
+    var word = round.count > 0 ? $"{round.count}" : round.running ? "GO" : "";
+    hud.word = word;
+}
+
+view TasksExample_Runners(mut Runner runner, Round round, Devices devices, Camera camera)
+{
+    var at = float2(Math.Cos(runner.angle), Math.Sin(runner.angle)) * 1.5;
+    runner.shown = at;
+    runner.shade = runner.speed > 1 ? Color(1, 1, 1, 1) : Color(0.98, 0.75, 0.14);
+    var pointer = TasksExample_ToWorld(camera, devices.pointer.position);
+    if (round.running && devices.pointer.press.down && Math.Distance(pointer, at) < 0.4) TasksExample_Dash();
+}
+
+view TasksExample_Controls(Round round, mut Hud hud)
+{
+    hud.hint = round.running ? "Tap a runner to make it dash" : "A round is a task that waits";
+    hud.canStart = !round.busy;
+    if (hud.start && hud.canStart) TasksExample_StartRound();
+    hud.start = false;
+}
+
+float2 TasksExample_ToWorld(Camera camera, float2 place)
+{
+    return camera.center + (place - camera.screen * 0.5) * (camera.size * 2 / camera.screen.y);
+}

@@ -1,0 +1,45 @@
+{ "version": 1, "assembly": "Game",
+  "identities": [
+    { "name": "Chaser", "class": "Chaser", "file": "Chaser.cs", "line": 5, "transform": true,
+      "fields": [
+        { "name": "died", "key": "died", "kind": "state", "serialized": true, "shape": 0 }
+      ],
+      "requires": ["Health"],
+      "methods": [{ "purr": "Chaser_OnSpawned", "method": "OnSpawned", "kind": "on", "line": 10 }],
+      "commands": [] },
+    { "name": "Health", "class": "Health", "file": "Health.cs", "line": 5, "transform": false,
+      "fields": [
+        { "name": "hp", "key": "hp", "kind": "state", "serialized": true, "shape": 0, "default": "2" },
+        { "name": "seenAfter", "key": "seenAfter", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "onDeath", "key": "onDeath", "kind": "unity", "serialized": true, "listeners": true },
+        { "name": "onHit", "key": "onHit", "kind": "unity", "serialized": true, "listeners": true },
+        { "name": "onChanged", "key": "onChanged", "kind": "unity", "serialized": true, "listeners": true }
+      ],
+      "requires": [],
+      "methods": [{ "purr": "Health_Update", "method": "Update", "kind": "simulate", "line": 14 }],
+      "commands": [],
+      "shown": [
+        { "timing": "once", "method": "Update", "line": 18, "lines": 2, "event": "PurrShown_Game_int", "id": 397902007, "plays": "Purr__Once0", "values": [{ "name": "hp", "type": "int" }], "reads": [] },
+        { "timing": "once", "method": "Update", "line": 22, "lines": 1, "event": "PurrShown_Game", "id": 247929499, "plays": "Purr__Once1", "values": [], "reads": [] }
+      ] },
+    { "name": "Keeper", "class": "Keeper", "file": "Keeper.cs", "line": 4, "transform": false,
+      "fields": [
+        { "name": "watched", "key": "watched", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "last", "key": "last", "kind": "state", "serialized": true, "shape": 0, "default": "-1" },
+        { "name": "counted", "key": "counted", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "bonusTotal", "key": "bonusTotal", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "changed", "key": "changed", "kind": "state", "serialized": true, "shape": 0 }
+      ],
+      "requires": [],
+      "methods": [{ "purr": "Keeper_OnSpawned", "method": "OnSpawned", "kind": "on", "line": 11 }],
+      "commands": [],
+      "statics": { "singleton": "KeeperStatics", "fields": [{ "name": "order", "key": "order", "kind": "state", "shape": 0 }] } }
+  ],
+  "shapes": [
+    { "form": "number", "type": "int" },
+    { "form": "entity", "type": "Entity", "of": "Health" }
+  ],
+  "enums": [],
+  "classes": [
+    { "name": "Game", "class": "Game", "file": "Game.cs", "line": 8, "methods": [{ "purr": "Game_Setup", "method": "Setup", "kind": "on", "line": 11 }], "commands": [] }
+  ] }

@@ -1,0 +1,5 @@
+// expect: a char can only be one character
+// expect: for text, use double quotes: "ab"
+scene Main { }
+singleton Seen { int n; string name = "ab"; char mark; }
+system S(mut Seen seen) { seen.mark = 'ab'; }

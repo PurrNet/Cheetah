@@ -1,0 +1,3 @@
+{"version": 1, "assembly": "Game", "identities": [],
+ "clipEvents": [{"function": "HitboxOn", "type": "HitboxOn", "float": "radius", "int": null, "string": "bone"},
+                {"function": "Step", "type": "Stepped", "float": null, "int": null, "string": null}]}

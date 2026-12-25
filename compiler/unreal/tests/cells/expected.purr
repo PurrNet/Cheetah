@@ -1,0 +1,163 @@
+// Generated from the project's simulated C++ by purr. Do not edit: edit the C++.
+settings { title = "cells"; tickRate = 60; maxPlayers = 16; zUp = true; meter = 100; }
+scene Main { }
+
+component ASimulatedActor
+{
+}
+
+struct FCellMark
+{
+    int2 Cell = int2(4, 5);
+    int3 Block = int3(0);
+    float4 Plane = float4(0, 0, 0, 1);
+}
+
+const int ACellBoard_Wide = 3;
+component ACellBoard
+{
+    int2 Size = int2(ACellBoard_Wide, 2);
+    int3 Corner = int3(1, 2, 3);
+    float4 Tint = float4(1, 0.5, 0.25, 1);
+    Map<int2, int> Tiles;
+    Set<int3> Filled;
+    List<int2> Way;
+    FCellMark Mark;
+    int Ticks = 0;
+}
+
+[Tick]
+system ACellBoard_Step(mut ACellBoard self, Transform purrPlace, World purrWorld)
+{
+    Entity purrMe = this;
+    self.Ticks++;
+    if (self.Ticks == 1)
+    {
+        ACellBoard_Whole(self);
+    }
+    if (self.Ticks == 2)
+    {
+        ACellBoard_Four(self, purrMe, purrPlace, purrWorld);
+    }
+    if (self.Ticks == 3)
+    {
+        ACellBoard_Keyed(self, purrMe, purrPlace);
+    }
+}
+
+command(int2 Cell) ACellBoard_Place(mut ACellBoard self, with ownership)
+{
+    if (self.Tiles.Has(Cell))
+    {
+        self.Way.Add(Cell);
+    }
+}
+
+void ACellBoard_Whole(mut ACellBoard self)
+{
+    mut int2 A = int2(3, -4);
+    int2 B = A * 2 + int2(1, 1) - self.Size;
+    A.x += 2;
+    A += B;
+    A *= 2;
+    A /= 3;
+    Debug.Log($"{UnrealText(A)} and {UnrealText(B)}, size {UnrealSize(int2(3, 4))}, squared {UnrealSizeSquared(B)}");
+    Debug.Log($"{UnrealText(Math.Min(A, B))} {UnrealText(Math.Max(A, B))}, {UnrealLeast(B)} to {UnrealMost(B)}");
+    mut int3 C = self.Corner * 3 / 2;
+    C.z -= 10;
+    Debug.Log($"{UnrealText(C)}, {UnrealSize(C)} long, {UnrealLeast(C)} to {UnrealMost(C)}");
+    float3 V = float3(1.75, -2.5, 9);
+    Debug.Log($"{UnrealText(int3(V))}, {UnrealText(float2(A))}, {UnrealText(float3(C))}");
+    Debug.Log($"{((A == B) ? 1 : 0)} {((C != int3(0)) ? 1 : 0)} {((int2(7) == int2(7, 7)) ? 1 : 0)}");
+    float Halves = 2.5;
+    self.Way = [A, B, int2(-1)];
+    self.Way.Add(int2(int(Halves), 9));
+    foreach (var One in self.Way)
+    {
+        Debug.Log($"{One.x},{One.y}");
+    }
+    Debug.Log($"{(self.Way.Contains(int2(2, 9)) ? 1 : 0)}");
+}
+
+void ACellBoard_Four(ACellBoard self, Entity purrMe, Transform purrPlace, World purrWorld)
+{
+    mut float4 A = self.Tint * 2 + float4(float3(1, 2, 3), 4);
+    A.w -= 1;
+    A /= 2;
+    Debug.Log($"{UnrealText(A)}, {double(Math.Length(A)):F3}, {double(Math.Length((A).xyz)):F3}");
+    Debug.Log($"{UnrealText(A.xyz)}, {UnrealText(self.Mark.Plane)}");
+    Debug.Log($"{(UnrealEquals(A, A * 1.0, 0.0001) ? 1 : 0)} {(UnrealEquals((float4(0, 0, 0, 5)).xyz, float3(0, 0, 0), 0.0001) ? 1 : 0)}");
+    Debug.Log($"{UnrealText(purrPlace.position)}, {UnrealTurnText(UnrealDegrees(Math.Mul(UnrealRotationOf(purrWorld.ParentToWorld(purrMe)), purrPlace.localRotation)))}");
+}
+
+void ACellBoard_Keyed(mut ACellBoard self, Entity purrMe, Transform purrPlace)
+{
+    for (mut int Y = 0; Y < self.Size.y; Y++)
+    {
+        for (mut int X = 0; X < self.Size.x; X++)
+        {
+            self.Tiles[int2(X, Y)] = Y * self.Size.x + X;
+        }
+    }
+    int2 At = ACellBoard_CellOf(purrPlace.position, 100);
+    {
+        int2 purrAt1 = At;
+        bool Found = self.Tiles.Has(purrAt1);
+        if (Found)
+        {
+            Debug.Log($"{UnrealText(At)} holds {self.Tiles[purrAt1]} of {self.Tiles.count}");
+        }
+    }
+    self.Tiles.Remove(At + int2(1, 0));
+    self.Tiles[int2(0, 0)] += 50;
+    foreach (var purrPair2 in self.Tiles)
+    {
+        Debug.Log($"{UnrealText(purrPair2.key)}: {purrPair2.value}");
+    }
+    self.Filled.Add(self.Corner);
+    self.Filled.Add(int3(1, 2, 3));
+    self.Filled.Add(self.Mark.Block);
+    self.Mark.Cell.y = self.Filled.count;
+    Debug.Log($"{self.Filled.count} filled, {UnrealText(self.Mark.Cell)}");
+    Send(PurrShown_ACellBoard_ShowCell { self = purrMe, line = 0, a0 = self.Mark.Cell, a1 = self.Corner, a2 = self.Tint });
+}
+
+int2 ACellBoard_CellOf(float3 At, float Across)
+{
+    return int2(int(Math.Floor(At.x / Across)), int(Math.Floor(At.y / Across)));
+}
+
+[Shown] event PurrShown_ACellBoard_ShowCell { Entity self; int line; int2 a0; int3 a1; float4 a2; }
+
+quaternion UnrealRotationOf(float4x4 m) { return quaternion.LookRotation(m.c2.xyz, m.c1.xyz); }
+float UnrealUnwindDegrees(float a) { return a >= -180.0 && a <= 180.0 ? a : a - 360.0 * Math.Round(a / 360.0); }
+float3 UnrealDegrees(quaternion turn) // FQuat::Rotator: its pitch, yaw and roll
+{
+    float4 q = turn.value;
+    float up = q.z * q.x - q.w * q.y;
+    if (Math.Abs(up) > 0.4999995)
+    {
+        float side = up < 0.0 ? -1.0 : 1.0;
+        return float3(90.0 * side, UnrealUnwindDegrees(side * 2.0 * Math.Degrees(Math.Atan2(q.x, q.w))), 0.0);
+    }
+    return float3(Math.Degrees(Math.Asin(2.0 * up)), Math.Degrees(Math.Atan2(2.0 * (q.w * q.z + q.x * q.y), 1.0 - 2.0 * (q.y * q.y + q.z * q.z))),
+        Math.Degrees(Math.Atan2(-2.0 * (q.w * q.x + q.y * q.z), 1.0 - 2.0 * (q.x * q.x + q.y * q.y))));
+}
+bool UnrealEquals(float3 a, float3 b, float by) { return Math.Abs(a.x - b.x) <= by && Math.Abs(a.y - b.y) <= by && Math.Abs(a.z - b.z) <= by; }
+bool UnrealEquals(float2 a, float2 b, float by) { return Math.Abs(a.x - b.x) <= by && Math.Abs(a.y - b.y) <= by; }
+bool UnrealEquals(float4 a, float4 b, float by) { return UnrealEquals(a.xyz, b.xyz, by) && Math.Abs(a.w - b.w) <= by; }
+int UnrealSizeSquared(int2 v) { return v.x * v.x + v.y * v.y; }
+int UnrealSize(int2 v) { return int(Math.Sqrt(double(v.x) * double(v.x) + double(v.y) * double(v.y))); }
+int UnrealSize(int3 v) { return int(Math.Sqrt(double(v.x) * double(v.x) + double(v.y) * double(v.y) + double(v.z) * double(v.z))); }
+int UnrealLeast(int2 v) { return Math.Min(v.x, v.y); }
+int UnrealLeast(int3 v) { return Math.Min(Math.Min(v.x, v.y), v.z); }
+float UnrealLeast(float3 v) { return Math.Min(Math.Min(v.x, v.y), v.z); }
+int UnrealMost(int2 v) { return Math.Max(v.x, v.y); }
+int UnrealMost(int3 v) { return Math.Max(Math.Max(v.x, v.y), v.z); }
+float UnrealMost(float3 v) { return Math.Max(Math.Max(v.x, v.y), v.z); }
+string UnrealText(float2 v) { return $"X={double(v.x):F3} Y={double(v.y):F3}"; }
+string UnrealText(float3 v) { return $"X={double(v.x):F3} Y={double(v.y):F3} Z={double(v.z):F3}"; }
+string UnrealText(float4 v) { return $"X={double(v.x):F3} Y={double(v.y):F3} Z={double(v.z):F3} W={double(v.w):F3}"; }
+string UnrealText(int2 v) { return $"X={v.x} Y={v.y}"; }
+string UnrealText(int3 v) { return $"X={v.x} Y={v.y} Z={v.z}"; }
+string UnrealTurnText(float3 v) { return $"P={double(v.x):F6} Y={double(v.y):F6} R={double(v.z):F6}"; }

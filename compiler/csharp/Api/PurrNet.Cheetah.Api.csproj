@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- What game C# compiles against: the same files Unity compiles as the package's PurrNet.Cheetah.Api assembly. Outside Unity
+       they compile against the stand-ins in ../UnityStubs, ../MathematicsStubs and ../PurrNetStubs. -->
+  <PropertyGroup>
+    <TargetFramework>netstandard2.1</TargetFramework>
+    <LangVersion>11.0</LangVersion>
+    <AssemblyName>PurrNet.Cheetah.Api</AssemblyName>
+    <RootNamespace>PurrNet.Cheetah</RootNamespace>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <!-- As Unity compiles it in a project with its physics modules (the asmdef's versionDefines): the touch events -->
+    <DefineConstants>$(DefineConstants);PURR_UNITY_PHYSICS;PURR_UNITY_PHYSICS2D;PURR_UNITY_ANIMATION;PURR_UNITY_VEHICLES;PURR_INPUT_ACTIONS</DefineConstants>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../../../unity/dev.purrnet.cheetah/Runtime/Api/**/*.cs" Link="Api/%(RecursiveDir)%(Filename)%(Extension)" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="../UnityStubs/UnityStubs.csproj" />
+    <ProjectReference Include="../MathematicsStubs/MathematicsStubs.csproj" />
+    <ProjectReference Include="../PurrNetStubs/PurrNetStubs.csproj" />
+  </ItemGroup>
+</Project>

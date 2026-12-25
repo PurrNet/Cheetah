@@ -1,0 +1,4 @@
+// expect: only async functions and handlers can use 'await'
+// expect: a function that takes an Action can't be async. Move the wait to an async function outside the callback
+void Use(Action action) { await Wait.Ticks(1); action(); }
+scene Main;

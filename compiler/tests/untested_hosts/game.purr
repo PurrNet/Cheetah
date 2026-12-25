@@ -1,0 +1,423 @@
+// A front end's Purr with the uses of a reference its developer tested and didn't (compiler/src/untested.c): the
+// test writes a map that places each line at the same line of a file of the host's, but for what is after `// own`,
+// which no developer wrote. What is said of each untested use, in each host's words, is in <host>.txt; a tested one
+// that is said is a mistake.
+
+component Health { int hp = 10; Entity<Health> next; }
+component Armor { int value = 3; }
+component Seeker
+{
+    Entity<Health> target;
+    Entity<Health> spare;
+    Entity plain;
+    List<Entity<Health>> all;
+    int read;
+    int kept;
+    float3 at;
+    bool dead;
+    bool started;
+    bool seen;
+    bool taken;
+}
+component Fading { int left = 3; }
+component Changes { }
+component Watching { }
+event Hit { Entity<Health> from; }
+event Later { Entity entity; }
+
+[Tick] system Seeker_Reads(mut Seeker seeker, World world)
+{
+    seeker.read = world.Get<Health>(seeker.target).hp;
+}
+
+[Tick] system Seeker_Changes(Seeker seeker, mut World world)
+{
+    world.Edit<Health>(seeker.target, target) { target.hp -= 1; }
+}
+
+[Tick] system Seeker_Sets(Seeker seeker, mut World world)
+{
+    world.Set<Armor>(seeker.plain, Armor { value = 1 });
+}
+
+[Tick] system Seeker_Calls(Seeker seeker, mut World world)
+{
+    world.Edit<Health>(seeker.target, target) { Health_Hurt(target, 2); }
+}
+
+[Tick] system Seeker_Gives(mut Seeker seeker, mut World world)
+{
+    mut int took = default;
+    world.Edit<Health>(seeker.target, target) { took = Health_Take(target, 1); }
+    seeker.read = took;
+}
+
+[Tick] system Seeker_Peeks(mut Seeker seeker, World world)
+{
+    seeker.read = Health_Peek(world.Get<Health>(seeker.target), 3);
+    seeker.read += Seeker_Worth(world.Get<Health>(seeker.spare));
+}
+
+[Tick] system Seeker_Chain(mut Seeker seeker, World world)
+{
+    seeker.read = world.Get<Health>(world.Get<Health>(seeker.target).next).hp;
+}
+
+[Tick] system Seeker_Elements(mut Seeker seeker, World world)
+{
+    foreach (var each in seeker.all) seeker.read += world.Get<Health>(each).hp;
+    for (mut var i = 0; i < seeker.all.count; i++) seeker.read += world.Get<Health>(seeker.all[i]).hp;
+}
+
+[Tick] system Seeker_Places(mut Seeker seeker, World world)
+{
+    seeker.at = world.LocalToWorld(seeker.target).c3.xyz + world.Get<Transform>(seeker.plain).localPosition;
+}
+
+[Tick] system Seeker_Before(mut Seeker seeker, World world)
+{
+    seeker.read = world.GetPrevious<Health>(seeker.target).hp;
+}
+
+event(Hit hit) Seeker_Struck(mut Seeker seeker, World world)
+{
+    seeker.read = world.Get<Health>(hit.from).hp;
+}
+
+// A test of another reference, one undone by an assignment, one of an element that moved on, and one behind a wait
+[Tick] system Seeker_Undone(mut Seeker seeker, World world)
+{
+    if (!world.Has<Health>(seeker.spare)) return;
+    seeker.read = world.Get<Health>(seeker.target).hp;
+    if (!world.Has<Health>(seeker.target)) return;
+    seeker.target = seeker.plain == default ? seeker.spare : default;
+    seeker.read = world.Get<Health>(seeker.target).hp;
+}
+
+[Tick] system Seeker_Moved(mut Seeker seeker, World world)
+{
+    mut var i = 0;
+    while (i < seeker.all.count)
+    {
+        if (!world.Has<Health>(seeker.all[i])) break;
+        i++;
+        if (i == seeker.all.count) break;
+        seeker.read = world.Get<Health>(seeker.all[i]).hp;
+    }
+}
+
+async void Seeker_Waits(Entity<Health> target, World world)
+{
+    if (!world.Has<Health>(target)) return;
+    Debug.Log($"{world.Get<Health>(target).hp}");
+    await Wait.Ticks(2);
+    Debug.Log($"{world.Get<Health>(target).hp}");
+}
+
+[Tick] system Seeker_Start(mut Seeker seeker, World world)
+{
+    if (seeker.started || !world.Has<Health>(seeker.spare)) return;
+    seeker.started = true;
+    Seeker_Waits(seeker.spare, world);
+}
+
+// A method some call of which didn't test, a value one gives, and a helper of the front end's
+[Tick] system Seeker_CallsHelp(mut Seeker seeker, World world)
+{
+    if (world.Has<Health>(seeker.target)) Seeker_Help(seeker, world, seeker.target);
+    Seeker_Help(seeker, world, seeker.spare);
+}
+
+[Tick] system Seeker_Given(mut Seeker seeker, World world)
+{
+    seeker.read = world.Get<Health>(Seeker_Current(seeker)).hp;
+}
+
+[Tick] system Seeker_Moves(Seeker seeker, mut World world)
+{
+    Own_Move(world, seeker.target, float3(0, 1, 0));
+    Own_Wake(world, seeker.plain);
+}
+
+// What is above and under another object, an index with no words, a method that is handed the entity it is of (`self`),
+// and one a front end wrote at the developer's line, which the map gives no name
+[Tick] system Seeker_Around(mut Seeker seeker, World world)
+{
+    seeker.at += world.LocalToWorld(world.Child(seeker.plain, 1)).c3.xyz;
+    seeker.at += world.LocalToWorld(world.Parent(seeker.target)).c3.xyz;
+    if (seeker.all.count > 0) seeker.read += world.Get<Health>(seeker.all[Seeker_Last(seeker)]).hp;
+}
+
+[Tick] system Seeker_Shouts(mut Seeker seeker, World world)
+{
+    seeker.read += Health_Shout(seeker.target, world);
+    seeker.read += Raise_Hit(seeker.spare, world);
+}
+
+// What is done to another object, or asked of what is under it
+[Tick] system Seeker_Destroys(Seeker seeker, with Changes)
+{
+    seeker.target.Destroy();
+}
+
+[Tick] system Seeker_Hangs(Seeker seeker, with Changes)
+{
+    seeker.plain.SetParent(this, false);
+    this.SetParent(seeker.spare, false);
+}
+
+[Tick] system Seeker_Gears(Seeker seeker, with Changes)
+{
+    seeker.plain.Add(Armor);
+    seeker.spare.Remove(Armor); seeker.spare.Add(Armor);
+}
+
+[Tick] system Seeker_Counts(mut Seeker seeker, World world, with Changes)
+{
+    seeker.read += world.ChildCount(seeker.plain);
+    if (world.FirstChild(seeker.spare) != default) seeker.read += 1;
+}
+
+[Tick] system Seeker_Cuts(Seeker seeker, with Changes)
+{
+    Own_Cut(seeker.plain);
+    Send(Later { entity = Expected(seeker.target) });
+}
+
+// A test kept in a field, which no longer holds the tick the object is gone: no hint of it, and said then
+[Tick] system Seeker_Acts(mut Seeker seeker, World world, with Watching)
+{
+    if (seeker.seen) seeker.read = world.Get<Health>(seeker.target).hp;
+    if (!seeker.seen) return;
+    seeker.at = world.LocalToWorld(seeker.target).c3.xyz;
+}
+
+// ...and one of a field that says something else too
+[Tick] system Seeker_Takes(mut Seeker seeker, World world)
+{
+    if (seeker.taken) seeker.read = world.Get<Health>(seeker.spare).hp;
+}
+
+// ---- Tested: none of these is said ----
+
+[Tick] system Seeker_Asks(mut Seeker seeker, World world)
+{
+    if (Seeker_Alive(seeker.target, world)) seeker.read = world.Get<Health>(seeker.target).hp;
+    var alive = Seeker_Alive(seeker.spare, world);
+    if (!alive) return;
+    seeker.read += world.Get<Health>(seeker.spare).hp;
+}
+
+[Tick] system Seeker_Guard(mut Seeker seeker, mut World world)
+{
+    if (!world.Has<Health>(seeker.target)) return;
+    seeker.read = world.Get<Health>(seeker.target).hp;
+    world.Edit<Health>(seeker.target, target) { target.hp -= 1; }
+    seeker.at = world.LocalToWorld(seeker.target).c3.xyz;
+    Own_Move(world, seeker.target, float3(0, 1, 0));
+}
+
+[Tick] system Seeker_Local(mut Seeker seeker, World world)
+{
+    var target = seeker.target;
+    if (target != default) seeker.read = world.Get<Health>(seeker.target).hp;
+    if (seeker.spare == default) return;
+    var spare = seeker.spare;
+    seeker.read += world.Get<Health>(spare).hp;
+}
+
+[Tick] system Seeker_Paths(mut Seeker seeker, World world)
+{
+    seeker.dead = world.Has<Health>(seeker.target) && world.Get<Health>(seeker.target).hp <= 0;
+    seeker.dead = !world.Has<Health>(seeker.target) || world.Get<Health>(seeker.target).hp <= 0;
+    seeker.read = world.Has<Health>(seeker.target) ? world.Get<Health>(seeker.target).hp : -1;
+    if (!world.Has<Health>(seeker.target) || world.Get<Health>(seeker.target).hp <= 0) return;
+    seeker.read = world.Get<Health>(seeker.target).hp;
+}
+
+[Tick] system Seeker_Held(mut Seeker seeker, World world)
+{
+    var there = world.Has<Health>(seeker.target);
+    var both = there && world.Has<Health>(seeker.spare);
+    if (both) seeker.read = world.Get<Health>(seeker.target).hp + world.Get<Health>(seeker.spare).hp;
+    if (!there) return;
+    seeker.read = world.Get<Health>(seeker.target).hp;
+}
+
+[Tick] system Seeker_Loop(mut Seeker seeker, World world)
+{
+    foreach (var each in seeker.all)
+    {
+        if (!world.Has<Health>(each)) continue;
+        seeker.read += world.Get<Health>(each).hp;
+    }
+    for (mut var i = 0; i < seeker.all.count; i++)
+    {
+        if (world.Has<Health>(seeker.all[i])) seeker.read += world.Get<Health>(seeker.all[i]).hp;
+    }
+    mut var at = seeker.target;
+    while (world.Has<Health>(at))
+    {
+        seeker.read += world.Get<Health>(at).hp;
+        at = world.Get<Health>(at).next;
+    }
+}
+
+[Tick] system Seeker_Sure(mut Seeker seeker, query (Health health) others, mut World world)
+{
+    foreach (var other in others) seeker.read += world.Get<Health>(other.entity).hp;
+    mut List<Entity<Health>> near = [];
+    foreach (var other in others) near.Add(other.entity);
+    foreach (var each in near) seeker.read += world.Get<Health>(each).hp;
+    foreach (var each in Own_All(others)) seeker.read += world.Get<Health>(each).hp;
+    seeker.read += world.Get<Seeker>(this).read;
+    var made = Spawn(Health, Transform);
+    world.Edit<Health>(made, health) { health.hp = 1; }
+    Own_Move(world, Own_Placed(made, seeker.plain), float3(0, 1, 0));
+}
+
+[Tick] system Seeker_CallsTested(mut Seeker seeker, World world)
+{
+    if (world.Has<Health>(seeker.target)) Seeker_Tested(seeker, world, seeker.target);
+    if (!world.Has<Health>(seeker.target)) return;
+    Seeker_Tested(seeker, world, seeker.target);
+}
+
+[Tick] system Seeker_Maybe(Seeker seeker, mut World world)
+{
+    world.Edit<Health>(Maybe(seeker.target), target) { target.hp -= 1; }
+}
+
+[Tick] system Seeker_Spares(mut Seeker seeker, World world, with Changes)
+{
+    if (!world.Has<Health>(seeker.target)) return;
+    this.SetParent(seeker.target, false);
+    seeker.target.Add(Armor);
+    seeker.read += world.ChildCount(seeker.target);
+    Own_Cut(seeker.target);
+}
+
+[Tick] system Seeker_Drops(Seeker seeker, World world, with Changes)
+{
+    Maybe(seeker.plain).Destroy();
+    this.SetParent(Maybe(seeker.plain), false);
+    this.SetParent(world.Parent(this), false); // Beside what it's beside, at the top too
+    if (seeker.spare != default) Entity<Armor>(seeker.spare).SetParent(world.Parent(seeker.spare), false);
+    Own_Hang(this, Maybe(seeker.plain));
+    var made = Spawn(Health, Transform);
+    made.SetParent(this);
+    this.SetParent(default);
+    made.Destroy();
+}
+
+[Tick] system Seeker_Looks(mut Seeker seeker, World world, with Watching)
+{
+    seeker.seen = seeker.read < 1000 && world.Has<Health>(seeker.target);
+}
+
+[Tick] system Seeker_Notes(mut Seeker seeker, World world)
+{
+    seeker.taken = world.Has<Health>(seeker.spare);
+    if (seeker.read == 1000) seeker.taken = true;
+}
+
+[Tick] system Seeker_Picks(mut Seeker seeker, World world)
+{
+    var there = seeker.all.Where(one) { return world.Has<Health>(one) && world.Get<Health>(one).hp > 0; };
+    foreach (var each in there) seeker.read += world.Get<Health>(each).hp;
+    mut List<Entity<Health>> left = seeker.all;
+    left.RemoveAll(one) { return !world.Has<Health>(one); };
+    foreach (var each in left) seeker.read += world.Get<Health>(each).hp;
+}
+
+[Tick] system Seeker_Strikes(Seeker seeker)
+{
+    this.Send(Hit { from = seeker.spare });
+}
+
+scene Main { }
+
+[Tick] system Fading_Goes(mut Fading fading)
+{
+    fading.left -= 1;
+    if (fading.left == 0) this.Destroy();
+}
+
+// One whose references all name something, one whose are of an object that is gone after three ticks, and one whose
+// were never set
+event(EarlySpawned) Setup(with Main)
+{
+    var there = Spawn(Health, Armor, Transform);
+    var gone = Spawn(Health, Armor, Transform, Fading);
+    Spawn(Seeker { target = there, spare = there, plain = there, all = [there, default] }, Transform);
+    Spawn(Seeker { target = gone, spare = gone, plain = gone, all = [gone] }, Transform);
+    Spawn(Seeker { all = [default] }, Transform);
+    // ...and those that change what they name, or watch it
+    Spawn(Seeker { target = Spawn(Health, Transform), spare = Spawn(Health, Transform), plain = Spawn(Health, Transform) }, Transform, Changes);
+    Spawn(Seeker { }, Transform, Changes);
+    Spawn(Seeker { target = gone }, Transform, Watching);
+    Spawn(Seeker { taken = true }, Transform);
+}
+
+void Health_Hurt(mut Health health, int by) { health.hp -= by; }
+
+int Health_Take(mut Health health, int by)
+{
+    health.hp -= by;
+    return health.hp;
+}
+
+int Health_Peek(Health health, int more) { return health.hp + more; }
+
+int Seeker_Worth(Health health) { return health.hp; }
+
+Entity<Health> Seeker_Current(Seeker seeker) { return seeker.target; }
+
+int Seeker_Last(Seeker seeker) { return seeker.all.count - 1; }
+
+bool Seeker_Alive(Entity<Health> who, World world) { return world.Has<Health>(who) && world.Get<Health>(who).hp > 0; }
+
+int Health_Shout(Entity<Health> self, World world) { return world.Get<Health>(self).hp; }
+
+int Raise_Hit(Entity<Health> to, World world) { return world.Get<Health>(to).hp; }
+
+void Seeker_Help(mut Seeker seeker, World world, Entity<Health> who)
+{
+    seeker.kept = world.Get<Health>(who).hp;
+}
+
+void Seeker_Tested(mut Seeker seeker, World world, Entity<Health> who)
+{
+    seeker.kept = world.Get<Health>(who).hp + world.Get<Health>(seeker.target).hp;
+}
+
+// own
+void Own_Move(mut World world, Entity e, float3 by)
+{
+    world.Edit<Transform>(e, transform) { transform.localPosition += by; }
+}
+
+void Own_Wake(mut World world, Entity e)
+{
+    Expected(e);
+    if (world.Has<Armor>(e)) world.Edit<Armor>(e, armor) { armor.value += 1; }
+}
+
+event(Later later) Own_Later() { later.entity.Destroy(); }
+
+void Own_Cut(Entity e) { e.Destroy(); }
+
+void Own_Hang(Entity e, Entity under) { e.SetParent(under, false); }
+
+Entity Own_Placed(Entity made, Entity parent)
+{
+    if (parent != default) made.SetParent(parent);
+    return made;
+}
+
+List<Entity<Health>> Own_All(query (Health health) all)
+{
+    mut List<Entity<Health>> found = [];
+    foreach (var one in all) found.Add(one.entity);
+    return found;
+}

@@ -1,0 +1,203 @@
+using System.Collections.Generic;
+using System.Linq;
+using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
+using Microsoft.CodeAnalysis.CSharp.Syntax;
+
+namespace PurrNet.Cheetah.CSharp
+{
+    // `a = b = 0;`, `rb.linearVelocity = rb.angularVelocity = Vector3.zero;`, `int a = b = 0;`: Purr's assignment is a
+    // statement, so each is one of its own, the last first as C# gives them their values.
+    public sealed partial class Lowerer
+    {
+        // An assignment written on a line before: what is read where its value is taken
+        readonly Dictionary<ExpressionSyntax, ExpressionSyntax> chainRead = new Dictionary<ExpressionSyntax, ExpressionSyntax>();
+        // A chain's value kept in a local first, for the places that don't read back what they are given
+        readonly Dictionary<ExpressionSyntax, string> chainKept = new Dictionary<ExpressionSyntax, string>();
+
+        // The assignment whose value `e` is given, where the two are lines of their own
+        static AssignmentExpressionSyntax ChainedIn(ExpressionSyntax e) =>
+            e is AssignmentExpressionSyntax a && !a.IsKind(SyntaxKind.CoalesceAssignmentExpression) ? AssignmentIn(a.Right) : null;
+
+        static AssignmentExpressionSyntax AssignmentIn(ExpressionSyntax value)
+        {
+            while (value is ParenthesizedExpressionSyntax p)
+                value = p.Expression;
+            return value is AssignmentExpressionSyntax inner && !inner.IsKind(SyntaxKind.CoalesceAssignmentExpression)
+                && !(inner.Left is TupleExpressionSyntax) && !(inner.Left is DeclarationExpressionSyntax) ? inner : null;
+        }
+
+        bool ChainedStatement(ExpressionSyntax e, int depth)
+        {
+            var inner = ChainedIn(e);
+            if (inner == null || chainRead.ContainsKey(inner))
+                return false;
+            // C# finds each place before it assigns any: a place found through one assigned after it in the line
+            var outer = (AssignmentExpressionSyntax)e;
+            for (var assigned = inner; assigned != null; assigned = ChainedIn(assigned))
+                if (PlaceRoot(assigned.Left) is ISymbol root && IsWholePlace(assigned.Left) && FoundThrough(outer.Left, root))
+                {
+                    RefuseAt(outer.Left, "PCS0133", $"`{outer.Left}` depends on `{assigned.Left}`, which this line also assigns. Assign them one at a time.");
+                    return true;
+                }
+            var kept = ChainWritten(inner, depth);
+            ExpressionStatement(e, depth);
+            ChainDone(inner, kept);
+            return true;
+        }
+
+        // `int a = b = 0;`
+        bool ChainedDeclaration(LocalDeclarationStatementSyntax d, int depth)
+        {
+            if (d.Declaration.Variables.Count != 1 || !(d.Declaration.Variables[0].Initializer?.Value is ExpressionSyntax value)
+                || !(AssignmentIn(value) is AssignmentExpressionSyntax inner) || chainRead.ContainsKey(inner))
+                return false;
+            var kept = ChainWritten(inner, depth);
+            Statement(d, depth);
+            ChainDone(inner, kept);
+            return true;
+        }
+
+        void ChainDone(AssignmentExpressionSyntax inner, ExpressionSyntax kept)
+        {
+            chainRead.Remove(inner);
+            if (kept != null)
+                chainKept.Remove(kept);
+        }
+
+        // Writes the lines of the assignment `inner`, and what its value is read as after them. Gives the value it
+        // kept in a local, if it kept one.
+        ExpressionSyntax ChainWritten(AssignmentExpressionSyntax inner, int depth)
+        {
+            var last = inner;
+            while (ChainedIn(last) is AssignmentExpressionSyntax next)
+                last = next;
+            bool readBack = !inner.IsKind(SyntaxKind.SimpleAssignmentExpression) || ReadsBack(inner.Left);
+            // A property's value isn't read back (its `set` may keep another): the value itself, worked out once
+            if (!readBack && !chainKept.ContainsKey(last.Right) && !IsSteady(last.Right))
+            {
+                string kept = FormLocal(last.Right, (LastName(last.Left) ?? "value") + "Next");
+                var type = model.GetTypeInfo(last).Type;
+                var before = new List<string>();
+                string line = Once(last.Right, before, () => (type != null && type.IsValueType ? TypeName(type, last) : "var") + " " + kept + " = " + Expression(last.Right) + ";");
+                foreach (var read in before)
+                    Line(depth, read);
+                Line(depth, line);
+                chainKept[last.Right] = kept;
+                ExpressionStatement(inner, depth);
+                chainRead[inner] = last.Right;
+                return last.Right;
+            }
+            ExpressionStatement(inner, depth);
+            chainRead[inner] = readBack ? inner.Left : last.Right;
+            return null;
+        }
+
+        // What is written for `e` where a line before has worked it out
+        string ChainValue(ExpressionSyntax e)
+        {
+            if (chainKept.Count > 0 && chainKept.TryGetValue(e, out var kept))
+                return kept;
+            return chainRead.Count > 0 && chainRead.TryGetValue(e, out var read) ? Expression(read) : null;
+        }
+
+        // The value a chain's place is given, where the code looks at what is written: `"Dead"` of `tag = other.tag = "Dead";`
+        static ExpressionSyntax ChainEnd(ExpressionSyntax value) =>
+            AssignmentIn(value) is AssignmentExpressionSyntax inner && inner.IsKind(SyntaxKind.SimpleAssignmentExpression) ? ChainEnd(inner.Right) : value;
+
+        // Whether a place gives back exactly what it was given: a local, a parameter, a field, an element. Another
+        // entity's is written through the World, which may have no such entity.
+        bool ReadsBack(ExpressionSyntax place)
+        {
+            if (!Calm(place) || ThroughIdentity(place))
+                return false;
+            place = Strip(place);
+            return place is ElementAccessExpressionSyntax || model.GetSymbolInfo(place).Symbol is ISymbol s && (s is ILocalSymbol || s is IParameterSymbol || s is IFieldSymbol);
+        }
+
+        // A value nothing a line assigns can change: a constant, `Vector3.zero`, `-1f`
+        bool IsSteady(ExpressionSyntax e)
+        {
+            e = Strip(e);
+            if (e is LiteralExpressionSyntax || model.GetConstantValue(e).HasValue)
+                return true;
+            return e is MemberAccessExpressionSyntax m && model.GetSymbolInfo(m).Symbol is IPropertySymbol p && p.IsStatic && p.IsReadOnly
+                && (IsUnity(p.ContainingType) || IsGodot(p.ContainingType) || IsMathematics(p.ContainingType)) && p.ContainingType.IsValueType;
+        }
+
+        bool FoundThrough(ExpressionSyntax place, ISymbol root)
+        {
+            var one = new HashSet<ISymbol>(SymbolEqualityComparer.Default) { root };
+            return PlaceIndexes(place).Any(index => Mentions(index, one))
+                || !IsWholePlace(place) && Same(PlaceRoot(place), root) && model.GetTypeInfo(FoundFrom(place)).Type?.IsReferenceType == true;
+        }
+
+        static ExpressionSyntax FoundFrom(ExpressionSyntax place)
+        {
+            for (var e = Strip(place); ;)
+            {
+                if (e is MemberAccessExpressionSyntax m && !(m.Expression is ThisExpressionSyntax))
+                    e = Strip(m.Expression);
+                else if (e is ElementAccessExpressionSyntax el)
+                    e = Strip(el.Expression);
+                else
+                    return e;
+            }
+        }
+
+        // Whether an assignment is one of a chain's, which is written as a line of its own: `b = 0` of `a = b = 0;`
+        static bool IsChainLine(AssignmentExpressionSyntax a)
+        {
+            if (a.IsKind(SyntaxKind.CoalesceAssignmentExpression) || a.Left is TupleExpressionSyntax || a.Left is DeclarationExpressionSyntax)
+                return false;
+            var at = Unwrapped(a);
+            if (at.Parent is AssignmentExpressionSyntax outer)
+                return outer.Right == at && ChainedIn(outer) == a && (IsChainLine(outer) || !IsAssignmentValue(outer));
+            return at.Parent is EqualsValueClauseSyntax given && given.Parent is VariableDeclaratorSyntax one && one.Parent is VariableDeclarationSyntax declared
+                && declared.Variables.Count == 1 && declared.Parent is LocalDeclarationStatementSyntax;
+        }
+
+        static SyntaxNode Unwrapped(ExpressionSyntax e)
+        {
+            SyntaxNode at = e;
+            while (at.Parent is ParenthesizedExpressionSyntax p)
+                at = p;
+            return at;
+        }
+
+        // An assignment whose value something takes in the middle of a line: `while ((n = Next()) > 0)`, `F(x = 3)`
+        static bool IsAssignmentValue(AssignmentExpressionSyntax a)
+        {
+            if (IsChainLine(a))
+                return false;
+            var at = Unwrapped(a);
+            return at.Parent switch
+            {
+                InitializerExpressionSyntax _ => false,
+                AnonymousFunctionExpressionSyntax _ => false,
+                ExpressionSyntax _ => true,
+                ArgumentSyntax _ => true,
+                EqualsValueClauseSyntax _ => true,
+                ReturnStatementSyntax _ => true,
+                IfStatementSyntax _ => true,
+                WhileStatementSyntax _ => true,
+                DoStatementSyntax _ => true,
+                SwitchStatementSyntax _ => true,
+                ForStatementSyntax f => f.Condition == at,
+                InterpolationSyntax _ => true,
+                ArrowExpressionClauseSyntax arrow => arrow.Parent switch
+                {
+                    MethodDeclarationSyntax m => !(m.ReturnType is PredefinedTypeSyntax gives && gives.Keyword.IsKind(SyntaxKind.VoidKeyword)),
+                    LocalFunctionStatementSyntax f => !(f.ReturnType is PredefinedTypeSyntax gives && gives.Keyword.IsKind(SyntaxKind.VoidKeyword)),
+                    AccessorDeclarationSyntax x => x.IsKind(SyntaxKind.GetAccessorDeclaration),
+                    ConstructorDeclarationSyntax _ => false,
+                    _ => true,
+                },
+                _ => false,
+            };
+        }
+
+        static string AssignmentValueRefused(AssignmentExpressionSyntax a) =>
+            $"`{a}` can't be used as a value in the middle of a line in simulated code. Write `{a};` on its own line first, then use `{a.Left}`.";
+    }
+}

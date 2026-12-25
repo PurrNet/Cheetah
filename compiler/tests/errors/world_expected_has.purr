@@ -1,0 +1,8 @@
+// expect: Has asks whether the entity has the component, so it can't take Expected(...)
+component Health { int value; }
+component Link { Entity target; bool there; }
+scene Main { }
+system Read(World world, mut Link link)
+{
+    link.there = world.Has<Health>(Expected(link.target, "target names no Health"));
+}

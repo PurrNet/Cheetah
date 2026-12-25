@@ -1,0 +1,4 @@
+// expect: can't assign LocalTask<void fails IOError> to int
+local scene Main { }
+local singleton Result { int value; }
+local event(EarlySpawned) Setup(with Main, mut Result result) { result.value = Storage.Flush(); }

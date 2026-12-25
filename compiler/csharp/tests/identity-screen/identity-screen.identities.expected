@@ -1,0 +1,53 @@
+{ "version": 1, "assembly": "Game",
+  "identities": [
+    { "name": "Beacon", "class": "Beacon", "file": "Beacon.cs", "line": 5, "transform": false,
+      "fields": [
+        { "name": "across", "key": "across", "kind": "state", "serialized": true, "shape": 0 }
+      ],
+      "requires": [],
+      "methods": [{ "purr": "Beacon_OnTick", "method": "OnTick", "kind": "simulate", "line": 9 }],
+      "commands": [] },
+    { "name": "Turret", "class": "Turret", "file": "Turret.cs", "line": 9, "transform": true,
+      "fields": [
+        { "name": "facing", "key": "facing", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "target", "key": "target", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "seen", "key": "seen", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "across", "key": "across", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "high", "key": "high", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "above", "key": "above", "kind": "state", "serialized": true, "shape": 2 }
+      ],
+      "requires": [],
+      "methods": [{ "purr": "Turret_OnTick", "method": "OnTick", "kind": "simulate", "line": 19 }],
+      "commands": [] },
+    { "name": "Visor", "class": "Visor", "file": "Visor.cs", "line": 8, "transform": false,
+      "fields": [
+        { "name": "cam", "key": "cam", "kind": "unity", "serialized": false },
+        { "name": "lens", "key": "lens", "kind": "unity", "serialized": false },
+        { "name": "aimed", "key": "aimed", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "point", "key": "point", "kind": "state", "serialized": true, "shape": 1 }
+      ],
+      "requires": [],
+      "methods": [{ "purr": "Visor_OnTick", "method": "OnTick", "kind": "simulate", "line": 24 }],
+      "commands": [] },
+    { "name": "Watcher", "class": "Watcher", "file": "Watcher.cs", "line": 8, "transform": false,
+      "fields": [
+        { "name": "view", "key": "view", "kind": "unity", "serialized": true },
+        { "name": "above", "key": "above", "kind": "state", "serialized": true, "shape": 2 }
+      ],
+      "requires": [],
+      "methods": [{ "purr": "Watcher_Start", "method": "Start", "kind": "on", "line": 14 }, { "purr": "Watcher_Update", "method": "Update", "kind": "simulate", "line": 25 }],
+      "commands": [],
+      "shown": [
+        { "timing": "once", "view": "predicted", "method": "Start", "line": 16, "lines": 1, "event": "PurrShown_Game", "id": 429256656, "plays": "Purr__Once0", "values": [], "reads": [] }
+      ] }
+  ],
+  "shapes": [
+    { "form": "number", "type": "float" },
+    { "form": "float3", "type": "float3", "cs": "UnityEngine.Vector3" },
+    { "form": "number", "type": "int" }
+  ],
+  "enums": [],
+  "classes": [
+    { "name": "Game", "class": "Game", "file": "Support.cs", "line": 15, "methods": [{ "purr": "Game_Setup", "method": "Setup", "kind": "on", "line": 19 }, { "purr": "Game_AddPlayer", "method": "AddPlayer", "kind": "on", "line": 26 }], "commands": [] }
+  ],
+  "sampler": "qg5cytqmxUxmlqgRJN3fA/zYH/NB3hjq5HVh/A2I11I=" }

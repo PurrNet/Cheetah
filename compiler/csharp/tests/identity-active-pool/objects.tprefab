@@ -1,0 +1,16 @@
+prefab Pellet
+{
+    offered Transform { localPosition = float3(0, 0, 0) };
+    Box3D.Body { gravityScale = 0 };
+    Box3D.Sphere;
+    Shot { speed = 1 };
+}
+prefab Flash
+{
+    offered Transform { localPosition = float3(0, 9, 0) };
+}
+prefab Armory
+{
+    offered Transform { localPosition = float3(4, 0, 0) };
+    Gun { shotPrefab = Pellet, flashPrefab = Flash };
+}

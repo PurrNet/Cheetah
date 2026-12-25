@@ -1,0 +1,4 @@
+// Reusable declarations compile without a game having any matching assets.
+scene Main { }
+int Models(List<Mesh<Vertex3>> values) { return values.count; }
+int Meshes(Map<string, Mesh<Vertex3>> values) { return values.count; }

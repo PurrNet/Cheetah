@@ -1,0 +1,96 @@
+{ "version": 1, "assembly": "Game",
+  "identities": [
+    { "name": "Bumper", "class": "Bumper", "file": "Bumper.cs", "line": 8, "transform": false,
+      "fields": [
+        { "name": "bodies", "key": "bodies", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "scenery", "key": "scenery", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "bumped", "key": "bumped", "kind": "state", "serialized": true, "shape": 1 }
+      ],
+      "requires": [],
+      "collisions": ["OnCollisionEnter"],
+      "methods": [{ "purr": "Bumper_OnCollisionEnter", "method": "OnCollisionEnter", "kind": "on", "line": 14 }],
+      "commands": [] },
+    { "name": "Car", "class": "Car", "file": "Car.cs", "line": 9, "transform": false,
+      "fields": [
+        { "name": "ticks", "key": "ticks", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "moving", "key": "moving", "kind": "state", "serialized": true, "shape": 2 },
+        { "name": "place", "key": "place", "kind": "state", "serialized": true, "shape": 2 },
+        { "name": "rb", "key": "rb", "kind": "unity", "serialized": false, "own": true }
+      ],
+      "requires": ["Box3D.Body"],
+      "methods": [{ "purr": "Car_FixedUpdate", "method": "FixedUpdate", "kind": "simulate", "line": 21 }, { "purr": "Car_Watch", "method": "Watch", "kind": "simulate", "line": 32 }],
+      "commands": [] },
+    { "name": "Prober", "class": "Prober", "file": "Prober.cs", "line": 11, "transform": false,
+      "fields": [
+        { "name": "onScenery", "key": "onScenery", "kind": "state", "serialized": true, "shape": 3 },
+        { "name": "sceneryHasBody", "key": "sceneryHasBody", "kind": "state", "serialized": true, "shape": 3 },
+        { "name": "damped", "key": "damped", "kind": "state", "serialized": true, "shape": 3 },
+        { "name": "partHasBody", "key": "partHasBody", "kind": "state", "serialized": true, "shape": 3 },
+        { "name": "floor", "key": "floor", "kind": "state", "serialized": true, "shape": 2 },
+        { "name": "boxMass", "key": "boxMass", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "partBodyMass", "key": "partBodyMass", "kind": "state", "serialized": true, "shape": 1 }
+      ],
+      "requires": [],
+      "methods": [{ "purr": "Prober_Probe", "method": "Probe", "kind": "simulate", "line": 18 }],
+      "commands": [] },
+    { "name": "Pusher", "class": "Pusher", "file": "Pusher.cs", "line": 9, "transform": false,
+      "fields": [
+        { "name": "looks", "key": "looks", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "met", "key": "met", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "bodies", "key": "bodies", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "pushed", "key": "pushed", "kind": "state", "serialized": true, "shape": 3 },
+        { "name": "weight", "key": "weight", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "crate", "key": "crate", "kind": "state", "serialized": true, "shape": 2 },
+        { "name": "target", "key": "target", "kind": "state", "serialized": true, "shape": 4 }
+      ],
+      "requires": [],
+      "methods": [{ "purr": "Pusher_Push", "method": "Push", "kind": "simulate", "line": 18 }],
+      "commands": [] },
+    { "name": "Tugger", "class": "Tugger", "file": "Tugger.cs", "line": 12, "transform": false,
+      "fields": [
+        { "name": "target", "key": "target", "kind": "state", "serialized": true, "shape": 4 },
+        { "name": "pulls", "key": "pulls", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "watches", "key": "watches", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "pushedAt", "key": "pushedAt", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "movingAt", "key": "movingAt", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "moving", "key": "moving", "kind": "state", "serialized": true, "shape": 2 },
+        { "name": "lifts", "key": "lifts", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "liftedAt", "key": "liftedAt", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "risingAt", "key": "risingAt", "kind": "state", "serialized": true, "shape": 0 }
+      ],
+      "requires": [],
+      "methods": [{ "purr": "Tugger_Find", "method": "Find", "kind": "simulate", "line": 20 }, { "purr": "Tugger_Pull", "method": "Pull", "kind": "simulate", "line": 29 }, { "purr": "Tugger_Lift", "method": "Lift", "kind": "simulate", "line": 39 }, { "purr": "Tugger_Watch", "method": "Watch", "kind": "simulate", "line": 49 }],
+      "commands": [] },
+    { "name": "Weigher", "class": "Weigher", "file": "Weigher.cs", "line": 12, "transform": false,
+      "fields": [
+        { "name": "target", "key": "target", "kind": "state", "serialized": true, "shape": 4 },
+        { "name": "shoves", "key": "shoves", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "weighs", "key": "weighs", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "shovedAt", "key": "shovedAt", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "missing", "key": "missing", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "untried", "key": "untried", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "weight", "key": "weight", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "tried", "key": "tried", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "damped", "key": "damped", "kind": "state", "serialized": true, "shape": 3 },
+        { "name": "before", "key": "before", "kind": "state", "serialized": true, "shape": 2 },
+        { "name": "place", "key": "place", "kind": "state", "serialized": true, "shape": 2 },
+        { "name": "triedBefore", "key": "triedBefore", "kind": "state", "serialized": true, "shape": 2 },
+        { "name": "foundBefore", "key": "foundBefore", "kind": "state", "serialized": true, "shape": 2 },
+        { "name": "turned", "key": "turned", "kind": "state", "serialized": true, "shape": 5 }
+      ],
+      "requires": ["Box3D.ColliderOnly"],
+      "methods": [{ "purr": "Weigher_Find", "method": "Find", "kind": "simulate", "line": 22 }, { "purr": "Weigher_Shove", "method": "Shove", "kind": "simulate", "line": 31 }, { "purr": "Weigher_Weigh", "method": "Weigh", "kind": "simulate", "line": 41 }, { "purr": "Weigher_Try", "method": "Try", "kind": "simulate", "line": 65 }],
+      "commands": [] }
+  ],
+  "shapes": [
+    { "form": "number", "type": "int" },
+    { "form": "number", "type": "float" },
+    { "form": "float3", "type": "float3", "cs": "UnityEngine.Vector3" },
+    { "form": "bool", "type": "bool" },
+    { "form": "entity", "type": "Entity", "of": "PurrRigidbody" },
+    { "form": "quaternion", "type": "quaternion", "cs": "UnityEngine.Quaternion" }
+  ],
+  "enums": [],
+  "classes": [
+    { "name": "Rules", "class": "Rules", "file": "Rules.cs", "line": 22, "methods": [{ "purr": "Rules_Setup", "method": "Setup", "kind": "on", "line": 25 }], "commands": [] }
+  ] }

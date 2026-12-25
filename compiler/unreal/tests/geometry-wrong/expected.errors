@@ -1,0 +1,52 @@
+Wrong.h:16:19: error: PUE0004: AWrong can't keep FBox, which is what a mesh measures when it's asked
+   16 | 	UPROPERTY() FBox Bounds;
+      | 	                 ^
+      = note: keep its corners, as UPROPERTY() FVector Least; and Least = Ground.GetBounds().Min;
+Wrong.h:21:10: error: PUE0005: it takes 2 values, not 1
+   21 | 		Ground.AddBox(FVector(0, 0, 0));
+      | 		       ^
+      = note: AddBox(FVector Center, FVector Size)
+Wrong.h:22:10: error: PUE0007: FMatchMesh has no AddCube simulated code can call
+   22 | 		Ground.AddCube(FVector(0, 0, 0), FVector(1, 1, 1));
+      | 		       ^
+      = note: it has TriangleCount, IsValid, GetBounds, Clear, AddBox, AddGrid, AddSphere, AddCylinder, Append, Transform, Weld, FlipWinding, RecalculateNormals and RecalculateTangents
+Wrong.h:23:10: error: PUE0007: FMatchMesh has no 'Vertex' simulated code can read
+   23 | 		Ground.Vertex.Add(FVector(0, 0, 0));
+      | 		       ^
+Wrong.h:24:7: error: PUE0007: FromMesh makes one, and isn't called on one: write FMatchNavMesh::FromMesh(...)
+   24 | 		Nav.FromMesh(Ground);
+      | 		    ^
+Wrong.h:25:33: error: PUE0005: this is int32, and FMatchMesh goes here
+   25 | 		Nav = FMatchNavMesh::FromMesh(Hits);
+      | 		                              ^
+Wrong.h:26:3: error: PUE0007: FindPath is called on an FMatchNavMesh, and this names none
+   26 | 		FMatchNavMesh::FindPath(FVector(0, 0, 0), FVector(1, 1, 1), Ground.Vertices);
+      | 		^
+      = note: keep one, as UPROPERTY() FMatchNavMesh Name;, and write Name.FindPath(...)
+Wrong.h:27:52: error: PUE0005: FindPath fills this in, so it's a TArray of yours, and this is int32
+   27 | 		Nav.FindPath(FVector(0, 0, 0), FVector(1, 1, 1), Hits);
+      | 		                                                 ^
+Wrong.h:28:33: error: PUE0005: this can't be changed
+   28 | 		Nav.Nearest(FVector(0, 0, 0), FVector(1, 1, 1));
+      | 		                              ^
+Wrong.h:30:3: error: PUE0005: Kept is const
+   30 | 		Kept.Clear();
+      | 		^
+Wrong.h:31:17: error: PUE0007: FMatchMesh has no GetTriangles simulated code can call
+   31 | 		Hits = Ground.GetTriangles().Num();
+      | 		              ^
+      = note: it's the order Unreal draws them in, for this machine's code. In the match they are its Indices
+Wrong.h:32:29: error: PUE0007: an FBox has no Volume simulated code can read
+   32 | 		Hits = Ground.GetBounds().Volume;
+      | 		                          ^
+      = note: it has Min, Max, IsValid, GetCenter(), GetExtent() and GetSize()
+Wrong.h:33:17: error: PUE0005: SetMesh takes an FMatchMesh, or a TArray<FVector> of points and a TArray<int32> of triangles, and this is int32
+   33 | 		Body->SetMesh(Hits);
+      | 		              ^
+Wrong.h:34:9: error: PUE0005: it takes 1 to 2 values, not 0
+   34 | 		Body->SetMesh();
+      | 		      ^
+Wrong.h:35:9: error: PUE0007: a UPurrBodyComponent has no SetMeshes
+   35 | 		Body->SetMeshes(Ground);
+      | 		      ^
+      = note: did you mean 'SetMesh'?

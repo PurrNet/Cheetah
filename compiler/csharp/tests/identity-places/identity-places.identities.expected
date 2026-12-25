@@ -1,0 +1,68 @@
+{ "version": 1, "assembly": "Game",
+  "identities": [
+    { "name": "Mark", "class": "Mark", "file": "Mark.cs", "line": 5, "transform": true,
+      "fields": [
+        { "name": "next", "key": "next", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "seen", "key": "seen", "kind": "state", "serialized": true, "shape": 1 }
+      ],
+      "requires": [],
+      "methods": [{ "purr": "Mark_Watch", "method": "Watch", "kind": "simulate", "line": 11 }],
+      "commands": [] },
+    { "name": "Mover", "class": "Mover", "file": "Mover.cs", "line": 10, "transform": true,
+      "fields": [
+        { "name": "target", "key": "target", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "at", "key": "at", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "aim", "key": "aim", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "facing", "key": "facing", "kind": "state", "serialized": true, "shape": 2 },
+        { "name": "turn", "key": "turn", "kind": "state", "serialized": true, "shape": 3, "default": "90" }
+      ],
+      "requires": [],
+      "methods": [{ "purr": "Mover_Sets", "method": "Sets", "kind": "simulate", "line": 19 }, { "purr": "Mover_Moves", "method": "Moves", "kind": "simulate", "line": 31 }, { "purr": "Mover_Turns", "method": "Turns", "kind": "simulate", "line": 42 }, { "purr": "Mover_Looks", "method": "Looks", "kind": "simulate", "line": 50 }, { "purr": "Mover_Orbits", "method": "Orbits", "kind": "simulate", "line": 59 }, { "purr": "Mover_Places", "method": "Places", "kind": "simulate", "line": 66 }, { "purr": "Mover_Advance", "method": "Advance", "kind": "simulate", "line": 74 }, { "purr": "Mover_AdvanceAlone", "method": "AdvanceAlone", "kind": "simulate", "line": 78 }],
+      "commands": [] },
+    { "name": "Pusher", "class": "Pusher", "file": "Pusher.cs", "line": 8, "transform": true,
+      "fields": [
+        { "name": "target", "key": "target", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "other", "key": "other", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "at", "key": "at", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "aim", "key": "aim", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "facing", "key": "facing", "kind": "state", "serialized": true, "shape": 2 },
+        { "name": "turn", "key": "turn", "kind": "state", "serialized": true, "shape": 3, "default": "90" }
+      ],
+      "requires": [],
+      "methods": [{ "purr": "Pusher_Sets", "method": "Sets", "kind": "simulate", "line": 18 }, { "purr": "Pusher_Moves", "method": "Moves", "kind": "simulate", "line": 29 }, { "purr": "Pusher_Turns", "method": "Turns", "kind": "simulate", "line": 38 }, { "purr": "Pusher_Orbits", "method": "Orbits", "kind": "simulate", "line": 48 }, { "purr": "Pusher_Places", "method": "Places", "kind": "simulate", "line": 54 }],
+      "commands": [] },
+    { "name": "Reader", "class": "Reader", "file": "Reader.cs", "line": 6, "transform": true,
+      "fields": [
+        { "name": "target", "key": "target", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "at", "key": "at", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "far", "key": "far", "kind": "state", "serialized": true, "shape": 3 },
+        { "name": "near", "key": "near", "kind": "state", "serialized": true, "shape": 4 }
+      ],
+      "requires": [],
+      "methods": [{ "purr": "Reader_Twice", "method": "Twice", "kind": "simulate", "line": 14 }, { "purr": "Reader_Carried", "method": "Carried", "kind": "simulate", "line": 28 }, { "purr": "Reader_Returned", "method": "Returned", "kind": "simulate", "line": 37 }, { "purr": "Reader_Maybe", "method": "Maybe", "kind": "simulate", "line": 43 }, { "purr": "Reader_Between", "method": "Between", "kind": "simulate", "line": 50 }, { "purr": "Reader_Among", "method": "Among", "kind": "simulate", "line": 63 }],
+      "commands": [] },
+    { "name": "Seeker", "class": "Seeker", "file": "Seeker.cs", "line": 5, "transform": true,
+      "fields": [
+        { "name": "target", "key": "target", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "at", "key": "at", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "aim", "key": "aim", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "facing", "key": "facing", "kind": "state", "serialized": true, "shape": 2 },
+        { "name": "matrix", "key": "matrix", "kind": "state", "serialized": true, "shape": 5 },
+        { "name": "reach", "key": "reach", "kind": "state", "serialized": true, "shape": 3, "default": "4" }
+      ],
+      "requires": [],
+      "methods": [{ "purr": "Seeker_Own", "method": "Own", "kind": "simulate", "line": 19 }, { "purr": "Seeker_OwnSpaces", "method": "OwnSpaces", "kind": "simulate", "line": 30 }, { "purr": "Seeker_OwnBoth", "method": "OwnBoth", "kind": "simulate", "line": 43 }, { "purr": "Seeker_OwnNamed", "method": "OwnNamed", "kind": "simulate", "line": 52 }, { "purr": "Seeker_OwnThrough", "method": "OwnThrough", "kind": "simulate", "line": 60 }, { "purr": "Seeker_Other", "method": "Other", "kind": "simulate", "line": 68 }, { "purr": "Seeker_OtherSpaces", "method": "OtherSpaces", "kind": "simulate", "line": 79 }, { "purr": "Seeker_OtherBoth", "method": "OtherBoth", "kind": "simulate", "line": 92 }, { "purr": "Seeker_OtherChain", "method": "OtherChain", "kind": "simulate", "line": 102 }, { "purr": "Seeker_Near", "method": "Near", "kind": "simulate", "line": 110 }, { "purr": "Seeker_Before", "method": "Before", "kind": "simulate", "line": 118 }],
+      "commands": [] }
+  ],
+  "shapes": [
+    { "form": "entity", "type": "Entity", "of": "Mark" },
+    { "form": "float3", "type": "float3", "cs": "UnityEngine.Vector3" },
+    { "form": "quaternion", "type": "quaternion", "cs": "UnityEngine.Quaternion" },
+    { "form": "number", "type": "float" },
+    { "form": "bool", "type": "bool" },
+    { "form": "literal", "type": "float4x4", "cs": "UnityEngine.Matrix4x4" }
+  ],
+  "enums": [],
+  "classes": [
+    { "name": "Game", "class": "Game", "file": "Game.cs", "line": 14, "methods": [{ "purr": "Game_Setup", "method": "Setup", "kind": "on", "line": 17 }], "commands": [] }
+  ] }

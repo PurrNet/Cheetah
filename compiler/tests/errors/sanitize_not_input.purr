@@ -1,0 +1,7 @@
+// expect: only an input can have Sanitize
+component Health
+{
+    int value;
+    Sanitize() { }
+}
+scene Main { }

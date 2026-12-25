@@ -1,0 +1,1 @@
+Combatant_Update (per entity): on one thread: it edits TurnManager through its World, on any entity, and Transform is one of the engine's

@@ -1,0 +1,173 @@
+settings
+{
+    title = "Blueprints";
+    tickRate = 30;
+    maxPlayers = 2;
+}
+
+scene Main { }
+
+component Builder
+{
+    TurretBlueprint turretToBuild;
+    List<TurretBlueprint> shop;
+    Map<TurretBlueprint, int> owned = [];
+    Deal deal;
+    int money = 300;
+    float cooldown = 1.0;
+    int ticks;
+    int built;
+    int refunds;
+    int tags;
+    int range;
+    int high;
+    int priced;
+    int named;
+    int shots;
+}
+
+[Tick]
+system Builder_Build(mut Builder builder, Time time)
+{
+    builder.ticks++;
+    if (!(builder.turretToBuild != default)) return;
+    if (!TurretBlueprint_Affordable(builder.turretToBuild, builder.money))
+    {
+        builder.turretToBuild = default;
+        return;
+    }
+    builder.money -= builder.turretToBuild.cost;
+    if (builder.deal.blueprint == builder.turretToBuild) builder.money += builder.deal.discount;
+    TurretBlueprint_Place(builder.turretToBuild, builder);
+    builder.cooldown = TurretBlueprint_Cooled(builder.turretToBuild, time, builder.cooldown);
+    builder.refunds += TurretBlueprint_Refund(builder.turretToBuild);
+    builder.tags += builder.turretToBuild.tags.count;
+    foreach (var stage in builder.turretToBuild.stages) builder.shots += stage.shots;
+    builder.range += int(builder.turretToBuild.coverage.range);
+    builder.priced += Prices_Price(builder.turretToBuild, 1) + TurretBlueprint_Total(builder.turretToBuild);
+    builder.named += builder.turretToBuild.name.length;
+    if (builder.owned.Has(builder.turretToBuild)) builder.owned[builder.turretToBuild] += 1;
+    else builder.owned[builder.turretToBuild] = 1;
+    var next = builder.turretToBuild.upgrade;
+    builder.turretToBuild = next;
+}
+
+[Tick]
+system Builder_Count(mut Builder builder)
+{
+    builder.high = 0;
+    foreach (var each in builder.shop)
+    {
+        if (each != default && each.tier == Tier.High) builder.high++;
+    }
+}
+
+command(TurretBlueprint choice) Builder_Pick(mut Builder builder, with ownership)
+{
+    if (builder.shop.Contains(choice)) builder.turretToBuild = choice;
+}
+
+component Turret
+{
+    TurretBlueprint blueprint;
+    int level;
+}
+
+[Tick]
+system Turret_Rise(mut Turret turret)
+{
+    if (turret.level > 0 || !(turret.blueprint != default)) return;
+    turret.level = 1;
+    var next = turret.blueprint.upgrade;
+    Send(PurrShown_Game_TurretBlueprint_int { self = this, line = 1306318920, a0 = next, a1 = turret.level });
+}
+
+data TurretBlueprint
+{
+    string name;
+    int cost = 100;
+    Prefab prefab;
+    Tier tier;
+    Coverage coverage;
+    List<int> upgradeCosts;
+    List<Stage> stages;
+    List<string> tags;
+    TurretBlueprint upgrade;
+    int refund = 25;
+}
+
+struct Deal
+{
+    TurretBlueprint blueprint;
+    int discount;
+}
+
+bool TurretBlueprint_Affordable(TurretBlueprint self, int money)
+{
+    return self != default && money >= TurretBlueprint_CostAt(self, 0);
+}
+
+enum Tier
+{
+    Low,
+    High,
+}
+
+struct Coverage
+{
+    float range;
+    int targets;
+}
+
+struct Stage
+{
+    int shots;
+    float delay;
+}
+
+void TurretBlueprint_Place(TurretBlueprint self, mut Builder builder)
+{
+    Builder_Make(builder, self);
+}
+
+float TurretBlueprint_Cooled(TurretBlueprint self, Time time, float left)
+{
+    return Math.Max(0.0, left - time.delta);
+}
+
+int TurretBlueprint_Refund(TurretBlueprint self)
+{
+    return self.refund;
+}
+
+int Prices_Price(TurretBlueprint blueprint, int level)
+{
+    return (blueprint != default) ? TurretBlueprint_CostAt(blueprint, level) : 0;
+}
+
+int TurretBlueprint_Total(TurretBlueprint self)
+{
+    mut int sum = self.cost;
+    foreach (var step in self.upgradeCosts) sum += step;
+    return sum;
+}
+
+int TurretBlueprint_CostAt(TurretBlueprint self, int level)
+{
+    return level < self.upgradeCosts.count ? self.cost + self.upgradeCosts[level] : TurretBlueprint_Total(self);
+}
+
+void Builder_Make(mut Builder builder, TurretBlueprint blueprint)
+{
+    Spawn(blueprint.prefab);
+    builder.built++;
+}
+
+[Shown]
+event PurrShown_Game_TurretBlueprint_int
+{
+    Entity self;
+    int line;
+    TurretBlueprint a0;
+    int a1;
+}

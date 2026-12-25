@@ -1,0 +1,8 @@
+// expect: a local event's handler can't query 'Body', which is match state
+component Body { float x; }
+local event Opened { int page; }
+scene Main { }
+local event(Opened opened) Show(query (Body body) bodies)
+{
+    foreach (var row in bodies) Debug.Log($"{row.body.x + opened.page}");
+}

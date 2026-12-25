@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Purr rooms test</title>
+</head>
+<body>
+<script>
+  // One of the two players web_rooms.mjs runs in a page: the query says which
+  // (who), its arguments (args=host, or args=join,K7QF2M) and where the relay
+  // is. Every line it prints goes to the page around it, and what the page
+  // tells it once it happened (like 'leave'), the program asks for:
+  // purr_web_eval("told.delete('leave')").
+  const query = new URLSearchParams(location.search);
+  const tell = line => {
+    console.log(line);
+    parent.postMessage({ who: query.get('who'), line: String(line) }, '*');
+  };
+  const told = new Set();
+  // Once a player fails, the page asks every frame how each of its data channels
+  // stands (watch, below): whether it opened, and what went each way.
+  const channels = [];
+  addEventListener('message', ({ data }) => {
+    if (data && data.tell) told.add(data.tell);
+    if (data && data.account) {
+      for (const c of channels) {
+        tell('rtc ' + c.id + ': ' + c.made + ' channel ' + c.channel.readyState + ', sent ' + c.sent + ', got ' + c.got
+             + ', buffered ' + c.channel.bufferedAmount);
+      }
+      tell('account given');
+    }
+  });
+  // Hold the host's registration until its program checks that no invite is
+  // offered yet. Release it by an explicit signal, independently of timing.
+  let registration = null;
+  function releaseRegistration() {
+    if (!registration) return false;
+    registration();
+    registration = null;
+    return true;
+  }
+  if (['host', 'handover-host'].includes(query.get('args'))) {
+    const Socket = WebSocket;
+    window.WebSocket = class extends Socket {
+      // Purr's relay registers a room in text, {host: ...}; PurrLay's host in binary, its hello first
+      send(data) {
+        let said = null;
+        try {
+          said = JSON.parse(typeof data === 'string' ? data : new TextDecoder().decode(data));
+        } catch { /* Not JSON: PurrLay's keepalive or a datagram */ }
+        if (said && (said.host || said.clientSecret)) registration = () => super.send(data);
+        else super.send(data);
+      }
+    };
+  }
+  // Retain handshake progress if a hosted run fails before the match connects.
+  // These listeners observe WebRTC without changing its signaling or packets:
+  // each connection's states, and its data channel's opening, closing and
+  // the messages it sent and got (said as a program fails).
+  const Peer = RTCPeerConnection;
+  let peers = 0;
+  let closed = 0;
+  function checkHostOpen() {
+    tell('host open ms ' + (performance.now() - window.hostStart).toFixed(2));
+    const expected = /^wss?:/.test(query.get('relay')) ? 1 : 0;
+    if (peers !== expected || closed !== expected || channels.length)
+      tell('FAIL: host startup made ' + peers + ' peers, closed ' + closed + ', expected ' + expected + ' and no channels');
+  }
+  const watch = (id, channel, made) => {
+    const seen = { id, made, channel, sent: 0, got: 0 };
+    channels.push(seen);
+    const send = channel.send.bind(channel);
+    channel.send = data => {
+      seen.sent++;
+      send(data);
+    };
+    channel.addEventListener('message', () => { seen.got++; });
+    for (const event of ['open', 'close', 'error']) channel.addEventListener(event, () => tell('rtc ' + id + ': ' + made + ' channel ' + event));
+  };
+  window.RTCPeerConnection = class extends Peer {
+    constructor(...args) {
+      const start = performance.now();
+      super(...args);
+      const id = ++peers;
+      tell('rtc ' + id + ': constructor ms ' + (performance.now() - start).toFixed(2));
+      this.id = id;
+      for (const event of ['iceconnectionstatechange', 'connectionstatechange']) {
+        this.addEventListener(event, () => tell('rtc ' + id + ': ice ' + this.iceConnectionState + ', connection ' + this.connectionState));
+      }
+      // (Before purr.js's ondatachannel, which is set after: a channel can be open already, with no open event to come)
+      this.addEventListener('datachannel', event => {
+        tell('rtc ' + id + ': their channel came, ' + event.channel.readyState);
+        watch(id, event.channel, 'their');
+      });
+    }
+    close() {
+      super.close();
+      if (this.signalingState === 'closed') closed++;
+    }
+    createDataChannel(...args) {
+      const channel = super.createDataChannel(...args);
+      watch(this.id, channel, 'our');
+      return channel;
+    }
+  };
+  var Purr = {
+    arguments: (query.get('args') || '').split(',').filter(Boolean),
+    relay: query.get('relay'),
+    iceTransportPolicy: query.get('policy') || 'all',
+    print: tell,
+    printErr: tell,
+    onExit: code => tell('exit ' + code),
+    onAbort: reason => tell('abort: ' + reason),
+  };
+</script>
+{{{ SCRIPT }}}
+</body>
+</html>

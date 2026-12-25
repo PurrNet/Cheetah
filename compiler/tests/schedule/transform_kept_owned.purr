@@ -1,0 +1,32 @@
+// Prediction.Owned goes by who owns an entity or one above it, and reads no Transform: the Transforms prefabs
+// offer are kept where code reaches them, as in any match, and under an owned entity too.
+
+settings { prediction = Prediction.Owned; }
+
+component Health { int hp = 10; }
+component Mover { float3 velocity; }
+
+scene Main { }
+
+prefab Rock { offered Transform; Health; entity Part { offered Transform; Health; } }
+prefab Car { offered Transform; Mover; entity Seat { offered Transform; Health; } }
+
+event(EarlySpawned) Setup(with Main)
+{
+    Spawn(Rock);
+}
+
+event(PlayerJoined joined) Join()
+{
+    Spawn(Car, Owner { player = joined.player });
+}
+
+system Move(mut Transform transform, Mover mover, Time time)
+{
+    transform.localPosition += mover.velocity * time.dt;
+}
+
+system Hurt(mut Health health)
+{
+    health.hp -= 1;
+}

@@ -1,0 +1,8 @@
+// What Unity's bake declares for a scene (compiler/cli/unity_assets.c, unity_declarations): its objects are made as
+// the scene loads. Here two Player Spawners of compiler/csharp/tests/identity-player-spawner: the one of its
+// objects.tprefab, and one with Despawn On Leave off.
+event(EarlySpawned) Fill(with Main)
+{
+    Spawn(SpawnerPrefab);
+    Spawn(PlayerSpawner { playerPrefab = AvatarPrefab, despawnOnLeave = false }, Transform { localPosition = float3(5, 0, 0) });
+}

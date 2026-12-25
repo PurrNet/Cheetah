@@ -1,0 +1,20 @@
+{"localFields": [
+  {"of": "Kit.Lamp", "field": "lit", "reads": ["uses.purr"], "writes": ["uses/Kit/kit.purr"]},
+  {"of": "Kit.Lamp", "field": "glow", "reads": ["uses/Kit/kit.purr"], "writes": ["uses/Kit/kit.purr"]},
+  {"of": "Box", "field": "seen", "reads": ["uses.purr"], "writes": []},
+  {"of": "Box", "field": "shown", "reads": [], "writes": ["uses.purr"]},
+  {"of": "Box", "field": "both", "reads": ["uses.purr"], "writes": ["uses.purr"]},
+  {"of": "Box", "field": "count", "reads": ["uses.purr"], "writes": ["uses.purr"]},
+  {"of": "Box", "field": "ticked", "reads": ["uses.purr"], "writes": ["uses.purr"]},
+  {"of": "Box", "field": "at", "reads": ["uses.purr"], "writes": ["uses.purr"]},
+  {"of": "Box", "field": "mark", "reads": ["uses.purr"], "writes": ["uses.purr"]},
+  {"of": "Box", "field": "marks", "reads": ["uses.purr"], "writes": ["uses.purr"]},
+  {"of": "Box", "field": "listed", "reads": ["uses.purr"], "writes": []},
+  {"of": "Box", "field": "passed", "reads": ["uses.purr"], "writes": []},
+  {"of": "Box", "field": "handed", "reads": [], "writes": ["uses.purr"]},
+  {"of": "Box", "field": "lent", "reads": ["uses.purr"], "writes": ["uses.purr"]},
+  {"of": "Box", "field": "rowed", "reads": ["uses.purr"], "writes": []},
+  {"of": "Box", "field": "rowSet", "reads": [], "writes": ["uses.purr"]},
+  {"of": "Board", "field": "drawn", "reads": ["uses.purr"], "writes": ["uses.purr"]},
+  {"of": "Board", "field": "kept", "reads": ["uses.purr"], "writes": []}
+]}

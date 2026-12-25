@@ -1,0 +1,7 @@
+// expect: a query row can't have a written type: use 'foreach (var row in ...)'
+component Body { float x; }
+scene Main { }
+system Hits(query (Body body) bodies)
+{
+    foreach (Body row in bodies) Debug.Log($"{row.body.x}");
+}

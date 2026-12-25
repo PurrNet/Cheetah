@@ -1,0 +1,7 @@
+{
+    "name": "Refs",
+    "references": [
+        "PurrNet.Cheetah.Api"
+    ],
+    "autoReferenced": true
+}

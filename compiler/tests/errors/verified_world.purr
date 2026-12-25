@@ -1,0 +1,11 @@
+// expect: a view can't take a 'verified' World yet
+component Health { int value; }
+local singleton Fx { int count; }
+scene Main { }
+
+event(EarlySpawned) Setup(with Main) { Spawn(Health); }
+
+view Show(Health health, verified World world, mut Fx fx)
+{
+    fx.count = world.Get<Health>(this).value + health.value;
+}

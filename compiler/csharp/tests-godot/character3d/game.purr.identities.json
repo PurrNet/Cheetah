@@ -1,0 +1,17 @@
+{ "version": 1, "assembly": "Game",
+  "identities": [
+    { "name": "Hero3D", "class": "Hero3D", "file": "Hero3D.cs", "line": 9, "transform": false,
+      "fields": [
+        { "name": "Speed", "key": "Speed", "kind": "state", "serialized": true, "shape": 0, "default": "5.0" },
+        { "name": "JumpSpeed", "key": "JumpSpeed", "kind": "state", "serialized": true, "shape": 0, "default": "6.0" },
+        { "name": "Jumped", "key": "Jumped", "kind": "state", "serialized": true, "shape": 1 }
+      ],
+      "requires": [],
+      "methods": [{ "purr": "Hero3D_Setup", "method": "Setup", "kind": "on", "line": 16 }, { "purr": "Hero3D_Step", "method": "Step", "kind": "simulate", "line": 22 }],
+      "commands": [] }
+  ],
+  "shapes": [
+    { "form": "number", "type": "float" },
+    { "form": "number", "type": "int" }
+  ],
+  "enums": [] }

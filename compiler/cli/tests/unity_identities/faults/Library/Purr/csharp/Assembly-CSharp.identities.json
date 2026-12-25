@@ -1,0 +1,62 @@
+{ "version": 1, "assembly": "Assembly-CSharp",
+  "identities": [
+    { "name": "Game.Enemy", "class": "Game.Enemy", "file": "Assets/Scripts/Enemy.cs", "line": 7, "transform": false,
+      "fields": [
+        { "name": "speed", "key": "speed", "kind": "state", "serialized": true, "shape": 0, "default": "1" }
+      ],
+      "requires": ["Health"],
+      "methods": [{ "purr": "Game.Enemy_Chase", "method": "Chase", "kind": "simulate", "line": 13 }],
+      "commands": [] },
+    { "name": "Game.Inner", "class": "Game.Enemy+Inner", "file": "Assets/Scripts/Enemy.cs", "line": 19, "transform": false,
+      "fields": [],
+      "requires": [],
+      "methods": [],
+      "commands": [] },
+    { "name": "Game.Sidekick", "class": "Game.Sidekick", "file": "Assets/Scripts/Enemy.cs", "line": 24, "transform": false,
+      "fields": [],
+      "requires": [],
+      "methods": [],
+      "commands": [] },
+    { "name": "Health", "class": "Health", "file": "Assets/Scripts/Health.cs", "line": 3, "transform": false,
+      "fields": [
+        { "name": "hp", "key": "hp", "kind": "state", "serialized": true, "shape": 1, "default": "10" }
+      ],
+      "requires": [],
+      "methods": [],
+      "commands": [] },
+    { "name": "Odd", "class": "Odd", "file": "Assets/Scripts/Odd.cs", "line": 10, "transform": false,
+      "fields": [
+        { "name": "mode", "key": "mode", "kind": "state", "serialized": true, "shape": 2 },
+        { "name": "flags", "key": "flags", "kind": "state", "serialized": true, "shape": 3 },
+        { "name": "codes", "key": "codes", "kind": "state", "serialized": true, "shape": 5 },
+        { "name": "fine", "key": "fine", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "note", "key": "note", "kind": "state", "serialized": true, "shape": 6 }
+      ],
+      "requires": [],
+      "methods": [],
+      "commands": [] },
+    { "name": "Squad", "class": "Squad", "file": "Assets/Scripts/Squad.cs", "line": 3, "transform": false,
+      "fields": [
+        { "name": "size", "key": "size", "kind": "state", "serialized": true, "shape": 1 }
+      ],
+      "requires": ["Game.Sidekick", "Game.Inner"],
+      "methods": [{ "purr": "Squad_Count", "method": "Count", "kind": "simulate", "line": 9 }, { "purr": "Squad_CountInner", "method": "CountInner", "kind": "simulate", "line": 16 }],
+      "commands": [] },
+    { "name": "Trio", "class": "Trio", "file": "Assets/Scripts/Trio.cs", "line": 3, "transform": false,
+      "fields": [],
+      "requires": ["Health", "Odd"],
+      "methods": [{ "purr": "Trio_Count", "method": "Count", "kind": "simulate", "line": 7 }],
+      "commands": [] }
+  ],
+  "shapes": [
+    { "form": "number", "type": "float" },
+    { "form": "number", "type": "int" },
+    { "form": "enum", "type": "Kind", "enum": "Kind" },
+    { "form": "literal", "type": "bool3", "cs": "Unity.Mathematics.bool3" },
+    { "form": "number", "type": "long" },
+    { "form": "list", "type": "List<long>", "element": 4 },
+    { "form": "string", "type": "string" }
+  ],
+  "enums": [
+    { "name": "Kind", "members": ["None", "First", "Second"], "values": [0, 1, 5] }
+  ] }

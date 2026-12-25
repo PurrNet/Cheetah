@@ -1,0 +1,4 @@
+// expect: 'drops' can't hold a map, a set or a grid, because a data row is fixed at build time
+// expect: use a list of structs, like 'List<Drop> drops;' with 'struct Drop { Item item; int weight; }'
+data Item { Map<int, int> drops; }
+scene Main { }

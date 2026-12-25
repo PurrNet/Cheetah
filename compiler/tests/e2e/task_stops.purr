@@ -1,0 +1,89 @@
+// What ending an entity's tasks by their function ends, where one function awaits another and where a plain
+// function starts the task: the three things the C# front end's stops by a name rest on
+//
+//   `yield return Inner();`                    await Inner(alarm, false);                in the awaiting task's frame
+//   `yield return StartCoroutine(Inner());`    Task inner = Inner(alarm, true); await inner;       a task of its own
+//   `Invoke(nameof(Ring), 0.1f);`              Ring_Later(alarm, 0.1);        a task a plain function starts at the call
+
+component Alarm
+{
+    int stops;      // What it ends in tick 2: 0 nothing, 1 its Nested, Started and later call, 2 its Inner
+    int nested;     // 1 once Nested began, 2 once it went on after what it awaits
+    int started;    // 1 once Started began, 2 once it went on after the task it awaits
+    int inNested;   // Inner's last line, in the call Nested awaits
+    int inStarted;  // ...and in the task Started started
+    int rung;
+    bool invoking;  // A later call asked for is one that waits, in the line after it is asked for
+    int inners;     // Tick 1: how many of its tasks are an Inner
+    int left;       // Tick 2: ten for each task it has left, and one for each Inner among them
+    int after;      // Tick 8: the same again, once every wait is over
+}
+
+scene Main { }
+
+event(EarlySpawned) Setup(with Main)
+{
+    Spawn(Alarm { stops = 1 });
+    Spawn(Alarm);
+    Spawn(Alarm { stops = 2 });
+}
+
+async void Inner(mut Alarm alarm, bool own)
+{
+    await Wait.Ticks(3);
+    if (own) alarm.inStarted += 1;
+    else alarm.inNested += 1;
+}
+
+async void Nested(mut Alarm alarm)
+{
+    alarm.nested = 1;
+    await Inner(alarm, false);
+    alarm.nested = 2;
+}
+
+async void Started(mut Alarm alarm)
+{
+    alarm.started = 1;
+    Task inner = Inner(alarm, true);
+    await inner;
+    alarm.started = 2;
+}
+
+void Ring(mut Alarm alarm) { alarm.rung += 1; }
+
+async void Ring_Later(mut Alarm alarm, float after)
+{
+    await Wait.Seconds(after);
+    Ring(alarm);
+}
+
+// A plain function, as a C# method that calls Invoke is: the task is the entity's its component is of
+void Arm(mut Alarm alarm, Entity self)
+{
+    Ring_Later(alarm, 0.1);
+    alarm.invoking = Task.Count(self, Ring_Later) > 0;
+}
+
+system Go(mut Alarm alarm, Time time)
+{
+    if (time.tick == 1)
+    {
+        Nested(alarm);
+        Started(alarm);
+        Arm(alarm, this);
+        alarm.inners = Task.Count(this, Inner);
+    }
+    if (time.tick == 2)
+    {
+        if (alarm.stops == 1)
+        {
+            Task.CancelAll(this, Nested);
+            Task.CancelAll(this, Started);
+            Task.CancelAll(this, Ring_Later);
+        }
+        if (alarm.stops == 2) Task.CancelAll(this, Inner);
+        alarm.left = Task.Count(this) * 10 + Task.Count(this, Inner);
+    }
+    if (time.tick == 8) alarm.after = Task.Count(this) * 10 + Task.Count(this, Inner);
+}

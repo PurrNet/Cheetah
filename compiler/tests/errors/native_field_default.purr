@@ -1,0 +1,4 @@
+// expect: a component's [Native] field can't have a default: it always starts at 0
+settings { shards = true; reach = 8; }
+scene Main { }
+component Handle { [Native] long id = 3; }

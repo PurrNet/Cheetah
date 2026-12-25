@@ -1,0 +1,891 @@
+settings
+{
+    title = "LINQ";
+    tickRate = 30;
+    maxPlayers = 2;
+}
+
+scene Main { }
+
+event(EarlySpawned) Game_Setup(with Main)
+{
+    Spawn(Ledger);
+}
+
+component Ledger
+{
+    int ticks;
+    List<int> scores = [];
+    List<int> marks = [default, default, default, default, default, default];
+    Queue<int> orders = Queue<int> { };
+    Stack<int> undo = Stack<int> { };
+    Set<int> seen = [];
+    Map<int, int> prices = [];
+    List<float> reaches = [];
+    List<float> wide = [];
+    List<double> weights = [];
+    List<long> sizes = [];
+    List<Unit> units = [];
+    int whereCount;
+    int selected;
+    int taken;
+    int takenAll;
+    int takenNone;
+    int skipped;
+    int takeWhile;
+    int skipWhile;
+    int distinct;
+    int distinctSum;
+    int reversedFirst;
+    int reversedHash;
+    int pageHash;
+    int joined;
+    int joinedTake;
+    int rangeSum;
+    int rangeFrom;
+    int queueFirst;
+    int queueHash;
+    int stackHash;
+    int stackReversed;
+    int queueReversed;
+    bool joinedAny;
+    bool any;
+    bool all;
+    bool contains;
+    int count;
+    int sumInt;
+    int min;
+    int max;
+    int first;
+    int firstOrDefault;
+    int last;
+    int lastOrDefault;
+    int single;
+    int singleOrDefault;
+    int elementAt;
+    int elementAtFiltered;
+    int elementAtOrDefault;
+    int byKeyCount;
+    int byValueLast;
+    int uniqueCount;
+    int fold;
+    int folded;
+    int foldedResult;
+    int toArray;
+    bool byKeyHas;
+    long longCount;
+    long sumLong;
+    float sumFloat;
+    float sumFloatWide;
+    float averageFloat;
+    double sumDouble;
+    double average;
+    double averageDouble;
+    double averageLong;
+    int nearest;
+    int nearestTie;
+    int lastTie;
+    int downTie;
+    int firstAfterSort;
+    int sortedHash;
+    int sortedScores;
+    int takeLoop;
+    int reverseLoop;
+    int rangeLoop;
+    int queueLoop;
+    int joinLoop;
+    int addedHash;
+    int removedHash;
+    int keysSum;
+    int valuesMax;
+    int entries;
+    int seenAbove;
+}
+
+[Tick]
+system Ledger_Fill(mut Ledger ledger)
+{
+    ledger.ticks++;
+    ledger.scores.Add(ledger.ticks * 7 % 11);
+    if (ledger.scores.count > 9) ledger.scores.RemoveAt(0);
+    ledger.marks[ledger.ticks % 6] = ledger.ticks * 5 % 9;
+    ledger.orders.Enqueue(ledger.ticks % 5);
+    if (ledger.orders.Count() > 4) ledger.orders.Dequeue();
+    ledger.undo.Push(ledger.ticks * 3 % 7);
+    if (ledger.ticks % 3 == 0) ledger.undo.Pop();
+    ledger.seen.Add(ledger.ticks % 6 * 2);
+    ledger.prices[ledger.ticks % 4] = ledger.ticks * 3;
+    ledger.reaches.Add(0.1 * (ledger.ticks % 7));
+    if (ledger.reaches.count > 6) ledger.reaches.RemoveAt(0);
+    ledger.wide.Clear();
+    ledger.wide.Add(16777216.0);
+    ledger.wide.Add(1.0);
+    ledger.wide.Add(ledger.ticks % 2 == 0 ? 1.0 : 3.0);
+    ledger.weights.Add(ledger.ticks * 0.3d);
+    if (ledger.weights.count > 5) ledger.weights.RemoveAt(0);
+    ledger.sizes.Add(ledger.ticks * 1000000007L);
+    if (ledger.sizes.count > 4) ledger.sizes.RemoveAt(0);
+    ledger.units.Add(Unit { id = ledger.ticks, hp = ledger.ticks * 7 % 5, team = ledger.ticks % 3, reach = 0.5 * (ledger.ticks % 4) });
+    if (ledger.units.count > 7) ledger.units.RemoveAt(0);
+}
+
+[Tick]
+system Ledger_Steps(mut Ledger ledger)
+{
+    mut int count = 0;
+    foreach (var s in ledger.scores)
+    {
+        if (!(s > 4)) continue;
+        count += 1;
+    }
+    ledger.whereCount = count;
+    mut int sum = 0;
+    foreach (var s in ledger.scores)
+    {
+        var t2 = s * 3;
+        if (!(t2 % 2 == 0)) continue;
+        sum += t2;
+    }
+    ledger.selected = sum;
+    mut int sum2 = 0;
+    mut int taken = 0;
+    foreach (var item in ledger.scores)
+    {
+        if (taken >= 3) break;
+        taken += 1;
+        sum2 += item;
+    }
+    ledger.taken = sum2;
+    mut int count2 = 0;
+    mut int taken2 = 0;
+    foreach (var item in ledger.scores)
+    {
+        if (taken2 >= 100) break;
+        taken2 += 1;
+        count2 += 1;
+    }
+    ledger.takenAll = count2;
+    mut int count3 = 0;
+    mut int taken3 = 0;
+    foreach (var item in ledger.scores)
+    {
+        if (taken3 >= -2) break;
+        taken3 += 1;
+        count3 += 1;
+    }
+    ledger.takenNone = count3;
+    mut int sum3 = 0;
+    for (int i2 = 4; i2 < ledger.scores.count; i2++)
+    {
+        var item = ledger.scores[i2];
+        sum3 += item;
+    }
+    ledger.skipped = sum3;
+    mut int count4 = 0;
+    foreach (var s in ledger.scores)
+    {
+        if (!(s != 0)) break;
+        count4 += 1;
+    }
+    ledger.takeWhile = count4;
+    mut int sum4 = 0;
+    mut bool skipping = true;
+    foreach (var s in ledger.scores)
+    {
+        if (skipping && (s < 8)) continue;
+        skipping = false;
+        sum4 += s;
+    }
+    ledger.skipWhile = sum4;
+    mut int count5 = 0;
+    mut Set<int> seen = [];
+    foreach (var item in ledger.marks)
+    {
+        if (!seen.Add(item)) continue;
+        count5 += 1;
+    }
+    ledger.distinct = count5;
+    mut int sum5 = 0;
+    mut Set<int> seen2 = [];
+    foreach (var s in ledger.scores)
+    {
+        var s2 = s % 4;
+        if (!seen2.Add(s2)) continue;
+        sum5 += s2;
+    }
+    ledger.distinctSum = sum5;
+    mut int first = default;
+    for (int i3 = ledger.scores.count - 1; i3 >= 0; i3--)
+    {
+        var item = ledger.scores[i3];
+        first = item;
+        break;
+    }
+    ledger.reversedFirst = first;
+    mut List<int> list = [];
+    for (int i4 = ledger.scores.count - 1; i4 >= 0; i4--)
+    {
+        var s = ledger.scores[i4];
+        if (!(s > 2)) continue;
+        list.Add(s);
+    }
+    ledger.reversedHash = Ledger_Hash(list);
+    mut List<int> list2 = [];
+    mut int taken4 = 0;
+    for (int i5 = 2; i5 < ledger.scores.count; i5++)
+    {
+        var item = ledger.scores[i5];
+        if (taken4 >= 3) break;
+        taken4 += 1;
+        list2.Add(item);
+    }
+    ledger.pageHash = Ledger_Hash(list2);
+    mut int count6 = 0;
+    foreach (var s in ledger.scores)
+    {
+        if (s > 3) count6 += 1;
+    }
+    foreach (var s in ledger.marks)
+    {
+        if (s > 3) count6 += 1;
+    }
+    ledger.joined = count6;
+    mut int sum6 = 0;
+    mut int taken5 = 0;
+    mut bool ended = false;
+    foreach (var item in ledger.scores)
+    {
+        if (taken5 >= 11)
+        {
+            ended = true;
+            break;
+        }
+        taken5 += 1;
+        sum6 += item;
+    }
+    if (!ended)
+    {
+        foreach (var item in ledger.marks)
+        {
+            if (taken5 >= 11) break;
+            taken5 += 1;
+            sum6 += item;
+        }
+    }
+    ledger.joinedTake = sum6;
+    mut bool any = false;
+    mut bool ended2 = false;
+    foreach (var s in ledger.scores)
+    {
+        if (s == 8)
+        {
+            any = true;
+            ended2 = true;
+            break;
+        }
+    }
+    if (!ended2)
+    {
+        foreach (var s in ledger.marks)
+        {
+            if (s == 8)
+            {
+                any = true;
+                break;
+            }
+        }
+    }
+    ledger.joinedAny = any;
+    mut int sum7 = 0;
+    var count7 = ledger.ticks % 5;
+    for (int item = 0; item < count7; item++)
+    {
+        sum7 += item;
+    }
+    ledger.rangeSum = sum7;
+    mut int sum8 = 0;
+    for (int i6 = 0; i6 < 3; i6++)
+    {
+        var i = ledger.ticks + i6;
+        sum8 += i * i;
+    }
+    ledger.rangeFrom = sum8;
+    mut int first2 = default;
+    for (int i7 = ledger.orders.head; i7 < ledger.orders.items.count; i7++)
+    {
+        var o = ledger.orders.items[i7];
+        if (!(o > 1)) continue;
+        first2 = o;
+        break;
+    }
+    ledger.queueFirst = first2;
+    mut List<int> list3 = [];
+    for (int i8 = ledger.orders.head; i8 < ledger.orders.items.count; i8++)
+    {
+        var o = ledger.orders.items[i8];
+        list3.Add(o * 2);
+    }
+    ledger.queueHash = Ledger_Hash(list3);
+    mut List<int> list4 = [];
+    mut int taken6 = 0;
+    for (int i9 = ledger.undo.items.count - 1; i9 >= 0; i9--)
+    {
+        var item = ledger.undo.items[i9];
+        if (taken6 >= 3) break;
+        taken6 += 1;
+        list4.Add(item);
+    }
+    ledger.stackHash = Ledger_Hash(list4);
+    mut List<int> list5 = [];
+    for (int i10 = 0; i10 < ledger.undo.items.count; i10++)
+    {
+        var item = ledger.undo.items[i10];
+        list5.Add(item);
+    }
+    ledger.stackReversed = Ledger_Hash(list5);
+    mut int first3 = default;
+    for (int i11 = ledger.orders.items.count - 1; i11 >= ledger.orders.head; i11--)
+    {
+        var item = ledger.orders.items[i11];
+        first3 = item;
+        break;
+    }
+    ledger.queueReversed = first3;
+}
+
+[Tick]
+system Ledger_Ends(mut Ledger ledger)
+{
+    mut bool any = false;
+    foreach (var s in ledger.scores)
+    {
+        if (s > 9)
+        {
+            any = true;
+            break;
+        }
+    }
+    ledger.any = any;
+    mut bool all = true;
+    foreach (var s in ledger.scores)
+    {
+        if (!(s >= 0))
+        {
+            all = false;
+            break;
+        }
+    }
+    ledger.all = all;
+    mut int count = 0;
+    foreach (var s in ledger.scores)
+    {
+        if (s % 3 == 0) count += 1;
+    }
+    ledger.count = count;
+    mut long count2 = 0;
+    foreach (var s in ledger.scores)
+    {
+        if (s > 2) count2 += 1;
+    }
+    ledger.longCount = count2;
+    mut int sum = 0;
+    foreach (var item in ledger.scores)
+    {
+        sum += item;
+    }
+    ledger.sumInt = sum;
+    mut double sum2Total = 0;
+    mut float sum2 = 0;
+    foreach (var item in ledger.reaches)
+    {
+        sum2Total += double(item);
+    }
+    sum2 = float(sum2Total);
+    ledger.sumFloat = sum2;
+    mut double sum3Total = 0;
+    mut float sum3 = 0;
+    foreach (var item in ledger.wide)
+    {
+        sum3Total += double(item);
+    }
+    sum3 = float(sum3Total);
+    ledger.sumFloatWide = sum3;
+    mut double sum4 = 0;
+    foreach (var item in ledger.weights)
+    {
+        sum4 += item;
+    }
+    ledger.sumDouble = sum4;
+    mut long sum5 = 0;
+    foreach (var item in ledger.sizes)
+    {
+        sum5 += item;
+    }
+    ledger.sumLong = sum5;
+    mut int least = 2147483647;
+    foreach (var item in ledger.scores)
+    {
+        least = Math.Min(least, item);
+    }
+    ledger.min = least;
+    mut int greatest = -2147483647 - 1;
+    foreach (var s in ledger.scores)
+    {
+        greatest = Math.Max(greatest, s * 2);
+    }
+    ledger.max = greatest;
+    mut long averageTotal = 0;
+    mut long averageCount = 0;
+    mut double average = 0;
+    foreach (var item in ledger.scores)
+    {
+        averageTotal += long(item);
+        averageCount += 1;
+    }
+    if (averageCount > 0) average = double(averageTotal) / double(averageCount);
+    ledger.average = average;
+    mut double average2Total = 0;
+    mut long average2Count = 0;
+    mut float average2 = 0;
+    foreach (var item in ledger.reaches)
+    {
+        average2Total += double(item);
+        average2Count += 1;
+    }
+    if (average2Count > 0) average2 = float(average2Total / double(average2Count));
+    ledger.averageFloat = average2;
+    mut double average3Total = 0;
+    mut long average3Count = 0;
+    mut double average3 = 0;
+    foreach (var w in ledger.weights)
+    {
+        average3Total += w * 2;
+        average3Count += 1;
+    }
+    if (average3Count > 0) average3 = average3Total / double(average3Count);
+    ledger.averageDouble = average3;
+    mut long average4Total = 0;
+    mut long average4Count = 0;
+    mut double average4 = 0;
+    foreach (var item in ledger.sizes)
+    {
+        average4Total += item;
+        average4Count += 1;
+    }
+    if (average4Count > 0) average4 = double(average4Total) / double(average4Count);
+    ledger.averageLong = average4;
+    mut int first = default;
+    foreach (var s in ledger.scores)
+    {
+        if (s > 5)
+        {
+            first = s;
+            break;
+        }
+    }
+    ledger.first = first;
+    mut int first2 = default;
+    foreach (var s in ledger.scores)
+    {
+        if (s > 100)
+        {
+            first2 = s;
+            break;
+        }
+    }
+    ledger.firstOrDefault = first2;
+    ledger.last = ledger.scores[ledger.scores.count - 1];
+    mut int last = default;
+    foreach (var s in ledger.scores)
+    {
+        if (s < 3) last = s;
+    }
+    ledger.lastOrDefault = last;
+    mut int single = default;
+    foreach (var s in ledger.scores)
+    {
+        if (s == ledger.scores[0])
+        {
+            single = s;
+            break;
+        }
+    }
+    ledger.single = single;
+    mut int single2 = default;
+    foreach (var s in ledger.scores)
+    {
+        if (s > 100)
+        {
+            single2 = s;
+            break;
+        }
+    }
+    ledger.singleOrDefault = single2;
+    ledger.contains = ledger.scores.Contains(5);
+    ledger.elementAt = ledger.scores[ledger.scores.count - 1];
+    mut int counted = 0;
+    mut int element = default;
+    foreach (var s in ledger.scores)
+    {
+        if (!(s > 1)) continue;
+        if (counted == 0)
+        {
+            element = s;
+            break;
+        }
+        counted += 1;
+    }
+    ledger.elementAtFiltered = element;
+    mut int counted2 = 0;
+    mut int element2 = default;
+    foreach (var s in ledger.scores)
+    {
+        if (!(s > 1)) continue;
+        if (counted2 == 5)
+        {
+            element2 = s;
+            break;
+        }
+        counted2 += 1;
+    }
+    ledger.elementAtOrDefault = element2;
+    mut Map<int, int> byKey = [];
+    foreach (var s in ledger.scores)
+    {
+        byKey[s] = s;
+    }
+    ledger.byKeyCount = byKey.count;
+    ledger.byKeyHas = byKey.Has(3);
+    mut Map<int, int> byValue = [];
+    foreach (var item in ledger.units)
+    {
+        byValue[item.id] = item.hp;
+    }
+    ledger.byValueLast = byValue[ledger.ticks];
+    mut Set<int> unique = [];
+    foreach (var s in ledger.scores)
+    {
+        unique.Add(s % 3);
+    }
+    ledger.uniqueCount = unique.count;
+    mut int result = default;
+    mut bool started = false;
+    foreach (var item in ledger.scores)
+    {
+        if (started) result = result * 2 + item;
+        else result = item;
+        started = true;
+    }
+    ledger.fold = result;
+    mut int result2 = 100;
+    foreach (var item in ledger.scores)
+    {
+        result2 = result2 - item;
+    }
+    ledger.folded = result2;
+    mut int total2 = 0;
+    mut int result3 = default;
+    foreach (var item in ledger.scores)
+    {
+        total2 = total2 + item;
+    }
+    result3 = total2 * 10;
+    ledger.foldedResult = result3;
+    mut List<int> list = [];
+    foreach (var s in ledger.scores)
+    {
+        if (!(s > 3)) continue;
+        list.Add(s);
+    }
+    ledger.toArray = Ledger_HashArray(list);
+}
+
+[Tick]
+system Ledger_Sorted(mut Ledger ledger)
+{
+    mut bool firstTaken = false;
+    mut float firstKey = default;
+    mut Unit first = default;
+    foreach (var u in ledger.units)
+    {
+        var key = u.reach;
+        if (!firstTaken || key < firstKey)
+        {
+            firstTaken = true;
+            firstKey = key;
+            first = u;
+        }
+    }
+    ledger.nearest = first.id;
+    mut bool first2Taken = false;
+    mut int first2Key = default;
+    mut int first2Key2 = default;
+    mut Unit first2 = default;
+    foreach (var u in ledger.units)
+    {
+        var key2 = u.team;
+        var tie = u.hp;
+        if (!first2Taken || key2 < first2Key || key2 == first2Key && tie < first2Key2)
+        {
+            first2Taken = true;
+            first2Key = key2;
+            first2Key2 = tie;
+            first2 = u;
+        }
+    }
+    ledger.nearestTie = first2.id;
+    mut bool lastTaken = false;
+    mut int lastKey = default;
+    mut int lastKey2 = default;
+    mut Unit last = default;
+    foreach (var u in ledger.units)
+    {
+        var key3 = u.team;
+        var tie2 = u.hp;
+        if (!lastTaken || key3 > lastKey || key3 == lastKey && tie2 <= lastKey2)
+        {
+            lastTaken = true;
+            lastKey = key3;
+            lastKey2 = tie2;
+            last = u;
+        }
+    }
+    ledger.lastTie = last.id;
+    mut bool first3Taken = false;
+    mut int first3Key = default;
+    mut int first3Key2 = default;
+    mut Unit first3 = default;
+    foreach (var u in ledger.units)
+    {
+        var key4 = u.hp;
+        var tie3 = u.team;
+        if (!first3Taken || key4 > first3Key || key4 == first3Key && tie3 < first3Key2)
+        {
+            first3Taken = true;
+            first3Key = key4;
+            first3Key2 = tie3;
+            first3 = u;
+        }
+    }
+    ledger.downTie = first3.id;
+    mut bool first4Taken = false;
+    mut int first4Key = default;
+    mut Unit first4 = default;
+    foreach (var u in ledger.units)
+    {
+        if (!(u.team == 1)) continue;
+        var key5 = u.hp;
+        if (!first4Taken || key5 < first4Key)
+        {
+            first4Taken = true;
+            first4Key = key5;
+            first4 = u;
+        }
+    }
+    ledger.firstAfterSort = first4.id;
+    mut List<Unit> list = ledger.units;
+    list.Sort(a, b)
+    {
+        if (a.team != b.team) return a.team < b.team;
+        return a.reach > b.reach;
+    }
+    ledger.sortedHash = Ledger_HashUnits(list);
+    mut List<int> list2 = ledger.scores;
+    list2.Sort(a2, b2)
+    {
+        if (a2 % 4 != b2 % 4) return a2 % 4 > b2 % 4;
+        return a2 < b2;
+    }
+    ledger.sortedScores = Ledger_Hash(list2);
+}
+
+[Tick]
+system Ledger_Loops(mut Ledger ledger)
+{
+    ledger.takeLoop = 0;
+    mut int taken = 0;
+    foreach (var s in ledger.scores)
+    {
+        if (taken >= 4) break;
+        taken += 1;
+        ledger.takeLoop = ledger.takeLoop * 3 + s;
+    }
+    ledger.reverseLoop = 0;
+    for (int i2 = ledger.scores.count - 1; i2 >= 0; i2--)
+    {
+        var s = ledger.scores[i2];
+        ledger.reverseLoop = ledger.reverseLoop * 3 % 100003 + s;
+    }
+    ledger.rangeLoop = 0;
+    for (int i3 = 0; i3 < 4; i3++)
+    {
+        var i = 1 + i3;
+        ledger.rangeLoop += i * ledger.ticks;
+    }
+    ledger.queueLoop = 0;
+    mut int skipped = 0;
+    for (int i4 = ledger.orders.head; i4 < ledger.orders.items.count; i4++)
+    {
+        var o = ledger.orders.items[i4];
+        if (skipped < 1)
+        {
+            skipped += 1;
+            continue;
+        }
+        ledger.queueLoop = ledger.queueLoop * 5 + o;
+    }
+    ledger.joinLoop = 0;
+    mut List<int> sItems = [];
+    foreach (var item in ledger.scores)
+    {
+        sItems.Add(item);
+    }
+    foreach (var item in ledger.marks)
+    {
+        sItems.Add(item);
+    }
+    foreach (var s in sItems) ledger.joinLoop = ledger.joinLoop * 7 % 100003 + s;
+    mut List<int> more = [];
+    for (int item = 0; item < 3; item++)
+    {
+        more.Add(item);
+    }
+    mut int taken2 = 0;
+    foreach (var s in ledger.scores)
+    {
+        if (!(s > 6)) continue;
+        if (taken2 >= 2) break;
+        taken2 += 1;
+        more.Add(s);
+    }
+    ledger.addedHash = Ledger_Hash(more);
+    mut List<int> copy = ledger.scores;
+    var reversed = copy;
+    for (int i5 = reversed.count - 1; i5 >= 0; i5--)
+    {
+        var s = reversed[i5];
+        if (s % 2 == 0) copy.Remove(s);
+    }
+    ledger.removedHash = Ledger_Hash(copy);
+    mut int sum = 0;
+    foreach (var entry in ledger.prices)
+    {
+        if (!(entry.key > 0)) continue;
+        sum += entry.key;
+    }
+    ledger.keysSum = sum;
+    mut int greatest = -2147483647 - 1;
+    foreach (var entry2 in ledger.prices)
+    {
+        greatest = Math.Max(greatest, entry2.value);
+    }
+    ledger.valuesMax = greatest;
+    mut int count = 0;
+    foreach (var p in ledger.prices)
+    {
+        if (p.value > 5) count += 1;
+    }
+    ledger.entries = count;
+    mut int count2 = 0;
+    foreach (var x in ledger.seen)
+    {
+        if (!(x > 2)) continue;
+        count2 += 1;
+    }
+    ledger.seenAbove = count2;
+}
+
+struct Unit
+{
+    int id;
+    int hp;
+    int team;
+    float reach;
+}
+
+int Ledger_Hash(List<int> values)
+{
+    mut int h = 17;
+    foreach (var v in values) h = (h * 31 + v + 1000) % 1000003;
+    return h;
+}
+
+int Ledger_HashArray(List<int> values)
+{
+    mut int h = 17;
+    for (int i = 0; i < values.count; i++) h = (h * 31 + values[i] + 1000) % 1000003;
+    return h;
+}
+
+int Ledger_HashUnits(List<Unit> values)
+{
+    mut int h = 17;
+    foreach (var u in values) h = (h * 31 + u.id + 1000) % 1000003;
+    return h;
+}
+
+// .NET's Queue<T>: a list, and the place of its first element beside it, so that taking one moves nothing. What
+// was taken is dropped once it is half of the list (and 16 at least): each element is moved once at most.
+// An empty queue gives the type's zero where .NET throws.
+[InPlace]
+struct Queue<T>
+{
+    List<T> items;
+    int head;
+
+    int Count() { return items.count - head; }
+    mut void Enqueue(T item) { items.Add(item); }
+    T Peek()
+    {
+        T none = default;
+        return head < items.count ? items[head] : none;
+    }
+    mut T Dequeue()
+    {
+        mut T item = default;
+        if (head >= items.count) return item;
+        item = items[head];
+        head += 1;
+        if (head == items.count)
+        {
+            items.Clear();
+            head = 0;
+        }
+        else if (head >= 16 && head * 2 >= items.count)
+        {
+            for (int i = head; i < items.count; i++) items[i - head] = items[i];
+            items.Resize(items.count - head);
+            head = 0;
+        }
+        return item;
+    }
+    mut void Clear()
+    {
+        items.Clear();
+        head = 0;
+    }
+}
+
+// .NET's Stack<T>: a list whose last element is the top. An empty stack gives the type's zero where .NET throws.
+[InPlace]
+struct Stack<T>
+{
+    List<T> items;
+
+    int Count() { return items.count; }
+    mut void Push(T item) { items.Add(item); }
+    T Peek()
+    {
+        T none = default;
+        return items.count > 0 ? items[items.count - 1] : none;
+    }
+    mut T Pop()
+    {
+        mut T top = default;
+        if (items.count == 0) return top;
+        top = items[items.count - 1];
+        items.Resize(items.count - 1);
+        return top;
+    }
+    mut void Clear() { items.Clear(); }
+}

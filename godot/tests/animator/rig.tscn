@@ -1,0 +1,179 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://tests/animator/actor.gd" id="actor"]
+[ext_resource type="Script" path="res://addons/purr/runtime/purr_animator.gd" id="animator"]
+[ext_resource type="Script" path="res://tests/animator/walker.gd" id="walker"]
+[ext_resource type="Script" path="res://tests/animator/asked.gd" id="asked"]
+
+[sub_resource type="Animation" id="raise"]
+resource_name = "Raise"
+length = 1.01
+tracks/0/type = "position_3d"
+tracks/0/path = NodePath("Rig:Root")
+tracks/0/keys = PackedFloat32Array(0, 1, 2, 0, 0, 1.01, 1, 6, 0, 0)
+tracks/1/type = "rotation_3d"
+tracks/1/path = NodePath("Rig:Tip")
+tracks/1/keys = PackedFloat32Array(0, 1, 0, 0, 0, 1, 1.01, 1, 0, 0, 0.70710678, 0.70710678)
+tracks/2/type = "scale_3d"
+tracks/2/path = NodePath("Rig:Tip")
+tracks/2/keys = PackedFloat32Array(0, 1, 1, 1, 1, 1.01, 1, 1, 1, 2)
+
+[sub_resource type="AnimationLibrary" id="library"]
+_data = { &"Raise": SubResource("raise") }
+
+[sub_resource type="AnimationNodeAnimation" id="reach"]
+animation = &"Raise"
+
+[sub_resource type="AnimationNodeStateMachineTransition" id="start"]
+advance_mode = 2
+
+[sub_resource type="AnimationNodeStateMachine" id="machine"]
+states/Reach/node = SubResource("reach")
+states/Reach/position = Vector2(400, 100)
+transitions = ["Start", "Reach", SubResource("start")]
+
+[sub_resource type="Animation" id="stride"]
+resource_name = "Walk"
+length = 1.01
+tracks/0/type = "position_3d"
+tracks/0/path = NodePath("Rig:Hips")
+tracks/0/keys = PackedFloat32Array(0, 1, 0, 1, 0, 1.01, 1, 0, 1, 4)
+tracks/1/type = "rotation_3d"
+tracks/1/path = NodePath("Rig:Tip")
+tracks/1/keys = PackedFloat32Array(0, 1, 0, 0, 0, 1, 1.01, 1, 0, 0, 0.70710678, 0.70710678)
+
+[sub_resource type="AnimationLibrary" id="strides"]
+_data = { &"Walk": SubResource("stride") }
+
+[sub_resource type="AnimationNodeAnimation" id="striding"]
+animation = &"Walk"
+
+[sub_resource type="AnimationNodeStateMachine" id="gait"]
+states/Walk/node = SubResource("striding")
+states/Walk/position = Vector2(400, 100)
+transitions = ["Start", "Walk", SubResource("start")]
+
+[sub_resource type="CapsuleShape3D" id="body"]
+radius = 0.4
+height = 1.8
+
+[sub_resource type="BoxShape3D" id="blade"]
+size = Vector3(1, 0.1, 0.1)
+
+[sub_resource type="BoxShape3D" id="floor"]
+size = Vector3(40, 1, 40)
+
+[sub_resource type="Animation" id="step"]
+resource_name = "Step"
+length = 1.0
+
+[sub_resource type="AnimationLibrary" id="steps"]
+_data = { &"Step": SubResource("step") }
+
+[sub_resource type="AnimationNodeAnimation" id="steps_once"]
+animation = &"Step"
+
+[sub_resource type="AnimationNodeBlendSpace1D" id="walk"]
+blend_point_0/node = SubResource("steps_once")
+blend_point_0/pos = 0.0
+
+[sub_resource type="AnimationNodeStateMachine" id="moves"]
+states/Walk/node = SubResource("walk")
+states/Walk/position = Vector2(400, 100)
+states/Run/node = SubResource("steps_once")
+states/Run/position = Vector2(600, 100)
+transitions = ["Start", "Walk", SubResource("start")]
+
+[node name="World" type="Node3D"]
+
+[node name="Floor" type="StaticBody3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.5, 0)
+
+[node name="Shape" type="CollisionShape3D" parent="Floor"]
+shape = SubResource("floor")
+
+[node name="Actor" type="Node3D" parent="."]
+script = ExtResource("actor")
+
+[node name="PurrAnimator" type="Node" parent="Actor"]
+script = ExtResource("animator")
+
+[node name="Rig" type="Skeleton3D" parent="Actor"]
+bones/0/name = "Root"
+bones/0/parent = -1
+bones/0/rest = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 2, 0, 0)
+bones/1/name = "Tip"
+bones/1/parent = 0
+bones/1/rest = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 3, 0)
+
+[node name="AnimationPlayer" type="AnimationPlayer" parent="Actor"]
+libraries = { &"": SubResource("library") }
+
+[node name="AnimationTree" type="AnimationTree" parent="Actor"]
+tree_root = SubResource("machine")
+anim_player = NodePath("../AnimationPlayer")
+active = false
+
+[node name="Walker" type="CharacterBody3D" parent="."]
+transform = Transform3D(0, 0, 1, 0, 1, 0, -1, 0, 0, 10, 0.01, 0)
+script = ExtResource("walker")
+
+[node name="Shape" type="CollisionShape3D" parent="Walker"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.9, 0)
+shape = SubResource("body")
+
+[node name="PurrAnimator" type="Node" parent="Walker"]
+script = ExtResource("animator")
+apply_root_motion = true
+
+[node name="Rig" type="Skeleton3D" parent="Walker"]
+bones/0/name = "Hips"
+bones/0/parent = -1
+bones/0/rest = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1, 0)
+bones/1/name = "Tip"
+bones/1/parent = 0
+bones/1/rest = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 3, 0)
+
+[node name="Hand" type="BoneAttachment3D" parent="Walker/Rig"]
+bone_name = "Tip"
+bone_idx = 1
+
+[node name="Blade" type="AnimatableBody3D" parent="Walker/Rig/Hand"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1, 0, 0)
+collision_layer = 2
+collision_mask = 0
+
+[node name="Shape" type="CollisionShape3D" parent="Walker/Rig/Hand/Blade"]
+shape = SubResource("blade")
+
+[node name="Guard" type="StaticBody3D" parent="Walker/Rig/Hand"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0.5)
+collision_layer = 2
+collision_mask = 0
+
+[node name="Shape" type="CollisionShape3D" parent="Walker/Rig/Hand/Guard"]
+shape = SubResource("blade")
+
+[node name="AnimationPlayer" type="AnimationPlayer" parent="Walker"]
+libraries = { &"": SubResource("strides") }
+
+[node name="AnimationTree" type="AnimationTree" parent="Walker"]
+root_motion_track = NodePath("Rig:Hips")
+tree_root = SubResource("gait")
+anim_player = NodePath("../AnimationPlayer")
+active = false
+
+[node name="Asked" type="Node3D" parent="."]
+script = ExtResource("asked")
+
+[node name="PurrAnimator" type="Node" parent="Asked"]
+script = ExtResource("animator")
+blend_parameters = { "Walk": "Speed" }
+
+[node name="AnimationPlayer" type="AnimationPlayer" parent="Asked"]
+libraries = { &"": SubResource("steps") }
+
+[node name="AnimationTree" type="AnimationTree" parent="Asked"]
+tree_root = SubResource("moves")
+anim_player = NodePath("../AnimationPlayer")
+active = false

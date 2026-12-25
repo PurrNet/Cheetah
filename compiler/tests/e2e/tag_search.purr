@@ -1,0 +1,128 @@
+// Queries that bind nothing: their loops read the entity alone, so they go through the entities in order and are
+// written once, whatever the number of archetypes (GameObject.FindWithTag in C#, get_nodes_in_group's like)
+
+component Thing { int number; }
+component Red { }
+component Blue { }
+component Heavy { int weight; }
+component Fast { float speed; }
+component Round { int radius; }
+component Old { int years; }
+component Off { }
+[Sparse] component Tagged { }
+[Sparse] component Muted { }
+singleton Found { int first = -1; int count; int order; }
+singleton Bound { int first = -1; int count; int order; }
+singleton FoundTagged { int first = -1; int count; int order; }
+singleton BoundTagged { int first = -1; int count; int order; }
+singleton Plan { int tick; }
+scene Main { }
+
+event(EarlySpawned) Setup(with Main)
+{
+    for (int i = 0; i < 64; i++)
+    {
+        var e = Spawn(Thing { number = i });
+        if (i % 2 == 1) e.Add(Red { });
+        if (i % 4 == 2) e.Add(Blue { });
+        if (i % 3 == 0) e.Add(Heavy { weight = i });
+        if (i % 5 == 0) e.Add(Fast { speed = 1.0 });
+        if (i % 7 == 0) e.Add(Round { radius = i });
+        if (i % 11 == 0) e.Add(Old { years = i });
+        if (i % 13 == 1) e.Add(Off { });
+        if (i % 2 == 0) e.Add(Tagged { });
+        if (i % 9 == 4) e.Add(Muted { });
+    }
+}
+
+// One leaves each tick: the first Red by its going, or by losing the tag
+system Leave(Thing thing, with Red, Plan plan)
+{
+    if (thing.number == plan.tick * 2 + 1)
+    {
+        if (plan.tick % 2 == 0) this.Destroy();
+        else this.Remove(Red);
+    }
+}
+
+[After(Leave)]
+system Search(query (with Red, without Off) reds, World world, mut Found found)
+{
+    mut Entity first = default;
+    foreach (var row in reds)
+    {
+        first = row.entity;
+        break;
+    }
+    found.first = first != default ? world.Get<Thing>(first).number : -1;
+    found.count = 0;
+    found.order = 0;
+    foreach (var row in reds)
+    {
+        int number = world.Get<Thing>(row.entity).number;
+        if (number % 3 == 0) continue;
+        found.count += 1;
+        found.order = found.order * 31 + number;
+    }
+}
+
+// The same of a query that binds Thing, whose loops are written for each archetype
+[After(Search)]
+system Compare(query (Thing thing, with Red, without Off) reds, mut Bound bound)
+{
+    bound.first = -1;
+    bound.count = 0;
+    bound.order = 0;
+    foreach (var row in reds)
+    {
+        if (bound.first < 0) bound.first = row.thing.number;
+        if (row.thing.number % 3 == 0) continue;
+        bound.count += 1;
+        bound.order = bound.order * 31 + row.thing.number;
+    }
+}
+
+[After(Compare), After(Untag)]
+system Next(mut Plan plan) { plan.tick += 1; }
+
+// Tags as Unity's are: sparse, a column of each archetype saying which of its rows have one
+system Untag(Thing thing, with Tagged, Plan plan)
+{
+    if (thing.number == plan.tick * 2) this.Remove(Tagged);
+}
+
+[After(Untag)]
+system SearchTagged(query (with Tagged, without Muted) tagged, World world, mut FoundTagged found)
+{
+    mut Entity first = default;
+    foreach (var row in tagged)
+    {
+        first = row.entity;
+        break;
+    }
+    found.first = first != default ? world.Get<Thing>(first).number : -1;
+    found.count = 0;
+    found.order = 0;
+    foreach (var row in tagged)
+    {
+        int number = world.Get<Thing>(row.entity).number;
+        if (number % 3 == 0) continue;
+        found.count += 1;
+        found.order = found.order * 31 + number;
+    }
+}
+
+[After(SearchTagged)]
+system CompareTagged(query (Thing thing, with Tagged, without Muted) tagged, mut BoundTagged bound)
+{
+    bound.first = -1;
+    bound.count = 0;
+    bound.order = 0;
+    foreach (var row in tagged)
+    {
+        if (bound.first < 0) bound.first = row.thing.number;
+        if (row.thing.number % 3 == 0) continue;
+        bound.count += 1;
+        bound.order = bound.order * 31 + row.thing.number;
+    }
+}

@@ -1,0 +1,789 @@
+// What a body is made of and what code asks of the world, with the Box2D
+// package (kit.purr): parts, bodies that change what they are, rays, shapes
+// that are cast and looked into, what's in a sensor, hits, and how the world
+// is tuned.
+
+#include <stdbool.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#include "kit.h"
+#include "purr/list.h"
+#include "purr/map.h"
+#include "purr/math.h"
+#include "purr/net.h"
+#include "purr/time.h"
+#include "purr_test.h"
+
+#ifdef BOX2D_TEST_JOBS
+#include "purr/jobs.h"
+#include "purr/platform.h"
+#endif
+
+// Built with the thread sanitizer (the tsan preset, which runs the label `threads`), where a tick of the crowd that
+// asks on every thread takes seconds: the same checks over fewer ticks
+#if defined(__SANITIZE_THREAD__)
+#define UNDER_TSAN 1
+#elif defined(__has_feature)
+#if __has_feature(thread_sanitizer)
+#define UNDER_TSAN 1
+#endif
+#endif
+#ifndef UNDER_TSAN
+#define UNDER_TSAN 0
+#endif
+
+// bridge.c
+void b2t_forget(void);
+void b2t_check(bool on, bool whenever);
+int32_t b2t_restores(void);
+void b2t_share_from(int32_t bodies);
+int32_t b2t_asking_threads(void);
+
+#define DT (1.0f / 60.0f)
+
+static purr_world a;
+static purr_world b;
+static purr_world kept;
+
+// Every image is written as what changed of the last one wherever it can be, and compared with the image
+// written whole (b2t_check), as in the package's other tests: parts, a body's type, what's asked and how the
+// world is tuned are each something an image in parts has to come out right after.
+static void start(purr_world *w, const Case which)
+{
+    b2t_forget();
+    b2t_check(true, true);
+    purr_world_init(w, DT);
+    w->Kit.which = which;
+}
+
+static void tick(purr_world *w, const int ticks)
+{
+    for (int i = 0; i < ticks; i++) purr_world_tick(w);
+}
+
+typedef bool has_fn(const purr_world *, purr_entity);
+
+// The one entity with this component
+static purr_entity the(const purr_world *w, has_fn *has)
+{
+    for (uint32_t i = 0; i < w->entities.next_unused; i++) {
+        const purr_entity e = purr_entity_in_slot(&w->entities, i);
+        if (has(w, e)) return e;
+    }
+    return (purr_entity){0};
+}
+
+static int count(const purr_world *w, has_fn *has)
+{
+    int found = 0;
+    for (uint32_t i = 0; i < w->entities.next_unused; i++) {
+        if (has(w, purr_entity_in_slot(&w->entities, i))) found++;
+    }
+    return found;
+}
+
+static Box2D_Body body_of(const purr_world *w, has_fn *has)
+{
+    return purr_get_Box2D_Body(w, the(w, has));
+}
+
+static void put(purr_world *w, has_fn *has, const Box2D_Body body)
+{
+    purr_set_Box2D_Body(w, the(w, has), body);
+}
+
+static Heard heard_by(const purr_world *w, has_fn *has)
+{
+    return purr_get_Heard(w, the(w, has));
+}
+
+static bool near(const float x, const float y)
+{
+    return purr_abs_f(x - y) < 0.01f;
+}
+
+static bool same(const purr_entity x, const purr_entity y)
+{
+    return purr_entity_equal(x, y);
+}
+
+static bool none(const purr_entity e)
+{
+    return purr_entity_is_null(e);
+}
+
+// Ticks until a tick steps nothing, and whether one came within `most`
+static bool rests(purr_world *w, const int most)
+{
+    for (int i = 0; i < most; i++) {
+        purr_world_tick(w);
+        if (!w->Box2D_Physics.moved) return true;
+    }
+    return false;
+}
+
+// A world at rest that nothing is done to: no tick steps it
+static bool stays(purr_world *w)
+{
+    const int64_t stamp = w->Box2D_Physics.stamp;
+    bool still = true;
+    for (int i = 0; i < 60; i++) {
+        purr_world_tick(w);
+        still = still && !w->Box2D_Physics.moved && w->Box2D_Physics.stamp == stamp;
+    }
+    return still;
+}
+
+// ---------------------------------------------------------------------------
+// Parts
+
+// The match of parts after its ticks, on every platform and in every
+// configuration: its parts' shapes are in Box2D's image, and whose each is in
+// the match.
+#define PARTS_HASH UINT64_C(0x88fc065fbc3ac969)
+#define PARTS_IMAGES_HASH UINT64_C(0x5aa186aa0a503547)
+
+enum { PART_TICKS = 420, SNIP = 200, FELL = 260, LOOK = 180 };
+
+// The match of parts, with every tick's hash: the tee's cap goes at one tick,
+// and the doomed body at another. With `again`, C's world is made from the
+// match's image before every tick. `at_look` is the world before either.
+static void play_parts(purr_world *w, uint64_t *hashes, const bool again, purr_world *at_look)
+{
+    start(w, Case_Parts);
+    for (int i = 0; i < PART_TICKS; i++) {
+        w->Kit.snip = i == SNIP;
+        w->Kit.fell = i == FELL;
+        if (again) b2t_forget();
+        purr_world_tick(w);
+        hashes[i] = purr_world_hash(w);
+        if (i == LOOK && at_look) purr_world_copy(at_look, w);
+    }
+}
+
+PURR_TEST(box2d_parts_are_shapes_of_their_body)
+{
+    static uint64_t went[PART_TICKS];
+    play_parts(&a, went, false, &kept);
+
+    const purr_world *w = &kept;
+    const purr_entity tee = the(w, purr_has_Tee);
+    const purr_entity cap = the(w, purr_has_Cap);
+    const Box2D_Part part = purr_get_Box2D_Part(w, cap);
+    PURR_CHECK(same(part.of, tee) && part.box != 0 && part.circle == 0);
+    const Box2D_Body thrown = body_of(w, purr_has_Thrown);
+    printf("    a bar of 2 by 1 with a cap of 1 by 1 for a part, thrown with an impulse of 3, goes at %g\n", (double)thrown.velocity.x);
+    PURR_CHECK(near(thrown.velocity.x, 1.0f) && thrown.velocity.y == 0.0f && thrown.spin == 0.0f);
+    const Box2D_Body on_cap = body_of(w, purr_has_OnCap);
+    const Box2D_Body on_bar = body_of(w, purr_has_OnBar);
+    printf("    a marble dropped on the cap rests at %g, and one beside it on the bar at %g\n", (double)on_cap.position.y,
+           (double)on_bar.position.y);
+    PURR_CHECK(near(on_cap.position.y, 2.25f) && near(on_bar.position.y, 1.15f));
+    const Heard marble = heard_by(w, purr_has_OnCap);
+    const Heard heard = heard_by(w, purr_has_Tee);
+    PURR_CHECK(marble.touched == 1 && same(marble.last, tee) && same(marble.part, the(w, purr_has_OnCap)) && same(marble.otherPart, cap));
+    PURR_CHECK(heard.touched == 3 && same(heard.last, the(w, purr_has_OnBar)) && same(heard.part, tee));
+    PURR_CHECK(same(heard.otherPart, the(w, purr_has_OnBar)));
+    const Heard on_bar_heard = heard_by(w, purr_has_OnBar);
+    PURR_CHECK(on_bar_heard.touched == 1 && same(on_bar_heard.part, the(w, purr_has_OnBar)) && same(on_bar_heard.otherPart, tee));
+    const purr_entity eye = the(w, purr_has_Eye);
+    const Heard post = heard_by(w, purr_has_Post);
+    const Heard through = heard_by(w, purr_has_Through);
+    PURR_CHECK(post.touched == 1 && post.parted == 1 && same(post.last, the(w, purr_has_Through)) && same(post.part, eye));
+    PURR_CHECK(through.touched == 2 && through.parted == 1 && same(through.last, the(w, purr_has_Floor)));
+    PURR_CHECK(body_of(w, purr_has_Through).position.y < 0.5f);
+    PURR_CHECK(count(w, purr_has_Stray) == 1 && !purr_has_Box2D_Part(w, the(w, purr_has_Stray)));
+    PURR_CHECK(w->Box2D_Physics.bodies == 8 && w->Box2D_Physics.shapes == 13);
+    PURR_CHECK(purr_map_count(w->Box2D_Physics.parts) == 5 && count(w, purr_has_Box2D_Part) == 5);
+    PURR_CHECK(!w->Box2D_Physics.moved || body_of(w, purr_has_Thrown).velocity.x > 0.0f);
+
+    w = &a;
+    PURR_CHECK(!purr_has_Cap(w, cap) && purr_has_Tee(w, tee));
+    const Box2D_Body fallen = body_of(w, purr_has_OnCap);
+    printf("    with the cap gone, the marble that was on it rests at %g\n", (double)fallen.position.y);
+    PURR_CHECK(near(fallen.position.y, 1.25f));
+    const Heard after = heard_by(w, purr_has_OnCap);
+    PURR_CHECK(after.touched == 2 && after.parted == 1 && same(after.last, tee) && same(after.otherPart, tee));
+    const Heard tee_after = heard_by(w, purr_has_Tee);
+    PURR_CHECK(tee_after.parted == 1 && tee_after.touched == 4);
+    PURR_CHECK(count(w, purr_has_Doomed) == 0 && count(w, purr_has_Limb) == 0);
+    PURR_CHECK(purr_map_count(w->Box2D_Physics.parts) == 2 && count(w, purr_has_Box2D_Part) == 2);
+    PURR_CHECK(purr_list_read_count(&w->heap, w->Box2D_Physics.gone) == 0 && purr_list_read_count(&w->heap, w->Box2D_Physics.shed) == 0);
+
+    uint64_t images = 0;
+    for (int i = 0; i < PART_TICKS; i++) images = purr_hash_more(images, &went[i], sizeof went[i]);
+    printf("    the world's hash is %016llx, and its %d images' %016llx\n", (unsigned long long)went[PART_TICKS - 1], (int)PART_TICKS,
+           (unsigned long long)purr_hash_end(images));
+    PURR_CHECK(went[PART_TICKS - 1] == PARTS_HASH);
+    PURR_CHECK(purr_hash_end(images) == PARTS_IMAGES_HASH);
+
+    static uint64_t again[PART_TICKS];
+    play_parts(&b, again, true, NULL);
+    for (int i = 0; i < PART_TICKS; i++) {
+        if (again[i] != went[i]) printf("    tick %d came out different\n", i);
+        PURR_REQUIRE(again[i] == went[i]);
+    }
+    purr_world_free(&b);
+
+    purr_world_copy(&b, &kept);
+    const uint32_t size = purr_world_pack(&kept, NULL, 0);
+    uint8_t *bytes = malloc(size);
+    PURR_REQUIRE(purr_world_pack(&kept, bytes, size) == size);
+    static purr_world joined;
+    b2t_forget();
+    PURR_REQUIRE(purr_world_unpack(&joined, bytes, size));
+    for (int i = LOOK + 1; i < PART_TICKS; i++) {
+        b.Kit.snip = joined.Kit.snip = i == SNIP;
+        b.Kit.fell = joined.Kit.fell = i == FELL;
+        purr_world_tick(&b);
+        purr_world_tick(&joined);
+        PURR_REQUIRE(purr_world_hash(&b) == went[i]);
+        PURR_REQUIRE(purr_world_hash(&joined) == went[i]);
+    }
+    free(bytes);
+    purr_world_free(&joined);
+    purr_world_free(&a);
+    purr_world_free(&b);
+    purr_world_free(&kept);
+}
+
+// ---------------------------------------------------------------------------
+// A body's type
+
+static void retype(purr_world *w, has_fn *has, const Box2D_BodyType type)
+{
+    Box2D_Body body = body_of(w, has);
+    body.type = type;
+    put(w, has, body);
+}
+
+PURR_TEST(box2d_a_body_changes_what_it_is)
+{
+    start(&a, Case_Kinds);
+    PURR_REQUIRE(rests(&a, 600));
+    PURR_CHECK(near(body_of(&a, purr_has_Shifter).position.y, 0.5f));
+
+    Box2D_Body body = body_of(&a, purr_has_Shifter);
+    body.type = Box2D_BodyType_Static;
+    body.position.y = 5.0f;
+    put(&a, purr_has_Shifter, body);
+    purr_world_tick(&a);
+    PURR_CHECK(a.Box2D_Physics.moved); // Written while everything slept: the world stepped
+    PURR_REQUIRE(rests(&a, 120));
+    body = body_of(&a, purr_has_Shifter);
+    PURR_CHECK(body.position.y == 5.0f && body.velocity.y == 0.0f);
+    PURR_CHECK(stays(&a));
+
+    body.type = Box2D_BodyType_Kinematic;
+    body.velocity = purr_f2(1.0f, 0.0f);
+    put(&a, purr_has_Shifter, body);
+    tick(&a, 60);
+    body = body_of(&a, purr_has_Shifter);
+    printf("    static, then kinematic at 1 m/s: a second later it's at (%g, %g)\n", (double)body.position.x, (double)body.position.y);
+    PURR_CHECK(near(body.position.x, 1.0f) && body.position.y == 5.0f && body.velocity.x == 1.0f);
+
+    retype(&a, purr_has_Shifter, Box2D_BodyType_Dynamic);
+    tick(&a, 20);
+    body = body_of(&a, purr_has_Shifter);
+    printf("    then dynamic: a third of a second later it's at (%g, %g), going (%g, %g)\n", (double)body.position.x, (double)body.position.y,
+           (double)body.velocity.x, (double)body.velocity.y);
+    PURR_CHECK(body.position.y < 4.6f && body.velocity.y < -3.0f && near(body.velocity.x, 1.0f));
+
+    body.type = Box2D_BodyType_Kinematic;
+    body.velocity = purr_f2(0.0f, 2.0f);
+    put(&a, purr_has_Shifter, body);
+    const float from = body.position.y;
+    tick(&a, 30);
+    body = body_of(&a, purr_has_Shifter);
+    PURR_CHECK(near(body.position.y, from + 1.0f) && body.velocity.y == 2.0f && body.velocity.x == 0.0f);
+
+    retype(&a, purr_has_Shifter, Box2D_BodyType_Static);
+    const float hung = body_of(&a, purr_has_Shifter).position.y;
+    PURR_REQUIRE(rests(&a, 120));
+    body = body_of(&a, purr_has_Shifter);
+    PURR_CHECK(body.position.y == hung && body.velocity.x == 0.0f && body.velocity.y == 0.0f);
+    PURR_CHECK(stays(&a));
+
+    retype(&a, purr_has_Shifter, Box2D_BodyType_Dynamic);
+    PURR_REQUIRE(rests(&a, 600));
+    body = body_of(&a, purr_has_Shifter);
+    printf("    and dynamic from static, it comes to rest at %g\n", (double)body.position.y);
+    PURR_CHECK(near(body.position.y, 0.5f));
+    PURR_CHECK(a.Box2D_Physics.bodies == 6 && a.Box2D_Physics.shapes == 6); // The same bodies and shapes all along
+    purr_world_free(&a);
+}
+
+PURR_TEST(box2d_what_rests_on_a_body_that_changes_stays_or_falls)
+{
+    start(&a, Case_Kinds);
+    PURR_REQUIRE(rests(&a, 600));
+    const float rode = body_of(&a, purr_has_Rider).position.y;
+    PURR_CHECK(near(rode, 1.5f));
+
+    retype(&a, purr_has_Base, Box2D_BodyType_Static);
+    purr_world_tick(&a);
+    PURR_CHECK(a.Box2D_Physics.moved);
+    PURR_REQUIRE(rests(&a, 600));
+    printf("    a crate that rested at %g on one that turned static rests at %g\n", (double)rode, (double)body_of(&a, purr_has_Rider).position.y);
+    PURR_CHECK(near(body_of(&a, purr_has_Rider).position.y, rode) && near(body_of(&a, purr_has_Rider).position.x, 10.0f));
+    PURR_CHECK(body_of(&a, purr_has_Base).type == Box2D_BodyType_Static);
+    PURR_CHECK(stays(&a));
+    Box2D_Body base = body_of(&a, purr_has_Base);
+    const float stood = base.position.x;
+    base.impulse = purr_f2(50.0f, 0.0f);
+    put(&a, purr_has_Base, base);
+    tick(&a, 30);
+    PURR_CHECK(body_of(&a, purr_has_Base).position.x == stood && near(body_of(&a, purr_has_Rider).position.x, 10.0f));
+    PURR_CHECK(body_of(&a, purr_has_Base).impulse.x == 0.0f); // Given, to a body it does nothing to
+    PURR_REQUIRE(rests(&a, 600));
+    base = body_of(&a, purr_has_Base);
+    base.type = Box2D_BodyType_Dynamic;
+    base.impulse = purr_f2(50.0f, 0.0f);
+    put(&a, purr_has_Base, base);
+    PURR_REQUIRE(rests(&a, 900));
+    PURR_CHECK(body_of(&a, purr_has_Base).position.x > 12.0f);
+    PURR_CHECK(near(body_of(&a, purr_has_Rider).position.y, 0.5f));
+
+    PURR_CHECK(near(body_of(&a, purr_has_Load).position.y, 5.75f) && body_of(&a, purr_has_Hung).position.y == 5.0f);
+    retype(&a, purr_has_Hung, Box2D_BodyType_Dynamic);
+    tick(&a, 20);
+    PURR_CHECK(body_of(&a, purr_has_Hung).velocity.y < -2.0f && body_of(&a, purr_has_Load).velocity.y < -2.0f);
+    PURR_REQUIRE(rests(&a, 900));
+    printf("    a ledge that turned dynamic rests at %g, and the crate that was on it at %g\n", (double)body_of(&a, purr_has_Hung).position.y,
+           (double)body_of(&a, purr_has_Load).position.y);
+    PURR_CHECK(body_of(&a, purr_has_Hung).position.y < 0.3f && body_of(&a, purr_has_Load).position.y < 1.3f);
+    PURR_CHECK(stays(&a));
+    purr_world_free(&a);
+}
+
+// A body's type is in Box2D's image: a world that's made from it before every
+// tick changes type as one that never was, to the byte.
+PURR_TEST(box2d_types_are_in_the_image)
+{
+    enum { TICKS = 240 };
+    static uint64_t went[TICKS];
+    for (int round = 0; round < 2; round++) {
+        purr_world *w = round ? &b : &a;
+        start(w, Case_Kinds);
+        for (int i = 0; i < TICKS; i++) {
+            if (round) b2t_forget();
+            if (i == 40) retype(w, purr_has_Shifter, Box2D_BodyType_Kinematic);
+            if (i == 60) retype(w, purr_has_Base, Box2D_BodyType_Static);
+            if (i == 80) retype(w, purr_has_Hung, Box2D_BodyType_Dynamic);
+            if (i == 100) retype(w, purr_has_Shifter, Box2D_BodyType_Dynamic);
+            if (i == 120) retype(w, purr_has_Base, Box2D_BodyType_Kinematic);
+            if (i == 140) retype(w, purr_has_Shifter, Box2D_BodyType_Static);
+            purr_world_tick(w);
+            if (!round) went[i] = purr_world_hash(w);
+            else PURR_REQUIRE(purr_world_hash(w) == went[i]);
+        }
+    }
+    purr_world_free(&a);
+    purr_world_free(&b);
+}
+
+
+// ---------------------------------------------------------------------------
+// What code asks of the world
+
+static purr_local local;
+static purr_views views;
+
+static void frame(const purr_world *w)
+{
+    purr_frame(w, NULL, 1.0f, NULL, NULL, 1.0f, &local, &views);
+}
+
+static bool same_bytes(const void *x, const void *y, const size_t size, const char *what)
+{
+    if (memcmp(x, y, size) == 0) return true;
+    for (size_t i = 0; i < size; i++) {
+        if (((const uint8_t *)x)[i] == ((const uint8_t *)y)[i]) continue;
+        printf("    %s differ, from byte %d of %d\n", what, (int)i, (int)size);
+        break;
+    }
+    return false;
+}
+
+// The match of questions after its ticks, and every answer the match was
+// given along the way, on every platform and in every configuration.
+#define ASKS_HASH UINT64_C(0x678a60cd7e4da733)
+#define ANSWERS_HASH UINT64_C(0x3487d2edfda120ea)
+
+enum { ASK_TICKS = 150, FADE = 100 };
+
+PURR_TEST(box2d_answers_what_code_asks)
+{
+    start(&a, Case_Asks);
+    purr_local_init(&local);
+    memset(&views, 0, sizeof views);
+    purr_world_tick(&a);
+    PURR_CHECK(!a.Asked.before.wall.any && !a.Asked.before.through.any && a.Asked.before.pair.count == 0);
+    PURR_CHECK(!a.Asked.after.wall.any); // The bodies were spawned in that tick: they're in the next one's step
+    tick(&a, 30);
+
+    const purr_world *w = &a;
+    const Answers got = w->Asked.after;
+    const purr_entity floor = the(w, purr_has_Floor);
+    const purr_entity tee = the(w, purr_has_Tee);
+    const purr_entity wall = the(w, purr_has_Wall);
+    printf("    a ray along the floor meets the wall at (%g, %g), %g of its way, facing (%g, %g)\n", (double)got.wall.point.x,
+           (double)got.wall.point.y, (double)got.wall.fraction, (double)got.wall.normal.x, (double)got.wall.normal.y);
+    PURR_CHECK(got.wall.any && same(got.wall.entity, wall) && same(got.wall.part, wall));
+    PURR_CHECK(near(got.wall.point.x, 4.5f) && near(got.wall.point.y, 0.5f) && near(got.wall.fraction, 0.5625f));
+    PURR_CHECK(near(got.wall.normal.x, -1.0f) && near(got.wall.normal.y, 0.0f));
+    PURR_CHECK(got.ball.any && same(got.ball.entity, the(w, purr_has_Ball)) && near(got.ball.point.x, -4.134f));
+    PURR_CHECK(got.through.any && same(got.through.entity, floor) && near(got.through.fraction, 6.0f / 7.0f));
+    PURR_CHECK(near(got.through.normal.y, 1.0f));
+    PURR_CHECK(!got.miss.any && none(got.miss.entity) && got.miss.fraction == 0.0f);
+    PURR_CHECK(got.cap.any && same(got.cap.entity, tee) && same(got.cap.part, the(w, purr_has_Cap)) && near(got.cap.point.y, 2.0f));
+    PURR_CHECK(got.bar.any && same(got.bar.entity, tee) && same(got.bar.part, tee) && near(got.bar.point.y, 1.0f));
+    PURR_CHECK(got.inside.any && same(got.inside.entity, wall) && got.inside.fraction == 0.0f);
+    PURR_CHECK(got.inside.normal.x == 0.0f && got.inside.normal.y == 0.0f);
+    PURR_CHECK(got.twins.any && same(got.twins.entity, the(w, purr_has_First)) && near(got.twins.fraction, 0.8f));
+    PURR_CHECK(got.others.any && same(got.others.entity, the(w, purr_has_Fourth)) && got.others.fraction == got.twins.fraction);
+    printf("    a box 4 wide let down from 5 onto two boxes 1 high touches at (%g, %g), %g of its way; one turned an eighth meets the "
+           "floor %g of its way\n",
+           (double)got.wide.point.x, (double)got.wide.point.y, (double)got.wide.fraction, (double)got.turned.fraction);
+    PURR_CHECK(got.wide.any && near(got.wide.fraction, 0.75f) && near(got.wide.point.y, 1.0f) && near(got.wide.normal.y, 1.0f));
+    PURR_CHECK(same(got.wide.entity, the(w, purr_has_First)) || same(got.wide.entity, the(w, purr_has_Second)));
+    PURR_CHECK(got.turned.any && same(got.turned.entity, floor) && near(got.turned.fraction, (5.0f - 0.7071f) / 6.0f));
+    PURR_CHECK(near(got.turned.point.x, 60.0f) && near(got.turned.point.y, 0.0f));
+    PURR_CHECK(got.round.any && same(got.round.entity, wall) && near(got.round.fraction, 0.5f) && near(got.round.point.x, 4.5f));
+    PURR_CHECK(near(got.round.point.y, 1.5f));
+    PURR_CHECK(got.pair.count == 2 && same(got.pair.a, the(w, purr_has_First)) && same(got.pair.b, the(w, purr_has_Second)));
+    PURR_CHECK(none(got.pair.c));
+    PURR_CHECK(got.tee.count == 1 && same(got.tee.a, tee));
+    PURR_CHECK(got.none.count == 0 && none(got.none.a));
+    const purr_entity prober = the(w, purr_has_Prober);
+    const Mine own = w->Asked.ownAfter;
+    PURR_CHECK(own.self.any && same(own.self.entity, prober) && own.self.fraction == 0.0f);
+    PURR_CHECK(own.past.any && same(own.past.entity, the(w, purr_has_Ball)) && near(own.past.point.x, -5.866f));
+    printf("    a crate's own box is free to go 2 m left, and goes %g of 8 m to the right before it touches the ball\n", (double)own.reach.fraction);
+    PURR_CHECK(!own.step.any);
+    PURR_CHECK(own.reach.any && same(own.reach.entity, the(w, purr_has_Ball)) && own.reach.fraction > 0.4f && own.reach.fraction < 0.55f);
+    const Some trap = w->Asked.trapAfter;
+    const Some eye = w->Asked.eyeAfter;
+    printf("    the trap has %d bodies in its sensors, and its part %d\n", (int)trap.count, (int)eye.count);
+    // In their entities' order: where the floor comes among the two caught goes by their spawn sites' keys
+    const purr_entity in_trap[3] = {trap.a, trap.b, trap.c};
+    int floors = 0, caught = 0;
+    for (int i = 0; i < 3; i++) {
+        floors += same(in_trap[i], floor);
+        caught += purr_has_Caught(w, in_trap[i]);
+    }
+    PURR_CHECK(trap.count == 3 && floors == 1 && caught == 2 && !same(trap.a, trap.b) && !same(trap.b, trap.c) && !same(trap.a, trap.c));
+    PURR_CHECK(eye.count == 2 && same(eye.a, floor) && purr_has_Caught(w, eye.b) && !same(eye.b, trap.b) && !same(eye.b, trap.c));
+
+    uint64_t answers = 0;
+    int restored = 0;
+    const purr_entity ghost = the(&a, purr_has_Ghost);
+    for (int i = 0; i < ASK_TICKS; i++) {
+        const Asked was = a.Asked;
+        frame(&a);
+        const Seen seen = local.Seen;
+        Answers after = was.after;
+        if (i == FADE + 1) {
+            // The ghost's entity was destroyed at the end of the last tick, after the match asked. Its body is in
+            // C's world until this tick's step, and nothing that asks meets it any more: not a view now, nor the
+            // match before that step. What's under it is met
+            PURR_CHECK(same(after.ghost.entity, ghost) && near(after.ghost.point.y, 1.0f) && count(&a, purr_has_Ghost) == 0);
+            PURR_CHECK(seen.answers.ghost.any && same(seen.answers.ghost.entity, floor) && near(seen.answers.ghost.point.y, 0.0f));
+            after.ghost = seen.answers.ghost;
+        }
+        PURR_REQUIRE(same_bytes(&seen.answers, &after, sizeof after, "a view's answers and the match's after its step"));
+        PURR_REQUIRE(same_bytes(&seen.own, &was.ownAfter, sizeof seen.own, "a view's and the match's, for a body"));
+        PURR_REQUIRE(same_bytes(&seen.trap, &was.trapAfter, sizeof seen.trap, "a view's and the match's, of a sensor"));
+        PURR_REQUIRE(same_bytes(&seen.eye, &was.eyeAfter, sizeof seen.eye, "a view's and the match's, of a part that's a sensor"));
+        const int32_t before = b2t_restores();
+        if (i % 2 == 1) {
+            b2t_forget();
+            memset(&local.Seen, 0, sizeof local.Seen);
+            frame(&a);
+            PURR_REQUIRE(same_bytes(&local.Seen, &seen, sizeof seen, "a view's answers from a world made from the image, and from the one that was stepped"));
+            PURR_REQUIRE(b2t_restores() == before + 1);
+            b2t_forget();
+        }
+        a.Kit.fade = i == FADE;
+        purr_world_tick(&a);
+        if (i % 2 == 1) {
+            PURR_REQUIRE(b2t_restores() == before + 2); // Once more, for the match's first question: its step went on from that world
+            restored++;
+        }
+        PURR_REQUIRE(same_bytes(&a.Asked.before, &after, sizeof after, "the match's answers before a step and after the one before it"));
+        PURR_REQUIRE(same_bytes(&a.Asked.ownBefore, &was.ownAfter, sizeof was.ownAfter, "the match's before and after, for a body"));
+        PURR_REQUIRE(same_bytes(&a.Asked.trapBefore, &was.trapAfter, sizeof was.trapAfter, "the match's before and after, of a sensor"));
+        PURR_REQUIRE(same_bytes(&a.Asked.eyeBefore, &was.eyeAfter, sizeof was.eyeAfter, "the match's before and after, of a part"));
+        answers = purr_hash_more(answers, &a.Asked, sizeof a.Asked);
+    }
+    PURR_CHECK(restored == ASK_TICKS / 2);
+    PURR_CHECK(same(a.Asked.after.ghost.entity, floor));
+    PURR_CHECK(a.Asked.after.faller.any && purr_has_Faller(&a, a.Asked.after.faller.entity) && a.Asked.after.faller.fraction == 0.0f);
+    PURR_CHECK(got.faller.any && purr_has_Faller(&a, got.faller.entity) && got.faller.fraction > 0.3f);
+    PURR_CHECK(!a.Box2D_Physics.moved); // All of it from a world at rest, by the end
+    printf("    the world's hash is %016llx, and its %d ticks' answers' %016llx\n", (unsigned long long)purr_world_hash(&a), (int)ASK_TICKS,
+           (unsigned long long)purr_hash_end(answers));
+    PURR_CHECK(purr_world_hash(&a) == ASKS_HASH);
+    PURR_CHECK(purr_hash_end(answers) == ANSWERS_HASH);
+
+    uint64_t made = UINT64_MAX;
+    uint64_t there = UINT64_MAX;
+    for (int i = 0; i < 20; i++) {
+        b2t_forget();
+        uint64_t began = purr_time_now_ns();
+        frame(&a);
+        uint64_t took = purr_time_now_ns() - began;
+        if (took < made) made = took;
+        began = purr_time_now_ns();
+        frame(&a);
+        took = purr_time_now_ns() - began;
+        if (took < there) there = took;
+    }
+    printf("    a frame whose views ask all of this takes %.3f ms, and %.3f when Box2D's world of %d bytes is made from the image first\n",
+           (double)there / 1e6, (double)made / 1e6, (int)a.Box2D_Physics.size);
+    purr_local_free(&local);
+    purr_world_free(&a);
+}
+
+// ---------------------------------------------------------------------------
+// Hits
+
+PURR_TEST(box2d_says_how_hard_bodies_meet)
+{
+    start(&a, Case_Hits);
+    tick(&a, 120);
+    const purr_world *w = &a;
+    const Heard high = heard_by(w, purr_has_High);
+    const Heard low = heard_by(w, purr_has_Low);
+    const Heard floor = heard_by(w, purr_has_Floor);
+    const Heard ram = heard_by(w, purr_has_Ram);
+    const Heard struck = heard_by(w, purr_has_Struck);
+    printf("    a ball dropped 2 m hit the floor at (%g, %g), going %g m/s, facing (%g, %g)\n", (double)high.point.x, (double)high.point.y,
+           (double)high.speed, (double)high.normal.x, (double)high.normal.y);
+    PURR_CHECK(high.hits == 1 && same(high.last, the(w, purr_has_Floor)) && same(high.part, the(w, purr_has_High)));
+    PURR_CHECK(same(high.otherPart, the(w, purr_has_Floor)));
+    PURR_CHECK(high.speed > 6.0f && high.speed < 6.5f && near(high.point.x, 0.0f) && purr_abs_f(high.point.y) < 0.05f);
+    PURR_CHECK(near(high.normal.x, 0.0f) && near(high.normal.y, -1.0f)); // From the ball into the floor
+    PURR_CHECK(low.hits == 0 && low.touched == 1);
+    PURR_CHECK(floor.hits == 1 && same(floor.last, the(w, purr_has_High)) && floor.speed == high.speed);
+    PURR_CHECK(near(floor.normal.y, 1.0f) && floor.point.x == high.point.x && floor.point.y == high.point.y);
+    printf("    a crate at 3 m/s hit another at (%g, %g), going %g m/s, facing (%g, %g)\n", (double)ram.point.x, (double)ram.point.y,
+           (double)ram.speed, (double)ram.normal.x, (double)ram.normal.y);
+    PURR_CHECK(ram.hits == 1 && struck.hits == 1 && same(ram.last, the(w, purr_has_Struck)) && same(struck.last, the(w, purr_has_Ram)));
+    PURR_CHECK(ram.speed > 2.9f && ram.speed < 3.1f && struck.speed == ram.speed);
+    PURR_CHECK(near(ram.normal.x, 1.0f) && near(struck.normal.x, -1.0f) && ram.point.x > 11.0f && ram.point.x < 13.0f);
+    purr_world_free(&a);
+
+    for (int round = 0; round < 2; round++) {
+        start(&a, Case_Hits);
+        a.Box2D_Physics.hitSpeed = round ? 7.0f : 0.5f;
+        tick(&a, 120);
+        const Heard dropped = heard_by(&a, purr_has_High);
+        const Heard let_go = heard_by(&a, purr_has_Low);
+        printf("    with a hit speed of %g, the ball dropped 2 m sent %d and the one let go 3 cm up %d (at %g m/s)\n",
+               (double)a.Box2D_Physics.hitSpeed, (int)dropped.hits, (int)let_go.hits, (double)let_go.speed);
+        PURR_CHECK(dropped.hits == (round ? 0 : 1) && let_go.hits == (round ? 0 : 1));
+        if (!round) PURR_CHECK(let_go.speed > 0.5f && let_go.speed < 1.0f);
+        purr_world_free(&a);
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Tuning
+
+PURR_TEST(box2d_is_tuned_by_its_singleton)
+{
+    start(&a, Case_Kinds);
+    PURR_REQUIRE(rests(&a, 900));
+    PURR_CHECK(stays(&a));
+    a.Box2D_Physics.sleeping = false;
+    purr_world_tick(&a);
+    PURR_CHECK(a.Box2D_Physics.moved);
+    tick(&a, 120);
+    PURR_CHECK(a.Box2D_Physics.moved);
+    a.Box2D_Physics.sleeping = true;
+    PURR_REQUIRE(rests(&a, 900));
+    PURR_CHECK(stays(&a));
+    // A change that's made while the world sleeps is a step, so that it's in the world's image, as everything of
+    // the world is: a world that's then made from the image is tuned the same, and has nothing to step for
+    a.Box2D_Physics.contactStiffness = 12.0f;
+    a.Box2D_Physics.contactDamping = 2.0f;
+    a.Box2D_Physics.contactSpeed = 1.0f;
+    a.Box2D_Physics.bounceSpeed = 0.25f;
+    a.Box2D_Physics.hitSpeed = 3.0f;
+    purr_world_tick(&a);
+    PURR_CHECK(a.Box2D_Physics.moved);
+    PURR_REQUIRE(rests(&a, 900));
+    b2t_forget();
+    PURR_CHECK(stays(&a));
+    purr_world_free(&a);
+
+    float rebound[2];
+    for (int round = 0; round < 2; round++) {
+        start(&a, Case_Tuning);
+        if (round) a.Box2D_Physics.bounceSpeed = 0.25f;
+        rebound[round] = 0.0f;
+        for (int i = 0; i < 60; i++) {
+            purr_world_tick(&a);
+            const float up = body_of(&a, purr_has_Bouncy).velocity.y;
+            if (up > rebound[round]) rebound[round] = up;
+        }
+        purr_world_free(&a);
+    }
+    printf("    a bouncy ball let go 3 cm up comes back at %g m/s, and at %g with a bounce speed of 0.25\n", (double)rebound[0], (double)rebound[1]);
+    PURR_CHECK(rebound[0] < 0.1f && rebound[1] > 0.3f);
+
+    float apart[2];
+    for (int round = 0; round < 2; round++) {
+        start(&a, Case_Tuning);
+        if (round) a.Box2D_Physics.contactSpeed = 0.5f;
+        tick(&a, 8);
+        apart[round] = body_of(&a, purr_has_Right).position.x - body_of(&a, purr_has_Left).position.x;
+        purr_world_free(&a);
+    }
+    printf("    two crates half in each other are %g apart a tenth of a second later, and %g with a push speed of 0.5\n", (double)apart[0],
+           (double)apart[1]);
+    PURR_CHECK(apart[0] > apart[1] + 0.1f && apart[1] > 0.5f && apart[1] < 0.65f);
+
+    float sunk[3];
+    float sprung[3];
+    for (int round = 0; round < 3; round++) {
+        start(&a, Case_Tuning);
+        a.Box2D_Physics.substeps = 8; // Room for stiffer than the usual, which is as stiff as four substeps take
+        a.Box2D_Physics.contactStiffness = round == 0 ? 15.0f : 60.0f;
+        a.Box2D_Physics.contactDamping = round == 2 ? 0.2f : 10.0f;
+        sunk[round] = 1.0f;
+        sprung[round] = 0.0f;
+        for (int i = 0; i < 180; i++) {
+            purr_world_tick(&a);
+            const Box2D_Body bottom = body_of(&a, purr_has_Bottom);
+            if (bottom.position.y < sunk[round]) sunk[round] = bottom.position.y;
+            if (bottom.velocity.y > sprung[round]) sprung[round] = bottom.velocity.y;
+        }
+        purr_world_free(&a);
+    }
+    printf("    a crate under a heavy one sinks to %g at a stiffness of 15 and %g at 60, and springs back at %g m/s, or %g with a "
+           "damping of 0.2\n",
+           (double)sunk[0], (double)sunk[1], (double)sprung[1], (double)sprung[2]);
+    PURR_CHECK(sunk[0] < sunk[1] - 0.002f && sprung[2] > sprung[1] * 1.5f);
+
+    start(&a, Case_Tuning);
+    tick(&a, 120);
+    const Box2D_Body slider = body_of(&a, purr_has_Slider);
+    const Box2D_Body drowsy = body_of(&a, purr_has_Drowsy);
+    printf("    two seconds on, a crate sliding at 0.2 m/s is at %g, and one that sleeps under 1 m/s at %g\n", (double)slider.position.x,
+           (double)drowsy.position.x);
+    PURR_CHECK(near(slider.position.x, 20.4f) && slider.velocity.x == 0.2f);
+    PURR_CHECK(drowsy.position.x < 20.25f && drowsy.velocity.x == 0.0f);
+    purr_world_free(&a);
+}
+
+// A tower of thirty crates, one on another, that a heavy crate is dropped on:
+// how many of them are off it fifteen seconds on, and when the first went.
+static int falls(const float stiffness, const int substeps, int *first)
+{
+    enum { FLOORS = 30 };
+    start(&a, Case_Tower);
+    a.Kit.floors = FLOORS;
+    a.Kit.drop = 3.0f;
+    a.Box2D_Physics.contactStiffness = stiffness;
+    a.Box2D_Physics.substeps = substeps;
+    int off = 0;
+    *first = -1;
+    for (int ticks = 0; ticks < 900; ticks++) {
+        purr_world_tick(&a);
+        off = 0;
+        for (uint32_t i = 0; i < a.entities.next_unused; i++) {
+            const purr_entity e = purr_entity_in_slot(&a.entities, i);
+            if (!purr_has_Storey(&a, e)) continue;
+            const Box2D_Body body = purr_get_Box2D_Body(&a, e);
+            if (purr_abs_f(body.position.x) > 0.75f || body.position.y < (float)purr_get_Storey(&a, e).floor) off++;
+        }
+        if (off > 0 && *first < 0) *first = ticks;
+    }
+    purr_world_free(&a);
+    return off;
+}
+
+PURR_TEST(box2d_a_tall_stack_stands_longer_with_stiffer_contacts)
+{
+    int soft_first;
+    int usual_first;
+    int stiff_first;
+    int capped_first;
+    const int soft = falls(15.0f, 4, &soft_first);
+    const int usual = falls(30.0f, 4, &usual_first);
+    const int stiff = falls(60.0f, 8, &stiff_first);
+    printf("    of a tower of 30 crates that a heavy one is dropped on, %d are off it 15 s on at a stiffness of 15 (the first at tick "
+           "%d), %d as the world comes, at 30 (%d), and %d at 60 with 8 substeps\n",
+           soft, soft_first, usual, usual_first, stiff);
+    PURR_CHECK(soft > usual && usual > 0 && stiff == 0 && stiff_first < 0);
+    PURR_CHECK(soft_first < usual_first);
+    // Contacts are no stiffer than the substeps take, an eighth of how many there are a second: at four substeps
+    // of a tick of a sixtieth, 30, which is what the world comes with. Asking for more changes nothing
+    PURR_CHECK(falls(60.0f, 4, &capped_first) == usual && capped_first == usual_first);
+}
+
+#ifdef BOX2D_TEST_JOBS
+// A system that asks runs on the tick's threads, each with its own question
+// of the same world: the answers, and the match, are what one thread's are.
+// Every tick here starts with none of C's worlds, so the first thread to ask
+// has one made from the match's image, for all of them.
+PURR_TEST(box2d_answers_on_every_thread)
+{
+    const purr_jobs *jobs = purr_platform_jobs();
+    if (!jobs) {
+        printf("    one core: nothing to compare\n");
+        return;
+    }
+    enum { TICKS = UNDER_TSAN ? 10 : 60 };
+    start(&a, Case_Crowd);
+    purr_world_init(&b, DT);
+    b.Kit.which = Case_Crowd;
+    b2t_share_from(64); // So that the steps are shared out, and with them the tick's systems, on every platform
+    // Nothing falls asleep here: a world at rest isn't stepped, a tick that shares no step out runs on one thread,
+    // and no other thread would ever have anything to answer
+    a.Box2D_Physics.sleeping = false;
+    b.Box2D_Physics.sleeping = false;
+    // Both on this thread first, until there's an image to ask of: this thread has asked from here on, so the
+    // threads counted after it are other ones
+    for (int i = 0; i < 3; i++) {
+        purr_world_tick(&a);
+        purr_world_tick(&b);
+    }
+    const int32_t asked_before = b2t_asking_threads();
+    const int32_t restored_before = b2t_restores();
+    // As many ticks as it takes for another thread to have answered, which is the threads' to say: a thread only
+    // takes a task when it has nothing else
+    int ticks = 0;
+    for (; ticks < 20000 && (ticks < TICKS || b2t_asking_threads() == asked_before); ticks++) {
+        b2t_forget();
+        purr_world_tick(&a);
+        b2t_forget();
+        purr_world_tick_on(&b, jobs);
+        if (purr_world_hash(&a) != purr_world_hash(&b)) printf("    tick %d came out different\n", ticks);
+        PURR_REQUIRE(purr_world_hash(&a) == purr_world_hash(&b));
+    }
+    int askers = 0;
+    int answered = 0;
+    for (uint32_t i = 0; i < b.entities.next_unused; i++) {
+        const purr_entity e = purr_entity_in_slot(&b.entities, i);
+        if (!purr_has_Asker(&b, e)) continue;
+        askers++;
+        const Asker asker = purr_get_Asker(&b, e);
+        if (asker.under >= 0.0f && (purr_has_Asker(&b, asker.on) || purr_has_Floor(&b, asker.on))) answered++;
+    }
+    printf("    %d crates each asked what's under it for %d ticks, on %d threads beside this one (of %u in all), with Box2D's world "
+           "made from the image %d times to answer\n",
+           askers, ticks, (int)(b2t_asking_threads() - asked_before), (unsigned)jobs->threads, (int)(b2t_restores() - restored_before));
+    PURR_CHECK(askers == 1200 && answered == askers);
+    PURR_CHECK(b2t_asking_threads() > asked_before);
+    PURR_CHECK(b2t_restores() - restored_before == 2 * ticks); // Each match, each tick: once, whichever thread asked first
+    b2t_share_from(0);
+    purr_world_free(&a);
+    purr_world_free(&b);
+}
+#endif

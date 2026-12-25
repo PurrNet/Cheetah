@@ -1,0 +1,6 @@
+// expect: Session.Kick takes the player to remove, a PlayerID, not int
+local scene Main { }
+view Menu()
+{
+    Session.Kick(1, "Be nice");
+}

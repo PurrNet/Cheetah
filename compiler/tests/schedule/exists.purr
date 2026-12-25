@@ -1,0 +1,22 @@
+// world.Exists(e) names no component, so a system that asks it waits for none of those that write what the entity has:
+// Watch waits for nobody, where Ask, which asks world.Has<Egg>(e) and reads it, waits for Heat. A change behind an
+// Exists is put off as one behind a Has is, and Warm's own rows are across threads
+component Egg { int warmth; }
+component Nest { Entity egg; bool there; float warm; }
+scene Main { }
+
+event(EarlySpawned) Setup(with Main)
+{
+    for (var i = 0; i < 100; i++) Spawn(Nest { egg = Spawn(Egg) });
+}
+
+system Heat(mut Egg egg) { egg.warmth += 1; }
+system Watch(mut Nest nest, World world) { nest.there = world.Exists(nest.egg); }
+system Ask(mut Nest nest, World world) { nest.warm = world.Has<Egg>(nest.egg) ? world.Get<Egg>(nest.egg).warmth : 0; }
+system Warm(Nest nest, mut World world)
+{
+    if (!world.Exists(nest.egg)) return;
+    mut var warmth = nest.warm;
+    for (var i = 0; i < 8; i++) warmth = Math.Sqrt(warmth + i);
+    world.Edit<Egg>(nest.egg, egg) { egg.warmth += int(warmth); }
+}

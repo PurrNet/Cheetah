@@ -1,0 +1,8 @@
+// expect: the World isn't a value. Call it, like 'world.Get<Health>(entity)'
+// expect: or pass it to a function or method that takes 'World world'
+component Health { int value; }
+scene Main { }
+system Keep(World world, with Health)
+{
+    var w = world;
+}

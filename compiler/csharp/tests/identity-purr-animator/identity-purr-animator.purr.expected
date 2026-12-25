@@ -1,0 +1,442 @@
+settings
+{
+    title = "PurrAnimator";
+    tickRate = 60;
+    maxPlayers = 1;
+}
+
+component Aimer
+{
+    float3 enemy;
+    float3 elbow;
+    float3 ground;
+    quaternion grip;
+    int reach;
+    float weight;
+    float look;
+    int part;
+}
+
+[Tick]
+system Aimer_Aim(Transform transform, Aimer aimer, mut Animator.Animated anim, Time time, World world)
+{
+    Animator.SetIKPosition(anim, time, Animator.HumanBone(anim.controller, 18), AnimatorIKPlace(Math.Mul(world.ParentToWorld(this), float4x4.TRS(transform.localPosition, transform.localRotation, transform.localScale)), aimer.enemy));
+    Animator.SetIKPositionWeight(anim, time, Animator.HumanBone(anim.controller, 18), 1);
+    Animator.SetIKRotation(anim, time, Animator.HumanBone(anim.controller, 18), AnimatorIKTurn(Math.Mul(world.ParentToWorld(this), float4x4.TRS(transform.localPosition, transform.localRotation, transform.localScale)), aimer.grip));
+    Animator.SetIKRotationWeight(anim, time, AnimatorIKEnd(anim.controller, aimer.reach), aimer.weight);
+    Animator.SetIKHintPosition(anim, time, Animator.HumanBone(anim.controller, 18), AnimatorIKPlace(Math.Mul(world.ParentToWorld(this), float4x4.TRS(transform.localPosition, transform.localRotation, transform.localScale)), aimer.elbow));
+    Animator.SetIKHintPositionWeight(anim, time, Animator.HumanBone(anim.controller, 18), aimer.weight);
+    Animator.SetLookAtPosition(anim, time, AnimatorIKPlace(Math.Mul(world.ParentToWorld(this), float4x4.TRS(transform.localPosition, transform.localRotation, transform.localScale)), aimer.enemy));
+    if (aimer.part == 1) Animator.SetLookAtWeight(anim, time, aimer.look);
+    if (aimer.part == 2) Animator.SetLookAtWeight(anim, time, aimer.look, 0.2);
+    if (aimer.part == 3) Animator.SetLookAtWeight(anim, time, aimer.look, 0.2, 0.9);
+    if (aimer.part == 4) Animator.SetLookAtWeight(anim, time, aimer.look, 0.2, 0.9, 0.5);
+    if (aimer.part == 5) Animator.SetLookAtWeight(anim, time, aimer.look, 0.2, 0.9, 0.5, 0.3);
+    Aimer_Plant(transform, aimer, anim, time, world.ParentToWorld(this));
+}
+
+component Fighter
+{
+    bool punch;
+    bool kick;
+    bool guard;
+    bool hitboxOpen;
+    float velocity;
+    float frames;
+    int combo;
+    float3 hand;
+    float3 moved;
+    quaternion handTurn;
+    quaternion turned;
+}
+
+[Tick]
+system Fighter_Drive(Fighter fighter, mut Animator.Animated anim, Time time)
+{
+    if (fighter.punch) Animator.SetValue(anim, Animator.ParameterOfHash(anim.controller, -316645540), 1);
+    if (fighter.kick) Animator.SetValue(anim, Animator.ParameterOfHash(anim.controller, Fighter_Kick), 1);
+    Animator.SetValue(anim, Animator.ParameterOfHash(anim.controller, 1740614436), 0);
+    Animator.SetValue(anim, Animator.ParameterOfHash(anim.controller, -823668238), fighter.velocity);
+    Animator.SetValue(anim, Animator.ParameterOfHash(anim.controller, -823668238), fighter.velocity, 0.1, time.delta);
+    Animator.SetValue(anim, Animator.ParameterOfHash(anim.controller, 1121630246), AnimatorFlag(fighter.guard));
+    Animator.SetValue(anim, Animator.ParameterOfHash(anim.controller, 1895636814), float(fighter.combo));
+    Animator.SetLayerWeight(anim, 1, fighter.guard ? 1.0 : 0.0);
+    anim.speed = 1.5;
+    anim.applyRootMotion = true;
+    if (fighter.combo > 3) AnimatorCrossFade(anim, -1410499525, 0.1, false, -1, AnimatorNone());
+    if (fighter.combo > 5) AnimatorCrossFade(anim, -1410499525, 0.2, true, 0, 0.1);
+    if (fighter.combo > 7) AnimatorPlay(anim, 2081823275, 0, 0.0, false);
+    if (fighter.combo > 9) AnimatorPlay(anim, 1432961145, -1, AnimatorNone(), false);
+    if (fighter.combo > 11) AnimatorPlay(anim, Fighter_Kick, -1, 0.5, true);
+    if (fighter.combo > 20) Animator.Rebind(anim);
+}
+
+[Tick]
+system Fighter_Watch(Transform transform, mut Fighter fighter, Animator.Animated anim, World world)
+{
+    var state = Animator.Info(anim, 0, false);
+    fighter.frames = state.normalizedTime * state.length;
+    fighter.hitboxOpen = AnimatorIsName(state, 1561758614) && state.normalizedTime > 0.3 && state.normalizedTime < 0.5 || AnimatorIsTag(state, 1080829965);
+    if (Animator.InTransition(anim, 0))
+    {
+        var transition = Animator.Transitioning(anim, 0);
+        if ((transition.nameHash == 1353639306) || transition.anyState) fighter.frames = transition.normalizedTime;
+    }
+    var next = Animator.Info(anim, 0, true);
+    if (next.shortNameHash == Fighter_Kick || next.fullPathHash != 0 && next.loop) fighter.frames += next.speed * next.speedMultiplier;
+    fighter.hand = AnimatorBonePosition(Math.Mul(world.ParentToWorld(this), float4x4.TRS(transform.localPosition, transform.localRotation, transform.localScale)), anim, Animator.HumanBone(anim.controller, 18));
+    fighter.handTurn = AnimatorBoneRotation(Math.Mul(world.ParentToWorld(this), float4x4.TRS(transform.localPosition, transform.localRotation, transform.localScale)), anim, Animator.HumanBone(anim.controller, 18));
+    var ownMatrix = Math.Mul(world.ParentToWorld(this), float4x4.TRS(transform.localPosition, transform.localRotation, transform.localScale));
+    fighter.moved = AnimatorMoved(ownMatrix, anim.rootPosition);
+    fighter.turned = AnimatorTurned(ownMatrix, anim.rootRotation);
+    fighter.combo = int(Animator.Value(anim, Animator.ParameterOfHash(anim.controller, 1895636814))) + ((Animator.Value(anim, Animator.ParameterOfHash(anim.controller, 1121630246)) != 0) ? 1 : 0) + int(Animator.Value(anim, Animator.ParameterOfHash(anim.controller, -823668238))) + anim.controller.layers.count + anim.controller.parameters.count + AnimatorLayerOfHash(anim.controller, -1348538216);
+    if ((Animator.StateOfHash(anim.controller, 1561758614, 0) >= 0) && Animator.LayerWeight(anim, 1) > 0 && AnimatorIsHuman(anim.controller)) fighter.combo++;
+}
+
+event(HitboxOn e) Fighter_Open(mut Fighter fighter)
+{
+    fighter.hitboxOpen = e.radius > 0;
+}
+
+component Leaner
+{
+    float lean;
+    string layer;
+}
+
+[Tick]
+system Leaner_Lean(Leaner leaner, mut Animator.Animated animator)
+{
+    Animator.SetLayerWeight(animator, 2, leaner.lean);
+}
+
+[Tick]
+system Leaner_Named(mut Leaner leaner, mut Animator.Animated animator)
+{
+    leaner.layer = AnimatorLayerName(animator.controller, 1);
+    leaner.lean = Animator.LayerWeight(animator, Animator.LayerIndex(animator.controller, leaner.layer));
+    Animator.SetValue(animator, Animator.ParameterIndex(animator.controller, leaner.layer), leaner.lean);
+}
+
+component Poser
+{
+    int ticks;
+    float seen;
+}
+
+[Tick]
+system Poser_Count(mut Poser poser)
+{
+    poser.ticks += 1;
+}
+
+[After(Poser_Count)]
+[Tick]
+system Poser_Pose(Poser poser, mut Animator.Animated animator)
+{
+    Animator.SetValue(animator, Animator.ParameterOfHash(animator.controller, -823668238), poser.ticks);
+}
+
+[Tick]
+[After(Leaner_Lean, Leaner_Named)]
+system Poser_Ready(mut Animator.Animated animator, with Poser)
+{
+    Animator.SetValue(animator, Animator.ParameterOfHash(animator.controller, -380327253), AnimatorFlag(true));
+}
+
+[After(Poser_Count)]
+[Tick]
+system Poser_Look(mut Poser poser, Animator.Animated animator)
+{
+    poser.seen = Animator.Value(animator, Animator.ParameterOfHash(animator.controller, -823668238));
+}
+
+[Before(Poser_Pose)]
+[Tick]
+system Poser_Peek(mut Poser poser, Animator.Animated animator)
+{
+    poser.seen = Animator.Value(animator, Animator.ParameterOfHash(animator.controller, -823668238));
+}
+
+[After(Poser_Look)]
+[Tick]
+system Poser_Late(Poser poser, mut Animator.Animated animator)
+{
+    Animator.SetValue(animator, Animator.ParameterOfHash(animator.controller, -823668238), poser.seen);
+}
+
+[After(Animator.AnimatorStages.Step), Before(Poser_Tilt)]
+[Tick]
+system Poser_Glimpse(mut Poser poser, Animator.Animated animator)
+{
+    poser.seen = Animator.Value(animator, Animator.ParameterOfHash(animator.controller, -823668238));
+}
+
+[Tick]
+system Poser_Tilt(Poser poser, mut Animator.Animated animator)
+{
+    Animator.SetValue(animator, Animator.ParameterOfHash(animator.controller, -823668238), poser.seen + 1);
+}
+
+[Tick(Last)]
+system Poser_Finish(Poser poser, mut Animator.Animated animator)
+{
+    Animator.SetValue(animator, Animator.ParameterOfHash(animator.controller, -1340125291), AnimatorFlag(poser.ticks > 2));
+}
+
+scene Main { }
+
+event Footstep { }
+
+event Taunt
+{
+    int times;
+    string line;
+    float pitch;
+}
+
+event Aimed
+{
+    float3 at;
+}
+
+event Twice
+{
+    float first;
+    float second;
+}
+
+[Tick]
+system Rules_SetSpeed(Fighter mine, mut Animator.Animated animator)
+{
+    animator.speed = mine.velocity;
+}
+
+event(EarlySpawned) Rules_Setup(with Main)
+{
+    var fighter = Spawn(Fighter, Animator.Animated, Transform);
+    Spawn(Leaner, Animator.Animated);
+    Spawn(Poser, Animator.Animated);
+    Spawn(Aimer, Animator.Animated, Transform);
+    fighter.Send(HitboxOn { bone = "RightHand", radius = 0.3 });
+    Send(Footstep { });
+    Send(Taunt { });
+    Send(Aimed { });
+    Send(Twice { });
+}
+
+event(Footstep) Rules_Stepped()
+{
+}
+
+event(Taunt) Rules_Taunted()
+{
+}
+
+event(Aimed) Rules_Aiming()
+{
+}
+
+event(Twice) Rules_Doubled()
+{
+}
+
+void Aimer_Plant(Transform transform, Aimer aimer, mut Animator.Animated anim, Time time, float4x4 parents)
+{
+    Animator.SetIKPosition(anim, time, Animator.BoneIndex(anim.controller, "Hips/LeftUpperLeg/LeftLowerLeg/LeftFoot"), AnimatorIKPlace(Math.Mul(parents, float4x4.TRS(transform.localPosition, transform.localRotation, transform.localScale)), aimer.ground));
+    Animator.SetIKPositionWeight(anim, time, Animator.BoneIndex(anim.controller, "Hips/LeftUpperLeg/LeftLowerLeg/LeftFoot"), 1);
+}
+
+const int Fighter_Kick = -1092128709;
+
+event HitboxOn
+{
+    string bone;
+    float radius;
+}
+
+// A bone's pose in the animated object's space; where the avatar has no such bone, the object's own place.
+Animator.BonePose AnimatorBoneModel(Animator.Animated a, int bone)
+{
+    if (bone < 0 || bone >= a.controller.bones.count)
+    {
+        return Animator.BonePose { };
+    }
+    return Animator.ModelPose(a, bone);
+}
+
+// Unity's GetBoneTransform(bone).position: the bone's place in the object, placed in the world by the object's matrix.
+float3 AnimatorBonePosition(float4x4 world, Animator.Animated a, int bone)
+{
+    return Math.Mul(world, float4(AnimatorBoneModel(a, bone).position, 1)).xyz;
+}
+
+// Unity's GetBoneTransform(bone).rotation: the bone's rotation in the object, turned by the object's in the world.
+quaternion AnimatorBoneRotation(float4x4 world, Animator.Animated a, int bone)
+{
+    return Math.Mul(UnityRotationOf(world), AnimatorBoneModel(a, bone).rotation);
+}
+
+// Unity's Animator.CrossFade and CrossFadeInFixedTime, the state by its name's hash: an offset that isn't a number
+// is none.
+void AnimatorCrossFade(mut Animator.Animated a, int state, float duration, bool fixedTime, int layer, float offset)
+{
+    Animator.Start(a);
+    var c = a.controller;
+    var s = Animator.StateOfHash(c, state, layer);
+    var at = Animator.PlayedLayer(c, s, layer);
+    if (at < 0)
+    {
+        return;
+    }
+    mut var into = offset;
+    if (fixedTime && offset == offset)
+    {
+        var length = Animator.StateLength(c, a, at, s);
+        into = length > 0 ? offset / length : 0;
+    }
+    Animator.CrossFade(a, s, duration, fixedTime, at, into);
+}
+
+// A bool as the animator keeps a parameter: 1 or 0.
+float AnimatorFlag(bool on)
+{
+    if (on)
+    {
+        return 1;
+    }
+    return 0;
+}
+
+// The end bone of the humanoid's limb Unity's AvatarIKGoal names, or AvatarIKHint the middle of; -1 where the avatar has none.
+int AnimatorIKEnd(Animator.Controller c, int limb)
+{
+    if (limb == 0)
+    {
+        return Animator.HumanBone(c, 5);
+    }
+    if (limb == 1)
+    {
+        return Animator.HumanBone(c, 6);
+    }
+    if (limb == 2)
+    {
+        return Animator.HumanBone(c, 17);
+    }
+    if (limb == 3)
+    {
+        return Animator.HumanBone(c, 18);
+    }
+    return -1;
+}
+
+// An IK goal's place in the world, as Unity's SetIKPosition takes it, in the animated object's space, as the animator's:
+// where GetBoneTransform(bone).position, the object's matrix on the bone's place, is that place.
+float3 AnimatorIKPlace(float4x4 world, float3 position)
+{
+    return Math.Transform(Math.Inverse(world), position);
+}
+
+// An IK goal's rotation in the world, as Unity's SetIKRotation takes it, in the animated object's space, as the
+// animator's: where GetBoneTransform(bone).rotation, the object's turn on the bone's, is that rotation.
+quaternion AnimatorIKTurn(float4x4 world, quaternion rotation)
+{
+    return Math.Mul(Math.Inverse(UnityRotationOf(world)), rotation);
+}
+
+// Unity's Animator.isHuman: whether the avatar gives any of HumanBodyBones a bone.
+bool AnimatorIsHuman(Animator.Controller c)
+{
+    for (var i = 0; i < c.human.count; i++)
+    {
+        if (c.human[i] >= 0)
+        {
+            return true;
+        }
+    }
+    return false;
+}
+
+// Unity's AnimatorStateInfo.IsName: the state's name or its full path, by its hash.
+bool AnimatorIsName(Animator.StateInfo info, int hash)
+{
+    return info.state >= 0 && (info.shortNameHash == hash || info.fullPathHash == hash);
+}
+
+// Unity's AnimatorStateInfo.IsTag, by the tag's hash.
+bool AnimatorIsTag(Animator.StateInfo info, int hash)
+{
+    return info.state >= 0 && info.tagHash == hash;
+}
+
+// Unity's Animator.GetLayerName: "" for a layer the controller hasn't.
+string AnimatorLayerName(Animator.Controller c, int layer)
+{
+    if (layer < 0 || layer >= c.layerNames.count)
+    {
+        return "";
+    }
+    return c.layerNames[layer];
+}
+
+// Unity's Animator.GetLayerIndex: a layer by its name's hash, -1 for none.
+int AnimatorLayerOfHash(Animator.Controller c, int hash)
+{
+    for (var i = 0; i < c.layers.count; i++)
+    {
+        if (c.layers[i].hash == hash)
+        {
+            return i;
+        }
+    }
+    return -1;
+}
+
+// Unity's Animator.deltaPosition: this tick's root motion, in the object's space, as the world sees it.
+float3 AnimatorMoved(float4x4 world, float3 moved)
+{
+    return Math.Mul(world, float4(moved, 0)).xyz;
+}
+
+// Unity's float.NegativeInfinity of Play and CrossFade, "no time": the animator's NaN, which keeps the state's own.
+float AnimatorNone()
+{
+    mut var none = 0.0;
+    return float(none / none);
+}
+
+// Unity's Animator.Play and PlayInFixedTime, the state by its name's hash: a time that isn't a number
+// keeps the state's own where it's the one playing.
+void AnimatorPlay(mut Animator.Animated a, int state, int layer, float time, bool fixedTime)
+{
+    Animator.Start(a);
+    var c = a.controller;
+    var s = Animator.StateOfHash(c, state, layer);
+    var at = Animator.PlayedLayer(c, s, layer);
+    if (at < 0)
+    {
+        return;
+    }
+    mut var t = time;
+    if (fixedTime && time == time)
+    {
+        var length = Animator.StateLength(c, a, at, s);
+        t = length > 0 ? time / length : 0;
+    }
+    Animator.Play(a, s, at, t);
+}
+
+// Unity's Animator.deltaRotation: this tick's root motion's turn, in the object's space, as the world sees it.
+quaternion AnimatorTurned(float4x4 world, quaternion turned)
+{
+    var r = UnityRotationOf(world);
+    return Math.Mul(Math.Mul(r, turned), Math.Inverse(r));
+}
+
+// The rotation of what a matrix places: where its z axis points, with its y axis up. Unity's transform.rotation
+// of an entity is this of what is above it (world.ParentToWorld), before its own localRotation. Under a parent
+// that is turned and scaled unevenly Unity's differs: it keeps each parent's rotation whatever the scales do.
+quaternion UnityRotationOf(float4x4 matrix)
+{
+    return quaternion.LookRotation(matrix.c2.xyz, matrix.c1.xyz);
+}

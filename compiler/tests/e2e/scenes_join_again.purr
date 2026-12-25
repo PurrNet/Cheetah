@@ -1,0 +1,176 @@
+// Scene.JoinAgain: a restart's new scene hears each player in the match join again, as the C# front end writes an
+// object's PlayerJoined handler (a loop over the objects, each skipped unless it's of the scene joined), and what is
+// outside the scene, which reads no `scene`, hears each player once. Scene.Keep: the scene's manager keeps itself, as
+// Unity's DontDestroyOnLoad of a GameObject does, so the restart leaves it, and the copy the new scene makes goes. Its
+// badge asks to be kept too, which it can't be under the manager: the game's error, and it stays where it is. A task
+// each spawner starts as a player joins, in its Edit (as the C# front end starts a coroutine of the object there), is
+// the spawner's, and ends as the restart unloads it, as a Unity coroutine ends with its object.
+
+settings
+{
+    maxPlayers = 4;
+}
+
+scene Main;
+
+scene Arena;
+
+// The scene's player spawner, as the Unity demo's Arena is
+component Spawner
+{
+    int made;
+}
+
+component Body
+{
+    PlayerID owner;
+}
+
+// The scene's manager, kept across loads: the first one made keeps itself, a later copy destroys itself
+component Manager
+{
+    int joins;
+}
+
+// What is under the manager, kept with it
+component Badge { }
+component Ribbon { }
+
+singleton Stats
+{
+    Entity kept;
+    Entity badge;
+    int managers;
+    int managersGone;
+    int step;
+    int counted;
+    int returned; // Of those counted, players who were in the match before (PlayerJoined.rejoined)
+    int heardAgain;
+    int againReturned; // ...and of those heard again, which are no returns: nobody left
+    int bodies;
+    int bodiesGone;
+    int arenas;
+    int spawners;
+    int ticking;
+}
+
+event(EarlySpawned) Begin(with Main)
+{
+    Scene.Load(Arena);
+}
+
+event(EarlySpawned) Fill(with Arena, mut Stats stats)
+{
+    stats.arenas += 1;
+    Spawn(Spawner);
+    // At the scene's top, as Unity's bake puts a scene's objects: under the scene's own entity
+    var manager = Spawn(Manager, Transform { localPosition = float3(1, 2, 3) });
+    manager.SetParent(this);
+    var badge = Spawn(Badge, Transform { localPosition = float3(0, 1, 0) });
+    badge.SetParent(manager);
+    var ribbon = Spawn(Ribbon, Transform { localPosition = float3(0, 1, 0) });
+    ribbon.SetParent(manager);
+}
+
+event(EarlySpawned) Managed(with Manager, mut Stats stats)
+{
+    stats.managers += 1;
+    if (stats.kept != default)
+    {
+        this.Destroy();
+        return;
+    }
+    stats.kept = this;
+    Scene.Keep(this);
+}
+
+event(EarlySpawned) Badged(with Badge, mut Stats stats)
+{
+    if (stats.badge == default) stats.badge = this;
+    Scene.Keep(this); // Under the manager: an error, said once, and nothing changes
+}
+
+// The same, in a front end's own words (Godot's reparent(get_tree().root) of a nested node)
+event(EarlySpawned) Ribboned(with Ribbon)
+{
+    Scene.Keep(this, "Ribbon (res://ribbon.gd:4) keeps itself with reparent(get_tree().root), but it is under another node");
+}
+
+event(Destroyed) Unmanaged(with Manager, mut Stats stats)
+{
+    stats.managersGone += 1;
+}
+
+// A kept object of no scene hears each player once, as the C# front end writes its PlayerJoined
+event(PlayerJoined joined) Told(query (with Manager) managers, mut World world)
+{
+    foreach (var each in managers)
+    {
+        if (joined.scene != default && Scene.Of(each.entity) != joined.scene) continue;
+        world.Edit<Manager>(each.entity, manager)
+        {
+            manager.joins += 1;
+        }
+    }
+}
+
+event(EarlySpawned) Counted(with Spawner, mut Stats stats)
+{
+    stats.spawners += 1;
+}
+
+event(EarlySpawned) Born(with Body, mut Stats stats)
+{
+    stats.bodies += 1;
+}
+
+event(Destroyed) Gone(with Body, mut Stats stats)
+{
+    stats.bodiesGone += 1;
+}
+
+// Outside every scene: told once a player
+event(PlayerJoined joined) Count(mut Stats stats)
+{
+    stats.counted += 1;
+    if (joined.rejoined) stats.returned += 1;
+}
+
+// Each spawner of the scene joined makes a body for the player, in its own scene, so it goes with it
+event(PlayerJoined joined) Make(query (with Spawner) spawners, mut World world, mut Stats stats)
+{
+    foreach (var each in spawners)
+    {
+        if (joined.scene != default && Scene.Of(each.entity) != joined.scene) continue;
+        if (joined.scene != default)
+        {
+            stats.heardAgain += 1;
+            if (joined.rejoined) stats.againReturned += 1;
+        }
+        world.Edit<Spawner>(each.entity, spawner)
+        {
+            spawner.made += 1;
+            Spawn(Body { owner = joined.player });
+            Ticking(spawner, stats);
+        }
+    }
+}
+
+// The spawner's coroutine: one count a tick while it lives
+async void Ticking(Spawner spawner, mut Stats stats)
+{
+    while (true)
+    {
+        stats.ticking += 1;
+        await Wait.Ticks(1);
+    }
+}
+
+// The restart: the arena again, and its players join it
+system Restart(mut Stats stats)
+{
+    if (stats.step != 1) return;
+    stats.step = 0;
+    var arena = Scene.Switch(Arena);
+    Scene.JoinAgain(arena);
+}

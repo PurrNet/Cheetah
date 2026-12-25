@@ -1,0 +1,7 @@
+PCS0938 'shown' may have no Collider2D here. If so, this change does nothing and logs an error once. Test it first: if (shown == null) return;
+PCS0938 'rival.GetComponent<BoxCollider2D>()' may have no BoxCollider2D here.
+PCS0938 'rival.GetComponent<Collider2D>()' may have no Collider2D here.
+PCS0938 'ledge' may have no PlatformEffector2D here.
+PCS0938 'rival.GetComponent<PlatformEffector2D>()' may have no PlatformEffector2D here.
+PCS0938 'rival.GetComponent<PurrHingeJoint2D>()' may have no PurrHingeJoint2D here. If so, this read gives zeros
+PCS0938 'hit.transform' may have no object here.

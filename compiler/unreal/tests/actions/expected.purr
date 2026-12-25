@@ -1,0 +1,73 @@
+// Generated from the project's simulated C++ by purr. Do not edit: edit the C++.
+settings { title = "actions"; tickRate = 60; maxPlayers = 16; zUp = true; meter = 100; }
+scene Main { }
+
+component ASimulatedActor
+{
+}
+
+component APilot
+{
+    float3 Went;
+    int Jumps = 0;
+    int Held = 0;
+    float Lift = 0;
+}
+
+component AAce
+{
+    int Rolls = 0;
+}
+
+local singleton UnrealActions
+{
+    float3 APilot_MoveAction;
+    bool APilot_JumpAction_held;
+    float3 Asset_IA_Lift_81b5b076;
+}
+
+input UnrealInput
+{
+    [Clamp(-UnrealActionLimits.APilot_MoveAction, UnrealActionLimits.APilot_MoveAction)] float3 APilot_MoveAction;
+    bool APilot_JumpAction_held;
+    [Clamp(-UnrealActionLimits.Asset_IA_Lift_81b5b076, UnrealActionLimits.Asset_IA_Lift_81b5b076)] float3 Asset_IA_Lift_81b5b076;
+
+    Sample(UnrealActions actions)
+    {
+        APilot_MoveAction = actions.APilot_MoveAction;
+        APilot_JumpAction_held = actions.APilot_JumpAction_held;
+        Asset_IA_Lift_81b5b076 = actions.Asset_IA_Lift_81b5b076;
+    }
+}
+
+[Tick]
+system APilot_Fly(mut APilot self, Time purrTime, Devices purrDevices, UnrealInput purrInput, with Owner)
+{
+    float2 Move = purrInput.APilot_MoveAction.xy;
+    self.Went += float3(Move.x, Move.y, 0) * purrTime.delta;
+    if (purrInput.APilot_JumpAction_held.down)
+    {
+        self.Jumps++;
+    }
+    if (purrInput.APilot_JumpAction_held && !purrDevices.keyboard.leftShift.pressed)
+    {
+        self.Held++;
+    }
+    APilot_Climb(self, purrInput);
+}
+
+void APilot_Climb(mut APilot self, UnrealInput purrInput)
+{
+    self.Lift += purrInput.Asset_IA_Lift_81b5b076.x;
+    self.Went += purrInput.APilot_MoveAction;
+}
+
+[Tick]
+system AAce_Roll(mut AAce self, UnrealInput purrInput, with Owner)
+{
+    if (purrInput.APilot_JumpAction_held.up)
+    {
+        self.Rolls++;
+    }
+}
+

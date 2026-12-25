@@ -1,0 +1,36 @@
+settings
+{
+    title = "BasicGodot";
+    tickRate = 60;
+    prediction = Prediction.Owned;
+}
+
+scene Main { }
+
+component Mover
+{
+    float Speed = 5.0;
+    int Steps;
+    [Position] float3 Tip;
+    [Rotation] quaternion Turn;
+}
+
+event(EarlySpawned) Mover_Setup(with Main)
+{
+    Spawn(Mover { Speed = 4.0 }, Transform);
+}
+
+[Tick]
+system Mover_Step(mut Transform transform, mut Mover mover, Time time, mut MoverStatics moverStatics)
+{
+    transform.localPosition += float3(0, 0, -1) * mover.Speed * time.delta;
+    mover.Steps += 1;
+    moverStatics.TotalSteps += 1;
+    if (mover.Steps > 100) this.Destroy();
+}
+
+// The statics of `Mover` that the simulation's code reads or writes: one value each for the match
+singleton MoverStatics
+{
+    int TotalSteps;
+}

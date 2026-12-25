@@ -1,0 +1,4 @@
+// expect: invalid number '0x10deg'
+// expect: a hexadecimal integer can only have 0-9, A-F, '_' between digits and an L suffix
+scene Main { }
+component Angle { float value = 0x10deg; }

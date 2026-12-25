@@ -1,0 +1,348 @@
+// Written by @purrnet/vite from the game's simulated TypeScript. Don't edit it: it's written again
+// each time the TypeScript changes, and purr's errors in it are said at the TypeScript's lines.
+using Box3D;
+settings
+{
+    title = "wheels";
+}
+
+scene Main { }
+
+component Tuning
+{
+    Box3D.WheelFriction grip = Box3D.WheelFriction { extremumSlip = 0.2, extremumValue = 1.0, asymptoteSlip = 0.5, asymptoteValue = 0.75, stiffness = 1.0 };
+    PurrWheelSpring spring = PurrWheelSpring { spring = 30000.0, damper = 4000.0, targetPosition = 0.5 };
+    float read;
+    int layers;
+    bool standing;
+    float3 at;
+    quaternion turned = quaternion.identity;
+    Entity on;
+    List<Entity<CarState>> cars;
+}
+
+input Pedals
+{
+    float gas;
+    float turn;
+    bool brake;
+}
+
+component CarState
+{
+    float gas;
+    float turn;
+    float slip;
+}
+
+component Car { }
+
+/// The frontLeft of an entity: a WheelCollider that is a part of it, on an entity of its own
+component PurrWheel_frontLeft { Entity<Box3D.Wheel> of; }
+
+/// The frontRight of an entity: a WheelCollider that is a part of it, on an entity of its own
+component PurrWheel_frontRight { Entity<Box3D.Wheel> of; }
+
+/// The rearLeft of an entity: a WheelCollider that is a part of it, on an entity of its own
+component PurrWheel_rearLeft { Entity<Box3D.Wheel> of; }
+
+/// The rearRight of an entity: a WheelCollider that is a part of it, on an entity of its own
+component PurrWheel_rearRight { Entity<Box3D.Wheel> of; }
+
+event(EarlySpawned) Tuning_park(with Main)
+{
+    purrAttachParts_Car(Spawn(Car, CarState, Tuning, Body { position = float3(0.0, 2.0, 0.0), type = BodyType.Dynamic, mass = 1500.0 }, CollisionFilter { category = 4, mask = 9 }, Box { size = float3(1.6, 0.4, 3.6) }, PurrWheel_frontLeft { of = purrPart_Wheel(Box3D.Wheel { center = float3(-0.8, -0.1, 1.3), radius = 0.35, enabled = false, category = 4, mask = 9, sidewaysFriction = Box3D.WheelFriction { extremumSlip = 0.2, extremumValue = 1, asymptoteSlip = 0.5, asymptoteValue = 0.75, stiffness = 3.0 } }, out var purrPart1) }, PurrWheel_frontRight { of = purrPart_Wheel(Box3D.Wheel { radius = 0.4, suspensionDistance = 0.25, center = float3(0.8, -0.1, 1.3), category = 4, mask = 9, spring = 40000.0 }, out var purrPart2) }, PurrWheel_rearLeft { of = purrPart_Wheel(Box3D.Wheel { radius = 0.4, suspensionDistance = 0.25, center = float3(-0.8, -0.1, -1.3), mask = 1, category = 4, spring = 40000.0, sidewaysFriction = Box3D.WheelFriction { extremumSlip = 0.2, extremumValue = 1, asymptoteSlip = 0.5, asymptoteValue = 0.75, stiffness = 1.5 }, forwardFriction = Box3D.WheelFriction { extremumSlip = 0.3, extremumValue = 1, asymptoteSlip = 0.8, asymptoteValue = 0.5, stiffness = 2.0 } }, out var purrPart3) }, PurrWheel_rearRight { of = purrPart_Wheel(Box3D.Wheel { radius = 0.4, suspensionDistance = 0.25, center = float3(0.8, -0.1, -1.3), rotation = quaternion.identity, ownSprungMass = Math.Max(300.0, 0), sprungMass = Math.Max(300.0, 0), spin = Math.Radians(360.0), steerAngle = Math.Clamp(-400.0, -360, 360), mass = Math.Max(0.0, 0.00001), dampingRate = Math.Max(0.0, 0.001), forceAppPointDistance = 0.1, expansionLimited = true, enabled = true, category = 2, motorTorque = 1.0, brakeTorque = 2.0, mask = 9, spring = 40000.0 }, out var purrPart4) }), purrPart1, purrPart2, purrPart3, purrPart4);
+}
+
+[Tick]
+system Tuning_tune(Tuning purrSelf, CarState car, PurrWheel_rearRight rearRight, PurrWheel_frontRight frontRight, mut World purrWorld)
+{
+    float3 purrValue1 = float3(0.8, 0.0, -1.3);
+    purrWorld.Edit<Box3D.Wheel>(rearRight.of, purrEdit1)
+    {
+        purrEdit1.center = purrValue1;
+    }
+    purrWorld.Edit<Box3D.Wheel>(rearRight.of, purrEdit2)
+    {
+        purrEdit2.rotation = quaternion.identity;
+    }
+    purrWorld.Edit<Box3D.Wheel>(rearRight.of, purrEdit3)
+    {
+        purrEdit3.radius = Math.Max(car.gas, 0);
+    }
+    purrWorld.Edit<Box3D.Wheel>(rearRight.of, purrEdit4)
+    {
+        purrEdit4.mass = 25.0;
+    }
+    purrWorld.Edit<Box3D.Wheel>(rearRight.of, purrEdit5)
+    {
+        purrEdit5.dampingRate = Math.Max(purrEdit5.dampingRate + 0.5, 0.001);
+    }
+    purrWorld.Edit<Box3D.Wheel>(rearRight.of, purrEdit6)
+    {
+        purrEdit6.suspensionDistance = 0.2;
+    }
+    purrWorld.Edit<Box3D.Wheel>(rearRight.of, purrEdit7)
+    {
+        purrSetWheelSpring(purrEdit7, purrSelf.spring);
+    }
+    purrWorld.Edit<Box3D.Wheel>(rearRight.of, purrEdit8)
+    {
+        purrEdit8.damper = 5000.0;
+    }
+    purrWorld.Edit<Box3D.Wheel>(rearRight.of, purrEdit9)
+    {
+        purrEdit9.targetPosition = Math.Clamp(purrEdit9.targetPosition - 0.1, 0, 1);
+    }
+    purrWorld.Edit<Box3D.Wheel>(rearRight.of, purrEdit10)
+    {
+        purrEdit10.forceAppPointDistance = 0.2;
+    }
+    purrWorld.Edit<Box3D.Wheel>(rearRight.of, purrEdit11)
+    {
+        purrEdit11.forwardFriction = purrSelf.grip;
+    }
+    Box3D.WheelFriction purrValue12 = Box3D.WheelFriction { extremumSlip = 0.2, extremumValue = 1.0, asymptoteSlip = 0.5, asymptoteValue = 0.75, stiffness = 2.0 };
+    purrWorld.Edit<Box3D.Wheel>(rearRight.of, purrEdit12)
+    {
+        purrEdit12.sidewaysFriction = purrValue12;
+    }
+    purrWorld.Edit<Box3D.Wheel>(rearRight.of, purrEdit13)
+    {
+        purrEdit13.sidewaysFriction.stiffness *= 0.5;
+    }
+    purrWorld.Edit<Box3D.Wheel>(rearRight.of, purrEdit14)
+    {
+        purrEdit14.expansionLimited = false;
+    }
+    purrWorld.Edit<Box3D.Wheel>(rearRight.of, purrEdit15)
+    {
+        purrEdit15.brakeTorque = 3000.0;
+    }
+    purrWorld.Edit<Box3D.Wheel>(rearRight.of, purrEdit16)
+    {
+        purrEdit16.steerAngle = Math.Clamp(purrEdit16.steerAngle - 10.0, -360, 360);
+    }
+    bool purrValue17 = !purrWorld.Get<Box3D.Wheel>(rearRight.of).enabled;
+    purrWorld.Edit<Box3D.Wheel>(rearRight.of, purrEdit17)
+    {
+        purrEdit17.enabled = purrValue17;
+    }
+    purrWorld.Edit<Box3D.Wheel>(rearRight.of, purrEdit18)
+    {
+        Box3D.SetWheelCategory(purrEdit18, 3);
+    }
+    purrWorld.Edit<Box3D.Wheel>(rearRight.of, purrEdit19)
+    {
+        Box3D.SetWheelMask(purrEdit19, long(int(purrEdit19.mask) | 8));
+    }
+    purrWorld.Edit<Box3D.Wheel>(rearRight.of, purrEdit20)
+    {
+        Box3D.SetSprungMass(purrEdit20, 400.0);
+    }
+    purrWorld.Edit<Box3D.Wheel>(rearRight.of, purrEdit21)
+    {
+        purrEdit21.spin = Math.Radians(720.0);
+    }
+    purrWorld.Edit<Box3D.Wheel>(rearRight.of, purrEdit22)
+    {
+        Box3D.ConfigureWheels(purrEdit22, 5.0, 12, 15);
+    }
+    purrWorld.Edit<Box3D.Wheel>(frontRight.of, purrEdit23)
+    {
+        Box3D.ShareWeight(purrEdit23);
+    }
+}
+
+[Tick]
+system Tuning_gauge(mut Tuning purrSelf, Body purrBody, PurrWheel_rearRight rearRight, Physics purrPhysics, mut World purrWorld)
+{
+    purrSelf.read = (purrWorld.Get<Box3D.Wheel>(rearRight.of).spin * 9.549296) + Math.Degrees(purrWorld.Get<Box3D.Wheel>(rearRight.of).spin) + purrWorld.Get<Box3D.Wheel>(rearRight.of).sprungMass + purrWorld.Get<Box3D.Wheel>(rearRight.of).motorTorque + purrWorld.Get<Box3D.Wheel>(rearRight.of).center.y + purrWorld.Get<Box3D.Wheel>(rearRight.of).radius + purrWheelSpring(purrWorld.Get<Box3D.Wheel>(rearRight.of)).damper + purrWorld.Get<Box3D.Wheel>(rearRight.of).forwardFriction.stiffness;
+    purrSelf.layers = int(purrWorld.Get<Box3D.Wheel>(rearRight.of).category) & int(purrWorld.Get<Box3D.Wheel>(rearRight.of).mask);
+    purrSelf.standing = purrWorld.Get<Box3D.Wheel>(rearRight.of).grounded && !purrWorld.Get<Box3D.Wheel>(rearRight.of).expansionLimited;
+    purrSelf.spring = purrWheelSpring(purrWorld.Get<Box3D.Wheel>(rearRight.of));
+    purrSelf.grip = purrWorld.Get<Box3D.Wheel>(rearRight.of).sidewaysFriction;
+    mut Box3D.WheelFriction grip = purrWorld.Get<Box3D.Wheel>(rearRight.of).sidewaysFriction;
+    grip.stiffness = 2.0;
+    purrWorld.Edit<Box3D.Wheel>(rearRight.of, purrEdit1)
+    {
+        purrEdit1.sidewaysFriction = grip;
+    }
+    PurrWheelPose pose = purrWheelPose(purrWorld.Get<Box3D.Wheel>(rearRight.of), purrBody);
+    purrSelf.at = pose.position;
+    purrSelf.turned = pose.rotation;
+    Box3D.WheelGround hit = purrGroundHit3D(purrPhysics, purrWorld.Get<Box3D.Wheel>(rearRight.of));
+    purrSelf.on = hit.entity != default ? hit.entity : default;
+    if (hit.entity == default)
+    {
+        return;
+    }
+    purrSelf.on = hit.part;
+    purrSelf.at = (((hit.point + hit.normal) + hit.forward) + hit.sideways);
+    purrSelf.read = hit.force + hit.forwardSlip;
+}
+
+[Tick]
+system Tuning_brakeAll(Physics purrPhysics, query (with Car) purrAllCar, mut World purrWorld)
+{
+    foreach (var purrRow1 in purrAllCar)
+    {
+        List<Entity<Box3D.Wheel>> wheels = [purrWorld.Get<PurrWheel_frontLeft>(purrRow1.entity).of, purrWorld.Get<PurrWheel_frontRight>(purrRow1.entity).of, purrWorld.Get<PurrWheel_rearLeft>(purrRow1.entity).of, purrWorld.Get<PurrWheel_rearRight>(purrRow1.entity).of];
+        foreach (var wheel in wheels)
+        {
+            float purrValue2 = Tuning_isUp(purrPhysics, purrWorld, wheel) ? 100.0 : 0.0;
+            purrWorld.Edit<Box3D.Wheel>(wheel, purrEdit2)
+            {
+                purrEdit2.brakeTorque = purrValue2;
+            }
+        }
+        purrWorld.Edit<Box3D.Wheel>(purrWorld.Get<PurrWheel_rearLeft>(purrRow1.entity).of, purrEdit3)
+        {
+            purrEdit3.sidewaysFriction.stiffness = 1.0;
+        }
+        Entity<Box3D.Wheel> best = Tuning_fastest(purrWorld, wheels);
+        if (best != default && best != purrWorld.Get<PurrWheel_frontLeft>(purrRow1.entity).of)
+        {
+            purrWorld.Edit<Box3D.Wheel>(best, purrEdit4)
+            {
+                purrEdit4.motorTorque = 0.0;
+            }
+        }
+        float3 at = purrWheelPose(purrWorld.Get<Box3D.Wheel>(purrWorld.Get<PurrWheel_frontLeft>(purrRow1.entity).of), purrWorld.Get<Body>(purrRow1.entity)).position;
+        if (at.y < 0.0 || purrGroundHit3D(purrPhysics, purrWorld.Get<Box3D.Wheel>(purrWorld.Get<PurrWheel_frontLeft>(purrRow1.entity).of)).entity == default)
+        {
+            purrWorld.Edit<Box3D.Wheel>(purrWorld.Get<PurrWheel_frontLeft>(purrRow1.entity).of, purrEdit5)
+            {
+                purrEdit5.enabled = false;
+            }
+        }
+    }
+}
+
+[Tick]
+system Tuning_idle(Tuning purrSelf, mut World purrWorld)
+{
+    foreach (var car in purrSelf.cars)
+    {
+        purrWorld.Edit<CarState>(car, purrEdit1)
+        {
+            purrEdit1.gas = 0.0;
+        }
+    }
+}
+
+bool Tuning_isUp(Physics purrPhysics, World purrWorld, Entity<Box3D.Wheel> wheel)
+{
+    return purrWheelPose(purrWorld.Get<Box3D.Wheel>(wheel), purrWorld.Get<Body>(purrWorld.Get<Part>(wheel).of)).position.y > 1.0 || purrGroundHit3D(purrPhysics, purrWorld.Get<Box3D.Wheel>(wheel)).entity == default;
+}
+
+Entity<Box3D.Wheel> Tuning_fastest(World purrWorld, List<Entity<Box3D.Wheel>> wheels)
+{
+    mut Entity<Box3D.Wheel> best = default;
+    mut float rpm = 0.0;
+    foreach (var wheel in wheels)
+    {
+        if ((purrWorld.Get<Box3D.Wheel>(wheel).spin * 9.549296) <= rpm)
+        {
+            continue;
+        }
+        best = wheel;
+        rpm = (purrWorld.Get<Box3D.Wheel>(wheel).spin * 9.549296);
+    }
+    return best;
+}
+
+command() Tuning_pop(with Tuning, PurrWheel_rearLeft rearLeft, mut World purrWorld, PlayerID _sender)
+{
+    Tuning_flatten(purrWorld, rearLeft.of);
+}
+
+void Tuning_flatten(mut World purrWorld, Entity<Box3D.Wheel> wheel)
+{
+    purrWorld.Edit<Box3D.Wheel>(wheel, purrEdit1)
+    {
+        purrEdit1.radius = 0.2;
+    }
+}
+
+[Each]
+event(PlayerJoined) Tuning_greet(mut CarState car, PurrWheel_frontLeft frontLeft, mut World purrWorld)
+{
+    car.slip = (purrWorld.Get<Box3D.Wheel>(frontLeft.of).spin * 9.549296);
+    purrWorld.Edit<Box3D.Wheel>(frontLeft.of, purrEdit1)
+    {
+        purrEdit1.motorTorque = 10.0;
+    }
+}
+
+[Tick]
+system CarState_drive(mut CarState purrSelf, PurrWheel_frontLeft frontLeft, PurrWheel_rearLeft rearLeft, Physics purrPhysics, mut World purrWorld)
+{
+    float purrValue1 = purrSelf.turn * 30.0;
+    purrWorld.Edit<Box3D.Wheel>(frontLeft.of, purrEdit1)
+    {
+        purrEdit1.steerAngle = Math.Clamp(purrValue1, -360, 360);
+    }
+    float purrValue2 = purrSelf.gas * 1500.0;
+    purrWorld.Edit<Box3D.Wheel>(rearLeft.of, purrEdit2)
+    {
+        purrEdit2.motorTorque = purrValue2;
+    }
+    Box3D.WheelGround hit = purrGroundHit3D(purrPhysics, purrWorld.Get<Box3D.Wheel>(rearLeft.of));
+    if (hit.entity != default)
+    {
+        purrSelf.slip = hit.sidewaysSlip;
+    }
+}
+
+[Tick]
+system CarState_pedals(Pedals input, mut CarState purrSelf)
+{
+    purrSelf.gas = input.gas;
+    purrSelf.turn = input.turn;
+}
+
+Entity<Car> purrAttachParts_Car(Entity<Car> owner, Entity<Box3D.Wheel> frontLeft, Entity<Box3D.Wheel> frontRight, Entity<Box3D.Wheel> rearLeft, Entity<Box3D.Wheel> rearRight)
+{
+    frontLeft.Add(Part { of = owner });
+    frontRight.Add(Part { of = owner });
+    rearLeft.Add(Part { of = owner });
+    rearRight.Add(Part { of = owner });
+    return owner;
+}
+
+// What a wheel stands on, as the last step left it: no entity in the air
+Box3D.WheelGround purrGroundHit3D(Physics physics, Box3D.Wheel wheel)
+{
+    physics.GroundOf(wheel, out var ground);
+    return ground;
+}
+
+void purrSetWheelSpring(mut Box3D.Wheel wheel, PurrWheelSpring to)
+{
+    wheel.spring = Math.Max(to.spring, 0);
+    wheel.damper = Math.Max(to.damper, 0);
+    wheel.targetPosition = Math.Clamp(to.targetPosition, 0, 1);
+}
+
+// Where a wheel is on its car, for where the car is now
+PurrWheelPose purrWheelPose(Box3D.Wheel wheel, Body car)
+{
+    Box3D.WheelPose(wheel, car.position, car.rotation, out var at, out var turned);
+    return PurrWheelPose { position = at, rotation = turned };
+}
+
+PurrWheelSpring purrWheelSpring(Box3D.Wheel wheel)
+{
+    return PurrWheelSpring { spring = wheel.spring, damper = wheel.damper, targetPosition = wheel.targetPosition };
+}
+
+Entity<Box3D.Wheel> purrPart_Wheel(Box3D.Wheel shape, out Entity<Box3D.Wheel> part)
+{
+    part = Spawn(Part, shape);
+    return part;
+}
+
+struct PurrWheelSpring { float spring; float damper; float targetPosition; }
+
+struct PurrWheelPose { float3 position; quaternion rotation; }

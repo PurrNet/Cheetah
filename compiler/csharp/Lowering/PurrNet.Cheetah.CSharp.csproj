@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- The lowering: game C# in, Purr out. netstandard2.0 so it can run inside Unity's compile as an analyzer later. -->
+  <PropertyGroup>
+    <TargetFramework>netstandard2.0</TargetFramework>
+    <LangVersion>12.0</LangVersion>
+    <Nullable>disable</Nullable>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <EnforceExtendedAnalyzerRules>true</EnforceExtendedAnalyzerRules>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../../../unity/dev.purrnet.cheetah/Editor/CodeGen/KeptLowerings.cs" Link="Shared/KeptLowerings.cs" />
+    <!-- Which of the devices' buttons Godot's keys and buttons are, which the GDScript lowering reads too (Lowerer.Godot.InputMap.cs) -->
+    <EmbeddedResource Include="../../../godot/addons/purr/build/purr_inputs.txt" LogicalName="purr_inputs.txt" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- Its tests, and its timing (Cli/LoweringTimes.cs) -->
+    <InternalsVisibleTo Include="purr-cs" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.CodeAnalysis.CSharp" Version="4.8.0" />
+  </ItemGroup>
+</Project>

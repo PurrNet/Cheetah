@@ -1,0 +1,13 @@
+// expect: a parallel loop's step can't count or end an entity's tasks
+// expect: do it before or after the loop, or use a 'for' loop
+component Unit { int hp; }
+scene Main { }
+event(EarlySpawned) Setup(with Main) { Spawn(Unit); }
+async void Burn(mut Unit unit) { await Wait.Ticks(1); unit.hp -= 1; }
+system Rank(query (Unit unit) units)
+{
+    parallel (var u in units)
+    {
+        if (u.unit.hp < 0) Task.CancelAll(u.entity, Burn);
+    }
+}

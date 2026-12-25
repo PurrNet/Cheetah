@@ -1,0 +1,10 @@
+// expect: this expression has no value
+// expect: await it to get the answer: 'var bytes = await Storage.Load(key);'
+scene Main { }
+singleton Seen { int bytes; }
+async void Fill(mut Seen seen)
+{
+    var asked = Storage.Load("chunk");
+    seen.bytes = 1;
+}
+system Ask(mut Seen seen) { if (seen.bytes == 0) Fill(seen); }

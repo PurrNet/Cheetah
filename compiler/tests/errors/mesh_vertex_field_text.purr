@@ -1,0 +1,13 @@
+// expect: 'Labelled' can't be a mesh's vertex, because its 'label' is string
+// expect: a vertex's fields are floats, ints, their vectors and colors. Keep anything else in a separate list
+struct Labelled
+{
+    float3 position;
+    string label;
+}
+
+asset Mesh<Labelled> quad = "../e2e/assets/meshes/quad.glb";
+
+scene Main
+{
+}

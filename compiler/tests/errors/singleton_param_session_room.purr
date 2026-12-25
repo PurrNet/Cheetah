@@ -1,0 +1,4 @@
+// expect: functions and methods can't read Session.room, which belongs to the local world
+string Room(Session session) { return session.room; }
+local scene Main { }
+view Show(Session session) { Debug.Log(Room(session)); }

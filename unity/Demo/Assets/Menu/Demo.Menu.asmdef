@@ -1,0 +1,19 @@
+{
+    "name": "Demo.Menu",
+    "rootNamespace": "",
+    "references": [
+        "PurrNet.Runtime",
+        "Demo.Game",
+        "PurrNet.Cheetah.Api",
+        "PurrNet.Cheetah.Runtime"
+    ],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": true,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": false
+}

@@ -1,0 +1,5 @@
+// expect: match code can't call 'Puffs', which spawns local entities
+component Puff { int age; }
+scene Main { }
+void Puffs() { local Spawn(Puff); }
+event(EarlySpawned) Setup(with Main) { Puffs(); }

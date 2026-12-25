@@ -1,0 +1,12 @@
+using Godot;
+using PurrNet.Cheetah;
+
+// Test-only: a simulated node under hut.tscn's static root, which Maker's code makes.
+public partial class Door : SimulatedIdentity
+{
+    [Export] public int Width = 1;
+    public int Ticks;
+
+    [Simulate]
+    void Step() => Ticks++;
+}

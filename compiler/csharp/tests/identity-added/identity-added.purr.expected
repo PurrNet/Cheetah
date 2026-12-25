@@ -1,0 +1,58 @@
+settings
+{
+    title = "Added";
+    tickRate = 30;
+    maxPlayers = 1;
+}
+
+component Burning
+{
+    int heat;
+    int setUp;
+    int burned;
+    int lit;
+}
+
+event(EarlySpawned) Burning_Setup(mut Burning burning)
+{
+    burning.setUp = 1;
+}
+
+event(Lit sent) Burning_Light(mut Burning burning)
+{
+    burning.lit = sent.by + burning.heat;
+}
+
+[Tick]
+system Burning_Burn(mut Burning burning)
+{
+    burning.burned += 1;
+}
+
+scene Main { }
+
+event(EarlySpawned) Game_Setup(with Main)
+{
+    Spawn(Torch, Burning { heat = 2 });
+    Spawn(Torch { number = 1 });
+}
+
+component Torch
+{
+    int number;
+    int ticks;
+}
+
+[Tick]
+system Torch_Tick(mut Torch torch)
+{
+    torch.ticks += 1;
+    if (torch.number != 1 || torch.ticks != 1) return;
+    this.Add(Burning { heat = 7 });
+    this.Send(Lit { by = 5 });
+}
+
+event Lit
+{
+    int by;
+}

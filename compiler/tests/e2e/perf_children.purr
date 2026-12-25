@@ -1,0 +1,104 @@
+// What going through a parent's children costs a tick, by each way C#'s loops over them are written (perf_children.c)
+scene Main { }
+// how: 0 nothing, 1 by index with the count asked each turn, 2 child by child, 3 child by child with the index
+// counted beside it, 4 by index below a number kept, 5 the same with the child followed; 6 every Part under a tree of
+// as many, each parent with 8 under it, as GetComponentsInChildren<Part>() finds them, and 7 the same by the calls that walk links one at a time
+singleton Family { Entity root; Entity tree; List<Entity> branches; int children; int made; int how; int hash; }
+component Part { int n; }
+
+system Fill(mut Family family)
+{
+    if (family.root == default)
+    {
+        family.root = Spawn(Transform);
+        family.tree = Spawn(Transform, Part { n = 0 });
+        family.branches.Add(family.tree);
+    }
+    else if (family.made < family.children)
+    {
+        for (var i = family.made; i < family.children; i++)
+        {
+            var part = Spawn(Transform, Part { n = i });
+            part.SetParent(family.root);
+            var branch = Spawn(Transform, Part { n = i + 1 });
+            branch.SetParent(family.branches[i / 8]);
+            family.branches.Add(branch);
+        }
+        family.made = family.children;
+    }
+}
+
+system Go(mut Family family, World world)
+{
+    if (family.how == 0) return;
+    mut var sum = 0;
+    if (family.how == 1)
+        for (var i = 0; i < world.ChildCount(family.root); i++) sum += world.Get<Part>(world.Child(family.root, i)).n * i;
+    else if (family.how == 2)
+        for (var child = world.FirstChild(family.root); child != default; child = world.NextSibling(child)) sum += world.Get<Part>(child).n;
+    else if (family.how == 3)
+    {
+        mut int i = -1;
+        for (var child = world.FirstChild(family.root); child != default; child = world.NextSibling(child))
+        {
+            i++;
+            sum += world.Get<Part>(child).n * i;
+        }
+    }
+    else if (family.how == 4)
+        for (var i = 0; i < family.made; i++) sum += world.Get<Part>(world.Child(family.root, i)).n * i;
+    else if (family.how == 6)
+        foreach (var part in AllUnderWithPart(world, family.tree)) sum += world.Get<Part>(part).n;
+    else if (family.how == 7)
+        foreach (var part in AllUnderByLinks(world, family.tree)) sum += world.Get<Part>(part).n;
+    else
+    {
+        mut Entity child = default;
+        for (var i = 0; i < family.made; i++)
+        {
+            child = i == 0 ? world.FirstChild(family.root) : world.NextSibling(child);
+            sum += world.Get<Part>(child).n * i;
+        }
+    }
+    family.hash = sum;
+}
+
+List<Entity<Part>> AllUnderWithPart(World world, Entity from)
+{
+    mut List<Entity<Part>> found = [];
+    for (var at = from; at != default; at = world.NextUnder(from, at, true))
+        if (world.Has<Part>(at)) found.Add(Entity<Part>(at));
+    return found;
+}
+
+List<Entity<Part>> AllUnderByLinks(World world, Entity from)
+{
+    Entity none = default;
+    mut List<Entity<Part>> found = [];
+    mut var at = from;
+    while (true)
+    {
+        if (world.Has<Part>(at))
+            found.Add(Entity<Part>(at));
+        var down = world.FirstChild(at);
+        if (down != none && down != from && world.Parent(down) == at)
+        {
+            at = down;
+            continue;
+        }
+        // The one after `at`, or after the nearest above it that has one
+        while (true)
+        {
+            if (at == from || at == none)
+                return found;
+            var after = world.NextSibling(at);
+            var above = world.Parent(at);
+            if (after != none && after != from && world.Parent(after) == above)
+            {
+                at = after;
+                break;
+            }
+            at = above;
+        }
+    }
+}

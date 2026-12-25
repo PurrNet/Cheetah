@@ -1,0 +1,11 @@
+namespace Game;
+
+// What the clip's event in all.purrbake sends
+event Step
+{
+    float loud;
+    string foot;
+}
+event Landed { }
+event(EarlySpawned) Setup(with Main) { Spawn(Animator.Animated { controller = Animator.Controller.K_guard }); }
+scene Main { }

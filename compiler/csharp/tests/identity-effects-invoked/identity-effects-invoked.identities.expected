@@ -1,0 +1,23 @@
+{ "version": 1, "assembly": "Game",
+  "identities": [
+    { "name": "Mine", "class": "Mine", "file": "Mine.cs", "line": 10, "transform": true,
+      "fields": [
+        { "name": "blastPrefab", "key": "blastPrefab", "kind": "unity", "serialized": true, "effect": { "file": "Mine.cs", "line": 32 } },
+        { "name": "ticks", "key": "ticks", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "blasts", "key": "blasts", "kind": "state", "serialized": true, "shape": 0 }
+      ],
+      "requires": [],
+      "methods": [{ "purr": "Mine_Arm", "method": "Arm", "kind": "simulate", "line": 17 }, { "purr": "Mine_Blow_Invoke", "method": "Blow", "kind": "on", "line": 25 }],
+      "commands": [],
+      "shown": [
+        { "timing": "once", "view": "predicted", "method": "Blow", "line": 28, "lines": 1, "event": "PurrShown_Game_float3_int", "id": 2090796622, "plays": "Purr__Once0", "values": [{ "name": "transform.position", "type": "float3" }, { "name": "blasts", "type": "int" }], "reads": [] }
+      ] }
+  ],
+  "shapes": [
+    { "form": "number", "type": "int" }
+  ],
+  "enums": [],
+  "scalesSet": true,
+  "classes": [
+    { "name": "Support", "class": "Support", "file": "Support.cs", "line": 10, "methods": [{ "purr": "Support_Setup", "method": "Setup", "kind": "on", "line": 13 }], "commands": [] }
+  ] }

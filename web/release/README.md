@@ -1,0 +1,43 @@
+# PurrNet Cheetah for the Web
+
+Add multiplayer prediction and rollback to a TypeScript game. Use Node.js 24.22.1 or newer.
+
+## Install in an existing Vite project
+
+```sh
+npm install @purrnet/cheetah
+npm install -D @purrnet/vite
+```
+
+In `vite.config.ts`, import the plugin and add `purr()` to your existing plugins. Keep your other Vite settings.
+
+```ts
+import { defineConfig } from "vite";
+import purr from "@purrnet/vite";
+
+export default defineConfig({ plugins: [purr()] });
+```
+
+Then add the package for what draws your game:
+
+| Drawn with | Package |
+|---|---|
+| Three.js | [`@purrnet/three`](packages/three/README.md) |
+| React Three Fiber | [`@purrnet/r3f`](packages/r3f/README.md) |
+| Babylon.js | [`@purrnet/babylon`](packages/babylon/README.md) |
+| PixiJS | [`@purrnet/pixi`](packages/pixi/README.md) |
+| Phaser | [`@purrnet/phaser`](packages/phaser/README.md) |
+
+See also the [simulation API](packages/cheetah/README.md) and [Vite options](packages/vite/README.md).
+
+## Start a new project
+
+The [starter](packages/create-purr/README.md) is a small 3D game drawn with Three.js. For another, add
+`-- --renderer` and `r3f`, `babylon`, `pixi` or `phaser` to the first line (the last two are 2D).
+
+```sh
+npm create purr my-game
+cd my-game
+npm install
+npm run dev
+```

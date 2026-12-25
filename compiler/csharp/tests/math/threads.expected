@@ -1,0 +1,12 @@
+Lines_Bounds (per entity): across threads
+Lines_Counts (per entity): across threads
+Lines_Ease (per entity): across threads
+Lines_Farthest (per entity): across threads
+Lines_Glide (per entity): across threads
+Lines_Nearest (per entity): across threads
+Lines_Reads (per entity): across threads
+Lines_Scatter (per entity): across threads
+Lines_Sets (per entity): across threads
+Lines_Settle (per entity): across threads
+Lines_Turn (per entity): across threads
+Lines_Warns (per entity): across threads

@@ -1,0 +1,10 @@
+// expect: 'Loaded' is a built-in name in a game that uses Storage.Load or Storage.List. Rename it
+event Loaded { int count; }
+scene Main { }
+component Keeper { bool asked; }
+system Ask(mut Keeper keeper)
+{
+    if (keeper.asked) return;
+    keeper.asked = true;
+    Storage.Load("scores", this);
+}

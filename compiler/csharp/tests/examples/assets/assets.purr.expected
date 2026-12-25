@@ -1,0 +1,66 @@
+settings
+{
+    title = "A sprite from a file";
+    maxPlayers = 1;
+}
+
+component Bouncer
+{
+    float2 position;
+    float2 velocity;
+}
+
+singleton Arena
+{
+    float2 half = float2(5, 4);
+}
+
+scene Main { }
+
+local singleton Camera
+{
+    float2 center;
+    float size;
+}
+
+local singleton Batch
+{
+    List<Vertex> vertices;
+    List<int> indices;
+}
+
+event(EarlySpawned) Assets_Setup(with Main)
+{
+    Spawn(Bouncer { position = float2(-2, 1), velocity = float2(3, 2) });
+    Spawn(Bouncer { position = float2(2, -1), velocity = float2(-2, 3) });
+}
+
+[Tick]
+system Assets_Move(mut Bouncer bouncer, Arena arena, Time time)
+{
+    var extent = float2(Art_sprite.size.x, Art_sprite.size.y) / 8 * 0.5;
+    bouncer.position += bouncer.velocity * time.dt;
+    if (bouncer.position.x < -arena.half.x + extent.x || bouncer.position.x > arena.half.x - extent.x) bouncer.velocity.x = -bouncer.velocity.x;
+    if (bouncer.position.y < -arena.half.y + extent.y || bouncer.position.y > arena.half.y - extent.y) bouncer.velocity.y = -bouncer.velocity.y;
+}
+
+view Assets_Begin(Arena arena, mut Camera camera, mut Batch batch)
+{
+    camera.center = float2(0);
+    camera.size = arena.half.y * 2;
+    batch.vertices.Clear();
+    batch.indices.Clear();
+}
+
+view Assets_Sprites(Bouncer bouncer, mut Batch batch)
+{
+    var p = bouncer.position;
+    var h = float2(Art_sprite.size.x, Art_sprite.size.y) / 8 * 0.5;
+    var first = batch.vertices.count;
+    List<Vertex> corners = [Vertex { position = p + float2(-h.x, h.y), uv = float2(0, 0), color = Color(1, 1, 1, 1) }, Vertex { position = p + float2(h.x, h.y), uv = float2(1, 0), color = Color(1, 1, 1, 1) }, Vertex { position = p + float2(h.x, -h.y), uv = float2(1, 1), color = Color(1, 1, 1, 1) }, Vertex { position = p + float2(-h.x, -h.y), uv = float2(0, 1), color = Color(1, 1, 1, 1) }];
+    List<int> triangles = [0, 1, 2, 0, 2, 3];
+    foreach (var corner in corners) batch.vertices.Add(corner);
+    foreach (var index in triangles) batch.indices.Add(first + index);
+}
+
+asset Grid2<Color> Art_sprite = "art/sprite.png";

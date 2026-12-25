@@ -1,0 +1,13 @@
+Marks.h:4:77: error: PUE0003: VIEW_CALL doesn't take 'Local'
+    4 | UCLASS() class AHeard : public ASimulatedActor { GENERATED_BODY() VIEW_CALL(Local) UFUNCTION() void Heard() { } };
+      |                                                                             ^
+      = note: it takes Verified, which plays it once the server confirmed the tick: VIEW_CALL(Verified). VIEW_CALL() plays it as predicted
+Marks.h:5:79: error: PUE0003: a method has one of SIMULATE, ON, ON_CHANGED, COMMAND and VIEW_CALL
+    5 | UCLASS() class ATwice : public ASimulatedActor { GENERATED_BODY() VIEW_CALL() SIMULATE() UFUNCTION() void Twice() { } };
+      |                                                                               ^
+Marks.h:23:2: error: PUE0003: AMarked::Plays is marked otherwise, and this overrides it. Take its mark off: it runs as its base's does
+   23 | 	SIMULATE() virtual void Plays() override { }
+      | 	^
+Marks.h:24:2: error: PUE0003: AMarked::Rings is marked otherwise, and this overrides it. Take its mark off: it runs as its base's does
+   24 | 	VIEW_CALL(Verified) virtual void Rings() override { }
+      | 	^

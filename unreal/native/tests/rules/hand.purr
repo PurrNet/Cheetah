@@ -1,0 +1,95 @@
+// The rules of Source written by hand, as fast as Purr has them: each reads what it goes through at the loop's row, keeps
+// what it reads more than once, and asks the World for nothing it has
+settings { title = "Rules"; tickRate = 60; maxPlayers = 4; }
+scene Main { }
+
+component ASimulatedActor { }
+component ATarget { int Hp = 1000000; int Hits = 0; }
+component AChaser { float Speed = 200; Entity Nearest; }
+component AFaller { float3 Velocity = float3(0, 0, 300); int Bounces = 0; }
+component ATurner { float Speed = 100; float Turn = 90; }
+component AFlag { int Number = 0; bool bOn = false; }
+component ARig { int Kind = 0; int Count = 0; }
+
+system AChaser_Chase(mut AChaser self, mut Transform place, Time time, mut World world, query (ATarget target, Transform at) targets)
+{
+    mut Entity best = default;
+    mut float least = 1e12;
+    mut float3 there = default;
+    float3 here = place.position;
+    foreach (var row in targets)
+    {
+        if (row.target.Hp <= 0) continue;
+        float3 at = row.at.position;
+        float far = Math.LengthSq(at - here);
+        if (far < least)
+        {
+            least = far;
+            best = row.entity;
+            there = at;
+        }
+    }
+    self.Nearest = best;
+    if (best == default) return;
+    place.position = here + Math.Normalize(there - here) * self.Speed * time.dt;
+    if (least < 10000)
+    {
+        world.Edit<ATarget>(best, target) { if (target.Hp > 0) { target.Hp -= 1; target.Hits++; } }
+    }
+}
+
+system AFaller_Fall(mut AFaller self, mut Transform place, Time time)
+{
+    self.Velocity += float3(0, 0, -980) * time.dt;
+    mut float3 at = place.position + self.Velocity * time.dt;
+    if (at.z < 0)
+    {
+        at.z = 0;
+        self.Velocity.z = -self.Velocity.z;
+        self.Bounces++;
+    }
+    place.position = at;
+}
+
+// None of them is another's child
+system ATurner_Go(ATurner self, mut Transform place, Time time)
+{
+    float half = self.Turn * time.dt * 0.008726646;
+    place.localRotation = Math.Normalize(Math.Mul(place.localRotation, quaternion(0, 0, Math.Sin(half), Math.Cos(half))));
+    place.position += Math.Rotate(place.localRotation, float3(1, 0, 0)) * self.Speed * time.dt;
+}
+
+system ARig_Flags(mut ARig self, Time time, mut World world, query (AFlag flag) flags)
+{
+    if (self.Kind != 3) return;
+    mut int on = 0;
+    int now = time.tick % 100;
+    foreach (var row in flags)
+    {
+        bool lit = row.flag.Number % 100 == now;
+        world.Edit<AFlag>(row.entity, flag) { flag.bOn = lit; }
+        if (lit) on++;
+    }
+    self.Count += on;
+}
+
+command(int Which) ARig_Fill(PlayerID Sender, mut ARig self, query (with AFaller) fallers, query (with ATurner) turners, query (with AChaser) chasers, query (with ATarget) targets, query (with AFlag) flags)
+{
+    self.Kind = Which;
+    foreach (var row in fallers) row.entity.Destroy();
+    foreach (var row in turners) row.entity.Destroy();
+    foreach (var row in chasers) row.entity.Destroy();
+    foreach (var row in targets) row.entity.Destroy();
+    foreach (var row in flags) row.entity.Destroy();
+    if (Which == 0)
+    {
+        for (mut int i = 0; i < 1000; i++) Spawn(Class_AChaser, Transform { localPosition = float3(i % 40 * 100, i / 40 * 100, 0) });
+        for (mut int i = 0; i < 200; i++) Spawn(Class_ATarget, Transform { localPosition = float3(i % 20 * 200, i / 20 * 200, 50) });
+    }
+    if (Which == 1)
+        for (mut int i = 0; i < 10000; i++) Spawn(Class_AFaller, Transform { localPosition = float3(i % 100 * 100, i / 100 * 100, i % 7 * 10) });
+    if (Which == 2)
+        for (mut int i = 0; i < 10000; i++) Spawn(Class_ATurner, Transform { localPosition = float3(i % 100 * 100, i / 100 * 100, 0) });
+    if (Which == 3)
+        for (mut int i = 0; i < 10000; i++) Spawn(Class_AFlag, AFlag { Number = i }, Transform { localPosition = float3(i, 0, 0) });
+}

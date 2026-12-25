@@ -1,0 +1,7 @@
+Counter.cs: ported
+
+Done:
+  Counter.cs:1: using: `using PurrNet.Cheetah;`: for `SimulatedIdentity`, `[Simulate]`, `[On<T>]` and `[Command]`.
+  Counter.cs:5: simulated: `MonoBehaviour` is now `SimulatedIdentity`: its code runs in the match, the same on every machine.
+  Counter.cs:10: marked: `Awake` is now `[On<Events.EarlySpawned>] void OnEarlySpawned()`: it runs on every machine when its entity spawns.
+  Counter.cs:16: marked: `FixedUpdate` is now [Simulate]: it runs every tick on every machine. It keeps Unity's name because it runs after the physics step when the match's time is scaled.

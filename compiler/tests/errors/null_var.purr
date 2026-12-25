@@ -1,0 +1,6 @@
+// expect: 'var' can't take its type from 'null'
+scene Main { }
+system Count()
+{
+    var x = null;
+}

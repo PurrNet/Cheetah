@@ -1,0 +1,15 @@
+scene Main { }
+singleton Population { int pending; }
+component Mover { float3 position; float3 velocity; }
+
+system Populate(mut Population population)
+{
+    for (var i = 0; i < population.pending; i++)
+        Spawn(Mover { position = float3(float(i), 0, 0), velocity = float3(1, -2, 0.5) });
+    population.pending = 0;
+}
+
+system Move(mut Mover mover)
+{
+    mover.position += mover.velocity;
+}

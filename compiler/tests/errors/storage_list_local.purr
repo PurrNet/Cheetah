@@ -1,0 +1,9 @@
+// expect: only match code can use Storage.List
+// expect: keep this machine's files with File and Directory. To save match data, send a command and save in its handler
+scene Main { }
+local singleton Menu { int keys; }
+view Show(Menu menu)
+{
+    Storage.List("saves/");
+}
+event(Listed listed) Count() { }

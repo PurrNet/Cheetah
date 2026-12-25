@@ -1,0 +1,111 @@
+Wrong.cpp:5:8: error: PUE0005: there's no < for two of FBook
+    5 | 	Books.Sort();
+      | 	      ^
+      = note: say which goes first by a lambda: [](const FBook& A, const FBook& B) { return A... < B...; }
+Wrong.cpp:6:9: error: PUE0005: there's no < for two of AWrongList*
+    6 | 	Others.Sort();
+      | 	       ^
+      = note: say which goes first by a lambda: [](const AWrongList& A, const AWrongList& B) { return A... < B...; }
+Wrong.cpp:7:13: error: PUE0005: this lambda takes 1 value, and it's handed 2
+    7 | 	Books.Sort([](const FBook& A) { return A.Pages > 3; });
+      | 	           ^
+Wrong.cpp:8:13: error: PUE0005: what says which goes first is a lambda, TLess<>() or TGreater<>()
+    8 | 	Books.Sort(3);
+      | 	           ^
+Wrong.cpp:9:13: error: PUE0005: this lambda returns nothing, and it's asked for bool
+    9 | 	Books.Sort([](const FBook& A, const FBook& B) { });
+      | 	           ^
+Wrong.cpp:10:18: error: PUE0005: a lambda goes here
+   10 | 	Books.RemoveAll(IsLong);
+      | 	                ^
+      = note: write one where it's asked: [&](const FBook& One) { return ...; }
+Wrong.cpp:11:18: error: PUE0007: FBook has no 'Size' simulated code can read
+   11 | 	Books.RemoveAll(&FBook::Size);
+      | 	                ^
+Wrong.cpp:12:47: error: PUE0005: this can't be changed
+   12 | 	Books.RemoveAll([](const FBook& Book) { Book.Pages = 1; return true; });
+      | 	                                             ^
+Wrong.cpp:13:48: error: PUE0005: this is FString, and bool goes here
+   13 | 	Books.RemoveAll([](FBook& Book) { return Book.Name; });
+      | 	                                              ^
+Wrong.cpp:14:18: error: PUE0005: TGreater<>() says which of two goes first, and this asks about one
+   14 | 	Pages.RemoveAll(TGreater<int32>());
+      | 	                ^
+Wrong.cpp:15:8: error: PUE0002: simulated code can't call TArray::GetData this way
+   15 | 	Pages.GetData();
+      | 	      ^
+      = note: go through it by for (const auto& One : Items), or by Items[Index]
+Wrong.cpp:16:8: error: PUE0002: simulated code can't call TArray::AddUninitialized this way
+   16 | 	Pages.AddUninitialized(3);
+      | 	      ^
+      = note: write AddDefaulted(Count), which every machine makes the same
+Wrong.cpp:17:8: error: PUE0002: simulated code can't call TArray::HeapPush this way
+   17 | 	Pages.HeapPush(3);
+      | 	      ^
+      = note: keep the array sorted by Sort(...), or take the first by Algo::MinElement(Items, ...)
+Wrong.cpp:18:18: error: PUE0005: this is FString, and int32 goes here
+   18 | 	Pages.Find(TEXT("a"));
+      | 	                ^
+Wrong.cpp:19:8: error: PUE0002: simulated code can't call TArray::Init this way
+   19 | 	Pages.Init(1);
+      | 	      ^
+      = note: it has Num, IsEmpty, [Index], Last, Top, IsValidIndex, Contains, Find, FindLast, FindByKey, IndexOfByKey, Add, AddUnique, AddDefaulted, Add_GetRef, Emplace, Push, Pop, Insert, Append, +=, Init, SetNum, Remove, RemoveSingle, RemoveAt, their Swap forms, Swap, Empty, Reset, Sort, StableSort, and with a lambda ContainsByPredicate, FindByPredicate, IndexOfByPredicate, FindLastByPredicate, FilterByPredicate, RemoveAll and RemoveAllSwap
+Wrong.cpp:20:2: error: PUE0002: simulated code can't call Algo::BinarySearch this way
+   20 | 	Algo::BinarySearch(Pages, 3);
+      | 	^
+      = note: it has AllOf, AnyOf, NoneOf, Count, CountIf, CountBy, Contains, ContainsBy, Find, FindBy, FindByPredicate, FindLast, FindLastByPredicate, IndexOf, IndexOfBy, IndexOfByPredicate, MinElement, MinElementBy, MaxElement, MaxElementBy, ForEach, ForEachIf, Transform, TransformIf, Copy, CopyIf, Accumulate, TransformAccumulate, Sort, SortBy, StableSort, StableSortBy and Reverse
+Wrong.cpp:21:16: error: PUE0005: Algo::CountIf goes through a TArray, a TSet or Match::FindAll<AClass>() in simulated code, not int32
+   21 | 	Algo::CountIf(Most, [](int32 Page) { return Page > 3; });
+      | 	              ^
+Wrong.cpp:22:56: error: PUE0005: this is int32, and FBook goes here
+   22 | 	Algo::Transform(Pages, Books, [](int32 Page) { return Page; });
+      | 	                                                      ^
+Wrong.cpp:23:2: error: PUE0005: there's no < for two of FBook
+   23 | 	Algo::MaxElement(Books);
+      | 	^
+      = note: say which goes first by a lambda: [](const FBook& A, const FBook& B) { return A... < B...; }
+Wrong.cpp:24:31: error: PUE0005: what Match::FindAll finds is a new array each time, so changing it there does nothing
+   24 | 	Match::FindAll<AWrongList>().Sort([](const AWrongList& A, const AWrongList& B) { return A.Most < B.Most; });
+      | 	                             ^
+      = note: keep it first: auto Found = Match::FindAll<AWrongList>();
+Wrong.cpp:25:31: error: PUE0005: what Match::FindAll finds is a new array each time, so changing it there does nothing
+   25 | 	Match::FindAll<AWrongList>().Add(nullptr);
+      | 	                             ^
+      = note: keep it first: auto Found = Match::FindAll<AWrongList>();
+Wrong.cpp:26:14: error: PUE0002: a lambda a local keeps takes what's around it by &, as it runs where it's called
+   26 | 	auto Late = [=](int32 Page) { return Page > Most; };
+      | 	            ^
+      = note: write [&], or write the lambda in the call that takes it
+Wrong.cpp:28:2: error: PUE0005: Fine takes 1 to 2 values, not 0
+   28 | 	Fine();
+      | 	^
+Wrong.cpp:29:2: error: PUE0002: Fine is a lambda, which is called, or handed to what asks one of each item
+   29 | 	Fine = Late;
+      | 	^
+Wrong.cpp:29:9: error: PUE0002: Late is a lambda, which is called, or handed to what asks one of each item
+   29 | 	Fine = Late;
+      | 	       ^
+Wrong.cpp:30:9: error: PUE0002: Fine is a lambda, which is called, or handed to what asks one of each item
+   30 | 	Most = Fine;
+      | 	       ^
+Wrong.cpp:31:2: error: PUE0002: simulated code can't call Later
+   31 | 	Later([this] { Most = 1; });
+      | 	^
+      = note: it calls methods of simulated classes, the project's own functions, and Match, Input, FMath and the Actor's place. What Unreal alone has is reached from Tick, which runs every frame on this machine
+Wrong.cpp:32:20: error: PUE0005: there's no int32 + FBook in simulated code
+   32 | 	const int32 Sum = Algo::Accumulate(Books, 0);
+      | 	                  ^
+Wrong.cpp:33:40: error: PUE0002: simulated code can't call Round
+   33 | 	auto Round = [&](int32 Page) { return Round(Page - 1); };
+      | 	                                      ^
+      = note: it calls methods of simulated classes, the project's own functions, and Match, Input, FMath and the Actor's place. What Unreal alone has is reached from Tick, which runs every frame on this machine
+Wrong.cpp:36:13: error: PUE0005: Fixed is const
+   36 | 	Algo::Sort(Fixed);
+      | 	           ^
+Wrong.cpp:37:26: error: PUE0005: this lambda may change its Page, and what it's handed can't be changed
+   37 | 	Algo::ForEach(Fixed, [](int32& Page) { Page = 2; });
+      | 	                        ^
+      = note: take it by const &, or by value
+Wrong.cpp:38:35: error: PUE0003: a lambda can't wait: make it a method that returns an FMatchTask
+   38 | 	Pages.RemoveAll([](int32 Page) { co_await Match::NextTick(); return true; });
+      | 	                                 ^

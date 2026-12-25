@@ -1,0 +1,8 @@
+// expect: 'Nothing' is cached, but it returns nothing
+// expect: give it a return type, or remove 'cached'
+scene Main { }
+cached void Nothing(int n)
+{
+    var twice = n * 2;
+    Debug.Assert(twice >= n || n < 0, "twice");
+}

@@ -1,0 +1,14 @@
+// expect: only the engine sends 'Spawned'
+component Body { float2 position; }
+
+event(Spawned) Start(mut Body body)
+{
+    body.position.x = 1;
+}
+
+system Again(Body body)
+{
+    this.Send(Spawned { });
+}
+
+scene Main { }

@@ -1,0 +1,3 @@
+# Godot's own cache, and the addon's copy (cmake --build --preset release --target purr_godot_demo)
+.godot/
+addons/

@@ -1,0 +1,118 @@
+// [Each]: a handler that takes components of an event sent to the match runs once for each entity that has them, as
+// if the event had been sent to each: `this`, its components, its scene for what it spawns, a task of its own. Sent to
+// one entity, the event is that one's alone. A player joining a scene again is heard by that scene's entities.
+
+settings
+{
+    maxPlayers = 4;
+}
+
+scene Main;
+scene Level;
+
+component Post
+{
+    int number;
+    int joins;
+    int left;
+    int rings;
+    int waited;
+    string last;
+}
+
+component Quiet { }
+[Sparse] component Deaf { }
+component Guest { int of; }
+
+singleton Log
+{
+    int order; // The posts as they heard, a digit each
+    Entity one;
+    Entity two;
+    Entity four;
+    Entity five;
+    Entity ten; // The level's, or the one of the level loaded again
+    int guests;
+    int gone;
+    int step;
+    int counted;
+    int total;
+}
+
+event Ring { int by; }
+
+event(EarlySpawned) Begin(with Main)
+{
+    for (int i = 1; i <= 3; i++) Spawn(Post { number = i });
+    Spawn(Post { number = 4 }, Quiet);
+    Spawn(Post { number = 5 }).Add(Deaf);
+    Scene.Load(Level);
+}
+
+event(EarlySpawned) Fill(with Level)
+{
+    Spawn(Post { number = 9 });
+}
+
+event(EarlySpawned) Named(Post post, mut Log log)
+{
+    if (post.number == 1) log.one = this;
+    if (post.number == 2) log.two = this;
+    if (post.number == 4) log.four = this;
+    if (post.number == 5) log.five = this;
+    if (post.number == 9) log.ten = this;
+}
+
+// Each post but the quiet one and the deaf: written fields, a singleton, a spawn that joins its scene
+[Each] event(PlayerJoined joined) Joined(mut Post post, without Quiet, without Deaf, mut Log log)
+{
+    post.joins += 1;
+    post.last = $"player {joined.player} at {post.number}";
+    log.order = log.order * 10 + post.number;
+    Spawn(Guest { of = post.number });
+}
+
+// Read alone
+[Each] event(PlayerLeft) Left(Post post, World world, mut Log log)
+{
+    if (world.Has<Quiet>(this)) return;
+    log.total += post.number;
+}
+
+// Each its own task, which ends with its entity
+[Each] async event(Ring ring) Rung(mut Post post)
+{
+    post.rings += ring.by;
+    await Wait.Ticks(2);
+    post.waited += 1;
+}
+
+// Once for the event, whoever is there
+event(Ring) Counted(mut Log log)
+{
+    log.counted += 1;
+}
+
+event(EarlySpawned) Came(with Guest, mut Log log)
+{
+    log.guests += 1;
+}
+
+event(Destroyed) Went(with Guest, mut Log log)
+{
+    log.gone += 1;
+}
+
+system Steps(mut Log log, query (Post post) posts)
+{
+    if (log.step == 1) Send(Ring { by = 1 });
+    if (log.step == 2)
+    {
+        foreach (var each in posts)
+        {
+            if (each.post.number == 2) each.entity.Send(Ring { by = 10 });
+        }
+    }
+    if (log.step == 3) Scene.JoinAgain(Scene.Switch(Level));
+    log.step = 0;
+}

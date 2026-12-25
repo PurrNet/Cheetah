@@ -1,0 +1,45 @@
+{ "version": 1, "assembly": "Game",
+  "identities": [
+    { "name": "Ball", "class": "Ball", "file": "Ball.cs", "line": 8, "transform": false,
+      "fields": [
+        { "name": "kicks", "key": "kicks", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "rb", "key": "rb", "kind": "unity", "serialized": false, "own": true }
+      ],
+      "requires": ["Box3D.Body"],
+      "interfaces": ["IKickable"],
+      "methods": [],
+      "commands": [] },
+    { "name": "Kicker", "class": "Kicker", "file": "Kicker.cs", "line": 6, "transform": false,
+      "fields": [
+        { "name": "ball", "key": "ball", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "ticks", "key": "ticks", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "rising", "key": "rising", "kind": "state", "serialized": true, "shape": 2 }
+      ],
+      "requires": [],
+      "methods": [{ "purr": "Kicker_Play", "method": "Play", "kind": "simulate", "line": 13 }],
+      "commands": [] },
+    { "name": "Puck", "class": "Puck", "file": "Puck.cs", "line": 7, "transform": false,
+      "fields": [],
+      "requires": ["Box3D.Body"],
+      "interfaces": ["IKickable"],
+      "methods": [],
+      "commands": [] },
+    { "name": "Striker", "class": "Striker", "file": "Striker.cs", "line": 6, "transform": false,
+      "fields": [
+        { "name": "struck", "key": "struck", "saved": "<struck>k__BackingField", "formerly": ["struck"], "kind": "state", "serialized": true, "shape": 3 },
+        { "name": "strikes", "key": "strikes", "kind": "state", "serialized": true, "shape": 0 }
+      ],
+      "requires": [],
+      "methods": [{ "purr": "Striker_Strike", "method": "Strike", "kind": "simulate", "line": 12 }],
+      "commands": [] }
+  ],
+  "shapes": [
+    { "form": "number", "type": "int" },
+    { "form": "entity", "type": "Entity", "of": "Ball" },
+    { "form": "number", "type": "float" },
+    { "form": "entity", "type": "Entity", "of": "IKickable" }
+  ],
+  "enums": [],
+  "classes": [
+    { "name": "Rules", "class": "Rules", "file": "Rules.cs", "line": 17, "methods": [{ "purr": "Rules_Setup", "method": "Setup", "kind": "on", "line": 20 }], "commands": [] }
+  ] }

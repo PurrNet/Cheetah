@@ -1,0 +1,12 @@
+// expect: match code can't call 'Ask', which starts 'Flow', a task that uses local state
+// expect: it does on line 10
+component Enemy { int hp; }
+scene Main { }
+event(EarlySpawned) Setup(with Main) { Spawn(Enemy); }
+async void Flow()
+{
+    await Wait.Frames(1);
+}
+void Ask() { Flow(); }
+view Show(Enemy enemy) { Ask(); }
+system Fight(Enemy enemy) { Ask(); }

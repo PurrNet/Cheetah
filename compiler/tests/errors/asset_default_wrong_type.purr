@@ -1,0 +1,11 @@
+// expect: field 'face' is Grid2<Color>, not string
+asset string rules = "../e2e/assets/rules.txt";
+
+local singleton Look
+{
+    Grid2<Color> face = rules;
+}
+
+scene Main
+{
+}

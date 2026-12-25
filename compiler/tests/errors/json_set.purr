@@ -1,0 +1,7 @@
+// expect: JSON can't hold Set<Entity>, which is in 'Picks.taken'
+// expect: a JSON set can only hold strings, chars, bytes, ints, longs or enums. Use a List<T> instead
+scene Main { }
+struct Info { string id; int players; }
+singleton Seen { string text; int count; }
+struct Picks { Set<Entity> taken; }
+system Run(mut Seen seen) { seen.text = Json.Write(Picks { }); }

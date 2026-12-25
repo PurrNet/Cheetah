@@ -1,0 +1,33 @@
+scene Main { }
+
+namespace Flashes
+{
+    component Fighter
+    {
+        float health;
+        local float flash;
+    }
+
+    event(EarlySpawned) Game_Setup(with Main)
+    {
+        Spawn(Fighter { health = 3 });
+    }
+
+    view Game_Fade(query (mut Fighter fighter) fighters)
+    {
+        foreach (var f in fighters) f.fighter.flash = Math.Max(0, f.fighter.flash - 0.1);
+    }
+
+    view Game_FadeParallel(query (mut Fighter fighter) fighters)
+    {
+        parallel (var f in fighters) f.fighter.flash = Math.Max(0, f.fighter.flash - 0.1);
+    }
+
+    view Game_FadeForEach(query (mut Fighter fighter) fighters)
+    {
+        parallel (var f in fighters)
+        {
+            f.fighter.flash = Math.Max(0, f.fighter.flash - 0.1);
+        }
+    }
+}

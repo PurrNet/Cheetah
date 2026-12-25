@@ -1,0 +1,69 @@
+settings
+{
+    title = "Bombs";
+    tickRate = 30;
+    maxPlayers = 2;
+}
+
+component Blasts { }
+
+event(PlayerJoined) Blasts_Arrive()
+{
+    var bomber = Spawn(Bomber);
+    Spawn(Bomb { ownerPlayer = bomber });
+    Spawn(Blasts);
+}
+
+[Tick]
+system Blasts_Tick(query (Bomb bomb) everyBomb, mut World world, with Blasts)
+{
+    foreach (var bomb in everyBomb)
+    {
+        if (bomb.bomb.fuse == 1)
+        {
+            world.Edit<Bomber>(Maybe(bomb.bomb.ownerPlayer), ownerPlayer)
+            {
+                ownerPlayer.score = ownerPlayer.score + 2;
+            }
+        }
+        if (bomb.bomb.fuse == 2)
+        {
+            world.Edit<Bomber>(Maybe(bomb.bomb.ownerPlayer), ownerPlayer)
+            {
+                Bomber_Lose(ownerPlayer, 1);
+            }
+        }
+    }
+}
+
+component Bomb
+{
+    Entity<Bomber> ownerPlayer;
+    int fuse = 3;
+}
+
+[Tick]
+system Bomb_Burn(mut Bomb bomb, mut World world)
+{
+    bomb.fuse -= 1;
+    if (bomb.fuse > 0) return;
+    world.Edit<Bomber>(bomb.ownerPlayer, ownerPlayer)
+    {
+        ownerPlayer.activeBombs -= 1;
+        ownerPlayer.score++;
+    }
+    this.Destroy();
+}
+
+scene Main { }
+
+component Bomber
+{
+    int activeBombs;
+    int score;
+}
+
+void Bomber_Lose(mut Bomber bomber, int by)
+{
+    bomber.score -= by;
+}

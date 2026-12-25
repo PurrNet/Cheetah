@@ -1,0 +1,3 @@
+// expect: BlendShapes has no member 'smile'
+// expect: use TryGetByName(name, out result) or TryGetAt(index, out result)
+float Read(SkinnedMesh<Vertex3> model) { return model.blendShapes.smile.weight; }

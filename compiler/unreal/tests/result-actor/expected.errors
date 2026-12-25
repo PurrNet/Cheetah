@@ -1,0 +1,4 @@
+Podium.h:5:65: error: PUE0022: the match's result can't keep FPlace's Who, an Actor, which is gone when the match is over
+    5 | USTRUCT() struct FPlace { GENERATED_BODY()  UPROPERTY() ARacer* Who = nullptr;  UPROPERTY() float Time = 0; };
+      |                                                                 ^
+      = note: keep its player, FPlayerID Who, a number or its name

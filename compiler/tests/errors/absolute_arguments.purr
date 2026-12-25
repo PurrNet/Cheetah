@@ -1,0 +1,6 @@
+// expect: [Absolute] takes no arguments: '[Absolute] float2 aim;'
+input Controls
+{
+    [Absolute(1)] float2 aim;
+}
+scene Main { }

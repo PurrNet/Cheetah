@@ -1,0 +1,163 @@
+// A prefab's offered Transform is kept where code can reach it, and whose a World call reaches is followed back to
+// where its handle comes from (compiler/src/transform_kept.inc, kept_from): this, a query's row, a Spawn's entity, and
+// what a prefab's text names in a field no code writes, through locals, parameters, lists, arrays and conditionals.
+// Each way is used here once, on entities nothing else reaches, beside a neighbour that nothing reaches at all.
+//
+// The test builds this game twice, as it is and with every offered Transform kept (purrc --keep-transforms), and every
+// place read is the same in both: a Transform left out that a line here reads would read as no place at all.
+
+settings { maxRewind = 0.5; } // With no input: another engine's build sends the camera's, which has no viewTime
+
+component Health { int hp = 10; }
+component Spawner { List<Entity> points = []; Prefab what; int next; float3 at; }
+component Chaser { Entity target; Entity spare; Entity owner; bool second; float3 at; float3 picked; }
+component Patrol { Entity[3] posts; int index; float3 at; float total; }
+component Turret { Entity muzzle; Entity self; Entity root; float3 at; float3 own; float3 whole; }
+component Beacon { int heard; float3 at; }
+component Lamp { }
+component Waiting { Entity until; float3 at; }
+component Mark { int id; }
+
+event Ping { int n; }
+
+singleton Seen
+{
+    float3 lamps;
+    float3 task;
+    int hp;
+    List<Entity> made;
+}
+
+scene Main { }
+
+event(EarlySpawned) Setup(with Main, World world, mut Seen seen)
+{
+    for (var i = 0; i < 40; i++)
+    {
+        Spawn(Yard, Mark { id = i });
+        Spawn(Hunter, Mark { id = 100 + i });
+        Spawn(Guard, Mark { id = 200 + i });
+        Spawn(Gun, Mark { id = 300 + i });
+        Spawn(Station, Mark { id = 400 + i });
+        Spawn(Street, Mark { id = 500 + i });
+        Spawn(Gate, Mark { id = 600 + i });
+        Spawn(Rock, Mark { id = 700 + i });
+    }
+    Wander(world, seen);
+}
+
+float3 PlaceOf(World world, Entity who)
+{
+    return world.LocalToWorld(who).c3.xyz;
+}
+
+// One function handing its parameter on to another
+float3 PlaceThrough(World world, Entity who, bool raised)
+{
+    var here = PlaceOf(world, who);
+    return raised ? here + float3(0, 1, 0) : here;
+}
+
+// As a PlayerSpawner picks where it spawns: its own place, or one of the points its prefab's text names
+void Pick(mut Spawner spawner, World world, Entity self)
+{
+    mut var at = self;
+    if (spawner.points.count > 0 && spawner.next % 3 != 0)
+    {
+        at = spawner.points[spawner.next % spawner.points.count];
+    }
+    spawner.next++;
+    spawner.at = PlaceThrough(world, at, false);
+}
+
+system PickPlaces(mut Spawner spawner, World world)
+{
+    Pick(spawner, world, this);
+}
+
+// What a value's Spawn makes is the root of one of the prefabs it can name: put under its spawner, which needs both's
+[After(PickPlaces)]
+system Make(Spawner spawner, mut Seen seen, Time time)
+{
+    if (time.tick != 2) return;
+    mut Entity made = default;
+    if (spawner.what != default) made = Spawn(spawner.what);
+    if (made == default) return;
+    made.SetParent(this, false);
+    seen.made.Add(made);
+}
+
+system Chase(mut Chaser chaser, mut Seen seen, World world, Time time)
+{
+    chaser.at = world.Get<Transform>(chaser.target).localPosition;
+    chaser.second = time.tick % 2 == 1;
+    chaser.picked = PlaceThrough(world, chaser.second ? chaser.target : chaser.spare, true);
+    seen.hp += world.Get<Health>(chaser.owner).hp; // Named, and never asked where it is
+}
+
+system Walk(mut Patrol patrol, World world)
+{
+    var posts = patrol.posts;
+    patrol.at = world.LocalToWorld(posts[patrol.index]).c3.xyz;
+    patrol.index = (patrol.index + 1) % 3;
+    patrol.total = 0;
+    foreach (var post in patrol.posts) patrol.total += world.Get<Transform>(post).localPosition.y;
+}
+
+system Aim(mut Turret turret, World world)
+{
+    turret.at = PlaceOf(world, turret.muzzle);
+    turret.own = PlaceOf(world, turret.self);
+    turret.whole = PlaceOf(world, turret.root);
+}
+
+system Call(Time time)
+{
+    if (time.tick % 2 == 0) Send(Ping { n = time.tick });
+}
+
+void Hear(Ping e, mut Beacon beacon, World world, Entity self)
+{
+    beacon.heard += e.n;
+    beacon.at = PlaceOf(world, self);
+}
+
+// A C# class's handler: a function for each entity of a query, handed the row's own
+event(Ping e) HearAll(query (with Beacon) beacons, mut World world)
+{
+    foreach (var each in beacons)
+        world.Edit<Beacon>(each.entity, beacon)
+        {
+            Hear(e, beacon, world, each.entity);
+        }
+}
+
+system Shine(mut Seen seen, World world, query (with Lamp) lamps)
+{
+    seen.lamps = float3(0, 0, 0);
+    foreach (var lamp in lamps) seen.lamps += PlaceOf(world, lamp.entity);
+}
+
+// A task's own reference, kept across its waits
+async void Follow(Entity who, World world, mut Seen seen)
+{
+    await Wait.Ticks(2);
+    seen.task += PlaceOf(world, who);
+}
+
+system Begin(mut Waiting waiting, World world, mut Seen seen, Time time)
+{
+    waiting.at = float3(1, 0, 0);
+    if (time.tick == 1) Follow(waiting.until, world, seen);
+}
+
+async void Wander(World world, mut Seen seen)
+{
+    await Wait.Ticks(3);
+    seen.task += PlaceOf(world, default);
+}
+
+system Hurt(mut Health health)
+{
+    health.hp++;
+}

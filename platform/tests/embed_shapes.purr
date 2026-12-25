@@ -1,0 +1,132 @@
+// platform/tests/embed_shapes.c reads and writes these by their shapes (purr_embed_shape): each kind of value there is, and
+// each that holds others, in one another.
+settings { tickRate = 30; }
+
+scene Main { }
+
+enum Team { Red, Blue = 5 }
+enum Grip : byte { Loose, Tight }
+enum Lane : ushort { Near, Far = 60000 }
+
+struct Point { float x; float y; }
+
+struct Crate
+{
+    byte mark;
+    double3 at;
+    string name;
+    int[3] marks;
+}
+
+struct Plain
+{
+    bool flag;
+    byte small;
+    char letter;
+    int whole;
+    long large;
+    float half;
+    double wide;
+    int2 cell;
+    int3 cell3;
+    int4 cell4;
+    float2 at2;
+    float3 at3;
+    float4 at4;
+    double2 far2;
+    double3 far3;
+    double4 far4;
+    quaternion turn;
+    Color tint;
+    Rect area;
+    float2x2 m2;
+    float3x3 m3;
+    float4x4 m4;
+    double2x2 d2;
+    double3x3 d3;
+    double4x4 d4;
+    Team team;
+    Grip grip;
+    Lane lane;
+    Entity who;
+    Entity<Marked> which;
+    PlayerID player;
+    Prefab<Marked> made;
+    float[3] three;
+    Point[2] pair;
+    int? some;
+    Point? place;
+}
+
+struct Held
+{
+    string text;
+    List<int> ints;
+    List<Point> points;
+    List<string> words;
+    List<Crate> crates;
+    List<List<string>> rows;
+    Map<string, int> counts;
+    Map<Team, Color> tints;
+    Map<string, List<int>> lists;
+    Map<int, Crate> named;
+    List<Map<string, float3>> maps;
+    Set<int> skip;
+    Set<string> tags;
+    string[2] two;
+    List<int>? maybe;
+    string? word;
+    Color[2] colors;
+}
+
+component Marked { int number; Grip grip; Lane lane; double3 at; }
+
+component Everything { Plain plain; Held held; }
+
+// What a command may hold: text and lists of plain items beside plain values, alone or in a struct
+struct Load { Grip grip; string name; List<Point> points; Color tint; }
+
+event(EarlySpawned) Make(with Main)
+{
+    Spawn(Marked { number = 1 }, Everything { });
+}
+
+command(Plain plain, Load load, List<Color> tints, Team team, List<Grip> grips, List<bool> flags) Give(mut Everything everything, PlayerID sender)
+{
+    everything.plain = plain;
+    everything.held.text = load.name;
+    everything.held.points = load.points;
+    everything.held.colors[0] = load.tint;
+    if (tints.count > 0) everything.held.tints[team] = tints[tints.count - 1];
+    everything.held.ints = [int(load.grip), grips.count, flags.count];
+}
+
+// Typed in the console
+dev command(double3 at, Grip grip, Lane lane) Aim(mut Marked marked, PlayerID sender)
+{
+    marked.at = at;
+    marked.grip = grip;
+    marked.lane = lane;
+}
+
+// What it's given, back
+[Embed]
+local worker Plain PlainBack(Plain given)
+{
+    return given;
+}
+
+[Embed]
+local worker Held HeldBack(Held given)
+{
+    return given;
+}
+
+// A grid is made in the match's code, or by a program that keeps grids as the match does
+[Embed]
+local worker int Lit(Grid2<byte> cells)
+{
+    mut var count = 0;
+    foreach (var at in cells) if (int(cells[at]) > 0) count++;
+    return count;
+}

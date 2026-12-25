@@ -1,0 +1,5 @@
+// expect: Direction has no method 'Count'
+// expect: call Count() on the enum: 'Direction.Count()'
+enum Direction { North, East }
+int Count(Direction direction) { return direction.Count(); }
+scene Main { }

@@ -1,0 +1,15 @@
+// expect: match code can't call 'Share', which calls Clipboard.Copy
+scene Main { }
+component Enemy { int hp; }
+void Share()
+{
+    Clipboard.Copy("hello");
+}
+view Menu()
+{
+    Share();
+}
+system Fight(Enemy enemy)
+{
+    Share();
+}

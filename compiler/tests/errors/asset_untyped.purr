@@ -1,0 +1,6 @@
+// expect: an asset needs a type: 'asset Grid2<Color> rules = "art/rules.png";'
+asset rules = "../e2e/assets/rules.txt";
+
+scene Main
+{
+}

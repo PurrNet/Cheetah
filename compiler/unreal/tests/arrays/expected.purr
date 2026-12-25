@@ -1,0 +1,186 @@
+// Generated from the project's simulated C++ by purr. Do not edit: edit the C++.
+settings { title = "arrays"; tickRate = 60; maxPlayers = 16; zUp = true; meter = 100; }
+scene Main { }
+
+component ASimulatedActor
+{
+}
+
+struct FShelfRow
+{
+    List<int> Books;
+    string Label;
+    int Room = 3;
+}
+
+component AShelf
+{
+    List<int> Books;
+    List<string> Names;
+    List<FShelfRow> Rows;
+    List<Entity> Near;
+    Entity Other;
+    int Asked = 0;
+}
+
+[Tick]
+system AShelf_Run(mut AShelf self, Transform purrPlace, Time purrTime, mut World purrWorld, query (with AShelf) everyAShelf)
+{
+    Entity purrMe = this;
+    if ((purrPlace.position.x <= 0) || (purrTime.tick != 2))
+    {
+        return;
+    }
+    AShelf_Change(self, purrMe);
+    AShelf_Inside(self);
+    AShelf_Reach(self, purrMe, purrWorld, everyAShelf);
+}
+
+void AShelf_Change(mut AShelf self, Entity purrMe)
+{
+    mut string Is = "";
+    self.Books.Add(4);
+    self.Books.Add(5);
+    int purrAt1 = self.Books.count - 1;
+    int At = purrAt1;
+    self.Books.Insert(0, 3);
+    self.Books.Insert(1, 9);
+    foreach (var One in self.Books)
+    {
+        Is += $"{One}" + " ";
+    }
+    Debug.Log($"insert {Is}at {At}");
+    Debug.Log($"find {self.Books.IndexOf(5)} {self.Books.IndexOf(77)} {self.Books.IndexOf(9)}");
+    if ((self.Books.IndexOf(77) == -1) && (self.Books.IndexOf(4) != -1))
+    {
+        Debug.Log($"none");
+    }
+    int purrAt2 = self.Books[0];
+    self.Books[0] = self.Books[3];
+    self.Books[3] = purrAt2;
+    Debug.Log($"swap {self.Books[0]} {self.Books[3]}");
+    if (!self.Books.Contains(9)) self.Books.Add(9);
+    if (!self.Books.Contains(4)) self.Books.Add(4);
+    int purrAt3 = self.Books.IndexOf(4);
+    int Had = purrAt3;
+    if (!self.Books.Contains(6)) self.Books.Add(6);
+    int purrAt4 = self.Books.IndexOf(6);
+    int Fresh = purrAt4;
+    Debug.Log($"unique {Had} {Fresh} of {self.Books.count}");
+    self.Books.Add(6);
+    self.Books.Add(6);
+    mut int purrGone5 = 0;
+    while (self.Books.Remove(6)) purrGone5 += 1;
+    int Gone = purrGone5;
+    mut int purrGone6 = 0;
+    if (self.Books.Remove(5)) purrGone6 += 1;
+    int One = purrGone6;
+    while (self.Books.Remove(1000)) continue;
+    self.Books.Remove(1000);
+    Debug.Log($"gone {Gone} {One} left {self.Books.count}");
+    mut List<int> More = [7, 8];
+    List<int> purrAt7 = self.Books;
+    foreach (var purrOne7 in purrAt7) More.Add(purrOne7);
+    List<int> purrAt8 = More;
+    foreach (var purrOne8 in purrAt8) self.Books.Add(purrOne8);
+    List<int> purrAt9 = [1, 2];
+    foreach (var purrOne9 in purrAt9) self.Books.Add(purrOne9);
+    Debug.Log($"append {More.count} {self.Books.count} last {self.Books[self.Books.count - 1]}");
+    self.Books.Resize(3);
+    self.Books.Resize(5);
+    Debug.Log($"set num {self.Books.count} last {self.Books[self.Books.count - 1]}");
+    self.Names.Add("b");
+    self.Names.Insert(0, "a");
+    if (UnrealFindText(self.Names, "a") < 0) self.Names.Add("a");
+    string purrAt10 = self.Names[0];
+    self.Names[0] = self.Names[1];
+    self.Names[1] = purrAt10;
+    Debug.Log($"names {self.Names[0]}{self.Names[1]} {UnrealFindText(self.Names, "a")}");
+    if (!self.Near.Contains(purrMe)) self.Near.Add(purrMe);
+    if (!self.Near.Contains(purrMe)) self.Near.Add(purrMe);
+    Debug.Log($"near {self.Near.count} {self.Near.IndexOf(purrMe)}");
+}
+
+void AShelf_Inside(mut AShelf self)
+{
+    self.Rows.Add(FShelfRow { });
+    self.Rows.Insert(0, FShelfRow { });
+    { mut FShelfRow purrItem1 = self.Rows[0]; purrItem1.Label = "first"; self.Rows[0] = purrItem1; }
+    int purrAt2 = AShelf_Next(self);
+    { mut FShelfRow purrItem3 = self.Rows[1]; if (!self.Rows[1].Books.Contains(purrAt2)) purrItem3.Books.Add(purrAt2); self.Rows[1] = purrItem3; }
+    { mut FShelfRow purrItem4 = self.Rows[1]; if (!self.Rows[1].Books.Contains(1)) purrItem4.Books.Add(1); self.Rows[1] = purrItem4; }
+    int purrAt5 = AShelf_Next(self);
+    { mut FShelfRow purrItem6 = self.Rows[1]; purrItem6.Books.Insert(0, purrAt5); self.Rows[1] = purrItem6; }
+    List<int> purrAt7 = [5, 5, 6];
+    { mut FShelfRow purrItem8 = self.Rows[1]; foreach (var purrOne7 in purrAt7) purrItem8.Books.Add(purrOne7); self.Rows[1] = purrItem8; }
+    mut int purrGone9 = 0;
+    { mut FShelfRow purrItem10 = self.Rows[1]; while (purrItem10.Books.Remove(5)) purrGone9 += 1; self.Rows[1] = purrItem10; }
+    int Gone = purrGone9;
+    int purrAt11 = AShelf_Next(self) - 1;
+    int purrAt12 = self.Rows[1].Books[0];
+    { mut FShelfRow purrItem13 = self.Rows[1]; purrItem13.Books[0] = self.Rows[1].Books[purrAt11]; self.Rows[1] = purrItem13; }
+    { mut FShelfRow purrItem14 = self.Rows[1]; purrItem14.Books[purrAt11] = purrAt12; self.Rows[1] = purrItem14; }
+    { mut FShelfRow purrItem15 = self.Rows[0]; purrItem15.Books.Resize(2); self.Rows[0] = purrItem15; }
+    Debug.Log($"inside {self.Rows[1].Books.count}: {self.Rows[1].Books[0]} {self.Rows[1].Books[1]} {self.Rows[1].Books[2]}, gone {Gone}, asked {self.Asked}, {self.Rows[0].Books.count}");
+    FShelfRow purrAt16 = self.Rows[0];
+    self.Rows[0] = self.Rows[1];
+    self.Rows[1] = purrAt16;
+    Debug.Log($"rows {self.Rows[1].Label}'{self.Rows[0].Label}' {self.Rows[0].Books.count}");
+    self.Rows[1].Room = 8;
+    if (4 < self.Rows.count) self.Rows.Resize(4);
+    for (mut int purrAt17 = self.Rows.count; purrAt17 < 4; purrAt17++) self.Rows.Add(FShelfRow { });
+    Debug.Log($"room {self.Rows[1].Room} {self.Rows[3].Room} of {self.Rows.count}");
+    if (2 < self.Rows.count) self.Rows.Resize(2);
+    for (mut int purrAt18 = self.Rows.count; purrAt18 < 2; purrAt18++) self.Rows.Add(FShelfRow { });
+    Debug.Log($"room {self.Rows[self.Rows.count - 1].Room} of {self.Rows.count}");
+}
+
+void AShelf_Reach(mut AShelf self, Entity purrMe, mut World purrWorld, query (with AShelf) everyAShelf)
+{
+    foreach (var purrRow1 in everyAShelf)
+    {
+        if (purrRow1.entity != purrMe)
+        {
+            self.Other = purrRow1.entity;
+        }
+    }
+    if (!purrWorld.Has<AShelf>(self.Other))
+    {
+        return;
+    }
+    purrWorld.Edit<AShelf>(self.Other, purrOther) { purrOther.Books.Add(1); }
+    Entity purrAt2 = self.Other;
+    purrWorld.Edit<AShelf>(purrAt2, purrOther) { if (!purrOther.Books.Contains(2)) purrOther.Books.Add(2); }
+    int purrAt3 = purrWorld.Get<AShelf>(purrAt2).Books.IndexOf(2);
+    int At = purrAt3;
+    Entity purrAt4 = self.Other;
+    purrWorld.Edit<AShelf>(purrAt4, purrOther) { if (!purrOther.Books.Contains(1)) purrOther.Books.Add(1); }
+    purrWorld.Edit<AShelf>(self.Other, purrOther) { purrOther.Books.Insert(0, 1); }
+    Entity purrAt5 = self.Other;
+    List<int> purrAt6 = [1, 3];
+    purrWorld.Edit<AShelf>(purrAt5, purrOther) { foreach (var purrOne6 in purrAt6) purrOther.Books.Add(purrOne6); }
+    mut int purrGone7 = 0;
+    purrWorld.Edit<AShelf>(self.Other, purrOther) { while (purrOther.Books.Remove(1)) purrGone7 += 1; }
+    int Gone = purrGone7;
+    Entity purrAt8 = self.Other;
+    int purrAt9 = purrWorld.Get<AShelf>(purrAt8).Books[0];
+    purrWorld.Edit<AShelf>(purrAt8, purrOther) { purrOther.Books[0] = purrOther.Books[1]; }
+    purrWorld.Edit<AShelf>(purrAt8, purrOther) { purrOther.Books[1] = purrAt9; }
+    Debug.Log($"reach {At} {Gone}: {purrWorld.Get<AShelf>(self.Other).Books.count}, {purrWorld.Get<AShelf>(self.Other).Books.IndexOf(2)} first {purrWorld.Get<AShelf>(self.Other).Books[0]}");
+}
+
+int AShelf_Next(mut AShelf self)
+{
+    self.Asked++;
+    return self.Asked;
+}
+
+int UnrealFindText(List<string> all, string one) // As FString's == finds it, whatever its case
+{
+    string small = one.ToLower();
+    for (mut int i = 0; i < all.count; i++)
+    {
+        if (all[i].ToLower() == small) return i;
+    }
+    return -1;
+}

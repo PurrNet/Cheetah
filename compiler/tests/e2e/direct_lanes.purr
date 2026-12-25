@@ -1,0 +1,251 @@
+// Direct-lane in-place component access: positive cases (scalars, bool, Entity,
+// compound assign, step, mut/out args, unrelated query/world, spawn/destroy) and
+// refusal cases (aliasing query/world, whole-struct copy, compact SIMD, unconditional
+// writes, mut bool arg).
+scene Main { }
+
+component Unit
+{
+    int id;
+    int a;
+    int b;
+    int c;
+    int d;
+    float weight;
+    bool active;
+    Entity<Marker> link;
+    int seen;
+}
+
+component Marker
+{
+    int tag;
+    int bonus;
+}
+
+component Compact
+{
+    int x;
+    int y;
+}
+
+// Four bools in one lane: writing the first leaves the ones beside it
+component Flags
+{
+    bool first;
+    bool second = true;
+    bool third;
+    bool fourth = true;
+    int number;
+    int flips;
+}
+
+singleton FlagState { int flips; int broken; }
+
+singleton Config
+{
+    bool run = true;
+    int count = 64;
+    bool seeded;
+    int worldReadCheck;
+}
+
+void BumpScalar(mut int v, int add, out int doubled)
+{
+    v += add;
+    doubled = v * 2;
+}
+
+void ToggleBool(mut bool b)
+{
+    b = !b;
+}
+
+system Seed(mut Config cfg)
+{
+    if (cfg.seeded) return;
+    cfg.seeded = true;
+    for (var i = 0; i < cfg.count; i++)
+    {
+        var m = Spawn(Marker { tag = i % 7, bonus = (i * 3) % 11 + 1 });
+        Spawn(Unit { id = i, a = i, b = i * 2, c = i * 3, d = i * 5, weight = float(i) * 0.5f, active = i % 2 == 0, link = Entity<Marker>(m) });
+        Spawn(Compact { x = i, y = i * 4 });
+        Spawn(Flags { number = i, third = i % 3 == 0 });
+    }
+}
+
+// Positive 1: loops, conditional writes across int/float/bool/Entity, ++, +=, mut/out scalar args, Spawn/Destroy.
+system DirectScalarBoolEntity(mut Unit u, Time time, Config cfg)
+{
+    if (!cfg.run) return;
+    mut var acc = 0;
+    for (var k = 0; k < 3; k++) acc += (u.id + k + int(time.tick)) % 5;
+    if ((u.id + int(time.tick)) % 4 == 0)
+    {
+        u.a += acc;
+        u.b++;
+        BumpScalar(u.c, 2, out var doubled);
+        u.d = doubled;
+        u.weight += 0.25f;
+        u.active = !u.active;
+    }
+    else if ((u.id + int(time.tick)) % 7 == 0)
+    {
+        u.seen += 1;
+        if (u.seen == 3 && u.id < 4)
+        {
+            Spawn(Marker { tag = 9, bonus = u.id });
+        }
+    }
+    if (u.id == 63 && int(time.tick) == 10)
+    {
+        u.link = default;
+        this.Destroy();
+    }
+}
+
+// Positive 2: query over an unrelated component (Marker) while mutating Unit directly.
+system DirectWithQuery(mut Unit u, query (Marker m) markers, Config cfg)
+{
+    if (!cfg.run) return;
+    if (u.id % 5 == 0)
+    {
+        mut var sum = 0;
+        foreach (var row in markers)
+        {
+            if (row.m.tag != u.id % 7) continue;
+            sum += row.m.bonus;
+            u.link = Entity<Marker>(row.entity);
+        }
+        u.a += sum;
+        u.active = sum % 2 == 0;
+    }
+}
+
+// Positive 3: World read of an unrelated component (Marker) while mutating Unit directly.
+system DirectWorldOther(mut Unit u, World world, Config cfg)
+{
+    if (!cfg.run) return;
+    if (!world.TryGet<Marker>(u.link, out var m)) return;
+    u.seen += m.bonus;
+    u.active = m.bonus > 3;
+}
+
+// Positive 4: a bool with others beside it in its lane.
+system DirectBoolBeside(mut Flags f, Time time, Config cfg)
+{
+    if (!cfg.run) return;
+    for (var k = 0; k < 2; k++)
+    {
+        if ((f.number + k + int(time.tick)) % 5 != 0) continue;
+        f.first = !f.first;
+        f.flips += 1;
+    }
+}
+
+system CheckBeside(Flags f, mut FlagState s)
+{
+    if (f.flips > 0) s.flips += 1;
+    if (!f.second || !f.fourth || f.third != (f.number % 3 == 0)) s.broken += 1;
+}
+
+// Refusal 1: query reads the same mut component (Unit).
+system RefuseQueryReadsMut(mut Unit u, query (Unit other) units, Config cfg)
+{
+    if (!cfg.run) return;
+    if (u.id % 13 != 0) return;
+    mut var sum = 0;
+    foreach (var row in units)
+    {
+        if (row.other.id == u.id) sum += row.other.a;
+    }
+    u.b += sum % 17;
+}
+
+// Refusal 2: World reads the same mut component (Unit).
+system RefuseWorldReadsMut(mut Unit u, World world, Config cfg)
+{
+    if (!cfg.run) return;
+    if (u.id % 11 != 0) return;
+    if (world.TryGet<Unit>(this, out var self)) u.c += self.a % 9;
+}
+
+// Refusal 3: read-only component written through World.Set (must observe pre-Set value in u.a).
+system RefuseWorldWritesRead(Unit u, mut World world, mut Config cfg)
+{
+    if (!cfg.run || u.id != 0) return;
+    var before = u.a;
+    mut var next = u;
+    next.a = before + 100;
+    world.Set<Unit>(this, next);
+    // Direct-lane would read the mutated lane (before + 100) instead of the row's pre-call copy (before).
+    if (u.a == before) cfg.worldReadCheck += 1;
+}
+
+// Refusal 4: bare whole-struct copy of a component parameter.
+system RefuseWholeStructCopy(mut Unit u, Config cfg)
+{
+    if (!cfg.run) return;
+    for (var k = 0; k < 2; k++)
+    {
+        var copy = u;
+        if (copy.id % 9 == 0) u.d += copy.a % 7;
+    }
+}
+
+// Refusal 5: compact straight-line conditional write (keeps SIMD gather/select/scatter).
+system RefuseCompactSimd(mut Compact c, Config cfg)
+{
+    if (cfg.run && c.x % 2 == 0) c.y = c.y + 1;
+}
+
+// Refusal 6: unconditional write of every written lane.
+system RefuseUnconditional(mut Compact c)
+{
+    c.x = c.x + 1;
+}
+
+// Refusal 7: passing a bool field by mut reference (Kind 2 lane cannot take bool* address).
+system RefuseBoolMutArg(mut Unit u, Config cfg)
+{
+    if (!cfg.run) return;
+    for (var k = 0; k < 2; k++)
+    {
+        if (u.id % 8 == 0) ToggleBool(u.active);
+    }
+}
+
+// Single-archetype canonical fast path (0, 1, and 2+ rows) and inline purr_skip_* before purr_run_serial_system.
+component Solo { int id; }
+singleton SoloState { int runs; int sum; bool spawnedOne; bool spawnedTwo; bool onceArmed; int onceHits; }
+
+system SoloSpawnOne(mut SoloState s, Time time)
+{
+    if (s.spawnedOne || int(time.tick) < 2) return;
+    s.spawnedOne = true;
+    Spawn(Solo { id = 11 });
+}
+
+system SoloSpawnTwo(mut SoloState s, Time time)
+{
+    if (s.spawnedTwo || int(time.tick) < 6) return;
+    s.spawnedTwo = true;
+    s.onceArmed = true;
+    Spawn(Solo { id = 22 });
+}
+
+// Per-entity spawner guarded on a mut singleton: pre-skip skips ticks while !onceArmed, and when
+// onceArmed becomes true on tick 7 (2 Solo rows), row 0 flips it false and row 1 must still stop.
+system SoloOnceSpawn(Solo solo, mut SoloState s)
+{
+    if (!s.onceArmed) return;
+    s.onceArmed = false;
+    s.onceHits += 1;
+    Spawn(Marker { tag = 5, bonus = solo.id });
+}
+
+system SoloStep(Solo solo, mut SoloState s)
+{
+    s.runs += 1;
+    s.sum = s.sum * 31 + solo.id;
+}

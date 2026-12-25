@@ -1,0 +1,47 @@
+{ "version": 1, "assembly": "Game",
+  "identities": [
+    { "name": "Armor", "class": "Armor", "base": "Shield", "file": "Armor.cs", "line": 5, "transform": false,
+      "fields": [],
+      "requires": ["Shield"],
+      "methods": [],
+      "commands": [] },
+    { "name": "Health", "class": "Health", "file": "Health.cs", "line": 4, "transform": false,
+      "fields": [
+        { "name": "hp", "key": "hp", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "hits", "key": "hits", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "order", "key": "order", "kind": "state", "serialized": true, "shape": 0 }
+      ],
+      "requires": [],
+      "methods": [],
+      "commands": [] },
+    { "name": "Hotbar", "class": "Hotbar", "file": "Hotbar.cs", "line": 5, "transform": false,
+      "fields": [
+        { "name": "other", "key": "other", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "healAmount", "key": "healAmount", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "ticks", "key": "ticks", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "given", "key": "given", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "bumps", "key": "bumps", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "label", "key": "label", "kind": "unity", "serialized": true }
+      ],
+      "requires": [],
+      "methods": [{ "purr": "Hotbar_Update", "method": "Update", "kind": "simulate", "line": 19 }, { "purr": "Hotbar_Tap", "method": "Tap", "kind": "simulate", "line": 39 }],
+      "commands": [],
+      "shown": [
+        { "timing": "once", "view": "predicted", "method": "Update", "line": 34, "lines": 1, "event": "PurrShown_Game_int", "id": 597513994, "plays": "Purr__Once0", "values": [{ "name": "given", "type": "int" }], "reads": [] }
+      ] },
+    { "name": "Shield", "class": "Shield", "file": "Shield.cs", "line": 4, "transform": false,
+      "fields": [
+        { "name": "points", "key": "points", "kind": "state", "serialized": true, "shape": 0 }
+      ],
+      "requires": [],
+      "methods": [],
+      "commands": [] }
+  ],
+  "shapes": [
+    { "form": "number", "type": "int" },
+    { "form": "entity", "type": "Entity", "of": "Health" }
+  ],
+  "enums": [],
+  "classes": [
+    { "name": "Game", "class": "Game", "file": "Game.cs", "line": 9, "methods": [{ "purr": "Game_Setup", "method": "Setup", "kind": "on", "line": 13 }], "commands": [] }
+  ] }

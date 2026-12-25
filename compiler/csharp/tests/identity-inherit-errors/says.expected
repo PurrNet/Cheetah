@@ -1,0 +1,46 @@
+# What a message advises, where the advice is the point: `<ID> <text>`, a diagnostic of that id whose message has
+# the text, or `<ID> <text> >> <text>`, one that has both in that order (compiler/csharp/Cli/Program.cs,
+# CheckErrors).
+
+# Unity's Update, unmarked, on a class others derive from (Walker.cs): marked as it is declared, so classes under it
+# can still override it; and an override of it (Runner.cs): the mark goes on the method it overrides, whose kind the
+# override is, and the quick fix (which marks the method it is in) is not offered.
+PCS0506 `Update` runs only on this machine, so it can't change `steps`. Mark the method `[Simulate]`. For player input, use a [Command]. If `steps` is only for display, mark it [Local].
+PCS0506 `Update` runs only on this machine, so it can't change `strides`. Mark `Walker.Update`, which this one overrides, `[Simulate]`. For player input, use a [Command]. If `strides` is only for display, mark it [Local].
+
+# A method that starts a coroutine, overridden under its class, called for another entity (Flasher.cs, Glinter.cs,
+# Spotter.cs): the pick of the class isn't built for a task, said so, where the start in an Edit of the statement's
+# would say to call it on its own line, which it is.
+PCS0508 `Hurt` starts a coroutine (in `Flasher.Hurt`), which can't be started for `target`, because its class picks which `Hurt` runs. Send it an event (`target.entity.Send(new ...)`), and call `Hurt` from an [On<T>] method of `Flasher`.
+
+# A class with type parameters (Singleton.cs), one derived from it (GameManager.cs), and its static read
+# (Referee.cs): the class written out for each type, and the static declared in the class made with it.
+PCS0500 `Singleton` is generic, which a simulated class can't be. Write a class for each type, and put what they share in a base class: `class SingletonBase : SimulatedIdentity { ... }`.
+PCS0500 `GameManager` derives from `Singleton<GameManager>`, and a simulated class can't be generic. Derive from `SimulatedIdentity`, or from a class without type parameters that has `Singleton`'s fields. Declare `public static GameManager Instance` in `GameManager` too.
+PCS0530 `Instance` is a static of the generic class `Singleton<GameManager>`, so it isn't part of the simulation. Declare `public static GameManager Instance` in `GameManager` instead.
+# Stops across a class and the class under it (Lamp.cs, Torch.cs): the coroutines are each in their own class's part of
+# the object. A stop by a name that ends tasks in a class with classes under it, a start or a stop by a name of the
+# class above's coroutine, and a stop of all that reaches another class's: each isn't built, said so, with what to write.
+PCS0508 `StopCoroutine(nameof(Flicker))` isn't supported yet when `Lamp` has subclasses (`Torch`) >> `if (flickerStops != stops) yield break;`
+PCS0508 `StopAllCoroutines()` can't stop `Spark`, a coroutine of `Torch`, which is a subclass of `Lamp` >> In a method of `Torch`
+PCS0508 `StopAllCoroutines()` can't stop `Glow`, a coroutine of `Lamp`, which is a base class of `Torch` >> In a method of `Lamp`
+PCS0508 `Glow` is a coroutine of the base class `Lamp`, which can't be started by name from here >> `protected void StartGlow() => StartCoroutine(nameof(Glow));`
+PCS0508 `Glow` is a coroutine of the base class `Lamp`, which can't be stopped by name from here >> `protected void StopGlow() => StopCoroutine(nameof(Glow));`
+PCS0903 `Harvester.Push` moves `target`'s `transform`, which keeps `Tick` on one thread. If that's too slow, send the entity an event (`target.entity.Send(new ...)`) and call `Push` in its own [On<T>] method.
+
+# A property with a `set` that reads a field of the class above (Harvester.cs): a `get` alone would be handed it as
+# a method is, and the `set` is what keeps it the component's own.
+PCS0517 `Load` has a `set`, and it reads `health`, a field of the base class `Unit`. Move the `set` into a method: `void SetLoad(int value) ...`.
+
+# A function handed a component of a class with classes under it calls its method (Sergeant.cs): which body runs is the
+# object's
+PCS0522 `Hurt` depends on the object's class, and `Train` only gets the `Unit` component. Add `if (unit == null) return;` to `Train` to get the whole object.
+
+# Hiding a member of a class above without writing `new`, and a private Unity message of the same name (Harvester.cs)
+PCS0501 `speed` hides `Unit.speed` >> Rename one of them
+PCS0501 `Hurt` hides `Unit.Hurt`. Override it (`public override void Hurt(int amount)`), or rename this one.
+PCS0501 `Ping` hides `Unit.Ping` >> Mark `Unit.Ping` `virtual` and write `override` here
+PCS0501 `OnEnable` and `Unit.OnEnable` would both run in the simulation, where Unity runs only `Harvester`'s. Make `Unit.OnEnable` `protected virtual` and write `override` here, or rename one.
+
+# Removing a subclass of a tree (`RemoveComponent<Harvester>()`, Harvester.cs)
+PCS0505 `Harvester` can't be removed alone, because it derives from `Unit`. Use `RemoveComponent<Unit>()` to remove the whole script, or make `Harvester` a separate `SimulatedIdentity`.

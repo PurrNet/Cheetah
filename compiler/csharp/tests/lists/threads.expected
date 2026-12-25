@@ -1,0 +1,4 @@
+Depots_Lines (per entity): across threads
+Depots_Lists (per entity): across threads
+Depots_Maps (per entity): across threads
+Depots_Text (per entity): across threads

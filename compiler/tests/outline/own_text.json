@@ -1,0 +1,8 @@
+{"declarations": [
+  {"kind": "scene", "name": "Main", "file": "own_text.purr", "line": 4, "column": 7},
+  {"kind": "component", "name": "Spin", "file": "own_text.purr", "line": 6, "column": 11, "fields": [{"name": "speed", "type": "float", "shape": {"kind": "float"}, "line": 6, "default": true}]},
+  {"kind": "handler", "name": "Begin", "file": "own_text.purr", "line": 8, "column": 21, "perEntity": true, "event": "EarlySpawned", "with": ["Main"]},
+  {"kind": "system", "name": "Slowing", "file": "own_text.purr", "line": 13, "column": 8, "perEntity": true, "access": [{"name": "Time.Scale", "writes": true}, {"name": "Spin"}], "stage": 1},
+  {"kind": "singleton", "name": "Time.Scale", "file": "", "line": 0, "column": 0, "doc": "How fast the match runs: 0 pauses it, 1 is its own speed. Change it with Time.SetScale", "fields": [{"name": "value", "type": "float", "shape": {"kind": "float"}, "line": 6, "default": true}, {"name": "owed", "type": "float", "shape": {"kind": "float"}, "line": 7, "doc": "Of the next fixed step, under one"}, {"name": "lost", "type": "double", "shape": {"kind": "double"}, "line": 8, "doc": "The ticks the scale has taken from the match's time, up to this tick"}, {"name": "missed", "type": "int", "shape": {"kind": "int"}, "line": 9, "doc": "The ticks before this one that had no fixed step"}]},
+  {"kind": "function", "name": "Time.SetScale", "file": "", "line": 0, "column": 0, "doc": "Changes the match's scale from the next tick on. `said` is what the game's own language calls it"}
+]}

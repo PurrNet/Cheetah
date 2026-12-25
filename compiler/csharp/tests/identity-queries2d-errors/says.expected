@@ -1,0 +1,34 @@
+# What a message advises, where the advice is the point (compiler/csharp/Cli/Program.cs, CheckErrors): `<ID> <text>`,
+# or `<ID> <text> >> <text>`, the parts of one message in their order. Asks2DQueries.cs, Touches2D.cs, Thuds2D.cs and
+# Colliders2D.cs raise each.
+
+PCS0521 `Physics2D.Raycast` can't be called here. Call it inside a method, not in a property, operator or constant.
+PCS0521 `Physics2D.GetIgnoreCollision` can't be called here. Call it inside a method, not in a property, operator or constant.
+PCS0521 `Physics2D.GetIgnoreLayerCollision` can't be called here. Call it inside a method, not in a property, operator or constant.
+PCS0533 `Physics2D.OverlapPointNonAlloc` isn't supported in simulated code. Use `var found = Physics2D.OverlapPointAll(...);` and `found.Length`.
+PCS0533 `Physics2D.OverlapPoint` can't take a ContactFilter2D or a result list in simulated code. Use `Physics2D.OverlapPointAll(..., layerMask)`.
+PCS0533 `Physics2D.Raycast` can't filter by depth in simulated code. Remove `minDepth` and `maxDepth`.
+PCS0533 `Physics2D.queriesHitTriggers` isn't supported in simulated code. Queries always hit triggers.
+PCS0533 Write the CapsuleDirection2D directly in the query, like `CapsuleDirection2D.Vertical`. It can't be a variable in simulated code.
+PCS0533 `Collider2D.density` can't be used in simulated code yet. Set it in the Inspector.
+PCS0533 `Physics2D.GetRayIntersection` isn't supported in simulated code. Use `Physics2D.OverlapPoint` at the point where the ray crosses z = 0.
+PCS0533 `Physics2D.IgnoreLayerCollision` needs a layer from 0 to 31, not 40. Use a layer's number or `LayerMask.NameToLayer("Name")`.
+PCS0533 `Physics2D.Simulate` isn't supported. The simulation steps its own physics every tick.
+PCS0533 `ContactFilter2D.useDepth` isn't supported in simulated code, because 2D bodies have no depth there. Remove it.
+PCS0533 Write `filter.NoFilter();` in its own statement, or use `new ContactFilter2D().NoFilter()`.
+PCS0533 `ContactFilter2D.IsFilteringTrigger` isn't supported in simulated code yet. Use `!filter.useTriggers && collider.isTrigger`.
+PCS0533 `PurrRigidbody2D.interpolation` isn't needed here. Simulated objects are always interpolated, so remove this line.
+PCS0533 `Collider2D.Distance` can't take positions and angles in simulated code yet. Use `Distance(collider)`.
+PCS0533 `Physics2D.Distance` can't take positions and angles in simulated code yet. Use `Physics2D.Distance(colliderA, colliderB)`.
+PCS0533 `ColliderDistance2D.distance` is read-only. Copy it to a local first.
+PCS0141 A ColliderDistance2D's fields are read-only. Store your own values instead.
+PCS0533 `PurrRigidbody2D.Cast` can't cast from another position or angle in simulated code yet. Use `Cast(direction, hits, distance)`, which casts from where it is.
+PCS0533 `Collider2D.Raycast` can't filter by depth in simulated code. Remove `minDepth` and `maxDepth`.
+PCS0533 `Collision2D.otherRigidbody` isn't supported in simulated code. Use `GetComponent<PurrRigidbody2D>()`.
+PCS0533 `Collision2D.GetContacts` isn't supported in simulated code. Use `collision.contacts`, or `collision.GetContact(i)` up to `collision.contactCount`.
+PCS0533 `ContactPoint2D.tangentImpulse` isn't supported in simulated code. Only `normalImpulse` is available.
+PCS0533 `new Collision2D()` can't be created in simulated code. Use the one the collision message receives.
+PCS0533 `Collision2D.relativeVelocity` isn't available in an [On<T>, Local] method. Remove `Local`, set a field and read it in a [View] method: `[On<Events.Touched2D>] void OnCollisionEnter2D(Collision2D collision) { hitSpeed = collision.relativeVelocity.magnitude; }`.
+PCS0533 `OnTriggerEnter2D` is Local, so it can't read another object of the match. Remove `Local`, set a field and read it in a [View] method: `[On<Events.Touched2D>] void OnTriggerEnter2D(Collider2D other) { byPlayer = other.CompareTag("Player"); }`
+PCS0533 Set `own.enabled` in its own statement: `own.enabled = ...;`
+PCS0533 Set `own` in its own statement: `own = GetComponent<Collider2D>();`. Or use `GetComponent<Collider2D>()` here.

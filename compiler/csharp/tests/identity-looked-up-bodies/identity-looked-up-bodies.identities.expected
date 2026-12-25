@@ -1,0 +1,34 @@
+{ "version": 1, "assembly": "Game",
+  "identities": [
+    { "name": "Helped", "class": "Helped", "file": "Helped.cs", "line": 7, "transform": false,
+      "fields": [
+        { "name": "body", "key": "body", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "wheel", "key": "wheel", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "speed", "key": "speed", "kind": "state", "serialized": true, "shape": 2 },
+        { "name": "rb", "key": "rb", "kind": "unity", "serialized": false, "own": true }
+      ],
+      "requires": ["Box3D.Body", "Box3D.ColliderOnly"],
+      "methods": [{ "purr": "Helped_Own", "method": "Own", "kind": "simulate", "line": 17 }, { "purr": "Helped_Field", "method": "Field", "kind": "simulate", "line": 20 }, { "purr": "Helped_Looked", "method": "Looked", "kind": "simulate", "line": 23 }, { "purr": "Helped_Turned", "method": "Turned", "kind": "simulate", "line": 31 }, { "purr": "Helped_Twice", "method": "Twice", "kind": "simulate", "line": 34 }, { "purr": "Helped_Asked", "method": "Asked", "kind": "simulate", "line": 38 }],
+      "commands": [] },
+    { "name": "Loose", "class": "Loose", "file": "Loose.cs", "line": 8, "transform": false,
+      "fields": [
+        { "name": "ticks", "key": "ticks", "kind": "state", "serialized": true, "shape": 3 },
+        { "name": "speed", "key": "speed", "kind": "state", "serialized": true, "shape": 2 },
+        { "name": "at", "key": "at", "kind": "state", "serialized": true, "shape": 4 },
+        { "name": "kept", "key": "kept", "kind": "state", "serialized": true, "shape": 0 }
+      ],
+      "requires": ["Box3D.ColliderOnly"],
+      "methods": [{ "purr": "Loose_Pushed", "method": "Pushed", "kind": "simulate", "line": 16 }, { "purr": "Loose_Weighed", "method": "Weighed", "kind": "simulate", "line": 24 }, { "purr": "Loose_Driven", "method": "Driven", "kind": "simulate", "line": 37 }, { "purr": "Loose_Read", "method": "Read", "kind": "simulate", "line": 49 }, { "purr": "Loose_Kept", "method": "Kept", "kind": "simulate", "line": 57 }],
+      "commands": [] }
+  ],
+  "shapes": [
+    { "form": "entity", "type": "Entity", "of": "PurrRigidbody" },
+    { "form": "entity", "type": "Entity", "of": "PurrWheelCollider" },
+    { "form": "number", "type": "float" },
+    { "form": "number", "type": "int" },
+    { "form": "float3", "type": "float3", "cs": "UnityEngine.Vector3" }
+  ],
+  "enums": [],
+  "classes": [
+    { "name": "Rules", "class": "Rules", "file": "Rules.cs", "line": 10, "methods": [{ "purr": "Rules_Setup", "method": "Setup", "kind": "on", "line": 13 }], "commands": [] }
+  ] }

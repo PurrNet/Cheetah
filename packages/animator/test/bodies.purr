@@ -1,0 +1,97 @@
+// What the package does with Box3D and Box2D beside it: root motion on what a Transform places, on each type of body
+// with one beside it and without, and on a character; and shapes that go with a bone (root_motion.purr, bones.purr).
+// bodies_test.c finds each by its Case and ticks the world 16 times a second.
+
+using Animator;
+
+scene Main;
+
+asset List<byte> WalkSamples = "clips/Walk.clip"; // The root goes 1 forward (z) a loop, of a second
+asset List<byte> TurnSamples = "clips/Turn.clip"; // ...1 right (x) as it turns a quarter, left
+asset List<byte> WheelSamples = "clips/Wheel.clip"; // ...1 right as it rolls a quarter, in the plane
+asset List<byte> ReachSamples = "clips/Reach.clip"; // The hand up 1 and out 1, turned a quarter, twice its size
+
+data Clip Walk { length = 1, loop = true, rate = 4, frames = 5, tracks = 0, samples = WalkSamples, rooted = true }
+data Clip Turn { length = 1, loop = true, rate = 4, frames = 5, tracks = 0, samples = TurnSamples, rooted = true }
+data Clip Wheel { length = 1, loop = true, rate = 4, frames = 5, tracks = 0, samples = WheelSamples, rooted = true }
+data Clip Reach { length = 0.25, loop = true, rate = 4, frames = 2, tracks = 1, trackOf = [-1, 0], samples = ReachSamples }
+
+data Controller Walker { layers = [Layer { machine = 0 }], machines = [Machine { defaultState = 0 }], states = [State { motion = 0 }], motions = [MotionNode { clip = Clip.Walk }] }
+data Controller Turner { layers = [Layer { machine = 0 }], machines = [Machine { defaultState = 0 }], states = [State { motion = 0 }], motions = [MotionNode { clip = Clip.Turn }] }
+data Controller Wheeler { layers = [Layer { machine = 0 }], machines = [Machine { defaultState = 0 }], states = [State { motion = 0 }], motions = [MotionNode { clip = Clip.Wheel }] }
+data Controller Reacher
+{
+    layers = [Layer { machine = 0 }], machines = [Machine { defaultState = 0 }], states = [State { motion = 0 }], motions = [MotionNode { clip = Clip.Reach }],
+    bones = [Bone { }, Bone { parent = 0, position = float3(0, 1, 0) }], boneNames = ["Root", "Hand"]
+}
+
+component Case { int which; }
+
+const quaternion AboutY = quaternion(0, 0.70710678, 0, 0.70710678); // a quarter turn, z to x
+
+event(EarlySpawned) Setup(with Main)
+{
+    var walks = Animated { controller = Controller.Walker, applyRootMotion = true };
+    var turns = Animated { controller = Controller.Turner, applyRootMotion = true };
+    var wheels = Animated { controller = Controller.Wheeler, applyRootMotion = true };
+
+    // What a Transform places
+    Spawn(Case { which = 0 }, walks, Transform { localRotation = AboutY, localScale = float3(2) });
+    Spawn(Case { which = 1 }, Animated { controller = Controller.Walker }, Transform); // Not applied
+
+    // Bodies a Transform is beside, twice their size, then ones that are their own place
+    Spawn(Case { which = 10 }, walks, Transform { localScale = float3(2) }, Box3D.Body { position = float3(10, 0, 0) }, Box3D.Sphere);
+    Spawn(Case { which = 11 }, walks, Transform { localScale = float3(2) }, Box3D.Body { type = Box3D.BodyType.Kinematic, position = float3(20, 0, 0) }, Box3D.Sphere);
+    Spawn(Case { which = 12 }, walks, Transform { localScale = float3(2) }, Box3D.Body { type = Box3D.BodyType.Static, position = float3(30, 0, 0) }, Box3D.Sphere);
+    Spawn(Case { which = 13 }, walks, Box3D.Body { position = float3(40, 0, 0) }, Box3D.Sphere, RootMotionWalks); // Simulated: as any other body
+    Spawn(Case { which = 20 }, turns, Box3D.Body { position = float3(50, 0, 0) }, Box3D.Sphere);
+    Spawn(Case { which = 21 }, walks, Box3D.Body { type = Box3D.BodyType.Kinematic, position = float3(60, 0, 0), rotation = AboutY }, Box3D.Sphere);
+    Spawn(Case { which = 22 }, turns, Box3D.Body { type = Box3D.BodyType.Static, position = float3(70, 0, 0) }, Box3D.Sphere);
+    Spawn(Case { which = 23 }, walks, Box3D.Body { position = float3(80, 0, 0), gravityScale = 0, velocity = float3(0, 3, 0) }, Box3D.Sphere);
+    Spawn(Case { which = 24 }, Box3D.Body { position = float3(90, 0, 0) }, Box3D.Sphere); // No animator: how a body falls by itself
+
+    // Characters, a wall a meter ahead of each
+    Spawn(Case { which = 30 }, walks, Box3D.Body { type = Box3D.BodyType.Kinematic, position = float3(100, 0, 0) }, Box3D.Capsule { radius = 0.4, height = 1.8 },
+        Box3D.CharacterController);
+    Spawn(Box3D.Body { type = Box3D.BodyType.Static, position = float3(100, 0, 1.5) }, Box3D.Box { size = float3(4, 4, 1) });
+    Spawn(Case { which = 31 }, walks, Transform { localPosition = float3(110, 0, 0) }, Box3D.Body { type = Box3D.BodyType.Kinematic, position = float3(110, 0, 0) },
+        Box3D.Capsule { radius = 0.4, height = 1.8 }, Box3D.CharacterController);
+    Spawn(Box3D.Body { type = Box3D.BodyType.Static, position = float3(110, 0, 1.5) }, Box3D.Box { size = float3(4, 4, 1) });
+
+    // ...by a RootMotionWalks: its own capsule, one the component says, and one that passes by the wall's layer
+    Spawn(Case { which = 32 }, walks, Transform { localPosition = float3(160, 0, 0) }, Box3D.Body { type = Box3D.BodyType.Kinematic, position = float3(160, 0, 0) },
+        Box3D.Capsule { radius = 0.4, height = 1.8 }, RootMotionWalks);
+    Spawn(Case { which = 33 }, walks, Box3D.Body { type = Box3D.BodyType.Kinematic, position = float3(170, 0, 0) }, Box3D.Sphere, RootMotionWalks { radius = 0.3, height = 1 });
+    Spawn(Case { which = 34 }, walks, Box3D.Body { type = Box3D.BodyType.Kinematic, position = float3(180, 0, 0) }, Box3D.Sphere, RootMotionWalks { radius = 0.3, height = 1, meets = 2 });
+    for (var i = 0; i < 3; i++) // On a layer: one with no filter is on all of them
+        Spawn(Box3D.Body { type = Box3D.BodyType.Static, position = float3(160 + 10 * i, 0, 1.5) }, Box3D.Box { size = float3(4, 4, 1) }, Box3D.CollisionFilter { category = 1 });
+
+    // 2D bodies
+    Spawn(Case { which = 40 }, wheels, Transform { localScale = float3(2) }, Box2D.Body { position = float2(0, 0) }, Box2D.Circle);
+    Spawn(Case { which = 41 }, wheels, Transform, Box2D.Body { type = Box2D.BodyType.Static, position = float2(10, 0) }, Box2D.Circle);
+    Spawn(Case { which = 42 }, wheels, Box2D.Body { type = Box2D.BodyType.Kinematic, position = float2(20, 0) }, Box2D.Circle);
+    Spawn(Case { which = 43 }, wheels, Box2D.Body { type = Box2D.BodyType.Static, position = float2(30, 0) }, Box2D.Circle);
+    Spawn(Case { which = 44 }, Box2D.Body { position = float2(40, 0) }, Box2D.Circle);
+
+    // Shapes on a bone
+    var rig = Spawn(Animated { controller = Controller.Reacher });
+    Spawn(Case { which = 50 }, Box3D.Body { type = Box3D.BodyType.Kinematic, position = float3(120, 0, 0) }, Box3D.Box,
+        OnBone { animated = rig, bone = 1, center = float3(0, 0, 0.5), size = float3(1, 2, 3) });
+    Spawn(Case { which = 51 }, Box3D.Body { type = Box3D.BodyType.Kinematic, position = float3(130, 0, 0) }, Box3D.Sphere, Box3D.Box { offset = float3(0, 9, 0) },
+        OnBone { animated = rig, bone = 1, shape = BoneShape.Sphere, at = float3(1, 0, 0), scale = float3(2), size = float3(0.25, 0, 0) }); // Its box stays
+    Spawn(Case { which = 52 }, Box3D.Body { type = Box3D.BodyType.Kinematic, position = float3(140, 0, 0) }, Box3D.Capsule,
+        OnBone { animated = rig, bone = 1, shape = BoneShape.Capsule, turn = AboutY, size = float3(0.5, 1.5, 0), rest = float3(2) });
+    Spawn(Case { which = 53 }, Box3D.Body { type = Box3D.BodyType.Kinematic, position = float3(150, 0, 0) },
+        Box3D.HullCollider { vertices = [float3(0, 0, 0), float3(1, 0, 0), float3(0, 1, 0), float3(0, 0, 1)] },
+        OnBone { animated = rig, bone = 1, shape = BoneShape.Hull });
+
+    // Bodies on a bone: of one a Transform places, under another, and of one that is a body
+    var stand = Spawn(Transform { localPosition = float3(200, 0, 0), localRotation = AboutY });
+    var held = Spawn(Animated { controller = Controller.Reacher }, Transform { localPosition = float3(0, 1, 0), localScale = float3(2) });
+    held.SetParent(stand, false);
+    Spawn(Case { which = 54 }, Box3D.Body { type = Box3D.BodyType.Kinematic }, Box3D.Sphere,
+        OnBone { animated = held, bone = 1, shape = BoneShape.Body, center = float3(0, 0, 0.5) });
+    var walker = Spawn(Case { which = 55 }, Animated { controller = Controller.Reacher }, Box3D.Body { type = Box3D.BodyType.Kinematic, position = float3(210, 0, 0), rotation = AboutY }, Box3D.Sphere);
+    Spawn(Case { which = 56 }, Box3D.Body { type = Box3D.BodyType.Kinematic }, Box3D.Box,
+        OnBone { animated = walker, bone = 1, shape = BoneShape.Body, at = float3(0, 0, 1), scale = float3(2), axis = AboutY });
+}

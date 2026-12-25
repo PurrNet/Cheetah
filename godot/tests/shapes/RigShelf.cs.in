@@ -1,0 +1,18 @@
+using Godot;
+using PurrNet.Cheetah;
+
+// shelf.gd in C#: two boards, both of which let go of what's on them when their body leaves every layer
+public partial class RigShelf : SimulatedAnimatableBody3D
+{
+    public int Ticks;
+
+    [Simulate]
+    void Step()
+    {
+        if (++Ticks == 60)
+        {
+            CollisionLayer = 0;
+            CollisionMask = 0;
+        }
+    }
+}

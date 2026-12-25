@@ -1,0 +1,11 @@
+// A clock, a crate that falls onto a floor, one that code turns, and a rider on a lift
+event(EarlySpawned) Rig(with Main)
+{
+    Spawn(ASimulatedActor, AClock, Transform { });
+    Spawn(Box3D.Body { type = Box3D.BodyType.Static, position = float3(0, 0, -50) }, Box3D.Box { size = float3(4000, 4000, 100) });
+    Spawn(ASimulatedActor, AFalls { Lane = 1 }, Transform { localPosition = float3(0, 0, 100) }, Box3D.Body, Box3D.Target, Box3D.Box { size = float3(100, 100, 100), density = 0.001 });
+    Entity lift = Spawn(ASimulatedActor, AHoist, Transform { localPosition = float3(0, 1000, 100) }, Box3D.Body { type = Box3D.BodyType.Kinematic }, Box3D.Target,
+        Box3D.Box { size = float3(250, 250, 40) });
+    Spawn(ASimulatedActor, ARider { Ride = lift }, UPurrCharacterMovement, Transform { localPosition = float3(0, 1000, 209) }, Box3D.Body { type = Box3D.BodyType.Kinematic },
+        Box3D.Target, Box3D.Capsule { radius = 34, height = 176, rotation = quaternion.AxisAngle(float3(1, 0, 0), Math.Radians(90)) });
+}

@@ -1,0 +1,29 @@
+{ "version": 1, "assembly": "Game",
+  "identities": [
+    { "name": "Reacher", "class": "Reacher", "file": "Reacher.cs", "line": 23, "transform": true,
+      "fields": [
+        { "name": "anim", "key": "anim", "kind": "unity", "serialized": false, "own": true },
+        { "name": "footGoal", "key": "footGoal", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "handGoal", "key": "handGoal", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "foot", "key": "foot", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "hand", "key": "hand", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "grip", "key": "grip", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "turned", "key": "turned", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "ticks", "key": "ticks", "kind": "state", "serialized": true, "shape": 2 }
+      ],
+      "requires": ["Animator.Animated"],
+      "methods": [{ "purr": "Reacher_Count", "method": "Count", "kind": "simulate", "line": 32 }, { "purr": "Reacher_Reach", "method": "Reach", "kind": "simulate", "line": 35 }, { "purr": "Reacher_Read", "method": "Read", "kind": "simulate", "line": 46 }],
+      "commands": [] }
+  ],
+  "shapes": [
+    { "form": "float3", "type": "float3", "cs": "UnityEngine.Vector3" },
+    { "form": "quaternion", "type": "quaternion", "cs": "UnityEngine.Quaternion" },
+    { "form": "number", "type": "int" }
+  ],
+  "enums": [],
+  "animator": [
+    { "class": "Reacher", "kind": "bone", "name": "Hips/Spine/Chest/LeftUpperArm/LeftLowerArm/LeftHand", "type": null, "layer": -1, "at": "Reacher.cs:39" }
+  ],
+  "classes": [
+    { "name": "Rules", "class": "Rules", "file": "Reacher.cs", "line": 17, "methods": [{ "purr": "Rules_Setup", "method": "Setup", "kind": "on", "line": 20 }], "commands": [] }
+  ] }

@@ -1,0 +1,5 @@
+// What the build gives the Ledge of compiler/csharp/tests/identity-platform-turned, whose code turns its
+// PlatformEffector2D: its UnityPlatformEffector2D, a Rotational Offset of 0 and no turn on its body
+// (compiler/cli/unity_physics2d.inc). A folder's C# has no scene the build reads, so the test gives it, as Rules.cs gives
+// the shapes and the OneWay.
+event(EarlySpawned) TurnLedges(with Ledge) { this.Add(UnityPlatformEffector2D { }); }

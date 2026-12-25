@@ -1,0 +1,19 @@
+using Godot;
+using PurrNet.Cheetah;
+
+public partial class Gun : SimulatedIdentity
+{
+    [Export] public int Rounds = 1;
+    [Export] public Kit Holder;
+    public int Shots;
+    public Vector3 Away;
+
+    [Simulate]
+    void Step()
+    {
+        if (Holder == null)
+            return;
+        Shots = Holder.Load;
+        Away = GlobalPosition - Holder.Position;
+    }
+}

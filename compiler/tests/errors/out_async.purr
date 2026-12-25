@@ -1,0 +1,9 @@
+// expect: an async function can't have an 'out' parameter like 'half'
+// expect: return the value instead, or a struct for several
+scene Main { }
+async bool TryHalf(int value, out int half)
+{
+    await Wait.Ticks(1);
+    half = value / 2;
+    return value % 2 == 0;
+}

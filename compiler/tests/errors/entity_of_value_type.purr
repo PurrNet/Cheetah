@@ -1,0 +1,3 @@
+// expect: Entity<...> takes a component, and int is a value type
+component Squad { Entity<int> a; }
+scene Main { }

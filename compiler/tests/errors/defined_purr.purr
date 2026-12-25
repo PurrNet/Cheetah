@@ -1,0 +1,5 @@
+// expect: unknown symbol 'PURR_0_4'
+// expect: write a purr version like PURR_0_3_OR_NEWER, for purr 0.3 and newer
+const bool NEW = defined(PURR_0_4);
+singleton Version { bool newer = NEW; }
+scene Main { }

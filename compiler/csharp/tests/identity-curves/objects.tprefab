@@ -1,0 +1,10 @@
+prefab Director
+{
+    offered Transform { localPosition = float3(0, 0, 0) };
+    WaveDirector { settings = WaveSettings.Waves, enemy = Racer, leg = Leg { height = UnityAnimationCurve { keys = [UnityKeyframe { time = 0, value = 0, inSlope = 0, outSlope = 0, weightedMode = 0, inWeight = 0.33333334, outWeight = 0.33333334 }, UnityKeyframe { time = 1, value = 1, inSlope = 0, outSlope = 0, weightedMode = 0, inWeight = 0.33333334, outWeight = 0.33333334 }], before = 0, after = 0 }, length = 3 }, steps = [UnityAnimationCurve { keys = [UnityKeyframe { time = 0, value = 1, inSlope = 0, outSlope = 3.4028235E+38, weightedMode = 0, inWeight = 0.33333334, outWeight = 0.33333334 }, UnityKeyframe { time = 0.5, value = 4, inSlope = 3.4028235E+38, outSlope = 0, weightedMode = 0, inWeight = 0.33333334, outWeight = 0.33333334 }], before = 2, after = 2 }, UnityAnimationCurve { keys = [UnityKeyframe { time = 0, value = 0, inSlope = 0, outSlope = 1, weightedMode = 2, inWeight = 0.33333334, outWeight = 0.5 }, UnityKeyframe { time = 1, value = 1, inSlope = 1, outSlope = 0, weightedMode = 1, inWeight = 0.5, outWeight = 0.33333334 }], before = 0, after = 0 }] };
+}
+prefab Racer
+{
+    offered Transform { localPosition = float3(2, 0, 0) };
+    Car { steerBySpeed = UnityAnimationCurve { keys = [UnityKeyframe { time = 0, value = 1, inSlope = 0, outSlope = -1, weightedMode = 0, inWeight = 0.33333334, outWeight = 0.33333334 }, UnityKeyframe { time = 1, value = 0, inSlope = -1, outSlope = 0, weightedMode = 0, inWeight = 0.33333334, outWeight = 0.33333334 }], before = 2, after = 2 } };
+}

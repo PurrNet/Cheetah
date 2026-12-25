@@ -1,0 +1,4 @@
+// expect: a default value must be constant
+singleton Physics { int collisionCount = 69; }
+component Health { int value = collisionCount; }
+scene Main { }

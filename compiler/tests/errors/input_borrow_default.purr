@@ -1,0 +1,4 @@
+// expect: 'controls' can't have a default: it's the input
+input Controls { bool jump; }
+void Read(Controls controls = default) { }
+scene Main { }

@@ -1,0 +1,4 @@
+// expect: 'health' can't have a default: it's a component
+scene Main { }
+component Health { float value = 100; }
+float Left(Health health = Health { value = 5 }) { return health.value; }

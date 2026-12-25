@@ -1,0 +1,29 @@
+// What a joint that can break costs a tick (Breakable, BreakJoints): pendulums hinged to static hooks that swing
+// forever, each joint holding its bob every step, with a Break Force and Torque none of them reaches, or none at all.
+// The host says how many and which before the first tick (breaks_test.c).
+
+using Box2D;
+
+scene Main { }
+
+singleton Size
+{
+    int joints = 1000;
+    bool breakable;
+    int made;
+}
+
+system Hang(mut Size size)
+{
+    while (size.made < size.joints)
+    {
+        float x = 3 * size.made;
+        var hook = Spawn(Body { type = BodyType.Static, position = float2(x, 10) });
+        var bob = Spawn(Body { position = float2(x + 1, 10) }, Circle { radius = 0.25 });
+        if (size.breakable)
+            Spawn(Joint { a = bob, b = hook, anchorA = float2(-1, 0) }, RevoluteJoint, Breakable { breakForce = 1e30, breakTorque = 1e30 });
+        else
+            Spawn(Joint { a = bob, b = hook, anchorA = float2(-1, 0) }, RevoluteJoint);
+        size.made += 1;
+    }
+}

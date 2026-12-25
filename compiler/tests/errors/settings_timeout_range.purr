@@ -1,0 +1,7 @@
+// expect: timeout must be 2 to 3600 seconds, not 1
+settings
+{
+    timeout = 1;
+}
+
+scene Main { }

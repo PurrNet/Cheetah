@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Purr</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #0e0e14; overflow: hidden; }
+  body { display: flex; align-items: center; justify-content: center; }
+  /* What the page is doing until the program's first frame: purr.js fills it in and takes it away */
+  #purr-loading { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center;
+                  justify-content: center; gap: 16px; pointer-events: none; transition: opacity .3s;
+                  font: 14px system-ui, sans-serif; color: #9a9aae; }
+  #purr-loading.done { opacity: 0; }
+  #purr-loading img { max-width: 160px; max-height: 160px; }
+  #purr-loading-bar { width: 220px; height: 4px; border-radius: 2px; background: #24242e; overflow: hidden; }
+  #purr-loading-bar div { width: 30%; height: 100%; background: #6a8cff; animation: purr-waiting 1.2s ease-in-out infinite alternate; }
+  #purr-loading-bar.known div { animation: none; transition: width .15s; }
+  #purr-loading.failed #purr-loading-bar { display: none; }
+  #purr-loading.failed #purr-loading-text { color: #ff8a8a; max-width: 80vw; text-align: center; }
+  @keyframes purr-waiting { from { margin-left: 0; } to { margin-left: 70%; } }
+</style>
+</head>
+<body>
+<div id="purr-loading" role="status">
+  <img id="purr-loading-logo" alt="" hidden>
+  <div id="purr-loading-bar"><div></div></div>
+  <div id="purr-loading-text">Loading</div>
+</div>
+<script>
+  var Purr = {
+    print: text => console.log(text),
+    printErr: text => console.error(text),
+  };
+</script>
+{{{ SCRIPT }}}
+</body>
+</html>

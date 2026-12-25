@@ -1,0 +1,1 @@
+PCS0506 `Update` runs only on this machine, so it can't change `x`. Mark the method `[Simulate]`. For player input, use a [Command]. If `x` is only for display, mark it [Local].

@@ -1,0 +1,203 @@
+// Generated from the project's simulated GDScript by Purr's Godot addon. Do not edit: edit the scripts.
+settings { title = "Test"; tickRate = 60; maxPlayers = 16; }
+scene Main { }
+component GodotSource { int node; } // Which node of the main scene an entity stands for
+component GodotScene { int scene; } // Which scene an entity code instantiated stands for
+
+// The scripts' signals: a signal emitted on a node is an event the match sends to its entity, an events autoload's
+// to the whole match
+namespace Godot.Signals
+{
+    event awarded { PlayerID who; int points; }
+}
+
+component Board
+{
+    Map<PlayerID, int> scores;
+    List<PlayerID> seen;
+    Map<int, PlayerID> teams;
+    Map<PlayerID, PlayerID> rivals;
+    Map<PlayerID, bool> ready_set;
+    List<PlayerID> raw_seen;
+    Map<PlayerID, int> raw_scores;
+    List<PlayerID> inferred_seen;
+    Map<PlayerID, int> inferred_scores;
+    VisibilityGroup group;
+    int total = 0;
+}
+
+singleton BoardStatics
+{
+    Map<PlayerID, int> global_scores;
+    PlayerID leader;
+}
+
+event(Spawned) Board__open(mut Board board)
+{
+    board.group = Visibility.CreateGroup(Audience.None);
+}
+
+event(Godot.Signals.awarded e) Board__on_awarded(mut Board board)
+{
+    if (e.who != default)
+    {
+        board.scores[e.who] = (board.scores.Get(e.who) ?? 0) + e.points;
+    }
+}
+
+command() Board_score(PlayerID sender, mut Board board, mut BoardStatics boardStatics)
+{
+    board.scores[sender] = (board.scores.Get(sender) ?? 0) + 1;
+    board.seen.Add(sender);
+    if (!board.seen.Contains(sender))
+    {
+        board.seen.Insert(0, sender);
+    }
+    if (board.seen.Contains(sender) && board.scores.Has(sender))
+    {
+    }
+    if (board.seen.Contains(default) || board.scores.Has(default))
+    {
+    }
+    int idx = board.seen.IndexOf(sender);
+    if (idx >= 0)
+    {
+        board.seen[idx] = sender;
+    }
+    board.teams[1] = sender;
+    board.rivals[sender] = sender;
+    board.ready_set[sender] = true;
+    board.raw_seen.Add(sender);
+    board.raw_scores[sender] = (board.raw_scores.Get(sender) ?? 0) + 1;
+    board.inferred_seen.Add(sender);
+    board.inferred_scores[sender] = (board.inferred_scores.Get(sender) ?? 0) + 1;
+    boardStatics.leader = sender;
+    Board_award(sender, 2, board, boardStatics);
+    this.Send(Godot.Signals.awarded { who = sender, points = 1 });
+    mut PlayerID cur = default;
+    cur = sender;
+    mut List<PlayerID> tmp_list = [];
+    tmp_list.Add(cur);
+    mut Map<PlayerID, int> tmp_map = [];
+    tmp_map[cur] = 1;
+    mut List<PlayerID> tmp_raw = [];
+    tmp_raw.Add(cur);
+    mut Map<PlayerID, int> tmp_raw_map = [];
+    tmp_raw_map[cur] = 1;
+    List<PlayerID> lit_arr = [sender, default];
+    mut Map<PlayerID, int> lit_dict = [];
+    lit_dict[sender] = 1;
+    List<PlayerID> ks = Godot.MapKeys_PlayerID_int(board.scores);
+    List<PlayerID> vs = Godot.MapValues_int_PlayerID(board.teams);
+    PlayerID first_p = Board_first_seen(board.seen);
+    PlayerID top_p = (board.teams.Get(1) ?? default);
+    PlayerID picked = (board.seen.count > 0 ? sender : default);
+    if (first_p == top_p && picked != default && lit_arr.count > 0 && lit_dict.Has(sender))
+    {
+        board.total += Board_score_of(board.scores, sender);
+    }
+    foreach (var p__entry in board.scores)
+    {
+        Debug.Log($"{board.scores[p__entry.key]}");
+    }
+    foreach (var p in ks)
+    {
+        if (p == sender)
+        {
+            board.total += 1;
+        }
+    }
+    foreach (var p in vs)
+    {
+        if (p != default)
+        {
+            board.total += 1;
+        }
+    }
+    Visibility.Set(board.group, Audience.From(board.seen));
+}
+
+command() Board_leave(PlayerID sender, mut Board board)
+{
+    board.seen.Remove(sender);
+    board.scores.Remove(sender);
+    board.ready_set.Remove(sender);
+    if (!(board.seen.count == 0))
+    {
+        PlayerID last = Godot.PopBack_PlayerID(board.seen);
+        if (last == sender)
+        {
+            Godot.Reverse_PlayerID(board.seen);
+        }
+    }
+}
+
+void Board_award(PlayerID who, int pts, mut Board board, mut BoardStatics boardStatics)
+{
+    board.scores[who] = (board.scores.Get(who) ?? 0) + pts;
+    boardStatics.global_scores[who] = (boardStatics.global_scores.Get(who) ?? 0) + pts;
+}
+
+PlayerID Board_first_seen(List<PlayerID> list)
+{
+    if ((list.count == 0))
+    {
+        return default;
+    }
+    return list[0];
+}
+
+int Board_score_of(Map<PlayerID, int> table, PlayerID who)
+{
+    return (table.Get(who) ?? 0);
+}
+
+event(EarlySpawned) FillMain(with Main)
+{
+}
+
+// What this machine's code hears of Purr's own events (the runner's signals)
+[Embed] local event(PlayerJoined heard) PurrEmbed_PlayerJoined() { }
+[Embed] local event(verified PlayerJoined heard) PurrEmbed_PlayerJoined_Verified() { }
+[Embed] local event(PlayerLeft heard) PurrEmbed_PlayerLeft() { }
+[Embed] local event(verified PlayerLeft heard) PurrEmbed_PlayerLeft_Verified() { }
+[Embed] local event(verified Destroyed heard) PurrEmbed_Destroyed_Verified() { }
+[Embed] local event(verified Shown heard) PurrEmbed_Shown_Verified() { }
+[Embed] local event(verified Hidden heard) PurrEmbed_Hidden_Verified() { }
+
+// What the scripts call of Godot's nodes, on another entity
+namespace Godot
+{
+    List<PlayerID> MapKeys_PlayerID_int(Map<PlayerID, int> map)
+    {
+        mut List<PlayerID> out = [];
+        foreach (var entry in map) out.Add(entry.key);
+        return out;
+    }
+    List<PlayerID> MapValues_int_PlayerID(Map<int, PlayerID> map)
+    {
+        mut List<PlayerID> out = [];
+        foreach (var entry in map) out.Add(entry.value);
+        return out;
+    }
+    PlayerID PopBack_PlayerID(mut List<PlayerID> list)
+    {
+        if (list.count == 0) return default;
+        PlayerID last = list[list.count - 1];
+        list.RemoveAt(list.count - 1);
+        return last;
+    }
+    void Reverse_PlayerID(mut List<PlayerID> list)
+    {
+        mut int lo = 0;
+        mut int hi = list.count - 1;
+        while (lo < hi)
+        {
+            PlayerID tmp = list[lo];
+            list[lo] = list[hi];
+            list[hi] = tmp;
+            lo += 1;
+            hi -= 1;
+        }
+    }
+}

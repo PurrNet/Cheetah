@@ -1,0 +1,32 @@
+// Written by @purrnet/vite from the game's simulated TypeScript. Don't edit it: it's written again
+// each time the TypeScript changes, and purr's errors in it are said at the TypeScript's lines.
+using Box3D;
+settings
+{
+    title = "animator-root-motion";
+}
+
+scene Main { }
+
+component Walker
+{
+}
+
+component WalkerEntity { }
+
+component Pusher { }
+
+component Treadmill { }
+
+event(EarlySpawned) Walker_boot(with Main)
+{
+    Spawn(WalkerEntity, Walker, Transform, Animator.Animated { controller = Animator.Controller.K_Gait, applyRootMotion = true });
+    Spawn(Pusher, Walker, Body { type = BodyType.Dynamic }, Sphere { radius = 0.5 }, Animator.Animated { controller = Animator.Controller.K_Gait, applyRootMotion = true });
+    Spawn(Treadmill, Walker, Transform, Animator.Animated { controller = Animator.Controller.K_OnTheSpot, applyRootMotion = false });
+}
+
+[Tick]
+system Walker_drive(with Walker, mut Animator.Animated anim)
+{
+    Animator.SetValue(anim, Animator.ParameterOfHash(anim.controller, 1447535550), (false) ? 1.0 : 0.0);
+}

@@ -1,0 +1,4 @@
+Facing_Look (per entity): across threads
+Rooted_Ask (per entity): across threads
+Still_Count (per entity): across threads
+Walker_Tick (per entity): across threads

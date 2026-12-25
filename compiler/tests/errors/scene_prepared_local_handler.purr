@@ -1,0 +1,4 @@
+// expect: a local handler can't call Scene.IsPrepared: call it in a view
+scene Main;
+local singleton Seen { bool ready; }
+local event(EarlySpawned) Check(with Main, mut Seen seen) { seen.ready = Scene.IsPrepared(this); }

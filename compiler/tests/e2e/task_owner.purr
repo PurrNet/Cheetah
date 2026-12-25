@@ -1,0 +1,467 @@
+// An entity's tasks, counted and ended: Task.Count and
+// Task.CancelAll, of every task of an entity or of the ones one async function started, from a system, a handler,
+// a function and a task. What each saw goes into Tally.log in the order it happened, as `what * 100 + value`, and
+// task_owner_test.c has what that must be, worked out by hand. The units are gone through in the order the world
+// keeps them in, which is no order a game chooses: nothing here rests on which it is, and the test reads it.
+//
+// Five units, each with two Burn tasks and a Chill from tick 1, a step a tick:
+//   1: its Burns are ended by a system at tick 2, its Chill by a handler at tick 3's end; at tick 5 a task starts
+//      for it that ends unit 4's at tick 6's end, and goes on a tick more
+//   2: at tick 3 two more start, one that counts itself where it starts and one that ends itself there; all of its
+//      tasks are ended by a function a system calls at tick 4
+//   3: a task of its own ends them all at tick 4's end, itself too, and starts another after
+//   4: its Chill is cancelled through its handle at tick 2, where a task starts for it that awaits a Burn of
+//      unit 3's
+//   5: a handler that runs after the tick's tasks ends them all at tick 5's end, one of them holding text
+//
+// And a wick, whose tasks write what they did into Tally's numbers and nothing into the log: what a pass does with
+// tasks that end, move and await in it (Trim, below).
+
+component Unit
+{
+    int id;
+    int burned;     // Steps its Burn tasks took
+    int chilled;    // ...and its Chill tasks
+}
+
+singleton Tally
+{
+    List<int> log;
+    Task held;      // A Burn of unit 3's
+    Task own;       // Unit 4's Chill
+    Entity four;    // Unit 4
+    Entity five;    // Unit 5
+    int awaited;    // Set once the task that awaits `held` gets past it: never
+    Task kept;      // From tick 10 on: a task cancelled through its handle a tick after it starts
+    Task fly;       // ...the task of the newest Mayfly, which ends with it
+    Task flew;      // ...and of the one before it
+    int landed;     // Ticks in which the Mayfly before the newest was gone and its task read as cancelled
+    int others;     // Unit 5's tasks, as a task of the wick's counted them where it started
+    int lit;        // Times a Smoulder ran from its start
+    int smouldered; // Steps the wick's Smoulder took
+    int snipped;    // 1 once Snip ended the Smoulder, 11 once it went on after
+    int glowed;     // The steps of each of the wick's Glows, a decimal digit each
+    int trail;      // ...and the order they were taken in: which Glow took each, a digit of base 5 a step
+    Task last;      // The wick's third Glow, which waits three ticks a step
+    Task late;      // A Pulse started a tick after the task that awaits it
+    int pulsed;
+    int heeded;     // The tick in which the task that awaits `late` got past it
+    Task thread;    // The wick's Spin, which Cut cancels in the pass both are due in
+    int spun;       // Steps the Spin took
+    int cut;        // ...as Cut found them where it cancelled it
+    Task ember;     // The wick's Ember, which cancels itself inside what it waits for
+    int embers;     // 1 if it ever got past that wait: never
+    Task shell;     // From tick 10 on: unit 1's newest Shed
+    int shed;       // 6 for each Shed that ended its entity's Sheds, itself among them, and went on with its text
+}
+
+component Wick
+{
+    int lit;
+}
+
+// Lives two ticks, with a task that holds text
+component Mayfly
+{
+    int age;
+}
+
+event Douse
+{
+}
+
+event Spent
+{
+}
+
+scene Main
+{
+}
+
+event(EarlySpawned) Setup(with Main)
+{
+    Spawn(Unit { id = 1 });
+    Spawn(Unit { id = 2 });
+    Spawn(Unit { id = 3 });
+    Spawn(Unit { id = 4 });
+    Spawn(Unit { id = 5 });
+    Spawn(Wick { });
+}
+
+void Note(mut Tally tally, int what, int value)
+{
+    tally.log.Add(what * 100 + value);
+}
+
+async void Burn(mut Unit unit, int steps)
+{
+    for (mut var i = 0; i < steps; i++)
+    {
+        await Wait.Ticks(1);
+        unit.burned += 1;
+    }
+}
+
+async void Chill(mut Unit unit, int steps)
+{
+    for (mut var i = 0; i < steps; i++)
+    {
+        await Wait.Ticks(1);
+        unit.chilled += 1;
+    }
+}
+
+// Ends its own entity's tasks, itself among them: the others end at once, it goes on to where it next waits, and
+// what it starts after is none of the ones it ended
+async void Purge(Entity<Unit> me, mut Unit unit, mut Tally tally)
+{
+    await Wait.Ticks(3);
+    Note(tally, 69, Task.Count(tally.five)); // Another entity's: the task that asks is none of them
+    Note(tally, 70, Task.Count(me));
+    Note(tally, 71, Task.Count(me, Purge));
+    Task.CancelAll(me);
+    Note(tally, 72, Task.Count(me));
+    Burn(unit, 2);
+    Note(tally, 73, Task.Count(me));
+    Note(tally, 74, Task.Count(me, Purge));
+    await Wait.Ticks(1);
+    Note(tally, 79, 0);
+}
+
+async void Waiter(Task held, mut Tally tally)
+{
+    await held;
+    tally.awaited = 1;
+}
+
+// Holds text across its wait: what its frame keeps goes back when it's ended
+async void Hold(mut Unit unit, string name)
+{
+    var kept = name + "!";
+    await Wait.Ticks(9);
+    unit.chilled += kept.length;
+}
+
+// Ends another entity's tasks, and goes on itself: it is none of them
+async void Reap(Entity other, mut Tally tally)
+{
+    await Wait.Ticks(1);
+    Task.CancelAll(other);
+    Note(tally, 66, Task.Count(other));
+    await Wait.Ticks(1);
+    Note(tally, 67, 1);
+}
+
+// What it sends is heard after the tick's tasks have gone on
+async void Flare(mut Unit unit)
+{
+    await Wait.Ticks(4);
+    Send(Spent { });
+    await Wait.Ticks(9);
+    unit.burned += 50;
+}
+
+system Light(mut Unit unit, Time time, mut Tally tally)
+{
+    if (time.tick != 1) return;
+    if (unit.id == 3) tally.held = Burn(unit, 6);
+    else Burn(unit, 6);
+    Burn(unit, 6);
+    if (unit.id == 4) tally.four = this;
+    if (unit.id == 4) tally.own = Chill(unit, 6);
+    else Chill(unit, 6);
+    // Counted where they were started: each waits in the match already
+    Note(tally, 10 + unit.id, Task.Count(this));
+    Note(tally, 20 + unit.id, Task.Count(this, Burn));
+    Note(tally, 30 + unit.id, Task.Count(this, Chill));
+    if (unit.id == 3) Purge(Entity<Unit>(this), unit, tally);
+    if (unit.id == 5)
+    {
+        tally.five = this;
+        Hold(unit, "five");
+        Flare(unit);
+    }
+}
+
+system Quench(Unit unit, Time time, mut Tally tally)
+{
+    if (time.tick != 2) return;
+    if (unit.id == 1)
+    {
+        Task.CancelAll(this, Burn);
+        Note(tally, 41, Task.Count(this, Burn));
+        Note(tally, 42, Task.Count(this));
+    }
+    if (unit.id == 4)
+    {
+        tally.own.Cancel();
+        Note(tally, 43, Task.Count(this, Chill));
+        Note(tally, 44, Task.Count(this));
+        // Unit 4's, as the code that starts it runs for unit 4: it awaits a Burn of unit 3's
+        Waiter(tally.held, tally);
+    }
+}
+
+system Douser(Unit unit, Time time)
+{
+    if (time.tick == 3 && unit.id == 1) this.Send(Douse { });
+}
+
+event(Douse douse) Doused(Unit unit, mut Tally tally)
+{
+    Task.CancelAll(this, Chill);
+    Note(tally, 50 + unit.id, Task.Count(this));
+}
+
+void Stop(Entity unit, mut Tally tally)
+{
+    Task.CancelAll(unit);
+    Note(tally, 60, Task.Count(unit));
+}
+
+// Counts its entity's tasks where it starts: itself among them, though it has yet to wait
+async void Self(Entity<Unit> me, Unit unit, mut Tally tally)
+{
+    Note(tally, 73 + unit.id, Task.Count(me));
+    Note(tally, 74 + unit.id, Task.Count(me, Self));
+    Note(tally, 68, Task.Count(me, Burn)); // Another function's: itself it leaves out
+    await Wait.Ticks(9);
+    Note(tally, 79, 1);
+}
+
+// Ends itself where it starts: it goes on to its first wait and no further
+async void Quit(Entity<Unit> me, Unit unit, mut Tally tally)
+{
+    Task.CancelAll(me, Quit);
+    Note(tally, 75 + unit.id, Task.Count(me, Quit));
+    await Wait.Ticks(1);
+    Note(tally, 79, 2);
+}
+
+system Selfish(Unit unit, Time time, mut Tally tally)
+{
+    if (time.tick != 3 || unit.id != 2) return;
+    Self(Entity<Unit>(this), unit, tally);
+    Quit(Entity<Unit>(this), unit, tally);
+    Note(tally, 78, Task.Count(this));
+}
+
+system Stopper(Unit unit, Time time, mut Tally tally)
+{
+    if (time.tick == 4 && unit.id == 2) Stop(this, tally);
+}
+
+event(Spent spent) Burnt(mut Tally tally)
+{
+    Note(tally, 94, Task.Count(tally.five));
+    Task.CancelAll(tally.five);
+    Note(tally, 95, Task.Count(tally.five));
+}
+
+system Later(Unit unit, Time time, mut Tally tally)
+{
+    if (time.tick == 3 && unit.id == 4)
+    {
+        // A task is its entity's by the code that started it, whatever it takes
+        Note(tally, 45, Task.Count(this, Waiter));
+        Note(tally, 46, Task.Count(this));
+    }
+    if (time.tick == 5 && unit.id == 1) Reap(tally.four, tally);
+    if (time.tick == 6) Note(tally, 80 + unit.id, Task.Count(this));
+    if (time.tick == 8)
+    {
+        Note(tally, 110 + unit.id, unit.burned);
+        Note(tally, 120 + unit.id, unit.chilled);
+    }
+}
+
+// From tick 10 on, unit 1 ends the task it started the tick before, which holds text, and starts another: what the
+// frames held goes back to the heap, which takes no more however long this goes on...
+// ...as does a task cancelled through its handle, and one that ends with its entity
+system Churn(mut Unit unit, Time time, mut Tally tally)
+{
+    if (time.tick < 10 || unit.id != 1) return;
+    Task.CancelAll(this, Hold);
+    Hold(unit, "again");
+    tally.kept.Cancel();
+    tally.kept = Keep(unit, "kept");
+    tally.shell = Shed(Entity<Unit>(this), "skin", tally);
+    if (tally.flew.isCancelled && !tally.fly.isCancelled) tally.landed += 1;
+    Spawn(Mayfly { });
+}
+
+async void Keep(mut Unit unit, string name)
+{
+    var kept = name + "?";
+    await Wait.Ticks(9);
+    unit.chilled += kept.length;
+}
+
+async void Linger(mut Mayfly fly, string name)
+{
+    var kept = name + ".";
+    await Wait.Ticks(9);
+    fly.age += kept.length;
+}
+
+system Fly(mut Mayfly fly, mut Tally tally)
+{
+    if (fly.age == 0)
+    {
+        tally.flew = tally.fly;
+        tally.fly = Linger(fly, "fly");
+    }
+    fly.age += 1;
+    if (fly.age == 2) this.Destroy();
+}
+
+// Ends its entity's Sheds while it holds text, itself among them and the one started this tick, which is looked at
+// after it in the pass and takes no step: it goes on to where it next waits with what it holds, and no further. So
+// every other Shed gets here.
+async void Shed(Entity<Unit> me, string name, mut Tally tally)
+{
+    mut var kept = name + "!";
+    await Wait.Ticks(1);
+    Task.CancelAll(me, Shed);
+    kept = kept + "?";
+    tally.shed += kept.length;
+    await Wait.Ticks(1);
+    tally.shed += 1000;
+}
+
+// Started before the wick's Smoulder and due with it at tick 4: it ends the Smoulder, which the pass comes to after
+// it and takes no step with; and it is no Smoulder, so it goes on
+async void Snip(Entity<Wick> me, mut Tally tally)
+{
+    tally.others = Task.Count(tally.five); // Another entity's, asked where this one starts: itself it leaves out
+    await Wait.Ticks(2);
+    Task.CancelAll(me, Smoulder);
+    tally.snipped += 1;
+    await Wait.Ticks(1);
+    tally.snipped += 10;
+}
+
+async void Smoulder(mut Tally tally, int steps)
+{
+    tally.lit += 1;
+    for (mut var i = 0; i < steps; i++)
+    {
+        await Wait.Ticks(1);
+        tally.smouldered += 1;
+    }
+}
+
+// Each step adds `digit`, so the sum says how many steps each took, and writes which Glow it is behind the steps
+// before it, so the trail says the order they were taken in: the order the Glows started in, whatever rows they
+// are in by then
+async void Glow(mut Tally tally, int digit, int rank, int wait, int steps)
+{
+    for (mut var i = 0; i < steps; i++)
+    {
+        await Wait.Ticks(wait);
+        tally.glowed += digit;
+        tally.trail = (tally.trail * 5 + rank) % 100000007;
+    }
+}
+
+async void Pulse(mut Tally tally, int steps)
+{
+    for (mut var i = 0; i < steps; i++)
+    {
+        await Wait.Ticks(1);
+        tally.pulsed += 1;
+    }
+}
+
+// Awaits a task started after it: in the pass where that one ends it goes on first, and this one in the same pass
+async void Heed(mut Tally tally, Time time)
+{
+    await Wait.Ticks(2);
+    await tally.late;
+    tally.heeded = time.tick;
+}
+
+// Started before the wick's Spin and due with it at tick 5: it cancels the Spin through its handle, and the pass,
+// which comes to the Spin after it, takes no step with it
+async void Cut(mut Tally tally)
+{
+    await Wait.Ticks(3);
+    tally.thread.Cancel();
+    tally.cut = tally.spun;
+}
+
+async void Spin(mut Tally tally, int steps)
+{
+    for (mut var i = 0; i < steps; i++)
+    {
+        await Wait.Ticks(1);
+        tally.spun += 1;
+    }
+}
+
+// Cancels the Ember through its handle. (What it returns is 0 whatever it says: a function a task calls asks
+// before each of its statements whether the task was cancelled, and returns nothing more if it was)
+int Snuff(mut Tally tally)
+{
+    tally.ember.Cancel();
+    return 0;
+}
+
+// Cancels itself inside what its second wait asks, in one arm of a choice: a call a statement makes on its own
+// is followed by the task asking whether it was cancelled, a call inside a choice is not, so here nothing of the
+// task's own comes between the cancelling and the wait of three ticks. It is the pass that finds it cancelled
+// after its step, and it ends in that pass and not in the next one's beginning
+async void Ember(mut Tally tally)
+{
+    await Wait.Ticks(1);
+    await Wait.Ticks(3 + (tally.embers == 0 ? Snuff(tally) : 0));
+    tally.embers += 1;
+}
+
+// The wick's tasks:
+//   tick 2   Snip, a Smoulder, Heed, and three Glows in rows 0 to 2: one step and done; a step a tick; and one that
+//            waits three ticks a step, whose handle is kept
+//   tick 2   ...and Cut, and an Ember
+//   tick 3   the Ember cancels itself as it says what it waits for, and ends in this tick's pass
+//   tick 3   a Pulse of two steps, which Heed awaits from tick 4. The pass: the first Glow ends, and the third,
+//            the table's last row, takes its row, before the second's: its handle finds it there
+//   tick 4   a fourth Glow, in the row the third left. The pass: Snip ends the Smoulder before the pass comes to it
+//   tick 5   the pass: the Pulse ends, and Heed, though it started first, goes on after it in the same pass; the
+//            third Glow takes its step from the row it moved to, after the second's as it started after it (in a
+//            world that came as bytes too, which has only the rows to go by)
+//            Cut, started at tick 2, cancels the Spin started at tick 3, which took a step at tick 4: the pass
+//            comes to the Spin after Cut, and it takes no step
+//   tick 6   the third Glow is cancelled through its handle: it ends in this tick's pass, and the fourth takes its row
+system Trim(mut Wick wick, Time time, mut Tally tally)
+{
+    if (time.tick == 2)
+    {
+        wick.lit = 1;
+        Snip(Entity<Wick>(this), tally);
+        Smoulder(tally, 6);
+        Heed(tally, time);
+        Glow(tally, 1, 1, 1, 1);
+        Glow(tally, 10, 2, 1, 9);
+        tally.last = Glow(tally, 100, 3, 3, 9);
+        Cut(tally);
+        tally.ember = Ember(tally);
+    }
+    if (time.tick == 3) tally.late = Pulse(tally, 2);
+    if (time.tick == 3) tally.thread = Spin(tally, 9);
+    if (time.tick == 4) Glow(tally, 1000, 4, 1, 9);
+    if (time.tick == 6) tally.last.Cancel();
+}
+
+system Ask(Time time, mut Tally tally)
+{
+    if (time.tick == 0)
+    {
+        // No entity: nothing to end, and none to count
+        Task.CancelAll(tally.five);
+        Note(tally, 93, Task.Count(tally.five));
+    }
+    if (time.tick != 6) return;
+    Note(tally, 90, tally.held.isCancelled ? 1 : 0);
+    Note(tally, 91, tally.awaited);
+    Note(tally, 92, tally.own.isCancelled ? 1 : 0);
+}

@@ -1,0 +1,71 @@
+// Builds of one layout that give parents differently (position_roots_transfer.cmake, run for these three as
+// purrc_position_above_transfer). TAKER is the build that takes a world from bytes: its drones are under a hull,
+// or under a rack under a hull, so its Read waits for the systems that write hulls' Transforms and for no others.
+// DIRECT and CHAIN are builds whose worlds it must not take: a drone under a turret, and a rack under a turret
+// with a drone under it. In the taker's reckoning a drone can be under a Transform, a rack can, and a turret holds
+// one: each end of those links is one the taker knows, and only the two together are none of its own.
+component Hull { int id; }
+component Turret { int id; }
+component Rack { int id; }
+component Drone { int id; float3 at; }
+component Mover { int id; float3 at; }
+
+scene Main { }
+
+event(EarlySpawned) Setup(with Main)
+{
+    for (var i = 0; i < 3; i++)
+    {
+        var hull = Spawn(Transform { localPosition = float3(10, 20, float(i)) }, Hull { id = i });
+        var turret = Spawn(Transform { localPosition = float3(0, 2, 0) }, Turret { id = i });
+        turret.SetParent(hull, false);
+    }
+    for (var i = 0; i < 4; i++) Spawn(Transform { localPosition = float3(float(i), -0.0, 2) }, Mover { id = i });
+}
+
+// Every build's: at tick 2 a hull launches a drone under itself, and another under a rack under itself, which
+// holds no Transform. The check keeps the parent it looked up last and what it found of it, so the links after
+// these are judged rightly only if it looks again when the parent is another
+system Launch(Hull hull, Time time)
+{
+    if (time.tick != 2) return;
+    var rack = Spawn(Rack { id = hull.id });
+    rack.SetParent(this, false);
+    var carried = Spawn(Transform { localPosition = float3(1, 0, 0) }, Drone { id = hull.id * 2 });
+    carried.SetParent(rack, false);
+    var drone = Spawn(Transform { localPosition = float3(0, 1, 0) }, Drone { id = hull.id * 2 + 1 });
+    drone.SetParent(this, false);
+}
+
+// A turret spawns the same two, in every build, and what becomes of them is each build's own
+system Stray(Turret turret, Time time)
+{
+    if (time.tick != 2) return;
+    var rack = Spawn(Rack { id = 100 + turret.id });
+    var drone = Spawn(Transform { localPosition = float3(0, 0, 1) }, Drone { id = 100 + turret.id });
+#if TAKER
+    rack.SetParent(null, false);
+    drone.SetParent(null, false);
+#endif
+#if DIRECT
+    rack.SetParent(null, false);
+    drone.SetParent(this, false);
+#endif
+#if CHAIN
+    rack.SetParent(this, false);
+    drone.SetParent(rack, false);
+#endif
+}
+
+system Read(mut Transform transform, mut Drone drone)
+{
+    transform.position = transform.position + float3(0, 1, 0);
+    drone.at = transform.position;
+}
+
+// ...and one whose entities are never under anything, in the same build: its position is its localPosition
+system Drift(mut Transform transform, mut Mover mover)
+{
+    transform.position = transform.position + float3(1, 0, 0);
+    mover.at = transform.position;
+}

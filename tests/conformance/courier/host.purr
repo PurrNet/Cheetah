@@ -1,0 +1,47 @@
+// The same host adapter for each lowered game. Spawn only on first arrival.
+// A return after a leave or a dropped transport must still own the original runner.
+component Lane { int number; }
+singleton Race { int count; PlayerID first; PlayerID second; int returns; }
+
+input Buttons
+{
+    bool boost;
+    Sample(Devices devices) { boost = devices.keyboard.d.pressed; }
+}
+
+event(PlayerJoined joined) Enter(mut Race race)
+{
+    if ((race.count > 0 && joined.player == race.first) || (race.count > 1 && joined.player == race.second))
+    {
+        race.returns += 1;
+        return;
+    }
+    if (race.count == 0) race.first = joined.player;
+    else race.second = joined.player;
+    race.count += 1;
+    Spawn(Courier, Transform, Lane { number = race.count }, Owner { player = joined.player });
+}
+
+system Charge(Buttons buttons, mut Courier rider)
+{
+    if (buttons.boost) rider.boost = 1;
+}
+
+void SaveResult(string line) fails IOError
+{
+    try File.AppendAllText("results.txt", line);
+}
+
+view Results(Courier rider, Lane lane, Race race)
+{
+    if (rider.age != 1200) return;
+    if (SaveResult($"finish {lane.number} {rider.lap} {rider.score} {rider.spent} {rider.digest} {race.count} {race.returns}\n") is IOError error)
+        Debug.Assert(false, $"cannot save results: {error}");
+}
+
+view OwnResult(Courier rider, Lane lane, with ownership)
+{
+    if (rider.age != 1200) return;
+    if (SaveResult($"mine {lane.number}\n") is IOError error)
+        Debug.Assert(false, $"cannot save owner: {error}");
+}

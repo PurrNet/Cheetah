@@ -1,0 +1,12 @@
+Rows.h:22:11: error: PUE0021: simulated code can't use FWeaponRow's Icon: the match has no UTexture2D
+   22 | 		if (Now.Icon) Now.Damage = 0;
+      | 		        ^
+      = note: what only Unreal has is read where this machine shows it, in Tick or an ON(..., Local) method, from the table's row or the asset it's in
+Rows.h:24:21: error: PUE0021: simulated code can't use FWeaponRow's Skins: the match has no UTexture2D
+   24 | 		int32 Count = Now.Skins.Num();
+      | 		                  ^
+      = note: what only Unreal has is read where this machine shows it, in Tick or an ON(..., Local) method, from the table's row or the asset it's in
+Rows.h:25:41: error: PUE0021: simulated code can't use FWeaponRow's Fire: the match has no TSoftObjectPtr<USoundBase>
+   25 | 		Now = FWeaponRow{.Damage = 3, .Fire = nullptr};
+      | 		                                      ^
+      = note: what only Unreal has is read where this machine shows it, in Tick or an ON(..., Local) method, from the table's row or the asset it's in

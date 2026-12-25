@@ -1,0 +1,53 @@
+transform_kept_moves: 11 systems each tick, 2 stages deep; 11 can run alongside others.
+A system starts once everything it runs after is done.
+
+stage 1  Hurt  (per entity)
+         writes Health
+         alongside Wake, Stretch, Molt, Bask, Dig, Kindle, Glow, Burn, Shine, Melt
+stage 1  Wake  (per entity)
+         alongside Hurt, Stretch, Molt, Bask, Dig, Kindle, Glow, Burn, Shine, Melt
+stage 1  Stretch  (per entity)
+         writes Transform
+         alongside Hurt, Wake, Molt, Bask, Dig, Kindle, Glow, Burn, Shine, Melt
+stage 1  Molt  (per entity)
+         alongside Hurt, Wake, Stretch, Bask, Dig, Kindle, Glow, Burn, Shine, Melt
+stage 1  Bask  (per entity)
+         writes Transform
+         alongside Hurt, Wake, Stretch, Molt, Dig, Kindle, Glow, Burn, Shine, Melt
+stage 1  Dig  (per entity)
+         writes Transform
+         alongside Hurt, Wake, Stretch, Molt, Bask, Kindle, Glow, Burn, Shine, Melt
+stage 1  Kindle  (per entity)
+         alongside Hurt, Wake, Stretch, Molt, Bask, Dig, Glow, Burn, Shine, Melt
+stage 1  Glow  (per entity)
+         writes Transform
+         alongside Hurt, Wake, Stretch, Molt, Bask, Dig, Kindle, Shine, Melt
+stage 1  Shine  (per entity)
+         writes Transform
+         alongside Hurt, Wake, Stretch, Molt, Bask, Dig, Kindle, Glow, Burn, Melt
+stage 1  Melt  (per entity)
+         writes Transform
+         alongside Hurt, Wake, Stretch, Molt, Bask, Dig, Kindle, Glow, Burn, Shine
+
+stage 2  Burn  (per entity)
+         writes Transform
+         after Glow: both write Transform.localPosition
+         alongside Hurt, Wake, Stretch, Molt, Bask, Dig, Kindle, Shine, Melt
+
+Event handlers, at the end of the tick, as their events are sent:
+         EarlySpawned: Setup
+
+Transforms that prefabs offer (a Unity GameObject's own, which no PurrEntity lists): 5 of 16 kept. An entity keeps one that code can reach, and has none otherwise.
+         Spawn(Sleeper) (transform_kept_moves.purr:39): 1 of 2 kept
+           Sleeper: system Stretch takes Transform
+         Spawn(Stone) (transform_kept_moves.purr:40): none of 2 kept
+         Spawn(Lizard) (transform_kept_moves.purr:41): 1 of 2 kept
+           Lizard: system Bask takes Transform
+         Spawn(Mole) (transform_kept_moves.purr:42): none of 2 kept
+         Spawn(Torch) (transform_kept_moves.purr:43): 1 of 2 kept
+           Torch: system Glow takes Transform
+         Spawn(Log) (transform_kept_moves.purr:44): none of 2 kept
+         Spawn(Lantern) (transform_kept_moves.purr:45): 1 of 2 kept
+           Lantern: system Shine takes Transform
+         Spawn(Candle) (transform_kept_moves.purr:46): 1 of 2 kept
+           Candle: system Melt takes Transform

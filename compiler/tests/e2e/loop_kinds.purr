@@ -1,0 +1,165 @@
+// Loops over a query that takes many kinds of entity, in functions, handlers and systems: the kinds that differ in
+// where their columns are share one body (compiler/src/loop_layouts_codegen.inc). Pad moves the columns after it,
+// Weight is on some, the marks make 64 kinds, and Muted is a bit of the row. What each loop gives is held to what
+// the test reckons from the pieces' numbers, in the order they were made (loop_kinds_test.c).
+
+component Pad { int a; float3 b; }
+component Piece { int number; int kind; float x; int hits; }
+component Weight { int grams; }
+component M0 { }
+component M1 { }
+component M2 { }
+component M3 { }
+[Sparse] component Muted { }
+
+singleton Probe
+{
+    int order;      // Every piece's number, in order
+    int unmuted;    // ...of those not muted
+    int pairs;      // Two loops, one in the other, the inner one ended by a break
+    int kind;       // Through an index of whole numbers
+    int kind_plain; // ...and the same with none
+    int near;       // Through one of doubles
+    int near_plain;
+    int was;        // Hits as the tick started, read after they changed
+    int heard;      // In a handler
+    int heard_kind;
+    int shown;      // In a function a handler hands its query to
+}
+
+event Ping { int kind; }
+
+scene Main { }
+
+event(EarlySpawned) Setup(with Main)
+{
+    for (var i = 0; i < 256; i++)
+    {
+        var e = Spawn(Piece { number = i, kind = i * 7 % 13, x = float(i * 37 % 256) });
+        if (i % 2 == 1) e.Add(Pad { a = -i, b = float3(-1, -2, -3) });
+        if (i / 2 % 2 == 1) e.Add(Weight { grams = i });
+        if (i / 4 % 2 == 1) e.Add(M0);
+        if (i / 8 % 2 == 1) e.Add(M1);
+        if (i / 16 % 2 == 1) e.Add(M2);
+        if (i / 32 % 2 == 1) e.Add(M3);
+        if (i % 5 == 0) e.Add(Muted);
+    }
+}
+
+int Order(query (Piece piece) pieces)
+{
+    mut var h = 0;
+    foreach (var row in pieces) h = h * 31 + row.piece.number;
+    return h;
+}
+
+int Unmuted(query (Piece piece, without Muted) pieces)
+{
+    mut var h = 0;
+    foreach (var row in pieces) h = h * 31 + row.piece.number;
+    return h;
+}
+
+int Pairs(query (Piece piece) pieces)
+{
+    mut var h = 0;
+    foreach (var a in pieces)
+    {
+        if (a.piece.number % 16 != 3) continue;
+        foreach (var b in pieces)
+        {
+            if (b.piece.number > a.piece.number) break;
+            h = h * 31 + a.piece.number * b.piece.number;
+        }
+    }
+    return h;
+}
+
+int OfKind(query (Piece piece, without Muted) pieces, int kind)
+{
+    mut var h = 0;
+    indexed foreach (var row in pieces)
+    {
+        if (row.piece.kind != kind) continue;
+        h = h * 31 + row.piece.number;
+    }
+    return h;
+}
+
+int OfKindPlain(query (Piece piece, without Muted) pieces, int kind)
+{
+    mut var h = 0;
+    foreach (var row in pieces) if (row.piece.kind == kind) h = h * 31 + row.piece.number;
+    return h;
+}
+
+int Near(query (Piece piece) pieces, float x)
+{
+    mut var h = 0;
+    indexed foreach (var row in pieces)
+    {
+        if (row.piece.x < x || row.piece.x > x + 5.0f) continue;
+        h = h * 31 + row.piece.number;
+    }
+    return h;
+}
+
+int NearPlain(query (Piece piece) pieces, float x)
+{
+    mut var h = 0;
+    foreach (var row in pieces) if (row.piece.x >= x && row.piece.x <= x + 5.0f) h = h * 31 + row.piece.number;
+    return h;
+}
+
+system Look(mut Probe probe, Time time, query (Piece piece) pieces, query (Piece piece, without Muted) heard)
+{
+    if (time.tick == 0) return;
+    probe.order = Order(pieces);
+    probe.unmuted = Unmuted(heard);
+    probe.pairs = Pairs(pieces);
+    probe.kind = OfKind(heard, time.tick % 13);
+    probe.kind_plain = OfKindPlain(heard, time.tick % 13);
+    probe.near = Near(pieces, float(time.tick * 9 % 200));
+    probe.near_plain = NearPlain(pieces, float(time.tick * 9 % 200));
+}
+
+// The rows changed where they are: a component they all have, and one that only some have
+system Hit(Time time, mut World world, query (Piece piece) pieces)
+{
+    if (time.tick == 0) return;
+    foreach (var row in pieces)
+    {
+        world.Edit<Piece>(row.entity, piece) { piece.hits += piece.number + time.tick; }
+        if (row.piece.number % 3 == 0) world.Edit<Weight>(row.entity, weight) { weight.grams += 2; }
+    }
+}
+
+system Was(mut Probe probe, Time time, query (previous Piece piece, Pad pad) pieces)
+{
+    if (time.tick == 0) return;
+    mut var h = 0;
+    foreach (var row in pieces) h = h * 31 + row.piece.hits + row.pad.a;
+    probe.was = h;
+}
+
+system Call(with Main, Time time) { if (time.tick > 0) this.Send(Ping { kind = time.tick % 13 }); }
+
+event(Ping ping) Heard(mut Probe probe, query (Piece piece, Weight weight) pieces, query (Piece piece, without Muted) unmuted)
+{
+    mut var h = 0;
+    foreach (var row in pieces) h = h * 31 + row.piece.hits + row.weight.grams;
+    probe.heard = h;
+    probe.heard_kind = OfKind(unmuted, ping.kind);
+    probe.shown = Unmuted(unmuted);
+    // Kinds come, change and go while a loop goes through them
+    if (ping.kind == 5)
+    {
+        foreach (var row in pieces)
+        {
+            if (row.piece.number % 8 == 6) row.entity.Destroy();
+            else if (row.piece.number % 8 == 2) row.entity.Remove(Weight);
+            else if (row.piece.number % 8 == 3) row.entity.Add(Muted);
+            else Spawn(Piece { number = row.piece.number + 256, kind = row.piece.kind, x = row.piece.x }, Weight { grams = 1 });
+        }
+    }
+}

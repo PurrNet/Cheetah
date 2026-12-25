@@ -1,0 +1,337 @@
+// A per-entity system whose writes through its World are in functions and
+// methods it calls, in functions those call, and in the blocks of calls that
+// are copied into it, runs its rows on threads all the same: each such
+// function is written a second time, logging its writes where the first
+// makes them, and the rows call that one. Every edit here is one whose order
+// shows, many guns name one target, and the functions hand values back that
+// the rows go on with: the targets' bytes are one thread's only if each
+// write is made where one thread makes it, among the system's own. The test
+// compares this build with one whose rows are in order, tick by tick.
+
+enum Oops { TooMuch }
+
+component Gun
+{
+    int id;
+    Entity target; // One of the board's: many guns name each
+    Entity spare;  // ...another of them
+    float heat;
+    int shots;
+    bool spent;
+
+    // A method that writes through the World it's handed, from its own fields
+    void Fire(mut World world, int more)
+    {
+        world.Edit<Health>(target, health)
+        {
+            health.value = (health.value * 3 + shots + more) % 100003;
+            health.last = id;
+        }
+    }
+
+    // ...and one that changes its value around the write, which has it as it is where the write stands
+    mut int Cool(mut World world, int by)
+    {
+        shots = (shots + by) % 11;
+        world.Edit<Health>(target, health)
+        {
+            health.value = (health.value * 7 + shots) % 100003;
+            health.hits++;
+        }
+        shots++;
+        return shots;
+    }
+}
+component Health
+{
+    int value = 1000;
+    int hits;
+    int last = -1; // The last gun to write it: the order's last
+}
+component Armor
+{
+    int value;
+    int dents;
+}
+component Target { int slot; }
+component Spent { int roll; int at; } // Added to a gun by what a function rolled
+
+singleton Board { Entity[16] slots; }
+singleton Tally
+{
+    int value;
+    int count;
+    float heat; // A float sum: the order it's added in is its value
+    int struck; // The sends the handler got
+    int spent;  // The guns with a Spent
+}
+singleton Rules { int cap = 60000; }
+event Struck { Entity target; int amount; int by; }
+
+scene Main { }
+
+event(EarlySpawned) Setup(with Main, mut Board board)
+{
+    for (var i = 0; i < 16; i++)
+    {
+        if (i % 8 == 5) board.slots[i] = Spawn(Target { slot = i }, Armor { value = i }); // No Health
+        else if (i % 4 == 2) board.slots[i] = Spawn(Target { slot = i }, Health { value = 1000 + i }); // No Armor
+        else board.slots[i] = Spawn(Target { slot = i }, Health { value = 1000 + i }, Armor { value = i });
+    }
+    for (var i = 0; i < 2000; i++)
+    {
+        Spawn(Gun { id = i, target = board.slots[i % 16], spare = board.slots[(i * 7 + 3) % 16], heat = float(i % 13) * 0.1 });
+    }
+}
+
+// One write, of what it's handed
+void Hit(mut World world, Entity target, int amount, int by)
+{
+    world.Edit<Health>(target, health)
+    {
+        health.value = (health.value * 3 + amount) % 100003;
+        health.hits++;
+        health.last = by;
+    }
+}
+
+// Calls Hit in a loop, writes another component, changes its caller's variable, and gives back what the row goes
+// on with
+int Volley(mut World world, Gun gun, mut int spent)
+{
+    mut var done = 0;
+    for (var i = 0; i < 3; i++)
+    {
+        Hit(world, i == 1 ? gun.spare : gun.target, gun.id + i + spent, gun.id);
+        spent += i;
+        done += spent;
+    }
+    world.Set<Armor>(gun.spare, Armor { value = done, dents = gun.id });
+    spent++;
+    return done;
+}
+
+// Calls itself: each level writes, then the next does, then it writes again
+void Spread(mut World world, Entity a, Entity b, int amount, int depth)
+{
+    Hit(world, a, amount + depth, depth);
+    if (depth > 0) Spread(world, b, a, amount * 2 % 1000, depth - 1);
+    world.Edit<Armor>(a, armor) { armor.dents = (armor.dents * 5 + depth + amount) % 9973; }
+}
+
+// Leaves before its write, or after it; reads a singleton it's handed, in the block
+bool Careful(mut World world, Entity target, int key, int amount, Rules rules)
+{
+    if (key % 3 == 0) return false;
+    world.Edit<Health>(target, health)
+    {
+        if (health.value < rules.cap) health.value += amount;
+        else health.value /= 2;
+    }
+    return true;
+}
+
+// Fails before its write, or goes on
+int Charge(mut World world, Entity target, int cost) fails Oops
+{
+    if (cost > 40) fail Oops.TooMuch;
+    world.Edit<Armor>(target, armor) { armor.value = (armor.value * 3 + cost) % 100003; }
+    return cost * 2;
+}
+
+void Twice(Action content)
+{
+    content();
+    content();
+}
+
+void Never(Action content)
+{
+}
+
+// Copied into its call: its own writes, around its block's
+void Stamp(mut World world, Entity target, int by, Action content)
+{
+    world.Edit<Health>(target, health) { health.last = by; }
+    content();
+    world.Edit<Health>(target, health) { health.hits = (health.hits * 3 + by) % 9973; }
+}
+
+// A function with the block of a copied call in it, and one that a function with writes of its own is copied into
+void Echo(mut World world, Entity target, int from)
+{
+    mut var n = from;
+    Twice()
+    {
+        n = (n * 5 + 3) % 97;
+        world.Edit<Health>(target, health) { health.value = (health.value * 5 + n) % 100003; }
+    }
+}
+void Seal(mut World world, Entity target, int by)
+{
+    Stamp(world, target, by)
+    {
+        Hit(world, target, by * 3, by);
+    }
+}
+
+// Rolls, writes what it rolled, sends, and hands the roll back: all the row's but the write
+int Lucky(mut World world, Entity target, int by)
+{
+    var roll = Random.NextInt(1000);
+    world.Edit<Health>(target, health)
+    {
+        health.value = (health.value * 3 + roll) % 100003;
+        health.last = by;
+    }
+    if (roll % 4 == 0) Send(Struck { target = target, amount = roll % 9, by = by });
+    return roll;
+}
+
+// Only a handler calls this one: no second form of it is written (world_put_off_calls_codegen.cmake)
+void Mark(mut World world, Entity target, int by)
+{
+    world.Edit<Armor>(target, armor) { armor.dents = (armor.dents * 3 + by) % 9973; }
+}
+
+// Some targets go at the end of tick 3: the guns keep their handles
+system Reap(Target target, Time time)
+{
+    if (time.tick == 3 && target.slot % 8 == 1) this.Destroy();
+}
+
+// The write is the function's
+[After(Reap)]
+system Direct(Gun gun, Time time, mut World world)
+{
+    mut var y = (gun.heat + float(gun.id + time.tick)) * 0.001;
+    for (var i = 0; i < 120; i++) y = Math.Sin(y * 1.3 + 0.7) + Math.Cos(y * 0.9);
+    Hit(world, gun.target, int(y * 10) + gun.id, gun.id);
+}
+
+// ...and a function's that the function calls, which hands back a value and changes a variable of the row's
+[After(Direct)]
+system Deep(mut Gun gun, Time time, mut World world)
+{
+    mut var y = (gun.heat + float(gun.id + time.tick)) * 0.002;
+    for (var i = 0; i < 120; i++) y = Math.Sin(y * 1.1 + 0.3) + Math.Cos(y * 0.7);
+    mut var spent = gun.id % 5;
+    var done = Volley(world, gun, spent);
+    gun.shots = (gun.shots + done + spent) % 13;
+    if (done % 2 == 0) Hit(world, gun.target, done + spent + int(y * 10), gun.id);
+}
+
+// Methods of the row's component
+[After(Deep)]
+system Methods(mut Gun gun, Time time, mut World world)
+{
+    mut var y = (gun.heat + float(gun.id + time.tick)) * 0.003;
+    for (var i = 0; i < 120; i++) y = Math.Sin(y * 1.2 + 0.5) + Math.Cos(y * 0.8);
+    gun.Fire(world, int(y * 10));
+    var left = gun.Cool(world, gun.id % 3);
+    gun.heat = y * 0.25 + float(left) * 0.01;
+}
+
+// A function that calls itself
+[After(Methods)]
+system Again(Gun gun, Time time, mut World world)
+{
+    mut var y = (gun.heat + float(gun.id + time.tick)) * 0.004;
+    for (var i = 0; i < 120; i++) y = Math.Sin(y * 1.4 + 0.2) + Math.Cos(y * 0.6);
+    Spread(world, gun.target, gun.spare, int(y * 10) + gun.id, gun.id % 3);
+}
+
+// Functions that leave before their write: by `return`, and by failing
+[After(Again)]
+system Leaves(mut Gun gun, Time time, Rules rules, mut World world)
+{
+    mut var y = (gun.heat + float(gun.id + time.tick)) * 0.005;
+    for (var i = 0; i < 120; i++) y = Math.Sin(y * 1.1 + 0.4) + Math.Cos(y * 0.5);
+    if (Careful(world, gun.target, gun.id, int(y * 10) + gun.id, rules)) gun.shots = (gun.shots + 1) % 13;
+    var paid = Charge(world, gun.spare, gun.id % 50) ?? -1;
+    gun.shots = (gun.shots + paid + 1) % 13;
+}
+
+// The blocks of calls copied into the system, run twice, once among the function's own writes, and never
+[After(Leaves)]
+system Blocks(Gun gun, Time time, mut World world)
+{
+    mut var y = (gun.heat + float(gun.id + time.tick)) * 0.006;
+    for (var i = 0; i < 120; i++) y = Math.Sin(y * 1.2 + 0.1) + Math.Cos(y * 0.4);
+    mut var n = gun.id + int(y * 10);
+    Twice()
+    {
+        n = (n * 3 + 1) % 101;
+        world.Edit<Health>(gun.target, health) { health.value = (health.value * 5 + n) % 100003; }
+    }
+    Stamp(world, gun.spare, gun.id)
+    {
+        Hit(world, gun.spare, n, gun.id);
+        world.Set<Armor>(gun.target, Armor { value = n, dents = gun.id });
+    }
+    Never()
+    {
+        world.Edit<Health>(gun.target, health) { health.value = 0; }
+    }
+    Echo(world, gun.spare, n);
+    Seal(world, gun.target, gun.id % 7);
+}
+
+// The system's own writes, a function's between them, and a singleton it gathers into: one log, one order
+[After(Blocks)]
+system Mixed(Gun gun, Time time, mut Tally tally, mut World world)
+{
+    mut var y = (gun.heat + float(gun.id + time.tick)) * 0.007;
+    for (var i = 0; i < 120; i++) y = Math.Sin(y * 1.5 + 0.6) + Math.Cos(y * 0.3);
+    world.Edit<Health>(gun.target, health) { health.value = (health.value * 2 + 1) % 100003; }
+    Hit(world, gun.target, int(y * 10), gun.id);
+    tally.count++;
+    world.Edit<Health>(gun.target, health) { health.value = (health.value * 3 + 2) % 100003; }
+    tally.heat += y;
+    tally.value = (tally.value * 3 + gun.id) % 100003;
+}
+
+// What a function rolls and sends, and what the row then queues by it, are the row's, on a thread as in order:
+// the sends reach their handler in the rows' order, which writes the same targets, and the guns that roll a 7
+// change archetype at the tick's end
+[After(Mixed)]
+system Rolls(mut Gun gun, Time time, mut World world)
+{
+    mut var y = (gun.heat + float(gun.id + time.tick)) * 0.008;
+    for (var i = 0; i < 120; i++) y = Math.Sin(y * 1.6 + 0.2) + Math.Cos(y * 0.2);
+    var roll = Lucky(world, gun.target, gun.id);
+    gun.shots = (gun.shots + roll + int(y * 10)) % 13;
+    if (roll % 100 == 7 && !gun.spent)
+    {
+        gun.spent = true;
+        this.Add(Spent { roll = roll, at = time.tick });
+    }
+}
+
+// A system that reads what it writes stays in order, and calls the function as it is; so does a handler
+[After(Rolls)]
+system Looks(Gun gun, mut World world)
+{
+    if (gun.id % 50 != 0) return;
+    if (world.TryGet<Health>(gun.target, out var health)) Hit(world, gun.target, health.value % 7, gun.id);
+    Send(Struck { target = gun.spare, amount = gun.id % 9, by = gun.id });
+}
+
+// The guns that have one, counted for the test
+[After(Looks)]
+system Tired(query (Spent spent) all, mut Tally tally)
+{
+    mut var n = 0;
+    foreach (var row in all)
+    {
+        if (row.spent.roll % 100 == 7) n++;
+    }
+    tally.spent = n;
+}
+
+event(Struck struck) OnStruck(mut Tally tally, mut World world)
+{
+    tally.struck++;
+    Hit(world, struck.target, struck.amount, struck.by);
+    Mark(world, struck.target, struck.by);
+}

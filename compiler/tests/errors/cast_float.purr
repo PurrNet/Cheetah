@@ -1,0 +1,4 @@
+// expect: Purr has no '(float)value' cast
+// expect: write 'float(number)'
+float Number(int number) { return (float)number; }
+scene Main { }

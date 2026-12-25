@@ -1,0 +1,6 @@
+// expect: the match can't call Clipboard.Copy
+scene Main { }
+system Share()
+{
+    Clipboard.Copy("hello");
+}

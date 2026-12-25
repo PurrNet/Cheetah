@@ -1,0 +1,427 @@
+{
+ "purrbake": 1,
+ "animators": {
+  "controllers": [
+   {
+    "name": "K_guard",
+    "called": "guard",
+    "parameters": [
+     {
+      "name": "Speed",
+      "value": 1.5
+     },
+     {
+      "name": "Combo",
+      "kind": "Int"
+     },
+     {
+      "name": "Down",
+      "kind": "Bool",
+      "value": 1
+     },
+     {
+      "name": "Hit",
+      "kind": "Trigger"
+     },
+     {
+      "name": "Go",
+      "kind": "Flag"
+     }
+    ],
+    "machines": [
+     {
+      "defaultState": 0,
+      "entries": [
+       {
+        "destination": 1,
+        "conditions": [
+         {
+          "mode": "If",
+          "parameter": "Down"
+         }
+        ]
+       }
+      ],
+      "outs": []
+     },
+     {
+      "parent": 0,
+      "defaultState": 2,
+      "outs": [
+       {
+        "exit": true
+       }
+      ],
+      "startsOver": true
+     }
+    ],
+    "layers": [
+     {
+      "name": "Base",
+      "machine": 0,
+      "anys": [
+       {
+        "destination": 2,
+        "conditions": [
+         {
+          "mode": "If",
+          "parameter": "Hit"
+         }
+        ],
+        "canTransitionToSelf": false,
+        "name": "Struck"
+       }
+      ]
+     },
+     {
+      "name": "Arms",
+      "weight": 0.5,
+      "blending": "Additive",
+      "mask": [
+       false,
+       true
+      ],
+      "synced": 0,
+      "motions": [
+       -1,
+       0,
+       2
+      ],
+      "weightParameter": "Speed"
+     },
+     {
+      "name": "Again",
+      "synced": 0,
+      "quiet": true
+     },
+     {
+      "name": "Twice",
+      "synced": 0,
+      "shares": [
+       0.25,
+       1
+      ]
+     }
+    ],
+    "states": [
+     {
+      "name": "Idle",
+      "motion": 0,
+      "transitions": [
+       {
+        "destination": 1,
+        "duration": 0.25,
+        "offset": 0.1,
+        "interruption": "SourceThenDestination",
+        "orderedInterruption": false,
+        "ease": 0,
+        "conditions": [
+         {
+          "mode": "Greater",
+          "parameter": "Speed",
+          "threshold": 0.1
+         },
+         {
+          "mode": "Less",
+          "of": "Seconds",
+          "threshold": 2
+         }
+        ]
+       },
+       {
+        "destinationMachine": 1,
+        "hasExitTime": true,
+        "exitTime": 0.9,
+        "fixedDuration": false,
+        "conditions": [
+         {
+          "mode": "IfNot",
+          "parameter": "Go"
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "name": "Walk",
+      "motion": 2,
+      "speed": 2,
+      "speedParameter": "Speed",
+      "tag": "Moving",
+      "entered": [
+       "Landed"
+      ],
+      "left": [
+       "Landed",
+       "Step"
+      ]
+     },
+     {
+      "name": "Fall",
+      "path": "Base.Air.Fall",
+      "machine": 1,
+      "motion": 3,
+      "mirror": true,
+      "cycleOffset": 0.5,
+      "leads": "Never",
+      "group": 0
+     }
+    ],
+    "motions": [
+     {
+      "clip": "C_idle"
+     },
+     {
+      "clip": "C_walk",
+      "marks": [
+       {
+        "time": 0,
+        "own": 0
+       },
+       {
+        "time": 0.5,
+        "own": 0.25
+       },
+       {
+        "time": 1,
+        "own": 1
+       }
+      ]
+     },
+     {
+      "kind": "Blend1D",
+      "parameterX": "Speed",
+      "children": [
+       {
+        "motion": 1,
+        "position": [
+         2,
+         0
+        ],
+        "timeScale": 1.5
+       },
+       {
+        "motion": 0
+       }
+      ]
+     },
+     {
+      "kind": "Triangles2D",
+      "parameterX": "Speed",
+      "parameterY": "Combo",
+      "plane": {
+       "low": [
+        -1,
+        -1
+       ],
+       "wrapX": true,
+       "triangles": [
+        0,
+        1,
+        2
+       ]
+      },
+      "children": [
+       {
+        "motion": 0
+       },
+       {
+        "motion": 1,
+        "position": [
+         1,
+         0
+        ]
+       },
+       {
+        "motion": 0,
+        "position": [
+         0,
+         1
+        ],
+        "mirror": true
+       }
+      ]
+     }
+    ],
+    "eases": [
+     [
+      0,
+      0.03125,
+      0.0625,
+      0.09375,
+      0.125,
+      0.15625,
+      0.1875,
+      0.21875,
+      0.25,
+      0.28125,
+      0.3125,
+      0.34375,
+      0.375,
+      0.40625,
+      0.4375,
+      0.46875,
+      0.5,
+      0.53125,
+      0.5625,
+      0.59375,
+      0.625,
+      0.65625,
+      0.6875,
+      0.71875,
+      0.75,
+      0.78125,
+      0.8125,
+      0.84375,
+      0.875,
+      0.90625,
+      0.9375,
+      0.96875,
+      1
+     ]
+    ],
+    "bones": [
+     {
+      "name": "Hips",
+      "position": [
+       0,
+       1,
+       0
+      ],
+      "mirror": 0
+     },
+     {
+      "name": "Hips/Spine",
+      "parent": 0,
+      "rotation": [
+       0,
+       0.5,
+       0,
+       0.5
+      ],
+      "scale": [
+       2,
+       2,
+       2
+      ]
+     }
+    ],
+    "human": [
+     0,
+     -1
+    ],
+    "boneHashes": true,
+    "goesOn": true,
+    "groups": 1,
+    "tellsClips": true,
+    "stacked": true,
+    "forward": [
+     0,
+     0,
+     -1
+    ]
+   }
+  ],
+  "clips": [
+   {
+    "name": "C_idle",
+    "called": "Idle \"calm\"",
+    "length": 1,
+    "loop": true
+   },
+   {
+    "name": "C_walk",
+    "called": "Walk",
+    "file": "walk.clip",
+    "length": 0.77,
+    "frames": 48,
+    "tracks": 1,
+    "trackOf": [
+     -1,
+     0
+    ],
+    "rooted": true,
+    "events": [
+     {
+      "time": 0.5,
+      "function": "Step",
+      "float": 0.25,
+      "int": 3,
+      "string": "left"
+     },
+     {
+      "time": 0.25,
+      "function": "Step"
+     },
+     {
+      "time": 0.7,
+      "function": "Unheard"
+     }
+    ]
+   }
+  ],
+  "clipEvents": [
+   {
+    "function": "Step",
+    "type": "Game.Step",
+    "fields": [
+     {
+      "name": "loud",
+      "type": "float"
+     },
+     {
+      "name": "foot",
+      "type": "string"
+     }
+    ]
+   },
+   {
+    "function": "Landed",
+    "type": "Game.Landed"
+   }
+  ],
+  "players": [
+   {
+    "controller": "K_guard",
+    "classes": [
+     "Guard"
+    ]
+   }
+  ],
+  "uses": [
+   {
+    "class": "Guard",
+    "kind": "parameter",
+    "name": "Go",
+    "type": "Trigger"
+   },
+   {
+    "class": "Guard",
+    "kind": "state",
+    "name": "Base.Walk"
+   },
+   {
+    "class": "Guard",
+    "kind": "layer",
+    "name": "Arms"
+   },
+   {
+    "class": "Guard",
+    "kind": "bone",
+    "name": "Hips/Spine"
+   },
+   {
+    "class": "Other",
+    "kind": "parameter",
+    "name": "Speed",
+    "type": "Int"
+   },
+   {
+    "class": "Nobody",
+    "kind": "parameter",
+    "name": "Unknown",
+    "type": "Float"
+   }
+  ]
+ }
+}

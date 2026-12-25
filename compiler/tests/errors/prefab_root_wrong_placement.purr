@@ -1,0 +1,8 @@
+// expect: field 'home' is LocalEntity, not Entity
+scene Main { }
+component Home { LocalEntity home; }
+prefab Turret
+{
+    entity Gun { Home { home = this.root }; }
+}
+event(EarlySpawned) Setup(with Main) { Spawn(Turret); }

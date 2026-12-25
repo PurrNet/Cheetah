@@ -1,0 +1,4 @@
+// expect: worker_generic.purr:2:7: error: a worker can't be generic yet
+local worker int Count<T>(T a) { return 1; }
+system Start() { }
+scene Main;

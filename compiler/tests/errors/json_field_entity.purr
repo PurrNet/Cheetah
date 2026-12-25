@@ -1,0 +1,7 @@
+// expect: JSON can't hold Entity, which is in 'Lobby.owner'
+// expect: JSON holds bools, numbers, chars, strings, enums, vectors, quaternions, colors, structs, List<T>, Set<T>, arrays and maps
+scene Main { }
+struct Info { string id; int players; }
+singleton Seen { string text; int count; }
+struct Lobby { string id; Entity owner; }
+system Run(mut Seen seen) { seen.text = Json.Write(Lobby { }); }

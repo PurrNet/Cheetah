@@ -1,0 +1,110 @@
+settings
+{
+    title = "ReparentGodot";
+    tickRate = 60;
+}
+
+scene Main { }
+
+component Rider
+{
+    Entity<Seat> Ride;
+    Entity<Seat> Spare;
+    int Steps;
+    bool Mounted;
+    float3 Seen;
+    float3 SeenLocal;
+    float3 Facing;
+    float3 Angles;
+    float SeatYaw;
+    float3 SeatAt;
+}
+
+event(EarlySpawned) Rider_Setup(with Main)
+{
+    Spawn(Seat, Transform);
+    Spawn(Rider, Transform);
+}
+
+[Tick]
+system Rider_Climb(mut Transform transform, mut Rider rider, Time time, mut World world)
+{
+    rider.Steps += 1;
+    if (rider.Steps == 10) this.SetParent(rider.Ride);
+    if (rider.Steps == 20)
+    {
+        this.SetParent(rider.Spare, false);
+        transform.localPosition = float3(0, 1, 0);
+        transform.localRotation = quaternion.identity;
+    }
+    if (rider.Steps == 30) this.SetParent(default);
+    if (rider.Steps == 40) this.SetParent(default, false);
+    if (rider.Steps == 50) rider.Spare.SetParent(rider.Ride);
+    if (rider.Steps == 60) this.SetParent(rider.Ride, false);
+    rider.Mounted = world.Exists(world.Parent(this));
+    if (world.Parent(this) == rider.Ride) rider.Steps += 1;
+    if (Entity<Seat>(world.Parent(this)) == rider.Spare) rider.Steps += 1;
+    var above = Entity<Seat>(world.Parent(this));
+    world.Edit<Seat>(Maybe(above), seat)
+    {
+        seat.Riders += 1;
+    }
+    rider.Seen = transform.position;
+    rider.SeenLocal = transform.localPosition;
+    rider.Facing = Math.Rotate(Math.Mul(UnityRotationOf(world.ParentToWorld(this)), transform.localRotation), float3(0, 0, 1));
+    rider.Angles = Godot.Euler(Math.Mul(UnityRotationOf(world.ParentToWorld(this)), transform.localRotation));
+    rider.SeatYaw = Godot.Euler(Math.Mul(UnityRotationOf(world.ParentToWorld(rider.Ride)), world.Get<Transform>(rider.Ride).localRotation)).y;
+    rider.SeatAt = world.LocalToWorld(rider.Ride).c3.xyz;
+    transform.position = float3(1, 2, 3);
+    transform.position += float3(0, 1, 0) * time.delta;
+    transform.localPosition += float3(0, 0, -1) * time.delta;
+    transform.localRotation = quaternion.Euler(float3(0, 1, 0));
+    transform.localRotation = quaternion.Euler(Godot.Euler(transform.localRotation) + (float3(0, time.delta, 0)));
+    transform.localRotation = Math.Mul(Math.Inverse(UnityRotationOf(world.ParentToWorld(this))), quaternion.Euler(float3(0, 0, 0)));
+    transform.localScale = float3(1, 1, 1);
+}
+
+component Seat
+{
+    int Riders;
+    Entity<Rider> Last;
+}
+
+[Tick]
+system Seat_Count(mut Seat seat, mut World world)
+{
+    seat.Riders = world.ChildCount(this);
+    for (int i = 0; i < world.ChildCount(this); i++)
+    {
+        var child = Entity<Rider>(world.Child(this, i));
+        world.Edit<Rider>(Maybe(child), rider)
+        {
+            rider.Steps += 1;
+        }
+    }
+    if (world.ChildCount(this) > 0)
+    {
+        Entity first = world.Child(this, 0);
+        if (world.Has<Rider>(first))
+        {
+            world.Edit<Rider>(first, rider)
+            {
+                rider.Steps += 1;
+            }
+        }
+    }
+    if (world.Has<Rider>(seat.Last))
+    {
+        world.Edit<Transform>(seat.Last, purrEd) { purrEd.position = float3(0, 2, 0); }
+        world.Edit<Transform>(seat.Last, purrEd) { purrEd.localPosition += float3(0, 0, 1); }
+        if (world.Parent(seat.Last) == this) seat.Riders += world.ChildCount(seat.Last);
+    }
+}
+
+// The rotation of what a matrix places: where its z axis points, with its y axis up. Unity's transform.rotation
+// of an entity is this of what is above it (world.ParentToWorld), before its own localRotation. Under a parent
+// that is turned and scaled unevenly Unity's differs: it keeps each parent's rotation whatever the scales do.
+quaternion UnityRotationOf(float4x4 matrix)
+{
+    return quaternion.LookRotation(matrix.c2.xyz, matrix.c1.xyz);
+}

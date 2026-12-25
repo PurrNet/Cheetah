@@ -1,0 +1,5 @@
+// The meshes and terrains the project's MeshColliders and TerrainColliders have, as the editor exported them
+namespace UnityEngine.Meshes
+{
+    asset List<byte> M_0000000000000000e000000000000000_10202 = "meshes/0000000000000000e000000000000000_10202.mesh";
+}

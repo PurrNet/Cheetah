@@ -1,0 +1,10 @@
+// expect: only match code can use Storage.Load
+// expect: keep this machine's files with File and Directory. To save match data, send a command and save in its handler
+scene Main { }
+local singleton Menu { int bytes; }
+local event Opened { }
+local async event(Opened) Open(mut Menu menu)
+{
+    var got = await Storage.Load("menu") ?? [];
+    menu.bytes = got.count;
+}

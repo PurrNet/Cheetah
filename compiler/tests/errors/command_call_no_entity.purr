@@ -1,0 +1,6 @@
+// expect: 'Rename' must be called on an entity
+// expect: write 'entity.Rename(...)'
+component Name { string value; }
+command(string text) Rename(mut Name name, with ownership) { name.value = text; }
+view Ask() { Rename("x"); }
+scene Main { }

@@ -1,0 +1,137 @@
+// Whether a per-entity system that could put what it adds to its singletons off
+// does:
+// not where adding is most of what an entity does, by the line
+// from before; and not where an entity's code is arithmetic in a straight line
+// reckoned at less than the measured line for each statement it would log.
+
+component Unit
+{
+    Entity target;
+    int id;
+    int power;
+    float weight;
+}
+component Health
+{
+    int value = 100;
+    int hits;
+}
+singleton Score
+{
+    int total;
+    int count;
+    List<int> seen;
+}
+scene Main { }
+
+event(EarlySpawned) Setup(with Main)
+{
+    var a = Spawn(Health);
+    Spawn(Unit { target = a, id = 1, power = 3 });
+    Spawn(Unit { target = a, id = 2, power = 1 });
+}
+
+// Adding is all an entity does: in order, by the line from before
+system Tiny(Unit unit, mut Score score) { score.total += unit.id; }
+
+// Arithmetic in a straight line and an add: the line from before lets it through, and the measured one keeps it
+// in order
+system Plain(Unit unit, mut Score score)
+{
+    mut var y = unit.weight * 0.5 + float(unit.id) * 0.001;
+    y = y * y + 0.25;
+    y = y * 1.5 - float(unit.power);
+    var d = unit.power * 3 + int(y);
+    score.total += d;
+}
+// ...the same with the arithmetic in the add, and with a singleton's own call
+system Inside(Unit unit, mut Score score)
+{
+    mut var y = unit.weight * 0.5 + float(unit.id) * 0.001;
+    y = y * y + 0.25;
+    y = y * 1.5 - float(unit.power);
+    score.total += unit.power * 3 + int(y);
+}
+system Listed(Unit unit, mut Score score)
+{
+    mut var y = unit.weight * 0.5 + float(unit.id) * 0.001;
+    y = y * y + 0.25;
+    y = y * 1.5 - float(unit.power);
+    score.seen.Add(unit.power * 3 + int(y));
+}
+// More of it than the measured line asks for one add: put off
+system Long(Unit unit, mut Score score)
+{
+    mut var y = unit.weight * 0.5 + float(unit.id) * 0.001;
+    y = y * y + 0.25;
+    y = y * 1.5 - float(unit.power);
+    y = y * y + 0.25;
+    y = y * 0.75 + 0.5;
+    y = y * y + 0.25;
+    y = y * 0.75 + 0.5;
+    y = y * y + 0.25;
+    y = y * 0.75 + 0.5;
+    y = y * y + 0.25;
+    y = y * 0.75 + 0.5;
+    y = y * y + 0.25;
+    y = y * 0.75 + 0.5;
+    var d = unit.power * 3 + int(y);
+    score.total += d;
+}
+// ...and less than it asks for two: in order
+system Pair(Unit unit, mut Score score)
+{
+    mut var y = unit.weight * 0.5 + float(unit.id) * 0.001;
+    y = y * y + 0.25;
+    y = y * 1.5 - float(unit.power);
+    y = y * y + 0.25;
+    y = y * 0.75 + 0.5;
+    y = y * y + 0.25;
+    y = y * 0.75 + 0.5;
+    y = y * y + 0.25;
+    y = y * 0.75 + 0.5;
+    y = y * y + 0.25;
+    y = y * 0.75 + 0.5;
+    y = y * y + 0.25;
+    y = y * 0.75 + 0.5;
+    var d = unit.power * 3 + int(y);
+    score.total += d;
+    score.count += d;
+}
+
+// An entity that calls anything, tests or leaves early is left to the line from before: one sine, a choice
+// between two values, an add under a test, a `return`
+system Sine(Unit unit, mut Score score)
+{
+    var d = unit.power * 3 + int(Math.Sin(unit.weight) * 10.0);
+    score.total += d;
+}
+system Chosen(Unit unit, mut Score score)
+{
+    var d = unit.power > 2 ? unit.power * 3 : unit.id;
+    score.total += d;
+}
+system Tested(Unit unit, mut Score score)
+{
+    var y = unit.weight * 0.5 + float(unit.id) * 0.001;
+    if (unit.id % 16 == 0) score.total += unit.power * 3 + int(y);
+}
+system Early(Unit unit, mut Score score)
+{
+    if (unit.power == 0) return;
+    var y = unit.weight * 0.5 + float(unit.id) * 0.001;
+    var d = unit.power * 3 + int(y);
+    score.total += d;
+}
+
+// A system that writes through its World too is the line from before's alone: the same arithmetic, an Edit and
+// an add
+system Both(Unit unit, mut World world, mut Score score)
+{
+    mut var y = unit.weight * 0.5 + float(unit.id) * 0.001;
+    y = y * y + 0.25;
+    y = y * 1.5 - float(unit.power);
+    var d = unit.power * 3 + int(y);
+    world.Edit<Health>(unit.target, health) { health.value -= d; }
+    score.total += d;
+}

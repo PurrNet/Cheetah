@@ -1,0 +1,15 @@
+// expect: a return value can't be 'Tail': its array has more than 4096 elements, too many to copy
+struct Tail
+{
+    int at;
+    float[96000] line;
+}
+
+Tail Make()
+{
+    return default;
+}
+
+scene Main
+{
+}

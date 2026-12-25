@@ -1,0 +1,10 @@
+// expect: 'virtual' only works on a system, a view, a handler, a function or a method
+// expect: an operator can't be replaced, but it can call a virtual method
+struct Money
+{
+    int cents;
+
+    virtual Money operator +(Money a, Money b) { return Money { cents = a.cents + b.cents }; }
+}
+
+scene Main { }

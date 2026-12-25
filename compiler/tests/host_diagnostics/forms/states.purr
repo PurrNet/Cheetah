@@ -1,0 +1,19 @@
+// A state given twice, and one with another's value
+enum Mode { Calm, Angry, Furious = 1 }
+
+component Guard { Mode mode; StateMachines.Machine purrMachine_Mood; }
+
+void Rest(mut Guard guard) { guard.mode = Mode.Calm; }
+
+system Moods(mut Guard guard, Time time)
+{
+    machine (guard.purrMachine_Mood, guard.mode, time.tick)
+    {
+        case Mode.Calm: simulate Rest(guard);
+        case Mode.Calm: enter Rest(guard);
+        case Mode.Angry: enter Rest(guard);
+        case Mode.Furious: enter Rest(guard);
+    }
+}
+
+scene Main { }

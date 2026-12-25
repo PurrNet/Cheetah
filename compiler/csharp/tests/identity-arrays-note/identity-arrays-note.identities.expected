@@ -1,0 +1,52 @@
+{ "version": 1, "assembly": "Game",
+  "identities": [
+    { "name": "Board", "class": "Board", "file": "Board.cs", "line": 6, "transform": false,
+      "fields": [
+        { "name": "marks", "key": "marks", "kind": "state", "serialized": true, "shape": 3, "default": "[default, default, default]" },
+        { "name": "scores", "key": "scores", "kind": "state", "serialized": true, "shape": 4 },
+        { "name": "best", "key": "best", "kind": "state", "serialized": true, "shape": 4 },
+        { "name": "total", "key": "total", "kind": "state", "serialized": true, "shape": 1 }
+      ],
+      "requires": [],
+      "methods": [{ "purr": "Board_OnTick", "method": "OnTick", "kind": "simulate", "line": 15 }],
+      "commands": [] },
+    { "name": "Spawner", "class": "Spawner", "file": "Spawner.cs", "line": 7, "transform": false,
+      "fields": [
+        { "name": "rounds", "key": "rounds", "kind": "state", "serialized": true, "shape": 7 },
+        { "name": "waypoints", "key": "waypoints", "kind": "state", "serialized": true, "shape": 9 },
+        { "name": "costs", "key": "costs", "kind": "state", "serialized": true, "shape": 4, "default": "[10, 20, 30]" },
+        { "name": "lanes", "key": "lanes", "kind": "state", "serialized": true, "shape": 10 },
+        { "name": "sent", "key": "sent", "kind": "state", "serialized": false, "shape": 4 },
+        { "name": "index", "key": "index", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "gold", "key": "gold", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "at", "key": "at", "kind": "state", "serialized": true, "shape": 11 }
+      ],
+      "requires": [],
+      "methods": [{ "purr": "Spawner_OnEarlySpawned", "method": "OnEarlySpawned", "kind": "on", "line": 20 }, { "purr": "Spawner_OnTick", "method": "OnTick", "kind": "simulate", "line": 27 }],
+      "commands": [] },
+    { "name": "Post", "class": "Post", "file": "Support.cs", "line": 15, "transform": false,
+      "fields": [
+        { "name": "id", "key": "id", "kind": "state", "serialized": true, "shape": 1 }
+      ],
+      "requires": [],
+      "methods": [],
+      "commands": [] }
+  ],
+  "shapes": [
+    { "form": "struct", "type": "Mark", "fields": [{ "name": "hits", "key": "hits", "shape": 1 }, { "name": "label", "key": "label", "shape": 2 }] },
+    { "form": "number", "type": "int" },
+    { "form": "string", "type": "string" },
+    { "form": "list", "type": "List<Mark>", "element": 0 },
+    { "form": "list", "type": "List<int>", "element": 1 },
+    { "form": "struct", "type": "Round", "fields": [{ "name": "count", "key": "count", "shape": 1 }, { "name": "rate", "key": "rate", "shape": 6 }] },
+    { "form": "number", "type": "float" },
+    { "form": "list", "type": "List<Round>", "element": 5 },
+    { "form": "entity", "type": "Entity" },
+    { "form": "list", "type": "List<Entity>", "element": 8 },
+    { "form": "array", "type": "int[4]", "element": 1, "length": 4 },
+    { "form": "float3", "type": "float3", "cs": "UnityEngine.Vector3" }
+  ],
+  "enums": [],
+  "classes": [
+    { "name": "Game", "class": "Game", "file": "Support.cs", "line": 20, "methods": [{ "purr": "Game_Setup", "method": "Setup", "kind": "on", "line": 23 }], "commands": [] }
+  ] }

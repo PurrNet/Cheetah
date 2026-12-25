@@ -1,0 +1,159 @@
+Wrong.h:18:12: error: PUE0002: FPart's constructor of no values has code of its own, and the match makes one of its fields' defaults
+   18 | 	FPart() { Count = Two(1, 2); }
+      | 	          ^
+      = note: give each field its default where it's declared, int32 Count = 3;, or after the constructor's ':'
+Wrong.h:19:2: error: PUE0002: the match copies a FPart whole, so it can't say how itself
+   19 | 	FPart(const FPart& Other) : Count(Other.Count) { }
+      | 	^
+      = note: take this off, or write = default; for what it differs in, a method of its own that the code calls
+Wrong.h:20:17: error: PUE0002: the match copies a FPart whole, so it can't say how itself
+   20 | 	FPart& operator=(const FPart& Other)
+      | 	               ^
+      = note: take this off, or write = default; for what it differs in, a method of its own that the code calls
+Wrong.h:64:21: error: PUE0009: Unsaid has no value in the project's sources
+   64 | 	static const int32 Unsaid;
+      | 	                   ^
+      = note: write it here, static constexpr int32 Unsaid = ...;, or in a .cpp of the game's Source folder
+Wrong.h:65:34: error: PUE0004: Prices is a constant TMap<int32, int32>, and what the match reads of a constant is a value or a TArray
+   65 | 	static const TMap<int32, int32> Prices;
+      | 	                                ^
+      = note: make it a UPROPERTY of the Actor that reads it, with this as its default, or a TArray of a USTRUCT with the key in it
+Wrong.h:58:25: error: PUE0009: Nowhere has no body in the project's sources
+   58 | 	UPROPERTY() int32 Hp = Nowhere(3);
+      | 	                       ^
+      = note: write it in a .cpp of the game's Source folder, which is what the match is built of. A function only Unreal has is called from Tick, which runs every frame on this machine
+Wrong.cpp:61:13: error: PUE0004: a function of the match's says what it returns, and this one's is auto
+   61 | static auto Guessed(float X) { return X; }
+      |             ^
+      = note: write the type: float Third(float Of), or auto Third(float Of) -> float
+Wrong.cpp:20:7: error: PUE0009: Nowhere has no body in the project's sources
+   20 | 	Hp = Nowhere(Moves);
+      | 	     ^
+      = note: write it in a .cpp of the game's Source folder, which is what the match is built of. A function only Unreal has is called from Tick, which runs every frame on this machine
+Wrong.cpp:21:8: error: PUE0005: Fixed is const
+   21 | 	Raise(Fixed);
+      | 	      ^
+Wrong.cpp:22:8: error: PUE0005: this can't be changed
+   22 | 	Raise(3);
+      | 	      ^
+Wrong.cpp:23:14: error: PUE0005: this can't be changed
+   23 | 	Raise(Moves + 1);
+      | 	            ^
+Wrong.cpp:24:11: error: PUE0005: this is int32, and float& goes here
+   24 | 	RaiseAll(Moves);
+      | 	         ^
+Wrong.cpp:25:12: error: PUE0005: this is int32, and FPart goes here
+   25 | 	Hp = Read(Moves);
+      | 	          ^
+Wrong.cpp:26:7: error: PUE0005: Read takes 1 value, not 0
+   26 | 	Hp = Read();
+      | 	     ^
+Wrong.cpp:27:7: error: PUE0005: Read takes 1 value, not 2
+   27 | 	Hp = Read(Part, 2);
+      | 	     ^
+Wrong.cpp:28:9: error: PUE0005: this is int32, and FPart& goes here
+   28 | 	Change(Moves);
+      | 	       ^
+Wrong.cpp:30:7: error: PUE0007: the project's Rules has no Price to call
+   30 | 	Hp = Rules::Price(3);
+      | 	     ^
+Wrong.cpp:32:7: error: PUE0002: simulated code can't call Rule::Cost
+   32 | 	Hp = Rule::Cost(3);
+      | 	     ^
+      = note: what Unreal alone has is reached from Tick, which runs every frame on this machine
+Wrong.cpp:33:7: error: PUE0005: FPart::First gives a copy in the match, so changing it changes nothing
+   33 | 	Part.First() = 4;
+      | 	     ^
+      = note: one that is a single `return` gives what it names itself: have it return the index, and write Items[Index] here
+Wrong.cpp:34:7: error: PUE0007: FPart has no Grow to call
+   34 | 	Part.Grow(3);
+      | 	     ^
+Wrong.cpp:35:7: error: PUE0005: FPart::Add takes 1 value, not 0
+   35 | 	Part.Add();
+      | 	     ^
+Wrong.cpp:36:16: error: PUE0005: this is FString, and int32 goes here
+   36 | 	Part.Add(TEXT("three"));
+      | 	              ^
+Wrong.cpp:37:12: error: PUE0009: FPart::Missing has no body in the project's sources
+   37 | 	Hp = Part.Missing();
+      | 	          ^
+      = note: write it in a .cpp of the game's Source folder, which is what the match is built of. A function only Unreal has is called from Tick, which runs every frame on this machine
+Wrong.cpp:39:7: error: PUE0005: Kept is const
+   39 | 	Kept.Add(2);
+      | 	     ^
+Wrong.cpp:40:21: error: PUE0005: FOver's first value in C++ is all of FBase, which it derives from
+   40 | 	const FOver Made = { 1, 2 };
+      | 	                   ^
+      = note: make it, then set its fields: FOver One; One.A = ...;
+Wrong.cpp:41:14: error: PUE0005: FOver's first value in C++ is all of FBase, which it derives from
+   41 | 	const FOver Placed(1, 2);
+      | 	            ^
+      = note: make it, then set its fields: FOver One; One.A = ...;
+Wrong.cpp:43:11: error: PUE0005: there's no FPart < FPart in simulated code
+   43 | 	if (Part < Kept) Hp = 1;
+      | 	         ^
+Wrong.cpp:44:7: error: PUE0005: there's no FPart + FPart in simulated code
+   44 | 	Part += Kept;
+      | 	     ^
+Wrong.cpp:45:6: error: PUE0005: this is FPart, and bool goes here
+   45 | 	if (Part) Hp = 1;
+      | 	    ^
+Wrong.cpp:46:2: error: PUE0002: simulated code can't call Part
+   46 | 	Part(3);
+      | 	^
+      = note: it calls methods of simulated classes, the project's own functions, and Match, Input, FMath and the Actor's place. What Unreal alone has is reached from Tick, which runs every frame on this machine
+Wrong.cpp:47:9: error: PUE0005: this is int32, and FPart goes here
+   47 | 	Part = 3;
+      | 	       ^
+Wrong.cpp:48:9: error: PUE0005: this is FOver, and FPart goes here
+   48 | 	Part = Over;
+      | 	       ^
+Wrong.cpp:49:22: error: PUE0002: FPart::Add is called on a FPart
+   49 | 	Other->Part.Count = FPart::Add(3);
+      | 	                    ^
+Wrong.cpp:50:7: error: PUE0002: simulated code can't call Unknown
+   50 | 	Hp = Unknown(3);
+      | 	     ^
+      = note: it calls methods of simulated classes, the project's own functions, and Match, Input, FMath and the Actor's place. What Unreal alone has is reached from Tick, which runs every frame on this machine
+Wrong.cpp:51:12: error: PUE0005: this is float, and int32& goes here
+   51 | 	Raise(Aim.X);
+      | 	          ^
+Wrong.cpp:52:7: error: PUE0005: FPart::FPart doesn't take these 2 values
+   52 | 	Hp = FPart(1, 2).Count;
+      | 	     ^
+      = note: it takes (FPart) or (int32)
+Wrong.cpp:53:7: error: PUE0005: Own takes 1 value, not 0
+   53 | 	Hp = Own();
+      | 	     ^
+Wrong.cpp:54:7: error: PUE0002: simulated code can't call Halved
+   54 | 	Hp = Halved(3).Count;
+      | 	     ^
+      = note: it calls methods of simulated classes, the project's own functions, and Match, Input, FMath and the Actor's place. What Unreal alone has is reached from Tick, which runs every frame on this machine
+Wrong.cpp:65:7: error: PUE0002: Counter is a variable of no Actor's, which the match hasn't: it isn't rolled back, so machines would differ
+   65 | 	Hp = Counter;
+      | 	     ^
+      = note: make it a UPROPERTY of the Actor that keeps it, or constexpr where nothing changes it
+Wrong.cpp:66:2: error: PUE0002: Counter is a variable of no Actor's, which the match hasn't: it isn't rolled back, so machines would differ
+   66 | 	Counter++;
+      | 	^
+      = note: make it a UPROPERTY of the Actor that keeps it, or constexpr where nothing changes it
+Wrong.cpp:68:7: error: PUE0005: this can't be changed
+   68 | 	Costs[0] = 3;
+      | 	     ^
+Wrong.cpp:69:2: error: PUE0005: this can't be changed
+   69 | 	Costs.Add(3);
+      | 	^
+Wrong.cpp:70:7: error: PUE0002: Larger is a template of the project's, which simulated code can't call
+   70 | 	Hp = Larger(1, 2);
+      | 	     ^
+      = note: write a function for each type it's called with
+Wrong.cpp:71:7: error: PUE0005: this is auto, and int32 goes here
+   71 | 	Hp = Guessed(3);
+      | 	     ^
+Wrong.cpp:72:7: error: PUE0005: this can't be changed
+   72 | 	Hp = (Own(3))++;
+      | 	     ^
+Wrong.cpp:73:2: error: PUE0007: there's no 'GEngine' simulated code can read here
+   73 | 	GEngine->AddOnScreenDebugMessage(-1, 1, FColor::Red, TEXT("no"));
+      | 	^
+      = note: UE_LOG(LogTemp, Log, TEXT("...")) logs from the match. A message on this machine's screen is written from Tick, or from a VIEW_CALL the match calls

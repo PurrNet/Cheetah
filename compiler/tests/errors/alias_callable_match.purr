@@ -1,0 +1,4 @@
+// expect: a callable field must be local
+using Callback = Func<float, float>;
+singleton State { Callback function; }
+scene Main;

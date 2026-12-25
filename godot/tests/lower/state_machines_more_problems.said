@@ -1,0 +1,6 @@
+base.gd:19:19 `shout` is bound already
+base.gd:45:1 has the name of `fine`'s own function in the match
+elite.gd:8:58 `twin` is Base's: declare `inherited_field` on Base
+elite.gd:11:27 `rest` is Base's: declare the machine on Base
+elite.gd:19:7 in Base's own functions, which run for the scripts under it too
+elite.gd:23:1 this one in Elite wouldn't run there

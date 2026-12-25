@@ -1,0 +1,60 @@
+// Generated from the project's simulated GDScript by Purr's Godot addon. Do not edit: edit the scripts.
+settings { title = "Test"; tickRate = 60; maxPlayers = 16; }
+scene Main { }
+component GodotSource { int node; } // Which node of the main scene an entity stands for
+component GodotScene { int scene; } // Which scene an entity code instantiated stands for
+
+component Seeker
+{
+    float ground = 0.0;
+    Entity seen;
+    bool blocked = false;
+}
+
+[Tick]
+system Seeker__step(mut Seeker seeker, Box3D.Body body, Box3D.Physics physics)
+{
+    bool down_found = physics.Raycast(body.position, body.position + float3(0, -1, 0) * 10.0, out var down);
+    if (down_found)
+    {
+        seeker.ground = down.point.y;
+    }
+    float3 query_from = body.position;
+    float3 query_to = body.position + float3(0.0, 0.0, -5.0);
+    bool ahead_found = physics.Raycast(query_from, query_to, out var ahead, body, true);
+    seeker.blocked = ahead_found;
+    if (seeker.blocked && ahead.normal.y < 0.5)
+    {
+        seeker.seen = ahead.entity;
+    }
+    float hull_radius = 0.5;
+    mut float hull_height = 2.0;
+    hull_height = 3.0;
+    physics.Overlap(Box3D.Capsule { radius = hull_radius, height = hull_height }, body.position, body.rotation, out mut var crowd, false);
+    crowd.Remove(this);
+    if ((crowd.count > 0))
+    {
+        foreach (var other in crowd)
+        {
+            seeker.seen = other;
+        }
+    }
+    bool drop_hit = physics.Cast(Box3D.Box { size = float3(1.0, 1.0, 1.0) }, body.position, quaternion.identity, body.position + float3(0, -1, 0) * 4.0, out var drop_cast, body, false, true);
+    float drop_fraction = drop_hit ? drop_cast.fraction : 1.0;
+    seeker.ground = drop_fraction * 4.0;
+}
+
+event(EarlySpawned) FillMain(with Main, mut Box3D.Physics physics)
+{
+    physics.gravity = float3(0.0, -9.8, 0.0);
+}
+
+// What this machine's code hears of Purr's own events (the runner's signals)
+[Embed] local event(PlayerJoined heard) PurrEmbed_PlayerJoined() { }
+[Embed] local event(verified PlayerJoined heard) PurrEmbed_PlayerJoined_Verified() { }
+[Embed] local event(PlayerLeft heard) PurrEmbed_PlayerLeft() { }
+[Embed] local event(verified PlayerLeft heard) PurrEmbed_PlayerLeft_Verified() { }
+[Embed] local event(verified Spawned heard) PurrEmbed_Spawned_Verified() { }
+[Embed] local event(verified Destroyed heard) PurrEmbed_Destroyed_Verified() { }
+[Embed] local event(verified Shown heard) PurrEmbed_Shown_Verified() { }
+[Embed] local event(verified Hidden heard) PurrEmbed_Hidden_Verified() { }

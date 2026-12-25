@@ -1,0 +1,11 @@
+// expect: a constant can't use 'CURVE', which is made by build code
+// expect: make this constant with build code too, by calling a function, or read 'CURVE' in code
+build List<float> Curve()
+{
+    mut List<float> curve = [];
+    for (int i = 0; i < 4; i++) curve.Add(i * 0.5);
+    return curve;
+}
+const List<float> CURVE = Curve();
+const List<float> SAME = CURVE;
+scene Main { }

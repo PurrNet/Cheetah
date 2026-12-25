@@ -1,0 +1,7 @@
+// expect: 'maxStack' is a field of a data row, so it can't change
+data Item { int maxStack = 99; }
+data Item Sword { }
+singleton Shop { Item item = Item.Sword; }
+scene Main { }
+void Bump(mut int value) { value++; }
+system Raise(mut Shop shop) { Bump(shop.item.maxStack); }

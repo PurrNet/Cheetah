@@ -1,0 +1,28 @@
+crane: a crane has 2 constraints, and its first holds nothing: at 0 0 125, broken 0, by itself
+crane: held from 0 0 100, 1
+crane: 300 cm up at 0 0 350, by 16333 in a tick, 0 across
+crane: heard it break at 200
+crane: let go of 1, and it lies at 0 0 50
+crane: held again 1, from 0 0 125
+crane: and up at 0 0 150
+crane: broken 1
+crane: broken 0
+crane: it has 2, the first 1, and a crate's is none 1
+crane: its settings hold nothing, and break nothing 1
+door: after a second the door is at 42, twisted 0 and bent 0, its edge at 24 1067 110
+door: it hangs by 0 0 3267, and turns by 1633 1 0
+door: and at 90 at its limit, which is whole
+door: a spring has it at 30
+door: a new limit at 10
+door: taken off its hinge 1, at 0
+head: the head looks 20 up, 40 round and 0 over
+head: the head looks 0 up, -60 round and 10 over
+lift: the lift is at 0 2000 649
+lift: and at the end of its rail at 0 2000 300
+lift: and locked where it was made at 0 2000 500
+The Physics Constraint at 0, 0, 225 holds nothing: it was given one Actor for both of its ends, or none for either. Give SetConstrainedComponents a component of each of two Actors, or nullptr for one that is the world.
+The Physics Constraint at 0, 3000, 500 has a motor that turns nothing: a SLERP motor turns only what no Angular Limit locks. Unlock all three, or use Twist's and Swing's with SetAngularDriveMode(EAngularDriveMode::TwistAndSwing).
+The Physics Constraint at 0, 0, 200 holds nothing: it lets its Actors move along more than one axis, or move and turn. Lock all of its Linear Limits, or all but one and every Angular Limit.
+The Physics Constraint at 0, 3000, 500 has a motor that turns nothing: it's a SLERP one, and the Angular Drive Mode is Twist and Swing. Call SetAngularDriveMode(EAngularDriveMode::SLERP).
+The Physics Constraint at 0, 3000, 500 has a motor that turns nothing: it turns about an axis that is locked. Twist's is about X, and Swing's about Y (Swing 2) and Z (Swing 1).
+The Physics Constraint at 0, 3000, 500 has a motor that turns nothing: it's one of Twist and Swing, and the Angular Drive Mode is SLERP, as it is in Unreal until it's set. Call SetAngularDriveMode(EAngularDriveMode::TwistAndSwing).

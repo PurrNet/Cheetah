@@ -1,0 +1,67 @@
+// Generated from the project's simulated GDScript by Purr's Godot addon. Do not edit: edit the scripts.
+settings { title = "Test"; tickRate = 60; maxPlayers = 16; }
+scene Main { }
+component GodotSource { int node; } // Which node of the main scene an entity stands for
+component GodotScene { int scene; } // Which scene an entity code instantiated stands for
+
+component Archer
+{
+    float hit_y = 0.0;
+    Entity seen;
+    int near = 0;
+    float drop = 0.0;
+}
+
+[Tick]
+system Archer__step(mut Archer archer, mut Box2D.Body body, Box2D.Physics physics, ViewTime viewTime)
+{
+    body.rewind = true;
+    bool space_ok = physics.Rewind(viewTime, out var space);
+    if (!space_ok)
+    {
+        return;
+    }
+    bool shot_found = space.Raycast(body.position, body.position + float2(1, 0) * 200.0, out var shot);
+    if (shot_found)
+    {
+        archer.hit_y = shot.point.y;
+        archer.seen = shot.entity;
+    }
+    mut float ball_radius = 10.0;
+    ball_radius = 48.0;
+    space.Overlap(Box2D.Circle { radius = ball_radius }, body.position, body.angle, out mut var crowd, false);
+    crowd.Remove(this);
+    foreach (var other in crowd)
+    {
+        archer.near += 1;
+    }
+    bool moved_hit = space.Cast(Box2D.Box { size = float2(20.0, 20.0) }, body.position, 0.0, body.position + float2(0, 1) * 100.0, out var moved_cast, body, false);
+    float moved_fraction = moved_hit ? moved_cast.fraction : 1.0;
+    archer.drop = moved_fraction * 100.0;
+}
+
+// Box2D's world in Godot's 2D units: a meter is 100.0 pixels, told before each step (a machine that joins from a
+// snapshot never had the scene's fill)
+[Before(Box2D.PhysicsStages.Step)]
+system Godot_Pixels()
+{
+    Box2D.UseLengthUnits(100.0);
+}
+
+event(EarlySpawned) FillMain(with Main, mut Box2D.Physics physics)
+{
+    physics.gravity = float2(0.0, 980.0);
+    physics.contactSpeed = 300.0;
+    physics.bounceSpeed = 100.0;
+    physics.hitSpeed = 100.0;
+}
+
+// What this machine's code hears of Purr's own events (the runner's signals)
+[Embed] local event(PlayerJoined heard) PurrEmbed_PlayerJoined() { }
+[Embed] local event(verified PlayerJoined heard) PurrEmbed_PlayerJoined_Verified() { }
+[Embed] local event(PlayerLeft heard) PurrEmbed_PlayerLeft() { }
+[Embed] local event(verified PlayerLeft heard) PurrEmbed_PlayerLeft_Verified() { }
+[Embed] local event(verified Spawned heard) PurrEmbed_Spawned_Verified() { }
+[Embed] local event(verified Destroyed heard) PurrEmbed_Destroyed_Verified() { }
+[Embed] local event(verified Shown heard) PurrEmbed_Shown_Verified() { }
+[Embed] local event(verified Hidden heard) PurrEmbed_Hidden_Verified() { }

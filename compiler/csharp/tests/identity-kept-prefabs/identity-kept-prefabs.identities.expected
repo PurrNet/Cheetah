@@ -1,0 +1,47 @@
+{ "version": 1, "assembly": "Game",
+  "identities": [
+    { "name": "Barracks", "class": "Barracks", "file": "Barracks.cs", "line": 26, "transform": true,
+      "fields": [
+        { "name": "options", "key": "options", "kind": "state", "serialized": true, "shape": 4 },
+        { "name": "first", "key": "first", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "tiers", "key": "tiers", "kind": "state", "serialized": true, "shape": 6 },
+        { "name": "unitPrefabs", "key": "unitPrefabs", "kind": "prefab", "serialized": true, "spawned": { "file": "Barracks.cs", "line": 57 }, "shape": 7 },
+        { "name": "cratePrefabs", "key": "cratePrefabs", "kind": "prefab", "serialized": true, "spawned": { "file": "Barracks.cs", "line": 58 }, "shape": 9 },
+        { "name": "gold", "key": "gold", "kind": "state", "serialized": true, "shape": 3, "default": "100" },
+        { "name": "next", "key": "next", "kind": "state", "serialized": true, "shape": 3 },
+        { "name": "last", "key": "last", "kind": "state", "serialized": true, "shape": 10 }
+      ],
+      "requires": [],
+      "methods": [{ "purr": "Barracks_Train", "method": "Train", "kind": "simulate", "line": 39 }, { "purr": "Barracks_Extra", "method": "Extra", "kind": "simulate", "line": 54 }, { "purr": "Barracks_More", "method": "More", "kind": "simulate", "line": 68 }],
+      "commands": [] },
+    { "name": "Crate", "class": "Crate", "file": "Crate.cs", "line": 4, "transform": false,
+      "fields": [
+        { "name": "weight", "key": "weight", "kind": "state", "serialized": true, "shape": 3, "default": "1" }
+      ],
+      "requires": [],
+      "methods": [],
+      "commands": [] },
+    { "name": "Unit", "class": "Unit", "file": "Unit.cs", "line": 4, "transform": false,
+      "fields": [
+        { "name": "health", "key": "health", "kind": "state", "serialized": true, "shape": 3, "default": "10" },
+        { "name": "from", "key": "from", "kind": "state", "serialized": true, "shape": 11 }
+      ],
+      "requires": [],
+      "methods": [],
+      "commands": [] }
+  ],
+  "shapes": [
+    { "form": "struct", "type": "BuildOption", "fields": [{ "name": "prefab", "key": "prefab", "shape": 1 }, { "name": "at", "key": "at", "shape": 2 }, { "name": "cost", "key": "cost", "shape": 3 }] },
+    { "form": "prefab", "type": "Prefab<Unit>", "of": "Unit" },
+    { "form": "entity", "type": "Entity" },
+    { "form": "number", "type": "int" },
+    { "form": "list", "type": "List<BuildOption>", "element": 0 },
+    { "form": "struct", "type": "Tier", "fields": [{ "name": "best", "key": "best", "shape": 0 }, { "name": "level", "key": "level", "shape": 3 }] },
+    { "form": "list", "type": "List<Tier>", "element": 5 },
+    { "form": "list", "type": "List<Prefab<Unit>>", "element": 1 },
+    { "form": "prefab", "type": "Prefab" },
+    { "form": "list", "type": "List<Prefab>", "element": 8 },
+    { "form": "entity", "type": "Entity", "of": "Unit" },
+    { "form": "entity", "type": "Entity", "of": "Barracks" }
+  ],
+  "enums": [] }

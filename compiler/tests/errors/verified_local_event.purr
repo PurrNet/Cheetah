@@ -1,0 +1,11 @@
+// expect: 'Blink' is a local event, so it can't be 'verified'
+local event Blink { }
+local singleton Log { int count; }
+scene Main { }
+
+view Show() { Send(Blink); }
+
+local event(verified Blink) Count(mut Log log)
+{
+    log.count += 1;
+}

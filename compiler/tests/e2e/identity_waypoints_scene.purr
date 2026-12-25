@@ -1,0 +1,7 @@
+// What Unity's bake declares for a scene (compiler/cli/unity_assets.c, unity_declarations): its objects are made as
+// the scene loads. Here the Level of compiler/csharp/tests/identity-waypoints/objects.tprefab, which makes the Route
+// (the Waypoints object and its three empty children) and a creep.
+event(EarlySpawned) Fill(with Main)
+{
+    Spawn(Start);
+}

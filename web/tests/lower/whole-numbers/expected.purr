@@ -1,0 +1,60 @@
+// Written by @purrnet/vite from the game's simulated TypeScript. Don't edit it: it's written again
+// each time the TypeScript changes, and purr's errors in it are said at the TypeScript's lines.
+settings
+{
+    title = "whole-numbers";
+}
+
+scene Main { }
+
+component Receiver
+{
+    int slot = 1;
+}
+
+component Grid
+{
+    List<int> cells = [0, 0, 0, 0, 0, 0, 0, 0];
+    float x = 2.5;
+    int last;
+}
+
+event(EarlySpawned) Grid_start(with Main)
+{
+    Spawn(Grid, Transform);
+    Spawn(Receiver, Transform);
+}
+
+[Tick]
+system Grid_tick(mut Grid purrSelf, query (Receiver purrReceiver) purrAllReceiver)
+{
+    mut float lap = 0.0;
+    lap += 1.0;
+    lap += 1.0;
+    purrSelf.last = int(4.0 + lap);
+    for (float i = 0.0; i < 3.0; i++)
+    {
+        purrSelf.cells[int(i)] = int(4.0 + i);
+    }
+    mut float cell = Math.Floor(purrSelf.x);
+    if (cell > 7.0)
+    {
+        cell = 7.0;
+    }
+    purrSelf.cells[int(cell)] = int(cell * 2.0);
+    float half = Math.Floor(purrSelf.x + 0.5) - 1.0;
+    purrSelf.last = int(half);
+    purrSelf.last = int(purrSelf.x > 0.0 ? Math.Ceil(purrSelf.x) : 0.0);
+    float kind = purrSelf.x > 0.0 ? 0.0 : 1.0;
+    purrSelf.last = int(kind);
+    float count = purrSelf.x < 0.0 ? purrSelf.last : purrSelf.x > 0.0 ? Math.Floor(purrSelf.x + 0.5) : 0.0;
+    purrSelf.last = int(count);
+    int bar = int(Math.Floor(float((purrSelf.last - 1)) / 4));
+    purrSelf.last = (purrSelf.last + bar) % 3;
+    mut float cup = -1.0;
+    foreach (var purrRow1 in purrAllReceiver)
+    {
+        cup = purrRow1.purrReceiver.slot;
+    }
+    purrSelf.last = int(cup);
+}

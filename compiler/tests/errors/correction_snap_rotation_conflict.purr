@@ -1,0 +1,3 @@
+// expect: a field can't have both [Snap] and [Rotation]
+component Body { [Snap, Rotation] quaternion rotation; }
+scene Main {}

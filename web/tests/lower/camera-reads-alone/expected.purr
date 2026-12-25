@@ -1,0 +1,24 @@
+// Written by @purrnet/vite from the game's simulated TypeScript. Don't edit it: it's written again
+// each time the TypeScript changes, and purr's errors in it are said at the TypeScript's lines.
+settings
+{
+    title = "camera-reads-alone";
+}
+
+scene Main { }
+
+input Look
+{
+    float3 position;
+    quaternion turn;
+    float fov;
+    float3 ahead;
+
+    Sample(Devices devices, PurrCameraNow purrCameraNow)
+    {
+        position = PurrCameraPlace(purrCameraNow.camera);
+        turn = PurrCameraLookingBack(PurrCameraTurn(purrCameraNow.camera));
+        fov = PurrCameraFieldOfView(purrCameraNow.camera);
+        ahead = (PurrCameraTurn(purrCameraNow.camera) * float3(0.0, 0.0, 1.0));
+    }
+}

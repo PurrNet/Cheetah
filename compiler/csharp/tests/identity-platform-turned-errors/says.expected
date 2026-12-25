@@ -1,0 +1,4 @@
+# A member it has none of; a set inside an expression; Effector2D asked
+PCS0533 `own.hideFlags` can't be used in simulated code. Of a PlatformEffector2D the simulation has `rotationalOffset`, `surfaceArc`, `sideArc`, `useOneWay`, `useOneWayGrouping`, `useSideFriction`, `useSideBounce`, `useColliderMask`, `colliderMask`, `enabled`.
+PCS0533 Set `own.rotationalOffset` in its own statement: `own.rotationalOffset = ...;`
+PCS0510 `Effector2D` isn't supported in simulated code yet. Only a PlatformEffector2D can be used there.

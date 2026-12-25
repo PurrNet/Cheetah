@@ -1,0 +1,55 @@
+# What a class's [View] or [On<T>, Local] refuses, with what to write (Lamp.cs), a lambda of View's (Wick.cs), and a static [View] (Board.cs).
+
+# What it is, and what it is handed
+PCS0553 `Later` is an [On<T>, Local] method, so it returns `void`, or waits as `async PurrTask Later(...)`
+PCS0553 `target` can't be `ref` in a view >> [Local]
+PCS0553 `Heard` can't take `Int32 strength` >> [View, Native]
+PCS0553 `CharacterController walker` is Unity's own here, not the simulated one >> `PurrCharacterController walker`
+
+# What would change the match
+PCS0553 `Send(new Poke { strength = 1 })` sends a match event, which a [View] can't do >> [Simulate]
+PCS0553 `GiveOwnership(default)` changes the entity's owner, which a [View] can't do >> [Simulate]
+PCS0553 `RemoveOwnership()` changes the entity's owner, which a [View] can't do >> [Simulate]
+PCS0553 `Destroy(entity)` destroys an entity, which a [View] can't do >> [Simulate]
+PCS0553 `FindAll<Target>()` loops over simulated entities, which a [View] can't do >> `[View, Native] static void Finds(Query<...> ...)`
+PCS0553 `rb.AddForce(Vector3.up)` changes the match's body, which a view can't do >> `[Simulate] void Tick(PurrRigidbody rb)`
+PCS0553 `rb.linearVelocity = Vector3.zero` changes the match's body
+PCS0553 `rb.AddForce(Vector2.up * p.strength)` changes the match's body >> `[Simulate] void Tick(PurrRigidbody2D rb)`
+PCS0553 `walker.Move(Vector3.up)` changes the match's character, which a view can't do >> `[Simulate] void Tick(PurrCharacterController walker)`
+PCS0553 `walker.height = 1` changes the match's character
+
+# A simulated object moved, its own, another's, one the simulation names: an object that only shows is what to move
+PCS0553 `transform.position = Vector3.zero` moves a simulated object, which `View(...)` can't do >> `public Transform model;`
+PCS0553 `other.transform.Rotate(0, 90, 0)` moves a simulated object
+PCS0553 `lid.localPosition = Vector3.up` moves a simulated object
+
+# A simulated object turned on or off, a simulated class turned on or off
+PCS0553 `gameObject.SetActive(false)` turns a simulated object on or off, which `View(...)` can't do >> `public GameObject panel;`
+PCS0553 `other.gameObject.SetActive(false)` turns a simulated object on or off
+PCS0553 `enabled = false` turns the simulated `Lamp` on or off, which a [View] can't do >> [Simulate]
+PCS0553 `other.enabled = false` turns the simulated `Target` on or off, which a [View] can't do >> [Simulate]
+
+# An object made from a prefab of the simulation's: a simulated class's, a field the simulation makes entities from,
+# the object itself
+PCS0553 `Instantiate(prefab)` spawns a simulated prefab (`Target` is a simulated class), which a [View] can't do >> [Simulate]
+PCS0553 `Instantiate(spawned)` spawns a simulated prefab (simulated code spawns `spawned`), which a [View] can't do >> [Simulate]
+PCS0553 `Instantiate(gameObject)` spawns a simulated prefab (`gameObject` is a simulated object), which an [On<T>, Local] method can't do >> [Simulate]
+
+# A write through a reference names the field written, not the reference
+PCS0506 `hp` is simulation state, and a [View] can't change it. Change it in a [Simulate], [On<T>] or [Command] method. If `hp` is only for display, mark it [Local].
+
+# The same in a lambda of View's, which says to do it outside the View
+PCS0553 `enabled = false` turns the simulated `Wick` on or off, which `View(...)` can't do >> `View`
+PCS0553 `Instantiate(gameObject)` spawns a simulated prefab (`gameObject` is a simulated object), which `View(...)` can't do >> `View`
+
+# A static [View] (Board.cs): handed what a static [Simulate] is, changing nothing of the match
+PCS0553 A view can't change `Tally`, which belongs to the match >> `[Local] struct Hud : ISingleton`
+PCS0553 A view can't change `score.points`, which belongs to the match >> a [Local] field of `Score`
+PCS0553 `tally` can't be `out` in a view >> [Local]
+PCS0553 `[Verified] Score` is read-only >> `[Verified] in Score score`
+PCS0553 [Verified] doesn't work on the simulated class `Target` >> `[Verified] in Health health`
+PCS0553 `Names` doesn't say which entities it runs for >> [With<Health>]
+PCS0553 [With<Glint>(Local = true)] needs a native view: `[View, Native] static void Lit(...)`
+PCS0553 `Send(new Poke { strength = 1 })` sends a match event, which a static [View] can't do >> [Simulate]
+PCS0553 `FindAll<Target>()` loops over simulated entities, which a static [View] can't do >> `[View] static void Goes(Target target, ...)`
+PCS0519 `First` comes after itself through the views' [After] and [Before] >> Remove one of them to break the loop

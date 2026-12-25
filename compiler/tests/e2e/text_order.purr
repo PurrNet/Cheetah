@@ -1,0 +1,79 @@
+// Text in order: `a.CompareTo(b)` is under 0, 0 or over 0, by the texts' bytes as UTF-8
+// keeps them (code point by code point), then their lengths. The same on every machine, native and web.
+
+singleton Order
+{
+    int capital;    // "Zebra" before "apple": ordinal, every capital before every small letter
+    int prefix;     // "app" before "apple"
+    int longer;     // "apple" after "app"
+    int same;       // a literal and text joined in the scratch area
+    int empty;      // "" before any text
+    int none;       // "" and "" the same
+    int beyond;     // U+E000 before U+1F600, where .NET's ordinal (by UTF-16 unit) puts it after
+    int accent;     // "é" after "z": a byte past 0x7F is no negative number
+    int fromBytes;  // text read back from its bytes
+    int kept;       // text the world keeps, against a literal
+    string joined;  // a list sorted by CompareTo, joined
+    string least;   // the first of them by a loop that keeps it
+    string folded;  // a list sorted ignoring case, joined
+    int cases;      // a bit for each comparison of folded text that holds
+    int calls;      // how often Named ran: a folded text's own is worked out once
+}
+
+scene Main { }
+
+string Named(mut int calls, string text)
+{
+    calls++;
+    return text;
+}
+
+system Sorted(mut Order o)
+{
+    o.capital = "Zebra".CompareTo("apple");
+    o.prefix = "app".CompareTo("apple");
+    o.longer = "apple".CompareTo("app");
+    var tail = "le";
+    o.same = "apple".CompareTo($"app{tail}");
+    o.empty = "".CompareTo("a");
+    o.none = "".CompareTo("");
+    var high = "" + char(0xE000);
+    var smile = "" + char(0x1F600);
+    o.beyond = high.CompareTo(smile);
+    o.accent = "é".CompareTo("z");
+    var back = string.FromBytes(smile.ToBytes()) ?? "";
+    o.fromBytes = back.CompareTo(smile);
+    mut List<string> names = ["pear", "Apple", "apple", "", "app", smile, high, "Zebra", "apple"];
+    names.Sort(a, b) { return a.CompareTo(b) < 0; }
+    mut var joined = "";
+    foreach (var name in names) joined += name + ",";
+    o.joined = joined;
+    o.kept = o.joined.CompareTo(joined);
+    mut var least = "~";
+    foreach (var name in names)
+    {
+        if (name.length > 0 && name.CompareTo(least) < 0) least = name;
+    }
+    o.least = least;
+    mut List<string> mixed = ["pear", "_", "Apple", "apple", "", "Zebra", "APP", "é", "banana"];
+    mixed.Sort(a, b) { return a.ToUpper().CompareTo(b.ToUpper()) < 0; }
+    mut var folded = "";
+    foreach (var name in mixed) folded += name + ",";
+    o.folded = folded;
+    mut int calls = 0;
+    mut int cases = 0;
+    if ("Sword".ToLower() == "sword") cases |= 1;
+    if ("Sword".ToLower() == "Sword") cases |= 2;               // never: small letters are not "Sword"
+    if ("sword" == "SWORD".ToLower()) cases |= 4;
+    if ("Sword".ToUpper() == "sWORD".ToUpper()) cases |= 8;
+    if ("Sword".ToUpper() == "sword".ToLower()) cases |= 16;    // never: capitals against small letters
+    if ("Sword".ToUpper() != "Bow".ToUpper()) cases |= 32;
+    if ("a".ToUpper().CompareTo("_".ToUpper()) < 0) cases |= 64;   // 'A' before '_'
+    if ("a".ToLower().CompareTo("_".ToLower()) > 0) cases |= 128;  // 'a' after it
+    if ("a".ToUpper().CompareTo("B".ToLower()) < 0) cases |= 256;
+    if ("a".ToUpper().CompareTo("a") < 0) cases |= 512;            // one side alone: "A" before "a"
+    if (Named(calls, "Bow").ToUpper() == Named(calls, "bow").ToUpper()) cases |= 1024;
+    if (Named(calls, "Bow").ToUpper().CompareTo(Named(calls, "arrow").ToUpper()) > 0) cases |= 2048;
+    o.cases = cases;
+    o.calls = calls;
+}

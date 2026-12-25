@@ -1,0 +1,15 @@
+using Godot;
+using PurrNet.Cheetah;
+
+// crate.gd in C#: a crate that stands on a leg, which it loses 80 ticks after it's made
+public partial class RigCrate : SimulatedRigidBody3D
+{
+    public int Ticks;
+
+    [Simulate]
+    void Step()
+    {
+        if (++Ticks == 80)
+            GetNode<CollisionShape3D>("Leg").Disabled = true;
+    }
+}

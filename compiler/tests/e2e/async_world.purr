@@ -1,0 +1,352 @@
+// An async function takes the World: tasks that reach other entities
+// between their waits, started by per-entity systems that run beside systems on other threads. What a task
+// reaches before its first wait is its starter's reach, and what it reaches after is its own, at the tick's end:
+// the world is one thread's, tick by tick, on pools that say two, eight and sixty-four threads and on the
+// platform's, beside a snapshot and after a rollback that has tasks started, waiting, gone on and ended across it
+// (async_world_test.c). Targets lose their Enemy, are destroyed under the tasks that hold them, and their slots
+// are taken by entities made after; fuses are destroyed while their own tasks wait. Each tower's loop is long
+// enough that the systems' ticks are worth threads by the web's bar too (PARALLEL_WORK, engine/src/jobs.c).
+
+component Tower
+{
+    int id;
+    Entity<Enemy> target; // One of the board's: many towers name each, and not every one stays an Enemy
+    Entity plain;         // ...another, by a reference that says nothing
+    int power;
+    float heat;
+    int seen;
+}
+component Enemy { int rank; }
+component Wall { int height; }
+component Health
+{
+    int value = 1000;
+    int hits;
+}
+component Slot { int n; }
+component Fuse
+{
+    int n;
+    Entity<Enemy> target;
+    int lit;
+}
+component Late { int n; } // Made while the match runs: some take the slots of targets that were destroyed
+component Lone { int n; }  // Three with a Health no other code changes the `hits` of...
+component Pair { Entity<Lone> other; } // ...the third of them named by this
+component Hatched { int n; } // Made by a task, an Enemy as it's made: every other one is none by the time the task goes on
+component Pried { int n; } // Three with a Health whose `hits` only their own tasks change
+
+singleton Board
+{
+    Entity[48] slots;
+    int armor;
+    int ended;       // Tasks that came to their end
+    int found;       // What tasks' query loops counted
+    int missed;      // Handles a task kept that named no entity when it went on
+    List<int> order; // What each ending task was started with, in the order they ended
+    int light;       // Set by the test alone: a tick that has it starts tasks no other does (a prediction)
+    Entity[3] own;   // The Lone ones
+    Entity[6] hatched;
+    Entity[3] pried;
+}
+
+scene Main { }
+
+event(EarlySpawned) Setup(with Main, mut Board board)
+{
+    for (var i = 0; i < 48; i++)
+    {
+        if (i % 6 == 5) board.slots[i] = Spawn(Slot { n = i }, Enemy { rank = i });
+        else if (i % 3 == 1) board.slots[i] = Spawn(Slot { n = i }, Wall { height = i }, Health);
+        else board.slots[i] = Spawn(Slot { n = i }, Enemy { rank = i }, Health);
+    }
+    for (var i = 0; i < 3000; i++)
+    {
+        Spawn(Tower { id = i, target = Entity<Enemy>(board.slots[i % 48]), plain = board.slots[(i * 5 + 1) % 48], power = i % 5,
+                      heat = float(i % 13) * 0.1 }, Health);
+    }
+    for (var i = 0; i < 64; i++) Spawn(Fuse { n = i, target = Entity<Enemy>(board.slots[(i * 7) % 48]) });
+    for (var i = 0; i < 3; i++) board.own[i] = Spawn(Lone { n = i }, Health);
+    Spawn(Pair { other = Entity<Lone>(board.own[2]) });
+    for (var i = 0; i < 3; i++) board.pried[i] = Spawn(Pried { n = i }, Health);
+}
+
+// What a target is changes at a tick's end, and some go: the tasks keep their references
+system Change(Slot slot, Time time)
+{
+    if (time.tick == 2 && slot.n % 8 == 3) this.Remove(Enemy);
+    if (time.tick == 3 && slot.n % 8 == 2) this.Destroy();
+    if (time.tick == 4 && slot.n % 3 == 1) this.Add(Enemy { rank = 100 + slot.n });
+    if (time.tick == 5 && slot.n % 8 == 6) this.Destroy();
+}
+
+// ...and entities made after take the slots of those that went, with a Health of their own: a handle a task
+// kept names none of them
+system Refill(Time time)
+{
+    if (time.tick != 4 && time.tick != 6) return;
+    for (var i = 0; i < 24; i++) Spawn(Late { n = time.tick * 100 + i }, Enemy { rank = 900 + i }, Health { value = 5000 + i });
+}
+
+// A fuse goes while its tasks wait: they end with it
+system Snuff(Fuse fuse, Time time)
+{
+    if (time.tick == 3 && fuse.n % 4 == 1) this.Destroy();
+    if (time.tick == 5 && fuse.n % 4 == 2) this.Destroy();
+}
+
+// The Health of what is no Enemy, its own entities'
+system Regen(mut Health health, without Enemy)
+{
+    health.value = (health.value * 3 + 1) % 100003;
+}
+
+// After its first wait alone: nothing it reaches is the reach of the system that starts it
+async void Smolder(Entity<Enemy> target, int by, mut World world, mut Board board)
+{
+    for (var i = 0; i < 3; i++)
+    {
+        await Wait.Ticks(1);
+        world.Edit<Health>(target, health) { health.hits = (health.hits * 3 + by + i) % 9973; }
+    }
+    board.ended++;
+    board.order.Add(by);
+}
+
+// Before its first wait too: that much is the reach of the system that starts it
+async void Scorch(Entity<Enemy> target, int by, mut World world, mut Board board)
+{
+    world.Edit<Health>(target, health) { health.hits = (health.hits * 5 + by) % 9973; }
+    await Wait.Ticks(2);
+    if (world.TryGet<Health>(target, out var health))
+    {
+        world.Set<Health>(target, Health { value = health.value, hits = (health.hits + by + 1) % 9973 });
+    }
+    board.ended++;
+    board.order.Add(1000 + by);
+}
+
+// Through a reference that says nothing, kept across waits: its entity may be gone as the task goes on, and its
+// slot another's
+async void Stalk(Entity prey, int by, mut World world, mut Board board)
+{
+    await Wait.Ticks(3);
+    if (world.Has<Health>(prey)) world.Edit<Health>(prey, health) { health.hits = (health.hits * 7 + by) % 9973; }
+    else board.missed++;
+    await Wait.Ticks(2);
+    if (world.TryGet<Health>(prey, out var health)) board.found = (board.found * 3 + health.hits) % 100003;
+    else board.missed++;
+    board.ended++;
+    board.order.Add(2000 + by);
+}
+
+int Hits(World world, Entity<Enemy> who)
+{
+    return world.Get<Health>(who).hits;
+}
+
+void Dent(mut World world, Entity<Enemy> who, int by)
+{
+    world.Edit<Health>(who, health) { health.value = (health.value + by) % 100003; }
+}
+
+// One task awaits another that takes the World, and hands its own to functions: its start is the read in Hits
+async int Probe(Entity<Enemy> target, World world)
+{
+    var before = Hits(world, target);
+    await Wait.Ticks(1);
+    return before + Hits(world, target);
+}
+
+async void Sound(Entity<Enemy> target, int by, mut World world, mut Board board)
+{
+    var heard = await Probe(target, world);
+    Dent(world, target, heard % 13 + by);
+    await Wait.Ticks(1);
+    // ...and starts one more once it has waited, which is no reach of what started this one
+    if (by % 2 == 0) Smolder(target, by + 50, world, board);
+    board.ended++;
+    board.order.Add(3000 + by);
+}
+
+// A loop over a query between two waits: its rows are of the tick the task goes on in, and an entity it keeps
+// from one is a handle, asked for again after the wait
+async void Sweep(int by, mut World world, mut Board board, query(Health health, with Enemy) foes)
+{
+    await Wait.Ticks(1);
+    mut var total = 0;
+    mut Entity worst = default;
+    mut var most = -1;
+    foreach (var row in foes)
+    {
+        total += row.health.hits % 17;
+        if (row.health.hits > most)
+        {
+            most = row.health.hits;
+            worst = row.entity;
+        }
+    }
+    board.found = (board.found * 5 + total + by) % 100003;
+    // A search, which a `break` ends: the first row in the query's order that the test holds for. A loop in a task's
+    // step goes through its rows in order whatever it does (the loops whose rows go at once are a once-a-tick
+    // system's own), so the row found is one thread's on any pool
+    mut Entity first = default;
+    foreach (var row in foes)
+    {
+        if (row.health.hits % 5 != by % 5) continue;
+        first = row.entity;
+        break;
+    }
+    await Wait.Ticks(2);
+    if (world.Has<Health>(worst)) world.Edit<Health>(worst, health) { health.value = (health.value + 11) % 100003; }
+    else board.missed++;
+    if (world.Has<Health>(first)) world.Edit<Health>(first, health) { health.value = (health.value + 3) % 100003; }
+    board.ended++;
+    board.order.Add(4000 + by);
+}
+
+// A task's start runs inside the code that starts it, so what that code holds a copy of (its own `mut` component, a
+// function's, the one an Edit's block is of) is what the start's Set or Edit of the same entity changes: nothing the
+// start wrote is lost when the copy is written back, and the code goes on from what the start left
+async void Tap(Entity<Lone> me, mut World world)
+{
+    world.Edit<Health>(me, health) { health.hits = health.hits * 2 + 1; }
+    await Wait.Ticks(1);
+    world.Edit<Health>(me, health) { health.hits += 100; }
+}
+
+void Nudge(mut Health health, Entity<Lone> me, mut World world)
+{
+    health.hits += 1;
+    Tap(me, world);
+    health.hits += 3;
+}
+
+system Own(Lone lone, mut Health health, Time time, mut World world)
+{
+    if (time.tick != 0) return;
+    if (lone.n == 0)
+    {
+        health.hits += 1;
+        Tap(Entity<Lone>(this), world);
+        health.hits += 3;
+    }
+    if (lone.n == 1) Nudge(health, Entity<Lone>(this), world);
+}
+
+system Paired(Pair pair, Time time, mut World world)
+{
+    if (time.tick != 0) return;
+    world.Edit<Health>(pair.other, health)
+    {
+        health.hits += 1;
+        Tap(pair.other, world);
+        health.hits += 3;
+    }
+}
+
+// What a Spawn says of the entity it made (an Enemy, here) is of the tick it was made in: once the task has waited the
+// entity may be none, and a call through the reference is tested as any other's is
+async void Hatch(int n, mut World world, mut Board board)
+{
+    var made = Spawn(Hatched { n = n }, Enemy { rank = 700 + n }, Health);
+    var foe = Entity<Enemy>(made);
+    board.hatched[n] = made;
+    await Wait.Ticks(3);
+    world.Edit<Health>(foe, health) { health.hits += 5000; }
+    board.ended++;
+    board.order.Add(5000 + n);
+}
+
+system Molt(Hatched hatched, with Enemy)
+{
+    if (hatched.n % 2 == 1) this.Remove(Enemy);
+}
+
+enum Refusal { Small }
+
+int Checked(int n) fails Refusal
+{
+    if (n < 1) fail Refusal.Small;
+    return n;
+}
+
+// An Edit's block is put back however it is left, in a task that takes the World as anywhere: by an error a `try`
+// passes on (n of 0) and by a `fail` (n of 2), each of which ends the task there with what the block had changed kept
+async void Pry(Entity<Pried> me, int n, mut World world) fails Refusal
+{
+    await Wait.Ticks(1);
+    world.Edit<Health>(me, health)
+    {
+        health.hits += 1000;
+        var by = try Checked(n);
+        health.hits += by;
+    }
+    world.Edit<Health>(me, health)
+    {
+        health.hits += 20000;
+        if (n > 1) fail Refusal.Small;
+        health.hits += 300000;
+    }
+}
+
+system Pries(Pried pried, Time time, mut World world)
+{
+    if (time.tick == 0) Pry(Entity<Pried>(this), pried.n, world);
+}
+
+// Starts tasks that reach other entities only once they have waited: Health is no reach of this system's, so the
+// systems that write it, Regen and Burn, run beside it
+system Light(Tower tower, Time time, mut World world, mut Board board)
+{
+    if (tower.id % 97 == 5 && (time.tick + tower.id) % 3 == 0) Smolder(tower.target, tower.power, world, board);
+    if (tower.id % 211 == 7 && time.tick % 2 == 1) Stalk(tower.plain, tower.power, world, board);
+}
+
+// Each row's work, on threads: a tower's own Health from its target's, which a task changes at the tick's end
+system Guard(Tower tower, mut Health health, World world)
+{
+    mut var y = tower.heat * 0.013;
+    for (var i = 0; i < 160; i++) y = Math.Sin(y * 1.2 + 0.4) + Math.Cos(y * 0.8);
+    health.hits = (health.hits * 5 + world.Get<Health>(tower.target).hits % 7 + int(y)) % 9973;
+}
+
+// The Health of what is an Enemy, its own entities'
+system Burn(mut Health health, with Enemy)
+{
+    health.value = (health.value * 5 + 3) % 100003;
+}
+
+// Starts tasks that change an Enemy's Health as they start: this system's reach, so it waits for Burn and Guard
+system Sear(Fuse fuse, Time time, mut World world, mut Board board)
+{
+    if ((time.tick + fuse.n) % 4 == 0) Scorch(fuse.target, fuse.n, world, board);
+    if ((time.tick + fuse.n) % 5 == 1) Sound(fuse.target, fuse.n % 6, world, board);
+}
+
+// ...and one a tick starts for the board, which belongs to no entity
+system Watch(Time time, mut World world, mut Board board, query(Health health, with Enemy) foes)
+{
+    if (time.tick % 3 == 1) Sweep(time.tick, world, board, foes);
+    if (time.tick == 1) for (var i = 0; i < 6; i++) Hatch(i, world, board);
+    if (board.light != 0)
+    {
+        // A tick the test predicted: tasks no other tick starts
+        for (var i = 0; i < 6; i++) Scorch(Entity<Enemy>(board.slots[i * 2]), 100 + i, world, board);
+    }
+}
+
+// A put-off write through the reference, on threads, beside the tasks' starters
+system Mend(Tower tower, mut World world)
+{
+    mut var y = tower.heat * 0.017;
+    for (var i = 0; i < 160; i++) y = Math.Sin(y * 1.1 + 0.3) + Math.Cos(y * 0.7);
+    world.Edit<Health>(tower.target, health) { health.value = (health.value * 3 + tower.power + int(y * 10)) % 100003; }
+}
+
+system Tally(mut Board board, World world, query(with Enemy) foes)
+{
+    mut var total = 0;
+    foreach (var row in foes) total += world.Has<Health>(row.entity) ? world.Get<Health>(row.entity).hits : 1;
+    board.armor = (board.armor * 3 + total) % 100003;
+}

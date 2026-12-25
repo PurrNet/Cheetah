@@ -1,0 +1,115 @@
+settings
+{
+    title = "ViewsAndLocal";
+    tickRate = 60;
+}
+
+scene Main { }
+
+event Damaged
+{
+    int Amount;
+}
+
+component Fighter
+{
+    int Hp = 100;
+    string Title = "Fighter";
+    local float flash;
+}
+
+event(EarlySpawned) Fighter_Setup(with Main)
+{
+    Spawn(Fighter { Hp = 100 });
+}
+
+command(int amount) Fighter_TakeHit(PlayerID sender, with Fighter)
+{
+    this.Send(Damaged { Amount = amount });
+}
+
+event(Damaged d) Fighter_ApplyDamage(mut Fighter fighter, mut FighterStatics fighterStatics)
+{
+    fighter.Hp -= d.Amount;
+    fighterStatics.Hits += 1;
+    Send(PurrShown_Game { self = this, line = 201636955 });
+    Send(PurrShownVerified_Game_int { self = this, line = 1366967221, a0 = d.Amount });
+    Send(PurrShown_Game_int_Blow { self = this, line = 371385046, a0 = d.Amount, a1 = fighter.Hp <= 0 ? Blow.Last : Blow.Light });
+    Send(PurrShownVerified_Game_int { line = 2090096121, a0 = fighterStatics.Hits });
+    string cry = fighter.Title + " takes " + d.Amount;
+    Send(PurrShown_Game_string { self = this, line = 483154505, a0 = cry });
+    Send(PurrShown_Game_string_string { line = 605665083, a0 = cry, a1 = "the crowd" });
+    Send(PurrShown_Game_string_int { self = this, line = 792123154, a0 = fighter.Title, a1 = d.Amount });
+}
+
+local event(Changed<FighterStatics.Hits>) Fighter_CountHits(mut FighterStatics fighterStatics)
+{
+    fighterStatics.HitsShown += 1;
+}
+
+enum Blow
+{
+    Light,
+    Last,
+}
+
+// The statics of `Fighter` that the simulation's code reads or writes: one value each for the match
+singleton FighterStatics
+{
+    int Hits;
+    local int HitsShown;
+}
+
+// What purrc --embed hears for the C# that hears `Changed<Fighter.Hp>` on this machine ([On<T>, Local])
+[Embed]
+local event(Changed<Fighter.Hp> heard) PurrEmbed_Changed_Fighter_Hp__Fighter(with Fighter) { }
+
+[Shown]
+event PurrShownVerified_Game_int
+{
+    Entity self;
+    int line;
+    int a0;
+}
+
+[Shown]
+event PurrShown_Game
+{
+    Entity self;
+    int line;
+}
+
+[Shown]
+event PurrShown_Game_int_Blow
+{
+    Entity self;
+    int line;
+    int a0;
+    Blow a1;
+}
+
+[Shown]
+event PurrShown_Game_string
+{
+    Entity self;
+    int line;
+    string a0;
+}
+
+[Shown]
+event PurrShown_Game_string_int
+{
+    Entity self;
+    int line;
+    string a0;
+    int a1;
+}
+
+[Shown]
+event PurrShown_Game_string_string
+{
+    Entity self;
+    int line;
+    string a0;
+    string a1;
+}

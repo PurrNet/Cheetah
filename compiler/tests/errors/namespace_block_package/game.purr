@@ -1,0 +1,3 @@
+// expect: package Kit can only use its own namespace, not 'Other'
+// expect: write 'namespace Kit { ... }' or 'namespace Kit.Other { ... }'
+scene Main { }

@@ -1,0 +1,83 @@
+settings
+{
+    title = "GodotStateMachinesTest";
+    tickRate = 60;
+}
+
+scene Main { }
+
+event Alarm { }
+
+component Guard
+{
+    State state;
+    bool SeesTarget;
+    int Shouts;
+    int Swings;
+    int Steps;
+    float Speed;
+    StateMachines.Machine purrMachine_Machine;
+}
+
+event(EarlySpawned) Guard_Setup(with Main)
+{
+    Spawn(Guard);
+}
+
+[Tick]
+system Guard_Think(mut Guard guard, Time time)
+{
+    Guard_Machine_Run(guard, time, this);
+}
+
+[Each]
+event(Alarm) Guard_Hear(mut Guard guard)
+{
+    guard.purrMachine_Machine.Restart();
+}
+
+enum State
+{
+    Patrol,
+    Chase,
+    Attack,
+}
+
+void Guard_Patrol(mut Guard guard)
+{
+    guard.Steps += 1;
+    if (guard.SeesTarget) guard.state = State.Chase;
+}
+
+void Guard_Shout(mut Guard guard)
+{
+    guard.Shouts += 1;
+}
+
+void Guard_Chase(mut Guard guard, Time time, Entity self)
+{
+    guard.Speed += 1;
+    if (guard.purrMachine_Machine.TicksIn(time.tick) >= 30) guard.state = State.Attack;
+}
+
+void Guard_Calm(mut Guard guard)
+{
+    guard.Speed = 0;
+}
+
+void Guard_Swing(mut Guard guard)
+{
+    guard.Swings += 1;
+    if (guard.Swings % 10 == 0) Send(Alarm { });
+    if (!guard.SeesTarget) guard.state = State.Patrol;
+}
+
+void Guard_Machine_Run(mut Guard purrSelf, Time purrTime, Entity purrEntity)
+{
+    machine (purrSelf.purrMachine_Machine, purrSelf.state, purrTime.tick)
+    {
+        case State.Patrol: simulate Guard_Patrol(purrSelf);
+        case State.Chase: enter Guard_Shout(purrSelf); simulate Guard_Chase(purrSelf, purrTime, purrEntity); exit Guard_Calm(purrSelf);
+        case State.Attack: simulate Guard_Swing(purrSelf);
+    }
+}

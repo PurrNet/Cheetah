@@ -1,0 +1,7 @@
+// expect: 'up' is true on the tick the button is released
+input PlayerInput
+{
+    bool jump;
+    Sample(Devices devices) { jump = devices.keyboard.space.released; }
+}
+scene Main { }

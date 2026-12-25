@@ -1,0 +1,62 @@
+settings
+{
+    title = "EventsAndCommands";
+    tickRate = 60;
+}
+
+scene Main { }
+
+event Hit
+{
+    int Damage;
+}
+
+event RoundReset
+{
+    int Health;
+}
+
+component Hero
+{
+    int Hp = 10;
+}
+
+event(PlayerJoined e) Hero_Joined()
+{
+    Spawn(Hero { Hp = e.rejoined ? 5 : 10 }, Owner { player = e.player });
+    Send(RoundReset { Health = 10 });
+}
+
+event(PlayerLeft e) Hero_Left(query (with Hero) everyHero, World world)
+{
+    foreach (var h in everyHero)
+    {
+        if (world.Get<Owner>(h.entity).player == e.player) h.entity.Destroy();
+    }
+}
+
+local event(Disconnected gone) Hero_Gone()
+{
+    if (gone.reason == DisconnectReason.Denied) Debug.Log(gone.message);
+}
+
+dev command(int amount) Hero_Heal(mut Hero hero, with ownership)
+{
+    hero.Hp += amount;
+}
+
+command(int amount) Hero_Strike(PlayerID sender, with Hero, with ownership)
+{
+    this.Send(Hit { Damage = amount });
+}
+
+[Each]
+event(RoundReset r) Hero_Begin(mut Hero hero)
+{
+    hero.Hp = r.Health;
+}
+
+event(Hit h) Hero_OnHit(mut Hero hero)
+{
+    hero.Hp -= h.Damage;
+}

@@ -1,0 +1,54 @@
+using System.Collections.Generic;
+using Godot;
+using PurrNet.Cheetah;
+
+public enum Soil { Rock, Sand, Mud }
+
+public struct Ground
+{
+    public List<Vector3> Places;
+    public float[] Heights;
+    public List<Color> Colors;
+    public List<bool> Sharp;
+    public List<long> Marks;
+    public List<Soil> Soils;
+    public int Count;
+}
+
+// Test-only: lists.gd in C#. Asked.cs starts them for play.gd.
+public partial class Lists : SimulatedIdentity
+{
+    [Worker]
+    public static PurrTask<float[]> Floats(int count)
+    {
+        var made = new float[count];
+        for (int i = 0; i < count; i++) made[i] = i * 0.5f;
+        return made;
+    }
+
+    [Worker]
+    public static PurrTask<List<Vector3>> Places(int count)
+    {
+        var made = new List<Vector3>();
+        for (int i = 0; i < count; i++) made.Add(new Vector3(i, i * 0.5f, -i));
+        return made;
+    }
+
+    [Worker]
+    public static PurrTask<Ground> Whole(int count)
+    {
+        var heights = new float[count];
+        var made = new Ground { Places = new List<Vector3>(), Heights = heights, Colors = new List<Color>(),
+            Sharp = new List<bool>(), Marks = new List<long>(), Soils = new List<Soil>(), Count = count };
+        for (int i = 0; i < count; i++)
+        {
+            made.Places.Add(new Vector3(i, i * 0.5f, -i));
+            made.Heights[i] = i * 0.5f;
+            made.Colors.Add(new Color(i * 0.25f, 0.5f, 1f, 1f));
+            made.Sharp.Add(i % 3 == 0);
+            made.Marks.Add(i + 4000000000L);
+            made.Soils.Add(i % 2 == 0 ? Soil.Mud : Soil.Sand);
+        }
+        return made;
+    }
+}

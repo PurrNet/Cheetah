@@ -1,0 +1,61 @@
+using Box3D;
+// A match in centimeters, Z up, as Unreal's is: a meter is 100 of its units (UseLengthUnits)
+component Crate { }
+component Shell { }
+component Asleep { int since; }
+
+// Walks along +x on a floor in centimeters, up +z (Physics.Move's zUp, mover.inc)
+component Strider { float fall; int touched; int met; int lane; }
+
+scene Main { }
+
+[Before(PhysicsStages.Step)]
+system Centimeters()
+{
+    UseLengthUnits(100);
+}
+
+event(EarlySpawned) Setup(with Main, mut Physics physics)
+{
+    physics.gravity = float3(0, 0, -980);
+    physics.contactSpeed = 300;
+    physics.bounceSpeed = 100;
+    physics.hitSpeed = 100;
+    Spawn(Body { type = BodyType.Static, position = float3(0, 0, -50) }, Box { size = float3(2000, 2000, 100) });
+    Spawn(Body { position = float3(0, 0, 150) }, Box { size = float3(100, 100, 100), density = 0.001 }, Crate, Asleep);
+    // 900 meters a second, which Box3D holds to its greatest speed, 400 of them
+    Spawn(Body { position = float3(0, 50000, 0), velocity = float3(90000, 0, 0), gravityScale = 0 }, Sphere { radius = 10, density = 0.001 }, Shell);
+    // 1: nothing in its way. 2: a wall, its face at x 290. 3: a step 25 high from x 200, and 4: one 60 high. 5: ground at 30
+    // degrees. 6: a ledge 200 high that it walks off at x 200. 7: a crate of 10 tons that physics moves, its face at x 250
+    Spawn(Body { type = BodyType.Static, position = float3(300, 500, 150) }, Box { size = float3(20, 100, 300) });
+    Spawn(Body { type = BodyType.Static, position = float3(400, 700, 12.5) }, Box { size = float3(400, 100, 25) });
+    Spawn(Body { type = BodyType.Static, position = float3(400, 900, 30) }, Box { size = float3(400, 100, 60) });
+    Spawn(Body { type = BodyType.Static, position = float3(500, -300, 0), rotation = quaternion.AxisAngle(float3(0, 1, 0), Math.Radians(-30)) },
+          Box { size = float3(1200, 100, 20) });
+    Spawn(Body { type = BodyType.Static, position = float3(0, -500, 100) }, Box { size = float3(400, 100, 200) });
+    Spawn(Body { position = float3(300, -700, 50), mass = 10000 }, Box { size = float3(100, 100, 100) });
+    for (int lane = 1; lane <= 7; lane++)
+    {
+        float y = lane < 5 ? 100.0 + 200 * lane : -300.0 - 200 * (lane - 5);
+        Spawn(Body { type = BodyType.Kinematic, position = float3(0, y, lane == 6 ? 290.0 : 90.0) },
+              Capsule { radius = 34, height = 176, rotation = quaternion.AxisAngle(float3(1, 0, 0), Math.Radians(90)), density = 0.001 },
+              CharacterController { stepOffset = 45, skinWidth = 2 }, Target, Strider { lane = lane });
+    }
+}
+
+[Before(PhysicsStages.Step)]
+system Stride(Body body, Capsule capsule, mut CharacterController controller, mut Target target, mut Strider strider, Physics physics, Time time)
+{
+    strider.fall = (strider.touched & 4) != 0 ? 0.0 : strider.fall - 980 * time.dt;
+    float3 to = physics.Move(controller, capsule, body.position, float3(300 * time.dt, 0, Math.Min(strider.fall * time.dt, -1)), time.dt, default, true);
+    strider.touched = controller.collisionFlags;
+    strider.met |= strider.touched;
+    target.position = to;
+    target.moves = true;
+}
+
+[After(PhysicsStages.Step)]
+system Watch(Body body, mut Asleep asleep)
+{
+    if (body.asleep) asleep.since++;
+}

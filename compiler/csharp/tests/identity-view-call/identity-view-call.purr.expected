@@ -1,0 +1,145 @@
+scene Main { }
+
+event Damage
+{
+    int amount;
+}
+
+[Tick]
+system Banner_Toll(Time time)
+{
+    if (time.tick % 16 == 0) Send(PurrShownVerified_Game_long { line = 1590381916, a0 = time.tick });
+}
+
+event(EarlySpawned) Game_Setup(with Main)
+{
+    var first = Spawn(Knight, Transform);
+    Spawn(Paladin, Knight { hp = 9, rival = first }, Transform);
+}
+
+[Tick]
+system Game_Strike(Time time, with Knight)
+{
+    if (time.tick % 4 != 0) return;
+    this.Send(Damage { amount = 3 });
+    Send(PurrShown_Game_float_float3 { self = this, line = 1469555314, a0 = 0.5, a1 = default });
+    int blows = 3;
+    Send(PurrShown_Game_int_int { line = 1848855035, a0 = blows, a1 = 7 });
+}
+
+[Tick]
+system Herald_Call(Time time)
+{
+    if (time.tick % 8 == 0) Send(PurrShown_Game_int { line = 1767869406, a0 = 5 });
+}
+
+component Knight
+{
+    int hp = 10;
+    Entity<Knight> rival;
+}
+
+event(Damage d) Knight_Hurt(Transform transform, mut Knight knight, World world)
+{
+    knight.hp -= d.amount;
+    Send(PurrShown_Game_int_Blow { self = this, line = 137680458, a0 = d.amount, a1 = Blow.Light });
+    if (d.amount > 2) Send(PurrShown_Game_int_Blow { self = this, line = 137680458, a1 = Blow.Heavy, a0 = d.amount * 2 });
+    if (d.amount > 4) Send(PurrShown_Game_int_Blow { self = this, line = 137680458, a1 = Knight_Worse(knight), a0 = Knight_Counted(knight) });
+    if (world.Has<Knight>(knight.rival)) Send(PurrShown_Game_float_float3 { self = knight.rival, line = 1469555314, a0 = 1, a1 = transform.position });
+    Send(PurrShown_Game_int_Color { line = 1138487012, a0 = knight.hp, a1 = Color(1, 0, 0, 1) });
+    Send(PurrShown_Game { self = this, line = 1379789854 });
+    if (knight.hp <= 0) Send(PurrShownVerified_Game { self = this, line = 1314923357 });
+}
+
+component Paladin { }
+
+event(Damage d) Paladin_Blessed(with Paladin)
+{
+    Send(PurrShown_Game_int { self = this, line = 1829265781, a0 = d.amount });
+    Send(PurrShown_Game_int { self = this, line = 485551198, a0 = 3 });
+    Send(PurrShown_Game { self = this, line = 743047066 });
+}
+
+enum Blow
+{
+    Light,
+    Heavy,
+}
+
+Blow Knight_Worse(mut Knight knight)
+{
+    knight.hp -= 1;
+    return knight.hp < 5 ? Blow.Heavy : Blow.Light;
+}
+
+int Knight_Counted(mut Knight knight)
+{
+    knight.hp *= 2;
+    return knight.hp;
+}
+
+[Shown]
+event PurrShownVerified_Game
+{
+    Entity self;
+    int line;
+}
+
+[Shown]
+event PurrShownVerified_Game_long
+{
+    Entity self;
+    int line;
+    long a0;
+}
+
+[Shown]
+event PurrShown_Game
+{
+    Entity self;
+    int line;
+}
+
+[Shown]
+event PurrShown_Game_float_float3
+{
+    Entity self;
+    int line;
+    float a0;
+    float3 a1;
+}
+
+[Shown]
+event PurrShown_Game_int
+{
+    Entity self;
+    int line;
+    int a0;
+}
+
+[Shown]
+event PurrShown_Game_int_Blow
+{
+    Entity self;
+    int line;
+    int a0;
+    Blow a1;
+}
+
+[Shown]
+event PurrShown_Game_int_Color
+{
+    Entity self;
+    int line;
+    int a0;
+    Color a1;
+}
+
+[Shown]
+event PurrShown_Game_int_int
+{
+    Entity self;
+    int line;
+    int a0;
+    int a1;
+}

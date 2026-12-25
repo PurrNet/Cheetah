@@ -1,0 +1,5 @@
+Enemy_Fall (per entity): across threads
+Spawner_Make (per entity): across threads
+Spawner_MakeAtOnce (per entity): across threads
+Spawner_MakeCounted (per entity): across threads
+Spawner_MakePlain (per entity): across threads

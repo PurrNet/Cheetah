@@ -1,0 +1,17 @@
+using Godot;
+using PurrNet.Cheetah;
+
+// sentry.gd in C#: a wall on layer 2 stops it only once its mask has that layer
+public partial class RigSentry : SimulatedCharacterBody3D
+{
+    public int Ticks;
+
+    [Simulate]
+    void Step()
+    {
+        if (++Ticks == 60)
+            SetCollisionMaskValue(2, true);
+        Velocity = new Vector3(3, 0, 0);
+        MoveAndSlide();
+    }
+}

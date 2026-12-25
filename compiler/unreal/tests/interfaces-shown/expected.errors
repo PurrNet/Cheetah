@@ -1,0 +1,20 @@
+Door.h:40:60: error: PUE0006: Knock is this machine's, and Knocks is the match's, which writes over this
+   40 | 	virtual void Knock_Implementation(int32 Times) override { Knocks += Times; }
+      | 	                                                          ^
+      = note: write it in a SIMULATE or ON method, or in a COMMAND method this sends with SendCommand
+Door.cpp:10:8: error: PUE0006: Tick is this machine's, and what Open changes is the match's, which writes over this
+   10 | 	Lock->Open();
+      | 	      ^
+      = note: write it in a SIMULATE or ON method, or in a COMMAND method this sends with SendCommand
+Door.cpp:13:8: error: PUE0006: Tick is this machine's, and what Open changes is the match's, which writes over this
+   13 | 		Any->Open();
+      | 		     ^
+      = note: write it in a SIMULATE or ON method, or in a COMMAND method this sends with SendCommand
+Door.cpp:15:10: error: PUE0006: Tick is this machine's, and what Shut changes is the match's, which writes over this
+   15 | 	IOpens::Execute_Shut(Lock.GetObject());
+      | 	        ^
+      = note: write it in a SIMULATE or ON method, or in a COMMAND method this sends with SendCommand
+Door.cpp:23:8: error: PUE0006: Try is this machine's, and what Open changes is the match's, which writes over this
+   23 | 	What->Open();
+      | 	      ^
+      = note: nothing the match runs calls Try. Call it from a SIMULATE, ON or COMMAND method, or mark it: SIMULATE() runs it every tick, and COMMAND() when a player sends it

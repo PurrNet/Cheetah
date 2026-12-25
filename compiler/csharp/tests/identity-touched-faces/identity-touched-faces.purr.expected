@@ -1,0 +1,51 @@
+settings
+{
+    title = "Touched by interface";
+    tickRate = 50;
+    maxPlayers = 1;
+}
+
+component Ball
+{
+    int touches;
+    int parts;
+    int hits;
+    float fastest;
+    Entity lastOther;
+}
+
+event(Box3D.Touched t) Ball_OnTouched(mut Ball ball)
+{
+    if (t.sensor) return;
+    ball.touches += 1;
+    ball.lastOther = t.other;
+}
+
+event(Box3D.Parted) Ball_OnParted(mut Ball ball)
+{
+    ball.parts += 1;
+}
+
+event(Box3D.Hit h) Ball_OnHit(mut Ball ball)
+{
+    ball.hits += 1;
+    if (h.speed > ball.fastest) ball.fastest = h.speed;
+}
+
+component Floor
+{
+    int bumps;
+}
+
+event(Box3D.Touched t) Floor_Bump(mut Floor floor)
+{
+    if (!t.sensor) floor.bumps += 1;
+}
+
+scene Main { }
+
+event(EarlySpawned) Rules_Setup(with Main)
+{
+    Spawn(Floor, Box3D.Body { type = Box3D.BodyType.Static, position = float3(0, -0.5, 0) }, Box3D.Box { size = float3(10, 1, 10) });
+    Spawn(Ball, Box3D.Body { position = float3(0, 3, 0), mass = 1 }, Box3D.Sphere { radius = 0.5 });
+}

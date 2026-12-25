@@ -1,0 +1,8 @@
+// expect: a function's parameter can't be 'verified'
+component Health { int value; }
+scene Main { }
+
+int Left(verified Health health)
+{
+    return health.value;
+}

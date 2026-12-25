@@ -1,0 +1,3 @@
+// expect: write 'Extrapolate()' with a capital E
+input I { bool jump; extrapolate() { jump = false; } }
+scene Main { }

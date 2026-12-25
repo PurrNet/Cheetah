@@ -1,0 +1,504 @@
+settings
+{
+    title = "More idioms";
+    tickRate = 30;
+    maxPlayers = 2;
+}
+
+scene Main { }
+
+event(EarlySpawned) Game_Setup(with Main)
+{
+    Spawn(More);
+    Spawn(Tables);
+}
+
+component More
+{
+    int ticks;
+    Span span = Span { min = 1.0, max = 9.0 };
+    int spanAt;
+    bool spanHas;
+    List<Item> shop = [];
+    int cost;
+    int cheapest;
+    int nameSum;
+    Set<int> visited = [];
+    Stack<int> undo = Stack<int> { };
+    int seen;
+    int undone;
+    List<int> bag = [5, 8, 13, 21];
+    int wrapped;
+    int picked;
+    int built;
+    int _hp = 50;
+    int changes;
+    int hpNow;
+    float3 at;
+    float3 target = float3(3, 0, 4);
+    float2 stick;
+    int far;
+    int arrived;
+    int side;
+    int tilt;
+    int spread;
+    int letters;
+    int hash;
+    long big;
+    byte small;
+    int smallNow;
+
+    int Hp
+    {
+        get
+        {
+            return _hp;
+        }
+        set
+        {
+            int v = UnityMathfClampInt(value, 0, 50);
+            if (v == _hp) return;
+            _hp = v;
+            changes++;
+        }
+    }
+
+    bool Alive
+    {
+        get
+        {
+            return Hp > 0;
+        }
+    }
+}
+
+[Tick]
+system More_Count(mut More more)
+{
+    more.ticks++;
+}
+
+[Tick]
+system More_Spans(mut More more)
+{
+    more.spanAt = int((more.span.At(more.ticks % 10 * 0.125) * 1000));
+    more.spanHas = more.span.Has(more.ticks) && more.span.Size > 7.0;
+}
+
+[Tick]
+system More_Shop(mut More more)
+{
+    more.shop.Add(Item_New("i" + more.ticks, more.ticks * 7 % 13));
+    if (more.shop.count > 6) more.shop.RemoveAt(0);
+    more.shop[more.ticks % more.shop.count].bonus[more.ticks % 3] += 2;
+    for (int itemAt = 0; itemAt < more.shop.count; itemAt++) more.shop[itemAt].price += 1;
+    mut int sum = 0;
+    foreach (var i in more.shop)
+    {
+        sum += i.Total();
+    }
+    more.cost = sum;
+    mut int least = 2147483647;
+    foreach (var i in more.shop)
+    {
+        least = Math.Min(least, i.price);
+    }
+    more.cheapest = least;
+    mut bool lowTaken = false;
+    mut int lowKey = default;
+    mut string lowKey2 = default;
+    mut Item low = default;
+    foreach (var i in more.shop)
+    {
+        var key = i.price;
+        var tie = i.name;
+        if (!lowTaken || key < lowKey || key == lowKey && tie.CompareTo(lowKey2) < 0)
+        {
+            lowTaken = true;
+            lowKey = key;
+            lowKey2 = tie;
+            low = i;
+        }
+    }
+    more.nameSum = low.name.length * 100 + low.price;
+    more.shop.Sort(a, b)
+    {
+        return a.price < b.price;
+    }
+    more.shop.RemoveAll(i2) { return i2.price > 18; };
+}
+
+[Tick]
+system More_Visit(mut More more)
+{
+    if (!more.visited.Add(more.ticks * more.ticks % 17)) more.undo.Push(more.ticks);
+    else if (more.undo.Count() > 0 && more.undo.Peek() % 2 == 0) more.undone += more.undo.Pop();
+    more.seen = more.visited.count * 100 + more.undo.Count();
+    if (more.visited.count > 8) more.visited.Clear();
+}
+
+[Tick]
+system More_Extended(mut More more)
+{
+    more.wrapped = Util_Wrap((-more.ticks), 7) * Util_Max;
+    more.picked = Util_Pick(more.bag, more.ticks * 3 - 40);
+    mut var text = "";
+    for (int i = 0; i < more.ticks % 5; i++) text += $"{i},";
+    text += "end";
+    string s = text;
+    List<string> parts = s.Split(',');
+    more.built = parts.count * 100 + s.length + s.IndexOf("end") * 1000 + (s.ToUpper() == "END" ? 5 : 0);
+}
+
+[Tick]
+system More_Life(mut More more)
+{
+    more.Hp -= more.ticks % 5 * 3;
+    if (!more.Alive) more.Hp = 50;
+    else if (more.Hp < 25 && more.ticks % 3 == 0) more.Hp += 10;
+    more.hpNow = more.Hp;
+}
+
+[Tick]
+system More_Steer(mut More more)
+{
+    float step = 0.4;
+    float3 to = more.target - more.at;
+    float d = Math.Length(to);
+    if (d <= step)
+    {
+        more.at = more.target;
+        more.target = float3(-more.target.z, 0, more.target.x) * 0.9;
+        more.arrived++;
+    }
+    else more.at += to / d * step;
+    if (Util_Near(more.at, more.target, 1.0)) more.arrived += 100;
+    more.far = int((d * 1000));
+    more.side = int((Math.Cross(float3(0, 0, 1), UnityVector3Normalized(to)).y * 1000));
+    more.stick = (more.stick + (float2(to.x, to.z) - more.stick) * UnityMathfClamp(0.5, 0, 1));
+    more.tilt = int((more.stick.x * 100)) + int((more.stick.y * 100)) * 1000;
+    if ((d != d)) more.far = -1;
+}
+
+[Tick]
+system More_Numbers(mut More more)
+{
+    var values = More_Ends(more.bag);
+    var lo = values.Item1;
+    var hi = values.Item2;
+    more.spread = hi - lo;
+    more.bag[more.ticks % more.bag.count] = (more.bag[more.ticks % more.bag.count] * 5 + more.ticks) % 97;
+    more.letters = 0;
+    foreach (char c in "cheetah") more.letters += More_Numbers_Letter(c) * (more.ticks % 3 + 1);
+    more.big = more.big * 31 + more.ticks;
+    more.small += 37;
+    more.smallNow = more.small;
+    more.hash = 17;
+    foreach (int v in more.bag) more.hash = more.hash * 31 ^ v;
+    if (DotNetIntTryParse("12" + more.ticks % 10, out int parsed)) more.spread += parsed;
+}
+
+component Tables
+{
+    int ticks;
+    List<int> board = [default, default, default, default, default, default, default, default, default];
+    Team turn;
+    int winner;
+    int moves;
+    Map<Team, float> cooldown = [Team.Red: 1.0, Team.Blue: 2.0];
+    int cools;
+    int looked;
+    List<int> a = [1, 2, 3, 4, 5, 6];
+    List<float> f = [default, default, default, default, default];
+    int copied;
+    int filled;
+}
+
+[Tick]
+system Tables_Count(mut Tables tables)
+{
+    tables.ticks++;
+}
+
+[Tick]
+system Tables_Play(mut Tables tables, TablesStatics tablesStatics)
+{
+    mut int spot = (tables.ticks * 7 + tables.ticks / 5) % 9;
+    for (int i = 0; i < 9 && tables.board[spot] != 0; i++) spot = (spot + 1) % 9;
+    if (tables.board[spot] != 0)
+    {
+        {
+            int count = tables.board.count;
+            for (int i2 = 0; i2 < count; i2++) tables.board[i2] = default;
+        }
+        tables.moves = 0;
+        return;
+    }
+    tables.board[spot] = tables.turn == Team.Red ? 1 : 2;
+    tables.moves++;
+    tables.turn = tables.turn == Team.Red ? Team.Blue : Team.Red;
+    foreach (var line in tablesStatics.Lines)
+    {
+        if (tables.board[line[0]] == 0 || tables.board[line[0]] != tables.board[line[1]] || tables.board[line[1]] != tables.board[line[2]]) continue;
+        tables.winner = tables.board[line[0]] * 10 + line[0];
+        {
+            int count2 = tables.board.count;
+            for (int i3 = 0; i3 < count2; i3++) tables.board[i3] = default;
+        }
+        tables.moves = 0;
+        break;
+    }
+}
+
+[Tick]
+system Tables_Cooldowns(mut Tables tables)
+{
+    foreach (Team t in Team.Values())
+    {
+        tables.cooldown[t] = Math.Max(0.0, tables.cooldown[t] - 0.25);
+        if (tables.cooldown[t] > 0.0) continue;
+        tables.cooldown[t] = t == Team.Red ? 1.0 : 0.75;
+        tables.cools += int(t) + 1;
+    }
+}
+
+[Tick]
+system Tables_Look(mut Tables tables, LuckStatics luckStatics, TablesStatics tablesStatics)
+{
+    tables.looked = Team.Values().count * 10 + Team.Values().count + Tables_Teams.count * 100;
+    mut List<Team> all = [Team.Red, Team.Blue];
+    foreach (var t in all) tables.looked += int(t);
+    all[0] = Team.Blue;
+    tables.looked += int(all[0]) * 1000;
+    tables.looked += tablesStatics.Names[tables.ticks % tablesStatics.Names.count].length * 10000;
+    if (tablesStatics.Prices.TryGet(tables.ticks % 2 == 0 ? "bow" : "sling", out int price)) tables.looked += price;
+    tables.looked += tablesStatics.Prices["ax"] + tablesStatics.Prices.count + (luckStatics.Numbers.Has(tables.ticks % 13) ? 5 : 0);
+    Map<int, int> made = [tables.ticks: 3, tables.ticks + 1: 4, tables.ticks + 2: 5];
+    foreach (var pair in made) tables.looked += pair.key * pair.value;
+}
+
+[Tick]
+system Tables_Whole(mut Tables tables)
+{
+    mut List<int> b = []; b.Resize(6);
+    for (int i = 0; i < 4; i++) b[i] = tables.a[i];
+    for (int i2 = 0; i2 < b.count / 2; i2++)
+    {
+        var swapped = b[i2];
+        b[i2] = b[b.count - 1 - i2];
+        b[b.count - 1 - i2] = swapped;
+    }
+    for (int i3 = 0; i3 < 3; i3++) tables.a[2 + i3] = b[1 + i3];
+    for (int i4 = 4 - 1; i4 >= 0; i4--) tables.a[1 + i4] = tables.a[i4];
+    for (int i5 = 0; i5 < 3; i5++) tables.a[i5] = tables.a[2 + i5];
+    {
+        int from = tables.ticks % 3;
+        int start = tables.ticks % 2;
+        if (start > from) for (int i6 = 3 - 1; i6 >= 0; i6--) tables.a[start + i6] = tables.a[from + i6];
+        else for (int i6 = 0; i6 < 3; i6++) tables.a[start + i6] = tables.a[from + i6];
+    }
+    tables.a[tables.ticks % 6] += tables.ticks;
+    if (tables.ticks % 5 == 0)
+    {
+        for (int i7 = 0; i7 < 2; i7++) tables.a[1 + i7] = default;
+    }
+    {
+        int count = tables.ticks % 5;
+        for (int i8 = 0; i8 < count / 2; i8++)
+        {
+            var swapped2 = tables.a[1 + i8];
+            tables.a[1 + i8] = tables.a[1 + count - 1 - i8];
+            tables.a[1 + count - 1 - i8] = swapped2;
+        }
+    }
+    tables.copied = (Tables_Hash(tables.a) * 3 + Tables_Hash(b)) % 1000003;
+    {
+        float value = tables.ticks * 0.5;
+        for (int i9 = 0; i9 < tables.f.count; i9++) tables.f[i9] = value;
+    }
+    for (int i10 = 0; i10 < 2; i10++) tables.f[1 + i10] = (-1);
+    tables.filled = 0;
+    foreach (float v in tables.f) tables.filled = tables.filled * 7 % 10007 + int((v * 2));
+}
+
+struct Span
+{
+    float min;
+    float max;
+
+    float At(float t)
+    {
+        return UnityMathfLerp(min, max, t);
+    }
+
+    bool Has(float v)
+    {
+        return v >= min && v <= max;
+    }
+
+    float Size
+    {
+        get
+        {
+            return max - min;
+        }
+    }
+}
+
+struct Item
+{
+    string name = "none";
+    int price;
+    List<int> bonus = [default, default, default];
+
+    int Total()
+    {
+        mut int t = price;
+        foreach (var b in bonus) t += b;
+        return t;
+    }
+}
+
+Item Item_New(string n, int p)
+{
+    return Item { name = n, price = p };
+}
+
+int Util_Wrap(int v, int n)
+{
+    return ((v % n) + n) % n;
+}
+
+const int Util_Max = 99;
+
+T Util_Pick<T>(List<T> list, int i)
+{
+    return list[Util_Wrap(i, list.count)];
+}
+
+bool Util_Near(float3 a, float3 b, float d)
+{
+    return Math.LengthSq((a - b)) < d * d;
+}
+
+Tuple2<int, int> More_Ends(List<int> list)
+{
+    mut int lo = 2147483647;
+    mut int hi = 0x80000000;
+    foreach (int v in list)
+    {
+        if (v < lo) lo = v;
+        if (v > hi) hi = v;
+    }
+    return Tuple2<int, int> { Item1 = lo, Item2 = hi };
+}
+
+int More_Numbers_Letter(char c)
+{
+    return c - 'a' + 1;
+}
+
+enum Team
+{
+    Red,
+    Blue,
+}
+
+const List<Team> Tables_Teams = [Team.Red, Team.Blue];
+
+int Tables_Hash(List<int> values)
+{
+    mut int h = 7;
+    foreach (int v in values) h = h * 31 % 1000003 + v;
+    return h;
+}
+
+// The statics of `Luck` that the simulation's code reads or writes: one value each for the match
+singleton LuckStatics
+{
+    Set<int> Numbers = [3, 7, 11];
+}
+
+// The statics of `Tables` that the simulation's code reads or writes: one value each for the match
+singleton TablesStatics
+{
+    List<List<int>> Lines = [[0, 1, 2], [3, 4, 5], [6, 7, 8], [0, 4, 8], [2, 4, 6]];
+    List<string> Names = ["ann", "bo", "cy"];
+    Map<string, int> Prices = ["ax": 4, "bow": 9];
+}
+
+// .NET's int.TryParse, which allows spaces around the number and a `+` before it.
+bool DotNetIntTryParse(string s, out int result)
+{
+    if (int.TryParse(s, out result)) return true;
+    string text = s.Trim();
+    if (text.length > 1 && text[0] == '+' && text[1] != '-') return int.TryParse(text.Substring(1), out result);
+    return text.length != s.length && int.TryParse(text, out result);
+}
+
+// .NET's Stack<T>: a list whose last element is the top. An empty stack gives the type's zero where .NET throws.
+[InPlace]
+struct Stack<T>
+{
+    List<T> items;
+
+    int Count() { return items.count; }
+    mut void Push(T item) { items.Add(item); }
+    T Peek()
+    {
+        T none = default;
+        return items.count > 0 ? items[items.count - 1] : none;
+    }
+    mut T Pop()
+    {
+        mut T top = default;
+        if (items.count == 0) return top;
+        top = items[items.count - 1];
+        items.Resize(items.count - 1);
+        return top;
+    }
+    mut void Clear() { items.Clear(); }
+}
+
+// C#'s tuple of 2 values: its values in order, Item1 on
+struct Tuple2<T1, T2>
+{
+    T1 Item1;
+    T2 Item2;
+}
+
+// Unity's Mathf.Clamp: min first, so a min above max gives min.
+float UnityMathfClamp(float value, float min, float max)
+{
+    if (value < min) return min;
+    if (value > max) return max;
+    return value;
+}
+
+// Unity's Mathf.Clamp of ints: min first, so a min above max gives min.
+int UnityMathfClampInt(int value, int min, int max)
+{
+    if (value < min) return min;
+    if (value > max) return max;
+    return value;
+}
+
+// Unity's Mathf.Lerp: t kept between 0 and 1.
+float UnityMathfLerp(float a, float b, float t)
+{
+    return a + (b - a) * UnityMathfClamp(t, 0, 1);
+}
+
+// Unity's Vector2.LerpUnclamped, for an `a` that is worked out: once.
+float2 UnityVector2LerpUnclamped(float2 a, float2 b, float t)
+{
+    return a + (b - a) * t;
+}
+
+// Unity's Vector3.normalized: the vector over its length, or zero when its length is 1e-5 or less.
+float3 UnityVector3Normalized(float3 value)
+{
+    var length = Math.Length(value);
+    if (length > 0.00001) return value / length;
+    return float3(0);
+}

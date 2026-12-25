@@ -1,0 +1,32 @@
+Placer.cs: ported
+Pointer.cs: ported
+Purse.cs: ported
+PurseLabel.cs: ported
+
+Done:
+  Placer.cs:1: using: `using PurrNet;`: for `PlayerID`, the player who sent a command.
+  Placer.cs:2: using: `using PurrNet.Cheetah;`: for `SimulatedIdentity`, `[Simulate]`, `[On<T>]` and `[Command]`.
+  Placer.cs:7: simulated: `MonoBehaviour` is now `SimulatedIdentity`: its code runs in the match, the same on every machine. `Placer` looks like presentation (it uses `Camera` (UnityEngine, line 8)), but it must be simulated because `PlaceAt` changes the match (`Purse.Coins -= cost;`, line 39).
+  Placer.cs:16: marked: `Awake` is now `[On<Events.EarlySpawned>] void OnEarlySpawned()`: it runs on every machine when its entity spawns.
+  Pointer.cs:1: using: `using PurrNet;`: for `PlayerID`, the player who sent a command.
+  Pointer.cs:2: using: `using PurrNet.Cheetah;`: for `SimulatedIdentity`, `[Simulate]`, `[On<T>]` and `[Command]`.
+  Pointer.cs:6: simulated: `MonoBehaviour` is now `SimulatedIdentity`: its code runs in the match, the same on every machine. `Pointer` looks like presentation (it uses `Camera` (UnityEngine, line 7)), but it must be simulated because `Mark` changes the match (`Purse.Coins -= 1;`, line 23).
+  Pointer.cs:13: marked: `Awake` is now `[On<Events.EarlySpawned>] void OnEarlySpawned()`: it runs on every machine when its entity spawns.
+  Purse.cs:1: using: `using PurrNet.Cheetah;`: for `SimulatedIdentity`, `[Simulate]`, `[On<T>]` and `[Command]`.
+  Purse.cs:5: simulated: `MonoBehaviour` is now `SimulatedIdentity`: its code runs in the match, the same on every machine.
+  Purse.cs:11: marked: `Update` is now `[Simulate] void OnTick()`: it runs every tick on every machine.
+  Purse.cs:11: fixed: Write Match.deltaTime: `Time.deltaTime` reads this machine's clock. For the simulation, write `Match.deltaTime`.
+  PurseLabel.cs:1: using: `using PurrNet;`: for `PlayerID`, the player who sent a command.
+  PurseLabel.cs:2: using: `using PurrNet.Cheetah;`: for `SimulatedIdentity`, `[Simulate]`, `[On<T>]` and `[Command]`.
+  PurseLabel.cs:7: simulated: `MonoBehaviour` is now `SimulatedIdentity`: its code runs in the match, the same on every machine. `PurseLabel` looks like presentation (it uses `Text` (UnityEngine.UI, line 7)), but it must be simulated because `GiveBack` changes the match (`Purse.Coins += 1;`, line 16).
+  PurseLabel.cs:7: partial: `partial`: `PurseLabel` has a `View(...)` (line 14), so it must be partial: `public partial class PurseLabel`.
+  PurseLabel.cs:12: marked: `Update` is now `[Simulate] void OnTick()`: it runs every tick on every machine.
+  PurseLabel.cs:14: wrapped: `label.text = "Coins: " + Purse.Coins;` in `View(() => ...)`: it uses Unity objects, so it runs on each machine after the tick. It runs every tick for every entity. If it only shows fields, use a [View] method instead: `[View] void Show() { ... }`.
+
+Check who runs these now:
+  Placer.cs:21: `Update` stays plain C#, not [Simulate]: it reads this player's mouse and keyboard, but `Placer` is one object shared by the match (`Current = this`, line 15). Its changes go to the server through `Choose` and `PlaceAt`.
+  Placer.cs:34: `Choose` is now a [Command]: it changes simulation state from plain C# (called by `Placer.Update`, line 24 of Placer.cs). Calling it now asks the server, and it runs on every machine.
+  Placer.cs:40: `PlaceAt` is now a [Command]: it changes simulation state from plain C# (called by `Placer.Update`, line 29 of Placer.cs). Calling it now asks the server, and it runs on every machine. It now returns `void`, not `bool`, because a command can't return a value.
+  Pointer.cs:18: `Update` stays plain C#, not [Simulate]: it reads this player's mouse, but `Pointer` is one object shared by the match (`Current = this`, line 12). Its changes go to the server through `Mark`.
+  Pointer.cs:25: `Mark` is now a [Command]: it changes simulation state from plain C# (called by `Pointer.Update`, line 21 of Pointer.cs). Calling it now asks the server, and it runs on every machine.
+  PurseLabel.cs:18: `GiveBack` is now a [Command]: it changes simulation state from plain C# (no script calls it, so a button or UnityEvent does). Calling it now asks the server, and it runs on every machine.

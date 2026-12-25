@@ -1,0 +1,3 @@
+// expect: meter must be written as a number above 0, like 'meter = 100;'
+settings { meter = 0; }
+scene Main { }

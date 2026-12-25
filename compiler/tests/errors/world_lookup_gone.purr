@@ -1,0 +1,9 @@
+// expect: 'lookup' parameters no longer exist: use the World
+// expect: take 'World world', and write 'world.Get<Health>(entity)' for 'health[entity]' and 'world.Has<Health>(entity)' for 'health.Has(entity)'
+component Health { int value; }
+component Attacker { Entity target; }
+scene Main { }
+system Attack(Attacker attacker, lookup Health health)
+{
+    var h = health[attacker.target];
+}

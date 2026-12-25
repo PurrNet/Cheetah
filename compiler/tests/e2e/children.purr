@@ -1,0 +1,233 @@
+// What is under an entity: world.ChildCount, Child,
+// FirstChild and NextSibling, in the order the children were given their parent, the first given first and one given
+// later last, as Unity keeps a Transform's children. children_test.c drives it a tick at a time.
+
+singleton Tree
+{
+    Entity root;
+    Entity a;
+    Entity b;
+    Entity c;
+    Entity d;
+    int action;
+    // What Look saw of the root's children: how many, in order by FirstChild and NextSibling, and by Child
+    int count;
+    Entity walked0;
+    Entity walked1;
+    Entity walked2;
+    Entity walked3;
+    int walked;
+    Entity indexed0;
+    Entity indexed1;
+    Entity indexed2;
+    Entity indexed3;
+    Entity before; // Child(root, -1)
+    Entity past;   // Child(root, count)
+    // ...and of a's
+    int under;
+    Entity under0;
+    Entity under1;
+    // ...and of an entity that is no longer there
+    int gone;
+    Entity goneFirst;
+    Entity goneChild;
+    Entity goneNext;
+    // ...and of all that is under the root, depth first, by NextUnder and by the links one at a time: how many, how
+    // many without what is under a, and whether the two walks met the same entities in the same order
+    int deep;
+    int shallow;
+    bool alike;
+    int kids;    // How many the root has and whether c is there, asked in functions that ask the World nothing else
+    bool there;
+    // A Ship spawned, and its parts in the order Look met them, a digit each: its children's, then the mast's
+    Entity ship;
+    int parts;
+    int mast;
+    Entity mastSeen; // kept once seen, to be asked after the ship is destroyed
+    Entity lampSeen;
+}
+
+component Part
+{
+    int n;
+}
+
+// A prefab with children: they are given their parent in the order they are written, so they come in it
+prefab Ship
+{
+    Transform { };
+    Part { n = 0 };
+    entity Bow { Transform { }; Part { n = 1 }; }
+    entity Mast
+    {
+        Transform { };
+        Part { n = 2 };
+        entity Flag { Transform { }; Part { n = 4 }; }
+        entity Lamp { Transform { }; Part { n = 5 }; }
+    }
+    entity Stern { Transform { }; Part { n = 3 }; }
+}
+
+local singleton Grove
+{
+    LocalEntity root;
+    LocalEntity a;
+    LocalEntity b;
+    bool ready;
+    int count;
+    LocalEntity first;
+    LocalEntity second;
+    int kids;
+}
+
+scene Main { }
+
+event(EarlySpawned) Setup(with Main, mut Tree tree)
+{
+    tree.root = Spawn(Transform);
+    tree.a = Spawn(Transform { localPosition = float3(1, 0, 0) });
+    tree.b = Spawn(Transform { localPosition = float3(2, 0, 0) });
+    tree.c = Spawn(Transform { localPosition = float3(3, 0, 0) });
+    tree.d = Spawn(Transform { localPosition = float3(4, 0, 0) });
+    tree.a.SetParent(tree.root);
+    tree.b.SetParent(tree.root);
+    tree.c.SetParent(tree.root);
+    tree.d.SetParent(tree.a);
+}
+
+system Look(mut Tree tree, World world)
+{
+    tree.count = world.ChildCount(tree.root);
+    tree.walked0 = default;
+    tree.walked1 = default;
+    tree.walked2 = default;
+    tree.walked3 = default;
+    mut var n = 0;
+    for (var child = world.FirstChild(tree.root); child != default; child = world.NextSibling(child))
+    {
+        if (n == 0) tree.walked0 = child;
+        if (n == 1) tree.walked1 = child;
+        if (n == 2) tree.walked2 = child;
+        if (n == 3) tree.walked3 = child;
+        n++;
+    }
+    tree.walked = n;
+    tree.indexed0 = world.Child(tree.root, 0);
+    tree.indexed1 = world.Child(tree.root, 1);
+    tree.indexed2 = world.Child(tree.root, 2);
+    tree.indexed3 = world.Child(tree.root, 3);
+    tree.before = world.Child(tree.root, -1);
+    tree.past = world.Child(tree.root, tree.count);
+    tree.under = world.ChildCount(tree.a);
+    tree.under0 = world.Child(tree.a, 0);
+    tree.under1 = world.Child(tree.a, 1);
+    tree.gone = world.ChildCount(tree.c);
+    tree.goneFirst = world.FirstChild(tree.c);
+    tree.goneChild = world.Child(tree.c, 0);
+    tree.goneNext = world.NextSibling(tree.c);
+    var deep = Under(world, tree.root, default);
+    var shallow = Under(world, tree.root, tree.a);
+    tree.kids = KidsOf(world, tree.root);
+    tree.there = There(world, tree.c);
+    tree.deep = deep.count;
+    tree.shallow = shallow.count;
+    tree.alike = Same(deep, UnderByLinks(world, tree.root, default)) && Same(shallow, UnderByLinks(world, tree.root, tree.a));
+    tree.parts = 0;
+    tree.mast = 0;
+    if (tree.ship != default)
+    {
+        for (var part = world.FirstChild(tree.ship); part != default; part = world.NextSibling(part))
+            tree.parts = tree.parts * 10 + world.Get<Part>(part).n;
+        var mast = world.Child(tree.ship, 1);
+        if (mast != default) tree.mastSeen = mast;
+        if (mast != default) tree.lampSeen = world.Child(mast, 1);
+        for (var i = 0; i < world.ChildCount(mast); i++)
+            tree.mast = tree.mast * 10 + world.Get<Part>(world.Child(mast, i)).n;
+    }
+}
+
+int KidsOf(World world, Entity e) { return Kids(world, e); }
+int Kids(World world, Entity e) { return world.ChildCount(e); }
+bool There(World world, Entity e) { return world.Exists(e); }
+int LocalKids(World world, LocalEntity e) { return world.ChildCount(e); }
+
+// `from` and what is under it, passing over what is under `but`
+List<Entity> Under(World world, Entity from, Entity but)
+{
+    mut List<Entity> met = [];
+    for (var at = from; at != default; at = world.NextUnder(from, at, at != but)) met.Add(at);
+    return met;
+}
+
+List<Entity> UnderByLinks(World world, Entity from, Entity but)
+{
+    mut List<Entity> met = [];
+    mut var at = from;
+    if (from == default) return met;
+    while (true)
+    {
+        met.Add(at);
+        var down = at != but ? world.FirstChild(at) : default;
+        if (down != default && down != from && world.Parent(down) == at)
+        {
+            at = down;
+            continue;
+        }
+        while (true)
+        {
+            if (at == from || at == default) return met;
+            var after = world.NextSibling(at);
+            var above = world.Parent(at);
+            if (after != default && after != from && world.Parent(after) == above)
+            {
+                at = after;
+                break;
+            }
+            at = above;
+        }
+    }
+}
+
+bool Same(List<Entity> a, List<Entity> b)
+{
+    if (a.count != b.count) return false;
+    for (var i = 0; i < a.count; i++)
+        if (a[i] != b[i]) return false;
+    return true;
+}
+
+// Each change is there when the tick ends, so what Look sees of it is the next tick's
+system Change(mut Tree tree)
+{
+    switch (tree.action)
+    {
+        case 1: tree.a.SetParent(tree.root); break; // The parent it has: nothing moves
+        case 2: tree.a.SetParent(default); break;
+        case 3: tree.a.SetParent(tree.root); break; // Given later: it goes last
+        case 4: tree.c.Destroy(); break;
+        case 5: tree.b.SetParent(tree.a); break;
+        case 6: tree.root.SetParent(tree.d); break; // Under its own descendant: refused, nothing changes
+        case 7: tree.root.Destroy(); break; // ...and what is under it with it
+        case 8: tree.ship = Spawn(Ship); break;
+        case 9: tree.ship.Destroy(); break;
+    }
+    tree.action = 0;
+}
+
+// The local world's own links, in a view
+view Plant(mut Grove grove, World world)
+{
+    if (!grove.ready)
+    {
+        grove.root = local Spawn(Transform);
+        grove.a = local Spawn(Transform);
+        grove.b = local Spawn(Transform);
+        grove.b.SetParent(grove.root);
+        grove.a.SetParent(grove.root);
+        grove.ready = true;
+    }
+    grove.count = world.ChildCount(grove.root);
+    grove.first = world.FirstChild(grove.root);
+    grove.second = world.Child(grove.root, 1);
+    grove.kids = LocalKids(world, grove.root);
+}

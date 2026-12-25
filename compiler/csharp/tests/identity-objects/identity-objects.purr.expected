@@ -1,0 +1,107 @@
+settings
+{
+    title = "Objects";
+    tickRate = 30;
+    maxPlayers = 2;
+}
+
+scene Main { }
+
+event(EarlySpawned) Game_Setup(with Main)
+{
+    var owner = Spawn(Health);
+    var point = Spawn(Health);
+    Spawn(Gun { owner = owner, muzzle = point, spawnPoint = point });
+}
+
+component Gun
+{
+    Entity muzzle;
+    Entity spawnPoint;
+    List<Entity> waypoints;
+    Entity<Health> owner;
+    float3 at;
+    float3 ahead;
+    int count;
+    bool there;
+}
+
+[Tick]
+system Gun_Reads(mut Gun gun, World world)
+{
+    gun.at = world.LocalToWorld(gun.muzzle).c3.xyz;
+    var muzzleRotation = Math.Mul(UnityRotationOf(world.ParentToWorld(gun.muzzle)), world.Get<Transform>(gun.muzzle).localRotation);
+    gun.ahead = Math.Forward(muzzleRotation) + Math.Up(muzzleRotation);
+    gun.at += world.Get<Transform>(gun.spawnPoint).localPosition;
+    gun.there = world.Exists(gun.muzzle) && (world.Exists(gun.spawnPoint));
+    if (world.Has<Health>(gun.spawnPoint)) gun.count += 1;
+    if (world.Has<Health>(gun.muzzle)) gun.count += world.Get<Health>(gun.muzzle).hp;
+    gun.count += gun.waypoints.count;
+    foreach (var point in gun.waypoints) gun.at += world.LocalToWorld(point).c3.xyz;
+}
+
+[Tick]
+system Gun_Changes(Gun gun, mut World world)
+{
+    world.Edit<Transform>(gun.muzzle, muzzleTransform)
+    {
+        muzzleTransform.localPosition = gun.at;
+        muzzleTransform.localRotation = Math.Mul(muzzleTransform.localRotation, quaternion.Euler(float3(0, 90, 0) * 0.017453292));
+    }
+    world.Edit<Transform>(gun.spawnPoint, spawnPointTransform)
+    {
+        spawnPointTransform.position = gun.at;
+    }
+}
+
+[Tick]
+system Gun_Keeps(mut Gun gun, World world)
+{
+    var above = world.Parent(this);
+    if (above != default) gun.at = world.LocalToWorld(above).c3.xyz;
+    Entity nearest = Gun_Nearest(gun, world, gun.muzzle, gun.spawnPoint);
+    gun.muzzle = nearest;
+    gun.spawnPoint = gun.owner;
+    gun.waypoints.Add(this);
+    if (world.Parent(gun.muzzle) == gun.spawnPoint) gun.count = 0;
+    if (gun.muzzle == gun.spawnPoint) gun.count = 1;
+    if (gun.count > 50) gun.muzzle = default;
+    if (Gun_Same(this, gun.spawnPoint)) gun.count += 1;
+}
+
+[Tick]
+system Gun_Ends(Gun gun)
+{
+    if (gun.count == 20) this.SetParent(Maybe(gun.muzzle));
+    if (gun.count == 30) gun.muzzle.SetParent(default);
+    if (gun.count > 100) Maybe(gun.spawnPoint).Destroy();
+}
+
+component Health
+{
+    int hp = 10;
+}
+
+[Tick]
+system Health_Mend(mut Health health)
+{
+    health.hp += 1;
+}
+
+Entity Gun_Nearest(Gun gun, World world, Entity a, Entity b)
+{
+    return Math.LengthSq((world.LocalToWorld(a).c3.xyz - gun.at)) < Math.LengthSq((world.LocalToWorld(b).c3.xyz - gun.at)) ? a : b;
+}
+
+bool Gun_Same(Entity a, Entity b)
+{
+    return a == b;
+}
+
+// The rotation of what a matrix places: where its z axis points, with its y axis up. Unity's transform.rotation
+// of an entity is this of what is above it (world.ParentToWorld), before its own localRotation. Under a parent
+// that is turned and scaled unevenly Unity's differs: it keeps each parent's rotation whatever the scales do.
+quaternion UnityRotationOf(float4x4 matrix)
+{
+    return quaternion.LookRotation(matrix.c2.xyz, matrix.c1.xyz);
+}

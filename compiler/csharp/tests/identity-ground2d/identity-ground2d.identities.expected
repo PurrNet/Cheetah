@@ -1,0 +1,45 @@
+{ "version": 1, "assembly": "Game",
+  "identities": [
+    { "name": "Grounder", "class": "Grounder", "file": "Grounder.cs", "line": 12, "transform": false,
+      "fields": [
+        { "name": "ticks", "key": "ticks", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "grounded", "key": "grounded", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "wet", "key": "wet", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "anything", "key": "anything", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "nowhere", "key": "nowhere", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "onFloor", "key": "onFloor", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "colliderOnFloor", "key": "colliderOnFloor", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "askedOnFloor", "key": "askedOnFloor", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "askedWet", "key": "askedWet", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "points", "key": "points", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "listedPoints", "key": "listedPoints", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "fitted", "key": "fitted", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "colliders", "key": "colliders", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "normal", "key": "normal", "kind": "state", "serialized": true, "shape": 2 },
+        { "name": "floorFirst", "key": "floorFirst", "kind": "state", "serialized": true, "shape": 1 }
+      ],
+      "requires": ["Box2D.Body"],
+      "methods": [{ "purr": "Grounder_Ask", "method": "Ask", "kind": "simulate", "line": 22 }],
+      "commands": [] },
+    { "name": "Pool", "class": "Pool", "file": "Pool.cs", "line": 9, "transform": false,
+      "fields": [
+        { "name": "ticks", "key": "ticks", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "held", "key": "held", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "holdsCrate", "key": "holdsCrate", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "touchesCrate", "key": "touchesCrate", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "touchesFloor", "key": "touchesFloor", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "onDefault", "key": "onDefault", "kind": "state", "serialized": true, "shape": 1 }
+      ],
+      "requires": [],
+      "methods": [{ "purr": "Pool_Ask", "method": "Ask", "kind": "simulate", "line": 15 }],
+      "commands": [] }
+  ],
+  "shapes": [
+    { "form": "number", "type": "int" },
+    { "form": "bool", "type": "bool" },
+    { "form": "float2", "type": "float2", "cs": "UnityEngine.Vector2" }
+  ],
+  "enums": [],
+  "classes": [
+    { "name": "Rules", "class": "Rules", "file": "Rules.cs", "line": 15, "methods": [{ "purr": "Rules_Setup", "method": "Setup", "kind": "on", "line": 18 }], "commands": [] }
+  ] }

@@ -1,0 +1,6 @@
+// expect: command 'Rename' must take its sender
+// expect: write 'Rename(..., PlayerID sender)', and check that the sender is allowed to do it
+// expect: or write 'with ownership' to only run it for entities the sender owns
+component Name { string value; }
+scene Main { }
+command(string text) Rename(mut Name name) { name.value = text; }

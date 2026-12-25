@@ -1,0 +1,3 @@
+// expect: 'PACKAGE_BOX2D' can't be defined here: names starting with PURR_ or PACKAGE_ are reserved
+#undef PACKAGE_BOX2D
+scene Main { }

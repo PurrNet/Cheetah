@@ -1,0 +1,71 @@
+{ "version": 1, "assembly": "Game",
+  "identities": [
+    { "name": "Baller", "class": "Baller", "file": "Baller.cs", "line": 7, "transform": false,
+      "fields": [
+        { "name": "ticks", "key": "ticks", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "mode", "key": "mode", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "joint", "key": "joint", "kind": "state", "serialized": false, "shape": 1 }
+      ],
+      "requires": [],
+      "methods": [{ "purr": "Baller_FixedUpdate", "method": "FixedUpdate", "kind": "simulate", "line": 13 }],
+      "commands": [] },
+    { "name": "Lifter", "class": "Lifter", "file": "Lifter.cs", "line": 7, "transform": false,
+      "fields": [
+        { "name": "target", "key": "target", "kind": "state", "serialized": true, "shape": 2 },
+        { "name": "ticks", "key": "ticks", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "joint", "key": "joint", "kind": "state", "serialized": false, "shape": 1 }
+      ],
+      "requires": [],
+      "methods": [{ "purr": "Lifter_FixedUpdate", "method": "FixedUpdate", "kind": "simulate", "line": 14 }],
+      "commands": [] },
+    { "name": "Spinner", "class": "Spinner", "file": "Spinner.cs", "line": 8, "transform": false,
+      "fields": [
+        { "name": "spin", "key": "spin", "kind": "state", "serialized": true, "shape": 2 },
+        { "name": "ticks", "key": "ticks", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "joint", "key": "joint", "kind": "state", "serialized": false, "shape": 1 }
+      ],
+      "requires": [],
+      "methods": [{ "purr": "Spinner_FixedUpdate", "method": "FixedUpdate", "kind": "simulate", "line": 15 }],
+      "commands": [] },
+    { "name": "Turner", "class": "Turner", "file": "Turner.cs", "line": 7, "transform": false,
+      "fields": [
+        { "name": "spring", "key": "spring", "kind": "state", "serialized": true, "shape": 2 },
+        { "name": "damper", "key": "damper", "kind": "state", "serialized": true, "shape": 2 },
+        { "name": "most", "key": "most", "kind": "state", "serialized": true, "shape": 2 },
+        { "name": "targetX", "key": "targetX", "kind": "state", "serialized": true, "shape": 2 },
+        { "name": "ticks", "key": "ticks", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "mode", "key": "mode", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "joint", "key": "joint", "kind": "state", "serialized": false, "shape": 1 }
+      ],
+      "requires": [],
+      "methods": [{ "purr": "Turner_FixedUpdate", "method": "FixedUpdate", "kind": "simulate", "line": 14 }],
+      "commands": [] },
+    { "name": "Wild", "class": "Wild", "file": "Wild.cs", "line": 10, "transform": false,
+      "fields": [
+        { "name": "zero", "key": "zero", "kind": "state", "serialized": true, "shape": 2 },
+        { "name": "spring", "key": "spring", "kind": "state", "serialized": true, "shape": 2 },
+        { "name": "damper", "key": "damper", "kind": "state", "serialized": true, "shape": 2 },
+        { "name": "most", "key": "most", "kind": "state", "serialized": true, "shape": 2 },
+        { "name": "spinX", "key": "spinX", "kind": "state", "serialized": true, "shape": 2 },
+        { "name": "spinY", "key": "spinY", "kind": "state", "serialized": true, "shape": 2 },
+        { "name": "spinZ", "key": "spinZ", "kind": "state", "serialized": true, "shape": 2 },
+        { "name": "placeX", "key": "placeX", "kind": "state", "serialized": true, "shape": 2 },
+        { "name": "turnX", "key": "turnX", "kind": "state", "serialized": true, "shape": 2 },
+        { "name": "turnW", "key": "turnW", "kind": "state", "serialized": true, "shape": 2 },
+        { "name": "ticks", "key": "ticks", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "joint", "key": "joint", "kind": "state", "serialized": false, "shape": 1 }
+      ],
+      "requires": [],
+      "methods": [{ "purr": "Wild_FixedUpdate", "method": "FixedUpdate", "kind": "simulate", "line": 17 }],
+      "commands": [] }
+  ],
+  "shapes": [
+    { "form": "number", "type": "int" },
+    { "form": "entity", "type": "Entity" },
+    { "form": "number", "type": "float" }
+  ],
+  "enums": [],
+  "jointsDriven": true,
+  "classes": [
+    { "name": "Rules", "class": "Rules", "file": "Rules.cs", "line": 22, "methods": [{ "purr": "Rules_Setup", "method": "Setup", "kind": "on", "line": 25 }], "commands": [] }
+  ] }

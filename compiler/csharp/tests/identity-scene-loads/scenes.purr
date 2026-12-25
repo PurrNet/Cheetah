@@ -1,0 +1,27 @@
+// What the bake declares of a project whose C# loads scenes (compiler/cli/unity_assets.c, scene_loads), as far as the
+// lowered code calls it
+namespace UnityEngine
+{
+    event SceneRequest
+    {
+        int index;
+        string name;
+        int mode;
+        bool again;
+    }
+
+    void LoadSceneAt(int index, int mode)
+    {
+        Send(SceneRequest { index = index, mode = mode });
+    }
+
+    void LoadSceneNamed(string name, int mode)
+    {
+        Send(SceneRequest { index = -1, name = name, mode = mode });
+    }
+
+    void LoadSceneAgain(int offset, int mode)
+    {
+        Send(SceneRequest { index = offset, mode = mode, again = true });
+    }
+}

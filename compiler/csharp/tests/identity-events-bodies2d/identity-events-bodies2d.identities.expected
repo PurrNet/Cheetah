@@ -1,0 +1,30 @@
+{ "version": 1, "assembly": "Game",
+  "identities": [
+    { "name": "Ball", "class": "Ball", "file": "Ball.cs", "line": 9, "transform": false,
+      "fields": [
+        { "name": "bell", "key": "bell", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "pushes", "key": "pushes", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "rb", "key": "rb", "kind": "unity", "serialized": false, "own": true }
+      ],
+      "requires": ["Box2D.Body"],
+      "methods": [{ "purr": "Ball_OnSpawned", "method": "OnSpawned", "kind": "on", "line": 21 }],
+      "commands": [] },
+    { "name": "Bell", "class": "Bell", "file": "Bell.cs", "line": 6, "transform": false,
+      "fields": [
+        { "name": "rung", "key": "rung", "kind": "state", "serialized": true, "shape": 1 }
+      ],
+      "requires": [],
+      "methods": [{ "purr": "Bell_Ring", "method": "Ring", "kind": "simulate", "line": 12 }],
+      "commands": [],
+      "shown": [
+        { "timing": "once", "method": "Ring", "line": 16, "lines": 1, "event": "PurrShown_Game_int", "id": 1540721282, "plays": "Purr__Once0", "values": [{ "name": "rung", "type": "int" }], "reads": [] }
+      ] }
+  ],
+  "shapes": [
+    { "form": "entity", "type": "Entity", "of": "Bell" },
+    { "form": "number", "type": "int" }
+  ],
+  "enums": [],
+  "classes": [
+    { "name": "Rules", "class": "Rules", "file": "Rules.cs", "line": 11, "methods": [{ "purr": "Rules_Setup", "method": "Setup", "kind": "on", "line": 14 }], "commands": [] }
+  ] }

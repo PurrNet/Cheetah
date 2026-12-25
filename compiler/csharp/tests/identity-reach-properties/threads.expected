@@ -1,0 +1,4 @@
+AuraWeapon_Tick (per entity): across threads
+Gatherer_Tick (per entity): on one thread: it edits Node through its World, on any entity, and in Gatherer_FindWork what it reads of Node reaches code that takes more than plain values from the row
+Node_Rest (per entity): across threads
+Watcher_Look (per entity): across threads

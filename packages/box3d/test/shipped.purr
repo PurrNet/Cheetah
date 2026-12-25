@@ -1,0 +1,91 @@
+using Box3D;
+// A level as a bake writes one, big enough that a player who joins should be told of it instead of sent it: a mesh and
+// a terrain in the pack, made here by build code (shipped_test.c)
+settings { maxPlayers = 2; }
+build void Word(mut List<byte> to, int value)
+{
+    for (int i = 0; i < 4; i++) to.Add(byte((value >> (8 * i)) & 255));
+}
+build void Name(mut List<byte> to, string name)
+{
+    foreach (var c in name) to.Add(byte(int(c)));
+}
+// "PURRMESH": 48 by 48 squares, half a meter each, that roll: 4,608 triangles
+const int SIDE = 48;
+build List<byte> Ground()
+{
+    mut List<byte> to = [];
+    Name(to, "PURRMESH");
+    Word(to, 1); Word(to, (SIDE + 1) * (SIDE + 1)); Word(to, 6 * SIDE * SIDE); Word(to, 0);
+    for (int z = 0; z <= SIDE; z++)
+        for (int x = 0; x <= SIDE; x++)
+        {
+            Word(to, Math.AsInt(x * 0.5 - 12));
+            Word(to, Math.AsInt(float((x * 7 + z * 13) % 17) * 0.02));
+            Word(to, Math.AsInt(z * 0.5 - 12));
+        }
+    for (int z = 0; z < SIDE; z++)
+        for (int x = 0; x < SIDE; x++)
+        {
+            int at = z * (SIDE + 1) + x;
+            Word(to, at); Word(to, at + SIDE + 1); Word(to, at + 1);
+            Word(to, at + 1); Word(to, at + SIDE + 1); Word(to, at + SIDE + 2);
+        }
+    return to;
+}
+// "PURRTERR": 65 by 65 heights a meter apart, 4 m high
+const int HEIGHTS = 65;
+build List<byte> Hills()
+{
+    mut List<byte> to = [];
+    Name(to, "PURRTERR");
+    Word(to, 1); Word(to, HEIGHTS); Word(to, HEIGHTS); Word(to, 0);
+    Word(to, Math.AsInt(1.0)); Word(to, Math.AsInt(4.0)); Word(to, Math.AsInt(1.0));
+    for (int i = 0; i < HEIGHTS * HEIGHTS; i++) Word(to, Math.AsInt(float((i * 31) % 97) / 97));
+    return to;
+}
+asset List<byte> ground = Ground();
+asset List<byte> hills = Hills();
+component Falling { }
+component Own { }
+singleton Ask { bool more; }
+singleton Told { local int met; }
+scene Main { }
+scene Later { }
+event(EarlySpawned) Setup(with Main, mut Physics physics)
+{
+    physics.sleeping = false;
+    Spawn(Body { type = BodyType.Static }, MeshCollider { baked = ground });
+    // The same mesh cooked another way: a mesh of its own, of the same asset
+    Spawn(Body { type = BodyType.Static, position = float3(40, 0, 0) },
+          MeshCollider { baked = ground, scale = float3(-2, 1, 1.5), offset = float3(0, 1, 0), rotation = quaternion.AxisAngle(float3(0, 1, 0), 0.3) });
+    Spawn(Body { type = BodyType.Static, position = float3(-90, 0, 0) }, HeightFieldCollider { baked = hills, scale = float3(1, 0.5, 1) });
+    // One of the match's own, which no asset has: it's sent as it is
+    Spawn(Body { type = BodyType.Static, position = float3(0, 0, 60) },
+          MeshCollider { vertices = [float3(-5, 0, -5), float3(5, 0, -5), float3(0, 0, 5)], indices = [0, 2, 1] }, Own);
+    for (int i = 0; i < 24; i++)
+        Spawn(Body { position = float3(i % 6 * 2 - 5, 3, i / 6 * 2 - 3) }, Sphere { radius = 0.3 }, Falling);
+    Spawn(Body { position = float3(40, 5, 0) }, Sphere { radius = 0.3 }, Falling);
+    Spawn(Body { position = float3(-80, 5, 10) }, Sphere { radius = 0.3 }, Falling);
+    Spawn(Body { position = float3(0, 3, 60) }, Sphere { radius = 0.3 }, Falling);
+}
+// A level that comes once the match is on
+event(EarlySpawned) More(with Later)
+{
+    Spawn(Body { type = BodyType.Static, position = float3(0, -20, 0) }, MeshCollider { baked = ground, scale = float3(3, 2, 3) });
+    Spawn(Body { position = float3(0, -17, 0) }, Sphere { radius = 0.3 }, Falling);
+}
+system Load(mut Ask ask)
+{
+    if (!ask.more) return;
+    ask.more = false;
+    Scene.Load(Later { });
+}
+view Look(Physics physics, mut Told told)
+{
+    told.met = 0;
+    if (physics.Raycast(float3(1, 10, 1), float3(1, -5, 1), out _)) told.met += 1;
+    if (physics.Raycast(float3(41, 10, 1), float3(41, -5, 1), out _)) told.met += 2;
+    if (physics.Raycast(float3(-80.3, 10, 10.2), float3(-80.3, -5, 10.2), out _)) told.met += 4;
+    if (physics.Raycast(float3(0, 10, 60), float3(0, -5, 60), out _)) told.met += 8;
+}

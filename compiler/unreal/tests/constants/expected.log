@@ -1,0 +1,22 @@
+up 7 9 12, yaw 90
+most 9, reach 2.5, slots 4
+sum 160, rates 3.5, costs 10 20, has 1
+wares 1 2.5, 1.5, 7
+strong 500 1.5 500, light 5 0.25
+plain 3 0.5 3, named rope 4
+places 3, 2, spots 3 2.5
+hello shop own 8
+anntwo
+bobtwo
+cattwo
+bob is 1 of 3, last cat, 0
+first 0, second 2, now 2
+a 7, b 4
+a 3, kept 30 31 104, i 2
+either 1, side 10, asked 9
+part 2.00, whole 6, asked 7
+3, 9 2 3, has 0
+least 1.5, most 7.0, first 4, ordered 4 5
+pi 3.1416, half 1.5708, two 6.2832, double 3.141593, near 1
+ints 2147483647 -2147483648, bytes 255, lowest 1
+slanted 1.414 1 2, ahead 1

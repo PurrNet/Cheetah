@@ -1,0 +1,105 @@
+// Generated from the project's simulated GDScript by Purr's Godot addon. Do not edit: edit the scripts.
+settings { title = "Test"; tickRate = 60; maxPlayers = 16; }
+scene Main { }
+component GodotSource { int node; } // Which node of the main scene an entity stands for
+component GodotScene { int scene; } // Which scene an entity code instantiated stands for
+
+component Arena
+{
+    float nearest = 0.0;
+    float turned = 0.0;
+}
+
+[Tick]
+system Arena__step(mut Arena arena, Transform transform, mut World world, query (with Snake) everySnake)
+{
+    foreach (var snake in everySnake)
+    {
+        arena.nearest = Math.Distance(transform.localPosition.xy, Godot.LocalPositionOf2D(world, snake.entity));
+        arena.turned = Godot.AngleOf2D(world, snake.entity) + (Godot.GlobalAngleOf2D(world, snake.entity) * 57.29577951308232);
+        Godot.SetLocalPositionOf2D(world, snake.entity, float2(4, 8));
+        { mut var placed_19_9 = Godot.LocalPositionOf2D(world, snake.entity); placed_19_9.y = 3.0; Godot.SetLocalPositionOf2D(world, snake.entity, placed_19_9); }
+        Godot.SetPositionOf2D(world, snake.entity, Godot.PositionOf2D(world, snake.entity) + (float2(1, 0)));
+        Godot.SetAngleOf2D(world, snake.entity, 0.5);
+        Godot.SetGlobalAngleOf2D(world, snake.entity, ((Godot.GlobalAngleOf2D(world, snake.entity) * 57.29577951308232) + (10.0)) * 0.017453292519943295);
+        snake.entity.Snap();
+    }
+}
+
+component Snake
+{
+    int2 cell = int2(0, 0);
+}
+
+[Tick]
+system Snake__step(Snake snake, mut Transform transform)
+{
+    transform.localPosition.y = 10.0;
+    transform.localPosition.x += 2.0;
+    transform.localPosition = float3((float2(snake.cell) * 16.0).x, (float2(snake.cell) * 16.0).y, 0.0);
+}
+
+event(EarlySpawned) FillMain(with Main)
+{
+}
+
+// What this machine's code hears of Purr's own events (the runner's signals)
+[Embed] local event(PlayerJoined heard) PurrEmbed_PlayerJoined() { }
+[Embed] local event(verified PlayerJoined heard) PurrEmbed_PlayerJoined_Verified() { }
+[Embed] local event(PlayerLeft heard) PurrEmbed_PlayerLeft() { }
+[Embed] local event(verified PlayerLeft heard) PurrEmbed_PlayerLeft_Verified() { }
+[Embed] local event(verified Spawned heard) PurrEmbed_Spawned_Verified() { }
+[Embed] local event(verified Destroyed heard) PurrEmbed_Destroyed_Verified() { }
+[Embed] local event(verified Shown heard) PurrEmbed_Shown_Verified() { }
+[Embed] local event(verified Hidden heard) PurrEmbed_Hidden_Verified() { }
+
+// What the scripts call of Godot's nodes, on another entity
+namespace Godot
+{
+    quaternion TurnBack(World world, Entity e) // Its parents' rotation, undone
+    {
+        var above = world.ParentToWorld(e);
+        return Math.Inverse(quaternion.LookRotation(above.c2.xyz, above.c1.xyz));
+    }
+    float2 PositionOf2D(World world, Entity e)
+    {
+        Expected(e);
+        if (world.Has<Transform>(e)) return world.LocalToWorld(e).c3.xy;
+        return default;
+    }
+    float2 LocalPositionOf2D(World world, Entity e)
+    {
+        Expected(e);
+        if (world.TryGet<Transform>(e, out var t)) return t.localPosition.xy;
+        return default;
+    }
+    float AngleOf2D(World world, Entity e)
+    {
+        Expected(e);
+        if (world.TryGet<Transform>(e, out var t)) return Math.Atan2(2.0 * (t.localRotation.value.w * t.localRotation.value.z + t.localRotation.value.x * t.localRotation.value.y), 1.0 - 2.0 * (t.localRotation.value.y * t.localRotation.value.y + t.localRotation.value.z * t.localRotation.value.z));
+        return 0.0;
+    }
+    float GlobalAngleOf2D(World world, Entity e)
+    {
+        Expected(e);
+        if (world.Has<Transform>(e)) { var at = world.LocalToWorld(e); return Math.Atan2(at.c0.y, at.c0.x); }
+        return 0.0;
+    }
+    void SetPositionOf2D(mut World world, Entity e, float2 v)
+    {
+        world.Edit<Transform>(e, t) { t.position = float3(v.x, v.y, t.position.z); }
+    }
+    void SetLocalPositionOf2D(mut World world, Entity e, float2 v)
+    {
+        world.Edit<Transform>(e, t) { t.localPosition = float3(v.x, v.y, t.localPosition.z); }
+    }
+    void SetAngleOf2D(mut World world, Entity e, float v)
+    {
+        world.Edit<Transform>(e, t) { t.localRotation = quaternion.AxisAngle(float3(0.0, 0.0, 1.0), v); }
+    }
+    void SetGlobalAngleOf2D(mut World world, Entity e, float v)
+    {
+        quaternion back = Godot.TurnBack(world, e);
+        world.Edit<Transform>(e, t) { t.localRotation = back * quaternion.AxisAngle(float3(0.0, 0.0, 1.0), v); }
+    }
+}

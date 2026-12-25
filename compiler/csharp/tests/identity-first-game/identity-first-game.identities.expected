@@ -1,0 +1,30 @@
+{ "version": 1, "assembly": "Game",
+  "identities": [
+    { "name": "Body", "class": "Body", "file": "Body.cs", "line": 4, "transform": false,
+      "fields": [
+        { "name": "position", "key": "position", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "velocity", "key": "velocity", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "radius", "key": "radius", "kind": "state", "serialized": true, "shape": 1, "default": "20" },
+        { "name": "shown", "key": "shown", "kind": "local", "serialized": true, "lowered": "none", "shape": 0 },
+        { "name": "shade", "key": "shade", "kind": "local", "serialized": true, "lowered": "none", "shape": 2 }
+      ],
+      "requires": [],
+      "methods": [{ "purr": "Body_Steer", "method": "Steer", "kind": "simulate", "line": 14 }, { "purr": "Body_Move", "method": "Move", "kind": "simulate", "line": 19 }],
+      "commands": [],
+      "views": [{ "method": "ShowPlayer", "kind": "view", "takes": ["in component", "in singleton"], "file": "FirstGame.cs", "line": 12 }] },
+    { "name": "Ball", "class": "Ball", "file": "Extras/Ball.cs", "line": 4, "transform": false,
+      "fields": [],
+      "requires": ["Body"],
+      "methods": [{ "purr": "Ball_Bounce", "method": "Bounce", "kind": "simulate", "line": 9 }],
+      "commands": [],
+      "views": [{ "method": "Show", "kind": "view", "takes": [], "line": 17 }] }
+  ],
+  "shapes": [
+    { "form": "float2", "type": "float2", "cs": "UnityEngine.Vector2" },
+    { "form": "number", "type": "float" },
+    { "form": "color", "type": "Color", "cs": "UnityEngine.Color" }
+  ],
+  "enums": [],
+  "classes": [
+    { "name": "FirstGame", "class": "FirstGame", "file": "FirstGame.cs", "line": 36, "methods": [{ "purr": "FirstGame_Setup", "method": "Setup", "kind": "on", "line": 39 }, { "purr": "FirstGame_AddPlayer", "method": "AddPlayer", "kind": "on", "line": 43 }], "commands": [] }
+  ] }

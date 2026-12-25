@@ -1,0 +1,3 @@
+// expect: must take plain values or buffers of plain values
+scene Main { }
+[Native] int Read(Time time) { return time.tick; }

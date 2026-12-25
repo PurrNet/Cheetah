@@ -1,0 +1,3 @@
+// expect: only a struct can have type parameters, not a component
+scene Main { }
+component Slot<T> { T value; }

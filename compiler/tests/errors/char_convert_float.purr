@@ -1,0 +1,5 @@
+// expect: char(...) takes an int, a character code, not float
+// expect: convert it to an int first: 'char(int(x))'
+scene Main { }
+singleton Seen { int n; string name = "ab"; char mark; }
+system S(mut Seen seen) { seen.mark = char(1.5); }

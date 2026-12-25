@@ -1,0 +1,94 @@
+settings
+{
+    title = "PurrAnimator IK";
+    tickRate = 60;
+    maxPlayers = 1;
+}
+
+scene Main { }
+
+event(EarlySpawned) Rules_Setup(with Main)
+{
+    Spawn(Reacher, Animator.Animated, Transform);
+}
+
+component Reacher
+{
+    float3 footGoal;
+    float3 handGoal;
+    float3 foot;
+    float3 hand;
+    quaternion grip;
+    quaternion turned;
+    int ticks;
+}
+
+[Tick]
+system Reacher_Count(mut Reacher reacher)
+{
+    reacher.ticks += 1;
+}
+
+[After(Reacher_Count)]
+[Tick]
+system Reacher_Reach(Transform transform, Reacher reacher, mut Animator.Animated anim, Time time, World world)
+{
+    Animator.SetIKPosition(anim, time, Animator.HumanBone(anim.controller, 5), AnimatorIKPlace(Math.Mul(world.ParentToWorld(this), float4x4.TRS(transform.localPosition, transform.localRotation, transform.localScale)), reacher.footGoal));
+    Animator.SetIKPositionWeight(anim, time, Animator.HumanBone(anim.controller, 5), reacher.ticks >= 2 ? 1 : 0);
+    Animator.SetIKPosition(anim, time, Animator.BoneIndex(anim.controller, "Hips/Spine/Chest/LeftUpperArm/LeftLowerArm/LeftHand"), AnimatorIKPlace(Math.Mul(world.ParentToWorld(this), float4x4.TRS(transform.localPosition, transform.localRotation, transform.localScale)), reacher.handGoal));
+    Animator.SetIKPositionWeight(anim, time, Animator.BoneIndex(anim.controller, "Hips/Spine/Chest/LeftUpperArm/LeftLowerArm/LeftHand"), 1);
+    Animator.SetIKRotation(anim, time, Animator.HumanBone(anim.controller, 18), AnimatorIKTurn(Math.Mul(world.ParentToWorld(this), float4x4.TRS(transform.localPosition, transform.localRotation, transform.localScale)), reacher.grip));
+    Animator.SetIKRotationWeight(anim, time, Animator.HumanBone(anim.controller, 18), 1);
+}
+
+[Tick]
+system Reacher_Read(Transform transform, mut Reacher reacher, Animator.Animated anim, World world)
+{
+    reacher.foot = AnimatorBonePosition(Math.Mul(world.ParentToWorld(this), float4x4.TRS(transform.localPosition, transform.localRotation, transform.localScale)), anim, Animator.HumanBone(anim.controller, 5));
+    reacher.hand = AnimatorBonePosition(Math.Mul(world.ParentToWorld(this), float4x4.TRS(transform.localPosition, transform.localRotation, transform.localScale)), anim, Animator.HumanBone(anim.controller, 17));
+    reacher.turned = AnimatorBoneRotation(Math.Mul(world.ParentToWorld(this), float4x4.TRS(transform.localPosition, transform.localRotation, transform.localScale)), anim, Animator.HumanBone(anim.controller, 18));
+}
+
+// A bone's pose in the animated object's space; where the avatar has no such bone, the object's own place.
+Animator.BonePose AnimatorBoneModel(Animator.Animated a, int bone)
+{
+    if (bone < 0 || bone >= a.controller.bones.count)
+    {
+        return Animator.BonePose { };
+    }
+    return Animator.ModelPose(a, bone);
+}
+
+// Unity's GetBoneTransform(bone).position: the bone's place in the object, placed in the world by the object's matrix.
+float3 AnimatorBonePosition(float4x4 world, Animator.Animated a, int bone)
+{
+    return Math.Mul(world, float4(AnimatorBoneModel(a, bone).position, 1)).xyz;
+}
+
+// Unity's GetBoneTransform(bone).rotation: the bone's rotation in the object, turned by the object's in the world.
+quaternion AnimatorBoneRotation(float4x4 world, Animator.Animated a, int bone)
+{
+    return Math.Mul(UnityRotationOf(world), AnimatorBoneModel(a, bone).rotation);
+}
+
+// An IK goal's place in the world, as Unity's SetIKPosition takes it, in the animated object's space, as the animator's:
+// where GetBoneTransform(bone).position, the object's matrix on the bone's place, is that place.
+float3 AnimatorIKPlace(float4x4 world, float3 position)
+{
+    return Math.Transform(Math.Inverse(world), position);
+}
+
+// An IK goal's rotation in the world, as Unity's SetIKRotation takes it, in the animated object's space, as the
+// animator's: where GetBoneTransform(bone).rotation, the object's turn on the bone's, is that rotation.
+quaternion AnimatorIKTurn(float4x4 world, quaternion rotation)
+{
+    return Math.Mul(Math.Inverse(UnityRotationOf(world)), rotation);
+}
+
+// The rotation of what a matrix places: where its z axis points, with its y axis up. Unity's transform.rotation
+// of an entity is this of what is above it (world.ParentToWorld), before its own localRotation. Under a parent
+// that is turned and scaled unevenly Unity's differs: it keeps each parent's rotation whatever the scales do.
+quaternion UnityRotationOf(float4x4 matrix)
+{
+    return quaternion.LookRotation(matrix.c2.xyz, matrix.c1.xyz);
+}

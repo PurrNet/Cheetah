@@ -1,0 +1,39 @@
+{ "version": 1, "assembly": "Game",
+  "identities": [
+    { "name": "Ground", "class": "Ground", "file": "Ground.cs", "line": 5, "transform": false,
+      "fields": [
+        { "name": "enters", "key": "enters", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "exits", "key": "exits", "kind": "state", "serialized": true, "shape": 0 }
+      ],
+      "requires": [],
+      "touches": ["Box2D.Parted", "Box2D.Touched"],
+      "methods": [{ "purr": "Ground_OnCollisionEnter2D", "method": "OnCollisionEnter2D", "kind": "on", "line": 10 }, { "purr": "Ground_OnCollisionExit2D", "method": "OnCollisionExit2D", "kind": "on", "line": 13 }],
+      "commands": [] },
+    { "name": "Keeper", "class": "Keeper", "file": "Keeper.cs", "line": 4, "transform": false,
+      "fields": [
+        { "name": "ticks", "key": "ticks", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "plank", "key": "plank", "kind": "state", "serialized": true, "shape": 1 }
+      ],
+      "requires": [],
+      "methods": [{ "purr": "Keeper_OnTick", "method": "OnTick", "kind": "simulate", "line": 9 }],
+      "commands": [] },
+    { "name": "Plank", "class": "Plank", "file": "Plank.cs", "line": 5, "transform": false,
+      "fields": [
+        { "name": "ticks", "key": "ticks", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "enters", "key": "enters", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "exits", "key": "exits", "kind": "state", "serialized": true, "shape": 0 }
+      ],
+      "requires": [],
+      "touches": ["Box2D.Parted", "Box2D.Touched"],
+      "methods": [{ "purr": "Plank_OnTick", "method": "OnTick", "kind": "simulate", "line": 9 }, { "purr": "Plank_OnCollisionEnter2D", "method": "OnCollisionEnter2D", "kind": "on", "line": 17 }, { "purr": "Plank_OnCollisionExit2D", "method": "OnCollisionExit2D", "kind": "on", "line": 20 }],
+      "commands": [] }
+  ],
+  "shapes": [
+    { "form": "number", "type": "int" },
+    { "form": "entity", "type": "Entity", "of": "Plank" }
+  ],
+  "enums": [],
+  "active": true,
+  "classes": [
+    { "name": "Game", "class": "Game", "file": "Game.cs", "line": 16, "methods": [{ "purr": "Game_Setup", "method": "Setup", "kind": "on", "line": 19 }], "commands": [] }
+  ] }

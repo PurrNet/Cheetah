@@ -1,0 +1,6 @@
+Blinker_LateUpdate (per entity): across threads
+Blinker_Update (per entity): across threads
+Counter_Update (per entity): across threads
+Lamp_Glow (per entity): across threads
+Partner_Update (per entity): across threads: what its entities change of Blinker through its World is changed after them, each entity's changes in their order
+Sleeper_Update (per entity): across threads

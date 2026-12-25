@@ -1,0 +1,125 @@
+// Generated from the project's simulated GDScript by Purr's Godot addon. Do not edit: edit the scripts.
+settings { title = "Test"; tickRate = 60; maxPlayers = 16; }
+scene Main { }
+component GodotSource { int node; } // Which node of the main scene an entity stands for
+component GodotScene { int scene; } // Which scene an entity code instantiated stands for
+
+// The scripts' signals: a signal emitted on a node is an event the match sends to its entity, an events autoload's
+// to the whole match
+namespace Godot.Signals
+{
+    event hurt { int amount; }
+}
+
+const float Enemy_SPEED = 2.0;
+
+component Enemy
+{
+    int hp = 3;
+}
+
+[Tick]
+system Enemy__step(mut Enemy enemy, without Boss, without Minion)
+{
+    enemy.hp = Math.Max(enemy.hp, 0);
+    if (enemy.hp == 0)
+    {
+        Enemy_mend(enemy);
+    }
+}
+
+event(Godot.Signals.hurt e) Enemy__hurt(mut Enemy enemy, without Boss)
+{
+    enemy.hp -= e.amount;
+}
+
+command(int by) Enemy_taunt(PlayerID sender, mut Enemy enemy)
+{
+    enemy.hp += by;
+}
+
+void Enemy_mend(mut Enemy enemy)
+{
+    Enemy_heal(enemy);
+}
+
+void Enemy_heal(mut Enemy enemy)
+{
+    enemy.hp += 1;
+}
+
+component Minion
+{
+    int lane = 1;
+}
+
+event(EarlySpawned) Minion__setup(mut Minion minion, World world, query (with Boss) everyBoss)
+{
+    foreach (var e in everyBoss)
+    {
+        minion.lane = world.Get<Enemy>(e.entity).hp;
+    }
+}
+
+[Tick]
+system Minion__step(with Minion, mut Enemy enemy)
+{
+    enemy.hp = Math.Max(enemy.hp, 0);
+    if (enemy.hp == 0)
+    {
+        Minion_mend(enemy);
+    }
+}
+
+void Minion_heal(mut Enemy enemy)
+{
+    enemy.hp += 2;
+}
+
+void Minion_mend(mut Enemy enemy)
+{
+    Minion_heal(enemy);
+}
+
+component Boss
+{
+    float rage = 0.0;
+}
+
+[Tick]
+system Boss__step(mut Boss boss, mut Enemy enemy, Time time)
+{
+    float delta = time.delta;
+    boss.rage += delta * Enemy_SPEED;
+    if (enemy.hp < 2)
+    {
+        Enemy_heal(enemy);
+    }
+}
+
+event(Godot.Signals.hurt e) Boss__hurt(mut Boss boss, mut Enemy enemy)
+{
+    Enemy__hurt_Super(e.amount, enemy);
+    enemy.hp -= e.amount;
+    boss.rage += 1.0;
+}
+
+void Enemy__hurt_Super(int amount, mut Enemy enemy)
+{
+    enemy.hp -= amount;
+}
+
+event(EarlySpawned) FillMain(with Main, mut Box3D.Physics physics)
+{
+    physics.gravity = float3(0.0, -9.8, 0.0);
+}
+
+// What this machine's code hears of Purr's own events (the runner's signals)
+[Embed] local event(PlayerJoined heard) PurrEmbed_PlayerJoined() { }
+[Embed] local event(verified PlayerJoined heard) PurrEmbed_PlayerJoined_Verified() { }
+[Embed] local event(PlayerLeft heard) PurrEmbed_PlayerLeft() { }
+[Embed] local event(verified PlayerLeft heard) PurrEmbed_PlayerLeft_Verified() { }
+[Embed] local event(verified Spawned heard) PurrEmbed_Spawned_Verified() { }
+[Embed] local event(verified Destroyed heard) PurrEmbed_Destroyed_Verified() { }
+[Embed] local event(verified Shown heard) PurrEmbed_Shown_Verified() { }
+[Embed] local event(verified Hidden heard) PurrEmbed_Hidden_Verified() { }

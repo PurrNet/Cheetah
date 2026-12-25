@@ -1,0 +1,272 @@
+// What rewriting a per-entity system's own `mut` component to `world.Edit<T>(this, ...)` costs and saves:
+// five pairs comparing a `mut` parameter against
+// `world.Edit<T>(this, ...)` + `world.Get<T>(this)`.
+//
+// 1/2: Tower_light (Transform): `mut Transform` vs `world.Edit<Transform>(this)` + `Edit<Transform>(target)`
+// 3/4: Tower_arena (Transform + query): 48-Bumper loop + rotate + shove
+// 5/6: Pusher_light (game component, light row): `mut Pusher` vs `with Pusher` + `Edit<Pusher>(this)`
+// 7/8: Pusher_ownread (game component, heavy work reading `this.heat`)
+// 9/10: Pusher_posread (game component, heavy work reading `this.position.x`, no field of `this`)
+
+singleton Plan
+{
+    int shape;
+    int rows;
+    int targets;
+    int pad;
+    bool started;
+}
+
+component Pad { float v; }
+
+component BumperA { int kicks; }
+component TowerMut { Entity<BumperA> target; }
+component TowerEdit { Entity<BumperA> target; }
+
+component BumperB { int hp = 1000000; int kicks; }
+component ArenaMut { float reach = 200.0; Entity<BumperB> target; int shots; }
+component ArenaEdit { float reach = 200.0; Entity<BumperB> target; int shots; }
+
+component PushLightMut { Entity<PushLightMut> target; int kicks; int own; }
+component PushLightEdit { Entity<PushLightEdit> target; int kicks; int own; }
+
+component PushOwnMut { Entity<PushOwnMut> target; int kicks; int own; float heat; }
+component PushOwnEdit { Entity<PushOwnEdit> target; int kicks; int own; float heat; }
+
+component PushPosMut { Entity<PushPosMut> target; int kicks; int own; }
+component PushPosEdit { Entity<PushPosEdit> target; int kicks; int own; }
+
+scene Main { }
+
+system PadWork(mut Pad p)
+{
+    p.v = Math.Sin(p.v + 0.1);
+}
+
+system Start(mut Plan plan)
+{
+    if (plan.started || plan.shape == 0) return;
+    plan.started = true;
+    int n = plan.rows;
+    int m = plan.targets;
+    for (var i = 0; i < plan.pad; i++) Spawn(Pad { v = float(i) * 0.01 });
+
+    if (plan.shape == 1 || plan.shape == 2)
+    {
+        mut Entity<BumperA>[48] bs = default;
+        for (var i = 0; i < m && i < 48; i++)
+        {
+            bs[i] = Spawn(BumperA, Transform { localPosition = float3(float(i), 0.0, 0.0) });
+        }
+        for (var i = 0; i < n; i++)
+        {
+            var pos = float3(float(i % 100), 1.0, float(i / 100));
+            if (plan.shape == 1) Spawn(TowerMut { target = bs[(i * 7) % m] }, Transform { localPosition = pos });
+            else Spawn(TowerEdit { target = bs[(i * 7) % m] }, Transform { localPosition = pos });
+        }
+    }
+    else if (plan.shape == 3 || plan.shape == 4)
+    {
+        for (var i = 0; i < m; i++)
+        {
+            Spawn(BumperB, Transform { localPosition = float3(float(i) * 2.0, 0.0, float(i % 7) * 3.0) });
+        }
+        for (var i = 0; i < n; i++)
+        {
+            var pos = float3(float(i % 100), 1.0, float(i / 100));
+            if (plan.shape == 3) Spawn(ArenaMut, Transform { localPosition = pos });
+            else Spawn(ArenaEdit, Transform { localPosition = pos });
+        }
+    }
+    else if (plan.shape == 5)
+    {
+        mut Entity<PushLightMut>[48] bs = default;
+        for (var i = 0; i < m && i < 48; i++) bs[i] = Spawn(PushLightMut, Transform { localPosition = float3(float(i), 0.0, 0.0) });
+        for (var i = 0; i < n; i++) Spawn(PushLightMut { target = bs[(i * 7) % m] }, Transform { localPosition = float3(float(i % 100), 1.0, float(i / 100)) });
+    }
+    else if (plan.shape == 6)
+    {
+        mut Entity<PushLightEdit>[48] bs = default;
+        for (var i = 0; i < m && i < 48; i++) bs[i] = Spawn(PushLightEdit, Transform { localPosition = float3(float(i), 0.0, 0.0) });
+        for (var i = 0; i < n; i++) Spawn(PushLightEdit { target = bs[(i * 7) % m] }, Transform { localPosition = float3(float(i % 100), 1.0, float(i / 100)) });
+    }
+    else if (plan.shape == 7)
+    {
+        mut Entity<PushOwnMut>[48] bs = default;
+        for (var i = 0; i < m && i < 48; i++) bs[i] = Spawn(PushOwnMut { heat = float(i) * 0.1 }, Transform { localPosition = float3(float(i), 0.0, 0.0) });
+        for (var i = 0; i < n; i++) Spawn(PushOwnMut { target = bs[(i * 7) % m], heat = float(i % 13) * 0.1 }, Transform { localPosition = float3(float(i % 100), 1.0, float(i / 100)) });
+    }
+    else if (plan.shape == 8)
+    {
+        mut Entity<PushOwnEdit>[48] bs = default;
+        for (var i = 0; i < m && i < 48; i++) bs[i] = Spawn(PushOwnEdit { heat = float(i) * 0.1 }, Transform { localPosition = float3(float(i), 0.0, 0.0) });
+        for (var i = 0; i < n; i++) Spawn(PushOwnEdit { target = bs[(i * 7) % m], heat = float(i % 13) * 0.1 }, Transform { localPosition = float3(float(i % 100), 1.0, float(i / 100)) });
+    }
+    else if (plan.shape == 9)
+    {
+        mut Entity<PushPosMut>[48] bs = default;
+        for (var i = 0; i < m && i < 48; i++) bs[i] = Spawn(PushPosMut, Transform { localPosition = float3(float(i), 0.0, 0.0) });
+        for (var i = 0; i < n; i++) Spawn(PushPosMut { target = bs[(i * 7) % m] }, Transform { localPosition = float3(float(i % 100), 1.0, float(i / 100)) });
+    }
+    else if (plan.shape == 10)
+    {
+        mut Entity<PushPosEdit>[48] bs = default;
+        for (var i = 0; i < m && i < 48; i++) bs[i] = Spawn(PushPosEdit, Transform { localPosition = float3(float(i), 0.0, 0.0) });
+        for (var i = 0; i < n; i++) Spawn(PushPosEdit { target = bs[(i * 7) % m] }, Transform { localPosition = float3(float(i % 100), 1.0, float(i / 100)) });
+    }
+}
+
+void ShoveA(mut BumperA b, mut Transform t, float3 from, float by_)
+{
+    t.localPosition = t.localPosition + Math.Normalize(t.localPosition - from) * by_;
+    b.kicks += 1;
+}
+
+void ShoveB(mut BumperB b, mut Transform t, float3 from, float by_)
+{
+    t.localPosition = t.localPosition + Math.Normalize(t.localPosition - from) * by_;
+    b.kicks += 1;
+}
+
+system TowerLightMut(TowerMut purrSelf, mut Transform purrTransform, Time purrTime, mut World purrWorld)
+{
+    purrTransform.localRotation = purrTransform.localRotation * quaternion.AxisAngle(float3(0, 1, 0), purrTime.dt);
+    if (purrSelf.target != default)
+    {
+        purrWorld.Edit<BumperA>(purrSelf.target, e1), purrWorld.Edit<Transform>(purrSelf.target, e2)
+        {
+            ShoveA(e1, e2, purrTransform.localPosition, 0.25);
+        }
+    }
+}
+
+system TowerLightEdit(TowerEdit purrSelf, Time purrTime, mut World purrWorld)
+{
+    purrWorld.Edit<Transform>(this, t)
+    {
+        t.localRotation = t.localRotation * quaternion.AxisAngle(float3(0, 1, 0), purrTime.dt);
+    }
+    if (purrSelf.target != default)
+    {
+        purrWorld.Edit<BumperA>(purrSelf.target, e1), purrWorld.Edit<Transform>(purrSelf.target, e2)
+        {
+            ShoveA(e1, e2, purrWorld.Get<Transform>(this).localPosition, 0.25);
+        }
+    }
+}
+
+system TowerArenaMut(mut ArenaMut purrSelf, mut Transform purrTransform, Time purrTime, query (BumperB purrBumper) purrAllBumper, mut World purrWorld)
+{
+    purrTransform.localRotation = purrTransform.localRotation * quaternion.AxisAngle(float3(0, 1, 0), purrTime.dt);
+    mut Entity<BumperB> nearest = default;
+    mut float best = purrSelf.reach;
+    foreach (var r in purrAllBumper)
+    {
+        float away = Math.Distance(purrWorld.Get<Transform>(r.entity).localPosition, purrTransform.localPosition);
+        if (away >= best) continue;
+        if (r.purrBumper.hp <= 0) continue;
+        best = away;
+        nearest = r.entity;
+    }
+    purrSelf.target = nearest;
+    if (purrSelf.target != default)
+    {
+        purrWorld.Edit<BumperB>(purrSelf.target, e1), purrWorld.Edit<Transform>(purrSelf.target, e2)
+        {
+            ShoveB(e1, e2, purrTransform.localPosition, 0.25);
+        }
+        purrSelf.shots += 1;
+    }
+}
+
+system TowerArenaEdit(mut ArenaEdit purrSelf, Time purrTime, query (BumperB purrBumper) purrAllBumper, mut World purrWorld)
+{
+    purrWorld.Edit<Transform>(this, t)
+    {
+        t.localRotation = t.localRotation * quaternion.AxisAngle(float3(0, 1, 0), purrTime.dt);
+    }
+    mut Entity<BumperB> nearest = default;
+    mut float best = purrSelf.reach;
+    foreach (var r in purrAllBumper)
+    {
+        float away = Math.Distance(purrWorld.Get<Transform>(r.entity).localPosition, purrWorld.Get<Transform>(this).localPosition);
+        if (away >= best) continue;
+        if (r.purrBumper.hp <= 0) continue;
+        best = away;
+        nearest = r.entity;
+    }
+    purrSelf.target = nearest;
+    if (purrSelf.target != default)
+    {
+        purrWorld.Edit<BumperB>(purrSelf.target, e1), purrWorld.Edit<Transform>(purrSelf.target, e2)
+        {
+            ShoveB(e1, e2, purrWorld.Get<Transform>(this).localPosition, 0.25);
+        }
+        purrSelf.shots += 1;
+    }
+}
+
+system PusherLightMut(mut PushLightMut purrSelf, mut World purrWorld)
+{
+    purrSelf.own += 1;
+    if (purrSelf.target != default)
+    {
+        purrWorld.Edit<PushLightMut>(purrSelf.target, e1) { e1.kicks += 1; }
+    }
+}
+
+system PusherLightEdit(with PushLightEdit, mut World purrWorld)
+{
+    purrWorld.Edit<PushLightEdit>(this, s) { s.own += 1; }
+    var target = purrWorld.Get<PushLightEdit>(this).target;
+    if (target != default)
+    {
+        purrWorld.Edit<PushLightEdit>(target, e1) { e1.kicks += 1; }
+    }
+}
+
+system PusherOwnReadMut(mut PushOwnMut purrSelf, mut World purrWorld)
+{
+    mut float y = purrSelf.heat;
+    for (var i = 0; i < 48; i++) y = Math.Sin(y * 1.1 + 0.3) + Math.Cos(y * 0.9);
+    purrSelf.own += int(y * 10);
+    if (purrSelf.target != default)
+    {
+        purrWorld.Edit<PushOwnMut>(purrSelf.target, e1) { e1.kicks += 1; }
+    }
+}
+
+system PusherOwnReadEdit(with PushOwnEdit, mut World purrWorld)
+{
+    mut float y = purrWorld.Get<PushOwnEdit>(this).heat;
+    for (var i = 0; i < 48; i++) y = Math.Sin(y * 1.1 + 0.3) + Math.Cos(y * 0.9);
+    purrWorld.Edit<PushOwnEdit>(this, s) { s.own += int(y * 10); }
+    var target = purrWorld.Get<PushOwnEdit>(this).target;
+    if (target != default)
+    {
+        purrWorld.Edit<PushOwnEdit>(target, e1) { e1.kicks += 1; }
+    }
+}
+
+system PusherPosReadMut(mut PushPosMut purrSelf, Transform purrTransform, mut World purrWorld)
+{
+    mut float y = purrTransform.localPosition.x * 0.01;
+    for (var i = 0; i < 48; i++) y = Math.Sin(y * 1.1 + 0.3) + Math.Cos(y * 0.9);
+    purrSelf.own += int(y * 10);
+    if (purrSelf.target != default)
+    {
+        purrWorld.Edit<PushPosMut>(purrSelf.target, e1) { e1.kicks += 1; }
+    }
+}
+
+system PusherPosReadEdit(with PushPosEdit, Transform purrTransform, mut World purrWorld)
+{
+    mut float y = purrTransform.localPosition.x * 0.01;
+    for (var i = 0; i < 48; i++) y = Math.Sin(y * 1.1 + 0.3) + Math.Cos(y * 0.9);
+    purrWorld.Edit<PushPosEdit>(this, s) { s.own += int(y * 10); }
+    var target = purrWorld.Get<PushPosEdit>(this).target;
+    if (target != default)
+    {
+        purrWorld.Edit<PushPosEdit>(target, e1) { e1.kicks += 1; }
+    }
+}

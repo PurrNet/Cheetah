@@ -1,0 +1,14 @@
+scene Main { }
+
+[Native]
+int Terrain_Fill(mut List<int> values)
+{
+    for (int i = 0; i < values.count; i++) values[i] = i + 1;
+    return values.count;
+}
+
+[Native]
+float Terrain_Sample(float x)
+{
+    return x * 2.0 + 1.0;
+}

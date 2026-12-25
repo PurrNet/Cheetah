@@ -1,0 +1,4 @@
+// expect: an Animation asset needs one clip, and '../e2e/animation_imports/movement/run.gltf' has 2
+// expect: choose one with [Name("original clip name")], or import them all with asset AnimationCatalog
+asset Animation run = "../e2e/animation_imports/movement/run.gltf";
+scene Main { }

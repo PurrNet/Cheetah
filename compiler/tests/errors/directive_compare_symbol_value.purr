@@ -1,0 +1,8 @@
+// expect: '#if' can't read the value of 'START' ('Hard'), only whether it's defined
+// expect: read the value in code, 'const int SIDE = define(SIDE, 500);', or define a symbol for each choice, '#if SIDE_3'
+// define: START=Hard
+enum Difficulty { Easy, Normal, Hard }
+#if START == Hard
+const int HARD = 1;
+#endif
+scene Main { }

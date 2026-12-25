@@ -1,0 +1,9 @@
+// expect: prefab 'Chest' has no 'Enemy' at its root, so it can't be a Prefab<Enemy>
+// expect: add 'Enemy;' at its root, or use the plain type 'Prefab'
+// A Prefab<Enemy> names a prefab whose root has an Enemy, which the prefab's text shows
+component Enemy { int rank; }
+component Loot { int coins; }
+scene Main { }
+prefab Wolf { Enemy; }
+prefab Chest { Loot; entity Guard { Enemy; } }
+component Den { Prefab<Enemy> what = Chest; }

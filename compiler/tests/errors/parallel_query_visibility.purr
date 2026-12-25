@@ -1,0 +1,12 @@
+// expect: a parallel loop's step can't change visibility groups
+component Body { float x; Entity friend; }
+event Hit { }
+scene Main { }
+singleton Cards { int group; }
+system Hits(query (Body body) bodies, Cards cards)
+{
+    parallel (var f in bodies)
+    {
+        if (f.body.x > 1) Visibility.Set(cards.group, Audience.Only(PlayerID(0)));
+    }
+}

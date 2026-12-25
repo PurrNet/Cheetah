@@ -1,0 +1,76 @@
+// What a use of a reference nothing tested costs where the reference names something (cost.c times it): a read, a change,
+// a call of a method, and a front end's helper that is to be handed something. Built with a map, which has purrc mark each,
+// and without one, where it marks nothing (purr_perf_untested in ../CMakeLists.txt).
+component Health
+{
+    float hp = 100.0;
+    float armor;
+    int team;
+}
+
+component Seeker
+{
+    Entity<Health> target;
+}
+
+singleton Which
+{
+    int use;
+    float read;
+}
+
+void Health_Hurt(float by, mut Health health)
+{
+    health.hp -= by;
+}
+
+[Tick]
+system Seeker_Reads(mut Which which, World world, query (Seeker seeker) seekers)
+{
+    if (which.use != 1) return;
+    foreach (var row in seekers) which.read += world.Get<Health>(row.seeker.target).hp;
+}
+
+[Tick]
+system Seeker_Changes(Which which, mut World world, query (Seeker seeker) seekers)
+{
+    if (which.use != 2) return;
+    foreach (var row in seekers)
+    {
+        world.Edit<Health>(row.seeker.target, health) { health.hp -= 0.5; }
+    }
+}
+
+[Tick]
+system Seeker_Calls(Which which, mut World world, query (Seeker seeker) seekers)
+{
+    if (which.use != 3) return;
+    foreach (var row in seekers)
+    {
+        world.Edit<Health>(row.seeker.target, health) { Health_Hurt(0.5, health); }
+    }
+}
+
+[Tick]
+system Seeker_Asks(mut Which which, World world, query (Seeker seeker) seekers)
+{
+    if (which.use != 4) return;
+    foreach (var row in seekers) which.read += TeamOf(world, row.seeker.target);
+}
+
+scene Main { }
+
+event(EarlySpawned) Seeker_Start(with Main)
+{
+    for (int i = 0; i < 20000; i++)
+    {
+        var there = Spawn(Health { team = i });
+        Spawn(Seeker { target = there });
+    }
+}
+// own
+int TeamOf(World world, Entity e)
+{
+    Expected(e);
+    return world.TryGet<Health>(e, out var health) ? health.team : 0;
+}

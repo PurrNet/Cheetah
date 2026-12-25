@@ -1,0 +1,130 @@
+// A match for the package's test of its single-hit queries and overlaps that meet sensors where they're asked to
+// (sensors_test.c), as Unity's 2D queries meet triggers, and of a point's overlap. On the line y = 0: a sensor box a
+// meter wide at x = 4 and a solid one at x = 8. Each tick after the step a system asks every question twice, with
+// sensors and without, and keeps what it was told.
+
+using Box2D;
+
+scene Main { }
+
+component Mark
+{
+    int index; // 1 the sensor, 2 the wall
+}
+
+// What one question was told
+struct Told
+{
+    bool any;
+    RayHit hit;
+}
+
+singleton Asked
+{
+    int ticks;
+    Told ray;         // A ray along the line, as it was (no sensors)
+    Told raySensors;  // ...and with them
+    Told rayPassing;  // ...with the flag false
+    Told rayInside;   // A ray from inside the wall, sensors met
+    List<Told> casts;        // Box, circle, capsule, polygon, segment: each cast along the line, as it was
+    List<Told> castsSensors; // ...and each with sensors
+    List<int> overlaps;        // Each shape at the sensor's middle, as it was
+    List<int> overlapsSensors; // ...and with sensors
+    Told plainCast;    // The box's cast, by the overload with no flag
+    int plainOverlap;  // The box's overlap, by the overload with no flag
+    int around;        // A circle that reaches both, as it was
+    int aroundSensors; // ...and with sensors
+    int pointSensor;   // The sensor's middle, as a point
+    int pointSensorMet;
+    int pointWall;     // The wall's middle
+    int pointEdge;     // The wall's face, x = 7.5
+    int pointWithin;   // 0.3 millimeters before it
+    int pointNear;     // A millimeter before it
+    int pointBetween;  // Nowhere: x = 6
+}
+
+event(EarlySpawned) Setup(with Main)
+{
+    Spawn(Body { type = BodyType.Static, position = float2(4, 0) }, Box { sensor = true }, Mark { index = 1 });
+    Spawn(Body { type = BodyType.Static, position = float2(8, 0) }, Box, Mark { index = 2 });
+}
+
+Told Ray(Physics physics, float2 from, float2 to, bool sensors)
+{
+    mut Told told = default;
+    told.any = physics.Raycast(from, to, out told.hit, Body { }, sensors);
+    return told;
+}
+
+Told Cast(Physics physics, int shape, bool sensors)
+{
+    var from = float2(0, 0);
+    var to = float2(12, 0);
+    var none = Body { };
+    mut Told told = default;
+    if (shape == 0) told.any = physics.Cast(Box { size = float2(0.5) }, from, 0, to, out told.hit, none, sensors);
+    else if (shape == 1) told.any = physics.Cast(Circle { radius = 0.25 }, from, 0, to, out told.hit, none, sensors);
+    else if (shape == 2) told.any = physics.Cast(Capsule { a = float2(0, -0.25), b = float2(0, 0.25), radius = 0.25 }, from, 0, to, out told.hit, none, sensors);
+    else if (shape == 3) told.any = physics.Cast(Polygon { points = [float2(-0.25, -0.25), float2(0.25, -0.25), float2(0.25, 0.25), float2(-0.25, 0.25)] }, from, 0, to, out told.hit, none, sensors);
+    else told.any = physics.Cast(Segment { a = float2(0, -0.25), b = float2(0, 0.25) }, from, 0, to, out told.hit, none, sensors);
+    return told;
+}
+
+int Overlaps(Physics physics, int shape, bool sensors)
+{
+    var at = float2(4, 0);
+    mut List<Entity> found = [];
+    if (shape == 0) physics.Overlap(Box { size = float2(0.5) }, at, 0, out found, sensors);
+    else if (shape == 1) physics.Overlap(Circle { radius = 0.25 }, at, 0, out found, sensors);
+    else if (shape == 2) physics.Overlap(Capsule { a = float2(0, -0.25), b = float2(0, 0.25), radius = 0.25 }, at, 0, out found, sensors);
+    else if (shape == 3) physics.Overlap(Polygon { points = [float2(-0.25, -0.25), float2(0.25, -0.25), float2(0.25, 0.25), float2(-0.25, 0.25)] }, at, 0, out found, sensors);
+    else physics.Overlap(Segment { a = float2(0, -0.25), b = float2(0, 0.25) }, at, 0, out found, sensors);
+    return found.count;
+}
+
+int Points(Physics physics, float x, bool sensors)
+{
+    physics.OverlapPoint(float2(x, 0), out var found, sensors);
+    return found.count;
+}
+
+[After(PhysicsStages.Step)]
+system Ask(Physics physics, mut Asked asked)
+{
+    asked.ticks += 1;
+    var from = float2(0, 0);
+    var to = float2(12, 0);
+    asked.ray.any = physics.Raycast(from, to, out asked.ray.hit);
+    asked.raySensors = Ray(physics, from, to, true);
+    asked.rayPassing = Ray(physics, from, to, false);
+    asked.rayInside = Ray(physics, float2(8, 0), float2(12, 0), true);
+
+    asked.casts = [];
+    asked.castsSensors = [];
+    asked.overlaps = [];
+    asked.overlapsSensors = [];
+    for (int shape = 0; shape < 5; shape++)
+    {
+        asked.casts.Add(Cast(physics, shape, false));
+        asked.castsSensors.Add(Cast(physics, shape, true));
+        asked.overlaps.Add(Overlaps(physics, shape, false));
+        asked.overlapsSensors.Add(Overlaps(physics, shape, true));
+    }
+    // The older overloads, which pass sensors by
+    asked.plainCast.any = physics.Cast(Box { size = float2(0.5) }, from, 0, to, out asked.plainCast.hit);
+    physics.Overlap(Box { size = float2(0.5) }, float2(4, 0), 0, out var plain);
+    asked.plainOverlap = plain.count;
+
+    physics.Overlap(Circle { radius = 2.6 }, float2(6, 0), 0, out var around);
+    asked.around = around.count;
+    physics.Overlap(Circle { radius = 2.6 }, float2(6, 0), 0, out var aroundSensors, true);
+    asked.aroundSensors = aroundSensors.count;
+
+    asked.pointSensor = Points(physics, 4, false);
+    asked.pointSensorMet = Points(physics, 4, true);
+    asked.pointWall = Points(physics, 8, false);
+    asked.pointEdge = Points(physics, 7.5, false);
+    asked.pointWithin = Points(physics, 7.4997, false);
+    asked.pointNear = Points(physics, 7.499, false);
+    asked.pointBetween = Points(physics, 6, true);
+}

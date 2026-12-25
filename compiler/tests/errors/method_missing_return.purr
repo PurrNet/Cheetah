@@ -1,0 +1,7 @@
+// expect: not every path of 'IsDead' returns a value
+struct Stats
+{
+    float health;
+    bool IsDead() { if (health <= 0) return true; }
+}
+scene Main { }

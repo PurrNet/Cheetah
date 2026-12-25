@@ -1,0 +1,701 @@
+# PurrRigidbody: 95 of 137 mapped, 36 refused with their reasons, 6 that the package's PurrRigidbody has none of
+# Physics: 142 of 191 mapped, 49 refused with their reasons
+# RaycastHit: 8 of 17 mapped, 9 refused with their reasons
+# Ray: 7 of 8 mapped, 1 refused with their reasons
+# Collider: 4 of 21 mapped, 17 refused with their reasons
+# Collision: 11 of 24 mapped, 13 refused with their reasons
+# ContactPoint: 6 of 6 mapped, 0 refused with their reasons
+# LayerMask: 4 of 5 mapped, 1 refused with their reasons
+# PurrJoint: 18 of 29 mapped, 10 refused with their reasons, 1 that the package's PurrJoint has none of
+# PurrHingeJoint: 16 of 19 mapped, 3 refused with their reasons
+# PurrFixedJoint: 0 of 1 mapped, 1 refused with their reasons
+# PurrSpringJoint: 10 of 11 mapped, 1 refused with their reasons
+# PurrCharacterJoint: 10 of 21 mapped, 11 refused with their reasons
+# PurrConfigurableJoint: 22 of 63 mapped, 41 refused with their reasons
+# JointLimits: 9 of 10 mapped, 1 refused with their reasons
+# JointMotor: 5 of 6 mapped, 1 refused with their reasons
+# JointSpring: 3 of 3 mapped, 0 refused with their reasons
+# SoftJointLimit: 5 of 6 mapped, 1 refused with their reasons
+# SoftJointLimitSpring: 4 of 4 mapped, 0 refused with their reasons
+# JointDrive: 8 of 8 mapped, 0 refused with their reasons
+# CharacterController: 21 of 24 mapped, 3 refused with their reasons
+# PurrWheelCollider: 36 of 37 mapped, 1 refused with their reasons
+# WheelHit: 15 of 16 mapped, 1 refused with their reasons
+# WheelFrictionCurve: 10 of 10 mapped, 0 refused with their reasons
+PurrRigidbody.AddExplosionForce(float, Vector3, float): mapped
+PurrRigidbody.AddExplosionForce(float, Vector3, float, float): mapped
+PurrRigidbody.AddExplosionForce(float, Vector3, float, float, ForceMode.Acceleration): mapped
+PurrRigidbody.AddExplosionForce(float, Vector3, float, float, ForceMode.Force): mapped
+PurrRigidbody.AddExplosionForce(float, Vector3, float, float, ForceMode.Impulse): mapped
+PurrRigidbody.AddExplosionForce(float, Vector3, float, float, ForceMode.VelocityChange): mapped
+PurrRigidbody.AddForce(Vector3): mapped
+PurrRigidbody.AddForce(Vector3, ForceMode.Acceleration): mapped
+PurrRigidbody.AddForce(Vector3, ForceMode.Force): mapped
+PurrRigidbody.AddForce(Vector3, ForceMode.Impulse): mapped
+PurrRigidbody.AddForce(Vector3, ForceMode.VelocityChange): mapped
+PurrRigidbody.AddForce(float, float, float): mapped
+PurrRigidbody.AddForce(float, float, float, ForceMode.Acceleration): mapped
+PurrRigidbody.AddForce(float, float, float, ForceMode.Force): mapped
+PurrRigidbody.AddForce(float, float, float, ForceMode.Impulse): mapped
+PurrRigidbody.AddForce(float, float, float, ForceMode.VelocityChange): mapped
+PurrRigidbody.AddForceAtPosition(Vector3, Vector3): mapped
+PurrRigidbody.AddForceAtPosition(Vector3, Vector3, ForceMode.Acceleration): mapped
+PurrRigidbody.AddForceAtPosition(Vector3, Vector3, ForceMode.Force): mapped
+PurrRigidbody.AddForceAtPosition(Vector3, Vector3, ForceMode.Impulse): mapped
+PurrRigidbody.AddForceAtPosition(Vector3, Vector3, ForceMode.VelocityChange): mapped
+PurrRigidbody.AddRelativeForce(Vector3): mapped
+PurrRigidbody.AddRelativeForce(Vector3, ForceMode.Acceleration): mapped
+PurrRigidbody.AddRelativeForce(Vector3, ForceMode.Force): mapped
+PurrRigidbody.AddRelativeForce(Vector3, ForceMode.Impulse): mapped
+PurrRigidbody.AddRelativeForce(Vector3, ForceMode.VelocityChange): mapped
+PurrRigidbody.AddRelativeForce(float, float, float): mapped
+PurrRigidbody.AddRelativeForce(float, float, float, ForceMode.Acceleration): mapped
+PurrRigidbody.AddRelativeForce(float, float, float, ForceMode.Force): mapped
+PurrRigidbody.AddRelativeForce(float, float, float, ForceMode.Impulse): mapped
+PurrRigidbody.AddRelativeForce(float, float, float, ForceMode.VelocityChange): mapped
+PurrRigidbody.AddRelativeTorque(Vector3): mapped
+PurrRigidbody.AddRelativeTorque(Vector3, ForceMode.Acceleration): mapped
+PurrRigidbody.AddRelativeTorque(Vector3, ForceMode.Force): mapped
+PurrRigidbody.AddRelativeTorque(Vector3, ForceMode.Impulse): mapped
+PurrRigidbody.AddRelativeTorque(Vector3, ForceMode.VelocityChange): mapped
+PurrRigidbody.AddRelativeTorque(float, float, float): mapped
+PurrRigidbody.AddRelativeTorque(float, float, float, ForceMode.Acceleration): mapped
+PurrRigidbody.AddRelativeTorque(float, float, float, ForceMode.Force): mapped
+PurrRigidbody.AddRelativeTorque(float, float, float, ForceMode.Impulse): mapped
+PurrRigidbody.AddRelativeTorque(float, float, float, ForceMode.VelocityChange): mapped
+PurrRigidbody.AddTorque(Vector3): mapped
+PurrRigidbody.AddTorque(Vector3, ForceMode.Acceleration): mapped
+PurrRigidbody.AddTorque(Vector3, ForceMode.Force): mapped
+PurrRigidbody.AddTorque(Vector3, ForceMode.Impulse): mapped
+PurrRigidbody.AddTorque(Vector3, ForceMode.VelocityChange): mapped
+PurrRigidbody.AddTorque(float, float, float): mapped
+PurrRigidbody.AddTorque(float, float, float, ForceMode.Acceleration): mapped
+PurrRigidbody.AddTorque(float, float, float, ForceMode.Force): mapped
+PurrRigidbody.AddTorque(float, float, float, ForceMode.Impulse): mapped
+PurrRigidbody.AddTorque(float, float, float, ForceMode.VelocityChange): mapped
+PurrRigidbody.ClosestPointOnBounds(Vector3): mapped
+PurrRigidbody.GetAccumulatedForce(): refused: PCS0533: `PurrRigidbody.GetAccumulatedForce` isn't supported in simulated physics. Store the forces you add in a field.
+PurrRigidbody.GetAccumulatedForce(float): absent: the package's PurrRigidbody has none, which Unity's Rigidbody has
+PurrRigidbody.GetAccumulatedTorque(): refused: PCS0533: `PurrRigidbody.GetAccumulatedTorque` isn't supported in simulated physics. Store the torques you add in a field.
+PurrRigidbody.GetAccumulatedTorque(float): absent: the package's PurrRigidbody has none, which Unity's Rigidbody has
+PurrRigidbody.GetPointVelocity(Vector3): mapped
+PurrRigidbody.GetRelativePointVelocity(Vector3): mapped
+PurrRigidbody.IsSleeping(): mapped
+PurrRigidbody.Move(Vector3, Quaternion): mapped
+PurrRigidbody.MovePosition(Vector3): mapped
+PurrRigidbody.MoveRotation(Quaternion): mapped
+PurrRigidbody.PublishTransform(): refused: PCS0533: `PurrRigidbody.PublishTransform` isn't needed in simulated code. Read `rb.position` instead.
+PurrRigidbody.ResetCenterOfMass(): mapped
+PurrRigidbody.ResetInertiaTensor(): refused: PCS0533: `PurrRigidbody.ResetInertiaTensor` isn't supported in simulated code. The collider shapes and mass decide it.
+PurrRigidbody.SetDensity(float): absent: the package's PurrRigidbody has none, which Unity's Rigidbody has
+PurrRigidbody.SetMaxAngularVelocity(float): absent: the package's PurrRigidbody has none, which Unity's Rigidbody has
+PurrRigidbody.Sleep(): mapped
+PurrRigidbody.SweepTest(Vector3, out RaycastHit): refused: PCS0533: `PurrRigidbody.SweepTest` isn't supported in simulated code yet. Use a query like `Physics.SphereCast` or `Physics.BoxCast`.
+PurrRigidbody.SweepTest(Vector3, out RaycastHit, float): refused: PCS0533: `PurrRigidbody.SweepTest` isn't supported in simulated code yet. Use a query like `Physics.SphereCast` or `Physics.BoxCast`.
+PurrRigidbody.SweepTest(Vector3, out RaycastHit, float, QueryTriggerInteraction): absent: the package's PurrRigidbody has none, which Unity's Rigidbody has
+PurrRigidbody.SweepTestAll(Vector3): refused: PCS0533: `PurrRigidbody.SweepTestAll` isn't supported in simulated code yet. Use a query like `Physics.SphereCast` or `Physics.BoxCast`.
+PurrRigidbody.SweepTestAll(Vector3, float): refused: PCS0533: `PurrRigidbody.SweepTestAll` isn't supported in simulated code yet. Use a query like `Physics.SphereCast` or `Physics.BoxCast`.
+PurrRigidbody.SweepTestAll(Vector3, float, QueryTriggerInteraction): absent: the package's PurrRigidbody has none, which Unity's Rigidbody has
+PurrRigidbody.WakeUp(): mapped
+PurrRigidbody.angularDamping: mapped
+PurrRigidbody.angularDamping =: mapped
+PurrRigidbody.angularDrag: mapped
+PurrRigidbody.angularDrag =: mapped
+PurrRigidbody.angularVelocity: mapped
+PurrRigidbody.angularVelocity =: mapped
+PurrRigidbody.automaticCenterOfMass: mapped
+PurrRigidbody.automaticCenterOfMass =: mapped
+PurrRigidbody.automaticInertiaTensor: refused: PCS0533: `PurrRigidbody.automaticInertiaTensor` isn't supported in simulated code. The collider shapes and mass decide it.
+PurrRigidbody.automaticInertiaTensor =: refused: PCS0533: `PurrRigidbody.automaticInertiaTensor` isn't supported in simulated code. The collider shapes and mass decide it.
+PurrRigidbody.centerOfMass: mapped
+PurrRigidbody.centerOfMass =: mapped
+PurrRigidbody.collisionDetectionMode: refused: PCS0533: `PurrRigidbody.collisionDetectionMode` can't be read in simulated code. Keep the mode you set in a field and read that.
+PurrRigidbody.collisionDetectionMode =: mapped
+PurrRigidbody.constraints: mapped
+PurrRigidbody.constraints =: mapped
+PurrRigidbody.detectCollisions: refused: PCS0533: `PurrRigidbody.detectCollisions` isn't supported in simulated code yet. Use a collider with Is Trigger instead.
+PurrRigidbody.detectCollisions =: refused: PCS0533: `PurrRigidbody.detectCollisions` isn't supported in simulated code yet. Use a collider with Is Trigger instead.
+PurrRigidbody.drag: mapped
+PurrRigidbody.drag =: mapped
+PurrRigidbody.excludeLayers: refused: PCS0533: `PurrRigidbody.excludeLayers` isn't supported in simulated physics yet. Set the object's layer, and choose what it hits in Project Settings > Physics > Layer Collision Matrix.
+PurrRigidbody.excludeLayers =: refused: PCS0533: `PurrRigidbody.excludeLayers` isn't supported in simulated physics yet. Set the object's layer, and choose what it hits in Project Settings > Physics > Layer Collision Matrix.
+PurrRigidbody.freezeRotation: mapped
+PurrRigidbody.freezeRotation =: mapped
+PurrRigidbody.includeLayers: refused: PCS0533: `PurrRigidbody.includeLayers` isn't supported in simulated physics yet. Set the object's layer, and choose what it hits in Project Settings > Physics > Layer Collision Matrix.
+PurrRigidbody.includeLayers =: refused: PCS0533: `PurrRigidbody.includeLayers` isn't supported in simulated physics yet. Set the object's layer, and choose what it hits in Project Settings > Physics > Layer Collision Matrix.
+PurrRigidbody.inertiaTensor: refused: PCS0533: `PurrRigidbody.inertiaTensor` isn't supported in simulated code. The collider shapes and mass decide it.
+PurrRigidbody.inertiaTensor =: refused: PCS0533: `PurrRigidbody.inertiaTensor` isn't supported in simulated code. The collider shapes and mass decide it.
+PurrRigidbody.inertiaTensorRotation: refused: PCS0533: `PurrRigidbody.inertiaTensorRotation` isn't supported in simulated code. The collider shapes and mass decide it.
+PurrRigidbody.inertiaTensorRotation =: refused: PCS0533: `PurrRigidbody.inertiaTensorRotation` isn't supported in simulated code. The collider shapes and mass decide it.
+PurrRigidbody.interpolation: refused: PCS0533: `PurrRigidbody.interpolation` isn't needed. Simulated objects are always interpolated, so remove this line.
+PurrRigidbody.interpolation =: refused: PCS0533: `PurrRigidbody.interpolation` isn't needed. Simulated objects are always interpolated, so remove this line.
+PurrRigidbody.isKinematic: mapped
+PurrRigidbody.isKinematic =: mapped
+PurrRigidbody.linearDamping: mapped
+PurrRigidbody.linearDamping =: mapped
+PurrRigidbody.linearVelocity: mapped
+PurrRigidbody.linearVelocity =: mapped
+PurrRigidbody.mass: mapped
+PurrRigidbody.mass =: mapped
+PurrRigidbody.maxAngularVelocity: refused: PCS0533: `PurrRigidbody.maxAngularVelocity` isn't supported in simulated code. Limit the speed in a [Simulate] method: `if (rb.linearVelocity.magnitude > top) rb.linearVelocity = rb.linearVelocity.normalized * top;`.
+PurrRigidbody.maxAngularVelocity =: refused: PCS0533: `PurrRigidbody.maxAngularVelocity` isn't supported in simulated code. Limit the speed in a [Simulate] method: `if (rb.linearVelocity.magnitude > top) rb.linearVelocity = rb.linearVelocity.normalized * top;`.
+PurrRigidbody.maxDepenetrationVelocity: refused: PCS0533: `PurrRigidbody.maxDepenetrationVelocity` isn't supported in simulated physics. Remove this line.
+PurrRigidbody.maxDepenetrationVelocity =: refused: PCS0533: `PurrRigidbody.maxDepenetrationVelocity` isn't supported in simulated physics. Remove this line.
+PurrRigidbody.maxLinearVelocity: refused: PCS0533: `PurrRigidbody.maxLinearVelocity` isn't supported in simulated code. Limit the speed in a [Simulate] method: `if (rb.linearVelocity.magnitude > top) rb.linearVelocity = rb.linearVelocity.normalized * top;`.
+PurrRigidbody.maxLinearVelocity =: refused: PCS0533: `PurrRigidbody.maxLinearVelocity` isn't supported in simulated code. Limit the speed in a [Simulate] method: `if (rb.linearVelocity.magnitude > top) rb.linearVelocity = rb.linearVelocity.normalized * top;`.
+PurrRigidbody.position: mapped
+PurrRigidbody.position =: mapped
+PurrRigidbody.rotation: mapped
+PurrRigidbody.rotation =: mapped
+PurrRigidbody.sleepThreshold: refused: PCS0533: `PurrRigidbody.sleepThreshold` isn't supported in simulated physics. Call `rb.Sleep()` to put the body to sleep.
+PurrRigidbody.sleepThreshold =: refused: PCS0533: `PurrRigidbody.sleepThreshold` isn't supported in simulated physics. Call `rb.Sleep()` to put the body to sleep.
+PurrRigidbody.solverIterations: refused: PCS0533: `PurrRigidbody.solverIterations` isn't supported in simulated physics. Remove this line.
+PurrRigidbody.solverIterations =: refused: PCS0533: `PurrRigidbody.solverIterations` isn't supported in simulated physics. Remove this line.
+PurrRigidbody.solverVelocityIterations: refused: PCS0533: `PurrRigidbody.solverVelocityIterations` isn't supported in simulated physics. Remove this line.
+PurrRigidbody.solverVelocityIterations =: refused: PCS0533: `PurrRigidbody.solverVelocityIterations` isn't supported in simulated physics. Remove this line.
+PurrRigidbody.useGravity: mapped
+PurrRigidbody.useGravity =: mapped
+PurrRigidbody.velocity: mapped
+PurrRigidbody.velocity =: mapped
+PurrRigidbody.worldCenterOfMass: mapped
+new PurrRigidbody(): refused: PCS0533: `new PurrRigidbody()` isn't supported in simulated code. Add the PurrRigidbody to the object in the Inspector.
+Physics.AllLayers: mapped
+Physics.BakeMesh(int, bool): refused: PCS0533: `Physics.BakeMesh` isn't needed. Meshes are prepared when the game builds.
+Physics.BoxCast(Vector3, Vector3, Vector3): mapped
+Physics.BoxCast(Vector3, Vector3, Vector3, Quaternion): mapped
+Physics.BoxCast(Vector3, Vector3, Vector3, Quaternion, float): mapped
+Physics.BoxCast(Vector3, Vector3, Vector3, Quaternion, float, int): mapped
+Physics.BoxCast(Vector3, Vector3, Vector3, Quaternion, float, int, QueryTriggerInteraction): mapped
+Physics.BoxCast(Vector3, Vector3, Vector3, out RaycastHit): mapped
+Physics.BoxCast(Vector3, Vector3, Vector3, out RaycastHit, Quaternion): mapped
+Physics.BoxCast(Vector3, Vector3, Vector3, out RaycastHit, Quaternion, float): mapped
+Physics.BoxCast(Vector3, Vector3, Vector3, out RaycastHit, Quaternion, float, int): mapped
+Physics.BoxCast(Vector3, Vector3, Vector3, out RaycastHit, Quaternion, float, int, QueryTriggerInteraction): mapped
+Physics.BoxCastAll(Vector3, Vector3, Vector3): mapped
+Physics.BoxCastAll(Vector3, Vector3, Vector3, Quaternion): mapped
+Physics.BoxCastAll(Vector3, Vector3, Vector3, Quaternion, float): mapped
+Physics.BoxCastAll(Vector3, Vector3, Vector3, Quaternion, float, int): mapped
+Physics.BoxCastAll(Vector3, Vector3, Vector3, Quaternion, float, int, QueryTriggerInteraction): mapped
+Physics.BoxCastNonAlloc(Vector3, Vector3, Vector3, RaycastHit[]): mapped
+Physics.BoxCastNonAlloc(Vector3, Vector3, Vector3, RaycastHit[], Quaternion): mapped
+Physics.BoxCastNonAlloc(Vector3, Vector3, Vector3, RaycastHit[], Quaternion, float): mapped
+Physics.BoxCastNonAlloc(Vector3, Vector3, Vector3, RaycastHit[], Quaternion, float, int): mapped
+Physics.BoxCastNonAlloc(Vector3, Vector3, Vector3, RaycastHit[], Quaternion, float, int, QueryTriggerInteraction): mapped
+Physics.CapsuleCast(Vector3, Vector3, float, Vector3): mapped
+Physics.CapsuleCast(Vector3, Vector3, float, Vector3, float): mapped
+Physics.CapsuleCast(Vector3, Vector3, float, Vector3, float, int): mapped
+Physics.CapsuleCast(Vector3, Vector3, float, Vector3, float, int, QueryTriggerInteraction): mapped
+Physics.CapsuleCast(Vector3, Vector3, float, Vector3, out RaycastHit): mapped
+Physics.CapsuleCast(Vector3, Vector3, float, Vector3, out RaycastHit, float): mapped
+Physics.CapsuleCast(Vector3, Vector3, float, Vector3, out RaycastHit, float, int): mapped
+Physics.CapsuleCast(Vector3, Vector3, float, Vector3, out RaycastHit, float, int, QueryTriggerInteraction): mapped
+Physics.CapsuleCastAll(Vector3, Vector3, float, Vector3): mapped
+Physics.CapsuleCastAll(Vector3, Vector3, float, Vector3, float): mapped
+Physics.CapsuleCastAll(Vector3, Vector3, float, Vector3, float, int): mapped
+Physics.CapsuleCastAll(Vector3, Vector3, float, Vector3, float, int, QueryTriggerInteraction): mapped
+Physics.CapsuleCastNonAlloc(Vector3, Vector3, float, Vector3, RaycastHit[]): mapped
+Physics.CapsuleCastNonAlloc(Vector3, Vector3, float, Vector3, RaycastHit[], float): mapped
+Physics.CapsuleCastNonAlloc(Vector3, Vector3, float, Vector3, RaycastHit[], float, int): mapped
+Physics.CapsuleCastNonAlloc(Vector3, Vector3, float, Vector3, RaycastHit[], float, int, QueryTriggerInteraction): mapped
+Physics.CheckBox(Vector3, Vector3): mapped
+Physics.CheckBox(Vector3, Vector3, Quaternion): mapped
+Physics.CheckBox(Vector3, Vector3, Quaternion, int): mapped
+Physics.CheckBox(Vector3, Vector3, Quaternion, int, QueryTriggerInteraction): mapped
+Physics.CheckCapsule(Vector3, Vector3, float): mapped
+Physics.CheckCapsule(Vector3, Vector3, float, int): mapped
+Physics.CheckCapsule(Vector3, Vector3, float, int, QueryTriggerInteraction): mapped
+Physics.CheckSphere(Vector3, float): mapped
+Physics.CheckSphere(Vector3, float, int): mapped
+Physics.CheckSphere(Vector3, float, int, QueryTriggerInteraction): mapped
+Physics.ClosestPoint(Vector3, Collider, Vector3, Quaternion): refused: PCS0533: `Physics.ClosestPoint` isn't supported in simulated code yet.
+Physics.ComputePenetration(Collider, Vector3, Quaternion, Collider, Vector3, Quaternion, out Vector3, out float): refused: PCS0533: `Physics.ComputePenetration` isn't supported in simulated code yet. Use `Physics.CheckSphere`, `CheckBox` or `CheckCapsule` to test for an overlap.
+Physics.DefaultRaycastLayers: mapped
+Physics.GetIgnoreCollision(Collider, Collider): refused: PCS0533: `Physics.GetIgnoreCollision` isn't supported in simulated code yet.
+Physics.GetIgnoreLayerCollision(int, int): mapped
+Physics.IgnoreCollision(Collider, Collider): refused: PCS0533: `Physics.IgnoreCollision` isn't supported in simulated code yet. Use layers that don't collide: Project Settings > Physics > Layer Collision Matrix.
+Physics.IgnoreCollision(Collider, Collider, bool): refused: PCS0533: `Physics.IgnoreCollision` isn't supported in simulated code yet. Use layers that don't collide: Project Settings > Physics > Layer Collision Matrix.
+Physics.IgnoreLayerCollision(int, int): refused: PCS0533: `Physics.IgnoreLayerCollision` isn't supported in simulated code yet. Set it in Project Settings > Physics > Layer Collision Matrix.
+Physics.IgnoreLayerCollision(int, int, bool): refused: PCS0533: `Physics.IgnoreLayerCollision` isn't supported in simulated code yet. Set it in Project Settings > Physics > Layer Collision Matrix.
+Physics.IgnoreRaycastLayer: mapped
+Physics.Linecast(Vector3, Vector3): mapped
+Physics.Linecast(Vector3, Vector3, int): mapped
+Physics.Linecast(Vector3, Vector3, int, QueryTriggerInteraction): mapped
+Physics.Linecast(Vector3, Vector3, out RaycastHit): mapped
+Physics.Linecast(Vector3, Vector3, out RaycastHit, int): mapped
+Physics.Linecast(Vector3, Vector3, out RaycastHit, int, QueryTriggerInteraction): mapped
+Physics.OverlapBox(Vector3, Vector3): mapped
+Physics.OverlapBox(Vector3, Vector3, Quaternion): mapped
+Physics.OverlapBox(Vector3, Vector3, Quaternion, int): mapped
+Physics.OverlapBox(Vector3, Vector3, Quaternion, int, QueryTriggerInteraction): mapped
+Physics.OverlapBoxNonAlloc(Vector3, Vector3, Collider[]): mapped
+Physics.OverlapBoxNonAlloc(Vector3, Vector3, Collider[], Quaternion): mapped
+Physics.OverlapBoxNonAlloc(Vector3, Vector3, Collider[], Quaternion, int): mapped
+Physics.OverlapBoxNonAlloc(Vector3, Vector3, Collider[], Quaternion, int, QueryTriggerInteraction): mapped
+Physics.OverlapCapsule(Vector3, Vector3, float): mapped
+Physics.OverlapCapsule(Vector3, Vector3, float, int): mapped
+Physics.OverlapCapsule(Vector3, Vector3, float, int, QueryTriggerInteraction): mapped
+Physics.OverlapCapsuleNonAlloc(Vector3, Vector3, float, Collider[]): mapped
+Physics.OverlapCapsuleNonAlloc(Vector3, Vector3, float, Collider[], int): mapped
+Physics.OverlapCapsuleNonAlloc(Vector3, Vector3, float, Collider[], int, QueryTriggerInteraction): mapped
+Physics.OverlapSphere(Vector3, float): mapped
+Physics.OverlapSphere(Vector3, float, int): mapped
+Physics.OverlapSphere(Vector3, float, int, QueryTriggerInteraction): mapped
+Physics.OverlapSphereNonAlloc(Vector3, float, Collider[]): mapped
+Physics.OverlapSphereNonAlloc(Vector3, float, Collider[], int): mapped
+Physics.OverlapSphereNonAlloc(Vector3, float, Collider[], int, QueryTriggerInteraction): mapped
+Physics.Raycast(Ray): mapped
+Physics.Raycast(Ray, float): mapped
+Physics.Raycast(Ray, float, int): mapped
+Physics.Raycast(Ray, float, int, QueryTriggerInteraction): mapped
+Physics.Raycast(Ray, out RaycastHit): mapped
+Physics.Raycast(Ray, out RaycastHit, float): mapped
+Physics.Raycast(Ray, out RaycastHit, float, int): mapped
+Physics.Raycast(Ray, out RaycastHit, float, int, QueryTriggerInteraction): mapped
+Physics.Raycast(Vector3, Vector3): mapped
+Physics.Raycast(Vector3, Vector3, float): mapped
+Physics.Raycast(Vector3, Vector3, float, int): mapped
+Physics.Raycast(Vector3, Vector3, float, int, QueryTriggerInteraction): mapped
+Physics.Raycast(Vector3, Vector3, out RaycastHit): mapped
+Physics.Raycast(Vector3, Vector3, out RaycastHit, float): mapped
+Physics.Raycast(Vector3, Vector3, out RaycastHit, float, int): mapped
+Physics.Raycast(Vector3, Vector3, out RaycastHit, float, int, QueryTriggerInteraction): mapped
+Physics.RaycastAll(Ray): mapped
+Physics.RaycastAll(Ray, float): mapped
+Physics.RaycastAll(Ray, float, int): mapped
+Physics.RaycastAll(Ray, float, int, QueryTriggerInteraction): mapped
+Physics.RaycastAll(Vector3, Vector3): mapped
+Physics.RaycastAll(Vector3, Vector3, float): mapped
+Physics.RaycastAll(Vector3, Vector3, float, int): mapped
+Physics.RaycastAll(Vector3, Vector3, float, int, QueryTriggerInteraction): mapped
+Physics.RaycastNonAlloc(Ray, RaycastHit[]): mapped
+Physics.RaycastNonAlloc(Ray, RaycastHit[], float): mapped
+Physics.RaycastNonAlloc(Ray, RaycastHit[], float, int): mapped
+Physics.RaycastNonAlloc(Ray, RaycastHit[], float, int, QueryTriggerInteraction): mapped
+Physics.RaycastNonAlloc(Vector3, Vector3, RaycastHit[]): mapped
+Physics.RaycastNonAlloc(Vector3, Vector3, RaycastHit[], float): mapped
+Physics.RaycastNonAlloc(Vector3, Vector3, RaycastHit[], float, int): mapped
+Physics.RaycastNonAlloc(Vector3, Vector3, RaycastHit[], float, int, QueryTriggerInteraction): mapped
+Physics.Simulate(float): refused: PCS0533: `Physics.Simulate` isn't supported. The simulation steps its own physics every tick.
+Physics.SphereCast(Ray, float): mapped
+Physics.SphereCast(Ray, float, float): mapped
+Physics.SphereCast(Ray, float, float, int): mapped
+Physics.SphereCast(Ray, float, float, int, QueryTriggerInteraction): mapped
+Physics.SphereCast(Ray, float, out RaycastHit): mapped
+Physics.SphereCast(Ray, float, out RaycastHit, float): mapped
+Physics.SphereCast(Ray, float, out RaycastHit, float, int): mapped
+Physics.SphereCast(Ray, float, out RaycastHit, float, int, QueryTriggerInteraction): mapped
+Physics.SphereCast(Vector3, float, Vector3, out RaycastHit): mapped
+Physics.SphereCast(Vector3, float, Vector3, out RaycastHit, float): mapped
+Physics.SphereCast(Vector3, float, Vector3, out RaycastHit, float, int): mapped
+Physics.SphereCast(Vector3, float, Vector3, out RaycastHit, float, int, QueryTriggerInteraction): mapped
+Physics.SphereCastAll(Ray, float): mapped
+Physics.SphereCastAll(Ray, float, float): mapped
+Physics.SphereCastAll(Ray, float, float, int): mapped
+Physics.SphereCastAll(Ray, float, float, int, QueryTriggerInteraction): mapped
+Physics.SphereCastAll(Vector3, float, Vector3): mapped
+Physics.SphereCastAll(Vector3, float, Vector3, float): mapped
+Physics.SphereCastAll(Vector3, float, Vector3, float, int): mapped
+Physics.SphereCastAll(Vector3, float, Vector3, float, int, QueryTriggerInteraction): mapped
+Physics.SphereCastNonAlloc(Ray, float, RaycastHit[]): mapped
+Physics.SphereCastNonAlloc(Ray, float, RaycastHit[], float): mapped
+Physics.SphereCastNonAlloc(Ray, float, RaycastHit[], float, int): mapped
+Physics.SphereCastNonAlloc(Ray, float, RaycastHit[], float, int, QueryTriggerInteraction): mapped
+Physics.SphereCastNonAlloc(Vector3, float, Vector3, RaycastHit[]): mapped
+Physics.SphereCastNonAlloc(Vector3, float, Vector3, RaycastHit[], float): mapped
+Physics.SphereCastNonAlloc(Vector3, float, Vector3, RaycastHit[], float, int): mapped
+Physics.SphereCastNonAlloc(Vector3, float, Vector3, RaycastHit[], float, int, QueryTriggerInteraction): mapped
+Physics.SyncTransforms(): refused: PCS0533: `Physics.SyncTransforms` isn't needed. The simulation keeps bodies and Transforms in sync.
+Physics.autoSimulation: refused: PCS0533: `Physics.autoSimulation` isn't needed. The simulation steps its own physics every tick.
+Physics.autoSimulation =: refused: PCS0533: `Physics.autoSimulation` isn't needed. The simulation steps its own physics every tick.
+Physics.autoSyncTransforms: refused: PCS0533: `Physics.autoSyncTransforms` isn't needed. The simulation keeps bodies and Transforms in sync.
+Physics.autoSyncTransforms =: refused: PCS0533: `Physics.autoSyncTransforms` isn't needed. The simulation keeps bodies and Transforms in sync.
+Physics.bounceThreshold: mapped
+Physics.bounceThreshold =: mapped
+Physics.bounceTreshold: mapped
+Physics.bounceTreshold =: mapped
+Physics.clothGravity: refused: PCS0533: `Physics.clothGravity` isn't supported in simulated code. Cloth isn't simulated.
+Physics.clothGravity =: refused: PCS0533: `Physics.clothGravity` isn't supported in simulated code. Cloth isn't simulated.
+Physics.defaultContactOffset: refused: PCS0533: `Physics.defaultContactOffset` isn't supported in simulated physics. Remove this line.
+Physics.defaultContactOffset =: refused: PCS0533: `Physics.defaultContactOffset` isn't supported in simulated physics. Remove this line.
+Physics.defaultMaxAngularSpeed: refused: PCS0533: `Physics.defaultMaxAngularSpeed` isn't supported in simulated physics. Limit the PurrRigidbody's angular velocity in a [Simulate] method.
+Physics.defaultMaxAngularSpeed =: refused: PCS0533: `Physics.defaultMaxAngularSpeed` isn't supported in simulated physics. Limit the PurrRigidbody's angular velocity in a [Simulate] method.
+Physics.defaultMaxDepenetrationVelocity: refused: PCS0533: `Physics.defaultMaxDepenetrationVelocity` isn't supported in simulated physics. Remove this line.
+Physics.defaultMaxDepenetrationVelocity =: refused: PCS0533: `Physics.defaultMaxDepenetrationVelocity` isn't supported in simulated physics. Remove this line.
+Physics.defaultSolverIterations: refused: PCS0533: `Physics.defaultSolverIterations` isn't supported in simulated physics. Remove this line.
+Physics.defaultSolverIterations =: refused: PCS0533: `Physics.defaultSolverIterations` isn't supported in simulated physics. Remove this line.
+Physics.defaultSolverVelocityIterations: refused: PCS0533: `Physics.defaultSolverVelocityIterations` isn't supported in simulated physics. Remove this line.
+Physics.defaultSolverVelocityIterations =: refused: PCS0533: `Physics.defaultSolverVelocityIterations` isn't supported in simulated physics. Remove this line.
+Physics.generateOnTriggerStayEvents: refused: PCS0533: `Physics.generateOnTriggerStayEvents` isn't needed in simulated code. Remove this line.
+Physics.gravity: mapped
+Physics.gravity =: mapped
+Physics.improvedPatchFriction: refused: PCS0533: `Physics.improvedPatchFriction` isn't supported in simulated physics. Remove this line.
+Physics.improvedPatchFriction =: refused: PCS0533: `Physics.improvedPatchFriction` isn't supported in simulated physics. Remove this line.
+Physics.interCollisionDistance: refused: PCS0533: `Physics.interCollisionDistance` isn't supported in simulated code. Cloth isn't simulated.
+Physics.interCollisionDistance =: refused: PCS0533: `Physics.interCollisionDistance` isn't supported in simulated code. Cloth isn't simulated.
+Physics.interCollisionSettingsToggle: refused: PCS0533: `Physics.interCollisionSettingsToggle` isn't supported in simulated code. Cloth isn't simulated.
+Physics.interCollisionSettingsToggle =: refused: PCS0533: `Physics.interCollisionSettingsToggle` isn't supported in simulated code. Cloth isn't simulated.
+Physics.interCollisionStiffness: refused: PCS0533: `Physics.interCollisionStiffness` isn't supported in simulated code. Cloth isn't simulated.
+Physics.interCollisionStiffness =: refused: PCS0533: `Physics.interCollisionStiffness` isn't supported in simulated code. Cloth isn't simulated.
+Physics.invokeCollisionCallbacks: refused: PCS0533: `Physics.invokeCollisionCallbacks` isn't supported in simulated code. Remove this line.
+Physics.invokeCollisionCallbacks =: refused: PCS0533: `Physics.invokeCollisionCallbacks` isn't supported in simulated code. Remove this line.
+Physics.queriesHitBackfaces: refused: PCS0533: `Physics.queriesHitBackfaces` isn't supported in simulated code. Queries only hit the front of a mesh.
+Physics.queriesHitBackfaces =: refused: PCS0533: `Physics.queriesHitBackfaces` isn't supported in simulated code. Queries only hit the front of a mesh.
+Physics.queriesHitTriggers: refused: PCS0533: `Physics.queriesHitTriggers` isn't supported in simulated code. Pass `QueryTriggerInteraction.Ignore` to queries that should skip triggers.
+Physics.queriesHitTriggers =: refused: PCS0533: `Physics.queriesHitTriggers` isn't supported in simulated code. Pass `QueryTriggerInteraction.Ignore` to queries that should skip triggers.
+Physics.reuseCollisionCallbacks: refused: PCS0533: `Physics.reuseCollisionCallbacks` isn't supported in simulated code. Remove this line.
+Physics.reuseCollisionCallbacks =: refused: PCS0533: `Physics.reuseCollisionCallbacks` isn't supported in simulated code. Remove this line.
+Physics.sleepThreshold: refused: PCS0533: `Physics.sleepThreshold` isn't supported in simulated physics. Remove this line.
+Physics.sleepThreshold =: refused: PCS0533: `Physics.sleepThreshold` isn't supported in simulated physics. Remove this line.
+Physics.solverIterationCount: refused: PCS0533: `Physics.solverIterationCount` isn't supported in simulated physics. Remove this line.
+Physics.solverIterationCount =: refused: PCS0533: `Physics.solverIterationCount` isn't supported in simulated physics. Remove this line.
+Physics.solverVelocityIterationCount: refused: PCS0533: `Physics.solverVelocityIterationCount` isn't supported in simulated physics. Remove this line.
+Physics.solverVelocityIterationCount =: refused: PCS0533: `Physics.solverVelocityIterationCount` isn't supported in simulated physics. Remove this line.
+RaycastHit.barycentricCoordinate: refused: PCS0533: `RaycastHit.barycentricCoordinate` isn't supported in simulated code. Use `hit.point` and `hit.normal`.
+RaycastHit.barycentricCoordinate =: refused: PCS0533: `RaycastHit.barycentricCoordinate` isn't supported in simulated code. Use `hit.point` and `hit.normal`.
+RaycastHit.collider: mapped
+RaycastHit.colliderInstanceID: refused: PCS0533: `RaycastHit.colliderInstanceID` differs between machines. Use `hit.collider` instead.
+RaycastHit.distance: mapped
+RaycastHit.distance =: mapped
+RaycastHit.lightmapCoord: refused: PCS0533: `RaycastHit.lightmapCoord` isn't supported in simulated code.
+RaycastHit.normal: mapped
+RaycastHit.normal =: mapped
+RaycastHit.point: mapped
+RaycastHit.point =: mapped
+RaycastHit.rigidbody: refused: PCS0533: `hit.rigidbody` isn't simulated. Use `hit.transform.GetComponent<PurrRigidbody>()`.
+RaycastHit.textureCoord: refused: PCS0533: `RaycastHit.textureCoord` isn't supported in simulated code.
+RaycastHit.textureCoord1: refused: PCS0533: `RaycastHit.textureCoord1` isn't supported in simulated code.
+RaycastHit.textureCoord2: refused: PCS0533: `RaycastHit.textureCoord2` isn't supported in simulated code.
+RaycastHit.transform: mapped
+RaycastHit.triangleIndex: refused: PCS0533: `RaycastHit.triangleIndex` isn't supported in simulated code. Use `hit.point` and `hit.normal`.
+Ray.GetPoint(float): mapped
+Ray.ToString(string): refused: PCS0533: `Ray.ToString` isn't supported in simulated code. Use `ray.origin` and `ray.direction`.
+Ray.direction: mapped
+Ray.direction =: mapped
+Ray.origin: mapped
+Ray.origin =: mapped
+new Ray(Vector3, Vector3): mapped
+new Ray(in Vector3, in Vector3): mapped
+Collider.ClosestPoint(Vector3): refused: PCS0533: `Collider.ClosestPoint` isn't supported in simulated code yet.
+Collider.ClosestPointOnBounds(Vector3): refused: PCS0533: `Collider.ClosestPointOnBounds` isn't supported in simulated code yet.
+Collider.Raycast(Ray, out RaycastHit, float): refused: PCS0533: `Collider.Raycast` isn't supported in simulated code yet. Use `Physics.Raycast`.
+Collider.attachedRigidbody: refused: PCS0533: `collider.attachedRigidbody` isn't simulated. Use `collider.GetComponentInParent<PurrRigidbody>()`.
+Collider.contactOffset: refused: PCS0533: `Collider.contactOffset` isn't supported in simulated physics. Remove this line.
+Collider.contactOffset =: refused: PCS0533: `Collider.contactOffset` isn't supported in simulated physics. Remove this line.
+Collider.enabled: mapped
+Collider.enabled =: mapped
+Collider.excludeLayers: refused: PCS0533: `Collider.excludeLayers` isn't supported in simulated physics yet. Set the object's layer, and choose what it hits in Project Settings > Physics > Layer Collision Matrix.
+Collider.excludeLayers =: refused: PCS0533: `Collider.excludeLayers` isn't supported in simulated physics yet. Set the object's layer, and choose what it hits in Project Settings > Physics > Layer Collision Matrix.
+Collider.hasModifiableContacts: refused: PCS0533: `Collider.hasModifiableContacts` isn't supported in simulated physics. Remove this line.
+Collider.hasModifiableContacts =: refused: PCS0533: `Collider.hasModifiableContacts` isn't supported in simulated physics. Remove this line.
+Collider.includeLayers: refused: PCS0533: `Collider.includeLayers` isn't supported in simulated physics yet. Set the object's layer, and choose what it hits in Project Settings > Physics > Layer Collision Matrix.
+Collider.includeLayers =: refused: PCS0533: `Collider.includeLayers` isn't supported in simulated physics yet. Set the object's layer, and choose what it hits in Project Settings > Physics > Layer Collision Matrix.
+Collider.isTrigger: mapped
+Collider.isTrigger =: mapped
+Collider.layerOverridePriority: refused: PCS0533: `Collider.layerOverridePriority` isn't supported in simulated physics yet. Set the object's layer, and choose what it hits in Project Settings > Physics > Layer Collision Matrix.
+Collider.layerOverridePriority =: refused: PCS0533: `Collider.layerOverridePriority` isn't supported in simulated physics yet. Set the object's layer, and choose what it hits in Project Settings > Physics > Layer Collision Matrix.
+Collider.providesContacts: refused: PCS0533: `Collider.providesContacts` isn't supported in simulated physics. Remove this line.
+Collider.providesContacts =: refused: PCS0533: `Collider.providesContacts` isn't supported in simulated physics. Remove this line.
+new Collider(): refused: PCS0533: `new Collider()` isn't supported in simulated code. Add the collider to the object in the Inspector.
+Collision.GetContact(int): mapped
+Collision.GetContacts(ContactPoint[]): refused: PCS0533: `Collision.GetContacts` isn't supported in simulated code. Use `collision.contacts`, or `collision.GetContact(i)` up to `collision.contactCount`.
+Collision.GetEnumerator(): refused: PCS0508: `kept` can't store a coroutine that hasn't started. Use `Coroutine kept = StartCoroutine(M());`.
+Collision.angularVelocity: refused: PCS0533: `Collision.angularVelocity` isn't supported in simulated code. Use `collision.gameObject.GetComponent<PurrRigidbody>().angularVelocity`.
+Collision.body: refused: PCS0533: `collision.body` isn't simulated. Use `collision.gameObject.GetComponent<PurrRigidbody>()`.
+Collision.collider: mapped
+Collision.contactCount: mapped
+Collision.contacts: mapped
+Collision.gameObject: mapped
+Collision.impactForceSum: refused: PCS0533: `Collision.impactForceSum` isn't supported in simulated code. Use `collision.relativeVelocity`.
+Collision.impulse: mapped
+Collision.linearVelocity: refused: PCS0533: `Collision.linearVelocity` isn't supported in simulated code. Use `collision.relativeVelocity`.
+Collision.other: refused: PCS0533: `Collision.other` isn't supported in simulated code. Use `collision.gameObject` or `collision.collider`.
+Collision.relativeVelocity: mapped
+Collision.rigidbody: refused: PCS0533: `collision.rigidbody` isn't simulated. Use `collision.gameObject.GetComponent<PurrRigidbody>()`.
+Collision.thisAngularVelocity: refused: PCS0533: `Collision.thisAngularVelocity` isn't supported in simulated code. Use `GetComponent<PurrRigidbody>()`. Read its `angularVelocity`.
+Collision.thisBody: refused: PCS0533: `Collision.thisBody` isn't supported in simulated code. Use `GetComponent<PurrRigidbody>()`.
+Collision.thisCollider: mapped
+Collision.thisGameObject: mapped
+Collision.thisLinearVelocity: refused: PCS0533: `Collision.thisLinearVelocity` isn't supported in simulated code. Use `GetComponent<PurrRigidbody>()`. Read its `linearVelocity`.
+Collision.thisRigidbody: refused: PCS0533: `Collision.thisRigidbody` isn't supported in simulated code. Use `GetComponent<PurrRigidbody>()`.
+Collision.thisTransform: mapped
+Collision.transform: mapped
+new Collision(): refused: PCS0533: `new Collision()` can't be created in simulated code. Use the one the collision message receives.
+ContactPoint.impulse: mapped
+ContactPoint.normal: mapped
+ContactPoint.otherCollider: mapped
+ContactPoint.point: mapped
+ContactPoint.separation: mapped
+ContactPoint.thisCollider: mapped
+LayerMask.GetMask(string[]): mapped
+LayerMask.LayerToName(int): refused: PCS0533: `LayerMask.LayerToName` isn't supported in simulated code. Compare numbers: `layer == LayerMask.NameToLayer("Enemy")`.
+LayerMask.NameToLayer(string): mapped
+LayerMask.value: mapped
+LayerMask.value =: mapped
+PurrJoint.anchor: mapped
+PurrJoint.anchor =: mapped
+PurrJoint.autoConfigureConnectedAnchor: mapped
+PurrJoint.autoConfigureConnectedAnchor =: mapped
+PurrJoint.autoConfigureConnectedOrientation: refused: PCS0533: `PurrJoint.autoConfigureConnectedOrientation` isn't supported in simulated physics. Joint orientation is always set automatically.
+PurrJoint.autoConfigureConnectedOrientation =: refused: PCS0533: `PurrJoint.autoConfigureConnectedOrientation` isn't supported in simulated physics. Joint orientation is always set automatically.
+PurrJoint.axis: mapped
+PurrJoint.axis =: mapped
+PurrJoint.breakForce: mapped
+PurrJoint.breakForce =: mapped
+PurrJoint.breakTorque: mapped
+PurrJoint.breakTorque =: mapped
+PurrJoint.connectedAnchor: mapped
+PurrJoint.connectedAnchor =: mapped
+PurrJoint.connectedBody: mapped
+PurrJoint.connectedBody =: mapped
+PurrJoint.connectedMassScale: refused: PCS0533: `PurrJoint.connectedMassScale` isn't supported in simulated physics. Remove this line.
+PurrJoint.connectedMassScale =: refused: PCS0533: `PurrJoint.connectedMassScale` isn't supported in simulated physics. Remove this line.
+PurrJoint.connectedOrientation: refused: PCS0533: `PurrJoint.connectedOrientation` isn't supported in simulated physics. Joint orientation is always set automatically.
+PurrJoint.connectedOrientation =: refused: PCS0533: `PurrJoint.connectedOrientation` isn't supported in simulated physics. Joint orientation is always set automatically.
+PurrJoint.currentForce: mapped
+PurrJoint.currentTorque: mapped
+PurrJoint.enableCollision: mapped
+PurrJoint.enableCollision =: mapped
+PurrJoint.enablePreprocessing: refused: PCS0533: `PurrJoint.enablePreprocessing` isn't supported in simulated physics. Remove this line.
+PurrJoint.enablePreprocessing =: refused: PCS0533: `PurrJoint.enablePreprocessing` isn't supported in simulated physics. Remove this line.
+PurrJoint.massScale: refused: PCS0533: `PurrJoint.massScale` isn't supported in simulated physics. Remove this line.
+PurrJoint.massScale =: refused: PCS0533: `PurrJoint.massScale` isn't supported in simulated physics. Remove this line.
+new PurrJoint(): absent: the package's PurrJoint has none, which Unity's Joint has
+PurrHingeJoint.angle: mapped
+PurrHingeJoint.extendedLimits: refused: PCS0533: `PurrHingeJoint.extendedLimits` isn't supported in simulated physics. Hinge limits stop at 178 degrees either way.
+PurrHingeJoint.extendedLimits =: refused: PCS0533: `PurrHingeJoint.extendedLimits` isn't supported in simulated physics. Hinge limits stop at 178 degrees either way.
+PurrHingeJoint.limits: mapped
+PurrHingeJoint.limits =: mapped
+PurrHingeJoint.motor: mapped
+PurrHingeJoint.motor =: mapped
+PurrHingeJoint.spring: mapped
+PurrHingeJoint.spring =: mapped
+PurrHingeJoint.useAcceleration: mapped
+PurrHingeJoint.useAcceleration =: mapped
+PurrHingeJoint.useLimits: mapped
+PurrHingeJoint.useLimits =: mapped
+PurrHingeJoint.useMotor: mapped
+PurrHingeJoint.useMotor =: mapped
+PurrHingeJoint.useSpring: mapped
+PurrHingeJoint.useSpring =: mapped
+PurrHingeJoint.velocity: mapped
+new PurrHingeJoint(): refused: PCS0533: Create a joint with `gameObject.AddComponent<PurrHingeJoint>()`, not `new PurrHingeJoint()`.
+new PurrFixedJoint(): refused: PCS0533: Create a joint with `gameObject.AddComponent<PurrFixedJoint>()`, not `new PurrFixedJoint()`.
+PurrSpringJoint.damper: mapped
+PurrSpringJoint.damper =: mapped
+PurrSpringJoint.maxDistance: mapped
+PurrSpringJoint.maxDistance =: mapped
+PurrSpringJoint.minDistance: mapped
+PurrSpringJoint.minDistance =: mapped
+PurrSpringJoint.spring: mapped
+PurrSpringJoint.spring =: mapped
+PurrSpringJoint.tolerance: mapped
+PurrSpringJoint.tolerance =: mapped
+new PurrSpringJoint(): refused: PCS0533: Create a joint with `gameObject.AddComponent<PurrSpringJoint>()`, not `new PurrSpringJoint()`.
+PurrCharacterJoint.enableProjection: refused: PCS0533: `PurrCharacterJoint.enableProjection` isn't needed in simulated physics. Remove this line.
+PurrCharacterJoint.enableProjection =: refused: PCS0533: `PurrCharacterJoint.enableProjection` isn't needed in simulated physics. Remove this line.
+PurrCharacterJoint.highTwistLimit: mapped
+PurrCharacterJoint.highTwistLimit =: mapped
+PurrCharacterJoint.lowTwistLimit: mapped
+PurrCharacterJoint.lowTwistLimit =: mapped
+PurrCharacterJoint.projectionAngle: refused: PCS0533: `PurrCharacterJoint.projectionAngle` isn't needed in simulated physics. Remove this line.
+PurrCharacterJoint.projectionAngle =: refused: PCS0533: `PurrCharacterJoint.projectionAngle` isn't needed in simulated physics. Remove this line.
+PurrCharacterJoint.projectionDistance: refused: PCS0533: `PurrCharacterJoint.projectionDistance` isn't needed in simulated physics. Remove this line.
+PurrCharacterJoint.projectionDistance =: refused: PCS0533: `PurrCharacterJoint.projectionDistance` isn't needed in simulated physics. Remove this line.
+PurrCharacterJoint.swing1Limit: mapped
+PurrCharacterJoint.swing1Limit =: mapped
+PurrCharacterJoint.swing2Limit: mapped
+PurrCharacterJoint.swing2Limit =: mapped
+PurrCharacterJoint.swingAxis: mapped
+PurrCharacterJoint.swingAxis =: mapped
+PurrCharacterJoint.swingLimitSpring: refused: PCS0533: `PurrCharacterJoint.swingLimitSpring` isn't supported. Simulated joint limits are always hard.
+PurrCharacterJoint.swingLimitSpring =: refused: PCS0533: `PurrCharacterJoint.swingLimitSpring` isn't supported. Simulated joint limits are always hard.
+PurrCharacterJoint.twistLimitSpring: refused: PCS0533: `PurrCharacterJoint.twistLimitSpring` isn't supported. Simulated joint limits are always hard.
+PurrCharacterJoint.twistLimitSpring =: refused: PCS0533: `PurrCharacterJoint.twistLimitSpring` isn't supported. Simulated joint limits are always hard.
+new PurrCharacterJoint(): refused: PCS0533: Create a joint with `gameObject.AddComponent<PurrCharacterJoint>()`, not `new PurrCharacterJoint()`.
+PurrConfigurableJoint.angularXDrive: mapped
+PurrConfigurableJoint.angularXDrive =: mapped
+PurrConfigurableJoint.angularXLimitSpring: refused: PCS0533: `PurrConfigurableJoint.angularXLimitSpring` can't be used in simulated code. Set it in the Inspector. Code can only change a configurable joint's drives.
+PurrConfigurableJoint.angularXLimitSpring =: refused: PCS0533: `PurrConfigurableJoint.angularXLimitSpring` can't be used in simulated code. Set it in the Inspector. Code can only change a configurable joint's drives.
+PurrConfigurableJoint.angularXMotion: refused: PCS0533: `PurrConfigurableJoint.angularXMotion` can't be used in simulated code. Set it in the Inspector. Code can only change a configurable joint's drives.
+PurrConfigurableJoint.angularXMotion =: refused: PCS0533: `PurrConfigurableJoint.angularXMotion` can't be used in simulated code. Set it in the Inspector. Code can only change a configurable joint's drives.
+PurrConfigurableJoint.angularYLimit: refused: PCS0533: `PurrConfigurableJoint.angularYLimit` can't be used in simulated code. Set it in the Inspector. Code can only change a configurable joint's drives.
+PurrConfigurableJoint.angularYLimit =: refused: PCS0533: `PurrConfigurableJoint.angularYLimit` can't be used in simulated code. Set it in the Inspector. Code can only change a configurable joint's drives.
+PurrConfigurableJoint.angularYMotion: refused: PCS0533: `PurrConfigurableJoint.angularYMotion` can't be used in simulated code. Set it in the Inspector. Code can only change a configurable joint's drives.
+PurrConfigurableJoint.angularYMotion =: refused: PCS0533: `PurrConfigurableJoint.angularYMotion` can't be used in simulated code. Set it in the Inspector. Code can only change a configurable joint's drives.
+PurrConfigurableJoint.angularYZDrive: mapped
+PurrConfigurableJoint.angularYZDrive =: mapped
+PurrConfigurableJoint.angularYZLimitSpring: refused: PCS0533: `PurrConfigurableJoint.angularYZLimitSpring` can't be used in simulated code. Set it in the Inspector. Code can only change a configurable joint's drives.
+PurrConfigurableJoint.angularYZLimitSpring =: refused: PCS0533: `PurrConfigurableJoint.angularYZLimitSpring` can't be used in simulated code. Set it in the Inspector. Code can only change a configurable joint's drives.
+PurrConfigurableJoint.angularZLimit: refused: PCS0533: `PurrConfigurableJoint.angularZLimit` can't be used in simulated code. Set it in the Inspector. Code can only change a configurable joint's drives.
+PurrConfigurableJoint.angularZLimit =: refused: PCS0533: `PurrConfigurableJoint.angularZLimit` can't be used in simulated code. Set it in the Inspector. Code can only change a configurable joint's drives.
+PurrConfigurableJoint.angularZMotion: refused: PCS0533: `PurrConfigurableJoint.angularZMotion` can't be used in simulated code. Set it in the Inspector. Code can only change a configurable joint's drives.
+PurrConfigurableJoint.angularZMotion =: refused: PCS0533: `PurrConfigurableJoint.angularZMotion` can't be used in simulated code. Set it in the Inspector. Code can only change a configurable joint's drives.
+PurrConfigurableJoint.configuredInWorldSpace: refused: PCS0533: `PurrConfigurableJoint.configuredInWorldSpace` can't be used in simulated code. Set it in the Inspector. Code can only change a configurable joint's drives.
+PurrConfigurableJoint.configuredInWorldSpace =: refused: PCS0533: `PurrConfigurableJoint.configuredInWorldSpace` can't be used in simulated code. Set it in the Inspector. Code can only change a configurable joint's drives.
+PurrConfigurableJoint.highAngularXLimit: refused: PCS0533: `PurrConfigurableJoint.highAngularXLimit` can't be used in simulated code. Set it in the Inspector. Code can only change a configurable joint's drives.
+PurrConfigurableJoint.highAngularXLimit =: refused: PCS0533: `PurrConfigurableJoint.highAngularXLimit` can't be used in simulated code. Set it in the Inspector. Code can only change a configurable joint's drives.
+PurrConfigurableJoint.linearLimit: refused: PCS0533: `PurrConfigurableJoint.linearLimit` can't be used in simulated code. Set it in the Inspector. Code can only change a configurable joint's drives.
+PurrConfigurableJoint.linearLimit =: refused: PCS0533: `PurrConfigurableJoint.linearLimit` can't be used in simulated code. Set it in the Inspector. Code can only change a configurable joint's drives.
+PurrConfigurableJoint.linearLimitSpring: refused: PCS0533: `PurrConfigurableJoint.linearLimitSpring` can't be used in simulated code. Set it in the Inspector. Code can only change a configurable joint's drives.
+PurrConfigurableJoint.linearLimitSpring =: refused: PCS0533: `PurrConfigurableJoint.linearLimitSpring` can't be used in simulated code. Set it in the Inspector. Code can only change a configurable joint's drives.
+PurrConfigurableJoint.lowAngularXLimit: refused: PCS0533: `PurrConfigurableJoint.lowAngularXLimit` can't be used in simulated code. Set it in the Inspector. Code can only change a configurable joint's drives.
+PurrConfigurableJoint.lowAngularXLimit =: refused: PCS0533: `PurrConfigurableJoint.lowAngularXLimit` can't be used in simulated code. Set it in the Inspector. Code can only change a configurable joint's drives.
+PurrConfigurableJoint.projectionAngle: refused: PCS0533: `PurrConfigurableJoint.projectionAngle` can't be used in simulated code. Set it in the Inspector. Code can only change a configurable joint's drives.
+PurrConfigurableJoint.projectionAngle =: refused: PCS0533: `PurrConfigurableJoint.projectionAngle` can't be used in simulated code. Set it in the Inspector. Code can only change a configurable joint's drives.
+PurrConfigurableJoint.projectionDistance: refused: PCS0533: `PurrConfigurableJoint.projectionDistance` can't be used in simulated code. Set it in the Inspector. Code can only change a configurable joint's drives.
+PurrConfigurableJoint.projectionDistance =: refused: PCS0533: `PurrConfigurableJoint.projectionDistance` can't be used in simulated code. Set it in the Inspector. Code can only change a configurable joint's drives.
+PurrConfigurableJoint.projectionMode: refused: PCS0533: `PurrConfigurableJoint.projectionMode` can't be used in simulated code. Set it in the Inspector. Code can only change a configurable joint's drives.
+PurrConfigurableJoint.projectionMode =: refused: PCS0533: `PurrConfigurableJoint.projectionMode` can't be used in simulated code. Set it in the Inspector. Code can only change a configurable joint's drives.
+PurrConfigurableJoint.rotationDriveMode: mapped
+PurrConfigurableJoint.rotationDriveMode =: mapped
+PurrConfigurableJoint.secondaryAxis: refused: PCS0533: `PurrConfigurableJoint.secondaryAxis` can't be used in simulated code. Set it in the Inspector. Code can only change a configurable joint's drives.
+PurrConfigurableJoint.secondaryAxis =: refused: PCS0533: `PurrConfigurableJoint.secondaryAxis` can't be used in simulated code. Set it in the Inspector. Code can only change a configurable joint's drives.
+PurrConfigurableJoint.slerpDrive: mapped
+PurrConfigurableJoint.slerpDrive =: mapped
+PurrConfigurableJoint.swapBodies: refused: PCS0533: `PurrConfigurableJoint.swapBodies` can't be used in simulated code. Set it in the Inspector. Code can only change a configurable joint's drives.
+PurrConfigurableJoint.swapBodies =: refused: PCS0533: `PurrConfigurableJoint.swapBodies` can't be used in simulated code. Set it in the Inspector. Code can only change a configurable joint's drives.
+PurrConfigurableJoint.targetAngularVelocity: mapped
+PurrConfigurableJoint.targetAngularVelocity =: mapped
+PurrConfigurableJoint.targetPosition: mapped
+PurrConfigurableJoint.targetPosition =: mapped
+PurrConfigurableJoint.targetRotation: mapped
+PurrConfigurableJoint.targetRotation =: mapped
+PurrConfigurableJoint.targetVelocity: mapped
+PurrConfigurableJoint.targetVelocity =: mapped
+PurrConfigurableJoint.xDrive: mapped
+PurrConfigurableJoint.xDrive =: mapped
+PurrConfigurableJoint.xMotion: refused: PCS0533: `PurrConfigurableJoint.xMotion` can't be used in simulated code. Set it in the Inspector. Code can only change a configurable joint's drives.
+PurrConfigurableJoint.xMotion =: refused: PCS0533: `PurrConfigurableJoint.xMotion` can't be used in simulated code. Set it in the Inspector. Code can only change a configurable joint's drives.
+PurrConfigurableJoint.yDrive: mapped
+PurrConfigurableJoint.yDrive =: mapped
+PurrConfigurableJoint.yMotion: refused: PCS0533: `PurrConfigurableJoint.yMotion` can't be used in simulated code. Set it in the Inspector. Code can only change a configurable joint's drives.
+PurrConfigurableJoint.yMotion =: refused: PCS0533: `PurrConfigurableJoint.yMotion` can't be used in simulated code. Set it in the Inspector. Code can only change a configurable joint's drives.
+PurrConfigurableJoint.zDrive: mapped
+PurrConfigurableJoint.zDrive =: mapped
+PurrConfigurableJoint.zMotion: refused: PCS0533: `PurrConfigurableJoint.zMotion` can't be used in simulated code. Set it in the Inspector. Code can only change a configurable joint's drives.
+PurrConfigurableJoint.zMotion =: refused: PCS0533: `PurrConfigurableJoint.zMotion` can't be used in simulated code. Set it in the Inspector. Code can only change a configurable joint's drives.
+new PurrConfigurableJoint(): refused: PCS0533: A `PurrConfigurableJoint` can't be created in simulated code. Add it in the Inspector, or spawn a prefab that has it.
+JointLimits.bounceMinVelocity: mapped
+JointLimits.bounceMinVelocity =: mapped
+JointLimits.bounciness: mapped
+JointLimits.bounciness =: refused: PCS0533: `JointLimits.bounciness` would do nothing: simulated joint limits are always hard and never bounce. Remove this line, or set it to 0.
+JointLimits.contactDistance: mapped
+JointLimits.contactDistance =: mapped
+JointLimits.max: mapped
+JointLimits.max =: mapped
+JointLimits.min: mapped
+JointLimits.min =: mapped
+JointMotor.force: mapped
+JointMotor.force =: mapped
+JointMotor.freeSpin: mapped
+JointMotor.freeSpin =: refused: PCS0533: `JointMotor.freeSpin` would do nothing: the simulated motor brakes as well as drives. Remove this line, or set it to false.
+JointMotor.targetVelocity: mapped
+JointMotor.targetVelocity =: mapped
+JointSpring.damper: mapped
+JointSpring.spring: mapped
+JointSpring.targetPosition: mapped
+SoftJointLimit.bounciness: mapped
+SoftJointLimit.bounciness =: refused: PCS0533: `SoftJointLimit.bounciness` would do nothing: simulated joint limits are always hard and never bounce. Remove this line, or set it to 0.
+SoftJointLimit.contactDistance: mapped
+SoftJointLimit.contactDistance =: mapped
+SoftJointLimit.limit: mapped
+SoftJointLimit.limit =: mapped
+SoftJointLimitSpring.damper: mapped
+SoftJointLimitSpring.damper =: mapped
+SoftJointLimitSpring.spring: mapped
+SoftJointLimitSpring.spring =: mapped
+JointDrive.maximumForce: mapped
+JointDrive.maximumForce =: mapped
+JointDrive.positionDamper: mapped
+JointDrive.positionDamper =: mapped
+JointDrive.positionSpring: mapped
+JointDrive.positionSpring =: mapped
+JointDrive.useAcceleration: mapped
+JointDrive.useAcceleration =: mapped
+CharacterController.Move(Vector3): mapped
+CharacterController.SimpleMove(Vector3): mapped
+CharacterController.center: mapped
+CharacterController.center =: mapped
+CharacterController.collisionFlags: mapped
+CharacterController.detectCollisions: mapped
+CharacterController.detectCollisions =: mapped
+CharacterController.enableOverlapRecovery: refused: PCS0533: `CharacterController.enableOverlapRecovery` is always on in simulated code. Remove this line.
+CharacterController.enableOverlapRecovery =: refused: PCS0533: `CharacterController.enableOverlapRecovery` is always on in simulated code. Remove this line.
+CharacterController.height: mapped
+CharacterController.height =: mapped
+CharacterController.isGrounded: mapped
+CharacterController.minMoveDistance: mapped
+CharacterController.minMoveDistance =: mapped
+CharacterController.radius: mapped
+CharacterController.radius =: mapped
+CharacterController.skinWidth: mapped
+CharacterController.skinWidth =: mapped
+CharacterController.slopeLimit: mapped
+CharacterController.slopeLimit =: mapped
+CharacterController.stepOffset: mapped
+CharacterController.stepOffset =: mapped
+CharacterController.velocity: mapped
+new CharacterController(): refused: PCS0533: `new CharacterController()` can't be created in simulated code. Add a CharacterController to the object in the Inspector.
+PurrWheelCollider.ConfigureVehicleSubsteps(float, int, int): mapped
+PurrWheelCollider.GetGroundHit(out WheelHit): mapped
+PurrWheelCollider.GetWorldPose(out Vector3, out Quaternion): mapped
+PurrWheelCollider.ResetSprungMasses(): mapped
+PurrWheelCollider.brakeTorque: mapped
+PurrWheelCollider.brakeTorque =: mapped
+PurrWheelCollider.center: mapped
+PurrWheelCollider.center =: mapped
+PurrWheelCollider.forceAppPointDistance: mapped
+PurrWheelCollider.forceAppPointDistance =: mapped
+PurrWheelCollider.forwardFriction: mapped
+PurrWheelCollider.forwardFriction =: mapped
+PurrWheelCollider.isGrounded: mapped
+PurrWheelCollider.mass: mapped
+PurrWheelCollider.mass =: mapped
+PurrWheelCollider.motorTorque: mapped
+PurrWheelCollider.motorTorque =: mapped
+PurrWheelCollider.radius: mapped
+PurrWheelCollider.radius =: mapped
+PurrWheelCollider.rotationSpeed: mapped
+PurrWheelCollider.rotationSpeed =: mapped
+PurrWheelCollider.rpm: mapped
+PurrWheelCollider.sidewaysFriction: mapped
+PurrWheelCollider.sidewaysFriction =: mapped
+PurrWheelCollider.sprungMass: mapped
+PurrWheelCollider.sprungMass =: mapped
+PurrWheelCollider.steerAngle: mapped
+PurrWheelCollider.steerAngle =: mapped
+PurrWheelCollider.suspensionDistance: mapped
+PurrWheelCollider.suspensionDistance =: mapped
+PurrWheelCollider.suspensionExpansionLimited: mapped
+PurrWheelCollider.suspensionExpansionLimited =: mapped
+PurrWheelCollider.suspensionSpring: mapped
+PurrWheelCollider.suspensionSpring =: mapped
+PurrWheelCollider.wheelDampingRate: mapped
+PurrWheelCollider.wheelDampingRate =: mapped
+new PurrWheelCollider(): refused: PCS0533: `new PurrWheelCollider()` isn't supported in simulated code. Add the PurrWheelCollider to the object in the Inspector.
+WheelHit.collider: mapped
+WheelHit.collider =: refused: PCS0103: `null` only works with a `T?` in simulated code. Use `default` for no entity, or make the type `T?`.
+WheelHit.force: mapped
+WheelHit.force =: mapped
+WheelHit.forwardDir: mapped
+WheelHit.forwardDir =: mapped
+WheelHit.forwardSlip: mapped
+WheelHit.forwardSlip =: mapped
+WheelHit.normal: mapped
+WheelHit.normal =: mapped
+WheelHit.point: mapped
+WheelHit.point =: mapped
+WheelHit.sidewaysDir: mapped
+WheelHit.sidewaysDir =: mapped
+WheelHit.sidewaysSlip: mapped
+WheelHit.sidewaysSlip =: mapped
+WheelFrictionCurve.asymptoteSlip: mapped
+WheelFrictionCurve.asymptoteSlip =: mapped
+WheelFrictionCurve.asymptoteValue: mapped
+WheelFrictionCurve.asymptoteValue =: mapped
+WheelFrictionCurve.extremumSlip: mapped
+WheelFrictionCurve.extremumSlip =: mapped
+WheelFrictionCurve.extremumValue: mapped
+WheelFrictionCurve.extremumValue =: mapped
+WheelFrictionCurve.stiffness: mapped
+WheelFrictionCurve.stiffness =: mapped

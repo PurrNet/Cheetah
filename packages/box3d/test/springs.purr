@@ -1,0 +1,63 @@
+// Joint springs as the engines' joints have them (JointDrive), beside the same springs as they were made before it: a
+// frequency and a damping ratio worked out over what an engine took the spring to move (springs_test.c measures both).
+// Each rig is by itself, a body of a kilogram joined to a static one, and things fall at 10 meters a second a second.
+using Box3D;
+
+scene Main { }
+singleton Rigs { List<Entity> bodies; List<Entity> joints; }
+
+const quaternion LEVEL = quaternion(0, 0, 0, 1);
+const quaternion UP = quaternion(0, 0, 0.70710678, 0.70710678); // Its x is up
+const quaternion ALONG = quaternion(0, 0.70710678, 0, 0.70710678); // Its z is along x, a bar's own way
+
+// A bar of 2 by 0.2 by 0.2 meters, held by one end: it turns about that end 1.3367 kilogram square meters, about its
+// middle 0.3367, and 0.0067 about its own length
+Joint Bar(mut Rigs rigs, float3 at, quaternion frame)
+{
+    var hold = Spawn(Body { type = BodyType.Static, position = at });
+    var bar = Spawn(Body { position = at + float3(1, 0, 0) }, Box { size = float3(2, 0.2, 0.2), density = 12.5 });
+    rigs.bodies.Add(bar);
+    return Joint { a = hold, b = bar, anchorB = float3(-1, 0, 0), rotationA = frame, rotationB = frame };
+}
+
+// A box of a meter, `below` its anchor
+Joint Block(mut Rigs rigs, float3 at, float below, float density)
+{
+    var hold = Spawn(Body { type = BodyType.Static, position = at });
+    var box = Spawn(Body { position = at - float3(0, below, 0) }, Box { density = density });
+    rigs.bodies.Add(box);
+    return Joint { a = hold, b = box, rotationA = UP, rotationB = UP };
+}
+
+event(EarlySpawned) Setup(with Main, mut Rigs rigs, mut Physics physics)
+{
+    physics.sleeping = false; // One that falls asleep stops short of its rest: at a twentieth of a meter a second
+    float3 next = float3(10, 0, 0);
+    // A hinge of 100 newton meters a radian with a damper of 5. 0: as Unity's was, over 0.3367. 1: as Godot's was, over
+    // 1.3367. 2: now
+    var unitys = RevoluteJoint { enableSpring = true, hertz = 2.742964, dampingRatio = 0.4308637 };
+    var godots = RevoluteJoint { enableSpring = true, hertz = 1.376603, dampingRatio = 0.2162362 };
+    rigs.joints.Add(Spawn(Bar(rigs, next * 0, LEVEL), unitys));
+    rigs.joints.Add(Spawn(Bar(rigs, next * 1, LEVEL), godots));
+    rigs.joints.Add(Spawn(Bar(rigs, next * 2, LEVEL), RevoluteJoint, JointDrive { stiffness = 100, damping = 5 }));
+    // A slider of 50 newtons a meter with a damper of 10. 3: as Unity's and Godot's were, over the kilogram. 4: now
+    rigs.joints.Add(Spawn(Block(rigs, next * 3, 0, 1), PrismaticJoint { enableSpring = true, hertz = 1.1253954, dampingRatio = 0.70710678 }));
+    rigs.joints.Add(Spawn(Block(rigs, next * 4, 0, 1), PrismaticJoint, JointDrive { stiffness = 50, damping = 10 }));
+    // Unity's ConfigurableJoint, all of its angular motions free, of 100 and 5 each way. 5: as it was, over the mean of the
+    // bar's three inertias, 0.2267. 6: now
+    rigs.joints.Add(Spawn(Bar(rigs, next * 5, ALONG), SphericalJoint { enableSpring = true, hertz = 3.342922, dampingRatio = 0.525105 }));
+    rigs.joints.Add(Spawn(Bar(rigs, next * 6, ALONG), SphericalJoint, JointDrive { stiffness = 100, damping = 5, twistStiffness = 100, twistDamping = 5 }));
+    // Unity's SpringJoint of 50 newtons a meter with a damper of 10, that only pulls. 7: as it was. 8: now
+    rigs.joints.Add(Spawn(Block(rigs, next * 7, 0.025, 1), DistanceJoint { length = 0.025, enableSpring = true, upperSpringForce = 0, hertz = 1.1253954, dampingRatio = 0.70710678 }));
+    rigs.joints.Add(Spawn(Block(rigs, next * 8, 0.025, 1), DistanceJoint { length = 0.025, upperSpringForce = 0 }, JointDrive { stiffness = 50, damping = 10 }));
+    // What a frequency couldn't say. 9: one that only pulls lets go of what is nearer than its length: half a meter to
+    // fall first. 10: a damper alone lowers it at a tenth of its weight in meters a second. 11, 12: 5 newtons at the most
+    // on 2 kilograms, of acceleration: 5 of that, or 2.5 with the most of force
+    rigs.joints.Add(Spawn(Block(rigs, next * 9, 0.5, 1), DistanceJoint { length = 1, upperSpringForce = 0 }, JointDrive { stiffness = 50, damping = 10 }));
+    rigs.joints.Add(Spawn(Block(rigs, next * 10, 0, 1), PrismaticJoint, JointDrive { damping = 10 }));
+    rigs.joints.Add(Spawn(Block(rigs, next * 11, 0, 2), PrismaticJoint, JointDrive { damping = 1e6, speed = -1000, maxForce = 5, acceleration = true }));
+    rigs.joints.Add(Spawn(Block(rigs, next * 12, 0, 2), PrismaticJoint, JointDrive { damping = 1e6, speed = -1000, maxForce = 5, acceleration = true, forceLimit = true }));
+    // A motor up to a most torque, against the same as a drive of no end of damping. 13: Box3D's motor. 14: the drive
+    rigs.joints.Add(Spawn(Bar(rigs, next * 13, LEVEL), RevoluteJoint { enableMotor = true, motorSpeed = 2, maxMotorTorque = 30 }));
+    rigs.joints.Add(Spawn(Bar(rigs, next * 14, LEVEL), RevoluteJoint, JointDrive { damping = 1e12, speed = 2, maxForce = 30 }));
+}

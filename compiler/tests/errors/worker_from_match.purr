@@ -1,0 +1,6 @@
+// expect: 'Work' uses local state on line 4, so match code can't start it
+// expect: start it from local code, like a view
+local worker int Build() { return 1; }
+async int Work() { return await Build(); }
+system Start() { Work(); }
+scene Main;

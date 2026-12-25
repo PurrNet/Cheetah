@@ -1,0 +1,44 @@
+{ "version": 1, "assembly": "Game",
+  "identities": [
+    { "name": "Dial", "class": "Dial", "base": "Gauge", "file": "Dial.cs", "line": 5, "transform": false,
+      "fields": [
+        { "name": "turns", "key": "turns", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "onSpin", "key": "onSpin", "kind": "unity", "serialized": true, "listeners": true }
+      ],
+      "requires": ["Gauge"],
+      "methods": [{ "purr": "Dial_Spin", "method": "Spin", "kind": "simulate", "line": 11 }],
+      "commands": [],
+      "shown": [
+        { "timing": "once", "method": "Spin", "line": 14, "lines": 1, "event": "PurrShown_Game_int", "id": 781819171, "plays": "Purr__Once0", "values": [{ "name": "turns", "type": "int" }], "reads": [] }
+      ] },
+    { "name": "Gauge", "class": "Gauge", "file": "Gauge.cs", "line": 7, "transform": false,
+      "fields": [
+        { "name": "level", "key": "level", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "onFull", "key": "onFull", "kind": "unity", "serialized": true, "listeners": true }
+      ],
+      "requires": [],
+      "methods": [{ "purr": "Gauge_Rise", "method": "Rise", "kind": "simulate", "line": 13 }],
+      "commands": [],
+      "shown": [
+        { "timing": "once", "method": "Rise", "line": 16, "lines": 1, "event": "PurrShown_Game", "id": 1354820613, "plays": "Purr__Once0", "values": [], "reads": [] }
+      ] },
+    { "name": "Panel", "class": "Panel", "file": "Panel.cs", "line": 4, "transform": false,
+      "fields": [
+        { "name": "flashes", "key": "flashes", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "counted", "key": "counted", "kind": "state", "serialized": true, "shape": 0 }
+      ],
+      "requires": [],
+      "methods": [],
+      "commands": [] }
+  ],
+  "shapes": [
+    { "form": "number", "type": "int" }
+  ],
+  "enums": [],
+  "listeners": [
+    { "pair": "Dial.onSpin -> Panel.Count int", "which": 1, "struct": "PurrHeard_Dial_onSpin", "kept": "turns1" },
+    { "pair": "Gauge.onFull -> Panel.Flash void", "which": 1, "struct": "PurrHeard" }
+  ],
+  "classes": [
+    { "name": "Game", "class": "Game", "file": "Game.cs", "line": 7, "methods": [{ "purr": "Game_Setup", "method": "Setup", "kind": "on", "line": 10 }], "commands": [] }
+  ] }

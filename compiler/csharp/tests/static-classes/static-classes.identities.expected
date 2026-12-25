@@ -1,0 +1,26 @@
+{ "version": 1, "assembly": "Game",
+  "identities": [
+    { "name": "Crate", "class": "Crate", "file": "Yard.cs", "line": 17, "transform": false,
+      "fields": [
+        { "name": "x", "key": "x", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "z", "key": "z", "kind": "state", "serialized": true, "shape": 0 }
+      ],
+      "requires": [],
+      "methods": [{ "purr": "Crate_Setup", "method": "Setup", "kind": "on", "line": 22 }, { "purr": "Crate_Tick", "method": "Tick", "kind": "simulate", "line": 26 }],
+      "commands": [] }
+  ],
+  "shapes": [
+    { "form": "number", "type": "int" }
+  ],
+  "enums": [],
+  "clipEvents": [
+    { "function": "Hit", "type": "Hit", "float": null, "int": "damage", "string": null }
+  ],
+  "classes": [
+    { "name": "Gauge", "class": "Gauge", "file": "Yard.cs", "line": 29, "methods": [], "commands": [] },
+    { "name": "Left", "class": "Left", "file": "Yard.cs", "line": 37, "methods": [{ "purr": "Left_Go", "method": "Go", "kind": "simulate", "line": 54 }, { "purr": "Left_Then", "method": "Then", "kind": "simulate", "line": 56 }, { "purr": "Left_Heard", "method": "Heard", "kind": "on", "line": 58 }], "commands": [{ "purr": "Left_Move", "method": "Move", "line": 60 }] },
+    { "name": "Left_Step", "class": "Left_Step", "file": "Yard.cs", "line": 114, "methods": [{ "purr": "Left_Step_Run", "method": "Run", "kind": "simulate", "line": 114 }], "commands": [] },
+    { "name": "Near_Math", "class": "Near+Math", "file": "Yard.cs", "line": 110, "methods": [], "commands": [] },
+    { "name": "Right", "class": "Right", "file": "Yard.cs", "line": 63, "methods": [{ "purr": "Right_Go", "method": "Go", "kind": "simulate", "line": 78 }, { "purr": "Right_Then", "method": "Then", "kind": "simulate", "line": 80 }, { "purr": "Right_Last", "method": "Last", "kind": "simulate", "line": 82 }, { "purr": "Right_Heard", "method": "Heard", "kind": "on", "line": 89 }, { "purr": "Right_Ask", "method": "Ask", "kind": "view", "line": 94 }], "commands": [{ "purr": "Right_Move", "method": "Move", "line": 92 }] },
+    { "name": "Right_Math_Far", "class": "Right+Math+Far", "file": "Yard.cs", "line": 104, "methods": [], "commands": [] }
+  ] }

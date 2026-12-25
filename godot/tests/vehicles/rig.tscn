@@ -1,0 +1,94 @@
+[gd_scene load_steps=5 format=3]
+
+[ext_resource type="PackedScene" path="res://tests/vehicles/car.tscn" id="car"]
+[ext_resource type="Script" path="res://tests/vehicles/garage.gd" id="garage"]
+
+[sub_resource type="BoxShape3D" id="floor"]
+size = Vector3(4000, 2, 4000)
+
+[sub_resource type="BoxShape3D" id="chassis"]
+size = Vector3(1.6, 0.5, 3.6)
+
+[node name="Rig" type="Node3D"]
+
+[node name="Floor" type="StaticBody3D" parent="."]
+
+[node name="Shape" type="CollisionShape3D" parent="Floor"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -1, 0)
+shape = SubResource("floor")
+
+[node name="Car" parent="." instance=ExtResource("car")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1, 0)
+
+[node name="Garage" type="Node3D" parent="." node_paths=PackedStringArray("parked", "parked_wheel")]
+script = ExtResource("garage")
+car = ExtResource("car")
+parked = NodePath("../Parked")
+parked_wheel = NodePath("../Parked/FrontLeft")
+
+[node name="Parked" type="VehicleBody3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -30, 1, 0)
+mass = 1000.0
+
+[node name="Shape" type="CollisionShape3D" parent="Parked"]
+shape = SubResource("chassis")
+
+[node name="FrontLeft" type="VehicleWheel3D" parent="Parked"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.8, -0.1, 1.3)
+use_as_steering = true
+wheel_radius = 0.4
+wheel_rest_length = 0.3
+wheel_roll_influence = 0.1
+suspension_travel = 0.3
+suspension_stiffness = 40.0
+suspension_max_force = 20000.0
+damping_compression = 2.0
+damping_relaxation = 3.0
+
+[node name="Tire" type="Node3D" parent="Parked/FrontLeft"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.4, 0)
+
+[node name="FrontRight" type="VehicleWheel3D" parent="Parked"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.8, -0.1, 1.3)
+use_as_steering = true
+wheel_radius = 0.4
+wheel_rest_length = 0.3
+wheel_roll_influence = 0.1
+suspension_travel = 0.3
+suspension_stiffness = 40.0
+suspension_max_force = 20000.0
+damping_compression = 2.0
+damping_relaxation = 3.0
+
+[node name="Tire" type="Node3D" parent="Parked/FrontRight"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.4, 0)
+
+[node name="RearLeft" type="VehicleWheel3D" parent="Parked"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.8, -0.1, -1.3)
+use_as_traction = true
+wheel_radius = 0.4
+wheel_rest_length = 0.3
+wheel_roll_influence = 0.1
+suspension_travel = 0.3
+suspension_stiffness = 40.0
+suspension_max_force = 20000.0
+damping_compression = 2.0
+damping_relaxation = 3.0
+
+[node name="Tire" type="Node3D" parent="Parked/RearLeft"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.4, 0)
+
+[node name="RearRight" type="VehicleWheel3D" parent="Parked"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.8, -0.1, -1.3)
+use_as_traction = true
+wheel_radius = 0.4
+wheel_rest_length = 0.3
+wheel_roll_influence = 0.1
+suspension_travel = 0.3
+suspension_stiffness = 40.0
+suspension_max_force = 20000.0
+damping_compression = 2.0
+damping_relaxation = 3.0
+
+[node name="Tire" type="Node3D" parent="Parked/RearRight"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.4, 0)

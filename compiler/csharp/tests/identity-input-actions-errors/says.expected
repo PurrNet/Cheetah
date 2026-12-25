@@ -1,0 +1,7 @@
+# What the Input System's actions say in simulated code (Hopper.cs): where each belongs, and what can be read
+PCS0548 `move = InputSystem.actions.FindAction("Move")` reaches the Input System's actions, which live on each player's machine. Set `move` in `void Awake()` and read it in a [Simulate] method.
+PCS0548 `jump = InputSystem.actions.FindAction("Jump")` reaches the Input System's actions, which live on each player's machine. Set `jump` in `void Awake()` and read it in a [Simulate] method.
+PCS0542 This sets the simulated field `jumps` based on `GetComponent<PlayerInput>().actions`, which isn't simulated. `GetComponent<PlayerInput>().actions` reads the Input System's actions, which live on each player's machine. Simulated code can read one with `ReadValue<Vector2>()`, `IsPressed()` or `WasPressedThisFrame()`, and subscribe to `performed`, `started` and `canceled`.
+PCS0547 `controls` holds a `PlayerControls`, generated of the Input System's actions, which live on each player's machine. Set `controls` in `void Awake()` and read it in a [Simulate] method.
+PCS0510 `InputSystem.actions.FindAction("Jump").WasPressedThisFrame()` reads the Input System's actions, which live on each player's machine. Read the action in a [Simulate] method instead, or use the devices given to `Sample`, like `devices.keyboard.space.pressed`.
+PCS0506 `OnMove` runs only on this machine, so it can't change `dir`. Read the action in a [Simulate] method instead, like `InputSystem.actions.FindAction("Move").ReadValue<Vector2>()`. If `dir` is only for display, mark it [Local].

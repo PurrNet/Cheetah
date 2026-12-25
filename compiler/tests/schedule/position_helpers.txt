@@ -1,0 +1,81 @@
+position_helpers: 10 systems each tick, 4 stages deep; 10 can run alongside others.
+A system starts once everything it runs after is done.
+
+stage 1  MoveHulls  (per entity)
+         reads Hull, Time
+         writes Transform
+         alongside Float, Swing
+stage 1  Float  (per entity)
+         writes Transform, Buoy
+         alongside MoveHulls, Aim, Swing
+stage 1  Swing  (per entity)
+         writes Transform, Link
+         position reads the Transform of the entities above its own, which can be (Link, Transform): one of its own is given a parent here (position_helpers.purr:33)
+         on one thread: it changes Transform, and its entities can be under one another, where position of the one below reads it (give the ones below a component of their own, and a system for each kind would run across threads): a (Link, Transform) can be under a (Link, Transform), by the parent given here (position_helpers.purr:33)
+         alongside MoveHulls, Aim, Float
+
+stage 2  Aim  (per entity)
+         writes Transform, Turret
+         position reads the Transform of the entities above its own, which can be (Hull, Transform): one of its own is given a parent here (position_helpers.purr:29)
+         after MoveHulls: it writes Transform.localPosition, which this reads through position: a (Hull, Transform) can be above an entity this runs for
+         alongside Float, Swing
+
+stage 3  Look  (per entity)
+         reads Transform
+         writes Rock
+         reads any entity's Transform, through World
+         after MoveHulls: it writes Transform.localPosition, which this reads (and through Aim)
+         after Aim: it writes Transform, which this reads
+         after Float: it writes Transform, which this reads
+         after Swing: it writes Transform, which this reads
+         alongside Peer, Drift, Row, Herd, Recall
+stage 3  Peer  (per entity)
+         reads Transform
+         writes Crow
+         reads any entity's Transform, through World
+         after MoveHulls: it writes Transform.localPosition, which this reads (and through Aim)
+         after Aim: it writes Transform, which this reads
+         after Float: it writes Transform, which this reads
+         after Swing: it writes Transform, which this reads
+         alongside Look, Drift, Row, Herd, Recall
+stage 3  Drift  (per entity)
+         reads Transform
+         writes Kite
+         reads any entity's Transform, through World
+         after MoveHulls: it writes Transform.localPosition, which this reads (and through Aim)
+         after Aim: it writes Transform, which this reads
+         after Float: it writes Transform, which this reads
+         after Swing: it writes Transform, which this reads
+         alongside Look, Peer, Row, Herd, Recall
+stage 3  Row  (per entity)
+         reads Transform
+         writes Raft
+         reads any entity's Transform, through World
+         after MoveHulls: it writes Transform.localPosition, which this reads (and through Aim)
+         after Aim: it writes Transform, which this reads
+         after Float: it writes Transform, which this reads
+         after Swing: it writes Transform, which this reads
+         alongside Look, Peer, Drift, Herd, Recall
+stage 3  Herd  (per entity)
+         writes Seal
+         reads any entity's Transform, through World
+         reads any entity's Transform, through queries
+         after MoveHulls: it writes Transform.localPosition, which this reads (and through Aim)
+         after Aim: it writes Transform, which this reads
+         after Float: it writes Transform, which this reads
+         after Swing: it writes Transform, which this reads
+         alongside Look, Peer, Drift, Row
+
+stage 4  Recall  (per entity)
+         writes Seal
+         reads any entity's Transform, through World
+         reads any entity's Transform as the tick started: no wait over it
+         after MoveHulls: it writes Transform.localPosition, which this reads (and through Aim)
+         after Aim: it writes Transform, which this reads (and through Herd)
+         after Float: it writes Transform, which this reads (and through Herd)
+         after Swing: it writes Transform, which this reads (and through Herd)
+         after Herd: both write Seal
+         alongside Look, Peer, Drift, Row
+
+Event handlers, at the end of the tick, as their events are sent:
+         EarlySpawned: Setup

@@ -1,0 +1,89 @@
+// `Expected(entity, "message")` on the entity of a World call:
+// the call is the plain one, and where the entity has no such component the message is said once a site,
+// as an error, with where. Half the turrets name the one target, half name nothing; every line below misses for
+// those, on one thread and put off (Aims'), and says so once however many ticks and turrets miss it. The
+// unmarked read misses as much and says nothing.
+
+component Health { int hp = 10; }
+component Armor { int value = 3; }
+component Mark { int n; }
+component Turret
+{
+    int id;
+    Entity<Health> target;
+    Entity plain;
+    int read;
+    int armor;
+    int before;
+    int quiet;
+}
+
+scene Main { }
+
+event(EarlySpawned) Setup(with Main)
+{
+    var target = Spawn(Health, Armor);
+    for (var i = 0; i < 2000; i++)
+    {
+        if (i % 2 == 0) Spawn(Turret { id = i, target = Entity<Health>(target), plain = target });
+        else Spawn(Turret { id = i });
+    }
+}
+
+system Reads(mut Turret turret, World world)
+{
+    turret.read = world.Get<Health>(Expected(turret.target, "read: target names no Health")).hp;
+    turret.armor = world.Get<Armor>(Expected(turret.target, "armor: target names no Armor")).value;
+    turret.before = world.GetPrevious<Health>(Expected(turret.plain, "before: plain named no Health as the tick started")).hp;
+    turret.quiet = world.Get<Health>(turret.plain).hp;
+}
+
+system Hits(Turret turret, mut World world)
+{
+    world.Edit<Health>(Expected(turret.target, "hit: target names no Health, so this change did nothing"), health) { health.hp += 1; }
+}
+
+system Marks(Turret turret, mut World world)
+{
+    world.Set<Mark>(Expected(turret.plain, "mark: plain names no Mark"), Mark { n = turret.id });
+}
+
+// Work of its own beside the Edit, so its rows run on threads and the Edit is put off until they're done:
+// the miss is found where the put-off changes run, and said from there
+system Aims(Turret turret, mut World world)
+{
+    mut var y = float(turret.id) * 0.011;
+    for (var i = 0; i < 12; i++) y = Math.Sin(y * 1.3 + 0.7) + Math.Cos(y * 0.9);
+    world.Edit<Armor>(Expected(turret.target, "aim: target names no Armor, so this change did nothing"), armor) { armor.value += int(y * 0.0) + 1; }
+}
+
+// An entity that is there but is no Health: through an Entity<Health> it's no entity, and its Armor is asked with
+// the test the reference makes, in the look the Get's own helper makes
+component Guard { Entity<Health> armored; int armor; }
+
+event(EarlySpawned) Guarded(with Main)
+{
+    var plate = Spawn(Armor { value = 9 });
+    Spawn(Guard { armored = Entity<Health>(plate) });
+}
+
+system Guards(mut Guard guard, World world)
+{
+    guard.armor = world.Get<Armor>(Expected(guard.armored, "armored: armored names no Health")).value;
+}
+
+// This machine's code (expected_test.c's frames): a view's read of the match, and a local entity's component read
+// and set through a handle that names nothing
+local singleton Watched { int hp; int glow; LocalEntity lamp; }
+component Lamp { int glow; }
+
+view Watch(Turret turret, World world, mut Watched watched)
+{
+    watched.hp = world.Get<Health>(Expected(turret.target, "watch: target names no Health")).hp;
+}
+
+view Glow(mut World world, mut Watched watched)
+{
+    watched.glow = world.Get<Lamp>(Expected(watched.lamp, "glow: lamp names no Lamp")).glow;
+    world.Set<Lamp>(Expected(watched.lamp, "lamp: lamp names no Lamp to set"), Lamp { glow = 1 });
+}

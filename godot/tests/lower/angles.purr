@@ -1,0 +1,68 @@
+// Generated from the project's simulated GDScript by Purr's Godot addon. Do not edit: edit the scripts.
+settings { title = "Test"; tickRate = 60; maxPlayers = 16; }
+scene Main { }
+component GodotSource { int node; } // Which node of the main scene an entity stands for
+component GodotScene { int scene; } // Which scene an entity code instantiated stands for
+
+component Vane
+{
+    Entity target;
+    float3 seen = float3(0, 0, 0);
+    float heading = 0.0;
+}
+
+[Tick]
+system Vane__step(mut Vane vane, mut Transform transform, Time time, mut World world)
+{
+    float delta = time.delta;
+    transform.localRotation = quaternion.Euler(float3(0, delta, 0));
+    { mut var turned_17_7 = Godot.Euler(transform.localRotation); turned_17_7 += float3(delta, 0, 0); transform.localRotation = quaternion.Euler(turned_17_7); }
+    { mut var turned_18_2 = Godot.Euler(transform.localRotation); turned_18_2.y += delta * 2.0; transform.localRotation = quaternion.Euler(turned_18_2); }
+    transform.localRotation = quaternion.Euler((float3(0, 90, 0)) * 0.017453292519943295);
+    { mut var turned_20_2 = (Godot.Euler(transform.localRotation) * 57.29577951308232); turned_20_2.x = 45; transform.localRotation = quaternion.Euler((turned_20_2) * 0.017453292519943295); }
+    transform.localRotation = Godot.TurnBack(world, this) * quaternion.Euler(vane.seen);
+    { mut var turned_22_2 = (Godot.Euler((Math.Inverse(Godot.TurnBack(world, this)) * transform.localRotation)) * 57.29577951308232); turned_22_2.z -= 1.0; transform.localRotation = Godot.TurnBack(world, this) * quaternion.Euler((turned_22_2) * 0.017453292519943295); }
+    vane.seen = Godot.Euler(transform.localRotation);
+    vane.heading = Godot.Euler(transform.localRotation).y + (Godot.Euler(transform.localRotation) * 57.29577951308232).y + Godot.Euler((Math.Inverse(Godot.TurnBack(world, this)) * transform.localRotation)).y + (Godot.Euler((Math.Inverse(Godot.TurnBack(world, this)) * transform.localRotation)) * 57.29577951308232).y;
+    if (world.Exists(vane.target))
+    {
+        Godot.SetRotationOf(world, vane.target, quaternion.Euler(Godot.Euler(transform.localRotation)));
+        { mut var turned_27_10 = Godot.Euler(Godot.RotationOf(world, vane.target)); turned_27_10.y -= delta; Godot.SetRotationOf(world, vane.target, quaternion.Euler(turned_27_10)); }
+        { mut var turned_28_10 = (Godot.Euler(Godot.RotationOf(world, vane.target)) * 57.29577951308232); turned_28_10 += float3(0, 1, 0); Godot.SetRotationOf(world, vane.target, quaternion.Euler((turned_28_10) * 0.017453292519943295)); }
+        vane.heading = Godot.Euler(Godot.RotationOf(world, vane.target)).y + (Godot.Euler(Godot.RotationOf(world, vane.target)) * 57.29577951308232).x;
+    }
+}
+
+event(EarlySpawned) FillMain(with Main)
+{
+}
+
+// What this machine's code hears of Purr's own events (the runner's signals)
+[Embed] local event(PlayerJoined heard) PurrEmbed_PlayerJoined() { }
+[Embed] local event(verified PlayerJoined heard) PurrEmbed_PlayerJoined_Verified() { }
+[Embed] local event(PlayerLeft heard) PurrEmbed_PlayerLeft() { }
+[Embed] local event(verified PlayerLeft heard) PurrEmbed_PlayerLeft_Verified() { }
+[Embed] local event(verified Spawned heard) PurrEmbed_Spawned_Verified() { }
+[Embed] local event(verified Destroyed heard) PurrEmbed_Destroyed_Verified() { }
+[Embed] local event(verified Shown heard) PurrEmbed_Shown_Verified() { }
+[Embed] local event(verified Hidden heard) PurrEmbed_Hidden_Verified() { }
+
+// What the scripts call of Godot's nodes, on another entity
+namespace Godot
+{
+    quaternion TurnBack(World world, Entity e) // Its parents' rotation, undone
+    {
+        var above = world.ParentToWorld(e);
+        return Math.Inverse(quaternion.LookRotation(above.c2.xyz, above.c1.xyz));
+    }
+    quaternion RotationOf(World world, Entity e)
+    {
+        Expected(e);
+        if (world.TryGet<Transform>(e, out var t)) return t.localRotation;
+        return quaternion.identity;
+    }
+    void SetRotationOf(mut World world, Entity e, quaternion v)
+    {
+        world.Edit<Transform>(e, t) { t.localRotation = v; }
+    }
+}

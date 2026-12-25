@@ -1,0 +1,52 @@
+{ "version": 1, "assembly": "Game",
+  "identities": [
+    { "name": "Crate", "class": "Crate", "file": "Crate.cs", "line": 7, "transform": false,
+      "fields": [
+        { "name": "ticks", "key": "ticks", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "enters", "key": "enters", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "exits", "key": "exits", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "leaves", "key": "leaves", "kind": "state", "serialized": true, "shape": 0 }
+      ],
+      "requires": [],
+      "touches": ["Box3D.Parted"],
+      "collisions": ["OnCollisionEnter", "OnCollisionExit"],
+      "methods": [{ "purr": "Crate_OnTick", "method": "OnTick", "kind": "simulate", "line": 11 }, { "purr": "Crate_OnCollisionEnter", "method": "OnCollisionEnter", "kind": "on", "line": 19 }, { "purr": "Crate_OnCollisionExit", "method": "OnCollisionExit", "kind": "on", "line": 22 }, { "purr": "Crate_OnTriggerExit", "method": "OnTriggerExit", "kind": "on", "line": 26 }],
+      "commands": [] },
+    { "name": "Floor", "class": "Floor", "file": "Floor.cs", "line": 5, "transform": false,
+      "fields": [
+        { "name": "enters", "key": "enters", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "exits", "key": "exits", "kind": "state", "serialized": true, "shape": 0 }
+      ],
+      "requires": [],
+      "collisions": ["OnCollisionEnter", "OnCollisionExit"],
+      "methods": [{ "purr": "Floor_OnCollisionEnter", "method": "OnCollisionEnter", "kind": "on", "line": 10 }, { "purr": "Floor_OnCollisionExit", "method": "OnCollisionExit", "kind": "on", "line": 13 }],
+      "commands": [] },
+    { "name": "Keeper", "class": "Keeper", "file": "Keeper.cs", "line": 7, "transform": false,
+      "fields": [
+        { "name": "ticks", "key": "ticks", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "found", "key": "found", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "foundOff", "key": "foundOff", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "crate", "key": "crate", "kind": "state", "serialized": true, "shape": 1 }
+      ],
+      "requires": [],
+      "methods": [{ "purr": "Keeper_OnTick", "method": "OnTick", "kind": "simulate", "line": 12 }],
+      "commands": [] },
+    { "name": "Plate", "class": "Plate", "file": "Plate.cs", "line": 7, "transform": false,
+      "fields": [
+        { "name": "enters", "key": "enters", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "exits", "key": "exits", "kind": "state", "serialized": true, "shape": 0 }
+      ],
+      "requires": [],
+      "touches": ["Box3D.Parted", "Box3D.Touched"],
+      "methods": [{ "purr": "Plate_OnTouched", "method": "OnTouched", "kind": "on", "line": 12 }, { "purr": "Plate_OnParted", "method": "OnParted", "kind": "on", "line": 15 }],
+      "commands": [] }
+  ],
+  "shapes": [
+    { "form": "number", "type": "int" },
+    { "form": "entity", "type": "Entity", "of": "Crate" }
+  ],
+  "enums": [],
+  "active": true,
+  "classes": [
+    { "name": "Game", "class": "Game", "file": "Game.cs", "line": 16, "methods": [{ "purr": "Game_Setup", "method": "Setup", "kind": "on", "line": 19 }], "commands": [] }
+  ] }

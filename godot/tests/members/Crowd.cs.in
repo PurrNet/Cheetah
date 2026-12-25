@@ -1,0 +1,76 @@
+using Godot;
+using PurrNet.Cheetah;
+
+// Test-only: crowd.gd in C#. Makes a crowd of simulated nodes and tells it what to do (play.gd measures it).
+public partial class Crowd : SimulatedIdentity
+{
+    [Export] public PackedScene MemberScene;
+    [Export] public PackedScene ViewerScene;
+    [Export] public PackedScene KeeperScene;
+    public int Made;
+    public bool Churning;
+    public bool Ringing;
+
+    [Command]
+    public void Fill(int count, bool viewers, bool keepers, [Sender] PlayerID sender = default)
+    {
+        for (int i = 0; i < count; i++)
+        {
+            if (keepers)
+            {
+                var keeper = KeeperScene.Instantiate<Keeper>();
+                keeper.Number = Made;
+                keeper.Position = new Vector3(Made % 100 * 2f, 0f, 20f + Made / 100 * 2f);
+                AddSibling(keeper);
+                Made += 1;
+                continue;
+            }
+            if (!viewers)
+            {
+                Add();
+                continue;
+            }
+            var viewer = ViewerScene.Instantiate<Viewer>();
+            viewer.Number = Made;
+            viewer.Position = new Vector3(Made % 100 * 2f, 0f, 20f + Made / 100 * 2f);
+            AddSibling(viewer);
+            Made += 1;
+        }
+    }
+
+    void Add()
+    {
+        var member = MemberScene.Instantiate<Member>();
+        member.Number = Made;
+        member.Position = new Vector3(Made % 100 * 2f, 0f, 20f + Made / 100 * 2f);
+        AddSibling(member);
+        Made += 1;
+    }
+
+    // One in `walk` of them walks (0: none), one in `shout` sends an event a tick and one in `beat` changes a field whose
+    // change it hears. `churn`: one comes and one goes a tick. `ring`: the match is sent an event a tick, which all hear
+    [Command]
+    public void Order(int walk, int shout, int beat, bool churn, bool ring, [Sender] PlayerID sender = default)
+    {
+        Churning = churn;
+        Ringing = ring;
+        foreach (var member in FindAll<Member>())
+        {
+            member.Walking = walk > 0 && member.Number % walk == 0;
+            member.Shouting = shout > 0 && member.Number % shout == 0;
+            member.Beating = beat > 0 && member.Number % beat == 0;
+        }
+    }
+
+    [Simulate]
+    void Step()
+    {
+        if (Ringing) Match.Send(new Rang { Made = Made });
+        if (!Churning) return;
+        Add();
+        int leaves = Made - 5000;
+        foreach (var member in FindAll<Member>())
+            if (member.Number == leaves)
+                member.QueueFree();
+    }
+}

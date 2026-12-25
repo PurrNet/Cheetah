@@ -1,0 +1,3 @@
+// expect: a struct can't be local: match and local state can both hold it
+local struct Range { float lo; }
+scene Main { }

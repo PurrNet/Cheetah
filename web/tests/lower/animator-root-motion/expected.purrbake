@@ -1,0 +1,230 @@
+{
+ "purrbake": 1,
+ "host": "web",
+ "animators": {
+  "controllers": [
+   {
+    "name": "K_Gait",
+    "called": "Gait",
+    "parameters": [
+     {
+      "name": "still",
+      "kind": "Bool",
+      "value": 0
+     }
+    ],
+    "layers": [
+     {
+      "name": "Base",
+      "weight": 1,
+      "blending": "Override",
+      "machine": 0,
+      "anys": []
+     }
+    ],
+    "machines": [
+     {
+      "defaultState": 0
+     }
+    ],
+    "states": [
+     {
+      "name": "Walk",
+      "tag": "",
+      "machine": 0,
+      "motion": 0,
+      "speed": 1,
+      "transitions": []
+     }
+    ],
+    "motions": [
+     {
+      "clip": "C_Gait_0_Walk_0"
+     }
+    ],
+    "bones": [
+     {
+      "name": "Hips",
+      "parent": -1,
+      "position": [
+       0,
+       1,
+       0
+      ],
+      "rotation": [
+       0,
+       0,
+       0,
+       1
+      ],
+      "scale": [
+       1,
+       1,
+       1
+      ]
+     },
+     {
+      "name": "Head",
+      "parent": 0,
+      "position": [
+       0,
+       1,
+       0
+      ],
+      "rotation": [
+       0,
+       0,
+       0,
+       1
+      ],
+      "scale": [
+       1,
+       1,
+       1
+      ]
+     }
+    ],
+    "at": 1
+   },
+   {
+    "name": "K_OnTheSpot",
+    "called": "OnTheSpot",
+    "parameters": [
+     {
+      "name": "still",
+      "kind": "Bool",
+      "value": 0
+     }
+    ],
+    "layers": [
+     {
+      "name": "Base",
+      "weight": 1,
+      "blending": "Override",
+      "machine": 0,
+      "anys": []
+     }
+    ],
+    "machines": [
+     {
+      "defaultState": 0
+     }
+    ],
+    "states": [
+     {
+      "name": "Walk",
+      "tag": "",
+      "machine": 0,
+      "motion": 0,
+      "speed": 1,
+      "transitions": []
+     }
+    ],
+    "motions": [
+     {
+      "clip": "C_OnTheSpot_0_Walk_0"
+     }
+    ],
+    "bones": [
+     {
+      "name": "Hips",
+      "parent": -1,
+      "position": [
+       0,
+       1,
+       0
+      ],
+      "rotation": [
+       0,
+       0,
+       0,
+       1
+      ],
+      "scale": [
+       1,
+       1,
+       1
+      ]
+     },
+     {
+      "name": "Head",
+      "parent": 0,
+      "position": [
+       0,
+       1,
+       0
+      ],
+      "rotation": [
+       0,
+       0,
+       0,
+       1
+      ],
+      "scale": [
+       1,
+       1,
+       1
+      ]
+     }
+    ],
+    "at": 2
+   }
+  ],
+  "clips": [
+   {
+    "name": "C_Gait_0_Walk_0",
+    "called": "Walk",
+    "length": 1,
+    "loop": true,
+    "events": [],
+    "frames": 61,
+    "tracks": 1,
+    "trackOf": [
+     0,
+     -1
+    ],
+    "rooted": true,
+    "file": "clips/C_Gait_0_Walk_0.clip"
+   },
+   {
+    "name": "C_OnTheSpot_0_Walk_0",
+    "called": "Walk",
+    "length": 1,
+    "loop": true,
+    "events": [],
+    "frames": 61,
+    "tracks": 1,
+    "trackOf": [
+     0,
+     -1
+    ],
+    "file": "clips/C_OnTheSpot_0_Walk_0.clip"
+   }
+  ],
+  "clipEvents": [],
+  "players": [
+   {
+    "controller": "K_Gait",
+    "classes": [
+     "Walker"
+    ]
+   },
+   {
+    "controller": "K_OnTheSpot",
+    "classes": [
+     "Walker"
+    ]
+   }
+  ],
+  "uses": [
+   {
+    "class": "Walker",
+    "kind": "parameter",
+    "name": "still",
+    "type": "Bool",
+    "layer": -1,
+    "at": 3
+   }
+  ]
+ }
+}

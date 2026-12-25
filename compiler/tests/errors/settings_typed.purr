@@ -1,0 +1,6 @@
+// expect: a setting has no type: 'tickRate = ...;'
+settings
+{
+    int tickRate = 30;
+}
+scene Main { }

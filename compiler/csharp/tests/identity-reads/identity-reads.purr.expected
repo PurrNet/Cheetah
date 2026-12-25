@@ -1,0 +1,391 @@
+settings
+{
+    title = "Reads";
+    tickRate = 30;
+    maxPlayers = 2;
+}
+
+component Enemy
+{
+    float health = 10;
+    float armor = 2;
+    float3 at;
+    int level = 1;
+    Entity<Enemy> next;
+    float seen;
+}
+
+scene Main { }
+
+singleton Crowd
+{
+    int each;
+    int made;
+}
+
+event(EarlySpawned) Game_Setup(with Main)
+{
+    var third = Spawn(Enemy { health = 4, armor = 1, level = 7 });
+    var second = Spawn(Enemy { health = 6, armor = 3, level = 5, next = third });
+    var first = Spawn(Enemy { health = 9, armor = 2, level = 3, next = second });
+    Spawn(Reader { target = first, other = second, walker = first, least = 20 });
+    var link = Spawn(Link { turns = 3 });
+    Spawn(Link { turns = 10, next = link });
+}
+
+[Tick]
+system Game_Fill(mut Crowd crowd)
+{
+    while (crowd.made < crowd.each)
+    {
+        int i = crowd.made;
+        crowd.made += 1;
+        var enemy = Spawn(Enemy { health = 10 + i % 7, armor = 1 + i % 3, at = float3(2 + i % 11, 0, i % 5), level = 1 + i % 4 });
+        Spawn(Lone { target = enemy });
+        Spawn(Pair { target = enemy });
+        Spawn(Trio { target = enemy });
+        Spawn(Guarded { target = enemy, reach = 9 });
+    }
+}
+
+component Guarded
+{
+    Entity<Enemy> target;
+    float reach;
+    float sum;
+    float3 at;
+}
+
+[Tick]
+system Guarded_Tick(mut Guarded guarded, World world)
+{
+    if (!world.TryGet<Enemy>(guarded.target, out var target)) return;
+    var to = target.at - guarded.at;
+    if (Math.LengthSq(to) > guarded.reach * guarded.reach) return;
+    guarded.sum = target.health - target.armor * 0.5;
+}
+
+component Link
+{
+    Entity<Link> next;
+    int turns;
+    int seen;
+    int pushes;
+    int pushed;
+    int both;
+}
+
+[Tick]
+system Link_Turn(mut Link link, World world)
+{
+    if (!world.TryGet<Link>(link.next, out var next)) return;
+    int was = next.turns;
+    link.turns += 1;
+    link.seen = was + world.Get<Link>(link.next).turns;
+}
+
+[Tick]
+system Link_Push(mut Link link, mut World world)
+{
+    if (!world.Has<Link>(link.next)) return;
+    link.pushes += 1;
+    link.both += 1;
+    world.Edit<Link>(link.next, next)
+    {
+        next.pushed += 1;
+        next.both += 1;
+    }
+}
+
+component Lone
+{
+    Entity<Enemy> target;
+    float sum;
+}
+
+[Tick]
+system Lone_Tick(mut Lone lone, World world)
+{
+    lone.sum = world.Get<Enemy>(lone.target).health;
+}
+
+component Pair
+{
+    Entity<Enemy> target;
+    float sum;
+}
+
+[Tick]
+system Pair_Tick(mut Pair pair, World world)
+{
+    var target = world.Get<Enemy>(pair.target);
+    pair.sum = target.health + target.armor;
+}
+
+component Reader
+{
+    Entity<Enemy> target;
+    Entity<Enemy> other;
+    Entity<Enemy> walker;
+    List<Entity<Enemy>> marked = [];
+    int cursor;
+    bool flag;
+    int bumps;
+    float least;
+    int pick;
+    int spot;
+    float3 slot;
+    Span span;
+    int a;
+    int raw;
+    float tested;
+    float armed;
+    float behind;
+    float changed;
+    float moved;
+    float stepped;
+    float called;
+    float asked;
+    float both;
+    float chained;
+    float before;
+    float looped;
+    float left;
+    float kept;
+    float picked;
+    float turned;
+    float logged;
+    float slotted;
+    float spanned;
+    float lettered;
+}
+
+event(EarlySpawned) Reader_Made(mut Reader reader, World world)
+{
+    reader.marked.Add(reader.target);
+    reader.marked.Add(reader.other);
+    reader.marked.Add(world.Get<Enemy>(reader.other).next);
+}
+
+[Tick]
+system Reader_InATest(mut Reader reader, World world)
+{
+    var target = world.Get<Enemy>(reader.target);
+    if (target.health > 0) reader.tested = target.armor;
+}
+
+[Tick]
+system Reader_InArms(mut Reader reader, World world)
+{
+    if (reader.flag) reader.armed = world.Get<Enemy>(reader.target).health;
+    else reader.armed = world.Get<Enemy>(reader.target).armor;
+}
+
+[Tick]
+system Reader_Behind(mut Reader reader, World world)
+{
+    if (world.TryGet<Enemy>(reader.target, out var target) && target.health > 5 && target.armor > 1) reader.behind = 1;
+}
+
+[Tick]
+system Reader_Changed(mut Reader reader, mut World world)
+{
+    float was = world.Get<Enemy>(reader.other).level;
+    world.Edit<Enemy>(reader.other, other)
+    {
+        other.level += 1;
+    }
+    reader.changed = was + world.Get<Enemy>(reader.other).level;
+}
+
+[Tick]
+system Reader_Moved(mut Reader reader, World world)
+{
+    var walker = world.Get<Enemy>(reader.walker);
+    float first = walker.health;
+    reader.walker = walker.next;
+    reader.moved = first + world.Get<Enemy>(reader.walker).health;
+}
+
+[Tick]
+system Reader_Stepped(mut Reader reader, World world)
+{
+    if (reader.marked.count == 0) return;
+    float first = world.Get<Enemy>(reader.marked[reader.cursor]).health;
+    reader.cursor = (reader.cursor + 1) % reader.marked.count;
+    reader.stepped = first + world.Get<Enemy>(reader.marked[reader.cursor]).health;
+}
+
+[Tick]
+system Reader_Called(mut Reader reader, World world)
+{
+    float first = world.Get<Enemy>(reader.target).health;
+    Reader_Bump(reader);
+    reader.called = first + world.Get<Enemy>(reader.target).health;
+}
+
+[Tick]
+system Reader_Asked(mut Reader reader, World world)
+{
+    var target = world.Get<Enemy>(reader.target);
+    float first = target.health;
+    float most = Reader_Most(reader, first);
+    reader.asked = most + target.armor;
+}
+
+[Tick]
+system Reader_Picked(mut Reader reader, World world)
+{
+    if (reader.marked.count == 0) return;
+    float first = world.Get<Enemy>(Reader_Current(reader)).health;
+    reader.pick = (reader.pick + 1) % reader.marked.count;
+    reader.picked = first + world.Get<Enemy>(Reader_Current(reader)).health;
+}
+
+[Tick]
+system Reader_Slotted(mut Reader reader, World world)
+{
+    if (reader.marked.count == 0) return;
+    float first = world.Get<Enemy>(reader.marked[int(reader.slot.x)]).health;
+    reader.slot.x = (int(reader.slot.x) + 1) % reader.marked.count;
+    reader.slotted = first + world.Get<Enemy>(reader.marked[int(reader.slot.x)]).health;
+}
+
+[Tick]
+system Reader_Spanned(mut Reader reader, World world)
+{
+    if (reader.marked.count == 0) return;
+    reader.span.from = 0;
+    float first = world.Get<Enemy>(reader.marked[reader.span.At]).health;
+    reader.span.from = 1;
+    reader.spanned = first + world.Get<Enemy>(reader.marked[reader.span.At]).armor;
+}
+
+[Tick]
+system Reader_Turned(mut Reader reader, World world)
+{
+    if (reader.marked.count == 0) return;
+    float first = world.Get<Enemy>(reader.marked[reader.spot]).health;
+    if (first > 0)
+    {
+        reader.spot = (reader.spot + 1) % reader.marked.count;
+        reader.turned = world.Get<Enemy>(reader.marked[reader.spot]).health;
+    }
+    reader.turned += first;
+}
+
+[Tick]
+system Reader_Logged(mut Reader reader, World world)
+{
+    var target = world.Get<Enemy>(reader.target);
+    float first = target.health;
+    if (first < 0) Debug.Log($"{first}");
+    reader.logged = first + target.armor;
+}
+
+[Tick]
+system Reader_Both(mut Reader reader, World world)
+{
+    var other = world.Get<Enemy>(reader.other);
+    var target = world.Get<Enemy>(reader.target);
+    reader.both = target.health + other.health;
+    reader.both += target.armor + other.armor;
+}
+
+[Tick]
+system Reader_Chained(mut Reader reader, World world)
+{
+    var next = world.Get<Enemy>(world.Get<Enemy>(reader.target).next);
+    reader.chained = next.health + next.armor;
+}
+
+[Tick]
+system Reader_Before(mut Reader reader, World world)
+{
+    var targetBefore = world.GetPrevious<Enemy>(reader.target);
+    reader.before = targetBefore.health;
+    reader.before += targetBefore.armor;
+}
+
+[Tick]
+system Reader_Looped(mut Reader reader, World world)
+{
+    reader.looped = 0;
+    for (int step = 0; step < 3; step++)
+    {
+        var target = world.Get<Enemy>(reader.target);
+        reader.looped += target.health * step + target.armor;
+    }
+}
+
+[Tick]
+system Reader_Left(mut Reader reader, World world)
+{
+    var target = world.Get<Enemy>(reader.target);
+    float health = target.health;
+    if (health <= 0) return;
+    reader.left = health + target.armor + target.level;
+}
+
+[Tick]
+system Reader_Kept(mut Reader reader, World world)
+{
+    var target = world.Get<Enemy>(reader.target);
+    reader.kept = target.health;
+    reader.least = target.armor;
+    reader.kept += target.level;
+}
+
+[Tick]
+system Reader_Lettered(mut Reader reader, World world)
+{
+    var target = world.Get<Enemy>(reader.target);
+    reader.lettered = target.health;
+    reader.a = 3;
+    reader.raw = reader.a + 1;
+    reader.lettered += target.armor;
+}
+
+component Trio
+{
+    Entity<Enemy> target;
+    float sum;
+}
+
+[Tick]
+system Trio_Tick(mut Trio trio, World world)
+{
+    var target = world.Get<Enemy>(trio.target);
+    float health = target.health;
+    float armor = target.armor;
+    trio.sum = health + armor + target.at.x;
+}
+
+struct Span
+{
+    int from;
+    int along;
+
+    int At
+    {
+        get
+        {
+            return from + along;
+        }
+    }
+}
+
+void Reader_Bump(mut Reader reader)
+{
+    reader.bumps += 1;
+}
+
+float Reader_Most(Reader reader, float value)
+{
+    return Math.Max(value, reader.least);
+}
+
+Entity<Enemy> Reader_Current(Reader reader)
+{
+    return reader.marked[reader.pick];
+}

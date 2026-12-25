@@ -1,0 +1,6 @@
+// expect: an asset can't be local
+local asset string rules = "../e2e/assets/rules.txt";
+
+scene Main
+{
+}

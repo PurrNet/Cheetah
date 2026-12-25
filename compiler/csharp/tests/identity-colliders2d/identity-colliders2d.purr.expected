@@ -1,0 +1,413 @@
+settings
+{
+    title = "Unity's Collider2D turned off and on, run";
+    tickRate = 50;
+    maxPlayers = 1;
+}
+
+component Blinker
+{
+    int ticks;
+    int step;
+    int firstFound;
+    bool readOn;
+    bool foundWhileOff;
+    bool readOff;
+    bool foundAgain;
+    bool readAgain;
+    bool foundSaysOn;
+}
+
+[Tick]
+system Blinker_Look(mut Blinker blinker, Box2D.Physics physics2D, mut World world)
+{
+    blinker.ticks += 1;
+    var found = UnityOverlapPoint2D(physics2D, float2(10, 0), -5);
+    if (blinker.step == 0)
+    {
+        if (found == default) return;
+        blinker.firstFound = blinker.ticks;
+        blinker.foundSaysOn = UnityCollider2DEnabled(world, found);
+        blinker.readOn = UnityCollider2DEnabled(world, UnityCollider2DOn(world, this));
+        UnityCollider2DSwitch(world, UnityCollider2DOn(world, this), false);
+        blinker.step = 1;
+    }
+    else if (blinker.step == 1)
+    {
+        blinker.foundWhileOff = found != default;
+        blinker.readOff = UnityCollider2DEnabled(world, UnityCollider2DOn(world, this));
+        mut var mine = UnityCollider2DOn(world, this);
+        UnityCollider2DSwitch(world, mine, true);
+        blinker.step = 2;
+    }
+    else if (blinker.step == 2)
+    {
+        blinker.foundAgain = found != default;
+        blinker.readAgain = UnityCollider2DEnabled(world, UnityCollider2DOn(world, this));
+        blinker.step = 3;
+    }
+}
+
+component Dier
+{
+    int dieAt;
+    int ticks;
+    int touches;
+    int partings;
+    int diedAt;
+    int fellAt;
+    bool dead;
+    bool onAfter;
+    float2 place;
+}
+
+[Tick]
+[FixedStep]
+system Dier_FixedUpdate(mut Dier dier, Box2D.Body rb, mut World world)
+{
+    dier.ticks += 1;
+    dier.place = rb.position;
+    if (dier.dead && dier.fellAt == 0 && dier.place.y < -1) dier.fellAt = dier.ticks;
+    if (dier.ticks == dier.dieAt) Dier_Die(dier, world, this);
+}
+
+event(Box2D.Touched touched) Dier_OnCollisionEnter2D(mut Dier dier)
+{
+    if (touched.sensor) return;
+    dier.touches += 1;
+}
+
+event(Box2D.Parted parted) Dier_OnCollisionExit2D(mut Dier dier)
+{
+    if (parted.sensor) return;
+    dier.partings += 1;
+}
+
+component Feeler
+{
+    bool asked;
+    bool trigger;
+    bool blinkerTrigger;
+    float friction;
+    float bounciness;
+    float blinkerFriction;
+    float blinkerBounciness;
+}
+
+[Tick]
+system Feeler_Feel(mut Feeler feeler, Box2D.Physics physics2D, World world)
+{
+    var blinker = UnityOverlapPoint2D(physics2D, float2(10, 0), -5);
+    if (feeler.asked || blinker == default) return;
+    feeler.asked = true;
+    var own = UnityCollider2DOn(world, this);
+    feeler.trigger = UnityCollider2DIsTrigger(world, own);
+    feeler.friction = UnityCollider2DFriction(world, own);
+    feeler.bounciness = UnityCollider2DBounciness(world, own);
+    feeler.blinkerTrigger = UnityCollider2DIsTrigger(world, blinker);
+    feeler.blinkerFriction = UnityCollider2DFriction(world, blinker);
+    feeler.blinkerBounciness = UnityCollider2DBounciness(world, blinker);
+}
+
+component Ghost
+{
+    int turnAt;
+    int ticks;
+    int touches;
+    int partings;
+    int entered;
+    int left;
+    int touchedAt;
+    int partedAt;
+    int enteredAt;
+    int leftAt;
+    bool makeTrigger;
+    bool before;
+    bool after;
+    float2 place;
+}
+
+[Tick]
+[FixedStep]
+system Ghost_FixedUpdate(mut Ghost ghost, mut Box2D.Body rb, mut World world)
+{
+    ghost.ticks += 1;
+    ghost.place = rb.position;
+    if (ghost.ticks == ghost.turnAt)
+    {
+        mut var own = UnityCollider2DOn(world, this);
+        ghost.before = UnityCollider2DIsTrigger(world, own);
+        UnityCollider2DTrigger(world, own, ghost.makeTrigger);
+        ghost.after = UnityCollider2DIsTrigger(world, own);
+        rb.gravityScale = 1;
+    }
+}
+
+event(Box2D.Touched touched) Ghost_OnCollisionEnter2D(mut Ghost ghost)
+{
+    if (touched.sensor) return;
+    ghost.touches += 1;
+    ghost.touchedAt = ghost.ticks;
+}
+
+event(Box2D.Parted parted) Ghost_OnCollisionExit2D(mut Ghost ghost)
+{
+    if (parted.sensor) return;
+    ghost.partings += 1;
+    ghost.partedAt = ghost.ticks;
+}
+
+event(Box2D.Touched touched) Ghost_OnTriggerEnter2D(mut Ghost ghost)
+{
+    if (!touched.sensor) return;
+    ghost.entered += 1;
+    ghost.enteredAt = ghost.ticks;
+}
+
+event(Box2D.Parted parted) Ghost_OnTriggerExit2D(mut Ghost ghost)
+{
+    if (!parted.sensor) return;
+    ghost.left += 1;
+    ghost.leftAt = ghost.ticks;
+}
+
+component Lookout
+{
+    bool asked;
+    bool ownIsNone;
+    bool hasOwn;
+    bool othersIsThere;
+}
+
+[Tick]
+system Lookout_Look(mut Lookout lookout, Box2D.Physics physics2D, World world)
+{
+    var found = UnityOverlapPoint2D(physics2D, float2(10, 0), -5);
+    if (lookout.asked || found == default) return;
+    lookout.asked = true;
+    lookout.ownIsNone = UnityCollider2DOn(world, this) == default;
+    lookout.hasOwn = (UnityCollider2DOn(world, this) != default);
+    lookout.othersIsThere = UnityCollider2DOn(world, found) != default;
+}
+
+scene Main { }
+
+event(EarlySpawned) Rules_Setup(with Main)
+{
+    Spawn(Dier { dieAt = 10 }, Box2D.Body { position = float2(0, 0) }, Box2D.Box, Box2D.CollisionFilter);
+    Spawn(Box2D.Body { type = Box2D.BodyType.Static, position = float2(0, -1) }, Box2D.Box { size = float2(4, 1) });
+    Spawn(Dier { dieAt = 60 }, Box2D.Body { position = float2(5, 0) }, Box2D.Box, Box2D.CollisionFilter);
+    Spawn(Box2D.Body { type = Box2D.BodyType.Static, position = float2(5, -1) }, Box2D.Box { size = float2(4, 1) });
+    Spawn(Blinker, Box2D.Body { type = Box2D.BodyType.Static, position = float2(10, 0) }, Box2D.Box, Box2D.CollisionFilter);
+    Spawn(Lookout);
+    Spawn(Ghost { turnAt = 10, makeTrigger = true }, Box2D.Body { position = float2(15, 0) }, Box2D.Box, Box2D.CollisionFilter);
+    Spawn(Box2D.Body { type = Box2D.BodyType.Static, position = float2(15, -1) }, Box2D.Box { size = float2(4, 1) });
+    Spawn(Ghost { turnAt = 5 }, Box2D.Body { position = float2(25, 2) }, Box2D.Box { sensor = true }, Box2D.CollisionFilter);
+    Spawn(Box2D.Body { type = Box2D.BodyType.Static, position = float2(25, -1) }, Box2D.Box { size = float2(4, 1) });
+    Spawn(Ghost { turnAt = 6 }, Box2D.Body { position = float2(35, -0.5), gravityScale = 0 }, Box2D.Box { sensor = true }, Box2D.CollisionFilter);
+    Spawn(Box2D.Body { type = Box2D.BodyType.Static, position = float2(35, -1) }, Box2D.Box { size = float2(4, 1) });
+    Spawn(Feeler, Box2D.Body { type = Box2D.BodyType.Static, position = float2(20, 0) }, Box2D.Box { friction = 0.2, bounce = 0.5, sensor = true });
+}
+
+void Dier_Die(mut Dier dier, mut World world, Entity self)
+{
+    dier.dead = true;
+    dier.diedAt = dier.ticks;
+    UnityCollider2DSwitch(world, UnityCollider2DOn(world, self), false);
+    dier.onAfter = UnityCollider2DEnabled(world, UnityCollider2DOn(world, self));
+}
+
+// Unity's Collider2D.bounciness: the bounciness its shape meets others with, as the build baked it from its Physics
+// Material 2D, its Rigidbody2D's or Unity's default; none's is 0
+float UnityCollider2DBounciness(World world, Entity collider)
+{
+    Expected(collider);
+    if (world.Has<Box2D.Box>(collider)) return world.Get<Box2D.Box>(collider).bounce;
+    if (world.Has<Box2D.Circle>(collider)) return world.Get<Box2D.Circle>(collider).bounce;
+    if (world.Has<Box2D.Capsule>(collider)) return world.Get<Box2D.Capsule>(collider).bounce;
+    if (world.Has<Box2D.Polygon>(collider)) return world.Get<Box2D.Polygon>(collider).bounce;
+    if (world.Has<Box2D.Segment>(collider)) return world.Get<Box2D.Segment>(collider).bounce;
+    return 0;
+}
+
+// Unity's Collider2D.enabled: whether the collider is on (Box2D.CollisionFilter.off); none's is false
+bool UnityCollider2DEnabled(World world, Entity collider)
+{
+    Expected(collider);
+    if (world.TryGet<Box2D.CollisionFilter>(collider, out var filter))
+    {
+        return !filter.off;
+    }
+    return UnityCollider2DOn(world, collider) != default;
+}
+
+// Unity's Collider2D.friction: the friction its shape meets others with, as the build baked it from its Physics Material
+// 2D, its Rigidbody2D's or Unity's default; none's is 0
+float UnityCollider2DFriction(World world, Entity collider)
+{
+    Expected(collider);
+    if (world.Has<Box2D.Box>(collider)) return world.Get<Box2D.Box>(collider).friction;
+    if (world.Has<Box2D.Circle>(collider)) return world.Get<Box2D.Circle>(collider).friction;
+    if (world.Has<Box2D.Capsule>(collider)) return world.Get<Box2D.Capsule>(collider).friction;
+    if (world.Has<Box2D.Polygon>(collider)) return world.Get<Box2D.Polygon>(collider).friction;
+    if (world.Has<Box2D.Segment>(collider)) return world.Get<Box2D.Segment>(collider).friction;
+    return 0;
+}
+
+// Unity's Collider2D.isTrigger: whether the collider is a trigger, its shape a sensor of the Box2D package's; none's
+// is false
+bool UnityCollider2DIsTrigger(World world, Entity collider)
+{
+    Expected(collider);
+    if (world.Has<Box2D.Box>(collider)) return world.Get<Box2D.Box>(collider).sensor;
+    if (world.Has<Box2D.Circle>(collider)) return world.Get<Box2D.Circle>(collider).sensor;
+    if (world.Has<Box2D.Capsule>(collider)) return world.Get<Box2D.Capsule>(collider).sensor;
+    if (world.Has<Box2D.Polygon>(collider)) return world.Get<Box2D.Polygon>(collider).sensor;
+    if (world.Has<Box2D.Segment>(collider)) return world.Get<Box2D.Segment>(collider).sensor;
+    return false;
+}
+
+// Unity's GetComponent<Collider2D>(): the entity, where it has a shape of the Box2D package's (its colliders'), or none
+Entity UnityCollider2DOn(World world, Entity entity)
+{
+    if (world.Has<Box2D.Box>(entity) || world.Has<Box2D.Circle>(entity) || world.Has<Box2D.Capsule>(entity) ||
+        world.Has<Box2D.Polygon>(entity) || world.Has<Box2D.Segment>(entity) || world.Has<Box2D.Chain>(entity))
+    {
+        return entity;
+    }
+    return default;
+}
+
+// Unity's Collider2D.enabled set: off, the collider meets nothing and no query finds it; on, it meets what its
+// filter says again, which the build gives it (Box2D.CollisionFilter.off)
+void UnityCollider2DSwitch(mut World world, Entity collider, bool on)
+{
+    Expected(collider);
+    int of = world.TryGet<UnityColliderPart>(collider, out var part) ? part.collider : 0;
+    UnityCollider2DSwitchShape(world, collider, on);
+    Entity none = default;
+    for (mut var at = world.FirstChild(UnityPartObject(world, collider)); at != none; at = world.NextSibling(at))
+    {
+        if (at != collider && world.TryGet<UnityColliderPart>(at, out var other) && other.collider == of) UnityCollider2DSwitchShape(world, at, on);
+    }
+}
+
+// ...of one of its shapes
+void UnityCollider2DSwitchShape(mut World world, Entity collider, bool on)
+{
+    world.Edit<Box2D.CollisionFilter>(collider, filter)
+    {
+        filter.off = !on;
+    }
+}
+
+// Unity's Collider2D.isTrigger set: a trigger's shape is a sensor, which bodies pass through and which hears what
+// comes in and goes out; else it's solid. The package makes the shape again, and a touch goes on through it as
+// Unity's does: nothing is said at the switch, and its end is said as the new kind's.
+void UnityCollider2DTrigger(mut World world, Entity collider, bool trigger)
+{
+    Expected(collider);
+    int of = world.TryGet<UnityColliderPart>(collider, out var part) ? part.collider : 0;
+    UnityCollider2DTriggerShape(world, collider, trigger);
+    Entity none = default;
+    for (mut var at = world.FirstChild(UnityPartObject(world, collider)); at != none; at = world.NextSibling(at))
+    {
+        if (at != collider && world.TryGet<UnityColliderPart>(at, out var other) && other.collider == of) UnityCollider2DTriggerShape(world, at, trigger);
+    }
+}
+
+// ...of one of its shapes
+void UnityCollider2DTriggerShape(mut World world, Entity collider, bool trigger)
+{
+    if (world.Has<Box2D.Box>(collider))
+    {
+        world.Edit<Box2D.Box>(collider, shape)
+        {
+            shape.sensor = trigger;
+        }
+    }
+    if (world.Has<Box2D.Circle>(collider))
+    {
+        world.Edit<Box2D.Circle>(collider, shape)
+        {
+            shape.sensor = trigger;
+        }
+    }
+    if (world.Has<Box2D.Capsule>(collider))
+    {
+        world.Edit<Box2D.Capsule>(collider, shape)
+        {
+            shape.sensor = trigger;
+        }
+    }
+    if (world.Has<Box2D.Polygon>(collider))
+    {
+        world.Edit<Box2D.Polygon>(collider, shape)
+        {
+            shape.sensor = trigger;
+        }
+    }
+    if (world.Has<Box2D.Segment>(collider))
+    {
+        world.Edit<Box2D.Segment>(collider, shape)
+        {
+            shape.sensor = trigger;
+        }
+    }
+}
+
+// A shape of one of Unity's colliders that isn't the first of its object: an entity under the object's, which the
+// build makes and marks with which of the object's colliders it is of, in the Inspector's order from 0. One of 0 is a
+// further shape of the first.
+component UnityColliderPart
+{
+    int collider;
+    int piece; // Which of its collider's shapes, from 0
+}
+
+// The first of what an overlap found, or none.
+Entity UnityFirst2D(List<Entity> found)
+{
+    if (found.count == 0) return default;
+    return found[0];
+}
+
+// Unity's Physics2D.OverlapPoint: the first of them.
+Entity UnityOverlapPoint2D(Box2D.Physics physics, float2 point, int layers)
+{
+    return UnityFirst2D(UnityOverlapPointAll2D(physics, point, layers));
+}
+
+// Unity's Physics2D.OverlapPointAll: the entities of the colliders a point is in, or on (a child collider's own).
+List<Entity> UnityOverlapPointAll2D(Box2D.Physics physics, float2 point, int layers)
+{
+    physics.OverlapPointParts(point, out var found, true, UnityQueryFilter2D(layers));
+    return found;
+}
+
+// The object a collider is on: its own entity, or the one above it for one the build made a part of its own
+Entity UnityPartObject(World world, Entity collider)
+{
+    return world.Has<UnityColliderPart>(collider) ? world.Parent(collider) : collider;
+}
+
+// Unity's layers as the package's filter: a collider is met where its layer's bit is in the mask, which has no bit
+// past Unity's 32 (a one-way platform's category has one).
+Box2D.QueryFilter UnityQueryFilter2D(int layers)
+{
+    return Box2D.QueryFilter { category = -1, mask = long(layers) & 0xFFFFFFFFL };
+}
+
+// Unity's RaycastHit2D: the entity of the body met (`transform`), that of its collider (`collider`: a part's,
+// or the body's own), where, the surface there, where the cast's middle was, how far it went, and how much of
+// the way that was.
+struct UnityRaycastHit2D
+{
+    Entity entity;
+    Entity part;
+    float2 point;
+    float2 normal;
+    float2 centroid;
+    float distance;
+    float fraction;
+}

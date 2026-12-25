@@ -1,0 +1,2 @@
+// The node godot/tests/lower/behavior_trees_two.gd is on, which its lowering alone has no scene to have
+event(EarlySpawned) MakeSentry(with Main) { Spawn(Sentry { }); }

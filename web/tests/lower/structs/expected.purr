@@ -1,0 +1,263 @@
+// Written by @purrnet/vite from the game's simulated TypeScript. Don't edit it: it's written again
+// each time the TypeScript changes, and purr's errors in it are said at the TypeScript's lines.
+settings
+{
+    title = "structs";
+}
+
+scene Main { }
+
+/// An event carries structs as it carries values.
+event Moved
+{
+    Cell from;
+    List<Cell> path;
+}
+
+/// An input holds a struct of numbers.
+input Aim
+{
+    Cell at;
+    float2 move;
+
+    Sample(Devices devices)
+    {
+        at.x = devices.keyboard.space.down ? 1 : 0;
+        at = Cell { x = at.x, y = 2 };
+    }
+}
+
+component Board
+{
+    Cell home = Cell { x = 3, y = 4 };
+    Cell origin;
+    Piece piece = Piece { at = Cell { x = 1 }, kind = Kind.Rock, weight = 2.5, name = "rook", facing = quaternion.identity, nudge = float2(1.0, 2.0) };
+    List<Cell> cells = [Cell { x = 1, y = 1 }, Cell { y = 2 }];
+    List<Piece> pieces;
+    Map<int, Cell> byId;
+    Map<string, Piece> byName;
+    Score score;
+    int total;
+}
+
+/// Board's statics: one value of each for the match
+singleton BoardStatics
+{
+    Score best;
+    List<Region> regions;
+}
+
+event(EarlySpawned) Board_start(with Main, mut BoardStatics purrBoardStatics)
+{
+    Spawn(Board { home = Cell { x = 5, y = 6 }, cells = [Cell { x = 7, y = 8 }] }, Transform);
+    purrBoardStatics.best = Score { points = 1, streak = 0 };
+    mut Region all = Region { name = "all", cells = [], costs = default, seen = default, parts = [], center = float3(0, 0, 0) };
+    all.parts.Add(Region { name = "north", cells = [Cell { x = 0, y = 1 }], costs = default, seen = default, parts = [], center = float3(0, 1, 0) });
+    all.costs[1] = 2.5;
+    all.seen.Add(3);
+    purrBoardStatics.regions.Add(all);
+}
+
+[Tick]
+system Board_tick(Aim aim, mut Board purrSelf, mut BoardStatics purrBoardStatics)
+{
+    Cell next = Cell { x = purrSelf.home.x + aim.at.x, y = purrSelf.home.y };
+    Cell before = purrSelf.home;
+    purrSelf.home = next.x > before.x ? next : Cell { x = 0, y = 0 };
+    purrSelf.home.x += 1;
+    purrSelf.piece.at.y = purrSelf.home.y;
+    purrSelf.piece.at = next;
+    purrSelf.piece.name = "" + (purrSelf.piece.name) + "!";
+    purrSelf.cells.Add(Cell { x = next.x, y = next.y });
+    purrSelf.cells.Add(next);
+    purrSelf.cells[0].x = purrSelf.cells[1].y + 1;
+    purrSelf.cells[1] = Cell { x = 9, y = 9 };
+    purrSelf.cells.Insert(0, Board_mirrored(next));
+    if (purrSelf.cells.count > 64)
+    {
+        purrSelf.cells = Board_line(2);
+    }
+    purrSelf.cells.Sort(a, b) { return a.x - b.x < 0; }
+    foreach (var cell in purrSelf.cells)
+    {
+        purrSelf.total += cell.x + cell.y;
+    }
+    Cell first = purrSelf.cells.count > 0 ? purrSelf.cells[0] : Cell { x = -1, y = -1 };
+    purrSelf.total += first.x;
+    purrSelf.byId[next.x] = next;
+    Cell found = (purrSelf.byId.Get(3) ?? Cell { x = 0, y = 0 });
+    mut Cell held = purrSelf.byId[next.x];
+    held.y += found.y;
+    purrSelf.byId[next.x] = held;
+    foreach (var purrEntry7 in purrSelf.byId)
+    {
+        purrSelf.total += purrEntry7.key + purrEntry7.value.y;
+    }
+    purrSelf.total += purrSelf.byId[next.x].x;
+    Cell kept = purrSelf.byId[next.x];
+    var maybe = purrSelf.byId.Get(7);
+    if (maybe != null)
+    {
+        purrSelf.total += maybe!.x + kept.y;
+    }
+    if (maybe == null)
+    {
+        purrSelf.total -= 1;
+    }
+    if (maybe != null && maybe!.y > 0)
+    {
+        purrSelf.home = maybe!;
+    }
+    if (purrSelf.pieces.count > 0)
+    {
+        mut Piece moved = purrSelf.pieces[0];
+        moved.name = "moved";
+        moved.at.x += 1;
+        purrSelf.pieces[0] = moved;
+        purrSelf.pieces[0].weight = purrSelf.pieces[0].weight * 2.0;
+        purrSelf.pieces[0].at.x = 4;
+        purrSelf.pieces[0].at = next;
+    }
+    purrSelf.byName["king"] = purrSelf.piece;
+    purrBoardStatics.best.points = Math.Max(purrBoardStatics.best.points, purrSelf.total);
+    purrSelf.score = Board_bumped(purrSelf.score, 2);
+    if (Board_near(purrSelf.home, next))
+    {
+        this.Send(Moved { from = before, path = [next, Cell { x = 0, y = 0 }] });
+    }
+    if (purrBoardStatics.regions.count > 0)
+    {
+        purrSelf.total += purrBoardStatics.regions[0].parts.count + purrBoardStatics.regions[0].cells.count;
+    }
+}
+
+[Tick]
+system Board_shows(Board purrSelf, BoardStatics purrBoardStatics)
+{
+    Cell here = purrSelf.home;
+    Send(PurrShown_Board_0 { self = this, line = 0, a0 = here.x, a1 = purrSelf.piece.at.y, a2 = purrSelf.piece.name, a3 = purrBoardStatics.best.points, a4 = here });
+    Send(PurrShown_Board_c0 { self = this, line = 0, a0 = purrSelf.home, a1 = purrSelf.cells });
+}
+
+/// A list a method made is returned as it is.
+List<Cell> Board_line(int length)
+{
+    mut List<Cell> out = [];
+    for (int x = 0; x < length; x++)
+    {
+        out.Add(Cell { x = x, y = 0 });
+    }
+    return out;
+}
+
+/// A struct in and a struct back: what it returns is new.
+Score Board_bumped(Score score, int by)
+{
+    mut Score out = score;
+    out.points += by;
+    out.streak = score.streak + 1;
+    return out;
+}
+
+Cell Board_mirrored(Cell cell)
+{
+    return Cell { x = cell.y, y = cell.x };
+}
+
+bool Board_near(Cell a, Cell b)
+{
+    return Math.Abs(a.x - b.x) + Math.Abs(a.y - b.y) <= 1;
+}
+
+event(Moved e) Board_moved(mut Board purrSelf)
+{
+    purrSelf.origin = e.from;
+    foreach (var step in e.path)
+    {
+        purrSelf.total += step.x;
+    }
+}
+
+/// The page sends a struct, and a list of structs of values.
+command(Cell at, List<Cell> more, Piece piece) Board_place(mut Board purrSelf, World purrWorld, PlayerID sender)
+{
+    if (sender != purrWorld.Get<Owner>(this).player)
+    {
+        return;
+    }
+    purrSelf.home = at;
+    foreach (var cell in more)
+    {
+        purrSelf.cells.Add(cell);
+    }
+    purrSelf.pieces.Add(piece);
+    this.Send(Moved { from = Cell { x = at.x, y = at.y }, path = [] });
+}
+
+/// Board's View(() => ...) in shows: sent at its line, heard by the page
+[Shown]
+event PurrShown_Board_0
+{
+    Entity self;
+    int line;
+    int a0;
+    int a1;
+    string a2;
+    int a3;
+    Cell a4;
+}
+
+/// Board's @viewCall mark: sent where simulated code calls it, played by the page
+[Shown]
+event PurrShown_Board_c0
+{
+    Entity self;
+    int line;
+    Cell a0;
+    List<Cell> a1;
+}
+
+enum Kind
+{
+    Grass = 0,
+    Rock = 1,
+    Water = 2
+}
+
+/// A place on the board.
+struct Cell
+{
+    int x;
+    int y;
+}
+
+/// Declared beside the class that uses it.
+struct Score
+{
+    int points;
+    int streak;
+}
+
+/// Lists, a Map and a Set in a struct, and a list of itself.
+struct Region
+{
+    string name;
+    List<Cell> cells;
+    Map<int, float> costs;
+    Set<int> seen;
+    List<Region> parts;
+    float3 center;
+}
+
+/// An interface of the same shape is a struct too.
+struct Piece
+{
+    /// Where it stands.
+    Cell at;
+    Kind kind;
+    float weight;
+    PlayerID owner;
+    string name;
+    quaternion facing;
+    float2 nudge;
+}

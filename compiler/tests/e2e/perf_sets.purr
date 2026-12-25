@@ -1,0 +1,74 @@
+// What a list's values that are (are not) in a set the code has cost a tick, each once (perf_sets.c)
+scene Main { }
+// how: 0 nothing, 1 values shared, out of a copy of the set; 2 tested in the set, and each met once; 3 tested alone,
+// where one met twice is no matter; 4 values excluded, added to a copy; 5 tested in the set, and each met once; 6 tested
+// alone
+singleton Bag { List<int> values; Set<int> owned; int count; int size; int how; int hash; }
+
+system Fill(mut Bag bag)
+{
+    if (bag.values.count == bag.count && bag.owned.count == bag.size) return;
+    bag.values.Clear();
+    bag.owned.Clear();
+    for (var i = 0; i < bag.count; i++) bag.values.Add((i * 7919) % 2003);
+    for (var i = 0; i < bag.size; i++) bag.owned.Add((i * 7919) % 2003 * 2);
+}
+
+system Sets(mut Bag bag)
+{
+    if (bag.how == 0) return;
+    mut var sum = 0;
+    if (bag.how == 1)
+    {
+        mut Set<int> shared = bag.owned;
+        foreach (var v in bag.values)
+        {
+            if (!shared.Remove(v)) continue;
+            sum += v;
+        }
+    }
+    else if (bag.how == 2)
+    {
+        mut Set<int> met = [];
+        foreach (var v in bag.values)
+        {
+            if (!bag.owned.Has(v) || !met.Add(v)) continue;
+            sum += v;
+        }
+    }
+    else if (bag.how == 3)
+    {
+        foreach (var v in bag.values)
+        {
+            if (!bag.owned.Has(v)) continue;
+            sum += v;
+        }
+    }
+    else if (bag.how == 4)
+    {
+        mut Set<int> excluded = bag.owned;
+        foreach (var v in bag.values)
+        {
+            if (!excluded.Add(v)) continue;
+            sum += v;
+        }
+    }
+    else if (bag.how == 5)
+    {
+        mut Set<int> met = [];
+        foreach (var v in bag.values)
+        {
+            if (bag.owned.Has(v) || !met.Add(v)) continue;
+            sum += v;
+        }
+    }
+    else
+    {
+        foreach (var v in bag.values)
+        {
+            if (bag.owned.Has(v)) continue;
+            sum += v;
+        }
+    }
+    bag.hash = sum;
+}

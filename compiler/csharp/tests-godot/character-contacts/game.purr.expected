@@ -1,0 +1,38 @@
+settings
+{
+    title = "CharacterContactsTest";
+    tickRate = 60;
+}
+
+scene Main { }
+
+component SlideContacts
+{
+    int Walls;
+    int Most = 3;
+    float Steep;
+}
+
+event(EarlySpawned) SlideContacts_Setup(with Main)
+{
+    Spawn(SlideContacts, Box3D.Body, Godot.Character3D);
+}
+
+[Tick]
+system SlideContacts_Step(mut Box3D.Body body, mut Godot.Character3D character, mut SlideContacts slideContacts, Time time, Box3D.Physics physics, World world)
+{
+    Godot.MoveAndSlide(physics, body, character, time.dt);
+    for (int i = 0; i < character.slid.count; i++)
+    {
+        var c = character.slid[i];
+        for (int j = 0; j < c.contacts.count; j++)
+        {
+            if (c.contacts[j].normal.y < 0.5 && world.Has<SlideContacts>(c.contacts[j].entity)) slideContacts.Walls += 1;
+            slideContacts.Steep = Math.Max(slideContacts.Steep, Math.Acos(Math.Clamp(Math.Dot(c.contacts[j].normal, float3(0, 1, 0)), -1.0, 1.0)));
+        }
+    }
+    var hit = Godot.MoveAndCollide(physics, body, character, character.velocity * time.delta, time.dt, 4);
+    if (hit.there && hit.contacts.count > 1) character.velocity = Godot.Slide(Godot.Slide(character.velocity, hit.normal), hit.contacts[1].normal);
+    var fewer = Godot.MoveAndCollide(physics, body, character, character.velocity * time.delta, time.dt, slideContacts.Most - 1);
+    if (fewer.there) body.position = fewer.contacts[fewer.contacts.count - 1].point;
+}

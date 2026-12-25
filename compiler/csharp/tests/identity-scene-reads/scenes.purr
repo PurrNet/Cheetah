@@ -1,0 +1,78 @@
+// What the bake declares of a project whose C# reads its scenes (compiler/cli/unity_assets.c, scene_loads), as far as
+// the lowered code calls it
+namespace UnityEngine
+{
+    event SceneRequest
+    {
+        int index;
+        string name;
+        int mode;
+        bool again;
+    }
+
+    void LoadSceneAt(int index, int mode)
+    {
+        Send(SceneRequest { index = index, mode = mode });
+    }
+
+    void LoadSceneNamed(string name, int mode)
+    {
+        Send(SceneRequest { index = -1, name = name, mode = mode });
+    }
+
+    void LoadSceneAgain(int offset, int mode)
+    {
+        Send(SceneRequest { index = offset, mode = mode, again = true });
+    }
+
+    int SceneBuildIndex(int scene)
+    {
+        return scene - 2;
+    }
+
+    int ActiveScene(SceneLoads.Scenes scenes)
+    {
+        return scenes.current;
+    }
+
+    string SceneName(int scene)
+    {
+        return scene == 2 ? "Arena" : "";
+    }
+
+    string ScenePath(int scene)
+    {
+        return scene == 2 ? "Assets/Arena.unity" : "";
+    }
+
+    int BuildSceneCount()
+    {
+        return 2;
+    }
+
+    bool SceneLoaded(SceneLoads.Scenes scenes, int scene)
+    {
+        return scenes.loaded.Has(scene);
+    }
+
+    int LoadedSceneCount(SceneLoads.Scenes scenes)
+    {
+        return scenes.loaded.count;
+    }
+
+    int LoadedSceneAt(SceneLoads.Scenes scenes, int index)
+    {
+        mut int at = 0;
+        foreach (var entry in scenes.loaded)
+        {
+            if (at == index) return entry.key;
+            at += 1;
+        }
+        return 0;
+    }
+
+    int LoadedSceneNamed(SceneLoads.Scenes scenes, string name)
+    {
+        return name == "Arena" && SceneLoaded(scenes, 2) ? 2 : 0;
+    }
+}

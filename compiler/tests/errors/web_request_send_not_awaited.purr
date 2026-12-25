@@ -1,0 +1,9 @@
+// expect: can't assign LocalTask<WebResponse fails IOError> to int
+local scene Main { }
+async void Go()
+{
+    mut var result = 0;
+    result = Web.Request("http://example.com").Send();
+    Debug.Log(result);
+}
+view Start() { Go(); }

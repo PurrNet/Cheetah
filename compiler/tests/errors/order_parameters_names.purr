@@ -1,0 +1,6 @@
+// expect: remove the parameter's name: only the types go here
+scene Main { }
+component Body { float x; }
+system Move(mut Body body) { body.x += 1; }
+[After(Move(Body body))]
+system Settle(mut Body body) { body.x *= 0.5; }

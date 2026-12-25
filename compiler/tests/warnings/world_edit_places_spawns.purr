@@ -1,0 +1,23 @@
+// warnings: 0
+// An Edit that only reads its entity's component, whose block spawns (itself or through a function it calls): what
+// it spawns joins the edited entity's scene, as the Godot front end writes a node's PlayerJoined handler, so the Edit
+// isn't one that only reads
+component Spawner { int count; }
+component Body { PlayerID player; }
+scene Main { }
+
+event(EarlySpawned) Setup(with Main) { Spawn(Spawner { count = 1 }); }
+
+void Give(Spawner spawner, PlayerID player)
+{
+    for (int i = 0; i < spawner.count; i++) Spawn(Body { player = player });
+}
+
+event(PlayerJoined joined) Join(query (with Spawner) every, mut World world)
+{
+    foreach (var each in every)
+    {
+        world.Edit<Spawner>(each.entity, through) { Give(through, joined.player); }
+        world.Edit<Spawner>(each.entity, direct) { if (direct.count > 0) Spawn(Body { player = joined.player }); }
+    }
+}

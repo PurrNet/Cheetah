@@ -1,0 +1,28 @@
+# Checked-in release JavaScript keeps npm and minifiers out of normal builds.
+# Normalize checkout line endings before hashing, as the maintainer generator does.
+file(REAL_PATH "${CMAKE_CURRENT_LIST_DIR}/.." _purr_web_root)
+set(_purr_web_manifest "${_purr_web_root}/platform/web/purr.release.json")
+file(READ "${_purr_web_manifest}" _purr_web_json)
+string(JSON _purr_web_count LENGTH "${_purr_web_json}" inputs)
+math(EXPR _purr_web_last "${_purr_web_count} - 1")
+foreach(_purr_web_i RANGE 0 ${_purr_web_last})
+    string(JSON _purr_web_path MEMBER "${_purr_web_json}" inputs ${_purr_web_i})
+    string(JSON _purr_web_expected GET "${_purr_web_json}" inputs "${_purr_web_path}")
+    file(READ "${_purr_web_root}/${_purr_web_path}" _purr_web_text)
+    string(REPLACE "\r\n" "\n" _purr_web_text "${_purr_web_text}")
+    string(SHA256 _purr_web_actual "${_purr_web_text}")
+    if(NOT _purr_web_actual STREQUAL _purr_web_expected)
+        message(FATAL_ERROR "Release web runtime is stale (${_purr_web_path}). Run "
+                            "node cmake/web_runtime.mjs --write <folder with rolldown installed> (see that file).")
+    endif()
+    set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${_purr_web_root}/${_purr_web_path}")
+endforeach()
+file(READ "${_purr_web_root}/platform/web/purr.release.js" _purr_web_text)
+string(REPLACE "\r\n" "\n" _purr_web_text "${_purr_web_text}")
+string(SHA256 _purr_web_actual "${_purr_web_text}")
+string(JSON _purr_web_expected GET "${_purr_web_json}" output)
+if(NOT _purr_web_actual STREQUAL _purr_web_expected)
+    message(FATAL_ERROR "Generated release web runtime differs; run node cmake/web_runtime.mjs --write <folder> (see that file).")
+endif()
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${_purr_web_manifest}"
+    "${_purr_web_root}/platform/web/purr.release.js")

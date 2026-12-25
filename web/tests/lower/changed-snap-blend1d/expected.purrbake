@@ -1,0 +1,128 @@
+{
+ "purrbake": 1,
+ "host": "web",
+ "animators": {
+  "controllers": [
+   {
+    "name": "K_ForgeAnim",
+    "called": "ForgeAnim",
+    "parameters": [
+     {
+      "name": "heat",
+      "kind": "Float",
+      "value": 0
+     }
+    ],
+    "layers": [
+     {
+      "name": "Base",
+      "weight": 1,
+      "blending": "Override",
+      "machine": 0,
+      "anys": []
+     }
+    ],
+    "machines": [
+     {
+      "defaultState": 0
+     }
+    ],
+    "states": [
+     {
+      "name": "Loco",
+      "tag": "",
+      "machine": 0,
+      "motion": 3,
+      "speed": 1,
+      "transitions": []
+     }
+    ],
+    "motions": [
+     {
+      "clip": "C_ForgeAnim_0_Loco_0_0"
+     },
+     {
+      "clip": "C_ForgeAnim_0_Loco_1_1"
+     },
+     {
+      "clip": "C_ForgeAnim_0_Loco_2_2"
+     },
+     {
+      "kind": "Blend1D",
+      "parameterX": "heat",
+      "children": [
+       {
+        "motion": 0,
+        "position": [
+         1,
+         0
+        ],
+        "timeScale": 1.2
+       },
+       {
+        "motion": 1,
+        "position": [
+         0,
+         0
+        ],
+        "timeScale": 1
+       },
+       {
+        "motion": 2,
+        "position": [
+         0.5,
+         0
+        ],
+        "timeScale": 1
+       }
+      ]
+     }
+    ],
+    "bones": [],
+    "at": 1
+   }
+  ],
+  "clips": [
+   {
+    "name": "C_ForgeAnim_0_Loco_0_0",
+    "called": "Loco_0",
+    "length": 0.5,
+    "loop": true,
+    "events": []
+   },
+   {
+    "name": "C_ForgeAnim_0_Loco_1_1",
+    "called": "Loco_1",
+    "length": 1,
+    "loop": true,
+    "events": []
+   },
+   {
+    "name": "C_ForgeAnim_0_Loco_2_2",
+    "called": "Loco_2",
+    "length": 0.75,
+    "loop": true,
+    "events": []
+   }
+  ],
+  "clipEvents": [],
+  "players": [
+   {
+    "controller": "K_ForgeAnim",
+    "classes": [
+     "Forge"
+    ]
+   }
+  ],
+  "uses": [
+   {
+    "class": "Forge",
+    "kind": "parameter",
+    "name": "heat",
+    "type": "Float",
+    "layer": -1,
+    "at": 2
+   }
+  ]
+ }
+}

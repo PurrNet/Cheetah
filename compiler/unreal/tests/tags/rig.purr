@@ -1,0 +1,8 @@
+// What a level would: the tags its Actors have in Details that the code names
+event(EarlySpawned) Rig(with Main)
+{
+    Spawn(ASimulatedActor, ATorch, Transform { });
+    Spawn(ASimulatedActor, AFoe { Number = 1 }, Transform { });
+    Spawn(ASimulatedActor { Tag_Boss = true }, AFoe { Number = 2 }, Transform { });
+    Spawn(ASimulatedActor { Tag_Boss = true }, AFoe { Number = 3 }, AFoeBig, Transform { });
+}

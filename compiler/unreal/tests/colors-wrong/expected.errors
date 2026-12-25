@@ -1,0 +1,29 @@
+Lantern.h:18:10: error: PUE0007: simulated code's FLinearColor has no MakeRandomColor to call
+   18 | 		Glow = FLinearColor::MakeRandomColor();
+      | 		       ^
+      = note: write FLinearColor::MakeFromHSV8(Match::RandRange(0, 255), 255, 255), whose hue every machine rolls the same
+Lantern.h:19:11: error: PUE0007: simulated code's FColor has no MakeRandomSeededColor to call
+   19 | 		Paint = FColor::MakeRandomSeededColor(7);
+      | 		        ^
+      = note: write FLinearColor::IntToDistinctColor(Seed), or FLinearColor::MakeFromHSV8(Match::RandRange(0, 255), 255, 255), whose hue every machine rolls the same
+Lantern.h:20:3: error: PUE0007: simulated code's UKismetMathLibrary has no LinearColor_SetRandomHue
+   20 | 		UKismetMathLibrary::LinearColor_SetRandomHue(Glow);
+      | 		^
+      = note: write FLinearColor::MakeFromHSV8(Match::RandRange(0, 255), 255, 255), whose hue every machine rolls the same
+Lantern.h:21:8: error: PUE0007: FLinearColor has no Brighten to call
+   21 | 		Glow.Brighten(2);
+      | 		     ^
+Lantern.h:22:11: error: PUE0005: this is FLinearColor, and FColor goes here
+   22 | 		Paint = Glow;
+      | 		        ^
+      = note: write Color.ToFColor(true), or QuantizeRound() for one that isn't shown
+Lantern.h:23:10: error: PUE0007: simulated code's FLinearColor has no MakeFromHSV to call
+   23 | 		Glow = FLinearColor::MakeFromHSV(1, 2, 3);
+      | 		       ^
+      = note: did you mean 'MakeFromHSV8'?
+Lantern.h:24:25: error: PUE0005: FLinearColor has no [Index] in simulated code
+   24 | 		const float Red = Glow[0];
+      | 		                      ^
+Lantern.h:25:24: error: PUE0005: this is int32, and FColor goes here
+   25 | 		if (Red > 1) Paint = 0xFF00FF;
+      | 		                     ^

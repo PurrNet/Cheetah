@@ -1,0 +1,627 @@
+settings
+{
+    title = "Everyday C# over what a class keeps";
+    tickRate = 30;
+    maxPlayers = 2;
+}
+
+component Bag
+{
+    List<Pile> piles = [];
+    List<Pile> fixedPiles = [Pile { kind = 0, amount = 1 }, Pile { kind = 1, amount = 2 }, Pile { kind = 2, amount = 3 }];
+    Map<int, List<int>> byKind = [];
+    Map<int, int> counts = [];
+    int ticks;
+    int left;
+    int asked;
+    int total;
+    int hash;
+    int entries;
+    int sizes;
+    int noted;
+    int arrayed;
+    int stopped;
+    int nested;
+    int reversed;
+}
+
+[Tick]
+system Bag_Tick(mut Bag bag)
+{
+    bag.ticks++;
+    bag.left = Bag_Put(bag, bag.ticks % 3, 5 + bag.ticks % 7);
+    for (int pileAt = 0; pileAt < bag.piles.count; pileAt++)
+    {
+        if (!(bag.piles[pileAt].amount > 3)) continue;
+        if (!(bag.piles[pileAt].kind != 1)) continue;
+        if (bag.piles[pileAt].amount == 7) continue;
+        bag.piles[pileAt].amount--;
+        bag.piles[pileAt].notes.Add(bag.ticks);
+        if (bag.piles[pileAt].notes.count > 4) bag.piles[pileAt].notes.Clear();
+    }
+    for (int pileAt = 0; pileAt < bag.fixedPiles.count; pileAt++)
+    {
+        if (!(bag.fixedPiles[pileAt].amount < 1000)) continue;
+        bag.fixedPiles[pileAt].amount += bag.fixedPiles[pileAt].kind + 1;
+    }
+    for (int pileAt = 0; pileAt < bag.piles.count; pileAt++)
+    {
+        if (!Bag_Asked(bag, bag.piles[pileAt])) continue;
+        if (bag.piles[pileAt].kind == 2)
+        {
+            bag.stopped++;
+            break;
+        }
+        bag.piles[pileAt].amount++;
+    }
+    for (int pileAt = 0; pileAt < bag.piles.count; pileAt++)
+    {
+        if (!(bag.piles[pileAt].kind == 0)) continue;
+        for (int otherAt = 0; otherAt < bag.fixedPiles.count; otherAt++)
+        {
+            if (!(bag.fixedPiles[otherAt].amount % 2 == 0)) continue;
+            bag.fixedPiles[otherAt].amount++;
+            bag.piles[pileAt].amount += bag.fixedPiles[otherAt].amount % 2;
+            bag.nested++;
+        }
+    }
+    if (bag.piles.count > 9) ListRemoveRange(bag.piles, 0, 5);
+    bag.byKind.Clear();
+    for (int i = 0; i < bag.piles.count; i++)
+    {
+        if (!bag.byKind.Has(bag.piles[i].kind))
+        {
+            bag.byKind[bag.piles[i].kind] = [];
+        }
+        bag.byKind[bag.piles[i].kind].Add(i);
+    }
+    for (int i = 0; i < bag.piles.count; i++)
+    {
+        int half = bag.piles[i].amount / 2;
+        if (!bag.byKind.Has(half))
+        {
+            bag.byKind[half] = [100];
+            bag.reversed++;
+        }
+        bag.byKind[half].Add(i * 3);
+        bag.counts[half] = bag.counts.TryGet(half, out int had) ? had + 1 : 1;
+    }
+    bag.sizes = 0;
+    bag.entries = bag.sizes;
+    foreach (var pair in bag.byKind)
+    {
+        bag.entries += pair.key * 31 + pair.value.count;
+        mut int sum = 0;
+        foreach (var item in pair.value)
+        {
+            sum += item;
+        }
+        bag.sizes += sum;
+    }
+    foreach (var pair in bag.counts)
+    {
+        if (!(pair.key > 2)) continue;
+        bag.entries = bag.entries * 7 + pair.value;
+    }
+    mut int sum2 = 0;
+    foreach (var p in bag.piles)
+    {
+        sum2 += p.amount;
+    }
+    bag.total = sum2;
+    mut int sum3 = 0;
+    foreach (var p in bag.piles)
+    {
+        sum3 += p.notes.count;
+    }
+    bag.noted = sum3;
+    mut int sum4 = 0;
+    foreach (var p in bag.fixedPiles)
+    {
+        sum4 += p.amount;
+    }
+    bag.arrayed = sum4;
+    bag.hash = bag.hash * 31 + bag.total + bag.entries;
+}
+
+component Beats
+{
+    int ticks;
+    int beats;
+    int longs;
+    int steps;
+    int locals;
+    int changed;
+    int beats2;
+    int longs2;
+    int steps2;
+    int locals2;
+    int changed2;
+}
+
+event(Spawned) Beats_Begin(mut Beats beats)
+{
+    Beats_Beating(beats);
+    Beats_Longs(beats);
+    Beats_Steps(beats);
+    Beats_Locals(beats, 0.15);
+    Beats_Beating2(beats);
+    Beats_Longs2(beats);
+    Beats_Steps2(beats);
+    Beats_Locals2(beats, 0.15);
+}
+
+[Tick]
+system Beats_Tick(mut Beats beats)
+{
+    beats.ticks++;
+}
+
+scene Main { }
+
+event(EarlySpawned) Game_Setup(with Main)
+{
+    Spawn(Bag);
+    Spawn(Kinds);
+    Spawn(Beats);
+}
+
+component Kinds
+{
+    int ticks;
+    int parsed;
+    int wares;
+    int slots;
+    int moods;
+    int loose;
+    int failed;
+    int defined;
+    int definedInt;
+    int definedText;
+    int definedFlags;
+    int names;
+    int values;
+    int kept;
+    int counted;
+    int every;
+    int nameHash;
+    int noNameHash;
+    int allHash;
+    int slotNameHash;
+    int whole;
+    int fraction;
+    int numbers;
+    string name = "";
+    string noName = "";
+    string all = "";
+    string slotName = "";
+}
+
+[Tick]
+system Kinds_Tick(mut Kinds kinds, KindsStatics kindsStatics)
+{
+    kinds.ticks++;
+    string text = kindsStatics.Texts[kinds.ticks % kindsStatics.Texts.count];
+    kinds.parsed = 0;
+    if (Ware_TryParse(text, false, out var ware))
+    {
+        kinds.parsed |= 1;
+        kinds.wares = kinds.wares * 31 + int(ware);
+    }
+    else kinds.failed = kinds.failed * 3 + int(ware) + 1;
+    if (Ware_TryParse(text, true, out Ware any))
+    {
+        kinds.parsed |= 2;
+        kinds.loose = kinds.loose * 31 + int(any);
+    }
+    if (Slot_TryParse(text, false, out Slot slot))
+    {
+        kinds.parsed |= 4;
+        kinds.slots = kinds.slots * 31 + int(slot);
+    }
+    if (Mood_TryParse(text, false, out Mood mood))
+    {
+        kinds.parsed |= 8;
+        kinds.moods = kinds.moods * 31 + int((mood & Mood.Lost));
+    }
+    var asked = Ware((kinds.ticks % 10));
+    kinds.defined = Ware_IsDefined(int(asked)) ? kinds.defined + 1 : kinds.defined;
+    kinds.definedInt = Ware_IsDefined(kinds.ticks - 2) ? kinds.definedInt * 2 + 1 : kinds.definedInt;
+    kinds.definedText += Ware_HasName(text) ? kinds.ticks : 0;
+    kinds.definedFlags += Mood_IsDefined(kinds.ticks % 9) ? kinds.ticks : 0;
+    kinds.name = Ware_GetName(asked);
+    kinds.noName = TextOr(Ware_GetName(Ware((3 + kinds.ticks % 5))), "none");
+    kinds.slotName = Slot_GetName(Slot((1 << kinds.ticks % 3)));
+    kinds.all = TextJoin("|", Ware_Names());
+    kinds.names = Mood.Values().count + Slot_Names()[kinds.ticks % 3].length;
+    kinds.values = Ware.Values().count;
+    mut int count = 0;
+    foreach (var w in Ware.Values())
+    {
+        if (int(w) > kinds.ticks % 9) count += 1;
+    }
+    kinds.kept = count;
+    mut int sum = 0;
+    foreach (var w in Ware.Values())
+    {
+        if (!(w != Ware.None)) continue;
+        sum += int(w);
+    }
+    kinds.counted = sum;
+    foreach (string each in Slot_Names()) kinds.every += each.length;
+    if (DotNetIntTryParse(kindsStatics.Numbers[kinds.ticks % kindsStatics.Numbers.count], out int number)) kinds.numbers += kinds.ticks;
+    kinds.whole = kinds.whole * 7 + number;
+    if (DotNetFloatTryParse(kindsStatics.Numbers[kinds.ticks % kindsStatics.Numbers.count], out float real)) kinds.numbers += kinds.ticks * 100;
+    kinds.fraction = kinds.fraction * 7 + (real < 1000.0 ? int((real * 8)) : 3);
+    kinds.nameHash = kinds.nameHash * 7 + Kinds_Hash(kinds.name);
+    kinds.noNameHash = kinds.noNameHash * 7 + Kinds_Hash(kinds.noName);
+    kinds.allHash = Kinds_Hash(kinds.all);
+    kinds.slotNameHash = kinds.slotNameHash * 7 + Kinds_Hash(kinds.slotName);
+}
+
+struct Pile
+{
+    int kind;
+    int amount;
+    List<int> notes = [];
+
+    bool Full
+    {
+        get
+        {
+            return amount >= Pile_Most;
+        }
+    }
+}
+
+int Bag_Put(mut Bag bag, int kind, int amount)
+{
+    mut int amount2 = amount;
+    for (int pileAt = 0; pileAt < bag.piles.count; pileAt++)
+    {
+        if (!(bag.piles[pileAt].kind == kind && !bag.piles[pileAt].Full)) continue;
+        int take = Math.Min(amount2, Pile_Most - bag.piles[pileAt].amount);
+        bag.piles[pileAt].amount += take;
+        amount2 -= take;
+        if (amount2 == 0) return 0;
+    }
+    bag.piles.Add(Pile_New(kind, amount2));
+    return amount2;
+}
+
+bool Bag_Asked(mut Bag bag, Pile p)
+{
+    bag.asked++;
+    return p.amount % 2 == 1;
+}
+
+async void Beats_Beating(mut Beats beats)
+{
+    while (true)
+    {
+        await Wait.Seconds(Beats_Step);
+        beats.beats++;
+    }
+}
+
+async void Beats_Longs(mut Beats beats)
+{
+    while (true)
+    {
+        beats.longs++;
+        await Wait.Seconds(0.2);
+    }
+}
+
+async void Beats_Steps(mut Beats beats)
+{
+    for (int i = 0; i < 25; i++)
+    {
+        await Wait.Steps(1);
+        beats.steps++;
+    }
+}
+
+async void Beats_Locals(mut Beats beats, float seconds)
+{
+    mut var wait = seconds;
+    float one = float(1);
+    for (int i = 0; i < 4; i++)
+    {
+        await Wait.Seconds(wait);
+        beats.locals++;
+    }
+    await Wait.Seconds(one);
+    wait = seconds * 2;
+    while (true)
+    {
+        beats.changed++;
+        await Wait.Seconds(wait);
+    }
+}
+
+async void Beats_Beating2(mut Beats beats)
+{
+    while (true)
+    {
+        await Wait.Seconds(Beats_Step);
+        beats.beats2++;
+    }
+}
+
+async void Beats_Longs2(mut Beats beats)
+{
+    while (true)
+    {
+        beats.longs2++;
+        await Wait.Seconds(0.2);
+    }
+}
+
+async void Beats_Steps2(mut Beats beats)
+{
+    for (int i = 0; i < 25; i++)
+    {
+        await Wait.Steps(1);
+        beats.steps2++;
+    }
+}
+
+async void Beats_Locals2(mut Beats beats, float seconds)
+{
+    for (int i = 0; i < 4; i++)
+    {
+        await Wait.Seconds(seconds);
+        beats.locals2++;
+    }
+    await Wait.Seconds(1);
+    while (true)
+    {
+        beats.changed2++;
+        await Wait.Seconds(seconds * 2);
+    }
+}
+
+enum Ware
+{
+    None,
+    Sword,
+    Shield,
+    Potion = 7,
+    Key,
+}
+
+enum Slot : byte
+{
+    Head = 1,
+    Hand = 2,
+    Foot = 4,
+}
+
+flags enum Mood
+{
+    Calm = 0,
+    Angry = 1,
+    Afraid = 2,
+    Hungry = 4,
+    Lost = 6,
+}
+
+int Kinds_Hash(string text)
+{
+    mut int hash = 17;
+    foreach (char c in text) hash = hash * 31 + c;
+    return hash;
+}
+
+const int Pile_Most = 20;
+
+Pile Pile_New(int kind, int amount)
+{
+    return Pile { kind = kind, amount = amount };
+}
+
+const float Beats_Step = 0.1;
+
+// The statics of `Kinds` that the simulation's code reads or writes: one value each for the match
+singleton KindsStatics
+{
+    List<string> Texts = ["Sword", "sword", " Potion ", "7", "-3", "+2", "300", "", " ", "Sword,Shield", "shield , KEY", "Sword,", "Angry, Lost", "Nope", "1x", "Hand", "99999999999", "None"];
+    List<string> Numbers = ["12", " 12", "12 ", "+5", "-5", "+-5", "-+5", "++5", "+", "-", "", "  +7 ", "+ 7", "1.5", " +2.25 ", "x", "007", "2147483648"];
+}
+
+// .NET's float.TryParse, which allows spaces around the number and a `+` before it.
+bool DotNetFloatTryParse(string s, out float result)
+{
+    if (float.TryParse(s, out result)) return true;
+    string text = s.Trim();
+    if (text.length > 1 && text[0] == '+' && text[1] != '-') return float.TryParse(text.Substring(1), out result);
+    return text.length != s.length && float.TryParse(text, out result);
+}
+
+// .NET's int.TryParse, which allows spaces around the number and a `+` before it.
+bool DotNetIntTryParse(string s, out int result)
+{
+    if (int.TryParse(s, out result)) return true;
+    string text = s.Trim();
+    if (text.length > 1 && text[0] == '+' && text[1] != '-') return int.TryParse(text.Substring(1), out result);
+    return text.length != s.length && int.TryParse(text, out result);
+}
+
+// .NET's List<T>.RemoveRange: `count` elements from `index` taken out, and what follows moved down once. Where
+// .NET throws (a range past either end of the list), the part of the range that is in the list.
+void ListRemoveRange<T>(mut List<T> list, int index, int count)
+{
+    mut long end = index;
+    end += count;
+    int from = index < 0 ? 0 : index;
+    int to = end > list.count ? list.count : int(end);
+    if (to <= from) return;
+    int gone = to - from;
+    for (int i = to; i < list.count; i++) list[i - gone] = list[i];
+    list.Resize(list.count - gone);
+}
+
+// .NET's Enum.IsDefined of a Mood
+bool Mood_IsDefined(int number) { return number >= 0 && number <= 2 || number == 4 || number == 6; }
+
+// .NET's Enum.TryParse of a Mood: a number, or names with commas between.
+bool Mood_TryParse(string text, bool ignoreCase, out Mood value)
+{
+    value = Mood(0);
+    string trimmed = text.Trim();
+    if (trimmed.length == 0) return false;
+    mut int number = 0;
+    char first = trimmed[0];
+    if (first >= '0' && first <= '9' || first == '-' || first == '+')
+    {
+        if (!(DotNetIntTryParse(trimmed, out int parsed))) return false;
+        value = Mood(parsed);
+        return true;
+    }
+    foreach (var part in trimmed.Split(','))
+    {
+        string name = part.Trim();
+        if (ignoreCase)
+        {
+            string lower = name.ToLower();
+            if (lower == "calm") number |= 0;
+            else if (lower == "angry") number |= 1;
+            else if (lower == "afraid") number |= 2;
+            else if (lower == "hungry") number |= 4;
+            else if (lower == "lost") number |= 6;
+            else return false;
+        }
+        else if (name == "Calm") number |= 0;
+        else if (name == "Angry") number |= 1;
+        else if (name == "Afraid") number |= 2;
+        else if (name == "Hungry") number |= 4;
+        else if (name == "Lost") number |= 6;
+        else return false;
+    }
+    value = Mood(number);
+    return true;
+}
+
+// .NET's Enum.GetName of a Slot
+string Slot_GetName(Slot value)
+{
+    if (value == Slot.Head) return "Head";
+    if (value == Slot.Hand) return "Hand";
+    if (value == Slot.Foot) return "Foot";
+    return "";
+}
+
+// .NET's Enum.GetNames of Slot
+List<string> Slot_Names() { return ["Head", "Hand", "Foot"]; }
+
+// .NET's Enum.TryParse of a Slot: a number, or names with commas between.
+bool Slot_TryParse(string text, bool ignoreCase, out Slot value)
+{
+    value = Slot(0);
+    string trimmed = text.Trim();
+    if (trimmed.length == 0) return false;
+    mut int number = 0;
+    char first = trimmed[0];
+    if (first >= '0' && first <= '9' || first == '-' || first == '+')
+    {
+        if (!(DotNetIntTryParse(trimmed, out int parsed) && parsed >= 0 && parsed <= 255)) return false;
+        value = Slot(parsed);
+        return true;
+    }
+    foreach (var part in trimmed.Split(','))
+    {
+        string name = part.Trim();
+        if (ignoreCase)
+        {
+            string lower = name.ToLower();
+            if (lower == "head") number |= 1;
+            else if (lower == "hand") number |= 2;
+            else if (lower == "foot") number |= 4;
+            else return false;
+        }
+        else if (name == "Head") number |= 1;
+        else if (name == "Hand") number |= 2;
+        else if (name == "Foot") number |= 4;
+        else return false;
+    }
+    value = Slot(number);
+    return true;
+}
+
+// .NET's string.Join, of a list.
+string TextJoin(string separator, List<string> parts)
+{
+    mut string text = "";
+    for (int i = 0; i < parts.count; i++) text += i == 0 ? parts[i] : separator + parts[i];
+    return text;
+}
+
+// The text, or the other where it is empty.
+string TextOr(string text, string other) { return text.length > 0 ? text : other; }
+
+// .NET's Enum.GetName of a Ware
+string Ware_GetName(Ware value)
+{
+    if (value == Ware.None) return "None";
+    if (value == Ware.Sword) return "Sword";
+    if (value == Ware.Shield) return "Shield";
+    if (value == Ware.Potion) return "Potion";
+    if (value == Ware.Key) return "Key";
+    return "";
+}
+
+// .NET's Enum.IsDefined of a name of Ware's
+bool Ware_HasName(string name)
+{
+    if (name == "None") return true;
+    if (name == "Sword") return true;
+    if (name == "Shield") return true;
+    if (name == "Potion") return true;
+    if (name == "Key") return true;
+    return false;
+}
+
+// .NET's Enum.IsDefined of a Ware
+bool Ware_IsDefined(int number) { return number >= 0 && number <= 2 || number >= 7 && number <= 8; }
+
+// .NET's Enum.GetNames of Ware
+List<string> Ware_Names() { return ["None", "Sword", "Shield", "Potion", "Key"]; }
+
+// .NET's Enum.TryParse of a Ware: a number, or names with commas between.
+bool Ware_TryParse(string text, bool ignoreCase, out Ware value)
+{
+    value = Ware(0);
+    string trimmed = text.Trim();
+    if (trimmed.length == 0) return false;
+    mut int number = 0;
+    char first = trimmed[0];
+    if (first >= '0' && first <= '9' || first == '-' || first == '+')
+    {
+        if (!(DotNetIntTryParse(trimmed, out int parsed))) return false;
+        value = Ware(parsed);
+        return true;
+    }
+    foreach (var part in trimmed.Split(','))
+    {
+        string name = part.Trim();
+        if (ignoreCase)
+        {
+            string lower = name.ToLower();
+            if (lower == "none") number |= 0;
+            else if (lower == "sword") number |= 1;
+            else if (lower == "shield") number |= 2;
+            else if (lower == "potion") number |= 7;
+            else if (lower == "key") number |= 8;
+            else return false;
+        }
+        else if (name == "None") number |= 0;
+        else if (name == "Sword") number |= 1;
+        else if (name == "Shield") number |= 2;
+        else if (name == "Potion") number |= 7;
+        else if (name == "Key") number |= 8;
+        else return false;
+    }
+    value = Ware(number);
+    return true;
+}

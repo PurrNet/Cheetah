@@ -1,0 +1,32 @@
+// The race has no tick limit. Its outcome is ordinary simulation state.
+settings { tickRate = 60; maxPlayers = 4; }
+scene Main { }
+input Stride { int step; }
+component Runner { int distance; }
+singleton Race { PlayerID winner; int score; int ticks; }
+event Won { PlayerID player; }
+
+event(PlayerJoined joined) Enter()
+{
+    Spawn(Runner, Owner { player = joined.player });
+}
+
+system Run(Stride input, Owner owner, mut Runner runner, mut Race race)
+{
+    runner.distance += input.step;
+    if (runner.distance < 5) return;
+    race.winner = owner.player;
+    Scene.Finish();
+    race.score = runner.distance;
+    Send(Won { player = owner.player });
+}
+
+// Finishing still runs the rest of the tick.
+system Count(mut Race race) { race.ticks++; }
+
+local singleton Board { int finishes; PlayerID winner; }
+local event(verified Won won) ShowWinner(mut Board board)
+{
+    board.finishes++;
+    board.winner = won.player;
+}

@@ -1,0 +1,33 @@
+settings
+{
+    title = "SceneTimeScaled";
+    tickRate = 60;
+}
+
+scene Main { }
+
+component Level
+{
+    float Since;
+}
+
+[Tick]
+system Level_Tick(mut Level level, Time time, SceneLoads.Scenes loadedScenes)
+{
+    level.Since = (time.now - loadedScenes.loadedAt);
+}
+
+command() Level_Slow(PlayerID sender, mut Time.Scale timeScale, with Level)
+{
+    Time.SetScale(timeScale, 0.5, "Match.TimeScale");
+}
+
+command() Level_Restart(PlayerID sender, with Level)
+{
+    SceneLoads.Again();
+}
+
+event(EarlySpawned) Level_Begin(with Main)
+{
+    Spawn(Level);
+}

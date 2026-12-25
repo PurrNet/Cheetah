@@ -1,0 +1,11 @@
+# What each says to write instead (compiler/csharp/Cli/Program.cs, CheckErrors). Wrong.cs raises each.
+
+PCS0510 `WheelCollider` isn't simulated. Use `PurrWheelCollider`
+PCS0533 A wheel can't be a trigger
+PCS0533 `PurrWheelCollider.includeLayers` would do nothing >> Remove this line.
+PCS0533 `PurrWheelCollider.layerOverridePriority` would do nothing >> Remove this line.
+PCS0533 no query finds it
+PCS0533 `PurrWheelCollider.wheelMesh` is what this machine shows >> Use it in a [View] method.
+PCS0533 Add the PurrWheelCollider to the object in the Inspector.
+PCS0533 `wheel.excludeLayers = ...;`
+PCS0528 is the wheel from the start of the tick >> Write to `wheel.motorTorque`.

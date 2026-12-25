@@ -1,0 +1,15 @@
+// expect: Interpolate can't start a task, and 'Later' is async
+async void Later()
+{
+    await Wait.Seconds(1);
+}
+component Body
+{
+    float2 position;
+    Body Interpolate(Body from, Body to, float t)
+    {
+        Later();
+        return t < 0.5 ? from : to;
+    }
+}
+scene Main { }

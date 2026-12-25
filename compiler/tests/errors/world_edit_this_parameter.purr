@@ -1,0 +1,7 @@
+// expect: the system's parameter 'health' is already this entity's Health
+component Health { int value; }
+scene Main { }
+system Hurt(mut Health health, mut World world)
+{
+    world.Edit<Health>(this, mine) { mine.value -= 1; }
+}

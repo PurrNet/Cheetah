@@ -1,0 +1,43 @@
+namespace StateMachines;
+
+// State machines for the match's code. The state itself is the game's own value (an enum field, set by the game to
+// change state); a `Machine` beside it keeps which state was last entered and since when, so it is kept in the match:
+// rolled back, sent and hashed as any field. The game runs each state's code itself, with all of its own state at
+// hand, numbering its states 0, 1, 2...:
+//
+//     if (machine.Change(Which(guard.state), time.tick, out var from))
+//     {
+//         if (from == 1) StopChase(mut guard);     // the state left, -1 at the first run
+//         if (machine.entered == 1) StartChase(mut guard);
+//     }
+//     if (machine.entered == 1) Chase(mut guard);
+//
+// What the game sets is entered at the machine's next run: the old state's exit and the new one's enter run there,
+// before the new one's tick. A state set inside an enter or a tick is entered at the run after.
+
+struct Machine
+{
+    int entered = -1; // the state last entered; -1 before the first run, and for a value no state is given for
+    int since; // the tick it was entered at
+    int changes; // how many times a state has been entered: 0 before the first run
+    bool again; // Restart(): enter the state again at the next run, even if it hasn't changed
+
+    // Whether the run enters a state: `wanted` is not the state entered last, or Restart() asked. `from` is the state
+    // to leave (-1: none). The state is entered here, so `entered` and `since` are the new state's after it.
+    mut bool Change(int wanted, int now, out int from)
+    {
+        from = entered;
+        if (changes > 0 && wanted == entered && !again) return false;
+        again = false;
+        entered = wanted;
+        since = now;
+        changes++;
+        return true;
+    }
+
+    // Enter the state again at the next run: its exit, then its enter, run though it hasn't changed
+    mut void Restart() { again = true; }
+
+    // Ticks since the state was entered: 0 at the tick it was
+    int TicksIn(int now) { return changes == 0 ? 0 : now - since; }
+}

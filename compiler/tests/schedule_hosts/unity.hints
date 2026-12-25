@@ -1,0 +1,7 @@
+asks	PCS0900	C:/Yard/Assets/Turret.cs	10	9	Turret_Work	it changes another entity	Held: this keeps `Work` on one thread.
+asks	PCS0900	C:/Yard/Assets/Turret.cs	23	9	Turret_Turn	it changes another entity	Freed: nothing says this.
+asks	PCS0915	C:/Yard/Assets/Turret.cs	17	9	Turret_Work	it changes text	Kept for another reason: nothing says this.
+asks	PCS0900	C:/Yard/Assets/Turret.cs	30	9	Turret_Never	it changes another entity	Of a method nothing runs: nothing says this.
+says	PCS0904	C:/Yard/Assets/Turret.cs	10	9	Turret_Work,Turret_Turn		Held of `Work` alone.
+says	PCS0905	C:/Yard/Assets/Turret.cs	30	9	Turret_Never		Of a method nothing runs: said all the same.
+says	PCS0906	C:/Yard/Assets/Turret.cs	23	9	Turret_Turn		Wrong: the schedule runs `Turn` across threads.

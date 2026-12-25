@@ -1,0 +1,127 @@
+scene Main { }
+
+component Lamp
+{
+    Entity<Lamp> next;
+    Entity<Lamp> last;
+    int turns;
+    int half;
+    float scale;
+
+    int Half
+    {
+        get
+        {
+            return half;
+        }
+        set
+        {
+            half = value / 2;
+        }
+    }
+}
+
+// Unity's `enabled` of a Lamp: Lamp_Disabled while it is false, which its [Simulate] and [View] methods
+// leave out; Lamp_Unstarted while it was never on (Unity sent it no `Start`)
+component Lamp_Disabled { }
+[Sparse] component Lamp_Unstarted { }
+
+[Tick]
+system Lamp_Bodies(mut Lamp lamp, mut Box3D.Body rb, without Lamp_Disabled)
+{
+    rb.angularVelocity = float3(0, 0, 0);
+    rb.velocity = float3(0, 0, 0);
+    float3 angularVelocityNext = float3(Lamp_Turn(lamp), 0, 0);
+    rb.angularVelocity = angularVelocityNext;
+    rb.velocity = angularVelocityNext;
+    bool isKinematicNext = lamp.turns > 3;
+    UnityKinematic(rb, isKinematicNext);
+    rb.gravityScale = UnityGravityScale(isKinematicNext);
+}
+
+[Tick]
+system Lamp_Others(mut Transform transform, mut Lamp lamp, mut World world, mut Time.Scale timeScale, without Lamp_Disabled)
+{
+    int turnsNext = lamp.turns;
+    world.Edit<Lamp>(lamp.last, last)
+    {
+        last.turns = turnsNext;
+    }
+    world.Edit<Lamp>(lamp.next, next)
+    {
+        next.turns = turnsNext;
+    }
+    lamp.last = this;
+    lamp.next = lamp.last;
+    lamp.last.Add(Lamp_Disabled);
+    lamp.next.Add(Lamp_Disabled);
+    UnityEngine.SetTag.Player(lamp.next);
+    UnityEngine.SetTag.Player(this);
+    float3 localScaleNext = float3(1, 1, 1) * lamp.scale;
+    transform.localScale = localScaleNext;
+    transform.position = localScaleNext;
+    Time.SetScale(timeScale, 0.5, "Match.timeScale");
+    lamp.scale = 0.5;
+}
+
+[Tick]
+system Lamp_Halves(mut Lamp lamp, without Lamp_Disabled)
+{
+    int HalfNext = Lamp_Turn(lamp) * 2;
+    lamp.Half = HalfNext;
+    lamp.turns = HalfNext;
+}
+
+event(EarlySpawned) Lamp_Setup(with Main)
+{
+    Spawn(Lamp { scale = 1 }, Transform, Box3D.Body);
+}
+
+int Lamp_Turn(mut Lamp lamp)
+{
+    lamp.turns++;
+    return lamp.turns;
+}
+
+// Unity's Rigidbody.useGravity as the body's gravity scale: the match's gravity, or none.
+float UnityGravityScale(bool pulled)
+{
+    if (pulled)
+    {
+        return 1;
+    }
+    return 0;
+}
+
+// Unity's Rigidbody.isKinematic as the body's type, a Rigidbody being never static. A body made kinematic
+// stops, as Unity's does, where the package's would go on at the speed it had; one that is already goes on
+// at the speed the code gives it.
+void UnityKinematic(mut Box3D.Body body, bool kinematic)
+{
+    if (!kinematic)
+    {
+        body.type = Box3D.BodyType.Dynamic;
+        return;
+    }
+    if (body.type != Box3D.BodyType.Kinematic)
+    {
+        body.velocity = float3(0, 0, 0);
+        body.angularVelocity = float3(0, 0, 0);
+    }
+    body.type = Box3D.BodyType.Kinematic;
+}
+
+// Unity's tags that the code names: an entity has a tag's component while it has the tag
+namespace UnityEngine.Tags
+{
+    [Sparse] component Player { }
+}
+
+// `tag = "..."`: an object has one tag, so every other is taken off the entity
+namespace UnityEngine.SetTag
+{
+    void Player(Entity entity)
+    {
+        entity.Add(UnityEngine.Tags.Player);
+    }
+}

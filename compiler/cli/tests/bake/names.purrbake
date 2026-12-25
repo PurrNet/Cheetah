@@ -1,0 +1,130 @@
+{
+ "host": "godot",
+ "purrbake": 1,
+ "animators": {
+  "controllers": [
+   {
+    "name": "K_a",
+    "called": "a",
+    "at": 1,
+    "parameters": [
+     {
+      "name": "Speed"
+     },
+     {
+      "name": "Hit",
+      "kind": "Trigger"
+     }
+    ],
+    "machines": [
+     {
+      "defaultState": 0
+     }
+    ],
+    "layers": [
+     {
+      "name": "Base"
+     }
+    ],
+    "states": [
+     {
+      "name": "Idle",
+      "motion": 0
+     }
+    ],
+    "motions": [
+     {
+      "clip": "C_a"
+     }
+    ]
+   }
+  ],
+  "clips": [
+   {
+    "name": "C_a",
+    "length": 1,
+    "events": [
+     {
+      "function": "plumless"
+     },
+     {
+      "function": "buckeroo"
+     },
+     {
+      "function": "Pair"
+     }
+    ]
+   }
+  ],
+  "clipEvents": [
+   {
+    "function": "plumless",
+    "type": "A"
+   },
+   {
+    "function": "buckeroo",
+    "type": "B"
+   },
+   {
+    "function": "Pair",
+    "type": "C",
+    "fields": [
+     {
+      "name": "a",
+      "type": "int"
+     },
+     {
+      "name": "b",
+      "type": "int"
+     }
+    ]
+   }
+  ],
+  "players": [
+   {
+    "controller": "K_a",
+    "classes": [
+     "Guard"
+    ]
+   }
+  ],
+  "uses": [
+   {
+    "class": "Guard",
+    "kind": "parameter",
+    "type": "Float",
+    "at": 2,
+    "name": "Sped"
+   },
+   {
+    "class": "Guard",
+    "kind": "parameter",
+    "type": "Float",
+    "at": 3,
+    "name": "Hit"
+   },
+   {
+    "class": "Guard",
+    "kind": "state",
+    "type": "",
+    "at": 4,
+    "name": "Idel"
+   },
+   {
+    "class": "",
+    "kind": "parameter",
+    "type": "Float",
+    "at": 4,
+    "name": "Speed"
+   },
+   {
+    "class": "Door",
+    "kind": "layer",
+    "type": "",
+    "at": 9,
+    "name": "Legs",
+    "on": "elsewhere"
+   }
+  ]
+ }
+}

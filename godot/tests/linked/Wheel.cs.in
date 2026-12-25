@@ -1,0 +1,16 @@
+using Godot;
+using PurrNet.Cheetah;
+
+public partial class Wheel : SimulatedRigidBody3D
+{
+    [Export] public Wheel[] Pair;
+    public Vector3 At;
+    public int Wheels;
+
+    [Simulate]
+    void Step()
+    {
+        At = Position;
+        Wheels = Pair.Length;
+    }
+}

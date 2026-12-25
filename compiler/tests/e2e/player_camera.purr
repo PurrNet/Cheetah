@@ -1,0 +1,23 @@
+// The player's camera in every input of a game built for another program (purrc --embed), read
+// back with PurrPlayerCamera.Of (C#'s PlayerCamera.Of) in match code and in a view. player_camera_embed_test.c sends it and holds what comes out.
+settings { maxPlayers = 4; }
+scene Main { }
+
+singleton Seen { float3 place; quaternion turn; float fov; float aspect; float near; float far; bool ortho; float size; }
+
+system Look(mut Seen seen)
+{
+    var cam = PurrPlayerCamera.Of(PlayerID(1));
+    seen.place = cam.position;
+    seen.turn = cam.rotation;
+    seen.fov = cam.fieldOfView;
+    seen.aspect = cam.aspect;
+    seen.near = cam.nearClipPlane;
+    seen.far = cam.farClipPlane;
+    seen.ortho = cam.orthographic;
+    seen.size = cam.orthographicSize;
+}
+
+local singleton Lens { float fov; }
+
+view Show(mut Lens lens) { lens.fov = PurrPlayerCamera.Of(PlayerID(0)).fieldOfView; }

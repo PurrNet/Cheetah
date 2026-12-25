@@ -1,0 +1,15 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://tests/linked/Parcel.cs" id="parcel"]
+
+[sub_resource type="BoxShape3D" id="box"]
+
+[node name="Parcel" type="RigidBody3D"]
+script = ExtResource("parcel")
+
+[node name="Shape" type="CollisionShape3D" parent="."]
+shape = SubResource("box")
+
+[node name="Tag" type="Node3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1, 0)
+script = ExtResource("parcel")

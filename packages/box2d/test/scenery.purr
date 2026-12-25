@@ -1,0 +1,175 @@
+// A level's scenery, for what it costs and for what leaving it alone must
+// never change (packages/test/scenery_test.c): static boxes in rows, crates
+// in stacks beside them, and everything code can do to a piece of scenery,
+// one thing a tick, as the host says. packages/box3d/test/scenery.purr is the
+// same match in three dimensions.
+
+using Box2D;
+
+scene Main { }
+
+component Scenery
+{
+    int index;
+}
+
+component Crate { }
+
+component Marked { }
+
+component Twin { }
+
+// What there is to be, which the host says before the first tick, and what's
+// done this tick, to the piece of scenery `which`: 0 for nothing.
+singleton Plan
+{
+    int scenery;
+    int crates;
+    bool built;
+    int edit;
+    int which;
+    int more;
+    long held; // A piece's body, for another's Body to name (Hold)
+}
+
+system Build(mut Plan plan)
+{
+    if (plan.built) return;
+    plan.built = true;
+    Spawn(Body { type = BodyType.Static, position = float2(0, -0.5) }, Box { size = float2(4000, 1) });
+    // Under the floor, in rows of 100, where nothing falls on it
+    for (int i = 0; i < plan.scenery; i++)
+    {
+        Spawn(Body { type = BodyType.Static, position = float2(3.0 * (i % 100) - 150, -10 - 3.0 * (i / 100)) }, Box, Scenery { index = i });
+    }
+    // Stacks of 12, each crate a little off the one under it, as the stack test's
+    for (int i = 0; i < plan.crates; i++)
+    {
+        int stack = i / 12;
+        int row = i % 12;
+        Spawn(Body { position = float2(2.5 * stack + 0.02 * row, 0.5 + 1.05 * row) }, Box, Crate);
+    }
+}
+
+// Before the step, so that the tick's own look at the shapes finds it
+[Before(PhysicsStages.Step)]
+system Shape(mut Box box, Scenery scenery, Plan plan)
+{
+    if (scenery.index != plan.which) return;
+    if (plan.edit == 1) box.size = float2(2, 1);
+    if (plan.edit == 2) box.size = float2(1, 1); // What it was
+    if (plan.edit == 3) box.friction = 0.9;
+    if (plan.edit == 4) box.sensor = !box.sensor;
+    if (plan.edit == 5) box.size = float2(-1, 1); // Not a box: its shape goes, and the match records that
+    if (plan.edit == 6) box.size = float2(-2, 1); // ...and another that isn't, which changes the record and no shape
+}
+
+// After it: the match is kept with a box that isn't what its shape is, until
+// the next tick's look
+[After(PhysicsStages.Step)]
+system Late(mut Box box, Scenery scenery, Plan plan)
+{
+    if (scenery.index != plan.which) return;
+    if (plan.edit == 7) box.size = float2(1, 3);
+    if (plan.edit == 8) box.size = float2(1, 1);
+    if (plan.edit == 9) box.size = float2(-3, 1);
+}
+
+[Before(PhysicsStages.Step)]
+system Place(mut Body body, Scenery scenery, Plan plan)
+{
+    if (scenery.index != plan.which) return;
+    if (plan.edit == 10) body.position = body.position + float2(0, -1);
+    if (plan.edit == 11) body.type = body.type == BodyType.Static ? BodyType.Kinematic : BodyType.Static;
+    if (plan.edit == 21) body.gravityScale = 0.5;
+    if (plan.edit == 22) body.gravityScale = 1;
+    // Put back as new: the row has no body, and the one it had is nobody's
+    if (plan.edit == 30) body = Body { type = BodyType.Static, position = body.position };
+    // Another piece's: the row names a body that's another entity's, with its own shape on the one it had
+    if (plan.edit == 33) body.id = plan.held;
+}
+
+// A body's own fields written after the step, and back to what they were the
+// tick after: its rows hold then what they held before either, and Box2D has
+// what it was told between
+[After(PhysicsStages.Step)]
+system LatePlace(mut Body body, Scenery scenery, Plan plan)
+{
+    if (scenery.index != plan.which) return;
+    if (plan.edit == 18) body.type = body.type == BodyType.Static ? BodyType.Kinematic : BodyType.Static;
+    if (plan.edit == 19) body.position = body.position + float2(0, -1);
+    if (plan.edit == 20) body.position = body.position + float2(0, 1);
+    if (plan.edit == 23) body.gravityScale = body.gravityScale == 1 ? 0.5 : 1;
+    // ...and the tick is kept with a Body put back as new (35: in the tick the twin goes), or one that names
+    // another piece's (36: in a tick a piece comes in)
+    if (plan.edit == 31 || plan.edit == 35) body = Body { type = BodyType.Static, position = body.position };
+    if (plan.edit == 34 || plan.edit == 36) body.id = plan.held;
+}
+
+// The body of the piece before `which`, for that piece's Body to name (Place, LatePlace)
+[Before(PhysicsStages.Step)]
+system Hold(mut Plan plan, query (Body body, Scenery scenery) pieces)
+{
+    if (plan.edit != 33 && plan.edit != 34 && plan.edit != 36) return;
+    foreach (var row in pieces)
+    {
+        if (row.scenery.index == plan.which - 1) plan.held = row.body.id;
+    }
+}
+
+// Between the package's look at the bodies and its Begin, where no game has a reason to write one: a Body
+// put back as new there is another row than the look found
+[After(CheckBodies)]
+[Before(Begin)]
+system Between(mut Body body, Scenery scenery, Plan plan)
+{
+    if (plan.edit != 37 || scenery.index != plan.which) return;
+    body = Body { type = BodyType.Static, position = body.position };
+}
+
+// Another entity with a piece's body, as code that copies a Body makes one: its id is the piece's. Then what
+// the two say of the one body is not the same, and Box2D has what the last of them said
+system Twins(Body body, Scenery scenery, Plan plan)
+{
+    if (scenery.index != plan.which) return;
+    if (plan.edit == 24) Spawn(body, Box { size = float2(1, 2) }, Twin);
+    // ...and one with a box no shape can be made of: nothing of it is on the body, so it doesn't go with the body
+    // as one with a shape on it does (a shape on another entity's body is a part of that body)
+    if (plan.edit == 39) Spawn(body, Box { size = float2(-1, 2) }, Twin);
+}
+
+[Before(PhysicsStages.Step)]
+system Turn(mut Body body, Plan plan, with Twin)
+{
+    if (plan.edit != 25 && plan.edit != 26 && plan.edit != 35) return; // Its rows aren't written in a tick that does nothing to them
+    if (plan.edit == 25) body.type = body.type == BodyType.Static ? BodyType.Kinematic : BodyType.Static;
+    if (plan.edit == 26 || plan.edit == 35) this.Destroy();
+}
+
+system Raze(Scenery scenery, Plan plan)
+{
+    // Two pieces in one tick: what went with each is looked for in the order the match has them in
+    if (plan.edit == 38 && (scenery.index == plan.which || scenery.index == plan.which + 5)) this.Destroy();
+    if (scenery.index != plan.which) return;
+    if (plan.edit == 12) this.Destroy();
+    // Another archetype, and back: its row leaves the others' and comes again
+    if (plan.edit == 13) this.Add(Marked);
+    if (plan.edit == 14) this.Remove(Marked);
+    if (plan.edit == 15) this.Remove(Box);
+    if (plan.edit == 16) this.Add(Box { size = float2(1, 2) });
+}
+
+// Every piece without its box, and then with one as most had it: their rows come back in the order they had,
+// holding what they held, with shapes that have to be made again
+system Strip(Plan plan, with Scenery)
+{
+    if (plan.edit == 28) this.Remove(Box);
+    if (plan.edit == 29) this.Add(Box);
+}
+
+system More(mut Plan plan)
+{
+    if (plan.edit != 17 && plan.edit != 36) return;
+    Spawn(Body { type = BodyType.Static, position = float2(-200 - 3.0 * plan.more, -10) }, Box, Scenery { index = 1000000 + plan.more });
+    plan.more += 1;
+}

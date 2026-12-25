@@ -1,0 +1,159 @@
+// The scene of a Godot C# game's 3D characters (godot_character3d_test.c): a rider on a cart with a speed, which jumps
+// off it, one on a table that code places and turns each tick, and three over the ground, of which one's mask hasn't its
+// layer and one is a box that stands on its place. Each is compiler/csharp/tests-godot/character3d's Rider3D, a capsule
+// 1 wide and 2 tall about its place but for the box.
+
+component Which { int rider; } // 0 on the cart, 1 on the table, 2 to 4 over the ground
+component Cart { }
+component Table { }
+
+singleton Answers
+{
+    float3 blocked;
+    float3 cart;
+    float3 rider;
+    float3 carried;
+    float3 table;
+    quaternion turn;
+    float3 turned;
+    float3 recovered;
+    bool recoveredOnFloor;
+    float3 still;
+    bool stillOnGround;
+    float3 unmasked;
+    float3 boxed;
+    float3 walker;
+    int met;
+    int riders;
+    float steep;
+    float real;
+    float last;
+    int turns;
+    float3 whole;
+    float3 slanted; // Floating: at a slant over the ground, and straight down at it
+    float3 square;
+    float3 kept;
+    int walls;
+    int floors;
+}
+
+event(EarlySpawned) Fill(with Main)
+{
+    Spawn(Box3D.Body { type = Box3D.BodyType.Static, position = float3(0, -0.5, 100) }, Box3D.Box { size = float3(10, 1, 10) },
+        Box3D.CollisionFilter { category = 1, mask = -1 }); // (Every body of a Godot scene has one)
+    // A descending conveyor crosses the wall. The cast against its old pose hits it before the wall.
+    Spawn(Box3D.Body { type = Box3D.BodyType.Kinematic, position = float3(500, -0.5, 0), velocity = float3(6, -2, 0) }, Box3D.Box { size = float3(32, 1, 4) });
+    Spawn(Box3D.Body { type = Box3D.BodyType.Static, position = float3(501.55, 0, 0) }, Box3D.Box { size = float3(1, 20, 4) });
+    Spawn(Which { rider = 6 }, Rider3D { }, Box3D.Body { type = Box3D.BodyType.Kinematic, position = float3(500, 1.01, 0) },
+        Godot.Character3D { }, Box3D.Capsule { radius = 0.5, height = 2.0 });
+    Spawn(Cart { }, Box3D.Body { type = Box3D.BodyType.Kinematic, position = float3(100, -0.5, 0), velocity = float3(2, 0, 0) }, Box3D.Box { size = float3(6, 1, 6) });
+    Spawn(Table { }, Box3D.Body { type = Box3D.BodyType.Kinematic, position = float3(200, -0.5, 0), rotation = quaternion.identity }, Box3D.Box { size = float3(8, 1, 8) });
+    Spawn(Which { rider = 0 }, Rider3D { }, Box3D.Body { type = Box3D.BodyType.Kinematic, position = float3(100, 1.01, 0) }, Godot.Character3D { });
+    Spawn(Which { rider = 1 }, Rider3D { }, Box3D.Body { type = Box3D.BodyType.Kinematic, position = float3(202, 1.01, 0) }, Godot.Character3D { });
+    Spawn(Which { rider = 2 }, Rider3D { }, Box3D.Body { type = Box3D.BodyType.Kinematic, position = float3(0, 1.01, 100) }, Godot.Character3D { });
+    // A capsule already 18 cm inside a static floor, with no platform or lateral motion.
+    Spawn(Which { rider = 7 }, Rider3D { }, Box3D.Body { type = Box3D.BodyType.Kinematic, position = float3(0, 0.82, 97) }, Godot.Character3D { });
+    // One whose mask hasn't the ground's layer, and a box 1 a side that stands on its place, not about it
+    Spawn(Which { rider = 3 }, Rider3D { }, Box3D.Body { type = Box3D.BodyType.Kinematic, position = float3(3, 1.01, 100) }, Godot.Character3D { meets = 2 });
+    Spawn(Which { rider = 4 }, Rider3D { }, Box3D.Body { type = Box3D.BodyType.Kinematic, position = float3(-3, 0.05, 100) },
+        Godot.Character3D { shape = 0, size = float3(1, 1, 1), offset = float3(0, 0.5, 0) });
+    // Slides3D: one that walks on the ground into a rider, and one that goes between two walls by MoveAndCollide
+    Spawn(Which { rider = 5 }, Rider3D { }, Box3D.Body { type = Box3D.BodyType.Kinematic, position = float3(0, 1.01, 103) }, Godot.Character3D { },
+        Box3D.Capsule { radius = 0.5, height = 2.0 });
+    Spawn(Slides3D { Speed = float3(6, -3, 0) }, Box3D.Body { type = Box3D.BodyType.Kinematic, position = float3(-3, 1.1, 103) }, Godot.Character3D { });
+    Spawn(Box3D.Body { type = Box3D.BodyType.Static, position = float3(303, 0, 0) }, Box3D.Box { size = float3(1, 1, 1) });
+    Spawn(Box3D.Body { type = Box3D.BodyType.Static, position = float3(297, 0, 0) }, Box3D.Box { size = float3(1, 1, 1) });
+    Spawn(Slides3D { Bounces = true, Speed = float3(6, 0, 0) }, Box3D.Body { type = Box3D.BodyType.Kinematic, position = float3(300, 0, 0) }, Godot.Character3D { });
+    // Drifts3D: two in Floating motion mode over a ground of their own, 3 m over where they touch it
+    Spawn(Box3D.Body { type = Box3D.BodyType.Static, position = float3(400, -0.5, 0) }, Box3D.Box { size = float3(60, 1, 10) });
+    Spawn(Drifts3D { Speed = float3(3, -4, 0) }, Box3D.Body { type = Box3D.BodyType.Kinematic, position = float3(400, 4, 0) },
+        Godot.Character3D { floating = true, wallMinSlide = 0.261799 });
+    Spawn(Drifts3D { Speed = float3(0.5, -4, 0) }, Box3D.Body { type = Box3D.BodyType.Kinematic, position = float3(390, 4, 0) },
+        Godot.Character3D { floating = true, wallMinSlide = 0.261799 });
+}
+
+// (As a script's method is, before the package's systems)
+[Before(Godot.Character3DRides)]
+system Turn(mut Box3D.Body body, with Table, Time time)
+{
+    body.position += float3(0.01, 0.005, 0);
+    body.rotation = Math.Normalize(quaternion.AxisAngle(float3(0, 1, 0), time.dt) * body.rotation);
+}
+
+[After(Box3D.PhysicsStages.Step)]
+system AskCart(with Cart, Box3D.Body body, mut Answers a)
+{
+    a.cart = body.position;
+}
+
+[After(Box3D.PhysicsStages.Step)]
+system AskTable(with Table, Box3D.Body body, mut Answers a)
+{
+    a.table = body.position;
+    a.turn = body.rotation;
+}
+
+[After(Box3D.PhysicsStages.Step)]
+system AskSlides(Slides3D slides, Box3D.Body body, mut Answers a)
+{
+    if (slides.Bounces)
+    {
+        a.turns = slides.Turns;
+        a.whole = slides.Whole;
+        return;
+    }
+    if (slides.Speed.x == 0.0) return; // (The one Hero3D spawns)
+    a.walker = body.position;
+    a.met = slides.Met;
+    a.riders = slides.Riders;
+    a.steep = slides.Steep;
+    a.real = slides.Real;
+    a.last = slides.Last;
+}
+
+[After(Box3D.PhysicsStages.Step)]
+system AskDrifts(Drifts3D drifts, Box3D.Body body, mut Answers a)
+{
+    if (drifts.Speed.x == 0.0) return; // (The one Hero3D spawns)
+    if (drifts.Speed.x < 1.0)
+    {
+        a.square = body.position;
+        return;
+    }
+    a.slanted = body.position;
+    a.kept = drifts.Speed;
+    a.walls = drifts.Walls;
+    a.floors = drifts.Floors;
+}
+
+[After(Box3D.PhysicsStages.Step)]
+system Ask(Which which, mut Rider3D rider, Box3D.Body body, mut Answers a, Time time)
+{
+    if (which.rider == 0)
+    {
+        a.rider = body.position;
+        a.carried = rider.Carried;
+        if (time.tick == 120) rider.Jump = true;
+    }
+    if (which.rider == 6) a.blocked = body.position;
+    if (which.rider == 1) a.turned = body.position;
+    if (which.rider == 2)
+    {
+        a.still = body.position;
+        a.stillOnGround = rider.OnGround;
+    }
+    if (which.rider == 7)
+    {
+        a.recovered = body.position;
+        a.recoveredOnFloor = rider.OnGround;
+    }
+    if (which.rider == 3) a.unmasked = body.position;
+    if (which.rider == 4) a.boxed = body.position;
+}
+
+[Before(Godot.Character3DRides)]
+system RideLift(with BarRider, mut Box3D.Body body, mut Godot.Character3D c, Box3D.Physics physics, Time time)
+{
+    if (!c.onFloor) c.velocity.y -= 9.8 * time.dt;
+    Godot.MoveAndSlide(physics, body, c, time.dt);
+}

@@ -1,0 +1,30 @@
+{ "version": 1, "assembly": "Game",
+  "identities": [
+    { "name": "Clock", "class": "Clock", "file": "Clock.cs", "line": 8, "transform": false,
+      "fields": [
+        { "name": "ticks", "key": "ticks", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "seconds", "key": "seconds", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "lap", "key": "lap", "kind": "state", "serialized": true, "shape": 2, "default": "\"\"" },
+        { "name": "score", "key": "score", "kind": "state", "serialized": true, "shape": 2, "default": "\"\"" },
+        { "name": "share", "key": "share", "kind": "state", "serialized": true, "shape": 2, "default": "\"\"" },
+        { "name": "standard", "key": "standard", "kind": "state", "serialized": true, "shape": 2, "default": "\"\"" },
+        { "name": "pattern", "key": "pattern", "kind": "state", "serialized": true, "shape": 2, "default": "\"\"" },
+        { "name": "mixed", "key": "mixed", "kind": "state", "serialized": true, "shape": 2, "default": "\"\"" },
+        { "name": "label", "key": "label", "kind": "unity", "serialized": true }
+      ],
+      "requires": [],
+      "methods": [{ "purr": "Clock_Update", "method": "Update", "kind": "simulate", "line": 21 }],
+      "commands": [],
+      "shown": [
+        { "timing": "once", "view": "predicted", "method": "Update", "line": 33, "lines": 1, "event": "PurrShown_Game_float", "id": 122236518, "plays": "Purr__Once0", "values": [{ "name": "seconds", "type": "float" }], "reads": [] }
+      ] }
+  ],
+  "shapes": [
+    { "form": "number", "type": "int" },
+    { "form": "number", "type": "float" },
+    { "form": "string", "type": "string" }
+  ],
+  "enums": [],
+  "classes": [
+    { "name": "Game", "class": "Game", "file": "Game.cs", "line": 9, "methods": [{ "purr": "Game_Setup", "method": "Setup", "kind": "on", "line": 12 }], "commands": [] }
+  ] }

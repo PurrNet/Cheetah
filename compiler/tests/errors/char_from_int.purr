@@ -1,0 +1,5 @@
+// expect: can't assign int to char
+// expect: char(x) converts a character code to a char
+scene Main { }
+singleton Seen { int n; string name = "ab"; char mark; }
+system S(mut Seen seen) { seen.mark = 65; }

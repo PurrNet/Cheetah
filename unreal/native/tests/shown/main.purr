@@ -1,0 +1,184 @@
+// The game of tests/shown.c: entities that come and go, gain and lose what they are, change hands, parents, places, text,
+// lists and maps, a few of 400 each tick by one seed's random numbers, and rest when told to
+
+settings
+{
+    title = "Unreal shown";
+    tickRate = 60;
+}
+
+scene Main { }
+
+struct Note
+{
+    string text;
+    int weight;
+}
+
+component Base
+{
+#if MORE // The build the test swaps in
+    string before = "swapped in";
+#endif
+    int age;
+    bool lit;
+    string name;
+}
+
+component Derived // A class that derives from Base
+{
+    int rank;
+    Entity target;
+    List<Note> notes;
+}
+
+component Part // A component's class, which an entity can have with neither
+{
+    float heat;
+    Map<int, string> words;
+    List<int> numbers;
+}
+
+component Other { int only; } // A class that is neither
+
+component Mark { } // A component's class with nothing in it
+
+event Said { int at; string what; } // To one that may not be held yet
+
+// What no class shows, and the test reads by name once its Actors are there
+component Aside
+{
+    int age;
+    string name;
+    local int looks;
+}
+
+component Beside
+{
+    string word;
+    List<int> numbers;
+}
+
+view Look(mut Aside aside) { aside.looks = aside.age + 1; }
+
+singleton Store
+{
+    Random random;
+    List<Entity> all;
+    bool rests;
+    int come; // How many come at once, the next tick
+    PlayerID player;
+}
+
+command(bool on, int come) Rest(mut Store store, PlayerID sender)
+{
+    if (sender != store.player) return;
+    store.rests = on;
+    store.come = come;
+}
+
+event(EarlySpawned) Setup(with Main, mut Store store)
+{
+    store.random = Random(1); // The same game each time
+    for (var i = 0; i < 400; i++) store.all.Add(Spawn(Base { age = i, name = $"base {i}" }, Transform { localPosition = float3(i, 0, 0) }));
+    for (var i = 0; i < 400; i += 3) store.all[i].Add(Aside { age = i, name = $"aside {i}" });
+    for (var i = 0; i < 400; i += 5) store.all[i].Add(Beside { word = $"beside {i}", numbers = [i, i + 1] });
+}
+
+event(PlayerJoined joined) Arrive(mut Store store)
+{
+    Spawn(Other { only = 1 }, Owner { player = joined.player }, Transform { });
+    store.all[7].Add(Owner { player = joined.player });
+    store.player = joined.player;
+}
+
+system Turnover(mut Store store, World world, Time time)
+{
+    if (store.come > 0)
+    {
+        for (var i = 0; i < store.come; i++) store.all[i] = Spawn(Base { age = i, name = "again" }, Derived { rank = i, target = store.all[i + 1] }, Transform { });
+        store.come = 0;
+    }
+    if (store.rests || time.tick % 3 != 0) return;
+    for (var i = 0; i < 12; i++)
+    {
+        var at = store.random.NextInt(store.all.count);
+        var it = store.all[at];
+        if (!world.Has<Base>(it) && !world.Has<Derived>(it) && !world.Has<Part>(it) && !world.Has<Transform>(it))
+        {
+            store.all[at] = Spawn(Base { age = at, name = $"new {time.tick}" }, Transform { localPosition = float3(at, 1, 0) });
+            store.all[at].Send(Said { at = time.tick, what = $"said {time.tick}" });
+            continue;
+        }
+        switch (store.random.NextInt(18))
+        {
+            case 0: it.Destroy(); break;
+            case 1: it.Add(Derived { rank = at, target = store.all[store.random.NextInt(store.all.count)], notes = [Note { text = $"note {at}", weight = at }] }); break;
+            case 2: it.Remove(Derived); break;
+            case 3: it.Remove(Base); break;
+            case 4: it.Add(Base { age = -at, name = "back" }); break;
+            case 5: it.Add(Part { heat = 1, words = [1: "one", at: $"word {at}"], numbers = [at] }); break;
+            case 6: it.Remove(Part); break;
+            case 7: if (at > 0) it.SetParent(store.all[store.random.NextInt(at)], false); break;
+            case 8: it.SetParent(default, false); break;
+            case 9: it.Remove(Transform); break;
+            case 10: it.Add(Transform { localPosition = float3(0, at, 2), localScale = float3(1, 2, 1) }); break;
+            case 11: it.Add(Owner { player = store.random.NextInt(2) == 0 ? store.player : PlayerID(5) }); break;
+            case 12: it.Remove(Owner); break;
+            case 13: it.Add(Other { only = at }); it.Send(Said { at = time.tick, what = $"said {time.tick}" }); break;
+            case 14: it.Add(Mark { }); break;
+            case 15: it.Remove(Mark); break;
+            default: it.Remove(Other); break;
+        }
+    }
+}
+
+system Age(mut Base base, mut Store store)
+{
+    if (store.rests) return;
+    var roll = store.random.NextInt(120);
+    if (roll == 0) base.age += 1;
+    if (roll == 1) base.lit = !base.lit;
+    if (roll == 2) base.name = $"named {base.age}";
+}
+
+system Rank(mut Derived derived, mut Store store)
+{
+    if (store.rests) return;
+    var roll = store.random.NextInt(60);
+    if (roll == 0) derived.rank += 1;
+    if (roll == 1) derived.target = store.all[store.random.NextInt(store.all.count)];
+    if (roll == 2 && derived.notes.count > 0)
+    {
+        mut var note = derived.notes[0];
+        note.text = $"note {store.random.NextInt(1000)}";
+        derived.notes[0] = note;
+    }
+    if (roll == 3) derived.notes.Add(Note { text = "more", weight = 1 });
+}
+
+system Warm(mut Part part, mut Store store)
+{
+    if (store.rests) return;
+    var roll = store.random.NextInt(60);
+    if (roll == 0) part.heat += 1;
+    if (roll == 1) part.words[1] = store.random.NextInt(2) == 0 ? "two" : "six"; // As long as the last, at the same place
+    if (roll == 2) part.numbers.Add(1);
+}
+
+system Move(mut Transform transform, mut Store store)
+{
+    if (store.rests) return;
+    var roll = store.random.NextInt(200);
+    if (roll == 0) transform.localPosition += float3(0, 1, 0);
+    if (roll == 1) transform.localRotation = quaternion(0, 0, 0.70710678, 0.70710678);
+}
+
+// This machine's own, which no Actor shows
+local singleton Mine { bool made; }
+view Make(mut Mine mine)
+{
+    if (mine.made) return;
+    mine.made = true;
+    local Spawn(Base { age = 1000, name = "local" }, Transform { });
+}

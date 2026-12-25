@@ -1,0 +1,6 @@
+// expect: a Func can't capture a value of its own type. Pass it to a helper as an argument
+scene Main;
+Func<float2, float> Wrap(Func<float2, float> source)
+{
+    return (float2 p) => source(p);
+}

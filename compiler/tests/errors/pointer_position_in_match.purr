@@ -1,0 +1,7 @@
+// expect: match code can't read the pointer's position, which depends on this machine's screen
+component Finger { float2 at; }
+scene Main { }
+system Follow(Devices devices, mut Finger f)
+{
+    f.at = devices.pointer.position;
+}

@@ -1,0 +1,25 @@
+// A sharded match goes by where an entity is, which is its Transform's where it has no [Position]: an entity
+// without one is nowhere, and no shard would own it. So every Transform the match's prefabs offer is kept, as with
+// predictionRange (transform_kept_range.purr), which goes by the same.
+
+settings
+{
+    shards = true;
+    reach = 8;
+}
+
+component Health { int hp = 10; }
+
+scene Main { }
+
+prefab Rock { offered Transform; Health; entity Part { offered Transform; Health; } }
+
+event(EarlySpawned) Setup(with Main)
+{
+    Spawn(Rock);
+}
+
+system Hurt(mut Health health)
+{
+    health.hp -= 1;
+}

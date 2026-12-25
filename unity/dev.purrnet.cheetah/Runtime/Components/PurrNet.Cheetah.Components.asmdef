@@ -1,0 +1,18 @@
+{
+    "name": "PurrNet.Cheetah.Components",
+    "rootNamespace": "PurrNet.Cheetah",
+    "references": [
+        "PurrNet.Runtime",
+        "PurrNet.Cheetah.Api",
+        "PurrNet.Cheetah.Runtime"
+    ],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": true,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": false
+}

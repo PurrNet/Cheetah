@@ -1,0 +1,3 @@
+// expect: uses data outside plain values and indexed buffer access
+scene Main { }
+[Native] void Grow(mut List<int> buffer) { buffer.Add(1); }

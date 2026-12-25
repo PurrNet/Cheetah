@@ -1,0 +1,5 @@
+# What a message advises, where the advice is the point: `<ID> <text>`, a diagnostic of that id whose message has
+# the text (compiler/csharp/Cli/Program.cs, CheckErrors). Shop.cs raises each.
+
+PCS0534 Store the new `Ware` in the same block, so that `it` is the one in the list: `wares.Add(it);`
+PCS0536 Finish using `it` before that line, or read `wares` again after it.

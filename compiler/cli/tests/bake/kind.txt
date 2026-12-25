@@ -1,0 +1,2 @@
+'blender' is none of the front ends in frontends/registry.json
+purr bakes no content called 'sounds'

@@ -1,0 +1,4 @@
+// expect: only functions and methods can have 'out' parameters
+scene Main { }
+singleton Store { int size; }
+event(EarlySpawned) Setup(with Main, out Store store) { store.size = 1; }

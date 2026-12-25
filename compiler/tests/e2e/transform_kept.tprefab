@@ -1,0 +1,156 @@
+// Prefabs as `purr unity` writes a project's: every GameObject's own Transform is there, marked `offered` where no
+// PurrEntity lists it. transform_kept.purr says which of them code reaches.
+
+// Nothing reaches these
+prefab Rock
+{
+    offered Transform { localPosition = float3(1, 0, 2) };
+    Health { hp = 60 };
+    Dice;
+    Parts { first = Chip };
+    entity Chip
+    {
+        offered Transform { localPosition = float3(0, 1, 0), localScale = float3(2, 2, 2) };
+        Health { id = 1, hp = 25 };
+        Linked { other = this };
+    }
+}
+
+// Move takes the root's. The hat's is nobody's
+prefab Walker
+{
+    offered Transform { localPosition = float3(-3, 0, 1), localRotation = quaternion(0, 0.38268343, 0, 0.92387953) };
+    Mover { velocity = float3(1, 0, 0.5) };
+    Health { hp = 90 };
+    Parts { first = Hat };
+    entity Hat
+    {
+        offered Transform { localPosition = float3(0, 1.75, 0) };
+        Health { id = 2, hp = 30 };
+        Dice;
+        Linked { other = this };
+    }
+}
+
+// Move takes the wheel's, and where a wheel is goes by its axle's and its cart's. The tarp's is nobody's
+prefab Cart
+{
+    offered Transform { localPosition = float3(4, 0.5, -2), localScale = float3(1.5, 1, 1.5) };
+    Health { hp = 120 };
+    Parts { first = Axle, second = Axle.Wheel, third = Tarp };
+    entity Axle
+    {
+        offered Transform { localPosition = float3(0, -0.25, 1), localRotation = quaternion(0.70710678, 0, 0, 0.70710678) };
+        Health { id = 3, hp = 80 };
+        entity Wheel
+        {
+            offered Transform { localPosition = float3(0.75, 0, 0) };
+            Mover { velocity = float3(0, 0.25, 0) };
+        }
+    }
+    entity Tarp
+    {
+        offered Transform { localPosition = float3(0, 1, 0) };
+        Dice;
+        Linked { other = Axle };
+    }
+}
+
+// A World call on the tower reads its own and sets it. The flag's is nobody's
+prefab Tower
+{
+    offered Transform { localPosition = float3(0, 0, 9) };
+    Watched;
+    Health { hp = 200 };
+    Parts { first = Flag };
+    entity Flag
+    {
+        offered Transform { localPosition = float3(0, 6, 0) };
+        Dice;
+    }
+}
+
+// A query takes the target's. The ring's is nobody's
+prefab Target
+{
+    offered Transform { localPosition = float3(7, 1, 7) };
+    Aimed;
+    Health { hp = 70 };
+    Parts { first = Ring };
+    entity Ring
+    {
+        offered Transform { localPosition = float3(0, 0, 0.5) };
+        Health { id = 4, hp = 45 };
+    }
+}
+
+// Nothing reaches a nest's or its twig's; what a nest lays is an Egg
+prefab Nest
+{
+    offered Transform { localPosition = float3(-6, 2, -6) };
+    Laying;
+    Parts { first = Twig };
+    entity Twig
+    {
+        offered Transform { localPosition = float3(0.1, 0, 0.1) };
+        Health { id = 5, hp = 15 };
+    }
+}
+
+// Nothing reaches an egg's but the Spawn that gives one its own; a yolk's is nobody's
+prefab Egg
+{
+    offered Transform { localPosition = float3(0, 0.1, 0) };
+    Shell;
+    Dice;
+    Parts { first = Yolk };
+    entity Yolk
+    {
+        offered Transform { localPosition = float3(0, 0.05, 0) };
+        Health { id = 6, hp = 6 };
+    }
+}
+
+// A buoy is put under a dock by the names their Spawns were given: those two roots'. The posts' are nobody's
+prefab Dock
+{
+    offered Transform { localPosition = float3(20, 0, 0) };
+    Health { hp = 150 };
+    Parts { first = Post };
+    entity Post
+    {
+        offered Transform { localPosition = float3(0, -1, 0) };
+        Dice;
+    }
+}
+
+prefab Buoy
+{
+    offered Transform { localPosition = float3(0, 0, 3) };
+    Health { hp = 110 };
+    Linked { other = Bell };
+    Parts { first = Bell };
+    entity Bell
+    {
+        offered Transform { localPosition = float3(0, 0.5, 0) };
+        Dice;
+    }
+}
+
+// The sign's is one its PurrEntity lists, the entity's own whatever code does: where it is goes by its post's
+prefab Signpost
+{
+    offered Transform { localPosition = float3(-9, 0, 4) };
+    Health { hp = 55 };
+    Parts { first = Sign, second = Stone };
+    entity Sign
+    {
+        Transform { localPosition = float3(0, 2, 0), localRotation = quaternion(0, 1, 0, 0) };
+        Dice;
+    }
+    entity Stone
+    {
+        offered Transform { localPosition = float3(0.5, 0, 0) };
+        Health { id = 7, hp = 35 };
+    }
+}

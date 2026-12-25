@@ -1,0 +1,58 @@
+settings
+{
+    title = "Unity's OnJointBreak, run";
+    tickRate = 50;
+    maxPlayers = 1;
+}
+
+component Chime
+{
+    local int rings;
+    local float loudness;
+}
+
+local event(Box3D.JointBroke j) Chime_OnJointBreak(mut Chime chime)
+{
+    float breakForce = Math.Length(j.force);
+    chime.rings += 1;
+    chime.loudness = breakForce;
+}
+
+component Lamp
+{
+    int broken;
+    float force;
+}
+
+event(Box3D.JointBroke j) Lamp_OnJointBroke(mut Lamp lamp)
+{
+    float breakForce = Math.Length(j.force);
+    lamp.broken += 1;
+    lamp.force = breakForce;
+}
+
+scene Main { }
+
+event(EarlySpawned) Rules_Setup(with Main)
+{
+    Rules_Hang(Spawn(Lamp, Box3D.Body { position = float3(0, 10, 0), mass = 1 }, Box3D.Box), 0, 5);
+    Rules_Hang(Spawn(Lamp, Box3D.Body { position = float3(3, 10, 0), mass = 1 }, Box3D.Box), 3, 100);
+    Rules_Hang(Spawn(Sign, Box3D.Body { position = float3(6, 10, 0), mass = 1 }, Box3D.Box), 6, 5);
+    Rules_Hang(Spawn(Chime, Box3D.Body { position = float3(9, 10, 0), mass = 1 }, Box3D.Box), 9, 5);
+}
+
+component Sign
+{
+    bool fallen;
+}
+
+event(Box3D.JointBroke) Sign_OnJointBroke(mut Sign sign)
+{
+    sign.fallen = true;
+}
+
+void Rules_Hang(Entity box, float x, float breakForce)
+{
+    var top = Spawn(Box3D.Body { type = Box3D.BodyType.Static, position = float3(x, 10.5, 0) });
+    Spawn(Box3D.Joint { a = top, b = box, anchorB = float3(0, 0.5, 0) }, Box3D.WeldJoint, Box3D.Measured { breakForce = breakForce });
+}

@@ -1,0 +1,5 @@
+// expect: 'After' only works on systems, views and event handlers, not 'Body'
+scene Main { }
+system Move() { }
+[After(Move)]
+component Body { float2 position; }

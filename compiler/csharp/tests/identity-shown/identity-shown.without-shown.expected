@@ -1,0 +1,246 @@
+scene Main { }
+
+event Echoed { }
+
+event(EarlySpawned) Game_Setup(with Main)
+{
+    Spawn(Health);
+    Spawn(Health { health = 30, maxHealth = 30 });
+    Spawn(Health { health = 12, maxHealth = 12 });
+    Spawn(Arena.Player, Transform { localPosition = float3(1, 2, 3) });
+    Spawn(Arena.Player { lives = 2 }, Transform);
+    Spawn(Turret);
+    Spawn(Turret { shots = 2 });
+    Spawn(Painter);
+}
+
+[Tick]
+system Game_Hurt(Health health, Time time)
+{
+    if (time.tick % 5 != 0) return;
+    this.Send(Hit { damage = 4 });
+    if (health.maxHealth == 12) this.Send(Hit { damage = 5 });
+}
+
+event(Hit) Game_Echo(with Health)
+{
+    this.Send(Echoed { });
+}
+
+[Tick]
+system Game_Play(Time time, with Arena.Player)
+{
+    if (time.tick % 7 == 1) this.Send(Arena.Jumped { height = time.tick * 0.5 });
+    if (time.tick % 7 == 4) this.Send(Arena.Landed { });
+    if (time.tick % 6 == 2) this.Send(Arena.Scored { points = time.tick % 9, by = this });
+    if (time.tick % 11 == 3) this.Send(Arena.Steps { count = 2 });
+}
+
+component Health
+{
+    int health = 100;
+    int maxHealth = 100;
+}
+
+event(Hit hit) Health_OnHit(mut Health health)
+{
+    Health_TakeDamage(health, this, hit.damage);
+}
+
+component Turret
+{
+    int shots;
+    int heat;
+}
+
+[Tick]
+system Turret_Fire(mut Turret turret)
+{
+    turret.shots += 1;
+    if (turret.shots % 4 == 0) Spawn(Bullet { speed = turret.shots });
+    Turret_Warm(turret);
+    if (turret.shots % 3 == 0) Spawn(Bullet { speed = -turret.shots });
+    if (turret.shots % 5 == 0) this.Send(Overheated { by = this });
+}
+
+event(Overheated) Turret_OnOverheated(mut Turret turret)
+{
+    turret.heat = 0;
+}
+
+component Bullet
+{
+    int speed;
+    int age;
+}
+
+[Tick]
+system Bullet_Fly(mut Bullet bullet)
+{
+    bullet.age += 1;
+    if (bullet.age > 6)
+    {
+        this.Destroy();
+    }
+}
+
+event Painted
+{
+    bool on;
+    byte level;
+    int count;
+    long big;
+    float amount;
+    double fine;
+    Tint tint;
+    float2 at2;
+    float3 at3;
+    float4 at4;
+    int2 cell2;
+    int3 cell3;
+    quaternion turn;
+    Color color;
+    float2 f2;
+    float3 f3;
+    float4 f4;
+    int2 i2;
+    int3 i3;
+    quaternion q;
+    Entity who;
+}
+
+event Dried { }
+
+component Painter
+{
+    int strokes;
+    int ticks;
+}
+
+[Tick]
+system Painter_Brush(mut Painter painter)
+{
+    painter.ticks += 1;
+    if (painter.ticks % 13 == 6) this.Send(Painted { on = true, level = 200, count = -7 - painter.ticks, big = 5000000000 + painter.ticks, amount = 1.5, fine = 0.1d, tint = Tint.Cold, at2 = float2(1, 2), at3 = float3(3, 4, 5), at4 = float4(6, 7, 8, 9), cell2 = int2(10, 11), cell3 = int3(12, 13, 14), turn = quaternion(0.125, 0.25, 0.375, 0.5), color = Color(0.5, 0.625, 0.75, 0.875), f2 = float2(15, 16), f3 = float3(17, 18, 19), f4 = float4(20, 21, 22, 23), i2 = int2(24, 25), i3 = int3(26, 27, 28), q = quaternion(1.125, 1.25, 1.375, 1.5), who = this });
+    if (painter.ticks % 17 == 9) this.Send(Dried { });
+}
+
+event(Painted) Painter_OnPainted(mut Painter painter)
+{
+    painter.strokes += 1;
+}
+
+event(Dried) Painter_OnDried(mut Painter painter)
+{
+    if (painter.strokes < 2) return;
+    painter.strokes -= 2;
+}
+
+event Hit
+{
+    int damage;
+}
+
+void Health_TakeDamage(mut Health health, Entity self, int amount)
+{
+    health.health -= amount;
+    if (health.health <= 0)
+    {
+        self.Destroy();
+    }
+}
+
+void Turret_Warm(mut Turret turret)
+{
+    turret.heat += 2;
+    if (turret.heat > 20)
+    {
+    }
+}
+
+event Overheated
+{
+    Entity by;
+}
+
+enum Tint
+{
+    Plain,
+    Warm,
+    Cold,
+}
+
+namespace Arena
+{
+    component Player
+    {
+        int score;
+        int lives = 3;
+        float speed = 2;
+        float volume = 0.5;
+        bool grounded;
+        Stance stance;
+        float3 aim;
+    }
+
+    [Tick]
+    system Player_Move(Transform transform, mut Player player, Time time)
+    {
+        player.speed += time.delta;
+        player.grounded = player.speed > 3;
+        if (transform.position.y < -50) player.lives = 0;
+    }
+
+    event(Jumped jumped) Player_OnJumped(mut Player player)
+    {
+        player.stance = Stance.Jump;
+        player.aim = float3(jumped.height, 0, 0);
+    }
+
+    event(Landed) Player_OnLanded(with Player)
+    {
+    }
+
+    event(Scored scored) Player_OnScored(mut Player player)
+    {
+        _ = player.score;
+        player.score += scored.points;
+        if (player.lives <= 0)
+        {
+        }
+        player.stance = Stance.Idle;
+    }
+
+    event(Steps taken) Player_OnSteps(mut Player player)
+    {
+        for (int i = 0; i < taken.count; i++)
+        {
+            player.lives -= 1;
+        }
+    }
+
+    event Jumped
+    {
+        float height;
+    }
+
+    event Landed { }
+
+    event Scored
+    {
+        int points;
+        Entity by;
+    }
+
+    event Steps
+    {
+        int count;
+    }
+
+    enum Stance
+    {
+        Idle,
+        Run,
+        Jump,
+    }
+}

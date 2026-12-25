@@ -1,0 +1,54 @@
+Wrong.cpp:5:2: error: PUE0005: Takes takes 1 to 2 values, not 0
+    5 | 	Takes();
+      | 	^
+Wrong.cpp:6:2: error: PUE0005: Takes takes 1 to 2 values, not 3
+    6 | 	Takes(1, 2, 3);
+      | 	^
+Wrong.cpp:7:13: error: PUE0005: this is FString, and int32 goes here
+    7 | 	Takes(TEXT("one"));
+      | 	           ^
+Wrong.cpp:8:2: error: PUE0005: Shout takes 1 value, not 2
+    8 | 	Shout(1, 2);
+      | 	^
+Wrong.cpp:9:16: error: PUE0005: this is AWrong*, and int32 goes here
+    9 | 	Foe->Takes(1, Foe);
+      | 	              ^
+Wrong.cpp:10:2: error: PUE0002: simulated code can't call View
+   10 | 	View([this] { Rings(); });
+      | 	^
+      = note: C++ can't run a lambda of a method the match runs. Give the lines a method, VIEW_CALL() UFUNCTION() void PlayHit(int32 Amount), and call it here
+Wrong.h:15:19: error: PUE0003: Unreal finds Unfound by its name, so it has to be a UFUNCTION
+   15 | 	VIEW_CALL() void Unfound();
+      | 	                 ^
+      = note: write VIEW_CALL() UFUNCTION() void Unfound(...)
+Wrong.h:16:40: error: PUE0003: a VIEW_CALL plays after the tick, so it gives nothing back: make Says void
+   16 | 	VIEW_CALL(Verified) UFUNCTION() int32 Says();
+      | 	                                      ^
+      = note: what the match needs to know, simulated code works out before the call
+Wrong.h:17:39: error: PUE0003: a VIEW_CALL is given copies, as it plays after the tick: take int32 Out, not a reference to change
+   17 | 	VIEW_CALL() UFUNCTION() void Changes(int32& Out);
+      | 	                                     ^
+Wrong.h:18:37: error: PUE0003: a VIEW_CALL can't be handed FBag Bag
+   18 | 	VIEW_CALL() UFUNCTION() void Holds(FBag Bag, const TArray<int32>& List, TSubclassOf<AWrong> Kind, UStaticMesh* Mesh);
+      | 	                                   ^
+      = note: it takes numbers, bool, enums, FString, FName, vectors, rotators, FLinearColor, FColor, FPlayerID, pointers to simulated Actors and USTRUCTs of those but text. For more, send an event (a USTRUCT that derives from FMatchEvent) and hear it in an ON(Event, Local) UFUNCTION() method
+Wrong.h:18:47: error: PUE0003: a VIEW_CALL can't be handed TArray List
+   18 | 	VIEW_CALL() UFUNCTION() void Holds(FBag Bag, const TArray<int32>& List, TSubclassOf<AWrong> Kind, UStaticMesh* Mesh);
+      | 	                                             ^
+      = note: it takes numbers, bool, enums, FString, FName, vectors, rotators, FLinearColor, FColor, FPlayerID, pointers to simulated Actors and USTRUCTs of those but text. For more, send an event (a USTRUCT that derives from FMatchEvent) and hear it in an ON(Event, Local) UFUNCTION() method
+Wrong.h:18:74: error: PUE0003: a VIEW_CALL can't be handed TSubclassOf<AWrong> Kind
+   18 | 	VIEW_CALL() UFUNCTION() void Holds(FBag Bag, const TArray<int32>& List, TSubclassOf<AWrong> Kind, UStaticMesh* Mesh);
+      | 	                                                                        ^
+      = note: it takes numbers, bool, enums, FString, FName, vectors, rotators, FLinearColor, FColor, FPlayerID, pointers to simulated Actors and USTRUCTs of those but text. For more, send an event (a USTRUCT that derives from FMatchEvent) and hear it in an ON(Event, Local) UFUNCTION() method
+Wrong.h:18:100: error: PUE0003: a VIEW_CALL can't be handed UStaticMesh Mesh
+   18 | 	VIEW_CALL() UFUNCTION() void Holds(FBag Bag, const TArray<int32>& List, TSubclassOf<AWrong> Kind, UStaticMesh* Mesh);
+      | 	                                                                                                  ^
+      = note: it takes numbers, bool, enums, FString, FName, vectors, rotators, FLinearColor, FColor, FPlayerID, pointers to simulated Actors and USTRUCTs of those but text. For more, send an event (a USTRUCT that derives from FMatchEvent) and hear it in an ON(Event, Local) UFUNCTION() method
+Wrong.cpp:16:2: error: PUE0002: Rings is a VIEW_CALL, which each machine plays as the Actor's own class has it: simulated code can't ask for one class's
+   16 | 	Super::Rings();
+      | 	^
+      = note: write Rings(...)
+Wrong.cpp:17:2: error: PUE0002: Takes is a VIEW_CALL, which each machine plays as the Actor's own class has it: simulated code can't ask for one class's
+   17 | 	AWrong::Takes(1);
+      | 	^
+      = note: write Takes(...)

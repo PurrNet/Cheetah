@@ -1,0 +1,4 @@
+# What a message advises, where the advice is the point: `<ID> <text>` (compiler/csharp/Cli/Program.cs, CheckErrors).
+
+PCS0535 `Hit` tests `unit` for `null`, and `target` can't be `null` in simulated code. Give it a value where it's declared: `Unit target = new Unit();`.
+PCS0535 `Hit` tests `unit` for `null`, and `slots[1]` comes from an array, whose empty places can't be `null` in simulated code. Use a `List<Unit>`, or add `public bool hasUnit;`.

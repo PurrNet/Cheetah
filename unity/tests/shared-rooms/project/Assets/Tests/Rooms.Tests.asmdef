@@ -1,0 +1,17 @@
+{
+    "name": "Rooms.Tests",
+    "references": [
+        "UnityEngine.TestRunner",
+        "UnityEditor.TestRunner",
+        "Rooms.Game",
+        "PurrNet.Cheetah.Api",
+        "PurrNet.Cheetah.Runtime",
+        "PurrNet.Cheetah.Runtime.CSharp",
+        "PurrNet.Cheetah.Transports",
+        "PurrNet.Runtime"
+    ],
+    "overrideReferences": true,
+    "precompiledReferences": ["nunit.framework.dll"],
+    "autoReferenced": false,
+    "defineConstraints": ["UNITY_INCLUDE_TESTS"]
+}

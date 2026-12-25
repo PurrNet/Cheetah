@@ -1,0 +1,2 @@
+// expect: Resident state can only be a match singleton's field in a package that comes with purr
+extern Resident Make();

@@ -1,0 +1,31 @@
+{"format": 1, "host": "purr",
+"lines": [
+{"spans": [{"text": "game: 2 systems each tick, 2 stages deep; none can run at the same time."}]},
+{"spans": [{"text": "A system starts once everything it runs after is done."}]},
+{"spans": []},
+{"spans": [{"text": "stage 1  "}, {"text": "Turret_Work", "file": "game.purr", "line": 24, "column": 8}, {"text": "  (per entity)"}], "system": 0, "stage": 1},
+{"spans": [{"text": "         reads "}, {"text": "Turret", "file": "game.purr", "line": 8, "column": 11}]},
+{"spans": [{"text": "         writes any entity's "}, {"text": "Mark", "file": "game.purr", "line": 3, "column": 11}, {"text": ", through World"}]},
+{"spans": [{"text": "         on one thread: it edits "}, {"text": "Mark", "file": "game.purr", "line": 3, "column": 11}, {"text": " through its World, on any entity, and "}, {"text": "Mark", "file": "game.purr", "line": 3, "column": 11}, {"text": " holds text, lists or grids ("}, {"text": "game.purr:26", "file": "game.purr", "line": 26, "column": 24}, {"text": ")"}]},
+{"spans": [{"text": "         alongside nothing"}]},
+{"spans": []},
+{"spans": [{"text": "stage 2  "}, {"text": "Turret_Turn", "file": "game.purr", "line": 29, "column": 8}, {"text": "  (per entity)"}], "system": 1, "stage": 2},
+{"spans": [{"text": "         writes "}, {"text": "Turret", "file": "game.purr", "line": 8, "column": 11}]},
+{"spans": [{"text": "         after "}, {"text": "Turret_Work", "file": "game.purr", "line": 24, "column": 8}, {"text": ": it reads "}, {"text": "Turret", "file": "game.purr", "line": 8, "column": 11}, {"text": ".turn, which this writes"}]},
+{"spans": [{"text": "         alongside nothing"}]},
+{"spans": []},
+{"spans": [{"text": "Views, every frame in this order (they only read, so nothing waits):"}]},
+{"spans": [{"text": "         "}, {"text": "Mark_Show", "file": "game.purr", "line": 39, "column": 6}]},
+{"spans": []},
+{"spans": [{"text": "Event handlers, at the end of the tick, as their events are sent:"}]},
+{"spans": [{"text": "         EarlySpawned: "}, {"text": "Setup", "file": "game.purr", "line": 44, "column": 21}]},
+{"spans": [{"text": "         "}, {"text": "Struck", "file": "game.purr", "line": 13, "column": 7}, {"text": ": "}, {"text": "Mark_Struck", "file": "game.purr", "line": 34, "column": 17}]}
+],
+"systems": [
+{"name": "Turret_Work", "file": "game.purr", "line": 24, "column": 8, "purr": "Turret_Work", "kind": "(per entity)", "threads": "on one thread: it edits Mark through its World, on any entity, and Mark holds text, lists or grids"},
+{"name": "Turret_Turn", "file": "game.purr", "line": 29, "column": 8, "purr": "Turret_Turn", "kind": "(per entity)", "threads": ""},
+{"name": "Mark_Show", "file": "game.purr", "line": 39, "column": 6, "purr": "Mark_Show", "kind": "(a view)", "threads": ""}
+],
+"hints": [],
+"mistakes": [],
+"untested": []}

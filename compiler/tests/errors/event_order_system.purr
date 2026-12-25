@@ -1,0 +1,8 @@
+// expect: systems and event handlers can't be ordered against each other
+event Ping { }
+scene Main { }
+
+event(EarlySpawned) Setup(with Main) { Send(Ping); }
+system Tick() { }
+[After(Tick)]
+event(Ping) A() { }

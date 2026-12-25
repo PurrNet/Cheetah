@@ -1,0 +1,5 @@
+// expect: Entity takes one component in '<>', like 'Entity<Enemy>'
+component Enemy { int rank; }
+component Health { int value; }
+scene Main { }
+component Squad { Entity<Enemy, Health> a; }

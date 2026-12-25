@@ -1,0 +1,255 @@
+// A Transform a prefab offers (a Unity GameObject's own, which no PurrEntity lists: `purr unity` writes the mark) is
+// its entity's only where code can reach it (compiler/src/transform_kept.inc). For everything that reaches one, a
+// prefab whose root keeps its Transform by it, with a `Part` below that nothing reaches and that has none: a
+// prefab's line says how many it kept of how many it was offered, and by what.
+
+component Health { int hp = 10; }
+component Mover { float3 velocity; }
+component Loose { int seen; }
+component Sure { int seen; }
+component Aimed { int near; }
+component Free { int near; }
+component Read { float3 at; }
+component Asked { bool has; }
+component Tried { float3 at; }
+component Put { }
+component Edited { }
+component Before { float3 at; }
+component Matrix { float3 at; }
+component Above { float3 at; }
+component Towed { }
+component Tug { }
+component Cut { }
+component Given { }
+component Taken { }
+component Leaf { float3 at; }
+
+scene Main { }
+
+// 1. A system's filters: taking Transform, leaving out entities that have one, and `verified`
+prefab Walker { offered Transform; Mover; entity Part { offered Transform; Health; } }
+prefab Shelf { offered Transform; Loose; entity Part { offered Transform; Health; } }
+prefab Ghost { offered Transform; Sure; entity Part { offered Transform; Health; } }
+// 2. A query's: taking it, and leaving it out
+prefab Target { offered Transform; Aimed; entity Part { offered Transform; Health; } }
+prefab Drifter { offered Transform; Free; entity Part { offered Transform; Health; } }
+// 3. The World's calls, on the entity a system runs for
+prefab Sign { offered Transform; Read; entity Part { offered Transform; Health; } }
+prefab Door { offered Transform; Asked; entity Part { offered Transform; Health; } }
+prefab Lamp { offered Transform; Tried; entity Part { offered Transform; Health; } }
+prefab Lift { offered Transform; Put; entity Part { offered Transform; Health; } }
+prefab Dial { offered Transform; Edited; entity Part { offered Transform; Health; } }
+prefab Echo { offered Transform; Before; entity Part { offered Transform; Health; } }
+prefab Mark { offered Transform; Matrix; entity Part { offered Transform; Health; } }
+prefab Hook { offered Transform; Above; entity Part { offered Transform; Health; } }
+// ...a SetParent's child and its parent, each the system's own entity and one the system's Spawn made, and one
+// that's taken from under its parent
+prefab Barge { offered Transform; Towed; entity Part { offered Transform; Health; } }
+prefab Boat { offered Transform; Health; entity Part { offered Transform; Health; } }
+prefab Ferry { offered Transform; Tug; entity Part { offered Transform; Health; } }
+prefab Skiff { offered Transform; Health; entity Part { offered Transform; Health; } }
+prefab Raft { offered Transform; Cut; entity Part { offered Transform; Health; } }
+// ...an Add of Transform, which an entity that has one keeps as it is, and a Remove
+prefab Seed { offered Transform; Given; entity Part { offered Transform; Health; } }
+prefab Husk { offered Transform; Taken; entity Part { offered Transform; Health; } }
+// ...and on the entity a Spawn made, by the name it was given: that one's root, and no other Spawn's of the prefab
+prefab Dock { offered Transform; Health; entity Part { offered Transform; Health; } }
+prefab Buoy { offered Transform; Health; entity Part { offered Transform; Health; } }
+// 4. A Spawn that gives the root one: the other Spawn of the prefab keeps none
+prefab Crate { offered Transform; Health; entity Part { offered Transform; Health; } }
+// 5. What's below it in the prefab: an entity that keeps its own, one that holds one the prefab's author wrote, and
+// one with none that code asks the place of. What's beside those keeps none.
+prefab Cart
+{
+    offered Transform;
+    Health;
+    entity Axle
+    {
+        offered Transform;
+        Health;
+        entity Wheel { offered Transform; Mover; }
+    }
+    entity Tarp { offered Transform; Health; }
+}
+prefab Post
+{
+    offered Transform;
+    Health;
+    entity Board { Transform { localPosition = float3(0, 2, 0) }; }
+    entity Foot { offered Transform; Health; }
+}
+prefab Mast
+{
+    offered Transform;
+    Health;
+    entity Top { Leaf; }
+    entity Stay { offered Transform; Health; }
+}
+// A Transform an entity of a prefab is given where the prefab is used is the entity's own, as one its PurrEntity
+// lists: it isn't offered, and isn't counted
+prefab Yard
+{
+    offered Transform;
+    Health;
+    entity Gate : Crate { Transform { localPosition = float3(3, 0, 0) }; }
+}
+// Nothing reaches any of these
+prefab Rock { offered Transform; Health; entity Part { offered Transform; Health; } }
+
+// The local world's are its own: a view takes one's, and nothing takes the other's
+component Spark { float age; }
+component Dust { float age; }
+local singleton Screen { float x; }
+prefab Flare { offered Transform; Spark; entity Part { offered Transform; Dust; } }
+
+event(EarlySpawned) Setup(with Main)
+{
+    Spawn(Walker);
+    Spawn(Shelf);
+    Spawn(Ghost);
+    Spawn(Target);
+    Spawn(Drifter);
+    Spawn(Sign);
+    Spawn(Door);
+    Spawn(Lamp);
+    Spawn(Lift);
+    Spawn(Dial);
+    Spawn(Echo);
+    Spawn(Mark);
+    Spawn(Hook);
+    Spawn(Barge);
+    Spawn(Ferry);
+    Spawn(Raft);
+    Spawn(Seed);
+    Spawn(Husk);
+    var dock = Spawn(Dock);
+    var buoy = Spawn(Buoy);
+    buoy.SetParent(dock, false);
+    Spawn(Dock);
+    Spawn(Crate, Transform { localPosition = float3(4, 0, 0) });
+    Spawn(Crate);
+    Spawn(Cart);
+    Spawn(Post);
+    Spawn(Mast);
+    Spawn(Yard);
+    Spawn(Rock);
+    Spawn(Loose { }, Free { }); // No prefab made it: what the systems that leave out entities with a Transform run on
+}
+
+system Move(mut Transform transform, Mover mover, Time time)
+{
+    transform.localPosition += mover.velocity * time.dt;
+}
+
+system Hurt(mut Health health)
+{
+    health.hp -= 1;
+}
+
+system CountLoose(mut Loose loose, without Transform)
+{
+    loose.seen += 1;
+}
+
+view Trust(verified Transform transform, with Sure, mut Screen screen)
+{
+    screen.x = transform.localPosition.x;
+}
+
+system Aim(mut Health health, query (Transform transform, with Aimed) targets)
+{
+    foreach (var target in targets) health.hp += int(target.transform.localPosition.x);
+}
+
+system Herd(mut Health health, query (with Free, without Transform) loose)
+{
+    foreach (var one in loose) health.hp += one.entity != default ? 1 : 0;
+}
+
+system ReadIt(mut Read read, World world)
+{
+    read.at = world.Get<Transform>(this).localPosition;
+}
+
+system AskIt(mut Asked asked, World world)
+{
+    asked.has = world.Has<Transform>(this);
+}
+
+system TryIt(mut Tried tried, World world)
+{
+    if (world.TryGet<Transform>(this, out var transform)) tried.at = transform.localPosition;
+}
+
+system PutIt(with Put, mut World world)
+{
+    world.Set<Transform>(this, Transform { });
+}
+
+system EditIt(with Edited, mut World world)
+{
+    world.Edit<Transform>(this, transform) { transform.localPosition = float3(1, 0, 0); }
+}
+
+system EchoIt(mut Before before, World world)
+{
+    before.at = world.GetPrevious<Transform>(this).localPosition;
+}
+
+system MarkIt(mut Matrix matrix, World world)
+{
+    matrix.at = Math.Transform(world.LocalToWorld(this), float3(0, 0, 0));
+}
+
+system HookIt(mut Above above, World world)
+{
+    above.at = Math.Transform(world.ParentToWorld(this), float3(0, 0, 0));
+}
+
+system Tow(with Towed)
+{
+    var boat = Spawn(Boat);
+    this.SetParent(boat, false);
+}
+
+system Carry(with Tug)
+{
+    var skiff = Spawn(Skiff);
+    skiff.SetParent(this);
+}
+
+system Loosen(with Cut)
+{
+    this.SetParent(null, false);
+}
+
+system Sprout(with Given)
+{
+    this.Add(Transform);
+}
+
+system Shed(with Taken)
+{
+    this.Remove(Transform);
+}
+
+system Look(mut Leaf leaf, World world)
+{
+    leaf.at = Math.Transform(world.LocalToWorld(this), float3(0, 0, 0));
+}
+
+view Light(mut local Spark spark)
+{
+    spark.age += 1;
+    if (spark.age == 1) local Spawn(Flare);
+}
+
+view Rise(local mut Transform transform, local Spark spark)
+{
+    transform.localPosition = float3(0, spark.age, 0);
+}
+
+view Settle(mut local Dust dust)
+{
+    dust.age += 1;
+}

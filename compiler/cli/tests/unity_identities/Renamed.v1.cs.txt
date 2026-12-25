@@ -1,0 +1,22 @@
+// project/Assets/Scripts/Renamed.cs as it was when Unity saved Assets/Renamed.prefab and Assets/Renames.unity
+// (MakeFixture.cs.txt, its first run): the names the two files have.
+
+using System;
+using System.Collections.Generic;
+using PurrNet.Cheetah;
+using UnityEngine;
+
+[Serializable]
+public struct Step
+{
+    public int was;
+    public int kept;
+}
+
+public class Renamed : SimulatedIdentity
+{
+    public int oldName = 1;
+    public float pace;
+    public Step step;
+    public List<Step> trail;
+}

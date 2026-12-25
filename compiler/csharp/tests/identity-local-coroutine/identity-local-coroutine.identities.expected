@@ -1,0 +1,24 @@
+{ "version": 1, "assembly": "Game",
+  "identities": [
+    { "name": "Gun", "class": "Gun", "file": "Gun.cs", "line": 14, "transform": false,
+      "fields": [
+        { "name": "shots", "key": "shots", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "flashes", "key": "flashes", "kind": "local", "serialized": false, "lowered": "none", "shape": 0 },
+        { "name": "_muzzleFlashCoroutine", "key": "_muzzleFlashCoroutine", "kind": "local", "serialized": false, "lowered": "none", "shape": 1 }
+      ],
+      "requires": [],
+      "methods": [{ "purr": "Gun_Tick", "method": "Tick", "kind": "simulate", "line": 21 }],
+      "commands": [],
+      "views": [{ "method": "OnFired", "kind": "heard", "event": "Fired", "takes": [], "line": 29 }] }
+  ],
+  "shapes": [
+    { "form": "number", "type": "int" },
+    { "form": "literal", "type": "Task", "cs": "UnityEngine.Coroutine" }
+  ],
+  "enums": [],
+  "clipEvents": [
+    { "function": "Fired", "type": "Fired", "float": null, "int": null, "string": null }
+  ],
+  "classes": [
+    { "name": "Rules", "class": "Rules", "file": "Rules.cs", "line": 6, "methods": [{ "purr": "Rules_Setup", "method": "Setup", "kind": "on", "line": 9 }], "commands": [] }
+  ] }

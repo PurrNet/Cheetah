@@ -1,0 +1,23 @@
+// What the Unity project's settings say of the match, as purr unity read them
+
+namespace UnityEngine
+{
+    // Gravity and Bounce Threshold (ProjectSettings/DynamicsManager.asset), as the match starts: code that
+    // sets Physics.gravity goes over it
+    event(EarlySpawned) ProjectPhysics(with Main, mut Box3D.Physics physics)
+    {
+        physics.gravity = float3(0, -20, 0);
+        physics.bounceSpeed = 3;
+    }
+}
+
+namespace UnityEngine
+{
+    // Physics 2D's Gravity and Bounce Threshold (ProjectSettings/Physics2DSettings.asset), as the match
+    // starts: code that sets Physics2D.gravity goes over it
+    event(EarlySpawned) ProjectPhysics2D(with Main, mut Box2D.Physics physics)
+    {
+        physics.gravity = float2(0, -9.81);
+        physics.bounceSpeed = 1;
+    }
+}

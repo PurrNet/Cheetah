@@ -1,0 +1,59 @@
+{ "version": 1, "assembly": "Game",
+  "identities": [
+    { "name": "Bell", "class": "Bell", "file": "Bell.cs", "line": 6, "transform": false,
+      "fields": [
+        { "name": "ticks", "key": "ticks", "kind": "state", "serialized": true, "shape": 0 }
+      ],
+      "requires": [],
+      "methods": [{ "purr": "Bell_Ring", "method": "Ring", "kind": "simulate", "line": 12 }],
+      "commands": [],
+      "shown": [
+        { "timing": "once", "method": "Ring", "line": 15, "lines": 1, "event": "PurrShown_Game_int", "id": 794842090, "plays": "Purr__Once0", "values": [{ "name": "ticks", "type": "int" }], "reads": [] }
+      ] },
+    { "name": "Glimmer", "class": "Glimmer", "file": "Glimmer.cs", "line": 5, "transform": false,
+      "fields": [
+        { "name": "lit", "key": "lit", "kind": "state", "serialized": true, "shape": 0 }
+      ],
+      "requires": [],
+      "methods": [{ "purr": "Glimmer_OnEnabled", "method": "OnEnabled", "kind": "on", "line": 10 }, { "purr": "Glimmer_OnEnabled_TurnedOn", "method": "OnEnabled", "kind": "on", "line": 10 }, { "purr": "Glimmer_OnDisabled", "method": "OnDisabled", "kind": "on", "line": 13 }, { "purr": "Glimmer_OnDisabled_TurnedOff", "method": "OnDisabled", "kind": "on", "line": 13 }],
+      "commands": [] },
+    { "name": "Lamp", "class": "Lamp", "file": "Lamp.cs", "line": 5, "transform": false,
+      "fields": [
+        { "name": "bell", "key": "bell", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "heard", "key": "heard", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "lastTick", "key": "lastTick", "kind": "state", "serialized": true, "shape": 0 }
+      ],
+      "requires": [],
+      "methods": [{ "purr": "Lamp_OnEnabled", "method": "OnEnabled", "kind": "on", "line": 12 }, { "purr": "Lamp_OnEnabled_TurnedOn", "method": "OnEnabled", "kind": "on", "line": 12 }, { "purr": "Lamp_OnDisabled", "method": "OnDisabled", "kind": "on", "line": 18 }, { "purr": "Lamp_OnDisabled_TurnedOff", "method": "OnDisabled", "kind": "on", "line": 18 }],
+      "commands": [] },
+    { "name": "Sleeper", "class": "Sleeper", "file": "Sleeper.cs", "line": 5, "transform": false,
+      "fields": [
+        { "name": "bell", "key": "bell", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "heard", "key": "heard", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "updates", "key": "updates", "kind": "state", "serialized": true, "shape": 0 }
+      ],
+      "requires": [],
+      "methods": [{ "purr": "Sleeper_OnEarlySpawned", "method": "OnEarlySpawned", "kind": "on", "line": 12 }, { "purr": "Sleeper_OnEarlySpawned_TurnedOn", "method": "OnEarlySpawned", "kind": "on", "line": 12 }, { "purr": "Sleeper_OnTick", "method": "OnTick", "kind": "simulate", "line": 18 }],
+      "commands": [],
+      "disabled": ["Sleeper_Disabled", "Sleeper_Unstarted"] },
+    { "name": "Switcher", "class": "Switcher", "file": "Switcher.cs", "line": 5, "transform": false,
+      "fields": [
+        { "name": "lamp", "key": "lamp", "kind": "state", "serialized": true, "shape": 2 },
+        { "name": "ticks", "key": "ticks", "kind": "state", "serialized": true, "shape": 0 }
+      ],
+      "requires": [],
+      "methods": [{ "purr": "Switcher_Flip", "method": "Flip", "kind": "simulate", "line": 11 }],
+      "commands": [] }
+  ],
+  "shapes": [
+    { "form": "number", "type": "int" },
+    { "form": "entity", "type": "Entity", "of": "Bell" },
+    { "form": "entity", "type": "Entity", "of": "Lamp" }
+  ],
+  "enums": [],
+  "active": true,
+  "enabling": true,
+  "disabling": true,
+  "classes": [
+    { "name": "Game", "class": "Game", "file": "Game.cs", "line": 18, "methods": [{ "purr": "Game_Setup", "method": "Setup", "kind": "on", "line": 21 }], "commands": [] }
+  ] }

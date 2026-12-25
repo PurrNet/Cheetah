@@ -1,0 +1,8 @@
+// expect: local state can't snap, because views never blend it
+component Spark { float age; }
+scene Main { }
+view Fade(mut local Spark spark)
+{
+    spark.age = 0;
+    spark.age.Snap();
+}

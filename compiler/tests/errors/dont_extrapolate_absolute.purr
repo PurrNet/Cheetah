@@ -1,0 +1,3 @@
+// expect: a field can't have both [DontExtrapolate] and [Absolute]
+input I { [Absolute, DontExtrapolate] bool jump; }
+scene Main { }

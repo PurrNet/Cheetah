@@ -1,0 +1,85 @@
+{ "version": 1, "assembly": "Game",
+  "identities": [
+    { "name": "Bank", "class": "Bank", "file": "Bank.cs", "line": 3, "transform": false,
+      "fields": [
+        { "name": "coins", "key": "coins", "kind": "state", "serialized": true, "shape": 0, "default": "12" }
+      ],
+      "requires": [],
+      "methods": [],
+      "commands": [] },
+    { "name": "Card", "class": "Card", "file": "Card.cs", "line": 4, "transform": false,
+      "fields": [
+        { "name": "worth", "key": "worth", "kind": "state", "serialized": true, "shape": 0 }
+      ],
+      "requires": [],
+      "methods": [],
+      "commands": [] },
+    { "name": "Deck", "class": "Deck", "file": "Deck.cs", "line": 4, "transform": false,
+      "fields": [
+        { "name": "left", "key": "left", "kind": "state", "serialized": true, "shape": 0, "default": "100" },
+        { "name": "top", "key": "top", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "spare", "key": "spare", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "art", "key": "art", "kind": "state", "serialized": true, "shape": 2 },
+        { "name": "shown", "key": "shown", "kind": "state", "serialized": true, "shape": 0 }
+      ],
+      "requires": [],
+      "methods": [],
+      "commands": [] },
+    { "name": "Hand", "class": "Hand", "file": "Hand.cs", "line": 6, "transform": false,
+      "fields": [
+        { "name": "deck", "key": "deck", "kind": "state", "serialized": true, "shape": 3 },
+        { "name": "pile", "key": "pile", "kind": "state", "serialized": true, "shape": 3 },
+        { "name": "stack", "key": "stack", "kind": "state", "serialized": true, "shape": 3 },
+        { "name": "shop", "key": "shop", "kind": "state", "serialized": true, "shape": 4 },
+        { "name": "bank", "key": "bank", "kind": "state", "serialized": true, "shape": 5 },
+        { "name": "fallback", "key": "fallback", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "cards", "key": "cards", "kind": "state", "serialized": true, "shape": 6, "default": "[]" },
+        { "name": "slots", "key": "slots", "kind": "state", "serialized": true, "shape": 6, "default": "[0, 0]" },
+        { "name": "ticks", "key": "ticks", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "first", "key": "first", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "both", "key": "both", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "seen", "key": "seen", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "reserved", "key": "reserved", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "peeled", "key": "peeled", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "picked", "key": "picked", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "total", "key": "total", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "odd", "key": "odd", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "late", "key": "late", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "taken", "key": "taken", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "paid", "key": "paid", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "slot0", "key": "slot0", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "slot1", "key": "slot1", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "bare", "key": "bare", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "ready", "key": "ready", "kind": "state", "serialized": true, "shape": 7 }
+      ],
+      "requires": [],
+      "methods": [{ "purr": "Hand_Play", "method": "Play", "kind": "simulate", "line": 18 }],
+      "commands": [] },
+    { "name": "Shop", "class": "Shop", "file": "Shop.cs", "line": 3, "transform": false,
+      "fields": [
+        { "name": "stock", "key": "stock", "kind": "state", "serialized": true, "shape": 0, "default": "50" }
+      ],
+      "requires": [],
+      "methods": [],
+      "commands": [] }
+  ],
+  "shapes": [
+    { "form": "number", "type": "int" },
+    { "form": "entity", "type": "Entity", "of": "Card" },
+    { "form": "data", "type": "CardArt" },
+    { "form": "entity", "type": "Entity", "of": "Deck" },
+    { "form": "entity", "type": "Entity", "of": "Shop" },
+    { "form": "entity", "type": "Entity", "of": "Bank" },
+    { "form": "list", "type": "List<int>", "element": 0 },
+    { "form": "bool", "type": "bool" }
+  ],
+  "enums": [],
+  "data": [
+    { "name": "CardArt", "class": "CardArt", "file": "CardArt.cs", "line": 4,
+      "fields": [
+        { "name": "hue", "key": "hue", "shape": 0 }
+      ] }
+  ],
+  "classes": [
+    { "name": "Rules", "class": "Rules", "file": "Rules.cs", "line": 14, "methods": [{ "purr": "Rules_Setup", "method": "Setup", "kind": "on", "line": 17 }], "commands": [] }
+  ] }

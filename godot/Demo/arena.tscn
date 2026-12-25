@@ -1,0 +1,235 @@
+[gd_scene load_steps=20 format=3]
+
+[ext_resource type="Script" path="res://arena.gd" id="1_arena"]
+[ext_resource type="PackedScene" path="res://player.tscn" id="2_player"]
+[ext_resource type="Script" path="res://target.gd" id="3_target"]
+[ext_resource type="Script" path="res://crate.gd" id="4_crate"]
+[ext_resource type="Script" path="res://hud.gd" id="5_hud"]
+
+[sub_resource type="BoxShape3D" id="floor_shape"]
+size = Vector3(22, 1, 14)
+
+[sub_resource type="BoxMesh" id="floor_mesh"]
+size = Vector3(22, 1, 14)
+
+[sub_resource type="StandardMaterial3D" id="floor_mat"]
+albedo_color = Color(0.32, 0.34, 0.38, 1)
+
+[sub_resource type="BoxShape3D" id="wall_long_shape"]
+size = Vector3(22, 2, 1)
+
+[sub_resource type="BoxMesh" id="wall_long_mesh"]
+size = Vector3(22, 2, 1)
+
+[sub_resource type="BoxShape3D" id="wall_short_shape"]
+size = Vector3(1, 2, 14)
+
+[sub_resource type="BoxMesh" id="wall_short_mesh"]
+size = Vector3(1, 2, 14)
+
+[sub_resource type="StandardMaterial3D" id="wall_mat"]
+albedo_color = Color(0.22, 0.24, 0.28, 1)
+
+[sub_resource type="SphereShape3D" id="target_shape"]
+radius = 0.5
+
+[sub_resource type="SphereMesh" id="target_mesh"]
+radius = 0.5
+height = 1.0
+
+[sub_resource type="BoxShape3D" id="crate_shape"]
+size = Vector3(1.2, 1.2, 1.2)
+
+[sub_resource type="BoxMesh" id="crate_mesh"]
+size = Vector3(1.2, 1.2, 1.2)
+
+[sub_resource type="StandardMaterial3D" id="crate_mat"]
+albedo_color = Color(0.75, 0.55, 0.3, 1)
+
+[sub_resource type="StyleBoxFlat" id="panel_style"]
+bg_color = Color(0, 0, 0, 0.55)
+content_margin_left = 12.0
+content_margin_top = 10.0
+content_margin_right = 12.0
+content_margin_bottom = 10.0
+corner_radius_top_left = 6
+corner_radius_top_right = 6
+corner_radius_bottom_right = 6
+corner_radius_bottom_left = 6
+
+[node name="Main" type="Node3D"]
+
+[node name="Sun" type="DirectionalLight3D" parent="."]
+transform = Transform3D(0.866025, -0.25, 0.433013, 0, 0.866025, 0.5, -0.5, -0.433013, 0.75, 0, 10, 0)
+shadow_enabled = true
+
+[node name="Camera" type="Camera3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 0.573576, 0.819152, 0, -0.819152, 0.573576, 0, 17, 11)
+current = true
+fov = 60.0
+
+[node name="Floor" type="StaticBody3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.5, 0)
+
+[node name="Shape" type="CollisionShape3D" parent="Floor"]
+shape = SubResource("floor_shape")
+
+[node name="Mesh" type="MeshInstance3D" parent="Floor"]
+mesh = SubResource("floor_mesh")
+surface_material_override/0 = SubResource("floor_mat")
+
+[node name="WallNorth" type="StaticBody3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1, -7.5)
+
+[node name="Shape" type="CollisionShape3D" parent="WallNorth"]
+shape = SubResource("wall_long_shape")
+
+[node name="Mesh" type="MeshInstance3D" parent="WallNorth"]
+mesh = SubResource("wall_long_mesh")
+surface_material_override/0 = SubResource("wall_mat")
+
+[node name="WallSouth" type="StaticBody3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1, 7.5)
+
+[node name="Shape" type="CollisionShape3D" parent="WallSouth"]
+shape = SubResource("wall_long_shape")
+
+[node name="Mesh" type="MeshInstance3D" parent="WallSouth"]
+mesh = SubResource("wall_long_mesh")
+surface_material_override/0 = SubResource("wall_mat")
+
+[node name="WallWest" type="StaticBody3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -11.5, 1, 0)
+
+[node name="Shape" type="CollisionShape3D" parent="WallWest"]
+shape = SubResource("wall_short_shape")
+
+[node name="Mesh" type="MeshInstance3D" parent="WallWest"]
+mesh = SubResource("wall_short_mesh")
+surface_material_override/0 = SubResource("wall_mat")
+
+[node name="WallEast" type="StaticBody3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 11.5, 1, 0)
+
+[node name="Shape" type="CollisionShape3D" parent="WallEast"]
+shape = SubResource("wall_short_shape")
+
+[node name="Mesh" type="MeshInstance3D" parent="WallEast"]
+mesh = SubResource("wall_short_mesh")
+surface_material_override/0 = SubResource("wall_mat")
+
+[node name="Arena" type="Node3D" parent="."]
+script = ExtResource("1_arena")
+player_scene = ExtResource("2_player")
+
+[node name="Target1" type="AnimatableBody3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -5, 1, -4)
+script = ExtResource("3_target")
+
+[node name="Shape" type="CollisionShape3D" parent="Target1"]
+shape = SubResource("target_shape")
+
+[node name="Ball" type="MeshInstance3D" parent="Target1"]
+mesh = SubResource("target_mesh")
+
+[node name="Target2" type="AnimatableBody3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1, -5)
+script = ExtResource("3_target")
+sway = 3.0
+pace = 0.7
+
+[node name="Shape" type="CollisionShape3D" parent="Target2"]
+shape = SubResource("target_shape")
+
+[node name="Ball" type="MeshInstance3D" parent="Target2"]
+mesh = SubResource("target_mesh")
+
+[node name="Target3" type="AnimatableBody3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 5, 1, -4)
+script = ExtResource("3_target")
+pace = 1.4
+
+[node name="Shape" type="CollisionShape3D" parent="Target3"]
+shape = SubResource("target_shape")
+
+[node name="Ball" type="MeshInstance3D" parent="Target3"]
+mesh = SubResource("target_mesh")
+
+[node name="Crate1" type="RigidBody3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -3, 0.6, 1.5)
+script = ExtResource("4_crate")
+
+[node name="Shape" type="CollisionShape3D" parent="Crate1"]
+shape = SubResource("crate_shape")
+
+[node name="Box" type="MeshInstance3D" parent="Crate1"]
+mesh = SubResource("crate_mesh")
+surface_material_override/0 = SubResource("crate_mat")
+
+[node name="Crate2" type="RigidBody3D" parent="."]
+transform = Transform3D(0.877583, 0, 0.479426, 0, 1, 0, -0.479426, 0, 0.877583, 3, 0.6, 1.5)
+script = ExtResource("4_crate")
+
+[node name="Shape" type="CollisionShape3D" parent="Crate2"]
+shape = SubResource("crate_shape")
+
+[node name="Box" type="MeshInstance3D" parent="Crate2"]
+mesh = SubResource("crate_mesh")
+surface_material_override/0 = SubResource("crate_mat")
+
+[node name="Hud" type="CanvasLayer" parent="."]
+script = ExtResource("5_hud")
+
+[node name="Panel" type="PanelContainer" parent="Hud"]
+offset_left = 12.0
+offset_top = 12.0
+offset_right = 372.0
+offset_bottom = 200.0
+theme_override_styles/panel = SubResource("panel_style")
+
+[node name="Box" type="VBoxContainer" parent="Hud/Panel"]
+layout_mode = 2
+
+[node name="Status" type="Label" parent="Hud/Panel/Box"]
+layout_mode = 2
+autowrap_mode = 3
+text = "starting"
+
+[node name="Scores" type="Label" parent="Hud/Panel/Box"]
+layout_mode = 2
+
+[node name="Buttons" type="HBoxContainer" parent="Hud/Panel/Box"]
+layout_mode = 2
+
+[node name="Restart" type="Button" parent="Hud/Panel/Box/Buttons"]
+layout_mode = 2
+focus_mode = 0
+text = "Restart"
+
+[node name="Open" type="Button" parent="Hud/Panel/Box/Buttons"]
+layout_mode = 2
+focus_mode = 0
+text = "Open to others"
+
+[node name="Leave" type="Button" parent="Hud/Panel/Box/Buttons"]
+layout_mode = 2
+focus_mode = 0
+text = "Leave"
+
+[node name="Row" type="HBoxContainer" parent="Hud/Panel/Box"]
+layout_mode = 2
+
+[node name="Address" type="LineEdit" parent="Hud/Panel/Box/Row"]
+layout_mode = 2
+size_flags_horizontal = 3
+text = "127.0.0.1:7777"
+
+[node name="Connect" type="Button" parent="Hud/Panel/Box/Row"]
+layout_mode = 2
+focus_mode = 0
+text = "Connect"
+
+[node name="Help" type="Label" parent="Hud/Panel/Box"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 12
+text = "WASD or arrows to move, Space, left Ctrl or left mouse to fire"

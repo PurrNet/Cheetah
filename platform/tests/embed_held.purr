@@ -1,0 +1,71 @@
+// platform/tests/embed_held.c reads the packets of components whose text is within a container, a struct or an array,
+// where the packet's handles are the same or others whatever they say.
+settings { tickRate = 30; }
+
+scene Main { }
+
+struct Named
+{
+    string name;
+    int count;
+}
+
+// Alone on an entity before the others: its text, given and taken, moves every handle after it
+component Longer { string text; }
+
+component Tallies { Map<string, int> of; }
+component Lines { List<List<string>> of; }
+component Groups { Map<int, List<string>> of; }
+component Slots { List<Named> of; }
+component Tags { Set<string> of; }
+component Two { string[2] of; }
+component Pair { Named[2] of; }
+component Numbers { Map<int, int> of; }
+component Cells { Grid2<byte> of; }
+
+event(EarlySpawned) Make(with Main)
+{
+    Spawn(Longer { });
+    mut var tallies = Tallies { };
+    tallies.of["one"] = 1;
+    tallies.of["two"] = 2;
+    mut var groups = Groups { };
+    groups.of[1] = ["one"];
+    groups.of[2] = ["two"];
+    mut var tags = Tags { };
+    tags.of.Add("one");
+    tags.of.Add("two");
+    mut var numbers = Numbers { };
+    numbers.of[1] = 1;
+    Spawn(tallies, Lines { of = [["one"], ["two", "three"]] }, groups, Slots { of = [Named { name = "one", count = 1 }] }, tags, Two { },
+        Pair { }, numbers, Cells { });
+}
+
+// From tick 10 on, one of them says something else each tick, in as much text: the handles stay
+system Say(mut Tallies tallies, mut Lines lines, mut Groups groups, mut Slots slots, mut Tags tags, mut Two two, mut Pair pair,
+    mut Numbers numbers, mut Cells cells, Time time)
+{
+    switch (time.tick)
+    {
+        case 10: tallies.of.Remove("two"); tallies.of["six"] = 2; break;
+        case 11: lines.of[1][1] = "seven"; break;
+        case 12: groups.of[2][0] = "six"; break;
+        case 13: slots.of[0] = Named { name = "six", count = 1 }; break;
+        case 14: tags.of.Remove("two"); tags.of.Add("six"); break;
+        case 15: two.of[1] = "one"; break;
+        case 16: two.of[1] = "six"; break;
+        case 17: pair.of[1].name = "one"; break;
+        case 18: pair.of[1].name = "six"; break;
+        case 19: numbers.of[1] = 2; break;
+        case 20: cells.of[1, 1] = 3; break;
+        case 21: tallies.of["six"] = 3; break;
+        case 22: pair.of[0].count = 4; break;
+    }
+}
+
+// ...and at ticks 24 and 26 none does, and every handle is another
+system Lengthen(mut Longer longer, Time time)
+{
+    if (time.tick == 24) longer.text = "more";
+    if (time.tick == 26) longer.text = "";
+}

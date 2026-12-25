@@ -1,0 +1,20 @@
+game: 2 systems each tick, 2 stages deep; none can run at the same time.
+A system starts once everything it runs after is done.
+
+stage 1  BP_Turret::Work  (per entity)   <- hint: BP_Turret_1.h:16
+         reads BP_Turret
+         writes any entity's BP_Mark, through World
+         on one thread: it edits BP_Mark through its World, on any entity, and BP_Mark holds text, lists or grids (BP_Turret_1.h:23)
+         alongside nothing
+
+stage 2  BP_Turret::Turn  (per entity)
+         writes BP_Turret
+         after BP_Turret::Work: it reads BP_Turret.turn, which this writes
+         alongside nothing
+
+Views, every frame in this order (they only read, so nothing waits):
+         BP_Mark::Show
+
+Event handlers, at the end of the tick, as their events are sent:
+         EarlySpawned: Setup
+         Struck: BP_Mark::Struck

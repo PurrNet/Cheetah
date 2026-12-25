@@ -1,0 +1,76 @@
+// A player who leaves lets go of what they held: a button goes up, and only their [Absolute] fields stay, buttons aside. Who comes to
+// the place next has none of it. With HIDDEN
+// the match hides state, so each machine is sent its own part of it: player 2's body is theirs alone to see.
+
+settings { maxPlayers = 3; }
+
+component Body
+{
+    int moved;
+    int ticks;
+    int releases;
+    int gears;
+    float yaw;
+    int charge; // Ticks the [Absolute] button was held, until it was let go
+    int shots;
+    int unaimed; // Ticks with the yaw at its default
+}
+
+struct Grip
+{
+    bool tight;
+    int hand;
+}
+
+input Controls
+{
+    int move;
+    int gear = 2; // Not zero at rest
+    bool fire;
+    [Absolute] float yaw;
+    [Absolute] bool hold;
+    [Absolute] Grip grip;
+}
+
+scene Main { }
+
+singleton Seats
+{
+    Entity first;
+    Entity second;
+    Entity third;
+}
+
+// The body stays when its player leaves, and is the next one's to come to the place
+event(PlayerJoined joined) Join(World world, mut Seats seats)
+{
+    if (joined.player == PlayerID(0) && !world.Exists(seats.first)) seats.first = Seat(joined.player);
+    if (joined.player == PlayerID(1) && !world.Exists(seats.second)) seats.second = Seat(joined.player);
+    if (joined.player == PlayerID(2) && !world.Exists(seats.third)) seats.third = Seat(joined.player);
+}
+
+Entity Seat(PlayerID player)
+{
+#if HIDDEN
+    var group = Visibility.CreateGroup(player == PlayerID(2) ? Audience.Only(player) : Audience.All);
+    return Spawn(Body { }, Owner { player = player }, Visibility { group = group });
+#else
+    return Spawn(Body { }, Owner { player = player });
+#endif
+}
+
+system Drive(Controls input, mut Body body, with Owner)
+{
+    body.ticks += 1;
+    body.moved += input.move;
+    body.gears = input.gear;
+    body.yaw = input.yaw;
+    if (input.yaw == 0) body.unaimed += 1;
+    if (input.fire.up) body.releases += 1;
+    if (input.hold && input.grip.tight) body.charge += 1;
+    else if (body.charge > 0)
+    {
+        body.shots += 1;
+        body.charge = 0;
+    }
+}

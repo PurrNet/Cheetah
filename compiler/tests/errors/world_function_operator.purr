@@ -1,0 +1,7 @@
+// expect: an operator can't take a World
+scene Main { }
+struct Money
+{
+    int cents;
+    Money operator +(Money a, World world) { return a; }
+}

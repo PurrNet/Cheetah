@@ -1,0 +1,65 @@
+settings
+{
+    title = "GodotCSharpTickOrder";
+    tickRate = 60;
+}
+
+scene Main { }
+
+event(EarlySpawned) Spawner_Setup(with Main)
+{
+    Spawn(Pusher, Box3D.Body);
+}
+
+component Pusher
+{
+    bool Ready;
+    float Seen;
+}
+
+[Tick]
+system Pusher_Aim(mut Pusher pusher)
+{
+    pusher.Ready = true;
+}
+
+[Tick]
+system Pusher_Shove(mut Box3D.Body body, with Pusher)
+{
+    body.impulse += float3(1, 0, 0);
+}
+
+[After(Pusher_Aim)]
+[Tick]
+system Pusher_Push(mut Box3D.Body body, Pusher pusher)
+{
+    if (pusher.Ready) body.impulse += float3(0, 1, 0);
+}
+
+[Tick]
+[After(Box3D.PhysicsStages.Step)]
+system Pusher_Look(Box3D.Body body, mut Pusher pusher)
+{
+    pusher.Seen = body.velocity.y;
+}
+
+[After(Pusher_Look)]
+[Tick]
+system Pusher_Kick(mut Box3D.Body body, with Pusher)
+{
+    body.impulse += float3(0, 0, -1);
+}
+
+[Before(Pusher_Steady)]
+[Tick]
+[After(Box3D.PhysicsStages.Step)]
+system Pusher_Watch(Box3D.Body body, mut Pusher pusher)
+{
+    pusher.Seen = body.velocity.x;
+}
+
+[Tick]
+system Pusher_Steady(mut Box3D.Body body, with Pusher)
+{
+    body.impulse += float3(0, -1, 0);
+}

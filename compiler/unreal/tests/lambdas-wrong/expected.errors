@@ -1,0 +1,8 @@
+Hand.h:15:45: error: PUE0002: a lambda of simulated code has no locals of its own in its [ ]
+   15 | 	SIMULATE() void Named() { Cards.RemoveAll([N = Least](int32 One) { return One < N; }); }
+      | 	                                           ^
+      = note: make 'N' a local on the line before, and write [&]
+Hand.h:19:37: error: PUE0002: a lambda of simulated code can't be mutable
+   19 | 		Cards.RemoveAll([Seen](int32 One) mutable { return ++Seen > 2; });
+      | 		                                  ^
+      = note: take what it counts by &, from a local before it: int32 Seen = 0; ... [&Seen](...) { Seen++; ... }

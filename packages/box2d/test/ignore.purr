@@ -1,0 +1,128 @@
+using Box2D;
+
+// Pairs of entities whose shapes never meet (ignore_test.c): Unity's Physics2D.IgnoreCollision, kept by IgnorePairs from
+// the game's own lists, as the Unity glue declares them for a game whose code ignores pairs. Everything the game changes
+// it changes at ticks of its own, so a match played again from a snapshot does the same.
+scene Main { }
+
+singleton Ignoring
+{
+    List<IgnoredPair> ignored; // As the code says them
+    List<IgnoredPair> applied; // ...and as the last step had them
+    Entity floor;   // From -40 to 40 along x, its top at y 0
+    Entity crate;   // At rest on the floor: its pair with the floor ignored at tick 20
+    Entity sunk;    // At rest on the floor: its pair with the floor ignored at 20, and no more at 24
+    Entity sleeper; // At rest on the floor, asleep by tick 60: its pair with the floor ignored then
+    Entity grown;   // At rest on its stand: their pair ignored at tick 1, and both boxes made larger at 3
+    Entity stand;   // From 48 to 52 along x, its top at y 0
+    Entity inside;  // Spawned inside the block with no gravity, their pair ignored at tick 1, asleep by 49: no longer
+    Entity block;   // ignored at 50
+    Entity gone;    // At rest on the floor: its pair with the floor ignored at 40, and destroyed at 45
+    Entity trigger; // A sensor at (10, 3), which `faller` falls through: their pair ignored at tick 1
+    Entity faller;
+    Entity trigger2; // ...and the same at (14, 3), not ignored
+    Entity faller2;
+    int crateParted;
+    int sunkTouched;
+    int sunkParted;
+    int fallerSensed;
+    int faller2Sensed;
+    int tick;
+}
+
+component Crate { }
+component Sunk { }
+component Faller { }
+component Faller2 { }
+
+event(EarlySpawned) Setup(with Main, mut Ignoring ignoring)
+{
+    ignoring.floor = Spawn(Body { type = BodyType.Static, position = float2(0, -0.5) }, Box { size = float2(80, 1) });
+    ignoring.crate = Spawn(Body { position = float2(-20, 0.5) }, Box, Crate);
+    ignoring.sunk = Spawn(Body { position = float2(-10, 0.5) }, Box, Sunk);
+    ignoring.sleeper = Spawn(Body { position = float2(-30, 0.5) }, Box);
+    ignoring.grown = Spawn(Body { position = float2(50, 0.5) }, Box);
+    ignoring.stand = Spawn(Body { type = BodyType.Static, position = float2(50, -0.5) }, Box { size = float2(4, 1) });
+    ignoring.inside = Spawn(Body { position = float2(60, 3), gravityScale = 0 }, Box);
+    ignoring.block = Spawn(Body { type = BodyType.Static, position = float2(60.6, 3) }, Box);
+    ignoring.gone = Spawn(Body { position = float2(35, 0.5) }, Box);
+    ignoring.trigger = Spawn(Body { type = BodyType.Static, position = float2(10, 3) }, Box { size = float2(2, 1), sensor = true });
+    ignoring.faller = Spawn(Body { position = float2(10, 6) }, Box { size = float2(0.5, 0.5) }, Faller);
+    ignoring.trigger2 = Spawn(Body { type = BodyType.Static, position = float2(14, 3) }, Box { size = float2(2, 1), sensor = true });
+    ignoring.faller2 = Spawn(Body { position = float2(14, 6) }, Box { size = float2(0.5, 0.5) }, Faller2);
+}
+
+// The pair of `a` and `b` taken out of `pairs`, either way round
+void Unignore(mut List<IgnoredPair> pairs, Entity a, Entity b)
+{
+    for (int i = pairs.count - 1; i >= 0; i--)
+    {
+        var pair = pairs[i];
+        if ((pair.a == a && pair.b == b) || (pair.a == b && pair.b == a)) pairs.RemoveAt(i);
+    }
+}
+
+[Before(PhysicsStages.Step)]
+system Script(mut Ignoring ignoring, mut World world)
+{
+    ignoring.tick += 1;
+    if (ignoring.tick == 1)
+    {
+        ignoring.ignored.Add(IgnoredPair { a = ignoring.faller, b = ignoring.trigger });
+        ignoring.ignored.Add(IgnoredPair { a = ignoring.stand, b = ignoring.grown });
+        ignoring.ignored.Add(IgnoredPair { a = ignoring.inside, b = ignoring.block });
+    }
+    if (ignoring.tick == 3)
+    {
+        world.Edit<Box>(ignoring.grown, box)
+        {
+            box.size = float2(1.2, 1.2);
+        }
+        world.Edit<Box>(ignoring.stand, box)
+        {
+            box.size = float2(4.2, 1);
+        }
+    }
+    if (ignoring.tick == 20)
+    {
+        ignoring.ignored.Add(IgnoredPair { a = ignoring.crate, b = ignoring.floor });
+        ignoring.ignored.Add(IgnoredPair { a = ignoring.sunk, b = ignoring.floor });
+    }
+    if (ignoring.tick == 24) Unignore(ignoring.ignored, ignoring.floor, ignoring.sunk);
+    if (ignoring.tick == 50) Unignore(ignoring.ignored, ignoring.block, ignoring.inside);
+    if (ignoring.tick == 40) ignoring.ignored.Add(IgnoredPair { a = ignoring.gone, b = ignoring.floor });
+    if (ignoring.tick == 45) ignoring.gone.Destroy();
+    if (ignoring.tick == 60) ignoring.ignored.Add(IgnoredPair { a = ignoring.sleeper, b = ignoring.floor });
+}
+
+// As the Unity glue's system is
+[Stage(PhysicsStages.Step, 19)]
+system Ignore(mut Ignoring ignoring, mut Physics physics, World world)
+{
+    IgnorePairs(physics, world, ignoring.ignored, ignoring.applied);
+}
+
+event(Parted parted) CrateParted(with Crate, mut Ignoring ignoring)
+{
+    ignoring.crateParted += 1;
+}
+
+event(Touched touched) SunkTouched(with Sunk, mut Ignoring ignoring)
+{
+    ignoring.sunkTouched += 1;
+}
+
+event(Parted parted) SunkParted(with Sunk, mut Ignoring ignoring)
+{
+    ignoring.sunkParted += 1;
+}
+
+event(Touched touched) FallerTouched(with Faller, mut Ignoring ignoring)
+{
+    if (touched.sensor) ignoring.fallerSensed += 1;
+}
+
+event(Touched touched) Faller2Touched(with Faller2, mut Ignoring ignoring)
+{
+    if (touched.sensor) ignoring.faller2Sensed += 1;
+}

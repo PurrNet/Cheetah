@@ -1,0 +1,4 @@
+// expect: fields can't hold components
+component TestTransform { float3 position; }
+struct Body { TestTransform transform; }
+scene Main { }

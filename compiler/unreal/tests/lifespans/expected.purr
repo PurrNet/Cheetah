@@ -1,0 +1,153 @@
+// Generated from the project's simulated C++ by purr. Do not edit: edit the C++.
+settings { title = "lifespans"; tickRate = 60; maxPlayers = 16; zUp = true; meter = 100; }
+scene Main { }
+
+component ASimulatedActor
+{
+}
+
+component AShell
+{
+    int Number = 0;
+}
+
+component ASpark
+{
+}
+
+component AGrenade
+{
+    int Number = 0;
+    int Smoked = 0;
+}
+
+component AFlash
+{
+}
+
+component ALauncher
+{
+    int Number = 0;
+    int Age = 0;
+    Entity Watched;
+}
+
+// How long an Actor lasts (InitialLifeSpan, SetLifeSpan)
+component UnrealLifeSpan
+{
+    float seconds; // 0 for ever
+    int since; // The tick it was set in
+    double due; // The tick it ends in, 0 for none
+}
+
+void UnrealLast(mut UnrealLifeSpan life, float seconds, double now, Time time)
+{
+    life.seconds = seconds;
+    life.since = time.tick;
+    life.due = seconds > 0 ? now + UnrealTimerTicks(seconds, time.dt) : 0;
+}
+
+float UnrealLifeSpanLeft(UnrealLifeSpan life, double now, Time time, float delta) { return life.due > 0 ? float(Math.Max(life.due - now, 0.0)) * time.dt + (life.since == time.tick ? 0.0 : delta) : 0.0; }
+
+event(EarlySpawned) UnrealLifeSpanStarts(mut UnrealLifeSpan life, Time time)
+{
+    if (life.due == 0) UnrealLast(life, life.seconds, time.ticks, time);
+}
+
+event(Destroyed) AShell_Gone(AShell self, Time purrTime)
+{
+    Debug.Log($"{self.Number}: gone at {purrTime.tick}");
+}
+
+event(EarlySpawned) ASpark_Shorten(AShell self_AShell, mut UnrealLifeSpan self_UnrealLifeSpan, with ASpark, Time purrTime)
+{
+    UnrealLast(self_UnrealLifeSpan, 0.05, purrTime.ticks, purrTime);
+    Debug.Log($"{self_AShell.Number}: {double(UnrealLifeSpanLeft(self_UnrealLifeSpan, purrTime.ticks, purrTime, purrTime.delta)):F2} to go");
+}
+
+void AGrenade_LifeSpanExpired(mut AGrenade self, mut UnrealLifeSpan self_UnrealLifeSpan, Entity purrMe, Time purrTime)
+{
+    Debug.Log($"{self.Number}: expired at {purrTime.tick}, {double(UnrealLifeSpanLeft(self_UnrealLifeSpan, purrTime.ticks, purrTime, purrTime.delta)):F2} left");
+    self.Smoked++;
+    if (self.Smoked == 1)
+    {
+        UnrealLast(self_UnrealLifeSpan, 0.1, purrTime.ticks, purrTime);
+        return;
+    }
+    purrMe.Destroy();
+}
+
+event(Destroyed) AGrenade_Gone(AGrenade self, Time purrTime)
+{
+    Debug.Log($"{self.Number}: gone at {purrTime.tick}");
+}
+
+[After(ALauncher_Step)]
+system AGrenade_purrLifeSpan(mut AGrenade self, mut UnrealLifeSpan self_UnrealLifeSpan, Time purrTime, mut World purrWorld)
+{
+    if (self_UnrealLifeSpan.due == 0 || self_UnrealLifeSpan.due - 0.001 > purrTime.ticks) return;
+    Entity purrMe = this;
+    self_UnrealLifeSpan.due = 0;
+    if (purrWorld.Has<AFlash>(purrMe))
+    {
+        purrWorld.Edit<UnrealLifeSpan>(purrMe, purrOtherUnrealLifeSpan) { AFlash_LifeSpanExpired(self, purrOtherUnrealLifeSpan, purrMe, purrTime); }
+    }
+    else
+    {
+        AGrenade_LifeSpanExpired(self, self_UnrealLifeSpan, purrMe, purrTime);
+    }
+}
+
+void AFlash_LifeSpanExpired(mut AGrenade self_AGrenade, mut UnrealLifeSpan self_UnrealLifeSpan, Entity purrMe, Time purrTime)
+{
+    Debug.Log($"{self_AGrenade.Number}: flash");
+    AGrenade_LifeSpanExpired(self_AGrenade, self_UnrealLifeSpan, purrMe, purrTime);
+}
+
+[Tick]
+system ALauncher_Step(mut ALauncher self, mut UnrealLifeSpan self_UnrealLifeSpan, Transform purrPlace, Time purrTime, mut World purrWorld)
+{
+    self.Age++;
+    if (self.Age == 2)
+    {
+        Spawn(Class_AShell, AShell { Number = 10 }, UnrealLifeSpan { seconds = 0.05 }, Transform { localPosition = purrPlace.position });
+    }
+    if ((self.Age == 4) && purrWorld.Has<AShell>(self.Watched))
+    {
+        Debug.Log($"{self.Number}: it has {double(UnrealLifeSpanLeft(purrWorld.Get<UnrealLifeSpan>(self.Watched), purrTime.ticks, purrTime, purrTime.delta)):F2}");
+        purrWorld.Edit<UnrealLifeSpan>(self.Watched, purrLife) { UnrealLast(purrLife, UnrealLifeSpanLeft(purrLife, purrTime.ticks, purrTime, purrTime.delta) + 0.1, purrTime.ticks, purrTime); }
+        Debug.Log($"{self.Number}: it has {double(UnrealLifeSpanLeft(purrWorld.Get<UnrealLifeSpan>(self.Watched), purrTime.ticks, purrTime, purrTime.delta)):F2}, and this {double(UnrealLifeSpanLeft(self_UnrealLifeSpan, purrTime.ticks, purrTime, purrTime.delta)):F2}");
+    }
+    if (self.Age == 10)
+    {
+        UnrealLast(self_UnrealLifeSpan, 0.05, purrTime.ticks, purrTime);
+    }
+    if (self.Age == 13)
+    {
+        UnrealLast(self_UnrealLifeSpan, 0, purrTime.ticks, purrTime);
+    }
+    if (self.Age == 20)
+    {
+        UnrealLast(self_UnrealLifeSpan, 0.01, purrTime.ticks, purrTime);
+    }
+}
+
+event(Destroyed) ALauncher_Gone(ALauncher self, Time purrTime)
+{
+    Debug.Log($"{self.Number}: gone at {purrTime.tick}");
+}
+
+// Seconds as ticks, a whole number of them where it's that but for how a float holds it
+double UnrealTimerTicks(float seconds, float dt)
+{
+    double ticks = double(seconds) / double(dt);
+    double whole = Math.Floor(ticks + 0.5);
+    return Math.Max(Math.Abs(ticks - whole) < 0.001 + ticks * 0.000001 ? whole : ticks, 0.01);
+}
+
+[After(ALauncher_Step)]
+system UnrealLifeSpans(UnrealLifeSpan life, Time time, without AGrenade)
+{
+    if (life.due > 0 && life.due <= time.ticks + 0.001) this.Destroy();
+}
+

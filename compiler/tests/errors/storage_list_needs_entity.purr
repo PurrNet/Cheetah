@@ -1,0 +1,6 @@
+// expect: 'Count' handles Listed on an entity, and this Storage.List has none
+// expect: pass the entity: 'Storage.List(prefix, entity)' or 'Storage.List(prefix, after, entity)'
+scene Main { }
+component Shelf { int keys; }
+system Ask() { Storage.List("chunks/", "chunks/1"); }
+event(Listed listed) Count(mut Shelf shelf) { shelf.keys += listed.keys.count; }

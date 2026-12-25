@@ -1,0 +1,3 @@
+// expect: a field can't hold an Action: use it as a function's last parameter
+scene Main { }
+component Menu { Action content; }

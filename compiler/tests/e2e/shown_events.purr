@@ -1,0 +1,202 @@
+// A shown line's event (`[Shown]`): what a machine hears of it when its predictions were wrong. It is the same
+// event by the entity and the line it begins with and its order among the tick's sends of them, so a value it
+// is handed after them can be corrected without the line being shown again. An event written by hand with the
+// very same fields beside it keeps the rule every event has: the same event by all of its fields.
+//
+// A shield one player raises decides what some ticks send, as in local_events.purr, so a client that hasn't
+// heard of the shield yet predicts those ticks wrong until the server says how they went.
+
+component Target
+{
+    int id;
+}
+
+component Player { }
+
+singleton Guard
+{
+    bool up;
+}
+
+input Controls
+{
+    bool shield;
+}
+
+scene Main { }
+
+// As the C# lowering makes them: whose line, then what the line is handed
+[Shown] event Played
+{
+    Entity self;
+    int line;
+    float a0;
+    int a1;
+}
+
+event Plain
+{
+    Entity self;
+    int line;
+    float a0;
+    int a1;
+}
+
+event(EarlySpawned) Setup(with Main)
+{
+    Spawn(Target { id = 1 });
+    Spawn(Target { id = 2 });
+}
+
+event(PlayerJoined joined) AddPlayer()
+{
+    Spawn(Player, Owner { player = joined.player });
+}
+
+system Lower(mut Guard guard)
+{
+    guard.up = false;
+}
+
+system Raise(Controls controls, mut Guard guard, with Player)
+{
+    if (controls.shield) guard.up = true;
+}
+
+// What the ticks send. The shield is up at ticks 89 to 92 and 149 to 152.
+system Show(Target target, Guard guard, Time time)
+{
+    // Both targets, with a value the shield decides: a tick that ran again hands another
+    if (time.tick == 151)
+    {
+        Send(Played { self = this, line = 11, a0 = guard.up ? 4 : 3, a1 = target.id });
+        Send(Plain { self = this, line = 11, a0 = guard.up ? 4 : 3, a1 = target.id });
+    }
+    if (target.id != 1) return;
+    // The ticks around a wrong guess run again, and each sends these again with what it had by then
+    if (time.tick >= 85 && time.tick < 96)
+    {
+        Send(Played { self = this, line = 7, a0 = guard.up ? 1.5 : 1.25, a1 = time.tick });
+        Send(Plain { self = this, line = 7, a0 = guard.up ? 1.5 : 1.25, a1 = time.tick });
+    }
+    // Sent as predicted; the server never sent it
+    if (time.tick == 90 && !guard.up) Send(Played { self = this, line = 8, a0 = 2, a1 = time.tick });
+    // Only the tick as the server ran it has this
+    if (time.tick == 150 && guard.up) Send(Played { self = this, line = 9, a0 = 3, a1 = time.tick });
+    // The same line twice in a tick every machine has right: two events, in the order sent
+    if (time.tick == 120)
+    {
+        Send(Played { self = this, line = 10, a0 = 1, a1 = time.tick });
+        Send(Played { self = this, line = 10, a0 = 2, a1 = time.tick });
+    }
+    // ...and twice in a tick that runs again with other values: still two
+    if (time.tick == 152)
+    {
+        Send(Played { self = this, line = 12, a0 = guard.up ? 10 : 20, a1 = time.tick });
+        Send(Played { self = this, line = 12, a0 = guard.up ? 11 : 21, a1 = time.tick });
+    }
+}
+
+// What this machine heard, as it predicted and once the server confirmed it
+local singleton Heard
+{
+    int played;         // Shown events heard, of every line
+    int line7;
+    int line7Ticks;     // A bit for each tick from 85 whose line 7 was heard
+    int line7Again;     // ...heard for a tick that had been heard
+    float line7Sum;     // What it was handed, as first shown
+    int plain7;         // The event written by hand, with the same fields
+    int plain7Ticks;
+    int plain7Again;    // ...heard again for a tick a correction changed the value of
+    int wrong;          // Line 8: predicted, and the server never had it
+    int late;           // Line 9: only the server's tick has it
+    int lateTick;
+    int both;           // Line 11: heard, a bit for each target
+    int bothAgain;
+    float bothSum;
+    int plainBoth;      // ...and the event written by hand, heard for each value
+    int twice;          // Line 10
+    int twiceOrder;     // What each was handed, in the order heard: the first's tens, the second's units
+    int pair;           // Line 12
+    float pairSum;
+    int other;          // An event whose entity isn't target 1 or 2
+    int sure;           // Confirmed, of every line
+    int sure7;
+    float sure7Sum;
+    int sureWrong;
+    int sureLate;
+    float sureBothSum;
+    int surePair;
+    float surePairSum;
+}
+
+local event(Played played) HearPlayed(mut Heard heard, query (Target target) targets)
+{
+    heard.played += 1;
+    mut int id = 0;
+    foreach (var row in targets)
+    {
+        if (row.entity == played.self) id = row.target.id;
+    }
+    if (id == 0) heard.other += 1;
+    if (played.line == 7)
+    {
+        var bit = 1 << (played.a1 - 85);
+        heard.line7 += 1;
+        if ((heard.line7Ticks & bit) != 0) heard.line7Again += 1;
+        heard.line7Ticks |= bit;
+        heard.line7Sum += played.a0;
+    }
+    if (played.line == 8) heard.wrong += 1;
+    if (played.line == 9)
+    {
+        heard.late += 1;
+        heard.lateTick = played.a1;
+    }
+    if (played.line == 10)
+    {
+        heard.twice += 1;
+        heard.twiceOrder = heard.twiceOrder * 10 + int(played.a0);
+    }
+    if (played.line == 11)
+    {
+        if ((heard.both & (1 << id)) != 0) heard.bothAgain += 1;
+        heard.both |= 1 << id;
+        heard.bothSum += played.a0;
+    }
+    if (played.line == 12)
+    {
+        heard.pair += 1;
+        heard.pairSum += played.a0;
+    }
+}
+
+local event(Plain plain) HearPlain(mut Heard heard)
+{
+    if (plain.line == 7)
+    {
+        var bit = 1 << (plain.a1 - 85);
+        heard.plain7 += 1;
+        if ((heard.plain7Ticks & bit) != 0) heard.plain7Again += 1;
+        heard.plain7Ticks |= bit;
+    }
+    if (plain.line == 11) heard.plainBoth += 1;
+}
+
+local event(verified Played played) SurePlayed(mut Heard heard)
+{
+    heard.sure += 1;
+    if (played.line == 7)
+    {
+        heard.sure7 += 1;
+        heard.sure7Sum += played.a0;
+    }
+    if (played.line == 8) heard.sureWrong += 1;
+    if (played.line == 9) heard.sureLate += 1;
+    if (played.line == 11) heard.sureBothSum += played.a0;
+    if (played.line == 12)
+    {
+        heard.surePair += 1;
+        heard.surePairSum += played.a0;
+    }
+}

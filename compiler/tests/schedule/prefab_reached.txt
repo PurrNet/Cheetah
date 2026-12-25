@@ -1,0 +1,50 @@
+prefab_reached: 11 systems each tick, 1 stage deep; 11 can run alongside others.
+A system starts once everything it runs after is done.
+
+stage 1  MakePlayer  (per entity)
+         reads Spawner
+         alongside MakeOther, MakeWaves, MakeFirst, MakeLair, MakeDen, MakeChest, MakeHand, GiveHand, MakeBag, MakeTrap
+stage 1  MakeOther  (per entity)
+         reads Spawner
+         alongside MakePlayer, MakeWaves, MakeFirst, MakeLair, MakeDen, MakeChest, MakeHand, GiveHand, MakeBag, MakeTrap
+stage 1  MakeWaves  (per entity)
+         reads Spawner
+         alongside MakePlayer, MakeOther, MakeFirst, MakeLair, MakeDen, MakeChest, MakeHand, GiveHand, MakeBag, MakeTrap
+stage 1  MakeFirst  (per entity)
+         reads Spawner
+         alongside MakePlayer, MakeOther, MakeWaves, MakeLair, MakeDen, MakeChest, MakeHand, GiveHand, MakeBag, MakeTrap
+stage 1  MakeLair  (per entity)
+         reads Lair
+         alongside MakePlayer, MakeOther, MakeWaves, MakeFirst, MakeDen, MakeChest, MakeHand, GiveHand, MakeBag, MakeTrap
+stage 1  MakeDen  (per entity)
+         reads Den
+         alongside MakePlayer, MakeOther, MakeWaves, MakeFirst, MakeLair, MakeChest, MakeHand, GiveHand, MakeBag, MakeTrap
+stage 1  MakeChest  (per entity)
+         reads Chest
+         alongside MakePlayer, MakeOther, MakeWaves, MakeFirst, MakeLair, MakeDen, MakeHand, GiveHand, MakeBag, MakeTrap
+stage 1  MakeHand  (per entity)
+         reads Hand
+         alongside MakePlayer, MakeOther, MakeWaves, MakeFirst, MakeLair, MakeDen, MakeChest, GiveHand, MakeBag, MakeTrap
+stage 1  GiveHand  (per entity)
+         alongside MakePlayer, MakeOther, MakeWaves, MakeFirst, MakeLair, MakeDen, MakeChest, MakeHand, MakeBag, MakeTrap
+stage 1  MakeBag  (per entity)
+         alongside MakePlayer, MakeOther, MakeWaves, MakeFirst, MakeLair, MakeDen, MakeChest, MakeHand, GiveHand, MakeTrap
+stage 1  MakeTrap  (per entity)
+         reads Trap
+         alongside MakePlayer, MakeOther, MakeWaves, MakeFirst, MakeLair, MakeDen, MakeChest, MakeHand, GiveHand, MakeBag
+
+Event handlers, at the end of the tick, as their events are sent:
+         EarlySpawned: Setup
+
+Transforms that prefabs offer (a Unity GameObject's own, which no PurrEntity lists): 0 of 12 kept. An entity keeps one that code can reach, and has none otherwise.
+         Spawn(Level) (prefab_reached.purr:28): none of 2 kept
+         Spawn(Wolf) (prefab_reached.purr:47): none of 1 kept
+         Spawn(Bear) (prefab_reached.purr:47): none of 1 kept
+         Spawn(Wolf) (prefab_reached.purr:48): none of 1 kept
+         Spawn(Bear) (prefab_reached.purr:48): none of 1 kept
+         Spawn(Wolf) (prefab_reached.purr:49): none of 1 kept
+         Spawn(Bear) (prefab_reached.purr:49): none of 1 kept
+         Spawn(Wolf) (prefab_reached.purr:54): none of 1 kept
+         Spawn(Bear) (prefab_reached.purr:54): none of 1 kept
+         Spawn(Wolf) (prefab_reached.purr:56): none of 1 kept
+         Spawn(Bear) (prefab_reached.purr:56): none of 1 kept

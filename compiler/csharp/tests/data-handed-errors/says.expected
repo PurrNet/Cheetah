@@ -1,0 +1,7 @@
+# What a message advises, where the advice is the point: `<ID> <text>` (compiler/csharp/Cli/Program.cs, CheckErrors).
+
+PCS0534 so it can't also go in `items` (by `Take`). To move it, take it out first (`var moved = ground[0]; ground.RemoveAt(0);`), then store `moved`.
+PCS0534 `i` was already stored in `items` (by `Take`)
+PCS0534 so it can't also go in `item` (by `new Slot`).
+PCS0534 Each loop iteration stores the same `item` in `items`. Create a new `Item` for each.
+PCS0535 `q` is never `null` in simulated code. Test what `line.TryDequeue` returns: `if (line.TryDequeue(out var q)) ...`.

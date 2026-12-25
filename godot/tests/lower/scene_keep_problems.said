@@ -1,0 +1,5 @@
+11:26 `get_tree().current_scene` is this machine's node of the scene
+12:40 `get_tree().current_scene.get_child_count()` reaches the scene's nodes as this machine holds them
+13:27 `get_tree().current_scene.scene_file_path` is read in simulated code, not set
+14:33 `get_tree().current_scene.position` reaches the scene's nodes as this machine holds them
+15:2 `reparent(get_tree().root)` keeps the node when the scene changes, and takes nothing more

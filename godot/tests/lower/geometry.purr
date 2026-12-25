@@ -1,0 +1,38 @@
+// Generated from the project's simulated GDScript by Purr's Godot addon. Do not edit: edit the scripts.
+settings { title = "Test"; tickRate = 60; maxPlayers = 16; }
+scene Main { }
+component GodotSource { int node; } // Which node of the main scene an entity stands for
+component GodotScene { int scene; } // Which scene an entity code instantiated stands for
+
+component Terrain
+{
+    int triangles = 0;
+    float3 center = float3(0, 0, 0);
+}
+
+event(EarlySpawned) Terrain__build(mut Terrain terrain)
+{
+    mut Geometry.Mesh mesh = Geometry.Mesh { };
+    mesh.AddBox(float3(0, 0, 0), float3(4.0, 1.0, 4.0));
+    mesh.Weld(0.001);
+    mesh.RecalculateNormals();
+    terrain.triangles = mesh.TriangleCount();
+    Geometry.Bounds b = mesh.GetBounds();
+    terrain.center = b.Center();
+    this.Add(Box3D.MeshCollider { vertices = mesh.vertices, indices = mesh.indices });
+}
+
+event(EarlySpawned) FillMain(with Main, mut Box3D.Physics physics)
+{
+    physics.gravity = float3(0.0, -9.8, 0.0);
+}
+
+// What this machine's code hears of Purr's own events (the runner's signals)
+[Embed] local event(PlayerJoined heard) PurrEmbed_PlayerJoined() { }
+[Embed] local event(verified PlayerJoined heard) PurrEmbed_PlayerJoined_Verified() { }
+[Embed] local event(PlayerLeft heard) PurrEmbed_PlayerLeft() { }
+[Embed] local event(verified PlayerLeft heard) PurrEmbed_PlayerLeft_Verified() { }
+[Embed] local event(verified Spawned heard) PurrEmbed_Spawned_Verified() { }
+[Embed] local event(verified Destroyed heard) PurrEmbed_Destroyed_Verified() { }
+[Embed] local event(verified Shown heard) PurrEmbed_Shown_Verified() { }
+[Embed] local event(verified Hidden heard) PurrEmbed_Hidden_Verified() { }

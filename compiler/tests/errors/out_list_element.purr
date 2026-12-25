@@ -1,0 +1,11 @@
+// expect: an indexed element can't be an 'out' argument to 'TryHalf'
+// expect: write 'out var value', then assign value to the element
+scene Main { }
+struct Cell { int half; }
+singleton Tally { List<Cell> cells; }
+bool TryHalf(int value, out int half)
+{
+    half = value / 2;
+    return value % 2 == 0;
+}
+system Run(mut Tally tally) { TryHalf(8, out tally.cells[0].half); }

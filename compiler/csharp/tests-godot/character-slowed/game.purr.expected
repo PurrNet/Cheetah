@@ -1,0 +1,31 @@
+settings
+{
+    title = "CharacterSlowedTest";
+    tickRate = 60;
+}
+
+scene Main { }
+
+component SlowedMoves
+{
+    int How;
+}
+
+event(EarlySpawned) SlowedMoves_Setup(with Main)
+{
+    Spawn(SlowedMoves, Box3D.Body, Godot.Character3D);
+}
+
+command() SlowedMoves_Slow(PlayerID sender, mut Time.Scale timeScale, with SlowedMoves)
+{
+    Time.SetScale(timeScale, 0.5, "Match.TimeScale");
+}
+
+[Tick]
+system SlowedMoves_Step(mut Box3D.Body body, mut Godot.Character3D character, SlowedMoves slowedMoves, Time time, Box3D.Physics physics)
+{
+    character.velocity = float3(0.0, 60.0, 0.0);
+    if (slowedMoves.How == 2) Godot.MoveAndSlide(physics, body, character, time.dt);
+    Godot.MoveAndCollide(physics, body, character, float3(120.0, 0.0, 0.0) * time.delta, time.dt);
+    if (slowedMoves.How == 1) Godot.MoveAndSlide(physics, body, character, time.dt);
+}

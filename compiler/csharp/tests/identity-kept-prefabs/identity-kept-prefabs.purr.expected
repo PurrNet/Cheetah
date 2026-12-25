@@ -1,0 +1,99 @@
+settings
+{
+    title = "Kept prefabs";
+    tickRate = 30;
+    maxPlayers = 2;
+}
+
+component Barracks
+{
+    List<BuildOption> options;
+    BuildOption first;
+    List<Tier> tiers;
+    List<Prefab<Unit>> unitPrefabs;
+    List<Prefab> cratePrefabs;
+    int gold = 100;
+    int next;
+    Entity<Unit> last;
+}
+
+[Tick]
+system Barracks_Train(mut Barracks barracks, World world)
+{
+    if (barracks.options.count == 0) return;
+    BuildOption current = barracks.options[barracks.next % barracks.options.count];
+    if (barracks.gold < current.cost) return;
+    barracks.gold -= current.cost;
+    var unit = Spawn(current.prefab, Transform { localPosition = world.LocalToWorld(current.at).c3.xyz, localRotation = quaternion.identity }, Unit { health = 20, from = this });
+    barracks.last = unit;
+    barracks.next++;
+}
+
+[Tick]
+system Barracks_Extra(Transform transform, Barracks barracks)
+{
+    if (barracks.unitPrefabs.count > 0) Spawn(barracks.unitPrefabs[barracks.next % barracks.unitPrefabs.count]);
+    foreach (Prefab crate in barracks.cratePrefabs) Spawn(crate, Transform { localPosition = transform.position, localRotation = quaternion.identity });
+    if (barracks.first.prefab != default) Spawn(barracks.first.prefab);
+    foreach (Tier tier in barracks.tiers)
+    {
+        if (tier.level > 1) Barracks_Make(transform, tier.best);
+    }
+}
+
+[Tick]
+system Barracks_More(Barracks barracks)
+{
+    if (barracks.unitPrefabs.count > 1) Spawn(barracks.unitPrefabs[1]).SetParent(this, false);
+    var picked = Barracks_Cheapest(barracks);
+    if (picked != default) Spawn(picked);
+    if (barracks.unitPrefabs.count > 0)
+    {
+        Prefab<Unit>[2] pair = [barracks.unitPrefabs[0], barracks.first.prefab];
+        Spawn(pair[barracks.next % 2]);
+    }
+}
+
+component Crate
+{
+    int weight = 1;
+}
+
+scene Main { }
+
+component Unit
+{
+    int health = 10;
+    Entity<Barracks> from;
+}
+
+struct BuildOption
+{
+    Prefab<Unit> prefab;
+    Entity at;
+    int cost;
+}
+
+struct Tier
+{
+    BuildOption best;
+    int level;
+}
+
+void Barracks_Make(Transform transform, BuildOption option)
+{
+    Spawn(option.prefab, Transform { localPosition = transform.position, localRotation = quaternion.identity });
+}
+
+Prefab<Unit> Barracks_Cheapest(Barracks barracks)
+{
+    mut Prefab<Unit> found = default;
+    mut int least = 2147483647;
+    foreach (BuildOption option in barracks.options)
+    {
+        if (option.cost >= least) continue;
+        least = option.cost;
+        found = option.prefab;
+    }
+    return found;
+}

@@ -1,0 +1,4 @@
+// expect: a C function can't have 'fails'
+enum ReadError { Missing }
+extern int ReadFile(string path) fails ReadError;
+scene Main { }

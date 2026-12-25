@@ -1,0 +1,96 @@
+settings
+{
+    title = "Typed references, run";
+    tickRate = 30;
+    maxPlayers = 2;
+}
+
+component Body
+{
+    int mass;
+}
+
+component Enemy
+{
+    int health;
+    int leaves;
+    int age;
+}
+
+[Tick]
+system Enemy_Ages(mut Enemy enemy)
+{
+    enemy.age++;
+    if (enemy.age == enemy.leaves) this.Remove(Enemy);
+}
+
+component Probe
+{
+    Entity<Enemy> real;
+    Entity<Enemy> fake;
+    Entity<Enemy> gone;
+    Entity whatever;
+    int ticks;
+    int isReal;
+    int isFake;
+    int isGone;
+    int health;
+    int fakeHealth;
+    int goneHealth;
+    int mass;
+    int fakeMass;
+    int goneMass;
+    int whateverMass;
+}
+
+[Tick]
+system Probe_Reads(mut Probe probe, World world)
+{
+    probe.ticks++;
+    probe.isReal = world.Has<Enemy>(probe.real) ? 1 : 0;
+    probe.isFake = world.Has<Enemy>(probe.fake) ? 1 : 0;
+    probe.isGone = world.Has<Enemy>(probe.gone) ? 1 : 0;
+    probe.health = world.Get<Enemy>(probe.real).health;
+    probe.fakeHealth = world.Get<Enemy>(probe.fake).health;
+    probe.goneHealth = world.Get<Enemy>(probe.gone).health;
+    probe.mass = world.Get<Body>(probe.real).mass;
+    probe.fakeMass = world.Get<Body>(probe.fake).mass;
+    probe.goneMass = world.Get<Body>(probe.gone).mass;
+    probe.whateverMass = world.Get<Body>(probe.whatever).mass;
+}
+
+[Tick]
+system Probe_Changes(Probe probe, mut World world)
+{
+    world.Edit<Body>(probe.real, body)
+    {
+        body.mass += 1;
+    }
+    world.Edit<Body>(probe.fake, body)
+    {
+        body.mass += 1;
+    }
+    world.Edit<Body>(probe.gone, body)
+    {
+        body.mass += 1;
+    }
+}
+
+[Tick]
+system Probe_Ends(Probe probe)
+{
+    if (probe.ticks == 6) probe.fake.Destroy();
+    if (probe.ticks == 6) probe.gone.Destroy();
+    if (probe.ticks == 8) Maybe(probe.whatever).Destroy();
+    if (probe.ticks == 8) probe.real.Destroy();
+}
+
+scene Main { }
+
+event(EarlySpawned) Rules_Setup(with Main)
+{
+    var real = Spawn(Enemy { health = 9 }, Body { mass = 10 });
+    var fake = Spawn(Body { mass = 20 });
+    var gone = Spawn(Enemy { health = 7, leaves = 3 }, Body { mass = 30 });
+    Spawn(Probe { real = real, fake = Entity<Enemy>(fake), gone = gone, whatever = fake });
+}

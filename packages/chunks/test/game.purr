@@ -1,0 +1,56 @@
+using Chunks;
+
+scene Main;
+
+component Walker { int number; }
+component Tree { } // what the game puts in a chunk, seen only by those near it
+
+// The host (game_test.c) says where each viewer is and in which dimension, and reads what came of it
+singleton Control
+{
+    bool placeViewer;
+    float3 a;
+    float3 b;
+    int dimensionB;
+    int loadings;
+    int unloadings;
+    string key; // a chunk's name in a store...
+    string corner; // ...and that of the chunk at (-1, 0, -1)
+}
+
+event(EarlySpawned) Start(with Main, mut Streaming streaming, mut Control control)
+{
+    Spawn(Explorer, Viewer { player = PlayerID(0), dimension = 99, radius = int3(1, 0, 0) });
+    streaming.linger = 5;
+    control.key = Key(int3(-1, 0, 25), 7);
+    Spawn(Transform { localScale = float3(1) }, Viewer { player = PlayerID(0), radius = int3(1, 0, 1) }, Walker { number = 0 });
+    Spawn(Transform { localScale = float3(1) }, Viewer { player = PlayerID(1), radius = int3(1, 0, 1) }, Walker { number = 1 });
+    // An unassigned viewer (player == default) must not spawn Audience.None chunks or thrash
+    Spawn(Transform { localPosition = float3(500, 0, 0), localScale = float3(1) }, Viewer { radius = int3(1, 0, 1) });
+}
+
+component Explorer { }
+
+system Place(with Explorer, without Transform, Control control)
+{
+    if (control.placeViewer) this.Add(Transform { localPosition = float3(32, 0, 0) });
+}
+
+[Before(Chunks.Want)] // so the chunks follow this tick's move, not the last's
+system Walk(mut Transform transform, mut Viewer viewer, Walker walker, Control control)
+{
+    transform.position = walker.number == 0 ? control.a : control.b;
+    if (walker.number == 1) viewer.dimension = control.dimensionB;
+}
+
+event(Loading) Fill(Chunk chunk, mut Control control)
+{
+    control.loadings++;
+    if (chunk.at.x == -1 && chunk.at.z == -1) control.corner = Key(chunk);
+    Spawn(Tree, Visibility { group = chunk.group });
+}
+
+event(Unloading) Save(with Chunk, mut Control control)
+{
+    control.unloadings++;
+}

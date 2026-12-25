@@ -1,0 +1,15 @@
+// expect: Sample can't call Task.Count, which is for match code
+// expect: call it from a system, a match handler or a match task
+component Unit { int hp; }
+scene Main { }
+event(EarlySpawned) Setup(with Main) { Spawn(Unit); }
+async void Burn(mut Unit unit) { await Wait.Ticks(1); unit.hp -= 1; }
+local singleton Picked { Entity one; }
+input PlayerInput
+{
+    int tasks;
+    Sample(Picked picked)
+    {
+        tasks = Task.Count(picked.one);
+    }
+}

@@ -1,0 +1,7 @@
+// expect: Item has no field 'Sword'
+// expect: 'Sword' is a row, so read it from the type: 'Item.Sword'
+data Item { int maxStack = 99; }
+data Item Sword { }
+singleton Shop { Item item; }
+scene Main { }
+system Pick(mut Shop shop) { shop.item = shop.item.Sword; }

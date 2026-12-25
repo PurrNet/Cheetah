@@ -1,0 +1,9 @@
+// expect: 'Set' isn't generic, so it takes no types
+component Secret { int value; }
+component Value
+{
+    int value;
+    mut void Set(int next) { value = next; }
+}
+system Change(mut Value value) { value.Set<Secret>(1); }
+scene Main { }

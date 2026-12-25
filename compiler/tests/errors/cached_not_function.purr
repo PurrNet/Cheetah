@@ -1,0 +1,3 @@
+// expect: 'cached' must come before a function: 'cached Box Bounds(Catalog catalog, int def) { ... }'
+scene Main { }
+cached component Body { float x; }

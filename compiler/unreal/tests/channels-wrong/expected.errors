@@ -1,0 +1,35 @@
+Wrong.h:18:39: error: PUE0005: write the channel here, like ECC_Pawn or ECC_GameTraceChannel1
+   18 | 		Body->SetCollisionResponseToChannel(Way, ECR_Block);
+      | 		                                    ^
+Wrong.h:19:49: error: PUE0005: write ECR_Block, ECR_Overlap or ECR_Ignore here, or a choice of two: bGhost ? ECR_Ignore : ECR_Block
+   19 | 		Body->SetCollisionResponseToChannel(ECC_Pawn, Way);
+      | 		                                              ^
+Wrong.h:20:67: error: PUE0005: write ECR_Block, ECR_Overlap or ECR_Ignore here, or a choice of two: bGhost ? ECR_Ignore : ECR_Block
+   20 | 		Body->SetCollisionResponseToChannel(ECC_Pawn, Way ? ECR_Block : ECR_Max);
+      | 		                                                                ^
+Wrong.h:21:9: error: PUE0005: it takes 2 values, not 1
+   21 | 		Body->SetCollisionResponseToChannel(ECC_Pawn);
+      | 		      ^
+Wrong.h:22:43: error: PUE0005: write ECR_Block, ECR_Overlap or ECR_Ignore here, or a choice of two: bGhost ? ECR_Ignore : ECR_Block
+   22 | 		Body->SetCollisionResponseToAllChannels(ECC_Pawn);
+      | 		                                        ^
+Wrong.h:23:32: error: PUE0005: write a kind of object here, like ECC_Pawn, ECC_WorldDynamic or one of the project's own, ECC_GameTraceChannel1
+   23 | 		Body->SetCollisionObjectType(ECC_Visibility);
+      | 		                             ^
+      = note: a channel that only traces ask on is no kind of object. The project's own kinds are in Project Settings > Collision > Object Channels
+Wrong.h:24:9: error: PUE0007: a UPurrBodyComponent has no SetCollisionResponse
+   24 | 		Body->SetCollisionResponse(ECC_Pawn, ECR_Block);
+      | 		      ^
+      = note: did you mean 'SetCollisionResponseToChannel'?
+Wrong.h:25:9: error: PUE0007: a UPurrBodyComponent has no SetCollisionProfileName
+   25 | 		Body->SetCollisionProfileName(TEXT("BlockAll"));
+      | 		      ^
+      = note: write what the preset says: Body->SetCollisionResponseToAllChannels(ECR_Block); and then Body->SetCollisionResponseToChannel(ECC_Pawn, ECR_Ignore);
+Wrong.h:26:9: error: PUE0007: a UPurrBodyComponent has no SetCollisionEnabled
+   26 | 		Body->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+      | 		      ^
+      = note: write SetActorEnableCollision(false), which takes the Actor's body out of the match until it's true again, or turn one component off by its own name: Shield->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+Wrong.h:27:8: error: PUE0007: a collision component has no SetCollisionResponseToChannel in simulated code
+   27 | 		Box->SetCollisionResponseToChannel(ECC_Pawn, ECR_Ignore);
+      | 		     ^
+      = note: what the Actor meets is its body's, for all its components: Body->SetCollisionResponseToChannel(ECC_Pawn, ECR_Ignore)

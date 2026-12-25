@@ -1,0 +1,7 @@
+// expect: Sample can only have one Devices parameter
+input PlayerInput
+{
+    bool jump;
+    Sample(Devices devices, Devices other) { jump = devices.keyboard.space.pressed; }
+}
+scene Main { }

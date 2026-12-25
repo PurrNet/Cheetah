@@ -1,0 +1,7 @@
+// expect: the World has no method 'Find'. It has Get, Has, TryGet, Set, Edit, GetPrevious, HasPrevious, TryGetPrevious, Exists, Parent, ParentToWorld, LocalToWorld, ChildCount, Child, FirstChild and NextSibling
+component Health { int value; }
+scene Main { }
+system Read(World world, with Health)
+{
+    var h = world.Find<Health>(this);
+}

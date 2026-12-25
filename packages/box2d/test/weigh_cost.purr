@@ -1,0 +1,32 @@
+using Box2D;
+
+// What the package's Weigh costs a tick where no body has a Weight (weigh_cost.c, weigh_cost.mjs): a floor and
+// `Bench.bodies` boxes a meter across in stacks of ten, a stack every two meters, none ever asleep, so every step
+// moves them all. Built with the package as it is and with Weigh taken out of it (packages/CMakeLists.txt), and each
+// with WEIGHABLE, where a spawn of a body with a Weight is in the game but never runs: the world has the archetype of
+// a weighed body, with no row in it, which Weigh's loop then goes through.
+scene Main { }
+
+singleton Bench
+{
+    int bodies; // Spawned by the next tick
+    bool weighed; // Never set: WEIGHABLE's spawn of a weighed body is there, and never runs
+}
+
+system Populate(mut Bench bench)
+{
+    if (bench.bodies <= 0)
+        return;
+    Spawn(Body { type = BodyType.Static, position = float2(0, -0.5) }, Box { size = float2(4000, 1) });
+    for (int i = 0; i < bench.bodies; i++)
+    {
+        float x = float(i / 10) * 2 - float(bench.bodies / 10);
+        float y = float(i % 10) + 0.5;
+        Spawn(Body { position = float2(x, y), sleepSpeed = 0 }, Box);
+    }
+#if WEIGHABLE
+    if (bench.weighed)
+        Spawn(Body { position = float2(0, 50) }, Box, Weight { mass = 2 });
+#endif
+    bench.bodies = 0;
+}

@@ -1,0 +1,30 @@
+{ "version": 1, "assembly": "Game",
+  "identities": [
+    { "name": "Health", "class": "Health", "file": "Health.cs", "line": 3, "transform": false,
+      "fields": [
+        { "name": "hp", "key": "hp", "kind": "state", "serialized": true, "shape": 0, "default": "3" },
+        { "name": "falls", "key": "falls", "kind": "state", "serialized": true, "shape": 0 }
+      ],
+      "requires": [],
+      "touches": ["Box3D.Touched"],
+      "methods": [{ "purr": "Health_Landed", "method": "Landed", "kind": "on", "line": 9 }],
+      "commands": [] },
+    { "name": "Spikes", "class": "Spikes", "file": "Spikes.cs", "line": 9, "transform": false,
+      "fields": [
+        { "name": "damage", "key": "damage", "kind": "state", "serialized": true, "shape": 0, "default": "1" },
+        { "name": "lastCollider", "key": "lastCollider", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "bodies", "key": "bodies", "kind": "state", "serialized": true, "shape": 0 }
+      ],
+      "requires": [],
+      "touches": ["Box3D.Touched"],
+      "methods": [{ "purr": "Spikes_Hurt", "method": "Hurt", "kind": "on", "line": 16 }],
+      "commands": [] }
+  ],
+  "shapes": [
+    { "form": "number", "type": "int" },
+    { "form": "entity", "type": "Entity" }
+  ],
+  "enums": [],
+  "classes": [
+    { "name": "Rules", "class": "Rules", "file": "Rules.cs", "line": 13, "methods": [{ "purr": "Rules_Setup", "method": "Setup", "kind": "on", "line": 16 }], "commands": [] }
+  ] }

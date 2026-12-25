@@ -1,0 +1,62 @@
+settings
+{
+    title = "OnChangedAndSpawn";
+    tickRate = 60;
+}
+
+scene Main { }
+
+component Drone
+{
+    float Heat;
+    int Changes;
+    local float LastDelta;
+}
+
+[Tick]
+system Drone_Step(mut Drone drone)
+{
+    drone.Heat += 1.0;
+}
+
+event(Changed<Drone.Heat> purrChange) Drone_OnHeat(mut Drone drone)
+{
+    float oldHeat = purrChange.old;
+    float newHeat = purrChange.value;
+    if (newHeat > oldHeat) drone.Changes += 1;
+}
+
+component Spawner
+{
+    int Spawned;
+}
+
+event(EarlySpawned) Spawner_Init(with Main)
+{
+    Spawn(Spawner);
+}
+
+[Tick]
+system Spawner_Tick(mut Spawner spawner)
+{
+    if (spawner.Spawned == 0)
+    {
+        float angle = 0.5;
+        Entity<Drone> drone = Spawn(Drone { Heat = 2.0 }, Transform { localPosition = float3(Math.Cos(angle), 0.0, Math.Sin(angle)), localRotation = GodotScene0__rotation() }, GodotScene { scene = 0 });
+        drone.SetParent(this, false);
+        Entity<Drone> child = Spawn(Drone, Transform { localPosition = GodotScene0__position(), localRotation = GodotScene0__rotation() }, GodotScene { scene = 0 });
+        child.SetParent(drone, false);
+        spawner.Spawned = 1;
+    }
+}
+
+float3 GodotScene0__position() { return default; } // @scene 0 @position float3
+
+quaternion GodotScene0__rotation() { return quaternion.identity; } // @scene 0 @rotation quaternion
+
+// What purrc --embed hears for the C# that hears `Changed<Drone.Heat>` on this machine ([On<T>, Local])
+[Embed]
+local event(verified Changed<Drone.Heat> heard) PurrEmbed_Changed_Drone_Heat__Drone_Verified(with Drone) { }
+
+// Which PackedScene an instantiated simulated node stands for (synced by PurrRunner)
+component GodotScene { int scene; }

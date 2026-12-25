@@ -1,0 +1,125 @@
+settings
+{
+    title = "Arrays";
+    tickRate = 30;
+    maxPlayers = 2;
+}
+
+component Board
+{
+    List<Mark> marks = [default, default, default];
+    List<int> scores;
+    List<int> best;
+    int total;
+}
+
+[Tick]
+system Board_OnTick(mut Board board)
+{
+    {
+        mut var taken = board.marks[0];
+        taken.Hit();
+        board.marks[0] = taken;
+    }
+    board.marks[1].hits += 2;
+    board.marks[2].label = "last";
+    if (board.scores.count < board.marks.count)
+    {
+        var length = board.marks.count;
+        board.scores.Clear();
+        board.scores.Resize(length);
+    }
+    Board_Add(board.scores, board.marks[0].hits);
+    board.best.Resize(2);
+    board.best[0] = Math.Max(board.best[0], Board_Total(board.scores));
+    int[3] weights = [3, 2, 1];
+    board.total = Board_Total(board.scores) * weights[0];
+    mut List<int> top = board.scores;
+    top[0] = 0;
+    board.total += Board_Total(top) + Board_Blank(2).count;
+}
+
+component Spawner
+{
+    List<Round> rounds;
+    List<Entity> waypoints;
+    List<int> costs = [10, 20, 30];
+    int[4] lanes;
+    List<int> sent;
+    int index;
+    int gold;
+    float3 at;
+}
+
+event(EarlySpawned) Spawner_OnEarlySpawned(mut Spawner spawner)
+{
+    {
+        var length = spawner.rounds.count;
+        spawner.sent.Clear();
+        spawner.sent.Resize(length);
+    }
+}
+
+[Tick]
+system Spawner_OnTick(mut Spawner spawner, World world)
+{
+    if (spawner.index >= spawner.rounds.count) return;
+    Round round = spawner.rounds[spawner.index];
+    spawner.sent[spawner.index] += round.count;
+    foreach (int cost in spawner.costs) spawner.gold += cost;
+    if (spawner.waypoints.count > 0) spawner.at = world.LocalToWorld(spawner.waypoints[spawner.index % spawner.waypoints.count]).c3.xyz;
+    spawner.lanes[spawner.index % spawner.lanes.count]++;
+    spawner.index++;
+}
+
+scene Main { }
+
+component Post
+{
+    int id;
+}
+
+event(EarlySpawned) Game_Setup(with Main)
+{
+    var post = Spawn(Post { id = 1 }, Transform { localPosition = float3(1, 0, 0) });
+    Spawn(Spawner { rounds = [Round { count = 2 }, Round { count = 4, rate = 2.0 }], waypoints = [post] });
+    Spawn(Board { scores = [1, 2], best = [default] });
+}
+
+struct Mark
+{
+    int hits;
+    string label;
+
+    mut void Hit()
+    {
+        hits++;
+    }
+}
+
+void Board_Add(mut List<int> values, int by)
+{
+    for (int i = 0; i < values.count; i++) values[i] += by;
+}
+
+int Board_Total(List<int> values)
+{
+    mut int sum = 0;
+    foreach (int value in values) sum += value;
+    return sum;
+}
+
+List<int> Board_Blank(int count)
+{
+    {
+        mut List<int> made = [];
+        made.Resize(count);
+        return made;
+    }
+}
+
+struct Round
+{
+    int count;
+    float rate = 1.0;
+}

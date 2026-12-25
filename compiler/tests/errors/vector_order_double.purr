@@ -1,0 +1,5 @@
+// expect: operator '>=' can't be used with double2 and float2
+// expect: '>=' can't compare vectors. Compare components, like 'a.x >= b.x', or lengths, like 'Math.LengthSq(a) >= Math.LengthSq(b)'
+singleton Marks { double2 a; float2 b; bool after; }
+scene Main { }
+system Check(mut Marks marks) { marks.after = marks.a >= marks.b; }

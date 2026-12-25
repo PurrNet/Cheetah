@@ -1,0 +1,56 @@
+// What a match came to, read from its world as JSON (purr_game.match_result): one marked struct is the whole result.
+settings { tickRate = 60; maxPlayers = 4; }
+
+enum Medal { Gold, Silver }
+
+struct Placement
+{
+    PlayerID player;
+    int score;
+    float seconds;
+    Medal medal;
+    string name;
+}
+
+struct RaceResult
+{
+    PlayerID winner;
+    PlayerID nobody;
+    [Json("placed")] List<Placement> placements;
+    Map<PlayerID, int> laps;
+    Set<PlayerID> left;
+    Map<string, int> said;       // Its keys can be a player's own words
+    List<string> words;
+    float3 at;
+}
+
+scene Main { }
+singleton Race
+{
+    int ticks;
+    [MatchResult] RaceResult result;
+}
+
+event(PlayerJoined e) Enter(mut Race race)
+{
+    race.result.laps[e.player] = 0;
+}
+
+event(PlayerLeft e) Leave(mut Race race) { race.result.left.Add(e.player); }
+
+system Run(mut Race race)
+{
+    race.ticks++;
+    var laps = race.result.laps;
+    foreach (var lap in laps) race.result.laps[lap.key] = race.ticks * 2;
+    if (race.ticks != 3) return;
+    foreach (var lap in laps)
+    {
+        race.result.placements.Add(Placement { player = lap.key, score = 10, seconds = 1.5, medal = Medal.Silver, name = "Ann \"2\"" });
+        race.result.winner = lap.key;
+    }
+    race.result.said["$player"] = 9;
+    race.result.words.Add("$player");
+    race.result.at = float3(1, 2, 3);
+    Scene.Finish();
+}

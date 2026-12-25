@@ -1,0 +1,36 @@
+// Generated from the project's simulated C++ by purr. Do not edit: edit the C++.
+settings { title = "smooth"; tickRate = 60; maxPlayers = 16; zUp = true; meter = 100; }
+scene Main { }
+
+component ASimulatedActor
+{
+}
+
+component ACrane
+{
+    [Position] float3 Tip = float3(0, 0, 300);
+    [Rotation] quaternion Turn = quaternion.identity;
+    [Position] float2 Shadow;
+    [Position] float Height = 0;
+    float3 Aim;
+}
+
+[Tick]
+system ACrane_Swing(mut ACrane self, Time purrTime)
+{
+    float Turned = purrTime.now * 90;
+    self.Turn = UnrealRotator(float3(0, Turned, 0));
+    self.Tip = Math.Rotate(self.Turn, float3(400, 0, 300));
+    self.Shadow = float2(self.Tip.x, self.Tip.y);
+    self.Height = self.Tip.z;
+    self.Aim = self.Tip;
+}
+
+quaternion UnrealRotator(float3 turn) // FRotator::Quaternion: its pitch, yaw and roll are x, y and z
+{
+    float3 half = turn * 0.008726646;
+    float sp = Math.Sin(half.x); float cp = Math.Cos(half.x);
+    float sy = Math.Sin(half.y); float cy = Math.Cos(half.y);
+    float sr = Math.Sin(half.z); float cr = Math.Cos(half.z);
+    return quaternion(cr * sp * sy - sr * cp * cy, -cr * sp * cy - sr * cp * sy, cr * cp * sy - sr * sp * cy, cr * cp * cy + sr * sp * sy);
+}

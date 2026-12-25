@@ -1,0 +1,53 @@
+// A match for the package's test of casts past one-way platforms (one_way_casts_test.c): a platform 4 wide and half a
+// meter thick whose middle is 3 up, solid from above all but straight sideways, over the floor; and the same one turned a
+// quarter, solid from its -x side, at x 20. Each answer is how far up, down or along a circle of half a meter went.
+
+using Box2D;
+
+scene Main { }
+
+singleton Answers
+{
+    int ticks;
+    float up; // From under it, up 5: through it
+    float down; // From over it, down 5: onto it
+    float side; // From beside it, along 8: past it
+    float inside; // From in it, down 5: to the floor
+    float asked; // From under it with oneWay off: its underside
+    float turnedOnto; // At the turned one from its solid side
+    float turnedPast; // ...and from its other
+    int all; // How many CastAll meets going up from under it to over it
+    float ray; // A ray up through it
+}
+
+system Arrange(mut Answers a)
+{
+    a.ticks += 1;
+    if (a.ticks != 1) return;
+    Spawn(Body { type = BodyType.Static, position = float2(0, -0.5) }, Box { size = float2(60, 1) });
+    Spawn(Body { type = BodyType.Static, position = float2(0, 3) }, Box { size = float2(4, 0.5) }, OneWay { arc = 3.1 });
+    Spawn(Body { type = BodyType.Static, position = float2(20, 3), angle = 1.5707964 }, Box { size = float2(4, 0.5) }, OneWay { arc = 3.1 });
+}
+
+float Went(Physics physics, float2 from, float2 way, bool oneWay)
+{
+    if (!physics.Cast(Circle { radius = 0.5 }, from, 0, from + way, out var hit, QueryFilter { oneWay = oneWay })) return 1;
+    return hit.fraction;
+}
+
+[After(PhysicsStages.Step)]
+system Ask(Physics physics, mut Answers a)
+{
+    if (a.ticks != 3) return;
+    a.up = Went(physics, float2(0, 1), float2(0, 5), true);
+    a.down = Went(physics, float2(0, 6), float2(0, -5), true);
+    a.side = Went(physics, float2(-4, 3), float2(8, 0), true);
+    a.inside = Went(physics, float2(0, 3), float2(0, -5), true);
+    a.asked = Went(physics, float2(0, 1), float2(0, 5), false);
+    a.turnedOnto = Went(physics, float2(17, 3), float2(6, 0), true);
+    a.turnedPast = Went(physics, float2(23, 3), float2(-6, 0), true);
+    physics.CastAll(Circle { radius = 0.5 }, float2(0, 1), 0, float2(0, 6), out var hits, filter: QueryFilter { oneWay = true });
+    a.all = hits.count;
+    a.ray = 1;
+    if (physics.Raycast(float2(0, 1), float2(0, 6), out var hit, QueryFilter { oneWay = true })) a.ray = hit.fraction;
+}

@@ -1,0 +1,45 @@
+{ "version": 1, "assembly": "Game",
+  "identities": [
+    { "name": "Inventory", "class": "Inventory", "file": "Inventory.cs", "line": 7, "transform": false,
+      "fields": [
+        { "name": "slots", "key": "slots", "kind": "state", "serialized": true, "shape": 3, "default": "[]" },
+        { "name": "selected", "key": "selected", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "used", "key": "used", "kind": "state", "serialized": true, "shape": 1 }
+      ],
+      "requires": [],
+      "methods": [{ "purr": "Inventory_OnTick", "method": "OnTick", "kind": "simulate", "line": 15 }],
+      "commands": [] },
+    { "name": "Shop", "class": "Shop", "file": "Shop.cs", "line": 7, "transform": false,
+      "fields": [
+        { "name": "customer", "key": "customer", "kind": "state", "serialized": true, "shape": 4 },
+        { "name": "sold", "key": "sold", "kind": "state", "serialized": true, "shape": 1 }
+      ],
+      "requires": [],
+      "methods": [{ "purr": "Shop_Sell", "method": "Sell", "kind": "simulate", "line": 14 }],
+      "commands": [] },
+    { "name": "WaveSpawner", "class": "WaveSpawner", "file": "WaveSpawner.cs", "line": 7, "transform": false,
+      "fields": [
+        { "name": "waves", "key": "waves", "kind": "state", "serialized": true, "shape": 7, "default": "[]" },
+        { "name": "current", "key": "current", "kind": "state", "serialized": true, "shape": 5 },
+        { "name": "index", "key": "index", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "sent", "key": "sent", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "wait", "key": "wait", "kind": "state", "serialized": true, "shape": 6 }
+      ],
+      "requires": [],
+      "methods": [{ "purr": "WaveSpawner_OnTick", "method": "OnTick", "kind": "simulate", "line": 17 }],
+      "commands": [] }
+  ],
+  "shapes": [
+    { "form": "struct", "type": "Slot", "fields": [{ "name": "count", "key": "count", "shape": 1 }, { "name": "item", "key": "item", "shape": 2 }] },
+    { "form": "number", "type": "int" },
+    { "form": "string", "type": "string" },
+    { "form": "list", "type": "List<Slot>", "element": 0 },
+    { "form": "entity", "type": "Entity", "of": "Inventory" },
+    { "form": "struct", "type": "Wave", "fields": [{ "name": "count", "key": "count", "shape": 1 }, { "name": "rate", "key": "rate", "shape": 6 }, { "name": "title", "key": "title", "shape": 2 }] },
+    { "form": "number", "type": "float" },
+    { "form": "list", "type": "List<Wave>", "element": 5 }
+  ],
+  "enums": [],
+  "classes": [
+    { "name": "Game", "class": "Game", "file": "Support.cs", "line": 15, "methods": [{ "purr": "Game_Setup", "method": "Setup", "kind": "on", "line": 18 }], "commands": [] }
+  ] }

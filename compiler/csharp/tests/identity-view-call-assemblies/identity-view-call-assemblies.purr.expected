@@ -1,0 +1,50 @@
+scene Main { }
+
+event(EarlySpawned) Game_Setup(with Main)
+{
+    var bell = Spawn(Kit.Bell);
+    Spawn(Ringer { bell = bell });
+}
+
+component Ringer
+{
+    Entity<Kit.Bell> bell;
+    int pulls;
+}
+
+[Tick]
+system Ringer_Pull(mut Ringer ringer, World world)
+{
+    ringer.pulls++;
+    if (ringer.pulls == 5) Send(PurrShown_Game_int_string { line = 1438438092, a0 = ringer.pulls, a1 = "the ringer" });
+    if (!world.Has<Kit.Bell>(ringer.bell)) return;
+    if (ringer.pulls == 2) Send(PurrShown_Game_float_int_string { self = ringer.bell, line = 1886774995, a0 = 0.5, a1 = 2, a2 = "nobody" });
+    if (ringer.pulls == 3) Send(PurrShown_Game_float_int_string { self = ringer.bell, line = 1886774995, a0 = 1.0, a2 = "the ringer", a1 = 2 });
+    if (ringer.pulls == 4) Send(PurrShownVerified_Game { self = ringer.bell, line = 2132669053 });
+}
+
+[Shown]
+event PurrShownVerified_Game
+{
+    Entity self;
+    int line;
+}
+
+[Shown]
+event PurrShown_Game_float_int_string
+{
+    Entity self;
+    int line;
+    float a0;
+    int a1;
+    string a2;
+}
+
+[Shown]
+event PurrShown_Game_int_string
+{
+    Entity self;
+    int line;
+    int a0;
+    string a1;
+}

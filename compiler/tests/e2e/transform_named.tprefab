@@ -1,0 +1,84 @@
+// Prefabs as `purr unity` writes a project's: every GameObject's own Transform is `offered`. transform_named.purr says
+// which of them its code reaches, and how.
+
+// A spawner's own place and its points' are read; the fence's is nobody's
+prefab Yard
+{
+    offered Transform { localPosition = float3(1, 2, 3) };
+    Spawner { points = [North, South.Post], what = Crate };
+    entity North { offered Transform { localPosition = float3(0, 0, 10) }; }
+    entity South
+    {
+        offered Transform { localPosition = float3(0, 0, -10), localRotation = quaternion(0, 0.38268343, 0, 0.92387953) };
+        entity Post { offered Transform { localPosition = float3(2, 0, 0) }; Health; }
+        entity Sign { offered Transform { localPosition = float3(0, 3, 0) }; Health; }
+    }
+    entity Fence { offered Transform { localPosition = float3(5, 0, 0) }; Health; }
+}
+
+// The hunter's target and its spare, and what is above them; the owner is asked for its Health alone
+prefab Hunter
+{
+    offered Transform { localPosition = float3(-4, 0, 0) };
+    Chaser { target = Hare, spare = Den.Fox, owner = Lodge };
+    entity Hare { offered Transform { localPosition = float3(7, 0, 1) }; }
+    entity Den
+    {
+        offered Transform { localPosition = float3(0, 0, 6) };
+        entity Fox { offered Transform { localPosition = float3(1, 1, 1) }; }
+        entity Cub { offered Transform { localPosition = float3(1, 0, 0) }; Health; }
+    }
+    entity Lodge { offered Transform { localPosition = float3(9, 9, 9) }; Health; }
+}
+
+prefab Guard
+{
+    offered Transform { localPosition = float3(0, 0, 2) };
+    Patrol { posts = [A, B, this] };
+    entity A { offered Transform { localPosition = float3(1, 1, 0) }; }
+    entity B { offered Transform { localPosition = float3(2, 4, 0) }; }
+    entity C { offered Transform { localPosition = float3(3, 9, 0) }; Health; }
+}
+
+// A field given `this`, one given the prefab's root, and one below
+prefab Gun
+{
+    offered Transform { localPosition = float3(0, 5, 0) };
+    entity Mount
+    {
+        offered Transform { localPosition = float3(0, 1, 0), localScale = float3(2, 2, 2) };
+        Turret { muzzle = Mount.Barrel, self = this, root = this.root };
+        entity Barrel { offered Transform { localPosition = float3(0, 0, 1.5) }; }
+        entity Shield { offered Transform { localPosition = float3(0, 0, 0.5) }; Health; }
+    }
+    entity Crew { offered Transform { localPosition = float3(1, 0, 0) }; Health; }
+}
+
+prefab Station
+{
+    offered Transform { localPosition = float3(3, 0, 3) };
+    Beacon;
+    entity Mast { offered Transform { localPosition = float3(0, 8, 0) }; Health; }
+}
+
+prefab Street
+{
+    offered Transform { localPosition = float3(0, 0, 40) };
+    Health;
+    entity Light { offered Transform { localPosition = float3(0, 4, 0) }; Lamp; }
+    entity Bench { offered Transform { localPosition = float3(2, 0, 0) }; Health; }
+}
+
+prefab Gate
+{
+    offered Transform { localPosition = float3(6, 0, 0) };
+    Waiting { until = Lever };
+    entity Lever { offered Transform { localPosition = float3(0, 1, 0.5) }; }
+    entity Bell { offered Transform { localPosition = float3(0, 2, 0) }; Health; }
+}
+
+// The one prefab a spawner's `what` names; a Rock could be named too, as any prefab a value can say
+prefab Crate { offered Transform { localPosition = float3(0, 0.5, 0) }; Mark { id = 9 }; entity Lid { offered Transform; Health; } }
+
+// Nothing reaches a rock but the Spawn of a value, which could make one
+prefab Rock { offered Transform { localPosition = float3(8, 0, 8) }; Health; }

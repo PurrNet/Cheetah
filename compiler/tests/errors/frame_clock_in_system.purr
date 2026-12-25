@@ -1,0 +1,8 @@
+// expect: Frame has no member 'elapsed'
+// expect: take 'Time time' and read 'time.t', the seconds since the match started
+scene Main { }
+singleton Clock { float now; }
+system Tick(mut Clock clock)
+{
+    clock.now = Frame.elapsed;
+}

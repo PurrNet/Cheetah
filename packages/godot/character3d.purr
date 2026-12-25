@@ -1,0 +1,557 @@
+// CharacterBody3D over Box3D: MoveAndSlide, MoveAndCollide and what they leave behind, for both of Godot's languages.
+// What only some games ask of a character is there in a game whose own Purr names it
+namespace Godot;
+
+#if PACKAGE_BOX3D
+
+#if PACKAGE_NAMED_contacts
+// One of the shapes a move met: a KinematicCollision3D's of one collision index
+struct Contact3D
+{
+    Entity entity;
+    float3 point;
+    float3 normal;
+}
+
+#endif
+// What a move met: KinematicCollision3D. `there` is false where Godot has null
+struct Collision3D
+{
+    bool there;
+    Entity entity;
+    float3 point;
+    float3 normal;
+    float3 travel;
+    float3 remainder;
+#if PACKAGE_NAMED_contacts
+    List<Contact3D> contacts; // Each shape it touches where it stopped, the one above first
+#endif
+}
+
+#if PACKAGE_NAMED_Character3D
+
+// Its velocity, its settings as the scene has them, the shape it's cast as, and what its last move left it touching
+component Character3D
+{
+    float3 velocity;
+    float3 up = float3(0.0, 1.0, 0.0);
+    float floorMaxAngle = 0.785398;
+    float snap = 0.1;
+    float margin = 0.001;
+    int slides = 4;
+    bool stopOnSlope = true;
+    int shape = 2; // 0 a box (size, offset), 1 a sphere (radius, offset), 2 a capsule (radius, height, offset)
+    float3 size = float3(1.0, 2.0, 1.0);
+    float3 offset;
+    float radius = 0.5;
+    float height = 2.0;
+    bool onFloor;
+    bool onWall;
+    bool onCeiling;
+    float3 floorNormal;
+    float3 wallNormal;
+    Entity floor; // What its move in this tick left it standing on, until Character3DRides has read it
+    float3 floorVelocity; // How fast that goes, which it keeps as it leaves it
+#if PACKAGE_NAMED_meets || PACKAGE_NAMED_SetMask
+    long meets = -1; // The layers it meets
+#endif
+#if PACKAGE_NAMED_MovesBy
+    bool off; // None of its shapes is on: it goes through everything (shapes.purr)
+#endif
+#if PACKAGE_NAMED_floating
+    bool floating; // Motion Mode's Floating: no floor and no ceiling, all it meets is a wall
+    float wallMinSlide;
+#endif
+#if PACKAGE_NAMED_slid
+    List<Collision3D> slid; // What its last move met
+#endif
+#if PACKAGE_NAMED_MoveAndCollide
+    float3 shifted; // How far MoveAndCollide has taken it since the last step, where MoveAndSlide goes on from
+#endif
+#if PACKAGE_NAMED_realVelocity
+    float3 realVelocity; // get_real_velocity
+#endif
+#if PACKAGE_NAMED_lastMotion
+    float3 lastMotion; // get_last_motion
+#endif
+}
+
+// It moves only by MoveAndSlide and MoveAndCollide, in the step after they're called: a tick the match's time scale
+// gives no step leaves what they asked for
+[FixedStep, After(Box3D.PhysicsStages.Step)]
+#if PACKAGE_NAMED_MoveAndCollide
+system Character3DStill(mut Box3D.Body body, mut Character3D character)
+{
+    body.velocity = default;
+    character.shifted = default;
+}
+#else
+system Character3DStill(mut Box3D.Body body, with Character3D)
+{
+    body.velocity = default;
+}
+#endif
+
+float3 MoveStart(Box3D.Body body, Character3D character) // Where MoveAndSlide sets off from
+{
+#if PACKAGE_NAMED_MoveAndCollide
+    return body.position + character.shifted;
+#else
+    return body.position;
+#endif
+}
+
+#if PACKAGE_NAMED_realVelocity
+float3 SlideVelocity(Box3D.Body body, Character3D character, float dt) // What MoveAndSlide gave it, and not what MoveAndCollide did
+{
+#if PACKAGE_NAMED_MoveAndCollide
+    return body.velocity - character.shifted / dt;
+#else
+    return body.velocity;
+#endif
+}
+#endif
+
+Collision3D LastSlid(List<Collision3D> slid) // get_last_slide_collision
+{
+    if (slid.count == 0) return default;
+    return slid[slid.count - 1];
+}
+
+// What a script may ask of its last move is kept where a script does
+void Starts(mut Character3D character)
+{
+#if PACKAGE_NAMED_slid
+    character.slid.Clear();
+#endif
+#if PACKAGE_NAMED_lastMotion
+    character.lastMotion = default;
+#endif
+}
+
+void Moved(mut Character3D character, float3 motion) // The last piece of its move, which met nothing
+{
+#if PACKAGE_NAMED_lastMotion
+    character.lastMotion = motion;
+#endif
+}
+
+// `from` and `motion`: the piece of its move that met `hit`, which left it `gap` from what it met
+void Slid(Box3D.Physics physics, Box3D.Body body, mut Character3D character, float3 from, float3 motion, float gap, Box3D.RayHit hit, float3 normal, float3 travel, float3 rest)
+{
+#if PACKAGE_NAMED_slid
+    mut var met = Collision3D { there = true, entity = hit.entity, point = hit.point, normal = normal, travel = travel, remainder = rest };
+#if PACKAGE_NAMED_contacts
+    met.contacts = Contacts(physics, body, character, from, motion, gap, hit, normal, MostContacts);
+#endif
+    character.slid.Add(met);
+#endif
+#if PACKAGE_NAMED_lastMotion
+    character.lastMotion = travel;
+#endif
+}
+
+Box3D.QueryFilter Meets(Character3D character) // What its mask has
+{
+#if PACKAGE_NAMED_meets || PACKAGE_NAMED_SetMask
+    return Box3D.QueryFilter { category = -1, mask = character.meets };
+#else
+    return Box3D.QueryFilter { };
+#endif
+}
+
+// All of what its shape meets on that way, the nearest first
+bool CastAll(Box3D.Physics physics, Box3D.Body body, Character3D character, float3 from, float3 motion, out List<Box3D.RayHit> hits)
+{
+    var filter = Meets(character);
+    if (character.shape == 1) return physics.CastAll(Box3D.Sphere { radius = character.radius, offset = character.offset }, from, body.rotation, from + motion, out hits, body, false, filter);
+    if (character.shape == 2) return physics.CastAll(Box3D.Capsule { radius = character.radius, height = character.height, offset = character.offset }, from, body.rotation, from + motion, out hits, body, false, filter);
+    return physics.CastAll(Box3D.Box { size = character.size, offset = character.offset }, from, body.rotation, from + motion, out hits, body, false, filter);
+}
+
+#if PACKAGE_NAMED_contacts
+const int MostContacts = 6; // Of a slide, as Godot's move_and_slide keeps
+const float CastTolerance = 0.00125; // How far off where it should a cast may stop, which is Box3D's
+
+// Each shape it touches where `hit` stopped it, one contact a shape: `hit`'s, then what the same motion goes into and it's
+// no farther from than the gap it keeps. (Godot 4.7.2 with Jolt lists the same shapes, a flat one by up to four points)
+List<Contact3D> Contacts(Box3D.Physics physics, Box3D.Body body, Character3D character, float3 from, float3 motion, float gap, Box3D.RayHit hit, float3 normal, int most)
+{
+    mut List<Contact3D> contacts = [Contact3D { entity = hit.entity, point = hit.point, normal = normal }];
+    if (most <= 1) return contacts;
+    CastAll(physics, body, character, from, motion, out var hits);
+    mut bool passed = false; // `hit` itself, one of them
+    foreach (var each in hits)
+    {
+        if (contacts.count == most) break;
+        if (!passed && each.part == hit.part && each.fraction == hit.fraction)
+        {
+            passed = true;
+            continue;
+        }
+        bool touching = Math.LengthSq(each.normal) < 0.5; // It starts in it, so nothing says which way is out
+        if (!touching && (each.fraction - hit.fraction) * -Math.Dot(each.normal, motion) > gap + CastTolerance) continue;
+        contacts.Add(Contact3D { entity = each.entity, point = each.point, normal = touching ? normal : each.normal });
+    }
+    return contacts;
+}
+
+#endif
+float Skin(Character3D character) // How far it stays from what it met: a rounded shape's cast stops 5 mm inside, with 1.25 mm tolerance
+{
+    return Math.Max(character.margin, character.shape == 0 ? 0.002 : 0.008);
+}
+
+// The old platform pose can hide a wall. Only collect more hits if the closest is the support itself.
+float Travel(Box3D.Physics physics, Box3D.Body body, Character3D character, float3 at, float3 ride, Entity on)
+{
+    if (!Cast(physics, body, character, at, ride, out var hit)) return 1.0;
+    float skin = Skin(character);
+    if (hit.entity != on) return Math.Max(0.0, hit.fraction - skin / Math.Length(ride));
+    CastAll(physics, body, character, at, ride, out var hits);
+    foreach (var other in hits)
+    {
+        if (other.entity == on) continue;
+        return Math.Max(0.0, other.fraction - skin / Math.Length(ride));
+    }
+    return 1.0;
+}
+
+// What a CharacterBody3D's shape meets on its way from `from` by `motion`
+bool Cast(Box3D.Physics physics, Box3D.Body body, Character3D character, float3 from, float3 motion, out Box3D.RayHit hit)
+{
+#if PACKAGE_NAMED_MovesBy
+    hit = default;
+    if (character.off) return false;
+#endif
+    var filter = Meets(character);
+    if (character.shape == 1) return physics.Cast(Box3D.Sphere { radius = character.radius, offset = character.offset }, from, body.rotation, from + motion, out hit, body, false, true, filter);
+    if (character.shape == 2) return physics.Cast(Box3D.Capsule { radius = character.radius, height = character.height, offset = character.offset }, from, body.rotation, from + motion, out hit, body, false, true, filter);
+    return physics.Cast(Box3D.Box { size = character.size, offset = character.offset }, from, body.rotation, from + motion, out hit, body, false, true, filter);
+}
+
+#if PACKAGE_NAMED_MoveAndCollide
+// MoveAndCollide: as far along `motion` as it goes, after what moved it before since the last step, and what it met, of
+// `most` shapes at once
+Collision3D MoveAndCollide(Box3D.Physics physics, mut Box3D.Body body, mut Character3D character, float3 motion, float dt, int most = 1)
+{
+    float3 from = body.position + body.velocity * dt;
+    mut Collision3D met = default;
+    mut float3 travel = motion;
+    if (Math.LengthSq(motion) < 0.0000000001) return met;
+    if (Cast(physics, body, character, from, motion, out var hit))
+    {
+        float3 n = Math.LengthSq(hit.normal) < 0.5 ? -Math.Normalize(motion) : hit.normal;
+        if (Math.Dot(n, motion) < 0.0)
+        {
+            travel = motion * hit.fraction + n * Math.Max(character.margin, 0.002);
+            met = Collision3D { there = true, entity = hit.entity, point = hit.point, normal = n, travel = travel, remainder = motion - travel };
+#if PACKAGE_NAMED_contacts
+            met.contacts = Contacts(physics, body, character, from, motion, Skin(character), hit, n, most);
+#endif
+        }
+    }
+    character.shifted += travel;
+    body.velocity += travel / dt;
+    return met;
+}
+#endif
+
+#if PACKAGE_NAMED_floating
+// MoveAndSlide in Floating motion mode: along what it meets with the length its move had left
+bool MoveFloating(Box3D.Physics physics, mut Box3D.Body body, mut Character3D character, float dt)
+{
+    character.onFloor = false;
+    character.onWall = false;
+    character.onCeiling = false;
+    character.floor = default;
+    character.floorNormal = default; // As Godot: the wall normal stays
+    mut bool collided = false;
+    mut float3 at = MoveStart(body, character);
+    mut float3 motion = character.velocity * dt;
+    Starts(character);
+    for (mut int i = 0; i < character.slides; i++)
+    {
+        float length = Math.Length(motion);
+        if (length < 0.00001) break;
+        if (!Cast(physics, body, character, at, motion, out var hit))
+        {
+            Moved(character, motion);
+            at += motion;
+            break;
+        }
+        collided = true;
+        // It starts touching something: back the way it came, as nothing says which way out is
+        bool touching = Math.LengthSq(hit.normal) < 0.5;
+        float3 n = touching ? motion / -length : hit.normal;
+        // As far as leaves the gap it keeps, or out to it: what's left of the move is slid, so the gap costs no speed
+        float gap = Math.Max(character.margin, 0.002);
+        float facing = Math.Max(-Math.Dot(n, motion), 0.00001); // How much nearer the whole move takes it
+        float near = touching ? 0.0 : hit.fraction * facing;
+        float went = Math.Max(near - gap, 0.0) / facing;
+        float3 travel = motion * went + n * Math.Max(gap - near, 0.0);
+        float3 rest = motion * (1.0 - went);
+        Slid(physics, body, character, at, motion, Skin(character), hit, n, travel, rest);
+        at += travel;
+        character.onWall = true;
+        character.wallNormal = n;
+        // Not along what it meets more squarely than Wall Min Slide Angle
+        if (character.wallMinSlide > 0.0 && -Math.Dot(n, character.velocity) > Math.Cos(character.wallMinSlide + 0.01) * Math.Length(character.velocity)) break;
+        float3 along = rest - n * Math.Dot(rest, n);
+        float left = Math.Length(along);
+        if (left < 0.00001) break;
+        motion = i == 0 ? along * (length * (1.0 - went) / left) : along;
+        if (Math.Dot(motion, character.velocity) <= 0.0) break;
+    }
+    body.velocity = (at - body.position) / dt;
+#if PACKAGE_NAMED_realVelocity
+    character.realVelocity = SlideVelocity(body, character, dt);
+#endif
+    return collided;
+}
+#endif
+
+bool MoveAndSlide(Box3D.Physics physics, mut Box3D.Body body, mut Character3D character, float dt)
+{
+#if PACKAGE_NAMED_floating
+    if (character.floating) return MoveFloating(physics, body, character, dt);
+#endif
+    float floorCos = Math.Cos(character.floorMaxAngle) - 0.0001;
+    bool wasOnFloor = character.onFloor;
+    bool sliding = character.onWall && Math.Dot(character.wallNormal, character.up) > 0.0;
+    bool jumping = Math.Dot(character.velocity, character.up) > 0.0;
+    character.onFloor = false;
+    character.onWall = false;
+    character.onCeiling = false;
+    character.floor = default;
+    character.floorNormal = default;
+    character.wallNormal = default;
+    mut bool collided = false;
+    mut bool recovered = false;
+    mut float3 at = MoveStart(body, character);
+    mut float3 motion = character.velocity * dt;
+    float gap = Math.Max(character.margin, 0.002);
+    float skin = Skin(character);
+    Starts(character);
+    for (mut int i = 0; i < character.slides; i++)
+    {
+        if (Math.LengthSq(motion) < 0.000001) break;
+        if (!Cast(physics, body, character, at, motion, out var hit))
+        {
+            Moved(character, motion);
+            at += motion;
+            break;
+        }
+        collided = true;
+        if (Math.LengthSq(hit.normal) < 0.5)
+        {
+            if (!recovered && character.snap > 0.0 && Math.Dot(motion, character.up) <= 0.0)
+            {
+                mut float3 rise = character.up * Math.Min(character.snap, 0.05);
+                mut bool found = Cast(physics, body, character, at + rise, -rise, out mut var support);
+                if (i == 0 && character.shape == 2 && character.radius > 0.05 && found
+                    && support.entity == hit.entity && support.part == hit.part && Math.LengthSq(support.normal) < 0.5)
+                {
+                    rise = character.up * Math.Min(character.radius, 0.25);
+                    found = Cast(physics, body, character, at + rise, -rise, out support);
+                }
+                if (found
+                    && support.entity == hit.entity && support.part == hit.part
+                    && Math.LengthSq(support.normal) >= 0.5 && Math.Dot(support.normal, character.up) >= floorCos)
+                {
+                    recovered = true;
+                    at += rise * (1.0 - support.fraction) + character.up * gap;
+                    continue;
+                }
+            }
+            float3 hMotion = motion - character.up * Math.Dot(motion, character.up);
+            if (Math.LengthSq(hMotion) > 0.000001)
+            {
+                float3 back = -Math.Normalize(hMotion);
+                Slid(physics, body, character, at, motion, skin, hit, back, back * (gap * 2.0), motion);
+                at += back * (gap * 2.0);
+                character.onWall = true;
+                character.wallNormal = back;
+                float intoW = Math.Dot(character.velocity, back);
+                if (intoW < 0.0) character.velocity -= back * intoW;
+                motion = character.up * Math.Dot(motion, character.up);
+                continue;
+            }
+            if (!recovered)
+            {
+                recovered = true;
+                float3 lifted = at + character.up * (gap * 2.0);
+                bool stillIn = Cast(physics, body, character, lifted, motion, out var checkHit);
+                if (!stillIn || Math.LengthSq(checkHit.normal) >= 0.5)
+                {
+                    at = lifted;
+                    continue;
+                }
+            }
+            break;
+        }
+        float3 n = hit.normal;
+        float upDot = Math.Dot(n, character.up);
+        if (upDot >= floorCos && character.stopOnSlope && Math.LengthSq(motion - character.up * Math.Dot(motion, character.up)) < 0.000001)
+        {
+            character.onFloor = true;
+            character.floorNormal = n;
+            character.floor = hit.entity;
+            float downDist = -Math.Dot(motion, character.up) * hit.fraction - skin;
+            Slid(physics, body, character, at, motion, skin, hit, n, character.up * -Math.Max(downDist, 0.0), motion * (1.0 - hit.fraction));
+            if (downDist > 0.0) at -= character.up * downDist;
+            float intoF = Math.Dot(character.velocity, character.up);
+            if (intoF < 0.0) character.velocity -= character.up * intoF;
+            break;
+        }
+        mut float3 rest = motion * (1.0 - hit.fraction);
+        Slid(physics, body, character, at, motion, skin, hit, n, motion * hit.fraction + n * skin, rest);
+        at += motion * hit.fraction + n * skin;
+        if (upDot >= floorCos)
+        {
+            character.onFloor = true;
+            character.floorNormal = n;
+            character.floor = hit.entity;
+            if (character.stopOnSlope && Math.Dot(rest, character.up) < 0.0) rest -= character.up * Math.Dot(rest, character.up);
+        }
+        else if (-upDot >= floorCos)
+        {
+            character.onCeiling = true;
+        }
+        else
+        {
+            character.onWall = true;
+            character.wallNormal = n;
+        }
+        motion = rest - n * Math.Dot(rest, n);
+        float into = Math.Dot(character.velocity, n);
+        if (into < 0.0) character.velocity -= n * into;
+    }
+    if (!character.onFloor && Math.Dot(character.velocity, character.up) <= 0.0)
+    {
+        float probe = wasOnFloor ? (character.snap + skin) : (skin * 2.0);
+        float3 down = character.up * -probe;
+        mut Box3D.RayHit under = default;
+        mut bool met = Cast(physics, body, character, at, down, out under);
+        mut float distance = under.fraction * probe;
+        // A turning seam can enter the cast tolerance. Confirm the same part from above.
+        if ((wasOnFloor || sliding) && met && Math.LengthSq(under.normal) < 0.5 && character.snap > 0.0)
+        {
+            float lift = Math.Min(character.snap, 0.05);
+            if (Cast(physics, body, character, at + character.up * lift, down - character.up * lift, out var surface)
+                && surface.entity == under.entity && surface.part == under.part)
+            {
+                under = surface;
+                distance = surface.fraction * (probe + lift) - lift;
+            }
+        }
+        // A steep edge can mask the floor. Keep the rounded shape clear of the edge and probe again.
+        if (wasOnFloor && met && character.snap > 0.0 && character.shape != 0)
+        {
+            float slope = Math.Dot(under.normal, character.up);
+            if (slope > 0.0 && slope < floorCos && distance * slope < skin)
+            {
+                float3 away = under.normal * (skin - distance * slope);
+                at += away * Travel(physics, body, character, at, away, under.entity);
+                met = Cast(physics, body, character, at, down, out under);
+                distance = under.fraction * probe;
+            }
+        }
+        if (met && Math.LengthSq(under.normal) >= 0.5 && Math.Dot(under.normal, character.up) >= floorCos)
+        {
+            float drop = distance - skin;
+            if (drop > 0.0) at -= character.up * drop;
+            else if (wasOnFloor && character.snap > 0.0 && drop < -0.00001)
+            {
+                float3 rise = character.up * Math.Min(-drop, character.snap);
+                at += rise * Travel(physics, body, character, at, rise, under.entity);
+            }
+            character.onFloor = true;
+            character.floorNormal = under.normal;
+            character.floor = under.entity;
+        }
+        else if (sliding && met && character.shape != 0 && Math.LengthSq(under.normal) >= 0.5)
+        {
+            // A steep facet still needs clearance when a short fall ends inside the cast tolerance.
+            float slope = Math.Dot(under.normal, character.up);
+            float missing = skin - distance * slope;
+            if (slope > 0.0 && missing > 0.0 && (distance < 0.0 || Math.Dot(at - MoveStart(body, character), under.normal) < 0.0))
+            {
+                float3 away = under.normal * missing;
+                at += away * Travel(physics, body, character, at, away, under.entity);
+            }
+        }
+    }
+    // Sliding uphill changes this step's displacement, not the next step's jump speed.
+    if (character.onFloor && !jumping && Math.Dot(character.velocity, character.up) > 0.0) character.velocity -= character.up * Math.Dot(character.velocity, character.up);
+    body.velocity = (at - body.position) / dt;
+    // It jumps or walks off with the speed of what it stood on (Platform On Leave: Add Velocity)
+    if (wasOnFloor && !character.onFloor)
+    {
+        character.velocity += character.floorVelocity;
+        float3 inherited = character.floorVelocity * dt;
+        if (Math.LengthSq(inherited) >= 0.00000001)
+            body.velocity += character.floorVelocity * Travel(physics, body, character, at, inherited, default);
+        else body.velocity += character.floorVelocity;
+    }
+#if PACKAGE_NAMED_realVelocity
+    character.realVelocity = SlideVelocity(body, character, dt);
+#endif
+    return collided;
+}
+
+// What moves under a character takes it along, once every method of the tick has moved what it moves. What it stands
+// on is still where the last step left it, so only what else is in the way stops it
+[Stage(Box3D.PhysicsStages.Step, -1)]
+system Character3DRides(Box3D.Physics physics, mut Box3D.Body body, mut Character3D character, World world, Time time,
+    query (with Box3D.Target, Box3D.Body obstacle, Box3D.Box box, without Box3D.Off, without Far) boxes)
+{
+    Entity support = character.floor;
+    Ride(physics, body, character, world, time);
+#if PACKAGE_NAMED_MovesBy
+    if (character.off) return;
+#endif
+    if (character.shape != 2 || body.rotation.value.x != 0 || body.rotation.value.z != 0) return;
+    var filter = Meets(character);
+    foreach (var row in boxes)
+    {
+        if (row.entity == support || row.obstacle.id == body.id) continue;
+        float3 at = body.position + body.velocity * time.dt;
+        float3 push = Box3D.IncomingCapsulePush(world, row.entity, row.obstacle, row.box,
+            at + Math.Rotate(body.rotation, character.offset), character.radius, character.height, filter);
+        if (Math.LengthSq(push) < 0.00000001) continue;
+        float length = Math.Length(push);
+        float reach = length + 0.008;
+        float fraction = Travel(physics, body, character, at, push * (reach / length), row.entity);
+        float3 speed = push * Math.Min(1.0, fraction * reach / length) / time.dt;
+        body.velocity += speed;
+#if PACKAGE_NAMED_realVelocity
+        character.realVelocity += speed;
+#endif
+    }
+}
+
+void Ride(Box3D.Physics physics, mut Box3D.Body body, mut Character3D character, World world, Time time)
+{
+    Entity on = character.floor;
+    character.floor = default;
+    if (on == default || !world.TryGet<Box3D.Body>(on, out var under) || under.type == Box3D.BodyType.Static)
+    {
+        character.floorVelocity = float3(0.0, 0.0, 0.0);
+        return;
+    }
+    float3 at = body.position + body.velocity * time.dt;
+    float3 arm = at - under.stepPosition;
+    mut float3 ride = (under.velocity + Math.Cross(under.angularVelocity, arm)) * time.dt;
+    if (under.position != under.stepPosition || under.rotation.value != under.stepRotation.value)
+        ride = under.position + Math.Rotate(under.rotation, Math.Rotate(Math.Inverse(under.stepRotation), arm)) - at;
+    character.floorVelocity = ride / time.dt;
+    if (Math.LengthSq(ride) < 0.00000001) return;
+    ride *= Travel(physics, body, character, at, ride, on);
+    body.velocity += ride / time.dt;
+#if PACKAGE_NAMED_realVelocity
+    character.realVelocity += ride / time.dt;
+#endif
+}
+#endif
+#endif

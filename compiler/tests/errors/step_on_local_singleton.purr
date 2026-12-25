@@ -1,0 +1,5 @@
+// expect: 'Before' names a step on a match component or singleton, not 'Look'
+enum Steps { Step }
+[Before(Steps.Step)]
+local singleton Look { int n; }
+scene Main { }

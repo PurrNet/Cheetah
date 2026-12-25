@@ -1,0 +1,8 @@
+Torch.cs: ported
+
+Done:
+  Torch.cs:1: using: `using PurrNet.Cheetah;`: for `SimulatedIdentity`, `[Simulate]`, `[On<T>]` and `[Command]`.
+  Torch.cs:5: simulated: `MonoBehaviour` is now `SimulatedIdentity`: its code runs in the match, the same on every machine.
+  Torch.cs:5: partial: `partial`: `Torch` has a `View(...)` (line 14), so it must be partial: `public partial class Torch`.
+  Torch.cs:11: marked: `Update` is now `[Simulate] void OnTick()`: it runs every tick on every machine.
+  Torch.cs:14: wrapped: `flame.SetInteger("Heat", heat);` in `View(() => ...)`: it uses Unity objects, so it runs on each machine after the tick. To show it every frame, also for players who join later, use a [View] method: `[View] void Show() { ... }`.

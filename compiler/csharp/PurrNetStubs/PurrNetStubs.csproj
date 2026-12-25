@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- PurrNet's PlayerID, which is game C#'s PlayerID in Unity, for lowering outside Unity:
+       Unity uses the same source unless the project has PurrNet's own assembly. -->
+  <PropertyGroup>
+    <TargetFramework>netstandard2.1</TargetFramework>
+    <LangVersion>9.0</LangVersion>
+    <AssemblyName>PurrNet.Runtime</AssemblyName>
+    <RootNamespace>PurrNet</RootNamespace>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../../../unity/dev.purrnet.cheetah/Runtime/PlayerID.cs" Link="PlayerID.cs" />
+  </ItemGroup>
+</Project>

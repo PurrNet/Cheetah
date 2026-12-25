@@ -1,0 +1,22 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>sim.instances, drawn</title>
+<!-- The packages as a bundler would resolve them: web/'s own node_modules and the packages' dist (routes.mjs) -->
+<script type="importmap">
+{
+  "imports": {
+    "three": "/node_modules/three/build/three.module.js",
+    "three/webgpu": "/node_modules/three/build/three.webgpu.js",
+    "@purrnet/cheetah": "/packages/cheetah/dist/index.js",
+    "@purrnet/cheetah/binding": "/packages/cheetah/dist/binding.js",
+    "@purrnet/three": "/packages/three/dist/index.js"
+  }
+}
+</script>
+</head>
+<body>
+<script type="module" src="/tests/instances_draw.js"></script>
+</body>
+</html>

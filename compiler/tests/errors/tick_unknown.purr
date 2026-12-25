@@ -1,0 +1,4 @@
+// expect: Tick takes First, Last or a step, and 'Later' is none of them
+scene Main { }
+[Tick(Later)]
+system Work() { }

@@ -1,0 +1,65 @@
+// A game for the standard host to start a match in from a menu
+// (platform/tests/first_tick.mjs). Main is local, so the program starts in no
+// match; a view starts one when Enter goes down, and the match keeps what its
+// ticks read of the input. So a test reads whether the first tick got what
+// was pressed before the match, off what a view logs of the match's state.
+
+local scene Main { }
+scene Play { }
+
+input Hands
+{
+    bool jump;    // Space
+    bool hold;    // H
+    float2 moved; // The mouse
+
+    Sample(Devices devices)
+    {
+        jump = devices.keyboard.space.pressed;
+        hold = devices.keyboard.h.pressed;
+        moved = devices.mouse.delta;
+    }
+}
+
+component Hand { }
+
+// The match's side: what its ticks read
+singleton Read
+{
+    int ticks;
+    int jumps;   // Ticks that read Space
+    int holds;   // ...and H
+    float first; // How far the first tick read the mouse move
+}
+
+event(EarlySpawned) Setup(with Play)
+{
+    Spawn(Hand, Owner { player = PlayerID(0) });
+}
+
+system Count(Hands hands, mut Read read, with Hand)
+{
+    if (read.ticks == 0) read.first = Math.Abs(hands.moved.x) + Math.Abs(hands.moved.y);
+    read.ticks += 1;
+    if (hands.jump) read.jumps += 1;
+    if (hands.hold) read.holds += 1;
+}
+
+local singleton Frames
+{
+    int count;
+}
+
+view Menu(Devices devices, mut Frames frames)
+{
+    frames.count += 1;
+    if (devices.keyboard.enter.down) Session.Start(Play);
+}
+
+// What the match read, a line a frame: that it ticked, Space, H in every
+// tick, and the mouse's movement in the first
+view Report(Read read, Frames frames)
+{
+    var moved = read.first > 0 ? 1 : 0;
+    Debug.Log($"frame {frames.count} ticks {read.ticks} jumps {read.jumps} holds {read.holds} moved {moved}");
+}

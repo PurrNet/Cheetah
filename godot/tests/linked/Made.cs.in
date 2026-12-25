@@ -1,0 +1,13 @@
+using Godot;
+using PurrNet.Cheetah;
+
+public partial class Made : SimulatedIdentity
+{
+    [Export] public int Number = 1;
+    [Export] public int Given = 2;
+    [Export] public float Kept = 2.5f;
+    public int Seen;
+
+    [Simulate]
+    void Step() => Seen = Number * 100 + Given * 10 + (int)(Kept * 2);
+}

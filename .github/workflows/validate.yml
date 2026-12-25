@@ -1,0 +1,930 @@
+# Runs the suites on GitHub's machines, when asked: before a release, or for a commit
+# checked away from this machine. Actions > Validate > Run workflow, or
+#
+#     gh workflow run validate.yml                     (dev: every suite, on Windows and Linux)
+#     gh workflow run validate.yml -f systems=windows -f suites=unity -f ref=<branch or commit>
+#
+# Each system builds the native suite with the sanitizers (the sanitize preset) and the web suite (web-debug),
+# and runs each in shards: every <shards>th test on a machine of its own, as GitHub's
+# runners for a private repository have two CPUs. Windows also runs the suite built with MinGW (mingw-release, what
+# a game on Windows is built with), Linux the threads' tests under ThreadSanitizer (tsan), and Windows the Godot
+# addon's tests in a Godot with no window. Unity's four projects run through unity/tests/run.mjs, each on a
+# machine of its own, in game-ci's Linux editor images, with a purr built in the same image and PurrNet's package
+# from its public repository; Unity is activated with the organization's secrets UNITY_LICENSE, UNITY_EMAIL and
+# UNITY_PASSWORD (game-ci's, which PurrNet's own workflows use) and its seat given back after. Every machine of
+# every system and suite runs at once. One that fails fails the run, and its logs are kept as an artifact.
+# Nothing is pushed or released.
+#
+# Extra suites run only when they are named, whichever systems are asked for: `players`, what the engines themselves
+# export for Linux, run (Unity's player and Godot's); `android`, the tests that pin a simulation's bits in an emulator;
+# `ios`, the same in a simulator on a Mac, `unreal-editor` on a dedicated Windows machine, and `unreal-linux`
+# or `unreal-linux-smoke` on a larger GitHub-hosted runner.
+#
+# Not every push: the repository is private and the minutes are billed (Linux one, Windows two, macOS ten
+# a minute), and dev is pushed to many times a day.
+name: Validate
+run-name: Validate ${{ inputs.ref }} (${{ inputs.systems }}, ${{ inputs.suites }})
+
+on:
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: The branch, tag or commit to test
+        default: dev
+        type: string
+      systems:
+        description: Which systems (macOS costs ten times Linux's minutes)
+        default: windows+linux
+        type: choice
+        options: [windows, linux, linux-arm, windows+linux, windows+linux+linux-arm, windows+linux+macos]
+      suites:
+        description: Space-separated suites. Optional players, android, ios, unreal-editor (Windows), unreal-linux or unreal-linux-smoke (paid Linux runner).
+        default: native web mingw tsan godot unreal unity web-packages
+        type: string
+      editors:
+        description: Unity's editors, with spaces between (empty for the one the projects are of)
+        default: ''
+        type: string
+      purrnet:
+        description: The branch, tag or commit of PurrNet (github.com/PurrNet/PurrNet) the Unity projects use
+        default: dev
+        type: string
+      shards:
+        description: Machines a suite is split over
+        default: '3'
+        type: choice
+        options: ['1', '2', '3', '4', '6']
+      tests:
+        description: Only the tests whose names match this regular expression (ctest -R); empty for all
+        default: ''
+        type: string
+
+permissions:
+  contents: read
+
+env:
+  PURR_HIDDEN: '1'
+  PURR_EXTERNAL_DIRS: ''
+  UNREAL_IMAGE: ghcr.io/epicgames/unreal-engine:dev-slim-5.8
+
+concurrency:
+  group: validate-${{ inputs.ref }}
+  cancel-in-progress: false
+
+jobs:
+  plan:
+    name: Plan
+    runs-on: ubuntu-24.04
+    outputs:
+      matrix: ${{ steps.plan.outputs.matrix }}
+      suites: ${{ steps.plan.outputs.suites }}
+      unity: ${{ steps.plan.outputs.unity }}
+      editor: ${{ steps.plan.outputs.editor }}
+      godot: ${{ steps.plan.outputs.godot }}
+      unreal: ${{ steps.plan.outputs.unreal }}
+      unreal_editor: ${{ steps.plan.outputs.unreal_editor }}
+      unreal_linux: ${{ steps.plan.outputs.unreal_linux }}
+      web_packages: ${{ steps.plan.outputs.web_packages }}
+      players: ${{ steps.plan.outputs.players }}
+      android: ${{ steps.plan.outputs.android }}
+      ios: ${{ steps.plan.outputs.ios }}
+      sha: ${{ steps.plan.outputs.sha }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ github.ref == 'refs/heads/dev' && inputs.ref == 'dev' && github.sha || inputs.ref }}
+          persist-credentials: false
+      - name: The machines
+        id: plan
+        env:
+          SYSTEMS: ${{ inputs.systems }}
+          SUITES: ${{ inputs.suites }}
+          SHARDS: ${{ inputs.shards }}
+          EDITORS: ${{ inputs.editors }}
+        run: |
+          echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+          node .github/validate-plan.mjs >> "$GITHUB_OUTPUT"
+      - name: Check the Unreal editor runner configuration
+        if: steps.plan.outputs.unreal_editor == 'yes' && (github.ref != 'refs/heads/dev' || inputs.ref != 'dev' || vars.PURR_UNREAL == '')
+        run: |
+          echo "::error::For unreal-editor, run Validate from dev with ref=dev and set the PURR_UNREAL repository variable to the engine directory on the unreal-5.8 runner."
+          exit 1
+      - name: Check the Linux Unreal ref
+        if: contains(fromJSON('["smoke","editor"]'), steps.plan.outputs.unreal_linux) && (github.ref != 'refs/heads/dev' || inputs.ref != 'dev')
+        run: |
+          echo "::error::Run Unreal Linux validation from dev with ref=dev."
+          exit 1
+      - name: Check for Epic registry access before requesting the larger runner
+        if: steps.plan.outputs.unreal_linux == 'editor' && github.ref == 'refs/heads/dev' && inputs.ref == 'dev'
+        env:
+          GH_TOKEN: ${{ secrets.UNREAL_GHCR_TOKEN }}
+        run: bash .github/unreal-registry.sh check
+
+  test:
+    name: ${{ matrix.suite }} on ${{ matrix.system }} (${{ matrix.shard }}/${{ matrix.shards }})
+    needs: plan
+    if: needs.plan.outputs.suites == 'yes'
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 240
+    env:
+      CMAKE_C_COMPILER_LAUNCHER: ccache
+      CMAKE_CXX_COMPILER_LAUNCHER: ccache
+      CCACHE_DIR: ${{ github.workspace }}/build/ccache
+      CCACHE_MAXSIZE: 1500M
+      CCACHE_COMPILERCHECK: content
+      CCACHE_NODIRECT: 'true'
+    defaults:
+      run:
+        shell: bash
+    steps:
+      # Every commit: a checkout's purr counts its version from the purr-v tags
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.plan.outputs.sha }}
+          fetch-depth: 0
+      # Node 24.22.1 or newer: it has the security release's fixes, Windows' crash is fixed from 24.16,
+      # and the runner's own may be older
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '^24.22.1'
+          check-latest: true
+      # The C# front end's tests
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+
+      # The LLVM purr's built-in clang comes from (cmake/LLVM.cmake), as the release builds with: the runners' own
+      # is older
+      - name: LLVM version
+        run: |
+          version=$(sed -nE 's/^set\(PURR_LLVM_VERSION ([0-9.]+)\).*/\1/p' cmake/LLVM.cmake)
+          test -n "$version"
+          echo "LLVM_VERSION=$version" >> "$GITHUB_ENV"
+      # A Linux runner was shut down half way through the sanitizers' build, at two compiles of a game's big
+      # generated C at once: swap, and the disk the runner's other toolsets take
+      - name: Room (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          sudo rm -rf /usr/local/lib/android /opt/ghc /usr/local/.ghcup /opt/hostedtoolcache/CodeQL /usr/local/share/boost
+          sudo swapoff -a || true
+          sudo fallocate -l 12G /purr-swap
+          sudo chmod 600 /purr-swap
+          sudo mkswap /purr-swap > /dev/null
+          sudo swapon /purr-swap
+          free -m
+          df -h /
+      # lldb for the debugger's test (purrc_debugger_lldb), which runs where it is found
+      - name: Install tools (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          major=${LLVM_VERSION%%.*}
+          codename=$(lsb_release -cs)
+          bash .github/llvm-key.sh
+          echo "deb https://apt.llvm.org/$codename/ llvm-toolchain-$codename-$major main" | sudo tee /etc/apt/sources.list.d/llvm.list
+          sudo apt-get update
+          sudo apt-get install -y clang-$major lld-$major llvm-$major lldb-$major libclang-rt-$major-dev ninja-build zstd ccache
+          echo "LLVM_ROOT=/usr/lib/llvm-$major" >> "$GITHUB_ENV"
+      - name: Cache LLVM tools (Windows)
+        id: llvm-tools
+        if: runner.os == 'Windows'
+        uses: actions/cache@v4
+        with:
+          path: |
+            C:/llvm/bin/clang.exe
+            C:/llvm/bin/clang++.exe
+            C:/llvm/bin/clang-scan-deps.exe
+            C:/llvm/bin/llvm-ar.exe
+            C:/llvm/bin/llvm-ranlib.exe
+            C:/llvm/bin/llvm-lib.exe
+            C:/llvm/bin/llvm-rc.exe
+            C:/llvm/bin/llvm-windres.exe
+            C:/llvm/bin/llvm-mt.exe
+            C:/llvm/bin/llvm-readobj.exe
+            C:/llvm/bin/llvm-symbolizer.exe
+            C:/llvm/bin/lld.exe
+            C:/llvm/bin/ld.lld.exe
+            C:/llvm/bin/lld-link.exe
+            C:/llvm/bin/wasm-ld.exe
+            C:/llvm/lib/clang
+          key: llvm-tools-validate-v1-Windows-${{ env.LLVM_VERSION }}-${{ hashFiles('cmake/LLVM.cmake', 'cmake/*toolchain.cmake') }}
+      # LLVM's own release: its programs (llvm-symbolizer and llvm-readobj among them, which the sanitize suite
+      # finds) and clang's headers and runtimes (ASan's DLL, which cmake/Sanitizers.cmake copies beside the tests)
+      - name: Install tools (Windows)
+        if: runner.os == 'Windows'
+        run: |
+          ninja --version
+          zstd --version
+          if ! command -v ccache >/dev/null 2>&1; then
+            choco install ccache -y --no-progress
+          fi
+          if [ '${{ steps.llvm-tools.outputs.cache-hit }}' != true ]; then
+            name="clang+llvm-$LLVM_VERSION-x86_64-pc-windows-msvc"
+            mkdir -p /c/llvm
+            curl -fsSL "https://github.com/llvm/llvm-project/releases/download/llvmorg-$LLVM_VERSION/$name.tar.zst" \
+              | zstd -d -q --long=31 | tar -x -f - -C /c/llvm --strip-components=1 "$name/bin" "$name/lib/clang"
+          fi
+          echo "LLVM_ROOT=C:/llvm" >> "$GITHUB_ENV"
+      - name: Install tools (macOS)
+        if: runner.os == 'macOS'
+        run: |
+          brew install ninja llvm lld zstd ccache
+          echo "LLVM_ROOT=$(brew --prefix llvm)" >> "$GITHUB_ENV"
+          echo "$(brew --prefix lld)/bin" >> "$GITHUB_PATH"
+      # The web build's C library (cmake/wasi-toolchain.cmake), and MinGW's (cmake/mingw-toolchain.cmake), which
+      # purr's own tests build games with on Windows
+      - uses: actions/cache@v4
+        with:
+          path: build/wasi-sdk-*
+          key: wasi-sdk-${{ runner.os }}-${{ hashFiles('cmake/wasi-toolchain.cmake') }}
+      - uses: actions/cache@v4
+        if: runner.os == 'Windows'
+        with:
+          path: build/llvm-mingw-*
+          key: llvm-mingw-${{ hashFiles('cmake/mingw-toolchain.cmake') }}
+      - name: Cache compiled objects
+        id: compiled-objects
+        uses: actions/cache/restore@v4
+        with:
+          path: build/ccache
+          key: ccache-${{ runner.os }}-${{ runner.arch }}-${{ matrix.preset }}-${{ env.LLVM_VERSION }}-${{ needs.plan.outputs.sha }}
+          restore-keys: ccache-${{ runner.os }}-${{ runner.arch }}-${{ matrix.preset }}-${{ env.LLVM_VERSION }}-
+
+      - name: Build
+        run: |
+          cmake --preset ${{ matrix.preset }}
+          # Linux: as many at once as there are CPUs, below the runner's own work. Ninja's default, two more, had all
+          # three of the sanitizers' machines lose their runner at the same point of the build
+          if [ "$RUNNER_OS" = Linux ]; then
+            nice -n 10 cmake --build --preset ${{ matrix.preset }} -j "$(nproc)"
+          else
+            cmake --build --preset ${{ matrix.preset }}
+          fi
+          ccache --show-stats || true
+      # Every shards-th test from this shard's (ctest -I start,,stride): the shards together are the suite, each
+      # test once. A browser's test reserves every CPU, so two never share a runner.
+      - name: Test
+        env:
+          TESTS: ${{ inputs.tests }}
+        run: |
+          jobs=$(nproc 2>/dev/null || sysctl -n hw.ncpu 2>/dev/null || echo 2)
+          # A test with no limit of its own has 15 minutes: one that hangs fails by name, and the shard goes on
+          args=(--preset ${{ matrix.preset }} -j "$jobs" --timeout 900 -I "${{ matrix.shard }},,${{ matrix.shards }}")
+          if [ -n "$TESTS" ]; then args+=(-R "$TESTS"); fi
+          ctest "${args[@]}"
+      - name: The tests' log
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: log-${{ matrix.system }}-${{ matrix.suite }}-${{ matrix.shard }}
+          path: build/${{ matrix.preset }}/Testing/Temporary/LastTest*.log
+          if-no-files-found: ignore
+          retention-days: 7
+      # One shard of each system and suite saves what it compiled, for the next run's build; also when a test
+      # failed, so the fix's run builds little
+      - name: Save compiled objects
+        if: always() && !cancelled() && matrix.shard == 1 && steps.compiled-objects.outputs.cache-primary-key != '' && steps.compiled-objects.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: build/ccache
+          key: ${{ steps.compiled-objects.outputs.cache-primary-key }}
+
+  # The purr Unity's projects are built with (an installed one: the harness needs the engine's files beside it),
+  # built in the image the editors run in (.github/unity-image.sh). The image is pulled by a step, after one that
+  # makes room for it: a runner's disk had no room for it as a job's container
+  unity-purr:
+    name: purr for Unity
+    needs: plan
+    if: needs.plan.outputs.unity != '{"include":[]}'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    env:
+      IMAGE: unityci/editor:ubuntu-${{ needs.plan.outputs.editor }}-base-3
+    steps:
+      - name: Room
+        run: |
+          sudo rm -rf /usr/local/lib/android /opt/ghc /usr/local/.ghcup /opt/hostedtoolcache/CodeQL /usr/local/share/boost
+          df -h /
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.plan.outputs.sha }}
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '^24.22.1'
+          check-latest: true
+      - name: Cache compiled objects
+        uses: actions/cache@v4
+        with:
+          path: build/ccache
+          key: ccache-unity-purr-${{ needs.plan.outputs.editor }}-${{ needs.plan.outputs.sha }}
+          restore-keys: ccache-unity-purr-${{ needs.plan.outputs.editor }}-
+      - name: The editor's image
+        run: for attempt in 1 2 3; do docker pull -q "$IMAGE" && break; sleep 20; done
+      - name: Build and install
+        run: |
+          node_dir=$(dirname "$(dirname "$(command -v node)")")
+          docker run --rm --entrypoint bash -v "$GITHUB_WORKSPACE:$GITHUB_WORKSPACE" -v "$RUNNER_TEMP:$RUNNER_TEMP" \
+            -w "$GITHUB_WORKSPACE" -v "$node_dir:/opt/node:ro" -e RUNNER_TEMP \
+            -e PATH=/opt/node/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin \
+            "$IMAGE" .github/unity-image.sh purr
+      - uses: actions/upload-artifact@v4
+        with:
+          name: unity-purr
+          path: build/purr.tar.gz
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 1
+
+  # A project on an editor, as unity/tests/run.mjs runs it in that editor's image (.github/unity-image.sh): its copy
+  # built with purr, its EditMode and PlayMode tests, and no compiler warning but PurrNet's own
+  unity:
+    name: Unity ${{ matrix.editor }} ${{ matrix.project }}${{ matrix.step == 'player' && ' (Linux player)' || '' }}
+    needs: [plan, unity-purr]
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.plan.outputs.unity) }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    env:
+      IMAGE: unityci/editor:ubuntu-${{ matrix.editor }}-base-3
+    steps:
+      - name: Room
+        run: |
+          sudo rm -rf /usr/local/lib/android /opt/ghc /usr/local/.ghcup /opt/hostedtoolcache/CodeQL /usr/local/share/boost
+          df -h /
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.plan.outputs.sha }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '^24.22.1'
+          check-latest: true
+      - uses: actions/download-artifact@v4
+        with:
+          name: unity-purr
+          path: build
+      - name: PurrNet
+        env:
+          PURRNET: ${{ inputs.purrnet }}
+        run: |
+          git init -q build/PurrNet
+          git -C build/PurrNet fetch -q --depth 1 https://github.com/PurrNet/PurrNet.git "$PURRNET"
+          git -C build/PurrNet checkout -q FETCH_HEAD
+          test -f build/PurrNet/Assets/PurrNet/package.json
+      - name: The editor's image
+        run: for attempt in 1 2 3; do docker pull -q "$IMAGE" && break; sleep 20; done
+      - name: Test
+        env:
+          UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
+          UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
+          UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
+        run: |
+          node_dir=$(dirname "$(dirname "$(command -v node)")")
+          docker run --rm --entrypoint bash -v "$GITHUB_WORKSPACE:$GITHUB_WORKSPACE" -v "$RUNNER_TEMP:$RUNNER_TEMP" \
+            -w "$GITHUB_WORKSPACE" -v "$node_dir:/opt/node:ro" -e RUNNER_TEMP -e PURR_HIDDEN -e PURR_EXTERNAL_DIRS \
+            -e UNITY_LICENSE -e UNITY_EMAIL -e UNITY_PASSWORD \
+            -e PATH=/opt/node/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin \
+            "$IMAGE" .github/unity-image.sh "${{ matrix.step }}" "${{ matrix.project }}" "${{ matrix.editor }}"
+      # The projects compile with no warning; PurrNet's own are PurrNet's
+      - name: No warnings
+        run: |
+          found=$(cat "build/unity-work/${{ matrix.editor }}"/{build,edit,play}.log 2>/dev/null | grep -E 'warning CS[0-9]+' \
+            | grep -v -E 'dev\.purrnet\.purrnet|PurrNet[\\/]Assets|PurrNet/Assets' | sort -u || true)
+          if [ -n "$found" ]; then
+            echo "$found"
+            echo "::error::${{ matrix.project }} compiles with warnings on Unity ${{ matrix.editor }}: fix each at its line, above"
+            exit 1
+          fi
+      # An artifact isn't masked as the run's log is: the serial and the account are taken out of the logs first
+      # (the activation's log, which has them on its command line, stays in the image)
+      - name: The logs, without the license
+        if: failure()
+        env:
+          UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
+          UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
+          UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
+        run: |
+          sudo chown -R "$(id -u)" build/unity-work 2>/dev/null || true
+          node -e '
+            const fs = require("node:fs");
+            const l = process.env.UNITY_LICENSE || "", key = "<DeveloperData Value=\"", at = l.indexOf(key);
+            const serial = at < 0 ? "" : Buffer.from(l.slice(at + key.length, l.indexOf("\"/>", at + key.length)), "base64").toString("binary").slice(4);
+            const hide = [serial, process.env.UNITY_EMAIL, process.env.UNITY_PASSWORD].filter(Boolean);
+            for (const file of process.argv.slice(1)) {
+              if (!fs.existsSync(file)) continue;
+              let text = fs.readFileSync(file, "utf8");
+              for (const h of hide) text = text.split(h).join("<hidden>");
+              fs.writeFileSync(file, text);
+            }
+          ' build/unity-work/${{ matrix.editor }}/*.log build/unity-work/${{ matrix.editor }}/*-results.xml
+      - name: The logs
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: unity-${{ matrix.editor }}-${{ matrix.project }}-${{ matrix.step }}
+          path: |
+            build/unity-work/${{ matrix.editor }}/*.log
+            build/unity-work/${{ matrix.editor }}/*-results.xml
+          if-no-files-found: ignore
+          retention-days: 7
+  # What Godot exports for Linux, run, and the exports purr has no game for refused (godot/tests/export_players.mjs)
+  godot-player:
+    name: Godot's Linux player
+    needs: plan
+    if: needs.plan.outputs.players == 'yes'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    env:
+      GODOT_VERSION: 4.7.2
+      CMAKE_C_COMPILER_LAUNCHER: ccache
+      CMAKE_CXX_COMPILER_LAUNCHER: ccache
+      CCACHE_DIR: ${{ github.workspace }}/build/ccache
+      CCACHE_MAXSIZE: 500M
+      CCACHE_COMPILERCHECK: content
+      CCACHE_NODIRECT: 'true'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.plan.outputs.sha }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '^24.22.1'
+          check-latest: true
+      - name: Install tools
+        run: |
+          version=$(sed -nE 's/^set\(PURR_LLVM_VERSION ([0-9.]+)\).*/\1/p' cmake/LLVM.cmake)
+          major=${version%%.*}
+          codename=$(lsb_release -cs)
+          bash .github/llvm-key.sh
+          echo "deb https://apt.llvm.org/$codename/ llvm-toolchain-$codename-$major main" | sudo tee /etc/apt/sources.list.d/llvm.list
+          sudo apt-get update
+          sudo apt-get install -y clang-$major lld-$major llvm-$major ninja-build zstd ccache
+          echo "LLVM_ROOT=/usr/lib/llvm-$major" >> "$GITHUB_ENV"
+      - name: Cache compiled objects
+        uses: actions/cache@v4
+        with:
+          path: build/ccache
+          key: ccache-godot-player-${{ hashFiles('cmake/LLVM.cmake') }}-${{ needs.plan.outputs.sha }}
+          restore-keys: ccache-godot-player-${{ hashFiles('cmake/LLVM.cmake') }}-
+      # The templates' archive has every system's: the two Linux asks for are taken
+      - name: Godot
+        run: |
+          from="https://github.com/godotengine/godot/releases/download/$GODOT_VERSION-stable/Godot_v$GODOT_VERSION-stable"
+          mkdir -p "$RUNNER_TEMP/godot"
+          cd "$RUNNER_TEMP/godot"
+          curl -fsSL -o godot.zip "${from}_linux.x86_64.zip"
+          curl -fsSL -o templates.tpz "${from}_export_templates.tpz"
+          unzip -q godot.zip
+          unzip -q templates.tpz 'templates/linux_release.x86_64' 'templates/windows_release_x86_64.exe'
+          rm godot.zip templates.tpz
+      - name: Build
+        run: |
+          cmake --preset release
+          cmake --build --preset release --target purr_cli purrls purr_platform
+          cmake --install build/release --prefix "$RUNNER_TEMP/purr" --component purr
+          cmake --preset linux-release
+          cmake --build --preset linux-release --target purr_platform purr_godot_addon
+          cmake --install build/linux-release --prefix "$RUNNER_TEMP/purr" --component purr_linux
+      - name: Export and play
+        run: |
+          node godot/tests/export_players.mjs --godot "$RUNNER_TEMP/godot/Godot_v$GODOT_VERSION-stable_linux.x86_64" \
+            --addon build/linux-release/godot/addons/purr --purr "$RUNNER_TEMP/purr/bin/purr" \
+            --templates "$RUNNER_TEMP/godot/templates" --work "$RUNNER_TEMP/exports"
+
+  # A simulation's bits on Android's C library and compiler runtime, in the emulator GitHub's Linux machines can run
+  # (KVM): cmake/cpu_tests.cmake's tests, through adb (cmake/run_android.mjs)
+  android:
+    name: Android's emulator
+    needs: plan
+    if: needs.plan.outputs.android == 'yes'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    env:
+      CMAKE_C_COMPILER_LAUNCHER: ccache
+      CMAKE_CXX_COMPILER_LAUNCHER: ccache
+      CCACHE_DIR: ${{ github.workspace }}/build/ccache
+      CCACHE_MAXSIZE: 500M
+      CCACHE_COMPILERCHECK: content
+      CCACHE_NODIRECT: 'true'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.plan.outputs.sha }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '^24.22.1'
+          check-latest: true
+      - name: Install tools
+        run: |
+          version=$(sed -nE 's/^set\(PURR_LLVM_VERSION ([0-9.]+)\).*/\1/p' cmake/LLVM.cmake)
+          major=${version%%.*}
+          codename=$(lsb_release -cs)
+          bash .github/llvm-key.sh
+          echo "deb https://apt.llvm.org/$codename/ llvm-toolchain-$codename-$major main" | sudo tee /etc/apt/sources.list.d/llvm.list
+          sudo apt-get update
+          sudo apt-get install -y clang-$major lld-$major llvm-$major ninja-build zstd ccache
+          echo "LLVM_ROOT=/usr/lib/llvm-$major" >> "$GITHUB_ENV"
+      - name: Cache compiled objects
+        uses: actions/cache@v4
+        with:
+          path: build/ccache
+          key: ccache-android-${{ hashFiles('cmake/LLVM.cmake') }}-${{ needs.plan.outputs.sha }}
+          restore-keys: ccache-android-${{ hashFiles('cmake/LLVM.cmake') }}-
+      - name: The emulator
+        run: |
+          # Keep the SDK. Leave room for its system image, the fresh AVD and the native build.
+          sudo rm -rf /opt/ghc /usr/local/.ghcup /opt/hostedtoolcache/CodeQL /usr/local/share/boost
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+          image='system-images;android-34;google_apis;x86_64'
+          tools="$ANDROID_HOME/cmdline-tools/latest/bin"
+          { yes 2>/dev/null || :; } | "$tools/sdkmanager" --install emulator platform-tools "$image" > /dev/null
+          # Current command-line tools and the emulator can use different default AVD directories.
+          export ANDROID_AVD_HOME="$RUNNER_TEMP/avd"
+          mkdir -p "$ANDROID_AVD_HOME"
+          echo no | "$tools/avdmanager" create avd -n purr -k "$image"
+          "$ANDROID_HOME/emulator/emulator" -list-avds | grep -Fx purr
+          # Only the native test binaries and their fixtures are pushed to this device.
+          config="$ANDROID_AVD_HOME/purr.avd/config.ini"
+          sed -i '/^disk\.dataPartition\.size[[:space:]]*=/d' "$config"
+          echo 'disk.dataPartition.size=2048M' >> "$config"
+          adb="$ANDROID_HOME/platform-tools/adb"
+          "$adb" start-server
+          nohup "$ANDROID_HOME/emulator/emulator" -avd purr -no-window -no-audio -no-boot-anim -no-snapshot \
+            -no-metrics -gpu swiftshader_indirect > emulator.log 2>&1 &
+          emulator_pid=$!
+          deadline=$((SECONDS + 600))
+          until [ "$(timeout 10 "$adb" shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ]; do
+            if ! kill -0 "$emulator_pid" 2>/dev/null || (( SECONDS >= deadline )); then
+              tail -50 emulator.log
+              exit 1
+            fi
+            sleep 2
+          done
+      - name: Build
+        run: |
+          cmake --preset android-release
+          cmake --build --preset android-release --target purr_cpu_tests
+      - name: Test
+        run: |
+          ctest --preset android-release -j 2 --timeout 900 --no-tests=error -R "$(cat build/android-release/cpu_tests.txt)"
+
+  # The same in the iOS simulator, compiled by Xcode's clang as a Unity player's project is
+  ios:
+    name: iOS' simulator
+    needs: plan
+    if: needs.plan.outputs.ios == 'yes'
+    runs-on: macos-latest
+    timeout-minutes: 120
+    env:
+      CMAKE_C_COMPILER_LAUNCHER: ccache
+      CMAKE_CXX_COMPILER_LAUNCHER: ccache
+      CCACHE_DIR: ${{ github.workspace }}/build/ccache
+      CCACHE_MAXSIZE: 500M
+      CCACHE_COMPILERCHECK: content
+      CCACHE_NODIRECT: 'true'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.plan.outputs.sha }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '^24.22.1'
+          check-latest: true
+      - name: Install tools
+        run: |
+          brew install ninja llvm lld ccache
+          echo "LLVM_ROOT=$(brew --prefix llvm)" >> "$GITHUB_ENV"
+          echo "$(brew --prefix lld)/bin" >> "$GITHUB_PATH"
+      - name: Cache compiled objects
+        uses: actions/cache@v4
+        with:
+          path: build/ccache
+          key: ccache-ios-${{ hashFiles('cmake/LLVM.cmake') }}-${{ needs.plan.outputs.sha }}
+          restore-keys: ccache-ios-${{ hashFiles('cmake/LLVM.cmake') }}-
+      - name: Build
+        run: |
+          cmake --preset ios-simulator
+          cmake --build --preset ios-simulator --target purr_cpu_tests
+      - name: Test
+        run: |
+          device=$(xcrun simctl list devices available -j | node -e '
+            const all = JSON.parse(require("node:fs").readFileSync(0, "utf8")).devices;
+            const phone = Object.entries(all).filter(([os]) => os.includes("iOS")).flatMap(([, d]) => d).find((d) => d.name.startsWith("iPhone"));
+            if (!phone) { console.error("this Mac has no iPhone to simulate"); process.exit(1); }
+            console.log(phone.udid);')
+          xcrun simctl bootstatus "$device" -b
+          PURR_IOS_SIMULATOR="$device" ctest --preset ios-simulator --timeout 900 --no-tests=error \
+            -R "$(cat build/ios-simulator/cpu_tests.txt)"
+
+  # Godot and Unreal's engine-independent tests share the Windows toolchain and installed purr.
+  windows-frontends:
+    name: Windows frontend tests
+    needs: plan
+    if: needs.plan.outputs.godot == 'yes' || needs.plan.outputs.unreal == 'yes'
+    runs-on: windows-2025
+    timeout-minutes: 120
+    env:
+      GODOT_VERSION: 4.7.2
+      CMAKE_C_COMPILER_LAUNCHER: ccache
+      CMAKE_CXX_COMPILER_LAUNCHER: ccache
+      CCACHE_DIR: ${{ github.workspace }}/build/ccache
+      CCACHE_MAXSIZE: 1500M
+      CCACHE_COMPILERCHECK: content
+      CCACHE_NODIRECT: 'true'
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.plan.outputs.sha }}
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '^24.22.1'
+          check-latest: true
+      # Godot C# tests need the SDK for the packaged compiler.
+      - uses: actions/setup-dotnet@v4
+        if: needs.plan.outputs.godot == 'yes'
+        with:
+          dotnet-version: '8.0.x'
+      - name: LLVM version
+        run: |
+          version=$(sed -nE 's/^set\(PURR_LLVM_VERSION ([0-9.]+)\).*/\1/p' cmake/LLVM.cmake)
+          test -n "$version"
+          echo "LLVM_VERSION=$version" >> "$GITHUB_ENV"
+      - name: Cache LLVM tools
+        id: llvm-tools
+        uses: actions/cache@v4
+        with:
+          path: |
+            C:/llvm/bin/clang.exe
+            C:/llvm/bin/clang++.exe
+            C:/llvm/bin/clang-scan-deps.exe
+            C:/llvm/bin/llvm-ar.exe
+            C:/llvm/bin/llvm-ranlib.exe
+            C:/llvm/bin/llvm-lib.exe
+            C:/llvm/bin/llvm-rc.exe
+            C:/llvm/bin/llvm-windres.exe
+            C:/llvm/bin/llvm-mt.exe
+            C:/llvm/bin/llvm-readobj.exe
+            C:/llvm/bin/llvm-symbolizer.exe
+            C:/llvm/bin/lld.exe
+            C:/llvm/bin/ld.lld.exe
+            C:/llvm/bin/lld-link.exe
+            C:/llvm/bin/wasm-ld.exe
+            C:/llvm/lib/clang
+          key: llvm-tools-validate-v1-Windows-${{ env.LLVM_VERSION }}-${{ hashFiles('cmake/LLVM.cmake', 'cmake/*toolchain.cmake') }}
+      - name: Install tools
+        run: |
+          if ! command -v ccache >/dev/null 2>&1; then
+            choco install ccache -y --no-progress
+          fi
+          if [ '${{ steps.llvm-tools.outputs.cache-hit }}' != true ]; then
+            name="clang+llvm-$LLVM_VERSION-x86_64-pc-windows-msvc"
+            mkdir -p /c/llvm
+            curl -fsSL "https://github.com/llvm/llvm-project/releases/download/llvmorg-$LLVM_VERSION/$name.tar.zst" \
+              | zstd -d -q --long=31 | tar -x -f - -C /c/llvm --strip-components=1 "$name/bin" "$name/lib/clang"
+          fi
+          echo "LLVM_ROOT=C:/llvm" >> "$GITHUB_ENV"
+      - uses: actions/cache@v4
+        with:
+          path: build/llvm-mingw-*
+          key: llvm-mingw-${{ hashFiles('cmake/mingw-toolchain.cmake') }}
+      - uses: actions/cache@v4
+        with:
+          path: build/wasi-sdk-*
+          key: wasi-sdk-${{ runner.os }}-${{ hashFiles('cmake/wasi-toolchain.cmake') }}
+      - name: Cache compiled objects
+        uses: actions/cache@v4
+        with:
+          path: build/ccache
+          key: ccache-godot-${{ env.LLVM_VERSION }}-${{ needs.plan.outputs.sha }}
+          restore-keys: ccache-godot-${{ env.LLVM_VERSION }}-
+      # GDScript server authentication requires standard Godot. Live C# tests require Mono.
+      - name: Godot
+        if: needs.plan.outputs.godot == 'yes'
+        run: |
+          mkdir -p "$RUNNER_TEMP/godot"
+          curl -fsSL -o "$RUNNER_TEMP/godot.zip" \
+            "https://github.com/godotengine/godot/releases/download/$GODOT_VERSION-stable/Godot_v$GODOT_VERSION-stable_mono_win64.zip"
+          (cd "$RUNNER_TEMP/godot" && cmake -E tar xf "$(cygpath -m "$RUNNER_TEMP/godot.zip")")
+          console=$(cygpath -m "$RUNNER_TEMP/godot/Godot_v$GODOT_VERSION-stable_mono_win64/Godot_v$GODOT_VERSION-stable_mono_win64_console.exe")
+          test -f "$console"
+          echo "GODOT_DOTNET=$console" >> "$GITHUB_ENV"
+          curl -fsSL -o "$RUNNER_TEMP/godot-standard.zip" \
+            "https://github.com/godotengine/godot/releases/download/$GODOT_VERSION-stable/Godot_v$GODOT_VERSION-stable_win64.exe.zip"
+          (cd "$RUNNER_TEMP/godot" && cmake -E tar xf "$(cygpath -m "$RUNNER_TEMP/godot-standard.zip")")
+          console=$(cygpath -m "$RUNNER_TEMP/godot/Godot_v$GODOT_VERSION-stable_win64_console.exe")
+          test -f "$console"
+          echo "GODOT=$console" >> "$GITHUB_ENV"
+      - name: Build
+        run: |
+          cmake --preset mingw-release
+          cmake --build --preset mingw-release --target purr_cli purrls purr_platform
+          purr=$(cygpath -m "$RUNNER_TEMP/purr")
+          if [ -n "${GODOT:-}" ]; then
+            # Exercise release packaging for Godot C#, including purr-cs beside purr. With the web's part, as a release
+            # has it: an export's replay file is a web build
+            cmake --preset web-package
+            cmake --build --preset web-package --target purr_platform
+            cmake -DNAME=purr-windows-x64 -DNATIVE=build/mingw-release -P cmake/package.cmake
+            rm -rf "$RUNNER_TEMP/purr" && mv build/dist/purr "$RUNNER_TEMP/purr"
+          else
+            cmake --install build/mingw-release --prefix "$purr" --component purr
+          fi
+          cmake --preset release "-DPURR_GODOT=${GODOT:-}" "-DPURR_GODOT_DOTNET=${GODOT_DOTNET:-}" "-DPURR_TEST_INSTALLATION=$purr"
+      - name: Unreal C++ compiler and native bridge
+        if: needs.plan.outputs.unreal == 'yes'
+        run: |
+          cmake --build --preset release --target purr_cli purrc purr_unreal purr_unreal_bridge purr_unreal_crowd purr_unreal_shown purr_unreal_rules \
+            purr_cli_edits_bench purr_cli_build_compiler purr_cli_unity_schema_library
+          ctest --preset release -j 2 --no-tests=error -L unreal
+      - name: Godot tests
+        if: needs.plan.outputs.godot == 'yes'
+        run: |
+          cmake --build --preset release --target purr_godot_addon purr_cli purrc purr_godot_csharp_embed_host \
+            purr_cli_edits_bench purr_cli_build_compiler purr_cli_unity_schema_library
+          ctest --preset release -L godot
+      # This job already has the native installation, both C# hosts and Godot.
+      - name: Compare every frontend in live simulations
+        if: needs.plan.outputs.godot == 'yes'
+        run: |
+          (cd web && npm ci && npm run build)
+          ctest --preset release --no-tests=error -L conformance
+      - name: The tests' log
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: log-windows-frontends
+          path: build/release/Testing/Temporary/LastTest*.log
+          if-no-files-found: ignore
+          retention-days: 7
+
+  # Manual only. The runner group allows this workflow on dev in Cheetah alone.
+  unreal-linux:
+    name: Unreal Linux (${{ needs.plan.outputs.unreal_linux }})
+    needs: plan
+    if: github.ref == 'refs/heads/dev' && inputs.ref == 'dev' && contains(fromJSON('["smoke","editor"]'), needs.plan.outputs.unreal_linux)
+    runs-on:
+      group: Cheetah Unreal
+    timeout-minutes: ${{ needs.plan.outputs.unreal_linux == 'smoke' && 20 || 120 }}
+    env:
+      MODE: ${{ needs.plan.outputs.unreal_linux }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '^24.22.1'
+      - name: Pull Epic's Linux development image
+        if: env.MODE == 'editor'
+        env:
+          GH_TOKEN: ${{ secrets.UNREAL_GHCR_TOKEN }}
+        run: bash .github/unreal-registry.sh pull
+      - name: Build Cheetah and run the selected Unreal tests
+        run: |
+          image=ubuntu:22.04
+          if [ "$MODE" = editor ]; then image=$UNREAL_IMAGE; fi
+          df -h /
+          # purr caches compiled objects beside each game. Keep the fixtures themselves read-only.
+          mkdir -p build unreal/native/tests/{game,batches,drift}/.purr
+          node_dir=$(dirname "$(dirname "$(command -v node)")")
+          docker run --rm --init --shm-size=2g --user root --entrypoint bash \
+            -v "$GITHUB_WORKSPACE:/src:ro" -v "$GITHUB_WORKSPACE/build:/src/build" -w /src \
+            --tmpfs /src/unreal/native/tests/game/.purr:exec,mode=1777 \
+            --tmpfs /src/unreal/native/tests/batches/.purr:exec,mode=1777 \
+            --tmpfs /src/unreal/native/tests/drift/.purr:exec,mode=1777 \
+            -v "$node_dir:/opt/node:ro" -e PURR_HIDDEN -e PURR_EXTERNAL_DIRS \
+            "$image" .github/unreal-image.sh "$MODE"
+      - name: Unreal Linux logs
+        if: failure()
+        uses: actions/upload-artifact@v6
+        with:
+          name: log-unreal-linux
+          path: |
+            build/release/Testing/Temporary/LastTest*.log
+            build/release/unreal/*.log
+          if-no-files-found: ignore
+          retention-days: 7
+
+  # Only run trusted dev code on a machine that has Unreal installed.
+  unreal-editor:
+    name: Unreal Engine 5.8
+    needs: plan
+    if: github.ref == 'refs/heads/dev' && inputs.ref == 'dev' && needs.plan.outputs.unreal_editor == 'yes'
+    runs-on: [self-hosted, Windows, X64, unreal-5.8]
+    timeout-minutes: 180
+    env:
+      PURR_UNREAL: ${{ vars.PURR_UNREAL }}
+      PURR_UNREAL_COMPILERS: '2'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '^24.22.1'
+      - name: Build and test the editor, arena and packaged game
+        shell: pwsh
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          if (!(Test-Path -LiteralPath "$env:PURR_UNREAL/Engine/Binaries/Win64/UnrealEditor-Cmd.exe")) {
+            throw 'Set PURR_UNREAL to the Unreal 5.8 folder containing Engine.'
+          }
+          $purr = "$env:GITHUB_WORKSPACE/build/unreal-purr"
+          cmake --preset mingw-release
+          cmake --build --preset mingw-release --target purr_cli purrls purr_platform
+          cmake --install build/mingw-release --prefix "$purr" --component purr
+          cmake --preset release "-DPURR_TEST_INSTALLATION=$purr" "-DPURR_UNREAL=$env:PURR_UNREAL"
+          cmake --build --preset release --target purr_unreal purr_unreal_bridge
+          ctest --preset release --no-tests=error -R '^purr_unreal_(editor|demo|package)$'
+      - name: Unreal logs
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: log-unreal-editor
+          path: |
+            build/release/Testing/Temporary/LastTest*.log
+            build/release/unreal/*.log
+          if-no-files-found: ignore
+          retention-days: 7
+
+  # The Web (Three.js) frontend packages (web/tests/run.mjs: @purrnet/cheetah, @purrnet/three, @purrnet/vite,
+  # create-purr, fetch, view_want, bench, lowering, and headless Chrome) plus frontend registry & conformance checks.
+  web-packages:
+    name: Web packages
+    needs: plan
+    if: needs.plan.outputs.web_packages == 'yes'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    env:
+      CMAKE_C_COMPILER_LAUNCHER: ccache
+      CMAKE_CXX_COMPILER_LAUNCHER: ccache
+      CCACHE_DIR: ${{ github.workspace }}/build/ccache
+      CCACHE_MAXSIZE: 1500M
+      CCACHE_COMPILERCHECK: content
+      CCACHE_NODIRECT: 'true'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.plan.outputs.sha }}
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '^24.22.1'
+          check-latest: true
+      - name: LLVM version
+        run: |
+          version=$(sed -nE 's/^set\(PURR_LLVM_VERSION ([0-9.]+)\).*/\1/p' cmake/LLVM.cmake)
+          test -n "$version"
+          echo "LLVM_VERSION=$version" >> "$GITHUB_ENV"
+      - name: Install tools
+        run: |
+          major=${LLVM_VERSION%%.*}
+          codename=$(lsb_release -cs)
+          bash .github/llvm-key.sh
+          echo "deb https://apt.llvm.org/$codename/ llvm-toolchain-$codename-$major main" | sudo tee /etc/apt/sources.list.d/llvm.list
+          sudo apt-get update
+          sudo apt-get install -y clang-$major lld-$major llvm-$major ninja-build zstd ccache
+          echo "LLVM_ROOT=/usr/lib/llvm-$major" >> "$GITHUB_ENV"
+      - uses: actions/cache@v4
+        with:
+          path: build/wasi-sdk-*
+          key: wasi-sdk-${{ runner.os }}-${{ hashFiles('cmake/wasi-toolchain.cmake') }}
+      - name: Cache compiled objects
+        uses: actions/cache@v4
+        with:
+          path: build/ccache
+          key: ccache-web-packages-${{ env.LLVM_VERSION }}-${{ needs.plan.outputs.sha }}
+          restore-keys: ccache-web-packages-${{ env.LLVM_VERSION }}-
+      - name: Build purr with web platform
+        run: |
+          purr="$RUNNER_TEMP/purr"
+          cmake --preset release
+          nice -n 10 cmake --build --preset release --target purr_cli purrls purr_platform -j "$(nproc)"
+          cmake --install build/release --prefix "$purr" --component purr
+          cmake --preset web-package
+          nice -n 10 cmake --build --preset web-package --target purr_platform -j "$(nproc)"
+          cmake --install build/web-package --prefix "$purr" --component purr
+          echo "PURR_BIN=$purr/bin/purr" >> "$GITHUB_ENV"
+      - name: Test web packages & frontend checks
+        run: |
+          node tools/frontends.mjs --check
+          node tools/targets.mjs --check
+          node tools/icons/render.mjs --check
+          node tools/conformance.mjs --check
+          node --test tools/frontends.test.mjs tools/test_program.test.mjs tools/fetch_conformance.test.mjs
+          (cd web && npm ci)
+          node web/tests/run.mjs --purr "$PURR_BIN"
+          node --test tools/install.test.mjs tools/performance.test.mjs

@@ -1,0 +1,14 @@
+// The rocks a dropper drops: the Rock prefab, whose Rigidbody and SphereCollider purr bakes into the simulation's
+// physics, made where the command says and on from there in rows of 20 along x, 0.6 apart, the rows 0.6 apart along z.
+// Spawned, then placed: its body starts where its Transform is. Purr because the C# front end doesn't lower
+// Instantiate(prefab) yet (PCS0513).
+using UnityEngine.Prefabs;
+
+event(Yard.Dropped dropped) Drop()
+{
+    for (mut int i = 0; i < dropped.count; i++)
+    {
+        float3 apart = float3(0.6 * float(i % 20), 0, 0.6 * float(i / 20));
+        Spawn(Rock, Transform { localPosition = dropped.at + apart, localRotation = quaternion(0, 0, 0, 1), localScale = float3(1, 1, 1) });
+    }
+}

@@ -1,0 +1,3 @@
+// expect: a map's entries are each 'key: value'
+scene Main { }
+singleton Values { Map<int, int> map = [1: 2, 3]; }

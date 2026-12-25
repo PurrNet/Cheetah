@@ -1,0 +1,22 @@
+# What a message advises, where the advice is the point (compiler/csharp/Cli/Program.cs, CheckErrors): `<ID> <text>`,
+# or `<ID> <text> >> <text>`, the parts of one message in their order. Asks2D.cs and Keeps2D.cs raise each.
+
+PCS0533 `PurrRigidbody2D.useAutoMass` can't be used in simulated code yet. Set it in the Inspector. When it's off, code can set `mass`.
+PCS0533 Set `GetComponent<PurrRigidbody2D>().mass` in its own statement: `GetComponent<PurrRigidbody2D>().mass = ...;`
+PCS0533 `PurrRigidbody2D.centerOfMass` is read-only in simulated code. The collider shapes decide it.
+PCS0528 `target.GetComponent<PurrRigidbody2D>().Previous()` is the body from the start of the tick, which can't be changed. Call `target.GetComponent<PurrRigidbody2D>().MovePosition(...)`.
+PCS0533 Write the ForceMode2D directly in the call, like `ForceMode2D.Impulse`.
+PCS0533 Set `rb.isKinematic` in its own statement: `rb.isKinematic = ...;`
+PCS0533 Set `rb.rotation` in its own statement: `rb.rotation = ...;`
+PCS0533 `%=` isn't supported for `rb.rotation`. Write `rb.rotation = ...;`.
+PCS0533 Set all of `rb.angularVelocity` at once
+PCS0533 Write the value directly: `rb.collisionDetectionMode = CollisionDetectionMode2D.Continuous;`
+PCS0528 Change another entity's PurrRigidbody2D in its own statement. Put the value in a local first.
+PCS0528 `sled.Previous()` is the body from the start of the tick, which can't be changed. Write to `sled.mass`.
+PCS0528 `sled.Previous()` is the body from the start of the tick, which can't be changed. Write to `sled.linearVelocity`.
+PCS0528 `sled.Previous()` is the body from the start of the tick, which can't be changed. Call `sled.AddForce(...)`.
+PCS0504 Declare the body in the call: `TryGetComponent(out PurrRigidbody2D body)`
+PCS0533 `shown` may be another object's PurrRigidbody2D, because the Inspector can set it. Make it private or [NonSerialized], or set it in `Awake`, in its own statement: `shown = GetComponent<PurrRigidbody2D>();`.
+PCS0533 Set `own` in its own statement: `own = GetComponent<PurrRigidbody2D>();`. Or use `GetComponent<PurrRigidbody2D>()` here.
+PCS0519 `OnCollisionEnter2D` can't take `Collider2D`. Write `[On<Events.Touched2D>] void OnCollisionEnter2D(Collision2D collision)`.
+PCS0300 `RigidbodyType2D` isn't supported in simulated code. A RigidbodyType2D field isn't supported yet. Use a `bool` like `public bool kinematic;` and set `rb.bodyType` from it.

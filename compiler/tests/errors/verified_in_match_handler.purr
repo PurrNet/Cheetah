@@ -1,0 +1,11 @@
+// expect: a match handler can't read 'verified' state: only local code can
+component Health { int value; }
+event Hit { int damage; }
+scene Main { }
+
+event(EarlySpawned) Setup(with Main) { Spawn(Health).Send(Hit); }
+
+event(Hit hit) TakeHit(mut Health health, with verified Health)
+{
+    health.value -= hit.damage;
+}

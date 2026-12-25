@@ -1,0 +1,149 @@
+// Builds of one layout (position_held.cmake). A world taken as a delta is held to the build's parents by what the
+// delta changed (purr_parents_fit_from), and these are the deltas it must still refuse, beside its own.
+//
+// ABOVE, ROOTS and TYPED are the builds that take. In ABOVE a system reads position of drones, which hulls carry,
+// so the build holds a link by its two ends; in ROOTS only movers', which nothing carries, so it holds a link by
+// its child's archetype alone; in TYPED no system reads position of its own entity and one asks where a drone is
+// through a reference that says it is a drone, which the schedule takes as the drones' and the hulls', so the build
+// holds a link by its two ends for that alone. MAKER reads no position, so it holds nothing and takes any bytes: it makes the
+// worlds the others must refuse, each by something their own code never does (Mode, the host's):
+//   1  a crate is put under a hull: a link made
+//   2  a drone under a hull is made heavy: the link is the base's own, and its child is in another archetype,
+//      one that is never under a hull in the takers' code
+//   3  a rack that holds a crate is given a Transform: the link is the base's own, and its parent is in another
+//      archetype, one that lifts and has no crate under it in the takers' code
+//   4  a crate under a rack is given to a hull: the link is where the base had it, with another parent
+//   5  a crate is put under a hull as in 1, and forty racks with nothing under them are given a Transform: more
+//      entities in an archetype a link is held by otherwise than the world has links, so the delta is held whole
+//   6  the forty racks alone: no link of that world is one the takers' code never makes, so it is taken, held whole
+// (A taker's own delta is never held whole: its code makes no such move, and an entity spawned since the base is
+// not counted, as no link the base has names one.)
+// Every build does the takers' own things at the same tick, whatever the mode: a drone under a hull is tagged
+// and a hull that carries drones is (moves that change nothing a link is held by), a drone is spawned under a
+// hull, a crate under nothing, and a drone is let go.
+
+component Hull { int id; }
+component Drone { int id; float3 at; }
+component Crate { int id; Entity home; }
+component Rack { int id; }
+component Mover { int id; float3 at; }
+component Tag { int n; }
+component Heavy { int n; }
+
+singleton Fleet
+{
+    Entity hull;
+    Entity<Drone> drone;
+}
+
+extern int Mode();
+
+scene Main { }
+
+event(EarlySpawned) Setup(with Main, mut Fleet fleet)
+{
+    // Every archetype any build's entities are ever in, in one order: the builds' layouts are one
+    for (var i = 0; i < 4; i++)
+    {
+        var hull = Spawn(Transform { localPosition = float3(10, 20, float(i)) }, Hull { id = i });
+        for (var k = 0; k < 3; k++)
+        {
+            var drone = Spawn(Transform { localPosition = float3(float(k), 1, 0) }, Drone { id = i * 3 + k });
+            drone.SetParent(hull, false);
+            if (i == 0 && k == 0)
+            {
+                fleet.hull = hull;
+                fleet.drone = drone;
+            }
+        }
+        Spawn(Transform { localPosition = float3(float(i), 0, 7) }, Crate { id = i, home = hull });
+    }
+    Spawn(Transform { localPosition = float3(1, 1, 1) }, Hull { id = 100 }, Tag { n = 1 });
+    Spawn(Transform { localPosition = float3(2, 2, 2) }, Drone { id = 100 }, Tag { n = 2 });
+    Spawn(Transform { localPosition = float3(3, 3, 3) }, Drone { id = 101 }, Heavy { n = 3 });
+    Spawn(Transform { localPosition = float3(4, 4, 4) }, Drone { id = 102 }, Tag { n = 4 }, Heavy { n = 5 });
+    for (var i = 0; i < 2; i++)
+    {
+        var rack = Spawn(Rack { id = i });
+        var crate = Spawn(Transform { localPosition = float3(0, float(i), 9) }, Crate { id = 10 + i, home = rack });
+        crate.SetParent(rack, false);
+    }
+    Spawn(Transform { localPosition = float3(5, 5, 5) }, Rack { id = 100 });
+    for (var i = 0; i < 4; i++) Spawn(Transform { localPosition = float3(float(i), -0.0, 2) }, Mover { id = i });
+    for (var i = 0; i < 40; i++) Spawn(Rack { id = 200 + i });
+}
+
+// The takers' own, in every build, at tick 3
+system Dress(Drone drone, Time time, without Tag)
+{
+    if (time.tick == 3 && drone.id == 1) this.Add(Tag { n = 7 });
+}
+
+system Flag(Hull hull, Time time, without Tag)
+{
+    if (time.tick == 3 && hull.id == 1) this.Add(Tag { n = 8 });
+}
+
+system Launch(Hull hull, Time time)
+{
+    if (time.tick != 3 || hull.id != 2) return;
+    var drone = Spawn(Transform { localPosition = float3(0, 3, 0) }, Drone { id = 200 });
+    drone.SetParent(this, false);
+    Spawn(Transform { localPosition = float3(8, 8, 8) }, Crate { id = 200, home = this });
+}
+
+system Cast(Drone drone, Time time)
+{
+    if (time.tick == 3 && drone.id == 8) this.SetParent(null, false);
+}
+
+#if MAKER
+system Stow(Crate crate, Time time)
+{
+    if ((Mode() == 1 || Mode() == 5) && time.tick == 3 && crate.id == 0) this.SetParent(crate.home, false);
+}
+
+system Shift(Crate crate, Fleet fleet, Time time)
+{
+    if (Mode() == 4 && time.tick == 3 && crate.id == 10) this.SetParent(fleet.hull, false);
+}
+
+system Weigh(Drone drone, Time time, without Heavy)
+{
+    if (Mode() == 2 && time.tick == 3 && drone.id == 4) this.Add(Heavy { n = 9 });
+}
+
+system Lift(Rack rack, Time time, without Transform)
+{
+    if (time.tick != 3) return;
+    if ((Mode() == 3 && rack.id == 0) || (Mode() >= 5 && rack.id >= 200)) this.Add(Transform { localPosition = float3(0, 0, 1) });
+}
+#endif
+
+// What makes a build hold its worlds' links: position, read where nothing these builds compare has run yet
+#if ABOVE
+system Read(mut Transform transform, mut Drone drone, Time time)
+{
+    if (time.tick < 100) return;
+    transform.position = transform.position + float3(0, 1, 0);
+    drone.at = transform.position;
+}
+#endif
+
+// ...or another entity's place, through a reference that says what the entity has
+#if TYPED
+system Watch(mut Mover mover, Fleet fleet, World world, Time time)
+{
+    if (time.tick < 100) return;
+    mover.at = world.LocalToWorld(fleet.drone).c3.xyz;
+}
+#endif
+
+#if ABOVE || ROOTS
+system Drift(mut Transform transform, mut Mover mover, Time time)
+{
+    if (time.tick < 100) return;
+    transform.position = transform.position + float3(1, 0, 0);
+    mover.at = transform.position;
+}
+#endif

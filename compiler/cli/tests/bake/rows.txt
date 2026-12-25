@@ -1,0 +1,8 @@
+the controller plays the clip 'C_b', which isn't in 'clips'
+a layer has no 'wieght'
+'machine' must be a place in its list of 1, or -1
+'mask' must have one for each of the controller's 0 bones
+'motion' must be a place in its list of 1, or -1
+'speed' must be a number
+'timeParameter' must be one of the controller's parameters, by its name or its place
+'kind' must be one of: Clip Blend1D SimpleDirectional2D

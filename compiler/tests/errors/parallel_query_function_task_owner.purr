@@ -1,0 +1,14 @@
+// expect: a parallel loop can't call 'Douse', which ends an entity's tasks
+// expect: call it before or after the loop, or use a 'for' loop
+component Unit { int hp; }
+scene Main { }
+event(EarlySpawned) Setup(with Main) { Spawn(Unit); }
+async void Burn(mut Unit unit) { await Wait.Ticks(1); unit.hp -= 1; }
+void Douse(Entity unit) { Task.CancelAll(unit, Burn); }
+system Rank(query (Unit unit) units)
+{
+    parallel (var u in units)
+    {
+        if (u.unit.hp < 0) Douse(u.entity);
+    }
+}

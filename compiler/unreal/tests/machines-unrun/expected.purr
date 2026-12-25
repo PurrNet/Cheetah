@@ -1,0 +1,24 @@
+// Generated from the project's simulated C++ by purr. Do not edit: edit the C++.
+settings { title = "machines-unrun"; tickRate = 60; maxPlayers = 16; zUp = true; meter = 100; }
+scene Main { }
+
+component ASimulatedActor
+{
+}
+
+enum EMode { Idle, Walk }
+component AUnrun
+{
+    EMode Mode = EMode.Idle;
+    StateMachines.Machine purrMachine_Machine;
+}
+
+[Tick]
+system AUnrun_Think(mut AUnrun self, Time purrTime)
+{
+    if (self.purrMachine_Machine.TicksIn(purrTime.tick) > 10)
+    {
+        self.purrMachine_Machine.Restart();
+    }
+}
+

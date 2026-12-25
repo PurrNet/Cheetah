@@ -1,0 +1,4 @@
+// expect: use 'WorkerPriority.Urgent' to start before other waiting calls, 'WorkerPriority.Normal' to start in order, or 'WorkerPriority.Background' to start last
+local worker int Build(int value) { return value; }
+async void Run() { var built = await Build(1, priority: WorkerPriority.High); }
+scene Main;

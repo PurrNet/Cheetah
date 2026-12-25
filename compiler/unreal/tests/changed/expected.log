@@ -1,0 +1,10 @@
+0: hp 10, lost 0, rises 0, heat 0, heard 0, turned 0, fuel 2, refills 0
+1: hp 10, lost 0, rises 0, heat 0, heard 0, turned 0, fuel 2, refills 0
+2: hp 6, lost 0, rises 0, heat 0, heard 0, turned 0, fuel 1, refills 0
+3: hp 7, lost 4, rises 0, heat 2, heard 0, turned 0, fuel 1, refills 0
+4: hp 7, lost 4, rises 1, heat 1, heard 2, turned 0, fuel 0, refills 0
+5: hp 7, lost 4, rises 1, heat 1, heard 12, turned 100, fuel 3, refills 1
+6: hp 11, lost 4, rises 2, heat 1, heard 12, turned 100, fuel 2, refills 1
+7: hp 11, lost 4, rises 2, heat 1, heard 12, turned 100, fuel 2, refills 1
+8: hp 11, lost 4, rises 2, heat 1, heard 12, turned 100, fuel 1, refills 1
+big 103: hp 11, lost 44, rises 2, heard 12, turned 100

@@ -1,0 +1,10 @@
+// expect: 'previous' does nothing on a filter like 'Dead'
+// expect: remove it, or bind the component to read its values: 'query (previous Dead other) others'
+// expect: 'previous' does nothing on a filter like 'Dead'
+component Body { float3 position; }
+component Dead { }
+scene Main { }
+system Look(Body body, query (Body other, with previous Dead) others)
+{
+    foreach (var o in others) { }
+}

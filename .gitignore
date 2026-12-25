@@ -1,0 +1,22 @@
+build/
+# The Godot addon's editor scripts, not a build tree
+!godot/addons/purr/build/
+cmake-build-*/
+.cache/
+.idea/
+.vs/
+.claude/
+.codex/
+CMakeUserPresets.json
+.github/node_modules/
+web/node_modules/
+web/tests/**/node_modules/.purr/
+web/packages/*/dist/
+web/packages/*/tsconfig.tsbuildinfo
+web/tests/.out/
+web/tests/.docs/
+godot/addons/purr/csharp/bin/
+godot/addons/purr/csharp/obj/
+godot/DemoCSharp/bin/
+godot/DemoCSharp/obj/
+godot/DemoCSharp/.godot/

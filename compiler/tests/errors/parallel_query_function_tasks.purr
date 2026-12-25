@@ -1,0 +1,13 @@
+// expect: a parallel loop can't call 'Soon', which starts 'Later'
+component Body { float x; Entity friend; }
+event Hit { }
+scene Main { }
+async void Later() { await Wait.Seconds(1); }
+void Soon() { Later(); }
+system Hits(query (Body body) bodies)
+{
+    parallel (var f in bodies)
+    {
+        if (f.body.x > 1) Soon();
+    }
+}

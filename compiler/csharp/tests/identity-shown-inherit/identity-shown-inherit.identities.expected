@@ -1,0 +1,53 @@
+{ "version": 1, "assembly": "Game",
+  "identities": [
+    { "name": "Flask", "class": "Flask", "base": "Vessel", "file": "Flask.cs", "line": 7, "transform": false,
+      "fields": [
+        { "name": "shakes", "key": "shakes", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "slosh", "key": "slosh", "kind": "unity", "serialized": true }
+      ],
+      "requires": ["Vessel"],
+      "methods": [{ "purr": "Flask_Shake", "method": "Shake", "kind": "on", "line": 12 }],
+      "commands": [],
+      "shown": [
+        { "timing": "once", "view": "predicted", "method": "Shake", "line": 15, "lines": 1, "event": "PurrShown_Game", "id": 2010621341, "plays": "Purr__Once0", "values": [], "reads": [] }
+      ] },
+    { "name": "Kettle", "class": "Kettle", "base": "Vessel", "file": "Kettle.cs", "line": 8, "transform": false,
+      "fields": [
+        { "name": "heat", "key": "heat", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "whistle", "key": "whistle", "kind": "unity", "serialized": true }
+      ],
+      "requires": ["Vessel"],
+      "methods": [{ "purr": "Kettle_Heat", "method": "Heat", "kind": "on", "line": 15 }],
+      "commands": [],
+      "shown": [
+        { "timing": "once", "view": "predicted", "method": "Heat", "line": 18, "lines": 1, "event": "PurrShown_Game", "id": 1210289622, "plays": "Purr__Once0", "values": [], "reads": [] },
+        { "timing": "kept", "method": "Heat", "line": 19, "lines": 1, "plays": "Purr__Kept0", "follows": ["heat"] },
+        { "timing": "kept", "method": "Heat", "line": 20, "lines": 1, "plays": "Purr__Kept1", "follows": ["fill", "heat"] }
+      ] },
+    { "name": "Vessel", "class": "Vessel", "file": "Vessel.cs", "line": 9, "transform": false,
+      "fields": [
+        { "name": "fill", "key": "fill", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "max", "key": "max", "kind": "state", "serialized": true, "shape": 0, "default": "10" },
+        { "name": "splash", "key": "splash", "kind": "unity", "serialized": true }
+      ],
+      "requires": [],
+      "methods": [{ "purr": "Vessel_Pour", "method": "Pour", "kind": "on", "line": 16 }],
+      "commands": [],
+      "shown": [
+        { "timing": "once", "view": "predicted", "method": "Pour", "line": 19, "lines": 1, "event": "PurrShown_Game", "id": 1534497134, "plays": "Purr__Once0", "values": [], "reads": [] },
+        { "timing": "kept", "method": "Pour", "line": 20, "lines": 1, "plays": "Purr__Kept0", "follows": ["fill", "max"] }
+      ] }
+  ],
+  "shapes": [
+    { "form": "number", "type": "int" },
+    { "form": "number", "type": "float" }
+  ],
+  "enums": [],
+  "clipEvents": [
+    { "function": "Shaken", "type": "Shaken", "float": null, "int": null, "string": null },
+    { "function": "Heated", "type": "Heated", "float": "by", "int": null, "string": null },
+    { "function": "Poured", "type": "Poured", "float": null, "int": "amount", "string": null }
+  ],
+  "classes": [
+    { "name": "Game", "class": "Game", "file": "Game.cs", "line": 9, "methods": [{ "purr": "Game_Setup", "method": "Setup", "kind": "on", "line": 12 }, { "purr": "Game_Pour", "method": "Pour", "kind": "simulate", "line": 20 }, { "purr": "Game_Heat", "method": "Heat", "kind": "simulate", "line": 26 }, { "purr": "Game_Shake", "method": "Shake", "kind": "simulate", "line": 32 }], "commands": [] }
+  ] }

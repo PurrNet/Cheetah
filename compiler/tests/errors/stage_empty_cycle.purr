@@ -1,0 +1,5 @@
+// expect: these systems are ordered in a loop: Work runs after Work
+enum Phases { First, Last }
+scene Main { }
+[After(Phases.Last), Before(Phases.First)]
+system Work() { }

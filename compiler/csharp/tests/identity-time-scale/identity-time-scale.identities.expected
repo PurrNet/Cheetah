@@ -1,0 +1,86 @@
+{ "version": 1, "assembly": "Game",
+  "identities": [
+    { "name": "Fuse", "class": "Fuse", "file": "Fuse.cs", "line": 7, "transform": false,
+      "fields": [
+        { "name": "age", "key": "age", "kind": "state", "serialized": true, "shape": 0 }
+      ],
+      "requires": [],
+      "methods": [{ "purr": "Fuse_Update", "method": "Update", "kind": "simulate", "line": 12 }],
+      "commands": [] },
+    { "name": "Menu", "class": "Menu", "file": "Menu.cs", "line": 8, "transform": false,
+      "fields": [
+        { "name": "shown", "key": "shown", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "presses", "key": "presses", "kind": "state", "serialized": true, "shape": 0 }
+      ],
+      "requires": [],
+      "methods": [{ "purr": "Menu_Update", "method": "Update", "kind": "simulate", "line": 44 }],
+      "commands": [{ "purr": "Menu_Pause", "method": "Pause", "payload": [], "line": 14 }, { "purr": "Menu_Resume", "method": "Resume", "payload": [], "line": 21 }, { "purr": "Menu_Slow", "method": "Slow", "payload": [1], "line": 29 }, { "purr": "Menu_Halve", "method": "Halve", "payload": [], "line": 37 }] },
+    { "name": "Stepper", "class": "Stepper", "file": "Stepper.cs", "line": 9, "transform": false,
+      "fields": [
+        { "name": "age", "key": "age", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "steps", "key": "steps", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "frames", "key": "frames", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "stepped", "key": "stepped", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "stepDelta", "key": "stepDelta", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "stepNow", "key": "stepNow", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "paced", "key": "paced", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "framed", "key": "framed", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "frameDelta", "key": "frameDelta", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "frameNow", "key": "frameNow", "kind": "state", "serialized": true, "shape": 1 }
+      ],
+      "requires": [],
+      "methods": [{ "purr": "Stepper_Update", "method": "Update", "kind": "simulate", "line": 15 }],
+      "commands": [] },
+    { "name": "Stopwatch", "class": "Stopwatch", "file": "Stopwatch.cs", "line": 9, "transform": false,
+      "fields": [
+        { "name": "startAt", "key": "startAt", "kind": "state", "serialized": true, "shape": 0, "default": "6" },
+        { "name": "age", "key": "age", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "secondsAfter", "key": "secondsAfter", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "invokedAfter", "key": "invokedAfter", "kind": "state", "serialized": true, "shape": 0 }
+      ],
+      "requires": [],
+      "methods": [{ "purr": "Stopwatch_Update", "method": "Update", "kind": "simulate", "line": 15 }, { "purr": "Stopwatch_Later_Invoke", "method": "Later", "kind": "on", "line": 31 }],
+      "commands": [] },
+    { "name": "Ticker", "class": "Ticker", "file": "Ticker.cs", "line": 9, "transform": false,
+      "fields": [
+        { "name": "updates", "key": "updates", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "fixedUpdates", "key": "fixedUpdates", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "lates", "key": "lates", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "moved", "key": "moved", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "fixedMoved", "key": "fixedMoved", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "delta", "key": "delta", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "fixedDelta", "key": "fixedDelta", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "now", "key": "now", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "fixedNow", "key": "fixedNow", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "lastStep", "key": "lastStep", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "unscaled", "key": "unscaled", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "unscaledNow", "key": "unscaledNow", "kind": "state", "serialized": true, "shape": 1 }
+      ],
+      "requires": [],
+      "methods": [{ "purr": "Ticker_Update", "method": "Update", "kind": "simulate", "line": 15 }, { "purr": "Ticker_FixedUpdate", "method": "FixedUpdate", "kind": "simulate", "line": 27 }, { "purr": "Ticker_LateUpdate", "method": "LateUpdate", "kind": "simulate", "line": 36 }],
+      "commands": [] },
+    { "name": "Waiter", "class": "Waiter", "file": "Waiter.cs", "line": 9, "transform": false,
+      "fields": [
+        { "name": "wait", "key": "wait", "kind": "state", "serialized": true, "shape": 1, "default": "0.1" },
+        { "name": "age", "key": "age", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "secondsAt", "key": "secondsAt", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "fieldAt", "key": "fieldAt", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "fixedAt", "key": "fixedAt", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "realAt", "key": "realAt", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "nullAt", "key": "nullAt", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "invokedAt", "key": "invokedAt", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "repeats", "key": "repeats", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "lastRepeatAt", "key": "lastRepeatAt", "kind": "state", "serialized": true, "shape": 0 }
+      ],
+      "requires": [],
+      "methods": [{ "purr": "Waiter_Update", "method": "Update", "kind": "simulate", "line": 15 }, { "purr": "Waiter_Later_Invoke", "method": "Later", "kind": "on", "line": 51 }, { "purr": "Waiter_Repeat_Repeat", "method": "Repeat", "kind": "on", "line": 53 }],
+      "commands": [] }
+  ],
+  "shapes": [
+    { "form": "number", "type": "int" },
+    { "form": "number", "type": "float" }
+  ],
+  "enums": [],
+  "classes": [
+    { "name": "Support", "class": "Support", "file": "Support.cs", "line": 14, "methods": [{ "purr": "Support_Setup", "method": "Setup", "kind": "on", "line": 17 }], "commands": [] }
+  ] }

@@ -1,0 +1,135 @@
+settings
+{
+    title = "A ray through the pointer";
+    tickRate = 50;
+    maxPlayers = 2;
+}
+
+component Picker
+{
+    float3 point;
+    bool hit;
+    float distance;
+}
+
+[Tick]
+system Picker_Pick(mut Picker picker, Box3D.Physics physics, UnityInput playerInput, mut World world, with Owner)
+{
+    picker.hit = UnityRaycast(physics, UnityRay { origin = playerInput.screen0, direction = UnityAnglesForward(playerInput.screen1) }, 10000, -5, true, out UnityRaycastHit at);
+    if (picker.hit)
+    {
+        picker.point = at.point;
+        picker.distance = at.distance;
+    }
+    if (UnityRaycast(physics, UnityRay { origin = playerInput.screen0, direction = UnityAnglesForward(playerInput.screen1) }, 100.0, -5, true, out UnityRaycastHit again))
+    {
+        var target = Entity<Target>(again.part);
+        world.Edit<Target>(Maybe(target), otherTarget)
+        {
+            otherTarget.picked++;
+        }
+    }
+}
+
+scene Main { }
+
+event(EarlySpawned) Rules_Setup(with Main)
+{
+    Spawn(Box3D.Body { type = Box3D.BodyType.Static }, Box3D.Box { size = float3(40, 1, 40) });
+    Spawn(Target, Box3D.Body { type = Box3D.BodyType.Static, position = float3(5, 1, 0) }, Box3D.Box { size = float3(2, 1, 2) }, Transform { localPosition = float3(5, 1, 0) });
+}
+
+event(PlayerJoined joined) Rules_AddPlayer()
+{
+    Spawn(Picker, Owner { player = joined.player });
+}
+
+component Target
+{
+    int picked;
+}
+
+// The way a pitch and a yaw in degrees look, as Unity's `Quaternion.Euler(x, y, 0f) * Vector3.forward`.
+float3 UnityAnglesForward(float2 angles)
+{
+    float2 turn = angles * 0.017453292;
+    float level = Math.Cos(turn.x);
+    return float3(Math.Sin(turn.y) * level, -Math.Sin(turn.x), Math.Cos(turn.y) * level);
+}
+
+// The player's input, made for what the code asks of the camera and the screen: each where it is, so a guess keeps it.
+input UnityInput
+{
+    [Absolute] float3 screen0;
+    [Absolute] float2 screen1;
+
+    Sample(UnityScreen screen)
+    {
+        screen0 = screen.screen0;
+        screen1 = screen.screen1;
+    }
+}
+
+// The way a query of Unity's goes and how far, from its direction and its distance: false for one that
+// goes nowhere, which meets nothing.
+bool UnityQueryAlong(float3 direction, float distance, out float3 along, out float reach)
+{
+    along = float3(0, 0, 0);
+    reach = 0;
+    float length = Math.Length(direction);
+    if (!(length > 1.401298E-45) || !(distance > 0)) return false;
+    along = direction / length;
+    reach = distance < 10000 ? distance : 10000;
+    return true;
+}
+
+// Unity's layers as the package's filter: a collider is met where its layer's bit is in the mask.
+Box3D.QueryFilter UnityQueryFilter(int layers)
+{
+    return Box3D.QueryFilter { category = -1, mask = long(layers) };
+}
+
+// What the package met as Unity's RaycastHit, `reach` the length of the whole way.
+UnityRaycastHit UnityQueryHit(Box3D.RayHit met, float reach)
+{
+    return UnityRaycastHit { entity = met.entity, part = met.part, point = met.point, normal = met.normal, distance = met.fraction * reach };
+}
+
+// Unity's Ray: where it starts, and its direction, one long.
+struct UnityRay
+{
+    float3 origin;
+    float3 direction;
+}
+
+// Unity's Physics.Raycast: the first collider a ray meets within `distance`, passing what it starts inside.
+bool UnityRaycast(Box3D.Physics physics, UnityRay ray, float distance, int layers, bool triggers, out UnityRaycastHit hit)
+{
+    hit = default;
+    if (!UnityQueryAlong(ray.direction, distance, out var along, out var reach)) return false;
+    if (!physics.Raycast(ray.origin, ray.origin + along * reach, out var met, default, triggers, UnityQueryFilter(layers))) return false;
+    hit = UnityQueryHit(met, reach);
+    return true;
+}
+
+// Unity's RaycastHit: the entity of the body met (`transform`), that of its collider (`collider`: a part's,
+// or the body's own), where, the surface there, and how far the query went.
+struct UnityRaycastHit
+{
+    Entity entity;
+    Entity part;
+    float3 point;
+    float3 normal;
+    float distance;
+}
+
+// What the simulation's code asks of the player's camera and screen, worked out on the player's machine each frame
+// (Unity's side: what the generator writes, ScreenSampling) and sent as the player's input: the owner's for an
+// object a player owns, the host's for one nobody owns.
+local singleton UnityScreen
+{
+    // Camera.main.ScreenPointToRay(Input.mousePosition) (Picker.cs line 17)
+    float3 screen0;
+    // Camera.main.ScreenPointToRay(Input.mousePosition), as angles (Picker.cs line 17)
+    float2 screen1;
+}

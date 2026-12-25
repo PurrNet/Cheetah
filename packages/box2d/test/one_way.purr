@@ -1,0 +1,56 @@
+// A match for the package's test of one-way platforms (one_way_test.c): each lane has a platform 4 wide and half a
+// meter thick whose middle is 3 up (its top at 3.25), a OneWay, over the floor. A jumper standing on the floor under
+// the first is sent up through it at its 30th tick and lands on it; one under the second is sent up less, so it stops
+// inside it past its middle, and falls back through to the floor; a crate falls onto the third from above and stays.
+// Beside the fourth, whose sides have no friction, a box is pressed into its side each tick and slides down it; beside
+// the fifth, whose sides keep it, the same box is held there.
+
+using Box2D;
+
+scene Main { }
+
+component Lane
+{
+    int number;
+    float push; // Pressed into the platform's side at this speed each tick, toward +x
+    float highest; // The highest it has been
+}
+
+singleton Made
+{
+    bool done;
+    int ticks;
+}
+
+system Arrange(mut Made made)
+{
+    made.ticks += 1;
+    if (made.done) return;
+    made.done = true;
+    Spawn(Body { type = BodyType.Static, position = float2(20, -0.5) }, Box { size = float2(60, 1) });
+    for (int i = 0; i < 5; i++)
+    {
+        float x = i * 10;
+        mut OneWay oneWay = OneWay { };
+        if (i == 3) oneWay = OneWay { sideArc = 0.1, sideFriction = false, sideBounce = false };
+        Spawn(Body { type = BodyType.Static, position = float2(x, 3) }, Box { size = float2(4, 0.5) }, oneWay);
+    }
+    // On the floor, its middle half a meter up
+    Spawn(Body { position = float2(0, 0.5) }, Box, Lane { number = 0 });
+    Spawn(Body { position = float2(10, 0.5) }, Box, Lane { number = 1 });
+    Spawn(Body { position = float2(20, 6) }, Box, Lane { number = 2 });
+    // Against the platform's left side, its middle a little under the platform's, kept upright: a box that turned as
+    // the side's friction holds it would press into the side past the arc's edge, which no platform here has
+    Spawn(Body { position = float2(27.48, 2.9), fixedRotation = true }, Box, Lane { number = 3, push = 2 });
+    Spawn(Body { position = float2(37.48, 2.9), fixedRotation = true }, Box, Lane { number = 4, push = 2 });
+}
+
+system Jump(mut Body body, mut Lane lane, Made made)
+{
+    if (body.position.y > lane.highest) lane.highest = body.position.y;
+    // A kilogram: 9 up is 9 meters a second, which rises 4 meters; 7.4 rises 2.7, its middle stopping at about 3.2
+    if (made.ticks == 30 && lane.number == 0) body.impulse = float2(0, 9);
+    if (made.ticks == 30 && lane.number == 1) body.impulse = float2(0, 7.4);
+    // Pressed while it's beside the platform: once it's under it, it falls to the floor
+    if (lane.push > 0 && made.ticks > 2 && body.position.y > 2.25) body.velocity = float2(lane.push, body.velocity.y);
+}

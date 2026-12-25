@@ -1,0 +1,20 @@
+using PurrNet.Cheetah;
+
+// Hands another object's Unit, a class with classes under it, to Drill.Train: which body runs, and the components of
+// the classes above it, are the object's, which a function handed the component doesn't hold
+public class Sergeant : SimulatedIdentity
+{
+    public Unit squad;
+
+    [Simulate]
+    void Order()
+    {
+        if (squad != null)
+            Drill.Train(squad);
+    }
+}
+
+public static class Drill
+{
+    public static void Train(Unit unit) => unit.Hurt(1); // expect: PCS0522
+}

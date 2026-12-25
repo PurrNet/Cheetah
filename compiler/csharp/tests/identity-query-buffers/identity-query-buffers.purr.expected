@@ -1,0 +1,328 @@
+settings
+{
+    title = "Unity's NonAlloc queries, run";
+    tickRate = 50;
+    maxPlayers = 1;
+}
+
+component Lamp
+{
+    int ticks;
+}
+
+[Tick]
+system Lamp_OnTick(mut Lamp lamp, without UnityEngine.Inactive)
+{
+    lamp.ticks += 1;
+    if (lamp.ticks == 3)
+    {
+        this.Add(UnityEngine.InactiveSelf, UnityEngine.Inactive, Box3D.Off);
+    }
+}
+
+component Probe
+{
+    int boxed;
+    int room;
+    int none;
+    int swept;
+    int sweptAlong;
+    int boxSwept;
+    int pill;
+    int capsule;
+    int lit;
+    int inOne;
+    bool twoFound;
+    bool firstIsNone;
+}
+
+[Tick]
+system Probe_Ask(Transform transform, mut Probe probe, Box3D.Physics physics, World world, without UnityEngine.Inactive)
+{
+    mut List<Entity> found = [];
+    probe.boxed = UnityHeld(UnityOverlapBox(physics, transform.position + float3(4, 0, 0), float3(1, 1, 1) * 3, quaternion.identity, -1, true), 2, out found);
+    probe.room = 2;
+    probe.inOne = UnityHeld(UnityOverlapBox(physics, transform.position + float3(4, 0, 0), float3(1, 1, 1) * 3, quaternion.identity, -1, true), 1, out _);
+    probe.twoFound = world.Exists(found[0]) && world.Exists(found[1]) && found[0] != found[1];
+    probe.none = UnityHeld(UnityOverlapSphere(physics, transform.position + float3(0, 50, 0), 0.5, -1, true), 2, out found);
+    probe.firstIsNone = !world.Exists(found[0]);
+    float3 low = transform.position + float3(0, -0.5, 0);
+    float3 high = transform.position + float3(0, 0.5, 0);
+    probe.swept = UnityHeld(UnitySphereCastAll(physics, UnityRay { origin = transform.position, direction = float3(1, 0, 0) }, 0.25, 10.0, -5, true), 8, out _);
+    probe.sweptAlong = UnityHeld(UnitySphereCastAll(physics, UnityRay { origin = transform.position, direction = UnityVector3Normalized(float3(1, 0, 0)) }, 0.25, 10.0, -1, false), 8, out _);
+    probe.boxSwept = UnityHeld(UnityBoxCastAll(physics, transform.position, float3(1, 1, 1) * 0.25, float3(1, 0, 0), quaternion.identity, 10.0, -5, true), 8, out _);
+    probe.pill = UnityHeld(UnityCapsuleCastAll(physics, low, high, 0.25, float3(1, 0, 0), 10.0, -5, true), 8, out _);
+    probe.capsule = UnityHeld(UnityOverlapCapsule(physics, low + float3(4, 0, 0), high + float3(4, 0, 0), 2.0, -1, true), 2, out found);
+    probe.lit = UnityHeld(UnityOverlapSphere(physics, float3(40, 0, 0), 1.0, -1, true), 2, out found);
+}
+
+scene Main { }
+
+event(EarlySpawned) Rules_Setup(with Main)
+{
+    Rules_Unit(float3(0, 0, 0));
+    Rules_Unit(float3(1, 0, 0));
+    Rules_Unit(float3(0, 0, 10));
+    for (int i = 0; i < 3; i++) Spawn(Box3D.Body { type = Box3D.BodyType.Static, position = float3(20 + i, 0, 0) }, Box3D.Sphere { radius = 0.5 }, Box3D.CollisionFilter { category = 1 }, Transform { localPosition = float3(20 + i, 0, 0) });
+    Spawn(Sensor, Transform { localPosition = float3(17, 0, 0) });
+    Spawn(Probe, Transform { localPosition = float3(17, 0, 0) });
+    Spawn(Lamp, Box3D.Body { type = Box3D.BodyType.Static, position = float3(40, 0, 0) }, Box3D.Sphere { radius = 0.5 }, Box3D.CollisionFilter { category = 1 }, Transform { localPosition = float3(40, 0, 0) });
+}
+
+component Sensor
+{
+    int met;
+    int kept;
+    float nearest = -1;
+    float second = -1;
+    Entity nearestIs;
+}
+
+[Tick]
+system Sensor_Look(Transform transform, mut Sensor sensor, Box3D.Physics physics, without UnityEngine.Inactive)
+{
+    mut List<UnityRaycastHit> hits = [];
+    mut List<UnityRaycastHit> two = [];
+    int n = UnityHeld(UnityRaycastAll(physics, UnityRay { origin = transform.position, direction = float3(1, 0, 0) }, 20.0, -5, true), 4, out hits);
+    sensor.met = n;
+    sensor.nearest = -1;
+    for (int i = 0; i < n; i++)
+    {
+        if (sensor.nearest < 0 || hits[i].distance < sensor.nearest)
+        {
+            sensor.nearest = hits[i].distance;
+            sensor.nearestIs = hits[i].entity;
+        }
+    }
+    sensor.kept = UnityHeld(UnityRaycastAll(physics, UnityRay { origin = transform.position, direction = UnityVector3Normalized(float3(1, 0, 0)) }, 20.0, -1, true), 2, out two);
+    sensor.second = sensor.kept > 1 ? Math.Max(two[0].distance, two[1].distance) : -1;
+}
+
+component Separation
+{
+    float radius = 1.2;
+    float strength = 4.0;
+    float maxPush = 3.0;
+    int unitLayer;
+}
+
+[Tick]
+system Separation_OnTick(mut Transform transform, Separation separation, Time time, Box3D.Physics physics, World world, without UnityEngine.Inactive)
+{
+    mut List<Entity> buffer = [];
+    int count = UnityHeld(UnityOverlapSphere(physics, transform.position, separation.radius, separation.unitLayer, true), 32, out buffer);
+    mut float3 push = float3(0, 0, 0);
+    for (int i = 0; i < count; i++)
+    {
+        Entity c = buffer[i];
+        if (c == this) continue;
+        mut float3 away = transform.position - UnityPlace3D(world, c).c3.xyz;
+        away.y = 0.0;
+        mut float dist = Math.Length(away);
+        if (dist < 0.0001)
+        {
+            away = float3(Random.NextFloat() - 0.5, 0.0, Random.NextFloat() - 0.5);
+            dist = Math.Length(away);
+        }
+        float weight = 1.0 - UnityMathfClamp(dist / separation.radius, 0, 1);
+        push += away / dist * weight;
+    }
+    if (!UnityVector3Equals(push, float3(0, 0, 0)))
+    {
+        push = UnityVector3ClampMagnitude(push * separation.strength, separation.maxPush);
+        transform.position += push * time.delta;
+    }
+}
+
+void Rules_Unit(float3 at)
+{
+    Spawn(Separation { unitLayer = 1 << 8 }, Box3D.Body { type = Box3D.BodyType.Static, position = at }, Box3D.Sphere { radius = 0.5 }, Box3D.CollisionFilter { category = 1 << 8 }, Transform { localPosition = at });
+}
+
+// Unity's Physics.BoxCastAll: every collider a box meets going `distance` from `center`, nearest first.
+List<UnityRaycastHit> UnityBoxCastAll(Box3D.Physics physics, float3 center, float3 halfExtents, float3 direction, quaternion orientation, float distance,
+                                      int layers, bool triggers)
+{
+    if (!UnityQueryAlong(direction, distance, out var along, out var reach)) return [];
+    physics.CastAll(Box3D.Box { size = halfExtents * 2 }, center, orientation, center + along * reach, out var met, triggers, UnityQueryFilter(layers));
+    return UnityQueryHits(met, along, reach);
+}
+
+// Unity's Physics.CapsuleCastAll: every collider a capsule meets going `distance`, nearest first.
+List<UnityRaycastHit> UnityCapsuleCastAll(Box3D.Physics physics, float3 point1, float3 point2, float radius, float3 direction, float distance,
+                                          int layers, bool triggers)
+{
+    if (!UnityQueryAlong(direction, distance, out var along, out var reach)) return [];
+    UnityCapsuleShape(point1, point2, radius, out var shape, out var turn, out var middle);
+    physics.CastAll(shape, middle, turn, middle + along * reach, out var met, triggers, UnityQueryFilter(layers));
+    return UnityQueryHits(met, along, reach);
+}
+
+// Unity's capsule from the centers of its two ends, as the package's: one standing along its y, turned from
+// it, about the middle.
+void UnityCapsuleShape(float3 point1, float3 point2, float radius, out Box3D.Capsule shape, out quaternion turn, out float3 middle)
+{
+    float3 axis = point2 - point1;
+    float span = Math.Length(axis);
+    middle = (point1 + point2) * 0.5;
+    turn = span > 0 ? quaternion.FromToRotation(float3(0, 1, 0), axis / span) : quaternion.identity;
+    shape = Box3D.Capsule { radius = radius, height = span + 2 * radius };
+}
+
+// What a NonAlloc query of Unity's leaves in the array the code handed it, which is the method's own list: the
+// first `length` of what the query found (as long as the array is), and how many that is, which the call returns.
+int UnityHeld<T>(List<T> found, int length, out List<T> held)
+{
+    held = found;
+    if (held.count > length) held.Resize(length);
+    return held.count;
+}
+
+// Unity's Mathf.Clamp: min first, so a min above max gives min.
+float UnityMathfClamp(float value, float min, float max)
+{
+    if (value < min) return min;
+    if (value > max) return max;
+    return value;
+}
+
+// Unity's Physics.OverlapBox: the entities of the colliders in the box or touching it.
+List<Entity> UnityOverlapBox(Box3D.Physics physics, float3 center, float3 halfExtents, quaternion orientation, int layers, bool triggers)
+{
+    physics.OverlapParts(Box3D.Box { size = halfExtents * 2 }, center, orientation, out var found, triggers, UnityQueryFilter(layers));
+    return found;
+}
+
+// Unity's Physics.OverlapCapsule: the entities of the colliders in the capsule or touching it.
+List<Entity> UnityOverlapCapsule(Box3D.Physics physics, float3 point0, float3 point1, float radius, int layers, bool triggers)
+{
+    UnityCapsuleShape(point0, point1, radius, out var shape, out var turn, out var middle);
+    physics.OverlapParts(shape, middle, turn, out var found, triggers, UnityQueryFilter(layers));
+    return found;
+}
+
+// Unity's Physics.OverlapSphere: the entities of the colliders in the sphere or touching it (a child collider's own), each
+// once, in the order the package keeps them.
+List<Entity> UnityOverlapSphere(Box3D.Physics physics, float3 position, float radius, int layers, bool triggers)
+{
+    physics.OverlapParts(Box3D.Sphere { radius = radius }, position, quaternion.identity, out var found, triggers, UnityQueryFilter(layers));
+    return found;
+}
+
+// Where an entity a query or a touch met is, as a matrix: its Transform's, or for static scenery the build
+// gave none, its body's place and turn, with a scale of 1.
+float4x4 UnityPlace3D(World world, Entity entity)
+{
+    if (world.Has<Transform>(entity)) return world.LocalToWorld(entity);
+    var body = world.Get<Box3D.Body>(entity);
+    return float4x4.TRS(body.position, body.rotation, float3(1, 1, 1));
+}
+
+// The way a query of Unity's goes and how far, from its direction and its distance: false for one that
+// goes nowhere, which meets nothing.
+bool UnityQueryAlong(float3 direction, float distance, out float3 along, out float reach)
+{
+    along = float3(0, 0, 0);
+    reach = 0;
+    float length = Math.Length(direction);
+    if (!(length > 1.401298E-45) || !(distance > 0)) return false;
+    along = direction / length;
+    reach = distance < 10000 ? distance : 10000;
+    return true;
+}
+
+// Unity's layers as the package's filter: a collider is met where its layer's bit is in the mask.
+Box3D.QueryFilter UnityQueryFilter(int layers)
+{
+    return Box3D.QueryFilter { category = -1, mask = long(layers) };
+}
+
+// What the package met as Unity's RaycastHit, `reach` the length of the whole way.
+UnityRaycastHit UnityQueryHit(Box3D.RayHit met, float reach)
+{
+    return UnityRaycastHit { entity = met.entity, part = met.part, point = met.point, normal = met.normal, distance = met.fraction * reach };
+}
+
+// What an All query met, nearest first: what a cast starts in is met at no distance, its normal against the
+// way and its point zero, as Unity's.
+List<UnityRaycastHit> UnityQueryHits(List<Box3D.RayHit> met, float3 along, float reach)
+{
+    mut List<UnityRaycastHit> hits = [];
+    foreach (var each in met)
+    {
+        mut var hit = UnityQueryHit(each, reach);
+        if (each.fraction == 0)
+        {
+            hit.point = float3(0, 0, 0);
+            hit.normal = -along;
+        }
+        hits.Add(hit);
+    }
+    return hits;
+}
+
+// Unity's Ray: where it starts, and its direction, one long.
+struct UnityRay
+{
+    float3 origin;
+    float3 direction;
+}
+
+// Unity's Physics.RaycastAll: every collider a ray meets within `distance`, nearest first.
+List<UnityRaycastHit> UnityRaycastAll(Box3D.Physics physics, UnityRay ray, float distance, int layers, bool triggers)
+{
+    if (!UnityQueryAlong(ray.direction, distance, out var along, out var reach)) return [];
+    physics.RaycastAll(ray.origin, ray.origin + along * reach, out var met, triggers, UnityQueryFilter(layers));
+    return UnityQueryHits(met, along, reach);
+}
+
+// Unity's RaycastHit: the entity of the body met (`transform`), that of its collider (`collider`: a part's,
+// or the body's own), where, the surface there, and how far the query went.
+struct UnityRaycastHit
+{
+    Entity entity;
+    Entity part;
+    float3 point;
+    float3 normal;
+    float distance;
+}
+
+// Unity's Physics.SphereCastAll: every collider a sphere meets going `distance` along a ray, nearest first.
+List<UnityRaycastHit> UnitySphereCastAll(Box3D.Physics physics, UnityRay ray, float radius, float distance, int layers, bool triggers)
+{
+    if (!UnityQueryAlong(ray.direction, distance, out var along, out var reach)) return [];
+    physics.CastAll(Box3D.Sphere { radius = radius }, ray.origin, quaternion.identity, ray.origin + along * reach, out var met, triggers, UnityQueryFilter(layers));
+    return UnityQueryHits(met, along, reach);
+}
+
+// Unity's Vector3.ClampMagnitude: the vector, no longer than maxLength.
+float3 UnityVector3ClampMagnitude(float3 value, float maxLength)
+{
+    var squared = Math.LengthSq(value);
+    if (squared > maxLength * maxLength) return value / Math.Sqrt(squared) * maxLength;
+    return value;
+}
+
+// Unity's Vector3 ==: equal when less than 1e-5 apart.
+bool UnityVector3Equals(float3 a, float3 b)
+{
+    return Math.LengthSq(a - b) < 0.0000000001;
+}
+
+// Unity's Vector3.normalized: the vector over its length, or zero when its length is 1e-5 or less.
+float3 UnityVector3Normalized(float3 value)
+{
+    var length = Math.Length(value);
+    if (length > 0.00001) return value / length;
+    return float3(0);
+}
+
+// Unity's objects that are off: an entity has InactiveSelf while `activeSelf` is false, and Inactive while
+// `activeInHierarchy` is (what Unity runs no method of); Unawoken while it was never on (Unity sent it no
+// Awake). A turn sends it Enabling or Disabling where Unity's messages hear them
+namespace UnityEngine
+{
+    [Sparse] component InactiveSelf { }
+    component Inactive { }
+    [Sparse] component Unawoken { }
+}

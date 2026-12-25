@@ -1,0 +1,4 @@
+// expect: this #if has no #endif
+scene Main { }
+#if PURR_0_0_OR_NEWER
+const int A = 1;

@@ -1,0 +1,92 @@
+using Box3D;
+
+// Bodies sent to a place over a step (targets_test.c): a Target says where a body is to be after the next step, which
+// takes a kinematic one there as fast as that takes, pushing what's in its way, and leaves it there with no speed;
+// any other is put there as the step starts. Everything the game changes it changes at ticks of its own, so a match
+// played again from a snapshot does the same.
+scene Main { }
+
+singleton Targets
+{
+    Entity floor;    // The floor under the rest, from -20 to 20 along x
+    Entity platform; // Kinematic, 4 m square, sent 5 cm along +x a tick from tick 10 to 69 (3 m/s), and turned a
+                     // quarter about y at tick 80 as it's sent 1 m along z
+    Entity rider;    // A box on the platform, which its friction takes along
+    Entity pusher;   // A kinematic wall, sent 25 cm along +x a tick from tick 10 to 39 (15 m/s)...
+    Entity pushed;   // ...into this box on the floor, in its way
+    Entity dropped;  // Dynamic, put 4 m up at x -15 at tick 20 (its target set before the step)
+    Entity late;     // Kinematic, sent 1 m along +x by a system after the step of tick 45: the step of tick 46 takes it
+    int tick;
+}
+
+component Rides { }
+component Pushes { }
+component Drops { }
+component Late { }
+
+event(EarlySpawned) Setup(with Main, mut Targets targets)
+{
+    targets.floor = Spawn(Body { type = BodyType.Static, position = float3(0, -0.5, 0) }, Box { size = float3(40, 1, 10) });
+    targets.platform = Spawn(Body { type = BodyType.Kinematic, position = float3(-8, 1, 0) }, Box { size = float3(4, 0.2, 4), friction = 1 },
+        Target, Rides);
+    targets.rider = Spawn(Body { position = float3(-8, 1.35, 0) }, Box { size = float3(0.5, 0.5, 0.5), friction = 1 });
+    targets.pusher = Spawn(Body { type = BodyType.Kinematic, position = float3(2, 0.5, 3) }, Box { size = float3(0.2, 1, 1) }, Target, Pushes);
+    targets.pushed = Spawn(Body { position = float3(4, 0.25, 3) }, Box { size = float3(0.5, 0.5, 0.5) });
+    targets.dropped = Spawn(Body { position = float3(10, 0.25, -3) }, Sphere { radius = 0.25 }, Target, Drops);
+    targets.late = Spawn(Body { type = BodyType.Kinematic, position = float3(15, 2, -3) }, Box, Target, Late);
+}
+
+[Before(PhysicsStages.Step)]
+system Count(mut Targets targets)
+{
+    targets.tick += 1;
+}
+
+// Targets set before the step: the step of the same tick takes each body there
+[Before(PhysicsStages.Step)]
+system Carry(Targets targets, Body body, mut Target target, with Rides)
+{
+    if (targets.tick >= 10 && targets.tick < 70)
+    {
+        target.position = body.position + float3(0.05, 0, 0);
+        target.moves = true;
+    }
+    if (targets.tick == 80)
+    {
+        target.position = body.position + float3(0, 0, 1);
+        target.rotation = quaternion.AxisAngle(float3(0, 1, 0), Math.PI * 0.5);
+        target.moves = true;
+        target.turns = true;
+    }
+}
+
+[Before(PhysicsStages.Step)]
+system Push(Targets targets, Body body, mut Target target, with Pushes)
+{
+    if (targets.tick >= 10 && targets.tick < 40)
+    {
+        target.position = body.position + float3(0.25, 0, 0);
+        target.moves = true;
+    }
+}
+
+[Before(PhysicsStages.Step)]
+system Drop(Targets targets, mut Target target, with Drops)
+{
+    if (targets.tick == 20)
+    {
+        target.position = float3(-15, 4, -3);
+        target.moves = true;
+    }
+}
+
+// After the step, as a game's systems are unless they say: the target it sets is the next tick's step's, and a
+// snapshot of this tick has it set and not yet taken
+system Later(Targets targets, Body body, mut Target target, with Late)
+{
+    if (targets.tick == 45)
+    {
+        target.position = body.position + float3(1, 0, 0);
+        target.moves = true;
+    }
+}

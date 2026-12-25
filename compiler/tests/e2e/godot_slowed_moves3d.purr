@@ -1,0 +1,39 @@
+// The match of compiler/csharp/tests-godot/character-slowed's lowered Purr (godot_slowed_moves3d_test.c): one of each
+// `How` in the air, and one that only calls MoveAndCollide with a wall in its way. The test sets the scale between ticks
+
+component Which { int one; }
+
+singleton Went
+{
+    float2 alone; // Where each is, by MoveAndCollide alone
+    float2 before; // ...by MoveAndCollide, then MoveAndSlide
+    float2 after; // ...by MoveAndSlide, then MoveAndCollide
+    float2 walled; // ...by MoveAndCollide alone, at a wall whose face its middle can come to at x 200
+    int steps; // The physics steps so far
+}
+
+event(EarlySpawned) SetUp(with Main)
+{
+    for (mut int i = 0; i < 4; i += 1)
+    {
+        Spawn(Which { one = i }, SlowedMoves { How = i % 3 }, Box3D.Body { type = Box3D.BodyType.Kinematic, position = float3(0, i * 1000, 0) },
+            Godot.Character3D { shape = 1, radius = 10 });
+    }
+    Spawn(Box3D.Body { type = Box3D.BodyType.Static, position = float3(220, 3000, 0) }, Box3D.Box { size = float3(20, 200, 200) });
+}
+
+[FixedStep]
+system CountSteps(mut Went went)
+{
+    went.steps += 1;
+}
+
+[After(Box3D.PhysicsStages.Step)]
+system Copy(Which which, Box3D.Body body, mut Went went)
+{
+    float2 at = body.position.xy - float2(0, which.one * 1000);
+    if (which.one == 0) went.alone = at;
+    else if (which.one == 1) went.before = at;
+    else if (which.one == 2) went.after = at;
+    else went.walled = at;
+}

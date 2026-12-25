@@ -1,0 +1,34 @@
+// What the editor writes of a class a level's property holds
+prefab Class_AGuest { ASimulatedActor; AGuest; Transform; }
+
+// A spawner turned a quarter with a point of its own, one with none, and one with no class, which spawns nothing
+event(EarlySpawned) Rig(with Main)
+{
+    Spawn(ASimulatedActor, APurrPlayerSpawner { PlayerClass = Class_AGuest, SpawnPoints = [FTransform { Translation = float3(100, 0, 0) }, FTransform { }] },
+        Transform { localPosition = float3(0, 0, 50), localRotation = quaternion.AxisAngle(float3(0, 0, 1), Math.Radians(90)) });
+    Spawn(ASimulatedActor, APurrPlayerSpawner { PlayerClass = Class_AGuest }, Transform { localPosition = float3(7, 0, 0) });
+    Spawn(ASimulatedActor, APurrPlayerSpawner { }, Transform { localPosition = float3(9, 0, 0) });
+    Spawn(ASimulatedActor, APurrPlayerSpawner { PlayerClass = Class_AGuest, bDespawnOnLeave = false }, Transform { localPosition = float3(11, 0, 0) });
+}
+
+// Each player joins the spawners' scene again with the bodies of their number still there, as somebody new given the
+// number of one who left does after a checkpoint is loaded, which sends no PlayerLeft: they get their own. The one that
+// isn't destroyed is nobody's from then on
+event Return { }
+
+system Again(Time time) { if (time.tick == 3) Send(Return { }); }
+
+event(Return) Returns(query (with APurrPlayerSpawner) spawners)
+{
+    foreach (var one in spawners) { Scene.JoinAgain(Scene.Of(one.entity)); break; }
+}
+
+system Count(query (with AGuest) guests, query (with AGuest, Owner owner) theirs, Time time)
+{
+    if (time.tick != 3 && time.tick != 6) return;
+    mut int all = 0;
+    mut int owned = 0;
+    foreach (var guest in guests) all++;
+    foreach (var one in theirs) { if (one.owner.player != default) owned++; }
+    Debug.Log($"{all} guests, {owned} a player's");
+}

@@ -1,0 +1,114 @@
+// A match for the package's test of a hull moved without cooking it again (moved_hull_test.c): a HullCollider of 50
+// points on a ball, cooked once where it rests, then scaled, turned and moved every tick by its move (moveScale,
+// moveRotation, moveOffset), as a Convex MeshCollider on an animated bone is. A ray
+// down onto it each tick finds it where the move put it. And for its cost, as many hulls or boxes on kinematic bodies,
+// moved each tick the same, or left still.
+using Box3D;
+
+scene Main { }
+
+component Hand { }        // The hull the ray looks for
+component Hull { int index; }
+component Fist { int index; } // A box moved the way a hull is
+
+// What the test asks for: how many hulls and boxes beside the hand, and whether they move this tick
+singleton Bench
+{
+    int hulls;
+    int boxes;
+    bool still;
+    bool cooked; // The hulls moved by their offset, rotation and scale instead, which cooks each again
+}
+
+singleton Made
+{
+    bool done;
+    int tick;
+}
+
+// Where the hand's move put it this tick, and what a ray down through it met
+singleton Seen
+{
+    float3 at;
+    float scale;
+    bool hit;
+    float top;   // The height the ray met it at
+    bool beside; // A ray a metre beside it met something
+}
+
+List<float3> Ball(int count, float radius)
+{
+    mut List<float3> ball = [];
+    for (var i = 0; i < count; i++)
+    {
+        var y = 1 - 2 * (i + 0.5) / count;
+        var r = Math.Sqrt(1 - y * y);
+        ball.Add(radius * float3(r * Math.Cos(2.4 * i), y, r * Math.Sin(2.4 * i)));
+    }
+    return ball;
+}
+
+[Before(PhysicsStages.Step)]
+system Arrange(mut Made made, Bench bench)
+{
+    made.tick++;
+    if (made.done) return;
+    made.done = true;
+    var ball = Ball(50, 0.25);
+    Spawn(Body { type = BodyType.Kinematic }, HullCollider { vertices = ball }, Hand);
+    for (var i = 0; i < bench.hulls; i++)
+        Spawn(Body { type = BodyType.Kinematic, position = float3(10 + 2 * i, 0, 0) }, HullCollider { vertices = ball }, Hull { index = i });
+    for (var i = 0; i < bench.boxes; i++)
+        Spawn(Body { type = BodyType.Kinematic, position = float3(10 + 2 * i, 0, 10) }, Box { size = float3(0.5) }, Fist { index = i });
+}
+
+// The move a bone's pose gives: along x and up, turned about y, grown and shrunk
+float3 MoveAt(int tick) { return float3(Math.Sin(0.1 * tick), 1 + 0.25 * Math.Cos(0.07 * tick), 0); }
+quaternion MoveTurn(int tick) { return quaternion.AxisAngle(float3(0, 1, 0), 0.05 * tick); }
+float MoveScale(int tick) { return 1 + 0.25 * Math.Sin(0.13 * tick); }
+
+[Before(PhysicsStages.Step), After(Arrange)]
+system Swing(mut HullCollider shape, Made made, mut Seen seen, with Hand)
+{
+    shape.moveOffset = MoveAt(made.tick);
+    shape.moveRotation = MoveTurn(made.tick);
+    shape.moveScale = float3(MoveScale(made.tick));
+    seen.at = shape.moveOffset;
+    seen.scale = MoveScale(made.tick);
+}
+
+[Before(PhysicsStages.Step), After(Arrange)]
+system SwingHulls(mut HullCollider shape, Hull hull, Made made, Bench bench)
+{
+    if (bench.still) return;
+    var tick = made.tick + hull.index;
+    if (bench.cooked)
+    {
+        shape.offset = MoveAt(tick);
+        shape.rotation = MoveTurn(tick);
+        shape.scale = float3(MoveScale(tick));
+        return;
+    }
+    shape.moveOffset = MoveAt(tick);
+    shape.moveRotation = MoveTurn(tick);
+    shape.moveScale = float3(MoveScale(tick));
+}
+
+[Before(PhysicsStages.Step), After(Arrange)]
+system SwingBoxes(mut Box shape, Fist fist, Made made, Bench bench)
+{
+    if (bench.still) return;
+    var tick = made.tick + fist.index;
+    shape.offset = MoveAt(tick);
+    shape.rotation = MoveTurn(tick);
+    shape.size = float3(0.5 * MoveScale(tick));
+}
+
+[After(PhysicsStages.Step)]
+system Look(Physics physics, mut Seen seen)
+{
+    var from = float3(seen.at.x, 5, 0);
+    seen.hit = physics.Raycast(from, float3(seen.at.x, -5, 0), out var met);
+    seen.top = met.point.y;
+    seen.beside = physics.Raycast(float3(seen.at.x + 1, 5, 0), float3(seen.at.x + 1, -5, 0), out _);
+}

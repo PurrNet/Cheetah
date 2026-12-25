@@ -1,0 +1,10 @@
+// A viewer on a Box3D body (bodies_test.c): chunks follow where the body is
+using Chunks;
+
+scene Main;
+
+event(EarlySpawned) Start(with Main)
+{
+    Spawn(Box3D.Body { type = Box3D.BodyType.Kinematic, position = float3(40, 33, -20) }, Box3D.Sphere,
+        Viewer { player = PlayerID(0), radius = int3(0) });
+}

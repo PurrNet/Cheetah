@@ -1,0 +1,184 @@
+using Navigation;
+
+scene Main;
+
+// Walkable shapes cut from a 10 by 10 grid of 1 m cells, each case's path found once; the host (game_test.c) sets
+// `action` and reads the corners.
+singleton Fixture
+{
+    NavMesh mesh;
+    int action;
+    bool built;
+    PathStatus status;
+    List<float3> corners;
+    List<float3> all;
+    bool hit;
+    float3 at;
+    int nearest;
+    List<int> ends; // action 12: each search's start and goal triangles...
+    List<int> routes; // ...and its route's length
+    List<float3> points; // ...and where it starts and aims, on the surface
+    int first; // action 12 runs searches first to first + many - 1 (all 1,000 with 0 and 0)
+    int many;
+}
+
+// The cell (x, z) is walkable where `shape` says, with the area it gives (-1: not there)
+int CellArea(int shape, int x, int z)
+{
+    if (shape == 1) return x < 2 || z < 2 ? 0 : -1; // an L corridor: along x at the front, up z at the left
+    if (shape == 2) return 0; // all open
+    if (shape == 3) return (z == 4 || z == 5) && x < 8 ? 1 : 0; // a band of area 1 with a gap at x 8 and 9
+    if (shape == 4) return x < 3 && z < 3 ? 0 : (x >= 7 && z >= 7 ? 0 : -1); // two islands
+    if (shape == 5) return (x % 10 >= 4 && x % 10 <= 5 && z % 10 >= 3 && z % 10 <= 6) ? -1 : 0; // pillars
+    return -1;
+}
+
+// Shape 5 is 100 by 100 cells (20,000 triangles less its pillars), the others 10 by 10
+void Make(mut NavMesh mesh, int shape)
+{
+    mesh = default;
+    int size = shape == 5 ? 100 : 10;
+    for (var z = 0; z <= size; z++)
+        for (var x = 0; x <= size; x++)
+            mesh.vertices.Add(float3(float(x), 0, float(z)));
+    for (var z = 0; z < size; z++)
+        for (var x = 0; x < size; x++)
+        {
+            int area = CellArea(shape, x, z);
+            if (area < 0) continue;
+            int a = z * (size + 1) + x;
+            int b = a + 1;
+            int c = a + size + 1;
+            int d = c + 1;
+            mesh.indices.Add(a); mesh.indices.Add(c); mesh.indices.Add(b);
+            mesh.indices.Add(b); mesh.indices.Add(c); mesh.indices.Add(d);
+            mesh.areas.Add(area);
+            mesh.areas.Add(area);
+        }
+}
+
+system Run(mut Fixture f)
+{
+    int action = f.action;
+    f.action = 0;
+    if (action == 0) return;
+    f.corners.Clear();
+    f.hit = false;
+    if (action == 1)
+    {
+        Make(f.mesh,1);
+        f.built = f.mesh.Build();
+        f.status = f.mesh.FindPath(float3(9, 0, 1), float3(1, 0, 9), -1, f.corners);
+    }
+    if (action == 2)
+    {
+        Make(f.mesh,2);
+        f.built = f.mesh.Build();
+        f.status = f.mesh.FindPath(float3(1, 0, 1), float3(8.5, 0, 7.5), -1, f.corners);
+    }
+    if (action == 3 || action == 4 || action == 5)
+    {
+        Make(f.mesh,3);
+        if (action == 4) { f.mesh.costs.Add(1); f.mesh.costs.Add(100); }
+        f.built = f.mesh.Build();
+        int mask = action == 3 ? 1 : -1; // area 0 only, or every area
+        f.status = f.mesh.FindPath(float3(1, 0, 1), float3(1, 0, 9), mask, f.corners);
+    }
+    if (action == 6)
+    {
+        Make(f.mesh,4);
+        f.built = f.mesh.Build();
+        f.status = f.mesh.FindPath(float3(1, 0, 1), float3(9, 0, 9), -1, f.corners);
+    }
+    if (action == 7)
+    {
+        Make(f.mesh,1);
+        f.built = f.mesh.Build();
+        f.hit = f.mesh.Raycast(float3(0.5, 0, 1), float3(9, 0, 5), -1, out f.at);
+    }
+    if (action == 8)
+    {
+        Make(f.mesh,2);
+        f.built = f.mesh.Build();
+        f.hit = f.mesh.Raycast(float3(1, 0, 1), float3(8, 0, 3), -1, out f.at);
+        f.nearest = f.mesh.Nearest(float3(5.5, 3, 5.5), -1, out var on);
+        f.corners.Add(on);
+    }
+    if (action == 10) // the measured surface: built in its own tick
+    {
+        Make(f.mesh,5);
+        f.built = f.mesh.Build();
+        // points far off the surface, beyond its buckets: its corners
+        f.nearest = f.mesh.Nearest(float3(-50, 0, 205), -1, out var high);
+        f.corners.Add(high);
+        f.nearest = Math.Min(f.nearest, f.mesh.Nearest(float3(250, 5, -30), -1, out var low));
+        f.corners.Add(low);
+    }
+    if (action == 11) // 1,000 paths across it, every corner kept in `all`
+    {
+        f.all.Clear();
+        for (var i = 0; i < 1000; i++)
+        {
+            float3 from = float3(float((i * 37) % 100) + 0.5, 0, float((i * 61 + 7) % 100) + 0.25);
+            float3 to = float3(float((i * 53 + 17) % 100) + 0.75, 0, float((i * 29 + 41) % 100) + 0.5);
+            f.status = f.mesh.FindPath(from, to, -1, f.corners);
+            for (var c = 0; c < f.corners.count; c++) f.all.Add(f.corners[c]);
+        }
+    }
+    if (action == 12) // the same 1,000 searches alone, A* without the funnel, for a handwritten one to be measured against
+    {
+        if (f.first == 0)
+        {
+            f.ends.Clear();
+            f.routes.Clear();
+            f.points.Clear();
+        }
+        mut List<int> route = default;
+        int many = f.many > 0 ? f.many : 1000;
+        for (var i = f.first; i < f.first + many; i++)
+        {
+            float3 from = float3(float((i * 37) % 100) + 0.5, 0, float((i * 61 + 7) % 100) + 0.25);
+            float3 to = float3(float((i * 53 + 17) % 100) + 0.75, 0, float((i * 29 + 41) % 100) + 0.5);
+            int start = f.mesh.Nearest(from, -1, out var a);
+            int goal = f.mesh.Nearest(to, -1, out var b);
+            f.ends.Add(start);
+            f.ends.Add(goal);
+            f.points.Add(a);
+            f.points.Add(b);
+            f.mesh.Search(start, goal, a, b, -1, route);
+            f.routes.Add(route.count);
+        }
+    }
+    if (action == 9)
+    {
+        Make(f.mesh,2);
+        f.mesh.indices.Add(500); f.mesh.indices.Add(0); f.mesh.indices.Add(1);
+        f.built = f.mesh.Build();
+        f.status = f.mesh.FindPath(float3(1, 0, 1), float3(2, 0, 2), -1, f.corners);
+    }
+    if (action == 14) // a grid of tiles, each its own AddGrid (its own vertices, uvs 0 to 1), a wall at x 5 below z 8
+    {
+        mut Geometry.Mesh tiles = default;
+        List<float> flat = default;
+        for (var z = 0; z < 10; z++)
+            for (var x = 0; x < 10; x++)
+                if (x != 5 || z >= 8)
+                    tiles.AddGrid(float3(float(x) * 0.7 + 0.35, 0, float(z) * 0.7 + 0.35), float2(0.7, 0.7), int2(1, 1), flat);
+        f.mesh = FromMesh(tiles);
+        f.built = f.mesh.built;
+        f.status = f.mesh.FindPath(float3(0.35, 0, 0.35), float3(6.65, 0, 0.35), -1, f.corners);
+    }
+    if (action == 13)
+    {
+        Make(f.mesh, 2);
+        f.built = f.mesh.Build();
+        // Start directly on a cell's shared diagonal (b-c), an axis edge, and a shared vertex
+        bool h1 = f.mesh.Raycast(float3(1.5, 0, 1.5), float3(8.0, 0, 1.5), -1, out var at1);
+        bool h2 = f.mesh.Raycast(float3(2.0, 0, 1.5), float3(8.0, 0, 1.5), -1, out var at2);
+        bool h3 = f.mesh.Raycast(float3(2.0, 0, 2.0), float3(8.0, 0, 2.0), -1, out var at3);
+        f.hit = h1 || h2 || h3;
+        f.corners.Add(at1);
+        f.corners.Add(at2);
+        f.corners.Add(at3);
+    }
+}

@@ -1,0 +1,58 @@
+// Generated from the project's simulated GDScript by Purr's Godot addon. Do not edit: edit the scripts.
+settings { title = "Test"; tickRate = 60; maxPlayers = 16; }
+scene Main { }
+component GodotSource { int node; } // Which node of the main scene an entity stands for
+component GodotScene { int scene; } // Which scene an entity code instantiated stands for
+
+component Ball3
+{
+}
+
+[Tick]
+system Ball3__step(with Ball3, mut Box3D.Body body, mut Godot.Character3D character, Time time, Box3D.Physics physics)
+{
+    float delta = time.delta;
+    character.velocity.y -= 9.8 * delta;
+    Godot.MoveAndSlide(physics, body, character, time.dt);
+}
+
+component Pusher3
+{
+    Entity o3;
+    Entity b3;
+}
+
+[Tick]
+system Pusher3__step(Pusher3 pusher3, mut Transform transform, Time time, mut World world)
+{
+    float delta = time.delta;
+    float3 c = world.Get<Transform>(pusher3.o3).localScale;
+    world.Edit<Transform>(pusher3.o3, edited) { edited.localScale.z = 2.0; }
+    world.Edit<Transform>(pusher3.o3, edited) { edited.localScale = float3(1, 1, 1); }
+    world.Edit<Transform>(pusher3.o3, edited) { edited.localScale += float3(1, 1, 1) * delta; }
+    world.Edit<Godot.Character3D>(pusher3.b3, edited) { edited.velocity.y += 1.0; }
+    world.Edit<Godot.Character3D>(pusher3.b3, edited) { edited.velocity = float3(0, 0, 0); }
+    { mut var placed_21_18 = transform.position; placed_21_18.z -= 1.0; transform.position = placed_21_18; }
+    { mut var placed_22_18 = transform.position; placed_22_18.x = 2.0; transform.position = placed_22_18; }
+    transform.localPosition.y += 1.0;
+    transform.localPosition += c + world.Get<Godot.Character3D>(pusher3.b3).velocity;
+}
+
+component Walker3
+{
+}
+
+event(EarlySpawned) FillMain(with Main, mut Box3D.Physics physics)
+{
+    physics.gravity = float3(0.0, -9.8, 0.0);
+}
+
+// What this machine's code hears of Purr's own events (the runner's signals)
+[Embed] local event(PlayerJoined heard) PurrEmbed_PlayerJoined() { }
+[Embed] local event(verified PlayerJoined heard) PurrEmbed_PlayerJoined_Verified() { }
+[Embed] local event(PlayerLeft heard) PurrEmbed_PlayerLeft() { }
+[Embed] local event(verified PlayerLeft heard) PurrEmbed_PlayerLeft_Verified() { }
+[Embed] local event(verified Spawned heard) PurrEmbed_Spawned_Verified() { }
+[Embed] local event(verified Destroyed heard) PurrEmbed_Destroyed_Verified() { }
+[Embed] local event(verified Shown heard) PurrEmbed_Shown_Verified() { }
+[Embed] local event(verified Hidden heard) PurrEmbed_Hidden_Verified() { }

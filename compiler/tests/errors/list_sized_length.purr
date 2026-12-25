@@ -1,0 +1,4 @@
+// expect: a list's length is an int, not float
+singleton Match { List<int> n; }
+system Tick(mut Match m) { m.n = [default; 2.5]; }
+scene Main { }

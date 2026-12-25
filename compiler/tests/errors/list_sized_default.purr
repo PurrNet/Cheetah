@@ -1,0 +1,5 @@
+// expect: a default value must be constant
+int Many() { return 4; }
+singleton Match { List<int> n = [default; Many()]; }
+system Tick(mut Match m) { m.n[0] += 1; }
+scene Main { }

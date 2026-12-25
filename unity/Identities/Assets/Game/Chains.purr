@@ -1,0 +1,10 @@
+// A chain and a raft, made of Unity's prefabs when a player asks for them (the C# front end doesn't lower
+// Instantiate(prefab) yet, as Spawning.purr says). They are here for what the schedule says of their classes
+// (Link.cs, Raft.cs): a link hangs under a link in its prefab, and nothing is above a raft.
+using UnityEngine.Prefabs;
+
+command() Rig(PlayerID sender)
+{
+    Spawn(Chain);
+    Spawn(Raft);
+}

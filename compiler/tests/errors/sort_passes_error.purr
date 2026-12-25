@@ -1,0 +1,31 @@
+// expect: a comparison can't pass an error on
+// expect: do that before the sort, and compare the results
+enum Oops { Bad }
+
+singleton Board
+{
+    List<int> numbers;
+    bool begun;
+}
+
+scene Main { }
+
+int Weigh(int a) fails Oops
+{
+    if (a < 0) fail Oops.Bad;
+    return a * 2;
+}
+
+// In a task's code too, where a `try` would otherwise end the task
+async void Arrange(mut Board board) fails Oops
+{
+    await Wait.Ticks(1);
+    board.numbers.Sort(a, b) { return try Weigh(a) < b; }
+}
+
+system Order(mut Board board)
+{
+    if (board.begun) return;
+    board.begun = true;
+    Arrange(board);
+}

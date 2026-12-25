@@ -1,0 +1,12 @@
+# CTest-only environment, inherited by tests and their subprocesses.
+# Distinct exits keep sanitizer failures from satisfying tests that expect a
+# normal diagnostic's exit 1 or 2. Keep explicit user options except exitcode.
+set(ENV{ASAN_OPTIONS} "detect_leaks=0:$ENV{ASAN_OPTIONS}:exitcode=86")
+set(ENV{UBSAN_OPTIONS} "print_stacktrace=1:$ENV{UBSAN_OPTIONS}:exitcode=86")
+# The thread sanitizer's (the tsan preset): the first report ends the program, with both stacks of a lock-order
+# report and more of each thread's history kept than its default
+set(ENV{TSAN_OPTIONS} "halt_on_error=1:second_deadlock_stack=1:history_size=4:$ENV{TSAN_OPTIONS}:exitcode=86")
+if(NOT "@purr_asan_runtime_dir@" STREQUAL "")
+    set(ENV{PATH} "@purr_asan_runtime_dir@;@purr_asan_compiler_dir@;$ENV{PATH}")
+    set(ENV{ASAN_SYMBOLIZER_PATH} "@purr_asan_symbolizer@")
+endif()

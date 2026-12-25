@@ -1,0 +1,4 @@
+// expect: a machine's place, its state and the tick: 'machine (self.machine, self.mode, time.tick)'
+component Guard { int mode; }
+system Modes(mut Guard guard, Time time) { machine (guard.machine, guard.mode) { case 1: enter F(); } }
+scene Main { }

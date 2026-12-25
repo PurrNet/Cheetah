@@ -1,0 +1,7 @@
+# What a message's hints say, where the message is the developer's line: `<ID> <text>`, a diagnostic of that id
+# whose message has the text, or `<ID> <text> >> <text>`, one that has both in that order (compiler/csharp/Cli/Program.cs,
+# CheckErrors).
+
+# A message heard by the entity's own components: the hint names the message, not a lookup the developer didn't write
+PCS0901 This message looks up the entity's `Health` to change it, which keeps `Update` on one thread. Test for it at the top of the method (`if (!TryGetComponent(out Health health)) return;`), and make the call on `health`.
+PCS0901 This message looks up a `Shield` for every entity. To avoid it, test at the top of the method: `if (!HasComponent<Shield>()) return;`

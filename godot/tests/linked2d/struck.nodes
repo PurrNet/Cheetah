@@ -1,0 +1,16 @@
+
+[node name="Anvil" type="StaticBody2D" parent="."]
+position = Vector2(-2000, 0)
+
+[node name="Shape" type="CollisionShape2D" parent="Anvil"]
+shape = SubResource("box")
+
+[node name="Hammer" type="RigidBody2D" parent="."]
+position = Vector2(-2000, -100)
+gravity_scale = 0.0
+linear_damp_mode = 1
+script = ExtResource("struck")
+Throw = Vector2(0, 600)
+
+[node name="Shape" type="CollisionShape2D" parent="Hammer"]
+shape = SubResource("box")

@@ -1,0 +1,19 @@
+{ "version": 1, "assembly": "Units",
+  "identities": [
+    { "name": "Units.Turret", "class": "Units.Turret", "file": "Packages/com.game.units/Runtime/Turret.cs", "line": 7, "transform": false,
+      "fields": [
+        { "name": "aim", "key": "aim", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "range", "key": "range", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "loud", "key": "loud", "kind": "state", "serialized": true, "shape": 2 }
+      ],
+      "requires": [],
+      "methods": [{ "purr": "Units.Turret_Aim", "method": "Aim", "kind": "simulate", "line": 14 }],
+      "commands": [] }
+  ],
+  "shapes": [
+    { "form": "float3", "type": "float3", "cs": "Unity.Mathematics.float3" },
+    { "form": "number", "type": "float" },
+    { "form": "bool", "type": "bool" }
+  ],
+  "enums": [],
+  "leavesOff": true }

@@ -1,0 +1,10 @@
+// expect: 'All' is -1, and a flags enum's value must be 0 to 2147483647
+// expect: to combine members, write 'All = Sides.Left | ...'
+// C#'s `All = -1` or `~0`: here a member names the bits it has, and every one of them is the others joined
+flags enum Sides { Left, Right, All = -1 }
+scene Main { }
+singleton Board { Sides sides; }
+system Set(mut Board board)
+{
+    board.sides = Sides.All;
+}

@@ -1,0 +1,11 @@
+// expect: not every path of 'Pick' returns a value
+scene Main { }
+const bool YES = true;
+int Pick()
+{
+    while (YES)
+    {
+        if (YES) break;
+        return 42;
+    }
+}

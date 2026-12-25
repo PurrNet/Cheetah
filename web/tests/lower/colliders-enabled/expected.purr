@@ -1,0 +1,106 @@
+// Written by @purrnet/vite from the game's simulated TypeScript. Don't edit it: it's written again
+// each time the TypeScript changes, and purr's errors in it are said at the TypeScript's lines.
+using Box3D;
+settings
+{
+    title = "colliders-enabled";
+}
+
+scene Main { }
+
+component Door
+{
+    float ticks;
+    bool open;
+}
+
+component Keys
+{
+}
+
+/// Keys's statics: one value of each for the match
+singleton KeysStatics
+{
+    bool found;
+}
+
+component Gate { }
+
+/// The lintel of an entity: a BoxCollider that is a part of it, on an entity of its own
+component PurrBox_lintel { Entity<Box> of; }
+
+[Tick]
+system Door_swing(mut Door purrSelf, with Body, mut Box box, PurrBox_lintel lintel, mut Sphere knob, mut World purrWorld)
+{
+    purrSelf.ticks += 1.0;
+    box.off = !(purrSelf.ticks < 60.0);
+    purrWorld.Edit<Box>(lintel.of, purrEdit1)
+    {
+        purrEdit1.off = true;
+    }
+    knob.off = !(!(!box.off) && knob.radius > 1.0);
+    purrSelf.open = !(!box.off) || !(!purrWorld.Get<Box>(lintel.of).off);
+    purrWorld.Edit<CollisionFilter>(this, purrEdit2)
+    {
+        purrEdit2.category = 2;
+    }
+    if (Door_shut(box))
+    {
+        box.off = false;
+    }
+}
+
+bool Door_shut(Box box)
+{
+    return !(!box.off);
+}
+
+event(EarlySpawned) Door_begin(with Main, KeysStatics purrKeysStatics)
+{
+    purrAttachParts_Gate(Spawn(Gate, Door, Body { position = float3(0, 0, 0), type = BodyType.Static }, CollisionFilter, BodySettings, Box { size = float3(2.0, 3.0, 0.2), off = true }, PurrBox_lintel { of = purrPart_Box(Box { size = float3(3.0, 0.5, 0.5), offset = float3(0.0, 3.0, 0.0), off = !purrKeysStatics.found }, out var purrPart1) }, Sphere { radius = 0.1, off = true }, MeshCollider { vertices = [], indices = [] }, HullCollider { vertices = [] }), purrPart1);
+}
+
+command() Keys_unlock(query (with Gate) purrAllGate, mut World purrWorld, PlayerID _sender)
+{
+    foreach (var purrRow1 in purrAllGate)
+    {
+        purrWorld.Edit<Box>(purrRow1.entity, purrEdit2)
+        {
+            purrEdit2.off = true;
+        }
+        bool purrValue3 = !((!purrWorld.Get<Box>(purrRow1.entity).off));
+        purrWorld.Edit<Box>(purrWorld.Get<PurrBox_lintel>(purrRow1.entity).of, purrEdit3)
+        {
+            purrEdit3.off = purrValue3;
+        }
+        purrWorld.Edit<MeshCollider>(purrRow1.entity, purrEdit4)
+        {
+            purrEdit4.off = true;
+        }
+        purrWorld.Edit<BodySettings>(purrRow1.entity, purrEdit5)
+        {
+            purrEdit5.lockRotationX = true;
+        }
+        if ((!purrWorld.Get<HullCollider>(purrRow1.entity).off))
+        {
+            purrWorld.Edit<HullCollider>(purrRow1.entity, purrEdit6)
+            {
+                purrEdit6.off = true;
+            }
+        }
+    }
+}
+
+Entity<Gate> purrAttachParts_Gate(Entity<Gate> owner, Entity<Box> lintel)
+{
+    lintel.Add(Part { of = owner });
+    lintel.Add(CollisionFilter);
+    lintel.Add(FiltersAsBody);
+    return owner;
+}
+
+Entity<Box> purrPart_Box(Box shape, out Entity<Box> part)
+{
+    part = Spawn(Part, shape);
+    return part;
+}

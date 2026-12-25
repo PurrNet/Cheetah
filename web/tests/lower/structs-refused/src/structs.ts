@@ -1,0 +1,162 @@
+import { command, Input, onChanged, simulate, Simulated, View, type Devices, type i32, type Sender } from "@purrnet/cheetah";
+import type {
+    Acts, Both, Box, Cell, Crowd, Derived, Egg, Either, Hen, Holder as HolderData, Holds, Indexed, Keyed, Link, Mode as ModeData, Named, Nothing,
+    Optional, Point, Seed, Tagged, Transform as Place, Tree, Twice, Words, component,
+} from "./types.js";
+
+export enum Mode { Idle, Busy }
+
+export class Holder extends Simulated {
+    mode = Mode.Idle;
+}
+
+export class Keys extends Input {
+    at: Cell = { x: 0, y: 0 };
+    named: Named = { name: "", at: { x: 0, y: 0 } }; // expect: PTS0001
+
+    sample(devices: Devices) {
+        this.at.x = devices.keyboard.space.down ? 1 : 0;
+    }
+}
+
+export class Uses extends Simulated {
+    // Each names a struct that is refused where it is declared
+    optional: Optional = { x: 0 } as Optional;
+    acts: Acts = { hp: 0 } as Acts;
+    indexed: Indexed = {};
+    holds: Holds = {} as Holds;
+    words: Words = { fine: 0 } as Words;
+    place: Place = { x: 0 };
+    part: component = { x: 0 };
+    nothing: Nothing = {};
+    derived: Derived = { id: 0, hp: 0 };
+    twice: Twice = { a: 0, b: 0 };
+    link: Link = { value: 0 } as Link;
+    hen: Hen = {} as Hen;
+    egg: Egg = {} as Egg;
+    tree: Tree = { value: 0, kids: [] };
+    holder: HolderData = { x: 0 };
+    moded: ModeData = { x: 0 };
+
+    // What isn't one struct is said where it is named
+    either: Either = { x: 0, y: 0 }; // expect: PTS0001
+    both: Both = { x: 0, y: 0, name: "", at: { x: 0, y: 0 } }; // expect: PTS0001
+    boxed: Box<i32> = { value: 0 }; // expect: PTS0001
+    seed: Seed = 0; // expect: PTS0001
+    inline: { x: i32 } = { x: 0 }; // expect: PTS0001
+    untyped = { x: 0, y: 0 }; // expect: PTS0001
+    nullable: Cell | null = null; // expect: PTS0001
+    keyed: Map<Cell, i32> = new Map(); // expect: PTS0001
+
+    // A field's starting value is a constant with every field
+    computed: Cell = { x: Uses.one(), y: 0 }; // expect: PTS0002
+    copied: Cell = Uses.origin(); // expect: PTS0002
+
+    home: Cell = { x: 0, y: 0 };
+    spot: Point = { x: 0, y: 0 };
+    cells: Cell[] = [];
+    names: Named[] = [];
+    tagged: Tagged[] = [];
+    byId: Map<i32, Cell> = new Map();
+    total: i32 = 0;
+
+    static one(): i32 { return 1; }
+    static origin(): Cell { return { x: 0, y: 0 }; }
+
+    @onChanged("home") // expect: PTS0004
+    homeChanged() {}
+
+    @simulate literals() {
+        const untyped = { x: 1, y: 2 }; // expect: PTS0001
+        const short = { x: 1 } as Cell; // expect: PTS0002
+        const long = { x: 1, y: 2, z: 3 } as Cell; // expect: PTS0002
+        const from: Cell = { x: 1, y: 2 };
+        const more = { ...from, x: 2 } as Cell; // expect: PTS0002
+        const point: Point = { ...from }; // expect: PTS0001
+        const fraction: Cell = { x: 0.5, y: 0 }; // expect: PTS0005
+        const text = `${from}`; // expect: PTS0002
+    }
+
+    @simulate shares() {
+        const a: Cell = { x: 1, y: 2 };
+        const b: Cell = a; // expect: PTS0002
+        this.home = a; // expect: PTS0002
+        this.cells.push(a); // expect: PTS0002
+        this.cells.splice(0, 0, a); // expect: PTS0002
+        this.cells = [a]; // expect: PTS0002
+        this.byId.set(1, a); // expect: PTS0002
+        this.names.push({ name: "a", at: a }); // expect: PTS0002
+        const first: Cell = this.cells[0]!; // expect: PTS0002
+        const picked: Cell = this.total > 0 ? { ...a } : this.home; // expect: PTS0002
+        const found: Cell = this.byId.get(1) ?? this.home; // expect: PTS0002
+        this.total += b.x + first.x + picked.x + found.x;
+    }
+
+    static same(a: Cell): Cell {
+        return a; // expect: PTS0002
+    }
+
+    static moved(at: Cell, cells: Cell[]): i32 {
+        at.x = 1; // expect: PTS0002
+        for (const cell of cells) { // expect: PTS0002
+            cell.y = 2;
+        }
+        return at.x;
+    }
+
+    @simulate compares() {
+        const a: Cell = { x: 1, y: 2 };
+        if (a === this.home) this.total++; // expect: PTS0002
+        if (this.home !== a) this.total++; // expect: PTS0002
+        if (this.cells.includes(a)) this.total++; // expect: PTS0002
+        this.total += this.cells.indexOf(a); // expect: PTS0002
+        this.total += a.z; // expect: PTS0010 PTS0002
+    }
+
+    @simulate elements() {
+        // An element is changed one plain field at a time, and a Map's value by setting it
+        this.names[0]!.name = "x"; // expect: PTS0002
+        this.names[0]!.at.x = 1;
+        this.tagged[0]!.tags.push(1); // expect: PTS0002
+        this.tagged[0]!.tags[0] = 2; // expect: PTS0002
+        this.tagged[0]!.tags = [3]; // expect: PTS0002
+        this.tagged[0]!.at = { x: 1, y: 2 };
+        this.byId.get(1)!.x = 2; // expect: PTS0002
+        Uses.origin().x = 3; // expect: PTS0002
+    }
+
+    @simulate mapValues() {
+        // A variable may name a Map's value, to read it: it is the Map's own in TypeScript and a copy in the match
+        const held: Cell = this.byId.get(1)!;
+        held.x = 2; // expect: PTS0002
+        this.total += this.byId.get(1).x; // expect: PTS0010 PTS0002
+        const maybe = this.byId.get(2);
+        if (maybe) maybe.y = 3; // expect: PTS0002
+        const either: Cell = this.byId.get(3) ?? { x: 0, y: 0 };
+        either.x += 1; // expect: PTS0002
+        this.home = this.byId.get(1)!; // expect: PTS0002
+        this.home = this.byId.get(1) ?? { x: 0, y: 0 }; // expect: PTS0002
+        this.cells.push(this.byId.get(1)!); // expect: PTS0002
+        this.byId.set(4, held); // expect: PTS0002
+        this.total += held.x + either.y;
+    }
+
+    @simulate shown() {
+        // A View reads what it copied of a struct, and changes nothing of it
+        const here: Cell = { ...this.home };
+        View(() => { here.x = 2; }); // expect: PTS0009
+        View(() => { this.home.y++; }); // expect: PTS0009
+        View(() => { console.log(here.x + this.home.y); });
+    }
+
+    static pick(uses: Uses): Cell {
+        const held: Cell = uses.byId.get(1)!;
+        return held; // expect: PTS0002
+    }
+
+    // A command's structs hold values, strings and lists of values
+    @command keyedBy(keyed: Keyed, sender?: Sender) {} // expect: PTS0001
+    @command crowded(crowd: Crowd, sender?: Sender) {} // expect: PTS0001
+    @command named(names: Named[], sender?: Sender) {} // expect: PTS0001
+    @command fine(named: Named, tagged: Tagged, cells: Cell[], sender?: Sender) {}
+}

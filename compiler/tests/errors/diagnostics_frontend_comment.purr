@@ -1,0 +1,2 @@
+// expect: this comment has no closing '*/'
+/* this comment has no end

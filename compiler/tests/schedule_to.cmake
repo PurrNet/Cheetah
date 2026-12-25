@@ -1,0 +1,73 @@
+# The schedule's text a compile that generates C writes beside it (purrc --schedule-to, codegen_options.schedule_to:
+# of which purr unity makes Library/Purr/schedule.json) is EXPECTED exactly, the text `purrc --schedule` of the same
+# SOURCE is held to (expect_schedule.cmake), with --embed and without: purr unity's compile has --embed, whose own
+# handlers are no word of it. And the C is the same with the option as without, file for file. OUT is a folder to
+# write in. The source's `// define:` lines and its folder of packages are taken as expect_schedule.cmake takes them.
+file(READ "${SOURCE}" source_text)
+set(options "")
+string(REGEX MATCHALL "(^|\n)// define: [^\n]*" define_lines "${source_text}")
+foreach(line IN LISTS define_lines)
+    string(REGEX REPLACE "^\n?// define: " "" symbol "${line}")
+    list(APPEND options --define "${symbol}")
+endforeach()
+string(REGEX REPLACE "\\.purr$" "" PACKAGES "${SOURCE}")
+if(IS_DIRECTORY "${PACKAGES}")
+    file(GLOB folders LIST_DIRECTORIES true "${PACKAGES}/*")
+    foreach(folder IN LISTS folders)
+        if(IS_DIRECTORY "${folder}")
+            get_filename_component(package "${folder}" NAME)
+            file(GLOB package_files "${folder}/*.purr")
+            list(APPEND options --package "${package}" ${package_files})
+        endif()
+    endforeach()
+endif()
+get_filename_component(folder "${SOURCE}" DIRECTORY)
+file(READ "${EXPECTED}" expected)
+string(REPLACE "\r\n" "\n" expected "${expected}")
+
+# One compile into OUT/c, which is emptied first: the generated files name themselves by their path (#line), so the
+# compiles that are compared write to the same one. Leaves `names`, the files written, and `text_<name>` of each.
+function(generate)
+    file(REMOVE_RECURSE "${OUT}")
+    file(MAKE_DIRECTORY "${OUT}/c")
+    execute_process(
+        COMMAND "${PURRC}" "${SOURCE}" ${options} -o "${OUT}/c" ${ARGN}
+        WORKING_DIRECTORY "${folder}"
+        RESULT_VARIABLE result
+        ERROR_VARIABLE stderr)
+    if(NOT result EQUAL 0)
+        message(FATAL_ERROR "purrc -o ${ARGN} failed on ${SOURCE}:\n${stderr}")
+    endif()
+    file(GLOB written RELATIVE "${OUT}/c" "${OUT}/c/*")
+    list(SORT written)
+    set(names "${written}" PARENT_SCOPE)
+    foreach(name IN LISTS written)
+        file(SHA256 "${OUT}/c/${name}" hash)
+        set("hash_${name}" "${hash}" PARENT_SCOPE)
+    endforeach()
+endfunction()
+
+foreach(embed IN ITEMS "" "--embed")
+    generate(${embed})
+    set(names_without "${names}")
+    foreach(name IN LISTS names)
+        set("without_${name}" "${hash_${name}}")
+    endforeach()
+    generate(${embed} --schedule-to "${OUT}/schedule.txt")
+    if(NOT EXISTS "${OUT}/schedule.txt")
+        message(FATAL_ERROR "purrc -o ${embed} --schedule-to wrote no schedule's text for ${SOURCE}")
+    endif()
+    file(READ "${OUT}/schedule.txt" written)
+    if(NOT written STREQUAL expected)
+        message(FATAL_ERROR "what purrc -o ${embed} --schedule-to writes isn't what purrc --schedule prints of the same files. Expected (${EXPECTED}):\n${expected}\nGot:\n${written}")
+    endif()
+    if(NOT names STREQUAL names_without)
+        message(FATAL_ERROR "purrc -o ${embed} writes other files with --schedule-to (${names}) than without (${names_without})")
+    endif()
+    foreach(name IN LISTS names)
+        if(NOT "${hash_${name}}" STREQUAL "${without_${name}}")
+            message(FATAL_ERROR "purrc -o ${embed} writes another ${name} with --schedule-to than without: the schedule's text must change nothing of the game")
+        endif()
+    endforeach()
+endforeach()
+file(REMOVE_RECURSE "${OUT}")

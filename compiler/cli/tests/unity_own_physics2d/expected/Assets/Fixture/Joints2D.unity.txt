@@ -1,0 +1,257 @@
+// From Assets/Fixture/Joints2D.unity, as Purr's package for Unity writes it (PurrEntity)
+namespace UnityEngine.SceneContents.Fixture;
+
+prefab Joints2D
+{
+    UnityEngine.Source { asset = 2, node = 0 };
+    entity Swing // Swing
+    {
+        UnityEngine.Source { asset = 2, node = 1 };
+        offered Transform { localPosition = float3(401, 8, 0), localRotation = quaternion(0, 0, 0, 1), localScale = float3(1, 1, 1) };
+        Box2D.Body { angularDamping = 0.05 };
+        Box2D.Box { size = float2(2, 0.200000003), density = 2.5, friction = 0.4 };
+        entity HingeJoint2D // Swing's first HingeJoint2D
+        {
+            offered Transform { localPosition = float3(-1, 0, 0), localRotation = quaternion(0, 0, 0, 1), localScale = float3(1, 1, 1) };
+            Box2D.Body { type = Box2D.BodyType.Static };
+            Box2D.Joint { a = Swing, b = this, anchorA = float2(-1, 0) };
+            Box2D.RevoluteJoint;
+        }
+    }
+    entity Limited // Limited
+    {
+        UnityEngine.Source { asset = 2, node = 2 };
+        offered Transform { localPosition = float3(405, 8, 0), localRotation = quaternion(0, 0, 0, 1), localScale = float3(1, 1, 1) };
+        Box2D.Body { angularDamping = 0.05 };
+        Box2D.Box { size = float2(2, 0.200000003), density = 2.5, friction = 0.4 };
+        entity HingeJoint2D // Limited's first HingeJoint2D
+        {
+            offered Transform { localPosition = float3(-1, 0, 0), localRotation = quaternion(0, 0, 0, 1), localScale = float3(1, 1, 1) };
+            Box2D.Body { type = Box2D.BodyType.Static };
+            Box2D.Joint { a = Limited, b = this, anchorA = float2(-1, 0) };
+            Box2D.RevoluteJoint { enableLimit = true, lowerAngle = -0.174532925, upperAngle = 0.523598776 };
+        }
+    }
+    entity Spinner // Spinner
+    {
+        UnityEngine.Source { asset = 2, node = 3 };
+        offered Transform { localPosition = float3(409, 8, 0), localRotation = quaternion(0, 0, 0, 1), localScale = float3(1, 1, 1) };
+        Box2D.Body { angularDamping = 0.05 };
+        Box2D.Circle { radius = 0.25, density = 5.09295818, friction = 0.4 };
+        entity HingeJoint2D // Spinner's first HingeJoint2D
+        {
+            offered Transform { localPosition = float3(0, 0, 0), localRotation = quaternion(0, 0, 0, 1), localScale = float3(1, 1, 1) };
+            Box2D.Body { type = Box2D.BodyType.Static };
+            Box2D.Joint { a = Spinner, b = this };
+            Box2D.RevoluteJoint { enableMotor = true, motorSpeed = 1.57079633, maxMotorTorque = 1000 };
+        }
+    }
+    entity Pendulum // Pendulum
+    {
+        UnityEngine.Source { asset = 2, node = 4 };
+        offered Transform { localPosition = float3(414, 8, 0), localRotation = quaternion(0, 0, 0, 1), localScale = float3(1, 1, 1) };
+        Box2D.Body { angularDamping = 0.05 };
+        Box2D.Circle { radius = 0.25, density = 5.09295818, friction = 0.4 };
+        entity DistanceJoint2D // Pendulum's first DistanceJoint2D
+        {
+            Box2D.Body { type = Box2D.BodyType.Static, position = float2(412, 8) };
+            Box2D.Joint { a = Pendulum, b = this };
+            Box2D.DistanceJoint { length = 2 };
+        }
+    }
+    entity Roped // Roped
+    {
+        UnityEngine.Source { asset = 2, node = 5 };
+        offered Transform { localPosition = float3(417, 7, 0), localRotation = quaternion(0, 0, 0, 1), localScale = float3(1, 1, 1) };
+        Box2D.Body { angularDamping = 0.05 };
+        Box2D.Circle { radius = 0.25, density = 5.09295818, friction = 0.4 };
+        entity DistanceJoint2D // Roped's first DistanceJoint2D
+        {
+            Box2D.Body { type = Box2D.BodyType.Static, position = float2(417, 8) };
+            Box2D.Joint { a = Roped, b = this };
+            Box2D.DistanceJoint { length = 3, enableSpring = true, enableLimit = true, maxLength = 3 };
+        }
+    }
+    entity Sprung // Sprung
+    {
+        UnityEngine.Source { asset = 2, node = 6 };
+        offered Transform { localPosition = float3(420, 7, 0), localRotation = quaternion(0, 0, 0, 1), localScale = float3(1, 1, 1) };
+        Box2D.Body { angularDamping = 0.05 };
+        Box2D.Box { size = float2(0.5, 0.5), density = 4, friction = 0.4 };
+        entity SpringJoint2D // Sprung's first SpringJoint2D
+        {
+            Box2D.Body { type = Box2D.BodyType.Static, position = float2(420, 8) };
+            Box2D.Joint { a = Sprung, b = this };
+            Box2D.DistanceJoint { length = 1, enableSpring = true, hertz = 2, dampingRatio = 0.5 };
+        }
+    }
+    entity Welded // Welded
+    {
+        UnityEngine.Source { asset = 2, node = 7 };
+        offered Transform { localPosition = float3(423, 3, 0), localRotation = quaternion(0, 0, 0, 1), localScale = float3(1, 1, 1) };
+        Box2D.Body { angularDamping = 0.05 };
+        Box2D.Box { size = float2(0.5, 0.5), density = 4, friction = 0.4 };
+    }
+    entity WeldedTo // WeldedTo
+    {
+        UnityEngine.Source { asset = 2, node = 8 };
+        offered Transform { localPosition = float3(424.5, 3, 0), localRotation = quaternion(0, 0, 0, 1), localScale = float3(1, 1, 1) };
+        Box2D.Body { angularDamping = 0.05 };
+        Box2D.Box { size = float2(0.5, 0.5), density = 4, friction = 0.4 };
+        entity FixedJoint2D // WeldedTo's first FixedJoint2D
+        {
+            Box2D.Joint { a = WeldedTo, b = Welded, anchorB = float2(1.5, 0) };
+            Box2D.WeldJoint;
+        }
+    }
+    entity WeldFloor // WeldFloor
+    {
+        UnityEngine.Source { asset = 2, node = 9 };
+        Box2D.Body { type = Box2D.BodyType.Static, position = float2(424, -0.5) };
+        Box2D.Box { size = float2(6, 1), friction = 0.4 };
+    }
+    entity Slid // Slid
+    {
+        UnityEngine.Source { asset = 2, node = 10 };
+        offered Transform { localPosition = float3(429, 8, 0), localRotation = quaternion(0, 0, 0, 1), localScale = float3(1, 1, 1) };
+        Box2D.Body { angularDamping = 0.05 };
+        Box2D.Box { size = float2(0.5, 0.5), density = 4, friction = 0.4 };
+        entity SliderJoint2D // Slid's first SliderJoint2D
+        {
+            offered Transform { localPosition = float3(0, 0, 0), localRotation = quaternion(0, 0, 0, 1), localScale = float3(1, 1, 1) };
+            Box2D.Body { type = Box2D.BodyType.Static };
+            Box2D.Joint { a = Slid, b = this, angleA = 1.04719755, angleB = 1.04719755 };
+            Box2D.PrismaticJoint { enableLimit = true, lowerTranslation = -2, upperTranslation = 0 };
+        }
+    }
+    entity Axle // Axle
+    {
+        UnityEngine.Source { asset = 2, node = 11 };
+        offered Transform { localPosition = float3(433, 9, 0), localRotation = quaternion(0, 0, 0, 1), localScale = float3(1, 1, 1) };
+        Box2D.Body { type = Box2D.BodyType.Kinematic, angularDamping = 0.05 };
+        Box2D.Box { size = float2(0.5, 0.5), density = 4, friction = 0.4 };
+        entity WheelJoint2D // Axle's first WheelJoint2D
+        {
+            Box2D.Joint { a = Axle, b = Wheel, anchorA = float2(0, -1), angleA = 1.57079633, angleB = 1.57079633 };
+            Box2D.WheelJoint { hertz = 2, dampingRatio = 0.7, enableMotor = true, motorSpeed = 3.14159265, maxMotorTorque = 1000 };
+        }
+    }
+    entity Wheel // Wheel
+    {
+        UnityEngine.Source { asset = 2, node = 12 };
+        offered Transform { localPosition = float3(433, 8, 0), localRotation = quaternion(0, 0, 0, 1), localScale = float3(1, 1, 1) };
+        Box2D.Body { angularDamping = 0.05 };
+        Box2D.Circle { radius = 0.25, density = 5.09295818, friction = 0.4 };
+    }
+    entity Braked // Braked
+    {
+        UnityEngine.Source { asset = 2, node = 13 };
+        offered Transform { localPosition = float3(437, 8, 0), localRotation = quaternion(0, 0, 0, 1), localScale = float3(1, 1, 1) };
+        Box2D.Body { angularDamping = 0.05 };
+        Box2D.Box { size = float2(0.5, 0.5), density = 4, friction = 0.4 };
+        entity FrictionJoint2D // Braked's first FrictionJoint2D
+        {
+            offered Transform { localPosition = float3(0, 0, 0), localRotation = quaternion(0, 0, 0, 1), localScale = float3(1, 1, 1) };
+            Box2D.Body { type = Box2D.BodyType.Static };
+            Box2D.Joint { a = Braked, b = this };
+            Box2D.MotorJoint { maxVelocityForce = 5, maxVelocityTorque = 1 };
+        }
+    }
+    entity Soft // Soft
+    {
+        UnityEngine.Source { asset = 2, node = 14 };
+        offered Transform { localPosition = float3(441, 8, 0), localRotation = quaternion(0, 0, 0, 1), localScale = float3(1, 1, 1) };
+        Box2D.Body { angularDamping = 0.05 };
+        Box2D.Box { size = float2(0.5, 0.5), density = 4, friction = 0.4 };
+        entity FixedJoint2D // Soft's first FixedJoint2D
+        {
+            offered Transform { localPosition = float3(-0.25, 0, 0), localRotation = quaternion(0, 0, 0, 1), localScale = float3(1, 1, 1) };
+            Box2D.Body { type = Box2D.BodyType.Static };
+            Box2D.Joint { a = Soft, b = this, anchorA = float2(-0.25, 0) };
+            Box2D.WeldJoint { angularHertz = 2, angularDampingRatio = 1 };
+        }
+    }
+    entity Tethered // Tethered
+    {
+        UnityEngine.Source { asset = 2, node = 15 };
+        offered Transform { localPosition = float3(452, 8, 0), localRotation = quaternion(0, 0, 0, 1), localScale = float3(1, 1, 1) };
+        Box2D.Body { angularDamping = 0.05 };
+        Box2D.Box { size = float2(2, 0.200000003), density = 2.5, friction = 0.4 };
+    }
+    entity Brittle // Brittle
+    {
+        UnityEngine.Source { asset = 2, node = 16 };
+        offered Transform { localPosition = float3(455, 8, 0), localRotation = quaternion(0, 0, 0, 1), localScale = float3(1, 1, 1) };
+        Box2D.Body { angularDamping = 0.05 };
+        Box2D.Box { size = float2(2, 0.200000003), density = 2.5, friction = 0.4 };
+        entity HingeJoint2D // Brittle's first HingeJoint2D
+        {
+            offered Transform { localPosition = float3(-1, 0, 0), localRotation = quaternion(0, 0, 0, 1), localScale = float3(1, 1, 1) };
+            Box2D.Body { type = Box2D.BodyType.Static };
+            Box2D.Joint { a = Brittle, b = this, anchorA = float2(-1, 0) };
+            Box2D.RevoluteJoint;
+            Box2D.Breakable { breakForce = 100 };
+        }
+    }
+    entity Wide // Wide
+    {
+        UnityEngine.Source { asset = 2, node = 17 };
+        offered Transform { localPosition = float3(458, 8, 0), localRotation = quaternion(0, 0, 0, 1), localScale = float3(1, 1, 1) };
+        Box2D.Body { angularDamping = 0.05 };
+        Box2D.Box { size = float2(2, 0.200000003), density = 2.5, friction = 0.4 };
+        entity HingeJoint2D // Wide's first HingeJoint2D
+        {
+            offered Transform { localPosition = float3(-1, 0, 0), localRotation = quaternion(0, 0, 0, 1), localScale = float3(1, 1, 1) };
+            Box2D.Body { type = Box2D.BodyType.Static };
+            Box2D.Joint { a = Wide, b = this, anchorA = float2(-1, 0) };
+            Box2D.RevoluteJoint { enableLimit = true, lowerAngle = -0.174532925, upperAngle = 3.11017673 };
+        }
+    }
+    entity Off // Off
+    {
+        UnityEngine.Source { asset = 2, node = 18 };
+        offered Transform { localPosition = float3(461, 8, 0), localRotation = quaternion(0, 0, 0, 1), localScale = float3(1, 1, 1) };
+        Box2D.Body { angularDamping = 0.05 };
+        Box2D.Box { size = float2(2, 0.200000003), density = 2.5, friction = 0.4 };
+    }
+    entity Bumped // Bumped
+    {
+        UnityEngine.Source { asset = 2, node = 19 };
+        offered Transform { localPosition = float3(424.5, 3, 0), localRotation = quaternion(0, 0, 0, 1), localScale = float3(1, 1, 1) };
+        Box2D.Body { angularDamping = 0.05 };
+        Box2D.Box { size = float2(0.5, 0.5), density = 4, friction = 0.4 };
+        entity FixedJoint2D // Bumped's first FixedJoint2D
+        {
+            Box2D.Joint { a = Bumped, b = Welded, anchorB = float2(1.5, 0), collideConnected = true };
+            Box2D.WeldJoint;
+        }
+    }
+    entity Targeted // Targeted
+    {
+        UnityEngine.Source { asset = 2, node = 20 };
+        offered Transform { localPosition = float3(464, 8, 0), localRotation = quaternion(0, 0, 0, 1), localScale = float3(1, 1, 1) };
+        Box2D.Body { angularDamping = 0.05 };
+        Box2D.Box { size = float2(2, 0.200000003), density = 2.5, friction = 0.4 };
+    }
+    entity Held // Held
+    {
+        UnityEngine.Source { asset = 2, node = 21 };
+        offered Transform { localPosition = float3(467, 8, 0), localRotation = quaternion(0, 0, 0, 1), localScale = float3(1, 1, 1) };
+        Box2D.Body { angularDamping = 0.05 };
+        Box2D.Box { size = float2(2, 0.200000003), density = 2.5, friction = 0.4 };
+    }
+    entity Slanted // Slanted
+    {
+        UnityEngine.Source { asset = 2, node = 22 };
+        offered Transform { localPosition = float3(429, 20, 0), localRotation = quaternion(0, 0, 0.7071068, 0.7071068), localScale = float3(1, 1, 1) };
+        Box2D.Body { angularDamping = 0.05 };
+        Box2D.Box { size = float2(0.5, 0.5), density = 3.99999957, friction = 0.4 };
+        entity SliderJoint2D // Slanted's first SliderJoint2D
+        {
+            offered Transform { localPosition = float3(0, 0, 0), localRotation = quaternion(0, 0, 0, 1), localScale = float3(1, 1, 1) };
+            Box2D.Body { type = Box2D.BodyType.Static };
+            Box2D.Joint { a = Slanted, b = this, angleA = 1.04719755, angleB = 1.04719755 };
+            Box2D.PrismaticJoint { enableLimit = true, lowerTranslation = -2, upperTranslation = 0 };
+        }
+    }
+}

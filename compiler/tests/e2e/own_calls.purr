@@ -1,0 +1,41 @@
+// A function that ends by calling itself with another struct, called by one that goes on with its own: the caller's stays
+// what it was (cmake/PurrFlags.cmake, compiler/cli/build.c). Built with -O2 (compiler/tests/CMakeLists.txt).
+settings { tickRate = 30; }
+
+scene Main { }
+
+struct Big { int kind; long a; long b; long c; }
+
+singleton State { int given; int held; Big[4] all; }
+
+int Inner(Big b, Big[4] all)
+{
+    if (b.kind == 3) return Inner(all[1], all);
+    return b.kind;
+}
+
+int Given(Big b, Big[4] all)
+{
+    if (Inner(b, all) == 7) return -1;
+    return b.kind;
+}
+
+int Reached(Big b, State state)
+{
+    if (b.kind == 3) return Reached(state.all[1], state);
+    return b.kind;
+}
+
+int Held(Big b, State state)
+{
+    if (Reached(b, state) == 7) return -1;
+    return b.kind;
+}
+
+system Call(mut State state)
+{
+    state.all[0].kind = 3;
+    state.all[1].kind = 1;
+    state.given = Given(state.all[0], state.all);
+    state.held = Held(state.all[0], state);
+}

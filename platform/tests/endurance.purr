@@ -1,0 +1,38 @@
+settings { maxPlayers = 32; tickRate = 60; }
+scene Main { }
+input Motion { int steering; }
+singleton MatchStats { int ticks; int joins; int total; }
+component Runner { int distance; }
+component Spark { float3 position; float3 velocity; int age; }
+
+event(PlayerJoined joined) Arrive(mut MatchStats stats)
+{
+    stats.joins += 1;
+    Spawn(Runner, Owner { player = joined.player });
+}
+
+system Move(Motion input, mut Runner runner, mut MatchStats stats)
+{
+    runner.distance += input.steering;
+    stats.total += runner.distance;
+}
+
+system Emit(mut MatchStats stats)
+{
+    stats.ticks += 1;
+    float phase = float(stats.total & 255) * 0.125;
+    Spawn(Spark { velocity = float3(Math.Sin(phase), 4.0, Math.Cos(phase)) });
+}
+
+system Advance(mut Spark spark, Time time)
+{
+    spark.velocity.y -= 9.81 * time.dt;
+    spark.position += spark.velocity * time.dt;
+    if (spark.position.y < 0)
+    {
+        spark.position.y = -spark.position.y;
+        spark.velocity.y *= -0.75;
+    }
+    spark.age += 1;
+    if (spark.age == 300) this.Destroy();
+}

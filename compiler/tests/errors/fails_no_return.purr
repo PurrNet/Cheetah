@@ -1,0 +1,8 @@
+// expect: not every path of 'Parse' returns a value
+// expect: end each path with 'return value;' (int) or 'fail error;' (ParseError)
+enum ParseError { Empty }
+int Parse(string text) fails ParseError
+{
+    if (text == "") fail ParseError.Empty;
+}
+scene Main { }

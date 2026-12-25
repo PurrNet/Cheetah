@@ -1,0 +1,110 @@
+// platform/tests/embed_set_input.c runs this through purr/embed.h: the input the other program sets
+// (purr_embed_local_value by the input's type), which Sample starts from and may change.
+settings { tickRate = 60; maxPlayers = 2; }
+
+scene Main { }
+
+enum Stance { Standing, Crouched }
+
+struct Buttons { bool fire; bool[2] slots; }
+
+// What the other program writes each frame, gathered until a sample takes it
+local singleton Pad
+{
+    [Gather] bool tapped;
+    [Gather] float2 turned;
+    [Gather] int notches;
+    float lean;     // As last written
+}
+
+input Pilot
+{
+    float yaw = 3.0;
+    bool jump;
+    Stance stance;
+    Buttons buttons;
+    bool? answer;
+    int sampled; // Sample's own
+    float doubled;
+    bool tapped;
+    float2 turned;
+    int notches;
+    float lean;
+    bool dash;  // Each went down since the last sample
+    bool click;
+    bool shoot;
+
+    Sample(Devices devices, Pad pad)
+    {
+        dash = devices.keyboard.tab.down;
+        click = devices.mouse.right.down;
+        shoot = devices.gamepad.buttonWest.down;
+        tapped = pad.tapped;
+        turned = pad.turned;
+        notches = pad.notches;
+        lean = pad.lean;
+        sampled += 1; // From what was set, each time: never more than one past it
+        doubled = yaw * 2.0;
+        if (devices.keyboard.space.pressed) yaw = -1.0;
+    }
+}
+
+// What the last tick had, and how many ticks had each button
+singleton Seen
+{
+    float yaw;
+    float doubled;
+    int sampled;
+    int crouched;
+    int jumps;
+    int fires;
+    int slots;
+    int answers;
+    int ticks;
+    int taps;
+    float2 turned;
+    int notches;
+    float lean;
+    int dashes;
+    int tabs;
+    int clicks;
+    int shots;
+    PurrPlayerCamera camera;
+}
+
+component Seat { int counts = 1; }
+
+event(PlayerJoined joined) Arrive()
+{
+    Spawn(Seat {}, Owner { player = joined.player });
+}
+
+// What a view sees of a button each frame, which the test's C counts
+extern void Tapped(bool down, bool up);
+
+view Watch(Devices devices)
+{
+    Tapped(devices.keyboard.tab.down, devices.keyboard.tab.up);
+}
+
+system Fly(Pilot pilot, Devices devices, Seat seat, Owner owner, mut Seen seen)
+{
+    seen.camera = PurrPlayerCamera.Of(owner.player);
+    if (pilot.dash) seen.dashes += 1;
+    if (devices.keyboard.tab.down) seen.tabs += 1; // Sent by itself, a held bit a tick
+    if (pilot.click) seen.clicks += 1;
+    if (pilot.shoot) seen.shots += 1;
+    seen.ticks += seat.counts;
+    seen.yaw = pilot.yaw;
+    seen.doubled = pilot.doubled;
+    seen.sampled = pilot.sampled;
+    seen.crouched = pilot.stance == Stance.Crouched ? 1 : 0;
+    if (pilot.tapped.down) seen.taps += 1;
+    seen.turned += pilot.turned;
+    seen.notches += pilot.notches;
+    seen.lean = pilot.lean;
+    if (pilot.jump) seen.jumps += 1;
+    if (pilot.buttons.fire) seen.fires += 1;
+    if (pilot.buttons.slots[1]) seen.slots += 1;
+    if (pilot.answer is bool said) seen.answers += said ? 1 : 100;
+}

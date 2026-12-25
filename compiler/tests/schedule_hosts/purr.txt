@@ -1,0 +1,20 @@
+game: 2 systems each tick, 2 stages deep; none can run at the same time.
+A system starts once everything it runs after is done.
+
+stage 1  Turret_Work  (per entity)
+         reads Turret
+         writes any entity's Mark, through World
+         on one thread: it edits Mark through its World, on any entity, and Mark holds text, lists or grids (game.purr:26)
+         alongside nothing
+
+stage 2  Turret_Turn  (per entity)
+         writes Turret
+         after Turret_Work: it reads Turret.turn, which this writes
+         alongside nothing
+
+Views, every frame in this order (they only read, so nothing waits):
+         Mark_Show
+
+Event handlers, at the end of the tick, as their events are sent:
+         EarlySpawned: Setup
+         Struck: Mark_Struck

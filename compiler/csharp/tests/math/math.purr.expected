@@ -1,0 +1,371 @@
+settings
+{
+    title = "Math";
+    tickRate = 60;
+    maxPlayers = 1;
+}
+
+scene Main { }
+
+component Mark
+{
+    float3 at;
+    int worth;
+}
+
+component Scout
+{
+    float3 at;
+    Entity nearest;
+    Entity richest;
+    float nearestDistance;
+    float farthest;
+    float least;
+    bool none;
+    float countdown = 0.05;
+    float reach = 2;
+    float2 spot;
+    float3 inside;
+    float2 low;
+    float2 high;
+    Rect bounds;
+    int ticks;
+}
+
+component Follower
+{
+    float target = 10;
+    float smoothTime = 0.3;
+    float maxSpeed = 5;
+    float turnSpeed = 200;
+    float step = 0.02;
+    float2 target2;
+    float3 target3;
+    float all;
+    float allVelocity;
+    float limited;
+    float limitedVelocity;
+    float free;
+    float freeVelocity;
+    float unlimited;
+    float unlimitedVelocity;
+    float angle = 350;
+    float angleVelocity;
+    float angleLimited = 350;
+    float angleLimitedVelocity;
+    float angleFree = 350;
+    float angleFreeVelocity;
+    float2 flat;
+    float2 flatVelocity;
+    float2 flatLimited;
+    float2 flatLimitedVelocity;
+    float2 flatFree;
+    float2 flatFreeVelocity;
+    float3 at;
+    float3 atVelocity;
+    float3 atLimited;
+    float3 atLimitedVelocity;
+    float3 atFree;
+    float3 atFreeVelocity;
+}
+
+component Turret
+{
+    quaternion rotation;
+    quaternion made;
+    quaternion doubled;
+    float3 angles;
+    float3 set;
+    float3 own;
+    float yaw;
+    float tilt;
+}
+
+[Tick]
+system Lines_Ease(mut Follower follower, Time time)
+{
+    follower.all = UnityMathfSmoothDamp(follower.all, follower.target, follower.allVelocity, follower.smoothTime, follower.maxSpeed, follower.step);
+    follower.limited = UnityMathfSmoothDamp(follower.limited, follower.target, follower.limitedVelocity, follower.smoothTime, follower.maxSpeed, time.delta);
+    follower.free = UnityMathfSmoothDamp(follower.free, follower.target, follower.freeVelocity, follower.smoothTime, 3.4028235E+38, time.delta);
+    follower.unlimited = UnityMathfSmoothDamp(follower.unlimited, follower.target, follower.unlimitedVelocity, follower.smoothTime, 3.4028235E+38, time.delta);
+}
+
+[Tick]
+system Lines_Turn(mut Follower follower, Time time)
+{
+    follower.angle = UnityMathfSmoothDampAngle(follower.angle, follower.target, follower.angleVelocity, follower.smoothTime, follower.turnSpeed, follower.step);
+    follower.angleLimited = UnityMathfSmoothDampAngle(follower.angleLimited, follower.target, follower.angleLimitedVelocity, follower.smoothTime, follower.turnSpeed, time.delta);
+    follower.angleFree = UnityMathfSmoothDampAngle(follower.angleFree, follower.target, follower.angleFreeVelocity, follower.smoothTime, 3.4028235E+38, time.delta);
+}
+
+[Tick]
+system Lines_Glide(mut Follower follower, Time time)
+{
+    follower.flat = UnityVector2SmoothDamp(follower.flat, follower.target2, follower.flatVelocity, follower.smoothTime, follower.maxSpeed, follower.step);
+    follower.flatLimited = UnityVector2SmoothDamp(follower.flatLimited, follower.target2, follower.flatLimitedVelocity, follower.smoothTime, follower.maxSpeed, time.delta);
+    follower.flatFree = UnityVector2SmoothDamp(follower.flatFree, follower.target2, follower.flatFreeVelocity, follower.smoothTime, 3.4028235E+38, time.delta);
+    follower.at = UnityVector3SmoothDamp(follower.at, follower.target3, follower.atVelocity, follower.smoothTime, follower.maxSpeed, follower.step);
+    follower.atLimited = UnityVector3SmoothDamp(follower.atLimited, follower.target3, follower.atLimitedVelocity, follower.smoothTime, follower.maxSpeed, time.delta);
+    follower.atFree = UnityVector3SmoothDamp(follower.atFree, follower.target3, follower.atFreeVelocity, follower.smoothTime, 3.4028235E+38, time.delta);
+}
+
+[Tick]
+system Lines_Settle(mut Transform transform, Follower follower, Time time)
+{
+    mut float3 speed = float3(0, 0, 0);
+    transform.localPosition = UnityVector3SmoothDamp(transform.localPosition, follower.target3, speed, follower.smoothTime, 3.4028235E+38, time.delta);
+}
+
+[Tick]
+system Lines_Nearest(mut Scout scout, query (Mark mark) everyMark)
+{
+    mut float shortestDistance = 3.4028235E+38;
+    mut Entity found = default;
+    foreach (var mark in everyMark)
+    {
+        float distance = Math.Distance(scout.at, mark.mark.at);
+        if (distance < shortestDistance && distance <= scout.reach)
+        {
+            shortestDistance = distance;
+            found = mark.entity;
+        }
+    }
+    scout.nearest = found;
+    scout.none = shortestDistance >= 3.4028235E+38;
+    if (shortestDistance < 3.4028235E+38) scout.nearestDistance = shortestDistance;
+}
+
+[Tick]
+system Lines_Farthest(mut Scout scout, query (Mark mark) everyMark)
+{
+    mut float longest = -3.4028235E+38;
+    mut float shortest = 3.4028235E+38;
+    mut float most = -3.4028235E+38;
+    mut float fewest = -(-3.4028235E+38);
+    mut Entity best = default;
+    foreach (var mark in everyMark)
+    {
+        float distance = Math.Length((mark.mark.at - scout.at));
+        if (distance > longest) longest = distance;
+        shortest = Math.Min(shortest, distance);
+        if (mark.mark.worth > most)
+        {
+            most = mark.mark.worth;
+            best = mark.entity;
+        }
+        if (mark.mark.worth < fewest) fewest = mark.mark.worth;
+    }
+    scout.richest = best;
+    if (!(longest <= -3.4028235E+38)) scout.farthest = longest;
+    scout.least = Math.Min(fewest, 100.0) + (shortest < scout.reach ? 0.0 : 0.5);
+}
+
+[Tick]
+system Lines_Counts(mut Scout scout, Time time)
+{
+    scout.ticks += 1;
+    scout.countdown -= time.dt;
+    scout.countdown = UnityMathfClamp(scout.countdown, 0.0, 3.4028235E+38);
+    scout.reach = Math.Max(scout.reach, -3.4028235E+38);
+}
+
+[Tick]
+system Lines_Scatter(mut Scout scout)
+{
+    scout.spot = (Random.NextFloat2Direction() * Math.Sqrt(Random.NextFloat())) * 3.0;
+    scout.inside = (Random.NextFloat3Direction() * Math.Pow(Random.NextFloat(), 0.33333334));
+}
+
+[Tick]
+system Lines_Bounds(mut Scout scout)
+{
+    scout.bounds = UnityRectMinMaxRect(scout.low.x, scout.low.y, scout.high.x, scout.high.y);
+}
+
+[Tick]
+system Lines_Warns(Scout scout)
+{
+    if (scout.ticks == 2) Debug.Log("Warning: " + "nothing in reach");
+    if (scout.ticks == 3) Debug.Log("Error: " + $"{scout.ticks}");
+    if (scout.ticks == 4) Debug.Log("Warning: " + $"reach {scout.reach}");
+    if (scout.ticks == 5) Debug.Log("Error: " + ("lost " + scout.ticks));
+}
+
+[Tick]
+system Lines_Reads(Transform transform, mut Turret turret)
+{
+    turret.angles = UnityQuaternionEulerAngles(turret.rotation);
+    turret.yaw = UnityQuaternionEulerAngles(turret.rotation).y;
+    turret.tilt = UnityQuaternionEulerAngles((transform.localRotation)).x;
+    turret.own = UnityQuaternionEulerAngles((transform.localRotation));
+    if (turret.tilt > 180.0) turret.tilt -= 360.0;
+}
+
+[Tick]
+system Lines_Sets(mut Transform transform, mut Turret turret)
+{
+    turret.made = quaternion.Euler(turret.set * 0.017453292);
+    turret.doubled = quaternion.Euler((turret.set + turret.set) * 0.017453292);
+    mut var turned = quaternion.identity;
+    turned = quaternion.Euler(float3(turret.set.x, turret.yaw + 90.0, 0.0) * 0.017453292);
+    transform.localRotation = turned;
+}
+
+event(EarlySpawned) Lines_Setup(with Main)
+{
+    Spawn(Mark { at = float3(3, 0, 4), worth = 2 });
+    Spawn(Mark { at = float3(-1, 0, 1), worth = 5 });
+    Spawn(Mark { at = float3(6, 0, -8), worth = 3 });
+    Spawn(Scout { low = float2(-2.0, -1.0), high = float2(2.0, 3.0) });
+    Spawn(Follower { target2 = float2(3.0, -4.0), target3 = float3(1.0, 2.0, -2.0) }, Transform);
+    Spawn(Turret { rotation = quaternion.identity, made = quaternion.identity, doubled = quaternion.identity }, Transform);
+}
+
+// Unity's own step on each angle it gives: one a little under 0 is a turn more, one over 360 a turn less.
+float UnityEulerPositive(float angle)
+{
+    if (angle < -0.005729578) return angle + 360.0;
+    if (angle > 359.99426) return angle - 360.0;
+    return angle;
+}
+
+// Unity's Mathf.Clamp: min first, so a min above max gives min.
+float UnityMathfClamp(float value, float min, float max)
+{
+    if (value < min) return min;
+    if (value > max) return max;
+    return value;
+}
+
+// Unity's Mathf.DeltaAngle: the shortest turn from current to target in degrees, over -180 and up to 180.
+float UnityMathfDeltaAngle(float current, float target)
+{
+    var delta = UnityMathfRepeat(target - current, 360);
+    return delta > 180 ? delta - 360 : delta;
+}
+
+// Unity's Mathf.Repeat: t wrapped into 0 to length.
+float UnityMathfRepeat(float t, float length)
+{
+    var wrapped = t - Math.Floor(t / length) * length;
+    if (wrapped < 0) return 0;
+    if (wrapped > length) return length;
+    return wrapped;
+}
+
+// Unity's Mathf.SmoothDamp, step for step as Unity 6000.3 on has it: current eased toward target, the speed
+// it keeps between calls handed in and out, and never past the target. A step of nothing leaves the speed.
+float UnityMathfSmoothDamp(float current, float target, mut float currentVelocity, float smoothTime, float maxSpeed, float deltaTime)
+{
+    var time = 0.0001 > smoothTime ? 0.0001 : smoothTime;
+    var omega = 2.0 / time;
+    var x = omega * deltaTime;
+    var exp = 1.0 / (1.0 + x + 0.48 * x * x + 0.235 * x * x * x);
+    var maxChange = maxSpeed * time;
+    var change = UnityMathfClamp(current - target, -maxChange, maxChange);
+    var goal = current - change;
+    var temp = (currentVelocity + omega * change) * deltaTime;
+    var before = currentVelocity;
+    currentVelocity = (currentVelocity - omega * temp) * exp;
+    mut float output = goal + (change + temp) * exp;
+    if ((target - current > 0) == (output > target))
+    {
+        output = target;
+        currentVelocity = deltaTime == 0 ? before : (output - target) / deltaTime;
+    }
+    return output;
+}
+
+// Unity's Mathf.SmoothDampAngle: SmoothDamp toward the target in degrees the short way around.
+float UnityMathfSmoothDampAngle(float current, float target, mut float currentVelocity, float smoothTime, float maxSpeed, float deltaTime)
+{
+    return UnityMathfSmoothDamp(current, current + UnityMathfDeltaAngle(current, target), currentVelocity, smoothTime, maxSpeed, deltaTime);
+}
+
+// Unity's Quaternion.eulerAngles: the angles in degrees about x, y and z that Quaternion.Euler makes the
+// rotation from, each from 0 up to 360. Unity's own is native code, and this is its steps as its results
+// show them: the rotation made a unit one (each part divided by the length, which is where its results say
+// a pole begins; Math.Normalize multiplies), Unity.Mathematics' EulerZXY away from the poles, and within about
+// a tenth of a degree of looking straight up or down no z, with y holding the whole turn about the up axis.
+// Four zeros are no turn.
+float3 UnityQuaternionEulerAngles(quaternion rotation)
+{
+    var raw = rotation.value;
+    var squared = raw.x * raw.x + raw.y * raw.y + raw.z * raw.z + raw.w * raw.w;
+    if (!(squared > 0)) return float3(0, 0, 0);
+    var q = raw / Math.Sqrt(squared);
+    var y1 = q.y * q.z * 2.0 - q.x * q.w * 2.0;
+    mut float3 angles = float3(-Math.Asin(UnityMathfClamp(y1, -1, 1)), 2.0 * Math.Atan2(q.y, q.w), 0);
+    if (y1 * y1 < 0.99999595)
+    {
+        var x1 = q.x * q.y * 2.0 + q.z * q.w * 2.0;
+        var x2 = q.y * q.y + q.w * q.w - q.x * q.x - q.z * q.z;
+        var z1 = q.z * q.x * 2.0 + q.y * q.w * 2.0;
+        var z2 = q.z * q.z + q.w * q.w - q.x * q.x - q.y * q.y;
+        angles = float3(-Math.Asin(y1), Math.Atan2(z1, z2), Math.Atan2(x1, x2));
+    }
+    angles = angles * 57.29578;
+    return float3(UnityEulerPositive(angles.x), UnityEulerPositive(angles.y), UnityEulerPositive(angles.z));
+}
+
+// Unity's Rect.MinMaxRect: the rect from its lower and upper corners.
+Rect UnityRectMinMaxRect(float xmin, float ymin, float xmax, float ymax)
+{
+    return Rect(xmin, ymin, xmax - xmin, ymax - ymin);
+}
+
+// Unity's Vector2.SmoothDamp, step for step: as Mathf.SmoothDamp, the limit on the whole distance to the
+// target, and stopped at the target where the step would carry it past (the two directions' dot). There a
+// step of nothing leaves the speed, as Mathf's does: Unity's divides by it, and the speed is no number.
+float2 UnityVector2SmoothDamp(float2 current, float2 target, mut float2 currentVelocity, float smoothTime, float maxSpeed, float deltaTime)
+{
+    var time = 0.0001 > smoothTime ? 0.0001 : smoothTime;
+    var omega = 2.0 / time;
+    var x = omega * deltaTime;
+    var exp = 1.0 / (1.0 + x + 0.48 * x * x + 0.235 * x * x * x);
+    mut float2 change = current - target;
+    var maxChange = maxSpeed * time;
+    var squared = change.x * change.x + change.y * change.y;
+    if (squared > maxChange * maxChange) change = change / Math.Sqrt(squared) * maxChange;
+    var goal = current - change;
+    var temp = (currentVelocity + omega * change) * deltaTime;
+    var before = currentVelocity;
+    currentVelocity = (currentVelocity - omega * temp) * exp;
+    var output = goal + (change + temp) * exp;
+    var from = target - current;
+    var past = output - target;
+    if (from.x * past.x + from.y * past.y > 0)
+    {
+        currentVelocity = deltaTime == 0 ? before : (target - target) / deltaTime;
+        return target;
+    }
+    return output;
+}
+
+// Unity's Vector3.SmoothDamp, step for step: as Mathf.SmoothDamp, the limit on the whole distance to the
+// target, and stopped at the target where the step would carry it past (the two directions' dot). There a
+// step of nothing leaves the speed, as Mathf's does: Unity's divides by it, and the speed is no number.
+float3 UnityVector3SmoothDamp(float3 current, float3 target, mut float3 currentVelocity, float smoothTime, float maxSpeed, float deltaTime)
+{
+    var time = 0.0001 > smoothTime ? 0.0001 : smoothTime;
+    var omega = 2.0 / time;
+    var x = omega * deltaTime;
+    var exp = 1.0 / (1.0 + x + 0.48 * x * x + 0.235 * x * x * x);
+    mut float3 change = current - target;
+    var maxChange = maxSpeed * time;
+    var squared = change.x * change.x + change.y * change.y + change.z * change.z;
+    if (squared > maxChange * maxChange) change = change / Math.Sqrt(squared) * maxChange;
+    var goal = current - change;
+    var temp = (currentVelocity + omega * change) * deltaTime;
+    var before = currentVelocity;
+    currentVelocity = (currentVelocity - omega * temp) * exp;
+    var output = goal + (change + temp) * exp;
+    var from = target - current;
+    var past = output - target;
+    if (from.x * past.x + from.y * past.y + from.z * past.z > 0)
+    {
+        currentVelocity = deltaTime == 0 ? before : (target - target) / deltaTime;
+        return target;
+    }
+    return output;
+}

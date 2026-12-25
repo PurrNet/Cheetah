@@ -1,0 +1,8 @@
+// expect: 'Go' reaches the network, so only local code can call it
+scene Main { }
+component Enemy { int hp; }
+async void Go()
+{
+    var answer = await Web.Request("http://example.com").Send();
+}
+system Fight(with Enemy) { Go(); }

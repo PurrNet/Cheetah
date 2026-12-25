@@ -1,0 +1,3 @@
+// expect: entity 'Child' already exists here. Give the child another name
+scene Main { }
+prefab Broken { entity Child { } entity Child { } }

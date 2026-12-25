@@ -1,0 +1,15 @@
+// expect: float[96000] can't be copied, because it has more than 4096 elements
+struct Tail
+{
+    int at;
+    float[96000] line;
+}
+
+void Show(mut Tail tail)
+{
+    Debug.Log($"{tail.line}");
+}
+
+scene Main
+{
+}

@@ -1,0 +1,26 @@
+{ "version": 1, "assembly": "Game",
+  "identities": [
+    { "name": "Keeper", "class": "Keeper", "file": "Keeper.cs", "line": 15, "transform": false,
+      "fields": [
+        { "name": "Score", "key": "Score", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "highScore", "key": "highScore", "kind": "local", "serialized": false, "lowered": "none", "shape": 0 },
+        { "name": "shown", "key": "shown", "kind": "local", "serialized": false, "lowered": "none", "shape": 0 }
+      ],
+      "requires": [],
+      "methods": [{ "purr": "Keeper_Tick", "method": "Tick", "kind": "simulate", "line": 34 }],
+      "commands": [],
+      "shown": [
+        { "timing": "once", "view": "predicted", "method": "Tick", "line": 38, "lines": 1, "event": "PurrShown_Game_int", "id": 2108621066, "plays": "Purr__Once0", "values": [{ "name": "Score", "type": "int" }], "reads": [] }
+      ],
+      "views": [{ "method": "OnGameOver", "kind": "heard", "event": "GameOver", "takes": ["event"], "line": 24 }] }
+  ],
+  "shapes": [
+    { "form": "number", "type": "int" }
+  ],
+  "enums": [],
+  "clipEvents": [
+    { "function": "GameOver", "type": "GameOver", "float": null, "int": "score", "string": null }
+  ],
+  "classes": [
+    { "name": "Rules", "class": "Rules", "file": "Rules.cs", "line": 6, "methods": [{ "purr": "Rules_Setup", "method": "Setup", "kind": "on", "line": 9 }], "commands": [] }
+  ] }

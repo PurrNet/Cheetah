@@ -1,0 +1,13 @@
+Armor.cs: ported
+Door.cs: ported
+
+Done:
+  Armor.cs:1: using: `using PurrNet.Cheetah;`: for `SimulatedIdentity`, `[Simulate]`, `[On<T>]` and `[Command]`.
+  Armor.cs:7: fixed: Make it public: `hp` must be `public`.
+  Armor.cs:12: simulated: `MonoBehaviour` is now `SimulatedIdentity`: its code runs in the match, the same on every machine.
+  Armor.cs:17: marked: `FixedUpdate` is now [Simulate]: it runs every tick on every machine. It keeps Unity's name because it runs after the physics step when the match's time is scaled.
+  Door.cs:1: using: `using PurrNet;`: for `PlayerID`, the player who sent a command.
+  Door.cs:10: fixed: Add a sender parameter: `Toggle` must take the player who sent the command. Add `[Sender] PlayerID sender = default` and check it, or mark the method [WithOwnership] to accept only the owner.
+
+Offered by your IDE, but not applied because each may change what the script does:
+  Armor.cs:21: PCS0900: Write localPosition: `localPosition` is relative to the parent, so a child would move somewhere else.

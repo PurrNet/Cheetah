@@ -1,0 +1,23 @@
+{ "version": 1, "assembly": "Game",
+  "identities": [
+    { "name": "Launcher", "class": "Launcher", "file": "Launcher.cs", "line": 7, "transform": false,
+      "fields": [
+        { "name": "muzzle", "key": "muzzle", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "speed", "key": "speed", "kind": "state", "serialized": true, "shape": 1, "default": "4" },
+        { "name": "aim", "key": "aim", "kind": "state", "serialized": true, "shape": 2 },
+        { "name": "fired", "key": "fired", "kind": "state", "serialized": true, "shape": 3 }
+      ],
+      "requires": [],
+      "methods": [{ "purr": "Launcher_Fire", "method": "Fire", "kind": "simulate", "line": 15 }],
+      "commands": [] }
+  ],
+  "shapes": [
+    { "form": "entity", "type": "Entity" },
+    { "form": "number", "type": "float" },
+    { "form": "float3", "type": "float3", "cs": "UnityEngine.Vector3" },
+    { "form": "number", "type": "int" }
+  ],
+  "enums": [],
+  "classes": [
+    { "name": "Clocks.Clock", "class": "Clocks.Clock", "file": "Clock.cs", "line": 19, "methods": [{ "purr": "Clocks.Clock_Setup", "method": "Setup", "kind": "on", "line": 22 }, { "purr": "Clocks.Clock_Turn", "method": "Turn", "kind": "simulate", "line": 30 }], "commands": [] }
+  ] }

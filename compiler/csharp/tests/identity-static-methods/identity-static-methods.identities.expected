@@ -1,0 +1,26 @@
+{ "version": 1, "assembly": "Game",
+  "identities": [
+    { "name": "Archer", "class": "Archer", "file": "Archer.cs", "line": 7, "transform": false,
+      "fields": [
+        { "name": "aim", "key": "aim", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "drawn", "key": "drawn", "kind": "state", "serialized": true, "shape": 0 }
+      ],
+      "requires": [],
+      "methods": [{ "purr": "Archer_Aim", "method": "Aim", "kind": "simulate", "line": 14 }],
+      "commands": [] },
+    { "name": "Bowman", "class": "Bowman", "file": "Bowman.cs", "line": 4, "transform": false,
+      "fields": [
+        { "name": "pull", "key": "pull", "kind": "state", "serialized": true, "shape": 0 }
+      ],
+      "requires": [],
+      "methods": [{ "purr": "Bowman_Pull", "method": "Pull", "kind": "simulate", "line": 11 }],
+      "commands": [] }
+  ],
+  "shapes": [
+    { "form": "number", "type": "float" }
+  ],
+  "enums": [],
+  "classes": [
+    { "name": "Game", "class": "Game", "file": "Game.cs", "line": 8, "methods": [{ "purr": "Game_Setup", "method": "Setup", "kind": "on", "line": 11 }], "commands": [] },
+    { "name": "Rules", "class": "Rules", "file": "Rules.cs", "line": 1, "methods": [], "commands": [] }
+  ] }

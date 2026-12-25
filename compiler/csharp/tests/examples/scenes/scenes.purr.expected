@@ -1,0 +1,96 @@
+settings
+{
+    title = "Scenes";
+    tickRate = 30;
+    maxPlayers = 1;
+}
+
+scene Main { }
+
+scene Room
+{
+    int slot;
+}
+
+component Ball
+{
+    float2 position;
+    float2 velocity;
+    int slot;
+    local float2 shown;
+}
+
+singleton Slots
+{
+    List<Entity> rooms = [default, default, default];
+}
+
+local singleton Count
+{
+    int balls;
+    string total;
+}
+
+local singleton Panel
+{
+    float2[3] centers;
+    bool[3] loaded;
+    int pressed = -1;
+}
+
+command(int slot) ScenesExample_Toggle(mut Slots slots, PlayerID sender)
+{
+    if (slot < 0 || slot > 2) return;
+    if (slots.rooms[slot] == default) slots.rooms[slot] = Scene.Load(Room { slot = slot });
+    else
+    {
+        Scene.Unload(slots.rooms[slot]);
+        slots.rooms[slot] = default;
+    }
+}
+
+event(EarlySpawned) ScenesExample_Furnish(Room room)
+{
+    for (var i = 0; i < 4; i++)
+    {
+        Spawn(Ball { position = ScenesExample_Center(room.slot), slot = room.slot, velocity = float2(Math.Cos(i * 1.9 + room.slot), Math.Sin(i * 1.9 + room.slot)) * 0.9 });
+    }
+}
+
+[Tick]
+system ScenesExample_Bounce(mut Ball ball, Time time)
+{
+    ball.position += ball.velocity * time.dt;
+    var offset = ball.position - ScenesExample_Center(ball.slot);
+    if (Math.Abs(offset.x) > 0.4) ball.velocity.x = -Math.Sign(offset.x) * Math.Abs(ball.velocity.x);
+    if (Math.Abs(offset.y) > 1) ball.velocity.y = -Math.Sign(offset.y) * Math.Abs(ball.velocity.y);
+}
+
+view ScenesExample_Buttons(Slots slots, mut Count count, mut Panel panel)
+{
+    count.balls = 0;
+    for (var slot = 0; slot < 3; slot++)
+    {
+        var loaded = slots.rooms[slot] != default;
+        panel.centers[slot] = ScenesExample_Center(slot);
+        panel.loaded[slot] = loaded;
+        if (panel.pressed == slot) ScenesExample_Toggle(slot);
+    }
+    panel.pressed = -1;
+}
+
+view ScenesExample_Balls(mut Ball ball, mut Count count)
+{
+    ball.shown = ball.position;
+    count.balls += 1;
+}
+
+view ScenesExample_Total(mut Count count)
+{
+    count.total = $"{count.balls} balls, in the rooms that are loaded";
+}
+
+float2 ScenesExample_Center(int slot)
+{
+    return float2((slot - 1) * 1.3, 0);
+}

@@ -1,0 +1,9 @@
+// What the notify in unreal.purrbake sends, in no namespace, as what an Unreal project lowers to is
+event Step
+{
+    float loud;
+    int foot;
+    string on;
+}
+event(EarlySpawned) Setup(with Main) { Spawn(Animator.Animated { controller = Animator.Controller.Anim_Fighter }); }
+scene Main { }

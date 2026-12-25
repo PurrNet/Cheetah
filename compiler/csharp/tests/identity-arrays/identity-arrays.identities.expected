@@ -1,0 +1,82 @@
+{ "version": 1, "assembly": "Game",
+  "identities": [
+    { "name": "Depot", "class": "Depot", "file": "Depot.cs", "line": 17, "transform": false,
+      "fields": [
+        { "name": "bins", "key": "bins", "kind": "state", "serialized": true, "shape": 4 },
+        { "name": "neighbours", "key": "neighbours", "kind": "state", "serialized": true, "shape": 6 },
+        { "name": "crates", "key": "crates", "kind": "state", "serialized": true, "shape": 8 },
+        { "name": "rows", "key": "rows", "kind": "state", "serialized": true, "shape": 9 },
+        { "name": "list", "key": "list", "kind": "state", "serialized": true, "shape": 3, "default": "[]" },
+        { "name": "costs", "key": "costs", "kind": "state", "serialized": true, "shape": 3, "default": "[1, 2, 3]" },
+        { "name": "spare", "key": "spare", "kind": "state", "serialized": true, "shape": 3, "default": "[7]" },
+        { "name": "total", "key": "total", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "next", "key": "next", "kind": "state", "serialized": true, "shape": 5 }
+      ],
+      "requires": [],
+      "methods": [{ "purr": "Depot_OnTick", "method": "OnTick", "kind": "simulate", "line": 31 }],
+      "commands": [] },
+    { "name": "Lanes", "class": "Lanes", "file": "Lanes.cs", "line": 30, "transform": false,
+      "fields": [
+        { "name": "waves", "key": "waves", "kind": "state", "serialized": true, "shape": 12 },
+        { "name": "waypoints", "key": "waypoints", "kind": "state", "serialized": true, "shape": 8 },
+        { "name": "costs", "key": "costs", "kind": "state", "serialized": true, "shape": 3, "default": "[10, 20, 30]" },
+        { "name": "weights", "key": "weights", "kind": "state", "serialized": true, "shape": 13, "default": "[default, default, default, default]" },
+        { "name": "names", "key": "names", "kind": "state", "serialized": true, "shape": 14, "default": "[\"a\", \"b\"]" },
+        { "name": "marks", "key": "marks", "kind": "state", "serialized": true, "shape": 16, "default": "[default, default]" },
+        { "name": "fixedLanes", "key": "fixedLanes", "kind": "state", "serialized": true, "shape": 17 },
+        { "name": "pair", "key": "pair", "kind": "state", "serialized": true, "shape": 18 },
+        { "name": "counts", "key": "counts", "kind": "state", "serialized": false, "shape": 3 },
+        { "name": "index", "key": "index", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "total", "key": "total", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "at", "key": "at", "kind": "state", "serialized": true, "shape": 19 }
+      ],
+      "requires": [],
+      "methods": [{ "purr": "Lanes_OnEarlySpawned", "method": "OnEarlySpawned", "kind": "on", "line": 47 }, { "purr": "Lanes_OnTick", "method": "OnTick", "kind": "simulate", "line": 54 }],
+      "commands": [] },
+    { "name": "Post", "class": "Post", "file": "Support.cs", "line": 15, "transform": false,
+      "fields": [
+        { "name": "id", "key": "id", "kind": "state", "serialized": true, "shape": 1 }
+      ],
+      "requires": [],
+      "methods": [],
+      "commands": [] },
+    { "name": "Yard", "class": "Yard", "file": "Yard.cs", "line": 9, "transform": false,
+      "fields": [
+        { "name": "costs", "key": "costs", "kind": "state", "serialized": true, "shape": 3, "default": "[10, 20, 30]" },
+        { "name": "spare", "key": "spare", "kind": "state", "serialized": true, "shape": 3 },
+        { "name": "kept", "key": "kept", "kind": "state", "serialized": true, "shape": 3 },
+        { "name": "blank", "key": "blank", "kind": "state", "serialized": true, "shape": 3, "default": "[7]" },
+        { "name": "fresh", "key": "fresh", "kind": "state", "serialized": true, "shape": 3, "default": "[5, 6]" },
+        { "name": "names", "key": "names", "kind": "state", "serialized": true, "shape": 14 },
+        { "name": "total", "key": "total", "kind": "state", "serialized": true, "shape": 1 }
+      ],
+      "requires": [],
+      "methods": [{ "purr": "Yard_OnEarlySpawned", "method": "OnEarlySpawned", "kind": "on", "line": 20 }, { "purr": "Yard_OnTick", "method": "OnTick", "kind": "simulate", "line": 27 }],
+      "commands": [] }
+  ],
+  "shapes": [
+    { "form": "struct", "type": "Bin", "fields": [{ "name": "count", "key": "count", "shape": 1 }, { "name": "label", "key": "label", "shape": 2 }, { "name": "sizes", "key": "sizes", "shape": 3 }] },
+    { "form": "number", "type": "int" },
+    { "form": "string", "type": "string" },
+    { "form": "list", "type": "List<int>", "element": 1 },
+    { "form": "list", "type": "List<Bin>", "element": 0 },
+    { "form": "entity", "type": "Entity", "of": "Depot" },
+    { "form": "list", "type": "List<Entity>", "element": 5 },
+    { "form": "entity", "type": "Entity" },
+    { "form": "list", "type": "List<Entity>", "element": 7 },
+    { "form": "list", "type": "List<List<int>>", "element": 3 },
+    { "form": "struct", "type": "Wave", "fields": [{ "name": "count", "key": "count", "shape": 1 }, { "name": "rate", "key": "rate", "shape": 11 }, { "name": "bonus", "key": "bonus", "shape": 3 }] },
+    { "form": "number", "type": "float" },
+    { "form": "list", "type": "List<Wave>", "element": 10 },
+    { "form": "list", "type": "List<float>", "element": 11 },
+    { "form": "list", "type": "List<string>", "element": 2 },
+    { "form": "struct", "type": "Mark", "fields": [{ "name": "n", "key": "n", "shape": 1 }, { "name": "label", "key": "label", "shape": 2 }] },
+    { "form": "list", "type": "List<Mark>", "element": 15 },
+    { "form": "array", "type": "int[3]", "element": 1, "length": 3 },
+    { "form": "array", "type": "Mark[2]", "element": 15, "length": 2 },
+    { "form": "float3", "type": "float3", "cs": "UnityEngine.Vector3" }
+  ],
+  "enums": [],
+  "classes": [
+    { "name": "Game", "class": "Game", "file": "Support.cs", "line": 20, "methods": [{ "purr": "Game_Setup", "method": "Setup", "kind": "on", "line": 23 }], "commands": [] }
+  ] }

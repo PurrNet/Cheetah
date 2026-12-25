@@ -1,0 +1,19 @@
+// What a machine hears of the made events of compiler/csharp/tests/identity-events: the raises of `Combatant.Hurt`
+// (handed the damage) and of `Combatant.Died` and `Combatant.AnyDied` (one shown run, handed the hits), which are
+// shown lines as well as the simulation's calls, so a HUD's plain C# subscriber hears them as it did.
+// Unity's runner plays each run's lines; here a local handler
+// counts them (identity_events_test.c).
+
+local singleton ShownHeard
+{
+    int played;  // Runs played
+    int sum;     // ...and what each was handed, summed
+    int last;    // ...and what the last was handed
+}
+
+local event(PurrShown_Game_int heard) HearShown(mut ShownHeard total)
+{
+    total.played += 1;
+    total.sum += heard.a0;
+    total.last = heard.a0;
+}

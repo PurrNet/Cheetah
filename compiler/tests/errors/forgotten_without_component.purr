@@ -1,0 +1,15 @@
+// expect: a Forgotten handler must take the component or singleton whose local fields are going away
+component Box
+{
+    float3 pos;
+    local List<int> verts;
+    local int bakes;
+}
+scene Main { }
+
+local singleton Log { int count; }
+
+local event(Forgotten) Count(mut Log log)
+{
+    log.count += 1;
+}

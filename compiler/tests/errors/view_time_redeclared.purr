@@ -1,0 +1,4 @@
+// expect: viewTime is built in: remove this field from the input
+settings { maxRewind = 0.25; }
+input Controls { int viewTime; }
+scene Main { }

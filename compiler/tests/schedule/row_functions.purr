@@ -1,0 +1,264 @@
+// Plain loops over a query's rows in functions that are handed the query:
+// which go through their rows at once where a system that runs once a tick
+// hands it, and for each that stays in order what keeps it so. One for each
+// thing that's a function's alone (row_loops.purr and row_changes.purr have
+// the steps' rule, which is a system's loop's too).
+
+component Body
+{
+    int id;
+    float x;
+}
+
+component Fighter { }
+component Watcher { long seen; }
+component Shot { int from; }
+component Notes { List<string> lines; }
+
+singleton Tally
+{
+    long total;
+    int count;
+    int found;
+}
+
+singleton Tuning { int least = 3; float scale = 0.5; }
+
+event Poke { int from; }
+event Seen { }
+
+scene Main { }
+
+event(EarlySpawned) Setup(with Main)
+{
+    for (var i = 0; i < 4; i++) Spawn(Body { id = i, x = float(i) }, Fighter, Notes);
+    Spawn(Watcher);
+}
+
+float Weigh(float x)
+{
+    mut var y = x;
+    for (var i = 0; i < 8; i++) y = Math.Sin(y) + 0.5;
+    return y;
+}
+
+float Twice(float x) { return x * 2 + 1; }
+
+// At once: a system that runs once a tick hands it its query, and nothing else does
+long Sum(query (Body body) rows)
+{
+    mut var total = 0L;
+    foreach (var r in rows) total += int(Weigh(r.body.x)) + r.body.id;
+    return total;
+}
+
+// ...through another function, which hands its own on
+long Through(query (Body body) rows)
+{
+    return Inner(rows) + 1L;
+}
+
+long Inner(query (Body body) rows)
+{
+    mut var total = 0L;
+    foreach (var r in rows) total += r.body.id;
+    return total;
+}
+
+// ...reading what it's handed that's plain values: numbers, and a singleton of them
+int Above(query (Body body) rows, int least, Tuning tuning)
+{
+    mut var n = 0;
+    foreach (var r in rows)
+    {
+        if (Weigh(r.body.x) * tuning.scale > 0.1 && r.body.id >= least + tuning.least) n += 1;
+    }
+    return n;
+}
+
+// ...sending and spawning, which are records in the queue of the tick that called
+void Prod(query (Body body) rows, int from)
+{
+    foreach (var r in rows)
+    {
+        if (r.body.id % 2 == from) r.entity.Send(Poke { from = from });
+    }
+}
+
+void Hatch(query (Body body) rows)
+{
+    foreach (var r in rows)
+    {
+        if (r.body.id % 2 == 0) Spawn(Shot { from = r.body.id });
+    }
+}
+
+// ...and as a search, which a `break` ends
+int Find(query (Body body) rows, int wanted)
+{
+    mut var found = -1;
+    foreach (var r in rows)
+    {
+        if (r.body.id % 7 == wanted && Twice(r.body.x) < 300.0)
+        {
+            found = r.body.id;
+            break;
+        }
+    }
+    return found;
+}
+
+// At once where Count hands it its query, and in order where Look does, for each of its entities
+long Both(query (Body body) rows)
+{
+    mut var total = 0L;
+    foreach (var r in rows) total += r.body.id;
+    return total;
+}
+
+// In order: only a system that runs for each entity hands it one
+long Each(query (Body body) rows)
+{
+    mut var total = 0L;
+    foreach (var r in rows) total += r.body.id;
+    return total;
+}
+
+// ...only a handler does
+int Heard(query (Body body) rows)
+{
+    mut var n = 0;
+    foreach (var r in rows) n += 1;
+    return n;
+}
+
+// ...nothing does
+int Nobody(query (Body body) rows)
+{
+    mut var n = 0;
+    foreach (var r in rows) n += r.body.id;
+    return n;
+}
+
+// ...it changes a parameter, which another parameter could be too
+void AddUp(query (Body body) rows, mut long total)
+{
+    foreach (var r in rows) total += r.body.id;
+}
+
+// ...or a singleton it's handed to change: a system's own is a place for a
+// total, a function's isn't (another of its parameters could be the same one)
+void Fold(query (Body body) rows, mut Tally tally)
+{
+    foreach (var r in rows) tally.total += r.body.id;
+}
+
+// ...it reads a list it's handed, which may live on the thread that called
+int Among(query (Body body) rows, List<int> wanted)
+{
+    mut var n = 0;
+    foreach (var r in rows)
+    {
+        if (wanted.Contains(r.body.id)) n += 1;
+    }
+    return n;
+}
+
+// ...text it's handed
+int Named(query (Body body) rows, string name)
+{
+    mut var n = 0;
+    foreach (var r in rows)
+    {
+        if (name.length == r.body.id) n += 1;
+    }
+    return n;
+}
+
+// ...it returns from its rows
+int First(query (Body body) rows, int least)
+{
+    foreach (var r in rows)
+    {
+        if (r.body.id > least) return r.body.id;
+    }
+    return -1;
+}
+
+// ...it calls a function that goes through a query it's handed, for each of its own rows
+long Pairs(query (Body body) rows, query (Body body) others)
+{
+    mut var total = 0L;
+    foreach (var r in rows) total += Inner(others) + r.body.id;
+    return total;
+}
+
+// ...a system hands it rows as the tick's start had them, whose lists of text are copies on its thread
+int Lines(query (Body body, Notes notes) rows)
+{
+    mut var n = 0;
+    foreach (var r in rows) n += r.notes.lines.count;
+    return n;
+}
+
+// (The same words with nothing `previous` handed: at once)
+int LinesNow(query (Body body, Notes notes) rows)
+{
+    mut var n = 0;
+    foreach (var r in rows) n += r.notes.lines.count;
+    return n;
+}
+
+// A method's loop and a loop in a function that takes a block aren't looked at
+struct Scale
+{
+    int factor = 3;
+    long Total(query (Body body) rows)
+    {
+        mut var total = 0L;
+        foreach (var r in rows) total += r.body.id * factor;
+        return total;
+    }
+}
+
+void Every(query (Body body) rows, Action then)
+{
+    foreach (var r in rows) then();
+}
+
+system Count(query (Body body) all, query (Body body, with Fighter) fighters, query (previous Body body, previous Notes notes) before,
+             query (Body body, Notes notes) noted, mut Tally tally, Tuning tuning)
+{
+    tally.total += Sum(all) + Through(fighters) + Both(all);
+    tally.count += Above(all, 1, tuning);
+    Prod(fighters, 1);
+    Hatch(all);
+    tally.found = Find(all, 2);
+    mut var sum = 0L;
+    AddUp(all, sum);
+    Fold(all, tally);
+    List<int> wanted = [1, 2];
+    tally.count += Among(all, wanted) + Named(all, "ab") + First(all, 1);
+    tally.total += Pairs(all, fighters) + sum;
+    tally.count += Lines(before) + LinesNow(noted);
+    tally.total += Scale {}.Total(all);
+    mut var seen = 0;
+    Every(all)
+    {
+        seen += 1;
+    }
+    tally.count += seen;
+    // The system's own loops are listed first: one at once, and one in order for calling a function with a loop
+    foreach (var b in all) tally.count += b.body.id;
+    foreach (var b in fighters) tally.total += Sum(all) + b.body.id;
+}
+
+system Look(mut Watcher watcher, query (Body body) all)
+{
+    watcher.seen += Both(all) + Each(all);
+}
+
+event(Poke poke) Poked(mut Tally tally, query (Body body) bodies)
+{
+    tally.count += Heard(bodies);
+}

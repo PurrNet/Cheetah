@@ -1,0 +1,223 @@
+// Generated from the project's simulated GDScript by Purr's Godot addon. Do not edit: edit the scripts.
+settings { title = "Test"; tickRate = 60; maxPlayers = 16; }
+scene Main { }
+component GodotSource { int node; } // Which node of the main scene an entity stands for
+component GodotScene { int scene; } // Which scene an entity code instantiated stands for
+
+// The scripts' signals: a signal emitted on a node is an event the match sends to its entity, an events autoload's
+// to the whole match
+namespace Godot.Signals
+{
+    event damaged { int amount; string note; List<int> tags; }
+}
+
+component Hero
+{
+    int hp = 10;
+    string title = "Arena";
+    List<int> hits;
+    List<string> names = ["zeta", "Alpha", "beta"];
+    Map<int, int> score;
+    Map<int, bool> opened;
+    Entity ally;
+    bool paused = false;
+    List<int> path;
+}
+
+singleton HeroStatics
+{
+    int collected = 0;
+    List<float> samples;
+}
+
+[Tick(First)]
+system Hero__prep(with Hero, Time time, mut Time.Scale timeScale)
+{
+    if (time.tick == 5)
+    {
+        Time.SetScale(timeScale, 0.5, "Match.time_scale");
+    }
+}
+
+[Tick]
+system Hero__move(mut Hero hero, mut Transform transform, Time time, Time.Scale timeScale, World world)
+{
+    float delta = time.delta;
+    float step = time.delta;
+    transform.localPosition.x += (delta + step) * timeScale.value;
+    if (world.Exists(hero.ally) && Godot.OwnerOf(world, hero.ally) == Godot.OwnerOf(world, this))
+    {
+        hero.ally.Remove(Owner);
+    }
+    string s = hero.title.ToUpper();
+    if (s.StartsWith("A") && s.Contains("AR") && (hero.title.CompareTo("Zebra") < 0))
+    {
+        hero.hits.Add(s.length + Godot.ToInt("42"));
+    }
+    hero.names.Sort(a, b) { return a.CompareTo(b) < 0; }
+    hero.hits.Sort(a, b) { return a < b; }
+    mut List<int> copy = hero.hits;
+    if (!(copy.count == 0))
+    {
+        int last = Godot.PopBack_int(copy);
+        if (hero.hits.Contains(last))
+        {
+            hero.score[last] = (hero.score.Get(last) ?? 0) + 1;
+        }
+    }
+    mut int total = 0;
+    foreach (var k__entry in hero.score)
+    {
+        total += hero.score[k__entry.key];
+    }
+    foreach (var n in hero.hits)
+    {
+        total += n;
+    }
+    if (hero.opened.Has(1))
+    {
+        hero.opened.Remove(1);
+    }
+    List<int> ks = Godot.MapKeys_int_int(hero.score);
+    List<int> vs = Godot.MapValues_int_int(hero.score);
+    if (ks.count == vs.count)
+    {
+        hero.title = $"Score {total}";
+    }
+}
+
+[Tick]
+[After(Hero__move)]
+system Hero__after_move(mut Hero hero)
+{
+    if (hero.hp <= 0)
+    {
+        Hero_reload(hero);
+    }
+}
+
+event(EarlySpawned) Hero__setup(mut Hero hero)
+{
+    hero.score[1] = 10;
+    hero.opened[1] = true;
+}
+
+event(Spawned) Hero__begin(with Hero, mut HeroStatics heroStatics)
+{
+    heroStatics.collected += 1;
+}
+
+event(Destroyed) Hero__gone(with Hero, mut HeroStatics heroStatics)
+{
+    heroStatics.collected -= 1;
+}
+
+[Each]
+event(PlayerJoined e) Hero__joined(with Hero)
+{
+    this.Add(Owner { player = e.player });
+}
+
+event(Godot.Signals.damaged e) Hero__hurt(mut Hero hero)
+{
+    hero.hp -= e.amount;
+    if (e.note.Contains("crit") && e.tags.count > 0)
+    {
+        hero.hp -= e.tags[0];
+    }
+    Send(Godot.Views.V0 { self = this, line = 99, a0 = hero.hp, a1 = e.note });
+    if (hero.hp <= 0)
+    {
+        Send(Godot.Views.V1 { self = this, line = 105 });
+    }
+}
+
+command(bool on) Hero_pause(PlayerID sender, mut Hero hero, mut Time.Scale timeScale, World world)
+{
+    if (sender == Godot.OwnerOf(world, this))
+    {
+        hero.paused = on;
+        Time.SetScale(timeScale, (on ? 0.0 : 1.0), "Match.time_scale");
+    }
+}
+
+command(string to, List<int> nums) Hero_rename(mut Hero hero, with ownership)
+{
+    hero.title = to;
+    if (nums.count > 0)
+    {
+        hero.hits.Add(nums[0]);
+    }
+}
+
+[Secret]
+command(string what) Hero_whisper(PlayerID sender, mut Hero hero, World world)
+{
+    if (sender == Godot.OwnerOf(world, this))
+    {
+        hero.title = what;
+    }
+}
+
+async void Hero_reload(mut Hero hero)
+{
+    await Wait.Steps(1);
+    await Wait.Seconds(1.5);
+    hero.hp = 10;
+}
+
+event(EarlySpawned) FillMain(with Main)
+{
+}
+
+// View lambdas sent from simulated code to this machine (Simulated.view / Simulated.view_verified)
+namespace Godot.Views
+{
+    [Shown] event V0 { Entity self; int line; int a0; string a1; }
+    [Shown] event V1 { Entity self; int line; }
+}
+
+// What this machine's code hears of Purr's own events (the runner's signals)
+[Embed] local event(PlayerJoined heard) PurrEmbed_PlayerJoined() { }
+[Embed] local event(verified PlayerJoined heard) PurrEmbed_PlayerJoined_Verified() { }
+[Embed] local event(PlayerLeft heard) PurrEmbed_PlayerLeft() { }
+[Embed] local event(verified PlayerLeft heard) PurrEmbed_PlayerLeft_Verified() { }
+[Embed] local event(verified Spawned heard) PurrEmbed_Spawned_Verified() { }
+[Embed] local event(verified Destroyed heard) PurrEmbed_Destroyed_Verified() { }
+[Embed] local event(verified Shown heard) PurrEmbed_Shown_Verified() { }
+[Embed] local event(verified Hidden heard) PurrEmbed_Hidden_Verified() { }
+
+// What the scripts call of Godot's nodes, on another entity
+namespace Godot
+{
+    PlayerID OwnerOf(World world, Entity e)
+    {
+        Expected(e);
+        if (world.TryGet<Owner>(e, out var o)) return o.player;
+        return default;
+    }
+    int ToInt(string s)
+    {
+        if (int.TryParse(s.Trim(), out var n)) return n;
+        return 0;
+    }
+    int PopBack_int(mut List<int> list)
+    {
+        if (list.count == 0) return default;
+        int last = list[list.count - 1];
+        list.RemoveAt(list.count - 1);
+        return last;
+    }
+    List<int> MapKeys_int_int(Map<int, int> map)
+    {
+        mut List<int> out = [];
+        foreach (var entry in map) out.Add(entry.key);
+        return out;
+    }
+    List<int> MapValues_int_int(Map<int, int> map)
+    {
+        mut List<int> out = [];
+        foreach (var entry in map) out.Add(entry.value);
+        return out;
+    }
+}

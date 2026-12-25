@@ -1,0 +1,6 @@
+// What Unity's bake declares for a scene: its one object is the Yard of compiler/csharp/tests/identity-assets/
+// objects.tprefab, whose Builder starts with the Basic blueprint, both blueprints in its shop and 400 to spend.
+event(EarlySpawned) Fill(with Main)
+{
+    Spawn(Yard);
+}

@@ -1,0 +1,31 @@
+scene Main { }
+
+singleton Scalars
+{
+    long ticks;
+    float time;
+    bool active;
+    bool ready;
+    byte index;
+    char letter;
+    int code;
+}
+
+[Tick]
+system Logic_Step(mut Scalars s)
+{
+    s.active = (s.active & s.ready) ^ (s.active | s.ready);
+    s.active &= s.ready;
+    s.active |= s.ready;
+    s.active ^= s.ready;
+    s.code = s.active ? int(s.index) : int(s.letter);
+    s.code = int(s.index) + int(s.letter);
+    s.code = -(-s.code);
+    s.letter = char(int(s.ticks) & 65535);
+    s.letter = char(int(s.time) & 65535);
+    s.letter = s.active ? char(233) : char(65);
+    s.letter = s.ready ? char(7) : '\n';
+    s.time = float(s.ticks);
+    s.time += float(s.ticks);
+    s.time = s.ready ? s.time + float(s.ticks) : float(s.ticks);
+}

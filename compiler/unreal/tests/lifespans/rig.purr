@@ -1,0 +1,10 @@
+// What a level would, with the life span each class's details have
+event(EarlySpawned) Rig(with Main)
+{
+    var shell = Spawn(ASimulatedActor, AShell { Number = 1 }, UnrealLifeSpan { seconds = 0.1 }, Transform { });
+    Spawn(ASimulatedActor, AShell { Number = 2 }, ASpark, UnrealLifeSpan { seconds = 0.5 }, Transform { });
+    Spawn(ASimulatedActor, AGrenade { Number = 3 }, UnrealLifeSpan { seconds = 0.1 }, Transform { });
+    Spawn(ASimulatedActor, AGrenade { Number = 4 }, AFlash, UnrealLifeSpan { seconds = 0.2 }, Transform { });
+    Spawn(ASimulatedActor, ALauncher { Number = 5, Watched = shell }, UnrealLifeSpan, Transform { });
+    Spawn(ASimulatedActor, AShell { Number = 6 }, UnrealLifeSpan, Transform { }); // For ever
+}

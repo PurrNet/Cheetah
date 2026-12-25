@@ -1,0 +1,7 @@
+// expect: a function that can fail can't also return a T?
+enum ParseError { Empty }
+int? Parse(string text) fails ParseError
+{
+    return null;
+}
+scene Main { }

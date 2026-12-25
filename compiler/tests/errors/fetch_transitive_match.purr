@@ -1,0 +1,5 @@
+// expect: 'Save' reaches the network, so only local code can call it
+scene Main { }
+async void Load() { var bytes = await Web.Fetch("http://example.com/file")!; }
+async void Save() { await Load(); }
+async event(EarlySpawned) Setup(with Main) { await Save(); }

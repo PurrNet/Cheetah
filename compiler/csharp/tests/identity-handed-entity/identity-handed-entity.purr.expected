@@ -1,0 +1,161 @@
+settings
+{
+    title = "A function handed another object's component";
+    tickRate = 30;
+    maxPlayers = 1;
+}
+
+component Bag
+{
+    int count = 10;
+    int taken;
+    int heard;
+}
+
+event(Emptied emptied) Bag_Heard(mut Bag bag)
+{
+    bag.heard += emptied.by;
+}
+
+scene Main { }
+
+event(EarlySpawned) Rules_Setup(with Main)
+{
+    var sack = Spawn(Bag { count = 5 });
+    var crate = Spawn(Bag { count = 9 });
+    var junk = Spawn(Bag);
+    Spawn(Station { bag = sack, store = crate, trash = junk });
+    Spawn(Pack, Bag { count = 50 });
+}
+
+component Pack { }
+
+[Tick]
+system Pack_Tick(mut Bag bag, with Pack)
+{
+    Helper_Consume(bag, this, 10);
+}
+
+component Station
+{
+    Entity<Bag> bag;
+    Entity<Bag> store;
+    Entity<Bag> trash;
+    Recipe recipe;
+    Ledger ledger = Ledger { };
+    int ticks;
+    int heard;
+}
+
+[Tick]
+system Station_Work(mut Station station, mut World world)
+{
+    station.ticks++;
+    world.Edit<Bag>(Maybe(station.bag), bag)
+    {
+        Helper_Through(bag, station.bag, 1);
+    }
+    world.Edit<Bag>(Maybe(station.store), store)
+    {
+        station.ledger.Charge(store, station.store, 3);
+        Station_Take(store, station.store);
+        Helper_Fill(store, 1);
+    }
+    if (station.recipe != default)
+    {
+        world.Edit<Bag>(Maybe(station.bag), bag)
+        {
+            Recipe_Consume(station.recipe, bag, station.bag);
+        }
+    }
+    if (station.ticks == 3)
+    {
+        world.Edit<Bag>(Maybe(station.trash), trash)
+        {
+            Helper_Discard(trash, station.trash);
+        }
+    }
+}
+
+event(Emptied emptied) Station_Heard(mut Station station)
+{
+    station.heard += emptied.by;
+}
+
+event Emptied
+{
+    int by;
+}
+
+void Helper_Consume(mut Bag bag, Entity bagEntity, int cost)
+{
+    Bag_Remove(bag, bagEntity, cost);
+}
+
+data Recipe
+{
+    string name;
+    int cost = 2;
+}
+
+struct Ledger
+{
+    int charged;
+
+    mut void Charge(mut Bag bag, Entity bagEntity, int cost)
+    {
+        charged += cost;
+        Bag_Remove(bag, bagEntity, cost);
+    }
+}
+
+void Helper_Through(mut Bag from, Entity fromEntity, int cost)
+{
+    Helper_Consume(from, fromEntity, cost);
+}
+
+void Station_Take(mut Bag from, Entity fromEntity)
+{
+    Bag_Remove(from, fromEntity, 2);
+}
+
+void Helper_Fill(mut Bag bag, int n)
+{
+    Bag_Add(bag, n);
+}
+
+void Recipe_Consume(Recipe self, mut Bag bag, Entity bagEntity)
+{
+    Bag_Remove(bag, bagEntity, self.cost);
+}
+
+void Helper_Discard(mut Bag bag, Entity bagEntity)
+{
+    Bag_Drop(bag, bagEntity);
+}
+
+void Bag_Remove(mut Bag bag, Entity self, int n)
+{
+    bag.count -= n;
+    bag.taken += n;
+    Send(PurrShown_Game { self = self, line = 1570071984 });
+    if (bag.count <= 0) self.Send(Emptied { by = n });
+}
+
+void Bag_Add(mut Bag bag, int n)
+{
+    bag.count += n;
+}
+
+void Bag_Drop(mut Bag bag, Entity self)
+{
+    bag.count = 0;
+    self.Destroy();
+}
+
+[Shown]
+event PurrShown_Game
+{
+    Entity self;
+    int line;
+}

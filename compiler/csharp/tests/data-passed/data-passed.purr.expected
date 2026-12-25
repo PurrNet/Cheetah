@@ -1,0 +1,146 @@
+settings
+{
+    title = "An object passed on from method to method";
+    tickRate = 30;
+    maxPlayers = 2;
+}
+
+scene Main { }
+
+event(EarlySpawned) Game_Setup(with Main)
+{
+    Spawn(Squads);
+}
+
+component Squads
+{
+    List<Unit> units = [];
+    List<Unit> guards = [Unit { id = 50 }, Unit { id = 51 }];
+    Unit boss = Unit { id = 99, hp = 200 };
+    int ticks;
+    int dealt;
+    int turn;
+    int healed;
+    int seen;
+    int sum;
+
+    bool Raging
+    {
+        get
+        {
+            return ticks % 5 > 2;
+        }
+    }
+
+    int Alive
+    {
+        get
+        {
+            return units.count + guards.count;
+        }
+    }
+}
+
+[Tick]
+system Squads_Tick(mut Squads squads)
+{
+    squads.ticks++;
+    if (squads.units.count < 6) squads.units.Add(Unit { id = squads.ticks });
+    {
+        mut var taken = squads.units[0];
+        Squads_Hit(squads, taken, 3);
+        squads.units[0] = taken;
+    }
+    {
+        mut var taken = squads.units[squads.ticks % squads.units.count];
+        Squads_Hit(squads, taken, squads.ticks % 4);
+        squads.units[squads.ticks % squads.units.count] = taken;
+    }
+    {
+        mut var taken = squads.guards[squads.ticks % 2];
+        Squads_Hit(squads, taken, 2);
+        squads.guards[squads.ticks % 2] = taken;
+    }
+    Squads_Hit(squads, squads.boss, 5);
+    for (int unitAt = 0; unitAt < squads.units.count; unitAt++)
+    {
+        mut var unit = squads.units[unitAt];
+        Squads_Hurt(squads, unit, unit.id % 3);
+        squads.units[unitAt] = unit;
+    }
+    for (int i = 0; i < squads.guards.count; i++)
+    {
+        mut var taken = squads.guards[i];
+        Squads_Pass(squads, taken);
+        squads.guards[i] = taken;
+    }
+    mut int weakAt = -1;
+    for (int uAt = 0; uAt < squads.units.count; uAt++)
+    {
+        if (!(squads.units[uAt].hp < 9)) continue;
+        weakAt = uAt;
+        break;
+    }
+    if (weakAt >= 0)
+    {
+        mut var weak = squads.units[weakAt];
+        Squads_Hit(squads, weak, 1);
+        squads.units[weakAt] = weak;
+    }
+    {
+        mut var taken = squads.units[squads.units.count - 1];
+        Squads_Pass(squads, taken);
+        squads.units[squads.units.count - 1] = taken;
+    }
+    squads.seen = (squads.seen * 5 + squads.units[0].hits.count + squads.units[0].hits[0]) % 10007;
+    squads.sum = squads.boss.hp + squads.boss.rage;
+    foreach (var unit in squads.units) squads.sum = (squads.sum * 7 + unit.hp * 3 + unit.rage + unit.hits.count) % 100003;
+    foreach (var guard in squads.guards) squads.sum = (squads.sum * 7 + guard.hp * 3 + guard.rage) % 100003;
+}
+
+struct Unit
+{
+    int id;
+    int hp = 20;
+    int rage;
+    List<int> hits = [];
+
+    mut void Note(int amount)
+    {
+        hits.Add(amount);
+        if (hits.count > 4) hits.RemoveAt(0);
+    }
+}
+
+void Squads_Hit(mut Squads squads, mut Unit unit, int amount)
+{
+    mut int amount2 = amount;
+    if (squads.Raging) amount2++;
+    Squads_Hurt(squads, unit, amount2);
+    unit.rage += squads.Alive;
+}
+
+void Squads_Hurt(mut Squads squads, mut Unit unit, int amount)
+{
+    unit.hp -= amount;
+    unit.Note(amount);
+    squads.dealt += amount;
+    if (unit.hp < 0) Squads_Revive(squads, unit);
+}
+
+void Squads_Pass(mut Squads squads, mut Unit unit)
+{
+    squads.turn++;
+    unit.rage = unit.rage % 50 + squads.turn % 4;
+}
+
+void Squads_Revive(mut Squads squads, mut Unit unit)
+{
+    unit.hp = 20 + Squads_Bonus(squads, unit);
+    squads.healed++;
+}
+
+int Squads_Bonus(Squads squads, Unit unit)
+{
+    return unit.id % 3 + squads.turn % 2;
+}

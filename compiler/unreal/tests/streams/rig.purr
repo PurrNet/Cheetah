@@ -1,0 +1,17 @@
+// What a level would: one streamer, in the level the match starts in
+event(EarlySpawned) Rig(with Main)
+{
+    Spawn(ASimulatedActor, AStreamer, Transform { });
+}
+
+// What the plugin writes of the streamed level: its one Actor
+event(EarlySpawned) RigStream(with UnrealStream1)
+{
+    Spawn(ASimulatedActor, AStreamed, Transform { });
+}
+
+// What the plugin follows: each streamed level the match shows
+event(Spawned) RigShown(UnrealStream stream)
+{
+    Debug.Log($"the match shows streamed level {stream.which}");
+}

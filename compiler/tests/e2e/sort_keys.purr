@@ -1,0 +1,225 @@
+// A Sort whose comparison is by one key of each element works each key out once (purr_list_sort_keyed). Each here is
+// held to the same order asked by a comparison that shows no key (`&& a.id != b.id`: every id is another), and
+// sort_keys_codegen.cmake counts the ones that are by a key, `Keyed`, and the ones that aren't, `Compared`.
+
+enum Kind { Sword, Bow, Shield }
+
+struct Row
+{
+    int id;
+    float weight;
+    double exact;
+    long big;
+    byte small;
+    char letter;
+    Kind kind;
+    int left;
+    Entity unit;
+    string name;
+}
+
+component Unit { int hp; }
+
+singleton Seen { int checks; int passed; int firstFailure; int made; }
+
+scene Main { }
+
+float Far(Row r, float from) { return Math.Abs(r.weight - from); }
+
+List<Row> Rows(List<Entity> units, int count)
+{
+    mut List<Row> rows = [];
+    for (var i = 0; i < count; i++)
+    {
+        var n = (i * 7919 + 13) % 101 - 50;
+        rows.Add(Row { id = i, name = n % 4 == 0 ? $"Item_{n % 10}" : n % 4 == 1 ? $"item_{n % 10}" : $"{n % 6}", weight = float(n % 7) * 0.5, exact = double(n % 11) * 0.25, big = long(n % 5) * 5000000000, small = byte((n + 50) % 9),
+            letter = char(97 + (n + 50) % 6), kind = n % 3 == 0 ? Kind.Sword : n % 2 == 0 ? Kind.Bow : Kind.Shield, left = n, unit = units[i % units.count] });
+    }
+    return rows;
+}
+
+void Same(mut Seen seen, List<Row> x, List<Row> y)
+{
+    seen.checks++;
+    mut var same = x.count == y.count;
+    for (var i = 0; i < x.count; i++) { if (x[i].id != y[i].id) same = false; }
+    if (same) seen.passed++;
+    else if (seen.firstFailure == 0) seen.firstFailure = seen.checks;
+}
+
+system Make(mut Seen seen)
+{
+    if (seen.made > 0) return;
+    for (var i = 0; i < 5; i++) Spawn(Unit { hp = (i * 3) % 5 });
+    seen.made = 1;
+}
+
+system Keyed(mut Seen seen, query(with Unit) units, World world)
+{
+    mut List<Entity> all = [];
+    foreach (var u in units) all.Add(u.entity);
+    if (all.count == 0 || seen.checks > 0) return;
+    List<int> counts = [2, 9, 33, 200];
+    foreach (var count in counts)
+    {
+        var rows = Rows(all, count);
+        mut var x = rows;
+        mut var y = rows;
+        var from = 0.75;
+
+        x.Sort(a, b) { return a.weight < b.weight; }
+        y.Sort(a, b) { return a.weight < b.weight && a.id != b.id; }
+        Same(seen, x, y);
+        x = rows; y = rows;
+        x.Sort(a, b) { return a.exact > b.exact; }
+        y.Sort(a, b) { return a.exact > b.exact && a.id != b.id; }
+        Same(seen, x, y);
+        x = rows; y = rows;
+        x.Sort(a, b) { return b.big < a.big; }
+        y.Sort(a, b) { return b.big < a.big && a.id != b.id; }
+        Same(seen, x, y);
+        x = rows; y = rows;
+        x.Sort(a, b) { return b.small > a.small; }
+        y.Sort(a, b) { return b.small > a.small && a.id != b.id; }
+        Same(seen, x, y);
+        x = rows; y = rows;
+        x.Sort(a, b) { return a.letter > b.letter; }
+        y.Sort(a, b) { return a.letter > b.letter && a.id != b.id; }
+        Same(seen, x, y);
+
+        // By a function's result, with a local of the code around; by variables of its own
+        x = rows; y = rows;
+        x.Sort(a, b) { return Far(a, from) < Far(b, from); }
+        y.Sort(a, b) { return Far(a, from) < Far(b, from) && a.id != b.id; }
+        Same(seen, x, y);
+        x = rows; y = rows;
+        x.Sort(a, b)
+        {
+            var p = a.left % 4;
+            var q = b.left % 4;
+            return p > q;
+        }
+        y.Sort(a, b) { return a.left % 4 > b.left % 4 && a.id != b.id; }
+        Same(seen, x, y);
+
+        // As C#'s CompareTo of two numbers is written, both ways round
+        x = rows; y = rows;
+        x.Sort(a, b) { return (a.left < b.left ? -1 : a.left > b.left ? 1 : 0) < 0; }
+        y.Sort(a, b) { return a.left < b.left && a.id != b.id; }
+        Same(seen, x, y);
+        x = rows; y = rows;
+        x.Sort(a, b) { return (b.weight < a.weight ? -1 : b.weight > a.weight ? 1 : 0) < 0; }
+        y.Sort(a, b) { return a.weight > b.weight && a.id != b.id; }
+        Same(seen, x, y);
+        x = rows; y = rows;
+        x.Sort(a, b) { return (a.weight < b.weight ? -1 : a.weight > b.weight ? 1 : 0) > 0; }
+        y.Sort(a, b) { return a.weight > b.weight && a.id != b.id; }
+        Same(seen, x, y);
+
+        // A second key where the first are equal
+        x = rows; y = rows;
+        x.Sort(a, b)
+        {
+            if (a.kind != b.kind) return a.kind < b.kind;
+            if (a.small != b.small) return a.small > b.small;
+            return a.left < b.left;
+        }
+        y.Sort(a, b)
+        {
+            if (a.kind < b.kind) return true;
+            if (a.kind > b.kind) return false;
+            if (a.small > b.small) return true;
+            if (a.small < b.small) return false;
+            return a.left < b.left && a.id != b.id;
+        }
+        Same(seen, x, y);
+        x = rows; y = rows;
+        x.Sort(a, b) { return (a.small != b.small ? (b.small < a.small ? -1 : b.small > a.small ? 1 : 0) : (a.left < b.left ? -1 : a.left > b.left ? 1 : 0)) < 0; }
+        y.Sort(a, b)
+        {
+            if (a.small > b.small) return true;
+            if (a.small < b.small) return false;
+            return a.left < b.left && a.id != b.id;
+        }
+        Same(seen, x, y);
+
+        // By a component of the entity each names
+        x = rows; y = rows;
+        x.Sort(a, b) { return world.Get<Unit>(a.unit).hp < world.Get<Unit>(b.unit).hp; }
+        y.Sort(a, b) { return world.Get<Unit>(a.unit).hp < world.Get<Unit>(b.unit).hp && a.id != b.id; }
+        Same(seen, x, y);
+
+        // Text: as it is, the last first, ignoring case, one made for it, and the second key where the first is text
+        x = rows; y = rows;
+        x.Sort(a, b) { return a.name.CompareTo(b.name) < 0; }
+        y.Sort(a, b) { return a.name.CompareTo(b.name) < 0 && a.id != b.id; }
+        Same(seen, x, y);
+        x = rows; y = rows;
+        x.Sort(a, b) { return a.name.CompareTo(b.name) > 0; }
+        y.Sort(a, b) { return a.name.CompareTo(b.name) > 0 && a.id != b.id; }
+        Same(seen, x, y);
+        x = rows; y = rows;
+        x.Sort(a, b) { return b.name.ToUpper().CompareTo(a.name.ToUpper()) < 0; }
+        y.Sort(a, b) { return b.name.ToUpper().CompareTo(a.name.ToUpper()) < 0 && a.id != b.id; }
+        Same(seen, x, y);
+        x = rows; y = rows;
+        x.Sort(a, b) { return $"{a.small}/{a.name}".CompareTo($"{b.small}/{b.name}") < 0; }
+        y.Sort(a, b) { return $"{a.small}/{a.name}".CompareTo($"{b.small}/{b.name}") < 0 && a.id != b.id; }
+        Same(seen, x, y);
+        x = rows; y = rows;
+        x.Sort(a, b)
+        {
+            if (a.name != b.name) return a.name.CompareTo(b.name) < 0;
+            return a.left > b.left;
+        }
+        y.Sort(a, b)
+        {
+            var order = a.name.CompareTo(b.name);
+            return order < 0 || order == 0 && a.left > b.left;
+        }
+        Same(seen, x, y);
+
+        // A NaN has no order: the comparison alone decides, as it did
+        mut var odd = rows;
+        odd[count / 2].weight = Math.Sqrt(-1.0);
+        x = odd; y = odd;
+        x.Sort(a, b) { return a.weight < b.weight; }
+        y.Sort(a, b) { return a.weight < b.weight && a.id != b.id; }
+        Same(seen, x, y);
+    }
+}
+
+// None of these is by one key of each: the comparison is asked as it is written
+system Compared(mut Seen seen, query(with Unit) units)
+{
+    mut List<Entity> all = [];
+    foreach (var u in units) all.Add(u.entity);
+    if (all.count == 0 || seen.checks != 76) return;
+    var rows = Rows(all, 60);
+    mut var x = rows;
+    mut var y = rows;
+    // Two codes: one side by another field; each side by both elements; a test of another key than the one compared
+    x.Sort(a, b) { return a.left < b.id - 1000; }
+    Same(seen, x, rows);
+    x = rows;
+    x.Sort(a, b) { return a.left - b.left < b.left - a.left; }
+    y.Sort(a, b) { return a.left < b.left && a.id != b.id; }
+    Same(seen, x, y);
+    x = rows; y = rows;
+    x.Sort(a, b)
+    {
+        if (a.kind != b.kind) return a.left < b.left;
+        return false;
+    }
+    y.Sort(a, b) { return a.kind != b.kind && a.left < b.left; }
+    Same(seen, x, y);
+    // Text in capitals against small letters, and a difference, which wraps
+    x = rows; y = rows;
+    x.Sort(a, b) { return a.name.ToUpper().CompareTo(b.name.ToLower()) < 0; }
+    y.Sort(a, b) { return a.name.ToUpper().CompareTo(b.name.ToLower()) < 0 && a.id != b.id; }
+    Same(seen, x, y);
+    x = rows; y = rows;
+    x.Sort(a, b) { return a.left - b.left < 0; }
+    y.Sort(a, b) { return a.left < b.left && a.id != b.id; }
+    Same(seen, x, y);
+}

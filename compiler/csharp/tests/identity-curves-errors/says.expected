@@ -1,0 +1,12 @@
+# A change: the keys are the Inspector's, and another shape is a second curve set there
+PCS0567 `AddKey` isn't allowed: curves and gradients can't change during a match. Make a second one in the Inspector and choose: `(boosted ? boostCurve : speedCurve).Evaluate(t)`.
+PCS0567 A key set through `keys` isn't allowed: curves and gradients can't change during a match. Make a second one in the Inspector and choose: `(boosted ? boostCurve : speedCurve).Evaluate(t)`.
+PCS0567 Setting `curve` isn't allowed: curves and gradients can't change during a match. Make a second one in the Inspector and choose: `(boosted ? boostCurve : speedCurve).Evaluate(t)`.
+
+# What isn't read or made, and what to write instead
+PCS0568 `AnimationCurve.postWrapMode` can't be read in simulated code. Store what you need in a field, like `public bool loops;`.
+PCS0568 `Keyframe.weightedMode` can't be used in simulated code. Use `time`, `value`, `inTangent`, `outTangent`, `inWeight` or `outWeight`.
+PCS0568 `Gradient.colorKeys` can't be read in simulated code. Use the gradient's `Evaluate(time)`, or store what you need in a field, like `public Color start;`.
+PCS0568 A `Keyframe` can't be created with weights in simulated code. Use `new Keyframe(time, value, inTangent, outTangent)`, or set weights in the Curve Editor.
+PCS0568 `weightedMode` can't be set in simulated code. Set `time`, `value`, `inTangent` and `outTangent`, or set weights in the Curve Editor.
+PCS0568 `new AnimationCurve { ... }` isn't supported in simulated code. Use `new AnimationCurve(keys)`, and set Pre Infinity and Post Infinity in the Inspector.

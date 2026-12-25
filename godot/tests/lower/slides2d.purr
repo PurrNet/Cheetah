@@ -1,0 +1,53 @@
+// Generated from the project's simulated GDScript by Purr's Godot addon. Do not edit: edit the scripts.
+settings { title = "Test"; tickRate = 60; maxPlayers = 16; }
+scene Main { }
+component GodotSource { int node; } // Which node of the main scene an entity stands for
+component GodotScene { int scene; } // Which scene an entity code instantiated stands for
+
+component Slides2D
+{
+    int hits = 0;
+}
+
+[Tick]
+system Slides2D__step(mut Slides2D slides2D, mut Box2D.Body body, mut Godot.Character2D character, Time time, Box2D.Physics physics)
+{
+    float delta = time.delta;
+    Godot.Collision2D hit = Godot.MoveAndCollide(physics, body, character, character.velocity * delta, time.dt);
+    if (!hit.there)
+    {
+        return;
+    }
+    slides2D.hits += 1;
+    character.velocity = Math.Reflect(character.velocity, hit.normal);
+    if (Math.Acos(Math.Clamp(Math.Dot(hit.normal, float2(0.0, -1.0)), -1.0, 1.0)) < 0.5)
+    {
+        Godot.MoveAndCollide(physics, body, character, hit.remainder, time.dt);
+    }
+}
+
+// Box2D's world in Godot's 2D units: a meter is 100.0 pixels, told before each step (a machine that joins from a
+// snapshot never had the scene's fill)
+[Before(Box2D.PhysicsStages.Step)]
+system Godot_Pixels()
+{
+    Box2D.UseLengthUnits(100.0);
+}
+
+event(EarlySpawned) FillMain(with Main, mut Box2D.Physics physics)
+{
+    physics.gravity = float2(0.0, 980.0);
+    physics.contactSpeed = 300.0;
+    physics.bounceSpeed = 100.0;
+    physics.hitSpeed = 100.0;
+}
+
+// What this machine's code hears of Purr's own events (the runner's signals)
+[Embed] local event(PlayerJoined heard) PurrEmbed_PlayerJoined() { }
+[Embed] local event(verified PlayerJoined heard) PurrEmbed_PlayerJoined_Verified() { }
+[Embed] local event(PlayerLeft heard) PurrEmbed_PlayerLeft() { }
+[Embed] local event(verified PlayerLeft heard) PurrEmbed_PlayerLeft_Verified() { }
+[Embed] local event(verified Spawned heard) PurrEmbed_Spawned_Verified() { }
+[Embed] local event(verified Destroyed heard) PurrEmbed_Destroyed_Verified() { }
+[Embed] local event(verified Shown heard) PurrEmbed_Shown_Verified() { }
+[Embed] local event(verified Hidden heard) PurrEmbed_Hidden_Verified() { }

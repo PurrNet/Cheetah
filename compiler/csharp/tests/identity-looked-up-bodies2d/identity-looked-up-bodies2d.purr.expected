@@ -1,0 +1,101 @@
+settings
+{
+    title = "Looked up 2D";
+    tickRate = 50;
+    maxPlayers = 1;
+}
+
+component Loose2D
+{
+    int ticks;
+    float speed;
+    float2 at;
+}
+
+[Tick]
+system Loose2D_Weighed(mut Loose2D loose2D, mut World world)
+{
+    loose2D.ticks++;
+    if (world.Has<Box2D.Body>(this) && !world.Has<Box2D.ColliderOnly>(this))
+    {
+        world.Edit<Box2D.Weight>(this, weight)
+        {
+            UnitySetMass2D(weight, 2);
+        }
+    }
+}
+
+[Tick]
+system Loose2D_Asked(mut Loose2D loose2D, Box2D.Physics physics2D, World world)
+{
+    loose2D.ticks++;
+    if (world.TryGet<Box2D.Body>(this, out var rb) && !world.Has<Box2D.ColliderOnly>(this)) loose2D.speed = UnityMass2D(rb, world.Get<Box2D.Weight>(this), physics2D);
+}
+
+[Tick]
+system Loose2D_Pushed(mut Loose2D loose2D, Time time, Box2D.Physics physics2D, mut World world)
+{
+    loose2D.ticks++;
+    if (!world.Has<Box2D.ColliderOnly>(this)) world.Edit<Box2D.Body>(this, rb)
+    {
+        rb.type = Box2D.BodyType.Dynamic;
+        rb.impulse += (float2(0, 1) * UnityMass2D(rb, world.Get<Box2D.Weight>(this), physics2D)) * time.dt;
+        world.Edit<Box2D.Weight>(this, weight)
+        {
+            UnitySetMass2D(weight, UnityMass2D(rb, weight, physics2D) * (2));
+        }
+        loose2D.at = rb.position;
+    }
+}
+
+[Tick]
+system Loose2D_Helped(mut Loose2D loose2D, Time time, mut World world)
+{
+    loose2D.ticks++;
+    if (world.Has<Box2D.Body>(this) && !world.Has<Box2D.ColliderOnly>(this)) Loose2D_Push(time, world, Entity<Box2D.Body>(this));
+}
+
+scene Main { }
+
+event(EarlySpawned) Rules_Setup(with Main)
+{
+    Spawn(Loose2D, Box2D.Body, Box2D.Box, Box2D.Weight);
+    Spawn(Loose2D);
+}
+
+void Loose2D_Push(Time time, mut World world, Entity<Box2D.Body> of)
+{
+    world.Edit<Box2D.Body>(of, rigidbody2D)
+    {
+        rigidbody2D.impulse += (float2(0, 1)) * time.dt;
+    }
+}
+
+// Unity's Rigidbody2D.mass, read: the body's Weight's, or with Use Auto Mass a Dynamic body's colliders', as Box2D works
+// it out of them, and 1 where they weigh nothing. Before Box2D has the body (the tick it's made), what the build
+// worked out of them.
+float UnityMass2D(Box2D.Body body, Box2D.Weight weight, Box2D.Physics physics)
+{
+    if (!weight.automatic || body.type != Box2D.BodyType.Dynamic)
+    {
+        return weight.mass;
+    }
+    float3 shapes = physics.ShapesWeightOf(body);
+    if (shapes.z == 0)
+    {
+        return weight.mass;
+    }
+    return shapes.x > 0 ? shapes.x : 1;
+}
+
+// Unity's Rigidbody2D.mass, set: kept in the body's Weight, which Box2D is given before the step (Box2D.Weigh), from a
+// ten-thousandth of a kilogram to a million, as Unity's clamps it. One that isn't a number or is infinite changes
+// nothing, nor does any with Use Auto Mass, as in Unity.
+void UnitySetMass2D(mut Box2D.Weight weight, float mass)
+{
+    if (weight.automatic || !(Math.Abs(mass) <= 3.4028235E+38))
+    {
+        return;
+    }
+    weight.mass = Math.Clamp(mass, 0.0001, 1000000);
+}

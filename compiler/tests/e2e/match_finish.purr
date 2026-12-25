@@ -1,0 +1,52 @@
+// The game keeps Main and the winner. Finishing never needs a local menu.
+settings { tickRate = 60; maxPlayers = 2; }
+
+scene Main { int rounds; }
+component Judge { int rounds; }
+component Medal { int points; }
+singleton Standings
+{
+    Entity arena;
+    Entity medal;
+    PlayerID leader;
+    PlayerID winner;
+    int ticks;
+    int score;
+    bool duplicate;
+}
+
+event(EarlySpawned) Setup(with Main, mut Standings board)
+{
+    board.arena = this;
+    for (int i = 0; i < 256; i++) Spawn(Judge);
+}
+
+event(PlayerJoined joined) Enter(mut Standings board) { board.leader = joined.player; }
+
+// Several workers can queue the same request on the final tick.
+system JudgeRound(mut Judge judge, Standings board)
+{
+    judge.rounds++;
+    if (judge.rounds == 30 && board.duplicate) Scene.Finish();
+}
+
+void CloseRace() { Scene.Finish(); }
+
+system Decide(mut Main arena, mut Standings board)
+{
+    arena.rounds++;
+    if (arena.rounds != 30) return;
+    board.winner = board.leader;
+    CloseRace();
+    board.duplicate = false;
+    board.score = 41;
+    Spawn(Medal { points = 1 });
+}
+
+system Count(mut Standings board) { board.ticks++; }
+
+event(Spawned) Award(Medal medal, mut Standings board)
+{
+    board.medal = this;
+    board.score += medal.points;
+}

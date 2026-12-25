@@ -1,0 +1,5 @@
+// expect: 'override' only works on a system, a view, a handler, a function or a method
+// expect: an event can't be replaced: mark its handler instead, like 'virtual event(Hit hit) TakeHit(...)'
+override event Hit { int damage; }
+
+scene Main { }

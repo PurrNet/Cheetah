@@ -1,0 +1,13 @@
+// expect: a parallel loop's steps run at once, so each can only change its own place and the variables it declares
+component Body { float x; Entity friend; }
+event Hit { }
+scene Main { }
+singleton Total { float sum; }
+bool Near(float x, out float how) { how = Math.Abs(x); return how < 4; }
+system Hits(query (Body body) bodies, mut Total total)
+{
+    parallel (var f in bodies)
+    {
+        if (Near(f.body.x, out total.sum)) f.entity.Send(Hit { });
+    }
+}

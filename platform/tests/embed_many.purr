@@ -1,0 +1,102 @@
+// platform/tests/embed_many.c checks the packet's walks over many layouts, and of components kept in the row of
+// whichever entity is given one ([Sparse]). One unit has an Owner, the rest do not.
+settings { tickRate = 30; }
+
+scene Main { }
+
+// Every unit contributes a row and a local field at that same place.
+component Unit
+{
+    [Position] float2 position;
+    int id;
+    local int shown = 7;
+}
+
+// Kept in the row of whichever entity is given it, a mark saying whether it has it: counted row by row
+[Sparse] component Marked { int stamp; }
+
+// Given to the marked units at tick 12 where each is, and moved with it to tick 24: shown between ticks as they are,
+// but on the tick it's given, which has no place before it
+[Sparse] component Trail
+{
+    [Position] float2 at;
+    int id;
+}
+
+component K0 { }
+component K1 { }
+component K2 { }
+component K3 { }
+component K4 { }
+component K5 { }
+component K6 { }
+component K7 { }
+component K8 { }
+component K9 { }
+component K10 { }
+component K11 { }
+component K12 { }
+component K13 { }
+component K14 { }
+component K15 { }
+component K16 { }
+component K17 { }
+component K18 { }
+component K19 { }
+
+// Each kind's unit, every third marked; kinds 0 to 4 have a second unit
+void Made(Entity unit, int id)
+{
+    if (id % 3 == 0) unit.Add(Marked { stamp = id * 10 });
+}
+
+event(EarlySpawned) Make(with Main)
+{
+    Made(Spawn(Unit { id = 0 }, K0, Owner { player = PlayerID(1) }), 0);
+    Made(Spawn(Unit { id = 1 }, K1), 1);
+    Made(Spawn(Unit { id = 2 }, K2), 2);
+    Made(Spawn(Unit { id = 3 }, K3), 3);
+    Made(Spawn(Unit { id = 4 }, K4), 4);
+    Made(Spawn(Unit { id = 5 }, K5), 5);
+    Made(Spawn(Unit { id = 6 }, K6), 6);
+    Made(Spawn(Unit { id = 7 }, K7), 7);
+    Made(Spawn(Unit { id = 8 }, K8), 8);
+    Made(Spawn(Unit { id = 9 }, K9), 9);
+    Made(Spawn(Unit { id = 10 }, K10), 10);
+    Made(Spawn(Unit { id = 11 }, K11), 11);
+    Made(Spawn(Unit { id = 12 }, K12), 12);
+    Made(Spawn(Unit { id = 13 }, K13), 13);
+    Made(Spawn(Unit { id = 14 }, K14), 14);
+    Made(Spawn(Unit { id = 15 }, K15), 15);
+    Made(Spawn(Unit { id = 16 }, K16), 16);
+    Made(Spawn(Unit { id = 17 }, K17), 17);
+    Made(Spawn(Unit { id = 18 }, K18), 18);
+    Made(Spawn(Unit { id = 19 }, K19), 19);
+    Made(Spawn(Unit { id = 20 }, K0), 20);
+    Made(Spawn(Unit { id = 21 }, K1), 21);
+    Made(Spawn(Unit { id = 22 }, K2), 22);
+    Made(Spawn(Unit { id = 23 }, K3), 23);
+    Made(Spawn(Unit { id = 24 }, K4), 24);
+}
+
+// Each unit a step to the right a tick, so a frame's packet has it between two ticks' places; and two go at tick 20,
+// one of them marked, each leaving a hole in its kind's rows (kind 4 keeps its other unit, kind 18 none)
+system Drift(mut Unit unit, Time time)
+{
+    unit.position.x += 1;
+    if (time.tick == 20 && (unit.id == 4 || unit.id == 18)) this.Destroy();
+}
+
+system Lay(Unit unit, with Marked, without Trail, Time time)
+{
+    if (time.tick == 12) this.Add(Trail { at = unit.position, id = unit.id });
+}
+
+system Follow(mut Trail trail, Time time)
+{
+    if (time.tick < 24) trail.at.x += 1;
+}
+
+// Both a target list and the full walk must find Unit after the optional Owner.
+[Embed]
+view Touch(mut Unit unit) { unit.shown += unit.id + 1; }

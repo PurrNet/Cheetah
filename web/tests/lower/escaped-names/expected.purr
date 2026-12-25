@@ -1,0 +1,66 @@
+// Written by @purrnet/vite from the game's simulated TypeScript. Don't edit it: it's written again
+// each time the TypeScript changes, and purr's errors in it are said at the TypeScript's lines.
+settings
+{
+    title = "escaped-names";
+}
+
+scene Main { }
+
+component Runner
+{
+    int minimum = (-2147483647 - 1);
+    float large = 1e+30;
+    float @fail;
+    float fail_;
+    float @try;
+    float PurrEsc_70_75_72_72_5f_78;
+    float PurrEsc_63_61_66_e9;
+    float PurrEsc_24_73_70_65_65_64;
+    float PurrEsc_50_75_72_72_45_73_63_5f_32_34_5f_37_33_5f_37_30_5f_36_35_5f_36_35_5f_36_34;
+    Gait @parallel = Gait.walk;
+    List<Mark> @indexed;
+    int @component;
+}
+
+event(EarlySpawned) Runner_start(with Main)
+{
+    Spawn(Runner, Transform);
+}
+
+[Tick]
+system Runner_step(mut Runner purrSelf)
+{
+    float Runner_ = purrSelf.large;
+    float PurrEsc_52_75_6e_6e_65_72_5f = purrSelf.@fail;
+    purrSelf.minimum = (-2147483647 - 1);
+    purrSelf.large = -(-Runner_) + PurrEsc_52_75_6e_6e_65_72_5f;
+    float PurrEsc_24_6f_66_66_73_65_74 = purrSelf.@try + purrSelf.PurrEsc_63_61_66_e9;
+    purrSelf.@fail += purrSelf.fail_ + PurrEsc_24_6f_66_66_73_65_74;
+    purrSelf.PurrEsc_70_75_72_72_5f_78 += purrSelf.PurrEsc_24_73_70_65_65_64 + purrSelf.PurrEsc_50_75_72_72_45_73_63_5f_32_34_5f_37_33_5f_37_30_5f_36_35_5f_36_35_5f_36_34;
+    int @system = Runner_twice(purrSelf.@component);
+    foreach (var @mut in purrSelf.@indexed)
+    {
+        purrSelf.@component += @mut.system + @mut.with;
+    }
+    purrSelf.@indexed.Add(Mark { @system = @system, @with = 1 });
+    purrSelf.@parallel = purrSelf.@parallel == Gait.@parallel ? Gait.@fail : Gait.@parallel;
+}
+
+int Runner_twice(int @without)
+{
+    return @without * 2;
+}
+
+enum Gait
+{
+    walk = 0,
+    @parallel = 1,
+    @fail = 2
+}
+
+struct Mark
+{
+    int @system;
+    int @with;
+}

@@ -1,0 +1,9 @@
+using Godot;
+using PurrNet.Cheetah;
+
+// Test-only: a platform that moves along X at 3 m/s
+public partial class Ram : SimulatedAnimatableBody3D
+{
+    [Simulate]
+    void Push() => Position += Vector3.Right * 3 * Match.DeltaTime;
+}

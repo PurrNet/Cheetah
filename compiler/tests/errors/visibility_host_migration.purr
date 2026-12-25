@@ -1,0 +1,10 @@
+// expect: hostMigration doesn't work in a match that hides state with Visibility or Chunks
+settings { hostMigration = true; }
+component Card { int value; }
+singleton Table { VisibilityGroup hands; }
+scene Main { }
+event(EarlySpawned) Setup(with Main, mut Table table)
+{
+    table.hands = Visibility.CreateGroup(Audience.None);
+    Spawn(Card { value = 3 }, Visibility { group = table.hands });
+}

@@ -1,0 +1,9 @@
+// expect: can't initialize int[3][2] with int[2][3]
+// An array of arrays is named as it's written: the outermost length first
+scene Main;
+int[2][3] Cells() { return default; }
+view Show()
+{
+    int[3][2] turned = Cells();
+    Debug.Log("{turned[0][0]}");
+}

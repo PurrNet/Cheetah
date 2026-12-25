@@ -1,0 +1,130 @@
+== Health ==
+first shown
+    OnHealthChanged(100, 100)
+a frame with nothing changed
+    (nothing)
+health changes, 100 to 99
+    OnHealthChanged(99, 100)
+the tick is run again and agrees
+    (nothing)
+maxHealth changes, 100 to 99
+    OnHealthChanged(99, 99)
+the tick is run again and agrees
+    (nothing)
+a correction puts every field back
+    OnHealthChanged(100, 100)
+shown again by an object that begins to show the entity
+    OnHealthChanged(100, 100)
+the runner's pass over three objects, the second one's entity without the component: nothing changed
+    (nothing)
+...health changes in all three
+    object 0 has something to run
+    OnHealthChanged(99, 100)
+    object 2 has something to run
+    OnHealthChanged(99, 100)
+...and the pass again
+    (nothing)
+...from the third on, with the first changed
+    next from 2: 3
+    next from 0: 0
+once 1795770286: TakeDamage, line 28, the event PurrShown_Game
+    Animator.SetTrigger(Hit)
+    AudioSource.Play()
+a line the class doesn't have
+    not played
+with no `animator`
+    once 1795770286: NullReferenceException at Health.cs:30
+with no `hitSound`
+    once 1795770286: NullReferenceException at Health.cs:31
+== Arena.Player ==
+first shown
+    StanceChanged(Idle)
+a frame with nothing changed
+    (nothing)
+stance changes, Idle to Run
+    StanceChanged(Run)
+the tick is run again and agrees
+    (nothing)
+a correction puts every field back
+    StanceChanged(Idle)
+shown again by an object that begins to show the entity
+    StanceChanged(Idle)
+the runner's pass over three objects, the second one's entity without the component: nothing changed
+    (nothing)
+...stance changes in all three
+    object 0 has something to run
+    StanceChanged(Run)
+    object 2 has something to run
+    StanceChanged(Run)
+...and the pass again
+    (nothing)
+...from the third on, with the first changed
+    next from 2: 3
+    next from 0: 0
+once 711522358: OnJumped, line 70, the event PurrShown_Game_float_float3, a0 = 1.5, a1 = (2, 2.25, 2.5)
+    Animator.SetTrigger(Jump)
+    AudioSource.pitch = 2.5
+    AudioSource.PlayClipAtPoint(null, (2, 2.25, 2.5), 0.5)
+once 412814067: OnLanded, line 78, the event PurrShown_Game
+    Animator.SetTrigger(Land)
+once 599490031: OnScored, line 85, the event PurrShown_Game
+    UnityEvent.Invoke()
+once 1895046370: OnScored, line 86, the event PurrShown_Game_int_int_Entity_int, a0 = 100, a1 = 101, a2 = Entity(9, 3), a3 = 103
+    PlayerPrefs.SetInt(score, -1)
+    PlayerPrefs.SetString(credit, somebody)
+once 275823348: OnScored, line 92, the event PurrShown_Game
+    GameObject.SetActive(true)
+once 516561401: OnScored, line 94, the event PurrShown_Game_int, a0 = 100
+    Animator.SetTrigger(Cheer)
+    PlayerPrefs.SetFloat(flash, 10)
+once 3061043: OnScored, line 104, the event PurrShown_Game
+    Animator.ResetTrigger(Cheer)
+once 1398594910: OnSteps, line 114, the event PurrShown_Game_int, a0 = 100
+    AudioSource.PlayOneShot(AudioClip, 0.5)
+a line the class doesn't have
+    not played
+with no `animator`
+    once 711522358: NullReferenceException at Player.cs:72
+    once 412814067: NullReferenceException at Player.cs:78
+    once 3061043: NullReferenceException at Player.cs:104
+with no `source`
+    once 711522358: NullReferenceException at Player.cs:73
+    once 1398594910: NullReferenceException at Player.cs:117
+with no `steps`
+    once 1398594910: NullReferenceException at Player.cs:116
+with no `gameOver`
+    once 275823348: NullReferenceException at Player.cs:92
+with no `hud`
+    once 1895046370: NullReferenceException at Player.cs:88
+with no `onScored`
+    once 599490031: NullReferenceException at Player.cs:85
+== Turret ==
+once 598520632: Fire, line 17, the event PurrShown_Game
+    ParticleSystem.Play()
+once 1393014389: Warm, line 32, the event PurrShown_Game
+    ParticleSystem.Stop()
+a line the class doesn't have
+    not played
+with no `muzzle`
+    once 598520632: NullReferenceException at Turret.cs:17
+    once 1393014389: NullReferenceException at Turret.cs:32
+== Bullet ==
+once 1135055323: Fly, line 16, the event PurrShown_Game
+    TrailRenderer.Clear()
+a line the class doesn't have
+    not played
+with no `trail`
+    once 1135055323: NullReferenceException at Weapons/Bullet.cs:16
+== Painter ==
+once 783376610: OnPainted, line 68, the event PurrShown_Game_bool_byte_int_long_float_double_Tint_float2_float3_float4_int2_int3_quaternion_Color_float2_float3_float4_int2_int3_quaternion_Entity, a0 = true, a1 = 11, a2 = 102, a3 = 1000000000003, a4 = 5.5, a5 = 6.25, a6 = Warm, a7 = (8, 8.25), a8 = (9, 9.25, 9.5), a9 = (10, 10.25, 10.5, 10.75), a10 = (0, 0), a11 = (0, 0, 0), a12 = (13, 13.25, 13.5, 13.75), a13 = (14, 14.25, 14.5, 14.75), a14 = (15, 15.25), a15 = (16, 16.25, 16.5), a16 = (17, 17.25, 17.5, 17.75), a17 = (117, 217), a18 = (118, 218, 318), a19 = (20, 20.25, 20.5, 20.75), a20 = Entity(27, 3)
+    PlayerPrefs.SetString(numbers, True 11 102 1000000000003 5.5 6.25 Warm)
+    PlayerPrefs.SetString(unity, 8 8.25 | 9 9.25 9.5 | 10 10.25 10.5 10.75 | 0 0 | 0 0 0 | 13 13.25 13.5 13.75 | 14 14.25 14.5 14.75)
+    PlayerPrefs.SetString(mathematics, 15 15.25 | 16 16.25 16.5 | 17 17.25 17.5 17.75 | 117 217 | 118 218 318 | 20 20.25 20.5 20.75)
+    PlayerPrefs.SetString(whose, 27 3)
+once 1806797196: OnDried, line 84, the event PurrShown_Game_int, a0 = 100
+    (nothing)
+a line the class doesn't have
+    not played
+with no `palette`
+    once 783376610: NullReferenceException at Weapons/Paint.cs:70
+    once 1806797196: NullReferenceException at Weapons/Paint.cs:84

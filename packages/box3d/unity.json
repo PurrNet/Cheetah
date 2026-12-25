@@ -1,0 +1,311 @@
+{
+  "about": "How Box3D's components are in a Unity project, which purr unity reads (compiler/cli/unity_mapping.h). Native fields are the package's own without saying",
+  "components": {
+    "Box3D.Body": {
+      "hidden": [
+        "position",
+        "rotation",
+        "stepPosition",
+        "stepRotation",
+        "stepVelocity",
+        "stepAngularVelocity",
+        "stepBullet",
+        "stepAsleep",
+        "stepType",
+        "stepGravityScale",
+        "stepLinearDamping",
+        "stepAngularDamping",
+        "weighed"
+      ]
+    },
+    "Box3D.Box": {
+      "scaled": {
+        "size": "absScale",
+        "offset": "scale"
+      },
+      "shape": {
+        "box": "size",
+        "center": "offset"
+      }
+    },
+    "Box3D.Sphere": {
+      "scaled": {
+        "radius": "largestScale",
+        "offset": "scale"
+      },
+      "shape": {
+        "sphere": "radius",
+        "center": "offset"
+      }
+    },
+    "Box3D.Capsule": {
+      "scaled": {
+        "radius": "largestScaleXZ",
+        "height": "scaleY",
+        "offset": "scale"
+      },
+      "shape": {
+        "capsule": "radius",
+        "height": "height",
+        "center": "offset"
+      }
+    },
+    "Box3D.MeshCollider": {
+      "scaled": {
+        "scale": "scale",
+        "offset": "scale"
+      },
+      "placed": "offset"
+    },
+    "Box3D.HullCollider": {
+      "scaled": {
+        "scale": "scale",
+        "offset": "scale"
+      },
+      "placed": "offset"
+    },
+    "Box3D.HeightFieldCollider": {
+      "scaled": {
+        "scale": "absScale"
+      }
+    },
+    "Box3D.Part": {
+      "part": {
+        "of": "of",
+        "body": "Box3D.Body"
+      }
+    },
+    "Box3D.Off": {
+      "hidden": true
+    },
+    "Box3D.Wheel": {
+      "hidden": [
+        "asks",
+        "off",
+        "settled",
+        "groundBody",
+        "groundShape",
+        "rolled",
+        "holds",
+        "forwardStill",
+        "sidewaysStill",
+        "forwardHold",
+        "sidewaysHold"
+      ],
+      "readBack": [
+        "turned",
+        "grounded",
+        "spin",
+        "compression",
+        "sprungMass",
+        "point",
+        "normal",
+        "forward",
+        "force",
+        "forwardSlip",
+        "sidewaysSlip",
+        "ground"
+      ],
+      "scaled": {
+        "center": "scale",
+        "radius": "scaleY",
+        "suspensionDistance": "scaleY",
+        "forceAppPointDistance": "scaleY"
+      },
+      "placed": "center"
+    },
+    "Box3D.WheelOff": {
+      "hidden": true
+    },
+    "Box3D.Joint": {
+      "readBack": [
+        "force",
+        "torque"
+      ],
+      "joint": {
+        "a": "a",
+        "b": "b",
+        "anchorA": "anchorA",
+        "anchorB": "anchorB",
+        "rotationA": "rotationA",
+        "rotationB": "rotationB"
+      }
+    }
+  },
+  "sourceAbout": "Added to a Unity project's game: a body starts where its entity's Transform (Unity's placement) is, and the Transform follows the body, but for a static body, which goes where its Transform is (not a joint's own, which stays where it began); a part that names no body is one of the nearest body above it",
+  "source": [
+    "namespace Box3D",
+    "{",
+    "    // A body whose entity has Purr's Transform (in Unity, every one): it starts where the Transform places it, whatever",
+    "    // its position said, and the Transform follows it after each step, so Unity shows the body where it is. A body's",
+    "    // place is the world's: one under an entity that turns isn't turned with it.",
+    "    //",
+    "    // FollowTransform says where it runs by name, after the system that writes where the step left the bodies, and",
+    "    // gives no place in the stage: a number here once went stale as the package's own were numbered again, and",
+    "    // every Transform was then a tick behind its body. A system added that moves bodies after Leave is named here too.",
+    "    [Stage(PhysicsStages.Step, 0)]",
+    "    system StartAtTransform(mut Body body, Transform transform, without CharacterController)",
+    "    {",
+    "        if (body.id != 0) return;",
+    "        body.position = transform.position;",
+    "        body.rotation = transform.localRotation;",
+    "    }",
+    "",
+    "    // A static body is a collider with no Rigidbody, which Unity places by its Transform: it goes where its Transform is",
+    "    // at each step, wherever code moved the Transform (the corpus's units, `transform.position += ...`), and its",
+    "    // Transform isn't put back. Not one that holds a joint to the world: the bake makes it under the jointed body, and",
+    "    // its place is where it began, as Unity's world anchor is, however the body under it moves.",
+    "    [Stage(PhysicsStages.Step, 0)]",
+    "    system StaticAtTransform(mut Body body, Transform transform, without Joint)",
+    "    {",
+    "        if (body.id == 0 || body.type != BodyType.Static) return;",
+    "        float3 at = transform.position;",
+    "        quaternion turned = transform.localRotation;",
+    "        if (body.position == at && body.rotation.value == turned.value) return; // (unmoved: nothing written)",
+    "        body.position = at;",
+    "        body.rotation = turned;",
+    "    }",
+    "",
+    "    // ...and it is there from the queue it is spawned in, so what reads it before its first step (a Start, a",
+    "    // FixedUpdate in the first tick, which run before the step) finds it where Unity has it, not at the origin: a",
+    "    // scene's body is baked with no position of its own. StartAtTransform places it again at the step, where a",
+    "    // parent given after the spawn has been.",
+    "    event(EarlySpawned) PlaceAtSpawn(mut Body body, Transform transform, without CharacterController)",
+    "    {",
+    "        body.position = transform.position;",
+    "        body.rotation = transform.localRotation;",
+    "    }",
+    "",
+    "    [After(Leave)]",
+    "    system FollowTransform(Body body, mut Transform transform, without CharacterController)",
+    "    {",
+    "        if (body.type == BodyType.Static) return; // Its Transform places it (StaticAtTransform), or it stays where it began",
+    "        transform.position = body.position;",
+    "        transform.localRotation = body.rotation;",
+    "    }",
+    "",
+    "    // A CharacterController's body is where its Transform is, upright: its code moves the Transform (Move, or",
+    "    // `transform.position = ...`), and at each step its kinematic body is sent there (its Target), pushing what's in",
+    "    // its way, as Unity's controller moves its own. Its Transform isn't put back. It starts there, at its spawn and",
+    "    // at its first step, as any other body does.",
+    "    [Stage(PhysicsStages.Step, 0)]",
+    "    system MoverAtTransform(mut Body body, mut Target target, Transform transform, with CharacterController)",
+    "    {",
+    "        float3 at = transform.position;",
+    "        if (body.id == 0)",
+    "        {",
+    "            if (body.position != at) body.position = at;",
+    "            return;",
+    "        }",
+    "        if (body.position == at) return; // (unmoved: nothing written)",
+    "        target.position = at;",
+    "        target.moves = true;",
+    "    }",
+    "",
+    "    event(EarlySpawned) MoverAtSpawn(mut Body body, Transform transform, with CharacterController)",
+    "    {",
+    "        body.position = transform.position;",
+    "    }",
+    "",
+    "    // A part that names no body is a part of the nearest entity above it with one, as a collider on a Rigidbody's",
+    "    // child is in Unity: purr unity bakes its shapes' offsets where its GameObject is on that body.",
+    "    [Stage(PhysicsStages.Step, 0)]",
+    "    system PartOfTheBodyAbove(mut Part part, World world)",
+    "    {",
+    "        if (part.of != default) return;",
+    "        mut var above = world.Parent(this);",
+    "        while (above != default && !world.Has<Body>(above)) above = world.Parent(above);",
+    "        part.of = above;",
+    "    }",
+    "}"
+  ],
+  "partsSourceAbout": "Added to the glue above in a game where a collider's object under a Rigidbody has a script that hears touches (Touched or Parted, OnTrigger), and in no other (compiler/cli/unity_physics.inc, physics_part_hears), so another game's glue is as it was byte for byte: the bake marks such a part PartHears, and its body sends it each Touched and Parted of a trigger's that its shapes have, which its own handlers hear in the same tick, after the body's. Unity's PhysX sends a trigger's messages to the collider's object's scripts as well as to the Rigidbody's, and a collision's to the Rigidbody's alone",
+  "partsSource": [
+    "namespace Box3D",
+    "{",
+    "    // A part whose object has a script that hears its touches, as the bake marks it; `above` on a second collider",
+    "    // of a kind (or a piece of one), an entity under the object's, whose touches the object's entity hears",
+    "    component PartHears",
+    "    {",
+    "        bool above;",
+    "    }",
+    "",
+    "    // A body is sent each touch of its shapes (Report), and sends one of a trigger's on to a part of its that hears it:",
+    "    // a handler of the part's hears it in the same tick, after the body's. A solid touch is the body's alone, as Unity's",
+    "    // PhysX sends a collision to the Rigidbody's object alone. A body's own shape is its own (`this`)",
+    "    event(Touched touched) TouchedPart(with Body, World world)",
+    "    {",
+    "        if (!touched.sensor || touched.part == this || !world.TryGet<PartHears>(touched.part, out var hears)) return;",
+    "        if (hears.above) world.Parent(touched.part).Send(touched);",
+    "        else touched.part.Send(touched);",
+    "    }",
+    "",
+    "    event(Parted parted) PartedPart(with Body, World world)",
+    "    {",
+    "        if (!parted.sensor || parted.part == this || !world.TryGet<PartHears>(parted.part, out var hears)) return;",
+    "        if (hears.above) world.Parent(parted.part).Send(parted);",
+    "        else parted.part.Send(parted);",
+    "    }",
+    "}"
+  ],
+  "partsSwitchedSourceAbout": "Added in a game with such a part whose collider the game's code may make a trigger, or solid (`isTrigger`, `enabled`: compiler/cli/unity_physics.inc, physics_switchable), and in no other: the bake marks that part PartSwitches in PartHears' place",
+  "partsSwitchedSource": [
+    "namespace Box3D",
+    "{",
+    "    // A part whose object has a script that hears its touches, and whose collider the game's code may make a trigger, or",
+    "    // solid again: it hears what its body does while it is a trigger, and nothing while it is solid, as Unity's PhysX",
+    "    // tells a solid child's object of nothing. `above` as PartHears has it. `inside` is what it was told came in and not",
+    "    // that it left, so each end is told where its beginning was, whichever the collider is by then",
+    "    component PartSwitches",
+    "    {",
+    "        bool above;",
+    "        List<Entity> inside;",
+    "    }",
+    "",
+    "    // Whether a part's shape is a trigger's now",
+    "    bool PartSenses(World world, Entity part)",
+    "    {",
+    "        if (world.TryGet<Box>(part, out var box) && box.sensor) return true;",
+    "        if (world.TryGet<Sphere>(part, out var sphere) && sphere.sensor) return true;",
+    "        if (world.TryGet<Capsule>(part, out var capsule) && capsule.sensor) return true;",
+    "        return world.TryGet<HullCollider>(part, out var hull) && hull.sensor;",
+    "    }",
+    "",
+    "    // Which of `inside` an end is of: the other collider's entity, or, where that is gone, one that is",
+    "    int PartInside(World world, List<Entity> inside, Entity other)",
+    "    {",
+    "        for (int i = 0; i < inside.count; i++)",
+    "            if (inside[i] == other || (other == default && !world.Exists(inside[i]))) return i;",
+    "        return -1;",
+    "    }",
+    "",
+    "    // As TouchedPart. The part's own entity hears each too, which keeps `inside`",
+    "    event(Touched touched) TouchedSwitched(with Body, World world)",
+    "    {",
+    "        if (!touched.sensor || touched.part == this || !world.TryGet<PartSwitches>(touched.part, out var hears)) return;",
+    "        if (!PartSenses(world, touched.part)) return;",
+    "        touched.part.Send(touched);",
+    "        if (hears.above) world.Parent(touched.part).Send(touched);",
+    "    }",
+    "",
+    "    event(Parted parted) PartedSwitched(with Body, World world)",
+    "    {",
+    "        if (!parted.sensor || parted.part == this || !world.TryGet<PartSwitches>(parted.part, out var hears)) return;",
+    "        if (PartInside(world, hears.inside, parted.otherPart) < 0) return;",
+    "        parted.part.Send(parted);",
+    "        if (hears.above) world.Parent(parted.part).Send(parted);",
+    "    }",
+    "",
+    "    event(Touched touched) KeepInside(mut PartSwitches part)",
+    "    {",
+    "        if (touched.sensor) part.inside.Add(touched.otherPart);",
+    "    }",
+    "",
+    "    event(Parted parted) KeepOutside(mut PartSwitches part, World world)",
+    "    {",
+    "        int at = parted.sensor ? PartInside(world, part.inside, parted.otherPart) : -1;",
+    "        if (at >= 0) part.inside.RemoveAt(at);",
+    "    }",
+    "}"
+  ]
+}

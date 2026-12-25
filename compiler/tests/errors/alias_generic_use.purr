@@ -1,0 +1,4 @@
+// expect: 'Values' isn't generic, so it takes no types
+using Values = List<int>;
+using Invalid = Values<float>;
+scene Main;

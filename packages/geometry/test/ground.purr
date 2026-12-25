@@ -1,0 +1,29 @@
+using Box3D;
+using Geometry;
+
+// A procedural world's ground: a chunk made in simulated code (hills from a noise), welded, and given to Box3D as
+// its collider. A ball dropped on it comes to rest on the surface, not through it.
+
+scene Main;
+
+component Ground { }
+component Ball { }
+
+singleton Chunk
+{
+    Mesh mesh;
+    float hill; // the surface's height under the ball
+}
+
+event(EarlySpawned) Make(with Main, mut Chunk chunk)
+{
+    mut List<float> heights = default;
+    for (var z = 0; z < 17; z++)
+        for (var x = 0; x < 17; x++)
+            heights.Add(Math.Perlin(float2(float(x), float(z)) * 0.2) * 1);
+    chunk.mesh.AddGrid(float3(0), float2(16, 16), int2(16, 16), heights);
+    chunk.mesh.Weld(0);
+    chunk.hill = heights[8 * 17 + 8];
+    Spawn(Body { type = BodyType.Static }, MeshCollider { vertices = chunk.mesh.vertices, indices = chunk.mesh.indices }, Ground);
+    Spawn(Body { position = float3(0, 6, 0) }, Sphere { radius = 0.5 }, Ball);
+}

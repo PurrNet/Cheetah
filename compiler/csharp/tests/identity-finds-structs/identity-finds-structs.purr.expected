@@ -1,0 +1,82 @@
+settings
+{
+    title = "Sparks";
+    tickRate = 30;
+    maxPlayers = 2;
+}
+
+scene Main { }
+
+component Spark
+{
+    float heat;
+    float3 at;
+}
+
+event Gone { }
+
+singleton Tally
+{
+    int hot;
+    int all;
+    float heat;
+}
+
+event(EarlySpawned) Game_Setup(with Main)
+{
+    Spawn(Spark { heat = 2 });
+    Spawn(Spark { heat = 0.5, at = float3(1, 0, 0) });
+    Spawn(Furnace, Transform);
+}
+
+[Tick]
+system Game_Count(mut Tally tally, query (Spark spark) everySpark)
+{
+    tally.hot = 0;
+    tally.all = 0;
+    foreach (var spark in everySpark)
+    {
+        if (spark.spark.heat > 1) tally.hot++;
+    }
+    foreach (var spark in everySpark) tally.all++;
+}
+
+[Tick]
+system Game_Sum(mut Tally tally, query (Spark spark) everySpark)
+{
+    mut double sumTotal = 0;
+    mut float sum = 0;
+    foreach (var s in everySpark)
+    {
+        sumTotal += double(s.spark.heat);
+    }
+    sum = float(sumTotal);
+    tally.heat = sum;
+    parallel (var spark in everySpark)
+    {
+        if (Math.Length(spark.spark.at) > 10) Send(Gone { });
+    }
+}
+
+component Furnace
+{
+    float total;
+    float far;
+}
+
+[Tick]
+system Furnace_Gather(Transform transform, mut Furnace furnace, query (Spark spark) everySpark)
+{
+    furnace.total = 0;
+    mut int count = 0;
+    foreach (var s in everySpark)
+    {
+        if (s.spark.heat > 1) count += 1;
+    }
+    furnace.far = count;
+    foreach (var spark in everySpark)
+    {
+        furnace.total += spark.spark.heat;
+        furnace.far = Math.Max(furnace.far, Math.Distance(transform.position, spark.spark.at));
+    }
+}

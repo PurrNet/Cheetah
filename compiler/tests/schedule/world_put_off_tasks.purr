@@ -1,0 +1,81 @@
+// A per-entity system that starts a task keeps its entities in order on one thread, whatever it writes through its
+// World. The tasks are the world's
+// in the order they start, and what a task that takes the World reaches before its first wait is the reach of the
+// system that starts it: a World write like any other, made
+// inside the start, which nothing logs. Strikes is the system as it's put off. Each of the others is Strikes with a
+// start, and none of them is put off: the schedule says each is on one thread, for the tasks it starts.
+
+component Unit
+{
+    Entity<Foe> target;
+    float weight;
+}
+component Foe { int rank; }
+component Health { int value = 100; }
+scene Main { }
+
+event(EarlySpawned) Setup(with Main)
+{
+    var foe = Spawn(Foe { rank = 1 }, Health);
+    Spawn(Unit { target = Entity<Foe>(foe), weight = 0.5 });
+}
+
+// Put off: its rows keep enough work, and write another entity
+system Strikes(Unit unit, mut World world)
+{
+    mut var y = unit.weight;
+    for (var i = 0; i < 800; i++) y = Math.Sin(y) + Math.Cos(y);
+    world.Edit<Health>(unit.target, health) { health.value -= 1; }
+}
+
+// A task whose write comes before its first wait: the write is its starter's
+async void Burn(Entity<Foe> target, mut World world)
+{
+    world.Edit<Health>(target, health) { health.value -= 1; }
+    await Wait.Ticks(1);
+    world.Edit<Health>(target, health) { health.value -= 1; }
+}
+
+// ...and one that reaches nothing until it has waited
+async void Smolder(Entity<Foe> target, mut World world)
+{
+    await Wait.Ticks(1);
+    world.Edit<Health>(target, health) { health.value -= 1; }
+}
+
+// Strikes, and a start that writes what Strikes writes
+system StrikesAndBurns(Unit unit, mut World world)
+{
+    mut var y = unit.weight;
+    for (var i = 0; i < 800; i++) y = Math.Sin(y) + Math.Cos(y);
+    world.Edit<Health>(unit.target, health) { health.value -= 1; }
+    Burn(unit.target, world);
+}
+
+// Strikes, and a start that reaches nothing
+system StrikesAndSmolders(Unit unit, mut World world)
+{
+    mut var y = unit.weight;
+    for (var i = 0; i < 800; i++) y = Math.Sin(y) + Math.Cos(y);
+    world.Edit<Health>(unit.target, health) { health.value -= 1; }
+    Smolder(unit.target, world);
+}
+
+// The start's write is the only one the system makes through its World
+system Burns(Unit unit, mut World world)
+{
+    mut var y = unit.weight;
+    for (var i = 0; i < 800; i++) y = Math.Sin(y) + Math.Cos(y);
+    Burn(unit.target, world);
+}
+
+// The start is in a function the system calls
+void Light(mut World world, Entity<Foe> target) { Burn(target, world); }
+
+system StrikesThroughLight(Unit unit, mut World world)
+{
+    mut var y = unit.weight;
+    for (var i = 0; i < 800; i++) y = Math.Sin(y) + Math.Cos(y);
+    world.Edit<Health>(unit.target, health) { health.value -= 1; }
+    Light(world, unit.target);
+}

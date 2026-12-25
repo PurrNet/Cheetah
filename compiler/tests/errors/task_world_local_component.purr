@@ -1,0 +1,10 @@
+// expect: a task's World is the match's, so it can't read a local entity's 'Glow'
+// expect: read local entities in a view or a local handler
+component Health { int value; }
+component Glow { float amount; }
+scene Main { }
+async void Fade(LocalEntity target, World world)
+{
+    await Wait.Ticks(1);
+    var glow = world.Get<Glow>(target);
+}

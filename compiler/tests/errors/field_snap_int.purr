@@ -1,0 +1,8 @@
+// expect: views never blend int, so 'stance' doesn't need to snap
+component Fighter { int stance; float since; }
+scene Main { }
+system Enter(mut Fighter f)
+{
+    f.stance = 1;
+    f.stance.Snap();
+}

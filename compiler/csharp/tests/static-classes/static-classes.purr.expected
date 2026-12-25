@@ -1,0 +1,240 @@
+scene Main { }
+
+event Hit
+{
+    int damage;
+}
+
+component Crate
+{
+    int x;
+    int z;
+}
+
+event(EarlySpawned) Crate_Setup(with Main)
+{
+    Spawn(Crate, Gauge).Send(Hit { damage = 1 });
+}
+
+[Tick]
+system Crate_Tick(mut Crate crate)
+{
+    crate.x = Crate_Step(crate.x);
+}
+
+[Tick]
+system Left_Go(mut Crate crate)
+{
+    crate.x = Left_Step(crate.x) + Left_Step(crate.x, 2) + Left_Pick(1, 2, crate.x > 0) + Left_Doubled(crate.x);
+}
+
+[After(Left_Go)]
+[Tick]
+system Left_Then(mut Crate crate, World world)
+{
+    crate.x = Left_Through(world, PurrHeard { who = default, which = 1 }, crate.x) + Left_Spawn(int(Left_Way.x)) + int(Left_stb_perlin_noise3(0, 0, 0, 0, 0, 0));
+}
+
+event(Hit hit) Left_Heard(mut Crate crate)
+{
+    crate.x -= hit.damage;
+}
+
+command(int by) Left_Move(mut Gauge gauge, PlayerID sender)
+{
+    gauge.value += by;
+}
+
+[After(Left_Go), Before(Right_Last)]
+[Tick]
+system Right_Go(mut Crate crate)
+{
+    crate.z = Right_Step(crate.z) + Left_Step(crate.z) + Right_Pick(1, 2, crate.z > 0) + Right_Doubled(crate.z, Crate_Most);
+}
+
+[After(Right_Go)]
+[Tick]
+system Right_Then(mut Crate crate, World world)
+{
+    crate.z = Right_Through(world, PurrHeard { who = default, which = 1 }, crate.z) + Right_Through(world, PurrHeard { who = default, which = 2 }, crate.z) + Right_Spawn(int(Right_Way.x)) + int(Left_stb_perlin_noise3(0, 0, 0, 0, 0, 0));
+}
+
+[Tick]
+system Right_Last(Crate crate, mut Gauge gauge)
+{
+    gauge.value = Gauge_Step(Right_Last_Extra(crate.z)) + gauge.Twice();
+    gauge.most = Right_Math_Far_Step(crate.x) + Near_Math_Step(crate.z);
+}
+
+event(Hit hit) Right_Heard(mut Crate crate)
+{
+    crate.z -= hit.damage;
+}
+
+command(float by) Right_Move(mut Gauge gauge, PlayerID sender)
+{
+    gauge.value += int(by);
+}
+
+view Right_Ask(Gauge gauge)
+{
+    if (gauge.value == 1) Left_Move(2);
+    if (gauge.value == 2) this.Right_Move(2.5);
+    if (gauge.value == 3) this.Left_Move(3);
+}
+
+[Tick]
+system Left_Step_Run(mut Crate crate)
+{
+    crate.x = Left_Step_Go(crate.x);
+}
+
+component Gauge
+{
+    int value;
+    int most;
+
+
+    int Twice()
+    {
+        return value * 2;
+    }
+}
+
+int Crate_Step(int x)
+{
+    return x + Crate_Most;
+}
+
+int Left_Step(int x)
+{
+    return x + Left_Most;
+}
+
+int Left_Step(int x, int times)
+{
+    return Left_Step(x) * times;
+}
+
+T Left_Pick<T>(T a, T b, bool first)
+{
+    return first ? a : b;
+}
+
+int Left_Doubled(int x)
+{
+    return x * 2;
+}
+
+int Left_Through(World world, PurrHeard of, int x)
+{
+    return Left_Through_of_call(of, world, x);
+}
+
+int Left_Spawn(int x)
+{
+    return x - 1;
+}
+
+const float3 Left_Way = float3(-1, 0, 0);
+
+[NativeName("stb_perlin_noise3")]
+extern float Left_stb_perlin_noise3(float x, float y, float z, int xWrap, int yWrap, int zWrap);
+
+int Right_Step(int x)
+{
+    return x + Right_Most;
+}
+
+T Right_Pick<T>(T a, T b, bool first)
+{
+    return first ? b : a;
+}
+
+int Right_Doubled(int x, int more)
+{
+    return x * 2 + more;
+}
+
+const int Crate_Most = 3;
+
+int Right_Through(World world, PurrHeard of, int x)
+{
+    return Right_Through_of_call(of, world, x);
+}
+
+int Right_Spawn(int x)
+{
+    return x - 2;
+}
+
+const float3 Right_Way = float3(1, 0, 0);
+
+int Right_Last_Extra(int x)
+{
+    return x + Right_Most;
+}
+
+int Gauge_Step(int x)
+{
+    return x + 4;
+}
+
+int Right_Math_Far_Step(int x)
+{
+    return x + Right_Math_Far_Most;
+}
+
+int Near_Math_Step(int x)
+{
+    return x - Near_Math_Most;
+}
+
+int Left_Step_Go(int x)
+{
+    return Left_Spawn(x) + Right_Spawn(x);
+}
+
+const int Left_Most = 1;
+
+const int Right_Most = 2;
+
+const int Right_Math_Far_Most = 5;
+
+const int Near_Math_Most = 6;
+
+// `of` called: the method or the lambda it holds, for the object it was set for (nothing where it is null, which gives the result's default)
+int Left_Through_of_call(PurrHeard heard, World world, int value0)
+{
+    mut int result = default;
+    switch (heard.which)
+    {
+        case 1:
+            result = Left_Step(value0);
+            break;
+    }
+    return result;
+}
+
+// `of` called: the method or the lambda it holds, for the object it was set for (nothing where it is null, which gives the result's default)
+int Right_Through_of_call(PurrHeard heard, World world, int value0)
+{
+    mut int result = default;
+    switch (heard.which)
+    {
+        case 1:
+            result = Right_Step(value0);
+            break;
+        case 2:
+            result = Left_Step(value0);
+            break;
+    }
+    return result;
+}
+
+// A method subscribed to a C# event by the simulation's code: the entity it runs for, and which method it is
+struct PurrHeard
+{
+    Entity who;
+    int which;
+}

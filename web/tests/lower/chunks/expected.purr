@@ -1,0 +1,66 @@
+// Written by @purrnet/vite from the game's simulated TypeScript. Don't edit it: it's written again
+// each time the TypeScript changes, and purr's errors in it are said at the TypeScript's lines.
+settings
+{
+    title = "chunks";
+}
+
+scene Main { }
+
+component Prop
+{
+    int kind;
+}
+
+component WorldStreamer
+{
+    int chunks;
+    string last;
+}
+
+/// WorldStreamer's statics: one value of each for the match
+singleton WorldStreamerStatics
+{
+    int loaded;
+    string lastKey;
+}
+
+event(EarlySpawned) WorldStreamer_start(with Main)
+{
+    Spawn(WorldStreamer, Transform);
+}
+
+event(EarlySpawned) WorldStreamer_setup(with WorldStreamer, mut Chunks.Streaming purrChunksStreaming, World purrWorld)
+{
+    purrChunksStreaming.size = 32.0;
+    purrChunksStreaming.linger = 30;
+    this.Add(Chunks.Viewer { player = purrWorld.Get<Owner>(this).player, radius = int3(2, 1, 2) });
+}
+
+event(Chunks.Loading) WorldStreamer_fill(Chunks.Chunk chunk, Chunks.Streaming purrChunksStreaming, mut WorldStreamerStatics purrWorldStreamerStatics)
+{
+    purrWorldStreamerStatics.loaded += 1;
+    purrWorldStreamerStatics.lastKey = Chunks.Key(chunk);
+    float3 c = ((float3(chunk.at) + float3(0.5)) * purrChunksStreaming.size);
+    int3 idx = Chunks.ChunkAt(c, purrChunksStreaming.size);
+    if (idx.x == chunk.at.x)
+    {
+        Spawn(Prop { kind = 1 }, Transform { localPosition = c }, Visibility { group = chunk.group });
+    }
+}
+
+[Each]
+event(Chunks.ChunkLoading purrHeard) WorldStreamer_count(mut WorldStreamer purrSelf)
+{
+    Chunks.Chunk chunk = Chunks.ChunkOf(purrHeard.chunk);
+    purrSelf.chunks += 1;
+    purrSelf.last = Chunks.Key(chunk);
+}
+
+event(Chunks.Unloading) WorldStreamer_save(Chunks.Chunk chunk, mut WorldStreamerStatics purrWorldStreamerStatics)
+{
+    if (chunk.unloading)
+    {
+        purrWorldStreamerStatics.loaded -= 1;
+    }
+}

@@ -1,0 +1,10 @@
+Forms_Chained (per entity): across threads
+Forms_Count (per entity): across threads
+Forms_Functions (per entity): across threads
+Forms_Loops (per entity): across threads
+Forms_Pairs (per entity): across threads
+Forms_Refs (per entity): across threads
+Forms_Stepped (per entity): across threads
+Forms_Switches (per entity): across threads
+Forms_Texts (per entity): across threads
+Forms_Tuples (per entity): across threads

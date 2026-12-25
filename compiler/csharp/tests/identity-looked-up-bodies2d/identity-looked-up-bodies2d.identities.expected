@@ -1,0 +1,22 @@
+{ "version": 1, "assembly": "Game",
+  "identities": [
+    { "name": "Loose2D", "class": "Loose2D", "file": "Loose2D.cs", "line": 7, "transform": false,
+      "fields": [
+        { "name": "ticks", "key": "ticks", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "speed", "key": "speed", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "at", "key": "at", "kind": "state", "serialized": true, "shape": 2 }
+      ],
+      "requires": ["Box2D.ColliderOnly"],
+      "methods": [{ "purr": "Loose2D_Weighed", "method": "Weighed", "kind": "simulate", "line": 14 }, { "purr": "Loose2D_Asked", "method": "Asked", "kind": "simulate", "line": 22 }, { "purr": "Loose2D_Pushed", "method": "Pushed", "kind": "simulate", "line": 30 }, { "purr": "Loose2D_Helped", "method": "Helped", "kind": "simulate", "line": 44 }],
+      "commands": [] }
+  ],
+  "shapes": [
+    { "form": "number", "type": "int" },
+    { "form": "number", "type": "float" },
+    { "form": "float2", "type": "float2", "cs": "UnityEngine.Vector2" }
+  ],
+  "enums": [],
+  "weighsEveryBody2D": true,
+  "classes": [
+    { "name": "Rules", "class": "Rules", "file": "Rules.cs", "line": 10, "methods": [{ "purr": "Rules_Setup", "method": "Setup", "kind": "on", "line": 13 }], "commands": [] }
+  ] }

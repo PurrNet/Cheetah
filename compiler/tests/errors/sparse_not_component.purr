@@ -1,0 +1,7 @@
+// expect: Sparse only works on components, not 'Score'
+[Sparse]
+singleton Score
+{
+    int value;
+}
+scene Main { }

@@ -1,0 +1,10 @@
+// expect: local code can't change the match. Use 'local Spawn(prefab)' for local entities
+// A Spawn through a value is the match's or this machine's as a Spawn of a prefab's name is
+component Enemy { int rank; }
+local singleton UI { Prefab<Enemy> preview; }
+scene Main { }
+prefab Wolf { Enemy; }
+view Show(UI ui)
+{
+    Spawn(ui.preview);
+}

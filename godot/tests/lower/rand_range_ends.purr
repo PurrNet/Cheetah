@@ -1,0 +1,93 @@
+// Generated from the project's simulated GDScript by Purr's Godot addon. Do not edit: edit the scripts.
+settings { title = "Test"; tickRate = 60; maxPlayers = 16; }
+scene Main { }
+component GodotSource { int node; } // Which node of the main scene an entity stands for
+component GodotScene { int scene; } // Which scene an entity code instantiated stands for
+
+component RandEnds
+{
+    int top = 0;
+    int below_top = 0;
+    int bottom = 0;
+    int above_bottom = 0;
+    int swapped_low = 0;
+    int swapped_high = 0;
+    int swapped_out = 0;
+    int whole_negative = 0;
+    int whole_positive = 0;
+    int known_low = 0;
+    int known_high = 0;
+    int lo = 3;
+    int hi = 1;
+}
+
+[Tick]
+system RandEnds__step(mut RandEnds randEnds)
+{
+    for (mut int i = 0; i < 64; i++)
+    {
+        int high = Godot.RandRangeInt(2147483646, 2147483647);
+        if (high == 2147483647)
+        {
+            randEnds.top += 1;
+        }
+        if (high == 2147483646)
+        {
+            randEnds.below_top += 1;
+        }
+        int low = Godot.RandRangeInt(-2147483647, -2147483647 - 1);
+        if (low == -2147483647 - 1)
+        {
+            randEnds.bottom += 1;
+        }
+        if (low == -2147483647)
+        {
+            randEnds.above_bottom += 1;
+        }
+        int swapped = Godot.RandRangeInt(randEnds.lo, randEnds.hi);
+        if (swapped == 1)
+        {
+            randEnds.swapped_low += 1;
+        }
+        else if (swapped == 3)
+        {
+            randEnds.swapped_high += 1;
+        }
+        else if (swapped != 2)
+        {
+            randEnds.swapped_out += 1;
+        }
+        int whole = Godot.RandRangeInt(-2147483647 - 1, 2147483647);
+        if (whole < 0)
+        {
+            randEnds.whole_negative += 1;
+        }
+        else
+        {
+            randEnds.whole_positive += 1;
+        }
+        int known = Random.NextInt(4, 6 + 1);
+        if (known == 4)
+        {
+            randEnds.known_low += 1;
+        }
+        else if (known == 6)
+        {
+            randEnds.known_high += 1;
+        }
+    }
+}
+
+event(EarlySpawned) FillMain(with Main)
+{
+}
+
+// What this machine's code hears of Purr's own events (the runner's signals)
+[Embed] local event(PlayerJoined heard) PurrEmbed_PlayerJoined() { }
+[Embed] local event(verified PlayerJoined heard) PurrEmbed_PlayerJoined_Verified() { }
+[Embed] local event(PlayerLeft heard) PurrEmbed_PlayerLeft() { }
+[Embed] local event(verified PlayerLeft heard) PurrEmbed_PlayerLeft_Verified() { }
+[Embed] local event(verified Spawned heard) PurrEmbed_Spawned_Verified() { }
+[Embed] local event(verified Destroyed heard) PurrEmbed_Destroyed_Verified() { }
+[Embed] local event(verified Shown heard) PurrEmbed_Shown_Verified() { }
+[Embed] local event(verified Hidden heard) PurrEmbed_Hidden_Verified() { }

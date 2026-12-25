@@ -1,0 +1,12 @@
+{
+    "name": "Expedition.Editor",
+    "references": [
+        "Demo.Game",
+        "Demo.Menu",
+        "PurrNet.Runtime",
+        "PurrNet.Cheetah.Api",
+        "PurrNet.Cheetah.Runtime",
+        "PurrNet.Cheetah.Editor"
+    ],
+    "includePlatforms": ["Editor"]
+}

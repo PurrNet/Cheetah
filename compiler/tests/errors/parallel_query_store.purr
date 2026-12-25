@@ -1,0 +1,11 @@
+// expect: a parallel loop's step can't use the server's store
+component Body { float x; }
+scene Main { }
+event(Listed listed) Count() { }
+system Hits(query (Body body) bodies)
+{
+    parallel (var f in bodies)
+    {
+        if (f.body.x > 1) Storage.List("x");
+    }
+}

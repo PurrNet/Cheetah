@@ -1,0 +1,337 @@
+// What the front ends lower lists' methods, state machines and behavior trees to, beside the same written by hand, as they
+// wrote it before: perf_lowered.c times a tick of each.
+
+scene Main { }
+
+const int THINGS = 1000;
+const int ROUNDS = 20;
+
+struct Thing
+{
+    int id;
+    float power;
+    float3 at;
+}
+
+singleton Shelf
+{
+    int how; // which of Lists' or the guards' ways a tick takes
+    int hash;
+    List<int> scores;
+    List<Thing> things;
+}
+
+event(EarlySpawned) Fill(with Main, mut Shelf shelf)
+{
+    for (int i = 0; i < THINGS; i++)
+    {
+        shelf.scores.Add(i * 7919 % 1009);
+        shelf.things.Add(Thing { id = i, power = float(i * 31 % 97), at = float3(i, 0, 0) });
+        Spawn(Guard { hp = i % 7 });
+    }
+}
+
+int AnyBlock(List<Thing> things, int id) { return things.Any(one) { return one.id == id; } ? 1 : 0; }
+
+int AnyHand(List<Thing> things, int id)
+{
+    mut bool any = false;
+    foreach (var one in things)
+    {
+        if (one.id == id) { any = true; break; }
+    }
+    return any ? 1 : 0;
+}
+
+int CountBlock(List<int> scores, int least) { return scores.Count(one) { return one > least; }; }
+
+int CountHand(List<int> scores, int least)
+{
+    mut int count = 0;
+    foreach (var one in scores)
+    {
+        if (one > least) count += 1;
+    }
+    return count;
+}
+
+int FindBlock(List<Thing> things, int id) { return things.FindIndex(one) { return one.id == id; }; }
+
+int FindHand(List<Thing> things, int id)
+{
+    mut int found = -1;
+    for (mut int at = 0; at < things.count; at++)
+    {
+        if (things[at].id == id) { found = at; break; }
+    }
+    return found;
+}
+
+int RemoveThingsBlock(List<Thing> things, float least)
+{
+    mut List<Thing> left = things;
+    left.RemoveAll(one) { return one.power < least; };
+    return left.count;
+}
+
+int RemoveThingsHand(List<Thing> things, float least)
+{
+    mut List<Thing> left = things;
+    mut int kept = 0;
+    for (mut int at = 0; at < left.count; at++)
+    {
+        if (left[at].power < least) continue;
+        if (kept != at) left[kept] = left[at];
+        kept += 1;
+    }
+    left.Resize(kept);
+    return left.count;
+}
+
+int LastBlock(List<Thing> things, int id) { return things.FindLastIndex(one) { return one.id == id; }; }
+
+int LastHand(List<Thing> things, int id)
+{
+    mut int found = -1;
+    for (mut int at = things.count - 1; at >= 0; at--)
+    {
+        if (things[at].id == id) { found = at; break; }
+    }
+    return found;
+}
+
+int WhereBlock(List<int> scores, int least)
+{
+    List<int> kept = scores.Where(one) { return one > least; };
+    return kept.count;
+}
+
+int WhereHand(List<int> scores, int least)
+{
+    mut List<int> kept = [];
+    foreach (var one in scores)
+    {
+        if (one > least) kept.Add(one);
+    }
+    return kept.count;
+}
+
+int SelectBlock(List<int> scores, int by)
+{
+    List<int> made = scores.Select<int>(one) { return one * by; };
+    return made[made.count - 1];
+}
+
+int SelectHand(List<int> scores, int by)
+{
+    mut List<int> made = [];
+    foreach (var one in scores)
+    {
+        made.Add(one * by);
+    }
+    return made[made.count - 1];
+}
+
+int FoldBlock(List<int> scores, int by) { return scores.Fold(0, sum, one) { return sum + one * by; }; }
+
+int FoldHand(List<int> scores, int by)
+{
+    mut int sum = 0;
+    foreach (var one in scores)
+    {
+        sum = sum + one * by;
+    }
+    return sum;
+}
+
+int RemoveBlock(List<int> scores, int least)
+{
+    mut List<int> left = scores;
+    left.RemoveAll(one) { return one < least; };
+    return left.count;
+}
+
+int RemoveHand(List<int> scores, int least)
+{
+    mut List<int> left = scores;
+    mut int kept = 0;
+    for (int i = 0; i < left.count; i++)
+    {
+        if (left[i] < least) continue;
+        if (kept != i) left[kept] = left[i];
+        kept += 1;
+    }
+    left.Resize(kept);
+    return left.count;
+}
+
+system Lists(mut Shelf shelf)
+{
+    if (shelf.how >= 100) return;
+    mut int said = 0;
+    for (int round = 0; round < ROUNDS; round++)
+    {
+        int n = THINGS - 1 - round;
+        said += shelf.how switch
+        {
+            0 => AnyHand(shelf.things, n),
+            1 => AnyBlock(shelf.things, n),
+            2 => CountHand(shelf.scores, round * 40),
+            3 => CountBlock(shelf.scores, round * 40),
+            4 => FindHand(shelf.things, n),
+            5 => FindBlock(shelf.things, n),
+            6 => LastHand(shelf.things, round),
+            7 => LastBlock(shelf.things, round),
+            8 => WhereHand(shelf.scores, round * 40),
+            9 => WhereBlock(shelf.scores, round * 40),
+            10 => SelectHand(shelf.scores, round),
+            11 => SelectBlock(shelf.scores, round),
+            12 => FoldHand(shelf.scores, round),
+            13 => FoldBlock(shelf.scores, round),
+            14 => RemoveHand(shelf.scores, round * 40),
+            15 => RemoveBlock(shelf.scores, round * 40),
+            16 => RemoveThingsHand(shelf.things, round * 0.5),
+            17 => RemoveThingsBlock(shelf.things, round * 0.5),
+            _ => 0
+        };
+    }
+    shelf.hash = shelf.hash * 31 + said;
+}
+
+// A thousand guards on one machine or one tree
+
+enum Mode { Patrol, Chase, Attack }
+
+component Guard
+{
+    int hp;
+    int steps;
+    int shouts;
+    Mode mode;
+    StateMachines.Machine machine;
+    BehaviorTrees.Mind mind;
+}
+
+void Patrol(mut Guard guard)
+{
+    guard.steps += 1;
+    if (guard.steps % 5 == guard.hp % 5) guard.mode = Mode.Chase;
+}
+
+void Shout(mut Guard guard) { guard.shouts += 1; }
+
+void Chase(mut Guard guard)
+{
+    guard.steps += 2;
+    guard.mode = guard.steps % 3 == 0 ? Mode.Attack : Mode.Patrol;
+}
+
+void Calm(mut Guard guard) { guard.shouts -= 1; }
+
+void Attack(mut Guard guard)
+{
+    guard.steps += 3;
+    guard.mode = Mode.Patrol;
+}
+
+int Which(Mode mode)
+{
+    return mode switch
+    {
+        Mode.Patrol => 0,
+        Mode.Chase => 1,
+        Mode.Attack => 2,
+        _ => -1
+    };
+}
+
+void Machine_Run(mut Guard guard, Time time)
+{
+    if (guard.machine.Change(Which(guard.mode), time.tick, out var from))
+    {
+        if (from == 1) Calm(guard);
+        if (guard.machine.entered == 1) Shout(guard);
+    }
+    if (guard.machine.entered == 0) Patrol(guard);
+    else if (guard.machine.entered == 1) Chase(guard);
+    else if (guard.machine.entered == 2) Attack(guard);
+}
+
+system MachineHand(mut Guard guard, Shelf shelf, Time time)
+{
+    if (shelf.how != 100) return;
+    Machine_Run(guard, time);
+}
+
+system MachineForm(mut Guard guard, Shelf shelf, Time time)
+{
+    if (shelf.how != 101) return;
+    machine (guard.machine, guard.mode, time.tick)
+    {
+        case Mode.Patrol: simulate Patrol(guard);
+        case Mode.Chase: enter Shout(guard); simulate Chase(guard); exit Calm(guard);
+        case Mode.Attack: simulate Attack(guard);
+    }
+}
+
+BehaviorTrees.Status See(Guard guard)
+{
+    return guard.steps % 4 == guard.hp % 4 ? BehaviorTrees.Status.Success : BehaviorTrees.Status.Failure;
+}
+
+BehaviorTrees.Status Hit(mut Guard guard)
+{
+    guard.steps += 1;
+    return guard.steps % 3 == 0 ? BehaviorTrees.Status.Success : BehaviorTrees.Status.Running;
+}
+
+BehaviorTrees.Status Walk(mut Guard guard)
+{
+    guard.steps += 1;
+    return BehaviorTrees.Status.Success;
+}
+
+const List<BehaviorTrees.Node> NODES = [
+    BehaviorTrees.Node { kind = BehaviorTrees.Kind.Selector, first = 1 },
+    BehaviorTrees.Node { kind = BehaviorTrees.Kind.Sequence, parent = 0, first = 2, next = 4 },
+    BehaviorTrees.Node { kind = BehaviorTrees.Kind.Leaf, value = 0, parent = 1, next = 3 },
+    BehaviorTrees.Node { kind = BehaviorTrees.Kind.Leaf, value = 1, parent = 1 },
+    BehaviorTrees.Node { kind = BehaviorTrees.Kind.Sequence, parent = 0, first = 5 },
+    BehaviorTrees.Node { kind = BehaviorTrees.Kind.Leaf, value = 2, parent = 4, next = 6 },
+    BehaviorTrees.Node { kind = BehaviorTrees.Kind.Wait, value = 2, parent = 4 },
+];
+
+system TreeHand(mut Guard guard, Shelf shelf, Time time)
+{
+    if (shelf.how != 102) return;
+    while (guard.mind.Next(NODES, time.tick, out var leaf))
+    {
+        BehaviorTrees.Status went = leaf switch
+        {
+            0 => See(guard),
+            1 => Hit(guard),
+            2 => Walk(guard),
+            _ => BehaviorTrees.Status.Failure
+        };
+        guard.mind.Report(went);
+    }
+}
+
+system TreeForm(mut Guard guard, Shelf shelf, Time time)
+{
+    if (shelf.how != 103) return;
+    tree (guard.mind, time.tick)
+    {
+        Selector
+        {
+            Sequence { See(guard); Hit(guard); }
+            Sequence { Walk(guard); Wait (2); }
+        }
+    }
+}
+
+system Hash(query (Guard guard) guards, mut Shelf shelf)
+{
+    if (shelf.how < 100) return;
+    foreach (var one in guards) shelf.hash = shelf.hash * 31 + one.guard.steps + one.guard.shouts;
+}

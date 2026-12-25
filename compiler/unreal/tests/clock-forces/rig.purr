@@ -1,0 +1,6 @@
+// One body of 20 kg with nothing about it and no gravity
+event(EarlySpawned) Rig(with Main)
+{
+    Spawn(ASimulatedActor, ASlowed, Transform { }, Box3D.Body { mass = 20, gravityScale = 0 }, Box3D.Target,
+          Box3D.Box { size = float3(100, 100, 100), density = 0.001 });
+}

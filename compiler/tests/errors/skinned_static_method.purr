@@ -1,0 +1,3 @@
+// expect: SkinnedMesh<Vertex3> has no static method 'Find', only Decode(bytes)
+scene Main { }
+Bone Read() { return SkinnedMesh<Vertex3>.Find("Idle"); }

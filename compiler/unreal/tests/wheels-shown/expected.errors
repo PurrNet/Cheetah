@@ -1,0 +1,24 @@
+Car.cpp:6:13: error: PUE0006: WheelRadius is what the match made its wheel with, and BeginPlay is this machine's: this changes nothing
+    6 | 	FrontLeft->WheelRadius = 50;
+      | 	           ^
+      = note: write SetWheelRadius(...) in an ON(Spawned) method
+Car.cpp:7:11: error: PUE0006: ForwardFriction is what the match made its wheel with, and BeginPlay is this machine's: this changes nothing
+    7 | 	Rear[0]->ForwardFriction.Stiffness = 2;
+      | 	         ^
+      = note: write SetForwardFriction(...) in an ON(Spawned) method
+Car.cpp:16:13: error: PUE0006: SetDriveTorque changes the match's wheel, and Tick is this machine's: it does nothing here
+   16 | 	FrontLeft->SetDriveTorque(400);
+      | 	           ^
+      = note: write it in a SIMULATE or ON method, or in a COMMAND method this sends with SendCommand
+Car.cpp:17:11: error: PUE0006: SetBrakeTorque changes the match's wheel, and Tick is this machine's: it does nothing here
+   17 | 	Rear[1]->SetBrakeTorque(1000);
+      | 	         ^
+      = note: write it in a SIMULATE or ON method, or in a COMMAND method this sends with SendCommand
+Car.h:21:50: error: PUE0006: SetSteerAngle changes the match's wheel, and Steer is this machine's: it does nothing here
+   21 | 	void Steer(UPurrWheelComponent* Wheel) { Wheel->SetSteerAngle(20); }
+      | 	                                                ^
+      = note: nothing the match runs calls Steer. Call it from a SIMULATE, ON or COMMAND method, or mark it: SIMULATE() runs it every tick, and COMMAND() when a player sends it
+Car.cpp:20:8: error: PUE0006: ConfigureVehicleSubsteps changes the match's wheel, and Tick is this machine's: it does nothing here
+   20 | 	Last->ConfigureVehicleSubsteps(500, 8, 2);
+      | 	      ^
+      = note: write it in a SIMULATE or ON method, or in a COMMAND method this sends with SendCommand

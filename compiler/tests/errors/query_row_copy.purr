@@ -1,0 +1,11 @@
+// expect: read 'row.entity', or one of its components
+component Body { float x; }
+scene Main { }
+system Hits(query (Body body) bodies)
+{
+    foreach (var row in bodies)
+    {
+        var copy = row;
+        Debug.Log($"{copy}");
+    }
+}

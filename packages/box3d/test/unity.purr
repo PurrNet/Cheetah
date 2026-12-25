@@ -1,0 +1,150 @@
+// A Unity project's game, as far as the package goes: built with the Purr the
+// package's unity.json adds to one (packages/CMakeLists.txt takes it from the
+// file, so this is the text purr unity compiles), and bodies on entities with a
+// Transform, as every GameObject's entity has one (packages/test/unity_test.c).
+
+using Box3D;
+
+scene Main { }
+
+component Ball { }
+
+component Crate { }
+
+component Cart { }
+
+component Rider { }
+
+component Post { }
+
+// A level, when the host asks for one before the first tick (unity_test.c's ticks at rest): static bodies, and
+// on the first `crates` of them a body that comes to rest there, each on an entity with a Transform; and
+// `falling` bodies beside all of it with nothing under them, which move in every tick there is; and `riders`,
+// each a body under a cart, an entity with a Transform of its own that is turned and twice the size, as a
+// prefab's nested objects are. With `turning` every cart goes and turns each tick and its rider falls, turning
+// the other way from the ball; without,
+// both stay where they are. That a body can be under a Transform is also what has this game compiled as a Unity
+// project's is: where a body is asks what's above its entity, for every body, every tick
+singleton Plan
+{
+    int scenery;
+    int crates;
+    int falling;
+    int riders;
+    bool turning;
+    bool built;
+    bool slide; // The post slides (Slide)
+    bool hang; // A body hangs from a joint to the world (Hang)
+    bool hung;
+}
+
+system Level(mut Plan plan)
+{
+    if (plan.built) return;
+    plan.built = true;
+    for (int i = 0; i < plan.scenery; i++)
+    {
+        float3 at = float3(3.0 * (i % 100) - 150, 0.5, -12 - 3.0 * (i / 100));
+        Spawn(Transform { localPosition = at }, Body { type = BodyType.Static }, Box);
+        if (i < plan.crates) Spawn(Transform { localPosition = at + float3(0, 1, 0) }, Body, Box, Crate);
+    }
+    for (int i = 0; i < plan.riders; i++)
+    {
+        var cart = Spawn(Transform { localPosition = float3(170 + 6.0 * i, 2, 30), localRotation = quaternion.Euler(float3(0, 0.5, 0)), localScale = float3(2, 2, 2) }, Cart);
+        if (plan.turning)
+        {
+            var rider = Spawn(Transform { localPosition = float3(0, 3, 0) }, Body { angularVelocity = float3(0, -2, 1) }, Box, Rider);
+            rider.SetParent(cart, false);
+        }
+        else
+        {
+            var rider = Spawn(Transform { localPosition = float3(0, 3, 0) }, Body { type = BodyType.Static }, Box, Rider);
+            rider.SetParent(cart, false);
+        }
+    }
+    for (int i = 0; i < plan.falling; i++)
+    {
+        Spawn(Transform { localPosition = float3(3.0 * (i % 100) + 200, 60 + 3.0 * (i / 100), 0) }, Body { angularVelocity = float3(0, 2, 1) }, Box, Crate);
+    }
+}
+
+event(EarlySpawned) Build(with Main)
+{
+    Spawn(Transform { localPosition = float3(0, -0.5, 0) }, Body { type = BodyType.Static }, Box { size = float3(20, 1, 20) });
+    // Where its Transform has it, turned as that is, whatever its Body says: and thrown, so it turns as it falls
+    Spawn(Transform { localPosition = float3(1, 4, 2), localRotation = quaternion.Euler(float3(0.3, 0, 0.2)) },
+          Body { position = float3(9, 9, 9), velocity = float3(1, 0, 0.5), angularVelocity = float3(0, 2, 1) }, Box, Ball);
+    // A post, a static body (a collider with no Rigidbody, in Unity) that code slides by its Transform
+    Spawn(Transform { localPosition = float3(-6, 0.5, 6) }, Body { type = BodyType.Static }, Box, Post);
+}
+
+// Code slides the post by its Transform before the step, as Unity code moves a collider with no Rigidbody: its body
+// goes where the Transform is at the step, and the Transform stays where the code put it. Where the host
+// asks (unity_test.c's first test), not in the ticks at rest, which count what a tick writes
+[Before(PhysicsStages.Step)]
+system Slide(mut Transform transform, Plan plan, with Post)
+{
+    if (!plan.slide) return;
+    transform.localPosition = transform.localPosition + float3(0.05, 0, 0);
+}
+
+// What a ray down at (4, *, 6) first meets: the post, as it slides there, where its body is in Box3D's world
+singleton Spot
+{
+    Entity met;
+    int tick;
+}
+
+[Before(PhysicsStages.Step)]
+system Look(mut Spot spot, Physics physics, Plan plan, Time time)
+{
+    if (spot.met != default || !plan.slide) return;
+    if (!physics.Raycast(float3(4, 5, 6), float3(4, 0.8, 6), out RayHit hit)) return;
+    spot.met = hit.entity;
+    spot.tick = time.tick;
+}
+
+// A cart goes and turns before the step, so the Transform its rider gets after the step is under the cart as it
+// is at the tick's end
+[Before(PhysicsStages.Step)]
+system Turn(mut Transform transform, Plan plan, with Cart)
+{
+    if (!plan.turning) return;
+    transform.localPosition = transform.localPosition + float3(0.02, 0, 0);
+    transform.localRotation = transform.localRotation * quaternion.AxisAngle(float3(0, 1, 0), 0.01);
+}
+
+// Code moves a body by its component, into this tick's step: its Transform has
+// it there by the tick's end too
+[Before(PhysicsStages.Step)]
+system Lift(mut Body body, Time time, with Ball)
+{
+    if (time.tick == 150) body.position = float3(-3, 6, 1);
+}
+
+component Swing { }
+
+component Anchor { }
+
+// A body hung from a joint to the world, as the bake makes one of a Unity joint with no connected body: the joint's
+// own static body at the place they join, which stays where it began however its Transform goes, as Unity's world
+// anchor does (the glue's StaticAtTransform leaves out a body with a Joint). The bake puts it under the body it
+// holds, so its Transform goes as that body swings; here code moves it (Drag), since a body under a body anywhere in
+// the game has the ticks at rest below make Transforms' pages the match's own.
+// Where the host asks (unity_test.c's first test), not in the ticks at rest. Last in the file, so the archetypes it
+// makes are numbered after the ones unity_test.c names
+system Hang(mut Plan plan)
+{
+    if (!plan.hang || plan.hung) return;
+    plan.hung = true;
+    var swing = Spawn(Transform { localPosition = float3(-10, 6, -6) }, Body { velocity = float3(3, 0, 0) }, Box, Swing);
+    var anchor = Spawn(Transform { localPosition = float3(-10, 8, -6) }, Body { type = BodyType.Static }, SphericalJoint, Anchor);
+    anchor.Add(Joint { a = anchor, b = swing, anchorB = float3(0, 2, 0) });
+}
+
+[Before(PhysicsStages.Step)]
+system Drag(mut Transform transform, Plan plan, with Anchor)
+{
+    if (!plan.hang) return;
+    transform.localPosition = transform.localPosition + float3(0.05, 0, 0);
+}

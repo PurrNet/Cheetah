@@ -1,0 +1,96 @@
+// Generated from the project's simulated GDScript by Purr's Godot addon. Do not edit: edit the scripts.
+settings { title = "Test"; tickRate = 60; maxPlayers = 16; }
+scene Main { }
+component GodotSource { int node; } // Which node of the main scene an entity stands for
+component GodotScene { int scene; } // Which scene an entity code instantiated stands for
+
+component ScaledClock
+{
+    float step = 0.0;
+    float fixed_step = 0.0;
+    float now = 0.0;
+    float fixed_now = 0.0;
+    float unscaled_step = 0.0;
+    float unscaled_now = 0.0;
+    float scale = 1.0;
+    float raw_dt = 0.0;
+    float raw_t = 0.0;
+    int ticks = 0;
+    float bump_step = 0.0;
+    float bump_now = 0.0;
+    float paced = 0.0;
+    float bump_paced = 0.0;
+    int blinks = 0;
+}
+
+[Tick]
+system ScaledClock__sample(mut ScaledClock scaledClock, Time time, Time.Scale timeScale)
+{
+    scaledClock.step = time.delta;
+    scaledClock.fixed_step = time.dt;
+    scaledClock.now = time.now;
+    scaledClock.fixed_now = time.stepNow;
+    scaledClock.unscaled_step = time.dt;
+    scaledClock.unscaled_now = time.t;
+    scaledClock.scale = timeScale.value;
+    scaledClock.raw_dt = time.dt;
+    scaledClock.raw_t = time.t;
+    scaledClock.ticks = time.tick;
+    scaledClock.paced += ScaledClock_pace(2.0, time);
+    if (time.tick == 1)
+    {
+        ScaledClock_blink(scaledClock);
+    }
+}
+
+event(Box3D.Touched t) ScaledClock__bumped(mut ScaledClock scaledClock, Time time)
+{
+    scaledClock.bump_step = time.delta;
+    scaledClock.bump_now = time.now;
+    scaledClock.bump_paced += ScaledClock_pace(2.0, time);
+}
+
+command(float value) ScaledClock_slow(PlayerID sender, with ScaledClock, mut Time.Scale timeScale)
+{
+    Time.SetScale(timeScale, value, "Match.time_scale");
+}
+
+command() ScaledClock_halve(PlayerID sender, with ScaledClock, mut Time.Scale timeScale)
+{
+    Time.SetScale(timeScale, timeScale.value * (0.5), "Match.time_scale");
+}
+
+float ScaledClock_pace(float speed, Time time)
+{
+    return speed * time.delta;
+}
+
+async void ScaledClock_blink(mut ScaledClock scaledClock)
+{
+    while (true)
+    {
+        await Wait.Seconds(0.5);
+        scaledClock.blinks += 1;
+        await Wait.Seconds(0.0);
+        scaledClock.blinks += 1;
+        await Wait.UnscaledSeconds(0.5);
+        scaledClock.blinks += 1;
+        await Wait.Steps(1);
+        scaledClock.blinks += 1;
+    }
+}
+
+event(EarlySpawned) FillMain(with Main, mut Box3D.Physics physics)
+{
+    physics.gravity = float3(0.0, -9.8, 0.0);
+}
+
+// What this machine's code hears of Purr's own events (the runner's signals)
+[Embed] local event(PlayerJoined heard) PurrEmbed_PlayerJoined() { }
+[Embed] local event(verified PlayerJoined heard) PurrEmbed_PlayerJoined_Verified() { }
+[Embed] local event(PlayerLeft heard) PurrEmbed_PlayerLeft() { }
+[Embed] local event(verified PlayerLeft heard) PurrEmbed_PlayerLeft_Verified() { }
+[Embed] local event(verified Spawned heard) PurrEmbed_Spawned_Verified() { }
+[Embed] local event(verified Destroyed heard) PurrEmbed_Destroyed_Verified() { }
+[Embed] local event(verified Shown heard) PurrEmbed_Shown_Verified() { }
+[Embed] local event(verified Hidden heard) PurrEmbed_Hidden_Verified() { }

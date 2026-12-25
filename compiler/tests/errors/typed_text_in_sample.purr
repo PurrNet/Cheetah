@@ -1,0 +1,7 @@
+// expect: Sample runs once per tick, so it can't read what's typed
+input PlayerInput
+{
+    int typed;
+    Sample(Devices devices) { typed = devices.keyboard.text.length; }
+}
+scene Main { }

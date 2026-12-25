@@ -1,0 +1,73 @@
+settings
+{
+    title = "A push over the step under the match's time scale";
+    tickRate = 50;
+    maxPlayers = 1;
+}
+
+component Pusher
+{
+    float3 wind;
+    float scale;
+}
+
+command() Pusher_Pause(PlayerID sender, mut Time.Scale timeScale, with Pusher)
+{
+    Time.SetScale(timeScale, 0, "Match.timeScale");
+}
+
+command() Pusher_Resume(PlayerID sender, mut Time.Scale timeScale, with Pusher)
+{
+    Time.SetScale(timeScale, 1, "Match.timeScale");
+}
+
+[Tick]
+system Pusher_Update(Transform transform, mut Pusher pusher, mut Box3D.Body body, Time time, Box3D.Physics physics, Time.Scale timeScale)
+{
+    pusher.scale = timeScale.value;
+    body.impulse += (pusher.wind) * time.dt;
+    body.velocity += UnityPushed(body.type, (pusher.wind) * time.dt);
+    UnityPushAt(body, physics, (pusher.wind) * time.dt, transform.position + float3(0, 1, 0));
+    UnityExplode(body, physics, (10) * time.dt, transform.position + float3(-1, 0, 0), 5, 0);
+}
+
+[Tick]
+[FixedStep]
+system Pusher_FixedUpdate(Pusher pusher, mut Box3D.Body rigidbody, Time time)
+{
+    rigidbody.velocity += UnityPushed(rigidbody.type, pusher.wind * time.delta);
+}
+
+scene Main { }
+
+event(EarlySpawned) Rules_Setup(with Main)
+{
+    Spawn(Pusher, Box3D.Body { gravityScale = 0, mass = 1 }, Box3D.Box, Transform);
+}
+
+// Unity's Rigidbody.AddExplosionForce with ForceMode.Impulse (Force: a tick's worth): the package's push of the
+// blast, as Unity gives it, at the point it gives it; nothing where the body is farther than the radius.
+void UnityExplode(mut Box3D.Body body, Box3D.Physics physics, float force, float3 at, float radius, float upwards)
+{
+    if (physics.Explosion(body, force, at, radius, upwards, out var push, out var point)) UnityPushAt(body, physics, push, point);
+}
+
+// Unity's Rigidbody.AddForceAtPosition with ForceMode.Impulse (Force: a tick's worth): the push at the body's
+// center of mass, and the turn it makes about it, which the package gives the body at the next step, divided by
+// its mass and its inertia, and wakes it; a kinematic or a static body takes none, as Unity's.
+void UnityPushAt(mut Box3D.Body body, Box3D.Physics physics, float3 push, float3 point)
+{
+    body.impulse += push;
+    body.angularImpulse += Math.Cross(point - physics.CenterOf(body), push);
+}
+
+// What a push that no mass divides (Unity's ForceMode.Acceleration and VelocityChange) changes of a body's
+// velocity: nothing of a kinematic or a static one's, as Unity's.
+float3 UnityPushed(Box3D.BodyType type, float3 change)
+{
+    if (type == Box3D.BodyType.Dynamic)
+    {
+        return change;
+    }
+    return float3(0, 0, 0);
+}

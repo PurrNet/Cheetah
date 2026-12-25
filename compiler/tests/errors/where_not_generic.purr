@@ -1,0 +1,3 @@
+// expect: 'where' needs a type parameter, and 'Twice' has none
+scene Main { }
+int Twice(int a) where T : comparable { return a * 2; }

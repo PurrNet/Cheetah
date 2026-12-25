@@ -1,0 +1,88 @@
+settings
+{
+    title = "Active physics 2D";
+    tickRate = 60;
+    maxPlayers = 1;
+}
+
+scene Main { }
+
+event(EarlySpawned) Game_Setup(with Main)
+{
+    Spawn(Ground, Box2D.Body { type = Box2D.BodyType.Static, position = float2(0, -0.5) }, Box2D.Box { size = float2(40, 1) });
+    var plank = Spawn(Plank, Box2D.Body { position = float2(0, 0.5) }, Box2D.Box);
+    Spawn(Keeper { plank = plank });
+}
+
+component Ground
+{
+    int enters;
+    int exits;
+}
+
+event(Box2D.Touched touched) Ground_OnCollisionEnter2D(mut Ground ground)
+{
+    if (touched.sensor) return;
+    ground.enters += 1;
+}
+
+event(Box2D.Parted parted) Ground_OnCollisionExit2D(mut Ground ground)
+{
+    if (parted.sensor) return;
+    ground.exits += 1;
+}
+
+component Keeper
+{
+    int ticks;
+    Entity<Plank> plank;
+}
+
+[Tick]
+system Keeper_OnTick(mut Keeper keeper, without UnityEngine.Inactive)
+{
+    keeper.ticks += 1;
+    if (keeper.ticks == 6)
+    {
+        keeper.plank.Remove(UnityEngine.InactiveSelf, UnityEngine.Inactive, UnityEngine.Unawoken, Box2D.Off);
+    }
+}
+
+component Plank
+{
+    int ticks;
+    int enters;
+    int exits;
+}
+
+[Tick]
+system Plank_OnTick(mut Plank plank, without UnityEngine.Inactive)
+{
+    plank.ticks += 1;
+    if (plank.ticks == 3)
+    {
+        this.Add(UnityEngine.InactiveSelf, UnityEngine.Inactive, Box2D.Off);
+    }
+}
+
+event(Box2D.Touched touched) Plank_OnCollisionEnter2D(mut Plank plank)
+{
+    if (touched.sensor) return;
+    plank.enters += 1;
+}
+
+event(Box2D.Parted parted) Plank_OnCollisionExit2D(mut Plank plank)
+{
+    if (parted.sensor) return;
+    plank.exits += 1;
+}
+
+// Unity's objects that are off: an entity has InactiveSelf while `activeSelf` is false, and Inactive while
+// `activeInHierarchy` is (what Unity runs no method of); Unawoken while it was never on (Unity sent it no
+// Awake). A turn sends it Enabling or Disabling where Unity's messages hear them
+namespace UnityEngine
+{
+    [Sparse] component InactiveSelf { }
+    component Inactive { }
+    [Sparse] component Unawoken { }
+}

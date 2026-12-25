@@ -1,0 +1,3 @@
+// expect: predictionRange needs 'prediction = Prediction.Rollback;': Prediction.Delay predicts nothing
+settings { prediction = Prediction.Delay; predictionRange = 40; }
+scene Main { }

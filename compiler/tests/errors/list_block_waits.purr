@@ -1,0 +1,5 @@
+// expect: Any's block can't wait
+async void Ask(List<int> items) { bool any = items.Any(one) { await Wait.Ticks(1); return one > 0; }; if (any) Send(Found { }); }
+event Found { }
+event(EarlySpawned) Start(with Main) { Ask([1, 2]); }
+scene Main { }

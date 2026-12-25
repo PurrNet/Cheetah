@@ -1,0 +1,39 @@
+// What the tests' GDScript asks of the C# authenticator (auth_joins.gd)
+using System.Collections.Generic;
+using Godot;
+using PurrNet.Cheetah;
+
+public partial class DoorHelper : RefCounted
+{
+    public bool StartMatch() => Session.Start();
+    public bool OpenMatch(int port) => Session.Open(port);
+    public bool LeaveMatch() => Session.Leave();
+    public bool CheckpointUnavailable() => Session.SaveCheckpoint() == null;
+
+    public void Say(string word, string account)
+    {
+        Door.DoorAuth.account = account;
+        Door.DoorAuth.word = word;
+    }
+
+    public string[] Asked() => Door.DoorAuth.asked.ToArray();
+
+    // What C#'s Session.Disconnected hears, beside GDScript's signal
+    readonly List<string> heard = new();
+
+    public void Listen()
+    {
+        Session.Disconnected += Stopped;
+        Session.Disconnected += (reason, message) => heard.Add($"{(int)reason} {message}");
+        Session.Disconnected -= Stopped;
+    }
+
+    public string[] Heard()
+    {
+        var all = heard.ToArray();
+        heard.Clear();
+        return all;
+    }
+
+    void Stopped(DisconnectReason reason, string message) => heard.Add("stopped");
+}

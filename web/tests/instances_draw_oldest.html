@@ -1,0 +1,22 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>sim.instances, drawn by the oldest Three.js</title>
+<!-- As instances_draw.html, with the oldest Three.js @purrnet/three is for (its peerDependencies) -->
+<script type="importmap">
+{
+  "imports": {
+    "three": "/node_modules/three-oldest/build/three.module.js",
+    "three/webgpu": "/node_modules/three-oldest/build/three.webgpu.js",
+    "@purrnet/cheetah": "/packages/cheetah/dist/index.js",
+    "@purrnet/cheetah/binding": "/packages/cheetah/dist/binding.js",
+    "@purrnet/three": "/packages/three/dist/index.js"
+  }
+}
+</script>
+</head>
+<body>
+<script type="module" src="/tests/instances_draw.js"></script>
+</body>
+</html>

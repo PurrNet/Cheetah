@@ -1,0 +1,42 @@
+// Functions and a method that take a World, and that nothing calls. They're
+// written as any function is, with the world they reach in the World's place:
+// in a game where no call passes a World at all, they were written with none,
+// and the C didn't compile.
+
+component Health { int value = 10; }
+component Unit
+{
+    Entity target;
+
+    void Strike(mut World world)
+    {
+        world.Set<Health>(target, Health { value = 1 });
+    }
+}
+singleton Probe { int total; }
+scene Main { }
+
+event(EarlySpawned) Setup(with Main)
+{
+    var a = Spawn(Health);
+    Spawn(Unit { target = a });
+}
+
+void Hit(mut World world, Entity target, int damage)
+{
+    world.Edit<Health>(target, health) { health.value -= damage; }
+}
+int Peek(World world, Entity target)
+{
+    return world.Get<Health>(target).value;
+}
+int Was(World world, Entity target)
+{
+    return world.GetPrevious<Health>(target).value;
+}
+
+system Age(mut Health health, mut Probe probe)
+{
+    health.value++;
+    probe.total += health.value;
+}

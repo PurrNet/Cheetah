@@ -1,0 +1,127 @@
+// Color's and Rect's helpers and Math's easing, from a system into match state and from a view, through a function,
+// into local state. value_helpers_test.c checks each against purr/color.h, purr/rect.h and purr/math.h.
+singleton Given
+{
+    float zero; // Left 0: `zero / zero` is a number that isn't one
+    Color glow = Color(0.25, 0.5, 0.75, 1);
+    Rect area = Rect(10, 20, 100, 50);
+    Rect screen = Rect(0, 0, 80, 60);
+}
+
+singleton Colors
+{
+    Color faded;
+    float3 rgb;
+}
+
+singleton Rects
+{
+    Rect moved;    // Back from past the screen's right and bottom edges
+    Rect movedOut; // ...and from before its left and top ones
+    Rect tooBig;   // Wider than the screen: at its left edge
+    Rect movedNan; // From a place that isn't a number: from 0
+    Rect inset;
+    Rect outset;
+    Rect thin;     // Inset by more than half its height: no height, at its middle
+    Rect tooSmall; // ...and by more than half its width too: no size, at its middle
+    Rect insetNan; // By a number that isn't one: as it was
+    float2 position;
+    float2 size;
+    float2 center;
+    bool inside;
+    bool leftTop;   // Its left and top edges are in it
+    bool lastInside;
+    bool right;     // ...and its right and bottom ones aren't
+    bool bottom;
+    bool before;
+    bool nanX;      // A number that isn't one is in nothing
+    bool nanY;
+}
+
+// Each easing at -1, 0, 0.25, 0.5, 0.75, 1, 2 and a number that isn't one
+singleton Eases
+{
+    float[8] easeIn;
+    float[8] easeOut;
+    float[8] easeInOut;
+    float[8] easeInBack;
+    float[8] easeOutBack;
+    bool gaveNan; // The last was no number as it went in
+}
+
+local singleton Seen
+{
+    Color faded;
+    float3 rgb;
+    Rect popup;
+    float2 center;
+    bool hit;
+    bool missed;
+    float eased;
+    int frames;
+}
+
+system Tint(Given given, mut Colors colors)
+{
+    colors.faded = given.glow.WithAlpha(0.5);
+    colors.rgb = given.glow.rgb;
+}
+
+system Place(Given given, mut Rects rects)
+{
+    float nan = given.zero / given.zero;
+    rects.moved = Rect(70, 40, 30, 30).MoveInside(given.screen);
+    rects.movedOut = Rect(-5, -8, 30, 30).MoveInside(given.screen);
+    rects.tooBig = given.area.MoveInside(given.screen);
+    rects.movedNan = Rect(nan, 5, 10, 10).MoveInside(given.screen);
+    rects.inset = given.area.Inset(5);
+    rects.outset = given.area.Inset(-5);
+    rects.thin = given.area.Inset(30);
+    rects.tooSmall = given.area.Inset(60);
+    rects.insetNan = given.area.Inset(nan);
+    rects.position = given.area.position;
+    rects.size = given.area.size;
+    rects.center = given.area.center;
+    rects.inside = given.area.Contains(float2(50, 40));
+    rects.leftTop = given.area.Contains(float2(10, 20));
+    rects.lastInside = given.area.Contains(float2(109.5, 69.5));
+    rects.right = given.area.Contains(float2(110, 40));
+    rects.bottom = given.area.Contains(float2(50, 70));
+    rects.before = given.area.Contains(float2(9.5, 40));
+    rects.nanX = given.area.Contains(float2(nan, 40));
+    rects.nanY = given.area.Contains(float2(50, nan));
+}
+
+system Ease(Given given, mut Eases eases)
+{
+    float nan = given.zero / given.zero;
+    eases.gaveNan = nan != nan;
+    for (var k = 0; k < 8; k++) {
+        float t = k == 0 ? -1.0 : k == 1 ? 0.0 : k == 2 ? 0.25 : k == 3 ? 0.5 : k == 4 ? 0.75 : k == 5 ? 1.0 : k == 6 ? 2.0 : nan;
+        eases.easeIn[k] = Math.EaseIn(t);
+        eases.easeOut[k] = Math.EaseOut(t);
+        eases.easeInOut[k] = Math.EaseInOut(t);
+        eases.easeInBack[k] = Math.EaseInBack(t);
+        eases.easeOutBack[k] = Math.EaseOutBack(t);
+    }
+}
+
+// A popup a little larger than what it's for, kept on the screen
+Rect Popup(Rect wanted, Rect screen)
+{
+    return wanted.Inset(-2).MoveInside(screen);
+}
+
+view Show(Given given, mut Seen seen)
+{
+    seen.frames++;
+    seen.faded = given.glow.WithAlpha(Math.EaseOut(0.5));
+    seen.rgb = seen.faded.rgb;
+    seen.popup = Popup(Rect(60, 50, 30, 20), given.screen);
+    seen.center = seen.popup.center;
+    seen.hit = seen.popup.Contains(seen.popup.position);
+    seen.missed = seen.popup.Contains(seen.popup.position + seen.popup.size);
+    seen.eased = Math.EaseInOut(float(seen.frames) * 0.25);
+}
+
+scene Main { }

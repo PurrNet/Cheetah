@@ -1,0 +1,12 @@
+// expect: a parallel loop can't call 'Strike', which sends 'Hit'
+component Body { float x; Entity friend; }
+event Hit { }
+scene Main { }
+void Strike(Entity e) { e.Send(Hit { }); }
+system Hits(query (Body body) bodies)
+{
+    parallel (var f in bodies)
+    {
+        if (f.body.x > 1) Strike(f.entity);
+    }
+}

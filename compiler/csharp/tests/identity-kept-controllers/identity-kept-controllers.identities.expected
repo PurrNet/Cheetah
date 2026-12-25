@@ -1,0 +1,50 @@
+{ "version": 1, "assembly": "Game",
+  "identities": [
+    { "name": "Commander", "class": "Commander", "file": "Commander.cs", "line": 9, "transform": false,
+      "fields": [
+        { "name": "walker", "key": "walker", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "second", "key": "second", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "unitys", "key": "unitys", "kind": "state", "serialized": true, "shape": 2 },
+        { "name": "at", "key": "at", "kind": "state", "serialized": true, "shape": 3 },
+        { "name": "center", "key": "center", "kind": "state", "serialized": true, "shape": 3 },
+        { "name": "height", "key": "height", "kind": "state", "serialized": true, "shape": 4 },
+        { "name": "radius", "key": "radius", "kind": "state", "serialized": true, "shape": 4 },
+        { "name": "slope", "key": "slope", "kind": "state", "serialized": true, "shape": 4 },
+        { "name": "tall", "key": "tall", "kind": "state", "serialized": true, "shape": 4 },
+        { "name": "wasTall", "key": "wasTall", "kind": "state", "serialized": true, "shape": 4 },
+        { "name": "grounded", "key": "grounded", "kind": "state", "serialized": true, "shape": 5 },
+        { "name": "on", "key": "on", "kind": "state", "serialized": true, "shape": 5 },
+        { "name": "moved", "key": "moved", "kind": "state", "serialized": true, "shape": 5 },
+        { "name": "rewinds", "key": "rewinds", "kind": "state", "serialized": true, "shape": 5 },
+        { "name": "missing", "key": "missing", "kind": "state", "serialized": true, "shape": 5 },
+        { "name": "touched", "key": "touched", "kind": "state", "serialized": true, "shape": 6 },
+        { "name": "found", "key": "found", "kind": "state", "serialized": true, "shape": 6 },
+        { "name": "counted", "key": "counted", "kind": "state", "serialized": true, "shape": 6 },
+        { "name": "all", "key": "all", "kind": "state", "serialized": false, "shape": 7, "default": "[]" }
+      ],
+      "requires": [],
+      "switchesController": true,
+      "methods": [{ "purr": "Commander_Move", "method": "Move", "kind": "simulate", "line": 22 }, { "purr": "Commander_Set", "method": "Set", "kind": "simulate", "line": 36 }, { "purr": "Commander_Find", "method": "Find", "kind": "simulate", "line": 61 }],
+      "commands": [] },
+    { "name": "Walker", "class": "Walker", "file": "Walker.cs", "line": 7, "transform": false,
+      "fields": [
+        { "name": "lane", "key": "lane", "kind": "state", "serialized": true, "shape": 6 }
+      ],
+      "requires": [],
+      "methods": [],
+      "commands": [] }
+  ],
+  "shapes": [
+    { "form": "entity", "type": "Entity", "of": "PurrCharacterController" },
+    { "form": "entity", "type": "Entity", "of": "Walker" },
+    { "form": "entity", "type": "Entity", "of": "CharacterController" },
+    { "form": "float3", "type": "float3", "cs": "UnityEngine.Vector3" },
+    { "form": "number", "type": "float" },
+    { "form": "bool", "type": "bool" },
+    { "form": "number", "type": "int" },
+    { "form": "list", "type": "List<Entity>", "element": 0 }
+  ],
+  "enums": [],
+  "classes": [
+    { "name": "Rules", "class": "Rules", "file": "Rules.cs", "line": 16, "methods": [{ "purr": "Rules_Setup", "method": "Setup", "kind": "on", "line": 19 }], "commands": [] }
+  ] }

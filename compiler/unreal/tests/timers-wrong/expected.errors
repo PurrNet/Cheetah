@@ -1,0 +1,96 @@
+Wrong.cpp:5:43: error: PUE0019: a timer of the match's calls a method, and not a lambda
+    5 | 	GetWorldTimerManager().SetTimer(Burning, [this]() { Hp--; }, 1, false);
+      | 	                                         ^
+      = note: write what it does as a method, void Reloaded(), and give it that: SetTimer(Handle, this, &AWrong::Reloaded, 1.5f)
+Wrong.cpp:6:45: error: PUE0019: a timer of the match's calls a method, and not a lambda
+    6 | 	GetWorldTimerManager().SetTimerForNextTick([this]() { Hp--; });
+      | 	                                           ^
+      = note: write what it does as a method, void Reloaded(), and give it that: SetTimerForNextTick(this, &AWrong::Reloaded)
+Wrong.cpp:7:43: error: PUE0019: a timer of the match's calls a method that takes nothing
+    7 | 	GetWorldTimerManager().SetTimer(Burning, FTimerDelegate::CreateLambda([this]() { Hp--; }), 1, false);
+      | 	                                         ^
+      = note: write SetTimer(Handle, this, &AWrong::Reloaded, 1.5f), and keep what the method needs in a UPROPERTY. To hand it values, start a method that waits: FMatchTask Later(int32 By) { co_await Match::Wait(1.5f); ... }
+Wrong.cpp:8:43: error: PUE0019: a timer of the match's calls a method that takes nothing
+    8 | 	GetWorldTimerManager().SetTimer(Burning, FTimerDelegate::CreateUObject(this, &AWrong::Takes, 5), 1, false);
+      | 	                                         ^
+      = note: write SetTimer(Handle, this, &AWrong::Reloaded, 1.5f), and keep what the method needs in a UPROPERTY. To hand it values, start a method that waits: FMatchTask Later(int32 By) { co_await Match::Wait(1.5f); ... }
+Wrong.cpp:13:49: error: PUE0019: AWrong::Takes takes parameters, and a timer calls a void method of the object's that takes nothing
+   13 | 	GetWorldTimerManager().SetTimer(Burning, this, &AWrong::Takes, 1);
+      | 	                                               ^
+      = note: keep what it needs in a UPROPERTY, or start a method that waits, which is given it: FMatchTask Later(int32 By) { co_await Match::Wait(2); Takes(By); }
+Wrong.cpp:14:49: error: PUE0019: AWrong::Gives returns a value, and a timer calls a void method of the object's that takes nothing
+   14 | 	GetWorldTimerManager().SetTimer(Burning, this, &AWrong::Gives, 1);
+      | 	                                               ^
+      = note: give it a method that calls this one: void GivesDue() { Gives(); }
+Wrong.cpp:15:49: error: PUE0019: AWrong::Shared is static, and a timer calls a void method of the object's that takes nothing
+   15 | 	GetWorldTimerManager().SetTimer(Burning, this, &AWrong::Shared, 1);
+      | 	                                               ^
+      = note: give it a method that calls this one: void SharedDue() { Shared(); }
+Wrong.cpp:16:49: error: PUE0019: AWrong has no method AWrong::Brun for a timer
+   16 | 	GetWorldTimerManager().SetTimer(Burning, this, &AWrong::Brun, 1);
+      | 	                                               ^
+      = note: did you mean 'Burn'?
+Wrong.cpp:17:49: error: PUE0019: AQuiet::Step is a method of AQuiet's, and this timer is given AWrong
+   17 | 	GetWorldTimerManager().SetTimer(Burning, this, &AQuiet::Step, 1);
+      | 	                                               ^
+      = note: give it an AQuiet to call it on: SetTimer(Handle, Other, &AQuiet::Step, 1.5f)
+Wrong.cpp:18:43: error: PUE0019: a timer of the match's calls a method of a simulated object: this, one of its components, or another Actor
+   18 | 	GetWorldTimerManager().SetTimer(Burning, Mesh, &UStaticMeshComponent::Activate, 1);
+      | 	                                         ^
+Wrong.cpp:19:54: error: PUE0019: a timer calls one of AWrong's methods, as &AWrong::Reloaded
+   19 | 	GetWorldTimerManager().SetTimer(Burning, this, TEXT("Burn"), 1);
+      | 	                                                    ^
+Wrong.cpp:20:25: error: PUE0019: SetTimer takes a handle, the object, its method, the seconds, then whether it loops and the first wait
+   20 | 	GetWorldTimerManager().SetTimer(Burning, this, &AWrong::Burn);
+      | 	                       ^
+      = note: write SetTimer(Handle, this, &AWrong::Reloaded, 1.5f), or SetTimer(Handle, this, &AWrong::Beep, 0.5f, true)
+Wrong.cpp:25:34: error: PUE0006: simulated code can't reach Bare, which has no UPROPERTY: it's this machine's alone
+   25 | 	GetWorldTimerManager().SetTimer(Bare, this, &AWrong::Burn, 1);
+      | 	                                ^
+      = note: for a field of the match's, the same on every machine, put UPROPERTY() before it
+Wrong.cpp:26:34: error: PUE0019: this is given an FTimerHandle that it sets
+   26 | 	GetWorldTimerManager().SetTimer(Hp, this, &AWrong::Burn, 1);
+      | 	                                ^
+      = note: keep one beside the Actor's fields: UPROPERTY() FTimerHandle Reloading;
+Wrong.cpp:27:10: error: PUE0019: an FTimerHandle has no MakeHandle
+   27 | 	Burning.MakeHandle(1, 2);
+      | 	        ^
+      = note: it has IsValid and Invalidate. The timer it names is asked for by GetWorldTimerManager(), as GetWorldTimerManager().GetTimerRemaining(Handle)
+Wrong.cpp:28:2: error: PUE0007: InitialLifeSpan is counted from when an Actor starts, so simulated code neither sets nor reads it
+   28 | 	InitialLifeSpan = 3;
+      | 	^
+      = note: set it in the class's constructor or its Blueprint's details. Here, SetLifeSpan(2) says how long it lasts from now, 0 for ever, and GetLifeSpan() how long is left
+Wrong.cpp:29:29: error: PUE0007: InitialLifeSpan is counted from when an Actor starts, so simulated code neither sets nor reads it
+   29 | 	const float Lasts = Other->InitialLifeSpan;
+      | 	                           ^
+      = note: set it in the class's constructor or its Blueprint's details. Here, SetLifeSpan(2) says how long it lasts from now, 0 for ever, and GetLifeSpan() how long is left
+Wrong.cpp:34:25: error: PUE0019: the match's timers have no ListTimers
+   34 | 	GetWorldTimerManager().ListTimers();
+      | 	                       ^
+      = note: they have SetTimer, SetTimerForNextTick, ClearTimer, ClearAllTimersForObject, PauseTimer, UnPauseTimer, IsTimerActive, IsTimerPaused, TimerExists, GetTimerRemaining, GetTimerElapsed and GetTimerRate
+Wrong.cpp:35:25: error: PUE0005: it takes 1 value, not 2
+   35 | 	GetWorldTimerManager().ClearTimer(Burning, true);
+      | 	                       ^
+Wrong.cpp:36:44: error: PUE0005: it takes 1 value, not 0
+   36 | 	const float Left = GetWorldTimerManager().GetTimerRemaining();
+      | 	                                          ^
+Wrong.cpp:37:37: error: PUE0019: nothing sets a timer of AWrong's, so GetTimerRemaining does nothing here
+   37 | 	auto Kept = GetWorldTimerManager().GetTimerRemaining(Burning) + GetWorldTimerManager();
+      | 	                                   ^
+      = note: set one with GetWorldTimerManager().SetTimer(Handle, this, &AWrong::Reloaded, 1.5f)
+Wrong.cpp:37:66: error: PUE0002: simulated code can't call GetWorldTimerManager
+   37 | 	auto Kept = GetWorldTimerManager().GetTimerRemaining(Burning) + GetWorldTimerManager();
+      | 	                                                                ^
+      = note: call what you want of it here: GetWorldTimerManager().SetTimer(Handle, this, &AGun::Reloaded, 1.5f)
+Wrong.h:24:35: error: PUE0003: a COMMAND can't be sent an FTimerHandle, which names a timer of the match's
+   24 | 	COMMAND(WithOwnership) void Stop(FTimerHandle Which);
+      | 	                                 ^
+      = note: say what's wanted, and have it find the Actor's own handle
+Wrong.cpp:49:25: error: PUE0019: nothing sets a timer of AQuiet's, so ClearTimer does nothing here
+   49 | 	GetWorldTimerManager().ClearTimer(Never);
+      | 	                       ^
+      = note: set one with GetWorldTimerManager().SetTimer(Handle, this, &AQuiet::Reloaded, 1.5f)
+Wrong.cpp:50:29: error: PUE0019: nothing sets a timer of AQuiet's, so IsTimerActive does nothing here
+   50 | 	if (GetWorldTimerManager().IsTimerActive(Never)) return;
+      | 	                           ^
+      = note: set one with GetWorldTimerManager().SetTimer(Handle, this, &AQuiet::Reloaded, 1.5f)

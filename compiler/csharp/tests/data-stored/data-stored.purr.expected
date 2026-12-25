@@ -1,0 +1,303 @@
+settings
+{
+    title = "An object used after it is stored";
+    tickRate = 30;
+    maxPlayers = 2;
+}
+
+component Boosts
+{
+    Pouch pouch = Pouch { };
+    int ticks;
+    int read;
+    int shown;
+    int kept;
+    int sum;
+}
+
+[Tick]
+system Boosts_Tick(mut Boosts boosts)
+{
+    boosts.ticks++;
+    boosts.pouch.gems.Add(Gem { id = boosts.ticks % 7, shine = boosts.ticks % 4 });
+    boosts.pouch.Polish(2);
+    boosts.read = (boosts.read * 3 + boosts.pouch.gems[0].shine) % 10007;
+    boosts.pouch.Twice(1);
+    boosts.read = (boosts.read * 3 + boosts.pouch.gems[0].shine) % 10007;
+    boosts.shown = (boosts.shown * 3 + boosts.pouch.Shown(boosts.ticks % 3)) % 10007;
+    var last = boosts.pouch.gems[boosts.pouch.gems.count - 1];
+    int was = last.id;
+    boosts.pouch.Trim();
+    boosts.kept = (boosts.kept * 3 + was) % 10007;
+    boosts.sum = boosts.pouch.polished;
+    foreach (var gem in boosts.pouch.gems) boosts.sum = (boosts.sum * 7 + gem.id * 3 + gem.shine) % 100003;
+}
+
+scene Main { }
+
+event(EarlySpawned) Game_Setup(with Main)
+{
+    Spawn(Stacks);
+    Spawn(Orders);
+    Spawn(Boosts);
+}
+
+component Orders
+{
+    List<Stack> queue = [];
+    Map<int, Stack> byDesk = [];
+    List<Stack> shown = [Stack { }, Stack { }];
+    Stack last = Stack { };
+    int ticks;
+    int state;
+    int read;
+    int queued;
+    int desks;
+    int sum;
+    int turn;
+}
+
+[Tick]
+system Orders_Tick(mut Orders orders)
+{
+    orders.ticks++;
+    orders.state = (orders.state * 1103 + 12345) % 65536;
+    var order = Stack { item = orders.state % 11 };
+    orders.queue.Add(order);
+    int orderAt = orders.queue.count - 1;
+    orders.queue[orderAt].count = orders.state % 7;
+    orders.queue[orderAt].added.Add(orders.ticks);
+    {
+        mut var orderIn = orders.queue[orderAt];
+        orderIn.Put(2, orders.ticks + 1);
+        orders.queue[orderAt] = orderIn;
+    }
+    orders.read = orders.read * 3 % 10007 + orders.queue[orderAt].count + orders.queue[orderAt].added.count;
+    for (int i = 0; i < 2; i++)
+    {
+        var first = Stack { };
+        orders.queue.Insert(0, first);
+        orders.queue[0].item = i + orders.ticks;
+        orders.queue[0].count++;
+    }
+    var finalAt = orders.queue.count - 1;
+    Orders_Late(orders);
+    orders.queue[finalAt].count += Orders_Turn(orders);
+    int endAt = orders.queue.count - 2;
+    orders.queue.Add(Stack { item = 60 });
+    orders.queue[endAt].item++;
+    var pickedAt = Orders_Turn(orders);
+    orders.queue[pickedAt].count += 2;
+    var turnedAt = orders.turn;
+    orders.turn = 0;
+    orders.queue[turnedAt].item += 5;
+    int desk = orders.state % 5;
+    var at = Stack { };
+    orders.byDesk[desk] = at;
+    orders.byDesk[desk].count = orders.ticks;
+    orders.byDesk[desk].item += desk;
+    var newest = Stack { count = 3 };
+    orders.last = newest;
+    orders.last.count *= orders.ticks % 4;
+    var show = Stack { };
+    orders.shown[orders.ticks % 2] = show;
+    orders.shown[orders.ticks % 2].count = orders.last.count + 1;
+    if (orders.queue.count > 12) ListRemoveRange(orders.queue, 2, 7);
+    orders.queued = 0;
+    foreach (var o in orders.queue) orders.queued = (orders.queued * 7 + o.item * 3 + o.count + o.added.count) % 100003;
+    mut int sum = 0;
+    foreach (var entry in orders.byDesk)
+    {
+        sum += entry.value.count * 3 + entry.value.item;
+    }
+    orders.desks = sum;
+    orders.sum = orders.last.count * 100 + orders.shown[0].count * 10 + orders.shown[1].count;
+}
+
+component Stacks
+{
+    List<Stack> bag = [];
+    List<Stack> chest = [];
+    List<Stack> belt = [];
+    int ticks;
+    int state;
+    int made;
+    int bags;
+    int chests;
+    int belts;
+}
+
+[Tick]
+system Stacks_Tick(mut Stacks stacks)
+{
+    stacks.ticks++;
+    Stacks_Give(stacks, Stacks_Roll(stacks, 6), 1 + Stacks_Roll(stacks, 3));
+    Stacks_Stow(stacks, Stacks_Roll(stacks, 4), 2 + Stacks_Roll(stacks, 9));
+    mut int leastAt = -1;
+    mut int leastKey = default;
+    for (int sAt = 0; sAt < stacks.belt.count; sAt++)
+    {
+        int key = stacks.belt[sAt].count;
+        if (leastAt >= 0 && !(key < leastKey)) continue;
+        leastKey = key;
+        leastAt = sAt;
+    }
+    if (leastAt < 0 || stacks.belt.count < 3)
+    {
+        mut Stack leastMade = Stack { };
+        leastMade.item = stacks.ticks;
+        stacks.belt.Add(leastMade);
+        leastAt = stacks.belt.count - 1;
+    }
+    stacks.belt[leastAt].count += Stacks_Roll(stacks, 5);
+    stacks.belt[leastAt].added.Add(stacks.ticks % 9);
+    if (stacks.belt[leastAt].added.count > 5)
+    {
+        if (leastAt >= 0) stacks.belt.RemoveAt(leastAt);
+    }
+    if (stacks.chest.count > 9) ListRemoveRange(stacks.chest, 0, 5);
+    stacks.bags = Stacks_Sum(stacks.bag);
+    stacks.chests = Stacks_Sum(stacks.chest);
+    stacks.belts = Stacks_Sum(stacks.belt);
+}
+
+struct Pouch
+{
+    List<Gem> gems = [];
+    int polished;
+
+    mut void Polish(int by)
+    {
+        gems[0].shine += by;
+    }
+
+    mut void Twice(int by)
+    {
+        Polish(by);
+        Polish(by);
+        polished++;
+    }
+
+    mut void Drop()
+    {
+        gems.RemoveAt(0);
+    }
+
+    mut void Trim()
+    {
+        while (gems.count > 5) Drop();
+    }
+
+    mut int Shown(int by)
+    {
+        int before = gems[0].shine;
+        Twice(by);
+        return gems[0].shine * 10 + before;
+    }
+}
+
+struct Gem
+{
+    int id;
+    int shine;
+}
+
+struct Stack
+{
+    int item;
+    int count;
+    List<int> added = [];
+
+    mut void Put(int amount, int tick)
+    {
+        count += amount;
+        added.Add(tick);
+        if (added.count > 4) added.RemoveAt(0);
+    }
+}
+
+void Orders_Late(mut Orders orders)
+{
+    orders.queue.Add(Stack { item = 50 });
+}
+
+int Orders_Turn(mut Orders orders)
+{
+    orders.turn = (orders.turn + 1) % 3;
+    return orders.turn;
+}
+
+void Stacks_Give(mut Stacks stacks, int item, int amount)
+{
+    mut int stackAt = -1;
+    for (int sAt = 0; sAt < stacks.bag.count; sAt++)
+    {
+        if (!(stacks.bag[sAt].item == item)) continue;
+        stackAt = sAt;
+        break;
+    }
+    if (stackAt < 0)
+    {
+        mut Stack stackMade = Stack { item = item };
+        stackMade.added.Add(-1);
+        stacks.bag.Add(stackMade);
+        stackAt = stacks.bag.count - 1;
+        stacks.made++;
+    }
+    {
+        mut var stack = stacks.bag[stackAt];
+        stack.Put(amount, stacks.ticks);
+        stacks.bag[stackAt] = stack;
+    }
+}
+
+int Stacks_Roll(mut Stacks stacks, int below)
+{
+    stacks.state = (stacks.state * 1103 + 12345) % 65536;
+    return stacks.state / 7 % below;
+}
+
+void Stacks_Stow(mut Stacks stacks, int item, int amount)
+{
+    mut int intoAt = -1;
+    for (int stackAt = 0; stackAt < stacks.chest.count; stackAt++)
+    {
+        if (stacks.chest[stackAt].item == item && stacks.chest[stackAt].count < 20)
+        {
+            intoAt = stackAt;
+            break;
+        }
+    }
+    if (intoAt < 0)
+    {
+        stacks.chest.Add(Stack { item = item, count = 1 });
+        intoAt = stacks.chest.count - 1;
+    }
+    stacks.chest[intoAt].count += amount;
+    if (stacks.chest[intoAt].count > 20) stacks.chest[intoAt].added.Add(stacks.chest[intoAt].count);
+}
+
+int Stacks_Sum(List<Stack> stacks)
+{
+    mut int sum = 0;
+    foreach (var s in stacks)
+    {
+        sum = (sum * 7 + s.item * 3 + s.count) % 100003;
+        foreach (int a in s.added) sum = (sum * 3 + a + 2) % 100003;
+    }
+    return sum;
+}
+
+// .NET's List<T>.RemoveRange: `count` elements from `index` taken out, and what follows moved down once. Where
+// .NET throws (a range past either end of the list), the part of the range that is in the list.
+void ListRemoveRange<T>(mut List<T> list, int index, int count)
+{
+    mut long end = index;
+    end += count;
+    int from = index < 0 ? 0 : index;
+    int to = end > list.count ? list.count : int(end);
+    if (to <= from) return;
+    int gone = to - from;
+    for (int i = to; i < list.count; i++) list[i - gone] = list[i];
+    list.Resize(list.count - gone);
+}

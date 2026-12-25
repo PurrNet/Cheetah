@@ -1,0 +1,4 @@
+// expect: 'flags' must come before an enum: 'flags enum Sides { Left, Right }'
+// A struct of bools is the other way to hold several yes-or-noes; the word is an enum's
+flags struct Sides { bool left; bool right; }
+scene Main { }

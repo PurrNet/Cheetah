@@ -1,0 +1,41 @@
+// The one handler this game writes as Purr: a ball of Unity's Ball prefab made for a launcher's shot, with the
+// reference to its launcher. The C# front end lowers Instantiate(prefab) too (Hatchery.cs has one);
+// this one stays Purr, as the schedule's tests name a place in this file.
+using UnityEngine.Prefabs;
+
+event(Identities.Launched launched) Launch()
+{
+    Spawn(Ball,
+          Transform { localPosition = launched.from, localRotation = quaternion(0, 0, 0, 1), localScale = float3(1, 1, 1) },
+          Identities.Mover { velocity = launched.velocity },
+          Identities.Ball { launcher = launched.launcher, home = launched.from });
+}
+
+// A Flood's gauges (Shown/Flood.cs), by the thousand: what a frame's shown lines cost is measured on them. Each is
+// made of Unity's Gauge prefab with the limit it fills to; all of them are emptied to fill again; and all of them go.
+event(Shown.Flooded flooded) Pour()
+{
+    for (var i = 0; i < flooded.count; i++) Spawn(Gauge, Shown.Gauge { limit = flooded.limit });
+}
+
+// A Flood's spark (Shown/Spark.cs): one of Unity's Spark prefab, whose Awake has lines shown once
+event(Shown.Kindled kindled) Kindle()
+{
+    Spawn(Spark, Shown.Spark { power = kindled.power });
+}
+
+event(Shown.Drained drained) Drain(query (with Shown.Gauge) gauges)
+{
+    foreach (var row in gauges) row.entity.Destroy();
+}
+
+event(Shown.Refilled refilled) Refill(query (with Shown.Gauge) gauges)
+{
+    foreach (var row in gauges) row.entity.Send(Shown.Emptied { limit = refilled.limit });
+}
+
+// Loads the Stops scene from simulated code so Unity loads it asynchronously after the match spawns its entities
+command() LoadStopsScene(PlayerID sender)
+{
+    Scene.Load(UnityEngine.Scenes.Stops);
+}

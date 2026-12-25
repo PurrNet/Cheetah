@@ -1,0 +1,61 @@
+// What a machine hears of the made events of compiler/csharp/tests/identity-effects: each effect prefab's
+// `Instantiate` is in a View, handed the place it is made at (and what else of the simulation's its lambda reads), so
+// Unity's runner makes the effect's object on each machine as the simulation's method runs, and the simulation makes
+// no entity of it. Here a local handler counts each View by its line's number
+// (identity_effects_test.c), as the runner picks the lambda to play by it.
+
+local singleton EffectsHeard
+{
+    int explosions;  // Barrel.Explode's (line 647159002)
+    float3 blastAt;  // ...where the last was made
+    Entity blastBy;  // ...by which entity
+    int blasts;      // ...and the blasts it was handed
+    int hits;        // Bullet.Hit's (line 776759271)
+    float3 hitAt;    // ...where the last was made
+    int dusts;       // Crate.Rot's, which the class above's field names (line 1137826236)
+    int flashes;     // Turret.Fire's muzzle flash and shot sound, one View (line 1943635050)
+    int impacts;     // Turret.Fire's loop of impacts (line 925541964)
+    int impactSum;   // ...the `i` each was handed, summed
+    int sparks;      // Turret.Fire's spark, whose Burst is called (line 1676773029)
+    int sparkShots;  // ...the shots the last was handed
+    int others;      // A line no effect of this game's: none should be heard
+}
+
+local event(PurrShown_Game_float3 heard) HearPlace(mut EffectsHeard total)
+{
+    if (heard.line == 776759271) {
+        total.hits += 1;
+        total.hitAt = heard.a0;
+    } else {
+        total.others += 1;
+    }
+}
+
+local event(PurrShown_Game_float3_int heard) HearPlaceAndCount(mut EffectsHeard total)
+{
+    if (heard.line == 647159002) {
+        total.explosions += 1;
+        total.blastAt = heard.a0;
+        total.blastBy = heard.self;
+        total.blasts = heard.a1;
+    } else if (heard.line == 925541964) {
+        total.impacts += 1;
+        total.impactSum += heard.a1;
+    } else if (heard.line == 1676773029) {
+        total.sparks += 1;
+        total.sparkShots = heard.a1;
+    } else {
+        total.others += 1;
+    }
+}
+
+local event(PurrShown_Game_float3_quaternion heard) HearPlaceAndTurn(mut EffectsHeard total)
+{
+    if (heard.line == 1137826236) {
+        total.dusts += 1;
+    } else if (heard.line == 1943635050) {
+        total.flashes += 1;
+    } else {
+        total.others += 1;
+    }
+}

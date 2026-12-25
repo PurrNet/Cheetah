@@ -1,0 +1,5 @@
+// expect: 'After' names a step on a match component, not 'Score'
+enum Steps { Step }
+[After(Steps.Step)]
+singleton Score { int n; }
+scene Main { }

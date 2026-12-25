@@ -1,0 +1,8 @@
+// A hand, and a door, a gate and a post, which has nothing to use
+event(EarlySpawned) Rig(with Main)
+{
+    Entity door = Spawn(ASimulatedActor, ABP_Door_C { Uses = 10 });
+    Entity gate = Spawn(ASimulatedActor, ABP_Door_C { Uses = 20 }, ABP_Gate_C);
+    Entity post = Spawn(ASimulatedActor, ABP_Post_C);
+    Spawn(ASimulatedActor, ABP_Hand_C { All = [door, post, gate] });
+}

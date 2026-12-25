@@ -1,0 +1,4 @@
+PCS0553 `Match.Finish()` ends the match for everyone, which a [View] can't do >> [Simulate]
+PCS0553 `Finish()` ends the match for everyone, which an [On<T>, Local] method can't do >> [Simulate]
+PCS0553 `Match.Finish()` ends the match for everyone. Call it from a [Simulate] method >> Session.Leave()
+PCS0543 `Finish` is part of the simulation >> View(...)

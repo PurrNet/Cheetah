@@ -1,0 +1,12 @@
+# A joint, a collider and the Transform: asked for in the method
+PCS0017 Replace parameter `hinge` with `var hinge = GetComponent<PurrHingeJoint>();` inside the method. Check for null.
+PCS0017 Replace parameter `hinge` with `var hinge = GetComponent<PurrHingeJoint2D>();`
+PCS0017 Replace parameter `box` with `var box = GetComponent<Collider>();`
+PCS0017 Remove `Transform place`. Use `transform` inside the method.
+# Unity's own body: the match's is the package's
+PCS0533 `Rigidbody` isn't simulated. Use `PurrRigidbody`: right-click the object and choose PurrNet Cheetah > Make Bodies Simulated.
+# What the simulation has none of: this machine's
+PCS0017 `Animator` belongs to Unity. Access it in [View] or `View(() => ...)`.
+PCS0553 changes the match's body
+PCS0553 Local code cannot change `rb`
+PCS0531 `Events.Connected` happens on this machine only, so it has no entities. Remove the component parameters.

@@ -1,0 +1,81 @@
+{ "version": 1, "assembly": "Game",
+  "identities": [
+    { "name": "Coin", "class": "Coin", "file": "Coin.cs", "line": 5, "transform": false,
+      "fields": [
+        { "name": "worth", "key": "worth", "kind": "state", "serialized": true, "shape": 0, "default": "1" },
+        { "name": "life", "key": "life", "kind": "state", "serialized": true, "shape": 0, "default": "3" }
+      ],
+      "requires": [],
+      "methods": [{ "purr": "Coin_Tick", "method": "Tick", "kind": "simulate", "line": 13 }],
+      "commands": [],
+      "statics": { "singleton": "CoinStatics", "fields": [{ "name": "Collected", "key": "Collected", "kind": "state", "shape": 0 }] } },
+    { "name": "Creep", "class": "Creep", "file": "Creep.cs", "line": 6, "transform": false,
+      "fields": [
+        { "name": "health", "key": "health", "kind": "state", "serialized": true, "shape": 0, "default": "10" },
+        { "name": "at", "key": "at", "kind": "state", "serialized": true, "shape": 1 }
+      ],
+      "requires": [],
+      "methods": [],
+      "commands": [] },
+    { "name": "Door", "class": "Door", "file": "Door.cs", "line": 5, "transform": false,
+      "fields": [
+        { "name": "needs", "key": "needs", "kind": "state", "serialized": true, "shape": 0, "default": "3" },
+        { "name": "open", "key": "open", "kind": "state", "serialized": true, "shape": 2 }
+      ],
+      "requires": [],
+      "methods": [{ "purr": "Door_Check", "method": "Check", "kind": "simulate", "line": 12 }],
+      "commands": [] },
+    { "name": "GameManager", "class": "GameManager", "file": "GameManager.cs", "line": 5, "transform": false,
+      "fields": [
+        { "name": "score", "key": "score", "kind": "state", "serialized": true, "shape": 0 }
+      ],
+      "requires": [],
+      "keeps": { "file": "GameManager.cs", "line": 18 },
+      "methods": [],
+      "commands": [],
+      "statics": { "singleton": "GameManagerStatics", "fields": [{ "name": "Instance", "key": "<Instance>k__BackingField", "kind": "state", "shape": 3, "plain": true }] } },
+    { "name": "Ghost", "class": "Ghost", "file": "Ghost.cs", "line": 6, "transform": false,
+      "fields": [
+        { "name": "seen", "key": "seen", "kind": "state", "serialized": true, "shape": 0 }
+      ],
+      "requires": [],
+      "methods": [{ "purr": "Ghost_OnTick", "method": "OnTick", "kind": "simulate", "line": 19 }],
+      "commands": [] },
+    { "name": "Haunt", "class": "Haunt", "file": "Haunt.cs", "line": 6, "transform": false,
+      "fields": [
+        { "name": "scares", "key": "scares", "kind": "state", "serialized": true, "shape": 0 }
+      ],
+      "requires": [],
+      "methods": [{ "purr": "Haunt_OnEarlySpawned", "method": "OnEarlySpawned", "kind": "on", "line": 13 }],
+      "commands": [],
+      "statics": { "singleton": "HauntStatics", "fields": [{ "name": "Instance", "key": "<Instance>k__BackingField", "kind": "state", "shape": 4 }] } },
+    { "name": "Pickup", "class": "Pickup", "file": "Pickup.cs", "line": 5, "transform": false,
+      "fields": [
+        { "name": "worth", "key": "worth", "kind": "state", "serialized": true, "shape": 0, "default": "5" },
+        { "name": "seen", "key": "seen", "kind": "state", "serialized": true, "shape": 0 }
+      ],
+      "requires": [],
+      "methods": [{ "purr": "Pickup_Look", "method": "Look", "kind": "simulate", "line": 12 }, { "purr": "Pickup_Give", "method": "Give", "kind": "simulate", "line": 20 }],
+      "commands": [] },
+    { "name": "Tower", "class": "Tower", "file": "Tower.cs", "line": 6, "transform": true,
+      "fields": [
+        { "name": "range", "key": "range", "kind": "state", "serialized": true, "shape": 5, "default": "3" },
+        { "name": "inRange", "key": "inRange", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "total", "key": "total", "kind": "state", "serialized": true, "shape": 0 }
+      ],
+      "requires": [],
+      "methods": [{ "purr": "Tower_Scan", "method": "Scan", "kind": "simulate", "line": 14 }, { "purr": "Tower_Tally", "method": "Tally", "kind": "simulate", "line": 23 }],
+      "commands": [] }
+  ],
+  "shapes": [
+    { "form": "number", "type": "int" },
+    { "form": "float3", "type": "float3", "cs": "UnityEngine.Vector3" },
+    { "form": "bool", "type": "bool" },
+    { "form": "entity", "type": "Entity", "of": "GameManager" },
+    { "form": "entity", "type": "Entity", "of": "Haunt" },
+    { "form": "number", "type": "float" }
+  ],
+  "enums": [],
+  "classes": [
+    { "name": "Game", "class": "Game", "file": "Support.cs", "line": 14, "methods": [{ "purr": "Game_Setup", "method": "Setup", "kind": "on", "line": 17 }], "commands": [] }
+  ] }

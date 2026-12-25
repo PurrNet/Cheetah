@@ -1,0 +1,10 @@
+// expect: a view can't read input yet
+input PlayerInput { float2 aim; }
+component Body { float2 position; }
+scene Main { }
+
+event(EarlySpawned) Setup(with Main) { Spawn(Body, Owner); }
+view Aim(PlayerInput input, Body body)
+{
+    Debug.Log($"{body.position + input.aim}");
+}

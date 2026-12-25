@@ -1,0 +1,56 @@
+{ "version": 1, "assembly": "Weaver.Kin",
+  "identities": [
+    { "name": "Kin.Aura", "class": "Kin.Aura", "base": "Kin.Weapon", "file": "Kin.cs", "line": 69, "transform": false,
+      "fields": [
+        { "name": "radius", "key": "radius", "kind": "state", "serialized": true, "shape": 1 }
+      ],
+      "requires": ["Kin.Weapon"],
+      "methods": [],
+      "commands": [] },
+    { "name": "Kin.Crate", "class": "Kin.Crate", "file": "Kin.cs", "line": 74, "transform": false,
+      "fields": [
+        { "name": "hp", "key": "hp", "kind": "state", "serialized": true, "shape": 0 }
+      ],
+      "requires": [],
+      "interfaces": ["Kin.IDamageable"],
+      "methods": [],
+      "commands": [] },
+    { "name": "Kin.Harvester", "class": "Kin.Harvester", "base": "Kin.Unit", "file": "Kin.cs", "line": 43, "transform": false,
+      "fields": [
+        { "name": "carried", "key": "carried", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "aimed", "key": "aimed", "kind": "local", "serialized": true, "lowered": "read", "shape": 0 }
+      ],
+      "requires": ["Kin.Unit"],
+      "interfaces": ["Kin.IDamageable"],
+      "methods": [],
+      "commands": [] },
+    { "name": "Kin.Unit", "class": "Kin.Unit", "file": "Kin.cs", "line": 19, "transform": false,
+      "fields": [
+        { "name": "health", "key": "health", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "marked", "key": "marked", "kind": "local", "serialized": true, "lowered": "read", "shape": 0 },
+        { "name": "leader", "key": "leader", "kind": "state", "serialized": true, "shape": 2 },
+        { "name": "foe", "key": "foe", "saved": "<foe>k__BackingField", "formerly": ["foe"], "kind": "state", "serialized": true, "shape": 3 },
+        { "name": "foes", "key": "foes", "saved": "<foes>k__BackingField", "formerly": ["enemies", "foes"], "kind": "state", "serialized": true, "shape": 4 },
+        { "name": "aimedAt", "key": "aimedAt", "kind": "local", "serialized": true, "lowered": "read", "shape": 3 },
+        { "name": "Health", "key": "<Health>k__BackingField", "kind": "state", "serialized": false, "shape": 0 }
+      ],
+      "requires": [],
+      "interfaces": ["Kin.IDamageable"],
+      "methods": [],
+      "commands": [] },
+    { "name": "Kin.Weapon", "class": "Kin.Weapon", "file": "Kin.cs", "line": 63, "transform": false,
+      "fields": [
+        { "name": "level", "key": "level", "kind": "state", "serialized": true, "shape": 0 }
+      ],
+      "requires": [],
+      "methods": [],
+      "commands": [] }
+  ],
+  "shapes": [
+    { "form": "number", "type": "int" },
+    { "form": "number", "type": "float" },
+    { "form": "entity", "type": "Entity<Kin.Unit>", "of": "Kin.Unit" },
+    { "form": "entity", "type": "Entity", "of": "Kin.IDamageable" },
+    { "form": "list", "type": "List<Entity>", "element": 3 }
+  ],
+  "enums": [] }

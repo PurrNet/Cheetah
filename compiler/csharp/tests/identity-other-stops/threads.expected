@@ -1,0 +1,4 @@
+Nest_OnTick (per entity): on one thread: it counts or ends an entity's tasks, which the match keeps in the order they start
+Robber_OnTick (per entity): on one thread: it counts or ends an entity's tasks, which the match keeps in the order they start
+Striker_OnTick (per entity): on one thread: it counts or ends an entity's tasks, which the match keeps in the order they start
+Target_OnTick (per entity): on one thread: it changes text or lists and starts tasks, which run in the order they start

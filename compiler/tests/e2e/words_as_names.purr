@@ -1,0 +1,43 @@
+// A name that is one of Purr's words is written '@name' where it's declared or stands alone, and as it is after a '.'
+// and before the '=' of a value in { }: fields, an enum's members, parameters,
+// locals, what a loop names, a function. The names a language's lowering has to keep are all here.
+settings { title = "WordsAsNames"; tickRate = 60; }
+scene Main { }
+
+enum Gait { Walk, @parallel, @default }
+
+struct Pair { int @if; int @else; }
+
+singleton Board
+{
+    int @system;
+    int @fail = 3;
+    int @this;
+    int @component;
+    Gait gait;
+    Pair pair;
+    List<int> @indexed;
+    int checks;
+}
+
+int @try(int @without, int @null) { return @without * 10 + @null; }
+
+void Raise(mut int @mut, int @case = 1) { @mut += @case; }
+
+system Step(mut Board board)
+{
+    mut int @var = board.system + board.fail;
+    Raise(@var, @case: 4);
+    Raise(board.this);
+    board.component = @try(@var, 2);
+    board.pair = Pair { if = 5, @else = 6 };
+    board.pair.if += board.pair.else;
+    board.gait = Gait.parallel;
+    board.indexed.Add(7);
+    board.indexed.Add(8);
+    mut int @return = 0;
+    foreach (var @is in board.indexed) { @return += @is; }
+    board.system = @return;
+    int @switch = board.gait switch { Gait.parallel => 1, Gait.default => 2, _ => 3 };
+    if (@switch == 1) board.checks++;
+}

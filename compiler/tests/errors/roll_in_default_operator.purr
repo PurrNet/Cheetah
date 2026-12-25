@@ -1,0 +1,15 @@
+// expect: a default or a constant can't use this operator, which rolls with Random
+struct Money
+{
+    int cents;
+
+    Money operator +(Money a, Money b)
+    {
+        return Money { cents = a.cents + b.cents + Random.NextInt(2) };
+    }
+}
+component Purse
+{
+    Money coins = Money { cents = 5 } + Money { cents = 7 };
+}
+scene Main { }

@@ -1,0 +1,16 @@
+// expect: 'state' is resident state, which only its package's C code can read
+// expect: pass it to an extern function's 'in Resident' or 'mut Resident' parameter
+singleton Physics
+{
+    Resident state;
+    int steps;
+}
+
+extern void Keep(in Resident state);
+
+system Run(mut Physics physics)
+{
+    Keep(physics.state);
+    var s = physics.state;
+    physics.steps += 1;
+}

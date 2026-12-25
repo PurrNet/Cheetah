@@ -1,0 +1,10 @@
+// A runner that keeps its past, 100 cm a tick along y, and a wall that keeps none. PurrBodies.cpp writes them so
+event(PlayerJoined joined) Rig()
+{
+    var runner = Spawn(ASimulatedActor, ARunner, Transform { localPosition = float3(1000, 0, 0) },
+        Box3D.Body { type = Box3D.BodyType.Kinematic, rewind = true }, Box3D.Target,
+        Box3D.Box { size = float3(100, 80, 100) }, Box3D.CollisionFilter { category = 2, mask = 0x40000000000000FF });
+    Spawn(ASimulatedActor, AMarksman { Target = runner }, Transform { }, Owner { player = joined.player });
+    Spawn(Box3D.Body { type = Box3D.BodyType.Static, position = float3(1500, 4000, 0) }, Box3D.Box { size = float3(100, 2000, 100) },
+        Box3D.CollisionFilter { category = 1, mask = 0x40000000000000FF });
+}

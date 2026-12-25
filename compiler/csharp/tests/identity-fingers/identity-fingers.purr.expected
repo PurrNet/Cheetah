@@ -1,0 +1,241 @@
+settings
+{
+    title = "Fingers";
+    tickRate = 30;
+    maxPlayers = 2;
+}
+
+component Painter
+{
+    int fingers;
+    int supported;
+    int first;
+    int second;
+    int began;
+    int ended;
+    int moved;
+    int held;
+    int tapped;
+    int strokes;
+    int slots;
+    int switched;
+    float2 dragged;
+    float3 aimed;
+    UnityRay ray;
+    local float2 shown;
+}
+
+[Tick]
+system Painter_OnTick(mut Painter painter, Devices devices, UnityInput playerInput, with Owner)
+{
+    painter.fingers = UnityInputTouchCount(devices.touchscreen);
+    if (devices.touchscreen.connected) painter.supported = 1;
+    if (UnityInputTouchCount(devices.touchscreen) > 0)
+    {
+        painter.first = UnityInputTouchSlot(devices.touchscreen, 0);
+        if (UnityInputTouchPhase(devices.touchscreen, 0) == 0) painter.began++;
+        if (UnityInputTouchPhase(devices.touchscreen, 0) == 3) painter.ended++;
+        if (UnityInputTouchPhase(devices.touchscreen, 0) == 1)
+        {
+            painter.moved++;
+            painter.dragged += UnityInputTouchDelta(devices.touchscreen, 0);
+        }
+        if (UnityInputTouchPhase(devices.touchscreen, 0) == 2) painter.held++;
+    }
+    if (UnityInputTouchCount(devices.touchscreen) > 1) painter.second = UnityInputTouchSlot(devices.touchscreen, 1);
+    for (int i = 0; i < UnityInputTouchCount(devices.touchscreen); i++)
+    {
+        if (UnityInputTouchPhase(devices.touchscreen, i) == 0) painter.tapped++;
+    }
+    for (int eachNumber = 0; eachNumber < UnityInputTouchCount(devices.touchscreen); eachNumber++)
+    {
+        if (UnityInputTouchPhase(devices.touchscreen, eachNumber) != 2) painter.strokes++;
+    }
+    painter.slots = UnityInputTouchCount(devices.touchscreen);
+    switch (UnityInputTouchPhase(devices.touchscreen, 0))
+    {
+        case 0:
+            painter.switched += 1;
+            break;
+        case 3:
+            painter.switched += 100;
+            break;
+    }
+    painter.aimed = playerInput.screen0;
+    painter.ray = UnityRay { origin = playerInput.screen1, direction = UnityAnglesForward(playerInput.screen2) };
+}
+
+view Painter_Show(mut Painter painter, Devices devices)
+{
+    if (UnityInputTouchCount(devices.touchscreen) > 0) painter.shown = UnityInputTouchPosition(devices.touchscreen, 0);
+}
+
+scene Main { }
+
+event(PlayerJoined joined) Rules_AddPlayer()
+{
+    Spawn(Painter, Owner { player = joined.player });
+    Spawn(Swiper, Owner { player = joined.player });
+}
+
+component Swiper
+{
+    int connected;
+    int pressed;
+    int down;
+    int up;
+    int id;
+    int moving;
+    int inProgress;
+    int slots;
+    int active;
+    int second;
+    float2 swipe;
+    float2 pushed;
+    float3 pointed;
+    local float2 shown;
+}
+
+[Tick]
+system Swiper_OnTick(mut Swiper swiper, Devices devices, UnityInput playerInput, with Owner)
+{
+    if (!devices.touchscreen.connected) return;
+    swiper.connected++;
+    if (devices.touchscreen.primaryTouch.press.pressed) swiper.pressed++;
+    if (devices.touchscreen.primaryTouch.press.down) swiper.down++;
+    if (devices.touchscreen.primaryTouch.press.up) swiper.up++;
+    swiper.id = devices.touchscreen.primaryTouch.id;
+    if (UnityInputTouchSystemPhase(devices.touchscreen.primaryTouch) == 2) swiper.moving++;
+    if (devices.touchscreen.primaryTouch.press.pressed) swiper.inProgress++;
+    swiper.swipe += devices.touchscreen.primaryTouch.delta;
+    swiper.pushed += devices.touchscreen.primaryTouch.delta;
+    swiper.slots = devices.touchscreen.touches.count;
+    foreach (var touch2 in devices.touchscreen.touches)
+    {
+        if (touch2.press.pressed) swiper.active++;
+    }
+    if (devices.touchscreen.touches[1].press.pressed) swiper.second++;
+    swiper.pointed = playerInput.screen3;
+}
+
+view Swiper_Show(mut Swiper swiper, Devices devices)
+{
+    swiper.shown = devices.touchscreen.primaryTouch.position;
+}
+
+// The way a pitch and a yaw in degrees look, as Unity's `Quaternion.Euler(x, y, 0f) * Vector3.forward`.
+float3 UnityAnglesForward(float2 angles)
+{
+    float2 turn = angles * 0.017453292;
+    float level = Math.Cos(turn.x);
+    return float3(Math.Sin(turn.y) * level, -Math.Sin(turn.x), Math.Cos(turn.y) * level);
+}
+
+// The player's input, made for what the code asks of the camera and the screen: each where it is, so a guess keeps it.
+input UnityInput
+{
+    [Absolute] float3 screen0;
+    [Absolute] float3 screen1;
+    [Absolute] float2 screen2;
+    [Absolute] float3 screen3;
+
+    Sample(UnityScreen screen)
+    {
+        screen0 = screen.screen0;
+        screen1 = screen.screen1;
+        screen2 = screen.screen2;
+        screen3 = screen.screen3;
+    }
+}
+
+// Unity's Input.touchCount: the fingers on the screen this tick, those that touched or lifted in it among them
+int UnityInputTouchCount(Touchscreen screen)
+{
+    mut var count = 0;
+    foreach (var finger in screen.touches)
+    {
+        if (finger.press.pressed || finger.press.down || finger.press.up) count += 1;
+    }
+    return count;
+}
+
+// A finger's deltaPosition: what it moved on the screen since the last tick, in pixels; none past the last finger
+float2 UnityInputTouchDelta(Touchscreen screen, int n)
+{
+    int slot = UnityInputTouchSlot(screen, n);
+    return slot < 0 ? float2(0.0, 0.0) : screen.touches[slot].delta;
+}
+
+// A finger's TouchPhase as Unity numbers it: Began as it touched, Ended as it lifted (Began where it did both in the
+// tick), Moved, or Stationary; Stationary past the last finger. The simulation's devices lift a finger the system took
+// away (Canceled in Unity) as any other.
+int UnityInputTouchPhase(Touchscreen screen, int n)
+{
+    int slot = UnityInputTouchSlot(screen, n);
+    if (slot < 0) return 2;
+    if (screen.touches[slot].press.down) return 0;
+    if (screen.touches[slot].press.up) return 3;
+    if (screen.touches[slot].delta.x != 0.0 || screen.touches[slot].delta.y != 0.0) return 1;
+    return 2;
+}
+
+// A finger's position on this machine's screen, for what only shows; none past the last finger
+float2 UnityInputTouchPosition(Touchscreen screen, int n)
+{
+    int slot = UnityInputTouchSlot(screen, n);
+    return slot < 0 ? float2(0.0, 0.0) : screen.touches[slot].position;
+}
+
+// Unity's Input.GetTouch(n): the slot of the nth finger on the screen this tick, the first to touch first (by its
+// touch id); -1 past the last. Its slot is the finger's fingerId: the same while it touches, given again after.
+// A finger seen lifting has left its slot, id and all, so it comes after the fingers still on the screen, by slot.
+int UnityInputTouchSlot(Touchscreen screen, int n)
+{
+    for (int slot = 0; slot < screen.touches.count; slot++)
+    {
+        if (!(screen.touches[slot].press.pressed || screen.touches[slot].press.down || screen.touches[slot].press.up)) continue;
+        int first = screen.touches[slot].id != 0 ? screen.touches[slot].id : 2147483647;
+        mut var before = 0;
+        for (int other = 0; other < screen.touches.count; other++)
+        {
+            if (!(screen.touches[other].press.pressed || screen.touches[other].press.down || screen.touches[other].press.up)) continue;
+            int touched = screen.touches[other].id != 0 ? screen.touches[other].id : 2147483647;
+            if (touched < first || touched == first && other < slot) before += 1;
+        }
+        if (before == n) return slot;
+    }
+    return -1;
+}
+
+// A finger's phase as the Input System numbers it (UnityEngine.InputSystem.TouchPhase): Began as it touched, Ended as it
+// lifted (Began where it did both in the tick), Moved, Stationary, or None where no finger is there
+int UnityInputTouchSystemPhase(Touch finger)
+{
+    if (finger.press.down) return 1;
+    if (finger.press.up) return 3;
+    if (!finger.press.pressed) return 0;
+    if (finger.delta.x != 0.0 || finger.delta.y != 0.0) return 2;
+    return 5;
+}
+
+// Unity's Ray: where it starts, and its direction, one long.
+struct UnityRay
+{
+    float3 origin;
+    float3 direction;
+}
+
+// What the simulation's code asks of the player's camera and screen, worked out on the player's machine each frame
+// (Unity's side: what the generator writes, ScreenSampling) and sent as the player's input: the owner's for an
+// object a player owns, the host's for one nobody owns.
+local singleton UnityScreen
+{
+    // Camera.main.ScreenToWorldPoint(new Vector3(Input.GetTouch(0).position.x, Input.GetTouch(0).position.y, 10f)) (Painter.cs line 51)
+    float3 screen0;
+    // Camera.main.ScreenPointToRay(other.position) (Painter.cs line 53)
+    float3 screen1;
+    // Camera.main.ScreenPointToRay(other.position), as angles (Painter.cs line 53)
+    float2 screen2;
+    // Camera.main.ScreenToWorldPoint(new Vector3(screen.primaryTouch.position.ReadValue().x, screen.primaryTouch.position.ReadValue().y, 10f)) (Swiper.cs line 37)
+    float3 screen3;
+}

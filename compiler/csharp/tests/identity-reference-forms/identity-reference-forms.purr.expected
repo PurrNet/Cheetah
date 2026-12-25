@@ -1,0 +1,580 @@
+settings
+{
+    title = "Reference forms";
+    tickRate = 30;
+    maxPlayers = 2;
+}
+
+component Body
+{
+    float3 velocity;
+    float mass = 1;
+}
+
+component Enemy
+{
+    int health = 10;
+    int armor;
+    Entity<Enemy> next;
+    float3 aim;
+}
+
+[Tick]
+system Enemy_Close(mut Enemy enemy, World world)
+{
+    if (!world.Has<Enemy>(enemy.next)) enemy.next = this;
+}
+
+[Tick]
+system Enemy_Infect(Enemy enemy, mut World world)
+{
+    if (enemy.health > 5) return;
+    world.Edit<Enemy>(enemy.next, next)
+    {
+        next.health -= 1;
+    }
+}
+
+[Tick]
+system Enemy_Warn(Enemy enemy, World world)
+{
+    if (world.TryGetPrevious<Enemy>(enemy.next, out var nextBefore) && nextBefore.health < enemy.health) enemy.next.Send(Shot { victim = this, damage = 1 });
+}
+
+event(Shot shot) Enemy_Hurt(mut Enemy enemy, mut World world)
+{
+    enemy.health -= shot.damage;
+    world.Edit<Enemy>(shot.victim, victim)
+    {
+        if (shot.victim != this) victim.armor = 0;
+    }
+}
+
+command() Enemy_Stun(mut Enemy enemy, PlayerID sender)
+{
+    enemy.armor = 0;
+}
+
+scene Main { }
+
+singleton Score
+{
+    int points;
+}
+
+component Armor
+{
+    int plates;
+}
+
+component Leash
+{
+    Entity<Enemy> holder;
+    float length;
+}
+
+[Tick]
+system Game_Pull(Leash leash, mut Body body, World world)
+{
+    if (world.TryGet<Enemy>(leash.holder, out var holder) && holder.health > 0) body.velocity *= leash.length;
+}
+
+event(EarlySpawned) Game_Setup(with Main)
+{
+    var first = Spawn(Enemy { health = 20 }, Body, Armor { plates = 2 });
+    var second = Spawn(Enemy { next = first }, Body);
+    Spawn(Leash { holder = second, length = 2 }, Body);
+    Spawn(Tower { target = first, other = second, power = 3 }, Transform);
+    Spawn(Hangar { guard = first });
+}
+
+[Tick]
+system Game_Count(query (Tower tower) towers, mut Score score, World world)
+{
+    foreach (var row in towers)
+    {
+        if (world.TryGet<Enemy>(row.tower.target, out var target)) score.points += target.health;
+        if (row.tower.other == row.tower.target) score.points += 1;
+    }
+}
+
+[Tick]
+system Game_Rows(query (Tower tower) towers, mut Score score, World world)
+{
+    foreach (var row in towers)
+    {
+        if (row.entity == row.entity) score.points += 1;
+        if (row.tower.seen > 100) row.entity.Add(Armor);
+        if (!world.Has<Enemy>(row.tower.target)) row.entity.Destroy();
+    }
+}
+
+view Game_Click(query (Enemy enemy) foes)
+{
+    foreach (var row in foes)
+    {
+        if (row.enemy.health > 50) row.entity.Enemy_Stun();
+    }
+}
+
+command(Entity to) Game_Retarget(mut Tower tower, PlayerID sender)
+{
+    tower.other = tower.target;
+    tower.target = Entity<Enemy>(to);
+}
+
+view Game_Pick(query (Tower tower) towers)
+{
+    foreach (var row in towers)
+    {
+        if (row.tower.seen > 100) row.entity.Game_Retarget(row.tower.other);
+    }
+}
+
+component Glider
+{
+    float lift;
+}
+
+[Tick]
+system Glider_Rise(mut Transform transform, Glider glider, Time time)
+{
+    transform.localPosition += float3(0, 1, 0) * glider.lift * time.delta;
+}
+
+[Tick]
+system Glider_Land(Glider glider)
+{
+    if (glider.lift < 0) this.Add(Tower);
+}
+
+component Hangar
+{
+    Entity<Glider> wing;
+    Entity<Enemy> guard;
+    int ready;
+}
+
+event(EarlySpawned) Hangar_Launch(World world, with Hangar)
+{
+    if (world.Has<Transform>(this)) this.Add(Glider); else this.Add(Glider, Transform);
+}
+
+[Tick]
+system Hangar_Refit(mut Hangar hangar, World world)
+{
+    if (hangar.ready > 3) if (world.Has<Transform>(this)) this.Add(Glider { lift = 2 }); else this.Add(Glider { lift = 2 }, Transform);
+    else hangar.ready += 1;
+}
+
+[Tick]
+system Hangar_Lend(Hangar hangar, World world)
+{
+    if (hangar.ready == 2) hangar.wing.Add(Glider { lift = 3 });
+    if (hangar.ready == 3) if (world.Has<Transform>(hangar.guard)) hangar.guard.Add(Glider); else hangar.guard.Add(Glider, Transform);
+}
+
+component Tower
+{
+    Entity<Enemy> target;
+    Entity<Enemy> other;
+    List<Entity<Enemy>> marked = [];
+    Entity<Enemy>[2] guards;
+    int power;
+    int seen;
+    float cooldown;
+    float reach = 4;
+    float3 at;
+}
+
+[Tick]
+system Tower_Read(mut Tower tower, World world)
+{
+    tower.seen = world.Get<Enemy>(tower.target).health;
+}
+
+[Tick]
+system Tower_ReadChain(mut Tower tower, World world)
+{
+    var target = world.Get<Enemy>(tower.target);
+    tower.seen = world.Get<Enemy>(target.next).health + Enemy_Left(target, 2);
+}
+
+[Tick]
+system Tower_ReadLocal(mut Tower tower, World world)
+{
+    var enemy = tower.target;
+    tower.seen = world.Get<Enemy>(enemy).health;
+}
+
+[Tick]
+system Tower_ReadOr(mut Tower tower, World world)
+{
+    tower.seen = (world.TryGet<Enemy>(tower.target, out var target) ? target.health : -1);
+}
+
+[Tick]
+system Tower_ReadBefore(mut Tower tower, World world)
+{
+    tower.seen = world.GetPrevious<Enemy>(tower.target).health;
+}
+
+[Tick]
+system Tower_Tests(mut Tower tower, World world)
+{
+    if (!world.Has<Enemy>(tower.target)) tower.seen = 0;
+    if (world.Has<Enemy>(tower.target)) tower.seen += 1;
+    if (world.Has<Enemy>(tower.target)) tower.seen += 1;
+    if (!world.Has<Enemy>(tower.target)) tower.seen -= 1;
+    if (!world.Has<Enemy>(tower.target)) tower.seen = 0;
+    if (world.Has<Enemy>(tower.target)) tower.seen += 1;
+    if (!world.HasPrevious<Enemy>(tower.target)) tower.seen = 0;
+    if (world.TryGet<Enemy>(tower.target, out var target) && Enemy_IsDead(target)) tower.target = default;
+}
+
+[Tick]
+system Tower_Values(mut Tower tower, World world)
+{
+    if (tower.target == tower.other) tower.seen += 1;
+    if (world.TryGet<Enemy>(tower.target, out var target)) tower.target = target.next;
+    else tower.target = tower.other;
+    tower.marked.Add(tower.target);
+    if (tower.marked.count > 4) tower.marked.RemoveAt(0);
+}
+
+[Tick]
+system Tower_Write(Tower tower, mut World world)
+{
+    world.Edit<Enemy>(tower.target, target)
+    {
+        target.health -= tower.power;
+    }
+}
+
+[Tick]
+system Tower_WriteGuarded(Tower tower, mut World world)
+{
+    world.Edit<Enemy>(Maybe(tower.target), target)
+    {
+        target.health -= tower.power;
+    }
+}
+
+[Tick]
+system Tower_WriteTested(Tower tower, mut World world)
+{
+    world.Edit<Enemy>(Maybe(tower.target), target)
+    {
+        if (!(target.health <= 0))
+        {
+            target.health -= tower.power;
+            target.armor = 0;
+        }
+    }
+}
+
+[Tick]
+system Tower_WriteSeveral(Tower tower, mut World world)
+{
+    world.Edit<Enemy>(tower.target, target)
+    {
+        target.health -= tower.power;
+        target.armor += 1;
+        target.aim = tower.at;
+    }
+}
+
+[Tick]
+system Tower_WriteIf(Tower tower, mut World world)
+{
+    world.Edit<Enemy>(Maybe(tower.target), target)
+    {
+        if (target.health > tower.power) target.health -= tower.power;
+    }
+}
+
+[Tick]
+system Tower_WriteLoop(Tower tower, mut World world)
+{
+    world.Edit<Enemy>(tower.target, target)
+    {
+        for (int i = 0; i < tower.power; i++) target.health -= i;
+    }
+}
+
+[Tick]
+system Tower_WriteFromBody(Tower tower, mut World world)
+{
+    var targetMass = world.Get<Body>(tower.target).mass;
+    world.Edit<Enemy>(Maybe(tower.target), target)
+    {
+        target.health -= int(targetMass);
+    }
+}
+
+[Tick]
+system Tower_WriteFromBefore(Tower tower, mut World world)
+{
+    var otherArmor = world.GetPrevious<Enemy>(tower.other).armor;
+    world.Edit<Enemy>(tower.target, target)
+    {
+        target.health -= otherArmor;
+    }
+}
+
+[Tick]
+system Tower_WriteFromOther(Tower tower, mut World world)
+{
+    var otherArmor = world.Get<Enemy>(tower.other).armor;
+    world.Edit<Enemy>(tower.target, target)
+    {
+        target.health -= otherArmor;
+    }
+}
+
+[Tick]
+system Tower_WriteOwnToo(mut Tower tower, mut World world)
+{
+    if (!world.Has<Enemy>(tower.target)) return;
+    world.Edit<Enemy>(tower.target, target)
+    {
+        target.health -= tower.power;
+    }
+    tower.seen += 1;
+}
+
+[Tick]
+system Tower_Fire(Tower tower, mut World world)
+{
+    if (tower.cooldown > 0) return;
+    if (!world.Has<Enemy>(tower.target)) return;
+    var healthChange = int((tower.power * Math.Sqrt(tower.reach)));
+    world.Edit<Enemy>(tower.target, target)
+    {
+        if (!(target.health <= 0))
+        {
+            target.health -= healthChange;
+        }
+    }
+}
+
+[Tick]
+system Tower_FireIf(Tower tower, mut World world)
+{
+    if (world.Has<Enemy>(tower.target) && tower.cooldown <= 0)
+    {
+        var healthChange = int((tower.power * Math.Sqrt(tower.reach)));
+        world.Edit<Enemy>(Maybe(tower.target), target)
+        {
+            if (target.armor < tower.power) target.health -= healthChange;
+        }
+    }
+}
+
+[Tick]
+system Tower_FireLight(Tower tower, mut World world)
+{
+    if (tower.cooldown > 0) return;
+    world.Edit<Enemy>(Maybe(tower.target), target)
+    {
+        target.health -= tower.power;
+    }
+}
+
+[Tick]
+system Tower_Turn(Transform transform, Tower tower, mut World world)
+{
+    var newAim = UnityVector3Normalized((tower.at - transform.localPosition));
+    world.Edit<Enemy>(tower.target, target)
+    {
+        target.aim = newAim;
+    }
+}
+
+[Tick]
+system Tower_WriteCall(Tower tower, mut World world)
+{
+    world.Edit<Enemy>(tower.target, target)
+    {
+        Enemy_Hit(target, tower.power);
+    }
+}
+
+[Tick]
+system Tower_WriteMaybe(Tower tower, mut World world)
+{
+    world.Edit<Enemy>(Maybe(tower.target), target)
+    {
+        Enemy_Hit(target, tower.power);
+    }
+}
+
+[Tick]
+system Tower_WriteHelper(mut Tower tower, mut World world)
+{
+    if (!Game_Alive(world, tower.target)) return;
+    tower.seen = Game_Worth(world.Get<Enemy>(tower.target));
+    world.Edit<Enemy>(tower.target, target)
+    {
+        Game_Weaken(target, 2);
+    }
+}
+
+[Tick]
+system Tower_WriteThrough(Tower tower, mut World world)
+{
+    if (tower.cooldown > 0) return;
+    Tower_Wound(tower, world, int((tower.power * Math.Sqrt(tower.reach))));
+}
+
+[Tick]
+system Tower_WriteEach(Tower tower, mut World world)
+{
+    foreach (var enemy in tower.marked)
+    {
+        world.Edit<Enemy>(enemy, otherEnemy)
+        {
+            otherEnemy.health -= 1;
+        }
+    }
+}
+
+[Tick]
+system Tower_Others(mut Tower tower, World world)
+{
+    tower.seen = int(world.Get<Body>(tower.target).mass) + world.Get<Armor>(tower.target).plates;
+    if (world.Has<Body>(tower.target)) tower.seen += int(world.Get<Body>(tower.target).velocity.x);
+    if (world.TryGet<Armor>(tower.target, out Armor armor)) tower.seen += armor.plates;
+    if (world.Has<Armor>(tower.target)) tower.seen += 1;
+    tower.at = world.Get<Transform>(tower.target).localPosition;
+}
+
+[Tick]
+system Tower_OthersWrite(Tower tower, mut World world)
+{
+    world.Edit<Body>(tower.target, body)
+    {
+        body.velocity = tower.at;
+    }
+}
+
+[Tick]
+system Tower_OthersMove(Tower tower, mut World world)
+{
+    world.Edit<Transform>(tower.target, targetTransform)
+    {
+        targetTransform.localPosition = tower.at;
+    }
+}
+
+[Tick]
+system Tower_Entities(Tower tower, World world)
+{
+    if (world.TryGet<Enemy>(tower.target, out var target) && Enemy_IsDead(target))
+    {
+        tower.target.Send(Shot { victim = tower.other, damage = tower.power });
+        tower.target.Remove(Armor);
+        tower.target.Destroy();
+    }
+    if (world.TryGet<Enemy>(tower.other, out var other) && other.health > 100) Maybe(tower.other).Remove(Enemy);
+}
+
+[Tick]
+system Tower_Commands(Tower tower)
+{
+    if (tower.seen > 100) tower.target.Enemy_Stun();
+}
+
+command(Entity<Enemy> at) Tower_Aim(mut Tower tower, PlayerID sender)
+{
+    tower.target = at;
+}
+
+[Tick]
+system Tower_Objects(mut Tower tower, World world)
+{
+    tower.seen = world.Get<Enemy>(tower.target).health;
+    if (world.TryGet<Armor>(tower.target, out Armor armor)) tower.seen += armor.plates;
+    if (tower.target == tower.other) tower.seen += 1;
+    if (world.TryGet<Enemy>(tower.guards[0], out var enemy)) tower.seen += enemy.health;
+    tower.guards[1] = tower.target;
+}
+
+[Tick]
+system Tower_OthersBefore(mut Tower tower, World world)
+{
+    tower.seen = world.GetPrevious<Armor>(tower.target).plates;
+    if (world.HasPrevious<Body>(tower.target)) tower.seen += 1;
+    if (world.GetPrevious<Tower>(this).seen > tower.seen) tower.seen += 1;
+}
+
+[Tick]
+system Tower_Parents(mut Tower tower, World world)
+{
+    var owner = NearestWithEnemy(world, this);
+    if (world.TryGet<Enemy>(owner, out var enemy)) tower.seen += enemy.health;
+    var above = NearestWithEnemy(world, tower.target);
+    if (above != tower.target) tower.target = above;
+}
+
+event Shot
+{
+    Entity<Enemy> victim;
+    int damage;
+}
+
+int Enemy_Left(Enemy enemy, int after)
+{
+    return enemy.health - after;
+}
+
+bool Enemy_IsDead(Enemy enemy)
+{
+    return enemy.health <= 0;
+}
+
+void Enemy_Hit(mut Enemy enemy, int damage)
+{
+    enemy.health -= damage > enemy.armor ? damage - enemy.armor : 0;
+}
+
+bool Game_Alive(World world, Entity<Enemy> enemy)
+{
+    return world.TryGet<Enemy>(enemy, out var enemy2) && enemy2.health > 0;
+}
+
+int Game_Worth(Enemy enemy)
+{
+    return enemy.health + enemy.armor;
+}
+
+void Game_Weaken(mut Enemy enemy, int by)
+{
+    enemy.armor -= by;
+}
+
+void Tower_Wound(Tower tower, mut World world, int damage)
+{
+    world.Edit<Enemy>(Maybe(tower.target), target)
+    {
+        target.health -= damage;
+    }
+}
+
+// Unity's GetComponentInParent<Enemy>(): the nearest entity with a Enemy, from `from` up its parents; none where there is none.
+Entity<Enemy> NearestWithEnemy(World world, Entity from)
+{
+    Entity none = default;
+    mut var at = from;
+    while (at != none && !world.Has<Enemy>(at))
+        at = world.Parent(at);
+    return Entity<Enemy>(at);
+}
+
+// Unity's Vector3.normalized: the vector over its length, or zero when its length is 1e-5 or less.
+float3 UnityVector3Normalized(float3 value)
+{
+    var length = Math.Length(value);
+    if (length > 0.00001) return value / length;
+    return float3(0);
+}

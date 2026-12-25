@@ -1,0 +1,4 @@
+%YAML 1.1
+--- !u!91 &9100000
+AnimatorController:
+  m_Name: Fighter

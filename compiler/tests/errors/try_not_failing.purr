@@ -1,0 +1,12 @@
+// expect: declare it as 'int Total(...) fails ParseError' to pass the error on, or handle it here with '??', 'is' or '!'
+enum ParseError { Empty }
+int Parse(string text) fails ParseError
+{
+    if (text == "") fail ParseError.Empty;
+    return 1;
+}
+int Total(string a)
+{
+    return try Parse(a);
+}
+scene Main { }

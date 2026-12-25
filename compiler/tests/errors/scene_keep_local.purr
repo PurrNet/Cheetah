@@ -1,0 +1,4 @@
+// expect: only the simulation can keep the match's entities across scene loads. Call Scene.Keep(entity) in a match system or handler
+scene Main { }
+component Manager { }
+view Show(query (with Manager) managers) { foreach (var each in managers) Scene.Keep(each.entity); }

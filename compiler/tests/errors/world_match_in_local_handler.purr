@@ -1,0 +1,9 @@
+// expect: 'Health' belongs to the match, so a local handler's World can't read it
+component Spark { Entity follows; }
+local event Tap { }
+component Health { int value; }
+scene Main { }
+local event(Tap) OnTap(local Spark spark, World world)
+{
+    if (world.Has<Health>(spark.follows)) return;
+}

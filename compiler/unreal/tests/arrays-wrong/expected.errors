@@ -1,0 +1,17 @@
+Wrong.cpp:5:15: error: PUE0005: Append takes a TArray of what this one holds
+    5 | 	Books.Append(Names);
+      | 	             ^
+Wrong.cpp:6:15: error: PUE0005: Append takes a TArray of what this one holds
+    6 | 	Books.Append(5);
+      | 	             ^
+Wrong.cpp:7:8: error: PUE0002: simulated code can't call TArray::Insert this way
+    7 | 	Books.Insert(3);
+      | 	      ^
+      = note: it has Num, IsEmpty, [Index], Last, Top, IsValidIndex, Contains, Find, FindLast, FindByKey, IndexOfByKey, Add, AddUnique, AddDefaulted, Add_GetRef, Emplace, Push, Pop, Insert, Append, +=, Init, SetNum, Remove, RemoveSingle, RemoveAt, their Swap forms, Swap, Empty, Reset, Sort, StableSort, and with a lambda ContainsByPredicate, FindByPredicate, IndexOfByPredicate, FindLastByPredicate, FilterByPredicate, RemoveAll and RemoveAllSwap
+Wrong.cpp:9:2: error: PUE0005: Fixed is const
+    9 | 	Fixed.Swap(0, 1);
+      | 	^
+Wrong.cpp:10:8: error: PUE0002: simulated code can't call TArray::HeapPop this way
+   10 | 	Books.HeapPop();
+      | 	      ^
+      = note: keep the array sorted by Sort(...), or take the first by Algo::MinElement(Items, ...)

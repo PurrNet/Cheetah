@@ -1,0 +1,90 @@
+// Two systems that change two fields of one component where their rows are, side by side.
+// Each reads Body through its query, so its rows are
+// written in place, on one thread; and their fields don't meet, so the schedule has them alongside each other. Both
+// read Body.position, which neither writes, and whose pages something else holds as a tick starts: each loop's index
+// holds the pages it was made of (in the build with loop indexes), and writers_alongside_test.c keeps a copy of the
+// world across a tick (in both builds). A task that took position's lanes to write would copy a page held elsewhere
+// and write the table's page pointer while the other task read it, or copied the same page: two copies, each letting
+// go of the table's one reference, and the page given back while the copy of the world or the index still has it.
+// Warm does the same to a component wide enough that its task takes the columns in a loop (LANES_LOOPED in
+// codegen.c), beside Shine, which reads the lanes Warm only reads.
+
+component Body
+{
+    float3 position;
+    float3 velocity;
+    float radius = 1;
+}
+
+component Mover { }
+
+// 37 lanes
+component Trail
+{
+    float[36] marks;
+    float heat;
+}
+
+component Glow { float level; }
+
+// One entity in a hundred: Warm's query goes through these alone
+component Beacon { }
+
+scene Main { }
+
+// A number from 0 to 1 for `i`, the same everywhere
+float Spread(int i, int salt)
+{
+    return float((i * 7919 + salt * 104729) % 1000) / 1000.0f;
+}
+
+event(EarlySpawned) Setup(with Main)
+{
+    for (var i = 0; i < 1500; i++)
+    {
+        var at = float3(Spread(i, 1) * 40.0f - 20.0f, Spread(i, 2) * 40.0f - 20.0f, Spread(i, 3) * 2.0f);
+        mut var trail = Trail { heat = Spread(i, 7) };
+        for (var k = 0; k < 36; k++) trail.marks[k] = Spread(i + k, 8);
+        var body = Body { position = at, velocity = float3(Spread(i, 4) - 0.5f, Spread(i, 5) - 0.5f, 0.0f), radius = 1.0f + Spread(i, 6) };
+        if (i % 100 == 0) Spawn(body, trail, Glow, Mover, Beacon);
+        else Spawn(body, trail, Glow, Mover);
+    }
+}
+
+// Writes radius; reads its own and its neighbours' positions
+system Grow(mut Body body, with Mover, query (Body other, with Mover) movers)
+{
+    mut var near = 0;
+    foreach (var m in movers)
+    {
+        if (Math.DistanceSq(m.other.position, body.position) > 1.0f) continue;
+        near += 1;
+    }
+    body.radius = body.radius * 0.75f + float(near) * 0.0625f;
+}
+
+// Writes velocity; reads its own and its neighbours' positions
+system Push(mut Body body, with Mover, query (Body other, with Mover) movers)
+{
+    foreach (var m in movers)
+    {
+        if (Math.DistanceSq(m.other.position, body.position) > 1.0f) continue;
+        body.velocity += (body.position - m.other.position) * 0.001f;
+    }
+    body.velocity = body.velocity * 0.5f;
+}
+
+// Writes heat; reads every lane of its own Trail, and the beacons' first marks
+system Warm(mut Trail trail, with Mover, query (Trail other, with Beacon) beacons)
+{
+    mut var sum = trail.heat;
+    for (var k = 0; k < 36; k++) sum += trail.marks[k];
+    foreach (var b in beacons) sum += b.other.marks[0] * 0.01f;
+    trail.heat = sum * 0.03f;
+}
+
+// Reads the marks Warm only reads, alongside it
+system Shine(mut Glow glow, Trail trail)
+{
+    glow.level = glow.level * 0.5f + trail.marks[3] + trail.marks[35];
+}

@@ -1,0 +1,10 @@
+// expect: Storage.Save can't be awaited. Write 'Storage.Save(key, bytes);'
+// expect: it runs after the tick ends, and any later load sees the result
+scene Main { }
+singleton Seen { int saved; }
+async void Keep(mut Seen seen)
+{
+    await Storage.Save("chunk", [1, 2]);
+    seen.saved += 1;
+}
+system Ask(mut Seen seen) { if (seen.saved == 0) Keep(seen); }

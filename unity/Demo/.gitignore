@@ -1,0 +1,26 @@
+# What Unity, purr and the setup make as the project is opened, built and played: none of it is the project.
+/Library/
+/Temp/
+/Logs/
+/obj/
+/UserSettings/
+/Build/
+/Builds/
+/*.csproj
+/*.sln
+/*.slnx
+/Packages/packages-lock.json
+# The C# purr writes of the game, a package of its own that each build makes again
+/Packages/dev.purrnet.cheetah.generated/
+# PurrNet's package, which `node unity/demo.mjs setup --purrnet <folder>` copies from the folder named, and what
+# says which folder it copied as it was then
+/Packages/dev.purrnet.purrnet/
+/Packages/.purrnet-copied
+# Unity writes its default for every setting as it opens a project. The project keeps these: the editor it is for,
+# the scene a build starts in (its first is where the match starts), the Input Manager (Unity's own names and the
+# eight joystick axes the simulation reads a pad by), and PurrNet's settings at PurrNet's defaults.
+/ProjectSettings/*
+!/ProjectSettings/ProjectVersion.txt
+!/ProjectSettings/EditorBuildSettings.asset
+!/ProjectSettings/InputManager.asset
+!/ProjectSettings/PurrNetSettings.asset

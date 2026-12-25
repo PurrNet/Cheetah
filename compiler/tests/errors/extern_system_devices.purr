@@ -1,0 +1,5 @@
+// expect: a system written in C can't read the devices yet
+// expect: copy what it needs into a component from a system written in Purr
+scene Main { }
+component Body { float x; }
+extern system Steer(mut Body body, Devices devices);

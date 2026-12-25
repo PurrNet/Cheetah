@@ -1,0 +1,109 @@
+settings
+{
+    title = "Predicted and confirmed";
+    tickRate = 30;
+    maxPlayers = 4;
+}
+
+scene Main { }
+
+component Body
+{
+    [Position] float2 position;
+    Color color;
+    local float2 predicted;
+    local float2 confirmed;
+    local bool mine;
+}
+
+singleton Roster
+{
+    Map<PlayerID, Entity> bodies;
+    int arrivals;
+}
+
+local singleton Aim
+{
+    float2 world;
+    bool moved;
+}
+
+local singleton Camera
+{
+    float2 center;
+    float size;
+    float2 screen = float2(640, 480);
+}
+
+local singleton Hud
+{
+    string status;
+}
+
+input Steer
+{
+    [Absolute, Clamp(-3, 3)] float2 target;
+    [Absolute] bool steering;
+
+    Sample(Devices devices, Aim aim)
+    {
+        target = aim.world;
+        steering = aim.moved;
+    }
+}
+
+event(PlayerJoined joined) PredictionExample_Arrive(mut Roster roster)
+{
+    var first = roster.arrivals % 2 == 0;
+    roster.arrivals += 1;
+    roster.bodies[joined.player] = Spawn(Body { position = float2(first ? -1 : 1, 0), color = first ? Color(0.98, 0.75, 0.14) : Color(0.18, 0.83, 0.75) }, Owner { player = joined.player });
+}
+
+event(PlayerLeft left) PredictionExample_Depart(mut Roster roster)
+{
+    roster.bodies[left.player].Destroy();
+    roster.bodies.Remove(left.player);
+}
+
+[Tick]
+system PredictionExample_Follow(Steer steer, mut Body body, Time time)
+{
+    if (!steer.steering) return;
+    var way = steer.target - body.position;
+    var step = 2.5 * time.dt;
+    body.position += Math.Length(way) > step ? Math.Normalize(way) * step : way;
+}
+
+view PredictionExample_Point(Devices devices, mut Aim aim, mut Camera camera)
+{
+    camera.center = float2(0, 0.3);
+    camera.size = 2.4;
+    aim.world = PredictionExample_ToWorld(camera, devices.pointer.position);
+    if (Math.LengthSq(devices.pointer.delta) > 0) aim.moved = true;
+}
+
+view PredictionExample_Confirmed(verified Body server, mut Body body)
+{
+    body.confirmed = server.position;
+}
+
+view PredictionExample_Predicted(mut Body body)
+{
+    body.predicted = body.position;
+    body.mine = false;
+}
+
+view PredictionExample_Mine(mut Body body, with ownership)
+{
+    body.mine = true;
+}
+
+view PredictionExample_Connection(Session session, mut Hud hud)
+{
+    hud.status = session.server ? "This machine runs the server" : $"{session.ping} ms round trip to the server";
+}
+
+float2 PredictionExample_ToWorld(Camera camera, float2 place)
+{
+    return camera.center + (place - camera.screen * 0.5) * (camera.size * 2 / camera.screen.y);
+}

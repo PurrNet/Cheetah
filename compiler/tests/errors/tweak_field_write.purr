@@ -1,0 +1,5 @@
+// expect: 'kick' is a tweak, so code can only read it
+component Gun { int ammo; tweak float kick = 0.1; }
+scene Main { }
+event(EarlySpawned) Arm(with Main) { Spawn(Gun { }); }
+system Fire(mut Gun gun) { gun.kick = 2; }

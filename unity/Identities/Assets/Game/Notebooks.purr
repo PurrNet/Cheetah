@@ -1,0 +1,50 @@
+// What a script reads, writes and sends through the runner as dev.purrnet.cheetah.generated's own types, which no
+// other file of the game declares (Assets/Tests/Play/MatchTests.Structs.cs): a local singleton of the game's .purr,
+// written as its data struct (PurrNet.Cheetah.Game.Notebook) with text and a list in it, which a view answers from
+// the simulation's own local state; a local entity that view spawns when asked, which a view rule on the runner shows;
+// and a command holding a list, sent as its class (PurrNet.Cheetah.Authoring.Stash).
+
+local singleton Notebook
+{
+    int put;
+    string note;
+    List<int> steps;
+    int heard;         // The view's answer: 1, put, 100 a letter of the note and 10000 times the steps' sum
+    int glints;        // How many glints a script asked for...
+    int lit;           // ...how many the view spawned
+    LocalEntity glint; // ...and the last of them
+}
+
+// This machine's alone, spawned by the view: shown in Unity only through a view rule that names it
+component Glint
+{
+    int level;
+}
+
+singleton Stashed
+{
+    int calls;
+    int count;
+    int sum;
+}
+
+view NotebookEcho(mut Notebook notebook)
+{
+    mut int sum = 0;
+    foreach (var step in notebook.steps) sum += step;
+    notebook.heard = 1 + notebook.put + notebook.note.length * 100 + sum * 10000;
+    if (notebook.lit < notebook.glints)
+    {
+        notebook.lit += 1;
+        notebook.glint = local Spawn(Glint { level = notebook.lit * 7 },
+                                     Transform { localPosition = float3(notebook.lit, 40, 0), localRotation = quaternion(0, 0, 0, 1), localScale = float3(1, 1, 1) });
+    }
+}
+
+command(List<int> steps) Stash(mut Stashed stashed, PlayerID sender)
+{
+    _ = sender;
+    stashed.calls += 1;
+    stashed.count = steps.count;
+    foreach (var step in steps) stashed.sum += step;
+}

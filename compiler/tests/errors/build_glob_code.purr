@@ -1,0 +1,4 @@
+// expect: build code can't make a list or a map of files yet. Declare each file separately
+List<string> More() { return ["more"]; }
+asset List<string> notes = More();
+scene Main { }

@@ -1,0 +1,45 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- The tests: weave the fixture, read the IL back, then load what was woven and run it (README beside the folders).
+       The fixture's assemblies are referenced only to be built and copied beside the tests: no code here names a type
+       of theirs, since the ones the tests run are the woven ones, loaded from woven/. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <RollForward>Major</RollForward>
+    <LangVersion>12.0</LangVersion>
+    <AssemblyName>PurrNet.Cheetah.Weaver.Tests</AssemblyName>
+    <RootNamespace>WeaverTests</RootNamespace>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <ImplicitUsings>disable</ImplicitUsings>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="*.cs" />
+    <Compile Include="../../../dev.purrnet.cheetah/Runtime/PurrProjectKey.cs" Link="Runtime/PurrProjectKey.cs" />
+    <Compile Include="../../../dev.purrnet.cheetah/Runtime/Transports/PurrMigrationPlace.cs" Link="Runtime/PurrMigrationPlace.cs" />
+    <Compile Include="../../../dev.purrnet.cheetah/Editor/PurrServerBuild.cs" Link="Editor/PurrServerBuild.cs" />
+    <ProjectReference Include="../Weaver/Weaver.csproj" />
+    <ProjectReference Include="../Api/Api.csproj" />
+    <ProjectReference Include="../Stubs/Stubs.csproj" />
+    <ProjectReference Include="../Mathematics/Mathematics.csproj" />
+    <ProjectReference Include="../Game/Game.csproj" />
+    <ProjectReference Include="../Other/Other.csproj" />
+    <ProjectReference Include="../Messages/Messages.csproj" />
+    <ProjectReference Include="../Bodies/Bodies.csproj" />
+    <ProjectReference Include="../Statics/Statics.csproj" />
+    <ProjectReference Include="../StaticsOther/StaticsOther.csproj" />
+    <ProjectReference Include="../Kin/Kin.csproj" />
+    <ProjectReference Include="../Views/Views.csproj" />
+    <ProjectReference Include="../Workers/Workers.csproj" />
+    <ProjectReference Include="../Dev/Dev.csproj" />
+    <None Include="../Dev/Weaver.Dev.identities.json" Link="facts-dev/Weaver.Dev.identities.json" CopyToOutputDirectory="PreserveNewest" />
+    <PackageReference Include="Mono.Cecil" Version="0.11.5" />
+    <None Include="../Game/Weaver.Game.identities.json" Link="facts/Weaver.Game.identities.json" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="Weaver.Missing.identities.json" Link="facts/Weaver.Missing.identities.json" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../Kin/Weaver.Kin.identities.json" Link="facts-kin/Weaver.Kin.identities.json" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../Views/Weaver.Views.identities.json" Link="facts-views/Weaver.Views.identities.json" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../Workers/Weaver.Workers.identities.json" Link="facts-workers/Weaver.Workers.identities.json" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="local-uses.json" Link="fixtures/local-uses.json" CopyToOutputDirectory="PreserveNewest" />
+    <!-- The statics' fixture's facts, in a folder of their own: the game's are read with every file beside them -->
+    <None Include="../Statics/Weaver.Statics.identities.json" Link="kept-facts/Weaver.Statics.identities.json" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

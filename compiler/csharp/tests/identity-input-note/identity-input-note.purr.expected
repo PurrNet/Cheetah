@@ -1,0 +1,130 @@
+settings
+{
+    title = "Input";
+    tickRate = 30;
+    maxPlayers = 2;
+}
+
+input Aim
+{
+    [Absolute] float3 at;
+    [DontExtrapolate] bool fire;
+}
+
+component Crosshair
+{
+    local float3 shown;
+}
+
+component Driver
+{
+    float2 steer;
+    float gas;
+    bool horn;
+}
+
+[Tick]
+system Driver_OnTick(mut Driver driver, Devices devices, with Owner)
+{
+    driver.horn = devices.keyboard.space.pressed;
+    if (!devices.gamepad.connected) return;
+    driver.steer = devices.gamepad.leftStick;
+    driver.gas = devices.gamepad.rightTrigger;
+}
+
+component Mover
+{
+    float speed = 5.0;
+    float3 velocity;
+    int jumps;
+    int slot;
+}
+
+[Tick]
+system Mover_OnTick(mut Transform transform, mut Mover mover, Time time, Devices devices, with Owner)
+{
+    float x = UnityEngine.Axes.Horizontal.Raw(devices);
+    float z = UnityEngine.Axes.Vertical.Raw(devices);
+    mover.speed = devices.keyboard.leftShift.pressed ? 8.0 : 5.0;
+    mover.velocity = float3(x, 0, z) * mover.speed;
+    transform.localPosition += mover.velocity * time.delta;
+    if (UnityEngine.Axes.Jump.Down(devices)) mover.jumps++;
+    for (int i = 0; i < 9; i++)
+    {
+        if (UnityInputDigitDown(devices.keyboard, 1 + i)) mover.slot = i;
+    }
+}
+
+scene Main { }
+
+event(PlayerJoined joined) Game_AddPlayer()
+{
+    Spawn(Mover, Transform, Owner { player = joined.player });
+    Spawn(Driver, Owner { player = joined.player });
+    Spawn(Turret, Owner { player = joined.player });
+    Spawn(Crosshair);
+}
+
+component Turret
+{
+    float3 target;
+    int shots;
+}
+
+[Tick]
+system Turret_OnTick(mut Turret turret, Aim aim, with Owner)
+{
+    turret.target = aim.at;
+    if (aim.fire) turret.shots++;
+}
+
+// Unity's `KeyCode.Alpha0 + n`: the key the number names, as it goes down, and none for a number past the last.
+bool UnityInputDigitDown(Keyboard keys, int n)
+{
+    switch (n)
+    {
+        case 0: return keys.digit0.down;
+        case 1: return keys.digit1.down;
+        case 2: return keys.digit2.down;
+        case 3: return keys.digit3.down;
+        case 4: return keys.digit4.down;
+        case 5: return keys.digit5.down;
+        case 6: return keys.digit6.down;
+        case 7: return keys.digit7.down;
+        case 8: return keys.digit8.down;
+        case 9: return keys.digit9.down;
+        default: return false;
+    }
+}
+
+// The Input Manager's buttons and axes the game's C# reads by name (ProjectSettings/InputManager.asset, or Unity's
+// defaults where there is none), each read from every entry of that name as Unity reads them, with no easing
+namespace UnityEngine.Axes.Horizontal
+{
+    float Raw(Devices devices)
+    {
+        mut float value = ((devices.keyboard.rightArrow.pressed || devices.keyboard.d.pressed) ? 1.0 : 0.0) - ((devices.keyboard.leftArrow.pressed || devices.keyboard.a.pressed) ? 1.0 : 0.0);
+        float axis2 = Math.Abs(devices.gamepad.leftStick.x) > 0.19 ? devices.gamepad.leftStick.x : 0.0;
+        if (Math.Abs(axis2) > Math.Abs(value)) value = axis2;
+        return value;
+    }
+}
+
+namespace UnityEngine.Axes.Jump
+{
+    bool Down(Devices devices)
+    {
+        return devices.keyboard.space.down || devices.gamepad.buttonNorth.down;
+    }
+}
+
+namespace UnityEngine.Axes.Vertical
+{
+    float Raw(Devices devices)
+    {
+        mut float value = ((devices.keyboard.upArrow.pressed || devices.keyboard.w.pressed) ? 1.0 : 0.0) - ((devices.keyboard.downArrow.pressed || devices.keyboard.s.pressed) ? 1.0 : 0.0);
+        float axis2 = Math.Abs(devices.gamepad.leftStick.y) > 0.19 ? devices.gamepad.leftStick.y : 0.0;
+        if (Math.Abs(axis2) > Math.Abs(value)) value = axis2;
+        return value;
+    }
+}

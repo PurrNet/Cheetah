@@ -1,0 +1,89 @@
+settings
+{
+    title = "Physics in 3D";
+    maxPlayers = 1;
+}
+
+component Crate { }
+
+component Ball { }
+
+scene Main { }
+
+local singleton Camera
+{
+    float3 position;
+    quaternion rotation;
+    float fov;
+    float2 pixels = float2(1280, 720);
+}
+
+local singleton Picture
+{
+    List<SeenCrate> crates;
+    List<SeenBall> balls;
+    string hud;
+}
+
+event(EarlySpawned) Physics3D_Build(with Main)
+{
+    Spawn(Box3D.Body { type = Box3D.BodyType.Static, position = float3(0, -0.5, 0) }, Box3D.Box { size = float3(12, 1, 12) });
+    for (var i = 0; i < 20; i++) Spawn(Box3D.Body { position = float3(-2.2 + 1.1 * (i % 5), 0.5 + i / 5, 0) }, Box3D.Box, Crate);
+}
+
+command(float3 from, float3 towards) Physics3D_Throw(PlayerID sender)
+{
+    Spawn(Box3D.Body { position = from, velocity = towards * 30 }, Box3D.Sphere { radius = 0.35, density = 2000 }, Ball);
+}
+
+[Tick]
+system Physics3D_Fall(Box3D.Body body)
+{
+    if (body.position.y < -10) this.Destroy();
+}
+
+view Physics3D_Look(Devices devices, mut Camera camera, mut Picture picture)
+{
+    camera.position = float3(0, 5, -10);
+    camera.rotation = quaternion.Euler(float3(0.34, 0, 0));
+    camera.fov = 50;
+    picture.crates.Clear();
+    picture.balls.Clear();
+    if (!devices.pointer.press.down) return;
+    Physics3D_Throw(camera.position, Physics3D_Through(devices.pointer.position, camera));
+}
+
+view Physics3D_Crates(Box3D.Body body, Box3D.Box box, mut Picture picture, with Crate)
+{
+    picture.crates.Add(SeenCrate { position = body.position, size = box.size, rotation = body.rotation });
+}
+
+view Physics3D_Balls(Box3D.Body body, Box3D.Sphere sphere, mut Picture picture)
+{
+    picture.balls.Add(SeenBall { position = body.position, radius = sphere.radius });
+}
+
+view Physics3D_Hud(mut Picture picture)
+{
+    picture.hud = $"Tap to throw a ball: {picture.balls.count} in play, {picture.crates.count} crates";
+}
+
+struct SeenCrate
+{
+    float3 position;
+    float3 size;
+    quaternion rotation;
+}
+
+struct SeenBall
+{
+    float3 position;
+    float radius;
+}
+
+float3 Physics3D_Through(float2 position, Camera camera)
+{
+    var half = camera.pixels * 0.5;
+    var across = (position - half) / half.y * Math.Tan(Math.Radians(camera.fov) * 0.5);
+    return Math.Normalize(Math.Rotate(camera.rotation, float3(across.x, across.y, 1)));
+}

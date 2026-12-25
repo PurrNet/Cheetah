@@ -1,0 +1,12 @@
+// expect: a parallel loop's step can't start tasks
+component Body { float x; Entity friend; }
+event Hit { }
+scene Main { }
+async void Later() { await Wait.Seconds(1); }
+system Hits(query (Body body) bodies)
+{
+    parallel (var f in bodies)
+    {
+        if (f.body.x > 1) Later();
+    }
+}

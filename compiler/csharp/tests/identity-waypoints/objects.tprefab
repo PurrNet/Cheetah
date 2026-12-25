@@ -1,0 +1,17 @@
+prefab Route
+{
+    offered Transform { localPosition = float3(0, 0, 0) };
+    Waypoints;
+    entity Point { offered Transform { localPosition = float3(0, 0, 4) }; }
+    entity Point_2 { offered Transform { localPosition = float3(4, 0, 4) }; }
+    entity Point_3 { offered Transform { localPosition = float3(4, 0, 0) }; }
+}
+prefab Walker
+{
+    offered Transform { localPosition = float3(0, 0, 0) };
+    Creep { speed = 3 };
+}
+prefab Start
+{
+    Level { route = Route, creep = Walker };
+}

@@ -1,0 +1,94 @@
+settings
+{
+    title = "Unity's Rigidbody sent to a place over a step, run";
+    tickRate = 50;
+    maxPlayers = 1;
+}
+
+component Hopper
+{
+    int ticks;
+}
+
+[Tick]
+system Hopper_Hop(mut Hopper hopper, mut Box3D.Target target, with Box3D.Body)
+{
+    hopper.ticks += 1;
+    if (hopper.ticks == 20) UnityMovePosition(target, float3(-15, 4, -3));
+}
+
+component Platform
+{
+    int ticks;
+    float3 place;
+    float3 speed;
+}
+
+[Tick]
+[FixedStep]
+system Platform_FixedUpdate(mut Platform platform, Box3D.Body rb, mut Box3D.Target target)
+{
+    platform.ticks += 1;
+    platform.place = rb.position;
+    platform.speed = rb.velocity;
+    if (platform.ticks >= 10 && platform.ticks < 70) UnityMovePosition(target, rb.position + float3(1, 0, 0) * 0.05);
+}
+
+scene Main { }
+
+component Crate { }
+
+event(EarlySpawned) Rules_Setup(with Main)
+{
+    Spawn(Box3D.Body { type = Box3D.BodyType.Static, position = float3(0, -0.5, 0) }, Box3D.Box { size = float3(40, 1, 40) });
+    Spawn(Platform, Box3D.Body { type = Box3D.BodyType.Kinematic, position = float3(-8, 1, 0) }, Box3D.Box { size = float3(4, 0.2, 4), friction = 1 }, Box3D.Target);
+    Spawn(Crate, Box3D.Body { type = Box3D.BodyType.Dynamic, position = float3(-8, 1.35, 0) }, Box3D.Box { size = float3(0.5, 0.5, 0.5), friction = 1 });
+    Spawn(Hopper, Box3D.Body { type = Box3D.BodyType.Dynamic, position = float3(10, 0.25, -3) }, Box3D.Sphere { radius = 0.25 }, Box3D.Target);
+    Spawn(Turner, Box3D.Body { type = Box3D.BodyType.Kinematic, position = float3(5, 2, 5) }, Box3D.Box, Box3D.Target);
+}
+
+component Turner
+{
+    int ticks;
+}
+
+[Tick]
+system Turner_Turn(mut Turner turner, Box3D.Body rb, mut Box3D.Target target)
+{
+    turner.ticks += 1;
+    if (turner.ticks == 30)
+    {
+        UnityMovePosition(target, rb.position + float3(0, 0, 1));
+        UnityMoveRotation(target, quaternion.Euler(float3(0, 90, 0) * 0.017453292));
+    }
+    if (turner.ticks == 40) Turner_Turned(target);
+}
+
+void Turner_Turned(mut Box3D.Target target)
+{
+    UnityMove(target, float3(5, 2, 5), quaternion.identity);
+}
+
+// Unity's Rigidbody.Move: both
+void UnityMove(mut Box3D.Target target, float3 position, quaternion rotation)
+{
+    target.position = position;
+    target.rotation = rotation;
+    target.moves = true;
+    target.turns = true;
+}
+
+// Unity's Rigidbody.MovePosition: where the body is to be after the next step (Box3D.Target), which takes a
+// kinematic one there over the step and puts any other there as it starts
+void UnityMovePosition(mut Box3D.Target target, float3 position)
+{
+    target.position = position;
+    target.moves = true;
+}
+
+// Unity's Rigidbody.MoveRotation: how the body is to be turned after the next step, the same way
+void UnityMoveRotation(mut Box3D.Target target, quaternion rotation)
+{
+    target.rotation = rotation;
+    target.turns = true;
+}

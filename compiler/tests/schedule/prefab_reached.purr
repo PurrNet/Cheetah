@@ -1,0 +1,56 @@
+// A Spawn through a value read from a component nothing in the game can have is a Spawn of nothing: there's no entity
+// to read it from (compiler/src/prefab_reached.inc). Here nothing has a Spawner, as in a Unity game with no
+// PlayerSpawner, so none of its Spawns makes a Wolf, a Bear or a Lair; so nothing has a Lair, and what it holds makes
+// none either. The Spawns of what a Den, a Chest, a Hand, a Bag and a Trap hold are those of every Enemy: a scene's text
+// has the Den, code spawns a Chest, adds a Hand, makes a Bag of its own, and a Trap is in what the Den makes.
+
+component Enemy { int rank; }
+struct Wave { Prefab<Enemy> what; int many; }
+
+component Spawner { Prefab player; Prefab<Enemy> other; List<Prefab<Enemy>> list; List<Wave> waves; }
+component Lair { Prefab<Enemy> what; }
+
+component Den { Prefab<Enemy> what; }
+component Chest { Prefab<Enemy> what; }
+component Hand { Prefab<Enemy> what; }
+component Bag { Prefab<Enemy> what; }
+component Trap { Prefab<Enemy> what; }
+
+scene Main { }
+
+prefab Wolf { offered Transform; Enemy; Trap { what = Bear }; }
+prefab Bear { offered Transform; Enemy; }
+prefab Cave { offered Transform; Lair { what = Wolf }; }
+prefab Level { offered Transform; entity Home { offered Transform; Den { what = Bear }; } }
+
+event(EarlySpawned) Setup(with Main)
+{
+    Spawn(Level);
+    Spawn(Chest { what = Wolf });
+}
+
+// Through the field, a local, a list's element, a struct in a list, and a function's parameter
+system MakePlayer(Spawner spawner) { Spawn(spawner.player); }
+system MakeOther(Spawner spawner)
+{
+    mut Prefab<Enemy> what = spawner.other;
+    if (spawner.list.count > 0) what = spawner.list[0];
+    Spawn(what);
+}
+system MakeWaves(Spawner spawner) { foreach (var wave in spawner.waves) Make(wave.what); }
+void Make(Prefab<Enemy> what) { Spawn(what); }
+system MakeFirst(Spawner spawner) { MakeOne(spawner.waves[0].what); }
+void MakeOne(Prefab<Enemy> what) { Spawn(what); }
+
+system MakeLair(Lair lair) { Spawn(lair.what); }
+
+system MakeDen(Den den) { Spawn(den.what); }
+system MakeChest(Chest chest) { Spawn(chest.what); }
+system MakeHand(Hand hand) { Spawn(hand.what); }
+system GiveHand(with Den, without Hand) { this.Add(Hand { what = Wolf }); }
+system MakeBag(with Den)
+{
+    var bag = Bag { what = Wolf };
+    Spawn(bag.what);
+}
+system MakeTrap(Trap trap) { Spawn(trap.what); }

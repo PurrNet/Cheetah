@@ -1,0 +1,6 @@
+// expect: 'Physics' already has a Resident field
+singleton Physics
+{
+    Resident state;
+    Resident other;
+}

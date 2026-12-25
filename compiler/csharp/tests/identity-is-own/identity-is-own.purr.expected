@@ -1,0 +1,96 @@
+settings
+{
+    title = "IsOwn";
+    tickRate = 10;
+    maxPlayers = 1;
+}
+
+component Runner
+{
+    Entity<Runner> target;
+    List<Entity<Runner>> near = [];
+    int hp = 10;
+    int seen;
+}
+
+[Tick]
+system Runner_Named(Runner runner, mut World world)
+{
+    if (world.Has<Runner>(runner.target))
+    {
+        world.Edit<Runner>(runner.target, otherRunner)
+        {
+            otherRunner.hp -= 1;
+        }
+    }
+}
+
+[Tick]
+system Runner_NamedAnd(mut Runner runner, World world)
+{
+    if (world.Has<Runner>(runner.target) && world.Get<Runner>(runner.target).hp > 3) runner.seen = world.Get<Runner>(runner.target).hp;
+}
+
+[Tick]
+system Runner_Guard(Runner runner, mut World world)
+{
+    if (!(world.Has<Runner>(runner.target))) return;
+    world.Edit<Runner>(runner.target, otherRunner)
+    {
+        otherRunner.hp -= 1;
+    }
+}
+
+[Tick]
+system Runner_GuardNot(Runner runner, mut World world)
+{
+    if (!world.Has<Runner>(runner.target)) return;
+    world.Edit<Runner>(runner.target, otherRunner)
+    {
+        otherRunner.hp -= 1;
+    }
+}
+
+[Tick]
+system Runner_Plain(mut Runner runner, World world)
+{
+    if (world.Has<Runner>(runner.target)) runner.seen++;
+    if (!world.Has<Runner>(runner.target)) runner.seen--;
+}
+
+[Tick]
+system Runner_Any(mut Runner runner, World world)
+{
+    if (world.Has<Runner>(runner.target)) runner.seen += world.Get<Runner>(runner.target).hp;
+}
+
+[Tick]
+system Runner_As(Runner runner, mut World world)
+{
+    var other = runner.target;
+    world.Edit<Runner>(Maybe(other), otherRunner)
+    {
+        otherRunner.hp -= 1;
+    }
+}
+
+[Tick]
+system Runner_Rows(Runner runner, mut World world)
+{
+    foreach (var each in runner.near)
+    {
+        if (!world.Has<Runner>(each)) continue;
+        world.Edit<Runner>(each, otherRunner)
+        {
+            otherRunner.hp -= 1;
+        }
+    }
+}
+
+scene Main { }
+
+event(EarlySpawned) Support_Setup(with Main)
+{
+    var first = Spawn(Runner);
+    Spawn(Runner { target = first });
+}

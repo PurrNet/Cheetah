@@ -1,0 +1,24 @@
+// What a machine hears of the made events of compiler/csharp/tests/identity-coroutines: the events the C# lowering
+// sends for the Views and raises of Flasher.cs, which stand in a coroutine, in a method Invoke calls and in a handler
+// that waits. Unity's runner hears them the same way and plays each as plain C#; here local
+// handlers count them (identity_coroutines_test.c).
+
+local singleton ShownHeard
+{
+    int plain;   // Made events that hold no value: the Views of `animator.SetTrigger("Hit")` and each `sound.Play()`
+    int whole;   // ...and those handed an int
+    int sum;     // What those were handed, summed
+    int last;    // ...and what the last was handed
+}
+
+local event(PurrShown_Game heard) HearShown(mut ShownHeard total)
+{
+    total.plain += 1;
+}
+
+local event(PurrShown_Game_int heard) HearShownWhole(mut ShownHeard total)
+{
+    total.whole += 1;
+    total.sum += heard.a0;
+    total.last = heard.a0;
+}

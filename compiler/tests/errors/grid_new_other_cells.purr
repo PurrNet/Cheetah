@@ -1,0 +1,11 @@
+// expect: Grid2<bool>
+singleton Board
+{
+    Grid2<int> cells;
+}
+
+system Fill(mut Board board)
+{
+    board.cells = Grid2<bool>(3, 3);
+}
+scene Main { }

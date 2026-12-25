@@ -1,0 +1,6 @@
+// expect: put the request in the input, and change the match in a system
+singleton Score { int value; }
+void Add(mut Score score) { score.value += 1; }
+void AddThrough(mut Score score) { Add(score); }
+scene Main { }
+view Change(Score score) { AddThrough(score); }

@@ -1,0 +1,8 @@
+// expect: 'table' is an asset, so it can't be used where a constant is needed
+asset List<byte> table = "../e2e/assets/table.bin";
+
+const int SIZE = table.count;
+
+scene Main
+{
+}

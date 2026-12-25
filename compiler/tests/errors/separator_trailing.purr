@@ -1,0 +1,8 @@
+// expect: invalid number '1_'
+// expect: put '_' only between digits, and use one suffix: L, f, d or deg
+scene Main { }
+
+event(EarlySpawned) Setup(with Main)
+{
+    var x = 1_;
+}

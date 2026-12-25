@@ -1,0 +1,7 @@
+// expect: LOD only works on meshes, and 'hero' is Grid2<Color>
+// expect: put it before a Mesh<V> or SkinnedMesh<V> asset: '[LOD] asset Mesh<Vertex3> rock = "art/rock.glb";'
+[LOD] asset Grid2<Color> hero = "../e2e/assets/hero.png";
+
+scene Main
+{
+}

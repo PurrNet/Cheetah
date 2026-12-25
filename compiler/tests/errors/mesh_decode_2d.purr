@@ -1,0 +1,4 @@
+// expect: a Mesh asset needs a 3D vertex, and the 'position' of 'Flat' is a float2
+struct Flat { float2 position; }
+scene Main { }
+Mesh<Flat> Read(List<byte> data) { return Mesh<Flat>.Decode(data)!; }

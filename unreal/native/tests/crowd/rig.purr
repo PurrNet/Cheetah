@@ -1,0 +1,45 @@
+// What a level would spawn, and the prefab the editor writes for the class that comes later
+event(EarlySpawned) Rig(with Main)
+{
+    for (var i = 0; i < 10000; i++) {
+        Spawn(ASimulatedActor, AWalker { Number = i }, Transform { localPosition = float3(float(i % 100) * 200, float(i / 100) * 200, 0) });
+    }
+    Spawn(ASimulatedActor, ACrowd, Transform { });
+}
+
+// As many numbers as a physics package keeps of a body, others each tick, which no class shows
+component Bulk
+{
+    float3 velocity;
+    float3 spin;
+    float3 impulse;
+    float3 torque;
+    float3 stepPosition;
+    quaternion stepRotation = quaternion.identity;
+    float3 stepVelocity;
+    float3 stepSpin;
+    float3 center;
+    float gravity = 1;
+    float damping;
+    float spinDamping;
+    float mass = 1;
+    float still;
+    bool bullet;
+    bool asleep;
+}
+
+system Lade(mut ACrowd crowd, query (AWalker walker) walkers)
+{
+    if (!crowd.bLades) return;
+    crowd.bLades = false;
+    foreach (var one in walkers) one.entity.Add(Bulk { });
+}
+
+system Carry(mut Bulk bulk)
+{
+    bulk.velocity.x += 1;
+    bulk.stepPosition.y += 0.5;
+    bulk.still += 0.25;
+}
+
+prefab Class_AGuest { ASimulatedActor; AGuest; Transform; }

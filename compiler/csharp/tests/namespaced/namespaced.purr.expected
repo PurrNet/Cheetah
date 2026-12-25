@@ -1,0 +1,29 @@
+scene Main { }
+
+namespace Balls
+{
+    component Body
+    {
+        [Position] float2 position;
+        float2 velocity;
+        local float2 shown;
+    }
+
+    event(EarlySpawned) Game_Setup(with Main)
+    {
+        Spawn(Body { velocity = float2(1, 2) });
+    }
+
+    [Tick]
+    system Game_Move(mut Body body, Time time)
+    {
+        body.position += body.velocity * time.dt;
+        Debug.Log($"{body.position}");
+        if (Random.NextInt(0, 2) == 0) body.velocity.x = -body.velocity.x;
+    }
+
+    view Game_ShowBody(mut Body body)
+    {
+        body.shown = body.position;
+    }
+}

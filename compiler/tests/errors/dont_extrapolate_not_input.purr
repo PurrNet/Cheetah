@@ -1,0 +1,3 @@
+// expect: [DontExtrapolate] can only go on an input's own fields
+struct I { [DontExtrapolate] bool jump; }
+scene Main { }

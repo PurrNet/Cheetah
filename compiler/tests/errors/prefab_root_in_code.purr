@@ -1,0 +1,8 @@
+// expect: Entity has no members
+// expect: 'this.root' only works in a prefab's own values. In code, 'world.Parent(entity)' gives an entity's parent
+scene Main { }
+component Home { Entity home; }
+event(EarlySpawned) Setup(with Main)
+{
+    Spawn(Home { home = this.root });
+}

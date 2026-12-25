@@ -1,0 +1,20 @@
+prefab Soldier
+{
+    offered Transform { localPosition = float3(0, 0, 0) };
+    Unit { health = 20 };
+}
+prefab Archer
+{
+    offered Transform { localPosition = float3(1, 0, 0) };
+    Unit { health = 12 };
+}
+prefab Box
+{
+    offered Transform { localPosition = float3(2, 0, 0) };
+    Crate { weight = 3 };
+}
+prefab Camp
+{
+    offered Transform { localPosition = float3(3, 0, 0) };
+    Barracks { options = [BuildOption { prefab = Soldier, cost = 10 }, BuildOption { prefab = Archer, cost = 25 }], first = BuildOption { prefab = Soldier, cost = 10 }, tiers = [Tier { best = BuildOption { prefab = Archer, cost = 25 }, level = 2 }], unitPrefabs = [Soldier, Archer], cratePrefabs = [Box, Soldier] };
+}

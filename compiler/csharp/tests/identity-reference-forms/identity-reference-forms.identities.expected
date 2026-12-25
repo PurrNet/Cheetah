@@ -1,0 +1,68 @@
+{ "version": 1, "assembly": "Game",
+  "identities": [
+    { "name": "Body", "class": "Body", "file": "Body.cs", "line": 4, "transform": false,
+      "fields": [
+        { "name": "velocity", "key": "velocity", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "mass", "key": "mass", "kind": "state", "serialized": true, "shape": 1, "default": "1" }
+      ],
+      "requires": [],
+      "methods": [],
+      "commands": [] },
+    { "name": "Enemy", "class": "Enemy", "file": "Enemy.cs", "line": 5, "transform": false,
+      "fields": [
+        { "name": "health", "key": "health", "kind": "state", "serialized": true, "shape": 2, "default": "10" },
+        { "name": "armor", "key": "armor", "kind": "state", "serialized": true, "shape": 2 },
+        { "name": "next", "key": "next", "kind": "state", "serialized": true, "shape": 3 },
+        { "name": "aim", "key": "aim", "kind": "state", "serialized": true, "shape": 0 }
+      ],
+      "requires": [],
+      "methods": [{ "purr": "Enemy_Close", "method": "Close", "kind": "simulate", "line": 19 }, { "purr": "Enemy_Infect", "method": "Infect", "kind": "simulate", "line": 26 }, { "purr": "Enemy_Warn", "method": "Warn", "kind": "simulate", "line": 34 }, { "purr": "Enemy_Hurt", "method": "Hurt", "kind": "on", "line": 41 }],
+      "commands": [{ "purr": "Enemy_Stun", "method": "Stun", "payload": [], "line": 48 }] },
+    { "name": "Glider", "class": "Glider", "file": "Glider.cs", "line": 6, "transform": true,
+      "fields": [
+        { "name": "lift", "key": "lift", "kind": "state", "serialized": true, "shape": 1 }
+      ],
+      "requires": [],
+      "methods": [{ "purr": "Glider_Rise", "method": "Rise", "kind": "simulate", "line": 12 }, { "purr": "Glider_Land", "method": "Land", "kind": "simulate", "line": 17 }],
+      "commands": [] },
+    { "name": "Hangar", "class": "Hangar", "file": "Hangar.cs", "line": 6, "transform": false,
+      "fields": [
+        { "name": "wing", "key": "wing", "kind": "state", "serialized": true, "shape": 4 },
+        { "name": "guard", "key": "guard", "kind": "state", "serialized": true, "shape": 3 },
+        { "name": "ready", "key": "ready", "kind": "state", "serialized": true, "shape": 2 }
+      ],
+      "requires": [],
+      "methods": [{ "purr": "Hangar_Launch", "method": "Launch", "kind": "on", "line": 14 }, { "purr": "Hangar_Refit", "method": "Refit", "kind": "simulate", "line": 21 }, { "purr": "Hangar_Lend", "method": "Lend", "kind": "simulate", "line": 29 }],
+      "commands": [] },
+    { "name": "Tower", "class": "Tower", "file": "Tower.cs", "line": 6, "transform": true,
+      "fields": [
+        { "name": "target", "key": "target", "kind": "state", "serialized": true, "shape": 3 },
+        { "name": "other", "key": "other", "kind": "state", "serialized": true, "shape": 3 },
+        { "name": "marked", "key": "marked", "kind": "state", "serialized": true, "shape": 5, "default": "[]" },
+        { "name": "guards", "key": "guards", "kind": "state", "serialized": true, "shape": 6 },
+        { "name": "power", "key": "power", "kind": "state", "serialized": true, "shape": 2 },
+        { "name": "seen", "key": "seen", "kind": "state", "serialized": true, "shape": 2 },
+        { "name": "cooldown", "key": "cooldown", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "reach", "key": "reach", "kind": "state", "serialized": true, "shape": 1, "default": "4" },
+        { "name": "at", "key": "at", "kind": "state", "serialized": true, "shape": 0 }
+      ],
+      "requires": [],
+      "methods": [{ "purr": "Tower_Read", "method": "Read", "kind": "simulate", "line": 21 }, { "purr": "Tower_ReadChain", "method": "ReadChain", "kind": "simulate", "line": 24 }, { "purr": "Tower_ReadLocal", "method": "ReadLocal", "kind": "simulate", "line": 27 }, { "purr": "Tower_ReadOr", "method": "ReadOr", "kind": "simulate", "line": 34 }, { "purr": "Tower_ReadBefore", "method": "ReadBefore", "kind": "simulate", "line": 38 }, { "purr": "Tower_Tests", "method": "Tests", "kind": "simulate", "line": 43 }, { "purr": "Tower_Values", "method": "Values", "kind": "simulate", "line": 58 }, { "purr": "Tower_Write", "method": "Write", "kind": "simulate", "line": 70 }, { "purr": "Tower_WriteGuarded", "method": "WriteGuarded", "kind": "simulate", "line": 74 }, { "purr": "Tower_WriteTested", "method": "WriteTested", "kind": "simulate", "line": 82 }, { "purr": "Tower_WriteSeveral", "method": "WriteSeveral", "kind": "simulate", "line": 91 }, { "purr": "Tower_WriteIf", "method": "WriteIf", "kind": "simulate", "line": 99 }, { "purr": "Tower_WriteLoop", "method": "WriteLoop", "kind": "simulate", "line": 105 }, { "purr": "Tower_WriteFromBody", "method": "WriteFromBody", "kind": "simulate", "line": 112 }, { "purr": "Tower_WriteFromBefore", "method": "WriteFromBefore", "kind": "simulate", "line": 120 }, { "purr": "Tower_WriteFromOther", "method": "WriteFromOther", "kind": "simulate", "line": 124 }, { "purr": "Tower_WriteOwnToo", "method": "WriteOwnToo", "kind": "simulate", "line": 128 }, { "purr": "Tower_Fire", "method": "Fire", "kind": "simulate", "line": 141 }, { "purr": "Tower_FireIf", "method": "FireIf", "kind": "simulate", "line": 148 }, { "purr": "Tower_FireLight", "method": "FireLight", "kind": "simulate", "line": 155 }, { "purr": "Tower_Turn", "method": "Turn", "kind": "simulate", "line": 162 }, { "purr": "Tower_WriteCall", "method": "WriteCall", "kind": "simulate", "line": 166 }, { "purr": "Tower_WriteMaybe", "method": "WriteMaybe", "kind": "simulate", "line": 169 }, { "purr": "Tower_WriteHelper", "method": "WriteHelper", "kind": "simulate", "line": 172 }, { "purr": "Tower_WriteThrough", "method": "WriteThrough", "kind": "simulate", "line": 181 }, { "purr": "Tower_WriteEach", "method": "WriteEach", "kind": "simulate", "line": 194 }, { "purr": "Tower_Others", "method": "Others", "kind": "simulate", "line": 202 }, { "purr": "Tower_OthersWrite", "method": "OthersWrite", "kind": "simulate", "line": 212 }, { "purr": "Tower_OthersMove", "method": "OthersMove", "kind": "simulate", "line": 218 }, { "purr": "Tower_Entities", "method": "Entities", "kind": "simulate", "line": 226 }, { "purr": "Tower_Commands", "method": "Commands", "kind": "simulate", "line": 238 }, { "purr": "Tower_Objects", "method": "Objects", "kind": "simulate", "line": 251 }, { "purr": "Tower_OthersBefore", "method": "OthersBefore", "kind": "simulate", "line": 262 }, { "purr": "Tower_Parents", "method": "Parents", "kind": "simulate", "line": 271 }],
+      "commands": [{ "purr": "Tower_Aim", "method": "Aim", "payload": [3], "line": 245 }] }
+  ],
+  "shapes": [
+    { "form": "float3", "type": "float3", "cs": "UnityEngine.Vector3" },
+    { "form": "number", "type": "float" },
+    { "form": "number", "type": "int" },
+    { "form": "entity", "type": "Entity", "of": "Enemy" },
+    { "form": "entity", "type": "Entity", "of": "Glider" },
+    { "form": "list", "type": "List<Entity>", "element": 3 },
+    { "form": "array", "type": "Entity[2]", "element": 3, "length": 2 }
+  ],
+  "enums": [],
+  "clipEvents": [
+    { "function": "Shot", "type": "Shot", "refused": "`Shot.victim` is an `Enemy`, but a clip event carries only a float, an int and a string. Use one of those, or send `Shot` from code." }
+  ],
+  "classes": [
+    { "name": "Game", "class": "Game", "file": "Game.cs", "line": 44, "methods": [{ "purr": "Game_Pull", "method": "Pull", "kind": "simulate", "line": 47 }, { "purr": "Game_Setup", "method": "Setup", "kind": "on", "line": 53 }, { "purr": "Game_Count", "method": "Count", "kind": "simulate", "line": 64 }, { "purr": "Game_Rows", "method": "Rows", "kind": "simulate", "line": 75 }, { "purr": "Game_Click", "method": "Click", "kind": "view", "line": 87 }, { "purr": "Game_Pick", "method": "Pick", "kind": "view", "line": 105 }], "commands": [{ "purr": "Game_Retarget", "method": "Retarget", "line": 98 }] }
+  ] }

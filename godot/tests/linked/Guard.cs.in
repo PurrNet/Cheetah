@@ -1,0 +1,51 @@
+using Godot;
+using PurrNet.Cheetah;
+
+// Test-only: a node with a SimulatedComponent child (Stunnable), in rig.tscn and in guard.tscn, which Maker's code
+// makes; that one has another Guard under its root, with its own Stunnable. Each wears a Badge and a Mark, which plain C#
+// reads (Aiming.CheckReads); guard.tscn's root loses its Mark and its Stunnable after 40 ticks.
+public struct Badge : IComponent
+{
+    public string Title;
+    public Entity Of;
+    public int Rank;
+}
+
+public struct Mark : IComponent
+{
+    public int Value;
+    public Vector3 At;
+}
+
+public partial class Guard : SimulatedIdentity
+{
+    [Export] public int Strength = 1;
+    public int Felt;
+    [Local] public int Shown;
+
+    [Simulate]
+    static void Recover(Guard guard, Stunnable stunnable)   // each node with both
+    {
+        stunnable.SecondsLeft = Mathf.Max(stunnable.SecondsLeft - Match.DeltaTime, 0f);
+        guard.Felt = stunnable.Hits * 100 + guard.Strength;
+    }
+
+    [On<Events.Spawned>]
+    void Dress()
+    {
+        AddComponent(new Badge { Title = "guard " + Strength, Of = Entity, Rank = Strength });
+        AddComponent(new Mark { Value = Strength, At = new Vector3(Strength, 2, 3) });
+    }
+
+    [Simulate]
+    void Undress()
+    {
+        if (Strength != 5 || !TryGetComponent(out Stunnable stun) || stun.Ticks < 40)
+            return;
+        RemoveComponent<Mark>();
+        RemoveComponent<Stunnable>();
+    }
+
+    [View]
+    static void Look(Guard guard, Stunnable stunnable) => guard.Shown = stunnable.Ticks;
+}

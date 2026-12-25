@@ -1,0 +1,88 @@
+settings
+{
+    title = "Kept";
+    tickRate = 30;
+    maxPlayers = 2;
+}
+
+scene Main { }
+
+component Keeper
+{
+    Prefab spark;
+    List<Entity> spots;
+    List<List<Entity>> rows = [];
+    Map<Entity, int> marks = [];
+    Set<Entity> seen = [];
+    int ticks;
+    int found;
+    int total;
+    int kept;
+}
+
+event(EarlySpawned) Keeper_OnEarlySpawned(mut Keeper keeper, World world, mut KeeperStatics keeperStatics)
+{
+    keeperStatics.lanes["left"] = [];
+    {
+        mut int i = -1;
+        for (var purrChild = world.FirstChild(this); purrChild != default; purrChild = world.NextSibling(purrChild))
+        {
+            i++;
+            keeperStatics.lanes["left"].Add(purrChild);
+            keeper.marks[purrChild] = i + 1;
+        }
+    }
+    keeper.rows.Add([]);
+    keeper.rows[0].Add(this);
+}
+
+[Tick]
+system Keeper_Tick(mut Keeper keeper, mut World world, KeeperStatics keeperStatics)
+{
+    keeper.ticks++;
+    keeper.total = 0;
+    foreach (var held in keeperStatics.lanes["left"])
+    {
+        if (keeper.marks.TryGet(held, out int mark)) keeper.total += mark;
+        keeper.seen.Add(held);
+    }
+    foreach (var pair in keeper.marks)
+    {
+        if (keeper.seen.Has(pair.key)) keeper.found++;
+    }
+    foreach (var spot in keeper.spots) keeper.total += 10;
+    foreach (var entry in keeper.marks)
+    {
+        if (entry.key == world.Child(this, 0)) keeper.total += 100;
+    }
+    world.Edit<Spot>(world.Child(this, 0), otherSpot)
+    {
+        Spot_Visit(otherSpot, 2);
+    }
+    var made = UnityPlaced(Spawn(keeper.spark), this, false);
+    if (made != default) keeper.rows[0].Add(made);
+    keeper.kept = keeper.rows[0].count;
+}
+
+component Spot
+{
+    int visits;
+}
+
+void Spot_Visit(mut Spot spot, int by)
+{
+    spot.visits += by;
+}
+
+// The statics of `Keeper` that the simulation's code reads or writes: one value each for the match
+singleton KeeperStatics
+{
+    Map<string, List<Entity>> lanes = [];
+}
+
+// Unity's Instantiate(original, parent): the new entity, under `parent` when the tick ends.
+Entity UnityPlaced(Entity made, Entity parent, bool worldPositionStays)
+{
+    made.SetParent(parent, worldPositionStays);
+    return made;
+}

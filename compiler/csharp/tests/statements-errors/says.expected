@@ -1,0 +1,49 @@
+# What a message advises, where the advice is the point: `<ID> <text>`, a diagnostic of that id whose message has
+# the text, or `<ID> <text> >> <text>`, one that has both in that order (compiler/csharp/Cli/Program.cs,
+# CheckErrors). Refused.cs and Owned.cs raise each.
+
+# `ref` locals: what a name for one place can't follow, and what to write instead
+PCS0201 The `ref` local `either` can't choose between two places. Use an `if` for each, or store the index and use `items[index]`.
+PCS0201 The `ref` local `moved` can't be pointed at something else later. Declare a new `ref` local.
+PCS0201 `cells` is replaced later, so `cell` can't refer into it. Copy the value (`var cell = cells[0];`) and write it back after changing it.
+PCS0201 The `ref` local `slot` can't refer to a field of this class. Use `slots[0]` directly.
+PCS0201 The `ref` local `theirs` can't refer to another entity's field. Use `target.hp` directly.
+
+# Switches written as a chain of tests
+PCS0117 `break` can't leave this switch early, because its cases aren't all constants. Put the rest of the case in an `else`.
+PCS0115 because it is in a loop, or that case comes back here or declares a local. Move the shared code to a method and call it from both cases.
+PCS0117 `kept` is declared in another case. Declare it before the switch.
+PCS0148 This switch doesn't cover every value. Add `_ => ...` as the last arm.
+PCS0148 Store `Next(ref a)` in a local before this switch: `var value = Next(ref a);`
+PCS0149 `x` can't be declared inside this pattern. Test first, then declare it: `var x = ...;`
+PCS0149 Store `Next(ref a)` in a local before testing it: `var value = Next(ref a);`
+
+# Tuples and deconstruction
+PCS0133 Automatic deconstruction of `Point` isn't supported in simulated code. Call it: `new Point().Deconstruct(out var px, out var py);`
+PCS0133 These tuples can't be compared with `==`, because one part is a `UnityEngine.Vector3`. Compare each part: `a.Item1 == b.Item1 && a.Item2 == b.Item2`.
+PCS0133 `box.items[i]` depends on `i`, which this line also assigns. Assign them one at a time.
+PCS0133 The index in `box.items[i]` could change while this line runs. Assign the parts one at a time.
+PCS0133 `Level` can't be assigned in a deconstruction. Use its own statement: `Level = ...;`
+PCS0133 `(a, b) = ...` must be its own statement. Move it to its own line.
+
+# Local functions
+PCS0112 The local function `Same` can't use the type parameters of the method around it. Make it a generic method of the class.
+PCS0112 The local function `Counted` can't use `yield`. Make it a method of the class.
+PCS0583 `Twice` is a local function, which `twice` can't hold in simulated code. Make `Twice` a method of the class.
+PCS0112 The local function `Hp` can't use the class member `hp`. Make it a method of the class and pass in what it needs.
+PCS0112 The local function `Peek` can't use the entity `other`. Make it a method of the class and pass in what it needs.
+
+# Several locals in one statement, one of them the entity's Transform
+PCS0101 Declare `t` on its own line: `var t = transform;`
+
+# What C# has no form of in the simulation's code
+PCS0102 Anonymous types (`new { ... }`) aren't supported in simulated code. Declare a struct, or use a tuple: `(a: 1, b: 2)`.
+PCS0104 This text contains an unsupported control character (U+0000). Remove it, or store it as a `char`: `(char)0`.
+
+PCS0200 `Convert.ToInt32` isn't available in simulated code. Write `(int)Math.Round(half + 1f)` for the nearest whole number, or `(int)(half + 1f)` to drop the decimals.
+PCS0200 `Convert.ToInt32` isn't available in simulated code. Read the number with `int.TryParse("12", out var value)`.
+PCS0200 `HashCode.Combine` isn't available in simulated code. It gives another number each time the game starts. Write your own: `box.total * 31 + 3`.
+
+# Assignments used as values
+PCS0200 `at = box.total` can't be used as a value in the middle of a line in simulated code. Write `at = box.total;` on its own line first, then use `at`.
+PCS0133 `cells[at]` depends on `at`, which this line also assigns. Assign them one at a time.

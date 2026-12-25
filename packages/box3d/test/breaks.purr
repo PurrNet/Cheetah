@@ -1,0 +1,177 @@
+using Box3D;
+
+// Joints measured over the step and broken (breaks_test.c): the rigs of the probe run in Unity 6000.0.85f2,
+// each a box of a kilogram held by a joint, at Unity's gravity and
+// tick (50 a second). The box hears JointBroke; what the game changes it changes at ticks of its own, so a match
+// played again from a snapshot breaks the same joints at the same ticks.
+scene Main { }
+
+singleton Rigs
+{
+    List<Entity> boxes;  // Each rig's box, by its kind
+    List<Entity> joints; // Each rig's joint
+    List<Entity> tops;   // Each rig's other body (`a`)
+    int tick;
+}
+
+// A rig's box: what kind it is, and what JointBroke told it
+component Rig
+{
+    int kind;
+    int heard;         // How many JointBroke
+    float force;       // The last one's force's length
+    float torque;      // ...its torque's
+    Entity joint;      // ...the joint it named
+    Entity other;      // ...and the body that joint joined the box to
+    bool jointThere;   // Whether that joint was still there as it was heard
+    int brokeAt;       // The tick it was heard in
+}
+
+// A rig's other body: what JointBroke told it, which is what it told the box turned round
+component Top
+{
+    int heard;
+    float3 force;
+    Entity other;
+}
+
+// Kinds (x = kind * 3):
+//  0-3   welded to the world at its top (y 10), break forces 5, 9.5, 10.5 and none: its weight is 9.81. Kind 1's
+//        is the box's own joint, which its other body isn't told of
+//  4-7   hinged about x to the world a meter to its side (y 20): 9.81 newton meters, break torques 5, 9.5, 10.5, 15
+//  8-11  welded at y 30, sent 1 m/s down before tick 12's step: break forces 30, 55, 65, 100 (Unity's force: 59.81)
+//  12-13 a spring of Unity's 100 newtons a meter and damper 5 (y 40), at Max Distance 0: break forces 5 and 15
+//  14    welded at y 50, a break force of 5 from tick 10
+//  15    welded at y 60, a break force of NaN: never breaks
+//  16    welded at y 70, a break force of -5: breaks as soon as it's tested
+//  17    welded at y 80, a break force of 5 from tick 33, when it's asleep: woken at tick 40
+//  18    welded at y 90, measured with no limits, as a joint whose currentForce code reads
+//  19    welded at y 100 to its own box, with a break force of 5: refused, never in the world
+//  20    welded at y 110, a break force of 5, its box destroyed at tick 3
+//  21    welded at y 120, a break force of infinity (1 / 0)
+//  22    welded at y 130 to a kinematic body that is off from tick 20 to 22: a break force of 1000
+//  23    welded at y 140 to a kinematic body, the box off from tick 20 to 22 and that body put 5 meters up at 21: a
+//        break force of 1000
+event(EarlySpawned) Setup(with Main, mut Rigs rigs, mut Physics physics)
+{
+    physics.gravity = float3(0, -9.81, 0);
+    for (int i = 0; i < 24; i++)
+    {
+        float x = i * 3;
+        mut float y = 10;
+        if (i >= 4) y = 20;
+        if (i >= 8) y = 30;
+        if (i >= 12) y = 40;
+        if (i >= 14) y = 50 + (i - 14) * 10;
+        var box = Spawn(Body { position = float3(x, y, 0), mass = 1 }, Box, Rig { kind = i });
+        rigs.boxes.Add(box);
+        if (i >= 4 && i < 8)
+        {
+            // Its axis Unity's x: the frame's z turned onto x
+            var side = Spawn(Body { type = BodyType.Static, position = float3(x - 1, y, 0) }, Top);
+            rigs.tops.Add(side);
+            mut float torque = 5;
+            if (i == 5) torque = 9.5;
+            if (i == 6) torque = 10.5;
+            if (i == 7) torque = 15;
+            rigs.joints.Add(Spawn(Joint { a = side, b = box, anchorB = float3(-1, 0, 0), rotationA = quaternion(0, 0.70710678, 0, 0.70710678),
+                rotationB = quaternion(0, 0.70710678, 0, 0.70710678) }, RevoluteJoint, Measured { breakTorque = torque }));
+            continue;
+        }
+        mut BodyType held = BodyType.Static;
+        if (i >= 22) held = BodyType.Kinematic;
+        var top = Spawn(Body { type = held, position = float3(x, y + 0.5, 0) }, Top);
+        rigs.tops.Add(top);
+        var joint = Joint { a = top, b = box, anchorB = float3(0, 0.5, 0) };
+        if (i == 12 || i == 13)
+        {
+            mut float limit = 5;
+            if (i == 13) limit = 15;
+            rigs.joints.Add(Spawn(joint, DistanceJoint { length = 0.025, enableSpring = true, upperSpringForce = 0, hertz = 1.5915494,
+                dampingRatio = 0.25 }, Measured { breakForce = limit }));
+            continue;
+        }
+        if (i == 3 || i == 14 || i == 17)
+        {
+            rigs.joints.Add(Spawn(joint, WeldJoint));
+            continue;
+        }
+        if (i == 18)
+        {
+            rigs.joints.Add(Spawn(joint, WeldJoint, Measured { }));
+            continue;
+        }
+        if (i == 19)
+        {
+            rigs.joints.Add(Spawn(Joint { a = box, b = box, anchorB = float3(0, 0.5, 0) }, WeldJoint, Measured { breakForce = 5 }));
+            continue;
+        }
+        mut float force = 5;
+        if (i == 1) force = 9.5;
+        if (i == 2) force = 10.5;
+        if (i == 8) force = 30;
+        if (i == 9) force = 55;
+        if (i == 10) force = 65;
+        if (i == 11) force = 100;
+        if (i == 15) force = 0.0 / 0.0;
+        if (i == 16) force = -5;
+        if (i == 21) force = 1.0 / 0.0;
+        if (i >= 22) force = 1000;
+        rigs.joints.Add(Spawn(joint, WeldJoint, Measured { breakForce = force, own = i == 1 }));
+    }
+}
+
+[Before(PhysicsStages.Step)]
+system Count(mut Rigs rigs)
+{
+    rigs.tick += 1;
+}
+
+[Before(PhysicsStages.Step)]
+system Push(Rigs rigs, mut Body body, Rig rig)
+{
+    if (rigs.tick == 12 && rig.kind >= 8 && rig.kind < 12) body.velocity = float3(0, -1, 0);
+    if (rigs.tick == 40 && rig.kind == 17) body.asleep = false;
+}
+
+[Before(PhysicsStages.Step)]
+system Weaken(Rigs rigs)
+{
+    if (rigs.tick == 3) rigs.boxes[20].Destroy();
+    if (rigs.tick == 10) rigs.joints[14].Add(Measured { breakForce = 5 });
+    if (rigs.tick == 33) rigs.joints[17].Add(Measured { breakForce = 5 });
+    if (rigs.tick == 20)
+    {
+        rigs.tops[22].Add(Off);
+        rigs.boxes[23].Add(Off);
+    }
+    if (rigs.tick == 22)
+    {
+        rigs.tops[22].Remove(Off);
+        rigs.boxes[23].Remove(Off);
+    }
+}
+
+[Before(PhysicsStages.Step)]
+system Lift(Rigs rigs, mut Body body)
+{
+    if (rigs.tick == 21 && this == rigs.tops[23]) body.position = float3(69, 145.5, 0);
+}
+
+event(JointBroke broke) Hear(mut Rig rig, Rigs rigs, World world)
+{
+    rig.heard += 1;
+    rig.force = Math.Length(broke.force);
+    rig.torque = Math.Length(broke.torque);
+    rig.joint = broke.joint;
+    rig.other = broke.other;
+    rig.jointThere = world.Has<Joint>(broke.joint);
+    rig.brokeAt = rigs.tick;
+}
+
+event(JointBroke broke) HearAbove(mut Top top)
+{
+    top.heard += 1;
+    top.force = broke.force;
+    top.other = broke.other;
+}

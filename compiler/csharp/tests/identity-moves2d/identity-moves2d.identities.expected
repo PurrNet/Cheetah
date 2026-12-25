@@ -1,0 +1,35 @@
+{ "version": 1, "assembly": "Game",
+  "identities": [
+    { "name": "Hopper", "class": "Hopper", "file": "Hopper.cs", "line": 8, "transform": false,
+      "fields": [
+        { "name": "ticks", "key": "ticks", "kind": "state", "serialized": true, "shape": 0 }
+      ],
+      "requires": ["Box2D.Body", "Box2D.Target"],
+      "methods": [{ "purr": "Hopper_Hop", "method": "Hop", "kind": "simulate", "line": 13 }],
+      "commands": [] },
+    { "name": "Platform", "class": "Platform", "file": "Platform.cs", "line": 9, "transform": false,
+      "fields": [
+        { "name": "ticks", "key": "ticks", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "place", "key": "place", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "speed", "key": "speed", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "rb", "key": "rb", "kind": "unity", "serialized": false, "own": true }
+      ],
+      "requires": ["Box2D.Body", "Box2D.Target"],
+      "methods": [{ "purr": "Platform_FixedUpdate", "method": "FixedUpdate", "kind": "simulate", "line": 21 }],
+      "commands": [] },
+    { "name": "Turner", "class": "Turner", "file": "Turner.cs", "line": 9, "transform": false,
+      "fields": [
+        { "name": "ticks", "key": "ticks", "kind": "state", "serialized": true, "shape": 0 }
+      ],
+      "requires": ["Box2D.Body", "Box2D.Target"],
+      "methods": [{ "purr": "Turner_Turn", "method": "Turn", "kind": "simulate", "line": 14 }],
+      "commands": [] }
+  ],
+  "shapes": [
+    { "form": "number", "type": "int" },
+    { "form": "float2", "type": "float2", "cs": "UnityEngine.Vector2" }
+  ],
+  "enums": [],
+  "classes": [
+    { "name": "Rules", "class": "Rules", "file": "Rules.cs", "line": 25, "methods": [{ "purr": "Rules_Setup", "method": "Setup", "kind": "on", "line": 28 }], "commands": [] }
+  ] }

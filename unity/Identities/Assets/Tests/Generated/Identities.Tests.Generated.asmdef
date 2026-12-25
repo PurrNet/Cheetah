@@ -1,0 +1,33 @@
+{
+    "name": "Identities.Tests.Generated",
+    "rootNamespace": "Identities.Tests.Generated",
+    "references": [
+        "PurrNet.Runtime",
+        "UnityEngine.TestRunner",
+        "UnityEditor.TestRunner",
+        "PurrNet.Cheetah.Api",
+        "PurrNet.Cheetah.Runtime",
+        "PurrNet.Cheetah.Runtime.CSharp",
+        "PurrNet.Cheetah.Game"
+    ],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": true,
+    "precompiledReferences": [
+        "nunit.framework.dll"
+    ],
+    "autoReferenced": false,
+    "defineConstraints": [
+        "UNITY_INCLUDE_TESTS",
+        "PURR_GAME_TYPES"
+    ],
+    "versionDefines": [
+        {
+            "name": "dev.purrnet.cheetah.generated",
+            "expression": "",
+            "define": "PURR_GAME_TYPES"
+        }
+    ],
+    "noEngineReferences": false
+}

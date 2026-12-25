@@ -1,0 +1,109 @@
+// platform/tests/embed_far.c runs this over a loopback network: what a client's view packet and its compiled views have of
+// what it doesn't predict (predictionRange). Its predicted world keeps those entities as some confirmed tick had them,
+// for up to a quarter of a second; what's drawn is the confirmed world the frame presents.
+settings { predictionRange = 10; }
+
+component Body
+{
+    [Position] float2 position;
+    float turn;
+}
+
+// Nothing of it blends
+component Counter
+{
+    int id;
+    int ticks;
+}
+
+// Holds a list and text, which never change, beside fields that do
+component Pack
+{
+    int ticks;
+    float level;
+    List<int> items;
+    string label;
+}
+
+// Given to some while the match runs
+component Marked { int ticks; }
+
+input Controls { float2 move; }
+
+scene Main { }
+
+event(EarlySpawned) Make(with Main)
+{
+    for (var i = 0; i < 240; i++)
+    {
+        mut List<int> items = [];
+        items.Add(i);
+        items.Add(i * 2);
+        Spawn(Body { position = float2(100 + i % 16, i / 16) }, Counter { id = i }, Pack { items = items, label = $"pack {i}" });
+    }
+}
+
+event(PlayerJoined joined) Join()
+{
+    Spawn(Body { position = float2(0, 0) }, Owner { player = joined.player });
+}
+
+system Drive(Controls input, mut Body body, with Owner)
+{
+    body.position += input.move;
+}
+
+// A row of sixteen in three stands still: its rows of the packet are the last packet's
+system Walk(mut Body body, mut Counter counter, mut Pack pack)
+{
+    if (counter.id / 16 % 3 == 1) return;
+    body.position.y += 0.001;
+    body.turn += 0.01;
+    counter.ticks += 1;
+    pack.ticks += 1;
+    pack.level += 0.5;
+    if (counter.ticks == 60 && counter.id % 5 == 0) this.Add(Marked { });
+}
+
+system Mark(mut Marked marked)
+{
+    marked.ticks += 1;
+}
+
+// One comes a while in, so that the entities change under the rows too
+system Come(Time time)
+{
+    if (time.tick % 90 == 80) Spawn(Body { position = float2(150, 0) });
+}
+
+// What compiled views have of the one numbered 7, by parameter and by query
+local singleton Drawn
+{
+    int counter;
+    int pack;
+    float level;
+    int second;
+    int label;
+    int asked;
+    int askedSecond;
+}
+
+view Show(Counter counter, Pack pack, mut Drawn drawn)
+{
+    if (counter.id != 7) return;
+    drawn.counter = counter.ticks;
+    drawn.pack = pack.ticks;
+    drawn.level = pack.level;
+    drawn.second = pack.items[1];
+    drawn.label = pack.label.length;
+}
+
+view Ask(query (Counter counter, Pack pack) packs, mut Drawn drawn)
+{
+    foreach (var p in packs)
+    {
+        if (p.counter.id != 7) continue;
+        drawn.asked = p.pack.ticks;
+        drawn.askedSecond = p.pack.items[1];
+    }
+}

@@ -1,0 +1,12 @@
+// expect: 'ShowDeath' handles a 'verified' event, so everything it reads is already verified
+component Body { float2 position; }
+event Died { int by; }
+local singleton Fx { float x; }
+scene Main { }
+
+event(EarlySpawned) Setup(with Main) { Spawn(Body).Send(Died); }
+
+local event(verified Died died) ShowDeath(verified Body body, mut Fx fx)
+{
+    fx.x = body.position.x;
+}

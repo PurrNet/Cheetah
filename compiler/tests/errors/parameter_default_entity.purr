@@ -1,0 +1,3 @@
+// expect: Entity can only default to null: 'target = default'
+scene Main { }
+bool Aimed(Entity target = 5) { return target != default; }

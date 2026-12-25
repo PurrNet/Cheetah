@@ -1,0 +1,11 @@
+// expect: only a local handler can hear 'verified' events
+component Health { int value; }
+event Hit { int damage; }
+scene Main { }
+
+event(EarlySpawned) Setup(with Main) { Spawn(Health).Send(Hit); }
+
+event(verified Hit hit) TakeHit(mut Health health)
+{
+    health.value -= hit.damage;
+}

@@ -1,0 +1,270 @@
+settings
+{
+    maxRewind = 0.25;
+}
+
+scene Main { }
+
+input AimInput
+{
+    bool fire;
+    float3 aim;
+
+    Sample(Devices devices)
+    {
+        fire = devices.keyboard.space.down;
+        aim = float3(0, 0, 1);
+    }
+}
+
+event(EarlySpawned) Rules_Setup(with Main)
+{
+    Spawn(Target, Box3D.Body { position = float3(0, 0, 5) }, Box3D.Box { size = float3(1, 1, 1) }, Transform { localPosition = float3(0, 0, 5) });
+    Spawn(Walker, Box3D.Body { type = Box3D.BodyType.Kinematic }, Box3D.Capsule, Box3D.CollisionFilter, Box3D.CharacterController, Transform);
+    Spawn(Shooter, Owner, Transform);
+}
+
+component Shooter
+{
+    bool hitAny;
+    int seen;
+}
+
+[Tick]
+system Shooter_FireFromInput(Transform transform, mut Shooter shooter, Box3D.Physics physics, ViewTime viewTime, Devices devices, mut World theWorld, with Owner)
+{
+    if (!devices.keyboard.f.down) return;
+    if (!physics.Rewind(viewTime, out var world)) return;
+    if (UnityRewindRaycast(world, UnityRay { origin = transform.position, direction = Math.Forward(Math.Mul(UnityRotationOf(theWorld.ParentToWorld(this)), transform.localRotation)) }, 50.0, -5, true, out var hit))
+    {
+        shooter.hitAny = true;
+        var target = Entity<Target>(hit.part);
+        theWorld.Edit<Target>(Maybe(target), otherTarget)
+        {
+            otherTarget.hits += 1;
+        }
+    }
+    shooter.seen = UnityRewindOverlapSphere(world, transform.position, 2.0, -1, true).count;
+    shooter.hitAny = shooter.hitAny || UnityRewindCheckBox(world, transform.position, float3(1, 1, 1), quaternion.identity, -5, true);
+}
+
+[Tick]
+system Shooter_FireExplicit(Transform transform, mut Shooter shooter, AimInput input, ViewTime time, Box3D.Physics physics, with Owner)
+{
+    if (!input.fire) return;
+    if (!physics.Rewind(time, out var world)) return;
+    var all = UnityRewindRaycastAll(world, UnityRay { origin = transform.position, direction = input.aim }, 50.0, -5, false);
+    shooter.seen = all.count;
+    shooter.hitAny = UnityRewindSphereCast(world, UnityRay { origin = transform.position, direction = UnityVector3Normalized(input.aim) }, 0.25, 20.0, -5, true, out _) || UnityRewindBoxCast(world, transform.position, float3(1, 1, 1) * 0.5, input.aim, quaternion.identity, 20.0, -5, true, out _) || UnityRewindCapsuleCast(world, transform.position, transform.position + float3(0, 1, 0), 0.25, input.aim, 20.0, -5, true, out _) || UnityRewindLinecast(world, transform.position, transform.position + input.aim * 10.0, -5, true, out _);
+}
+
+component Target
+{
+    int hits;
+}
+
+[Tick]
+system Target_KeepRewind(mut Box3D.Body rb, with Target)
+{
+    if (!rb.rewind) rb.rewind = true;
+}
+
+component Walker
+{
+    float speed = 4.0;
+}
+
+[Tick]
+system Walker_Stride(mut Transform transform, Walker walker, mut Box3D.CharacterController controller, Box3D.Capsule capsule, Box3D.CollisionFilter collisionFilter, mut Box3D.Body body, Time time, Box3D.Physics physics)
+{
+    if (!body.rewind) body.rewind = true;
+    if (!controller.enabled) controller.enabled = true;
+    UnityControllerMove(physics, controller, capsule, collisionFilter, transform, float3(0, 0, 1) * walker.speed * time.delta, time.delta);
+}
+
+// Unity's capsule from the centers of its two ends, as the package's: one standing along its y, turned from
+// it, about the middle.
+void UnityCapsuleShape(float3 point1, float3 point2, float radius, out Box3D.Capsule shape, out quaternion turn, out float3 middle)
+{
+    float3 axis = point2 - point1;
+    float span = Math.Length(axis);
+    middle = (point1 + point2) * 0.5;
+    turn = span > 0 ? quaternion.FromToRotation(float3(0, 1, 0), axis / span) : quaternion.identity;
+    shape = Box3D.Capsule { radius = radius, height = span + 2 * radius };
+}
+
+// What a character's move meets: what its filter does, or the filter the package keeps aside while bodies pass
+// through it (ControllerApart)
+Box3D.QueryFilter UnityControllerMeets(Box3D.CharacterController controller, Box3D.CollisionFilter filter)
+{
+    return controller.apart ? Box3D.QueryFilter { category = controller.kept.category, mask = controller.kept.mask }
+                            : Box3D.QueryFilter { category = filter.category, mask = filter.mask };
+}
+
+// Unity's CharacterController.Move: the character's capsule taken from where its Transform is, along `motion`,
+// through the world as the last step left it (Box3D's Physics.Move). The Transform is put where it got to, which
+// its body is sent to at the step, and what it touched is Unity's CollisionFlags (1 sides, 2 above, 4 below).
+// Off (`enabled`), it isn't moved and touches nothing, as Unity's.
+int UnityControllerMove(Box3D.Physics physics, mut Box3D.CharacterController controller, Box3D.Capsule capsule, Box3D.CollisionFilter filter,
+                        mut Transform transform, float3 motion, float dt)
+{
+    if (!controller.enabled)
+    {
+        return 0;
+    }
+    transform.position = physics.Move(controller, capsule, transform.position, motion, dt, UnityControllerMeets(controller, filter));
+    return controller.collisionFlags;
+}
+
+// The way a query of Unity's goes and how far, from its direction and its distance: false for one that
+// goes nowhere, which meets nothing.
+bool UnityQueryAlong(float3 direction, float distance, out float3 along, out float reach)
+{
+    along = float3(0, 0, 0);
+    reach = 0;
+    float length = Math.Length(direction);
+    if (!(length > 1.401298E-45) || !(distance > 0)) return false;
+    along = direction / length;
+    reach = distance < 10000 ? distance : 10000;
+    return true;
+}
+
+// Unity's layers as the package's filter: a collider is met where its layer's bit is in the mask.
+Box3D.QueryFilter UnityQueryFilter(int layers)
+{
+    return Box3D.QueryFilter { category = -1, mask = long(layers) };
+}
+
+// What the package met as Unity's RaycastHit, `reach` the length of the whole way.
+UnityRaycastHit UnityQueryHit(Box3D.RayHit met, float reach)
+{
+    return UnityRaycastHit { entity = met.entity, part = met.part, point = met.point, normal = met.normal, distance = met.fraction * reach };
+}
+
+// What an All query met, nearest first: what a cast starts in is met at no distance, its normal against the
+// way and its point zero, as Unity's.
+List<UnityRaycastHit> UnityQueryHits(List<Box3D.RayHit> met, float3 along, float reach)
+{
+    mut List<UnityRaycastHit> hits = [];
+    foreach (var each in met)
+    {
+        mut var hit = UnityQueryHit(each, reach);
+        if (each.fraction == 0)
+        {
+            hit.point = float3(0, 0, 0);
+            hit.normal = -along;
+        }
+        hits.Add(hit);
+    }
+    return hits;
+}
+
+// Unity's Ray: where it starts, and its direction, one long.
+struct UnityRay
+{
+    float3 origin;
+    float3 direction;
+}
+
+// Unity's RaycastHit: the entity of the body met (`transform`), that of its collider (`collider`: a part's,
+// or the body's own), where, the surface there, and how far the query went.
+struct UnityRaycastHit
+{
+    Entity entity;
+    Entity part;
+    float3 point;
+    float3 normal;
+    float distance;
+}
+
+// Unity's Physics.BoxCast: the first collider a box meets going `distance` from `center`, passing what it
+// starts in.
+bool UnityRewindBoxCast(Box3D.Query physics, float3 center, float3 halfExtents, float3 direction, quaternion orientation, float distance, int layers,
+                  bool triggers, out UnityRaycastHit hit)
+{
+    hit = default;
+    if (!UnityQueryAlong(direction, distance, out var along, out var reach)) return false;
+    if (!physics.Cast(Box3D.Box { size = halfExtents * 2 }, center, orientation, center + along * reach, out var met, default, triggers, false,
+                      UnityQueryFilter(layers))) return false;
+    hit = UnityQueryHit(met, reach);
+    return true;
+}
+
+// Unity's Physics.CapsuleCast: the first collider a capsule meets going `distance`, passing what it starts in.
+bool UnityRewindCapsuleCast(Box3D.Query physics, float3 point1, float3 point2, float radius, float3 direction, float distance, int layers, bool triggers,
+                      out UnityRaycastHit hit)
+{
+    hit = default;
+    if (!UnityQueryAlong(direction, distance, out var along, out var reach)) return false;
+    UnityCapsuleShape(point1, point2, radius, out var shape, out var turn, out var middle);
+    if (!physics.Cast(shape, middle, turn, middle + along * reach, out var met, default, triggers, false, UnityQueryFilter(layers))) return false;
+    hit = UnityQueryHit(met, reach);
+    return true;
+}
+
+// Unity's Physics.CheckBox: whether a collider is in the box or touches it.
+bool UnityRewindCheckBox(Box3D.Query physics, float3 center, float3 halfExtents, quaternion orientation, int layers, bool triggers)
+{
+    return physics.Overlap(Box3D.Box { size = halfExtents * 2 }, center, orientation, out _, triggers, UnityQueryFilter(layers));
+}
+
+// Unity's Physics.Linecast: a ray from `start` that goes as far as `end`.
+bool UnityRewindLinecast(Box3D.Query physics, float3 start, float3 end, int layers, bool triggers, out UnityRaycastHit hit)
+{
+    float3 way = end - start;
+    return UnityRewindRaycast(physics, UnityRay { origin = start, direction = way }, Math.Length(way), layers, triggers, out hit);
+}
+
+// Unity's Physics.OverlapSphere: the entities of the colliders in the sphere or touching it (a child collider's own), each
+// once, in the order the package keeps them.
+List<Entity> UnityRewindOverlapSphere(Box3D.Query physics, float3 position, float radius, int layers, bool triggers)
+{
+    physics.OverlapParts(Box3D.Sphere { radius = radius }, position, quaternion.identity, out var found, triggers, UnityQueryFilter(layers));
+    return found;
+}
+
+// Unity's Physics.Raycast: the first collider a ray meets within `distance`, passing what it starts inside.
+bool UnityRewindRaycast(Box3D.Query physics, UnityRay ray, float distance, int layers, bool triggers, out UnityRaycastHit hit)
+{
+    hit = default;
+    if (!UnityQueryAlong(ray.direction, distance, out var along, out var reach)) return false;
+    if (!physics.Raycast(ray.origin, ray.origin + along * reach, out var met, default, triggers, UnityQueryFilter(layers))) return false;
+    hit = UnityQueryHit(met, reach);
+    return true;
+}
+
+// Unity's Physics.RaycastAll: every collider a ray meets within `distance`, nearest first.
+List<UnityRaycastHit> UnityRewindRaycastAll(Box3D.Query physics, UnityRay ray, float distance, int layers, bool triggers)
+{
+    if (!UnityQueryAlong(ray.direction, distance, out var along, out var reach)) return [];
+    physics.RaycastAll(ray.origin, ray.origin + along * reach, out var met, triggers, UnityQueryFilter(layers));
+    return UnityQueryHits(met, along, reach);
+}
+
+// Unity's Physics.SphereCast: the first collider a sphere meets going `distance` along a ray, passing what it
+// starts in.
+bool UnityRewindSphereCast(Box3D.Query physics, UnityRay ray, float radius, float distance, int layers, bool triggers, out UnityRaycastHit hit)
+{
+    hit = default;
+    if (!UnityQueryAlong(ray.direction, distance, out var along, out var reach)) return false;
+    if (!physics.Cast(Box3D.Sphere { radius = radius }, ray.origin, quaternion.identity, ray.origin + along * reach, out var met, default, triggers, false,
+                      UnityQueryFilter(layers))) return false;
+    hit = UnityQueryHit(met, reach);
+    return true;
+}
+
+// The rotation of what a matrix places: where its z axis points, with its y axis up. Unity's transform.rotation
+// of an entity is this of what is above it (world.ParentToWorld), before its own localRotation. Under a parent
+// that is turned and scaled unevenly Unity's differs: it keeps each parent's rotation whatever the scales do.
+quaternion UnityRotationOf(float4x4 matrix)
+{
+    return quaternion.LookRotation(matrix.c2.xyz, matrix.c1.xyz);
+}
+
+// Unity's Vector3.normalized: the vector over its length, or zero when its length is 1e-5 or less.
+float3 UnityVector3Normalized(float3 value)
+{
+    var length = Math.Length(value);
+    if (length > 0.00001) return value / length;
+    return float3(0);
+}

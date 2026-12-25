@@ -1,0 +1,12 @@
+using PurrNet.Cheetah;
+
+public partial class RootWalker : SimulatedCharacterBody3D
+{
+    public bool Walking;
+
+    [Simulate]
+    void Step(PurrAnimator anim)
+    {
+        Walking = anim.GetCurrentAnimatorStateInfo(0).IsName("Walk");
+    }
+}

@@ -1,0 +1,209 @@
+settings
+{
+    maxRewind = 0.25;
+}
+
+scene Main { }
+
+input AimInput2D
+{
+    bool fire;
+    float2 aim;
+
+    Sample(Devices devices)
+    {
+        fire = devices.keyboard.space.down;
+        aim = float2(1, 0);
+    }
+}
+
+event(EarlySpawned) Rules2D_Setup(with Main)
+{
+    Spawn(Target2D, Box2D.Body { position = float2(5, 0) }, Box2D.Box { size = float2(1, 1) }, Transform { localPosition = float3(5, 0, 0) });
+    Spawn(Shooter2D, Owner, Transform);
+}
+
+component Shooter2D
+{
+    bool hitAny;
+    int seen;
+}
+
+[Tick]
+system Shooter2D_FireFromInput(Transform transform, mut Shooter2D shooter2D, Box2D.Physics physics2D, ViewTime viewTime, Devices devices, mut World theWorld, with Owner)
+{
+    if (!devices.keyboard.f.down) return;
+    if (!physics2D.Rewind(viewTime, out var world)) return;
+    var hit = UnityRewindRaycast2D(world, transform.position.xy, float2(1, 0), 50.0, -5);
+    if (UnityMet2D(hit))
+    {
+        shooter2D.hitAny = true;
+        var target = Entity<Target2D>(hit.part);
+        theWorld.Edit<Target2D>(Maybe(target), target2D)
+        {
+            target2D.hits += 1;
+        }
+    }
+    shooter2D.seen = UnityRewindOverlapPointAll2D(world, transform.position.xy, -5).count;
+    if ((UnityRewindOverlapCircle2D(world, transform.position.xy, 2.0, -5) != default)) shooter2D.hitAny = true;
+}
+
+[Tick]
+system Shooter2D_FireExplicit(Transform transform, mut Shooter2D shooter2D, AimInput2D input, ViewTime time, Box2D.Physics physics2D, with Owner)
+{
+    if (!input.fire) return;
+    if (!physics2D.Rewind(time, out var world)) return;
+    shooter2D.seen = UnityRewindRaycastAll2D(world, transform.position.xy, input.aim, 50.0, -5).count;
+    if (UnityMet2D(UnityRewindCircleCast2D(world, transform.position.xy, 0.25, input.aim, 20.0, -5))) shooter2D.hitAny = true;
+    if (UnityMet2D(UnityRewindBoxCast2D(world, transform.position.xy, float2(1, 1), 0.0, input.aim, 20.0, -5))) shooter2D.hitAny = true;
+    if (UnityMet2D(UnityRewindLinecast2D(world, transform.position.xy, transform.position.xy + input.aim * 10.0, -5))) shooter2D.hitAny = true;
+}
+
+component Target2D
+{
+    int hits;
+}
+
+[Tick]
+system Target2D_KeepRewind(mut Box2D.Body rb, with Target2D)
+{
+    if (!rb.rewind) rb.rewind = true;
+}
+
+// What the package's cast met as Unity's RaycastHit2D: the shape's middle where it met is the centroid. A cast
+// that starts in a collider meets it there, its normal against the way, as Unity's.
+UnityRaycastHit2D UnityCastHit2D(Box2D.RayHit met, float2 origin, float2 along, float reach)
+{
+    float distance = met.fraction * reach;
+    mut var hit = UnityRaycastHit2D { entity = met.entity, part = met.part, point = met.point, normal = met.normal, centroid = origin + along * distance, distance = distance, fraction = met.fraction };
+    if (met.fraction == 0) hit.normal = -along;
+    return hit;
+}
+
+// The first of what an overlap found, or none.
+Entity UnityFirst2D(List<Entity> found)
+{
+    if (found.count == 0) return default;
+    return found[0];
+}
+
+// Unity's RaycastHit2D as a bool: whether it met a collider.
+bool UnityMet2D(UnityRaycastHit2D hit)
+{
+    return hit.part != default;
+}
+
+// The way a 2D query of Unity's goes and how far, from its direction and its distance: false for one that
+// goes nowhere, which meets nothing.
+bool UnityQueryAlong2D(float2 direction, float distance, out float2 along, out float reach)
+{
+    along = float2(0, 0);
+    reach = 0;
+    float length = Math.Length(direction);
+    if (!(length > 1.401298E-45) || !(distance > 0)) return false;
+    along = direction / length;
+    reach = distance < 10000 ? distance : 10000;
+    return true;
+}
+
+// Unity's layers as the package's filter: a collider is met where its layer's bit is in the mask, which has no bit
+// past Unity's 32 (a one-way platform's category has one).
+Box2D.QueryFilter UnityQueryFilter2D(int layers)
+{
+    return Box2D.QueryFilter { category = -1, mask = long(layers) & 0xFFFFFFFFL };
+}
+
+// What the package's ray met as Unity's RaycastHit2D, `reach` the length of the whole way. A ray that starts in a
+// collider meets it where it starts, its normal against the way, as Unity's.
+UnityRaycastHit2D UnityRayHit2D(Box2D.RayHit met, float2 origin, float2 along, float reach)
+{
+    mut var hit = UnityRaycastHit2D { entity = met.entity, part = met.part, point = met.point, normal = met.normal, centroid = met.point, distance = met.fraction * reach, fraction = met.fraction };
+    if (met.fraction == 0)
+    {
+        hit.point = origin;
+        hit.centroid = origin;
+        hit.normal = -along;
+    }
+    return hit;
+}
+
+// What an All ray met, nearest first.
+List<UnityRaycastHit2D> UnityRayHits2D(List<Box2D.RayHit> met, float2 origin, float2 along, float reach)
+{
+    mut List<UnityRaycastHit2D> hits = [];
+    foreach (var each in met) hits.Add(UnityRayHit2D(each, origin, along, reach));
+    return hits;
+}
+
+// Unity's RaycastHit2D: the entity of the body met (`transform`), that of its collider (`collider`: a part's,
+// or the body's own), where, the surface there, where the cast's middle was, how far it went, and how much of
+// the way that was.
+struct UnityRaycastHit2D
+{
+    Entity entity;
+    Entity part;
+    float2 point;
+    float2 normal;
+    float2 centroid;
+    float distance;
+    float fraction;
+}
+
+// Unity's Physics2D.BoxCast: the first collider a box turned by `angle` degrees meets going `distance` from `origin`, nearest first in the All.
+UnityRaycastHit2D UnityRewindBoxCast2D(Box2D.Query physics, float2 origin, float2 size, float angle, float2 direction, float distance, int layers)
+{
+    if (!UnityQueryAlong2D(direction, distance, out var along, out var reach)) return default;
+    if (!physics.Cast(Box2D.Box { size = size }, origin, Math.Radians(angle), origin + along * reach, out var met, Box2D.Body { }, true, UnityQueryFilter2D(layers), 0.01)) return default;
+    return UnityCastHit2D(met, origin, along, reach);
+}
+
+// Unity's Physics2D.CircleCast: the first collider a circle meets going `distance` from `origin`, nearest first in the All.
+UnityRaycastHit2D UnityRewindCircleCast2D(Box2D.Query physics, float2 origin, float radius, float2 direction, float distance, int layers)
+{
+    if (!UnityQueryAlong2D(direction, distance, out var along, out var reach)) return default;
+    if (!physics.Cast(Box2D.Circle { radius = radius }, origin, 0, origin + along * reach, out var met, Box2D.Body { }, true, UnityQueryFilter2D(layers), 0.01)) return default;
+    return UnityCastHit2D(met, origin, along, reach);
+}
+
+// Unity's Physics2D.Linecast: a ray from `start` that goes as far as `end`.
+UnityRaycastHit2D UnityRewindLinecast2D(Box2D.Query physics, float2 start, float2 end, int layers)
+{
+    float2 way = end - start;
+    return UnityRewindRaycast2D(physics, start, way, Math.Length(way), layers);
+}
+
+// Unity's Physics2D.OverlapCircle: the first of them.
+Entity UnityRewindOverlapCircle2D(Box2D.Query physics, float2 point, float radius, int layers)
+{
+    return UnityFirst2D(UnityRewindOverlapCircleAll2D(physics, point, radius, layers));
+}
+
+// Unity's Physics2D.OverlapCircleAll: the entities of the colliders in the circle or touching it.
+List<Entity> UnityRewindOverlapCircleAll2D(Box2D.Query physics, float2 point, float radius, int layers)
+{
+    physics.OverlapParts(Box2D.Circle { radius = radius }, point, 0, out var found, true, UnityQueryFilter2D(layers));
+    return found;
+}
+
+// Unity's Physics2D.OverlapPointAll: the entities of the colliders a point is in, or on (a child collider's own).
+List<Entity> UnityRewindOverlapPointAll2D(Box2D.Query physics, float2 point, int layers)
+{
+    physics.OverlapPointParts(point, out var found, true, UnityQueryFilter2D(layers));
+    return found;
+}
+
+// Unity's Physics2D.Raycast: the first collider a ray meets within `distance`.
+UnityRaycastHit2D UnityRewindRaycast2D(Box2D.Query physics, float2 origin, float2 direction, float distance, int layers)
+{
+    if (!UnityQueryAlong2D(direction, distance, out var along, out var reach)) return default;
+    if (!physics.Raycast(origin, origin + along * reach, out var met, Box2D.Body { }, true, UnityQueryFilter2D(layers))) return default;
+    return UnityRayHit2D(met, origin, along, reach);
+}
+
+// Unity's Physics2D.RaycastAll: every collider a ray meets within `distance`, nearest first.
+List<UnityRaycastHit2D> UnityRewindRaycastAll2D(Box2D.Query physics, float2 origin, float2 direction, float distance, int layers)
+{
+    if (!UnityQueryAlong2D(direction, distance, out var along, out var reach)) return [];
+    physics.RaycastAll(origin, origin + along * reach, out var met, true, UnityQueryFilter2D(layers));
+    return UnityRayHits2D(met, origin, along, reach);
+}

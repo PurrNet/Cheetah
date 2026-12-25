@@ -1,0 +1,6 @@
+// expect: '../e2e/assets/run/*.png' can match many files, and this type holds one
+asset Grid2<Color> hero = "../e2e/assets/run/*.png";
+
+scene Main
+{
+}

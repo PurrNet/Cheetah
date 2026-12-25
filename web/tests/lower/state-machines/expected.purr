@@ -1,0 +1,122 @@
+// Written by @purrnet/vite from the game's simulated TypeScript. Don't edit it: it's written again
+// each time the TypeScript changes, and purr's errors in it are said at the TypeScript's lines.
+settings
+{
+    title = "state-machines";
+}
+
+scene Main { }
+
+component Guard
+{
+    Mode mode = Mode.Patrol;
+    bool sees;
+    int shouts;
+    int steps;
+    int calms;
+    int swings;
+    float speed;
+    StateMachines.Machine purrMachine_machine;
+}
+
+component Captain
+{
+}
+
+event(EarlySpawned) Guard_start(with Main)
+{
+    Spawn(Guard, Transform);
+    Spawn(Captain, Guard, Transform);
+}
+
+[Tick]
+system Guard_tick(mut Guard purrSelf, mut Transform purrTransform, Time purrTime, without Captain)
+{
+    Guard_look(purrSelf);
+    Guard_machine_Run(purrSelf, purrTransform, purrTime);
+    if (purrSelf.purrMachine_machine.TicksIn(purrTime.tick) > 100)
+    {
+        purrSelf.purrMachine_machine.Restart();
+    }
+}
+
+[Tick]
+system Captain_tick(mut Guard purrSelf, mut Transform purrTransform, Time purrTime, with Captain)
+{
+    Captain_look(purrSelf);
+    Guard_machine_Run(purrSelf, purrTransform, purrTime);
+    if (purrSelf.purrMachine_machine.TicksIn(purrTime.tick) > 100)
+    {
+        purrSelf.purrMachine_machine.Restart();
+    }
+}
+
+void Guard_look(mut Guard purrSelf)
+{
+    purrSelf.sees = purrSelf.steps > 3;
+}
+
+void Guard_patrol(mut Guard purrSelf)
+{
+    if (purrSelf.sees)
+    {
+        purrSelf.mode = Mode.Chase;
+    }
+}
+
+void Guard_shout(mut Guard purrSelf)
+{
+    purrSelf.shouts += 1;
+    purrSelf.speed = 6.0;
+}
+
+void Guard_chase(mut Guard purrSelf, mut Transform purrTransform, Time purrTime)
+{
+    purrSelf.steps += 1;
+    purrTransform.localRotation = (purrTransform.localRotation * quaternion.AxisAngle(float3(0, 1, 0), purrSelf.speed * purrTime.delta));
+    if (purrSelf.purrMachine_machine.TicksIn(purrTime.tick) >= 30)
+    {
+        purrSelf.mode = Mode.Attack;
+    }
+}
+
+void Guard_calm(mut Guard purrSelf)
+{
+    purrSelf.calms += 1;
+    purrSelf.speed = 0.0;
+}
+
+void Guard_swing(mut Guard purrSelf)
+{
+    purrSelf.swings += 1;
+    if (purrSelf.swings % 10 == 0)
+    {
+        purrSelf.purrMachine_machine.Restart();
+    }
+    if (!purrSelf.sees)
+    {
+        purrSelf.mode = Mode.Patrol;
+    }
+}
+
+void Captain_look(mut Guard purrGuard)
+{
+    purrGuard.sees = true;
+}
+
+void Guard_machine_Run(mut Guard purrSelf, mut Transform purrTransform, Time purrTime)
+{
+    machine (purrSelf.purrMachine_machine, purrSelf.mode, purrTime.tick)
+    {
+        case Mode.Patrol: simulate Guard_patrol(purrSelf);
+        case Mode.Chase: enter Guard_shout(purrSelf); simulate Guard_chase(purrSelf, purrTransform, purrTime); exit Guard_calm(purrSelf);
+        case Mode.Attack: simulate Guard_swing(purrSelf);
+    }
+}
+
+enum Mode
+{
+    Patrol = 0,
+    Chase = 1,
+    Attack = 2
+}

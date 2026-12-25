@@ -1,0 +1,48 @@
+row_functions: 2 systems each tick, 1 stage deep; 2 can run alongside others.
+A system starts once everything it runs after is done.
+
+stage 1  Count  (once)
+         reads Tuning
+         writes Tally
+         reads any entity's Body and Notes, through queries
+         reads any entity's Body and Notes as the tick started: no wait over it
+         alongside Look
+stage 1  Look  (per entity)
+         writes Watcher
+         reads any entity's Body, through queries
+         alongside Count
+
+Event handlers, at the end of the tick, as their events are sent:
+         EarlySpawned: Setup
+         Poke: Poked
+
+Loops that skip rows, and whether an index finds the rest:
+         Prod, line 82: not indexed: its check doesn't compare a row's number or distance with a value the loop doesn't change
+         Hatch, line 90: not indexed: its check doesn't compare a row's number or distance with a value the loop doesn't change
+         Find, line 100: not indexed: its check doesn't compare a row's number or distance with a value the loop doesn't change
+         Named, line 171: indexed by r.body.id as one exact key
+         First, line 181: indexed by r.body.id
+
+Plain loops over a query's rows, in systems that run once a tick: at once on the threads, or in order and why:
+         Count, line 252: at once from 16667 steps in a tick that's on the threads, 333334 in one that isn't (a step costs about 6)
+         Count, line 253: in order: calls 'Sum', which loops over a query passed to it (line 253)
+
+Plain loops over a query's rows, in functions handed the query: at once on the threads where a system that runs once a tick passes it, or in order and why:
+         Sum, line 51: at once from 249 steps in a tick that's on the threads, 4976 in one that isn't (a step costs about 402)
+         Inner, line 64: at once from 20000 steps in a tick that's on the threads, 400000 in one that isn't (a step costs about 5)
+         Above, line 72: at once from 261 steps in a tick that's on the threads, 5209 in one that isn't (a step costs about 384)
+         Prod, line 82: at once from 2223 steps in a tick that's on the threads, 44445 in one that isn't (a step costs about 45)
+         Hatch, line 90: at once from 2223 steps in a tick that's on the threads, 44445 in one that isn't (a step costs about 45)
+         Find, line 100: at once from 100 microseconds in (about 66667 steps), sooner once it has run long two ticks in a row: the steps before run in order, as its 'break' may end it (a step costs about 60)
+         Both, line 115: at once from 20000 steps in a tick that's on the threads, 400000 in one that isn't (a step costs about 5); in order where 'Look' passes it the query, a system that runs for each entity
+         Each, line 123: in order: is in a function that no system that runs once a tick passes its query to ('Look' does, a system that runs for each entity) (line 123)
+         Heard, line 131: in order: is in a function that no system that runs once a tick passes its query to ('Poked' does, a handler) (line 131)
+         Nobody, line 139: in order: is in a function that nothing passes a query to (line 139)
+         AddUp, line 146: in order: changes 'total', a parameter (change a local instead, and set 'total' after the loop) (line 146)
+         Fold, line 153: in order: changes 'tally', a parameter (change a local instead, and set 'tally' after the loop) (line 153)
+         Among, line 160: in order: reads 'wanted', a parameter that can hold text, lists, maps, sets or grids (line 162)
+         Named, line 171: in order: reads 'name', a parameter that can hold text, lists, maps, sets or grids (line 173)
+         First, line 181: in order: returns from the function (set a variable, 'break', and return after the loop) (line 183)
+         Pairs, line 192: in order: calls 'Inner', which loops over a query passed to it (line 192)
+         Lines, line 200: in order: gets rows from 'Count' whose 'previous' values hold lists of text or of lists, which are copies on the thread that made the rows (line 200)
+         LinesNow, line 208: at once from 16667 steps in a tick that's on the threads, 333334 in one that isn't (a step costs about 6)

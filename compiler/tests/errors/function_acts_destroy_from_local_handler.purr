@@ -1,0 +1,16 @@
+// expect: a local handler can't call 'Kill', which destroys entities
+event Hit { int damage; }
+component Enemy { int hp; }
+scene Main { }
+void Kill(Entity target) { target.Destroy(); }
+event(EarlySpawned) Setup(with Main)
+{
+    var e = Spawn(Enemy);
+    e.Send(Hit { damage = 1 });
+    Kill(e);
+}
+local singleton Seen { Entity last; }
+local event(Hit hit) Displayed(Enemy enemy, mut Seen seen)
+{
+    if (enemy.hp < hit.damage) Kill(seen.last);
+}

@@ -1,0 +1,48 @@
+// Generated from the project's simulated GDScript by Purr's Godot addon. Do not edit: edit the scripts.
+settings { title = "Test"; tickRate = 60; maxPlayers = 16; }
+scene Main { }
+component GodotSource { int node; } // Which node of the main scene an entity stands for
+component GodotScene { int scene; } // Which scene an entity code instantiated stands for
+
+component ClockReader
+{
+    float step = 0.0;
+    float fixed_step = 0.0;
+    float now = 0.0;
+    float fixed_now = 0.0;
+    float scale = 0.0;
+    float raw_dt = 0.0;
+    float raw_t = 0.0;
+    float unscaled_step = 0.0;
+    float unscaled_now = 0.0;
+    int ticks = 0;
+}
+
+[Tick]
+system ClockReader__sample(mut ClockReader clockReader, Time time, Time.Scale timeScale)
+{
+    clockReader.step = time.delta;
+    clockReader.fixed_step = time.dt;
+    clockReader.now = time.now;
+    clockReader.fixed_now = time.stepNow;
+    clockReader.scale = timeScale.value;
+    clockReader.raw_dt = time.dt;
+    clockReader.raw_t = time.t;
+    clockReader.unscaled_step = time.dt;
+    clockReader.unscaled_now = time.t;
+    clockReader.ticks = time.tick;
+}
+
+event(EarlySpawned) FillMain(with Main)
+{
+}
+
+// What this machine's code hears of Purr's own events (the runner's signals)
+[Embed] local event(PlayerJoined heard) PurrEmbed_PlayerJoined() { }
+[Embed] local event(verified PlayerJoined heard) PurrEmbed_PlayerJoined_Verified() { }
+[Embed] local event(PlayerLeft heard) PurrEmbed_PlayerLeft() { }
+[Embed] local event(verified PlayerLeft heard) PurrEmbed_PlayerLeft_Verified() { }
+[Embed] local event(verified Spawned heard) PurrEmbed_Spawned_Verified() { }
+[Embed] local event(verified Destroyed heard) PurrEmbed_Destroyed_Verified() { }
+[Embed] local event(verified Shown heard) PurrEmbed_Shown_Verified() { }
+[Embed] local event(verified Hidden heard) PurrEmbed_Hidden_Verified() { }

@@ -1,0 +1,17 @@
+Wrong.cpp:6:32: error: PUE0012: pass this: Machine.Run(this)
+    6 | 	if (Other != nullptr) Machine.Run(Other);
+      | 	                              ^
+      = note: to change another Actor's state, set its Mode
+Wrong.cpp:7:14: error: PUE0012: Machine is a state machine, which is called, not held: Machine.Run(this), Machine.Restart(this) or Machine.TicksIn(this)
+    7 | 	auto Held = Machine;
+      | 	            ^
+Wrong.cpp:8:16: error: PUE0012: Machine is a state machine, which is called, not held: Machine.Run(this), Machine.Restart(this) or Machine.TicksIn(this)
+    8 | 	auto Scoped = ABase::Machine;
+      | 	              ^
+Wrong.cpp:9:31: error: PUE0012: a state machine runs on its own Actor only: Machine.Run(this) in ABase's own methods
+    9 | 	if (Other != nullptr) Other->Machine.Run(Other);
+      | 	                             ^
+      = note: to change another Actor's state, set its Mode
+Wrong.cpp:15:29: error: PUE0012: Machine is ABase's: call Machine.Run(this) in ABase's own methods, which run for the classes under it too
+   15 | void ASub::Step() { Machine.Run(this); }
+      |                             ^

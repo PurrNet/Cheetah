@@ -1,0 +1,127 @@
+// Generated from the project's simulated GDScript by Purr's Godot addon. Do not edit: edit the scripts.
+settings { title = "Test"; tickRate = 60; maxPlayers = 16; }
+scene Main { }
+component GodotSource { int node; } // Which node of the main scene an entity stands for
+component GodotScene { int scene; } // Which scene an entity code instantiated stands for
+
+enum Aim_Stance { STAND = 0, CROUCH = 1 }
+
+// The scripts' signals: a signal emitted on a node is an event the match sends to its entity, an events autoload's
+// to the whole match
+namespace Godot.Signals
+{
+    event hurt { int amount; }
+}
+
+component Player
+{
+    float heading = 0.0;
+    int shots = 0;
+    bool crouch = false;
+    float reach = Aim_REACH;
+    Entity mark;
+}
+
+[Tick]
+system Player__step(mut Player player, mut Transform transform, Time time, Aim playerInput, mut World world)
+{
+    float delta = time.delta;
+    player.heading = playerInput.yaw;
+    transform.localPosition += Aim_wish(playerInput, 4.0) * delta;
+    Player_steer(playerInput, delta, transform, this);
+    player.crouch = playerInput.stance == Aim_Stance.CROUCH || Aim_crouched(playerInput);
+    if (world.Exists(playerInput.target))
+    {
+        Godot.Call_Player_follow(world, playerInput.target, playerInput);
+        player.mark = playerInput.target;
+    }
+    if (playerInput.fire)
+    {
+        player.shots += 1;
+        Send(Godot.Views.V0 { self = this, line = 32, a0 = playerInput.yaw, a1 = player.shots });
+    }
+}
+
+event(Godot.Signals.hurt e) Player__hurt(mut Player player, Aim playerInput)
+{
+    player.shots -= e.amount + playerInput.slot;
+}
+
+void Player_steer(Aim aim, float delta, mut Transform transform, Entity me)
+{
+    transform.localPosition.y += aim.move.x * delta;
+}
+
+void Player_follow(Aim aim, mut Player player)
+{
+    player.heading = aim.yaw;
+}
+
+[Tick]
+system Systems__turn(mut Player player, Aim playerInput)
+{
+    player.reach = Systems_faster(playerInput);
+}
+
+float Systems_faster(Aim aim)
+{
+    return aim.zoom * 2.0;
+}
+
+const float Aim_REACH = 12.0;
+
+float3 Aim_wish(Aim playerInput, float speed)
+{
+    return Aim_ahead(playerInput) * playerInput.move.y * speed;
+}
+
+bool Aim_crouched(Aim playerInput)
+{
+    return playerInput.stance == Aim_Stance.CROUCH;
+}
+
+float3 Aim_ahead(Aim playerInput)
+{
+    return float3(-Math.Sin(playerInput.yaw), 0.0, -Math.Cos(playerInput.yaw));
+}
+
+event(EarlySpawned) FillMain(with Main)
+{
+}
+
+// View lambdas sent from simulated code to this machine (Simulated.view / Simulated.view_verified)
+namespace Godot.Views
+{
+    [Shown] event V0 { Entity self; int line; float a0; int a1; }
+}
+
+// What this machine's code hears of Purr's own events (the runner's signals)
+[Embed] local event(PlayerJoined heard) PurrEmbed_PlayerJoined() { }
+[Embed] local event(verified PlayerJoined heard) PurrEmbed_PlayerJoined_Verified() { }
+[Embed] local event(PlayerLeft heard) PurrEmbed_PlayerLeft() { }
+[Embed] local event(verified PlayerLeft heard) PurrEmbed_PlayerLeft_Verified() { }
+[Embed] local event(verified Spawned heard) PurrEmbed_Spawned_Verified() { }
+[Embed] local event(verified Destroyed heard) PurrEmbed_Destroyed_Verified() { }
+[Embed] local event(verified Shown heard) PurrEmbed_Shown_Verified() { }
+[Embed] local event(verified Hidden heard) PurrEmbed_Hidden_Verified() { }
+
+// What the scripts call of Godot's nodes, on another entity
+namespace Godot
+{
+    void Call_Player_follow(mut World world, Entity e, Aim a0)
+    {
+        world.Edit<Player>(e, c0) { Player_follow(a0, c0); }
+    }
+}
+
+input Aim
+{
+    float yaw = 0.0;
+    float pitch;
+    float2 move = float2(0, 0);
+    float zoom = 1.5;
+    [DontExtrapolate] bool fire = false;
+    int slot = 2;
+    Aim_Stance stance = Aim_Stance.STAND;
+    [Absolute] Entity target;
+}

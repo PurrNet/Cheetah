@@ -1,0 +1,91 @@
+settings
+{
+    title = "Another object's own Rigidbody";
+    tickRate = 50;
+    maxPlayers = 1;
+}
+
+component Ball
+{
+    int kicks;
+}
+
+component Kicker
+{
+    Entity<Ball> ball;
+    int ticks;
+    float rising;
+}
+
+[Tick]
+system Kicker_Play(mut Kicker kicker, mut World world)
+{
+    kicker.ticks += 1;
+    if (kicker.ticks == 1)
+    {
+        world.Edit<Ball>(kicker.ball, ball), world.Edit<Box3D.Body>(kicker.ball, rigidbody)
+        {
+            Ball_Kick(ball, rigidbody, 2);
+        }
+    }
+    kicker.rising = Ball_Rising(world.Get<Box3D.Body>(kicker.ball));
+}
+
+component Puck { }
+
+scene Main { }
+
+event(EarlySpawned) Rules_Setup(with Main)
+{
+    var ball = Spawn(Ball, Box3D.Body { gravityScale = 0, mass = 2 }, Box3D.Box { density = 2 });
+    var puck = Spawn(Puck, Box3D.Body { gravityScale = 0, position = float3(10, 0, 0), mass = 4 }, Box3D.Box { density = 2 });
+    Spawn(Kicker { ball = ball });
+    Spawn(Striker { struck = puck });
+}
+
+component Striker
+{
+    Entity struck;
+    int strikes;
+}
+
+[Tick]
+system Striker_Strike(mut Striker striker, mut World world)
+{
+    if (striker.strikes >= 2) return;
+    striker.strikes += 1;
+    IKickable_Kick_any(striker.struck, world, 2);
+}
+
+void Ball_Kick(mut Ball ball, mut Box3D.Body rb, float by)
+{
+    ball.kicks += 1;
+    rb.impulse += float3(0, 1, 0) * by;
+}
+
+float Ball_Rising(Box3D.Body rb)
+{
+    return rb.velocity.y;
+}
+
+void Puck_Kick(mut Box3D.Body rigidbody, float by)
+{
+    rigidbody.impulse += float3(1, 0, 0) * by;
+}
+
+// `IKickable.Kick` called through a reference: the body that runs for the entity's class
+void IKickable_Kick_any(Entity self, mut World world, float by)
+{
+    if (world.Has<Ball>(self))
+    {
+        world.Edit<Ball>(Entity<Ball>(self), ball), world.Edit<Box3D.Body>(Entity<Ball>(self), rigidbody)
+        {
+            Ball_Kick(ball, rigidbody, by);
+        }
+        return;
+    }
+    world.Edit<Box3D.Body>(Entity<Puck>(self), rigidbody)
+    {
+        Puck_Kick(rigidbody, by);
+    }
+}

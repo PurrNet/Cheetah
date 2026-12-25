@@ -1,0 +1,85 @@
+// A task hands its own query to a function that borrows one, and so does an async handler: the function goes through
+// the rows of the tick the task is in, each time it is called. (A task's query is its own, found again each time it
+// goes on, and code generation knew no owner for one where it is handed on: purrc itself fell over on
+// `while (First(rows) != default) await Wait.Ticks(1);`, which is what a C# coroutine's `FindWithTag` lowers to.)
+// compiler/tests/e2e/task_query_helper_test.c has what each number must be.
+
+component Health { int value; }
+component Foe { }
+component Waker { int woke; }
+
+singleton Board
+{
+    bool begun;
+    int sum;
+    int rounds;
+    int seen;
+    int left;
+}
+
+scene Main { }
+
+event(EarlySpawned) Setup(with Main)
+{
+    Spawn(Health { value = 3 }, Foe);
+    Spawn(Health { value = 2 }, Foe);
+    Spawn(Health { value = 1 }, Foe);
+    // No foe: the helpers' filters leave it out
+    Spawn(Health { value = 50 });
+    Spawn(Waker);
+}
+
+int Sum(query(Health health, with Foe) rows)
+{
+    mut var total = 0;
+    foreach (var row in rows) total += row.health.value;
+    return total;
+}
+
+int Count(query(with Foe) rows)
+{
+    mut var count = 0;
+    foreach (var row in rows) count += 1;
+    return count;
+}
+
+// A helper that hands its borrow on
+int Twice(query(Health health, with Foe) rows)
+{
+    return Sum(rows) * 2;
+}
+
+async void Watch(mut Board board, query(Health health, with Foe) foes)
+{
+    // Before its first wait it runs inside what started it, before `Drain` in that tick
+    board.sum = Sum(foes);
+    await Wait.Ticks(1);
+    while (Twice(foes) > 0)
+    {
+        board.rounds += 1;
+        board.seen = board.seen * 10 + Sum(foes);
+        await Wait.Ticks(1);
+    }
+    board.left = Count(foes) + 10;
+}
+
+system Begin(mut Board board, query(Health health, with Foe) foes)
+{
+    if (board.begun) return;
+    board.begun = true;
+    Watch(board, foes);
+}
+
+// A foe loses a health a tick and is gone with its last, as the tick ends
+system Drain(mut Health health, with Foe)
+{
+    health.value -= 1;
+    if (health.value <= 0) this.Destroy();
+}
+
+// An async handler's queries are its task's own too
+async event(EarlySpawned) Wakes(mut Waker waker, query(with Foe) foes)
+{
+    await Wait.Ticks(1);
+    waker.woke = Count(foes) + 100;
+}

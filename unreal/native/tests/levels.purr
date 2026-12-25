@@ -1,0 +1,19 @@
+// What the plugin writes of the levels of compiler/unreal/tests/levels and streams: the one the match is built from has a
+// door and a keeper, the one the door opens a keeper of its own and a streamer, and the one it streams an Actor
+event(EarlySpawned) PurrLevel(with Main, UnrealOpening opening)
+{
+    if (opening.level > 0) return;
+    Spawn(ASimulatedActor, ADoor, Transform { });
+    Spawn(ASimulatedActor, AKeeper, Transform { });
+}
+
+event(EarlySpawned) PurrLevel1(with UnrealLevel1)
+{
+    Spawn(ASimulatedActor, AKeeper, Transform { });
+    Spawn(ASimulatedActor, AStreamer { LoadsAt = 10, UnloadsAt = -1 }, Transform { });
+}
+
+event(EarlySpawned) PurrStream1(with UnrealStream1)
+{
+    Spawn(ASimulatedActor, AStreamed, Transform { });
+}

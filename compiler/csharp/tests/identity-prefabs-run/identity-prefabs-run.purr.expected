@@ -1,0 +1,165 @@
+settings
+{
+    title = "Prefabs, run";
+    tickRate = 30;
+    maxPlayers = 2;
+}
+
+component Crate
+{
+    int weight = 1;
+}
+
+component Enemy
+{
+    int health = 10;
+    int rank;
+    Entity<Enemy> leader;
+    int woke;
+    int started;
+    int tier;
+}
+
+event(EarlySpawned) Enemy_OnEarlySpawned(mut Enemy enemy)
+{
+    enemy.woke = enemy.rank + 1;
+    enemy.tier = 1;
+}
+
+event(Spawned) Enemy_OnSpawned(mut Enemy enemy)
+{
+    enemy.started = enemy.rank + 1;
+}
+
+scene Main { }
+
+component Probe
+{
+    int ticks;
+    int enemies;
+    int health;
+    int ranks;
+    int led;
+    int under;
+    int woke;
+    int started;
+    int tiers;
+    float x;
+    int crates;
+    int weight;
+}
+
+[Tick]
+system Probe_Count(mut Probe probe, query (Enemy enemy) everyEnemy, query (Crate crate) everyCrate, World world)
+{
+    probe.ticks++;
+    probe.enemies = 0;
+    probe.health = 0;
+    probe.ranks = 0;
+    probe.led = 0;
+    probe.under = 0;
+    probe.woke = 0;
+    probe.started = 0;
+    probe.tiers = 0;
+    probe.x = 0;
+    foreach (var enemy in everyEnemy)
+    {
+        probe.enemies++;
+        probe.health += enemy.enemy.health;
+        probe.ranks += enemy.enemy.rank;
+        probe.woke += enemy.enemy.woke;
+        probe.started += enemy.enemy.started;
+        probe.tiers += enemy.enemy.tier;
+        if (world.Has<Enemy>(enemy.enemy.leader)) probe.led++;
+        if (world.Parent(enemy.entity) == this) probe.under++;
+        probe.x += world.LocalToWorld(enemy.entity).c3.xyz.x;
+    }
+    probe.crates = 0;
+    probe.weight = 0;
+    foreach (var crate in everyCrate)
+    {
+        probe.crates++;
+        probe.weight += crate.crate.weight;
+    }
+}
+
+component Spawner
+{
+    Prefab<Enemy> enemyPrefab;
+    Prefab cratePrefab;
+    Prefab<Crate> shotPrefab;
+    List<Prefab<Enemy>> waves;
+    Wave wave;
+    Prefab<Enemy> none;
+    Entity<Enemy> last;
+    int ticks;
+    int skipped;
+}
+
+[Tick]
+system Spawner_Run(mut Spawner spawner, World world)
+{
+    spawner.ticks++;
+    if (spawner.ticks == 1) Spawn(spawner.enemyPrefab);
+    if (spawner.ticks == 2)
+    {
+        var enemy = Spawn(spawner.enemyPrefab, Transform { localPosition = float3(1, 2, 3), localRotation = quaternion.identity }, Enemy { health = 50, rank = 2, leader = spawner.last });
+        spawner.last = enemy;
+    }
+    if (spawner.ticks == 3)
+    {
+        Spawn(spawner.enemyPrefab, Enemy { rank = 3, leader = spawner.last }).SetParent(this, false);
+    }
+    if (spawner.ticks == 4)
+    {
+        foreach (var each in spawner.waves) Spawn(each);
+        for (int i = 0; i < spawner.wave.count; i++) Spawner_Make(spawner.wave.what, 40 + i);
+    }
+    if (spawner.ticks == 5)
+    {
+        Spawn(spawner.cratePrefab, Transform { localPosition = float3(9, 0, 0), localRotation = quaternion.identity });
+        Spawn(spawner.shotPrefab, Crate { weight = 7 });
+    }
+    if (spawner.ticks == 6)
+    {
+        if (spawner.none != default) Spawn(spawner.none);
+        else spawner.skipped++;
+    }
+    if (spawner.ticks == 7 && world.Has<Enemy>(spawner.last)) spawner.last.Destroy();
+    if (spawner.ticks == 8)
+    {
+        Spawn(spawner.shotPrefab, Crate { weight = 9 });
+        Spawn(spawner.enemyPrefab, Enemy { rank = 9 });
+    }
+    if (spawner.ticks == 9)
+    {
+        var crate = Spawn(spawner.cratePrefab);
+        Send(UnityDestroyAfter { entity = crate, seconds = 0.1 });
+        var enemy = Spawn(spawner.enemyPrefab, Enemy { rank = 100, tier = 7 });
+        Send(UnityDestroyAfter { entity = Expected(enemy), seconds = 0.2 });
+    }
+}
+
+struct Wave
+{
+    Prefab<Enemy> what;
+    int count;
+}
+
+void Spawner_Make(Prefab<Enemy> what, int rank)
+{
+    Spawn(what, Enemy { rank = rank });
+}
+
+// Unity's Destroy(object, seconds): the entity is destroyed once the match's time has passed, whoever asked
+event UnityDestroyAfter
+{
+    Entity entity;
+    float seconds;
+}
+
+async event(UnityDestroyAfter after) UnityDestroyLater()
+{
+    if (after.seconds > 0) await Wait.Seconds(after.seconds);
+    after.entity.Destroy();
+}

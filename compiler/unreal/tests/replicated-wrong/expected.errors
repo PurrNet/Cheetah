@@ -1,0 +1,20 @@
+Networked.h:10:12: error: PUE0020: Replicated is Unreal's own replication, which carries nothing of a match
+   10 | 	UPROPERTY(Replicated) int32 Hp = 3;
+      | 	          ^
+      = note: take it off: every machine has Hp by itself, as it's a UPROPERTY of a simulated class
+Networked.h:11:26: error: PUE0020: ReplicatedUsing is Unreal's own replication, which carries nothing of a match
+   11 | 	UPROPERTY(EditAnywhere, ReplicatedUsing = OnRep_Ammo) int32 Ammo = 6;
+      | 	                        ^
+      = note: take it off, and mark the method that hears it: ON_CHANGED(Ammo, Local, Verified) UFUNCTION() void OnRep_Ammo();
+Networked.h:15:12: error: PUE0020: Server is Unreal's own replication, which carries nothing of a match
+   15 | 	UFUNCTION(Server, Reliable) void ServerFire(FVector At);
+      | 	          ^
+      = note: write COMMAND(WithSender) or COMMAND(WithOwnership) in its place, and send it with SendCommand<&ANetworked::ServerFire>(...)
+Networked.h:16:12: error: PUE0020: Client is Unreal's own replication, which carries nothing of a match
+   16 | 	UFUNCTION(Client, Unreliable) void ClientShake(float Strength);
+      | 	          ^
+      = note: write VIEW_CALL() UFUNCTION() in its place: simulated code calls it, and each machine runs it after the tick
+Networked.h:17:12: error: PUE0020: NetMulticast is Unreal's own replication, which carries nothing of a match
+   17 | 	UFUNCTION(NetMulticast, Reliable) void MulticastBoom();
+      | 	          ^
+      = note: write VIEW_CALL() UFUNCTION() in its place: simulated code calls it, and each machine runs it after the tick

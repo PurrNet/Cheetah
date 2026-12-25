@@ -1,0 +1,8 @@
+// expect: 'half' is an 'out' parameter, so it can't come after a parameter with a default
+// expect: move 'half' before 'by'
+scene Main { }
+bool TryHalf(int value, int by = 2, out int half)
+{
+    half = value / by;
+    return value % by == 0;
+}

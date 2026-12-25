@@ -1,0 +1,27 @@
+{
+    "name": "Demo.Network",
+    "rootNamespace": "",
+    "references": [
+        "PurrNet.Cheetah.Runtime",
+        "PurrNet.Cheetah.Transports",
+        "PurrNet.Runtime",
+        "LiteNetLib"
+    ],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": true,
+    "defineConstraints": [
+        "DEMO_PURRNET"
+    ],
+    "versionDefines": [
+        {
+            "name": "dev.purrnet.purrnet",
+            "expression": "1.26.0",
+            "define": "DEMO_PURRNET"
+        }
+    ],
+    "noEngineReferences": false
+}

@@ -1,0 +1,45 @@
+settings
+{
+    title = "Poison";
+    tickRate = 30;
+    maxPlayers = 2;
+}
+
+scene Main { }
+
+component Enemy
+{
+    int hp = 3;
+    bool dead;
+}
+
+event(PlayerJoined) Enemy_Arrive()
+{
+    Spawn(Enemy);
+    Spawn(Poison);
+}
+
+component Poison
+{
+    int killed;
+}
+
+[Tick]
+system Poison_Tick(mut Poison poison, query (with Enemy) everyEnemy, mut World world)
+{
+    foreach (var e in everyEnemy)
+    {
+        world.Edit<Enemy>(e.entity, enemy)
+        {
+            enemy.hp -= 1;
+        }
+        if (world.Get<Enemy>(e.entity).hp <= 0)
+        {
+            world.Edit<Enemy>(e.entity, enemy)
+            {
+                enemy.dead = true;
+            }
+            poison.killed++;
+        }
+    }
+}

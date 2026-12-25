@@ -1,0 +1,57 @@
+// A turret that changes another entity's mark, one method down, and a mark that hears its own blows
+scene Main { }
+component Mark
+{
+    List<int> hits;
+    int total;
+}
+component Turret
+{
+    Entity<Mark> mark;
+    float turn;
+}
+event Struck { int by; }
+
+void Turret_Hit(mut World world, Entity<Mark> at)
+{
+    // (web.map names no line 26, whose place is then line 24's: the nearest before it)
+    // The change is in a function the front end wrote for a call on another entity (Call_Mark, below), which no code of
+    // the developer's is: it's said to be here, where they call it
+    Call_Mark(world, at, 1);
+
+}
+
+system Turret_Work(Turret self, mut World world)
+{
+    if (self.turn > 1) Turret_Hit(world, self.mark);
+}
+
+system Turret_Turn(mut Turret self)
+{
+    self.turn += 1;
+}
+
+event(Struck s) Mark_Struck(mut Mark self)
+{
+    self.total += s.by;
+}
+
+view Mark_Show(Mark self)
+{
+    Debug.Log($"{self.total}");
+}
+
+event(EarlySpawned) Setup(with Main)
+{
+    var mark = Spawn(Mark);
+    Spawn(Turret { mark = mark });
+    mark.Send(Struck { by = 1 });
+}
+
+void Call_Mark(mut World world, Entity<Mark> at, int by)
+{
+    world.Edit<Mark>(at, other)
+    {
+        other.hits.Add(by);
+    }
+}

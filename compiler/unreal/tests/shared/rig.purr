@@ -1,0 +1,6 @@
+// Two that hit each other
+event(EarlySpawned) Rig(with Main)
+{
+    Entity first = Spawn(ASimulatedActor, AFighter, Transform { });
+    Spawn(ASimulatedActor, AFighter { Rival = first }, Transform { });
+}

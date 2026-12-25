@@ -1,0 +1,61 @@
+{ "version": 1, "assembly": "Weaver.Statics",
+  "identities": [
+    { "name": "Kept.Guard", "class": "Kept.Guard", "file": "Bank.cs", "line": 19, "transform": false,
+      "fields": [
+        { "name": "post", "key": "post", "kind": "state", "serialized": true, "shape": 0 }
+      ],
+      "requires": [],
+      "methods": [],
+      "commands": [] },
+    { "name": "Kept.Bank", "class": "Kept.Bank", "file": "Bank.cs", "line": 24, "transform": false,
+      "fields": [
+        { "name": "deposits", "key": "deposits", "kind": "state", "serialized": true, "shape": 0 }
+      ],
+      "requires": [],
+      "methods": [{ "purr": "Kept.Bank_Tick", "method": "Tick", "kind": "simulate", "line": 54 }],
+      "commands": [],
+      "statics": { "singleton": "Kept.BankStatics", "fields": [
+        { "name": "Money", "key": "Money", "kind": "state", "shape": 0, "default": "100" },
+        { "name": "Interest", "key": "<Interest>k__BackingField", "kind": "state", "shape": 1 },
+        { "name": "Motto", "key": "Motto", "kind": "state", "shape": 2 },
+        { "name": "Climate", "key": "Climate", "kind": "state", "shape": 3 },
+        { "name": "Vault", "key": "Vault", "kind": "state", "shape": 4 },
+        { "name": "Main", "key": "Main", "kind": "state", "shape": 5 },
+        { "name": "Rates", "key": "Rates", "kind": "state", "shape": 6 },
+        { "name": "Ledger", "key": "Ledger", "kind": "state", "shape": 7, "default": "[]" },
+        { "name": "Tiers", "key": "Tiers", "kind": "state", "shape": 7 },
+        { "name": "Guards", "key": "Guards", "kind": "state", "shape": 9 },
+        { "name": "Fee", "key": "Fee", "kind": "state", "shape": 0 },
+        { "name": "Flash", "key": "Flash", "kind": "local", "shape": 0 },
+        { "name": "Unread", "key": "Unread", "kind": "state", "shape": 0 },
+        { "name": "Silent", "key": "Silent", "kind": "state", "shape": 0 },
+        { "name": "Odds", "key": "Odds", "kind": "state", "shape": 10, "default": "[]" },
+        { "name": "Instance", "key": "Instance", "kind": "state", "shape": 5, "plain": true }
+      ] } },
+    { "name": "Kept.Mint", "class": "Kept.Mint", "file": "Bank.cs", "line": 75, "transform": false,
+      "fields": [
+        { "name": "struck", "key": "struck", "kind": "state", "serialized": true, "shape": 0 }
+      ],
+      "requires": [],
+      "methods": [{ "purr": "Kept.Mint_Strike", "method": "Strike", "kind": "simulate", "line": 82 }],
+      "commands": [],
+      "statics": { "singleton": "Kept.MintStatics", "fields": [
+        { "name": "Coins", "key": "Coins", "kind": "state", "shape": 0 }
+      ] } }
+  ],
+  "shapes": [
+    { "form": "number", "type": "int" },
+    { "form": "number", "type": "float" },
+    { "form": "text", "type": "Text" },
+    { "form": "enum", "type": "Kept.Mood", "enum": "Kept.Mood" },
+    { "form": "float3", "type": "float3", "cs": "UnityEngine.Vector3" },
+    { "form": "entity", "type": "Entity", "of": "Kept.Bank" },
+    { "form": "struct", "type": "Kept.Rate", "fields": [{ "name": "percent", "key": "percent", "shape": 0 }, { "name": "bonus", "key": "bonus", "shape": 1 }] },
+    { "form": "list", "type": "List<int>", "element": 0 },
+    { "form": "entity", "type": "Entity", "of": "Kept.Guard" },
+    { "form": "list", "type": "List<Entity>", "element": 8 },
+    { "form": "map", "type": "Map<int, int>", "key": 0, "value": 0 }
+  ],
+  "enums": [
+    { "name": "Kept.Mood", "members": ["Calm", "Angry", "Asleep"], "values": [0, 1, 2] }
+  ] }

@@ -1,0 +1,11 @@
+// expect: Entity<Enemy>(entity) takes one Entity
+// expect: this is LocalEntity. A match entity and a local one can't convert to each other
+component Enemy { int rank; }
+component Health { int value; }
+scene Main { }
+local singleton Menu { LocalEntity shown; Entity<Enemy> picked; }
+event(EarlySpawned) Setup(with Main) { Spawn(Enemy { rank = 1 }); }
+view Pick(mut Menu menu)
+{
+    menu.picked = Entity<Enemy>(menu.shown);
+}

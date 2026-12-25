@@ -1,0 +1,84 @@
+// A body's collision shape turned off and on (CollisionShape3D.disabled), for both of Godot's languages
+namespace Godot;
+
+#if PACKAGE_NAMED_CollisionShape
+
+component CollisionShape { bool disabled; } // One that simulated code can reach, on a Part of its body: its node has this `disabled` too
+component ShapePiece { Entity next; } // A concave polygon is several convex ones: the piece after this one, which goes off with it
+
+// The shapes of a character that code turns off and on, in the scene's order: it moves by the first that's on
+component MovesBy { List<Entity> shapes; }
+
+void DisableShape(mut World world, Entity shape, bool off)
+{
+    world.Edit<CollisionShape>(Expected(shape, "This collision shape is null. Assign it in the Inspector, or check that it isn't null first."), its) { its.disabled = off; }
+    mut Entity at = shape;
+    while (at != default)
+    {
+#if PACKAGE_BOX3D
+        if (world.Has<Box3D.Box>(at)) world.Edit<Box3D.Box>(at, solid) { solid.off = off; }
+        if (world.Has<Box3D.Sphere>(at)) world.Edit<Box3D.Sphere>(at, solid) { solid.off = off; }
+        if (world.Has<Box3D.Capsule>(at)) world.Edit<Box3D.Capsule>(at, solid) { solid.off = off; }
+        if (world.Has<Box3D.HullCollider>(at)) world.Edit<Box3D.HullCollider>(at, solid) { solid.off = off; }
+        if (world.Has<Box3D.MeshCollider>(at)) world.Edit<Box3D.MeshCollider>(at, solid) { solid.off = off; }
+        if (world.Has<Box3D.HeightFieldCollider>(at)) world.Edit<Box3D.HeightFieldCollider>(at, solid) { solid.off = off; }
+#endif
+#if PACKAGE_BOX2D
+        if (world.Has<Box2D.Box>(at)) world.Edit<Box2D.Box>(at, solid) { solid.off = off; }
+        if (world.Has<Box2D.Circle>(at)) world.Edit<Box2D.Circle>(at, solid) { solid.off = off; }
+        if (world.Has<Box2D.Capsule>(at)) world.Edit<Box2D.Capsule>(at, solid) { solid.off = off; }
+        if (world.Has<Box2D.Polygon>(at)) world.Edit<Box2D.Polygon>(at, solid) { solid.off = off; }
+        if (world.Has<Box2D.Segment>(at)) world.Edit<Box2D.Segment>(at, solid) { solid.off = off; }
+#endif
+        at = world.TryGet<ShapePiece>(at, out var piece) ? piece.next : default;
+    }
+#if PACKAGE_NAMED_MovesBy
+#if PACKAGE_BOX3D
+    if (world.TryGet<Box3D.Part>(shape, out var part) && world.TryGet<MovesBy>(part.of, out var by)) Move3DBy(world, part.of, by);
+#endif
+#if PACKAGE_BOX2D
+    if (world.TryGet<Box2D.Part>(shape, out var flat) && world.TryGet<MovesBy>(flat.of, out var flatBy)) Move2DBy(world, flat.of, flatBy);
+#endif
+#endif
+}
+
+#if PACKAGE_BOX3D && PACKAGE_NAMED_MovesBy && PACKAGE_NAMED_Character3D
+// A character moves by the first of its shapes that's on, through everything while none is
+void Move3DBy(mut World world, Entity character, MovesBy by)
+{
+    foreach (var shape in by.shapes)
+    {
+        if (world.Get<CollisionShape>(shape).disabled) continue;
+        world.Edit<Character3D>(character, c)
+        {
+            c.off = false;
+            if (world.TryGet<Box3D.Box>(shape, out var box)) { c.shape = 0; c.size = box.size; c.offset = box.offset; }
+            if (world.TryGet<Box3D.Sphere>(shape, out var sphere)) { c.shape = 1; c.radius = sphere.radius; c.offset = sphere.offset; }
+            if (world.TryGet<Box3D.Capsule>(shape, out var capsule)) { c.shape = 2; c.radius = capsule.radius; c.height = capsule.height; c.offset = capsule.offset; }
+        }
+        return;
+    }
+    world.Edit<Character3D>(character, c) { c.off = true; }
+}
+
+#endif
+#if PACKAGE_BOX2D && PACKAGE_NAMED_MovesBy && PACKAGE_NAMED_Character2D
+void Move2DBy(mut World world, Entity character, MovesBy by)
+{
+    foreach (var shape in by.shapes)
+    {
+        if (world.Get<CollisionShape>(shape).disabled) continue;
+        world.Edit<Character2D>(character, c)
+        {
+            c.off = false;
+            if (world.TryGet<Box2D.Box>(shape, out var box)) { c.shape = 0; c.size = box.size; c.offset = box.offset; }
+            if (world.TryGet<Box2D.Circle>(shape, out var circle)) { c.shape = 1; c.radius = circle.radius; c.offset = circle.offset; }
+            if (world.TryGet<Box2D.Capsule>(shape, out var capsule)) { c.shape = 2; c.a = capsule.a; c.b = capsule.b; c.radius = capsule.radius; }
+        }
+        return;
+    }
+    world.Edit<Character2D>(character, c) { c.off = true; }
+}
+
+#endif
+#endif

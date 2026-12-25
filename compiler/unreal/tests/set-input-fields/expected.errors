@@ -1,0 +1,4 @@
+Fields.h:10:21: error: PUE0011: FAim can't hold Name, a FNamed: each tick's is sent
+   10 | 	UPROPERTY() FNamed Name;
+      | 	                   ^
+      = note: it holds numbers, bool, enums, vectors, rotators, FLinearColor, FColor, FPlayerID, pointers to simulated Actors and USTRUCTs of them. For the rest send a COMMAND when it changes

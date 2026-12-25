@@ -1,0 +1,48 @@
+settings
+{
+    title = "SceneLoads";
+    tickRate = 60;
+}
+
+scene Main { }
+
+component Arena
+{
+    int Joined;
+}
+
+[Each]
+event(PlayerJoined) Arena_Join(mut Arena arena)
+{
+    arena.Joined++;
+}
+
+command() Arena_Restart(PlayerID sender, with Arena)
+{
+    SceneLoads.Again();
+}
+
+command() Arena_Next(PlayerID sender, with Arena)
+{
+    Godot.Levels.Named("res://level_2.tscn");
+}
+
+command(string path) Arena_Go(PlayerID sender, with Arena)
+{
+    Godot.Levels.Named(path);
+}
+
+command() Arena_GoPacked(PlayerID sender, with Arena)
+{
+    Godot.Levels.FieldScene("NextLevel");
+}
+
+command() Arena_Home(PlayerID sender, with Arena)
+{
+    Godot.Levels.Named("res://main.tscn");
+}
+
+event(EarlySpawned) Arena_Setup(with Main)
+{
+    Spawn(Arena);
+}

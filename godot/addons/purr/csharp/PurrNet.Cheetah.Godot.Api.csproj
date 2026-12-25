@@ -1,0 +1,26 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- PurrNet.Cheetah API assembly for Godot 4 .NET projects.
+       Referenced as a separate assembly by PurrNet.Cheetah.Godot.props so the Roslyn analyzer
+       treats PurrNet.Cheetah symbols as external API metadata rather than game source. -->
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <AssemblyName>PurrNet.Cheetah.Godot.Api</AssemblyName>
+    <RootNamespace>PurrNet.Cheetah</RootNamespace>
+    <LangVersion>12.0</LangVersion>
+    <Nullable>disable</Nullable>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <!-- Some of Api's files are Unity's too, with Godot's part under #if GODOT (Godot.NET.Sdk's own name for it) -->
+    <DefineConstants>$(DefineConstants);GODOT</DefineConstants>
+    <GodotSharpVersion Condition="'$(GodotSharpVersion)' == ''">4.4.0</GodotSharpVersion>
+    <!-- The game's folder, which holds addons/purr/csharp: a simulated base's script path is counted from it. -->
+    <GodotProjectDir Condition="'$(GodotProjectDir)' == ''">$([MSBuild]::NormalizeDirectory('$(MSBuildProjectDirectory)/../../..'))</GodotProjectDir>
+  </PropertyGroup>
+  <ItemGroup>
+    <CompilerVisibleProperty Include="GodotProjectDir" />
+    <CompilerVisibleProperty Include="GodotProjectDirBase64" />
+    <PackageReference Include="GodotSharp" Version="$(GodotSharpVersion)" />
+    <PackageReference Include="Godot.SourceGenerators" Version="$(GodotSharpVersion)" PrivateAssets="all" />
+    <Compile Include="Api/**/*.cs" />
+  </ItemGroup>
+</Project>

@@ -1,0 +1,6 @@
+// expect: an asset can't be 'int'
+asset int count = "../e2e/assets/table.bin";
+
+scene Main
+{
+}

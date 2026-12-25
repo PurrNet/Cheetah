@@ -1,0 +1,5 @@
+// expect: a constant needs a value: 'const List<float> CURVE = ...;'
+const List<float> CURVE
+{
+}
+scene Main { }

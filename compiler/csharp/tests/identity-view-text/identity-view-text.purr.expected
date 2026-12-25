@@ -1,0 +1,88 @@
+scene Main { }
+
+event(EarlySpawned) Game_Setup(with Main)
+{
+    var first = Spawn(Herald);
+    Spawn(Herald { title = "Rival", rival = first });
+}
+
+component Herald
+{
+    Entity<Herald> rival;
+    string title = "Herald";
+    int beaten;
+}
+
+[Tick]
+system Herald_Update(mut Herald herald, World world)
+{
+    herald.beaten++;
+    if (herald.beaten == 2)
+    {
+        herald.title = "Herald the " + herald.beaten;
+        Send(PurrShown_Game_string { self = this, line = 140353488, a0 = herald.title });
+    }
+    string local = "beaten " + herald.beaten;
+    if (herald.beaten == 3) Send(PurrShown_Game_string { self = this, line = 243879448, a0 = local });
+    if (world.Has<Herald>(herald.rival) && herald.beaten == 4) Send(PurrShown_Game_string { self = this, line = 1597299368, a0 = world.Get<Herald>(herald.rival).title });
+    if (herald.beaten == 5) Send(PurrShown_Game_string_bool_string { self = this, line = 646543379, a0 = herald.title, a1 = true, a2 = "the herald" });
+    if (herald.beaten == 6) Send(PurrShown_Game_string_bool_string { self = this, line = 646543379, a0 = "a draw", a1 = false, a2 = "the herald" });
+    if (herald.beaten == 7 && world.Has<Herald>(herald.rival)) Send(PurrShown_Game_string_bool_string { self = herald.rival, line = 646543379, a0 = local + "!", a2 = herald.title, a1 = false });
+    if (herald.beaten == 8) Send(PurrShown_Game_string_int { line = 490727926, a0 = herald.title + " is done", a1 = herald.beaten });
+    char mark = herald.title[0];
+    if (herald.beaten == 9) Send(PurrShown_Game_char { self = this, line = 1037688292, a0 = mark });
+    if (herald.beaten == 10) Send(PurrShown_Game_char_char_Inks { self = this, line = 1842744609, a0 = mark, a1 = char(46), a2 = Inks(3) });
+}
+
+flags enum Inks
+{
+    None = 0,
+    Red = 1,
+    Blue = 2,
+    Gold = 4,
+}
+
+[Shown]
+event PurrShown_Game_char
+{
+    Entity self;
+    int line;
+    char a0;
+}
+
+[Shown]
+event PurrShown_Game_char_char_Inks
+{
+    Entity self;
+    int line;
+    char a0;
+    char a1;
+    Inks a2;
+}
+
+[Shown]
+event PurrShown_Game_string
+{
+    Entity self;
+    int line;
+    string a0;
+}
+
+[Shown]
+event PurrShown_Game_string_bool_string
+{
+    Entity self;
+    int line;
+    string a0;
+    bool a1;
+    string a2;
+}
+
+[Shown]
+event PurrShown_Game_string_int
+{
+    Entity self;
+    int line;
+    string a0;
+    int a1;
+}

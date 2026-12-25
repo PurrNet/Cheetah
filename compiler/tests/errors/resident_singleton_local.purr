@@ -1,0 +1,6 @@
+// expect: a local can't hold a singleton with a Resident field
+singleton Physics { Resident state; int count; }
+void Keep()
+{
+    Physics physics = default;
+}

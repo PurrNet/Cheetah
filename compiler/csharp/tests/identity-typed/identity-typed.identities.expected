@@ -1,0 +1,57 @@
+{ "version": 1, "assembly": "Game",
+  "identities": [
+    { "name": "Body", "class": "Body", "file": "Body.cs", "line": 3, "transform": false,
+      "fields": [
+        { "name": "mass", "key": "mass", "kind": "state", "serialized": true, "shape": 0 }
+      ],
+      "requires": [],
+      "methods": [],
+      "commands": [] },
+    { "name": "Enemy", "class": "Enemy", "file": "Enemy.cs", "line": 3, "transform": false,
+      "fields": [
+        { "name": "health", "key": "health", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "next", "key": "next", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "last", "key": "last", "kind": "state", "serialized": true, "shape": 1 }
+      ],
+      "requires": [],
+      "methods": [{ "purr": "Enemy_Close", "method": "Close", "kind": "simulate", "line": 11 }, { "purr": "Enemy_Ends", "method": "Ends", "kind": "simulate", "line": 18 }, { "purr": "Enemy_Strike", "method": "Strike", "kind": "simulate", "line": 27 }, { "purr": "Enemy_Hurt", "method": "Hurt", "kind": "on", "line": 33 }],
+      "commands": [] },
+    { "name": "Squad", "class": "Squad", "file": "Squad.cs", "line": 7, "transform": false,
+      "fields": [
+        { "name": "leader", "key": "leader", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "strongest", "key": "strongest", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "fake", "key": "fake", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "heavy", "key": "heavy", "kind": "state", "serialized": true, "shape": 2 },
+        { "name": "members", "key": "members", "kind": "state", "serialized": true, "shape": 3, "default": "[]" },
+        { "name": "guards", "key": "guards", "kind": "state", "serialized": true, "shape": 4 },
+        { "name": "byLane", "key": "byLane", "kind": "state", "serialized": true, "shape": 5, "default": "[]" },
+        { "name": "hits", "key": "hits", "kind": "state", "serialized": true, "shape": 6, "default": "[]" },
+        { "name": "seen", "key": "seen", "kind": "state", "serialized": true, "shape": 7, "default": "[]" },
+        { "name": "pair", "key": "pair", "kind": "state", "serialized": true, "shape": 8 },
+        { "name": "spot", "key": "spot", "kind": "state", "serialized": true, "shape": 9 },
+        { "name": "anchor", "key": "anchor", "kind": "state", "serialized": true, "shape": 9 },
+        { "name": "total", "key": "total", "kind": "state", "serialized": true, "shape": 0 }
+      ],
+      "requires": [],
+      "methods": [{ "purr": "Squad_Takes", "method": "Takes", "kind": "simulate", "line": 28 }, { "purr": "Squad_Keeps", "method": "Keeps", "kind": "simulate", "line": 41 }, { "purr": "Squad_Marks", "method": "Marks", "kind": "simulate", "line": 65 }, { "purr": "Squad_Finds", "method": "Finds", "kind": "simulate", "line": 78 }, { "purr": "Squad_Reads", "method": "Reads", "kind": "simulate", "line": 91 }, { "purr": "Squad_Clears", "method": "Clears", "kind": "simulate", "line": 103 }],
+      "commands": [{ "purr": "Squad_Follow", "method": "Follow", "payload": [1], "line": 109 }] }
+  ],
+  "shapes": [
+    { "form": "number", "type": "int" },
+    { "form": "entity", "type": "Entity", "of": "Enemy" },
+    { "form": "entity", "type": "Entity", "of": "Body" },
+    { "form": "list", "type": "List<Entity>", "element": 1 },
+    { "form": "array", "type": "Entity[2]", "element": 1, "length": 2 },
+    { "form": "literal", "type": "Map<int, Entity<Enemy>>", "cs": "System.Collections.Generic.Dictionary<int, Enemy>" },
+    { "form": "literal", "type": "Map<Entity, int>", "cs": "System.Collections.Generic.Dictionary<Enemy, int>" },
+    { "form": "set", "type": "Set<Entity>", "element": 1 },
+    { "form": "struct", "type": "Pairing", "fields": [{ "name": "first", "key": "first", "shape": 1 }, { "name": "second", "key": "second", "shape": 1 }] },
+    { "form": "entity", "type": "Entity" }
+  ],
+  "enums": [],
+  "clipEvents": [
+    { "function": "Struck", "type": "Struck", "refused": "`Struck.by` is an `Enemy`, but a clip event carries only a float, an int and a string. Use one of those, or send `Struck` from code." }
+  ],
+  "classes": [
+    { "name": "Rules", "class": "Rules", "file": "Rules.cs", "line": 31, "methods": [{ "purr": "Rules_Setup", "method": "Setup", "kind": "on", "line": 37 }], "commands": [{ "purr": "Rules_Lead", "method": "Lead", "line": 56 }] }
+  ] }

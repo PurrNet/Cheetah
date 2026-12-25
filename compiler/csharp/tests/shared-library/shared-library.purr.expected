@@ -1,0 +1,20 @@
+scene Main { }
+
+component Fighter
+{
+    Combat.Stats stats;
+    Combat.Kind kind;
+}
+
+event(EarlySpawned) Rules_Setup(with Main)
+{
+    Spawn(Fighter);
+}
+
+[Tick]
+system Rules_Tick(mut Fighter fighter)
+{
+    fighter.stats = Combat.CreateStats(100);
+    fighter.stats.health -= Combat.CalculateDamage(10, fighter.stats.armor);
+    fighter.kind = Combat.Kind.Heavy;
+}

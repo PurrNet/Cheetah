@@ -1,0 +1,12 @@
+// expect: 'Wolf' is a prefab, so its name only works where a Prefab or a Prefab<T> is expected
+// expect: write 'Prefab what = Wolf;', or spawn it with 'Spawn(Wolf)'
+// A `var` asks for no type, so the name has none to be
+component Enemy { int rank; }
+scene Main { }
+prefab Wolf { Enemy; }
+component Den { Prefab<Enemy> what; }
+system Pick(mut Den den)
+{
+    var next = Wolf;
+    den.what = next;
+}

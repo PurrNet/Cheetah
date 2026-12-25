@@ -1,0 +1,13 @@
+// expect: only the engine sends 'Forgotten'
+component Box
+{
+    float3 pos;
+    local List<int> verts;
+    local int bakes;
+}
+scene Main { }
+
+view Clear(Box box)
+{
+    if (box.bakes > 3) Send(Forgotten);
+}

@@ -1,0 +1,4 @@
+// expect: 'break' can't leave Any's block. End it with 'return'
+component Bag { List<int> items; int n; }
+system Ask(mut Bag bag) { if (bag.items.Any(one) { if (one > 0) break; return true; }) bag.n = 1; }
+scene Main { }

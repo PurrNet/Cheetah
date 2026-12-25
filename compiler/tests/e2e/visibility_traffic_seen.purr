@@ -1,0 +1,22 @@
+// visibility_traffic.purr as a match that could hide any bot, player or shot and now shows everyone all of them
+settings { maxPlayers = 8; }
+
+component Seen { VisibilityGroup group; }
+
+void AddPlayer(PlayerID player)
+{
+    var group = Visibility.CreateGroup(Audience.All);
+    Spawn(Player { health = 100 }, Body { }, Owner { player = player }, Seen { group = group }, Visibility { group = group });
+}
+
+void AddBot(int id)
+{
+    var group = Visibility.CreateGroup(Audience.All);
+    Spawn(Bot { id = id, health = 100, cooldown = id % 40, goal = PlaceOf(id * 3) }, Body { at = PlaceOf(id) },
+          Seen { group = group }, Visibility { group = group });
+}
+
+void AddShot(Entity shooter, Seen seen, float2 from, float2 velocity)
+{
+    Spawn(Shot { shooter = shooter, left = 45 }, Body { at = from, velocity = velocity }, Visibility { group = seen.group });
+}

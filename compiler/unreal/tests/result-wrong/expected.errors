@@ -1,0 +1,18 @@
+Wrong.h:14:3: error: PUE0022: Match::Result doesn't say which result: write its type
+   14 | 		Match::Result().Winner = OwnerId;
+      | 		^
+      = note: this match's is Match::Result<FRaceResult>()
+Wrong.h:15:3: error: PUE0022: FKept isn't the match's result, a USTRUCT that derives from FMatchResult
+   15 | 		Match::Result<FKept>().Player = OwnerId;
+      | 		^
+      = note: this match's is Match::Result<FRaceResult>()
+Wrong.h:16:3: error: PUE0005: it takes 0 values, not 1
+   16 | 		Match::Result<FRaceResult>(1).Winner = OwnerId;
+      | 		^
+Wrong.h:17:32: error: PUE0007: FRaceResult has no 'Loser' simulated code can read
+   17 | 		Match::Result<FRaceResult>().Loser = OwnerId;
+      | 		                             ^
+Wrong.h:19:3: error: PUE0007: Match has no EndMatch
+   19 | 		Match::EndMatch();
+      | 		^
+      = note: it has DeltaTime, Time, Tick, FixedDeltaTime, FixedTime, UnscaledDeltaTime, UnscaledTime, TimeSinceLevelLoad, TimeScale, SetTimeScale, Result, Finish, Spawn, FindAll, Send, Keep, LineTrace, SphereTrace, BoxTrace and CapsuleTrace (each with Multi, ForObjects or both after it), SphereOverlapActors, BoxOverlapActors, CapsuleOverlapActors, Rewind, MoveCapsule, FloorMotion, CapsuleHalfHeight, SetCapsuleHalfHeight, GravityZ, RandRange, FRandRange, FRand and VRand, and co_await waits for Wait and NextTick

@@ -1,0 +1,4 @@
+// expect: 'Visual' has local fields, so it can't be placed locally
+component Visual { int kind; local int handle; }
+scene Main { }
+view Setup() { local Spawn(Visual); }

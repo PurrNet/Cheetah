@@ -1,0 +1,3 @@
+// expect: in text, '?:' needs parentheses: '{(a ? b : c)}'
+scene Main { }
+view V() { Debug.Log($"{true ? 1 : 2}"); }

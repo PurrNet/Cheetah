@@ -1,0 +1,3 @@
+// expect: 'Random' is a built-in name
+struct Random { int state; }
+scene Main { }

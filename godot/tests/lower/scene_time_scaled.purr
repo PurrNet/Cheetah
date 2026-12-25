@@ -1,0 +1,72 @@
+// Generated from the project's simulated GDScript by Purr's Godot addon. Do not edit: edit the scripts.
+settings { title = "Test"; tickRate = 60; maxPlayers = 16; }
+scene Main { }
+component GodotSource { int node; } // Which node of the main scene an entity stands for
+component GodotScene { int scene; } // Which scene an entity code instantiated stands for
+
+component Level
+{
+    float since = 0.0;
+}
+
+[Tick]
+system Level__step(mut Level level, SceneLoads.Scenes sceneLoads, Time time)
+{
+    level.since = (time.now - sceneLoads.loadedAt);
+}
+
+command(float value) Level_slow(PlayerID sender, with Level, mut Time.Scale timeScale)
+{
+    Time.SetScale(timeScale, value, "Match.time_scale");
+}
+
+command() Level_restart(PlayerID sender, with Level)
+{
+    SceneLoads.Again();
+}
+
+command() Level_next(PlayerID sender, with Level)
+{
+    SceneLoads.To(1);
+}
+
+event(EarlySpawned) FillMain(with Main)
+{
+    this.Add(GodotSource { node = -2 }); // the runner shows the scene this stands for
+}
+
+[SceneNumber(1)] scene GodotLevel1 { } // res://level_2.tscn, which simulated code changes to
+
+event(EarlySpawned) FillGodotLevel1(with GodotLevel1)
+{
+    this.Add(GodotSource { node = -3 }); // the runner shows the scene this stands for
+}
+
+// The scenes simulated code changes to, as Godot names them, by their numbers in SceneLoads (0: the main scene)
+namespace Godot.Levels
+{
+    // get_tree().current_scene.scene_file_path and .name of simulated code: the scene the match has
+    string ScenePath(SceneLoads.Scenes scenes)
+    {
+        if (scenes.current == 0) return "res://arena.tscn";
+        if (scenes.current == 1) return "res://level_2.tscn";
+        return "";
+    }
+
+    string SceneName(SceneLoads.Scenes scenes)
+    {
+        if (scenes.current == 0) return "Main";
+        if (scenes.current == 1) return "Level2";
+        return "";
+    }
+}
+
+// What this machine's code hears of Purr's own events (the runner's signals)
+[Embed] local event(PlayerJoined heard) PurrEmbed_PlayerJoined() { }
+[Embed] local event(verified PlayerJoined heard) PurrEmbed_PlayerJoined_Verified() { }
+[Embed] local event(PlayerLeft heard) PurrEmbed_PlayerLeft() { }
+[Embed] local event(verified PlayerLeft heard) PurrEmbed_PlayerLeft_Verified() { }
+[Embed] local event(verified Spawned heard) PurrEmbed_Spawned_Verified() { }
+[Embed] local event(verified Destroyed heard) PurrEmbed_Destroyed_Verified() { }
+[Embed] local event(verified Shown heard) PurrEmbed_Shown_Verified() { }
+[Embed] local event(verified Hidden heard) PurrEmbed_Hidden_Verified() { }

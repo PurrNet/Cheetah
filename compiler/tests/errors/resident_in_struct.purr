@@ -1,0 +1,5 @@
+// expect: a struct can't hold a Resident field: only a match singleton of a built-in package can
+struct Holder
+{
+    Resident state;
+}

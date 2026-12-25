@@ -1,0 +1,4 @@
+// expect: JSON can't hold Entity, which is in 'Slot.other'
+struct Slot { Entity? other; }
+void Use() { var text = Json.Write(Slot { }); Debug.Log(text); }
+scene Main { }

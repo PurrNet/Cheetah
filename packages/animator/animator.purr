@@ -1,0 +1,3243 @@
+// The match's animator: a Unity AnimatorController, baked into rows of data,
+// played in the simulation every tick. What it plays is the match's state:
+// rolled back, hashed and the same on every machine. The pose is not kept:
+// a bone is worked out from what plays when something asks for it.
+//
+// What Unity's Animator does that this does too, and where it differs, is in
+// unity/dev.purrnet.cheetah/Documentation~/animator.md.
+
+namespace Animator;
+
+// Where the package's systems are in a tick. A game's system that sets a
+// parameter for this tick's step says [Before(AnimatorStages.Step)]; one that
+// reads what it played, [After(AnimatorStages.Step)]. A [Tick] system, which a
+// front end writes of a developer's method, needs neither: Animated says both,
+// so one that changes it is before the step and one that only reads it after.
+enum AnimatorStages
+{
+    Step
+}
+
+// ---------------------------------------------------------------- the baked controller
+
+enum ParameterKind { Float, Int, Bool, Trigger }
+
+struct Parameter
+{
+    ParameterKind kind;
+    float value; // its default: a bool's and a trigger's are 0 or 1
+    int hash; // Unity's Animator.StringToHash of its name
+}
+
+enum ConditionMode { If, IfNot, Greater, Less, Equals, NotEqual, GreaterOrEqual, LessOrEqual }
+
+// What a condition compares: a parameter, or how far the state a transition is from has played. A loop's seconds and
+// parts are its own round's. Ending is Left, and 0 in the step a loop starts over
+enum Measure { Parameter, Seconds, Part, Left, PartLeft, Ending, InState }
+
+struct Condition
+{
+    ConditionMode mode;
+    int parameter;
+    float threshold;
+    Measure of;
+    int against = -1; // a parameter it's compared with, in the threshold's place
+}
+
+enum Interruption { None, Source, Destination, SourceThenDestination, DestinationThenSource }
+
+// A transition from a state, from Any State, from a state machine's Entry, or
+// from a sub-state machine's node to where its parent goes on
+struct Transition
+{
+    int destination = -1; // a state
+    int destinationMachine = -1; // or a state machine, entered through its Entry
+    bool exit; // or the Exit of the machine it's from
+    int firstCondition;
+    int conditions;
+    bool hasExitTime;
+    float exitTime;
+    bool fixedDuration = true;
+    float duration; // seconds, or the source state's length times it
+    float offset; // normalized, into the destination
+    Interruption interruption;
+    bool orderedInterruption = true;
+    bool canTransitionToSelf = true;
+    int hash; // its name's hash, 0 for none
+    int ease = -1; // how its blend goes, a curve of the controller's: -1 is evenly
+    // Where the controller goes on (Controller.goesOn)
+    Takes takes; // how long it is where its destination shows already
+    bool early; // it's done when its first condition's time is, however late it was taken
+    bool stops; // it stays as far as it was once it's interrupted
+}
+
+// How long a transition is by what's left of its destination to show: that part of its time, all of it, or what Unreal
+// makes of that part for its Hermite Cubic blends
+enum Takes { Part, Whole, Cubic }
+
+// How many weights each of the controller's curves has, from 0 at its start to 1 at its end
+const int EASE_POINTS = 33;
+
+struct Machine
+{
+    int parent = -1;
+    int defaultState = -1;
+    int firstEntry; // its Entry's transitions
+    int entries;
+    int firstOut; // the transitions from its node in its parent, for its Exit
+    int outs;
+    // Where the controller goes on (Controller.goesOn)
+    bool startsOver; // entered from its start even where it shows still
+    bool waits; // the states in it that wait do where it's left too
+}
+
+struct State
+{
+    int machine;
+    int motion = -1;
+    float speed = 1;
+    int speedParameter = -1;
+    float cycleOffset;
+    int cycleOffsetParameter = -1;
+    bool mirror;
+    int mirrorParameter = -1;
+    int timeParameter = -1; // Motion Time: the normalized time is this parameter...
+    float timeScale = 1; // ...times this, which is one over its length for a parameter in seconds
+    int firstTransition;
+    int transitions;
+    int hash; // Animator.StringToHash of its name
+    int pathHash; // ...of its full path, "Base Layer.Jab"
+    int tagHash;
+    int added = -1; // a motion that is how far already, put on the state's pose as a layer AdditiveOnParent puts its own,
+    bool addedOnMesh; // ...or one AdditiveOnMesh. A state with this and no motion puts it on the pose under the layer
+    int group = -1; // a sync group: its states are as far through theirs as one of them is, the one Leads says
+    Leads leads;
+    bool joinsLate; // out of its group until it's wholly entered
+    bool startsOver; // where the controller goes on: entered from its start even where it shows still
+    bool waits; // ...and one that's left for good is entered where it was
+}
+
+// Which state of a sync group the others follow, its events alone fired: the one shown most, before it one that Always
+// leads, after it one that Never does. One Alone leads too, and where another does, goes on by itself
+enum Leads { ByWeight, Always, Never, Alone }
+
+// What a layer does to the pose under it. Additive puts on how far its clips are from their first frame, each bone on
+// its own side, as Unity's. The clips of a layer AdditiveOnParent or AdditiveOnMesh are how far already, as Unreal's
+// additive sequences: a turn on the bone's parent's side, or on the object's, where a bone it leaves be keeps how it's
+// turned in the object. OverrideOnMesh blends to how its bones are turned in the object, not on their parents
+enum LayerBlending { Override, Additive, AdditiveOnParent, AdditiveOnMesh, OverrideOnMesh }
+
+struct Layer
+{
+    float weight = 1;
+    LayerBlending blending;
+    int machine; // its root state machine
+    int firstAny; // its Any State's transitions
+    int anys;
+    int firstMask = -1; // bones.count bools in masks from here; -1 is every bone
+    int firstShare = -1; // bones.count parts of its weight in shares from here, from 0 to 1; -1 is all of it
+    int synced = -1; // a synced layer plays this layer's states...
+    bool syncedTiming; // ...and with this, their lengths are its motions' by its weight
+    int firstSyncedMotion; // a synced layer's motion for each of the controller's states, in syncedMotions
+    int hash;
+    int weightParameter = -1; // its weight is this parameter's value
+    bool quiet; // a synced layer that plays its source's own motions, whose events the source fires
+    // Where the controller goes on (Controller.goesOn)
+    int steps = 3; // how many transitions it takes in a step at most
+    bool jumps; // ...with no blend in its first
+    bool startsOver; // it's at its start when it shows again, and else where it was
+    bool ticks; // it goes on where it shows nowhere too
+    int hides = -1; // the first of the layers under it that wait while it shows whole
+}
+
+enum MotionKind { Clip, Blend1D, SimpleDirectional2D, FreeformDirectional2D, FreeformCartesian2D, Direct, Triangles2D }
+
+struct MotionNode
+{
+    MotionKind kind;
+    Clip clip;
+    int parameterX = -1;
+    int parameterY = -1;
+    int firstChild; // a 1D tree's children in their thresholds' order
+    int children;
+    bool normalized; // a Direct tree's weights made to add up to 1
+    int plane = -1; // a Triangles2D tree's, and a 1D one's whose parameter has ends
+    int firstMark = -1; // a clip's in step with others by its marks, in marks from here: one round, and the first again
+    int marks; // how many a round has
+    bool led; // a tree that goes at the pace of its clip shown most of those with marks, not at their average length's
+}
+
+// Where a clip is (its normalized time) as what it's in step with is somewhere: both evenly between two marks
+struct Mark
+{
+    float time;
+    float own;
+}
+
+// Where a tree's parameters go: held between their ends, or around from one to the other. A Triangles2D tree blends the
+// three children of the triangle they're in, or of the nearest where they're in none
+struct Plane
+{
+    float2 low;
+    float2 high = float2(1, 1);
+    bool wrapX;
+    bool wrapY;
+    int firstTriangle; // three children each, by their places in the tree
+    int triangles;
+}
+
+struct Child
+{
+    int motion;
+    float2 position; // a 1D tree's threshold is x
+    float timeScale = 1;
+    float cycleOffset;
+    int directParameter = -1;
+    bool mirror;
+}
+
+struct Bone
+{
+    int parent = -1;
+    float3 position;
+    quaternion rotation = quaternion.identity;
+    float3 scale = float3(1);
+    int mirror = -1; // the bone on the other side, itself in the middle; -1 where a mirror leaves it be
+    quaternion mirrorFix = quaternion.identity; // the other side's rest, reflected, to its own
+}
+
+data Controller
+{
+    List<Parameter> parameters;
+    List<string> parameterNames;
+    List<Layer> layers;
+    List<string> layerNames;
+    List<Machine> machines;
+    List<State> states;
+    List<string> stateNames;
+    List<string> statePaths;
+    List<string> stateTags;
+    List<Transition> transitions;
+    List<Condition> conditions;
+    List<MotionNode> motions;
+    List<Child> children;
+    List<Plane> planes;
+    List<int> triangles;
+    List<float> eases; // EASE_POINTS a curve
+    List<Mark> marks;
+    // Whether states play as Unreal's: a transition that's interrupted goes on under the one that did it, a state that
+    // shows still is gone back to where it is, transitions are taken before a step's time is, and a layer that doesn't
+    // show waits. Else as Unity's: what was interrupted is held where it was, and every layer goes on
+    bool goesOn;
+    int groups; // ...and how many sync groups its states are in
+    List<int> syncedMotions; // -1 where a synced layer has no motion for a state
+    List<Bone> bones; // parents before children
+    List<string> boneNames;
+    List<bool> masks;
+    List<float> shares;
+    List<int> human; // a bone for each of Unity's HumanBodyBones, -1 where the avatar has none
+    List<int> boneHashes; // each bone's name's hash, for a host whose code names bones by it (BoneOfHash)
+    bool tellsClips; // whether Show tells the clips it shows (Animated.shownClips), for a host that plays what's in them
+    bool stacked; // whether a layer over every bone is in the place of those under it, by its weight: it moves the object
+    // for them, and what it hides fires no events. Else each layer fires its own, and the first alone moves the object
+    float3 forward = float3(0, 0, 1); // where the object faces: a knee bends that way, an elbow the other, and a head looks
+}
+
+struct ClipEvent
+{
+    float time;
+    int kind; // which of the game's events it is: the hash of its Function
+    float floatParameter;
+    int intParameter;
+}
+
+// A clip as the editor sampled it on the model: `frames` samples, `rate` a
+// second, of every bone it moves, and of its root motion.
+data Clip
+{
+    float length;
+    bool loop;
+    float rate = 60;
+    int frames; // samples of each track: the last is at length
+    int tracks;
+    List<int> trackOf; // a controller bone's track, -1 for a bone it doesn't move
+    List<byte> samples; // PURRCLIP: animator_bridge.c says what's in it
+    bool rooted; // whether it has root motion
+    List<ClipEvent> events; // in their times' order
+    List<string> eventFunctions; // an event's Function each
+    List<string> eventStrings; // and its String
+    int hash; // Animator.StringToHash of its name
+}
+
+// ---------------------------------------------------------------- what plays
+
+struct LayerPlay
+{
+    int state = -1;
+    float time; // normalized, into the state
+    float last; // and before this tick's step
+    float timeError; // rounding from the last advance
+    int next = -1; // where a transition goes
+    float nextTime;
+    float nextLast;
+    float nextError;
+    int transition = -1; // -1 for a CrossFade's
+    float elapsedError;
+    float elapsed; // seconds into the transition
+    float duration;
+    // A transition that was interrupted: what it showed, held where it was
+    bool held;
+    bool fresh; // entered in this step: an event at its very start fires
+    bool nextFresh;
+    bool fromAny;
+    int heldFrom = -1;
+    float heldFromTime;
+    int heldTo = -1;
+    float heldToTime;
+    float heldWeight;
+    float since; // seconds in the state, counted where the controller goes on
+    bool hidden; // a layer that waits
+}
+
+// A state under a layer's own two, the longest there first, and its transition to the one over it (Controller.goesOn).
+// One that was left and waits has its layer as -1 - layer
+struct Under
+{
+    int layer;
+    int state;
+    float time;
+    float last;
+    float timeError;
+    int transition;
+    float elapsed;
+    float elapsedError;
+    float duration;
+}
+
+// An event of a clip, passed in this tick's step
+struct Fired
+{
+    Clip clip;
+    int index;
+    int kind;
+    int layer;
+    float weight;
+    float floatParameter;
+    int intParameter;
+}
+
+// A state entered or left in this tick's step
+struct StateChange
+{
+    int layer;
+    int state;
+    bool entered;
+}
+
+struct BonePose
+{
+    float3 position;
+    quaternion rotation = quaternion.identity;
+    float3 scale = float3(1);
+}
+
+struct StateInfo
+{
+    int state = -1;
+    int fullPathHash;
+    int shortNameHash;
+    int tagHash;
+    float normalizedTime;
+    float length;
+    float speed;
+    float speedMultiplier = 1;
+    bool loop;
+}
+
+struct TransitionInfo
+{
+    int transition = -1;
+    int nameHash;
+    float normalizedTime;
+    float duration;
+    bool anyState;
+}
+
+// A clip this machine shows: its seconds go on over a loop's rounds
+struct ShownClip
+{
+    int hash;
+    int layer;
+    float weight;
+    float time;
+}
+
+[Before(AnimatorStages.Step), After(AnimatorStages.Step)]
+component Animated
+{
+    Controller controller;
+    float speed = 1;
+    bool applyRootMotion;
+    List<float> values; // a parameter each
+    List<float> weights; // a layer each
+    List<LayerPlay> layers;
+    List<Under> under;
+    List<Fired> fired; // this tick's
+    List<StateChange> changes; // this tick's
+    float3 rootPosition; // how far root motion moved this tick, in the object's space
+    quaternion rootRotation = quaternion.identity;
+    IK ik; // the match's goals: LocalPose, ModelPose and Poses are the pose with them solved
+    // Goals only this machine's view puts on the match's pose (Shown), set by local code; never the match's
+    local IK viewIK;
+    // What this machine shows, worked out each frame from what plays by the view Shown, never the match's: each
+    // bone's local pose, and what a host's plain code reads (a layer's state and transition, the names it asks by)
+    local List<BonePose> pose;
+    local List<StateInfo> shownStates; // a layer each, then a layer each of the next states
+    local List<TransitionInfo> shownTransitions; // a layer each
+    local List<ShownClip> shownClips; // where the controller tells them
+    local Controller shownController; // the controller the names below are of
+    local List<int> parameterHashes;
+    local List<string> layerNames;
+    local List<string> boneNames;
+    local List<ShownState> states;
+}
+
+// A humanoid's limb, by its end: Unity's AvatarIKGoal, in its order, under a name of its own (C# with both namespaces
+// in hand names either alone)
+enum HumanLimb { LeftFoot, RightFoot, LeftHand, RightHand }
+
+// The middle of a humanoid's limb: Unity's AvatarIKHint, in its order
+enum HumanHint { LeftKnee, RightKnee, LeftElbow, RightElbow }
+
+// A limb's goal: its end bone reaching for a position and turned to a rotation, each by its weight, its middle bent
+// toward a hint by the hint's weight. Positions and rotations are in the animated object's space, as ModelPose's.
+struct IKGoal
+{
+    int bone = -1; // the end: a humanoid's foot or hand bends its leg or arm, as its avatar has them; another bone
+    // bends its parent and its parent's parent
+    float3 position;
+    float positionWeight;
+    quaternion rotation = quaternion.identity;
+    float rotationWeight;
+    float3 hint; // where the knee or elbow points
+    float hintWeight;
+}
+
+// What the head looks at, as Unity's SetLookAtPosition and SetLookAtWeight
+struct LookAt
+{
+    float3 position;
+    float weight;
+    float bodyWeight;
+    float headWeight = 1;
+    float eyesWeight;
+    float clampWeight = 0.5;
+    int head = -1; // the bone that looks: -1 is a humanoid's Head, with its spine, chest and eyes
+}
+
+struct IK
+{
+    List<IKGoal> goals; // solved in their order, after the look
+    LookAt look;
+    int tick = -1; // the tick they were set in: the match's goals are a tick's
+}
+
+// The bones a goal bends
+struct Limb
+{
+    int upper = -1;
+    int lower = -1;
+    int end = -1;
+    float3 bend; // where a straight limb's middle goes with no hint: a knee forward, an elbow back
+}
+
+// A state of the controller as a host looks it up: its hashes and its layer
+struct ShownState
+{
+    int hash;
+    int pathHash;
+    int layer;
+}
+
+// One clip of what a layer plays, with its weight and times
+struct Leaf
+{
+    Clip clip;
+    float weight;
+    float time; // seconds into the clip
+    float last;
+    bool fresh;
+    bool mirror;
+}
+
+// What a layer plays: its states' clips, those they put on their pose, and how much of the layer each kind is
+struct Playing
+{
+    List<Leaf> leaves;
+    List<Leaf> added;
+    List<Leaf> addedOnMesh;
+    float shows;
+    float adds;
+    float addsOnMesh;
+}
+
+// ---------------------------------------------------------------- names
+
+int ParameterIndex(Controller c, string name)
+{
+    for (var i = 0; i < c.parameterNames.count; i++)
+        if (c.parameterNames[i] == name) return i;
+    return -1;
+}
+
+int ParameterOfHash(Controller c, int hash)
+{
+    for (var i = 0; i < c.parameters.count; i++)
+        if (c.parameters[i].hash == hash) return i;
+    return -1;
+}
+
+int LayerIndex(Controller c, string name)
+{
+    for (var i = 0; i < c.layerNames.count; i++)
+        if (c.layerNames[i] == name) return i;
+    return -1;
+}
+
+int BoneIndex(Controller c, string name)
+{
+    for (var i = 0; i < c.boneNames.count; i++)
+        if (c.boneNames[i] == name) return i;
+    return -1;
+}
+
+int BoneOfHash(Controller c, int hash)
+{
+    for (var i = 0; i < c.boneHashes.count; i++)
+        if (c.boneHashes[i] == hash) return i;
+    return -1;
+}
+
+// A bone by Unity's HumanBodyBones, -1 where the avatar has none
+int HumanBone(Controller c, int humanBodyBone)
+{
+    if (humanBodyBone < 0 || humanBodyBone >= c.human.count) return -1;
+    return c.human[humanBodyBone];
+}
+
+int LayerOfMachine(Controller c, int machine)
+{
+    if (machine < 0 || machine >= c.machines.count) return -1;
+    mut var m = machine;
+    for (var depth = 0; depth < 64 && c.machines[m].parent >= 0; depth++) m = c.machines[m].parent;
+    for (var i = 0; i < c.layers.count; i++)
+        if (c.layers[i].machine == m) return i;
+    return -1;
+}
+
+// A state by its name or its full path, in a layer (-1: any)
+int StateIndex(Controller c, string name, int layer)
+{
+    for (var i = 0; i < c.stateNames.count; i++)
+    {
+        if (layer >= 0 && LayerOfMachine(c, c.states[i].machine) != layer) continue;
+        if (c.stateNames[i] == name || c.statePaths[i] == name) return i;
+    }
+    return -1;
+}
+
+// A state by Animator.StringToHash of its name or its full path, in a layer (-1: any)
+int StateOfHash(Controller c, int hash, int layer)
+{
+    for (var i = 0; i < c.states.count; i++)
+    {
+        if (layer >= 0 && LayerOfMachine(c, c.states[i].machine) != layer) continue;
+        if (c.states[i].hash == hash || c.states[i].pathHash == hash) return i;
+    }
+    return -1;
+}
+
+void Start(mut Animated a)
+{
+    var c = a.controller;
+    if (a.values.count != c.parameters.count)
+    {
+        a.values.Clear();
+        for (var i = 0; i < c.parameters.count; i++) a.values.Add(c.parameters[i].value);
+    }
+    if (a.weights.count != c.layers.count)
+    {
+        a.weights.Clear();
+        for (var i = 0; i < c.layers.count; i++) a.weights.Add(i == 0 ? 1 : c.layers[i].weight);
+    }
+    if (a.layers.count != c.layers.count)
+    {
+        a.layers.Clear();
+        a.under.Clear();
+        for (var i = 0; i < c.layers.count; i++) a.layers.Add(LayerPlay { });
+    }
+}
+
+// ---------------------------------------------------------------- motions
+
+float ClipLength(Clip clip) { return Math.Max(clip.length, 0); }
+
+// A motion's length: a tree's is its children's, each by its weight
+float MotionLength(Controller c, List<float> values, int motion, int depth)
+{
+    if (motion < 0 || depth > 16) return 0;
+    var m = c.motions[motion];
+    if (m.kind == MotionKind.Clip) return ClipLength(m.clip);
+    mut List<float> w = [];
+    ChildWeights(c, values, m, w);
+    mut float length = 0;
+    mut float total = 0;
+    for (var i = 0; i < m.children; i++)
+    {
+        var child = c.children[m.firstChild + i];
+        var scale = Math.Abs(child.timeScale);
+        if (w[i] <= 0 || scale <= 0) continue;
+        length += w[i] * MotionLength(c, values, child.motion, depth + 1) / scale;
+        total += w[i];
+    }
+    return total > 0 ? length / total : 0;
+}
+
+float SignedAngle(float2 from, float2 to)
+{
+    return Math.Atan2(from.x * to.y - from.y * to.x, Math.Dot(from, to));
+}
+
+float Along(float value, float low, float high, bool wraps)
+{
+    if (!wraps || !(high > low)) return Math.Clamp(value, low, Math.Max(low, high));
+    var size = high - low;
+    return value - Math.Floor((value - low) / size) * size;
+}
+
+// The nearest point of a triangle to `p`, as each of its corners' part of it
+float3 NearestParts(float2 p, float2 a, float2 b, float2 c)
+{
+    var ab = b - a;
+    var ac = c - a;
+    var ap = p - a;
+    var d1 = Math.Dot(ab, ap);
+    var d2 = Math.Dot(ac, ap);
+    if (d1 <= 0 && d2 <= 0) return float3(1, 0, 0);
+    var bp = p - b;
+    var d3 = Math.Dot(ab, bp);
+    var d4 = Math.Dot(ac, bp);
+    if (d3 >= 0 && d4 <= d3) return float3(0, 1, 0);
+    var vc = d1 * d4 - d3 * d2;
+    if (vc <= 0 && d1 >= 0 && d3 <= 0)
+    {
+        var v = d1 / (d1 - d3);
+        return float3(1 - v, v, 0);
+    }
+    var cp = p - c;
+    var d5 = Math.Dot(ab, cp);
+    var d6 = Math.Dot(ac, cp);
+    if (d6 >= 0 && d5 <= d6) return float3(0, 0, 1);
+    var vb = d5 * d2 - d1 * d6;
+    if (vb <= 0 && d2 >= 0 && d6 <= 0)
+    {
+        var v = d2 / (d2 - d6);
+        return float3(1 - v, 0, v);
+    }
+    var va = d3 * d6 - d5 * d4;
+    if (va <= 0 && d4 - d3 >= 0 && d5 - d6 >= 0)
+    {
+        var v = (d4 - d3) / ((d4 - d3) + (d5 - d6));
+        return float3(0, 1 - v, v);
+    }
+    var all = va + vb + vc;
+    return float3(va / all, vb / all, vc / all);
+}
+
+// A Triangles2D tree's weights, measured with each parameter's ends 0 and 1
+void PlaneWeights(Controller c, MotionNode m, float x, float y, mut List<float> w)
+{
+    var plane = c.planes[m.plane];
+    var size = plane.high - plane.low;
+    var unit = float2(size.x > 0 ? 1 / size.x : 0, size.y > 0 ? 1 / size.y : 0);
+    var p = (float2(Along(x, plane.low.x, plane.high.x, plane.wrapX), Along(y, plane.low.y, plane.high.y, plane.wrapY)) - plane.low) * unit;
+    mut int nearest = -1;
+    mut float3 parts = float3(0);
+    mut float best = 0;
+    for (var i = 0; i < plane.triangles; i++)
+    {
+        var at = plane.firstTriangle + i * 3;
+        var a = (c.children[m.firstChild + c.triangles[at]].position - plane.low) * unit;
+        var b = (c.children[m.firstChild + c.triangles[at + 1]].position - plane.low) * unit;
+        var d = (c.children[m.firstChild + c.triangles[at + 2]].position - plane.low) * unit;
+        var found = NearestParts(p, a, b, d);
+        var off = p - (a * found.x + b * found.y + d * found.z);
+        var distance = Math.Dot(off, off);
+        if (nearest >= 0 && !(distance < best)) continue;
+        nearest = at;
+        parts = found;
+        best = distance;
+    }
+    if (nearest < 0)
+    {
+        w[0] = 1;
+        return;
+    }
+    w[c.triangles[nearest]] += parts.x;
+    w[c.triangles[nearest + 1]] += parts.y;
+    w[c.triangles[nearest + 2]] += parts.z;
+}
+
+// A tree's children's weights
+void ChildWeights(Controller c, List<float> values, MotionNode m, mut List<float> w)
+{
+    w.Clear();
+    for (var i = 0; i < m.children; i++) w.Add(0);
+    if (m.children == 0) return;
+    if (m.kind == MotionKind.Direct)
+    {
+        mut float sum = 0;
+        for (var i = 0; i < m.children; i++)
+        {
+            var p = c.children[m.firstChild + i].directParameter;
+            w[i] = p >= 0 ? values[p] : 0;
+            sum += w[i];
+        }
+        if (m.normalized && sum > 0)
+            for (var i = 0; i < m.children; i++) w[i] = w[i] / sum;
+        return;
+    }
+    if (m.children == 1)
+    {
+        w[0] = 1;
+        return;
+    }
+    mut var x = values[m.parameterX];
+    if (m.kind == MotionKind.Triangles2D)
+    {
+        PlaneWeights(c, m, x, values[m.parameterY], w);
+        return;
+    }
+    if (m.kind == MotionKind.Blend1D)
+    {
+        if (m.plane >= 0) x = Along(x, c.planes[m.plane].low.x, c.planes[m.plane].high.x, c.planes[m.plane].wrapX);
+        if (x <= c.children[m.firstChild].position.x)
+        {
+            w[0] = 1;
+            return;
+        }
+        if (x >= c.children[m.firstChild + m.children - 1].position.x)
+        {
+            w[m.children - 1] = 1;
+            return;
+        }
+        for (var i = 0; i + 1 < m.children; i++)
+        {
+            var a = c.children[m.firstChild + i].position.x;
+            var b = c.children[m.firstChild + i + 1].position.x;
+            if (x >= a && x <= b)
+            {
+                var t = b > a ? (x - a) / (b - a) : 0;
+                w[i] = 1 - t;
+                w[i + 1] = t;
+                return;
+            }
+        }
+        return;
+    }
+    // 2D: gradient band interpolation, in the plane (cartesian) or by length and angle (directional)
+    var p = float2(x, values[m.parameterY]);
+    var polar = m.kind != MotionKind.FreeformCartesian2D;
+    mut float total = 0;
+    for (var i = 0; i < m.children; i++)
+    {
+        var pi = c.children[m.firstChild + i].position;
+        mut float weight = 1;
+        for (var j = 0; j < m.children; j++)
+        {
+            if (j == i) continue;
+            var pj = c.children[m.firstChild + j].position;
+            mut float h = 1;
+            if (polar)
+            {
+                var ri = Math.Length(pi);
+                var rj = Math.Length(pj);
+                var mid = (ri + rj) * 0.5;
+                if (mid <= 0) continue;
+                var di = ri > 0 ? pi : p;
+                var dj = rj > 0 ? pj : p;
+                var vij = float2((rj - ri) / mid, SignedAngle(di, dj) * 2);
+                var vip = float2((Math.Length(p) - ri) / mid, SignedAngle(di, p) * 2);
+                var lengthSq = Math.Dot(vij, vij);
+                if (lengthSq <= 0) continue;
+                h = 1 - Math.Dot(vip, vij) / lengthSq;
+            }
+            else
+            {
+                var d = pj - pi;
+                var lengthSq = Math.Dot(d, d);
+                if (lengthSq <= 0) continue;
+                h = 1 - Math.Dot(p - pi, d) / lengthSq;
+            }
+            weight = Math.Min(weight, h);
+        }
+        weight = Math.Max(weight, 0);
+        w[i] = weight;
+        total += weight;
+    }
+    for (var i = 0; i < m.children; i++) w[i] = total > 0 ? w[i] / total : (i == 0 ? 1 : 0);
+}
+
+// Where a clip with marks is as what it's in step with is somewhere, and `back` the other way round
+float Marked(Controller c, MotionNode m, float at, bool back)
+{
+    if (m.firstMark < 0) return at;
+    var first = c.marks[m.firstMark];
+    var end = c.marks[m.firstMark + m.marks];
+    var size = back ? end.own - first.own : end.time - first.time;
+    if (!(size > 0)) return at;
+    var rounds = Math.Floor((at - (back ? first.own : first.time)) / size);
+    var x = at - rounds * size;
+    mut var result = first;
+    for (var i = 1; i <= m.marks; i++)
+    {
+        var a = c.marks[m.firstMark + i - 1];
+        var b = c.marks[m.firstMark + i];
+        var from = back ? a.own : a.time;
+        var to = back ? b.own : b.time;
+        if (x > to && i < m.marks) continue;
+        var part = to > from ? (x - from) / (to - from) : 0;
+        result = Mark { time = Math.Lerp(a.time, b.time, part), own = Math.Lerp(a.own, b.own, part) };
+        break;
+    }
+    return back ? result.time + rounds * (end.time - first.time) : result.own + rounds * (end.own - first.own);
+}
+
+// The clip with marks whose pace a motion goes at, a child of its tree or itself, with its rate there: -1 where it goes
+// by its length
+int Paced(Controller c, List<float> values, int motion, mut float rate)
+{
+    rate = 1;
+    if (motion < 0 || c.marks.count == 0) return -1;
+    var m = c.motions[motion];
+    if (m.kind == MotionKind.Clip) return m.firstMark >= 0 ? motion : -1;
+    if (!m.led) return -1;
+    mut List<float> w = [];
+    ChildWeights(c, values, m, w);
+    mut int most = -1;
+    mut float best = 0;
+    for (var i = 0; i < m.children; i++)
+    {
+        var child = c.children[m.firstChild + i];
+        if (child.motion < 0 || !(w[i] > 0) || w[i] < best || c.motions[child.motion].firstMark < 0) continue; // of two shown as much, Unreal's is the later
+        most = child.motion;
+        best = w[i];
+        rate = child.timeScale;
+    }
+    return most;
+}
+
+// Every clip a motion plays, at a weight, with a normalized time a tree's children share
+void Leaves(Controller c, List<float> values, int motion, float weight, float normalized, float lastNormalized, bool fresh,
+    bool mirror, int depth, mut List<Leaf> leaves)
+{
+    if (motion < 0 || weight <= 0 || depth > 16) return;
+    var m = c.motions[motion];
+    if (m.kind == MotionKind.Clip)
+    {
+        var length = ClipLength(m.clip);
+        mut var now = normalized;
+        mut var last = lastNormalized;
+        if (m.firstMark >= 0)
+        {
+            now = Marked(c, m, now, false);
+            last = Marked(c, m, last, false);
+        }
+        leaves.Add(Leaf { clip = m.clip, weight = weight, time = now * length, last = last * length, fresh = fresh, mirror = mirror });
+        return;
+    }
+    mut List<float> w = [];
+    ChildWeights(c, values, m, w);
+    for (var i = 0; i < m.children; i++)
+    {
+        var child = c.children[m.firstChild + i];
+        mut var n = normalized + child.cycleOffset;
+        mut var n0 = lastNormalized + child.cycleOffset;
+        if (child.timeScale < 0)
+        {
+            n = 1 - n;
+            n0 = 1 - n0;
+        }
+        Leaves(c, values, child.motion, weight * w[i], n, n0, fresh, mirror != child.mirror, depth + 1, leaves);
+    }
+}
+
+// ---------------------------------------------------------------- states
+
+float StateSpeed(Controller c, List<float> values, int state)
+{
+    if (state < 0) return 0;
+    var s = c.states[state];
+    return s.speed * (s.speedParameter >= 0 ? values[s.speedParameter] : 1);
+}
+
+bool StateMirror(Controller c, List<float> values, int state)
+{
+    if (state < 0) return false;
+    var s = c.states[state];
+    return s.mirrorParameter >= 0 ? values[s.mirrorParameter] != 0 : s.mirror;
+}
+
+int SyncedMotion(Controller c, Layer l, int state)
+{
+    return c.syncedMotions[l.firstSyncedMotion + state];
+}
+
+// A layer's motion for a state: a synced layer has its own for each of its source's states
+int MotionOf(Controller c, int layer, int state)
+{
+    if (state < 0) return -1;
+    var l = c.layers[layer];
+    return l.synced < 0 ? c.states[state].motion : SyncedMotion(c, l, state);
+}
+
+// The motion whose length is the state's
+int Timed(State s) { return s.motion >= 0 ? s.motion : s.added; }
+
+// A state's length in a layer: a synced layer that affects timing has its motion's in, by its weight
+float StateLength(Controller c, Animated a, int layer, int state)
+{
+    if (state < 0) return 0;
+    mut var length = MotionLength(c, a.values, Timed(c.states[state]), 0);
+    for (var i = 0; i < c.layers.count; i++)
+    {
+        var l = c.layers[i];
+        if (l.synced != layer || !l.syncedTiming) continue;
+        var other = SyncedMotion(c, l, state);
+        if (other < 0) continue;
+        length = Math.Lerp(length, MotionLength(c, a.values, other, 0), Math.Saturate(a.weights[i]));
+    }
+    return length;
+}
+
+LayerPlay Entered(Controller c, Animated a, int state, float normalizedOffset)
+{
+    mut var play = LayerPlay { state = state, fresh = true };
+    if (state >= 0)
+    {
+        var s = c.states[state];
+        if (s.timeParameter >= 0) play.time = a.values[s.timeParameter] * s.timeScale;
+        else play.time = normalizedOffset + s.cycleOffset + (s.cycleOffsetParameter >= 0 ? a.values[s.cycleOffsetParameter] : 0);
+        if (s.timeParameter < 0)
+        {
+            mut float rate = 1;
+            var paced = Paced(c, a.values, Timed(s), rate);
+            if (paced >= 0) play.time = Marked(c, c.motions[paced], play.time, true);
+        }
+        play.last = play.time;
+    }
+    return play;
+}
+
+// ---------------------------------------------------------------- transitions
+
+// A state's normalized time before a step and after it, and its seconds
+struct Passed
+{
+    float last;
+    float now;
+    float since;
+}
+
+// How far a state has played. No state is at its start
+float Played(Controller c, List<float> values, Measure what, int state, Passed by)
+{
+    if (state < 0) return 0;
+    if (what == Measure.InState) return by.since;
+    var s = c.states[state];
+    var length = MotionLength(c, values, Timed(s), 0);
+    mut var now = by.now;
+    mut var last = by.last;
+    mut float rate = 1;
+    var paced = Paced(c, values, Timed(s), rate);
+    if (paced >= 0)
+    {
+        now = Marked(c, c.motions[paced], now, false);
+        last = Marked(c, c.motions[paced], last, false);
+    }
+    var loops = MotionLoops(c, Timed(s));
+    var part = loops ? now - Math.Floor(now) : Math.Saturate(now);
+    switch (what)
+    {
+        case Measure.Seconds: return part * length;
+        case Measure.Part: return part;
+        case Measure.Left: return (1 - part) * length;
+        case Measure.PartLeft: return 1 - part;
+        case Measure.Ending: return loops && Math.Floor(now) > Math.Floor(last) ? 0 : (1 - part) * length;
+        default: return 0;
+    }
+}
+
+bool ConditionHolds(Condition condition, float v, float threshold)
+{
+    switch (condition.mode)
+    {
+        case ConditionMode.If: return v != 0;
+        case ConditionMode.IfNot: return v == 0;
+        case ConditionMode.Greater: return v > threshold;
+        case ConditionMode.Less: return v < threshold;
+        case ConditionMode.Equals: return v == threshold;
+        case ConditionMode.NotEqual: return v != threshold;
+        case ConditionMode.GreaterOrEqual: return v >= threshold;
+        case ConditionMode.LessOrEqual: return v <= threshold;
+        default: return false;
+    }
+}
+
+// Whether a transition from a state, -1 for none, may be taken
+bool ConditionsHold(Controller c, List<float> values, Transition t, int state, Passed by)
+{
+    for (var i = 0; i < t.conditions; i++)
+    {
+        var condition = c.conditions[t.firstCondition + i];
+        var v = condition.of == Measure.Parameter ? values[condition.parameter] : Played(c, values, condition.of, state, by);
+        if (!ConditionHolds(condition, v, condition.against < 0 ? condition.threshold : values[condition.against])) return false;
+    }
+    return true;
+}
+
+// The loop immediately before the first eligible exit, including an exit right at entry.
+float BeforeExit(float last, float exitTime, bool fresh)
+{
+    return fresh ? Math.Floor(last - exitTime - 0.000001) : Math.Floor(last - exitTime);
+}
+
+// Whether a normalized time passed the exit time in this step: each loop's, for one under 1
+bool PassedExit(float exitTime, float last, float now, bool fresh)
+{
+    if (exitTime < 1)
+        return Math.Floor(now - exitTime) > BeforeExit(last, exitTime, fresh);
+    return (fresh ? last <= exitTime : last < exitTime) && now >= exitTime;
+}
+
+// The first of a list of transitions that holds, or -1
+int Choose(Controller c, List<float> values, int first, int count, int state, Passed by, bool fresh, bool any)
+{
+    for (var i = 0; i < count; i++)
+    {
+        var t = c.transitions[first + i];
+        if (any && !t.canTransitionToSelf && t.destination == state) continue;
+        if (!ConditionsHold(c, values, t, state, by)) continue;
+        if (t.hasExitTime && !PassedExit(t.exitTime, by.last, by.now, fresh)) continue;
+        return first + i;
+    }
+    return -1;
+}
+
+// A bool set until a transition takes it (SetTrigger), as a trigger is
+const float TRIGGERED = 2;
+
+void ConsumeTriggers(Controller c, mut List<float> values, Transition t)
+{
+    for (var i = 0; i < t.conditions; i++)
+    {
+        var condition = c.conditions[t.firstCondition + i];
+        if (condition.of != Measure.Parameter) continue;
+        var p = condition.parameter;
+        var kind = c.parameters[p].kind;
+        if (kind == ParameterKind.Trigger || (kind == ParameterKind.Bool && values[p] == TRIGGERED)) values[p] = 0;
+    }
+}
+
+// Into a state machine through its Entry: its first transition that holds, else its default state
+int Enter(Controller c, mut List<float> values, int machine, int depth)
+{
+    if (machine < 0 || depth > 16) return -1;
+    var m = c.machines[machine];
+    for (var i = 0; i < m.entries; i++)
+    {
+        var t = c.transitions[m.firstEntry + i];
+        if (!ConditionsHold(c, values, t, -1, Passed { })) continue;
+        ConsumeTriggers(c, values, t);
+        return Target(c, values, t, machine, depth + 1);
+    }
+    if (m.defaultState >= 0) return m.defaultState;
+    return -1;
+}
+
+// Out of a state machine through its Exit: its node's transitions in its parent, else on up; the root's Exit is
+// its Entry again
+int Exit(Controller c, mut List<float> values, int machine, int depth)
+{
+    if (machine < 0 || depth > 16) return -1;
+    var m = c.machines[machine];
+    if (m.parent < 0) return Enter(c, values, machine, depth + 1);
+    for (var i = 0; i < m.outs; i++)
+    {
+        var t = c.transitions[m.firstOut + i];
+        if (!ConditionsHold(c, values, t, -1, Passed { })) continue;
+        ConsumeTriggers(c, values, t);
+        return Target(c, values, t, m.parent, depth + 1);
+    }
+    return Exit(c, values, m.parent, depth + 1);
+}
+
+// The state a transition goes to, from the machine it's in
+int Target(Controller c, mut List<float> values, Transition t, int machine, int depth)
+{
+    if (t.destination >= 0) return t.destination;
+    if (t.destinationMachine >= 0) return Enter(c, values, t.destinationMachine, depth + 1);
+    if (t.exit) return Exit(c, values, machine, depth + 1);
+    return -1;
+}
+
+void Change(mut Animated a, int layer, int state, bool entered)
+{
+    if (state >= 0) a.changes.Add(StateChange { layer = layer, state = state, entered = entered });
+}
+
+// A source removed before the event pass. Synced layers need the same interval with their own motions.
+struct ExitInterval
+{
+    int layer;
+    int state;
+    float last;
+    float boundary;
+    bool fresh;
+}
+
+void Begin(Controller c, mut Animated a, int layer, mut LayerPlay l, int index, bool fromAny, float scale,
+    mut List<ExitInterval> exits)
+{
+    var t = c.transitions[index];
+    mut List<float> values = a.values;
+    ConsumeTriggers(c, values, t);
+    var from = fromAny || l.state < 0 ? c.layers[layer].machine : c.states[l.state].machine;
+    var destination = Target(c, values, t, from, 0);
+    a.values = values;
+    if (destination < 0) return;
+    var duration = t.fixedDuration ? t.duration : t.duration * StateLength(c, a, layer, l.state);
+    // Only a clock-driven exit locates a boundary inside this tick. Convert its overshoot
+    // back to scaled seconds before applying the destination's own speed and length.
+    mut float carry = 0;
+    if (t.hasExitTime && scale > 0 && l.time > l.last && c.states[l.state].timeParameter < 0)
+    {
+        var boundary = t.exitTime < 1 ? BeforeExit(l.last, t.exitTime, l.fresh) + 1 + t.exitTime : t.exitTime;
+        var speed = StateSpeed(c, a.values, l.state);
+        if (speed > 0)
+        {
+            carry = Math.Clamp(((l.time - boundary) - l.timeError) * StateLength(c, a, layer, l.state) / speed, 0, scale);
+            // A surviving blend still fires through LayerLeaves. Interruptions hold a pose.
+            if (!l.held && duration <= carry)
+                exits.Add(ExitInterval { layer = layer, state = l.state, last = l.last, boundary = boundary, fresh = l.fresh });
+        }
+    }
+    mut var entered = Entered(c, a, destination, t.offset);
+    if (carry > 0) entered.time = Advanced(c, a, layer, destination, entered.time, carry, entered.timeError);
+    Change(a, layer, destination, true);
+    if (!(duration > 0))
+    {
+        Change(a, layer, l.state, false);
+        l = entered;
+        return;
+    }
+    l.next = destination;
+    l.nextTime = entered.time;
+    l.nextError = entered.timeError;
+    l.nextLast = entered.last;
+    l.nextFresh = true;
+    l.transition = index;
+    l.fromAny = fromAny;
+    l.elapsed = carry;
+    l.elapsedError = 0;
+    l.duration = duration;
+}
+
+void Finish(mut Animated a, int layer, mut LayerPlay l)
+{
+    Change(a, layer, l.state, false);
+    l.state = l.next;
+    l.time = l.nextTime;
+    l.timeError = l.nextError;
+    l.last = l.nextLast;
+    l.fresh = l.nextFresh;
+    l.next = -1;
+    l.transition = -1;
+    l.held = false;
+    l.heldFrom = -1;
+    l.heldTo = -1;
+}
+
+// How much of its destination a transition shows, that far into it
+float Eased(Controller c, int transition, float part)
+{
+    if (transition < 0) return part;
+    var ease = c.transitions[transition].ease;
+    if (ease < 0) return part;
+    var at = part * float(EASE_POINTS - 1);
+    var i = Math.Min(int(at), EASE_POINTS - 2);
+    var first = ease * EASE_POINTS + i;
+    return Math.Lerp(c.eases[first], c.eases[first + 1], at - float(i));
+}
+
+// A transition interrupted: what it showed is held, and the new one goes from there. `bySource` says whether the
+// interrupting transition came from the source state (so it stays current, and the cancelled destination is left) or
+// from the destination (which becomes current, and the source is left).
+void Interrupt(Controller c, mut Animated a, int layer, mut LayerPlay l, int index, bool bySource, float scale,
+    mut List<ExitInterval> exits)
+{
+    var weight = l.duration > 0 ? Eased(c, l.transition, Math.Saturate(l.elapsed / l.duration)) : 1;
+    if (!l.held)
+    {
+        l.heldFrom = l.state;
+        l.heldFromTime = l.time;
+        l.heldTo = l.next;
+        l.heldToTime = l.nextTime;
+        l.heldWeight = weight;
+    }
+    else if (weight >= 0.5)
+    {
+        // Held already: what it showed most is held now, the destination where it was
+        l.heldFrom = l.next;
+        l.heldFromTime = l.nextTime;
+        l.heldTo = -1;
+        l.heldWeight = 0;
+    }
+    l.held = true;
+    if (bySource)
+    {
+        Change(a, layer, l.next, false);
+        l.next = -1;
+    }
+    else
+    {
+        Change(a, layer, l.state, false);
+        l.state = l.next;
+        l.time = l.nextTime;
+        l.timeError = l.nextError;
+        l.last = l.nextLast;
+        l.fresh = l.nextFresh;
+        l.next = -1;
+    }
+    Begin(c, a, layer, l, index, false, scale, exits);
+    if (l.next < 0) l.held = false;
+}
+
+Passed Passes(LayerPlay l) { return Passed { last = l.last, now = l.time, since = l.since }; }
+
+int ChooseInterruption(Controller c, List<float> values, LayerPlay l, Transition active, mut bool bySource)
+{
+    bySource = false;
+    var source = c.states[l.state];
+    var destination = c.states[l.next];
+    // Ordered: only those before the active one, of the source's own list
+    var sourceCount = active.orderedInterruption && !l.fromAny
+        ? Math.Clamp(l.transition - source.firstTransition, 0, source.transitions)
+        : source.transitions;
+    var fromSource = Choose(c, values, source.firstTransition, sourceCount, l.state, Passes(l), l.fresh, false);
+    var fromDestination = Choose(c, values, destination.firstTransition, destination.transitions, l.next,
+        Passed { last = l.nextLast, now = l.nextTime, since = l.elapsed }, l.nextFresh, false);
+    switch (active.interruption)
+    {
+        case Interruption.Source:
+            bySource = fromSource >= 0;
+            return fromSource;
+        case Interruption.Destination:
+            return fromDestination;
+        case Interruption.SourceThenDestination:
+            bySource = fromSource >= 0;
+            return fromSource >= 0 ? fromSource : fromDestination;
+        case Interruption.DestinationThenSource:
+            bySource = fromDestination < 0 && fromSource >= 0;
+            return fromDestination >= 0 ? fromDestination : fromSource;
+        default: return -1;
+    }
+}
+
+// ---------------------------------------------------------------- a tick
+
+// Compensated addition: carry the rounding error into the next moving tick.
+// A zero step must leave both the time and its remainder alone.
+float AdvanceClock(float time, float step, mut float error)
+{
+    if (step == 0) return time;
+    var adjusted = step - error;
+    var result = time + adjusted;
+    error = (result - time) - adjusted;
+    return result;
+}
+
+// How far a state goes in a step: its speed over its length, or its Motion Time parameter
+float Advanced(Controller c, Animated a, int layer, int state, float time, float scale, mut float error)
+{
+    if (state < 0) return time;
+    var s = c.states[state];
+    if (s.timeParameter >= 0)
+    {
+        error = 0;
+        return a.values[s.timeParameter] * s.timeScale;
+    }
+    mut float rate = 1;
+    var paced = Paced(c, a.values, Timed(s), rate);
+    if (paced >= 0)
+    {
+        // Between its own marks at its own pace: the step is worked out within a round, where a float is finest
+        var m = c.motions[paced];
+        var own = ClipLength(m.clip);
+        var went = own > 0 ? scale * StateSpeed(c, a.values, state) * rate / own : 0;
+        if (went == 0) return time;
+        var within = time - Math.Floor(time);
+        return AdvanceClock(time, Marked(c, m, Marked(c, m, within, false) + went, true) - within, error);
+    }
+    var length = StateLength(c, a, layer, state);
+    if (length <= 0) return AdvanceClock(time, scale > 0 ? 1.0 : 0.0, error);
+    return AdvanceClock(time, scale * StateSpeed(c, a.values, state) / length, error);
+}
+
+void StepLayer(Controller c, mut Animated a, int index, float dt, mut List<ExitInterval> exits)
+{
+    var layer = c.layers[index];
+    if (layer.synced >= 0) return;
+    mut var l = a.layers[index];
+    if (l.state < 0)
+    {
+        mut List<float> values = a.values;
+        var first = Enter(c, values, layer.machine, 0);
+        a.values = values;
+        if (first < 0) return;
+        l = Entered(c, a, first, 0);
+        Change(a, index, first, true);
+    }
+    var scale = dt * a.speed;
+    l.last = l.time;
+    l.time = Advanced(c, a, index, l.state, l.time, scale, l.timeError);
+    if (l.next >= 0)
+    {
+        l.nextLast = l.nextTime;
+        l.nextTime = Advanced(c, a, index, l.next, l.nextTime, scale, l.nextError);
+        l.elapsed = AdvanceClock(l.elapsed, scale, l.elapsedError);
+    }
+    if (l.next < 0)
+    {
+        var any = Choose(c, a.values, layer.firstAny, layer.anys, l.state, Passes(l), l.fresh, true);
+        if (any >= 0) Begin(c, a, index, l, any, true, scale, exits);
+        else
+        {
+            var s = c.states[l.state];
+            var own = Choose(c, a.values, s.firstTransition, s.transitions, l.state, Passes(l), l.fresh, false);
+            if (own >= 0) Begin(c, a, index, l, own, false, scale, exits);
+        }
+    }
+    else if (l.transition >= 0)
+    {
+        var active = c.transitions[l.transition];
+        if (active.interruption != Interruption.None)
+        {
+            mut bool bySource = false;
+            var other = ChooseInterruption(c, a.values, l, active, bySource);
+            if (other >= 0) Interrupt(c, a, index, l, other, bySource, scale, exits);
+        }
+    }
+    if (l.next >= 0 && l.elapsed >= l.duration) Finish(a, index, l);
+    a.layers[index] = l;
+}
+
+// ---------------------------------------------------------------- a tick of a controller that goes on
+
+// How much of what's over it an interrupted transition shows
+float PartOf(Controller c, Under u) { return u.duration > 0 ? Eased(c, u.transition, Math.Saturate(u.elapsed / u.duration)) : 1; }
+
+float PartOf(Controller c, LayerPlay l)
+{
+    if (l.next < 0) return 0;
+    return l.duration > 0 ? Eased(c, l.transition, Math.Saturate(l.elapsed / l.duration)) : 1;
+}
+
+// Whether a state is this one, or with -1 in this machine or one inside it
+bool IsIn(Controller c, int state, int which, int machine)
+{
+    if (which >= 0 || state < 0) return state >= 0 && state == which;
+    mut var at = c.states[state].machine;
+    for (var depth = 0; depth < 32 && at >= 0 && at != machine; depth++) at = c.machines[at].parent;
+    return at == machine;
+}
+
+// How much of a layer a state is, or a machine's states, wherever it's there
+float ShowsOf(Controller c, Animated a, int source, LayerPlay l, int which, int machine)
+{
+    mut float shows = 0;
+    mut float part = 1; // of the one over it, by the transition that goes there
+    foreach (var u in a.under)
+    {
+        if (u.layer != source) continue;
+        shows = shows * (1 - part) + (IsIn(c, u.state, which, machine) ? part : 0);
+        part = PartOf(c, u);
+    }
+    shows = shows * (1 - part) + (IsIn(c, l.state, which, machine) ? part : 0);
+    if (l.next < 0) return shows;
+    part = PartOf(c, l);
+    return shows * (1 - part) + (IsIn(c, l.next, which, machine) ? part : 0);
+}
+
+// Whether a state that's under is there again over it, where it's told of
+bool IsOver(Animated a, int at, LayerPlay l)
+{
+    var u = a.under[at];
+    if (l.state == u.state || l.next == u.state) return true;
+    for (var i = at + 1; i < a.under.count; i++)
+        if (a.under[i].layer == u.layer && a.under[i].state == u.state) return true;
+    return false;
+}
+
+bool AnyUnder(Animated a, int source)
+{
+    foreach (var u in a.under)
+        if (u.layer == source) return true;
+    return false;
+}
+
+// The state of a machine that shows still, the last entered: -1 for none
+int StillIn(Controller c, Animated a, int layer, LayerPlay l, int machine)
+{
+    if (c.machines[machine].startsOver || !(ShowsOf(c, a, layer, l, -1, machine) > 0)) return -1;
+    if (IsIn(c, l.next, -1, machine)) return l.next;
+    if (IsIn(c, l.state, -1, machine)) return l.state;
+    for (var i = a.under.count - 1; i >= 0; i--)
+        if (a.under[i].layer == layer && IsIn(c, a.under[i].state, -1, machine)) return a.under[i].state;
+    return -1;
+}
+
+// A state's time is one, wherever in its layer it is
+void PutAll(mut Animated a, int layer, mut LayerPlay l, int state, LayerPlay at)
+{
+    if (l.state == state)
+    {
+        l.time = at.time;
+        l.last = at.last;
+        l.timeError = at.timeError;
+    }
+    for (var i = 0; i < a.under.count; i++)
+    {
+        if (a.under[i].layer != layer || a.under[i].state != state) continue;
+        a.under[i].time = at.time;
+        a.under[i].last = at.last;
+        a.under[i].timeError = at.timeError;
+    }
+}
+
+// Where a state plays from: where it is, for one that shows, where it was, for one that waits, or its start
+LayerPlay Resumed(Controller c, mut Animated a, int layer, LayerPlay l, int state, float shows, float offset)
+{
+    mut var play = Entered(c, a, state, offset);
+    var s = c.states[state];
+    mut var found = -1;
+    for (var i = 0; i < a.under.count; i++)
+    {
+        var u = a.under[i];
+        if (u.state != state) continue;
+        if (u.layer == -1 - layer ? s.waits : u.layer == layer && shows > 0 && !s.startsOver) found = i;
+    }
+    if (found >= 0)
+    {
+        play.time = a.under[found].time;
+        play.timeError = a.under[found].timeError;
+        if (a.under[found].layer < 0) a.under.RemoveAt(found);
+    }
+    else if (l.state == state && shows > 0 && !s.startsOver)
+    {
+        play.time = l.time;
+        play.timeError = l.timeError;
+    }
+    else return play;
+    play.last = play.time;
+    play.fresh = false;
+    return play;
+}
+
+// Off to a state from the one a layer is in or on its way to, whose own transition goes on under this one
+void GoTo(Controller c, mut Animated a, int layer, mut LayerPlay l, int state, float duration, int transition, LayerPlay from)
+{
+    var left = l.next >= 0 ? l.next : l.state;
+    if (l.next >= 0)
+    {
+        a.under.Add(Under { layer = layer, state = l.state, time = l.time, last = l.last, timeError = l.timeError,
+            transition = l.transition, elapsed = l.elapsed, elapsedError = l.elapsedError, duration = l.duration });
+        l.state = l.next;
+        l.time = l.nextTime;
+        l.last = l.nextLast;
+        l.timeError = l.nextError;
+        l.fresh = l.nextFresh;
+        l.since = l.elapsed;
+    }
+    PutAll(a, layer, l, state, from);
+    l.next = state;
+    l.nextTime = from.time;
+    l.nextLast = from.last;
+    l.nextError = from.timeError;
+    l.nextFresh = from.fresh;
+    l.transition = transition;
+    l.fromAny = false;
+    l.elapsed = 0;
+    l.elapsedError = 0;
+    l.duration = duration;
+    Change(a, layer, left, false);
+    Change(a, layer, state, true);
+}
+
+// Takes the first transition that holds, of the state a layer is in or on its way to. False for none
+bool Take(Controller c, mut Animated a, int index, mut LayerPlay l, bool jumps)
+{
+    var at = l.next >= 0 ? l.next : l.state;
+    var by = l.next >= 0 ? Passed { last = l.nextLast, now = l.nextTime, since = l.elapsed } : Passes(l);
+    var s = c.states[at];
+    mut var chosen = Choose(c, a.values, c.layers[index].firstAny, c.layers[index].anys, at, by, false, true);
+    if (chosen < 0) chosen = Choose(c, a.values, s.firstTransition, s.transitions, at, by, false, false);
+    if (chosen < 0) return false;
+    var t = c.transitions[chosen];
+    mut List<float> values = a.values;
+    ConsumeTriggers(c, values, t);
+    var still = t.destinationMachine >= 0 ? StillIn(c, a, index, l, t.destinationMachine) : -1;
+    var destination = still >= 0 ? still : Target(c, values, t, s.machine, 0);
+    if (destination < 0 || destination == at) return false;
+    var shows = t.destinationMachine >= 0 ? ShowsOf(c, a, index, l, -1, t.destinationMachine) : ShowsOf(c, a, index, l, destination, -1);
+    mut var duration = t.fixedDuration ? t.duration : t.duration * StateLength(c, a, index, at);
+    if (t.early && t.conditions > 0)
+    {
+        var ends = c.conditions[t.firstCondition];
+        duration = Math.Max(duration - (ends.threshold - Played(c, a.values, ends.of, at, by)), 0);
+    }
+    var left = 1 - shows;
+    if (t.takes == Takes.Part) duration *= left;
+    if (t.takes == Takes.Cubic) duration *= left * left * left * (4.0 / 3.0) - left * left * 2 + left * (5.0 / 3.0);
+    a.values = values;
+    if (t.destinationMachine >= 0 && still < 0 && !c.machines[t.destinationMachine].waits)
+    {
+        for (var i = a.under.count - 1; i >= 0; i--) // It's new, and those in it that waited are too
+            if (a.under[i].layer == -1 - index && IsIn(c, a.under[i].state, -1, t.destinationMachine)) a.under.RemoveAt(i);
+    }
+    GoTo(c, a, index, l, destination, jumps ? 0.0 : duration, chosen, Resumed(c, a, index, l, destination, shows, t.offset));
+    return true;
+}
+
+// What's done is over with the transitions under it, and a state that waits is kept as it's left
+void Arrive(Controller c, mut Animated a, int layer, mut LayerPlay l)
+{
+    mut var done = -1;
+    var all = l.next >= 0 && l.elapsed >= l.duration;
+    for (var i = 0; i < a.under.count; i++)
+        if (a.under[i].layer == layer && (all || a.under[i].elapsed >= a.under[i].duration)) done = i;
+    if (all)
+    {
+        if (c.states[l.state].waits && l.state != l.next)
+            a.under.Add(Under { layer = layer, state = l.state, time = l.time, timeError = l.timeError });
+        done = Math.Max(done, a.under.count - 1);
+        l.state = l.next;
+        l.time = l.nextTime;
+        l.last = l.nextLast;
+        l.timeError = l.nextError;
+        l.fresh = l.nextFresh;
+        l.since = l.elapsed;
+        l.next = -1;
+        l.transition = -1;
+    }
+    for (var i = done; i >= 0; i--)
+    {
+        mut var u = a.under[i];
+        if (u.layer != layer) continue;
+        a.under.RemoveAt(i);
+        if (!c.states[u.state].waits || l.state == u.state || l.next == u.state) continue;
+        mut var kept = false;
+        for (var k = 0; k < a.under.count; k++) kept |= a.under[k].state == u.state && (a.under[k].layer == layer || a.under[k].layer == -1 - layer);
+        u.layer = -1 - layer;
+        u.elapsed = 0;
+        u.duration = 0;
+        if (!kept) a.under.Add(u);
+    }
+}
+
+// The least weight Unreal plays anything at
+const float LEAST = 0.00001;
+
+// Whether a layer is played in this step: it shows, or goes on where it doesn't, and nothing over it hides it
+bool Plays(Controller c, Animated a, int index)
+{
+    for (var i = index + 1; i < a.layers.count; i++)
+        if (c.layers[i].hides >= 0 && c.layers[i].hides <= index && Shows(c, a, i) >= 1 - LEAST) return false;
+    return index == 0 || c.layers[index].ticks || a.weights[index] > LEAST;
+}
+
+// Whether a layer waits in this step: it isn't played, and nothing shows its states again
+bool Waits(Controller c, Animated a, int index)
+{
+    if (Plays(c, a, index)) return false;
+    for (var i = index + 1; i < a.layers.count; i++)
+        if (c.layers[i].synced == index && Plays(c, a, i)) return false;
+    return true;
+}
+
+// Whether a layer hides others by its states, so that theirs wait for its step
+bool HidesByStates(Layer layer) { return layer.hides >= 0 && layer.weightParameter < 0; }
+
+// A step of a layer: its transitions, then its states' time
+void GoOnFrom(Controller c, mut Animated a, int index, mut LayerPlay l, float scale)
+{
+    var layer = c.layers[index];
+    if (l.hidden && layer.startsOver)
+    {
+        l = LayerPlay { };
+        for (var i = a.under.count - 1; i >= 0; i--)
+            if (a.under[i].layer == index || a.under[i].layer == -1 - index) a.under.RemoveAt(i);
+    }
+    l.hidden = false;
+    var first = l.state < 0;
+    if (first)
+    {
+        mut List<float> values = a.values;
+        var state = Enter(c, values, layer.machine, 0);
+        a.values = values;
+        if (state < 0) return;
+        l = Entered(c, a, state, 0);
+        Change(a, index, state, true);
+    }
+    for (var i = 0; i < layer.steps; i++)
+        if (!Take(c, a, index, l, first && layer.jumps)) break;
+    l.last = l.time;
+    l.time = Advanced(c, a, index, l.state, l.time, scale, l.timeError);
+    l.since += scale;
+    if (l.next >= 0)
+    {
+        l.nextLast = l.nextTime;
+        l.nextTime = Advanced(c, a, index, l.next, l.nextTime, scale, l.nextError);
+        l.elapsed = AdvanceClock(l.elapsed, scale, l.elapsedError);
+    }
+    for (var i = 0; i < a.under.count; i++)
+    {
+        mut var u = a.under[i];
+        if (u.layer != index) continue;
+        u.last = u.time;
+        u.time = Advanced(c, a, index, u.state, u.time, scale, u.timeError);
+        if (u.transition < 0 || !c.transitions[u.transition].stops) u.elapsed = AdvanceClock(u.elapsed, scale, u.elapsedError);
+        a.under[i] = u;
+    }
+    Arrive(c, a, index, l);
+}
+
+void StepGoingOn(Controller c, mut Animated a, float scale, mut List<bool> led)
+{
+    for (var k = 0; k < a.layers.count * 2; k++)
+    {
+        var i = k % a.layers.count;
+        if (c.layers[i].synced >= 0 || HidesByStates(c.layers[i]) != (k < a.layers.count)) continue;
+        mut var l = a.layers[i];
+        if (!Waits(c, a, i)) GoOnFrom(c, a, i, l, scale);
+        else if (!l.hidden)
+        {
+            l.hidden = true;
+            l.last = l.time;
+            l.nextLast = l.nextTime;
+            for (var u = 0; u < a.under.count; u++) if (a.under[u].layer == i) a.under[u].last = a.under[u].time;
+        }
+        a.layers[i] = l;
+    }
+    if (c.groups > 0) Synchronize(c, a, led);
+}
+
+// What a layer plays with states under its own two, each once
+void LeavesOver(Controller c, Animated a, int index, int source, LayerPlay l, mut Playing p)
+{
+    for (var i = 0; i < a.under.count; i++)
+    {
+        var u = a.under[i];
+        if (u.layer == source && !IsOver(a, i, l)) StateLeaves(c, a, index, u.state, ShowsOf(c, a, source, l, u.state, -1), u.time, u.last, false, p);
+    }
+    if (l.state != l.next) StateLeaves(c, a, index, l.state, ShowsOf(c, a, source, l, l.state, -1), l.time, l.last, l.fresh, p);
+    if (l.next >= 0) StateLeaves(c, a, index, l.next, ShowsOf(c, a, source, l, l.next, -1), l.nextTime, l.nextLast, l.nextFresh, p);
+}
+
+// ---------------------------------------------------------------- sync groups
+
+// The states a layer plays, as a sync group has them: its own at 0, and at 1 the one a transition goes to
+struct InGroup
+{
+    int state;
+    float weight; // whose highest leads
+}
+
+InGroup OfGroup(Controller c, Animated a, int at, int group)
+{
+    mut var index = at / 2;
+    mut var state = -1;
+    if (at >= a.layers.count * 2)
+    {
+        index = a.under[at - a.layers.count * 2].layer;
+        state = a.under[at - a.layers.count * 2].state;
+    }
+    var none = InGroup { state = -1 };
+    if (index < 0 || c.layers[index].synced >= 0 || a.layers[index].hidden) return none;
+    var l = a.layers[index];
+    var enters = at < a.layers.count * 2 && at % 2 == 1;
+    if (at < a.layers.count * 2) state = enters ? l.next : l.state;
+    var shows = index == 0 ? 1 : Math.Saturate(a.weights[index]);
+    if (state < 0 || shows <= 0) return none;
+    var s = c.states[state];
+    if (s.group != group || s.timeParameter >= 0 || (enters && s.joinsLate)) return none;
+    mut var weight = shows * ShowsOf(c, a, index, l, state, -1);
+    if (s.leads == Leads.Always || s.leads == Leads.Alone) weight = 2;
+    if (s.leads == Leads.Never) weight = -1;
+    return InGroup { state = state, weight = weight };
+}
+
+// Each sync group's states as far through theirs as its leader is. `led` says which don't lead, two a layer, then those
+// under them
+void Synchronize(Controller c, mut Animated a, mut List<bool> led)
+{
+    led.Clear();
+    var all = a.layers.count * 2 + a.under.count;
+    for (var i = 0; i < all; i++) led.Add(false);
+    for (var group = 0; group < c.groups; group++)
+    {
+        mut int leader = -1;
+        mut float best = 0;
+        for (var i = 0; i < all; i++)
+        {
+            var one = OfGroup(c, a, i, group);
+            if (one.state < 0 || (leader >= 0 && !(one.weight > best))) continue;
+            if (i >= a.layers.count * 2 && IsOver(a, i - a.layers.count * 2, a.layers[a.under[i - a.layers.count * 2].layer])) continue;
+            leader = i;
+            best = one.weight;
+        }
+        if (leader < 0) continue;
+        mut var by = Under { };
+        if (leader >= a.layers.count * 2) by = a.under[leader - a.layers.count * 2];
+        else
+        {
+            var l = a.layers[leader / 2];
+            by = leader % 2 == 0 ? Under { state = l.state, time = l.time, last = l.last, timeError = l.timeError }
+                : Under { state = l.next, time = l.nextTime, last = l.nextLast, timeError = l.nextError };
+        }
+        mut var time = by.time;
+        mut var last = by.last;
+        var error = by.timeError;
+        if (MotionLoops(c, Timed(c.states[by.state])))
+        {
+            var rounds = Math.Floor(last);
+            time -= rounds;
+            last -= rounds;
+        }
+        else
+        {
+            time = Math.Saturate(time);
+            last = Math.Saturate(last);
+        }
+        for (var i = 0; i < all; i++)
+        {
+            if (i == leader) continue;
+            var one = OfGroup(c, a, i, group);
+            if (one.state < 0 || c.states[one.state].leads == Leads.Alone) continue;
+            led[i] = true;
+            if (i >= a.layers.count * 2)
+            {
+                var at = i - a.layers.count * 2;
+                a.under[at].time = time;
+                a.under[at].last = last;
+                a.under[at].timeError = error;
+                continue;
+            }
+            mut var l = a.layers[i / 2];
+            if (i % 2 == 0)
+            {
+                l.time = time;
+                l.last = last;
+                l.timeError = error;
+            }
+            else
+            {
+                l.nextTime = time;
+                l.nextLast = last;
+                l.nextError = error;
+            }
+            a.layers[i / 2] = l;
+        }
+    }
+}
+
+// What a state plays, at a weight and normalized times. What it puts on its pose goes on as long as the state has
+void StateLeaves(Controller c, Animated a, int layer, int state, float weight, float time, float last, bool fresh, mut Playing p)
+{
+    if (state < 0) return;
+    var motion = MotionOf(c, layer, state);
+    var mirror = StateMirror(c, a.values, state);
+    if (motion < 0) p.shows -= weight;
+    else Leaves(c, a.values, motion, weight, time, last, fresh, mirror, 0, p.leaves);
+    if (c.states[state].added >= 0) AddedLeaves(c, a, c.states[state], weight, time, last, fresh, p);
+}
+
+// ...and the motion it puts on that pose
+void AddedLeaves(Controller c, Animated a, State s, float weight, float time, float last, bool fresh, mut Playing p)
+{
+    mut float part = 1;
+    if (s.motion >= 0)
+    {
+        var length = MotionLength(c, a.values, s.added, 0);
+        part = length > 0 ? MotionLength(c, a.values, s.motion, 0) / length : 1;
+    }
+    if (s.addedOnMesh)
+    {
+        p.addsOnMesh += weight;
+        Leaves(c, a.values, s.added, weight, time * part, last * part, fresh, false, 0, p.addedOnMesh);
+    }
+    else
+    {
+        p.adds += weight;
+        Leaves(c, a.values, s.added, weight, time * part, last * part, fresh, false, 0, p.added);
+    }
+}
+
+void Silence(mut Playing p)
+{
+    p.leaves.Clear();
+    p.shows = 1;
+    if (p.adds > 0) p.added.Clear();
+    if (p.addsOnMesh > 0) p.addedOnMesh.Clear();
+    p.adds = 0;
+    p.addsOnMesh = 0;
+}
+
+// What a layer plays: its clips, each with its weight. A state with no motion leaves the pose under the layer be, and a
+// blend from one or to one fades the layer (Playing.shows)
+void LayerLeaves(Controller c, Animated a, int index, mut Playing p)
+{
+    Silence(p);
+    var layer = c.layers[index];
+    var l = a.layers[layer.synced >= 0 ? layer.synced : index];
+    if (a.under.count > 0 && AnyUnder(a, SourceLayer(c, index)))
+    {
+        LeavesOver(c, a, index, SourceLayer(c, index), l, p);
+        return;
+    }
+    var w = l.next >= 0 && l.duration > 0 ? Eased(c, l.transition, Math.Saturate(l.elapsed / l.duration)) : 0;
+    if (l.held)
+    {
+        StateLeaves(c, a, index, l.heldFrom, (1 - w) * (1 - l.heldWeight), l.heldFromTime, l.heldFromTime, false, p);
+        StateLeaves(c, a, index, l.heldTo, (1 - w) * l.heldWeight, l.heldToTime, l.heldToTime, false, p);
+    }
+    else
+    {
+        StateLeaves(c, a, index, l.state, 1 - w, l.time, l.last, l.fresh, p);
+    }
+    if (l.next >= 0) StateLeaves(c, a, index, l.next, w, l.nextTime, l.nextLast, l.nextFresh, p);
+}
+
+// How much a layer is in the place of those under it, on every bone
+float Covers(Controller c, Animated a, int index)
+{
+    var layer = c.layers[index];
+    if (index == 0 || layer.firstMask >= 0 || layer.firstShare >= 0) return 0;
+    if (layer.blending != LayerBlending.Override && layer.blending != LayerBlending.OverrideOnMesh) return 0;
+    return Shows(c, a, index);
+}
+
+// How much a layer's states show, on the bones it's on
+float Shows(Controller c, Animated a, int index)
+{
+    var layer = c.layers[index];
+    var weight = Math.Saturate(a.weights[index]);
+    if (weight <= 0) return 0;
+    var l = a.layers[layer.synced >= 0 ? layer.synced : index];
+    var w = l.next >= 0 && l.duration > 0 ? Eased(c, l.transition, Math.Saturate(l.elapsed / l.duration)) : 0;
+    mut float shows = 1;
+    if (l.held)
+    {
+        if (l.heldFrom >= 0 && MotionOf(c, index, l.heldFrom) < 0) shows -= (1 - w) * (1 - l.heldWeight);
+        if (l.heldTo >= 0 && MotionOf(c, index, l.heldTo) < 0) shows -= (1 - w) * l.heldWeight;
+    }
+    else if (a.under.count > 0 && AnyUnder(a, SourceLayer(c, index)))
+    {
+        var source = SourceLayer(c, index);
+        for (var i = 0; i < a.under.count; i++)
+        {
+            var u = a.under[i];
+            if (u.layer == source && !IsOver(a, i, l) && MotionOf(c, index, u.state) < 0) shows -= ShowsOf(c, a, source, l, u.state, -1);
+        }
+        if (l.state != l.next && MotionOf(c, index, l.state) < 0) shows -= ShowsOf(c, a, source, l, l.state, -1);
+        if (l.next >= 0 && MotionOf(c, index, l.next) < 0) shows -= ShowsOf(c, a, source, l, l.next, -1);
+        return weight * Math.Saturate(shows);
+    }
+    else if (MotionOf(c, index, l.state) < 0) shows -= 1 - w;
+    if (l.next >= 0 && MotionOf(c, index, l.next) < 0) shows -= w;
+    return weight * Math.Saturate(shows);
+}
+
+// How much of a layer those over it leave
+float Uncovered(Controller c, Animated a, int index)
+{
+    mut float left = 1;
+    for (var i = index + 1; i < a.layers.count; i++) left *= 1 - Covers(c, a, i);
+    return left;
+}
+
+// Whether a clip's time went past an event's in this step, looping as the clip does
+bool PassedEvent(Clip clip, float eventTime, float last, float now, bool fresh)
+{
+    var length = ClipLength(clip);
+    if (now <= last && !fresh) return false;
+    if (!clip.loop || length <= 0)
+    {
+        var from = Math.Min(last, length);
+        var to = Math.Min(now, length);
+        if (to == from && !fresh) return false;
+        return (fresh ? from <= eventTime : from < eventTime) && eventTime <= to;
+    }
+    var before = fresh ? Math.Floor((last - eventTime) / length - 0.000001) : Math.Floor((last - eventTime) / length);
+    return Math.Floor((now - eventTime) / length) > before;
+}
+
+void Fire(mut Animated a, int layer, List<Leaf> leaves, float part)
+{
+    foreach (var leaf in leaves)
+    {
+        for (var i = 0; i < leaf.clip.events.count; i++)
+        {
+            var e = leaf.clip.events[i];
+            if (PassedEvent(leaf.clip, e.time, leaf.last, leaf.time, leaf.fresh))
+                a.fired.Add(Fired { clip = leaf.clip, index = i, kind = e.kind, layer = layer, weight = leaf.weight * part,
+                    floatParameter = e.floatParameter, intParameter = e.intParameter });
+        }
+    }
+}
+
+void Fire(mut Animated a, int layer, Playing p, float part)
+{
+    Fire(a, layer, p.leaves, part);
+    if (p.adds > 0) Fire(a, layer, p.added, part);
+    if (p.addsOnMesh > 0) Fire(a, layer, p.addedOnMesh, part);
+}
+
+// What a layer's states fire where some may follow others of their sync group, which fire nothing
+void FireLeading(mut Animated a, int index, List<bool> led, float part)
+{
+    var c = a.controller;
+    var at = SourceLayer(c, index);
+    var l = a.layers[at];
+    mut var follows = led[at * 2] || (l.next >= 0 && led[at * 2 + 1]);
+    for (var i = 0; i < a.under.count; i++) follows |= a.under[i].layer == at && led[a.layers.count * 2 + i];
+    if (!follows)
+    {
+        mut var p = Playing { };
+        LayerLeaves(c, a, index, p);
+        Fire(a, index, p, part);
+        return;
+    }
+    mut var p = Playing { };
+    Silence(p);
+    for (var i = 0; i < a.under.count; i++)
+    {
+        var u = a.under[i];
+        if (u.layer != at || led[a.layers.count * 2 + i] || IsOver(a, i, l)) continue;
+        StateLeaves(c, a, index, u.state, ShowsOf(c, a, at, l, u.state, -1), u.time, u.last, false, p);
+    }
+    if (l.state != l.next && !led[at * 2]) StateLeaves(c, a, index, l.state, ShowsOf(c, a, at, l, l.state, -1), l.time, l.last, l.fresh, p);
+    if (l.next >= 0 && !led[at * 2 + 1]) StateLeaves(c, a, index, l.next, ShowsOf(c, a, at, l, l.next, -1), l.nextTime, l.nextLast, l.nextFresh, p);
+    Fire(a, index, p, part);
+}
+
+// A layer's weight, from its parameter
+void Weigh(mut Animated a, int layer, int parameter) { a.weights[layer] = a.values[parameter]; }
+
+void Step(mut Animated a, float dt)
+{
+    Start(a);
+    var c = a.controller;
+    a.fired.Clear();
+    a.changes.Clear();
+    a.rootPosition = float3(0);
+    a.rootRotation = quaternion.identity;
+    mut List<ExitInterval> exits = [];
+    for (var i = 1; i < a.layers.count; i++)
+        if (c.layers[i].weightParameter >= 0) Weigh(a, i, c.layers[i].weightParameter);
+    mut List<bool> led = [];
+    if (c.goesOn) StepGoingOn(c, a, dt * a.speed, led);
+    else for (var i = 0; i < a.layers.count; i++) StepLayer(c, a, i, dt, exits);
+    mut var p = Playing { };
+    for (var i = 0; i < a.layers.count; i++)
+    {
+        if (i > 0 && Math.Saturate(a.weights[i]) <= 0) continue;
+        var part = c.stacked ? Uncovered(c, a, i) : 1.0;
+        var fires = part > 0 && !c.layers[i].quiet;
+        foreach (var span in exits)
+        {
+            if (!fires || span.layer != SourceLayer(c, i)) continue;
+            Silence(p);
+            StateLeaves(c, a, i, span.state, 1, span.boundary, span.last, span.fresh, p);
+            Fire(a, i, p, part);
+            break;
+        }
+        LayerLeaves(c, a, i, p);
+        if (fires && led.count > 0) FireLeading(a, i, led, part);
+        else if (fires) Fire(a, i, p, part);
+        if (i == 0) RootMotion(a, p.leaves, 0);
+        else if (c.stacked && Covers(c, a, i) > 0) RootMotion(a, p.leaves, Math.Saturate(a.weights[i]));
+        if (!fires) continue;
+        // A blend starting at zero has no destination leaves yet. Visit its entry point
+        // for events alone, with the destination tree's own child weights.
+        var play = a.layers[SourceLayer(c, i)];
+        if (play.nextFresh && play.next >= 0 && play.elapsed == 0 && !(led.count > 0 && led[SourceLayer(c, i) * 2 + 1]))
+        {
+            Silence(p);
+            StateLeaves(c, a, i, play.next, 1, play.nextLast, play.nextLast, true, p);
+            Fire(a, i, p, part);
+        }
+    }
+    // What was entered is played from its start in the step it was entered in, by Play before it or a transition in it
+    for (var i = 0; i < a.layers.count; i++)
+    {
+        mut var l = a.layers[i];
+        l.fresh = false;
+        l.nextFresh = false;
+        a.layers[i] = l;
+    }
+}
+
+[Stage(AnimatorStages.Step, 1)]
+system Advance(mut Animated a, Time time)
+{
+    // The last tick's goals go as this tick's step starts; this tick's, set before it, stay
+    if (a.ik.tick != time.tick && (a.ik.goals.count > 0 || a.ik.look.weight != 0)) ClearIK(a.ik);
+    Step(a, time.delta); // By the match's time scale
+}
+
+// ---------------------------------------------------------------- poses
+
+[NativeName("animator_sample")]
+extern BonePose SampleBytes(List<byte> samples, int size, int tracks, int frames, int track, float frame);
+
+[NativeName("animator_root")]
+extern BonePose RootBytes(List<byte> samples, int size, int tracks, int frames, float frame);
+
+[NativeName("animator_pose_begin")]
+extern void PoseBegin(List<Bone> bones, int count);
+
+[NativeName("animator_pose_layer_begin")]
+extern void PoseLayerBegin(List<bool> masks, int maskCount, int firstMask, List<float> shares, int shareCount, int firstShare,
+    int leafCount, int blending);
+
+[NativeName("animator_pose_accumulate")]
+extern void PoseAccumulate(List<byte> samples, int size, int tracks, int frames, float length, bool loop, float rate,
+    List<int> trackOf, int trackOfCount, float time, float weight, bool mirror);
+
+[NativeName("animator_pose_layer_end")]
+extern void PoseLayerEnd(float w);
+
+[NativeName("animator_pose_solve_ik")]
+extern void PoseSolveIK(List<IKGoal> goals, int goalCount, in LookAt look, List<int> human, int humanCount, float3 forward);
+
+[NativeName("animator_pose_finish")]
+extern void PoseFinish(out List<BonePose> into);
+
+[NativeName("animator_solve_ik_list")]
+extern void SolveIKList(List<Bone> bones, int boneCount, List<IKGoal> goals, int goalCount, in LookAt look,
+    List<int> human, int humanCount, float3 forward, List<BonePose> inLocal, int localCount, out List<BonePose> outLocal);
+
+[NativeName("animator_pose_cache_find")]
+extern bool PoseCacheFind(Controller controller, List<float> values, int valueCount, List<float> weights, int weightCount,
+    List<LayerPlay> layers, int layerCount, List<Under> under, int underCount, List<IKGoal> goals, int goalCount, in LookAt look);
+
+[NativeName("animator_pose_cache_store")]
+extern void PoseCacheStore();
+
+[NativeName("animator_pose_cache_local")]
+extern BonePose PoseCacheLocal(int bone);
+
+[NativeName("animator_pose_cache_model")]
+extern BonePose PoseCacheModel(int bone);
+
+BonePose RestPose(Bone bone)
+{
+    return BonePose { position = bone.position, rotation = bone.rotation, scale = bone.scale };
+}
+
+// A clip's local pose of a bone from 0 to its length, the length its last sample's even for a loop
+BonePose SampleTrack(Clip clip, Bone rest, int bone, float time)
+{
+    var track = bone < clip.trackOf.count ? clip.trackOf[bone] : -1;
+    if (track < 0 || clip.frames <= 0) return RestPose(rest);
+    var t = Math.Clamp(time, 0, ClipLength(clip));
+    return SampleBytes(clip.samples, clip.samples.count, clip.tracks, clip.frames, track,
+        Math.Min(t * clip.rate, float(clip.frames - 1)));
+}
+
+// ...at any time, a loop's wrapped
+BonePose SampleClip(Clip clip, Bone rest, int bone, float time)
+{
+    var length = ClipLength(clip);
+    mut var t = time;
+    if (clip.loop && length > 0) t = t - Math.Floor(t / length) * length;
+    return SampleTrack(clip, rest, bone, t);
+}
+
+float3 Reflected(float3 v) { return float3(-v.x, v.y, v.z); }
+
+quaternion Reflected(quaternion q) { return quaternion(q.value.x, -q.value.y, -q.value.z, q.value.w); }
+
+// A bone's local pose in a mirrored clip: the other side's, reflected, set on its own rest
+BonePose SampleMirrored(Controller c, Clip clip, int bone, float time)
+{
+    var b = c.bones[bone];
+    if (b.mirror < 0) return SampleClip(clip, b, bone, time);
+    var p = SampleClip(clip, c.bones[b.mirror], b.mirror, time);
+    var unfix = Math.Inverse(b.parent >= 0 ? c.bones[b.parent].mirrorFix : quaternion.identity);
+    return BonePose {
+        position = Math.Rotate(unfix, Reflected(p.position)),
+        rotation = Math.Normalize(Math.Mul(Math.Mul(unfix, Reflected(p.rotation)), b.mirrorFix)),
+        scale = p.scale
+    };
+}
+
+BonePose SampleLeaf(Controller c, Leaf leaf, int bone, float time)
+{
+    return leaf.mirror ? SampleMirrored(c, leaf.clip, bone, time) : SampleClip(leaf.clip, c.bones[bone], bone, time);
+}
+
+bool Adds(LayerBlending blending)
+{
+    return blending != LayerBlending.Override && blending != LayerBlending.OverrideOnMesh;
+}
+
+// ...of a clip that is how far already, which leaves a bone it doesn't move where it is
+BonePose SampleDifference(Controller c, Leaf leaf, int bone)
+{
+    if (bone >= leaf.clip.trackOf.count || leaf.clip.trackOf[bone] < 0) return BonePose { scale = float3(0) };
+    return SampleClip(leaf.clip, c.bones[bone], bone, leaf.time);
+}
+
+// A bone's local pose in one layer, from its clips: a weighted sum, rotations on one side of the sphere. An additive
+// layer's is how far each clip is from its first frame.
+BonePose BlendLeaves(Controller c, List<Leaf> leaves, int bone, LayerBlending blending)
+{
+    var additive = blending == LayerBlending.Additive;
+    var differs = blending == LayerBlending.AdditiveOnParent;
+    if (leaves.count == 1)
+    {
+        var leaf = leaves[0];
+        if (leaf.weight <= 0) return additive || differs ? BonePose { scale = float3(0) } : RestPose(c.bones[bone]);
+        if (differs) return SampleDifference(c, leaf, bone);
+        mut var p = SampleLeaf(c, leaf, bone, leaf.time);
+        if (additive)
+        {
+            var reference = SampleLeaf(c, leaf, bone, 0);
+            p.position = p.position - reference.position;
+            p.rotation = Math.Mul(Math.Inverse(reference.rotation), p.rotation);
+            p.scale = p.scale - reference.scale;
+        }
+        return p;
+    }
+    mut float3 position = float3(0);
+    mut float4 rotation = float4(0);
+    mut float3 scale = float3(0);
+    mut float total = 0;
+    mut bool first = true;
+    foreach (var leaf in leaves)
+    {
+        mut var p = differs ? SampleDifference(c, leaf, bone) : SampleLeaf(c, leaf, bone, leaf.time);
+        if (additive)
+        {
+            var reference = SampleLeaf(c, leaf, bone, 0);
+            p.position = p.position - reference.position;
+            p.rotation = Math.Mul(Math.Inverse(reference.rotation), p.rotation);
+            p.scale = p.scale - reference.scale;
+        }
+        mut var q = p.rotation.value;
+        if (first)
+        {
+            position = p.position * leaf.weight;
+            rotation = q * leaf.weight;
+            scale = p.scale * leaf.weight;
+            first = false;
+        }
+        else
+        {
+            if (Math.Dot(q, rotation) < 0) q = -q;
+            position += p.position * leaf.weight;
+            rotation += q * leaf.weight;
+            scale += p.scale * leaf.weight;
+        }
+        total += leaf.weight;
+    }
+    if (total <= 0) return additive || differs ? BonePose { scale = float3(0) } : RestPose(c.bones[bone]);
+    if (total == 1) return BonePose { position = position, rotation = Math.Normalize(quaternion(rotation.x, rotation.y, rotation.z, rotation.w)),
+        scale = scale };
+    var r = rotation / total;
+    return BonePose { position = position / total, rotation = Math.Normalize(quaternion(r.x, r.y, r.z, r.w)),
+        scale = scale / total };
+}
+
+bool Masked(Controller c, Layer layer, int bone)
+{
+    return layer.firstMask < 0 || c.masks[layer.firstMask + bone];
+}
+
+float Share(Controller c, Layer layer, int bone, float weight)
+{
+    return layer.firstShare < 0 ? weight : weight * Math.Saturate(c.shares[layer.firstShare + bone]);
+}
+
+LayerBlending BlendingOf(Controller c, int layer)
+{
+    return layer == 0 ? LayerBlending.Override : c.layers[layer].blending;
+}
+
+// Whether a layer that shows turns bones in the object's space: one bone's pose is then every bone's above it, and
+// comes of the whole pose
+bool TurnsOnMesh(Animated a)
+{
+    var c = a.controller;
+    for (var i = 1; i < a.layers.count; i++)
+    {
+        var blending = c.layers[i].blending;
+        if ((blending == LayerBlending.AdditiveOnMesh || blending == LayerBlending.OverrideOnMesh) && a.weights[i] > 0) return true;
+    }
+    for (var i = 0; i < a.layers.count; i++)
+    {
+        if (c.layers[i].synced >= 0 || c.layers[i].quiet) continue; // Its source is asked
+        var l = a.layers[i];
+        if (AddsOnMesh(c, l.state) || AddsOnMesh(c, l.next)) return true;
+        if (l.held && (AddsOnMesh(c, l.heldFrom) || AddsOnMesh(c, l.heldTo))) return true;
+    }
+    foreach (var u in a.under)
+        if (u.layer >= 0 && AddsOnMesh(c, u.state)) return true;
+    return false;
+}
+
+bool AddsOnMesh(Controller c, int state) { return state >= 0 && c.states[state].addedOnMesh && c.states[state].added >= 0; }
+
+// The first layer that isn't wholly under another
+int FirstShown(Controller c, Animated a, mut Playing p)
+{
+    for (var i = a.layers.count - 1; i > 0; i--)
+    {
+        if (c.layers[i].blending != LayerBlending.Override || Covers(c, a, i) < 1) continue;
+        LayerLeaves(c, a, i, p);
+        if (p.leaves.count > 0) return i;
+    }
+    return 0;
+}
+
+// What a layer plays on a bone's pose below it
+BonePose PlayedOn(Controller c, int index, Playing p, int bone, float w, BonePose below)
+{
+    var layer = c.layers[index];
+    var blending = BlendingOf(c, index);
+    mut var pose = below;
+    if (p.leaves.count > 0) pose = Layered(pose, BlendLeaves(c, p.leaves, bone, blending), Share(c, layer, bone, w * p.shows), blending);
+    if (p.added.count > 0)
+        pose = Layered(pose, BlendLeaves(c, p.added, bone, LayerBlending.AdditiveOnParent), Share(c, layer, bone, w * p.adds),
+            LayerBlending.AdditiveOnParent);
+    return pose;
+}
+
+// A layer's pose of a bone on the pose below it, by the layer's weight
+BonePose Layered(BonePose below, BonePose p, float w, LayerBlending blending)
+{
+    if (w <= 0) return below;
+    mut var pose = below;
+    if (blending == LayerBlending.AdditiveOnParent)
+    {
+        pose.position += p.position * w;
+        pose.rotation = Math.Normalize(Math.Mul(w >= 1 ? p.rotation : Math.Nlerp(quaternion.identity, p.rotation, w), pose.rotation));
+        pose.scale *= float3(1) + p.scale * w;
+    }
+    else if (blending == LayerBlending.Additive)
+    {
+        if (w >= 1)
+        {
+            pose.position += p.position;
+            pose.rotation = Math.Normalize(Math.Mul(pose.rotation, p.rotation));
+            pose.scale += p.scale;
+        }
+        else
+        {
+            pose.position += p.position * w;
+            pose.rotation = Math.Normalize(Math.Mul(pose.rotation, Math.Nlerp(quaternion.identity, p.rotation, w)));
+            pose.scale += p.scale * w;
+        }
+    }
+    else if (w >= 1)
+    {
+        return p;
+    }
+    else
+    {
+        pose.position = Math.Lerp(pose.position, p.position, w);
+        pose.rotation = Math.Nlerp(pose.rotation, p.rotation, w);
+        pose.scale = Math.Lerp(pose.scale, p.scale, w);
+    }
+    return pose;
+}
+
+// A bone's local pose, every layer on the one below, then the match's IK
+BonePose LocalPose(Animated a, int bone)
+{
+    var c = a.controller;
+    if (bone < 0 || bone >= c.bones.count) return BonePose { };
+    if (TurnsOnMesh(a) || (IKActive(a.ik) && MovedByIK(c, a.ik, bone)))
+    {
+        if (!PoseCacheFind(c, a.values, a.values.count, a.weights, a.weights.count, a.layers, a.layers.count,
+            a.under, a.under.count, a.ik.goals, a.ik.goals.count, a.ik.look))
+        {
+            BuildPose(a);
+            PoseCacheStore();
+        }
+        return PoseCacheLocal(bone);
+    }
+    mut var p = Playing { };
+    mut var pose = RestPose(c.bones[bone]);
+    for (var i = FirstShown(c, a, p); i < a.layers.count; i++)
+    {
+        var w = i == 0 ? 1 : Math.Saturate(a.weights[i]);
+        if (w <= 0 || !Masked(c, c.layers[i], bone)) continue;
+        LayerLeaves(c, a, i, p);
+        pose = PlayedOn(c, i, p, bone, w, pose);
+    }
+    return pose;
+}
+
+void PoseLayer(Controller c, Layer layer, List<Leaf> leaves, LayerBlending blending, float w)
+{
+    if (leaves.count == 0 || w <= 0) return;
+    PoseLayerBegin(c.masks, c.masks.count, layer.firstMask, c.shares, c.shares.count, layer.firstShare, leaves.count, int(blending));
+    foreach (var leaf in leaves)
+    {
+        var clip = leaf.clip;
+        PoseAccumulate(clip.samples, clip.samples.count, clip.tracks, clip.frames, clip.length, clip.loop, clip.rate,
+            clip.trackOf, clip.trackOf.count, leaf.time, leaf.weight, leaf.mirror);
+    }
+    PoseLayerEnd(w);
+}
+
+// Builds every bone's local pose (and solves match IK if active) into the C workspace
+void BuildPose(Animated a)
+{
+    var c = a.controller;
+    var count = c.bones.count;
+    if (count == 0) return;
+    PoseBegin(c.bones, count);
+    mut var p = Playing { };
+    for (var i = FirstShown(c, a, p); i < a.layers.count; i++)
+    {
+        var layer = c.layers[i];
+        var w = i == 0 ? 1 : Math.Saturate(a.weights[i]);
+        if (w <= 0) continue;
+        LayerLeaves(c, a, i, p);
+        PoseLayer(c, layer, p.leaves, BlendingOf(c, i), w * p.shows);
+        PoseLayer(c, layer, p.added, LayerBlending.AdditiveOnParent, w * p.adds);
+        PoseLayer(c, layer, p.addedOnMesh, LayerBlending.AdditiveOnMesh, w * p.addsOnMesh);
+    }
+    if (IKActive(a.ik)) PoseSolveIK(a.ik.goals, a.ik.goals.count, a.ik.look, c.human, c.human.count, c.forward);
+}
+
+// Every bone's local pose, each as LocalPose has it, a layer's clips sampled and blended in C
+void Poses(Animated a, mut List<BonePose> into)
+{
+    if (a.controller.bones.count == 0)
+    {
+        into.Clear();
+        return;
+    }
+    BuildPose(a);
+    PoseFinish(out into);
+}
+
+// A bone in the animated object's space: its parents' poses on it
+BonePose ModelPose(Animated a, int bone)
+{
+    var c = a.controller;
+    if (bone < 0 || bone >= c.bones.count) return BonePose { };
+    if (IKActive(a.ik) || TurnsOnMesh(a))
+    {
+        if (!PoseCacheFind(c, a.values, a.values.count, a.weights, a.weights.count, a.layers, a.layers.count,
+            a.under, a.under.count, a.ik.goals, a.ik.goals.count, a.ik.look))
+        {
+            BuildPose(a);
+            PoseCacheStore();
+        }
+        return PoseCacheModel(bone);
+    }
+    // Collect the bone and its ancestors once so each active layer computes LayerLeaves once instead of per ancestor
+    mut List<int> chain = [];
+    mut List<BonePose> locals = [];
+    mut var at = bone;
+    for (var depth = 0; depth < 257 && at >= 0; depth++)
+    {
+        chain.Add(at);
+        locals.Add(RestPose(c.bones[at]));
+        at = c.bones[at].parent;
+    }
+    mut var played = Playing { };
+    for (var i = FirstShown(c, a, played); i < a.layers.count; i++)
+    {
+        var layer = c.layers[i];
+        var w = i == 0 ? 1 : Math.Saturate(a.weights[i]);
+        if (w <= 0) continue;
+        mut var anyMasked = false;
+        for (var k = 0; k < chain.count; k++)
+            if (Masked(c, layer, chain[k])) anyMasked = true;
+        if (!anyMasked) continue;
+        LayerLeaves(c, a, i, played);
+        for (var k = 0; k < chain.count; k++)
+            if (Masked(c, layer, chain[k])) locals[k] = PlayedOn(c, i, played, chain[k], w, locals[k]);
+    }
+    mut var pose = locals[0];
+    for (var k = 1; k < locals.count; k++)
+    {
+        var p = locals[k];
+        pose.position = p.position + Math.Rotate(p.rotation, p.scale * pose.position);
+        pose.rotation = Math.Mul(p.rotation, pose.rotation);
+        pose.scale = p.scale * pose.scale;
+    }
+    return pose;
+}
+
+// ...from every bone's local pose, as ModelPose puts them together
+BonePose ModelPoseOf(Controller c, List<BonePose> local, int bone)
+{
+    mut var pose = local[bone];
+    mut var parent = c.bones[bone].parent;
+    for (var depth = 0; depth < 256 && parent >= 0; depth++)
+    {
+        var p = local[parent];
+        pose.position = p.position + Math.Rotate(p.rotation, p.scale * pose.position);
+        pose.rotation = Math.Mul(p.rotation, pose.rotation);
+        pose.scale = p.scale * pose.scale;
+        parent = c.bones[parent].parent;
+    }
+    return pose;
+}
+
+// ---------------------------------------------------------------- IK
+//
+// Goals for a limb's end and a look for the head, solved on the blended pose whenever it's read: the match's
+// (Animated.ik) by Poses, LocalPose and ModelPose, so what code, bone colliders and hitboxes read is the solved pose;
+// this machine's view's (Animated.viewIK) by Shown, on top of the match's, never the match's. A goal or a look whose
+// weights are 0 is not solved at all: the pose is the same bits as with none. Everything is in the animated object's
+// space, as ModelPose's.
+//
+// Cleared as Unity's are each frame: a tick's goals are its own (the first one set in a tick lets go of the last
+// tick's), and the step lets go of the last tick's, so they hold for what reads the pose in the tick they're set in,
+// before the step or after it, and for the view until the next tick; a frame's view goals hold for its Shown. Code
+// sets them each tick, or each frame, to keep them.
+
+// A humanoid's limb's end, as HumanLimb (Unity's AvatarIKGoal) names it; -1 where the avatar has none
+int IKBone(Controller c, HumanLimb goal)
+{
+    switch (goal)
+    {
+        case HumanLimb.LeftFoot: return HumanBone(c, 5);
+        case HumanLimb.RightFoot: return HumanBone(c, 6);
+        case HumanLimb.LeftHand: return HumanBone(c, 17);
+        default: return HumanBone(c, 18);
+    }
+}
+
+// The limb's end whose middle HumanHint (Unity's AvatarIKHint) names: a hint is its limb's goal's
+int IKHintBone(Controller c, HumanHint hint)
+{
+    switch (hint)
+    {
+        case HumanHint.LeftKnee: return HumanBone(c, 5);
+        case HumanHint.RightKnee: return HumanBone(c, 6);
+        case HumanHint.LeftElbow: return HumanBone(c, 17);
+        default: return HumanBone(c, 18);
+    }
+}
+
+// Every goal and the look let go of
+void ClearIK(mut IK ik)
+{
+    ik.goals.Clear();
+    ik.look = LookAt { };
+}
+
+// The goals of a tick: the first set in it lets go of the last tick's
+void GoalsOfTick(mut IK ik, int tick)
+{
+    if (ik.tick == tick) return;
+    ClearIK(ik);
+    ik.tick = tick;
+}
+
+// The goal of a limb's end, made where there's none
+int GoalOf(mut IK ik, int bone)
+{
+    for (var i = 0; i < ik.goals.count; i++)
+        if (ik.goals[i].bone == bone) return i;
+    ik.goals.Add(IKGoal { bone = bone });
+    return ik.goals.count - 1;
+}
+
+void PutIKPosition(mut IK ik, int bone, float3 position)
+{
+    var i = GoalOf(ik, bone);
+    mut var g = ik.goals[i];
+    g.position = position;
+    ik.goals[i] = g;
+}
+
+void PutIKPositionWeight(mut IK ik, int bone, float weight)
+{
+    var i = GoalOf(ik, bone);
+    mut var g = ik.goals[i];
+    g.positionWeight = weight;
+    ik.goals[i] = g;
+}
+
+void PutIKRotation(mut IK ik, int bone, quaternion rotation)
+{
+    var i = GoalOf(ik, bone);
+    mut var g = ik.goals[i];
+    g.rotation = rotation;
+    ik.goals[i] = g;
+}
+
+void PutIKRotationWeight(mut IK ik, int bone, float weight)
+{
+    var i = GoalOf(ik, bone);
+    mut var g = ik.goals[i];
+    g.rotationWeight = weight;
+    ik.goals[i] = g;
+}
+
+void PutIKHintPosition(mut IK ik, int bone, float3 hint)
+{
+    var i = GoalOf(ik, bone);
+    mut var g = ik.goals[i];
+    g.hint = hint;
+    ik.goals[i] = g;
+}
+
+void PutIKHintPositionWeight(mut IK ik, int bone, float weight)
+{
+    var i = GoalOf(ik, bone);
+    mut var g = ik.goals[i];
+    g.hintWeight = weight;
+    ik.goals[i] = g;
+}
+
+void PutLookAtWeight(mut IK ik, float weight, float bodyWeight, float headWeight, float eyesWeight, float clampWeight)
+{
+    ik.look.weight = weight;
+    ik.look.bodyWeight = bodyWeight;
+    ik.look.headWeight = headWeight;
+    ik.look.eyesWeight = eyesWeight;
+    ik.look.clampWeight = clampWeight;
+}
+
+// The match's goals, Unity's Animator's setters one for one, in a tick: `bone` is a limb's end (IKBone or IKHintBone
+// for a humanoid's HumanLimb or HumanHint; BoneIndex of its path for another rig's), positions and rotations in
+// the object's space. SetLookAtWeight's shorter forms leave Unity's defaults: body 0, head 1, eyes 0, clamp 0.5.
+// SetLookAtHead names the bone that looks on a rig that isn't a humanoid (Unity's looks with a humanoid's head only).
+void SetIKPosition(mut Animated a, Time time, int bone, float3 position) { GoalsOfTick(a.ik, time.tick); PutIKPosition(a.ik, bone, position); }
+void SetIKPositionWeight(mut Animated a, Time time, int bone, float weight) { GoalsOfTick(a.ik, time.tick); PutIKPositionWeight(a.ik, bone, weight); }
+void SetIKRotation(mut Animated a, Time time, int bone, quaternion rotation) { GoalsOfTick(a.ik, time.tick); PutIKRotation(a.ik, bone, rotation); }
+void SetIKRotationWeight(mut Animated a, Time time, int bone, float weight) { GoalsOfTick(a.ik, time.tick); PutIKRotationWeight(a.ik, bone, weight); }
+void SetIKHintPosition(mut Animated a, Time time, int bone, float3 hint) { GoalsOfTick(a.ik, time.tick); PutIKHintPosition(a.ik, bone, hint); }
+void SetIKHintPositionWeight(mut Animated a, Time time, int bone, float weight) { GoalsOfTick(a.ik, time.tick); PutIKHintPositionWeight(a.ik, bone, weight); }
+void SetLookAtPosition(mut Animated a, Time time, float3 position) { GoalsOfTick(a.ik, time.tick); a.ik.look.position = position; }
+void SetLookAtWeight(mut Animated a, Time time, float weight) { GoalsOfTick(a.ik, time.tick); PutLookAtWeight(a.ik, weight, 0, 1, 0, 0.5); }
+void SetLookAtWeight(mut Animated a, Time time, float weight, float bodyWeight) { GoalsOfTick(a.ik, time.tick); PutLookAtWeight(a.ik, weight, bodyWeight, 1, 0, 0.5); }
+void SetLookAtWeight(mut Animated a, Time time, float weight, float bodyWeight, float headWeight) { GoalsOfTick(a.ik, time.tick); PutLookAtWeight(a.ik, weight, bodyWeight, headWeight, 0, 0.5); }
+void SetLookAtWeight(mut Animated a, Time time, float weight, float bodyWeight, float headWeight, float eyesWeight) { GoalsOfTick(a.ik, time.tick); PutLookAtWeight(a.ik, weight, bodyWeight, headWeight, eyesWeight, 0.5); }
+void SetLookAtWeight(mut Animated a, Time time, float weight, float bodyWeight, float headWeight, float eyesWeight, float clampWeight) { GoalsOfTick(a.ik, time.tick); PutLookAtWeight(a.ik, weight, bodyWeight, headWeight, eyesWeight, clampWeight); }
+void SetLookAtHead(mut Animated a, Time time, int bone) { GoalsOfTick(a.ik, time.tick); a.ik.look.head = bone; }
+
+// This machine's goals, the same setters for a view (or a local handler): Shown puts them on the match's pose for
+// the frame, and lets go of them after
+void SetViewIKPosition(mut Animated a, int bone, float3 position) { PutIKPosition(a.viewIK, bone, position); }
+void SetViewIKPositionWeight(mut Animated a, int bone, float weight) { PutIKPositionWeight(a.viewIK, bone, weight); }
+void SetViewIKRotation(mut Animated a, int bone, quaternion rotation) { PutIKRotation(a.viewIK, bone, rotation); }
+void SetViewIKRotationWeight(mut Animated a, int bone, float weight) { PutIKRotationWeight(a.viewIK, bone, weight); }
+void SetViewIKHintPosition(mut Animated a, int bone, float3 hint) { PutIKHintPosition(a.viewIK, bone, hint); }
+void SetViewIKHintPositionWeight(mut Animated a, int bone, float weight) { PutIKHintPositionWeight(a.viewIK, bone, weight); }
+void SetViewLookAtPosition(mut Animated a, float3 position) { a.viewIK.look.position = position; }
+void SetViewLookAtWeight(mut Animated a, float weight) { PutLookAtWeight(a.viewIK, weight, 0, 1, 0, 0.5); }
+void SetViewLookAtWeight(mut Animated a, float weight, float bodyWeight) { PutLookAtWeight(a.viewIK, weight, bodyWeight, 1, 0, 0.5); }
+void SetViewLookAtWeight(mut Animated a, float weight, float bodyWeight, float headWeight) { PutLookAtWeight(a.viewIK, weight, bodyWeight, headWeight, 0, 0.5); }
+void SetViewLookAtWeight(mut Animated a, float weight, float bodyWeight, float headWeight, float eyesWeight) { PutLookAtWeight(a.viewIK, weight, bodyWeight, headWeight, eyesWeight, 0.5); }
+void SetViewLookAtWeight(mut Animated a, float weight, float bodyWeight, float headWeight, float eyesWeight, float clampWeight) { PutLookAtWeight(a.viewIK, weight, bodyWeight, headWeight, eyesWeight, clampWeight); }
+void SetViewLookAtHead(mut Animated a, int bone) { a.viewIK.look.head = bone; }
+
+bool GoalActive(IKGoal g)
+{
+    return Math.Saturate(g.positionWeight) > 0 || Math.Saturate(g.rotationWeight) > 0;
+}
+
+bool IKActive(IK ik)
+{
+    if (Math.Saturate(ik.look.weight) > 0) return true;
+    foreach (var g in ik.goals)
+        if (GoalActive(g)) return true;
+    return false;
+}
+
+bool ValidBone(Controller c, int bone) { return bone >= 0 && bone < c.bones.count; }
+
+// Whether a bone is above another, its parent or further up
+bool Above(Controller c, int above, int bone)
+{
+    mut var b = c.bones[bone].parent;
+    for (var depth = 0; depth < 256 && b >= 0; depth++)
+    {
+        if (b == above) return true;
+        b = c.bones[b].parent;
+    }
+    return false;
+}
+
+// The limb a goal bends: a humanoid's leg or arm by its avatar, else the end's parent and its parent's; none where
+// they aren't one above the other
+Limb LimbOf(Controller c, int end)
+{
+    if (!ValidBone(c, end)) return Limb { };
+    mut var limb = Limb { lower = c.bones[end].parent, end = end, bend = c.forward };
+    if (limb.lower >= 0) limb.upper = c.bones[limb.lower].parent;
+    for (var g = 0; g < 4; g++)
+    {
+        // HumanBodyBones: the feet 5 and 6 under the lower legs 3 and 4 and upper legs 1 and 2; the hands 17 and 18
+        // under the lower arms 15 and 16 and upper arms 13 and 14
+        var human = g < 2 ? 5 + g : 15 + g;
+        if (HumanBone(c, human) != end) continue;
+        limb.lower = HumanBone(c, human - 2);
+        limb.upper = HumanBone(c, human - 4);
+        if (g >= 2) limb.bend = -c.forward;
+    }
+    if (!ValidBone(c, limb.upper) || !ValidBone(c, limb.lower) || !Above(c, limb.lower, end) || !Above(c, limb.upper, limb.lower))
+        return Limb { };
+    return limb;
+}
+
+// Whether the IK may turn a bone
+bool MovedByIK(Controller c, IK ik, int bone)
+{
+    foreach (var g in ik.goals)
+    {
+        if (!GoalActive(g)) continue;
+        var limb = LimbOf(c, g.bone);
+        if (bone == limb.upper || bone == limb.lower || bone == limb.end) return true;
+    }
+    if (Math.Saturate(ik.look.weight) <= 0) return false;
+    if (ik.look.head >= 0) return bone == ik.look.head;
+    // A humanoid's spine, chest, upper chest, head and eyes
+    return bone == HumanBone(c, 7) || bone == HumanBone(c, 8) || bone == HumanBone(c, 54) || bone == HumanBone(c, 10)
+        || bone == HumanBone(c, 21) || bone == HumanBone(c, 22);
+}
+
+BonePose Composed(BonePose parent, BonePose local)
+{
+    return BonePose { position = parent.position + Math.Rotate(parent.rotation, parent.scale * local.position),
+        rotation = Math.Mul(parent.rotation, local.rotation), scale = parent.scale * local.scale };
+}
+
+// A bone's parent's rotation in the object's space, the identity for a root
+quaternion ParentRotation(List<int> parents, List<BonePose> model, int bone)
+{
+    var p = parents[bone];
+    return p >= 0 && p < bone ? model[p].rotation : quaternion.identity;
+}
+
+// A bone's local rotation for a rotation in the object's space under a parent's rotation
+void SetLocalRotation(mut List<BonePose> local, int bone, quaternion parent, quaternion rotation)
+{
+    mut var l = local[bone];
+    l.rotation = Math.Normalize(Math.Mul(Math.Inverse(parent), rotation));
+    local[bone] = l;
+}
+
+// The poses in the object's space of a bone whose local pose changed and of everything under it. Bones are parents
+// first, so what's under a bone is after it, and before `ends` of it (exactly what's there, where they're in the
+// order of a walk down the tree, as the editor exports them)
+void Recompose(List<int> parents, List<BonePose> local, mut List<BonePose> model, mut List<bool> moved, List<int> ends, int bone)
+{
+    var p = parents[bone];
+    model[bone] = p >= 0 && p < bone ? Composed(model[p], local[bone]) : local[bone];
+    for (var i = bone + 1; i < ends[bone]; i++)
+    {
+        var up = parents[i];
+        var under = up == bone || (up > bone && up < i && moved[up]);
+        moved[i] = under;
+        if (under) model[i] = Composed(model[up], local[i]);
+    }
+}
+
+// A bone turned to a rotation in the object's space: its local pose, and the poses of everything under it
+void Turn(List<int> parents, mut List<BonePose> local, mut List<BonePose> model, mut List<bool> moved, List<int> ends, int bone,
+    quaternion rotation)
+{
+    SetLocalRotation(local, bone, ParentRotation(parents, model, bone), rotation);
+    Recompose(parents, local, model, moved, ends, bone);
+}
+
+// Part of a rotation, about its own axis
+quaternion Part(quaternion q, float part)
+{
+    if (part >= 1) return q;
+    var v = q.value;
+    var axis = float3(v.x, v.y, v.z);
+    var sine = Math.Length(axis);
+    if (sine <= 0 || part <= 0) return quaternion.identity;
+    var angle = 2 * Math.Atan2(sine, v.w);
+    return quaternion.AxisAngle(axis / sine, angle * part);
+}
+
+// A rotation turned no further than an angle
+quaternion Clamped(quaternion q, float limit)
+{
+    var v = q.value;
+    var angle = 2 * Math.Atan2(Math.Length(float3(v.x, v.y, v.z)), v.w);
+    return angle > limit ? Part(q, limit / angle) : q;
+}
+
+// A limb solved: its end to the goal's position, then turned to its rotation. For the position, the middle is bent
+// so the end is as far from the top as the target is (within the limb's reach), then the limb is swung so its end is
+// on the way to the target and turned about that way so its middle points to the hint. All of it is worked out from
+// the poses before, and the limb's poses put together once.
+void SolveGoal(Controller c, List<int> parents, IKGoal g, mut List<BonePose> local, mut List<BonePose> model, mut List<bool> moved,
+    List<int> ends)
+{
+    var limb = LimbOf(c, g.bone);
+    if (limb.end < 0) return;
+    var pw = Math.Saturate(g.positionWeight);
+    var rw = Math.Saturate(g.rotationWeight);
+    // The turns in the object's space: the lower bone's about the middle, the whole limb's about the top
+    mut var bend = quaternion.identity;
+    mut var swing = quaternion.identity;
+    if (pw > 0)
+    {
+        var top = model[limb.upper].position;
+        var middle = model[limb.lower].position;
+        var end = model[limb.end].position;
+        var target = pw >= 1 ? g.position : Math.Lerp(end, g.position, pw);
+        var upperLength = Math.Length(middle - top);
+        var lowerLength = Math.Length(end - middle);
+        mut var bentEnd = end;
+        if (upperLength > 0.000001 && lowerLength > 0.000001)
+        {
+            var reach = Math.Clamp(Math.Length(target - top), Math.Abs(upperLength - lowerLength), upperLength + lowerLength);
+            var u = (middle - top) / upperLength;
+            var v = (end - middle) / lowerLength;
+            // The way the lower bone leans off the upper's line, which keeps the animated bend's side; a straight
+            // limb leans away from its own side (a knee's forward, an elbow's back), so its middle goes that way; the
+            // hint turns it after
+            mut var side = Math.Normalize(v - u * Math.Dot(u, v));
+            if (Math.Dot(side, side) == 0)
+            {
+                side = Math.Normalize(u * Math.Dot(u, limb.bend) - limb.bend);
+                if (Math.Dot(side, side) == 0)
+                    side = Math.Normalize(Math.Cross(u, Math.Abs(u.x) < 0.9 ? float3(1, 0, 0) : float3(0, 1, 0)));
+            }
+            var cosine = Math.Clamp((reach * reach - upperLength * upperLength - lowerLength * lowerLength)
+                / (2 * upperLength * lowerLength), -1, 1);
+            var bent = u * cosine + side * Math.Sqrt(Math.Max(1 - cosine * cosine, 0));
+            bend = quaternion.FromToRotation(v, bent);
+            bentEnd = middle + Math.Rotate(bend, end - middle);
+        }
+        var to = target - top;
+        swing = quaternion.FromToRotation(bentEnd - top, to);
+        var hw = Math.Saturate(g.hintWeight);
+        if (hw > 0 && Math.Dot(to, to) > 0)
+        {
+            var axis = Math.Normalize(to);
+            var knee = Math.Rotate(swing, middle - top);
+            var hint = g.hint - top;
+            var k = knee - axis * Math.Dot(axis, knee);
+            var h = hint - axis * Math.Dot(axis, hint);
+            if (Math.Dot(k, k) > 0.000000000001 && Math.Dot(h, h) > 0.000000000001)
+            {
+                var angle = Math.Atan2(Math.Dot(axis, Math.Cross(k, h)), Math.Dot(k, h));
+                swing = Math.Mul(quaternion.AxisAngle(axis, angle * hw), swing);
+            }
+        }
+    }
+    // The local rotations: the upper bone's parent is where it was; the lower bone's has turned with the swing, and
+    // the end's with the swing and the bend, so those cancel
+    var endParent = ParentRotation(parents, model, limb.end);
+    if (pw > 0)
+    {
+        SetLocalRotation(local, limb.upper, ParentRotation(parents, model, limb.upper), Math.Mul(swing, model[limb.upper].rotation));
+        SetLocalRotation(local, limb.lower, ParentRotation(parents, model, limb.lower), Math.Mul(bend, model[limb.lower].rotation));
+    }
+    if (rw > 0)
+    {
+        var turned = Math.Mul(Math.Mul(swing, bend), model[limb.end].rotation);
+        var goal = Math.Normalize(g.rotation);
+        SetLocalRotation(local, limb.end, Math.Mul(Math.Mul(swing, bend), endParent), rw >= 1 ? goal : Math.Slerp(turned, goal, rw));
+    }
+    Recompose(parents, local, model, moved, ends, pw > 0 ? limb.upper : limb.end);
+}
+
+// A bone's rotation at its rest, in the object's space
+quaternion RestRotation(Controller c, int bone)
+{
+    mut var rotation = c.bones[bone].rotation;
+    mut var parent = c.bones[bone].parent;
+    for (var depth = 0; depth < 256 && parent >= 0; depth++)
+    {
+        rotation = Math.Mul(c.bones[parent].rotation, rotation);
+        parent = c.bones[parent].parent;
+    }
+    return rotation;
+}
+
+// Where a bone faces: the object's forward at its rest, turned as the bone is turned from its rest
+float3 Facing(Controller c, List<BonePose> model, int bone)
+{
+    return Math.Rotate(Math.Mul(model[bone].rotation, Math.Inverse(RestRotation(c, bone))), c.forward);
+}
+
+// A humanoid's body bone that turns with a look (0 the spine, 1 the chest, 2 the upper chest), -1 where it has none
+// or it isn't above the head
+int LookBody(Controller c, int i, int head)
+{
+    var b = HumanBone(c, i == 0 ? 7 : i == 1 ? 8 : 54);
+    return ValidBone(c, b) && b != head && Above(c, b, head) ? b : -1;
+}
+
+// The head to what it looks at: the way to it from the head, no further from where the head faces than the clamp
+// lets it (1 - clampWeight of half a turn); the spine, chest and upper chest share the body's weight of the turn,
+// the head takes its weight of what's left, and each eye its weight of the way from it to the position
+void Look(Controller c, List<int> parents, LookAt look, mut List<BonePose> local, mut List<BonePose> model, mut List<bool> moved,
+    List<int> ends)
+{
+    var w = Math.Saturate(look.weight);
+    var head = look.head >= 0 ? look.head : HumanBone(c, 10);
+    if (!ValidBone(c, head)) return;
+    var limit = (1 - Math.Saturate(look.clampWeight)) * Math.PI;
+    var facing = Facing(c, model, head);
+    var way = Math.Rotate(Clamped(quaternion.FromToRotation(facing, look.position - model[head].position), limit), facing);
+    // Every body bone turns by the same turn, so each one's local rotation is its parent's before by it, whatever
+    // turned above it; the head is under all of them, turned by them all
+    mut var top = -1;
+    mut var body = quaternion.identity;
+    var bodyWeight = Math.Saturate(look.bodyWeight) * w;
+    if (look.head < 0 && bodyWeight > 0)
+    {
+        mut var count = 0;
+        for (var i = 0; i < 3; i++)
+            if (LookBody(c, i, head) >= 0) count += 1;
+        var turn = Part(quaternion.FromToRotation(facing, way), bodyWeight / float(Math.Max(count, 1)));
+        for (var i = 0; i < 3; i++)
+        {
+            var b = LookBody(c, i, head);
+            if (b < 0) continue;
+            SetLocalRotation(local, b, ParentRotation(parents, model, b), Math.Mul(turn, model[b].rotation));
+            body = Math.Mul(turn, body);
+            if (top < 0 || b < top) top = b;
+        }
+    }
+    var headWeight = Math.Saturate(look.headWeight) * w;
+    if (headWeight > 0)
+    {
+        var q = Part(quaternion.FromToRotation(Math.Rotate(body, facing), way), headWeight);
+        SetLocalRotation(local, head, Math.Mul(body, ParentRotation(parents, model, head)), Math.Mul(Math.Mul(q, body), model[head].rotation));
+        if (top < 0) top = head;
+    }
+    if (top >= 0) Recompose(parents, local, model, moved, ends, top);
+    var eyes = Math.Saturate(look.eyesWeight) * w;
+    if (look.head < 0 && eyes > 0)
+    {
+        for (var i = 0; i < 2; i++)
+        {
+            var eye = HumanBone(c, 21 + i);
+            if (!ValidBone(c, eye)) continue;
+            var q = Clamped(quaternion.FromToRotation(Facing(c, model, eye), look.position - model[eye].position), limit);
+            Turn(parents, local, model, moved, ends, eye, Math.Mul(Part(q, eyes), model[eye].rotation));
+        }
+    }
+}
+
+// The goals solved on a pose: every bone's local pose, in and out
+void SolveIK(Controller c, IK ik, mut List<BonePose> local)
+{
+    if (local.count != c.bones.count || local.count == 0) return;
+    mut List<BonePose> solved = [];
+    SolveIKList(c.bones, c.bones.count, ik.goals, ik.goals.count, ik.look, c.human, c.human.count, c.forward, local, local.count, out solved);
+    local = solved;
+}
+
+// ---------------------------------------------------------------- root motion
+
+BonePose RootSample(Clip clip, float frame)
+{
+    return RootBytes(clip.samples, clip.samples.count, clip.tracks, clip.frames, frame);
+}
+
+// Sample relative to the start of the first loop in this step.
+BonePose RootAt(Clip clip, float time, float length, float loop, float origin)
+{
+    if (!clip.rooted || clip.frames <= 0) return BonePose { };
+    var last = float(clip.frames - 1);
+    if (!clip.loop || length <= 0) return RootSample(clip, Math.Min(Math.Clamp(time, 0, length) * clip.rate, last));
+    var loops = loop - origin;
+    var t = time - loop * length;
+    var at = RootSample(clip, Math.Min(t * clip.rate, last));
+    if (loops == 0) return at;
+    var end = RootSample(clip, last);
+    var back = Math.Inverse(end.rotation);
+    mut var position = at.position;
+    mut var rotation = at.rotation;
+    var n = Math.Min(int(Math.Abs(loops)), 64);
+    for (var i = 0; i < n; i++)
+    {
+        if (loops > 0)
+        {
+            position = end.position + Math.Rotate(end.rotation, position);
+            rotation = Math.Mul(end.rotation, rotation);
+        }
+        else
+        {
+            position = Math.Rotate(back, position - end.position);
+            rotation = Math.Mul(back, rotation);
+        }
+    }
+    return BonePose { position = position, rotation = rotation };
+}
+
+// How far root motion moved from one time to another, in the space it was in at the first
+BonePose RootDelta(Clip clip, float from, float to, bool mirror)
+{
+    // Whole loops before this step transform both poses equally and cancel in the delta.
+    var length = ClipLength(clip);
+    var looping = clip.loop && length > 0;
+    var start = looping ? Math.Floor(from / length) : 0.0;
+    var end = looping ? Math.Floor(to / length) : 0.0;
+    var a = RootAt(clip, from, length, start, start);
+    var b = RootAt(clip, to, length, end, start);
+    var back = Math.Inverse(a.rotation);
+    mut var position = Math.Rotate(back, b.position - a.position);
+    mut var rotation = Math.Mul(back, b.rotation);
+    if (mirror)
+    {
+        position = Reflected(position);
+        rotation = Reflected(rotation);
+    }
+    return BonePose { position = position, rotation = rotation };
+}
+
+// A layer's root motion this step: its clips', each by its weight. `over` is how much the layer weighs over those under
+// it, 0 for the first
+void RootMotion(mut Animated a, List<Leaf> leaves, float over)
+{
+    mut float3 position = float3(0);
+    mut float4 rotation = float4(0);
+    mut float total = 0;
+    foreach (var leaf in leaves)
+    {
+        if (!leaf.clip.rooted) continue;
+        var d = RootDelta(leaf.clip, leaf.last, leaf.time, leaf.mirror);
+        mut var q = d.rotation.value;
+        if (q.w < 0) q = -q;
+        position += d.position * leaf.weight;
+        rotation += q * leaf.weight;
+        total += leaf.weight;
+    }
+    if (over > 0)
+    {
+        mut float shows = 0;
+        foreach (var leaf in leaves) shows += leaf.weight;
+        var under = Math.Max(1 - over * shows, 0);
+        mut var q = a.rootRotation.value;
+        if (q.w < 0) q = -q;
+        var still = float4(0, 0, 0, 1) * Math.Max(shows - total, 0);
+        var r = q * under + (rotation + still) * over;
+        a.rootPosition = a.rootPosition * under + position * over;
+        a.rootRotation = Math.Normalize(quaternion(r.x, r.y, r.z, r.w));
+        return;
+    }
+    if (total <= 0) return;
+    // Unweighted clips move nothing: a blend of a moving clip and a still one moves part way
+    var r = rotation + float4(0, 0, 0, 1) * Math.Max(1 - total, 0);
+    a.rootPosition = position;
+    a.rootRotation = Math.Normalize(quaternion(r.x, r.y, r.z, r.w));
+}
+
+// ---------------------------------------------------------------- what code asks of it
+
+bool MotionLoops(Controller c, int motion)
+{
+    if (motion < 0) return false;
+    var m = c.motions[motion];
+    if (m.kind == MotionKind.Clip) return m.clip.loop;
+    return m.children > 0 && MotionLoops(c, c.children[m.firstChild].motion);
+}
+
+int SourceLayer(Controller c, int layer)
+{
+    return c.layers[layer].synced >= 0 ? c.layers[layer].synced : layer;
+}
+
+// As Unity's GetCurrentAnimatorStateInfo, or GetNextAnimatorStateInfo with `next`
+StateInfo Info(Animated a, int layer, bool next)
+{
+    if (layer < 0 || layer >= a.layers.count) return StateInfo { };
+    var c = a.controller;
+    var source = SourceLayer(c, layer);
+    var l = a.layers[source];
+    var state = next ? l.next : l.state;
+    if (state < 0) return StateInfo { };
+    var s = c.states[state];
+    return StateInfo {
+        state = state,
+        fullPathHash = s.pathHash,
+        shortNameHash = s.hash,
+        tagHash = s.tagHash,
+        normalizedTime = next ? l.nextTime : l.time,
+        length = StateLength(c, a, source, state),
+        speed = s.speed,
+        speedMultiplier = s.speedParameter >= 0 ? a.values[s.speedParameter] : 1,
+        loop = MotionLoops(c, layer == source ? Timed(c.states[state]) : MotionOf(c, layer, state))
+    };
+}
+
+bool InfoIsName(Controller c, StateInfo info, string name)
+{
+    return info.state >= 0 && (c.stateNames[info.state] == name || c.statePaths[info.state] == name);
+}
+
+bool InfoIsTag(Controller c, StateInfo info, string tag)
+{
+    return info.state >= 0 && c.stateTags[info.state] == tag;
+}
+
+// As Unity's GetAnimatorTransitionInfo
+TransitionInfo Transitioning(Animated a, int layer)
+{
+    if (layer < 0 || layer >= a.layers.count) return TransitionInfo { };
+    var c = a.controller;
+    var l = a.layers[SourceLayer(c, layer)];
+    if (l.next < 0) return TransitionInfo { };
+    return TransitionInfo {
+        transition = l.transition,
+        nameHash = l.transition >= 0 ? c.transitions[l.transition].hash : 0,
+        normalizedTime = l.duration > 0 ? Math.Saturate(l.elapsed / l.duration) : 1,
+        duration = l.duration,
+        anyState = l.fromAny
+    };
+}
+
+bool InTransition(Animated a, int layer)
+{
+    if (layer < 0 || layer >= a.layers.count) return false;
+    return a.layers[SourceLayer(a.controller, layer)].next >= 0;
+}
+
+void SetValue(mut Animated a, int parameter, float value)
+{
+    Start(a);
+    if (parameter >= 0 && parameter < a.values.count) a.values[parameter] = value;
+}
+
+// As Unity's Animator.SetTrigger: set until a transition takes it. A bool can be one too
+void SetTrigger(mut Animated a, int parameter)
+{
+    Start(a);
+    if (parameter < 0 || parameter >= a.values.count) return;
+    a.values[parameter] = a.controller.parameters[parameter].kind == ParameterKind.Bool ? TRIGGERED : 1;
+}
+
+// As Unity's Animator.SetFloat(name, value, dampTime, deltaTime): the value goes toward `value` by deltaTime over
+// dampTime and deltaTime together, a step at each call, and is `value` with no damp time. Unity's own numbers, to the
+// bit (measured on 6000.3.29f1: no speed is kept between calls, so nothing more is the match's than the value).
+void SetValue(mut Animated a, int parameter, float value, float dampTime, float deltaTime)
+{
+    Start(a);
+    if (parameter < 0 || parameter >= a.values.count) return;
+    var now = a.values[parameter];
+    a.values[parameter] = dampTime > 0 ? now + (value - now) * deltaTime / (dampTime + deltaTime) : value;
+}
+
+float Value(Animated a, int parameter)
+{
+    if (parameter < 0 || parameter >= a.controller.parameters.count) return 0;
+    return parameter < a.values.count ? a.values[parameter] : a.controller.parameters[parameter].value;
+}
+
+void SetLayerWeight(mut Animated a, int layer, float weight)
+{
+    Start(a);
+    if (layer > 0 && layer < a.weights.count) a.weights[layer] = weight;
+}
+
+float LayerWeight(Animated a, int layer)
+{
+    if (layer == 0) return 1;
+    if (layer < 0 || layer >= a.controller.layers.count) return 0;
+    return layer < a.weights.count ? a.weights[layer] : a.controller.layers[layer].weight;
+}
+
+int PlayedLayer(Controller c, int state, int layer)
+{
+    if (state < 0 || state >= c.states.count) return -1;
+    var at = layer >= 0 ? layer : LayerOfMachine(c, c.states[state].machine);
+    if (at < 0 || at >= c.layers.count || c.layers[at].synced >= 0) return -1;
+    return at;
+}
+
+// Played to a state at once, as Unity's Animator.Play, at a normalized time; a time that isn't a number keeps the
+// state's own where it's the state playing, else starts it at its start
+void Play(mut Animated a, int state, int layer, float normalizedTime)
+{
+    Start(a);
+    var c = a.controller;
+    var at = PlayedLayer(c, state, layer);
+    if (at < 0) return;
+    var l = a.layers[at];
+    Change(a, at, l.state, false);
+    if (l.next >= 0) Change(a, at, l.next, false);
+    mut var played = Entered(c, a, state, 0);
+    if (c.states[state].timeParameter < 0)
+    {
+        if (normalizedTime == normalizedTime) played.time = normalizedTime;
+        else if (l.state == state)
+        {
+            played.time = l.time;
+            played.timeError = l.timeError;
+        }
+        played.last = played.time;
+    }
+    for (var i = a.under.count - 1; i >= 0; i--)
+        if (a.under[i].layer == at) a.under.RemoveAt(i);
+    a.layers[at] = played;
+    Change(a, at, state, true);
+}
+
+// Into a state over a time, as Unity's Animator.CrossFade (seconds with fixedTime, as CrossFadeInFixedTime; else
+// the playing state's length times it)
+void CrossFade(mut Animated a, int state, float duration, bool fixedTime, int layer, float normalizedOffset)
+{
+    Start(a);
+    var c = a.controller;
+    var at = PlayedLayer(c, state, layer);
+    if (at < 0) return;
+    mut var l = a.layers[at];
+    var seconds = fixedTime ? duration : duration * StateLength(c, a, at, l.state);
+    var offset = normalizedOffset == normalizedOffset ? normalizedOffset : 0;
+    if (!(seconds > 0) || l.state < 0)
+    {
+        Play(a, state, at, offset);
+        return;
+    }
+    if (c.goesOn)
+    {
+        GoTo(c, a, at, l, state, seconds, -1, Entered(c, a, state, offset));
+        a.layers[at] = l;
+        return;
+    }
+    if (l.next >= 0) Finish(a, at, l);
+    Change(a, at, state, true);
+    var entered = Entered(c, a, state, offset);
+    l.next = state;
+    l.nextTime = entered.time;
+    l.nextError = 0;
+    l.nextLast = entered.time;
+    l.nextFresh = true;
+    l.transition = -1;
+    l.fromAny = false;
+    l.elapsed = 0;
+    l.elapsedError = 0;
+    l.duration = seconds;
+    a.layers[at] = l;
+}
+
+// Every parameter and every layer as the controller starts them
+void Rebind(mut Animated a)
+{
+    a.values.Clear();
+    a.weights.Clear();
+    a.layers.Clear();
+    a.under.Clear();
+    Start(a);
+}
+
+// ---------------------------------------------------------------- what this machine shows
+
+// What a host shows and its plain code reads of what plays, worked out on this machine each frame: every bone's
+// local pose (Poses, then this machine's viewIK on it), each layer's state, next state and transition, and the controller's names once a controller.
+// Local state: never sent, rolled back or hashed, and the same as the match's own reads of the same tick.
+void Show(mut Animated a)
+{
+    var c = a.controller;
+    if (a.shownController != c)
+    {
+        a.shownController = c;
+        a.parameterHashes.Clear();
+        for (var i = 0; i < c.parameters.count; i++) a.parameterHashes.Add(c.parameters[i].hash);
+        a.layerNames.Clear();
+        for (var i = 0; i < c.layerNames.count; i++) a.layerNames.Add(c.layerNames[i]);
+        a.boneNames.Clear();
+        for (var i = 0; i < c.boneNames.count; i++) a.boneNames.Add(c.boneNames[i]);
+        a.states.Clear();
+        for (var i = 0; i < c.states.count; i++)
+            a.states.Add(ShownState { hash = c.states[i].hash, pathHash = c.states[i].pathHash,
+                layer = LayerOfMachine(c, c.states[i].machine) });
+    }
+    if (c.bones.count == 0)
+    {
+        a.pose.Clear();
+    }
+    else
+    {
+        BuildPose(a);
+        // This machine's own goals, on the match's pose
+        if (IKActive(a.viewIK)) PoseSolveIK(a.viewIK.goals, a.viewIK.goals.count, a.viewIK.look, c.human, c.human.count, c.forward);
+        mut List<BonePose> pose = a.pose;
+        PoseFinish(out pose);
+        a.pose = pose;
+    }
+    // ...for this frame only
+    if (a.viewIK.goals.count > 0 || a.viewIK.look.weight != 0) ClearIK(a.viewIK);
+    a.shownStates.Clear();
+    for (var i = 0; i < c.layers.count; i++) a.shownStates.Add(Info(a, i, false));
+    for (var i = 0; i < c.layers.count; i++) a.shownStates.Add(Info(a, i, true));
+    a.shownTransitions.Clear();
+    for (var i = 0; i < c.layers.count; i++) a.shownTransitions.Add(Transitioning(a, i));
+    if (!c.tellsClips) return;
+    a.shownClips.Clear();
+    mut var p = Playing { };
+    for (var i = 0; i < a.layers.count; i++)
+    {
+        var w = (i == 0 ? 1 : Math.Saturate(a.weights[i])) * (c.stacked ? Uncovered(c, a, i) : 1);
+        if (w <= 0 || c.layers[i].quiet) continue;
+        LayerLeaves(c, a, i, p);
+        TellClips(a, i, p.leaves, w);
+        TellClips(a, i, p.added, w);
+        TellClips(a, i, p.addedOnMesh, w);
+    }
+}
+
+void TellClips(mut Animated a, int layer, List<Leaf> leaves, float w)
+{
+    foreach (var leaf in leaves)
+        if (leaf.weight > 0) a.shownClips.Add(ShownClip { hash = leaf.clip.hash, layer = layer, weight = leaf.weight * w, time = leaf.time });
+}
+
+// A game's view that sets goals for the frame runs before it: [Before(Animator.Shown)]
+view Shown(mut Animated a) { Show(a); }
+
+// The goals the other program's own views set this frame, after Shown (a Unity [View]'s PurrAnimator.SetIKPosition,
+// which the runner writes into viewIK): solved on the pose Shown made, and let go of. The other program runs it after
+// its views, where one set some (purr_embed_late_views), so they show that frame; in a build for no other program
+// it's a view after Shown, which finds none.
+void ShowIK(mut Animated a)
+{
+    if (!IKActive(a.viewIK))
+    {
+        if (a.viewIK.goals.count > 0 || a.viewIK.look.weight != 0) ClearIK(a.viewIK);
+        return;
+    }
+    mut List<BonePose> pose = a.pose;
+    SolveIK(a.controller, a.viewIK, pose);
+    a.pose = pose;
+    ClearIK(a.viewIK);
+}
+
+[Embed]
+[After(Shown)]
+view ShownIK(mut Animated a) { ShowIK(a); }

@@ -1,0 +1,95 @@
+// What the bake would give the model of compiler/csharp/tests/identity-kept-animators (its lowered Purr is game.purr
+// beside this): a humanoid's controller with the parameters the root's script sets, under a root turned a quarter about
+// y and twice the size. The test reads the model's animator and what the root's script read of it
+// (identity_kept_animators_test.c).
+
+// A humanoid at its rest, facing z: hips at 1, legs of two half meters, a spine, a head, arms out to the sides
+// (packages/animator/test/game.purr's Body)
+data Animator.Controller Body
+{
+    parameters = [
+        Animator.Parameter { kind = Animator.ParameterKind.Float, hash = -823668238 }, // 0 Speed
+        Animator.Parameter { kind = Animator.ParameterKind.Float, hash = -1285759343 }, // 1 Search
+        Animator.Parameter { kind = Animator.ParameterKind.Bool, hash = 1121630246 }, // 2 Block
+        Animator.Parameter { kind = Animator.ParameterKind.Int, hash = 1895636814 }, // 3 Combo
+        Animator.Parameter { kind = Animator.ParameterKind.Int, hash = 1891841998 }, // 4 Chain
+        Animator.Parameter { kind = Animator.ParameterKind.Float, hash = -539739123 }, // 5 Tried
+        Animator.Parameter { kind = Animator.ParameterKind.Float, hash = 820620848 }, // 6 Handed
+        Animator.Parameter { kind = Animator.ParameterKind.Float, hash = -839094775 } // 7 Back
+    ],
+    parameterNames = ["Speed", "Search", "Block", "Combo", "Chain", "Tried", "Handed", "Back"],
+    layers = [Animator.Layer { machine = 0 }],
+    layerNames = ["Base Layer"],
+    machines = [Animator.Machine { defaultState = 0 }],
+    states = [Animator.State { machine = 0, hash = -1518848078 }],
+    stateNames = ["Stand"],
+    statePaths = ["Base Layer.Stand"],
+    stateTags = [""],
+    bones = [
+        Animator.Bone { position = float3(0, 1, 0) }, // 0 Hips
+        Animator.Bone { parent = 0, position = float3(-0.1, 0, 0) }, // 1 LeftUpperLeg
+        Animator.Bone { parent = 1, position = float3(0, -0.5, 0) }, // 2 LeftLowerLeg
+        Animator.Bone { parent = 2, position = float3(0, -0.5, 0) }, // 3 LeftFoot
+        Animator.Bone { parent = 0, position = float3(0.1, 0, 0) }, // 4 RightUpperLeg
+        Animator.Bone { parent = 4, position = float3(0, -0.5, 0) }, // 5 RightLowerLeg
+        Animator.Bone { parent = 5, position = float3(0, -0.5, 0) }, // 6 RightFoot
+        Animator.Bone { parent = 0, position = float3(0, 0.2, 0) }, // 7 Spine
+        Animator.Bone { parent = 7, position = float3(0, 0.2, 0) }, // 8 Chest
+        Animator.Bone { parent = 8, position = float3(0, 0.2, 0) }, // 9 Neck
+        Animator.Bone { parent = 9, position = float3(0, 0.1, 0) }, // 10 Head
+        Animator.Bone { parent = 8, position = float3(-0.2, 0.1, 0) }, // 11 LeftUpperArm
+        Animator.Bone { parent = 11, position = float3(-0.3, 0, 0) }, // 12 LeftLowerArm
+        Animator.Bone { parent = 12, position = float3(-0.3, 0, 0) }, // 13 LeftHand
+        Animator.Bone { parent = 8, position = float3(0.2, 0.1, 0) }, // 14 RightUpperArm
+        Animator.Bone { parent = 14, position = float3(0.3, 0, 0) }, // 15 RightLowerArm
+        Animator.Bone { parent = 15, position = float3(0.3, 0, 0) } // 16 RightHand
+    ],
+    boneNames = ["Hips", "Hips/LeftUpperLeg", "Hips/LeftUpperLeg/LeftLowerLeg", "Hips/LeftUpperLeg/LeftLowerLeg/LeftFoot",
+        "Hips/RightUpperLeg", "Hips/RightUpperLeg/RightLowerLeg", "Hips/RightUpperLeg/RightLowerLeg/RightFoot", "Hips/Spine",
+        "Hips/Spine/Chest", "Hips/Spine/Chest/Neck", "Hips/Spine/Chest/Neck/Head", "Hips/Spine/Chest/LeftUpperArm",
+        "Hips/Spine/Chest/LeftUpperArm/LeftLowerArm", "Hips/Spine/Chest/LeftUpperArm/LeftLowerArm/LeftHand",
+        "Hips/Spine/Chest/RightUpperArm", "Hips/Spine/Chest/RightUpperArm/RightLowerArm",
+        "Hips/Spine/Chest/RightUpperArm/RightLowerArm/RightHand"],
+    human = [0, 1, 4, 2, 5, 3, 6, 7, 8, 9, 10, -1, -1, 11, 14, 12, 15, 13, 16, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1,
+        -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1]
+}
+
+// The controller, the root's place and its foot's goal (as identity_purr_animator_ik.purr's), before the root's code
+[Before(Hero_Find)]
+system Given(with Model, mut Animator.Animated a)
+{
+    a.controller = Animator.Controller.Body;
+}
+
+[Before(Hero_Find)]
+system Placed(mut Transform t, mut Hero h)
+{
+    t.localPosition = float3(3, 0, 1);
+    t.localRotation = quaternion.AxisAngle(float3(0, 1, 0), 1.57079637);
+    t.localScale = float3(2, 2, 2);
+    h.footGoal = float3(3.6, 0.6, 1.2);
+}
+
+// What is in the model's animator, for the test
+singleton Seen
+{
+    float3 foot;
+    int parameters;
+    float4 first; // the parameters, in the controller's order
+    float4 last;
+    float speed;
+    bool heroHasOne;
+}
+
+[After(Hero_Watch)]
+system Saw(Hero h, World world, mut Seen s)
+{
+    s.foot = h.foot;
+    s.heroHasOne = world.Has<Animator.Animated>(this);
+    var a = world.Get<Animator.Animated>(h.model);
+    s.speed = a.speed;
+    s.parameters = a.values.count;
+    if (a.values.count != 8) return;
+    s.first = float4(a.values[0], a.values[1], a.values[2], a.values[3]);
+    s.last = float4(a.values[4], a.values[5], a.values[6], a.values[7]);
+}

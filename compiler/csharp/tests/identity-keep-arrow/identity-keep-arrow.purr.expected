@@ -1,0 +1,13 @@
+component Seat { }
+
+event(Spawned) Seat_Begin(with Seat)
+{
+    Scene.Keep(this, "Seat (Seat.cs:6) keeps its object with `DontDestroyOnLoad(gameObject)`, but the object isn't at the top of its scene: it is under another object. Only an object at the top of its scene is kept across scene loads, so this one stays in its scene. Keep the object at the top that it's under instead, or move this one to the top of the scene.");
+}
+
+scene Main { }
+
+event(EarlySpawned) Rules_Setup(with Main)
+{
+    Spawn(Seat);
+}

@@ -1,0 +1,7 @@
+// expect: a map's key can't be float. Use an int, long, char, int2, int3, int4, enum, Entity, PlayerID or text
+component Heights
+{
+    Map<float, int> byHeight;
+}
+
+scene Main { }

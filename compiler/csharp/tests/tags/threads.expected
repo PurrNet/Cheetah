@@ -1,0 +1,3 @@
+Tags_Count (once)
+Tags_Enemy_Update (per entity): across threads
+Tags_Turret_Update (per entity): across threads

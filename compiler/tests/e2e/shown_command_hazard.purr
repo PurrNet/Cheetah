@@ -1,0 +1,55 @@
+// What a Unity listener the Inspector wired to a simulated script's UnityEvent does today, where its method is a
+// [Command]: the raise's shown line plays `Invoke` on each machine, once, and Unity's persistent call runs the method
+// there, which plain C# sends as a command. Stood in for by a local handler of the shown line's event that sends it.
+
+component Health
+{
+    int hp = 3;
+}
+
+singleton Over
+{
+    int runs;      // The command's runs in the match
+    int senders;   // A bit for each player who sent it
+}
+
+scene Main { }
+
+[Shown] event Played
+{
+    Entity self;
+    int line;
+}
+
+event(EarlySpawned) Setup(with Main)
+{
+    Spawn(Health { hp = 3 });
+}
+
+// `onDeath.Invoke()` at the tick its hp reaches 0: the shown line's send
+system Hurt(mut Health health, Time time)
+{
+    if (time.tick < 30 || health.hp == 0) return;
+    health.hp -= 1;
+    if (health.hp == 0) Send(Played { self = this, line = 12 });
+}
+
+// `public void GameOver()` marked [Command], as PCS0506 advises for a method nothing in the simulation calls
+command() GameOver(mut Over over, PlayerID sender)
+{
+    over.runs += 1;
+    if (sender == PlayerID(0)) over.senders |= 1;
+    if (sender == PlayerID(1)) over.senders |= 2;
+}
+
+// Unity's `Invoke` of the persistent call, as the shown line plays on this machine
+local singleton Played_
+{
+    int heard;
+}
+
+local event(Played played) Invoke(mut Played_ seen)
+{
+    seen.heard += 1;
+    GameOver();
+}

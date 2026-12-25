@@ -1,0 +1,55 @@
+{ "version": 1, "assembly": "Game",
+  "identities": [
+    { "name": "Lost", "class": "Lost", "file": "Lost.cs", "line": 7, "transform": false,
+      "fields": [
+        { "name": "made", "key": "made", "kind": "unity", "serialized": false },
+        { "name": "given", "key": "given", "kind": "unity", "serialized": false },
+        { "name": "twice", "key": "twice", "kind": "unity", "serialized": false },
+        { "name": "dir", "key": "dir", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "sum", "key": "sum", "kind": "state", "serialized": true, "shape": 1 }
+      ],
+      "requires": [],
+      "methods": [{ "purr": "Lost_Tick", "method": "Tick", "kind": "simulate", "line": 23 }],
+      "commands": [] },
+    { "name": "Rider", "class": "Rider", "file": "Rider.cs", "line": 32, "transform": false,
+      "fields": [
+        { "name": "moveCanceled", "key": "moveCanceled", "kind": "state", "serialized": false, "shape": 2 },
+        { "name": "move", "key": "move", "kind": "unity", "serialized": false },
+        { "name": "late", "key": "late", "kind": "unity", "serialized": false },
+        { "name": "climb", "key": "climb", "kind": "unity", "serialized": false },
+        { "name": "lean", "key": "lean", "kind": "unity", "serialized": true },
+        { "name": "zoom", "key": "zoom", "formerly": ["oldZoom"], "kind": "unity", "serialized": true },
+        { "name": "Tilt", "key": "<Tilt>k__BackingField", "kind": "unity", "serialized": true },
+        { "name": "turn", "key": "turn", "kind": "unity", "serialized": true },
+        { "name": "dir", "key": "dir", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "look", "key": "look", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "wheel", "key": "wheel", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "sum", "key": "sum", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "gear", "key": "gear", "kind": "state", "serialized": true, "shape": 3 }
+      ],
+      "requires": [],
+      "methods": [{ "purr": "Rider_InputCallbacks", "method": "InputCallbacks", "kind": "simulate", "line": 33 }, { "purr": "Rider_Listen", "method": "Listen", "kind": "on", "line": 65 }, { "purr": "Rider_Tick", "method": "Tick", "kind": "simulate", "line": 68 }],
+      "commands": [] }
+  ],
+  "shapes": [
+    { "form": "float2", "type": "float2", "cs": "UnityEngine.Vector2" },
+    { "form": "number", "type": "float" },
+    { "form": "bool", "type": "bool" },
+    { "form": "number", "type": "int" }
+  ],
+  "enums": [],
+  "action_limits": [
+    { "name": "Car_002fSteer_007cFoot_002fMove", "actions": ["Car/Steer", "Foot/Move"], "fields": [] },
+    { "name": "Foot_002fClimb", "actions": ["Foot/Climb"], "fields": [] },
+    { "name": "Foot_002fLate", "actions": ["Foot/Late"], "fields": [] },
+    { "name": "Foot_002fLook", "actions": ["Foot/Look"], "fields": [] },
+    { "name": "Move", "actions": ["Move"], "fields": [] },
+    { "name": "Turn_007c_003aturn", "actions": ["Turn"], "fields": ["turn"] },
+    { "name": "_003a_003cTilt_003ek____BackingField", "actions": [], "fields": ["<Tilt>k__BackingField"] },
+    { "name": "_003alean", "actions": [], "fields": ["lean"] },
+    { "name": "_003aoldZoom_007c_003azoom", "actions": [], "fields": ["oldZoom", "zoom"] }
+  ],
+  "classes": [
+    { "name": "Game", "class": "Game", "file": "Rules.cs", "line": 8, "methods": [{ "purr": "Game_AddPlayer", "method": "AddPlayer", "kind": "on", "line": 11 }], "commands": [] }
+  ],
+  "sampler": "pTBQm3qB/MkvV9q7V/gLl+ZRzjEAuuGEHCEeQ0IPfPI=" }

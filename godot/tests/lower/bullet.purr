@@ -1,0 +1,96 @@
+// Generated from the project's simulated GDScript by Purr's Godot addon. Do not edit: edit the scripts.
+settings { title = "Test"; tickRate = 60; maxPlayers = 16; }
+scene Main { }
+component GodotSource { int node; } // Which node of the main scene an entity stands for
+component GodotScene { int scene; } // Which scene an entity code instantiated stands for
+
+const float Bullet_TOP_SPEED = 30.0;
+const int Bullet_STEPS = 3;
+
+component Bullet
+{
+    float speed = 16.0;
+    float cap = Bullet_TOP_SPEED;
+    float radius = 0.3;
+    int life = 40;
+    int hits = 0;
+    Entity leader;
+}
+
+[Tick]
+system Bullet__step(mut Bullet bullet, mut Transform transform, Time time, Devices devices, mut World world)
+{
+    float delta = time.delta;
+    transform.localPosition += -(transform.localRotation * float3(0, 0, transform.localScale.z)) * bullet.speed * delta;
+    bullet.life -= 1;
+    if (bullet.life <= 0)
+    {
+        this.Destroy();
+        return;
+    }
+    for (mut int i = 0; i < 3; i++)
+    {
+        bullet.hits += i;
+    }
+    if (devices.keyboard.space.pressed && Godot.Actions.move_left.Down(devices))
+    {
+        Debug.Log($"life {bullet.life} {{not a hole}}");
+    }
+    float away = Math.Length(transform.position);
+    transform.localScale = float3(1, 1, 1) * Math.Clamp(away * 0.1, 0.5, 2.0);
+    transform.localRotation = Math.Normalize(transform.localRotation);
+    if (world.Exists(bullet.leader) && world.Get<Bullet>(bullet.leader).life > bullet.life)
+    {
+        world.Edit<Bullet>(bullet.leader, edited) { edited.hits += 1; }
+        bullet.speed = world.Get<Bullet>(bullet.leader).speed;
+    }
+    if (bullet.life == 1 || bullet.life == 2)
+    {
+        bullet.hits += Bullet_STEPS;
+    }
+    else if (bullet.life == 10 && bullet.speed > Bullet_TOP_SPEED)
+    {
+        bullet.speed = Bullet_TOP_SPEED;
+    }
+    else
+    {
+    }
+    int matched_46 = bullet.life % 4;
+    if (matched_46 == 0)
+    {
+        bullet.hits += 1;
+    }
+}
+
+command(float by, float3 toward, int times) Bullet_boost(PlayerID sender, mut Bullet bullet)
+{
+    bullet.speed += by * times;
+    if (Math.Length(toward) > 0.0)
+    {
+        bullet.life += 1;
+    }
+}
+
+event(EarlySpawned) FillMain(with Main)
+{
+}
+
+// What this machine's code hears of Purr's own events (the runner's signals)
+[Embed] local event(PlayerJoined heard) PurrEmbed_PlayerJoined() { }
+[Embed] local event(verified PlayerJoined heard) PurrEmbed_PlayerJoined_Verified() { }
+[Embed] local event(PlayerLeft heard) PurrEmbed_PlayerLeft() { }
+[Embed] local event(verified PlayerLeft heard) PurrEmbed_PlayerLeft_Verified() { }
+[Embed] local event(verified Spawned heard) PurrEmbed_Spawned_Verified() { }
+[Embed] local event(verified Destroyed heard) PurrEmbed_Destroyed_Verified() { }
+[Embed] local event(verified Shown heard) PurrEmbed_Shown_Verified() { }
+[Embed] local event(verified Hidden heard) PurrEmbed_Hidden_Verified() { }
+
+// The project's InputMap action "move_left", as Godot's Input reads it
+namespace Godot.Actions.move_left
+{
+    bool Held(Devices devices) { return devices.keyboard.a.pressed || devices.keyboard.leftArrow.pressed || Godot.AxisHeld(-devices.gamepad.leftStick.x, 0.2); }
+    bool Down(Devices devices) { return devices.keyboard.a.down || devices.keyboard.leftArrow.down; }
+    bool Up(Devices devices) { return devices.keyboard.a.up || devices.keyboard.leftArrow.up; }
+    float Strength(Devices devices) { return Math.Max(devices.keyboard.a.pressed || devices.keyboard.leftArrow.pressed ? 1.0 : 0.0, Godot.Axis(-devices.gamepad.leftStick.x, 0.2)); }
+    float Raw(Devices devices) { return Math.Max(devices.keyboard.a.pressed || devices.keyboard.leftArrow.pressed ? 1.0 : 0.0, Math.Clamp(-devices.gamepad.leftStick.x, 0.0, 1.0)); }
+}

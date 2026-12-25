@@ -1,0 +1,5 @@
+// expect: 'override' only works on a system, a view, a handler, a function or a method
+// expect: a component can't be replaced: add another component to the entity instead
+override component Health { int value; }
+
+scene Main { }

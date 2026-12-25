@@ -1,0 +1,21 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>sim.instances, drawn by Babylon.js</title>
+<!-- The packages as a bundler would resolve them: web/'s own node_modules and the packages' dist (routes.mjs) -->
+<script type="importmap">
+{
+  "imports": {
+    "@babylonjs/core/": "/node_modules/@babylonjs/core/",
+    "@purrnet/cheetah": "/packages/cheetah/dist/index.js",
+    "@purrnet/cheetah/binding": "/packages/cheetah/dist/binding.js",
+    "@purrnet/babylon": "/packages/babylon/dist/index.js"
+  }
+}
+</script>
+</head>
+<body>
+<script type="module" src="/tests/instances_draw_babylon.js"></script>
+</body>
+</html>

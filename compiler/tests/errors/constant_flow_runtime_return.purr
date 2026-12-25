@@ -1,0 +1,7 @@
+// expect: not every path of 'Pick' returns a value
+scene Main { }
+const bool NO = false;
+int Pick(bool ready)
+{
+    if (ready || NO) return 42;
+}

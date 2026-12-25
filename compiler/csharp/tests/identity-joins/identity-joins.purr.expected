@@ -1,0 +1,266 @@
+settings
+{
+    title = "Joins";
+    tickRate = 60;
+    maxPlayers = 1;
+}
+
+component Compass
+{
+    Entity<Compass> seen;
+    float3 own;
+    float3 ownLong;
+    float3 world;
+    float3 worldLong;
+    float3 others;
+    float3 othersWorld;
+    float far;
+    float told;
+}
+
+[Tick]
+system Compass_Own(Transform transform, mut Compass compass)
+{
+    compass.own = UnityQuaternionEulerAngles(transform.localRotation);
+    compass.ownLong = UnityQuaternionEulerAngles(transform.localRotation);
+}
+
+[Tick]
+system Compass_World(Transform transform, mut Compass compass, World world)
+{
+    var ownRotation = Math.Mul(UnityRotationOf(world.ParentToWorld(this)), transform.localRotation);
+    compass.world = UnityQuaternionEulerAngles(ownRotation);
+    compass.worldLong = UnityQuaternionEulerAngles(ownRotation);
+}
+
+[Tick]
+system Compass_Sees(mut Compass compass, World world)
+{
+    if (!world.Has<Compass>(compass.seen)) return;
+    var seenTransform = world.Get<Transform>(compass.seen);
+    compass.others = UnityQuaternionEulerAngles(seenTransform.localRotation);
+    var seenRotation = Math.Mul(UnityRotationOf(world.ParentToWorld(compass.seen)), seenTransform.localRotation);
+    compass.othersWorld = UnityQuaternionEulerAngles(seenRotation);
+    compass.othersWorld += UnityQuaternionEulerAngles(seenRotation);
+}
+
+[Tick]
+system Compass_Tells(Compass compass, mut World world)
+{
+    var seenLocalEulerAngles = UnityQuaternionEulerAngles(world.Get<Transform>(compass.seen).localRotation);
+    var seenEulerAngles = UnityQuaternionEulerAngles(Math.Mul(UnityRotationOf(world.ParentToWorld(compass.seen)), world.Get<Transform>(compass.seen).localRotation));
+    world.Edit<Compass>(Maybe(compass.seen), seen)
+    {
+        seen.told = seenLocalEulerAngles.y + seenEulerAngles.x;
+    }
+}
+
+[Tick]
+system Compass_Stands(mut Compass compass, World world)
+{
+    var at = (world.Has<Compass>(compass.seen) ? compass.seen : this);
+    compass.far = world.Get<Transform>(at).localPosition.x;
+}
+
+component Mark
+{
+    int worth;
+    int rank;
+}
+
+component Picker
+{
+    List<Entity<Mark>> marked = [];
+    Entity<Mark> low;
+    Entity<Mark> high;
+    Entity<Mark> target;
+    Entity<Picker> next;
+    int cursor;
+    int first;
+    int second;
+    int third;
+    int both;
+    int kept;
+    int above;
+    int sure;
+    int after;
+    int turns;
+    int own;
+    int since;
+    int? best;
+    int? slot;
+    quaternion rotation = quaternion.identity;
+    quaternion facing = quaternion.identity;
+    float3 angles;
+    float turn;
+
+    int Index
+    {
+        get
+        {
+            return cursor;
+        }
+        set
+        {
+            cursor = value;
+        }
+    }
+}
+
+event(Spawned) Picker_OnSpawned(mut Picker picker)
+{
+    picker.marked.Add(picker.low);
+    picker.marked.Add(picker.high);
+}
+
+[Tick]
+system Picker_Picks(mut Picker picker, World world)
+{
+    if (picker.marked.count < 2) return;
+    picker.cursor = 0;
+    picker.first = world.Get<Mark>(picker.marked[picker.cursor]).worth;
+    picker.Index = picker.cursor + 1;
+    picker.second = world.Get<Mark>(picker.marked[picker.cursor]).worth;
+}
+
+[Tick]
+system Picker_Guards(mut Picker picker, World world)
+{
+    picker.both = ((world.TryGet<Mark>(picker.target, out var target) ? target.worth : 1)) + ((world.TryGet<Mark>(picker.target, out var target2) ? target2.rank : 2));
+    mut int? worth = null;
+    if (world.TryGet<Mark>(picker.target, out var target3)) worth = target3.worth;
+    mut int? rank = null;
+    if (world.TryGet<Mark>(picker.target, out var target4)) rank = target4.rank;
+    picker.kept = (worth ?? 3) + (rank ?? 4);
+    picker.above = (world.TryGet<Mark>(picker.target, out var target5) && target5.worth > 5) && (world.TryGet<Mark>(picker.target, out var target6) && target6.rank > 1) ? 1 : 0;
+}
+
+[Tick]
+system Picker_Fills(mut Picker picker, World world)
+{
+    picker.third = world.Get<Mark>(picker.target).worth;
+    if (!world.Has<Mark>(picker.target)) picker.target = picker.high;
+    picker.sure = world.Get<Mark>(picker.target).worth;
+}
+
+[Tick]
+system Picker_Sure(mut Picker picker, World world)
+{
+    picker.first += world.Get<Mark>(picker.low).worth;
+    picker.second += (world.TryGet<Mark>(picker.low, out var low) ? low.rank : 0);
+    picker.third += (world.TryGet<Mark>(picker.low, out var low2) ? low2.worth : 0);
+}
+
+[Tick]
+system Picker_Turns(mut Picker picker, mut World world)
+{
+    if (!world.Has<Picker>(picker.next)) return;
+    picker.turns += 1;
+    picker.turn += 10.0 * world.Get<Mark>(picker.low).rank;
+    float3 before = UnityQuaternionEulerAngles(world.Get<Picker>(picker.next).rotation);
+    world.Edit<Picker>(picker.next, next)
+    {
+        next.rotation = quaternion.Euler(float3(0.0, picker.turn, 0.0) * 0.017453292);
+    }
+    var next2 = world.Get<Picker>(picker.next);
+    float3 now = UnityQuaternionEulerAngles(next2.rotation);
+    int had = next2.best ?? 0;
+    var lowRank = world.Get<Mark>(picker.low).rank;
+    world.Edit<Picker>(picker.next, next)
+    {
+        if (next.best == null) next.best = lowRank + 6;
+    }
+    int has = world.Get<Picker>(picker.next).best ?? 0;
+    picker.angles = before + now;
+    picker.after = had + has;
+    picker.cursor = world.Get<Mark>(picker.low).rank;
+}
+
+[Tick]
+system Picker_Since(mut Picker picker, mut World world)
+{
+    if (!world.Has<Picker>(picker.next)) return;
+    world.Edit<Picker>(picker.next, next)
+    {
+        next.sure = 5;
+    }
+    var next = world.Get<Picker>(picker.next);
+    int sure = next.sure;
+    int rank = next.cursor;
+    picker.since = sure * 10 + rank;
+}
+
+[Tick]
+system Picker_Own(mut Picker picker, World world)
+{
+    if (picker.marked.count < 2) return;
+    int from = world.Get<Mark>(picker.marked[picker.slot ?? 0]).worth;
+    if (picker.slot == null) picker.slot = 1;
+    int to = world.Get<Mark>(picker.marked[picker.slot ?? 0]).worth;
+    int flat = world.Get<Mark>(picker.marked[picker.facing.value.y > 0.5 ? 1 : 0]).rank;
+    picker.facing = quaternion.Euler(float3(0.0, 180.0, 0.0) * 0.017453292);
+    int turned = world.Get<Mark>(picker.marked[picker.facing.value.y > 0.5 ? 1 : 0]).rank;
+    picker.own = from * 1000 + to * 100 + flat * 10 + turned;
+}
+
+scene Main { }
+
+event(EarlySpawned) Support_Setup(with Main)
+{
+    var low = Spawn(Mark { worth = 10, rank = 1 });
+    var high = Spawn(Mark { worth = 20, rank = 2 });
+    var idle = Spawn(Picker);
+    Spawn(Picker { low = low, high = high, next = idle });
+    var north = Spawn(Compass, Transform);
+    Spawn(Compass { seen = north }, Transform);
+}
+
+// Unity's own step on each angle it gives: one a little under 0 is a turn more, one over 360 a turn less.
+float UnityEulerPositive(float angle)
+{
+    if (angle < -0.005729578) return angle + 360.0;
+    if (angle > 359.99426) return angle - 360.0;
+    return angle;
+}
+
+// Unity's Mathf.Clamp: min first, so a min above max gives min.
+float UnityMathfClamp(float value, float min, float max)
+{
+    if (value < min) return min;
+    if (value > max) return max;
+    return value;
+}
+
+// Unity's Quaternion.eulerAngles: the angles in degrees about x, y and z that Quaternion.Euler makes the
+// rotation from, each from 0 up to 360. Unity's own is native code, and this is its steps as its results
+// show them: the rotation made a unit one (each part divided by the length, which is where its results say
+// a pole begins; Math.Normalize multiplies), Unity.Mathematics' EulerZXY away from the poles, and within about
+// a tenth of a degree of looking straight up or down no z, with y holding the whole turn about the up axis.
+// Four zeros are no turn.
+float3 UnityQuaternionEulerAngles(quaternion rotation)
+{
+    var raw = rotation.value;
+    var squared = raw.x * raw.x + raw.y * raw.y + raw.z * raw.z + raw.w * raw.w;
+    if (!(squared > 0)) return float3(0, 0, 0);
+    var q = raw / Math.Sqrt(squared);
+    var y1 = q.y * q.z * 2.0 - q.x * q.w * 2.0;
+    mut float3 angles = float3(-Math.Asin(UnityMathfClamp(y1, -1, 1)), 2.0 * Math.Atan2(q.y, q.w), 0);
+    if (y1 * y1 < 0.99999595)
+    {
+        var x1 = q.x * q.y * 2.0 + q.z * q.w * 2.0;
+        var x2 = q.y * q.y + q.w * q.w - q.x * q.x - q.z * q.z;
+        var z1 = q.z * q.x * 2.0 + q.y * q.w * 2.0;
+        var z2 = q.z * q.z + q.w * q.w - q.x * q.x - q.y * q.y;
+        angles = float3(-Math.Asin(y1), Math.Atan2(z1, z2), Math.Atan2(x1, x2));
+    }
+    angles = angles * 57.29578;
+    return float3(UnityEulerPositive(angles.x), UnityEulerPositive(angles.y), UnityEulerPositive(angles.z));
+}
+
+// The rotation of what a matrix places: where its z axis points, with its y axis up. Unity's transform.rotation
+// of an entity is this of what is above it (world.ParentToWorld), before its own localRotation. Under a parent
+// that is turned and scaled unevenly Unity's differs: it keeps each parent's rotation whatever the scales do.
+quaternion UnityRotationOf(float4x4 matrix)
+{
+    return quaternion.LookRotation(matrix.c2.xyz, matrix.c1.xyz);
+}

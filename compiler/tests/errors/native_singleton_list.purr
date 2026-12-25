@@ -1,0 +1,4 @@
+// expect: 'Tuning' has [Native] fields, so 'pulls' can't be List<int> in a sharded game
+settings { shards = true; reach = 8; }
+scene Main { }
+singleton Tuning { [Native] long handle; List<int> pulls; }

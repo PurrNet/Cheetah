@@ -1,0 +1,13 @@
+// expect: a parallel loop needs a grid in a component or singleton, and this one is a variable's
+// expect: move the grid into a component or singleton, or use a 'foreach' loop
+singleton Field { int sum; }
+system Fill(mut Field field)
+{
+    mut Grid2<int> cells = Grid2(8, 8);
+    parallel (var at in cells)
+    {
+        cells[at] = 1;
+    }
+    field.sum = cells[0, 0];
+}
+scene Main { }

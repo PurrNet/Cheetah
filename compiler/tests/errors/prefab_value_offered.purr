@@ -1,0 +1,12 @@
+// expect: can't assign Entity<Enemy> to Entity<Transform>
+// What a Spawn through a value makes is known to have what every prefab it can name has at its root. A Transform
+// that one of them is only offered is no part of that: the Bear's entity has one only where code reaches it
+component Enemy { int rank; }
+scene Main { }
+prefab Wolf { Transform; Enemy; }
+prefab Bear { offered Transform; Enemy; }
+component Den { Prefab<Enemy> what; Entity<Transform> at; }
+system Make(mut Den den)
+{
+    den.at = Spawn(den.what);
+}

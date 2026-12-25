@@ -1,0 +1,37 @@
+prefab Turret
+{
+    Label { value = 1 };
+    Parts { gun = Gun, muzzle = Gun.Muzzle };
+    Home { home = this.root, self = this }; // In the root's own block it is the root itself
+    entity Gun
+    {
+        Label { value = 2 };
+        Home { home = this.root, self = this };
+        Kept { home = this.root, maybe = this.root, all = [this.root, this, Gun.Muzzle] };
+        entity Muzzle
+        {
+            Label { value = 3 };
+            Home { home = this.root, self = this };
+        }
+    }
+}
+
+// Turret's text says `this.root` of Turret's root, which here is Left and Right; Camp's own text says it of Camp's
+prefab Camp
+{
+    Label { value = 10 };
+    Sides { left = Left, right = Right, post = Post };
+    entity Left : Turret
+    {
+        Label { value = 11 };
+        entity Gun
+        {
+            Kept { maybe = this.root }; // Written here: Camp's root, where Turret's text said Turret's
+        }
+    }
+    entity Right : Turret { }
+    entity Post
+    {
+        Home { home = this.root, self = this };
+    }
+}

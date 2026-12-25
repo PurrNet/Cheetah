@@ -1,0 +1,149 @@
+{
+  "simulated-class": {
+    "unity": "class that derives from `SimulatedIdentity`",
+    "godot": "script that extends `SimulatedIdentity` (or one of the simulated bodies)",
+    "godot-csharp": "class that derives from `SimulatedIdentity` (or one of the simulated Godot body base classes)",
+    "web": "class that extends `Simulated`",
+    "unreal": "class that derives from `ASimulatedActor`"
+  },
+  "engine-objects": {
+    "unity": "Unity's objects or plain C# (an `Animator`, an `AudioSource`, a UI panel, a plain script)",
+    "godot": "Godot's nodes (an `AnimationPlayer`, an `AudioStreamPlayer3D`, a `Control`)",
+    "godot-csharp": "Godot's nodes or plain C# (an `AnimationPlayer`, an `AudioStreamPlayer3D`, a `Control`, a plain script)",
+    "web": "the page's objects (a Three.js model, a sound, the DOM)",
+    "unreal": "Unreal's objects or plain C++ (an Animation Blueprint, an audio component, a widget, a plain Actor)"
+  },
+  "purr-animator": {
+    "unity": "`PurrAnimator`",
+    "godot": "`PurrAnimator`",
+    "godot-csharp": "`PurrAnimator`",
+    "web": "`PurrAnimator`",
+    "unreal": "Purr Animator"
+  },
+  "set-parameter": {
+    "unity": "`SetFloat`, `Play`, `speed = 2f`",
+    "godot": "`set_float`, `play`, `speed = 2.0`",
+    "godot-csharp": "`set_float`, `play`",
+    "web": "`setFloat`, `play`",
+    "unreal": "`SetFloat`, `Play`"
+  },
+  "view-method": {
+    "unity": "`[View]` method",
+    "godot": "`_process`",
+    "godot-csharp": "`[View]` method (or unmarked `_Process`)",
+    "web": "`@view` method",
+    "unreal": "`Tick`"
+  },
+  "worker": {
+    "unity": "`[Worker]` method",
+    "godot": "function started with `Simulated.worker(fn, ...)`",
+    "godot-csharp": "`[Worker]` method",
+    "web": "`@worker` method",
+    "unreal": "task on Unreal's thread pool"
+  },
+  "local-handler": {
+    "unity": "method marked `[On<T>, Local]`",
+    "godot": "function connected with `Simulated.local(<signal>, fn)` in `_ready`",
+    "godot-csharp": "method marked `[On<T>, Local]`",
+    "web": "method marked `@on(T) @local`",
+    "unreal": "method marked `ON(Event, Local)`"
+  },
+  "verified-handler": {
+    "unity": "method marked `[On<T>, Local, Verified]`",
+    "godot": "function connected with `Simulated.verified(<signal>, fn)` in `_ready`",
+    "godot-csharp": "method marked `[On<T>, Local, Verified]`",
+    "web": "method marked `@on(T) @local @verified`",
+    "unreal": "method marked `ON(Event, Local, Verified)`"
+  },
+  "local-field": {
+    "unity": "`[Local]` field",
+    "godot": "field whose name starts with `_`",
+    "godot-csharp": "`[Local]` field",
+    "web": "`@local` field",
+    "unreal": "member with no `UPROPERTY`"
+  },
+  "snap": {
+    "unity": "`entity.Snap()`",
+    "godot": "`Simulated.snap(self)`",
+    "godot-csharp": "`Entity.Snap()`",
+    "web": "`this.snap()`",
+    "unreal": "`TeleportTo(Location, Rotation)`"
+  },
+  "destroy": {
+    "unity": "`Destroy(gameObject)`",
+    "godot": "`queue_free()`",
+    "godot-csharp": "`QueueFree()`",
+    "web": "`this.destroy()`",
+    "unreal": "`Destroy()`"
+  },
+  "secret-mark": {
+    "unity": "`[Secret]`",
+    "godot": "`.secret()`",
+    "godot-csharp": "`[Secret]`",
+    "web": "`@secret`",
+    "unreal": "`Secret`"
+  },
+  "give-ownership": {
+    "unity": "`GiveOwnership(player)`",
+    "godot": "`give_ownership(player)`",
+    "godot-csharp": "`GiveOwnership(player)`",
+    "web": "`owner: player` in `spawn`",
+    "unreal": "`GiveOwnership(Player)`"
+  },
+  "find-all": {
+    "unity": "`FindAll<T>()`",
+    "godot": "`Simulated.find_all(T)`",
+    "godot-csharp": "`FindAll<T>()`",
+    "web": "`T.findAll()`",
+    "unreal": "`Match::FindAll<T>()`"
+  },
+  "is-owner": {
+    "unity": "`isOwner`",
+    "godot": "`is_owner`",
+    "godot-csharp": "`IsOwner`",
+    "web": "`isOwner`",
+    "unreal": "`IsOwner()`"
+  },
+  "tick-method": {
+    "unity": "`[Simulate]` method",
+    "godot": "function connected with `Simulated.on(tick, fn)` in `_ready`",
+    "godot-csharp": "`[Simulate]` method",
+    "web": "`@simulate` method",
+    "unreal": "`SIMULATE()` method"
+  },
+  "view-lambda": {
+    "unity": "`View(() => ...)`",
+    "godot": "`Simulated.view(func(): ...)`",
+    "godot-csharp": "`View(() => ...)`",
+    "web": "`View(() => ...)`",
+    "unreal": "A `VIEW_CALL()` method"
+  },
+  "scene-object": {
+    "unity": "GameObject",
+    "godot": "node",
+    "godot-csharp": "node",
+    "web": "object of the page",
+    "unreal": "Actor"
+  },
+  "view-call": {
+    "unity": "method marked `[ViewCall]`",
+    "godot": "function registered with `Simulated.view_call(fn)` in `_ready`",
+    "godot-csharp": "method marked `[ViewCall]`",
+    "web": "method marked `@viewCall`",
+    "unreal": "method marked `VIEW_CALL()`"
+  },
+  "view-call-verified": {
+    "unity": "`[ViewCall, Verified]`",
+    "godot": "`Simulated.view_call_verified(fn)`",
+    "godot-csharp": "`[ViewCall, Verified]`",
+    "web": "`@viewCall({ verified: true })`",
+    "unreal": "`VIEW_CALL(Verified)`"
+  },
+  "rejoined": {
+    "unity": "`e.rejoined`",
+    "godot": "`rejoined`, the second parameter of a `player_joined` handler,",
+    "godot-csharp": "`e.Rejoined`",
+    "web": "`e.rejoined`",
+    "unreal": "`bRejoined`, the second parameter of an `ON(PlayerJoined)` method,"
+  }
+}

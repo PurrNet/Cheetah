@@ -1,0 +1,23 @@
+row_functions_task: 2 systems each tick, 2 stages deep; none can run at the same time.
+A system starts once everything it runs after is done.
+
+stage 1  Count  (once)
+         writes Tally
+         reads any entity's Body, through queries
+         alongside nothing
+
+stage 2  Start  (once)
+         reads Time
+         writes Tally
+         reads any entity's Body, through queries
+         after Count: both write Tally.total
+         alongside nothing
+
+Event handlers, at the end of the tick, as their events are sent:
+         EarlySpawned: Setup
+
+Tasks go on after the tick's changes, in the order they started; what they change applies after.
+
+Plain loops over a query's rows, in functions handed the query: at once on the threads where a system that runs once a tick passes it, or in order and why:
+         Sum, line 24: at once from 20000 steps in a tick that's on the threads, 400000 in one that isn't (a step costs about 5); in order where 'Sweep' passes it the query, a task
+         Waited, line 32: in order: is in a function that no system that runs once a tick passes its query to ('Sweep' does, a task) (line 32)

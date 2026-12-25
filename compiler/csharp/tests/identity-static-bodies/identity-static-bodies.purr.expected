@@ -1,0 +1,76 @@
+settings
+{
+    title = "Static bodies";
+    tickRate = 60;
+    maxPlayers = 1;
+}
+
+component Beacon { }
+
+event(EarlySpawned) Beacon_OnEarlySpawned(mut BeaconStatics beaconStatics, with Beacon)
+{
+    beaconStatics.last = this;
+}
+
+component Climber
+{
+    int lives = 3;
+}
+
+[Tick]
+system Climber_OnTick(Transform transform, mut Climber climber, mut World world, BeaconStatics beaconStatics)
+{
+    if (transform.position.y < -10.0)
+    {
+        climber.lives--;
+        Beacon_SendBack(world, beaconStatics, this);
+        Beacon_Stop(world, this);
+    }
+}
+
+scene Main { }
+
+event(EarlySpawned) Game_Setup(with Main)
+{
+    Spawn(Beacon, Transform { localPosition = float3(2, 0, 0) });
+    Spawn(Climber, Box2D.Body { position = float2(0, -20) }, Box2D.Box, Transform);
+}
+
+void Beacon_SendBack(mut World world, BeaconStatics beaconStatics, Entity who)
+{
+    mut Entity who2 = who;
+    float3 at = world.Has<Beacon>(beaconStatics.last) ? world.LocalToWorld(beaconStatics.last).c3.xyz : float3(0, 0, 0);
+    world.Edit<Transform>(who2, whoTransform)
+    {
+        whoTransform.position = at + float3(0, 1, 0);
+    }
+    Entity<Box2D.Body> body = UnityRigidbody2DOn(world, who2);
+    world.Edit<Box2D.Body>(Maybe(body), rigidbody2D)
+    {
+        rigidbody2D.velocity = float2(0, 0);
+    }
+}
+
+void Beacon_Stop(mut World world, Entity<Climber> who)
+{
+    var body = UnityRigidbody2DOn(world, who);
+    world.Edit<Box2D.Body>(Maybe(body), rigidbody2D)
+    {
+        rigidbody2D.spin = Math.Radians(0.0);
+    }
+}
+
+// The statics of `Beacon` that the simulation's code reads or writes: one value each for the match
+singleton BeaconStatics
+{
+    Entity<Beacon> last;
+}
+
+// Unity's GetComponent<Rigidbody2D>() of an object: its entity, where it has a body of its own (one that moves, or a
+// Static one the object is marked as having), and none where it has none or is scenery.
+Entity<Box2D.Body> UnityRigidbody2DOn(World world, Entity entity)
+{
+    if (world.TryGet<Box2D.Body>(entity, out var body) && (body.type != Box2D.BodyType.Static || world.Has<Box2D.OwnBody>(entity)))
+        return Entity<Box2D.Body>(entity);
+    return default;
+}

@@ -1,0 +1,3 @@
+// expect: PNG image is 20000 by 6 pixels, more than the limit of 16384 each way (PURR_PNG_MAX_SIDE)
+asset Grid2<Color> image = "../e2e/assets/images/bad/large.png";
+scene Main { }

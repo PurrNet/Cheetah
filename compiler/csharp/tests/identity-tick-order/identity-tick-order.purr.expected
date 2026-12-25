@@ -1,0 +1,149 @@
+settings
+{
+    title = "Tick order";
+    tickRate = 30;
+    maxPlayers = 2;
+}
+
+component CameraRig
+{
+    int followed;
+    int finalized;
+    int preStep;
+    int postStep;
+}
+
+[Tick]
+[After(Player_Move)]
+system CameraRig_Follow(mut CameraRig cameraRig)
+{
+    cameraRig.followed += 1;
+}
+
+[Tick(Last)]
+system CameraRig_Finalize(mut CameraRig cameraRig)
+{
+    cameraRig.finalized += 1;
+}
+
+[Tick]
+[Before(Box3D.PhysicsStages.Step)]
+system CameraRig_PreStep(mut CameraRig cameraRig)
+{
+    cameraRig.preStep += 1;
+}
+
+[Tick]
+[After(Box3D.PhysicsStages.Step)]
+system CameraRig_PostStep(mut CameraRig cameraRig)
+{
+    cameraRig.postStep += 1;
+}
+
+[Before(Mover_Steady)]
+[Tick]
+[After(Box3D.PhysicsStages.Step)]
+system CameraRig_Watch(mut CameraRig cameraRig)
+{
+    cameraRig.postStep += 2;
+}
+
+scene Main { }
+
+event Hit
+{
+    int damage;
+}
+
+event(EarlySpawned) Game_Setup(with Main)
+{
+    Spawn(Prep);
+    Spawn(Player);
+    Spawn(CameraRig);
+    Spawn(Mover, Box3D.Body, Box3D.Box);
+}
+
+component Mover { }
+
+[Tick]
+[After(Player_Move)]
+system Mover_Nudge(mut Box3D.Body rigidbody, with Mover)
+{
+    rigidbody.velocity = float3(1, 0, 0);
+}
+
+[Before(Player_Move)]
+[Tick]
+system Mover_Brake(mut Box3D.Body rigidbody, with Mover)
+{
+    rigidbody.velocity = float3(0, 0, 0);
+}
+
+[After(CameraRig_PostStep)]
+[Tick]
+system Mover_Settle(mut Box3D.Body rigidbody, with Mover)
+{
+    rigidbody.angularVelocity = float3(0, 0, 0);
+}
+
+[Tick]
+system Mover_Steady(mut Box3D.Body rigidbody, with Mover)
+{
+    rigidbody.angularVelocity = float3(0, 0, 1);
+}
+
+[Tick(Last)]
+system Mover_Last(mut Box3D.Body rigidbody, with Mover)
+{
+    rigidbody.velocity = float3(0, 1, 0);
+}
+
+component Player
+{
+    int step;
+    int hp = 10;
+    int flashes;
+    local int pings;
+    local int confirmedPings;
+}
+
+event(Spawned) Player_Ready(mut Player player)
+{
+    player.step = 1;
+}
+
+[Tick]
+system Player_Move(mut Player player)
+{
+    player.step += 1;
+    this.Send(Hit { damage = 1 });
+}
+
+event(Hit) Player_Flash(mut Player player)
+{
+    player.flashes += 1;
+}
+
+event(Hit h) Player_Hurt(mut Player player)
+{
+    player.hp -= h.damage;
+}
+
+component Prep
+{
+    int prepared;
+    int buffed;
+}
+
+[Tick(First)]
+system Prep_Prepare(mut Prep prep)
+{
+    prep.prepared += 1;
+}
+
+[Tick]
+[Before(Player_Move)]
+system Prep_Buff(mut Prep prep)
+{
+    prep.buffed += 1;
+}

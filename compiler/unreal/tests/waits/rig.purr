@@ -1,0 +1,6 @@
+// What a level would: a fuse, and one of the class that derives from it
+event(EarlySpawned) Rig(with Main)
+{
+    Spawn(ASimulatedActor, AFuse, Transform { });
+    Spawn(ASimulatedActor, AFuse { Pause = 0 }, ALoudFuse, Transform { });
+}

@@ -1,0 +1,10 @@
+// expect: 'Changed<Score.points>' is about a singleton, so 'Scored' can't take components
+component Health { int value; }
+singleton Score { int points; }
+scene Main { }
+
+event(EarlySpawned) Setup(with Main) { Spawn(Health); }
+
+system Count(mut Score score) { score.points += 1; }
+
+local event(Changed<Score.points>) Scored(Health health) { }

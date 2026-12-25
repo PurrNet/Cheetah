@@ -1,0 +1,169 @@
+settings
+{
+    title = "Unity's colliders kept in a field and made a trigger from code, run";
+    tickRate = 50;
+    maxPlayers = 1;
+}
+
+scene Main { }
+
+component Crate { }
+
+event(EarlySpawned) Rules_Setup(with Main)
+{
+    var onDefault = Box3D.CollisionFilter { category = 1, mask = 0x1FFFFFFFF };
+    Spawn(Box3D.Body { type = Box3D.BodyType.Static, position = float3(0, -1.5, 0) }, Box3D.Box { size = float3(40, 1, 40) }, onDefault);
+    Spawn(Trapdoor, Box3D.Body { type = Box3D.BodyType.Static }, Box3D.Box { size = float3(1, 1, 1) }, onDefault);
+    Spawn(Crate, Box3D.Body { type = Box3D.BodyType.Dynamic, position = float3(0, 0.7, 0) }, Box3D.Box { size = float3(0.4, 0.4, 0.4) }, onDefault);
+}
+
+component Trapdoor
+{
+    int ticks;
+    int entered;
+    int left;
+    bool on;
+    bool trigger;
+}
+
+[Tick]
+system Trapdoor_Swing(mut Trapdoor trapdoor, mut World world)
+{
+    trapdoor.ticks += 1;
+    trapdoor.on = UnityColliderOn(world, this);
+    trapdoor.trigger = UnityColliderIsTrigger(world, this);
+    if (trapdoor.ticks == 3) UnityColliderTrigger(world, this, true);
+    else if (trapdoor.ticks == 50) UnityColliderTrigger(world, this, false);
+    else if (trapdoor.ticks == 55) UnityColliderEnabled(world, this, false);
+    else if (trapdoor.ticks == 60) UnityColliderEnabled(world, this, true);
+}
+
+event(Box3D.Touched touched) Trapdoor_OnTriggerEnter(mut Trapdoor trapdoor)
+{
+    if (!touched.sensor) return;
+    trapdoor.entered += 1;
+}
+
+event(Box3D.Parted parted) Trapdoor_OnTriggerExit(mut Trapdoor trapdoor)
+{
+    if (!parted.sensor) return;
+    trapdoor.left += 1;
+}
+
+// Unity's collider.enabled, set: off, its filter meets nothing and no query finds it (no category and no mask,
+// which no layer's filter is); on, it's its object's layer's again, as the build bakes one.
+void UnityColliderEnabled(mut World world, Entity entity, bool on)
+{
+    Expected(entity);
+    if (!world.TryGet<Box3D.CollisionFilter>(entity, out var filter) || (filter.category != 0) == on)
+    {
+        return;
+    }
+    int layer = UnityLayer(world, UnityPartObject(world, entity));
+    world.Edit<Box3D.CollisionFilter>(entity, changed)
+    {
+        changed.category = on ? 1L << layer : 0;
+        changed.mask = on ? (long(UnityEngine.LayerMatrix.COLLIDES[layer]) & 0xFFFFFFFFL) | 0x100000000L : 0;
+    }
+}
+
+// Unity's collider.isTrigger, read: whether its shape is a sensor (UnityColliderTrigger makes it one).
+bool UnityColliderIsTrigger(World world, Entity entity)
+{
+    Expected(entity);
+    if (world.TryGet<Box3D.Box>(entity, out var box))
+    {
+        return box.sensor;
+    }
+    if (world.TryGet<Box3D.Sphere>(entity, out var sphere))
+    {
+        return sphere.sensor;
+    }
+    if (world.TryGet<Box3D.Capsule>(entity, out var capsule))
+    {
+        return capsule.sensor;
+    }
+    if (world.TryGet<Box3D.HullCollider>(entity, out var hullCollider))
+    {
+        return hullCollider.sensor;
+    }
+    return false;
+}
+
+// Unity's collider.enabled, read: whether its filter meets anything (UnityColliderEnabled turns it off).
+bool UnityColliderOn(World world, Entity entity)
+{
+    Expected(entity);
+    return !world.TryGet<Box3D.CollisionFilter>(entity, out var filter) || filter.category != 0;
+}
+
+// A shape of one of Unity's colliders that isn't the first of its object: an entity under the object's, which the
+// build makes and marks with which of the object's colliders it is of, in the Inspector's order from 0. One of 0 is a
+// further shape of the first.
+component UnityColliderPart
+{
+    int collider;
+    int piece; // Which of its collider's shapes, from 0
+}
+
+// Unity's collider.isTrigger, set: its shape a sensor, which bodies pass through and which hears what comes in and
+// goes out, or solid again. The package makes a shape whose sensor changes again at its next step.
+void UnityColliderTrigger(mut World world, Entity entity, bool trigger)
+{
+    Expected(entity);
+    if (world.TryGet<Box3D.Box>(entity, out var box) && box.sensor != trigger)
+    {
+        world.Edit<Box3D.Box>(entity, changed)
+        {
+            changed.sensor = trigger;
+        }
+    }
+    if (world.TryGet<Box3D.Sphere>(entity, out var sphere) && sphere.sensor != trigger)
+    {
+        world.Edit<Box3D.Sphere>(entity, changed)
+        {
+            changed.sensor = trigger;
+        }
+    }
+    if (world.TryGet<Box3D.Capsule>(entity, out var capsule) && capsule.sensor != trigger)
+    {
+        world.Edit<Box3D.Capsule>(entity, changed)
+        {
+            changed.sensor = trigger;
+        }
+    }
+    if (world.TryGet<Box3D.HullCollider>(entity, out var hullCollider) && hullCollider.sensor != trigger)
+    {
+        world.Edit<Box3D.HullCollider>(entity, changed)
+        {
+            changed.sensor = trigger;
+        }
+    }
+}
+
+// An object's layer (`gameObject.layer`): the one the build gave it, where it isn't Default (UnityEngine.Layer).
+int UnityLayer(World world, Entity entity)
+{
+    return world.TryGet<UnityEngine.Layer>(entity, out var layer) ? layer.value : 0;
+}
+
+// The object a collider is on: its own entity, or the one above it for one the build made a part of its own
+Entity UnityPartObject(World world, Entity collider)
+{
+    return world.Has<UnityColliderPart>(collider) ? world.Parent(collider) : collider;
+}
+
+// An object's layer (`gameObject.layer`), where it isn't Default
+namespace UnityEngine
+{
+    component Layer
+    {
+        int value;
+    }
+}
+
+// The Layer Collision Matrix: for each layer, a bit for each layer its colliders meet (Physics.GetIgnoreLayerCollision)
+namespace UnityEngine.LayerMatrix
+{
+    const int[32] COLLIDES = [0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF];
+}

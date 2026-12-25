@@ -1,0 +1,14 @@
+{ "version": 1, "assembly": "Game",
+  "identities": [
+    { "name": "Seat", "class": "Seat", "file": "Seat.cs", "line": 4, "transform": false,
+      "fields": [],
+      "requires": [],
+      "keeps": { "file": "Seat.cs", "line": 6 },
+      "methods": [{ "purr": "Seat_Begin", "method": "Begin", "kind": "on", "line": 6 }],
+      "commands": [] }
+  ],
+  "shapes": [],
+  "enums": [],
+  "classes": [
+    { "name": "Rules", "class": "Rules", "file": "Seat.cs", "line": 11, "methods": [{ "purr": "Rules_Setup", "method": "Setup", "kind": "on", "line": 14 }], "commands": [] }
+  ] }

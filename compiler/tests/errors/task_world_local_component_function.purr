@@ -1,0 +1,10 @@
+// expect: 'Amount' reads a local entity's 'Glow' through its World, and a task's World is the match's
+component Health { int value; }
+component Glow { float amount; }
+scene Main { }
+float Amount(World world, LocalEntity target) { return world.Get<Glow>(target).amount; }
+async void Fade(LocalEntity target, World world)
+{
+    await Wait.Ticks(1);
+    var amount = Amount(world, target);
+}

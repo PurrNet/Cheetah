@@ -1,0 +1,266 @@
+settings
+{
+    title = "Classes under classes";
+    tickRate = 30;
+    maxPlayers = 1;
+}
+
+scene Main { }
+
+component Aura
+{
+    int radius = 2;
+    int pulses;
+}
+
+component Blade
+{
+    int swings;
+}
+
+component Chest
+{
+    int gold;
+}
+
+component Crate
+{
+    int opened;
+    int knocks;
+}
+
+component Elite
+{
+    int rank = 1;
+}
+
+component Harvester
+{
+    int carried;
+    int hits;
+}
+
+component Knocker
+{
+    Entity box;
+    int ticks;
+}
+
+component Tally
+{
+    int total;
+    int harvesters;
+    int carried;
+    int plain;
+}
+
+component Unit
+{
+    int health = 10;
+    int ticks;
+    int state;
+    Entity target;
+    Entity gear;
+    int power;
+    int seen;
+    int cap;
+    int prior;
+}
+
+component Weapon
+{
+    int level = 1;
+    int timer;
+    int shots;
+    int reach;
+}
+
+event Knock
+{
+    int times;
+}
+
+[Tick]
+system Rules_Chest_Update(mut Chest chest, mut Crate crate)
+{
+    Rules_Opened(crate);
+    chest.gold += 2;
+}
+
+event(Knock knock) Rules_Chest_Knocked(mut Chest chest, mut Crate crate)
+{
+    Rules_Knocked(crate, knock);
+    chest.gold += knock.times * 10;
+}
+
+[Tick]
+system Rules_Crate_Update(mut Crate crate, without Chest)
+{
+    crate.opened++;
+}
+
+event(Knock knock) Rules_Crate_Knocked(mut Crate crate, without Chest)
+{
+    crate.knocks += knock.times;
+}
+
+[Tick]
+system Rules_Harvester_Tick(mut Harvester harvester, mut Unit unit, mut World world, without Elite)
+{
+    Rules_UnitTick(unit, 80, world);
+    harvester.carried += 1;
+    if (harvester.carried > 5) unit.state = 1;
+}
+
+[Tick]
+system Rules_Elite_Tick(mut Harvester harvester, mut Unit unit, Elite elite, mut World world)
+{
+    Rules_UnitTick(unit, 70 + elite.rank, world);
+    harvester.carried += 1 + elite.rank;
+    if (harvester.carried > 5) unit.state = 1;
+}
+
+[Tick]
+system Rules_Knocker_Tick(mut Knocker knocker)
+{
+    knocker.ticks++;
+    knocker.box.Send(Knock { times = knocker.ticks });
+    if (knocker.ticks == 4)
+    {
+        this.Add(Chest);
+        this.Add(Crate);
+    }
+    if (knocker.ticks == 8)
+    {
+        this.Remove(Crate);
+        this.Remove(Chest);
+    }
+}
+
+event(EarlySpawned) Rules_Setup(with Main)
+{
+    var aura = Spawn(Aura { radius = 3 }, Weapon);
+    var blade = Spawn(Blade, Weapon { level = 2 });
+    var a = Spawn(Unit { health = 20, gear = blade });
+    var h = Spawn(Harvester { carried = 2 }, Unit { health = 15, target = a, gear = aura });
+    Spawn(Unit { health = 30, target = h });
+    var e = Spawn(Elite { rank = 2 }, Harvester, Unit { health = 40, target = h });
+    Spawn(Unit { health = 50, target = e });
+    Spawn(Tally);
+    Spawn(Crate);
+    var chest = Spawn(Chest { gold = 5 }, Crate);
+    Spawn(Knocker { box = chest });
+}
+
+[Tick]
+system Rules_Tally_Count(mut Tally tally, query (Unit unit) everyUnit, World world)
+{
+    tally.total = 0;
+    tally.harvesters = 0;
+    tally.carried = 0;
+    tally.plain = 0;
+    foreach (var unit in everyUnit)
+    {
+        tally.total += unit.unit.health;
+        if (world.Has<Harvester>(unit.entity)) tally.harvesters++;
+        if (world.Has<Harvester>(unit.entity)) tally.carried += world.Get<Harvester>(unit.entity).carried;
+        if (!world.Has<Harvester>(unit.entity)) tally.plain++;
+    }
+}
+
+[Tick]
+system Rules_Unit_Tick(mut Unit unit, mut World world, without Harvester)
+{
+    Rules_UnitTick(unit, 100, world);
+}
+
+[Tick]
+system Rules_Aura_Tick(mut Weapon weapon, mut Aura aura)
+{
+    weapon.reach += aura.radius;
+    weapon.timer -= 1;
+    if (weapon.timer <= 0)
+    {
+        weapon.timer = 3;
+        aura.pulses += aura.radius * weapon.level;
+        weapon.shots++;
+    }
+}
+
+[Tick]
+system Rules_Blade_Tick(mut Weapon weapon, mut Blade blade)
+{
+    weapon.reach += 1;
+    weapon.timer -= 1;
+    if (weapon.timer <= 0)
+    {
+        weapon.timer = 3;
+        blade.swings++;
+        weapon.level = blade.swings / 4 + 1;
+        weapon.shots++;
+    }
+}
+
+void Rules_Opened(mut Crate crate)
+{
+    crate.opened++;
+}
+
+void Rules_Knocked(mut Crate crate, Knock knock)
+{
+    crate.knocks += knock.times;
+}
+
+void Rules_UnitTick(mut Unit unit, int cap, mut World world)
+{
+    unit.ticks++;
+    unit.cap = cap;
+    if (world.Has<Weapon>(unit.gear)) unit.power = Rules_Power(unit.gear, world);
+    var other = unit.target;
+    if (world.Has<Harvester>(other) && world.Get<Harvester>(other).hits > 0) unit.seen += 10;
+    if (world.Has<Harvester>(unit.target)) unit.seen += 100;
+    if (world.Has<Harvester>(unit.target) && world.Get<Harvester>(unit.target).carried > 3) unit.seen++;
+    if (world.Has<Unit>(unit.target) && Rules_MaxHealth(unit.target, world) < 90) unit.seen += 1000;
+    if (world.HasPrevious<Unit>(unit.target)) unit.prior = Rules_PreviousMaxHealth(unit.target, world);
+    if (world.Has<Unit>(unit.target) && unit.ticks % 3 == 0) Rules_TakeDamage(unit.target, world, 2);
+}
+
+int Rules_Power(Entity self, World world)
+{
+    if (world.Has<Aura>(self)) return world.Get<Weapon>(self).level * world.Get<Aura>(self).radius;
+    return world.Get<Weapon>(self).level;
+}
+
+int Rules_MaxHealth(Entity self, World world)
+{
+    if (world.Has<Elite>(self)) return 70 + world.Get<Elite>(self).rank;
+    if (world.Has<Harvester>(self)) return 80;
+    return 100;
+}
+
+int Rules_PreviousMaxHealth(Entity self, World world)
+{
+    if (world.HasPrevious<Elite>(self)) return 70 + world.GetPrevious<Elite>(self).rank;
+    if (world.HasPrevious<Harvester>(self)) return 80;
+    return 100;
+}
+
+void Rules_TakeDamage(Entity self, mut World world, int amount)
+{
+    mut int armor = 0;
+    if (world.Has<Elite>(self)) armor = 1 + world.Get<Elite>(self).rank;
+    else if (world.Has<Harvester>(self)) armor = 1;
+    world.Edit<Unit>(self, unit)
+    {
+        unit.health -= amount - armor;
+        if (unit.health <= 0) unit.state = 2;
+    }
+    if (world.Has<Harvester>(self))
+    {
+        world.Edit<Harvester>(self, harvester)
+        {
+            harvester.hits++;
+            harvester.carried = 0;
+        }
+    }
+}

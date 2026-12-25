@@ -1,0 +1,500 @@
+settings
+{
+    title = "Found waits";
+    tickRate = 10;
+    maxPlayers = 1;
+}
+
+component Finder
+{
+    int age;
+    int total;
+    int looked;
+    int strong;
+    int count;
+    int above;
+    int ends;
+    int listed;
+    bool nine;
+    int swept;
+    int gone;
+    int sweptAt;
+}
+
+event(Spawned) Finder_OnSpawned(mut Finder finder, query (with Foe) everyFoe, mut World world)
+{
+    Finder_Sweep(finder, world, everyFoe);
+}
+
+[Tick]
+system Finder_OnTick(mut Finder finder, query (Foe foe) everyFoe, mut World world)
+{
+    finder.age += 1;
+    finder.total = 0;
+    foreach (var foe in everyFoe) finder.total += foe.foe.rank;
+    foreach (var foe in everyFoe)
+    {
+        world.Edit<Foe>(foe.entity, otherFoe)
+        {
+            otherFoe.seen += 1;
+        }
+        finder.looked += 1;
+    }
+    mut int count = 0;
+    foreach (var f in everyFoe)
+    {
+        if (f.foe.rank > 2) count += 1;
+    }
+    finder.strong = count;
+    mut int count2 = 0;
+    foreach (var foe in everyFoe)
+    {
+        count2 += 1;
+    }
+    finder.count = count2;
+    mut bool any = false;
+    foreach (var f in everyFoe)
+    {
+        if (f.foe.rank == 9)
+        {
+            any = true;
+            break;
+        }
+    }
+    finder.nine = any;
+    finder.above = Finder_Above(everyFoe, 1);
+    mut List<Entity<Foe>> ranked = [];
+    foreach (var f in everyFoe)
+    {
+        ranked.Add(f.entity);
+    }
+    ranked.Sort(a, b)
+    {
+        return world.Get<Foe>(a).rank > world.Get<Foe>(b).rank;
+    }
+    finder.ends = ranked.count > 0 ? world.Get<Foe>(ranked[ranked.count - 1]).rank * 10 + world.Get<Foe>(ranked[0]).rank : 0;
+    finder.listed = 0;
+    mut List<Entity<Foe>> foeItems = [];
+    foreach (var foe in everyFoe)
+    {
+        foeItems.Add(foe.entity);
+    }
+    foreach (var foe in foeItems) finder.listed += world.Get<Foe>(foe).rank;
+}
+
+component Foe
+{
+    int hp = 10;
+    int rank;
+    int struck;
+    int seen;
+    bool mortal;
+}
+
+[Tick]
+system Foe_OnTick(Foe foe)
+{
+    if (foe.mortal) this.Destroy();
+}
+
+component Herald
+{
+    int called;
+    int last;
+    int later;
+}
+
+async event(Spawned) Herald_OnSpawned(mut Herald herald, query (with Foe) everyFoe, World world)
+{
+    this.Send(Herald_Later_Invoked { seconds = 0.3 });
+    mut List<Entity<Foe>> foeKept = [];
+    foreach (var foe in everyFoe) foeKept.Add(foe.entity);
+    foreach (var foe in foeKept)
+    {
+        herald.called += 1;
+        if (world.TryGet<Foe>(foe, out var foe2)) herald.last = foe2.rank;
+        await Wait.Seconds(0.2);
+    }
+    herald.last += 100;
+}
+
+component Lookout
+{
+    int age;
+    int seen;
+    int seenAt;
+    int glanced;
+}
+
+[Tick]
+system Lookout_OnTick(mut Lookout lookout)
+{
+    lookout.age += 1;
+    if (lookout.age == 4)
+    {
+        Lookout_Look(lookout);
+        Lookout_Glance(lookout);
+    }
+}
+
+component Scout
+{
+    int above;
+    int most;
+    int strong;
+    int marks;
+}
+
+[Tick]
+system Scout_OnTick(mut Scout scout, query (Foe foe) everyFoe)
+{
+    scout.above = Scout_Above(everyFoe, 2);
+    scout.most = Scout_Strongest(everyFoe);
+    scout.strong = Scout_Strong(everyFoe);
+}
+
+component Squint
+{
+    float pause = 0.2;
+    int age;
+    int peered;
+    int counted;
+}
+
+[Tick]
+system Squint_OnTick(mut Squint squint, query (with Foe) everyFoe)
+{
+    squint.age += 1;
+    if (squint.age == 1)
+    {
+        Squint_Peer(squint);
+        Squint_Count(squint, everyFoe);
+    }
+}
+
+scene Main { }
+
+event(EarlySpawned) Support_Setup(with Main)
+{
+    for (int rank = 1; rank <= 4; rank++) Spawn(Foe { rank = rank, mortal = rank == 3 });
+    var scout = Spawn(Scout);
+    Spawn(Sweeper { scout = scout });
+    Spawn(Herald);
+    Spawn(Finder);
+    Spawn(Lookout);
+    Spawn(Squint);
+}
+
+component Sweeper
+{
+    int age;
+    int swept;
+    int gone;
+    int sweptAt;
+    int weakHit;
+    int weakAt;
+    int order;
+    int orderAt;
+    int counted;
+    int total;
+    int helped;
+    bool strong;
+    List<int> kept = [2, 5, 1];
+    int bias = 1;
+    int rising;
+    int risingAt;
+    int firsts;
+    int sortedAt;
+    Entity<Scout> scout;
+    int told;
+}
+
+[Tick]
+system Sweeper_OnTick(mut Sweeper sweeper, query (Foe foe) everyFoe, mut World world)
+{
+    sweeper.age += 1;
+    if (sweeper.age == 3)
+    {
+        sweeper.told = Scout_Told(world.Get<Scout>(sweeper.scout), everyFoe);
+        world.Edit<Scout>(sweeper.scout, scout)
+        {
+            Scout_Mark(scout, everyFoe);
+        }
+    }
+    if (sweeper.age == 1)
+    {
+        Sweeper_Sweep(sweeper, world, everyFoe);
+        Sweeper_Weak(sweeper, world, everyFoe);
+        Sweeper_Ranked(sweeper, world, everyFoe);
+        Sweeper_Sorts(sweeper, world, everyFoe);
+    }
+    if (sweeper.age == 2) Spawn(Foe { rank = 9 });
+    if (sweeper.age == 3) Sweeper_Tally(sweeper, everyFoe);
+    sweeper.helped = Sweeper_Count(everyFoe, 1);
+    sweeper.strong = Sweeper_AnyAbove(everyFoe, 8);
+}
+
+async void Finder_Sweep(mut Finder finder, mut World world, query (with Foe) everyFoe)
+{
+    mut List<Entity<Foe>> foeKept = [];
+    foreach (var foe in everyFoe) foeKept.Add(foe.entity);
+    foreach (var foe in foeKept)
+    {
+        if (!world.Has<Foe>(foe))
+        {
+            finder.gone += 1;
+            continue;
+        }
+        world.Edit<Foe>(foe, otherFoe)
+        {
+            otherFoe.seen += 100;
+        }
+        finder.swept += 1;
+        await Wait.Ticks(1);
+    }
+    finder.sweptAt = finder.age;
+}
+
+int Finder_Above(query (Foe foe) everyFoe, int rank)
+{
+    mut int n = 0;
+    foreach (var foe in everyFoe)
+    {
+        if (foe.foe.rank > rank) n += 1;
+    }
+    return n;
+}
+
+void Herald_Later(mut Herald herald, query (Foe foe) everyFoe)
+{
+    foreach (var foe in everyFoe) herald.later += foe.foe.rank;
+}
+
+async void Lookout_Look(mut Lookout lookout, query (Foe foe) everyFoe)
+{
+    await Wait.Ticks(1);
+    foreach (var foe in everyFoe) lookout.seen += foe.foe.rank;
+    lookout.seenAt = lookout.age;
+}
+
+async void Lookout_Glance(mut Lookout lookout, query (with Foe) everyFoe)
+{
+    await Wait.Steps(1);
+    mut var count = 0;
+    foreach (var row in everyFoe) count += 1;
+    lookout.glanced = count;
+}
+
+int Scout_Above(query (Foe foe) everyFoe, int rank)
+{
+    mut int n = 0;
+    foreach (var foe in everyFoe)
+    {
+        if (foe.foe.rank > rank) n += 1;
+    }
+    return n;
+}
+
+int Scout_Strongest(query (Foe foe) everyFoe)
+{
+    if (Scout_Above(everyFoe, 8) > 0) return 90;
+    mut int greatest = -2147483647 - 1;
+    foreach (var f in everyFoe)
+    {
+        greatest = Math.Max(greatest, f.foe.rank);
+    }
+    return greatest;
+}
+
+int Scout_Strong(query (Foe foe) everyFoe)
+{
+    mut int count = 0;
+    foreach (var f in everyFoe)
+    {
+        if (f.foe.rank > 2) count += 1;
+    }
+    return count;
+}
+
+async void Squint_Peer(mut Squint squint, query (Foe foe) everyFoe)
+{
+    await Wait.Seconds(squint.pause);
+    foreach (var foe in everyFoe) squint.peered += foe.foe.rank;
+}
+
+async void Squint_Count(mut Squint squint, query (with Foe) everyFoe)
+{
+    mut int n = 0;
+    await Wait.Ticks(1);
+    foreach (var foe in everyFoe) n += 1;
+    squint.counted = n;
+}
+
+int Scout_Told(Scout scout, query (Foe foe) everyFoe)
+{
+    mut int count = 0;
+    foreach (var f in everyFoe)
+    {
+        if (f.foe.rank < scout.most) count += 1;
+    }
+    return scout.most * 10 + count;
+}
+
+void Scout_Mark(mut Scout scout, query (Foe foe) everyFoe)
+{
+    foreach (var foe in everyFoe)
+    {
+        if (foe.foe.rank > 3) scout.marks += 1;
+    }
+}
+
+async void Sweeper_Sweep(mut Sweeper sweeper, mut World world, query (with Foe) everyFoe)
+{
+    mut List<Entity<Foe>> foeKept = [];
+    foreach (var foe in everyFoe) foeKept.Add(foe.entity);
+    foreach (var foe in foeKept)
+    {
+        if (!world.Has<Foe>(foe))
+        {
+            sweeper.gone += 1;
+            continue;
+        }
+        world.Edit<Foe>(foe, otherFoe)
+        {
+            otherFoe.hp -= 1;
+        }
+        sweeper.swept += 1;
+        await Wait.Ticks(1);
+    }
+    sweeper.sweptAt = sweeper.age;
+}
+
+async void Sweeper_Weak(mut Sweeper sweeper, mut World world, query (with Foe) everyFoe)
+{
+    mut List<Entity<Foe>> foeKept = [];
+    foreach (var foe in everyFoe) foeKept.Add(foe.entity);
+    foreach (var foe in foeKept)
+    {
+        if (!(world.Has<Foe>(foe) && world.Get<Foe>(foe).rank >= 2)) continue;
+        world.Edit<Foe>(foe, otherFoe)
+        {
+            otherFoe.struck += 1;
+        }
+        sweeper.weakHit += 1;
+        await Wait.Ticks(1);
+    }
+    sweeper.weakAt = sweeper.age;
+}
+
+async void Sweeper_Ranked(mut Sweeper sweeper, World world, query (with Foe) everyFoe)
+{
+    foreach (var foe in Sweeper_ByRank(world, everyFoe))
+    {
+        if (!world.TryGet<Foe>(foe, out var foe2)) continue;
+        sweeper.order = sweeper.order * 10 + foe2.rank;
+        await Wait.Ticks(1);
+    }
+    sweeper.orderAt = sweeper.age;
+}
+
+async void Sweeper_Sorts(mut Sweeper sweeper, World world, query (with Foe) everyFoe)
+{
+    mut List<Entity<Foe>> foeSorted = [];
+    foreach (var f in everyFoe)
+    {
+        foeSorted.Add(f.entity);
+    }
+    foeSorted.Sort(a2, b2)
+    {
+        return world.Get<Foe>(a2).rank < world.Get<Foe>(b2).rank;
+    }
+    foreach (var foe in foeSorted)
+    {
+        if (!world.TryGet<Foe>(foe, out var foe2)) continue;
+        sweeper.rising = sweeper.rising * 10 + foe2.rank;
+        await Wait.Ticks(1);
+    }
+    sweeper.risingAt = sweeper.age;
+    sweeper.kept.Sort(a3, b3)
+    {
+        return a3 < b3;
+    }
+    sweeper.firsts = sweeper.kept[0];
+    await Wait.Ticks(1);
+    sweeper.kept.Sort(a, b)
+    {
+        return (b * sweeper.bias) < a * sweeper.bias;
+    }
+    mut List<int> mine = [3, 1, 2];
+    mine.Sort(a4, b4)
+    {
+        return a4 < b4;
+    }
+    mut List<int> sorted = sweeper.kept;
+    sorted.Sort(a5, b5)
+    {
+        return a5 < b5;
+    }
+    sweeper.firsts = sweeper.firsts * 1000 + sweeper.kept[0] * 100 + mine[0] * 10 + sorted[2];
+    sweeper.sortedAt = sweeper.age;
+}
+
+async void Sweeper_Tally(mut Sweeper sweeper, query (Foe foe) everyFoe)
+{
+    foreach (var foe in everyFoe)
+    {
+        sweeper.counted += 1;
+        sweeper.total += foe.foe.rank;
+    }
+    await Wait.Ticks(1);
+    sweeper.total += 100;
+}
+
+int Sweeper_Count(query (Foe foe) everyFoe, int above)
+{
+    mut int n = 0;
+    foreach (var foe in everyFoe)
+    {
+        if (foe.foe.rank > above) n += 1;
+    }
+    return n;
+}
+
+bool Sweeper_AnyAbove(query (Foe foe) everyFoe, int rank)
+{
+    mut bool any = false;
+    foreach (var f in everyFoe)
+    {
+        if (f.foe.rank > rank)
+        {
+            any = true;
+            break;
+        }
+    }
+    return any;
+}
+
+List<Entity<Foe>> Sweeper_ByRank(World world, query (with Foe) everyFoe)
+{
+    mut List<Entity<Foe>> list = [];
+    foreach (var f in everyFoe)
+    {
+        list.Add(f.entity);
+    }
+    list.Sort(a, b)
+    {
+        return world.Get<Foe>(a).rank > world.Get<Foe>(b).rank;
+    }
+    return list;
+}
+
+event Herald_Later_Invoked
+{
+    float seconds;
+}
+
+async event(Herald_Later_Invoked invoked) Herald_Later_Invoke(mut Herald herald, query (Foe foe) everyFoe)
+{
+    await Wait.Seconds(invoked.seconds);
+    Herald_Later(herald, everyFoe);
+}

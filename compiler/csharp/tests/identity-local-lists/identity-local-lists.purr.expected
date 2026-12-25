@@ -1,0 +1,8 @@
+event SampleTickEvent
+{
+    int tick;
+}
+
+component Glider { }
+
+scene Main { }

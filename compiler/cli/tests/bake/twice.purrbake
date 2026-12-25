@@ -1,0 +1,50 @@
+{
+ "purrbake": 1,
+ "animators": {
+  "controllers": [
+   {
+    "name": "K_a",
+    "called": "a",
+    "at": 1,
+    "parameters": [
+     {
+      "name": "Speed"
+     },
+     {
+      "name": "Hit",
+      "kind": "Trigger"
+     }
+    ],
+    "machines": [
+     {
+      "defaultState": 0
+     }
+    ],
+    "layers": [
+     {
+      "name": "Base"
+     }
+    ],
+    "states": [
+     {
+      "name": "plumless"
+     },
+     {
+      "name": "buckeroo"
+     }
+    ],
+    "motions": [
+     {
+      "clip": "C_a"
+     }
+    ]
+   }
+  ],
+  "clips": [
+   {
+    "name": "C_a",
+    "length": 1
+   }
+  ]
+ }
+}

@@ -1,0 +1,38 @@
+# What a message says, where the words are the point: `<ID> <text>`, a diagnostic of that id whose message has the
+# text, or `<ID> <text> >> <text>`, one that has both in that order (compiler/csharp/Cli/Program.cs, CheckErrors).
+# Keeper.cs raises each.
+
+# Code whose method can't be known when the game is compiled, with what to write
+PCS0583 `shared` is static, and simulated code can't keep a method in a static. Use a field of a simulated class: `public Action shared;`
+PCS0583 `plain.Use` is a method of `Plain`, which isn't a simulated class, so `other` can't hold it. Use a method of a simulated class, a static method or a lambda.
+PCS0583 `System.Math.Abs` is a .NET method, which `scale` can't hold in simulated code. Wrap it in a lambda: `value => System.Math.Abs(value)`.
+PCS0583 `todo[0]` is a method stored in a collection, which isn't supported in simulated code. Store an enum instead, and pick the method with a `switch`.
+
+# What C#'s delegates are that the simulation's values aren't
+PCS0583 `onDone == other` compares two methods, which isn't supported in simulated code. Compare an enum kept beside them, or test each against `null`.
+PCS0583 `scale?.Invoke(2)` may be null, which a simulated value can't be. Test it first: `scale != null ? scale(2) : default`
+PCS0583 `onRing` holds methods added with `+=`, so it can't be passed on as one. Pass a lambda that raises it: `() => onRing?.Invoke()`.
+
+# A lambda that takes a local written after it
+PCS0580 The lambda `() => count += step` captures `step`, which is changed after the lambda takes it (line 41). Capture a copy (`var stepNow = step;`), or keep it in a field of `Keeper`.
+
+# A call that can't end, and a method a call can't run
+PCS0582 `Keeper.Again` calls `looped` again every time (Keeper.cs line 71), so it never ends. Call it again only under a test, like `if (chain < 3)`.
+PCS0581 `Keeper.StartFade` starts a coroutine, which `fading` can't start. Use a method that sends an event (`entity.Send(new FadingCalled())`), and start the coroutine in its [On<T>] method.
+
+# This machine's code
+PCS0506 `Show` raises `onDone` only on this machine, so its simulated listeners aren't called. Raise it in a [Simulate], [On<T>] or [Command] method.
+
+# Code kept in a collection (beside Board.cs's collections of Unity's objects and simulated classes, which are built)
+PCS0583 `moves` is a collection of methods (`List<Action>`), which isn't supported in simulated code (Board.cs line 29). Store an enum instead, and pick the method with a `switch`.
+PCS0583 `byKey` is a collection of methods (`Dictionary<int, Action>`), which isn't supported in simulated code (Board.cs line 30). Store an enum instead, and pick the method with a `switch`.
+PCS0583 `slots` is a collection of methods (`Action[]`), which isn't supported in simulated code (Board.cs line 31). Store an enum instead, and pick the method with a `switch`.
+PCS0583 `Step` can't be stored in a collection in simulated code. Store an enum instead, and pick the method with a `switch`.
+PCS0583 `todo` is a collection of methods (`List<Action>`), which isn't supported in simulated code. Store an enum instead, and pick the method with a `switch`.
+PCS0583 `these` is a collection of methods (`List<Action>`), which isn't supported in simulated code. Store an enum instead, and pick the method with a `switch`.
+PCS0583 `score` is a method that uses `T`, the type parameter of `Best`, which isn't supported in simulated code. Write `Best` for the type you use it with, in place of `T`.
+PCS0583 What `Many` gives is a collection of methods (`List<Func<int>>`), which isn't supported in simulated code. Store an enum instead, and pick the method with a `switch`.
+PCS0547 `route` is a `Route`, a plain C# class >> `Route` can't be simulation data because its field `next` is a collection of `List<Action>`, and code can't be stored in a collection
+
+# A publisher whose UnityEvent the Inspector wires to a simulated method, with no part of its own (Siren.cs)
+PCS0540 Add `partial` to `Siren`: `public partial class Siren`. The simulation calls `Guard.Alarm`, which the Inspector wires to its `onAlarm`, and Unity's own call must be turned off.

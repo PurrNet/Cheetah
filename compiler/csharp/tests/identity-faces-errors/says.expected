@@ -1,0 +1,10 @@
+# What a refusal advises, where the advice is the point: `<ID> <text>` (compiler/csharp/Cli/Program.cs, CheckErrors).
+# Lamp.cs and Fader.cs raise each.
+
+# Mismatched event parameter for [On<T>]
+PCS0013 `Mismatch` is marked `[On<Events.Spawned>]`, so its parameter must be `Events.Spawned`, not `Events.Destroyed`.
+
+# Ordering a class against itself, a non-Simulate method with Stages.Tick, or a class with no [Simulate] methods
+PCS0519 `[After<Lamp>]` can't order `Lamp` against itself. Name the method: `[After(nameof(OtherMethod))]`.
+PCS0519 `[After(Stages.Tick)]` only works on [Simulate] methods, and `EventWithStage` is an [On<T>] method. Remove it.
+PCS0519 `[After<Idle>]` has no effect, because `Idle` has no [Simulate] methods. Remove it.

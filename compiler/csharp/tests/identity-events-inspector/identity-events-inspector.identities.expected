@@ -1,0 +1,68 @@
+{ "version": 1, "assembly": "Game",
+  "identities": [
+    { "name": "Health", "class": "Health", "file": "Health.cs", "line": 5, "transform": false,
+      "fields": [
+        { "name": "ticks", "key": "ticks", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "onDeath", "key": "onDeath", "kind": "unity", "serialized": true, "listeners": true },
+        { "name": "onHit", "key": "onHit", "kind": "unity", "serialized": true, "listeners": true },
+        { "name": "onClicked", "key": "onClicked", "kind": "unity", "serialized": true }
+      ],
+      "requires": [],
+      "methods": [{ "purr": "Health_Update", "method": "Update", "kind": "simulate", "line": 13 }],
+      "commands": [],
+      "shown": [
+        { "timing": "once", "method": "Update", "line": 16, "lines": 1, "event": "PurrShown_Game_int", "id": 1862253531, "plays": "Purr__Once0", "values": [{ "name": "ticks", "type": "int" }], "reads": [] },
+        { "timing": "once", "method": "Update", "line": 19, "lines": 1, "event": "PurrShown_Game", "id": 247929499, "plays": "Purr__Once1", "values": [], "reads": [] },
+        { "timing": "once", "method": "Update", "line": 23, "lines": 2, "event": "PurrShown_Game", "id": 142491548, "plays": "Purr__Once2", "values": [], "reads": [] }
+      ] },
+    { "name": "Manager", "class": "Manager", "file": "Manager.cs", "line": 4, "transform": false,
+      "fields": [
+        { "name": "overs", "key": "overs", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "score", "key": "score", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "hits", "key": "hits", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "order", "key": "order", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "scale", "key": "scale", "kind": "state", "serialized": true, "shape": 2, "default": "1" },
+        { "name": "flagged", "key": "flagged", "kind": "state", "serialized": true, "shape": 3 },
+        { "name": "said", "key": "said", "kind": "state", "serialized": true, "shape": 4, "default": "\"\"" },
+        { "name": "watching", "key": "watching", "kind": "state", "serialized": true, "shape": 5 },
+        { "name": "seen", "key": "seen", "kind": "state", "serialized": true, "shape": 5 },
+        { "name": "spare", "key": "spare", "kind": "state", "serialized": true, "shape": 6 }
+      ],
+      "requires": [],
+      "methods": [{ "purr": "Manager_OnSpawned", "method": "OnSpawned", "kind": "on", "line": 16 }, { "purr": "Manager_Tick", "method": "Tick", "kind": "simulate", "line": 70 }],
+      "commands": [{ "purr": "Manager_Restart", "method": "Restart", "payload": [], "line": 67 }] },
+    { "name": "Spare", "class": "Spare", "file": "Spare.cs", "line": 4, "transform": false,
+      "fields": [
+        { "name": "noted", "key": "noted", "kind": "state", "serialized": true, "shape": 0 }
+      ],
+      "requires": [],
+      "methods": [],
+      "commands": [] }
+  ],
+  "shapes": [
+    { "form": "number", "type": "int" },
+    { "form": "number", "type": "long" },
+    { "form": "number", "type": "float" },
+    { "form": "bool", "type": "bool" },
+    { "form": "string", "type": "string" },
+    { "form": "entity", "type": "Entity", "of": "Health" },
+    { "form": "entity", "type": "Entity", "of": "Spare" }
+  ],
+  "enums": [],
+  "listeners": [
+    { "pair": "Health.onClicked -> Manager.GameOver void", "refused": "`Health.onClicked` is never raised in the simulation, so Unity calls its Inspector listeners." },
+    { "pair": "Health.onDeath -> Manager.GameOver void", "which": 2, "struct": "PurrHeard_Health_onDeath" },
+    { "pair": "Health.onDeath -> Manager.Gone void", "refused": "`Manager` has no method `Gone` that returns nothing and takes nothing. Pick the method again in the Inspector, or add it to `Manager`." },
+    { "pair": "Health.onDeath -> Manager.Restart void", "refused": "`Health.onDeath`'s listener `Manager.Restart` is a [Command], so every machine would send it. Remove [Command] from `Restart`, and the simulation calls it once." },
+    { "pair": "Health.onDeath -> Manager.Shout string", "which": 3, "struct": "PurrHeard_Health_onDeath", "kept": "word3" },
+    { "pair": "Health.onDeath -> Manager.Tick void", "refused": "`Health.onDeath`'s listener `Manager.Tick` is a [Simulate] method, which Unity can't call. Wire an unmarked method of `Manager` instead." },
+    { "pair": "Health.onDeath -> Manager.Watch object Health", "which": 4, "struct": "PurrHeard_Health_onDeath", "kept": "health4" },
+    { "pair": "Health.onHit -> Manager.Flag bool", "which": 3, "struct": "PurrHeard_Health_onHit", "kept": "on3" },
+    { "pair": "Health.onHit -> Manager.Scale float", "which": 4, "struct": "PurrHeard_Health_onHit", "kept": "by4" },
+    { "pair": "Health.onHit -> Manager.Score dynamic", "which": 5, "struct": "PurrHeard_Health_onHit" },
+    { "pair": "Health.onHit -> Manager.Score int", "which": 6, "struct": "PurrHeard_Health_onHit", "kept": "points6" },
+    { "pair": "Health.onHit -> Spare.Note void", "which": 7, "struct": "PurrHeard_Health_onHit" }
+  ],
+  "classes": [
+    { "name": "Game", "class": "Game", "file": "Game.cs", "line": 11, "methods": [{ "purr": "Game_Setup", "method": "Setup", "kind": "on", "line": 14 }], "commands": [] }
+  ] }

@@ -1,0 +1,8 @@
+// expect: '??' needs a call that can fail or a T?, and 'Twice' is int
+int Twice(int x) { return x * 2; }
+singleton Score { int value; }
+scene Main { }
+system Count(mut Score score)
+{
+    score.value = Twice(2) ?? 0;
+}

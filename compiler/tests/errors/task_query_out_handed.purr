@@ -1,0 +1,23 @@
+// expect: 'Hunt' may use its 'foes' in its first step (line 16), so this call must pass the query
+component Foe { int hp; }
+component Mark { }
+component Hunter { bool started; int sum; float delay; }
+scene Main { }
+event(EarlySpawned) Setup(with Main) { Spawn(Foe, Mark); Spawn(Hunter); }
+async int Total(query (Foe foe) foes)
+{
+    mut var total = 0;
+    foreach (var f in foes) total += f.foe.hp;
+    await Wait.Ticks(1);
+    return total;
+}
+async void Hunt(mut Hunter hunter, query (Foe foe) foes)
+{
+    hunter.sum = await Total(foes);
+}
+system Start(mut Hunter hunter)
+{
+    if (hunter.started) return;
+    hunter.started = true;
+    Hunt(hunter);
+}

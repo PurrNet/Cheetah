@@ -1,0 +1,21 @@
+extends Object
+
+
+static func sample(viewport: Viewport, mouse: Vector2, into: PackedFloat32Array) -> int:
+	var camera_2d := viewport.get_camera_2d()
+	if camera_2d == null:
+		into.fill(0.0)
+		return 2
+	# get_global_mouse_position() (screen2d.gd line 16)
+	var screen0 = (viewport.get_canvas_transform().affine_inverse() * mouse)
+	into[0] = screen0.x
+	into[1] = screen0.y
+	# get_viewport().get_camera_2d().get_screen_center_position() (screen2d.gd line 17)
+	var screen1 = camera_2d.get_screen_center_position()
+	into[2] = screen1.x
+	into[3] = screen1.y
+	# get_viewport().get_mouse_position() / get_viewport_rect().size (screen2d.gd line 18)
+	var screen2 = (mouse / viewport.get_visible_rect().size)
+	into[4] = screen2.x
+	into[5] = screen2.y
+	return 0

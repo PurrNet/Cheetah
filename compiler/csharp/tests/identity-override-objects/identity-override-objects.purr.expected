@@ -1,0 +1,83 @@
+settings
+{
+    title = "Objects an override names";
+    tickRate = 30;
+    maxPlayers = 1;
+}
+
+component Carrier
+{
+    Entity home;
+    Entity resting;
+    int trips;
+}
+
+event(Spawned) Carrier_Start(mut Carrier carrier, query (with Depot) everyDepot, World world)
+{
+    if (!world.Exists(carrier.home))
+    {
+        mut Entity<Depot> found = default;
+        foreach (var row in everyDepot)
+        {
+            found = row.entity;
+            break;
+        }
+        var depot = found;
+        if (world.Has<Depot>(depot)) carrier.home = depot;
+    }
+}
+
+[Tick]
+system Carrier_Update(mut Transform transform, mut Carrier carrier, Walker walker, Time time, World world)
+{
+    if (world.Exists(carrier.home) && Walker_MoveTowards(transform, walker, time, world.LocalToWorld(carrier.home).c3.xyz, 0.5)) Carrier_Arrived(carrier);
+}
+
+component Depot
+{
+    int stored;
+}
+
+scene Main { }
+
+event(EarlySpawned) Rules_Setup(with Main)
+{
+    Spawn(Depot);
+    Spawn(Carrier, Walker, Transform);
+    Spawn(Walker);
+}
+
+component Walker
+{
+    float speed = 2.0;
+}
+
+event(Spawned) Walker_Start(with Walker, without Carrier)
+{
+}
+
+[Tick]
+system Walker_Update(with Walker, without Carrier)
+{
+}
+
+bool Walker_MoveTowards(mut Transform transform, Walker walker, Time time, float3 to, float near)
+{
+    transform.position = UnityVector3MoveTowards(transform.position, to, walker.speed * time.delta);
+    return Math.Distance(transform.position, to) <= near;
+}
+
+void Carrier_Arrived(mut Carrier carrier)
+{
+    carrier.trips++;
+    carrier.resting = carrier.home;
+}
+
+// Unity's Vector3.MoveTowards: current moved straight toward target by at most maxDistanceDelta.
+float3 UnityVector3MoveTowards(float3 current, float3 target, float maxDistanceDelta)
+{
+    var toward = target - current;
+    var squared = Math.LengthSq(toward);
+    if (squared == 0 || maxDistanceDelta >= 0 && squared <= maxDistanceDelta * maxDistanceDelta) return target;
+    return current + toward / Math.Sqrt(squared) * maxDistanceDelta;
+}

@@ -1,0 +1,245 @@
+namespace Vehicles;
+
+using Box3D;
+
+// Cars as Bullet's raycast vehicle has them, which Godot's VehicleBody3D and VehicleWheel3D are, with their settings and
+// numbers: a body whose wheels are rays down from it, each a spring that starts from nothing where it hangs, driven by a
+// force along the ground and not by what turns its wheels. The wheels are Box3D's (`Wheel`, its tire Firm); what's here is how the
+// car's numbers become theirs, before every step.
+//
+//     Entity car = Spawn(Body { mass = 1000 }, Box { size = float3(1.6, 0.5, 3.6) }, Vehicle);
+//     Spawn(Part { of = car }, Wheel, VehicleWheel { position = float3(0.8, -0.1, 1.3), radius = 0.4, steers = true });
+//     ...
+//     SetEngineForce(vehicle, 1500); // Every wheel that drives
+//     SetSteering(vehicle, 0.3); // Every wheel that steers
+
+// On the car's body. What's said of the whole car is each wheel's until something else is said of that wheel by itself, and
+// the last said is what it does. Set by the functions below
+[Before(PhysicsStages.Step)]
+component Vehicle
+{
+    float engineForce; // Newtons, of each wheel that drives: forward where it's above 0
+    float steering; // Radians, of each wheel that steers
+    float brake; // Of every wheel: how much of its momentum it can take in a step, in newton seconds
+    // The package's own: how often each was said of the car. A wheel that has another number has something newer to do
+    int engineSaid;
+    int steeringSaid;
+    int brakeSaid;
+}
+
+// On a wheel's entity, beside its Wheel and the Part that says whose it is. The settings are code's to write at any time
+[Before(PhysicsStages.Step)]
+component VehicleWheel
+{
+    float3 position; // Where it's hung from, in its body's frame
+    float radius = 0.5;
+    float restLength = 0.15; // How far under where it's hung from its center hangs
+    float travel = 0.2; // How far it goes either way from there: up only, as nothing holds a wheel below where it hangs
+    float stiffness = 5.88; // Its spring, for each kilogram of the body
+    float mostForce = 6000; // The most its spring and damper push with, in newtons
+    float compression = 0.83; // Its damper as it's pushed in, for each kilogram of the body
+    float relaxation = 0.88; // ...and as it's let out
+    float frictionSlip = 10.5; // How much of what it's pressed on the ground with its tire holds
+    float rollInfluence = 0.1; // How much a turn leans the car: 0 not at all, 1 as much as a real one's
+    bool drives; // The car's engine force is its
+    bool steers; // The car's steering is
+    float engineForce; // What was last said of it by itself, or given to it when it was told apart
+    float steering;
+    float brake;
+    int engineSaid; // The package's own: the car's, when that was
+    int steeringSaid;
+    int brakeSaid;
+}
+
+// What the whole car does, from now on: each of its wheels that drives, or steers, or every one
+void SetEngineForce(mut Vehicle vehicle, float force)
+{
+    vehicle.engineForce = force;
+    vehicle.engineSaid += 1;
+}
+
+void SetSteering(mut Vehicle vehicle, float radians)
+{
+    vehicle.steering = radians;
+    vehicle.steeringSaid += 1;
+}
+
+void SetBrake(mut Vehicle vehicle, float brake)
+{
+    vehicle.brake = brake;
+    vehicle.brakeSaid += 1;
+}
+
+// What a wheel does: the car's, or its own where that's newer
+float EngineForceOf(VehicleWheel wheel, Vehicle vehicle)
+{
+    return wheel.drives && wheel.engineSaid != vehicle.engineSaid ? vehicle.engineForce : wheel.engineForce;
+}
+
+float SteeringOf(VehicleWheel wheel, Vehicle vehicle)
+{
+    return wheel.steers && wheel.steeringSaid != vehicle.steeringSaid ? vehicle.steering : wheel.steering;
+}
+
+float BrakeOf(VehicleWheel wheel, Vehicle vehicle)
+{
+    return wheel.brakeSaid != vehicle.brakeSaid ? vehicle.brake : wheel.brake;
+}
+
+// What one wheel does by itself, until the whole car is told again
+void SetEngineForce(mut VehicleWheel wheel, Vehicle vehicle, float force)
+{
+    wheel.engineForce = force;
+    wheel.engineSaid = vehicle.engineSaid;
+}
+
+void SetSteering(mut VehicleWheel wheel, Vehicle vehicle, float radians)
+{
+    wheel.steering = radians;
+    wheel.steeringSaid = vehicle.steeringSaid;
+}
+
+void SetBrake(mut VehicleWheel wheel, Vehicle vehicle, float brake)
+{
+    wheel.brake = brake;
+    wheel.brakeSaid = vehicle.brakeSaid;
+}
+
+// Whether the car's engine force, or its steering, is this wheel's, from the next time it's said: until then the wheel
+// does what it does
+void SetDrives(mut VehicleWheel wheel, Vehicle vehicle, bool drives)
+{
+    SetEngineForce(wheel, vehicle, EngineForceOf(wheel, vehicle));
+    wheel.drives = drives;
+}
+
+void SetSteers(mut VehicleWheel wheel, Vehicle vehicle, bool steers)
+{
+    SetSteering(wheel, vehicle, SteeringOf(wheel, vehicle));
+    wheel.steers = steers;
+}
+
+// A wheel by its entity, for code that has the entity alone. One with no car, or that's gone, has a car nobody has said
+// anything of, stands on nothing and is nowhere
+
+// Its car, for the functions above:
+//     world.Edit<VehicleWheel>(left, wheel) { SetBrake(wheel, CarOf(world, left), 5); }
+Vehicle CarOf(World world, Entity wheel)
+{
+    if (world.TryGet<Part>(wheel, out var part) && world.TryGet<Vehicle>(part.of, out var vehicle)) return vehicle;
+    return default;
+}
+
+// ...for code that has a car, which this may be a wheel of: `held` is that car's as the code has it, with what it said of
+// it so far, which the World doesn't have yet
+Vehicle CarOf(World world, Entity wheel, Entity car, Vehicle held)
+{
+    if (world.TryGet<Part>(wheel, out var part) && part.of == car) return held;
+    return CarOf(world, wheel);
+}
+
+// What it does, for the same two
+float EngineForceOf(World world, Entity wheel) { return EngineForceOf(world.Get<VehicleWheel>(wheel), CarOf(world, wheel)); }
+float SteeringOf(World world, Entity wheel) { return SteeringOf(world.Get<VehicleWheel>(wheel), CarOf(world, wheel)); }
+float BrakeOf(World world, Entity wheel) { return BrakeOf(world.Get<VehicleWheel>(wheel), CarOf(world, wheel)); }
+
+float EngineForceOf(World world, Entity wheel, Entity car, Vehicle held)
+{
+    return EngineForceOf(world.Get<VehicleWheel>(wheel), CarOf(world, wheel, car, held));
+}
+
+float SteeringOf(World world, Entity wheel, Entity car, Vehicle held)
+{
+    return SteeringOf(world.Get<VehicleWheel>(wheel), CarOf(world, wheel, car, held));
+}
+
+float BrakeOf(World world, Entity wheel, Entity car, Vehicle held)
+{
+    return BrakeOf(world.Get<VehicleWheel>(wheel), CarOf(world, wheel, car, held));
+}
+
+// Where it is and how it's turned, steered and rolled, as the last step left it on its body
+bool PoseOf(World world, Entity wheel, out float3 at, out quaternion turned)
+{
+    at = default;
+    turned = quaternion.identity;
+    if (!world.TryGet<Wheel>(wheel, out var own) || !world.TryGet<Part>(wheel, out var part) || !world.TryGet<Body>(part.of, out var body)) return false;
+    WheelPose(own, body.position, body.rotation, out at, out turned);
+    return true;
+}
+
+// ...on its body, from where that is and as it's turned
+bool PoseOnCar(World world, Entity wheel, out float3 at, out quaternion turned)
+{
+    at = default;
+    turned = quaternion.identity;
+    if (!world.TryGet<Wheel>(wheel, out var own)) return false;
+    WheelPose(own, float3(0), quaternion.identity, out at, out turned);
+    return true;
+}
+
+// The body it stands on, whichever of that one's shapes it's on: none in the air
+Entity GroundOf(World world, Entity wheel)
+{
+    if (!world.TryGet<Wheel>(wheel, out var own) || !own.grounded) return default;
+    return world.TryGet<Part>(own.ground, out var part) ? part.of : own.ground;
+}
+
+// How well a wheel holds: 1 where its tire gives all that's asked of it, toward 0 as it slides
+float GripOf(Wheel wheel) { return wheel.grounded ? 1 - wheel.forwardSlip : 1; }
+
+// How fast it turns, in turns a minute
+float RpmOf(Wheel wheel) { return wheel.spin * 60 / (2 * Math.PI); }
+
+// Each wheel as Box3D's has it, before every step: the car's mass and what's said of it are code's to change at any time.
+// Written through the World where one of them did, so that the wheels of a car at rest are as they were and it sleeps
+[Stage(PhysicsStages.Step, 18)]
+system Fit(Wheel wheel, VehicleWheel own, Part part, Time time, mut World world)
+{
+    if (!world.TryGet<Body>(part.of, out var body) || !world.TryGet<Vehicle>(part.of, out var vehicle)) return;
+    float r = own.radius;
+    // Its spring goes by how much shorter the ray down through the wheel is than the wheel hanging, and the ray is a
+    // radius longer than that: so it has given a little less than the wheel has risen
+    float given = (own.restLength + r) / (own.restLength + 2 * r);
+    float travel = own.travel / given;
+    float3 center = own.position + Math.Rotate(wheel.rotation, float3(0, travel - own.restLength, 0));
+    float spring = body.mass * own.stiffness * given;
+    float damper = body.mass * own.compression;
+    float rebound = body.mass * own.relaxation;
+    float heldAt = 1 - own.rollInfluence;
+    // The more a turn leans the car, the softer it's held against it
+    float grip = own.rollInfluence * 0.4 > time.dt ? time.dt / own.rollInfluence : 0.4;
+    // In the air it keeps 99 hundredths of its spin from a step to the next
+    float dampingRate = 0.5 * wheel.mass * r * r * (0.01 / 0.99) / time.dt;
+    float motor = EngineForceOf(own, vehicle) * r;
+    float brake = BrakeOf(own, vehicle) * r / time.dt;
+    float steer = Math.Degrees(SteeringOf(own, vehicle));
+    if (wheel.tire == WheelTire.Firm && wheel.motorTorque == motor && wheel.brakeTorque == brake && wheel.steerAngle == steer && wheel.radius == r
+        && wheel.suspensionDistance == travel && wheel.center == center && wheel.spring == spring && wheel.damper == damper
+        && wheel.rebound == rebound && wheel.mostForce == own.mostForce && wheel.forceAppPointDistance == heldAt && wheel.sidewaysGrip == grip
+        && wheel.sidewaysFriction.stiffness == own.frictionSlip && wheel.dampingRate == dampingRate) return;
+    world.Edit<Wheel>(this, fitted)
+    {
+        fitted.tire = WheelTire.Firm;
+        fitted.substepsBelow = 1;
+        fitted.substepsAbove = 1;
+        fitted.radius = r;
+        fitted.suspensionDistance = travel;
+        fitted.center = center;
+        fitted.spring = spring;
+        fitted.damper = damper;
+        fitted.rebound = rebound;
+        fitted.mostForce = own.mostForce;
+        fitted.forceAppPointDistance = heldAt;
+        fitted.sidewaysGrip = grip;
+        fitted.dampingRate = dampingRate;
+        // What it holds with along the way it rolls is worth twice what it holds with across it
+        fitted.forwardFriction.extremumValue = 2;
+        fitted.forwardFriction.stiffness = own.frictionSlip;
+        fitted.sidewaysFriction.extremumValue = 1;
+        fitted.sidewaysFriction.stiffness = own.frictionSlip;
+        fitted.motorTorque = motor;
+        fitted.brakeTorque = brake;
+        fitted.steerAngle = steer;
+    }
+}

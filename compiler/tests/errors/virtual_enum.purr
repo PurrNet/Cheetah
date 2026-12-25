@@ -1,0 +1,5 @@
+// expect: 'virtual' only works on a system, a view, a handler, a function or a method
+// expect: an enum can't be replaced
+virtual enum Page { Title, Options }
+
+scene Main { }

@@ -1,0 +1,6 @@
+// What a level would: two knights, one the other's foe
+event(EarlySpawned) Rig(with Main)
+{
+    Entity foe = Spawn(ASimulatedActor, AKnight, USimulatedComponent, UHealth, UArmor, UPack, Transform { localPosition = float3(1000, 0, 0) });
+    Spawn(ASimulatedActor, AKnight { Foe = foe }, USimulatedComponent, UHealth { Hp = 5 }, UArmor, UPack, Transform { localPosition = float3(0, 0, 0) });
+}

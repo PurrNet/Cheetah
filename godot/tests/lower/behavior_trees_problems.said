@@ -1,0 +1,6 @@
+8:12 Initialize `bare` with `BehaviorTree.selector(...)`
+9:49 a constant number of
+10:57 with no arguments, e.g. `func(g): return g.attack()`
+18:7 Pass `self`: `legs.run(self)`. A tree runs for the node whose function calls it.
+19:13 `legs.reset` takes a Scout
+20:7 `BehaviorTree` has no method `stop` here

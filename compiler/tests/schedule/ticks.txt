@@ -1,0 +1,182 @@
+ticks: 19 systems each tick, 13 stages deep; 14 can run alongside others.
+A system starts once everything it runs after is done.
+
+stage 1  Prepares  (once)
+         writes Said
+         alongside nothing
+
+stage 2  Finds  (per entity)
+         writes Hero
+         reads any entity's Animated, through World
+         after Prepares: the stage order requires this to run after Prepares
+         alongside Pushes, Places
+stage 2  Pushes  (per entity)
+         writes Body
+         after Prepares: the stage order requires this to run after Prepares
+         alongside Finds, SetsFound, Asks, Peeks, Sets, Play, Reads, Looks, Places
+stage 2  Places  (once)
+         writes Said
+         after Prepares: both write Said
+         alongside Finds, SetsFound, Pushes, PushesOther, Asks, Peeks, Sets, Play, Reads, Looks, PushesAfter
+
+stage 3  SetsFound  (per entity)
+         reads Hero
+         writes any entity's Animated, through World
+         on one thread: it edits Animated through its World, on any entity, and that is most of what its entities do (ticks.purr:42)
+         after Prepares: the stage order requires this to run after Prepares (and through Finds)
+         after Finds: it reads Animated, which this writes; it writes Hero.other, which this reads
+         alongside Pushes, PushesOther, Asks, Places
+stage 3  PushesOther  (per entity)
+         reads Hero
+         writes any entity's Body, through World
+         across threads: what its entities change of Body through its World is changed after them, each entity's changes in their order
+         after Prepares: the stage order requires this to run after Prepares (and through Finds)
+         after Finds: it writes Hero.other, which this reads
+         after Pushes: both write Body.speed
+         alongside SetsFound, Asks, Peeks, Sets, Play, Reads, Looks, Places
+stage 3  Asks  (per entity)
+         reads Physics
+         writes Hero
+         after Prepares: the stage order requires this to run after Prepares (and through Finds)
+         after Finds: both write Hero.seen
+         alongside SetsFound, Pushes, PushesOther, Places
+
+stage 4  Peeks  (per entity)
+         reads Animated
+         writes Hero
+         after Prepares: the stage order requires this to run after Prepares (and through Finds)
+         after Finds: both write Hero.seen (and through SetsFound)
+         after SetsFound: it writes Animated, which this reads
+         after Asks: both write Hero.seen
+         alongside Pushes, PushesOther, Places
+
+stage 5  Sets  (per entity)
+         writes Animated
+         after Prepares: the stage order requires this to run after Prepares (and through Finds)
+         after Finds: it reads Animated, which this writes (and through SetsFound)
+         after SetsFound: both write Animated (and through Peeks)
+         after Peeks: it reads Animated, which this writes
+         alongside Pushes, PushesOther, Places
+
+stage 6  Play  (per entity)
+         writes Animated
+         after Finds: it reads Animated, which this writes (and through SetsFound)
+         after SetsFound: both write Animated (and through Peeks)
+         after Peeks: it reads Animated, which this writes (and through Sets)
+         after Sets: both write Animated
+         alongside Pushes, PushesOther, Places
+
+stage 7  Reads  (per entity)
+         reads Animated
+         writes Hero
+         after Prepares: the stage order requires this to run after Prepares (and through Finds)
+         after Finds: both write Hero.seen (and through SetsFound)
+         after SetsFound: it writes Animated, which this reads (and through Peeks)
+         after Asks: both write Hero.seen (and through Peeks)
+         after Peeks: both write Hero.seen (and through Sets)
+         after Sets: it writes Animated, which this reads (and through Play)
+         after Play: it writes Animated, which this reads
+         alongside Pushes, PushesOther, Places
+
+stage 8  Looks  (per entity)
+         writes Hero
+         reads any entity's Animated, through World
+         after Prepares: the stage order requires this to run after Prepares (and through Finds)
+         after Finds: both write Hero.seen (and through SetsFound)
+         after SetsFound: it writes Animated, which this reads (and through Peeks)
+         after Asks: both write Hero.seen (and through Peeks)
+         after Peeks: both write Hero.seen (and through Sets)
+         after Sets: it writes Animated, which this reads (and through Play)
+         after Play: it writes Animated, which this reads (and through Reads)
+         after Reads: both write Hero.seen
+         alongside Pushes, PushesOther, PushesAfter, Places
+stage 8  PushesAfter  (per entity)
+         writes Body
+         after Prepares: the stage order requires this to run after Prepares (and through Pushes)
+         after Pushes: both write Body.speed (and through PushesOther)
+         after PushesOther: both write Body.speed
+         after Reads: this has [After(Reads)]
+         alongside Looks, Places
+
+stage 9  Clamps  (per entity)
+         writes Body
+         after Prepares: the stage order requires this to run after Prepares (and through Finds)
+         after Finds: the stage order requires this to run after Finds (and through SetsFound)
+         after SetsFound: the stage order requires this to run after SetsFound (and through Peeks)
+         after Pushes: both write Body.speed (and through PushesOther)
+         after PushesOther: both write Body.speed (and through PushesAfter)
+         after Asks: the stage order requires this to run after Asks (and through Peeks)
+         after Peeks: the stage order requires this to run after Peeks (and through Sets)
+         after Sets: the stage order requires this to run after Sets (and through Reads)
+         after Reads: the stage order requires this to run after Reads (and through Looks)
+         after Looks: the stage order requires this to run after Looks
+         after PushesAfter: both write Body.speed
+         after Places: the stage order requires this to run after Places
+         alongside nothing
+
+stage 10 Move  (per entity)
+         writes Body, Physics
+         on one thread: it changes the singleton Physics, and adding to it is most of what its rows do (ticks.purr:23)
+         after Pushes: it writes Body.speed, which this reads (and through PushesOther)
+         after PushesOther: both write Body.at (and through PushesAfter)
+         after Asks: it reads Physics, which this writes (and through PushesAfter)
+         after PushesAfter: it writes Body.speed, which this reads (and through Clamps)
+         after Places: the stage order requires this to run after Places (and through Clamps)
+         after Clamps: it writes Body.speed, which this reads
+         alongside nothing
+
+stage 11 Lands  (per entity)
+         writes Body
+         after Prepares: the stage order requires this to run after Prepares (and through Pushes)
+         after Pushes: the stage order requires this to run after Pushes (and through PushesOther)
+         after PushesOther: both write Body.at (and through PushesAfter)
+         after Asks: the stage order requires this to run after Asks (and through PushesAfter)
+         after PushesAfter: the stage order requires this to run after PushesAfter (and through Clamps)
+         after Places: the stage order requires this to run after Places (and through Clamps)
+         after Clamps: the stage order requires this to run after Clamps (and through Move)
+         after Move: both write Body.at
+         alongside nothing
+
+stage 12 Settles  (per entity)
+         writes Body
+         after Prepares: the stage order requires this to run after Prepares (and through Pushes)
+         after Pushes: both write Body.speed (and through PushesOther)
+         after PushesOther: both write Body.speed (and through PushesAfter)
+         after PushesAfter: both write Body.speed (and through Clamps)
+         after Clamps: both write Body.speed (and through Move)
+         after Move: it reads Body.speed, which this writes (and through Lands)
+         after Lands: this has [After(Lands)]
+         alongside nothing
+
+stage 13 Counts  (once)
+         writes Said
+         after Prepares: both write Said (and through Finds)
+         after Finds: the stage order requires this to run after Finds (and through SetsFound)
+         after SetsFound: the stage order requires this to run after SetsFound (and through Peeks)
+         after Pushes: the stage order requires this to run after Pushes (and through PushesOther)
+         after PushesOther: the stage order requires this to run after PushesOther (and through PushesAfter)
+         after Asks: the stage order requires this to run after Asks (and through Peeks)
+         after Peeks: the stage order requires this to run after Peeks (and through Sets)
+         after Sets: the stage order requires this to run after Sets (and through Reads)
+         after Reads: the stage order requires this to run after Reads (and through Looks)
+         after Looks: the stage order requires this to run after Looks (and through Lands)
+         after PushesAfter: the stage order requires this to run after PushesAfter (and through Lands)
+         after Places: both write Said (and through Lands)
+         after Lands: the stage order requires this to run after Lands (and through Settles)
+         after Settles: the stage order requires this to run after Settles
+         alongside Glue
+stage 13 Glue  (per entity)
+         writes Body
+         after Pushes: both write Body.speed (and through PushesOther)
+         after PushesOther: both write Body.speed (and through PushesAfter)
+         after PushesAfter: both write Body.speed (and through Clamps)
+         after Clamps: both write Body.speed (and through Move)
+         after Move: it reads Body.speed, which this writes (and through Settles)
+         after Settles: both write Body.speed
+         alongside Counts
+
+Event handlers, at the end of the tick, as their events are sent:
+         EarlySpawned: Setup
+
+Plain loops over a query's rows, in systems that run once a tick: at once on the threads, or in order and why:
+         Counts, line 90: at once from 25000 steps in a tick that's on the threads, 500000 in one that isn't (a step costs about 4)

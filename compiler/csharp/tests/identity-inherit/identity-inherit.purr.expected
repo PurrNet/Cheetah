@@ -1,0 +1,403 @@
+settings
+{
+    title = "Classes under classes";
+    tickRate = 30;
+    maxPlayers = 1;
+}
+
+component Aura
+{
+    int radius = 2;
+    int pulses;
+
+    int Range
+    {
+        get
+        {
+            return radius;
+        }
+    }
+}
+
+component Blade
+{
+    int swings;
+
+    int Range
+    {
+        get
+        {
+            return 1;
+        }
+    }
+}
+
+component Chest
+{
+    int gold;
+}
+
+[Tick]
+system Chest_Update(mut Chest chest, mut Crate crate)
+{
+    Crate_Update_base(crate);
+    chest.gold += 2;
+}
+
+event(Knock knock) Chest_Knocked(mut Chest chest, mut Crate crate)
+{
+    Crate_Knocked_base(crate, knock);
+    chest.gold += knock.times * 10;
+}
+
+component Crate
+{
+    int opened;
+    int knocks;
+}
+
+[Tick]
+system Crate_Update(mut Crate crate, without Chest)
+{
+    crate.opened++;
+}
+
+event(Knock knock) Crate_Knocked(mut Crate crate, without Chest)
+{
+    crate.knocks += knock.times;
+}
+
+component Elite
+{
+    int rank = 1;
+
+    int MaxHealth
+    {
+        get
+        {
+            return 70 + rank;
+        }
+    }
+}
+
+component Harvester
+{
+    int carried;
+    int hits;
+
+    int MaxHealth
+    {
+        get
+        {
+            return 80;
+        }
+    }
+}
+
+[Tick]
+system Harvester_Tick(mut Harvester harvester, mut Unit unit, mut World world, without Elite)
+{
+    Unit_Tick_Harvester_base(unit, harvester, world);
+    harvester.carried += Harvester_Armor();
+    if (harvester.carried > 5) unit.state = 1;
+}
+
+[Tick]
+system Elite_Tick(mut Harvester harvester, mut Unit unit, Elite elite, mut World world)
+{
+    Unit_Tick_Elite_base(unit, elite, world);
+    harvester.carried += Elite_Armor(elite);
+    if (harvester.carried > 5) unit.state = 1;
+}
+
+component Knocker
+{
+    Entity<Crate> box;
+    int ticks;
+}
+
+[Tick]
+system Knocker_Tick(mut Knocker knocker)
+{
+    knocker.ticks++;
+    knocker.box.Send(Knock { times = knocker.ticks });
+    if (knocker.ticks == 4) this.Add(Chest, Crate);
+    if (knocker.ticks == 8) this.Remove(Crate, Chest);
+}
+
+scene Main { }
+
+event(EarlySpawned) Rules_Setup(with Main)
+{
+    var aura = Spawn(Aura { radius = 3 }, Weapon);
+    var blade = Spawn(Blade, Weapon { level = 2 });
+    var a = Spawn(Unit { health = 20, gear = blade });
+    var h = Spawn(Harvester { carried = 2 }, Unit { health = 15, target = a, gear = aura });
+    Spawn(Unit { health = 30, target = h });
+    var e = Spawn(Elite { rank = 2 }, Harvester, Unit { health = 40, target = h });
+    Spawn(Unit { health = 50, target = e });
+    Spawn(Tally);
+    Spawn(Crate);
+    var chest = Spawn(Chest { gold = 5 }, Crate);
+    Spawn(Knocker { box = chest });
+}
+
+component Tally
+{
+    int total;
+    int harvesters;
+    int carried;
+    int plain;
+}
+
+[Tick]
+system Tally_Count(mut Tally tally, query (Unit unit) everyUnit, World world)
+{
+    tally.total = 0;
+    tally.harvesters = 0;
+    tally.carried = 0;
+    tally.plain = 0;
+    foreach (var unit in everyUnit)
+    {
+        tally.total += unit.unit.health;
+        if (world.Has<Harvester>(unit.entity)) tally.harvesters++;
+        if (world.Has<Harvester>(unit.entity)) tally.carried += world.Get<Harvester>(Entity<Harvester>(unit.entity)).carried;
+        if (!world.Has<Harvester>(unit.entity)) tally.plain++;
+    }
+}
+
+component Unit
+{
+    int health = 10;
+    int ticks;
+    int state;
+    Entity<Unit> target;
+    Entity<Weapon> gear;
+    int power;
+    int seen;
+    int cap;
+    int prior;
+
+    int MaxHealth
+    {
+        get
+        {
+            return 100;
+        }
+    }
+}
+
+[Tick]
+system Unit_Tick(mut Unit unit, mut World world, without Harvester)
+{
+    unit.ticks++;
+    unit.cap = unit.MaxHealth;
+    if (world.Has<Weapon>(unit.gear)) unit.power = Weapon_Power_any(unit.gear, world);
+    var other = Entity<Harvester>(unit.target);
+    if (world.Has<Harvester>(other) && world.Get<Harvester>(other).hits > 0) unit.seen += 10;
+    if (world.Has<Harvester>(unit.target)) unit.seen += 100;
+    if (world.Has<Harvester>(unit.target) && world.Get<Harvester>(Entity<Harvester>(unit.target)).carried > 3) unit.seen++;
+    if (world.Has<Unit>(unit.target) && Unit_MaxHealth_any(unit.target, world) < 90) unit.seen += 1000;
+    if (world.HasPrevious<Unit>(unit.target)) unit.prior = Unit_MaxHealth_previous_any(unit.target, world);
+    if (world.Has<Unit>(unit.target) && unit.ticks % 3 == 0) Unit_TakeDamage_any(unit.target, world, 2, unit);
+}
+
+component Weapon
+{
+    int level = 1;
+    int timer;
+    int shots;
+    int reach;
+}
+
+[Tick]
+system Aura_Tick(mut Weapon weapon, mut Aura aura)
+{
+    weapon.reach += aura.Range;
+    weapon.timer -= 1;
+    if (weapon.timer <= 0)
+    {
+        weapon.timer = 3;
+        Aura_Fire(aura, weapon);
+        weapon.shots++;
+    }
+}
+
+[Tick]
+system Blade_Tick(mut Weapon weapon, mut Blade blade)
+{
+    weapon.reach += blade.Range;
+    weapon.timer -= 1;
+    if (weapon.timer <= 0)
+    {
+        weapon.timer = 3;
+        Blade_Fire(blade, weapon);
+        weapon.shots++;
+    }
+}
+
+event Knock
+{
+    int times;
+}
+
+int Harvester_Armor()
+{
+    return 1;
+}
+
+int Elite_Armor(Elite elite)
+{
+    return 1 + elite.rank;
+}
+
+int Aura_Power(Aura aura, Weapon weapon)
+{
+    return Weapon_Power(weapon) * aura.radius;
+}
+
+int Weapon_Power(Weapon weapon)
+{
+    return weapon.level;
+}
+
+void Harvester_TakeDamage(mut Harvester harvester, mut Unit unit, int amount, Unit from)
+{
+    Unit_TakeDamage_Harvester(unit, amount, from);
+    harvester.hits++;
+    harvester.carried = 0;
+}
+
+void Unit_TakeDamage(mut Unit unit, int amount, Unit from)
+{
+    unit.health -= amount - Unit_Armor();
+    if (unit.health <= 0) unit.state = 2;
+}
+
+void Aura_Fire(mut Aura aura, Weapon weapon)
+{
+    aura.pulses += aura.radius * weapon.level;
+}
+
+void Blade_Fire(mut Blade blade, mut Weapon weapon)
+{
+    blade.swings++;
+    weapon.level = blade.swings / 4 + 1;
+}
+
+int Unit_Armor()
+{
+    return 0;
+}
+
+// `Weapon.Power` called through a reference: the body that runs for the entity's class
+int Weapon_Power_any(Entity<Weapon> self, World world)
+{
+    if (world.Has<Aura>(self))
+    {
+        return Aura_Power(world.Get<Aura>(Entity<Aura>(self)), world.Get<Weapon>(self));
+    }
+    return Weapon_Power(world.Get<Weapon>(self));
+}
+
+// `Unit.TakeDamage` called through a reference: the body that runs for the entity's class
+void Unit_TakeDamage_any(Entity<Unit> self, mut World world, int amount, Unit from)
+{
+    if (world.Has<Elite>(self))
+    {
+        world.Edit<Harvester>(Entity<Harvester>(self), harvester), world.Edit<Unit>(self, unit)
+        {
+            Elite_TakeDamage(harvester, unit, world.Get<Elite>(Entity<Elite>(self)), amount, from);
+        }
+        return;
+    }
+    if (world.Has<Harvester>(self))
+    {
+        world.Edit<Harvester>(Entity<Harvester>(self), harvester), world.Edit<Unit>(self, unit)
+        {
+            Harvester_TakeDamage(harvester, unit, amount, from);
+        }
+        return;
+    }
+    world.Edit<Unit>(self, unit)
+    {
+        Unit_TakeDamage(unit, amount, from);
+    }
+}
+
+// `Unit.MaxHealth` read through a reference: the property of the entity's class
+int Unit_MaxHealth_any(Entity<Unit> self, World world)
+{
+    if (world.Has<Elite>(self)) return world.Get<Elite>(Entity<Elite>(self)).MaxHealth;
+    if (world.Has<Harvester>(self)) return world.Get<Harvester>(Entity<Harvester>(self)).MaxHealth;
+    return world.Get<Unit>(self).MaxHealth;
+}
+
+// `Unit.MaxHealth` read through a reference, as the tick started: the property of the entity's class
+int Unit_MaxHealth_previous_any(Entity<Unit> self, World world)
+{
+    if (world.HasPrevious<Elite>(self)) return world.GetPrevious<Elite>(Entity<Elite>(self)).MaxHealth;
+    if (world.HasPrevious<Harvester>(self)) return world.GetPrevious<Harvester>(Entity<Harvester>(self)).MaxHealth;
+    return world.GetPrevious<Unit>(self).MaxHealth;
+}
+
+// `Crate.Update` as a function, for `base.Update(...)` in an override
+void Crate_Update_base(mut Crate crate)
+{
+    crate.opened++;
+}
+
+// `Crate.Knocked` as a function, for `base.Knocked(...)` in an override
+void Crate_Knocked_base(mut Crate crate, Knock knock)
+{
+    crate.knocks += knock.times;
+}
+
+// `Unit.Tick` as a function, for `base.Tick(...)` in an override
+void Unit_Tick_Harvester_base(mut Unit unit, Harvester harvester2, mut World world)
+{
+    unit.ticks++;
+    unit.cap = harvester2.MaxHealth;
+    if (world.Has<Weapon>(unit.gear)) unit.power = Weapon_Power_any(unit.gear, world);
+    var other = Entity<Harvester>(unit.target);
+    if (world.Has<Harvester>(other) && world.Get<Harvester>(other).hits > 0) unit.seen += 10;
+    if (world.Has<Harvester>(unit.target)) unit.seen += 100;
+    if (world.Has<Harvester>(unit.target) && world.Get<Harvester>(Entity<Harvester>(unit.target)).carried > 3) unit.seen++;
+    if (world.Has<Unit>(unit.target) && Unit_MaxHealth_any(unit.target, world) < 90) unit.seen += 1000;
+    if (world.HasPrevious<Unit>(unit.target)) unit.prior = Unit_MaxHealth_previous_any(unit.target, world);
+    if (world.Has<Unit>(unit.target) && unit.ticks % 3 == 0) Unit_TakeDamage_any(unit.target, world, 2, unit);
+}
+
+// `Unit.Tick` as a function, for `base.Tick(...)` in an override
+void Unit_Tick_Elite_base(mut Unit unit, Elite elite, mut World world)
+{
+    unit.ticks++;
+    unit.cap = elite.MaxHealth;
+    if (world.Has<Weapon>(unit.gear)) unit.power = Weapon_Power_any(unit.gear, world);
+    var other = Entity<Harvester>(unit.target);
+    if (world.Has<Harvester>(other) && world.Get<Harvester>(other).hits > 0) unit.seen += 10;
+    if (world.Has<Harvester>(unit.target)) unit.seen += 100;
+    if (world.Has<Harvester>(unit.target) && world.Get<Harvester>(Entity<Harvester>(unit.target)).carried > 3) unit.seen++;
+    if (world.Has<Unit>(unit.target) && Unit_MaxHealth_any(unit.target, world) < 90) unit.seen += 1000;
+    if (world.HasPrevious<Unit>(unit.target)) unit.prior = Unit_MaxHealth_previous_any(unit.target, world);
+    if (world.Has<Unit>(unit.target) && unit.ticks % 3 == 0) Unit_TakeDamage_any(unit.target, world, 2, unit);
+}
+
+void Elite_TakeDamage(mut Harvester harvester, mut Unit unit, Elite elite, int amount, Unit from)
+{
+    Unit_TakeDamage_Elite(unit, elite, amount, from);
+    harvester.hits++;
+    harvester.carried = 0;
+}
+
+void Unit_TakeDamage_Harvester(mut Unit unit, int amount, Unit from)
+{
+    unit.health -= amount - Harvester_Armor();
+    if (unit.health <= 0) unit.state = 2;
+}
+
+void Unit_TakeDamage_Elite(mut Unit unit, Elite elite, int amount, Unit from)
+{
+    unit.health -= amount - Elite_Armor(elite);
+    if (unit.health <= 0) unit.state = 2;
+}

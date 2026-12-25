@@ -1,0 +1,18 @@
+// What a level would: a floor of Unreal's own, a crate 2 meters over it, and a lift whose volume the crate falls into.
+// Far off, two pods in one place, of the project's own kinds 1 and 2: each stops at every kind but the other's, which it
+// overlaps, so each is two shapes, as PurrBodies.cpp writes one
+event(EarlySpawned) Rig(with Main)
+{
+    Spawn(Box3D.Body { type = Box3D.BodyType.Static, position = float3(0, 0, -50) }, Box3D.Box { size = float3(1000, 1000, 100), density = 0.001 },
+        Box3D.CollisionFilter { category = 1, mask = 0x400000003FFFFFEF });
+    Entity crate = Spawn(ASimulatedActor, ACrate, Transform { localPosition = float3(0, 0, 100) }, Box3D.Body, Box3D.Target, Box3D.Box { size = float3(100, 100, 100), density = 0.001 },
+        Box3D.CollisionFilter { category = 2, mask = 0x400000003FFFFFEF });
+    Spawn(ASimulatedActor, ALift { Crate = crate }, Transform { localPosition = float3(0, 0, 0) }, Box3D.Body { type = Box3D.BodyType.Kinematic }, Box3D.Target,
+        Box3D.Box { size = float3(300, 300, 40), sensor = true }, Box3D.CollisionFilter { category = 0x0000000200000002, mask = 0x400000E6000000E6 });
+    Entity second = Spawn(ASimulatedActor, APod, Transform { localPosition = float3(9000, 0, 0) }, Box3D.Body, Box3D.Target, Box3D.Sphere { radius = 50, density = 0.001 },
+        Box3D.CollisionFilter { category = 0x8000, mask = 0x400040003FFFBFFF }, UnrealSees { kinds = 0x4000 });
+    Spawn(Box3D.Part { of = second }, Box3D.Sphere { radius = 50, density = 0, sensor = true }, Box3D.CollisionFilter { category = 0x800000008000, mask = 0x4000 }, UnrealTwin { kind = 0x8000 });
+    Entity first = Spawn(ASimulatedActor, APod { Other = second }, Transform { localPosition = float3(9000, 0, 0) }, Box3D.Body, Box3D.Target, Box3D.Sphere { radius = 50, density = 0.001 },
+        Box3D.CollisionFilter { category = 0x4000, mask = 0x400080003FFF7FFF }, UnrealSees { kinds = 0x8000 });
+    Spawn(Box3D.Part { of = first }, Box3D.Sphere { radius = 50, density = 0, sensor = true }, Box3D.CollisionFilter { category = 0x400000004000, mask = 0x8000 }, UnrealTwin { kind = 0x4000 });
+}

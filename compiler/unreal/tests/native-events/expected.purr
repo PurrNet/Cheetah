@@ -1,0 +1,87 @@
+// Generated from the project's simulated C++ by purr. Do not edit: edit the C++.
+settings { title = "native-events"; tickRate = 60; maxPlayers = 16; zUp = true; meter = 100; }
+scene Main { }
+
+component ASimulatedActor
+{
+}
+
+component AGuard
+{
+    int Ticks = 0;
+    int Kept = 0;
+    int Worn = 0;
+}
+
+component ASentry
+{
+}
+
+component AMarshal
+{
+}
+
+[Tick]
+system AGuard_Watch(mut AGuard self, World purrWorld)
+{
+    Entity purrMe = this;
+    self.Ticks++;
+    if (purrWorld.Has<ASentry>(purrMe))
+    {
+        ASentry_Keep(self.Ticks, self);
+    }
+    else
+    {
+        AGuard_Keep(self.Ticks, self);
+    }
+    self.Worn = (purrWorld.Has<AMarshal>(purrMe) ? AMarshal_Armor() : purrWorld.Has<ASentry>(purrMe) ? ASentry_Armor() : AGuard_Armor());
+    if (self.Ticks == 2)
+    {
+        Send(PurrShown_AGuard_Salute { self = purrMe, line = 0, a0 = self.Ticks + 1 });
+        Send(PurrShown_AGuard_Cheer { self = purrMe, line = 1, a0 = "hail", a1 = 0.5 });
+    }
+    if (self.Ticks == 4)
+    {
+        Debug.Log($"{((purrWorld.Has<ASentry>(purrMe) ? ASentry_Name() : AGuard_Name()))}: armor {((purrWorld.Has<AMarshal>(purrMe) ? AMarshal_Armor() : purrWorld.Has<ASentry>(purrMe) ? ASentry_Armor() : AGuard_Armor()))}, kept {self.Kept}");
+    }
+}
+
+int AGuard_Armor()
+{
+    return 1;
+}
+
+void AGuard_Keep(int Coins, mut AGuard self)
+{
+    self.Kept += Coins;
+}
+
+string AGuard_Name()
+{
+    return "guard";
+}
+
+[Shown] event PurrShown_AGuard_Salute { Entity self; int line; int a0; }
+
+[Shown] event PurrShown_AGuard_Cheer { Entity self; int line; string a0; float a1; }
+
+int ASentry_Armor()
+{
+    return AGuard_Armor() + 4;
+}
+
+void ASentry_Keep(int Coins, mut AGuard self_AGuard)
+{
+    AGuard_Keep(Coins * 10, self_AGuard);
+}
+
+string ASentry_Name()
+{
+    return "knight";
+}
+
+int AMarshal_Armor()
+{
+    return ASentry_Armor() * 2;
+}
+

@@ -1,0 +1,59 @@
+// Generated from the project's simulated GDScript by Purr's Godot addon. Do not edit: edit the scripts.
+settings { title = "Test"; tickRate = 60; maxPlayers = 16; }
+scene Main { }
+component GodotSource { int node; } // Which node of the main scene an entity stands for
+component GodotScene { int scene; } // Which scene an entity code instantiated stands for
+
+component Marksman
+{
+    float hit_y = 0.0;
+    Entity seen;
+    int near = 0;
+    float drop = 0.0;
+}
+
+[Tick]
+system Marksman__step(mut Marksman marksman, mut Box3D.Body body, Box3D.Physics physics, ViewTime viewTime)
+{
+    body.rewind = true;
+    bool space_ok = physics.Rewind(viewTime, out var space);
+    if (!space_ok)
+    {
+        return;
+    }
+    bool shot_found = space.Raycast(body.position, body.position + float3(0, 0, -1) * 10.0, out var shot);
+    if (shot_found)
+    {
+        marksman.hit_y = shot.point.y;
+        marksman.seen = shot.entity;
+    }
+    mut float hull_radius = 0.5;
+    hull_radius = 1.5;
+    space.Overlap(Box3D.Sphere { radius = hull_radius }, body.position, body.rotation, out mut var crowd, false);
+    crowd.Remove(this);
+    if ((crowd.count > 0))
+    {
+        foreach (var other in crowd)
+        {
+            marksman.near += 1;
+        }
+    }
+    bool moved_hit = space.Cast(Box3D.Box { size = float3(1.0, 1.0, 1.0) }, body.position, quaternion.identity, body.position + float3(0, -1, 0) * 4.0, out var moved_cast, body, false, true);
+    float moved_fraction = moved_hit ? moved_cast.fraction : 1.0;
+    marksman.drop = moved_fraction * 4.0;
+}
+
+event(EarlySpawned) FillMain(with Main, mut Box3D.Physics physics)
+{
+    physics.gravity = float3(0.0, -9.8, 0.0);
+}
+
+// What this machine's code hears of Purr's own events (the runner's signals)
+[Embed] local event(PlayerJoined heard) PurrEmbed_PlayerJoined() { }
+[Embed] local event(verified PlayerJoined heard) PurrEmbed_PlayerJoined_Verified() { }
+[Embed] local event(PlayerLeft heard) PurrEmbed_PlayerLeft() { }
+[Embed] local event(verified PlayerLeft heard) PurrEmbed_PlayerLeft_Verified() { }
+[Embed] local event(verified Spawned heard) PurrEmbed_Spawned_Verified() { }
+[Embed] local event(verified Destroyed heard) PurrEmbed_Destroyed_Verified() { }
+[Embed] local event(verified Shown heard) PurrEmbed_Shown_Verified() { }
+[Embed] local event(verified Hidden heard) PurrEmbed_Hidden_Verified() { }

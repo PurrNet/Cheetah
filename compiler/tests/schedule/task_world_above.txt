@@ -1,0 +1,84 @@
+task_world_above: 9 systems each tick, 6 stages deep; 7 can run alongside others.
+A system starts once everything it runs after is done.
+
+stage 1  MoveCrates  (per entity)
+         reads Crate, Time
+         writes Transform
+         alongside MoveRocks, MoveCarriers, MoveEnemies, StartsSight, StartsLift, StartsSightAfter
+stage 1  MoveRocks  (per entity)
+         reads Rock, Time
+         writes Transform
+         alongside MoveCrates, MoveCarriers, MoveEnemies, StartsSight, StartsLift, StartsSightAfter
+stage 1  MoveCarriers  (per entity)
+         reads Carrier, Time
+         writes Transform
+         alongside MoveCrates, MoveRocks, MoveEnemies
+stage 1  MoveEnemies  (per entity)
+         reads Enemy, Time
+         writes Transform
+         alongside MoveCrates, MoveRocks, MoveCarriers
+
+stage 2  StartsSight  (per entity)
+         reads Tower
+         reads Transform of entities with Enemy and the entities above them, through World
+         starts Sight: what it reaches through its World before its first wait is this system's (reads Transform of entities with Enemy and the entities above them)
+         on one thread: it changes text or lists and starts tasks, which run in the order they start (task_world_above.purr:57)
+         after MoveCarriers: it writes Transform.localPosition of a (Carrier, Transform), which this reads
+         after MoveEnemies: it writes Transform.localPosition of a (Enemy, Transform), which this reads
+         alongside MoveCrates, MoveRocks
+
+stage 3  StartsLift  (per entity)
+         reads Tower
+         reads Transform of the entities above entities with Enemy, through World
+         starts Lift: what it reaches through its World before its first wait is this system's (reads Transform of the entities above entities with Enemy)
+         on one thread: it changes text or lists and starts tasks, which run in the order they start (task_world_above.purr:66)
+         after MoveCarriers: it writes Transform.localPosition of a (Carrier, Transform), which this reads (and through StartsSight)
+         after StartsSight: tasks start in order, and spawn and change text as they start
+         alongside MoveCrates, MoveRocks
+
+stage 4  StartsSightAfter  (per entity)
+         reads Tower
+         starts SightAfter: it reaches nothing through its World until it has waited, and what it reaches then is its task's, at the tick's end
+         on one thread: it changes text or lists and starts tasks, which run in the order they start (task_world_above.purr:75)
+         after StartsSight: tasks start in order, and spawn and change text as they start (and through StartsLift)
+         after StartsLift: tasks start in order, and spawn and change text as they start
+         alongside MoveCrates, MoveRocks
+
+stage 5  StartsSightPlain  (per entity)
+         reads Tower
+         reads any entity's Transform, through World
+         starts SightPlain: what it reaches through its World before its first wait is this system's (reads any entity's Transform)
+         on one thread: it changes text or lists and starts tasks, which run in the order they start (task_world_above.purr:84)
+         after MoveCrates: it writes Transform.localPosition, which this reads
+         after MoveRocks: it writes Transform.localPosition, which this reads
+         after MoveCarriers: it writes Transform.localPosition, which this reads (and through StartsSight)
+         after MoveEnemies: it writes Transform.localPosition, which this reads (and through StartsSight)
+         after StartsSight: tasks start in order, and spawn and change text as they start (and through StartsLift)
+         after StartsLift: tasks start in order, and spawn and change text as they start (and through StartsSightAfter)
+         after StartsSightAfter: tasks start in order, and spawn and change text as they start
+         alongside nothing
+
+stage 6  StartsBoth  (per entity)
+         reads Tower
+         reads Transform of entities with Crate or with Enemy and the entities above entities with Enemy, through World
+         starts Both: what it reaches through its World before its first wait is this system's (reads Transform of entities with Crate or with Enemy and the entities above entities with Enemy)
+         on one thread: it changes text or lists and starts tasks, which run in the order they start (task_world_above.purr:94)
+         after MoveCrates: it writes Transform.localPosition of a (Crate, Transform), which this reads (and through StartsSightPlain)
+         after MoveCarriers: it writes Transform.localPosition of a (Carrier, Transform), which this reads (and through StartsSight)
+         after MoveEnemies: it writes Transform.localPosition of a (Enemy, Transform), which this reads (and through StartsSight)
+         after StartsSight: tasks start in order, and spawn and change text as they start (and through StartsLift)
+         after StartsLift: tasks start in order, and spawn and change text as they start (and through StartsSightAfter)
+         after StartsSightAfter: tasks start in order, and spawn and change text as they start (and through StartsSightPlain)
+         after StartsSightPlain: tasks start in order, and spawn and change text as they start
+         alongside nothing
+
+Event handlers, at the end of the tick, as their events are sent:
+         EarlySpawned: Setup
+
+Tasks go on after the tick's changes, in the order they started; what they change applies after.
+Tasks that take the World reach other entities as they go on, one task at a time, so no system waits for that. What one reaches before its first wait is the reach of the code that starts it:
+         Sight: reads Transform of entities with Enemy and the entities above them; before its first wait too
+         Lift: reads Transform of the entities above entities with Enemy; before its first wait too
+         SightAfter: reads Transform of entities with Enemy and the entities above them; nothing before its first wait
+         SightPlain: reads any entity's Transform; before its first wait too
+         Both: reads Transform of entities with Crate or with Enemy and the entities above entities with Enemy; before its first wait too

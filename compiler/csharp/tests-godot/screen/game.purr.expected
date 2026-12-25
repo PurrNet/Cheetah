@@ -1,0 +1,110 @@
+settings
+{
+    title = "Screen";
+    tickRate = 60;
+}
+
+component Aimer2D
+{
+    float2 Target;
+    float2 Center;
+}
+
+event(PlayerJoined joined) Aimer2D_Arrive()
+{
+    Spawn(Aimer2D, Owner { player = joined.player });
+}
+
+[Tick]
+system Aimer2D_Follow(mut Aimer2D aimer2D, GodotInput playerInput, with Owner)
+{
+    aimer2D.Target = playerInput.screen0;
+    aimer2D.Center = playerInput.screen1;
+}
+
+scene Main { }
+
+component Turret
+{
+    float3 AimFrom;
+    float3 AimDir;
+    float3 Ground;
+    float2 Corner;
+    float2 Fraction;
+    float Fov;
+    bool Behind;
+}
+
+event(PlayerJoined joined) Turret_Arrive()
+{
+    Spawn(Turret, Owner { player = joined.player });
+}
+
+[Tick]
+system Turret_Aim(mut Turret turret, GodotInput playerInput, with Owner)
+{
+    turret.AimFrom = playerInput.screen2;
+    turret.AimDir = playerInput.screen3;
+    turret.Ground = Turret_Lift(playerInput.screen4);
+    turret.Corner = playerInput.screen5;
+    turret.Fraction = playerInput.screen6;
+    turret.Fov = playerInput.screen7;
+    turret.Behind = playerInput.screen8;
+}
+
+float3 Turret_Lift(float3 at)
+{
+    return at + float3(0, 1, 0);
+}
+
+// The player's input, made for what the code asks of the camera and the screen: each where it is, so a guess keeps it.
+input GodotInput
+{
+    [Absolute] float2 screen0;
+    [Absolute] float2 screen1;
+    [Absolute] float3 screen2;
+    [Absolute] float3 screen3;
+    [Absolute] float3 screen4;
+    [Absolute] float2 screen5;
+    [Absolute] float2 screen6;
+    [Absolute] float screen7;
+    [Absolute] bool screen8;
+
+    Sample(GodotScreen screen)
+    {
+        screen0 = screen.screen0;
+        screen1 = screen.screen1;
+        screen2 = screen.screen2;
+        screen3 = screen.screen3;
+        screen4 = screen.screen4;
+        screen5 = screen.screen5;
+        screen6 = screen.screen6;
+        screen7 = screen.screen7;
+        screen8 = screen.screen8;
+    }
+}
+
+// What the simulation's code asks of the player's camera and screen, worked out on the player's machine each frame
+// (the runner's sampler, godot.json's "screen") and sent as the player's input: the owner's for an
+// object a player owns, the host's for one nobody owns.
+local singleton GodotScreen
+{
+    // GetGlobalMousePosition() (Aimer2D.cs line 19), worked out as `(viewport.get_canvas_transform().affine_inverse() * mouse)`
+    float2 screen0;
+    // GetViewport().GetCamera2D().GetScreenCenterPosition() + GetViewportRect().Size * 0.5f (Aimer2D.cs line 20), worked out as `camera_2d.get_screen_center_position() + viewport.get_visible_rect().size * 0.5`
+    float2 screen1;
+    // camera.ProjectRayOrigin(mouse) (Turret.cs line 29), worked out as `camera_3d.project_ray_origin(mouse)`
+    float3 screen2;
+    // camera.ProjectRayNormal(GetViewport().GetMousePosition()) (Turret.cs line 30), worked out as `camera_3d.project_ray_normal(mouse)`
+    float3 screen3;
+    // camera.ProjectPosition(mouse, 10f) (Turret.cs line 31), worked out as `camera_3d.project_position(mouse, 10.0)`
+    float3 screen4;
+    // camera.UnprojectPosition(Vector3.Zero) (Turret.cs line 32), worked out as `camera_3d.unproject_position(Vector3.ZERO)`
+    float2 screen5;
+    // mouse / GetViewport().GetVisibleRect().Size (Turret.cs line 33), worked out as `mouse / viewport.get_visible_rect().size`
+    float2 screen6;
+    // camera.Fov * 0.5f (Turret.cs line 34), worked out as `camera_3d.fov * 0.5`
+    float screen7;
+    // camera.IsPositionBehind(new Vector3(0f, 0f, 5f)) (Turret.cs line 35), worked out as `camera_3d.is_position_behind(Vector3(0.0, 0.0, 5.0))`
+    bool screen8;
+}

@@ -1,0 +1,15 @@
+{ "version": 1, "assembly": "Weaver.Missing",
+  "identities": [
+    { "name": "Fixture.Elsewhere.Gone", "class": "Fixture.Elsewhere.Gone", "file": "Gone.cs", "line": 5, "transform": false,
+      "fields": [
+        { "name": "left", "key": "left", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "lit", "key": "lit", "kind": "local", "serialized": true, "lowered": "read", "shape": 0 }
+      ],
+      "requires": [],
+      "methods": [],
+      "commands": [] }
+  ],
+  "shapes": [
+    { "form": "number", "type": "int" }
+  ],
+  "enums": [] }

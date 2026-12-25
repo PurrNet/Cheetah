@@ -1,0 +1,734 @@
+// Plain foreach loops over a query's rows whose steps change what's around
+// them (row_folds_test.c): variables of their system, fields of a singleton
+// and of a struct, and lists, each in a form whose partial values, one for
+// each run of rows, put together in the runs' order are what the foreach
+// leaves: totals of whole numbers, bools, a least and a greatest, the best
+// row so far, the last value set and a list's Add. The rows' keys are what
+// makes the order matter: many are equal, some are NaN (each with bits of its
+// own, and whole runs of rows with nothing else), some an infinity, and zeros
+// of both signs. Beside those, loops that stay in order (Keep), each by one
+// thing and each with a result its rows at once would get wrong. Rows come
+// and go while the match runs, and from tick 4 Warm's rows put the tick
+// itself on the threads.
+
+component Body
+{
+    int id;
+    float x;
+    float key;   // What the least, the greatest and the best row go by
+    float zed;   // 0 or -0
+    double wide;
+    long big;
+    byte small;
+    int team;
+    float heat;  // Warm's alone
+    Entity friend;
+}
+
+component Fighter { }
+component Armored { }
+component Hot { } // Warm's rows: every body from tick 4 on
+component Ghost { } // Nothing has one: Nobody's rows
+
+struct Pick
+{
+    int id;
+    float at;
+    Entity who;
+}
+
+struct Probe
+{
+    int seen;
+    long sum;
+    Pick pick;
+}
+
+singleton Sums
+{
+    int count;
+    long sum;
+    int product;
+    byte bits;
+    int mask;
+    int flip;
+    int direct;      // Changed where it is, by the steps themselves
+    long directSum;
+    byte directBits;
+    int probed;      // A struct's fields
+    long probedSum;
+    int rounds;      // One loop three times a tick
+    int twice;       // Two loops, one total
+}
+
+singleton Flags
+{
+    bool any;
+    bool all;
+    bool hit;
+    bool clean;
+    bool far;
+    bool direct;
+    bool both;
+    bool never;
+}
+
+singleton Least
+{
+    int low;
+    long high;
+    float lowest;
+    float highest;
+    double wideLow;
+    double wideHigh;
+    float direct;
+    float zeroLow;
+    float zeroHigh;
+    float fromNan;
+    float onlyNan;
+    float keptNan;
+    float untouched;
+    float guarded;
+}
+
+singleton Best
+{
+    float nearest;
+    Entity who;
+    int whoId;
+    int strongest;
+    Entity champion;
+    Entity farthest;
+    float farthestAt;
+    byte smallest;
+    long biggest;
+    int biggestId;
+    double widest;
+    Pick pick;
+    float never;
+    Entity neverWho;
+    float last;
+    int lastId;
+    float infinite;
+    int infiniteId;
+    float open;
+    int openId;
+}
+
+singleton Last
+{
+    Entity found;
+    int last;
+    Pick pick;
+    float3 where;
+    int branch;
+    bool set;
+    int none;
+    Probe probe;
+}
+
+singleton Collected
+{
+    List<int> ids;
+    List<Entity> near;
+    List<Pick> picks;
+    List<int> direct;  // Added to where it is, by the steps themselves
+    List<float> keys;
+    int count;
+    long order;
+}
+
+singleton Mixed
+{
+    int count;
+    float least;
+    Entity nearest;
+    float nearestAt;
+    List<int> seen;
+    List<int> heard;
+    Entity last;
+}
+
+singleton Kept
+{
+    float mass;
+    int read;
+    int divided;
+    int halved;
+    int stepped;
+    int reset;
+    int tries;
+    Pick spot;
+    float half;
+    int named;
+    int tailed;
+    float low;
+    int bumps;
+}
+
+event Heard { int id; float at; }
+event Poke { int from; }
+
+scene Main { }
+
+event(EarlySpawned) Setup(with Main)
+{
+    mut Entity last = default;
+    for (var i = 0; i < 6000; i++)
+    {
+        mut var key = float((i * 7919) % 1000) * 0.25 - 60.0;
+        if (i % 16 == 5) key = Math.AsFloat(0x7fc00000 + i);           // NaN, each with bits of its own
+        if (i % 97 == 11) key = Math.AsFloat(0x7f800000);              // Infinity
+        if (i % 97 == 12) key = -Math.AsFloat(0x7f800000);
+        if (i >= 2000 && i < 2800) key = Math.AsFloat(0x7fc10000 + i); // Runs of rows with nothing but NaN
+        var e = Spawn(Body { id = i, x = float(i) * 0.5, key = key, zed = i % 3 == 0 ? 0.0 : -0.0,
+                             wide = double(i % 1777) * 0.125d - 100.0d, big = long(i) * 1000000007L - 2500000000000L,
+                             small = byte(i * 37 + 1), team = i % 3, friend = last });
+        if (i % 3 != 2) e.Add(Fighter);
+        if (i % 4 == 1) e.Add(Armored);
+        last = e;
+    }
+}
+
+// Work enough that a run of rows is worth a thread
+float Heavy(float x)
+{
+    mut var y = x * 0.001;
+    for (var i = 0; i < 24; i++) y = Math.Sin(y * 1.3 + 0.7) + Math.Cos(y * 0.9);
+    return y;
+}
+
+// A test that changes what it's handed: one a bool's `||` can't leave out for some rows and not others
+bool Bump(mut int tries, float h)
+{
+    tries = tries + 1;
+    return h > 1.0;
+}
+
+// A per-entity system on a field no loop below reads: it runs beside them
+system Warm(mut Body body, Time time, with Hot)
+{
+    mut var y = body.heat + float(body.id + time.tick) * 0.001;
+    for (var i = 0; i < 200; i++) y = Math.Sin(y * 1.3 + 0.7) + Math.Cos(y * 0.9);
+    body.heat = y;
+}
+
+// Rows come and go: the loops' rows aren't in the order they were made in
+system Hatch(query (Body body, with Armored) armored, Time time)
+{
+    if (time.tick != 2 && time.tick != 5) return;
+    foreach (var a in armored)
+    {
+        if (a.body.id % 9 == 4) a.entity.Destroy();
+        else if (a.body.id % 9 == 1)
+        {
+            Spawn(Body { id = 6000 * int(time.tick) + a.body.id, x = a.body.x + 0.25, key = a.body.key,
+                         zed = a.body.zed, wide = a.body.wide + 0.5d, big = a.body.big + 7L, small = a.body.small,
+                         team = 2, friend = a.entity }, Fighter);
+        }
+    }
+}
+
+system Ignite(query (Body body, without Hot) cold, Time time)
+{
+    if (time.tick != 4) return;
+    foreach (var c in cold)
+    {
+        if (c.body.id >= 0) c.entity.Add(Hot);
+    }
+}
+
+// Totals of whole numbers: an int's, a long's and a byte's, which wrap; in variables, in a singleton's fields
+// where they are, and in a struct's
+system Total(query (Body body) bodies, Time time, mut Sums sums)
+{
+    var tick = int(time.tick);
+    mut var count = tick;
+    mut var sum = 5L;
+    mut var product = 3;
+    mut byte bits = 0;
+    mut var mask = -1;
+    mut var flip = tick;
+    mut Probe probe = default;
+    foreach (var b in bodies)
+    {
+        var h = Heavy(b.body.x);
+        if (h > 1.5) count++;
+        count -= 2;
+        sum += b.body.big * 1000003L;
+        product *= b.body.id | 1;
+        bits |= b.body.small & 0x55;
+        if (b.body.id % 3 == 0) mask &= b.body.id | 0x7ff00000;
+        flip ^= b.body.id * 2654435 + tick;
+        sums.direct += b.body.team + 1;
+        sums.directSum -= b.body.big;
+        sums.directBits ^= b.body.small;
+        probe.seen += 1;
+        probe.sum += b.body.id;
+        if (h < 0) probe.seen--;
+    }
+    sums.count = count;
+    sums.sum = sum;
+    sums.product = product;
+    sums.bits = bits;
+    sums.mask = mask;
+    sums.flip = flip;
+    sums.probed = probe.seen;
+    sums.probedSum = probe.sum;
+}
+
+// One loop three times a tick, into one total; and two loops into another
+system Thrice(query (Body body, with Fighter) fighters, query (Body body, with Armored) armored, mut Sums sums)
+{
+    mut var total = 0;
+    for (var round = 0; round < 3; round++)
+    {
+        foreach (var f in fighters)
+        {
+            if (Heavy(f.body.x + float(round)) > 1.2) continue;
+            total += f.body.id + round;
+        }
+    }
+    sums.rounds = total;
+    mut var twice = 1;
+    foreach (var f in fighters)
+    {
+        if (Heavy(f.body.x) < 1.0) twice += f.body.team;
+    }
+    if (twice > 0)
+    {
+        foreach (var a in armored)
+        {
+            if (Heavy(a.body.x) < 1.0) twice *= a.body.id | 1;
+        }
+    }
+    sums.twice = twice;
+}
+
+// Bools: any and all, as the language writes them, and set under a guard
+system Flag(query (Body body) bodies, Time time, mut Flags flags)
+{
+    var tick = int(time.tick);
+    mut var any = false;
+    mut var all = true;
+    mut var hit = false;
+    mut var clean = true;
+    mut var far = false;
+    mut var both = false;
+    mut var never = false;
+    flags.direct = false;
+    foreach (var b in bodies)
+    {
+        var h = Heavy(b.body.x);
+        any = any || b.body.id == 4999 - 1000 * tick;
+        all = all && (h < 1.9 || b.body.id % 1000 != tick * 100);
+        if (b.body.id == 3000 + tick * 500) hit = true;
+        if (h > 1.99 && b.body.id % 7 == tick) clean = false;
+        far = far || Heavy(b.body.x + 1.0) > 1.97 + float(tick % 2);
+        flags.direct = flags.direct || b.body.small == 200 + tick;
+        both = both || b.body.id == 77 + tick * 2000;
+        if (b.body.id == 5900 && tick > 3) both = true;
+        never = never || b.body.id < 0;
+    }
+    flags.any = any;
+    flags.all = all;
+    flags.hit = hit;
+    flags.clean = clean;
+    flags.far = far;
+    flags.both = both;
+    flags.never = never;
+}
+
+// A least and a greatest, with the variable first and with the value first: of ints and longs, and of floats and
+// doubles, among them NaN (which Math.Min and Math.Max give way to), zeros of both signs and equal values
+system Lowest(query (Body body) bodies, Time time, mut Least least)
+{
+    var tick = int(time.tick);
+    mut var low = 9000 - 3000 * tick; // Under every row's from tick 3 on
+    mut var high = -5L;
+    mut var lowest = 100.0 - 60.0 * float(tick);
+    mut var highest = -1000.0;
+    mut var wideLow = 1000.0d;
+    mut var wideHigh = -1000.0d;
+    mut var zeroLow = 1.0;
+    mut var zeroHigh = -1.0;
+    mut var fromNan = Math.AsFloat(0x7fc0beef);
+    mut var onlyNan = Math.AsFloat(0x7fc0f00d);
+    mut var keptNan = Math.AsFloat(0x7fc0cafe);
+    mut var untouched = Math.AsFloat(0x7fc0d00d);
+    mut var guarded = 50.0;
+    least.direct = 1000.0;
+    foreach (var b in bodies)
+    {
+        var h = Heavy(b.body.x);
+        low = Math.Min(low, b.body.id * 3 + int(h * 100.0));
+        high = Math.Max(b.body.big, high);
+        lowest = Math.Min(lowest, b.body.key);
+        highest = Math.Max(b.body.key, highest);
+        wideLow = Math.Min(wideLow, b.body.wide);
+        wideHigh = Math.Max(b.body.wide, wideHigh);
+        if (b.body.team != 1) least.direct = Math.Min(least.direct, b.body.key + h);
+        zeroLow = Math.Min(zeroLow, b.body.zed);
+        zeroHigh = Math.Max(b.body.zed, zeroHigh);
+        fromNan = Math.Max(fromNan, b.body.key);
+        // Rows whose keys are NaN and nothing else: value first, the last one's bits; variable first, its own
+        if (b.body.id > 2100 && b.body.id < 2700)
+        {
+            onlyNan = Math.Min(b.body.key, onlyNan);
+            keptNan = Math.Min(keptNan, b.body.key);
+        }
+        if (b.body.id < 0) untouched = Math.Max(b.body.key, untouched);
+        if (b.body.id % 1000 == 999 - tick) guarded = Math.Min(b.body.key, guarded);
+    }
+    least.low = low;
+    least.high = high;
+    least.lowest = lowest;
+    least.highest = highest;
+    least.wideLow = wideLow;
+    least.wideHigh = wideHigh;
+    least.zeroLow = zeroLow;
+    least.zeroHigh = zeroHigh;
+    least.fromNan = fromNan;
+    least.onlyNan = onlyNan;
+    least.keptNan = keptNan;
+    least.untouched = untouched;
+    least.guarded = guarded;
+}
+
+// The best row so far, and what's kept of it: the first of equal ones by `<` and `>`, the last by `<=` and `>=`;
+// keys that are NaN, which win nothing; a variable that's NaN, which nothing beats; tests before the comparison
+// and after it; the variable on either side; a singleton's fields where they are
+system Finest(query (Body body) bodies, Time time, mut Best best)
+{
+    var tick = int(time.tick);
+    mut var nearest = 1000.0 - 1057.0 * float(tick % 2); // Under every key it's offered on odd ticks from 3: nothing wins
+    mut Entity who = default;
+    mut var whoId = -1;
+    mut var strongest = -1;
+    mut Entity champion = default;
+    mut byte smallest = 255;
+    mut var biggest = -9000000000000L;
+    mut var biggestId = -1;
+    mut var widest = -500.0d;
+    mut Pick pick = default;
+    mut var never = Math.AsFloat(0x7fc0abcd);
+    mut Entity neverWho = default;
+    mut var last = 500.0;
+    mut var lastId = -1;
+    mut var infinite = Math.AsFloat(0x7f800000);
+    mut var infiniteId = -1;
+    mut var open = Math.AsFloat(0x7f800000);
+    mut var openId = -1;
+    best.farthestAt = -70.0;
+    best.farthest = default;
+    foreach (var b in bodies)
+    {
+        var h = Heavy(b.body.x);
+        var d = b.body.key + float(tick);
+        if (b.body.id % 10 != 3 && b.body.id % 97 != 12 && d < nearest)
+        {
+            nearest = d;
+            who = b.entity;
+            whoId = b.body.id;
+        }
+        if (b.body.team >= strongest)
+        {
+            champion = b.entity;
+            strongest = b.body.team;
+        }
+        if (best.farthestAt < b.body.key && h < 1.9)
+        {
+            best.farthest = b.entity;
+            best.farthestAt = b.body.key;
+        }
+        if (b.body.small <= smallest) smallest = b.body.small;
+        if (b.body.big > biggest)
+        {
+            biggest = b.body.big;
+            biggestId = b.body.id;
+        }
+        if (b.body.team != 1 && widest <= b.body.wide && b.body.id % 5 != tick)
+        {
+            pick = Pick { id = b.body.id, at = h, who = b.entity };
+            widest = b.body.wide;
+        }
+        if (b.body.key < never)
+        {
+            never = b.body.key;
+            neverWho = b.entity;
+        }
+        if (b.body.key <= last)
+        {
+            last = b.body.key;
+            lastId = b.body.id;
+        }
+        if (b.body.key >= infinite)
+        {
+            infinite = b.body.key;
+            infiniteId = b.body.id;
+        }
+        // Only rows whose keys are NaN are offered: an infinity that `<=` would let an infinity take stays as it was
+        if (b.body.id > 2100 && b.body.id < 2700 && b.body.key <= open)
+        {
+            open = b.body.key;
+            openId = b.body.id;
+        }
+    }
+    best.open = open;
+    best.openId = openId;
+    best.nearest = nearest;
+    best.who = who;
+    best.whoId = whoId;
+    best.strongest = strongest;
+    best.champion = champion;
+    best.smallest = smallest;
+    best.biggest = biggest;
+    best.biggestId = biggestId;
+    best.widest = widest;
+    best.pick = pick;
+    best.never = never;
+    best.neverWho = neverWho;
+    best.last = last;
+    best.lastId = lastId;
+    best.infinite = infinite;
+    best.infiniteId = infiniteId;
+}
+
+// The last value set: under a guard, in two branches, a struct and a vector, a singleton's fields where they
+// are and a struct's, and one no row sets
+system Latest(query (Body body) bodies, Time time, mut Last last)
+{
+    var tick = int(time.tick);
+    mut Entity found = default;
+    mut var id = -1;
+    mut Pick pick = default;
+    mut var where = float3(0.0, 0.0, 0.0);
+    mut var branch = 0;
+    mut var set = false;
+    mut var none = 17 + tick;
+    mut Probe probe = default;
+    foreach (var b in bodies)
+    {
+        var h = Heavy(b.body.x);
+        if (b.body.small == 3 + tick) found = b.entity;
+        id = b.body.id;
+        if (h > 1.0 && b.body.id % 11 == tick) pick = Pick { id = b.body.id, at = h, who = b.body.friend };
+        if (b.body.id % 100 == 42) where = float3(b.body.x, h, float(b.body.team));
+        if (b.body.id % 500 == 250 + tick) branch = b.body.id;
+        else if (b.body.id % 700 == 350) branch = -b.body.id;
+        if (b.body.id == 1234 + tick) set = true;
+        if (b.body.id < 0) none = b.body.id;
+        if (b.body.id % 900 == 1) last.branch = b.body.id + tick;
+        if (b.body.id % 800 == 2) probe.pick = Pick { id = b.body.id, at = b.body.x, who = b.entity };
+        if (b.body.id % 600 == 3) probe.seen = b.body.id;
+    }
+    last.found = found;
+    last.last = id;
+    last.pick = pick;
+    last.where = where;
+    last.set = set;
+    last.none = none + branch;
+    last.probe = probe;
+}
+
+// Lists the rows add to: an int's, an entity's and a struct's of the system's own, and a singleton's where it is
+system Collect(query (Body body) bodies, Time time, mut Collected collected)
+{
+    var tick = int(time.tick);
+    mut List<int> ids = [];
+    mut List<Entity> near = [];
+    mut List<Pick> picks = [];
+    mut List<float> keys = [float(tick) * 1.5];
+    collected.direct.Clear();
+    foreach (var b in bodies)
+    {
+        var h = Heavy(b.body.x);
+        if (b.body.id % 2 == tick % 2) ids.Add(b.body.id);
+        if (h < 0.5)
+        {
+            near.Add(b.entity);
+            collected.direct.Add(b.body.id + 1);
+        }
+        if (b.body.id % 50 == 7) picks.Add(Pick { id = b.body.id, at = h, who = b.entity });
+        if (b.body.id > 4000 && b.body.id < 4100)
+        {
+            keys.Add(b.body.key);
+            keys.Add(h);
+        }
+    }
+    mut var order = 0L;
+    foreach (var id in ids) order = order * 31L + id;
+    collected.order = order;
+    collected.count = ids.count * 1000 + near.count + picks.count + keys.count;
+    collected.ids = ids;
+    collected.near = near;
+    collected.picks = picks;
+    collected.keys = keys;
+}
+
+// Every form in one loop, with events between them: what the rows send comes in their order as before
+system Blend(query (Body body, with Fighter) fighters, Time time, mut Mixed mixed)
+{
+    var tick = int(time.tick);
+    mut var count = 0;
+    mut var least = 1000.0;
+    mut Entity last = default;
+    mixed.nearestAt = 1000.0;
+    mixed.seen.Clear();
+    foreach (var f in fighters)
+    {
+        var h = Heavy(f.body.x);
+        if (h > 1.2) continue;
+        count += 1;
+        if (f.body.id % 40 == tick) Send(Heard { id = f.body.id, at = h });
+        least = Math.Min(least, f.body.key);
+        if (f.body.key < mixed.nearestAt)
+        {
+            mixed.nearestAt = f.body.key;
+            mixed.nearest = f.entity;
+        }
+        if (f.body.id % 64 == 9) mixed.seen.Add(f.body.id);
+        if (f.body.id % 1000 == 500) last = f.entity;
+        if (f.body.id % 40 == 39 - tick) f.entity.Send(Poke { from = f.body.team });
+    }
+    mixed.count = count;
+    mixed.least = least;
+    mixed.last = last;
+}
+
+// Kept in order, each by one thing, and each with a result that its rows at once would get wrong: a float total;
+// a total a step reads; a total divided; a count's value taken; a total that's set too; a bool whose test changes
+// something; a struct set and a field of it counted; a least kept as other than what was compared; text collected;
+// a list cleared as it's added to; a least whose guard goes on to a test that changes something
+system Keep(query (Body body, with Armored) armored, mut Kept kept)
+{
+    mut var mass = 0.0;
+    foreach (var a in armored)
+    {
+        var h = Heavy(a.body.x);
+        if (h > 1.5) continue;
+        mass += h * 0.37;
+    }
+    kept.mass = mass;
+    mut var read = 0;
+    foreach (var a in armored)
+    {
+        read += a.body.team;
+        if (read % 5 == 0 && Heavy(a.body.x) > 1.0) read += 3;
+    }
+    kept.read = read;
+    mut var divided = 2000000000;
+    mut var halved = 0;
+    foreach (var a in armored)
+    {
+        if (Heavy(a.body.x) > 1.0)
+        {
+            divided /= 2;
+            halved++;
+        }
+        divided += a.body.id;
+    }
+    kept.divided = divided;
+    kept.halved = halved;
+    mut var stepped = 0;
+    mut var sum = 0;
+    foreach (var a in armored)
+    {
+        var now = stepped++;
+        if (Heavy(a.body.x) < 1.0) sum += now;
+    }
+    kept.stepped = stepped + sum;
+    mut var reset = 0;
+    foreach (var a in armored)
+    {
+        if (Heavy(a.body.x) > 1.0) reset = 0;
+        reset += a.body.team + 1;
+    }
+    kept.reset = reset;
+    mut var tried = false;
+    mut var tries = 0;
+    foreach (var a in armored)
+    {
+        mut var n = 0;
+        tried = tried || Bump(n, Heavy(a.body.x));
+        tries += n;
+    }
+    kept.tries = tries;
+    foreach (var a in armored)
+    {
+        if (Heavy(a.body.x) > 1.0) kept.spot = Pick { id = a.body.id, at = a.body.x, who = a.entity };
+        kept.spot.id += 1;
+    }
+    mut var half = 1000000.0;
+    foreach (var a in armored)
+    {
+        var h = Heavy(a.body.x);
+        if (h < half) half = h * 0.5 + 0.6;
+    }
+    kept.half = half;
+    mut List<string> names = [];
+    foreach (var a in armored)
+    {
+        if (Heavy(a.body.x) > 1.0) names.Add($"{a.body.id}");
+    }
+    mut var named = 0;
+    foreach (var name in names) named += name.length;
+    kept.named = named;
+    mut List<int> tail = [];
+    foreach (var a in armored)
+    {
+        if (Heavy(a.body.x) > 1.0) tail.Clear();
+        tail.Add(a.body.id);
+    }
+    mut var tailed = tail.count * 1000003;
+    foreach (var id in tail) tailed += id;
+    kept.tailed = tailed;
+    mut var low = 1000000.0;
+    mut var bumps = 0;
+    foreach (var a in armored)
+    {
+        mut var n = 0;
+        var h = Heavy(a.body.x);
+        if (h < low && Bump(n, h)) low = h;
+        bumps += n;
+    }
+    kept.low = low;
+    kept.bumps = bumps;
+}
+
+// Rows nothing in the program can be: the loops are ones that go at once, in every form, their tasks have no
+// rows' code at all, and the game's C still compiles with every warning an error (a task's variables that only
+// its rows' code reads were unused there)
+system Nobody(query (Body body, with Ghost) nobody, mut Kept kept, mut Collected collected)
+{
+    mut var count = 0;
+    mut var least = 1000000.0;
+    mut Entity who = default;
+    mut var last = 0;
+    mut List<int> ids = [];
+    foreach (var b in nobody)
+    {
+        count += b.body.id;
+        kept.read++;
+        ids.Add(b.body.id);
+        collected.direct.Add(b.body.id);
+        if (b.body.x < least)
+        {
+            least = b.body.x;
+            who = b.entity;
+        }
+        last = b.body.id;
+    }
+    foreach (var b in nobody) Send(Heard { id = b.body.id, at = b.body.x });
+    kept.read += count + last + ids.count + (least < 5.0 ? 1 : 0) + (who != default ? 1 : 0);
+}
+
+event(Heard heard) Hear(mut Mixed mixed)
+{
+    mixed.heard.Add(heard.id);
+}
+
+event(Poke poke) Poked(Body body, mut Mixed mixed)
+{
+    mixed.heard.Add(-body.id - poke.from);
+}

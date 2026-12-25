@@ -1,0 +1,215 @@
+{
+ "purrbake": 1,
+ "host": "web",
+ "animators": {
+  "controllers": [
+   {
+    "name": "K_FighterRig",
+    "called": "FighterRig",
+    "parameters": [
+     {
+      "name": "speed",
+      "kind": "Float",
+      "value": 0
+     },
+     {
+      "name": "strike",
+      "kind": "Trigger",
+      "value": 0
+     }
+    ],
+    "layers": [
+     {
+      "name": "Base",
+      "weight": 1,
+      "blending": "Override",
+      "machine": 0,
+      "anys": [
+       {
+        "destination": 2,
+        "conditions": [
+         {
+          "mode": "If",
+          "parameter": "strike"
+         }
+        ],
+        "hasExitTime": false,
+        "exitTime": 0,
+        "fixedDuration": true,
+        "duration": 0.02,
+        "offset": 0,
+        "canTransitionToSelf": false,
+        "name": ""
+       }
+      ]
+     }
+    ],
+    "machines": [
+     {
+      "defaultState": 0
+     }
+    ],
+    "states": [
+     {
+      "name": "Idle",
+      "tag": "",
+      "machine": 0,
+      "motion": 0,
+      "speed": 1,
+      "transitions": [
+       {
+        "destination": 1,
+        "conditions": [
+         {
+          "mode": "Greater",
+          "parameter": "speed",
+          "threshold": 0.1
+         }
+        ],
+        "hasExitTime": false,
+        "exitTime": 0,
+        "fixedDuration": true,
+        "duration": 0.05,
+        "offset": 0,
+        "canTransitionToSelf": true,
+        "name": ""
+       }
+      ]
+     },
+     {
+      "name": "Run",
+      "tag": "",
+      "machine": 0,
+      "motion": 1,
+      "speed": 1,
+      "transitions": [
+       {
+        "destination": 0,
+        "conditions": [
+         {
+          "mode": "LessOrEqual",
+          "parameter": "speed",
+          "threshold": 0.1
+         }
+        ],
+        "hasExitTime": false,
+        "exitTime": 0,
+        "fixedDuration": true,
+        "duration": 0.05,
+        "offset": 0,
+        "canTransitionToSelf": true,
+        "name": ""
+       }
+      ]
+     },
+     {
+      "name": "Strike",
+      "tag": "",
+      "machine": 0,
+      "motion": 2,
+      "speed": 1,
+      "transitions": [
+       {
+        "destination": 0,
+        "conditions": [],
+        "hasExitTime": true,
+        "exitTime": 1,
+        "fixedDuration": true,
+        "duration": 0.05,
+        "offset": 0,
+        "canTransitionToSelf": true,
+        "name": ""
+       }
+      ]
+     }
+    ],
+    "motions": [
+     {
+      "clip": "C_FighterRig_0_Idle_0"
+     },
+     {
+      "clip": "C_FighterRig_0_Run_1"
+     },
+     {
+      "clip": "C_FighterRig_0_Strike_2"
+     }
+    ],
+    "bones": [],
+    "at": 1
+   }
+  ],
+  "clips": [
+   {
+    "name": "C_FighterRig_0_Idle_0",
+    "called": "Idle",
+    "length": 1,
+    "loop": true,
+    "events": []
+   },
+   {
+    "name": "C_FighterRig_0_Run_1",
+    "called": "Run",
+    "length": 0.8,
+    "loop": true,
+    "events": []
+   },
+   {
+    "name": "C_FighterRig_0_Strike_2",
+    "called": "Strike",
+    "length": 0.4,
+    "loop": false,
+    "events": [
+     {
+      "time": 0.2,
+      "function": "StrikeHit",
+      "float": 25,
+      "int": 1,
+      "string": ""
+     }
+    ]
+   }
+  ],
+  "clipEvents": [
+   {
+    "function": "StrikeHit",
+    "type": "StrikeHit",
+    "fields": [
+     {
+      "name": "damage",
+      "type": "float"
+     },
+     {
+      "name": "slot",
+      "type": "int"
+     }
+    ]
+   }
+  ],
+  "players": [
+   {
+    "controller": "K_FighterRig",
+    "classes": [
+     "Fighter"
+    ]
+   }
+  ],
+  "uses": [
+   {
+    "class": "Fighter",
+    "kind": "state",
+    "name": "Idle",
+    "type": "",
+    "layer": -1,
+    "at": 2
+   },
+   {
+    "class": "Fighter",
+    "kind": "parameter",
+    "name": "strike",
+    "type": "Trigger",
+    "layer": -1,
+    "at": 3
+   }
+  ]
+ }
+}

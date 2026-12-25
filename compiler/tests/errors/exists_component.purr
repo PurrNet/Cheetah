@@ -1,0 +1,9 @@
+// expect: Exists takes one entity handle: 'world.Exists(target)'
+// expect: to ask whether the entity has a component, write 'world.Has<Health>(target)'
+component Health { int value; }
+component Seeker { Entity target; }
+scene Main { }
+system Read(Seeker seeker, World world)
+{
+    if (world.Exists<Health>(seeker.target)) return;
+}

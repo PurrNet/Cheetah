@@ -1,0 +1,45 @@
+// Written by @purrnet/vite from the game's simulated TypeScript. Don't edit it: it's written again
+// each time the TypeScript changes, and purr's errors in it are said at the TypeScript's lines.
+settings
+{
+    title = "input-guess";
+}
+
+scene Main { }
+
+/// What a late player's guessed input does with each field.
+input Aim
+{
+    [Absolute] float3 at;
+    [DontExtrapolate] bool jump;
+    float move;
+
+    Sample(Devices devices)
+    {
+        jump = devices.keyboard.space.pressed;
+        move = devices.gamepad.leftStick.x;
+    }
+}
+
+component Walker
+{
+    float3 target;
+    float jumps;
+    float speed;
+}
+
+event(PlayerJoined e) Walker_joined()
+{
+    Spawn(Walker, Transform { localPosition = float3(0, 0, 0) }, Owner { player = e.player });
+}
+
+[Tick]
+system Walker_step(Aim aim, mut Walker purrSelf)
+{
+    purrSelf.target = aim.at;
+    if (aim.jump)
+    {
+        purrSelf.jumps += 1.0;
+    }
+    purrSelf.speed = aim.move;
+}

@@ -1,0 +1,38 @@
+// Written by @purrnet/vite from the game's simulated TypeScript. Don't edit it: it's written again
+// each time the TypeScript changes, and purr's errors in it are said at the TypeScript's lines.
+using Box3D;
+settings
+{
+    title = "joints";
+}
+
+scene Main { }
+
+component CrateState
+{
+    float holds;
+}
+
+component Crate { }
+
+event(EarlySpawned) CrateState_setup(with Main)
+{
+    Entity<Crate> a = Spawn(Crate, CrateState, Body { position = float3(0.0, 2.0, 0.0), mass = 2.0 }, Box { size = float3(1.0, 1.0, 1.0) });
+    Entity<Crate> b = Spawn(Crate, CrateState, Body { position = float3(1.0, 2.0, 0.0), mass = 2.0 }, Box { size = float3(1.0, 1.0, 1.0) });
+    Spawn(Joint { a = a, b = b }, WeldJoint, Measured { breakForce = 50.0, breakTorque = 20.0 });
+    Spawn(Joint { a = a, b = b }, WeldJoint);
+    Spawn(Joint { a = a, b = b }, RevoluteJoint, Measured { breakTorque = 20.0 });
+    Spawn(Joint { a = a, b = b }, WeldJoint);
+}
+
+event(Destroyed) CrateState_left(CrateState purrSelf)
+{
+    Entity<Crate> a = Spawn(Crate, CrateState, Body { position = float3(0.0, 4.0, 0.0), mass = 2.0 }, Box { size = float3(1.0, 1.0, 1.0) });
+    Entity<Crate> b = Spawn(Crate, CrateState, Body { position = float3(1.0, 4.0, 0.0), mass = 2.0 }, Box { size = float3(1.0, 1.0, 1.0) });
+    Spawn(Joint { a = a, b = b }, DistanceJoint { length = 1.0 }, Measured { breakForce = purrBreaksPast(purrSelf.holds) });
+}
+
+float purrBreaksPast(float force)
+{
+    return force > 0 ? force : 3.4028235e38;
+}

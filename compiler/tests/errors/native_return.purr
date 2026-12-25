@@ -1,0 +1,3 @@
+// expect: must return a plain value or void
+scene Main { }
+[Native] List<int> Bad() { return [1]; }

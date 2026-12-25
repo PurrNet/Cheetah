@@ -1,0 +1,28 @@
+using Godot;
+using PurrNet.Cheetah;
+
+// lever.gd in C#: opens a bridge under the ball on it and shuts it again, then has a crate made over it
+public partial class RigLever : SimulatedIdentity
+{
+    [Export] public CollisionShape3D Deck;
+    [Export] public PackedScene Crate;
+    public int Ticks;
+    public bool Open;   // as simulated code reads it back
+
+    [Simulate]
+    void Step()
+    {
+        Ticks++;
+        if (Ticks == 30)
+            Deck.Disabled = true;
+        if (Ticks == 90)
+            Deck.SetDeferred("disabled", false);
+        if (Ticks == 100)
+        {
+            var made = Crate.Instantiate<RigCrate>();
+            made.Position = new Vector3(0, 7, 0);
+            AddSibling(made);
+        }
+        Open = Deck.Disabled;
+    }
+}

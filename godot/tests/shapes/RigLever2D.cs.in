@@ -1,0 +1,16 @@
+using Godot;
+using PurrNet.Cheetah;
+
+// lever2d.gd in C#: takes a hollow polygon away from under the ball in it
+public partial class RigLever2D : SimulatedIdentity2D
+{
+    [Export] public CollisionPolygon2D Hull;
+    public int Ticks;
+
+    [Simulate]
+    void Step()
+    {
+        if (++Ticks == 30)
+            Hull.Disabled = true;
+    }
+}

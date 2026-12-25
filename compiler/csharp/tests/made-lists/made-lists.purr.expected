@@ -1,0 +1,48 @@
+singleton Tally
+{
+    int sum;
+    int pairs;
+    int most;
+    List<int> kept;
+}
+
+scene Main { }
+
+[Tick]
+system MadeLists_Count(mut Tally tally)
+{
+    tally.sum = 0;
+    {
+        List<int> iItems = [0, 1, 2];
+        foreach (var i in iItems) tally.sum += i;
+    }
+    {
+        List<int> wasItems = tally.kept;
+        foreach (int was in wasItems)
+        {
+            if (was > 0) tally.kept.Add(was - 1);
+        }
+    }
+    var jItems = 3;
+    {
+        Set<int> jItems2 = [4, 5];
+        foreach (var j in jItems2) tally.pairs += j * jItems;
+    }
+    if (tally.sum > 0)
+    {
+        {
+            List<int> stepItems = [1, 2, 3];
+            foreach (var step in stepItems) tally.most = MadeLists_Most([step, tally.most]);
+        }
+    }
+}
+
+int MadeLists_Most(List<int> values)
+{
+    mut var most = 0;
+    foreach (var value in values)
+    {
+        if (value > most) most = value;
+    }
+    return most;
+}

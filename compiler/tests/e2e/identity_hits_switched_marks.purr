@@ -1,0 +1,5 @@
+// What purr unity writes on the entity of a collider's object under a Rigidbody whose script hears its touches, where
+// the game's code may make the collider a trigger or solid (compiler/cli/unity_physics.inc, physics_part_hears), for the
+// Boot compiler/csharp/tests/identity-hits-switched's Rules.cs makes with no bake. The glue that sends the part its
+// touches while it's a trigger is unity.json's "partsSwitchedSource", as the build adds it (compiler/tests/CMakeLists.txt).
+event(EarlySpawned) MarkBoot(with Boot, with Box3D.Part) { this.Add(Box3D.PartSwitches { above = false }); }

@@ -1,0 +1,10 @@
+// expect: an array holds 1 to 4096 elements in total, and this one would hold 8192
+// expect: for more, use a list: 'List<float>'
+component Body
+{
+    float[8192] trail;
+}
+
+scene Main
+{
+}

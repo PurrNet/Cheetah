@@ -1,0 +1,4 @@
+// expect: Decode takes a List<byte> with the PNG's bytes, not string
+singleton Field { Grid2<Color> cells; string path; }
+scene Main { }
+event(EarlySpawned) Setup(with Main, mut Field field) { field.cells.Decode(field.path)!; }

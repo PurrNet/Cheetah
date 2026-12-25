@@ -1,0 +1,83 @@
+Wrong.h:19:35: error: PUE0004: FOpened can't keep Which: a collision component is named by the class that has it
+   19 | 	UPROPERTY() UPrimitiveComponent* Which = nullptr;
+      | 	                                 ^
+      = note: write UPROPERTY() UPrimitiveComponent* Which; in the ASimulatedActor, and keep that Actor here
+Wrong.h:33:35: error: PUE0003: a COMMAND can't be sent a collision component, which its Actor names
+   33 | 	COMMAND(WithOwnership) void Open(UPrimitiveComponent* Which) { Hp = 0; }
+      | 	                                 ^
+      = note: send the Actor, or which of them is meant, and have it take its own: a UPROPERTY of the class's, as Door->Shield
+Wrong.h:36:2: error: PUE0014: Shield is a component of the Actor's, and stays the same one
+   36 | 	ON_CHANGED(Shield) void Swapped() {}
+      | 	^
+      = note: read the component in a SIMULATE method, and keep what you compare in a UPROPERTY
+Wrong.cpp:5:30: error: PUE0005: the match has no ProbeOnly, a probe of Unreal's own physics
+    5 | 	Shield->SetCollisionEnabled(ECollisionEnabled::ProbeOnly);
+      | 	                            ^
+      = note: write ECollisionEnabled::QueryOnly: it stops nothing, traces find it, and an ON(Touched) method hears what comes into it
+Wrong.cpp:6:30: error: PUE0005: this is bool, and an ECollisionEnabled goes here
+    6 | 	Shield->SetCollisionEnabled(false);
+      | 	                            ^
+      = note: write ECollisionEnabled::QueryAndPhysics for on and ECollisionEnabled::NoCollision for off, or bOn ? ECollisionEnabled::QueryAndPhysics : ECollisionEnabled::NoCollision
+Wrong.cpp:7:10: error: PUE0005: it takes 1 value, not 0
+    7 | 	Shield->SetCollisionEnabled();
+      | 	        ^
+Wrong.cpp:8:10: error: PUE0007: a collision component has no SetCollisionProfileName in simulated code
+    8 | 	Shield->SetCollisionProfileName(TEXT("BlockAll"));
+      | 	        ^
+      = note: write what the preset turns on or off, SetCollisionEnabled(ECollisionEnabled::NoCollision), and what the Actor meets by its body: Body->SetCollisionResponseToChannel(ECC_Pawn, ECR_Ignore);
+Wrong.cpp:9:10: error: PUE0007: a collision component has no SetCollisionResponseToChannel in simulated code
+    9 | 	Shield->SetCollisionResponseToChannel(ECC_Pawn, ECR_Ignore);
+      | 	        ^
+      = note: what the Actor meets is its body's, for all its components: Body->SetCollisionResponseToChannel(ECC_Pawn, ECR_Ignore)
+Wrong.cpp:10:10: error: PUE0007: a collision component has no AddImpulseAtLocation in simulated code
+   10 | 	Shield->AddImpulseAtLocation(FVector(0, 0, 1), FVector(0));
+      | 	        ^
+      = note: an Actor is one body in the match, its Purr Body: Body->AddImpulseAtLocation(...)
+Wrong.cpp:11:10: error: PUE0007: a collision component has no SetCollisionEnable in simulated code
+   11 | 	Shield->SetCollisionEnable(ECollisionEnabled::NoCollision);
+      | 	        ^
+      = note: did you mean 'SetCollisionEnabled'?
+Wrong.cpp:12:10: error: PUE0007: a collision component has no SetHiddenInGame in simulated code
+   12 | 	Shield->SetHiddenInGame(true);
+      | 	        ^
+      = note: what's seen of it is this machine's: write it in Tick or in an ON(..., Local) method
+Wrong.cpp:13:10: error: PUE0007: a collision component has no ComponentTags in simulated code
+   13 | 	Shield->ComponentTags.Add(TEXT("Open"));
+      | 	        ^
+      = note: it has SetCollisionEnabled and GetCollisionEnabled. What the Actor meets and how it moves is its Purr Body's: Body->AddImpulse(...). What it shows is changed in Tick or in an ON(..., Local) method
+Wrong.cpp:15:8: error: PUE0007: a UPurrBodyComponent has no SetCollisionEnabled
+   15 | 	Body->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+      | 	      ^
+      = note: write SetActorEnableCollision(false), which takes the Actor's body out of the match until it's true again, or turn one component off by its own name: Shield->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+Wrong.cpp:20:2: error: PUE0006: a UPROPERTY of a collision component is the one its class or Details gives it, and simulated code can't make it another
+   20 | 	Shield = Own;
+      | 	^
+      = note: keep it in a local: UPrimitiveComponent* Which = bLeft ? Left : Right;, or a bool that says which
+Wrong.cpp:21:15: error: PUE0005: a UPrimitiveComponent* isn't a AWrong*
+   21 | 	AWrong* Me = Shield;
+      | 	             ^
+      = note: a component is no Actor: Shield->GetOwner() is the Actor it's on, and GetOwner<AWrong>() that as one, or nullptr
+Wrong.cpp:22:22: error: PUE0005: a collision component is only that in simulated code, whatever class it's of, so there's nothing to Cast
+   22 | 	UBoxComponent* It = Cast<UBoxComponent>(Shield);
+      | 	                    ^
+      = note: use it as it is. The Actor it's on is Shield->GetOwner(), and GetOwner<AShip>() that as one, or nullptr
+Wrong.cpp:23:30: error: PUE0005: a collision component is only that in simulated code, whatever class it's of, so there's nothing to Cast
+   23 | 	UPrimitiveComponent* What = Cast<UPrimitiveComponent>(Other);
+      | 	                            ^
+      = note: name the component itself in a UPROPERTY of the class that has it, UPROPERTY() UBoxComponent* Shield;, and write Shield->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+Wrong.cpp:28:25: error: PUE0002: the match knows a collision component, a UBoxComponent, by the UPROPERTY that names it, and can't look for one
+   28 | 	UBoxComponent* First = FindComponentByClass<UBoxComponent>();
+      | 	                       ^
+      = note: name the component itself in a UPROPERTY of the class that has it, UPROPERTY() UBoxComponent* Shield;, and write Shield->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+Wrong.cpp:30:2: error: PUE0002: the match knows a collision component, a UPrimitiveComponent, by the UPROPERTY that names it, and can't look for one
+   30 | 	GetComponents(All);
+      | 	^
+      = note: name the component itself in a UPROPERTY of the class that has it, UPROPERTY() UBoxComponent* Shield;, and write Shield->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+Wrong.cpp:31:34: error: PUE0002: the match knows a collision component, a UPrimitiveComponent, by the UPROPERTY that names it, and can't look for one
+   31 | 	for (UPrimitiveComponent* One : Match::FindAll<UPrimitiveComponent>()) Hp++;
+      | 	                                ^
+      = note: name the component itself in a UPROPERTY of the class that has it, UPROPERTY() UBoxComponent* Shield;, and write Shield->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+Wrong.h:35:37: error: PUE0003: a VIEW_CALL can't be handed UPrimitiveComponent* Which
+   35 | 	VIEW_CALL() UFUNCTION() void Shows(UPrimitiveComponent* Which) {}
+      | 	                                   ^
+      = note: it takes numbers, bool, enums, FString, FName, vectors, rotators, FLinearColor, FColor, FPlayerID, pointers to simulated Actors and USTRUCTs of those but text. For more, send an event (a USTRUCT that derives from FMatchEvent) and hear it in an ON(Event, Local) UFUNCTION() method

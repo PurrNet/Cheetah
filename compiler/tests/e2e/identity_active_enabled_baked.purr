@@ -1,0 +1,8 @@
+// What the bake makes of two scripts saved disabled in the scene (compiler/cli/unity_active.inc): one on an object
+// that is on, and one on an object saved off, each in the match, off, and never started. The C# front end's folder
+// has no scene, so its run test spawns them so.
+event(EarlySpawned) Baked(with Main)
+{
+    Spawn(Glow { mark = 4 }, Body, Glow_Disabled, Glow_Unstarted);
+    Spawn(Glow { mark = 5 }, Body, Glow_Disabled, Glow_Unstarted, UnityEngine.InactiveSelf, UnityEngine.Inactive, UnityEngine.Unawoken);
+}

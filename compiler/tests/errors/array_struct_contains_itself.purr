@@ -1,0 +1,3 @@
+// expect: struct 'Node' can't contain itself
+struct Node { Node[1] children; }
+scene Main { }

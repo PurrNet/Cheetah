@@ -1,0 +1,40 @@
+settings
+{
+    title = "Random";
+}
+
+local scene Main { }
+
+local singleton Dice
+{
+    int seed = 7;
+    int dots = 400;
+    List<Dot> scattered;
+    string rolls;
+}
+
+view RandomExample_Scatter(mut Dice dice)
+{
+    dice.seed = Math.Clamp(dice.seed, 0, 20);
+    dice.dots = Math.Clamp(dice.dots, 10, 2000);
+    mut var random = Random(dice.seed);
+    dice.scattered.Clear();
+    for (var i = 0; i < dice.dots; i++)
+    {
+        var at = random.NextFloat2Direction() * Math.Sqrt(random.NextFloat()) * 1.5;
+        var size = random.NextFloat(0.015, 0.05);
+        var color = Color(1, random.NextFloat(0.5, 0.85), random.NextFloat(0.1, 0.45));
+        dice.scattered.Add(Dot { at = at, size = size, color = color });
+    }
+    mut var die = Random(dice.seed);
+    mut var rolls = $"Random({dice.seed}) rolls";
+    for (var i = 0; i < 8; i++) rolls += $" {die.NextInt(1, 7)}";
+    dice.rolls = rolls;
+}
+
+struct Dot
+{
+    float2 at;
+    float size;
+    Color color;
+}

@@ -1,0 +1,167 @@
+settings
+{
+    title = "Messages sent";
+    tickRate = 30;
+    maxPlayers = 1;
+}
+
+component Armor { }
+
+scene Main { }
+
+event(EarlySpawned) Game_Setup(with Main)
+{
+    var target = Spawn(Health { hp = 50 }, Armor, Shield { points = 30 });
+    Spawn(Hotbar { other = target, healAmount = 4 }, Health { hp = 10 }, Shield { points = 8 });
+}
+
+component Health
+{
+    int hp;
+    int hits;
+    int order;
+}
+
+component Hotbar
+{
+    Entity<Health> other;
+    int healAmount;
+    int ticks;
+    int given;
+    int bumps;
+}
+
+[Tick]
+system Hotbar_Update(mut Hotbar hotbar, mut World world)
+{
+    hotbar.ticks++;
+    {
+        var sentValue = hotbar.healAmount;
+        world.Edit<Health>(this, sentHealth)
+        {
+            Health_Heal(sentHealth, sentValue);
+        }
+        world.Edit<Shield>(this, sentShield)
+        {
+            Shield_Heal(sentShield, sentValue);
+        }
+    }
+    if (hotbar.ticks % 2 == 0)
+    {
+        if (world.Has<Health>(hotbar.other))
+        {
+            world.Edit<Health>(hotbar.other, other)
+            {
+                Health_OnHit(other);
+            }
+        }
+        if (world.Has<Shield>(hotbar.other)) Shield_OnHit_any(Entity<Shield>(hotbar.other), world);
+    }
+    {
+        var sentValue = Hotbar_NextHeal(hotbar);
+        world.Edit<Health>(this, sentHealth)
+        {
+            Health_Heal(sentHealth, sentValue);
+        }
+        world.Edit<Shield>(this, sentShield)
+        {
+            Shield_Heal(sentShield, sentValue);
+        }
+    }
+    {
+        _ = Hotbar_NextHeal(hotbar);
+    }
+    if (hotbar.ticks == 1)
+    {
+        world.Edit<Health>(this, sentHealth)
+        {
+            Health_Mark(sentHealth);
+        }
+        if (world.Has<Shield>(this)) Shield_Mark(world, this);
+    }
+    Send(PurrShown_Game_int { self = this, line = 597513994, a0 = hotbar.given });
+}
+
+[Tick]
+system Hotbar_Tap(mut Hotbar hotbar)
+{
+    Hotbar_Bump(hotbar);
+}
+
+component Shield
+{
+    int points;
+}
+
+void Health_Heal(mut Health health, int amount)
+{
+    health.hp += amount;
+}
+
+void Shield_Heal(mut Shield shield, int amount)
+{
+    shield.points += amount / 2;
+}
+
+void Health_OnHit(mut Health health)
+{
+    health.hits++;
+}
+
+void Armor_OnHit(mut Shield shield)
+{
+    shield.points -= 2;
+}
+
+void Shield_OnHit(mut Shield shield)
+{
+    shield.points -= 1;
+}
+
+int Hotbar_NextHeal(mut Hotbar hotbar)
+{
+    return ++hotbar.given;
+}
+
+void Health_Mark(mut Health health)
+{
+    health.order = health.order * 10 + 1;
+}
+
+void Shield_Mark(mut World world, Entity self)
+{
+    world.Edit<Health>(self, health)
+    {
+        health.order = health.order * 10 + 2;
+    }
+}
+
+void Hotbar_Bump(mut Hotbar hotbar)
+{
+    hotbar.bumps++;
+}
+
+// `Shield.OnHit` called through a reference: the body that runs for the entity's class
+void Shield_OnHit_any(Entity<Shield> self, mut World world)
+{
+    if (world.Has<Armor>(self))
+    {
+        world.Edit<Shield>(self, shield)
+        {
+            Armor_OnHit(shield);
+        }
+        return;
+    }
+    world.Edit<Shield>(self, shield)
+    {
+        Shield_OnHit(shield);
+    }
+}
+
+[Shown]
+event PurrShown_Game_int
+{
+    Entity self;
+    int line;
+    int a0;
+}

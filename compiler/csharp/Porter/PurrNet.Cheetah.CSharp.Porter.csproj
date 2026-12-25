@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- The porter: a MonoBehaviour made a simulated class, shown before it is
+       written. A library purr-cs tests it through; the program `purr port` and Unity's window run is ../PortTool, which
+       compiles these sources in with the lowering's and the fixes' own. -->
+  <PropertyGroup>
+    <TargetFramework>netstandard2.0</TargetFramework>
+    <LangVersion>12.0</LangVersion>
+    <Nullable>disable</Nullable>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../Lowering/PurrNet.Cheetah.CSharp.csproj" />
+    <ProjectReference Include="../CodeFixes/PurrNet.Cheetah.CSharp.CodeFixes.csproj" />
+  </ItemGroup>
+</Project>

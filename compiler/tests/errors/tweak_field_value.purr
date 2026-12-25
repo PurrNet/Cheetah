@@ -1,0 +1,4 @@
+// expect: 'kick' is a tweak field of 'Gun', so a value can't set it. Change it in a .tweaks file
+component Gun { int ammo; tweak float kick = 0.1; }
+scene Main { }
+event(EarlySpawned) Arm(with Main) { Spawn(Gun { kick = 2 }); }

@@ -1,0 +1,180 @@
+// The schedule narrowed by typed references. A call through the World by an
+// Entity<T> is of an entity that has a T as the call runs, so it is held against the systems that reach the
+// archetypes that hold both the component and T, and no others. One system for each rule and each reason.
+
+component Enemy { int rank; Entity<Enemy> leader; }
+component Tower
+{
+    Entity<Enemy> target; // Says what its entity has
+    Entity anyone;        // Doesn't
+    Entity<Wall> cover;
+    float weight;
+}
+component Wall { int height; }
+component Health { int value = 100; }
+component Armor { int value; }
+[Sparse] component Burning { int ticks; }
+scene Main { }
+
+event(EarlySpawned) Setup(with Main)
+{
+    var foe = Spawn(Enemy { rank = 1 }, Health, Armor, Transform { });
+    var wall = Spawn(Wall { height = 3 }, Health);
+    Spawn(Tower { target = foe, anyone = wall, cover = wall }, Health, Armor);
+    Spawn(Enemy { rank = 2, leader = foe }, Health);
+    foe.Add(Burning { ticks = 2 });
+}
+
+// Health of the entities that are no Enemy: a Tower's and a Wall's
+system Regen(mut Health health, without Enemy)
+{
+    health.value += 1;
+}
+
+// A read through an Entity<Enemy> is of an Enemy's Health, which Regen writes none of: at once
+system Aim(Tower tower, World world)
+{
+    if (world.Get<Health>(tower.target).value > 0) return;
+}
+
+// The same read through a plain Entity is any entity's: it waits, and is told what a typed reference would do
+system Plain(Tower tower, World world)
+{
+    if (world.Get<Health>(tower.anyone).value > 0) return;
+}
+
+// Has and TryGet are reads through it too; two references of different components reach either's entities
+system Probe(Tower tower, World world)
+{
+    if (world.Has<Health>(tower.target) && world.TryGet<Health>(tower.cover, out var health) && health.value > 0) return;
+}
+
+// Health of the entities that are an Enemy, as a parameter: a read through an Entity<Enemy> waits for it, and
+// the wait says which entities the two meet in
+[After(Aim)]
+system Burn(mut Health health, with Enemy)
+{
+    health.value -= 1;
+}
+
+// A write through an Entity<Enemy>, put off until its rows are done: against Burn and not against Regen
+system Mend(Tower tower, mut World world)
+{
+    mut var y = tower.weight;
+    for (var i = 0; i < 8; i++) y = Math.Sin(y) + Math.Cos(y);
+    world.Edit<Health>(tower.target, health) { health.value += 1 + int(y); }
+}
+
+// A Set through a plain Entity is any entity's
+system Strike(Tower tower, mut World world)
+{
+    mut var y = tower.weight;
+    for (var i = 0; i < 8; i++) y = Math.Sin(y) + Math.Cos(y);
+    world.Set<Health>(tower.anyone, Health { value = int(y) });
+}
+
+// A system that changes its own entities' Health and reads an Enemy's: no Tower is an Enemy, so no row it reads
+// through its World is one it writes, and its entities go across threads
+system Guard(Tower tower, mut Health health, World world)
+{
+    health.value += world.Get<Health>(tower.target).value / 100;
+}
+
+// ...through a plain Entity it reads any entity's, its own among them: one thread, and what would free it
+system GuardPlain(Tower tower, mut Health health, World world)
+{
+    health.value += world.Get<Health>(tower.anyone).value / 100;
+}
+
+// ...and through an Entity<Enemy> where its own entities are Enemies: one thread, and why
+system Herd(Enemy enemy, mut Health health, World world)
+{
+    health.value += world.Get<Health>(enemy.leader).value / 100;
+}
+
+// `this` is known to have what the system's filters need, without saying
+system Self(with Tower, World world)
+{
+    if (world.Get<Armor>(this).value > 0) return;
+}
+
+// A query row's entity is known to have what its query takes
+system Rows(World world, query(with Enemy) foes)
+{
+    mut var total = 0;
+    foreach (var row in foes) total += world.Get<Armor>(row.entity).value;
+    if (total > 0) return;
+}
+
+// Armor of the entities that are no Enemy and no Tower: none here, and nothing above reads it
+system Rust(mut Armor armor, without Enemy, without Tower)
+{
+    armor.value -= 1;
+}
+
+// A function's calls are its callers': what its parameter's type says goes with them
+int Left(World world, Entity<Enemy> who)
+{
+    return world.Get<Health>(who).value;
+}
+
+system Called(Tower tower, World world)
+{
+    if (Left(world, tower.target) > 0) return;
+}
+
+// ...and where another function it calls reaches the component through a plain Entity, it is any entity's
+int Any(World world, Entity who)
+{
+    return world.Get<Health>(who).value;
+}
+
+system CalledBoth(Tower tower, World world)
+{
+    if (Left(world, tower.target) + Any(world, tower.anyone) > 0) return;
+}
+
+// A sparse T: the entities that can have it
+system Fire(Tower tower, World world)
+{
+    if (world.Get<Health>(Entity<Burning>(tower.target)).value > 0) return;
+}
+
+// What a system reads of a component through one reference and writes through another, where no entity is both:
+// the read is a plain value of the row, the write is put off, and the two are two accesses
+system Leech(Tower tower, mut World world)
+{
+    mut var y = tower.weight;
+    for (var i = 0; i < 8; i++) y = Math.Sin(y) + Math.Cos(y);
+    var taken = world.Get<Health>(this).value + int(y);
+    world.Edit<Health>(tower.target, health) { health.value -= taken; }
+}
+
+// ...and where an entity can be both, a Wall that Turn made an Enemy: the read is put off with the write
+system Sap(Tower tower, mut World world)
+{
+    mut var y = tower.weight;
+    for (var i = 0; i < 8; i++) y = Math.Sin(y) + Math.Cos(y);
+    if (world.Get<Health>(tower.cover).value > int(y)) world.Edit<Health>(tower.target, health) { health.value -= 1; }
+}
+
+// A Parent reads its entity's link; LocalToWorld reads its entity's Transform and the Transforms above it: of the
+// entities with an Enemy and of what can be above them (position_typed has that rule's own cases)
+system Lift(Tower tower, World world)
+{
+    if (world.Parent(tower.target) != default) return;
+}
+
+system Place(Tower tower, World world)
+{
+    if (world.LocalToWorld(tower.target).c3.x > 0.0) return;
+}
+
+// A move is the tick's end's, and no system's run sees one: an Add and a Remove of the T wait for nothing. What
+// they do is make more kinds of entity: a Wall that is an Enemy, which Probe's two references both reach, and an
+// entity that was an Enemy and can still be Burning, which Fire reaches and Regen runs for
+system Turn(Tower tower)
+{
+    if (tower.weight > 2.0) tower.target.Remove(Enemy);
+    if (tower.weight < 1.0) tower.cover.Add(Enemy { rank = 3 });
+}

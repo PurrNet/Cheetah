@@ -1,0 +1,16 @@
+// What purrc declares in text of its own, here the match's time scale, is in the outline with no file and no line: there's
+// none to open. A reader that opens what a declaration names (Unity's schedule window) would fail on "<purr>/time.purr".
+
+scene Main { }
+
+component Spin { float speed = 1; }
+
+event(EarlySpawned) Begin(with Main)
+{
+    Spawn(Spin);
+}
+
+system Slowing(mut Time.Scale scale, Spin spin)
+{
+    Time.SetScale(scale, spin.speed, "Time.SetScale");
+}

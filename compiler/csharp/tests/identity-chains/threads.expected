@@ -1,0 +1,7 @@
+Squad_Count (per entity): across threads
+Squad_Extremes (per entity): across threads
+Squad_Finds (per entity): across threads
+Squad_Guarded (per entity): across threads
+Squad_Lists (per entity): across threads
+Squad_Mark (per entity): on one thread: it edits Unit through its World, on any entity, and what it reads of Unit reaches code that leaves a loop around it
+Squad_Search (per entity): across threads

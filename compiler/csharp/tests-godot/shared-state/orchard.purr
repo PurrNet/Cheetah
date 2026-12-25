@@ -1,0 +1,7 @@
+input Steer
+{
+    float move;
+    Sample(Devices devices) { move = devices.keyboard.d.pressed ? 1.0 : 0.0; }
+}
+singleton Harvest { int score; }
+component Fruit { int points; }

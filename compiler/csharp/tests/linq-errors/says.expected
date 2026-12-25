@@ -1,0 +1,99 @@
+# What a message advises, where the advice is the point: `<ID> <text>`, a diagnostic of that id whose message has
+# the text, or `<ID> <text> >> <text>`, one that has both in that order (compiler/csharp/Cli/Program.cs,
+# CheckErrors). Tally.cs raises each.
+
+# In the order a sort gives, turned round or read for the least of another key
+PCS0550 `Reverse` can't follow `OrderBy`. Use `OrderByDescending` instead.
+PCS0550 `MinBy` can't follow `OrderBy`. Sort by both keys: `.OrderBy(x => x.hp).ThenBy(x => x.id).First()`.
+# How many, and what a chain is handed, worked out where C# works it out
+PCS0550 `Take` needs a whole number here: `Take(3)`. For a range like `Take(2..5)`, use `Skip(2).Take(3)`.
+PCS0550 `Roll()` may change something, so it can't run inside a query. Store it in a local on the line before.
+PCS0550 `Made()` may change something, so it can't run inside a query. Store it in a local on the line before.
+# What Distinct keeps in a set, and a set's and a dictionary's keys
+PCS0550 `Distinct` can't take a comparer in simulated code. Remove it, or compare a field: `.Select(x => x.id).Distinct()`.
+PCS0550 `Distinct` can't compare `float` values in simulated code. Use a whole number instead: `.Select(x => (int)(x * 100))`.
+PCS0550 `ToDictionary` can't compare `Piece` values in simulated code. Use a field as the key: `ToDictionary(x => x.id)`.
+PCS0550 `ToHashSet` can't compare `bool` values in simulated code. Use `Any` to check for each value.
+# Reverse: from the end of a list, an array, a queue or a stack, with tests and values before it
+PCS0550 `Reverse` can't follow `Take`. Move it to the start, or store the list with `.ToList()` and loop from its end.
+PCS0550 The two `Reverse` steps cancel out. Remove both.
+PCS0550 `Reverse` needs a List, an array, a Queue or a Stack. Use `.ToList()` and loop from the end: `for (int i = list.Count - 1; i >= 0; i--)`.
+PCS0550 Store `scores.ToList()` in a local before using `Reverse` on it.
+# Concat: first, of two sources the loop is written over
+PCS0550 `Concat` must come first in a query, not after `Where`. Store the first part in a local with `.ToList()`, then call `Concat` on it.
+PCS0550 `Concat` can't join `more.Where(m => m > 1)` directly. Store it in a local first: `var others = more.Where(m => m > 1).ToList();`
+PCS0550 `Concat` can't join `prices.Keys` directly. Store it in a local first: `var others = prices.Keys.ToList();`
+# A place counted from the first, and no comparer
+PCS0550 `ElementAt` needs an index from the start: `ElementAt(2)`. To count from the end, use `.ToList()` and `list[list.Count - 1]`.
+PCS0550 `ToHashSet` can't take a comparer in simulated code. Remove it. Items are compared by value.
+PCS0550 `ToDictionary` can't take a comparer in simulated code. Remove it. Keys are compared by value.
+# Aggregate's lambdas, written into the loop
+PCS0550 `Aggregate` needs a single-expression lambda. Move the block to a method and write `(total, item) => ...`.
+PCS0550 `more.Count(m => m == b)` is a query inside `Aggregate`. Use two nested `foreach` loops, or move it to a method.
+PCS0550 The lambda in `Aggregate` changes something, which a query can't do in simulated code. Use a loop: `foreach (var item in ...) { total = ...; }`
+# Averages of numbers
+PCS0550 `scores.Average(s => (int?)s)` isn't supported in simulated code. Use `Average` on numbers, or a loop.
+# After a sort, an end that keeps the rows by value
+PCS0550 Remove `OrderBy`. The order doesn't matter to `ToHashSet`.
+# The best row's ties are broken by numbers, enums and text, and a sort's comparer is the simulation's order
+PCS0550 `ThenBy` can't sort by a bool. Use a number, an enum or text: `ThenBy(x => x.done ? 1 : 0)`.
+PCS0550 `OrderBy` can't use `Comparer<int>.Create((a, b) => b - a)` in simulated code. Sort a copy instead: `var sorted = pieces.ToList(); sorted.Sort((a, b) => ...);`
+# MinBy and MaxBy compare numbers, enums and text, in the simulation's order
+PCS0550 `MinBy` can't compare by a bool. Use a number, an enum or text: `MinBy(x => x.done ? 1 : 0)`.
+PCS0550 `MaxBy` can't take this comparer in simulated code. Remove it and sort by a field: `MaxBy(x => x.hp)`.
+# Text in order: ordinal, told how by a constant, of whole texts
+PCS0200 `ignore` must be a constant here. Write both calls: `ignore ? string.Compare(a, b, true) : string.Compare(a, b)`.
+PCS0200 `string.Compare` can't compare parts of text in simulated code. Use `a.Substring(indexA, length).CompareTo(b.Substring(indexB, length))`.
+PCS0200 `string.Compare` can't take a culture or options in simulated code. Use `string.Compare(a, b)` or `string.Compare(a, b, StringComparison.OrdinalIgnoreCase)`.
+PCS0200 `CompareTo` on a string needs a string argument: `a.CompareTo(b)`.
+# A culture named is the ordinal order all the same, said where it is named
+PCS0941 `StringComparison.CurrentCulture` follows language rules in C#, but simulated code compares text by character code, so capitals come first. Use `StringComparison.Ordinal` to make that clear.
+PCS0941 `StringComparer.InvariantCultureIgnoreCase` follows language rules in C#, but simulated code compares text by character code, so capitals come first. Use `StringComparer.OrdinalIgnoreCase` to make that clear.
+# Enumerable's own makers
+PCS0550 `Enumerable.Repeat` isn't supported in simulated code. Use a loop: `for (int i = 0; i < count; i++) list.Add(value);`
+PCS0550 `Enumerable.Empty<T>()` isn't supported in simulated code. Use `new List<T>()`.
+# A query is its calls: a clause is the step it is, whose expression is written into the loop
+PCS0550 This query can't sort here. Store the result first, then sort it: `var found = (from ... select ...).ToList(); found.Sort(...);`
+PCS0550 `more.Any(m => m == s)` is a query inside this query's `where`. Use two nested `foreach` loops, or move it to a method.
+PCS0550 The query's `let` changes something
+PCS0102 This query's result is never used. Add `.ToList()`, `.Count()`, `.Any()` or `.FirstOrDefault()`, or loop over it with `foreach`.
+# GroupBy: a key and the rows, each group read where it is gone through
+PCS0550 This form of `GroupBy` isn't supported in simulated code. Use a `Select` after it: `.GroupBy(x => x.team).Select(g => (g.Key, g.Count()))`.
+PCS0550 `GroupBy` can't take a comparer in simulated code. Remove it. To ignore case, use `GroupBy(x => x.name.ToUpper())`.
+PCS0550 `ToList` can't return whole groups. Select what you need first (`.Select(g => g.Key)`), or use `foreach (var g in items.GroupBy(...))`.
+PCS0550 `First` can't return whole groups. Select what you need first (`.Select(g => g.Key)`), or use `foreach (var g in items.GroupBy(...))`.
+PCS0550 `g.Sum()` can't be used as a sort key. Compute it first, then sort: `.Select(g => (g.Key, total: g.Sum(...))).OrderBy(t => t.total)`.
+PCS0550 `Distinct` can't use whole groups. Select what you need first: `.Select(g => (g.Key, g.Count()))`.
+# Zip, Except, Append and the rest: what each is handed, and one that runs once to a chain
+PCS0550 `Zip` takes two sequences in simulated code. For three, use it twice: `a.Zip(b, (x, y) => (x, y)).Zip(c, (xy, z) => ...)`.
+PCS0550 `Zip` needs a list or an array. Store it in a local first: `var others = seen.ToList();`
+PCS0550 `Except` needs a stored collection. Write `var others = more.Where(m => m > 2).ToHashSet();` first.
+PCS0550 `Append` and `Prepend` can't be in the same query. Store one part in a local with `.ToList()` first.
+PCS0550 `Join` can't take a comparer in simulated code. Remove it. Keys are compared by value.
+PCS0550 `GroupJoin` isn't supported in simulated code. Use two nested `foreach` loops.
+PCS0550 `SelectMany` can't work on entities directly. Use `.SelectMany(e => e.parts)`, or loop with `foreach (var e in FindAll<T>())`.
+# Cast and OfType: the one type a list holds
+PCS0550 `Cast` isn't supported in simulated code. Convert each item instead: `.Select(x => (long)x)`.
+PCS0550 A GameObject is never a `Tally`, so this finds nothing. Use `objects.Select(o => o.GetComponent<Tally>()).Where(x => x != null)`.
+# SequenceEqual compares by value
+PCS0550 `SequenceEqual` can't take a comparer in simulated code. Remove it, or compare a field: `.Select(x => x.id).ToList()` on both.
+# A sort's order where the simulation can't write it into the sort
+PCS0551 A stored comparison like `by` can't be used here. Write it in the call: `pieces.Sort((a, b) => a.hp.CompareTo(b.hp));`
+PCS0551 `Weigh` must be `static` to be used as a comparison. Or use a lambda: `pieces.Sort((a, b) => Weigh(a, b));`
+PCS0551 `Comparer<Piece>.Default` can't be used as a sort order in simulated code. Write a comparison in the call: `pieces.Sort((a, b) => a.hp.CompareTo(b.hp));`
+PCS0551 `Within` can't be used to sort here, because it stores `bias`. Use a lambda in the call instead: `(a, b) => ...`.
+PCS0551 `Made` can't be used to sort here, because it's created with values. Use a lambda in the call instead: `(a, b) => ...`.
+PCS0551 `Derived` can't be used to sort here, because it inherits from `ByHp`. Use a lambda in the call instead: `(a, b) => ...`.
+PCS0551 `Reaching` can't be used to sort here, because its `Compare` uses `Weight`. Use a lambda in the call instead: `(a, b) => ...`.
+PCS0551 `Clashing.Compare` and this method both declare `by`. Rename it in `Clashing.Compare`, or use a lambda in the call: `(a, b) => ...`.
+PCS0551 `Sort` can't sort part of a list in simulated code. Copy that part to its own list, sort it, and copy it back.
+PCS0551 `Array.Sort(keys, items)` isn't supported in simulated code. Put each pair in a struct and sort one list: `pairs.Sort((a, b) => a.key.CompareTo(b.key));`
+PCS0551 `lanes` has a fixed length, so it can't be sorted. Remove `[Length]` from the field.
+PCS0015 `Array.Sort` changes this array, so store it in a local first: `var made = new[] { 3, 1, 2 };`
+PCS0551 Store `Pieces()` in a local before sorting it.
+PCS0551 `Array.Sort` needs a comparison to sort `Piece`: `Array.Sort(row, (a, b) => a.hp.CompareTo(b.hp));`
+PCS0550 `OrderBy` can't use `new ByHp()` in simulated code. Sort a copy instead: `var sorted = pieces.ToList(); sorted.Sort(new ByHp());`
+# A sort by a roll is a shuffle
+PCS0550 `OrderBy` with a random key doesn't work in simulated code. Shuffle in a loop: `var shuffled = pieces.Where(p => p.alive).ToList(); for (int i = shuffled.Count - 1; i > 0; i--) { int j = Random.Range(0, i + 1); (shuffled[i], shuffled[j]) = (shuffled[j], shuffled[i]); }`
+# Board.cs: a dictionary's entry kept
+PCS0300 A dictionary's entry can't be kept in simulated code. Go through the keys: `scores.Keys.OrderByDescending(key => scores[key])`, then `First()`, `Take(3)` or `ToList()`.

@@ -1,0 +1,26 @@
+// A block of another run's heap let go of, by a handle that came as bytes.
+// Write rewrites every note's text each tick in runs (purr/heap.h, A heap in runs): each row
+// takes a block in its own run's heap and lets go of the one its text had. away_release_test.c gives some notes the
+// handle of another note's text, in another run's heap, packs the world and takes it back in as bytes, and ticks
+// it: the row that lets go of a forged handle lets go of a block in another run's heap, which that run lets go of
+// itself, takes again, or grows past, in the same round.
+
+component Note
+{
+    int id;
+    string text;
+}
+
+scene Main { }
+
+event(EarlySpawned) Setup(with Main)
+{
+    for (var i = 0; i < 256; i++) Spawn(Note { id = i, text = $"note {i}" });
+}
+
+// Each row's text anew: its old block let go of after the new one is taken, in the heap of the row's run
+system Write(mut Note note, Time time)
+{
+    var more = note.id % 7 == 3 ? "and a longer tail that takes a block of a bigger size" : "";
+    note.text = $"note {note.id} on tick {time.tick} {more}";
+}

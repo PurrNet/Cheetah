@@ -1,0 +1,3 @@
+13:8 `Match.finish()` takes no arguments
+14:8 `Match` has no function `stop`
+15:25 `Match.finish()` ends the match for everyone, which `Simulated.view` can't do

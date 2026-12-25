@@ -1,0 +1,81 @@
+position_roots: 14 systems each tick, 4 stages deep; 14 can run alongside others.
+A system starts once everything it runs after is done.
+
+stage 1  MoveBodies  (per entity)
+         reads Body, Time
+         writes Transform
+         alongside Drift, Trace, Load, Stow, Charge, Read, Empty
+stage 1  Drift  (per entity)
+         reads Mover, Time
+         writes Transform
+         alongside MoveBodies, AimProperty, AimWorld, Settle, Watch, Wake, Load, Stow, Charge, Read, Empty
+stage 1  Load  (per entity)
+         alongside MoveBodies, AimProperty, AimWorld, Settle, Watch, Drift, Trace, Wake, Stow, Track, Charge, Read, Empty
+stage 1  Stow  (per entity)
+         reads Crate
+         alongside MoveBodies, AimProperty, AimWorld, Settle, Watch, Drift, Trace, Wake, Load, Track, Charge, Read, Empty
+stage 1  Charge  (per entity)
+         reads Time
+         writes Charge
+         alongside MoveBodies, AimProperty, AimWorld, Settle, Watch, Drift, Trace, Wake, Load, Stow, Track
+
+stage 2  AimProperty  (per entity)
+         reads Transform
+         writes Turret
+         position reads the Transform of the entities above its own, which can be (Body, Transform): one of its own is given a parent here (position_roots.purr:32)
+         after MoveBodies: it writes Transform.localPosition, which this reads through position: a (Body, Transform) can be above an entity this runs for
+         alongside AimWorld, Drift, Trace, Wake, Load, Stow, Charge, Read, Empty
+stage 2  AimWorld  (per entity)
+         reads Transform
+         writes Probe
+         world.ParentToWorld(this) reads the Transform of the entities above its own, which can be (Body, Transform): one of its own is given a parent here (position_roots.purr:34)
+         after MoveBodies: it writes Transform.localPosition, which this reads through world.ParentToWorld(this): a (Body, Transform) can be above an entity this runs for
+         alongside AimProperty, Settle, Watch, Drift, Trace, Wake, Load, Stow, Track, Charge, Read, Empty
+stage 2  Trace  (per entity)
+         reads Transform
+         writes Trail
+         after Drift: it writes Transform.localPosition, which this reads
+         alongside MoveBodies, AimProperty, AimWorld, Settle, Watch, Wake, Load, Stow, Track, Charge, Read, Empty
+stage 2  Wake  (per entity)
+         reads Transform
+         writes Body
+         after MoveBodies: it reads Body, which this writes; it writes Transform.localPosition, which this reads
+         alongside AimProperty, AimWorld, Settle, Watch, Drift, Trace, Load, Stow, Track, Charge, Read, Empty
+stage 2  Read  (per entity)
+         writes Cell
+         reads any entity's Charge, through World
+         after Charge: it writes Charge, which this reads
+         alongside MoveBodies, AimProperty, AimWorld, Settle, Watch, Drift, Trace, Wake, Load, Stow, Track
+
+stage 3  Settle  (per entity)
+         writes Transform
+         position reads the Transform of the entities above its own, which can be (Body, Transform): one of its own is given a parent here (position_roots.purr:32)
+         after MoveBodies: it writes Transform.localPosition, which this reads through position: a (Body, Transform) can be above an entity this runs for (and through AimProperty)
+         after AimProperty: it reads Transform, which this writes
+         alongside AimWorld, Drift, Trace, Wake, Load, Stow, Charge, Read, Empty
+stage 3  Empty  (per entity)
+         writes Cell
+         writes any entity's Charge, through World
+         on one thread: it sets Charge through its World, on any entity, and that is most of what its entities do (position_roots.purr:121)
+         after Charge: both write Charge (and through Read)
+         after Read: both write Cell; it reads Charge, which this writes
+         alongside MoveBodies, AimProperty, AimWorld, Settle, Watch, Drift, Trace, Wake, Load, Stow, Track
+
+stage 4  Watch  (per entity)
+         reads Transform
+         writes Seen
+         position reads the Transform of the entities above its own, which can be (Body, Transform) or (Turret, Transform): one of its own is given a parent here (position_roots.purr:36)
+         after MoveBodies: it writes Transform.localPosition, which this reads through position: a (Body, Transform) can be above an entity this runs for (and through Settle)
+         after Settle: it writes Transform, which this reads through position: a (Turret, Transform) can be above an entity this runs for
+         alongside AimWorld, Drift, Trace, Wake, Load, Stow, Track, Charge, Read, Empty
+stage 4  Track  (per entity)
+         reads Transform
+         writes Crate
+         position reads the Transform of the entities above its own, which can be (Body, Transform), (Turret, Transform), (Probe, Transform) or 4 more kinds: one of its own is given a parent here (position_roots.purr:99)
+         after MoveBodies: it writes Transform.localPosition, which this reads through position: a (Body, Transform) can be above an entity this runs for (and through Settle)
+         after Settle: it writes Transform, which this reads through position: a (Turret, Transform) can be above an entity this runs for
+         after Drift: it writes Transform, which this reads through position: a (Mover, Trail, Transform) can be above an entity this runs for
+         alongside AimWorld, Watch, Trace, Wake, Load, Stow, Charge, Read, Empty
+
+Event handlers, at the end of the tick, as their events are sent:
+         EarlySpawned: Setup

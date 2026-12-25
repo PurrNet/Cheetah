@@ -1,0 +1,5 @@
+// expect: operator '!=' can't be used with float2 and float3
+// expect: vectors must have the same size to be compared, and these have 2 and 3 numbers
+singleton Marks { float2 flat; float3 at; bool moved; }
+scene Main { }
+system Check(mut Marks marks) { marks.moved = marks.flat != marks.at; }

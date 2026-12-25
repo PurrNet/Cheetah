@@ -1,0 +1,621 @@
+---
+title: Restarting, the next level, and scenes beside each other
+features: [scene-loads]
+---
+
+Simulated code changes the match's scenes with the engine's own call: the level again, the next level, a scene loaded
+beside the others and unloaded. A load is the match's: it happens on every machine at the same tick, at the end of
+the tick that asked for it, so every player sees the same scenes. It is rolled back and replayed with the match like
+anything else simulated code does.
+
+```csharp unity
+using PurrNet;
+using PurrNet.Cheetah;
+using UnityEngine.SceneManagement;
+
+public class Arena : SimulatedIdentity
+{
+    // The level again: everything in it is where the scene has it, and each player gets a body again
+    [Command]
+    public void Restart([Sender] PlayerID sender = default) => SceneManager.LoadScene(SceneManager.GetActiveScene().buildIndex);
+
+    // The next level in the build's list
+    [Command]
+    public void Next([Sender] PlayerID sender = default) => SceneManager.LoadScene(SceneManager.GetActiveScene().buildIndex + 1);
+}
+```
+
+```gdscript godot
+class_name Arena
+extends SimulatedIdentity
+
+
+func _ready() -> void:
+	Simulated.command(restart).with_sender()
+	Simulated.command(next).with_sender()
+
+
+# The level again: everything in it is where the scene has it, and each player gets a body again
+func restart(_sender: int) -> void:
+	get_tree().reload_current_scene()
+
+
+# The next level, by its scene's path
+func next(_sender: int) -> void:
+	get_tree().change_scene_to_file("res://level_2.tscn")
+```
+
+```csharp godot-csharp file=Arena.cs
+public partial class Arena : SimulatedIdentity
+{
+    // The level again: everything in it is where the scene has it, and each player gets a body again
+    [Command]
+    public void Restart([Sender] PlayerID sender = default) => GetTree().ReloadCurrentScene();
+
+    // The next level, by its scene's path
+    [Command]
+    public void Next([Sender] PlayerID sender = default) => GetTree().ChangeSceneToFile("res://level_2.tscn");
+}
+```
+
+```cpp unreal file=Arena.h
+#pragma once
+
+#include "CoreMinimal.h"
+#include "Kismet/GameplayStatics.h"
+#include "Simulated.h"
+#include "Arena.generated.h"
+
+UCLASS()
+class AArena : public ASimulatedActor
+{
+	GENERATED_BODY()
+public:
+	// The level again: everything in it is where the level has it, and each player gets a body again
+	COMMAND(WithSender) void Restart(FPlayerID Sender) { UGameplayStatics::OpenLevel(this, FName(*UGameplayStatics::GetCurrentLevelName(this))); }
+
+	// The next level, by its name
+	COMMAND(WithSender) void Next(FPlayerID Sender) { UGameplayStatics::OpenLevel(this, TEXT("Level2")); }
+};
+```
+
+:::unreal
+In a simulated graph they are the nodes **Open Level (by Name)** and **Open Level (by Object Reference)**, with the level typed or
+chosen on the node. Wire **Get Current Level Name** to Level Name to open the same one again.
+
+A packaged game has only the levels Unreal is told to package, and a name in code tells it nothing. Add each one to
+**Project Settings > Packaging > List of maps to include in a packaged build**. Packaging says which one is missing.
+:::
+
+## A scene loaded alone
+
+Loading a scene by itself unloads every scene the match had loaded, and loads that one, a fresh copy, even where it is
+the scene that was loaded:
+
+- **Its objects are made again**, as the scene file has them, and hear `EarlySpawned` and `Spawned` as at the start.
+- **What the old scene had goes with it**, including the objects spawned in it, such as the players' bodies. Their
+  `Destroyed` handlers run.
+- **Every player joins again.** The new scene's objects hear `PlayerJoined` once for each player in the match, in
+  player order, at the start of the next tick, with {{rejoined}} false, since nobody left. So the spawner that gave
+  each player a body when they joined gives them one in the new scene, and nothing else needs writing. An object that isn't in the new scene, such as one kept
+  across loads, isn't told again.
+- **The match goes on.** Its players, their connections, its time, its random numbers and the statics of your classes
+  stay as they were. A static that should start over is set back by the code that starts the level.
+- **The old scene's waits end**: a coroutine or an awaited function its objects started ends with them, as when the
+  engine frees an object.
+
+## Keeping an object across loads
+
+:::unity
+`DontDestroyOnLoad` keeps an object of a scene when another scene is loaded alone, as it does in Unity. Its entity
+leaves its scene, and its GameObject moves to Unity's DontDestroyOnLoad. The copy the new scene brings destroys
+itself:
+:::
+
+:::unity
+```csharp unity
+using PurrNet.Cheetah;
+
+public class Score : SimulatedIdentity
+{
+    public int points;
+    public bool kept;
+
+    [On<Events.EarlySpawned>]
+    void Setup(Events.EarlySpawned e)
+    {
+        foreach (var other in FindAll<Score>())
+        {
+            if (other != this && other.kept)
+            {
+                Destroy(gameObject); // The new scene's copy: the kept one is there
+                return;
+            }
+        }
+        kept = true;
+        DontDestroyOnLoad(gameObject);
+    }
+}
+```
+:::
+
+:::unity
+Put Score on a root GameObject. You can call `DontDestroyOnLoad(gameObject)` in either `EarlySpawned` or
+`Spawned`. The root and its children stay together. `DontDestroyOnLoad`
+of an object under another stops the build, naming the object and the one at the top it is under: call it on that
+one, or move the object to the top of its scene. Where the build can't know (an object made under another as the
+game runs), the Console shows the same words as an error, and the object stays in its scene.
+
+The kept object's `[Simulate]` method continues across loads. If it calls `LoadScene` on tick 100,
+`SceneManager.GetActiveScene()` still names the old scene for the rest of that tick. On tick 101 the
+same object runs in the new scene with its fields intact. This timing is for the simulated scene.
+Unity can finish displaying it later. On a guest, the old and new cameras can briefly coexist
+even after the new player appears. For a reload test, save the old camera reference, wait with
+a timeout until it compares equal to `null` and the new `Camera.main` is active, then aim.
+This check assumes the camera belongs to the scene and is destroyed on reload.
+
+When another simulated object needs the score, loop over `FindAll<Score>()` and use the one with
+`kept` set. Guard the score's own tick with `if (!kept) return;` so a new copy waiting for destruction
+cannot also score.
+
+Keep a persistent menu or test driver on a separate plain root GameObject. If plain Unity code calls
+`DontDestroyOnLoad(gameObject)` on a root with a `SimulatedIdentity`, joining can leave the old solo
+copy beside the joined one. A scene search can then return the old score even as the match plays on.
+
+**Test a late join after a level change.** Give the host a point in the lobby, switch to the race,
+then connect a built player. Check the score on the guest before letting it change the match.
+Run once with the guest connecting from `Start` and once after its solo lobby has shown a frame.
+Wait with a deadline for the race and one live score. An object found by name can still have
+its Inspector values while Unity loads the level. In plain Unity code, check
+`score.TryGetComponent<PurrNet.Cheetah.Unity.PurrEntity>(out var view) && view.showing`
+before reading the score. Have the guest earn a second point and check for two on both machines.
+
+If players can join without ever loading the scene where a persistent object came from,
+make that object a prefab the match instantiates. The guest can create the prefab without
+opening the original level or running its startup scripts.
+:::
+
+:::godot
+`reparent(get_tree().root)` keeps a node of a scene when the scene changes, as moving it out of the scene does in
+Godot. Its entity leaves its scene, and the node moves under the tree's root when the change frees its scene. The copy
+the next scene brings frees itself:
+:::
+
+:::godot
+```gdscript godot
+class_name Score
+extends SimulatedIdentity
+
+var points := 0
+
+
+func _ready() -> void:
+	Simulated.on(early_spawned, _setup)
+
+
+func _setup() -> void:
+	# This node starts in the opening scene and lives for the whole match.
+	if Match.tick > 0:
+		queue_free()   # A later scene brought another copy
+		return
+	reparent(get_tree().root)
+```
+:::
+
+:::godot-csharp
+`Reparent(GetTree().Root)` keeps a node of a scene when the scene changes, as moving it out of the scene does in
+Godot. Its entity leaves its scene, and the node moves under the tree's root when the change frees its scene. The copy
+the next scene brings frees itself:
+:::
+
+:::godot-csharp
+```csharp godot-csharp file=Score.cs
+public partial class Score : SimulatedIdentity
+{
+    public int Points;
+    public bool Kept;
+
+    [On<Events.EarlySpawned>]
+    void Setup(Events.EarlySpawned e)
+    {
+        foreach (var other in FindAll<Score>())
+        {
+            if (other != this && other.Kept)
+            {
+                QueueFree(); // The next scene's copy: the kept one is there
+                return;
+            }
+        }
+        Kept = true;
+        Reparent(GetTree().Root);
+    }
+}
+```
+:::
+
+:::godot godot-csharp
+Only a node at the top of its scene is kept, and what is under it is kept with it. Keeping a node that is under
+another, or the scene's root, which goes with its scene, stops the build, naming the node, the one at the top it is
+under and the line: keep that one, or make the node a child of the scene's root. Where the build can't know (a node
+made under another as the game runs), the Output shows the same words as an error, and the node stays in its scene.
+Moving a node under any other node means what it did before.
+:::
+
+:::unreal
+`Match::Keep(this)` keeps an Actor when another level is opened. Unreal has no call of its own for this. The Actor leaves its level,
+and the plugin spawns it in each level after. The copy the next level brings destroys itself:
+
+```cpp unreal file=Score.h
+#pragma once
+
+#include "CoreMinimal.h"
+#include "Simulated.h"
+#include "Score.generated.h"
+
+UCLASS()
+class AScore : public ASimulatedActor
+{
+	GENERATED_BODY()
+public:
+	UPROPERTY() int32 Points = 0;
+	UPROPERTY() bool bKept = false;
+
+	ON(EarlySpawned) void Setup()
+	{
+		for (AScore* Other : Match::FindAll<AScore>())
+		{
+			if (Other == this || !Other->bKept) continue;
+			Destroy(); // The next level's copy: the kept one is there
+			return;
+		}
+		bKept = true;
+		Match::Keep(this);
+	}
+};
+```
+
+What is attached to a kept Actor is kept with it. Keep an Actor that is attached to another, and the Output Log shows an error and
+the Actor stays in its level: keep the one it's attached to, or detach it first. In a Blueprint it is the node **Match Keep**.
+:::
+
+## Scenes beside each other
+
+:::unity
+`LoadSceneMode.Additive` loads a scene beside those loaded, and `SceneManager.UnloadSceneAsync` unloads it. Nobody
+joins again for these.
+:::
+
+:::godot godot-csharp
+Godot's scene tree has one current scene, so a change always replaces it. A part of a level that comes and goes is a
+scene you instantiate and free, as [spawning](spawning.md) shows.
+:::
+
+:::unreal
+`LoadStreamLevel` loads a level beside the one the match is in, and `UnloadStreamLevel` lets it go. Nobody joins again for these.
+Opening another level lets go of each level loaded this way.
+
+```cpp unreal file=Shop.h
+#pragma once
+
+#include "CoreMinimal.h"
+#include "Kismet/GameplayStatics.h"
+#include "Simulated.h"
+#include "Shop.generated.h"
+
+UCLASS()
+class AShop : public ASimulatedActor
+{
+	GENERATED_BODY()
+public:
+	COMMAND(WithSender) void Open(FPlayerID Sender) { UGameplayStatics::LoadStreamLevel(this, TEXT("ShopFloor"), true, false, FLatentActionInfo()); }
+
+	COMMAND(WithSender) void Close(FPlayerID Sender) { UGameplayStatics::UnloadStreamLevel(this, TEXT("ShopFloor"), FLatentActionInfo(), false); }
+};
+```
+
+The level needs nothing in the **Levels** panel. Unreal loads it in the background, and its Actors appear once it has: the match
+never waits for that, and `bShouldBlockOnLoad` changes nothing.
+:::
+
+:::unity
+```csharp unity
+using PurrNet;
+using PurrNet.Cheetah;
+using UnityEngine.SceneManagement;
+
+public class Shop : SimulatedIdentity
+{
+    [Command]
+    public void Open([Sender] PlayerID sender = default) => SceneManager.LoadScene("ShopFloor", LoadSceneMode.Additive);
+
+    [Command]
+    public void Close([Sender] PlayerID sender = default) => SceneManager.UnloadSceneAsync("ShopFloor");
+}
+```
+:::
+
+## Waiting for a load
+
+:::unity
+`LoadSceneAsync` loads as `LoadScene` does. `yield return` waits for it: the match has the scene whole at the end of the
+tick that asked, so the coroutine goes on in the next tick.
+:::
+
+:::godot godot-csharp
+The change happens at the end of the tick that asks for it, as Godot's waits for the end of the frame: what follows
+the call in the same function still runs, in the old scene. The new scene's nodes hear `spawned` as they come, and
+each player joining it at the start of the next tick.
+:::
+
+:::unreal
+The match has the level whole at the end of the tick that asked for it. Wait for the next tick, and its Actors are there:
+
+```cpp unreal file=Door.h
+#pragma once
+
+#include "CoreMinimal.h"
+#include "Kismet/GameplayStatics.h"
+#include "Simulated.h"
+#include "Door.generated.h"
+
+UCLASS()
+class ADoor : public ASimulatedActor
+{
+	GENERATED_BODY()
+public:
+	COMMAND(WithSender) void Enter(FPlayerID Sender) { Travel(); }
+
+	FMatchTask Travel()
+	{
+		UGameplayStatics::LoadStreamLevel(this, TEXT("Cellar"), true, false, FLatentActionInfo());
+		co_await Match::NextTick();
+		// Cellar's Actors are there from here
+	}
+};
+```
+
+In a simulated graph, what is wired to **Load Stream Level** or **Unload Stream Level** runs once the match has the level's Actors
+or has let them go.
+:::
+
+:::unity
+```csharp unity
+using System.Collections;
+using PurrNet;
+using PurrNet.Cheetah;
+using UnityEngine.SceneManagement;
+
+public class Door : SimulatedIdentity
+{
+    [Command]
+    public void Enter([Sender] PlayerID sender = default) => StartCoroutine(Travel());
+
+    IEnumerator Travel()
+    {
+        var load = SceneManager.LoadSceneAsync("Cellar", LoadSceneMode.Additive);
+        yield return load;
+        // Cellar's objects are there from here
+    }
+}
+```
+:::
+
+## Naming a scene
+
+:::unity
+A scene is named by its name, its path, or its index in the build's list (File > Build Profiles), as Unity names it.
+A name or an index written in the code that isn't in the list stops the build, with the scenes the list has. One
+worked out as the game runs that names no scene logs an error and loads nothing.
+:::
+
+:::unreal
+A level is named as the Content Browser has it, `TEXT("Level2")`, or by its path, `TEXT("/Game/Maps/Level2")`, as in Unreal. Write the
+name in the call: the build makes each level simulated code names a part of the match, so a name worked out as the game runs
+is an error (`PUE0002`). Where the choice is the game's, write a call for each level. A name that isn't a level of the project
+stops the build.
+:::
+
+:::godot
+A scene is named by its path (`"res://level_2.tscn"`) or given as a `PackedScene` (an `@export var` set in the
+Inspector, or `preload("res://level_2.tscn")`). A path written in the code that isn't a scene of the project stops the
+build. A path worked out as the game runs is one of the project's scenes with a simulated node in it (not one whose
+root is a simulated node, which is a scene code instantiates); one that names no such scene prints an error and
+changes nothing. `reload_current_scene()` loads the scene the match last changed to, at first the main scene.
+:::
+
+:::godot-csharp
+A scene is named by its path (`"res://level_2.tscn"`) or given as a `PackedScene` (an `[Export]` field set in the
+Inspector, or `GD.Load<PackedScene>("res://level_2.tscn")`). A path written in the code that isn't a scene of the
+project stops the build. A path worked out as the game runs is one of the project's scenes with a simulated node in it
+(not one whose root is a simulated node, which is a scene code instantiates); one that names no such scene prints an
+error and changes nothing. `ReloadCurrentScene()` loads the scene the match last changed to, at first the main scene.
+:::
+
+## Reading which scenes are loaded
+
+:::unity
+`SceneManager` and `Scene` are read as in Unity, of the match's scenes, which are the same on every machine and go
+back with a rollback. `SceneManager.GetActiveScene()` is the scene the match last loaded alone (at first, the
+build's first scene). `Match.timeSinceLevelLoad` is the match's time since then, as `Match.time` is Unity's
+`Time.time`.
+
+```csharp unity
+using PurrNet;
+using PurrNet.Cheetah;
+using UnityEngine.SceneManagement;
+
+public class Waves : SimulatedIdentity
+{
+    public int wave;
+    public string lastLoaded;
+
+    [Simulate]
+    void Spawning()
+    {
+        if (SceneManager.GetActiveScene().name != "Arena") return;      // or .buildIndex, .path, == another Scene
+        if (SceneManager.GetSceneByName("Shop").isLoaded) return;       // the shop is open beside the arena
+        wave = 1 + (int)(Match.timeSinceLevelLoad / 30);                // a wave each 30 seconds of this level
+        lastLoaded = SceneManager.GetSceneAt(SceneManager.sceneCount - 1).name; // in the order the match loaded them
+    }
+}
+```
+
+A `Scene` has its `name`, `path`, `buildIndex`, `isLoaded` and `IsValid()`, and can be kept in a field, compared, and
+given to `LoadScene` or `UnloadSceneAsync`. `GetSceneByBuildIndex`, `GetSceneByPath`, `loadedSceneCount` and
+`sceneCountInBuildSettings` are there too. What a scene holds is found with `FindAll<T>()`.
+:::
+
+:::unreal
+`UGameplayStatics::GetCurrentLevelName(this)` is the level the match last opened (at first, the one it began in), the same on
+every machine, and it goes back with a rollback. `Match::TimeSinceLevelLoad()` is the match's time since then, as
+`Match::Time()` is the match's time. `GetStreamingLevel(...)->IsLevelLoaded()` says whether the match has a level beside it.
+
+```cpp unreal file=Waves.h
+#pragma once
+
+#include "CoreMinimal.h"
+#include "Engine/LevelStreaming.h"
+#include "Kismet/GameplayStatics.h"
+#include "Simulated.h"
+#include "Waves.generated.h"
+
+UCLASS()
+class AWaves : public ASimulatedActor
+{
+	GENERATED_BODY()
+public:
+	UPROPERTY() int32 Wave = 0;
+
+	SIMULATE() void Spawning()
+	{
+		if (UGameplayStatics::GetCurrentLevelName(this) != TEXT("Arena")) return;
+		if (UGameplayStatics::GetStreamingLevel(this, TEXT("Shop"))->IsLevelLoaded()) return;    // the shop is open beside the arena
+		Wave = 1 + int32(Match::TimeSinceLevelLoad() / 30);                                      // a wave each 30 seconds of this level
+	}
+};
+```
+
+What a level holds is found with `Match::FindAll<T>()`. The match can have a level a moment before Unreal shows it. A streamed
+level's other members (`IsLevelVisible`) are this machine's: read them in `Tick`.
+:::
+
+:::godot
+`get_tree().current_scene.scene_file_path` and `.name` are read as in Godot, of the match's scene, which is the same on
+every machine and goes back with a rollback: the scene the match last changed to (at first, the main scene), and the
+name of its root node. They can be kept in a field, compared, and given to `change_scene_to_file`.
+`Match.time_since_level_load` is the match's time since that change (at first, since the match began), as
+`Match.time` is the match's time.
+
+```gdscript godot
+class_name Waves
+extends SimulatedIdentity
+
+var wave := 0
+var level := ""
+
+
+func _ready() -> void:
+	Simulated.on(tick, _spawning)
+
+
+func _spawning(_delta: float) -> void:
+	if get_tree().current_scene.scene_file_path != "res://arena.tscn":   # or .name
+		return
+	level = get_tree().current_scene.name
+	wave = 1 + int(Match.time_since_level_load / 30.0)   # a wave each 30 seconds of this level
+```
+
+The scene's nodes as this machine holds them, `current_scene` itself, its children and its other members, are an
+error in simulated code that says what to write: find a scene's nodes with `Simulated.find_all(Type)`.
+:::
+
+:::godot-csharp
+`GetTree().CurrentScene.SceneFilePath` and `.Name` are read as in Godot, of the match's scene, which is the same on
+every machine and goes back with a rollback: the scene the match last changed to (at first, the main scene), and the
+name of its root node. They can be kept in a field, compared, and given to `ChangeSceneToFile`.
+`Match.TimeSinceLevelLoad` is the match's time since that change (at first, since the match began), as `Match.Time` is
+the match's time.
+
+```csharp godot-csharp file=Waves.cs
+public partial class Waves : SimulatedIdentity
+{
+    public int Wave;
+    public string Level = "";
+
+    [Simulate]
+    void Spawning()
+    {
+        if (GetTree().CurrentScene.SceneFilePath != "res://arena.tscn") return; // or .Name
+        Level = GetTree().CurrentScene.Name;
+        Wave = 1 + (int)(Match.TimeSinceLevelLoad / 30);            // a wave each 30 seconds of this level
+    }
+}
+```
+
+The scene's nodes as this machine holds them, `CurrentScene` itself, its children and its other members, are an
+error in simulated code that says what to write: find a scene's nodes with `FindAll<T>()`.
+:::
+
+:::godot godot-csharp
+In a view or test, Godot can give the new root a generated name such as `@Node2D@2` during a reload.
+To check a reload of the same file, save the old root's instance ID first. Wait with a timeout for a
+non-null current scene with the expected file path and a different instance ID. In GDScript use
+`scene_file_path` and `get_instance_id()`. In C# use `SceneFilePath` and `GetInstanceId()`.
+Instance IDs belong to one running process. Compare them only on that machine.
+:::
+
+## What isn't written in simulated code
+
+:::unity
+Each of these is an error that says what to write instead:
+
+- **A load from a view** (`[View]`, `View(() => ...)`, a local handler): it would change the scenes on one machine
+  only. Load in simulated code, or call a `[Command]` that does.
+- **`SceneManager.sceneLoaded`, `sceneUnloaded` and `activeSceneChanged`**: a scene's objects hear
+  `[On<Events.Spawned>]` as the match loads it, and `[On<Events.Destroyed>]` as it unloads it.
+- **`allowSceneActivation`, `completed`, `isDone` and `progress`**: the match has the scene whole at the end of the tick
+  that loads it. Write what follows after `yield return load;`.
+- **`SetActiveScene`, `MoveGameObjectToScene`, `CreateScene` and `MergeScenes`**, and a scene's `GetRootGameObjects()`
+  and `rootCount`: these are Unity's scenes as this machine holds them. Find a scene's objects with `FindAll<T>()`.
+- **`Time.timeSinceLevelLoad`**: write `Match.timeSinceLevelLoad`, as for the rest of `Time`.
+
+A menu with no simulated objects that plain C# loads additively stays open when the match changes levels.
+This works before or after the runner starts, even if the menu is in Build Settings. If simulated code loads
+that same scene, the match owns its own copy. A scene with simulated objects open when the editor starts the
+runner joins the match. While this machine is in no match, loading one by hand starts a match with it
+([A menu before the match](scenes.md#a-menu-before-the-match)). During a match it gives this machine a separate copy
+and a warning.
+
+A lobby that calls `Instantiate` in `PlayerJoined` owns the cars it makes, even if the handler only reads
+the lobby's fields. Loading the race alone destroys those cars. Let the race's `PlayerJoined` create the new
+cars. A spawner kept across loads belongs to no scene, so its cars stay until destroyed.
+:::
+
+:::unreal
+Opening or streaming a level in what this machine runs of a simulated class (`Tick`, `BeginPlay`, an `ON(..., Local)` method, a
+`VIEW_CALL()`) is an error (`PUE0006`): it would take this machine alone out of the match. Do it in a `SIMULATE` or `ON` method, or
+call a `COMMAND` that does.
+
+A level opened by what isn't simulated, such as a menu's widget, the Player Controller or the Game Mode, is this machine's alone, and
+it leaves the match ([A menu before the match](scenes.md#a-menu-before-the-match)).
+
+`Match::Keep` is only for the match's own Actors. What should live on this machine from level to level is a Game Instance
+Subsystem's, as in any Unreal game.
+:::
+
+:::godot
+A change in a view (`Simulated.view(...)`), in `_process` or in another function of this machine's (a
+`Simulated.local` handler, `_ready` past its bindings) is an error: it would change the scene on one machine only.
+Change it in a function `Simulated.on` runs, or send a command whose function changes it.
+
+A change in plain GDScript (a menu) is this machine's alone, as before. Where it is one of the match's scenes, the
+Output says once that the copy is this machine's and shows nothing of the match.
+:::
+
+:::godot-csharp
+A change in a view (`[View]`, `View(() => ...)`) or a local handler (`[On<T>, Local]`) is an error: it would change the
+scene on one machine only. Change it in simulated code, or call a `[Command]` that does.
+
+A change in plain C# (a menu) is this machine's alone, as before. Where it is one of the match's scenes, the Output
+says once that the copy is this machine's and shows nothing of the match.
+:::

@@ -1,0 +1,62 @@
+// A game whose code sets the match's time scale (Purr's Time.Scale), as far as Box3D goes (packages/test/time_scale_test.c):
+// built with the package's unity.json "source", as purr unity builds one. The test sets the scale between ticks, as a
+// command would.
+
+using Box3D;
+
+scene Main { }
+
+singleton Scaled
+{
+    Entity floor;
+    Entity ball;  // Falls onto the floor, which it touches at a tick of its own
+    Entity crate; // At rest on the floor until `liftAt`, when it's put 4 m up
+    int liftAt;
+    int tick;
+    int steps; // The physics steps so far
+    int touched; // The ball's touches that started, and that ended
+    int parted;
+}
+
+component Ball { }
+component Crate { }
+
+event(EarlySpawned) Setup(with Main, mut Scaled scaled)
+{
+    scaled.floor = Spawn(Body { type = BodyType.Static, position = float3(0, -0.5, 0) }, Box { size = float3(40, 1, 40) });
+    scaled.ball = Spawn(Body { position = float3(0, 1.5, 0), angularVelocity = float3(0, 1, 0) }, Box, Ball);
+    scaled.crate = Spawn(Body { position = float3(5, 0.5, 0) }, Box, Crate);
+}
+
+command(float scale) Slow(PlayerID sender, mut Time.Scale clock)
+{
+    Time.SetScale(clock, scale, "the scale");
+}
+
+[Before(PhysicsStages.Step)]
+system Count(mut Scaled scaled)
+{
+    scaled.tick += 1;
+}
+
+[FixedStep]
+system CountSteps(mut Scaled scaled)
+{
+    scaled.steps += 1;
+}
+
+[Before(PhysicsStages.Step)]
+system Lift(Scaled scaled, mut Body body, with Crate)
+{
+    if (scaled.tick == scaled.liftAt) body.position = float3(5, 4.5, 0);
+}
+
+event(Touched touched) BallTouched(with Ball, mut Scaled scaled)
+{
+    scaled.touched += 1;
+}
+
+event(Parted parted) BallParted(with Ball, mut Scaled scaled)
+{
+    scaled.parted += 1;
+}

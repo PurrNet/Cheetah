@@ -1,0 +1,25 @@
+{
+    "name": "Porter.Tests",
+    "rootNamespace": "Porter.Tests",
+    "references": [
+        "PurrNet.Runtime",
+        "UnityEngine.TestRunner",
+        "UnityEditor.TestRunner",
+        "Porter.Game",
+        "PurrNet.Cheetah.Api",
+        "PurrNet.Cheetah.Runtime"
+    ],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": true,
+    "precompiledReferences": [
+        "nunit.framework.dll"
+    ],
+    "autoReferenced": false,
+    "defineConstraints": [
+        "UNITY_INCLUDE_TESTS"
+    ],
+    "versionDefines": [],
+    "noEngineReferences": false
+}

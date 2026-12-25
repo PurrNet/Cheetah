@@ -1,0 +1,7 @@
+Strays_Differ (per entity): across threads
+Walls_Joins (per entity): across threads
+Walls_Numbers (per entity): across threads
+Walls_Says (per entity): across threads
+Walls_Tests (per entity): across threads
+Walls_Turns (per entity): across threads
+Walls_Zeros (per entity): across threads

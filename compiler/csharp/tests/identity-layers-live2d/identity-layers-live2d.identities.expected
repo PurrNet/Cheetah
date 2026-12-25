@@ -1,0 +1,41 @@
+{ "version": 1, "assembly": "Game",
+  "identities": [
+    { "name": "Masker2D", "class": "Masker2D", "file": "Masker2D.cs", "line": 10, "transform": false,
+      "fields": [
+        { "name": "ticks", "key": "ticks", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "defaultRow", "key": "defaultRow", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "row", "key": "row", "kind": "state", "serialized": true, "shape": 0 }
+      ],
+      "requires": [],
+      "methods": [{ "purr": "Masker2D_Mask", "method": "Mask", "kind": "simulate", "line": 17 }],
+      "commands": [] },
+    { "name": "Phaser2D", "class": "Phaser2D", "file": "Phaser2D.cs", "line": 11, "transform": false,
+      "fields": [
+        { "name": "ticks", "key": "ticks", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "apart", "key": "apart", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "apartBack", "key": "apartBack", "kind": "state", "serialized": true, "shape": 1 }
+      ],
+      "requires": [],
+      "methods": [{ "purr": "Phaser2D_Phase", "method": "Phase", "kind": "simulate", "line": 18 }],
+      "commands": [] },
+    { "name": "Vaulter2D", "class": "Vaulter2D", "file": "Vaulter2D.cs", "line": 10, "transform": false,
+      "fields": [
+        { "name": "ticks", "key": "ticks", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "grounded", "key": "grounded", "kind": "state", "serialized": true, "shape": 1 }
+      ],
+      "requires": ["Box2D.Body"],
+      "methods": [{ "purr": "Vaulter2D_Look", "method": "Look", "kind": "simulate", "line": 16 }, { "purr": "Vaulter2D_Jump", "method": "Jump", "kind": "simulate", "line": 19 }],
+      "commands": [] }
+  ],
+  "shapes": [
+    { "form": "number", "type": "int" },
+    { "form": "bool", "type": "bool" }
+  ],
+  "enums": [],
+  "objectLayers": true,
+  "layerMatrix": true,
+  "layersSet": true,
+  "layerMatrix2DSet": true,
+  "classes": [
+    { "name": "Rules", "class": "Rules", "file": "Rules.cs", "line": 21, "methods": [{ "purr": "Rules_Setup", "method": "Setup", "kind": "on", "line": 26 }], "commands": [] }
+  ] }

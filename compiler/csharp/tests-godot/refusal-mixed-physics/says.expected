@@ -1,0 +1,1 @@
+PGC0002 can't mix 2D and 3D physics >> `Body2D` uses 2D and `Body3D` uses 3D

@@ -1,0 +1,8 @@
+// expect: a task's World is the match's, so it can't call 'There', which asks about local entities
+scene Main { }
+bool There(World world, LocalEntity e) { return world.Exists(e); }
+async void Fade(LocalEntity target, World world)
+{
+    await Wait.Ticks(1);
+    var there = There(world, target);
+}

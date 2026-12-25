@@ -1,0 +1,8 @@
+// expect: local code can't count an entity's tasks, which belong to the match
+// expect: keep what the view shows in a component, set by match code when the tasks start and end
+component Unit { int hp; }
+scene Main { }
+event(EarlySpawned) Setup(with Main) { Spawn(Unit); }
+async void Burn(mut Unit unit) { await Wait.Ticks(1); unit.hp -= 1; }
+local singleton Hud { int burning; }
+view Show(with Unit, mut Hud hud) { hud.burning = Task.Count(this, Burn); }

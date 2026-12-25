@@ -1,0 +1,13 @@
+29:3 Change `self.hp` in a simulated handler or send a command
+30:2 Change `hp` in a simulated handler or send a command
+31:2 Change `position.x` in a simulated handler or send a command
+32:2 Change `self.global_transform.origin.y` in a simulated handler or send a command
+33:2 Change `history` in a simulated handler or send a command
+34:2 Change `rival.hp` in a simulated handler or send a command
+36:2 Change `_peer.hp` in a simulated handler or send a command
+38:2 Change `other.rotation.y` in a simulated handler or send a command
+47:2 Change `self.hp` in a simulated handler or send a command
+50:2 Change `Scoreboard.high` in a simulated handler or send a command
+53:2 Change `target.hp` in a simulated handler or send a command
+58:3 Change `peer.position` in a simulated handler or send a command
+59:2 Change `Match.time_scale` in a simulated handler or send a command

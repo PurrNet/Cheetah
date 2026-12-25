@@ -1,0 +1,54 @@
+{
+ "purrbake": 1,
+ "animators": {
+  "controllers": [
+   {
+    "name": "K_a",
+    "called": "a",
+    "at": 1,
+    "parameters": [
+     {
+      "name": "Speed"
+     },
+     {
+      "name": "Hit",
+      "kind": "Trigger"
+     }
+    ],
+    "machines": [
+     {
+      "defaultState": 0
+     }
+    ],
+    "layers": [
+     {
+      "name": "Base",
+      "machine": 1,
+      "wieght": 1
+     }
+    ],
+    "states": [
+     {
+      "name": "Idle",
+      "motion": "a",
+      "speed": "2"
+     }
+    ],
+    "motions": [
+     {
+      "clip": "C_b",
+      "kind": "Blend"
+     }
+    ]
+   }
+  ],
+  "clips": [
+   {
+    "name": "C_a",
+    "length": 1
+   }
+  ],
+  "uses": [],
+  "player": []
+ }
+}

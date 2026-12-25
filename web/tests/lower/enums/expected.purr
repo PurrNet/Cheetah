@@ -1,0 +1,74 @@
+// Written by @purrnet/vite from the game's simulated TypeScript. Don't edit it: it's written again
+// each time the TypeScript changes, and purr's errors in it are said at the TypeScript's lines.
+settings
+{
+    title = "enums";
+}
+
+scene Main { }
+
+component Convoy
+{
+    ConvoyAlert alert = ConvoyAlert.Amber;
+    Route route = Route.Reverse;
+    List<ConvoyAlert> history = [ConvoyAlert.Green, ConvoyAlert.Amber];
+    Map<ConvoyAlert, int> counts;
+    Set<Route> routes;
+    string caption;
+}
+
+event(EarlySpawned) Convoy_start(with Main)
+{
+    Spawn(Convoy { route = Route.Idle }, Transform);
+}
+
+[Tick]
+system Convoy_step(mut Convoy purrSelf)
+{
+    if (purrSelf.route != Route.Fast && purrSelf.alert >= ConvoyAlert.Amber)
+    {
+        purrSelf.route = Route.Forward;
+        purrSelf.routes.Add(purrSelf.route);
+        purrSelf.alert = ConvoyAlert.Red;
+    }
+    if (purrSelf.alert == ConvoyAlert.Green)
+    {
+        purrSelf.alert = ConvoyAlert.Amber;
+    }
+}
+
+command(Route route) Convoy_drive(mut Convoy purrSelf, with ownership)
+{
+    purrSelf.route = route;
+}
+
+event(Changed<Convoy.alert> purrChange) Convoy_changed(mut Convoy purrSelf)
+{
+    ConvoyAlert before = purrChange.old;
+    ConvoyAlert after = purrChange.value;
+    if (before < after)
+    {
+        purrSelf.history.Add(after);
+    }
+    purrSelf.caption = "Alert " + (int(after));
+    purrSelf.counts[after] = ((purrSelf.counts.Get(after) ?? 0)) + 1;
+}
+
+/// What the page hears for Convoy.confirmed
+[Embed]
+local event(verified Changed<Convoy.alert> heard) PurrHeard_Convoy_confirmed(with Convoy) { }
+
+enum ConvoyAlert
+{
+    Green = 0,
+    Amber = 1,
+    Red = 2
+}
+
+enum Route
+{
+    Reverse = -1,
+    Idle = 0,
+    Forward = 4,
+    Fast = 5
+}

@@ -1,0 +1,5 @@
+// expect: an input can only have one Sample
+input Controls {
+    Sample() { }
+    Sample() { }
+}

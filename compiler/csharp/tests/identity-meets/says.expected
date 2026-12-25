@@ -1,0 +1,13 @@
+# What a message says, where the words are the point: `<ID> <text>`, or `<ID> <text> >> <text>` for parts of one
+# message in their order (compiler/csharp/Cli/Program.cs, CheckErrors).
+
+# A loop over a tag's objects that waits: what it keeps, and what one destroyed meanwhile is (a GameObject is no
+# reference that says its class, so it is the component asked of it that is `null`)
+PCS0917 This loop waits, so it first copies the entities with the tag Enemy into a list. To avoid the copy, wait after the loop.
+
+# ...and over a registry: the walkers there were as it started, where C#'s own loop over the list would throw
+PCS0917 This loop waits, so it first copies the `Walker`s into a list. To avoid the copy, wait after the loop.
+
+# Unity's search at the start of a chain says what it costs, as one looped over or counted does
+PCS0933 `FindObjectsOfType` goes through every entity that has Walker, every tick, for each `Watch` >> `[On<Events.Spawned>] void OnSpawned()`
+PCS0933 `FindGameObjectsWithTag` goes through every entity that has the tag Enemy, every tick, for each `Watch` >> `[On<Events.Spawned>] void OnSpawned()`

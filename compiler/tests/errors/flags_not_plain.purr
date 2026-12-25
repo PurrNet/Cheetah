@@ -1,0 +1,10 @@
+// expect: operator '~' can't be used with Kind
+// expect: a Kind holds one member. Declare it as 'flags enum Kind' to use '~'
+// Every member but one is several members, which a plain enum's value never is
+enum Kind { One, Two, Three }
+scene Main { }
+singleton Board { Kind kind; }
+system Flip(mut Board board)
+{
+    board.kind = ~board.kind;
+}

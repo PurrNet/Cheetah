@@ -1,0 +1,7 @@
+// expect: '#if' can't compare a symbol's value, only check whether it's defined
+// expect: read the value in code, 'const int SIDE = define(SIDE, 500);', or define a symbol for each choice, '#if SIDE_3'
+// define: SIDE=3
+#if SIDE > 2
+const int MANY = 1;
+#endif
+scene Main { }

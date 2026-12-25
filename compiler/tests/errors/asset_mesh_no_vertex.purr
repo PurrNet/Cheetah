@@ -1,0 +1,6 @@
+// expect: a Mesh needs its vertex type: 'Mesh<Vertex3>', or your own struct with a 'float3 position'
+asset Mesh quad = "../e2e/assets/meshes/quad.glb";
+
+scene Main
+{
+}

@@ -1,0 +1,52 @@
+{ "version": 1, "assembly": "Game",
+  "identities": [
+    { "name": "BigRacket", "class": "BigRacket", "base": "Racket", "file": "BigRacket.cs", "line": 3, "transform": false,
+      "fields": [],
+      "requires": ["Racket"],
+      "methods": [],
+      "commands": [],
+      "views": [{ "method": "ShowGuard", "kind": "view", "takes": [], "line": 6 }] },
+    { "name": "Racket", "class": "Racket", "file": "Racket.cs", "line": 8, "transform": false,
+      "fields": [
+        { "name": "raised", "key": "raised", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "stickUp", "key": "stickUp", "kind": "unity", "serialized": true, "hides": "object" },
+        { "name": "blade", "key": "blade", "kind": "unity", "serialized": true, "hides": "object" },
+        { "name": "mark", "key": "mark", "kind": "unity", "serialized": true, "hides": "object" },
+        { "name": "maybe", "key": "maybe", "kind": "unity", "serialized": true, "hides": "object" },
+        { "name": "badge", "key": "badge", "kind": "unity", "serialized": true, "hides": "object" },
+        { "name": "Handle", "key": "<Handle>k__BackingField", "kind": "unity", "serialized": true, "hides": "object" },
+        { "name": "poses", "key": "poses", "kind": "unity", "serialized": true, "hides": "list" },
+        { "name": "stances", "key": "stances", "kind": "unity", "serialized": true, "hides": "list" },
+        { "name": "trails", "key": "trails", "kind": "unity", "serialized": true, "hides": "list" },
+        { "name": "glow", "key": "glow", "kind": "unity", "serialized": true, "hides": "object" },
+        { "name": "shadow", "key": "shadow", "kind": "unity", "serialized": true, "hides": "object" },
+        { "name": "handleGuard", "key": "handleGuard", "kind": "unity", "serialized": true, "hides": "object" },
+        { "name": "banner", "key": "banner", "kind": "unity", "serialized": true, "hides": "object" },
+        { "name": "cheer", "key": "cheer", "kind": "unity", "serialized": true },
+        { "name": "asked", "key": "asked", "kind": "unity", "serialized": true },
+        { "name": "rack", "key": "rack", "kind": "unity", "serialized": true },
+        { "name": "panel", "key": "panel", "kind": "unity", "serialized": true },
+        { "name": "partner", "key": "partner", "kind": "state", "serialized": true, "shape": 1 }
+      ],
+      "requires": [],
+      "methods": [{ "purr": "Racket_Swing", "method": "Swing", "kind": "simulate", "line": 36 }],
+      "commands": [],
+      "shown": [
+        { "timing": "once", "view": "predicted", "method": "Swing", "line": 39, "lines": 1, "event": "PurrShown_Game_bool", "id": 894756930, "plays": "Purr__Once0", "values": [{ "name": "raised", "type": "bool" }], "reads": [] }
+      ],
+      "views": [{ "method": "ShowPose", "kind": "view", "takes": [], "line": 44 }] },
+    { "name": "Stick", "class": "Stick", "file": "Stick.cs", "line": 3, "transform": false,
+      "fields": [],
+      "requires": [],
+      "methods": [],
+      "commands": [] }
+  ],
+  "shapes": [
+    { "form": "bool", "type": "bool" },
+    { "form": "entity", "type": "Entity", "of": "Stick" }
+  ],
+  "enums": [],
+  "active": true,
+  "classes": [
+    { "name": "Game", "class": "Game", "file": "Game.cs", "line": 7, "methods": [{ "purr": "Game_Setup", "method": "Setup", "kind": "on", "line": 10 }], "commands": [] }
+  ] }

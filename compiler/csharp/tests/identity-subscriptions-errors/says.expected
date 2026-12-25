@@ -1,0 +1,15 @@
+# Refusals for local lifecycle handlers and plain-C# subscriptions (Errors.cs).
+PCS0553 An [On<T>, Local] method can't hear `Events.Enabled` >> `void OnEnable()`
+PCS0553 An [On<T>, Local] method can't hear `Events.Disabled` >> `void OnDisable()`
+PCS0553 An [On<T>, Local] method can't hear `Events.EarlySpawned` >> `void OnEnable()`
+PCS0584 Unity already calls `OnEnable` on this machine. Remove the attributes: `void OnEnable()`.
+PCS0584 Unity already calls `OnDisable` on this machine. Remove the attributes: `void OnDisable()`.
+PCS0584 Unity already calls `OnDestroy` on this machine. Remove the attributes: `void OnDestroy()`.
+PCS0553 `PurrEvents.Subscribe` is for plain C# only. In simulated code, use an `[On<T>]` method, or `[On<T>, Local]` for this machine only.
+PCS0553 `SimulatedIdentity.Subscribe` is for plain C# only. In simulated code, use an `[On<T>]` method, or `[On<T>, Local]` for this machine only.
+PCS0553 `PurrEvents.Unsubscribe` is for plain C# only. In simulated code, use an `[On<T>]` method, or `[On<T>, Local]` for this machine only.
+PCS0553 `Subscribe` can't hear `Events.Enabled` >> Events.Shown
+PCS0553 `Subscribe` can't hear `Events.Disabled` >> Events.Hidden
+PCS0553 `Subscribe` can't hear `Events.EarlySpawned` >> Events.Spawned
+PCS0553 `Subscribe` can't hear `Events.Connected` yet >> `[On<Events.Connected>, Local]`
+PCS0553 `Subscribe` can't hear `LocalFlash`, because it's a `[Local]` event >> `[On<LocalFlash>, Local]`

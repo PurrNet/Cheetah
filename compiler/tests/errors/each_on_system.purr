@@ -1,0 +1,5 @@
+// expect: put [Each] on a match event handler
+component Health { int value; }
+scene Main { }
+[Each]
+system Greet(Health health) { }

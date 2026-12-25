@@ -1,0 +1,39 @@
+// A game that keeps tasks' handles and has nothing that starts one, as while it's being written or once the last async
+// function is taken out: its worlds have the handles' slots and no table of tasks (task_unstarted_test.c).
+
+singleton Held
+{
+    int ticks;
+    int cancelled;
+    Task<int> one;
+    List<Task<int>> kept;
+}
+
+component Holds { Task task; }
+
+local singleton Loads { LocalTask<int> loading; }
+
+scene Main { }
+
+event(EarlySpawned) Setup(with Main)
+{
+    Spawn(Holds { });
+}
+
+system Act(mut Held held)
+{
+    held.ticks++;
+    if (held.ticks == 3) held.one = default;
+    if (held.ticks == 4)
+    {
+        held.one.Cancel();
+        held.cancelled++;
+    }
+    if (held.ticks == 5) held.kept.Add(held.one);
+    if (held.ticks == 6) held.kept.Clear();
+}
+
+system Let(mut Holds holds, Held held)
+{
+    if (held.ticks == 7) holds.task = default;
+}

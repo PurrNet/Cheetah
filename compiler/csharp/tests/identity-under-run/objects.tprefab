@@ -1,0 +1,32 @@
+prefab Tree
+{
+    offered Transform { localPosition = float3(0, 0, 0) };
+    Part { n = 1 };
+    Probe { a = A, leaf = A.A1.Leaf, c = C, b = B, twig = Twig };
+    entity A
+    {
+        offered Transform { localPosition = float3(0, 0, 0) };
+        Part { n = 2 };
+        entity A1
+        {
+            offered Transform { localPosition = float3(0, 0, 0) };
+            entity Leaf { offered Transform { localPosition = float3(0, 0, 0) }; Part { n = 3 }; }
+        }
+        entity A2 { offered Transform { localPosition = float3(0, 0, 0) }; Part { n = 4 }; }
+    }
+    entity B
+    {
+        offered Transform { localPosition = float3(0, 0, 0) };
+        entity B1 { offered Transform { localPosition = float3(0, 0, 0) }; Part { n = 5 }; }
+    }
+    entity C { offered Transform { localPosition = float3(0, 0, 0) }; Part { n = 6 }; }
+}
+prefab Twig
+{
+    offered Transform { localPosition = float3(0, 0, 0) };
+    Part { n = 7 };
+}
+prefab Start
+{
+    Level { tree = Tree };
+}

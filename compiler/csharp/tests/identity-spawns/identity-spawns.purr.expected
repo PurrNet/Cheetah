@@ -1,0 +1,70 @@
+settings
+{
+    title = "Spawns";
+    tickRate = 30;
+    maxPlayers = 2;
+}
+
+component Body
+{
+    float3 velocity;
+}
+
+component Enemy
+{
+    int health = 10;
+    Entity<Enemy> leader;
+}
+
+[Tick]
+system Enemy_Fall(mut Transform transform, Enemy enemy, Time time)
+{
+    if (enemy.health <= 0) transform.localPosition += float3(0, -1, 0) * time.delta;
+}
+
+scene Main { }
+
+event(EarlySpawned) Game_Setup(with Main)
+{
+    Spawn(Spawner { at = float3(0, 1, 0) }, Body { velocity = float3(0, 1, 0) });
+}
+
+component Spawner
+{
+    Entity<Enemy> last;
+    Prefab<Enemy> enemyPrefab;
+    int made;
+    float3 at;
+}
+
+[Tick]
+system Spawner_Make(mut Spawner spawner)
+{
+    var enemy = Spawn(Enemy { health = 50 }, Body { velocity = spawner.at }, Transform { localPosition = spawner.at });
+    spawner.last = enemy;
+    spawner.made += 1;
+}
+
+[Tick]
+system Spawner_MakePlain(Spawner spawner)
+{
+    Spawn(Enemy { leader = spawner.last, health = 7 }, Body { velocity = spawner.at * 2 }, Transform);
+}
+
+[Tick]
+system Spawner_MakeCounted(Spawner spawner)
+{
+    Spawn(Enemy { health = Spawner_Next(spawner) }, Body, Transform);
+}
+
+[Tick]
+system Spawner_MakeAtOnce(Spawner spawner)
+{
+    Spawn(Enemy { health = 3 }, Body, Transform);
+    Spawn(Enemy { health = 4 }, Body { velocity = spawner.at }, Transform);
+}
+
+int Spawner_Next(Spawner spawner)
+{
+    return spawner.made * 2;
+}

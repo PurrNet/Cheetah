@@ -1,0 +1,114 @@
+// Transform.position in an event handler that runs for an entity, on that entity's own Transform: in the handler's
+// text, and in a function it hands the Transform.
+// A buoy is never under a Transform, so its handlers read and set the field; a turret is under a hull, so its
+// handler asks, as before. Handlers run at the tick's end, after every system, so what each read is the world as
+// the tick left it: the test works it out from there, bit for bit.
+//
+// BARE: the same game with no system whose position is settled. Nothing then holds a world to which entities can
+// be under which, and the buoys' handlers ask as the turrets' do (position_handlers_codegen.cmake).
+
+component Hull { int id; float3 velocity; float turn; }
+component Turret { int id; float3 heard; float3 through; int pings; }
+component Buoy { int id; float3 before; float3 heard; float3 through; float3 echo; int pings; }
+
+singleton Fleet
+{
+    List<Entity> hulls;
+    List<Entity> turrets;
+    List<Entity> buoys;
+    int sunk;
+    float3 sunk_at;
+    float3 sunk_local;
+}
+
+event Ping { float3 push; }
+
+scene Main { }
+
+event(EarlySpawned) Setup(with Main, mut Fleet fleet)
+{
+    for (var i = 0; i < 96; i++)
+    {
+        var turn = quaternion.AxisAngle(Math.Normalize(float3(0.3, 1, 0.2)), float(i) * 0.37);
+        var hull = Spawn(Transform { localPosition = float3(float(i % 29) * 3.5, float(i % 5), float(i % 31) * -2.25),
+                                     localRotation = i % 4 == 0 ? quaternion.identity : turn,
+                                     localScale = float3(1 + float(i % 3) * 0.5) },
+                         Hull { id = i, velocity = float3(float(i % 7) - 3, 0, float(i % 5) - 2), turn = float(i % 9) * 0.01 });
+        var turret = Spawn(Transform { localPosition = float3(0, 1.5, 0.25) }, Turret { id = i });
+        turret.SetParent(hull, false);
+        // A buoy's place: zeros of both signs, numbers at the floats' ends and ordinary ones
+        var x = i % 4 == 0 ? -0.0 : i % 4 == 1 ? 3.0e38 : float(i) * 0.75;
+        var z = i % 3 == 0 ? -0.0 : i % 3 == 1 ? 1.0e-40 : float(i) * -1.25;
+        var buoy = Spawn(Transform { localPosition = float3(x, float(i % 6), z) }, Buoy { id = i });
+        fleet.hulls.Add(hull);
+        fleet.turrets.Add(turret);
+        fleet.buoys.Add(buoy);
+    }
+}
+
+float3 Where(Transform transform) { return transform.position; }
+void Put(mut Transform transform, float3 at) { transform.position = at; }
+
+system MoveHulls(mut Transform transform, mut Hull hull, Time time)
+{
+    if (Math.Abs(transform.localPosition.x) > 400) hull.velocity.x = -hull.velocity.x;
+    transform.localPosition += hull.velocity * time.dt;
+    transform.localRotation = quaternion.AxisAngle(float3(0, 1, 0), hull.turn) * transform.localRotation;
+}
+
+// The buoys' system: its position is the field, which is what holds this build's worlds to which entities can be
+// under a Transform. One buoy in three is sent a Ping each tick, and four go at tick 5
+system Float(mut Transform transform, Buoy buoy, Time time)
+{
+#if BARE
+    transform.localPosition += float3(0, 0.01, 0);
+#else
+    transform.position += float3(0, 0.01, 0);
+#endif
+    // (One in four is pushed past the floats' range, which position refuses)
+    if ((buoy.id + time.tick) % 3 == 0) this.Send(Ping { push = float3(buoy.id % 4 == 1 ? 3.0e38 : 0.5, 0, float(buoy.id % 4)) });
+    if (time.tick == 5 && buoy.id % 16 == 7) this.Destroy();
+}
+
+// ...and one turret in four
+system Call(Turret turret, Time time)
+{
+    if ((turret.id + time.tick) % 4 == 0) this.Send(Ping { push = float3(0, 0.25, float(turret.id % 3)) });
+}
+
+// A buoy hears: its own position, read and set, in the handler's text and through the functions
+event(Ping ping) BuoyHears(mut Transform transform, mut Buoy buoy)
+{
+    buoy.before = transform.position;
+    transform.position = buoy.before + ping.push;
+    Put(transform, Where(transform) + ping.push);
+    buoy.heard = transform.position;
+    buoy.through = Where(transform);
+    buoy.pings++;
+}
+
+// A handler that goes on in a later tick asks, though its entity is a buoy: by then the entity it was started for
+// can be in an archetype its parameters don't admit
+async event(Ping ping) BuoyEchoes(Transform transform, mut Buoy buoy)
+{
+    await Wait.Ticks(1);
+    buoy.echo = transform.position;
+}
+
+// A turret hears the same event: it is under a hull, which MoveHulls moved this tick
+event(Ping ping) TurretHears(mut Transform transform, mut Turret turret)
+{
+    transform.position = transform.position + ping.push;
+    Put(transform, Where(transform) + ping.push);
+    turret.heard = transform.position;
+    turret.through = Where(transform);
+    turret.pings++;
+}
+
+// A buoy that goes: its Transform can still be read, and its position is still where it was
+event(Destroyed) Sunk(Transform transform, with Buoy, mut Fleet fleet)
+{
+    fleet.sunk++;
+    fleet.sunk_at = transform.position;
+    fleet.sunk_local = transform.localPosition;
+}

@@ -1,0 +1,198 @@
+// The intake check's own game (intake_fields_test.c): a world with every
+// kind of field that holds a handle, and ticks that take and let go of blocks of each kind. The kinds: a component's
+// and a singleton's text, list, map, grid (sized on two axes and on three, and open along one, whose table is hashed)
+// and list of lists, and a list of values that hold text and lists; a
+// command's text and list as it waits in the queue; a task's frame, holding text, a list, an event's value and a
+// grid; a finished task's result kept for its handle, in the match and in the local world; and the local fields
+// attached to a component and a singleton. Every text the game makes starts with "t:", which is how the test tells a
+// text's block from a list's.
+
+struct Pair
+{
+    string name;
+    List<int> values;
+}
+
+event Said
+{
+    string text;
+    List<int> values;
+}
+
+component Thing
+{
+    int id;
+    string text;
+    List<int> numbers;
+    Map<string, int> counts;
+    Grid2<int> cells = Grid2(40, 24);
+    List<List<int>> rows;
+    List<Pair> pairs;
+    local string label;
+    local List<int> marks;
+}
+
+singleton State
+{
+    bool churn; // The test's: entities come and go, and the list in chunks shrinks and grows again
+    int heard;  // What Shout was sent
+    int kept;   // What Keep's tasks kept across their waits
+    string text;
+    List<int> numbers;
+    Map<string, int> counts;
+    Grid2<int> cells = Grid2(200, 100); // Of 4 by 2 chunks
+    Grid2<int> more = Grid2(200, 100);  // A second, as a block of the same kind in the same heap
+    Grid2<int> open = Grid2(40, 0);  // Open along y: its table is hashed, not by chunk
+    Grid3<int> space = Grid3(40, 24, 16); // Three axes, and a second
+    Grid3<int> deep = Grid3(40, 24, 16);
+    List<List<int>> rows;
+    List<int> big; // In chunks
+    Task<string> word;      // Finished tasks whose results are kept for their handles
+    Task<List<int>> listed;
+    bool holding;
+    local string label;
+    local List<int> marks;
+}
+
+local singleton UI
+{
+    bool send;
+    int n;
+    LocalTask<string> noted; // A finished task's result kept for its handle, in the local world
+    LocalTask<List<int>> listed;
+    bool noting;
+}
+
+input Pad { int x; }
+
+scene Main { }
+
+event(EarlySpawned) Setup(with Main)
+{
+    for (var i = 0; i < 6; i++) Spawn(Thing { id = i, text = $"t:thing {i}" });
+}
+
+// Each row's fields anew, added to and taken from: their blocks taken and let go of, tick by tick
+system Rewrite(mut Thing thing, Time time)
+{
+    var t = time.tick;
+    thing.text = $"t:thing {thing.id} on tick {t}";
+    thing.numbers.Add(t);
+    if (thing.numbers.count > 5) thing.numbers.RemoveAt(0);
+    thing.counts[$"t:key {t % 5}"] = t;
+    if (t % 3 == 0) thing.counts.Remove($"t:key {(t + 2) % 5}");
+    thing.cells[(t * 7 + thing.id) % 40, (t + thing.id) % 24] = t + 1;
+    thing.rows.Add([t, thing.id]);
+    if (thing.rows.count > 3) thing.rows.RemoveAt(0);
+    thing.pairs.Add(Pair { name = $"t:pair {thing.id} on tick {t}", values = [t, t + 1] });
+    if (thing.pairs.count > 2) thing.pairs.RemoveAt(0);
+}
+
+system Grow(mut State state, Time time)
+{
+    var t = time.tick;
+    state.text = $"t:state on tick {t}";
+    state.numbers.Add(t);
+    if (state.numbers.count > 4) state.numbers.RemoveAt(0);
+    state.counts[$"t:s{t % 4}"] = t;
+    if (t % 2 == 0) state.counts.Remove($"t:s{(t + 1) % 4}");
+    state.cells[t % 40 + 64 * (t % 2), 3] = t + 1;
+    state.more[(t * 3) % 40 + 64 * (t % 3), 70] = t + 2;
+    state.open[t % 40, (t % 12) * 37 - 200] = t + 3;
+    state.space[t % 40, (t * 5) % 24, t % 16] = t + 4;
+    state.deep[(t * 3) % 40, 7, (t * 7) % 16] = t + 5;
+    state.rows.Add([t]);
+    if (state.rows.count > 3) state.rows.RemoveAt(0);
+    var want = state.churn && t % 4 >= 2 ? 100 : 5000;
+    if (state.big.count != want)
+    {
+        state.big = [];
+        for (var i = 0; i < want; i++) state.big.Add(i * 2 + 1);
+    }
+    if (state.churn && t % 3 == 0) Spawn(Thing { id = 100 + t, text = $"t:thing {100 + t}" });
+}
+
+system Churn(Thing thing, State state, Time time)
+{
+    if (state.churn && (time.tick + thing.id) % 7 == 0) this.Destroy();
+}
+
+// A task for some rows each tick, whose frame keeps its text, list, event and grid across three ticks
+system Start(Thing thing, mut State state, Time time)
+{
+    var t = time.tick;
+    if (t % 4 == thing.id % 4) Keep($"t:kept {thing.id} on tick {t}", [thing.id, t], Said { text = $"t:said {thing.id}", values = [t] }, thing.cells.Copy(), state);
+}
+
+async void Keep(string text, List<int> values, Said said, Grid2<int> cells, mut State state)
+{
+    await Wait.Ticks(3);
+    state.kept += text.length + values.count + said.text.length + said.values.count + cells[0, 0];
+}
+
+// Tasks that end in a tick, whose results are kept as long as a handle names them
+async string Word(int n)
+{
+    await Wait.Ticks(1);
+    return $"t:word {n}";
+}
+
+async List<int> Listed(int n)
+{
+    await Wait.Ticks(1);
+    return [n, n + 1, n + 2];
+}
+
+system Hold(mut State state)
+{
+    if (state.holding) return;
+    state.holding = true;
+    state.word = Word(1);
+    state.listed = Listed(2);
+}
+
+async string Noted(int n)
+{
+    await Wait.Frames(1);
+    return $"t:noted {n}";
+}
+
+async List<int> NotedList(int n)
+{
+    await Wait.Frames(1);
+    return [n, n * 2];
+}
+
+view Note(mut UI ui)
+{
+    if (ui.noting) return;
+    ui.noting = true;
+    ui.noted = Noted(3);
+    ui.listed = NotedList(4);
+}
+
+command(string text, List<int> values) Shout(mut State state, PlayerID sender)
+{
+    _ = sender;
+    state.heard += text.length + values.count;
+}
+
+view Submit(mut UI ui)
+{
+    if (!ui.send) return;
+    ui.send = false;
+    Shout($"t:shout {ui.n}", [ui.n, 2, 3]);
+}
+
+// The attached local fields, each frame
+view Label(mut Thing thing)
+{
+    thing.label = $"t:label {thing.id}";
+    if (thing.marks.count < 3) thing.marks.Add(thing.id);
+}
+
+view LabelState(mut State state, UI ui)
+{
+    state.label = $"t:label {ui.n}";
+    if (state.marks.count < 2) state.marks.Add(ui.n);
+}

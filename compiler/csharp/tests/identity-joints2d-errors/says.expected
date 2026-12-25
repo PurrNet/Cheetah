@@ -1,0 +1,25 @@
+# What a message advises, where the advice is the point (compiler/csharp/Cli/Program.cs, CheckErrors): `<ID> <text>`,
+# or `<ID> <text> >> <text>`, the parts of one message in their order. Joins2D.cs raises each.
+
+PCS0533 `shown` can't be set from the Inspector yet. Make it private or [NonSerialized], and set it in `Awake`: `shown = GetComponent<PurrHingeJoint2D>();`.
+PCS0504 Check a joint against null instead: `var joint = GetComponent<PurrHingeJoint2D>(); if (joint != null) ...`
+PCS0533 A 2D joint can't be added in simulated code yet. Add the PurrHingeJoint2D in the Inspector or on a prefab, then change it with `GetComponent<PurrHingeJoint2D>()`.
+PCS0533 `PurrAnchoredJoint2D.anchor` can't be used in simulated code yet. Set it in the Inspector.
+PCS0533 `PurrHingeJoint2D.limitState` isn't supported in simulated code. Compare with the limits: `hinge.jointAngle >= hinge.limits.max`.
+PCS0533 `PurrHingeJoint2D.GetMotorTorque` >> Use `reactionTorque`
+PCS0533 `PurrJoint2D.GetReactionForce` >> Read `reactionForce`
+PCS0533 `PurrJoint2D.breakAction` can't be used in simulated code. Set it in the Inspector.
+PCS0533 Set all of `hinge.breakForce` at once, in its own statement: `hinge.breakForce = ...;`
+PCS0512 `Destroy` can't take a delay for a joint. Use a coroutine: `IEnumerator Let() { yield return new WaitForSeconds(seconds); Destroy(hinge); }`, started with `StartCoroutine(Let());`.
+PCS0533 `PurrSliderJoint2D.angle` can't be used in simulated code yet. Set it in the Inspector.
+PCS0533 `PurrDistanceJoint2D.autoConfigureDistance` can't be used in simulated code. Set `distance` instead.
+PCS0533 `new PurrFixedJoint2D()` isn't supported in simulated code. Add the PurrFixedJoint2D in the Inspector, or spawn a prefab that has one.
+PCS0533 `PurrAnchoredJoint2D.connectedAnchor` can't be used in simulated code yet. Set it in the Inspector.
+PCS0533 `PurrAnchoredJoint2D.autoConfigureConnectedAnchor` can't be used in simulated code yet. Set it in the Inspector.
+PCS0533 `PurrHingeJoint2D.useConnectedAnchor` can't be used in simulated code yet. Set it in the Inspector.
+PCS0533 `PurrSliderJoint2D.autoConfigureAngle` can't be used in simulated code. Set it in the Inspector.
+PCS0533 `PurrSpringJoint2D.autoConfigureDistance` can't be used in simulated code. Set `distance` instead.
+PCS0533 `PurrJoint2D.GetReactionTorque` >> Read `reactionTorque`
+PCS0533 `PurrSliderJoint2D.limitState` isn't supported in simulated code. Compare with the limits: `hinge.jointAngle >= hinge.limits.max`.
+PCS0533 `PurrSliderJoint2D.GetMotorForce` isn't supported in simulated code. Use `reactionTorque`, or `reactionForce` for a slider.
+PCS0533 `PurrWheelJoint2D.GetMotorTorque` >> Use `reactionTorque`

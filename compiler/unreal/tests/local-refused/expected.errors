@@ -1,0 +1,15 @@
+Camera.h:3:37: error: PUE0003: use COMMAND(Dev, Local) UFUNCTION() void MissingDev(...) without a sender, ownership or Secret
+    3 |     COMMAND(Local) UFUNCTION() void MissingDev(float Value);
+      |                                     ^
+Camera.h:4:57: error: PUE0003: use COMMAND(Dev, Local) UFUNCTION() void Owned(...) without a sender, ownership or Secret
+    4 |     COMMAND(Dev, Local, WithOwnership) UFUNCTION() void Owned();
+      |                                                         ^
+Camera.h:5:30: error: PUE0003: use COMMAND(Dev, Local) UFUNCTION() void MissingFunction(...) without a sender, ownership or Secret
+    5 |     COMMAND(Dev, Local) void MissingFunction();
+      |                              ^
+Camera.h:6:53: error: PUE0003: a local command takes numbers, bool, FString, FName, vectors, rotations and enums by value or const reference
+    6 |     COMMAND(Dev, Local) UFUNCTION() void WithPlayer(FPlayerID Player);
+      |                                                     ^
+Camera.h:7:50: error: PUE0003: use COMMAND(Dev, Local) UFUNCTION() void Hushed(...) without a sender, ownership or Secret
+    7 |     COMMAND(Dev, Local, Secret) UFUNCTION() void Hushed();
+      |                                                  ^

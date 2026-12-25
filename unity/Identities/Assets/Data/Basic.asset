@@ -1,0 +1,18 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 0757595b73db417c82795fa21c219477, type: 3}
+  m_Name: Basic
+  m_EditorClassIdentifier: 
+  cost: 100
+  prefab: {fileID: 5722559459236679847, guid: 7a6df295ed6e73244a42ddb914cc5646, type: 3}
+  upgrade: {fileID: 11400000, guid: de6fcfb704e912045998cfc341d48b6e, type: 2}
+  upgradeCosts: 1400000028000000

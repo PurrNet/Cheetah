@@ -1,0 +1,116 @@
+position_own: 15 systems each tick, 6 stages deep; 14 can run alongside others.
+A system starts once everything it runs after is done.
+
+stage 1  MoveHulls  (per entity)
+         reads Hull, Time
+         writes Transform
+         alongside Float, Swing, Roll, RollTrucks, RollCabs, Up, Place
+stage 1  Float  (per entity)
+         reads Time
+         writes Transform, Buoy
+         alongside MoveHulls, Advance, Face, Watch, Swing, Roll, RollTrucks, RollCabs, Up, Hang, Place
+stage 1  Swing  (per entity)
+         writes Transform, Link
+         world.ParentToWorld(this) reads the Transform of the entities above its own, which can be (Link, Transform): one of its own is given a parent here (position_own.purr:33)
+         on one thread: it changes Transform, and its entities can be under one another, where world.ParentToWorld(this) of the one below reads it (give the ones below a component of their own, and a system for each kind would run across threads): a (Link, Transform) can be under a (Link, Transform), by the parent given here (position_own.purr:33)
+         alongside MoveHulls, Advance, Face, Watch, Float, Roll, RollTrucks, RollCabs, Up, Hang, Place
+stage 1  Roll  (per entity)
+         reads Mover, Time
+         writes Transform
+         position and world.ParentToWorld(this) read the Transform of the entities above its own, which can be (Mover, Truck, Transform): one of its own is given a parent here (position_own.purr:36)
+         on one thread: it changes Transform, and its entities can be under one another, where position and world.ParentToWorld(this) of the one below read it (a system for each kind would run across threads): a (Mover, Cab, Transform) can be under a (Mover, Truck, Transform), by the parent given here (position_own.purr:36)
+         alongside MoveHulls, Advance, Face, Watch, Float, Swing, Up, Hang, Place
+stage 1  Up  (per entity)
+         writes Transform, Tag
+         alongside MoveHulls, Advance, Face, Watch, Float, Swing, Roll, RollTrucks, RollCabs, Hang, Place
+stage 1  Place  (per entity)
+         writes Transform, Whole
+         reads Transform of entities with Whole and Transform and the entities above them, through World
+         on one thread: it changes Transform and reads it through its World of entities with Whole and Transform and the entities above them, which its own entities can be (position_own.purr:131)
+         alongside MoveHulls, Advance, Face, Watch, Float, Swing, Roll, RollTrucks, RollCabs, Up, Hang
+
+stage 2  Advance  (per entity)
+         reads Time
+         writes Transform
+         position and world.ParentToWorld(this) read the Transform of the entities above its own, which can be (Hull, Transform): one of its own is given a parent here (position_own.purr:27)
+         after MoveHulls: it writes Transform.localPosition, which this reads through position and world.ParentToWorld(this): a (Hull, Transform) can be above an entity this runs for
+         alongside Watch, Float, Swing, Roll, RollTrucks, RollCabs, Up, Hang, Place
+stage 2  Watch  (per entity)
+         reads Transform
+         writes Probe
+         world.ParentToWorld(this) reads the Transform of the entities above its own, which can be (Hull, Transform): one of its own is given a parent here (position_own.purr:29)
+         after MoveHulls: it writes Transform.localPosition, which this reads through world.ParentToWorld(this): a (Hull, Transform) can be above an entity this runs for
+         alongside Advance, Face, Float, Swing, Roll, RollTrucks, RollCabs, Up, Hang, Place, Sit, Reach
+stage 2  RollTrucks  (per entity)
+         reads Mover, Time
+         writes Transform
+         after Roll: both write Transform; it reads Transform through position and world.ParentToWorld(this), which this writes: a (Mover, Truck, Transform) can be above an entity it runs for
+         alongside MoveHulls, Advance, Face, Watch, Float, Swing, Up, Hang, Place
+stage 2  Hang  (per entity)
+         writes Transform, Both
+         position reads the Transform of the entities above its own, which can be (Hull, Transform): one of its own is given a parent here (position_own.purr:40)
+         after MoveHulls: it writes Transform.localPosition, which this reads through position: a (Hull, Transform) can be above an entity this runs for
+         alongside Advance, Face, Watch, Float, Swing, Roll, RollTrucks, RollCabs, Up, Place
+
+stage 3  Face  (per entity)
+         reads Turret
+         writes Transform
+         world.ParentToWorld(this) reads the Transform of the entities above its own, which can be (Hull, Transform): one of its own is given a parent here (position_own.purr:27)
+         after MoveHulls: it writes Transform.localPosition, which this reads through world.ParentToWorld(this): a (Hull, Transform) can be above an entity this runs for (and through Advance)
+         after Advance: both write Transform.localRotation
+         alongside Watch, Float, Swing, Roll, RollTrucks, RollCabs, Up, Hang, Place
+stage 3  RollCabs  (per entity)
+         reads Mover, Time
+         writes Transform
+         position and world.ParentToWorld(this) read the Transform of the entities above its own, which can be (Mover, Truck, Transform): one of its own is given a parent here (position_own.purr:36)
+         after Roll: both write Transform; it writes Transform, which this reads through position and world.ParentToWorld(this): a (Mover, Truck, Transform) can be above an entity this runs for (and through RollTrucks)
+         after RollTrucks: it writes Transform, which this reads through position and world.ParentToWorld(this): a (Mover, Truck, Transform) can be above an entity this runs for
+         alongside MoveHulls, Advance, Face, Watch, Float, Swing, Up, Hang, Place
+
+stage 4  Sit  (per entity)
+         writes Transform, Seat
+         reads any entity's Transform, through World
+         on one thread: it changes Transform and reads other entities' through its World or a query (position_own.purr:138)
+         after MoveHulls: it writes Transform.localPosition, which this reads (and through Advance)
+         after Advance: it writes Transform, which this reads (and through Face)
+         after Face: it writes Transform.localRotation, which this reads
+         after Float: it writes Transform, which this reads
+         after Swing: it writes Transform.localPosition, which this reads
+         after Roll: it writes Transform, which this reads (and through RollTrucks)
+         after RollTrucks: it writes Transform, which this reads (and through RollCabs)
+         after RollCabs: it writes Transform, which this reads
+         after Up: it writes Transform.localPosition, which this reads
+         after Hang: it writes Transform, which this reads
+         after Place: it writes Transform.localPosition, which this reads
+         alongside Watch
+
+stage 5  Reach  (per entity)
+         writes Transform, Far
+         reads any entity's Transform, through World
+         on one thread: it changes Transform and reads other entities' through its World or a query (position_own.purr:145)
+         after MoveHulls: it writes Transform.localPosition, which this reads (and through Advance)
+         after Advance: it writes Transform, which this reads (and through Face)
+         after Face: it writes Transform.localRotation, which this reads (and through Sit)
+         after Float: it writes Transform, which this reads (and through Sit)
+         after Swing: it writes Transform.localPosition, which this reads (and through Sit)
+         after Roll: it writes Transform, which this reads (and through RollTrucks)
+         after RollTrucks: it writes Transform, which this reads (and through RollCabs)
+         after RollCabs: it writes Transform, which this reads (and through Sit)
+         after Up: it writes Transform.localPosition, which this reads (and through Sit)
+         after Hang: it writes Transform, which this reads (and through Sit)
+         after Place: it writes Transform.localPosition, which this reads (and through Sit)
+         after Sit: it reads Transform.localPosition, which this writes; it writes Transform.localPosition, which this reads
+         alongside Watch
+
+stage 6  TurnHulls  (per entity)
+         writes Transform
+         after Advance: it reads Transform.localRotation through position and world.ParentToWorld(this), which this writes: a (Hull, Transform) can be above an entity it runs for (and through Face)
+         after Face: it reads Transform.localRotation through world.ParentToWorld(this), which this writes: a (Hull, Transform) can be above an entity it runs for (and through Sit)
+         after Watch: it reads Transform.localRotation through world.ParentToWorld(this), which this writes: a (Hull, Transform) can be above an entity it runs for
+         after Hang: it reads Transform.localRotation through position, which this writes: a (Hull, Transform) can be above an entity it runs for (and through Sit)
+         after Sit: it reads Transform.localRotation, which this writes (and through Reach)
+         after Reach: it reads Transform.localRotation, which this writes
+         alongside nothing
+
+Event handlers, at the end of the tick, as their events are sent:
+         EarlySpawned: Setup

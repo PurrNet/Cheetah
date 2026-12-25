@@ -1,0 +1,294 @@
+settings
+{
+    title = "PurrRigidbody, run";
+    tickRate = 50;
+    maxPlayers = 1;
+}
+
+component Kicker
+{
+    int ticks;
+    float3 before;
+    float3 after;
+}
+
+[Tick]
+system Kicker_Kick(mut Kicker kicker, mut Box3D.Body rb, Time time)
+{
+    kicker.ticks += 1;
+    kicker.before = rb.velocity;
+    if (kicker.ticks == 1) rb.impulse += float3(0, 1, 0) * 2;
+    else if (kicker.ticks == 2) rb.velocity += UnityPushed(rb.type, float3(0, 0, 3));
+    else if (kicker.ticks == 3) rb.impulse += (float3(1, 0, 0) * 50) * time.dt;
+    else if (kicker.ticks == 4) rb.velocity += UnityPushed(rb.type, (float3(1, 0, 0) * 25) * time.dt);
+    else if (kicker.ticks == 5) rb.velocity = float3(0, 0, 1);
+}
+
+[After(Box3D.PhysicsStages.Step)]
+[Tick]
+system Kicker_Watch(mut Kicker kicker, Box3D.Body rigidbody)
+{
+    kicker.after = rigidbody.velocity;
+}
+
+scene Main { }
+
+event(EarlySpawned) Rules_Setup(with Main)
+{
+    Spawn(Kicker, Box3D.Body { gravityScale = 0 }, Box3D.Box { density = 2 });
+    Spawn(Spinner, Box3D.Body { gravityScale = 0, position = float3(10, 0, 0) }, Box3D.Box { density = 2 });
+    Spawn(Switches, Box3D.Body { gravityScale = 0, position = float3(20, 0, 0) }, Box3D.Box { density = 2 });
+    Spawn(Weigher, Box3D.Body { gravityScale = 0, position = float3(30, 0, 0), mass = 2 }, Box3D.Box { density = 2 });
+    Spawn(Tugger);
+    Spawn(Box3D.Body { gravityScale = 0, position = float3(60, 0, 0), mass = 2 }, Box3D.Box { density = 2 });
+}
+
+component Spinner
+{
+    int ticks;
+    float3 spin;
+    float3 moving;
+}
+
+[Tick]
+system Spinner_Turn(mut Spinner spinner, mut Box3D.Body rb, Time time)
+{
+    spinner.ticks += 1;
+    spinner.spin = rb.angularVelocity;
+    spinner.moving = rb.velocity;
+    if (spinner.ticks == 1) rb.rotation = quaternion.Euler(float3(0, 90, 0) * 0.017453292);
+    else if (spinner.ticks == 2) rb.velocity += UnityPushed(rb.type, Math.Rotate(rb.rotation, float3(0, 0, 4)));
+    else if (spinner.ticks == 3) rb.angularVelocity += UnityPushed(rb.type, Math.Rotate(rb.rotation, float3(0, 0, 3)));
+    else if (spinner.ticks == 4)
+    {
+        rb.angularVelocity = float3(0, 0, 0);
+        rb.angularImpulse += float3(0, 1, 0) * 2;
+    }
+    else if (spinner.ticks == 5) rb.angularImpulse += (float3(0, 50, 0)) * time.dt;
+}
+
+component Switches
+{
+    int ticks;
+    bool kinematic;
+    bool pulled;
+    bool sleeping;
+    float drag;
+    float3 moving;
+}
+
+[Tick]
+system Switches_Switch(mut Switches switches, mut Box3D.Body rb)
+{
+    switches.ticks += 1;
+    switches.kinematic = (rb.type == Box3D.BodyType.Kinematic);
+    switches.pulled = (rb.gravityScale != 0);
+    switches.sleeping = rb.asleep;
+    switches.drag = rb.linearDamping;
+    switches.moving = rb.velocity;
+    if (switches.ticks == 1) rb.velocity += UnityPushed(rb.type, float3(0, 0, 1) * 2);
+    else if (switches.ticks == 2)
+    {
+        UnityKinematic(rb, true);
+        rb.velocity += UnityPushed(rb.type, float3(0, 1, 0));
+    }
+    else if (switches.ticks == 3) rb.velocity = float3(1, 0, 0);
+    else if (switches.ticks == 4)
+    {
+        UnityKinematic(rb, false);
+        rb.gravityScale = UnityGravityScale(true);
+    }
+    else if (switches.ticks == 5)
+    {
+        rb.gravityScale = UnityGravityScale(false);
+        rb.linearDamping = 0.5;
+    }
+    else if (switches.ticks == 6) rb.asleep = true;
+    else if (switches.ticks == 8) rb.asleep = false;
+    rb.bullet = true;
+}
+
+component Tugger
+{
+    Entity<Box3D.Body> target;
+    int pulls;
+    int watches;
+    int pushedAt;
+    int movingAt;
+    float3 moving;
+}
+
+[Tick]
+system Tugger_Find(mut Tugger tugger, Box3D.Physics physics, World world)
+{
+    if (world.Has<Box3D.Body>(tugger.target)) return;
+    foreach (var near in UnityOverlapSphere(physics, float3(60, 0, 0), 0.5, -1, true)) tugger.target = UnityRigidbodyOn(world, near);
+}
+
+[Tick]
+system Tugger_Pull(mut Tugger tugger, mut World world)
+{
+    tugger.pulls += 1;
+    if (!world.Has<Box3D.Body>(tugger.target) || tugger.pushedAt != 0) return;
+    world.Edit<Box3D.Body>(tugger.target, target)
+    {
+        target.impulse += float3(1, 0, 0) * 2;
+    }
+    tugger.pushedAt = tugger.pulls;
+}
+
+[After(Box3D.PhysicsStages.Step)]
+[Tick]
+system Tugger_Watch(mut Tugger tugger, World world)
+{
+    tugger.watches += 1;
+    if (!world.TryGet<Box3D.Body>(tugger.target, out var target) || tugger.movingAt != 0) return;
+    tugger.moving = target.velocity;
+    if (tugger.moving.x != 0) tugger.movingAt = tugger.watches;
+}
+
+component Weigher
+{
+    int ticks;
+    float mass;
+    bool automatic;
+    float3 moving;
+    float3 at;
+}
+
+[Tick]
+system Weigher_Weigh(mut Weigher weigher, mut Box3D.Body rb)
+{
+    weigher.ticks += 1;
+    weigher.mass = rb.mass;
+    weigher.automatic = rb.automaticCenterOfMass;
+    weigher.moving = rb.velocity;
+    weigher.at = rb.position;
+    if (weigher.ticks == 1)
+    {
+        rb.mass = UnityMass(rb.mass, 4);
+        rb.impulse += float3(1, 0, 0) * 2;
+    }
+    else if (weigher.ticks == 2)
+    {
+        rb.mass = UnityMass(rb.mass, rb.mass * (2));
+        rb.velocity = float3(0, 0, 0);
+    }
+    else if (weigher.ticks == 3) rb.mass = UnityMass(rb.mass, 0);
+    else if (weigher.ticks == 4)
+    {
+        rb.mass = UnityMass(rb.mass, 2);
+        UnityCenterOfMass(rb, float3(1, 0, 0));
+    }
+    else if (weigher.ticks == 5) rb.angularVelocity = float3(0, 0, 1);
+    else if (weigher.ticks == 6) rb.angularVelocity = float3(0, 0, 0);
+    else if (weigher.ticks == 7) rb.automaticCenterOfMass = true;
+}
+
+// Unity's Rigidbody.centerOfMass, set: the body's weight centered there, from where it is in its own frame, and
+// no longer where its shapes put it, as Unity's automaticCenterOfMass is then false.
+void UnityCenterOfMass(mut Box3D.Body body, float3 center)
+{
+    body.centerOfMass = center;
+    body.automaticCenterOfMass = false;
+}
+
+// Unity's Rigidbody.useGravity as the body's gravity scale: the match's gravity, or none.
+float UnityGravityScale(bool pulled)
+{
+    if (pulled)
+    {
+        return 1;
+    }
+    return 0;
+}
+
+// Unity's Rigidbody.isKinematic as the body's type, a Rigidbody being never static. A body made kinematic
+// stops, as Unity's does, where the package's would go on at the speed it had; one that is already goes on
+// at the speed the code gives it.
+void UnityKinematic(mut Box3D.Body body, bool kinematic)
+{
+    if (!kinematic)
+    {
+        body.type = Box3D.BodyType.Dynamic;
+        return;
+    }
+    if (body.type != Box3D.BodyType.Kinematic)
+    {
+        body.velocity = float3(0, 0, 0);
+        body.angularVelocity = float3(0, 0, 0);
+    }
+    body.type = Box3D.BodyType.Kinematic;
+}
+
+// Unity's Rigidbody.mass, set: kept from 1e-7 to 1e9 kilograms, as Unity keeps it (the package's 0 is what the
+// shapes' densities make it, and an infinity is the nearer end), and left as it was for a NaN, which no step
+// of a body takes.
+float UnityMass(float was, float mass)
+{
+    if (mass != mass)
+    {
+        return was;
+    }
+    if (mass < 0.0000001)
+    {
+        return 0.0000001;
+    }
+    if (mass > 1000000000)
+    {
+        return 1000000000;
+    }
+    return mass;
+}
+
+// Unity's Physics.OverlapSphere: the entities of the colliders in the sphere or touching it (a child collider's own), each
+// once, in the order the package keeps them.
+List<Entity> UnityOverlapSphere(Box3D.Physics physics, float3 position, float radius, int layers, bool triggers)
+{
+    physics.OverlapParts(Box3D.Sphere { radius = radius }, position, quaternion.identity, out var found, triggers, UnityQueryFilter(layers));
+    return found;
+}
+
+// What a push that no mass divides (Unity's ForceMode.Acceleration and VelocityChange) changes of a body's
+// velocity: nothing of a kinematic or a static one's, as Unity's.
+float3 UnityPushed(Box3D.BodyType type, float3 change)
+{
+    if (type == Box3D.BodyType.Dynamic)
+    {
+        return change;
+    }
+    return float3(0, 0, 0);
+}
+
+// Unity's layers as the package's filter: a collider is met where its layer's bit is in the mask.
+Box3D.QueryFilter UnityQueryFilter(int layers)
+{
+    return Box3D.QueryFilter { category = -1, mask = long(layers) };
+}
+
+// Unity's Ray: where it starts, and its direction, one long.
+struct UnityRay
+{
+    float3 origin;
+    float3 direction;
+}
+
+// Unity's RaycastHit: the entity of the body met (`transform`), that of its collider (`collider`: a part's,
+// or the body's own), where, the surface there, and how far the query went.
+struct UnityRaycastHit
+{
+    Entity entity;
+    Entity part;
+    float3 point;
+    float3 normal;
+    float distance;
+}
+
+// Unity's GetComponent<Rigidbody>() of an object: its entity, where it has a body that moves (dynamic or kinematic,
+// as a Rigidbody is), and none where it has none, is scenery or is a character (a CharacterController's own body).
+Entity<Box3D.Body> UnityRigidbodyOn(World world, Entity entity)
+{
+    if (world.TryGet<Box3D.Body>(entity, out var body) && body.type != Box3D.BodyType.Static && !world.Has<Box3D.CharacterController>(entity))
+        return Entity<Box3D.Body>(entity);
+    return default;
+}

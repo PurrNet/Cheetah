@@ -1,0 +1,15 @@
+prefab Gun
+{
+    offered Transform { localPosition = float3(0, 0, 0) };
+    Turret { blueprint = TurretBlueprint.Basic };
+}
+prefab Cannon
+{
+    offered Transform { localPosition = float3(2, 0, 0) };
+    Turret { blueprint = TurretBlueprint.Missile, level = 2 };
+}
+prefab Yard
+{
+    offered Transform { localPosition = float3(5, 0, 0) };
+    Builder { money = 400, turretToBuild = TurretBlueprint.Basic, shop = [TurretBlueprint.Basic, TurretBlueprint.Missile] };
+}

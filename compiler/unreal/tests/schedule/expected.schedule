@@ -1,0 +1,5 @@
+PurrBlueprints/BP_Nest.h:8:18  BP_Nest::Lay  (per entity) on one thread: it edits ABP_Nest_C through its World, on any entity, and takes ABP_Nest_C as a parameter: read it with 'world.Get<ABP_Nest_C>(this)' in the statement that writes, or with 'world.GetPrevious<ABP_Nest_C>(this)' anywhere, as the tick started
+Yard.h:33:18  ATurret::Work  (per entity) on one thread: it edits AMark through its World, on any entity, and AMark holds text, lists or grids
+Yard.h:34:18  ATurret::Spin  (per entity)
+PurrBlueprints/BP_Nest.h:12:15  PUE0087, of BP_Nest::Lay: This changes another Actor's BP_Nest, which keeps BP_Nest::Lay on one thread. If many Actors do it in a tick, send that Actor an event instead, and change it in BP_Nest's own graph of the event.
+Yard.cpp:25:14  PUE0087, of ATurret::Work: This changes another Actor's AMark, which keeps ATurret::Work on one thread. If many Actors do it in a tick, send that Actor an event instead, and change it in AMark's own ON(...) method.

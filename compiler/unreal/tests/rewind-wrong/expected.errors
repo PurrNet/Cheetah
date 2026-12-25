@@ -1,0 +1,34 @@
+Wrong.h:13:27: error: PUE0004: AWrong can't keep FMatchRewind, which is the past as this tick has it
+   13 | 	UPROPERTY() FMatchRewind Kept;
+      | 	                         ^
+      = note: ask Match::Rewind(Past) again where you shoot, and keep what it met
+Wrong.h:21:7: error: PUE0016: Match::Rewind has no past to look at: Max Rewind is 0
+   21 | 		if (Match::Rewind(Past)) return; // Max Rewind is 0
+      | 		    ^
+      = note: set Project Settings > Plugins > PurrNet Cheetah > Max Rewind to the seconds a shot may look back, like 0.5, and tick Rewind on the Purr Body of what can be shot
+Wrong.h:22:7: error: PUE0005: it takes 1 value, not 0
+   22 | 		if (Match::Rewind()) return;
+      | 		    ^
+      = note: write FMatchRewind Past; if (Match::Rewind(Past) && Past.LineTrace(Hit, Start, End, this)) ...
+Wrong.h:23:21: error: PUE0005: the past goes in a local: FMatchRewind Past; if (Match::Rewind(Past)) ...
+   23 | 		if (Match::Rewind(Hit)) return;
+      | 		                  ^
+Wrong.h:24:22: error: PUE0005: what a trace meets goes in a local: FHitResult Hit; if (Past.LineTrace(Hit, Start, End, this)) ...
+   24 | 		if (Past.LineTrace(Met, FVector::ZeroVector, FVector(100, 0, 0), this)) return;
+      | 		                   ^
+Wrong.h:25:12: error: PUE0005: it takes 3 to 5 values, not 2
+   25 | 		if (Past.LineTrace(Hit, FVector::ZeroVector)) return;
+      | 		         ^
+      = note: write Past.LineTrace(Hit, Start, End, this)
+Wrong.h:26:12: error: PUE0007: FMatchRewind has no Raycast
+   26 | 		if (Past.Raycast(Hit, FVector::ZeroVector, FVector(100, 0, 0))) return;
+      | 		         ^
+      = note: it has Match's traces and overlaps: LineTrace, SphereTrace, BoxTrace and CapsuleTrace, each with Multi, ForObjects or both after it, SphereOverlapActors, BoxOverlapActors and CapsuleOverlapActors
+Wrong.h:27:9: error: PUE0016: SetEnableRewind keeps no past: Max Rewind is 0
+   27 | 		Body->SetEnableRewind(true);
+      | 		      ^
+      = note: set Project Settings > Plugins > PurrNet Cheetah > Max Rewind to the seconds a shot may look back, like 0.5, and tick Rewind on the Purr Body of what can be shot
+Wrong.h:30:36: error: PUE0003: a COMMAND can't be sent FMatchRewind, which is the match's own to make
+   30 | 	COMMAND(WithOwnership) void Shoot(const FMatchRewind& Past) {}
+      | 	                                  ^
+      = note: ask Match::Rewind(Past) in SIMULATE(WithOwner), where the shot is fired

@@ -1,0 +1,66 @@
+// What a line shown once costs the simulation. Ten thousand entities each pass one every tick, as the C# lowering
+// writes a line handed two values (a `[Shown]` event with the entity, the line's number and the values); beside
+// them the same code with no line. A machine that hears the lines pays for each; a dedicated server, and any machine
+// that shows nothing, hears none and pays the reads and one check for each (shown_cost_test.c).
+
+component Gauge
+{
+    int level;
+    float charge;
+}
+
+component Quiet
+{
+    int level;
+    float charge;
+}
+
+// How many of each the host asks for, before the first tick
+singleton Plan
+{
+    int lines;
+    int quiet;
+}
+
+[Shown] event Rang
+{
+    Entity self;
+    int line;
+    int a0;
+    float a1;
+}
+
+scene Main { }
+
+system Make(mut Plan plan)
+{
+    for (var i = 0; i < plan.lines; i++) Spawn(Gauge { level = i });
+    for (var i = 0; i < plan.quiet; i++) Spawn(Quiet { level = i });
+    plan.lines = 0;
+    plan.quiet = 0;
+}
+
+system Fill(mut Gauge gauge)
+{
+    gauge.level += 1;
+    gauge.charge += 0.5;
+    Send(Rang { self = this, line = 7, a0 = gauge.level, a1 = gauge.charge });
+}
+
+system FillQuiet(mut Quiet quiet)
+{
+    quiet.level += 1;
+    quiet.charge += 0.5;
+}
+
+local singleton Heard
+{
+    int rang;
+    int levels; // What each was handed, in a sum that says each value was its own
+}
+
+local event(Rang rang) Hear(mut Heard heard)
+{
+    heard.rang += 1;
+    heard.levels += rang.a0 % 7 + int(rang.a1) % 3;
+}

@@ -1,0 +1,3 @@
+// expect: Parts only works on a SkinnedMesh asset, not 'Hat'
+[Parts("Hat")] component Hat { int x; }
+scene Main { }

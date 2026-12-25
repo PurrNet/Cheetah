@@ -1,0 +1,9 @@
+Inventory_Update (per entity): across threads
+Only_Each (per entity): across threads
+Only_Grown (per entity): across threads
+Only_Handed (per entity): across threads
+Only_Named (per entity): across threads
+Only_Passed (per entity): across threads
+Only_Pocketed (per entity): across threads
+Porter_Update (per entity): on one thread: it edits Inventory through its World, on any entity, and Inventory holds text, lists or grids
+WaveSpawner_Update (per entity): across threads

@@ -1,0 +1,64 @@
+settings
+{
+    title = "What a Touched handler reads of the other";
+    tickRate = 50;
+    maxPlayers = 1;
+}
+
+component Health
+{
+    int hp = 3;
+    int falls;
+}
+
+event(Box3D.Touched touched) Health_Landed(mut Health health, World world)
+{
+    if (world.Get<Spikes>(touched.other).damage > 0) health.falls += 1;
+}
+
+scene Main { }
+
+event(EarlySpawned) Rules_Setup(with Main)
+{
+    Spawn(Spikes, Box3D.Body { type = Box3D.BodyType.Static }, Box3D.Box { size = float3(4, 1, 4) });
+    Spawn(Health, Box3D.Body { position = float3(0, 3, 0), mass = 1 }, Box3D.Box);
+}
+
+component Spikes
+{
+    int damage = 1;
+    Entity lastCollider;
+    int bodies;
+}
+
+event(Box3D.Touched touched) Spikes_Hurt(mut Spikes spikes, mut World world)
+{
+    if (touched.sensor) return;
+    spikes.lastCollider = touched.otherPart;
+    if (world.Has<Box3D.Body>(UnityRigidbody(world, touched.otherPart))) spikes.bodies += 1;
+    if (world.Has<Health>(touched.other))
+    {
+        world.Edit<Health>(touched.other, otherHealth)
+        {
+            otherHealth.hp -= spikes.damage;
+        }
+    }
+}
+
+// Unity's Rigidbody of a collider (Collider.attachedRigidbody, Collision.rigidbody, RaycastHit.rigidbody): the
+// entity of the body the collider is on, its own or, for a part, the body's, where that body moves; none for
+// scenery, which has no Rigidbody.
+Entity<Box3D.Body> UnityRigidbody(World world, Entity collider)
+{
+    if (world.TryGet<Box3D.Part>(collider, out var part)) return UnityRigidbodyOn(world, part.of);
+    return UnityRigidbodyOn(world, collider);
+}
+
+// Unity's GetComponent<Rigidbody>() of an object: its entity, where it has a body that moves (dynamic or kinematic,
+// as a Rigidbody is), and none where it has none, is scenery or is a character (a CharacterController's own body).
+Entity<Box3D.Body> UnityRigidbodyOn(World world, Entity entity)
+{
+    if (world.TryGet<Box3D.Body>(entity, out var body) && body.type != Box3D.BodyType.Static && !world.Has<Box3D.CharacterController>(entity))
+        return Entity<Box3D.Body>(entity);
+    return default;
+}

@@ -1,0 +1,68 @@
+{ "version": 1, "assembly": "Game",
+  "identities": [
+    { "name": "Finder", "class": "Finder", "file": "Finder.cs", "line": 7, "transform": false,
+      "fields": [
+        { "name": "ticks", "key": "ticks", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "numbered", "key": "numbered", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "muzzleX", "key": "muzzleX", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "gunX", "key": "gunX", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "missing", "key": "missing", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "padX", "key": "padX", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "topX", "key": "topX", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "dropX", "key": "dropX", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "beaconOn", "key": "beaconOn", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "beaconFound", "key": "beaconFound", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "spareAt", "key": "spareAt", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "order", "key": "order", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "turns", "key": "turns", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "firstTwo", "key": "firstTwo", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "past", "key": "past", "kind": "state", "serialized": true, "shape": 0 }
+      ],
+      "requires": [],
+      "children": true,
+      "finds": true,
+      "methods": [{ "purr": "Finder_Tick", "method": "Tick", "kind": "simulate", "line": 13 }, { "purr": "Finder_Number", "method": "Number", "kind": "simulate", "line": 41 }, { "purr": "Finder_Turns", "method": "Turns", "kind": "simulate", "line": 51 }],
+      "commands": [] },
+    { "name": "Level", "class": "Level", "file": "Game.cs", "line": 15, "transform": false,
+      "fields": [
+        { "name": "objects", "key": "objects", "kind": "prefab", "serialized": true, "spawned": { "file": "Game.cs", "line": 22 }, "shape": 1 }
+      ],
+      "requires": [],
+      "methods": [{ "purr": "Level_OnEarlySpawned", "method": "OnEarlySpawned", "kind": "on", "line": 20 }],
+      "commands": [] },
+    { "name": "Mark", "class": "Mark", "file": "Mark.cs", "line": 4, "transform": false,
+      "fields": [
+        { "name": "n", "key": "n", "kind": "state", "serialized": true, "shape": 0 }
+      ],
+      "requires": [],
+      "methods": [],
+      "commands": [] }
+  ],
+  "shapes": [
+    { "form": "number", "type": "int" },
+    { "form": "prefab", "type": "Prefab" }
+  ],
+  "enums": [],
+  "active": true,
+  "settles": true,
+  "names": [
+    { "name": "Base", "id": "Base" },
+    { "name": "Beacon", "id": "Beacon" },
+    { "name": "Body", "id": "Body" },
+    { "name": "DropOff", "id": "DropOff" },
+    { "name": "Gun", "id": "Gun" },
+    { "name": "Muzzle", "id": "Muzzle" },
+    { "name": "Pad", "id": "Pad" },
+    { "name": "Spare", "id": "Spare" }
+  ],
+  "paths": [
+    { "path": ["Beacon"] },
+    { "path": ["Body", "Gun"] },
+    { "path": ["Gun"] },
+    { "path": ["Muzzle"] },
+    { "path": ["Spare"] },
+    { "path": ["Base"], "scene": true, "rooted": true },
+    { "path": ["Base", "Pad"], "scene": true },
+    { "path": ["Beacon"], "scene": true },
+    { "path": ["DropOff"], "scene": true }
+  ] }

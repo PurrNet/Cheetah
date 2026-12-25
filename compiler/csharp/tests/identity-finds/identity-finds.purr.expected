@@ -1,0 +1,244 @@
+settings
+{
+    title = "Finds";
+    tickRate = 30;
+    maxPlayers = 2;
+}
+
+component Body
+{
+    float3 velocity;
+}
+
+[Tick]
+system Clock_Count(mut Score score, Time time)
+{
+    score.elapsed += time.delta;
+    score.elapsed += time.dt;
+    score.now = time.now;
+}
+
+[Tick]
+system Clock_Both(mut Score score, Time time)
+{
+    score.elapsed += time.dt - time.delta;
+    score.points += time.tick;
+}
+
+[Tick]
+system Clock_Called(mut Score score, Time time)
+{
+    score.elapsed += Clock_Step(time, 2);
+}
+
+component Enemy
+{
+    int health = 10;
+    float3 at;
+}
+
+scene Main { }
+
+component Marked { }
+
+component Cloaked { }
+
+event Spotted
+{
+    Entity<Radar> by;
+}
+
+event Died { }
+
+event(EarlySpawned) Game_Setup(with Main)
+{
+    Spawn(Enemy { at = float3(1, 0, 0) }, Body, Marked);
+    Spawn(Enemy { health = 3 }, Body { velocity = float3(0, 1, 0) });
+    Spawn(Radar);
+}
+
+[Tick]
+system Game_Tally(query (Enemy enemy, previous Body body, with Marked, without Cloaked) marked, mut Score score)
+{
+    foreach (var row in marked)
+    {
+        if (Enemy_IsDead(row.enemy)) continue;
+        score.points += row.enemy.health + int(row.body.velocity.x);
+    }
+}
+
+[Tick]
+system Game_Heal(query (with Enemy) everyEnemy, mut World world)
+{
+    foreach (var enemy in everyEnemy)
+    {
+        if (Enemy_IsDead(world.Get<Enemy>(enemy.entity))) continue;
+        world.Edit<Enemy>(enemy.entity, otherEnemy)
+        {
+            otherEnemy.health += 1;
+        }
+    }
+}
+
+[Tick]
+system Game_Reap(query (Enemy enemy) everyEnemy)
+{
+    parallel (var enemy in everyEnemy)
+    {
+        if (!Enemy_IsDead(enemy.enemy)) continue;
+        enemy.entity.Send(Died { });
+    }
+}
+
+component Radar
+{
+    Entity<Enemy> nearest;
+    int seen;
+    float range = 10;
+    float3 at;
+}
+
+[Tick]
+system Radar_Count(mut Radar radar, query (Enemy enemy) everyEnemy)
+{
+    radar.seen = 0;
+    foreach (var enemy in everyEnemy)
+    {
+        if (!Enemy_IsDead(enemy.enemy) && Math.Distance(enemy.enemy.at, radar.at) < radar.range) radar.seen += 1;
+    }
+}
+
+[Tick]
+system Radar_Nearest(mut Radar radar, query (Enemy enemy) everyEnemy)
+{
+    mut float best = radar.range;
+    radar.nearest = default;
+    foreach (var enemy in everyEnemy)
+    {
+        float distance = Math.Distance(enemy.enemy.at, radar.at);
+        if (distance >= best) continue;
+        best = distance;
+        radar.nearest = enemy.entity;
+    }
+}
+
+[Tick]
+system Radar_Near(mut Radar radar, query (Enemy enemy) everyEnemy)
+{
+    radar.seen = 0;
+    indexed foreach (var enemy in everyEnemy)
+    {
+        if (Math.Distance(enemy.enemy.at, radar.at) > radar.range) continue;
+        radar.seen += 1;
+    }
+}
+
+[Tick]
+system Radar_Others(mut Radar radar, query (Enemy enemy) everyEnemy, World world)
+{
+    foreach (var enemy in everyEnemy)
+    {
+        if (enemy.enemy.health > 5) continue;
+        if (world.Has<Body>(enemy.entity)) radar.at += world.Get<Body>(enemy.entity).velocity;
+        radar.at += world.Get<Transform>(enemy.entity).localPosition;
+        enemy.entity.Send(Spotted { by = this });
+        if (enemy.entity == radar.nearest) enemy.entity.Destroy();
+    }
+}
+
+[Tick]
+system Radar_Burn(Radar radar, query (with Enemy) everyEnemy, mut World world)
+{
+    foreach (var enemy in everyEnemy)
+    {
+        world.Edit<Enemy>(enemy.entity, otherEnemy)
+        {
+            if (!(Math.Distance(otherEnemy.at, radar.at) > radar.range))
+            {
+                otherEnemy.health -= 1;
+            }
+        }
+    }
+}
+
+[Tick]
+system Radar_Scorch(Radar radar, query (with Enemy) everyEnemy, mut World world)
+{
+    foreach (var enemy in everyEnemy)
+    {
+        if (Math.Distance(world.GetPrevious<Enemy>(enemy.entity).at, radar.at) > radar.range) continue;
+        world.Edit<Enemy>(enemy.entity, otherEnemy)
+        {
+            otherEnemy.health -= 1;
+        }
+    }
+}
+
+[Tick]
+system Radar_Strike(query (with Enemy) everyEnemy, mut World world, with Radar)
+{
+    foreach (var enemy in everyEnemy)
+    {
+        world.Edit<Enemy>(enemy.entity, otherEnemy)
+        {
+            Enemy_Hit(otherEnemy, 1);
+        }
+    }
+}
+
+[Tick]
+system Radar_Drain(mut Radar radar, query (with Enemy) everyEnemy, mut World world)
+{
+    foreach (var enemy in everyEnemy)
+    {
+        radar.seen += world.Get<Enemy>(enemy.entity).health;
+        world.Edit<Enemy>(enemy.entity, otherEnemy)
+        {
+            otherEnemy.health -= 1;
+        }
+    }
+}
+
+[Tick]
+system Radar_Mend(query (with Enemy) everyEnemy, mut World world, with Radar)
+{
+    foreach (var enemy in everyEnemy)
+    {
+        if (Enemy_IsDead(world.Get<Enemy>(enemy.entity))) continue;
+        world.Edit<Enemy>(enemy.entity, otherEnemy)
+        {
+            Enemy_Hit(otherEnemy, -1);
+        }
+    }
+}
+
+[Tick]
+system Radar_Twice(mut Radar radar, query (Enemy enemy) everyEnemy, query (Body body) everyBody)
+{
+    radar.seen = 0;
+    foreach (var enemy in everyEnemy) radar.seen += enemy.enemy.health;
+    foreach (var enemy in everyEnemy) radar.seen -= 1;
+    foreach (var body in everyBody) radar.at += body.body.velocity;
+}
+
+singleton Score
+{
+    int points;
+    float elapsed;
+    float now;
+}
+
+float Clock_Step(Time time, float speed)
+{
+    return speed * time.delta;
+}
+
+bool Enemy_IsDead(Enemy enemy)
+{
+    return enemy.health <= 0;
+}
+
+void Enemy_Hit(mut Enemy enemy, int damage)
+{
+    enemy.health -= damage;
+}

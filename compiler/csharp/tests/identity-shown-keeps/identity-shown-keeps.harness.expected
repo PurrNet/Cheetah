@@ -1,0 +1,34 @@
+== Flare ==
+once 875230354: Flash, line 29, the event PurrShown_Game
+    AudioSource.Play()
+once 1192101123: Flash, line 32, the event PurrShown_Game_float_int, a0 = 1.5, a1 = 101
+    Light.intensity = 151.5
+once 1188951250: Cool, line 39, the event PurrShown_Game
+    (nothing)
+a line the class doesn't have
+    not played
+with no `lamp`
+    once 1192101123: NullReferenceException at Flare.cs:32
+    once 1188951250: NullReferenceException at Flare.cs:39
+with no `pop`
+    once 875230354: NullReferenceException at Flare.cs:29
+== Fuse ==
+once 1832512768: OnLit, line 17, the event PurrShown_Game
+    ParticleSystem.Play()
+    AudioSource.Play()
+once 441986817: OnLit, line 24, the event PurrShown_Game_float, a0 = 1.5
+    AudioSource.pitch = 1.5
+a line the class doesn't have
+    not played
+with no `sparks`
+    once 1832512768: NullReferenceException at Fuse.cs:19
+with no `hiss`
+    once 1832512768: NullReferenceException at Fuse.cs:20
+    once 441986817: NullReferenceException at Fuse.cs:24
+== Marker ==
+once 1180342694: OnStruck, line 20, the event PurrShown_Game_float3_int, a0 = (1, 1.25, 1.5), a1 = 101
+    (nothing)
+a line the class doesn't have
+    not played
+with no `board`
+    once 1180342694: NullReferenceException at Marker.cs:22

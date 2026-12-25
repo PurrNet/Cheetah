@@ -1,0 +1,83 @@
+// What grouping 1,000 rows by one of 10 keys costs a tick (perf_groups.c)
+scene Main { }
+// how: 0 nothing, 1 a list of rows a group, its place looked up twice a row, 2 looked up once, 3 a count a group and no
+// rows; 4 the total of each group by its rows, 5 by a total kept
+struct Row { int kind; int weight; int id; int more; }
+singleton Shelf { List<Row> rows; int how; int hash; }
+
+system Fill(mut Shelf shelf)
+{
+    if (shelf.rows.count > 0) return;
+    for (var i = 0; i < 1000; i++) shelf.rows.Add(Row { kind = (i * 7919) % 101 % 10, weight = i % 13, id = i, more = i });
+}
+
+system Grouped(mut Shelf shelf)
+{
+    if (shelf.how == 0) return;
+    mut var hash = 17;
+    mut Map<int, int> groupOf = [];
+    mut List<int> groupKeys = [];
+    if (shelf.how == 1 || shelf.how == 2 || shelf.how == 4)
+    {
+        mut List<List<Row>> groupRows = [];
+        if (shelf.how == 2)
+        {
+            foreach (var r in shelf.rows)
+            {
+                var groupKey = r.kind;
+                mut var place = groupOf.Get(groupKey) ?? -1;
+                if (place < 0)
+                {
+                    place = groupKeys.count;
+                    groupOf[groupKey] = place;
+                    groupKeys.Add(groupKey);
+                    groupRows.Add([]);
+                }
+                groupRows[place].Add(r);
+            }
+        }
+        else
+        {
+            foreach (var r in shelf.rows)
+            {
+                var groupKey = r.kind;
+                if (!groupOf.Has(groupKey))
+                {
+                    groupOf[groupKey] = groupKeys.count;
+                    groupKeys.Add(groupKey);
+                    groupRows.Add([]);
+                }
+                groupRows[groupOf[groupKey]].Add(r);
+            }
+        }
+        for (var g = 0; g < groupKeys.count; g++)
+        {
+            if (shelf.how == 4)
+            {
+                mut var sum = 0;
+                foreach (var r in groupRows[g]) sum += r.weight;
+                hash = hash * 31 + sum;
+            }
+            else hash = hash * 31 + groupRows[g].count;
+        }
+    }
+    else
+    {
+        mut List<int> kept = [];
+        foreach (var r in shelf.rows)
+        {
+            var groupKey = r.kind;
+            mut var place = groupOf.Get(groupKey) ?? -1;
+            if (place < 0)
+            {
+                place = groupKeys.count;
+                groupOf[groupKey] = place;
+                groupKeys.Add(groupKey);
+                kept.Add(0);
+            }
+            kept[place] += shelf.how == 5 ? r.weight : 1;
+        }
+        for (var g = 0; g < groupKeys.count; g++) hash = hash * 31 + kept[g];
+    }
+    shelf.hash = hash;
+}

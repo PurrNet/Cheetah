@@ -1,0 +1,10 @@
+// expect: an awaited Storage.Load takes no entity: 'var bytes = await Storage.Load(key);'
+// expect: to send the entity a Loaded event instead, remove 'await': 'Storage.Load(key, entity);'
+scene Main { }
+component Chunk { int bytes; }
+async void Fill(mut Chunk chunk, Entity at)
+{
+    var got = await Storage.Load("chunk", at) ?? [];
+    chunk.bytes = got.count;
+}
+system Ask(mut Chunk chunk) { if (chunk.bytes == 0) Fill(chunk, this); }

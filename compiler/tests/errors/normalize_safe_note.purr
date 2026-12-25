@@ -1,0 +1,4 @@
+// expect: Math.NormalizeSafe is gone; write Math.Normalize, which gives zero for a vector too short to normalize
+component Body { quaternion rotation; }
+system Settle(mut Body body) { body.rotation = Math.NormalizeSafe(body.rotation); }
+scene Main { }

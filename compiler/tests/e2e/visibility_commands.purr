@@ -1,0 +1,226 @@
+// Which players run a command themselves in a match that hides state: those
+// who see what it's about, with what of theirs its code uses; the rest are told what it did of what they see.
+// Player 0 sees everything. Player 1 doesn't see `buried`, nor any chest's Vault; player 2 sees no Vault either.
+settings { maxPlayers = 3; }
+
+enum Channels { Bulk }
+
+component Body { int value; }
+component Vault { int gold; }
+component Shell { int left = 2; }
+
+singleton Pieces
+{
+    Entity open;     // Everyone's, with nothing hidden of it
+    Entity chest;    // Everyone's, but for its Vault
+    Entity buried;   // Players 0 and 2's
+    Entity plain;    // Everyone's: a Vault that's hidden from nobody
+    Entity shell;    // Everyone's: Crack destroys it
+    VisibilityGroup keepers;
+    VisibilityGroup diggers;
+}
+singleton Tally { int told; int secret; int skimmed; int pings; int bytes; int made; }
+
+// What the test asks a player's machine to send, by the number of `Ask` below
+local singleton UI { int ask; string words; int size; }
+
+event Pushed { int by; }
+event Cracked { }
+event Rang { int count; }
+
+scene Main { }
+
+event(EarlySpawned) Setup(with Main, mut Pieces pieces)
+{
+    pieces.keepers = Visibility.CreateGroup(Audience.Only(PlayerID(0)));
+    pieces.diggers = Visibility.CreateGroup(Audience.From([PlayerID(0), PlayerID(2)]));
+    pieces.open = Spawn(Body, Visibility);
+    pieces.chest = Spawn(Body { value = 100 }, Vault { gold = 7 }, Visibility);
+    pieces.buried = Spawn(Body { value = 200 }, Visibility { group = pieces.diggers });
+    pieces.plain = Spawn(Body { value = 300 }, Vault { gold = 9 }, Visibility);
+    pieces.shell = Spawn(Body { value = 400 }, Shell, Visibility);
+}
+
+event(EarlySpawned) Lock(Body body, with Vault, mut Visibility visibility, Pieces pieces)
+{
+    if (body.value == 100) visibility.Set<Vault>(pieces.keepers);
+}
+
+// Of its own entity, nothing hidden of it
+command(int by, string words) Push(mut Body body, PlayerID sender)
+{
+    _ = sender;
+    body.value += by;
+    body.value += words.length;
+    this.Send(Pushed { by = by });
+}
+
+// ...and a component that some don't have where it's hidden
+command(int gold, string words) Fill(mut Vault vault, mut Body body, PlayerID sender)
+{
+    _ = sender;
+    vault.gold += gold;
+    body.value += words.length;
+}
+
+// Sent to nobody, and using nothing hidden: everyone's
+command(int by, string words) Tell(mut Tally tally, PlayerID sender)
+{
+    _ = sender;
+    tally.told += by + words.length;
+    Send(Rang { count = tally.told });
+}
+
+// It names an entity, whatever its code does with it
+command(Entity[2] about, string words) Point(mut Tally tally, PlayerID sender)
+{
+    _ = sender;
+    foreach (var e in about) if (e != default) tally.told += 1;
+    tally.told += words.length;
+}
+
+// A Vault of an entity it names, and one of an entity it finds
+command(Entity from, Entity to, string words) Move(mut World world, PlayerID sender)
+{
+    _ = sender;
+    if (!world.Has<Vault>(from) || !world.Has<Vault>(to)) return;
+    mut var source = world.Get<Vault>(from);
+    mut var target = world.Get<Vault>(to);
+    source.gold -= 1;
+    target.gold += 1;
+    world.Set<Vault>(from, source);
+    world.Set<Vault>(to, target);
+    mut var body = world.Get<Body>(to);
+    body.value += words.length;
+    world.Set<Body>(to, body);
+}
+command(string words) Skim(query (Vault vault) vaults, mut Tally tally, PlayerID sender)
+{
+    _ = sender;
+    foreach (var row in vaults) tally.skimmed += row.vault.gold;
+    tally.skimmed += words.length;
+}
+
+// Its code calls a function, and sends an event, that use a Vault of whatever they're given
+void Take(mut World world, Entity from)
+{
+    if (!world.Has<Vault>(from)) return;
+    mut var vault = world.Get<Vault>(from);
+    vault.gold -= 1;
+    world.Set<Vault>(from, vault);
+}
+command(string words) Reach(mut World world, mut Body body, PlayerID sender)
+{
+    _ = sender;
+    body.value += words.length;
+    Take(world, this);
+}
+
+// The server's alone, whatever they do
+[Secret]
+command(int code, string words) Whisper(mut Tally tally, PlayerID sender)
+{
+    _ = sender;
+    tally.secret += code + words.length;
+    Send(Rang { count = code });
+}
+command(string words) Bury(mut Visibility visibility, mut Body body, Pieces pieces, PlayerID sender)
+{
+    _ = sender;
+    body.value += words.length;
+    visibility.group = pieces.diggers;
+}
+
+// What it was sent to is gone when the tick ends
+command(string words) Crack(Shell shell, mut Tally tally, PlayerID sender)
+{
+    _ = sender;
+    _ = shell;
+    tally.told += words.length;
+    this.Send(Cracked { });
+    this.Destroy();
+}
+
+// What it makes is everyone's, or hidden as it's made: that one is the server's, whose arguments say what it hides
+command(string words) Make(mut Tally tally, PlayerID sender)
+{
+    _ = sender;
+    tally.made += 1;
+    Spawn(Body { value = words.length }, Visibility);
+}
+command(string words) MakeHidden(mut Tally tally, Pieces pieces, PlayerID sender)
+{
+    _ = sender;
+    tally.made += 1;
+    Spawn(Body { value = words.length }, Visibility { group = pieces.keepers });
+}
+// ...and by a handler of what it makes
+component Trap { }
+event(EarlySpawned) HideTrap(with Trap, mut Visibility visibility, Pieces pieces) { visibility.group = pieces.keepers; }
+command(string words) MakeTrap(mut Tally tally, PlayerID sender)
+{
+    _ = sender;
+    tally.made += 1;
+    Spawn(Body { value = words.length }, Trap, Visibility);
+}
+
+[Unordered]
+command(int at) Ping(mut Tally tally, PlayerID sender)
+{
+    _ = sender;
+    tally.pings += at;
+}
+
+[Channel(Channels.Bulk)]
+command(List<byte> bytes) Upload(mut Body body, mut Tally tally, PlayerID sender)
+{
+    _ = sender;
+    body.value += bytes.count;
+    foreach (var b in bytes) tally.bytes += b;
+}
+[Channel(Channels.Bulk), Secret]
+command(List<byte> bytes) Deposit(mut Tally tally, PlayerID sender)
+{
+    _ = sender;
+    foreach (var b in bytes) tally.bytes += b;
+}
+
+local singleton Heard { int pushed; int pushedBy; int cracked; int rang; int lastRing; }
+local event(Pushed pushed) HearPush(mut Heard heard) { heard.pushed += 1; heard.pushedBy += pushed.by; }
+local event(Cracked) HearCrack(mut Heard heard) { heard.cracked += 1; }
+local event(Rang rang) HearRing(mut Heard heard) { heard.rang += 1; heard.lastRing = rang.count; }
+
+enum Ask { Nothing, Push, PushBuried, Fill, FillPlain, Tell, Point, PointBuried, Move, MovePlain, Skim, Reach, ReachPlain, Whisper, Bury,
+    Crack, Make, MakeHidden, MakeTrap, Ping, Upload, UploadBuried, Deposit }
+
+view Submit(mut UI ui, Pieces pieces)
+{
+    if (ui.ask == int(Ask.Push)) pieces.open.Push(3, ui.words);
+    if (ui.ask == int(Ask.PushBuried)) pieces.buried.Push(3, ui.words);
+    if (ui.ask == int(Ask.Fill)) pieces.chest.Fill(5, ui.words);
+    if (ui.ask == int(Ask.FillPlain)) pieces.plain.Fill(5, ui.words);
+    if (ui.ask == int(Ask.Tell)) Tell(1, ui.words);
+    if (ui.ask == int(Ask.Point)) Point([pieces.open, default], ui.words);
+    if (ui.ask == int(Ask.PointBuried)) Point([pieces.open, pieces.buried], ui.words);
+    if (ui.ask == int(Ask.Move)) Move(pieces.plain, pieces.chest, ui.words);
+    if (ui.ask == int(Ask.MovePlain)) Move(pieces.plain, pieces.plain, ui.words);
+    if (ui.ask == int(Ask.Skim)) Skim(ui.words);
+    if (ui.ask == int(Ask.Reach)) pieces.chest.Reach(ui.words);
+    if (ui.ask == int(Ask.ReachPlain)) pieces.plain.Reach(ui.words);
+    if (ui.ask == int(Ask.Whisper)) Whisper(41, ui.words);
+    if (ui.ask == int(Ask.Bury)) pieces.shell.Bury(ui.words);
+    if (ui.ask == int(Ask.Crack)) pieces.shell.Crack(ui.words);
+    if (ui.ask == int(Ask.Make)) Make(ui.words);
+    if (ui.ask == int(Ask.MakeHidden)) MakeHidden(ui.words);
+    if (ui.ask == int(Ask.MakeTrap)) MakeTrap(ui.words);
+    if (ui.ask == int(Ask.Ping)) Ping(ui.size);
+    mut List<byte> bytes = [];
+    if (ui.ask >= int(Ask.Upload)) {
+        bytes.Resize(ui.size);
+        for (var i = 0; i < ui.size; i++) bytes[i] = byte(i * 7 + 3);
+    }
+    if (ui.ask == int(Ask.Upload)) pieces.open.Upload(bytes);
+    if (ui.ask == int(Ask.UploadBuried)) pieces.buried.Upload(bytes);
+    if (ui.ask == int(Ask.Deposit)) Deposit(bytes);
+    ui.ask = 0;
+}

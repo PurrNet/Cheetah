@@ -1,0 +1,25 @@
+// Model values own lists internally; this program has no direct container or text expressions.
+asset SkinnedMesh<Vertex3> character = "skinned/rest.gltf";
+
+component Body
+{
+    int index;
+}
+
+scene Main { }
+
+event(EarlySpawned) Setup(with Main)
+{
+    for (int i = 0; i < 32; i++) Spawn(Body { index = i });
+}
+
+extern void skinned_scratch_observe(int index);
+extern void skinned_scratch_model(int vertices, int indices, int bones);
+
+view Show(Body body)
+{
+    skinned_scratch_observe(body.index);
+    // An ordinary local value owns its model lists, which the view then reads.
+    var model = character;
+    skinned_scratch_model(model.vertices.count, model.indices.count, model.skeleton.bones.count);
+}

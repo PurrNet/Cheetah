@@ -1,0 +1,55 @@
+{ "version": 1, "assembly": "Game",
+  "identities": [
+    { "name": "Clerk", "class": "Clerk", "file": "Clerk.cs", "line": 5, "transform": false,
+      "fields": [
+        { "name": "inventory", "key": "inventory", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "ticks", "key": "ticks", "kind": "state", "serialized": true, "shape": 1 }
+      ],
+      "requires": [],
+      "methods": [{ "purr": "Clerk_Tidy", "method": "Tidy", "kind": "simulate", "line": 11 }],
+      "commands": [] },
+    { "name": "Inventory", "class": "Inventory", "file": "Inventory.cs", "line": 12, "transform": false,
+      "fields": [
+        { "name": "slots", "key": "slots", "kind": "state", "serialized": false, "shape": 3, "default": "[]" },
+        { "name": "prices", "key": "prices", "kind": "state", "serialized": false, "shape": 4, "default": "[]" },
+        { "name": "kinds", "key": "kinds", "kind": "state", "serialized": false, "shape": 5, "default": "[]" },
+        { "name": "hotbar", "key": "hotbar", "kind": "state", "serialized": false, "shape": 6, "default": "[default, default, default, default]" },
+        { "name": "ticks", "key": "ticks", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "count", "key": "count", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "first", "key": "first", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "carried", "key": "carried", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "heavy", "key": "heavy", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "valued", "key": "valued", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "sorts", "key": "sorts", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "bar", "key": "bar", "kind": "state", "serialized": true, "shape": 1 }
+      ],
+      "requires": [],
+      "methods": [{ "purr": "Inventory_Stock", "method": "Stock", "kind": "simulate", "line": 37 }],
+      "commands": [] },
+    { "name": "Shopper", "class": "Shopper", "file": "Shopper.cs", "line": 5, "transform": false,
+      "fields": [
+        { "name": "inventory", "key": "inventory", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "seen", "key": "seen", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "total", "key": "total", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "priced", "key": "priced", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "kinds", "key": "kinds", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "last", "key": "last", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "bar", "key": "bar", "kind": "state", "serialized": true, "shape": 1 }
+      ],
+      "requires": [],
+      "methods": [{ "purr": "Shopper_Browse", "method": "Browse", "kind": "simulate", "line": 16 }],
+      "commands": [] }
+  ],
+  "shapes": [
+    { "form": "entity", "type": "Entity", "of": "Inventory" },
+    { "form": "number", "type": "int" },
+    { "form": "struct", "type": "ItemStack", "fields": [{ "name": "item", "key": "item", "shape": 1 }, { "name": "count", "key": "count", "shape": 1 }] },
+    { "form": "list", "type": "List<ItemStack>", "element": 2 },
+    { "form": "literal", "type": "Map<int, int>", "cs": "System.Collections.Generic.Dictionary<int, int>" },
+    { "form": "set", "type": "Set<int>", "element": 1 },
+    { "form": "list", "type": "List<int>", "element": 1 }
+  ],
+  "enums": [],
+  "classes": [
+    { "name": "Rules", "class": "Rules", "file": "Rules.cs", "line": 14, "methods": [{ "purr": "Rules_Setup", "method": "Setup", "kind": "on", "line": 17 }], "commands": [] }
+  ] }

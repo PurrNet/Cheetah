@@ -1,0 +1,3 @@
+Alarm_OnTick (per entity): on one thread: it edits Alarm through its World, on any entity, and Alarm holds text, lists or grids
+Door_OnTick (per entity): on one thread: it edits Door through its World, on any entity, and takes Door as a parameter it changes: use 'world.Edit<Door>(this, ...) { ... }' for its own entity too
+Shop_OnTick (per entity): on one thread: it edits Hero through its World, on any entity, and it reads through its World or a query a component it changes

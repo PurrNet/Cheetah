@@ -1,0 +1,27 @@
+Game_Fill (once)
+Guarded_Tick (per entity): across threads
+Link_Push (per entity): on one thread: it edits Link through its World, on any entity, and takes Link as a parameter it changes: use 'world.Edit<Link>(this, ...) { ... }' for its own entity too
+Link_Turn (per entity): on one thread: it changes Link and reads other entities' through its World or a query
+Lone_Tick (per entity): across threads
+Pair_Tick (per entity): across threads
+Reader_Asked (per entity): across threads
+Reader_Before (per entity): across threads
+Reader_Behind (per entity): across threads
+Reader_Both (per entity): across threads
+Reader_Called (per entity): across threads
+Reader_Chained (per entity): across threads
+Reader_Changed (per entity): on one thread: it edits Enemy through its World, on any entity, and what it reads of Enemy reaches code that changes more than what it edits
+Reader_InATest (per entity): across threads
+Reader_InArms (per entity): across threads
+Reader_Kept (per entity): across threads
+Reader_Left (per entity): across threads
+Reader_Lettered (per entity): across threads
+Reader_Logged (per entity): across threads
+Reader_Looped (per entity): across threads
+Reader_Moved (per entity): across threads
+Reader_Picked (per entity): across threads
+Reader_Slotted (per entity): across threads
+Reader_Spanned (per entity): across threads
+Reader_Stepped (per entity): across threads
+Reader_Turned (per entity): across threads
+Trio_Tick (per entity): across threads

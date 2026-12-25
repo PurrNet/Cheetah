@@ -1,0 +1,20 @@
+// A game none of whose code names a local field of a component: `purrc --local-uses` lists none, whatever is
+// declared. (A Unity project whose `.purr` files use no field of a C# class is this one.)
+
+scene Main { }
+
+component Box
+{
+    float size;
+    local int shown;
+}
+
+event(EarlySpawned) Setup(with Main)
+{
+    Spawn(Box);
+}
+
+system Grow(mut Box box)
+{
+    box.size += 1.0;
+}

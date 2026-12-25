@@ -1,0 +1,19 @@
+namespace Combat;
+
+enum Stance { Guard, Strike }
+struct Stats { int health; int armor; int score; int wins; List<int> hits; }
+
+Stats Advance(Stats previous, Stance stance, int turn, int kept = 3)
+{
+    mut Stats next = previous;
+    if (next.health == 0) next.health = 100;
+    if (stance == Stance.Guard) next.armor = Math.Min(8, next.armor + 3);
+    else next.armor = Math.Max(0, next.armor - 1);
+    int hit = Balance.Damage(turn, next.armor);
+    next.hits.Add(hit);
+    if (next.hits.count > kept) next.hits.RemoveAt(0);
+    next.health = Math.Max(0, next.health - hit);
+    if (next.health == 0) next.wins += 1;
+    else if (stance == Stance.Strike) next.score += hit;
+    return next;
+}

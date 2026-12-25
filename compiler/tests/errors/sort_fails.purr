@@ -1,0 +1,24 @@
+// expect: a comparison can't fail
+// expect: do that before the sort, and compare the results
+enum Oops { Bad }
+
+singleton Board
+{
+    List<int> numbers;
+}
+
+scene Main { }
+
+void Arrange(mut Board board) fails Oops
+{
+    board.numbers.Sort(a, b)
+    {
+        if (a < 0) fail Oops.Bad;
+        return a < b;
+    }
+}
+
+system Order(mut Board board)
+{
+    Arrange(board)!;
+}

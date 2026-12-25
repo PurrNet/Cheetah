@@ -1,0 +1,54 @@
+world_put_off_tasks: 5 systems each tick, 5 stages deep; none can run at the same time.
+A system starts once everything it runs after is done.
+
+stage 1  Strikes  (per entity)
+         reads Unit
+         writes any entity's Health, through World
+         across threads: what its entities change of Health through its World is changed after them, each entity's changes in their order
+         alongside nothing
+
+stage 2  StrikesAndBurns  (per entity)
+         reads Unit
+         writes any entity's Health, through World
+         starts Burn: what it reaches through its World before its first wait is this system's (writes any entity's Health)
+         on one thread: it changes text or lists and starts tasks, which run in the order they start (world_put_off_tasks.purr:52)
+         after Strikes: both write Health
+         alongside nothing
+
+stage 3  StrikesAndSmolders  (per entity)
+         reads Unit
+         writes any entity's Health, through World
+         starts Smolder: it reaches nothing through its World until it has waited, and what it reaches then is its task's, at the tick's end
+         on one thread: it changes text or lists and starts tasks, which run in the order they start (world_put_off_tasks.purr:61)
+         after Strikes: both write Health (and through StrikesAndBurns)
+         after StrikesAndBurns: tasks start in order, and spawn and change text as they start; both write Health
+         alongside nothing
+
+stage 4  Burns  (per entity)
+         reads Unit
+         writes any entity's Health, through World
+         starts Burn: what it reaches through its World before its first wait is this system's (writes any entity's Health)
+         on one thread: it changes text or lists and starts tasks, which run in the order they start (world_put_off_tasks.purr:69)
+         after Strikes: both write Health (and through StrikesAndBurns)
+         after StrikesAndBurns: tasks start in order, and spawn and change text as they start; both write Health (and through StrikesAndSmolders)
+         after StrikesAndSmolders: tasks start in order, and spawn and change text as they start; both write Health
+         alongside nothing
+
+stage 5  StrikesThroughLight  (per entity)
+         reads Unit
+         writes any entity's Health, through World
+         starts Burn: what it reaches through its World before its first wait is this system's (writes any entity's Health)
+         on one thread: it changes text or lists and starts tasks, which run in the order they start (world_put_off_tasks.purr:80)
+         after Strikes: both write Health (and through StrikesAndBurns)
+         after StrikesAndBurns: tasks start in order, and spawn and change text as they start; both write Health (and through StrikesAndSmolders)
+         after StrikesAndSmolders: tasks start in order, and spawn and change text as they start; both write Health (and through Burns)
+         after Burns: tasks start in order, and spawn and change text as they start; both write Health
+         alongside nothing
+
+Event handlers, at the end of the tick, as their events are sent:
+         EarlySpawned: Setup
+
+Tasks go on after the tick's changes, in the order they started; what they change applies after.
+Tasks that take the World reach other entities as they go on, one task at a time, so no system waits for that. What one reaches before its first wait is the reach of the code that starts it:
+         Burn: writes any entity's Health; before its first wait too
+         Smolder: writes any entity's Health; nothing before its first wait

@@ -1,0 +1,76 @@
+using Box2D;
+
+// Each kind of collider turned off and on again by its own `off` (shapes_off_test.c): a floor of each at x = 0, 20, 40,
+// ... with a ball resting on it, and what a ray down through it meets. The seventh is a box and a circle of one entity,
+// of which the circle alone goes off; the eighth a box on a part, with a filter of its own that's set while it's off.
+scene Main { }
+
+component Ball { }
+
+singleton Seen
+{
+    int tick;
+    List<Entity> floors;
+    List<Entity> balls;
+    Entity layers; // A body whose first part has its layers, and whose second its own
+    int laid;      // A bit a part: a ray that asks for the body's new layer finds it
+    int on;      // A bit a floor: a ray down beside its ball finds it
+    int touched; // How often a ball touched something, and parted from it
+    int parted;
+}
+
+event(EarlySpawned) Setup(with Main, mut Seen s)
+{
+    for (int i = 0; i < 8; i++)
+    {
+        var body = Body { type = BodyType.Static, position = float2(i * 20, 0) };
+        mut Entity floor = default;
+        if (i == 0) floor = Spawn(body, Box { size = float2(4, 1), offset = float2(0, -0.5) });
+        if (i == 1) floor = Spawn(body, Circle { radius = 40, offset = float2(0, -40) }, CollisionFilter);
+        if (i == 2) floor = Spawn(body, Capsule { radius = 1, a = float2(-2, -1), b = float2(2, -1) });
+        if (i == 3) floor = Spawn(body, Polygon { points = [float2(-2, 0), float2(0, -2), float2(2, 0)] }, CollisionFilter);
+        if (i == 4) floor = Spawn(body, Segment { a = float2(-2, 0), b = float2(2, 0) });
+        if (i == 5) floor = Spawn(body, Chain { points = [float2(2, 0), float2(1, 0), float2(0, 0), float2(-1, 0), float2(-2, 0)] }, CollisionFilter);
+        if (i == 6) floor = Spawn(body, Box { size = float2(4, 1), offset = float2(0, -2.5) }, Circle { radius = 40, offset = float2(0, -40) });
+        if (i == 7) floor = Spawn(Part { of = Spawn(body, Box { offset = float2(8, 0) }) }, Box { size = float2(4, 1), offset = float2(0, -0.5) }, CollisionFilter);
+        s.floors.Add(floor);
+        s.balls.Add(Spawn(Body { position = float2(i * 20, 0.5), fixedRotation = true }, Circle, Ball));
+    }
+    s.layers = Spawn(Body { type = BodyType.Static, position = float2(200, 0) }, CollisionFilter);
+    Spawn(Part { of = s.layers }, Box, CollisionFilter, FiltersAsBody);
+    Spawn(Part { of = s.layers }, Box { offset = float2(5, 0) }, CollisionFilter);
+}
+
+void Turn(mut World world, Entity floor, int kind, bool off)
+{
+    if (kind == 0 || kind == 7) world.Edit<Box>(floor, shape) { shape.off = off; }
+    if (kind == 1 || kind == 6) world.Edit<Circle>(floor, shape) { shape.off = off; }
+    if (kind == 2) world.Edit<Capsule>(floor, shape) { shape.off = off; }
+    if (kind == 3) world.Edit<Polygon>(floor, shape) { shape.off = off; }
+    if (kind == 4) world.Edit<Segment>(floor, shape) { shape.off = off; }
+    if (kind == 5) world.Edit<Chain>(floor, shape) { shape.off = off; }
+}
+
+// At rest by tick 30: off at 30, the part's group set at 35, which would have it meet a ball of that group, on again at 90
+[Before(PhysicsStages.Step)]
+system Switch(mut Seen s, mut World world)
+{
+    s.tick += 1;
+    if (s.tick == 30 || s.tick == 90)
+        for (int i = 0; i < 8; i++) Turn(world, s.floors[i], i, s.tick == 30);
+    if (s.tick == 40) world.Edit<CollisionFilter>(s.layers, filter) { filter.category = 4; }
+    if (s.tick == 35) world.Edit<CollisionFilter>(s.floors[7], filter) { filter.group = 5; }
+}
+
+[After(PhysicsStages.Step)]
+system Look(mut Seen s, Physics physics)
+{
+    s.on = 0;
+    s.laid = 0;
+    for (int i = 0; i < 2; i++) if (physics.Raycast(float2(200 + i * 5, 5), float2(200 + i * 5, -5), out var _, QueryFilter { mask = 4 })) s.laid |= 1 << i;
+    for (int i = 0; i < 8; i++)
+        if (physics.Raycast(float2(i * 20 + 0.75, 5), float2(i * 20 + 0.75, -5), out var hit) && hit.part == s.floors[i] && hit.point.y > -1.5) s.on |= 1 << i;
+}
+
+event(Touched touched) Hear(mut Seen s, with Ball) { s.touched += 1; }
+event(Parted parted) Unhear(mut Seen s, with Ball) { s.parted += 1; }

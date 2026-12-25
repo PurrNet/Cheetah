@@ -1,0 +1,251 @@
+component Body
+{
+    float3 position;
+    float3 velocity;
+    float radius;
+}
+
+component Unit
+{
+    int team;
+    float health;
+    bool alive;
+}
+
+component Sight
+{
+    float range;
+}
+
+singleton Field
+{
+    List<float3> points;
+    float reach;
+}
+
+struct Spot
+{
+    float2 at;
+    int kind;
+}
+
+singleton Spots
+{
+    List<Spot> spots;
+}
+
+event Hit
+{
+    float amount;
+}
+
+bool InRange(float3 a, float3 b, float r)
+{
+    return Math.DistanceSq(a, b) <= r * r;
+}
+
+system Separate(mut Body body, Sight sight, query (Body other) others)
+{
+    foreach (var o in others)
+    {
+        if (Math.Distance(o.other.position, body.position) > sight.range)
+            continue;
+        body.velocity += o.other.position - body.position;
+    }
+}
+
+system SquaredLocal(Body body, query (Body other) others)
+{
+    indexed foreach (var o in others)
+    {
+        var d = o.other.position - body.position;
+        if (Math.LengthSq(d) > 4.0)
+            continue;
+        o.entity.Send(Hit { amount = 1 });
+    }
+}
+
+system Helper(Body body, Sight sight, query (Body other) others)
+{
+    foreach (var o in others)
+    {
+        if (!InRange(o.other.position, body.position, sight.range)) continue;
+        o.entity.Send(Hit { amount = 2 });
+    }
+}
+
+system Wrapped(Body body, query (Body other, Unit unit) others)
+{
+    foreach (var o in others)
+    {
+        if (o.unit.team == 3 && o.unit.alive)
+        {
+            o.entity.Send(Hit { amount = 3 });
+        }
+    }
+}
+
+system Boxy(Body body, query (Body other) others)
+{
+    foreach (var o in others)
+    {
+        var dx = o.other.position.x - body.position.x;
+        var dy = o.other.position.y - body.position.y;
+        if (dx * dx + dy * dy > 9.0) continue;
+        if (Math.Abs(o.other.position.z - body.position.z) > 1.0) continue;
+        o.entity.Send(Hit { amount = 4 });
+    }
+}
+
+system Changes(mut Body body, query (Body other) others)
+{
+    foreach (var o in others)
+    {
+        if (Math.Distance(o.other.position, body.position) > 1.0) continue;
+        o.entity.Send(Hit { amount = 5 });
+    }
+    body.position += body.velocity;
+}
+
+system Varying(Body body, query (Body other) others)
+{
+    mut var r = 1.0;
+    foreach (var o in others)
+    {
+        if (Math.Distance(o.other.position, body.position) > r) continue;
+        r += 1.0;
+    }
+}
+
+system NoGuard(Body body, query (Body other) others)
+{
+    foreach (var o in others)
+    {
+        o.entity.Send(Hit { amount = 6 });
+        if (o.other.radius > 2.0) continue;
+    }
+}
+
+system ListLoop(Body body, Field field)
+{
+    foreach (var p in field.points)
+    {
+        if (Math.Distance(p, body.position) > field.reach) continue;
+        Send(Hit { amount = 7 });
+    }
+}
+
+system Spots2(Body body, Spots spots)
+{
+    foreach (var s in spots.spots)
+    {
+        if (s.kind != 2 || Math.Distance(s.at, body.position.xy) > 3.0) continue;
+        Send(Hit { amount = 8 });
+    }
+}
+
+system Either(Body body, query (Body other) others)
+{
+    foreach (var o in others)
+    {
+        if (o.other.position.x < 0.0 || o.other.position.x > 10.0) continue;
+        o.entity.Send(Hit { amount = 9 });
+    }
+}
+
+system OneSided(Body body, query (Unit unit) units)
+{
+    foreach (var u in units)
+    {
+        if (u.unit.health >= 10.0) continue;
+        u.entity.Send(Hit { amount = 10 });
+    }
+}
+
+// A list the system may change has no index kept from one run to the next, so its loop is the plain one;
+// asked for by name, it gets one each run.
+system OwnList(mut Field field, with Body)
+{
+    foreach (var p in field.points)
+    {
+        if (p.x > field.reach) continue;
+        Send(Hit { amount = 9 });
+    }
+    indexed foreach (var p in field.points)
+    {
+        if (p.x > field.reach) continue;
+        Send(Hit { amount = 9 });
+    }
+}
+
+component Chunk
+{
+    int3 at;
+    int dimension;
+    long key;
+    byte kind;
+    float heat;
+}
+
+// Exact keys: an int3's components and an int, a long, whole numbers beside a bound on a float, and a byte against
+// a float, which C compares as floats (no exact key). Of a binding taken `previous` and one that isn't, the first
+// key's kind of table alone.
+system Chunks(Sight sight, query (Chunk chunk) chunks, query (previous Chunk was, Unit unit) pairs)
+{
+    var at = int3(int(sight.range), 2, 3);
+    indexed foreach (var row in chunks)
+    {
+        if (row.chunk.at.x != at.x || row.chunk.at.y != at.y || row.chunk.at.z != at.z || row.chunk.dimension != 1) continue;
+        Send(Hit { amount = 11 });
+    }
+    indexed foreach (var row in chunks)
+    {
+        if (row.chunk.key != 5000000000000000001L) continue;
+        Send(Hit { amount = 12 });
+    }
+    foreach (var row in chunks)
+    {
+        if (row.chunk.dimension != 2 || row.chunk.heat > sight.range || row.chunk.at.y < 0) continue;
+        Send(Hit { amount = 13 });
+    }
+    foreach (var row in chunks)
+    {
+        if (row.chunk.kind != 2.0) continue;
+        Send(Hit { amount = 14 });
+    }
+    foreach (var p in pairs)
+    {
+        if (p.was.dimension != 1 || p.unit.team != 2) continue;
+        Send(Hit { amount = 15 });
+    }
+}
+
+// A view hands its own component to a local task and to a helper as mut: they write its local fields alone, so
+// neither changes the place its loop finds the others by
+component Patch
+{
+    int3 at;
+    Grid3<int> cells = Grid3(4, 4, 4);
+    local int seen;
+    local LocalTask job;
+}
+
+async void Note(mut Patch patch, Grid3<int> beside)
+{
+    await Wait.Frames(1);
+    patch.seen = beside[int3(0, 0, 0)];
+}
+
+void Tally(mut Patch patch) { patch.seen += 1; }
+
+view Patches(mut Patch patch, query (Patch other) patches)
+{
+    foreach (var row in patches)
+    {
+        if (row.other.at.x != patch.at.x + 1 || row.other.at.y != patch.at.y || row.other.at.z != patch.at.z) continue;
+        Tally(patch);
+        if (!patch.job.isRunning) patch.job = Note(patch, row.other.cells);
+    }
+}
+
+scene Main { }

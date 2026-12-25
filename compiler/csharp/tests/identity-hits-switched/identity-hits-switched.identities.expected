@@ -1,0 +1,41 @@
+{ "version": 1, "assembly": "Game",
+  "identities": [
+    { "name": "Boot", "class": "Boot", "file": "Boot.cs", "line": 9, "transform": false,
+      "fields": [
+        { "name": "ticks", "key": "ticks", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "triggers", "key": "triggers", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "exits", "key": "exits", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "collisions", "key": "collisions", "kind": "state", "serialized": true, "shape": 0 }
+      ],
+      "requires": [],
+      "switchesColliders": true,
+      "touches": ["Box3D.Parted", "Box3D.Touched"],
+      "collisions": ["OnCollisionEnter"],
+      "methods": [{ "purr": "Boot_Change", "method": "Change", "kind": "simulate", "line": 14 }, { "purr": "Boot_OnTriggerEnter", "method": "OnTriggerEnter", "kind": "on", "line": 24 }, { "purr": "Boot_OnTriggerExit", "method": "OnTriggerExit", "kind": "on", "line": 27 }, { "purr": "Boot_OnCollisionEnter", "method": "OnCollisionEnter", "kind": "on", "line": 30 }],
+      "commands": [] },
+    { "name": "Ground", "class": "Ground", "file": "Ground.cs", "line": 7, "transform": false,
+      "fields": [
+        { "name": "boots", "key": "boots", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "left", "key": "left", "kind": "state", "serialized": true, "shape": 0 }
+      ],
+      "requires": [],
+      "touches": ["Box3D.Parted", "Box3D.Touched"],
+      "methods": [{ "purr": "Ground_OnTriggerEnter", "method": "OnTriggerEnter", "kind": "on", "line": 12 }, { "purr": "Ground_OnTriggerExit", "method": "OnTriggerExit", "kind": "on", "line": 19 }],
+      "commands": [] },
+    { "name": "Hiker", "class": "Hiker", "file": "Hiker.cs", "line": 6, "transform": false,
+      "fields": [
+        { "name": "triggers", "key": "triggers", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "exits", "key": "exits", "kind": "state", "serialized": true, "shape": 0 }
+      ],
+      "requires": [],
+      "touches": ["Box3D.Parted", "Box3D.Touched"],
+      "methods": [{ "purr": "Hiker_OnTriggerEnter", "method": "OnTriggerEnter", "kind": "on", "line": 11 }, { "purr": "Hiker_OnTriggerExit", "method": "OnTriggerExit", "kind": "on", "line": 14 }],
+      "commands": [] }
+  ],
+  "shapes": [
+    { "form": "number", "type": "int" }
+  ],
+  "enums": [],
+  "classes": [
+    { "name": "Rules", "class": "Rules", "file": "Rules.cs", "line": 15, "methods": [{ "purr": "Rules_Setup", "method": "Setup", "kind": "on", "line": 18 }], "commands": [] }
+  ] }

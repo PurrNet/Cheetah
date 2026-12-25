@@ -1,0 +1,120 @@
+// Written by @purrnet/vite from the game's simulated TypeScript. Don't edit it: it's written again
+// each time the TypeScript changes, and purr's errors in it are said at the TypeScript's lines.
+using Box2D;
+settings
+{
+    title = "tilemap-enabled";
+}
+
+scene Main { }
+
+component Doors
+{
+    float ticks;
+    bool shut = true;
+}
+
+component Level { }
+
+component Ground { }
+
+/// A TilemapCollider the code names: what its boxes go by
+component PurrTiles { bool off; }
+
+component PurrTile { Entity<PurrTiles> of; }
+
+[Stage(PhysicsStages.Step, 0)]
+system PurrTilesSwitch(PurrTile tile, Box box, mut World world)
+{
+    bool off = world.TryGet<PurrTiles>(tile.of, out var tiles) && tiles.off;
+    if (box.off == off) return;
+    world.Edit<Box>(this, its)
+    {
+        its.off = off;
+    }
+}
+
+/// The tiles of an entity: a TilemapCollider that is a part of it, on an entity of its own
+component PurrTiles_tiles { Entity<PurrTiles> of; }
+
+/// The lid of an entity: a BoxCollider that is a part of it, on an entity of its own
+component PurrBox_lid { Entity<Box> of; }
+
+/// The secret of an entity: a TilemapCollider that is a part of it, on an entity of its own
+component PurrTiles_secret { Entity<PurrTiles> of; }
+
+[Tick]
+system Doors_swing(mut Doors purrSelf, PurrTiles_tiles tiles, Box sill, PurrBox_lid lid, mut World purrWorld)
+{
+    bool purrValue1 = !purrSelf.shut;
+    purrWorld.Edit<Box>(lid.of, purrEdit1)
+    {
+        purrEdit1.off = purrValue1;
+    }
+    purrSelf.ticks += 1.0;
+    bool purrValue2 = !(purrSelf.ticks < 60.0);
+    purrWorld.Edit<PurrTiles>(tiles.of, purrEdit2)
+    {
+        purrEdit2.off = purrValue2;
+    }
+    purrSelf.shut = Doors_isShut(purrWorld.Get<PurrTiles>(tiles.of)) && (!sill.off);
+}
+
+bool Doors_isShut(PurrTiles tiles)
+{
+    return (!tiles.off);
+}
+
+[Tick]
+system Doors_all(query (with Level) purrAllLevel, mut World purrWorld)
+{
+    foreach (var purrRow1 in purrAllLevel)
+    {
+        if (!(!purrWorld.Get<PurrTiles>(purrWorld.Get<PurrTiles_tiles>(purrRow1.entity).of).off))
+        {
+            bool purrValue2 = !(!(!purrWorld.Get<PurrTiles>(purrWorld.Get<PurrTiles_secret>(purrRow1.entity).of).off));
+            purrWorld.Edit<PurrTiles>(purrWorld.Get<PurrTiles_secret>(purrRow1.entity).of, purrEdit2)
+            {
+                purrEdit2.off = purrValue2;
+            }
+        }
+    }
+}
+
+event(EarlySpawned) Doors_begin(with Main)
+{
+    purrAttachParts_Level(Spawn(Level, Doors, Body { type = BodyType.Static }, PurrTiles_tiles { of = purrPart_PurrTiles(PurrTiles { off = true }, out var purrPart1) }, Box { size = float2(1.0, 1.0) }, PurrBox_lid { of = purrPart_Box(Box { }, out var purrPart2) }, PurrTiles_secret { of = purrPart_PurrTiles(PurrTiles { off = true }, out var purrPart3) }), purrPart1, purrPart2, purrPart3);
+    purrAttachParts_Ground(Spawn(Ground, Body { type = BodyType.Static }, Box { size = float2(3.0, 1.0), offset = float2(1.5, 0.5), friction = 0.2 }));
+    purrAttachParts_Level(Spawn(Level, Doors, Body { type = BodyType.Static }, PurrTiles_tiles { of = purrPart_PurrTiles(PurrTiles { }, out var purrPart4) }, Box { size = float2(1.0, 1.0) }, PurrBox_lid { of = purrPart_Box(Box { }, out var purrPart5) }, PurrTiles_secret { of = purrPart_PurrTiles(PurrTiles { off = true }, out var purrPart6) }), purrPart4, purrPart5, purrPart6);
+}
+
+Entity<Level> purrAttachParts_Level(Entity<Level> owner, Entity<PurrTiles> tiles, Entity<Box> lid, Entity<PurrTiles> secret)
+{
+    tiles.Add(Part { of = owner });
+    Spawn(Part { of = owner }, Box { size = float2(3.0, 1.0), offset = float2(1.5, 0.5) }, PurrTile { of = tiles });
+    Spawn(Part { of = owner }, Box { size = float2(1.0, 1.0), offset = float2(0.5, 1.5) }, PurrTile { of = tiles });
+    Spawn(Part { of = owner }, Box { size = float2(1.0, 1.0), offset = float2(2.5, 1.5) }, PurrTile { of = tiles });
+    lid.Add(Part { of = owner });
+    secret.Add(Part { of = owner });
+    Spawn(Part { of = owner }, Box { size = float2(1.0, 1.0), offset = float2(9.5, 0.5), off = true }, PurrTile { of = secret });
+    return owner;
+}
+
+Entity<Ground> purrAttachParts_Ground(Entity<Ground> owner)
+{
+    Spawn(Part { of = owner }, Box { size = float2(1.0, 1.0), offset = float2(0.5, 1.5), friction = 0.2 });
+    Spawn(Part { of = owner }, Box { size = float2(1.0, 1.0), offset = float2(2.5, 1.5), friction = 0.2 });
+    return owner;
+}
+
+Entity<Box> purrPart_Box(Box shape, out Entity<Box> part)
+{
+    part = Spawn(Part, shape);
+    return part;
+}
+
+Entity<PurrTiles> purrPart_PurrTiles(PurrTiles shape, out Entity<PurrTiles> part)
+{
+    part = Spawn(Part, shape);
+    return part;
+}

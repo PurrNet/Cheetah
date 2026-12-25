@@ -1,0 +1,4 @@
+// expect: a query parameter can't have a default
+component Body { int x; }
+void Read(query (Body body) rows = default) { }
+scene Main { }

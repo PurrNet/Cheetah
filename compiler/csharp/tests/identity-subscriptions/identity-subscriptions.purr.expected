@@ -1,0 +1,76 @@
+component Fighter
+{
+    int hp = 10;
+    local int seen;
+}
+
+event(Hit h) Fighter_Take(mut Fighter fighter)
+{
+    fighter.hp -= h.amount;
+}
+
+scene Main { }
+
+event(EarlySpawned) Game_Setup(with Main)
+{
+    Spawn(Fighter);
+}
+
+[Tick]
+system Game_Tick(Time time, with Fighter)
+{
+    if (time.tick == 2) this.Send(Hit { amount = 5 });
+}
+
+event Hit
+{
+    int amount;
+}
+
+// What purrc --embed hears for the C# that hears `Destroyed` on this machine ([On<T>, Local])
+[Embed]
+local event(Destroyed heard) PurrEmbed_Destroyed() { }
+
+// What purrc --embed hears for the C# that hears `Destroyed` on this machine ([On<T>, Local])
+[Embed]
+local event(Destroyed heard) PurrEmbed_Destroyed_Fighter(with Fighter) { }
+
+// What purrc --embed hears for the C# that hears `Hidden` on this machine ([On<T>, Local])
+[Embed]
+local event(Hidden heard) PurrEmbed_Hidden() { }
+
+// What purrc --embed hears for the C# that hears `Hidden` on this machine ([On<T>, Local])
+[Embed]
+local event(Hidden heard) PurrEmbed_Hidden_Fighter(with Fighter) { }
+
+// What purrc --embed hears for the C# that hears `Hidden` on this machine ([On<T>, Local])
+[Embed]
+local event(verified Hidden heard) PurrEmbed_Hidden_Fighter_Verified(with Fighter) { }
+
+// What purrc --embed hears for the C# that hears `PlayerJoined` on this machine ([On<T>, Local])
+[Embed]
+local event(PlayerJoined heard) PurrEmbed_PlayerJoined() { }
+
+// What purrc --embed hears for the C# that hears `PlayerLeft` on this machine ([On<T>, Local])
+[Embed]
+local event(verified PlayerLeft heard) PurrEmbed_PlayerLeft_Verified() { }
+
+// What purrc --embed hears for the C# that hears `Shown` on this machine ([On<T>, Local])
+[Embed]
+local event(Shown heard) PurrEmbed_Shown_Fighter(with Fighter) { }
+
+// What purrc --embed hears for the C# that hears `Shown` on this machine ([On<T>, Local])
+[Embed]
+local event(verified Shown heard) PurrEmbed_Shown_Fighter_Verified(with Fighter) { }
+
+// What purrc --embed hears for the C# that hears `Spawned` on this machine ([On<T>, Local])
+[Embed]
+local event(Spawned heard) PurrEmbed_Spawned() { }
+
+// What purrc --embed hears for the C# that hears `Spawned` on this machine ([On<T>, Local])
+[Embed]
+local event(Spawned heard) PurrEmbed_Spawned_Fighter(with Fighter) { }
+
+// What purrc --embed hears for the C# that hears `Spawned` on this machine ([On<T>, Local])
+[Embed]
+local event(verified Spawned heard) PurrEmbed_Spawned_Verified() { }

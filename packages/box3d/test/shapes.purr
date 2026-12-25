@@ -1,0 +1,125 @@
+using Box3D;
+
+// Shapes as Unity makes them (shapes_test.c, and shapes_join's join_test.c):
+// a box and a capsule turned on their bodies, a body whose mass is set over
+// what its shapes make, and the friction and bounce a material gives, mixed
+// as Box3D mixes them. What the join test starts from at its 20th tick has a
+// turned box, a capsule laid along x and bodies whose mass is set, and the
+// game changes them in the ten ticks a joining machine plays.
+scene Main { }
+
+singleton Shapes
+{
+    Entity ball;      // On a turned box, on a body that isn't turned
+    Entity ballToo;   // On a box that isn't turned, on a body turned the same way
+    Entity pill;      // A capsule laid along x, as Unity's Direction X lays one
+    Entity heavy;     // A box its density makes 1000 kg, set to 10
+    Entity light;     // ...and one left at 1000
+    Entity still;     // A box set to 5 kg, which comes to rest, and is set to 50 after the step
+    Entity tipped;    // A box whose weight is centered past its edge
+    Entity grown;     // A box set to 10 kg that gets a part, grows, is made kinematic and back
+    Entity bouncy;    // Bounce 0.8 on a floor with none
+    Entity dull;      // No bounce on the same floor
+    Entity slick;     // Friction 0 on a floor with 1
+    Entity rough;     // Friction 1 on the same floor
+    int tick;
+    // What turned shapes asked about find: a target only a box or a capsule that's turned reaches
+    bool turnedBox;      // A long box turned upright by its own rotation
+    bool straightBox;    // ...not turned
+    bool askedTurned;    // ...turned by the rotation it's asked about with instead
+    bool turnedBack;     // ...turned by both, the one undoing the other
+    bool turnedCapsule;  // A capsule laid along x by its own rotation
+    bool straightCapsule;
+}
+
+component Grown { }
+component GrownPart { }
+component Heavy { }
+component Still { }
+
+event(EarlySpawned) Setup(with Main, mut Shapes shapes)
+{
+    // Two ramps made two ways, 10 apart, with nothing under them: a ball dropped on each rolls down it the same way
+    Spawn(Body { type = BodyType.Static }, Box { size = float3(8, 0.2, 4), rotation = quaternion.Euler(0, 0, 0.3) });
+    shapes.ball = Spawn(Body { position = float3(1, 2, 0) }, Sphere { radius = 0.25 });
+    Spawn(Body { type = BodyType.Static, position = float3(0, 0, 10), rotation = quaternion.Euler(0, 0, 0.3) }, Box { size = float3(8, 0.2, 4) });
+    shapes.ballToo = Spawn(Body { position = float3(1, 2, 10) }, Sphere { radius = 0.25 });
+
+    // A floor for the rest, from 15 to 65 along x
+    Spawn(Body { type = BodyType.Static, position = float3(40, -0.5, 0) }, Box { size = float3(50, 1, 40) });
+    shapes.pill = Spawn(Body { position = float3(20, 1, 0) }, Capsule { radius = 0.25, height = 2, rotation = quaternion.Euler(0, 0, 90deg) });
+    shapes.heavy = Spawn(Body { position = float3(30, 5, 0), gravityScale = 0, mass = 10 }, Box, Heavy);
+    shapes.light = Spawn(Body { position = float3(30, 5, 5), gravityScale = 0 }, Box);
+    shapes.still = Spawn(Body { position = float3(35, 5, 0), gravityScale = 0, mass = 5 }, Box, Still);
+    shapes.tipped = Spawn(Body { position = float3(40, 0.5, 0), automaticCenterOfMass = false, centerOfMass = float3(0.7, 0, 0) }, Box);
+    shapes.grown = Spawn(Body { position = float3(50, 0.5, 0), mass = 10 }, Box, Grown);
+    shapes.bouncy = Spawn(Body { position = float3(60, 3, 0) }, Sphere { radius = 0.25, bounce = 0.8 });
+    shapes.dull = Spawn(Body { position = float3(60, 3, 5) }, Sphere { radius = 0.25 });
+
+    // A rough floor from 70 to 100
+    Spawn(Body { type = BodyType.Static, position = float3(85, -0.5, 0) }, Box { size = float3(30, 1, 40), friction = 1 });
+    shapes.slick = Spawn(Body { position = float3(72, 0.5, 0) }, Box { friction = 0 });
+    shapes.rough = Spawn(Body { position = float3(72, 0.5, 5) }, Box { friction = 1 });
+
+    // What the turned queries look for, high above everything
+    Spawn(Body { type = BodyType.Static, position = float3(110, 23.5, 0) }, Box { size = float3(0.2, 0.2, 0.2) });
+    Spawn(Body { type = BodyType.Static, position = float3(126.5, 22, 0) }, Box { size = float3(0.6, 0.6, 0.6) });
+}
+
+[Before(PhysicsStages.Step)]
+system Count(mut Shapes shapes)
+{
+    shapes.tick += 1;
+}
+
+// A body whose mass is set keeps it whatever has Box3D work it out again: a part, the part's size, its own size,
+// its type. Written through the World at those ticks alone, so the body's row is written only where it says, and
+// after it has come to rest, so that nothing else writes it either.
+[Before(PhysicsStages.Step)]
+system Grow(Shapes shapes, mut World world, with Grown)
+{
+    if (shapes.tick == 70) Spawn(Part { of = this }, Box { offset = float3(1, 0, 0) }, GrownPart);
+    if (shapes.tick == 80) world.Edit<Box>(this, box) { box.size = float3(2, 1, 1); }
+    if (shapes.tick == 85) world.Edit<Body>(this, body) { body.mass = 20; }
+    if (shapes.tick == 90) world.Edit<Body>(this, body) { body.type = BodyType.Kinematic; }
+    if (shapes.tick == 95) world.Edit<Body>(this, body) { body.type = BodyType.Dynamic; }
+    if (shapes.tick == 100) world.Edit<Body>(this, body) { body.mass = 0; }
+}
+
+// The part grows, and nothing of the body is written: Box3D works its mass out again all the same
+[Before(PhysicsStages.Step)]
+system GrowPart(Shapes shapes, mut World world, with GrownPart)
+{
+    if (shapes.tick == 75) world.Edit<Box>(this, box) { box.size = float3(1, 2, 1); }
+}
+
+// In the ticks a joining machine plays: another mass, and then a part
+[Before(PhysicsStages.Step)]
+system Weight(Shapes shapes, mut World world, with Heavy)
+{
+    if (shapes.tick == 24) world.Edit<Body>(this, body) { body.mass = 12; }
+    if (shapes.tick == 27) Spawn(Part { of = this }, Box { offset = float3(0, 1, 0) });
+}
+
+// After the step, as a game's systems are unless they say: the mass it writes is the next tick's, and a snapshot
+// of this tick has it written and not yet Box3D's. The body is at rest, and Box3D had a mass of its already, so the
+// tick that sets it writes nothing of its row.
+system LateWeight(Shapes shapes, mut World world, with Still)
+{
+    if (shapes.tick == 40) world.Edit<Body>(this, body) { body.mass = 50; }
+}
+
+// After the step, each tick
+system Ask(Physics physics, mut Shapes shapes)
+{
+    Box plank = Box { size = float3(4, 0.2, 0.2) };
+    Box upright = Box { size = float3(4, 0.2, 0.2), rotation = quaternion.Euler(0, 0, 90deg) };
+    shapes.turnedBox = physics.Overlap(upright, float3(110, 22, 0), quaternion.identity, out _);
+    shapes.straightBox = physics.Overlap(plank, float3(110, 22, 0), quaternion.identity, out _);
+    shapes.askedTurned = physics.Overlap(plank, float3(110, 22, 0), quaternion.Euler(0, 0, 90deg), out _);
+    shapes.turnedBack = physics.Overlap(upright, float3(110, 22, 0), quaternion.Euler(0, 0, -90deg), out _);
+    Capsule rod = Capsule { radius = 0.1, height = 4 };
+    Capsule laid = Capsule { radius = 0.1, height = 4, rotation = quaternion.Euler(0, 0, 90deg) };
+    shapes.turnedCapsule = physics.Overlap(laid, float3(125, 22, 0), quaternion.identity, out _);
+    shapes.straightCapsule = physics.Overlap(rod, float3(125, 22, 0), quaternion.identity, out _);
+}

@@ -1,0 +1,6 @@
+// expect: no file matches 'art/*.png'
+asset List<Grid2<Color>> frames = "art/*.png";
+
+scene Main
+{
+}

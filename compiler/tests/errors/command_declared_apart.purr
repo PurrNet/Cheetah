@@ -1,0 +1,4 @@
+// expect: a command must be declared with its code
+// expect: write 'command(int slot) Rename(mut Hand hand, with ownership) { ... }'
+command Rename { string name; }
+scene Main { }

@@ -1,0 +1,61 @@
+// Builds of one layout that give parents differently (position_roots_transfer.cmake). TAKER is the build that
+// takes a world from bytes: its code puts movers only under a rack, which holds no Transform, so its Read is
+// compiled as their localPosition. DIRECT and CHAIN are builds whose worlds it must not take: a mover under the
+// hull, and a mover under a rack that is under the hull.
+component Mover { int id; float3 at; }
+component Crate { int id; }
+component Hull { int id; }
+component Rack { int id; }
+
+singleton Fleet { List<Entity> movers; Entity hull; Entity rack; }
+
+scene Main { }
+
+event(EarlySpawned) Setup(with Main, mut Fleet fleet)
+{
+    fleet.hull = Spawn(Transform { localPosition = float3(10, 20, 30) }, Hull { id = 1 });
+    fleet.rack = Spawn(Rack { id = 2 });
+    for (var i = 0; i < 8; i++) fleet.movers.Add(Spawn(Transform { localPosition = float3(float(i), -0.0, 2) }, Mover { id = i }));
+    for (var i = 0; i < 3; i++) Spawn(Transform { localPosition = float3(float(i), 1, 0) }, Crate { id = i });
+}
+
+// Every build's, before its own: a link whose parent holds no Transform, then links whose parent holds one and
+// whose children every build puts there (so a crate is under a Transform in the taker's reckoning too, and its
+// links are no reason to refuse). The check keeps the parent it looked up last and what it found of it, so the
+// links after these are judged rightly only if it looks again when the parent is another, whichever way the
+// answer turns: its own world's last link is under the rack after the crates' under the hull, and a refused
+// world's under the hull after one under the rack.
+system Shelve(with Rack, Fleet fleet, Time time)
+{
+    if (time.tick == 2) fleet.movers[5].SetParent(this, false);
+}
+
+system Stow(with Crate, Fleet fleet, Time time)
+{
+    if (time.tick == 2) this.SetParent(fleet.hull, false);
+}
+
+#if TAKER
+system Hook(with Rack, Fleet fleet, Time time)
+{
+    if (time.tick == 2) fleet.movers[3].SetParent(this, false);
+}
+#endif
+#if DIRECT
+system Hook(with Hull, Fleet fleet, Time time)
+{
+    if (time.tick == 2) fleet.movers[3].SetParent(this, false);
+}
+#endif
+#if CHAIN
+system Hook(with Rack, Fleet fleet, Time time)
+{
+    if (time.tick == 2) fleet.movers[3].SetParent(this, false);
+    if (time.tick == 2) this.SetParent(fleet.hull, false);
+}
+#endif
+
+system Read(Transform transform, mut Mover mover)
+{
+    mover.at = transform.position;
+}

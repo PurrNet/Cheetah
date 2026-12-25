@@ -1,0 +1,367 @@
+// Generated from the project's simulated C++ by purr. Do not edit: edit the C++.
+settings { title = "cameras"; tickRate = 60; maxPlayers = 16; zUp = true; meter = 100; }
+scene Main { }
+
+component ASimulatedActor
+{
+}
+
+struct FHitResult
+{
+    bool bBlockingHit = false;
+    float Time = 1;
+    float Distance = 0;
+    float3 Location;
+    float3 ImpactPoint;
+    float3 ImpactNormal;
+    Entity HitActor;
+}
+
+component ALooker
+{
+    int Steps = 0;
+    float3 From;
+    float3 Way;
+    float3 Turned;
+    double Across = 0;
+    int Down = 0;
+    PlayerID Watching;
+    int Taps = 0;
+    float PinchX = 0;
+}
+
+component ALever
+{
+}
+
+local singleton UnrealScreen
+{
+    int2 mouse;
+    bool pointing;
+    int2 size;
+    int3 control;
+    bool touch0;
+    int2 touchAt0;
+    bool touch1;
+    int2 touchAt1;
+}
+
+input UnrealInput
+{
+    [Absolute] int2 purrMouse;
+    bool purrPointing;
+    [Absolute] int2 purrScreen;
+    [Absolute] int3 purrControl;
+    bool purrTouch0;
+    [Absolute] int2 purrTouchAt0;
+    bool purrTouch1;
+    [Absolute] int2 purrTouchAt1;
+
+    Sample(UnrealScreen screen)
+    {
+        purrMouse = screen.mouse;
+        purrPointing = screen.pointing;
+        purrScreen = screen.size;
+        purrControl = screen.control;
+        purrTouch0 = screen.touch0;
+        purrTouchAt0 = screen.touchAt0;
+        purrTouch1 = screen.touch1;
+        purrTouchAt1 = screen.touchAt1;
+    }
+}
+
+[Tick]
+system ALooker_Aim(mut ALooker self, Box3D.Physics purrPhysics, UnrealInput purrInput, World purrWorld, with Owner)
+{
+    self.Steps++;
+    if ((self.Steps != 5) && (self.Steps != 25))
+    {
+        return;
+    }
+    mut float3 Start = default;
+    mut float3 Direction = default;
+    bool bThere = UnrealRay(purrInput.purrCamera, purrInput.purrScreen, purrInput.purrPointing, float2(float(purrInput.purrMouse.x), float(purrInput.purrMouse.y)), out Start, out Direction);
+    Debug.Log($"{self.Steps} mouse {(bThere ? 1 : 0)} from {double(Start.x):F1} {double(Start.y):F1} {double(Start.z):F1} way {double(Direction.x):F3} {double(Direction.y):F3} {double(Direction.z):F3}");
+    var purrAsked1 = UnrealRay(purrInput.purrCamera, purrInput.purrScreen, true, float2(640, 360), out var purrAnswer1_0, out var purrAnswer1_1);
+    self.From = purrAnswer1_0;
+    self.Way = purrAnswer1_1;
+    if (purrAsked1)
+    {
+        Debug.Log($"{self.Steps} middle from {double(self.From.x):F1} {double(self.From.y):F1} {double(self.From.z):F1} way {double(self.Way.x):F3} {double(self.Way.y):F3} {double(self.Way.z):F3}");
+    }
+    mut FHitResult Hit = FHitResult { };
+    if (UnrealUnderScreen(purrPhysics, purrWorld, purrInput.purrCamera, purrInput.purrScreen, purrInput.purrPointing, float2(float(purrInput.purrMouse.x), float(purrInput.purrMouse.y)), Box3D.QueryFilter { category = 8 }, true, out Hit) && ((purrWorld.Has<ALever>(Hit.HitActor) ? Hit.HitActor : default) != default))
+    {
+        Debug.Log($"{self.Steps} under the pointer at {double(Hit.ImpactPoint.x):F0} {double(Hit.ImpactPoint.y):F0} {double(Hit.ImpactPoint.z):F0}");
+    }
+    float2 Corner = float2(1, 1);
+    if (!UnrealUnderScreen(purrPhysics, purrWorld, purrInput.purrCamera, purrInput.purrScreen, true, Corner, Box3D.QueryFilter { category = 8 }, true, out Hit))
+    {
+        Debug.Log($"{self.Steps} nothing in the corner");
+    }
+}
+
+[Tick]
+[After(ALooker_Aim)]
+system ALooker_Point(mut ALooker self, UnrealInput purrInput, with Owner)
+{
+    if (self.Steps != 5)
+    {
+        return;
+    }
+    ALooker_Lift(self, purrInput);
+    mut float2 Screen = default;
+    if (UnrealOnScreen(purrInput.purrCamera, purrInput.purrScreen, self.From + self.Way * 500, out Screen))
+    {
+        Debug.Log($"ahead is at {double(Screen.x):F1} {double(Screen.y):F1}");
+    }
+    if (!UnrealOnScreen(purrInput.purrCamera, purrInput.purrScreen, self.From - self.Way * 500, out Screen))
+    {
+        Debug.Log($"behind is nowhere");
+    }
+    mut double Along = 0;
+    mut int Wide = 0;
+    Wide = purrInput.purrScreen.x;
+    self.Down = purrInput.purrScreen.y;
+    if (purrInput.purrPointing)
+    {
+        Along = purrInput.purrMouse.x;
+        self.Across = purrInput.purrMouse.y;
+    }
+    mut float X = 0;
+    mut float Y = 0;
+    if (purrInput.purrPointing)
+    {
+        X = purrInput.purrMouse.x;
+        Y = purrInput.purrMouse.y;
+    }
+    if (purrInput.purrPointing)
+    {
+        Debug.Log($"pointer {double(X):F0} {double(Y):F0} of {Wide} {self.Down}, {Along:F0} {self.Across:F0}");
+    }
+}
+
+[Tick]
+[After(ALooker_Point)]
+system ALooker_Watch(ALooker self)
+{
+    if ((self.Steps != 5) && (self.Steps != 25))
+    {
+        return;
+    }
+    PurrPlayerCamera Cam = PurrPlayerCamera.Of(self.Watching);
+    float3 Eye = ALooker_EyeOf(self.Watching);
+    float3 Ahead = Math.Rotate(Math.Mul(Cam.rotation, quaternion(-0.5, -0.5, -0.5, 0.5)), float3(1, 0, 0));
+    Debug.Log($"{self.Steps} sees {double(Eye.x):F1} {double(Eye.y):F1} {double(Eye.z):F1} ahead {double(Ahead.x):F3} {double(Ahead.y):F3} {double(Ahead.z):F3} pitch {double(UnrealDegrees(Math.Mul(Cam.rotation, quaternion(-0.5, -0.5, -0.5, 0.5))).x):F2} yaw {double(UnrealDegrees(Math.Mul(Cam.rotation, quaternion(-0.5, -0.5, -0.5, 0.5))).y):F2}");
+    Debug.Log($"{self.Steps} lens {double(UnrealAcross(PurrPlayerCamera.Of(self.Watching).fieldOfView, PurrPlayerCamera.Of(self.Watching).aspect)):F2} {double(Cam.aspect):F3} near {double(Cam.nearClipPlane):F0} far {double(Cam.farClipPlane):F0} wide {double(ALooker_WideOf(Cam)):F1}");
+}
+
+[Tick]
+system ALooker_Feel(mut ALooker self, Box3D.Physics purrPhysics, UnrealInput purrInput, World purrWorld, with Owner)
+{
+    if (purrInput.purrTouch0.down)
+    {
+        self.Taps++;
+    }
+    if (purrInput.purrTouch0.up)
+    {
+        Debug.Log($"{self.Steps} lifted, taps {self.Taps}");
+    }
+    if ((self.Steps != 5) && (self.Steps != 12))
+    {
+        return;
+    }
+    mut double X = 0;
+    mut double Y = 0;
+    mut bool bDown = false;
+    X = purrInput.purrTouchAt0.x;
+    Y = purrInput.purrTouchAt0.y;
+    bDown = purrInput.purrTouch0;
+    Debug.Log($"{self.Steps} first finger {X:F0} {Y:F0} down {(bDown ? 1 : 0)}");
+    mut FHitResult Hit = FHitResult { };
+    if (UnrealUnderScreen(purrPhysics, purrWorld, purrInput.purrCamera, purrInput.purrScreen, purrInput.purrTouch0, float2(float(purrInput.purrTouchAt0.x), float(purrInput.purrTouchAt0.y)), Box3D.QueryFilter { category = 8 }, true, out Hit))
+    {
+        Debug.Log($"{self.Steps} under the finger at {double(Hit.ImpactPoint.x):F0} {double(Hit.ImpactPoint.y):F0} {double(Hit.ImpactPoint.z):F0}");
+    }
+    mut float OtherY = 0;
+    self.PinchX = purrInput.purrTouchAt1.x;
+    OtherY = purrInput.purrTouchAt1.y;
+    bDown = purrInput.purrTouch1;
+    if (bDown && purrInput.purrTouch1)
+    {
+        Debug.Log($"{self.Steps} second finger {double(self.PinchX):F0} {double(OtherY):F0}");
+    }
+}
+
+async event(Spawned) ALooker_Later(ALooker self)
+{
+    await Wait.Seconds(0.2);
+    Debug.Log($"later sees {double(ALooker_EyeOf(self.Watching).x):F1}");
+}
+
+void ALooker_Lift(mut ALooker self, UnrealInput purrInput)
+{
+    mut float3 Eye = default;
+    Eye = PurrCameraPlace(purrInput.purrCamera);
+    self.Turned = UnrealFacing(purrInput.purrCamera.angles);
+    float3 Control = UnrealFacing(purrInput.purrCamera.angles + purrInput.purrControl);
+    Debug.Log($"eye {double(Eye.x):F1} {double(Eye.y):F1} {double(Eye.z):F1} turned {double(self.Turned.x):F2} {double(self.Turned.y):F2} {double(self.Turned.z):F2} control {double(Control.x):F2} {double(Control.y):F2} {double(Control.z):F2}");
+    float3 Ahead = Math.Rotate(UnrealRotator(float3(0, Control.y, 0)), float3(1, 0, 0));
+    Debug.Log($"walks to {double(Ahead.x):F3} {double(Ahead.y):F3} {double(Ahead.z):F3}");
+}
+
+float3 ALooker_EyeOf(PlayerID Who)
+{
+    return PurrPlayerCamera.Of(Who).position;
+}
+
+float ALooker_WideOf(PurrPlayerCamera Cam)
+{
+    return Cam.orthographic ? Cam.orthographicSize * 2.0 * Cam.aspect : UnrealAcross(Cam.fieldOfView, Cam.aspect);
+}
+
+event(EarlySpawned) UnrealPhysics(with Main, mut Box3D.Physics physics)
+{
+    physics.gravity = float3(0, 0, -980);
+    physics.contactSpeed = 300;
+    physics.bounceSpeed = 100;
+    physics.hitSpeed = 100;
+}
+
+// Box3D in Unreal's units, a meter 100 of them, told before each step. As the match starts nothing calls C, so that every
+// machine of a Consensus room may start the same one
+[Before(Box3D.PhysicsStages.Step)]
+system UnrealUnits() { Box3D.UseLengthUnits(100); }
+
+event(EarlySpawned) UnrealPlaceBody(mut Box3D.Body body, Transform at)
+{
+    body.position = at.localPosition;
+    body.rotation = at.localRotation;
+}
+
+// One that code moved is put there, and a kinematic one goes there over the step, pushing what's in its way
+// Not in a tick the time scale gives no physics step: what code moved goes its whole way in the next that has one
+[FixedStep, Before(Box3D.PhysicsStages.Step)]
+system UnrealToBody(Box3D.Body body, mut Box3D.Target target, Transform at)
+{
+    if (at.localPosition != body.position)
+    {
+        target.position = at.localPosition;
+        target.moves = true;
+    }
+    if (at.localRotation.value != body.rotation.value)
+    {
+        target.rotation = at.localRotation;
+        target.turns = true;
+    }
+}
+
+// The step's last system: every method after the step finds its Actor there
+[FixedStep, Stage(Box3D.PhysicsStages.Step, 1000)]
+system UnrealFromBody(Box3D.Body body, mut Transform at)
+{
+    if (body.position != at.localPosition) at.localPosition = body.position;
+    if (body.rotation.value != at.localRotation.value) at.localRotation = body.rotation;
+}
+
+// A UPurrWheelComponent, on the entity of its own that is its Actor's child: `Which` of its Actor's it is, how its
+// component is turned, and what its lengths and its place are times what Unreal calls them
+component UPurrWheelComponent { long Which; quaternion Turn = quaternion.identity; float Scale = 1; float3 Size = float3(1, 1, 1); }
+
+// How far it goes up from where it rests
+float UnrealRaiseOf(Box3D.Wheel wheel) { return wheel.suspensionDistance * (1 - wheel.targetPosition); }
+
+FHitResult UnrealMet(World world, float3 start, float3 end, Box3D.RayHit met, bool blocks)
+{
+    return FHitResult { bBlockingHit = blocks, Time = met.fraction, Distance = Math.Distance(start, end) * met.fraction, Location = start + (end - start) * met.fraction,
+        ImpactPoint = met.point, ImpactNormal = met.normal, HitActor = world.Has<ASimulatedActor>(met.entity) ? met.entity : default };
+}
+
+Box3D.Body UnrealPassed(World world, Entity ignore)
+{
+    if (world.TryGet<Box3D.Body>(ignore, out var body)) return body;
+    return Box3D.Body { };
+}
+
+// The first that blocks it. What it starts inside is passed by
+bool UnrealTrace(Box3D.Physics physics, World world, float3 start, float3 end, Entity ignore, Box3D.QueryFilter filter, bool sensors, out FHitResult hit)
+{
+    hit = FHitResult { Time = 1.0, Location = end, ImpactPoint = end };
+    if (!physics.Raycast(start, end, out var met, UnrealPassed(world, ignore), sensors, filter)) return false;
+    hit = UnrealMet(world, start, end, met, true);
+    return true;
+}
+
+float UnrealUnwindDegrees(float a) { return a >= -180.0 && a <= 180.0 ? a : a - 360.0 * Math.Round(a / 360.0); }
+quaternion UnrealRotator(float3 turn) // FRotator::Quaternion: its pitch, yaw and roll are x, y and z
+{
+    float3 half = turn * 0.008726646;
+    float sp = Math.Sin(half.x); float cp = Math.Cos(half.x);
+    float sy = Math.Sin(half.y); float cy = Math.Cos(half.y);
+    float sr = Math.Sin(half.z); float cr = Math.Cos(half.z);
+    return quaternion(cr * sp * sy - sr * cp * cy, -cr * sp * cy - sr * cp * sy, cr * cp * sy - sr * sp * cy, cr * cp * cy + sr * sp * sy);
+}
+float3 UnrealDegrees(quaternion turn) // FQuat::Rotator: its pitch, yaw and roll
+{
+    float4 q = turn.value;
+    float up = q.z * q.x - q.w * q.y;
+    if (Math.Abs(up) > 0.4999995)
+    {
+        float side = up < 0.0 ? -1.0 : 1.0;
+        return float3(90.0 * side, UnrealUnwindDegrees(side * 2.0 * Math.Degrees(Math.Atan2(q.x, q.w))), 0.0);
+    }
+    return float3(Math.Degrees(Math.Asin(2.0 * up)), Math.Degrees(Math.Atan2(2.0 * (q.w * q.z + q.x * q.y), 1.0 - 2.0 * (q.y * q.y + q.z * q.z))),
+        Math.Degrees(Math.Atan2(-2.0 * (q.w * q.x + q.y * q.z), 1.0 - 2.0 * (q.x * q.x + q.y * q.y))));
+}
+// A camera's sent angles as an FRotator: how far down, to the right and to the left, in 1/16777216 of a turn
+float UnrealDegreesOf(int part) { return float(((part + 8388608) & 16777215) - 8388608) * 0.000021457672119140625; }
+float3 UnrealFacing(int3 angles) { return float3(-UnrealDegreesOf(angles.x), UnrealDegreesOf(angles.y), -UnrealDegreesOf(angles.z)); }
+
+// A field of view up and down as Unreal has it, across
+float UnrealAcross(float up, float aspect) { return Math.Degrees(2.0 * Math.Atan(Math.Tan(Math.Radians(up) * 0.5) * aspect)); }
+
+// APlayerController::DeprojectScreenPositionToWorld: a pixel's place on the near plane, and the way through it
+bool UnrealRay(PurrCameraSent camera, int2 screen, bool there, float2 at, out float3 from, out float3 way)
+{
+    from = float3(0);
+    way = float3(0);
+    if (!there || screen.x <= 0 || screen.y <= 0 || camera.lens.aspect <= 0) return false;
+    var turn = PurrCameraTurn(camera);
+    var near = PurrCameraNear(camera);
+    var flat = PurrCameraOrthographic(camera);
+    float up = flat ? PurrCameraSize(camera) : Math.Tan(Math.Radians(PurrCameraFieldOfView(camera)) * 0.5);
+    var side = float3((at.x * 2.0 / float(screen.x) - 1.0) * up * PurrCameraAspect(camera), (1.0 - at.y * 2.0 / float(screen.y)) * up, 0);
+    way = Math.Rotate(turn, float3(0, 0, 1));
+    if (flat)
+    {
+        from = PurrCameraPlace(camera) + Math.Rotate(turn, side) + way * near;
+        return true;
+    }
+    way += Math.Rotate(turn, side);
+    from = PurrCameraPlace(camera) + way * near;
+    way = Math.Normalize(way);
+    return true;
+}
+
+// APlayerController::ProjectWorldLocationToScreen: the pixel a place is seen at, false behind the camera
+bool UnrealOnScreen(PurrCameraSent camera, int2 screen, float3 at, out float2 where)
+{
+    where = float2(0);
+    if (screen.x <= 0 || screen.y <= 0 || camera.lens.aspect <= 0) return false;
+    var seen = Math.Rotate(Math.Inverse(PurrCameraTurn(camera)), at - PurrCameraPlace(camera));
+    var flat = PurrCameraOrthographic(camera);
+    if (!flat && seen.z <= 0) return false;
+    float up = flat ? PurrCameraSize(camera) : Math.Tan(Math.Radians(PurrCameraFieldOfView(camera)) * 0.5) * seen.z;
+    where = float2((seen.x / (up * PurrCameraAspect(camera)) + 1.0) * 0.5 * float(screen.x), (1.0 - seen.y / up) * 0.5 * float(screen.y));
+    return true;
+}
+
+// APlayerController::GetHitResultAtScreenPosition, as far as Unreal's traces it
+bool UnrealUnderScreen(Box3D.Physics physics, World world, PurrCameraSent camera, int2 screen, bool there, float2 at, Box3D.QueryFilter filter, bool sensors,
+    out FHitResult hit)
+{
+    hit = FHitResult { };
+    if (!UnrealRay(camera, screen, there, at, out var from, out var way)) return false;
+    return UnrealTrace(physics, world, from, from + way * 100000.0, default, filter, sensors, out hit);
+}
+

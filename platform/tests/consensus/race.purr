@@ -1,0 +1,183 @@
+// A round ends after 600 simulation ticks. The furthest active runner wins.
+settings { tickRate = 60; maxPlayers = 4; }
+scene Main { }
+input Stride { [Clamp(0, 9)] int pace; bool sprint; }
+component Runner { int distance; }
+singleton Race
+{
+    int ticks;
+    int joins;
+    int leaves;
+    int boosts;
+    int order;
+    Map<PlayerID, int> bonus;
+    int best;
+    PlayerID winner;
+}
+
+event(PlayerJoined joined) Enter(mut Race race)
+{
+    race.joins++;
+    Spawn(Runner, Owner { player = joined.player });
+}
+
+event(PlayerLeft left) Exit(query (Owner owner, with Runner) runners, mut Race race)
+{
+    race.leaves++;
+    foreach (var row in runners)
+        if (row.owner.player == left.player) row.entity.Destroy();
+}
+
+command(int amount) Boost(PlayerID sender, mut Race race)
+{
+    if (amount < 1 || amount > 40 || race.bonus[sender] + amount > 400) return;
+    race.boosts++;
+    race.order = race.order * 31 + amount;
+    race.bonus[sender] += amount;
+}
+
+// A custom livery travels in parts. The match retains its fingerprint in command order.
+command(List<byte> pixels) Paint(PlayerID sender, mut Race race)
+{
+    if (pixels.count < 3072 || pixels.count > 3199) return;
+    mut var hash = race.bonus[sender];
+    foreach (var b in pixels) hash = hash * 31 + b;
+    race.order = race.order * 31 + hash;
+}
+
+system Run(Stride input, mut Runner runner)
+{
+    runner.distance += input.pace;
+    if (input.sprint.down) runner.distance += 1 + (Random.seed & 7);
+}
+
+system Count(mut Race race) { race.ticks++; }
+
+system Finish(Runner runner, Owner owner, mut Race race)
+{
+    if (race.ticks != 600) return;
+    var distance = runner.distance + race.bonus[owner.player];
+    if (distance > race.best)
+    {
+        race.best = distance;
+        race.winner = owner.player;
+    }
+}
+
+// The same event shape the C# lowering uses for an inline View. No match state is
+// added. The first boost is hidden behind a lost envelope while tick 43 is predicted.
+[Shown] event RaceLine
+{
+    Entity self;
+    int line;
+    int through;
+    int order;
+    int boosts;
+    int score;
+    PlayerID winner;
+}
+
+system ShowRace(Race race)
+{
+    Send(RaceLine { line = 1, through = race.ticks, order = race.order, boosts = race.boosts });
+    if (race.ticks == 44)
+    {
+        if (race.boosts == 0) Send(RaceLine { line = 2 });
+        else Send(RaceLine { line = 3 });
+    }
+    if (race.ticks == 600) Send(RaceLine { line = 4, score = race.best, winner = race.winner });
+}
+
+local singleton Board
+{
+    int guesses;
+    int guessedEmpty;
+    int empty;
+    int boosted;
+    int finishes;
+    int score;
+    PlayerID winner;
+    int received;
+    int[16] through;
+    int[16] order;
+    int[16] boosts;
+    int[16] appliedOrder;
+    int[16] appliedBoosts;
+    int views;
+    int displayed;
+    int applied;
+    int shownOrder;
+    int shownBoosts;
+    PlayerID shownWinner;
+    int shownScore;
+}
+
+local event(RaceLine effect) Preview(mut Board board)
+{
+    if (effect.line == 1) board.guesses++;
+    if (effect.line == 2) board.guessedEmpty++;
+}
+
+local event(verified RaceLine effect) Confirm(Race race, mut Board board)
+{
+    if (effect.line == 1)
+    {
+        var index = board.received % 16;
+        board.through[index] = effect.through;
+        // The system captures its values before end-of-tick commands. By the time
+        // this queued event runs, those commands have also updated Race.
+        board.order[index] = effect.order;
+        board.boosts[index] = effect.boosts;
+        board.appliedOrder[index] = race.order;
+        board.appliedBoosts[index] = race.boosts;
+        board.received++;
+    }
+    if (effect.line == 2) board.empty++;
+    if (effect.line == 3) board.boosted++;
+    if (effect.line == 4)
+    {
+        board.finishes++;
+        board.score = effect.score;
+        board.winner = effect.winner;
+    }
+}
+
+view Scoreboard(verified Race race, mut Board board)
+{
+    board.views++;
+    board.displayed = race.ticks;
+    board.applied = board.received;
+    board.shownOrder = race.order;
+    board.shownBoosts = race.boosts;
+    board.shownWinner = race.winner;
+    board.shownScore = race.best;
+}
+
+// Local menu buttons. Neither request is game input.
+local singleton Menu { bool end; bool leave; int disconnects; bool left; }
+local event(Disconnected gone) Gone(mut Menu menu)
+{
+    menu.disconnects++;
+    menu.left = gone.reason == DisconnectReason.Left;
+}
+
+view SessionButtons(mut Menu menu)
+{
+    if (menu.end) Session.End();
+    if (menu.leave) Session.Leave();
+    menu.end = false;
+    menu.leave = false;
+}
+
+local singleton Request { int amount; int paint; }
+view SendBoost(Request request)
+{
+    if (request.amount > 0) Boost(request.amount);
+    if (request.paint > 0)
+    {
+        mut List<byte> pixels = [];
+        pixels.Resize(3072 + (request.paint & 127));
+        for (var i = 0; i < pixels.count; i++) pixels[i] = byte(request.paint + i * 7 + (i >> 8));
+        Paint(pixels);
+    }
+}

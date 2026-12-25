@@ -1,0 +1,4 @@
+// expect: a component's [Native] field must be a number or a bool, not float2
+settings { shards = true; reach = 8; }
+scene Main { }
+component Handle { [Native] float2 at; }

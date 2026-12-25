@@ -1,0 +1,14 @@
+// What the simulation does with the two singletons Tally.cs declares as structs of the game's own C#: the match's
+// field counts the ticks, and a view answers what plain C# wrote through the runner in their local state, so a test
+// sees that the write reached the simulation's own state and the answer came back from it
+// (Assets/Tests/Play/MatchTests.Structs.cs).
+system TallyTicks(mut Identities.Tally tally)
+{
+    tally.ticks += 1;
+}
+
+view TallyEcho(mut Identities.Tally tally, mut Identities.Desk desk)
+{
+    tally.echoed = tally.marked * 2 + 1;
+    desk.heard = desk.volume + 1;
+}

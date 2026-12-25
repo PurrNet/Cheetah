@@ -1,0 +1,31 @@
+// ...and the same of the parent: a for's variable declared with the Spawn of a rack, which holds no Transform, and
+// stepped to the hull, which holds one. A mover can be put under a Transform, so Read keeps the lookup.
+component Mover { int id; float3 at; }
+component Hull { int id; }
+component Rack { int id; }
+
+singleton Fleet { List<Entity> movers; }
+
+scene Main { }
+
+event(EarlySpawned) Setup(with Main, mut Fleet fleet)
+{
+    Spawn(Transform { localPosition = float3(10, 20, 30) }, Hull { id = 1 });
+    for (var i = 0; i < 8; i++) fleet.movers.Add(Spawn(Transform { localPosition = float3(float(i), 1, 2) }, Mover { id = i }));
+}
+
+system Hook(with Hull, Fleet fleet, Time time)
+{
+    if (time.tick != 2) return;
+    mut var n = 0;
+    for (var p = Spawn(Rack { id = 9 }); n < 4; p = this)
+    {
+        fleet.movers[n].SetParent(p, false);
+        n++;
+    }
+}
+
+system Read(Transform transform, mut Mover mover)
+{
+    mover.at = transform.position;
+}

@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- The package's runner, which plain C# (a menu, a test) names, for compiling the developer pages' examples outside
+       Unity: in Unity, the package's own PurrNet.Cheetah.Runtime is referenced. An assembly of its own, as Unity's is,
+       which game C# compiles against and no project here does: its namespace PurrNet.Cheetah.Unity would hide
+       Unity.Mathematics from code in namespace PurrNet.Cheetah. -->
+  <PropertyGroup>
+    <TargetFramework>netstandard2.1</TargetFramework>
+    <LangVersion>9.0</LangVersion>
+    <AssemblyName>PurrNet.Cheetah.Runtime</AssemblyName>
+    <RootNamespace>PurrNet.Cheetah.Unity</RootNamespace>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../UnityStubs/UnityStubs.csproj" />
+  </ItemGroup>
+</Project>

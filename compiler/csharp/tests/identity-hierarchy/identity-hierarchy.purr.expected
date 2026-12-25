@@ -1,0 +1,137 @@
+settings
+{
+    title = "Hierarchy";
+    tickRate = 30;
+    maxPlayers = 2;
+}
+
+component Climber
+{
+    Entity<Mark> target;
+    bool held;
+    bool same;
+    bool top;
+    bool under;
+    float3 at;
+    int steps;
+}
+
+[Tick]
+system Climber_Reads(mut Climber climber, World world)
+{
+    climber.held = world.Parent(this) != default;
+    climber.same = world.Parent(this) == climber.target;
+    climber.top = UnityRootOf(world, this) == this;
+    climber.under = UnityIsChildOf(world, this, climber.target);
+    if ((world.Parent(this) != default)) climber.steps += 1;
+    if (!(world.Parent(this) != default)) climber.steps -= 1;
+    if (world.Parent(this) == default) climber.steps = 0;
+    if (world.Parent(this) != default) climber.steps += 2;
+}
+
+[Tick]
+system Climber_Through(mut Climber climber, World world)
+{
+    climber.at = world.LocalToWorld(world.Parent(this)).c3.xyz + world.Get<Transform>(UnityRootOf(world, this)).localPosition;
+    if (world.Has<Mark>(world.Parent(this))) climber.steps += world.Get<Mark>(world.Parent(this)).ticks;
+    climber.held = world.Parent(world.Parent(this)) == default;
+    climber.same = world.Parent(this) == climber.target;
+    climber.top = world.Parent(UnityRootOf(world, this)) == default;
+}
+
+[Tick]
+system Climber_Sets(Climber climber, World world)
+{
+    if (climber.steps == 1) this.SetParent(climber.target);
+    if (climber.steps == 2) this.SetParent(climber.target, false);
+    if (climber.steps == 3) this.SetParent(climber.target);
+    if (climber.steps == 4) this.SetParent(default);
+    if (climber.steps == 5) this.SetParent(default);
+    if (climber.steps == 6) this.SetParent(Maybe(world.Parent(climber.target)), climber.held);
+}
+
+[Tick]
+system Climber_Others(mut Climber climber, World world)
+{
+    climber.held = world.Parent(climber.target) == this;
+    climber.under = UnityIsChildOf(world, climber.target, this);
+    climber.at = world.LocalToWorld(UnityRootOf(world, climber.target)).c3.xyz;
+    if (climber.steps == 7) climber.target.SetParent(this);
+    if (climber.steps == 8) climber.target.SetParent(default);
+}
+
+[Tick]
+system Climber_Pushes(Climber climber, mut World world)
+{
+    world.Edit<Transform>(world.Parent(this), parentTransform)
+    {
+        parentTransform.localPosition = climber.at;
+    }
+}
+
+[Tick]
+system Climber_Calls(Climber climber, World world)
+{
+    if (Climber_Rooted(world, this)) Climber_Adopt(climber, this);
+}
+
+[Tick]
+system Climber_Follows(mut Transform transform, World world, with Climber)
+{
+    if (world.Parent(this) != default) transform.localPosition = float3(0, 0, 0);
+}
+
+scene Main { }
+
+event(EarlySpawned) Game_Setup(with Main)
+{
+    var mark = Spawn(Mark);
+    Spawn(Climber { target = mark }, Transform);
+}
+
+component Mark
+{
+    int ticks;
+}
+
+[Tick]
+system Mark_Count(mut Mark mark)
+{
+    mark.ticks++;
+}
+
+bool Climber_Rooted(World world, Entity self)
+{
+    return world.Parent(self) == default;
+}
+
+void Climber_Adopt(Climber climber, Entity self)
+{
+    Entity<Climber>(self).SetParent(climber.target);
+}
+
+// Unity's transform.IsChildOf(parent): whether `parent` is the entity or is above it, at any depth.
+bool UnityIsChildOf(World world, Entity child, Entity parent)
+{
+    mut var at = child;
+    while (at != default)
+    {
+        if (at == parent)
+            return true;
+        at = world.Parent(at);
+    }
+    return false;
+}
+
+// Unity's transform.root: the entity at the top of what `from` is under; itself where it has no parent.
+Entity UnityRootOf(World world, Entity from)
+{
+    mut var at = from;
+    mut var above = world.Parent(at);
+    while (above != default)
+    {
+        at = above;
+        above = world.Parent(at);
+    }
+    return at;
+}

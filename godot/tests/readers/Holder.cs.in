@@ -1,0 +1,287 @@
+using System.Collections.Generic;
+using Godot;
+using PurrNet.Cheetah;
+
+public enum Rank { None, Captain = 70000 }
+public enum Gem : byte { None, Jade, Ruby = 200 }   // kept in one byte, and Zone in two
+public enum Zone : ushort { None, Far = 40000 }
+
+public struct Stone
+{
+    public Gem Gem;
+    public Zone Zone;
+    public bool Cut;
+    public int Count;
+    public Vector3 At;
+}
+
+public struct Kit
+{
+    public string Name;
+    public Stone Top;
+    public List<int> Slots;
+    public List<Stone> Stones;
+    public Dictionary<Gem, int> Of;
+}
+
+// The kinds few games keep
+public struct Rare
+{
+    public Rect2 Area;
+    public Basis Facing;
+    public char Letter;
+    [Length(3)] public int[] Lanes;
+    [Length(2)] public Stone[] Pair;
+    public List<Rect2> Areas;
+    public List<char> Letters;
+    public Dictionary<int, Color> Paints;
+    public int? Best;
+}
+
+public struct Told : IEvent
+{
+    public int Beat;
+    public string Said;
+    public Stone Stone;
+    public List<int> Numbers;
+    public List<Gem> Gems;
+    public List<string> Words;
+    public Dictionary<Zone, Stone> Stones;
+    public HashSet<Gem> Kinds;
+    public Holder By;
+}
+
+// What Take was handed, as the match has it
+public struct Taken : IEvent
+{
+    public Rank Rank;
+    public Gem Gem;
+    public Zone Zone;
+    public Stone Stone;
+    public string Said;
+    public Holder By;
+    public List<Rank> Ranks;
+    public List<Gem> Gems;
+    public List<Zone> Zones;
+    public List<Stone> Stones;
+    public List<long> Longs;
+    public List<bool> Sure;
+    public List<Vector3> Places;
+}
+
+// Test-only (purr_godot_csharp_readers): a field of each kind the view packet has, some that stay as they are and some
+// that change now and then, for play.gd to read with both of its readers.
+public partial class Holder : SimulatedIdentity
+{
+    [Export] public Holder Friend;
+    public static int Rounds;
+    public static List<string> Notices = new List<string>();
+    public static Dictionary<int, List<Gem>> Shared = new Dictionary<int, List<Gem>>();
+
+    public int Beat;
+    public long Large = 5000000000;
+    public double Exact = 0.1;
+    public byte Small = 250;
+    public bool Sure = true;
+    public Rank Rank = Rank.Captain;
+    public Gem Gem = Gem.Ruby;
+    public Zone Zone = Zone.Far;
+    public string Label = "café";
+    public string Empty = "";
+    public Vector2 Flat = new Vector2(1, 2);
+    public Vector4 Wide = new Vector4(1, 2, 3, 4);
+    public Vector2I Cell = new Vector2I(-1, 2);
+    public Vector3I Block = new Vector3I(1, -2, 3);
+    public Vector3 Moving;
+    public Quaternion Turn = new Quaternion(0, 0, 0, 1);
+    public Color Tint = new Color(1f, 0.5f, 0.25f, 1f);
+    public PlayerID Player;
+    public Entity Other;
+    public Stone Stone;
+    public Kit Kit;
+    public int? Best;
+    public Rect2 Area = new Rect2(1, 2, 3, 4);
+    public Basis Facing = new Basis(new Vector3(0, 1, 0), new Vector3(-1, 0, 0), new Vector3(0, 0, 2));
+    public char Letter = 'q';
+    [Length(3)] public int[] Lanes;
+    [Length(2)] public Stone[] Pair;
+    public List<Rect2> Areas = new List<Rect2>();
+    public List<char> Letters = new List<char>();
+    public Dictionary<int, Color> Paints = new Dictionary<int, Color>();
+
+    public List<int> Numbers = new List<int>();
+    public List<float> Parts = new List<float>();
+    public List<long> Longs = new List<long>();
+    public List<double> Doubles = new List<double>();
+    public List<byte> Bytes = new List<byte>();
+    public List<bool> Flags = new List<bool>();
+    public List<Rank> Ranks = new List<Rank>();
+    public List<Gem> Gems = new List<Gem>();
+    public List<Zone> Zones = new List<Zone>();
+    public List<Vector2> Flats = new List<Vector2>();
+    public List<Vector3> Places = new List<Vector3>();
+    public List<Vector4> Wides = new List<Vector4>();
+    public List<Vector2I> Cells = new List<Vector2I>();
+    public List<Vector3I> Blocks = new List<Vector3I>();
+    public List<Quaternion> Turns = new List<Quaternion>();
+    public List<Color> Tints = new List<Color>();
+    public List<PlayerID> Players = new List<PlayerID>();
+    public List<Holder> Friends = new List<Holder>();
+    public List<string> Words = new List<string>();
+    public List<Stone> Stones = new List<Stone>();
+    public List<Kit> Kits = new List<Kit>();
+    public List<List<int>> Rows = new List<List<int>>();
+    public List<List<Stone>> Heaps = new List<List<Stone>>();
+    public List<int> Never = new List<int>();
+
+    public Dictionary<int, int> Stock = new Dictionary<int, int>();
+    public Dictionary<Rank, string> Titles = new Dictionary<Rank, string>();
+    public Dictionary<Gem, Zone> Found = new Dictionary<Gem, Zone>();
+    public Dictionary<Zone, Stone> Mines = new Dictionary<Zone, Stone>();
+    public Dictionary<string, List<Zone>> Routes = new Dictionary<string, List<Zone>>();
+    public Dictionary<Vector2I, Entity> Map = new Dictionary<Vector2I, Entity>();
+    public Dictionary<int, List<Stone>> Piles = new Dictionary<int, List<Stone>>();
+    public HashSet<int> Seen = new HashSet<int>();
+    public HashSet<Gem> Kinds = new HashSet<Gem>();
+    public HashSet<string> Names = new HashSet<string>();
+
+    static Stone Made(int count) => new Stone { Gem = count % 2 == 0 ? Gem.Ruby : Gem.Jade, Zone = Zone.Far, Cut = count % 3 == 0,
+        Count = count, At = new Vector3(count, 0.5f, -1f) };
+
+    [On<Events.PlayerJoined>]
+    void Join(Events.PlayerJoined joined)
+    {
+        Player = joined.Player;
+        Players.Add(joined.Player);
+    }
+
+    [Simulate]
+    void Step()
+    {
+        if (Friend == null) return;
+        Beat += 1;
+        Moving = new Vector3(Beat, Beat * 0.1f, 0f);
+        if (Beat == 1) Fill();
+        if (Beat % 20 == 0) Change();
+        if (Beat % 20 == 5)
+            this.Send(new Told { Beat = Beat, Said = "beat " + Beat, Stone = Made(Beat), Numbers = Numbers, Gems = Gems, Words = Words,
+                Stones = Mines, Kinds = Kinds, By = Friend });
+    }
+
+    void Fill()
+    {
+        Other = Friend.Entity;
+        Stone = Made(3);
+        Kit = new Kit { Name = "first", Top = Made(4), Slots = new List<int>(), Stones = new List<Stone>(), Of = new Dictionary<Gem, int>() };
+        for (int i = 1; i <= 3; i++)
+        {
+            Kit.Slots.Add(i * 100);
+            Kit.Stones.Add(Made(i));
+            Numbers.Add(-i);
+            Parts.Add(i * 0.5f);
+            Longs.Add(i * 5000000000);
+            Doubles.Add(i * 0.1);
+            Bytes.Add((byte)(i * 80));
+            Flags.Add(i != 2);
+            Ranks.Add(i == 2 ? Rank.None : Rank.Captain);
+            Gems.Add(i == 2 ? Gem.Jade : Gem.Ruby);
+            Zones.Add(i == 2 ? Zone.None : Zone.Far);
+            Flats.Add(new Vector2(i, -i));
+            Places.Add(new Vector3(i, 0.5f, -i));
+            Wides.Add(new Vector4(i, 0.5f, -i, 1));
+            Cells.Add(new Vector2I(i, -i));
+            Blocks.Add(new Vector3I(i, 0, -i));
+            Turns.Add(new Quaternion(0, 0, 0, 1));
+            Tints.Add(new Color(i * 0.25f, 0.5f, 1f, 1f));
+            Words.Add("word " + i);
+            Stones.Add(Made(i));
+            Stock[i * 10] = i;
+            Seen.Add(i * 7);
+            Names.Add("name " + i);
+            Lanes[i - 1] = i * 11;
+            Areas.Add(new Rect2(i, 0, 0.5f, -i));
+            Letters.Add(i == 2 ? 'é' : 'q');
+            Paints[i] = new Color(i * 0.25f, 0.5f, 1f, 0.5f);
+        }
+        Pair[0] = Made(1);
+        Pair[1] = Made(2);
+        Kit.Of[Gem.Ruby] = 9;
+        Kits.Add(Kit);
+        Kits.Add(new Kit { Name = "bare" });
+        Friends.Add(Friend);
+        Friends.Add(null);
+        Rows.Add(new List<int> { 1, 2 });
+        Rows.Add(new List<int>());
+        Rows.Add(new List<int> { 3 });
+        Heaps.Add(new List<Stone> { Made(1), Made(2) });
+        Titles[Rank.Captain] = "Captain";
+        Titles[Rank.None] = "";
+        Found[Gem.Ruby] = Zone.Far;
+        Found[Gem.Jade] = Zone.None;
+        Mines[Zone.Far] = Made(5);
+        Routes["north"] = new List<Zone> { Zone.Far, Zone.None };
+        Routes["south"] = new List<Zone>();
+        Map[new Vector2I(1, -2)] = Friend.Entity;
+        Piles[4] = new List<Stone> { Made(6) };
+        Kinds.Add(Gem.Ruby);
+        Kinds.Add(Gem.Jade);
+        Notices.Add("started");
+        Shared[1] = new List<Gem> { Gem.Ruby, Gem.Jade };
+    }
+
+    // Some of it, so that what stays is by what changes
+    void Change()
+    {
+        int round = Beat / 20;
+        Rounds = round;
+        Best = round % 2 == 0 ? null : round;
+        // (what is shown of a place that moves is between two ticks, as Moving's is)
+        var next = Made(round);
+        next.At = Stone.At;
+        Stone = next;
+        next.At = Kit.Top.At;
+        Kit.Top = next;
+        Kit.Slots[0] = round;
+        Label = "round " + round;
+        Gem = round % 2 == 0 ? Gem.Ruby : Gem.Jade;
+        Numbers[1] = round;
+        Words[2] = "round " + round;
+        Flags[0] = round % 2 == 0;
+        Rows[1].Add(round);
+        Found[Gem.None] = Zone.Far;
+        Titles[Rank.None] = "round " + round;
+        Mines[Zone.None] = Made(round);
+        Routes["south"].Add(Zone.Far);
+        Piles[round] = new List<Stone> { Made(round) };
+        Seen.Add(round);
+        Names.Remove("name 1");
+        if (Notices.Count < 4) Notices.Add("round " + round);
+        Shared[round] = new List<Gem> { Gem.Jade };
+        if (round % 4 == 0)
+        {
+            Places.Clear();
+            Kinds.Clear();
+        }
+    }
+
+    [Command]
+    public void Take(Rank rank, Gem gem, Zone zone, Stone stone, string said, Holder by, List<Rank> ranks, List<Gem> gems, List<Zone> zones,
+        List<Stone> stones, List<long> longs, List<bool> sure, List<Vector3> places, [Sender] PlayerID sender = default) =>
+        this.Send(new Taken { Rank = rank, Gem = gem, Zone = zone, Stone = stone, Said = said, By = by, Ranks = ranks, Gems = gems, Zones = zones,
+            Stones = stones, Longs = longs, Sure = sure, Places = places });
+
+    // Each gives back what it is handed
+    [Worker] public static PurrTask<Kit> SameKit(Kit it) => it;
+    [Worker] public static PurrTask<Rare> SameRare(Rare it) => it;
+    [Worker] public static PurrTask<string> SameText(string it) => it;
+    [Worker] public static PurrTask<Gem> SameGem(Gem it) => it;
+    [Worker] public static PurrTask<List<int>> SameNumbers(List<int> it) => it;
+    [Worker] public static PurrTask<List<bool>> SameFlags(List<bool> it) => it;
+    [Worker] public static PurrTask<List<Gem>> SameGems(List<Gem> it) => it;
+    [Worker] public static PurrTask<List<Zone>> SameZones(List<Zone> it) => it;
+    [Worker] public static PurrTask<List<string>> SameWords(List<string> it) => it;
+    [Worker] public static PurrTask<List<List<int>>> SameRows(List<List<int>> it) => it;
+    [Worker] public static PurrTask<Dictionary<string, List<int>>> SameRoutes(Dictionary<string, List<int>> it) => it;
+    [Worker] public static PurrTask<Dictionary<Vector2I, Stone>> SameMines(Dictionary<Vector2I, Stone> it) => it;
+    [Worker] public static PurrTask<HashSet<int>> SameSeen(HashSet<int> it) => it;
+}

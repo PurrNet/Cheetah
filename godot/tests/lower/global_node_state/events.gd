@@ -1,0 +1,3 @@
+extends SimulatedEvents
+
+signal reset

@@ -1,0 +1,3 @@
+// expect: 'build' must come before a function: 'build Grid2<Color> Checker(int size) { ... }'
+build struct Pair { int a; }
+scene Main { }

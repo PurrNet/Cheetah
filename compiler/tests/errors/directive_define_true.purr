@@ -1,0 +1,3 @@
+// expect: a symbol can't be named 'true'
+#define true
+scene Main { }

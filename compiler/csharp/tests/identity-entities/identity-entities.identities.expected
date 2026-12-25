@@ -1,0 +1,35 @@
+{ "version": 1, "assembly": "Game",
+  "identities": [
+    { "name": "Ball", "class": "Ball", "file": "Parts/Ball.cs", "line": 8, "transform": false,
+      "fields": [
+        { "name": "position", "key": "position", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "radius", "key": "radius", "kind": "state", "serialized": true, "shape": 1, "default": "0.3" },
+        { "name": "size", "key": "size", "kind": "local", "serialized": true, "lowered": "write", "shape": 1 },
+        { "name": "shade", "key": "shade", "kind": "local", "serialized": true, "lowered": "write", "shape": 2 }
+      ],
+      "requires": [],
+      "methods": [{ "purr": "Ball_Healthy", "method": "Healthy", "kind": "view", "line": 27 }, { "purr": "Ball_Sick", "method": "Sick", "kind": "view", "line": 39 }],
+      "commands": [{ "purr": "Ball_Poison", "method": "Poison", "payload": [], "line": 17 }, { "purr": "Ball_Cure", "method": "Cure", "payload": [], "line": 21 }] },
+    { "name": "Poisoned", "class": "Poisoned", "file": "Parts/Poisoned.cs", "line": 8, "transform": false,
+      "fields": [],
+      "requires": ["Health"],
+      "methods": [{ "purr": "Poisoned_Sicken", "method": "Sicken", "kind": "simulate", "line": 12 }],
+      "commands": [] },
+    { "name": "Health", "class": "Health", "file": "Parts/Vital/Health.cs", "line": 7, "transform": false,
+      "fields": [
+        { "name": "value", "key": "value", "kind": "state", "serialized": true, "shape": 3, "default": "100" }
+      ],
+      "requires": [],
+      "methods": [{ "purr": "Health_Recover", "method": "Recover", "kind": "simulate", "line": 13 }],
+      "commands": [] }
+  ],
+  "shapes": [
+    { "form": "float2", "type": "float2", "cs": "Unity.Mathematics.float2" },
+    { "form": "number", "type": "float" },
+    { "form": "color", "type": "Color", "cs": "UnityEngine.Color" },
+    { "form": "number", "type": "int" }
+  ],
+  "enums": [],
+  "classes": [
+    { "name": "Entities", "class": "Entities", "file": "Entities.cs", "line": 39, "methods": [{ "purr": "Entities_Setup", "method": "Setup", "kind": "on", "line": 42 }, { "purr": "Entities_Begin", "method": "Begin", "kind": "view", "line": 61 }, { "purr": "Entities_Ground", "method": "Ground", "kind": "view", "file": "Parts/Vital/Health.cs", "line": 23 }], "commands": [{ "purr": "Entities_Drop", "method": "Drop", "line": 50 }] }
+  ] }

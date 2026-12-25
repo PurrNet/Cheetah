@@ -1,0 +1,20 @@
+// visibility_traffic.purr as a match that hides nothing and names no visibility: every machine has the whole of it
+settings { maxPlayers = 8; }
+
+component Seen { int group; }
+
+void AddPlayer(PlayerID player)
+{
+    Spawn(Player { health = 100 }, Body { }, Owner { player = player }, Seen { });
+}
+
+void AddBot(int id)
+{
+    Spawn(Bot { id = id, health = 100, cooldown = id % 40, goal = PlaceOf(id * 3) }, Body { at = PlaceOf(id) }, Seen { });
+}
+
+void AddShot(Entity shooter, Seen seen, float2 from, float2 velocity)
+{
+    _ = seen;
+    Spawn(Shot { shooter = shooter, left = 45 }, Body { at = from, velocity = velocity });
+}

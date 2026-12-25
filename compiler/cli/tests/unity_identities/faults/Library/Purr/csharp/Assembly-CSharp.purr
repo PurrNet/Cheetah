@@ -1,0 +1,59 @@
+component Health
+{
+    int hp = 10;
+}
+
+component Odd
+{
+    Kind mode;
+    bool3 flags;
+    List<long> codes;
+    int fine;
+    string note;
+}
+
+component Squad
+{
+    int size;
+}
+
+system Squad_Count(mut Squad squad, with Game.Sidekick)
+{
+    squad.size += 1;
+}
+
+system Squad_CountInner(mut Squad squad, with Game.Inner)
+{
+    squad.size += 2;
+}
+
+component Trio { }
+
+system Trio_Count(mut Health health, Odd odd, with Trio)
+{
+    health.hp += odd.fine;
+}
+
+enum Kind
+{
+    None,
+    First,
+    Second = 5,
+}
+
+namespace Game
+{
+    component Enemy
+    {
+        float speed = 1;
+    }
+
+    system Enemy_Chase(mut Enemy enemy, Health health)
+    {
+        if (health.hp > 0) enemy.speed += 1;
+    }
+
+    component Inner { }
+
+    component Sidekick { }
+}

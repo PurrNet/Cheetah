@@ -1,0 +1,5 @@
+{
+    "name": "Rooms.Game",
+    "references": ["PurrNet.Runtime", "PurrNet.Cheetah.Api", "Unity.Mathematics"],
+    "allowUnsafeCode": true
+}

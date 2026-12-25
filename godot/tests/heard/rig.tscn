@@ -1,0 +1,23 @@
+[gd_scene load_steps=5 format=3]
+
+[ext_resource type="Script" path="res://tests/heard/caller.gd" id="caller"]
+[ext_resource type="Script" path="res://tests/heard/heard_log.gd" id="log"]
+[ext_resource type="PackedScene" path="res://tests/heard/guest.tscn" id="guest"]
+[ext_resource type="Script" path="res://tests/heard/echo.gd" id="echo"]
+
+[node name="Rig" type="Node3D"]
+
+[node name="Friend" type="Node3D" parent="."]
+script = ExtResource("caller")
+
+[node name="Caller" type="Node3D" parent="." node_paths=PackedStringArray("friend")]
+script = ExtResource("caller")
+friend = NodePath("../Friend")
+guest = ExtResource("guest")
+
+[node name="Echo" type="Node" parent="Caller"]
+script = ExtResource("echo")
+
+[node name="HeardLog" type="Node" parent="." node_paths=PackedStringArray("caller")]
+script = ExtResource("log")
+caller = NodePath("../Caller")

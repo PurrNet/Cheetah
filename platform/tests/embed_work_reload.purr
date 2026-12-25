@@ -1,0 +1,45 @@
+// platform/tests/embed_work_reload.c starts these workers and has another build of the game loaded while they run:
+// AGAIN has the same types and other code, NEXT other types too.
+settings { tickRate = 30; }
+
+scene Main { }
+
+struct Order
+{
+    int count;
+#if NEXT
+    int more;
+#endif
+}
+
+#if NEXT
+// Written before the others, so each of theirs has another place in the build
+[Embed]
+local worker int First(int count) { return count; }
+#endif
+
+// The first build's are never done while a test waits
+int Work(int count)
+{
+#if AGAIN || NEXT
+    return count * 10;
+#else
+    mut var made = count;
+    for (var i = 0; i < 2000000000; i++)
+    {
+        for (var k = 0; k < 2000000000; k++) made = made * 31 + (k ^ i);
+    }
+    return made;
+#endif
+}
+
+[Embed]
+local worker int Slow(int count) { return Work(count); }
+
+[Embed]
+local worker int Wide(Order order) { return Work(order.count); }
+
+#if !NEXT
+[Embed]
+local worker int Gone(int count) { return Work(count); }
+#endif

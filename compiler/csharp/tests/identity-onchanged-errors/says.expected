@@ -1,0 +1,11 @@
+# [OnChanged] validation errors enforced by the Roslyn Analyzer and lowering (PCS0555).
+
+PCS0555 `BadChanged` has no field named `missing`. Fix the name in [OnChanged] on `BadMissing`.
+PCS0555 [OnChanged] can't watch `clientOnly`, because it's [Local]. Watch a simulated field.
+PCS0555 [OnChanged] can't watch `label`, which is a `string`. Use a number, `bool`, enum, vector, reference, or a struct without text or collections.
+PCS0555 [OnChanged] can't watch `history`, which is a `List<int>`. Use a number, `bool`, enum, vector, reference, or a struct without text or collections.
+PCS0555 `BadStaticMismatch` must be static, because `count` is a static field. Add `static`.
+PCS0555 `wrong` must be a `float`, like the watched field `heat`. Use `float wrong`.
+PCS0555 `BadTooMany` takes too many values for [OnChanged]. Use `(float oldValue, float newValue)`.
+PCS0555 `v` can't be `ref` in an [OnChanged] method. Use `float v`.
+PCS0555 [Verified] on `BadVerifiedWithoutLocal` needs [Local]: `[OnChanged(...), Local, Verified]`.

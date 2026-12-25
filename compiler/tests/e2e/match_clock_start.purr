@@ -1,0 +1,75 @@
+// A match's own time scale set as the match starts (Time.Scale), before its first tick: a wait is as long whichever of
+// the start's handlers begins it, the one before the change, the one that makes it or the one after.
+
+settings { title = "Match clock at the start"; tickRate = 50; maxPlayers = 1; }
+
+component Waiter
+{
+    float scale; // What it sets the match's scale to as it spawns
+    int age;
+    int before; // Ticks each wait took: begun before the change,
+    int beside; // by the handler that makes it,
+    int after; // and after it
+    int steps; // The same of a wait of steps
+    int stepsAfter;
+}
+
+scene Main { }
+
+scene Slowed { float scale; } // What the match's scale becomes as it starts
+
+event(EarlySpawned) Open(Slowed slowed) { Spawn(Waiter { scale = slowed.scale }); }
+
+view Again() { Session.Start(Slowed { scale = 1 }); } // A match may start with this scene
+
+event(EarlySpawned) First(mut Waiter waiter)
+{
+    Before(waiter);
+    Steps(waiter);
+}
+
+[After(First)]
+event(EarlySpawned) Change(mut Waiter waiter, mut Time.Scale speed)
+{
+    Time.SetScale(speed, waiter.scale, "Match.timeScale");
+    Beside(waiter);
+}
+
+[After(Change)]
+event(EarlySpawned) Last(mut Waiter waiter)
+{
+    After(waiter);
+    StepsAfter(waiter);
+}
+
+async void Before(mut Waiter waiter)
+{
+    await Wait.Seconds(0.1);
+    waiter.before = waiter.age;
+}
+
+async void Beside(mut Waiter waiter)
+{
+    await Wait.Seconds(0.1);
+    waiter.beside = waiter.age;
+}
+
+async void After(mut Waiter waiter)
+{
+    await Wait.Seconds(0.1);
+    waiter.after = waiter.age;
+}
+
+async void Steps(mut Waiter waiter)
+{
+    await Wait.Steps(3);
+    waiter.steps = waiter.age;
+}
+
+async void StepsAfter(mut Waiter waiter)
+{
+    await Wait.Steps(3);
+    waiter.stepsAfter = waiter.age;
+}
+
+system Count(mut Waiter waiter) { waiter.age += 1; }

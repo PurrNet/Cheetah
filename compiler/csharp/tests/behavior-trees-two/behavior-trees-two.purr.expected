@@ -1,0 +1,71 @@
+settings
+{
+    title = "TwoTrees";
+    tickRate = 60;
+}
+
+scene Main { }
+
+component Sentry
+{
+    int Steps;
+    int Shouts;
+    bool Startled;
+    BehaviorTrees.Mind purrTree_Legs;
+    BehaviorTrees.Mind purrTree_Voice;
+}
+
+event(EarlySpawned) Sentry_Setup(with Main)
+{
+    Spawn(Sentry);
+}
+
+[Tick]
+system Sentry_Think(mut Sentry sentry, Time time)
+{
+    Sentry_Legs_Run(sentry, time);
+    Sentry_Voice_Run(sentry, time);
+    if (!sentry.Startled) return;
+    sentry.Startled = false;
+    sentry.purrTree_Legs.Reset();
+}
+
+BehaviorTrees.Status Sentry_Step(mut Sentry sentry)
+{
+    sentry.Steps++;
+    return BehaviorTrees.Status.Success;
+}
+
+BehaviorTrees.Status Sentry_Shout(mut Sentry sentry)
+{
+    sentry.Shouts++;
+    return BehaviorTrees.Status.Success;
+}
+
+BehaviorTrees.Status Sentry_Legs_Run(mut Sentry purrSelf, Time purrTime)
+{
+    tree (purrSelf.purrTree_Legs, purrTime.tick)
+    {
+        Sequence
+        {
+            Wait (3);
+            Sentry_Step(purrSelf);
+        }
+    }
+    return purrSelf.purrTree_Legs.last;
+}
+
+BehaviorTrees.Status Sentry_Voice_Run(mut Sentry purrSelf, Time purrTime)
+{
+    tree (purrSelf.purrTree_Voice, purrTime.tick)
+    {
+        Selector
+        {
+            Cooldown (5)
+            {
+                Sentry_Shout(purrSelf);
+            }
+        }
+    }
+    return purrSelf.purrTree_Voice.last;
+}

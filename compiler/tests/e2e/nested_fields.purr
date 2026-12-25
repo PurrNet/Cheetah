@@ -1,0 +1,358 @@
+// What a field of a list's element, a map's value or an array's element
+// holds, changed where it is: `squads[i].men[j].hp = v`,
+// `squads[i].men.Add(x)`, `byKey[k].kit.names[n] = "x"`, past the ends of all
+// of them too. One component is changed so, and its twin by taking the element
+// out, changing it and putting it back; each tick they must hold the same.
+
+struct Man
+{
+    int hp;
+    float2 at;
+}
+
+struct Kit
+{
+    List<string> names;
+    Map<string, int> counts;
+    Set<int> marks;
+    int[3] slots;
+}
+
+struct Squad
+{
+    int id;
+    List<Man> men;
+    Kit kit;
+    List<List<int>> rows;
+    string tag;
+    string? label;
+    string[2] lines;
+}
+
+struct Army
+{
+    string name;
+    List<Squad> squads;
+}
+
+[InPlace]
+struct Line
+{
+    List<int> waiting;
+    int served;
+
+    mut void Join(int who) { waiting.Add(who); }
+    mut int Next()
+    {
+        if (waiting.count == 0) return -1;
+        int who = waiting[0];
+        waiting.RemoveAt(0);
+        served++;
+        return who;
+    }
+}
+
+struct Shop
+{
+    int id;
+    Line line;
+}
+
+component Held
+{
+    List<Squad> squads;
+    Map<int, Squad> byKey;
+    List<Army> armies;
+    Squad[2] pair;
+    List<Shop> shops;
+    bool inPlace;
+}
+
+component Results
+{
+    int checks;
+    int passed;
+    int firstFailure;
+    int total;
+}
+
+singleton Sums
+{
+    int here;
+    int twin;
+}
+
+scene Main { }
+
+event(EarlySpawned) Setup(with Main)
+{
+    Spawn(Held { inPlace = true }, Results);
+    Spawn(Held);
+}
+
+void Expect(mut Results t, bool ok)
+{
+    t.checks++;
+    if (ok) t.passed++;
+    else if (t.firstFailure == 0) t.firstFailure = t.checks;
+}
+
+Squad Made(int id, int men)
+{
+    mut Squad s = Squad { id = id };
+    for (mut int i = 0; i < men; i++) s.men.Add(Man { hp = 10 + i, at = float2(i, id) });
+    s.kit.names.Add("first");
+    s.kit.counts["ammo"] = id;
+    s.rows.Add([1, 2, 3]);
+    return s;
+}
+
+int SquadSum(Squad s)
+{
+    mut int sum = s.id * 7 + s.men.count * 13;
+    foreach (var m in s.men) sum = sum * 31 + m.hp + int(m.at.x) * 3 + int(m.at.y) * 5;
+    sum = sum * 31 + s.tag.length * 3 + s.lines[0].length * 5 + s.lines[1].length;
+    if (s.label is string label) sum = sum * 31 + label.length;
+    foreach (var n in s.kit.names) sum = sum * 31 + n.length;
+    foreach (var e in s.kit.counts) sum = sum * 31 + e.value + e.key.length;
+    foreach (var m in s.kit.marks) sum = sum * 31 + m;
+    for (mut int i = 0; i < 3; i++) sum = sum * 31 + s.kit.slots[i];
+    foreach (var row in s.rows)
+    {
+        sum = sum * 31 + row.count;
+        foreach (var x in row) sum = sum * 31 + x;
+    }
+    return sum;
+}
+
+int Sum(Held h)
+{
+    mut int sum = h.squads.count + h.byKey.count * 3 + h.armies.count * 5 + h.shops.count * 7;
+    foreach (var s in h.squads) sum = sum * 31 + SquadSum(s);
+    foreach (var e in h.byKey) sum = sum * 31 + e.key + SquadSum(e.value);
+    foreach (var a in h.armies)
+    {
+        sum = sum * 31 + a.name.length;
+        foreach (var s in a.squads) sum = sum * 31 + SquadSum(s);
+    }
+    for (mut int i = 0; i < 2; i++) sum = sum * 31 + SquadSum(h.pair[i]);
+    foreach (var s in h.shops)
+    {
+        sum = sum * 31 + s.line.served + s.line.waiting.count;
+        foreach (var w in s.line.waiting) sum = sum * 31 + w;
+    }
+    return sum;
+}
+
+system Begin(mut Held h, Time time)
+{
+    if (time.tick != 1) return;
+    for (mut int i = 0; i < 4; i++) h.squads.Add(Made(i, 3 + i));
+    h.byKey[5] = Made(50, 2);
+    h.armies.Add(Army { name = "north", squads = [Made(8, 2), Made(9, 4)] });
+    h.pair[1] = Made(77, 2);
+    h.shops.Add(Shop { id = 1 });
+}
+
+system Change(mut Held h, Time time)
+{
+    if (!h.inPlace) return;
+    int t = int(time.tick);
+    int at = t % 6; // 4 and 5 are past the squads' end
+    int man = t % 9;
+
+    h.squads[at].men[man].hp = t;
+    h.squads[at].men[man].hp += h.squads[1].men[0].hp;
+    h.squads[at].men[man].at.x = float(t % 5);
+    h.squads[at].men[-1].hp = 9;
+    h.squads[at].men.Add(Man { hp = h.squads[at].men.count, at = float2(1, 2) });
+    h.squads[at].men[0] = h.squads[2].men[1];
+    if (h.squads[at].men.count > 12) h.squads[at].men.RemoveAt(0);
+    h.squads[at].kit.names[0] = $"tick {t}";
+    h.squads[at].kit.names.Add("more");
+    if (h.squads[at].kit.names.count > 6) h.squads[at].kit.names.Clear();
+    h.squads[at].kit.counts["ammo"] += 3;
+    h.squads[at].kit.counts[$"k{t % 4}"] = t;
+    h.squads[at].kit.counts.Remove("k2");
+    h.squads[at].kit.marks.Add(t % 10);
+    h.squads[at].kit.slots[t % 4] = t;
+    h.squads[at].rows[0][1] = t;
+    h.squads[at].rows[0].Add(t % 3);
+    if (h.squads[at].rows[0].count > 8) h.squads[at].rows[0].Clear();
+    if (h.squads[at].rows.count < 3) h.squads[at].rows.Add([t]);
+
+    // Text, a T?, and lists and structs that hold them, given whole
+    h.squads[at].tag = $"squad {t * t}";
+    h.squads[at].tag += h.squads[1].tag;
+    if (h.squads[at].tag.length > 40) h.squads[at].tag = "";
+    if (t % 3 == 0) h.squads[at].label = null;
+    else h.squads[at].label = h.squads[1].tag;
+    h.squads[at].lines[t % 3] = h.squads[at].tag;
+    if (t % 7 == 0) h.squads[at].kit = h.squads[2].kit;
+    if (t % 11 == 0) h.squads[at].men = h.squads[1].men;
+    if (t % 11 == 5) h.squads[at].men = h.squads[at].men;
+    if (t % 13 == 0) h.squads[at].rows = [[t], [1, 2, 3]];
+
+    int key = 5 + t % 3; // 6 and 7 are added as they're first reached
+    h.byKey[key].men.Add(Man { hp = t });
+    h.byKey[key].men[0].hp++;
+    h.byKey[key].kit.names.Add("mapped");
+    if (h.byKey[key].men.count > 5) h.byKey.Remove(key);
+
+    h.armies[t % 2].squads[t % 3].men[man % 3].hp -= 2;
+    h.armies[0].squads[1].kit.counts["deep"] += 1;
+    h.armies[0].squads[1].rows[0][2] = t;
+
+    h.pair[t % 3].men.Add(Man { hp = 3 });
+    if (h.pair[t % 2].men.count > 4) h.pair[t % 2].men.Clear();
+    h.pair[1].men[0].hp = t * 2;
+
+    h.shops[t % 2].line.Join(t);
+    if (t % 5 == 0) h.shops[0].line.Next();
+
+    // Every man of every squad, in a loop over both
+    for (mut int i = 0; i < h.squads.count; i++)
+    {
+        for (mut int j = 0; j < h.squads[i].men.count; j++) h.squads[i].men[j].hp++;
+    }
+    // The loop's own row is what it was as the loop came to it, whatever is changed where it is
+    mut int before = 0;
+    foreach (var s in h.squads)
+    {
+        h.squads[0].men[0].hp++;
+        h.squads[3].men.Add(Man { hp = 1 });
+        h.squads[3].tag += "x";
+        before += s.men.count + s.tag.length;
+    }
+    h.squads[2].id = before;
+    for (mut int i = 0; i < 4; i++) h.squads[3].men.RemoveAt(h.squads[3].men.count - 1);
+}
+
+system ChangeTwin(mut Held h, Time time)
+{
+    if (h.inPlace) return;
+    int t = int(time.tick);
+    int at = t % 6;
+    int man = t % 9;
+
+    if (at < h.squads.count)
+    {
+        mut var s = h.squads[at];
+        if (man < s.men.count) s.men[man].hp = t;
+        h.squads[at] = s;
+        s = h.squads[at];
+        if (man < s.men.count) s.men[man].hp += h.squads[1].men[0].hp;
+        if (man < s.men.count) s.men[man].at.x = float(t % 5);
+        s.men.Add(Man { hp = s.men.count, at = float2(1, 2) });
+        h.squads[at] = s;
+        s = h.squads[at];
+        s.men[0] = h.squads[2].men[1];
+        if (s.men.count > 12) s.men.RemoveAt(0);
+        if (s.kit.names.count > 0) s.kit.names[0] = $"tick {t}";
+        s.kit.names.Add("more");
+        if (s.kit.names.count > 6) s.kit.names.Clear();
+        s.kit.counts["ammo"] = s.kit.counts["ammo"] + 3;
+        s.kit.counts[$"k{t % 4}"] = t;
+        s.kit.counts.Remove("k2");
+        s.kit.marks.Add(t % 10);
+        if (t % 4 < 3) s.kit.slots[t % 4] = t;
+        mut var row = s.rows[0];
+        if (row.count > 1) row[1] = t;
+        row.Add(t % 3);
+        if (row.count > 8) row.Clear();
+        s.rows[0] = row;
+        if (s.rows.count < 3) s.rows.Add([t]);
+        h.squads[at] = s;
+        s.tag = $"squad {t * t}";
+        h.squads[at] = s;
+        string other = h.squads[1].tag;
+        s.tag = s.tag + other;
+        if (s.tag.length > 40) s.tag = "";
+        h.squads[at] = s;
+        if (t % 3 == 0) s.label = null;
+        else s.label = h.squads[1].tag;
+        if (t % 3 < 2) s.lines[t % 3] = s.tag;
+        h.squads[at] = s;
+        if (t % 7 == 0) s.kit = h.squads[2].kit;
+        h.squads[at] = s;
+        if (t % 11 == 0) s.men = h.squads[1].men;
+        if (t % 13 == 0) s.rows = [[t], [1, 2, 3]];
+        h.squads[at] = s;
+    }
+
+    int key = 5 + t % 3;
+    mut var m = h.byKey[key];
+    m.men.Add(Man { hp = t });
+    m.men[0].hp++;
+    m.kit.names.Add("mapped");
+    h.byKey[key] = m;
+    if (m.men.count > 5) h.byKey.Remove(key);
+
+    mut var army = h.armies[0];
+    if (t % 2 == 0 && t % 3 < 2)
+    {
+        mut var s = army.squads[t % 3];
+        if (man % 3 < s.men.count) s.men[man % 3].hp -= 2;
+        army.squads[t % 3] = s;
+    }
+    mut var second = army.squads[1];
+    second.kit.counts["deep"] = second.kit.counts["deep"] + 1;
+    mut var deepRow = second.rows[0];
+    deepRow[2] = t;
+    second.rows[0] = deepRow;
+    army.squads[1] = second;
+    h.armies[0] = army;
+
+    mut Squad a = h.pair[0];
+    mut Squad b = h.pair[1];
+    if (t % 3 == 0) a.men.Add(Man { hp = 3 });
+    if (t % 3 == 1) b.men.Add(Man { hp = 3 });
+    if (t % 2 == 0 && a.men.count > 4) a.men.Clear();
+    if (t % 2 == 1 && b.men.count > 4) b.men.Clear();
+    if (b.men.count > 0) b.men[0].hp = t * 2;
+    h.pair[0] = a;
+    h.pair[1] = b;
+
+    mut var shop = h.shops[0];
+    if (t % 2 == 0) shop.line.Join(t);
+    if (t % 5 == 0) shop.line.Next();
+    h.shops[0] = shop;
+
+    for (mut int i = 0; i < h.squads.count; i++)
+    {
+        mut var s = h.squads[i];
+        for (mut int j = 0; j < s.men.count; j++) s.men[j].hp++;
+        h.squads[i] = s;
+    }
+    mut int before = 0;
+    for (mut int i = 0; i < h.squads.count; i++)
+    {
+        int had = h.squads[i].men.count + h.squads[i].tag.length;
+        mut var first = h.squads[0];
+        if (first.men.count > 0) first.men[0].hp++;
+        h.squads[0] = first;
+        mut var last = h.squads[3];
+        last.men.Add(Man { hp = 1 });
+        last.tag = last.tag + "x";
+        h.squads[3] = last;
+        before += had;
+    }
+    mut var third = h.squads[2];
+    third.id = before;
+    h.squads[2] = third;
+    mut var last = h.squads[3];
+    for (mut int i = 0; i < 4; i++) last.men.RemoveAt(last.men.count - 1);
+    h.squads[3] = last;
+}
+
+system Add(Held h, mut Sums sums)
+{
+    if (h.inPlace) sums.here = Sum(h);
+    else sums.twin = Sum(h);
+}
+
+system Compare(mut Results r, Sums sums)
+{
+    Expect(r, sums.here == sums.twin && sums.here != 0);
+    r.total = sums.here;
+}

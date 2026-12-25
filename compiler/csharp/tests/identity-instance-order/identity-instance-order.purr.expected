@@ -1,0 +1,105 @@
+settings
+{
+    title = "Instance order";
+    tickRate = 30;
+    maxPlayers = 2;
+}
+
+component Board
+{
+    int members;
+}
+
+event(EarlySpawned) Board_OnEarlySpawned(mut BoardStatics boardStatics, with Board)
+{
+    boardStatics.Instance = this;
+}
+
+scene Main { }
+
+event(EarlySpawned) Game_Setup(with Main)
+{
+    Spawn(Member);
+    Spawn(Manager);
+    Spawn(Manager);
+    Spawn(Board);
+    Spawn(Member);
+}
+
+component Manager
+{
+    int members;
+    int wokeAsOne;
+    int enabledAsOne;
+}
+
+event(EarlySpawned) Manager_OnEarlySpawned(mut Manager manager, ManagerStatics managerStatics)
+{
+    if (managerStatics.Instance == this) manager.wokeAsOne = 1;
+}
+
+[After(Manager_OnEarlySpawned)]
+event(EarlySpawned) Manager_OnEnabled(mut Manager manager, ManagerStatics managerStatics)
+{
+    if (managerStatics.Instance == this) manager.enabledAsOne = 1;
+}
+
+component Member
+{
+    int joinedManager;
+    int joinedBoard;
+}
+
+event(Spawned) Member_OnSpawned(mut Member member, mut World world, BoardStatics boardStatics, ManagerStatics managerStatics)
+{
+    if (world.Has<Manager>(managerStatics.Instance))
+    {
+        world.Edit<Manager>(managerStatics.Instance, Instance)
+        {
+            Manager_Join(Instance);
+        }
+        member.joinedManager = 1;
+    }
+    if (world.Has<Board>(boardStatics.Instance))
+    {
+        world.Edit<Board>(boardStatics.Instance, Instance)
+        {
+            Board_Join(Instance);
+        }
+        member.joinedBoard = 1;
+    }
+}
+
+void Manager_Join(mut Manager manager)
+{
+    manager.members += 1;
+}
+
+void Board_Join(mut Board board)
+{
+    board.members += 1;
+}
+
+// The statics of `Board` that the simulation's code reads or writes: one value each for the match
+singleton BoardStatics
+{
+    Entity<Board> Instance;
+}
+
+// The statics of `Manager` that the simulation's code reads or writes: one value each for the match
+singleton ManagerStatics
+{
+    Entity<Manager> Instance;
+}
+
+// `Instance = this;` in `Manager`'s `Awake`, which Unity runs on each machine for plain C#: what it means to the simulation, as a `Manager` is made, with its guard
+[Before(Manager_OnEarlySpawned, Manager_OnEnabled)]
+event(EarlySpawned) Manager_KeepsInstance(World world, mut ManagerStatics managerStatics, with Manager)
+{
+    if (world.Has<Manager>(managerStatics.Instance) && managerStatics.Instance != this)
+    {
+        this.Destroy();
+        return;
+    }
+    managerStatics.Instance = this;
+}

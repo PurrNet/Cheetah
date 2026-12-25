@@ -1,0 +1,4 @@
+// expect: 'Before' needs the step that takes 'Body', like [Before(PhysicsStages.Step)]
+[Before]
+component Body { int n; }
+scene Main { }

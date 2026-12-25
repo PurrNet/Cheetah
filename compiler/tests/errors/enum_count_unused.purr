@@ -1,0 +1,4 @@
+// expect: this expression does nothing
+enum Direction { North, East }
+scene Main { }
+system S() { Direction.Count(); }

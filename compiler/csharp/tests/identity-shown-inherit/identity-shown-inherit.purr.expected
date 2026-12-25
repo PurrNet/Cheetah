@@ -1,0 +1,79 @@
+event Shaken { }
+
+component Flask
+{
+    int shakes;
+}
+
+event(Shaken) Flask_Shake(mut Flask flask)
+{
+    flask.shakes += 1;
+    Send(PurrShown_Game { self = this, line = 2010621341 });
+}
+
+scene Main { }
+
+event(EarlySpawned) Game_Setup(with Main)
+{
+    Spawn(Vessel);
+    Spawn(Kettle, Vessel { max = 4 });
+    Spawn(Flask, Vessel);
+}
+
+[Tick]
+system Game_Pour(Time time, with Vessel)
+{
+    if (time.tick % 4 == 0) this.Send(Poured { amount = 1 });
+}
+
+[Tick]
+system Game_Heat(Time time, with Kettle)
+{
+    if (time.tick % 8 == 0) this.Send(Heated { by = 0.5 });
+}
+
+[Tick]
+system Game_Shake(Time time, with Flask)
+{
+    if (time.tick % 6 == 0) this.Send(Shaken { });
+}
+
+component Kettle
+{
+    float heat;
+}
+
+event(Heated heated) Kettle_Heat(mut Kettle kettle)
+{
+    kettle.heat += heated.by;
+    Send(PurrShown_Game { self = this, line = 1210289622 });
+}
+
+component Vessel
+{
+    int fill;
+    int max = 10;
+}
+
+event(Poured poured) Vessel_Pour(mut Vessel vessel)
+{
+    vessel.fill += poured.amount;
+    Send(PurrShown_Game { self = this, line = 1534497134 });
+}
+
+event Poured
+{
+    int amount;
+}
+
+event Heated
+{
+    float by;
+}
+
+[Shown]
+event PurrShown_Game
+{
+    Entity self;
+    int line;
+}

@@ -1,0 +1,470 @@
+// Written by @purrnet/vite from the game's simulated TypeScript. Don't edit it: it's written again
+// each time the TypeScript changes, and purr's errors in it are said at the TypeScript's lines.
+settings
+{
+    title = "inherit";
+}
+
+scene Main { }
+
+/// A knock on a crate, which a chest hears its own way.
+event Knock
+{
+    int times = 1;
+}
+
+/// What swings: each kind fires its own way.
+component Weapon
+{
+    int level = 1;
+    int timer;
+    int shots;
+}
+
+component Aura
+{
+    int radius = 2;
+    int pulses;
+}
+
+component Blade
+{
+    int swings;
+}
+
+/// A unit of the arena, never one of its own: a soldier, a harvester or an elite.
+component Unit
+{
+    int hp = 10;
+    int ticks;
+    int state;
+    Entity<Unit> target;
+    Entity<Weapon> gear;
+    int strength;
+    int seen;
+    int cap;
+}
+
+/// Unit's statics: one value of each for the match
+singleton UnitStatics
+{
+    int made;
+}
+
+component Soldier
+{
+}
+
+component Harvester
+{
+    int carried;
+    int hits;
+}
+
+component Elite
+{
+    int rank = 1;
+}
+
+component Crate
+{
+    int opened;
+    int knocks;
+}
+
+component Chest
+{
+    int gold = 5;
+}
+
+component Knocker
+{
+    Entity<Crate> box;
+    int ticks;
+}
+
+/// Every unit, a harvester among them or not.
+component Tally
+{
+    int total;
+    int harvesters;
+    int carried;
+}
+
+/// One system for each class under it with its own fire: Aura_swing, Blade_swing.
+[Tick]
+system Aura_swing(mut Weapon purrSelf, mut Aura purrAura)
+{
+    purrSelf.timer -= 1;
+    if (purrSelf.timer <= 0)
+    {
+        purrSelf.timer = 3;
+        Aura_fire(purrAura, purrSelf);
+        purrSelf.shots += 1;
+    }
+}
+
+/// One system for each class under it with its own fire: Aura_swing, Blade_swing.
+[Tick]
+system Blade_swing(mut Weapon purrSelf, mut Blade purrBlade)
+{
+    purrSelf.timer -= 1;
+    if (purrSelf.timer <= 0)
+    {
+        purrSelf.timer = 3;
+        Blade_fire(purrBlade, purrSelf);
+        purrSelf.shots += 1;
+    }
+}
+
+int Weapon_power(Weapon purrSelf)
+{
+    return purrSelf.level;
+}
+
+void Aura_fire(mut Aura purrSelf, Weapon purrWeapon)
+{
+    purrSelf.pulses += purrSelf.radius * purrWeapon.level;
+}
+
+int Aura_power(Aura purrSelf, Weapon purrWeapon)
+{
+    return Weapon_power(purrWeapon) * purrSelf.radius;
+}
+
+void Blade_fire(mut Blade purrSelf, mut Weapon purrWeapon)
+{
+    purrSelf.swings += 1;
+    purrWeapon.level = int(Math.Trunc(float(purrSelf.swings) / 4 + 1.0));
+}
+
+[Tick]
+system Unit_tick(mut Unit purrSelf, mut World purrWorld, without Harvester)
+{
+    purrSelf.ticks += 1;
+    purrSelf.cap = Unit_maxHealth();
+    if (purrSelf.gear != default)
+    {
+        purrSelf.strength = Weapon_power_any(purrSelf.gear, purrWorld);
+    }
+    Entity<Unit> t = purrSelf.target;
+    if (purrWorld.Has<Harvester>(t) && purrWorld.Get<Harvester>(Entity<Harvester>(t)).carried > 3)
+    {
+        purrSelf.seen += 1;
+    }
+    if (!(purrWorld.Has<Harvester>(t)))
+    {
+        purrSelf.seen += 10;
+    }
+    if (t != default)
+    {
+        purrSelf.seen += 100;
+    }
+    if (t != default && purrSelf.ticks % 3 == 0)
+    {
+        Unit_takeDamage_any(t, purrWorld, 2);
+    }
+}
+
+int Unit_maxHealth()
+{
+    return 100;
+}
+
+/// A command of the class above, sent for any unit.
+command(int by) Unit_heal(mut Unit purrSelf, World purrWorld, PlayerID sender)
+{
+    if (sender == purrWorld.Get<Owner>(this).player)
+    {
+        purrSelf.hp += by;
+    }
+}
+
+int Soldier_armor()
+{
+    return 0;
+}
+
+/// An override with no mark: a tick of the match's, as what it replaces is.
+[Tick]
+system Harvester_tick(mut Harvester purrSelf, mut Unit purrUnit, UnitStatics purrUnitStatics, mut World purrWorld, without Elite)
+{
+    Unit_tick_Harvester_base(purrUnit, purrWorld);
+    purrSelf.carried += Harvester_armor();
+    if (purrUnitStatics.made > 4)
+    {
+        purrSelf.carried += 1;
+    }
+    if (purrSelf.carried > 5)
+    {
+        purrUnit.state = 1;
+    }
+}
+
+/// An override with no mark: a tick of the match's, as what it replaces is.
+[Tick]
+system Elite_tick(mut Harvester purrSelf, mut Unit purrUnit, Elite purrElite, UnitStatics purrUnitStatics, mut World purrWorld)
+{
+    Unit_tick_Elite_base(purrUnit, purrElite, purrWorld);
+    purrSelf.carried += Elite_armor(purrElite);
+    if (purrUnitStatics.made > 4)
+    {
+        purrSelf.carried += 1;
+    }
+    if (purrSelf.carried > 5)
+    {
+        purrUnit.state = 1;
+    }
+}
+
+void Harvester_takeDamage(mut Harvester purrSelf, mut Unit purrUnit, Entity<Harvester> purrEntity, int amount)
+{
+    Unit_takeDamage_Harvester(purrUnit, Entity<Unit>(purrEntity), amount);
+    purrSelf.hits += 1;
+    purrSelf.carried = 0;
+}
+
+int Harvester_armor()
+{
+    return 1;
+}
+
+int Harvester_maxHealth()
+{
+    return 80;
+}
+
+int Elite_armor(Elite purrSelf)
+{
+    return 1 + purrSelf.rank;
+}
+
+int Elite_maxHealth(Elite purrSelf)
+{
+    return 70 + purrSelf.rank;
+}
+
+/// After every unit's tick: Unit's and its overrides', and so is Chest's override, unmarked.
+[Tick, After(Unit_tick, Harvester_tick, Elite_tick)]
+system Crate_update(mut Crate purrSelf, without Chest)
+{
+    purrSelf.opened += 1;
+}
+
+event(Knock k) Crate_knocked(mut Crate purrSelf, without Chest)
+{
+    purrSelf.knocks += k.times;
+}
+
+[Tick, After(Unit_tick, Harvester_tick, Elite_tick)]
+system Chest_update(mut Chest purrSelf, mut Crate purrCrate)
+{
+    Crate_update_base(purrCrate);
+    purrSelf.gold += 2;
+}
+
+event(Knock k) Chest_knocked(mut Chest purrSelf, mut Crate purrCrate)
+{
+    Crate_knocked_base(purrCrate, k);
+    purrSelf.gold += k.times * 10;
+}
+
+/// Before each weapon's swing: the systems of the classes under Weapon.
+[Tick, Before(Aura_swing, Blade_swing)]
+system Knocker_knock(mut Knocker purrSelf)
+{
+    purrSelf.ticks += 1;
+    if (purrSelf.box != default)
+    {
+        purrSelf.box.Send(Knock { times = purrSelf.ticks });
+    }
+}
+
+[Tick]
+system Tally_count(mut Tally purrSelf, query (Unit purrUnit) purrAllUnit, World purrWorld)
+{
+    purrSelf.total = 0;
+    purrSelf.harvesters = 0;
+    purrSelf.carried = 0;
+    foreach (var purrRow1 in purrAllUnit)
+    {
+        purrSelf.total += purrRow1.purrUnit.hp;
+        if (purrWorld.Has<Harvester>(purrRow1.entity))
+        {
+            purrSelf.harvesters += 1;
+            purrSelf.carried += purrWorld.Get<Harvester>(Entity<Harvester>(purrRow1.entity)).carried;
+        }
+    }
+}
+
+event(EarlySpawned) Tally_start(with Main, mut UnitStatics purrUnitStatics)
+{
+    Entity<Aura> aura = Spawn(Aura { radius = 3 }, Weapon, Transform);
+    Entity<Blade> blade = Spawn(Blade, Weapon { level = 2 }, Transform);
+    Entity<Soldier> a = Spawn(Soldier, Unit { hp = 20, gear = Entity<Weapon>(blade) }, Transform);
+    Entity<Harvester> h = Spawn(Harvester { carried = 2 }, Unit { hp = 15, target = Entity<Unit>(a), gear = Entity<Weapon>(aura) }, Transform);
+    Spawn(Soldier, Unit { hp = 30, target = Entity<Unit>(h) }, Transform);
+    Entity<Elite> e = Spawn(Elite { rank = 2 }, Harvester, Unit { hp = 40, target = Entity<Unit>(h) }, Transform);
+    Spawn(Soldier, Unit { hp = 50, target = Entity<Unit>(e) }, Transform);
+    purrUnitStatics.made = 5;
+    Spawn(Tally, Transform);
+    Spawn(Crate, Transform);
+    Entity<Chest> chest = Spawn(Chest { gold = 6 }, Crate, Transform);
+    Spawn(Knocker { box = Entity<Crate>(chest) }, Transform);
+}
+
+/// Weapon.power called through a reference: the body that runs for the entity's class
+int Weapon_power_any(Entity<Weapon> purrTarget, World purrWorld)
+{
+    if (purrWorld.Has<Aura>(purrTarget))
+    {
+        return Aura_power(purrWorld.Get<Aura>(Entity<Aura>(purrTarget)), purrWorld.Get<Weapon>(purrTarget));
+    }
+    return Weapon_power(purrWorld.Get<Weapon>(purrTarget));
+}
+
+/// Unit.takeDamage called through a reference: the body that runs for the entity's class
+void Unit_takeDamage_any(Entity<Unit> purrTarget, mut World purrWorld, int amount)
+{
+    if (purrWorld.Has<Elite>(purrTarget))
+    {
+        purrWorld.Edit<Harvester>(Entity<Harvester>(purrTarget), purrEdit1), purrWorld.Edit<Unit>(purrTarget, purrEdit2)
+        {
+            Harvester_takeDamage_Elite(purrEdit1, purrEdit2, purrWorld.Get<Elite>(Entity<Elite>(purrTarget)), Entity<Harvester>(purrTarget), amount);
+        }
+        return;
+    }
+    if (purrWorld.Has<Soldier>(purrTarget))
+    {
+        purrWorld.Edit<Unit>(purrTarget, purrEdit1)
+        {
+            Unit_takeDamage_Soldier(purrEdit1, purrTarget, amount);
+        }
+        return;
+    }
+    purrWorld.Edit<Harvester>(Entity<Harvester>(purrTarget), purrEdit1), purrWorld.Edit<Unit>(purrTarget, purrEdit2)
+    {
+        Harvester_takeDamage(purrEdit1, purrEdit2, Entity<Harvester>(purrTarget), amount);
+    }
+}
+
+/// Unit.tick as a function, for super.tick() in an override, run for Harvester
+void Unit_tick_Harvester_base(mut Unit purrSelf, mut World purrWorld)
+{
+    purrSelf.ticks += 1;
+    purrSelf.cap = Harvester_maxHealth();
+    if (purrSelf.gear != default)
+    {
+        purrSelf.strength = Weapon_power_any(purrSelf.gear, purrWorld);
+    }
+    Entity<Unit> t = purrSelf.target;
+    if (purrWorld.Has<Harvester>(t) && purrWorld.Get<Harvester>(Entity<Harvester>(t)).carried > 3)
+    {
+        purrSelf.seen += 1;
+    }
+    if (!(purrWorld.Has<Harvester>(t)))
+    {
+        purrSelf.seen += 10;
+    }
+    if (t != default)
+    {
+        purrSelf.seen += 100;
+    }
+    if (t != default && purrSelf.ticks % 3 == 0)
+    {
+        Unit_takeDamage_any(t, purrWorld, 2);
+    }
+}
+
+/// Unit.tick as a function, for super.tick() in an override, run for Elite
+void Unit_tick_Elite_base(mut Unit purrSelf, Elite purrElite, mut World purrWorld)
+{
+    purrSelf.ticks += 1;
+    purrSelf.cap = Elite_maxHealth(purrElite);
+    if (purrSelf.gear != default)
+    {
+        purrSelf.strength = Weapon_power_any(purrSelf.gear, purrWorld);
+    }
+    Entity<Unit> t = purrSelf.target;
+    if (purrWorld.Has<Harvester>(t) && purrWorld.Get<Harvester>(Entity<Harvester>(t)).carried > 3)
+    {
+        purrSelf.seen += 1;
+    }
+    if (!(purrWorld.Has<Harvester>(t)))
+    {
+        purrSelf.seen += 10;
+    }
+    if (t != default)
+    {
+        purrSelf.seen += 100;
+    }
+    if (t != default && purrSelf.ticks % 3 == 0)
+    {
+        Unit_takeDamage_any(t, purrWorld, 2);
+    }
+}
+
+/// Unit.takeDamage, run for Harvester: its calls on this run Harvester's overrides
+void Unit_takeDamage_Harvester(mut Unit purrSelf, Entity<Unit> purrEntity, int amount)
+{
+    purrSelf.hp -= amount - Harvester_armor();
+    int left = purrSelf.hp;
+    Send(PurrShown_Unit_0 { self = purrEntity, line = 0, a0 = left });
+    if (purrSelf.hp <= 0)
+    {
+        purrSelf.state = 2;
+    }
+}
+
+/// Crate.update as a function, for super.update() in an override
+void Crate_update_base(mut Crate purrSelf)
+{
+    purrSelf.opened += 1;
+}
+
+/// Crate.knocked as a function, for super.knocked() in an override
+void Crate_knocked_base(mut Crate purrSelf, Knock k)
+{
+    purrSelf.knocks += k.times;
+}
+
+/// Harvester.takeDamage, run for Elite: its calls on this run Elite's overrides
+void Harvester_takeDamage_Elite(mut Harvester purrSelf, mut Unit purrUnit, Elite purrElite, Entity<Harvester> purrEntity, int amount)
+{
+    Unit_takeDamage_Elite(purrUnit, purrElite, Entity<Unit>(purrEntity), amount);
+    purrSelf.hits += 1;
+    purrSelf.carried = 0;
+}
+
+/// Unit.takeDamage, run for Soldier: its calls on this run Soldier's overrides
+void Unit_takeDamage_Soldier(mut Unit purrSelf, Entity<Unit> purrEntity, int amount)
+{
+    purrSelf.hp -= amount - Soldier_armor();
+    int left = purrSelf.hp;
+    Send(PurrShown_Unit_0 { self = purrEntity, line = 0, a0 = left });
+    if (purrSelf.hp <= 0)
+    {
+        purrSelf.state = 2;
+    }
+}
+
+/// Unit.takeDamage, run for Elite: its calls on this run Elite's overrides
+void Unit_takeDamage_Elite(mut Unit purrSelf, Elite purrElite, Entity<Unit> purrEntity, int amount)
+{
+    purrSelf.hp -= amount - Elite_armor(purrElite);
+    int left = purrSelf.hp;
+    Send(PurrShown_Unit_0 { self = purrEntity, line = 0, a0 = left });
+    if (purrSelf.hp <= 0)
+    {
+        purrSelf.state = 2;
+    }
+}
+
+/// Unit's View(() => ...) in takeDamage: sent at its line, heard by the page
+[Shown]
+event PurrShown_Unit_0
+{
+    Entity self;
+    int line;
+    int a0;
+}

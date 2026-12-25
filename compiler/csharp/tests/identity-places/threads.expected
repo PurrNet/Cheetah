@@ -1,0 +1,31 @@
+Mark_Watch (per entity): across threads
+Mover_Advance (per entity): across threads
+Mover_AdvanceAlone (per entity): across threads
+Mover_Looks (per entity): across threads
+Mover_Moves (per entity): across threads
+Mover_Orbits (per entity): across threads
+Mover_Places (per entity): across threads
+Mover_Sets (per entity): across threads
+Mover_Turns (per entity): across threads
+Pusher_Moves (per entity): on one thread: it edits Transform through its World, on entities with Mark, and Transform is one of the engine's
+Pusher_Orbits (per entity): on one thread: it edits Transform through its World, on entities with Mark, and Transform is one of the engine's
+Pusher_Places (per entity): on one thread: it edits Transform through its World, on entities with Mark, and Transform is one of the engine's
+Pusher_Sets (per entity): on one thread: it edits Transform through its World, on entities with Mark, and Transform is one of the engine's
+Pusher_Turns (per entity): on one thread: it edits Transform through its World, on entities with Mark, and Transform is one of the engine's
+Reader_Among (per entity): across threads
+Reader_Between (per entity): across threads
+Reader_Carried (per entity): across threads
+Reader_Maybe (per entity): across threads
+Reader_Returned (per entity): across threads
+Reader_Twice (per entity): across threads
+Seeker_Before (per entity): across threads
+Seeker_Near (per entity): across threads
+Seeker_Other (per entity): across threads
+Seeker_OtherBoth (per entity): across threads
+Seeker_OtherChain (per entity): across threads
+Seeker_OtherSpaces (per entity): across threads
+Seeker_Own (per entity): across threads
+Seeker_OwnBoth (per entity): across threads
+Seeker_OwnNamed (per entity): across threads
+Seeker_OwnSpaces (per entity): across threads
+Seeker_OwnThrough (per entity): across threads

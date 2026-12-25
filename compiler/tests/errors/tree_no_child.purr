@@ -1,0 +1,4 @@
+// expect: Sequence needs at least one child: with none, it never runs anything
+component Guard { int mode; }
+system Think(mut Guard guard, Time time) { tree (guard.mind, time.tick) { Sequence { } } }
+scene Main { }

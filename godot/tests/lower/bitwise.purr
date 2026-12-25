@@ -1,0 +1,48 @@
+// Generated from the project's simulated GDScript by Purr's Godot addon. Do not edit: edit the scripts.
+settings { title = "Test"; tickRate = 60; maxPlayers = 16; }
+scene Main { }
+component GodotSource { int node; } // Which node of the main scene an entity stands for
+component GodotScene { int scene; } // Which scene an entity code instantiated stands for
+
+component Seating
+{
+    int seats = 0;
+}
+
+[Tick]
+system Seating__step(mut Seating seating)
+{
+    for (mut int i = 0; i < 4; i++)
+    {
+        if ((seating.seats & (1 << i)) == 0)
+        {
+            seating.seats |= 1 << i;
+        }
+    }
+    if (0 != (seating.seats ^ 3) && (seating.seats | 2) > 4)
+    {
+        seating.seats = (seating.seats | (1 ^ (2 & 4)));
+    }
+    if ((seating.seats & 1) != 0)
+    {
+        seating.seats = (((seating.seats | 1)) & 3);
+    }
+    if (!((seating.seats & 2) == 0))
+    {
+        seating.seats = seating.seats >> 1;
+    }
+}
+
+event(EarlySpawned) FillMain(with Main)
+{
+}
+
+// What this machine's code hears of Purr's own events (the runner's signals)
+[Embed] local event(PlayerJoined heard) PurrEmbed_PlayerJoined() { }
+[Embed] local event(verified PlayerJoined heard) PurrEmbed_PlayerJoined_Verified() { }
+[Embed] local event(PlayerLeft heard) PurrEmbed_PlayerLeft() { }
+[Embed] local event(verified PlayerLeft heard) PurrEmbed_PlayerLeft_Verified() { }
+[Embed] local event(verified Spawned heard) PurrEmbed_Spawned_Verified() { }
+[Embed] local event(verified Destroyed heard) PurrEmbed_Destroyed_Verified() { }
+[Embed] local event(verified Shown heard) PurrEmbed_Shown_Verified() { }
+[Embed] local event(verified Hidden heard) PurrEmbed_Hidden_Verified() { }

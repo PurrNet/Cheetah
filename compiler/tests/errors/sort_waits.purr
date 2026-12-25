@@ -1,0 +1,26 @@
+// expect: a comparison can't wait
+// expect: it can only compare its two elements, and return whether the first goes before the second
+singleton Board
+{
+    List<int> numbers;
+    bool begun;
+}
+
+scene Main { }
+
+// A task sorts with a comparison, and the comparison is still no place to wait
+async void Arrange(mut Board board)
+{
+    board.numbers.Sort(a, b)
+    {
+        await Wait.Ticks(1);
+        return a < b;
+    }
+}
+
+system Order(mut Board board)
+{
+    if (board.begun) return;
+    board.begun = true;
+    Arrange(board);
+}

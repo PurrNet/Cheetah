@@ -1,0 +1,3 @@
+// expect: unknown rule 'sortable'. Use 'equatable' (== and !=), 'comparable' (<, <=, > and >=) or 'hashable' (a map's key)
+scene Main { }
+T Max<T>(T a, T b) where T : sortable { return a; }

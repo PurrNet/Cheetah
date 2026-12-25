@@ -1,0 +1,395 @@
+// .NET's collections past what the simulation's lists, maps and sets have under the same names. A list's AddRange,
+// RemoveAll, Reverse and Sort() are the loops they are, written where the statement stands; Find, FindLast, Exists,
+// TrueForAll, FindAll and FindIndex are a chain's loop (Lowerer.Linq.cs). A Queue<T> and a Stack<T> are a list in a
+// struct of the simulation's, written into the game once where one is used: a queue keeps the place of its first
+// element beside the list, so taking one moves nothing. A set's UnionWith and ExceptWith, a dictionary's TryAdd,
+// GetValueOrDefault, Keys and Values are written with what a map and a set have.
+
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
+using Microsoft.CodeAnalysis.CSharp.Syntax;
+
+namespace PurrNet.Cheetah.CSharp
+{
+    public sealed partial class Lowerer
+    {
+        static bool IsQueue(ITypeSymbol type) => IsCollection(type, "Queue");
+        static bool IsStack(ITypeSymbol type) => IsCollection(type, "Stack");
+
+        const string QueueCode =
+            "// .NET's Queue<T>: a list, and the place of its first element beside it, so that taking one moves nothing. What\n" +
+            "// was taken is dropped once it is half of the list (and 16 at least): each element is moved once at most.\n" +
+            "// An empty queue gives the type's zero where .NET throws.\n" +
+            "[InPlace]\n" +
+            "struct Queue<T>\n" +
+            "{\n" +
+            "    List<T> items;\n" +
+            "    int head;\n" +
+            "\n" +
+            "    int Count() { return items.count - head; }\n" +
+            "    mut void Enqueue(T item) { items.Add(item); }\n" +
+            "    T Peek()\n" +
+            "    {\n" +
+            "        T none = default;\n" +
+            "        return head < items.count ? items[head] : none;\n" +
+            "    }\n" +
+            "    mut T Dequeue()\n" +
+            "    {\n" +
+            "        mut T item = default;\n" +
+            "        if (head >= items.count) return item;\n" +
+            "        item = items[head];\n" +
+            "        head += 1;\n" +
+            "        if (head == items.count)\n" +
+            "        {\n" +
+            "            items.Clear();\n" +
+            "            head = 0;\n" +
+            "        }\n" +
+            "        else if (head >= 16 && head * 2 >= items.count)\n" +
+            "        {\n" +
+            "            for (int i = head; i < items.count; i++) items[i - head] = items[i];\n" +
+            "            items.Resize(items.count - head);\n" +
+            "            head = 0;\n" +
+            "        }\n" +
+            "        return item;\n" +
+            "    }\n" +
+            "    mut void Clear()\n" +
+            "    {\n" +
+            "        items.Clear();\n" +
+            "        head = 0;\n" +
+            "    }\n" +
+            "}\n";
+
+        const string QueueContainsCode =
+            "// .NET's Queue<T>.Contains: every element still in the queue is looked at.\n" +
+            "bool QueueContains<T>(Queue<T> queue, T item)\n" +
+            "{\n" +
+            "    for (int i = queue.head; i < queue.items.count; i++)\n" +
+            "    {\n" +
+            "        if (queue.items[i] == item) return true;\n" +
+            "    }\n" +
+            "    return false;\n" +
+            "}\n";
+
+        const string StackCode =
+            "// .NET's Stack<T>: a list whose last element is the top. An empty stack gives the type's zero where .NET throws.\n" +
+            "[InPlace]\n" +
+            "struct Stack<T>\n" +
+            "{\n" +
+            "    List<T> items;\n" +
+            "\n" +
+            "    int Count() { return items.count; }\n" +
+            "    mut void Push(T item) { items.Add(item); }\n" +
+            "    T Peek()\n" +
+            "    {\n" +
+            "        T none = default;\n" +
+            "        return items.count > 0 ? items[items.count - 1] : none;\n" +
+            "    }\n" +
+            "    mut T Pop()\n" +
+            "    {\n" +
+            "        mut T top = default;\n" +
+            "        if (items.count == 0) return top;\n" +
+            "        top = items[items.count - 1];\n" +
+            "        items.Resize(items.count - 1);\n" +
+            "        return top;\n" +
+            "    }\n" +
+            "    mut void Clear() { items.Clear(); }\n" +
+            "}\n";
+
+        // `Queue<T>` or `Stack<T>` as the simulation names it, with its struct written into the game.
+        string QueueOrStackType(INamedTypeSymbol type, SyntaxNode at)
+        {
+            if (IsQueue(type))
+                Use("Queue", QueueCode);
+            else
+                Use("Stack", StackCode);
+            return type.Name + "<" + TypeName(type.TypeArguments[0], at) + ">";
+        }
+
+        // `new Queue<T>()`, `new Stack<T>(items)`: empty, or holding a list's elements in its order.
+        string NewQueueOrStack(BaseObjectCreationExpressionSyntax creation, INamedTypeSymbol type, SeparatedSyntaxList<ArgumentSyntax> args)
+        {
+            string name = QueueOrStackType(type, creation);
+            if (creation.Initializer != null && creation.Initializer.Expressions.Count > 0)
+                return RefuseAt(creation.Initializer, "PCS0551", $"A {type.Name} can't have a collection initializer. Add items after creating it, with `{(IsQueue(type) ? "Enqueue" : "Push")}`.");
+            if (args.Count == 0)
+                return name + " { }";
+            var from = model.GetTypeInfo(args[0].Expression).Type;
+            // A capacity means nothing to the simulation
+            if (args.Count == 1 && from?.SpecialType == SpecialType.System_Int32)
+                return name + " { }";
+            if (args.Count == 1 && (IsCollection(from, "List") || from is IArrayTypeSymbol))
+                return name + " { items = " + Expression(args[0].Expression) + " }";
+            // A queue's copy holds the other's elements in its order. A stack's holds them upside down in C#, which
+            // pushes what a foreach over the other gives, from its top: no one line of the simulation's is that
+            if (args.Count == 1 && from is INamedTypeSymbol same && Same(same.OriginalDefinition, type.OriginalDefinition))
+                return IsQueue(type) ? Expression(args[0].Expression)
+                    : RefuseAt(creation, "PCS0551", $"Copying a Stack this way reverses it. Push each item instead: `var copy = new Stack<...>(); foreach (var item in {Short(args[0].Expression)}) copy.Push(item);`");
+            return RefuseAt(creation, "PCS0551", $"A {type.Name} can't be made from `{Short(args[0].Expression)}`, which is {Described(from)}. Create it empty and `{(IsQueue(type) ? "Enqueue" : "Push")}` each item in a loop.");
+        }
+
+        // ---- A member and a call of a queue's or a stack's ----
+
+        string QueueOrStackCall(InvocationExpressionSyntax call, IMethodSymbol method, Func<string> target)
+        {
+            bool queue = IsQueue(method.ContainingType);
+            var args = call.ArgumentList.Arguments;
+            // (One that is a map's value or a list's element is changed where it is: the struct is `[InPlace]`)
+            switch (method.Name)
+            {
+                case "Enqueue" when queue:
+                case "Push" when !queue:
+                case "Dequeue" when queue:
+                case "Pop" when !queue:
+                case "Peek":
+                case "Clear":
+                    return target() + "." + method.Name + "(" + Arguments(call) + ")";
+                case "Contains" when queue:
+                    Use("QueueContains", QueueContainsCode);
+                    return "QueueContains(" + target() + ", " + Expression(args[0].Expression) + ")";
+                case "Contains":
+                    return target() + ".items.Contains(" + Expression(args[0].Expression) + ")";
+                case "TrimExcess":
+                    return RefuseAt(call, "PCS0551", "`TrimExcess` isn't needed in simulated code. Remove it.");
+            }
+            return RefuseAt(call, "PCS0551", queue
+                ? $"`Queue.{method.Name}` has no simulated version. Use Enqueue, Dequeue, Peek, Count, Contains, Clear or `foreach`."
+                : $"`Stack.{method.Name}` has no simulated version. Use Push, Pop, Peek, Count, Contains, Clear or `foreach`.");
+        }
+
+        // ---- Statements that are loops ----
+
+        static bool LoopsAsStatement(IMethodSymbol method, InvocationExpressionSyntax call)
+        {
+            var owner = method.ContainingType;
+            if (IsCollection(owner, "List"))
+                return method.Name is "AddRange" or "RemoveAll" or "Reverse" or "TrimExcess" or "EnsureCapacity" or "ForEach" or "CopyTo" || method.Name == "Sort" && call.ArgumentList.Arguments.Count == 0;
+            if (IsCollection(owner, "HashSet"))
+                return method.Name is "UnionWith" or "ExceptWith" or "TrimExcess" or "EnsureCapacity" or "RemoveWhere" or "IntersectWith" or "SymmetricExceptWith";
+            if (IsCollection(owner, "Dictionary"))
+                return method.Name is "TryAdd" or "TrimExcess" or "EnsureCapacity";
+            return (IsQueue(owner) || IsStack(owner)) && method.Name is "TrimExcess" or "EnsureCapacity";
+        }
+
+        bool IsCollectionStatement(ExpressionSyntax e) =>
+            Strip(e) is InvocationExpressionSyntax call && call.Expression is MemberAccessExpressionSyntax && model.GetSymbolInfo(call).Symbol is IMethodSymbol method
+            && LoopsAsStatement(method, call) && !(code != null && IsReferenceWrite(e));
+
+        // What a loop as a statement is refused where it is no statement of its own, or changes another entity's.
+        string LoopRefused(InvocationExpressionSyntax call, IMethodSymbol method) =>
+            RefuseAt(call, "PCS0551", $"`{method.Name}` must be its own statement, on a list in a field or local. To change another entity's list, call a method of its class.");
+
+        // `list.AddRange(other);`, `list.RemoveAll(x => ...);`, `list.Reverse();`, `list.Sort();`, a set's
+        // `UnionWith` and `ExceptWith`, a dictionary's `TryAdd`: written as the loop (the test) each is. False for
+        // any other statement.
+        bool CollectionStatement(ExpressionSyntax e, int depth)
+        {
+            if (!IsCollectionStatement(e))
+                return false;
+            var call = (InvocationExpressionSyntax)Strip(e);
+            var method = (IMethodSymbol)model.GetSymbolInfo(call).Symbol;
+            var receiver = ((MemberAccessExpressionSyntax)call.Expression).Expression;
+            var args = call.ArgumentList.Arguments;
+            // .NET's own memory, which the simulation's collections keep themselves
+            if (method.Name is "TrimExcess" or "EnsureCapacity")
+                return true;
+            if (!IsPlace(receiver) || !Calm(receiver))
+            {
+                RefuseAt(receiver, "PCS0551", $"`{method.Name}` can't run on `{Short(receiver)}` directly. Store it in a local first.");
+                return true;
+            }
+            string on = Expression(receiver);
+            switch (method.Name)
+            {
+                case "Sort":
+                {
+                    var element = ((INamedTypeSymbol)method.ContainingType).TypeArguments[0];
+                    // (Text in its ordinal order, the same on every machine: Lowerer.Linq.Order.cs)
+                    if (!Ordered(element) && !IsText(element))
+                    {
+                        RefuseAt(call, "PCS0551", $"`Sort()` needs a comparison to sort `{element.ToDisplayString(SymbolDisplayFormat.MinimallyQualifiedFormat)}`: `items.Sort((a, b) => a.x.CompareTo(b.x));`");
+                        return true;
+                    }
+                    string a = ChainName("a", call), b = ChainName("b", call);
+                    Line(depth, on + ".Sort(" + a + ", " + b + ")");
+                    Line(depth, "{");
+                    Line(depth + 1, "return " + Precedes(a, b, element) + ";");
+                    Line(depth, "}");
+                    return true;
+                }
+                case "Reverse" when args.Count == 0:
+                {
+                    string i = ChainName("i", call), last = ChainName("last", call), swapped = ChainName("swapped", call);
+                    Line(depth, "mut int " + last + " = " + on + ".count - 1;");
+                    Line(depth, "for (int " + i + " = 0; " + i + " < " + last + "; " + i + "++)");
+                    Line(depth, "{");
+                    Line(depth + 1, "var " + swapped + " = " + on + "[" + i + "];");
+                    Line(depth + 1, on + "[" + i + "] = " + on + "[" + last + "];");
+                    Line(depth + 1, on + "[" + last + "] = " + swapped + ";");
+                    Line(depth + 1, last + " -= 1;");
+                    Line(depth, "}");
+                    return true;
+                }
+                case "RemoveAll" when args.Count == 1:
+                {
+                    string removed = ListBlock(call, on, "RemoveAll");
+                    if (removed != "default")
+                        Line(depth, removed + ";");
+                    return true;
+                }
+                case "AddRange" when args.Count == 1:
+                case "UnionWith" when args.Count == 1:
+                case "ExceptWith" when args.Count == 1:
+                    Each(call, on, method.Name == "ExceptWith" ? "Remove" : "Add", args[0].Expression, depth);
+                    return true;
+                case "TryAdd" when args.Count == 2:
+                {
+                    if (!Calm(args[0].Expression))
+                    {
+                        // (Read, so that what it calls is known to be called)
+                        Expression(args[0].Expression);
+                        RefuseAt(args[0].Expression, "PCS0551", "Store the key in a local before calling `TryAdd`.");
+                        return true;
+                    }
+                    string key = Expression(args[0].Expression);
+                    Line(depth, "if (!" + on + ".Has(" + key + ")) " + on + "[" + key + "] = " + Expression(args[1].Expression) + ";");
+                    return true;
+                }
+            }
+            // A list's ForEach, CopyTo and Reverse of a part, a set's RemoveWhere and IntersectWith (Lowerer.Collections.Methods.cs)
+            if (!CollectionLoop(call, method, on, depth))
+                LoopRefused(call, method);
+            return true;
+        }
+
+        static bool Ordered(ITypeSymbol type) =>
+            type != null && (type.TypeKind == TypeKind.Enum || type.SpecialType == SpecialType.System_Int32 || type.SpecialType == SpecialType.System_Int64
+                || type.SpecialType == SpecialType.System_Byte || type.SpecialType == SpecialType.System_Single || type.SpecialType == SpecialType.System_Double
+                || type.SpecialType == SpecialType.System_Char);
+
+        // Every element of `other` added to (or removed from) `on`.
+        void Each(InvocationExpressionSyntax call, string on, string verb, ExpressionSyntax other, int depth)
+        {
+            other = Strip(other);
+            var type = model.GetTypeInfo(other).Type;
+            // (A chain of more than one loop, and one that groups: Lowerer.Linq.Many.cs)
+            if (SpreadEach(on, verb, other, depth))
+                return;
+            // A chain's rows go in as its loop finds them, with no list between
+            if (ChainOf(other, model) is LinqChain chain && ChainLooped(chain) && !(chain.End != null && chain.Steps.Count == 0)
+                && !chain.Steps.Any(step => IsOrder(StepName(step, model)) || StepName(step, model) == "Concat"))
+            {
+                var steps = new LinqChain { Source = chain.Source };
+                steps.Steps.AddRange(chain.Steps);
+                // A chain that reads the list it is added to is made first: the loop would meet what it added
+                if (RangeOf(chain.Source) != null || Expression(chain.Source) != on)
+                {
+                    var lines = new List<string>();
+                    var element = ChainOpen(steps, lines, null, other);
+                    if (element == null)
+                        return;
+                    foreach (var line in lines)
+                        Line(depth, line);
+                    Line(depth + 1, on + "." + verb + "(" + element.Value + ");");
+                    Line(depth, "}");
+                    return;
+                }
+            }
+            string source;
+            // A chain that reads the list it is added to, or is sorted, is made into a list first, which is then
+            // gone through (`ChainLines` says what the list costs, on the line)
+            if (ChainOf(other, model) is LinqChain first && ChainLooped(first) && (first.Steps.Count > 0 || RangeOf(first.Source) != null))
+            {
+                string list = ChainName(verb == "Add" ? "added" : "removed", call), each = ChainName("item", call);
+                var lines = ChainLines(first, list, null, other, list: first.End == null);
+                if (lines == null)
+                    return;
+                foreach (var line in lines)
+                    Line(depth, line);
+                Line(depth, "foreach (var " + each + " in " + list + ") " + on + "." + verb + "(" + each + ");");
+                return;
+            }
+            if (other is ImplicitArrayCreationExpressionSyntax || other is ArrayCreationExpressionSyntax made && made.Initializer != null)
+            {
+                // What is listed is added, one by one
+                var elements = (other as ImplicitArrayCreationExpressionSyntax)?.Initializer ?? ((ArrayCreationExpressionSyntax)other).Initializer;
+                foreach (var element in elements.Expressions)
+                    Line(depth, on + "." + verb + "(" + Expression(element) + ");");
+                return;
+            }
+            if (!(IsCollection(type, "List") || type is IArrayTypeSymbol || IsCollection(type, "HashSet")) && ChainOf(other, model) == null)
+            {
+                RefuseAt(other, "PCS0551", $"`{call.Expression}` takes a List, an array, a HashSet or a LINQ chain, and `{Short(other)}` is {Described(type)}. Loop over it and `{verb}` each item.");
+                return;
+            }
+            if (IsPlace(other) && Calm(other))
+            {
+                source = Expression(other);
+            }
+            else
+            {
+                // What is worked out is kept first, once
+                var lines = new List<string>();
+                source = ChainName(verb == "Add" ? "added" : "removed", call);
+                string value = Once(other, lines, () => Expression(other));
+                foreach (var line in lines)
+                    Line(depth, line);
+                var element = type is IArrayTypeSymbol array ? array.ElementType : (type as INamedTypeSymbol)?.TypeArguments.FirstOrDefault();
+                string kind = IsCollection(type, "HashSet") ? "Set<" : "List<";
+                Line(depth, (element == null ? "var" : kind + TypeName(element, other) + ">") + " " + source + " = " + value + ";");
+            }
+            string item = ChainName("item", call);
+            if (source == on && verb == "Add")
+            {
+                // A list added to itself: as many as it had, which a loop over it as it grows would never end
+                string count = ChainName("count", call), i = ChainName("i", call);
+                Line(depth, "var " + count + " = " + on + ".count;");
+                Line(depth, "for (int " + i + " = 0; " + i + " < " + count + "; " + i + "++) " + on + ".Add(" + on + "[" + i + "]);");
+                return;
+            }
+            if (source == on)
+            {
+                Line(depth, on + ".Clear();");
+                return;
+            }
+            Line(depth, "foreach (var " + item + " in " + source + ") " + on + "." + verb + "(" + item + ");");
+        }
+
+        // ---- Loops over a queue, a stack, a dictionary's keys and its values ----
+
+        bool CollectionForeach(ForEachStatementSyntax fe, int depth)
+        {
+            var source = Strip(fe.Expression);
+            var type = model.GetTypeInfo(source).Type;
+            var variable = model.GetDeclaredSymbol(fe);
+            if (variable == null)
+                return false;
+            if (IsQueue(type) || IsStack(type))
+            {
+                if (!IsPlace(source) || !Calm(source))
+                {
+                    RefuseAt(source, "PCS0551", $"Store this {type.Name} in a local before looping over it.");
+                    return true;
+                }
+                string on = Expression(source), i = ChainName("i", fe);
+                renamed[variable] = on + ".items[" + i + "]";
+                // A queue from its first element, a stack from its top, as .NET goes through them
+                Embedded(IsQueue(type)
+                    ? "for (int " + i + " = " + on + ".head; " + i + " < " + on + ".items.count; " + i + "++)"
+                    : "for (int " + i + " = " + on + ".items.count - 1; " + i + " >= 0; " + i + "--)", fe.Statement, depth);
+                return true;
+            }
+            if (source is MemberAccessExpressionSyntax part && model.GetSymbolInfo(part).Symbol is IPropertySymbol view && IsCollection(view.ContainingType, "Dictionary")
+                && (view.Name == "Keys" || view.Name == "Values"))
+            {
+                string entry = ChainName("entry", fe);
+                renamed[variable] = entry + (view.Name == "Keys" ? ".key" : ".value");
+                Embedded("foreach (var " + entry + " in " + Expression(part.Expression) + ")", fe.Statement, depth);
+                return true;
+            }
+            return false;
+        }
+    }
+}

@@ -1,0 +1,19 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://tests/shapes/crate.gd" id="crate"]
+
+[sub_resource type="BoxShape3D" id="box"]
+size = Vector3(1, 1, 1)
+
+[sub_resource type="BoxShape3D" id="leg"]
+size = Vector3(0.8, 1, 0.8)
+
+[node name="Crate" type="RigidBody3D"]
+script = ExtResource("crate")
+
+[node name="Box" type="CollisionShape3D" parent="."]
+shape = SubResource("box")
+
+[node name="Leg" type="CollisionShape3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -1, 0)
+shape = SubResource("leg")

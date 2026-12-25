@@ -1,0 +1,364 @@
+// The log of a per-entity system's writes through its World is run by share:
+// a chunk of an
+// archetype's rows is one thread's, and each entity's changes come in the
+// rows' order whichever thread takes them. Here are targets in four chunks of
+// one archetype and a chunk each of fifteen more, in a few, and in one; a
+// target most rows name; two names of one Edit in one chunk, and in two; a Set
+// and an Edit of one target from different rows; a singleton gathered into
+// beside them; and what keeps a run on one thread. Every change is one whose
+// order shows, and the rows that name one target are far apart, in different
+// tasks.
+
+component Gun
+{
+    int id;
+    Entity target; // One of 4352, in four chunks of one archetype and a chunk each of fifteen more
+    Entity few;    // One of eight hubs, each in an archetype of its own
+    Entity one;    // One of sixteen stored side by side
+    Entity aim;    // The hot target for 31 rows of 32, and `target` for the others
+    Entity pair;   // One of the plain targets
+    Entity near;   // ...the one stored next to it, in its chunk
+    Entity far;    // ...and one a chunk and a half away
+    int power;
+    float heat;
+}
+component Health
+{
+    int value = 1000;
+    int hits;
+}
+component Armor
+{
+    int value;
+    int dents;
+}
+component Link // On the hubs
+{
+    Entity next;
+    int walked;
+}
+component Target { int slot; }
+// What a tagged target has of these is its slot's bits: sixteen kinds of eighty rows, fifteen of them archetypes
+// of their own. (Four tags and no more: purrc writes code for every archetype an Add can make, and a game's C is
+// as long as those are many)
+component T1 { }
+component T2 { }
+component T3 { }
+component T4 { }
+
+singleton Board
+{
+    List<Entity> slots; // 3072 plain targets, three chunks of one archetype's rows, then 1280 tagged ones
+    Entity[8] hubs;
+    Entity hot;
+}
+singleton Tally
+{
+    int shots;
+    float heat; // A float sum: the order it's added in is its value
+    List<int> ids;
+}
+singleton Rules { int cap = 5000; }
+singleton Log { List<int> seen; }
+event Seen { int id; }
+
+scene Main { }
+
+event(EarlySpawned) Setup(with Main, mut Board board)
+{
+    for (var i = 0; i < 3072; i++) board.slots.Add(Spawn(Target { slot = i }, Health, Armor { value = i % 97 }));
+    for (var i = 0; i < 1280; i++)
+    {
+        // One in eight has no Armor. (The tags are added to an entity the code knows the kind of, a target: added to
+        // one it doesn't, each would be a tag any entity can have, the guns too, and every archetype there is
+        // would be two)
+        var e = Spawn(Target { slot = 3072 + i }, Health, Armor { value = i % 89 });
+        if (i % 8 == 5) e.Remove(Armor);
+        if (i % 2 == 1) e.Add(T1);
+        if (i / 2 % 2 == 1) e.Add(T2);
+        if (i / 4 % 2 == 1) e.Add(T3);
+        if (i / 8 % 2 == 1) e.Add(T4);
+        board.slots.Add(e);
+    }
+    for (var k = 0; k < 8; k++)
+    {
+        var hub = Spawn(Target { slot = 5000 + k }, Health, Armor { value = k }, Link { next = board.slots[k * 300] });
+        if (k % 2 == 1) hub.Add(T1);
+        if (k / 2 % 2 == 1) hub.Add(T2);
+        if (k / 4 % 2 == 1) hub.Add(T3);
+        board.hubs[k] = hub;
+    }
+    board.hot = board.slots[40];
+    for (var i = 0; i < 6000; i++)
+    {
+        // (7919 and 1531 are primes: the rows that name one target are 4352, or 3072, apart)
+        var target = board.slots[(i * 7919) % 4352];
+        var pair = (i * 1531) % 3072;
+        mut var aim = board.hot;
+        if (i % 32 == 3) aim = target;
+        Spawn(Gun { id = i, target = target, few = board.hubs[(i * 5) % 8], one = board.slots[(i * 7) % 16], aim = aim,
+                    pair = board.slots[pair], near = board.slots[pair + 1 - pair % 2 * 2], far = board.slots[(pair + 1536) % 3072],
+                    power = i % 5, heat = float(i % 13) * 0.1 });
+    }
+}
+
+// Some targets and a hub go at the end of tick 3: the guns keep their handles, and what names one logs nothing
+system Reap(Target target, Time time)
+{
+    if (time.tick == 3 && target.slot >= 3072 && target.slot % 8 == 1) this.Destroy();
+}
+
+// Targets in every place there is: four chunks of one archetype, fifteen archetypes
+[After(Reap)]
+system Many(Gun gun, Time time, mut World world)
+{
+    mut var y = (gun.heat + float(gun.id + time.tick)) * 0.001;
+    for (var i = 0; i < 12; i++) y = Math.Sin(y * 1.3 + 0.7) + Math.Cos(y * 0.9);
+    var damage = gun.power * 2 + int(y * 10);
+    world.Edit<Health>(gun.target, health)
+    {
+        health.value = (health.value * 2 - damage) % 100003;
+        health.hits++;
+    }
+}
+
+// Eight targets, each a share's
+[After(Many)]
+system Few(Gun gun, mut World world)
+{
+    mut var y = gun.heat * 0.01;
+    for (var i = 0; i < 12; i++) y = Math.Sin(y * 1.1 + 0.3) + Math.Cos(y * 0.7);
+    world.Edit<Health>(gun.few, health) { health.value = (health.value * 5 + gun.id + int(y)) % 100003; }
+}
+
+// Sixteen targets of one chunk: one share, which is one thread's as the whole log was
+[After(Few)]
+system One(Gun gun, mut World world)
+{
+    mut var y = gun.heat * 0.02;
+    for (var i = 0; i < 12; i++) y = Math.Sin(y * 1.2 + 0.4) + Math.Cos(y * 0.8);
+    world.Edit<Health>(gun.one, health) { health.hits = (health.hits * 3 + gun.id + int(y)) % 9973; }
+}
+
+// One target takes most of the entries
+[After(One)]
+system Hot(Gun gun, mut World world)
+{
+    mut var y = gun.heat * 0.03;
+    for (var i = 0; i < 12; i++) y = Math.Sin(y * 1.4 + 0.2) + Math.Cos(y * 0.6);
+    world.Edit<Health>(gun.aim, health)
+    {
+        health.value = (health.value * 3 + gun.id) % 100003;
+        health.hits = (health.hits * 2 + gun.power + int(y)) % 9973;
+    }
+}
+
+// Two names in one Edit, stored in one chunk: the entry is that chunk's share's
+[After(Hot)]
+system Pair(Gun gun, Rules rules, mut World world)
+{
+    mut var y = gun.heat * 0.04;
+    for (var i = 0; i < 12; i++) y = Math.Sin(y * 1.1 + 0.4) + Math.Cos(y * 0.5);
+    world.Edit<Health>(gun.pair, health), world.Edit<Armor>(gun.near, armor)
+    {
+        var left = armor.value - gun.power;
+        if (left < 0) health.value = (health.value * 3 + gun.id - left) % 100003;
+        else armor.dents = (armor.dents * 3 + gun.id) % 9973;
+        armor.value = (armor.value * 2 + health.hits + int(y)) % 9973;
+        if (health.value > rules.cap) health.value = rules.cap - gun.id % 11;
+        world.Set<Armor>(gun.pair, Armor { value = armor.value + 1, dents = health.hits });
+    }
+}
+
+// ...and stored in two: no share is the entry's, and that tick's log is one thread's from its first entry to its
+// last. The Edit before it is its target's share's until then.
+[After(Pair)]
+system Cross(Gun gun, mut World world)
+{
+    mut var y = gun.heat * 0.05;
+    for (var i = 0; i < 12; i++) y = Math.Sin(y * 1.2 + 0.5) + Math.Cos(y * 0.8);
+    world.Edit<Armor>(gun.pair, armor) { armor.value = (armor.value * 3 + gun.id) % 9973; }
+    world.Edit<Health>(gun.pair, health), world.Edit<Armor>(gun.far, armor)
+    {
+        armor.value = (armor.value * 2 + health.hits + gun.power + int(y)) % 9973;
+        health.hits = (health.hits * 5 + armor.dents + 1) % 9973;
+        armor.dents++;
+    }
+}
+
+// A Set and an Edit of one target from different rows: of a hub, by hundreds of rows, and of a target in any share
+[After(Cross)]
+system Plate(Gun gun, Time time, mut World world)
+{
+    mut var y = gun.heat * 0.06;
+    for (var i = 0; i < 12; i++) y = Math.Sin(y * 1.3 + 0.6) + Math.Cos(y * 0.9);
+    if ((gun.id + time.tick) % 4 == 0) world.Set<Armor>(gun.few, Armor { value = gun.power + int(y * 100), dents = gun.id });
+    if ((gun.id + time.tick) % 4 != 0)
+    {
+        world.Edit<Armor>(gun.few, armor)
+        {
+            armor.value = (armor.value * 3 + gun.id) % 9973;
+            armor.dents++;
+        }
+    }
+    if (gun.id % 3 == 0) world.Set<Armor>(gun.target, Armor { value = gun.id % 101, dents = gun.power });
+    if (gun.id % 3 != 0) world.Edit<Armor>(gun.target, armor) { armor.value = (armor.value * 7 + gun.id) % 9973; }
+}
+
+// It gathers into a singleton and edits: its singleton's entries in the rows' order with their rows' ends, on one
+// thread, beside the targets' shares. What its rows send is theirs.
+[After(Plate)]
+system Count(Gun gun, mut Tally tally, Time time, mut World world)
+{
+    mut var y = gun.heat * 0.07;
+    for (var i = 0; i < 12; i++) y = Math.Sin(y * 1.2 + 0.5) + Math.Cos(y * 0.8);
+    tally.shots += gun.power;
+    world.Edit<Health>(gun.target, health)
+    {
+        health.value = (health.value * 5 + gun.id) % 100003;
+        health.hits++;
+    }
+    tally.heat += y;
+    if (gun.id % 211 == 7) tally.ids.Add(gun.id);
+    world.Edit<Armor>(gun.few, armor) { armor.dents = (armor.dents * 3 + gun.id) % 9973; }
+    if ((gun.id + time.tick) % 50 == 0) Send(Seen { id = gun.id });
+}
+
+void Hit(mut World world, Entity target, int amount)
+{
+    world.Edit<Health>(target, health) { health.value = (health.value * 3 + amount) % 100003; }
+}
+
+// A function's write: its entry is its target's share's
+[After(Count)]
+system Strike(Gun gun, mut World world)
+{
+    mut var y = gun.heat * 0.075;
+    for (var i = 0; i < 12; i++) y = Math.Sin(y * 1.2 + 0.3) + Math.Cos(y * 0.9);
+    Hit(world, gun.target, gun.id + int(y));
+}
+
+// An Edit of an entity read from what the Edit around it edits: the row can't say whose share the entry is, so
+// this system's log is one thread's, in the rows' order, every tick
+[After(Strike)]
+system Chase(Gun gun, mut World world)
+{
+    mut var y = gun.heat * 0.08;
+    for (var i = 0; i < 12; i++) y = Math.Sin(y * 1.1 + 0.2) + Math.Cos(y * 0.7);
+    world.Edit<Link>(gun.few, link)
+    {
+        link.walked = (link.walked * 3 + gun.id + int(y)) % 9973;
+        world.Edit<Health>(link.next, health) { health.hits = (health.hits * 3 + link.walked) % 9973; }
+    }
+}
+
+int Checked(int hits)
+{
+    Debug.Assert(hits >= 0);
+    return hits;
+}
+
+// A block that calls a function that asserts: what a failing one prints comes in the order its calls run, so this
+// log is one thread's too. What Hit logs for it, which is a share's in Strike, is in the order pushed here with
+// the rest: its rows say so before they log anything.
+[After(Chase)]
+system Shout(Gun gun, mut World world)
+{
+    mut var y = gun.heat * 0.09;
+    for (var i = 0; i < 12; i++) y = Math.Sin(y * 1.3 + 0.1) + Math.Cos(y * 0.6);
+    Hit(world, gun.few, gun.id);
+    world.Edit<Health>(gun.target, health) { health.hits = (Checked(health.hits) * 5 + gun.id + int(y)) % 9973; }
+    Hit(world, gun.target, gun.power + int(y));
+}
+
+// What a put-off statement reads, when the log runs, of a component the system writes is its entry's target as
+// what it writes is. A read of the entity it writes, in the `if`
+// that decides the write: one entry, its target's share's, and what the `if` finds is what the rows before left
+[After(Shout)]
+system Guard(Gun gun, mut World world)
+{
+    mut var y = gun.heat * 0.11;
+    for (var i = 0; i < 4; i++) y = Math.Sin(y * 1.2 + 0.3) + Math.Cos(y * 0.7);
+    if (world.Get<Health>(gun.target).hits % 3 != 1)
+    {
+        world.Edit<Health>(gun.target, health) { health.hits = (health.hits * 5 + gun.id + int(y)) % 9973; }
+    }
+}
+
+// A block that reads the entity stored next to the one it edits: both in one chunk, so the entry is that chunk's
+// share's, with every entry that writes either
+[After(Guard)]
+system Lean(Gun gun, mut World world)
+{
+    mut var y = gun.heat * 0.12;
+    for (var i = 0; i < 4; i++) y = Math.Sin(y * 1.1 + 0.2) + Math.Cos(y * 0.6);
+    world.Edit<Health>(gun.pair, health)
+    {
+        health.value = (health.value * 3 + world.Get<Health>(gun.near).hits + gun.id + int(y)) % 100003;
+        health.hits = (health.hits * 2 + 1) % 9973;
+    }
+}
+
+// ...and one a chunk and a half away: an entry of two shares, so that tick's log is one thread's, in order
+[After(Lean)]
+system Reach(Gun gun, mut World world)
+{
+    mut var y = gun.heat * 0.13;
+    for (var i = 0; i < 4; i++) y = Math.Sin(y * 1.3 + 0.4) + Math.Cos(y * 0.8);
+    world.Edit<Health>(gun.pair, health)
+    {
+        health.value = (health.value * 3 + world.Get<Health>(gun.far).hits + gun.id + int(y)) % 100003;
+        health.hits = (health.hits * 2 + 1) % 9973;
+    }
+}
+
+// Guards that end the row, the first a TryGet, and what it found in the write: the rest of the row is one entry
+[After(Reach)]
+system Probe(Gun gun, mut World world)
+{
+    mut var y = gun.heat * 0.14;
+    for (var i = 0; i < 4; i++) y = Math.Sin(y * 1.2 + 0.1) + Math.Cos(y * 0.9);
+    if (!world.TryGet<Health>(gun.target, out var found)) return;
+    if (found.hits % 4 == 2) return;
+    world.Edit<Health>(gun.target, health)
+    {
+        health.value = (health.value * 7 + found.hits + gun.id + int(y)) % 100003;
+        health.hits = (health.hits + 3) % 9973;
+    }
+}
+
+// A read of an entity the row doesn't know (read from what the Edit around it edits), of a component the system
+// writes: which entries it shares an entity with depends on what the others leave, so this log is one thread's
+[After(Probe)]
+system Trail(Gun gun, mut World world)
+{
+    mut var y = gun.heat * 0.15;
+    for (var i = 0; i < 4; i++) y = Math.Sin(y * 1.1 + 0.3) + Math.Cos(y * 0.7);
+    world.Edit<Link>(gun.few, link) { link.walked = (link.walked * 3 + world.Get<Health>(link.next).hits + gun.id + int(y)) % 9973; }
+    world.Edit<Health>(gun.target, health) { health.hits = (health.hits * 3 + gun.power) % 9973; }
+}
+
+// A function that writes Armor and reads, when the log runs, a Health that it doesn't write and a system that
+// calls it does: the entity read is the entry's target in every system that reaches the function
+void Borrow(mut World world, Entity to, Entity from, int amount)
+{
+    world.Edit<Armor>(to, armor)
+    {
+        if (world.TryGet<Health>(from, out var lent)) armor.value = (armor.value * 3 + lent.hits + amount) % 9973;
+    }
+}
+
+[After(Trail)]
+system Lends(Gun gun, mut World world)
+{
+    mut var y = gun.heat * 0.16;
+    for (var i = 0; i < 4; i++) y = Math.Sin(y * 1.3 + 0.2) + Math.Cos(y * 0.6);
+    world.Edit<Health>(gun.pair, health) { health.hits = (health.hits * 3 + gun.id) % 9973; }
+    Borrow(world, gun.near, gun.far, gun.power + int(y));
+}
+
+// The targets' own systems, which wait for all of the above
+[After(Lends)]
+system Mend(mut Health health) { health.value += health.hits % 3; }
+
+event(Seen seen) OnSeen(mut Log log) { log.seen.Add(seen.id); }

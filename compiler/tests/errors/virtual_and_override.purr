@@ -1,0 +1,10 @@
+// expect: an override can't be virtual
+// expect: remove 'virtual'
+component Position { float value; }
+
+virtual override system Move(mut Position position)
+{
+    position.value += 1;
+}
+
+scene Main { }

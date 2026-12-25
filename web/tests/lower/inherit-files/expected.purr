@@ -1,0 +1,121 @@
+// Written by @purrnet/vite from the game's simulated TypeScript. Don't edit it: it's written again
+// each time the TypeScript changes, and purr's errors in it are said at the TypeScript's lines.
+settings
+{
+    title = "inherit-files";
+}
+
+scene Main { }
+
+component Pickup
+{
+}
+
+component Coin
+{
+    int bonusPoints = 5;
+}
+
+component JumpBoost
+{
+    float duration = 5.0;
+    int uses;
+}
+
+component Collector
+{
+    int score;
+    float boosted;
+    /// Any simulated object: a call on it after instanceof is the narrowed class's.
+    Entity near;
+    /// A Pickup: one under it after instanceof.
+    Entity<Pickup> next;
+}
+
+[Tick]
+system Pickup_spin(with Pickup, mut Transform purrTransform, Time purrTime, without JumpBoost)
+{
+    purrTransform.localRotation = (purrTransform.localRotation * quaternion.AxisAngle(float3(0, 1, 0), purrTime.delta));
+}
+
+int Coin_points(Coin purrSelf)
+{
+    return purrSelf.bonusPoints;
+}
+
+int JumpBoost_points()
+{
+    return 1;
+}
+
+/// Changes its own and the Pickup's components: handed the entity twice where it's called.
+void JumpBoost_lift(mut JumpBoost purrSelf, mut Transform purrTransform)
+{
+    purrSelf.uses += 1;
+    purrTransform.localPosition = (purrTransform.localPosition + float3(0, 1, 0));
+}
+
+[Tick]
+system JumpBoost_spin(with JumpBoost, mut Transform purrTransform, Time purrTime)
+{
+    Pickup_spin_base(purrTransform, purrTime);
+    purrTransform.localPosition = (purrTransform.localPosition + (float3(0, 1, 0) * (Math.Sin(purrTime.now * 3.0) * 0.01)));
+}
+
+[Tick]
+system Collector_collect(mut Collector purrSelf, Transform purrTransform, query (with Pickup) purrAllPickup, mut World purrWorld)
+{
+    foreach (var purrRow1 in purrAllPickup)
+    {
+        if (Math.Distance(purrWorld.Get<Transform>(purrRow1.entity).localPosition, purrTransform.localPosition) > 1.0)
+        {
+            continue;
+        }
+        purrSelf.score += Pickup_points_any(purrRow1.entity, purrWorld);
+        if (purrWorld.Has<JumpBoost>(purrRow1.entity))
+        {
+            purrSelf.boosted = purrWorld.Get<JumpBoost>(Entity<JumpBoost>(purrRow1.entity)).duration;
+        }
+        purrRow1.entity.Destroy();
+    }
+    Entity other = purrSelf.near;
+    if (purrWorld.Has<JumpBoost>(other))
+    {
+        purrWorld.Edit<JumpBoost>(Entity<JumpBoost>(other), purrEdit2), purrWorld.Edit<Transform>(Entity<JumpBoost>(other), purrEdit3)
+        {
+            JumpBoost_lift(purrEdit2, purrEdit3);
+        }
+        purrSelf.score += purrWorld.Get<JumpBoost>(Entity<JumpBoost>(other)).uses;
+    }
+    Entity<Pickup> next = purrSelf.next;
+    if (purrWorld.Has<JumpBoost>(next))
+    {
+        purrWorld.Edit<JumpBoost>(Entity<JumpBoost>(next), purrEdit4), purrWorld.Edit<Transform>(next, purrEdit5)
+        {
+            JumpBoost_lift(purrEdit4, purrEdit5);
+        }
+    }
+}
+
+event(EarlySpawned) Collector_start(with Main)
+{
+    Entity<Coin> coin = Spawn(Coin { bonusPoints = 7 }, Pickup, Transform);
+    Entity<JumpBoost> boost = Spawn(JumpBoost, Pickup, Transform);
+    Spawn(Collector { near = boost, next = Entity<Pickup>(coin) }, Transform);
+}
+
+/// Pickup.spin as a function, for super.spin() in an override
+void Pickup_spin_base(mut Transform purrTransform, Time purrTime)
+{
+    purrTransform.localRotation = (purrTransform.localRotation * quaternion.AxisAngle(float3(0, 1, 0), purrTime.delta));
+}
+
+/// Pickup.points called through a reference: the body that runs for the entity's class
+int Pickup_points_any(Entity<Pickup> purrTarget, World purrWorld)
+{
+    if (purrWorld.Has<Coin>(purrTarget))
+    {
+        return Coin_points(purrWorld.Get<Coin>(Entity<Coin>(purrTarget)));
+    }
+    return JumpBoost_points();
+}

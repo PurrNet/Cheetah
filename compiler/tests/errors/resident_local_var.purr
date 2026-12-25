@@ -1,0 +1,9 @@
+// expect: only extern functions can take a Resident
+singleton Physics
+{
+    Resident state;
+}
+
+void Keep(Resident state)
+{
+}

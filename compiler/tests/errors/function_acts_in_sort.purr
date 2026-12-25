@@ -1,0 +1,15 @@
+// expect: a comparison can't call 'Before', which sends 'Ping'
+// expect: call it before or after the sort
+event Ping { int n; }
+singleton Tally { List<int> scores; }
+scene Main { }
+bool Before(int a, int b)
+{
+    Send(Ping { n = a });
+    return a < b;
+}
+system Rank(mut Tally tally)
+{
+    tally.scores.Sort(a, b) { return Before(a, b); }
+}
+event(Ping ping) Heard() { }

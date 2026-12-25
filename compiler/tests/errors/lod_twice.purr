@@ -1,0 +1,6 @@
+// expect: 'ball' has two LOD attributes
+[LOD] [LOD] asset Mesh<Vertex3> ball = "../e2e/assets/lod/ball.glb";
+
+scene Main
+{
+}

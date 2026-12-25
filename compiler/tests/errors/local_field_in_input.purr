@@ -1,0 +1,8 @@
+// expect: an input's field can't be local
+scene Main { }
+
+input Controls
+{
+    float move;
+    local float smoothed;
+}

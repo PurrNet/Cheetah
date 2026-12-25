@@ -1,0 +1,28 @@
+{ "version": 1, "assembly": "Game",
+  "identities": [
+    { "name": "Shield", "class": "Shield", "file": "Shield.cs", "line": 5, "transform": false,
+      "fields": [
+        { "name": "hp", "key": "hp", "kind": "state", "serialized": true, "shape": 0, "default": "100" }
+      ],
+      "requires": [],
+      "methods": [],
+      "commands": [] },
+    { "name": "Wearer", "class": "Wearer", "file": "Wearer.cs", "line": 8, "transform": false,
+      "fields": [
+        { "name": "ticks", "key": "ticks", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "soaked", "key": "soaked", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "mended", "key": "mended", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "tries", "key": "tries", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "seen", "key": "seen", "kind": "state", "serialized": true, "shape": 0 }
+      ],
+      "requires": [],
+      "methods": [{ "purr": "Wearer_Tick", "method": "Tick", "kind": "simulate", "line": 17 }, { "purr": "Wearer_Mend", "method": "Mend", "kind": "simulate", "line": 27 }],
+      "commands": [] }
+  ],
+  "shapes": [
+    { "form": "number", "type": "int" }
+  ],
+  "enums": [],
+  "classes": [
+    { "name": "Rules", "class": "Rules", "file": "Rules.cs", "line": 10, "methods": [{ "purr": "Rules_Setup", "method": "Setup", "kind": "on", "line": 13 }], "commands": [] }
+  ] }

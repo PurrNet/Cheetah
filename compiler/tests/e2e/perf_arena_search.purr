@@ -1,0 +1,582 @@
+// The arena of perf_arena.purr as a game that asks for who is near writes it (`Match.FindAll` and an `if`), a system a
+// phase and a shot an entity: the public prediction benchmark's `framework-search`, as `purr-cs` lowers its C#
+// (PurrNet/unity-netcode-benchmark, prediction/Adapters/framework/ArenaSearch), but for how the actors are made
+// (`FrameworkArena_Fill`: the benchmark's are made by a command). For perf_arena.c.
+settings
+{
+    title = "ArenaSearch";
+    tickRate = 60;
+    maxPlayers = 100;
+}
+
+scene Main { }
+event(EarlySpawned) MakeArena(with Main) { Spawn(PredictionBench.FrameworkArena { }); }
+
+namespace PredictionBench
+{
+    component FrameworkArena
+    {
+        int wanted = 1024;
+    }
+
+    [Before(FrameworkArena_Begin)]
+    system FrameworkArena_Fill(FrameworkArena frameworkArena, mut FrameworkArenaStatics frameworkArenaStatics)
+    {
+        if (frameworkArenaStatics.Actors > 0) return;
+        frameworkArenaStatics.Actors = frameworkArena.wanted;
+        frameworkArenaStatics.Players = 8;
+        frameworkArenaStatics.Side = ArenaRules_Side(frameworkArena.wanted);
+        for (var i = 0; i < frameworkArena.wanted; i++)
+        {
+            if (i < 8) Spawn(Transform { }, FrameworkArenaBody { index = i }, FrameworkArenaLife { }, FrameworkArenaPilot { }, FrameworkArenaPush { }, Owner { player = PlayerID(i) });
+            else Spawn(Transform { }, FrameworkArenaBody { index = i }, FrameworkArenaLife { }, FrameworkArenaPilot { }, FrameworkArenaPush { });
+        }
+    }
+
+    component FrameworkArenaBody
+    {
+        int index;
+        int x;
+        int z;
+        int vx;
+        int vz;
+        int tile;
+    }
+
+    event(EarlySpawned) FrameworkArenaBody_OnEarlySpawned(mut FrameworkArenaBody frameworkArenaBody, mut FrameworkArenaLife life, mut FrameworkArenaPilot frameworkArenaPilot, FrameworkArenaStatics frameworkArenaStatics)
+    {
+        var born = ArenaRules_Born(frameworkArenaBody.index, frameworkArenaStatics.Side);
+        frameworkArenaBody.x = born.x;
+        frameworkArenaBody.z = born.z;
+        frameworkArenaBody.tile = ArenaRules_TileOf(frameworkArenaBody.x, frameworkArenaBody.z, frameworkArenaStatics.Side);
+        life.health = born.health;
+        life.wait = born.wait;
+        frameworkArenaPilot.aim = born.aim;
+    }
+
+    component FrameworkArenaLife
+    {
+        int health;
+        int wait;
+        int kills;
+        int deaths;
+        int shots;
+        int hits;
+    }
+
+    component FrameworkArenaPilot
+    {
+        int buttons;
+        int aim;
+        int lastSequence;
+    }
+
+    component FrameworkArenaPush
+    {
+        int x;
+        int z;
+    }
+
+    component FrameworkArenaShot
+    {
+        int x;
+        int z;
+        int aim;
+        int life;
+        int owner;
+        int victim;
+        Entity<FrameworkArenaLife> target;
+        bool killed;
+    }
+
+    system FrameworkArena_Command(mut FrameworkArenaPilot pilot, FrameworkDriveInput input, with Owner)
+    {
+        ArenaRules_Command(pilot.lastSequence, pilot.buttons, input.sequence, input.x, input.z);
+    }
+
+    system FrameworkArena_Begin(query (FrameworkArenaPilot frameworkArenaPilot) everyFrameworkArenaPilot, mut FrameworkArenaStatics frameworkArenaStatics, with FrameworkArena)
+    {
+        if (frameworkArenaStatics.Actors == 0) return;
+        mut var there = 0;
+        mut var done = 0;
+        foreach (var pilot in everyFrameworkArenaPilot)
+        {
+            there++;
+            if ((pilot.frameworkArenaPilot.buttons & ArenaRules_Stop) != 0) done++;
+        }
+        frameworkArenaStatics.Running = there == frameworkArenaStatics.Actors && (frameworkArenaStatics.Until > 0 ? frameworkArenaStatics.Tick < frameworkArenaStatics.Until : done < frameworkArenaStatics.Players);
+    }
+
+    system FrameworkArena_Script(mut FrameworkArenaPilot pilot, FrameworkArenaBody body, FrameworkArenaStatics frameworkArenaStatics)
+    {
+        if (!frameworkArenaStatics.Running || frameworkArenaStatics.Until == 0 || body.index >= frameworkArenaStatics.Players) return;
+        pilot.buttons = ArenaRules_Scripted(body.index, frameworkArenaStatics.Tick);
+    }
+
+    system FrameworkArena_Think(mut FrameworkArenaPilot pilot, FrameworkArenaBody body, query (FrameworkArenaBody frameworkArenaBody) everyFrameworkArenaBody, FrameworkArenaStatics frameworkArenaStatics)
+    {
+        if (!frameworkArenaStatics.Running || body.tile < 0 || body.index < frameworkArenaStatics.Players) return;
+        if (!ArenaRules_Thinks(body.index, frameworkArenaStatics.Tick)) return;
+        mut int best = 2147483647;
+        mut int target = -1;
+        mut int toX = 0;
+        mut int toZ = 0;
+        for (var z = -ArenaRules_Sight; z <= ArenaRules_Sight; z++)
+        {
+            for (var x = -ArenaRules_Sight; x <= ArenaRules_Sight; x++)
+            {
+                var tile = ArenaRules_TileNear(body.x, body.z, x, z, frameworkArenaStatics.Side);
+                foreach (var other in everyFrameworkArenaBody)
+                {
+                    if (other.frameworkArenaBody.tile != tile || other.frameworkArenaBody.index == body.index) continue;
+                    int dx = other.frameworkArenaBody.x - body.x;
+                    int dz = other.frameworkArenaBody.z - body.z;
+                    if (!ArenaRules_Nearer(dx, dz, other.frameworkArenaBody.index, best, target)) continue;
+                    best = ArenaRules_Away(dx, dz);
+                    target = other.frameworkArenaBody.index;
+                    toX = dx;
+                    toZ = dz;
+                }
+            }
+        }
+        pilot.buttons = ArenaRules_Thought(body.index, frameworkArenaStatics.Tick, target >= 0, toX, toZ);
+    }
+
+    system FrameworkArena_Aim(mut FrameworkArenaPilot pilot, FrameworkArenaBody body, FrameworkArenaStatics frameworkArenaStatics)
+    {
+        if (frameworkArenaStatics.Running && body.tile >= 0) pilot.aim = ArenaRules_Aim(pilot.buttons, pilot.aim);
+    }
+
+    system FrameworkArena_Move(mut FrameworkArenaBody body, FrameworkArenaPilot pilot, FrameworkArenaStatics frameworkArenaStatics)
+    {
+        if (!frameworkArenaStatics.Running || body.tile < 0) return;
+        ArenaRules_Move(body.x, body.z, body.vx, body.vz, pilot.buttons, frameworkArenaStatics.Side);
+        body.tile = ArenaRules_TileOf(body.x, body.z, frameworkArenaStatics.Side);
+    }
+
+    system FrameworkArena_Separate(mut FrameworkArenaPush push, FrameworkArenaBody body, query (FrameworkArenaBody frameworkArenaBody) everyFrameworkArenaBody, FrameworkArenaStatics frameworkArenaStatics)
+    {
+        push.x = 0;
+        push.z = 0;
+        if (!frameworkArenaStatics.Running || body.tile < 0) return;
+        for (var z = -1; z <= 1; z++)
+        {
+            for (var x = -1; x <= 1; x++)
+            {
+                var tile = body.tile + z * frameworkArenaStatics.Side + x;
+                foreach (var other in everyFrameworkArenaBody)
+                {
+                    if (other.frameworkArenaBody.tile != tile || other.frameworkArenaBody.index == body.index) continue;
+                    ArenaRules_Push(body.x - other.frameworkArenaBody.x, body.z - other.frameworkArenaBody.z, body.index < other.frameworkArenaBody.index, push.x, push.z);
+                }
+            }
+        }
+    }
+
+    system FrameworkArena_Pushed(mut FrameworkArenaBody body, FrameworkArenaPush push, FrameworkArenaStatics frameworkArenaStatics)
+    {
+        if (!frameworkArenaStatics.Running || body.tile < 0) return;
+        ArenaRules_Pushed(body.x, body.z, push.x, push.z, frameworkArenaStatics.Side);
+        body.tile = ArenaRules_TileOf(body.x, body.z, frameworkArenaStatics.Side);
+    }
+
+    system FrameworkArena_Fly(mut FrameworkArenaShot shot, query (FrameworkArenaBody frameworkArenaBody) everyFrameworkArenaBody, FrameworkArenaStatics frameworkArenaStatics)
+    {
+        if (!frameworkArenaStatics.Running) return;
+        if (!ArenaRules_Fly(shot.x, shot.z, shot.aim, shot.life, frameworkArenaStatics.Side))
+        {
+            this.Destroy();
+            return;
+        }
+        mut var victim = 2147483647;
+        int toX = (shot.x + ArenaRules_Radius) / ArenaRules_Tile;
+        int toZ = (shot.z + ArenaRules_Radius) / ArenaRules_Tile;
+        for (var z = (shot.z - ArenaRules_Radius) / ArenaRules_Tile; z <= toZ; z++)
+        {
+            for (var x = (shot.x - ArenaRules_Radius) / ArenaRules_Tile; x <= toX; x++)
+            {
+                var tile = z * frameworkArenaStatics.Side + x;
+                foreach (var body in everyFrameworkArenaBody)
+                {
+                    if (body.frameworkArenaBody.tile != tile || body.frameworkArenaBody.index >= victim) continue;
+                    if (!ArenaRules_Hits(shot.x, shot.z, shot.owner, body.frameworkArenaBody.index, body.frameworkArenaBody.x, body.frameworkArenaBody.z)) continue;
+                    victim = body.frameworkArenaBody.index;
+                    shot.target = Entity<FrameworkArenaLife>(body.entity);
+                }
+            }
+        }
+        if (victim == 2147483647) return;
+        shot.victim = victim;
+        this.Destroy();
+    }
+
+    system FrameworkArena_Hit(mut FrameworkArenaLife life, FrameworkArenaBody body, query (FrameworkArenaShot frameworkArenaShot) everyFrameworkArenaShot, FrameworkArenaStatics frameworkArenaStatics)
+    {
+        life.hits = 0;
+        if (!frameworkArenaStatics.Running || body.tile < 0) return;
+        foreach (var shot in everyFrameworkArenaShot)
+        {
+            if (shot.frameworkArenaShot.victim == body.index) life.hits++;
+        }
+    }
+
+    system FrameworkArena_Kill(mut FrameworkArenaShot shot, World world)
+    {
+        if (!world.TryGet<FrameworkArenaLife>(shot.target, out var target)) return;
+        shot.killed = ArenaRules_Kills(target.health, target.hits);
+    }
+
+    system FrameworkArena_Finish(mut FrameworkArenaLife life, mut FrameworkArenaBody body, FrameworkArenaPilot pilot, query (FrameworkArenaShot frameworkArenaShot) everyFrameworkArenaShot, FrameworkArenaStatics frameworkArenaStatics)
+    {
+        if (!frameworkArenaStatics.Running) return;
+        foreach (var shot in everyFrameworkArenaShot)
+        {
+            if (shot.frameworkArenaShot.killed && shot.frameworkArenaShot.owner == body.index) life.kills++;
+        }
+        switch (ArenaRules_Finish(life.health, life.wait, life.deaths, life.shots, pilot.buttons, life.hits))
+        {
+            case ArenaRules_Died:
+                body.tile = -1;
+                break;
+            case ArenaRules_Reborn:
+                body.vx = 0;
+                body.vz = 0;
+                ArenaRules_SpawnPoint(body.index, life.deaths, frameworkArenaStatics.Side, out body.x, out body.z);
+                body.tile = ArenaRules_TileOf(body.x, body.z, frameworkArenaStatics.Side);
+                break;
+            case ArenaRules_Fired:
+                Spawn(FrameworkArenaShot { x = body.x, z = body.z, aim = pilot.aim, life = ArenaRules_ShotLife, owner = body.index, victim = -1 });
+                break;
+        }
+    }
+
+    system FrameworkArena_End(mut FrameworkArenaStatics frameworkArenaStatics, with FrameworkArena)
+    {
+        if (frameworkArenaStatics.Running) frameworkArenaStatics.Tick++;
+    }
+
+    local singleton FrameworkCommand
+    {
+        int sequence;
+        int x;
+        int z;
+    }
+
+    int ArenaRules_Side(int actors)
+    {
+        mut var side = 12;
+        while (side * side < actors * 6) side++;
+        return side + 2;
+    }
+
+    ArenaActor ArenaRules_Born(int index, int side)
+    {
+        mut var actor = ArenaActor { health = ArenaRules_Health, aim = ArenaRules_Right, wait = index % ArenaRules_ShotWait };
+        ArenaRules_SpawnPoint(index, 0, side, out actor.x, out actor.z);
+        return actor;
+    }
+
+    int ArenaRules_TileOf(int x, int z, int side)
+    {
+        return z / ArenaRules_Tile * side + x / ArenaRules_Tile;
+    }
+
+    input FrameworkDriveInput
+    {
+        int sequence;
+        int x;
+        int z;
+
+        Sample(FrameworkCommand command)
+        {
+            sequence = command.sequence;
+            x = command.x;
+            z = command.z;
+        }
+    }
+
+    void ArenaRules_Command(mut int lastSequence, mut int buttons, int sequence, int x, int z)
+    {
+        if (sequence <= lastSequence) return;
+        lastSequence = sequence;
+        buttons = ArenaRules_Buttons(x, z);
+    }
+
+    const int ArenaRules_Stop = 32;
+
+    int ArenaRules_Scripted(int index, int tick)
+    {
+        var h = ArenaRules_Hash(index + 1000, tick / 24);
+        return (h & 15) | (h >> 4 & 1) * ArenaRules_Fire;
+    }
+
+    bool ArenaRules_Thinks(int index, int tick)
+    {
+        return (index + tick) % ArenaRules_ThinkEvery == 0;
+    }
+
+    const int ArenaRules_Sight = 3;
+
+    int ArenaRules_TileNear(int x, int z, int byX, int byZ, int side)
+    {
+        var tileX = x / ArenaRules_Tile + byX;
+        var tileZ = z / ArenaRules_Tile + byZ;
+        return tileX < 0 || tileZ < 0 || tileX >= side || tileZ >= side ? -2 : tileZ * side + tileX;
+    }
+
+    bool ArenaRules_Nearer(int dx, int dz, int index, int best, int bestIndex)
+    {
+        var away = ArenaRules_Away(dx, dz);
+        return away < best || (away == best && index < bestIndex);
+    }
+
+    int ArenaRules_Away(int dx, int dz)
+    {
+        return ArenaRules_Max(ArenaRules_Abs(dx), ArenaRules_Abs(dz));
+    }
+
+    int ArenaRules_Thought(int index, int tick, bool found, int dx, int dz)
+    {
+        if (!found) return ArenaRules_Hash(index, tick / 64) & 15;
+        mut var buttons = 0;
+        if (dx > ArenaRules_Radius) buttons |= ArenaRules_Right;
+        else if (dx < -ArenaRules_Radius) buttons |= ArenaRules_Left;
+        if (dz > ArenaRules_Radius) buttons |= ArenaRules_Up;
+        else if (dz < -ArenaRules_Radius) buttons |= ArenaRules_Down;
+        var across = ArenaRules_Abs(dx);
+        var along = ArenaRules_Abs(dz);
+        if (across < ArenaRules_Radius || along < ArenaRules_Radius || ArenaRules_Abs(across - along) < ArenaRules_Radius) buttons |= ArenaRules_Fire;
+        return buttons;
+    }
+
+    int ArenaRules_Aim(int buttons, int aim)
+    {
+        return ArenaRules_AxisX(buttons) != 0 || ArenaRules_AxisZ(buttons) != 0 ? buttons & 15 : aim;
+    }
+
+    void ArenaRules_Move(mut int x, mut int z, mut int vx, mut int vz, int buttons, int side)
+    {
+        vx = ArenaRules_Towards(vx, ArenaRules_AxisX(buttons) * ArenaRules_TopSpeed);
+        vz = ArenaRules_Towards(vz, ArenaRules_AxisZ(buttons) * ArenaRules_TopSpeed);
+        var toX = ArenaRules_SlideX(x, z, vx, side);
+        if (toX != x + vx) vx = 0;
+        x = toX;
+        var toZ = ArenaRules_SlideZ(x, z, vz, side);
+        if (toZ != z + vz) vz = 0;
+        z = toZ;
+    }
+
+    void ArenaRules_Push(int dx, int dz, bool lower, mut int pushX, mut int pushZ)
+    {
+        var across = ArenaRules_Abs(dx);
+        var along = ArenaRules_Abs(dz);
+        var away = ArenaRules_Max(across, along);
+        if (away >= 2 * ArenaRules_Radius) return;
+        var by = (2 * ArenaRules_Radius - away + 3) / 4;
+        if (across >= along) pushX += dx > 0 || (dx == 0 && lower) ? by : -by;
+        else pushZ += dz > 0 ? by : -by;
+    }
+
+    void ArenaRules_Pushed(mut int x, mut int z, int pushX, int pushZ, int side)
+    {
+        x = ArenaRules_SlideX(x, z, ArenaRules_Clamp(pushX, -64, 64), side);
+        z = ArenaRules_SlideZ(x, z, ArenaRules_Clamp(pushZ, -64, 64), side);
+    }
+
+    bool ArenaRules_Fly(mut int x, mut int z, int aim, mut int life, int side)
+    {
+        x += ArenaRules_AxisX(aim) * ArenaRules_ShotSpeed;
+        z += ArenaRules_AxisZ(aim) * ArenaRules_ShotSpeed;
+        life--;
+        return life > 0 && !ArenaRules_Wall(x / ArenaRules_Tile, z / ArenaRules_Tile, side);
+    }
+
+    const int ArenaRules_Radius = 180;
+
+    const int ArenaRules_Tile = 1024;
+
+    bool ArenaRules_Hits(int shotX, int shotZ, int owner, int index, int x, int z)
+    {
+        return index != owner && ArenaRules_Abs(shotX - x) < ArenaRules_Radius && ArenaRules_Abs(shotZ - z) < ArenaRules_Radius;
+    }
+
+    bool ArenaRules_Kills(int health, int hits)
+    {
+        return health > 0 && health - hits * ArenaRules_Damage <= 0;
+    }
+
+    int ArenaRules_Finish(mut int health, mut int wait, mut int deaths, mut int shots, int buttons, int hits)
+    {
+        if (wait > 0) wait--;
+        if (health <= 0)
+        {
+            if (wait > 0) return ArenaRules_Nothing;
+            health = ArenaRules_Health;
+            return ArenaRules_Reborn;
+        }
+        health = ArenaRules_Max(0, health - hits * ArenaRules_Damage);
+        if (health == 0)
+        {
+            deaths++;
+            wait = ArenaRules_RespawnWait;
+            return ArenaRules_Died;
+        }
+        if ((buttons & ArenaRules_Fire) == 0 || wait > 0) return ArenaRules_Nothing;
+        wait = ArenaRules_ShotWait;
+        shots++;
+        return ArenaRules_Fired;
+    }
+
+    const int ArenaRules_Died = 2;
+
+    const int ArenaRules_Reborn = 1;
+
+    void ArenaRules_SpawnPoint(int index, int life, int side, out int x, out int z)
+    {
+        for (var attempt = 0; ; attempt++)
+        {
+            var h = ArenaRules_Hash(index * 31 + attempt, life * 17 + 5);
+            var tileX = 1 + h % (side - 2);
+            var tileZ = 1 + h / 4096 % (side - 2);
+            if (ArenaRules_Wall(tileX, tileZ, side)) continue;
+            x = tileX * ArenaRules_Tile + ArenaRules_Tile / 2;
+            z = tileZ * ArenaRules_Tile + ArenaRules_Tile / 2;
+            return;
+        }
+    }
+
+    const int ArenaRules_Fired = 3;
+
+    const int ArenaRules_ShotLife = 40;
+
+    struct ArenaActor
+    {
+        int x;
+        int z;
+        int vx;
+        int vz;
+        int buttons;
+        int aim;
+        int health;
+        int wait;
+        int kills;
+        int deaths;
+        int lastSequence;
+        int shots;
+    }
+
+    const int ArenaRules_Health = 100;
+
+    const int ArenaRules_Right = 2;
+
+    const int ArenaRules_ShotWait = 15;
+
+    int ArenaRules_Buttons(int x, int z)
+    {
+        return (x & 15) | (z & 3) << 4;
+    }
+
+    int ArenaRules_Hash(int a, int b)
+    {
+        {
+            mut var h = (a * 73856093) ^ (b * 19349663);
+            h ^= h >> 13 & 0x7ffff;
+            h *= 1274126177;
+            h ^= h >> 16 & 0xffff;
+            return h & 0x7fffffff;
+        }
+    }
+
+    const int ArenaRules_Fire = 16;
+
+    const int ArenaRules_ThinkEvery = 8;
+
+    int ArenaRules_Max(int a, int b)
+    {
+        return a > b ? a : b;
+    }
+
+    int ArenaRules_Abs(int a)
+    {
+        return a < 0 ? -a : a;
+    }
+
+    const int ArenaRules_Left = 1;
+
+    const int ArenaRules_Up = 8;
+
+    const int ArenaRules_Down = 4;
+
+    int ArenaRules_AxisX(int buttons)
+    {
+        return (buttons >> 1 & 1) - (buttons & 1);
+    }
+
+    int ArenaRules_AxisZ(int buttons)
+    {
+        return (buttons >> 3 & 1) - (buttons >> 2 & 1);
+    }
+
+    int ArenaRules_Towards(int speed, int wanted)
+    {
+        return speed < wanted ? ArenaRules_Min(speed + ArenaRules_Acceleration, wanted) : ArenaRules_Max(speed - ArenaRules_Acceleration, wanted);
+    }
+
+    const int ArenaRules_TopSpeed = 48;
+
+    int ArenaRules_SlideX(int x, int z, int by, int side)
+    {
+        if (by == 0) return x;
+        var to = x + by;
+        var edge = by > 0 ? to + ArenaRules_Radius : to - ArenaRules_Radius;
+        var tile = edge / ArenaRules_Tile;
+        if (!ArenaRules_Wall(tile, (z - ArenaRules_Radius) / ArenaRules_Tile, side) && !ArenaRules_Wall(tile, (z + ArenaRules_Radius) / ArenaRules_Tile, side)) return to;
+        return by > 0 ? tile * ArenaRules_Tile - ArenaRules_Radius - 1 : (tile + 1) * ArenaRules_Tile + ArenaRules_Radius;
+    }
+
+    int ArenaRules_SlideZ(int x, int z, int by, int side)
+    {
+        if (by == 0) return z;
+        var to = z + by;
+        var edge = by > 0 ? to + ArenaRules_Radius : to - ArenaRules_Radius;
+        var tile = edge / ArenaRules_Tile;
+        if (!ArenaRules_Wall((x - ArenaRules_Radius) / ArenaRules_Tile, tile, side) && !ArenaRules_Wall((x + ArenaRules_Radius) / ArenaRules_Tile, tile, side)) return to;
+        return by > 0 ? tile * ArenaRules_Tile - ArenaRules_Radius - 1 : (tile + 1) * ArenaRules_Tile + ArenaRules_Radius;
+    }
+
+    int ArenaRules_Clamp(int a, int least, int most)
+    {
+        return a < least ? least : a > most ? most : a;
+    }
+
+    const int ArenaRules_ShotSpeed = 160;
+
+    bool ArenaRules_Wall(int tileX, int tileZ, int side)
+    {
+        return tileX <= 0 || tileZ <= 0 || tileX >= side - 1 || tileZ >= side - 1 || ArenaRules_Hash(tileX, tileZ) % 11 == 0;
+    }
+
+    const int ArenaRules_Damage = 25;
+
+    const int ArenaRules_Nothing = 0;
+
+    const int ArenaRules_RespawnWait = 90;
+
+    int ArenaRules_Min(int a, int b)
+    {
+        return a < b ? a : b;
+    }
+
+    const int ArenaRules_Acceleration = 6;
+
+    // The statics of `FrameworkArena` that the simulation's code reads or writes: one value each for the match
+    singleton FrameworkArenaStatics
+    {
+        int Tick;
+        int Actors;
+        int Players;
+        int Side;
+        int Until;
+        bool Running;
+    }
+}

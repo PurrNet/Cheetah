@@ -1,0 +1,9 @@
+// expect: 'Big' is 256, but a byte can only hold 0 to 255
+// expect: use a bigger type, like 'flags enum Mask : ushort'
+flags enum Mask : byte { A, Big = 256 }
+scene Main { }
+singleton Board { Mask mask; }
+system Set(mut Board board)
+{
+    board.mask = Mask.A;
+}

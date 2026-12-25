@@ -1,0 +1,122 @@
+// What a run of a system's rows keeps of what is above them, and the rows that ask nothing.
+// The line is the one a Unity script's
+// FollowTransform is lowered to: `transform.position = ...` on every entity every tick.
+//
+// Carts move. Crates are under carts, twenty-four to a cart and side by side in their table, so a run of their rows
+// walks up from the first under a cart and has the cart's matrix, and its inverse, for the rest. One cart is where
+// the world starts and never moves (the identity above its crates), and every eighth is scaled to nothing (a matrix
+// with no inverse: position cannot be set through it). Loose crates are of an archetype nothing puts under
+// anything: the same system's rows of them are run by its root form, which asks nothing. Some crates are under a
+// pallet, which holds no Transform: they have a parent and nothing above them that places them, so position is
+// their localPosition to the bit, a zero's sign with it. Nodes are under nodes,
+// in threes whose rows run child, parent, child: the parent's row moves it between its two children's rows, in one
+// table, so nothing of what the first walked up to is the last's.
+//
+// Each records what it read and what it left: the test works the same out from the world, bit for bit.
+//
+// With PLAIN (purrc_position_own_codegen compiles it; nothing runs it) a crate's cart is given by a plain Entity,
+// which can name any entity. Which entities can be under something is still known, the crates and not the loose
+// ones, but a crate can then be above a crate as far as the compiler knows: the loose crates' rows are still the
+// root form's, and no run keeps anything.
+
+component Cart { int id; float3 velocity; }
+component Crate { int id; float3 at; float3 put; }
+component Loose { }
+component Pallet { }
+component Node { int id; float3 at; }
+
+// What the test looks at, each list in the order they were made: a crate's cart is carts[its place / 24], and the
+// nodes are in threes, the second the parent of the first and the third
+singleton Yard
+{
+    List<Entity> carts;
+    List<Entity> crates;
+    List<Entity> loose;
+    List<Entity> palleted;
+    List<Entity<Node>> nodes;
+}
+
+scene Main { }
+
+event(EarlySpawned) Setup(with Main, mut Yard yard)
+{
+    for (var i = 0; i < 96; i++)
+    {
+        var turn = quaternion.AxisAngle(Math.Normalize(float3(0.3, 1, 0.2)), float(i) * 0.37);
+        var cart = Spawn(Transform { localPosition = i == 0 ? float3(0) : float3(float(i % 13) * 2.5, float(i % 4), float(i % 11) * -1.75),
+                                     localRotation = i % 4 == 0 ? quaternion.identity : turn,
+                                     localScale = i % 8 == 4 ? float3(0) : i == 0 ? float3(1) : float3(1 + float(i % 3) * 0.5) },
+                         Cart { id = i, velocity = i == 0 ? float3(0) : float3(float(i % 7) - 3, 0, float(i % 5) - 2) });
+        yard.carts.Add(cart);
+        for (var k = 0; k < 24; k++)
+        {
+            var crate = Spawn(Transform { localPosition = float3(float(k % 5) * 0.5, float(k % 3), float(k) * 0.25 - 1) },
+                              Crate { id = i * 24 + k });
+#if PLAIN
+            crate.SetParent(yard.carts[i], false);
+#else
+            crate.SetParent(cart, false);
+#endif
+            yard.crates.Add(crate);
+        }
+        yard.loose.Add(Spawn(Transform { localPosition = float3(float(i), 1, -0.0) }, Crate { id = 10000 + i }, Loose));
+    }
+    for (var i = 0; i < 4; i++)
+    {
+        var pallet = Spawn(Pallet);
+        for (var k = 0; k < 6; k++)
+        {
+            var crate = Spawn(Transform { localPosition = float3(float(k), -0.0, -0.0) }, Crate { id = 20000 + i * 6 + k });
+            crate.SetParent(pallet, false);
+            yard.palleted.Add(crate);
+        }
+    }
+    // Every node is made by the one Spawn below: a system's rows go in the order of their entities' keys, and a
+    // key is the place in the code that made the entity and how many it had made, so these are in the order they
+    // were made (the test asks the keys). The middle one of each three is then the parent of the other two: by
+    // references that say what they are of, so what can be under what is still known (a plain Entity's SetParent
+    // could put anything under anything).
+    for (var i = 0; i < 60; i++)
+    {
+        var middle = i % 3 == 1;
+        yard.nodes.Add(Spawn(Transform { localPosition = middle ? float3(float(i % 6) * 0.5, 1, float(i % 7)) : float3(float(i % 3) - 0.5, float(i % 4), float(i % 5)),
+                                         localRotation = middle ? quaternion.AxisAngle(float3(0, 1, 0), float(i) * 0.11) : quaternion.identity,
+                                         localScale = middle ? float3(1.5) : float3(1) },
+                             Node { id = i }));
+    }
+    for (var i = 0; i < 60; i += 3)
+    {
+        yard.nodes[i].SetParent(yard.nodes[i + 1], false);
+        yard.nodes[i + 2].SetParent(yard.nodes[i + 1], false);
+    }
+}
+
+// The writer of the Transforms the crates read. A cart is never under anything. Work enough that a tick is worth
+// threads, on the web too, which asks three times the work of one (the loop is at its end, 1, long before it stops)
+system MoveCarts(mut Transform transform, Cart cart, Time time)
+{
+    mut var y = float(cart.id) * 0.001;
+    for (var i = 0; i < 12000; i++) y = Math.Max(y * 0.5, Math.Min(y + 0.25, 1));
+    transform.localPosition += cart.velocity * (y * time.dt);
+}
+
+// The line: where it is, a step from there, and where that left it. A crate under a cart reads the cart's Transform
+// and waits for MoveCarts; no crate is above another, so its rows are on threads, and a run of them keeps the cart
+// it last walked up to. A loose crate's rows ask nothing. Its loop, which ends at 1 too, makes a row work enough
+// that a table's page is run in pieces: a piece starts in the middle of a cart's crates as readily as at the first.
+system Stack(mut Transform transform, mut Crate crate)
+{
+    mut var y = float(crate.id % 7) * 0.001;
+    for (var i = 0; i < 200; i++) y = Math.Max(y * 0.5, Math.Min(y + 0.25, 1));
+    crate.at = transform.position;
+    transform.position = crate.at + float3(0.25, 0, 0.125 * float(1 + crate.id % 3)) * y;
+    crate.put = transform.position;
+}
+
+// A node is under a node: a row reads what another row of the same system writes, so they go in their entities'
+// order, on one thread, and each walks up for itself and works out its own inverse
+system Sway(mut Transform transform, mut Node node)
+{
+    node.at = transform.position;
+    transform.position = node.at + float3(0.5, 0, 0.25);
+}

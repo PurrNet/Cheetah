@@ -1,0 +1,5 @@
+event(EarlySpawned) Rig(with Main)
+{
+    Spawn(ASimulatedActor { Tags = ["Wolf", "Grey"] }, AWearer, Transform { });
+    Spawn(ASimulatedActor { Tags = ["Rabbit"] }, AWearer { Hunts = "" }, Transform { });
+}

@@ -1,0 +1,46 @@
+// Generated from the project's simulated GDScript by Purr's Godot addon. Do not edit: edit the scripts.
+settings { title = "Test"; tickRate = 60; maxPlayers = 16; }
+scene Main { }
+component GodotSource { int node; } // Which node of the main scene an entity stands for
+component GodotScene { int scene; } // Which scene an entity code instantiated stands for
+
+component Ball
+{
+    int strokes = 0;
+    int best = 0;
+    float3 speed = float3(0, 0, 0);
+}
+
+component Course
+{
+    int total = 0;
+}
+
+[Tick]
+system Course__step(mut Course course, mut World world, query (with Ball) everyBall)
+{
+    foreach (var ball in everyBall)
+    {
+        world.Edit<Ball>(ball.entity, edited) { edited.strokes += 1; }
+        world.Edit<Ball>(ball.entity, edited) { edited.speed.x = 2.0; }
+        if (world.Get<Ball>(ball.entity).strokes > world.Get<Ball>(ball.entity).best)
+        {
+            { var given0 = world.Get<Ball>(ball.entity).strokes; world.Edit<Ball>(ball.entity, edited) { edited.best = given0; } }
+        }
+        course.total += world.Get<Ball>(ball.entity).strokes + int(world.Get<Ball>(ball.entity).speed.x);
+    }
+}
+
+event(EarlySpawned) FillMain(with Main)
+{
+}
+
+// What this machine's code hears of Purr's own events (the runner's signals)
+[Embed] local event(PlayerJoined heard) PurrEmbed_PlayerJoined() { }
+[Embed] local event(verified PlayerJoined heard) PurrEmbed_PlayerJoined_Verified() { }
+[Embed] local event(PlayerLeft heard) PurrEmbed_PlayerLeft() { }
+[Embed] local event(verified PlayerLeft heard) PurrEmbed_PlayerLeft_Verified() { }
+[Embed] local event(verified Spawned heard) PurrEmbed_Spawned_Verified() { }
+[Embed] local event(verified Destroyed heard) PurrEmbed_Destroyed_Verified() { }
+[Embed] local event(verified Shown heard) PurrEmbed_Shown_Verified() { }
+[Embed] local event(verified Hidden heard) PurrEmbed_Hidden_Verified() { }

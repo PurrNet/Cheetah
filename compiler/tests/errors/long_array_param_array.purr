@@ -1,0 +1,9 @@
+// expect: 'line' holds an array of more than 4096 elements, so it must be 'mut': 'mut float[96000] line'
+float Twice(float[96000] line)
+{
+    return line[0] * 2;
+}
+
+scene Main
+{
+}

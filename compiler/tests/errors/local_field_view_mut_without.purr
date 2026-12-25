@@ -1,0 +1,12 @@
+// expect: a view can't change 'Body', which is match state
+scene Main { }
+
+component Body
+{
+    float3 pos;
+}
+
+view Nudge(mut Body body)
+{
+    Debug.Log($"at {body.pos}");
+}

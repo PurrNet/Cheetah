@@ -1,0 +1,5 @@
+// expect: 'maxStack' needs a constant value, because a data row is fixed at build time
+// expect: use literals, constants, prefab names, other rows like 'Item.Sword', and lists and structs of those
+data Item { int maxStack = 99; }
+data Item Sword { maxStack = Random.NextInt(6) }
+scene Main { }

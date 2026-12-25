@@ -1,0 +1,19 @@
+prefab Dart
+{
+    offered Transform { localPosition = float3(0, 0, 0) };
+    Shot { power = 1 };
+}
+prefab Footman
+{
+    offered Transform { localPosition = float3(0, 0, 0) };
+    Unit { team = 1 };
+}
+prefab Flare
+{
+    offered Transform { localPosition = float3(0, 9, 0) };
+}
+prefab Tower
+{
+    offered Transform { localPosition = float3(4, 0, 0) };
+    Launcher { shotPrefab = Dart, unitPrefab = Footman, flarePrefab = Flare };
+}

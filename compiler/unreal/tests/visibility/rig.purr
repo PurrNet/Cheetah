@@ -1,0 +1,7 @@
+// A seat of the 1st player's, and the dealer's friend, of the 3rd's, and the dealer
+event(EarlySpawned) Rig(with Main)
+{
+    Entity seat = Spawn(ASimulatedActor, ASeat, UHand, UNotes, Transform { }, Owner { player = PlayerID(1) });
+    Entity other = Spawn(ASimulatedActor, AClue { Number = 2 }, Transform { }, Owner { player = PlayerID(3) });
+    Spawn(ASimulatedActor, ADealer { Seat = seat, Other = other }, Transform { });
+}

@@ -1,0 +1,5 @@
+// What a level would
+event(EarlySpawned) Rig(with Main)
+{
+    Spawn(ASimulatedActor, AAbacus, Transform { });
+}

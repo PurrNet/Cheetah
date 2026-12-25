@@ -1,0 +1,8 @@
+// expect: rows of Item have no order, so they can't be compared with '<'
+// expect: use '==' or '!=', or compare one of their fields
+data Item { int maxStack = 99; }
+data Item Sword { }
+data Item Axe { }
+singleton Shop { Item item; bool first; }
+scene Main { }
+system Pick(mut Shop shop) { shop.first = shop.item < Item.Axe; }

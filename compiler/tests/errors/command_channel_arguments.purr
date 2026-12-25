@@ -1,0 +1,5 @@
+// expect: Channel needs one enum member: [Channel(Channels.Uploads)]
+enum Channels { Chat, Uploads }
+[Channel(Channels.Chat, Channels.Uploads)]
+command(string text) Say(PlayerID sender) { }
+scene Main { }

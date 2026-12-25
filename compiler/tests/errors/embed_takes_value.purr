@@ -1,0 +1,5 @@
+// expect: Embed only works on views, local workers and local handlers of built-in match events, not 'PurrEmbed_Spawned'
+scene Main { }
+component Ball { int n; }
+[Embed]
+local event(Spawned heard) PurrEmbed_Spawned(Ball ball) { }

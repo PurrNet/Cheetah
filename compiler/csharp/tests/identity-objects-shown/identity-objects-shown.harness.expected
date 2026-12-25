@@ -1,0 +1,27 @@
+== Lamp ==
+once 2048525633: Tick, line 37, the event PurrShown_Game_bool, a0 = true
+    GameObject.SetActive(true)
+once 1171394667: Tick, line 38, the event PurrShown_Game_int, a0 = 100
+    GameObject.SetActive(true)
+    GameObject.SetActive(true)
+    GameObject.SetActive(true)
+once 446293884: Tick, line 39, the event PurrShown_Game
+    (nothing)
+once 722381021: Tick, line 40, the event PurrShown_Game
+    GameObject.SetActive(false)
+once 274765961: Tick, line 41, the event PurrShown_Game
+    threw NullReferenceException at Lamp.cs:41
+a line the class doesn't have
+    not played
+with no `glow`
+    once 2048525633: NullReferenceException at Lamp.cs:37
+    once 722381021: NullReferenceException at Lamp.cs:58
+    once 274765961: NullReferenceException at Lamp.cs:41
+with no `hearts`
+    once 1171394667: NullReferenceException at Lamp.cs:38
+    once 274765961: NullReferenceException at Lamp.cs:41
+with no `panels`
+    once 446293884: NullReferenceException at Lamp.cs:39
+    once 274765961: NullReferenceException at Lamp.cs:41
+with no `sparks`
+    once 274765961: NullReferenceException at Lamp.cs:41

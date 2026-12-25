@@ -1,0 +1,145 @@
+// Generated from the project's simulated C++ by purr. Do not edit: edit the C++.
+settings { title = "parts"; tickRate = 60; maxPlayers = 16; zUp = true; meter = 100; }
+scene Main { }
+
+component ASimulatedActor
+{
+}
+
+component USimulatedComponent
+{
+}
+
+event FHarm
+{
+    int Amount = 1;
+}
+
+component UHealth
+{
+    int Hp = 10;
+    int Healed = 0;
+    int Woken = 0;
+}
+
+component UArmor
+{
+    int Plates = 2;
+}
+
+component UPack
+{
+    List<int> Things;
+    Entity Last;
+}
+
+component AKnight
+{
+    Entity Foe;
+    int Ticks = 0;
+}
+
+[Tick]
+[Before(AKnight_March)]
+system UHealth_Regenerate(mut UHealth self, Time purrTime)
+{
+    if ((purrTime.tick % 4 == 0) && !UHealth_IsFull(self))
+    {
+        UHealth_Heal(1, self);
+    }
+}
+
+event(EarlySpawned) UHealth_Wake(mut UHealth self, Transform purrPlace)
+{
+    self.Woken = 1;
+    Debug.Log($"woke with {self.Hp} at {double(purrPlace.position.x):F0}");
+}
+
+event(FHarm Harm) UHealth_Hurt(mut UHealth self, World purrWorld)
+{
+    Entity purrMe = this;
+    self.Hp -= Harm.Amount;
+    Entity Knight = (purrWorld.Has<AKnight>(purrMe) ? purrMe : default);
+    Debug.Log($"hurt to {self.Hp}, of a knight {(purrWorld.Has<AKnight>(Knight) ? 1 : 0)} at {purrWorld.Get<AKnight>(Knight).Ticks}");
+    if (self.Hp <= 0)
+    {
+        purrMe.Destroy();
+    }
+}
+
+command(int By) UHealth_Cheat(PlayerID Sender, mut UHealth self)
+{
+    self.Hp = By;
+}
+
+void UHealth_Heal(int By, mut UHealth self)
+{
+    self.Hp += By;
+    self.Healed++;
+}
+
+bool UHealth_IsFull(UHealth self)
+{
+    return self.Hp >= 10;
+}
+
+event(FHarm Harm) UArmor_Dent(mut UArmor self, mut World purrWorld)
+{
+    Entity purrMe = this;
+    if (self.Plates > 0)
+    {
+        self.Plates--;
+    }
+    {
+        Entity Beside = (purrWorld.Has<UPack>(purrMe) ? purrMe : default);
+        if (Beside != default)
+        {
+            purrWorld.Edit<UPack>(Beside, purrOtherUPack) { UPack_Keep(100 + self.Plates, purrMe, purrOtherUPack); }
+        }
+    }
+}
+
+void UPack_Keep(int Thing, Entity From, mut UPack self)
+{
+    self.Things.Add(Thing);
+    self.Last = From;
+}
+
+[Tick]
+[After(AKnight_March)]
+system UPack_Carry(UPack self, mut Transform purrPlace)
+{
+    purrPlace.position = purrPlace.position + (float3(self.Things.count, 0, 0));
+}
+
+[Tick]
+system AKnight_March(mut AKnight self, mut UArmor self_UArmor, mut UHealth self_UHealth, mut UPack self_UPack, Transform purrPlace, mut World purrWorld, query (UHealth purrUHealth) everyUHealth)
+{
+    Entity purrMe = this;
+    self.Ticks++;
+    if ((self.Ticks == 2) && (purrWorld.Has<AKnight>(self.Foe)))
+    {
+        self_UArmor.Plates = 5;
+        UHealth_Heal(3, self_UHealth);
+        UPack_Keep(7, self.Foe, self_UPack);
+        purrWorld.Edit<UHealth>(self.Foe, purrOther) { purrOther.Hp = 6; }
+        purrWorld.Edit<UHealth>(self.Foe, purrOtherUHealth) { UHealth_Heal(1, purrOtherUHealth); }
+        purrWorld.Edit<UPack>(self.Foe, purrOtherUPack) { UPack_Keep(8, purrMe, purrOtherUPack); }
+        self.Foe.Send(FHarm { Amount = 2 });
+        Spawn(Class_AKnight, AKnight { Ticks = 7 }, UHealth { Hp = 4 }, UArmor { Plates = 1 }, Transform { localPosition = float3(50, 0, 0) });
+    }
+    if (self.Ticks == 9)
+    {
+        mut int All = 0;
+        foreach (var purrRow1 in everyUHealth)
+        {
+            All += purrRow1.purrUHealth.Hp;
+        }
+        Debug.Log($"{self_UArmor.Plates} plates, {self_UHealth.Hp} hp healed {self_UHealth.Healed}, {self_UPack.Things.count} things at {double(purrPlace.position.x):F0}, {All} in all");
+        if (purrWorld.Has<AKnight>(self.Foe))
+        {
+            self.Foe.Send(FHarm { Amount = 20 });
+        }
+    }
+}
+

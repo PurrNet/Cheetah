@@ -1,0 +1,5 @@
+// expect: 'Item' has no field 'maxStak'
+// expect: did you mean 'maxStack'?
+data Item { int maxStack = 99; }
+data Item Sword { maxStak = 1 }
+scene Main { }

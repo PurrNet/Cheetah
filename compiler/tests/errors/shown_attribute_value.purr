@@ -1,0 +1,6 @@
+// expect: Shown takes no arguments: '[Shown]'
+scene Main { }
+[Shown(2)]
+event Played { Entity self; int line; float volume; }
+system Play(Time time) { Send(Played { line = 3 }); }
+local event(Played played) Hear() { }

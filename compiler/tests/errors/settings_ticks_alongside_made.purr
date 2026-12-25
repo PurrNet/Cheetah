@@ -1,0 +1,3 @@
+// expect: ticksAlongsideViews must be true or false
+settings { ticksAlongsideViews = !false; }
+scene Main { }

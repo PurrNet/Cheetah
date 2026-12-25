@@ -1,0 +1,10 @@
+// expect: 'bakes' is a local field of 'Box', so methods can't use it
+scene Main { }
+
+component Box
+{
+    float3 pos;
+    local int bakes;
+
+    bool Baked() { return bakes > 0; }
+}

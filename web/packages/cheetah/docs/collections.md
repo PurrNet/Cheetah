@@ -1,0 +1,102 @@
+<!-- Written by the framework's docs tool from its shared page collections.md: edit that page and write it again, not this file. -->
+
+# Lists, maps and sets in match state
+
+Your simulated code keeps its state in the lists, maps and sets you already use. They are the match's state like any
+other field: sent, rolled back, replayed and checked every tick, the same on every machine. You call the methods you
+know. The few that can't mean the same thing in a match are refused on the line, with what to write instead.
+
+```ts
+import { command, Match, simulate, Simulated, type i32, type PlayerID, type Sender } from "@purrnet/cheetah";
+
+export class Scoreboard extends Simulated {
+    recent: i32[] = [];
+    names: string[] = ["zeta", "Alpha", "beta"];
+    scores = new Map<PlayerID, i32>();
+    opened = new Set<i32>();
+    total: i32 = 0;
+
+    @command score(sender: Sender) {
+        const now = (this.scores.get(sender) ?? 0) + 1;
+        this.scores.set(sender, now);
+        this.recent.push(Match.tick);
+        if (this.recent.length > 5) this.recent.splice(0, 1);
+        this.opened.add(now);
+    }
+
+    @simulate tally() {
+        this.names.sort();                        // "Alpha", "beta", "zeta" on every machine
+        this.total = 0;
+        for (const [, n] of this.scores) this.total += n;   // in the order the keys were added
+        if (this.opened.has(3) && !this.names.includes("three")) this.names.push("three");
+    }
+}
+```
+
+## What you can call
+
+`T[]`, `Map<K, V>` and `Set<T>`, each with its element type written: `i32[]`, `new Map<PlayerID, i32>()`,
+`new Set<i32>()`. An untyped `[]`, `new Map()` or `new Set()`, `any[]`, a `readonly` list and a list of lists are
+refused (`PTS0001`).
+
+| Collection | What works |
+|---|---|
+| `T[]` | `length`, `[i]`, `push`, `pop`, `shift`, `splice(i, 1)` (take one out), `splice(i, 0, x)` (put one in), `includes`, `indexOf`, `sort` (with a numeric comparison, or none for `string[]`), `filter`, `map`, `some`, `every`, `find`, `findIndex`, `reduce`, `length = 0`, `[...items]`, `for...of` |
+| `Map<K, V>` | `size`, `get(k) ?? d`, `set`, `has`, `delete`, `clear`, `new Map(m)`, `for (const [k, v] of map)`, `keys()` and `values()` in a `for...of` |
+| `Set<T>` | `size`, `add`, `has`, `delete`, `clear`, `new Set(s)`, `for...of` |
+
+A map's and a set's keys are `i32`, `string`, `PlayerID` or a simulated object; a `number` key is refused (`PTS0001`,
+naming `i32`). A list holds numbers, booleans, strings, `Vec2`s, `Vec3`s, `Quat`s, players or simulated objects.
+The methods that take a function take it written there, `items.filter(x => x > 3)`, and none makes a call for each item.
+`forEach`, `concat` and `slice(a, b)` of a list are refused (`PTS0002`): write a `for...of`.
+
+**A list, a map or a set is copied where TypeScript would share it.** One put whole in a variable, a field or a
+return is a new one (`[]`, `new Map<K, V>()`, a call's) or a copy you write (`[...this.items]`, `new Map(m)`,
+`new Set(s)`). One handed to a method is read there, never changed.
+
+## Where it differs
+
+Nothing a simulated game does can stop a tick with an exception, and nothing touches memory it shouldn't. Where the
+language would throw or fail, the match goes on by one rule: a read past the end of a list, or of a key that isn't
+there, gives the type's zero, and a write past the end does nothing.
+
+In simulated code, `pop()` on an empty list gives the element type's zero. TypeScript still checks the standard
+array signature, so `todo.pop()` on an `i32[]` can have type `i32 | undefined` (`PTS0010` when used as an `i32`).
+Write `const at: i32 = todo.pop()!;` in simulated code. The `!` only affects type checking. If zero is a valid
+item and you need to distinguish an empty list, check `todo.length` before popping. In ordinary JavaScript an
+empty array's `pop()` returns `undefined`.
+
+`charAt` past the end of a text gives `""`.
+
+**Order.** A map and a set go through their keys in the order they were added, always, on every machine.
+
+**What is in a collection isn't blended between ticks.** A frame sees its latest tick, so a position kept in a list moves in
+steps on screen. Make each thing that moves [a simulated object of its own](views.md#motion-between-ticks-is-drawn-for-you),
+and it's drawn smoothly with no code of yours.
+
+**Sorting** is stable: equal elements keep their order. Text is sorted ordinally, by each character's number in
+Unicode, the same on every machine: every capital comes before every small letter, so `"Banana"` comes before
+`"apple"`.
+
+`localeCompare` is refused (`PTS0002`): compare with `<` and `>`, or `names.sort()`. A text's `length`, `indexOf`,
+`slice` and `charAt` count characters, where TypeScript counts UTF-16 units: the two differ only past U+FFFF (an
+emoji is one character here, two units there).
+
+## What is refused, and what to write
+
+| You write | Why | Write instead |
+|---|---|---|
+| `const pick = this.items; pick.push(2);` | in TypeScript `pick` is the field; in the match it would be a copy | `this.items.push(2);`, or copy it on purpose: `const pick = [...this.items];` |
+| `items.push(...more)`, `const n = items.push(x)` | `push` takes values one at a time, and gives nothing back | push each in a loop, on a line of its own |
+| `items.splice(i, 2)`, `items.splice(i, 1, x)` | `splice` takes one out or puts one in | one `splice` for each |
+| `items.sort()` of a list that isn't of text | it would sort numbers as text | `items.sort((a, b) => a - b)` |
+| `a === b` of lists, maps or sets | it would ask whether they are one object | compare their sizes and elements in a loop |
+| a list, a map or a set in an `Input` | an input is sent every tick, and holds plain values | a number for each, or a command |
+| a `string[]`, a `Map` or a `Set` as a command's parameter | a command carries text and plain lists | send each text in a command of its own |
+
+Every message names the line and says what to write.
+
+## Reading them from the page
+
+The page reads a list as a frozen array, a map as a `Map` and a set as a `Set`, in the order the match keeps, with
+simulated objects as the live objects. Text is a plain string.

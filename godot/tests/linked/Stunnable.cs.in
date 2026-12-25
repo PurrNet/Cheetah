@@ -1,0 +1,20 @@
+using Godot;
+using PurrNet.Cheetah;
+
+// Test-only: a SimulatedComponent child of a Guard, whose fields go on the Guard's entity (Guard.cs), or of a plain Node3D
+// (Post), which is an entity for it.
+public partial class Stunnable : SimulatedComponent
+{
+    [Export] public int Hits = 1;
+    [Export] public float SecondsLeft = 1f;
+    public int Ticks;
+    [Local] public bool SameEntity;
+
+    [Simulate]
+    void Count() => Ticks++;
+
+    // This machine's: the node is bound to its parent's entity (a Guard's, or the one a plain node is), which is in the
+    // match
+    [View]
+    void Check() => SameEntity = Alive && (GetParent() is not Guard guard || Entity.Equals(guard.Entity));
+}

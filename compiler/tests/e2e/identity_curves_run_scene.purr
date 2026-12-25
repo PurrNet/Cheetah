@@ -1,0 +1,6 @@
+// What Unity's bake declares for a scene: its two objects are objects.tprefab's Director and Racer.
+event(EarlySpawned) Fill(with Main)
+{
+    Spawn(Director);
+    Spawn(Racer);
+}

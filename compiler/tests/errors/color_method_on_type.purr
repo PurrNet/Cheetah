@@ -1,0 +1,7 @@
+// expect: 'WithAlpha' must be called on a color
+scene Main { }
+view Glow()
+{
+    Color faded = Color.WithAlpha(0.5);
+    Debug.Log($"{faded}");
+}

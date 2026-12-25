@@ -1,0 +1,39 @@
+{ "version": 1, "assembly": "Game",
+  "identities": [
+    { "name": "Feet", "class": "Feet", "file": "Feet.cs", "line": 4, "transform": true,
+      "fields": [
+        { "name": "jumps", "key": "jumps", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "near", "key": "near", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "picked", "key": "picked", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "met", "key": "met", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "grounded", "key": "grounded", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "air", "key": "air", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "below", "key": "below", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "mask", "key": "mask", "kind": "state", "serialized": true, "shape": 2, "default": "1" }
+      ],
+      "requires": [],
+      "touches": ["Box3D.Touched"],
+      "methods": [{ "purr": "Feet_Look", "method": "Look", "kind": "simulate", "line": 11 }, { "purr": "Feet_OnTriggerEnter", "method": "OnTriggerEnter", "kind": "on", "line": 37 }],
+      "commands": [] },
+    { "name": "Feet2D", "class": "Feet2D", "file": "Feet2D.cs", "line": 4, "transform": true,
+      "fields": [
+        { "name": "jumps", "key": "jumps", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "picked", "key": "picked", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "grounded", "key": "grounded", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "air", "key": "air", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "below", "key": "below", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "mask", "key": "mask", "kind": "state", "serialized": true, "shape": 2, "default": "1" }
+      ],
+      "requires": [],
+      "methods": [{ "purr": "Feet2D_Look", "method": "Look", "kind": "simulate", "line": 11 }],
+      "commands": [] }
+  ],
+  "shapes": [
+    { "form": "number", "type": "int" },
+    { "form": "bool", "type": "bool" },
+    { "form": "layers", "type": "int", "cs": "UnityEngine.LayerMask" }
+  ],
+  "enums": [],
+  "classes": [
+    { "name": "Rules", "class": "Rules", "file": "Rules.cs", "line": 8, "methods": [{ "purr": "Rules_Setup", "method": "Setup", "kind": "on", "line": 11 }], "commands": [] }
+  ] }

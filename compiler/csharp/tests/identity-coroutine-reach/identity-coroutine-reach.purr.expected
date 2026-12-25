@@ -1,0 +1,126 @@
+settings
+{
+    title = "Coroutine reach";
+    tickRate = 10;
+    maxPlayers = 1;
+}
+
+component Burner
+{
+    Entity<Foe> target;
+    Entity<Foe> doomed;
+    int age;
+    int burned;
+    int seen;
+    int scorchedAt;
+    int watchedAt;
+    int kept;
+    int keptAt;
+    int goneAt;
+    int lastSeen;
+}
+
+[Tick]
+system Burner_OnTick(mut Burner burner, mut World world)
+{
+    burner.age += 1;
+    if (burner.age == 1)
+    {
+        Burner_Burn(burner, world, 3);
+        Burner_Watch(burner, world);
+        Burner_Outlive(burner, world);
+    }
+    if (burner.age == 2) Burner_Kindle(burner, world);
+    if (burner.age == 3) Burner_Share(burner, world);
+}
+
+component Foe
+{
+    int hp = 100;
+    int age;
+    bool mortal;
+}
+
+[Tick]
+system Foe_OnTick(mut Foe foe)
+{
+    foe.age += 1;
+    if (foe.mortal && foe.age == 6) this.Destroy();
+}
+
+scene Main { }
+
+event(EarlySpawned) Support_Setup(with Main)
+{
+    var foe = Spawn(Foe);
+    var doomed = Spawn(Foe { mortal = true });
+    Spawn(Burner { target = foe, doomed = doomed });
+}
+
+async void Burner_Burn(mut Burner burner, mut World world, int times)
+{
+    for (int i = 0; i < times; i++)
+    {
+        await Wait.Seconds(0.2);
+        world.Edit<Foe>(burner.target, target)
+        {
+            target.hp -= 2;
+        }
+        burner.burned += 1;
+    }
+    await Wait.Ticks(1);
+    world.Edit<Foe>(burner.target, target)
+    {
+        Foe_TakeDamage(target, 1);
+    }
+}
+
+async void Burner_Watch(mut Burner burner, World world)
+{
+    while (!(world.Get<Foe>(burner.target).hp < 88)) await Wait.Ticks(1);
+    burner.watchedAt = burner.age;
+}
+
+async void Burner_Outlive(mut Burner burner, World world)
+{
+    while (world.Has<Foe>(burner.doomed))
+    {
+        burner.lastSeen = world.Get<Foe>(burner.doomed).age;
+        await Wait.Ticks(1);
+    }
+    burner.goneAt = burner.age;
+}
+
+void Burner_Kindle(mut Burner burner, mut World world)
+{
+    if (world.Get<Foe>(burner.target).hp > 0) Burner_Scorch(burner, world);
+}
+
+void Burner_Share(mut Burner burner, World world)
+{
+    int left = world.Get<Foe>(burner.target).hp;
+    Burner_Keep(burner, left);
+}
+
+void Foe_TakeDamage(mut Foe foe, int by)
+{
+    foe.hp -= by;
+}
+
+async void Burner_Scorch(mut Burner burner, mut World world)
+{
+    world.Edit<Foe>(burner.target, target)
+    {
+        target.hp -= 10;
+    }
+    burner.scorchedAt = burner.age;
+    await Wait.Ticks(1);
+    burner.seen = world.Get<Foe>(burner.target).hp;
+}
+
+async void Burner_Keep(mut Burner burner, int was)
+{
+    await Wait.Seconds(0.3);
+    burner.kept = was;
+    burner.keptAt = burner.age;
+}

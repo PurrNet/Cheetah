@@ -1,0 +1,236 @@
+settings
+{
+    title = "Touches in Unity's words, run";
+    tickRate = 50;
+    maxPlayers = 1;
+}
+
+component Ball
+{
+    int coins;
+    int landings;
+    int points;
+    float rise;
+    float drift;
+}
+
+event(EarlySpawned) Ball_OnEarlySpawned(with Ball)
+{
+    UnityEngine.SetTag.Player(this);
+}
+
+event(Box3D.Touched t) Ball_OnTouched(mut Ball ball, Box3D.Physics physics, World world)
+{
+    if (t.sensor)
+    {
+        ball.coins += 1;
+        return;
+    }
+    ball.landings += 1;
+    ball.rise = physics.TouchVelocity(world, this, t.other).y;
+    ball.drift = -physics.TouchVelocity(world, this, t.other).x;
+    Ball_Keep(ball, physics, world, this, t);
+}
+
+component Coin
+{
+    int entered;
+    int left;
+    int byPlayer;
+    bool byBall;
+}
+
+event(Box3D.Touched t) Coin_OnTouched(mut Coin coin, mut World world)
+{
+    if (!t.sensor) return;
+    coin.entered += 1;
+    if (world.Has<UnityEngine.Tags.Player>(t.otherPart)) coin.byPlayer += 1;
+    if (world.Has<Ball>(t.other)) coin.byBall = true;
+    var body = UnityRigidbody(world, t.otherPart);
+    if (world.Has<Box3D.Body>(body))
+    {
+        world.Edit<Box3D.Body>(body, rigidbody)
+        {
+            rigidbody.velocity += UnityPushed(rigidbody.type, float3(1, 0, 0));
+        }
+    }
+}
+
+event(Box3D.Parted p) Coin_OnParted(mut Coin coin)
+{
+    if (p.sensor) coin.left += 1;
+}
+
+component Crate
+{
+    int touches;
+    int parted;
+    int points;
+    int struck;
+    float speed;
+    float lowest;
+    float3 came;
+    float3 normal;
+    float3 strikeNormal;
+    bool onGround;
+    bool scenery;
+    bool ownCollider;
+    bool struckByAnother;
+    Entity landedOn;
+}
+
+event(Box3D.Touched t) Crate_OnTouched(mut Crate crate, Box3D.Physics physics, mut World world)
+{
+    if (t.sensor) return;
+    crate.touches += 1;
+    var floor = Entity<Floor>(t.other);
+    List<UnityContactPoint> tContacts = UnityContacts(physics, world, this, t.part, t.other, t.otherPart);
+    if (!world.Has<Floor>(floor))
+    {
+        crate.struck = tContacts.count;
+        if (crate.struck > 0) crate.strikeNormal = tContacts[0].normal;
+        crate.struckByAnother = t.other != crate.landedOn;
+        return;
+    }
+    crate.onGround = world.Has<UnityEngine.Tags.Ground>(t.other);
+    world.Edit<Floor>(floor, otherFloor)
+    {
+        otherFloor.landed += 1;
+    }
+    crate.landedOn = t.other;
+    crate.scenery = !world.Has<Box3D.Body>(UnityRigidbody(world, t.otherPart));
+    crate.came = physics.TouchVelocity(world, this, t.other);
+    crate.speed = Math.Length(physics.TouchVelocity(world, this, t.other));
+    crate.points = tContacts.count;
+    if (crate.points > 0)
+    {
+        crate.normal = tContacts[0].normal;
+        crate.ownCollider = t.part == tContacts[0].thisCollider;
+    }
+    crate.lowest = 100;
+    foreach (UnityContactPoint contact in tContacts) crate.lowest = Math.Min(crate.lowest, contact.point.y);
+}
+
+event(Box3D.Parted p) Crate_OnParted(mut Crate crate)
+{
+    if (!p.sensor) crate.parted += 1;
+}
+
+component Floor
+{
+    int landed;
+}
+
+event(EarlySpawned) Floor_OnEarlySpawned(with Floor)
+{
+    UnityEngine.SetTag.Ground(this);
+}
+
+scene Main { }
+
+event(EarlySpawned) Rules_Setup(with Main)
+{
+    Spawn(Floor, Box3D.Body { type = Box3D.BodyType.Static, position = float3(0, -0.5, 0) }, Box3D.Box { size = float3(40, 1, 40) });
+    Spawn(Crate, Box3D.Body { position = float3(0, 3, 0) }, Box3D.Box);
+    Spawn(Box3D.Body { position = float3(0, 6, 0) }, Box3D.Sphere { radius = 0.25 });
+    Spawn(Coin, Box3D.Body { type = Box3D.BodyType.Static, position = float3(5, 2, 0) }, Box3D.Box { size = float3(0.5, 0.5, 0.5), sensor = true });
+    Spawn(Ball, Box3D.Body { position = float3(5, 4, 0) }, Box3D.Sphere { radius = 0.25 });
+}
+
+void Ball_Keep(mut Ball ball, Box3D.Physics physics, World world, Entity self, Box3D.Touched t)
+{
+    ball.points = UnityContacts(physics, world, self, t.part, t.other, t.otherPart).count;
+}
+
+// Unity's ContactPoint: where two colliders touch, the way this one is pushed there (from the other towards
+// it), how far apart their surfaces are (negative where they overlap), the push the step gave this one there,
+// and each one's collider (its entity: the body's own, or a part's).
+struct UnityContactPoint
+{
+    float3 point;
+    float3 normal;
+    float separation;
+    float3 impulse;
+    Entity thisCollider;
+    Entity otherCollider;
+}
+
+// Unity's Collision.contacts: where an entity's collider and another's touch, as the step left them, each as
+// Unity's ContactPoint has it. The package gives the points of each pair of shapes its body touches with, and
+// these are the pair's the touch was of.
+List<UnityContactPoint> UnityContacts(Box3D.Physics physics, World world, Entity self, Entity part, Entity other, Entity otherPart)
+{
+    mut List<UnityContactPoint> contacts = [];
+    if (!world.TryGet<Box3D.Body>(self, out mut var body))
+    {
+        // A part's, whose object's script hears its body's touches (the package's PartHears): its body's points
+        if (!world.TryGet<Box3D.Part>(self, out var held) || !world.TryGet<Box3D.Body>(held.of, out body))
+        {
+            return contacts;
+        }
+    }
+    if (!physics.Touching(body, out var points))
+    {
+        return contacts;
+    }
+    foreach (var point in points)
+    {
+        if (point.other == other && point.part == part && point.otherPart == otherPart)
+        {
+            contacts.Add(UnityContactPoint { point = point.point, normal = point.normal, separation = point.separation, impulse = point.normal * point.impulse, thisCollider = part, otherCollider = otherPart });
+        }
+    }
+    return contacts;
+}
+
+// What a push that no mass divides (Unity's ForceMode.Acceleration and VelocityChange) changes of a body's
+// velocity: nothing of a kinematic or a static one's, as Unity's.
+float3 UnityPushed(Box3D.BodyType type, float3 change)
+{
+    if (type == Box3D.BodyType.Dynamic)
+    {
+        return change;
+    }
+    return float3(0, 0, 0);
+}
+
+// Unity's Rigidbody of a collider (Collider.attachedRigidbody, Collision.rigidbody, RaycastHit.rigidbody): the
+// entity of the body the collider is on, its own or, for a part, the body's, where that body moves; none for
+// scenery, which has no Rigidbody.
+Entity<Box3D.Body> UnityRigidbody(World world, Entity collider)
+{
+    if (world.TryGet<Box3D.Part>(collider, out var part)) return UnityRigidbodyOn(world, part.of);
+    return UnityRigidbodyOn(world, collider);
+}
+
+// Unity's GetComponent<Rigidbody>() of an object: its entity, where it has a body that moves (dynamic or kinematic,
+// as a Rigidbody is), and none where it has none, is scenery or is a character (a CharacterController's own body).
+Entity<Box3D.Body> UnityRigidbodyOn(World world, Entity entity)
+{
+    if (world.TryGet<Box3D.Body>(entity, out var body) && body.type != Box3D.BodyType.Static && !world.Has<Box3D.CharacterController>(entity))
+        return Entity<Box3D.Body>(entity);
+    return default;
+}
+
+// Unity's tags that the code names: an entity has a tag's component while it has the tag
+namespace UnityEngine.Tags
+{
+    [Sparse] component Ground { }
+    [Sparse] component Player { }
+}
+
+// `tag = "..."`: an object has one tag, so every other is taken off the entity
+namespace UnityEngine.SetTag
+{
+    void Ground(Entity entity)
+    {
+        entity.Remove(UnityEngine.Tags.Player);
+        entity.Add(UnityEngine.Tags.Ground);
+    }
+
+    void Player(Entity entity)
+    {
+        entity.Remove(UnityEngine.Tags.Ground);
+        entity.Add(UnityEngine.Tags.Player);
+    }
+}

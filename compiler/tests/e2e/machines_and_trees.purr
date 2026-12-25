@@ -1,0 +1,90 @@
+// The `machine` and `tree` statements alone, over the packages' Machine and Mind
+settings { title = "MachinesAndTrees"; tickRate = 60; }
+scene Main { }
+
+enum Mode { Idle, Chase, Rest, Nowhere }
+
+component Guard
+{
+    Mode mode;
+    StateMachines.Machine machine;
+    BehaviorTrees.Mind mind;
+    BehaviorTrees.Mind other;
+    BehaviorTrees.Status said;
+    string moves; // what the machine ran
+    string log; // ...and the first tree
+    int seen;
+    int blocks;
+    int machine_calls;
+}
+
+event(EarlySpawned) Make(with Main) { Spawn(Guard { }); }
+
+void Log(mut Guard guard, string what) { guard.moves = guard.moves + what; }
+
+BehaviorTrees.Status See(mut Guard guard)
+{
+    guard.seen++;
+    return guard.seen % 2 == 0 ? BehaviorTrees.Status.Success : BehaviorTrees.Status.Failure;
+}
+
+BehaviorTrees.Status Say(mut Guard guard, string what)
+{
+    guard.log = guard.log + what;
+    return BehaviorTrees.Status.Success;
+}
+
+// A state with nothing to run, one whose exit is a block, and one the machine has no state for
+system Modes(mut Guard guard, Time time)
+{
+    machine (guard.machine, guard.mode, time.tick)
+    {
+        case Mode.Idle:
+        case Mode.Chase: enter Log(guard, "e"); simulate Log(guard, "s"); exit { Log(guard, "x"); Log(guard, "y"); }
+        case Mode.Rest: simulate { if (time.tick % 2 == 0) Log(guard, "r"); else Log(guard, "R"); }
+    }
+}
+
+const int Times = 2;
+
+// The same leaf twice is one case; a block's last line is how it went, whatever comes before it; two trees in one body
+BehaviorTrees.Status Think(mut Guard guard, Time time)
+{
+    tree (guard.mind, time.tick)
+    {
+        Selector
+        {
+            Sequence { See(guard); Say(guard, "a"); }
+            Inverter
+            {
+                Succeeder
+                {
+                    {
+                        guard.blocks++;
+                        if (guard.blocks > 100) { guard.blocks = 0; }
+                        for (var i = 0; i < 2; i++) { guard.blocks += 0; }
+                        guard.blocks > 0 ? BehaviorTrees.Status.Success : BehaviorTrees.Status.Failure;
+                    }
+                }
+            }
+            Repeat (Times + 1) { Say(guard, "b"); }
+        }
+    }
+    tree (guard.other, time.tick) { Sequence { Wait (1); See(guard); } }
+    return guard.mind.last;
+}
+
+[After(Modes)] system Thinks(mut Guard guard, Time time)
+{
+    guard.said = Think(guard, time);
+}
+
+// Functions with the forms' names stay a game's to have, called as any other, and with @ where a block would follow
+int machine(int a) { return a + 1; }
+int tree(int a, int b) { return a * b; }
+
+system Calls(mut Guard guard)
+{
+    int tree_ = tree(machine(1), 3);
+    guard.machine_calls = machine(tree_) + @tree(1, 1);
+}

@@ -1,0 +1,35 @@
+{ "version": 1, "assembly": "Game",
+  "identities": [
+    { "name": "Ball", "class": "Ball", "file": "Ball.cs", "line": 6, "transform": false,
+      "fields": [
+        { "name": "ticks", "key": "ticks", "kind": "state", "serialized": true, "shape": 0 }
+      ],
+      "requires": ["Box2D.ColliderOnly", "Box2D.Target"],
+      "methods": [{ "purr": "Ball_FixedUpdate", "method": "FixedUpdate", "kind": "simulate", "line": 11 }],
+      "commands": [] },
+    { "name": "Lever", "class": "Lever", "file": "Lever.cs", "line": 8, "transform": false,
+      "fields": [
+        { "name": "ticks", "key": "ticks", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "slab", "key": "slab", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "lift", "key": "lift", "kind": "state", "serialized": false, "shape": 2 }
+      ],
+      "requires": [],
+      "methods": [{ "purr": "Lever_FixedUpdate", "method": "FixedUpdate", "kind": "simulate", "line": 15 }, { "purr": "Lever_Turn", "method": "Turn", "kind": "simulate", "line": 25 }],
+      "commands": [] },
+    { "name": "Slab", "class": "Slab", "file": "Slab.cs", "line": 5, "transform": false,
+      "fields": [],
+      "requires": [],
+      "methods": [],
+      "commands": [] }
+  ],
+  "shapes": [
+    { "form": "number", "type": "int" },
+    { "form": "entity", "type": "Entity", "of": "Slab" },
+    { "form": "entity", "type": "Entity", "of": "PurrRigidbody2D" }
+  ],
+  "enums": [],
+  "asksBodies2D": true,
+  "sendsEveryBody2D": true,
+  "classes": [
+    { "name": "Rules", "class": "Rules", "file": "Rules.cs", "line": 24, "methods": [{ "purr": "Rules_Setup", "method": "Setup", "kind": "on", "line": 27 }], "commands": [] }
+  ] }

@@ -1,0 +1,46 @@
+settings
+{
+    title = "View effects";
+    tickRate = 30;
+    maxPlayers = 1;
+}
+
+event Struck
+{
+    int damage;
+}
+
+component Crate
+{
+    int hp = 3;
+}
+
+event(Struck struck) Crate_OnStruck(Transform transform, mut Crate crate)
+{
+    crate.hp -= struck.damage;
+    Send(PurrShown_Game_float3 { self = this, line = 1054665967, a0 = transform.position });
+    Send(PurrShown_Game_int { self = this, line = 1172336977, a0 = crate.hp });
+}
+
+scene Main { }
+
+event(EarlySpawned) Support_Setup(with Main)
+{
+    Spawn(Crate, Transform).Send(Struck { damage = 1 });
+}
+
+[Shown]
+event PurrShown_Game_float3
+{
+    Entity self;
+    int line;
+    float3 a0;
+}
+
+[Shown]
+event PurrShown_Game_int
+{
+    Entity self;
+    int line;
+    int a0;
+}

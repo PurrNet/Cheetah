@@ -1,0 +1,17 @@
+// What the build gives each object of compiler/csharp/tests/identity-materials2d whose code changes its collider: its
+// UnityCollider2DShape, the collider's Offset as the Inspector has it and the object's axes on its body
+// (compiler/cli/unity_physics2d.inc). A folder's C# has no scene the build reads, so the test gives it, as Rules.cs
+// gives the shapes: the Lifter's box on Offset (0, 0.5), the Mover's on (1, 0), the Shifters' circle on (0.5, 0) and
+// their polygon's object scaled by 2.
+event(EarlySpawned) ShapeSkaters(with Skater) { this.Add(UnityCollider2DShape { }); }
+event(EarlySpawned) ShapeBouncers(with Bouncer) { this.Add(UnityCollider2DShape { }); }
+event(EarlySpawned) ShapeWilds(with Wild) { this.Add(UnityCollider2DShape { }); }
+event(EarlySpawned) ShapeLifters(with Lifter) { this.Add(UnityCollider2DShape { offset = float2(0, 0.5) }); }
+event(EarlySpawned) ShapeMovers(with Mover) { this.Add(UnityCollider2DShape { offset = float2(1, 0) }); }
+event(EarlySpawned) ShapeShifters(with Shifter, Box2D.Body body)
+{
+    if (body.position.x == 60) this.Add(UnityCollider2DShape { offset = float2(0.5, 0) });
+    else if (body.position.x == 80) this.Add(UnityCollider2DShape { x = float2(2, 0), y = float2(0, 2) });
+    else this.Add(UnityCollider2DShape { });
+}
+event(EarlySpawned) ShapeBares(with Bare) { this.Add(UnityCollider2DShape { friction = 0.9, bounce = 0.3 }); }

@@ -1,0 +1,187 @@
+// A task is started for another entity: a call
+// that starts an async function with the component an Edit changes starts the edited entity's task. Its first step
+// runs where the call is, for that entity; it gets that entity's component again each time it goes on; it is among
+// that entity's tasks where they are counted and ended; it ends with that entity, and not with the one that
+// started it. compiler/tests/e2e/task_for_entity_test.c has what each number must be.
+//
+// Nine strikers, each with a target of its own that has 50 health, all striking in tick 2:
+//   1  in its system: the block changes the health, starts the task, reads the health and changes it again
+//   2  the same, and its target is destroyed in tick 3: the task ends with it
+//   3  the same, and the striker is destroyed in tick 3: the task goes on
+//   4  through a function its system calls
+//   5  from a task of its own, a tick later
+//   6  its target's tasks are ended in tick 3
+//   7  it keeps the task's handle, and cancels it in tick 3
+//   8  a task that only reads the component
+//   9  strikes itself: the edited entity is the one the system runs for
+//
+// And a marker, whose target's task takes the World and its entity as a value (`Brand`): what a method called for
+// another object is where it starts a coroutine that reaches other objects. Its first step reads the rest of its
+// entity through its World and changes the starter's own component, which the starter holds as it calls.
+
+component Health
+{
+    int value;
+    int wounds;  // First steps a Wound took for it
+    int flashes; // ...and steps after the wait
+    int seen;    // Its value as the step after the wait found it
+}
+
+component Striker
+{
+    int id;
+    Entity target;
+    int took;    // The target's health as the Edit's block read it after the start
+    int mine;    // Its own entity's tasks, in tick 3
+    int theirs;  // ...and its target's
+    Task kept;   // 7's
+}
+
+singleton Board
+{
+    int flashes; // The steps Wounds took after their wait: 1 for striker 1's, 10 for 2's, 100 for 3's and so on
+    int watched; // What Watch read
+}
+
+component Armor { int plates; }
+
+component Marked
+{
+    int first; // What Brand's first step read
+    int later; // ...and its step after the wait
+}
+
+component Marker
+{
+    Entity target;
+    int back;    // What the target's task did to the entity that started it
+}
+
+scene Main
+{
+}
+
+event(EarlySpawned) Setup(with Main)
+{
+    for (mut var id = 1; id <= 8; id++)
+    {
+        var target = Spawn(Health { value = 50 });
+        Spawn(Striker { id = id, target = target });
+    }
+    Spawn(Striker { id = 9 }, Health { value = 50 });
+    var marked = Spawn(Marked { }, Armor { plates = 4 });
+    Spawn(Marker { target = marked });
+}
+
+int Place(int id)
+{
+    mut var place = 1;
+    for (mut var i = 1; i < id; i++) place *= 10;
+    return place;
+}
+
+// The task of the entity whose Health it is handed: the wound is made where the call is, and the flash two ticks on,
+// with the entity's health as it is then
+async void Wound(mut Health health, mut Board board, int id, int by)
+{
+    health.value -= by;
+    health.wounds += 1;
+    await Wait.Ticks(2);
+    health.flashes += 1;
+    health.seen = health.value;
+    board.flashes += Place(id);
+}
+
+async void Watch(Health health, mut Board board)
+{
+    await Wait.Ticks(1);
+    board.watched += health.value;
+}
+
+void Hit(Entity target, mut World world, mut Board board, int id)
+{
+    world.Edit<Health>(target, health)
+    {
+        Wound(health, board, id, 7);
+    }
+}
+
+async void Later(Striker striker, mut World world, mut Board board)
+{
+    await Wait.Ticks(1);
+    world.Edit<Health>(striker.target, health)
+    {
+        Wound(health, board, striker.id, 7);
+    }
+}
+
+// A task of another entity that takes the World. An async function has no `this`, so it is handed its entity, and
+// reads the rest of it through its World: its Armor, and its own Marked, which is the one it holds.
+async void Brand(mut Marked marked, mut World world, Entity self, Entity from)
+{
+    marked.first = world.Get<Armor>(self).plates + world.Get<Marked>(self).later;
+    world.Edit<Marker>(from, marker) { marker.back += 1; }
+    await Wait.Ticks(1);
+    marked.later = marked.first + world.Get<Armor>(self).plates;
+    world.Edit<Marker>(from, marker) { marker.back += 10; }
+}
+
+system Marks(mut Marker marker, mut World world, Time time)
+{
+    if (time.tick != 2) return;
+    world.Edit<Marked>(marker.target, marked)
+    {
+        marked.later = 3;                    // Before the start: the first step finds it, through its World too
+        Brand(marked, world, marker.target, this);
+        marker.back += 100;                  // On top of what the first step did to this entity's own Marker
+    }
+}
+
+system Strike(mut Striker striker, mut World world, mut Board board, Time time)
+{
+    if (time.tick == 3)
+    {
+        striker.mine = Task.Count(this);
+        striker.theirs = Task.Count(striker.target);
+        if (striker.id == 2) striker.target.Destroy();
+        if (striker.id == 3) this.Destroy();
+        if (striker.id == 6) Task.CancelAll(striker.target);
+        if (striker.id == 7) striker.kept.Cancel();
+    }
+    if (time.tick != 2) return;
+    if (striker.id == 4)
+    {
+        Hit(striker.target, world, board, 4);
+        return;
+    }
+    if (striker.id == 5)
+    {
+        Later(striker, world, board);
+        return;
+    }
+    if (striker.id == 8)
+    {
+        world.Edit<Health>(striker.target, health)
+        {
+            health.value += 5;
+            Watch(health, board);
+        }
+        return;
+    }
+    if (striker.id == 9)
+    {
+        world.Edit<Health>(this, health)
+        {
+            Wound(health, board, 9, 7);
+        }
+        return;
+    }
+    world.Edit<Health>(striker.target, health)
+    {
+        health.value += 100;                 // Before the start: the task's first step finds it
+        if (striker.id == 7) striker.kept = Wound(health, board, 7, 7);
+        else Wound(health, board, striker.id, 7);
+        striker.took = health.value;         // After it: what the first step left
+        health.value += 1000;                // ...and changed on top of that
+    }
+}

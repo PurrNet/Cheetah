@@ -1,0 +1,8 @@
+// expect: Expected takes the entity and a message: 'Expected(target, "'target' names nothing here")'
+component Health { int value; }
+component Link { Entity target; int value; }
+scene Main { }
+system Read(World world, mut Link link)
+{
+    link.value = world.Get<Health>(Expected(link.target)).value;
+}

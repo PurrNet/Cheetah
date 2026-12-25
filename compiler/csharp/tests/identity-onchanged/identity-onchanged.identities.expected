@@ -1,0 +1,19 @@
+{ "version": 1, "assembly": "Game",
+  "identities": [
+    { "name": "Forge", "class": "Forge", "file": "Forge.cs", "line": 7, "transform": false,
+      "fields": [
+        { "name": "heat", "key": "heat", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "transitions", "key": "transitions", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "lastDelta", "key": "lastDelta", "kind": "local", "serialized": true, "lowered": "none", "shape": 0 }
+      ],
+      "requires": [],
+      "methods": [{ "purr": "Forge_Setup", "method": "Setup", "kind": "on", "line": 15 }, { "purr": "Forge_Step", "method": "Step", "kind": "simulate", "line": 21 }, { "purr": "Forge_OnHeatChanged", "method": "OnHeatChanged", "kind": "on", "line": 28 }, { "purr": "Forge_OnHeatReset", "method": "OnHeatReset", "kind": "on", "line": 34 }, { "purr": "Forge_OnHeatPing", "method": "OnHeatPing", "kind": "on", "line": 40 }, { "purr": "Forge_OnBonusChanged", "method": "OnBonusChanged", "kind": "on", "line": 58 }],
+      "commands": [],
+      "views": [{ "method": "OnHeatLocal", "kind": "changed", "event": "Changed<Forge.heat>", "takes": ["changed_old", "changed_new"], "line": 46 }, { "method": "OnHeatVerified", "kind": "changed", "event": "Changed<Forge.heat>", "verified": true, "takes": ["changed_new"], "line": 52 }],
+      "statics": { "singleton": "ForgeStatics", "fields": [{ "name": "alloyBonus", "key": "alloyBonus", "kind": "state", "shape": 1 }] } }
+  ],
+  "shapes": [
+    { "form": "number", "type": "float" },
+    { "form": "number", "type": "int" }
+  ],
+  "enums": [] }

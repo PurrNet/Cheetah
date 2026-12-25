@@ -1,0 +1,24 @@
+Wrong.h:21:30: error: PUE0011: the field is Position already
+   21 | 	UPROPERTY(meta = (Position, Rotation)) FVector Both;
+      | 	                            ^
+      = note: keep one of the two
+Wrong.h:17:20: error: PUE0011: Rotation goes on an FQuat, and Turn isn't one
+   17 | 	UPROPERTY(meta = (Rotation)) FRotator Turn;
+      | 	                  ^
+      = note: keep it as one: UPROPERTY(meta = (Rotation)) FQuat Turn = FQuat::Identity;, and Turn = FRotator(0, Degrees, 0).Quaternion();
+Wrong.h:18:20: error: PUE0011: Rotation goes on an FQuat, and Yaw isn't one
+   18 | 	UPROPERTY(meta = (Rotation)) float Yaw = 0;
+      | 	                  ^
+      = note: keep it as one: UPROPERTY(meta = (Rotation)) FQuat Yaw = FQuat::Identity;, and Yaw = FRotator(0, Degrees, 0).Quaternion();
+Wrong.h:19:20: error: PUE0011: Position goes on an FVector, an FVector2D or a float, and Row is none
+   19 | 	UPROPERTY(meta = (Position)) int32 Row = 0;
+      | 	                  ^
+      = note: remove meta = (Position) from Row
+Wrong.h:20:20: error: PUE0011: Position goes on an FVector, an FVector2D or a float, and Where is none
+   20 | 	UPROPERTY(meta = (Position)) FString Where;
+      | 	                  ^
+      = note: remove meta = (Position) from Where
+Wrong.h:21:30: error: PUE0011: Rotation goes on an FQuat, and Both isn't one
+   21 | 	UPROPERTY(meta = (Position, Rotation)) FVector Both;
+      | 	                            ^
+      = note: keep it as one: UPROPERTY(meta = (Rotation)) FQuat Both = FQuat::Identity;, and Both = FRotator(0, Degrees, 0).Quaternion();

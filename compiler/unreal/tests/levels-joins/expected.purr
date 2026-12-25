@@ -1,0 +1,106 @@
+// Generated from the project's simulated C++ by purr. Do not edit: edit the C++.
+settings { title = "levels-joins"; tickRate = 60; maxPlayers = 16; zUp = true; meter = 100; }
+scene Main { }
+
+component ASimulatedActor
+{
+}
+
+component ANewcomer
+{
+}
+
+component AEntrance
+{
+    int Joined = 0;
+}
+
+component ALobby
+{
+}
+
+component AGuide
+{
+}
+
+event(Spawned) ANewcomer_Came(with ANewcomer, Time purrTime, SceneLoads.Scenes purrScenes)
+{
+    Debug.Log($"a guest in {UnrealLevelName(purrScenes.current)} at {purrTime.tick}");
+}
+
+event(Destroyed) ANewcomer_Went(with ANewcomer, Time purrTime)
+{
+    Debug.Log($"a guest goes at {purrTime.tick}");
+}
+
+[Each]
+event(PlayerJoined purrHeard) AEntrance_Greet(mut AEntrance self, Transform purrPlace, Time purrTime)
+{
+    self.Joined++;
+    Spawn(Class_ANewcomer, Transform { localPosition = purrPlace.position });
+    Debug.Log($"{self.Joined} joined here at {purrTime.tick}");
+}
+
+[Each]
+event(PlayerJoined purrHeard) ALobby_Greet(with ALobby)
+{
+    Spawn(Class_ANewcomer, Transform { localPosition = float3(1, 0, 0) });
+}
+
+event(Spawned) AGuide_Came(with AGuide)
+{
+    Entity purrMe = this;
+    Scene.Keep(purrMe);
+}
+
+[Each]
+event(PlayerJoined purrHeard) AGuide_Greet(with AGuide, Time purrTime)
+{
+    Debug.Log($"the guide meets a player at {purrTime.tick}");
+}
+
+[Tick]
+system AGuide_Lead(with AGuide, Time purrTime)
+{
+    if (purrTime.tick == 3)
+    {
+        SceneLoads.To(1); // /Engine/Maps/Entry
+    }
+}
+
+
+component UnrealLevel { int which; } // The level a scene of the match is, by its number in SceneLoads
+singleton UnrealOpening
+{
+    int level; // The one its opening says, until it's open
+    bool began;
+    bool opened;
+}
+event(EarlySpawned) UnrealLevel0(with Main, mut UnrealOpening opening)
+{
+    opening.began = true;
+    if (opening.level > 0) SceneLoads.To(opening.level); // In this one's place, whose Actors don't come (PurrLevel)
+    else this.Add(UnrealLevel { which = 0 });
+}
+[SceneNumber(1)] scene UnrealLevel1 { } // /Engine/Maps/Entry
+event(EarlySpawned) UnrealLevel1Shown(with UnrealLevel1) { this.Add(UnrealLevel { which = 1 }); }
+string UnrealLevelName(int level)
+{
+    if (level == 1) return "Entry";
+    return "Main";
+}
+event(SceneLoads.Open) UnrealLevelOpened(mut UnrealOpening opening)
+{
+    opening.level = 0;
+    opening.opened = true;
+}
+namespace Unreal.Levels
+{
+    // The match opens in it, and not in the level it's built from
+    command(int level) Begin(mut SceneLoads.Scenes scenes, mut UnrealOpening opening, PlayerID sender)
+    {
+        if (!scenes.Starts(sender) || opening.opened || level < 1 || level > 1) return;
+        if (opening.began) SceneLoads.To(level);
+        else opening.level = level;
+    }
+}

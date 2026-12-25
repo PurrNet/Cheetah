@@ -1,0 +1,110 @@
+component Boss
+{
+    int enemies;
+    int bosses;
+}
+
+[Tick]
+system Boss_OnTick(mut Boss ownBoss, query (with Boss) everyBoss, query (with Enemy) everyEnemy)
+{
+    mut int boss = 0;
+    foreach (var boss2 in everyBoss)
+    {
+        boss += 1;
+    }
+    mut int count = 0;
+    foreach (var enemy in everyEnemy)
+    {
+        count += 1;
+    }
+    ownBoss.enemies = count;
+    ownBoss.bosses = boss;
+}
+
+component Enemy
+{
+    int hp = 10;
+    int left;
+    int seen;
+    int order;
+    bool any;
+    bool last;
+    Entity<Enemy> first;
+}
+
+[Tick]
+system Enemy_OnTick(mut Enemy enemy, query (Enemy enemy) everyEnemy)
+{
+    mut int count = 0;
+    foreach (var enemy2 in everyEnemy)
+    {
+        count += 1;
+    }
+    enemy.left = count;
+    mut bool any = false;
+    foreach (var enemy2 in everyEnemy)
+    {
+        any = true;
+        break;
+    }
+    enemy.any = any;
+    mut Entity<Enemy> first = default;
+    foreach (var enemy2 in everyEnemy)
+    {
+        first = enemy2.entity;
+        break;
+    }
+    enemy.first = first;
+    mut int count2 = 0;
+    foreach (var e in everyEnemy)
+    {
+        if (!(e.enemy.hp > 0)) continue;
+        count2 += 1;
+    }
+    enemy.order = count2;
+    Enemy_Hurt(enemy, this, everyEnemy, 1);
+}
+
+command() Enemy_Look(mut Enemy enemy, PlayerID sender, query (with Enemy) everyEnemy)
+{
+    mut int count = 0;
+    foreach (var enemy2 in everyEnemy)
+    {
+        count += 1;
+    }
+    enemy.seen = count;
+}
+
+async event(Spawned) Enemy_OnSpawned(mut Enemy enemy, query (with Enemy) everyEnemy)
+{
+    await Wait.Seconds(0.1);
+    mut int count = 0;
+    foreach (var enemy2 in everyEnemy)
+    {
+        count += 1;
+    }
+    enemy.seen = count;
+}
+
+scene Main { }
+
+event(EarlySpawned) Support_Setup(with Main)
+{
+    for (int i = 0; i < 3; i++) Spawn(Enemy);
+    Spawn(Boss);
+}
+
+void Enemy_Hurt(mut Enemy enemy, Entity self, query (with Enemy) everyEnemy, int by)
+{
+    enemy.hp -= by;
+    if (enemy.hp <= 0)
+    {
+        mut int count = 0;
+        foreach (var enemy2 in everyEnemy)
+        {
+            count += 1;
+        }
+        if (count == 1) enemy.last = true;
+        self.Destroy();
+    }
+}

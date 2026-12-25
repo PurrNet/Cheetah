@@ -1,0 +1,825 @@
+settings
+{
+    title = "Statics";
+    tickRate = 30;
+    maxPlayers = 2;
+}
+
+component Alarm
+{
+    int age;
+    int rangAt;
+    int facedAt;
+    int bothAt;
+    int heard;
+    int stock;
+    float3 ahead;
+}
+
+[Tick]
+system Alarm_OnTick(mut Alarm alarm)
+{
+    alarm.age += 1;
+    if (alarm.age == 1)
+    {
+        this.Send(Alarm_Ring_Invoked { seconds = 0.1 });
+        this.Send(Alarm_Face_Invoked { seconds = 0.1 });
+        this.Send(Alarm_Both_Invoked { seconds = 0.2 });
+        this.Send(Alarm_Stock_Invoked { seconds = 0.1 });
+    }
+}
+
+component Bank
+{
+    int startMoney = 400;
+    int spent;
+    local int warned;
+}
+
+event(EarlySpawned) Bank_Setup(Bank bank, mut BankStatics bankStatics)
+{
+    bankStatics.Money = bank.startMoney;
+    bankStatics.Rounds = 0;
+}
+
+[Tick]
+system Bank_Watch(mut Bank bank, BankStatics bankStatics)
+{
+    if (bankStatics.Lives <= 0 || bankStatics.over) bank.spent = bankStatics.Money;
+    if (bankStatics.wind.x > Bank_Least) bank.spent += 1;
+}
+
+[Tick]
+system Bank_Count(mut BankStatics bankStatics, with Bank)
+{
+    bankStatics.Rounds++;
+    if (bankStatics.Money > Bank_Cap) bankStatics.Money = Bank_Cap;
+    bankStatics.wind.x += 0.5;
+    if (bankStatics.Rounds % 4 == 0) bankStatics.payments.Add(bankStatics.Money);
+    bankStatics.over = Bank_Broke(bankStatics);
+}
+
+component Camp
+{
+    int mark;
+    int seen;
+}
+
+[Tick]
+system Camp_Warm(mut Camp camp, mut CampStatics campStatics)
+{
+    camp.seen = campStatics.Fires;
+    if (camp.mark == 7) Camp_Light(campStatics);
+}
+
+component Creep
+{
+    int health = 10;
+    int bounty = 25;
+    float3 at;
+}
+
+[Tick]
+system Creep_Tick(Transform transform, mut Creep creep, mut BankStatics bankStatics)
+{
+    creep.at = transform.localPosition;
+    if (creep.health > 0) return;
+    bankStatics.Money += creep.bounty;
+    bankStatics.Lives -= 1;
+    this.Destroy();
+}
+
+component Fallen
+{
+    int life = 2;
+    int ever;
+    int here;
+}
+
+event(EarlySpawned) Fallen_Begin(mut FallenStatics fallenStatics, with Fallen)
+{
+    fallenStatics.Ever.Add(this);
+}
+
+[Tick]
+system Fallen_Tick(mut Fallen fallen, World world, FallenStatics fallenStatics)
+{
+    fallen.ever = fallenStatics.Ever.count;
+    fallen.here = 0;
+    foreach (var one in fallenStatics.Ever)
+    {
+        if (world.Has<Fallen>(one)) fallen.here++;
+    }
+    fallen.life--;
+    if (fallen.life <= 0) this.Destroy();
+}
+
+component Fan
+{
+    int best;
+    int cheers;
+    bool first;
+}
+
+event(Spawned) Fan_OnSpawned(World world, mut FanStatics fanStatics, with Fan)
+{
+    if (!world.Has<Fan>(fanStatics.First)) fanStatics.First = this;
+}
+
+[Tick]
+system Fan_OnTick(mut Fan fan, mut World world, mut FanStatics fanStatics, KeeperStatics keeperStatics)
+{
+    world.Edit<Keeper>(Maybe(keeperStatics.Instance), Instance)
+    {
+        Keeper_AddScore(Instance, 1);
+    }
+    fan.best = (world.Has<Keeper>(keeperStatics.Instance) ? world.Get<Keeper>(keeperStatics.Instance).score : -1);
+    fan.first = fanStatics.First == this;
+    fan.cheers++;
+    Fan_Hail(world, fanStatics, this);
+}
+
+scene Main { }
+
+event Paid { }
+
+singleton Report
+{
+    int lives;
+    int seen;
+}
+
+singleton Crowd
+{
+    int each;
+    int made;
+}
+
+singleton Board
+{
+    int score = 2;
+}
+
+component ViaHand
+{
+    int seen;
+}
+
+component ViaNothing
+{
+    int seen;
+}
+
+event(EarlySpawned) Game_Setup(with Main)
+{
+    Spawn(Manager);
+    Spawn(Manager);
+    Spawn(Bank { startMoney = 40 });
+    var first = Spawn(Creep { bounty = 5, health = 3 }, Transform { localPosition = float3(4, 0, 0) });
+    Spawn(Creep { bounty = 7, health = 9 }, Transform { localPosition = float3(1, 0, 0) });
+    Spawn(Tower { range = 3 }, Transform);
+    Spawn(Node { amount = 10 });
+    Spawn(Node { amount = 30 });
+    Spawn(Squad { rank = 2 });
+    Spawn(Squad { rank = 1 });
+    Spawn(Scorer { marked = first });
+    Spawn(Fallen { life = 2 });
+    Spawn(Fallen { life = 5 });
+    Spawn(Hub { mark = 3 });
+    Spawn(Hub { mark = 4 });
+    Spawn(Lead { mark = 5 });
+    Spawn(Lead { mark = 6 });
+    Spawn(Camp { mark = 7 });
+    Spawn(Camp { mark = 8 });
+    Spawn(Looks);
+    Spawn(Wisp { glow = 5, life = 2 });
+    Spawn(Wisp { glow = 9 });
+    Spawn(Wisp { glow = 2, life = 3 });
+    Spawn(Keeper { life = 4 });
+    Spawn(Keeper { life = 9 });
+    Spawn(Fan);
+    Spawn(Fan);
+    Spawn(Herald);
+    Spawn(Alarm, Transform { localRotation = quaternion.Euler(float3(0, 90, 0) * 0.017453292) });
+}
+
+[Tick]
+system Game_Rounds(mut Report report, query (with Creep) everyCreep, BankStatics bankStatics)
+{
+    report.lives = bankStatics.Lives;
+    report.seen = CountOfCreep(everyCreep);
+}
+
+[Tick]
+system Game_Fill(mut Crowd crowd)
+{
+    while (crowd.made < crowd.each)
+    {
+        crowd.made += 1;
+        Spawn(ViaInstance);
+        Spawn(ViaGuard);
+        Spawn(ViaHand);
+        Spawn(ViaNothing);
+    }
+}
+
+[Tick]
+system Game_ByHand(mut ViaHand via, Board board)
+{
+    via.seen += board.score;
+}
+
+[Tick]
+system Game_ByNothing(mut ViaNothing via)
+{
+    via.seen += 2;
+}
+
+component Herald
+{
+    int age;
+    int before;
+    int after;
+    int seenScore;
+    int heardThen;
+}
+
+[Tick]
+system Herald_OnTick(mut Herald herald, mut World world, mut HeraldStatics heraldStatics, ManagerStatics managerStatics)
+{
+    herald.age++;
+    if (herald.age == 2) Herald_Announce(herald, world, heraldStatics, managerStatics);
+}
+
+component Hub
+{
+    int mark;
+    bool quits;
+}
+
+[Tick]
+system Hub_Leave(Hub hub)
+{
+    if (hub.quits) this.Destroy();
+}
+
+component Keeper
+{
+    int score;
+    int life;
+}
+
+event(EarlySpawned) Keeper_OnEarlySpawned(World world, mut KeeperStatics keeperStatics, with Keeper)
+{
+    if (world.Has<Keeper>(keeperStatics.Instance) && keeperStatics.Instance != this)
+    {
+        this.Destroy();
+        return;
+    }
+    keeperStatics.Instance = this;
+    Scene.Keep(this, "Keeper (Keeper.cs:22) keeps its object with `DontDestroyOnLoad(gameObject)`, but the object isn't at the top of its scene: it is under another object. Only an object at the top of its scene is kept across scene loads, so this one stays in its scene. Keep the object at the top that it's under instead, or move this one to the top of the scene.");
+}
+
+event(Destroyed) Keeper_OnDestroyed(mut KeeperStatics keeperStatics, with Keeper)
+{
+    if (keeperStatics.Instance == this) keeperStatics.Instance = default;
+}
+
+[Tick]
+system Keeper_OnTick(mut Keeper keeper)
+{
+    keeper.life--;
+    if (keeper.life == 0) this.Destroy();
+}
+
+component Lead
+{
+    int mark;
+}
+
+component Looks
+{
+    int hub;
+    int lead;
+    int camp;
+}
+
+[Tick]
+system Looks_Look(mut Looks looks, World world, CampStatics campStatics, HubStatics hubStatics, LeadStatics leadStatics)
+{
+    looks.hub = world.TryGet<Hub>(hubStatics.Instance, out var Instance) ? Instance.mark : -1;
+    looks.lead = world.Get<Lead>(leadStatics.Current).mark;
+    looks.camp = world.Get<Camp>(campStatics.Home).mark;
+}
+
+component Manager
+{
+    int score;
+    bool over;
+    bool quits;
+    int heralded;
+}
+
+event(EarlySpawned) Manager_Init(World world, mut ManagerStatics managerStatics, with Manager)
+{
+    if (world.Has<Manager>(managerStatics.Instance) && managerStatics.Instance != this)
+    {
+        this.Destroy();
+        return;
+    }
+    managerStatics.Instance = this;
+    Scene.Keep(this, "Manager (Manager.cs:25) keeps its object with `DontDestroyOnLoad(gameObject)`, but the object isn't at the top of its scene: it is under another object. Only an object at the top of its scene is kept across scene loads, so this one stays in its scene. Keep the object at the top that it's under instead, or move this one to the top of the scene.");
+}
+
+[Tick]
+system Manager_Leave(Manager manager)
+{
+    if (manager.quits) this.Destroy();
+}
+
+event(Destroyed) Manager_Gone(mut ManagerStatics managerStatics, with Manager)
+{
+    if (managerStatics.Instance == this) managerStatics.Instance = default;
+}
+
+component Node
+{
+    int amount = 100;
+    int rank;
+}
+
+event(EarlySpawned) Node_Init(mut Node node)
+{
+    node.rank = 1;
+}
+
+[Tick]
+system Node_Rank(mut Node node, query (Node node) everyNode)
+{
+    node.rank = Node_Richest(everyNode) == this ? 1 : 2;
+}
+
+component Scorer
+{
+    int seen;
+    Entity<Creep> marked;
+}
+
+[Tick]
+system Scorer_Read(mut Scorer scorer, World world, ManagerStatics managerStatics)
+{
+    if (!world.TryGet<Manager>(managerStatics.Instance, out var Instance)) return;
+    scorer.seen = Instance.score;
+    if (scorer.seen == 3) this.Send(Paid { });
+}
+
+[Tick]
+system Scorer_Score(mut World world, ManagerStatics managerStatics, with Scorer)
+{
+    world.Edit<Manager>(managerStatics.Instance, Instance)
+    {
+        Manager_AddScore(Instance, 1);
+    }
+}
+
+event(Paid) Scorer_Paid(Scorer scorer, mut World world, mut BankStatics bankStatics)
+{
+    world.Edit<Creep>(Maybe(scorer.marked), marked)
+    {
+        Creep_Reward(marked, bankStatics);
+    }
+}
+
+[Each]
+event(PlayerJoined) Scorer_Joined(mut Scorer scorer, mut BankStatics bankStatics)
+{
+    scorer.seen = bankStatics.Money;
+    bankStatics.Lives += 1;
+}
+
+component Squad
+{
+    int rank;
+    bool leads;
+}
+
+event(EarlySpawned) Squad_Join(mut SquadStatics squadStatics, with Squad)
+{
+    squadStatics.Members.Add(this);
+}
+
+event(Destroyed) Squad_Leave(mut SquadStatics squadStatics, with Squad)
+{
+    squadStatics.Members.Remove(this);
+}
+
+[Tick]
+system Squad_Lead(mut Squad squad, mut SquadStatics squadStatics)
+{
+    squad.leads = squadStatics.Members.count > 0 && squadStatics.Members[0] == this;
+    if (squad.rank < 0) squadStatics.Members.Clear();
+}
+
+component Tower
+{
+    float range = 3;
+    Entity<Creep> target;
+    int inRange;
+    int alive;
+    int total;
+    int strongest;
+}
+
+[Tick]
+system Tower_Scan(Transform transform, mut Tower tower, query (Creep creep) everyCreep)
+{
+    tower.inRange = 0;
+    foreach (var creep in everyCreep)
+    {
+        if (!Creep_IsDead(creep.creep) && Math.Distance(creep.creep.at, transform.localPosition) < tower.range) tower.inRange += 1;
+    }
+}
+
+[Tick]
+system Tower_Tally(mut Tower tower, query (with Creep) everyCreep)
+{
+    tower.total = CountOfCreep(everyCreep);
+}
+
+[Tick]
+system Tower_Alive(mut Tower tower, query (Creep creep) everyCreep)
+{
+    tower.alive = 0;
+    foreach (var creep in everyCreep)
+    {
+        if (Creep_IsDead(creep.creep)) continue;
+        tower.alive++;
+    }
+}
+
+[Tick]
+system Tower_Strongest(mut Tower tower, query (Creep creep) everyCreep)
+{
+    tower.strongest = 0;
+    foreach (var i in everyCreep)
+    {
+        if (i.creep.health > tower.strongest) tower.strongest = i.creep.health;
+    }
+}
+
+[Tick]
+system Tower_Aim(Transform transform, mut Tower tower, query (Creep creep) everyCreep)
+{
+    tower.target = Tower_Nearest(transform, tower, everyCreep);
+}
+
+component ViaGuard
+{
+    int seen;
+}
+
+[Tick]
+system ViaGuard_Read(mut ViaGuard viaGuard, World world, ManagerStatics managerStatics)
+{
+    if (!world.TryGet<Manager>(managerStatics.Instance, out var Instance)) return;
+    viaGuard.seen += Instance.score;
+}
+
+component ViaInstance
+{
+    int seen;
+}
+
+[Tick]
+system ViaInstance_Read(mut ViaInstance viaInstance, World world, ManagerStatics managerStatics)
+{
+    viaInstance.seen += world.Get<Manager>(managerStatics.Instance).score;
+}
+
+component Wisp
+{
+    int glow;
+    int life;
+    int seen;
+    int ever;
+    bool thin;
+}
+
+event(EarlySpawned) Wisp_OnEnabled(mut Wisp wisp)
+{
+    wisp.glow += 1;
+}
+
+event(Destroyed) Wisp_OnDestroyed(mut WispStatics wispStatics, with Wisp)
+{
+    wispStatics.Gone++;
+}
+
+[Tick]
+system Wisp_OnTick(mut Wisp wisp, query (with Wisp) everyWisp, World world, mut WispStatics wispStatics)
+{
+    wisp.seen = CountOfWisp(everyWisp);
+    wisp.ever = (CountOfWisp(everyWisp) + wispStatics.Gone);
+    wisp.thin = (CountOfWisp(everyWisp) < 2 && wispStatics.Gone > 0);
+    Wisp_Crown(world, wispStatics, this);
+    wisp.life--;
+    if (wisp.life == 0) this.Destroy();
+}
+
+void Alarm_Ring(mut Alarm alarm, mut AlarmStatics alarmStatics)
+{
+    alarmStatics.Rung += 1;
+    alarm.rangAt = alarm.age;
+}
+
+void Alarm_Face(Transform transform, mut Alarm alarm, float4x4 parents)
+{
+    alarm.ahead = Math.Forward(Math.Mul(UnityRotationOf(parents), transform.localRotation));
+    alarm.facedAt = alarm.age;
+}
+
+void Alarm_Both(Transform transform, mut Alarm alarm, float4x4 parents, mut AlarmStatics alarmStatics)
+{
+    alarmStatics.Rung += 10;
+    alarm.heard = alarmStatics.Rung;
+    alarm.ahead += Math.Forward(Math.Mul(UnityRotationOf(parents), transform.localRotation));
+    alarm.bothAt = alarm.age;
+}
+
+void Alarm_Stock(mut Alarm alarm, query (Node node) everyNode)
+{
+    foreach (var node in everyNode) alarm.stock += node.node.amount;
+}
+
+const int Bank_Least = 1;
+
+const int Bank_Cap = 99;
+
+bool Bank_Broke(BankStatics bankStatics)
+{
+    return bankStatics.Money <= 0 && bankStatics.payments.count > 2;
+}
+
+void Camp_Light(mut CampStatics campStatics)
+{
+    campStatics.Fires++;
+}
+
+void Keeper_AddScore(mut Keeper keeper, int amount)
+{
+    keeper.score += amount;
+}
+
+void Fan_Hail(World world, mut FanStatics fanStatics, Entity<Fan> fan)
+{
+    if (!world.Has<Fan>(fanStatics.First)) fanStatics.First = Entity<Fan>(fan);
+}
+
+async void Herald_Announce(mut Herald herald, mut World world, mut HeraldStatics heraldStatics, ManagerStatics managerStatics)
+{
+    world.Edit<Manager>(managerStatics.Instance, Instance)
+    {
+        Instance.heralded += 1;
+    }
+    heraldStatics.Heard += 1;
+    herald.before = herald.age;
+    await Wait.Ticks(1);
+    world.Edit<Manager>(managerStatics.Instance, Instance)
+    {
+        Instance.heralded += 10;
+    }
+    heraldStatics.Heard += 10;
+    await Wait.Ticks(1);
+    herald.seenScore = world.Get<Manager>(managerStatics.Instance).score;
+    herald.heardThen = heraldStatics.Heard;
+    herald.after = herald.age;
+}
+
+Entity<Node> Node_Richest(query (Node node) everyNode)
+{
+    mut Entity<Node> best = default;
+    mut int most = 0;
+    foreach (var node in everyNode)
+    {
+        if (node.node.amount <= most) continue;
+        most = node.node.amount;
+        best = node.entity;
+    }
+    return best;
+}
+
+void Manager_AddScore(mut Manager manager, int amount)
+{
+    if (manager.over) return;
+    manager.score += amount;
+}
+
+void Creep_Reward(mut Creep creep, mut BankStatics bankStatics)
+{
+    Bank_Pay(bankStatics, creep.bounty);
+    creep.health = 0;
+}
+
+bool Creep_IsDead(Creep creep)
+{
+    return creep.health <= 0;
+}
+
+Entity<Creep> Tower_Nearest(Transform transform, Tower tower, query (Creep creep) everyCreep)
+{
+    mut Entity<Creep> best = default;
+    mut float least = tower.range;
+    foreach (var creep in everyCreep)
+    {
+        float d = Math.Distance(creep.creep.at, transform.localPosition);
+        if (d < least)
+        {
+            least = d;
+            best = creep.entity;
+        }
+    }
+    return best;
+}
+
+void Wisp_Crown(World world, mut WispStatics wispStatics, Entity<Wisp> wisp)
+{
+    if (!world.TryGet<Wisp>(wispStatics.Brightest, out var Brightest) || world.Get<Wisp>(wisp).glow > Brightest.glow) wispStatics.Brightest = Entity<Wisp>(wisp);
+}
+
+void Bank_Pay(mut BankStatics bankStatics, int amount)
+{
+    bankStatics.Money += amount;
+}
+
+event Alarm_Ring_Invoked
+{
+    float seconds;
+}
+
+async event(Alarm_Ring_Invoked invoked) Alarm_Ring_Invoke(mut Alarm alarm, mut AlarmStatics alarmStatics)
+{
+    await Wait.Seconds(invoked.seconds);
+    Alarm_Ring(alarm, alarmStatics);
+}
+
+event Alarm_Face_Invoked
+{
+    float seconds;
+}
+
+async event(Alarm_Face_Invoked invoked) Alarm_Face_Invoke(Transform transform, mut Alarm alarm, World world)
+{
+    await Wait.Seconds(invoked.seconds);
+    Alarm_Face(transform, alarm, world.ParentToWorld(this));
+}
+
+event Alarm_Both_Invoked
+{
+    float seconds;
+}
+
+async event(Alarm_Both_Invoked invoked) Alarm_Both_Invoke(Transform transform, mut Alarm alarm, World world, mut AlarmStatics alarmStatics)
+{
+    await Wait.Seconds(invoked.seconds);
+    Alarm_Both(transform, alarm, world.ParentToWorld(this), alarmStatics);
+}
+
+event Alarm_Stock_Invoked
+{
+    float seconds;
+}
+
+async event(Alarm_Stock_Invoked invoked) Alarm_Stock_Invoke(mut Alarm alarm, query (Node node) everyNode)
+{
+    await Wait.Seconds(invoked.seconds);
+    Alarm_Stock(alarm, everyNode);
+}
+
+// The statics of `Alarm` that the simulation's code reads or writes: one value each for the match
+singleton AlarmStatics
+{
+    int Rung;
+}
+
+// The statics of `Bank` that the simulation's code reads or writes: one value each for the match
+singleton BankStatics
+{
+    int Money;
+    int Lives = 20;
+    int Rounds;
+    float3 wind = float3(1, 0, 0);
+    bool over;
+    List<int> payments = [];
+}
+
+// The statics of `Camp` that the simulation's code reads or writes: one value each for the match
+singleton CampStatics
+{
+    Entity<Camp> Home;
+    int Fires;
+}
+
+// `Home = this;` in `Camp`'s `OnEnable`, which Unity runs on each machine for plain C#: what it means to the simulation, as a `Camp` is made
+event(EarlySpawned) Camp_KeepsHome(World world, mut CampStatics campStatics, with Camp)
+{
+    if (!world.Has<Camp>(campStatics.Home)) campStatics.Home = this;
+}
+
+// The statics of `Fallen` that the simulation's code reads or writes: one value each for the match
+singleton FallenStatics
+{
+    List<Entity<Fallen>> Ever = [];
+}
+
+// The statics of `Fan` that the simulation's code reads or writes: one value each for the match
+singleton FanStatics
+{
+    Entity<Fan> First;
+}
+
+// The statics of `Herald` that the simulation's code reads or writes: one value each for the match
+singleton HeraldStatics
+{
+    int Heard;
+}
+
+// The statics of `Hub` that the simulation's code reads or writes: one value each for the match
+singleton HubStatics
+{
+    Entity<Hub> Instance;
+}
+
+// `Instance = this;` in `Hub`'s `Awake`, which Unity runs on each machine for plain C#: what it means to the simulation, as a `Hub` is made, with its guard
+event(EarlySpawned) Hub_KeepsInstance(World world, mut HubStatics hubStatics, with Hub)
+{
+    if (world.Has<Hub>(hubStatics.Instance) && hubStatics.Instance != this)
+    {
+        this.Destroy();
+        return;
+    }
+    hubStatics.Instance = this;
+    Scene.Keep(this, "Hub (Hub.cs:29) keeps its object with `DontDestroyOnLoad(gameObject)`, but the object isn't at the top of its scene: it is under another object. Only an object at the top of its scene is kept across scene loads, so this one stays in its scene. Keep the object at the top that it's under instead, or move this one to the top of the scene.");
+}
+
+// The statics of `Keeper` that the simulation's code reads or writes: one value each for the match
+singleton KeeperStatics
+{
+    Entity<Keeper> Instance;
+}
+
+// The statics of `Lead` that the simulation's code reads or writes: one value each for the match
+singleton LeadStatics
+{
+    Entity<Lead> Current;
+}
+
+// `Current = this;` in `Lead`'s `Start`, which Unity runs on each machine for plain C#: what it means to the simulation, as a `Lead` is made
+event(EarlySpawned) Lead_KeepsCurrent(mut LeadStatics leadStatics, with Lead)
+{
+    leadStatics.Current = this;
+}
+
+// The statics of `Manager` that the simulation's code reads or writes: one value each for the match
+singleton ManagerStatics
+{
+    Entity<Manager> Instance;
+}
+
+// The statics of `Squad` that the simulation's code reads or writes: one value each for the match
+singleton SquadStatics
+{
+    List<Entity<Squad>> Members = [];
+}
+
+// The statics of `Wisp` that the simulation's code reads or writes: one value each for the match
+singleton WispStatics
+{
+    int Gone;
+    Entity<Wisp> Brightest;
+}
+
+// How many entities have a Creep: what counting a list every Creep adds itself to gives
+int CountOfCreep(query (with Creep) rows)
+{
+    mut var count = 0;
+    foreach (var row in rows)
+        count += 1;
+    return count;
+}
+
+// How many entities have a Wisp: what counting a list every Wisp adds itself to gives
+int CountOfWisp(query (with Wisp) rows)
+{
+    mut var count = 0;
+    foreach (var row in rows)
+        count += 1;
+    return count;
+}
+
+// The rotation of what a matrix places: where its z axis points, with its y axis up. Unity's transform.rotation
+// of an entity is this of what is above it (world.ParentToWorld), before its own localRotation. Under a parent
+// that is turned and scaled unevenly Unity's differs: it keeps each parent's rotation whatever the scales do.
+quaternion UnityRotationOf(float4x4 matrix)
+{
+    return quaternion.LookRotation(matrix.c2.xyz, matrix.c1.xyz);
+}

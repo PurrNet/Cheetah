@@ -1,0 +1,6 @@
+// expect: Task.CancelAll takes an entity, and optionally an async function: 'Task.CancelAll(entity)' or 'Task.CancelAll(entity, Burn)'
+component Unit { int hp; }
+scene Main { }
+event(EarlySpawned) Setup(with Main) { Spawn(Unit); }
+async void Burn(mut Unit unit) { await Wait.Ticks(1); unit.hp -= 1; }
+system Quench(Unit unit) { Task.CancelAll(this, Burn, Burn); }

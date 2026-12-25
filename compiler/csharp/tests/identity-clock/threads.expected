@@ -1,0 +1,5 @@
+Beeper_OnTick (per entity): across threads
+Fuse_OnTick (per entity): across threads
+Shell_OnTick (per entity): across threads
+Smoke_OnTick (per entity): across threads
+Spark_OnTick (per entity): across threads

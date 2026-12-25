@@ -1,0 +1,5 @@
+// expect: 'T' can't be Health. A type argument must be a value that a list can hold
+scene Main { }
+component Health { int value; }
+T Keep<T>(T a) { return a; }
+system Run(Health h) { var k = Keep(h); }

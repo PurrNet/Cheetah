@@ -1,0 +1,3 @@
+// expect: field 'jump' already has [DontExtrapolate]
+input I { [DontExtrapolate, DontExtrapolate] bool jump; }
+scene Main { }

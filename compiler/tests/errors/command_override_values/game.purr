@@ -1,0 +1,7 @@
+// expect: an override of 'Buy' must take the command's parameters: 'command(int item)'
+scene Main { }
+override command(string other) Shop.Buy(mut Shop.Till till, PlayerID sender)
+{
+    _ = sender;
+    till.sold += other.length;
+}

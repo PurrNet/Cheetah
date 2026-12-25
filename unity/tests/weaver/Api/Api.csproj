@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- The package's API (Runtime/Api, the files Unity compiles), which the fixture is written against and the woven
+       code calls, with Unity's physics modules. One file more lets the tests stand where the package's runtime does. -->
+  <PropertyGroup>
+    <TargetFramework>netstandard2.1</TargetFramework>
+    <LangVersion>11.0</LangVersion>
+    <AssemblyName>PurrNet.Cheetah.Api</AssemblyName>
+    <RootNamespace>PurrNet.Cheetah</RootNamespace>
+    <!-- As Unity compiles it in a project with its physics modules (the asmdef's versionDefines): PurrRigidbody,
+         PurrRigidbody2D, the joints, PurrWheelCollider and PurrAnimator -->
+    <DefineConstants>$(DefineConstants);PURR_UNITY_PHYSICS;PURR_UNITY_PHYSICS2D;PURR_UNITY_VEHICLES;PURR_UNITY_ANIMATION</DefineConstants>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../../../dev.purrnet.cheetah/Runtime/Api/**/*.cs" Link="Api/%(RecursiveDir)%(Filename)%(Extension)" />
+    <Compile Include="Friends.cs" />
+    <ProjectReference Include="../Stubs/Stubs.csproj" />
+    <ProjectReference Include="../Mathematics/Mathematics.csproj" />
+    <!-- PurrNet's PlayerID, which the API has as a player (compiler/csharp/PurrNetStubs: the stand-in purr-cs's tests use) -->
+    <ProjectReference Include="../../../../compiler/csharp/PurrNetStubs/PurrNetStubs.csproj" />
+  </ItemGroup>
+</Project>

@@ -1,0 +1,465 @@
+namespace Geometry;
+
+// Meshes built in code: shapes appended to a Mesh, meshes merged, close points welded, normals, tangents and bounds
+// worked out. Ordinary Purr, the same bits on every machine, so a mesh made in simulated code from the match's seed
+// is the same everywhere; its `vertices` and `indices` are what Box3D's MeshCollider takes.
+//
+// Triangles are index triples, counterclockwise seen from their front, as Box3D's are. A host whose front is
+// clockwise (Unity, Godot) draws them after `FlipWinding()`, or reads each triple backwards.
+
+// An axis-aligned box: its least and greatest corner. `empty` when no point was in it.
+struct Bounds
+{
+    float3 min;
+    float3 max;
+    bool empty = true;
+
+    float3 Center() { return empty ? float3(0) : (min + max) * 0.5; }
+    float3 Extents() { return empty ? float3(0) : (max - min) * 0.5; }
+}
+
+// A mesh: a point each vertex, and for each the attributes the lists that aren't empty hold (one per vertex where
+// a list has any). `indices` are triangles, three a triangle.
+struct Mesh
+{
+    List<float3> vertices;
+    List<float3> normals;
+    List<float4> tangents; // xyz along the u of `uvs`; w is 1 or -1, which way v runs (bitangent = cross(n, t) * w)
+    List<float2> uvs;
+    List<int> indices;
+
+    int TriangleCount() { return indices.count / 3; }
+
+    mut void Clear()
+    {
+        vertices.Clear();
+        normals.Clear();
+        tangents.Clear();
+        uvs.Clear();
+        indices.Clear();
+    }
+
+    // The smallest box around every vertex.
+    Bounds GetBounds()
+    {
+        mut Bounds b = default;
+        for (var i = 0; i < vertices.count; i++)
+        {
+            float3 p = vertices[i];
+            b.min = b.empty ? p : Math.Min(b.min, p);
+            b.max = b.empty ? p : Math.Max(b.max, p);
+            b.empty = false;
+        }
+        return b;
+    }
+
+    // Whether every list is one a vertex (or empty), every index is a vertex, and every point is finite.
+    bool Valid()
+    {
+        int n = vertices.count;
+        if ((normals.count != 0 && normals.count != n) || (tangents.count != 0 && tangents.count != n) ||
+            (uvs.count != 0 && uvs.count != n) || indices.count % 3 != 0)
+            return false;
+        for (var i = 0; i < indices.count; i++)
+            if (indices[i] < 0 || indices[i] >= n) return false;
+        for (var i = 0; i < n; i++)
+            if (!Finite(vertices[i])) return false;
+        return true;
+    }
+
+    // Another mesh's vertices and triangles added after this one's. An attribute one of the two has and the other
+    // hasn't is filled with zeros for the other's vertices, so the lists stay one a vertex.
+    mut void Append(Mesh other)
+    {
+        int start = vertices.count;
+        int added = other.vertices.count;
+        if (other.normals.count > 0 && normals.count == 0) normals.Resize(start);
+        if (other.tangents.count > 0 && tangents.count == 0) tangents.Resize(start);
+        if (other.uvs.count > 0 && uvs.count == 0) uvs.Resize(start);
+        for (var i = 0; i < added; i++)
+        {
+            vertices.Add(other.vertices[i]);
+            if (normals.count > 0) normals.Add(other.normals.count > 0 ? other.normals[i] : float3(0));
+            if (tangents.count > 0) tangents.Add(other.tangents.count > 0 ? other.tangents[i] : float4(0));
+            if (uvs.count > 0) uvs.Add(other.uvs.count > 0 ? other.uvs[i] : float2(0));
+        }
+        for (var i = 0; i < other.indices.count; i++)
+            indices.Add(other.indices[i] + start);
+    }
+
+    // Every vertex moved: scaled, then turned, then moved by `offset`. Normals and tangents turn with it (a scale
+    // that isn't the same on each axis bends them: `RecalculateNormals` after). A scale with an odd number of
+    // negative axes turns each triangle over too, so its front stays outside.
+    mut void Transform(float3 offset, quaternion rotation, float3 scale)
+    {
+        for (var i = 0; i < vertices.count; i++)
+            vertices[i] = Math.Rotate(rotation, vertices[i] * scale) + offset;
+        float3 inverse = float3(1) / scale;
+        for (var i = 0; i < normals.count; i++)
+            normals[i] = Math.Normalize(Math.Rotate(rotation, normals[i] * inverse));
+        for (var i = 0; i < tangents.count; i++)
+        {
+            float3 t = Math.Normalize(Math.Rotate(rotation, tangents[i].xyz * scale));
+            tangents[i] = float4(t.x, t.y, t.z, tangents[i].w);
+        }
+        if (scale.x * scale.y * scale.z < 0) TurnTriangles();
+    }
+
+    // Each triangle turned over: its front becomes its back. Normals are turned round too.
+    mut void FlipWinding()
+    {
+        TurnTriangles();
+        for (var i = 0; i < normals.count; i++)
+            normals[i] = -normals[i];
+    }
+
+    mut void TurnTriangles()
+    {
+        for (var i = 0; i + 2 < indices.count; i += 3)
+        {
+            int b = indices[i + 1];
+            indices[i + 1] = indices[i + 2];
+            indices[i + 2] = b;
+        }
+    }
+
+    // Vertices whose points are within `tolerance` on every axis (on the same multiple of it, rounded) and whose
+    // normals and uvs are the same made one, the first of them kept; triangles that then have a corner twice are
+    // dropped. 0 welds only points that are equal. Gives how many vertices were removed.
+    mut int Weld(float tolerance)
+    {
+        int n = vertices.count;
+        if (n == 0) return 0;
+        float step = tolerance > 0 ? tolerance : 0;
+        mut Map<int3, int> first = default;
+        mut List<int> next = default;
+        mut List<int> into = default;
+        next.Resize(n);
+        into.Resize(n);
+        mut List<float3> points = default;
+        mut List<float3> norms = default;
+        mut List<float4> tans = default;
+        mut List<float2> coords = default;
+        for (var i = 0; i < n; i++)
+        {
+            int3 key = Cell(vertices[i], step);
+            mut int found = -1;
+            mut int head = -1;
+            if (first.TryGet(key, out var at))
+            {
+                head = at;
+                for (var k = at; k >= 0 && found < 0; k = next[k])
+                    if (Same(i, k, step)) found = k;
+            }
+            if (found >= 0)
+            {
+                into[i] = into[found];
+                next[i] = -1;
+                continue;
+            }
+            next[i] = head;
+            first[key] = i;
+            into[i] = points.count;
+            points.Add(vertices[i]);
+            if (normals.count > 0) norms.Add(normals[i]);
+            if (tangents.count > 0) tans.Add(tangents[i]);
+            if (uvs.count > 0) coords.Add(uvs[i]);
+        }
+        int removed = n - points.count;
+        mut List<int> kept = default;
+        for (var i = 0; i + 2 < indices.count; i += 3)
+        {
+            int a = into[indices[i]];
+            int b = into[indices[i + 1]];
+            int c = into[indices[i + 2]];
+            if (a == b || b == c || a == c) continue;
+            kept.Add(a);
+            kept.Add(b);
+            kept.Add(c);
+        }
+        vertices = points;
+        normals = norms;
+        tangents = tans;
+        uvs = coords;
+        indices = kept;
+        return removed;
+    }
+
+    // Each vertex's normal: its triangles' faces, each weighted by the angle of the triangle's corner at the vertex
+    // (so how a surface is cut into triangles doesn't lean it: a cube's welded corner points straight out), made one
+    // long. A vertex that is in no triangle, or only in ones with no area, gets (0, 0, 0). Seams (vertices at one
+    // point that weren't welded) keep their sides apart: a hard edge.
+    mut void RecalculateNormals()
+    {
+        normals.Clear();
+        normals.Resize(vertices.count);
+        SmoothNormals(0, 0);
+    }
+
+    // Each vertex's tangent from its triangles' uvs, made at right angles to its normal: what a normal map needs.
+    // False, and nothing changed, without a uv and a normal each vertex.
+    mut bool RecalculateTangents()
+    {
+        int n = vertices.count;
+        if (uvs.count != n || normals.count != n || n == 0) return false;
+        mut List<float3> along = default;
+        mut List<float3> across = default;
+        along.Resize(n);
+        across.Resize(n);
+        for (var i = 0; i + 2 < indices.count; i += 3)
+        {
+            int a = indices[i];
+            int b = indices[i + 1];
+            int c = indices[i + 2];
+            float3 e1 = vertices[b] - vertices[a];
+            float3 e2 = vertices[c] - vertices[a];
+            float2 d1 = uvs[b] - uvs[a];
+            float2 d2 = uvs[c] - uvs[a];
+            float det = d1.x * d2.y - d2.x * d1.y;
+            if (det == 0) continue;
+            float r = 1 / det;
+            float3 s = (e1 * d2.y - e2 * d1.y) * r;
+            float3 t = (e2 * d1.x - e1 * d2.x) * r;
+            along[a] = along[a] + s; along[b] = along[b] + s; along[c] = along[c] + s;
+            across[a] = across[a] + t; across[b] = across[b] + t; across[c] = across[c] + t;
+        }
+        tangents.Clear();
+        tangents.Resize(n);
+        for (var i = 0; i < n; i++)
+        {
+            float3 nrm = normals[i];
+            mut float3 t = Math.Normalize(along[i] - nrm * Math.Dot(nrm, along[i]));
+            if (Math.LengthSq(t) == 0) t = Math.Normalize(Math.Cross(nrm, Math.Abs(nrm.x) < 0.9 ? float3(1, 0, 0) : float3(0, 1, 0)));
+            float w = Math.Dot(Math.Cross(nrm, t), across[i]) < 0 ? -1 : 1;
+            tangents[i] = float4(t.x, t.y, t.z, w);
+        }
+        return true;
+    }
+
+    // A box of `size` about `center`: 24 vertices (4 a side, so its edges are hard), 12 triangles, normals and uvs
+    // (0 to 1 across each side). False, and nothing added, for a size that isn't finite or is below 0.
+    mut bool AddBox(float3 center, float3 size)
+    {
+        if (!Finite(center) || !Finite(size) || size.x < 0 || size.y < 0 || size.z < 0) return false;
+        float3 h = size * 0.5;
+        Side(center, float3(1, 0, 0), float3(0, 0, -1), float3(0, 1, 0), h.x, h.z, h.y);
+        Side(center, float3(-1, 0, 0), float3(0, 0, 1), float3(0, 1, 0), h.x, h.z, h.y);
+        Side(center, float3(0, 1, 0), float3(1, 0, 0), float3(0, 0, -1), h.y, h.x, h.z);
+        Side(center, float3(0, -1, 0), float3(1, 0, 0), float3(0, 0, 1), h.y, h.x, h.z);
+        Side(center, float3(0, 0, 1), float3(1, 0, 0), float3(0, 1, 0), h.z, h.x, h.y);
+        Side(center, float3(0, 0, -1), float3(-1, 0, 0), float3(0, 1, 0), h.z, h.x, h.y);
+        return true;
+    }
+
+    // A flat grid facing up (+y) of `size` (x by z) about `center`, `cells` squares each way: (cells.x + 1) by
+    // (cells.y + 1) vertices with normals and uvs. With `heights` (one a vertex, row by row along x, then z; empty
+    // for flat) each vertex is raised by its height, and normals follow the surface: a terrain's chunk. False, and
+    // nothing added, for fewer than one cell, more than 1,024 a side, a size below 0 or heights of another count.
+    mut bool AddGrid(float3 center, float2 size, int2 cells, List<float> heights)
+    {
+        if (cells.x < 1 || cells.y < 1 || cells.x > 1024 || cells.y > 1024 || !Finite(center) ||
+            !Finite(float3(size.x, size.y, 0)) || size.x < 0 || size.y < 0)
+            return false;
+        int across = cells.x + 1;
+        int deep = cells.y + 1;
+        if (heights.count != 0 && heights.count != across * deep) return false;
+        Prepare();
+        int start = vertices.count;
+        for (var z = 0; z < deep; z++)
+        {
+            for (var x = 0; x < across; x++)
+            {
+                float u = float(x) / float(cells.x);
+                float v = float(z) / float(cells.y);
+                float y = heights.count > 0 ? heights[z * across + x] : 0;
+                Vertex(center + float3((u - 0.5) * size.x, y, (v - 0.5) * size.y), float3(0, 1, 0), float2(u, v));
+            }
+        }
+        int triangles = indices.count;
+        for (var z = 0; z < cells.y; z++)
+        {
+            for (var x = 0; x < cells.x; x++)
+            {
+                int a = start + z * across + x;
+                int b = a + 1;
+                int c = a + across;
+                int d = c + 1;
+                Triangle(a, c, b);
+                Triangle(b, c, d);
+            }
+        }
+        if (heights.count > 0) SmoothNormals(start, triangles);
+        return true;
+    }
+
+    // A sphere of `radius` about `center`: `segments` around (at least 3) by `rings` from pole to pole (at least 2),
+    // with normals and uvs; the seam at u = 0 and 1 has a vertex each side. False, and nothing added, past 1,024
+    // either way, or for a radius below 0 or not finite.
+    mut bool AddSphere(float3 center, float radius, int segments, int rings)
+    {
+        if (segments < 3 || rings < 2 || segments > 1024 || rings > 1024 || !Finite(center) || !Finite(radius) ||
+            radius < 0)
+            return false;
+        Prepare();
+        int start = vertices.count;
+        for (var r = 0; r <= rings; r++)
+        {
+            float v = float(r) / float(rings);
+            float polar = v * Math.PI;
+            for (var s = 0; s <= segments; s++)
+            {
+                float u = float(s) / float(segments);
+                float around = u * Math.TAU;
+                float3 dir = float3(Math.Sin(polar) * Math.Cos(around), Math.Cos(polar), -Math.Sin(polar) * Math.Sin(around));
+                Vertex(center + dir * radius, dir, float2(u, 1 - v));
+            }
+        }
+        int row = segments + 1;
+        for (var r = 0; r < rings; r++)
+        {
+            for (var s = 0; s < segments; s++)
+            {
+                int a = start + r * row + s;
+                int b = a + 1;
+                int c = a + row;
+                int d = c + 1;
+                if (r > 0) Triangle(a, c, b);
+                if (r < rings - 1) Triangle(b, c, d);
+            }
+        }
+        return true;
+    }
+
+    // A cylinder along y of `radius` and `height` about `center`, `segments` around (3 to 1,024), capped at both
+    // ends: the side's normals point out, each cap's along y (hard edges). False, and nothing added, for a radius
+    // or height below 0 or not finite.
+    mut bool AddCylinder(float3 center, float radius, float height, int segments)
+    {
+        if (segments < 3 || segments > 1024 || !Finite(center) || !Finite(radius) || !Finite(height) || radius < 0 ||
+            height < 0)
+            return false;
+        Prepare();
+        float h = height * 0.5;
+        int side = vertices.count;
+        for (var s = 0; s <= segments; s++)
+        {
+            float u = float(s) / float(segments);
+            float around = u * Math.TAU;
+            float3 dir = float3(Math.Cos(around), 0, -Math.Sin(around));
+            Vertex(center + dir * radius + float3(0, -h, 0), dir, float2(u, 0));
+            Vertex(center + dir * radius + float3(0, h, 0), dir, float2(u, 1));
+        }
+        for (var s = 0; s < segments; s++)
+        {
+            int a = side + s * 2;
+            Triangle(a, a + 2, a + 1);
+            Triangle(a + 1, a + 2, a + 3);
+        }
+        for (var cap = 0; cap < 2; cap++)
+        {
+            float y = cap == 0 ? -h : h;
+            float3 up = float3(0, cap == 0 ? -1 : 1, 0);
+            int middle = vertices.count;
+            Vertex(center + float3(0, y, 0), up, float2(0.5, 0.5));
+            for (var s = 0; s < segments; s++)
+            {
+                float around = float(s) / float(segments) * Math.TAU;
+                float3 dir = float3(Math.Cos(around), 0, -Math.Sin(around));
+                Vertex(center + dir * radius + float3(0, y, 0), up, float2(0.5 + dir.x * 0.5, 0.5 - dir.z * 0.5));
+            }
+            for (var s = 0; s < segments; s++)
+            {
+                int a = middle + 1 + s;
+                int b = middle + 1 + (s + 1) % segments;
+                if (cap == 0) Triangle(middle, b, a);
+                else Triangle(middle, a, b);
+            }
+        }
+        return true;
+    }
+
+    // The attributes a shape adds are filled for the vertices before it that had none, so lists stay one a vertex.
+    mut void Prepare()
+    {
+        if (normals.count == 0) normals.Resize(vertices.count);
+        if (uvs.count == 0) uvs.Resize(vertices.count);
+        if (tangents.count > 0) tangents.Resize(vertices.count);
+    }
+
+    mut void Vertex(float3 at, float3 normal, float2 uv)
+    {
+        vertices.Add(at);
+        normals.Add(normal);
+        uvs.Add(uv);
+        if (tangents.count > 0) tangents.Add(float4(0));
+    }
+
+    mut void Triangle(int a, int b, int c)
+    {
+        indices.Add(a);
+        indices.Add(b);
+        indices.Add(c);
+    }
+
+    // One side of a box: facing `normal`, `right` and `up` across it, `away` from the center, half `w` by `h`.
+    mut void Side(float3 center, float3 normal, float3 right, float3 up, float away, float w, float h)
+    {
+        Prepare();
+        int a = vertices.count;
+        float3 middle = center + normal * away;
+        Vertex(middle - right * w - up * h, normal, float2(0, 0));
+        Vertex(middle + right * w - up * h, normal, float2(1, 0));
+        Vertex(middle + right * w + up * h, normal, float2(1, 1));
+        Vertex(middle - right * w + up * h, normal, float2(0, 1));
+        Triangle(a, a + 1, a + 2);
+        Triangle(a, a + 2, a + 3);
+    }
+
+    // Normals of the vertices from `start` on, from the triangles from `triangles` on (those that use them alone),
+    // each face weighted by its corner's angle.
+    mut void SmoothNormals(int start, int triangles)
+    {
+        for (var i = start; i < vertices.count; i++)
+            normals[i] = float3(0);
+        for (var i = triangles; i + 2 < indices.count; i += 3)
+        {
+            int a = indices[i];
+            int b = indices[i + 1];
+            int c = indices[i + 2];
+            float3 face = Math.Normalize(Math.Cross(vertices[b] - vertices[a], vertices[c] - vertices[a]));
+            normals[a] = normals[a] + face * Corner(vertices[a], vertices[b], vertices[c]);
+            normals[b] = normals[b] + face * Corner(vertices[b], vertices[c], vertices[a]);
+            normals[c] = normals[c] + face * Corner(vertices[c], vertices[a], vertices[b]);
+        }
+        for (var i = start; i < vertices.count; i++)
+            normals[i] = Math.Normalize(normals[i]);
+    }
+
+    bool Same(int a, int b, float step)
+    {
+        if (Cell(vertices[a], step) != Cell(vertices[b], step)) return false;
+        if (normals.count > 0 && normals[a] != normals[b]) return false;
+        if (uvs.count > 0 && uvs[a] != uvs[b]) return false;
+        if (tangents.count > 0 && tangents[a] != tangents[b]) return false;
+        return true;
+    }
+}
+
+bool Finite(float v) { return v >= -3.402823e38 && v <= 3.402823e38; }
+bool Finite(float3 v) { return Finite(v.x) && Finite(v.y) && Finite(v.z); }
+
+// The angle at `at` between the edges to `b` and `c`, in radians; 0 where an edge has no length.
+float Corner(float3 at, float3 b, float3 c)
+{
+    float3 u = Math.Normalize(b - at);
+    float3 v = Math.Normalize(c - at);
+    if (Math.LengthSq(u) == 0 || Math.LengthSq(v) == 0) return 0;
+    return Math.Acos(Math.Clamp(Math.Dot(u, v), -1, 1));
+}
+
+// The multiple of `step` a point rounds to, each axis; with no step, the point's own bits (equal points only).
+int3 Cell(float3 p, float step)
+{
+    if (step <= 0) return Math.AsInt(p + float3(0)); // + 0 makes -0 and 0 one
+    return int3(Math.Round(p / step));
+}

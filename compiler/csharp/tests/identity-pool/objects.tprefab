@@ -1,0 +1,15 @@
+prefab Glow
+{
+    offered Transform { localPosition = float3(0, 0, 0) };
+    Orb { hits = 0 };
+}
+prefab Start
+{
+    offered Transform { localPosition = float3(0, 0, 0) };
+    ObjectPool { pools = [Pool { key = "orb", prefab = Glow, prewarm = 2 }] };
+    entity Taker
+    {
+        offered Transform { localPosition = float3(0, 0, 0) };
+        User { };
+    }
+}

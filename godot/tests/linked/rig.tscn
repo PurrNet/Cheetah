@@ -1,0 +1,168 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://tests/linked/Linked.cs" id="linked"]
+[ext_resource type="Script" path="res://tests/linked/Pushed.cs" id="pushed"]
+[ext_resource type="Script" path="res://tests/linked/Maker.cs" id="maker"]
+[ext_resource type="PackedScene" path="res://tests/linked/made.tscn" id="scene"]
+[ext_resource type="PackedScene" path="res://tests/linked/kit.tscn" id="kits"]
+[ext_resource type="Script" path="res://tests/linked/Kit.cs" id="kit"]
+[ext_resource type="Script" path="res://tests/linked/Gun.cs" id="gun"]
+[ext_resource type="Script" path="res://tests/linked/Guard.cs" id="guard"]
+[ext_resource type="Script" path="res://tests/linked/Stunnable.cs" id="stunnable"]
+[ext_resource type="PackedScene" path="res://tests/linked/guard.tscn" id="guards"]
+[ext_resource type="PackedScene" path="res://tests/linked/hut.tscn" id="huts"]
+[ext_resource type="PackedScene" path="res://tests/linked/parcel.tscn" id="parcels"]
+[ext_resource type="Script" path="res://tests/linked/Struck.cs" id="struck"]
+[ext_resource type="Script" path="res://tests/linked/Ram.cs" id="ram"]
+
+[sub_resource type="BoxShape3D" id="box"]
+
+[node name="World" type="Node3D"]
+
+[node name="LinkA" type="Node3D" parent="." node_paths=PackedStringArray("Other")]
+script = ExtResource("linked")
+Other = NodePath("../LinkB")
+Number = 3
+
+[node name="LinkB" type="Node3D" parent="." node_paths=PackedStringArray("Other", "All")]
+script = ExtResource("linked")
+Other = NodePath("../LinkA")
+All = [NodePath("../LinkA"), NodePath(".")]
+Number = 5
+
+[node name="Maker" type="Node3D" parent="."]
+script = ExtResource("maker")
+Scene = ExtResource("scene")
+KitScene = ExtResource("kits")
+GuardScene = ExtResource("guards")
+HutScene = ExtResource("huts")
+ParcelScene = ExtResource("parcels")
+Steps = PackedInt32Array(2, 3, 5)
+
+[node name="Carrier" type="RigidBody3D" parent="." node_paths=PackedStringArray("Weapon")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 50)
+gravity_scale = 0.0
+script = ExtResource("kit")
+Weapon = NodePath("Gun")
+
+[node name="Shape" type="CollisionShape3D" parent="Carrier"]
+shape = SubResource("box")
+
+[node name="Gun" type="Node3D" parent="Carrier" node_paths=PackedStringArray("Holder")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.5, 0, 0)
+script = ExtResource("gun")
+Rounds = 4
+Holder = NodePath("..")
+
+[node name="Quiet" type="RigidBody3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 60, 0, 0)
+gravity_scale = 0.0
+script = ExtResource("pushed")
+Pushes = true
+Quiet = true
+
+[node name="Shape" type="CollisionShape3D" parent="Quiet"]
+shape = SubResource("box")
+
+[node name="SelfImpulse" type="RigidBody3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0)
+gravity_scale = 0.0
+script = ExtResource("pushed")
+Pushes = true
+
+[node name="Shape" type="CollisionShape3D" parent="SelfImpulse"]
+shape = SubResource("box")
+
+[node name="SelfForce" type="RigidBody3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 10, 0, 0)
+gravity_scale = 0.0
+script = ExtResource("pushed")
+Pushes = true
+Force = true
+
+[node name="Shape" type="CollisionShape3D" parent="SelfForce"]
+shape = SubResource("box")
+
+[node name="ByImpulse" type="RigidBody3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 20, 0, 0)
+gravity_scale = 0.0
+script = ExtResource("pushed")
+
+[node name="Shape" type="CollisionShape3D" parent="ByImpulse"]
+shape = SubResource("box")
+
+[node name="ByForce" type="RigidBody3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 30, 0, 0)
+gravity_scale = 0.0
+script = ExtResource("pushed")
+
+[node name="Shape" type="CollisionShape3D" parent="ByForce"]
+shape = SubResource("box")
+
+[node name="PusherImpulse" type="RigidBody3D" parent="." node_paths=PackedStringArray("Target")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 40, 0, 0)
+gravity_scale = 0.0
+script = ExtResource("pushed")
+Target = NodePath("../ByImpulse")
+Pushes = true
+
+[node name="Shape" type="CollisionShape3D" parent="PusherImpulse"]
+shape = SubResource("box")
+
+[node name="PusherForce" type="RigidBody3D" parent="." node_paths=PackedStringArray("Target")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 50, 0, 0)
+gravity_scale = 0.0
+script = ExtResource("pushed")
+Target = NodePath("../ByForce")
+Pushes = true
+Force = true
+
+[node name="Shape" type="CollisionShape3D" parent="PusherForce"]
+shape = SubResource("box")
+
+[node name="Guard" type="Node3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, -50)
+script = ExtResource("guard")
+Strength = 3
+
+[node name="Stun" type="Node" parent="Guard"]
+script = ExtResource("stunnable")
+Hits = 4
+SecondsLeft = 2.5
+
+[node name="Post" type="Node3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, -60)
+
+[node name="Stun" type="Node" parent="Post"]
+script = ExtResource("stunnable")
+Hits = 2
+
+[node name="Anvil" type="StaticBody3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -200, 0, 0)
+
+[node name="Shape" type="CollisionShape3D" parent="Anvil"]
+shape = SubResource("box")
+
+[node name="Hammer" type="RigidBody3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -200, 2, 0)
+gravity_scale = 0.0
+script = ExtResource("struck")
+Throw = Vector3(0, -6, 0)
+
+[node name="Shape" type="CollisionShape3D" parent="Hammer"]
+shape = SubResource("box")
+
+[node name="Waits" type="RigidBody3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -230, 0, 0)
+gravity_scale = 0.0
+script = ExtResource("struck")
+
+[node name="Shape" type="CollisionShape3D" parent="Waits"]
+shape = SubResource("box")
+
+[node name="Ram" type="AnimatableBody3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -232, 0, 0)
+script = ExtResource("ram")
+
+[node name="Shape" type="CollisionShape3D" parent="Ram"]
+shape = SubResource("box")

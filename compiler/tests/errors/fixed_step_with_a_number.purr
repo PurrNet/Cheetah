@@ -1,0 +1,6 @@
+// expect: FixedStep takes no arguments: '[FixedStep]'
+component Ball { float x; }
+scene Main { }
+event(EarlySpawned) Setup(with Main) { Spawn(Ball); }
+[FixedStep(2)]
+system Move(mut Ball ball) { ball.x += 1; }

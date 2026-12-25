@@ -1,0 +1,4 @@
+// expect: a query binding can't be named 'entity': that's the row's Entity
+component Body { float x; }
+scene Main { }
+system Hits(query (Body entity) bodies) { }

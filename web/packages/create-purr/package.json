@@ -1,0 +1,23 @@
+{
+  "name": "create-purr",
+  "version": "0.0.0",
+  "description": "npm create purr: a new Vite + TypeScript project with a PurrNet Cheetah game in it, drawn with Three.js, React Three Fiber, Babylon.js, PixiJS or Phaser, which runs with npm run dev.",
+  "license": "MIT",
+  "type": "module",
+  "engines": { "node": ">=24.22.1" },
+  "bin": {
+    "create-purr": "./index.mjs"
+  },
+  "files": [
+    "index.mjs",
+    "template-common",
+    "template-3d",
+    "template-three",
+    "template-r3f",
+    "template-babylon",
+    "template-2d",
+    "template-pixi",
+    "template-phaser",
+    "README.md"
+  ]
+}

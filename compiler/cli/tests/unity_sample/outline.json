@@ -1,0 +1,1102 @@
+{
+  "declarations": [
+    {
+      "kind": "asset",
+      "name": "bonk",
+      "file": "Purr/Bounce.purr",
+      "line": 11,
+      "column": 12,
+      "doc": "Heard as a ball lands: Purr's audio plays through Unity's (PurrAudio)"
+    },
+    {
+      "kind": "scene",
+      "name": "Main",
+      "file": "Purr/Bounce.purr",
+      "line": 13,
+      "column": 7
+    },
+    {
+      "kind": "component",
+      "name": "Spinner",
+      "file": "Purr/Bounce.purr",
+      "line": 15,
+      "column": 11,
+      "fields": [
+        {
+          "name": "speed",
+          "type": "float",
+          "line": 17
+        },
+        {
+          "name": "badge",
+          "type": "char",
+          "line": 18
+        },
+        {
+          "name": "steps",
+          "type": "List<float>",
+          "line": 19,
+          "doc": "A list each pillar holds, which a script reads through its data struct (DataTests)"
+        }
+      ]
+    },
+    {
+      "kind": "singleton",
+      "name": "Extras",
+      "file": "Purr/Bounce.purr",
+      "line": 22,
+      "column": 11,
+      "fields": [
+        {
+          "name": "bonus",
+          "type": "Entity",
+          "line": 24
+        },
+        {
+          "name": "again",
+          "type": "Entity",
+          "line": 25,
+          "doc": "Bonus, twice"
+        },
+        {
+          "name": "tossed",
+          "type": "Entity",
+          "line": 26
+        },
+        {
+          "name": "said",
+          "type": "string",
+          "line": 27
+        },
+        {
+          "name": "speakers",
+          "type": "Set<PlayerID>",
+          "line": 28,
+          "doc": "Who's said something"
+        },
+        {
+          "name": "board",
+          "type": "Grid2<byte>",
+          "line": 29,
+          "doc": "A cell for each line said"
+        },
+        {
+          "name": "crowd",
+          "type": "List<Entity>",
+          "line": 30,
+          "doc": "Crowd's balls"
+        },
+        {
+          "name": "lines",
+          "type": "List<string>",
+          "line": 31,
+          "doc": "Every line said, in order"
+        }
+      ]
+    },
+    {
+      "kind": "command",
+      "name": "Say",
+      "file": "Purr/Bounce.purr",
+      "line": 35,
+      "column": 22,
+      "doc": "A line from Unity's UI, which the match keeps for everyone: PurrRunner.Get<Extras>().said in C#",
+      "fields": [
+        {
+          "name": "text",
+          "type": "string",
+          "line": 35,
+          "doc": "A line from Unity's UI, which the match keeps for everyone: PurrRunner.Get<Extras>().said in C#"
+        }
+      ],
+      "access": [
+        {
+          "name": "Extras",
+          "writes": true
+        }
+      ]
+    },
+    {
+      "kind": "command",
+      "name": "Crowd",
+      "file": "Purr/Bounce.purr",
+      "line": 46,
+      "column": 20,
+      "doc": "Balls nobody rolls, as many as asked for: what a busy match costs Unity each frame (ScaleTests)",
+      "fields": [
+        {
+          "name": "count",
+          "type": "int",
+          "line": 46,
+          "doc": "Balls nobody rolls, as many as asked for: what a busy match costs Unity each frame (ScaleTests)"
+        }
+      ],
+      "access": [
+        {
+          "name": "Extras",
+          "writes": true
+        }
+      ]
+    },
+    {
+      "kind": "command",
+      "name": "Toss",
+      "file": "Purr/Bounce.purr",
+      "line": 64,
+      "column": 18,
+      "doc": "A ball nobody rolls, in and out of the box: a GameObject made and let go of as its entity comes and goes, which\nPurrRunner's pool keeps for the next",
+      "fields": [
+        {
+          "name": "on",
+          "type": "bool",
+          "line": 64,
+          "doc": "A ball nobody rolls, in and out of the box: a GameObject made and let go of as its entity comes and goes, which\nPurrRunner's pool keeps for the next"
+        }
+      ],
+      "access": [
+        {
+          "name": "Extras",
+          "writes": true
+        }
+      ]
+    },
+    {
+      "kind": "command",
+      "name": "ShowBonus",
+      "file": "Purr/Bounce.purr",
+      "line": 79,
+      "column": 30,
+      "doc": "Bonus.unity's entities, while a player has them: the match loads the scene, and Unity loads it with them. Twice:\nthe scene again beside it, which Unity loads another of",
+      "fields": [
+        {
+          "name": "on",
+          "type": "bool",
+          "line": 79,
+          "doc": "Bonus.unity's entities, while a player has them: the match loads the scene, and Unity loads it with them. Twice:\nthe scene again beside it, which Unity loads another of"
+        },
+        {
+          "name": "twice",
+          "type": "bool",
+          "line": 79,
+          "doc": "Bonus.unity's entities, while a player has them: the match loads the scene, and Unity loads it with them. Twice:\nthe scene again beside it, which Unity loads another of"
+        }
+      ],
+      "access": [
+        {
+          "name": "Extras",
+          "writes": true
+        }
+      ]
+    },
+    {
+      "kind": "system",
+      "name": "Spinning",
+      "file": "Purr/Bounce.purr",
+      "line": 96,
+      "column": 8,
+      "doc": "Bonus's totem stands still: Unity's scenes are Purr's, and a system can leave one's entities out",
+      "perEntity": true,
+      "access": [
+        {
+          "name": "Spinner"
+        },
+        {
+          "name": "Transform",
+          "writes": true
+        },
+        {
+          "name": "Time"
+        }
+      ],
+      "without": [
+        "scene UnityEngine.Scenes.Sample.Bonus"
+      ],
+      "stage": 1,
+      "alongside": [
+        "Rolling"
+      ]
+    },
+    {
+      "kind": "input",
+      "name": "Roll",
+      "file": "Purr/Bounce.purr",
+      "line": 101,
+      "column": 7,
+      "fields": [
+        {
+          "name": "move",
+          "type": "float2",
+          "line": 103
+        },
+        {
+          "name": "jump",
+          "type": "bool",
+          "line": 104
+        }
+      ]
+    },
+    {
+      "kind": "struct",
+      "name": "Trail",
+      "file": "Purr/Bounce.purr",
+      "line": 119,
+      "column": 8,
+      "doc": "A ball's trail, which a prefab sets in Unity's inspector as any struct field",
+      "fields": [
+        {
+          "name": "length",
+          "type": "float",
+          "line": 121
+        },
+        {
+          "name": "tint",
+          "type": "Color",
+          "line": 122
+        }
+      ]
+    },
+    {
+      "kind": "component",
+      "name": "Ball",
+      "file": "Purr/Bounce.purr",
+      "line": 126,
+      "column": 11,
+      "doc": "Each player's ball, which Purr rolls and Unity shows (Roller.prefab)",
+      "fields": [
+        {
+          "name": "velocity",
+          "type": "float3",
+          "line": 129,
+          "doc": "Metres a second"
+        },
+        {
+          "name": "color",
+          "type": "Color",
+          "line": 130
+        },
+        {
+          "name": "seat",
+          "type": "int",
+          "line": 131
+        },
+        {
+          "name": "bounces",
+          "type": "int",
+          "line": 132
+        },
+        {
+          "name": "trail",
+          "type": "Trail",
+          "line": 133
+        },
+        {
+          "name": "heard",
+          "type": "int",
+          "line": 134,
+          "local": true,
+          "doc": "This machine's, as its local handler counts its bounces (Heard)"
+        },
+        {
+          "name": "badge",
+          "type": "UnityEngine.Mesh",
+          "line": 140,
+          "local": true,
+          "doc": "Unity's own objects, set on the prefab the same way, which Purr's code hands back to Unity: Emblem draws the\nmesh with the material over the ball, and Heard plays the clip through Unity's audio"
+        },
+        {
+          "name": "badgeLook",
+          "type": "UnityEngine.Material",
+          "line": 141,
+          "local": true
+        },
+        {
+          "name": "chime",
+          "type": "UnityEngine.AudioClip",
+          "line": 142,
+          "local": true
+        },
+        {
+          "name": "note",
+          "type": "string",
+          "line": 144,
+          "local": true,
+          "doc": "What a script writes of it (WriteTests: PurrEntity.Set), which Noted counts"
+        },
+        {
+          "name": "steps",
+          "type": "List<int>",
+          "line": 145,
+          "local": true
+        },
+        {
+          "name": "best",
+          "type": "int?",
+          "line": 146,
+          "local": true
+        },
+        {
+          "name": "noted",
+          "type": "int",
+          "line": 147,
+          "local": true
+        }
+      ]
+    },
+    {
+      "kind": "view",
+      "name": "Noted",
+      "file": "Purr/Bounce.purr",
+      "line": 150,
+      "column": 6,
+      "perEntity": true,
+      "access": [
+        {
+          "name": "Ball",
+          "writes": true
+        }
+      ]
+    },
+    {
+      "kind": "enum",
+      "name": "Mood",
+      "file": "Purr/Bounce.purr",
+      "line": 157,
+      "column": 6,
+      "doc": "This machine's alone, which a script writes whole (WriteTests: PurrRunner.Set), every kind of value a field holds,\nand Noting copies what Purr's views read of it: the count doubled, the texture's size, a voxel of the byte grid",
+      "members": [
+        "Calm",
+        "Keen"
+      ],
+      "memberDocs": [
+        "This machine's alone, which a script writes whole (WriteTests: PurrRunner.Set), every kind of value a field holds,\nand Noting copies what Purr's views read of it: the count doubled, the texture's size, a voxel of the byte grid",
+        "This machine's alone, which a script writes whole (WriteTests: PurrRunner.Set), every kind of value a field holds,\nand Noting copies what Purr's views read of it: the count doubled, the texture's size, a voxel of the byte grid"
+      ]
+    },
+    {
+      "kind": "enum",
+      "name": "Voxel",
+      "file": "Purr/Bounce.purr",
+      "line": 160,
+      "column": 6,
+      "doc": "Stored as a byte, as a grid of a lot of them is (WriteTests: a script's Grid2<Voxel>)",
+      "size": 1,
+      "members": [
+        "Air",
+        "Stone",
+        "Water"
+      ],
+      "memberDocs": [
+        "Stored as a byte, as a grid of a lot of them is (WriteTests: a script's Grid2<Voxel>)",
+        "Stored as a byte, as a grid of a lot of them is (WriteTests: a script's Grid2<Voxel>)",
+        "Stored as a byte, as a grid of a lot of them is (WriteTests: a script's Grid2<Voxel>)"
+      ]
+    },
+    {
+      "kind": "struct",
+      "name": "Pin",
+      "file": "Purr/Bounce.purr",
+      "line": 162,
+      "column": 8,
+      "fields": [
+        {
+          "name": "label",
+          "type": "string",
+          "line": 164
+        },
+        {
+          "name": "at",
+          "type": "int",
+          "line": 165
+        }
+      ]
+    },
+    {
+      "kind": "singleton",
+      "name": "Notes",
+      "file": "Purr/Bounce.purr",
+      "line": 168,
+      "column": 17,
+      "local": true,
+      "fields": [
+        {
+          "name": "count",
+          "type": "int",
+          "line": 170
+        },
+        {
+          "name": "title",
+          "type": "string",
+          "line": 171,
+          "text": "notes"
+        },
+        {
+          "name": "lines",
+          "type": "List<string>",
+          "line": 172
+        },
+        {
+          "name": "pins",
+          "type": "List<Pin>",
+          "line": 173
+        },
+        {
+          "name": "scores",
+          "type": "Map<string, int>",
+          "line": 174
+        },
+        {
+          "name": "ids",
+          "type": "Set<int>",
+          "line": 175
+        },
+        {
+          "name": "cells",
+          "type": "Grid2<byte>",
+          "line": 176
+        },
+        {
+          "name": "at",
+          "type": "float3",
+          "line": 177
+        },
+        {
+          "name": "mood",
+          "type": "Mood",
+          "line": 178
+        },
+        {
+          "name": "ball",
+          "type": "Entity",
+          "line": 179
+        },
+        {
+          "name": "pinned",
+          "type": "Pin",
+          "line": 180
+        },
+        {
+          "name": "best",
+          "type": "int?",
+          "line": 181
+        },
+        {
+          "name": "copied",
+          "type": "int",
+          "line": 183
+        },
+        {
+          "name": "faceSize",
+          "type": "int2",
+          "line": 184
+        },
+        {
+          "name": "block",
+          "type": "Voxel",
+          "line": 185
+        },
+        {
+          "name": "blocks",
+          "type": "Grid2<Voxel>",
+          "line": 186
+        },
+        {
+          "name": "stone",
+          "type": "int",
+          "line": 187,
+          "doc": "What Noting reads of blocks[2, 3]"
+        },
+        {
+          "name": "lit",
+          "type": "bool",
+          "line": 189
+        },
+        {
+          "name": "drawnSize",
+          "type": "int2",
+          "line": 190
+        },
+        {
+          "name": "kept",
+          "type": "int4",
+          "line": 191,
+          "doc": "A value C# has no type for, which a script's write leaves as it is"
+        },
+        {
+          "name": "keptSum",
+          "type": "int",
+          "line": 192
+        },
+        {
+          "name": "leave",
+          "type": "bool",
+          "line": 193,
+          "doc": "Set by a script: Noting leaves the match"
+        }
+      ]
+    },
+    {
+      "kind": "view",
+      "name": "Noting",
+      "file": "Purr/Bounce.purr",
+      "line": 196,
+      "column": 6,
+      "access": [
+        {
+          "name": "Notes",
+          "writes": true
+        },
+        {
+          "name": "Badge"
+        }
+      ]
+    },
+    {
+      "kind": "component",
+      "name": "Spark",
+      "file": "Purr/Bounce.purr",
+      "line": 218,
+      "column": 11,
+      "doc": "This machine's local entities, which a view rule naming Spark shows through GameObjects as the match's entities are\n(LocalTests): Lighting lights one as this machine starts, and Sparking copies what a script writes of it (PurrEntity.Set,\nall of it this machine's) and puts it out when a script says",
+      "fields": [
+        {
+          "name": "heat",
+          "type": "float",
+          "line": 220
+        },
+        {
+          "name": "label",
+          "type": "string",
+          "line": 221,
+          "text": "spark"
+        },
+        {
+          "name": "beats",
+          "type": "List<int>",
+          "line": 222
+        },
+        {
+          "name": "copied",
+          "type": "int",
+          "line": 224,
+          "doc": "What Sparking reads of label and beats"
+        },
+        {
+          "name": "imageSize",
+          "type": "int2",
+          "line": 225
+        },
+        {
+          "name": "done",
+          "type": "bool",
+          "line": 226,
+          "doc": "Set by a script: Sparking puts it out"
+        }
+      ]
+    },
+    {
+      "kind": "singleton",
+      "name": "Sparks",
+      "file": "Purr/Bounce.purr",
+      "line": 229,
+      "column": 17,
+      "local": true,
+      "fields": [
+        {
+          "name": "first",
+          "type": "LocalEntity",
+          "line": 231,
+          "doc": "Which a script finds the GameObject of (runner.GameObjectOf)"
+        },
+        {
+          "name": "lit",
+          "type": "int",
+          "line": 232
+        }
+      ]
+    },
+    {
+      "kind": "view",
+      "name": "Lighting",
+      "file": "Purr/Bounce.purr",
+      "line": 235,
+      "column": 6,
+      "access": [
+        {
+          "name": "Sparks",
+          "writes": true
+        }
+      ]
+    },
+    {
+      "kind": "view",
+      "name": "Sparking",
+      "file": "Purr/Bounce.purr",
+      "line": 244,
+      "column": 6,
+      "perEntity": true,
+      "access": [
+        {
+          "name": "Spark",
+          "writes": true
+        }
+      ]
+    },
+    {
+      "kind": "component",
+      "name": "Flame",
+      "file": "Purr/Bounce.purr",
+      "line": 255,
+      "column": 11,
+      "doc": "This machine's local entities of Unity's scenes and prefabs, and of a prefab of Purr's (OutdoorTests): Outdoors'\n`glade` has local code load Glade.unity's contents (its Lantern and Wick show through the scene's own GameObjects, as a\nmatch scene's do), `lamp` Lamp.prefab (a Spark, authored with one of Unity's textures, which Sparking reads the size\nof), and `torch` spawns Torch.tprefab's, which a view rule naming Torch shows",
+      "fields": [
+        {
+          "name": "size",
+          "type": "float",
+          "line": 255,
+          "doc": "This machine's local entities of Unity's scenes and prefabs, and of a prefab of Purr's (OutdoorTests): Outdoors'\n`glade` has local code load Glade.unity's contents (its Lantern and Wick show through the scene's own GameObjects, as a\nmatch scene's do), `lamp` Lamp.prefab (a Spark, authored with one of Unity's textures, which Sparking reads the size\nof), and `torch` spawns Torch.tprefab's, which a view rule naming Torch shows"
+        }
+      ]
+    },
+    {
+      "kind": "singleton",
+      "name": "Outdoors",
+      "file": "Purr/Bounce.purr",
+      "line": 257,
+      "column": 17,
+      "local": true,
+      "fields": [
+        {
+          "name": "glade",
+          "type": "bool",
+          "line": 259
+        },
+        {
+          "name": "gladeRoot",
+          "type": "LocalEntity",
+          "line": 260
+        },
+        {
+          "name": "lamp",
+          "type": "bool",
+          "line": 261
+        },
+        {
+          "name": "lampRoot",
+          "type": "LocalEntity",
+          "line": 262
+        },
+        {
+          "name": "torch",
+          "type": "bool",
+          "line": 263
+        },
+        {
+          "name": "torchRoot",
+          "type": "LocalEntity",
+          "line": 264
+        }
+      ]
+    },
+    {
+      "kind": "view",
+      "name": "Outside",
+      "file": "Purr/Bounce.purr",
+      "line": 267,
+      "column": 6,
+      "access": [
+        {
+          "name": "Outdoors",
+          "writes": true
+        }
+      ]
+    },
+    {
+      "kind": "singleton",
+      "name": "Tuning",
+      "file": "Purr/Bounce.purr",
+      "line": 292,
+      "column": 17,
+      "local": true,
+      "doc": "This machine's settings, which a designer sets in a scene with no code: PurrNet.Cheetah.Authoring.Tuning on a GameObject of\nBounce.unity (and another in Glade.unity, which is left out with a warning), written as the game starts\n(SingletonTests); Tuned reads what it holds",
+      "fields": [
+        {
+          "name": "speed",
+          "type": "float",
+          "line": 294
+        },
+        {
+          "name": "greeting",
+          "type": "string",
+          "line": 295,
+          "text": "hi"
+        },
+        {
+          "name": "steps",
+          "type": "List<int>",
+          "line": 296
+        },
+        {
+          "name": "tint",
+          "type": "Color",
+          "line": 297
+        },
+        {
+          "name": "pin",
+          "type": "Pin",
+          "line": 298
+        },
+        {
+          "name": "kept",
+          "type": "int4",
+          "line": 300,
+          "doc": "What Unity can't author, which the component's writes leave"
+        },
+        {
+          "name": "tuned",
+          "type": "int",
+          "line": 301,
+          "doc": "What Tuned reads: the speed by ten, and how many steps"
+        },
+        {
+          "name": "badgeSize",
+          "type": "int2",
+          "line": 302
+        },
+        {
+          "name": "keptSum",
+          "type": "int",
+          "line": 303
+        }
+      ]
+    },
+    {
+      "kind": "view",
+      "name": "Tuned",
+      "file": "Purr/Bounce.purr",
+      "line": 306,
+      "column": 6,
+      "access": [
+        {
+          "name": "Tuning",
+          "writes": true
+        }
+      ]
+    },
+    {
+      "kind": "event",
+      "name": "Bounced",
+      "file": "Purr/Bounce.purr",
+      "line": 314,
+      "column": 7,
+      "doc": "A ball hitting the floor: C# hears it as local handlers do (PurrRunner.On, OnVerified, the ball's PurrEntity.On)",
+      "fields": [
+        {
+          "name": "speed",
+          "type": "float",
+          "line": 316
+        }
+      ],
+      "localHandlers": [
+        "Heard"
+      ]
+    },
+    {
+      "kind": "localHandler",
+      "name": "Heard",
+      "file": "Purr/Bounce.purr",
+      "line": 319,
+      "column": 30,
+      "local": true,
+      "perEntity": true,
+      "event": "Bounced",
+      "access": [
+        {
+          "name": "Ball",
+          "writes": true
+        }
+      ]
+    },
+    {
+      "kind": "command",
+      "name": "Paint",
+      "file": "Purr/Bounce.purr",
+      "line": 327,
+      "column": 22,
+      "doc": "Sent to a ball: PurrRunner.Send(new Paint { ... }, ballGameObject) in C#",
+      "fields": [
+        {
+          "name": "color",
+          "type": "Color",
+          "line": 327,
+          "doc": "Sent to a ball: PurrRunner.Send(new Paint { ... }, ballGameObject) in C#"
+        }
+      ],
+      "perEntity": true,
+      "access": [
+        {
+          "name": "Ball",
+          "writes": true
+        }
+      ]
+    },
+    {
+      "kind": "singleton",
+      "name": "Room",
+      "file": "Purr/Bounce.purr",
+      "line": 332,
+      "column": 11,
+      "fields": [
+        {
+          "name": "arrivals",
+          "type": "int",
+          "line": 334
+        },
+        {
+          "name": "balls",
+          "type": "Map<PlayerID, Entity>",
+          "line": 335
+        }
+      ]
+    },
+    {
+      "kind": "handler",
+      "name": "Arrive",
+      "file": "Purr/Bounce.purr",
+      "line": 338,
+      "column": 28,
+      "event": "PlayerJoined",
+      "access": [
+        {
+          "name": "Room",
+          "writes": true
+        }
+      ]
+    },
+    {
+      "kind": "view",
+      "name": "Ring",
+      "file": "Purr/Bounce.purr",
+      "line": 351,
+      "column": 6,
+      "doc": "Purr's own drawing, which Unity draws over its frame (PurrRunner's drawPurr)\nA ring around each ball, where Unity's camera sees it: views' 3D camera is Unity's, so Draw.WorldToScreen agrees\nwith Unity's picture",
+      "perEntity": true,
+      "access": [
+        {
+          "name": "Ball"
+        },
+        {
+          "name": "Transform"
+        }
+      ]
+    },
+    {
+      "kind": "view",
+      "name": "Marks",
+      "file": "Purr/Bounce.purr",
+      "line": 363,
+      "column": 6,
+      "doc": "A texture Unity imported, drawn by Purr: the first player's ball's `mark`, at the left of the screen over a black\nsquare, so its half-clear pixels show how much of it there is. It's this machine's, and no texture until Unity\nshows the ball's GameObject and hands it over, a frame after the ball spawns",
+      "perEntity": true,
+      "access": [
+        {
+          "name": "Ball"
+        }
+      ]
+    },
+    {
+      "kind": "view",
+      "name": "Emblem",
+      "file": "Purr/Bounce.purr",
+      "line": 375,
+      "column": 6,
+      "doc": "A mesh and a material of Unity's own, drawn by Unity where this view says, among Purr's own draws: a small cube\ntwo units over the first player's ball",
+      "perEntity": true,
+      "access": [
+        {
+          "name": "Ball"
+        },
+        {
+          "name": "Transform"
+        }
+      ]
+    },
+    {
+      "kind": "view",
+      "name": "Marker",
+      "file": "Purr/Bounce.purr",
+      "line": 385,
+      "column": 6,
+      "doc": "Purr's 3D, which Unity draws with its camera's depth: a cube over each ball, and two plates in a frag of the\ngame's own (purr unity writes its HLSL into dev.purrnet.cheetah.generated): one just over Unity's floor, which shows, and one just\nunder it, which the floor hides",
+      "perEntity": true,
+      "access": [
+        {
+          "name": "Ball"
+        },
+        {
+          "name": "Transform"
+        }
+      ]
+    },
+    {
+      "kind": "struct",
+      "name": "PlateCorner",
+      "file": "Purr/Bounce.purr",
+      "line": 390,
+      "column": 8,
+      "fields": [
+        {
+          "name": "position",
+          "type": "float3",
+          "line": 392
+        },
+        {
+          "name": "uv",
+          "type": "float2",
+          "line": 393
+        }
+      ]
+    },
+    {
+      "kind": "singleton",
+      "name": "Plates",
+      "file": "Purr/Bounce.purr",
+      "line": 396,
+      "column": 17,
+      "local": true,
+      "fields": [
+        {
+          "name": "corners",
+          "type": "List<PlateCorner>",
+          "line": 398
+        },
+        {
+          "name": "faces",
+          "type": "List<int>",
+          "line": 399
+        }
+      ]
+    },
+    {
+      "kind": "view",
+      "name": "Floor",
+      "file": "Purr/Bounce.purr",
+      "line": 407,
+      "column": 6,
+      "access": [
+        {
+          "name": "Plates",
+          "writes": true
+        }
+      ]
+    },
+    {
+      "kind": "singleton",
+      "name": "Badge",
+      "file": "Purr/Bounce.purr",
+      "line": 433,
+      "column": 17,
+      "local": true,
+      "doc": "A render target Purr draws into, shown at the top right (yellow over its top left, green elsewhere), and stencil:\na circle storing 1 where it is, and a cyan square drawn only there",
+      "fields": [
+        {
+          "name": "made",
+          "type": "bool",
+          "line": 436
+        }
+      ]
+    },
+    {
+      "kind": "view",
+      "name": "Badges",
+      "file": "Purr/Bounce.purr",
+      "line": 439,
+      "column": 6,
+      "access": [
+        {
+          "name": "Badge",
+          "writes": true
+        }
+      ]
+    },
+    {
+      "kind": "singleton",
+      "name": "Depths",
+      "file": "Purr/Bounce.purr",
+      "line": 465,
+      "column": 17,
+      "local": true,
+      "doc": "A multisampled target's depth, which Unity resolves to one sample a pixel for a frag to read: a cube drawn into it,\nits depth shown at the bottom left, darker where the cube is nearer than the far limit",
+      "fields": [
+        {
+          "name": "made",
+          "type": "bool",
+          "line": 469
+        }
+      ]
+    },
+    {
+      "kind": "view",
+      "name": "DepthView",
+      "file": "Purr/Bounce.purr",
+      "line": 478,
+      "column": 6,
+      "access": [
+        {
+          "name": "Depths",
+          "writes": true
+        }
+      ]
+    },
+    {
+      "kind": "view",
+      "name": "Hud",
+      "file": "Purr/Bounce.purr",
+      "line": 502,
+      "column": 6,
+      "access": [
+        {
+          "name": "Room"
+        }
+      ]
+    },
+    {
+      "kind": "handler",
+      "name": "Depart",
+      "file": "Purr/Bounce.purr",
+      "line": 510,
+      "column": 24,
+      "event": "PlayerLeft",
+      "access": [
+        {
+          "name": "Room",
+          "writes": true
+        }
+      ]
+    },
+    {
+      "kind": "system",
+      "name": "Rolling",
+      "file": "Purr/Bounce.purr",
+      "line": 516,
+      "column": 8,
+      "perEntity": true,
+      "access": [
+        {
+          "name": "Ball",
+          "writes": true
+        },
+        {
+          "name": "Transform",
+          "writes": true
+        },
+        {
+          "name": "Time"
+        }
+      ],
+      "stage": 1,
+      "alongside": [
+        "Spinning"
+      ]
+    }
+  ]
+}

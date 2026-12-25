@@ -1,0 +1,551 @@
+settings
+{
+    title = "Unity's 2D materials and offsets from code, run";
+    tickRate = 50;
+    maxPlayers = 1;
+}
+
+component Bare
+{
+    UnityPhysicsMaterial2D ice = UnityPhysicsMaterial2D { friction = 0, bounciness = 1, which = -0x245fa2f77d73bb1f };
+    UnityPhysicsMaterial2D none;
+    int ticks;
+    bool had;
+    bool has;
+    float friction;
+    float bounciness;
+    int same;
+}
+
+[Tick]
+system Bare_Give(mut Bare bare, mut World world, mut UnityEngine.PhysicsMaterial2DStatics physicsMaterial2DStatics)
+{
+    bare.ticks += 1;
+    mut var own = UnityCollider2DOn(world, this);
+    if (bare.ticks == 1) bare.had = (UnityCollider2DSharedMaterial(world, own).which != 0) || (bare.none.which != 0) || !(bare.ice.which != 0);
+    if (bare.ticks == 2 && (bare.ice.which != 0)) UnityCollider2DSetMaterial(world, own, UnityMaterial2DOr(bare.none, bare.ice));
+    if (bare.ticks == 3) UnityCollider2DSetMaterial(world, own, UnityPhysicsMaterial2D { });
+    if (bare.ticks == 4) UnityCollider2DSetMaterial(world, own, bare.ice);
+    if (bare.ticks == 5) UnityCollider2DSetMaterial(world, own, bare.none);
+    if (bare.ticks == 6)
+    {
+        UnityCollider2DSetMaterial(world, own, bare.ice);
+        var kept = UnityCollider2DSharedMaterial(world, own);
+        UnityCollider2DSetMaterial(world, own, UnityPhysicsMaterial2D { });
+        UnityPhysicsMaterial2D nothing = UnityCollider2DSharedMaterial(world, own);
+        UnityCollider2DSetMaterial(world, own, bare.ticks > 6 ? kept : nothing);
+    }
+    if (bare.ticks == 7) UnityCollider2DSetMaterial(world, own, bare.ticks > 6 ? bare.ice : UnityPhysicsMaterial2D { });
+    bare.has = (UnityCollider2DSharedMaterial(world, own).which != 0);
+    if ((UnityCollider2DSharedMaterial(world, own).which == bare.ice.which)) bare.same += 1;
+    if ((UnityCollider2DSharedMaterial(world, own).which != bare.none.which)) bare.same += 100;
+    var made = UnityPhysicsMaterial2D { friction = 0, bounciness = 1, which = UnityMaterial2DMade(physicsMaterial2DStatics) };
+    var copy = made;
+    if ((made.which == bare.ice.which) || (made.which == Bare_Made(physicsMaterial2DStatics).which) || (Bare_Made(physicsMaterial2DStatics).which == Bare_Made(physicsMaterial2DStatics).which) || (made.which != copy.which)) bare.same += 10000;
+    bare.friction = UnityCollider2DFriction(world, own);
+    bare.bounciness = UnityCollider2DBounciness(world, own);
+}
+
+component Bouncer
+{
+    int ticks;
+    float bounciness;
+    float highest;
+    float lowest = 100;
+    bool bounced;
+}
+
+[Tick]
+system Bouncer_Bounce(mut Bouncer bouncer, Box2D.Body rb, mut World world, mut UnityEngine.PhysicsMaterial2DStatics physicsMaterial2DStatics)
+{
+    bouncer.ticks += 1;
+    mut var own = UnityCollider2DOn(world, this);
+    if (bouncer.ticks == 1)
+    {
+        var made = UnityPhysicsMaterial2D { friction = 0, bounciness = 1, which = UnityMaterial2DMade(physicsMaterial2DStatics) };
+        UnityCollider2DSetMaterial(world, own, made);
+    }
+    bouncer.bounciness = UnityCollider2DBounciness(world, own);
+    if (rb.velocity.y > 0) bouncer.bounced = true;
+    if (bouncer.bounced) bouncer.highest = Math.Max(bouncer.highest, rb.position.y);
+    else bouncer.lowest = Math.Min(bouncer.lowest, rb.position.y);
+}
+
+component Lifter
+{
+    int ticks;
+    float2 before;
+    float2 after;
+    bool foundLow;
+    bool foundHigh;
+}
+
+[Tick]
+system Lifter_Lift(mut Lifter lifter, Box2D.Physics physics2D, mut World world)
+{
+    lifter.ticks += 1;
+    lifter.foundLow = UnityOverlapPoint2D(physics2D, float2(40, 0.5), -5) != default;
+    lifter.foundHigh = UnityOverlapPoint2D(physics2D, float2(40, 2.5), -5) != default;
+    if (lifter.ticks == 10)
+    {
+        lifter.before = UnityCollider2DOffset(world, UnityCollider2DOn(world, this));
+        UnityCollider2DMove(world, UnityCollider2DOn(world, this), float2(0, 2.5));
+        lifter.after = UnityCollider2DOffset(world, UnityCollider2DOn(world, this));
+    }
+}
+
+component Mover
+{
+    int ticks;
+    float2 center;
+}
+
+[Tick]
+system Mover_Move(mut Mover mover, Box2D.Body rb, Box2D.Physics physics2D, mut World world)
+{
+    mover.ticks += 1;
+    mover.center = physics2D.CenterOf(rb);
+    if (mover.ticks == 10) UnityCollider2DMove(world, UnityCollider2DOn(world, this), float2(-1, 0));
+}
+
+scene Main { }
+
+event(EarlySpawned) Rules_Setup(with Main)
+{
+    Spawn(Skater { onIce = true }, Box2D.Body { position = float2(0, 0.5) }, Box2D.Box { friction = 0.4 });
+    Spawn(Box2D.Body { type = Box2D.BodyType.Static, position = float2(0, -0.5) }, Box2D.Box { size = float2(40, 1), friction = 0.4 });
+    Spawn(Skater, Box2D.Body { position = float2(10, 0.5) }, Box2D.Box { friction = 0.4 });
+    Spawn(Box2D.Body { type = Box2D.BodyType.Static, position = float2(10, -0.5) }, Box2D.Box { size = float2(4, 1), friction = 0.4 });
+    Spawn(Bouncer, Box2D.Body { position = float2(20, 3) }, Box2D.Circle { friction = 0.4 });
+    Spawn(Box2D.Body { type = Box2D.BodyType.Static, position = float2(20, -0.5) }, Box2D.Box { size = float2(4, 1), friction = 0.4 });
+    Spawn(Wild, Box2D.Body { position = float2(30, 0.5) }, Box2D.Box { friction = 0.4 });
+    Spawn(Box2D.Body { type = Box2D.BodyType.Static, position = float2(30, -0.5) }, Box2D.Box { size = float2(4, 1), friction = 0.4 });
+    Spawn(Lifter, Box2D.Body { type = Box2D.BodyType.Kinematic, position = float2(40, 0) }, Box2D.Box { offset = float2(0, 0.5), friction = 0.4 });
+    Spawn(Mover, Box2D.Body { position = float2(50, 0), gravityScale = 0 }, Box2D.Box { offset = float2(1, 0), friction = 0.4 });
+    Spawn(Shifter, Box2D.Body { type = Box2D.BodyType.Static, position = float2(60, 0) }, Box2D.Circle { offset = float2(0.5, 0), friction = 0.4 });
+    Spawn(Shifter, Box2D.Body { type = Box2D.BodyType.Static, position = float2(70, 0) }, Box2D.Capsule { a = float2(0, -0.5), b = float2(0, 0.5), radius = 0.25, friction = 0.4 });
+    Spawn(Shifter, Box2D.Body { type = Box2D.BodyType.Static, position = float2(80, 0) }, Box2D.Polygon { points = [float2(-1, -1), float2(1, -1), float2(0, 1)], friction = 0.4 });
+    Spawn(Shifter, Box2D.Body { type = Box2D.BodyType.Static, position = float2(90, 0) }, Box2D.Segment { a = float2(-1, 0), b = float2(1, 0), friction = 0.4 });
+    Spawn(Bare, Box2D.Body { position = float2(100, 0), gravityScale = 0 }, Box2D.Box { friction = 0.9, bounce = 0.3 });
+}
+
+component Shifter
+{
+    int ticks;
+}
+
+[Tick]
+system Shifter_Shift(mut Shifter shifter, mut World world)
+{
+    shifter.ticks += 1;
+    if (shifter.ticks != 5) return;
+    mut var own = UnityCollider2DOn(world, this);
+    var was = UnityCollider2DOffset(world, own);
+    UnityCollider2DMove(world, own, was + float2(0, 1));
+}
+
+component Skater
+{
+    UnityPhysicsMaterial2D ice = UnityPhysicsMaterial2D { friction = 0, which = -0x214d0597c29a2c97 };
+    UnityPhysicsMaterial2D rubber = UnityPhysicsMaterial2D { friction = 1, bounciness = 0.25, which = -0x304291d7cb04bdf8 };
+    bool onIce;
+    int ticks;
+    float friction;
+    float bounciness;
+    float iceFriction;
+    float2 place;
+}
+
+[Tick]
+system Skater_Skate(mut Skater skater, mut Box2D.Body rigidbody2D, mut World world)
+{
+    skater.ticks += 1;
+    mut var col = UnityCollider2DOn(world, this);
+    if (skater.ticks == 2)
+    {
+        UnityCollider2DSetMaterial(world, col, skater.onIce ? skater.ice : skater.rubber);
+        rigidbody2D.velocity.x = 4;
+    }
+    skater.friction = UnityCollider2DMaterial(world, col).friction;
+    skater.bounciness = UnityCollider2DMaterial(world, col).bounciness;
+    skater.iceFriction = skater.ice.friction;
+    skater.place = rigidbody2D.position;
+}
+
+component Wild
+{
+    float zero;
+    int ticks;
+    float friction;
+    float bounciness;
+    float2 offset;
+    float2 place;
+}
+
+[Tick]
+system Wild_Go(mut Wild wild, Box2D.Body rigidbody2D, mut World world, mut UnityEngine.PhysicsMaterial2DStatics physicsMaterial2DStatics)
+{
+    wild.ticks += 1;
+    float nan = wild.zero / wild.zero;
+    float infinite = 1 / wild.zero;
+    mut var own = UnityCollider2DOn(world, this);
+    if (wild.ticks == 2) UnityCollider2DSetMaterial(world, own, UnityPhysicsMaterial2D { friction = UnityMaterialFriction2D(nan), bounciness = 0, which = UnityMaterial2DMade(physicsMaterial2DStatics) });
+    if (wild.ticks == 5) UnityCollider2DSetMaterial(world, own, UnityPhysicsMaterial2D { friction = 100000, bounciness = UnityMaterialBounciness2D(infinite), which = UnityMaterial2DMade(physicsMaterial2DStatics) });
+    if (wild.ticks == 7) UnityCollider2DMove(world, own, float2(nan, 0.5));
+    if (wild.ticks == 9) UnityCollider2DMove(world, own, float2(infinite, -infinite));
+    if (wild.ticks == 11) UnityCollider2DMove(world, own, float2(0, 0));
+    wild.friction = UnityCollider2DFriction(world, own);
+    wild.bounciness = UnityCollider2DBounciness(world, own);
+    wild.offset = UnityCollider2DOffset(world, own);
+    wild.place = rigidbody2D.position;
+}
+
+UnityPhysicsMaterial2D Bare_Made(mut UnityEngine.PhysicsMaterial2DStatics physicsMaterial2DStatics)
+{
+    return UnityPhysicsMaterial2D { friction = 0, bounciness = 1, which = UnityMaterial2DMade(physicsMaterial2DStatics) };
+}
+
+// How many materials the match's code made (UnityMaterial2DMade)
+namespace UnityEngine
+{
+    singleton PhysicsMaterial2DStatics { long made; }
+}
+
+// Unity's Collider2D.bounciness: the bounciness its shape meets others with, as the build baked it from its Physics
+// Material 2D, its Rigidbody2D's or Unity's default; none's is 0
+float UnityCollider2DBounciness(World world, Entity collider)
+{
+    Expected(collider);
+    if (world.Has<Box2D.Box>(collider)) return world.Get<Box2D.Box>(collider).bounce;
+    if (world.Has<Box2D.Circle>(collider)) return world.Get<Box2D.Circle>(collider).bounce;
+    if (world.Has<Box2D.Capsule>(collider)) return world.Get<Box2D.Capsule>(collider).bounce;
+    if (world.Has<Box2D.Polygon>(collider)) return world.Get<Box2D.Polygon>(collider).bounce;
+    if (world.Has<Box2D.Segment>(collider)) return world.Get<Box2D.Segment>(collider).bounce;
+    return 0;
+}
+
+// Unity's Collider2D.friction: the friction its shape meets others with, as the build baked it from its Physics Material
+// 2D, its Rigidbody2D's or Unity's default; none's is 0
+float UnityCollider2DFriction(World world, Entity collider)
+{
+    Expected(collider);
+    if (world.Has<Box2D.Box>(collider)) return world.Get<Box2D.Box>(collider).friction;
+    if (world.Has<Box2D.Circle>(collider)) return world.Get<Box2D.Circle>(collider).friction;
+    if (world.Has<Box2D.Capsule>(collider)) return world.Get<Box2D.Capsule>(collider).friction;
+    if (world.Has<Box2D.Polygon>(collider)) return world.Get<Box2D.Polygon>(collider).friction;
+    if (world.Has<Box2D.Segment>(collider)) return world.Get<Box2D.Segment>(collider).friction;
+    return 0;
+}
+
+// Unity's Collider2D.sharedMaterial: what its shape meets others with, as a material: as the build baked it from
+// its Physics Material 2D, its Rigidbody2D's or Unity's default, or as code gave it one; none's is of no friction
+UnityPhysicsMaterial2D UnityCollider2DMaterial(World world, Entity collider)
+{
+    return UnityPhysicsMaterial2D { friction = UnityCollider2DFriction(world, collider), bounciness = UnityCollider2DBounciness(world, collider) };
+}
+
+// Unity's Collider2D.offset set: the collider's shape moves on its body from the next step, by where the new
+// Offset is less where the old one was, each through the object's axes there. Box2D works out the body's center
+// and its turning again, as Unity's does; its mass stays, the shape's area the same. The build gives each shape
+// its UnityCollider2DShape.
+void UnityCollider2DMove(mut World world, Entity collider, float2 offset)
+{
+    Expected(collider);
+    int of = world.TryGet<UnityColliderPart>(collider, out var part) ? part.collider : 0;
+    UnityCollider2DMoveShape(world, collider, offset);
+    Entity none = default;
+    for (mut var at = world.FirstChild(UnityPartObject(world, collider)); at != none; at = world.NextSibling(at))
+    {
+        if (at != collider && world.TryGet<UnityColliderPart>(at, out var other) && other.collider == of) UnityCollider2DMoveShape(world, at, offset);
+    }
+}
+
+// ...of one of its shapes
+void UnityCollider2DMoveShape(mut World world, Entity collider, float2 offset)
+{
+    if (!world.TryGet<UnityCollider2DShape>(collider, out var shape))
+    {
+        return;
+    }
+    float2 to = float2(UnityOffsetNumber2D(offset.x), UnityOffsetNumber2D(offset.y));
+    if (to.x == shape.offset.x && to.y == shape.offset.y)
+    {
+        return;
+    }
+    float2 by = (shape.x * to.x + shape.y * to.y) - (shape.x * shape.offset.x + shape.y * shape.offset.y);
+    world.Edit<UnityCollider2DShape>(collider, kept)
+    {
+        kept.offset = to;
+    }
+    if (world.Has<Box2D.Box>(collider))
+    {
+        world.Edit<Box2D.Box>(collider, box)
+        {
+            box.offset += by;
+        }
+    }
+    if (world.Has<Box2D.Circle>(collider))
+    {
+        world.Edit<Box2D.Circle>(collider, circle)
+        {
+            circle.offset += by;
+        }
+    }
+    if (world.Has<Box2D.Capsule>(collider))
+    {
+        world.Edit<Box2D.Capsule>(collider, capsule)
+        {
+            capsule.a += by;
+            capsule.b += by;
+        }
+    }
+    if (world.Has<Box2D.Polygon>(collider))
+    {
+        world.Edit<Box2D.Polygon>(collider, polygon)
+        {
+            for (int i = 0; i < polygon.points.count; i++) polygon.points[i] += by;
+        }
+    }
+    if (world.Has<Box2D.Segment>(collider))
+    {
+        world.Edit<Box2D.Segment>(collider, segment)
+        {
+            segment.a += by;
+            segment.b += by;
+        }
+    }
+}
+
+// Unity's Collider2D.offset: where its shape is on its object, as the Inspector set it or code moved it since
+float2 UnityCollider2DOffset(World world, Entity collider)
+{
+    Expected(collider);
+    if (world.TryGet<UnityCollider2DShape>(collider, out var shape))
+    {
+        return shape.offset;
+    }
+    return float2(0, 0);
+}
+
+// Unity's GetComponent<Collider2D>(): the entity, where it has a shape of the Box2D package's (its colliders'), or none
+Entity UnityCollider2DOn(World world, Entity entity)
+{
+    if (world.Has<Box2D.Box>(entity) || world.Has<Box2D.Circle>(entity) || world.Has<Box2D.Capsule>(entity) ||
+        world.Has<Box2D.Polygon>(entity) || world.Has<Box2D.Segment>(entity) || world.Has<Box2D.Chain>(entity))
+    {
+        return entity;
+    }
+    return default;
+}
+
+// Unity's Collider2D.sharedMaterial set: the collider's shape meets others with the material's friction and
+// bounciness from the next step, as Unity's does; with none, its Rigidbody2D's, or Unity's default. A shape that
+// has them already isn't written.
+void UnityCollider2DSetMaterial(mut World world, Entity collider, UnityPhysicsMaterial2D material)
+{
+    Expected(collider);
+    int of = world.TryGet<UnityColliderPart>(collider, out var part) ? part.collider : 0;
+    UnityCollider2DSetMaterialShape(world, collider, material);
+    Entity none = default;
+    for (mut var at = world.FirstChild(UnityPartObject(world, collider)); at != none; at = world.NextSibling(at))
+    {
+        if (at != collider && world.TryGet<UnityColliderPart>(at, out var other) && other.collider == of) UnityCollider2DSetMaterialShape(world, at, material);
+    }
+}
+
+// ...of one of its shapes
+void UnityCollider2DSetMaterialShape(mut World world, Entity collider, UnityPhysicsMaterial2D material)
+{
+    mut float friction = UnityMaterialNumber2D(material.friction);
+    mut float bounce = UnityMaterialNumber2D(material.bounciness);
+    if (material.which == 0)
+    {
+        friction = 0.4;
+        bounce = 0;
+    }
+    if (world.TryGet<UnityCollider2DShape>(collider, out var shape))
+    {
+        if (material.which == 0)
+        {
+            friction = shape.friction;
+            bounce = shape.bounce;
+        }
+        if (shape.material != material.which)
+        {
+            world.Edit<UnityCollider2DShape>(collider, kept)
+            {
+                kept.material = material.which;
+            }
+        }
+    }
+    if (world.TryGet<Box2D.Box>(collider, out var box) && (box.friction != friction || box.bounce != bounce))
+    {
+        world.Edit<Box2D.Box>(collider, made)
+        {
+            made.friction = friction;
+            made.bounce = bounce;
+        }
+    }
+    if (world.TryGet<Box2D.Circle>(collider, out var circle) && (circle.friction != friction || circle.bounce != bounce))
+    {
+        world.Edit<Box2D.Circle>(collider, made)
+        {
+            made.friction = friction;
+            made.bounce = bounce;
+        }
+    }
+    if (world.TryGet<Box2D.Capsule>(collider, out var capsule) && (capsule.friction != friction || capsule.bounce != bounce))
+    {
+        world.Edit<Box2D.Capsule>(collider, made)
+        {
+            made.friction = friction;
+            made.bounce = bounce;
+        }
+    }
+    if (world.TryGet<Box2D.Polygon>(collider, out var polygon) && (polygon.friction != friction || polygon.bounce != bounce))
+    {
+        world.Edit<Box2D.Polygon>(collider, made)
+        {
+            made.friction = friction;
+            made.bounce = bounce;
+        }
+    }
+    if (world.TryGet<Box2D.Segment>(collider, out var segment) && (segment.friction != friction || segment.bounce != bounce))
+    {
+        world.Edit<Box2D.Segment>(collider, made)
+        {
+            made.friction = friction;
+            made.bounce = bounce;
+        }
+    }
+}
+
+// Unity's Collider2D some code changes the shape of (its offset, its material): its Offset as Unity has
+// it, in the object's space, and the object's x and y axes on its body, by which a new Offset moves the shape there;
+// which material of its own it has, 0 for none, and the friction and bounciness it has without one, its Rigidbody2D's material's
+// or Unity's default. The build writes it from the Inspector beside each of the collider's shapes.
+component UnityCollider2DShape
+{
+    float2 offset;
+    float2 x = float2(1, 0);
+    float2 y = float2(0, 1);
+    float friction = 0.4;
+    float bounce;
+    long material;
+}
+
+// ...and which it is, 0 where it has none of its own: Unity's is null then, and one handed on is none
+UnityPhysicsMaterial2D UnityCollider2DSharedMaterial(World world, Entity collider)
+{
+    mut var material = UnityCollider2DMaterial(world, collider);
+    material.which = world.TryGet<UnityCollider2DShape>(collider, out var shape) ? shape.material : 0;
+    return material;
+}
+
+// A shape of one of Unity's colliders that isn't the first of its object: an entity under the object's, which the
+// build makes and marks with which of the object's colliders it is of, in the Inspector's order from 0. One of 0 is a
+// further shape of the first.
+component UnityColliderPart
+{
+    int collider;
+    int piece; // Which of its collider's shapes, from 0
+}
+
+// The first of what an overlap found, or none.
+Entity UnityFirst2D(List<Entity> found)
+{
+    if (found.count == 0) return default;
+    return found[0];
+}
+
+// Which material `new PhysicsMaterial2D()` makes: each its own, below 0, where the project's assets are above
+long UnityMaterial2DMade(mut UnityEngine.PhysicsMaterial2DStatics statics)
+{
+    statics.made -= 1;
+    return statics.made;
+}
+
+// The material that is there, or the other: `ice ?? rubber`
+UnityPhysicsMaterial2D UnityMaterial2DOr(UnityPhysicsMaterial2D material, UnityPhysicsMaterial2D other)
+{
+    return material.which != 0 ? material : other;
+}
+
+// A PhysicsMaterial2D's bounciness as Unity's takes one: NaN or an infinity keeps a new material's, none, below
+// 0 none, past 100000 100000
+float UnityMaterialBounciness2D(float x)
+{
+    return Math.Abs(x) <= 3.4028235E+38 ? Math.Min(Math.Max(x, 0), 100000) : 0;
+}
+
+// A PhysicsMaterial2D's friction as Unity's takes one: NaN or an infinity keeps a new material's, 0.4, below 0
+// none, past 100000 100000
+float UnityMaterialFriction2D(float x)
+{
+    return Math.Abs(x) <= 3.4028235E+38 ? Math.Min(Math.Max(x, 0), 100000) : 0.4;
+}
+
+// A friction or a bounciness as a 2D shape holds one: NaN and below 0 none, past a million a million (the Box2D
+// package drops a shape of one it can't take)
+float UnityMaterialNumber2D(float x)
+{
+    return x >= 0 ? Math.Min(x, 1000000) : 0;
+}
+
+// A part of a collider's offset as a 2D shape holds one: NaN none, past a million either way a million
+float UnityOffsetNumber2D(float x)
+{
+    return Math.Abs(x) <= 1000000 ? x : x > 0 ? 1000000 : x < 0 ? -1000000 : 0;
+}
+
+// Unity's Physics2D.OverlapPoint: the first of them.
+Entity UnityOverlapPoint2D(Box2D.Physics physics, float2 point, int layers)
+{
+    return UnityFirst2D(UnityOverlapPointAll2D(physics, point, layers));
+}
+
+// Unity's Physics2D.OverlapPointAll: the entities of the colliders a point is in, or on (a child collider's own).
+List<Entity> UnityOverlapPointAll2D(Box2D.Physics physics, float2 point, int layers)
+{
+    physics.OverlapPointParts(point, out var found, true, UnityQueryFilter2D(layers));
+    return found;
+}
+
+// The object a collider is on: its own entity, or the one above it for one the build made a part of its own
+Entity UnityPartObject(World world, Entity collider)
+{
+    return world.Has<UnityColliderPart>(collider) ? world.Parent(collider) : collider;
+}
+
+// Unity's PhysicsMaterial2D: the friction and bounciness a 2D collider meets others with, a value of the
+// simulation's. A new one is Unity's default, a friction of 0.4 and no bounce; the build bakes an asset's from its
+// file. Every two colliders mix as Unity's defaults do: the square root of the product of their frictions, and the
+// larger bounciness. `which` says which material it is: an asset's number above 0, one made in code's below, and 0
+// for none, a null in the C#.
+struct UnityPhysicsMaterial2D
+{
+    float friction = 0.4;
+    float bounciness;
+    long which;
+}
+
+// Unity's layers as the package's filter: a collider is met where its layer's bit is in the mask, which has no bit
+// past Unity's 32 (a one-way platform's category has one).
+Box2D.QueryFilter UnityQueryFilter2D(int layers)
+{
+    return Box2D.QueryFilter { category = -1, mask = long(layers) & 0xFFFFFFFFL };
+}
+
+// Unity's RaycastHit2D: the entity of the body met (`transform`), that of its collider (`collider`: a part's,
+// or the body's own), where, the surface there, where the cast's middle was, how far it went, and how much of
+// the way that was.
+struct UnityRaycastHit2D
+{
+    Entity entity;
+    Entity part;
+    float2 point;
+    float2 normal;
+    float2 centroid;
+    float distance;
+    float fraction;
+}

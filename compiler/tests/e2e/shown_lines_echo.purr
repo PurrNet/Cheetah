@@ -1,0 +1,13 @@
+// Beside shown_lines_heard.purr, in both builds of the game: what a machine hears of `Echoed`, which the game's own
+// handler of a Hit sends to the entity the Hit was for. A made event is sent to the world instead, with the entity
+// among its values: this is what shows the difference (shown_lines_test.c).
+
+local singleton EchoHeard
+{
+    int echoed;
+}
+
+local event(Echoed) HearEcho(mut EchoHeard total)
+{
+    total.echoed += 1;
+}

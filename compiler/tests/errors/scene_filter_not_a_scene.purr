@@ -1,0 +1,5 @@
+// expect: 'Spin' is a component, and 'with scene' needs a scene
+// expect: declare it with 'scene Arena { }', or use the name of a Unity scene that has Purr entities
+component Spin { float speed; }
+system Spinning(mut Spin spin, with scene Spin) { spin.speed += 1; }
+scene Main { }

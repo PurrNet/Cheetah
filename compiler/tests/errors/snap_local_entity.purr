@@ -1,0 +1,7 @@
+// expect: local state can't snap, because views never blend it
+component Spark { float2 position; }
+scene Main { }
+view Sparks(mut local Spark spark)
+{
+    this.Snap();
+}

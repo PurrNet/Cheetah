@@ -1,0 +1,9 @@
+Aura_Tick (per entity): across threads
+Blade_Tick (per entity): across threads
+Chest_Update (per entity): across threads
+Crate_Update (per entity): across threads
+Elite_Tick (per entity): on one thread: it edits Harvester through its World, on any entity, and takes Harvester as a parameter it changes: use 'world.Edit<Harvester>(this, ...) { ... }' for its own entity too
+Harvester_Tick (per entity): on one thread: it edits Harvester through its World, on any entity, and takes Harvester as a parameter it changes: use 'world.Edit<Harvester>(this, ...) { ... }' for its own entity too
+Knocker_Tick (per entity): across threads
+Tally_Count (per entity): across threads
+Unit_Tick (per entity): on one thread: it edits Harvester through its World, on any entity, and takes Unit as a parameter it changes: use 'world.Edit<Unit>(this, ...) { ... }' for its own entity too

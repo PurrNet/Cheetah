@@ -1,0 +1,66 @@
+settings
+{
+    title = "SceneKeeps";
+    tickRate = 60;
+}
+
+scene Main { }
+
+component Score
+{
+    int Points;
+    bool Kept;
+    int ArenaTicks;
+    string LastScene = "";
+    string ScenePath = "";
+}
+
+event(EarlySpawned) Score_Setup(mut Score score, query (Score score) everyScore)
+{
+    foreach (var other in everyScore)
+    {
+        if (other.entity != this && other.score.Kept)
+        {
+            this.Destroy();
+            return;
+        }
+    }
+    score.Kept = true;
+    Scene.Keep(this, "Score (Score.cs:32) keeps itself with `Reparent(GetTree().Root)`, but it isn't at the top of its scene: it is under another node. Only a node at the top of its scene is kept when the scene changes, so this one stays in its scene. Keep the node at the top that it's under instead, or make this one a child of the scene's root.");
+}
+
+[Tick]
+system Score_Tick(mut Score score, SceneLoads.Scenes loadedScenes)
+{
+    if (Godot.Levels.ScenePath(loadedScenes) == "res://main.tscn") score.ArenaTicks++;
+    score.LastScene = Score_SceneName(loadedScenes);
+    score.ScenePath = Godot.Levels.ScenePath(loadedScenes);
+}
+
+[Each]
+event(PlayerJoined) Score_Joined(mut Score score)
+{
+    Score_Celebrate(score);
+    Score_Wave(score);
+}
+
+event(EarlySpawned) Score_Begin(with Main)
+{
+    Spawn(Score);
+}
+
+string Score_SceneName(SceneLoads.Scenes loadedScenes)
+{
+    return Godot.Levels.SceneName(loadedScenes);
+}
+
+async void Score_Celebrate(mut Score score)
+{
+    await Wait.Seconds(2.0);
+    score.Points++;
+}
+
+async void Score_Wave(Score score)
+{
+    await Wait.Seconds(1.0);
+}

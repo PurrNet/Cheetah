@@ -1,0 +1,9 @@
+// expect: Has takes a Sides, not int
+// expect: convert the number first: 'Sides(n)'
+flags enum Sides { Left, Right }
+scene Main { }
+singleton Board { Sides sides; bool left; }
+system Test(mut Board board)
+{
+    board.left = board.sides.Has(1);
+}

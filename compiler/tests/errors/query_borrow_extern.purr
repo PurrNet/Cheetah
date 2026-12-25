@@ -1,0 +1,4 @@
+// expect: only ordinary functions and methods can take a query
+component Body { int x; }
+extern int Read(query (Body body) rows);
+scene Main { }

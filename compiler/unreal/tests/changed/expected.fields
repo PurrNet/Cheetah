@@ -1,0 +1,5 @@
+on	AForge	ShowHp	Changed<AForge.Hp>	Predicted	Every
+on	AForge	FlashHud	Changed<AForge.Hp>	Predicted	Owned
+on	AForge	SaveHp	Changed<AForge.Hp>	Verified	Every
+on	UFuel	ShowLeft	Changed<UFuel.Left>	Predicted	Every
+on	AForge	ShowAim	Changed<AForge.Aim>	Predicted	Every

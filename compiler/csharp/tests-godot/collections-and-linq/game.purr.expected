@@ -1,0 +1,41 @@
+settings
+{
+    title = "CollectionsAndMath";
+    tickRate = 60;
+}
+
+scene Main { }
+
+component Inventory
+{
+    List<int> Items = [];
+    Map<int, int> Counts = [];
+    Set<int> Tags = [];
+    float Roll;
+    float3 Aim = float3(0, 0, -1);
+}
+
+event(EarlySpawned) Inventory_Setup(with Main)
+{
+    Spawn(Inventory);
+}
+
+[Tick]
+system Inventory_Step(mut Inventory inventory, Time time)
+{
+    inventory.Roll = Random.NextFloat() + float(Random.NextFloat(float(0.0d), float(1.0d)));
+    if (inventory.Items.count < 4)
+    {
+        int id = Godot.RandRangeInt(0, 10);
+        inventory.Items.Add(id);
+        inventory.Tags.Add(id);
+        mut int count = 0;
+        foreach (var x in inventory.Items)
+        {
+            if (x == id) count += 1;
+        }
+        inventory.Counts[id] = count;
+        inventory.Tags.Add(Godot.RandRangeInt(id, inventory.Items.count * 2));
+    }
+    inventory.Aim = Math.Normalize(Math.Lerp(inventory.Aim, float3(1, 0, 0), Math.Clamp(time.delta, 0.0, 1.0)));
+}

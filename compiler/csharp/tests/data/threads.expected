@@ -1,0 +1,3 @@
+Data_Inventory_Update (per entity): across threads
+Data_Shop_Sell (per entity): on one thread: it edits Inventory through its World, on any entity, and Inventory holds text, lists or grids
+Data_WaveSpawner_Update (per entity): across threads

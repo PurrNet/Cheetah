@@ -1,0 +1,5 @@
+# Another object's controller as the tick started, and one moved inside another's change
+PCS0528 `other.GetComponent<CharacterController>().Previous()` is the character from the start of the tick, which can't be changed. Call `other.GetComponent<CharacterController>().Move(...)`.
+PCS0528 Call `other.GetComponent<CharacterController>().Move(Vector3.up)` in its own statement: `var moved = other.GetComponent<CharacterController>().Move(Vector3.up);`. Then use `moved` here.
+# What a Collider's member is said to be instead of
+PCS0533 `CharacterController.attachedRigidbody` isn't supported in simulated code. Only `height`, `radius` and `center` describe its shape.

@@ -1,0 +1,8 @@
+// expect: call FromBytes on the grid's type: 'Grid2<int>.FromBytes(bytes)'
+// expect: to replace this grid, write 'cells = Grid2<int>.FromBytes(bytes)!;'
+singleton Field { Grid2<int> cells; List<byte> saved; }
+system Load(mut Field field)
+{
+    field.cells.FromBytes(field.saved);
+}
+scene Main { }

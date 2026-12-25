@@ -1,0 +1,271 @@
+// Generated from the project's simulated C++ by purr. Do not edit: edit the C++.
+settings { title = "data-assets"; tickRate = 60; maxPlayers = 16; zUp = true; meter = 100; }
+scene Main { }
+
+component ASimulatedActor
+{
+}
+
+enum EGrip { OneHand, TwoHands }
+struct FCharge
+{
+    float Damage = 0;
+    int Ticks = 0;
+}
+
+struct FPart
+{
+    string Title;
+    int Count = 0;
+}
+
+data UArmoryItem
+{
+    string purrName;
+    int purrClass;
+    string Title;
+    int Price;
+    float Weight;
+    UArmoryItem Upgrade;
+    List<FPart> Parts;
+    EGrip UArmoryGun_Grip;
+    float3 UArmoryGun_Muzzle;
+    List<FCharge> UArmoryGun_Charges;
+    Prefab<ABolt> UArmoryGun_Bolt;
+    int UArmoryGun_Uses;
+    float UArmoryBow_Draw;
+    int UArmoryPotion_Uses;
+}
+
+const int UArmoryItem_Tax = 2;
+data UArmoryBadge
+{
+    bool purrNothing;
+}
+
+component ABolt
+{
+    float Hurts = 0;
+    UArmoryItem From;
+}
+
+component ABuyer
+{
+    UArmoryItem Item;
+    UArmoryItem Gun;
+    List<UArmoryItem> Shop;
+    Map<UArmoryItem, int> Bag;
+    UArmoryBadge Badge;
+    UArmoryBadge Other;
+    int Gold = 100;
+    List<string> Said;
+}
+
+int UArmoryItem_Cost(UArmoryItem self, int Count)
+{
+    return self.Price * Count + UArmoryItem_Tax;
+}
+
+void UArmoryItem_Tally(UArmoryItem self, mut int Sum, int More)
+{
+    Sum += More;
+}
+
+bool UArmoryItem_Affordable(UArmoryItem self, int Gold)
+{
+    return Gold >= (self.purrClass >= 2 && self.purrClass <= 3 ? UArmoryGun_Cost(self, 1) : UArmoryItem_Cost(self, 1));
+}
+
+int UArmoryItem_Upgrades(UArmoryItem self)
+{
+    mut int Count = 0;
+    for (mut UArmoryItem At = self.Upgrade; At != default; At = At.Upgrade)
+    {
+        Count++;
+    }
+    return Count;
+}
+
+int UArmoryGun_Cost(UArmoryItem self, int Count)
+{
+    return UArmoryItem_Cost(self, Count) * ((self.UArmoryGun_Grip == EGrip.TwoHands) ? 2 : 1);
+}
+
+void UArmoryGun_Tally(UArmoryItem self, mut int Sum, int More)
+{
+    Sum += More * self.UArmoryGun_Charges.count;
+}
+
+string UArmoryGun_Kind(UArmoryItem self)
+{
+    return "gun";
+}
+
+float UArmoryGun_Damage(UArmoryItem self, int Held)
+{
+    mut float Most = 0;
+    var purrRow1 = self;
+    for (mut int purrAt1 = 0; purrAt1 < purrRow1.UArmoryGun_Charges.count; purrAt1++)
+    {
+        FCharge Charge = purrRow1.UArmoryGun_Charges[purrAt1];
+        if (Charge.Ticks > Held)
+        {
+            break;
+        }
+        Most = Charge.Damage;
+    }
+    return Most;
+}
+
+string UArmoryBow_Kind(UArmoryItem self)
+{
+    return $"bow of {double(self.UArmoryBow_Draw):F2}";
+}
+
+string UArmoryPotion_Kind(UArmoryItem self)
+{
+    return "potion";
+}
+
+event(EarlySpawned) ABolt_Loosed(ABolt self, Transform purrPlace)
+{
+    Debug.Log($"a bolt of {self.From.Title}'s, {double(self.Hurts):F1}, at {double(purrPlace.position.x):F0}");
+}
+
+[Tick]
+system ABuyer_Think(mut ABuyer self, Transform purrPlace, Time purrTime)
+{
+    if (purrTime.tick != 2)
+    {
+        return;
+    }
+    ABuyer_Work(self);
+    ABuyer_Fire(self, purrPlace);
+    foreach (var Line in self.Said)
+    {
+        Debug.Log($"{Line}");
+    }
+}
+
+void ABuyer_Say(string What, mut ABuyer self)
+{
+    self.Said.Add(What);
+}
+
+void ABuyer_Work(mut ABuyer self)
+{
+    ABuyer_Reads(self);
+    ABuyer_Guns(self);
+    ABuyer_Shops(self);
+}
+
+void ABuyer_Reads(mut ABuyer self)
+{
+    if (self.Item == default)
+    {
+        ABuyer_Say($"{((self.Gun != default ? self.Gun.purrName : "None"))} has no item", self);
+        return;
+    }
+    ABuyer_Say($"{self.Item.purrName}: {self.Item.Title} costs {self.Item.Price} and weighs {double(self.Item.Weight):F1}", self);
+    ABuyer_Say($"{((self.Item.purrClass == 3 ? UArmoryBow_Kind(self.Item) : self.Item.purrClass >= 2 && self.Item.purrClass <= 3 ? UArmoryGun_Kind(self.Item) : self.Item.purrClass == 4 ? UArmoryPotion_Kind(self.Item) : ""))}, two for {((self.Item.purrClass >= 2 && self.Item.purrClass <= 3 ? UArmoryGun_Cost(self.Item, 2) : UArmoryItem_Cost(self.Item, 2)))}, upgrades {UArmoryItem_Upgrades(self.Item)}, affordable {(UArmoryItem_Affordable(self.Item, self.Gold) ? 1 : 0)}", self);
+    UArmoryItem Next = self.Item.Upgrade != default ? self.Item.Upgrade : self.Item;
+    ABuyer_Say($"next {Next.purrName}, the same {((Next == self.Item) ? 1 : 0)}, a badge {(self.Badge != default ? 1 : 0)}, alike {((self.Badge == self.Other) ? 1 : 0)}", self);
+    mut int Sum = 0;
+    if (self.Item.purrClass >= 2 && self.Item.purrClass <= 3)
+    {
+        UArmoryGun_Tally(self.Item, Sum, 3);
+    }
+    else
+    {
+        UArmoryItem_Tally(self.Item, Sum, 3);
+    }
+    if (Next.purrClass >= 2 && Next.purrClass <= 3)
+    {
+        UArmoryGun_Tally(Next, Sum, 10);
+    }
+    else
+    {
+        UArmoryItem_Tally(Next, Sum, 10);
+    }
+    ABuyer_Say($"tallied {Sum}, parts {self.Item.Parts.count}", self);
+    foreach (var Part in self.Item.Parts)
+    {
+        ABuyer_Say($"a part {Part.Title} of {Part.Count}", self);
+    }
+}
+
+void ABuyer_Guns(mut ABuyer self)
+{
+    UArmoryItem AsGun = (self.Item.purrClass >= 2 && self.Item.purrClass <= 3 ? self.Item : default);
+    ABuyer_Say($"a gun {((AsGun != default) ? 1 : 0)}, a bow {((self.Item.purrClass == 3) ? 1 : 0)}, a potion {((self.Item.purrClass == 4) ? 1 : 0)}", self);
+    {
+        UArmoryItem Potion = (self.Item.purrClass == 4 ? self.Item : default);
+        if (Potion != default)
+        {
+            ABuyer_Say($"sips {Potion.UArmoryPotion_Uses}", self);
+        }
+    }
+    if (AsGun == default)
+    {
+        return;
+    }
+    ABuyer_Say($"shots {AsGun.UArmoryGun_Uses}, two hands {((AsGun.UArmoryGun_Grip == EGrip.TwoHands) ? 1 : 0)}, damage {double(UArmoryGun_Damage(AsGun, 20)):F1}, first {double(AsGun.UArmoryGun_Charges[0].Damage):F1}, muzzle {double(AsGun.UArmoryGun_Muzzle.x):F0}", self);
+    mut List<FCharge> Mine = AsGun.UArmoryGun_Charges;
+    Mine[0].Damage = 1;
+    ABuyer_Say($"a copy {double(Mine[0].Damage):F1}, the asset's {double(AsGun.UArmoryGun_Charges[0].Damage):F1}, past the end {double(((9) >= 0 && (9) < AsGun.UArmoryGun_Charges.count) ? AsGun.UArmoryGun_Charges[9].Damage : -1.0):F1}", self);
+}
+
+void ABuyer_Shops(mut ABuyer self)
+{
+    mut int Total = 0;
+    foreach (var One in self.Shop)
+    {
+        Total += (One.purrClass >= 2 && One.purrClass <= 3 ? UArmoryGun_Cost(One, 1) : UArmoryItem_Cost(One, 1));
+    }
+    mut int Most = 0;
+    for (mut int At = 0; At < self.Shop.count; At++)
+    {
+        if (self.Shop[At].Price > self.Shop[Most].Price)
+        {
+            Most = At;
+        }
+    }
+    self.Shop.Sort(purrA1, purrB1)
+    {
+        return purrA1.Price < purrB1.Price;
+    }
+    ABuyer_Say($"a shop of {self.Shop.count}, all for {Total}, the dearest was {Most}, now {self.Shop[0].Title} first", self);
+    ABuyer_Buy(self.Shop[0], 2, self);
+    ABuyer_Buy(self.Shop[self.Shop.count - 1], 1, self);
+}
+
+void ABuyer_Fire(mut ABuyer self, Transform purrPlace)
+{
+    self.Gun = self.Gun != default ? self.Gun : (self.Item.purrClass >= 2 && self.Item.purrClass <= 3 ? self.Item : default);
+    if ((self.Gun != default) && (self.Gun.UArmoryGun_Bolt != default))
+    {
+        Spawn(self.Gun.UArmoryGun_Bolt, ABolt { From = self.Gun, Hurts = UArmoryGun_Damage(self.Gun, 5) }, Transform { localPosition = purrPlace.position + self.Gun.UArmoryGun_Muzzle });
+    }
+}
+
+void ABuyer_Buy(UArmoryItem What, int Count, mut ABuyer self)
+{
+    int Cost = What != default ? (What.purrClass >= 2 && What.purrClass <= 3 ? UArmoryGun_Cost(What, Count) : UArmoryItem_Cost(What, Count)) : 0;
+    if (What == default || (Cost > self.Gold))
+    {
+        ABuyer_Say("no sale", self);
+        return;
+    }
+    self.Gold -= Cost;
+    int purrRight1 = Count;
+    UArmoryItem purrAt2 = What;
+    self.Bag[purrAt2] += purrRight1;
+    self.Gun = (What.purrClass >= 2 && What.purrClass <= 3 ? What : default);
+    ABuyer_Say($"bought {self.Bag[What]} of {What.Title}, {self.Gold} left, a gun {((self.Gun != default) ? 1 : 0)}", self);
+}
+
+command(UArmoryItem What, int Count) ABuyer_Order(PlayerID Sender, mut ABuyer self)
+{
+    ABuyer_Buy(What, Count, self);
+}
+

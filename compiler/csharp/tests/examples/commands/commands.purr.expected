@@ -1,0 +1,90 @@
+settings
+{
+    title = "Commands";
+    tickRate = 30;
+    maxPlayers = 4;
+}
+
+scene Main { }
+
+component Badge
+{
+    string name = "Player";
+    int seat;
+    local float2 place;
+    local string label;
+    local bool mine;
+    local bool pressed;
+}
+
+singleton Roster
+{
+    Map<PlayerID, Entity> badges;
+    int arrivals;
+    int refused;
+}
+
+event(PlayerJoined joined) Commands_Arrive(mut Roster roster)
+{
+    roster.badges[joined.player] = Spawn(Badge { seat = roster.arrivals % 2 }, Owner { player = joined.player });
+    roster.arrivals += 1;
+}
+
+event(PlayerLeft left) Commands_Depart(mut Roster roster)
+{
+    roster.badges[left.player].Destroy();
+    roster.badges.Remove(left.player);
+}
+
+command(string name) Commands_Rename(Owner owner, mut Badge badge, mut Roster roster, PlayerID sender)
+{
+    if (sender != owner.player)
+    {
+        roster.refused += 1;
+        return;
+    }
+    if (name.length == 0 || name.length > 12) return;
+    badge.name = name;
+}
+
+local singleton Draft
+{
+    string name = "Ada";
+    string refused;
+}
+
+view Commands_Backdrop(Roster roster, mut Draft draft)
+{
+    draft.refused = $"Commands the match refused: {roster.refused}";
+}
+
+view Commands_Mine(mut Badge badge, Draft draft, with ownership)
+{
+    badge.place = Commands_Seat(badge.seat);
+    badge.label = $"{badge.name}, yours";
+    badge.mine = true;
+    if (badge.pressed)
+    {
+        badge.pressed = false;
+        Commands_Rename(draft.name);
+    }
+}
+
+view Commands_Theirs(mut Badge badge, without ownership)
+{
+    badge.place = Commands_Seat(badge.seat);
+    badge.label = badge.name;
+    badge.mine = false;
+    if (badge.pressed)
+    {
+        badge.pressed = false;
+        Commands_Rename("Mine now");
+    }
+}
+
+float2 Commands_Seat(int seat)
+{
+    return float2(Commands_WIDTH * (0.27 + seat * 0.46), 190);
+}
+
+const float Commands_WIDTH = 640;

@@ -1,0 +1,6 @@
+// expect: 'Math' is a built-in name, so it can't be a namespace
+scene Main { }
+namespace Math
+{
+    int Twice(int x) { return x * 2; }
+}

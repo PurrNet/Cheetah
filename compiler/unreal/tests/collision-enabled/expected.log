@@ -1,0 +1,24 @@
+bridge whole: a trace meets left 1 right 1, on 1 1, stops 1, asked 1, by Pawns 1
+bridge half: a trace meets left 1 right 0, on 1 0, stops 1, asked 1, by Pawns 1
+bridge only asked: a trace meets left 1 right 0, on 1 0, stops 0, asked 1, by Pawns 1
+bridge only stops: a trace meets left 0 right 0, on 1 0, stops 1, asked 0, by Pawns 0
+bridge all off: a trace meets left 0 right 0, on 0 0, stops 0, asked 0, by Pawns 0
+bridge again: a trace meets left 1 right 1, on 1 1, stops 1, asked 1, by Pawns 1
+eye saw one at 1
+eye lost one at 30
+eye saw one at 40
+eye lost one at 81
+eye saw one at 83
+left is at 560 at 28, 1000 kg
+left is at 560 at 58, 1000 kg
+left is at 558 at 88, 1000 kg
+left is at 560 at 120, 1000 kg
+lever turned the right on: 1
+right is at 560 at 28, 1000 kg
+right is at 452 at 58, 1000 kg
+right is at 100 at 88, 1000 kg
+right is at -546 at 120, 1000 kg
+under is at 461 at 28, 1000 kg
+under is at 117 at 58, 1000 kg
+under is at -472 at 88, 1000 kg
+under is at -1371 at 120, 1000 kg

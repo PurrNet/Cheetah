@@ -1,0 +1,28 @@
+// A Prefab<Player> whose prefab is named Player too, as Unity's bake writes a game with no namespaces: in the prefab's
+// text `Player` is the prefab, so its root's component is written through an alias, Game.Player.Component, which is
+// the component. The prefab is one a Prefab<Player> names (it was "no prefab has 'Player' at its root"), and a Spawn
+// through the value makes it.
+
+component Player { int hp = 5; }
+component Holder
+{
+    Prefab<Player> what = Prefabs.Player;
+    int made;
+}
+
+namespace Game.Player { using Component = Player; }
+namespace Prefabs { prefab Player { Game.Player.Component { hp = 9 }; } }
+
+scene Main { }
+
+event(EarlySpawned) Setup(with Main)
+{
+    Spawn(Holder);
+}
+
+system Make(mut Holder holder)
+{
+    if (holder.made > 0) return;
+    Entity<Player> player = Spawn(holder.what);
+    if (player != default) holder.made++;
+}

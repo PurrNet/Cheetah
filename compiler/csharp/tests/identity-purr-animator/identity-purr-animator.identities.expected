@@ -1,0 +1,94 @@
+{ "version": 1, "assembly": "Game",
+  "identities": [
+    { "name": "Aimer", "class": "Aimer", "file": "Aimer.cs", "line": 9, "transform": true,
+      "fields": [
+        { "name": "anim", "key": "anim", "kind": "unity", "serialized": false, "own": true },
+        { "name": "enemy", "key": "enemy", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "elbow", "key": "elbow", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "ground", "key": "ground", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "grip", "key": "grip", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "reach", "key": "reach", "kind": "state", "serialized": true, "shape": 2 },
+        { "name": "weight", "key": "weight", "kind": "state", "serialized": true, "shape": 3 },
+        { "name": "look", "key": "look", "kind": "state", "serialized": true, "shape": 3 },
+        { "name": "part", "key": "part", "kind": "state", "serialized": true, "shape": 4 }
+      ],
+      "requires": ["Animator.Animated"],
+      "methods": [{ "purr": "Aimer_Aim", "method": "Aim", "kind": "simulate", "line": 21 }],
+      "commands": [] },
+    { "name": "Fighter", "class": "Fighter", "file": "Fighter.cs", "line": 9, "transform": true,
+      "fields": [
+        { "name": "anim", "key": "anim", "kind": "unity", "serialized": false, "own": true },
+        { "name": "punch", "key": "punch", "kind": "state", "serialized": true, "shape": 5 },
+        { "name": "kick", "key": "kick", "kind": "state", "serialized": true, "shape": 5 },
+        { "name": "guard", "key": "guard", "kind": "state", "serialized": true, "shape": 5 },
+        { "name": "hitboxOpen", "key": "hitboxOpen", "kind": "state", "serialized": true, "shape": 5 },
+        { "name": "velocity", "key": "velocity", "kind": "state", "serialized": true, "shape": 3 },
+        { "name": "frames", "key": "frames", "kind": "state", "serialized": true, "shape": 3 },
+        { "name": "combo", "key": "combo", "kind": "state", "serialized": true, "shape": 4 },
+        { "name": "hand", "key": "hand", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "moved", "key": "moved", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "handTurn", "key": "handTurn", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "turned", "key": "turned", "kind": "state", "serialized": true, "shape": 1 }
+      ],
+      "requires": ["Animator.Animated"],
+      "methods": [{ "purr": "Fighter_Drive", "method": "Drive", "kind": "simulate", "line": 25 }, { "purr": "Fighter_Watch", "method": "Watch", "kind": "simulate", "line": 47 }, { "purr": "Fighter_Open", "method": "Open", "kind": "on", "line": 72 }],
+      "commands": [] },
+    { "name": "Leaner", "class": "Leaner", "file": "Leaner.cs", "line": 6, "transform": false,
+      "fields": [
+        { "name": "lean", "key": "lean", "kind": "state", "serialized": true, "shape": 3 },
+        { "name": "layer", "key": "layer", "kind": "state", "serialized": true, "shape": 6 }
+      ],
+      "requires": ["Animator.Animated"],
+      "methods": [{ "purr": "Leaner_Lean", "method": "Lean", "kind": "simulate", "line": 11 }, { "purr": "Leaner_Named", "method": "Named", "kind": "simulate", "line": 14 }],
+      "commands": [] },
+    { "name": "Poser", "class": "Poser", "file": "Poser.cs", "line": 11, "transform": false,
+      "fields": [
+        { "name": "ticks", "key": "ticks", "kind": "state", "serialized": true, "shape": 4 },
+        { "name": "seen", "key": "seen", "kind": "state", "serialized": true, "shape": 3 }
+      ],
+      "requires": ["Animator.Animated"],
+      "methods": [{ "purr": "Poser_Count", "method": "Count", "kind": "simulate", "line": 16 }, { "purr": "Poser_Pose", "method": "Pose", "kind": "simulate", "line": 18 }, { "purr": "Poser_Ready", "method": "Ready", "kind": "simulate", "line": 20 }, { "purr": "Poser_Look", "method": "Look", "kind": "simulate", "line": 22 }, { "purr": "Poser_Peek", "method": "Peek", "kind": "simulate", "line": 24 }, { "purr": "Poser_Late", "method": "Late", "kind": "simulate", "line": 26 }, { "purr": "Poser_Glimpse", "method": "Glimpse", "kind": "simulate", "line": 29 }, { "purr": "Poser_Tilt", "method": "Tilt", "kind": "simulate", "line": 31 }, { "purr": "Poser_Finish", "method": "Finish", "kind": "simulate", "line": 33 }],
+      "commands": [] }
+  ],
+  "shapes": [
+    { "form": "float3", "type": "float3", "cs": "UnityEngine.Vector3" },
+    { "form": "quaternion", "type": "quaternion", "cs": "UnityEngine.Quaternion" },
+    { "form": "number", "type": "int", "cs": "UnityEngine.AvatarIKGoal" },
+    { "form": "number", "type": "float" },
+    { "form": "number", "type": "int" },
+    { "form": "bool", "type": "bool" },
+    { "form": "string", "type": "string" }
+  ],
+  "enums": [],
+  "animator": [
+    { "class": "Fighter", "kind": "parameter", "name": "Punch", "type": "Trigger", "layer": -1, "at": "Fighter.cs:27" },
+    { "class": "Fighter", "kind": "parameter", "name": "Kick", "type": "Trigger", "layer": -1, "at": "Fighter.cs:28" },
+    { "class": "Fighter", "kind": "parameter", "name": "Hurt", "type": "Trigger", "layer": -1, "at": "Fighter.cs:29" },
+    { "class": "Fighter", "kind": "parameter", "name": "Speed", "type": "Float", "layer": -1, "at": "Fighter.cs:30" },
+    { "class": "Fighter", "kind": "parameter", "name": "Block", "type": "Bool", "layer": -1, "at": "Fighter.cs:32" },
+    { "class": "Fighter", "kind": "parameter", "name": "Combo", "type": "Int", "layer": -1, "at": "Fighter.cs:33" },
+    { "class": "Fighter", "kind": "state", "name": "Finisher", "type": null, "layer": -1, "at": "Fighter.cs:37" },
+    { "class": "Fighter", "kind": "state", "name": "Finisher", "type": null, "layer": 0, "at": "Fighter.cs:38" },
+    { "class": "Fighter", "kind": "state", "name": "Idle", "type": null, "layer": 0, "at": "Fighter.cs:39" },
+    { "class": "Fighter", "kind": "state", "name": "Base Layer.Idle", "type": null, "layer": -1, "at": "Fighter.cs:40" },
+    { "class": "Fighter", "kind": "state", "name": "Kick", "type": null, "layer": -1, "at": "Fighter.cs:41" },
+    { "class": "Fighter", "kind": "state", "name": "Jab", "type": null, "layer": 0, "at": "Fighter.cs:51" },
+    { "class": "Fighter", "kind": "layer", "name": "Upper", "type": null, "layer": -1, "at": "Fighter.cs:66" },
+    { "class": "Poser", "kind": "parameter", "name": "Speed", "type": "Float", "layer": -1, "at": "Poser.cs:18" },
+    { "class": "Poser", "kind": "parameter", "name": "Ready", "type": "Bool", "layer": -1, "at": "Poser.cs:20" },
+    { "class": "Poser", "kind": "parameter", "name": "Done", "type": "Bool", "layer": -1, "at": "Poser.cs:33" },
+    { "class": "Aimer", "kind": "bone", "name": "Hips/LeftUpperLeg/LeftLowerLeg/LeftFoot", "type": null, "layer": -1, "at": "Aimer.cs:41" }
+  ],
+  "clipEvents": [
+    { "function": "HitboxOn", "type": "HitboxOn", "float": "radius", "int": null, "string": "bone" },
+    { "function": "Footstep", "type": "Footstep", "float": null, "int": null, "string": null },
+    { "function": "Taunt", "type": "Taunt", "float": "pitch", "int": "times", "string": "line" },
+    { "function": "Aimed", "type": "Aimed", "refused": "`Aimed.at` is a `Vector3`, but a clip event carries only a float, an int and a string. Use one of those, or send `Aimed` from code." },
+    { "function": "Twice", "type": "Twice", "refused": "`Twice` has two float fields, `first` and `second`, but a clip event carries one Float. Keep one and send the other in a second event." }
+  ],
+  "staticViews": [
+    { "class": "Rules", "method": "Inspect", "takes": ["own"], "each": true, "file": "Rules.cs", "line": 22 }
+  ],
+  "classes": [
+    { "name": "Rules", "class": "Rules", "file": "Rules.cs", "line": 20, "methods": [{ "purr": "Rules_SetSpeed", "method": "SetSpeed", "kind": "simulate", "line": 23 }, { "purr": "Rules_Setup", "method": "Setup", "kind": "on", "line": 26 }, { "purr": "Rules_Stepped", "method": "Stepped", "kind": "on", "line": 39 }, { "purr": "Rules_Taunted", "method": "Taunted", "kind": "on", "line": 40 }, { "purr": "Rules_Aiming", "method": "Aiming", "kind": "on", "line": 41 }, { "purr": "Rules_Doubled", "method": "Doubled", "kind": "on", "line": 42 }], "commands": [] }
+  ] }

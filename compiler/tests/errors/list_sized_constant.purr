@@ -1,0 +1,6 @@
+// expect: a constant list must be written out, and '[default; n]' is only its length
+// expect: make it a field, which code can change, or write its values: '[1, 2, 3]'
+const List<int> NONE = [default; 40];
+singleton Match { int n; }
+system Tick(mut Match m) { m.n += NONE.count; }
+scene Main { }

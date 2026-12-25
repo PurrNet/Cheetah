@@ -1,0 +1,53 @@
+{ "version": 1, "assembly": "Game",
+  "identities": [
+    { "name": "Bob", "class": "Bob", "file": "Bob.cs", "line": 9, "transform": false,
+      "fields": [
+        { "name": "stiffness", "key": "stiffness", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "damper", "key": "damper", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "minDistance", "key": "minDistance", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "maxDistance", "key": "maxDistance", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "tolerance", "key": "tolerance", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "ticks", "key": "ticks", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "found", "key": "found", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "spring", "key": "spring", "kind": "state", "serialized": false, "shape": 2 }
+      ],
+      "requires": [],
+      "methods": [{ "purr": "Bob_FixedUpdate", "method": "FixedUpdate", "kind": "simulate", "line": 16 }],
+      "commands": [] },
+    { "name": "Swing", "class": "Swing", "file": "Swing.cs", "line": 11, "transform": false,
+      "fields": [
+        { "name": "angle", "key": "angle", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "stiffness", "key": "stiffness", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "damper", "key": "damper", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "target", "key": "target", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "on", "key": "on", "kind": "state", "serialized": true, "shape": 3 },
+        { "name": "accelerated", "key": "accelerated", "kind": "state", "serialized": true, "shape": 3 },
+        { "name": "ticks", "key": "ticks", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "hinge", "key": "hinge", "kind": "state", "serialized": false, "shape": 2 }
+      ],
+      "requires": [],
+      "methods": [{ "purr": "Swing_FixedUpdate", "method": "FixedUpdate", "kind": "simulate", "line": 19 }],
+      "commands": [] },
+    { "name": "Wild", "class": "Wild", "file": "Wild.cs", "line": 8, "transform": false,
+      "fields": [
+        { "name": "zero", "key": "zero", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "ticks", "key": "ticks", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "there", "key": "there", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "hinge", "key": "hinge", "kind": "state", "serialized": false, "shape": 2 },
+        { "name": "spring", "key": "spring", "kind": "state", "serialized": false, "shape": 2 }
+      ],
+      "requires": ["Box3D.Body"],
+      "methods": [{ "purr": "Wild_FixedUpdate", "method": "FixedUpdate", "kind": "simulate", "line": 16 }],
+      "commands": [] }
+  ],
+  "shapes": [
+    { "form": "number", "type": "float" },
+    { "form": "number", "type": "int" },
+    { "form": "entity", "type": "Entity" },
+    { "form": "bool", "type": "bool" }
+  ],
+  "enums": [],
+  "jointsSprung": true,
+  "classes": [
+    { "name": "Rules", "class": "Rules", "file": "Rules.cs", "line": 19, "methods": [{ "purr": "Rules_Setup", "method": "Setup", "kind": "on", "line": 22 }], "commands": [] }
+  ] }

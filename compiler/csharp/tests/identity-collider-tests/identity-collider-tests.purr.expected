@@ -1,0 +1,227 @@
+component Feet
+{
+    int jumps;
+    int near;
+    int picked;
+    int met;
+    bool grounded;
+    bool air;
+    bool below;
+    int mask = 1;
+}
+
+[Tick]
+system Feet_Look(Transform transform, mut Feet feet, Box3D.Physics physics, World world)
+{
+    mut Entity first = default;
+    foreach (var c in UnityOverlapSphere(physics, transform.position, 2.0, feet.mask, true))
+    {
+        if ((c != default)) feet.near += 1;
+        first = c;
+    }
+    if ((first != default)) feet.jumps = 2;
+    if (!(first != default)) feet.air = true;
+    if ((first != default) && feet.jumps > 1) feet.near += 1;
+    if (feet.jumps > 1 || !((first != default))) feet.near += 1;
+    feet.picked = (first != default) ? 1 : 2;
+    bool found = (first != default);
+    feet.grounded = (first != default);
+    if (UnityRaycast(physics, UnityRay { origin = transform.position, direction = float3(0, -1, 0) }, 2.0, -5, true, out var hit) && (hit.part != default)) feet.below = found;
+    if ((hit.part != default)) feet.below = true;
+    while (!(first != default) && feet.near < 3) feet.near += 1;
+    feet.below = Feet_Stands(world, first) && Feet_Solid((first != default));
+}
+
+event(Box3D.Touched touched) Feet_OnTriggerEnter(mut Feet feet, World world)
+{
+    if (!touched.sensor) return;
+    Entity other = touched.otherPart;
+    if ((world.Exists(other))) feet.met += 1;
+}
+
+component Feet2D
+{
+    int jumps;
+    int picked;
+    bool grounded;
+    bool air;
+    bool below;
+    int mask = 1;
+}
+
+[Tick]
+system Feet2D_Look(Transform transform, mut Feet2D feet2D, Box2D.Physics physics2D)
+{
+    var ground = UnityOverlapCircle2D(physics2D, transform.position.xy, 0.2, feet2D.mask);
+    if ((ground != default)) feet2D.jumps = 2;
+    if (!(ground != default)) feet2D.air = true;
+    if ((ground != default) && feet2D.jumps > 1) feet2D.jumps = 3;
+    feet2D.picked = (ground != default) ? 1 : 2;
+    bool found = (ground != default);
+    feet2D.grounded = found;
+    if ((UnityOverlapCircle2D(physics2D, transform.position.xy, 0.1, feet2D.mask) != default)) feet2D.jumps += 1;
+    var hit = UnityRaycast2D(physics2D, transform.position.xy, float2(0, -1), 1.0, feet2D.mask);
+    if (UnityMet2D(hit) && (hit.part != default)) feet2D.below = true;
+    if (hit.part != default) feet2D.below = true;
+}
+
+scene Main { }
+
+event(EarlySpawned) Rules_Setup(with Main)
+{
+    Spawn(Feet, Transform);
+    Spawn(Feet2D, Transform);
+}
+
+bool Feet_Stands(World world, Entity c)
+{
+    return (world.Exists(c));
+}
+
+bool Feet_Solid(bool there)
+{
+    return there;
+}
+
+// The first of what an overlap found, or none.
+Entity UnityFirst2D(List<Entity> found)
+{
+    if (found.count == 0) return default;
+    return found[0];
+}
+
+// Unity's RaycastHit2D as a bool: whether it met a collider.
+bool UnityMet2D(UnityRaycastHit2D hit)
+{
+    return hit.part != default;
+}
+
+// Unity's Physics2D.OverlapCircle: the first of them.
+Entity UnityOverlapCircle2D(Box2D.Physics physics, float2 point, float radius, int layers)
+{
+    return UnityFirst2D(UnityOverlapCircleAll2D(physics, point, radius, layers));
+}
+
+// Unity's Physics2D.OverlapCircleAll: the entities of the colliders in the circle or touching it.
+List<Entity> UnityOverlapCircleAll2D(Box2D.Physics physics, float2 point, float radius, int layers)
+{
+    physics.OverlapParts(Box2D.Circle { radius = radius }, point, 0, out var found, true, UnityQueryFilter2D(layers));
+    return found;
+}
+
+// Unity's Physics.OverlapSphere: the entities of the colliders in the sphere or touching it (a child collider's own), each
+// once, in the order the package keeps them.
+List<Entity> UnityOverlapSphere(Box3D.Physics physics, float3 position, float radius, int layers, bool triggers)
+{
+    physics.OverlapParts(Box3D.Sphere { radius = radius }, position, quaternion.identity, out var found, triggers, UnityQueryFilter(layers));
+    return found;
+}
+
+// The way a query of Unity's goes and how far, from its direction and its distance: false for one that
+// goes nowhere, which meets nothing.
+bool UnityQueryAlong(float3 direction, float distance, out float3 along, out float reach)
+{
+    along = float3(0, 0, 0);
+    reach = 0;
+    float length = Math.Length(direction);
+    if (!(length > 1.401298E-45) || !(distance > 0)) return false;
+    along = direction / length;
+    reach = distance < 10000 ? distance : 10000;
+    return true;
+}
+
+// The way a 2D query of Unity's goes and how far, from its direction and its distance: false for one that
+// goes nowhere, which meets nothing.
+bool UnityQueryAlong2D(float2 direction, float distance, out float2 along, out float reach)
+{
+    along = float2(0, 0);
+    reach = 0;
+    float length = Math.Length(direction);
+    if (!(length > 1.401298E-45) || !(distance > 0)) return false;
+    along = direction / length;
+    reach = distance < 10000 ? distance : 10000;
+    return true;
+}
+
+// Unity's layers as the package's filter: a collider is met where its layer's bit is in the mask.
+Box3D.QueryFilter UnityQueryFilter(int layers)
+{
+    return Box3D.QueryFilter { category = -1, mask = long(layers) };
+}
+
+// Unity's layers as the package's filter: a collider is met where its layer's bit is in the mask, which has no bit
+// past Unity's 32 (a one-way platform's category has one).
+Box2D.QueryFilter UnityQueryFilter2D(int layers)
+{
+    return Box2D.QueryFilter { category = -1, mask = long(layers) & 0xFFFFFFFFL };
+}
+
+// What the package met as Unity's RaycastHit, `reach` the length of the whole way.
+UnityRaycastHit UnityQueryHit(Box3D.RayHit met, float reach)
+{
+    return UnityRaycastHit { entity = met.entity, part = met.part, point = met.point, normal = met.normal, distance = met.fraction * reach };
+}
+
+// Unity's Ray: where it starts, and its direction, one long.
+struct UnityRay
+{
+    float3 origin;
+    float3 direction;
+}
+
+// What the package's ray met as Unity's RaycastHit2D, `reach` the length of the whole way. A ray that starts in a
+// collider meets it where it starts, its normal against the way, as Unity's.
+UnityRaycastHit2D UnityRayHit2D(Box2D.RayHit met, float2 origin, float2 along, float reach)
+{
+    mut var hit = UnityRaycastHit2D { entity = met.entity, part = met.part, point = met.point, normal = met.normal, centroid = met.point, distance = met.fraction * reach, fraction = met.fraction };
+    if (met.fraction == 0)
+    {
+        hit.point = origin;
+        hit.centroid = origin;
+        hit.normal = -along;
+    }
+    return hit;
+}
+
+// Unity's Physics.Raycast: the first collider a ray meets within `distance`, passing what it starts inside.
+bool UnityRaycast(Box3D.Physics physics, UnityRay ray, float distance, int layers, bool triggers, out UnityRaycastHit hit)
+{
+    hit = default;
+    if (!UnityQueryAlong(ray.direction, distance, out var along, out var reach)) return false;
+    if (!physics.Raycast(ray.origin, ray.origin + along * reach, out var met, default, triggers, UnityQueryFilter(layers))) return false;
+    hit = UnityQueryHit(met, reach);
+    return true;
+}
+
+// Unity's Physics2D.Raycast: the first collider a ray meets within `distance`.
+UnityRaycastHit2D UnityRaycast2D(Box2D.Physics physics, float2 origin, float2 direction, float distance, int layers)
+{
+    if (!UnityQueryAlong2D(direction, distance, out var along, out var reach)) return default;
+    if (!physics.Raycast(origin, origin + along * reach, out var met, Box2D.Body { }, true, UnityQueryFilter2D(layers))) return default;
+    return UnityRayHit2D(met, origin, along, reach);
+}
+
+// Unity's RaycastHit: the entity of the body met (`transform`), that of its collider (`collider`: a part's,
+// or the body's own), where, the surface there, and how far the query went.
+struct UnityRaycastHit
+{
+    Entity entity;
+    Entity part;
+    float3 point;
+    float3 normal;
+    float distance;
+}
+
+// Unity's RaycastHit2D: the entity of the body met (`transform`), that of its collider (`collider`: a part's,
+// or the body's own), where, the surface there, where the cast's middle was, how far it went, and how much of
+// the way that was.
+struct UnityRaycastHit2D
+{
+    Entity entity;
+    Entity part;
+    float2 point;
+    float2 normal;
+    float2 centroid;
+    float distance;
+    float fraction;
+}

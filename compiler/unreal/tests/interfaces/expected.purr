@@ -1,0 +1,560 @@
+// Generated from the project's simulated C++ by purr. Do not edit: edit the C++.
+settings { title = "interfaces"; tickRate = 60; maxPlayers = 16; zUp = true; meter = 100; }
+scene Main { }
+
+component ASimulatedActor
+{
+}
+
+component USimulatedComponent
+{
+}
+
+const int ICarried_Heaviest = 50;
+component AStrongbox
+{
+    int Hp = 20;
+    int Dents = 0;
+    float Raised = 0;
+}
+
+component ABrawler
+{
+    int Hits = 30;
+    int Mended = 0;
+}
+
+component ASergeant
+{
+}
+
+component ACaptain
+{
+}
+
+component UBuckler
+{
+    int Left = 12;
+}
+
+component AWatchman
+{
+    Entity Own;
+}
+
+component AGunner
+{
+    Entity Target;
+    List<Entity> All;
+    List<Entity> Everyone;
+    Entity Ordered;
+    Map<int, Entity> Known;
+    List<int> Said;
+    int Shots = 0;
+    int Force = 3;
+}
+
+int IDamageable_Least(int A, int B)
+{
+    return (A < B) ? A : B;
+}
+
+void AStrongbox_TakeHit(int Amount, Entity From, mut AStrongbox self, World purrWorld)
+{
+    self.Hp -= Amount;
+    self.Dents += ((purrWorld.Has<AGunner>(From)) && (purrWorld.Get<AGunner>(From).Force > 2)) ? 2 : 1;
+}
+
+int AStrongbox_Health(AStrongbox self)
+{
+    return self.Hp;
+}
+
+bool AStrongbox_Lift(float By, mut float Left, mut AStrongbox self)
+{
+    self.Raised += By;
+    Left = AStrongbox_Weight(self) - self.Raised;
+    return Left <= 0;
+}
+
+int AStrongbox_Worth(bool bSold, AStrongbox self)
+{
+    return bSold ? self.Hp : self.Hp / 2;
+}
+
+float AStrongbox_Weight(AStrongbox self)
+{
+    return Math.Min(AStrongbox_Health(self) * 0.5, ICarried_Heaviest);
+}
+
+int AStrongbox_Armor()
+{
+    return 0;
+}
+
+bool AStrongbox_IsDown(AStrongbox self)
+{
+    return AStrongbox_Health(self) <= AStrongbox_Armor();
+}
+
+[Shown] event PurrShown_AStrongbox_Flash { Entity self; int line; int a0; }
+
+void ASergeant_TakeHit(int Amount, Entity From, mut ABrawler self_ABrawler, Entity purrMe, World purrWorld)
+{
+    self_ABrawler.Hits -= Amount - (purrWorld.Has<ACaptain>(purrMe) ? ACaptain_Armor() : ASergeant_Armor());
+}
+
+int ASergeant_Health(ABrawler self_ABrawler)
+{
+    return self_ABrawler.Hits;
+}
+
+int ASergeant_Armor()
+{
+    return 1;
+}
+
+void ASergeant_Mend(int By, mut ABrawler self_ABrawler)
+{
+    self_ABrawler.Mended += By;
+    self_ABrawler.Hits += By;
+}
+
+bool ASergeant_IsDown(ABrawler self_ABrawler, Entity purrMe, World purrWorld)
+{
+    return ASergeant_Health(self_ABrawler) <= (purrWorld.Has<ACaptain>(purrMe) ? ACaptain_Armor() : ASergeant_Armor());
+}
+
+void ASergeant_Flash(int Times)
+{
+}
+
+int ACaptain_Armor()
+{
+    return ASergeant_Armor() + 2;
+}
+
+int ACaptain_Worth(bool bSold)
+{
+    return 1000;
+}
+
+void UBuckler_TakeHit(int Amount, Entity From, mut UBuckler self)
+{
+    self.Left -= Amount;
+}
+
+int UBuckler_Health(UBuckler self)
+{
+    return self.Left;
+}
+
+float UBuckler_Weight(UBuckler self)
+{
+    return UBuckler_ICarried_Weight(self) + ICarried_Heaviest;
+}
+
+bool UBuckler_Lift(float By, mut float Rest, UBuckler self)
+{
+    Rest = UBuckler_Weight(self) - By;
+    return Rest <= 0;
+}
+
+void UBuckler_Mend(int By, mut UBuckler self)
+{
+    self.Left += By;
+}
+
+int UBuckler_Armor()
+{
+    return 0;
+}
+
+bool UBuckler_IsDown(UBuckler self)
+{
+    return UBuckler_Health(self) <= UBuckler_Armor();
+}
+
+void UBuckler_Flash(int Times)
+{
+}
+
+float UBuckler_ICarried_Weight(UBuckler self)
+{
+    return Math.Min(UBuckler_Health(self) * 0.5, ICarried_Heaviest);
+}
+
+[Tick]
+system AWatchman_Hold(mut AWatchman self, UBuckler self_UBuckler, Time purrTime, mut World purrWorld)
+{
+    Entity purrMe = this;
+    if (purrTime.tick == 2)
+    {
+        AWatchman_Take(self, self_UBuckler, purrMe, purrWorld);
+    }
+}
+
+void AWatchman_Take(mut AWatchman self, UBuckler self_UBuckler, Entity purrMe, mut World purrWorld)
+{
+    self.Own = purrMe;
+    if (purrWorld.Has<ASergeant>(self.Own))
+    {
+        purrWorld.Edit<ABrawler>(self.Own, purrOtherABrawler) { ASergeant_TakeHit(1, default, purrOtherABrawler, self.Own, purrWorld); }
+    }
+    else if (purrWorld.Has<AStrongbox>(self.Own))
+    {
+        purrWorld.Edit<AStrongbox>(self.Own, purrOtherAStrongbox) { AStrongbox_TakeHit(1, default, purrOtherAStrongbox, purrWorld); }
+    }
+    else
+    {
+        purrWorld.Edit<UBuckler>(self.Own, purrOtherUBuckler) { UBuckler_TakeHit(1, default, purrOtherUBuckler); }
+    }
+    {
+        Entity Found = UnrealPartAs_ICarried(purrWorld, purrMe);
+        if (Found != default)
+        {
+            if (purrWorld.Has<AStrongbox>(Found))
+            {
+                purrWorld.Edit<AStrongbox>(Found, purrOtherAStrongbox) { AStrongbox_TakeHit(1, default, purrOtherAStrongbox, purrWorld); }
+            }
+            else
+            {
+                purrWorld.Edit<UBuckler>(Found, purrOtherUBuckler) { UBuckler_TakeHit(1, default, purrOtherUBuckler); }
+            }
+        }
+    }
+    Debug.Log($"holds {((purrWorld.Has<ASergeant>(self.Own) ? ASergeant_Health(purrWorld.Get<ABrawler>(self.Own)) : purrWorld.Has<AStrongbox>(self.Own) ? AStrongbox_Health(purrWorld.Get<AStrongbox>(self.Own)) : UBuckler_Health(purrWorld.Get<UBuckler>(self.Own))))} of {self_UBuckler.Left}, {((purrWorld.Has<ASergeant>(self.Own) ? ASergeant_IsDown(purrWorld.Get<ABrawler>(self.Own), self.Own, purrWorld) : purrWorld.Has<AStrongbox>(self.Own) ? AStrongbox_IsDown(purrWorld.Get<AStrongbox>(self.Own)) : UBuckler_IsDown(purrWorld.Get<UBuckler>(self.Own))) ? 1 : 0)}");
+}
+
+[Tick]
+system AGunner_Fire(mut AGunner self, Time purrTime, mut World purrWorld, query (with AStrongbox) everyAStrongbox, query (with ASergeant) everyASergeant)
+{
+    Entity purrMe = this;
+    if (purrTime.tick != 3)
+    {
+        return;
+    }
+    AGunner_Work(self, purrMe, purrWorld, everyAStrongbox, everyASergeant);
+    AGunner_Parts(self, purrMe, purrWorld);
+    foreach (var One in self.Said)
+    {
+        Debug.Log($"{One}");
+    }
+}
+
+command(Entity At, int By) AGunner_Order(PlayerID Sender, mut AGunner self, mut World purrWorld)
+{
+    Entity purrMe = this;
+    self.Ordered = At;
+    if (UnrealIs_IDamageable(purrWorld, At))
+    {
+        if (purrWorld.Has<ASergeant>(At))
+        {
+            purrWorld.Edit<ABrawler>(At, purrOtherABrawler) { ASergeant_TakeHit(By, purrMe, purrOtherABrawler, At, purrWorld); }
+        }
+        else if (purrWorld.Has<AStrongbox>(At))
+        {
+            purrWorld.Edit<AStrongbox>(At, purrOtherAStrongbox) { AStrongbox_TakeHit(By, purrMe, purrOtherAStrongbox, purrWorld); }
+        }
+        else
+        {
+            purrWorld.Edit<UBuckler>(At, purrOtherUBuckler) { UBuckler_TakeHit(By, purrMe, purrOtherUBuckler); }
+        }
+        AGunner_Say((purrWorld.Has<ASergeant>(At) ? ASergeant_Health(purrWorld.Get<ABrawler>(At)) : purrWorld.Has<AStrongbox>(At) ? AStrongbox_Health(purrWorld.Get<AStrongbox>(At)) : UBuckler_Health(purrWorld.Get<UBuckler>(At))), self);
+        Send(PurrShown_AGunner_Shows { self = purrMe, line = 0, a0 = At, a1 = By });
+    }
+}
+
+void AGunner_Work(mut AGunner self, Entity purrMe, mut World purrWorld, query (with AStrongbox) everyAStrongbox, query (with ASergeant) everyASergeant)
+{
+    if (UnrealIs_IDamageable(purrWorld, self.Target))
+    {
+        self.Shots++;
+        if (purrWorld.Has<ASergeant>(self.Target))
+        {
+            purrWorld.Edit<ABrawler>(self.Target, purrOtherABrawler) { ASergeant_TakeHit(5, purrMe, purrOtherABrawler, self.Target, purrWorld); }
+        }
+        else if (purrWorld.Has<AStrongbox>(self.Target))
+        {
+            purrWorld.Edit<AStrongbox>(self.Target, purrOtherAStrongbox) { AStrongbox_TakeHit(5, purrMe, purrOtherAStrongbox, purrWorld); }
+        }
+        else
+        {
+            purrWorld.Edit<UBuckler>(self.Target, purrOtherUBuckler) { UBuckler_TakeHit(5, purrMe, purrOtherUBuckler); }
+        }
+        AGunner_Say((purrWorld.Has<ASergeant>(self.Target) ? ASergeant_Health(purrWorld.Get<ABrawler>(self.Target)) : purrWorld.Has<AStrongbox>(self.Target) ? AStrongbox_Health(purrWorld.Get<AStrongbox>(self.Target)) : UBuckler_Health(purrWorld.Get<UBuckler>(self.Target))), self);
+    }
+    foreach (var One in self.All)
+    {
+        if (purrWorld.Has<ASergeant>(One))
+        {
+            purrWorld.Edit<ABrawler>(One, purrOtherABrawler) { ASergeant_TakeHit(4, purrMe, purrOtherABrawler, One, purrWorld); }
+        }
+        else if (purrWorld.Has<AStrongbox>(One))
+        {
+            purrWorld.Edit<AStrongbox>(One, purrOtherAStrongbox) { AStrongbox_TakeHit(4, purrMe, purrOtherAStrongbox, purrWorld); }
+        }
+        else
+        {
+            purrWorld.Edit<UBuckler>(One, purrOtherUBuckler) { UBuckler_TakeHit(4, purrMe, purrOtherUBuckler); }
+        }
+        int purrWas1 = self.Shots;
+        self.Shots++;
+        if (purrWorld.Has<ASergeant>(One))
+        {
+            ASergeant_Flash(purrWas1);
+        }
+        else if (purrWorld.Has<AStrongbox>(One))
+        {
+            Send(PurrShown_AStrongbox_Flash { self = One, line = 0, a0 = purrWas1 });
+        }
+        else
+        {
+            UBuckler_Flash(purrWas1);
+        }
+        AGunner_Say((purrWorld.Has<ASergeant>(One) ? ASergeant_Health(purrWorld.Get<ABrawler>(One)) : purrWorld.Has<AStrongbox>(One) ? AStrongbox_Health(purrWorld.Get<AStrongbox>(One)) : UBuckler_Health(purrWorld.Get<UBuckler>(One))) * 100 + (purrWorld.Has<ACaptain>(One) ? ACaptain_Armor() : purrWorld.Has<ASergeant>(One) ? ASergeant_Armor() : purrWorld.Has<AStrongbox>(One) ? AStrongbox_Armor() : UBuckler_Armor()), self);
+        AGunner_Say((purrWorld.Has<ASergeant>(One) ? ASergeant_IsDown(purrWorld.Get<ABrawler>(One), One, purrWorld) : purrWorld.Has<AStrongbox>(One) ? AStrongbox_IsDown(purrWorld.Get<AStrongbox>(One)) : UBuckler_IsDown(purrWorld.Get<UBuckler>(One))) ? 1 : 0, self);
+    }
+    AGunner_Say(AGunner_Weigh(AGunner_First(self), 3, purrWorld), self);
+    AGunner_Say(AGunner_Weigh(default, 3, purrWorld), self);
+    foreach (var Any in self.Everyone)
+    {
+        {
+            Entity It = UnrealActorAs_IDamageable(purrWorld, Any);
+            if (It != default)
+            {
+                if (purrWorld.Has<ASergeant>(It))
+                {
+                    purrWorld.Edit<ABrawler>(It, purrOtherABrawler) { ASergeant_TakeHit(2, default, purrOtherABrawler, It, purrWorld); }
+                }
+                else if (purrWorld.Has<AStrongbox>(It))
+                {
+                    purrWorld.Edit<AStrongbox>(It, purrOtherAStrongbox) { AStrongbox_TakeHit(2, default, purrOtherAStrongbox, purrWorld); }
+                }
+                else
+                {
+                    purrWorld.Edit<UBuckler>(It, purrOtherUBuckler) { UBuckler_TakeHit(2, default, purrOtherUBuckler); }
+                }
+                self.Shots += ((purrWorld.Has<ASergeant>(It) ? ASergeant_Health(purrWorld.Get<ABrawler>(It)) : purrWorld.Has<AStrongbox>(It) ? AStrongbox_Health(purrWorld.Get<AStrongbox>(It)) : UBuckler_Health(purrWorld.Get<UBuckler>(It))) > 10) ? 1 : 0;
+                AGunner_Strike(It, purrMe, purrWorld);
+                {
+                    Entity Crate = (purrWorld.Has<AStrongbox>(It) ? It : default);
+                    if (Crate != default)
+                    {
+                        AGunner_Say(purrWorld.Get<AStrongbox>(Crate).Dents, self);
+                    }
+                }
+            }
+        }
+        AGunner_Say(UnrealActorIs_IDamageable(purrWorld, Any) ? 7 : 8, self);
+        AGunner_Say(UnrealActorIs_ICarried(purrWorld, Any) ? 1 : 0, self);
+        if (UnrealActorIs_IDamageable(purrWorld, Any))
+        {
+            Entity purrTarget2 = UnrealActorAs_IDamageable(purrWorld, Any);
+            if (purrWorld.Has<ASergeant>(purrTarget2))
+            {
+                purrWorld.Edit<ABrawler>(purrTarget2, purrOtherABrawler) { ASergeant_Mend(3, purrOtherABrawler); }
+            }
+            else if (purrWorld.Has<UBuckler>(purrTarget2))
+            {
+                purrWorld.Edit<UBuckler>(purrTarget2, purrOtherUBuckler) { UBuckler_Mend(3, purrOtherUBuckler); }
+            }
+            Entity purrTarget3 = UnrealActorAs_IDamageable(purrWorld, Any);
+            Entity purrTarget4 = UnrealActorAs_IDamageable(purrWorld, Any);
+            AGunner_Say((purrWorld.Has<ACaptain>(purrTarget3) ? ACaptain_Worth(true) : purrWorld.Has<AStrongbox>(purrTarget3) ? AStrongbox_Worth(true, purrWorld.Get<AStrongbox>(purrTarget3)) : default) + (purrWorld.Has<ACaptain>(purrTarget4) ? ACaptain_Worth(false) : purrWorld.Has<AStrongbox>(purrTarget4) ? AStrongbox_Worth(false, purrWorld.Get<AStrongbox>(purrTarget4)) : default), self);
+        }
+        {
+            Entity Load = UnrealActorAs_ICarried(purrWorld, Any);
+            if (Load != default)
+            {
+                mut float Left = 0;
+                mut bool purrSaid5 = false;
+                if (purrWorld.Has<AStrongbox>(Load))
+                {
+                    purrWorld.Edit<AStrongbox>(Load, purrOtherAStrongbox) { purrSaid5 = AStrongbox_Lift(3, Left, purrOtherAStrongbox); }
+                }
+                else
+                {
+                    purrSaid5 = UBuckler_Lift(3, Left, purrWorld.Get<UBuckler>(Load));
+                }
+                bool bUp = purrSaid5;
+                AGunner_Say(bUp ? 1 : 0, self);
+                AGunner_Say(int(UnrealRound(Left * 10 + (purrWorld.Has<AStrongbox>(Load) ? AStrongbox_Weight(purrWorld.Get<AStrongbox>(Load)) : UBuckler_Weight(purrWorld.Get<UBuckler>(Load))))), self);
+                AGunner_Say((purrWorld.Has<AStrongbox>(Load) ? AStrongbox_IsDown(purrWorld.Get<AStrongbox>(Load)) : UBuckler_IsDown(purrWorld.Get<UBuckler>(Load))) ? 1 : 0, self);
+            }
+        }
+    }
+    mut List<Entity> Found = default;
+    mut List<Entity> purrAll6 = [];
+    foreach (var purrRow7 in everyAStrongbox)
+    {
+        purrAll6.Add(purrRow7.entity);
+    }
+    foreach (var purrRow8 in everyASergeant)
+    {
+        purrAll6.Add(purrRow8.entity);
+    }
+    Found = purrAll6;
+    AGunner_Say(Found.count, self);
+    Entity Weak = AGunner_Weakest(self, purrWorld);
+    AGunner_Say(UnrealIs_IDamageable(purrWorld, Weak) ? (purrWorld.Has<ASergeant>(Weak) ? ASergeant_Health(purrWorld.Get<ABrawler>(Weak)) : purrWorld.Has<AStrongbox>(Weak) ? AStrongbox_Health(purrWorld.Get<AStrongbox>(Weak)) : UBuckler_Health(purrWorld.Get<UBuckler>(Weak))) : -1, self);
+    AGunner_Say((Weak == self.Target) ? 1 : 0, self);
+    AGunner_Say((Weak == self.Target) ? 1 : 0, self);
+    self.Known[4] = Weak;
+    {
+        bool Held = self.Known.Has(4);
+        if (Held)
+        {
+            Entity purrTarget9 = self.Known[4];
+            if (purrWorld.Has<ASergeant>(purrTarget9))
+            {
+                purrWorld.Edit<ABrawler>(purrTarget9, purrOtherABrawler) { ASergeant_TakeHit(1, purrMe, purrOtherABrawler, purrTarget9, purrWorld); }
+            }
+            else if (purrWorld.Has<AStrongbox>(purrTarget9))
+            {
+                purrWorld.Edit<AStrongbox>(purrTarget9, purrOtherAStrongbox) { AStrongbox_TakeHit(1, purrMe, purrOtherAStrongbox, purrWorld); }
+            }
+            else
+            {
+                purrWorld.Edit<UBuckler>(purrTarget9, purrOtherUBuckler) { UBuckler_TakeHit(1, purrMe, purrOtherUBuckler); }
+            }
+            Entity purrTarget10 = self.Known[4];
+            AGunner_Say((purrWorld.Has<ASergeant>(purrTarget10) ? ASergeant_Health(purrWorld.Get<ABrawler>(purrTarget10)) : purrWorld.Has<AStrongbox>(purrTarget10) ? AStrongbox_Health(purrWorld.Get<AStrongbox>(purrTarget10)) : UBuckler_Health(purrWorld.Get<UBuckler>(purrTarget10))), self);
+        }
+    }
+    {
+        Entity Fighter = (UnrealActorIs_IDamageable(purrWorld, Weak) && purrWorld.Has<ABrawler>(Weak) ? Weak : default);
+        if (Fighter != default)
+        {
+            AGunner_Say(purrWorld.Get<ABrawler>(Fighter).Hits, self);
+        }
+    }
+    self.Target = default;
+    AGunner_Say(UnrealIs_IDamageable(purrWorld, self.Target) ? 1 : 0, self);
+    self.Target = UnrealActorAs_IDamageable(purrWorld, purrMe);
+    AGunner_Say(UnrealIs_IDamageable(purrWorld, self.Target) ? 1 : 0, self);
+    if (self.All.count > 1)
+    {
+        self.Target = self.All[1];
+        AGunner_Say((purrWorld.Has<ASergeant>(self.Target) ? ASergeant_Health(purrWorld.Get<ABrawler>(self.Target)) : purrWorld.Has<AStrongbox>(self.Target) ? AStrongbox_Health(purrWorld.Get<AStrongbox>(self.Target)) : UBuckler_Health(purrWorld.Get<UBuckler>(self.Target))), self);
+        self.Target = self.All[0];
+        self.Target = self.All[0];
+        AGunner_Say((purrWorld.Has<ASergeant>(self.Target) ? ASergeant_Health(purrWorld.Get<ABrawler>(self.Target)) : purrWorld.Has<AStrongbox>(self.Target) ? AStrongbox_Health(purrWorld.Get<AStrongbox>(self.Target)) : UBuckler_Health(purrWorld.Get<UBuckler>(self.Target))), self);
+    }
+    AGunner_Say(IDamageable_Least(4, 9), self);
+}
+
+void AGunner_Parts(mut AGunner self, Entity purrMe, mut World purrWorld)
+{
+    foreach (var Any in self.Everyone)
+    {
+        Entity Guard = (purrWorld.Has<AWatchman>(Any) ? Any : default);
+        if (!purrWorld.Has<AWatchman>(Guard))
+        {
+            continue;
+        }
+        AGunner_Say(UnrealIs_IDamageable(purrWorld, Guard) ? 1 : 0, self);
+        {
+            Entity It = UnrealPartAs_IDamageable(purrWorld, Guard);
+            if (It != default)
+            {
+                if (purrWorld.Has<ASergeant>(It))
+                {
+                    purrWorld.Edit<ABrawler>(It, purrOtherABrawler) { ASergeant_TakeHit(3, purrMe, purrOtherABrawler, It, purrWorld); }
+                }
+                else if (purrWorld.Has<AStrongbox>(It))
+                {
+                    purrWorld.Edit<AStrongbox>(It, purrOtherAStrongbox) { AStrongbox_TakeHit(3, purrMe, purrOtherAStrongbox, purrWorld); }
+                }
+                else
+                {
+                    purrWorld.Edit<UBuckler>(It, purrOtherUBuckler) { UBuckler_TakeHit(3, purrMe, purrOtherUBuckler); }
+                }
+                if (purrWorld.Has<ASergeant>(Guard))
+                {
+                    purrWorld.Edit<ABrawler>(Guard, purrOtherABrawler) { ASergeant_Mend(2, purrOtherABrawler); }
+                }
+                else if (purrWorld.Has<UBuckler>(Guard))
+                {
+                    purrWorld.Edit<UBuckler>(Guard, purrOtherUBuckler) { UBuckler_Mend(2, purrOtherUBuckler); }
+                }
+                AGunner_Say((purrWorld.Has<ASergeant>(It) ? ASergeant_Health(purrWorld.Get<ABrawler>(It)) : purrWorld.Has<AStrongbox>(It) ? AStrongbox_Health(purrWorld.Get<AStrongbox>(It)) : UBuckler_Health(purrWorld.Get<UBuckler>(It))), self);
+                AGunner_Say((((UnrealActorIs_IDamageable(purrWorld, It) && purrWorld.Has<AWatchman>(It) ? It : default)) != default) ? 1 : 0, self);
+                {
+                    Entity Shield = (purrWorld.Has<UBuckler>(It) ? It : default);
+                    if (Shield != default)
+                    {
+                        mut float Rest = 0;
+                        AGunner_Say(UBuckler_Lift(1, Rest, purrWorld.Get<UBuckler>(Shield)) ? 1 : 0, self);
+                        AGunner_Say(int(UnrealRound(Rest * 10)), self);
+                        AGunner_Say(UnrealPartIs_ICarried(purrWorld, Shield) ? 1 : 0, self);
+                    }
+                }
+            }
+        }
+        AGunner_Say(UnrealActorIs_IDamageable(purrWorld, Guard) ? 1 : 0, self);
+        AGunner_Say(UnrealPartIs_IDamageable(purrWorld, Guard) ? 1 : 0, self);
+    }
+}
+
+void AGunner_Say(int What, mut AGunner self)
+{
+    self.Said.Add(What);
+}
+
+int AGunner_Weigh(Entity Of, int By, World purrWorld)
+{
+    return UnrealIs_IDamageable(purrWorld, Of) ? (purrWorld.Has<ASergeant>(Of) ? ASergeant_Health(purrWorld.Get<ABrawler>(Of)) : purrWorld.Has<AStrongbox>(Of) ? AStrongbox_Health(purrWorld.Get<AStrongbox>(Of)) : UBuckler_Health(purrWorld.Get<UBuckler>(Of))) * By : -1;
+}
+
+void AGunner_Strike(Entity What, Entity purrMe, mut World purrWorld)
+{
+    if (purrWorld.Has<ASergeant>(What))
+    {
+        purrWorld.Edit<ABrawler>(What, purrOtherABrawler) { ASergeant_TakeHit(1, purrMe, purrOtherABrawler, What, purrWorld); }
+    }
+    else if (purrWorld.Has<AStrongbox>(What))
+    {
+        purrWorld.Edit<AStrongbox>(What, purrOtherAStrongbox) { AStrongbox_TakeHit(1, purrMe, purrOtherAStrongbox, purrWorld); }
+    }
+    else
+    {
+        purrWorld.Edit<UBuckler>(What, purrOtherUBuckler) { UBuckler_TakeHit(1, purrMe, purrOtherUBuckler); }
+    }
+}
+
+Entity AGunner_Weakest(AGunner self, World purrWorld)
+{
+    mut Entity Best = default;
+    foreach (var One in self.All)
+    {
+        if ((UnrealIs_IDamageable(purrWorld, One)) && (!UnrealIs_IDamageable(purrWorld, Best) || ((purrWorld.Has<ASergeant>(One) ? ASergeant_Health(purrWorld.Get<ABrawler>(One)) : purrWorld.Has<AStrongbox>(One) ? AStrongbox_Health(purrWorld.Get<AStrongbox>(One)) : UBuckler_Health(purrWorld.Get<UBuckler>(One))) < (purrWorld.Has<ASergeant>(Best) ? ASergeant_Health(purrWorld.Get<ABrawler>(Best)) : purrWorld.Has<AStrongbox>(Best) ? AStrongbox_Health(purrWorld.Get<AStrongbox>(Best)) : UBuckler_Health(purrWorld.Get<UBuckler>(Best))))))
+        {
+            Best = One;
+        }
+    }
+    return Best;
+}
+
+Entity AGunner_First(AGunner self)
+{
+    return (self.All.count != 0) ? self.All[0] : default;
+}
+
+[Shown] event PurrShown_AGunner_Shows { Entity self; int line; Entity a0; int a1; }
+
+float UnrealRound(float x) { return Math.Floor(x + 0.5); } // A half up: Math.Round takes it to the even one
+bool UnrealIs_IDamageable(World world, Entity e) { return world.Has<AStrongbox>(e) || world.Has<ASergeant>(e) || world.Has<UBuckler>(e); }
+
+bool UnrealActorIs_IDamageable(World world, Entity e) { return world.Has<AStrongbox>(e) || world.Has<ASergeant>(e); }
+Entity UnrealActorAs_IDamageable(World world, Entity e) { return world.Has<AStrongbox>(e) || world.Has<ASergeant>(e) ? e : default; }
+
+bool UnrealPartIs_IDamageable(World world, Entity e) { return world.Has<UBuckler>(e); }
+Entity UnrealPartAs_IDamageable(World world, Entity e) { return world.Has<UBuckler>(e) ? e : default; }
+
+bool UnrealActorIs_ICarried(World world, Entity e) { return world.Has<AStrongbox>(e); }
+Entity UnrealActorAs_ICarried(World world, Entity e) { return world.Has<AStrongbox>(e) ? e : default; }
+
+bool UnrealPartIs_ICarried(World world, Entity e) { return world.Has<UBuckler>(e); }
+Entity UnrealPartAs_ICarried(World world, Entity e) { return world.Has<UBuckler>(e) ? e : default; }
+

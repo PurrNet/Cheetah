@@ -1,0 +1,46 @@
+Wrong.h:21:20: error: PUE0005: what a trace meets goes in a local: FHitResult Hit; if (Match::LineTrace(Hit, Start, End, this)) ...
+   21 | 		Match::LineTrace(Kept, A, B, this);
+      | 		                 ^
+Wrong.h:22:20: error: PUE0005: what a trace meets goes in a local: FHitResult Hit; if (Match::LineTrace(Hit, Start, End, this)) ...
+   22 | 		Match::LineTrace(Hits, A, B, this);
+      | 		                 ^
+Wrong.h:23:25: error: PUE0005: what a trace meets goes in a local: TArray<FHitResult> Hits; if (Match::LineTraceMulti(Hits, Start, End, this)) ...
+   23 | 		Match::LineTraceMulti(Hit, A, B, this);
+      | 		                      ^
+Wrong.h:24:41: error: PUE0005: write which kinds of object here: ECC_Pawn, FCollisionObjectQueryParams::AllDynamicObjects, or ECC_TO_BITFIELD(ECC_Pawn) | ECC_TO_BITFIELD(ECC_Vehicle)
+   24 | 		Match::LineTraceForObjects(Hit, A, B, Pawns, this);
+      | 		                                      ^
+Wrong.h:25:3: error: PUE0005: it takes 4 to 5 values, not 6
+   25 | 		Match::LineTraceForObjects(Hit, A, B, ECC_Pawn, this, ECC_Pawn);
+      | 		^
+      = note: write Match::LineTraceForObjects(Hit, Start, End, ECC_Pawn, this)
+Wrong.h:26:30: error: PUE0005: this is int32, and FVector goes here
+   26 | 		Match::BoxTrace(Hit, A, B, 20, this);
+      | 		                           ^
+Wrong.h:26:34: error: PUE0005: this is AWrong*, and FQuat goes here
+   26 | 		Match::BoxTrace(Hit, A, B, 20, this);
+      | 		                               ^
+Wrong.h:27:3: error: PUE0005: it takes 4 to 6 values, not 3
+   27 | 		Match::SphereTrace(Hit, A, B);
+      | 		^
+      = note: write Match::SphereTrace(Hit, Start, End, Radius, this)
+Wrong.h:28:37: error: PUE0005: write the channel here, like ECC_Visibility or ECC_GameTraceChannel1, up to ECC_GameTraceChannel16
+   28 | 		Match::LineTrace(Hit, A, B, this, Pawns);
+      | 		                                  ^
+Wrong.h:29:3: error: PUE0007: Match has no LineTraceSingle
+   29 | 		Match::LineTraceSingle(Hit, A, B, this);
+      | 		^
+      = note: it has DeltaTime, Time, Tick, FixedDeltaTime, FixedTime, UnscaledDeltaTime, UnscaledTime, TimeSinceLevelLoad, TimeScale, SetTimeScale, Result, Finish, Spawn, FindAll, Send, Keep, LineTrace, SphereTrace, BoxTrace and CapsuleTrace (each with Multi, ForObjects or both after it), SphereOverlapActors, BoxOverlapActors, CapsuleOverlapActors, Rewind, MoveCapsule, FloorMotion, CapsuleHalfHeight, SetCapsuleHalfHeight, GravityZ, RandRange, FRandRange, FRand and VRand, and co_await waits for Wait and NextTick
+Wrong.h:30:3: error: PUE0005: it takes 4 to 5 values, not 3
+   30 | 		Match::CapsuleOverlapActors(Found, A, 30);
+      | 		^
+Wrong.h:31:31: error: PUE0005: what's found goes in a TArray of a simulated Actor's class, which says which are looked for
+   31 | 		Match::CapsuleOverlapActors(Hits, A, 30, 80);
+      | 		                            ^
+      = note: TArray<AHero*> Found; if (Match::CapsuleOverlapActors(Found, Location, Radius, HalfHeight, this)) ...
+Wrong.h:32:31: error: PUE0005: the Actor to pass by goes here, a TArray of them, or nullptr: Match::LineTrace(Hit, Start, End, this)
+   32 | 		Match::LineTrace(Hit, A, B, Hits);
+      | 		                            ^
+Wrong.h:33:38: error: PUE0005: this is int32, and ASimulatedActor* goes here
+   33 | 		Match::LineTrace(Hit, A, B, {this, Pawns});
+      | 		                                   ^

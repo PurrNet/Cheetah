@@ -1,0 +1,81 @@
+settings
+{
+    title = "Struct components changed in an identity's code";
+}
+
+scene Main { }
+
+component Secret
+{
+    int code;
+}
+
+component Energy
+{
+    int left;
+
+    mut void Fill(int by)
+    {
+        left += by;
+    }
+
+    int Half()
+    {
+        return left / 2;
+    }
+}
+
+input Controls
+{
+    bool open;
+
+    Sample(Devices devices)
+    {
+        open = devices.keyboard.e.pressed;
+    }
+}
+
+component Vault { }
+
+event(PlayerJoined joined) Vault_Arrive()
+{
+    Spawn(Vault, Visibility, Energy { left = 4 }, Secret { code = 7 }, Owner { player = joined.player });
+}
+
+[Tick]
+system Vault_Open(Controls input, mut Energy energy, with Vault)
+{
+    if (input.open) energy.left -= 1;
+}
+
+command() Vault_Share(PlayerID sender, mut World world, with Vault)
+{
+    world.Edit<Visibility>(this, vis)
+    {
+        vis.Set<Secret>(Audience.All);
+    }
+}
+
+command() Vault_ShareEarly(PlayerID sender, mut Visibility vis, with Vault)
+{
+    vis.Set<Secret>(Audience.All);
+}
+
+command() Vault_Hide(PlayerID sender, Visibility visibility, with Vault)
+{
+    mut var vis = visibility;
+    vis.Reset<Secret>();
+    this.Add(vis);
+}
+
+command() Vault_ChargeEarly(PlayerID sender, mut Energy energy, with Vault)
+{
+    energy.Fill(energy.Half());
+}
+
+command() Vault_Drain(PlayerID sender, Energy ownEnergy, with Vault)
+{
+    mut var energy = ownEnergy;
+    energy.left = 0;
+    this.Add(energy);
+}

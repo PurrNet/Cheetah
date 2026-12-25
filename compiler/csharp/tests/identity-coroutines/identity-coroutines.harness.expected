@@ -1,0 +1,28 @@
+== Arena.Flasher ==
+once 1483762513: Flash, line 40, the event PurrShown_Game
+    Animator.SetTrigger(Hit)
+once 536831906: Flash, line 44, the event PurrShown_Game
+    AudioSource.Play()
+once 1169658187: Flash, line 46, the event PurrShown_Game_int, a0 = 100
+    Light.intensity = 50
+once 413730519: Flash, line 47, the event PurrShown_Game_int, a0 = 100
+    Changed(100)
+once 1151717809: Flash, line 49, the event PurrShown_Game_int, a0 = 100
+    Animator.SetInteger(Flashes, 100)
+once 1735635748: Later, line 57, the event PurrShown_Game
+    AudioSource.Play()
+once 1159611794: OnStruck, line 64, the event PurrShown_Game_int, a0 = 100
+    Animator.SetInteger(Health, 100)
+once 519309734: OnStruck, line 67, the event PurrShown_Game_int, a0 = 100
+    Changed(100)
+a line the class doesn't have
+    not played
+with no `animator`
+    once 1483762513: NullReferenceException at Flasher.cs:40
+    once 1151717809: NullReferenceException at Flasher.cs:49
+    once 1159611794: NullReferenceException at Flasher.cs:64
+with no `sound`
+    once 536831906: NullReferenceException at Flasher.cs:44
+    once 1735635748: NullReferenceException at Flasher.cs:57
+with no `glow`
+    once 1169658187: NullReferenceException at Flasher.cs:46

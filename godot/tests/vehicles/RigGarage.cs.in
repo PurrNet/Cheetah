@@ -1,0 +1,45 @@
+using Godot;
+using PurrNet.Cheetah;
+
+// garage.gd in C#: makes a car of car.tscn as the match runs, and tells the plain VehicleBody3D what to do, and at
+// last takes that one's wheel off and its own car away
+public partial class RigGarage : SimulatedIdentity
+{
+    [Export] public PackedScene Car;
+    [Export] public VehicleBody3D Parked;
+    [Export] public VehicleWheel3D ParkedWheel;
+    public RigCar Second;
+    public int Ticks;
+    public Vector3 ParkedAt;   // its wheel's place, as simulated code reads it
+    public bool ParkedSteers;
+    public float ParkedForce;
+
+    [Simulate]
+    void Step()
+    {
+        Ticks++;
+        if (Ticks == 1)
+        {
+            var made = Car.Instantiate<RigCar>();
+            made.Position = new Vector3(30, 1, 0);
+            AddSibling(made);
+            Second = made;
+        }
+        if (Ticks == 60)
+        {
+            Parked.EngineForce = -1000f;
+            ParkedWheel.Steering = 0.5f;
+        }
+        if (ParkedWheel != null)
+        {
+            ParkedAt = ParkedWheel.Position;
+            ParkedSteers = ParkedWheel.UseAsSteering;
+            ParkedForce = Parked.EngineForce;
+        }
+        if (Ticks == 430)
+        {
+            ParkedWheel.QueueFree();
+            Second.QueueFree();
+        }
+    }
+}

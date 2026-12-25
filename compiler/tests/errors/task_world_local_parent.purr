@@ -1,0 +1,8 @@
+// expect: a task's World is the match's, so it can't read a local entity's 'Transform'
+component Health { int value; }
+scene Main { }
+async void Fade(LocalEntity target, World world)
+{
+    await Wait.Ticks(1);
+    var above = world.Parent(target);
+}

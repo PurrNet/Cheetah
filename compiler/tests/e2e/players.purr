@@ -1,0 +1,69 @@
+// Many players: a match that takes more than a 32-bit set of players holds,
+// with host migration, so its handover record goes in parts. (The test turns host migration on for the game with
+// its projection taken out: a game that hides state can't have the setting.)
+
+settings
+{
+    maxPlayers = 300;
+}
+
+component Mover
+{
+    int sum; // Its player's inputs, added up
+}
+
+input Controls
+{
+    int push;
+}
+
+singleton Match
+{
+    int ticks;
+    int joined;
+    int left;
+    long pushes; // Every player's inputs, added up
+    Entity table;
+    VisibilityGroup tableGroup;
+    Audience tableAudience;
+}
+
+scene Main { }
+
+// A private scene every player is added to as they join
+scene Table
+{
+    int seats;
+}
+
+event(EarlySpawned) Setup(with Main, mut Match match)
+{
+    match.tableGroup = Visibility.CreateGroup(Audience.None);
+    match.table = Scene.Load(Table, Visibility { group = match.tableGroup });
+}
+
+event(PlayerJoined joined) Join(mut Match match)
+{
+    match.joined += 1;
+    Spawn(Mover { }, Owner { player = joined.player });
+    match.tableAudience.Add(joined.player);
+    Visibility.Set(match.tableGroup, match.tableAudience);
+}
+
+event(PlayerLeft left) Leave(mut Match match)
+{
+    match.left += 1;
+    match.tableAudience.Remove(left.player);
+    Visibility.Set(match.tableGroup, match.tableAudience);
+}
+
+system Count(mut Match match)
+{
+    match.ticks += 1;
+}
+
+system Push(Controls input, mut Mover mover, mut Match match, with Owner)
+{
+    mover.sum += input.push;
+    match.pushes += input.push;
+}

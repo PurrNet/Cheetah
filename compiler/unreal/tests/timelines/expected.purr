@@ -1,0 +1,454 @@
+// Generated from the project's simulated C++ by purr. Do not edit: edit the C++.
+settings { title = "timelines"; tickRate = 60; maxPlayers = 16; zUp = true; meter = 100; }
+scene Main { }
+
+component ASimulatedActor
+{
+}
+
+enum EPurrCurveHow { Linear, Constant, Cubic, Weighted }
+struct FPurrCurveKey
+{
+    float Time = 0;
+    float Value = 0;
+    float Leave = 0;
+    float Arrive = 0;
+    float LeaveAt = 0;
+    float ArriveAt = 0;
+    EPurrCurveHow How = EPurrCurveHow.Linear;
+}
+
+struct FPurrCurve
+{
+    int First = 0;
+    int Num = 0;
+    int Before = 4;
+    int After = 4;
+    float Default = 0;
+    bool bDefault = false;
+}
+
+data UCurveBase
+{
+    List<FPurrCurveKey> PurrKeys;
+    List<FPurrCurve> PurrCurves;
+}
+
+enum ETimelineDirection { Forward, Backward }
+struct FPurrTimeline
+{
+    float Position = 0;
+    float PlayRate = 1;
+    float Length = 5;
+    bool bPlaying = false;
+    bool bReverse = false;
+    bool bLooping = false;
+    bool bIgnoreTimeDilation = false;
+    bool bBegan = false;
+    bool bBack = false;
+}
+
+component ADoor
+{
+    float Opened = 0;
+    float3 Place = float3(0);
+    int Ends = 0;
+    int Rounds = 0;
+    FPurrTimeline Slide = FPurrTimeline { Length = 0.1 };
+    FPurrTimeline Back = FPurrTimeline { Length = 0.04, bPlaying = true, bLooping = true, bIgnoreTimeDilation = true };
+}
+
+float UCurveBase_PurrAlong(float X1, float X2, float Alpha)
+{
+    float C1 = 3 * X1;
+    float C2 = 3 * (X2 - 2 * X1);
+    float C3 = 1 - 3 * X2 + 3 * X1;
+    mut float Low = 0;
+    mut float High = 1;
+    float Turns = C2 * C2 - 3 * C3 * C1;
+    if (((X1 < 0) || (X1 > 1) || (X2 < 0) || (X2 > 1)) && (Turns > 0))
+    {
+        float Q = -(C2 + ((C2 < 0) ? -Math.Sqrt(Turns) : Math.Sqrt(Turns)));
+        float A = (C3 == 0) ? -1.0 : Q / (3 * C3);
+        float B = (Q == 0) ? -1.0 : C1 / Q;
+        float Late = Math.Max(A, B);
+        float Soon = Math.Min(A, B);
+        if ((Late > 0) && (Late < 1))
+        {
+            if (((C3 * Late + C2) * Late + C1) * Late <= Alpha)
+            {
+                Low = Late;
+            }
+            else
+            {
+                High = Late;
+            }
+        }
+        if ((Low == 0) && (Soon > 0) && (Soon < 1))
+        {
+            if (((C3 * Soon + C2) * Soon + C1) * Soon <= Alpha)
+            {
+                Low = Soon;
+            }
+            else
+            {
+                High = Soon;
+            }
+        }
+    }
+    for (mut int Half = 0; Half < 24; Half++)
+    {
+        float Mid = (Low + High) * 0.5;
+        if (((C3 * Mid + C2) * Mid + C1) * Mid <= Alpha)
+        {
+            Low = Mid;
+        }
+        else
+        {
+            High = Mid;
+        }
+    }
+    return (Low + High) * 0.5;
+}
+
+float UCurveBase_PurrAt(UCurveBase self, int Which, float InTime, float InDefault)
+{
+    FPurrCurve Its = self.PurrCurves[Which];
+    if (Its.Num == 0)
+    {
+        return Its.bDefault ? Its.Default : InDefault;
+    }
+    int End = Its.First + Its.Num - 1;
+    float Min = self.PurrKeys[Its.First].Time;
+    float Max = self.PurrKeys[End].Time;
+    mut float At = InTime;
+    mut float Offset = 0;
+    int Past = (At <= Min) ? Its.Before : (At >= Max) ? Its.After : 4;
+    if ((Past < 3) && (Min < Max))
+    {
+        float Lasts = Max - Min;
+        mut int Times = 0;
+        if (At > Max)
+        {
+            Times = int(Math.Floor((Max - At) / Lasts));
+            At = At + Lasts * Times;
+        }
+        else
+        {
+            if (At < Min)
+            {
+                Times = int(Math.Floor((At - Min) / Lasts));
+                At = At - Lasts * Times;
+            }
+        }
+        if ((At == Max) && (InTime < Min))
+        {
+            At = Min;
+        }
+        if ((At == Min) && (InTime > Max))
+        {
+            At = Max;
+        }
+        if (Past == 1)
+        {
+            Offset = (self.PurrKeys[End].Value - self.PurrKeys[Its.First].Value) * ((InTime <= Min) ? Times : -Times);
+        }
+        if ((Past == 2) && (Times % 2 != 0))
+        {
+            At = Min + (Max - At);
+        }
+    }
+    if ((Its.Num < 2) || (At < Min) || !(At <= Max))
+    {
+        bool bBefore = (Its.Num < 2) || (At < Min);
+        int From = bBefore ? Its.First : End;
+        int To = bBefore ? Its.First + 1 : End - 1;
+        float Value = self.PurrKeys[From].Value;
+        if ((Its.Num < 2) || ((bBefore ? Its.Before : Its.After) != 3) || (Math.Abs(self.PurrKeys[To].Time - self.PurrKeys[From].Time) <= 0.00000001))
+        {
+            return Value;
+        }
+        return (self.PurrKeys[To].Value - Value) / (self.PurrKeys[To].Time - self.PurrKeys[From].Time) * (At - self.PurrKeys[From].Time) + Value;
+    }
+    mut int Next = Its.First + 1;
+    mut int Left = Its.Num - 2;
+    while (Left > 0)
+    {
+        int Half = Left / 2;
+        if (At >= self.PurrKeys[Next + Half].Time)
+        {
+            Next += Half + 1;
+            Left -= Half + 1;
+        }
+        else
+        {
+            Left = Half;
+        }
+    }
+    FPurrCurveKey A = self.PurrKeys[Next - 1];
+    float Until = self.PurrKeys[Next].Time;
+    float Then = self.PurrKeys[Next].Value;
+    if (!(Until - A.Time > 0))
+    {
+        return A.Value + Offset;
+    }
+    if (A.How == EPurrCurveHow.Constant)
+    {
+        return ((At < Until) ? A.Value : Then) + Offset;
+    }
+    mut float Along = (At - A.Time) / (Until - A.Time);
+    if (A.How == EPurrCurveHow.Linear)
+    {
+        return Math.Lerp(A.Value, Then, Along) + Offset;
+    }
+    if (A.How == EPurrCurveHow.Weighted)
+    {
+        Along = UCurveBase_PurrAlong(A.LeaveAt, A.ArriveAt, Along);
+    }
+    float Middle = Math.Lerp(A.Leave, A.Arrive, Along);
+    return Math.Lerp(Math.Lerp(Math.Lerp(A.Value, A.Leave, Along), Middle, Along), Math.Lerp(Middle, Math.Lerp(A.Arrive, Then, Along), Along), Along) + Offset;
+}
+
+float UCurveFloat_GetFloatValue(UCurveBase self, float InTime)
+{
+    return UCurveBase_PurrAt(self, 0, InTime, 0);
+}
+
+float3 UCurveVector_GetVectorValue(UCurveBase self, float InTime)
+{
+    return float3(UCurveBase_PurrAt(self, 0, InTime, 0), UCurveBase_PurrAt(self, 1, InTime, 0), UCurveBase_PurrAt(self, 2, InTime, 0));
+}
+
+void FPurrTimeline_Play(mut FPurrTimeline self)
+{
+    self.bReverse = false;
+    self.bPlaying = true;
+}
+
+void FPurrTimeline_Reverse(mut FPurrTimeline self)
+{
+    self.bReverse = true;
+    self.bPlaying = true;
+}
+
+ETimelineDirection FPurrTimeline_GetDirection(FPurrTimeline self)
+{
+    return self.bBack ? ETimelineDirection.Backward : ETimelineDirection.Forward;
+}
+
+float FPurrTimeline_After(FPurrTimeline self, float Seconds)
+{
+    return self.Position + Seconds * (self.bReverse ? -self.PlayRate : self.PlayRate);
+}
+
+float FPurrTimeline_Round(FPurrTimeline self, float To__given)
+{
+    mut float To = To__given;
+    if (self.Length <= 0)
+    {
+        return 0;
+    }
+    while ((To > self.Length) && (To - self.Length < To))
+    {
+        To -= self.Length;
+    }
+    while ((To < 0) && (To + self.Length > To))
+    {
+        To += self.Length;
+    }
+    return Math.Clamp(To, 0.0, self.Length);
+}
+
+void FPurrTimeline_Go(mut FPurrTimeline self, float To, mut float First, mut float Last)
+{
+    First = self.bReverse ? To : self.Position;
+    Last = self.bReverse ? self.Position : To;
+    if (!self.bReverse && (Last == self.Length))
+    {
+        Last += 0.0001;
+    }
+    if (self.bReverse && (First == 0))
+    {
+        First -= 0.0001;
+    }
+    self.Position = To;
+    self.bBegan = true;
+    self.bBack = self.bReverse;
+}
+
+bool FPurrTimeline_Passes(FPurrTimeline self, float First, float Last, float Time)
+{
+    return self.bReverse ? (Time > First) && (Time <= Last) : (Time >= First) && (Time < Last);
+}
+
+event(Spawned) ADoor_OnSpawned(mut ADoor self)
+{
+    self.Slide.PlayRate = 2;
+    ADoor_Timeline_Slide_Goes(0, false, true, true, self);
+    FPurrTimeline_Play(self.Slide);
+}
+
+[Tick]
+system ADoor_SimulatedTick(mut ADoor self, Time purrTime)
+{
+    if (purrTime.tick == 7)
+    {
+        FPurrTimeline_Reverse(self.Slide);
+    }
+    if (purrTime.tick == 8)
+    {
+        ADoor_Timeline_Slide_Goes(Math.Clamp(0.075, 0.0, self.Slide.Length), false, true, false, self);
+    }
+}
+
+void ADoor_Timeline_Slide_Goes(float To, bool bEvents, bool bUpdate, bool bJumps, mut ADoor self)
+{
+    mut float First = 0;
+    mut float Last = 0;
+    FPurrTimeline_Go(self.Slide, To, First, Last);
+    if (bJumps)
+    {
+        self.Slide.Snap();
+    }
+    if (bEvents && FPurrTimeline_Passes(self.Slide, First, Last, 0.02))
+    {
+        ADoor_Timeline_Slide_On_Creak();
+    }
+    if (bEvents && FPurrTimeline_Passes(self.Slide, First, Last, 0.05))
+    {
+        ADoor_Timeline_Slide_On_Creak();
+    }
+    if (bUpdate)
+    {
+        ADoor_Timeline_Slide_Update(self);
+    }
+}
+
+[Tick]
+[After(ADoor_SimulatedTick)]
+system ADoor_Timeline_Slide_Tick(mut ADoor self, Time purrTime)
+{
+    float Seconds = self.Slide.bIgnoreTimeDilation ? purrTime.dt : purrTime.delta;
+    if (!self.Slide.bPlaying || (Seconds <= 0))
+    {
+        return;
+    }
+    float Length = self.Slide.Length;
+    mut float To = FPurrTimeline_After(self.Slide, Seconds);
+    mut bool bEnds = false;
+    if ((To > Length) || (To < 0))
+    {
+        bool bPast = To > Length;
+        if (self.Slide.bLooping)
+        {
+            ADoor_Timeline_Slide_Goes(bPast ? Length : 0.0, true, false, false, self);
+            ADoor_Timeline_Slide_Goes(bPast ? 0.0 : Length, false, false, true, self);
+            To = FPurrTimeline_Round(self.Slide, To);
+        }
+        else
+        {
+            To = bPast ? Length : 0.0;
+            self.Slide.bPlaying = false;
+            bEnds = true;
+        }
+    }
+    ADoor_Timeline_Slide_Goes(To, true, true, false, self);
+    if (bEnds)
+    {
+        ADoor_Timeline_Slide_Finished(self);
+    }
+}
+
+void ADoor_Timeline_Slide_Update(mut ADoor self)
+{
+    self.Opened = (self.Slide.bBegan ? UCurveFloat_GetFloatValue(UCurveBase.Drawn_0123456789abcdef, self.Slide.Position) : 0.0);
+    self.Place = (self.Slide.bBegan ? UCurveVector_GetVectorValue(UCurveBase.Way_00000001, self.Slide.Position) : float3(0));
+    Debug.Log($"{double(self.Slide.Position):F3}: {double(self.Opened):F2}, {UnrealText(self.Place)}, {((FPurrTimeline_GetDirection(self.Slide) == ETimelineDirection.Backward) ? "back" : "on")}");
+}
+
+void ADoor_Timeline_Slide_Finished(mut ADoor self)
+{
+    Debug.Log($"ends");
+    self.Ends++;
+    if (self.Ends == 1)
+    {
+        FPurrTimeline_Reverse(self.Slide);
+    }
+}
+
+void ADoor_Timeline_Slide_On_Creak()
+{
+    Debug.Log($"creak");
+}
+
+void ADoor_Timeline_Back_Goes(float To, bool bEvents, bool bUpdate, bool bJumps, mut ADoor self)
+{
+    mut float First = 0;
+    mut float Last = 0;
+    FPurrTimeline_Go(self.Back, To, First, Last);
+    if (bJumps)
+    {
+        self.Back.Snap();
+    }
+    if (bEvents && FPurrTimeline_Passes(self.Back, First, Last, 0))
+    {
+        ADoor_Timeline_Back_On_Round(self);
+    }
+    if (bUpdate)
+    {
+        ADoor_Timeline_Back_Update(self);
+    }
+}
+
+[Tick]
+[After(ADoor_Timeline_Slide_Tick)]
+system ADoor_Timeline_Back_Tick(mut ADoor self, Time purrTime)
+{
+    float Seconds = self.Back.bIgnoreTimeDilation ? purrTime.dt : purrTime.delta;
+    if (!self.Back.bPlaying || (Seconds <= 0))
+    {
+        return;
+    }
+    float Length = self.Back.Length;
+    mut float To = FPurrTimeline_After(self.Back, Seconds);
+    if ((To > Length) || (To < 0))
+    {
+        bool bPast = To > Length;
+        if (self.Back.bLooping)
+        {
+            ADoor_Timeline_Back_Goes(bPast ? Length : 0.0, true, false, false, self);
+            ADoor_Timeline_Back_Goes(bPast ? 0.0 : Length, false, false, true, self);
+            To = FPurrTimeline_Round(self.Back, To);
+        }
+        else
+        {
+            To = bPast ? Length : 0.0;
+            self.Back.bPlaying = false;
+        }
+    }
+    ADoor_Timeline_Back_Goes(To, true, true, false, self);
+}
+
+void ADoor_Timeline_Back_Update(mut ADoor self)
+{
+    Debug.Log($"round {self.Rounds}: {double(self.Back.Position):F3}");
+    if ((self.Rounds == 2) && (self.Back.Position > 0.02))
+    {
+        ADoor_Timeline_Back_Goes(0.01, false, true, false, self);
+    }
+}
+
+void ADoor_Timeline_Back_On_Round(mut ADoor self)
+{
+    self.Rounds++;
+    if (self.Rounds == 3)
+    {
+        self.Back.bPlaying = false;
+    }
+}
+
+string UnrealText(float2 v) { return $"X={double(v.x):F3} Y={double(v.y):F3}"; }
+string UnrealText(float3 v) { return $"X={double(v.x):F3} Y={double(v.y):F3} Z={double(v.z):F3}"; }
+string UnrealText(float4 v) { return $"X={double(v.x):F3} Y={double(v.y):F3} Z={double(v.z):F3} W={double(v.w):F3}"; }
+string UnrealText(int2 v) { return $"X={v.x} Y={v.y}"; }
+string UnrealText(int3 v) { return $"X={v.x} Y={v.y} Z={v.z}"; }

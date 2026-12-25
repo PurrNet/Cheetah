@@ -1,0 +1,8 @@
+{ "version": 1, "assembly": "Wind",
+  "identities": [],
+  "shapes": [],
+  "enums": [],
+  "classes": [
+    { "name": "Wind", "class": "Wind", "file": "Assets/Wind.cs", "line": 8, "methods": [{ "purr": "Wind_Blow", "method": "Blow", "kind": "simulate", "line": 12 }], "commands": [] },
+    { "name": "Wind_Gusts", "class": "Wind+Gusts", "file": "Assets/Wind.cs", "line": 14, "methods": [{ "purr": "Wind_Gusts_Blow", "method": "Blow", "kind": "simulate", "line": 17 }], "commands": [] }
+  ] }

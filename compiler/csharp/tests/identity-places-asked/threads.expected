@@ -1,0 +1,11 @@
+Drifter_Push (per entity): on one thread: it edits Drifter through its World, on any entity, and takes Drifter as a parameter: read it with 'world.Get<Drifter>(this)' in the statement that writes, or with 'world.GetPrevious<Drifter>(this)' anywhere, as the tick started
+Hull_Face (per entity): across threads
+Hull_Roll (per entity): across threads
+Hull_Steer (per entity): across threads
+Hull_Tow (per entity): on one thread: it changes Transform and reads it through its World of entities with Turret and the entities above them, which its own entities can be
+Link_Drift (per entity): on one thread: it changes Transform, and its entities can be under one another, where position of the one below reads it (give the ones below a component of their own, and a system for each kind would run across threads): a (Link, Transform) can be under a (Link, Transform), by the parent given here
+Link_Hang (per entity): across threads
+Link_Sway (per entity): on one thread: it changes Transform, and its entities can be under one another, where position of the one below reads it (give the ones below a component of their own, and a system for each kind would run across threads): a (Link, Transform) can be under a (Link, Transform), by the parent given here
+Link_Turn (per entity): on one thread: it changes Transform, and its entities can be under one another, where world.ParentToWorld(this) of the one below reads it (give the ones below a component of their own, and a system for each kind would run across threads): a (Link, Transform) can be under a (Link, Transform), by the parent given here
+Turret_Aim (per entity): across threads
+Turret_Mount (per entity): across threads

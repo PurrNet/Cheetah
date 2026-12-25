@@ -1,0 +1,7 @@
+// What the editor writes: a prefab for each class, and the level's own Actor
+event(EarlySpawned) Rig(with Main) { Spawn(ASimulatedActor, ARig, Transform { }); }
+prefab Class_AChaser { ASimulatedActor; AChaser; Transform; }
+prefab Class_ATarget { ASimulatedActor; ATarget; Transform; }
+prefab Class_AFaller { ASimulatedActor; AFaller; Transform; }
+prefab Class_ATurner { ASimulatedActor; ATurner; Transform; }
+prefab Class_AFlag { ASimulatedActor; AFlag; Transform; }

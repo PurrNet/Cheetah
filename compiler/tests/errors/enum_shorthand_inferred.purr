@@ -1,0 +1,4 @@
+// expect: the enum of '.Idle' isn't known here. Write 'EnumName.Idle'
+enum State { Idle }
+scene Main { }
+view V() { var state = .Idle; Debug.Log(state); }

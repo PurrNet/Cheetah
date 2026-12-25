@@ -1,0 +1,181 @@
+## A scene's nodes as the lines that spawn them, for a GDScript game's scenes (PurrLower) and a C# game's
+## (PurrBuildCSharp): the fill of a scene the match opens, and what is under the root of a scene code makes. Which node
+## needs a variable, what is a part of what, what is under what and in which order is worked out here, once; a language
+## says only what its classes are and how the runner finds a node (`says`). `lower` is a PurrLower, not named, as a cycle of
+## names leaks the scripts at exit.
+@tool
+class_name PurrLowerScene
+extends RefCounted
+
+
+## The lines, each a whole statement. `lower`: the PurrLower that writes bodies, shapes and joints. `nodes`: as PurrBuild
+## describes them, a node after the one it is under. `root`: {} for a scene's fill; for what is under the root of a scene
+## code makes, {name: the root's variable, node: the root as described, owner: the text of who it was given to}, its nodes
+## put from the root's own place (PurrBuild.from_root), which the lines have as `position` and `rotation`, in 2D its axes
+## as `across` and `down`, and as `owned` whether anyone was given it.
+## `says`, of each node `n` (a Callable each):
+##   held(n)          whether the match has it; what it can't have of it is said there
+##   values(n)        the components of its classes, of its SimulatedComponent children and of its animator
+##   node_of(n)       the component that names it to the runner, a GodotSource, a GodotFixed or a GodotPart; "" for none
+##   shape_of(path)   the same of a collision shape code reaches; "" for one with no node (PurrLowerShape.spawns)
+##   fields(n)        the paths of the nodes in its fields
+##   links(n, names)  the lines that give those to it, `names` each path's variable
+##   joint(j, bodies) the lines of a joint (PurrLowerJoints)
+##   owned(n)         whether it goes to who the root is given to
+##   done(n, lines, alone)   once it is spawned: its lines, and whether they stand without any other's
+static func lines(lower: RefCounted, nodes: Array, says: Dictionary, root := {}) -> PackedStringArray:
+	var under: bool = not root.is_empty()
+	var joined := {}   # the paths of bodies a joint names, or with wheels
+	var above := {}    # the paths of nodes a simulated node is nested under
+	var linked := {}   # the paths of nodes in another's field, or with one in a field of theirs
+	for n: Dictionary in nodes:
+		if n.has("joint"):
+			joined[n.joint.a] = true
+			joined[n.joint.b] = true
+			continue
+		if n.has("wheel"):
+			joined[n.wheel.car] = true
+		if n.get("parent", "") != "":
+			above[n.parent] = true
+		if n.has("bone"):
+			linked[n.bone.animator] = true
+	for n: Dictionary in nodes + ([root.node] if under else []):
+		if not n.has("joint"):
+			for path: String in says.fields.call(n):
+				linked[n.path] = true
+				linked[path] = true
+	var names := {}    # path: its entity's variable
+	var bodies := {}   # path: {name (its entity's variable), node}
+	var out := PackedStringArray()
+	if under:
+		names["."] = root.name
+		if not root.node.get("body", {}).is_empty():
+			bodies["."] = {"name": root.name, "node": {"position": Vector2.ZERO, "angle": 0.0, "body": root.node.body} if root.node.get("flat", false)
+				else {"position": Vector3.ZERO, "rotation": Quaternion.IDENTITY, "body": root.node.body}}
+		out.append_array(PurrLowerShape.spawns(lower, root.node, root.name, names, says.shape_of))
+	for k in nodes.size():
+		var n: Dictionary = nodes[k]
+		if n.has("joint") or not says.held.call(n):
+			continue
+		var owned: bool = under and says.owned.call(n)
+		if n.has("wheel"):   # A part of its car's body, spawned after it: the scene has a wheel under its car
+			if names.has(n.wheel.car):
+				var on_car := PurrLowerVehicle.parts(lower, n, names[n.wheel.car])
+				on_car.append_array(says.values.call(n))
+				on_car.append(says.node_of.call(n))
+				var wheel := ""
+				if owned or linked.has(n.path):
+					wheel = ("part_%d" if under else "wheel_%d") % k
+					names[n.path] = wheel
+				_spawned(out, says, n, ["%sSpawn(%s); // %s" % ["" if wheel == "" else "var %s = " % wheel, ", ".join(on_car), n.path]], false)
+				if owned:
+					out.append(_given(wheel, root))
+			continue
+		var flat: bool = n.get("flat", false)
+		var at: String = (under_2d(lower, n.position) if flat else "position + rotation * " + lower._float3(n.position)) if under else lower._float2(n.position) if flat else lower._float3(n.position)
+		var turn: String = "%s%s" % [("rotation + " if flat else "rotation * ") if under else "", lower._float(n.angle) if flat else lower._quat(n.rotation)]
+		var parts: Array = lower._place(n, at, turn)
+		if parts.is_empty():
+			continue
+		var has_body: bool = not n.get("body", {}).is_empty()
+		if not flat and not under:   # (one under a made root is refused: PurrLower._shapes_held)
+			out.append_array(lower._height_fields(n))
+		# A body a simulated node is nested under has a Transform too, for it to be under: where the body is after each step
+		# (Godot_FollowBody)
+		if above.has(n.path) and has_body:
+			parts.insert(1, lower._carried_at(n, at, turn))
+			lower._carries = true
+		parts.append_array(says.values.call(n))
+		var on_bone: bool = n.has("bone") and names.has(n.bone.animator)   # (above it in the scene, so spawned before)
+		if on_bone:
+			parts.append("Animator.OnBone { animated = %s, %s }" % [names[n.bone.animator], n.bone.on])
+		var shown_by: String = says.node_of.call(n)
+		if shown_by != "":
+			parts.append(shown_by)
+		var beside: Array = lower._parts(n)
+		var shaped := PurrLowerShape.any(n)
+		var up: String = names.get(n.get("parent", ""), root.get("name", ""))
+		var name := ""
+		if under:
+			name = "part_%d" % k
+		elif has_body and (not beside.is_empty() or shaped or joined.has(n.path)):
+			name = "body_%d" % k
+		elif above.has(n.path) or up != "" or linked.has(n.path):
+			name = "node_%d" % k
+		if name != "":
+			names[n.path] = name
+			if has_body:
+				bodies[n.path] = {"name": name, "node": n}
+		var its := ["%sSpawn(%s); // %s" % ["" if name == "" else "var %s = " % name, ", ".join(parts), n.path]]
+		for part: Array in beside:   # its shapes past the first of a kind
+			its.append("Spawn(%s.Part { of = %s }, %s%s);" % ["Box2D" if flat else "Box3D", name, ", ".join(part),
+				"" if not under else ", GodotPart { root = %s, node = -1 }" % root.name])
+		its.append_array(PurrLowerShape.spawns(lower, n, name, names, says.shape_of))
+		# One that nothing else needs, and that needs nothing else
+		_spawned(out, says, n, its, up == "" and not on_bone and not above.has(n.path) and not joined.has(n.path) and not linked.has(n.path) and
+			not shaped and not n.get("body", {}).get("shapes", []).any(func(s: Dictionary) -> bool: return s.kind == "HeightField"))
+		if not has_body and up != "":   # (a body is where it is in the world)
+			out.append("%s.SetParent(%s);%s" % [name, up, "" if under else " // where it is, under " + n.parent])
+		if owned:
+			out.append(_given(name, root))
+	for n: Dictionary in ([root.node] if under else []) + nodes:
+		if not n.has("joint") and names.has(n.path):
+			out.append_array(says.links.call(n, names))
+	for j: Dictionary in nodes:
+		if j.has("joint"):
+			out.append_array(says.joint.call(j, bodies))
+	return out
+
+
+static func _spawned(out: PackedStringArray, says: Dictionary, n: Dictionary, its: Array, alone: bool) -> void:
+	out.append_array(its)
+	if says.has("done"):
+		says.done.call(n, its, alone)
+
+
+static func _given(name: String, root: Dictionary) -> String:
+	return "if (owned) %s.Add(Owner { player = %s });" % [name, root.owner]
+
+
+## Where a 2D node under a made scene's root goes, by the root's axes
+static func under_2d(lower: RefCounted, at: Vector2) -> String:
+	return "position + across * %s + down * %s" % [lower._float(at.x), lower._float(at.y)]
+
+
+## The lines that say those axes, where the root is put at `position`, turned by `rotation`
+const AXES := ["var across = float2(Math.Cos(rotation), Math.Sin(rotation));", "var down = float2(-across.y, across.x);"]
+
+## Box2D's world in Godot's 2D units: a meter is PurrLower.PIXELS_PER_METER of them, told before every step, and not in the
+## scene's fill: a start that calls C is refused a Consensus room, and a machine that joins from a snapshot never had it
+const PIXELS := """// Box2D's world in Godot's 2D units: a meter is %s pixels, told before each step (a machine that joins from a
+// snapshot never had the scene's fill)
+[Before(Box2D.PhysicsStages.Step)]
+system Godot_Pixels()
+{
+    Box2D.UseLengthUnits(%s);
+}"""
+
+
+static func pixels(lower: RefCounted) -> String:
+	var meter: String = lower._float(lower.PIXELS_PER_METER)
+	return PIXELS.replace("\r", "") % [meter, meter]
+
+
+## What the main scene's fill says to the world: Godot's gravity (a Vector2's already in pixels), and in 2D the world's
+## speeds, Box2D's own a meter
+static func world(lower: RefCounted, gravity: Variant) -> PackedStringArray:
+	if gravity is Vector3:
+		return ["physics.gravity = %s;" % lower._float3(gravity)]
+	var meter: String = lower._float(lower.PIXELS_PER_METER)
+	return ["physics.gravity = %s;" % lower._float2(gravity), "physics.contactSpeed = %s;" % lower._float(3.0 * lower.PIXELS_PER_METER),
+		"physics.bounceSpeed = %s;" % meter, "physics.hitSpeed = %s;" % meter]
+
+
+## The scene simulated code changes to as number `k`, its file at `path`, and the head of its fill
+static func level(k: int, path: String) -> String:
+	return "[SceneNumber(%d)] scene GodotLevel%d { } // %s, which simulated code changes to\n\nevent(EarlySpawned) FillGodotLevel%d(with GodotLevel%d)" % [k, k, path, k, k]
+
+
+## The mark of the scene's own entity, whose number says which it is: the runner shows the scene it stands for
+static func stands_for(k: int) -> String:
+	return "this.Add(GodotSource { node = %d }); // the runner shows the scene this stands for" % (-2 - k)

@@ -1,0 +1,5 @@
+// expect: only functions and methods can have 'out' parameters
+// expect: use 'mut' instead: 'mut Store store'
+scene Main { }
+singleton Store { List<byte> image; }
+system Run(out Store store) { store.image.Clear(); }

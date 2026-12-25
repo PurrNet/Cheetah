@@ -1,0 +1,4 @@
+Body_Move (per entity): across threads
+Chaser_Chase (per entity): across threads
+Rules_Ring (once, 1 parallel loop)
+Turret_Shoot (per entity): on one thread: it edits Health through its World, on any entity, and that is most of what its entities do

@@ -1,0 +1,212 @@
+// A data row's list, read element by element, counted and gone through with no list made (data_codegen.inc,
+// gen_data_list_readers, gen_data_foreach): past either end an element is the zero of its type, as any list's; a row
+// with no value for the field, or no row, has none; a whole read still makes the list. Text and elements that hold
+// text are read so too. A data type with no row at all (a package's whose rows a project writes, none yet)
+// is read the same, every read its zero.
+
+struct Key { float time; float3 value; }
+struct Line { string says; int weight; }
+const string QUIET = "...";
+
+data Track
+{
+    List<Key> keys;
+    List<int> marks = [7, 8];
+    List<string> names;
+    List<string> usual = ["one", ""];
+    List<Line> lines;
+}
+
+data Track Long
+{
+    keys = [Key { time = 0, value = float3(1, 2, 3) }, Key { time = 0.5, value = float3(4, 5, 6) },
+        Key { time = 1, value = float3(7, 8, 9) }],
+    names = ["a", "bc", QUIET, "d\"é?"],
+    lines = [Line { says = "Hello, all of you out there", weight = 2 }, Line { says = QUIET, weight = 3 },
+        Line { weight = 4 }]
+}
+data Track Short { keys = [Key { time = 2 }], marks = [] }
+data Track Bare { }
+
+data Rowless { List<Key> keys; List<int> marks = [1, 2]; }
+
+singleton Read
+{
+    int count;
+    float3 second;
+    float timeOfLast;
+    float3 past;
+    float3 before;
+    int marks;
+    int markAt1;
+    float sum;
+    int wholeCount;
+    int nameChars;
+    int nameCount;
+    string nameAt1;
+    string nameAt2;
+    string nameAt3;
+    string namePast;
+    string nameUsual;
+    int usualCount;
+    int noneNames;
+    int lineCount;
+    string lineAt0;
+    int linePast;
+    int lineSum;
+    string kept;
+    string walked;
+    int broke;
+    float walkedKeys;
+    int asked;
+    int shortCount;
+    int shortMarks;
+    int bareCount;
+    int bareMarks;
+    int noneCount;
+    float noneTime;
+    int rowlessCount;
+    float rowlessTime;
+}
+
+// What a read costs, printed by the test: 100,000 entities each summing a row's 8 elements a tick
+struct Stage { float cost; int weight; }
+data Plan { List<Stage> stages; }
+data Plan Eight
+{
+    stages = [Stage { cost = 1, weight = 1 }, Stage { cost = 2, weight = 2 }, Stage { cost = 3, weight = 3 },
+        Stage { cost = 4, weight = 4 }, Stage { cost = 5, weight = 5 }, Stage { cost = 6, weight = 6 },
+        Stage { cost = 7, weight = 7 }, Stage { cost = 8, weight = 8 }]
+}
+component Worker { Plan plan = Plan.Eight; float total; }
+
+scene Main { }
+
+event(EarlySpawned) Setup(with Main)
+{
+    for (var i = 0; i < 100000; i++) Spawn(Worker { });
+    for (var i = 0; i < 100000; i++) Spawn(Reader { word = Words.Sixteen.all[i % 17] });
+}
+
+system Work(mut Worker w)
+{
+    mut float total = 0;
+    for (var i = 0; i < w.plan.stages.count; i++) total += w.plan.stages[i].cost * w.plan.stages[i].weight;
+    w.total = total;
+}
+
+// ...and finding a word among a row's sixteen in order of letters, which reads four of them and their count
+data Words { List<string> all; }
+data Words Sixteen
+{
+    all = ["ale", "bat", "cat", "dog", "elk", "fox", "gnu", "hen", "ibis", "jay", "koi", "lark", "mole", "newt", "owl",
+        "pig"]
+}
+component Reader { Words words = Words.Sixteen; string word; int at; }
+
+int Find(Words words, string word)
+{
+    mut int low = 0;
+    mut int high = words.all.count;
+    while (low < high)
+    {
+        int half = (low + high) / 2;
+        int way = words.all[half].CompareTo(word);
+        if (way == 0) return half;
+        if (way < 0) low = half + 1;
+        else high = half;
+    }
+    return -1;
+}
+
+system Seek(mut Reader r) { r.at = Find(r.words, r.word); }
+
+int Count(Track t) { return t.keys.count; }
+
+// A foreach asks for the row once
+Track Asked(mut int times)
+{
+    times += 1;
+    return Track.Long;
+}
+
+Line LineOf(Track t, int i) { return t.lines[i]; }
+
+// A task goes through a row's list across its waits
+singleton Told { string all; int weight; }
+async event(EarlySpawned) Tell(with Main, mut Told told)
+{
+    foreach (var line in Track.Long.lines)
+    {
+        await Wait.Ticks(1);
+        told.all += line.says;
+        told.weight += line.weight;
+    }
+    foreach (var name in Track.Long.names)
+    {
+        await Wait.Ticks(1);
+        told.all += name;
+    }
+}
+
+system Look(mut Read r)
+{
+    var t = Track.Long;
+    r.count = Count(t);
+    r.second = t.keys[1].value;
+    r.timeOfLast = t.keys[t.keys.count - 1].time;
+    r.past = t.keys[3].value;
+    r.before = t.keys[-1].value;
+    r.marks = t.marks.count;
+    r.markAt1 = t.marks[1];
+    r.sum = 0;
+    for (var i = 0; i < t.keys.count; i++) r.sum += t.keys[i].value.x;
+    var whole = t.keys;
+    r.wholeCount = whole.count;
+    r.nameChars = 0;
+    foreach (var name in t.names) r.nameChars += name.length;
+    r.nameCount = t.names.count;
+    r.nameAt1 = t.names[1];
+    r.nameAt2 = t.names[2];
+    r.nameAt3 = t.names[3];
+    r.namePast = t.names[4] + t.names[-1];
+    r.nameUsual = Track.Bare.usual[0] + Track.Bare.usual[1];
+    r.usualCount = t.usual.count;
+    r.lineCount = t.lines.count;
+    r.lineAt0 = $"{t.lines[0].says} ({t.lines[0].weight})";
+    r.linePast = t.lines[3].weight + t.lines[3].says.length;
+    r.lineSum = 0;
+    foreach (var said in t.lines) r.lineSum += said.weight * 100 + said.says.length;
+    mut Line mine = LineOf(t, 0);
+    mine.says += "!";
+    r.kept = mine.says;
+    r.walked = "";
+    foreach (var name in t.names)
+    {
+        if (name == "bc") continue;
+        if (name.length == 4) break;
+        r.walked += name;
+    }
+    r.broke = 0;
+    foreach (var mark in t.marks)
+    {
+        r.broke += mark;
+        if (mark == 7) break;
+    }
+    r.walkedKeys = 0;
+    mut int times = 0;
+    foreach (var key in Asked(times).keys) r.walkedKeys += key.time + key.value.z;
+    r.asked = times;
+    r.shortCount = Track.Short.keys.count;
+    r.shortMarks = Track.Short.marks.count;
+    r.bareCount = Track.Bare.keys.count;
+    r.bareMarks = Track.Bare.marks.count;
+    Track none = default;
+    r.noneCount = none.keys.count + none.marks.count;
+    r.noneTime = none.keys[0].time;
+    r.noneNames = none.names.count + none.names[0].length + none.lines.count + none.lines[0].weight;
+    foreach (var name in none.usual) r.noneNames += 1;
+    Rowless nothing = default;
+    r.rowlessCount = nothing.keys.count + nothing.marks.count + nothing.marks[0];
+    r.rowlessTime = nothing.keys[0].time;
+}

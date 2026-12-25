@@ -1,0 +1,125 @@
+settings
+{
+    title = "Tags";
+    tickRate = 30;
+    maxPlayers = 2;
+}
+
+scene Main { }
+
+singleton Totals
+{
+    int enemies;
+    int turrets;
+    int anyHealth;
+}
+
+component Enemy
+{
+    int health = 3;
+    int bossTicks;
+}
+
+component Turret
+{
+    Entity player;
+    Entity weakest;
+    int near;
+    int wave;
+    float range = 5;
+}
+
+[Tick]
+system Tags_Enemy_Update(mut Enemy enemy, World world)
+{
+    if (world.Has<UnityEngine.Tags.Boss>(this)) enemy.bossTicks++;
+    if (enemy.health > 0) enemy.health--;
+    else if (!world.Has<UnityEngine.Tags.Dead>(this)) Tags_SetDead(this);
+}
+
+[Tick]
+system Tags_Count(mut Totals totals, query (with UnityEngine.Tags.Enemy) everyTaggedEnemy, query (with Turret) everyTurret, query (with Enemy) everyEnemy, World world)
+{
+    mut int tagged = 0;
+    foreach (var row in everyTaggedEnemy) tagged += 1;
+    totals.enemies = tagged;
+    mut int turrets = 0;
+    foreach (var row in everyTurret) turrets += 1;
+    totals.turrets = turrets;
+    mut Entity any = default;
+    foreach (var row in everyEnemy)
+    {
+        any = row.entity;
+        break;
+    }
+    totals.anyHealth = world.Has<Enemy>(any) ? world.Get<Enemy>(any).health : 0;
+}
+
+event(EarlySpawned) Tags_Setup(with Main)
+{
+    Spawn(Enemy, Transform { localPosition = float3(1, 0, 0) });
+    Spawn(Enemy { health = 1 }, Transform { localPosition = float3(9, 0, 0) });
+    Spawn(Turret, Transform);
+}
+
+async event(Spawned) Tags_Turret_Start(mut Turret turret, query (with UnityEngine.Tags.Player) everyTaggedPlayer, query (with UnityEngine.Tags.Enemy) everyTaggedEnemy)
+{
+    mut Entity found = default;
+    foreach (var row in everyTaggedPlayer)
+    {
+        found = row.entity;
+        break;
+    }
+    if (found != default) turret.player = found;
+    while (true)
+    {
+        turret.wave++;
+        await Wait.Seconds(1.0);
+        while (Tags_FirstOfTaggedEnemy(everyTaggedEnemy) != default) await Wait.Ticks(1);
+    }
+}
+
+[Tick]
+system Tags_Turret_Update(Transform transform, mut Turret turret, query (Enemy enemy) everyEnemy, query (with UnityEngine.Tags.Enemy) everyTaggedEnemy, World world)
+{
+    turret.near = 0;
+    foreach (var tagged in everyTaggedEnemy)
+    {
+        if (Math.Distance(transform.position, world.LocalToWorld(tagged.entity).c3.xyz) < turret.range) turret.near++;
+    }
+    turret.weakest = default;
+    foreach (var enemy in everyEnemy)
+    {
+        if (!world.Has<Enemy>(turret.weakest) || enemy.enemy.health < world.Get<Enemy>(turret.weakest).health) turret.weakest = enemy.entity;
+    }
+}
+
+void Tags_SetDead(Entity entity)
+{
+    entity.Remove(UnityEngine.Tags.Boss);
+    entity.Remove(UnityEngine.Tags.Enemy);
+    entity.Remove(UnityEngine.Tags.Player);
+    entity.Add(UnityEngine.Tags.Dead);
+}
+
+Entity Tags_FirstOfTaggedEnemy(query (with UnityEngine.Tags.Enemy) rows)
+{
+    mut Entity found = default;
+    foreach (var row in rows)
+    {
+        found = row.entity;
+        break;
+    }
+    return found;
+}
+
+namespace UnityEngine.Tags
+{
+    component Boss { }
+
+    [Sparse] component Dead { }
+
+    component Enemy { }
+
+    component Player { }
+}

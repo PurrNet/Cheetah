@@ -1,0 +1,332 @@
+settings
+{
+    title = "Forms";
+    tickRate = 30;
+    maxPlayers = 2;
+}
+
+scene Main { }
+
+component Forms
+{
+    int ticks;
+    int loops;
+    int skipped;
+    int spread;
+    int picked;
+    int sized;
+    int shapeScore;
+    int least;
+    int most;
+    int first;
+    int second;
+    int nested;
+    Tuple2<int, int> range;
+    List<Tuple2<int, int>> pairs;
+    int listed;
+    int counted;
+    int factorial;
+    int stepped;
+    int laneSum;
+    int lowest;
+    int texts;
+    int chained;
+    int chainedToo;
+    int halved;
+    int kept;
+    int hopped;
+}
+
+event(EarlySpawned) Game_Setup(with Main)
+{
+    Spawn(Forms);
+}
+
+[Tick]
+system Game_Count(mut Forms forms)
+{
+    forms.ticks++;
+}
+
+[Tick]
+system Game_Loops(mut Forms forms)
+{
+    forms.loops = 0;
+    forms.skipped = 0;
+    mut int i = 0;
+    while (true)
+    {
+        i++;
+        forms.loops += i;
+        if (!(i < forms.ticks % 4)) break;
+    }
+    mut int j = 0;
+    {
+        mut bool first = true;
+        while (first || (j < forms.ticks))
+        {
+            first = false;
+            j++;
+            if (j % 3 == 0)
+            {
+                forms.skipped++;
+                continue;
+            }
+            forms.loops++;
+        }
+    }
+    int low = forms.ticks;
+    int high = forms.ticks * 2;
+    mut int unused;
+    unused = low;
+    forms.spread = 0;
+    {
+        mut int lo = 0;
+        mut int hi = forms.ticks;
+        mut bool first2 = true;
+        while (true)
+        {
+            if (!first2)
+            {
+                lo++;
+                hi--;
+            }
+            first2 = false;
+            if (!(lo < hi)) break;
+            forms.spread += hi - lo;
+        }
+    }
+    forms.spread += high - low;
+}
+
+[Tick]
+system Game_Switches(mut Forms forms)
+{
+    string name = (forms.ticks % 3) switch { 0 => "zero", 1 => "one", _ => "many" };
+    if (name == "zero")
+    {
+        forms.picked = 10;
+    }
+    else if (name == "one" || name == "uno")
+    {
+        forms.picked = 20;
+    }
+    else
+    {
+        forms.picked = 30;
+    }
+    if (forms.ticks < 3)
+    {
+        forms.sized = 1;
+    }
+    else if (forms.ticks >= 3 && forms.ticks < 8 && forms.ticks % 2 == 0)
+    {
+        forms.sized = 2;
+    }
+    else if (forms.ticks == 9 || forms.ticks == 11)
+    {
+        forms.sized = 3;
+    }
+    else
+    {
+        forms.sized = 4;
+    }
+    var step = Step { size = forms.ticks % 5, shape = Shape((forms.ticks % 3)) };
+    forms.shapeScore = (step.size == 0 ? 0 : step.shape == Shape.Square && step.size > 2 ? 5 : step.shape == Shape.Line || step.shape == Shape.Square ? 3 : 1);
+    if (step.size > 1 && step.shape != Shape.Dot) forms.shapeScore += 100;
+    forms.shapeScore += ((forms.ticks % 2) == 0 && step.size == 0 ? 1000 : (forms.ticks % 2) == 0 ? 2000 : step.size > 3 ? 3000 : 0);
+}
+
+[Tick]
+system Game_Tuples(mut Forms forms)
+{
+    var values = Game_Bounds(forms.ticks);
+    var lo = values.Item1;
+    var hi = values.Item2;
+    forms.least = lo;
+    forms.most = hi;
+    if (forms.ticks == 1)
+    {
+        forms.first = 1;
+        forms.second = 2;
+    }
+    var firstNext = forms.second;
+    var secondNext = forms.first + forms.second;
+    forms.first = firstNext;
+    forms.second = secondNext;
+    forms.range = Tuple2<int, int> { Item1 = lo, Item2 = hi };
+    forms.nested = forms.range.Item1 == 0 && forms.range.Item2 == 2 ? -1 : forms.range.Item1 + forms.range.Item2;
+    int x = forms.ticks;
+    int y = 1;
+    int z = 2;
+    forms.nested += x * 100 + y * 10 + z;
+}
+
+[Tick]
+system Game_Pairs(mut Forms forms)
+{
+    if (forms.pairs.count < 4) forms.pairs.Add(Tuple2<int, int> { Item1 = forms.ticks, Item2 = forms.ticks * 3 });
+    forms.listed = 0;
+    foreach (var item in forms.pairs)
+    {
+        var id = item.Item1;
+        var weight = item.Item2;
+        forms.listed += id * weight;
+    }
+}
+
+[Tick]
+system Game_Functions(mut Forms forms)
+{
+    mut int seen = 0;
+    Game_Functions_Add(seen, forms.ticks);
+    Game_Functions_Add(seen, 2);
+    forms.counted = seen + Game_Functions_Twice(forms.ticks);
+    forms.factorial = Game_Functions_Fact(forms.ticks % 6);
+}
+
+[Tick]
+system Game_Refs(mut Forms forms)
+{
+    mut var step = Step { size = forms.ticks };
+    step.size *= 3;
+    forms.stepped = step.size;
+    mut List<int> lanes = []; lanes.Resize(4);
+    for (int k = 0; k < 4; k++)
+    {
+        lanes[k] += k + forms.ticks;
+    }
+    mut int at = forms.ticks % 4;
+    var oneIndex = at;
+    at = 0;
+    lanes[oneIndex] = -lanes[oneIndex];
+    forms.laneSum = lanes[0] + lanes[1] * 10 + lanes[2] * 100 + lanes[3] * 1000 + at;
+}
+
+[Tick]
+system Game_Texts(mut Forms forms)
+{
+    forms.lowest = 0x80000000 + forms.ticks;
+    string tabbed = $"a\t{forms.ticks}\r\n";
+    string quoted = "it's é";
+    string path = $"C:\\games\\{forms.ticks}";
+    forms.texts = tabbed.length + quoted.length * 100 + path.length * 10000;
+}
+
+[Tick]
+system Game_Chained(mut Forms forms)
+{
+    mut int a;
+    mut int b;
+    b = forms.ticks;
+    a = b;
+    forms.chainedToo = a + b;
+    forms.chained = forms.chainedToo;
+    b = a / 2;
+    forms.chained += b;
+    forms.halved = forms.chained;
+    a = forms.ticks % 5;
+    int c = a;
+    if (c > 2)
+    {
+        a = b;
+        forms.chainedToo = a;
+    }
+    else
+    {
+        b = c;
+        a = b;
+    }
+    {
+        b = 0;
+        a = b;
+        mut bool first = true;
+        while (true)
+        {
+            if (!first)
+            {
+                b = a + 1;
+                a = b;
+            }
+            first = false;
+            if (!(a < 3)) break;
+            forms.chained += b;
+        }
+    }
+    mut List<int> lanes = []; lanes.Resize(2);
+    lanes[1] = a + c;
+    lanes[0] = lanes[1];
+    forms.halved += lanes[0] * 100 + lanes[1];
+}
+
+[Tick]
+system Game_Stepped(mut Forms forms)
+{
+    mut List<int> left = [];
+    for (int i = 0; i < forms.ticks; i++) left.Add(i);
+    for (mut int i = 0; i < left.count; i++)
+    {
+        if (left[i] % 3 != 0) continue;
+        left.RemoveAt(i);
+        i--;
+    }
+    forms.kept = left.count;
+    for (int i = 0; i < left.count; i++) forms.kept = forms.kept * 7 % 10007 + left[i];
+    forms.hopped = 0;
+    for (mut int i = 0; i < forms.ticks; i++)
+    {
+        forms.hopped = forms.hopped * 3 % 10007 + i;
+        if (i % 4 == 1) i += 2;
+        else Game_Hop(i);
+    }
+}
+
+struct Step
+{
+    int size;
+    Shape shape;
+}
+
+enum Shape
+{
+    Dot,
+    Line,
+    Square,
+}
+
+Tuple2<int, int> Game_Bounds(int n)
+{
+    return Tuple2<int, int> { Item1 = n / 2, Item2 = n * 2 };
+}
+
+void Game_Functions_Add(mut int seen, int by)
+{
+    seen += by;
+}
+
+int Game_Functions_Fact(int k)
+{
+    return k <= 1 ? 1 : k * Game_Functions_Fact(k - 1);
+}
+
+int Game_Functions_Twice(int v)
+{
+    return Game_Functions_Sum(v, v);
+}
+
+int Game_Functions_Sum(int p, int q)
+{
+    return p + q;
+}
+
+void Game_Hop(mut int at)
+{
+    if (at % 5 == 0) at++;
+}
+
+// C#'s tuple of 2 values: its values in order, Item1 on
+struct Tuple2<T1, T2>
+{
+    T1 Item1;
+    T2 Item2;
+}

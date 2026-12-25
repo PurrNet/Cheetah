@@ -1,0 +1,8 @@
+// expect: Task.CancelAll only works on match entities, and this is a LocalEntity
+// expect: keep the LocalTask you get when the task starts, and call Cancel() on it
+component Unit { int hp; }
+scene Main { }
+event(EarlySpawned) Setup(with Main) { Spawn(Unit); }
+async void Burn(mut Unit unit) { await Wait.Ticks(1); unit.hp -= 1; }
+local singleton Hud { LocalEntity puff; }
+view Show(Hud hud) { Task.CancelAll(hud.puff); }

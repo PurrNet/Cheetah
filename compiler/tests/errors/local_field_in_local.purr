@@ -1,0 +1,8 @@
+// expect: 'Spark' is already local, so its fields are too
+scene Main { }
+
+local singleton Spark
+{
+    float2 position;
+    local int frames;
+}

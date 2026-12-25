@@ -1,0 +1,11 @@
+// expect: a parallel loop's step can't snap
+component Body { float x; Entity friend; }
+event Hit { }
+scene Main { }
+system Hits(query (Body body) bodies)
+{
+    parallel (var f in bodies)
+    {
+        if (f.body.x > 1) f.entity.Snap();
+    }
+}

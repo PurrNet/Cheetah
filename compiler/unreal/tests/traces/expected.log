@@ -1,0 +1,38 @@
+line 1: 750
+line on Pawn 1: 350
+line for Pawns 1: 750 1
+line for Vehicles 0: 2000
+lines 1: 1 at 150 2 at 350 3 at 750!
+lines, none blocked 0: 1 at 150 2 at 350
+lines for all 1: 1 at 150! 2 at 350! 3 at 750! 0 at 1150!
+lines for two 1: 1 at 150! 3 at 750!
+and none for vehicles
+each way 1, and near it 1
+ball 701 touches at 750
+a ball of nothing 750
+box 730
+turned box 721
+capsule 721
+a capsule stands 1, where a ball goes over 0
+balls: 1 at 101 2 at 301 3 at 701!
+boxes on Camera: 1 at 130 0 at 1130!
+capsules: 1 at 121 2 at 321 3 at 721!
+ball for WorldDynamic 101
+box for Pawns 730
+capsule for what moves 121
+capsules for what moves: 1 at 121! 3 at 721!
+a capsule there meets 1, and a ball 0
+past the pawn 1150
+past it alone 1150, past nothing 750
+a list of none 350, and past the glass 750
+ball 1101
+a ball of nothing 1150
+boxes: 1 at 130 3 at 730!
+lines for all but things: 0 at 1150!
+a ball there meets 3, and 2 past the glass
+on Pawn 350, on Vehicle 550, on WorldDynamic 750 1
+short of what is solid 0 700
+ball on Vehicle 501, and on Pawn 301
+past the glass on Pawn 750, and on Visibility 350
+lines on Vehicle: 6 at 550!
+lines for all: 5 at 350! 6 at 550! 7 at 750!

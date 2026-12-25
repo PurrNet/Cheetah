@@ -1,0 +1,59 @@
+using PurrNet.Cheetah;
+using UnityEngine;
+
+namespace Identities
+{
+    // What a plain script sets every frame (PurrRunner.SetInput), and every tick sends (AimTests.cs)
+    public struct Stick : IInput
+    {
+        public float yaw;
+        public Vector2 lean;
+        public bool fire;
+        public Grip grip;
+    }
+
+    public enum Grip { Loose, Firm }
+
+    // Turns toward where the player points (the Aim scene, made by Assets/Editor/AimSetup.cs; AimTests.cs plays it).
+    // `Camera.main` in a [Simulate] method is the camera of the player who owns this object, on that player's
+    // machine: Unity works the ray out there every frame, and the player's input sends it. Nobody owns this one, so
+    // the ray is the host's. The same of a finger: how many there are, and the ray through the first.
+    public class Aimer : SimulatedIdentity
+    {
+        public Vector3 aim, fingerAim, eye, ahead, over;
+        public Quaternion turn;
+        public float yaw;
+        public int ticks, fingers, touched;
+        public float stickYaw;
+        public Vector2 lean;
+        public int fired;
+        public Grip grip;
+
+        [Simulate]
+        void Aim()
+        {
+            Ray ray = Camera.main.ScreenPointToRay(Input.mousePosition);
+            aim = ray.direction;
+            transform.rotation = Quaternion.LookRotation(ray.direction);
+            // The camera itself: where it is, and how it's turned, sent as its angles
+            eye = Camera.main.transform.position;
+            ahead = Camera.main.transform.forward;
+            over = Camera.main.transform.up;
+            turn = Camera.main.transform.rotation;
+            yaw = Camera.main.transform.eulerAngles.y;
+            ticks++;
+            fingers = Input.touchCount;
+            if (Input.touchCount > 0 && Input.GetTouch(0).phase == TouchPhase.Began) touched++;
+            fingerAim = Camera.main.ScreenPointToRay(Input.GetTouch(0).position).direction;
+        }
+
+        [Simulate]
+        void Steer(in Stick stick)
+        {
+            stickYaw = stick.yaw;
+            lean = stick.lean;
+            grip = stick.grip;
+            if (stick.fire) fired++;
+        }
+    }
+}

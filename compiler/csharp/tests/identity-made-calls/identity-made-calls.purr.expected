@@ -1,0 +1,118 @@
+settings
+{
+    title = "Calls on what is made";
+    tickRate = 30;
+    maxPlayers = 1;
+}
+
+scene Main { }
+
+component Launcher
+{
+    Prefab<Shot> shotPrefab;
+    Prefab<Unit> unitPrefab;
+    Prefab flarePrefab;
+    int team = 2;
+    int ticks;
+    int hits;
+    float3 rally = float3(5.0, 0.0, 0.0);
+    bool rallying = true;
+    Entity<Unit> last;
+}
+
+[Tick]
+system Launcher_Run(Transform transform, mut Launcher launcher, World world)
+{
+    launcher.ticks++;
+    if (launcher.ticks % 2 == 1) Launcher_Shoot(transform, launcher, this, world.ParentToWorld(this));
+    if (launcher.ticks == 2 || launcher.ticks == 4) Launcher_Train(transform, launcher);
+    if (launcher.ticks == 3) Spawn(launcher.flarePrefab);
+    if (launcher.ticks == 6 || launcher.ticks == 8) Launcher_Keep(transform, launcher);
+}
+
+component Shot
+{
+    Entity<Launcher> from;
+    int power;
+    bool seeking;
+    int awoke;
+    int started;
+    int flown;
+}
+
+event(EarlySpawned) Shot_OnEarlySpawned(mut Shot shot)
+{
+    shot.awoke = shot.power;
+}
+
+event(Spawned) Shot_OnSpawned(mut Shot shot)
+{
+    shot.started = shot.power * 10;
+}
+
+[Tick]
+system Shot_Fly(mut Shot shot, mut World world)
+{
+    shot.flown++;
+    if (shot.flown == 2)
+    {
+        world.Edit<Launcher>(Maybe(shot.from), from)
+        {
+            from.hits += shot.power;
+        }
+    }
+}
+
+component Unit
+{
+    int team;
+    UnitState state = UnitState.Idle;
+    float3 destination;
+    Entity<Unit> attackTarget;
+    int moved;
+    int held;
+}
+
+[Tick]
+system Unit_Walk(mut Unit unit)
+{
+    if (unit.state == UnitState.Moving) unit.moved++;
+}
+
+void Launcher_Shoot(Transform transform, Launcher launcher, Entity self, float4x4 parents)
+{
+    Spawn(launcher.shotPrefab, Transform { localPosition = transform.position, localRotation = Math.Mul(UnityRotationOf(parents), transform.localRotation) }, Shot { from = Entity<Launcher>(self), power = launcher.ticks, seeking = true });
+}
+
+void Launcher_Train(Transform transform, mut Launcher launcher)
+{
+    if (launcher.rallying)
+        Spawn(launcher.unitPrefab, Transform { localRotation = quaternion.identity, localPosition = float3(1.0, 2.0, 3.0) }, Unit { team = launcher.team, destination = launcher.rally, attackTarget = default, state = UnitState.Moving });
+    else
+        Spawn(launcher.unitPrefab, Transform { localRotation = quaternion.identity, localPosition = float3(1.0, 2.0, 3.0) }, Unit { team = launcher.team, held = launcher.ticks });
+    launcher.rallying = false;
+}
+
+void Launcher_Keep(Transform transform, mut Launcher launcher)
+{
+    mut Entity<Unit> unit = default;
+    if (launcher.ticks < 7)
+        unit = Spawn(launcher.unitPrefab, Transform { localPosition = transform.position, localRotation = quaternion.identity }, Unit { destination = launcher.rally * 2.0, attackTarget = default, state = UnitState.Moving });
+    else
+        unit = Spawn(launcher.unitPrefab, Transform { localPosition = transform.position, localRotation = quaternion.identity });
+    launcher.last = unit;
+}
+
+enum UnitState
+{
+    Idle,
+    Moving,
+}
+
+// The rotation of what a matrix places: where its z axis points, with its y axis up. Unity's transform.rotation
+// of an entity is this of what is above it (world.ParentToWorld), before its own localRotation. Under a parent
+// that is turned and scaled unevenly Unity's differs: it keeps each parent's rotation whatever the scales do.
+quaternion UnityRotationOf(float4x4 matrix)
+{
+    return quaternion.LookRotation(matrix.c2.xyz, matrix.c1.xyz);
+}

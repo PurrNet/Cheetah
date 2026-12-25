@@ -1,0 +1,7 @@
+{ "version": 1, "assembly": "Echo",
+  "identities": [],
+  "shapes": [],
+  "enums": [],
+  "classes": [
+    { "name": "Echo", "class": "Echo", "file": "Assets/Echo.cs", "line": 7, "methods": [{ "purr": "Echo_Heard", "method": "Heard", "kind": "on", "line": 11 }, { "purr": "Echo_Heard", "method": "Heard", "kind": "on", "line": 14 }, { "purr": "Echo_Rung", "method": "Rung", "kind": "on", "line": 18 }, { "purr": "Echo_Rung", "method": "Rung", "kind": "on", "line": 21 }, { "purr": "Echo_Last", "method": "Last", "kind": "on", "line": 24 }], "commands": [] }
+  ] }

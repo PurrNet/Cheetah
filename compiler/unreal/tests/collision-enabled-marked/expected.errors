@@ -1,0 +1,4 @@
+Marked.h:13:2: error: PUE0003: UOwnBox is a collision component, which has no code of its own in the match: SIMULATE is for a method of its Actor's
+   13 | 	SIMULATE() void Step() {}
+      | 	^
+      = note: write it in the ASimulatedActor that has it, or in a USimulatedComponent beside it, and name the component there: Shield->SetCollisionEnabled(ECollisionEnabled::NoCollision)

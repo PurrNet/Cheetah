@@ -1,0 +1,4 @@
+event(EarlySpawned) Rig(with Main)
+{
+    Spawn(ASimulatedActor, ACellBoard, Transform { localPosition = float3(120, 130, 7) });
+}

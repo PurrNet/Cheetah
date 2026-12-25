@@ -1,0 +1,2 @@
+// expect: a local scene can't use prepare: use an EarlySpawned handler
+local scene Main { prepare() {} }

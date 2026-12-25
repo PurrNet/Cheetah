@@ -1,0 +1,353 @@
+settings
+{
+    title = "Missed";
+    tickRate = 10;
+    maxPlayers = 1;
+}
+
+component Health
+{
+    int hp = 5;
+    Entity<Health> next;
+
+    bool IsDead
+    {
+        get
+        {
+            return hp <= 0;
+        }
+    }
+}
+
+component Seeker
+{
+    Entity<Health> target;
+    Entity<Health> spare;
+    List<Entity<Health>> all = [];
+    Entity mark;
+    int read;
+    int seen;
+    int peeked;
+    int taken;
+    int total;
+    int kept;
+    int children;
+    bool dead;
+    bool sees;
+}
+
+[Tick]
+system Seeker_Reads(mut Seeker seeker, World world)
+{
+    seeker.read = world.Get<Health>(seeker.target).hp;
+}
+
+[Tick]
+system Seeker_Changes(Seeker seeker, mut World world)
+{
+    world.Edit<Health>(seeker.target, target)
+    {
+        target.hp -= 1;
+    }
+}
+
+[Tick]
+system Seeker_Calls(Seeker seeker, mut World world)
+{
+    world.Edit<Health>(seeker.target, target)
+    {
+        Health_Hurt(target, 2);
+    }
+}
+
+[Tick]
+system Seeker_Gives(mut Seeker seeker, mut World world)
+{
+    mut int take = default;
+    world.Edit<Health>(seeker.target, target)
+    {
+        take = Health_Take(target, 1);
+    }
+    seeker.taken = take;
+}
+
+[Tick]
+system Seeker_Peeks(mut Seeker seeker, World world)
+{
+    seeker.peeked = Health_Peek(world.Get<Health>(seeker.target), 3);
+}
+
+[Tick]
+system Seeker_Property(mut Seeker seeker, World world)
+{
+    seeker.dead = world.Get<Health>(seeker.target).IsDead;
+}
+
+[Tick]
+system Seeker_Before(mut Seeker seeker, World world)
+{
+    seeker.seen = world.GetPrevious<Health>(seeker.target).hp;
+}
+
+[Tick]
+system Seeker_Elements(mut Seeker seeker, World world)
+{
+    foreach (var each in seeker.all) seeker.total += world.Get<Health>(each).hp;
+}
+
+[Tick]
+system Seeker_Chain(mut Seeker seeker, World world)
+{
+    seeker.read = world.Get<Health>(world.Get<Health>(seeker.target).next).hp;
+}
+
+[Tick]
+system Seeker_Other(mut Seeker seeker, World world)
+{
+    if (!world.Has<Health>(seeker.spare)) return;
+    seeker.read = world.Get<Health>(seeker.target).hp;
+}
+
+[Tick]
+system Seeker_Moved(mut Seeker seeker, World world)
+{
+    if (!world.Has<Health>(seeker.target)) return;
+    seeker.target = seeker.spare;
+    seeker.read = world.Get<Health>(seeker.target).hp;
+}
+
+[Tick]
+system Seeker_CallsHelper(mut Seeker seeker, World world)
+{
+    Seeker_Help(seeker, world);
+}
+
+[Tick]
+system Seeker_Destroys(Seeker seeker)
+{
+    seeker.target.Destroy();
+}
+
+[Tick]
+system Seeker_DestroysLater(Seeker seeker)
+{
+    Send(UnityDestroyAfter { entity = Expected(seeker.target), seconds = 2.0 });
+}
+
+[Tick]
+system Seeker_Hangs(Seeker seeker)
+{
+    seeker.target.SetParent(this, false);
+    this.SetParent(seeker.spare, false);
+}
+
+[Tick]
+system Seeker_Counts(mut Seeker seeker, World world)
+{
+    seeker.children = world.ChildCount(seeker.target);
+}
+
+[Tick]
+system Seeker_Nulls(Seeker seeker, World world)
+{
+    Maybe(seeker.spare).Remove(Health);
+    this.SetParent(Maybe(seeker.mark), false);
+    if (world.Has<Health>(seeker.target)) seeker.target.SetParent(this, false);
+}
+
+[Tick]
+system Seeker_Looks(mut Seeker seeker, World world)
+{
+    seeker.sees = world.Has<Health>(seeker.target);
+}
+
+[Tick]
+system Seeker_Acts(Seeker seeker, mut World world)
+{
+    if (seeker.sees)
+    {
+        world.Edit<Health>(seeker.target, target)
+        {
+            target.hp -= 1;
+        }
+    }
+}
+
+[Tick]
+system Seeker_Filters(mut Seeker seeker, World world)
+{
+    foreach (var each in seeker.all)
+    {
+        if (!(world.Has<Health>(each) && world.Get<Health>(each).hp > 0)) continue;
+        seeker.total += world.Get<Health>(each).hp;
+    }
+    seeker.all.RemoveAll(one2) { return !world.Has<Health>(one2); };
+    foreach (var each in seeker.all) seeker.total += world.Get<Health>(each).hp;
+}
+
+[Tick]
+system Seeker_Guard(mut Seeker seeker, mut World world)
+{
+    if (!world.Has<Health>(seeker.target)) return;
+    seeker.read = world.Get<Health>(seeker.target).hp;
+    world.Edit<Health>(seeker.target, target)
+    {
+        target.hp -= 1;
+    }
+}
+
+[Tick]
+system Seeker_GuardOr(Seeker seeker, mut World world)
+{
+    world.Edit<Health>(Maybe(seeker.target), target)
+    {
+        if (!(target.hp <= 0))
+        {
+            Health_Hurt(target, 1);
+        }
+    }
+}
+
+[Tick]
+system Seeker_Inside(mut Seeker seeker, mut World world)
+{
+    if (world.Has<Health>(seeker.target))
+    {
+        seeker.read = world.Get<Health>(seeker.target).hp;
+        world.Edit<Health>(seeker.target, target)
+        {
+            Health_Hurt(target, 1);
+        }
+    }
+}
+
+[Tick]
+system Seeker_Unity(mut Seeker seeker, World world)
+{
+    if (world.TryGet<Health>(seeker.target, out var target)) seeker.read = target.hp;
+}
+
+[Tick]
+system Seeker_Else(mut Seeker seeker, World world)
+{
+    if (!world.Has<Health>(seeker.target)) seeker.read = -1;
+    else seeker.read = world.Get<Health>(seeker.target).hp;
+}
+
+[Tick]
+system Seeker_And(mut Seeker seeker, World world)
+{
+    seeker.dead = world.TryGet<Health>(seeker.target, out var target) && target.IsDead;
+}
+
+[Tick]
+system Seeker_Or(mut Seeker seeker, World world)
+{
+    seeker.dead = !world.TryGet<Health>(seeker.target, out var target) || target.hp > 3;
+}
+
+[Tick]
+system Seeker_Choice(mut Seeker seeker, World world)
+{
+    seeker.read = world.TryGet<Health>(seeker.target, out var target) ? target.hp : -1;
+}
+
+[Tick]
+system Seeker_Maybe(mut Seeker seeker, mut World world)
+{
+    seeker.read = (world.Has<Health>(seeker.target) ? world.Get<Health>(seeker.target).hp : -1);
+    world.Edit<Health>(Maybe(seeker.target), target)
+    {
+        Health_Hurt(target, 1);
+    }
+}
+
+[Tick]
+system Seeker_Given(mut Seeker seeker, World world)
+{
+    if (!world.Has<Health>(seeker.target)) seeker.target = seeker.spare;
+    seeker.read = world.Get<Health>(seeker.target).hp;
+}
+
+[Tick]
+system Seeker_Pattern(mut Seeker seeker, World world)
+{
+    if (world.TryGet<Health>(seeker.target, out var target)) seeker.read = target.hp;
+}
+
+[Tick]
+system Seeker_Asked(mut Seeker seeker, World world)
+{
+    if (world.Has<Health>(seeker.target)) seeker.read = world.Get<Health>(seeker.target).hp;
+}
+
+[Tick]
+system Seeker_Loop(mut Seeker seeker, World world)
+{
+    foreach (var each in seeker.all)
+    {
+        if (!world.TryGet<Health>(each, out var health)) continue;
+        seeker.total += health.hp;
+    }
+}
+
+[Tick]
+system Seeker_PreviousTested(mut Seeker seeker, World world)
+{
+    var was = seeker.target;
+    if (!world.TryGetPrevious<Health>(was, out var healthBefore)) return;
+    seeker.seen = healthBefore.hp;
+}
+
+[Tick]
+system Seeker_CallsTested(mut Seeker seeker, World world)
+{
+    if (world.Has<Health>(seeker.target)) Seeker_Tested(seeker, world);
+}
+
+scene Main { }
+
+event(EarlySpawned) Support_Setup(with Main)
+{
+    var prey = Spawn(Health);
+    Spawn(Seeker { target = prey });
+}
+
+void Health_Hurt(mut Health health, int by)
+{
+    health.hp -= by;
+}
+
+int Health_Take(mut Health health, int by)
+{
+    health.hp -= by;
+    return health.hp;
+}
+
+int Health_Peek(Health health, int more)
+{
+    return health.hp + more;
+}
+
+void Seeker_Help(mut Seeker seeker, World world)
+{
+    seeker.kept = world.Get<Health>(seeker.target).hp;
+}
+
+void Seeker_Tested(mut Seeker seeker, World world)
+{
+    seeker.kept = world.Get<Health>(seeker.target).hp;
+}
+
+// Unity's Destroy(object, seconds): the entity is destroyed once the match's time has passed, whoever asked
+event UnityDestroyAfter
+{
+    Entity entity;
+    float seconds;
+}
+
+async event(UnityDestroyAfter after) UnityDestroyLater()
+{
+    if (after.seconds > 0) await Wait.Seconds(after.seconds);
+    after.entity.Destroy();
+}

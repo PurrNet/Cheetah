@@ -1,0 +1,6 @@
+// One marked struct that may be none is the whole result too: `null` until the match has one.
+settings { tickRate = 60; maxPlayers = 2; }
+struct RaceResult { PlayerID winner; int score; }
+scene Main { }
+singleton Race { [MatchResult] RaceResult? result; }
+event(PlayerJoined e) Enter(mut Race race) { race.result = RaceResult { winner = e.player, score = 3 }; }

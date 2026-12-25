@@ -1,0 +1,9 @@
+// expect: only async functions and handlers can use 'await'
+// expect: a system runs every tick, so it can't wait. Start a task instead: call an async function without 'await'
+scene Main { }
+singleton Seen { int bytes; }
+system Ask(mut Seen seen)
+{
+    var got = await Storage.Load("chunk") ?? [];
+    seen.bytes = got.count;
+}

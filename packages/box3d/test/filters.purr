@@ -1,0 +1,91 @@
+using Box3D;
+
+// Filters as ApplyFilters keeps them (filters_test.c): a run of CollisionFilter rows is read where one of its rows
+// was written, or C's world is another state than the one it last went through, and otherwise only the rows of the
+// entities a shape was made for in the tick; in a tick in which no filter changed and no shape was made, none.
+// Everything the game changes it changes at ticks of its own, so a match played again from a snapshot does the same.
+scene Main { }
+
+singleton Filters
+{
+    Entity floor;      // Category 2, every mask: the floor under the rest, from -20 to 20 along x
+    Entity resting;    // Category 4, mask 2: lands on the floor and rests there
+    Entity dropped;    // ...the same, whose mask the game makes 1 at tick 40: it falls through the floor
+    Entity late;       // ...the same, whose mask is made 1 after the step of tick 45, so Box3D has it the tick after
+    Entity flipped;    // A box on the floor, category 8, mask 2, group 3: made a sensor at tick 50 and back at 60
+    Entity parted;     // A body on the floor with no filter, and a part beside it with one (category 16, mask 2)...
+    Entity part;       // ...whose box grows at tick 70 (the same shape) and is made a sensor at 75 (another)
+    Entity unfiltered; // Category 64: its filter taken away at tick 80, and one of category 128 given at tick 90
+    int tick;
+}
+
+component Dropped { }
+component Late { }
+component Flipped { }
+component Grows { }
+component Unfiltered { }
+
+event(EarlySpawned) Setup(with Main, mut Filters filters)
+{
+    filters.floor = Spawn(Body { type = BodyType.Static, position = float3(0, -0.5, 0) }, Box { size = float3(40, 1, 10) },
+        CollisionFilter { category = 2 });
+    filters.resting = Spawn(Body { position = float3(-10, 1, 0) }, Sphere { radius = 0.25 }, CollisionFilter { category = 4, mask = 2 });
+    filters.dropped = Spawn(Body { position = float3(-5, 1, 0) }, Sphere { radius = 0.25 }, CollisionFilter { category = 4, mask = 2 },
+        Dropped);
+    filters.late = Spawn(Body { position = float3(0, 1, 0) }, Sphere { radius = 0.25 }, CollisionFilter { category = 4, mask = 2 }, Late);
+    filters.flipped = Spawn(Body { type = BodyType.Static, position = float3(5, 0.5, 0) }, Box,
+        CollisionFilter { category = 8, mask = 2, group = 3 }, Flipped);
+    filters.parted = Spawn(Body { type = BodyType.Static, position = float3(10, 0.5, 0) }, Box);
+    filters.part = Spawn(Part { of = filters.parted }, Box { offset = float3(2, 0, 0) }, CollisionFilter { category = 16, mask = 2 }, Grows);
+    filters.unfiltered = Spawn(Body { type = BodyType.Static, position = float3(15, 0.5, 0) }, Box, CollisionFilter { category = 64 },
+        Unfiltered);
+    // Scenery with filters, which is read once: a row of 100 small boxes behind the rest
+    for (int i = 0; i < 100; i++)
+        Spawn(Body { type = BodyType.Static, position = float3(-19.5 + 0.4 * i, 0.1, 4) }, Box { size = float3(0.2, 0.2, 0.2) },
+            CollisionFilter { category = 32, mask = 2 });
+}
+
+[Before(PhysicsStages.Step)]
+system Count(mut Filters filters)
+{
+    filters.tick += 1;
+}
+
+// A filter written before the step: Box3D has it in the same tick
+[Before(PhysicsStages.Step)]
+system Drop(Filters filters, mut World world, with Dropped)
+{
+    if (filters.tick == 40) world.Edit<CollisionFilter>(this, filter) { filter.mask = 1; }
+}
+
+// A shape made again (a sensor now, and then not), and a part's made a sensor: each is a new shape of Box3D's,
+// with Box3D's filter until one is set, and its entity's filter row isn't written. A box grown is the same shape, its
+// filter still on it
+[Before(PhysicsStages.Step)]
+system Flip(Filters filters, mut World world, with Flipped)
+{
+    if (filters.tick == 50) world.Edit<Box>(this, box) { box.sensor = true; }
+    if (filters.tick == 60) world.Edit<Box>(this, box) { box.sensor = false; }
+}
+
+[Before(PhysicsStages.Step)]
+system Grow(Filters filters, mut World world, with Grows)
+{
+    if (filters.tick == 70) world.Edit<Box>(this, box) { box.size = float3(1, 2, 1); } // The same shape, grown
+    if (filters.tick == 75) world.Edit<Box>(this, box) { box.sensor = true; }
+}
+
+// A filter taken away, and another given
+[Before(PhysicsStages.Step)]
+system Unfilter(Filters filters, with Unfiltered)
+{
+    if (filters.tick == 80) this.Remove(CollisionFilter);
+    if (filters.tick == 90) this.Add(CollisionFilter { category = 128, mask = 2 });
+}
+
+// After the step, as a game's systems are unless they say: the mask it writes is the next tick's, and a snapshot of
+// this tick has it written and not yet Box3D's
+system LateFilter(Filters filters, mut World world, with Late)
+{
+    if (filters.tick == 45) world.Edit<CollisionFilter>(this, filter) { filter.mask = 1; }
+}

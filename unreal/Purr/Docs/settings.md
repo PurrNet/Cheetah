@@ -1,0 +1,33 @@
+<!-- Written by the framework's docs tool from its shared page settings.md: edit that page and write it again, not this file. -->
+
+# A game's settings
+
+What the match is (how fast it ticks, how many play, whether another player takes it over when its host leaves) is
+set once for the whole game. Every machine in a match needs a build with the same settings; the host's tick rate is
+the one every player uses.
+
+| Setting | What it does |
+|---|---|
+| Tick rate | Ticks per second, from 1 to 1000. The match's delta time is one tick. A change takes effect in the next match |
+| Max players | The most players in a match. Network traffic grows with the square of it. Players need builds with the same value to play together |
+| Timeout | How many seconds a player can go silent before they're dropped, and how long players wait for a silent host, from 2 to 3600 ([When a player's game freezes](network.md#when-a-players-game-freezes)). It can change without a new build for the others: each machine goes by its own |
+| Max rewind | How many seconds back physics queries can look, for lag compensation ([Physics](physics.md)). `0` keeps no collider history |
+| Host migration | When the host leaves, another player's machine takes the match over ([Where a match is played](network.md#when-the-host-leaves)). It can only restore what that player could see, so leave it off in a game that hides state from players ([Visibility](visibility.md)) |
+| Authenticator | Who may join ([Who may join a match](who-joins.md)). Without one, anyone can join |
+
+**Project Settings > Plugins > PurrNet Cheetah**. The next Play or package has a change:
+
+| Setting | What it is | Default |
+|---|---|---|
+| **Tick Rate** | Tick rate. `Match::DeltaTime()` is one tick | `60` |
+| **Max Players** | Max players | `16` |
+| **Timeout** | Timeout, in whole seconds | `5` |
+| **Host Migration** | Host migration. It works with **Hosting Mode** at **Player Hosted** | off |
+| **Max Rewind** | Max rewind, in seconds | `0` |
+| **Correction Smoothing** | How softly Actors move to their right place after a wrong prediction ([Softer or sharper corrections](views.md#make-corrections-softer-or-sharper)) | `1` |
+| **Unreal Collision** | Simulated Actors keep Unreal's own collision, beside the match's. Turn it off for a crowd that moves ([Unreal's own collision](physics.md#unreals-own-collision)) | on |
+| **Authenticator** | Who may join: your `UMatchAuthenticator` class | anyone can join |
+| **Desync Check** | Runs each tick again to find what doesn't agree ([the desync check](testing.md#find-what-doesnt-agree-the-desync-check)) | off |
+
+**Correction Smoothing**, **Unreal Collision** and **Desync Check** are each machine's own: players can differ in them. Clients keep up by rollback: a
+client guesses others' inputs and runs ticks again when a guess was wrong.

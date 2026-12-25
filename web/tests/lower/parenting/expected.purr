@@ -1,0 +1,141 @@
+// Written by @purrnet/vite from the game's simulated TypeScript. Don't edit it: it's written again
+// each time the TypeScript changes, and purr's errors in it are said at the TypeScript's lines.
+settings
+{
+    title = "parenting";
+}
+
+scene Main { }
+
+component Rig
+{
+}
+
+component Part
+{
+}
+
+component Cushion
+{
+}
+
+component Driver
+{
+}
+
+component Seat { }
+
+event(EarlySpawned) Rig_start(with Main)
+{
+    Spawn(Driver, Transform);
+    Entity<Rig> parent = Spawn(Rig, Transform { localPosition = float3(5.0, 0.0, 0.0) });
+    Entity<Part> part = purrParentSpawn_Part(Spawn(Part, Transform { localPosition = float3(0, 1, 0), localRotation = quaternion.identity, localScale = float3(1, 1, 1) }), parent, false);
+    purrParentSpawn_Seat(Spawn(Seat, Cushion, Transform { localPosition = float3(1, 0, 0) }), part, true);
+    purrParentSpawn_Rig(Spawn(Rig, Transform { localScale = float3(1, 1, 1) }), parent, false);
+    purrParentSpawn_Seat(Spawn(Seat, Cushion, Transform { localPosition = float3(1, 0, 0), localRotation = quaternion.identity, localScale = float3(1, 1, 1) }), parent, false);
+}
+
+[Tick]
+system Part_move(with Part, mut Transform purrTransform, query (with Rig) purrAllRig, World purrWorld)
+{
+    Entity above = purrWorld.Parent(this);
+    if (above == default)
+    {
+        foreach (var purrRow1 in purrAllRig)
+        {
+            if (purrWorld.Parent(this) == purrRow1.entity)
+            {
+                continue;
+            }
+            this.SetParent(purrRow1.entity, false);
+            purrTransform.localPosition = purrWorld.Get<Transform>(purrRow1.entity).localPosition;
+            purrTransform.localRotation = purrWorld.Get<Transform>(purrRow1.entity).localRotation;
+            purrTransform.localScale = purrWorld.Get<Transform>(purrRow1.entity).localScale;
+        }
+    }
+    if (purrWorld.Parent(this) != default)
+    {
+        purrTransform.position = (purrTransform.position + float3(0, 1, 0));
+        purrTransform.localRotation = (Math.Inverse(purrRotationChain(purrWorld, purrWorld.Parent(this))) * ((purrRotationChain(purrWorld, purrWorld.Parent(this)) * purrTransform.localRotation) * quaternion.identity));
+        this.SetParent(default);
+    }
+}
+
+[Tick]
+system Driver_drive(with Driver, mut Transform purrTransform, query (with Part) purrAllPart, query (with Seat) purrAllSeat, mut World purrWorld)
+{
+    foreach (var purrRow1 in purrAllSeat)
+    {
+        if (purrWorld.Parent(purrRow1.entity) == this)
+        {
+            purrRow1.entity.SetParent(default, false);
+        }
+        else
+        {
+            purrRow1.entity.SetParent(this);
+        }
+        purrTransform.localPosition = purrWorld.LocalToWorld(purrRow1.entity).c3.xyz;
+        purrTransform.localRotation = purrRotationOf(purrWorld, purrRow1.entity);
+    }
+    foreach (var purrRow2 in purrAllPart)
+    {
+        purrRow2.entity.SetParent(this, false);
+        purrWorld.Edit<Transform>(purrRow2.entity, purrEdit3)
+        {
+            purrEdit3.localPosition = purrTransform.localPosition;
+        }
+        purrWorld.Edit<Transform>(purrRow2.entity, purrEdit4)
+        {
+            purrEdit4.localRotation = purrTransform.localRotation;
+        }
+        purrWorld.Edit<Transform>(purrRow2.entity, purrEdit5)
+        {
+            purrEdit5.localScale = purrTransform.localScale;
+        }
+        purrWorld.Edit<Transform>(purrRow2.entity, purrEdit6)
+        {
+            purrEdit6.position = purrTransform.position;
+        }
+        quaternion purrValue7 = (Math.Inverse(purrRotationChain(purrWorld, purrWorld.Parent(purrRow2.entity))) * (purrRotationChain(purrWorld, purrWorld.Parent(this)) * purrTransform.localRotation));
+        purrWorld.Edit<Transform>(purrRow2.entity, purrEdit7)
+        {
+            purrEdit7.localRotation = purrValue7;
+        }
+    }
+}
+
+Entity<Part> purrParentSpawn_Part(Entity<Part> made, Entity parent, bool stays)
+{
+    made.SetParent(parent, stays);
+    return made;
+}
+
+Entity<Rig> purrParentSpawn_Rig(Entity<Rig> made, Entity parent, bool stays)
+{
+    made.SetParent(parent, stays);
+    return made;
+}
+
+Entity<Seat> purrParentSpawn_Seat(Entity<Seat> made, Entity parent, bool stays)
+{
+    made.SetParent(parent, stays);
+    return made;
+}
+
+quaternion purrRotationChain(World world, Entity first)
+{
+    mut Entity up = first;
+    mut quaternion turn = quaternion.identity;
+    while (up != default)
+    {
+        turn = world.Get<Transform>(up).localRotation * turn;
+        up = world.Parent(up);
+    }
+    return turn;
+}
+
+quaternion purrRotationOf(World world, Entity entity)
+{
+    Expected(entity);
+    return purrRotationChain(world, entity);
+}

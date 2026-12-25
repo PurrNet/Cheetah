@@ -1,0 +1,81 @@
+Asks.h:64:47: error: PUE0009: IHurt::Left has no body in the project's sources
+   64 | 	virtual int32 Left() const override { return IHurt::Left() + Wood; }
+      | 	                                             ^
+Asks.cpp:7:8: error: PUE0002: Mend is an event of IHurt's, which Unreal doesn't let code call directly
+    7 | 	Next->Mend(2);
+      | 	      ^
+      = note: write IHurt::Execute_Mend(Other, ...), of the Actor: a TScriptInterface's is Target.GetObject()
+Asks.cpp:8:2: error: PUE0005: Mend takes 1 value, not 0
+    8 | 	IHurt::Execute_Mend(Next.GetObject());
+      | 	^
+Asks.cpp:9:2: error: PUE0007: IHurt has no event Hurt
+    9 | 	IHurt::Execute_Hurt(Tree, 2);
+      | 	^
+      = note: call it through the interface: Cast<IHurt>(Other)->Hurt(...). Execute_ is for a UFUNCTION(BlueprintNativeEvent)
+Asks.cpp:10:2: error: PUE0007: IHurt has no event Burn
+   10 | 	IHurt::Execute_Burn(Tree);
+      | 	^
+      = note: declare it in IHurt: UFUNCTION(BlueprintNativeEvent) void Burn();
+Asks.cpp:11:2: error: PUE0009: no simulated class that implements IHurt has Bless, so this does nothing
+   11 | 	IHurt::Execute_Bless(Tree);
+      | 	^
+      = note: give one it: virtual void Bless_Implementation() override;
+Asks.cpp:12:2: error: PUE0009: no simulated component implements IHurt, so this never finds one
+   12 | 	IHurt::Execute_Mend(Hat, 2);
+      | 	^
+      = note: an Actor does: Cast<IHurt>(Other) is the Actor as one
+Asks.cpp:13:22: error: PUE0005: this is int32, and what implements IHurt goes here, an Actor or a component of the match's
+   13 | 	IHurt::Execute_Mend(3, 2);
+      | 	                    ^
+Asks.cpp:14:9: error: PUE0005: a IHurt* isn't a ATree*
+   14 | 	Tree = Next;
+      | 	       ^
+      = note: write Cast<ATree>(...), which is nullptr where it's another class
+Asks.cpp:15:8: error: PUE0007: IHurt has no Hurts to call
+   15 | 	Next->Hurts(3);
+      | 	      ^
+      = note: did you mean 'Hurt'?
+Asks.cpp:16:8: error: PUE0005: Hurt takes 1 value, not 0
+   16 | 	Next->Hurt();
+      | 	      ^
+Asks.cpp:21:6: error: PUE0009: no simulated Actor implements IWorn, so this never finds one
+   21 | 	if (Cast<IWorn>(Tree))
+      | 	    ^
+      = note: a component does: Other->FindComponentByInterface<IWorn>() finds an Actor's
+Asks.cpp:25:6: error: PUE0009: no simulated component implements IHurt, so this never finds one
+   25 | 	if (FindComponentByInterface<IHurt>())
+      | 	    ^
+      = note: an Actor does: Cast<IHurt>(Other) is the Actor as one
+Asks.cpp:29:12: error: PUE0009: no simulated class implements IListed, so there's none to reach
+   29 | 	if (Tree->Implements<UListed>())
+      | 	          ^
+      = note: derive one that does from ASimulatedActor or USimulatedComponent: class ACrate : public ASimulatedActor, public IListed
+Asks.cpp:33:11: error: PUE0009: no simulated component implements IHurt, so this never finds one
+   33 | 	if (Hat->Implements<UHurt>())
+      | 	         ^
+      = note: an Actor does: Cast<IHurt>(Other) is the Actor as one
+Asks.cpp:37:12: error: PUE0005: Implements asks for an interface by its U name, Implements<UDamageable>(), and ATree is none of the project's
+   37 | 	if (Tree->Implements<ATree>())
+      | 	          ^
+Asks.cpp:41:21: error: PUE0009: no simulated class implements IListed, so there's none to reach
+   41 | 	if (IListed* Row = Cast<IListed>(Tree))
+      | 	                   ^
+      = note: derive one that does from ASimulatedActor or USimulatedComponent: class ACrate : public ASimulatedActor, public IListed
+Asks.cpp:45:2: error: PUE0004: simulated code can't hold TScriptInterface<IListed>
+   45 | 	List->Row();
+      | 	^
+      = note: no simulated class implements it: derive one that does from ASimulatedActor or USimulatedComponent
+Asks.cpp:46:2: error: PUE0009: no simulated Actor implements IWorn, so this never finds one
+   46 | 	UGameplayStatics::GetAllActorsWithInterface(this, UWorn::StaticClass(), Found);
+      | 	^
+      = note: a component does: Other->FindComponentByInterface<IWorn>() finds an Actor's
+Asks.cpp:47:52: error: PUE0005: the interface to look for is written by its name: UDamageable::StaticClass()
+   47 | 	UGameplayStatics::GetAllActorsWithInterface(this, ATree::StaticClass(), Found);
+      | 	                                                  ^
+Asks.cpp:48:11: error: PUE0002: IWorn::Slot is called on a IWorn
+   48 | 	Count += IWorn::Slot();
+      | 	         ^
+Asks.cpp:50:17: error: PUE0002: simulated code can't call GetComponentsByInterface: one component of an Actor's answers to an interface in a match
+   50 | 	Count += Tree->GetComponentsByInterface(UWorn::StaticClass()).Num();
+      | 	               ^
+      = note: write FindComponentByInterface<IDamageable>(), which is that one, or nullptr

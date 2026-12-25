@@ -1,0 +1,114 @@
+settings
+{
+    title = "Late";
+    tickRate = 30;
+    maxPlayers = 1;
+}
+
+component Clamp
+{
+    float height;
+    int updateAt;
+    int lateAt;
+}
+
+[Tick]
+[After(Clamp_Update, Hopper_Update, Leader_FixedUpdate, Leader_Update, Walker_Update)]
+system Clamp_LateUpdate(mut Clamp clamp, mut Stamps stamps)
+{
+    if (clamp.height > 3) clamp.height = 3;
+    stamps.next += 1;
+    clamp.lateAt = stamps.next;
+}
+
+[Tick]
+system Clamp_Update(mut Clamp clamp, mut Stamps stamps)
+{
+    clamp.height += 1;
+    stamps.next += 1;
+    clamp.updateAt = stamps.next;
+}
+
+component Follower
+{
+    Entity<Leader> leader;
+    float seen;
+    int lateAt;
+}
+
+[Tick]
+[After(Clamp_Update, Hopper_Update, Leader_FixedUpdate, Leader_Update, Walker_Update)]
+system Follower_LateUpdate(mut Follower follower, mut Stamps stamps, World world)
+{
+    follower.seen = world.Get<Leader>(follower.leader).x;
+    stamps.next += 1;
+    follower.lateAt = stamps.next;
+}
+
+component Hopper
+{
+    int hops;
+}
+
+[Tick]
+system Hopper_Update(mut Hopper hopper, mut Walker walker)
+{
+    Walker_Update_base(walker);
+    hopper.hops += 1;
+}
+
+component Leader
+{
+    float x;
+    int updateAt;
+    int fixedAt;
+}
+
+[Tick]
+system Leader_Update(mut Leader leader, mut Stamps stamps)
+{
+    leader.x += 1;
+    stamps.next += 1;
+    leader.updateAt = stamps.next;
+}
+
+[Tick]
+[FixedStep]
+system Leader_FixedUpdate(mut Leader leader, mut Stamps stamps)
+{
+    stamps.next += 1;
+    leader.fixedAt = stamps.next;
+}
+
+scene Main { }
+
+event(EarlySpawned) Support_Setup(with Main)
+{
+    var leader = Spawn(Leader);
+    Spawn(Follower { leader = leader });
+    Spawn(Clamp);
+    Spawn(Walker);
+    Spawn(Hopper, Walker);
+}
+
+component Walker
+{
+    int steps;
+}
+
+[Tick]
+system Walker_Update(mut Walker walker, without Hopper)
+{
+    walker.steps += 1;
+}
+
+singleton Stamps
+{
+    int next;
+}
+
+// `Walker.Update` as a function, for `base.Update(...)` in an override
+void Walker_Update_base(mut Walker walker)
+{
+    walker.steps += 1;
+}

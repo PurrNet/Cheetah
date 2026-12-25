@@ -1,0 +1,8 @@
+// expect: 'namespace' must be at the top of the file
+// expect: to put only some declarations in a namespace, use a block: 'namespace Name { ... }'
+scene Main { }
+namespace Combat
+{
+    component Health { int hp; }
+}
+namespace Game;

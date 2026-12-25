@@ -1,0 +1,14 @@
+// What a machine hears of the View of compiler/csharp/tests/identity-handed-entity: Bag.Remove's
+// `View(() => sound.Play());`, played on the object the method runs for, which each made event names. Unity's runner plays it on
+// that object; here a local handler keeps each object named, in the order heard, and identity_handed_entity_test.c
+// checks each is a Bag's, never the Station's that handed the Bag on.
+
+local singleton ShownHeard
+{
+    List<Entity> on;
+}
+
+local event(PurrShown_Game heard) HearShown(mut ShownHeard total)
+{
+    total.on.Add(heard.self);
+}

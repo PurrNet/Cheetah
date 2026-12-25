@@ -1,0 +1,19 @@
+// expect: 'Count' takes 3 arguments, not 2
+// expect: pass all of its queries, or none. A query can be left out if 'Count' only uses it after waiting
+component Foe { int hp; }
+component Mark { }
+component Hunter { bool started; int sum; float delay; }
+scene Main { }
+event(EarlySpawned) Setup(with Main) { Spawn(Foe, Mark); Spawn(Hunter); }
+async void Count(mut Hunter hunter, query (with Mark) marked, query (Foe foe) foes)
+{
+    await Wait.Ticks(1);
+    foreach (var m in marked) hunter.sum += 1;
+    foreach (var f in foes) hunter.sum += f.foe.hp;
+}
+system Start(mut Hunter hunter, query (Foe foe) foes)
+{
+    if (hunter.started) return;
+    hunter.started = true;
+    Count(hunter, foes);
+}

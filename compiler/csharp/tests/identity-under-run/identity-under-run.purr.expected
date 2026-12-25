@@ -1,0 +1,344 @@
+settings
+{
+    title = "Under";
+    tickRate = 30;
+    maxPlayers = 2;
+}
+
+scene Main { }
+
+component Level
+{
+    Prefab tree;
+}
+
+event(EarlySpawned) Level_OnEarlySpawned(Level level, without UnityEngine.Inactive)
+{
+    Spawn(level.tree);
+}
+
+component Part
+{
+    int n;
+}
+
+component Probe
+{
+    Entity<Part> a;
+    Entity<Part> leaf;
+    Entity<Part> c;
+    Entity b;
+    Prefab twig;
+    int ticks;
+    int first;
+    int fromA;
+    int fromB;
+    int fromBAll;
+    int every;
+    int everyAll;
+    int above;
+    int aboveAll;
+    int nearest;
+    int count;
+}
+
+[Tick]
+system Probe_OnTick(mut Probe probe, World world, without UnityEngine.Inactive)
+{
+    probe.ticks++;
+    probe.first = Probe_Number(world, FirstUnderWithPart(world, this));
+    probe.fromA = Probe_Number(world, FirstUnderWithPart(world, probe.a));
+    probe.fromB = world.Exists(probe.b) ? Probe_Number(world, FirstUnderWithPart(world, probe.b)) : -1;
+    probe.fromBAll = world.Exists(probe.b) ? Probe_Number(world, FirstUnderWithPartOnOrOff(world, probe.b)) : -1;
+    probe.every = Probe_Digits(world, AllUnderWithPart(world, this));
+    probe.everyAll = Probe_Digits(world, AllUnderWithPartOnOrOff(world, this));
+    probe.above = world.Has<Part>(probe.leaf) ? Probe_Digits(world, AllAboveWithPart(world, probe.leaf)) : -1;
+    probe.aboveAll = world.Has<Part>(probe.leaf) ? Probe_Digits(world, AllAboveWithPartOnOrOff(world, probe.leaf)) : -1;
+    probe.nearest = world.Exists(probe.b) ? Probe_Number(world, FirstAboveWithPartOnOrOff(world, probe.b)) : -1;
+    probe.count = AllUnderWithPartOnOrOff(world, this).count;
+    if (probe.ticks == 2)
+    {
+        probe.b.Add(UnityEngine.InactiveSelf);
+        probe.b.Send(UnityEngine.Settle { of = probe.b });
+    }
+    if (probe.ticks == 3)
+    {
+        probe.leaf.Add(UnityEngine.InactiveSelf);
+        probe.leaf.Send(UnityEngine.Settle { of = probe.leaf });
+    }
+    if (probe.ticks == 4)
+    {
+        for (var child = world.FirstChild(probe.a); child != default; child = world.NextSibling(child)) child.Destroy();
+    }
+    if (probe.ticks == 5)
+    {
+        probe.b.Destroy();
+        probe.b = default;
+    }
+    if (probe.ticks == 6) UnityPlaced(Spawn(probe.twig), probe.c, false);
+}
+
+int Probe_Number(World world, Entity<Part> p)
+{
+    return !world.TryGet<Part>(p, out var part) ? 0 : part.n;
+}
+
+int Probe_Digits(World world, List<Entity<Part>> parts)
+{
+    mut int v = 0;
+    foreach (var p in parts) v = v * 10 + world.Get<Part>(p).n;
+    return v;
+}
+
+// Unity's GetComponentsInParent<Part>(): every entity with a Part from `from` up its parents, `from` first, passing
+// over the entities that are off. A chain of parents from bytes that comes back on itself ends where the walk meets
+// `mark` again.
+List<Entity<Part>> AllAboveWithPart(World world, Entity from)
+{
+    Entity none = default;
+    mut List<Entity<Part>> found = [];
+    mut var at = from;
+    mut var mark = from;
+    mut var span = 1;
+    mut var walked = 0;
+    while (at != none)
+    {
+        if (!world.Has<UnityEngine.Inactive>(at) && world.Has<Part>(at))
+            found.Add(Entity<Part>(at));
+        at = world.Parent(at);
+        walked += 1;
+        if (at == mark)
+            break;
+        if (walked == span)
+        {
+            mark = at;
+            span = span * 2;
+            walked = 0;
+        }
+    }
+    return found;
+}
+
+// Unity's GetComponentsInParent<Part>(true): every entity with a Part from `from` up its parents, `from` first. A chain
+// of parents from bytes that comes back on itself ends where the walk meets `mark` again.
+List<Entity<Part>> AllAboveWithPartOnOrOff(World world, Entity from)
+{
+    Entity none = default;
+    mut List<Entity<Part>> found = [];
+    mut var at = from;
+    mut var mark = from;
+    mut var span = 1;
+    mut var walked = 0;
+    while (at != none)
+    {
+        if (world.Has<Part>(at))
+            found.Add(Entity<Part>(at));
+        at = world.Parent(at);
+        walked += 1;
+        if (at == mark)
+            break;
+        if (walked == span)
+        {
+            mark = at;
+            span = span * 2;
+            walked = 0;
+        }
+    }
+    return found;
+}
+
+// Unity's GetComponentsInChildren<Part>(): every entity with a Part from `from` down, `from` first and then each child
+// and what is under it, depth first in Unity's order, passing over the entities that are off and what is under them.
+// The walk goes down to a child only where it names the entity above as its parent, and never back to `from`, so it
+// ends whatever links a world from bytes holds.
+List<Entity<Part>> AllUnderWithPart(World world, Entity from)
+{
+    mut List<Entity<Part>> found = [];
+    mut var at = from;
+    while (at != default)
+    {
+        var on = !world.Has<UnityEngine.Inactive>(at);
+        if (on && world.Has<Part>(at))
+            found.Add(Entity<Part>(at));
+        at = world.NextUnder(from, at, on);
+    }
+    return found;
+}
+
+// Unity's GetComponentsInChildren<Part>(true): every entity with a Part from `from` down, `from` first and then each
+// child and what is under it, depth first in Unity's order. The walk goes down to a child only where it names the
+// entity above as its parent, and never back to `from`, so it ends whatever links a world from bytes holds.
+List<Entity<Part>> AllUnderWithPartOnOrOff(World world, Entity from)
+{
+    mut List<Entity<Part>> found = [];
+    mut var at = from;
+    while (at != default)
+    {
+        if (world.Has<Part>(at))
+            found.Add(Entity<Part>(at));
+        at = world.NextUnder(from, at, true);
+    }
+    return found;
+}
+
+// Unity's GetComponentInParent<Part>(true): the nearest entity with a Part, from `from` up its parents; none where
+// there is none. A chain of parents from bytes that comes back on itself ends where the walk meets `mark` again.
+Entity<Part> FirstAboveWithPartOnOrOff(World world, Entity from)
+{
+    Entity none = default;
+    mut var at = from;
+    mut var mark = from;
+    mut var span = 1;
+    mut var walked = 0;
+    while (at != none)
+    {
+        if (world.Has<Part>(at))
+            return Entity<Part>(at);
+        at = world.Parent(at);
+        walked += 1;
+        if (at == mark)
+            break;
+        if (walked == span)
+        {
+            mark = at;
+            span = span * 2;
+            walked = 0;
+        }
+    }
+    return Entity<Part>(none);
+}
+
+// Unity's GetComponentInChildren<Part>(): the first entity with a Part from `from` down, `from` first and then each
+// child and what is under it, depth first in Unity's order, passing over the entities that are off and what is under
+// them; none where there is none. The walk goes down to a child only where it names the entity above as its parent, and
+// never back to `from`, so it ends whatever links a world from bytes holds.
+Entity<Part> FirstUnderWithPart(World world, Entity from)
+{
+    Entity none = default;
+    mut var at = from;
+    while (at != default)
+    {
+        var on = !world.Has<UnityEngine.Inactive>(at);
+        if (on && world.Has<Part>(at))
+            return Entity<Part>(at);
+        at = world.NextUnder(from, at, on);
+    }
+    return Entity<Part>(none);
+}
+
+// Unity's GetComponentInChildren<Part>(true): the first entity with a Part from `from` down, `from` first and then each
+// child and what is under it, depth first in Unity's order; none where there is none. The walk goes down to a child
+// only where it names the entity above as its parent, and never back to `from`, so it ends whatever links a world from
+// bytes holds.
+Entity<Part> FirstUnderWithPartOnOrOff(World world, Entity from)
+{
+    Entity none = default;
+    mut var at = from;
+    while (at != default)
+    {
+        if (world.Has<Part>(at))
+            return Entity<Part>(at);
+        at = world.NextUnder(from, at, true);
+    }
+    return Entity<Part>(none);
+}
+
+// Unity's Instantiate(original, parent): the new entity, under `parent` when the tick ends.
+Entity UnityPlaced(Entity made, Entity parent, bool worldPositionStays)
+{
+    made.SetParent(parent, worldPositionStays);
+    made.Send(UnityEngine.Settle { of = made });
+    return made;
+}
+
+// Unity's objects that are off: an entity has InactiveSelf while `activeSelf` is false, and Inactive while
+// `activeInHierarchy` is (what Unity runs no method of); Unawoken while it was never on (Unity sent it no
+// Awake). A turn sends it Enabling or Disabling where Unity's messages hear them
+namespace UnityEngine
+{
+    [Sparse] component InactiveSelf { }
+    component Inactive { }
+    [Sparse] component Unawoken { }
+
+    // Where objects are under others, a turn and a change of parent send the object Settle: its place in the scene,
+    // and that of every object under it, is worked out again as its turn in the tick's queue comes
+    event Settle { Entity of; }
+
+    // Whether an object above `at` is off by its own flag. A chain of parents from bytes that comes back on itself
+    // ends where the walk meets `mark` again.
+    bool AboveOff(World world, Entity at)
+    {
+        mut var up = world.Parent(at);
+        mut var mark = up;
+        mut var span = 1;
+        mut var walked = 0;
+        while (up != default)
+        {
+            if (world.Has<InactiveSelf>(up))
+                return true;
+            up = world.Parent(up);
+            walked += 1;
+            if (up == mark)
+                return false;
+            if (walked == span)
+            {
+                mark = up;
+                span = span * 2;
+                walked = 0;
+            }
+        }
+        return false;
+    }
+
+    // `of` and every object under it, depth first in Unity's order, passing over what is under an object off by its
+    // own flag: each is off where `of` or an object above it is off by its own, and on where none is. Each is told and
+    // given what it is, where it was so already too: what hears a turn runs only where it changes, and the last word
+    // the tick says of an object is the one it ends with. One going on is told as the walk reaches it, before what is
+    // under it; one going off as the walk leaves it, after what is under it (Unity's OnEnable comes before its
+    // children's, and its OnDisable after theirs). The walk goes down to a child only where it names the entity above
+    // as its parent, and never back to `of`, so it ends whatever links a world from bytes holds.
+    event(Settle settle) Settled(World world)
+    {
+        Entity none = default;
+        var from = settle.of;
+        bool off = world.Has<InactiveSelf>(from) || AboveOff(world, from);
+        mut var at = from;
+        while (true)
+        {
+            if (!off)
+            {
+                at.Remove(Inactive, Unawoken);
+            }
+            mut var down = world.FirstChild(at);
+            while (down != none && down != from && world.Parent(down) == at && world.Has<InactiveSelf>(down))
+                down = world.NextSibling(down);
+            if (down != none && down != from && world.Parent(down) == at)
+            {
+                at = down;
+                continue;
+            }
+            // `at` is left, everything under it told; then the one after it, or after the nearest above it that has one
+            while (true)
+            {
+                if (at == none)
+                    return;
+                if (off)
+                {
+                    at.Add(Inactive);
+                }
+                if (at == from)
+                    return;
+                mut var after = world.NextSibling(at);
+                var above = world.Parent(at);
+                while (after != none && after != from && world.Parent(after) == above && world.Has<InactiveSelf>(after))
+                    after = world.NextSibling(after);
+                if (after != none && after != from && world.Parent(after) == above)
+                {
+                    at = after;
+                    break;
+                }
+                at = above;
+            }
+        }
+    }
+}

@@ -1,0 +1,216 @@
+{ "version": 1, "assembly": "Game",
+  "identities": [
+    { "name": "Alarm", "class": "Alarm", "file": "Alarm.cs", "line": 9, "transform": true,
+      "fields": [
+        { "name": "age", "key": "age", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "rangAt", "key": "rangAt", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "facedAt", "key": "facedAt", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "bothAt", "key": "bothAt", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "heard", "key": "heard", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "stock", "key": "stock", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "ahead", "key": "ahead", "kind": "state", "serialized": true, "shape": 1 }
+      ],
+      "requires": [],
+      "methods": [{ "purr": "Alarm_OnTick", "method": "OnTick", "kind": "simulate", "line": 16 }, { "purr": "Alarm_Ring_Invoke", "method": "Ring", "kind": "on", "line": 33 }, { "purr": "Alarm_Face_Invoke", "method": "Face", "kind": "on", "line": 39 }, { "purr": "Alarm_Both_Invoke", "method": "Both", "kind": "on", "line": 45 }, { "purr": "Alarm_Stock_Invoke", "method": "Stock", "kind": "on", "line": 28 }],
+      "commands": [],
+      "statics": { "singleton": "AlarmStatics", "fields": [{ "name": "Rung", "key": "Rung", "kind": "state", "shape": 0 }] } },
+    { "name": "Bank", "class": "Bank", "file": "Bank.cs", "line": 6, "transform": false,
+      "fields": [
+        { "name": "startMoney", "key": "startMoney", "kind": "state", "serialized": true, "shape": 0, "default": "400" },
+        { "name": "spent", "key": "spent", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "warned", "key": "warned", "kind": "local", "serialized": true, "lowered": "none", "shape": 0 }
+      ],
+      "requires": [],
+      "methods": [{ "purr": "Bank_Setup", "method": "Setup", "kind": "on", "line": 25 }, { "purr": "Bank_Watch", "method": "Watch", "kind": "simulate", "line": 33 }, { "purr": "Bank_Count", "method": "Count", "kind": "simulate", "line": 42 }],
+      "commands": [],
+      "views": [{ "method": "Show", "kind": "view", "takes": [], "line": 61 }],
+      "statics": { "singleton": "BankStatics", "fields": [{ "name": "Money", "key": "Money", "kind": "state", "shape": 0 }, { "name": "Lives", "key": "Lives", "kind": "state", "shape": 0, "default": "20" }, { "name": "Rounds", "key": "<Rounds>k__BackingField", "kind": "state", "shape": 0 }, { "name": "wind", "key": "wind", "kind": "state", "shape": 1, "default": "float3(1, 0, 0)" }, { "name": "over", "key": "over", "kind": "state", "shape": 2 }, { "name": "payments", "key": "payments", "kind": "state", "shape": 3, "default": "[]" }] } },
+    { "name": "Camp", "class": "Camp", "file": "Camp.cs", "line": 4, "transform": false,
+      "fields": [
+        { "name": "mark", "key": "mark", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "seen", "key": "seen", "kind": "state", "serialized": true, "shape": 0 }
+      ],
+      "requires": [],
+      "methods": [{ "purr": "Camp_Warm", "method": "Warm", "kind": "simulate", "line": 20 }],
+      "commands": [],
+      "statics": { "singleton": "CampStatics", "fields": [{ "name": "Home", "key": "Home", "kind": "state", "shape": 4, "plain": true }, { "name": "Fires", "key": "Fires", "kind": "state", "shape": 0 }] } },
+    { "name": "Creep", "class": "Creep", "file": "Creep.cs", "line": 7, "transform": true,
+      "fields": [
+        { "name": "health", "key": "health", "kind": "state", "serialized": true, "shape": 0, "default": "10" },
+        { "name": "bounty", "key": "bounty", "kind": "state", "serialized": true, "shape": 0, "default": "25" },
+        { "name": "at", "key": "at", "kind": "state", "serialized": true, "shape": 1 }
+      ],
+      "requires": [],
+      "methods": [{ "purr": "Creep_Tick", "method": "Tick", "kind": "simulate", "line": 27 }],
+      "commands": [] },
+    { "name": "Fallen", "class": "Fallen", "file": "Fallen.cs", "line": 7, "transform": false,
+      "fields": [
+        { "name": "life", "key": "life", "kind": "state", "serialized": true, "shape": 0, "default": "2" },
+        { "name": "ever", "key": "ever", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "here", "key": "here", "kind": "state", "serialized": true, "shape": 0 }
+      ],
+      "requires": [],
+      "methods": [{ "purr": "Fallen_Begin", "method": "Begin", "kind": "on", "line": 16 }, { "purr": "Fallen_Tick", "method": "Tick", "kind": "simulate", "line": 19 }],
+      "commands": [],
+      "statics": { "singleton": "FallenStatics", "fields": [{ "name": "Ever", "key": "Ever", "kind": "state", "shape": 6, "default": "[]" }] } },
+    { "name": "Fan", "class": "Fan", "file": "Fan.cs", "line": 7, "transform": false,
+      "fields": [
+        { "name": "best", "key": "best", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "cheers", "key": "cheers", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "first", "key": "first", "kind": "state", "serialized": true, "shape": 2 }
+      ],
+      "requires": [],
+      "methods": [{ "purr": "Fan_OnSpawned", "method": "OnSpawned", "kind": "on", "line": 15 }, { "purr": "Fan_OnTick", "method": "OnTick", "kind": "simulate", "line": 17 }],
+      "commands": [],
+      "statics": { "singleton": "FanStatics", "fields": [{ "name": "First", "key": "First", "kind": "state", "shape": 7 }] } },
+    { "name": "Herald", "class": "Herald", "file": "Herald.cs", "line": 8, "transform": false,
+      "fields": [
+        { "name": "age", "key": "age", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "before", "key": "before", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "after", "key": "after", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "seenScore", "key": "seenScore", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "heardThen", "key": "heardThen", "kind": "state", "serialized": true, "shape": 0 }
+      ],
+      "requires": [],
+      "methods": [{ "purr": "Herald_OnTick", "method": "OnTick", "kind": "simulate", "line": 14 }],
+      "commands": [],
+      "statics": { "singleton": "HeraldStatics", "fields": [{ "name": "Heard", "key": "Heard", "kind": "state", "shape": 0 }] } },
+    { "name": "Hub", "class": "Hub", "file": "Hub.cs", "line": 8, "transform": false,
+      "fields": [
+        { "name": "mark", "key": "mark", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "quits", "key": "quits", "kind": "state", "serialized": true, "shape": 2 }
+      ],
+      "requires": [],
+      "keeps": { "file": "Hub.cs", "line": 29 },
+      "methods": [{ "purr": "Hub_Leave", "method": "Leave", "kind": "simulate", "line": 16 }],
+      "commands": [],
+      "statics": { "singleton": "HubStatics", "fields": [{ "name": "Instance", "key": "Instance", "kind": "state", "shape": 8, "plain": true }] } },
+    { "name": "Keeper", "class": "Keeper", "file": "Keeper.cs", "line": 7, "transform": false,
+      "fields": [
+        { "name": "score", "key": "score", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "life", "key": "life", "kind": "state", "serialized": true, "shape": 0 }
+      ],
+      "requires": [],
+      "keeps": { "file": "Keeper.cs", "line": 22 },
+      "methods": [{ "purr": "Keeper_OnEarlySpawned", "method": "OnEarlySpawned", "kind": "on", "line": 14 }, { "purr": "Keeper_OnDestroyed", "method": "OnDestroyed", "kind": "on", "line": 26 }, { "purr": "Keeper_OnTick", "method": "OnTick", "kind": "simulate", "line": 31 }],
+      "commands": [],
+      "statics": { "singleton": "KeeperStatics", "fields": [{ "name": "Instance", "key": "<Instance>k__BackingField", "kind": "state", "shape": 9 }] } },
+    { "name": "Lead", "class": "Lead", "file": "Lead.cs", "line": 4, "transform": false,
+      "fields": [
+        { "name": "mark", "key": "mark", "kind": "state", "serialized": true, "shape": 0 }
+      ],
+      "requires": [],
+      "methods": [],
+      "commands": [],
+      "statics": { "singleton": "LeadStatics", "fields": [{ "name": "Current", "key": "<Current>k__BackingField", "kind": "state", "shape": 10, "plain": true }] } },
+    { "name": "Looks", "class": "Looks", "file": "Looks.cs", "line": 4, "transform": false,
+      "fields": [
+        { "name": "hub", "key": "hub", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "lead", "key": "lead", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "camp", "key": "camp", "kind": "state", "serialized": true, "shape": 0 }
+      ],
+      "requires": [],
+      "methods": [{ "purr": "Looks_Look", "method": "Look", "kind": "simulate", "line": 11 }],
+      "commands": [] },
+    { "name": "Manager", "class": "Manager", "file": "Manager.cs", "line": 6, "transform": false,
+      "fields": [
+        { "name": "score", "key": "score", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "over", "key": "over", "kind": "state", "serialized": true, "shape": 2 },
+        { "name": "quits", "key": "quits", "kind": "state", "serialized": true, "shape": 2 },
+        { "name": "heralded", "key": "heralded", "kind": "state", "serialized": true, "shape": 0 }
+      ],
+      "requires": [],
+      "keeps": { "file": "Manager.cs", "line": 25 },
+      "methods": [{ "purr": "Manager_Init", "method": "Init", "kind": "on", "line": 17 }, { "purr": "Manager_Leave", "method": "Leave", "kind": "simulate", "line": 35 }, { "purr": "Manager_Gone", "method": "Gone", "kind": "on", "line": 41 }],
+      "commands": [],
+      "statics": { "singleton": "ManagerStatics", "fields": [{ "name": "Instance", "key": "<Instance>k__BackingField", "kind": "state", "shape": 11 }] } },
+    { "name": "Node", "class": "Node", "file": "Node.cs", "line": 7, "transform": false,
+      "fields": [
+        { "name": "amount", "key": "amount", "kind": "state", "serialized": true, "shape": 0, "default": "100" },
+        { "name": "rank", "key": "rank", "kind": "state", "serialized": true, "shape": 0 }
+      ],
+      "requires": [],
+      "methods": [{ "purr": "Node_Init", "method": "Init", "kind": "on", "line": 15 }, { "purr": "Node_Rank", "method": "Rank", "kind": "simulate", "line": 40 }],
+      "commands": [] },
+    { "name": "Scorer", "class": "Scorer", "file": "Scorer.cs", "line": 5, "transform": false,
+      "fields": [
+        { "name": "seen", "key": "seen", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "marked", "key": "marked", "kind": "state", "serialized": true, "shape": 12 }
+      ],
+      "requires": [],
+      "methods": [{ "purr": "Scorer_Read", "method": "Read", "kind": "simulate", "line": 11 }, { "purr": "Scorer_Score", "method": "Score", "kind": "simulate", "line": 19 }, { "purr": "Scorer_Paid", "method": "Paid", "kind": "on", "line": 26 }, { "purr": "Scorer_Joined", "method": "Joined", "kind": "on", "line": 33 }],
+      "commands": [] },
+    { "name": "Squad", "class": "Squad", "file": "Squad.cs", "line": 6, "transform": false,
+      "fields": [
+        { "name": "rank", "key": "rank", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "leads", "key": "leads", "kind": "state", "serialized": true, "shape": 2 }
+      ],
+      "requires": [],
+      "methods": [{ "purr": "Squad_Join", "method": "Join", "kind": "on", "line": 14 }, { "purr": "Squad_Leave", "method": "Leave", "kind": "on", "line": 20 }, { "purr": "Squad_Lead", "method": "Lead", "kind": "simulate", "line": 26 }],
+      "commands": [],
+      "statics": { "singleton": "SquadStatics", "fields": [{ "name": "Members", "key": "Members", "kind": "state", "shape": 14, "default": "[]" }] } },
+    { "name": "Tower", "class": "Tower", "file": "Tower.cs", "line": 5, "transform": true,
+      "fields": [
+        { "name": "range", "key": "range", "kind": "state", "serialized": true, "shape": 15, "default": "3" },
+        { "name": "target", "key": "target", "kind": "state", "serialized": true, "shape": 12 },
+        { "name": "inRange", "key": "inRange", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "alive", "key": "alive", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "total", "key": "total", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "strongest", "key": "strongest", "kind": "state", "serialized": true, "shape": 0 }
+      ],
+      "requires": [],
+      "methods": [{ "purr": "Tower_Scan", "method": "Scan", "kind": "simulate", "line": 16 }, { "purr": "Tower_Tally", "method": "Tally", "kind": "simulate", "line": 27 }, { "purr": "Tower_Alive", "method": "Alive", "kind": "simulate", "line": 34 }, { "purr": "Tower_Strongest", "method": "Strongest", "kind": "simulate", "line": 47 }, { "purr": "Tower_Aim", "method": "Aim", "kind": "simulate", "line": 72 }],
+      "commands": [] },
+    { "name": "ViaGuard", "class": "ViaGuard", "file": "ViaGuard.cs", "line": 4, "transform": false,
+      "fields": [
+        { "name": "seen", "key": "seen", "kind": "state", "serialized": true, "shape": 0 }
+      ],
+      "requires": [],
+      "methods": [{ "purr": "ViaGuard_Read", "method": "Read", "kind": "simulate", "line": 9 }],
+      "commands": [] },
+    { "name": "ViaInstance", "class": "ViaInstance", "file": "ViaInstance.cs", "line": 6, "transform": false,
+      "fields": [
+        { "name": "seen", "key": "seen", "kind": "state", "serialized": true, "shape": 0 }
+      ],
+      "requires": [],
+      "methods": [{ "purr": "ViaInstance_Read", "method": "Read", "kind": "simulate", "line": 11 }],
+      "commands": [] },
+    { "name": "Wisp", "class": "Wisp", "file": "Wisp.cs", "line": 9, "transform": false,
+      "fields": [
+        { "name": "glow", "key": "glow", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "life", "key": "life", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "seen", "key": "seen", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "ever", "key": "ever", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "thin", "key": "thin", "kind": "state", "serialized": true, "shape": 2 }
+      ],
+      "requires": [],
+      "methods": [{ "purr": "Wisp_OnEnabled", "method": "OnEnabled", "kind": "on", "line": 31 }, { "purr": "Wisp_OnDestroyed", "method": "OnDestroyed", "kind": "on", "line": 34 }, { "purr": "Wisp_OnTick", "method": "OnTick", "kind": "simulate", "line": 40 }],
+      "commands": [],
+      "statics": { "singleton": "WispStatics", "fields": [{ "name": "Gone", "key": "Gone", "kind": "state", "shape": 0 }, { "name": "Brightest", "key": "Brightest", "kind": "state", "shape": 16 }] } }
+  ],
+  "shapes": [
+    { "form": "number", "type": "int" },
+    { "form": "float3", "type": "float3", "cs": "UnityEngine.Vector3" },
+    { "form": "bool", "type": "bool" },
+    { "form": "list", "type": "List<int>", "element": 0 },
+    { "form": "entity", "type": "Entity", "of": "Camp" },
+    { "form": "entity", "type": "Entity", "of": "Fallen" },
+    { "form": "list", "type": "List<Entity>", "element": 5 },
+    { "form": "entity", "type": "Entity", "of": "Fan" },
+    { "form": "entity", "type": "Entity", "of": "Hub" },
+    { "form": "entity", "type": "Entity", "of": "Keeper" },
+    { "form": "entity", "type": "Entity", "of": "Lead" },
+    { "form": "entity", "type": "Entity", "of": "Manager" },
+    { "form": "entity", "type": "Entity", "of": "Creep" },
+    { "form": "entity", "type": "Entity", "of": "Squad" },
+    { "form": "list", "type": "List<Entity>", "element": 13 },
+    { "form": "number", "type": "float" },
+    { "form": "entity", "type": "Entity", "of": "Wisp" }
+  ],
+  "enums": [],
+  "clipEvents": [
+    { "function": "Paid", "type": "Paid", "float": null, "int": null, "string": null }
+  ],
+  "classes": [
+    { "name": "Game", "class": "Game", "file": "Game.cs", "line": 38, "methods": [{ "purr": "Game_Setup", "method": "Setup", "kind": "on", "line": 41 }, { "purr": "Game_Rounds", "method": "Rounds", "kind": "simulate", "line": 79 }, { "purr": "Game_Fill", "method": "Fill", "kind": "simulate", "line": 86 }, { "purr": "Game_ByHand", "method": "ByHand", "kind": "simulate", "line": 99 }, { "purr": "Game_ByNothing", "method": "ByNothing", "kind": "simulate", "line": 102 }], "commands": [] }
+  ] }

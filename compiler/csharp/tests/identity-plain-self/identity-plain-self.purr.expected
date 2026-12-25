@@ -1,0 +1,32 @@
+settings
+{
+    title = "Plain self";
+    tickRate = 30;
+    maxPlayers = 1;
+}
+
+component Player
+{
+    int hp = 3;
+}
+
+[Tick]
+system Player_Tick(mut Player player)
+{
+    player.hp -= 1;
+    if (player.hp == 0) Send(PurrShown_Game { self = this, line = 1325978954 });
+}
+
+scene Main { }
+
+event(EarlySpawned) Support_Setup(with Main)
+{
+    Spawn(Player);
+}
+
+[Shown]
+event PurrShown_Game
+{
+    Entity self;
+    int line;
+}

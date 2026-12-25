@@ -1,0 +1,75 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://tests/shapes/lever2d.gd" id="lever"]
+[ext_resource type="Script" path="res://tests/shapes/hero2d.gd" id="hero"]
+[ext_resource type="Script" path="res://tests/shapes/ghost2d.gd" id="ghost"]
+
+[sub_resource type="RectangleShape2D" id="floor"]
+size = Vector2(4000, 40)
+
+[sub_resource type="RectangleShape2D" id="standing"]
+size = Vector2(20, 60)
+
+[sub_resource type="RectangleShape2D" id="beam"]
+size = Vector2(40, 40)
+
+[sub_resource type="RectangleShape2D" id="wall"]
+size = Vector2(20, 200)
+
+[sub_resource type="CircleShape2D" id="ball"]
+radius = 10.0
+
+[node name="Rig" type="Node2D"]
+
+[node name="Floor" type="StaticBody2D" parent="."]
+position = Vector2(0, 520)
+
+[node name="Shape" type="CollisionShape2D" parent="Floor"]
+shape = SubResource("floor")
+
+[node name="Bridge" type="StaticBody2D" parent="."]
+position = Vector2(0, 300)
+
+[node name="Hull" type="CollisionPolygon2D" parent="Bridge"]
+polygon = PackedVector2Array(-50, -40, -30, -40, -30, 0, 30, 0, 30, -40, 50, -40, 50, 20, -50, 20)
+
+[node name="Lever" type="Node2D" parent="." node_paths=PackedStringArray("hull")]
+script = ExtResource("lever")
+hull = NodePath("../Bridge/Hull")
+
+[node name="Ball" type="RigidBody2D" parent="."]
+position = Vector2(0, 285)
+
+[node name="Shape" type="CollisionShape2D" parent="Ball"]
+shape = SubResource("ball")
+
+[node name="Hero" type="CharacterBody2D" parent="."]
+position = Vector2(-110, 469)
+script = ExtResource("hero")
+
+[node name="Standing" type="CollisionShape2D" parent="Hero"]
+shape = SubResource("standing")
+
+[node name="Crouched" type="CollisionShape2D" parent="Hero"]
+position = Vector2(0, 20)
+shape = SubResource("ball")
+disabled = true
+
+[node name="Beam" type="StaticBody2D" parent="."]
+position = Vector2(0, 440)
+
+[node name="Shape" type="CollisionShape2D" parent="Beam"]
+shape = SubResource("beam")
+
+[node name="Ghost" type="CharacterBody2D" parent="."]
+position = Vector2(700, 300)
+script = ExtResource("ghost")
+
+[node name="Shape" type="CollisionShape2D" parent="Ghost"]
+shape = SubResource("ball")
+
+[node name="Wall" type="StaticBody2D" parent="."]
+position = Vector2(800, 300)
+
+[node name="Shape" type="CollisionShape2D" parent="Wall"]
+shape = SubResource("wall")

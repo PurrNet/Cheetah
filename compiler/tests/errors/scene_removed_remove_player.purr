@@ -1,0 +1,4 @@
+// expect: Scene has no 'RemovePlayer'. It has Load, Switch, Unload, IsPrepared, Finish, JoinAgain, Keep and Of
+// expect: choose who sees a scene with Visibility.Set(group, audience), using its root's Visibility group
+scene Main { }
+event(EarlySpawned) Setup(with Main) { Scene.RemovePlayer(this, PlayerID(0)); }

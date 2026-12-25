@@ -1,0 +1,4 @@
+// expect: '}' after the tree's root: a tree has one
+component Guard { int mode; }
+system Think(mut Guard guard, Time time) { tree (guard.mind, time.tick) { See(guard); Go(guard); } }
+scene Main { }

@@ -1,0 +1,133 @@
+settings
+{
+    title = "Own places";
+    tickRate = 30;
+    maxPlayers = 2;
+}
+
+component Facing
+{
+    float3 ahead;
+    float3 point;
+    float3 size;
+    quaternion facing;
+}
+
+[Tick]
+system Facing_Look(Transform transform, mut Facing facing, World world)
+{
+    var ownParents = world.ParentToWorld(this);
+    var ownRotation = Math.Mul(UnityRotationOf(ownParents), transform.localRotation);
+    facing.ahead = transform.position + Math.Forward(ownRotation);
+    facing.facing = ownRotation;
+    facing.point = Math.Transform(Math.Mul(ownParents, float4x4.TRS(transform.localPosition, transform.localRotation, transform.localScale)), float3(0, 1, 0));
+    facing.size = UnityLossyScale(ownParents, transform.localRotation, transform.localScale);
+}
+
+scene Main { }
+
+event(EarlySpawned) Game_Setup(with Main)
+{
+    Spawn(Still);
+    Spawn(Facing, Transform);
+    var walker = Spawn(Walker, Transform);
+    Spawn(Rooted { other = walker });
+}
+
+component Rooted
+{
+    Entity<Walker> other;
+    bool held;
+    bool top;
+    bool under;
+}
+
+[Tick]
+system Rooted_Ask(mut Rooted rooted, World world)
+{
+    rooted.held = world.Parent(this) != default;
+    rooted.top = UnityRootOf(world, this) == this;
+    rooted.under = UnityIsChildOf(world, this, rooted.other);
+}
+
+component Still
+{
+    int ticks;
+}
+
+[Tick]
+system Still_Count(mut Still still)
+{
+    still.ticks++;
+}
+
+component Walker
+{
+    float speed = 2;
+    float3 ahead;
+}
+
+[Tick]
+system Walker_Tick(mut Transform transform, mut Walker walker, Time time, World world)
+{
+    Walker_Move(transform, walker, time, world.ParentToWorld(this));
+    walker.ahead = Walker_Ahead(transform, world.ParentToWorld(this), walker.speed);
+}
+
+void Walker_Move(mut Transform transform, Walker walker, Time time, float4x4 parents)
+{
+    Walker_Step(transform, walker, parents, time.delta);
+}
+
+float3 Walker_Ahead(Transform transform, float4x4 parents, float far)
+{
+    return transform.position + Math.Forward(Math.Mul(UnityRotationOf(parents), transform.localRotation)) * far;
+}
+
+void Walker_Step(mut Transform transform, Walker walker, float4x4 parents, float seconds)
+{
+    transform.position += Math.Forward(Math.Mul(UnityRotationOf(parents), transform.localRotation)) * walker.speed * seconds;
+}
+
+// Unity's transform.IsChildOf(parent): whether `parent` is the entity or is above it, at any depth.
+bool UnityIsChildOf(World world, Entity child, Entity parent)
+{
+    mut var at = child;
+    while (at != default)
+    {
+        if (at == parent)
+            return true;
+        at = world.Parent(at);
+    }
+    return false;
+}
+
+// Unity's transform.lossyScale: the entity's matrix in the world with its rotation in the world taken out, of
+// which Unity keeps the three numbers along the axes. `above` is what is above the entity (world.ParentToWorld).
+float3 UnityLossyScale(float4x4 above, quaternion rotation, float3 scale)
+{
+    var matrix = Math.Mul(above, float4x4.TRS(float3(0, 0, 0), rotation, scale));
+    var turned = float3x3(Math.Mul(UnityRotationOf(above), rotation));
+    return float3(Math.Dot(turned.c0, matrix.c0.xyz), Math.Dot(turned.c1, matrix.c1.xyz), Math.Dot(turned.c2, matrix.c2.xyz));
+}
+
+// Unity's transform.root: the entity at the top of what `from` is under; itself where it has no parent.
+Entity UnityRootOf(World world, Entity from)
+{
+    mut var at = from;
+    mut var above = world.Parent(at);
+    while (above != default)
+    {
+        at = above;
+        above = world.Parent(at);
+    }
+    return at;
+}
+
+// The rotation of what a matrix places: where its z axis points, with its y axis up. Unity's transform.rotation
+// of an entity is this of what is above it (world.ParentToWorld), before its own localRotation. Under a parent
+// that is turned and scaled unevenly Unity's differs: it keeps each parent's rotation whatever the scales do.
+quaternion UnityRotationOf(float4x4 matrix)
+{
+    return quaternion.LookRotation(matrix.c2.xyz, matrix.c1.xyz);
+}

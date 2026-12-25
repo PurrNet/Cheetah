@@ -1,0 +1,3 @@
+// expect: a worker can't have 'mut' or 'out' parameters: return the result instead
+local worker int Build(mut int value) { return value; }
+scene Main;

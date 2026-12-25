@@ -1,0 +1,26 @@
+Bank.cs: ported
+Builder.cs: left alone: `Builder` looks like presentation: it uses `Text` (UnityEngine.UI, line 8). Name the file by itself to port it anyway.
+Selection.cs: left alone: `Selection` looks like presentation: it uses `Camera` (UnityEngine, line 7). Name the file by itself to port it anyway.
+Unit.cs: ported
+
+Done:
+  Bank.cs:1: using: `using PurrNet.Cheetah;`: for `SimulatedIdentity`, `[Simulate]`, `[On<T>]` and `[Command]`.
+  Bank.cs:5: simulated: `MonoBehaviour` is now `SimulatedIdentity`: its code runs in the match, the same on every machine.
+  Bank.cs:10: marked: `Update` is now `[Simulate] void OnTick()`: it runs every tick on every machine.
+  Unit.cs:1: using: `using PurrNet;`: for `PlayerID`, the player who sent a command.
+  Unit.cs:2: using: `using PurrNet.Cheetah;`: for `SimulatedIdentity`, `[Simulate]`, `[On<T>]` and `[Command]`.
+  Unit.cs:6: simulated: `MonoBehaviour` is now `SimulatedIdentity`: its code runs in the match, the same on every machine.
+  Unit.cs:13: marked: `Update` is now `[Simulate] void OnTick()`: it runs every tick on every machine.
+
+Check who runs these now:
+  Selection.cs:11: `Update` now calls `RequestSetSelected` instead of `SetSelected` (line 14 of Selection.cs): `SetSelected` changes simulation state, but this script isn't simulated. The new [Command] `RequestSetSelected` asks the server, and it runs on every machine.
+  Selection.cs:11: `Update` now calls `RequestAttack` instead of `Attack` (line 16 of Selection.cs): `Attack` changes simulation state, but this script isn't simulated. The new [Command] `RequestAttack` asks the server, and it runs on every machine.
+  Unit.cs:27: `RequestSetSelected` is a new [Command] that calls `SetSelected`: `Update` (line 14 of Selection.cs) isn't simulated, so it calls this to change simulation state.
+  Unit.cs:35: `RequestAttack` is a new [Command] that calls `Attack`: `Update` (line 16 of Selection.cs) isn't simulated, so it calls this to change simulation state.
+
+Left for you (2 things):
+  Builder.cs:10: PCS0506: `Update` changes simulation state, but `Builder` isn't simulated. Name `Builder.cs` by itself to port it, or make the change in a [Command] method of a simulated class and call that.
+  Builder.cs:13: PCS0506: `Money` is a static shared by the match, and `Update` is plain C#, so it can't change it. Put the change in a [Command] method and call that here.
+
+Offered by your IDE, but not applied because each may change what the script does:
+  Unit.cs:17: PCS0902: Read the start-of-tick value with .Previous(): it then reads the value from the start of the tick.

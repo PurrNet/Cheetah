@@ -1,0 +1,64 @@
+scene Main;
+
+struct Line { int amount; }
+
+// A Func takes and gives what has no name of its own: lists, maps, sets and arrays
+struct Rules
+{
+    Func<List<Line>, int> total;
+    Func<List<Line>, int, List<Line>> over;
+    Func<mut List<Line>, void> fill;
+    Func<Map<int, int>, Set<int>, int[2][3], int> deep;
+}
+
+local singleton State { int[10] results; Rules rules; int frames; }
+
+int Total(List<Line> lines)
+{
+    mut int sum = 0;
+    foreach (var line in lines) sum += line.amount;
+    return sum;
+}
+
+List<Line> Over(List<Line> lines, int least)
+{
+    mut List<Line> found = [];
+    foreach (var line in lines)
+    {
+        if (line.amount > least) found.Add(line);
+    }
+    return found;
+}
+
+void Fill(mut List<Line> lines) { lines.Add(Line { amount = 30 }); }
+
+int Deep(Map<int, int> stock, Set<int> seen, int[2][3] cells) { return stock.count * 100 + seen.count * 10 + cells[1][2]; }
+
+int Use(Func<List<Line>, int> rule, List<Line> lines) { return rule(lines); }
+
+view Test(mut State state)
+{
+    mut List<Line> lines = [Line { amount = 1 }, Line { amount = 2 }];
+    if (state.frames == 0) state.rules = Rules { total = Total, over = Over, fill = Fill, deep = Deep };
+    state.results[0] = state.rules.total(lines);
+    state.rules.fill(lines);
+    state.results[1] = lines.count;
+    state.results[2] = Use(state.rules.total, lines);
+    List<Line> found = state.rules.over(lines, 1);
+    state.results[3] = found.count;
+    state.results[4] = state.rules.total(found);
+    int least = 2;
+    Func<List<Line>, int> more = (List<Line> given) => Total(Over(given, least));
+    state.results[5] = more(lines);
+    mut Map<int, int> stock = [];
+    stock[4] = 1;
+    mut Set<int> seen = [];
+    seen.Add(1);
+    seen.Add(2);
+    mut int[2][3] cells = default;
+    cells[1][2] = 7;
+    state.results[6] = state.rules.deep(stock, seen, cells);
+    Func<List<Line>, List<Line>> none = default;
+    state.results[7] = none(lines).count;
+    state.frames++;
+}

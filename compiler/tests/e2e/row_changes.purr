@@ -1,0 +1,668 @@
+// Plain foreach loops over a query's rows whose steps change entities and
+// whose rows a `break` can end (row_changes_test.c). A step adds and removes
+// components, destroys, parents and spawns, itself and through functions: all
+// records in the tick's queue, which the rows at once leave item for item as
+// the foreach does, with each spawned entity's key made in the rows' order.
+// A step that spawns uses the entity it holds: it sends to it, parents it,
+// adds to it and keeps it in a list. A loop that breaks is the foreach over
+// the rows up to the first that breaks: what the rows past it counted, sent,
+// spawned and collected is gone. Beside those, loops that stay in order
+// (Keep), each by one thing. Every handler below folds what it hears into a
+// number its order tells in, so a queue in another order is another world.
+
+component Body
+{
+    int id;
+    float x;
+    int team;
+    Entity friend;
+}
+
+component Fighter { }
+component Ghost { } // Nothing has one: Nobody's rows
+component Marked { int by; float at; }
+component Tagged { }
+component Heater { int id; float heat; } // Warm's rows: there from tick 4 on
+component Post { int id; float x; }      // FindEdge's rows: nothing changes them
+component Shot { Entity shooter; int tick; int kind; }
+component Egg { int from; int number; }
+component Named { string name; }
+component Dared { int by; }
+
+singleton Heard
+{
+    long order; // Every event, in the order it came
+    int pokes;
+    int born;
+    long levied;
+    List<Entity> eggs;
+}
+
+singleton Made
+{
+    List<Entity> eggs;
+    List<Entity> pods;
+    int count;
+    long weighed;
+    Entity last;
+    int chosen;
+    long dared;
+    long kin;
+}
+
+singleton Found
+{
+    int early;
+    int earlySeen;
+    List<int> before;
+    int late;
+    long lateSum;
+    float best;
+    int bestId;
+    Entity lastSeen;
+    int sent;
+    int never;
+    int neverSeen;
+    bool any;
+    long edges;
+    Entity who;
+    int switched;
+    int spawned;
+    int few;
+    int fewSeen;
+    int nobody;
+}
+
+singleton Kept
+{
+    int looped;
+    int called;
+    int returned;
+}
+
+event Poke { int from; }
+event Born { int from; int number; }
+event Seen { int id; float at; }
+event Flashed { int id; } // No handler of the match takes it: only local code would hear it
+
+scene Main { }
+
+// What a Prefab<Egg> can name
+prefab Clutch { Egg { from = -1, number = 7 }; entity Yolk { Shot { kind = 2 }; } }
+prefab Nest { Egg { from = -2, number = 8 }; }
+
+event(EarlySpawned) Setup(with Main)
+{
+    mut Entity last = default;
+    for (var i = 0; i < 6000; i++)
+    {
+        mut Entity e = default;
+        if (i % 3 != 2) e = Spawn(Body { id = i, x = float(i) * 0.5, team = i % 3, friend = last }, Fighter);
+        else e = Spawn(Body { id = i, x = float(i) * 0.5, team = i % 3, friend = last });
+        last = e;
+    }
+    for (var i = 0; i < 2400; i++) Spawn(Post { id = i, x = float(i) * 0.25 });
+}
+
+// Work enough that a run of rows is worth a thread
+float Heavy(float x)
+{
+    mut var y = x * 0.001;
+    for (var i = 0; i < 24; i++) y = Math.Sin(y * 1.3 + 0.7) + Math.Cos(y * 0.9);
+    return y;
+}
+
+// The same work with no loop: what a loop that breaks may call
+float Straight(float x)
+{
+    mut var y = x * 0.001;
+    y = Math.Sin(y * 1.3 + 0.7) + Math.Cos(y * 0.9);
+    y = Math.Sin(y * 1.3 + 0.7) + Math.Cos(y * 0.9);
+    y = Math.Sin(y * 1.3 + 0.7) + Math.Cos(y * 0.9);
+    y = Math.Sin(y * 1.3 + 0.7) + Math.Cos(y * 0.9);
+    y = Math.Sin(y * 1.3 + 0.7) + Math.Cos(y * 0.9);
+    y = Math.Sin(y * 1.3 + 0.7) + Math.Cos(y * 0.9);
+    y = Math.Sin(y * 1.3 + 0.7) + Math.Cos(y * 0.9);
+    y = Math.Sin(y * 1.3 + 0.7) + Math.Cos(y * 0.9);
+    return Deeper(y);
+}
+
+float Deeper(float y)
+{
+    var a = Math.Sin(y * 1.3 + 0.7) + Math.Cos(y * 0.9);
+    var b = Math.Sin(a * 1.3 + 0.7) + Math.Cos(a * 0.9);
+    var c = Math.Sin(b * 1.3 + 0.7) + Math.Cos(b * 0.9);
+    var d = Math.Sin(c * 1.3 + 0.7) + Math.Cos(c * 0.9);
+    return Math.Sin(d * 1.3 + 0.7) + Math.Cos(d * 0.9);
+}
+
+// A function that spawns and sends: its records are its caller's step's
+Entity MakeShot(Entity shooter, int kind, Time time)
+{
+    var shot = Spawn(Shot { shooter = shooter, tick = time.tick, kind = kind });
+    shot.Send(Born { from = kind, number = -1 });
+    return shot;
+}
+
+// ...and one that changes the entity it's handed
+void Strip(Entity e, int by)
+{
+    e.Remove(Tagged);
+    e.Add(Marked { by = by, at = 0.5 });
+}
+
+// A function that only sends what only local code hears
+void Flash(int id)
+{
+    Send(Flashed { id = id });
+}
+
+// A per-entity system with work for every thread: from the tick after its rows are made, the tick itself is on
+// the threads, and the loops below ask for a place among its loops, not for a round of their own
+system Warm(mut Heater heater, Time time)
+{
+    mut var y = heater.heat + float(heater.id + time.tick) * 0.001;
+    for (var i = 0; i < 400; i++) y = Math.Sin(y * 1.3 + 0.7) + Math.Cos(y * 0.9);
+    heater.heat = y;
+}
+
+system Ignite(Time time)
+{
+    if (time.tick != 4) return;
+    for (var i = 0; i < 3000; i++) Spawn(Heater { id = i });
+}
+
+// Add, with a value of the row's, and Remove: the tick's queue has them in the rows' order
+system Mark(query (Body body, with Fighter, without Marked) fresh, query (Body body, Marked marked) marked, Time time)
+{
+    var tick = int(time.tick);
+    foreach (var f in fresh)
+    {
+        var h = Heavy(f.body.x);
+        if (f.body.id % 7 == tick % 7) f.entity.Add(Marked { by = f.body.id + tick, at = h });
+        if (f.body.id % 11 == tick % 11) f.entity.Add(Tagged);
+        if (f.body.id % 13 == tick % 13) f.entity.Add(Marked { by = -1, at = h }, Tagged);
+    }
+    foreach (var m in marked)
+    {
+        var h = Heavy(m.body.x + m.marked.at);
+        if ((m.marked.by + tick) % 5 == 0 && h < 2.5) m.entity.Remove(Marked);
+        if (m.body.id % 17 == tick) m.entity.Remove(Marked, Tagged);
+    }
+}
+
+// Destroy, and a change through a function: the rows that go and the rows that stay. (The first team's alone
+// go: the second's are the ones Adopt makes parents of, and a parent that's gone is a line of the log each time.)
+system Cull(query (Body body, with Tagged) tagged, Time time)
+{
+    var tick = int(time.tick);
+    foreach (var t in tagged)
+    {
+        var h = Heavy(t.body.x);
+        if (t.body.team == 0 && t.body.id % 5 == tick % 5) t.entity.Destroy();
+        else if (t.body.id % 7 == tick % 7 && h < 3.0) Strip(t.entity, tick);
+    }
+}
+
+// SetParent, to the row before it and away again
+system Adopt(query (Body body, without Fighter) plain, Time time)
+{
+    var tick = int(time.tick);
+    foreach (var a in plain)
+    {
+        var h = Heavy(a.body.x);
+        if (a.body.id % 6 == tick % 6 && h < 3.0) a.entity.SetParent(a.body.friend, false);
+        else if (a.body.id % 6 == (tick + 3) % 6) a.entity.SetParent(null, false);
+    }
+}
+
+// Spawn, and the entity a step holds used: sent to, parented, added to and kept in a list. Two spawns of one
+// place in the code in one row, two through a function, and a prefab's.
+system Hatch(query (Body body, without Fighter) plain, Time time, mut Made made)
+{
+    var tick = int(time.tick);
+    if (tick == 3 || tick > 6) return;
+    mut List<Entity> eggs = [];
+    mut List<Entity> pods = [];
+    mut var count = 0;
+    mut Entity last = default;
+    foreach (var a in plain)
+    {
+        var h = Heavy(a.body.x);
+        if (a.body.id % 9 == 4) continue;
+        for (var n = 0; n < 2; n++)
+        {
+            if ((a.body.id + n) % 3 == tick % 3) continue;
+            var egg = Spawn(Egg { from = a.body.id, number = n });
+            egg.Send(Born { from = a.body.id, number = n });
+            egg.SetParent(a.entity, false);
+            if (h < 1.0) egg.Add(Marked { by = a.body.id % 50, at = h });
+            eggs.Add(egg);
+            count += 1;
+            last = egg;
+        }
+        if (a.body.id % 10 == tick)
+        {
+            var shot = MakeShot(a.entity, a.body.id, time);
+            shot.SetParent(a.entity, false);
+            eggs.Add(shot);
+            eggs.Add(MakeShot(shot, -a.body.id, time));
+        }
+        if (a.body.id % 40 == 1 + tick)
+        {
+            var pod = Spawn(Pod);
+            pod.Send(Born { from = a.body.id, number = 100 });
+            pods.Add(pod);
+        }
+    }
+    made.eggs = eggs;
+    made.pods = pods;
+    made.count += count;
+    made.last = last;
+}
+
+// The match's own call of a command: queued as an event's send is
+system Collect(query (Body body, with Fighter) fighters, Time time)
+{
+    var tick = int(time.tick);
+    foreach (var f in fighters)
+    {
+        var h = Heavy(f.body.x);
+        if (f.body.id % 31 == tick && h < 3.0) f.entity.Levy(f.body.id);
+    }
+}
+
+// A function alone spawns, on two of the ticks: the loop's tasks keep the keys it makes as they keep those of a
+// Spawn of the step's own
+system HatchFar(query (Body body, with Fighter) fighters, Time time)
+{
+    var tick = int(time.tick);
+    if (tick != 2 && tick != 5) return;
+    foreach (var f in fighters)
+    {
+        var h = Heavy(f.body.x);
+        if (f.body.id % 300 == 7 * tick + 2 && h < 3.0) MakeShot(f.entity, 5000 + f.body.id, time);
+    }
+}
+
+// A Spawn through a value: the prefab the row's number names, or none, with a component the Spawn gives. What it
+// made is the step's to use, as any spawned entity is
+system HatchValue(query (Body body, with Fighter) fighters, Time time, mut Made made)
+{
+    var tick = int(time.tick);
+    if (tick != 1 && tick != 4 && tick != 6) return;
+    mut var chosen = 0;
+    foreach (var f in fighters)
+    {
+        var h = Heavy(f.body.x);
+        if (f.body.id % 50 != tick) continue;
+        mut Prefab<Egg> what = default;
+        if (f.body.id % 4 == 0) what = Clutch;
+        else if (f.body.id % 4 == 1) what = Nest;
+        var laid = Spawn(what, Marked { by = f.body.id % 50, at = h });
+        if (what == default) continue;
+        laid.Send(Born { from = f.body.id, number = 200 });
+        if (f.body.team == 1) laid.SetParent(f.entity, false);
+        chosen += 1;
+    }
+    made.chosen += chosen;
+}
+
+// Changes through a reference that says what its entity has. Each asks, as it's recorded, whether the entity has a
+// Tagged now, and records nothing where it has none; of an entity the step has just spawned it's asked as the
+// change is applied (an Egg has none: nothing is added to it, and it isn't destroyed; one spawned with a Tagged has
+// what's added, and is destroyed where the row says)
+system Rival(query (Body body, without Fighter) plain, Time time)
+{
+    var tick = int(time.tick);
+    foreach (var a in plain)
+    {
+        var h = Heavy(a.body.x);
+        var rival = Entity<Tagged>(a.body.friend);
+        if (a.body.id % 4 == tick % 4) rival.Add(Dared { by = a.body.id + tick });
+        else if (a.body.id % 4 == (tick + 2) % 4 && h < 3.0) rival.Remove(Dared);
+        if (a.body.id % 150 == 5 + tick)
+        {
+            var egg = Spawn(Egg { from = a.body.id, number = 300 });
+            var said = Entity<Tagged>(egg);
+            said.Add(Dared { by = -1 });
+            said.Destroy();
+            egg.Add(Marked { by = 3, at = h });
+            var kin = Spawn(Egg { from = a.body.id, number = 301 }, Tagged);
+            var known = Entity<Tagged>(kin);
+            known.Add(Dared { by = -2 });
+            if (a.body.id % 300 == 5 + tick) known.Destroy();
+        }
+    }
+}
+
+// A send only local code hears, and a call that only makes one, before a spawn and after it: purrc numbers their
+// places in the code after the others, and the spawned entity's identity is the one it has without them
+system HatchShown(query (Body body, with Fighter) fighters, Time time)
+{
+    var tick = int(time.tick);
+    if (tick != 3 && tick != 6) return;
+    foreach (var f in fighters)
+    {
+        var h = Heavy(f.body.x);
+        if (f.body.id % 200 != 11 * tick) continue;
+        Send(Flashed { id = f.body.id });
+        Flash(f.body.id);
+        var egg = Spawn(Egg { from = f.body.id, number = 400 });
+        egg.Send(Born { from = f.body.id, number = 400 });
+        if (h < 0.5) Flash(-f.body.id);
+    }
+}
+
+// A loop a `break` ends in its first rows, with what the rows before it counted, sent and collected
+system FindEarly(query (Body body) bodies, Time time, mut Found found)
+{
+    var tick = int(time.tick);
+    mut var seen = 0;
+    mut var early = -1;
+    mut List<int> before = [];
+    foreach (var b in bodies)
+    {
+        var h = Straight(b.body.x);
+        seen += 1;
+        if (b.body.id % 2 == 0) before.Add(b.body.id);
+        if (b.body.id % 3 == 1) Send(Seen { id = b.body.id, at = h });
+        if (b.body.id % 500 == 3 + tick)
+        {
+            early = b.body.id;
+            break;
+        }
+    }
+    found.early = early;
+    found.earlySeen = seen;
+    found.before = before;
+}
+
+// ...one that ends far in, at a row many runs in: the runs past it may have done their work, and none of it is kept
+system FindLate(query (Body body) bodies, Time time, mut Found found)
+{
+    var tick = int(time.tick);
+    mut var sum = 0L;
+    mut var late = -1;
+    mut var best = 1000.0;
+    mut var bestId = -1;
+    mut Entity lastSeen = default;
+    mut var sent = 0;
+    foreach (var b in bodies)
+    {
+        var h = Straight(b.body.x);
+        sum += long(b.body.id) * 1000003L;
+        if (h < best)
+        {
+            best = h;
+            bestId = b.body.id;
+        }
+        lastSeen = b.entity;
+        if (b.body.id % 97 == 5)
+        {
+            b.entity.Send(Poke { from = b.body.id });
+            sent += 1;
+        }
+        if (b.body.id >= 4000 + 137 * tick)
+        {
+            late = b.body.id;
+            b.entity.Send(Poke { from = -b.body.id });
+            break;
+        }
+        if (b.body.id % 97 == 6) Send(Seen { id = b.body.id, at = h });
+    }
+    found.late = late;
+    found.lateSum = sum;
+    found.best = best;
+    found.bestId = bestId;
+    found.lastSeen = lastSeen;
+    found.sent = sent;
+}
+
+// ...one whose `break` no row reaches: every row's work counts
+system FindNever(query (Body body) bodies, mut Found found)
+{
+    mut var seen = 0;
+    mut var never = -1;
+    mut var any = false;
+    foreach (var b in bodies)
+    {
+        var h = Straight(b.body.x);
+        if (h > 100.0)
+        {
+            never = b.body.id;
+            break;
+        }
+        seen += 1;
+        any = any || b.body.id == 5999;
+    }
+    found.never = never;
+    found.neverSeen = seen;
+    found.any = any;
+}
+
+// Light work that's reckoned as heavy: a step's reckoning counts what a branch holds whether or not a row takes
+// it, and no post's number is below zero. On a pool with no clock, as the tests' are, a search goes by the
+// reckoning alone, so this is what puts where its rows in order end, and its windows after them, among the posts
+float Steep(float x, int id)
+{
+    mut var y = Math.Sin(x * 0.0013 + 0.7) + Math.Cos(x * 0.0009);
+    if (id < 0)
+    {
+        y = Straight(y);
+        y = Straight(y);
+        y = Straight(y);
+        y = Straight(y);
+        y = Straight(y);
+        y = Straight(y);
+        y = Straight(y);
+        y = Straight(y);
+        y = Straight(y);
+        y = Straight(y);
+        y = Straight(y);
+        y = Straight(y);
+    }
+    return y;
+}
+
+// ...and one run again and again in a tick, ending at a row its turn names: the first row, the last, none, rows
+// all along the posts, and every row either side of where its rows in order end and its first window starts: on
+// a pool with no clock that's the row 4,000,000 of work comes to (314 of these go in order, a step being
+// reckoned at 12,740), and three times as far on the web (942). The window after is half as many rows again, and
+// the one after that the rest. The posts are rows nothing changes, so a post's number is its place among them.
+system FindEdge(query (Post post) posts, Time time, mut Found found)
+{
+    var tick = int(time.tick);
+    mut var edges = 0L;
+    for (var turn = 0; turn < 91; turn++)
+    {
+        var at = turn == 0 ? 0 : turn == 1 ? 2399 : turn == 2 ? 5000
+               : turn < 43 ? (turn - 3) * 61 + tick * 7
+               : turn < 67 ? 302 + (turn - 43) + tick
+               : 930 + (turn - 67) + tick;
+        mut var seen = 0;
+        mut var edge = -1;
+        foreach (var p in posts)
+        {
+            var h = Steep(p.post.x, p.post.id);
+            if (p.post.id >= at && h < 100.0)
+            {
+                edge = p.post.id;
+                Send(Seen { id = -p.post.id, at = h });
+                break;
+            }
+            seen += 1;
+            if (p.post.id % 89 == 0) Send(Seen { id = p.post.id, at = h });
+        }
+        edges = edges * 31L + edge * 7 + seen;
+    }
+    found.edges = edges;
+}
+
+// A `break` of a switch in the step is the switch's own, and the loop's ends it; a row that breaks spawns first,
+// and the rows past it spawn nothing that stays
+system FindSpawning(query (Body body, with Fighter) fighters, Time time, mut Found found)
+{
+    var tick = int(time.tick);
+    if (tick > 5) return;
+    mut var switched = 0;
+    mut var spawned = 0;
+    mut Entity who = default;
+    foreach (var f in fighters)
+    {
+        var h = Straight(f.body.x);
+        switch (f.body.team)
+        {
+            case 0:
+                switched += 1;
+                break;
+            case 1:
+                switched += 100;
+                break;
+            default:
+                break;
+        }
+        if (f.body.id % 211 == 7)
+        {
+            var egg = Spawn(Egg { from = -f.body.id, number = tick });
+            egg.Send(Born { from = -f.body.id, number = tick });
+            spawned += 1;
+        }
+        if (f.body.id >= 3000 + 300 * tick && h < 3.0)
+        {
+            who = f.entity;
+            var shot = MakeShot(f.entity, -tick, time);
+            shot.Add(Marked { by = 1, at = h });
+            f.entity.Add(Tagged);
+            break;
+        }
+    }
+    found.switched = switched;
+    found.spawned += spawned;
+    found.who = who;
+}
+
+// A loop whose steps are light: over the first ticks' few rows it's the loop as written, whatever its steps
+// do, and over the thousands there are later it goes at once
+system FindFew(query (Egg egg, Marked marked) eggs, Time time, mut Found found)
+{
+    var tick = int(time.tick);
+    mut var seen = 0;
+    mut var few = -1;
+    foreach (var e in eggs)
+    {
+        seen += 1;
+        if (e.egg.from % 7 == tick)
+        {
+            few = e.egg.from;
+            e.entity.Destroy();
+            break;
+        }
+        if (e.marked.by % 11 == tick) e.entity.Remove(Marked);
+    }
+    found.few = few;
+    found.fewSeen = seen;
+}
+
+// Kept in order, each by one thing: a spawn whose component holds text, a loop that breaks with a loop in its
+// steps, one that breaks and calls a function that loops, and a `return`
+system Keep(query (Body body, without Fighter) plain, Time time, mut Kept kept)
+{
+    var tick = int(time.tick);
+    if (tick != 2) return;
+    foreach (var a in plain)
+    {
+        if (a.body.id % 600 == 2) Spawn(Named { name = "egg" });
+    }
+    mut var looped = 0;
+    foreach (var a in plain)
+    {
+        mut var n = a.body.id % 4;
+        while (n > 0) n -= 1;
+        looped += 1;
+        if (a.body.id > 300) break;
+    }
+    mut var called = 0;
+    foreach (var a in plain)
+    {
+        var h = Heavy(a.body.x);
+        called += 1;
+        if (a.body.id > 300 && h < 100.0) break;
+    }
+    kept.looped = looped;
+    kept.called = called;
+    foreach (var a in plain)
+    {
+        kept.returned += 1;
+        if (a.body.id > 200) return;
+    }
+}
+
+// A query nothing matches: no rows, no tasks, and loops that change entities and break compile with every warning
+system Nobody(query (Body body, with Ghost) nobody, mut Found found)
+{
+    mut var count = 0;
+    foreach (var b in nobody)
+    {
+        var egg = Spawn(Egg { from = b.body.id, number = 0 });
+        egg.SetParent(b.entity, false);
+        b.entity.Destroy();
+        count += 1;
+        if (b.body.id > 5) break;
+    }
+    found.nobody += count;
+}
+
+event(Poke poke) Poked(Body body, mut Heard heard)
+{
+    heard.order = heard.order * 31L + body.id * 7 + poke.from;
+    heard.pokes += 1;
+}
+
+event(Born born) Hatched(mut Heard heard)
+{
+    heard.order = heard.order * 31L + born.from * 3 + born.number;
+    heard.born += 1;
+}
+
+// What a step sent to the entity it had just spawned comes to that entity
+event(Born born) HatchedEgg(Egg egg, mut Heard heard)
+{
+    heard.order = heard.order * 31L + egg.from + egg.number - born.from;
+    if (heard.eggs.count < 400) heard.eggs.Add(this);
+}
+
+event(Seen seen) Saw(mut Heard heard)
+{
+    heard.order = heard.order * 31L + seen.id;
+}
+
+command(int amount) Levy(Body body, mut Heard heard, PlayerID sender)
+{
+    heard.order = heard.order * 31L - amount;
+    heard.levied += body.id + amount + (sender == default ? 7 : 0);
+}
+
+// The eggs' own code, the tick after: what was added to an entity in the step that spawned it is there
+system Weigh(Egg egg, Marked marked, mut Made made)
+{
+    made.weighed = made.weighed * 31L + egg.from * 3 + egg.number + marked.by;
+}
+
+// What a change through a reference left: the bodies that were Tagged as it was recorded
+system Dares(Dared dared, Body body, mut Made made)
+{
+    made.dared = made.dared * 31L + body.id + dared.by;
+}
+
+// ...and the eggs spawned with a Tagged and changed through such a reference in the step that spawned them: each
+// has what was added (the ones spawned without a Tagged have none, and aren't here)
+system Kin(Dared dared, Egg egg, mut Made made)
+{
+    made.kin = made.kin * 31L + egg.from + dared.by;
+}
+
+system Expire(Shot shot, Time time)
+{
+    if (shot.tick + 2 < time.tick) this.Destroy();
+}

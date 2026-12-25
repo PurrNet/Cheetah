@@ -1,0 +1,95 @@
+settings
+{
+    title = "Camera";
+    tickRate = 30;
+    maxPlayers = 2;
+}
+
+scene Main { }
+
+event(PlayerJoined joined) Game_AddPlayer()
+{
+    Spawn(Walker, Owner { player = joined.player }, Transform);
+}
+
+component Walker
+{
+    float3 eye;
+    float3 forward;
+    float3 flat;
+    float3 right;
+    float3 up;
+    float3 turned;
+    float3 back;
+    float3 level;
+    float3 muzzle;
+    float3 kept;
+    float yaw;
+    float height;
+    float local;
+    bool above;
+}
+
+[Tick]
+system Walker_OnTick(mut Transform transform, mut Walker walker, UnityInput playerInput, with Owner)
+{
+    walker.eye = PurrCameraPlace(playerInput.purrCamera);
+    walker.height = PurrCameraPlace(playerInput.purrCamera).y;
+    walker.forward = UnityAnglesForward(PurrCameraDegrees(playerInput.purrCamera).xy);
+    walker.right = Math.Rotate(quaternion.Euler(PurrCameraDegrees(playerInput.purrCamera) * 0.017453292), float3(1.0, 0.0, 0.0));
+    walker.up = Math.Rotate(quaternion.Euler(PurrCameraDegrees(playerInput.purrCamera) * 0.017453292), float3(0.0, 1.0, 0.0));
+    walker.yaw = PurrCameraDegrees(playerInput.purrCamera).y;
+    transform.localRotation = quaternion.Euler(PurrCameraDegrees(playerInput.purrCamera) * 0.017453292);
+    mut float3 ahead = UnityAnglesForward(PurrCameraDegrees(playerInput.purrCamera).xy);
+    ahead.y = 0.0;
+    ahead = UnityVector3Normalized(ahead);
+    walker.flat = ahead;
+    float3 move = float3(1.0, 0.0, 2.0);
+    walker.turned = Math.Rotate(quaternion.Euler(PurrCameraDegrees(playerInput.purrCamera) * 0.017453292), move);
+    walker.back = Math.Rotate(Math.Inverse(quaternion.Euler(PurrCameraDegrees(playerInput.purrCamera) * 0.017453292)), float3(walker.turned.x, walker.turned.y, walker.turned.z));
+    walker.level = Math.Mul(quaternion.Euler(float3(0.0, PurrCameraDegrees(playerInput.purrCamera).y, 0.0) * 0.017453292), move);
+    walker.muzzle = PurrCameraPlace(playerInput.purrCamera) + UnityAnglesForward(PurrCameraDegrees(playerInput.purrCamera).xy) * 2.0;
+    walker.kept = UnityAnglesForward(PurrCameraDegrees(playerInput.purrCamera).xy);
+    walker.local = playerInput.screen0;
+    walker.above = playerInput.screen1;
+}
+
+// The way a pitch and a yaw in degrees look, as Unity's `Quaternion.Euler(x, y, 0f) * Vector3.forward`.
+float3 UnityAnglesForward(float2 angles)
+{
+    float2 turn = angles * 0.017453292;
+    float level = Math.Cos(turn.x);
+    return float3(Math.Sin(turn.y) * level, -Math.Sin(turn.x), Math.Cos(turn.y) * level);
+}
+
+// The player's input, made for what the code asks of the camera and the screen: each where it is, so a guess keeps it.
+input UnityInput
+{
+    [Absolute] float screen0;
+    [Absolute] bool screen1;
+
+    Sample(UnityScreen screen)
+    {
+        screen0 = screen.screen0;
+        screen1 = screen.screen1;
+    }
+}
+
+// What the simulation's code asks of the player's camera and screen, worked out on the player's machine each frame
+// (Unity's side: what the generator writes, ScreenSampling) and sent as the player's input: the owner's for an
+// object a player owns, the host's for one nobody owns.
+local singleton UnityScreen
+{
+    // cam.localEulerAngles.x, as angles (Walker.cs line 44)
+    float screen0;
+    // cam.position.y > 1f (Walker.cs line 46)
+    bool screen1;
+}
+
+// Unity's Vector3.normalized: the vector over its length, or zero when its length is 1e-5 or less.
+float3 UnityVector3Normalized(float3 value)
+{
+    var length = Math.Length(value);
+    if (length > 0.00001) return value / length;
+    return float3(0);
+}

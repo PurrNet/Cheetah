@@ -1,0 +1,13 @@
+// expect: 'virtual' only works on a system, a view, a handler, a function or a method
+// expect: an input's methods can't be replaced
+input PlayerInput
+{
+    float move;
+
+    virtual Sample(Devices devices)
+    {
+        move = devices.keyboard.d.pressed ? 1 : 0;
+    }
+}
+
+scene Main { }

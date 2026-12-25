@@ -1,0 +1,66 @@
+settings
+{
+    title = "Views and coordinates";
+    maxPlayers = 1;
+}
+
+component Dot
+{
+    float2 position;
+    Color color;
+    local bool selected;
+    local Color outline;
+}
+
+local singleton CameraSettings
+{
+    float size = 3;
+}
+
+local singleton Camera
+{
+    float2 center;
+    float size;
+    float2 pixels = float2(1280, 720);
+    float2 pointer;
+}
+
+scene Main { }
+
+event(EarlySpawned) ViewsExample_Setup(with Main)
+{
+    Spawn(Dot { position = float2(-1.5, 0.6), color = Color(0.98, 0.75, 0.14) });
+    Spawn(Dot { position = float2(0, -0.6), color = Color(0.98, 0.44, 0.52) });
+    Spawn(Dot { position = float2(1.5, 0.6), color = Color(0.18, 0.83, 0.75) });
+}
+
+view ViewsExample_Background(CameraSettings settings, mut Camera camera)
+{
+    camera.center = float2(0);
+    camera.size = settings.size;
+}
+
+view ViewsExample_Dots(mut Dot dot, Devices devices, Camera camera)
+{
+    var pointer = devices.pointer;
+    var world = ViewsExample_ToWorld(pointer.position, camera);
+    var hovered = Math.Length(world - dot.position) < 0.4;
+    if (hovered && pointer.press.down) dot.selected = !dot.selected;
+    dot.outline = hovered || dot.selected ? Color(1, 1, 1, 1) : dot.color;
+}
+
+view ViewsExample_Pointer(Devices devices, mut Camera camera)
+{
+    camera.pointer = ViewsExample_ToWorld(devices.pointer.position, camera);
+}
+
+view ViewsExample_Controls(mut CameraSettings settings)
+{
+    settings.size = Math.Clamp(settings.size, 2.5, 4.5);
+}
+
+float2 ViewsExample_ToWorld(float2 position, Camera camera)
+{
+    var half = camera.pixels * 0.5;
+    return camera.center + (position - half) / half.y * camera.size;
+}

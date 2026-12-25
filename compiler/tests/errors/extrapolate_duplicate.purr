@@ -1,0 +1,3 @@
+// expect: an input can only have one Extrapolate
+input I { bool jump; Extrapolate() { } Extrapolate() { } }
+scene Main { }

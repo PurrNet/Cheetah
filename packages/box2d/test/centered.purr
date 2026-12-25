@@ -1,0 +1,71 @@
+// A match for the package's test of distances that have no one shortest way (centered_test.c, Physics.Distance): round
+// shapes about one point, and a body asked where code put it, which isn't where the last step left it.
+
+using Box2D;
+
+scene Main { }
+
+component Small { } // A circle of radius 5 about (0, 0)
+component Large { } // ...of 15 about the same
+component Rail { } // A flat segment, 40 long, its middle (100, 0)
+component Bead { } // A circle of radius 5 about that
+component Slope { } // A segment 22 parts long, turned, its middle (300, 0)
+component Pearl { } // A circle of radius 5 on it, 2 off its middle: rounding leaves it a little off the line
+component Mover { } // A box, 20 by 20, at (230, 0)
+component Wall { } // ...20 by 200, at (200, 0)
+
+singleton Answers
+{
+    Separation smallLarge;
+    Separation largeSmall;
+    Separation beadRail;
+    Separation pearlSlope;
+    Separation moverWall; // Where the step left it: 10 to the wall's right
+    Separation placedWall; // As if at (185, 0): 5 in its left side
+    Separation nowhereWall; // As if at no place
+}
+
+event(EarlySpawned) Arrange(with Main)
+{
+    Spawn(Body { type = BodyType.Static }, Circle { radius = 5 }, Small);
+    Spawn(Body { type = BodyType.Static }, Circle { radius = 15 }, Large);
+    Spawn(Body { type = BodyType.Static, position = float2(100, 0) }, Segment { a = float2(-20, 0), b = float2(20, 0) }, Rail);
+    Spawn(Body { type = BodyType.Static, position = float2(100, 0) }, Circle { radius = 5 }, Bead);
+    float2 slope = Math.Normalize(float2(3, 1));
+    Spawn(Body { type = BodyType.Static, position = float2(300, 0) }, Segment { a = slope * -11, b = slope * 11 }, Slope);
+    Spawn(Body { type = BodyType.Static, position = float2(300, 0) + slope * 2 }, Circle { radius = 5 }, Pearl);
+    Spawn(Body { type = BodyType.Static, position = float2(230, 0) }, Box { size = float2(20, 20) }, Mover);
+    Spawn(Body { type = BodyType.Static, position = float2(200, 0) }, Box { size = float2(20, 200) }, Wall);
+}
+
+[After(PhysicsStages.Step)]
+system Ask(mut Answers answers, Physics physics, query (with Small) smalls, query (with Large) larges, query (with Rail) rails,
+           query (with Bead) beads, query (with Slope) slopes, query (with Pearl) pearls,
+           query (Body body, with Mover) movers, query (with Wall) walls)
+{
+    foreach (var small in smalls)
+    {
+        foreach (var large in larges)
+        {
+            answers.smallLarge = physics.Distance(small.entity, large.entity);
+            answers.largeSmall = physics.Distance(large.entity, small.entity);
+        }
+    }
+    foreach (var bead in beads)
+    {
+        foreach (var rail in rails) answers.beadRail = physics.Distance(bead.entity, rail.entity);
+    }
+    foreach (var pearl in pearls)
+    {
+        foreach (var slope in slopes) answers.pearlSlope = physics.Distance(pearl.entity, slope.entity);
+    }
+    foreach (var mover in movers)
+    {
+        foreach (var wall in walls)
+        {
+            answers.moverWall = physics.Distance(mover.body, wall.entity);
+            answers.placedWall = physics.Distance(mover.body, float2(185, 0), 0, wall.entity);
+            answers.nowhereWall = physics.Distance(mover.body, float2(Math.Sqrt(-1.0f), 0), 0, wall.entity);
+        }
+    }
+}

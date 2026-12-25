@@ -1,0 +1,705 @@
+// The package's PurrAnimator as the match's animator (unity_animators.inc): what the bake
+// writes of one whose controller the editor exported on its avatar, the exports it puts in the game's source once each,
+// the system that sends a clip's event as the game's; what it says of each it leaves out and why, of an export older
+// than what it was exported from, and in a player's build; the pairs it lists for the editor to export; and the names
+// the game's code uses, and its clips' Functions, held to the controller.
+
+#if !defined(_WIN32)
+#define _POSIX_C_SOURCE 200809L // fileno, dup, utime's time_t
+#endif
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#include "sys.h"
+#include "purr_test.h"
+#include "unity_assets.h"
+#include "unity_twin_yaml.h"
+
+#ifdef _WIN32
+#include <io.h>
+#include <sys/utime.h>
+#define test_dup _dup
+#define test_dup2 _dup2
+#define test_fileno _fileno
+#define test_close _close
+#define test_utime _utime
+#define test_utimbuf _utimbuf
+#else
+#include <unistd.h>
+#include <utime.h>
+#define test_dup dup
+#define test_dup2 dup2
+#define test_fileno fileno
+#define test_close close
+#define test_utime utime
+#define test_utimbuf utimbuf
+#endif
+
+#define SCRATCH PURR_UNITY_SCRATCH "_animators"
+#define EXPORTS SCRATCH "/Library/Purr/animators/"
+#define CONTROLLER "a41e0000000000000000000000000001" // Fighter.controller: exported
+#define AVATAR "a41e0000000000000000000000000002"     // Fighter.fbx, whose avatar the clips are sampled on
+#define JAB "a41e0000000000000000000000000003"        // Jab.anim: HitboxOn at a quarter second
+#define WALK "a41e0000000000000000000000000004"       // Walk.anim: root motion, and Step
+#define OTHER "a41e0000000000000000000000000005"      // Other.fbx: an avatar nothing was exported on
+#define AGED "a41e0000000000000000000000000006"       // Aged.controller: exported before it last changed
+#define BRAWLER "a41e0000000000000000000000000007"    // Brawler.cs: a simulated class on Fighter
+#define PAIR CONTROLLER "_9100000_" AVATAR "_9000000"
+#define AGED_PAIR AGED "_9100000_" AVATAR "_9000000"
+#define JAB_CLIP JAB "_7400000_" AVATAR "_9000000"
+#define WALK_CLIP WALK "_7400000_" AVATAR "_9000000"
+#define EXPORTED "PURRANIM 2 0123456789abcdef0123456789abcdef\n" // The first line of a pair's .txt
+#define TO(id, guid, type) "{fileID: " #id ", guid: " guid ", type: " #type "}"
+
+// A root GameObject of the scene, `id` its number (its documents id00, id01, ...); its PurrAnimator, and a script
+#define OBJECT(id, name) \
+    "--- !u!1 &" #id "00\nGameObject:\n  m_Component:\n  - component: {fileID: " #id "01}\n  m_Name: " name "\n  m_IsActive: 1\n" \
+    "--- !u!4 &" #id "01\nTransform:\n  m_GameObject: {fileID: " #id "00}\n  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}\n" \
+    "  m_LocalPosition: {x: 0, y: 0, z: 0}\n  m_LocalScale: {x: 1, y: 1, z: 1}\n  m_Children: []\n  m_Father: {fileID: 0}\n"
+#define ANIMATOR(id, enabled, controller, avatar, root) \
+    "--- !u!114 &" #id "02\nMonoBehaviour:\n  m_GameObject: {fileID: " #id "00}\n  m_Enabled: " enabled "\n" \
+    "  m_Script: {fileID: 11500000, guid: " PURR_ANIMATOR_GUID ", type: 3}\n  m_Controller: " controller "\n" \
+    "  m_Avatar: " avatar "\n  m_ApplyRootMotion: " root "\n"
+#define FIGHTER_CONTROLLER TO(9100000, CONTROLLER, 2)
+#define FIGHTER_AVATAR TO(9000000, AVATAR, 3)
+#define SCRIPT(id, guid) \
+    "--- !u!114 &" #id "03\nMonoBehaviour:\n  m_GameObject: {fileID: " #id "00}\n  m_Enabled: 1\n" \
+    "  m_Script: {fileID: 11500000, guid: " guid ", type: 3}\n"
+
+static const char *const arena[] = {
+    // Carried: twice on one pair, its clips declared once; the first with root motion and a class of the game's
+    OBJECT(10, "Fighter") ANIMATOR(10, "1", FIGHTER_CONTROLLER, FIGHTER_AVATAR, "1") SCRIPT(10, BRAWLER),
+    OBJECT(11, "Twin") ANIMATOR(11, "1", FIGHTER_CONTROLLER, FIGHTER_AVATAR, "0"),
+    // Carried from an export older than its controller: said
+    OBJECT(12, "Aged") ANIMATOR(12, "1", TO(9100000, AGED, 2), FIGHTER_AVATAR, "0"),
+    // Left out, each said
+    OBJECT(13, "Fresh") ANIMATOR(13, "1", FIGHTER_CONTROLLER, TO(9000000, OTHER, 3), "0"),
+    OBJECT(14, "Empty") ANIMATOR(14, "1", "{fileID: 0}", FIGHTER_AVATAR, "0"),
+    OBJECT(15, "Faceless") ANIMATOR(15, "1", FIGHTER_CONTROLLER, "{fileID: 0}", "0"),
+    OBJECT(16, "Inline") ANIMATOR(16, "1", "{fileID: 9100000}", FIGHTER_AVATAR, "0"),
+    OBJECT(17, "Masked") ANIMATOR(17, "1", FIGHTER_CONTROLLER, "{fileID: 9000000}", "0"),
+    OBJECT(18, "Off") ANIMATOR(18, "0", FIGHTER_CONTROLLER, FIGHTER_AVATAR, "0"),
+    NULL,
+};
+
+// The controller as the editor exports it: Speed and Punch, Walk and Jab in Base Layer, Wave in Upper Body
+static const char controller_export[] =
+    "{\n  \"name\": \"K_%s\", \"called\": \"Assets/Fighter.controller\",\n"
+    "  \"parameters\": [{ \"name\": \"Speed\", \"kind\": \"Float\" }, { \"name\": \"%s\", \"kind\": \"Trigger\" }],\n"
+    "  \"layers\": [{ \"name\": \"Base Layer\", \"machine\": 0 }, { \"name\": \"Upper Body\", \"weight\": 0, \"machine\": 1 }],\n"
+    "  \"machines\": [{ \"defaultState\": 0 }, { \"defaultState\": 2 }],\n"
+    "  \"states\": [{ \"name\": \"Walk\", \"path\": \"Base Layer.Walk\", \"machine\": 0, \"motion\": 0 },\n"
+    "    { \"name\": \"Jab\", \"path\": \"Base Layer.Jab\", \"machine\": 0, \"motion\": 1 },\n"
+    "    { \"name\": \"Wave\", \"path\": \"Upper Body.Wave\", \"machine\": 1, \"motion\": 1 }],\n"
+    "  \"motions\": [{ \"clip\": \"C_" WALK_CLIP "\" }, { \"clip\": \"C_" JAB_CLIP "\" }],\n"
+    "  \"bones\": [{ \"name\": \"Root\" }, { \"name\": \"Root/Hand\", \"parent\": 0, \"position\": [0, 1, 0] }]\n}\n";
+
+static const char jab_export[] =
+    "{ \"name\": \"C_" JAB_CLIP "\", \"called\": \"Jab\", \"file\": \"animators/" JAB_CLIP ".clip\", \"length\": 0.5, \"frames\": 3,\n"
+    "  \"events\": [{ \"time\": 0.25, \"function\": \"HitboxOn\", \"float\": 0.3, \"string\": \"Root/Hand\" }] }\n";
+
+static const char walk_export[] =
+    "{ \"name\": \"C_" WALK_CLIP "\", \"called\": \"Walk\", \"file\": \"animators/" WALK_CLIP ".clip\", \"length\": 1, \"loop\": true,\n"
+    "  \"frames\": 61, \"rooted\": true, \"events\": [{ \"time\": 0.5, \"function\": \"Step\" }, { \"time\": 0.75, \"function\": \"Wave\" }] }\n";
+
+static bool has(const char *text, const char *part)
+{
+    if (text && strstr(text, part)) return true;
+    printf("    no '%s' in:\n%s\n", part, text ? text : "(missing)");
+    return false;
+}
+
+static bool lacks(const char *text, const char *part)
+{
+    if (text && !strstr(text, part)) return true;
+    printf("    '%s' in:\n%s\n", part, text ? text : "(missing)");
+    return false;
+}
+
+static int times(const char *text, const char *part)
+{
+    int n = 0;
+    for (const char *at = text; at && (at = strstr(at, part)) != NULL; at += strlen(part)) n++;
+    return n;
+}
+
+static const char *text_of(const unity_sources *s, const char *path)
+{
+    for (int i = 0; i < s->count; i++) {
+        if (strcmp(s->items[i].path, path) == 0) return s->items[i].text;
+    }
+    return NULL;
+}
+
+static void write_meta(const char *path, const char *guid)
+{
+    char meta[512], at[512];
+    snprintf(at, sizeof at, "%s.meta", path);
+    snprintf(meta, sizeof meta, "fileFormatVersion: 2\nguid: %s\n", guid);
+    sys_write_text(at, meta);
+}
+
+static void write_asset(const char *name, const char *guid, const char *body)
+{
+    char path[512];
+    snprintf(path, sizeof path, SCRATCH "/Assets/%s", name);
+    sys_write_text(path, body);
+    write_meta(path, guid);
+}
+
+static void write_scene(const char *name, const char *guid, const char *const *parts)
+{
+    static const char head[] = "%YAML 1.1\n%TAG !u! tag:unity3d.com,2011:\n";
+    size_t size = sizeof head;
+    for (int i = 0; parts[i]; i++) size += strlen(parts[i]);
+    char *whole = malloc(size);
+    if (!whole) abort();
+    strcpy(whole, head);
+    for (int i = 0; parts[i]; i++) strcat(whole, parts[i]);
+    write_asset(name, guid, whole);
+    free(whole);
+}
+
+static void write_export(const char *name, const char *ending, const char *text)
+{
+    char path[512];
+    snprintf(path, sizeof path, EXPORTS "%s%s", name, ending);
+    sys_write_text(path, text);
+}
+
+static void make_project(const char *facts)
+{
+    sys_remove_tree(SCRATCH);
+    sys_mkdirs(SCRATCH "/Assets");
+    sys_mkdirs(EXPORTS);
+    sys_mkdirs(SCRATCH "/" UNITY_CSHARP_FOLDER);
+    write_asset("Fighter.controller", CONTROLLER, "%YAML 1.1\n");
+    write_asset("Aged.controller", AGED, "%YAML 1.1\n");
+    write_asset("Fighter.fbx", AVATAR, "Kaydara FBX Binary");
+    write_asset("Other.fbx", OTHER, "Kaydara FBX Binary");
+    write_asset("Jab.anim", JAB, "%YAML 1.1\n");
+    write_asset("Walk.anim", WALK, "%YAML 1.1\n");
+    write_asset("Brawler.cs", BRAWLER, "public class Brawler : SimulatedIdentity { }\n");
+    char said[4096];
+    snprintf(said, sizeof said, controller_export, PAIR, "Punch");
+    write_export(PAIR, ".json", said);
+    write_export(PAIR, ".txt", EXPORTED "clips " JAB_CLIP " " WALK_CLIP "\n");
+    snprintf(said, sizeof said, controller_export, AGED_PAIR, "Punch");
+    write_export(AGED_PAIR, ".json", said);
+    write_export(AGED_PAIR, ".txt", EXPORTED "clips " JAB_CLIP " " WALK_CLIP "\n");
+    write_export(JAB_CLIP, ".json", jab_export);
+    write_export(JAB_CLIP, ".clip", "PURRCLIP");
+    write_export(WALK_CLIP, ".json", walk_export);
+    write_export(WALK_CLIP, ".clip", "PURRCLIP");
+    // ...the aged one exported an hour before its controller was saved
+    const int64_t saved = sys_mtime(SCRATCH "/Assets/Aged.controller");
+    struct test_utimbuf before = {(time_t)(saved - 3600), (time_t)(saved - 3600)};
+    test_utime(EXPORTS AGED_PAIR ".json", &before);
+    sys_write_text(SCRATCH "/" UNITY_CSHARP_FOLDER "Game" UNITY_IDENTITIES_SUFFIX, facts);
+    write_scene("Arena.unity", "a41e0000000000000000000000000100", arena);
+}
+
+// The game's facts: Brawler, a class whose code uses `names`, and the structs its clips' events can be
+#define FACTS(names, events) \
+    "{\"version\": 1, \"assembly\": \"Game\", \"identities\": [{\"name\": \"Brawler\", \"class\": \"Brawler\", " \
+    "\"file\": \"Assets/Brawler.cs\", \"line\": 1, \"fields\": [], \"requires\": [], " \
+    "\"methods\": [], \"commands\": []}], \"animator\": [" names "], \"clipEvents\": [" events "]}\n"
+#define NAME(kind, name, type, layer, line) \
+    "{\"class\": \"Brawler\", \"kind\": \"" kind "\", \"name\": \"" name "\", \"type\": " type ", \"layer\": " layer ", " \
+    "\"at\": \"Assets/Brawler.cs:" line "\"}"
+#define GOOD_NAMES NAME("parameter", "Punch", "\"Trigger\"", "-1", "5") ", " NAME("parameter", "Speed", "null", "-1", "6") ", " \
+    NAME("state", "Jab", "null", "0", "7") ", " NAME("state", "Base Layer.Walk", "null", "-1", "8") ", " \
+    NAME("state", "Wave", "null", "1", "9") ", " NAME("layer", "Upper Body", "null", "-1", "10") ", " \
+    NAME("bone", "Root/Hand", "null", "-1", "11")
+#define HITBOX "{\"function\": \"HitboxOn\", \"type\": \"Game.HitboxOn\", \"float\": \"radius\", \"int\": null, \"string\": \"bone\"}"
+#define STEP "{\"function\": \"Step\", \"type\": \"Stepped\", \"float\": null, \"int\": null, \"string\": null}"
+#define WAVE "{\"function\": \"Wave\", \"type\": \"Waved\", \"float\": null, \"int\": \"count\", \"string\": null}"
+
+// `physics`: 0 no physics package, 1 Box3D, 2 Box3D and Box2D
+static bool bake_saying(unity_sources *s, char *said, const size_t capacity, const int physics)
+{
+    said[0] = '\0';
+    FILE *capture = tmpfile();
+    if (!capture) return false;
+    fflush(stderr);
+    const int saved = test_dup(test_fileno(stderr));
+    test_dup2(test_fileno(capture), test_fileno(stderr));
+    static const unity_package packages[] = {{PURR_BOX3D_PACKAGE, "Box3D"}, {PURR_BOX2D_PACKAGE, "Box2D"}};
+    const bool read = unity_assets_read(SCRATCH "/Assets", physics ? packages : NULL, physics, s);
+    fflush(stderr);
+    test_dup2(saved, test_fileno(stderr));
+    test_close(saved);
+    rewind(capture);
+    size_t n = 0;
+    for (int c; (c = fgetc(capture)) != EOF;) {
+        if (c != '\r' && n + 1 < capacity) said[n++] = (char)c;
+    }
+    said[n] = '\0';
+    fclose(capture);
+    return read;
+}
+
+// What the bake writes of each PurrAnimator, the exports it declares once each with the systems they need, and what it
+// says of each it leaves out
+PURR_TEST(unity_animators_carried_and_left_out)
+{
+    make_project(FACTS(GOOD_NAMES, HITBOX ", " STEP ", " WAVE));
+    unity_sources s;
+    static char said[32768];
+    unity_assets_set_meshes(false);
+    PURR_CHECK(bake_saying(&s, said, sizeof said, false));
+    const char *text = text_of(&s, "Assets/Arena.unity");
+    // The entity's Animated, playing the controller exported on its avatar, with its root motion
+    PURR_CHECK(has(text, "entity Fighter // Fighter\n"));
+    PURR_CHECK(has(text, "        Animator.Animated { controller = Animator.Controller.K_" PAIR ", applyRootMotion = true };\n"));
+    PURR_CHECK(has(text, "        Animator.Animated { controller = Animator.Controller.K_" PAIR ", applyRootMotion = false };\n"));
+    PURR_CHECK(has(text, "Animator.Animated { controller = Animator.Controller.K_" AGED_PAIR ", applyRootMotion = false };\n"));
+    PURR_CHECK(has(said, "Aged (\"Aged\") has a PurrAnimator whose controller (Assets/Aged.controller), avatar or "
+                         "clips changed since they were exported, so the match plays the old version. Build in the "
+                         "editor to update it"));
+    // Each left out is an entity with no Animated, and said with what to do
+    PURR_CHECK(times(text, "Animator.Animated {") == 3);
+    PURR_CHECK(has(text, "entity Fresh // Fresh\n") && has(text, "entity Off // Off\n"));
+    PURR_CHECK(has(said, "Assets/Arena.unity: warning: Fresh (\"Fresh\") has a PurrAnimator whose controller "
+                         "(Assets/Fighter.controller) the editor hasn't exported yet, so it's left out of this build. "
+                         "Check the Avatar reference, especially after regenerating a model. "
+                         "Fix any controller export warning in Unity and build in the editor"));
+    PURR_CHECK(has(said, "Empty (\"Empty\") has a PurrAnimator with no Controller, so it's left out of the "
+                         "simulation. Give it an Animator Controller or Animator Override Controller"));
+    PURR_CHECK(has(said, "Faceless (\"Faceless\") has a PurrAnimator with no Avatar, so it's left out of the "
+                         "simulation. On the model's Rig tab choose Generic or Humanoid, Create From This Model and Apply"));
+    PURR_CHECK(has(said, "Inline (\"Inline\") has a PurrAnimator whose controller is saved inside the scene or prefab"));
+    PURR_CHECK(has(said, "Masked (\"Masked\") has a PurrAnimator whose avatar is saved inside the scene or prefab"));
+    PURR_CHECK(has(said, "Assign the Avatar from a separate model asset"));
+    PURR_CHECK(lacks(said, "save the avatar as its own asset"));
+    PURR_CHECK(has(said, "Omitted controller: Assets/Fighter.controller"));
+    PURR_CHECK(has(said, "Off (\"Off\") has a PurrAnimator that is disabled in the Inspector, so it's left out of the "
+                         "simulation. Enable it to play it in the match"));
+    PURR_CHECK(lacks(said, "Fighter (") && lacks(said, "Twin (") && lacks(said, "error"));
+    // Each pair the bake met, for the editor to export
+    PURR_CHECK(has(s.meshes, CONTROLLER " 9100000 animator " AVATAR " 9000000\n"));
+    PURR_CHECK(has(s.meshes, CONTROLLER " 9100000 animator " OTHER " 9000000\n"));
+    PURR_CHECK(has(s.meshes, AGED " 9100000 animator " AVATAR " 9000000\n"));
+    PURR_CHECK(lacks(s.meshes, "animator " AVATAR " 0") && lacks(s.meshes, " 0 animator"));
+    // The exports, each once, under UnityEngine.Animators
+    const char *declared = text_of(&s, UNITY_ANIMATORS_PATH);
+    PURR_CHECK(has(declared, "namespace UnityEngine.Animators\n{\ndata Animator.Controller K_" PAIR "\n{\n"));
+    PURR_CHECK(times(declared, "data Animator.Controller K_" PAIR) == 1 && times(declared, "data Animator.Controller K_" AGED_PAIR) == 1);
+    PURR_CHECK(times(declared, "data Animator.Clip C_" JAB_CLIP) == 1 && times(declared, "data Animator.Clip C_" WALK_CLIP) == 1);
+    PURR_CHECK(has(declared, "asset List<byte> S_C_" JAB_CLIP " = \"animators/" JAB_CLIP ".clip\";\n"));
+    // Each clip event sent as the game's event its Function names, by the kind the clip has for it
+    PURR_CHECK(has(declared, "[After(Animator.AnimatorStages.Step)]\nsystem SendClipEvents(Animator.Animated a)\n{\n    foreach (var e in "
+                             "a.fired)\n    {\n        switch (e.kind)\n        {\n"));
+    PURR_CHECK(has(declared, "            case 377071061: this.Send(Game.HitboxOn { radius = e.floatParameter, bone = "
+                             "e.clip.eventStrings[e.index] }); break;\n"));
+    PURR_CHECK(has(declared, "            case -477409022: this.Send(Stepped { }); break;\n"));
+    PURR_CHECK(has(declared, "            case 2050359991: this.Send(Waved { count = e.intParameter }); break;\n"));
+    PURR_CHECK(has(declared, "\n}\n"));
+    unity_sources_free(&s);
+}
+
+// A player's build plays every animator exported: one that isn't is an error, with what to do
+PURR_TEST(unity_animators_a_players_build_has_them_exported)
+{
+    make_project(FACTS(GOOD_NAMES, HITBOX ", " STEP ", " WAVE));
+    unity_sources s;
+    static char said[32768];
+    unity_assets_set_meshes(true);
+    const bool read = bake_saying(&s, said, sizeof said, false);
+    unity_assets_set_meshes(false);
+    PURR_CHECK(!read);
+    PURR_CHECK(has(said, "Assets/Arena.unity: error: Fresh (\"Fresh\") has a PurrAnimator whose controller "
+                         "(Assets/Fighter.controller) the editor hasn't exported. Build the game in the editor, then "
+                         "build the player again (on a build server, first run the editor with -executeMethod "
+                         "PurrNet.Cheetah.Editor.PurrBuild.Batch)"));
+    unity_sources_free(&s);
+}
+
+// The names the game's code uses of a class's PurrAnimator are the controller's, and a parameter is of its kind; a
+// clip's event names a struct of the game's that can be one
+PURR_TEST(unity_animators_names_and_events_are_the_controllers)
+{
+    make_project(FACTS(NAME("parameter", "Punsh", "\"Trigger\"", "-1", "5") ", " NAME("parameter", "Speed", "\"Trigger\"", "-1", "6")
+                       ", " NAME("state", "Wave", "null", "0", "7") ", " NAME("layer", "Upper", "null", "-1", "8") ", "
+                       NAME("state", "Jab", "null", "-1", "9") ", " NAME("bone", "Hand", "null", "-1", "10") ", "
+                       NAME("bone", "Root/Foot", "null", "-1", "11") ", " NAME("bone", "Root/Hand", "null", "-1", "12"),
+                       HITBOX ", {\"function\": \"Step\", \"type\": \"Stepped\", \"refused\": \"`Step` has two float fields, "
+                       "`a` and `b`, but a clip event carries one Float. Keep one and send the other in a second event.\"}"));
+    unity_sources s;
+    static char said[32768];
+    unity_assets_set_meshes(false);
+    PURR_CHECK(!bake_saying(&s, said, sizeof said, false));
+    PURR_CHECK(has(said, "Assets/Brawler.cs:5: error: Brawler uses the parameter \"Punsh\", which isn't in the "
+                         "controller. It has \"Speed\" and \"Punch\" (controller Assets/Fighter.controller, "
+                         "PurrAnimator on Fighter (\"Fighter\") in Assets/Arena.unity). Use one of those, or add it "
+                         "in Unity's Animator window\n"));
+    PURR_CHECK(has(said, "Assets/Brawler.cs:6: error: Brawler uses the parameter \"Speed\" as a Trigger, but in the "
+                         "controller it's a Float (controller Assets/Fighter.controller, PurrAnimator on Fighter "
+                         "(\"Fighter\") in Assets/Arena.unity). Use SetFloat, or change it in Unity's "
+                         "Animator window\n"));
+    PURR_CHECK(has(said, "Assets/Brawler.cs:7: error: Brawler uses the state \"Wave\", which isn't in the controller "
+                         "in layer 0 (\"Base Layer\"). That layer has \"Walk\" and \"Jab\" (controller "
+                         "Assets/Fighter.controller, PurrAnimator on Fighter (\"Fighter\") in Assets/Arena.unity). "
+                         "Use one of those (by name, or by path like \"Base Layer.Walk\"), or add the state in Unity's "
+                         "Animator window"));
+    PURR_CHECK(has(said, "Assets/Brawler.cs:8: error: Brawler uses the layer \"Upper\", which isn't in the "
+                         "controller. It has \"Base Layer\" and \"Upper Body\""));
+    PURR_CHECK(lacks(said, "Brawler.cs:9"));
+    // An IK goal's bone by its path: one by its own name alone is offered its path
+    PURR_CHECK(has(said, "Assets/Brawler.cs:10: error: Brawler uses the bone \"Hand\", which isn't in the "
+                         "controller's avatar. Write a bone as its path under the PurrAnimator's object, with \"/\" "
+                         "between names (controller Assets/Fighter.controller, PurrAnimator on Fighter (\"Fighter\") "
+                         "in Assets/Arena.unity). Use \"Root/Hand\"\n"));
+    PURR_CHECK(has(said, "Assets/Brawler.cs:11: error: Brawler uses the bone \"Root/Foot\", which isn't in the "
+                         "controller's avatar. Write a bone as its path under the PurrAnimator's object, with \"/\" "
+                         "between names (controller Assets/Fighter.controller, PurrAnimator on Fighter (\"Fighter\") "
+                         "in Assets/Arena.unity). Use a path from the Hierarchy, like \"Root/Hand\""));
+    PURR_CHECK(has(said, "Use a path from the Hierarchy, like \"Root/Hand\"\n"));
+    PURR_CHECK(lacks(said, "Brawler.cs:12"));
+    // Each once, however many objects have the class and the controller
+    PURR_CHECK(times(said, "Brawler.cs:5:") == 1);
+    PURR_CHECK(has(said, "Assets/Walk.anim: error: a clip has the event \"Step\". `Step` has two float fields, `a` and "
+                         "`b`, but a clip event carries one Float. Keep one and send the other in a second event."));
+    PURR_CHECK(lacks(said, "\"Wave\". ")); // (no struct of the game's: not the match's event)
+    PURR_CHECK(lacks(said, "\"HitboxOn\""));
+    unity_sources_free(&s);
+}
+
+// A clip's event whose Function names no struct of the game's, as a bought animation's has, is left out of the match
+// and stops no build
+PURR_TEST(unity_animators_leave_out_events_the_game_has_no_struct_for)
+{
+    make_project(FACTS(GOOD_NAMES, HITBOX));
+    unity_sources s;
+    static char said[32768];
+    unity_assets_set_meshes(false);
+    PURR_CHECK(bake_saying(&s, said, sizeof said, false));
+    PURR_CHECK(lacks(said, "error") && lacks(said, "has the event"));
+    const char *declared = text_of(&s, UNITY_ANIMATORS_PATH);
+    PURR_CHECK(has(declared, "case 377071061: this.Send(Game.HitboxOn {"));
+    PURR_CHECK(lacks(declared, "Stepped") && lacks(declared, "Waved"));
+    unity_sources_free(&s);
+}
+
+// Two parameters whose names have one hash, which code finds them by, are an error at the controller, and two clip events'
+// at the clip; an export purr can't read leaves its PurrAnimator out, with what's wrong with it
+PURR_TEST(unity_animators_names_of_one_hash_and_a_bad_export)
+{
+    make_project(FACTS(NAME("parameter", "plumless", "\"Float\"", "-1", "5"),
+                       "{\"function\": \"plumless\", \"type\": \"One\"}, {\"function\": \"buckeroo\", \"type\": \"Two\"}"));
+    static const char *const names[] = {"plumless", "buckeroo"};
+    char export[4096], clip[1024];
+    snprintf(export, sizeof export, controller_export, PAIR, names[1]);
+    char *speed = strstr(export, "Speed");
+    PURR_CHECK(speed != NULL);
+    if (!speed) return;
+    memmove(speed + 8, speed + 5, strlen(speed + 5) + 1);
+    memcpy(speed, names[0], 8);
+    write_export(PAIR, ".json", export);
+    snprintf(clip, sizeof clip, "{ \"name\": \"C_" JAB_CLIP "\", \"called\": \"Jab\", \"file\": \"animators/" JAB_CLIP ".clip\", "
+             "\"length\": 0.5, \"frames\": 3, \"events\": [{ \"function\": \"%s\" }, { \"function\": \"%s\" }] }\n", names[0], names[1]);
+    write_export(JAB_CLIP, ".json", clip);
+    write_export(AGED_PAIR, ".json", "{ \"name\": \"K_" AGED_PAIR "\", \"machine\": [] }\n");
+    unity_sources s;
+    static char said[32768];
+    unity_assets_set_meshes(false);
+    PURR_CHECK(!bake_saying(&s, said, sizeof said, false));
+    PURR_CHECK(has(said, "Assets/Fighter.controller: error: the parameters \"plumless\" and \"buckeroo\" of Assets/Fighter.controller "
+                         "have the same hash, which the code finds them by. Rename one of them\n"));
+    PURR_CHECK(has(said, "Assets/Jab.anim: error: the clip events \"plumless\" and \"buckeroo\" have the same hash"));
+    PURR_CHECK(has(said, "Aged (\"Aged\") has a PurrAnimator whose controller (Assets/Aged.controller) purr can't read as the "
+                         "editor exported it"));
+    unity_sources_free(&s);
+}
+
+// The Animator package is in a Unity project's build where a prefab or a scene has a PurrAnimator, with no line for it
+PURR_TEST(unity_animators_bring_their_package)
+{
+    make_project(FACTS(GOOD_NAMES, HITBOX ", " STEP ", " WAVE));
+    const char *names[3];
+    const int count = unity_physics_packages(SCRATCH "/Assets", names);
+    PURR_CHECK(count == 1 && strcmp(names[0], "animator") == 0);
+}
+
+// A GameObject `id` (its documents id00, id01...) at `at`, under `father` (0 for none), its children `children`, its
+// components' lines `more`
+#define NODE(id, name, at, father, children, more) SCALED(id, name, at, "{x: 1, y: 1, z: 1}", father, children, more)
+#define SCALED(id, name, at, scale, father, children, more) \
+    "--- !u!1 &" #id "00\nGameObject:\n  m_Component:\n  - component: {fileID: " #id "01}\n" more "  m_Name: " name "\n" \
+    "  m_IsActive: 1\n--- !u!4 &" #id "01\nTransform:\n  m_GameObject: {fileID: " #id "00}\n" \
+    "  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}\n  m_LocalPosition: " at "\n  m_LocalScale: " scale "\n" \
+    "  m_Children:" children "\n  m_Father: {fileID: " #father "}\n"
+#define HAS(id, k) "  - component: {fileID: " #id "0" #k "}\n"
+#define ZERO "{x: 0, y: 0, z: 0}"
+
+static const char *const ring[] = {
+    // Boxer: an animator on a kinematic body, a box and a trigger on its hand
+    NODE(20, "Boxer", "{x: 2, y: 0, z: 0}", 0, "\n  - {fileID: 2101}", HAS(20, 2) HAS(20, 3))
+    ANIMATOR(20, "1", FIGHTER_CONTROLLER, FIGHTER_AVATAR, "0")
+    "--- !u!114 &2003\nMonoBehaviour:\n  m_GameObject: {fileID: 2000}\n  m_Enabled: 1\n"
+    "  m_Script: {fileID: 11500000, guid: " PURR_RIGIDBODY_GUID ", type: 3}\n  m_Mass: 1\n  m_IsKinematic: 1\n",
+    NODE(21, "Root", ZERO, 2001, "\n  - {fileID: 2201}", ""),
+    NODE(22, "Hand", "{x: 0, y: 1, z: 0}", 2101, " []", HAS(22, 2) HAS(22, 3))
+    "--- !u!65 &2202\nBoxCollider:\n  m_GameObject: {fileID: 2200}\n  m_Enabled: 1\n  m_IsTrigger: 1\n"
+    "  m_Size: {x: 1, y: 1, z: 1}\n  m_Center: {x: 0, y: 0, z: 0.5}\n"
+    "--- !u!135 &2203\nSphereCollider:\n  m_GameObject: {fileID: 2200}\n  m_Enabled: 1\n  m_IsTrigger: 1\n"
+    "  m_Radius: 0.25\n  m_Center: {x: 0, y: 0.5, z: 0}\n",
+    // Statue: an animator with no body, a box on its root bone
+    NODE(23, "Statue", "{x: 0, y: 0, z: 5}", 0, "\n  - {fileID: 2401}", HAS(23, 2)) ANIMATOR(23, "1", FIGHTER_CONTROLLER, FIGHTER_AVATAR, "0"),
+    NODE(24, "Root", ZERO, 2301, " []", HAS(24, 2))
+    "--- !u!65 &2402\nBoxCollider:\n  m_GameObject: {fileID: 2400}\n  m_Enabled: 1\n  m_IsTrigger: 0\n"
+    "  m_Size: {x: 1, y: 1, z: 1}\n  m_Center: {x: 0, y: 0, z: 0}\n",
+    // Giant: its root bone twice the size in the scene, a capsule along x on its hand
+    NODE(25, "Giant", "{x: 0, y: 0, z: 9}", 0, "\n  - {fileID: 2601}", HAS(25, 2) HAS(25, 3))
+    ANIMATOR(25, "1", FIGHTER_CONTROLLER, FIGHTER_AVATAR, "0")
+    "--- !u!114 &2503\nMonoBehaviour:\n  m_GameObject: {fileID: 2500}\n  m_Enabled: 1\n"
+    "  m_Script: {fileID: 11500000, guid: " PURR_RIGIDBODY_GUID ", type: 3}\n  m_Mass: 1\n  m_IsKinematic: 1\n",
+    SCALED(26, "Root", ZERO, "{x: 2, y: 2, z: 2}", 2501, "\n  - {fileID: 2701}", ""),
+    NODE(27, "Hand", "{x: 0, y: 1, z: 0}", 2601, " []", HAS(27, 2))
+    "--- !u!136 &2702\nCapsuleCollider:\n  m_GameObject: {fileID: 2700}\n  m_Enabled: 1\n  m_IsTrigger: 1\n"
+    "  m_Radius: 0.1\n  m_Height: 1\n  m_Direction: 0\n  m_Center: {x: 0, y: 0, z: 0}\n",
+    NULL,
+};
+
+// A collider on a bone follows the bone's pose on its body each tick, from where the scene has it in the bone's frame;
+// one that can't is said
+PURR_TEST(unity_animators_colliders_follow_bones)
+{
+    make_project(FACTS(GOOD_NAMES, HITBOX ", " STEP ", " WAVE));
+    sys_remove_tree(SCRATCH "/Assets/Arena.unity");
+    sys_remove_tree(SCRATCH "/Assets/Arena.unity.meta");
+    write_scene("Ring.unity", "a41e0000000000000000000000000101", ring);
+    unity_sources s;
+    static char said[32768];
+    unity_assets_set_meshes(false);
+    PURR_CHECK(bake_saying(&s, said, sizeof said, true));
+    const char *text = text_of(&s, "Assets/Ring.unity");
+    // The hand's first collider, the box, on the body half a metre ahead of the bone; its sphere stays, said
+    PURR_CHECK(has(text, "        Box3D.Box { offset = float3(0, 1, 0.5), sensor = true };\n"));
+    PURR_CHECK(has(text, "        Animator.OnBone { animated = Boxer, bone = 1, center = float3(0, 0, 0.5), "
+                         "size = float3(1, 1, 1) };\n"));
+    // The giant's capsule, twice its size by its root bone's scale, which is what a pose's scale grows it from
+    PURR_CHECK(has(text, "        Box3D.Capsule { radius = 0.2, offset = float3(0, 2, 0), rotation = quaternion(0, 0, "));
+    PURR_CHECK(has(text, "        Animator.OnBone { animated = Giant, bone = 1, shape = Animator.BoneShape.Capsule, axis = quaternion(0, 0, "));
+    PURR_CHECK(has(text, "size = float3(0.2, 2, 0), rest = float3(2, 2, 2) };\n"));
+    PURR_CHECK(times(text, "OnBone {") == 2);
+    PURR_CHECK(has(said, "Hand (\"Boxer/Root/Hand\") has a BoxCollider on the bone \"Root/Hand\" of the PurrAnimator "
+                         "on Boxer (\"Boxer\"), which follows the bone, but the object's SphereCollider doesn't. Only "
+                         "the first collider on an object follows a bone. Move the others to child objects of the bone"));
+    PURR_CHECK(has(said, "Root (\"Statue/Root\") has a BoxCollider on the bone \"Root\" of the PurrAnimator on Statue "
+                         "(\"Statue\"), which doesn't follow the bone because it has no PurrRigidbody. Add one to the "
+                         "animator's object (Is Kinematic if only the animation should move it)"));
+    unity_sources_free(&s);
+}
+
+// A PurrRigidbody2D's MonoBehaviour on GameObject `id`, of Body Type `type` (0 Dynamic, 1 Kinematic, 2 Static), and a
+// BoxCollider2D
+#define BODY2D(id, type) \
+    "--- !u!114 &" #id "03\nMonoBehaviour:\n  m_GameObject: {fileID: " #id "00}\n  m_Enabled: 1\n" \
+    "  m_Script: {fileID: 11500000, guid: " PURR_RIGIDBODY_2D_GUID ", type: 3}\n  m_BodyType: " #type "\n"
+#define BOX2D(id) \
+    "--- !u!61 &" #id "04\nBoxCollider2D:\n  m_GameObject: {fileID: " #id "00}\n  m_Enabled: 1\n  m_IsTrigger: 0\n" \
+    "  m_Offset: {x: 0, y: 0}\n  m_Size: {x: 1, y: 2}\n"
+
+static const char *const yard[] = {
+    // Root motion on a dynamic 2D body, a kinematic one, scenery (a 2D collider and no body) and an object with none
+    NODE(30, "Runner", ZERO, 0, " []", HAS(30, 2) HAS(30, 3) HAS(30, 4)) ANIMATOR(30, "1", FIGHTER_CONTROLLER, FIGHTER_AVATAR, "1")
+    BODY2D(30, 0) BOX2D(30),
+    NODE(31, "Glider", "{x: 3, y: 0, z: 0}", 0, " []", HAS(31, 2) HAS(31, 3) HAS(31, 4))
+    ANIMATOR(31, "1", FIGHTER_CONTROLLER, FIGHTER_AVATAR, "1") BODY2D(31, 1) BOX2D(31),
+    NODE(32, "Pillar", "{x: 6, y: 0, z: 0}", 0, " []", HAS(32, 2) HAS(32, 4))
+    ANIMATOR(32, "1", FIGHTER_CONTROLLER, FIGHTER_AVATAR, "1") BOX2D(32),
+    NODE(33, "Banner", "{x: 9, y: 0, z: 0}", 0, " []", HAS(33, 2)) ANIMATOR(33, "1", FIGHTER_CONTROLLER, FIGHTER_AVATAR, "1"),
+    NULL,
+};
+
+// Each type of 2D body has its animator beside it, which root motion moves it by (packages/animator/test/bodies.purr)
+PURR_TEST(unity_animators_root_motion_on_2d_bodies)
+{
+    make_project(FACTS(GOOD_NAMES, HITBOX ", " STEP ", " WAVE));
+    sys_remove_tree(SCRATCH "/Assets/Arena.unity");
+    sys_remove_tree(SCRATCH "/Assets/Arena.unity.meta");
+    write_scene("Yard.unity", "a41e0000000000000000000000000102", yard);
+    unity_sources s;
+    static char said[32768];
+    unity_assets_set_meshes(false);
+    PURR_CHECK(bake_saying(&s, said, sizeof said, 2));
+    PURR_CHECK(lacks(said, "error"));
+    const char *text = text_of(&s, "Assets/Yard.unity");
+    PURR_CHECK(times(text, "Animator.Animated { controller = Animator.Controller.K_" PAIR ", applyRootMotion = true };") == 4);
+    PURR_CHECK(times(text, "Box2D.Body {") == 3 && has(text, "Box2D.Body { type = Box2D.BodyType.Kinematic")
+               && has(text, "Box2D.Body { type = Box2D.BodyType.Static"));
+    unity_sources_free(&s);
+}
+
+#define CRATE "a41e0000000000000000000000000008" // Crate.fbx: a unit cube's eight corners, exported
+#define CONVEX_CRATE "  m_IsTrigger: 0\n  m_Convex: 1\n  m_Mesh: {fileID: 4300000, guid: " CRATE ", type: 3}\n"
+
+static const char *const forge[] = {
+    // Smith: an animator on a kinematic body, a Convex MeshCollider on its hand; Anvil: one beside a box on its root,
+    // half a metre up; Brute: one that isn't Convex on its hand
+    NODE(40, "Smith", ZERO, 0, "\n  - {fileID: 4101}", HAS(40, 2) HAS(40, 3)) ANIMATOR(40, "1", FIGHTER_CONTROLLER, FIGHTER_AVATAR, "0")
+    "--- !u!114 &4003\nMonoBehaviour:\n  m_GameObject: {fileID: 4000}\n  m_Enabled: 1\n"
+    "  m_Script: {fileID: 11500000, guid: " PURR_RIGIDBODY_GUID ", type: 3}\n  m_Mass: 1\n  m_IsKinematic: 1\n",
+    NODE(41, "Root", ZERO, 4001, "\n  - {fileID: 4201}", ""),
+    NODE(42, "Hand", "{x: 0, y: 1, z: 0}", 4101, " []", HAS(42, 2))
+    "--- !u!64 &4202\nMeshCollider:\n  m_GameObject: {fileID: 4200}\n  m_Enabled: 1\n" CONVEX_CRATE,
+    NODE(43, "Anvil", "{x: 4, y: 0, z: 0}", 0, "\n  - {fileID: 4401}", HAS(43, 2) HAS(43, 3))
+    ANIMATOR(43, "1", FIGHTER_CONTROLLER, FIGHTER_AVATAR, "0")
+    "--- !u!114 &4303\nMonoBehaviour:\n  m_GameObject: {fileID: 4300}\n  m_Enabled: 1\n"
+    "  m_Script: {fileID: 11500000, guid: " PURR_RIGIDBODY_GUID ", type: 3}\n  m_Mass: 1\n  m_IsKinematic: 1\n",
+    NODE(44, "Root", "{x: 0, y: 0.5, z: 0}", 4301, " []", HAS(44, 2) HAS(44, 3))
+    "--- !u!65 &4402\nBoxCollider:\n  m_GameObject: {fileID: 4400}\n  m_Enabled: 1\n  m_IsTrigger: 0\n"
+    "  m_Size: {x: 1, y: 1, z: 1}\n  m_Center: {x: 0, y: 0, z: 0}\n"
+    "--- !u!64 &4403\nMeshCollider:\n  m_GameObject: {fileID: 4400}\n  m_Enabled: 1\n" CONVEX_CRATE,
+    NODE(45, "Brute", "{x: 8, y: 0, z: 0}", 0, "\n  - {fileID: 4601}", HAS(45, 2) HAS(45, 3))
+    ANIMATOR(45, "1", FIGHTER_CONTROLLER, FIGHTER_AVATAR, "0")
+    "--- !u!114 &4503\nMonoBehaviour:\n  m_GameObject: {fileID: 4500}\n  m_Enabled: 1\n"
+    "  m_Script: {fileID: 11500000, guid: " PURR_RIGIDBODY_GUID ", type: 3}\n  m_Mass: 1\n  m_IsKinematic: 1\n",
+    NODE(46, "Root", ZERO, 4501, "\n  - {fileID: 4701}", ""),
+    NODE(47, "Hand", "{x: 0, y: 1, z: 0}", 4601, " []", HAS(47, 2))
+    "--- !u!64 &4702\nMeshCollider:\n  m_GameObject: {fileID: 4700}\n  m_Enabled: 1\n"
+    "  m_IsTrigger: 0\n  m_Convex: 0\n  m_Mesh: {fileID: 4300000, guid: " CRATE ", type: 3}\n",
+    NULL,
+};
+
+// A Convex MeshCollider on a bone follows it: its hull cooked once in the bone's frame, where the scene has it, and
+// moved where the bone is each tick (the HullCollider's move), alone or beside a box that follows. One that isn't Convex
+// can't (the simulation's is static scenery, and Unity's refuses one on a body that isn't kinematic): an error at the
+// object, with what to do
+PURR_TEST(unity_animators_a_convex_mesh_follows_a_bone)
+{
+    make_project(FACTS(GOOD_NAMES, HITBOX ", " STEP ", " WAVE));
+    sys_remove_tree(SCRATCH "/Assets/Arena.unity");
+    sys_remove_tree(SCRATCH "/Assets/Arena.unity.meta");
+    write_asset("Crate.fbx", CRATE, "Kaydara FBX Binary");
+    static const float corners[24] = {0, 0, 0, 1, 0, 0, 0, 1, 0, 1, 1, 0, 0, 0, 1, 1, 0, 1, 0, 1, 1, 1, 1, 1};
+    unsigned char bytes[24 + sizeof corners] = {0};
+    memcpy(bytes, "PURRMESH", 8);
+    const uint32_t words[4] = {1, 8, 0, 0};
+    memcpy(bytes + 8, words, sizeof words);
+    memcpy(bytes + 24, corners, sizeof corners);
+    sys_mkdirs(SCRATCH "/Library/Purr/meshes");
+    sys_write_file(SCRATCH "/Library/Purr/meshes/" CRATE "_4300000.mesh", (const char *)bytes, sizeof bytes);
+    write_scene("Forge.unity", "a41e0000000000000000000000000103", forge);
+    unity_sources s;
+    static char said[32768];
+    unity_assets_set_meshes(false);
+    PURR_CHECK(!bake_saying(&s, said, sizeof said, 1));
+    PURR_CHECK(has(said, "Assets/Forge.unity: error: Hand (\"Brute/Root/Hand\") has a MeshCollider that isn't Convex "
+                         "on the bone \"Root/Hand\" of the PurrAnimator on Brute (\"Brute\"), so it can't follow the "
+                         "bone. Turn on Convex, or use a BoxCollider, SphereCollider or CapsuleCollider\n"));
+    PURR_CHECK(times(said, "error:") == 1 && lacks(said, "Smith") && lacks(said, "Anvil"));
+    PURR_CHECK(lacks(said, "a MeshCollider on a PurrRigidbody that isn't Convex"));
+    const char *text = text_of(&s, "Assets/Forge.unity");
+    // The hand's hull in the bone's frame, at the bone where the scene has it; the root's beside its box, which follows
+    PURR_CHECK(has(text, "        Box3D.HullCollider { baked = UnityEngine.Meshes.M_" CRATE "_4300000, moveOffset = "
+                         "float3(0, 1, 0) };\n"));
+    PURR_CHECK(has(text, "        Animator.OnBone { animated = Smith, bone = 1, shape = Animator.BoneShape.Hull };\n"));
+    PURR_CHECK(has(text, "        Box3D.HullCollider { baked = UnityEngine.Meshes.M_" CRATE "_4300000, moveOffset = "
+                         "float3(0, 0.5, 0) };\n"));
+    PURR_CHECK(has(text, "Animator.OnBone { animated = Anvil, bone = 0, size = float3(1, 1, 1) };\n"));
+    PURR_CHECK(times(text, "OnBone {") == 2 && times(text, "Box3D.HullCollider {") == 2);
+    unity_sources_free(&s);
+}
+
+// A script on the root, and its model's PurrAnimator on a child: the class's field set to the model is a reference to
+// its entity, under the root's; the names its code uses are held to the controller of the animator each line means,
+// the field's, what GetComponentInChildren finds or, where only the game knows, any the match plays
+#define HERO_FACTS(requires, names) \
+    "{\"version\": 1, \"assembly\": \"Game\", \"identities\": [{\"name\": \"Brawler\", \"class\": \"Brawler\", " \
+    "\"file\": \"Assets/Brawler.cs\", \"line\": 1, \"fields\": [{\"name\": \"model\", \"key\": \"model\", " \
+    "\"kind\": \"state\", \"serialized\": true, \"shape\": 0}], \"requires\": [" requires "], \"methods\": [], " \
+    "\"commands\": []}], \"shapes\": [{\"form\": \"entity\", \"type\": \"Entity\", \"of\": \"PurrAnimator\"}], " \
+    "\"animator\": [" names "]}\n"
+#define NAME_ON(name, type, on, line) \
+    "{\"class\": \"Brawler\", \"kind\": \"parameter\", \"name\": \"" name "\", \"type\": \"" type "\", \"layer\": -1, " \
+    "\"on\": \"" on "\", \"at\": \"Assets/Brawler.cs:" line "\"}"
+#define HERO(id, model, name, child) \
+    "--- !u!1 &" #id "00\nGameObject:\n  m_Component:\n  - component: {fileID: " #id "01}\n  m_Name: " name "\n  m_IsActive: 1\n" \
+    "--- !u!4 &" #id "01\nTransform:\n  m_GameObject: {fileID: " #id "00}\n  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}\n" \
+    "  m_LocalPosition: {x: 0, y: 0, z: 0}\n  m_LocalScale: {x: 1, y: 1, z: 1}\n  m_Children: [" child "]\n  m_Father: {fileID: 0}\n" \
+    "--- !u!114 &" #id "03\nMonoBehaviour:\n  m_GameObject: {fileID: " #id "00}\n  m_Enabled: 1\n" \
+    "  m_Script: {fileID: 11500000, guid: " BRAWLER ", type: 3}\n  model: {fileID: " model "}\n"
+#define MODEL(id, name, parent) \
+    "--- !u!1 &" #id "00\nGameObject:\n  m_Component:\n  - component: {fileID: " #id "01}\n  m_Name: " name "\n  m_IsActive: 1\n" \
+    "--- !u!4 &" #id "01\nTransform:\n  m_GameObject: {fileID: " #id "00}\n  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}\n" \
+    "  m_LocalPosition: {x: 0, y: 1, z: 0}\n  m_LocalScale: {x: 1, y: 1, z: 1}\n  m_Children: []\n  m_Father: {fileID: " parent "}\n"
+
+static void hero_scene(const char *facts, const char *const *parts)
+{
+    make_project(facts);
+    sys_remove_tree(SCRATCH "/Assets/Arena.unity");
+    sys_remove_tree(SCRATCH "/Assets/Arena.unity.meta");
+    write_scene("Heroes.unity", "a41e0000000000000000000000000105", parts);
+}
+
+PURR_TEST(unity_animators_a_childs_animator_in_a_field)
+{
+    static const char *const heroes[] = {
+        HERO(20, "2102", "Hero", "{fileID: 2101}"),
+        MODEL(21, "Body", "2001") ANIMATOR(21, "1", FIGHTER_CONTROLLER, FIGHTER_AVATAR, "0"),
+        NULL,
+    };
+    hero_scene(HERO_FACTS("", NAME_ON("Speed", "Float", "field model", "5") ", " NAME_ON("Speed", "Float", "under", "6") ", "
+                              NAME_ON("Punch", "Trigger", "elsewhere", "7")), heroes);
+    unity_sources s;
+    static char said[32768];
+    unity_assets_set_meshes(false);
+    PURR_CHECK(bake_saying(&s, said, sizeof said, false));
+    PURR_CHECK(lacks(said, "error"));
+    const char *text = text_of(&s, "Assets/Heroes.unity");
+    PURR_CHECK(has(text, "model = Hero.Body"));
+    PURR_CHECK(times(text, "Animator.Animated {") == 1);
+    unity_sources_free(&s);
+
+    // Each misspelled, said where the line is, once, and by the controller it means
+    hero_scene(HERO_FACTS("", NAME_ON("Sped", "Float", "field model", "5") ", " NAME_ON("Speed", "Bool", "under", "6") ", "
+                              NAME_ON("Kick", "Trigger", "elsewhere", "7") ", " NAME_ON("Spin", "Trigger", "above", "8")), heroes);
+    PURR_CHECK(!bake_saying(&s, said, sizeof said, false));
+    PURR_CHECK(has(said, "Assets/Brawler.cs:5: error: Brawler uses the parameter \"Sped\", which isn't in the controller. It "
+                         "has \"Speed\" and \"Punch\" (controller Assets/Fighter.controller, PurrAnimator on Body "
+                         "(\"Hero/Body\") in Assets/Heroes.unity). Use one of those"));
+    PURR_CHECK(has(said, "Assets/Brawler.cs:6: error: Brawler uses the parameter \"Speed\" as a Bool, but in the controller "
+                         "it's a Float"));
+    PURR_CHECK(has(said, "Assets/Brawler.cs:7: error: Brawler uses the parameter \"Kick\", which isn't in the controller. It "
+                         "has \"Speed\" and \"Punch\". Use one of those"));
+    PURR_CHECK(lacks(said, "Brawler.cs:8")); // (there is none above it: the code's own test, at run time)
+    PURR_CHECK(times(said, "error:") == 3);
+    unity_sources_free(&s);
+}
+
+// A class whose code asks its own object for a PurrAnimator, on a root whose model has it: the error names the one there
+// is and the line that reaches it; and a field set to an object with none
+PURR_TEST(unity_animators_a_root_with_none_is_told_of_its_models)
+{
+    static const char *const heroes[] = {
+        HERO(20, "0", "Hero", "{fileID: 2101}"),
+        MODEL(21, "Body", "2001") ANIMATOR(21, "1", FIGHTER_CONTROLLER, FIGHTER_AVATAR, "0"),
+        HERO(22, "0", "Lone", ""),
+        NULL,
+    };
+    hero_scene(HERO_FACTS("\"Animator.Animated\"", ""), heroes);
+    unity_sources s;
+    static char said[32768];
+    unity_assets_set_meshes(false);
+    PURR_CHECK(!bake_saying(&s, said, sizeof said, false));
+    PURR_CHECK(has(said, "Assets/Heroes.unity: error: Hero (\"Hero\") has Brawler, which needs a PurrAnimator on the same "
+                         "object. The one on Body (\"Hero/Body\") is on another object. To use it, write "
+                         "`GetComponentInChildren<PurrAnimator>()`, or keep it in a `public PurrAnimator` field set in the "
+                         "Inspector\n"));
+    PURR_CHECK(has(said, "Assets/Heroes.unity: error: Lone (\"Lone\") has Brawler, which needs a PurrAnimator on the same "
+                         "object. Add a PurrAnimator to it. If it's on another object, like the model, keep it in a "
+                         "`public PurrAnimator` field set in the Inspector\n"));
+    PURR_CHECK(lacks(said, "Animator.Animated"));
+    unity_sources_free(&s);
+
+    static const char *const wrong[] = {HERO(20, "2101", "Hero", "{fileID: 2101}"), MODEL(21, "Body", "2001"), NULL};
+    hero_scene(HERO_FACTS("", ""), wrong);
+    PURR_CHECK(!bake_saying(&s, said, sizeof said, false));
+    PURR_CHECK(has(said, "model is set to Body, which has no PurrAnimator. Add PurrAnimator to Body, or set the field to an "
+                         "object that has it\n"));
+    unity_sources_free(&s);
+}

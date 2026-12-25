@@ -1,0 +1,86 @@
+using Geometry;
+
+scene Main;
+
+// The host (game_test.c) sets `action`, runs a tick, and reads the mesh and the answers.
+singleton Fixture
+{
+    Mesh mesh;
+    Mesh other;
+    int action;
+    bool ok;
+    bool valid;
+    int removed;
+    Bounds bounds;
+    List<float> heights;
+}
+
+system Run(mut Fixture f)
+{
+    int action = f.action;
+    f.action = 0;
+    if (action == 0) return;
+    f.mesh.Clear();
+    f.ok = false;
+    f.removed = 0;
+    if (action == 1) f.ok = f.mesh.AddBox(float3(1, 2, 3), float3(2, 4, 6));
+    if (action == 2) f.ok = f.mesh.AddSphere(float3(0), 2, 16, 8);
+    if (action == 3) f.ok = f.mesh.AddCylinder(float3(0, 1, 0), 0.5, 2, 12);
+    if (action == 4)
+    {
+        // a heightfield chunk, normals and then tangents worked out
+        f.heights.Clear();
+        for (var z = 0; z < 5; z++)
+            for (var x = 0; x < 5; x++)
+                f.heights.Add(Math.Sin(float(x)) * 0.5 + float(z) * 0.25);
+        f.ok = f.mesh.AddGrid(float3(0), float2(8, 8), int2(4, 4), f.heights) && f.mesh.RecalculateTangents();
+    }
+    if (action == 5)
+    {
+        // a box's points alone: its 24 vertices weld into its 8 corners, and normals are worked out again
+        f.mesh.AddBox(float3(0), float3(2));
+        f.mesh.normals.Clear();
+        f.mesh.uvs.Clear();
+        f.removed = f.mesh.Weld(0);
+        f.mesh.RecalculateNormals();
+        f.ok = true;
+    }
+    if (action == 6)
+    {
+        // two triangles: one whose corners are all within the tolerance goes, the other stays
+        f.mesh.vertices.Add(float3(0, 0, 0));
+        f.mesh.vertices.Add(float3(0.001, 0, 0));
+        f.mesh.vertices.Add(float3(0, 0.001, 0));
+        f.mesh.vertices.Add(float3(1, 0, 0));
+        f.mesh.vertices.Add(float3(0, 1, 0));
+        f.mesh.indices.Add(0); f.mesh.indices.Add(1); f.mesh.indices.Add(2);
+        f.mesh.indices.Add(0); f.mesh.indices.Add(3); f.mesh.indices.Add(4);
+        f.removed = f.mesh.Weld(0.01);
+        f.ok = true;
+    }
+    if (action == 7)
+    {
+        // two meshes merged: the second's indices start after the first's vertices
+        f.other.Clear();
+        f.other.AddBox(float3(5, 0, 0), float3(1));
+        f.mesh.AddSphere(float3(0), 1, 8, 4);
+        f.mesh.Append(f.other);
+        f.ok = true;
+    }
+    if (action == 8)
+    {
+        // mirrored on x: the triangles are turned over so their fronts stay outside
+        f.mesh.AddBox(float3(0), float3(2, 4, 6));
+        f.mesh.Transform(float3(10, 0, 0), quaternion.identity, float3(-1, 1, 1));
+        f.ok = true;
+    }
+    if (action == 9)
+    {
+        // what isn't a shape adds nothing
+        f.ok = f.mesh.AddSphere(float3(0), 1, 2, 4) || f.mesh.AddBox(float3(0), float3(-1, 1, 1)) ||
+            f.mesh.AddCylinder(float3(0), 1, 1, 1025) || f.mesh.AddGrid(float3(0), float2(1), int2(0, 1), f.heights) ||
+            f.mesh.RecalculateTangents();
+    }
+    f.valid = f.mesh.Valid();
+    f.bounds = f.mesh.GetBounds();
+}

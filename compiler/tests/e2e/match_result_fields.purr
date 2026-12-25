@@ -1,0 +1,13 @@
+// The match's result as several fields of one singleton, each by its name: what GDScript's statics are marked as.
+settings { tickRate = 60; maxPlayers = 2; }
+scene Main { }
+singleton RaceStatics
+{
+    [MatchResult] PlayerID winner;
+    int ticks;
+    [MatchResult] Map<PlayerID, int> scores;
+    [MatchResult] int? best;
+    [MatchResult] int? none;
+}
+event(PlayerJoined e) Enter(mut RaceStatics race) { race.scores[e.player] = 7; race.winner = e.player; }
+system Run(mut RaceStatics race) { race.ticks++; race.best = race.ticks; }

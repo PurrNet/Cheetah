@@ -1,0 +1,70 @@
+settings
+{
+    title = "Gunner";
+    tickRate = 30;
+    maxPlayers = 4;
+}
+
+input Controls
+{
+    bool fire;
+    // What the code asks of the player's camera and screen (UnityScreen)
+    [Absolute] float3 screen0;
+    [Absolute] float2 screen1;
+
+    Sample(Devices devices, UnityScreen purrScreen)
+    {
+        screen0 = purrScreen.screen0;
+        screen1 = purrScreen.screen1;
+        fire = devices.keyboard.space.pressed;
+    }
+}
+
+scene Main { }
+
+event(PlayerJoined joined) Game_AddPlayer()
+{
+    Spawn(Gunner, Owner { player = joined.player });
+}
+
+component Gunner
+{
+    float3 aim;
+    float3 shot;
+    int shots;
+    bool sprinting;
+}
+
+[Tick]
+system Gunner_Fire(mut Gunner gunner, Controls controls, with Owner)
+{
+    if (!controls.fire) return;
+    gunner.shot = controls.screen0;
+    gunner.shots++;
+}
+
+[Tick]
+system Gunner_OnTick(mut Gunner gunner, Devices devices, Controls playerInput, with Owner)
+{
+    gunner.sprinting = devices.keyboard.leftShift.pressed;
+    gunner.aim = UnityAnglesForward(playerInput.screen1);
+}
+
+// The way a pitch and a yaw in degrees look, as Unity's `Quaternion.Euler(x, y, 0f) * Vector3.forward`.
+float3 UnityAnglesForward(float2 angles)
+{
+    float2 turn = angles * 0.017453292;
+    float level = Math.Cos(turn.x);
+    return float3(Math.Sin(turn.y) * level, -Math.Sin(turn.x), Math.Cos(turn.y) * level);
+}
+
+// What the simulation's code asks of the player's camera and screen, worked out on the player's machine each frame
+// (Unity's side: what the generator writes, ScreenSampling) and sent as the player's input: the owner's for an
+// object a player owns, the host's for one nobody owns.
+local singleton UnityScreen
+{
+    // Camera.main.ScreenToWorldPoint(new Vector3(Input.mousePosition.x, Input.mousePosition.y, 5f)) (Gunner.cs line 46)
+    float3 screen0;
+    // Camera.main.ScreenPointToRay(Input.mousePosition).direction, as angles (Gunner.cs line 55)
+    float2 screen1;
+}

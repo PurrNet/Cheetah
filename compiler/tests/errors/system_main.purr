@@ -1,0 +1,4 @@
+// expect: the game has no 'scene Main'
+// expect: Main must be a scene, 'scene Main { }', and this is a system
+component Body { float2 position; }
+system Main(mut Body body) { body.position.x += 1; }

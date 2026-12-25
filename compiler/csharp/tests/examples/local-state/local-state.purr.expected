@@ -1,0 +1,59 @@
+settings
+{
+    title = "Local state";
+}
+
+local scene Main { }
+
+component Spark
+{
+    float2 position;
+    float2 velocity;
+    float age;
+    float radius;
+    Color color;
+}
+
+local singleton Trail
+{
+    Random random;
+    float2 last;
+    float life = 0.9;
+    int sparks;
+    string caption;
+}
+
+view LocalState_Emit(Devices devices, mut Trail trail)
+{
+    var at = devices.pointer.position;
+    if (Math.Distance(at, trail.last) > 6)
+    {
+        var push = (at - trail.last) * 2 + trail.random.NextFloat2Direction() * 40;
+        local Spawn(Spark { position = at, velocity = push });
+        trail.last = at;
+    }
+    trail.sparks = 0;
+}
+
+view LocalState_Sparks(mut local Spark spark, mut Trail trail)
+{
+    var dt = Math.Min(Frame.dt, 0.05);
+    spark.age += dt;
+    if (spark.age >= trail.life)
+    {
+        this.Destroy();
+        return;
+    }
+    spark.velocity.y -= 260 * dt;
+    spark.position += spark.velocity * dt;
+    var left = 1 - spark.age / trail.life;
+    spark.radius = 2 + 6 * left;
+    spark.color = Color(1, 0.55 + 0.4 * left, 0.25, left);
+    trail.sparks += 1;
+}
+
+view LocalState_Hud(mut Trail trail)
+{
+    trail.caption = $"{trail.sparks} local entities";
+    trail.life = Math.Clamp(trail.life, 0.2, 2);
+}

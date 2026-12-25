@@ -1,0 +1,7 @@
+// expect: 'operator +' must have two parameters
+struct Money
+{
+    int cents;
+    Money operator +(Money a) { return a; }
+}
+scene Main { }

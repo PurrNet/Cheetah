@@ -1,0 +1,206 @@
+#include <math.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include "joints.h"
+#include "purr_test.h"
+
+void b3t_check(bool enabled, bool whenever);
+void b3t_forget(void);
+
+_Static_assert(sizeof(Box3D_Joint) == 136 && offsetof(Box3D_Joint, id) == 104 &&
+               offsetof(Box3D_Joint, force) == 112 && sizeof(Box3D_Physics) == 480,
+               "joint native layout must match generated layout");
+
+static purr_entity at(purr_list list, int index)
+{
+    return *(const purr_entity *)purr_list_at(list, index, sizeof(purr_entity));
+}
+static void start(purr_world *w)
+{
+    b3t_check(true, true);
+    purr_world_init(w, 1.0f / 60.0f);
+    purr_world_tick(w);
+    purr_world_tick(w);
+    PURR_REQUIRE(purr_map_count(w->Box3D_Physics.joints) == 9);
+    for (int i = 0; i < 9; i++) PURR_CHECK(purr_get_Box3D_Joint(w, at(w->Objects.joints, i)).id != 0);
+}
+
+PURR_TEST(box3d_joint_types_constrain_and_drive_bodies)
+{
+    purr_world w = {0};
+    start(&w);
+    for (int i = 0; i < 120; i++) purr_world_tick(&w);
+    const Box3D_Body distance = purr_get_Box3D_Body(&w, at(w.Objects.bodies, 0));
+    const Box3D_Body motor = purr_get_Box3D_Body(&w, at(w.Objects.bodies, 1));
+    const Box3D_Body filter = purr_get_Box3D_Body(&w, at(w.Objects.bodies, 2));
+    const Box3D_Body parallel = purr_get_Box3D_Body(&w, at(w.Objects.bodies, 3));
+    const Box3D_Body slider = purr_get_Box3D_Body(&w, at(w.Objects.bodies, 4));
+    const Box3D_Body hinge = purr_get_Box3D_Body(&w, at(w.Objects.bodies, 5));
+    const Box3D_Body ball = purr_get_Box3D_Body(&w, at(w.Objects.bodies, 6));
+    const Box3D_Body weld = purr_get_Box3D_Body(&w, at(w.Objects.bodies, 7));
+    const Box3D_Body wheel = purr_get_Box3D_Body(&w, at(w.Objects.bodies, 8));
+    PURR_CHECK(fabsf(distance.position.y - 4) < 0.02f);
+    PURR_CHECK(fabsf(motor.position.y - 4) < 0.03f);
+    PURR_CHECK(filter.position.y < -10 && parallel.position.y < -10);
+    PURR_CHECK(slider.position.x > 40.3f && slider.position.x < 40.52f && fabsf(slider.position.y - 4) < 0.02f);
+    PURR_CHECK(fabsf(hinge.position.y - 4) < 0.02f && fabsf(hinge.angularVelocity.z - 2) < 0.02f);
+    PURR_CHECK(fabsf(ball.position.y - 4) < 0.02f);
+    PURR_CHECK(fabsf(weld.position.y - 4) < 0.02f && fabsf(weld.angularVelocity.z) < 0.02f);
+    PURR_CHECK(fabsf(wheel.position.y - 4) < 0.02f && fabsf(wheel.angularVelocity.z - 2) < 0.02f);
+    const Box3D_Joint load = purr_get_Box3D_Joint(&w, at(w.Objects.joints, 7));
+    PURR_CHECK(isfinite(load.force.y) && fabsf(load.force.y) > 0.1f);
+    purr_world_free(&w);
+}
+
+PURR_TEST(box3d_joint_live_settings_sleep_disable_and_lifecycle)
+{
+    purr_world w = {0};
+    start(&w);
+    const purr_entity hinge = at(w.Objects.joints, 5), moving = at(w.Objects.bodies, 5);
+    Box3D_Joint joint = purr_get_Box3D_Joint(&w, hinge);
+    const int64_t handle = joint.id;
+    Box3D_RevoluteJoint settings = purr_get_Box3D_RevoluteJoint(&w, hinge);
+    settings.motorSpeed = -3;
+    purr_set_Box3D_RevoluteJoint(&w, hinge, settings);
+    for (int i = 0; i < 10; i++) purr_world_tick(&w);
+    PURR_CHECK(purr_get_Box3D_Joint(&w, hinge).id == handle);
+    PURR_CHECK(fabsf(purr_get_Box3D_Body(&w, moving).angularVelocity.z + 3) < 0.02f);
+    joint = purr_get_Box3D_Joint(&w, hinge);
+    joint.enabled = false;
+    purr_set_Box3D_Joint(&w, hinge, joint);
+    purr_world_tick(&w);
+    PURR_CHECK(purr_has_Box3D_Joint(&w, hinge) && purr_get_Box3D_Joint(&w, hinge).id == 0);
+    joint = purr_get_Box3D_Joint(&w, hinge);
+    joint.enabled = true;
+    purr_set_Box3D_Joint(&w, hinge, joint);
+    purr_world_tick(&w);
+    PURR_CHECK(purr_get_Box3D_Joint(&w, hinge).id != 0 && purr_get_Box3D_Joint(&w, hinge).id != handle);
+    w.Request.removeJoint = hinge;
+    purr_world_tick(&w);
+    purr_world_tick(&w);
+    PURR_CHECK(purr_map_count(w.Box3D_Physics.joints) == 8);
+    const purr_entity ballJoint = at(w.Objects.joints, 6);
+    joint = purr_get_Box3D_Joint(&w, ballJoint);
+    w.Request.removeBody = joint.b;
+    purr_world_tick(&w);
+    purr_world_tick(&w);
+    PURR_CHECK(!purr_has_Box3D_Joint(&w, ballJoint));
+    PURR_CHECK(purr_has_Moving(&w, joint.b) && !purr_has_Box3D_Body(&w, joint.b));
+    purr_world_free(&w);
+}
+
+PURR_TEST(box3d_joints_snapshot_canonical_restore_and_replay)
+{
+    purr_world w = {0}, saved = {0}, restored = {0};
+    start(&w);
+    for (int i = 0; i < 30; i++) purr_world_tick(&w);
+    purr_world_copy(&saved, &w);
+    const uint32_t size = purr_world_pack(&w, NULL, 0);
+    uint8_t *bytes = malloc(size);
+    PURR_REQUIRE(bytes != NULL && purr_world_pack(&w, bytes, size) == size);
+    b3t_forget();
+    PURR_REQUIRE(purr_world_unpack(&restored, bytes, size));
+    free(bytes);
+    uint64_t sequence = 0;
+    for (int i = 0; i < 90; i++) {
+        purr_world_tick(&w);
+        const uint64_t hash = purr_world_hash(&w);
+        sequence = purr_hash_more(sequence, &hash, sizeof hash);
+        purr_world_tick(&restored);
+        PURR_CHECK(purr_world_hash(&restored) == hash);
+    }
+    PURR_CHECK(sequence == UINT64_C(0x8e9607f5953b3481));
+    printf("  joint sequence: %016llx\n", (unsigned long long)sequence);
+    for (int i = 0; i < 90; i++) purr_world_tick(&saved);
+    PURR_CHECK(purr_world_hash(&saved) == purr_world_hash(&w));
+    purr_world_free(&restored); purr_world_free(&saved); purr_world_free(&w);
+}
+
+PURR_TEST(box3d_joints_reject_invalid_game_values)
+{
+    for (int kind = 0; kind < 7; kind++) {
+        purr_world w = {0};
+        start(&w);
+        const purr_entity e = at(w.Objects.joints, 6);
+        Box3D_Joint joint = purr_get_Box3D_Joint(&w, e);
+        Box3D_SphericalJoint settings = purr_get_Box3D_SphericalJoint(&w, e);
+        if (kind == 0) joint.anchorA.x = NAN;
+        if (kind == 1) joint.rotationA.value.w = INFINITY;
+        if (kind == 2) joint.a = joint.b;
+        if (kind == 3) settings.coneAngle = 3;
+        if (kind == 4) settings.hertz = -1;
+        if (kind == 5) settings.motorVelocity.x = NAN;
+        if (kind == 6) settings.lowerTwistAngle = 1;
+        purr_set_Box3D_Joint(&w, e, joint);
+        purr_set_Box3D_SphericalJoint(&w, e, settings);
+        purr_world_tick(&w);
+        purr_world_tick(&w);
+        // A cone past 90 degrees is held at 90, and a twist's limits the other way around are the range between them
+        const bool held = kind == 3 || kind == 6;
+        PURR_CHECK(purr_has_Box3D_Joint(&w, e) == held && purr_map_count(w.Box3D_Physics.joints) == (held ? 9 : 8));
+        purr_world_free(&w);
+    }
+}
+
+PURR_TEST(box3d_all_joint_settings_update_without_recreating_handles)
+{
+    purr_world w={0}; start(&w);
+    int64_t ids[9];
+    for(int i=0;i<9;i++) ids[i]=purr_get_Box3D_Joint(&w,at(w.Objects.joints,i)).id;
+    purr_entity e=at(w.Objects.joints,0);
+    Box3D_DistanceJoint distance=purr_get_Box3D_DistanceJoint(&w,e);
+    distance.enableSpring=true; distance.hertz=4; distance.dampingRatio=1;
+    distance.lowerSpringForce=-3; distance.upperSpringForce=3;
+    distance.enableLimit=true; distance.minLength=0.5f; distance.maxLength=2;
+    distance.enableMotor=true; distance.maxMotorForce=2; distance.motorSpeed=0.25f;
+    purr_set_Box3D_DistanceJoint(&w,e,distance);
+    e=at(w.Objects.joints,1);
+    Box3D_MotorJoint motor=purr_get_Box3D_MotorJoint(&w,e);
+    motor.linearVelocity=(purr_float3){0.1f,0,0}; motor.angularVelocity=(purr_float3){0,0,0.2f};
+    motor.maxVelocityForce=2; motor.maxVelocityTorque=2; motor.linearHertz=4; motor.angularHertz=5;
+    motor.maxSpringForce=10; motor.maxSpringTorque=10; motor.linearDampingRatio=0.7f; motor.angularDampingRatio=0.8f;
+    purr_set_Box3D_MotorJoint(&w,e,motor);
+    e=at(w.Objects.joints,3);
+    Box3D_ParallelJoint parallel=purr_get_Box3D_ParallelJoint(&w,e);
+    parallel.hertz=4; parallel.dampingRatio=0.5f; parallel.maxTorque=10;
+    purr_set_Box3D_ParallelJoint(&w,e,parallel);
+    e=at(w.Objects.joints,4);
+    Box3D_PrismaticJoint slider=purr_get_Box3D_PrismaticJoint(&w,e);
+    slider.enableSpring=true; slider.hertz=4; slider.dampingRatio=1; slider.targetTranslation=0.2f;
+    slider.lowerTranslation=-0.2f; slider.upperTranslation=0.6f; slider.maxMotorForce=2; slider.motorSpeed=-1;
+    purr_set_Box3D_PrismaticJoint(&w,e,slider);
+    e=at(w.Objects.joints,5);
+    Box3D_RevoluteJoint hinge=purr_get_Box3D_RevoluteJoint(&w,e);
+    hinge.enableSpring=true; hinge.hertz=4; hinge.dampingRatio=1; hinge.targetAngle=0.4f;
+    hinge.enableLimit=true; hinge.lowerAngle=-0.8f; hinge.upperAngle=0.8f; hinge.motorSpeed=-2;
+    purr_set_Box3D_RevoluteJoint(&w,e,hinge);
+    e=at(w.Objects.joints,6);
+    Box3D_SphericalJoint ball=purr_get_Box3D_SphericalJoint(&w,e);
+    ball.enableSpring=true; ball.hertz=4; ball.dampingRatio=1; ball.targetRotation=(purr_quaternion){{0,0,0.1f,1}};
+    ball.coneAngle=0.7f; ball.lowerTwistAngle=-0.8f; ball.upperTwistAngle=0.8f;
+    ball.enableMotor=true; ball.maxMotorTorque=2; ball.motorVelocity=(purr_float3){0.1f,0.2f,0.3f};
+    purr_set_Box3D_SphericalJoint(&w,e,ball);
+    e=at(w.Objects.joints,7);
+    Box3D_WeldJoint weld=purr_get_Box3D_WeldJoint(&w,e);
+    weld.linearHertz=4; weld.linearDampingRatio=1; weld.angularHertz=10; weld.angularDampingRatio=0.7f;
+    purr_set_Box3D_WeldJoint(&w,e,weld);
+    e=at(w.Objects.joints,8);
+    Box3D_WheelJoint wheel=purr_get_Box3D_WheelJoint(&w,e);
+    wheel.suspensionHertz=3; wheel.suspensionDampingRatio=0.5f; wheel.enableSuspensionLimit=true;
+    wheel.lowerSuspensionLimit=-0.4f; wheel.upperSuspensionLimit=0.5f; wheel.maxSpinTorque=2; wheel.spinSpeed=-2;
+    wheel.enableSteering=true; wheel.steeringHertz=3; wheel.steeringDampingRatio=1; wheel.targetSteeringAngle=0.2f;
+    wheel.maxSteeringTorque=10; wheel.enableSteeringLimit=true; wheel.lowerSteeringLimit=-0.3f; wheel.upperSteeringLimit=0.3f;
+    purr_set_Box3D_WheelJoint(&w,e,wheel);
+    Box3D_Joint base=purr_get_Box3D_Joint(&w,e);
+    base.anchorA.x=0.1f; base.rotationB=(purr_quaternion){{0,0,0.1f,1}};
+    base.constraintHertz=40; base.constraintDampingRatio=1; base.collideConnected=true;
+    purr_set_Box3D_Joint(&w,e,base);
+    for(int tick=0;tick<30;tick++) purr_world_tick(&w);
+    for(int i=0;i<9;i++) {
+        const Box3D_Joint joint=purr_get_Box3D_Joint(&w,at(w.Objects.joints,i));
+        PURR_CHECK(joint.id==ids[i]);
+        PURR_CHECK(isfinite(joint.force.x) && isfinite(joint.force.y) && isfinite(joint.force.z));
+        PURR_CHECK(isfinite(joint.torque.x) && isfinite(joint.torque.y) && isfinite(joint.torque.z));
+    }
+    purr_world_free(&w);
+}

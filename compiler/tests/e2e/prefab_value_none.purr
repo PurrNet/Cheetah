@@ -1,0 +1,41 @@
+// A Spawn through a Prefab in a game with no prefab it can name yet (one being written, or a port whose prefabs the
+// engine bakes later): it makes nothing and gives the null entity, and the components it is given are checked and
+// worked out as where it names one, so a local used only in them is used. (It was left unchecked, its local
+// "never used", and the Transform was no argument of the call.)
+
+component Health { int hp; }
+component Dropper
+{
+    Prefab world;
+    int tries;
+    int made; // The Spawns that gave an entity
+}
+
+scene Main { }
+
+event(EarlySpawned) Setup(with Main)
+{
+    Spawn(Dropper, Transform { localPosition = float3(1, 2, 3) });
+}
+
+system Drop(mut Dropper d, Transform transform)
+{
+    float3 at = transform.localPosition + float3(0, 1, 0);
+    int hp = d.tries * 2 + 1;
+    Entity made = Spawn(d.world, Transform { localPosition = at }, Health { hp = hp });
+    if (made != default) d.made++;
+    d.tries++;
+}
+
+// The same in a function: it is one that spawns, though nothing it could spawn is there, so its caller hands it what
+// the call's identity would come from. (The C named one the function was never given.)
+bool DropFrom(Prefab what, int hp)
+{
+    Entity made = Spawn(what, Health { hp = hp });
+    return made != default;
+}
+
+system DropAgain(mut Dropper d)
+{
+    if (DropFrom(d.world, d.tries)) d.made++;
+}

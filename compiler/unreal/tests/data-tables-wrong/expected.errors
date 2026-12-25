@@ -1,0 +1,39 @@
+Wrong.h:41:31: error: PUE0005: FindRow asks for a table's rows by their USTRUCT, which FPurse isn't
+   41 | 		const FPurse* Purse = Gems->FindRow<FPurse>(TEXT("Ruby"), TEXT("Rows"));
+      | 		                            ^
+      = note: name the one the table was made with, which derives from FTableRowBase: Weapons->FindRow<FWeaponRow>(...)
+Wrong.h:43:76: error: PUE0005: whether a missing row is said is written true or false here
+   43 | 		const FGemRow* Said = Gems->FindRow<FGemRow>(TEXT("Ruby"), TEXT("Rows"), bSaid);
+      | 		                                                                         ^
+Wrong.h:45:13: error: PUE0021: simulated code can't read FGemRow's Icon: the match has no UTexture2D of a table's row
+   45 | 		if (Ruby->Icon) bSaid = true;
+      | 		          ^
+      = note: what only Unreal has is read where this machine shows it, in Tick or an ON(..., Local) method, from the same row
+Wrong.h:46:55: error: PUE0021: this is a data asset's or a Data Table's, which is the same the whole match
+   46 | 		Gems->FindRow<FGemRow>(TEXT("Ruby"), TEXT("Rows"))->Worth = 3;
+      | 		                                                    ^
+      = note: keep what changes in a UPROPERTY of the Actor's or in a copy: UPROPERTY() int32 Shots = 0;, set where it comes into the match, Shots = Weapon->Shots;
+Wrong.h:47:49: error: PUE0021: simulated code can't call GetRowMap, which gives a row as bytes
+   47 | 		for (const TPair<FName, uint8*>& Each : Gems->GetRowMap()) bSaid = true;
+      | 		                                              ^
+      = note: go through them by their USTRUCT: Weapons->ForeachRow<FWeaponRow>(TEXT(""), [&](const FName& Name, const FWeaponRow& Row) { ... });
+Wrong.h:48:29: error: PUE0005: GetRow asks for a table's rows by their USTRUCT, which FPurse isn't
+   48 | 		const FPurse* Held = Best.GetRow<FPurse>(TEXT("Rows"));
+      | 		                          ^
+      = note: name the one the table was made with, which derives from FTableRowBase: Weapon.GetRow<FWeaponRow>(...)
+Wrong.h:54:9: error: PUE0021: a Data Table is the same the whole match: simulated code can't call AddRow
+   54 | 		Gems->AddRow(TEXT("Opal"), FGemRow());
+      | 		      ^
+      = note: keep what changes in a UPROPERTY of the Actor's: a TArray or a TMap of the row's USTRUCT
+Wrong.h:55:9: error: PUE0021: a Data Table is the same the whole match: simulated code can't call EmptyTable
+   55 | 		Gems->EmptyTable();
+      | 		      ^
+      = note: keep what changes in a UPROPERTY of the Actor's: a TArray or a TMap of the row's USTRUCT
+Wrong.h:56:28: error: PUE0021: simulated code can't call GetDataTableColumnAsString
+   56 | 		TArray<FString> Column = UDataTableFunctionLibrary::GetDataTableColumnAsString(Gems, TEXT("Worth"));
+      | 		                         ^
+      = note: a table is asked for its rows: Weapons->FindRow<FWeaponRow>(Name, TEXT("")), and in a graph by Get Data Table Row, Does Data Table Row Exist and Get Data Table Row Names
+Wrong.h:16:45: error: PUE0021: a copy of a whole FGemRow, as *Row makes, has its Prices, and the match has no TMap<FName, int32> of a table's row
+   16 | 	UPROPERTY(EditAnywhere) TMap<FName, int32> Prices;
+      | 	                                           ^
+      = note: read what you need by the pointer, Row->Worth, or make it a TArray

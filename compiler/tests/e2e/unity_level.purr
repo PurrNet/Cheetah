@@ -1,0 +1,32 @@
+component Settings { int laps; }
+component Rock { int index; float3 offset; int team; bool last; int weight = 42; Entity other = default; }
+component Marker { }
+component Link { Entity tip; string label = "forward"; }
+singleton Probe { Entity root; int count; int links; bool invalid; bool unload; }
+scene Main { }
+
+event(EarlySpawned) Setup(with Main, mut Probe probe)
+{
+    probe.root = Scene.Load(Track, Settings { laps = 3 });
+}
+
+event(EarlySpawned) Ready(Rock rock, World world, mut Probe probe)
+{
+    probe.count += 1;
+    probe.invalid = probe.invalid || rock.index != probe.count || rock.offset.x != -2 || rock.offset.y != probe.count
+        || rock.offset.z != 4 || rock.team != 17 || rock.last != (rock.index == 1100)
+        || rock.weight != (rock.index == 1077 ? 99 : 42) || rock.other != default
+        || world.Parent(this) != probe.root || world.Has<Marker>(this) != (rock.index % 25 == 2);
+    if (world.Has<Link>(this))
+    {
+        probe.links += 1;
+        var link = world.Get<Link>(this);
+        probe.invalid = probe.invalid || link.label != "forward" || !world.Has<Marker>(link.tip)
+            || world.Get<Rock>(world.Parent(link.tip)).index != 1100;
+    }
+}
+
+system Unload(Probe probe)
+{
+    if (probe.unload) Scene.Unload(probe.root);
+}

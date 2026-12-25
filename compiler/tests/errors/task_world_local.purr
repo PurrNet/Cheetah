@@ -1,0 +1,10 @@
+// expect: 'Shake' uses local state on line 6, so it's a local task, and a local task can't take a World yet
+// expect: read what it needs from the match in the view or handler that starts it, and pass the values
+component Health { int value; }
+local singleton Screen { int shakes; }
+scene Main { }
+async void Shake(Entity target, mut Screen screen, World world)
+{
+    screen.shakes += 1;
+    await Wait.Ticks(1);
+}

@@ -1,0 +1,12 @@
+# What code every build has can't use, with what to write (Gun.cs, GunRange.cs, LongRange.cs, TestGun.cs).
+PCS0599 `GunRange` is [Dev], so `range` can't use it: a release build doesn't have it. Mark `range`
+PCS0599 `Refill` is [Dev], so `Tick` can't use it
+PCS0599 `Cheated` is [Dev], so `OnCheated` can't use it
+PCS0599 `Cheats` is [Dev], so `Show` can't use it
+PCS0106 Local command SetHud runs on this machine
+PCS0009 Use [Dev, Command, Local] alone
+PCS0009 Use a synchronous static method
+PCS0506 `ammo` is simulation state, and a [Dev, Command, Local] method can't change it
+PCS0599 `GiveAmmo` is [Dev], so `OnGUI` can't use it >> `#if UNITY_EDITOR || DEVELOPMENT_BUILD`
+PCS0599 `GunRange` is [Dev], so `LongRange` can't be built on it
+PCS0599 `TestGun` is [Dev], so it can't be a `Gun` >> a class of its own on the same object

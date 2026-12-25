@@ -1,0 +1,52 @@
+Wrong.h:20:28: error: PUE0004: AWrong can't keep FPlayerCamera, which is what a player sees this tick
+   20 | 	UPROPERTY() FPlayerCamera Kept;
+      | 	                          ^
+      = note: keep what you need of it, as UPROPERTY() FVector Eye; and Eye = FPlayerCamera::Of(Player).Location;, or read FPlayerCamera::Of again where you need it
+Wrong.h:28:50: error: PUE0005: this is FRotator, and DeprojectMousePositionToWorld's answer is FVector
+   28 | 		if (Input::DeprojectMousePositionToWorld(From, Way)) Met = Hit;
+      | 		                                               ^
+      = note: write Input::DeprojectMousePositionToWorld(Location, Direction)
+Wrong.h:29:7: error: PUE0005: it takes 2 values, not 1
+   29 | 		if (Input::DeprojectMousePositionToWorld(From)) Met = Hit;
+      | 		    ^
+      = note: write Input::DeprojectMousePositionToWorld(Location, Direction)
+Wrong.h:30:54: error: PUE0005: write false here: an Actor of the match has one collision, which every trace asks
+   30 | 		if (Input::GetHitResultUnderCursor(ECC_Visibility, true, Hit)) Met = Hit;
+      | 		                                                   ^
+Wrong.h:31:38: error: PUE0005: write the channel here, like ECC_Visibility or ECC_GameTraceChannel1, up to ECC_GameTraceChannel16
+   31 | 		if (Input::GetHitResultUnderCursor(Channel, false, Hit)) Met = Hit;
+      | 		                                   ^
+Wrong.h:32:61: error: PUE0005: what's under it goes in a local: FHitResult Hit; if (Input::GetHitResultUnderCursor(ECC_Visibility, false, Hit)) ...
+   32 | 		if (Input::GetHitResultUnderCursor(ECC_Visibility, false, Met)) return;
+      | 		                                                          ^
+Wrong.h:33:49: error: PUE0007: an FPlayerCamera has no 'FieldOfView'
+   33 | 		const float Wide = FPlayerCamera::Of(OwnerId).FieldOfView;
+      | 		                                              ^
+      = note: it has Location, Rotation, FOV, AspectRatio, NearClipPlane, FarClipPlane, bOrthographic and OrthoWidth
+Wrong.h:34:29: error: PUE0007: FPlayerCamera has no Get
+   34 | 		const FPlayerCamera Cam = FPlayerCamera::Get(OwnerId);
+      | 		                          ^
+      = note: write FPlayerCamera::Of(Player)
+Wrong.h:35:7: error: PUE0007: FPlayerCamera has nothing to call. Read its Location, Rotation, FOV and AspectRatio
+   35 | 		Cam.Zoom();
+      | 		    ^
+Wrong.h:36:23: error: PUE0007: Input has no GetCameraLocation
+   36 | 		const FVector Eye = Input::GetCameraLocation();
+      | 		                    ^
+      = note: it has IsKeyDown, WasKeyJustPressed and WasKeyJustReleased, which take an EKeys, Triggered, Started and Completed, which take a UInputAction, and Axis, Axis2D and Axis3D. Of the player's screen: DeprojectMousePositionToWorld, GetHitResultUnderCursor, GetPlayerViewPoint, GetControlRotation, ProjectWorldLocationToScreen, GetMousePosition, GetInputTouchState, GetHitResultUnderFinger and GetViewportSize
+Wrong.h:37:86: error: PUE0005: write the finger here, ETouchIndex::Touch1 to ETouchIndex::Touch10: the player's input sends those the code names
+   37 | 		for (int32 Finger = 0; Finger < 2; Finger++) if (Input::IsKeyDown(EKeys::TouchKeys[Finger])) return;
+      | 		                                                                                   ^
+      = note: for each of several, call a method with what it's to do for each: if (Input::IsKeyDown(EKeys::TouchKeys[ETouchIndex::Touch2])) Pinch();
+Wrong.h:39:29: error: PUE0005: write the finger here, ETouchIndex::Touch1 to ETouchIndex::Touch10: the player's input sends those the code names
+   39 | 		Input::GetInputTouchState(ETouchIndex::Touch11, X, X, bOut);
+      | 		                          ^
+      = note: for each of several, call a method with what it's to do for each: if (Input::IsKeyDown(EKeys::TouchKeys[ETouchIndex::Touch2])) Pinch();
+Wrong.h:42:35: error: PUE0003: a COMMAND can't be sent FPlayerCamera, which is the match's own to make
+   42 | 	COMMAND(WithOwnership) void Look(const FPlayerCamera& From) {}
+      | 	                                 ^
+      = note: the match has every player's: read FPlayerCamera::Of(Sender) in it
+Wrong.h:43:2: error: PUE0003: this machine can't hear FSecretTold: its Seers is FAudience, which only the match has
+   43 | 	ON(SecretTold, Local) UFUNCTION() void Hear(const FSecretTold& Event);
+      | 	^
+      = note: say what this machine needs in a field of its own, like an FPlayerID, in an event without Seers

@@ -1,0 +1,3 @@
+// expect: Scene.Keep takes an entity: Scene.Keep(entity)
+scene Main { }
+event(EarlySpawned) Setup(with Main) { Scene.Keep(3); }

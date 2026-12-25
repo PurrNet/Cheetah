@@ -1,0 +1,7 @@
+{"hash": "0000000000000000", "components": [
+  {"name": "Cargo", "guid": "22222222222222222222222222222222", "fields": [{"name": "mass", "key": "mass", "shape": 0}, {"name": "tint", "key": "tint", "shape": 1}]}
+], "shapes": [
+  {"form": "number", "type": "float"},
+  {"form": "color", "type": "Color"}
+], "enums": [
+]}

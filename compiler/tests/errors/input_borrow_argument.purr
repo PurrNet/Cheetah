@@ -1,0 +1,5 @@
+// expect: pass the input parameter itself, not another value
+input Controls { bool jump; }
+bool Read(Controls controls) { return controls.jump.down; }
+system Check() { if (Read(default)) Debug.Log("jump"); }
+scene Main { }

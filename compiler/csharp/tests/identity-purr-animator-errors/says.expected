@@ -1,0 +1,31 @@
+# What a message advises, where the advice is the point (compiler/csharp/Cli/Program.cs, CheckErrors): `<ID> <text>`,
+# or `<ID> <text> >> <text>`, the parts of one message in their order. Wrong.cs raises each.
+
+# Unity's own Animator in simulated code: the match's is PurrAnimator, and a wrap is for one only shown
+PCS0548 `animator.SetTrigger("Hit")` >> Write `View(() => animator.SetTrigger("Hit"));`. For animation in the match, use `GetComponent<PurrAnimator>()`.
+PCS0548 `GetComponent<Animator>()` >> Write `View(() => { ... });`. For animation in the match, use `GetComponent<PurrAnimator>()`.
+
+# PurrAnimator's members the match has nothing of
+PCS0533 `PurrAnimator.runtimeAnimatorController` can't change during a match. Set it in the Inspector, and add layers or sub-state machines for other states.
+PCS0533 `PurrAnimator.hasRootMotion` isn't supported in simulated code. Read this tick's root motion from `deltaPosition` and `deltaRotation`.
+PCS0533 `PurrAnimator.CrossFade` can't start partway through a cross-fade in simulated code. Leave out `normalizedTransitionTime`.
+PCS0533 `AnimatorTransitionInfo.duration` isn't supported in simulated code. Use `normalizedTime`.
+PCS0533 `AnimatorTransitionInfo.IsName` >> `IsUserName("...")` or `userNameHash`
+
+# A name worked out while the game runs, where its hash is compared or made
+PCS0538 `IsName` needs a constant name in simulated code, not `named`. Write it here (`IsName("Jab")`) or compare hashes (`state.shortNameHash == hash`).
+PCS0538 `PurrAnimator.StringToHash(named)` needs a constant name in simulated code, like `StringToHash("Punch")`. Otherwise pass the name itself: `SetTrigger(name)`.
+
+# A bone is read where it's asked for, for its place and rotation
+PCS0533 A bone can't be stored in simulated code. Read its value directly: `GetBoneTransform(HumanBodyBones.RightHand).position`.
+PCS0533 `Transform.lossyScale` isn't available on a bone. Use `position`, `rotation`, `localPosition` or `localRotation`.
+
+# Another object's animator as the tick started, and what isn't built
+PCS0528 `rival.GetComponent<PurrAnimator>().Previous()` is the animator from the start of the tick, which can't be changed. Call `rival.GetComponent<PurrAnimator>().SetTrigger(...)`.
+PCS0515 `rival.GetComponent<PurrAnimator>().Previous()` is the animator from the start of the tick, which has no place in the world. Drop `.Previous()` for the current value.
+PCS0533 `OnAnimatorIK` isn't called for a PurrAnimator. Set goals every tick in a [Simulate] method: `anim.SetIKPosition(AvatarIKGoal.RightHand, target); anim.SetIKPositionWeight(AvatarIKGoal.RightHand, 1);`.
+
+# IK set where it runs once: a handler's or a View's would hold a frame (a [View]'s is this machine's own)
+PCS0533 `GetComponent<PurrAnimator>().SetLookAtWeight(1)` sets an IK goal in an [On<T>, Local] method, which runs once, so it would show for one frame. Set it every tick in [Simulate], or every frame in [View] for this machine only.
+PCS0533 `GetComponent<PurrAnimator>().SetLookAtPosition(at)` sets an IK goal in `View(...)`, which runs once, so it would show for one frame. Set it every tick in [Simulate], or every frame in [View] for this machine only.
+PCS0533 `Combo` can't use PurrAnimator: a StateMachineBehaviour isn't supported in simulated code. Check the state in a [Simulate] method (`anim.GetCurrentAnimatorStateInfo(0).IsName("Jab")`) or handle a clip event (`[On<HitboxOn>]`).

@@ -1,0 +1,59 @@
+using Box3D;
+
+// Shapes and joints Box3D can't make, each on an entity of a component of the game's own: refused_test.c hears what's said
+scene Main { }
+component Crate { }
+component Pebble { }
+component Rock { }
+component Level { }
+component Field { }
+component Post { }
+component Door { }
+component Loose { }
+component Quiet { }
+singleton Objects { Entity crate; Entity swing; Entity crossed; Entity hinge; Entity itself; Entity gone; Entity loose; }
+singleton Request { Entity destroy; }
+
+Entity Fixed(float x)
+{
+    return Spawn(Body { type = BodyType.Static, position = float3(x, 5, 0) }, Sphere { radius = 0.1 }, Post);
+}
+Entity Hung(float x)
+{
+    return Spawn(Body { position = float3(x, 4, 0) }, Sphere { radius = 0.2, density = 1 }, Door);
+}
+
+event(EarlySpawned) Setup(with Main, mut Objects objects)
+{
+    objects.crate = Spawn(Body { type = BodyType.Static, position = float3(1, 2, 3) }, Box { size = float3(1, -1, 1) }, Crate);
+    // Another of the same kind for the same reason: said once for both
+    Spawn(Body { type = BodyType.Static, position = float3(2, 2, 3) }, Box { size = float3(1, -2, 1) }, Crate);
+    // Four corners of a square: a hull with no inside
+    Spawn(Body { type = BodyType.Static, position = float3(4, 0, 0) }, Rock,
+        HullCollider { vertices = [float3(0, 0, 0), float3(1, 0, 0), float3(1, 0, 1), float3(0, 0, 1)] });
+    // A mesh on a body that moves
+    Spawn(Body { position = float3(6, 9, 0) }, Level,
+        MeshCollider { vertices = [float3(0, 0, 0), float3(1, 0, 0), float3(0, 0, 1)], indices = [0, 1, 2] });
+    Spawn(Body { type = BodyType.Static, position = float3(8, 0, 0) }, Field,
+        HeightFieldCollider { heights = [0, 0, 0], columns = 2, rows = 2 });
+    // Off, or with nothing in it yet: nothing's said
+    Spawn(Body { type = BodyType.Static, position = float3(10, 0, 0) }, Quiet, Sphere { radius = -1, off = true }, MeshCollider, HullCollider);
+
+    var ball = SphericalJoint { enableConeLimit = true, coneAngle = 3 };
+    objects.swing = Spawn(Joint { a = Fixed(20), b = Hung(20), anchorA = float3(0, -1, 0) }, ball);
+    objects.crossed = Spawn(Joint { a = Fixed(22), b = Hung(22), anchorA = float3(0, -1, 0) },
+        RevoluteJoint { enableLimit = true, lowerAngle = 0.5, upperAngle = -0.25 });
+    objects.hinge = Spawn(Joint { a = Fixed(24), b = Hung(24), anchorA = float3(0, -1, 0) }, RevoluteJoint { hertz = -1 });
+    var own = Hung(26);
+    objects.itself = Spawn(Joint { a = own, b = own }, WeldJoint);
+    objects.loose = Spawn(Joint { a = Fixed(28), b = Spawn(Loose) }, WeldJoint);
+    // An end that was destroyed takes its joint with it: nothing's said
+    objects.gone = Spawn(Joint { a = Fixed(30), b = Hung(30) }, DistanceJoint);
+}
+
+[Before(PhysicsStages.Step)]
+system Commands(mut Request request, World world)
+{
+    if (world.TryGet<Joint>(request.destroy, out var joint)) joint.b.Destroy();
+    request = default;
+}

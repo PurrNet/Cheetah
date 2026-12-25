@@ -1,0 +1,33 @@
+// The package's own bodies and joints (PurrRigidbody, PurrHingeJoint, PurrRigidbody2D...: unity_assets.h) as a scene's
+// or a prefab's text has one: after its "--- !u!114 &<id>\n", a MonoBehaviour of the component's script, and then the
+// fields Unity's own of the name saves, which the package's saves under the same names:
+//
+//   "--- !u!114 &103\n" PURR_RIGIDBODY_YAML "  m_GameObject: {fileID: 100}\n  m_Mass: 2\n"
+//
+// The match's bodies and joints are these; Unity's own Rigidbody ("--- !u!54 &103\nRigidbody:\n") is Unity's physics'.
+
+#ifndef PURR_TESTS_UNITY_TWIN_YAML_H
+#define PURR_TESTS_UNITY_TWIN_YAML_H
+
+#include "unity_assets.h"
+
+#define PURR_TWIN_YAML(guid) "MonoBehaviour:\n  m_Script: {fileID: 11500000, guid: " guid ", type: 3}\n"
+
+#define PURR_RIGIDBODY_YAML PURR_TWIN_YAML(PURR_RIGIDBODY_GUID)
+#define PURR_CHARACTER_CONTROLLER_YAML PURR_TWIN_YAML(PURR_CHARACTER_CONTROLLER_GUID)
+#define PURR_WHEEL_COLLIDER_YAML PURR_TWIN_YAML(PURR_WHEEL_COLLIDER_GUID)
+#define PURR_HINGE_JOINT_YAML PURR_TWIN_YAML(PURR_HINGE_JOINT_GUID)
+#define PURR_FIXED_JOINT_YAML PURR_TWIN_YAML(PURR_FIXED_JOINT_GUID)
+#define PURR_SPRING_JOINT_YAML PURR_TWIN_YAML(PURR_SPRING_JOINT_GUID)
+#define PURR_CHARACTER_JOINT_YAML PURR_TWIN_YAML(PURR_CHARACTER_JOINT_GUID)
+#define PURR_CONFIGURABLE_JOINT_YAML PURR_TWIN_YAML(PURR_CONFIGURABLE_JOINT_GUID)
+#define PURR_RIGIDBODY_2D_YAML PURR_TWIN_YAML(PURR_RIGIDBODY_2D_GUID)
+#define PURR_HINGE_JOINT_2D_YAML PURR_TWIN_YAML(PURR_HINGE_JOINT_2D_GUID)
+#define PURR_FIXED_JOINT_2D_YAML PURR_TWIN_YAML(PURR_FIXED_JOINT_2D_GUID)
+#define PURR_DISTANCE_JOINT_2D_YAML PURR_TWIN_YAML(PURR_DISTANCE_JOINT_2D_GUID)
+#define PURR_SPRING_JOINT_2D_YAML PURR_TWIN_YAML(PURR_SPRING_JOINT_2D_GUID)
+#define PURR_SLIDER_JOINT_2D_YAML PURR_TWIN_YAML(PURR_SLIDER_JOINT_2D_GUID)
+#define PURR_WHEEL_JOINT_2D_YAML PURR_TWIN_YAML(PURR_WHEEL_JOINT_2D_GUID)
+#define PURR_FRICTION_JOINT_2D_YAML PURR_TWIN_YAML(PURR_FRICTION_JOINT_2D_GUID)
+
+#endif

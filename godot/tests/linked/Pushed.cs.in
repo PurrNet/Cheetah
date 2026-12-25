@@ -1,0 +1,37 @@
+using Godot;
+using PurrNet.Cheetah;
+
+// Test-only: a body pushed once, beside its middle, by itself or by the body whose Target it is. An impulse of 1 and a
+// force of 60 for one tick are the same push, so the four bodies of rig.tscn turn alike. A Quiet one takes another
+// branch than its push, and stays still.
+public partial class Pushed : SimulatedRigidBody3D
+{
+    [Export] public bool Quiet;
+    [Export] public Pushed Target;
+    [Export] public bool Pushes;
+    [Export] public bool Force;
+    public float Spin;
+    public int Ticks;
+
+    [Simulate]
+    void Step()
+    {
+        Ticks++;
+        Spin = AngularVelocity.Z;
+        if (!Pushes || Ticks != 5)
+            return;
+        if (Target != null)
+        {
+            if (Force)
+                Target.ApplyForce(new Vector3(0, 60, 0), new Vector3(1, 0, 0));
+            else
+                Target.ApplyImpulse(new Vector3(0, 1, 0), new Vector3(1, 0, 0));
+        }
+        else if (Quiet)
+            Ticks = 100;
+        else if (Force)
+            ApplyForce(new Vector3(0, 60, 0), new Vector3(1, 0, 0));
+        else
+            ApplyImpulse(new Vector3(0, 1, 0), new Vector3(1, 0, 0));
+    }
+}

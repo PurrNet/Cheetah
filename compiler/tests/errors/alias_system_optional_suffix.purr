@@ -1,0 +1,4 @@
+// expect: a system's parameter can't be a T?
+using Value = int;
+system Step(Value? value) { _ = value; }
+scene Main;

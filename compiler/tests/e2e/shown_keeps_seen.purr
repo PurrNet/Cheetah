@@ -1,0 +1,66 @@
+// Beside the game of compiler/csharp/tests/identity-shown-keeps, in both of its builds (as its C# lowers, and with
+// every View deleted): what a machine reads of the match each frame. Every field the game's code reads, of
+// every entity, summed so that the order the entities are kept in says nothing, and with each value's square beside
+// it, so that two entities' values exchanged or one's moved to another are seen (shown_keeps_test.c).
+
+local singleton KeepsSeen
+{
+    int markers;
+    int hits;
+    int hitsSquared;
+    int strikes;
+    int strikesSquared;
+    int fuses;
+    int burns;
+    int burnsSquared;
+    float lengths;        // In halves, their squares in quarters: every sum is exact
+    float lengthsSquared;
+    int flares;
+    int flashes;
+    int flashesSquared;
+    float heats;          // In quarters, their squares in sixteenths: exact too
+    float heatsSquared;
+}
+
+view See(mut KeepsSeen seen, query (Marker marker) markers, query (Fuse fuse) fuses, query (Flare flare) flares)
+{
+    seen.markers = 0;
+    seen.hits = 0;
+    seen.hitsSquared = 0;
+    seen.strikes = 0;
+    seen.strikesSquared = 0;
+    foreach (var row in markers)
+    {
+        seen.markers += 1;
+        seen.hits += row.marker.hits;
+        seen.hitsSquared += row.marker.hits * row.marker.hits;
+        seen.strikes += row.marker.strikes;
+        seen.strikesSquared += row.marker.strikes * row.marker.strikes;
+    }
+    seen.fuses = 0;
+    seen.burns = 0;
+    seen.burnsSquared = 0;
+    seen.lengths = 0;
+    seen.lengthsSquared = 0;
+    foreach (var row in fuses)
+    {
+        seen.fuses += 1;
+        seen.burns += row.fuse.burns;
+        seen.burnsSquared += row.fuse.burns * row.fuse.burns;
+        seen.lengths += row.fuse.length;
+        seen.lengthsSquared += row.fuse.length * row.fuse.length;
+    }
+    seen.flares = 0;
+    seen.flashes = 0;
+    seen.flashesSquared = 0;
+    seen.heats = 0;
+    seen.heatsSquared = 0;
+    foreach (var row in flares)
+    {
+        seen.flares += 1;
+        seen.flashes += row.flare.flashes;
+        seen.flashesSquared += row.flare.flashes * row.flare.flashes;
+        seen.heats += row.flare.heat;
+        seen.heatsSquared += row.flare.heat * row.flare.heat;
+    }
+}

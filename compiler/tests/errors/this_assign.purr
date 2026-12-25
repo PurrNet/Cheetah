@@ -1,0 +1,7 @@
+// expect: 'this' can't change
+component Link { Entity next; }
+scene Main { }
+system Follow(Link link)
+{
+    this = link.next;
+}

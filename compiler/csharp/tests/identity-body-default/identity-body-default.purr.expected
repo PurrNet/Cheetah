@@ -1,0 +1,28 @@
+scene Main { }
+
+component Tug
+{
+    float weight;
+}
+
+[Tick]
+system Tug_Find(mut Tug tug, query (with Tug) everyTug, World world)
+{
+    mut Entity<Box3D.Body> ahead = default;
+    foreach (var t in everyTug) ahead = UnityRigidbodyOn(world, t.entity);
+    if (world.TryGet<Box3D.Body>(ahead, out var rigidbody)) tug.weight = rigidbody.mass;
+}
+
+event(EarlySpawned) Rules_Setup(with Main)
+{
+    Spawn(Tug);
+}
+
+// Unity's GetComponent<Rigidbody>() of an object: its entity, where it has a body that moves (dynamic or kinematic,
+// as a Rigidbody is), and none where it has none, is scenery or is a character (a CharacterController's own body).
+Entity<Box3D.Body> UnityRigidbodyOn(World world, Entity entity)
+{
+    if (world.TryGet<Box3D.Body>(entity, out var body) && body.type != Box3D.BodyType.Static && !world.Has<Box3D.CharacterController>(entity))
+        return Entity<Box3D.Body>(entity);
+    return default;
+}

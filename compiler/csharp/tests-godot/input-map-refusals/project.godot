@@ -1,0 +1,19 @@
+config_version=5
+
+[input]
+
+dash={
+"deadzone": 0.5,
+"events": [Object(InputEventKey,"keycode":0,"physical_keycode":74,"location":0)
+]
+}
+scroll={
+"deadzone": 0.5,
+"events": [Object(InputEventMouseButton,"button_index":4)
+]
+}
+pull={
+"deadzone": 0.3,
+"events": [Object(InputEventJoypadMotion,"axis":5,"axis_value":1.0)
+]
+}

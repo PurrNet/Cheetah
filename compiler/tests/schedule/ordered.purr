@@ -1,0 +1,48 @@
+// Spawning systems retain deterministic schedule order for deferred entity
+// changes. Final logical identities are causal, independent of private storage.
+// C is trusted, so otherwise independent C calls retain parallel eligibility.
+
+extern int Roll();
+
+component Rock { int size; }
+component Spark { float life; }
+component Dice { int last; }
+singleton Wave { int number; }
+
+scene Main { }
+
+event(EarlySpawned) Setup(with Main)
+{
+    Spawn(Rock, Dice);
+}
+
+system SpawnRocks(Rock rock)
+{
+    if (rock.size > 3) Spawn(Rock { size = rock.size / 2 });
+}
+
+system SpawnSparks(Rock rock)
+{
+    if (rock.size == 1) Spawn(Spark { life = 1 });
+}
+
+system SpawnWave(mut Wave wave)
+{
+    wave.number += 1;
+    Spawn(Rock { size = 8 });
+}
+
+system RollDice(mut Dice dice)
+{
+    dice.last = Roll();
+}
+
+system RollAgain(Time time, with Rock)
+{
+    if (time.tick % 60 == 0 && Roll() == 6) this.Destroy();
+}
+
+system Fade(Time time, mut Spark spark)
+{
+    spark.life -= time.dt;
+}

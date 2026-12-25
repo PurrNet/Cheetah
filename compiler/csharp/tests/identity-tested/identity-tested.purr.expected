@@ -1,0 +1,267 @@
+settings
+{
+    title = "Tested";
+    tickRate = 10;
+    maxPlayers = 1;
+}
+
+component Looker
+{
+    Entity<Mark> target;
+    Entity<Mark> spare;
+    Entity<Tag> tag;
+    List<Entity<Mark>> marks = [];
+    int and;
+    int chain;
+    int or;
+    int choice;
+    int turned;
+    int maybe;
+    int under;
+    int underOne;
+    int underBraced;
+    int underElse;
+    int guard;
+    int guardOne;
+    int guardSecond;
+    int loop;
+    int then;
+    int argued;
+    int tagged;
+    int wrote;
+    int after;
+    int afterRolls;
+    int between;
+    int mixed;
+    int beside;
+    int stays;
+    int staysSum;
+    int either;
+    int noisy;
+}
+
+[Tick]
+system Looker_Fill(mut Looker looker)
+{
+    if (looker.marks.count > 0) return;
+    looker.marks.Add(looker.target);
+    looker.marks.Add(looker.spare);
+}
+
+[Tick]
+system Looker_And(mut Looker looker, World world)
+{
+    if (world.TryGet<Mark>(looker.target, out var target) && target.worth > 3) looker.and += 1;
+}
+
+[Tick]
+system Looker_Chain(mut Looker looker, World world)
+{
+    looker.chain = world.TryGet<Mark>(looker.target, out var target) && target.worth > 3 && target.rank > 1 ? 1 : 0;
+}
+
+[Tick]
+system Looker_Or(mut Looker looker, World world)
+{
+    looker.or = !world.TryGet<Mark>(looker.target, out var target) || target.worth < 3 ? 1 : 0;
+}
+
+[Tick]
+system Looker_Choice(mut Looker looker, World world)
+{
+    looker.choice = world.TryGet<Mark>(looker.target, out var target) ? target.worth : -1;
+    looker.turned = !world.TryGet<Mark>(looker.target, out var target2) ? -2 : target2.rank;
+}
+
+[Tick]
+system Looker_Maybe(mut Looker looker, World world)
+{
+    looker.maybe = (world.TryGet<Mark>(looker.target, out var target) ? target.worth : -3);
+}
+
+[Tick]
+system Looker_Under(mut Looker looker, World world)
+{
+    if (world.TryGet<Mark>(looker.target, out var target))
+    {
+        looker.under = target.worth;
+        looker.under += target.rank;
+    }
+    else looker.under = -4;
+}
+
+[Tick]
+system Looker_UnderOne(mut Looker looker, World world)
+{
+    if (world.TryGet<Mark>(looker.target, out var target)) looker.underOne = target.worth;
+    else looker.underOne = -5;
+    if (world.TryGet<Mark>(looker.target, out var target2))
+    {
+        looker.underBraced = target2.rank;
+    }
+    if (world.TryGet<Mark>(looker.target, out var mark))
+    {
+        looker.underElse = mark.worth + mark.rank;
+    }
+    else looker.underElse = -6;
+}
+
+[Tick]
+system Looker_Guard(mut Looker looker, World world)
+{
+    looker.guard = -7;
+    if (!world.TryGet<Mark>(looker.target, out var target)) return;
+    looker.guard = target.worth;
+    looker.guard += target.rank;
+}
+
+[Tick]
+system Looker_GuardOne(mut Looker looker, World world)
+{
+    looker.guardOne = -8;
+    looker.guardSecond = -9;
+    if (!world.TryGet<Mark>(looker.target, out var target)) return;
+    looker.guardOne = target.rank;
+    if (!world.TryGet<Mark>(looker.spare, out var spare)) return;
+    if (looker.guardOne > 100) return;
+    looker.guardSecond = spare.worth + spare.rank;
+}
+
+[Tick]
+system Looker_Loop(mut Looker looker, World world)
+{
+    looker.loop = 0;
+    foreach (var each in looker.marks)
+    {
+        if (!world.TryGet<Mark>(each, out var mark)) continue;
+        looker.loop += mark.worth;
+        looker.loop += mark.rank;
+    }
+}
+
+[Tick]
+system Looker_Then(mut Looker looker, World world)
+{
+    if (world.TryGet<Mark>(looker.target, out var target) && target.worth > 3)
+    {
+        looker.then = target.worth;
+        looker.then += target.rank;
+    }
+    else looker.then = -10;
+}
+
+[Tick]
+system Looker_Argued(mut Looker looker, World world)
+{
+    looker.argued = Math.Max(world.TryGet<Mark>(looker.target, out var target) ? target.worth : -11, -12);
+}
+
+[Tick]
+system Looker_Tagged(mut Looker looker, World world)
+{
+    looker.tagged = world.Has<Tag>(looker.tag) ? world.Get<Tag>(looker.tag).worth : -13;
+}
+
+[Tick]
+system Looker_Wrote(mut Looker looker, mut World world)
+{
+    looker.wrote = world.Has<Mark>(looker.target) ? world.Get<Mark>(looker.target).worth : -14;
+    world.Edit<Mark>(Maybe(looker.target), target)
+    {
+        target.touched += 1;
+    }
+}
+
+[Tick]
+system Looker_After(mut Looker looker, World world)
+{
+    if (world.Has<Mark>(looker.target) && Looker_Roll(looker) > 0)
+    {
+        var target = world.Get<Mark>(looker.target);
+        looker.after = target.worth;
+        looker.after += target.rank;
+    }
+}
+
+[Tick]
+system Looker_Beside(mut Looker looker, World world)
+{
+    looker.beside = -16;
+    if (!world.Has<Mark>(looker.target)) return;
+    looker.beside = Looker_Roll(looker) * 0 + world.Get<Mark>(looker.target).rank;
+}
+
+[Tick]
+system Looker_Stays(mut Looker looker, World world)
+{
+    if (!world.Has<Mark>(looker.target)) looker.stays += 1;
+    var target = world.Get<Mark>(looker.target);
+    looker.staysSum = target.worth + target.rank;
+}
+
+[Tick]
+system Looker_Either(mut Looker looker, World world)
+{
+    looker.either = world.TryGet<Mark>(looker.target, out var target) && target.worth > 100 || world.Get<Mark>(looker.target).rank > 1 ? 1 : 0;
+}
+
+[Tick]
+system Looker_Noisy(mut Looker looker, World world)
+{
+    if (world.Has<Mark>(looker.target)) looker.noisy = Looker_Roll(looker) * 0 + world.Get<Mark>(looker.target).rank;
+}
+
+[Tick]
+system Looker_Mixed(mut Looker looker, World world)
+{
+    looker.mixed = looker.and > 100 && !world.Has<Mark>(looker.target) || world.Get<Mark>(looker.target).worth < 3 ? 1 : 0;
+}
+
+[Tick]
+system Looker_Between(mut Looker looker, World world)
+{
+    looker.between = -15;
+    if (!world.Has<Mark>(looker.target)) return;
+    Looker_Roll(looker);
+    looker.between = world.Get<Mark>(looker.target).rank;
+}
+
+component Mark
+{
+    int worth = 4;
+    int rank = 2;
+    int age;
+    int touched;
+    bool mortal;
+}
+
+[Tick]
+system Mark_Tick(mut Mark mark)
+{
+    mark.age += 1;
+    if (mark.mortal && mark.age == 3) this.Destroy();
+}
+
+scene Main { }
+
+event(EarlySpawned) Support_Setup(with Main)
+{
+    var spare = Spawn(Mark { worth = 9, rank = 5 });
+    var prey = Spawn(Mark { mortal = true });
+    var tag = Spawn(Tag);
+    Spawn(Looker { target = prey, spare = spare, tag = tag });
+    Spawn(Looker);
+}
+
+component Tag
+{
+    int worth = 7;
+    int rank = 1;
+    List<int> seen = [];
+}
+
+int Looker_Roll(mut Looker looker)
+{
+    looker.afterRolls += 1;
+    return looker.afterRolls;
+}

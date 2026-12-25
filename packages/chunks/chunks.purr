@@ -1,0 +1,180 @@
+namespace Chunks;
+
+// An endless world cut into chunks, each player sent only the chunks near them. A `Viewer` (on a player's entity
+// with a Transform) says whose eyes it is and how far they see, in chunks. Each chunk near any viewer is an entity
+// with a `Chunk` and a `Visibility` group whose audience is the players near it, kept so every tick: a player is sent
+// the chunk, and everything the game spawns with `Visibility { group = chunk.group }`, only while near it.
+//
+// A chunk is made the first tick a viewer comes near and sent `Loading`: the game fills it (makes it from the seed,
+// or `Storage.Load`s what was kept). Once nobody has been near it for `linger` ticks it is sent `Unloading` (the game
+// saves what changed) and goes the tick after, its group and its members' visibility with it, unless someone came
+// back that tick. A `dimension` keeps worlds apart: a viewer sees only its own dimension's chunks.
+
+component Viewer
+{
+    PlayerID player;
+    int dimension;
+    int3 radius = int3(2, 1, 2); // chunks each way from the viewer's own, on x, y and z
+}
+
+singleton Streaming
+{
+    float size = 16; // a chunk's side, in metres
+    int linger = 60; // ticks a chunk nobody is near is kept before it goes
+    Map<int4, Entity> loaded; // each chunk by (x, y, z, dimension)
+    Map<int4, Audience> wanted; // this tick's: the players near each chunk
+}
+
+component Chunk
+{
+    int3 at; // which chunk: its least corner is at * size
+    int dimension;
+    VisibilityGroup group; // the players near it; give it to what the game spawns in the chunk
+    Audience audience; // the same players, as of this tick
+    int seen; // the last tick someone was near it
+    bool unloading; // sent Unloading, and goes the next tick unless someone came back
+}
+
+// Sent to a chunk the tick it's made: fill it
+event Loading { }
+
+// Sent to a chunk nobody has been near for `linger` ticks: save it; it goes the next tick
+event Unloading { }
+
+// The same said to the match, with the chunk as it is then: for what fills chunks and is no chunk itself, each entity
+// of which hears it (`[Each] event(ChunkLoading loading) Fill(Islands islands)`, whose chunk is `ChunkOf(loading.chunk)`)
+event ChunkLoading { ChunkSaid chunk; }
+event ChunkUnloading { ChunkSaid chunk; }
+
+// A Chunk in an event, which can't hold a component
+struct ChunkSaid
+{
+    int3 at;
+    int dimension;
+    VisibilityGroup group;
+    Audience audience;
+    int seen;
+    bool unloading;
+}
+
+ChunkSaid Said(Chunk chunk)
+{
+    return ChunkSaid { at = chunk.at, dimension = chunk.dimension, group = chunk.group, audience = chunk.audience, seen = chunk.seen,
+        unloading = chunk.unloading };
+}
+
+Chunk ChunkOf(ChunkSaid said)
+{
+    return Chunk { at = said.at, dimension = said.dimension, group = said.group, audience = said.audience, seen = said.seen,
+        unloading = said.unloading };
+}
+
+// A chunk's name in a store ("chunk:x,y,z:dimension"), the same in every engine. Saved worlds have it: it can't change.
+string Key(int3 at, int dimension) { return "chunk:" + at.x + "," + at.y + "," + at.z + ":" + dimension; }
+string Key(Chunk chunk) { return Key(chunk.at, chunk.dimension); }
+
+// The chunk a point is in
+int3 ChunkAt(float3 position, float size)
+{
+    return int3(Math.Floor(position / size));
+}
+
+// Adds one viewer's nearby chunks to `s.wanted`
+void WantAt(mut Streaming s, Viewer viewer, float3 position)
+{
+    if (!(s.size > 0) || viewer.player == default) return;
+    int3 middle = ChunkAt(position, s.size);
+    int3 r = Math.Max(viewer.radius, int3(0));
+    for (var y = middle.y - r.y; y <= middle.y + r.y; y++)
+        for (var z = middle.z - r.z; z <= middle.z + r.z; z++)
+            for (var x = middle.x - r.x; x <= middle.x + r.x; x++)
+            {
+                int4 key = int4(x, y, z, viewer.dimension);
+                mut Audience who = Audience.None;
+                s.wanted.TryGet(key, out who);
+                who.Add(viewer.player);
+                s.wanted[key] = who;
+            }
+}
+
+// Who is near which chunk, in the viewers' order, so chunks are made in the same order everywhere
+system Want(mut Streaming s, query (Viewer viewer, Transform transform) viewers)
+{
+    s.wanted.Clear();
+    if (!(s.size > 0)) return;
+    foreach (var row in viewers)
+        WantAt(s, row.viewer, row.transform.position);
+}
+
+// ...and those on a physics body with no Transform, which is where its Body says
+#if PACKAGE_BOX3D
+[After(Want)]
+[Before(Keep)]
+system WantBodies3D(mut Streaming s, query (Viewer viewer, Box3D.Body body, without Transform) viewers)
+{
+    foreach (var row in viewers)
+        WantAt(s, row.viewer, row.body.position);
+}
+#endif
+
+#if PACKAGE_BOX2D
+[After(Want)]
+[Before(Keep)]
+system WantBodies2D(mut Streaming s, query (Viewer viewer, Box2D.Body body, without Transform) viewers)
+{
+    foreach (var row in viewers)
+        WantAt(s, row.viewer, float3(row.body.position.x, row.body.position.y, 0));
+}
+#endif
+
+// Each chunk there was: its audience now; one nobody is near lingers, then goes
+[After(Want)]
+system Keep(mut Chunk chunk, Time time, mut Streaming s)
+{
+    int4 key = int4(chunk.at.x, chunk.at.y, chunk.at.z, chunk.dimension);
+    mut Audience now = Audience.None;
+    s.wanted.TryGet(key, out now);
+    if (now != chunk.audience)
+    {
+        chunk.audience = now;
+        Visibility.Set(chunk.group, now);
+    }
+    if (now != Audience.None)
+    {
+        chunk.seen = time.tick;
+        chunk.unloading = false;
+    }
+    else if (chunk.unloading)
+    {
+        s.loaded.Remove(key);
+        Visibility.DestroyGroup(chunk.group);
+        this.Destroy();
+    }
+    else if (time.tick - chunk.seen >= s.linger)
+    {
+        chunk.unloading = true;
+        this.Send(Unloading { });
+        Send(ChunkUnloading { chunk = Said(chunk) });
+    }
+}
+
+// The chunks someone came near for the first time
+[After(Keep)]
+system Make(Time time, mut Streaming s)
+{
+    foreach (var entry in s.wanted)
+    {
+        int4 key = entry.key;
+        Audience who = entry.value;
+        if (s.loaded.Has(key)) continue;
+        VisibilityGroup group = Visibility.CreateGroup(who);
+        // On a client, a chunk whose audience excludes this player is the server's alone:
+        // do not spawn phantom chunks, fire Loading, or build procedural meshes for distant players.
+        if (Visibility.IsClientHidden(group)) continue;
+        var chunk = Chunk { at = key.xyz, dimension = key.w, group = group, audience = who, seen = time.tick };
+        var made = Spawn(chunk, Visibility { group = group });
+        s.loaded[key] = made;
+        made.Send(Loading { });
+        Send(ChunkLoading { chunk = Said(chunk) });
+    }
+}

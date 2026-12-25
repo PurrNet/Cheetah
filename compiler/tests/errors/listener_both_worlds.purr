@@ -1,0 +1,12 @@
+// expect: 'Count' takes 'Spark', which is local, but it also takes match state
+component Spark { int left; }
+singleton Rules { int round; }
+local singleton Log { int count; }
+scene Main { }
+
+view Sparkle() { local Spawn(Spark); }
+
+local event(EarlySpawned) Count(local Spark spark, Rules rules, mut Log log)
+{
+    log.count += spark.left + rules.round;
+}

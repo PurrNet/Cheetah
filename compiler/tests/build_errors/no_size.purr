@@ -1,0 +1,9 @@
+// expect: build code returned an image with no size for 'blank'
+build Grid2<Color> Blank()
+{
+    mut Grid2<Color> image = Grid2();
+    image[int2(0, 0)] = Color(1, 0, 0, 1);
+    return image;
+}
+asset Grid2<Color> blank = Blank();
+scene Main { }

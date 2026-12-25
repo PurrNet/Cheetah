@@ -1,0 +1,12 @@
+{
+	"FileVersion": 3,
+	"EngineAssociation": "5.8",
+	"Modules": [ { "Name": "PurrTest", "Type": "UncookedOnly", "LoadingPhase": "Default" } ],
+	"Plugins": [
+		{ "Name": "Purr", "Enabled": true },
+		{ "Name": "PurrNet", "Enabled": true },
+		{ "Name": "Paper2D", "Enabled": true },
+		{ "Name": "UdpMessaging", "Enabled": false },
+		{ "Name": "TcpMessaging", "Enabled": false }
+	]
+}

@@ -1,0 +1,51 @@
+settings
+{
+    title = "Trees and bodies";
+    tickRate = 60;
+}
+
+scene Main { }
+
+component Ghost
+{
+    BehaviorTrees.Mind purrTree_Tree;
+}
+
+event(EarlySpawned) Ghost_Setup(with Main)
+{
+    Spawn(Ghost, Box3D.Body, Godot.Layers { layer = 1, mask = 1 }, Box3D.CollisionFilter { category = 0x100000001, mask = 0x100000001 });
+}
+
+[Tick]
+system Ghost_Think(mut Box3D.Body body, mut Godot.Layers layers, mut Box3D.CollisionFilter filter, mut Ghost ghost, Time time)
+{
+    Ghost_Tree_Run(ghost, time, body, layers, filter);
+}
+
+BehaviorTrees.Status Ghost_Fade(mut Godot.Layers layers, mut Box3D.CollisionFilter filter)
+{
+    layers.layer = layers.layer & ~0x1L;
+    Godot.SetFilter(filter, layers.layer, layers.mask, false);
+    layers.mask = layers.mask | (long(2) & 0xFFFFFFFFL);
+    Godot.SetFilter(filter, layers.layer, layers.mask, false);
+    return BehaviorTrees.Status.Success;
+}
+
+BehaviorTrees.Status Ghost_Rise(mut Box3D.Body body)
+{
+    body.velocity = float3(0, 1, 0);
+    return BehaviorTrees.Status.Success;
+}
+
+BehaviorTrees.Status Ghost_Tree_Run(mut Ghost purrSelf, Time purrTime, mut Box3D.Body purrBody, mut Godot.Layers purrLayers, mut Box3D.CollisionFilter purrFilter)
+{
+    tree (purrSelf.purrTree_Tree, purrTime.tick)
+    {
+        Sequence
+        {
+            Ghost_Fade(purrLayers, purrFilter);
+            Ghost_Rise(purrBody);
+        }
+    }
+    return purrSelf.purrTree_Tree.last;
+}

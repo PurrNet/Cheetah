@@ -1,0 +1,5 @@
+// expect: in a sharded game every [Position] must have the same number of axes: 'Deep.at' has 3 and 'Flat.at' has 2
+settings { shards = true; reach = 8; }
+scene Main { }
+component Flat { [Position] float2 at; }
+component Deep { [Position] float3 at; }

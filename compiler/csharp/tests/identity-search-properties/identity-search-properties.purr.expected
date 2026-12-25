@@ -1,0 +1,68 @@
+settings
+{
+    title = "Searched";
+    tickRate = 30;
+    maxPlayers = 1;
+}
+
+component Enemy
+{
+    int hp;
+}
+
+scene Main { }
+
+event(EarlySpawned) Game_Setup(with Main)
+{
+    Spawn(Enemy { hp = 4 });
+    Spawn(Hunter);
+}
+
+component Hunter
+{
+    int seen;
+}
+
+[Tick]
+system Hunter_Look(mut Hunter hunter, query (with Enemy) everyEnemy, World world)
+{
+    hunter.seen += Hunter_Count(everyEnemy) * 10 + Hunter_FirstHp(world, everyEnemy);
+    var nearest = Hunter_Nearest(everyEnemy);
+    if (world.TryGet<Enemy>(nearest, out var enemy)) hunter.seen += enemy.hp;
+}
+
+int Hunter_Count(query (with Enemy) everyEnemy)
+{
+    return CountOfEnemy(everyEnemy);
+}
+
+int Hunter_FirstHp(World world, query (with Enemy) everyEnemy)
+{
+    return world.Has<Enemy>(FirstOfEnemy(everyEnemy)) ? world.Get<Enemy>(FirstOfEnemy(everyEnemy)).hp : 0;
+}
+
+Entity<Enemy> Hunter_Nearest(query (with Enemy) everyEnemy)
+{
+    return FirstOfEnemy(everyEnemy);
+}
+
+// How many entities have Enemy
+int CountOfEnemy(query (with Enemy) rows)
+{
+    mut var count = 0;
+    foreach (var row in rows)
+        count += 1;
+    return count;
+}
+
+// The first entity that has Enemy, in the order the simulation keeps its entities: no entity where there is none
+Entity<Enemy> FirstOfEnemy(query (with Enemy) rows)
+{
+    mut Entity<Enemy> found = default;
+    foreach (var row in rows)
+    {
+        found = row.entity;
+        break;
+    }
+    return found;
+}

@@ -1,0 +1,116 @@
+using Box3D;
+
+// What a blast does to a body, and where a body's weight is centered and how far its shapes reach (explosions_test.c):
+// Physics's Explosion, LocalCenterOf, CenterOf and ExtentOf, which Unity's Rigidbody.AddExplosionForce,
+// AddForceAtPosition, GetPointVelocity, worldCenterOfMass and ClosestPointOnBounds are lowered to. Each Case is one
+// Unity 6000.0.85f2 was measured in: a blast of 10 near a still body, and what Unity
+// gave a body of a kilogram, the push, and the point it was given at (which Unity's spin told). The bodies float, with
+/// no gravity, each far from the others, and every blast is asked about in the third tick, before its step: of the
+// world as the second left it, which C's Box3D world may not be at then (explosions_test.c, after a snapshot).
+scene Main { }
+
+singleton Blasts
+{
+    Entity unit;      // A box a meter across, at the origin
+    Entity heavier;   // The same at x 10, its weight centered 0.3 along x by code
+    Entity lighter;   // ...at x 20, centered 0.3 along -x
+    Entity centered;  // ...at x 30, centered at (0.2, 0.1, 0)
+    Entity turned;    // ...at y 10, turned 45 degrees about z
+    Entity pair;      // A box and a ball half a meter across 2 m above it, one body, at (10, 10, 0)
+    Entity big;       // A box 4 m across, at (20, 10, 0)
+    int tick;
+}
+
+// A blast near `body`, from where the body is: what Unity gave, and what the package gives
+component Case
+{
+    int number;
+    Entity body;
+    float3 blast; // From the body
+    float radius;
+    float upwards;
+    bool reaches;  // Unity's
+    float3 push;   // Unity's
+    float3 point;  // Unity's, from the body
+    bool asked;
+    bool gotReaches;
+    float3 gotPush;
+    float3 gotPoint; // From the body
+}
+
+// What the package says of `body`'s weight and reach, from where the body is
+component Probe
+{
+    Entity body;
+    float3 center;      // LocalCenterOf
+    float3 worldCenter; // CenterOf, from the body
+    float3 low;         // ExtentOf, from the body
+    float3 high;
+}
+
+event(EarlySpawned) Setup(with Main, mut Blasts blasts, mut Physics physics)
+{
+    physics.gravity = float3(0, 0, 0);
+    blasts.unit = Spawn(Body { position = float3(0, 0, 0) }, Box);
+    blasts.heavier = Spawn(Body { position = float3(10, 0, 0), automaticCenterOfMass = false, centerOfMass = float3(0.3, 0, 0) }, Box);
+    blasts.lighter = Spawn(Body { position = float3(20, 0, 0), automaticCenterOfMass = false, centerOfMass = float3(-0.3, 0, 0) }, Box);
+    blasts.centered = Spawn(Body { position = float3(30, 0, 0), automaticCenterOfMass = false, centerOfMass = float3(0.2, 0.1, 0) }, Box);
+    blasts.turned = Spawn(Body { position = float3(0, 10, 0), rotation = quaternion.AxisAngle(float3(0, 0, 1), Math.PI * 0.25) }, Box);
+    blasts.pair = Spawn(Body { position = float3(10, 10, 0) }, Box, Sphere { offset = float3(0, 2, 0) });
+    blasts.big = Spawn(Body { position = float3(20, 10, 0) }, Box { size = float3(4, 4, 4) });
+    // Each as Unity's was asked, with what it gave
+    Spawn(Case { number = 1, body = blasts.unit, blast = float3(3, 0, 0), radius = 10, reaches = true, push = float3(-7.5, 0, 0), point = float3(0.5, 0, 0) });
+    Spawn(Case { number = 2, body = blasts.unit, blast = float3(3, 1.5, 0), radius = 10, reaches = true, push = float3(-6.784767, -2.713907, 0), point = float3(0.5, 0.5, 0) });
+    Spawn(Case { number = 3, body = blasts.unit, blast = float3(3, 0, 0), radius = 10, upwards = 1, reaches = true, push = float3(-7.354355, 1.470871, 0), point = float3(0.5, -0.5, 0) });
+    Spawn(Case { number = 4, body = blasts.unit, blast = float3(30, 0, 0), radius = 0, reaches = true, push = float3(-10, 0, 0), point = float3(0.5, 0, 0) });
+    Spawn(Case { number = 5, body = blasts.unit, blast = float3(3, 0, 0), radius = 2.75, reaches = true, push = float3(-0.909091, 0, 0), point = float3(0.5, 0, 0) });
+    Spawn(Case { number = 6, body = blasts.unit, blast = float3(3, 0, 0), radius = 2.4, reaches = false });
+    Spawn(Case { number = 7, body = blasts.heavier, blast = float3(3, 1.5, 0), radius = 10, reaches = true, push = float3(-6.784767, -2.713907, 0), point = float3(0.5, 0.5, 0) });
+    Spawn(Case { number = 8, body = blasts.turned, blast = float3(3, 0.6, 0), radius = 10, reaches = true, push = float3(-7.707107, 0, 0), point = float3(0.70710677, 0.6, 0) });
+    Spawn(Case { number = 9, body = blasts.pair, blast = float3(0, 5, 0), radius = 10, reaches = true, push = float3(0, -7.5, 0), point = float3(0, 2.5, 0) });
+    Spawn(Case { number = 10, body = blasts.unit, blast = float3(0.2, 0.1, 0), radius = 10, reaches = true, push = float3(-2, -1, 0), point = float3(0.2, 0.1, 0) });
+    Spawn(Case { number = 11, body = blasts.unit, blast = float3(0, 0, 0), radius = 10, reaches = true, push = float3(0, 10, 0), point = float3(0, 0, 0) });
+    Spawn(Case { number = 12, body = blasts.unit, blast = float3(3, 1.5, 0), radius = 10, upwards = 2, reaches = true, push = float3(-7.307417, 0, 0), point = float3(0.5, -0.5, 0) });
+    Spawn(Case { number = 13, body = blasts.unit, blast = float3(2, 2, 2), radius = 10, reaches = true, push = float3(-4.273503, -4.273503, -4.273503), point = float3(0.5, 0.5, 0.5) });
+    Spawn(Case { number = 14, body = blasts.big, blast = float3(1.5, 0, 0), radius = 10, reaches = true, push = float3(-15, 0, 0), point = float3(1.5, 0, 0) });
+    Spawn(Case { number = 15, body = blasts.unit, blast = float3(0.2, 0.1, 0), radius = 10, upwards = 1, reaches = true, push = float3(0, 10, 0), point = float3(0.2, -0.5, 0) });
+    Spawn(Case { number = 16, body = blasts.lighter, blast = float3(0.3, 0, 0), radius = 10, reaches = true, push = float3(-6, 0, 0), point = float3(0.3, 0, 0) });
+    Spawn(Case { number = 17, body = blasts.unit, blast = float3(0.5, 0, 0), radius = 10, reaches = true, push = float3(-5, 0, 0), point = float3(0.5, 0, 0) });
+    Spawn(Case { number = 18, body = blasts.centered, blast = float3(0.2, 0.1, 0), radius = 10, reaches = true, push = float3(0, 10, 0), point = float3(0.2, 0.1, 0) });
+    Spawn(Case { number = 19, body = blasts.big, blast = float3(0.5, 0.2, 0), radius = 10, upwards = 1.5, reaches = true, push = float3(-5, 13, 0), point = float3(0.5, -1.3, 0) });
+    Spawn(Case { number = 20, body = blasts.unit, blast = float3(0.2, 0.9, 0), radius = 10, upwards = 0.6, reaches = true, push = float3(-1.92, -2.88, 0), point = float3(0.2, 0.3, 0) });
+    Spawn(Case { number = 21, body = blasts.big, blast = float3(1.5, 0, 0), radius = 1, reaches = true, push = float3(-15, 0, 0), point = float3(1.5, 0, 0) });
+    Spawn(Probe { body = blasts.unit });
+    Spawn(Probe { body = blasts.heavier });
+    Spawn(Probe { body = blasts.turned });
+    Spawn(Probe { body = blasts.pair });
+}
+
+[Before(PhysicsStages.Step)]
+system Count(mut Blasts blasts)
+{
+    blasts.tick += 1;
+}
+
+[Before(PhysicsStages.Step)]
+system Ask(World world, Blasts blasts, Physics physics, mut Case c)
+{
+    if (blasts.tick != 3) return;
+    Body body = world.Get<Body>(c.body);
+    c.asked = true;
+    c.gotReaches = physics.Explosion(body, 10, body.position + c.blast, c.radius, c.upwards, out var push, out var point);
+    c.gotPush = push;
+    c.gotPoint = point - body.position;
+}
+
+[Before(PhysicsStages.Step)]
+system Weigh(World world, Blasts blasts, Physics physics, mut Probe p)
+{
+    if (blasts.tick != 3) return;
+    Body body = world.Get<Body>(p.body);
+    p.center = physics.LocalCenterOf(body);
+    p.worldCenter = physics.CenterOf(body) - body.position;
+    Extent box = physics.ExtentOf(body);
+    p.low = box.low - body.position;
+    p.high = box.high - body.position;
+}

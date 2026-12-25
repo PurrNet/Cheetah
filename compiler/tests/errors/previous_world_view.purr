@@ -1,0 +1,9 @@
+// expect: 'GetPrevious' only works during a tick, and a view runs between ticks
+// expect: use 'world.Get<Body>' to read the current value
+component Body { float3 position; Entity next; }
+scene Main { }
+event(EarlySpawned) Setup(with Main) { Spawn(Body); }
+view Show(Body body, World world)
+{
+    var was = world.GetPrevious<Body>(body.next);
+}

@@ -1,0 +1,21 @@
+# purr_unreal_rules: simulated C++ and the same rules in Purr by hand, both built as a packaged game is, a tick of each
+# measured and what they come to compared (rules.c)
+file(REMOVE_RECURSE "${OUT}")
+execute_process(COMMAND "${LOWER}" unreal "${GAME}/Source" -o "${OUT}/lowered" --title Rules RESULT_VARIABLE code OUTPUT_VARIABLE said
+    ERROR_VARIABLE said TIMEOUT 60)
+if(NOT code EQUAL 0)
+    message(FATAL_ERROR "purr didn't make the rules' C++ a game (${code}):\n${said}")
+endif()
+file(COPY "${GAME}/rig.purr" DESTINATION "${OUT}/lowered")
+file(COPY "${GAME}/rig.purr" "${GAME}/hand.purr" DESTINATION "${OUT}/hand")
+foreach(game lowered hand)
+    execute_process(COMMAND "${PURR}" unity "${OUT}/${game}" -o "${OUT}/built-${game}" --release RESULT_VARIABLE code
+        OUTPUT_VARIABLE said ERROR_VARIABLE said TIMEOUT 200)
+    if(NOT code EQUAL 0)
+        message(FATAL_ERROR "purr didn't build the ${game} rules (${code}):\n${said}")
+    endif()
+endforeach()
+execute_process(COMMAND "${RULES}" "${LIBRARY}" "${OUT}/built-lowered" "${OUT}/built-hand" RESULT_VARIABLE code TIMEOUT 120)
+if(NOT code EQUAL 0)
+    message(FATAL_ERROR "the rules failed (${code}): their output is above")
+endif()

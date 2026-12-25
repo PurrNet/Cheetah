@@ -1,0 +1,14 @@
+// expect: a parallel loop's step can't count or end an entity's tasks
+// expect: do it before or after the loop, or use a 'for' loop
+component Unit { int hp; }
+scene Main { }
+event(EarlySpawned) Setup(with Main) { Spawn(Unit); }
+async void Burn(mut Unit unit) { await Wait.Ticks(1); unit.hp -= 1; }
+singleton Tally { Entity one; List<int> tasks; }
+system Rank(mut Tally tally)
+{
+    parallel (var i in tally.tasks)
+    {
+        tally.tasks[i] = Task.Count(tally.one);
+    }
+}

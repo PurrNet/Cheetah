@@ -1,0 +1,11 @@
+// expect: operator '|' can't be used with Sides and Mask
+// expect: '|' needs two values of the same flags enum
+// Two flags enums' members have nothing to do with each other, whatever their numbers
+flags enum Sides { Left, Right }
+flags enum Mask { A, B }
+scene Main { }
+singleton Board { Sides sides; }
+system Join(mut Board board)
+{
+    board.sides = Sides.Left | Mask.A;
+}

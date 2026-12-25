@@ -1,0 +1,210 @@
+// A task hands its query to a function. An
+// async function's query is its task's own, as a system's is, and so is an async handler's: either hands it to a
+// function that takes one, which goes through the entities of the tick the task is in when it's called. Before the
+// task's first wait that is the tick of the code that started it; after, each tick the task goes on in, at its end,
+// once the tick's systems and changes are done. The bodies below change between ticks (Change), so each call's
+// answer is its tick's alone, and the test (task_queries_test.c) has them worked out by hand.
+
+component Body
+{
+    int id;
+}
+
+component Marked
+{
+}
+
+component Health
+{
+    int hp;
+}
+
+// The answers, each where its call was
+singleton Tally
+{
+    long before;    // Sum, before Sweep's first wait: in the system that starts it
+    long after;     // ...in its task a tick later
+    long chained;   // Through a function that hands the query on in turn
+    long marked;    // A query with a filter, of other entities
+    long last;      // ...and three ticks on, when the bodies are others
+    int found;      // The first body a search found
+    long heard;     // An async handler's, before its wait
+    long heardLater; // ...and after it
+    long counted;   // A system's own call of the same function, each tick
+    long pulsed;    // A task of an entity's own, with its own component beside the query
+    int each;       // A function that takes a block, run for each body
+    long slow;      // An awaited async function's own query, then its caller's
+    long both;      // A function handed two queries at once
+    long hp;        // Every Health, each tick: what Hurt wrote through the World shows a tick on
+    int later;      // What the tasks Hurt started were handed, in the order they went on
+}
+
+event Hit
+{
+    int by;
+}
+
+scene Main
+{
+}
+
+event(EarlySpawned) Setup(with Main)
+{
+    Spawn(Body { id = 1 }, Health { hp = 3 });
+    Spawn(Body { id = 2 }, Health { hp = 4 });
+    Spawn(Body { id = 4 }, Marked { });
+}
+
+long Sum(query (Body body) rows)
+{
+    mut var total = 0L;
+    foreach (var r in rows) total += r.body.id;
+    return total;
+}
+
+int Count(query (Body body) rows)
+{
+    mut var n = 0;
+    foreach (var r in rows) n += 1;
+    return n;
+}
+
+// Hands on what it was handed, to two
+long Chained(query (Body body) rows)
+{
+    return Sum(rows) * 100 + Count(rows);
+}
+
+// Others: the ones with the tag
+long Marks(query (Body body, with Marked) rows)
+{
+    mut var total = 0L;
+    foreach (var r in rows) total += r.body.id;
+    return total;
+}
+
+// A search, which a `break` ends
+int FirstAbove(query (Body body) rows, int least)
+{
+    mut var found = 0;
+    foreach (var r in rows)
+    {
+        if (r.body.id <= least) continue;
+        found = r.body.id;
+        break;
+    }
+    return found;
+}
+
+// One that takes a block, which the call's code is
+void Each(query (Body body) rows, Action content)
+{
+    foreach (var r in rows) if (r.body.id > 1) content();
+}
+
+// Two queries at once
+long Both(query (Body body) rows, query (Body body, with Marked) others)
+{
+    mut var total = 0L;
+    foreach (var r in rows) total += r.body.id;
+    foreach (var o in others) total += o.body.id * 100;
+    return total;
+}
+
+async void Later(mut Tally tally, int n)
+{
+    await Wait.Ticks(1);
+    tally.later = tally.later * 10 + n;
+}
+
+// One that writes through the World it's handed with the query, and starts a task for each row
+void Hurt(query (Health health) rows, mut World world, mut Tally tally)
+{
+    foreach (var r in rows)
+    {
+        world.Set<Health>(r.entity, Health { hp = r.health.hp - 1 });
+        Later(tally, r.health.hp);
+    }
+}
+
+async void Sweep(mut Tally tally, query (Body body) rows, query (Body body, with Marked) marked)
+{
+    tally.before = Sum(rows);
+    await Wait.Ticks(1);
+    tally.after = Sum(rows);
+    tally.chained = Chained(rows);
+    tally.marked = Marks(marked);
+    tally.found = FirstAbove(rows, 1);
+    Each(rows) { tally.each += 1; }
+    await Wait.Ticks(3);
+    tally.last = Chained(rows) * 1000 + Marks(marked);
+    tally.both = Both(rows, marked);
+}
+
+// An async function another awaits has its query as its own too
+async long Slow(query (Body body) rows)
+{
+    await Wait.Ticks(1);
+    return Sum(rows);
+}
+
+async void Deep(mut Tally tally, query (Body body) rows)
+{
+    tally.slow = await Slow(rows);
+    tally.slow = tally.slow * 1000 + Count(rows);
+}
+
+async void Strike(mut Tally tally, mut World world, query (Health health) rows)
+{
+    await Wait.Ticks(2);
+    Hurt(rows, world, tally);
+}
+
+async event(Hit hit) Heard(mut Tally tally, query (Body body) rows)
+{
+    tally.heard = Sum(rows) + hit.by;
+    await Wait.Ticks(2);
+    tally.heardLater = Chained(rows) + hit.by;
+}
+
+// A task of one entity, with that entity's Body beside a query of every one's
+async void Pulse(Body body, mut Tally tally, query (Body other) rows)
+{
+    await Wait.Ticks(1);
+    tally.pulsed = Sum(rows) * 10 + body.id;
+}
+
+// The bodies of each tick: one more at tick 2, the tagged one gone at tick 3, another tagged at tick 4
+system Change(Time time)
+{
+    if (time.tick == 2) Spawn(Body { id = 8 });
+    if (time.tick == 4) Spawn(Body { id = 16 }, Marked { });
+}
+
+system Drop(Body body, Time time, with Marked)
+{
+    if (time.tick == 3 && body.id == 4) this.Destroy();
+}
+
+system Start(Time time, mut Tally tally, mut World world, query (Body body) all, query (Body body, with Marked) tagged,
+             query (Health health) hurt)
+{
+    tally.counted = tally.counted * 100 + Sum(all);
+    if (time.tick == 1)
+    {
+        Sweep(tally, all, tagged);
+        Deep(tally, all);
+        Strike(tally, world, hurt);
+        Send(Hit { by = 5 });
+    }
+}
+
+system Hp(Health health, mut Tally tally)
+{
+    tally.hp += health.hp;
+}
+
+system Pulses(Body body, Time time, mut Tally tally, query (Body other) all)
+{
+    if (time.tick == 2 && body.id == 2) Pulse(body, tally, all);
+}

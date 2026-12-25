@@ -1,0 +1,5 @@
+// expect: NativeName only works on extern functions and systems, not 'Move'
+// expect: to write a system in C, declare it with no body: 'extern system Move(...);'
+scene Main { }
+[NativeName("move")]
+system Move() { }

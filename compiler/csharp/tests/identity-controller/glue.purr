@@ -1,0 +1,24 @@
+// What packages/box3d/unity.json adds a Unity project's game for a CharacterController, its two systems as they are
+// there: its body put where its Transform is at its spawn, and sent there (its Target) at each step, which the
+// Transform its code moved says.
+namespace Box3D
+{
+    [Stage(PhysicsStages.Step, 0)]
+    system MoverAtTransform(mut Body body, mut Target target, Transform transform, with CharacterController)
+    {
+        float3 at = transform.position;
+        if (body.id == 0)
+        {
+            if (body.position != at) body.position = at;
+            return;
+        }
+        if (body.position == at) return; // (unmoved: nothing written)
+        target.position = at;
+        target.moves = true;
+    }
+
+    event(EarlySpawned) MoverAtSpawn(mut Body body, Transform transform, with CharacterController)
+    {
+        body.position = transform.position;
+    }
+}

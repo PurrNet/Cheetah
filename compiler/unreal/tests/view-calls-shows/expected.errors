@@ -1,0 +1,28 @@
+Shows.cpp:17:2: error: PUE0006: Writes is this machine's, and Hp is the match's, which writes over this
+   17 | 	Hp = To;
+      | 	^
+      = note: write it in a SIMULATE or ON method, or in a COMMAND method this sends with SendCommand
+Shows.cpp:18:7: error: PUE0006: Writes is this machine's, and Hp is the match's, which writes over this
+   18 | 	Foe->Hp -= 1;
+      | 	     ^
+      = note: write it in a SIMULATE or ON method, or in a COMMAND method this sends with SendCommand
+Shows.cpp:11:31: error: PUE0006: Lose is this machine's, and Hp is the match's, which writes over this
+   11 | void AShown::Lose(int32 By) { Hp -= By; }
+      |                               ^
+      = note: nothing the match runs calls Lose. Call it from a SIMULATE, ON or COMMAND method, or mark it: SIMULATE() runs it every tick, and COMMAND() when a player sends it
+Shows.cpp:20:2: error: PUE0006: Heal is a COMMAND, which the match runs: called from Writes it does nothing that lasts
+   20 | 	Heal(1);
+      | 	^
+      = note: send it: SendCommand<&AShown::Heal>(...)
+Shows.cpp:21:2: error: PUE0006: Writes is this machine's, and Work is the match's, which writes over this
+   21 | 	Work();
+      | 	^
+      = note: write it in a SIMULATE or ON method, or in a COMMAND method this sends with SendCommand
+Shows.cpp:22:2: error: PUE0006: Writes is this machine's, and the Actor's place (SetActorLocation) is the match's, which writes over this
+   22 | 	SetActorLocation(FVector(1, 2, 3));
+      | 	^
+      = note: write it in a SIMULATE or ON method, or in a COMMAND method this sends with SendCommand
+Shows.cpp:26:24: error: PUE0006: Plays is this machine's, and Hp is the match's, which writes over this
+   26 | void AUnder::Plays() { Hp = 0; }
+      |                        ^
+      = note: write it in a SIMULATE or ON method, or in a COMMAND method this sends with SendCommand

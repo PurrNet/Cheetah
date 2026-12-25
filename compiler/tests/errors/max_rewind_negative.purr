@@ -1,0 +1,3 @@
+// expect: maxRewind must be 0 or more seconds, like 'maxRewind = 0.25;'
+settings { maxRewind = -0.25; }
+scene Main { }

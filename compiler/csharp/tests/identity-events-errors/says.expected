@@ -1,0 +1,24 @@
+# What a message advises, where the advice is the point: `<ID> <text>`, a diagnostic of that id whose message has
+# the text, or `<ID> <text> >> <text>`, one that has both in that order (compiler/csharp/Cli/Program.cs,
+# CheckErrors). Siren.cs and Listener.cs raise each.
+
+# A method subscribed that a raise can't call: said at its `+=`
+PCS0581 `Listener.Count` loops over entities, which it can't do when `Rang` calls it. Do that in a [Simulate] method of `Listener`, and store what it needs in a field.
+PCS0581 `Listener.Quiet` can't change the fields of `s`, which `Rang` passes as a copy. Change them in a method of `Siren`, like `s.Hit(...)`.
+PCS0581 `Listener.Fade` starts a coroutine, which `Rang` can't start. Use a method that sends an event (`entity.Send(new RangHeard())`), and start the coroutine in its [On<T>] method.
+PCS0581 `Asked` can't return a value in simulated code. Use `event Action<...>` or `UnityEvent<...>`.
+
+# A raise that can't end
+PCS0582 `Siren.Again` raises `Echoed` again every time (Siren.cs line 41), so it never ends. Raise it again only under a test, like `if (chain < 3)`.
+PCS0582 `Siren.Spread` raises `Everywhere` again every time (Siren.cs line 46), so it never ends. Raise it again only under a test, like `if (chain < 3)`.
+
+# What a `+=` hands on that is no method
+PCS0580 `kept` can't be subscribed to `Rang` in simulated code. Use a method of a simulated class (`Rang += OnDied;`) or a lambda written here (`Rang += x => ...;`).
+
+# This machine's code
+PCS0506 `Show` raises `Rang` only on this machine, so its simulated listeners aren't called (`Listener.Heard`). Raise it in a [Simulate], [On<T>] or [Command] method.
+PCS0506 `Rang` has simulated listeners, and `Look` runs only on this machine. Subscribe in a [Simulate], [On<T>] or [Command] method. To only show something, subscribe in an unmarked `Start`.
+
+# A raise in plain C#, which calls none of the methods the simulation subscribed
+PCS0506 `Tolled` is raised only on this machine, as nothing the simulation runs calls `Sound`, so its simulated listeners aren't called (`Listener.Toll`). Call `Sound` from a [Simulate] method, or make it a command: `[Command] void Sound(..., [Sender] PlayerID sender = default)`.
+PCS0506 `OnMouseDown` raises `Rang` only on this machine, so its simulated listeners aren't called (`Listener.Heard`). Raise `Rang` in a [Command] method of `Siren` and call that here.

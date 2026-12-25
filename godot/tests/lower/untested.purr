@@ -1,0 +1,507 @@
+// Generated from the project's simulated GDScript by Purr's Godot addon. Do not edit: edit the scripts.
+settings { title = "Test"; tickRate = 60; maxPlayers = 16; }
+scene Main { }
+component GodotSource { int node; } // Which node of the main scene an entity stands for
+component GodotScene { int scene; } // Which scene an entity code instantiated stands for
+
+component Health
+{
+    Entity next;
+    float hp = 100.0;
+}
+
+void Health_hurt(float by, mut Health health)
+{
+    health.hp -= by;
+}
+
+bool Health_lives(Health health)
+{
+    return health.hp > 0.0;
+}
+
+component Marker
+{
+    int rank = 1;
+}
+
+component Seeker
+{
+    Entity target;
+    Entity spare;
+    Entity plain;
+    List<Entity> all;
+    float read = 0.0;
+    float3 at = float3(0, 0, 0);
+    [Rotation] quaternion turn = quaternion.identity;
+    bool sees = false;
+}
+
+[Tick]
+system Seeker__reads(mut Seeker seeker, World world)
+{
+    seeker.read = world.Get<Health>(seeker.target).hp;
+}
+
+[Tick]
+system Seeker__changes(Seeker seeker, mut World world)
+{
+    world.Edit<Health>(seeker.target, edited) { edited.hp -= 1.0; }
+    world.Edit<Health>(seeker.spare, edited) { edited.hp = 3.0; }
+}
+
+[Tick]
+system Seeker__calls(Seeker seeker, mut World world)
+{
+    Godot.Call_Health_hurt(world, seeker.target, 1.0);
+}
+
+[Tick]
+system Seeker__asks(mut Seeker seeker, World world)
+{
+    if (Health_lives(world.Get<Health>(seeker.target)))
+    {
+        seeker.read = 1.0;
+    }
+}
+
+[Tick]
+system Seeker__chain(mut Seeker seeker, World world)
+{
+    seeker.read = world.Get<Health>(world.Get<Health>(seeker.target).next).hp;
+}
+
+[Tick]
+system Seeker__elements(mut Seeker seeker, World world)
+{
+    foreach (var each in seeker.all)
+    {
+        seeker.read += world.Get<Health>(each).hp;
+    }
+    for (mut int i = 0; i < seeker.all.count; i++)
+    {
+        seeker.read += world.Get<Health>(seeker.all[i]).hp;
+    }
+}
+
+[Tick]
+system Seeker__places(mut Seeker seeker, World world)
+{
+    seeker.at = Godot.PositionOf(world, seeker.target);
+    seeker.at += Godot.LocalPositionOf(world, seeker.plain);
+}
+
+[Tick]
+system Seeker__turns(mut Seeker seeker, World world)
+{
+    seeker.turn = Godot.RotationOf(world, seeker.plain);
+    seeker.turn = Godot.GlobalRotationOf(world, seeker.target);
+}
+
+[Tick]
+system Seeker__axes(mut Seeker seeker, World world)
+{
+    seeker.at = Godot.WithinOf(world, seeker.plain, float3(0, 0, 0));
+    seeker.at += Godot.GlobalBasisOf(world, seeker.target, float3(1.0, 0.0, 0.0));
+}
+
+[Tick]
+system Seeker__moves(Seeker seeker, mut World world)
+{
+    Godot.SetPositionOf(world, seeker.target, float3(0, 1, 0));
+    Godot.SetRotationOf(world, seeker.plain, Math.Normalize(quaternion.AxisAngle(float3(0.0, 1.0, 0.0), 1.0) * Godot.RotationOf(world, seeker.plain)));
+}
+
+[Tick]
+system Seeker__bodies(Seeker seeker, mut World world)
+{
+    Godot.Impulse(world, seeker.target, float3(0, 1, 0));
+    world.Edit<Box3D.Body>(seeker.spare, edited) { edited.velocity = float3(0, 0, 0); }
+}
+
+[Tick]
+system Seeker__owners(mut Seeker seeker, World world)
+{
+    if (Godot.OwnerOf(world, seeker.plain) == PlayerID(0))
+    {
+        seeker.read = 1.0;
+    }
+}
+
+[Tick]
+system Seeker__frees(Seeker seeker)
+{
+    seeker.target.Destroy();
+}
+
+[Tick]
+system Seeker__hangs(Seeker seeker)
+{
+    seeker.plain.SetParent(this);
+}
+
+[Tick]
+system Seeker__hangs_there(Seeker seeker)
+{
+    this.SetParent(seeker.plain);
+}
+
+[Tick]
+system Seeker__counts(mut Seeker seeker, World world)
+{
+    seeker.read = world.ChildCount(seeker.plain);
+}
+
+[Tick]
+system Seeker__hides(Seeker seeker, mut World world)
+{
+    Godot.VisSetGroup(world, seeker.plain, Visibility.CreateGroup(Audience.None));
+    Godot.VisSetComp_Health_Aud(world, seeker.target, Audience.None);
+}
+
+[Tick]
+system Seeker__shows(Seeker seeker, mut World world)
+{
+    Godot.VisResetComp_Health(world, seeker.target);
+}
+
+[Tick]
+system Seeker__if(mut Seeker seeker, mut World world)
+{
+    if (world.Exists(seeker.target))
+    {
+        seeker.read = world.Get<Health>(seeker.target).hp;
+    }
+    if (world.Exists(seeker.spare))
+    {
+        world.Edit<Health>(seeker.spare, edited) { edited.hp -= 1.0; }
+    }
+}
+
+[Tick]
+system Seeker__valid(Seeker seeker, mut World world)
+{
+    if (world.Exists(seeker.target))
+    {
+        Godot.Call_Health_hurt(world, seeker.target, 1.0);
+    }
+    if (!world.Exists(seeker.spare))
+    {
+        return;
+    }
+    Godot.Call_Health_hurt(world, seeker.spare, 1.0);
+}
+
+[Tick]
+system Seeker__returns(mut Seeker seeker, mut World world)
+{
+    if (!world.Exists(seeker.target))
+    {
+        return;
+    }
+    seeker.read = world.Get<Health>(seeker.target).hp;
+    if (Health_lives(world.Get<Health>(seeker.target)))
+    {
+        Godot.Call_Health_hurt(world, seeker.target, 1.0);
+    }
+}
+
+[Tick]
+system Seeker__returns_not(mut Seeker seeker, World world)
+{
+    if (!world.Exists(seeker.target) || !world.Exists(seeker.spare))
+    {
+        return;
+    }
+    seeker.read = world.Get<Health>(seeker.target).hp + world.Get<Health>(seeker.spare).hp;
+}
+
+[Tick]
+system Seeker__both(mut Seeker seeker, mut World world)
+{
+    if (world.Exists(seeker.target) && world.Get<Health>(seeker.target).hp > 0.0)
+    {
+        world.Edit<Health>(seeker.target, edited) { edited.hp -= 1.0; }
+    }
+    if (world.Exists(seeker.target) && world.Exists(world.Get<Health>(seeker.target).next))
+    {
+        seeker.read = world.Get<Health>(world.Get<Health>(seeker.target).next).hp;
+    }
+}
+
+[Tick]
+system Seeker__either(mut Seeker seeker, World world)
+{
+    seeker.read = (world.Exists(seeker.target) ? world.Get<Health>(seeker.target).hp : 0.0);
+}
+
+[Tick]
+system Seeker__kept(mut Seeker seeker, mut World world)
+{
+    mut Entity now = seeker.target;
+    if (!world.Exists(now))
+    {
+        return;
+    }
+    world.Edit<Health>(now, edited) { edited.hp -= 1.0; }
+    bool has = world.Exists(seeker.spare);
+    if (has)
+    {
+        seeker.read = world.Get<Health>(seeker.spare).hp;
+    }
+}
+
+[Tick]
+system Seeker__loops(mut Seeker seeker, World world)
+{
+    foreach (var each in seeker.all)
+    {
+        if (!world.Exists(each))
+        {
+            continue;
+        }
+        seeker.read += world.Get<Health>(each).hp;
+    }
+}
+
+[Tick]
+system Seeker__walks(mut Seeker seeker, World world)
+{
+    mut Entity now = seeker.target;
+    while (world.Exists(now))
+    {
+        seeker.read += world.Get<Health>(now).hp;
+        now = world.Get<Health>(now).next;
+    }
+}
+
+[Tick]
+system Seeker__finds(with Seeker, mut World world, query (Health health) everyHealth)
+{
+    mut Entity best = default;
+    foreach (var each in everyHealth)
+    {
+        if (!world.Exists(best) || each.health.hp < world.Get<Health>(best).hp)
+        {
+            best = each.entity;
+        }
+    }
+    if (world.Exists(best))
+    {
+        Godot.Call_Health_hurt(world, best, 1.0);
+    }
+}
+
+[Tick]
+system Seeker__helped(mut Seeker seeker, World world)
+{
+    if (Seeker_has_target(seeker, world))
+    {
+        seeker.read = world.Get<Health>(seeker.target).hp;
+    }
+}
+
+[Tick]
+system Seeker__tested_places(mut Seeker seeker, mut World world)
+{
+    if (!world.Exists(seeker.target) || !world.Exists(seeker.plain))
+    {
+        return;
+    }
+    Godot.SetPositionOf(world, seeker.target, Godot.PositionOf(world, seeker.plain) + Godot.GlobalBasisOf(world, seeker.target, float3(1.0, 0.0, 0.0)));
+    seeker.turn = Godot.RotationOf(world, seeker.plain);
+    seeker.at = Godot.WithinOf(world, seeker.plain, Godot.PositionOf(world, seeker.target));
+    Godot.Impulse(world, seeker.target, float3(0, 1, 0));
+}
+
+[Tick]
+system Seeker__tested_changes(mut Seeker seeker, mut World world)
+{
+    if (!world.Exists(seeker.plain) || !world.Exists(seeker.target))
+    {
+        return;
+    }
+    seeker.read = world.ChildCount(seeker.plain);
+    this.SetParent(seeker.plain);
+    Godot.VisSetGroup(world, seeker.plain, Visibility.CreateGroup(Audience.None));
+    Godot.VisSetComp_Health_Aud(world, seeker.target, Audience.None);
+    Godot.VisResetComp_Health(world, seeker.target);
+    seeker.target.Destroy();
+}
+
+[Tick]
+system Seeker__looks(mut Seeker seeker, World world)
+{
+    seeker.sees = world.Exists(seeker.target);
+}
+
+[Tick]
+system Seeker__acts(mut Seeker seeker, World world)
+{
+    if (seeker.sees)
+    {
+        seeker.read = world.Get<Health>(seeker.target).hp;
+    }
+}
+
+[Tick]
+system Seeker__filters(mut Seeker seeker, World world)
+{
+    foreach (var each in seeker.all.Where(one__249_18) { return world.Exists(one__249_18) && world.Get<Health>(one__249_18).hp > 0.0; })
+    {
+        seeker.read += world.Get<Health>(each).hp;
+    }
+}
+
+bool Seeker_has_target(Seeker seeker, World world)
+{
+    return world.Exists(seeker.target);
+}
+
+event(EarlySpawned) FillMain(with Main, mut Box3D.Physics physics)
+{
+    physics.gravity = float3(0.0, -9.8, 0.0);
+}
+
+// What this machine's code hears of Purr's own events (the runner's signals)
+[Embed] local event(PlayerJoined heard) PurrEmbed_PlayerJoined() { }
+[Embed] local event(verified PlayerJoined heard) PurrEmbed_PlayerJoined_Verified() { }
+[Embed] local event(PlayerLeft heard) PurrEmbed_PlayerLeft() { }
+[Embed] local event(verified PlayerLeft heard) PurrEmbed_PlayerLeft_Verified() { }
+[Embed] local event(verified Destroyed heard) PurrEmbed_Destroyed_Verified() { }
+[Embed] local event(verified Shown heard) PurrEmbed_Shown_Verified() { }
+[Embed] local event(verified Hidden heard) PurrEmbed_Hidden_Verified() { }
+
+// What the scripts call of Godot's nodes, on another entity
+namespace Godot
+{
+    PlayerID OwnerOf(World world, Entity e)
+    {
+        Expected(e);
+        if (world.TryGet<Owner>(e, out var o)) return o.player;
+        return default;
+    }
+    float3 Within(World world, Entity e, Transform t, float3 p) // Node3D.to_local: p by the node's own axes
+    {
+        var above = world.ParentToWorld(e);
+        float3 x = t.localRotation * float3(t.localScale.x, 0.0, 0.0);
+        float3 y = t.localRotation * float3(0.0, t.localScale.y, 0.0);
+        float3 z = t.localRotation * float3(0.0, 0.0, t.localScale.z);
+        float3 a = above.c0.xyz * x.x + above.c1.xyz * x.y + above.c2.xyz * x.z;
+        float3 b = above.c0.xyz * y.x + above.c1.xyz * y.y + above.c2.xyz * y.z;
+        float3 c = above.c0.xyz * z.x + above.c1.xyz * z.y + above.c2.xyz * z.z;
+        float3 o = t.localPosition;
+        float3 d = p - (above.c3.xyz + above.c0.xyz * o.x + above.c1.xyz * o.y + above.c2.xyz * o.z);
+        float3 bc = Math.Cross(b, c);
+        return float3(Math.Dot(d, bc), Math.Dot(d, Math.Cross(c, a)), Math.Dot(d, Math.Cross(a, b))) / Math.Dot(a, bc);
+    }
+    float3 WithinOf(World world, Entity e, float3 p)
+    {
+        Expected(e);
+        if (world.TryGet<Box3D.Body>(e, out var b)) return Math.Inverse(b.rotation) * (p - b.position);
+        if (world.TryGet<Transform>(e, out var t)) return Godot.Within(world, e, t, p);
+        return default;
+    }
+    float3 GlobalBasisOf(World world, Entity e, float3 v)
+    {
+        Expected(e);
+        if (world.TryGet<Box3D.Body>(e, out var b)) return b.rotation * v;
+        if (!world.Has<Transform>(e)) return default;
+        var at = world.LocalToWorld(e);
+        return at.c0.xyz * v.x + at.c1.xyz * v.y + at.c2.xyz * v.z;
+    }
+    quaternion GlobalRotationOf(World world, Entity e)
+    {
+        Expected(e);
+        if (world.TryGet<Box3D.Body>(e, out var b)) return b.rotation;
+        if (!world.Has<Transform>(e)) return quaternion.identity;
+        var at = world.LocalToWorld(e);
+        return quaternion.LookRotation(at.c2.xyz, at.c1.xyz);
+    }
+    float3 PositionOf(World world, Entity e)
+    {
+        Expected(e);
+        if (world.TryGet<Box3D.Body>(e, out var b)) return b.position;
+        if (world.Has<Transform>(e)) return world.LocalToWorld(e).c3.xyz;
+        return default;
+    }
+    float3 LocalPositionOf(World world, Entity e)
+    {
+        Expected(e);
+        if (world.TryGet<Box3D.Body>(e, out var b)) return b.position;
+        if (world.TryGet<Transform>(e, out var t)) return t.localPosition;
+        return default;
+    }
+    quaternion RotationOf(World world, Entity e)
+    {
+        Expected(e);
+        if (world.TryGet<Box3D.Body>(e, out var b)) return b.rotation;
+        if (world.TryGet<Transform>(e, out var t)) return t.localRotation;
+        return quaternion.identity;
+    }
+    void SetPositionOf(mut World world, Entity e, float3 v)
+    {
+        if (world.Has<Box3D.Body>(e))
+        {
+            world.Edit<Box3D.Body>(e, b) { b.position = v; }
+            return;
+        }
+        world.Edit<Transform>(e, t) { t.position = v; }
+    }
+    void SetRotationOf(mut World world, Entity e, quaternion v)
+    {
+        if (world.Has<Box3D.Body>(e))
+        {
+            world.Edit<Box3D.Body>(e, b) { b.rotation = v; }
+            return;
+        }
+        world.Edit<Transform>(e, t) { t.localRotation = v; }
+    }
+    void Call_Health_hurt(mut World world, Entity e, float a0)
+    {
+        world.Edit<Health>(e, c0) { Health_hurt(a0, c0); }
+    }
+    void Impulse(mut World world, Entity e, float3 impulse)
+    {
+        Expected(e);
+        if (world.Has<Box3D.Body>(e)) world.Edit<Box3D.Body>(e, b) { b.impulse += impulse; }
+    }
+    void VisSetGroup(mut World world, Entity e, VisibilityGroup g)
+    {
+        Expected(e);
+        if (world.Has<Visibility>(e))
+        {
+            world.Edit<Visibility>(e, v) { v.group = g; }
+        }
+        else
+        {
+            e.PatchVisibility(Visibility { group = g });
+        }
+    }
+    void VisSetComp_Health_Aud(mut World world, Entity e, Audience val)
+    {
+        Expected(e);
+        if (world.Has<Visibility>(e))
+        {
+            world.Edit<Visibility>(e, v) { v.Set<Health>(val); }
+        }
+        else
+        {
+            mut Visibility v = default;
+            v.Set<Health>(val);
+            e.PatchVisibility<Health>(v);
+        }
+    }
+    void VisResetComp_Health(mut World world, Entity e)
+    {
+        Expected(e);
+        if (world.Has<Visibility>(e))
+        {
+            world.Edit<Visibility>(e, v) { v.Reset<Health>(); }
+        }
+        else
+        {
+            e.PatchVisibility<Health>(Visibility);
+        }
+    }
+}

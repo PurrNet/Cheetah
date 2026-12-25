@@ -1,0 +1,6 @@
+// expect: Task.Count takes an entity, and optionally an async function: 'Task.Count(entity)' or 'Task.Count(entity, Burn)'
+component Unit { int hp; }
+scene Main { }
+event(EarlySpawned) Setup(with Main) { Spawn(Unit); }
+async void Burn(mut Unit unit) { await Wait.Ticks(1); unit.hp -= 1; }
+system Quench(mut Unit unit) { unit.hp = Task.Count(); }

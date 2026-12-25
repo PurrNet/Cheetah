@@ -1,0 +1,176 @@
+settings
+{
+    title = "Meets physics";
+    tickRate = 50;
+    maxPlayers = 2;
+}
+
+component Crate
+{
+    int seen;
+}
+
+component Meeter
+{
+    int age;
+    int grounded;
+    int near;
+    int crates;
+    int pushed;
+    int later;
+    int checkedAt;
+    float under;
+}
+
+event(Spawned) Meeter_OnSpawned(Transform transform, mut Meeter meeter, Box3D.Physics physics, mut World world)
+{
+    Meeter_Later(transform, meeter, physics, world);
+    this.Send(Meeter_Check_Invoked { seconds = 0.2 });
+}
+
+[Tick]
+system Meeter_Look(Transform transform, mut Meeter meeter, Box3D.Physics physics, World world)
+{
+    meeter.age++;
+    if (Meeter_Grounded(transform, physics)) meeter.grounded++;
+    meeter.near = UnityOverlapSphere(physics, transform.position, 4.0, -1, true).count;
+    mut int count = 0;
+    foreach (var c in UnityOverlapSphere(physics, transform.position, 4.0, -1, true))
+    {
+        if (world.Has<Crate>(c)) count += 1;
+    }
+    meeter.crates = count;
+}
+
+[Tick]
+system Meeter_Push(Transform transform, mut Meeter meeter, Box3D.Physics physics, Devices devices, with Owner)
+{
+    if (devices.keyboard.space.pressed && UnityCheckSphere(physics, transform.position, 1.0, -5, true)) meeter.pushed++;
+    Meeter_Held(transform, meeter, physics, devices);
+}
+
+scene Main { }
+
+event(EarlySpawned) Rules_Setup(with Main)
+{
+    Spawn(Box3D.Body { type = Box3D.BodyType.Static }, Box3D.Box { size = float3(40, 1, 40) });
+    Spawn(Crate, Box3D.Body { type = Box3D.BodyType.Static, position = float3(0, 1, 0) }, Box3D.Box { size = float3(1, 1, 1) }, Transform { localPosition = float3(0, 1, 0) });
+    Spawn(Meeter, Transform { localPosition = float3(0, 3, 0) });
+}
+
+event(PlayerJoined joined) Rules_AddPlayer()
+{
+    Spawn(Meeter, Transform { localPosition = float3(2, 3, 0) }, Owner { player = joined.player });
+}
+
+async void Meeter_Later(Transform transform, mut Meeter meeter, Box3D.Physics physics, mut World world)
+{
+    await Wait.Seconds(0.1);
+    if (UnityCheckSphere(physics, transform.position, 4.0, -5, true)) meeter.later = meeter.age;
+    foreach (var found in UnityOverlapSphere(physics, transform.position, 4.0, -1, true))
+    {
+        var crate = Entity<Crate>(found);
+        world.Edit<Crate>(Maybe(crate), otherCrate)
+        {
+            otherCrate.seen++;
+        }
+        await Wait.Ticks(1);
+    }
+}
+
+void Meeter_Check(Transform transform, mut Meeter meeter, Box3D.Physics physics)
+{
+    if (UnityRaycast(physics, UnityRay { origin = transform.position, direction = float3(0, -1, 0) }, 5.0, -5, true, out UnityRaycastHit hit))
+    {
+        meeter.checkedAt = meeter.age;
+        meeter.under = hit.distance;
+    }
+}
+
+bool Meeter_Grounded(Transform transform, Box3D.Physics physics)
+{
+    return UnityRaycast(physics, UnityRay { origin = transform.position, direction = float3(0, -1, 0) }, 5.0, -5, true, out _);
+}
+
+void Meeter_Held(Transform transform, mut Meeter meeter, Box3D.Physics physics, Devices devices)
+{
+    if (devices.keyboard.e.down && UnityRaycast(physics, UnityRay { origin = transform.position, direction = float3(0, -1, 0) }, 5.0, -5, true, out _)) meeter.pushed += 10;
+}
+
+event Meeter_Check_Invoked
+{
+    float seconds;
+}
+
+async event(Meeter_Check_Invoked invoked) Meeter_Check_Invoke(Transform transform, mut Meeter meeter, Box3D.Physics physics)
+{
+    await Wait.Seconds(invoked.seconds);
+    Meeter_Check(transform, meeter, physics);
+}
+
+// Unity's Physics.CheckSphere: whether a collider is in the sphere or touches it.
+bool UnityCheckSphere(Box3D.Physics physics, float3 position, float radius, int layers, bool triggers)
+{
+    return physics.Overlap(Box3D.Sphere { radius = radius }, position, quaternion.identity, out _, triggers, UnityQueryFilter(layers));
+}
+
+// Unity's Physics.OverlapSphere: the entities of the colliders in the sphere or touching it (a child collider's own), each
+// once, in the order the package keeps them.
+List<Entity> UnityOverlapSphere(Box3D.Physics physics, float3 position, float radius, int layers, bool triggers)
+{
+    physics.OverlapParts(Box3D.Sphere { radius = radius }, position, quaternion.identity, out var found, triggers, UnityQueryFilter(layers));
+    return found;
+}
+
+// The way a query of Unity's goes and how far, from its direction and its distance: false for one that
+// goes nowhere, which meets nothing.
+bool UnityQueryAlong(float3 direction, float distance, out float3 along, out float reach)
+{
+    along = float3(0, 0, 0);
+    reach = 0;
+    float length = Math.Length(direction);
+    if (!(length > 1.401298E-45) || !(distance > 0)) return false;
+    along = direction / length;
+    reach = distance < 10000 ? distance : 10000;
+    return true;
+}
+
+// Unity's layers as the package's filter: a collider is met where its layer's bit is in the mask.
+Box3D.QueryFilter UnityQueryFilter(int layers)
+{
+    return Box3D.QueryFilter { category = -1, mask = long(layers) };
+}
+
+// What the package met as Unity's RaycastHit, `reach` the length of the whole way.
+UnityRaycastHit UnityQueryHit(Box3D.RayHit met, float reach)
+{
+    return UnityRaycastHit { entity = met.entity, part = met.part, point = met.point, normal = met.normal, distance = met.fraction * reach };
+}
+
+// Unity's Ray: where it starts, and its direction, one long.
+struct UnityRay
+{
+    float3 origin;
+    float3 direction;
+}
+
+// Unity's Physics.Raycast: the first collider a ray meets within `distance`, passing what it starts inside.
+bool UnityRaycast(Box3D.Physics physics, UnityRay ray, float distance, int layers, bool triggers, out UnityRaycastHit hit)
+{
+    hit = default;
+    if (!UnityQueryAlong(ray.direction, distance, out var along, out var reach)) return false;
+    if (!physics.Raycast(ray.origin, ray.origin + along * reach, out var met, default, triggers, UnityQueryFilter(layers))) return false;
+    hit = UnityQueryHit(met, reach);
+    return true;
+}
+
+// Unity's RaycastHit: the entity of the body met (`transform`), that of its collider (`collider`: a part's,
+// or the body's own), where, the surface there, and how far the query went.
+struct UnityRaycastHit
+{
+    Entity entity;
+    Entity part;
+    float3 point;
+    float3 normal;
+    float distance;
+}

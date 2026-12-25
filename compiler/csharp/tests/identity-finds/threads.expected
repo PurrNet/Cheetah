@@ -1,0 +1,16 @@
+Clock_Both (once)
+Clock_Called (once)
+Clock_Count (once)
+Game_Heal (once)
+Game_Reap (once, 1 parallel loop)
+Game_Tally (once)
+Radar_Burn (per entity): on one thread: it edits Enemy through its World, on any entity, and that is most of what its entities do
+Radar_Count (per entity): across threads
+Radar_Drain (per entity): on one thread: it edits Enemy through its World, on any entity, and what it reads of Enemy reaches code that changes more than what it edits
+Radar_Mend (per entity): on one thread: it edits Enemy through its World, on any entity, and what it reads of Enemy reaches code that leaves a loop around it
+Radar_Near (per entity): across threads
+Radar_Nearest (per entity): across threads
+Radar_Others (per entity): across threads
+Radar_Scorch (per entity): across threads: what its entities change of Enemy through its World is changed after them, each entity's changes in their order
+Radar_Strike (per entity): on one thread: it edits Enemy through its World, on any entity, and that is most of what its entities do
+Radar_Twice (per entity): across threads

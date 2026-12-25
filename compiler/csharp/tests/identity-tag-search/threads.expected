@@ -1,0 +1,2 @@
+Creep_OnTick (per entity): across threads
+Turret_OnTick (per entity): across threads

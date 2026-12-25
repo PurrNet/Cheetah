@@ -1,0 +1,655 @@
+Mathf.Abs(float): mapped
+Mathf.Abs(int): mapped
+Mathf.Acos(float): mapped
+Mathf.Approximately(float, float): mapped
+Mathf.Asin(float): mapped
+Mathf.Atan(float): mapped
+Mathf.Atan2(float, float): mapped
+Mathf.Ceil(float): mapped
+Mathf.CeilToInt(float): mapped
+Mathf.Clamp(float, float, float): mapped
+Mathf.Clamp(int, int, int): mapped
+Mathf.Clamp01(float): mapped
+Mathf.ClosestPowerOfTwo(int): mapped
+Mathf.CorrelatedColorTemperatureToRGB(float): refused: PCS0200: `Mathf.CorrelatedColorTemperatureToRGB` isn't supported in simulated code. Call it in a [View] method or other plain C#.
+Mathf.Cos(float): mapped
+Mathf.Deg2Rad: mapped
+Mathf.DeltaAngle(float, float): mapped
+Mathf.Epsilon: mapped
+Mathf.Exp(float): mapped
+Mathf.FloatToHalf(float): refused: PCS0200: `Mathf.FloatToHalf` isn't supported in simulated code. Keep the float.
+Mathf.Floor(float): mapped
+Mathf.FloorToInt(float): mapped
+Mathf.Gamma(float, float, float): refused: PCS0200: `Mathf.Gamma` isn't supported in simulated code. Call it in a [View] method or other plain C#.
+Mathf.GammaToLinearSpace(float): refused: PCS0200: `Mathf.GammaToLinearSpace` isn't supported in simulated code. Call it in a [View] method or other plain C#.
+Mathf.HalfToFloat(ushort): refused: PCS0200: `Mathf.HalfToFloat` isn't supported in simulated code. Keep the float.
+Mathf.Infinity: mapped
+Mathf.InverseLerp(float, float, float): mapped
+Mathf.IsPowerOfTwo(int): mapped
+Mathf.Lerp(float, float, float): mapped
+Mathf.LerpAngle(float, float, float): mapped
+Mathf.LerpUnclamped(float, float, float): mapped
+Mathf.LinearToGammaSpace(float): refused: PCS0200: `Mathf.LinearToGammaSpace` isn't supported in simulated code. Call it in a [View] method or other plain C#.
+Mathf.Log(float): mapped
+Mathf.Log(float, float): mapped
+Mathf.Log10(float): mapped
+Mathf.Max(float, float): mapped
+Mathf.Max(int, int): mapped
+Mathf.Max(params float[]): mapped
+Mathf.Max(params int[]): mapped
+Mathf.Min(float, float): mapped
+Mathf.Min(int, int): mapped
+Mathf.Min(params float[]): mapped
+Mathf.Min(params int[]): mapped
+Mathf.MoveTowards(float, float, float): mapped
+Mathf.MoveTowardsAngle(float, float, float): mapped
+Mathf.NegativeInfinity: mapped
+Mathf.NextPowerOfTwo(int): mapped
+Mathf.PI: mapped
+Mathf.PerlinNoise(float, float): refused: PCS0200: `Mathf.PerlinNoise` isn't supported in simulated code, because its result can differ between machines. Use `PurrNet.Cheetah.Math.Perlin(new float2(x, y))`, which returns -1 to 1.
+Mathf.PerlinNoise1D(float): refused: PCS0200: `Mathf.PerlinNoise1D` isn't supported in simulated code, because its result can differ between machines. Use `PurrNet.Cheetah.Math.Perlin(new float2(x, 0))`, which returns -1 to 1.
+Mathf.PingPong(float, float): mapped
+Mathf.Pow(float, float): mapped
+Mathf.Rad2Deg: mapped
+Mathf.Repeat(float, float): mapped
+Mathf.Round(float): mapped
+Mathf.RoundToInt(float): mapped
+Mathf.Sign(float): mapped
+Mathf.Sin(float): mapped
+Mathf.SmoothDamp(float, float, ref float, float): mapped
+Mathf.SmoothDamp(float, float, ref float, float, float): mapped
+Mathf.SmoothDamp(float, float, ref float, float, float, float): mapped
+Mathf.SmoothDampAngle(float, float, ref float, float): mapped
+Mathf.SmoothDampAngle(float, float, ref float, float, float): mapped
+Mathf.SmoothDampAngle(float, float, ref float, float, float, float): mapped
+Mathf.SmoothStep(float, float, float): mapped
+Mathf.Sqrt(float): mapped
+Mathf.Tan(float): mapped
+Vector2 implicit operator Vector2(Vector3): mapped
+Vector2 implicit operator Vector2(Vector3), as a cast: mapped
+Vector2 implicit operator Vector3(Vector2): mapped
+Vector2 implicit operator Vector3(Vector2), as a cast: mapped
+Vector2 operator !=(Vector2, Vector2): mapped
+Vector2 operator *(Vector2, Vector2): mapped
+Vector2 operator *(Vector2, float): mapped
+Vector2 operator *(float, Vector2): mapped
+Vector2 operator +(Vector2, Vector2): mapped
+Vector2 operator -(Vector2): mapped
+Vector2 operator -(Vector2, Vector2): mapped
+Vector2 operator /(Vector2, Vector2): mapped
+Vector2 operator /(Vector2, float): mapped
+Vector2 operator ==(Vector2, Vector2): mapped
+Vector2.Angle(Vector2, Vector2): mapped
+Vector2.Angle(in Vector2, in Vector2): mapped
+Vector2.ClampMagnitude(Vector2, float): mapped
+Vector2.ClampMagnitude(in Vector2, float): mapped
+Vector2.Distance(Vector2, Vector2): mapped
+Vector2.Distance(in Vector2, in Vector2): mapped
+Vector2.Dot(Vector2, Vector2): mapped
+Vector2.Dot(in Vector2, in Vector2): mapped
+Vector2.Equals(Vector2): refused: PCS0200: `Vector2.Equals` isn't supported in simulated code. Use `a == b`, or compare each component for an exact match.
+Vector2.Equals(in Vector2): refused: PCS0200: `Vector2.Equals` isn't supported in simulated code. Use `a == b`, or compare each component for an exact match.
+Vector2.Lerp(Vector2, Vector2, float): mapped
+Vector2.Lerp(in Vector2, in Vector2, float): mapped
+Vector2.LerpUnclamped(Vector2, Vector2, float): mapped
+Vector2.LerpUnclamped(in Vector2, in Vector2, float): mapped
+Vector2.Max(Vector2, Vector2): mapped
+Vector2.Max(in Vector2, in Vector2): mapped
+Vector2.Min(Vector2, Vector2): mapped
+Vector2.Min(in Vector2, in Vector2): mapped
+Vector2.MoveTowards(Vector2, Vector2, float): mapped
+Vector2.MoveTowards(in Vector2, in Vector2, float): mapped
+Vector2.Normalize(): mapped
+Vector2.Normalize(Vector2): mapped
+Vector2.Normalize(in Vector2): mapped
+Vector2.Perpendicular(Vector2): mapped
+Vector2.Perpendicular(in Vector2): mapped
+Vector2.Reflect(Vector2, Vector2): mapped
+Vector2.Reflect(in Vector2, in Vector2): mapped
+Vector2.Scale(Vector2): mapped
+Vector2.Scale(Vector2, Vector2): mapped
+Vector2.Scale(in Vector2): mapped
+Vector2.Scale(in Vector2, in Vector2): mapped
+Vector2.Set(float, float): mapped
+Vector2.SignedAngle(Vector2, Vector2): mapped
+Vector2.SignedAngle(in Vector2, in Vector2): mapped
+Vector2.SmoothDamp(Vector2, Vector2, ref Vector2, float): mapped
+Vector2.SmoothDamp(Vector2, Vector2, ref Vector2, float, float): mapped
+Vector2.SmoothDamp(Vector2, Vector2, ref Vector2, float, float, float): mapped
+Vector2.SmoothDamp(in Vector2, in Vector2, ref Vector2, float): mapped
+Vector2.SmoothDamp(in Vector2, in Vector2, ref Vector2, float, float): mapped
+Vector2.SmoothDamp(in Vector2, in Vector2, ref Vector2, float, float, float): mapped
+Vector2.SqrMagnitude(): mapped
+Vector2.SqrMagnitude(Vector2): mapped
+Vector2.SqrMagnitude(in Vector2): mapped
+Vector2.ToString(string): refused: PCS0200: `Vector2.ToString` isn't supported in simulated code. Use `$"{value}"`, or `$"{value.x:F2}"` for one component.
+Vector2.ToString(string, IFormatProvider): refused: PCS0200: `Vector2.ToString` isn't supported in simulated code. Use `$"{value}"`, or `$"{value.x:F2}"` for one component.
+Vector2.down: mapped
+Vector2.kEpsilon: mapped
+Vector2.kEpsilonNormalSqrt: mapped
+Vector2.left: mapped
+Vector2.magnitude: mapped
+Vector2.negativeInfinity: refused: PCS0200: `Vector2.negativeInfinity` isn't supported in simulated code. Use a large finite value like `float.MaxValue`, or a separate `bool`.
+Vector2.normalized: mapped
+Vector2.one: mapped
+Vector2.positiveInfinity: refused: PCS0200: `Vector2.positiveInfinity` isn't supported in simulated code. Use a large finite value like `float.MaxValue`, or a separate `bool`.
+Vector2.right: mapped
+Vector2.sqrMagnitude: mapped
+Vector2.up: mapped
+Vector2.x: mapped
+Vector2.y: mapped
+Vector2.zero: mapped
+Vector2[int]: refused: PCS0200: `Vector2[...]` can't use an index in simulated code. Use named components like `.x` or `.r`, or an array: `[Length(3)] public float[] parts`.
+Vector2[int] =: refused: PCS0200: `Vector2[...]` can't use an index in simulated code. Use named components like `.x` or `.r`, or an array: `[Length(3)] public float[] parts`.
+new Vector2(float, float): mapped
+Vector3 operator !=(Vector3, Vector3): mapped
+Vector3 operator *(Vector3, float): mapped
+Vector3 operator *(float, Vector3): mapped
+Vector3 operator +(Vector3, Vector3): mapped
+Vector3 operator -(Vector3): mapped
+Vector3 operator -(Vector3, Vector3): mapped
+Vector3 operator /(Vector3, float): mapped
+Vector3 operator ==(Vector3, Vector3): mapped
+Vector3.Angle(Vector3, Vector3): mapped
+Vector3.Angle(in Vector3, in Vector3): mapped
+Vector3.ClampMagnitude(Vector3, float): mapped
+Vector3.ClampMagnitude(in Vector3, float): mapped
+Vector3.Cross(Vector3, Vector3): mapped
+Vector3.Cross(in Vector3, in Vector3): mapped
+Vector3.Distance(Vector3, Vector3): mapped
+Vector3.Distance(in Vector3, in Vector3): mapped
+Vector3.Dot(Vector3, Vector3): mapped
+Vector3.Dot(in Vector3, in Vector3): mapped
+Vector3.Equals(Vector3): refused: PCS0200: `Vector3.Equals` isn't supported in simulated code. Use `a == b`, or compare each component for an exact match.
+Vector3.Equals(in Vector3): refused: PCS0200: `Vector3.Equals` isn't supported in simulated code. Use `a == b`, or compare each component for an exact match.
+Vector3.Lerp(Vector3, Vector3, float): mapped
+Vector3.Lerp(in Vector3, in Vector3, float): mapped
+Vector3.LerpUnclamped(Vector3, Vector3, float): mapped
+Vector3.LerpUnclamped(in Vector3, in Vector3, float): mapped
+Vector3.Magnitude(Vector3): mapped
+Vector3.Magnitude(in Vector3): mapped
+Vector3.Max(Vector3, Vector3): mapped
+Vector3.Max(in Vector3, in Vector3): mapped
+Vector3.Min(Vector3, Vector3): mapped
+Vector3.Min(in Vector3, in Vector3): mapped
+Vector3.MoveTowards(Vector3, Vector3, float): mapped
+Vector3.MoveTowards(in Vector3, in Vector3, float): mapped
+Vector3.Normalize(): mapped
+Vector3.Normalize(Vector3): mapped
+Vector3.Normalize(in Vector3): mapped
+Vector3.OrthoNormalize(ref Vector3, ref Vector3): mapped
+Vector3.OrthoNormalize(ref Vector3, ref Vector3, ref Vector3): mapped
+Vector3.Project(Vector3, Vector3): mapped
+Vector3.Project(in Vector3, in Vector3): mapped
+Vector3.ProjectOnPlane(Vector3, Vector3): mapped
+Vector3.ProjectOnPlane(in Vector3, in Vector3): mapped
+Vector3.Reflect(Vector3, Vector3): mapped
+Vector3.Reflect(in Vector3, in Vector3): mapped
+Vector3.RotateTowards(Vector3, Vector3, float, float): mapped
+Vector3.RotateTowards(in Vector3, in Vector3, float, float): mapped
+Vector3.Scale(Vector3): mapped
+Vector3.Scale(Vector3, Vector3): mapped
+Vector3.Scale(in Vector3): mapped
+Vector3.Scale(in Vector3, in Vector3): mapped
+Vector3.Set(float, float, float): mapped
+Vector3.SignedAngle(Vector3, Vector3, Vector3): mapped
+Vector3.SignedAngle(in Vector3, in Vector3, in Vector3): mapped
+Vector3.Slerp(Vector3, Vector3, float): mapped
+Vector3.Slerp(in Vector3, in Vector3, float): mapped
+Vector3.SlerpUnclamped(Vector3, Vector3, float): mapped
+Vector3.SlerpUnclamped(in Vector3, in Vector3, float): mapped
+Vector3.SmoothDamp(Vector3, Vector3, ref Vector3, float): mapped
+Vector3.SmoothDamp(Vector3, Vector3, ref Vector3, float, float): mapped
+Vector3.SmoothDamp(Vector3, Vector3, ref Vector3, float, float, float): mapped
+Vector3.SmoothDamp(in Vector3, in Vector3, ref Vector3, float): mapped
+Vector3.SmoothDamp(in Vector3, in Vector3, ref Vector3, float, float): mapped
+Vector3.SmoothDamp(in Vector3, in Vector3, ref Vector3, float, float, float): mapped
+Vector3.SqrMagnitude(Vector3): mapped
+Vector3.SqrMagnitude(in Vector3): mapped
+Vector3.ToString(string): refused: PCS0200: `Vector3.ToString` isn't supported in simulated code. Use `$"{value}"`, or `$"{value.x:F2}"` for one component.
+Vector3.ToString(string, IFormatProvider): refused: PCS0200: `Vector3.ToString` isn't supported in simulated code. Use `$"{value}"`, or `$"{value.x:F2}"` for one component.
+Vector3.back: mapped
+Vector3.down: mapped
+Vector3.forward: mapped
+Vector3.kEpsilon: mapped
+Vector3.kEpsilonNormalSqrt: mapped
+Vector3.left: mapped
+Vector3.magnitude: mapped
+Vector3.negativeInfinity: refused: PCS0200: `Vector3.negativeInfinity` isn't supported in simulated code. Use a large finite value like `float.MaxValue`, or a separate `bool`.
+Vector3.normalized: mapped
+Vector3.one: mapped
+Vector3.positiveInfinity: refused: PCS0200: `Vector3.positiveInfinity` isn't supported in simulated code. Use a large finite value like `float.MaxValue`, or a separate `bool`.
+Vector3.right: mapped
+Vector3.sqrMagnitude: mapped
+Vector3.up: mapped
+Vector3.x: mapped
+Vector3.y: mapped
+Vector3.z: mapped
+Vector3.zero: mapped
+Vector3[int]: refused: PCS0200: `Vector3[...]` can't use an index in simulated code. Use named components like `.x` or `.r`, or an array: `[Length(3)] public float[] parts`.
+Vector3[int] =: refused: PCS0200: `Vector3[...]` can't use an index in simulated code. Use named components like `.x` or `.r`, or an array: `[Length(3)] public float[] parts`.
+new Vector3(float, float): mapped
+new Vector3(float, float, float): mapped
+Vector4 implicit operator Vector2(Vector4): mapped
+Vector4 implicit operator Vector2(Vector4), as a cast: mapped
+Vector4 implicit operator Vector3(Vector4): mapped
+Vector4 implicit operator Vector3(Vector4), as a cast: mapped
+Vector4 implicit operator Vector4(Vector2): mapped
+Vector4 implicit operator Vector4(Vector2), as a cast: mapped
+Vector4 implicit operator Vector4(Vector3): mapped
+Vector4 implicit operator Vector4(Vector3), as a cast: mapped
+Vector4 operator !=(Vector4, Vector4): mapped
+Vector4 operator *(Vector4, float): mapped
+Vector4 operator *(float, Vector4): mapped
+Vector4 operator +(Vector4, Vector4): mapped
+Vector4 operator -(Vector4): mapped
+Vector4 operator -(Vector4, Vector4): mapped
+Vector4 operator /(Vector4, float): mapped
+Vector4 operator ==(Vector4, Vector4): mapped
+Vector4.Distance(Vector4, Vector4): mapped
+Vector4.Distance(in Vector4, in Vector4): mapped
+Vector4.Dot(Vector4, Vector4): mapped
+Vector4.Dot(in Vector4, in Vector4): mapped
+Vector4.Equals(Vector4): refused: PCS0200: `Vector4.Equals` isn't supported in simulated code. Use `a == b`, or compare each component for an exact match.
+Vector4.Equals(in Vector4): refused: PCS0200: `Vector4.Equals` isn't supported in simulated code. Use `a == b`, or compare each component for an exact match.
+Vector4.Lerp(Vector4, Vector4, float): mapped
+Vector4.Lerp(in Vector4, in Vector4, float): mapped
+Vector4.LerpUnclamped(Vector4, Vector4, float): mapped
+Vector4.LerpUnclamped(in Vector4, in Vector4, float): mapped
+Vector4.Magnitude(Vector4): mapped
+Vector4.Magnitude(in Vector4): mapped
+Vector4.Max(Vector4, Vector4): mapped
+Vector4.Max(in Vector4, in Vector4): mapped
+Vector4.Min(Vector4, Vector4): mapped
+Vector4.Min(in Vector4, in Vector4): mapped
+Vector4.MoveTowards(Vector4, Vector4, float): mapped
+Vector4.MoveTowards(in Vector4, in Vector4, float): mapped
+Vector4.Normalize(): mapped
+Vector4.Normalize(Vector4): mapped
+Vector4.Normalize(in Vector4): mapped
+Vector4.Project(Vector4, Vector4): mapped
+Vector4.Project(in Vector4, in Vector4): mapped
+Vector4.Scale(Vector4): mapped
+Vector4.Scale(Vector4, Vector4): mapped
+Vector4.Scale(in Vector4): mapped
+Vector4.Scale(in Vector4, in Vector4): mapped
+Vector4.Set(float, float, float, float): mapped
+Vector4.SqrMagnitude(): mapped
+Vector4.SqrMagnitude(Vector4): mapped
+Vector4.SqrMagnitude(in Vector4): mapped
+Vector4.ToString(string): refused: PCS0200: `Vector4.ToString` isn't supported in simulated code. Use `$"{value}"`, or `$"{value.x:F2}"` for one component.
+Vector4.ToString(string, IFormatProvider): refused: PCS0200: `Vector4.ToString` isn't supported in simulated code. Use `$"{value}"`, or `$"{value.x:F2}"` for one component.
+Vector4.kEpsilon: mapped
+Vector4.magnitude: mapped
+Vector4.negativeInfinity: refused: PCS0200: `Vector4.negativeInfinity` isn't supported in simulated code. Use a large finite value like `float.MaxValue`, or a separate `bool`.
+Vector4.normalized: mapped
+Vector4.one: mapped
+Vector4.positiveInfinity: refused: PCS0200: `Vector4.positiveInfinity` isn't supported in simulated code. Use a large finite value like `float.MaxValue`, or a separate `bool`.
+Vector4.sqrMagnitude: mapped
+Vector4.w: mapped
+Vector4.x: mapped
+Vector4.y: mapped
+Vector4.z: mapped
+Vector4.zero: mapped
+Vector4[int]: refused: PCS0200: `Vector4[...]` can't use an index in simulated code. Use named components like `.x` or `.r`, or an array: `[Length(3)] public float[] parts`.
+Vector4[int] =: refused: PCS0200: `Vector4[...]` can't use an index in simulated code. Use named components like `.x` or `.r`, or an array: `[Length(3)] public float[] parts`.
+new Vector4(float, float): mapped
+new Vector4(float, float, float): mapped
+new Vector4(float, float, float, float): mapped
+Vector2Int explicit operator Vector3Int(Vector2Int): mapped
+Vector2Int implicit operator Vector2(Vector2Int): mapped
+Vector2Int implicit operator Vector2(Vector2Int), as a cast: mapped
+Vector2Int operator !=(Vector2Int, Vector2Int): mapped
+Vector2Int operator *(Vector2Int, Vector2Int): mapped
+Vector2Int operator *(Vector2Int, int): mapped
+Vector2Int operator *(int, Vector2Int): mapped
+Vector2Int operator +(Vector2Int, Vector2Int): mapped
+Vector2Int operator -(Vector2Int): mapped
+Vector2Int operator -(Vector2Int, Vector2Int): mapped
+Vector2Int operator /(Vector2Int, int): mapped
+Vector2Int operator ==(Vector2Int, Vector2Int): mapped
+Vector2Int.CeilToInt(Vector2): mapped
+Vector2Int.CeilToInt(in Vector2): mapped
+Vector2Int.Clamp(Vector2Int, Vector2Int): mapped
+Vector2Int.Clamp(in Vector2Int, in Vector2Int): mapped
+Vector2Int.Distance(Vector2Int, Vector2Int): mapped
+Vector2Int.Distance(in Vector2Int, in Vector2Int): mapped
+Vector2Int.Equals(Vector2Int): mapped
+Vector2Int.Equals(in Vector2Int): mapped
+Vector2Int.FloorToInt(Vector2): mapped
+Vector2Int.FloorToInt(in Vector2): mapped
+Vector2Int.Max(Vector2Int, Vector2Int): mapped
+Vector2Int.Max(in Vector2Int, in Vector2Int): mapped
+Vector2Int.Min(Vector2Int, Vector2Int): mapped
+Vector2Int.Min(in Vector2Int, in Vector2Int): mapped
+Vector2Int.RoundToInt(Vector2): mapped
+Vector2Int.RoundToInt(in Vector2): mapped
+Vector2Int.Scale(Vector2Int): mapped
+Vector2Int.Scale(Vector2Int, Vector2Int): mapped
+Vector2Int.Scale(in Vector2Int): mapped
+Vector2Int.Scale(in Vector2Int, in Vector2Int): mapped
+Vector2Int.Set(int, int): mapped
+Vector2Int.ToString(string): refused: PCS0200: `Vector2Int.ToString` isn't supported in simulated code. Use `$"{value}"`, or `$"{value.x:F2}"` for one component.
+Vector2Int.ToString(string, IFormatProvider): refused: PCS0200: `Vector2Int.ToString` isn't supported in simulated code. Use `$"{value}"`, or `$"{value.x:F2}"` for one component.
+Vector2Int.down: mapped
+Vector2Int.left: mapped
+Vector2Int.magnitude: mapped
+Vector2Int.one: mapped
+Vector2Int.right: mapped
+Vector2Int.sqrMagnitude: mapped
+Vector2Int.up: mapped
+Vector2Int.x: mapped
+Vector2Int.x =: mapped
+Vector2Int.y: mapped
+Vector2Int.y =: mapped
+Vector2Int.zero: mapped
+Vector2Int[int]: refused: PCS0200: `Vector2Int[...]` can't use an index in simulated code. Use named components like `.x` or `.r`, or an array: `[Length(3)] public float[] parts`.
+Vector2Int[int] =: refused: PCS0200: `Vector2Int[...]` can't use an index in simulated code. Use named components like `.x` or `.r`, or an array: `[Length(3)] public float[] parts`.
+new Vector2Int(int, int): mapped
+Vector3Int explicit operator Vector2Int(Vector3Int): mapped
+Vector3Int implicit operator Vector3(Vector3Int): mapped
+Vector3Int implicit operator Vector3(Vector3Int), as a cast: mapped
+Vector3Int operator !=(Vector3Int, Vector3Int): mapped
+Vector3Int operator *(Vector3Int, Vector3Int): mapped
+Vector3Int operator *(Vector3Int, int): mapped
+Vector3Int operator *(int, Vector3Int): mapped
+Vector3Int operator +(Vector3Int, Vector3Int): mapped
+Vector3Int operator -(Vector3Int): mapped
+Vector3Int operator -(Vector3Int, Vector3Int): mapped
+Vector3Int operator /(Vector3Int, int): mapped
+Vector3Int operator ==(Vector3Int, Vector3Int): mapped
+Vector3Int.CeilToInt(Vector3): mapped
+Vector3Int.CeilToInt(in Vector3): mapped
+Vector3Int.Clamp(Vector3Int, Vector3Int): mapped
+Vector3Int.Clamp(in Vector3Int, in Vector3Int): mapped
+Vector3Int.Distance(Vector3Int, Vector3Int): mapped
+Vector3Int.Distance(in Vector3Int, in Vector3Int): mapped
+Vector3Int.Equals(Vector3Int): mapped
+Vector3Int.Equals(in Vector3Int): mapped
+Vector3Int.FloorToInt(Vector3): mapped
+Vector3Int.FloorToInt(in Vector3): mapped
+Vector3Int.Max(Vector3Int, Vector3Int): mapped
+Vector3Int.Max(in Vector3Int, in Vector3Int): mapped
+Vector3Int.Min(Vector3Int, Vector3Int): mapped
+Vector3Int.Min(in Vector3Int, in Vector3Int): mapped
+Vector3Int.RoundToInt(Vector3): mapped
+Vector3Int.RoundToInt(in Vector3): mapped
+Vector3Int.Scale(Vector3Int): mapped
+Vector3Int.Scale(Vector3Int, Vector3Int): mapped
+Vector3Int.Scale(in Vector3Int): mapped
+Vector3Int.Scale(in Vector3Int, in Vector3Int): mapped
+Vector3Int.Set(int, int, int): mapped
+Vector3Int.ToString(string): refused: PCS0200: `Vector3Int.ToString` isn't supported in simulated code. Use `$"{value}"`, or `$"{value.x:F2}"` for one component.
+Vector3Int.ToString(string, IFormatProvider): refused: PCS0200: `Vector3Int.ToString` isn't supported in simulated code. Use `$"{value}"`, or `$"{value.x:F2}"` for one component.
+Vector3Int.back: mapped
+Vector3Int.down: mapped
+Vector3Int.forward: mapped
+Vector3Int.left: mapped
+Vector3Int.magnitude: mapped
+Vector3Int.one: mapped
+Vector3Int.right: mapped
+Vector3Int.sqrMagnitude: mapped
+Vector3Int.up: mapped
+Vector3Int.x: mapped
+Vector3Int.x =: mapped
+Vector3Int.y: mapped
+Vector3Int.y =: mapped
+Vector3Int.z: mapped
+Vector3Int.z =: mapped
+Vector3Int.zero: mapped
+Vector3Int[int]: refused: PCS0200: `Vector3Int[...]` can't use an index in simulated code. Use named components like `.x` or `.r`, or an array: `[Length(3)] public float[] parts`.
+Vector3Int[int] =: refused: PCS0200: `Vector3Int[...]` can't use an index in simulated code. Use named components like `.x` or `.r`, or an array: `[Length(3)] public float[] parts`.
+new Vector3Int(int, int): mapped
+new Vector3Int(int, int, int): mapped
+Quaternion operator !=(Quaternion, Quaternion): mapped
+Quaternion operator *(Quaternion, Quaternion): mapped
+Quaternion operator *(Quaternion, Vector3): mapped
+Quaternion operator ==(Quaternion, Quaternion): mapped
+Quaternion.Angle(Quaternion, Quaternion): mapped
+Quaternion.Angle(in Quaternion, in Quaternion): mapped
+Quaternion.AngleAxis(float, Vector3): mapped
+Quaternion.AngleAxis(float, in Vector3): mapped
+Quaternion.Dot(Quaternion, Quaternion): mapped
+Quaternion.Dot(in Quaternion, in Quaternion): mapped
+Quaternion.Equals(Quaternion): refused: PCS0200: `Quaternion.Equals` isn't supported in simulated code. Use `a == b`, or compare each component for an exact match.
+Quaternion.Equals(in Quaternion): refused: PCS0200: `Quaternion.Equals` isn't supported in simulated code. Use `a == b`, or compare each component for an exact match.
+Quaternion.Euler(Vector3): mapped
+Quaternion.Euler(float, float, float): mapped
+Quaternion.Euler(in Vector3): mapped
+Quaternion.FromToRotation(Vector3, Vector3): mapped
+Quaternion.FromToRotation(in Vector3, in Vector3): mapped
+Quaternion.Inverse(Quaternion): mapped
+Quaternion.Inverse(in Quaternion): mapped
+Quaternion.Lerp(Quaternion, Quaternion, float): mapped
+Quaternion.Lerp(in Quaternion, in Quaternion, float): mapped
+Quaternion.LerpUnclamped(Quaternion, Quaternion, float): mapped
+Quaternion.LerpUnclamped(in Quaternion, in Quaternion, float): mapped
+Quaternion.LookRotation(Vector3): mapped
+Quaternion.LookRotation(Vector3, Vector3): mapped
+Quaternion.LookRotation(in Vector3): mapped
+Quaternion.LookRotation(in Vector3, in Vector3): mapped
+Quaternion.Normalize(): mapped
+Quaternion.Normalize(Quaternion): mapped
+Quaternion.Normalize(in Quaternion): mapped
+Quaternion.RotateTowards(Quaternion, Quaternion, float): mapped
+Quaternion.RotateTowards(in Quaternion, in Quaternion, float): mapped
+Quaternion.Set(float, float, float, float): mapped
+Quaternion.SetFromToRotation(Vector3, Vector3): mapped
+Quaternion.SetFromToRotation(in Vector3, in Vector3): mapped
+Quaternion.SetLookRotation(Vector3): mapped
+Quaternion.SetLookRotation(Vector3, Vector3): mapped
+Quaternion.SetLookRotation(in Vector3): mapped
+Quaternion.SetLookRotation(in Vector3, in Vector3): mapped
+Quaternion.Slerp(Quaternion, Quaternion, float): mapped
+Quaternion.Slerp(in Quaternion, in Quaternion, float): mapped
+Quaternion.SlerpUnclamped(Quaternion, Quaternion, float): mapped
+Quaternion.SlerpUnclamped(in Quaternion, in Quaternion, float): mapped
+Quaternion.ToAngleAxis(out float, out Vector3): mapped
+Quaternion.ToString(string): refused: PCS0200: `Quaternion.ToString` isn't supported in simulated code. Use `$"{value}"`, or `$"{value.x:F2}"` for one component.
+Quaternion.ToString(string, IFormatProvider): refused: PCS0200: `Quaternion.ToString` isn't supported in simulated code. Use `$"{value}"`, or `$"{value.x:F2}"` for one component.
+Quaternion.eulerAngles: mapped
+Quaternion.eulerAngles =: mapped
+Quaternion.identity: mapped
+Quaternion.kEpsilon: mapped
+Quaternion.normalized: mapped
+Quaternion.w: mapped
+Quaternion.x: mapped
+Quaternion.y: mapped
+Quaternion.z: mapped
+Quaternion[int]: refused: PCS0200: `Quaternion[...]` can't use an index in simulated code. Use named components like `.x` or `.r`, or an array: `[Length(3)] public float[] parts`.
+Quaternion[int] =: refused: PCS0200: `Quaternion[...]` can't use an index in simulated code. Use named components like `.x` or `.r`, or an array: `[Length(3)] public float[] parts`.
+new Quaternion(float, float, float, float): mapped
+Color implicit operator Color(Vector4): mapped
+Color implicit operator Color(Vector4), as a cast: mapped
+Color implicit operator Vector4(Color): mapped
+Color implicit operator Vector4(Color), as a cast: mapped
+Color operator !=(Color, Color): mapped
+Color operator *(Color, Color): mapped
+Color operator *(Color, Vector4): refused: PCS0200: `Color * Vector4` isn't supported in simulated code. Use `color * new Color(v.x, v.y, v.z, v.w)`.
+Color operator *(Color, float): mapped
+Color operator *(float, Color): mapped
+Color operator +(Color, Color): mapped
+Color operator -(Color, Color): mapped
+Color operator /(Color, float): mapped
+Color operator ==(Color, Color): mapped
+Color.Equals(Color): refused: PCS0200: `Color.Equals` isn't supported in simulated code. Use `a == b`, or compare each component for an exact match.
+Color.Equals(in Color): refused: PCS0200: `Color.Equals` isn't supported in simulated code. Use `a == b`, or compare each component for an exact match.
+Color.HSVToRGB(float, float, float): mapped
+Color.HSVToRGB(float, float, float, bool): mapped
+Color.Lerp(Color, Color, float): mapped
+Color.Lerp(in Color, in Color, float): mapped
+Color.LerpUnclamped(Color, Color, float): mapped
+Color.LerpUnclamped(in Color, in Color, float): mapped
+Color.RGBToHSV(Color, out float, out float, out float): mapped
+Color.RGBToHSV(in Color, out float, out float, out float): mapped
+Color.ToString(string): refused: PCS0200: `Color.ToString` isn't supported in simulated code. Use `$"{value}"`, or `$"{value.x:F2}"` for one component.
+Color.ToString(string, IFormatProvider): refused: PCS0200: `Color.ToString` isn't supported in simulated code. Use `$"{value}"`, or `$"{value.x:F2}"` for one component.
+Color.a: mapped
+Color.aliceBlue: mapped
+Color.antiqueWhite: mapped
+Color.aquamarine: mapped
+Color.azure: mapped
+Color.b: mapped
+Color.beige: mapped
+Color.bisque: mapped
+Color.black: mapped
+Color.blanchedAlmond: mapped
+Color.blue: mapped
+Color.blueViolet: mapped
+Color.brown: mapped
+Color.burlywood: mapped
+Color.cadetBlue: mapped
+Color.chartreuse: mapped
+Color.chocolate: mapped
+Color.clear: mapped
+Color.coral: mapped
+Color.cornflowerBlue: mapped
+Color.cornsilk: mapped
+Color.crimson: mapped
+Color.cyan: mapped
+Color.darkBlue: mapped
+Color.darkCyan: mapped
+Color.darkGoldenRod: mapped
+Color.darkGray: mapped
+Color.darkGreen: mapped
+Color.darkKhaki: mapped
+Color.darkMagenta: mapped
+Color.darkOliveGreen: mapped
+Color.darkOrange: mapped
+Color.darkOrchid: mapped
+Color.darkRed: mapped
+Color.darkSalmon: mapped
+Color.darkSeaGreen: mapped
+Color.darkSlateBlue: mapped
+Color.darkSlateGray: mapped
+Color.darkTurquoise: mapped
+Color.darkViolet: mapped
+Color.deepPink: mapped
+Color.deepSkyBlue: mapped
+Color.dimGray: mapped
+Color.dodgerBlue: mapped
+Color.firebrick: mapped
+Color.floralWhite: mapped
+Color.forestGreen: mapped
+Color.g: mapped
+Color.gainsboro: mapped
+Color.gamma: refused: PCS0200: `Color.gamma` isn't supported in simulated code. Call it in a [View] method or other plain C#.
+Color.ghostWhite: mapped
+Color.gold: mapped
+Color.goldenRod: mapped
+Color.gray: mapped
+Color.gray1: mapped
+Color.gray2: mapped
+Color.gray3: mapped
+Color.gray4: mapped
+Color.gray5: mapped
+Color.gray6: mapped
+Color.gray7: mapped
+Color.gray8: mapped
+Color.gray9: mapped
+Color.grayscale: mapped
+Color.green: mapped
+Color.greenYellow: mapped
+Color.grey: mapped
+Color.honeydew: mapped
+Color.hotPink: mapped
+Color.indianRed: mapped
+Color.indigo: mapped
+Color.ivory: mapped
+Color.khaki: mapped
+Color.lavender: mapped
+Color.lavenderBlush: mapped
+Color.lawnGreen: mapped
+Color.lemonChiffon: mapped
+Color.lightBlue: mapped
+Color.lightCoral: mapped
+Color.lightCyan: mapped
+Color.lightGoldenRod: mapped
+Color.lightGoldenRodYellow: mapped
+Color.lightGray: mapped
+Color.lightGreen: mapped
+Color.lightPink: mapped
+Color.lightSalmon: mapped
+Color.lightSeaGreen: mapped
+Color.lightSkyBlue: mapped
+Color.lightSlateBlue: mapped
+Color.lightSlateGray: mapped
+Color.lightSteelBlue: mapped
+Color.lightYellow: mapped
+Color.limeGreen: mapped
+Color.linear: refused: PCS0200: `Color.linear` isn't supported in simulated code. Call it in a [View] method or other plain C#.
+Color.linen: mapped
+Color.magenta: mapped
+Color.maroon: mapped
+Color.maxColorComponent: mapped
+Color.mediumAquamarine: mapped
+Color.mediumBlue: mapped
+Color.mediumOrchid: mapped
+Color.mediumPurple: mapped
+Color.mediumSeaGreen: mapped
+Color.mediumSlateBlue: mapped
+Color.mediumSpringGreen: mapped
+Color.mediumTurquoise: mapped
+Color.mediumVioletRed: mapped
+Color.midnightBlue: mapped
+Color.mintCream: mapped
+Color.mistyRose: mapped
+Color.moccasin: mapped
+Color.navajoWhite: mapped
+Color.navyBlue: mapped
+Color.oldLace: mapped
+Color.olive: mapped
+Color.oliveDrab: mapped
+Color.orange: mapped
+Color.orangeRed: mapped
+Color.orchid: mapped
+Color.paleGoldenRod: mapped
+Color.paleGreen: mapped
+Color.paleTurquoise: mapped
+Color.paleVioletRed: mapped
+Color.papayaWhip: mapped
+Color.peachPuff: mapped
+Color.peru: mapped
+Color.pink: mapped
+Color.plum: mapped
+Color.powderBlue: mapped
+Color.purple: mapped
+Color.r: mapped
+Color.rebeccaPurple: mapped
+Color.red: mapped
+Color.rosyBrown: mapped
+Color.royalBlue: mapped
+Color.saddleBrown: mapped
+Color.salmon: mapped
+Color.sandyBrown: mapped
+Color.seaGreen: mapped
+Color.seashell: mapped
+Color.sienna: mapped
+Color.silver: mapped
+Color.skyBlue: mapped
+Color.slateBlue: mapped
+Color.slateGray: mapped
+Color.snow: mapped
+Color.softBlue: mapped
+Color.softGreen: mapped
+Color.softRed: mapped
+Color.softYellow: mapped
+Color.springGreen: mapped
+Color.steelBlue: mapped
+Color.tan: mapped
+Color.teal: mapped
+Color.thistle: mapped
+Color.tomato: mapped
+Color.turquoise: mapped
+Color.violet: mapped
+Color.violetRed: mapped
+Color.wheat: mapped
+Color.white: mapped
+Color.whiteSmoke: mapped
+Color.yellow: mapped
+Color.yellowGreen: mapped
+Color.yellowNice: mapped
+Color[int]: refused: PCS0200: `Color[...]` can't use an index in simulated code. Use named components like `.x` or `.r`, or an array: `[Length(3)] public float[] parts`.
+Color[int] =: refused: PCS0200: `Color[...]` can't use an index in simulated code. Use named components like `.x` or `.r`, or an array: `[Length(3)] public float[] parts`.
+new Color(float, float, float): mapped
+new Color(float, float, float, float): mapped

@@ -1,0 +1,3 @@
+// expect: zUp must be written as true or false
+settings { zUp = !false; }
+scene Main { }

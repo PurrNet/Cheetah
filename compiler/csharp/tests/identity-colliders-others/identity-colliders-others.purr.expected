@@ -1,0 +1,304 @@
+settings
+{
+    title = "Another object's colliders turned off, run";
+    tickRate = 50;
+    maxPlayers = 1;
+}
+
+scene Main { }
+
+component Crate
+{
+    int over;
+}
+
+component Keeper
+{
+    Entity wall;
+    Entity second;
+    Entity ball;
+    Entity none;
+    List<Entity> both;
+    int ticks;
+    int found;
+    bool secondOn;
+    bool ballTrigger;
+    bool rayWasSecond;
+    bool hasCapsule;
+    bool noneThere;
+}
+
+[Tick]
+system Keeper_Keep(mut Keeper keeper, Box3D.Physics physics, mut World world)
+{
+    keeper.ticks += 1;
+    if (keeper.ticks == 3) UnityColliderEnabled(world, keeper.second, false);
+    if (keeper.ticks == 10)
+    {
+        UnityColliderEnabled(world, UnityColliderOf(world, keeper.wall), false);
+        UnityColliderTrigger(world, FirstUnderWithSphereCollider(world, keeper.wall), true);
+    }
+    if (keeper.ticks == 30)
+    {
+        keeper.found = 0;
+        foreach (var each in AllUnderWithCollider(world, keeper.wall))
+        {
+            UnityColliderEnabled(world, each, true);
+            UnityColliderTrigger(world, each, false);
+            keeper.found += 1;
+        }
+    }
+    if (keeper.ticks == 60 || keeper.ticks == 80)
+    {
+        foreach (var each in keeper.both) UnityColliderEnabled(world, each, keeper.ticks == 80);
+    }
+    if (keeper.ticks >= 100 && UnityRaycast(physics, UnityRay { origin = float3(3, 0.6, 0), direction = float3(0, -1, 0) }, 1.0, -5, true, out mut UnityRaycastHit hit))
+    {
+        keeper.rayWasSecond = hit.part == keeper.second;
+        UnityColliderEnabled(world, hit.part, false);
+    }
+    keeper.secondOn = UnityColliderOn(world, keeper.second);
+    keeper.ballTrigger = UnityColliderIsTrigger(world, keeper.ball);
+    keeper.hasCapsule = (UnityCapsuleColliderOf(world, keeper.wall) != default);
+    keeper.noneThere = world.Exists(keeper.none);
+}
+
+component Level
+{
+    Prefab yard;
+}
+
+event(EarlySpawned) Level_OnEarlySpawned(Level level)
+{
+    Spawn(level.yard);
+}
+
+// Unity's GetComponentsInChildren<Collider>(): every entity with a Collider from `from` down, `from` first and then
+// each child and what is under it, depth first in Unity's order. The walk goes down to a child only where it names the
+// entity above as its parent, and never back to `from`, so it ends whatever links a world from bytes holds.
+List<Entity> AllUnderWithCollider(World world, Entity from)
+{
+    mut List<Entity> found = [];
+    mut var at = from;
+    while (at != default)
+    {
+        if ((world.Has<Box3D.Box>(at) || world.Has<Box3D.Sphere>(at) || world.Has<Box3D.Capsule>(at) || world.Has<Box3D.HullCollider>(at) || world.Has<Box3D.MeshCollider>(at) || world.Has<Box3D.HeightFieldCollider>(at)))
+            found.Add(at);
+        at = world.NextUnder(from, at, true);
+    }
+    return found;
+}
+
+// Unity's GetComponentInChildren<SphereCollider>(): the first entity with a SphereCollider from `from` down, `from`
+// first and then each child and what is under it, depth first in Unity's order; none where there is none. The walk goes
+// down to a child only where it names the entity above as its parent, and never back to `from`, so it ends whatever
+// links a world from bytes holds.
+Entity FirstUnderWithSphereCollider(World world, Entity from)
+{
+    Entity none = default;
+    mut var at = from;
+    while (at != default)
+    {
+        if ((world.Has<Box3D.Sphere>(at)))
+            return at;
+        at = world.NextUnder(from, at, true);
+    }
+    return none;
+}
+
+// Unity's GetComponent<CapsuleCollider>() of an object: its entity where the shape is there, the first part of it that is
+// such a collider, or none
+Entity UnityCapsuleColliderOf(World world, Entity entity)
+{
+    if (world.Has<Box3D.Capsule>(entity)) return entity;
+    Entity none = default;
+    for (mut var at = world.FirstChild(entity); at != none; at = world.NextSibling(at))
+    {
+        if (world.Has<UnityColliderPart>(at) && (world.Has<Box3D.Capsule>(at))) return at;
+    }
+    return none;
+}
+
+// Unity's collider.enabled, set: off, its filter meets nothing and no query finds it (no category and no mask,
+// which no layer's filter is); on, it's its object's layer's again, as the build bakes one.
+void UnityColliderEnabled(mut World world, Entity entity, bool on)
+{
+    Expected(entity);
+    if (!world.TryGet<Box3D.CollisionFilter>(entity, out var filter) || (filter.category != 0) == on)
+    {
+        return;
+    }
+    int layer = UnityLayer(world, UnityPartObject(world, entity));
+    world.Edit<Box3D.CollisionFilter>(entity, changed)
+    {
+        changed.category = on ? 1L << layer : 0;
+        changed.mask = on ? (long(UnityEngine.LayerMatrix.COLLIDES[layer]) & 0xFFFFFFFFL) | 0x100000000L : 0;
+    }
+}
+
+// Unity's collider.isTrigger, read: whether its shape is a sensor (UnityColliderTrigger makes it one).
+bool UnityColliderIsTrigger(World world, Entity entity)
+{
+    Expected(entity);
+    if (world.TryGet<Box3D.Box>(entity, out var box))
+    {
+        return box.sensor;
+    }
+    if (world.TryGet<Box3D.Sphere>(entity, out var sphere))
+    {
+        return sphere.sensor;
+    }
+    if (world.TryGet<Box3D.Capsule>(entity, out var capsule))
+    {
+        return capsule.sensor;
+    }
+    if (world.TryGet<Box3D.HullCollider>(entity, out var hullCollider))
+    {
+        return hullCollider.sensor;
+    }
+    return false;
+}
+
+// Unity's GetComponent<Collider>() of an object: its entity where the shape is there, the first part of it that is
+// such a collider, or none
+Entity UnityColliderOf(World world, Entity entity)
+{
+    if (world.Has<Box3D.Box>(entity) || world.Has<Box3D.Sphere>(entity) || world.Has<Box3D.Capsule>(entity) || world.Has<Box3D.HullCollider>(entity) || world.Has<Box3D.MeshCollider>(entity) || world.Has<Box3D.HeightFieldCollider>(entity)) return entity;
+    Entity none = default;
+    for (mut var at = world.FirstChild(entity); at != none; at = world.NextSibling(at))
+    {
+        if (world.Has<UnityColliderPart>(at) && (world.Has<Box3D.Box>(at) || world.Has<Box3D.Sphere>(at) || world.Has<Box3D.Capsule>(at) || world.Has<Box3D.HullCollider>(at) || world.Has<Box3D.MeshCollider>(at) || world.Has<Box3D.HeightFieldCollider>(at))) return at;
+    }
+    return none;
+}
+
+// Unity's collider.enabled, read: whether its filter meets anything (UnityColliderEnabled turns it off).
+bool UnityColliderOn(World world, Entity entity)
+{
+    Expected(entity);
+    return !world.TryGet<Box3D.CollisionFilter>(entity, out var filter) || filter.category != 0;
+}
+
+// A shape of one of Unity's colliders that isn't the first of its object: an entity under the object's, which the
+// build makes and marks with which of the object's colliders it is of, in the Inspector's order from 0. One of 0 is a
+// further shape of the first.
+component UnityColliderPart
+{
+    int collider;
+    int piece; // Which of its collider's shapes, from 0
+}
+
+// Unity's collider.isTrigger, set: its shape a sensor, which bodies pass through and which hears what comes in and
+// goes out, or solid again. The package makes a shape whose sensor changes again at its next step.
+void UnityColliderTrigger(mut World world, Entity entity, bool trigger)
+{
+    Expected(entity);
+    if (world.TryGet<Box3D.Box>(entity, out var box) && box.sensor != trigger)
+    {
+        world.Edit<Box3D.Box>(entity, changed)
+        {
+            changed.sensor = trigger;
+        }
+    }
+    if (world.TryGet<Box3D.Sphere>(entity, out var sphere) && sphere.sensor != trigger)
+    {
+        world.Edit<Box3D.Sphere>(entity, changed)
+        {
+            changed.sensor = trigger;
+        }
+    }
+    if (world.TryGet<Box3D.Capsule>(entity, out var capsule) && capsule.sensor != trigger)
+    {
+        world.Edit<Box3D.Capsule>(entity, changed)
+        {
+            changed.sensor = trigger;
+        }
+    }
+    if (world.TryGet<Box3D.HullCollider>(entity, out var hullCollider) && hullCollider.sensor != trigger)
+    {
+        world.Edit<Box3D.HullCollider>(entity, changed)
+        {
+            changed.sensor = trigger;
+        }
+    }
+}
+
+// An object's layer (`gameObject.layer`): the one the build gave it, where it isn't Default (UnityEngine.Layer).
+int UnityLayer(World world, Entity entity)
+{
+    return world.TryGet<UnityEngine.Layer>(entity, out var layer) ? layer.value : 0;
+}
+
+// The object a collider is on: its own entity, or the one above it for one the build made a part of its own
+Entity UnityPartObject(World world, Entity collider)
+{
+    return world.Has<UnityColliderPart>(collider) ? world.Parent(collider) : collider;
+}
+
+// The way a query of Unity's goes and how far, from its direction and its distance: false for one that
+// goes nowhere, which meets nothing.
+bool UnityQueryAlong(float3 direction, float distance, out float3 along, out float reach)
+{
+    along = float3(0, 0, 0);
+    reach = 0;
+    float length = Math.Length(direction);
+    if (!(length > 1.401298E-45) || !(distance > 0)) return false;
+    along = direction / length;
+    reach = distance < 10000 ? distance : 10000;
+    return true;
+}
+
+// Unity's layers as the package's filter: a collider is met where its layer's bit is in the mask.
+Box3D.QueryFilter UnityQueryFilter(int layers)
+{
+    return Box3D.QueryFilter { category = -1, mask = long(layers) };
+}
+
+// What the package met as Unity's RaycastHit, `reach` the length of the whole way.
+UnityRaycastHit UnityQueryHit(Box3D.RayHit met, float reach)
+{
+    return UnityRaycastHit { entity = met.entity, part = met.part, point = met.point, normal = met.normal, distance = met.fraction * reach };
+}
+
+// Unity's Ray: where it starts, and its direction, one long.
+struct UnityRay
+{
+    float3 origin;
+    float3 direction;
+}
+
+// Unity's Physics.Raycast: the first collider a ray meets within `distance`, passing what it starts inside.
+bool UnityRaycast(Box3D.Physics physics, UnityRay ray, float distance, int layers, bool triggers, out UnityRaycastHit hit)
+{
+    hit = default;
+    if (!UnityQueryAlong(ray.direction, distance, out var along, out var reach)) return false;
+    if (!physics.Raycast(ray.origin, ray.origin + along * reach, out var met, default, triggers, UnityQueryFilter(layers))) return false;
+    hit = UnityQueryHit(met, reach);
+    return true;
+}
+
+// Unity's RaycastHit: the entity of the body met (`transform`), that of its collider (`collider`: a part's,
+// or the body's own), where, the surface there, and how far the query went.
+struct UnityRaycastHit
+{
+    Entity entity;
+    Entity part;
+    float3 point;
+    float3 normal;
+    float distance;
+}
+
+// An object's layer (`gameObject.layer`), where it isn't Default
+namespace UnityEngine
+{
+    component Layer
+    {
+        int value;
+    }
+}
+
+// The Layer Collision Matrix: for each layer, a bit for each layer its colliders meet (Physics.GetIgnoreLayerCollision)
+namespace UnityEngine.LayerMatrix
+{
+    const int[32] COLLIDES = [0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF];
+}

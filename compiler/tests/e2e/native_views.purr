@@ -1,0 +1,62 @@
+// A class's [View, Native] as the C# lowering writes it (compiler/csharp/tests/identity-native-views): its body a
+// function for one entity, which a parallel loop over the class's rows calls (native_views_test.c). A frame's views
+// on one thread and on the pool give the same bits, and the test prints what each took. The body does what a view
+// of a game would (a few dozen sines), so what the threads take is the most of a frame's views.
+
+scene Main { }
+
+component Boid
+{
+    float3 velocity;
+    float3 at;
+    local float3 smoothed;
+    local float3 facing;
+    local float age;
+}
+
+singleton Flock { float pull = 0.2; }
+
+local singleton Seen
+{
+    float3 sum;
+    int frames;
+}
+
+event(EarlySpawned) Setup(with Main)
+{
+    for (int i = 0; i < 100000; i++) Spawn(Boid { velocity = float3(i % 17, i % 5, i % 11) * 0.01, at = float3(i, 0, i % 300) });
+}
+
+system Boid_Fly(mut Boid boid)
+{
+    boid.velocity += float3(0.001, 0, 0);
+    boid.at += boid.velocity;
+}
+
+// What `Boid.Smooth` does for one entity: `Boid_Smooth`, below, runs it for each that has a Boid, at once
+void Boid_Smooth_Each(mut Boid boid, Flock flock, Entity self)
+{
+    boid.smoothed = boid.smoothed + (boid.velocity - boid.smoothed) * flock.pull;
+    float speed = Math.Length(boid.smoothed);
+    boid.facing = speed > 0.0001 ? boid.smoothed / speed : float3(0, 0, 1);
+    boid.facing = Math.Normalize(boid.facing + float3(Math.Sin(boid.at.x * 0.01), 0, Math.Cos(boid.at.z * 0.01)) * 0.1);
+    mut var wobble = boid.at.x * 0.001;
+    for (var i = 0; i < 24; i++) wobble = Math.Sin(wobble * 1.3 + 0.7) + Math.Cos(wobble * 0.9);
+    boid.facing = Math.Normalize(boid.facing + float3(0, wobble * 0.01, 0));
+    boid.age += Frame.dt;
+}
+
+view Boid_Smooth(query (mut Boid boid) everyBoid, Flock flock)
+{
+    parallel (var each in everyBoid)
+        Boid_Smooth_Each(each.boid, flock, each.entity);
+}
+
+// What the frames left, in order, for one run to be held against another
+[After(Boid_Smooth(query(Boid), Flock))]
+view Total(query (Boid boid) everyBoid, mut Seen seen)
+{
+    seen.frames++;
+    seen.sum = float3(0, 0, 0);
+    foreach (var each in everyBoid) seen.sum += each.boid.facing + each.boid.smoothed;
+}

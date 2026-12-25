@@ -1,0 +1,12 @@
+# What a hint says of the one fact that decides whether a line is shown once or kept true: `<ID> <text>`, a
+# diagnostic of that id whose message has the text (compiler/csharp/Cli/Program.cs, CheckErrors). The two classes
+# are alike but for one method of Lantern's that writes `ceiling`.
+
+# Lamp: nothing of the simulation's writes `ceiling`, so the line that reads it alone is shown once, and says what
+# would make it kept; the line that reads `level` too is kept by `level`
+PCS0920 Shown once: `Framed?.Invoke(ceiling)` runs on each machine when the simulation passes this line
+PCS0921 Kept up to date: `Filled?.Invoke(level / (float)ceiling)` runs on each machine whenever `level` and `ceiling` change, because simulated code writes `level`
+
+# Lantern: a method writes `ceiling`, and both lines are kept, each by the fields it follows
+PCS0921 Kept up to date: `Filled?.Invoke(level / (float)ceiling)` runs on each machine whenever `level` and `ceiling` change, because simulated code writes `level` and `ceiling`
+PCS0921 Kept up to date: `Framed?.Invoke(ceiling)` runs on each machine whenever `ceiling` changes, because simulated code writes `ceiling`

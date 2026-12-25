@@ -1,0 +1,150 @@
+// Generated from the project's simulated C++ by purr. Do not edit: edit the C++.
+settings { title = "interfaces-drawn"; tickRate = 60; maxPlayers = 16; zUp = true; meter = 100; }
+scene Main { }
+
+component ASimulatedActor
+{
+}
+
+component ABP_Door_C
+{
+    int Uses;
+}
+
+component ABP_Gate_C
+{
+}
+
+component ABP_Post_C
+{
+    int Kept;
+}
+
+component ABP_Hand_C
+{
+    Entity Held;
+    List<Entity> All;
+}
+
+void ABP_Door_C_Look(int At, mut int Left, mut string Says, ABP_Door_C self)
+{
+    Left = (self.Uses - At);
+    Says = "a door";
+    return;
+}
+
+int ABP_Door_C_Price(string Coin)
+{
+    return ((Coin.ToLower() == "gold") ? 2 : 9);
+}
+
+void ABP_Door_C_Use(Entity By, int Times, mut ABP_Door_C self)
+{
+    self.Uses = (self.Uses + Times);
+}
+
+void ABP_Door_C_Open(int Much, mut ABP_Door_C self)
+{
+    self.Uses = (self.Uses + Much);
+}
+
+[Shown] event PurrShown_ABP_Door_C_Glow { Entity self; int line; int a0; }
+
+void ABP_Gate_C_Use(Entity By, int Times, mut ABP_Door_C self_ABP_Door_C)
+{
+    ABP_Door_C_Use(By, (Times * 2), self_ABP_Door_C);
+}
+
+void ABP_Gate_C_Open(int Much, mut ABP_Door_C self_ABP_Door_C)
+{
+    ABP_Door_C_Open((Much * 100), self_ABP_Door_C);
+}
+
+[Tick]
+system ABP_Hand_C_SimulatedTick(mut ABP_Hand_C self, Time purrTime, mut World purrWorld, query (with ABP_Door_C) everyABP_Door_C)
+{
+    Entity purrMe = this;
+    mut int Kept1 = 0;
+    mut int Kept2 = 0;
+    mut string Kept3 = "";
+    mut Entity Kept4 = default;
+    mut List<Entity> Kept5 = default;
+    if ((purrTime.tick == 2))
+    {
+        for (mut int Index1 = 0; Index1 < self.All.count; Index1++)
+        {
+            Entity Item1 = self.All[Index1];
+            if (purrWorld.Has<ABP_Gate_C>(Item1))
+            {
+                purrWorld.Edit<ABP_Door_C>(Item1, purrOtherABP_Door_C) { ABP_Gate_C_Use(purrMe, 3, purrOtherABP_Door_C); }
+            }
+            else if (purrWorld.Has<ABP_Door_C>(Item1))
+            {
+                purrWorld.Edit<ABP_Door_C>(Item1, purrOtherABP_Door_C) { ABP_Door_C_Use(purrMe, 3, purrOtherABP_Door_C); }
+            }
+            Kept1 = (purrWorld.Has<ABP_Door_C>(Item1) ? ABP_Door_C_Price("gold") : default);
+            if (UnrealIs_IBPI_Use_C(purrWorld, Item1))
+            {
+                if (purrWorld.Has<ABP_Door_C>(Item1))
+                {
+                    ABP_Door_C_Look(1, Kept2, Kept3, purrWorld.Get<ABP_Door_C>(Item1));
+                }
+            }
+            else
+            {
+                Kept2 = 0;
+                Kept3 = "";
+            }
+            Debug.Log($"{($"{Kept1}" + " " + $"{Kept2}" + " " + Kept3)}");
+            if (purrWorld.Has<ABP_Door_C>(Item1))
+            {
+                Send(PurrShown_ABP_Door_C_Glow { self = Item1, line = 0, a0 = 4 });
+            }
+            Kept4 = UnrealAs_IBPI_Use_C(purrWorld, Item1);
+            if (UnrealIs_IBPI_Use_C(purrWorld, Kept4))
+            {
+                self.Held = Kept4;
+            }
+        }
+        if (purrWorld.Has<ABP_Gate_C>(self.Held))
+        {
+            purrWorld.Edit<ABP_Door_C>(self.Held, purrOtherABP_Door_C) { ABP_Gate_C_Use(default, 1, purrOtherABP_Door_C); }
+        }
+        else if (purrWorld.Has<ABP_Door_C>(self.Held))
+        {
+            purrWorld.Edit<ABP_Door_C>(self.Held, purrOtherABP_Door_C) { ABP_Door_C_Use(default, 1, purrOtherABP_Door_C); }
+        }
+        Debug.Log($"{($"{((purrWorld.Has<ABP_Door_C>(self.Held) ? ABP_Door_C_Price("tin") : default))}")}");
+        if (UnrealIs_IBPI_Use_C(purrWorld, self.Held))
+        {
+            {
+                Entity Is = (purrWorld.Has<ABP_Door_C>(self.Held) ? self.Held : default);
+                if (Is != default)
+                {
+                    if (purrWorld.Has<ABP_Gate_C>(Is))
+                    {
+                        purrWorld.Edit<ABP_Door_C>(Is, purrOtherABP_Door_C) { ABP_Gate_C_Open(1, purrOtherABP_Door_C); }
+                    }
+                    else
+                    {
+                        purrWorld.Edit<ABP_Door_C>(Is, purrOtherABP_Door_C) { ABP_Door_C_Open(1, purrOtherABP_Door_C); }
+                    }
+                    Debug.Log($"{purrWorld.Get<ABP_Door_C>(Is).Uses} uses");
+                }
+            }
+        }
+        self.Held = UnrealAs_IBPI_Use_C(purrWorld, purrMe);
+        Debug.Log($"{((UnrealIs_IBPI_Use_C(purrWorld, self.Held) ? "held" : "nothing"))}");
+        mut List<Entity> purrAll1 = [];
+        foreach (var purrRow2 in everyABP_Door_C)
+        {
+            purrAll1.Add(purrRow2.entity);
+        }
+        Kept5 = purrAll1;
+        Debug.Log($"{Kept5.count} have it");
+    }
+}
+
+bool UnrealIs_IBPI_Use_C(World world, Entity e) { return world.Has<ABP_Door_C>(e); }
+Entity UnrealAs_IBPI_Use_C(World world, Entity e) { return world.Has<ABP_Door_C>(e) ? e : default; }
+

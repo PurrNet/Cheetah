@@ -1,0 +1,52 @@
+settings
+{
+    title = "A method of its own, through another's";
+    tickRate = 30;
+    maxPlayers = 1;
+}
+
+component Hammer
+{
+    Entity<Mole> target;
+}
+
+[Tick]
+system Hammer_Swing(Hammer hammer, mut World world)
+{
+    if (world.Has<Mole>(hammer.target))
+    {
+        var targetTransform = world.Get<Transform>(hammer.target);
+        world.Edit<Mole>(hammer.target, target)
+        {
+            Mole_Hit(targetTransform, target, world, hammer.target, 1);
+        }
+    }
+}
+
+component Mole
+{
+    int hp;
+    float fellAt;
+    int falls;
+}
+
+scene Main { }
+
+event(EarlySpawned) Rules_Setup(with Main)
+{
+    var mole = Spawn(Mole { hp = 3 }, Transform);
+    Spawn(Hammer { target = mole });
+}
+
+void Mole_Hit(Transform transform, mut Mole mole, World world, Entity self, int amount)
+{
+    mole.hp -= amount;
+    if (mole.hp <= 0) Mole_Fall(transform, mole, world, self);
+}
+
+void Mole_Fall(Transform transform, mut Mole mole, World world, Entity self)
+{
+    mole.fellAt = world.LocalToWorld(self).c3.xyz.y;
+    mole.falls += 1;
+    mole.hp = 3;
+}

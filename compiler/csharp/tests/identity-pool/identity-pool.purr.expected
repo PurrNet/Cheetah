@@ -1,0 +1,333 @@
+settings
+{
+    title = "Pool";
+    tickRate = 30;
+    maxPlayers = 2;
+}
+
+scene Main { }
+
+component ObjectPool
+{
+    List<Pool> pools;
+    Map<string, Queue<Entity>> available = [];
+    Map<Entity, string> keyOf = [];
+    Map<string, Prefab> prefabs = [];
+}
+
+event(EarlySpawned) ObjectPool_OnEarlySpawned(mut ObjectPool objectPool, mut ObjectPoolStatics objectPoolStatics, without UnityEngine.Inactive)
+{
+    objectPoolStatics.Instance = this;
+    foreach (Pool pool in objectPool.pools)
+    {
+        objectPool.prefabs[pool.key] = pool.prefab;
+        mut Queue<Entity> queue = Queue<Entity> { };
+        for (int i = 0; i < pool.prewarm; i++)
+        {
+            Entity obj = ObjectPool_CreateNew(objectPool, this, pool.key);
+            obj.Add(UnityEngine.InactiveSelf);
+            obj.Send(UnityEngine.Settle { of = obj });
+            queue.Enqueue(obj);
+        }
+        objectPool.available[pool.key] = queue;
+    }
+}
+
+event(UnityEngine.Enabling) ObjectPool_OnEarlySpawned_TurnedOn(mut ObjectPool objectPool, mut ObjectPoolStatics objectPoolStatics, World world)
+{
+    if (!world.Has<UnityEngine.Unawoken>(this)) return;
+    objectPoolStatics.Instance = this;
+    foreach (Pool pool in objectPool.pools)
+    {
+        objectPool.prefabs[pool.key] = pool.prefab;
+        mut Queue<Entity> queue = Queue<Entity> { };
+        for (int i = 0; i < pool.prewarm; i++)
+        {
+            Entity obj = ObjectPool_CreateNew(objectPool, this, pool.key);
+            obj.Add(UnityEngine.InactiveSelf);
+            obj.Send(UnityEngine.Settle { of = obj });
+            queue.Enqueue(obj);
+        }
+        objectPool.available[pool.key] = queue;
+    }
+}
+
+component Orb
+{
+    int hits;
+}
+
+component User
+{
+    int ticks;
+    int taken;
+    int different;
+    Entity first;
+    Entity second;
+    Entity third;
+    Entity fourth;
+    Entity last;
+    Stack<Entity> held = Stack<Entity> { };
+    Set<Entity> seen = [];
+}
+
+[Tick]
+system User_Tick(mut User user, mut World world, ObjectPoolStatics objectPoolStatics, without UnityEngine.Inactive)
+{
+    user.ticks++;
+    if (user.ticks == 2 || user.ticks == 4 || user.ticks == 5 || user.ticks == 6)
+    {
+        mut Entity get = default;
+        world.Edit<ObjectPool>(objectPoolStatics.Instance, Instance)
+        {
+            get = ObjectPool_Get(Instance, world, objectPoolStatics.Instance, "orb", float3(user.ticks, 0, 0), quaternion.identity);
+        }
+        var orb = get;
+        user.held.Push(orb);
+        user.seen.Add(orb);
+        user.taken++;
+        if (user.ticks == 2) user.first = orb;
+        if (user.ticks == 4) user.second = orb;
+        if (user.ticks == 5) user.third = orb;
+        if (user.ticks == 6) user.fourth = orb;
+    }
+    if (user.ticks == 3 || user.ticks == 7)
+    {
+        var back = user.held.Pop();
+        world.Edit<ObjectPool>(objectPoolStatics.Instance, Instance)
+        {
+            ObjectPool_Return(Instance, world, objectPoolStatics.Instance, back);
+        }
+        user.last = back;
+    }
+    user.different = user.seen.count;
+}
+
+struct Pool
+{
+    string key;
+    Prefab prefab;
+    int prewarm = 20;
+}
+
+Entity ObjectPool_CreateNew(mut ObjectPool objectPool, Entity self, string key)
+{
+    Entity obj = UnityPlaced(Spawn(objectPool.prefabs[key]), self, false);
+    objectPool.keyOf[obj] = key;
+    return obj;
+}
+
+Entity ObjectPool_Get(mut ObjectPool objectPool, mut World world, Entity self, string key, float3 position, quaternion rotation)
+{
+    if (!objectPool.available.Has(key))
+    {
+        Debug.Log("Warning: " + ("Pool with key " + key + " doesn't exist."));
+        return default;
+    }
+    Entity obj = objectPool.available[key].Count() > 0 ? objectPool.available[key].Dequeue() : ObjectPool_CreateNew(objectPool, self, key);
+    world.Edit<Transform>(obj, objTransform)
+    {
+        objTransform.position = position;
+        objTransform.localRotation = Math.Mul(Math.Inverse(UnityRotationOf(world.ParentToWorld(obj))), rotation);
+    }
+    obj.Remove(UnityEngine.InactiveSelf);
+    obj.Send(UnityEngine.Settle { of = obj });
+    return obj;
+}
+
+void ObjectPool_Return(mut ObjectPool objectPool, World world, Entity self, Entity obj)
+{
+    if (world.Has<UnityEngine.InactiveSelf>(Entity<UnityEngine.InactiveSelf>(obj))) return;
+    obj.Add(UnityEngine.InactiveSelf);
+    obj.Send(UnityEngine.Settle { of = obj });
+    if (objectPool.keyOf.TryGet(obj, out string key))
+    {
+        objectPool.available[key].Enqueue(obj);
+    }
+    else
+    {
+        Maybe(obj).Destroy();
+    }
+}
+
+// The statics of `ObjectPool` that the simulation's code reads or writes: one value each for the match
+singleton ObjectPoolStatics
+{
+    Entity<ObjectPool> Instance;
+}
+
+// .NET's Queue<T>: a list, and the place of its first element beside it, so that taking one moves nothing. What
+// was taken is dropped once it is half of the list (and 16 at least): each element is moved once at most.
+// An empty queue gives the type's zero where .NET throws.
+[InPlace]
+struct Queue<T>
+{
+    List<T> items;
+    int head;
+
+    int Count() { return items.count - head; }
+    mut void Enqueue(T item) { items.Add(item); }
+    T Peek()
+    {
+        T none = default;
+        return head < items.count ? items[head] : none;
+    }
+    mut T Dequeue()
+    {
+        mut T item = default;
+        if (head >= items.count) return item;
+        item = items[head];
+        head += 1;
+        if (head == items.count)
+        {
+            items.Clear();
+            head = 0;
+        }
+        else if (head >= 16 && head * 2 >= items.count)
+        {
+            for (int i = head; i < items.count; i++) items[i - head] = items[i];
+            items.Resize(items.count - head);
+            head = 0;
+        }
+        return item;
+    }
+    mut void Clear()
+    {
+        items.Clear();
+        head = 0;
+    }
+}
+
+// .NET's Stack<T>: a list whose last element is the top. An empty stack gives the type's zero where .NET throws.
+[InPlace]
+struct Stack<T>
+{
+    List<T> items;
+
+    int Count() { return items.count; }
+    mut void Push(T item) { items.Add(item); }
+    T Peek()
+    {
+        T none = default;
+        return items.count > 0 ? items[items.count - 1] : none;
+    }
+    mut T Pop()
+    {
+        mut T top = default;
+        if (items.count == 0) return top;
+        top = items[items.count - 1];
+        items.Resize(items.count - 1);
+        return top;
+    }
+    mut void Clear() { items.Clear(); }
+}
+
+// Unity's Instantiate(original, parent): the new entity, under `parent` when the tick ends.
+Entity UnityPlaced(Entity made, Entity parent, bool worldPositionStays)
+{
+    made.SetParent(parent, worldPositionStays);
+    made.Send(UnityEngine.Settle { of = made });
+    return made;
+}
+
+// The rotation of what a matrix places: where its z axis points, with its y axis up. Unity's transform.rotation
+// of an entity is this of what is above it (world.ParentToWorld), before its own localRotation. Under a parent
+// that is turned and scaled unevenly Unity's differs: it keeps each parent's rotation whatever the scales do.
+quaternion UnityRotationOf(float4x4 matrix)
+{
+    return quaternion.LookRotation(matrix.c2.xyz, matrix.c1.xyz);
+}
+
+// Unity's objects that are off: an entity has InactiveSelf while `activeSelf` is false, and Inactive while
+// `activeInHierarchy` is (what Unity runs no method of); Unawoken while it was never on (Unity sent it no
+// Awake). A turn sends it Enabling or Disabling where Unity's messages hear them
+namespace UnityEngine
+{
+    [Sparse] component InactiveSelf { }
+    component Inactive { }
+    [Sparse] component Unawoken { }
+    event Enabling { }
+
+    // Where objects are under others, a turn and a change of parent send the object Settle: its place in the scene,
+    // and that of every object under it, is worked out again as its turn in the tick's queue comes
+    event Settle { Entity of; }
+
+    // Whether an object above `at` is off by its own flag. A chain of parents from bytes that comes back on itself
+    // ends where the walk meets `mark` again.
+    bool AboveOff(World world, Entity at)
+    {
+        mut var up = world.Parent(at);
+        mut var mark = up;
+        mut var span = 1;
+        mut var walked = 0;
+        while (up != default)
+        {
+            if (world.Has<InactiveSelf>(up))
+                return true;
+            up = world.Parent(up);
+            walked += 1;
+            if (up == mark)
+                return false;
+            if (walked == span)
+            {
+                mark = up;
+                span = span * 2;
+                walked = 0;
+            }
+        }
+        return false;
+    }
+
+    // `of` and every object under it, depth first in Unity's order, passing over what is under an object off by its
+    // own flag: each is off where `of` or an object above it is off by its own, and on where none is. Each is told and
+    // given what it is, where it was so already too: what hears a turn runs only where it changes, and the last word
+    // the tick says of an object is the one it ends with. One going on is told as the walk reaches it, before what is
+    // under it; one going off as the walk leaves it, after what is under it (Unity's OnEnable comes before its
+    // children's, and its OnDisable after theirs). The walk goes down to a child only where it names the entity above
+    // as its parent, and never back to `of`, so it ends whatever links a world from bytes holds.
+    event(Settle settle) Settled(World world)
+    {
+        Entity none = default;
+        var from = settle.of;
+        bool off = world.Has<InactiveSelf>(from) || AboveOff(world, from);
+        mut var at = from;
+        while (true)
+        {
+            if (!off)
+            {
+                at.Send(Enabling { });
+                at.Remove(Inactive, Unawoken);
+            }
+            mut var down = world.FirstChild(at);
+            while (down != none && down != from && world.Parent(down) == at && world.Has<InactiveSelf>(down))
+                down = world.NextSibling(down);
+            if (down != none && down != from && world.Parent(down) == at)
+            {
+                at = down;
+                continue;
+            }
+            // `at` is left, everything under it told; then the one after it, or after the nearest above it that has one
+            while (true)
+            {
+                if (at == none)
+                    return;
+                if (off)
+                {
+                    at.Add(Inactive);
+                }
+                if (at == from)
+                    return;
+                mut var after = world.NextSibling(at);
+                var above = world.Parent(at);
+                while (after != none && after != from && world.Parent(after) == above && world.Has<InactiveSelf>(after))
+                    after = world.NextSibling(after);
+                if (after != none && after != from && world.Parent(after) == above)
+                {
+                    at = after;
+                    break;
+                }
+                at = above;
+            }
+        }
+    }
+}

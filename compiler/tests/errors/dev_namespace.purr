@@ -1,0 +1,4 @@
+// expect: 'dev' must come before a declaration, like 'dev command GiveAmmo { int amount; }'
+dev namespace Tools;
+
+scene Main { }

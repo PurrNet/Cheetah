@@ -1,0 +1,71 @@
+{ "version": 1, "assembly": "Game",
+  "identities": [
+    { "name": "Census", "class": "Census", "file": "Census.cs", "line": 7, "transform": false,
+      "fields": [
+        { "name": "ticks", "key": "ticks", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "bodies", "key": "bodies", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "any", "key": "any", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "first", "key": "first", "kind": "state", "serialized": true, "shape": 2 }
+      ],
+      "requires": [],
+      "methods": [{ "purr": "Census_Count", "method": "Count", "kind": "simulate", "line": 14 }],
+      "commands": [] },
+    { "name": "Gust", "class": "Gust", "file": "Gust.cs", "line": 8, "transform": false,
+      "fields": [
+        { "name": "wind", "key": "wind", "kind": "state", "serialized": true, "shape": 2 },
+        { "name": "bodies", "key": "bodies", "kind": "state", "serialized": false, "shape": 4 }
+      ],
+      "requires": [],
+      "methods": [{ "purr": "Gust_OnSpawned", "method": "OnSpawned", "kind": "on", "line": 14 }, { "purr": "Gust_FixedUpdate", "method": "FixedUpdate", "kind": "simulate", "line": 20 }],
+      "commands": [] },
+    { "name": "Magnet", "class": "Magnet", "file": "Magnet.cs", "line": 11, "transform": true,
+      "fields": [
+        { "name": "strength", "key": "strength", "kind": "state", "serialized": true, "shape": 5, "default": "50.0" },
+        { "name": "range", "key": "range", "kind": "state", "serialized": true, "shape": 5, "default": "10.0" },
+        { "name": "repel", "key": "repel", "kind": "state", "serialized": true, "shape": 1, "default": "false" },
+        { "name": "affectedTag", "key": "affectedTag", "kind": "state", "serialized": true, "shape": 6, "default": "UnityEngine.Tag.Metal", "tag": true },
+        { "name": "kept", "key": "kept", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "bodies", "key": "bodies", "kind": "state", "serialized": false, "shape": 4, "default": "[]" }
+      ],
+      "requires": [],
+      "methods": [{ "purr": "Magnet_OnSpawned", "method": "OnSpawned", "kind": "on", "line": 22 }, { "purr": "Magnet_FixedUpdate", "method": "FixedUpdate", "kind": "simulate", "line": 32 }],
+      "commands": [] },
+    { "name": "Scrap", "class": "Scrap", "file": "Scrap.cs", "line": 7, "transform": false,
+      "fields": [
+        { "name": "ticks", "key": "ticks", "kind": "state", "serialized": true, "shape": 0 }
+      ],
+      "requires": [],
+      "methods": [{ "purr": "Scrap_OnEarlySpawned", "method": "OnEarlySpawned", "kind": "on", "line": 12 }, { "purr": "Scrap_Rust", "method": "Rust", "kind": "simulate", "line": 18 }],
+      "commands": [] },
+    { "name": "Updraft", "class": "Updraft", "file": "Updraft.cs", "line": 9, "transform": false,
+      "fields": [
+        { "name": "lift", "key": "lift", "kind": "state", "serialized": true, "shape": 5, "default": "5.0" },
+        { "name": "holding", "key": "holding", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "entered", "key": "entered", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "left", "key": "left", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "inside", "key": "inside", "kind": "state", "serialized": false, "shape": 4, "default": "[]" }
+      ],
+      "requires": [],
+      "touches": ["Box3D.Parted", "Box3D.Touched"],
+      "methods": [{ "purr": "Updraft_OnTriggerEnter", "method": "OnTriggerEnter", "kind": "on", "line": 16 }, { "purr": "Updraft_OnTriggerExit", "method": "OnTriggerExit", "kind": "on", "line": 27 }, { "purr": "Updraft_FixedUpdate", "method": "FixedUpdate", "kind": "simulate", "line": 34 }],
+      "commands": [] }
+  ],
+  "shapes": [
+    { "form": "number", "type": "int" },
+    { "form": "bool", "type": "bool" },
+    { "form": "float3", "type": "float3", "cs": "UnityEngine.Vector3" },
+    { "form": "entity", "type": "Entity", "of": "PurrRigidbody" },
+    { "form": "list", "type": "List<Entity>", "element": 3 },
+    { "form": "number", "type": "float" },
+    { "form": "string", "type": "string" }
+  ],
+  "enums": [],
+  "tags": [
+    { "tag": "Metal", "component": "UnityEngine.Tags.Metal", "name": "Metal", "set": true }
+  ],
+  "tag_fields": [
+    { "class": "Magnet", "field": "affectedTag", "functions": "UnityEngine.TagFields.Magnet.affectedTag", "declared": "Metal", "assigned": [], "reads": ["has"], "number": true }
+  ],
+  "classes": [
+    { "name": "Rules", "class": "Rules", "file": "Rules.cs", "line": 21, "methods": [{ "purr": "Rules_Setup", "method": "Setup", "kind": "on", "line": 24 }], "commands": [] }
+  ] }

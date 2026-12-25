@@ -1,0 +1,158 @@
+settings
+{
+    title = "Either pool";
+    tickRate = 30;
+    maxPlayers = 2;
+}
+
+component Cargo
+{
+    int awakes;
+    int starts;
+}
+
+event(EarlySpawned) Cargo_OnEarlySpawned(mut Cargo cargo, without UnityEngine.Inactive)
+{
+    cargo.awakes += 1;
+}
+
+event(UnityEngine.Enabling) Cargo_OnEarlySpawned_TurnedOn(mut Cargo cargo, World world)
+{
+    if (!world.Has<UnityEngine.Unawoken>(this)) return;
+    cargo.awakes += 1;
+}
+
+event Cargo_Started { }
+
+[After(Cargo_OnEarlySpawned_TurnedOn)]
+event(UnityEngine.Enabling) Cargo_Starts_TurnedOn(with Cargo, World world)
+{
+    if (world.Has<UnityEngine.Unawoken>(this) || world.Has<UnityEngine.Unstarted>(this)) this.Send(Cargo_Started { });
+}
+
+event(Spawned) Cargo_OnSpawned(mut Cargo cargo, without UnityEngine.Inactive, without UnityEngine.Unstarted)
+{
+    cargo.starts += 1;
+}
+
+event(Cargo_Started) Cargo_OnSpawned_TurnedOn(mut Cargo cargo)
+{
+    cargo.starts += 1;
+}
+
+component Depot
+{
+    Prefab crate;
+    Prefab lamp;
+    Prefab puff;
+    List<Entity> pool = [];
+    int ticks;
+    int puffs;
+}
+
+event Depot_Started { }
+
+event(UnityEngine.Enabling) Depot_Starts_TurnedOn(with Depot, World world)
+{
+    if (world.Has<UnityEngine.Unawoken>(this) || world.Has<UnityEngine.Unstarted>(this)) this.Send(Depot_Started { });
+}
+
+event(Spawned) Depot_Start(Transform transform, mut Depot depot, without UnityEngine.Inactive, without UnityEngine.Unstarted)
+{
+    for (int i = 0; i < 2; i++)
+    {
+        var made = Spawn(depot.crate, UnityEngine.Unstarted);
+        made.Add(UnityEngine.InactiveSelf, UnityEngine.Inactive);
+        depot.pool.Add(made);
+    }
+    var off = Spawn(depot.lamp, Transform { localPosition = transform.position, localRotation = quaternion.identity }, UnityEngine.Unstarted);
+    off.Add(UnityEngine.InactiveSelf, UnityEngine.Inactive);
+}
+
+event(Depot_Started) Depot_Start_TurnedOn(Transform transform, mut Depot depot)
+{
+    for (int i = 0; i < 2; i++)
+    {
+        var made = Spawn(depot.crate, UnityEngine.Unstarted);
+        made.Add(UnityEngine.InactiveSelf, UnityEngine.Inactive);
+        depot.pool.Add(made);
+    }
+    var off = Spawn(depot.lamp, Transform { localPosition = transform.position, localRotation = quaternion.identity }, UnityEngine.Unstarted);
+    off.Add(UnityEngine.InactiveSelf, UnityEngine.Inactive);
+}
+
+[Tick]
+system Depot_Tick(Transform transform, mut Depot depot, without UnityEngine.Inactive)
+{
+    depot.ticks += 1;
+    if (depot.ticks == 4)
+    {
+        var turned = depot.pool[0];
+        turned.Send(UnityEngine.Enabling { });
+        turned.Remove(UnityEngine.InactiveSelf, UnityEngine.Inactive, UnityEngine.Unawoken, UnityEngine.Unstarted);
+    }
+    if (depot.ticks % 3 != 0 || depot.puff == default) return;
+    depot.puffs += 1;
+    if (depot.puff == UnityEngine.Effect)
+    {
+        Send(PurrShown_Game_float3 { self = this, line = 471349936, a0 = transform.position });
+    }
+    else
+    {
+        var fx = Spawn(depot.puff, Transform { localPosition = transform.position, localRotation = quaternion.identity });
+        Send(UnityDestroyAfter { entity = fx, seconds = 0.2 });
+    }
+}
+
+component Ember
+{
+    int age;
+}
+
+[Tick]
+system Ember_Age(mut Ember ember, without UnityEngine.Inactive)
+{
+    ember.age += 1;
+}
+
+scene Main { }
+
+// Unity's Destroy(object, seconds): the entity is destroyed once the match's time has passed, whoever asked
+event UnityDestroyAfter
+{
+    Entity entity;
+    float seconds;
+}
+
+async event(UnityDestroyAfter after) UnityDestroyLater()
+{
+    if (after.seconds > 0) await Wait.Seconds(after.seconds);
+    after.entity.Destroy();
+}
+
+[Shown]
+event PurrShown_Game_float3
+{
+    Entity self;
+    int line;
+    float3 a0;
+}
+
+// Unity's objects that are off: an entity has InactiveSelf while `activeSelf` is false, and Inactive while
+// `activeInHierarchy` is (what Unity runs no method of); Unawoken while it was never on (Unity sent it no
+// Awake). A turn sends it Enabling or Disabling where Unity's messages hear them
+namespace UnityEngine
+{
+    [Sparse] component InactiveSelf { }
+    component Inactive { }
+    [Sparse] component Unawoken { }
+    [Sparse] component Unstarted { }
+    event Enabling { }
+}
+
+// The prefab Unity's bake writes in a field the Inspector decides where it holds none of the simulation's objects
+// (an effect, which each machine shows): no line makes it
+namespace UnityEngine
+{
+    prefab Effect { }
+}

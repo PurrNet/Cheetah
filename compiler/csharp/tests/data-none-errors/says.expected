@@ -1,0 +1,5 @@
+# What a message advises, where the advice is the point: `<ID> <text>` (compiler/csharp/Cli/Program.cs, CheckErrors).
+
+PCS0536 so the caller's changes would be lost. Return its index (an `int`, -1 for none).
+PCS0536 What `First` returns can't be changed on this line. Store it in a local first: `Pot given = First();`
+PCS0536 Line 44 can change what `found` refers to. Finish using `found` before that line, or read `pots` again after it.

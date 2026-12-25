@@ -1,0 +1,276 @@
+settings
+{
+    title = "What an element of a list holds, changed where it is";
+    tickRate = 30;
+    maxPlayers = 2;
+}
+
+component Army
+{
+    int ticks;
+    int alive;
+    int sum;
+    int found;
+    int next;
+    int served;
+    List<Squad> squads = [];
+}
+
+[Tick]
+system Army_Run(mut Army army)
+{
+    army.ticks++;
+    if (army.ticks == 1) Army_Fill(army);
+    int at = army.ticks % army.squads.count;
+    for (int squadAt = 0; squadAt < army.squads.count; squadAt++)
+    {
+        for (int unitAt = 0; unitAt < army.squads[squadAt].men.count; unitAt++) army.squads[squadAt].men[unitAt].hp--;
+    }
+    for (int squadAt = 0; squadAt < army.squads.count; squadAt++)
+    {
+        for (int unitAt = 0; unitAt < army.squads[squadAt].men.count; unitAt++)
+        {
+            if (army.squads[squadAt].men[unitAt].hp > 0) continue;
+            army.squads[squadAt].men[unitAt].hp = 30 + army.squads[squadAt].id;
+            army.squads[squadAt].men[unitAt].name += "+";
+            army.squads[squadAt].men[unitAt].hits.Clear();
+        }
+        army.squads[squadAt].gear.label = "s" + army.squads[squadAt].men.count;
+    }
+    army.squads[at].men[0].hp += army.squads[at].men.count + army.squads[0].men[1].hp % 5;
+    army.squads[at].men[army.squads[at].men.count - 1].name = army.squads[0].men[0].name + at;
+    army.squads[at].men[army.squads[at].men.count - 1].hits.Add(army.ticks);
+    army.squads[army.squads.count - 1].men[army.squads[army.squads.count - 1].men.count - 2].hp += army.squads[army.squads.count - ((1 + at))].men[army.squads[army.squads.count - ((1 + at))].men.count - 1].hp % 3;
+    army.squads[at].men[1].hits.Add(army.squads[at].men.count);
+    army.squads[at].men[2].name = "p" + army.ticks % 10;
+    army.squads[at].gear.counts["ammo"] += 2;
+    army.squads[at].gear.counts["t" + army.ticks % 3] = army.ticks;
+    army.squads[at].gear.orders.Enqueue(army.ticks);
+    army.squads[Army_Following(army)].men[0].hp += 3;
+    army.squads[army.next].men[Army_Weight(army) % 3].name = "w" + Army_Weight(army);
+    if (army.ticks % 2 == 0 && army.squads[at].gear.seen.Add(army.ticks % 12)) army.found++;
+    if (army.squads[at].gear.orders.Count() > 4) army.served += army.squads[at].gear.orders.Dequeue();
+    if (army.squads[at].gear.seen.count > 8) army.squads[at].gear.seen.Clear();
+    if (army.ticks % 9 == 0) army.squads[at].gear = Gear { label = "new", counts = ["ammo": 1] };
+    if (army.ticks % 11 == 0) army.squads[at].men[0].hits = [army.ticks, 1];
+    if (army.squads[at].men[0].name.length > 12) army.squads[at].men[0].name = "u";
+    {
+        mut var taken = army.squads[at].men[1];
+        taken.Hurt(army.ticks % 4);
+        army.squads[at].men[1] = taken;
+    }
+    {
+        mut var taken = army.squads[at].men[2];
+        Army_Heal(taken, 2);
+        army.squads[at].men[2] = taken;
+    }
+    if (army.squads[at].men.count < 8) army.squads[at].men.Add(Unit { hp = army.ticks % 17 });
+    if (army.ticks % 5 == 0) army.squads[at].men.RemoveAt(1);
+    if (army.ticks % 7 == 0) army.squads[at].men.Insert(1, Unit { hp = 4, name = "in" });
+    for (int squadAt = 0; squadAt < army.squads.count; squadAt++)
+    {
+        for (int unitAt = 0; unitAt < army.squads[squadAt].men.count; unitAt++)
+        {
+            if (army.squads[squadAt].men[unitAt].hits.count > 6) army.squads[squadAt].men[unitAt].hits.RemoveAt(0);
+        }
+    }
+    Army_Count(army);
+}
+
+component Depot
+{
+    int ticks;
+    int sum;
+    Map<int, Squad> byId = [];
+    List<Squad> pair = [Squad { }, Squad { }];
+    List<Crate> crates = [];
+    List<List<Unit>> rows = [];
+}
+
+[Tick]
+system Depot_Run(mut Depot depot)
+{
+    depot.ticks++;
+    if (depot.ticks == 1) Depot_Fill(depot);
+    int key = depot.ticks % 3 * 2;
+    depot.byId[key].men.Add(Unit { hp = depot.ticks });
+    depot.byId[key].men[0].hp += 2;
+    depot.byId[key].men[0].hits.Add(depot.ticks);
+    depot.byId[key].gear.label += "k";
+    if (depot.byId[key].men.count > 6) depot.byId[key].men.Clear();
+    foreach (var entry in depot.byId)
+    {
+        for (int unitAt = 0; unitAt < depot.byId[entry.key].men.count; unitAt++) depot.byId[entry.key].men[unitAt].hp--;
+    }
+    foreach (var entry2 in depot.byId)
+    {
+        if (depot.byId[entry2.key].gear.label.length > 5) depot.byId[entry2.key].gear.label = "";
+    }
+    depot.pair[depot.ticks % 2].men.Add(Unit { hp = depot.ticks * 2 });
+    depot.pair[depot.ticks % 2].men[0].name = "a" + depot.ticks;
+    depot.pair[1].gear.counts["n"] = depot.ticks;
+    if (depot.pair[depot.ticks % 2].men.count > 5) depot.pair[depot.ticks % 2].men.RemoveAt(0);
+    depot.crates[depot.ticks % 3].parts.Add(depot.ticks);
+    depot.crates[depot.ticks % 3].parts[0] += depot.ticks;
+    if (depot.crates[depot.ticks % 3].parts.count > 5) depot.crates[depot.ticks % 3].parts.RemoveAt(1);
+    depot.rows[depot.ticks % 3][1].hp += depot.ticks;
+    depot.rows[depot.ticks % 3][0].hits.Add(depot.ticks);
+    depot.rows[depot.ticks % 3][0].name = "r" + depot.rows[0][1].hp;
+    if (depot.rows[depot.ticks % 3][0].hits.count > 4) depot.rows[depot.ticks % 3][0].hits.Clear();
+    depot.sum = 0;
+    for (int i = 0; i < 6; i += 2)
+    {
+        depot.sum = depot.sum * 31 + depot.byId[i].gear.label.length;
+        foreach (var unit in depot.byId[i].men) depot.sum = depot.sum * 31 + unit.hp + unit.hits.count;
+    }
+    foreach (var squad in depot.pair)
+    {
+        foreach (var unit in squad.men) depot.sum = depot.sum * 31 + unit.hp + unit.name.length;
+    }
+    foreach (var crate in depot.crates)
+    {
+        foreach (int part in crate.parts) depot.sum = depot.sum * 31 + part;
+    }
+    foreach (var row in depot.rows)
+    {
+        foreach (var unit in row) depot.sum = depot.sum * 31 + unit.hp + unit.name.length + unit.hits.count;
+    }
+}
+
+scene Main { }
+
+event(EarlySpawned) Game_Setup(with Main)
+{
+    Spawn(Army);
+    Spawn(Depot);
+}
+
+struct Squad
+{
+    int id;
+    List<Unit> men = [];
+    Gear gear = Gear { };
+}
+
+void Army_Fill(mut Army army)
+{
+    for (int i = 0; i < 4; i++)
+    {
+        mut var squad = Squad { id = i };
+        for (int k = 0; k < 3 + i; k++) squad.men.Add(Unit { hp = 10 * k + i });
+        squad.gear.counts["ammo"] = 5;
+        army.squads.Add(squad);
+    }
+}
+
+int Army_Following(mut Army army)
+{
+    army.next = (army.next + 1) % army.squads.count;
+    return army.next;
+}
+
+int Army_Weight(Army army)
+{
+    return army.squads.count * 2 + army.ticks % 3;
+}
+
+struct Gear
+{
+    string label = "";
+    Map<string, int> counts = [];
+    Set<int> seen = [];
+    Queue<int> orders = Queue<int> { };
+}
+
+void Army_Heal(mut Unit unit, int by)
+{
+    unit.hp += by;
+}
+
+struct Unit
+{
+    int hp = 20;
+    string name = "u";
+    List<int> hits = [];
+
+    mut void Hurt(int by)
+    {
+        hp -= by;
+        hits.Add(by);
+    }
+}
+
+void Army_Count(mut Army army)
+{
+    army.alive = 0;
+    army.sum = 0;
+    foreach (var squad in army.squads)
+    {
+        army.sum = army.sum * 31 + squad.gear.label.length + squad.gear.seen.count * 3 + squad.gear.orders.Count() * 5;
+        army.sum = army.sum * 31 + (squad.gear.counts.TryGet("ammo", out int ammo) ? ammo : -1) + squad.gear.counts.count;
+        foreach (var unit in squad.men)
+        {
+            if (unit.hp > 0) army.alive++;
+            army.sum = army.sum * 31 + unit.hp + unit.name.length * 7;
+            foreach (int hit in unit.hits) army.sum = army.sum * 31 + hit;
+        }
+    }
+}
+
+struct Crate
+{
+    int weight;
+    List<int> parts;
+}
+
+void Depot_Fill(mut Depot depot)
+{
+    for (int i = 0; i < 3; i++)
+    {
+        depot.byId[i * 2] = Squad { id = i };
+        depot.crates.Add(Crate { weight = i, parts = [i] });
+        depot.rows.Add([Unit { }, Unit { hp = i }]);
+    }
+}
+
+// .NET's Queue<T>: a list, and the place of its first element beside it, so that taking one moves nothing. What
+// was taken is dropped once it is half of the list (and 16 at least): each element is moved once at most.
+// An empty queue gives the type's zero where .NET throws.
+[InPlace]
+struct Queue<T>
+{
+    List<T> items;
+    int head;
+
+    int Count() { return items.count - head; }
+    mut void Enqueue(T item) { items.Add(item); }
+    T Peek()
+    {
+        T none = default;
+        return head < items.count ? items[head] : none;
+    }
+    mut T Dequeue()
+    {
+        mut T item = default;
+        if (head >= items.count) return item;
+        item = items[head];
+        head += 1;
+        if (head == items.count)
+        {
+            items.Clear();
+            head = 0;
+        }
+        else if (head >= 16 && head * 2 >= items.count)
+        {
+            for (int i = head; i < items.count; i++) items[i - head] = items[i];
+            items.Resize(items.count - head);
+            head = 0;
+        }
+        return item;
+    }
+    mut void Clear()
+    {
+        items.Clear();
+        head = 0;
+    }
+}

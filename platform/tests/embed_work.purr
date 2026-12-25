@@ -1,0 +1,150 @@
+// platform/tests/embed_work.c starts these workers through purr/embed.h, as another program would
+// (purr_embed_work), and local code starts one of them itself.
+settings { tickRate = 30; }
+
+scene Main { }
+
+struct Point { float x; float y; }
+
+struct MeshInput
+{
+    int seed;
+    List<Point> points;
+    string name;
+    Map<string, int> weights;
+    Set<int> skip;
+}
+
+struct MeshData
+{
+    List<float> heights;
+    string label;
+    int total;
+    List<string> words;
+}
+
+// Text, lists, a map and a set in a struct, and a number beside it; a struct of lists and text back
+[Embed]
+local worker MeshData Build(MeshInput input, int scale)
+{
+    mut MeshData made = MeshData { label = input.name + " built", total = input.seed };
+    for (var i = 0; i < input.points.count; i++)
+    {
+        if (input.skip.Has(i)) continue;
+        made.heights.Add((input.points[i].x + input.points[i].y) * float(scale));
+    }
+    foreach (var e in input.weights)
+    {
+        made.total += e.value;
+        made.words.Add(e.key);
+    }
+    return made;
+}
+
+// A list in and a number back; local code calls it too (Adding)
+[Embed]
+local worker int Sum(List<int> values)
+{
+    mut var total = 0;
+    for (var i = 0; i < values.count; i++) total += values[i];
+    return total;
+}
+
+// Text back alone, from nothing
+[Embed]
+local worker string Hello()
+{
+    return "hello from a worker";
+}
+
+// Nothing in and nothing back
+[Embed]
+local worker void Nothing()
+{
+}
+
+// A grid in, read only
+[Embed]
+local worker int Lit(Grid2<byte> cells, int above)
+{
+    mut var count = 0;
+    foreach (var at in cells) if (int(cells[at]) > above) count++;
+    return count;
+}
+
+// A value that may not be there, in and back: given and read as a `T?` field is, the value and whether there is one
+[Embed]
+local worker Point? Find(List<Point> points, float? above)
+{
+    for (var i = 0; i < points.count; i++)
+    {
+        if (points[i].x > (above ?? 0.0)) return points[i];
+    }
+    return null;
+}
+
+// ...and text that may not be
+[Embed]
+local worker string? Named(string? name, int times)
+{
+    if (name == null || times <= 0) return null;
+    mut var made = "";
+    for (var i = 0; i < times; i++) made += name ?? "";
+    return made;
+}
+
+// One that can fail: what it gave, or why it gave nothing
+enum Refusal { None, Empty, TooLong }
+
+struct Why { Refusal refusal; string said; }
+
+[Embed]
+local worker string Checked(string value) fails Why
+{
+    if (value.length == 0) fail Why { refusal = Refusal.Empty, said = "nothing to check" };
+    if (value.length > 4) fail Why { refusal = Refusal.TooLong, said = value + " is too long" };
+    return value + "?";
+}
+
+[Embed]
+local worker void Even(int value) fails Refusal
+{
+    if (value % 2 != 0) fail Refusal.TooLong;
+}
+
+// A worker another program doesn't start: it isn't in the schema's workers
+local worker int Private(int value)
+{
+    return value + 1;
+}
+
+// Local code's own call of a worker another program starts too: its result in this machine's state, which the packet
+// carries
+local singleton Added
+{
+    int total;
+    bool started;
+    bool done;
+}
+
+async void Add(mut Added added)
+{
+    added.total = await Sum([1, 2, 3, 4]) + await Private(0);
+    added.done = true;
+}
+
+view Adding(mut Added added)
+{
+    if (added.started) return;
+    added.started = true;
+    Add(added);
+}
+
+// Large list in and out through a counted loop (tests owned capture, move-return, zero-copy result lifetime and cancellation).
+[Embed]
+local worker List<float> ScaleList(List<float> values, float scale)
+{
+    mut List<float> copy = values;
+    for (int i = 0; i < copy.count; i++) copy[i] = copy[i] * scale + 1.0;
+    return copy;
+}

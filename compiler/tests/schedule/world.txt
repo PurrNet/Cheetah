@@ -1,0 +1,34 @@
+world: 6 systems each tick, 2 stages deep; 6 can run alongside others.
+A system starts once everything it runs after is done.
+
+stage 1  Aim  (per entity)
+         writes TestTransform
+         alongside Heal, Drain, Rust, Rest
+stage 1  Heal  (per entity)
+         reads Healer
+         reads any entity's Armor, through World
+         writes any entity's Health, through World
+         on one thread: it sets Health through its World, on any entity, and that is most of what its entities do (world.purr:61)
+         alongside Aim, Chase, Rest
+stage 1  Rest  (per entity)
+         reads any entity's Idle, through World
+         alongside Aim, Chase, Heal, Drain, Rust
+
+stage 2  Chase  (per entity)
+         reads Runner
+         writes TestTransform
+         reads any entity's TestTransform, through World
+         on one thread: it changes TestTransform and reads other entities' through its World or a query: through an 'Entity<Turret>' it would read none of its own entities', and could run across threads (world.purr:53)
+         after Aim: it writes TestTransform, which this reads: through an 'Entity<Runner>' this would read none it writes
+         alongside Heal, Drain, Rust, Rest
+stage 2  Drain  (per entity)
+         writes Health
+         after Heal: both write Health
+         alongside Aim, Chase, Rust, Rest
+stage 2  Rust  (per entity)
+         writes Armor
+         after Heal: it reads Armor, which this writes
+         alongside Aim, Chase, Drain, Rest
+
+Event handlers, at the end of the tick, as their events are sent:
+         EarlySpawned: Setup

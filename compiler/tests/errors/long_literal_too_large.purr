@@ -1,0 +1,5 @@
+// expect: integer '9223372036854775808' is too large for long
+// expect: use a value up to 9223372036854775807, or a double with a 'd' suffix
+scene Main { }
+
+const long MOST = 9223372036854775808;

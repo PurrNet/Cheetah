@@ -1,0 +1,5 @@
+// expect: 'Save' accesses the filesystem, so only local code can call it
+scene Main { }
+void Write() { File.Delete("save")!; }
+void Save() { Write(); }
+event(EarlySpawned) Setup(with Main) { Save(); }

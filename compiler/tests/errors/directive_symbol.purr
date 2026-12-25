@@ -1,0 +1,4 @@
+// expect: unknown symbol 'PURR_0_3'
+scene Main { }
+#if PURR_0_3
+#endif

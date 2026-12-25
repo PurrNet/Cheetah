@@ -1,0 +1,3 @@
+// expect: RetargetMap has no static method 'Bake', only Create
+Animation Convert(Animation source, Skeleton target) fails IOError { return try RetargetMap.Bake(source, target); }
+scene Main { }

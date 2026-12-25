@@ -1,0 +1,51 @@
+// A match for the package's test of one-way platforms that let a body through as one (OneWay.group, Unity's Use One Way
+// Grouping; one_way_grouped_test.c), with bodies of two boxes half a meter wide, one above and beside the other. Each is
+// sent up so its upper box lands on the platform (0.4 thick, its middle at 0) while the lower is still inside it. The
+// even lanes' platforms have no group, the odd ones' have.
+
+using Box2D;
+
+scene Main { }
+
+component Lane
+{
+    int number;
+}
+
+// A box that rests on lane 1's platform all along
+component Bystander { }
+
+singleton Made
+{
+    int ticks;
+}
+
+system Arrange(mut Made made)
+{
+    made.ticks += 1;
+    if (made.ticks > 1) return;
+    for (int i = 0; i < 8; i++)
+    {
+        float x = i * 30;
+        int group = i % 2;
+        // 0, 1: one platform. 2, 3: two shapes of one body and group, one over each box. 4, 5: two shapes, a group of its
+        // own each. 6, 7: a second shape 3 over the first, which a body standing on the first jumps its head into
+        Entity platform = Spawn(Body { type = BodyType.Static, position = float2(x, 0) },
+            Box { size = float2(i == 2 || i == 3 || i == 4 || i == 5 ? 1 : 10, 0.4) }, OneWay { group = group });
+        if (i >= 2 && i <= 5)
+            Spawn(Part { of = platform }, Box { size = float2(1, 0.4), offset = float2(2, 0) }, OneWay { group = i == 5 ? 2 : group });
+        if (i >= 6)
+            Spawn(Part { of = platform }, Box { size = float2(1, 0.4), offset = float2(0, 3) }, OneWay { group = group });
+        bool stands = i >= 6;
+        Entity jumper = Spawn(Body { position = float2(x, stands ? 0.45 : -2), velocity = float2(0, stands ? 0 : 6.4), fixedRotation = true,
+            sleepSpeed = 0 }, Box { size = float2(0.5, 0.5) }, Lane { number = i });
+        Spawn(Part { of = jumper }, Box { size = float2(0.5, 0.5), offset = stands ? float2(0, 2.3) : float2(2, 0.6) });
+    }
+    Spawn(Body { position = float2(34, 0.45) }, Box { size = float2(0.5, 0.5) }, Bystander);
+}
+
+[Before(PhysicsStages.Step)]
+system Jump(mut Body body, Lane lane, Made made)
+{
+    if (made.ticks == 20 && lane.number >= 6) body.velocity = float2(0, 3);
+}

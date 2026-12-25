@@ -1,0 +1,24 @@
+// What a machine hears of the made events of compiler/csharp/tests/identity-effects-invoked: the Mine's blast, made by
+// the method `Invoke` runs later, a View handed the place it is made at and the Mine's count of blasts, which a local
+// handler counts by its line's number (identity_effects_invoked_test.c), as the runner picks the lambda to play.
+
+local singleton BlastsHeard
+{
+    int blasts;     // Mine.Blow's (line 2090796622)
+    float3 at;      // ...where the last was made
+    Entity by;      // ...by which entity
+    int handed;     // ...and the count of blasts it was handed
+    int others;     // A line no effect of this game's: none should be heard
+}
+
+local event(PurrShown_Game_float3_int heard) HearBlast(mut BlastsHeard total)
+{
+    if (heard.line == 2090796622) {
+        total.blasts += 1;
+        total.at = heard.a0;
+        total.by = heard.self;
+        total.handed = heard.a1;
+    } else {
+        total.others += 1;
+    }
+}

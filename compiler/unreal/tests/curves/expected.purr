@@ -1,0 +1,472 @@
+// Generated from the project's simulated C++ by purr. Do not edit: edit the C++.
+settings { title = "curves"; tickRate = 60; maxPlayers = 16; zUp = true; meter = 100; }
+scene Main { }
+
+component ASimulatedActor
+{
+}
+
+struct FLinearColor
+{
+    float R = 0;
+    float G = 0;
+    float B = 0;
+    float A = 0;
+}
+
+enum EPurrCurveHow { Linear, Constant, Cubic, Weighted }
+struct FPurrCurveKey
+{
+    float Time = 0;
+    float Value = 0;
+    float Leave = 0;
+    float Arrive = 0;
+    float LeaveAt = 0;
+    float ArriveAt = 0;
+    EPurrCurveHow How = EPurrCurveHow.Linear;
+}
+
+struct FPurrCurve
+{
+    int First = 0;
+    int Num = 0;
+    int Before = 4;
+    int After = 4;
+    float Default = 0;
+    bool bDefault = false;
+}
+
+data UCurveBase
+{
+    List<FPurrCurveKey> PurrKeys;
+    List<FPurrCurve> PurrCurves;
+    List<float> PurrAdjusts;
+}
+
+data URampSpec
+{
+    UCurveBase Falloff;
+    UCurveBase Recoil;
+}
+
+struct FRampStep
+{
+    UCurveBase Rise;
+    int Ticks = 0;
+}
+
+component ARamp
+{
+    List<UCurveBase> Drawn;
+    UCurveBase Curve;
+    UCurveBase Path;
+    UCurveBase Way;
+    List<UCurveBase> Glows;
+    List<UCurveBase> Tints;
+    UCurveBase Rich;
+    URampSpec Spec;
+    FRampStep Step;
+    bool bSays = true;
+    UCurveBase Now;
+    List<float> Values;
+    List<float3> Places;
+    List<FLinearColor> Colors;
+    float Sent = 0;
+}
+
+FLinearColor FLinearColor_LinearRGBToHSV(FLinearColor self)
+{
+    float Least = Math.Min(Math.Min(self.R, self.G), self.B);
+    float Most = Math.Max(Math.Max(self.R, self.G), self.B);
+    float Range = Most - Least;
+    if (Most <= 0)
+    {
+        return FLinearColor { R = float(0), G = float(0), B = float(0), A = self.A };
+    }
+    float Hue = (Most == Least) ? 0.0 : (Most == self.R) ? UnrealFmod((self.G - self.B) / Range * 60.0 + 360.0, 360.0) : (Most == self.G) ? (self.B - self.R) / Range * 60.0 + 120.0 : (self.R - self.G) / Range * 60.0 + 240.0;
+    float purrGiven1 = Range / Most;
+    return FLinearColor { R = Hue, G = purrGiven1, B = Most, A = self.A };
+}
+
+FLinearColor FLinearColor_HSVToLinearRGB(FLinearColor self)
+{
+    mut float Hue = UnrealFmod(self.R, 360.0);
+    if (Hue < 0)
+    {
+        Hue += 360.0;
+    }
+    float Saturation = Math.Clamp(self.G, 0.0, 1.0);
+    float Sixth = Hue / 60.0;
+    int Which = int(Sixth);
+    float Past = Sixth - float(Which);
+    float Low = self.B * (1.0 - Saturation);
+    float Falls = self.B * (1.0 - Past * Saturation);
+    float Rises = self.B * (1.0 - (1.0 - Past) * Saturation);
+    switch (Which % 6)
+    {
+        case 0:
+            return FLinearColor { R = self.B, G = Rises, B = Low, A = self.A };
+        case 1:
+            return FLinearColor { R = Falls, G = self.B, B = Low, A = self.A };
+        case 2:
+            return FLinearColor { R = Low, G = self.B, B = Rises, A = self.A };
+        case 3:
+            return FLinearColor { R = Low, G = Falls, B = self.B, A = self.A };
+        case 4:
+            return FLinearColor { R = Rises, G = Low, B = self.B, A = self.A };
+        default:
+            return FLinearColor { R = self.B, G = Low, B = Falls, A = self.A };
+    }
+}
+
+float UCurveBase_PurrAlong(float X1, float X2, float Alpha)
+{
+    float C1 = 3 * X1;
+    float C2 = 3 * (X2 - 2 * X1);
+    float C3 = 1 - 3 * X2 + 3 * X1;
+    mut float Low = 0;
+    mut float High = 1;
+    float Turns = C2 * C2 - 3 * C3 * C1;
+    if (((X1 < 0) || (X1 > 1) || (X2 < 0) || (X2 > 1)) && (Turns > 0))
+    {
+        float Q = -(C2 + ((C2 < 0) ? -Math.Sqrt(Turns) : Math.Sqrt(Turns)));
+        float A = (C3 == 0) ? -1.0 : Q / (3 * C3);
+        float B = (Q == 0) ? -1.0 : C1 / Q;
+        float Late = Math.Max(A, B);
+        float Soon = Math.Min(A, B);
+        if ((Late > 0) && (Late < 1))
+        {
+            if (((C3 * Late + C2) * Late + C1) * Late <= Alpha)
+            {
+                Low = Late;
+            }
+            else
+            {
+                High = Late;
+            }
+        }
+        if ((Low == 0) && (Soon > 0) && (Soon < 1))
+        {
+            if (((C3 * Soon + C2) * Soon + C1) * Soon <= Alpha)
+            {
+                Low = Soon;
+            }
+            else
+            {
+                High = Soon;
+            }
+        }
+    }
+    for (mut int Half = 0; Half < 24; Half++)
+    {
+        float Mid = (Low + High) * 0.5;
+        if (((C3 * Mid + C2) * Mid + C1) * Mid <= Alpha)
+        {
+            Low = Mid;
+        }
+        else
+        {
+            High = Mid;
+        }
+    }
+    return (Low + High) * 0.5;
+}
+
+float UCurveBase_PurrAt(UCurveBase self, int Which, float InTime, float InDefault)
+{
+    FPurrCurve Its = self.PurrCurves[Which];
+    if (Its.Num == 0)
+    {
+        return Its.bDefault ? Its.Default : InDefault;
+    }
+    int End = Its.First + Its.Num - 1;
+    float Min = self.PurrKeys[Its.First].Time;
+    float Max = self.PurrKeys[End].Time;
+    mut float At = InTime;
+    mut float Offset = 0;
+    int Past = (At <= Min) ? Its.Before : (At >= Max) ? Its.After : 4;
+    if ((Past < 3) && (Min < Max))
+    {
+        float Lasts = Max - Min;
+        mut int Times = 0;
+        if (At > Max)
+        {
+            Times = int(Math.Floor((Max - At) / Lasts));
+            At = At + Lasts * Times;
+        }
+        else
+        {
+            if (At < Min)
+            {
+                Times = int(Math.Floor((At - Min) / Lasts));
+                At = At - Lasts * Times;
+            }
+        }
+        if ((At == Max) && (InTime < Min))
+        {
+            At = Min;
+        }
+        if ((At == Min) && (InTime > Max))
+        {
+            At = Max;
+        }
+        if (Past == 1)
+        {
+            Offset = (self.PurrKeys[End].Value - self.PurrKeys[Its.First].Value) * ((InTime <= Min) ? Times : -Times);
+        }
+        if ((Past == 2) && (Times % 2 != 0))
+        {
+            At = Min + (Max - At);
+        }
+    }
+    if ((Its.Num < 2) || (At < Min) || !(At <= Max))
+    {
+        bool bBefore = (Its.Num < 2) || (At < Min);
+        int From = bBefore ? Its.First : End;
+        int To = bBefore ? Its.First + 1 : End - 1;
+        float Value = self.PurrKeys[From].Value;
+        if ((Its.Num < 2) || ((bBefore ? Its.Before : Its.After) != 3) || (Math.Abs(self.PurrKeys[To].Time - self.PurrKeys[From].Time) <= 0.00000001))
+        {
+            return Value;
+        }
+        return (self.PurrKeys[To].Value - Value) / (self.PurrKeys[To].Time - self.PurrKeys[From].Time) * (At - self.PurrKeys[From].Time) + Value;
+    }
+    mut int Next = Its.First + 1;
+    mut int Left = Its.Num - 2;
+    while (Left > 0)
+    {
+        int Half = Left / 2;
+        if (At >= self.PurrKeys[Next + Half].Time)
+        {
+            Next += Half + 1;
+            Left -= Half + 1;
+        }
+        else
+        {
+            Left = Half;
+        }
+    }
+    FPurrCurveKey A = self.PurrKeys[Next - 1];
+    float Until = self.PurrKeys[Next].Time;
+    float Then = self.PurrKeys[Next].Value;
+    if (!(Until - A.Time > 0))
+    {
+        return A.Value + Offset;
+    }
+    if (A.How == EPurrCurveHow.Constant)
+    {
+        return ((At < Until) ? A.Value : Then) + Offset;
+    }
+    mut float Along = (At - A.Time) / (Until - A.Time);
+    if (A.How == EPurrCurveHow.Linear)
+    {
+        return Math.Lerp(A.Value, Then, Along) + Offset;
+    }
+    if (A.How == EPurrCurveHow.Weighted)
+    {
+        Along = UCurveBase_PurrAlong(A.LeaveAt, A.ArriveAt, Along);
+    }
+    float Middle = Math.Lerp(A.Leave, A.Arrive, Along);
+    return Math.Lerp(Math.Lerp(Math.Lerp(A.Value, A.Leave, Along), Middle, Along), Math.Lerp(Middle, Math.Lerp(A.Arrive, Then, Along), Along), Along) + Offset;
+}
+
+void UCurveBase_GetTimeRange(UCurveBase self, mut float MinTime, mut float MaxTime)
+{
+    MinTime = 0;
+    MaxTime = 0;
+    for (mut int i = 0; i < self.PurrCurves.count; i++)
+    {
+        FPurrCurve Its = self.PurrCurves[i];
+        float First = (Its.Num != 0) ? self.PurrKeys[Its.First].Time : 0.0;
+        float Last = (Its.Num != 0) ? self.PurrKeys[Its.First + Its.Num - 1].Time : 0.0;
+        MinTime = (i != 0) ? Math.Min(MinTime, First) : First;
+        MaxTime = (i != 0) ? Math.Max(MaxTime, Last) : Last;
+    }
+}
+
+FLinearColor UCurveBase_PurrDrawn(UCurveBase self, float InTime)
+{
+    float purrGiven1 = UCurveBase_PurrAt(self, 0, InTime, 0);
+    float purrGiven2 = UCurveBase_PurrAt(self, 1, InTime, 0);
+    float purrGiven3 = UCurveBase_PurrAt(self, 2, InTime, 0);
+    float purrGiven4 = (self.PurrCurves[3].Num != 0) ? UCurveBase_PurrAt(self, 3, InTime, 0) : 1.0;
+    return FLinearColor { R = purrGiven1, G = purrGiven2, B = purrGiven3, A = purrGiven4 };
+}
+
+FLinearColor UCurveBase_PurrColor(UCurveBase self, float InTime, bool bClamps)
+{
+    FLinearColor Is = UCurveBase_PurrDrawn(self, InTime);
+    if (self.PurrAdjusts.count == 0)
+    {
+        return Is;
+    }
+    mut FLinearColor Hsv = FLinearColor_LinearRGBToHSV(Is);
+    Hsv.B *= self.PurrAdjusts[2];
+    if (!UnrealIsNearlyEqual(self.PurrAdjusts[3], 1.0, 1.0e-4) && (self.PurrAdjusts[3] != 0))
+    {
+        Hsv.B = Math.Pow(Hsv.B, self.PurrAdjusts[3]);
+    }
+    if (!(Math.Abs(self.PurrAdjusts[4]) <= 1.0e-4))
+    {
+        Hsv.G += Math.Clamp(self.PurrAdjusts[4], 0.0, 1.0) * 0.5 * Math.Pow(1.0 - Hsv.G, 5.0);
+    }
+    Hsv.G *= self.PurrAdjusts[1];
+    Hsv.R += self.PurrAdjusts[0];
+    if (bClamps || (Math.Max(Math.Max(Is.R, Is.G), Is.B) < 1.0 + 1.0e-4))
+    {
+        Hsv.B = Math.Clamp(Hsv.B, 0.0, 1.0);
+    }
+    mut FLinearColor Out = FLinearColor_HSVToLinearRGB(Hsv);
+    Out.A = Math.Lerp(self.PurrAdjusts[5], self.PurrAdjusts[6], Is.A);
+    return Out;
+}
+
+float FRichCurve_Eval(UCurveBase self, float InTime, float InDefaultValue)
+{
+    return UCurveBase_PurrAt(self, 0, InTime, InDefaultValue);
+}
+
+int FRichCurve_GetNumKeys(UCurveBase self)
+{
+    return self.PurrKeys.count;
+}
+
+bool FRichCurve_IsEmpty(UCurveBase self)
+{
+    return self.PurrKeys.count == 0;
+}
+
+UCurveBase FRuntimeFloatCurve_GetRichCurveConst(UCurveBase self)
+{
+    return self;
+}
+
+UCurveBase FRuntimeFloatCurve_GetRichCurve(UCurveBase self)
+{
+    return self;
+}
+
+float3 FRuntimeVectorCurve_GetValue(UCurveBase self, float InTime)
+{
+    return float3(UCurveBase_PurrAt(self, 0, InTime, 0), UCurveBase_PurrAt(self, 1, InTime, 0), UCurveBase_PurrAt(self, 2, InTime, 0));
+}
+
+float UCurveFloat_GetFloatValue(UCurveBase self, float InTime)
+{
+    return UCurveBase_PurrAt(self, 0, InTime, 0);
+}
+
+float3 UCurveVector_GetVectorValue(UCurveBase self, float InTime)
+{
+    return float3(UCurveBase_PurrAt(self, 0, InTime, 0), UCurveBase_PurrAt(self, 1, InTime, 0), UCurveBase_PurrAt(self, 2, InTime, 0));
+}
+
+FLinearColor FRuntimeCurveLinearColor_GetLinearColorValue(UCurveBase self, float InTime)
+{
+    return UCurveBase_PurrColor(self, InTime, false);
+}
+
+FLinearColor UCurveLinearColor_GetLinearColorValue(UCurveBase self, float InTime)
+{
+    return UCurveBase_PurrColor(self, InTime, false);
+}
+
+FLinearColor UCurveLinearColor_GetClampedLinearColorValue(UCurveBase self, float InTime)
+{
+    return UCurveBase_PurrColor(self, InTime, true);
+}
+
+FLinearColor UCurveLinearColor_GetUnadjustedLinearColorValue(UCurveBase self, float InTime)
+{
+    return UCurveBase_PurrDrawn(self, InTime);
+}
+
+[Tick]
+system ARamp_Think(mut ARamp self, Time purrTime)
+{
+    if (purrTime.tick != 2)
+    {
+        return;
+    }
+    ARamp_Work(self);
+    self.Now = self.Drawn[self.Drawn.count - 1];
+    if (!self.bSays)
+    {
+        return;
+    }
+    foreach (var Value in self.Values)
+    {
+        Debug.Log($"{double(Value):F4}");
+    }
+    foreach (var Place in self.Places)
+    {
+        Debug.Log($"{UnrealText(Place)}");
+    }
+    foreach (var Color_ in self.Colors)
+    {
+        Debug.Log($"{double(Color_.R):F4} {double(Color_.G):F4} {double(Color_.B):F4} {double(Color_.A):F4}");
+    }
+}
+
+void ARamp_Work(mut ARamp self)
+{
+    foreach (var One in self.Drawn)
+    {
+        for (mut float Time = -2.5; Time < 5; Time += 0.25)
+        {
+            self.Values.Add(ARamp_At(One, Time));
+        }
+    }
+    List<float> Times = [-1, 0, 0.3, 1, 2];
+    foreach (var Time in Times)
+    {
+        self.Values.Add(ARamp_Shot(self.Curve, Time));
+        self.Values.Add(ARamp_Shot(self.Spec.Recoil, Time));
+        self.Values.Add(FRichCurve_Eval(FRuntimeFloatCurve_GetRichCurveConst(self.Spec.Falloff), Time, 7));
+        self.Values.Add(FRichCurve_Eval(FRuntimeFloatCurve_GetRichCurve(self.Step.Rise), Time, 0));
+        self.Values.Add(FRichCurve_Eval(self.Rich, Time, 3) + FRichCurve_Eval(self.Curve, Time, 0));
+        self.Places.Add(UCurveVector_GetVectorValue(self.Path, Time));
+        self.Places.Add(FRuntimeVectorCurve_GetValue(self.Way, Time));
+        foreach (var Glow in self.Glows)
+        {
+            self.Colors.Add(UCurveLinearColor_GetLinearColorValue(Glow, Time));
+            self.Colors.Add(UCurveLinearColor_GetClampedLinearColorValue(Glow, Time));
+            self.Colors.Add(UCurveLinearColor_GetUnadjustedLinearColorValue(Glow, Time));
+        }
+        foreach (var Tint in self.Tints)
+        {
+            self.Colors.Add(FRuntimeCurveLinearColor_GetLinearColorValue(Tint, Time));
+        }
+    }
+    mut float From = 0;
+    mut float To = 0;
+    UCurveBase_GetTimeRange(self.Curve, From, To);
+    self.Values.Add(From);
+    self.Values.Add(To);
+    self.Values.Add(FRichCurve_GetNumKeys(self.Rich));
+    self.Values.Add(FRichCurve_IsEmpty(self.Rich) ? 1 : 0);
+}
+
+command(UCurveBase Of, UCurveBase And, float Time) ARamp_Use(PlayerID Sender, mut ARamp self)
+{
+    self.Now = And;
+    self.Sent = ARamp_Shot(Of, Time) + ARamp_At(And, Time);
+}
+
+float ARamp_At(UCurveBase Of, float Time)
+{
+    return FRichCurve_Eval(FRuntimeFloatCurve_GetRichCurveConst(Of), Time, 0);
+}
+
+float ARamp_Shot(UCurveBase Of, float Time)
+{
+    return Of != default ? UCurveFloat_GetFloatValue(Of, Time) : -1.0;
+}
+
+float UnrealFmod(float x, float y) { return float(double(x) - double(y) * Math.Trunc(double(x) / double(y))); }
+bool UnrealIsNearlyEqual(float a, float b, float by) { return Math.Abs(a - b) <= by; }
+string UnrealText(float2 v) { return $"X={double(v.x):F3} Y={double(v.y):F3}"; }
+string UnrealText(float3 v) { return $"X={double(v.x):F3} Y={double(v.y):F3} Z={double(v.z):F3}"; }
+string UnrealText(float4 v) { return $"X={double(v.x):F3} Y={double(v.y):F3} Z={double(v.z):F3} W={double(v.w):F3}"; }
+string UnrealText(int2 v) { return $"X={v.x} Y={v.y}"; }
+string UnrealText(int3 v) { return $"X={v.x} Y={v.y} Z={v.z}"; }

@@ -1,0 +1,37 @@
+entity_of_put_off: 4 systems each tick, 4 stages deep; none can run at the same time.
+A system starts once everything it runs after is done.
+
+stage 1  Shoot  (per entity)
+         reads Gun
+         reads any entity's Armor, through World
+         writes Health of entities with Marked, through World
+         across threads: what its entities change of Health through its World is changed after them, each entity's changes in their order
+         alongside nothing
+
+stage 2  Finish  (per entity)
+         reads Gun
+         writes Health of entities with Marked, through World
+         across threads: what its entities change of Health through its World is changed after them, each entity's changes in their order
+         after Shoot: both write Health of a (Marked, Health, Armor)
+         alongside nothing
+
+stage 3  Leech  (per entity)
+         reads Gun
+         writes Health of entities with Armor, through World
+         across threads: what its entities change of Health through its World is changed after them, each entity's changes in their order
+         after Shoot: both write Health of a (Marked, Health, Armor) (and through Finish)
+         after Finish: both write Health of a (Marked, Health, Armor)
+         alongside nothing
+
+stage 4  Said  (per entity)
+         reads Gun
+         reads Armor of entities with Marked, through World
+         writes Health of entities with Marked, through World
+         across threads: what its entities change of Health through its World is changed after them, each entity's changes in their order
+         after Shoot: both write Health of a (Marked, Health, Armor) (and through Finish)
+         after Finish: both write Health of a (Marked, Health, Armor) (and through Leech)
+         after Leech: both write Health of a (Marked, Health, Armor)
+         alongside nothing
+
+Event handlers, at the end of the tick, as their events are sent:
+         EarlySpawned: Setup

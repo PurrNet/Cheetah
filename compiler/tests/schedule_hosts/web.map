@@ -1,0 +1,19 @@
+host	web
+3	C:/Yard/src/mark.ts	4	1
+5	C:/Yard/src/mark.ts	5	5
+8	C:/Yard/src/turret.ts	4	1
+10	C:/Yard/src/turret.ts	5	5
+13	C:/Yard/src/mark.ts	2	1
+15	C:/Yard/src/turret.ts	9	5
+18	C:/Yard/src/turret.ts	10	9
+24	C:/Yard/src/turret.ts	13	5
+29	C:/Yard/src/turret.ts	18	5
+31	C:/Yard/src/turret.ts	20	9
+34	C:/Yard/src/mark.ts	8	5
+39	C:/Yard/src/mark.ts	12	5
+44		0	0
+name	Turret_Hit	Turret.hit	C:/Yard/src/turret.ts	9	13
+name	Turret_Work	Turret.work	C:/Yard/src/turret.ts	14	5
+name	Turret_Turn	Turret.turn	C:/Yard/src/turret.ts	19	5
+name	Mark_Struck	Mark.struck	C:/Yard/src/mark.ts	9	5
+name	Mark_Show	Mark.show	C:/Yard/src/mark.ts	13	5

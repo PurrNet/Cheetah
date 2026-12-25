@@ -1,0 +1,7 @@
+// expect: 'Devices' is a type, not a value. Take a 'Devices devices' parameter
+component Walker { float x; }
+scene Main { }
+system Walk(mut Walker w)
+{
+    if (Devices.keyboard.space.down) w.x += 1;
+}

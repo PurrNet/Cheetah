@@ -1,0 +1,6 @@
+# What a message advises, where the advice is the point: `<ID> <text>`, a diagnostic of that id whose message has
+# the text (compiler/csharp/Cli/Program.cs, CheckErrors). Deck.cs raises each.
+
+PCS0534 `card` is already stored elsewhere, so it can't also go in `held`.
+PCS0534 To move it, take it out first (`var moved = deck[0]; deck.RemoveAt(0);`), then store `moved`.
+PCS0534 To move them, add `deck.Clear();` on the next line.

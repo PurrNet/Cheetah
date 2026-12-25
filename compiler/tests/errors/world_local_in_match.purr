@@ -1,0 +1,6 @@
+// expect: match code can't use 'Spark', which is local: 'ReadLocal' reads it through its World
+component Spark { int life; }
+component Health { int value; }
+scene Main { }
+bool ReadLocal(World world, LocalEntity target) { return world.Has<Spark>(target); }
+system Read(World world, with Health) { if (ReadLocal(world, default)) return; }

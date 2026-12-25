@@ -1,0 +1,23 @@
+using System.Collections.Generic;
+using Godot;
+using PurrNet.Cheetah;
+
+// Test-only: heard_log.gd in C#. What this machine heard since it was last asked (shown_same.gd), in order.
+public partial class HeardLog : Node
+{
+    public static readonly List<string> Lines = new List<string>();
+
+    [Export] public Node Caller;
+
+    // How many the match has while an event is being heard
+    public static int Callers() => Match.FindAll<Caller>().Count;
+
+    public string take_heard()
+    {
+        string said = string.Join("\n", Lines);
+        foreach (var caller in Match.FindAll<Caller>()) said += "\nfound " + caller.Name;
+        foreach (var node in Match.FindAll<SimulatedIdentity>()) said += "\nof the match " + node.Name;
+        Lines.Clear();
+        return said;
+    }
+}

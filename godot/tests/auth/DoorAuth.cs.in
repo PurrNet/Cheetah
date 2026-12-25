@@ -1,0 +1,42 @@
+// Who may join the C# demo's copy in the tests: door_auth.gd's check, in C# (run.cmake puts it in the project and
+// names it in the demo's [assembly: Settings(...)])
+using System;
+using System.Collections.Generic;
+using System.Threading.Tasks;
+using PurrNet.Cheetah;
+
+namespace Door
+{
+    public struct Ticket
+    {
+        public string said, of;
+    }
+
+    public sealed class DoorAuth : MatchAuthenticator<Ticket>
+    {
+        public static string word = "open", account = "host";
+        public static readonly List<string> asked = new();
+
+        public DoorAuth()
+        {
+            var shut = Environment.GetEnvironmentVariable("DOOR_SHUT"); // As one that needs a key the machine hasn't
+            if (!string.IsNullOrEmpty(shut)) throw new InvalidOperationException(shut);
+        }
+
+        protected override async Task<Ticket> GetClientPayload()
+        {
+            await Task.Delay(100);
+            if (word == "none") throw new InvalidOperationException("The store isn't running: start it, then join.");
+            return new Ticket { said = word, of = account };
+        }
+
+        protected override async Task<AuthenticationResult> ValidateClientPayload(Ticket ticket)
+        {
+            asked.Add(ticket.said);
+            await Task.Delay(100);
+            if (ticket.said == "crash") throw new InvalidOperationException("the store is down");
+            if (ticket.said != "open") return AuthenticationResult.Deny($"Not with “{ticket.said}”.");
+            return AuthenticationResult.Accept(ticket.of);
+        }
+    }
+}

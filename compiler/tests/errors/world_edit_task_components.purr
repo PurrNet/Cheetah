@@ -1,0 +1,10 @@
+// expect: 'Shove' also takes its 'body' from the entity, and the Edit of 'other' only gives one component
+// expect: pass the entity too, as 'Entity target', and read the rest in the task with 'world.Get<Body>(target)'
+component Health { int value; Entity target; }
+component Body { int mass; }
+scene Main { }
+async void Shove(mut Health health, Body body) { await Wait.Ticks(1); health.value -= body.mass; }
+system Hurt(Health health, Body body, mut World world)
+{
+    world.Edit<Health>(health.target, other) { Shove(other, body); }
+}

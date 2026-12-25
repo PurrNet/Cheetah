@@ -1,0 +1,6 @@
+// expect: 'Contains' must be called on a rect
+scene Main { }
+view Hover()
+{
+    if (Rect.Contains(float2(0, 0))) Debug.Log("inside");
+}

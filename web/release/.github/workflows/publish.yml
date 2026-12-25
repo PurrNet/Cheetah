@@ -1,0 +1,47 @@
+# Cheetah-Web's own workflow, laid here by each release of PurrNet/Cheetah (web/release in
+# that repository): a release's tag publishes each package of packages/ to npm at the version the release wrote, those
+# another depends on first. A package already on npm at that version is passed over, so running it again is safe.
+name: Publish to npm
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  publish:
+    name: Publish
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          registry-url: https://registry.npmjs.org
+      - name: Publish the packages npm hasn't at this version
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+        run: |
+          set -euo pipefail
+          if [ -z "$NODE_AUTH_TOKEN" ]; then
+            echo "::error::Add an npm token with publish rights as this repository's NPM_TOKEN secret (Settings > Secrets and variables > Actions)."
+            exit 1
+          fi
+          for p in cheetah vite ts-plugin three pixi phaser r3f babylon create-purr; do
+            dir="packages/$p"
+            name=$(node -p "require('./$dir/package.json').name")
+            version=$(node -p "require('./$dir/package.json').version")
+            if [ "$version" = "0.0.0" ]; then
+              echo "::error::$dir/package.json has version 0.0.0: publish from a release's tag, which writes the version."
+              exit 1
+            fi
+            if npm view "$name@$version" version >/dev/null 2>&1; then
+              continue
+            fi
+            tag=latest
+            case "$version" in *-*) tag=next ;; esac
+            npm publish "./$dir" --access public --tag "$tag"
+          done

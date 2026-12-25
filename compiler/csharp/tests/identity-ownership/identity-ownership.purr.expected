@@ -1,0 +1,186 @@
+settings
+{
+    title = "Identity ownership and Send";
+    tickRate = 50;
+    maxPlayers = 4;
+}
+
+scene Main { }
+
+event Ping
+{
+    int value;
+}
+
+event Restarted { }
+
+event RoundReset
+{
+    int round;
+}
+
+singleton MatchState
+{
+    int resets;
+}
+
+component Arena
+{
+    Prefab<Player> playerPrefab;
+    int joined;
+    int round;
+    bool assign;
+}
+
+[Each]
+event(PlayerJoined e) Arena_Join(mut Arena arena)
+{
+    var at = float3(arena.joined * 2.0, 0, 0);
+    Spawn(arena.playerPrefab, Transform { localPosition = at, localRotation = quaternion.identity }, Player { number = arena.joined }, Owner { player = e.player });
+    arena.joined++;
+}
+
+[Each]
+event(PlayerJoined e) Arena_JoinSingleLine(Arena arena)
+{
+    Spawn(arena.playerPrefab, Owner { player = e.player });
+}
+
+[Each]
+event(PlayerJoined e) Arena_JoinConditional(Arena arena)
+{
+    if (arena.assign)
+        Spawn(arena.playerPrefab, Owner { player = e.player });
+    else
+        Spawn(arena.playerPrefab);
+}
+
+[Each]
+event(PlayerJoined e) Arena_JoinAndPing(Arena arena)
+{
+    var body = Spawn(arena.playerPrefab, Owner { player = e.player });
+    body.Send(Ping { value = 1 });
+}
+
+[Each]
+event(PlayerJoined e) Arena_SpawnOwned(with Arena)
+{
+    Spawn(Player { number = 9 }, Owner { player = e.player });
+}
+
+[Each]
+event(PlayerLeft e) Arena_Leave(query (with Player) everyPlayer, World world, with Arena)
+{
+    foreach (var body in everyPlayer)
+    {
+        if (world.Get<Owner>(body.entity).player == e.player) body.entity.Destroy();
+    }
+}
+
+command() Arena_Restart(mut Arena arena, PlayerID sender, query (with Player) everyPlayer)
+{
+    arena.round++;
+    foreach (var body in everyPlayer) body.entity.Send(Restarted { });
+    Send(RoundReset { round = arena.round });
+}
+
+command(PlayerID to) Arena_Reassign(PlayerID sender, query (with Player) everyPlayer, World world, with Arena)
+{
+    foreach (var body in everyPlayer)
+    {
+        if (world.Get<Owner>(body.entity).player == sender) body.entity.Add(Owner { player = to });
+        else body.entity.Remove(Owner);
+    }
+}
+
+command(PlayerID to) Arena_GiveRound(Arena arena, PlayerID sender, query (Player player) everyPlayer)
+{
+    foreach (var body in everyPlayer)
+    {
+        var item = body.entity;
+        if (body.player.number == arena.round) item.Add(Owner { player = to });
+        else item.Remove(Owner);
+    }
+    this.Add(Owner { player = to });
+}
+
+event(EarlySpawned) Arena_Setup(with Main)
+{
+    Spawn(Arena);
+}
+
+event(RoundReset r) Arena_OnRoundReset(mut MatchState state)
+{
+    state.resets = r.round;
+}
+
+component Player
+{
+    int number;
+    int pings;
+    Entity<Player> ally;
+}
+
+[Tick]
+system Player_Tick(Player player, World world)
+{
+    if (Player_IsOwned(world, this) && world.Get<Owner>(this).player == ((world.Has<Player>(player.ally) ? world.Get<Owner>(player.ally).player : default))) this.Send(Ping { value = 1 });
+    if (world.Has<Player>(player.ally) && world.GetPrevious<Owner>(player.ally).player != default) player.ally.Send(Ping { value = player.number });
+    if (world.Has<Player>(player.ally)) player.ally.Send(Ping { value = 2 });
+    if (world.Has<Player>(player.ally)) player.ally.Send(Ping { value = 3 });
+    Send(PurrShown_Game { self = this, line = 981658638 });
+}
+
+command() Player_Claim(Player player, PlayerID sender, World world)
+{
+    this.Add(Owner { player = sender });
+    this.Send(Ping { value = 7 });
+    Player_NotifySelf(player, world, this);
+}
+
+command() Player_Release(PlayerID sender, World world, with Player)
+{
+    if (world.Get<Owner>(this).player == sender) this.Remove(Owner);
+}
+
+command() Player_HandOff(Player player, PlayerID sender, World world)
+{
+    if (world.Has<Player>(player.ally) && world.Get<Owner>(this).player == sender)
+    {
+        player.ally.Add(Owner { player = sender });
+        this.Remove(Owner);
+    }
+}
+
+event(Ping p) Player_OnPing(mut Player player)
+{
+    player.pings += p.value;
+}
+
+[Each]
+event(RoundReset r) Player_Begin(mut Player player)
+{
+    player.pings = r.round;
+}
+
+event(Restarted) Player_OnRestarted(mut Player player)
+{
+    player.pings = 0;
+}
+
+bool Player_IsOwned(World world, Entity self)
+{
+    return world.Get<Owner>(self).player != default;
+}
+
+void Player_NotifySelf(Player player, World world, Entity self)
+{
+    if (world.Get<Owner>(self).player != default) self.Send(Ping { value = player.number });
+}
+
+[Shown]
+event PurrShown_Game
+{
+    Entity self;
+    int line;
+}

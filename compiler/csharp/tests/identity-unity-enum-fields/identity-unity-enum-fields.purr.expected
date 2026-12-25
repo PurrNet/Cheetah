@@ -1,0 +1,26 @@
+settings
+{
+    title = "Unity enum fields";
+    tickRate = 10;
+    maxPlayers = 1;
+}
+
+component Crate
+{
+    int locks = 4;
+    int waitFor = 3;
+    int frozenX;
+}
+
+[Tick]
+system Crate_OnTick(mut Crate crate)
+{
+    if ((crate.locks & 1) != 0) crate.frozenX += 1;
+}
+
+scene Main { }
+
+event(EarlySpawned) Game_Setup(with Main)
+{
+    Spawn(Crate { locks = 1 | 4 });
+}

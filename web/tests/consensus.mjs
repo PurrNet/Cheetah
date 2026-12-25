@@ -1,0 +1,213 @@
+// Consensus rooms of a page: Simulation.load's region, a dev server that signs in by a
+// link and registers the build a room waits for, a second page in the room, which plays on when the one that opened it
+// leaves, a save that waits until its page left, rooms of the dev server's pages with no project (by code and by link), and `vite build`
+// registering what it made or warning that it has no project. The balancer, the relay and purrnet.dev are this machine's.
+//
+//   node web/tests/consensus.mjs <an installed purr> <chrome or edge>   (after `npm --prefix web run build`)
+import { build, createServer } from 'vite';
+import assert from 'node:assert/strict';
+import { randomBytes } from 'node:crypto';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { get } from 'node:http';
+import { join, resolve } from 'node:path';
+import { createConsensus } from '../../platform/tests/consensus_local.mjs';
+import { consensusBuilds } from '../../platform/tests/consensus_replays.mjs';
+import { posted, until as eventually } from '../../tools/test_program.mjs';
+import { resolveBrowser, showPage } from './browser.mjs';
+import purr from '../packages/vite/dist/index.js';
+
+const exe = resolve(process.argv[2]), browser = resolveBrowser(process.argv[3]);
+const base = join(import.meta.dirname, '.out');
+mkdirSync(base, { recursive: true });
+const folder = mkdtempSync(join(base, 'consensus-')), root = join(folder, 'game'), config = join(folder, 'config');
+const project = 'pk_pub_' + randomBytes(32).toString('hex');
+const account = 'pk_' + randomBytes(32).toString('hex'), publisher = 'pcp_' + randomBytes(32).toString('hex');
+const lay = await createConsensus({ projects: [project], registered: [] });
+const site = await consensusBuilds({ tokens: { [account]: 'account', [publisher]: 'publisher' }, registered: lay.registered });
+const { asked, at } = site;
+Object.assign(process.env, { PURRNET_API: `${at}/api`, PURRNET_CONFIG: config });
+delete process.env.PURR_CONSENSUS_PUBLISHER_TOKEN;
+const signedIn = join(config, 'web-account.json');
+const step = text => console.log(`web consensus: ${text}`);
+
+const probe = speed => 'import { Events, on, simulate, Simulated, type i32 } from "@purrnet/cheetah";\n' +
+    'export class Probe extends Simulated {\n  ticks: i32 = 0;\n  speed: i32 = 0;\n  static here: i32 = 0;\n' +
+    '  @on(Events.Started) static start() { Probe.spawn({}); }\n' +
+    '  @on(Events.PlayerJoined) static joined() { Probe.here += 1; }\n' +
+    '  @on(Events.PlayerLeft) static left() { Probe.here -= 1; }\n' +
+    `  @simulate step() { this.speed = ${speed}; this.ticks += 1; }\n}\n`;
+const main = key => [
+    'import { Simulation, Session } from "@purrnet/cheetah";',
+    'import { Probe } from "./probe";',
+    'import { game } from "./game/game.js";',
+    `const sim = await Simulation.load(game, { relay: ${JSON.stringify(lay.url)}, region: "local", projectKey: ${key} });`,
+    'const who = new URLSearchParams(location.search).get("who") ?? "";',
+    'let gone = "", count = 0, reloads = 0; addEventListener("purr:reloaded", () => { reloads++; }); Session.onDisconnected(d => { gone = d.reason + ": " + d.message; });',
+    'setInterval(async () => { sim.frame(); if (++count % 6) return;',
+    '  const p = sim.entities(Probe)[0] as any;',
+    '  const says = document.querySelector("purr-edits")?.shadowRoot?.querySelector("[role=status]")?.textContent ?? "";',
+    '  const order = await fetch("/result?who=" + who, { method: "POST", body: JSON.stringify({ ...sim.status, hostless: sim.hostless,',
+    '    ticks: p?.ticks, speed: p?.speed, here: Probe.here, gone, says, reloads }) }).then(r => r.text());',
+    '  if (order === "open") { gone = ""; Session.open(); }',
+    '  else if (order === "leave") Session.leave();',
+    '  else if (order === "go") location.href = "about:blank";',
+    '  else if (order) Session.join(order);',
+    '}, 16);',
+].join('\n');
+mkdirSync(join(root, 'src'), { recursive: true });
+writeFileSync(join(root, 'tsconfig.json'), readFileSync(join(import.meta.dirname, 'arena/tsconfig.json')));
+writeFileSync(join(root, 'src/probe.ts'), probe(1));
+writeFileSync(join(root, 'src/main.ts'), main(JSON.stringify(project)));
+writeFileSync(join(root, 'index.html'), '<html><head><script>onerror = e => fetch("/result?who=error", { method: "POST", body: JSON.stringify(String(e)) });' +
+    'onunhandledrejection = e => onerror(e.reason && e.reason.stack || e.reason);</script></head><body><script type="module" src="/src/main.ts"></script></body></html>');
+
+const pages = {}, failures = [], said = [];
+async function receive(request, response) {
+    const data = await posted(request), page = pages[new URL(request.url, at).searchParams.get('who')];
+    if (page) page.now = JSON.parse(data);
+    else failures.push(data);
+    response.end(page?.order ?? '');
+    if (page) page.order = '';
+}
+const plugin = (maxPlayers = 4) => purr({ title: 'Rooms', purr: exe, maxPlayers });
+const dev = await createServer({ configFile: false, root, cacheDir: join(root, '.vite'), logLevel: process.env.PURR_TEST_LOG ?? 'silent',
+    server: { host: '127.0.0.1', port: 0 },
+    plugins: [{ name: 'results', enforce: 'pre', configureServer(server) { server.middlewares.use('/result', receive); } }, plugin()] });
+await dev.listen();
+
+function open(who, address = '') {
+    const page = pages[who] = { now: null, order: '' };
+    page.browser = showPage(browser, join(folder, who + '-profile'), `${dev.resolvedUrls.local[0]}?who=${who}${address}`);
+    return page;
+}
+const sees = () => JSON.stringify({ failures, asked, pages: Object.entries(pages).map(([name, p]) => [name, p.now]) }, null, 1);
+const until = (what, test) => eventually(what, test, { every: 20, sees, wrong: () => failures.length && sees() });
+const ask = (url, origin) => new Promise((done, refuse) => get(url, { headers: { origin } }, response => {
+    response.resume();
+    done(response.statusCode);
+}).on('error', refuse));
+
+const closePages = () => Promise.all(Object.values(pages).map(p => p.browser?.stop()));
+
+// `vite build`, and what it warned of
+async function built(more = {}, players) {
+    said.length = 0;
+    const heard = text => said.push(text);
+    const logger = { info() {}, warn: heard, warnOnce: heard, error: heard, clearScreen() {}, hasErrorLogged: () => false, hasWarned: false };
+    Object.assign(process.env, more);
+    await build({ configFile: false, root, customLogger: logger, plugins: [plugin(players)], build: { outDir: join(folder, 'dist'), emptyOutDir: true, target: 'es2022' } });
+    for (const name of Object.keys(more)) delete process.env[name];
+    return said.filter(text => /registered|no PurrNet project/.test(text)).join('\n');
+}
+
+try {
+    // Signed out: refused with a link, and the match goes on
+    const ana = open('ana');
+    await until('ana plays', () => ana.now?.ticks > 10);
+    ana.order = 'open';
+    await until('refused', () => ana.now.gone);
+    const link = /^denied: Sign in to PurrNet as a member of this project, then open the room again: (http\S+)$/.exec(ana.now.gone)?.[1];
+    assert.ok(link?.startsWith(`${at}/auth/unity?port=`), ana.now.gone);
+    assert.ok(ana.now.server && !ana.now.hostless && asked.length === 0);
+    const played = ana.now.ticks;
+    await until('the match goes on', () => ana.now.ticks > played + 20);
+
+    // The page behind the link hands the key over; no other page can
+    const listener = `http://127.0.0.1:${new URL(link).searchParams.get('port')}/?key=`;
+    assert.equal(await ask(listener + account, 'https://example.com'), 403);
+    assert.equal(await ask(listener + 'pk_short', at), 400);
+    assert.ok(!existsSync(signedIn));
+    assert.equal(await ask(listener + account, at), 200);
+    assert.equal(JSON.parse(readFileSync(signedIn, 'utf8')).apiKey, account);
+    step('signed out, the room is refused with a link that signs in');
+
+    ana.order = 'open';
+    await until('ana in the room', () => ana.now.hostless && !ana.now.server && ana.now.here === 1 && ana.now.room); // Its code comes a frame later
+    assert.deepEqual(asked, [{ by: 'account', platform: 'web', projectKey: project, build: asked[0]?.build, maxPlayers: 4 }]);
+    assert.match(asked[0].build, /^[0-9a-f]{64}$/);
+    const ben = open('ben');
+    await until('ben plays', () => ben.now?.ticks > 10);
+    ben.order = ana.now.room;
+    await until('both in the room', () => ben.now.here === 2 && ana.now.here === 2 && ben.now.room === ana.now.room);
+    assert.equal(asked.length, 1);
+    step('the dev server registered the build, and a second page is in the room');
+
+    // Everyone in it runs the same code: a save goes in where the page left
+    writeFileSync(join(root, 'src/probe.ts'), probe(7));
+    await until('both are told that it waits', () => [ana, ben].every(p => p.now.says.includes('waits until this page leaves the Consensus room')));
+    const then = ben.now.ticks;
+    await until('the match goes on', () => ben.now.ticks > then + 60);
+    assert.ok([ana, ben].every(p => p.now.here === 2 && p.now.speed === 1), JSON.stringify([ana.now, ben.now]));
+    ana.order = 'leave';
+    await until('ben alone in the room', () => ben.now.here === 1);
+    const alone = ben.now.ticks;
+    await until("it goes on without the page that opened it", () => ben.now.ticks > alone + 60);
+    assert.ok(ben.now.hostless && ben.now.speed === 1);
+    await until('the save goes in', () => ana.now.reloads === 1);
+    ana.order = 'open';
+    await until("ana's next room runs the save", () => ana.now.hostless && ana.now.speed === 7);
+    assert.ok(asked.length === 2 && asked[1].build !== asked[0].build);
+    step('a save waits until its page left the room, which goes on without the one who opened it');
+
+    // With no project, the dev server's pages have rooms of their own and nothing is registered. The save reloads both
+    writeFileSync(join(root, 'src/main.ts'), main('""'));
+    await until('both play the page with no project', () => [ana, ben].every(p => p.now.server && !p.now.hostless && p.now.ticks > 10));
+    ana.order = 'open';
+    await until('ana in a room with no project', () => ana.now.hostless && ana.now.here === 1 && ana.now.room);
+    ben.order = ana.now.room;
+    await until('both in the room', () => ben.now.here === 2 && ana.now.here === 2 && ben.now.room === ana.now.room);
+    assert.equal(asked.length, 2);
+    step('with no project linked, two pages of the dev server meet in a room');
+    // An invite's page joins as its program starts, before the page has said that a dev server serves it
+    const cat = open('cat', '&join=' + ana.now.room);
+    await until('cat in it by its link', () => {
+        assert.ok(!cat.now?.gone, cat.now?.gone);
+        return cat.now?.here === 3 && cat.now.room === ana.now.room;
+    });
+    step('...and a third joins by its link, `?join=`');
+    // A page closed or loaded again can't come back to its seat: it leaves, and isn't waited for as a lost one is
+    cat.order = 'go';
+    const went = Date.now();
+    await until('the others see cat leave', () => [ana, ben].every(p => p.now.here === 2));
+    assert.ok(Date.now() - went < 20000, `it took ${Date.now() - went} ms`);
+    step('...and is gone from the match when its page is');
+
+    // vite build registers the same simulation's build, by who can. The dev server goes first, as its restart over .env
+    // would write the game's files under the builds
+    await closePages();
+    await dev.close();
+    assert.match(await built(), /src\/main\.ts:4:19: this build has no PurrNet project\. Its rooms work on a temporary link/);
+    assert.equal(asked.length, 2);
+    assert.deepEqual(site.stored(), [], 'the dev server sends no replay file');
+    writeFileSync(join(root, 'src/main.ts'), main(JSON.stringify(project)));
+    assert.equal(await built(), '');
+    assert.deepEqual(asked[2], asked[1]);
+    assert.deepEqual(site.stored(), [{ build: asked[1].build, platform: 'web', projectKey: project }], 'vite build does');
+    site.refuse();
+    assert.match(await built(), /its matches can't be watched on purrnet\.dev yet\. purrnet\.dev didn't take the file for it \(HTTP 503\)\. Build again/);
+    asked.pop();
+    // An offer that says no limit is none: no file is made for it
+    site.answer(200, { body: { build: asked[1].build, maxPlayers: 4, uploadToken: 'a'.repeat(64), platform: 'web', format: 'wasm-v1',
+        independentReplay: true, uploadsAvailable: true } });
+    assert.equal(await built(), '');
+    // A room takes 64 players: purrnet.dev needn't be asked to say so, and the option is Vite's own
+    assert.match(await built({}, 65), /this build isn't registered for Consensus, so Session\.open\(\) will be refused in it\. Consensus takes 2 to 64 players\. Set purr\(\{ maxPlayers \}\)/);
+    writeFileSync(join(root, '.env'), `VITE_PROJECT=${project}\n`);
+    writeFileSync(join(root, 'src/main.ts'), main('import.meta.env.VITE_PROJECT ?? ""'));
+    assert.equal(await built({ PURR_CONSENSUS_PUBLISHER_TOKEN: publisher }), '');
+    assert.deepEqual(asked[3], { ...asked[1], by: 'publisher' });
+    rmSync(signedIn);
+    assert.match(await built(), /this build isn't registered for Consensus, so Session\.open\(\) will be refused in it\. Nobody is signed in to PurrNet/);
+    writeFileSync(join(root, 'src/main.ts'), main('location.hash.slice(1)'));
+    assert.match(await built(), /src\/main\.ts:4:19: Simulation\.load's projectKey is only known once the page runs/);
+    assert.equal(asked.length, 4);
+    step("vite build registers what it made, and says when it can't");
+} finally {
+    await closePages();
+    await dev.close();
+    lay.close();
+    await site.close();
+    rmSync(folder, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
+}
+step('passed');
+process.exit(0);

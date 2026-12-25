@@ -1,0 +1,15 @@
+// expect: 'Shared.Tick' is already declared with these parameters
+// expect: to replace the virtual one, write 'override' before this one
+namespace Shared;
+
+system Tick(mut Position position)
+{
+    position.value += 2;
+}
+
+event(EarlySpawned) Setup(with Main)
+{
+    Spawn(Position);
+}
+
+scene Main { }

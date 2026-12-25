@@ -1,0 +1,4 @@
+// expect: Select needs the type of what its block returns: 'items.Select<int>(one) { ... }'
+component Bag { List<int> items; int n; }
+system Ask(mut Bag bag) { bag.items = bag.items.Select(one) { return one * 2; }; }
+scene Main { }

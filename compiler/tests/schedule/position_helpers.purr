@@ -1,0 +1,125 @@
+// Transform.position asked in a function, or in a component's method, that a system hands its own Transform is
+// the position of the entity the system runs for: the system reads the Transforms above its entities, waits for
+// their writers alone and keeps its threads where none of its own is above another, as if the code were written
+// in it. A Transform that isn't the system's own parameter, and a function that can't be followed, are any
+// entity's, as before.
+
+component Hull { float3 velocity; }
+component Turret { float3 at; }
+component Buoy
+{
+    float3 at;
+    float3 seen;
+    mut void Note(Transform transform) { seen = transform.position; }
+}
+component Link { float3 at; }
+component Rock { float3 at; Entity other; }
+component Crow { float3 at; Entity other; }
+component Kite { float3 at; }
+component Raft { float3 at; }
+component Seal { float3 at; }
+component Pup { }
+
+scene Main { }
+
+event(EarlySpawned) Setup(with Main)
+{
+    var hull = Spawn(Transform, Hull { });
+    var turret = Spawn(Transform, Turret { });
+    turret.SetParent(hull);
+    Spawn(Transform, Buoy { });
+    var root = Spawn(Transform, Link { });
+    var link = Spawn(Transform, Link { });
+    link.SetParent(root);
+    Spawn(Transform, Rock { other = hull });
+    Spawn(Transform, Crow { other = hull });
+    Spawn(Transform, Kite { });
+    Spawn(Transform, Raft { });
+    Spawn(Transform, Seal { });
+    Spawn(Transform, Pup);
+}
+
+float3 Where(Transform transform) { return transform.position; }
+void Put(mut Transform transform, float3 at) { transform.position = at; }
+float3 Deep(Transform transform) { return Where(transform) + float3(0, 1, 0); }
+void Nudge(mut Transform transform) { Put(transform, Deep(transform)); }
+
+// Another entity's, through the World
+float3 Other(World world, Entity e) { return Math.Transform(world.LocalToWorld(e), float3(0, 0, 0)); }
+// The Transform it's handed and another entity's
+float3 Both(World world, Transform transform, Entity e) { return transform.position + Other(world, e); }
+// Which body runs is known only as the match runs
+virtual float3 Guess(Transform transform) { return transform.position; }
+// It runs a block it's handed
+void Around(Transform transform, mut Raft raft, Action content)
+{
+    raft.at = transform.position;
+    content();
+}
+
+system MoveHulls(mut Transform transform, Hull hull, Time time)
+{
+    transform.localPosition += hull.velocity * time.dt;
+}
+
+// A turret is under a hull: through the functions it waits for MoveHulls, and its rows are on threads
+system Aim(mut Transform transform, mut Turret turret)
+{
+    Nudge(transform);
+    turret.at = Where(transform);
+}
+
+// Nothing can put a buoy under a Transform: through the functions and the method its position is its
+// localPosition, and it reaches no other entity
+system Float(mut Transform transform, mut Buoy buoy)
+{
+    Nudge(transform);
+    buoy.at = Where(transform);
+    buoy.Note(transform);
+}
+
+// A link is under a link, through the functions too: one thread, and no wait for another system
+system Swing(mut Transform transform, mut Link link)
+{
+    Nudge(transform);
+    link.at = Where(transform);
+}
+
+// Its own through a function, another entity's through the World: any entity's
+system Look(Transform transform, mut Rock rock, World world)
+{
+    rock.at = Other(world, rock.other) + Where(transform);
+}
+
+// ...and the same where one function does both
+system Peer(Transform transform, mut Crow crow, World world)
+{
+    crow.at = Both(world, transform, crow.other);
+}
+
+// A virtual function isn't followed: any entity's
+system Drift(Transform transform, mut Kite kite)
+{
+    kite.at = Guess(transform);
+}
+
+// ...nor one that runs a block
+system Row(Transform transform, mut Raft raft)
+{
+    Around(transform, raft)
+    {
+    }
+}
+
+// A query's row isn't the system's own entity: any entity's
+system Herd(mut Seal seal, query (Transform transform, with Pup) pups)
+{
+    foreach (var pup in pups) seal.at += Where(pup.transform);
+}
+
+// ...nor is a row as the tick started, which is no read of the query's to wait over: its position is of the
+// Transforms above that entity as they are now
+system Recall(mut Seal seal, query (previous Transform transform, with Pup) pups)
+{
+    foreach (var pup in pups) seal.at += Where(pup.transform);
+}

@@ -1,0 +1,55 @@
+settings
+{
+    title = "Number formats";
+    tickRate = 30;
+    maxPlayers = 2;
+}
+
+component Clock
+{
+    int ticks;
+    float seconds;
+    string lap = "";
+    string score = "";
+    string share = "";
+    string standard = "";
+    string pattern = "";
+    string mixed = "";
+}
+
+[Tick]
+system Clock_Update(mut Clock clock)
+{
+    clock.ticks++;
+    clock.seconds = clock.ticks * 0.125;
+    clock.lap = Clock_FormatTime(clock.seconds * 61.5);
+    clock.score = $"{(clock.ticks * 1234567L):N0}";
+    clock.share = $"{(clock.seconds / 8):P1}";
+    clock.standard = $"{clock.seconds:F2}";
+    clock.pattern = $"{clock.seconds:0.00}";
+    double far = clock.ticks * 1000000000000000.0d + 0.5d;
+    clock.mixed = $"{clock.ticks:D3}|{clock.ticks:X4}|{clock.ticks * -1000:#,##0}|{-clock.seconds * 0.001:F2}|{clock.seconds:0.#}|{far:#,##0.00}|{clock.ticks:D2}|{clock.seconds:N2}|{byte(clock.ticks):x2}|{clock.ticks * 1500000:#,##0,}|{clock.seconds:#.##}";
+    Send(PurrShown_Game_float { self = this, line = 122236518, a0 = clock.seconds });
+}
+
+scene Main { }
+
+event(EarlySpawned) Game_Setup(with Main)
+{
+    Spawn(Clock);
+}
+
+string Clock_FormatTime(float seconds)
+{
+    int minutes = int((seconds / 60.0));
+    float rest = seconds - minutes * 60;
+    return $"{minutes:D2}" + ":" + $"{rest:00.000}";
+}
+
+[Shown]
+event PurrShown_Game_float
+{
+    Entity self;
+    int line;
+    float a0;
+}

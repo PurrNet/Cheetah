@@ -1,0 +1,7 @@
+// What a level would: one of each class
+event(EarlySpawned) Rig(with Main)
+{
+    Spawn(ASimulatedActor, AGuard, Transform { localPosition = float3(0, 0, 0) });
+    Spawn(ASimulatedActor, AGuard, ASentry, Transform { localPosition = float3(0, 0, 0) });
+    Spawn(ASimulatedActor, AGuard, ASentry, AMarshal, Transform { localPosition = float3(0, 0, 0) });
+}

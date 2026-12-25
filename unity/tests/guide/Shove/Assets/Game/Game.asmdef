@@ -1,0 +1,4 @@
+{
+  "name": "Game",
+  "references": ["PurrNet.Runtime", "PurrNet.Cheetah.Api", "PurrNet.Cheetah.Runtime", "UnityEngine.UI"]
+}

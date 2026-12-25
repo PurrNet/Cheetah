@@ -1,0 +1,43 @@
+Wrong.h:39:31: error: PUE0012: a state machine is the class's, built once: static inline const TStateMachine<AWrong, EMode> Held = ...
+   39 | 	TStateMachine<AWrong, EMode> Held = TStateMachine(&AWrong::Own);
+      | 	                             ^
+Wrong.h:40:51: error: PUE0012: Mode is ABase's: declare Inherited on ABase, where Mode is declared
+   40 | 	static inline const TStateMachine<AWrong, EMode> Inherited = TStateMachine(&AWrong::Mode).State(EMode::Idle, nullptr, &AWrong::Walk);
+      | 	                                                 ^
+      = note: its Run works for the classes under it too
+Wrong.h:41:51: error: PUE0012: Steps isn't an enum UPROPERTY of AWrong's, which a state machine's state is
+   41 | 	static inline const TStateMachine<AWrong, EMode> Counted = TStateMachine(&AWrong::Steps).State(EMode::Idle, nullptr, &AWrong::Walk);
+      | 	                                                 ^
+      = note: run it over a field such as UPROPERTY() EMode Mode = EMode::First;, with a UENUM() enum class EMode
+Wrong.h:44:105: error: PUE0012: Rest is ABase's: declare Base on ABase, where Rest is declared
+   44 | 	static inline const TStateMachine<AWrong, EMode> Base = TStateMachine(&AWrong::Own).State(EMode::Idle, &AWrong::Rest);
+      | 	                                                                                                       ^
+      = note: or give AWrong a method of its own for the state
+Wrong.h:45:107: error: PUE0012: AWrong::Takes takes parameters, and a state's method is a void method of AWrong's that takes nothing
+   45 | 	static inline const TStateMachine<AWrong, EMode> Taking = TStateMachine(&AWrong::Own).State(EMode::Idle, &AWrong::Takes);
+      | 	                                                                                                         ^
+      = note: what it needs is on the Actor already: read it there
+Wrong.h:46:107: error: PUE0012: AWrong::Gives returns a value, and a state's method is a void method of AWrong's that takes nothing
+   46 | 	static inline const TStateMachine<AWrong, EMode> Giving = TStateMachine(&AWrong::Own).State(EMode::Idle, &AWrong::Gives);
+      | 	                                                                                                         ^
+      = note: what it needs is on the Actor already: read it there
+Wrong.h:47:108: error: PUE0012: Turn is virtual, and a state runs AWrong's own: an override in a class under it wouldn't run
+   47 | 	static inline const TStateMachine<AWrong, EMode> Virtual = TStateMachine(&AWrong::Own).State(EMode::Idle, &AWrong::Turn);
+      | 	                                                                                                          ^
+      = note: make Turn non-virtual, or have it call a virtual method
+Wrong.h:48:105: error: PUE0012: Marked is marked already, and a state's method is one only its states run
+   48 | 	static inline const TStateMachine<AWrong, EMode> Mark = TStateMachine(&AWrong::Own).State(EMode::Idle, &AWrong::Marked);
+      | 	                                                                                                       ^
+      = note: move what both need to a method of its own, and call it from both
+Wrong.h:37:7: error: PUE0012: AWrong::Machine_Run has the name of Machine's own function in the match: rename the method, or the machine
+   37 | 	void Machine_Run();
+      | 	     ^
+Wrong.h:51:108: error: PUE0012: AWrong has no method Nowhere for a state
+   51 | 	static inline const TStateMachine<AWrong, EMode> Missing = TStateMachine(&AWrong::Own).State(EMode::Idle, &AWrong::Nowhere);
+      | 	                                                                                                          ^
+Wrong.h:52:96: error: PUE0012: a state is a value of EMode, as EMode::Idle
+   52 | 	static inline const TStateMachine<AWrong, EMode> NotState = TStateMachine(&AWrong::Own).State(3);
+      | 	                                                                                              ^
+Wrong.h:54:2: error: PUE0012: close .State( with ): .State(EMode::First, Enter, Simulate, Exit)
+   54 | };
+      |  ^

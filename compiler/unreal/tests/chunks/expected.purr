@@ -1,0 +1,211 @@
+// Generated from the project's simulated C++ by purr. Do not edit: edit the C++.
+settings { title = "chunks"; tickRate = 60; maxPlayers = 16; zUp = true; meter = 100; }
+scene Main { }
+
+component ASimulatedActor
+{
+}
+
+component USimulatedComponent
+{
+}
+
+struct FMatchChunk
+{
+    int3 At;
+    int Dimension = 0;
+    VisibilityGroup Group;
+    Audience Audience = Audience.None;
+    float Size = 1600;
+}
+
+event FChunkLoading
+{
+    FMatchChunk Chunk;
+}
+
+event FChunkUnloading
+{
+    FMatchChunk Chunk;
+}
+
+component AIslet
+{
+    FMatchChunk Chunk;
+    string Named;
+}
+
+component AWorldStreamer
+{
+    int Loaded = 0;
+    int Gone = 0;
+}
+
+component AShip
+{
+}
+
+component AGull
+{
+    int3 In;
+}
+
+component UPurrChunkViewerComponent
+{
+    int3 Radius = int3(2, 2, 1);
+    int Dimension = 0;
+    PlayerID Player;
+}
+
+event(EarlySpawned) AWorldStreamer_Configure(with AWorldStreamer, mut Chunks.Streaming purrChunks)
+{
+    Debug.Log($"chunks of {double(purrChunks.size):F0}, kept {purrChunks.linger}");
+    purrChunks.size = 1000;
+    purrChunks.linger = 5;
+}
+
+[Each]
+event(FChunkLoading Loading) AWorldStreamer_Fill(mut AWorldStreamer self, mut World purrWorld, query (with AShip) everyAShip)
+{
+    self.Loaded++;
+    Entity Islet = Spawn(Class_AIslet, AIslet { Chunk = Loading.Chunk, Named = Chunks.Key(Loading.Chunk.At, Loading.Chunk.Dimension) }, Transform { localPosition = ((float3(Loading.Chunk.At) + float3(0.5)) * Loading.Chunk.Size) });
+    UnrealSee_AIslet(purrWorld, Islet, Loading.Chunk.Group);
+    if (Loading.Chunk.At == int3(0, 0, 0))
+    {
+        UnrealSee_AGull(purrWorld, Spawn(Class_AGull, Transform { localPosition = ((float3(Loading.Chunk.At) + float3(0.5)) * Loading.Chunk.Size) }), Loading.Chunk.Group);
+        Debug.Log($"the first is {Chunks.Key(Loading.Chunk.At, Loading.Chunk.Dimension)}, at {UnrealText(((float3(Loading.Chunk.At) + float3(0.5)) * Loading.Chunk.Size))}, {double(Loading.Chunk.Size):F0} a side");
+        foreach (var purrRow1 in everyAShip)
+        {
+            Debug.Log($"its captain has it: {(Loading.Chunk.Audience.Contains(UnrealOwnerOf(purrWorld, purrRow1.entity)) ? 1 : 0)}");
+        }
+    }
+}
+
+[Each]
+event(FChunkUnloading Unloading) AWorldStreamer_Empty(mut AWorldStreamer self, query (AIslet purrAIslet) everyAIslet)
+{
+    self.Gone++;
+    foreach (var purrRow1 in everyAIslet)
+    {
+        if ((purrRow1.purrAIslet.Chunk.At == Unloading.Chunk.At) && (purrRow1.purrAIslet.Chunk.Dimension == Unloading.Chunk.Dimension))
+        {
+            purrRow1.entity.Destroy();
+        }
+    }
+}
+
+[Each]
+event(PlayerJoined purrHeard) AShip_Board(with AShip)
+{
+    Entity purrMe = this;
+    Entity<AShip>(purrMe).Add(Owner { player = purrHeard.player });
+}
+
+[Tick]
+system AShip_Sail(mut UPurrChunkViewerComponent self_UPurrChunkViewerComponent, with AShip, mut Transform purrPlace, Time purrTime, query (AIslet purrAIslet) everyAIslet, query (AWorldStreamer purrAWorldStreamer) everyAWorldStreamer)
+{
+    if ((purrTime.tick == 3) || (purrTime.tick == 40))
+    {
+        mut int Islets = 0;
+        mut string Named = "";
+        foreach (var purrRow1 in everyAIslet)
+        {
+            Islets++;
+            if (purrRow1.purrAIslet.Chunk.At.x == 2)
+            {
+                Named = purrRow1.purrAIslet.Named;
+            }
+        }
+        Debug.Log($"{Islets} islets, {Named}");
+    }
+    if (purrTime.tick == 10)
+    {
+        purrPlace.position = float3(1500, 500, 0);
+    }
+    if (purrTime.tick == 50)
+    {
+        self_UPurrChunkViewerComponent.Dimension = 1;
+    }
+    if (purrTime.tick == 60)
+    {
+        self_UPurrChunkViewerComponent.Radius.x = 0;
+    }
+    if (purrTime.tick == 70)
+    {
+        foreach (var purrRow2 in everyAWorldStreamer)
+        {
+            Debug.Log($"{purrRow2.purrAWorldStreamer.Loaded} came and {purrRow2.purrAWorldStreamer.Gone} went");
+        }
+    }
+}
+
+[Tick]
+system AGull_Fly(mut AGull self, mut Transform purrPlace, Time purrTime, Chunks.Streaming purrChunks, mut World purrWorld, query (AIslet purrAIslet) everyAIslet)
+{
+    Entity purrMe = this;
+    purrPlace.position = purrPlace.position + (float3(40, 0, 0));
+    int3 Now = Chunks.ChunkAt(purrPlace.position, purrChunks.size);
+    if (Now == self.In)
+    {
+        return;
+    }
+    foreach (var purrRow1 in everyAIslet)
+    {
+        if ((purrRow1.purrAIslet.Chunk.At != Now) || (purrRow1.purrAIslet.Chunk.Dimension != 0))
+        {
+            continue;
+        }
+        UnrealSee_AGull(purrWorld, purrMe, purrRow1.purrAIslet.Chunk.Group);
+        self.In = Now;
+        Debug.Log($"the gull is in {UnrealText(Now)} at {purrTime.tick}");
+    }
+}
+
+// Before the chunks are kept and made, by where this tick's code took each viewer
+[After(Chunks.Want)]
+[Before(Chunks.Keep)]
+system UnrealWant(mut Chunks.Streaming streaming, query (UPurrChunkViewerComponent viewer, Transform at) viewers, World world)
+{
+    foreach (var one in viewers)
+    {
+        PlayerID player = one.viewer.Player == default ? UnrealOwnerOf(world, one.entity) : one.viewer.Player;
+        Chunks.WantAt(streaming, Chunks.Viewer { player = player, dimension = one.viewer.Dimension, radius = one.viewer.Radius }, one.at.position);
+    }
+}
+
+event(EarlySpawned) UnrealChunks(with Main, mut Chunks.Streaming streaming) { streaming.size = 1600; } // The package's 16 meters
+
+FMatchChunk UnrealChunk(Chunks.Chunk chunk, Chunks.Streaming streaming)
+{
+    return FMatchChunk { At = chunk.at, Dimension = chunk.dimension, Group = chunk.group, Audience = chunk.audience, Size = streaming.size };
+}
+
+event(Chunks.Loading) UnrealChunkLoading(Chunks.Chunk chunk, Chunks.Streaming streaming) { Send(FChunkLoading { Chunk = UnrealChunk(chunk, streaming) }); }
+event(Chunks.Unloading) UnrealChunkUnloading(Chunks.Chunk chunk, Chunks.Streaming streaming) { Send(FChunkUnloading { Chunk = UnrealChunk(chunk, streaming) }); }
+
+PlayerID UnrealOwnerOf(World world, Entity e)
+{
+    Expected(e);
+    if (world.TryGet<Owner>(e, out var o)) return o.player;
+    return default;
+}
+string UnrealText(float2 v) { return $"X={double(v.x):F3} Y={double(v.y):F3}"; }
+string UnrealText(float3 v) { return $"X={double(v.x):F3} Y={double(v.y):F3} Z={double(v.z):F3}"; }
+string UnrealText(float4 v) { return $"X={double(v.x):F3} Y={double(v.y):F3} Z={double(v.z):F3} W={double(v.w):F3}"; }
+string UnrealText(int2 v) { return $"X={v.x} Y={v.y}"; }
+string UnrealText(int3 v) { return $"X={v.x} Y={v.y} Z={v.z}"; }
+[Embed] local event(Destroyed heard) PurrEmbed_Destroyed(with ASimulatedActor) { }
+void UnrealSee_AIslet(mut World world, Entity e, VisibilityGroup by)
+{
+    Expected(e);
+    if (!world.Has<Visibility>(e)) Entity<AIslet>(e).PatchVisibility(Visibility { group = by });
+    else world.Edit<Visibility>(e, seen) { seen.group = by; }
+}
+
+void UnrealSee_AGull(mut World world, Entity e, VisibilityGroup by)
+{
+    Expected(e);
+    if (!world.Has<Visibility>(e)) Entity<AGull>(e).PatchVisibility(Visibility { group = by });
+    else world.Edit<Visibility>(e, seen) { seen.group = by; }
+}
+

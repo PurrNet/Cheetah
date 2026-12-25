@@ -1,0 +1,9 @@
+// expect: 'Mask.Both' can't use a number's conversion on its own enum: later members have no numbers yet
+// expect: use members declared before it, or members of another enum
+flags enum Mask { A, B, Both = Mask(3) }
+scene Main { }
+singleton Board { Mask mask; }
+system Set(mut Board board)
+{
+    board.mask = Mask.Both;
+}

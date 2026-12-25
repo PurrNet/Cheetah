@@ -1,0 +1,329 @@
+settings
+{
+    title = "Other stops";
+    tickRate = 10;
+    maxPlayers = 1;
+}
+
+component Nest
+{
+    int mode;
+    int age;
+    int innerRuns;
+    int innerDone;
+    int outerDone;
+    int heldDone;
+    // StopAllCoroutines: how often `Outer` was stopped
+    int outerStops;
+    // StopAllCoroutines, StopCoroutine by its name: how often `Holder` was stopped
+    int holderStops;
+    // StopAllCoroutines: how often `Inner` was stopped
+    int innerStops;
+}
+
+[Tick]
+system Nest_OnTick(mut Nest nest)
+{
+    nest.age += 1;
+    if (nest.age == 1)
+    {
+        Nest_Outer(nest);
+        Nest_Holder(nest);
+    }
+    if (nest.age != 2) return;
+    if (nest.mode == 1) Task.CancelAll(this, Nest_Outer);
+    if (nest.mode == 2) Task.CancelAll(this, Nest_Inner);
+    if (nest.mode == 3) nest.holderStops += 1;
+    if (nest.mode == 4) Nest_StopAllCoroutines(nest);
+}
+
+component Robber
+{
+    Entity<Nest> nest;
+    int age;
+}
+
+[Tick]
+system Robber_OnTick(mut Robber robber)
+{
+    robber.age += 1;
+    if (robber.age == 2) Task.CancelAll(robber.nest, Nest_Inner);
+}
+
+component Striker
+{
+    Entity<Target> target;
+    int mode;
+    int age;
+    int pings;
+    bool before;
+    bool after;
+    bool any;
+}
+
+[Tick]
+system Striker_OnTick(mut Striker striker, mut World world)
+{
+    striker.age += 1;
+    if (striker.age == 1)
+    {
+        world.Edit<Target>(striker.target, target)
+        {
+            Target_Poke(target, world, this);
+        }
+    }
+    if (striker.age != 3) return;
+    if (striker.mode == 1) Task.CancelAll(striker.target, Target_Flash);
+    if (striker.mode == 2) Target_StopAllCoroutinesOf(striker.target);
+    if (striker.mode == 3)
+    {
+        striker.before = (world.Get<Target>(striker.target).ringWaiting > 0);
+        world.Edit<Target>(striker.target, target)
+        {
+            Target_CancelInvoke_Ring(target);
+        }
+        striker.after = (world.Get<Target>(striker.target).ringWaiting > 0);
+        striker.any = Target_IsInvoking(world.Get<Target>(striker.target));
+    }
+    if (striker.mode == 4)
+    {
+        world.Edit<Target>(striker.target, target)
+        {
+            Target_CancelInvoke(target);
+        }
+    }
+}
+
+scene Main { }
+
+event(EarlySpawned) Support_Setup(with Main)
+{
+    var t0 = Spawn(Target);
+    var t1 = Spawn(Target);
+    var t2 = Spawn(Target);
+    var t3 = Spawn(Target);
+    var t4 = Spawn(Target);
+    var t5 = Spawn(Target);
+    var t6 = Spawn(Target { mode = 9 });
+    Spawn(Striker { target = t0 });
+    Spawn(Striker { target = t1, mode = 1 });
+    Spawn(Striker { target = t2, mode = 2 });
+    Spawn(Striker { target = t3, mode = 3 });
+    Spawn(Striker { target = t4, mode = 4 });
+    Spawn(Striker { target = t5, mode = 5 });
+    Spawn(Striker { target = t6 });
+    Spawn(Nest);
+    Spawn(Nest { mode = 1 });
+    Spawn(Nest { mode = 2 });
+    Spawn(Nest { mode = 3 });
+    Spawn(Nest { mode = 4 });
+    var robbed = Spawn(Nest);
+    Spawn(Robber { nest = robbed });
+}
+
+component Target
+{
+    int mode;
+    int age;
+    int flashes;
+    int started;
+    int rings;
+    int chimes;
+    // CancelInvoke: how often `Ring`'s later calls were cancelled, and for IsInvoking how many wait
+    int ringCancels;
+    int ringWaiting;
+    // CancelInvoke: how often `Chime`'s later calls were cancelled, and for IsInvoking how many wait
+    int chimeCancels;
+    int chimeWaiting;
+    // StopAllCoroutines: how often `OnSpawned` was stopped
+    int onSpawnedStops;
+    // StopAllCoroutines: how often `Flash` was stopped
+    int flashStops;
+    // StopAllCoroutines: how often `Ping` was stopped
+    int pingStops;
+}
+
+async event(Spawned) Target_OnSpawned(mut Target target)
+{
+    var stops = target.onSpawnedStops;
+    while (true)
+    {
+        target.started += 1;
+        await Wait.Ticks(1);
+        if (target.onSpawnedStops != stops) return;
+    }
+}
+
+[Tick]
+system Target_OnTick(mut Target target)
+{
+    target.age += 1;
+    if (target.age == 1)
+    {
+        this.Send(Target_Ring_Invoked { seconds = 0.5, asked = Target_Ring_Asked(target) });
+        this.Send(Target_Chime_Repeated { seconds = 0.1, every = 0.2, asked = Target_Chime_Asked(target) });
+        Target_Flash(target);
+    }
+    if (target.mode == 9 && target.age == 3) Target_StopAllCoroutines(target);
+}
+
+async void Nest_Outer(mut Nest nest)
+{
+    var stops = nest.outerStops;
+    await Nest_Inner(nest);
+    if (nest.outerStops != stops) return;
+    nest.outerDone = nest.age;
+}
+
+async void Nest_Holder(mut Nest nest)
+{
+    var stops = nest.holderStops;
+    {
+        Task started = Nest_Inner(nest);
+        await started;
+    }
+    if (nest.holderStops != stops) return;
+    nest.heldDone = nest.age;
+}
+
+void Target_Poke(mut Target target, mut World world, Entity<Striker> by)
+{
+    Target_Ping(target, world, by);
+}
+
+void Target_Ring(mut Target target)
+{
+    target.rings += 1;
+}
+
+void Target_Chime(mut Target target)
+{
+    target.chimes += 1;
+}
+
+async void Target_Flash(mut Target target)
+{
+    var stops = target.flashStops;
+    while (true)
+    {
+        target.flashes += 1;
+        await Wait.Ticks(1);
+        if (target.flashStops != stops) return;
+    }
+}
+
+async void Nest_Inner(mut Nest nest)
+{
+    var stops = nest.innerStops;
+    nest.innerRuns += 1;
+    await Wait.Seconds(0.3);
+    if (nest.innerStops != stops) return;
+    nest.innerDone += 1;
+}
+
+async void Target_Ping(mut Target target, mut World world, Entity<Striker> by)
+{
+    var stops = target.pingStops;
+    while (true)
+    {
+        await Wait.Ticks(1);
+        if (target.pingStops != stops) return;
+        world.Edit<Striker>(by, striker)
+        {
+            striker.pings += 1;
+        }
+    }
+}
+
+event Target_Ring_Invoked
+{
+    float seconds;
+    int asked;
+}
+
+async event(Target_Ring_Invoked invoked) Target_Ring_Invoke(mut Target target)
+{
+    await Wait.Seconds(invoked.seconds);
+    if (invoked.asked != target.ringCancels) return;
+    target.ringWaiting -= 1;
+    Target_Ring(target);
+}
+
+event Target_Chime_Repeated
+{
+    float seconds;
+    float every;
+    int asked;
+}
+
+async event(Target_Chime_Repeated invoked) Target_Chime_Repeat(mut Target target)
+{
+    await Wait.Seconds(invoked.seconds);
+    if (invoked.asked != target.chimeCancels) return;
+    while (true)
+    {
+        Target_Chime(target);
+        await Wait.Seconds(invoked.every);
+        if (invoked.asked != target.chimeCancels) return;
+    }
+}
+
+// Unity's StopAllCoroutines(): a coroutine started before this, however it was, ends where it next goes on
+void Nest_StopAllCoroutines(mut Nest of)
+{
+    of.outerStops += 1;
+    of.holderStops += 1;
+    of.innerStops += 1;
+}
+
+// Unity's CancelInvoke(): a later call asked for before this ends where it would have called
+void Target_CancelInvoke(mut Target of)
+{
+    of.ringCancels += 1;
+    of.ringWaiting = 0;
+    of.chimeCancels += 1;
+    of.chimeWaiting = 0;
+}
+
+// Unity's CancelInvoke(nameof(Ring)): a later call asked for before this ends where it would have called
+void Target_CancelInvoke_Ring(mut Target of)
+{
+    of.ringCancels += 1;
+    of.ringWaiting = 0;
+}
+
+// A later call of `Chime` asked for: one more waits (IsInvoking), and it is handed the count of cancels as it is now
+int Target_Chime_Asked(mut Target of)
+{
+    of.chimeWaiting += 1;
+    return of.chimeCancels;
+}
+
+// Unity's IsInvoking(): whether a later call of any method waits
+bool Target_IsInvoking(Target of)
+{
+    return of.ringWaiting > 0 || of.chimeWaiting > 0;
+}
+
+// A later call of `Ring` asked for: one more waits (IsInvoking), and it is handed the count of cancels as it is now
+int Target_Ring_Asked(mut Target of)
+{
+    of.ringWaiting += 1;
+    return of.ringCancels;
+}
+
+// Unity's StopAllCoroutines(): a coroutine started before this, however it was, ends where it next goes on
+void Target_StopAllCoroutines(mut Target of)
+{
+    of.onSpawnedStops += 1;
+    of.flashStops += 1;
+    of.pingStops += 1;
+}
+
+// Unity's other.StopAllCoroutines(): each coroutine of `Target` that `of` has running ends here
+void Target_StopAllCoroutinesOf(Entity of)
+{
+    Task.CancelAll(of, Target_OnSpawned);
+    Task.CancelAll(of, Target_Flash);
+    Task.CancelAll(of, Target_Ping);
+}

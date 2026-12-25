@@ -1,0 +1,35 @@
+{"format": 1, "host": "web",
+"lines": [
+{"spans": [{"text": "game: 2 systems each tick, 2 stages deep; none can run at the same time."}]},
+{"spans": [{"text": "A system starts once everything it runs after is done."}]},
+{"spans": []},
+{"spans": [{"text": "stage 1  "}, {"text": "Turret.work", "file": "C:/Yard/src/turret.ts", "line": 14, "column": 5}, {"text": "  (per entity)   <- hint: "}, {"text": "turret.ts:10", "file": "C:/Yard/src/turret.ts", "line": 10, "column": 9, "tip": "PTS0081: This changes another object's Mark, which keeps Turret.work on one thread. If many objects do it in a tick, send that object an event instead, and change it in Mark's own @on(...) method."}], "system": 0, "stage": 1},
+{"spans": [{"text": "         reads "}, {"text": "Turret", "file": "C:/Yard/src/turret.ts", "line": 4, "column": 1}]},
+{"spans": [{"text": "         writes any entity's "}, {"text": "Mark", "file": "C:/Yard/src/mark.ts", "line": 4, "column": 1}, {"text": ", through World"}]},
+{"spans": [{"text": "         on one thread: it edits "}, {"text": "Mark", "file": "C:/Yard/src/mark.ts", "line": 4, "column": 1}, {"text": " through its World, on any entity, and "}, {"text": "Mark", "file": "C:/Yard/src/mark.ts", "line": 4, "column": 1}, {"text": " holds text, lists or grids ("}, {"text": "turret.ts:13", "file": "C:/Yard/src/turret.ts", "line": 13, "column": 5}, {"text": ")"}]},
+{"spans": [{"text": "         alongside nothing"}]},
+{"spans": []},
+{"spans": [{"text": "stage 2  "}, {"text": "Turret.turn", "file": "C:/Yard/src/turret.ts", "line": 19, "column": 5}, {"text": "  (per entity)"}], "system": 1, "stage": 2},
+{"spans": [{"text": "         writes "}, {"text": "Turret", "file": "C:/Yard/src/turret.ts", "line": 4, "column": 1}]},
+{"spans": [{"text": "         after "}, {"text": "Turret.work", "file": "C:/Yard/src/turret.ts", "line": 14, "column": 5}, {"text": ": it reads "}, {"text": "Turret", "file": "C:/Yard/src/turret.ts", "line": 4, "column": 1}, {"text": ".turn, which this writes"}]},
+{"spans": [{"text": "         alongside nothing"}]},
+{"spans": []},
+{"spans": [{"text": "Views, every frame in this order (they only read, so nothing waits):"}]},
+{"spans": [{"text": "         "}, {"text": "Mark.show", "file": "C:/Yard/src/mark.ts", "line": 13, "column": 5}]},
+{"spans": []},
+{"spans": [{"text": "Event handlers, at the end of the tick, as their events are sent:"}]},
+{"spans": [{"text": "         EarlySpawned: Setup"}]},
+{"spans": [{"text": "         "}, {"text": "Struck", "file": "C:/Yard/src/mark.ts", "line": 2, "column": 1}, {"text": ": "}, {"text": "Mark.struck", "file": "C:/Yard/src/mark.ts", "line": 9, "column": 5}]}
+],
+"systems": [
+{"name": "Turret.work", "file": "C:/Yard/src/turret.ts", "line": 14, "column": 5, "purr": "Turret_Work", "kind": "(per entity)", "threads": "on one thread: it edits Mark through its World, on any entity, and Mark holds text, lists or grids"},
+{"name": "Turret.turn", "file": "C:/Yard/src/turret.ts", "line": 19, "column": 5, "purr": "Turret_Turn", "kind": "(per entity)", "threads": ""},
+{"name": "Mark.show", "file": "C:/Yard/src/mark.ts", "line": 13, "column": 5, "purr": "Mark_Show", "kind": "(a view)", "threads": ""}
+],
+"hints": [
+{"id": "PTS0081", "asked": true, "file": "C:/Yard/src/turret.ts", "line": 10, "column": 9, "message": "This changes another object's Mark, which keeps Turret.work on one thread. If many objects do it in a tick, send that object an event instead, and change it in Mark's own @on(...) method.", "methods": ["Turret.work"], "purr": ["Turret_Work"]}
+],
+"mistakes": [],
+"untested": [
+{"name": "at", "file": "C:/Yard/src/turret.ts", "line": 10, "column": 9, "method": "Turret.hit", "methodLine": 9, "message": "'at' may have no Mark here. If so, this change does nothing and logs an error once. Test it first: if (!at?.alive) return;"}
+]}

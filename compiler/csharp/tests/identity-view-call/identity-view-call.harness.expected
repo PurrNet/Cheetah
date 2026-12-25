@@ -1,0 +1,61 @@
+== Knight ==
+once 137680458: PlayHit, line 18, the event PurrShown_Game_int_Blow, a0 = 100, a1 = Heavy
+    Animator.SetTrigger(Stagger)
+    AudioSource.volume = 10
+    AudioSource.Play()
+once 1469555314: Cheer, line 25, the event PurrShown_Game_float_float3, a0 = 1.5, a1 = (2, 2.25, 2.5)
+    AudioSource.PlayClipAtPoint(null, (2, 2.25, 2.5), 1.5)
+once 1314923357: PlayDeath, line 27, the event PurrShownVerified_Game
+    Animator.SetTrigger(Death)
+once 1379789854: Glow, line 33, the event PurrShown_Game
+    Animator.SetBool(Glow, true)
+once 485551198: Rally, line 36, the event PurrShown_Game_int, a0 = 100
+    Animator.SetInteger(Rally, 100)
+a line the class doesn't have
+    not played
+with no `animator`
+    once 137680458: NullReferenceException at Knight.cs:20
+    once 1314923357: NullReferenceException at Knight.cs:29
+    once 1379789854: NullReferenceException at Knight.cs:33
+    once 485551198: NullReferenceException at Knight.cs:36
+with no `hitSound`
+    once 137680458: NullReferenceException at Knight.cs:21
+    once 1469555314: NullReferenceException at Knight.cs:25
+with no `deathScreen`
+    once 1314923357: NullReferenceException at Knight.cs:30
+== Paladin ==
+once 1829265781: Shine, line 14, the event PurrShown_Game_int, a0 = 100
+    Animator.SetInteger(Shine, 100)
+once 743047066: Blessed, line 20, the event PurrShown_Game
+    ParticleSystem.Stop()
+once 137680458 of Knight: PlayHit, line 18
+    Animator.SetTrigger(Stagger)
+    AudioSource.volume = 10
+    AudioSource.Play()
+once 1469555314 of Knight: Cheer, line 25
+    AudioSource.PlayClipAtPoint(null, (2, 2.25, 2.5), 1.5)
+once 1314923357 of Knight: PlayDeath, line 27
+    Animator.SetTrigger(Death)
+once 1379789854 of Knight: Glow, line 33
+    ParticleSystem.Play()
+once 485551198 of Knight: Rally, line 36
+    Animator.SetInteger(Rally, 200)
+a line the class doesn't have
+    not played
+with no `halo`
+    once 743047066: NullReferenceException at Paladin.cs:20
+== Banner, its static [ViewCall]s ==
+call 1138487012: Flash, line 16, the event PurrShown_Game_int_Color, a0 = 100, a1 = (2, 2.25, 2.5, 2.75)
+    PlayerPrefs.SetInt(hp, 100)
+    PlayerPrefs.SetFloat(red, 2)
+call 1848855035: Badge, line 24, the event PurrShown_Game_int_int, a0 = 100, a1 = 101
+    PlayerPrefs.SetInt(badge, 1101)
+call 1590381916: Tolled, line 26, the event PurrShownVerified_Game_long, a0 = 1000000000000
+    PlayerPrefs.SetString(tolled, 1000000000000)
+a call the class doesn't have
+    not played
+== Herald, its static [ViewCall]s ==
+call 1767869406: Announce, line 10, the event PurrShown_Game_int, a0 = 100
+    PlayerPrefs.SetInt(round, 100)
+a call the class doesn't have
+    not played

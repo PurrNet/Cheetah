@@ -1,0 +1,43 @@
+{ "version": 1, "assembly": "Game",
+  "identities": [
+    { "name": "Cargo", "class": "Cargo", "file": "Cargo.cs", "line": 5, "transform": false,
+      "fields": [
+        { "name": "awakes", "key": "awakes", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "starts", "key": "starts", "kind": "state", "serialized": true, "shape": 0 }
+      ],
+      "requires": [],
+      "methods": [{ "purr": "Cargo_OnEarlySpawned", "method": "OnEarlySpawned", "kind": "on", "line": 9 }, { "purr": "Cargo_OnEarlySpawned_TurnedOn", "method": "OnEarlySpawned", "kind": "on", "line": 9 }, { "purr": "Cargo_OnSpawned", "method": "OnSpawned", "kind": "on", "line": 10 }, { "purr": "Cargo_OnSpawned_TurnedOn", "method": "OnSpawned", "kind": "on", "line": 10 }, { "purr": "Cargo_Starts_TurnedOn", "method": "OnSpawned", "kind": "on", "line": 10 }],
+      "commands": [] },
+    { "name": "Depot", "class": "Depot", "file": "Depot.cs", "line": 5, "transform": true,
+      "fields": [
+        { "name": "crate", "key": "crate", "kind": "prefab", "serialized": true, "spawned": { "file": "Depot.cs", "line": 19 }, "shape": 1 },
+        { "name": "lamp", "key": "lamp", "kind": "prefab", "serialized": true, "spawned": { "file": "Depot.cs", "line": 23 }, "shape": 1 },
+        { "name": "puff", "key": "puff", "kind": "prefab", "serialized": true, "spawned": { "file": "Depot.cs", "line": 35 }, "either": true, "shape": 1 },
+        { "name": "pool", "key": "pool", "kind": "state", "serialized": true, "shape": 3, "default": "[]" },
+        { "name": "ticks", "key": "ticks", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "puffs", "key": "puffs", "kind": "state", "serialized": true, "shape": 0 }
+      ],
+      "requires": [],
+      "methods": [{ "purr": "Depot_Start", "method": "Start", "kind": "on", "line": 15 }, { "purr": "Depot_Start_TurnedOn", "method": "Start", "kind": "on", "line": 15 }, { "purr": "Depot_Starts_TurnedOn", "method": "Start", "kind": "on", "line": 15 }, { "purr": "Depot_Tick", "method": "Tick", "kind": "simulate", "line": 29 }],
+      "commands": [],
+      "shown": [
+        { "timing": "once", "method": "Tick", "line": 35, "lines": 2, "event": "PurrShown_Game_float3", "id": 471349936, "plays": "Purr__Once0", "values": [{ "name": "transform.position", "type": "float3" }], "reads": [] }
+      ] },
+    { "name": "Ember", "class": "Ember", "file": "Ember.cs", "line": 5, "transform": false,
+      "fields": [
+        { "name": "age", "key": "age", "kind": "state", "serialized": true, "shape": 0 }
+      ],
+      "requires": [],
+      "methods": [{ "purr": "Ember_Age", "method": "Age", "kind": "simulate", "line": 9 }],
+      "commands": [] }
+  ],
+  "shapes": [
+    { "form": "number", "type": "int" },
+    { "form": "prefab", "type": "Prefab" },
+    { "form": "entity", "type": "Entity" },
+    { "form": "list", "type": "List<Entity>", "element": 2 }
+  ],
+  "enums": [],
+  "active": true,
+  "enabling": true,
+  "unstarted": true }

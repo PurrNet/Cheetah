@@ -1,0 +1,5 @@
+// expect: struct 'B' can't contain 'A': 'A' already contains 'B'
+struct A { B child; }
+struct B { A parent; }
+component Shelf { A[2] entries; }
+scene Main { }

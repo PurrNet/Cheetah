@@ -1,0 +1,8 @@
+// expect: sorting a list inside another list only sorts a copy
+// expect: 'mut var inner = rows[i]; inner.Sort(a, b) { ... } rows[i] = inner;'
+component Table { List<List<int>> rows; }
+scene Main { }
+system Order(mut Table table)
+{
+    table.rows[0].Sort(a, b) { return a < b; }
+}

@@ -1,0 +1,317 @@
+// Godot's own math in the match: what Purr's Math has no function for, or another rule for, as Godot's source has it
+// (core/math/math_funcs.h, vector2.h, vector3.h). What GodotSharp does otherwise than the engine is in Godot.CSharp.
+namespace Godot;
+
+float Round(float x) // Halves away from zero, where Purr's go to the even one
+{
+    float size = Math.Abs(x);
+    float whole = Math.Floor(size);
+    float up = size - whole >= 0.5 ? whole + 1.0 : whole;
+    return x < 0.0 ? -up : up;
+}
+
+float2 Round(float2 v)
+{
+    return float2(Round(v.x), Round(v.y));
+}
+
+float3 Round(float3 v)
+{
+    return float3(Round(v.x), Round(v.y), Round(v.z));
+}
+
+float FMod(float a, float b) // C's fmod, and C#'s % of two floats
+{
+    double of = double(b);
+    return float(double(a) - of * Math.Trunc(double(a) / of));
+}
+
+float FPosMod(float a, float b)
+{
+    float left = FMod(a, b);
+    return (left < 0.0 && b > 0.0) || (left > 0.0 && b < 0.0) ? left + b : left;
+}
+
+int PosMod(int a, int b)
+{
+    int left = a % b;
+    return (left < 0 && b > 0) || (left > 0 && b < 0) ? left + b : left;
+}
+
+float Wrap(float x, float from, float to)
+{
+    float range = to - from;
+    if (IsZeroApprox(range)) return from;
+    float left = x - range * Math.Floor((x - from) / range);
+    return IsEqualApprox(left, to) ? from : left;
+}
+
+int WrapInt(int x, int from, int to)
+{
+    int range = to - from;
+    return range == 0 ? from : from + ((x - from) % range + range) % range;
+}
+
+float PingPong(float x, float length)
+{
+    if (length == 0.0) return 0.0;
+    float turn = (x - length) / (length * 2.0);
+    return Math.Abs((turn - Math.Floor(turn)) * length * 2.0 - length);
+}
+
+float Snapped(float x, float to)
+{
+    return to == 0.0 ? x : Math.Floor(x / to + 0.5) * to;
+}
+
+// Godot's vectors hold 32 bits and its numbers 64, so a part is snapped in 64
+float SnappedPart(float x, float to)
+{
+    return to == 0.0 ? x : float(Math.Floor(double(x) / double(to) + 0.5) * double(to));
+}
+
+float2 Snapped(float2 v, float2 to)
+{
+    return float2(SnappedPart(v.x, to.x), SnappedPart(v.y, to.y));
+}
+
+float3 Snapped(float3 v, float3 to)
+{
+    return float3(SnappedPart(v.x, to.x), SnappedPart(v.y, to.y), SnappedPart(v.z, to.z));
+}
+
+float2 Snapped(float2 v, float to)
+{
+    return Snapped(v, float2(to, to));
+}
+
+float3 Snapped(float3 v, float to)
+{
+    return Snapped(v, float3(to, to, to));
+}
+
+float InverseLerp(float from, float to, float x)
+{
+    return (x - from) / (to - from);
+}
+
+float Remap(float x, float from, float to, float low, float high)
+{
+    return low + (high - low) * InverseLerp(from, to, x);
+}
+
+float AngleDifference(float from, float to) // In radians, the short way around
+{
+    float apart = FMod(to - from, Math.TAU);
+    return FMod(2.0 * apart, Math.TAU) - apart;
+}
+
+float LerpAngle(float from, float to, float by)
+{
+    return from + AngleDifference(from, to) * by;
+}
+
+float RotateToward(float from, float to, float by)
+{
+    float apart = AngleDifference(from, to);
+    float size = Math.Abs(apart);
+    return from + Math.Clamp(by, size - Math.PI, size) * (apart >= 0.0 ? 1.0 : -1.0);
+}
+
+bool IsZeroApprox(float x)
+{
+    return Math.Abs(x) < 0.00001;
+}
+
+bool IsZeroApprox(float2 v)
+{
+    return IsZeroApprox(v.x) && IsZeroApprox(v.y);
+}
+
+bool IsZeroApprox(float3 v)
+{
+    return IsZeroApprox(v.x) && IsZeroApprox(v.y) && IsZeroApprox(v.z);
+}
+
+bool IsEqualApprox(float a, float b)
+{
+    return a == b || Math.Abs(a - b) < Math.Max(0.00001 * Math.Abs(a), 0.00001);
+}
+
+bool IsEqualApprox(float2 a, float2 b)
+{
+    return IsEqualApprox(a.x, b.x) && IsEqualApprox(a.y, b.y);
+}
+
+bool IsEqualApprox(float3 a, float3 b)
+{
+    return IsEqualApprox(a.x, b.x) && IsEqualApprox(a.y, b.y) && IsEqualApprox(a.z, b.z);
+}
+
+float2 LimitLength(float2 v, float most)
+{
+    float length = Math.Length(v);
+    return length > 0.0 && most < length ? v / length * most : v;
+}
+
+float3 LimitLength(float3 v, float most)
+{
+    float length = Math.Length(v);
+    return length > 0.0 && most < length ? v / length * most : v;
+}
+
+float2 Slide(float2 v, float2 normal)
+{
+    return v - normal * Math.Dot(v, normal);
+}
+
+float3 Slide(float3 v, float3 normal)
+{
+    return v - normal * Math.Dot(v, normal);
+}
+
+float2 Project(float2 v, float2 onto)
+{
+    return onto * (Math.Dot(v, onto) / Math.LengthSq(onto));
+}
+
+float3 Project(float3 v, float3 onto)
+{
+    return onto * (Math.Dot(v, onto) / Math.LengthSq(onto));
+}
+
+// Godot's reflect, which is about the line: its bounce is the one that comes off a wall
+float2 MirrorAbout(float2 v, float2 line)
+{
+    return line * (2.0 * Math.Dot(v, line)) - v;
+}
+
+float3 MirrorAbout(float3 v, float3 line)
+{
+    return line * (2.0 * Math.Dot(v, line)) - v;
+}
+
+float2 Rotated(float2 v, float angle)
+{
+    float s = Math.Sin(angle);
+    float c = Math.Cos(angle);
+    return float2(v.x * c - v.y * s, v.x * s + v.y * c);
+}
+
+float2 Orthogonal(float2 v)
+{
+    return float2(v.y, -v.x);
+}
+
+float Cross(float2 a, float2 b)
+{
+    return a.x * b.y - a.y * b.x;
+}
+
+float Angle(float2 v)
+{
+    return Math.Atan2(v.y, v.x);
+}
+
+float Aspect(float2 v)
+{
+    return v.x / v.y;
+}
+
+float AngleTo(float2 a, float2 b)
+{
+    return Math.Atan2(a.x * b.y - a.y * b.x, Math.Dot(a, b));
+}
+
+float AngleTo(float3 a, float3 b)
+{
+    return Math.Atan2(Math.Length(Math.Cross(a, b)), Math.Dot(a, b));
+}
+
+float SignedAngleTo(float3 a, float3 b, float3 axis)
+{
+    float3 across = Math.Cross(a, b);
+    float angle = Math.Atan2(Math.Length(across), Math.Dot(a, b));
+    return Math.Dot(across, axis) < 0.0 ? -angle : angle;
+}
+
+float2 FromAngle(float angle)
+{
+    return float2(Math.Cos(angle), Math.Sin(angle));
+}
+
+int PowInt(int of, int to)
+{
+    if (to < 0) return of == 1 ? 1 : of == -1 ? (to % 2 == 0 ? 1 : -1) : 0;
+    mut int result = 1;
+    mut int square = of;
+    mut int left = to;
+    while (left > 0)
+    {
+        if (left % 2 == 1) result *= square;
+        square *= square;
+        left /= 2;
+    }
+    return result;
+}
+
+// randi_range: both ends included, either way round, each value as likely. Random.NextInt(low, high) leaves out high, and
+// high + 1 can't be had at int's top: there it's rolled from one lower and lifted. The whole of int is 2^32 values, one
+// more than NextInt(low, high) spans: NextInt() is 0 to 2147483647, and a NextBool() keeps it or takes it to -1 - it
+int RandRangeInt(int from, int to)
+{
+    int low = Math.Min(from, to);
+    int high = Math.Max(from, to);
+    if (high < 2147483647) return Random.NextInt(low, high + 1);
+    if (low > -2147483647 - 1) return Random.NextInt(low - 1, high) + 1;
+    int bits = Random.NextInt();
+    return Random.NextBool() ? bits : -1 - bits;
+}
+
+// A node's rotation: the angles about y, then x, then z, in radians (Basis.get_euler). Within `pole` of straight up or
+// down (as basis.cpp has it) it's all about y, and one about x alone is that angle however far it goes
+float3 Euler(quaternion turn, float pole = 0.00000025)
+{
+    float4 q = Math.Normalize(turn).value;
+    float up = 2.0 * (q.y * q.z - q.w * q.x);
+    if (up >= 1.0 - pole) return float3(-Math.PI * 0.5, -Math.Atan2(2.0 * (q.x * q.y - q.w * q.z), 1.0 - 2.0 * (q.y * q.y + q.z * q.z)), 0.0);
+    if (up <= pole - 1.0) return float3(Math.PI * 0.5, Math.Atan2(2.0 * (q.x * q.y - q.w * q.z), 1.0 - 2.0 * (q.y * q.y + q.z * q.z)), 0.0);
+    if (q.y == 0.0 && q.z == 0.0) return float3(Math.Atan2(-up, 1.0 - 2.0 * q.x * q.x), 0.0, 0.0);
+    return float3(Math.Asin(-up), Math.Atan2(2.0 * (q.x * q.z + q.w * q.y), 1.0 - 2.0 * (q.x * q.x + q.y * q.y)),
+        Math.Atan2(2.0 * (q.x * q.y + q.w * q.z), 1.0 - 2.0 * (q.x * q.x + q.z * q.z)));
+}
+
+float Angle(quaternion turn) // A 2D node's rotation, from its turn about z
+{
+    float4 q = turn.value;
+    return Math.Atan2(2.0 * (q.w * q.z + q.x * q.y), 1.0 - 2.0 * (q.y * q.y + q.z * q.z));
+}
+
+quaternion Turn(float angle) // A 2D node's turn about z
+{
+    return quaternion.AxisAngle(float3(0.0, 0.0, 1.0), angle);
+}
+
+float3 Place(float2 position) // A 2D node's place in a Transform
+{
+    return float3(position.x, position.y, 0.0);
+}
+
+float2 MoveToward(float2 from, float2 to, float by)
+{
+    float2 way = to - from;
+    float length = Math.Length(way);
+    return length <= by || length < 0.00001 ? to : from + way / length * by;
+}
+
+float3 MoveToward(float3 from, float3 to, float by)
+{
+    float3 way = to - from;
+    float length = Math.Length(way);
+    return length <= by || length < 0.00001 ? to : from + way / length * by;
+}
+
+quaternion LookingAt(float3 target, float3 up) // Basis.looking_at: -Z points along `target`
+{
+    return quaternion.LookRotation(-target, up);
+}

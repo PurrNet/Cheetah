@@ -1,0 +1,11 @@
+// expect: can't assign Entity to Entity<Enemy>
+// expect: 'Entity<Enemy>(value)' converts it, without checking that the entity has a 'Enemy'
+component Enemy { int rank; }
+component Health { int value; }
+scene Main { }
+component Squad { Entity<Enemy> leader; Entity any; }
+event(EarlySpawned) Setup(with Main) { Spawn(Enemy { rank = 1 }, Squad { }); }
+system Pick(mut Squad squad)
+{
+    squad.leader = squad.any;
+}

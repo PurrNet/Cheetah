@@ -1,0 +1,3 @@
+// expect: [Gather] can only go on a local singleton's fields
+input I { [Gather] bool jump; }
+scene Main { }

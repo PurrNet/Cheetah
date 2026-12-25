@@ -1,0 +1,4 @@
+// expect: a constant list can only hold plain values, not List<int>
+// expect: use a struct with plain fields, or make the value where it's used
+const List<List<int>> ROWS = [[1, 2], [3]];
+scene Main { }

@@ -1,0 +1,4 @@
+// expect: 'Main' belongs to the match, and LocalEntity is an entity of the local world
+// expect: use an 'Entity<Main>'
+scene Main { }
+local singleton Menu { LocalEntity<Main> scene; }

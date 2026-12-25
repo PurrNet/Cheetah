@@ -1,0 +1,307 @@
+settings
+{
+    title = "Unity's Rigidbody2D.mass and inertia, run";
+    tickRate = 50;
+    maxPlayers = 1;
+}
+
+component Auto2D
+{
+    int ticks;
+    float firstMass;
+    float laterMass;
+    float laterInertia;
+}
+
+[Tick]
+[FixedStep]
+system Auto2D_FixedUpdate(mut Auto2D auto2D, Box2D.Body rb, mut Box2D.Weight weight, Box2D.Physics physics2D)
+{
+    auto2D.ticks += 1;
+    if (auto2D.ticks == 1) auto2D.firstMass = UnityMass2D(rb, weight, physics2D);
+    if (auto2D.ticks == 2)
+    {
+        UnitySetMass2D(weight, 99);
+        UnitySetInertia2D(weight, 3);
+    }
+    if (auto2D.ticks == 3)
+    {
+        auto2D.laterMass = UnityMass2D(rb, weight, physics2D);
+        auto2D.laterInertia = UnityInertia2D(rb, weight, physics2D);
+    }
+}
+
+component Heavy2D
+{
+    int ticks;
+    float firstMass;
+    float firstInertia;
+    float secondMass;
+    float secondInertia;
+    float heavierInertia;
+    float spin;
+    float2 velocity;
+    float nanMass;
+    float infiniteInertia;
+    float negativeMass;
+    float hugeMass;
+    float zeroInertia;
+    float halvedMass;
+    float doubledInertia;
+    float lockedInertia;
+    float kinematicMass;
+    float kinematicInertia;
+    float zero;
+}
+
+event(Spawned) Heavy2D_OnSpawned(with Heavy2D)
+{
+}
+
+[Tick]
+[FixedStep]
+system Heavy2D_FixedUpdate(mut Heavy2D heavy2D, mut Box2D.Body rb, mut Box2D.Weight weight, Box2D.Physics physics2D)
+{
+    heavy2D.ticks += 1;
+    if (heavy2D.ticks == 1)
+    {
+        heavy2D.firstMass = UnityMass2D(rb, weight, physics2D);
+        heavy2D.firstInertia = UnityInertia2D(rb, weight, physics2D);
+    }
+    if (heavy2D.ticks == 2)
+    {
+        heavy2D.secondMass = UnityMass2D(rb, weight, physics2D);
+        heavy2D.secondInertia = UnityInertia2D(rb, weight, physics2D);
+    }
+    if (heavy2D.ticks == 5)
+    {
+        UnitySetMass2D(weight, 8);
+        heavy2D.heavierInertia = UnityInertia2D(rb, weight, physics2D);
+        rb.impulse += float2(8, 0);
+    }
+    if (heavy2D.ticks == 6) heavy2D.velocity = rb.velocity;
+    if (heavy2D.ticks == 10)
+    {
+        UnitySetInertia2D(weight, 2);
+        rb.turn += 1;
+    }
+    if (heavy2D.ticks == 11) heavy2D.spin = Math.Degrees(rb.spin) * 0.017453292;
+    if (heavy2D.ticks == 15) Heavy2D_Odd(heavy2D, rb, weight, physics2D);
+    if (heavy2D.ticks == 20)
+    {
+        rb.fixedRotation = true;
+        heavy2D.lockedInertia = UnityInertia2D(rb, weight, physics2D);
+    }
+    if (heavy2D.ticks == 25)
+    {
+        rb.type = Box2D.BodyType.Kinematic;
+        heavy2D.kinematicMass = UnityMass2D(rb, weight, physics2D);
+        heavy2D.kinematicInertia = UnityInertia2D(rb, weight, physics2D);
+    }
+}
+
+scene Main { }
+
+event(EarlySpawned) Rules_Setup(with Main)
+{
+    Spawn(Heavy2D, Box2D.Body { position = float2(0, 0), gravityScale = 0 }, Box2D.Box { size = float2(1, 1) }, Box2D.Weight { mass = 4, inertiaPerKilogram = Rules_Box });
+    Spawn(Auto2D, Box2D.Body { position = float2(10, 0), gravityScale = 0 }, Box2D.Box { size = float2(1, 1), density = 2 }, Box2D.Weight { mass = 2, inertiaPerKilogram = Rules_Box, automatic = true });
+    Spawn(Weigher2D, Box2D.Body { position = float2(20, 0), gravityScale = 0 }, Box2D.Box { size = float2(1, 1) }, Box2D.Weight { mass = 1, inertiaPerKilogram = Rules_Box });
+    Spawn(Box2D.Body { position = float2(30, 0), gravityScale = 0 }, Box2D.Box { size = float2(1, 1) }, Box2D.Weight { mass = 2, inertiaPerKilogram = Rules_Box });
+}
+
+component Weigher2D
+{
+    int ticks;
+    float otherMass;
+    float otherInertia;
+    float setMass;
+    float setInertia;
+}
+
+[Tick]
+[FixedStep]
+system Weigher2D_FixedUpdate(mut Weigher2D weigher2D, Box2D.Physics physics2D, mut World world)
+{
+    weigher2D.ticks += 1;
+    if (weigher2D.ticks != 3) return;
+    var found = UnityOverlapPoint2D(physics2D, float2(30, 0), -5);
+    if (found == default) return;
+    var other = UnityRigidbody2D(world, found);
+    var rigidbody2D2 = world.Get<Box2D.Body>(other);
+    var weight2 = world.Get<Box2D.Weight>(other);
+    weigher2D.otherMass = UnityMass2D(rigidbody2D2, weight2, physics2D);
+    weigher2D.otherInertia = UnityInertia2D(rigidbody2D2, weight2, physics2D);
+    world.Edit<Box2D.Weight>(other, weight)
+    {
+        UnitySetMass2D(weight, 6);
+        UnitySetInertia2D(weight, 0.5);
+    }
+    world.Edit<Box2D.Body>(other, rigidbody2D)
+    {
+        rigidbody2D.turn += 1;
+    }
+}
+
+[Tick]
+system Weigher2D_Later(mut Weigher2D weigher2D, Box2D.Physics physics2D, World world)
+{
+    if (weigher2D.ticks != 4) return;
+    var other = UnityRigidbody2D(world, UnityOverlapPoint2D(physics2D, float2(30, 0), -5));
+    var rigidbody2D = world.Get<Box2D.Body>(other);
+    var weight = world.Get<Box2D.Weight>(other);
+    weigher2D.setMass = UnityMass2D(rigidbody2D, weight, physics2D);
+    weigher2D.setInertia = UnityInertia2D(rigidbody2D, weight, physics2D);
+}
+
+void Heavy2D_Odd(mut Heavy2D heavy2D, Box2D.Body rb, mut Box2D.Weight weight, Box2D.Physics physics2D)
+{
+    UnitySetMass2D(weight, heavy2D.zero / heavy2D.zero);
+    heavy2D.nanMass = UnityMass2D(rb, weight, physics2D);
+    UnitySetInertia2D(weight, 1 / heavy2D.zero);
+    heavy2D.infiniteInertia = UnityInertia2D(rb, weight, physics2D);
+    UnitySetMass2D(weight, -3);
+    heavy2D.negativeMass = UnityMass2D(rb, weight, physics2D);
+    UnitySetMass2D(weight, 2000000);
+    heavy2D.hugeMass = UnityMass2D(rb, weight, physics2D);
+    UnitySetInertia2D(weight, 0);
+    heavy2D.zeroInertia = UnityInertia2D(rb, weight, physics2D);
+    UnitySetMass2D(weight, 8);
+    UnitySetMass2D(weight, UnityMass2D(rb, weight, physics2D) / (2));
+    heavy2D.halvedMass = UnityMass2D(rb, weight, physics2D);
+    UnitySetInertia2D(weight, 2);
+    UnitySetInertia2D(weight, UnityInertia2D(rb, weight, physics2D) * (2));
+    heavy2D.doubledInertia = UnityInertia2D(rb, weight, physics2D);
+}
+
+const float Rules_Box = 1.0 / 6;
+
+// The first of what an overlap found, or none.
+Entity UnityFirst2D(List<Entity> found)
+{
+    if (found.count == 0) return default;
+    return found[0];
+}
+
+// Unity's Rigidbody2D.inertia, read: none for a body that isn't Dynamic; the Weight's where it's set; none where the
+// body's turn is locked; else its colliders', as Box2D works it out of them, made as heavy as the body, and 1 where
+// nothing solid weighs anything. Before Box2D has the body (the tick it's made), what the build worked out of its
+// colliders for each kilogram.
+float UnityInertia2D(Box2D.Body body, Box2D.Weight weight, Box2D.Physics physics)
+{
+    if (body.type != Box2D.BodyType.Dynamic)
+    {
+        return 0;
+    }
+    if (weight.inertia > 0 && weight.inertia <= 3.4028235E+38)
+    {
+        return weight.inertia;
+    }
+    if (body.fixedRotation)
+    {
+        return 0;
+    }
+    float mass = UnityMass2D(body, weight, physics);
+    float3 shapes = physics.ShapesWeightOf(body);
+    if (shapes.z == 0)
+    {
+        return weight.inertiaPerKilogram > 0 ? mass * weight.inertiaPerKilogram : 1;
+    }
+    if (shapes.y == 0)
+    {
+        return 1;
+    }
+    return mass == shapes.x ? shapes.y : shapes.y * (mass / shapes.x);
+}
+
+// Unity's Rigidbody2D.mass, read: the body's Weight's, or with Use Auto Mass a Dynamic body's colliders', as Box2D works
+// it out of them, and 1 where they weigh nothing. Before Box2D has the body (the tick it's made), what the build
+// worked out of them.
+float UnityMass2D(Box2D.Body body, Box2D.Weight weight, Box2D.Physics physics)
+{
+    if (!weight.automatic || body.type != Box2D.BodyType.Dynamic)
+    {
+        return weight.mass;
+    }
+    float3 shapes = physics.ShapesWeightOf(body);
+    if (shapes.z == 0)
+    {
+        return weight.mass;
+    }
+    return shapes.x > 0 ? shapes.x : 1;
+}
+
+// Unity's Physics2D.OverlapPoint: the first of them.
+Entity UnityOverlapPoint2D(Box2D.Physics physics, float2 point, int layers)
+{
+    return UnityFirst2D(UnityOverlapPointAll2D(physics, point, layers));
+}
+
+// Unity's Physics2D.OverlapPointAll: the entities of the colliders a point is in, or on (a child collider's own).
+List<Entity> UnityOverlapPointAll2D(Box2D.Physics physics, float2 point, int layers)
+{
+    physics.OverlapPointParts(point, out var found, true, UnityQueryFilter2D(layers));
+    return found;
+}
+
+// Unity's layers as the package's filter: a collider is met where its layer's bit is in the mask, which has no bit
+// past Unity's 32 (a one-way platform's category has one).
+Box2D.QueryFilter UnityQueryFilter2D(int layers)
+{
+    return Box2D.QueryFilter { category = -1, mask = long(layers) & 0xFFFFFFFFL };
+}
+
+// Unity's RaycastHit2D: the entity of the body met (`transform`), that of its collider (`collider`: a part's,
+// or the body's own), where, the surface there, where the cast's middle was, how far it went, and how much of
+// the way that was.
+struct UnityRaycastHit2D
+{
+    Entity entity;
+    Entity part;
+    float2 point;
+    float2 normal;
+    float2 centroid;
+    float distance;
+    float fraction;
+}
+
+// Unity's Rigidbody2D of a collider (Collider2D.attachedRigidbody, ContactPoint2D.rigidbody): the entity of the
+// body the collider is on, its own or, for a part, the body's, where that body moves; none for scenery.
+Entity<Box2D.Body> UnityRigidbody2D(World world, Entity collider)
+{
+    if (world.TryGet<Box2D.Part>(collider, out var part)) return UnityRigidbody2DOn(world, part.of);
+    return UnityRigidbody2DOn(world, collider);
+}
+
+// Unity's GetComponent<Rigidbody2D>() of an object: its entity, where it has a body of its own (one that moves, or a
+// Static one the object is marked as having), and none where it has none or is scenery.
+Entity<Box2D.Body> UnityRigidbody2DOn(World world, Entity entity)
+{
+    if (world.TryGet<Box2D.Body>(entity, out var body) && (body.type != Box2D.BodyType.Static || world.Has<Box2D.OwnBody>(entity)))
+        return Entity<Box2D.Body>(entity);
+    return default;
+}
+
+// Unity's Rigidbody2D.inertia, set: kept in the body's Weight, which Box2D is given before the step (Box2D.Weigh),
+// from a ten-thousandth to a million, as Unity's clamps it, through changes of its mass and colliders. One that isn't a
+// number or is infinite changes nothing, as in Unity.
+void UnitySetInertia2D(mut Box2D.Weight weight, float inertia)
+{
+    if (!(Math.Abs(inertia) <= 3.4028235E+38))
+    {
+        return;
+    }
+    weight.inertia = Math.Clamp(inertia, 0.0001, 1000000);
+}
+
+// Unity's Rigidbody2D.mass, set: kept in the body's Weight, which Box2D is given before the step (Box2D.Weigh), from a
+// ten-thousandth of a kilogram to a million, as Unity's clamps it. One that isn't a number or is infinite changes
+// nothing, nor does any with Use Auto Mass, as in Unity.
+void UnitySetMass2D(mut Box2D.Weight weight, float mass)
+{
+    if (weight.automatic || !(Math.Abs(mass) <= 3.4028235E+38))
+    {
+        return;
+    }
+    weight.mass = Math.Clamp(mass, 0.0001, 1000000);
+}

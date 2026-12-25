@@ -1,0 +1,10 @@
+// expect: 'ReadThrough' uses the local fields of its 'score', and this singleton is a copy without them
+singleton Score { int value; local int paint; }
+int Read(Score score) { return score.paint; }
+int ReadThrough(Score score) { return Read(score); }
+scene Main { }
+view Show(Score score)
+{
+    var copy = score;
+    if (ReadThrough(copy) > 0) Debug.Log("has some");
+}

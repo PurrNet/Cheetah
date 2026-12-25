@@ -1,0 +1,8 @@
+// expect: an [Embed] worker can't take an event, which another program can't give as a value
+scene Main { }
+event Hit { int damage; }
+[Embed]
+local worker int Twice(Hit hit)
+{
+    return hit.damage * 2;
+}

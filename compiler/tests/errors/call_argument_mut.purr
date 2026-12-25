@@ -1,0 +1,13 @@
+// expect: an argument can't be 'mut'
+scene Main { }
+local singleton Lobby { string code; int count; float ratio; bool entered; }
+void Typed(mut string code, out bool entered)
+{
+    code = "1234";
+    entered = true;
+}
+view Join(mut Lobby lobby)
+{
+    Typed(mut lobby.code, out var entered);
+    if (entered) lobby.count += 1;
+}

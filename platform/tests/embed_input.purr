@@ -1,0 +1,53 @@
+// platform/tests/embed_input.c runs this through purr/embed.h on a network the test says it supplies. Its input is
+// longer than the smallest network's datagrams have room for: 700 bytes whole, and 788 as what differs from the
+// input before (each byte a bit that says whether it changed, and its 8), which is the most it packs to. A datagram
+// of 800 bytes has room for an input of 625, one of 1,023 for 848. With the player's camera every embed input
+// carries, it packs to 846 at most.
+settings { tickRate = 60; maxPlayers = 4; }
+
+scene Main { }
+
+singleton Tally
+{
+    int ticks;
+    int held; // Ticks a player held space in, a count for each player who did
+}
+
+input Strokes
+{
+    byte[700] samples;
+
+    Sample(Devices devices)
+    {
+        samples[0] = devices.keyboard.space.pressed ? byte(1) : byte(0);
+    }
+}
+
+// A player's, so its system reads that player's input
+component Seat { int counts = 1; }
+
+event(PlayerJoined joined) Arrive()
+{
+    Spawn(Seat {}, Owner { player = joined.player });
+}
+
+system Count(mut Tally tally)
+{
+    tally.ticks += 1;
+}
+
+system Hold(Strokes strokes, Seat seat, mut Tally tally)
+{
+    tally.held += strokes.samples[0] * seat.counts;
+}
+
+// Why this machine's match ended, as the game hears it: the test reads it where the other program shows what a game says
+local event(Disconnected gone) Gone()
+{
+    Debug.Log($"gone {gone.reason}: {gone.message}");
+}
+
+local event(Connected here) Here()
+{
+    Debug.Log("here");
+}

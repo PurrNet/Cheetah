@@ -1,0 +1,6 @@
+// expect: Session.Watch takes the area's size as a float2, float3, double2 or double3, not float
+local scene Main { }
+view Look()
+{
+    Session.Watch(float2(0, 0), 100.0);
+}

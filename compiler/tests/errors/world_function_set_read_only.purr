@@ -1,0 +1,4 @@
+// expect: to call Set, declare the parameter as 'mut World world'
+component Health { int value; }
+scene Main { }
+void Heal(Entity target, World world) { world.Set<Health>(target, Health { value = 1 }); }

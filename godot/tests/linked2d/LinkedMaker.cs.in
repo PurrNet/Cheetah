@@ -1,0 +1,36 @@
+using Godot;
+using PurrNet.Cheetah;
+
+public partial class LinkedMaker : SimulatedIdentity2D
+{
+    [Export] public PackedScene CarScene;
+    [Export] public PackedScene GunScene;
+    public int Ticks;
+    public int Guns;
+    public int Wheels;
+
+    [Simulate]
+    void Step()
+    {
+        Ticks++;
+        if (Ticks == 43) Match.TimeScale = 0f;
+        if (Ticks == 52) Match.TimeScale = 1f;
+        Guns = 0;
+        Wheels = 0;
+        foreach (var each in Match.FindAll<LinkedGun>())
+            Guns++;
+        foreach (var wheel in Match.FindAll<LinkedWheel>())
+            Wheels++;
+        if (Ticks != 3)
+            return;
+        var car = CarScene.Instantiate<LinkedCar>();
+        car.Position = new Vector2(0, 1000);
+        car.Rotation = Mathf.Pi / 2;
+        car.Ends = true;
+        AddSibling(car);
+        var gun = GunScene.Instantiate<LinkedGun>();
+        gun.Position = new Vector2(300, 400);
+        gun.Rotation = 0.5f;
+        AddSibling(gun);
+    }
+}

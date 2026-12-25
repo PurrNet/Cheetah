@@ -1,0 +1,4 @@
+// expect: Extrapolate runs outside the simulation, so it can't spawn entities
+component Coin { }
+input I { bool jump; Extrapolate() { Spawn(Coin); } }
+scene Main { }

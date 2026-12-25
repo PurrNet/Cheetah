@@ -1,0 +1,33 @@
+{ "version": 1, "assembly": "Game",
+  "identities": [
+    { "name": "Climber", "class": "Climber", "file": "Climber.cs", "line": 4, "transform": true,
+      "fields": [
+        { "name": "target", "key": "target", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "held", "key": "held", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "same", "key": "same", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "top", "key": "top", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "under", "key": "under", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "at", "key": "at", "kind": "state", "serialized": true, "shape": 2 },
+        { "name": "steps", "key": "steps", "kind": "state", "serialized": true, "shape": 3 }
+      ],
+      "requires": [],
+      "methods": [{ "purr": "Climber_Reads", "method": "Reads", "kind": "simulate", "line": 13 }, { "purr": "Climber_Through", "method": "Through", "kind": "simulate", "line": 27 }, { "purr": "Climber_Sets", "method": "Sets", "kind": "simulate", "line": 38 }, { "purr": "Climber_Others", "method": "Others", "kind": "simulate", "line": 50 }, { "purr": "Climber_Pushes", "method": "Pushes", "kind": "simulate", "line": 61 }, { "purr": "Climber_Calls", "method": "Calls", "kind": "simulate", "line": 68 }, { "purr": "Climber_Follows", "method": "Follows", "kind": "simulate", "line": 80 }],
+      "commands": [] },
+    { "name": "Mark", "class": "Mark", "file": "Mark.cs", "line": 4, "transform": false,
+      "fields": [
+        { "name": "ticks", "key": "ticks", "kind": "state", "serialized": true, "shape": 3 }
+      ],
+      "requires": [],
+      "methods": [{ "purr": "Mark_Count", "method": "Count", "kind": "simulate", "line": 9 }],
+      "commands": [] }
+  ],
+  "shapes": [
+    { "form": "entity", "type": "Entity", "of": "Mark" },
+    { "form": "bool", "type": "bool" },
+    { "form": "float3", "type": "float3", "cs": "UnityEngine.Vector3" },
+    { "form": "number", "type": "int" }
+  ],
+  "enums": [],
+  "classes": [
+    { "name": "Game", "class": "Game", "file": "Game.cs", "line": 13, "methods": [{ "purr": "Game_Setup", "method": "Setup", "kind": "on", "line": 16 }], "commands": [] }
+  ] }

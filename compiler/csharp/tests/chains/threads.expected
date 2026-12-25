@@ -1,0 +1,7 @@
+Chains_Count (per entity): across threads
+Chains_Extremes (per entity): across threads
+Chains_Finds (per entity): across threads
+Chains_Guarded (per entity): across threads
+Chains_Lists (per entity): across threads
+Chains_Mark (per entity): on one thread: it edits Unit through its World, on any entity, and what it reads of Unit reaches code that leaves a loop around it
+Chains_Search (per entity): across threads

@@ -1,0 +1,133 @@
+// What a set compared with a list costs a tick, each by the ways of writing it (perf_set_lists.c)
+scene Main { }
+// how: 0 nothing; IsSubsetOf a list: 1 each key looked for in the list, 2 the list's elements that are keys, counted once
+// each; IntersectWith a list: 3 and 4, by the same; SetEquals a set: 5 a subset both ways, 6 the counts and a subset;
+// 7 ElementAtOrDefault by a loop, 8 by its place; 9 Skip(n) counted along, 10 from its place;
+// AddRange of two lists joined: 11 through a list of both, 12 a loop for each
+singleton Bag { List<int> values; Set<int> owned; Set<int> same; int count; int how; int hash; }
+
+system Fill(mut Bag bag)
+{
+    if (bag.values.count == bag.count) return;
+    bag.values.Clear();
+    bag.owned.Clear();
+    bag.same.Clear();
+    for (var i = 0; i < bag.count; i++) bag.values.Add((i * 7919) % 20011);
+    for (var i = bag.count - 1; i >= 0; i--) bag.owned.Add((i * 7919) % 20011);
+    for (var i = 0; i < bag.count; i++) bag.same.Add((i * 7919) % 20011);
+}
+
+bool ByKeys(Set<int> set, List<int> other)
+{
+    foreach (var key in set)
+    {
+        if (!other.Contains(key)) return false;
+    }
+    return true;
+}
+
+Set<int> Met(Set<int> set, List<int> other)
+{
+    mut Set<int> met = [];
+    foreach (var item in other)
+    {
+        if (set.Has(item)) met.Add(item);
+    }
+    return met;
+}
+
+bool Within(Set<int> set, Set<int> other)
+{
+    foreach (var key in set)
+    {
+        if (!other.Has(key)) return false;
+    }
+    return true;
+}
+
+system Sets(mut Bag bag)
+{
+    if (bag.how == 0) return;
+    mut var sum = 0;
+    if (bag.how == 1) sum = ByKeys(bag.owned, bag.values) ? 1 : 0;
+    else if (bag.how == 2) sum = Met(bag.owned, bag.values).count == bag.owned.count ? 1 : 0;
+    else if (bag.how == 3)
+    {
+        mut List<int> gone = [];
+        foreach (var key in bag.owned)
+        {
+            if (!bag.values.Contains(key)) gone.Add(key);
+        }
+        foreach (var key in gone) bag.owned.Remove(key);
+        sum = bag.owned.count;
+    }
+    else if (bag.how == 4)
+    {
+        Set<int> met = Met(bag.owned, bag.values);
+        if (met.count != bag.owned.count)
+        {
+            mut List<int> gone = [];
+            foreach (var key in bag.owned)
+            {
+                if (!met.Has(key)) gone.Add(key);
+            }
+            foreach (var key in gone) bag.owned.Remove(key);
+        }
+        sum = bag.owned.count;
+    }
+    else if (bag.how == 5) sum = Within(bag.owned, bag.same) && Within(bag.same, bag.owned) ? 1 : 0;
+    else if (bag.how == 6) sum = bag.owned.count == bag.same.count && Within(bag.owned, bag.same) ? 1 : 0;
+    else if (bag.how == 7)
+    {
+        int place = bag.count * 9 / 10;
+        mut int counted = 0;
+        foreach (var v in bag.values)
+        {
+            if (counted == place)
+            {
+                sum = v;
+                break;
+            }
+            counted += 1;
+        }
+    }
+    else if (bag.how == 8)
+    {
+        int place = bag.count * 9 / 10;
+        sum = place >= 0 && place < bag.values.count ? bag.values[place] : 0;
+    }
+    else if (bag.how == 9)
+    {
+        mut int skipped = bag.count * 9 / 10;
+        foreach (var v in bag.values)
+        {
+            if (skipped > 0)
+            {
+                skipped -= 1;
+                continue;
+            }
+            sum += v;
+        }
+    }
+    else if (bag.how == 11)
+    {
+        mut List<int> added = [];
+        mut List<int> both = [];
+        foreach (var v in bag.values) both.Add(v);
+        foreach (var v in bag.values) both.Add(v);
+        foreach (var v in both) added.Add(v);
+        sum = added.count + added[added.count - 1];
+    }
+    else if (bag.how == 12)
+    {
+        mut List<int> added = [];
+        foreach (var v in bag.values) added.Add(v);
+        foreach (var v in bag.values) added.Add(v);
+        sum = added.count + added[added.count - 1];
+    }
+    else
+    {
+        for (int i = bag.count * 9 / 10; i < bag.values.count; i++) sum += bag.values[i];
+    }
+    bag.hash = sum;
+}

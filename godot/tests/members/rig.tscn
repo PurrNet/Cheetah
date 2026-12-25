@@ -1,0 +1,14 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://tests/members/crowd.gd" id="crowd"]
+[ext_resource type="PackedScene" path="res://tests/members/member.tscn" id="member"]
+[ext_resource type="PackedScene" path="res://tests/members/viewer.tscn" id="viewer"]
+[ext_resource type="PackedScene" path="res://tests/members/keeper.tscn" id="keeper"]
+
+[node name="World" type="Node3D"]
+
+[node name="Crowd" type="Node3D" parent="."]
+script = ExtResource("crowd")
+member_scene = ExtResource("member")
+viewer_scene = ExtResource("viewer")
+keeper_scene = ExtResource("keeper")

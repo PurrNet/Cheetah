@@ -1,0 +1,44 @@
+Shown.cpp:41:6: error: PUE0006: Burning names a timer of the match's, and Blink is this machine's, whose own timers it isn't among
+   41 | 	if (Burning.IsValid()) SetActorHiddenInGame(true);
+      | 	    ^
+      = note: to show how long is left, keep it where the match sets it: UPROPERTY() float BurningLeft = 0, and BurningLeft = GetWorldTimerManager().GetTimerRemaining(Burning) in a SIMULATE method. For a timer of this machine's own, write an FTimerHandle of its own
+Shown.cpp:46:2: error: PUE0006: Fade is this machine's, and Hp is the match's, which writes over this
+   46 | 	Hp = 0;
+      | 	^
+      = note: nothing the match runs calls Fade. Call it from a SIMULATE, ON or COMMAND method, or mark it: SIMULATE() runs it every tick, and COMMAND() when a player sends it
+Shown.cpp:24:57: error: PUE0006: BeginPlay is this machine's, and what Burn changes is the match's, which writes over this
+   24 | 	GetWorldTimerManager().SetTimer(Fading, this, &AShown::Burn, 0.5f, true);
+      | 	                                                       ^
+      = note: write it in an ON(Spawned) method
+Shown.cpp:25:60: error: PUE0006: BeginPlay is this machine's, and Step is the match's, which writes over this
+   25 | 	GetWorldTimerManager().SetTimer(Fading, this, &ThisClass::Step, 0.5f, true);
+      | 	                                                          ^
+      = note: write it in an ON(Spawned) method
+Shown.cpp:30:62: error: PUE0006: Burning names a timer of the match's, and Tick is this machine's, whose own timers it isn't among
+   30 | 	const float Left = GetWorldTimerManager().GetTimerRemaining(Burning) + BurningLeft;
+      | 	                                                            ^
+      = note: to show how long is left, keep it where the match sets it: UPROPERTY() float BurningLeft = 0, and BurningLeft = GetWorldTimerManager().GetTimerRemaining(Burning) in a SIMULATE method. For a timer of this machine's own, write an FTimerHandle of its own
+Shown.cpp:31:42: error: PUE0006: Burning names a timer of the match's, and Tick is this machine's, whose own timers it isn't among
+   31 | 	GetWorldTimerManager().ClearTimer(this->Burning);
+      | 	                                        ^
+      = note: to show how long is left, keep it where the match sets it: UPROPERTY() float BurningLeft = 0, and BurningLeft = GetWorldTimerManager().GetTimerRemaining(Burning) in a SIMULATE method. For a timer of this machine's own, write an FTimerHandle of its own
+Shown.cpp:32:36: error: PUE0006: Many names a timer of the match's, and Tick is this machine's, whose own timers it isn't among
+   32 | 	GetWorldTimerManager().ClearTimer(Many[0]);
+      | 	                                  ^
+      = note: to show how long is left, keep it where the match sets it: UPROPERTY() float ManyLeft = 0, and ManyLeft = GetWorldTimerManager().GetTimerRemaining(Many) in a SIMULATE method. For a timer of this machine's own, write an FTimerHandle of its own
+Shown.cpp:34:2: error: PUE0006: Burning names a timer of the match's, and Tick is this machine's, whose own timers it isn't among
+   34 | 	Burning.Invalidate();
+      | 	^
+      = note: to show how long is left, keep it where the match sets it: UPROPERTY() float BurningLeft = 0, and BurningLeft = GetWorldTimerManager().GetTimerRemaining(Burning) in a SIMULATE method. For a timer of this machine's own, write an FTimerHandle of its own
+Shown.cpp:35:6: error: PUE0006: the match counts how long an Actor lasts, and Tick is this machine's: GetLifeSpan is 0 here
+   35 | 	if (GetLifeSpan() < 1) SetLifeSpan(2);
+      | 	    ^
+      = note: to show it, keep it where the match counts it: UPROPERTY() float LifeLeft = 0, and LifeLeft = GetLifeSpan() in a SIMULATE method
+Shown.cpp:35:25: error: PUE0006: when an Actor of the match's ends is the match's to say, and Tick is this machine's
+   35 | 	if (GetLifeSpan() < 1) SetLifeSpan(2);
+      | 	                       ^
+      = note: write SetLifeSpan(2) in a SIMULATE or ON method, or in a COMMAND method this sends with SendCommand
+Shown.cpp:36:2: error: PUE0006: when an Actor of the match's ends is the match's to say, and Tick is this machine's
+   36 | 	Destroy();
+      | 	^
+      = note: write Destroy() in a SIMULATE or ON method, or in a COMMAND method this sends with SendCommand

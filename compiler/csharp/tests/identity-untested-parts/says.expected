@@ -1,0 +1,14 @@
+# Each by the reference as its line writes it, with the component and the test to write
+PCS0938 'other.GetComponent<Health>()' may have no Health here. If so, this change does nothing and logs an error once. Test it first: if (other.GetComponent<Health>() == null) return;
+PCS0938 'other.GetComponent<CharacterController>()' may have no CharacterController here. If so, this read gives zeros and logs an error once. Test it first: if (other.GetComponent<CharacterController>() == null) return;
+PCS0938 'other.GetComponent<PurrAnimator>()' may have no PurrAnimator here.
+PCS0938 'other.GetComponent<PurrRigidbody>()' may have no PurrRigidbody here.
+PCS0938 'other.GetComponent<BoxCollider>()' may have no BoxCollider here.
+PCS0938 'other.GetComponentInChildren<Health>()' may have no Health here. If so, this read gives zeros
+PCS0938 'other.GetComponentInParent<Health>()' may have no Health here.
+PCS0938 'gate' may have no Collider here. If so, this change does nothing and logs an error once. Test it first: if (gate == null) return;
+PCS0938 'gates[seen % gates.Length]' may have no Collider here.
+PCS0938 'rival.transform.GetChild(0)' may have no object here.
+PCS0938 'hit.collider.GetComponent<Health>()' may have no Health here.
+PCS0938 'hit.transform.GetComponent<PurrRigidbody>()' may have no PurrRigidbody here.
+PCS0938 'touched.other.GetComponent<Health>()' may have no Health here.

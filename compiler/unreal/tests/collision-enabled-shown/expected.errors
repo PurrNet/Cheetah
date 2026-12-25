@@ -1,0 +1,8 @@
+Shown.h:22:11: error: PUE0006: SetCollisionEnabled changes the match's collision, and Tick is this machine's: it does nothing here
+   22 | 		Shield->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+      | 		        ^
+      = note: write it in a SIMULATE or ON method, or in a COMMAND method this sends with SendCommand
+Shown.h:24:52: error: PUE0006: SetCollisionEnabled changes the match's collision, and BeginPlay is this machine's: it does nothing here
+   24 | 	virtual void BeginPlay() override { this->Shield->SetCollisionEnabled(ECollisionEnabled::NoCollision); }
+      | 	                                                  ^
+      = note: write it in an ON(Spawned) method

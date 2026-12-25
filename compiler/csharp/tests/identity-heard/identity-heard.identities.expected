@@ -1,0 +1,79 @@
+{ "version": 1, "assembly": "Game",
+  "identities": [
+    { "name": "Board", "class": "Board", "file": "Board.cs", "line": 3, "transform": false,
+      "fields": [
+        { "name": "players", "key": "players", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "flash", "key": "flash", "kind": "local", "serialized": true, "lowered": "none", "shape": 1 },
+        { "name": "shown", "key": "shown", "kind": "local", "serialized": true, "lowered": "none", "shape": 0 }
+      ],
+      "requires": [],
+      "methods": [{ "purr": "Board_Join", "method": "Join", "kind": "on", "line": 10 }],
+      "commands": [],
+      "views": [{ "method": "ShowJoin", "kind": "heard", "event": "PurrNet.Cheetah.Events+PlayerJoined", "takes": ["event"], "line": 14 }, { "method": "ShowLeft", "kind": "heard", "event": "PurrNet.Cheetah.Events+PlayerLeft", "takes": ["event", "in singleton"], "line": 17 }] },
+    { "name": "Greeter", "class": "Greeter", "file": "Greeter.cs", "line": 4, "transform": false,
+      "fields": [
+        { "name": "greeted", "key": "greeted", "kind": "state", "serialized": true, "shape": 0 }
+      ],
+      "requires": [],
+      "methods": [{ "purr": "Greeter_Greet", "method": "Greet", "kind": "on", "line": 9 }],
+      "commands": [] },
+    { "name": "Hung", "class": "Hung", "file": "Hung.cs", "line": 4, "transform": false,
+      "fields": [
+        { "name": "under", "key": "under", "kind": "state", "serialized": true, "shape": 2 },
+        { "name": "done", "key": "done", "kind": "state", "serialized": true, "shape": 3 }
+      ],
+      "requires": [],
+      "methods": [{ "purr": "Hung_Hang", "method": "Hang", "kind": "simulate", "line": 10 }],
+      "commands": [] },
+    { "name": "Lobby", "class": "Lobby", "file": "Lobby.cs", "line": 5, "transform": true,
+      "fields": [
+        { "name": "number", "key": "number", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "players", "key": "players", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "last", "key": "last", "kind": "state", "serialized": true, "shape": 4 },
+        { "name": "heardAt", "key": "heardAt", "kind": "state", "serialized": true, "shape": 0, "default": "-1" },
+        { "name": "seat", "key": "seat", "kind": "state", "serialized": true, "shape": 5 },
+        { "name": "full", "key": "full", "kind": "state", "serialized": true, "shape": 3 },
+        { "name": "place", "key": "place", "kind": "state", "serialized": true, "shape": 6 }
+      ],
+      "requires": [],
+      "methods": [{ "purr": "Lobby_Join", "method": "Join", "kind": "on", "line": 17 }, { "purr": "Lobby_Seat", "method": "Seat", "kind": "on", "line": 28 }, { "purr": "Lobby_Leave", "method": "Leave", "kind": "on", "line": 52 }, { "purr": "Lobby_Tally", "method": "Tally", "kind": "on", "line": 67 }],
+      "commands": [] },
+    { "name": "LoudGreeter", "class": "LoudGreeter", "base": "Greeter", "file": "LoudGreeter.cs", "line": 3, "transform": false,
+      "fields": [],
+      "requires": ["Greeter"],
+      "methods": [{ "purr": "LoudGreeter_Greet", "method": "Greet", "kind": "on", "line": 5 }],
+      "commands": [] },
+    { "name": "Roster", "class": "Roster", "file": "Roster.cs", "line": 3, "transform": false,
+      "fields": [
+        { "name": "open", "key": "open", "kind": "state", "serialized": true, "shape": 0 }
+      ],
+      "requires": [],
+      "methods": [],
+      "commands": [] },
+    { "name": "Seat", "class": "Seat", "file": "Seat.cs", "line": 4, "transform": false,
+      "fields": [
+        { "name": "player", "key": "player", "kind": "state", "serialized": true, "shape": 4 },
+        { "name": "taken", "key": "taken", "kind": "state", "serialized": true, "shape": 3 },
+        { "name": "by", "key": "by", "kind": "state", "serialized": true, "shape": 2 }
+      ],
+      "requires": [],
+      "methods": [{ "purr": "Seat_Seated", "method": "Seated", "kind": "on", "line": 12 }, { "purr": "Seat_Free", "method": "Free", "kind": "on", "line": 15 }, { "purr": "Seat_Count", "method": "Count", "kind": "on", "line": 22 }, { "purr": "Seat_Left", "method": "Left", "kind": "on", "line": 29 }],
+      "commands": [] }
+  ],
+  "shapes": [
+    { "form": "number", "type": "int" },
+    { "form": "number", "type": "float" },
+    { "form": "entity", "type": "Entity", "of": "Lobby" },
+    { "form": "bool", "type": "bool" },
+    { "form": "number", "type": "PlayerID" },
+    { "form": "entity", "type": "Entity", "of": "Seat" },
+    { "form": "float3", "type": "float3", "cs": "UnityEngine.Vector3" }
+  ],
+  "enums": [],
+  "clipEvents": [
+    { "function": "Seated", "type": "Seated", "refused": "`Seated.by` is a `Lobby`, but a clip event carries only a float, an int and a string. Use one of those, or send `Seated` from code." },
+    { "function": "Freed", "type": "Freed", "refused": "`Freed.player` is a `PlayerID`, but a clip event carries only a float, an int and a string. Use one of those, or send `Freed` from code." }
+  ],
+  "classes": [
+    { "name": "Game", "class": "Game", "file": "Game.cs", "line": 30, "methods": [{ "purr": "Game_Setup", "method": "Setup", "kind": "on", "line": 33 }, { "purr": "Game_Order", "method": "Order", "kind": "on", "line": 53 }], "commands": [] }
+  ] }

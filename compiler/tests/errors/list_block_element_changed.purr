@@ -1,0 +1,4 @@
+// expect: 'one' is a read-only copy of a foreach element
+component Bag { List<int> items; int n; }
+system Ask(mut Bag bag) { bag.n = bag.items.Count(one) { one = 3; return true; }; }
+scene Main { }

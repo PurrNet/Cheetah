@@ -1,0 +1,96 @@
+// Written by @purrnet/vite from the game's simulated TypeScript. Don't edit it: it's written again
+// each time the TypeScript changes, and purr's errors in it are said at the TypeScript's lines.
+settings
+{
+    title = "animator";
+}
+
+scene Main { }
+
+component FighterState
+{
+    bool punch;
+    float velocity;
+    bool attacking;
+}
+
+component Fighter { }
+
+[Tick]
+system FighterState_drive(mut FighterState purrSelf, mut Animator.Animated anim)
+{
+    if (purrSelf.punch)
+    {
+        Animator.SetValue(anim, Animator.ParameterOfHash(anim.controller, -316645540), 1.0);
+        purrSelf.punch = false;
+    }
+    Animator.SetValue(anim, Animator.ParameterOfHash(anim.controller, -823668238), purrSelf.velocity);
+    Animator.SetValue(anim, Animator.ParameterOfHash(anim.controller, -432685563), (false) ? 1.0 : 0.0);
+    Animator.SetValue(anim, Animator.ParameterOfHash(anim.controller, 1895636814), float(2));
+}
+
+[Tick]
+system FighterState_watch(mut FighterState purrSelf, Animator.Animated anim)
+{
+    Animator.StateInfo s = Animator.Info(anim, 0, false);
+    purrSelf.attacking = (s.shortNameHash == 1561758614 || s.fullPathHash == 1561758614) && s.normalizedTime > 0.3;
+    if (Animator.InTransition(anim, 0))
+    {
+        Animator.TransitionInfo tr = Animator.Transitioning(anim, 0);
+        if ((tr.nameHash == 1353639306) || tr.duration > 0.5)
+        {
+            purrSelf.attacking = false;
+        }
+    }
+}
+
+[Tick, After(FighterState_drive)]
+system FighterState_lean(FighterState purrSelf, mut Animator.Animated anim)
+{
+    Animator.SetValue(anim, Animator.ParameterOfHash(anim.controller, -823668238), purrSelf.velocity * 0.5);
+}
+
+[Tick, Before(FighterState_watch)]
+system FighterState_glance(mut FighterState purrSelf, Animator.Animated anim)
+{
+    purrSelf.attacking = Animator.InTransition(anim, 0);
+}
+
+[Tick, After(FighterState_watch)]
+system FighterState_late(FighterState purrSelf, mut Animator.Animated anim)
+{
+    Animator.SetValue(anim, Animator.ParameterOfHash(anim.controller, -432685563), (purrSelf.attacking) ? 1.0 : 0.0);
+}
+
+[Tick, Before(FighterState_drive)]
+system FighterState_peek(mut FighterState purrSelf, Animator.Animated anim)
+{
+    purrSelf.velocity = Animator.Value(anim, Animator.ParameterOfHash(anim.controller, -823668238));
+}
+
+[Tick]
+system FighterState_sway(FighterState purrSelf, mut Animator.Animated anim, Time purrTime)
+{
+    Animator.SetValue(anim, Animator.ParameterOfHash(anim.controller, -823668238), purrSelf.velocity + purrTime.delta);
+}
+
+command(float value) FighterState_slow(with FighterState, mut Time.Scale purrTimeScale, PlayerID _sender)
+{
+    Time.SetScale(purrTimeScale, value, "Match.timeScale");
+}
+
+event(EarlySpawned) FighterState_setup(with Main)
+{
+    Spawn(Fighter, FighterState, Transform { localPosition = float3(0.0, 0.0, 0.0) }, Animator.Animated { speed = 1.25, applyRootMotion = false });
+}
+
+event(PlayerJoined) FighterState_hasten(query (with Fighter) purrAllFighter, mut World purrWorld)
+{
+    foreach (var purrRow1 in purrAllFighter)
+    {
+        purrWorld.Edit<Animator.Animated>(purrRow1.entity, purrEdit2)
+        {
+            purrEdit2.speed = 1.25;
+        }
+    }
+}

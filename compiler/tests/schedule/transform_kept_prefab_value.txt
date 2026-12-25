@@ -1,0 +1,24 @@
+transform_kept_prefab_value: 2 systems each tick, 2 stages deep; none can run at the same time.
+A system starts once everything it runs after is done.
+
+stage 1  Make  (per entity)
+         writes Den
+         alongside nothing
+
+stage 2  Look  (per entity)
+         reads Den
+         writes Seen
+         reads any entity's Transform, through World
+         on one thread: it changes the singleton Seen, and adding to it is most of what its rows do (transform_kept_prefab_value.purr:38)
+         after Make: it writes Den.made, which this reads
+         alongside nothing
+
+Event handlers, at the end of the tick, as their events are sent:
+         EarlySpawned: Setup
+
+Transforms that prefabs offer (a Unity GameObject's own, which no PurrEntity lists): 2 of 4 kept. An entity keeps one that code can reach, and has none otherwise.
+         Spawn(Chest) (transform_kept_prefab_value.purr:28): none of 1 kept
+         Spawn(Wolf) (transform_kept_prefab_value.purr:34): 1 of 1 kept
+           Wolf: world.Get<Transform> of an Entity<Enemy> reaches it, which can have Enemy (transform_kept_prefab_value.purr:40)
+         Spawn(Bear) (transform_kept_prefab_value.purr:34): 1 of 2 kept
+           Bear: world.Get<Transform> of an Entity<Enemy> reaches it, which can have Enemy (transform_kept_prefab_value.purr:40)

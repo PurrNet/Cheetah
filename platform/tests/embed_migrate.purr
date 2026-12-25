@@ -1,0 +1,67 @@
+// platform/tests/embed_migrate.c runs this through purr/embed.h, the match's network supplied by the test: a match
+// whose host goes is taken on by one of its players (hostMigration), the embed among them, each of the others a
+// session of the engine's own that the test makes of the same game.
+settings { tickRate = 60; maxPlayers = 4; hostMigration = true; }
+
+scene Main { }
+
+singleton Tally
+{
+    int ticks;
+    int joined; // Players who joined, and who left
+    int left;
+    int held;   // Ticks a player held space in, a count for each player who did
+}
+
+input Keys
+{
+    bool space;
+
+    Sample(Devices devices)
+    {
+        space = devices.keyboard.space.pressed;
+    }
+}
+
+// A player's, so its system reads that player's input
+component Seat { int counts = 1; }
+
+event(PlayerJoined joined) Arrive(mut Tally tally)
+{
+    tally.joined += 1;
+    Spawn(Seat {}, Owner { player = joined.player });
+}
+
+event(PlayerLeft gone) Depart(mut Tally tally)
+{
+    tally.left += 1;
+}
+
+system Count(mut Tally tally)
+{
+    tally.ticks += 1;
+}
+
+system Hold(Keys keys, Seat seat, mut Tally tally)
+{
+    if (keys.space) tally.held += seat.counts;
+}
+
+// What a view sees of the match at each frame, which the test's C writes down
+extern void Seen(int ticks, int joined, int left, int held);
+
+view Show(Tally tally)
+{
+    Seen(tally.ticks, tally.joined, tally.left, tally.held);
+}
+
+// Why this machine's match ended, as the game hears it: the test reads it where the other program shows what a game says
+local event(Disconnected gone) Gone()
+{
+    Debug.Log($"gone {gone.reason}: {gone.message}");
+}
+
+local event(Connected here) Here()
+{
+    Debug.Log("here");
+}

@@ -1,0 +1,4 @@
+// expect: a default value must be constant
+component Spawner { int count = 1; }
+component Child { int n = Spawn(Spawner); }
+scene Main { }

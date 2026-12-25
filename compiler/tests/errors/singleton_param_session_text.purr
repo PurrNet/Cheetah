@@ -1,0 +1,4 @@
+// expect: functions and methods can't show a whole Session, because its room belongs to the local world
+string Description(Session session) { return $"{session}"; }
+local scene Main { }
+view Show(Session session) { Debug.Log(Description(session)); }

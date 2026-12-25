@@ -1,0 +1,48 @@
+{ "version": 1, "assembly": "Game",
+  "identities": [
+    { "name": "Drifter", "class": "Drifter", "file": "Drifter.cs", "line": 7, "transform": true,
+      "fields": [
+        { "name": "next", "key": "next", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "pushed", "key": "pushed", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "step", "key": "step", "kind": "state", "serialized": true, "shape": 2 }
+      ],
+      "requires": [],
+      "methods": [{ "purr": "Drifter_Push", "method": "Push", "kind": "simulate", "line": 14 }],
+      "commands": [] },
+    { "name": "Hull", "class": "Hull", "file": "Hull.cs", "line": 5, "transform": true,
+      "fields": [
+        { "name": "speed", "key": "speed", "kind": "state", "serialized": true, "shape": 2 },
+        { "name": "turret", "key": "turret", "kind": "state", "serialized": true, "shape": 3 }
+      ],
+      "requires": [],
+      "methods": [{ "purr": "Hull_Roll", "method": "Roll", "kind": "simulate", "line": 10 }, { "purr": "Hull_Steer", "method": "Steer", "kind": "simulate", "line": 16 }, { "purr": "Hull_Face", "method": "Face", "kind": "simulate", "line": 19 }, { "purr": "Hull_Tow", "method": "Tow", "kind": "simulate", "line": 29 }],
+      "commands": [] },
+    { "name": "Link", "class": "Link", "file": "Link.cs", "line": 10, "transform": true,
+      "fields": [
+        { "name": "above", "key": "above", "kind": "state", "serialized": true, "shape": 4 },
+        { "name": "push", "key": "push", "kind": "state", "serialized": true, "shape": 2 }
+      ],
+      "requires": [],
+      "methods": [{ "purr": "Link_Hang", "method": "Hang", "kind": "simulate", "line": 16 }, { "purr": "Link_Drift", "method": "Drift", "kind": "simulate", "line": 22 }, { "purr": "Link_Sway", "method": "Sway", "kind": "simulate", "line": 26 }, { "purr": "Link_Turn", "method": "Turn", "kind": "simulate", "line": 36 }],
+      "commands": [] },
+    { "name": "Turret", "class": "Turret", "file": "Turret.cs", "line": 9, "transform": true,
+      "fields": [
+        { "name": "hull", "key": "hull", "kind": "state", "serialized": true, "shape": 5 },
+        { "name": "aim", "key": "aim", "kind": "state", "serialized": true, "shape": 2 }
+      ],
+      "requires": [],
+      "methods": [{ "purr": "Turret_Mount", "method": "Mount", "kind": "simulate", "line": 15 }, { "purr": "Turret_Aim", "method": "Aim", "kind": "simulate", "line": 21 }],
+      "commands": [] }
+  ],
+  "shapes": [
+    { "form": "entity", "type": "Entity", "of": "Drifter" },
+    { "form": "number", "type": "int" },
+    { "form": "float3", "type": "float3", "cs": "UnityEngine.Vector3" },
+    { "form": "entity", "type": "Entity", "of": "Turret" },
+    { "form": "entity", "type": "Entity", "of": "Link" },
+    { "form": "entity", "type": "Entity", "of": "Hull" }
+  ],
+  "enums": [],
+  "classes": [
+    { "name": "Game", "class": "Game", "file": "Game.cs", "line": 15, "methods": [{ "purr": "Game_Setup", "method": "Setup", "kind": "on", "line": 18 }], "commands": [] }
+  ] }

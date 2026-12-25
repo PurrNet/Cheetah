@@ -1,0 +1,6 @@
+// expect: 'Heal' takes its 'amount' without 'out'
+// expect: declare the variable first, and pass it without 'out': 'var amount = ...;'
+scene Main { }
+singleton Tally { int total; }
+int Heal(int amount) { return amount * 2; }
+system Run(mut Tally tally) { tally.total = Heal(out var amount); }

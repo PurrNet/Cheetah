@@ -1,0 +1,3 @@
+Depot_OnTick (per entity): on one thread: it edits Depot through its World, on any entity, and Depot holds text, lists or grids
+Lanes_OnTick (per entity): across threads
+Yard_OnTick (per entity): across threads

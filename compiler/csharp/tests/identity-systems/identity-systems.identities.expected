@@ -1,0 +1,35 @@
+{ "version": 1, "assembly": "Game",
+  "identities": [
+    { "name": "Moving", "class": "Moving", "file": "Then/A/Moving.cs", "line": 5, "transform": false,
+      "fields": [],
+      "requires": ["Body"],
+      "methods": [{ "purr": "Moving_Move", "method": "Move", "kind": "simulate", "line": 10 }],
+      "commands": [] },
+    { "name": "Frozen", "class": "Frozen", "file": "Then/B/Frozen.cs", "line": 5, "transform": false,
+      "fields": [],
+      "requires": [],
+      "methods": [],
+      "commands": [] },
+    { "name": "Body", "class": "Body", "file": "Then/C/Body.cs", "line": 5, "transform": false,
+      "fields": [
+        { "name": "position", "key": "position", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "speed", "key": "speed", "kind": "state", "serialized": true, "shape": 1, "default": "1" },
+        { "name": "seenAt", "key": "seenAt", "kind": "local", "serialized": true, "lowered": "none", "shape": 0 },
+        { "name": "lane", "key": "lane", "kind": "local", "serialized": true, "lowered": "none", "shape": 2 }
+      ],
+      "requires": [],
+      "methods": [],
+      "commands": [],
+      "views": [{ "method": "Active", "kind": "view", "takes": [], "line": 14 }, { "method": "Blocked", "kind": "view", "takes": [], "line": 23 }, { "method": "Excluded", "kind": "view", "takes": [], "line": 31 }] }
+  ],
+  "shapes": [
+    { "form": "float2", "type": "float2", "cs": "Unity.Mathematics.float2" },
+    { "form": "number", "type": "float" },
+    { "form": "enum", "type": "Lane", "enum": "Lane" }
+  ],
+  "enums": [
+    { "name": "Lane", "size": 1, "members": ["Excluded", "Active", "Blocked"], "values": [0, 1, 2] }
+  ],
+  "classes": [
+    { "name": "Systems", "class": "Systems", "file": "Systems.cs", "line": 32, "methods": [{ "purr": "Systems_Setup", "method": "Setup", "kind": "on", "line": 35 }, { "purr": "Systems_Background", "method": "Background", "kind": "view", "line": 53 }, { "purr": "Systems_Labels", "method": "Labels", "kind": "view", "file": "Then/C/Body.cs", "line": 42 }], "commands": [{ "purr": "Systems_SetRunning", "method": "SetRunning", "line": 47 }] }
+  ] }

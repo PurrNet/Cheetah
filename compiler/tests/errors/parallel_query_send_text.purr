@@ -1,0 +1,11 @@
+// expect: a parallel loop can't send 'Said': it holds text or lists
+component Body { float x; }
+event Said { string text; }
+scene Main { }
+system Hits(query (Body body) bodies)
+{
+    parallel (var f in bodies)
+    {
+        f.entity.Send(Said { text = "hi" });
+    }
+}

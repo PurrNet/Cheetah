@@ -1,0 +1,1220 @@
+// Indexed loops: each loop below that skips rows on a guard goes through an index,
+// unless the game is built with --no-loop-indexes. indexed_loops_test.c runs both builds and the test
+// purrc_indexed_loops_same compares what they print, tick by tick: the worlds and what the views drew.
+
+enum Team { Red, Blue, Green }
+
+component Body
+{
+    float3 position;
+    float3 velocity;
+    float radius = 1;
+}
+
+component Unit
+{
+    Team team;
+    int level;
+    float health;
+    bool alive;
+}
+
+component Score
+{
+    int walls;
+    int list;
+    int spots;
+    int helper;
+    float sum;
+}
+
+component Life
+{
+    int ticks;
+}
+
+component Mover { }
+
+component Wall { }
+
+[Sparse]
+component Tagged { }
+
+struct Spot
+{
+    float2 at;
+    int kind;
+}
+
+singleton Field
+{
+    List<float3> points;
+    List<Spot> spots;
+    float reach;
+    int made;
+}
+
+struct Spark
+{
+    float2 at;
+    float heat;
+}
+
+singleton Sparks
+{
+    List<Spark> items;
+    int warm;
+}
+
+singleton Stats
+{
+    int teams;
+    int low;
+    int band;
+    int tagged;
+    int spawned;
+    float sum;
+    int around;
+    int shifting;
+    int swing;
+    float swung;
+}
+
+local singleton Drawn
+{
+    int rows;
+    int helper;
+    float sum;
+    int glanced;
+    int marked;
+    int cells;
+    List<float2> marks;
+}
+
+component Trail
+{
+    List<float2> marks;
+}
+
+event Tick
+{
+    float3 at;
+}
+
+// Exact keys: chunks of a world of blocks found by their place, a box 4 tall, two dimensions, so hundreds share an
+// x. Their whole numbers are an int3's components, an int, a long packed from them (past 2^53, where doubles can't
+// tell them apart), an enum, a byte, a char and a bool; `heat` is a float beside them, NaN on some
+enum Stage { Asked, Made, Gone }
+
+component Cell
+{
+    int number;
+    int3 at;
+    int dimension;
+    long key;
+    Stage stage;
+    byte kind;
+    char mark;
+    bool open;
+    float heat;
+}
+
+struct Tile
+{
+    int2 at;
+    int kind;
+}
+
+singleton Board
+{
+    List<Tile> tiles;
+}
+
+singleton Found
+{
+    int places;
+    int keys;
+    int ranged;
+    int kinds;
+    int marks;
+    int listed;
+    int helped;
+    int pinged;
+    int floats;
+    int converted;
+    int moved;
+    long sum;
+}
+
+event Hit
+{
+    float amount;
+}
+
+scene Main { }
+
+// A number from 0 to 1 for `i`, the same everywhere
+float Spread(int i, int salt)
+{
+    return float((i * 7919 + salt * 104729) % 1000) / 1000.0f;
+}
+
+event(EarlySpawned) Setup(with Main)
+{
+    // Walls, which never move: their indexes last from tick to tick
+    for (var i = 0; i < 1200; i++)
+    {
+        var at = float3(Spread(i, 1) * 40.0f - 20.0f, Spread(i, 2) * 40.0f - 20.0f, Spread(i, 3) * 4.0f);
+        var team = i % 3 == 0 ? Team.Red : i % 3 == 1 ? Team.Blue : Team.Green;
+        if (i % 7 == 0) Spawn(Body { position = at }, Wall, Unit { team = team, level = i % 5, health = float(i % 13), alive = true }, Tagged);
+        else Spawn(Body { position = at }, Wall, Unit { team = team, level = i % 5, health = float(i % 13), alive = i % 2 == 0 });
+    }
+    // Walls no number can find: NaN and infinite places, which every search gives
+    var zero = 0.0f;
+    Spawn(Body { position = float3(zero / zero, 1.0f, 1.0f) }, Wall);
+    Spawn(Body { position = float3(1.0f / zero, 0.0f, 0.0f) }, Wall);
+    Spawn(Body { position = float3(-1.0f / zero, 2.0f, zero / zero) }, Wall);
+    // Movers, which move every tick: theirs are made again each tick
+    for (var i = 0; i < 400; i++)
+    {
+        var at = float3(Spread(i, 4) * 30.0f - 15.0f, Spread(i, 5) * 30.0f - 15.0f, Spread(i, 6) * 2.0f);
+        Spawn(Body { position = at, velocity = float3(Spread(i, 7) - 0.5f, Spread(i, 8) - 0.5f, 0.0f) }, Mover, Score { }, Trail { },
+              Unit { team = i % 2 == 0 ? Team.Blue : Team.Green, level = i % 4, health = 5.0f, alive = true });
+    }
+    // Cells: 8 wide, 4 tall and 8 deep, in two dimensions, each x shared by 64 of them
+    for (var i = 0; i < 512; i++)
+    {
+        var at = CellPlace(i / 2);
+        var d = i % 2;
+        Spawn(Cell { number = i, at = at, dimension = d, key = CellKey(at, d), stage = i % 3 == 0 ? Stage.Asked : Stage.Made,
+                     kind = byte(i % 5), mark = i % 4 == 0 ? 'a' : 'b', open = i % 6 != 0,
+                     heat = i % 17 == 0 ? zero / zero : float(i % 23) });
+    }
+}
+
+int3 CellPlace(int p)
+{
+    return int3(p % 8 - 4, p / 64 - 2, p / 8 % 8 - 4);
+}
+
+// A place and a dimension packed in a long past 2^53, so neighbours' doubles are the same
+long CellKey(int3 at, int dimension)
+{
+    return (1L << 60) + long(((at.x + 64) * 128 + at.y + 64) * 128 + at.z + 64) * 2 + dimension;
+}
+
+// Some cells move each tick, onto others' places, and some go: the index of their places is made again each tick,
+// over tables with holes
+system Shift(mut Cell cell, Time time)
+{
+    if ((cell.number * 3 + time.tick) % 401 == 0) this.Destroy();
+    if ((cell.number + time.tick) % 7 != 0) return;
+    cell.at = CellPlace((cell.number / 2 + time.tick * 13) % 256);
+    cell.key = CellKey(cell.at, cell.dimension);
+    cell.heat = cell.heat * 0.5f + 1.0f;
+    cell.stage = cell.stage == Stage.Made ? Stage.Gone : Stage.Made;
+}
+
+// ...and some come for a while, in a table of their own
+system Renew(Time time)
+{
+    if (time.tick % 3 != 0) return;
+    var i = 512 + time.tick;
+    var at = CellPlace(i % 256);
+    Spawn(Cell { number = i, at = at, dimension = i % 2, key = CellKey(at, i % 2), stage = Stage.Made, kind = byte(i % 5),
+                 mark = 'a', open = true, heat = 2.0f }, Life { ticks = 7 });
+}
+
+// Cells found by their place, by its key, and by other whole numbers, each search's finds summed in their order
+system Seek(mut Found found, Time time, query (Cell cell) cells)
+{
+    found.places = 0;
+    found.keys = 0;
+    found.ranged = 0;
+    found.kinds = 0;
+    found.marks = 0;
+    found.floats = 0;
+    found.converted = 0;
+    for (var k = 0; k < 24; k++)
+    {
+        var at = CellPlace((k * 37 + time.tick * 11) % 256);
+        // This local must not hide free() in the generated hit-list cleanup.
+        var free = (k + time.tick) % 2;
+        // An int3's three components and an int: one exact key
+        foreach (var row in cells)
+        {
+            if (row.cell.at.x != at.x || row.cell.at.y != at.y || row.cell.at.z != at.z) continue;
+            if (row.cell.dimension != free) continue;
+            found.places += 1;
+            found.sum = found.sum * 31 + row.cell.number;
+        }
+        // A long past 2^53
+        var key = CellKey(at, free);
+        foreach (var row in cells)
+        {
+            if (row.cell.key != key) continue;
+            found.keys += 1;
+            found.sum = found.sum * 7 + row.cell.number;
+        }
+        // Whole numbers beside bounds on a float (NaN on some rows, which pass) and on an int
+        var limit = float(k % 9) * 2.0f;
+        foreach (var row in cells)
+        {
+            if (row.cell.at.x != at.x || row.cell.dimension != free || row.cell.heat > limit) continue;
+            if (row.cell.at.y < at.y) continue;
+            found.ranged += 1;
+            found.sum = found.sum * 3 + row.cell.number;
+        }
+        // An enum, a byte against an int, an int3's component, and a bool in the body's last guard
+        foreach (var row in cells)
+        {
+            if (row.cell.stage != Stage.Made || row.cell.kind != k % 5 || row.cell.at.z != at.z) continue;
+            if (row.cell.open)
+            {
+                found.kinds += 1;
+                found.sum = found.sum * 5 + row.cell.number;
+            }
+        }
+        // A char
+        foreach (var row in cells)
+        {
+            if (row.cell.mark != 'a' || row.cell.at.x != at.x) continue;
+            found.marks += 1;
+        }
+        // A byte against a float, which C compares as floats: no exact key
+        foreach (var row in cells)
+        {
+            if (row.cell.kind != float(k % 5)) continue;
+            found.floats += 1;
+        }
+        // Longs C compares as doubles, through typed locals and a helper, and an int as a float: no exact key
+        // either. Past 2^53 a double holds the keys of 128 neighbours alike
+        foreach (var row in cells)
+        {
+            double d = row.cell.key;
+            double near = key;
+            if (d != near) continue;
+            found.converted += 1;
+        }
+        foreach (var row in cells)
+        {
+            float f = row.cell.number;
+            float near = k * 21;
+            if (f != near || row.cell.dimension != free) continue;
+            found.converted += 1;
+        }
+        foreach (var row in cells)
+        {
+            if (AsDouble(row.cell.key) != AsDouble(key) || row.cell.at.x != at.x) continue;
+            found.converted += 1;
+        }
+    }
+}
+
+double AsDouble(long x)
+{
+    return x;
+}
+
+// A query borrowed by a function, from a system and from a view, found by an exact key
+int CountAt(query (Cell cell) cells, int3 at, int dimension)
+{
+    mut var n = 0;
+    foreach (var row in cells)
+    {
+        if (row.cell.at.x != at.x || row.cell.at.y != at.y || row.cell.at.z != at.z || row.cell.dimension != dimension) continue;
+        n += row.cell.number + 1;
+    }
+    return n;
+}
+
+system Helped(mut Found found, Time time, query (Cell cell) cells)
+{
+    found.helped = 0;
+    for (var k = 0; k < 8; k++) found.helped += CountAt(cells, CellPlace((k * 29 + time.tick) % 256), k % 2);
+}
+
+// A parallel loop over a query's rows by an exact key
+event Poke
+{
+    int amount;
+}
+
+system Prod(Time time, query (Cell cell) cells)
+{
+    parallel (var r in cells)
+    {
+        if (r.cell.dimension != time.tick % 2 || r.cell.at.y != 0) continue;
+        r.entity.Send(Poke { amount = r.cell.number });
+    }
+}
+
+event(Poke p) Poked(mut Cell cell, mut Found found)
+{
+    cell.heat += float(p.amount % 3) * 0.25f;
+    found.pinged += 1;
+}
+
+// A list of a singleton the system only reads, by an int2's components: an index kept for the system's run
+system Tiles(mut Found found, Body body, Board board, with Mover)
+{
+    var cell = int2(int(Math.Floor(body.position.x)), int(Math.Floor(body.position.y)));
+    foreach (var t in board.tiles)
+    {
+        if (t.at.x != cell.x || t.at.y != cell.y || t.kind == 3) continue;
+        found.listed += 1;
+        found.sum = found.sum * 11 + t.kind;
+    }
+}
+
+// A view's rows by an exact key, and the borrowed query from a view
+view Glimpse(mut Drawn drawn, query (Cell cell) cells)
+{
+    drawn.cells = 0;
+    for (var k = 0; k < 8; k++) drawn.cells += CountAt(cells, CellPlace(k * 31 % 256), k % 2);
+    foreach (var row in cells)
+    {
+        if (row.cell.at.z != 1 || row.cell.stage != Stage.Made) continue;
+        drawn.cells += row.cell.number;
+    }
+}
+
+// The lists, once
+system Fill(mut Field field, mut Sparks sparks, mut Board board)
+{
+    if (field.made > 0) return;
+    for (var i = 0; i < 500; i++) sparks.items.Add(Spark { at = float2(Spread(i, 16) * 40.0f - 20.0f, Spread(i, 17) * 4.0f) });
+    // Tiles of a 40 by 40 floor, and 300 more on places that have one already
+    for (var i = 0; i < 1900; i++) board.tiles.Add(Tile { at = int2(i * 7 % 40 - 20, i / 40 % 40 - 20), kind = i % 4 });
+    field.made = 1;
+    field.reach = 3.5f;
+    for (var i = 0; i < 400; i++)
+    {
+        field.points.Add(float3(Spread(i, 9) * 40.0f - 20.0f, Spread(i, 10) * 40.0f - 20.0f, Spread(i, 11) * 3.0f));
+        field.spots.Add(Spot { at = float2(Spread(i, 12) * 40.0f - 20.0f, Spread(i, 13) * 40.0f - 20.0f), kind = i % 4 });
+    }
+    var zero = 0.0f;
+    field.points.Add(float3(zero / zero, 0.0f, 0.0f));
+}
+
+system Move(mut Body body, with Mover)
+{
+    body.position += body.velocity * 0.25f;
+    // Round the middle, slowing: they stay among the walls
+    body.velocity = body.velocity * 0.9f + float3(-body.position.y, body.position.x, 0.0f) * 0.02f;
+    if (body.position.x > 20.0f || body.position.x < -20.0f) body.velocity.x = -body.velocity.x;
+    if (body.position.y > 20.0f || body.position.y < -20.0f) body.velocity.y = -body.velocity.y;
+}
+
+// A 3D distance to the walls, which don't move
+system Avoid(mut Body body, mut Score score, with Mover, query (Body other, with Wall) walls)
+{
+    foreach (var w in walls)
+    {
+        if (Math.Distance(w.other.position, body.position) > 3.0f) continue;
+        if (!Finite(w.other.position)) continue; // NaN passes the guard above: the index gives it every time
+        body.velocity -= (w.other.position - body.position) * 0.01f;
+        score.walls += 1;
+        score.sum += w.other.position.x * 0.5f + w.other.position.y;
+    }
+}
+
+bool Finite(float3 p)
+{
+    return Math.Abs(p.x) + Math.Abs(p.y) + Math.Abs(p.z) < 1000.0f;
+}
+
+bool InRange(float3 a, float3 b, float r)
+{
+    return Math.DistanceSq(a, b) <= r * r;
+}
+
+// A squared distance through a function, to the movers, which move every tick, sending events
+system Crowd(Body body, Unit unit, with Mover, query (Body other, Unit u, with Mover) movers)
+{
+    foreach (var m in movers)
+    {
+        if (!InRange(m.other.position, body.position, 4.0f)) continue;
+        if (m.entity == this) continue;
+        m.entity.Send(Hit { amount = float(unit.level + m.u.level) + body.position.x * 0.125f });
+    }
+}
+
+event(Hit hit) Struck(mut Unit unit)
+{
+    unit.health = unit.health * 0.999f - hit.amount * 0.01f;
+}
+
+// An equality on an enum, a one-sided bound, a band of either side (`||`), and a bool
+system Count(mut Stats stats, query (Body other, Unit u) units, query (Unit u, with Tagged) tagged)
+{
+    stats.teams = 0;
+    stats.low = 0;
+    stats.band = 0;
+    stats.tagged = 0;
+    stats.sum = 0.0f;
+    foreach (var r in units)
+    {
+        if (r.u.team != Team.Blue) continue;
+        stats.teams += r.u.level;
+        stats.sum = stats.sum * 0.5f + r.u.health;
+    }
+    foreach (var r in units)
+    {
+        if (r.u.health >= 3.0f) continue;
+        stats.low += 1;
+        stats.sum += r.other.position.z;
+    }
+    foreach (var r in units)
+    {
+        var x = r.other.position.x;
+        if ((x > 1.0f && x < 3.0f) || (x > 7.0f && x < 9.0f))
+        {
+            stats.band += 1;
+            stats.sum -= x;
+        }
+    }
+    foreach (var t in tagged)
+    {
+        if (!t.u.alive) continue;
+        stats.tagged += t.u.level + 1;
+    }
+}
+
+// Lists in a singleton: of float3, and of structs
+system Near(mut Score score, Body body, Field field, with Mover)
+{
+    foreach (var p in field.points)
+    {
+        if (Math.Distance(p, body.position) > field.reach) continue;
+        score.list += 1;
+        score.sum += p.z;
+    }
+    foreach (var s in field.spots)
+    {
+        if (s.kind != 2 || Math.Distance(s.at, body.position.xy) > 3.0f) continue;
+        score.spots += 1;
+    }
+}
+
+// A query borrowed by a function: from a system (the world's rows) and from a view (the view's rows)
+int CountNear(query (Body other, with Wall) walls, float3 at, float r)
+{
+    mut var n = 0;
+    foreach (var w in walls)
+    {
+        if (Math.Distance(w.other.position, at) > r) continue;
+        n += 1;
+    }
+    return n;
+}
+
+system Borrow(mut Score score, Body body, with Mover, query (Body other, with Wall) walls)
+{
+    score.helper += CountNear(walls, body.position, 2.5f);
+}
+
+// Entities come and go
+system Churn(mut Stats stats, Time time)
+{
+    if (time.tick % 5 != 0) return;
+    stats.spawned += 1;
+    var i = stats.spawned;
+    Spawn(Body { position = float3(Spread(i, 14) * 30.0f - 15.0f, Spread(i, 15) * 30.0f - 15.0f, 0.5f) }, Wall, Life { ticks = 12 },
+          Unit { team = Team.Blue, level = i % 3, health = 1.0f, alive = true });
+}
+
+// Work enough for a tick on threads
+system Busy(mut Score score, with Mover)
+{
+    mut var h = score.walls;
+    for (var i = 0; i < 4096; i++) h = (h * 17 + i) % 65521;
+    score.helper += h % 3;
+}
+
+system Expire(mut Life life)
+{
+    life.ticks -= 1;
+    if (life.ticks <= 0) this.Destroy();
+}
+
+view Look(Body body, with Mover, mut Drawn drawn, query (Body other, with Wall) walls)
+{
+    foreach (var w in walls)
+    {
+        if (Math.DistanceSq(w.other.position, body.position) > 9.0f) continue;
+        if (!Finite(w.other.position)) continue;
+        drawn.rows += 1;
+        drawn.sum += w.other.position.x;
+    }
+    drawn.helper += CountNear(walls, body.position, 2.0f);
+}
+
+// A parallel loop over a query's rows: the index's candidates are the rows its steps go through
+system Ping(Time time, query (Body other, Unit u) units)
+{
+    parallel (var r in units)
+    {
+        if (Math.Distance(r.other.position, float3(2.0f, 3.0f, 1.0f)) > 6.0f) continue;
+        r.entity.Send(Hit { amount = float(r.u.level) + float(time.tick % 7) * 0.25f });
+    }
+}
+
+// A parallel loop over a list: its steps run for the elements the index gives
+system Glow(mut Sparks sparks, Time time)
+{
+    parallel (var i in sparks.items)
+    {
+        if (Math.Abs(sparks.items[i].at.x - 3.0f) > 4.0f) continue;
+        mut var spark = sparks.items[i];
+        spark.heat += float(time.tick % 5) * 0.5f + spark.at.y;
+        sparks.items[i] = spark;
+    }
+}
+
+// A list in a component: an index of the loop's own at each run
+system Mark(mut Trail trail, Body body, with Mover)
+{
+    if (trail.marks.count < 48) trail.marks.Add(body.position.xy);
+}
+
+system Follow(mut Score score, Trail trail, Body body, with Mover)
+{
+    foreach (var m in trail.marks)
+    {
+        if (Math.Distance(m, body.position.xy) > 2.0f) continue;
+        score.list += 1;
+    }
+}
+
+// A list in a singleton the system changes (not the list)
+system Heat(mut Sparks sparks)
+{
+    sparks.warm = 0;
+    foreach (var s in sparks.items)
+    {
+        if (s.heat < 10.0f) continue;
+        sparks.warm += 1;
+    }
+}
+
+List<float2> Points(int salt, int n)
+{
+    mut List<float2> points = [];
+    for (var i = 0; i < n; i++) points.Add(float2(Spread(i, salt) * 40.0f - 20.0f, Spread(i, salt + 1) * 40.0f - 20.0f));
+    return points;
+}
+
+// A local's list nothing writes after declaring it: its index is kept across the inner loop's runs in one call,
+// and made again for the next call, whose list can be at the same place with other points
+int Around(int salt)
+{
+    var points = Points(salt, 200);
+    mut var n = 0;
+    for (var k = 0; k < 30; k++)
+    {
+        var c = float2(float(k) - 15.0f, float(k % 7) * 3.0f - 9.0f);
+        foreach (var p in points)
+        {
+            if (Math.Distance(p, c) > 4.0f) continue;
+            n += k + 1;
+        }
+    }
+    return n;
+}
+
+// ...and one the code writes between the inner loop's runs: an index of the loop's own each run
+int Shifting(int salt)
+{
+    mut var points = Points(salt, 120);
+    mut var n = 0;
+    for (var k = 0; k < 20; k++)
+    {
+        var c = float2(float(k) * 2.0f - 20.0f, 0.0f);
+        foreach (var p in points)
+        {
+            if (Math.Abs(p.x - c.x) > 3.0f) continue;
+            n += k;
+        }
+        points[k] = float2(c.x + 0.5f, c.y);
+    }
+    return n;
+}
+
+// A bound that lets nearly every row through on some ticks and few on others: a search that finds most rows
+// goes through every row as the plain loop does, and the loop's site then leaves the search out for some runs
+// (purr_ix_most, purr_ix_pass), so this one goes both ways. The sum depends on the rows' order.
+system Swing(mut Stats stats, Time time, query (Body other, Unit u) units)
+{
+    var most = float(time.tick % 9) * 1.5f;
+    stats.swing = 0;
+    stats.swung = 0.0f;
+    foreach (var r in units)
+    {
+        if (r.u.health >= most) continue;
+        stats.swing += r.u.level + 1;
+        stats.swung = stats.swung * 0.75f + r.other.position.y;
+    }
+}
+
+system Scatter(mut Stats stats, Time time)
+{
+    stats.around = Around(int(time.tick % 3) + 20); // One call a tick: the next tick's list is where this one was
+    stats.shifting = Shifting(int(time.tick % 4) + 30);
+}
+
+// A local handler's rows (a tick's record), and a parallel loop over them
+system Clock(Time time)
+{
+    Send(Tick { at = float3(float(time.tick % 30) - 15.0f, float(time.tick % 11) - 5.0f, 1.0f) });
+}
+
+local event(Tick t) Glance(mut Drawn drawn, query (Body other, with Wall) walls)
+{
+    foreach (var w in walls)
+    {
+        if (Math.Distance(w.other.position, t.at) > 5.0f) continue;
+        if (!Finite(w.other.position)) continue;
+        drawn.glanced += 1;
+    }
+    parallel (var w in walls)
+    {
+        if (Math.Distance(w.other.position, t.at) > 5.0f) continue;
+    }
+}
+
+// A view's rows in a parallel loop, and a list in a local singleton the view changes
+view Scan(mut Drawn drawn, Field field, query (Body other, with Wall) walls)
+{
+    parallel (var w in walls)
+    {
+        if (Math.Distance(w.other.position, float3(1.0f, 2.0f, 1.0f)) > 6.0f) continue;
+    }
+    if (drawn.marks.count < 64) drawn.marks.Add(float2(float(drawn.marks.count) * 0.5f - 16.0f, field.reach));
+    var lane = float(drawn.rows % 20) - 10.0f;
+    foreach (var m in drawn.marks)
+    {
+        if (Math.Abs(m.x - lane) > 2.0f) continue;
+        drawn.marked += 1;
+    }
+}
+
+// Single-archetype 1-key and 2-key exact queries sharing sites across an intervening writer,
+// exercising direct-walk fast paths (empty, single-hit, multi-hit, break, continue, ordered and unordered).
+component PhaseCell
+{
+    int id;
+    int key;
+    int band;
+    int acc;
+}
+
+system PhaseSeed(Time time)
+{
+    if (time.tick == 1)
+    {
+        for (var i = 0; i < 80; i++) Spawn(PhaseCell { id = i, key = i % 19, band = i % 5, acc = 0 });
+    }
+    else if (time.tick % 7 == 0)
+    {
+        Spawn(PhaseCell { id = int(time.tick) * 10 + 1, key = int(time.tick) % 19, band = int(time.tick) % 5, acc = 0 });
+    }
+}
+
+system PhaseReadA(mut PhaseCell cell, Time time, query (PhaseCell row) rows)
+{
+    var k = (cell.key + int(time.tick)) % 23; // 19..22 hit empty buckets
+    mut var sum = 0;
+    foreach (var r in rows)
+    {
+        if (r.row.key != k) continue;
+        if (r.row.id % 7 == 0) continue;
+        sum = sum * 13 + r.row.id + 1;
+        if (sum > 200) break;
+    }
+    var b = cell.band;
+    foreach (var r in rows)
+    {
+        if (r.row.key != k || r.row.band != b) continue;
+        sum = sum * 7 + r.row.id;
+    }
+    cell.acc += sum;
+}
+
+system PhaseShift(mut PhaseCell cell, Time time)
+{
+    if (time.tick % 7 == 3 && cell.id == int(time.tick) % 40)
+    {
+        this.Destroy();
+        return;
+    }
+    if ((cell.id + int(time.tick)) % 5 == 0) cell.key = (cell.key + 3) % 19;
+}
+
+// Same canonical query plans as PhaseReadA under a different binding name, after PhaseShift mutated `key`.
+system PhaseReadB(mut PhaseCell cell, mut Found found, Time time, query (PhaseCell other) peers)
+{
+    var k = (cell.key + int(time.tick)) % 23;
+    mut var sum = 0;
+    foreach (var p in peers)
+    {
+        if (p.other.key != k) continue;
+        sum = sum * 17 + p.other.id;
+        if (p.other.id % 11 == 0) break;
+    }
+    var b = cell.band;
+    foreach (var p in peers)
+    {
+        if (p.other.key != k || p.other.band != b) continue;
+        sum = sum * 5 + p.other.id;
+    }
+    cell.acc += sum;
+    found.sum = found.sum * 31 + sum;
+}
+
+// Systems whose rows run their quick form, one bucket's walk a search: of two kinds of object,
+// their rows out of the entities' order as some go and others come, with more in a bucket than a sorted ring has room
+// for beside the row, none in others, one key and two, left early each way; and on some ticks nearly all in one place,
+// which the loop goes through whole.
+component Mote
+{
+    int number;
+    int spot;
+    int side;
+}
+
+component Bright
+{
+    int by;
+}
+
+component Drift
+{
+    int seen;
+    int near;
+    Entity last;
+}
+
+system MoteMake(Time time)
+{
+    var tick = int(time.tick);
+    var make = tick == 1 ? 300 : tick % 9 + 2;
+    for (var i = 0; i < make; i++)
+    {
+        var n = tick * 1000 + i;
+        if (n % 3 == 0) Spawn(Mote { number = n, spot = n * 7 % 11, side = n % 2 }, Drift { }, Bright { by = n % 5 });
+        else Spawn(Mote { number = n, spot = n * 7 % 11, side = n % 2 }, Drift { });
+    }
+}
+
+system MoteShift(mut Mote mote, Time time)
+{
+    var tick = int(time.tick);
+    if (tick % 16 == 12) mote.spot = mote.number % 40 == 0 ? 3 : 5; // Nearly all of them in one place
+    else if (tick % 16 == 13 || (mote.number + tick) % 6 == 0) mote.spot = (mote.number * 7 + tick) % 11;
+}
+
+// The order they're found in is in the result, and the first entity found by
+system MoteLook(mut Drift drift, Mote mote, query (Mote other) motes)
+{
+    mut var seen = drift.seen % 1000;
+    for (var by = -1; by <= 1; by++)
+    {
+        var spot = mote.spot + by; // -1 and 11 are nobody's
+        foreach (var m in motes)
+        {
+            if (m.other.spot != spot || m.other.number == mote.number) continue;
+            seen = (seen * 31 + m.other.number) % 1000003;
+            drift.last = m.entity;
+            if (seen % 97 == 0) break;
+        }
+    }
+    drift.seen = seen;
+}
+
+// Nested loops gathering > 64 non-empty buckets on one entity (exercises chunked 64-entry stack drain at 2 and 3 depths)
+system MoteWide(mut Drift drift, Mote mote, Time time, query (Mote other) motes)
+{
+    if (mote.number % 25 != int(time.tick) % 25) return;
+    mut var acc = drift.seen % 1000;
+    for (var a = 0; a < 9; a++)
+    {
+        for (var b = 0; b < 9; b++)
+        {
+            var spot = (mote.spot + a + b) % 11;
+            foreach (var m in motes)
+            {
+                if (m.other.spot != spot) continue;
+                acc = (acc * 13 + m.other.number) % 1000003;
+                break;
+            }
+        }
+    }
+    for (var a = 0; a < 4; a++)
+    {
+        for (var b = 0; b < 4; b++)
+        {
+            for (var c = 0; c < 5; c++)
+            {
+                var spot = (mote.spot + a + b + c) % 11;
+                foreach (var m in motes)
+                {
+                    if (m.other.spot != spot) continue;
+                    acc = (acc * 11 + m.other.number + spot) % 1000003;
+                    break;
+                }
+            }
+        }
+    }
+    drift.seen = acc;
+}
+
+// Edge cases that must stay bit-identical to --no-loop-indexes (each small enough to emit a quick form):
+// 1. Counter declared outside, read in body (must NOT gather).
+system MoteGatherOuterCounter(mut Drift drift, Mote mote, Time time, query (Mote other) motes)
+{
+    if (mote.number % 19 != int(time.tick) % 19) return;
+    mut var acc = drift.seen % 1000;
+    mut var x = 0;
+    for (; x < 5; x++)
+    {
+        foreach (var m in motes)
+        {
+            if (m.other.spot != x) continue;
+            acc = (acc * 7 + m.other.number * (x + 1)) % 1000003;
+            break;
+        }
+    }
+    drift.seen = acc + x;
+}
+
+// 2. Init that assigns to an outer local (must NOT gather).
+system MoteGatherAssignInit(mut Drift drift, Mote mote, Time time, query (Mote other) motes)
+{
+    if (mote.number % 19 != int(time.tick) % 19) return;
+    mut var acc = drift.seen % 1000;
+    mut var y = 9;
+    for (y = 0; y < 5; y++)
+    {
+        foreach (var m in motes)
+        {
+            if (m.other.spot != y) continue;
+            acc = (acc * 5 + m.other.number + y) % 1000003;
+            break;
+        }
+    }
+    drift.seen = acc + y;
+}
+
+// 3. Step inside a prefix's value mutating an outer local (must NOT gather).
+system MoteGatherPrefixStep(mut Drift drift, Mote mote, Time time, query (Mote other) motes)
+{
+    if (mote.number % 19 != int(time.tick) % 19) return;
+    mut var acc = drift.seen % 1000;
+    mut var k = 0;
+    for (var i = 0; i < 4; i++)
+    {
+        var spot = (mote.spot + (++k)) % 11;
+        foreach (var m in motes)
+        {
+            if (m.other.spot != spot) continue;
+            acc = (acc * 3 + m.other.number + k) % 1000003;
+            break;
+        }
+    }
+    drift.seen = acc + k;
+}
+
+// 4. Inner counter read in body, distinct from key local (must NOT gather).
+system MoteGatherBodyCounter(mut Drift drift, Mote mote, Time time, query (Mote other) motes)
+{
+    if (mote.number % 19 != int(time.tick) % 19) return;
+    mut var acc = drift.seen % 1000;
+    for (var j = 0; j < 4; j++)
+    {
+        var spot = (mote.spot + j) % 11;
+        foreach (var m in motes)
+        {
+            if (m.other.spot != spot) continue;
+            acc = (acc * 19 + m.other.number + j) % 1000003;
+            break;
+        }
+    }
+    drift.seen = acc;
+}
+
+// 5. Key local is the loop counter itself, read-only in body (safe to gather).
+system MoteGatherKeyLocal(mut Drift drift, Mote mote, Time time, query (Mote other) motes)
+{
+    if (mote.number % 19 != int(time.tick) % 19) return;
+    mut var acc = drift.seen % 1000;
+    for (var spot = 0; spot < 5; spot++)
+    {
+        foreach (var m in motes)
+        {
+            if (m.other.spot != spot) continue;
+            acc = (acc * 23 + m.other.number + spot) % 1000003;
+            break;
+        }
+    }
+    drift.seen = acc;
+}
+
+// 6. Key local written by the foreach body (must NOT gather).
+system MoteGatherWriteKey(mut Drift drift, Mote mote, Time time, query (Mote other) motes)
+{
+    if (mote.number % 19 != int(time.tick) % 19) return;
+    mut var acc = drift.seen % 1000;
+    for (mut var spot = 0; spot < 5; spot++)
+    {
+        foreach (var m in motes)
+        {
+            if (m.other.spot != spot) continue;
+            acc = (acc * 29 + m.other.number + spot) % 1000003;
+            spot = 5;
+            break;
+        }
+    }
+    drift.seen = acc;
+}
+
+system MoteNear(mut Drift drift, Mote mote, Time time, query (Mote other, with Drift) motes)
+{
+    if (mote.number % 4 == int(time.tick) % 4) return;
+    foreach (var m in motes)
+    {
+        if (m.other.spot != mote.spot || m.other.side != mote.side) continue;
+        drift.near = (drift.near * 17 + m.other.number) % 1000003;
+        if (drift.near % 89 == 0) return;
+    }
+}
+
+// Goes through them in the entities' order, as what it destroys says who is found after it
+system MoteMeet(Mote mote, with Bright, Time time, query (Mote other) motes)
+{
+    if ((mote.number + int(time.tick)) % 13 != 0) return;
+    foreach (var m in motes)
+    {
+        if (m.other.spot != mote.spot) continue;
+        if (m.other.number - mote.number <= 0) continue; // (A difference, so that it isn't a range to search too)
+        this.Destroy();
+        return;
+    }
+}
+
+// Constant-filtered followed indexes: sparse bool==true, bool==false, packed 1-byte fields sharing a 4-byte lane
+// (non-zero sub-offset), and 4-byte int==3 across spawns, destroys, hole reuse, key changes and filter flips.
+component FlagItem
+{
+    int owner;
+    int kind;
+    bool armed;
+    bool latched;
+    byte laneTag;
+}
+
+system FlagChurn(Time time)
+{
+    var tick = int(time.tick);
+    var make = tick == 1 ? 80 : 6;
+    for (var i = 0; i < make; i++)
+    {
+        var n = tick * 100 + i;
+        Spawn(FlagItem { owner = n % 11, kind = n % 5, armed = n % 17 == 0, latched = n % 19 == 0, laneTag = byte(n % 7) });
+    }
+}
+
+system FlagShift(mut FlagItem item, Time time)
+{
+    var tick = int(time.tick);
+    if ((item.owner + tick) % 7 == 0) item.owner = (item.owner + 3) % 11;
+    if ((item.owner + tick) % 13 == 0) item.armed = !item.armed;
+    if ((item.owner + tick) % 11 == 0) item.latched = !item.latched;
+    if ((item.owner + tick) % 9 == 0) item.laneTag = byte((int(item.laneTag) + 1) % 7);
+    if ((item.owner + tick) % 5 == 0) item.kind = (item.kind + 1) % 5;
+    if (tick > 2 && (item.owner + item.kind + tick) % 19 == 0) this.Destroy();
+}
+
+system FlagSearch(mut Found found, Time time, query (FlagItem item) items)
+{
+    var want = int(time.tick) % 11;
+    mut var acc = 0;
+    foreach (var row in items)
+    {
+        if (!row.item.armed || row.item.owner != want) continue;
+        acc = (acc * 7 + row.item.kind + 1) % 1000003;
+    }
+    foreach (var row in items)
+    {
+        if (row.item.latched || row.item.owner != want) continue;
+        acc = (acc * 5 + int(row.item.laneTag) + 2) % 1000003;
+    }
+    foreach (var row in items)
+    {
+        if (row.item.laneTag != byte(4) || row.item.owner != want) continue;
+        acc = (acc * 11 + row.item.kind + 3) % 1000003;
+    }
+    foreach (var row in items)
+    {
+        if (row.item.kind != 3 || row.item.owner != want) continue;
+        acc = (acc * 13 + (row.item.armed ? 5 : 1)) % 1000003;
+    }
+    found.sum = (found.sum * 3 + acc) % 1000003;
+}
+
+// Quick-form flat column hoist refusal & multi-chunk (> 2048 rows) fallback differential coverage:
+// 1) Mutates a non-key component bound by its own query (Drift): quick form emits, flat hoist MUST refuse.
+system MoteMutatesQueriedNonKey(mut Drift drift, Mote mote, Time time, query (Mote other, Drift d) motes)
+{
+    if (mote.number % 23 != int(time.tick) % 23) return;
+    mut var acc = drift.seen % 1000;
+    foreach (var m in motes)
+    {
+        if (m.other.spot != mote.spot) continue;
+        acc = (acc * 7 + m.d.near + m.other.number) % 1000003;
+        break;
+    }
+    drift.seen = acc;
+}
+
+// 2) Multi-chunk (> 2048 rows) table with holes: quick form hoists purr_ix_flat and exercises single == false fallback.
+component FlatSpan
+{
+    int key;
+    int val;
+}
+
+component FlatSpanOut
+{
+    int acc;
+}
+
+system FlatSpanChurn(Time time)
+{
+    var tick = int(time.tick);
+    if (tick == 1)
+    {
+        for (var i = 0; i < 2100; i++) Spawn(FlatSpan { key = i % 37, val = i }, FlatSpanOut { });
+    }
+    else if (tick <= 10)
+    {
+        Spawn(FlatSpan { key = (tick * 13) % 37, val = 3000 + tick }, FlatSpanOut { });
+    }
+}
+
+system FlatSpanDrop(FlatSpan span, Time time)
+{
+    var tick = int(time.tick);
+    if (tick >= 2 && tick <= 8 && span.val == tick * 250) this.Destroy();
+}
+
+system FlatSpanProbe(mut FlatSpanOut out_, FlatSpan span, Time time, query (FlatSpan other) spans)
+{
+    if (span.val != int(time.tick) * 29 % 2100) return;
+    mut var acc = out_.acc % 1000;
+    foreach (var s in spans)
+    {
+        if (s.other.key != span.key) continue;
+        acc = (acc * 5 + s.other.val) % 1000003;
+    }
+    out_.acc = acc;
+}
+
+// Divided-window bounded gather (exercises pure immutable bound unfolding, inner init hoisting, and INT32 wrap safety)
+// plus a refusal case where a local is mutated between bound definition and loop header (must keep chunked drain).
+system MoteWindow(mut Drift drift, Mote mote, Time time, query (Mote other) motes)
+{
+    if (mote.number % 17 != int(time.tick) % 17) return;
+    mut var acc = drift.seen % 1000;
+    int px = mote.number % 3 == 0 ? 2147483630 : (mote.number % 3 == 1 ? -2147483630 : mote.spot * 1024 + 512);
+    int pz = mote.spot * 1024 + 100;
+    int toX = (px + 180) / 1024;
+    int toZ = (pz + 180) / 1024;
+    for (var z = (pz - 180) / 1024; z <= toZ; z++)
+    {
+        for (var x = (px - 180) / 1024; x <= toX; x++)
+        {
+            var spot = (z + x) % 11;
+            foreach (var m in motes)
+            {
+                if (m.other.spot != spot) continue;
+                acc = (acc * 7 + m.other.number) % 1000003;
+                break;
+            }
+        }
+    }
+    drift.seen = acc;
+}
+
+system MoteWindowMutated(mut Drift drift, Mote mote, Time time, query (Mote other) motes)
+{
+    if (mote.number % 29 != int(time.tick) % 29) return;
+    mut var acc = drift.seen % 1000;
+    mut int p = mote.spot * 1024 + 8000;
+    int hi = (p + 180) / 1024;
+    p = mote.spot * 1024; // Mutation between `hi` and the loop: must NOT unfold `hi` as matching `(p - 180) / 1024`.
+    for (var z = (p - 180) / 1024; z <= hi; z++)
+    {
+        var spot = z % 11;
+        foreach (var m in motes)
+        {
+            if (m.other.spot != spot) continue;
+            acc = (acc * 11 + m.other.number) % 1000003;
+            break;
+        }
+    }
+    drift.seen = acc;
+}
+
+// Same-tick hole reuse (live->live with identical key) and delayed hole reuse (hole->live with identical key)
+// verifying entity liveness-only diffing and canonical re-ordering in purr_ix_differs / purr_ix_differs_flt.
+component HoleReuse
+{
+    int bucket;
+    int tag;
+    bool active;
+}
+
+system HoleReuseChurn(Time time)
+{
+    var tick = int(time.tick);
+    if (tick == 1)
+    {
+        for (var i = 0; i < 80; i++) Spawn(HoleReuse { bucket = i % 7, tag = i, active = (i % 3) == 0 });
+    }
+    else if (tick % 2 == 0)
+    {
+        // Same-tick reuse of holes destroyed in HoleReuseDrop (even ticks) with identical bucket & active flag.
+        Spawn(HoleReuse { bucket = (tick / 2) % 7, tag = 500 + tick, active = true });
+        Spawn(HoleReuse { bucket = (tick / 2 + 1) % 7, tag = 600 + tick, active = false });
+    }
+    else if (tick >= 5 && tick % 4 == 1)
+    {
+        // Delayed hole->live reuse from a hole left on tick-1 with identical key.
+        Spawn(HoleReuse { bucket = 3, tag = 900 + tick, active = true });
+    }
+}
+
+system HoleReuseDrop(HoleReuse h, Time time)
+{
+    var tick = int(time.tick);
+    if (tick >= 2 && tick % 2 == 0 && h.tag == (tick / 2) % 40) this.Destroy();
+    if (tick >= 4 && tick % 4 == 0 && h.bucket == 3 && h.tag < 80 && h.tag == (tick / 4) * 7 + 3) this.Destroy();
+}
+
+system HoleReuseProbe(mut Found found, Time time, query (HoleReuse h) items)
+{
+    var want = int(time.tick) % 7;
+    mut var acc = 0;
+    foreach (var row in items)
+    {
+        if (row.h.bucket != want) continue;
+        acc = (acc * 13 + row.h.tag + 1) % 1000003;
+    }
+    foreach (var row in items)
+    {
+        if (!row.h.active || row.h.bucket != want) continue;
+        acc = (acc * 17 + row.h.tag + 3) % 1000003;
+    }
+    found.sum = (found.sum * 5 + acc) % 1000003;
+}

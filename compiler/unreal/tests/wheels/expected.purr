@@ -1,0 +1,424 @@
+// Generated from the project's simulated C++ by purr. Do not edit: edit the C++.
+settings { title = "wheels"; tickRate = 60; maxPlayers = 16; zUp = true; meter = 100; }
+scene Main { }
+
+component ASimulatedActor
+{
+}
+
+struct FPurrWheelFriction
+{
+    float ExtremumSlip = 0.4;
+    float ExtremumValue = 1;
+    float AsymptoteSlip = 0.8;
+    float AsymptoteValue = 0.5;
+    float Stiffness = 1;
+}
+
+enum EGear { Park, Drive, Turn, Stop }
+component ACar
+{
+    Entity FrontLeft;
+    Entity FrontRight;
+    List<Entity> Rear;
+    Map<Entity, float> Worn;
+    Entity Loose;
+    EGear Gear = EGear.Park;
+    float Slip = 0;
+    int Ticks = 0;
+    bool bQuiet = false;
+}
+
+component AMechanic
+{
+    Entity Car;
+    Entity Big;
+    Entity Made;
+    Prefab<ASimulatedActor> Drops;
+    int Ticks = 0;
+}
+
+event(EarlySpawned) UnrealRescaleWheels(Box3D.MadeAt made, Transform at, mut World world)
+{
+    if (at.localScale == made.scale) return;
+    float by = Box3D.Rescaled(at.localScale.z, made.scale.z);
+    for (var e = world.FirstChild(this); e != default; e = world.NextSibling(e))
+    {
+        if (!world.Has<UPurrWheelComponent>(e)) continue;
+        world.Edit<Box3D.Wheel>(e, wheel)
+        {
+            float3 rest = Box3D.RescaledPlace(wheel.center - float3(0, 0, UnrealRaiseOf(wheel)), at.localScale, made.scale);
+            wheel.radius *= by;
+            wheel.suspensionDistance *= by;
+            wheel.forceAppPointDistance *= by;
+            wheel.center = rest + float3(0, 0, UnrealRaiseOf(wheel));
+        }
+        world.Edit<UPurrWheelComponent>(e, its)
+        {
+            its.Scale *= by;
+            its.Size = at.localScale;
+        }
+    }
+}
+
+[Tick]
+system ACar_Drive(mut ACar self, mut World purrWorld)
+{
+    Entity purrMe = this;
+    self.Ticks++;
+    if (self.Ticks == 40)
+    {
+        self.Gear = EGear.Drive;
+    }
+    if (self.Ticks == 90)
+    {
+        self.Gear = EGear.Turn;
+    }
+    if (self.Ticks == 110)
+    {
+        self.Gear = EGear.Stop;
+    }
+    float Steer = (self.Gear == EGear.Turn) ? 10 : 0;
+    purrWorld.Edit<Box3D.Wheel>(self.FrontLeft, purrOther) { purrOther.steerAngle = Math.Clamp(Steer, -360.0, 360.0); }
+    purrWorld.Edit<Box3D.Wheel>(self.FrontRight, purrOther) { purrOther.steerAngle = Math.Clamp(Steer, -360.0, 360.0); }
+    foreach (var Wheel in self.Rear)
+    {
+        ACar_Push(Wheel, (self.Gear == EGear.Drive) ? 400 : 0, purrWorld);
+        purrWorld.Edit<Box3D.Wheel>(Wheel, purrOther) { purrOther.brakeTorque = ((self.Gear == EGear.Stop) ? 2000 : 0) * 10000.0; }
+    }
+    if (purrWorld.Get<Box3D.Wheel>(self.Rear[0]).grounded)
+    {
+        self.Slip = purrWorld.Get<Box3D.Wheel>(self.Rear[0]).sidewaysSlip;
+    }
+    if (self.Ticks == 109)
+    {
+        Send(PurrShown_ACar_Skid { self = purrMe, line = 0, a0 = self.FrontLeft, a1 = purrWorld.Get<Box3D.Wheel>(self.FrontLeft).sidewaysSlip });
+    }
+}
+
+[Tick]
+[After(Box3D.PhysicsStages.Step)]
+system ACar_Wear(mut ACar self, Transform purrPlace, Box3D.Body purrBody, Box3D.Physics purrPhysics, World purrWorld)
+{
+    Entity purrMe = this;
+    foreach (var Wheel in self.Rear)
+    {
+        self.Worn[Wheel] += Math.Abs(purrWorld.Get<Box3D.Wheel>(Wheel).forwardSlip);
+    }
+    if (self.bQuiet)
+    {
+        return;
+    }
+    float3 At = purrPlace.position;
+    if (self.Ticks == 1)
+    {
+        Debug.Log($"in the air {(!purrWorld.Get<Box3D.Wheel>(self.FrontLeft).grounded ? 1 : 0)}, {double(ACar_Load(self, purrWorld)):F0} N on the ground");
+    }
+    if (self.Ticks == 39)
+    {
+        Debug.Log($"at rest at {double(At.z):F0}, its weight on the ground {((Math.Abs(ACar_Load(self, purrWorld) / (purrPhysics.MassOf(purrBody) * 9.8) - 1) < 0.05) ? 1 : 0)}, a wheel damped by {double(purrWorld.Get<Box3D.Wheel>(self.FrontRight).damper):F0}");
+        Debug.Log($"the wheel at {double(UnrealWheelLocation(purrWorld, self.FrontLeft).x):F0} {double(UnrealWheelLocation(purrWorld, self.FrontLeft).y):F0} {double(UnrealWheelLocation(purrWorld, self.FrontLeft).z):F0}, off its rest by {double(Math.Abs(purrWorld.Get<Box3D.Wheel>(self.FrontLeft).compression)):F1}, holding a quarter {((Math.Abs(purrWorld.Get<Box3D.Wheel>(self.FrontLeft).sprungMass * 4 / purrPhysics.MassOf(purrBody) - 1) < 0.05) ? 1 : 0)}");
+        Debug.Log($"it stands at {double(purrWorld.Get<Box3D.Wheel>(self.FrontLeft).point.z):F0}, up is {double(purrWorld.Get<Box3D.Wheel>(self.FrontLeft).normal.z):F0}, ahead {double(purrWorld.Get<Box3D.Wheel>(self.FrontLeft).forward.x):F0}, right {double(UnrealWheelAside(purrWorld, self.FrontLeft).y):F0}");
+    }
+    if (self.Ticks == 89)
+    {
+        Debug.Log($"drove {double(At.x):F0} cm at {double(purrBody.velocity.x):F0} cm/s, {double(At.y):F0} across");
+        Debug.Log($"its wheels roll as fast {((Math.Abs(purrWorld.Get<Box3D.Wheel>(self.FrontLeft).spin * (purrWorld.Get<Box3D.Wheel>(self.FrontLeft).radius / UnrealWheelSize(purrWorld, self.FrontLeft)) - purrBody.velocity.x) < 5) ? 1 : 0)}, {double(purrWorld.Get<Box3D.Wheel>(self.FrontLeft).spin * 9.549296):F0} rpm is {double(Math.Degrees(purrWorld.Get<Box3D.Wheel>(self.FrontLeft).spin)):F0} degrees a second");
+        Debug.Log($"the driven slip ahead {((purrWorld.Get<Box3D.Wheel>(self.Rear[0]).forwardSlip > 0.01) ? 1 : 0)}, the others hardly {((Math.Abs(purrWorld.Get<Box3D.Wheel>(self.FrontLeft).forwardSlip) < 0.01) ? 1 : 0)}");
+    }
+    if (self.Ticks == 100)
+    {
+        Debug.Log($"turned right {((UnrealDegrees(Math.Mul(UnrealRotationOf(purrWorld.ParentToWorld(purrMe)), purrPlace.localRotation)).y > 0.5) ? 1 : 0)}, its wheel by {double(UnrealToward(purrWorld.Get<Box3D.Wheel>(self.FrontLeft).forward).y - UnrealDegrees(Math.Mul(UnrealRotationOf(purrWorld.ParentToWorld(purrMe)), purrPlace.localRotation)).y):F0} more");
+        Debug.Log($"and slides across {((self.Slip != 0) ? 1 : 0)}");
+    }
+    if (self.Ticks == 125)
+    {
+        Debug.Log($"braked to {double(Math.Length(purrBody.velocity)):F0} cm/s, its rear tires worn by {double(self.Worn[self.Rear[0]]):F1} and {double(self.Worn[self.Rear[1]]):F1}");
+    }
+}
+
+event(EarlySpawned) ACar_Tune(mut ACar self, mut World purrWorld)
+{
+    purrWorld.Edit<Box3D.Wheel>(self.FrontLeft, purrOther) { purrOther.damper = Math.Max(4000, 0.0); }
+    purrWorld.Edit<Box3D.Wheel>(self.FrontRight, purrOther) { purrOther.damper = Math.Max(purrWorld.Get<Box3D.Wheel>(self.FrontLeft).damper, 0.0); }
+    purrWorld.Edit<Box3D.Wheel>(self.FrontLeft, purrOther) { purrOther.forceAppPointDistance = (10) * UnrealWheelSize(purrWorld, self.FrontLeft); }
+    foreach (var Wheel in self.Rear)
+    {
+        self.Worn[Wheel] = 0;
+    }
+}
+
+command(Entity Wheel) ACar_Unbolt(mut ACar self, with ownership)
+{
+    self.Loose = Wheel;
+}
+
+void ACar_Push(Entity Wheel, float Torque, mut World purrWorld)
+{
+    purrWorld.Edit<Box3D.Wheel>(Wheel, purrOther) { purrOther.motorTorque = (Torque) * 10000.0; }
+}
+
+float ACar_Load(ACar self, World purrWorld)
+{
+    return (purrWorld.Get<Box3D.Wheel>(self.FrontLeft).force / 100.0) + (purrWorld.Get<Box3D.Wheel>(self.FrontRight).force / 100.0) + (purrWorld.Get<Box3D.Wheel>(self.Rear[0]).force / 100.0) + (purrWorld.Get<Box3D.Wheel>(self.Rear[1]).force / 100.0);
+}
+
+[Shown] event PurrShown_ACar_Skid { Entity self; int line; Entity a0; float a1; }
+
+[Tick]
+[After(ACar_Drive)]
+system AMechanic_Look(mut AMechanic self, Box3D.Physics purrPhysics, mut World purrWorld, query (with UPurrWheelComponent) everyUPurrWheelComponent)
+{
+    Entity purrMe = this;
+    self.Ticks++;
+    if ((self.Ticks == 3) && (self.Drops != default))
+    {
+        Spawn(self.Drops, Transform { localPosition = float3(0, 4000, 100) });
+    }
+    if (self.Ticks == 1)
+    {
+        mut List<Entity> Wheels = default;
+        Wheels = UnrealWheelsOf(purrWorld, self.Car);
+        mut int All = 0;
+        foreach (var purrRow1 in everyUPurrWheelComponent)
+        {
+            All = All + (((purrWorld.Get<Box3D.Part>(purrRow1.entity).of == self.Car) || ((purrWorld.Has<ACar>(purrWorld.Get<Box3D.Part>(purrRow1.entity).of) ? purrWorld.Get<Box3D.Part>(purrRow1.entity).of : default) == self.Big)) ? 1 : 0);
+        }
+        Debug.Log($"the car has {Wheels.count} wheels, its first is its first {((UnrealWheelOf(purrWorld, self.Car) == purrWorld.Get<ACar>(self.Car).FrontLeft) ? 1 : 0)}, the level has {All}");
+        Debug.Log($"a mechanic has none {(!purrWorld.Has<UPurrWheelComponent>(UnrealWheelOf(purrWorld, purrMe)) ? 1 : 0)}");
+        Debug.Log($"one twice the size: radius {double(purrWorld.Get<Box3D.Wheel>(purrWorld.Get<ACar>(self.Big).FrontLeft).radius / UnrealWheelSize(purrWorld, purrWorld.Get<ACar>(self.Big).FrontLeft)):F0} of its own, resting at {double(UnrealWheelRest(purrWorld, purrWorld.Get<ACar>(self.Big).FrontLeft).x):F0} {double(UnrealWheelRest(purrWorld, purrWorld.Get<ACar>(self.Big).FrontLeft).y):F0} {double(UnrealWheelRest(purrWorld, purrWorld.Get<ACar>(self.Big).FrontLeft).z):F0}, pushed at {double(purrWorld.Get<Box3D.Wheel>(purrWorld.Get<ACar>(self.Big).FrontLeft).forceAppPointDistance / UnrealWheelSize(purrWorld, purrWorld.Get<ACar>(self.Big).FrontLeft)):F0}");
+    }
+    if (self.Ticks == 39)
+    {
+        Entity A = purrWorld.Get<ACar>(self.Made).FrontLeft;
+        Entity B = purrWorld.Get<ACar>(self.Big).FrontLeft;
+        Debug.Log($"one that code makes of the class at twice the size is as the level's {((Math.Distance(UnrealWheelRest(purrWorld, A), UnrealWheelRest(purrWorld, B)) < 0.01) ? 1 : 0)} {((Math.Abs(UnrealWheelLocation(purrWorld, A).z - UnrealWheelLocation(purrWorld, B).z) < 0.01) ? 1 : 0)} {((((purrWorld.Get<Box3D.Wheel>(A).radius / UnrealWheelSize(purrWorld, A)) == (purrWorld.Get<Box3D.Wheel>(B).radius / UnrealWheelSize(purrWorld, B))) && ((purrWorld.Get<Box3D.Wheel>(A).forceAppPointDistance / UnrealWheelSize(purrWorld, A)) == (purrWorld.Get<Box3D.Wheel>(B).forceAppPointDistance / UnrealWheelSize(purrWorld, B)))) ? 1 : 0)}");
+        Debug.Log($"the big one is at rest at {double(purrWorld.LocalToWorld(self.Big).c3.xyz.z):F0}, its wheel at {double(UnrealWheelLocation(purrWorld, purrWorld.Get<ACar>(self.Big).FrontLeft).x):F0} {double(UnrealWheelLocation(purrWorld, purrWorld.Get<ACar>(self.Big).FrontLeft).y):F0} {double(UnrealWheelLocation(purrWorld, purrWorld.Get<ACar>(self.Big).FrontLeft).z):F0}");
+        Debug.Log($"on no Actor {(!purrWorld.Has<ASimulatedActor>(UnrealWheelGround(purrPhysics, purrWorld, purrWorld.Get<ACar>(self.Car).FrontLeft)) ? 1 : 0)}, it blocks {(((purrWorld.Get<Box3D.Wheel>(purrWorld.Get<ACar>(self.Car).FrontLeft).mask & 1L) != 0) ? 1 : 0)} {(((purrWorld.Get<Box3D.Wheel>(purrWorld.Get<ACar>(self.Car).FrontLeft).mask & 4L) != 0) ? 1 : 0)}");
+        AMechanic_Settings(purrWorld.Get<ACar>(self.Big).Rear[1], purrWorld);
+    }
+    if (self.Ticks == 40)
+    {
+        purrWorld.Edit<Box3D.Wheel>(purrWorld.Get<ACar>(self.Car).FrontLeft, purrOther) { Box3D.ConfigureWheels(purrOther, 500, 8, 2); }
+        purrWorld.Edit<Box3D.Wheel>(purrWorld.Get<ACar>(self.Car).FrontLeft, purrOther) { Box3D.SetSprungMass(purrOther, 500); }
+        Debug.Log($"given {double(purrWorld.Get<Box3D.Wheel>(purrWorld.Get<ACar>(self.Car).FrontLeft).sprungMass):F0} kg");
+        purrWorld.Edit<Box3D.Wheel>(purrWorld.Get<ACar>(self.Car).FrontLeft, purrOther) { Box3D.ShareWeight(purrOther); }
+    }
+    if (self.Ticks == 42)
+    {
+        purrWorld.Edit<Box3D.Wheel>(purrWorld.Get<ACar>(self.Car).FrontLeft, purrOther) { purrOther.spring = Math.Max(purrOther.spring + 1000, 0.0); }
+        purrWorld.Edit<ACar>(self.Car, purrOther) { purrOther.Slip = purrOther.Slip + 1; }
+        Debug.Log($"its spring is {double(purrWorld.Get<Box3D.Wheel>(purrWorld.Get<ACar>(self.Car).FrontLeft).spring):F0}");
+    }
+    if (self.Ticks == 42)
+    {
+        Debug.Log($"and its own again {((purrWorld.Get<Box3D.Wheel>(purrWorld.Get<ACar>(self.Car).FrontLeft).sprungMass < 400) ? 1 : 0)}");
+    }
+    if (self.Ticks == 60)
+    {
+        purrWorld.Edit<Box3D.Wheel>(purrWorld.Get<ACar>(self.Big).FrontLeft, purrOther) { purrOther.mask &= ~1L; }
+        purrWorld.Edit<Box3D.Wheel>(purrWorld.Get<ACar>(self.Big).FrontRight, purrOther) { purrOther.enabled = false; }
+        purrWorld.Edit<Box3D.Wheel>(purrWorld.Get<ACar>(self.Big).Rear[0], purrOther) { purrOther.mask = 0L; }
+    }
+    if (self.Ticks == 62)
+    {
+        Debug.Log($"the big one stands on {(purrWorld.Get<Box3D.Wheel>(purrWorld.Get<ACar>(self.Big).FrontLeft).grounded ? 1 : 0)} {(purrWorld.Get<Box3D.Wheel>(purrWorld.Get<ACar>(self.Big).FrontRight).grounded ? 1 : 0)} {(purrWorld.Get<Box3D.Wheel>(purrWorld.Get<ACar>(self.Big).Rear[0]).grounded ? 1 : 0)} {(purrWorld.Get<Box3D.Wheel>(purrWorld.Get<ACar>(self.Big).Rear[1]).grounded ? 1 : 0)}");
+    }
+    if (self.Ticks == 64)
+    {
+        Debug.Log($"one is on {(purrWorld.Get<Box3D.Wheel>(purrWorld.Get<ACar>(self.Big).Rear[1]).enabled ? 1 : 0)}, one off {(!purrWorld.Get<Box3D.Wheel>(purrWorld.Get<ACar>(self.Big).FrontRight).enabled ? 1 : 0)}");
+    }
+    if (self.Ticks == 63)
+    {
+        Spawn(Class_ACar, Transform { localPosition = float3(0, 3000, 200), localScale = float3(2) });
+    }
+    if (self.Ticks == 95)
+    {
+        float3 Turn = UnrealDegrees(UnrealWheelTurn(purrWorld, purrWorld.Get<ACar>(self.Car).FrontLeft));
+        Debug.Log($"a wheel seen turned {((Turn.y != 0) ? 1 : 0)} and rolled {((Turn.x != 0) ? 1 : 0)}");
+    }
+}
+
+void AMechanic_Settings(Entity Wheel, mut World purrWorld)
+{
+    float3 Rest = UnrealWheelRest(purrWorld, Wheel);
+    purrWorld.Edit<Box3D.Wheel>(Wheel, purrOther) { purrOther.radius = Math.Max((purrOther.radius / UnrealWheelSize(purrWorld, Wheel)) + 5, 0.0) * UnrealWheelSize(purrWorld, Wheel); }
+    purrWorld.Edit<Box3D.Wheel>(Wheel, purrOther) { purrOther.mass = Math.Max(30, 0.00001); }
+    purrWorld.Edit<Box3D.Wheel>(Wheel, purrOther) { purrOther.dampingRate = Math.Max(0.5, 0.001) * 10000.0; }
+    purrWorld.Edit<Box3D.Wheel>(Wheel, purrOther) { UnrealSetWheelRaise(purrOther, (20) * UnrealWheelSize(purrWorld, Wheel)); }
+    purrWorld.Edit<Box3D.Wheel>(Wheel, purrOther) { UnrealSetWheelDrop(purrOther, (UnrealWheelDrop(purrWorld, Wheel) + 5) * UnrealWheelSize(purrWorld, Wheel)); }
+    purrWorld.Edit<Box3D.Wheel>(Wheel, purrOther) { purrOther.forceAppPointDistance = (12) * UnrealWheelSize(purrWorld, Wheel); }
+    purrWorld.Edit<Box3D.Wheel>(Wheel, purrOther) { purrOther.spring = Math.Max(40000, 0.0); }
+    purrWorld.Edit<Box3D.Wheel>(Wheel, purrOther) { purrOther.expansionLimited = !purrOther.expansionLimited; }
+    mut FPurrWheelFriction Grip = UnrealFriction(purrWorld.Get<Box3D.Wheel>(Wheel).forwardFriction);
+    Grip.Stiffness = 2;
+    purrWorld.Edit<Box3D.Wheel>(Wheel, purrOther) { purrOther.forwardFriction = UnrealFrictionOf(Grip); }
+    purrWorld.Edit<Box3D.Wheel>(Wheel, purrOther) { purrOther.sidewaysFriction = UnrealFrictionOf(UnrealFriction(purrOther.forwardFriction)); }
+    Debug.Log($"set: radius {double(purrWorld.Get<Box3D.Wheel>(Wheel).radius / UnrealWheelSize(purrWorld, Wheel)):F0}, mass {double(purrWorld.Get<Box3D.Wheel>(Wheel).mass):F0}, damped {double(purrWorld.Get<Box3D.Wheel>(Wheel).dampingRate / 10000.0):F2}, up {double(UnrealWheelRaise(purrWorld, Wheel)):F0}, down {double(UnrealWheelDrop(purrWorld, Wheel)):F0}, pushed at {double(purrWorld.Get<Box3D.Wheel>(Wheel).forceAppPointDistance / UnrealWheelSize(purrWorld, Wheel)):F0}, spring {double(purrWorld.Get<Box3D.Wheel>(Wheel).spring):F0}, limited {(purrWorld.Get<Box3D.Wheel>(Wheel).expansionLimited ? 1 : 0)}, grips {double(UnrealFriction(purrWorld.Get<Box3D.Wheel>(Wheel).sidewaysFriction).Stiffness):F0} {double(UnrealFriction(purrWorld.Get<Box3D.Wheel>(Wheel).sidewaysFriction).ExtremumSlip):F1}");
+    Debug.Log($"it rests where it did {((Math.Distance(Rest, UnrealWheelRest(purrWorld, Wheel)) < 0.01) ? 1 : 0)}");
+    purrWorld.Edit<Box3D.Wheel>(Wheel, purrOther) { UnrealSetWheelRest(purrOther, (Rest + float3(0, 0, 5)) * purrWorld.Get<UPurrWheelComponent>(Wheel).Size); }
+    Debug.Log($"and then at {double(UnrealWheelRest(purrWorld, Wheel).x):F0} {double(UnrealWheelRest(purrWorld, Wheel).y):F0} {double(UnrealWheelRest(purrWorld, Wheel).z):F0}");
+}
+
+event(EarlySpawned) UnrealPhysics(with Main, mut Box3D.Physics physics)
+{
+    physics.gravity = float3(0, 0, -980);
+    physics.contactSpeed = 300;
+    physics.bounceSpeed = 100;
+    physics.hitSpeed = 100;
+}
+
+// Box3D in Unreal's units, a meter 100 of them, told before each step. As the match starts nothing calls C, so that every
+// machine of a Consensus room may start the same one
+[Before(Box3D.PhysicsStages.Step)]
+system UnrealUnits() { Box3D.UseLengthUnits(100); }
+
+event(EarlySpawned) UnrealPlaceBody(mut Box3D.Body body, Transform at)
+{
+    body.position = at.localPosition;
+    body.rotation = at.localRotation;
+}
+
+// One that code moved is put there, and a kinematic one goes there over the step, pushing what's in its way
+// Not in a tick the time scale gives no physics step: what code moved goes its whole way in the next that has one
+[FixedStep, Before(Box3D.PhysicsStages.Step)]
+system UnrealToBody(Box3D.Body body, mut Box3D.Target target, Transform at)
+{
+    if (at.localPosition != body.position)
+    {
+        target.position = at.localPosition;
+        target.moves = true;
+    }
+    if (at.localRotation.value != body.rotation.value)
+    {
+        target.rotation = at.localRotation;
+        target.turns = true;
+    }
+}
+
+// The step's last system: every method after the step finds its Actor there
+[FixedStep, Stage(Box3D.PhysicsStages.Step, 1000)]
+system UnrealFromBody(Box3D.Body body, mut Transform at)
+{
+    if (body.position != at.localPosition) at.localPosition = body.position;
+    if (body.rotation.value != at.localRotation.value) at.localRotation = body.rotation;
+}
+
+// A UPurrWheelComponent, on the entity of its own that is its Actor's child: `Which` of its Actor's it is, how its
+// component is turned, and what its lengths and its place are times what Unreal calls them
+component UPurrWheelComponent { long Which; quaternion Turn = quaternion.identity; float Scale = 1; float3 Size = float3(1, 1, 1); }
+
+// How far it goes up from where it rests
+float UnrealRaiseOf(Box3D.Wheel wheel) { return wheel.suspensionDistance * (1 - wheel.targetPosition); }
+
+float UnrealWheelSize(World world, Entity e) { return world.Get<UPurrWheelComponent>(e).Scale; }
+
+float UnrealWheelRaise(World world, Entity e) { return UnrealRaiseOf(world.Get<Box3D.Wheel>(e)) / UnrealWheelSize(world, e); }
+
+float UnrealWheelDrop(World world, Entity e)
+{
+    var wheel = world.Get<Box3D.Wheel>(e);
+    return wheel.suspensionDistance * wheel.targetPosition / UnrealWheelSize(world, e);
+}
+
+// How far it goes up and down from where it rests, which stays where it is
+void UnrealSetWheelTravel(mut Box3D.Wheel wheel, float raise, float drop)
+{
+    float3 rest = wheel.center - float3(0, 0, UnrealRaiseOf(wheel));
+    wheel.suspensionDistance = raise + drop;
+    wheel.targetPosition = raise + drop > 0 ? drop / (raise + drop) : 0.5;
+    wheel.center = rest + float3(0, 0, raise);
+}
+
+void UnrealSetWheelRaise(mut Box3D.Wheel wheel, float raise)
+{
+    UnrealSetWheelTravel(wheel, Math.Max(raise, 0), wheel.suspensionDistance * wheel.targetPosition);
+}
+
+void UnrealSetWheelDrop(mut Box3D.Wheel wheel, float drop)
+{
+    UnrealSetWheelTravel(wheel, UnrealRaiseOf(wheel), Math.Max(drop, 0));
+}
+
+float3 UnrealWheelRest(World world, Entity e)
+{
+    var wheel = world.Get<Box3D.Wheel>(e);
+    float3 rest = wheel.center - float3(0, 0, UnrealRaiseOf(wheel));
+    float3 by = world.Get<UPurrWheelComponent>(e).Size;
+    return float3(by.x == 0 ? rest.x : rest.x / by.x, by.y == 0 ? rest.y : rest.y / by.y, by.z == 0 ? rest.z : rest.z / by.z);
+}
+
+void UnrealSetWheelRest(mut Box3D.Wheel wheel, float3 rest) { wheel.center = rest + float3(0, 0, UnrealRaiseOf(wheel)); }
+
+// Its component's place and turn in the level: on its suspension, steered and rolled
+float3 UnrealWheelLocation(World world, Entity e)
+{
+    Entity car = world.Get<Box3D.Part>(e).of;
+    if (!world.TryGet<Transform>(car, out var at)) return default;
+    Box3D.WheelPose(world.Get<Box3D.Wheel>(e), at.localPosition, at.localRotation, out var place, out _);
+    return place;
+}
+
+quaternion UnrealWheelTurn(World world, Entity e)
+{
+    Entity car = world.Get<Box3D.Part>(e).of;
+    if (!world.TryGet<Transform>(car, out var at)) return quaternion.identity;
+    Box3D.WheelPose(world.Get<Box3D.Wheel>(e), at.localPosition, at.localRotation, out _, out var turned);
+    return Math.Mul(Math.Mul(turned, quaternion(-0.5, -0.5, -0.5, 0.5)), world.Get<UPurrWheelComponent>(e).Turn);
+}
+
+float3 UnrealWheelAside(World world, Entity e)
+{
+    var wheel = world.Get<Box3D.Wheel>(e);
+    return Math.Cross(wheel.normal, wheel.forward);
+}
+
+Entity UnrealWheelGround(Box3D.Physics physics, World world, Entity e)
+{
+    if (!physics.GroundOf(world.Get<Box3D.Wheel>(e), out var ground) || !world.Has<ASimulatedActor>(ground.entity)) return default;
+    return ground.entity;
+}
+
+// An Actor's wheels, in the order it has them
+Entity UnrealWheelOf(World world, Entity car)
+{
+    for (var e = world.FirstChild(car); e != default; e = world.NextSibling(e))
+        if (world.Has<UPurrWheelComponent>(e)) return e;
+    return default;
+}
+
+List<Entity> UnrealWheelsOf(World world, Entity car)
+{
+    mut List<Entity> found = [];
+    for (var e = world.FirstChild(car); e != default; e = world.NextSibling(e))
+        if (world.Has<UPurrWheelComponent>(e)) found.Add(e);
+    return found;
+}
+
+FPurrWheelFriction UnrealFriction(Box3D.WheelFriction f)
+{
+    return FPurrWheelFriction { ExtremumSlip = f.extremumSlip, ExtremumValue = f.extremumValue, AsymptoteSlip = f.asymptoteSlip,
+        AsymptoteValue = f.asymptoteValue, Stiffness = f.stiffness };
+}
+
+Box3D.WheelFriction UnrealFrictionOf(FPurrWheelFriction f)
+{
+    return Box3D.WheelFriction { extremumSlip = f.ExtremumSlip, extremumValue = f.ExtremumValue, asymptoteSlip = f.AsymptoteSlip,
+        asymptoteValue = f.AsymptoteValue, stiffness = f.Stiffness };
+}
+
+quaternion UnrealRotationOf(float4x4 m) { return quaternion.LookRotation(m.c2.xyz, m.c1.xyz); }
+float UnrealUnwindDegrees(float a) { return a >= -180.0 && a <= 180.0 ? a : a - 360.0 * Math.Round(a / 360.0); }
+float3 UnrealDegrees(quaternion turn) // FQuat::Rotator: its pitch, yaw and roll
+{
+    float4 q = turn.value;
+    float up = q.z * q.x - q.w * q.y;
+    if (Math.Abs(up) > 0.4999995)
+    {
+        float side = up < 0.0 ? -1.0 : 1.0;
+        return float3(90.0 * side, UnrealUnwindDegrees(side * 2.0 * Math.Degrees(Math.Atan2(q.x, q.w))), 0.0);
+    }
+    return float3(Math.Degrees(Math.Asin(2.0 * up)), Math.Degrees(Math.Atan2(2.0 * (q.w * q.z + q.x * q.y), 1.0 - 2.0 * (q.y * q.y + q.z * q.z))),
+        Math.Degrees(Math.Atan2(-2.0 * (q.w * q.x + q.y * q.z), 1.0 - 2.0 * (q.x * q.x + q.y * q.y))));
+}
+float3 UnrealToward(float3 v) { return float3(Math.Degrees(Math.Atan2(v.z, Math.Length(v.xy))), Math.Degrees(Math.Atan2(v.y, v.x)), 0.0); }

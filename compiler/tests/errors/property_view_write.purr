@@ -1,0 +1,6 @@
+// expect: 'marker' is read-only
+// expect: put the request in the input, and change the match in a system
+component Marker { mut void Change() { world.Set<Transform>(this, Transform {}); } }
+scene Main;
+event(EarlySpawned) Setup(with Main) { Spawn(Marker, Transform); }
+view Show(Marker marker) { marker.Change(); }

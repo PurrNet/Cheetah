@@ -1,0 +1,346 @@
+settings
+{
+    title = "PlacesRun";
+    tickRate = 30;
+    maxPlayers = 2;
+}
+
+component Anchor { }
+
+component Facer { }
+
+[Tick]
+system Facer_Face(mut Transform transform, World world, with Facer)
+{
+    transform.localRotation = Math.Mul(Math.Inverse(UnityRotationOf(world.ParentToWorld(this))), quaternion.identity);
+}
+
+scene Main { }
+
+event(EarlySpawned) Game_Setup(with Main)
+{
+    var anchor = Spawn(Anchor, Transform { localPosition = float3(10, 0, 0), localRotation = quaternion.AxisAngle(float3(0, 1, 0), Game_Quarter), localScale = float3(2, 2, 2) });
+    var under = Spawn(Probe, Under { anchor = anchor }, Transform { localPosition = float3(1, 0, 0) });
+    Spawn(Probe, Transform { localPosition = float3(0, 0, 5), localRotation = quaternion.AxisAngle(float3(1, 0, 0), Game_Quarter), localScale = float3(1, 3, 1) });
+    Spawn(Watcher { target = under });
+    Spawn(Probe, Facer, Under { anchor = anchor }, Transform { localPosition = float3(0, 1, 0) });
+    Spawn(Probe, Looker { at = float3(10, 0, -10) }, Under { anchor = anchor }, Transform);
+    Spawn(Probe, Placer, Under { anchor = anchor }, Transform { localPosition = float3(5, 5, 5) });
+    Spawn(Probe, Orbiter, Under { anchor = anchor }, Transform { localPosition = float3(0, 0, 1) });
+    Spawn(Probe, Stepper, Under { anchor = anchor }, Transform);
+    Spawn(Probe, Spinner, Under { anchor = anchor }, Transform { localPosition = float3(0, 2, 0) });
+    var turned = Spawn(Probe, Turned, Under { anchor = anchor }, Transform { localPosition = float3(0, 0, -1) });
+    Spawn(Turner { target = turned });
+    Spawn(Leaf { above = under, top = anchor }, Transform);
+    Spawn(Leaver, Under { anchor = anchor }, Transform { localPosition = float3(0, 0, 2) });
+}
+
+component Leaf
+{
+    Entity<Probe> above;
+    Entity<Anchor> top;
+    int wait = 2;
+    bool held;
+    bool same;
+    bool rooted;
+    bool under;
+    bool itself;
+    bool over;
+    bool grand;
+    bool last;
+    float3 place;
+    float3 parentPlace;
+    float3 rootPlace;
+}
+
+[Tick]
+system Leaf_Climb(mut Leaf leaf, World world)
+{
+    if (leaf.wait > 0)
+    {
+        leaf.wait -= 1;
+        return;
+    }
+    if (world.Parent(this) == default) this.SetParent(leaf.above);
+}
+
+[Tick]
+system Leaf_Look(Transform transform, mut Leaf leaf, World world)
+{
+    leaf.held = world.Parent(this) != default;
+    leaf.same = world.Parent(this) == leaf.above;
+    leaf.rooted = UnityRootOf(world, this) == leaf.top;
+    leaf.under = UnityIsChildOf(world, this, leaf.top);
+    leaf.itself = UnityIsChildOf(world, this, this);
+    leaf.over = UnityIsChildOf(world, leaf.above, this);
+    leaf.grand = leaf.held && world.Parent(world.Parent(this)) == leaf.top;
+    leaf.last = world.Parent(UnityRootOf(world, this)) == default;
+    leaf.place = transform.position;
+    leaf.parentPlace = world.LocalToWorld(world.Parent(this)).c3.xyz;
+    leaf.rootPlace = world.LocalToWorld(UnityRootOf(world, this)).c3.xyz;
+}
+
+component Leaver
+{
+    int wait = 2;
+    bool free;
+    float3 place;
+}
+
+[Tick]
+system Leaver_Leave(mut Leaver leaver)
+{
+    if (leaver.wait > 0)
+    {
+        leaver.wait -= 1;
+        return;
+    }
+    this.SetParent(default);
+}
+
+[Tick]
+system Leaver_Look(Transform transform, mut Leaver leaver, World world)
+{
+    leaver.free = world.Parent(this) == default;
+    leaver.place = transform.position;
+}
+
+component Looker
+{
+    float3 at;
+}
+
+[Tick]
+system Looker_Look(mut Transform transform, Looker looker, World world)
+{
+    transform.localRotation = Math.Mul(Math.Inverse(UnityRotationOf(world.ParentToWorld(this))), quaternion.LookRotation(looker.at - transform.position, float3(0, 1, 0)));
+}
+
+component Orbiter
+{
+    int wait = 2;
+    bool done;
+}
+
+[Tick]
+system Orbiter_Orbit(mut Transform transform, mut Orbiter orbiter, World world)
+{
+    if (orbiter.wait > 0)
+    {
+        orbiter.wait -= 1;
+        return;
+    }
+    if (orbiter.done) return;
+    orbiter.done = true;
+    var turn = quaternion.AxisAngle(Math.Normalize(float3(0, 1, 0)), 90 * 0.017453292);
+    transform.position = float3(10, 0, 0) + Math.Rotate(turn, transform.position - float3(10, 0, 0));
+    transform.localRotation = UnityTurned(world.ParentToWorld(this), transform.localRotation, turn);
+}
+
+component Placer { }
+
+[Tick]
+system Placer_Place(mut Transform transform, World world, with Placer)
+{
+    transform.position = float3(1, 2, 3);
+    transform.localRotation = Math.Mul(Math.Inverse(UnityRotationOf(world.ParentToWorld(this))), quaternion.Euler(float3(0, 90, 0) * 0.017453292));
+}
+
+component Probe
+{
+    float3 place;
+    quaternion facing;
+    float3 forward;
+    float3 right;
+    float3 up;
+    float3 scale;
+    float3 point;
+    float3 back;
+    float3 direction;
+    float3 vector;
+    float4x4 matrix;
+}
+
+[Tick]
+system Probe_Look(Transform transform, mut Probe probe, World world)
+{
+    probe.place = transform.position;
+    var ownParents = world.ParentToWorld(this);
+    var ownRotation = Math.Mul(UnityRotationOf(ownParents), transform.localRotation);
+    probe.facing = ownRotation;
+    probe.forward = Math.Forward(ownRotation);
+    probe.right = Math.Right(ownRotation);
+    probe.up = Math.Up(ownRotation);
+    probe.scale = UnityLossyScale(ownParents, transform.localRotation, transform.localScale);
+    var ownMatrix = Math.Mul(ownParents, float4x4.TRS(transform.localPosition, transform.localRotation, transform.localScale));
+    probe.point = Math.Transform(ownMatrix, float3(0, 0, 1));
+    probe.back = Math.Transform(Math.Inverse(ownMatrix), probe.point);
+    probe.direction = Math.Rotate(ownRotation, float3(0, 0, 1));
+    probe.vector = Math.Rotate(ownMatrix, float3(0, 0, 1));
+    probe.matrix = ownMatrix;
+}
+
+component Spinner
+{
+    int wait = 2;
+    bool done;
+}
+
+[Tick]
+system Spinner_Spin(mut Transform transform, mut Spinner spinner, World world)
+{
+    if (spinner.wait > 0)
+    {
+        spinner.wait -= 1;
+        return;
+    }
+    if (spinner.done) return;
+    spinner.done = true;
+    transform.localRotation = UnityTurned(world.ParentToWorld(this), transform.localRotation, quaternion.Euler(float3(0, 90, 0) * 0.017453292));
+    transform.localRotation = Math.Mul(transform.localRotation, quaternion.Euler(float3(0, 90, 0) * 0.017453292));
+}
+
+component Stepper
+{
+    int wait = 2;
+    bool done;
+}
+
+[Tick]
+system Stepper_Step(mut Transform transform, mut Stepper stepper, World world)
+{
+    if (stepper.wait > 0)
+    {
+        stepper.wait -= 1;
+        return;
+    }
+    if (stepper.done) return;
+    stepper.done = true;
+    transform.position += Math.Rotate(Math.Mul(UnityRotationOf(world.ParentToWorld(this)), transform.localRotation), float3(0, 0, 1));
+    transform.position += float3(0, 3, 0);
+}
+
+component Turned { }
+
+component Turner
+{
+    Entity<Probe> target;
+    int wait = 2;
+    bool done;
+}
+
+[Tick]
+system Turner_Turn(mut Turner turner, mut World world)
+{
+    if (turner.wait > 0)
+    {
+        turner.wait -= 1;
+        return;
+    }
+    if (turner.done) return;
+    turner.done = true;
+    world.Edit<Transform>(turner.target, targetTransform)
+    {
+        targetTransform.localRotation = Math.Mul(Math.Inverse(UnityRotationOf(world.ParentToWorld(turner.target))), quaternion.identity);
+        targetTransform.position += Math.Rotate(Math.Mul(UnityRotationOf(world.ParentToWorld(turner.target)), targetTransform.localRotation), float3(0, 0, 1));
+    }
+}
+
+component Under
+{
+    Entity<Anchor> anchor;
+    bool joined;
+}
+
+[Tick]
+system Under_Join(mut Under under)
+{
+    if (under.joined) return;
+    under.joined = true;
+    this.SetParent(under.anchor, false);
+}
+
+component Watcher
+{
+    Entity<Probe> target;
+    float3 place;
+    quaternion facing;
+    float3 forward;
+    float3 right;
+    float3 scale;
+    float3 point;
+    float3 back;
+    float3 direction;
+    float4x4 matrix;
+}
+
+[Tick]
+system Watcher_Watch(mut Watcher watcher, World world)
+{
+    var targetMatrix = world.LocalToWorld(watcher.target);
+    watcher.place = targetMatrix.c3.xyz;
+    var targetParents = world.ParentToWorld(watcher.target);
+    var targetTransform = world.Get<Transform>(watcher.target);
+    var targetRotation = Math.Mul(UnityRotationOf(targetParents), targetTransform.localRotation);
+    watcher.facing = targetRotation;
+    watcher.forward = Math.Forward(targetRotation);
+    watcher.right = Math.Right(targetRotation);
+    watcher.scale = UnityLossyScale(targetParents, targetTransform.localRotation, targetTransform.localScale);
+    watcher.point = Math.Transform(targetMatrix, float3(0, 0, 1));
+    watcher.back = Math.Transform(Math.Inverse(targetMatrix), watcher.point);
+    watcher.direction = Math.Rotate(targetRotation, float3(0, 0, 1));
+    watcher.matrix = targetMatrix;
+}
+
+const float Game_Quarter = 1.5707964;
+
+// Unity's transform.IsChildOf(parent): whether `parent` is the entity or is above it, at any depth.
+bool UnityIsChildOf(World world, Entity child, Entity parent)
+{
+    mut var at = child;
+    while (at != default)
+    {
+        if (at == parent)
+            return true;
+        at = world.Parent(at);
+    }
+    return false;
+}
+
+// Unity's transform.lossyScale: the entity's matrix in the world with its rotation in the world taken out, of
+// which Unity keeps the three numbers along the axes. `above` is what is above the entity (world.ParentToWorld).
+float3 UnityLossyScale(float4x4 above, quaternion rotation, float3 scale)
+{
+    var matrix = Math.Mul(above, float4x4.TRS(float3(0, 0, 0), rotation, scale));
+    var turned = float3x3(Math.Mul(UnityRotationOf(above), rotation));
+    return float3(Math.Dot(turned.c0, matrix.c0.xyz), Math.Dot(turned.c1, matrix.c1.xyz), Math.Dot(turned.c2, matrix.c2.xyz));
+}
+
+// Unity's transform.root: the entity at the top of what `from` is under; itself where it has no parent.
+Entity UnityRootOf(World world, Entity from)
+{
+    mut var at = from;
+    mut var above = world.Parent(at);
+    while (above != default)
+    {
+        at = above;
+        above = world.Parent(at);
+    }
+    return at;
+}
+
+// The rotation of what a matrix places: where its z axis points, with its y axis up. Unity's transform.rotation
+// of an entity is this of what is above it (world.ParentToWorld), before its own localRotation. Under a parent
+// that is turned and scaled unevenly Unity's differs: it keeps each parent's rotation whatever the scales do.
+quaternion UnityRotationOf(float4x4 matrix)
+{
+    return quaternion.LookRotation(matrix.c2.xyz, matrix.c1.xyz);
+}
+
+// What Unity keeps after turning an entity about the world's axes: `rotation`, its localRotation, with `turn`
+// before it as what is above the entity (`above`, world.ParentToWorld) sees the turn.
+quaternion UnityTurned(float4x4 above, quaternion rotation, quaternion turn)
+{
+    var parents = UnityRotationOf(above);
+    return Math.Mul(Math.Mul(Math.Inverse(parents), Math.Mul(turn, parents)), rotation);
+}

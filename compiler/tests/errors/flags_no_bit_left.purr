@@ -1,0 +1,10 @@
+// expect: flags enum 'Mask' has no bit left for 'I': a byte has room for 8
+// expect: use a bigger type, like 'flags enum Mask : ushort'
+// Each member with no value is a bit of its own, and a byte has eight
+flags enum Mask : byte { A, B, C, D, E, F, G, H, I }
+scene Main { }
+singleton Board { Mask mask; }
+system Set(mut Board board)
+{
+    board.mask = Mask.A;
+}

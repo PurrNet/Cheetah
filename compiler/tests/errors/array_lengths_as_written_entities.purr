@@ -1,0 +1,4 @@
+// expect: can't initialize int with Entity<Board>[4][5]
+component Board { Entity<Board>[4][5] near; }
+scene Main { }
+system Fill(mut Board board) { int count = board.near; }

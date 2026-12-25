@@ -1,0 +1,58 @@
+component Fighter
+{
+    int hp = 10;
+}
+
+event(Damage d) Fighter_Hurt(mut Fighter fighter)
+{
+    fighter.hp -= d.amount;
+    if (fighter.hp <= 0)
+    {
+    }
+}
+
+scene Main { }
+
+event(EarlySpawned) Game_Setup(with Main)
+{
+    Spawn(Fighter);
+    Spawn(Fighter { hp = 9 });
+}
+
+[Tick]
+system Game_Call(Time time)
+{
+    if (time.tick == 30) Spawn(Medic);
+}
+
+[Tick]
+system Game_Strike(Time time, with Fighter)
+{
+    if (time.tick % 4 == 0) this.Send(Damage { amount = 3 });
+}
+
+[Tick]
+system Game_Wound(Time time, with Medic)
+{
+    if (time.tick % 6 == 0) this.Send(Damage { amount = 1 + time.tick % 4 });
+}
+
+component Medic
+{
+    int healed;
+}
+
+event(Spawned) Medic_OnSpawned(with Medic)
+{
+}
+
+event(Damage d) Medic_Mend(mut Medic medic)
+{
+    int amount = d.amount * 2;
+    medic.healed += amount;
+}
+
+event Damage
+{
+    int amount;
+}

@@ -1,0 +1,14 @@
+Boss.cs: ported (not chosen: `Boss` derives from `Unit`, which is now simulated)
+Enemy.cs: ported (not chosen: `Enemy` derives from `Unit`, which is now simulated)
+Unit.cs: ported
+
+Done:
+  Boss.cs:1: using: `using PurrNet.Cheetah;`: for `SimulatedIdentity`, `[Simulate]`, `[On<T>]` and `[Command]`.
+  Boss.cs:5: simulated: `Boss` is simulated through `Enemy`: it derives from `Enemy`, which is now simulated.
+  Boss.cs:8: marked: `Start` is now `[On<Events.Spawned>] void OnSpawned()`: it runs on every machine when its entity spawns.
+  Enemy.cs:1: using: `using PurrNet.Cheetah;`: for `SimulatedIdentity`, `[Simulate]`, `[On<T>]` and `[Command]`.
+  Enemy.cs:5: simulated: `Enemy` is simulated through `Unit`: it derives from `Unit`, which is now simulated.
+  Enemy.cs:9: fixed: Write Match.deltaTime: `Time.deltaTime` reads this machine's clock. For the simulation, write `Match.deltaTime`.
+  Unit.cs:1: using: `using PurrNet.Cheetah;`: for `SimulatedIdentity`, `[Simulate]`, `[On<T>]` and `[Command]`.
+  Unit.cs:5: simulated: `MonoBehaviour` is now `SimulatedIdentity`: its code runs in the match, the same on every machine.
+  Unit.cs:11: marked: `Update` is now [Simulate]: it runs every tick on every machine. It keeps Unity's name because subclasses override it by its name.

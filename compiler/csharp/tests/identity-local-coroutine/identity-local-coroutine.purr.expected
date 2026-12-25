@@ -1,0 +1,29 @@
+settings
+{
+    title = "A [Local] Coroutine";
+    tickRate = 50;
+    maxPlayers = 1;
+}
+
+scene Main { }
+
+event Fired { }
+
+component Gun
+{
+    int shots;
+    local int flashes;
+    local Task _muzzleFlashCoroutine;
+}
+
+[Tick]
+system Gun_Tick(mut Gun gun)
+{
+    gun.shots += 1;
+    if (gun.shots % 10 == 0) this.Send(Fired { });
+}
+
+event(EarlySpawned) Rules_Setup(with Main)
+{
+    Spawn(Gun);
+}

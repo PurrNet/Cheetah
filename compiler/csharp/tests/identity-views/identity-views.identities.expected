@@ -1,0 +1,45 @@
+{ "version": 1, "assembly": "Game",
+  "identities": [
+    { "name": "Crate", "class": "Crate", "file": "Crate.cs", "line": 7, "transform": false,
+      "fields": [
+        { "name": "knocks", "key": "knocks", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "model", "key": "model", "kind": "unity", "serialized": true },
+        { "name": "shake", "key": "shake", "kind": "local", "serialized": true, "lowered": "none", "shape": 1 }
+      ],
+      "requires": [],
+      "methods": [{ "purr": "Crate_Knocked", "method": "Knocked", "kind": "on", "line": 13 }],
+      "commands": [],
+      "views": [{ "method": "ShowKnock", "kind": "heard", "event": "Damage", "takes": ["event"], "line": 15 }, { "method": "Show", "kind": "view", "takes": [], "line": 18 }, { "method": "ShowSpeed", "kind": "view", "takes": ["own", "own"], "line": 27 }, { "method": "ShowLanding", "kind": "view", "takes": ["own"], "line": 35 }] },
+    { "name": "Knight", "class": "Knight", "file": "Knight.cs", "line": 8, "transform": false,
+      "fields": [
+        { "name": "hp", "key": "hp", "kind": "state", "serialized": true, "shape": 0, "default": "10" },
+        { "name": "animator", "key": "animator", "kind": "unity", "serialized": true },
+        { "name": "hitSound", "key": "hitSound", "kind": "unity", "serialized": true },
+        { "name": "gameOverPanel", "key": "gameOverPanel", "kind": "unity", "serialized": true, "hides": "object" },
+        { "name": "renderer", "key": "renderer", "kind": "unity", "serialized": true },
+        { "name": "tint", "key": "tint", "kind": "local", "serialized": true, "lowered": "none", "shape": 2 }
+      ],
+      "requires": [],
+      "methods": [{ "purr": "Knight_Hurt", "method": "Hurt", "kind": "on", "line": 16 }],
+      "commands": [],
+      "views": [{ "method": "ShowHurt", "kind": "heard", "event": "Damage", "takes": ["event"], "line": 18 }, { "method": "Show", "kind": "view", "takes": [], "line": 24 }, { "method": "Steady", "kind": "view", "takes": ["in verified component", "verified singleton"], "line": 27 }] }
+  ],
+  "shapes": [
+    { "form": "number", "type": "int" },
+    { "form": "number", "type": "float" },
+    { "form": "color", "type": "Color", "cs": "UnityEngine.Color" }
+  ],
+  "enums": [],
+  "clipEvents": [
+    { "function": "Damage", "type": "Damage", "float": null, "int": "amount", "string": null }
+  ],
+  "staticViews": [
+    { "class": "Board", "method": "ShowTick", "takes": ["in singleton", "singleton"], "file": "Board.cs", "line": 17 },
+    { "class": "Board", "method": "Mark", "takes": ["identity", "in component", "entity", "ref singleton"], "each": true, "owned": true, "file": "Board.cs", "line": 25 },
+    { "class": "Board", "method": "Bare", "takes": ["identity"], "each": true, "without": ["Banner"], "file": "Board.cs", "line": 33 },
+    { "class": "Board", "method": "Settling", "takes": ["in component", "in verified component", "in verified singleton"], "each": true, "file": "Board.cs", "line": 38 },
+    { "class": "Board", "method": "Settled", "takes": ["verified component", "entity"], "each": true, "file": "Board.cs", "line": 45 }
+  ],
+  "classes": [
+    { "name": "Game", "class": "Game", "file": "Game.cs", "line": 10, "methods": [{ "purr": "Game_Setup", "method": "Setup", "kind": "on", "line": 13 }, { "purr": "Game_Strike", "method": "Strike", "kind": "simulate", "line": 20 }], "commands": [] }
+  ] }

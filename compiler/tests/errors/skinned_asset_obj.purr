@@ -1,0 +1,6 @@
+// expect: a SkinnedMesh can't come from an OBJ file
+// expect: use Mesh<V> for a static OBJ, or export the model as glTF 2.0 or FBX
+
+asset SkinnedMesh<Vertex3> character = "../e2e/assets/meshes/box.obj";
+
+scene Main { }

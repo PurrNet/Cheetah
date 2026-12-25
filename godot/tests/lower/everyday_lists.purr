@@ -1,0 +1,385 @@
+// Generated from the project's simulated GDScript by Purr's Godot addon. Do not edit: edit the scripts.
+settings { title = "Test"; tickRate = 60; maxPlayers = 16; }
+scene Main { }
+component GodotSource { int node; } // Which node of the main scene an entity stands for
+component GodotScene { int scene; } // Which scene an entity code instantiated stands for
+
+enum EverydayLists_Mode { IDLE = 0, CHASE = 1, FLEE = 7 }
+
+const List<int> EverydayLists_STEPS = [3, 5, 8];
+const List<float> EverydayLists_SPEEDS = [1.5, 2.0];
+const List<int2> EverydayLists_CELLS = [int2(1, 2), int2(3, 4)];
+const List<Color> EverydayLists_PALETTE = [Color(1.0, 0.0, 0.0, 1.0), Color(0.0, 0.5, 1.0)];
+
+component EverydayLists
+{
+    List<int> said;
+    EverydayLists_Mode mode = EverydayLists_Mode.CHASE;
+    List<int> tags;
+    List<float> speeds;
+    Map<int, int> names;
+    int asked = 0;
+}
+
+[Tick]
+system EverydayLists__step(mut EverydayLists everydayLists)
+{
+    if (!(everydayLists.said.count == 0))
+    {
+        return;
+    }
+    EverydayLists_changes(everydayLists);
+    EverydayLists_searches(everydayLists);
+    EverydayLists_parts(everydayLists);
+    EverydayLists_functions(everydayLists);
+    EverydayLists_chance(everydayLists);
+    EverydayLists_maps(everydayLists);
+    EverydayLists_enums(everydayLists);
+    EverydayLists_constants(everydayLists);
+    EverydayLists_colors(everydayLists);
+}
+
+void EverydayLists_changes(mut EverydayLists everydayLists)
+{
+    everydayLists.tags = [4, 1, 3];
+    Godot.AppendAll_int(everydayLists.tags, [7, 1]);
+    Godot.AppendAll_int(everydayLists.said, everydayLists.tags);
+    everydayLists.said.Add(Godot.PopFront_int(everydayLists.tags));
+    everydayLists.said.Add(Godot.PopAt_int(everydayLists.tags, 1));
+    everydayLists.said.Add(Godot.PopAt_int(everydayLists.tags, -1));
+    everydayLists.said.Add(everydayLists.tags.count);
+    everydayLists.tags.Resize(4);
+    Godot.Fill_int(everydayLists.tags, 6);
+    Godot.AppendAll_int(everydayLists.said, everydayLists.tags);
+    everydayLists.tags = [9, 2];
+    everydayLists.tags[everydayLists.tags.count - 1] = 5;
+    everydayLists.said.Add(everydayLists.tags[everydayLists.tags.count - 1] * 10 + everydayLists.tags[everydayLists.tags.count - 2]);
+    mut List<int> list__54_20 = EverydayLists_made(everydayLists);
+    everydayLists.said.Add(list__54_20[list__54_20.count - 1]);
+    everydayLists.said.Add(everydayLists.asked);
+}
+
+void EverydayLists_searches(mut EverydayLists everydayLists)
+{
+    everydayLists.tags = [5, 2, 5, 9, 2];
+    everydayLists.said.Add(Godot.CountOf_int(everydayLists.tags, 5));
+    everydayLists.said.Add(Godot.CountOf_int(everydayLists.tags, 4));
+    everydayLists.said.Add(Godot.FindFrom_int(everydayLists.tags, 5, 1));
+    everydayLists.said.Add(Godot.FindFrom_int(everydayLists.tags, 5, 3));
+    everydayLists.said.Add(Godot.FindLast_int(everydayLists.tags, 2, -1));
+    everydayLists.said.Add(Godot.FindLast_int(everydayLists.tags, 2, 3));
+    everydayLists.said.Add(Godot.FindLast_int(everydayLists.tags, 5, -4));
+    everydayLists.said.Add(Godot.FindLast_int(everydayLists.tags, 8, -1));
+    everydayLists.said.Add(Godot.Most_int(everydayLists.tags));
+    everydayLists.said.Add(Godot.Least_int(everydayLists.tags));
+    everydayLists.speeds = [0.5, 2.5, -1.5];
+    everydayLists.said.Add(int(Godot.Most_float(everydayLists.speeds) * 2.0));
+    everydayLists.said.Add(int(Godot.Least_float(everydayLists.speeds) * 2.0));
+    everydayLists.tags = [1, 3, 3, 6];
+    everydayLists.said.Add(Godot.Search_int(everydayLists.tags, 3, true));
+    everydayLists.said.Add(Godot.Search_int(everydayLists.tags, 3, false));
+    everydayLists.said.Add(Godot.Search_int(everydayLists.tags, 4, true));
+    everydayLists.said.Add(Godot.Search_int(everydayLists.tags, 9, true));
+}
+
+void EverydayLists_parts(mut EverydayLists everydayLists)
+{
+    everydayLists.tags = [0, 1, 2, 3, 4, 5];
+    Godot.AppendAll_int(everydayLists.said, Godot.Slice_int(everydayLists.tags, 2, 2147483647, 1));
+    Godot.AppendAll_int(everydayLists.said, Godot.Slice_int(everydayLists.tags, 1, 3, 1));
+    Godot.AppendAll_int(everydayLists.said, Godot.Slice_int(everydayLists.tags, -2, 2147483647, 1));
+    Godot.AppendAll_int(everydayLists.said, Godot.Slice_int(everydayLists.tags, 0, -4, 1));
+    Godot.AppendAll_int(everydayLists.said, Godot.Slice_int(everydayLists.tags, 0, 6, 2));
+    Godot.AppendAll_int(everydayLists.said, Godot.Slice_int(everydayLists.tags, 4, 1, -1));
+    Godot.AppendAll_int(everydayLists.said, Godot.Slice_int(everydayLists.tags, 5, -10, -2));
+    everydayLists.said.Add(Godot.Slice_int(everydayLists.tags, 9, 2147483647, 1).count);
+    everydayLists.said.Add(Godot.Slice_int(everydayLists.tags, 3, 3, 1).count);
+}
+
+void EverydayLists_functions(mut EverydayLists everydayLists)
+{
+    everydayLists.tags = [4, 1, 3, 2];
+    int least = 2;
+    Godot.AppendAll_int(everydayLists.said, everydayLists.tags.Where(one__96_25) { return one__96_25 > least; });
+    Godot.AppendAll_int(everydayLists.said, everydayLists.tags.Select<int>(one__97_25) { return one__97_25 * one__97_25; });
+    Godot.AppendAll_int(everydayLists.said, everydayLists.tags.Where(one__98_25) { return EverydayLists_even(one__98_25); }.Select<int>(one__98_38) { return EverydayLists_doubled(one__98_38); });
+    everydayLists.said.Add(everydayLists.tags.Reduce(sum__99_19, one__99_19) { return sum__99_19 + one__99_19; });
+    everydayLists.said.Add(everydayLists.tags.Fold<int>(2, sum__100_19, one__100_19) { return sum__100_19 * one__100_19; });
+    everydayLists.said.Add(EverydayLists_made(everydayLists).Fold<int>(0, sum__101_21, one__101_21) { return sum__101_21 + one__101_21; });
+    everydayLists.said.Add(everydayLists.asked);
+    everydayLists.said.Add((everydayLists.tags.Any(one__103_24) { return one__103_24 == 3; } ? 1 : 0));
+    everydayLists.said.Add((everydayLists.tags.Any(one__104_24) { return one__104_24 == 8; } ? 1 : 0));
+    everydayLists.said.Add((everydayLists.tags.All(one__105_24) { return one__105_24 > 0; } ? 1 : 0));
+    everydayLists.said.Add((everydayLists.tags.All(one__106_24) { return EverydayLists_even(one__106_24); } ? 1 : 0));
+    everydayLists.said.Add(everydayLists.tags.FindIndex(one__107_19) { return one__107_19 < 3; });
+    everydayLists.said.Add(everydayLists.tags.FindIndex(one__108_19, from: 1) { return EverydayLists_even(one__108_19); });
+    everydayLists.said.Add(everydayLists.tags.FindIndex(one__109_19) { return one__109_19 > 8; });
+    everydayLists.tags.Sort(a__110_7, b__110_7) { return a__110_7 > b__110_7; }
+    Godot.AppendAll_int(everydayLists.said, everydayLists.tags);
+    everydayLists.tags.Sort(a__112_7, b__112_7) { return a__112_7 < b__112_7; }
+    Godot.AppendAll_int(everydayLists.said, everydayLists.tags);
+    if (everydayLists.tags.count > 9 && everydayLists.tags.All(one__114_30) { return EverydayLists_counted(one__114_30, everydayLists); })
+    {
+        everydayLists.said.Add(-1);
+    }
+    everydayLists.said.Add(everydayLists.asked);
+    everydayLists.tags.Clear();
+    everydayLists.said.Add((everydayLists.tags.All(one__118_24) { return EverydayLists_even(one__118_24); } ? 1 : 0));
+    everydayLists.said.Add((everydayLists.tags.Any(one__119_24) { return EverydayLists_even(one__119_24); } ? 1 : 0));
+}
+
+void EverydayLists_chance(mut EverydayLists everydayLists)
+{
+    everydayLists.tags = [2, 4, 6];
+    everydayLists.said.Add((everydayLists.tags.Contains(Godot.PickRandom_int(everydayLists.tags)) ? 1 : 0));
+    Godot.Shuffle_int(everydayLists.tags);
+    everydayLists.said.Add(everydayLists.tags.count);
+    everydayLists.said.Add(everydayLists.tags[0] + everydayLists.tags[1] + everydayLists.tags[2]);
+}
+
+void EverydayLists_maps(mut EverydayLists everydayLists)
+{
+    mut Map<int, int> entries__131_10 = [];
+    entries__131_10[1] = 10;
+    entries__131_10[2] = 20;
+    everydayLists.names = entries__131_10;
+    mut Map<int, int> entries__132_14 = [];
+    entries__132_14[2] = 99;
+    entries__132_14[3] = 30;
+    Godot.Merge_int_int(everydayLists.names, entries__132_14, false);
+    everydayLists.said.Add(everydayLists.names[2]);
+    everydayLists.said.Add(everydayLists.names[3]);
+    mut Map<int, int> entries__135_14 = [];
+    entries__135_14[2] = 99;
+    Godot.Merge_int_int(everydayLists.names, entries__135_14, true);
+    everydayLists.said.Add(everydayLists.names[2]);
+    mut Map<int, int> entries__137_27 = [];
+    entries__137_27[4] = 40;
+    Map<int, int> both = Godot.Merged_int_int(everydayLists.names, entries__137_27, false);
+    everydayLists.said.Add(both.count * 10 + everydayLists.names.count);
+    everydayLists.said.Add(Godot.GetOrAdd_int_int(everydayLists.names, 5, 50));
+    everydayLists.said.Add(Godot.GetOrAdd_int_int(everydayLists.names, 5, 51));
+    everydayLists.said.Add((Godot.HasAll_int_int(everydayLists.names, [1, 5]) ? 1 : 0));
+    everydayLists.said.Add((Godot.HasAll_int_int(everydayLists.names, [1, 6]) ? 1 : 0));
+    mut Map<int, int> entries__143_15 = [];
+    entries__143_15[8] = 80;
+    everydayLists.names = entries__143_15;
+    everydayLists.said.Add(everydayLists.names.count * 100 + everydayLists.names[8]);
+}
+
+void EverydayLists_enums(mut EverydayLists everydayLists)
+{
+    everydayLists.said.Add(EverydayLists_Mode.Count());
+    everydayLists.said.Add(int(EverydayLists_Mode.Values()[2]));
+    mut List<string> names__150_19 = ["IDLE", "CHASE", "FLEE"];
+    everydayLists.said.Add(names__150_19[1].length);
+    everydayLists.said.Add(($"{everydayLists.mode}" == "CHASE" ? 1 : 0));
+    foreach (var each in EverydayLists_Mode.Values())
+    {
+        everydayLists.said.Add(int(each));
+    }
+    Debug.Assert(everydayLists.said.count > 0, "nothing said");
+}
+
+void EverydayLists_constants(mut EverydayLists everydayLists)
+{
+    everydayLists.said.Add(EverydayLists_STEPS[1]);
+    everydayLists.said.Add(EverydayLists_STEPS.count);
+    everydayLists.said.Add(EverydayLists_STEPS[EverydayLists_STEPS.count - 1]);
+    foreach (var step in EverydayLists_STEPS)
+    {
+        everydayLists.said.Add(step);
+    }
+    everydayLists.said.Add(Godot.Most_int(EverydayLists_STEPS));
+    everydayLists.said.Add((EverydayLists_STEPS.Contains(8) ? 1 : 0));
+    everydayLists.said.Add(int(EverydayLists_SPEEDS[0] * 2.0));
+    everydayLists.said.Add(EverydayLists_CELLS[1].x * 10 + EverydayLists_CELLS[1].y);
+    everydayLists.tags = EverydayLists_STEPS;
+    everydayLists.tags.Add(1);
+    everydayLists.said.Add(everydayLists.tags.count * 10 + EverydayLists_STEPS.count);
+}
+
+void EverydayLists_colors(mut EverydayLists everydayLists)
+{
+    mut Color tint = EverydayLists_PALETTE[0];
+    everydayLists.said.Add(int(tint.r * 100.0) + int(tint.g * 10.0));
+    tint = Math.Lerp(tint, EverydayLists_PALETTE[1], 0.5);
+    everydayLists.said.Add(int(tint.r * 100.0));
+    everydayLists.said.Add(int(tint.g * 100.0));
+    tint.a = 0.25;
+    everydayLists.said.Add(int(tint.a * 100.0));
+}
+
+List<int> EverydayLists_made(mut EverydayLists everydayLists)
+{
+    everydayLists.asked += 1;
+    return [6, 7, everydayLists.asked];
+}
+
+bool EverydayLists_even(int n)
+{
+    return n % 2 == 0;
+}
+
+int EverydayLists_doubled(int n)
+{
+    return n * 2;
+}
+
+bool EverydayLists_counted(int n, mut EverydayLists everydayLists)
+{
+    everydayLists.asked += 1;
+    return n > 0;
+}
+
+event(EarlySpawned) FillMain(with Main)
+{
+}
+
+// What this machine's code hears of Purr's own events (the runner's signals)
+[Embed] local event(PlayerJoined heard) PurrEmbed_PlayerJoined() { }
+[Embed] local event(verified PlayerJoined heard) PurrEmbed_PlayerJoined_Verified() { }
+[Embed] local event(PlayerLeft heard) PurrEmbed_PlayerLeft() { }
+[Embed] local event(verified PlayerLeft heard) PurrEmbed_PlayerLeft_Verified() { }
+[Embed] local event(verified Spawned heard) PurrEmbed_Spawned_Verified() { }
+[Embed] local event(verified Destroyed heard) PurrEmbed_Destroyed_Verified() { }
+[Embed] local event(verified Shown heard) PurrEmbed_Shown_Verified() { }
+[Embed] local event(verified Hidden heard) PurrEmbed_Hidden_Verified() { }
+
+// What the scripts call of Godot's nodes, on another entity
+namespace Godot
+{
+    void AppendAll_int(mut List<int> list, List<int> more)
+    {
+        foreach (var one in more) list.Add(one);
+    }
+    int PopFront_int(mut List<int> list)
+    {
+        if (list.count == 0) return default;
+        int first = list[0];
+        list.RemoveAt(0);
+        return first;
+    }
+    int PopAt_int(mut List<int> list, int at)
+    {
+        int from = at < 0 ? at + list.count : at;
+        if (from < 0 || from >= list.count) return default;
+        int taken = list[from];
+        list.RemoveAt(from);
+        return taken;
+    }
+    void Fill_int(mut List<int> list, int value)
+    {
+        for (mut int i = 0; i < list.count; i++) list[i] = value;
+    }
+    int CountOf_int(List<int> list, int what)
+    {
+        mut int n = 0;
+        foreach (var one in list) if (one == what) n += 1;
+        return n;
+    }
+    int FindFrom_int(List<int> list, int what, int from)
+    {
+        if (from < 0) return -1;
+        for (mut int i = from; i < list.count; i++) if (list[i] == what) return i;
+        return -1;
+    }
+    int FindLast_int(List<int> list, int what, int from)
+    {
+        for (mut int i = Math.Min(from < 0 ? from + list.count : from, list.count - 1); i >= 0; i--) if (list[i] == what) return i;
+        return -1;
+    }
+    int Most_int(List<int> list)
+    {
+        if (list.count == 0) return default;
+        mut int b = list[0];
+        foreach (var a in list) if (a > b) b = a;
+        return b;
+    }
+    int Least_int(List<int> list)
+    {
+        if (list.count == 0) return default;
+        mut int b = list[0];
+        foreach (var a in list) if (a < b) b = a;
+        return b;
+    }
+    float Most_float(List<float> list)
+    {
+        if (list.count == 0) return default;
+        mut float b = list[0];
+        foreach (var a in list) if (a > b) b = a;
+        return b;
+    }
+    float Least_float(List<float> list)
+    {
+        if (list.count == 0) return default;
+        mut float b = list[0];
+        foreach (var a in list) if (a < b) b = a;
+        return b;
+    }
+    int Search_int(List<int> list, int b, bool before)
+    {
+        mut int from = 0;
+        mut int to = list.count;
+        while (from < to)
+        {
+            int middle = (from + to) / 2;
+            int a = list[middle];
+            if ((a < b) || (!before && a == b)) from = middle + 1;
+            else to = middle;
+        }
+        return from;
+    }
+    List<int> Slice_int(List<int> list, int begin, int end, int step)
+    {
+        mut List<int> part = [];
+        int size = list.count;
+        if (size == 0 || step == 0 || (begin < -size && step < 0) || (begin >= size && step > 0)) return part;
+        mut int from = Math.Clamp(begin, -size, size - 1);
+        if (from < 0) from += size;
+        mut int to = Math.Clamp(end, -size - 1, size);
+        if (to < 0) to += size;
+        while (step > 0 ? from < to : from > to)
+        {
+            part.Add(list[from]);
+            if (step > size || step < -size) break;
+            from += step;
+        }
+        return part;
+    }
+    int PickRandom_int(List<int> list)
+    {
+        if (list.count == 0) return default;
+        return list[Random.NextInt(0, list.count)];
+    }
+    void Shuffle_int(mut List<int> list)
+    {
+        for (mut int i = list.count - 1; i > 0; i--)
+        {
+            int other = Random.NextInt(0, i + 1);
+            int held = list[other];
+            list[other] = list[i];
+            list[i] = held;
+        }
+    }
+    void Merge_int_int(mut Map<int, int> map, Map<int, int> more, bool overwrite)
+    {
+        foreach (var entry in more) if (overwrite || !map.Has(entry.key)) map[entry.key] = entry.value;
+    }
+    Map<int, int> Merged_int_int(Map<int, int> map, Map<int, int> more, bool overwrite)
+    {
+        mut Map<int, int> both = map;
+        foreach (var entry in more) if (overwrite || !both.Has(entry.key)) both[entry.key] = entry.value;
+        return both;
+    }
+    int GetOrAdd_int_int(mut Map<int, int> map, int key, int value)
+    {
+        if (!map.Has(key)) map[key] = value;
+        return map.Get(key) ?? value;
+    }
+    bool HasAll_int_int(Map<int, int> map, List<int> keys)
+    {
+        foreach (var key in keys) if (!map.Has(key)) return false;
+        return true;
+    }
+}

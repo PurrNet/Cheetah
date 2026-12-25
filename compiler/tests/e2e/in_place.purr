@@ -1,0 +1,154 @@
+// A `mut` method of an [InPlace] struct changes a list's element or a map's value where it is, through any number of
+// indexes: the same as the element taken out, changed and put back, which the second of each pair does. Past the end of
+// a list nothing happens, and a map's key is added. in_place_test.c
+scene Main { }
+
+[InPlace]
+struct Line<T>
+{
+    List<T> items;
+    int head;
+
+    int Count() { return items.count - head; }
+    mut void Enqueue(T item) { items.Add(item); }
+    mut T Dequeue()
+    {
+        mut T item = default;
+        if (head >= items.count) return item;
+        item = items[head];
+        head += 1;
+        if (head == items.count)
+        {
+            items.Clear();
+            head = 0;
+        }
+        return item;
+    }
+    mut void Clear() { items.Clear(); head = 0; }
+}
+
+singleton Kept
+{
+    Map<int, Line<string>> byKey;
+    List<Line<int>> rows;
+    Map<string, List<Line<int>>> deep;
+}
+
+singleton Taken
+{
+    Map<int, Line<string>> byKey;
+    List<Line<int>> rows;
+    Map<string, List<Line<int>>> deep;
+}
+
+singleton Said { int ticks; int wrong; int past; int looped; int own; int nested; }
+
+T TakeOut<T>(mut List<Line<T>> rows, int i)
+{
+    mut var line = rows[i];
+    var item = line.Dequeue();
+    rows[i] = line;
+    return item;
+}
+
+system Pools(mut Kept kept, mut Taken taken, mut Said said)
+{
+    said.ticks += 1;
+    var t = said.ticks;
+    if (t == 1)
+    {
+        for (var i = 0; i < 3; i++) { kept.rows.Add(default); taken.rows.Add(default); }
+        kept.deep["a"] = [default, default];
+        taken.deep["a"] = [default, default];
+    }
+    // More goes in than comes out, so the lists inside grow in the heap the elements are in
+    for (var i = 0; i < 40; i++)
+    {
+        var key = (i * 7 + t) % 5;
+        var text = $"item {i} of {t}";
+        kept.byKey[key].Enqueue(text);
+        mut var line = taken.byKey[key];
+        line.Enqueue(text);
+        taken.byKey[key] = line;
+
+        kept.rows[i % 3].Enqueue(i * t);
+        mut var row = taken.rows[i % 3];
+        row.Enqueue(i * t);
+        taken.rows[i % 3] = row;
+
+        kept.deep["a"][i & 1].Enqueue(i);
+        mut var inner = taken.deep["a"];
+        mut var last = inner[i & 1];
+        last.Enqueue(i);
+        inner[i & 1] = last;
+        taken.deep["a"] = inner;
+    }
+    for (var i = 0; i < 25; i++)
+    {
+        var key = (i * 3 + t) % 5;
+        var a = kept.byKey[key].Dequeue();
+        mut var line = taken.byKey[key];
+        var b = line.Dequeue();
+        taken.byKey[key] = line;
+        if (a != b) said.wrong += 1;
+        if (kept.rows[i % 3].Dequeue() != TakeOut(taken.rows, i % 3)) said.wrong += 1;
+    }
+    // One taken out as another goes in, of the same element and of another
+    kept.rows[0].Enqueue(kept.rows[0].Dequeue() + kept.rows[1].Dequeue());
+    var first = TakeOut(taken.rows, 0);
+    var sum = first + TakeOut(taken.rows, 1);
+    mut var zero = taken.rows[0];
+    zero.Enqueue(sum);
+    taken.rows[0] = zero;
+    if (t % 4 == 0)
+    {
+        kept.byKey[2].Clear();
+        mut var line = taken.byKey[2];
+        line.Clear();
+        taken.byKey[2] = line;
+    }
+    // Past the end, and before it, nothing is there to change
+    kept.rows[3].Enqueue(5);
+    kept.rows[-1].Enqueue(6);
+    said.past += kept.rows[3].Dequeue() + kept.rows[-1].Dequeue() + kept.rows.count;
+    // A loop over what one held as it began, though the loop adds to it
+    mut var turns = 0;
+    foreach (var n in kept.rows[2].items)
+    {
+        turns += 1;
+        if (turns > 3) break;
+        kept.rows[2].Enqueue(n);
+        mut var row = taken.rows[2];
+        row.Enqueue(n);
+        taken.rows[2] = row;
+    }
+    said.looped += turns;
+    // In code's own containers, and handed to a function
+    mut List<Line<int>> own = [default, default];
+    for (var i = 0; i < 100; i++) own[i & 1].Enqueue(i);
+    said.own = own[0].Dequeue() + own[1].Dequeue() + own[1].Count() * 10 + own[2].Dequeue() + Drain(own, 1) * 100;
+    said.nested = t % 2 == 0 && kept.deep["a"][1].Count() > 0 ? kept.deep["a"][1].Dequeue() : -1;
+    if (t % 2 == 0)
+    {
+        mut var inner = taken.deep["a"];
+        TakeOut(inner, 1);
+        taken.deep["a"] = inner;
+    }
+}
+
+int Drain(mut List<Line<int>> lines, int which)
+{
+    mut var n = 0;
+    while (lines[which].Count() > 0)
+    {
+        lines[which].Dequeue();
+        n += 1;
+    }
+    return n;
+}
+
+// Counted at the end of each tick: whether both hold the same
+system Compare(Kept kept, Taken taken, mut Said said)
+{
+    if ($"{kept.byKey}" != $"{taken.byKey}" || $"{kept.rows}" != $"{taken.rows}" || $"{kept.deep}" != $"{taken.deep}") said.wrong += 1000;
+}

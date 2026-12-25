@@ -1,0 +1,427 @@
+// The page test (web/tests/typescript.mjs): the game's simulated class, as the page has it. Its objects stand for the
+// match's entities and read their fields live; a @command method sends the command; a @view runs each frame with the
+// model, keeping @local fields; statics read the match's; what's simulated code's is refused on the page.
+import { Terrain } from "./terrain.js";
+import { Group, Scene } from "three";
+import { Input, PurrError, Session, Vec2, Workers } from "@purrnet/cheetah";
+import { Simulation } from "@purrnet/three";
+import { game } from "./game/game.js";
+import { Aim, Ball, Board, Hit, overlay, Seat, seen, Spark } from "./ball.js";
+import { Cat, Dog, Pet, petSeen, Puppy } from "./pets.js";
+
+declare const __TEST_DEV__: boolean;
+const post = (path: string, body: string) => fetch(path, { method: "POST", body });
+const log = (line: string) => post("/log", line);
+let over = false;
+async function end(code: number, line: string) {
+    if (over) return;
+    over = true;
+    await log(line);
+    await post("/result", String(code));
+}
+function check(what: string, ok: boolean, detail = "") {
+    if (!ok) throw new Error(`${what}${detail ? `: ${detail}` : ""}`);
+    void log(`ok: ${what}`);
+}
+/** A refusal, with its code, whose message names `named` (the source's class, which the built page's minifier renamed). */
+function refused(what: string, code: string, run: () => unknown, named = "") {
+    try {
+        run();
+    } catch (e) {
+        check(`${what} is refused (${code})`, e instanceof PurrError && e.code === code
+            && (e as Error).message.includes(named), String(e));
+        void log(`   ${(e as Error).message}`);
+        return;
+    }
+    check(`${what} is refused`, false, "it wasn't");
+}
+
+const storage = "cheetah.console.v1:" + location.pathname + ":" + game.name;
+if (__TEST_DEV__) localStorage.setItem(storage, "F8 givePoints 77\nF9 setFov 22*3");
+const xs = new Float32Array([0.25, -2, 1]);
+Terrain.scale(xs, 2);
+Terrain.scale(new Float32Array(), 3);
+check("native before a match", xs.join() === "0.5,-4,2");
+const ints = new Int32Array(3);
+check("overlapping native buffers", Terrain.touch(ints, ints.subarray(1)) === 17 && ints[1] === 17);
+refused("wrong native buffer", "PWB0020", () => Terrain.scale(ints as unknown as Float32Array, 2), "Terrain");
+const scene = new Scene();
+const original = [1.5, 2, 4];
+const cancelled = Workers.start(Terrain.sum, {}, original);
+cancelled.cancel();
+const summed = Workers.start(Terrain.sum, { priority: "urgent" }, original);
+original[0] = 100;
+check("compiled worker before a match", await summed === 7.5);
+const pending = Terrain.sum([10.25, 4]);
+const told: string[] = [];
+const sim = await Simulation.load(game, { scene, timeTravel: { keepSeconds: 10 }, correctionSmoothing: 0.5,
+    printErr: line => { told.push(line); console.error(line); } });
+sim.correctionSmoothing = -1;
+check("a correction smoothing that can't be is said by the match itself", told.some(line => line.includes("can't be -1, so it stays 0.5")));
+sim.correctionSmoothing = 1;
+check("independent result survives starting a match", await pending === 14.25);
+const models: Group[] = [];
+let given: unknown = null;
+sim.models(Ball, (ball) => {
+    given = ball;
+    const model = new Group();
+    models.push(model);
+    return model;
+});
+sim.models(Pet, () => new Group());
+let framed = 0;
+async function frames(what: string, until: () => boolean, most = 600) {
+    for (let i = 0; i < most; i++) {
+        sim.frame();
+        framed += 1;
+        if (until()) return;
+        await new Promise(next => requestAnimationFrame(next));
+    }
+    throw new Error(`${what}: not in ${most} frames`);
+}
+
+try {
+    await frames("the ball is spawned", () => sim.entities(Ball).length === 1);
+    const ball = sim.entities(Ball)[0]!;
+    function press(code: string, extra: KeyboardEventInit = {}) {
+        window.dispatchEvent(new KeyboardEvent("keydown", { code, key: code, bubbles: true, ...extra }));
+    }
+    if (__TEST_DEV__) {
+        check("loading a shortcut did not execute it", ball.lifted === 0);
+        press("F9");
+        check("a saved local shortcut works before opening the console", ball.fov === 66);
+        press("F8");
+        await frames("a saved shortcut works before opening the console", () => ball.lifted === 77);
+    }
+    press("Backquote");
+    const consoleHost = Array.from(document.body.children).find(el => el.shadowRoot?.querySelector("input"));
+    if (__TEST_DEV__) {
+        const input = consoleHost!.shadowRoot!.querySelector("input")!;
+        input.value = "unbind F9";
+        press("Enter");
+        input.value = "setFo";
+        press("Tab");
+        check("Tab completes a local command", input.value === "setFov ");
+        input.value = "setFov 4*15";
+        press("Enter");
+        check("a local command runs synchronously", ball.fov === 60);
+        input.value = 'labelHud "my label" 1';
+        press("Enter");
+        check("an ordinary page method ran", overlay.label === "my label");
+        input.value = "unbind F8";
+        press("Enter");
+        input.value = "h";
+        press("Tab");
+        press("Tab");
+        check("Tab cycles ambiguous names", input.value === "hash ");
+        press("Tab", { shiftKey: true });
+        check("Shift Tab cycles back", input.value === "help ");
+        input.value = "giveP 20";
+        input.setSelectionRange(5, 5);
+        press("Tab");
+        check("completion keeps the arguments", input.value === "givePoints 20" && input.selectionStart === 11);
+        input.value = "giveP";
+        press("Tab");
+        check("Tab completes a dev command", input.value === "givePoints ");
+        check("the active argument has a type", consoleHost!.shadowRoot!.querySelector("pre")!.textContent.includes("int amount"));
+        input.value += "1/0";
+        press("Enter");
+        check("a bad value stays editable", input.value === "givePoints 1/0");
+        input.value = "givePoints (5 * 3 + 2)";
+        press("Enter");
+        input.value = "draft";
+        press("ArrowUp");
+        check("the console keeps history", input.value === "givePoints (5 * 3 + 2)");
+        press("ArrowDown");
+        check("Down restores the draft", input.value === "draft");
+        input.value = "bind F6 givePoints 6*7";
+        press("Enter");
+        check("the shortcut is saved for this game", localStorage.getItem(storage) === "F6 givePoints 6*7");
+        press("Escape");
+        await frames("the console command arrived", () => ball.lifted === 17);
+        press("F6");
+        await frames("a shortcut ran while the console was closed", () => ball.lifted === 42);
+        press("Backquote");
+        input.value = "unbind F6";
+        press("Enter");
+        check("unbind removes the saved shortcut", !localStorage.getItem(storage));
+        press("Escape");
+        ball.givePoints(0);
+        await frames("calling the dev command also works", () => ball.lifted === 0);
+    } else check("a release has no dev console", !consoleHost);
+    check("sim.entities(Ball) gives Ball objects", ball instanceof Ball);
+    check("...the one models' function was given", given === ball);
+    check("its fields are the match's", ball.speed === 3 && ball.hits === 0 && ball.offset === 0.5,
+        `speed ${ball.speed}, hits ${ball.hits}, offset ${ball.offset}`);
+    check("it's no one's", ball.owner === 0 && !ball.isOwner && ball.alive);
+    check("this machine started showing it, once (@on(Events.Shown) @local)", seen.ballShown === 1, String(seen.ballShown));
+    check("static Shown binds the actual ball", seen.staticShown.length === 1 && seen.staticShown[0] === ball);
+    const staticFrom = seen.staticFrames;
+    const x = ball.position.x, viewed = ball.frames, from = framed;
+    await frames("it rolls", () => ball.position.x > x + 0.5);
+    check("its position is read live", ball.position.x > x + 0.5, `${x} to ${ball.position.x}`);
+    check("the same object each frame", sim.entities(Ball)[0] === ball);
+    check("static views run once per matching entity", seen.staticFrames - staticFrom === framed - from);
+    check("its view ran each frame, keeping its @local field", ball.frames - viewed === framed - from && framed > from,
+        `${ball.frames - viewed} views in ${framed - from} frames`);
+    check("...with its model", models[0]!.userData.hits === 0 && sim.modelOf(ball) === models[0]);
+    check("sim.get reads it too", sim.get(ball, Ball)?.speed === 3);
+    const speed: number | undefined = sim.get(ball, Ball, "speed");
+    check("...and one field by its name", speed === 3 && sim.get(ball, Ball, "sortedNames") === ball.sortedNames, String(speed));
+    // @ts-expect-error A method isn't a field
+    const notRead = () => sim.get(ball, Ball, "hit");
+    // @ts-expect-error Nor is what every object has: ball.position
+    const readFromIt = () => sim.get(ball, Ball, "position");
+    for (const ask of [notRead, readFromIt]) {
+        let said = "";
+        try { ask(); } catch (error) { said = String(error); }
+        check("sim.get refuses what isn't a field, naming those there are", said.includes("It has ") && said.includes("sim.entities(Ball)"), said);
+    }
+    check("a static is the match's", Ball.bounces === 0, String(Ball.bounces));
+    check("@before and @after ran its methods in their order, not as written", ball.ran === 1234, String(ball.ran));
+    check("Math.random() is the match's random number", ball.wobble >= 0.25 && ball.wobble < 0.75, String(ball.wobble));
+
+    ball.hit(1);
+    await frames("the command ran", () => ball.hits === 1);
+    check("a @command method sends the command, and the match ran it", ball.hits === 1 && Ball.bounces === 1,
+        `hits ${ball.hits}, bounces ${Ball.bounces}`);
+    await frames("the view saw it", () => models[0]!.userData.hits === 1);
+    check("static change receives the changed entity and both values",
+        seen.changed.some(c => c.ball === ball && c.old === 0 && c.value === 1));
+    check("the view sees what the match changed", models[0]!.userData.hits === 1);
+    check("the event the match sent was heard here, once (@on(Hit) @local)", seen.hits.length === 1
+        && seen.hits[0]!.by === 1 && seen.hits[0]!.ball === ball && seen.hits[0]!.at.y === 1, JSON.stringify(seen.hits));
+    check("...as an object of its class, its fields read only", seen.hits[0] instanceof Hit && Object.isFrozen(seen.hits[0]));
+    check("an event carries text", seen.hits[0]!.why === "hit 1 by a player", JSON.stringify(seen.hits[0]!.why));
+    check("a View copies text and a list", seen.views[0]?.said === "hit 1 by a player!" && seen.views[0]!.ticks.length === 1
+        && seen.views[0]!.ticks[0] === ball.hitTicks[0], JSON.stringify(seen.views[0] && { ...seen.views[0], ball: 0 }));
+    check("a list field of the match is read on the page", ball.hitTicks.length === 1 && ball.hitTicks[0]! > 0,
+        JSON.stringify(ball.hitTicks));
+    // This solo match has one host from tick zero. The snapshot follows the tick that sent Hit.
+    const firstHit = ball.hitTicks[0]! + 1;
+    check("text of the match is read on the page", ball.name === "ball" && Ball.names.length === 1 && Ball.names[0] === "first",
+        `${ball.name}, ${JSON.stringify(Ball.names)}`);
+    check("a list of references reads as the page's objects", Ball.all.length === 1 && Ball.all[0] === ball,
+        String(Ball.all.length));
+    // Check the 20-tick Spark spawned by ball.hit(1) before running later commands/pauses that outlive it
+    await frames("the spark is made", () => sim.entities(Spark).length === 1);
+    check("a Spark the hit made was heard made here (@on(Events.Spawned) @local)", seen.spawned === 1, String(seen.spawned));
+    check("...and shown here (@on(Events.Shown) @local)", seen.sparkShown === 1, String(seen.sparkShown));
+    const spark = sim.entities(Spark)[0]!;
+    await frames("the spark read the ball", () => !spark.alive || spark.left !== 0);
+    check("a method of another entity's gives its value (this.ball.remaining())", spark.left === 2, String(spark.left));
+    await frames("the spark is gone", () => sim.entities(Spark).length === 0);
+    check("...and destroyed (@on(Events.Destroyed) @local)", seen.destroyed === 1, String(seen.destroyed));
+    check("...which isn't a hiding (@on(Events.Hidden) @local not heard)", seen.sparkHidden === 0, String(seen.sparkHidden));
+    check("...having called its ball's lift each of its 20 ticks, the ball's own move kept too",
+        ball.lifted === 20 && ball.position.y > 1.19 && ball.position.y < 1.21 && ball.position.x > x + 0.5,
+        `lifted ${ball.lifted}, at ${ball.position.x}, ${ball.position.y}`);
+
+    ball.rename("Bällchen der Große");
+    await frames("the rename ran", () => ball.name !== "ball");
+    check("a command takes text, and the match's slice, length and template make the new name",
+        ball.name === "Bällchen d (18)" && Ball.names.length === 2 && Ball.names[1] === "Bällchen der Große",
+        `${ball.name}, ${JSON.stringify(Ball.names)}`);
+    check("string[].sort() sorts ordinally", JSON.stringify(ball.sortedNames) === '["a","b","c"]',
+        JSON.stringify(ball.sortedNames));
+    check("Map and Set preserve insertion order and read live on the page",
+        ball.scores instanceof Map && JSON.stringify([...ball.scores.entries()]) === '[["second",2],["first",1]]'
+        && ball.opened instanceof Set && JSON.stringify([...ball.opened.values()]) === '[30,10,20]',
+        `scores=${JSON.stringify([...ball.scores.entries()])}, opened=${JSON.stringify([...ball.opened.values()])}`);
+    check("Match.send sent a match-wide event heard in the match and on this machine",
+        Ball.roundNumber === 2 && seen.rounds.length === 1 && seen.rounds[0] === 2,
+        `round=${Ball.roundNumber}, seen=${JSON.stringify(seen.rounds)}`);
+    check("View(() => ...) ran once, with what it read copied at its line", seen.views.length === 1
+        && seen.views[0]!.left === 2 && seen.views[0]!.speed === 3 && seen.views[0]!.ball === ball
+        && seen.views[0]!.kind === "first", JSON.stringify(seen.views.map(v => ({ ...v, ball: v.ball === ball }))));
+    check("a @viewCall ran once on the ball's object with the call's values and its default, and a static one with none",
+        seen.rang.length === 1 && seen.rang[0]!.ball === ball && seen.rang[0]!.left === 2
+        && seen.rang[0]!.said === "hit 1 by a player!" && seen.rang[0]!.loud === false
+        && seen.tolled.length === 1 && seen.tolled[0] === 1, JSON.stringify([seen.rang.map(r => ({ ...r, ball: r.ball === ball })), seen.tolled]));
+    await frames("the server confirmed the hit", () => seen.verifiedHits.length > 0 && seen.verifiedViews.length > 0
+        && seen.verifiedTolls.length > 0);
+    check("@viewCall({ verified: true }) ran once the server confirmed it", seen.verifiedTolls.length === 1
+        && seen.verifiedTolls[0] === 1 && seen.tolled.length === 1, JSON.stringify(seen.verifiedTolls));
+    check("the hit was heard again once the server confirmed it (@on(Hit) @local @verified)",
+        seen.verifiedHits.length === 1 && seen.verifiedHits[0]!.by === 1 && seen.verifiedHits[0]!.ball === ball
+        && seen.verifiedHits[0]!.why === "hit 1 by a player" && seen.hits.length === 1, JSON.stringify(seen.verifiedHits));
+    check("View({ verified: true }, () => ...) ran once the server confirmed it, with its copy",
+        seen.verifiedViews.length === 1 && seen.verifiedViews[0] === 2 && seen.views.length === 1,
+        JSON.stringify(seen.verifiedViews));
+
+    // Ownership transfer + @withOwnership
+    ball.bumpOwned(); // Ignored: ball has no owner yet
+    ball.claim();
+    await frames("claim gave ownership to this machine", () => ball.isOwner && ball.owner > 0);
+    check("giveOwnership transferred ownership and flipped isOwner", ball.isOwner && ball.owner > 0 && ball.ownerBumps === 0,
+        `owner=${ball.owner}, isOwner=${ball.isOwner}, bumps=${ball.ownerBumps}`);
+    ball.bumpOwned();
+    await frames("@withOwnership command ran for owner", () => ball.ownerBumps === 1);
+    check("@command @withOwnership ran once owned", ball.ownerBumps === 1, String(ball.ownerBumps));
+
+    // The input a page sets: what its owner's ticks read, the last one set till another is
+    const aim = new Aim();
+    check("an input's object has its declared defaults", aim.weapon === 1 && aim.yaw === 0 && !aim.fire);
+    aim.yaw = 1.5;
+    aim.stick = new Vec2(0.25, -1);
+    aim.weapon = 7;
+    aim.in = 3;
+    sim.setInput(aim);
+    aim.yaw = 99; // Copied as it was set
+    await frames("the simulation read the input the page set", () => ball.aimWeapon === 7 && ball.aimYaw === 1.5); // (shown blended between ticks)
+    check("every field is what the page set", ball.aimYaw === 1.5 && ball.aimStick.x === 0.25 && ball.aimStick.y === -1 && ball.aimIn === 3,
+        JSON.stringify([ball.aimYaw, ball.aimStick, ball.aimIn]));
+    check("a boolean it left false is", ball.shots === 0, String(ball.shots));
+    // Pressed and let go before the next tick
+    aim.yaw = 2;
+    aim.fire = true;
+    sim.setInput(aim);
+    aim.fire = false;
+    sim.setInput(aim);
+    await frames("the press between two ticks got there", () => ball.shots > 0);
+    for (let i = 0; i < 20; i++) { sim.frame(); framed += 1; await new Promise(next => requestAnimationFrame(next)); }
+    check("...for one tick, and the rest is as last set", ball.shots === 1 && ball.aimYaw === 2, `${ball.shots} ${ball.aimYaw}`);
+    refused("an input that isn't an object of one", "PWB0013", () => sim.setInput({ fire: true } as unknown as Aim), "new Aim()");
+    refused("an input of a class outside the game", "PWB0016", () => sim.setInput(Object.create(Input.prototype) as Aim), "export class");
+    refused("an input with a wrong value", "PWB0013", () => {
+        const bad = new Aim();
+        bad.yaw = NaN;
+        sim.setInput(bad);
+    }, "takes a finite number for `yaw`, not NaN");
+
+    ball.release();
+    await frames("release removed ownership", () => !ball.isOwner && ball.owner === 0);
+    check("removeOwnership cleared ownership", !ball.isOwner && ball.owner === 0,
+        `owner=${ball.owner}, isOwner=${ball.isOwner}`);
+
+    // Match.timeScale + async Match.wait / Match.nextTick
+    ball.setScale(0);
+    ball.startWait();
+    await frames("async wait reached Match.wait while paused", () => ball.waitSteps === 2);
+    const pausedX = ball.position.x;
+    for (let i = 0; i < 15; i++) {
+        sim.frame();
+        await new Promise(next => requestAnimationFrame(next));
+    }
+    check("Match.timeScale = 0 holds Match.deltaTime and Match.wait",
+        ball.waitSteps === 2 && Math.abs(ball.position.x - pausedX) < 1e-4,
+        `steps=${ball.waitSteps}, dx=${ball.position.x - pausedX}`);
+    ball.setScale(1);
+    await frames("Match.timeScale = 1 resumed and finished Match.wait", () => ball.waitSteps === 3);
+    check("async Match.wait completed after unpausing", ball.waitSteps === 3, String(ball.waitSteps));
+    await frames("this machine's player joined", () => seen.joined.length > 0);
+    check("this machine's player joining was heard (a static @local)", seen.joined.length === 1 && seen.joined[0]! > 0,
+        JSON.stringify(seen.joined));
+
+    // Reef Four reads the incremented player count in the very next spawn.
+    for (const side of [1, 2]) {
+        ball.takeSeat();
+        await frames("a seat was assigned", () => sim.entities(Seat).length === side);
+        check("spawn and read-only helper see the increment", sim.entities(Seat).some(s =>
+            s.side === side && s.observed === side), sim.entities(Seat).map(s => s.side + "/" + s.observed).join(", "));
+        check("list growth, assignment and a mutating helper are visible", Board.last === side + 10, String(Board.last));
+    }
+    for (const first of [1, 2]) {
+        ball.contest(first, 3 - first);
+        await frames("both contenders ran", () => Seat.claims >= first);
+        const seats = sim.entities(Seat);
+        check("the next query sees the winning claim made through a saved handle",
+            Seat.claims === first && seats.find(s => s.side === 1)?.claimedBy === first &&
+            seats.find(s => s.side === 2)?.claimedBy === 0);
+    }
+    ball.repeat();
+    await frames("both score increments ran", () => sim.entities(Board)[0]?.score === 14);
+    check("the next inner iteration reads the previous write", Board.sum === 25, String(Board.sum));
+    ball.countSeats();
+    await frames("the nested helper visited both seats", () => sim.entities(Board)[0]?.score === 17);
+    check("a helper on another entity sees seats in spawn order", Board.order === 12, String(Board.order));
+    check("the outer query sees the nested helper's writes", Board.observed === 1417, String(Board.observed));
+    ball.clearSeats();
+    await frames("a helper cleared the seats", () => sim.entities(Seat).length === 0);
+    ball.countSeats();
+    await frames("the next query saw no seats", () => Board.order === 0);
+    check("destroyed seats no longer score", Board.observed === 1717, String(Board.observed));
+
+    // Classes under classes (pets.ts)
+    await frames("the pets lived a while", () => sim.entities(Pet).length === 3 && sim.entities(Pet).every(p => p.ticks >= 8));
+    const pets = sim.entities(Pet);
+    const cat = pets.find(p => p instanceof Cat)!;
+    const dog = pets.find((p): p is Dog => p instanceof Dog && !(p instanceof Puppy))!;
+    const puppy = pets.find((p): p is Puppy => p instanceof Puppy)!;
+    check("sim.entities(Pet) gives each pet as an object of its own class", !!cat && !!dog && !!puppy
+        && pets.every(p => p instanceof Pet), String(pets.length));
+    check("...the same objects sim.entities(Dog) gives, a Puppy among them", sim.entities(Dog).length === 2
+        && sim.entities(Dog).includes(dog) && sim.entities(Dog).includes(puppy));
+    check("the entity's class picks the body: a system a class's kind (Cat 1, Dog 2), a Puppy's override after super (23)",
+        cat.ran === 1 && dog.ran === 2 && puppy.ran === 23, `${cat.ran}, ${dog.ran}, ${puppy.ran}`);
+    check("a call through a reference runs the body of the entity's class (Pet's hurt for the Cat, Dog's for the Dog)",
+        cat.hp === 90 && dog.hp === 80 && dog.barks === 1 && puppy.hp === 50,
+        `${cat.hp}, ${dog.hp} (${dog.barks} barks), ${puppy.hp}`);
+    check("instanceof asks the entity's class, and reads the Dog's field then", puppy.sawDog === 1 && dog.sawDog === -1
+        && cat.sawDog === -1, `${puppy.sawDog}, ${dog.sawDog}, ${cat.sawDog}`);
+    check("a reference of the class above reads as the object of the entity's class", puppy.friend === dog
+        && dog.friend === cat && cat.friend === null);
+    check("a static of the class above, read through a class under it", Dog.made === 3 && Pet.made === 3, String(Dog.made));
+    check("Pet's @on(Events.Shown) @local was heard for the Cat, Dog's override for the Dog and the Puppy",
+        petSeen.petShown === 1 && petSeen.dogShown === 2, `${petSeen.petShown}, ${petSeen.dogShown}`);
+    check("Pet's @view ran for each pet, on its object", petSeen.viewed.size === 3
+        && sim.modelOf(puppy)?.userData.ran === 23);
+    check("a View in Pet's hurt ran for the Cat, and for the Dog through its super.hurt", petSeen.hurts.length === 2
+        && petSeen.hurts.some(h => h.pet === cat && h.left === 90) && petSeen.hurts.some(h => h.pet === dog && h.left === 80),
+        JSON.stringify(petSeen.hurts.map(h => h.left)));
+    check("a @viewCall of Pet's ran for the Cat as Pet wrote it, and for the Dog as Dog overrides it",
+        petSeen.yelps.length === 2 && petSeen.yelps.some(y => y.pet === cat && y.left === 90 && y.as === "pet")
+        && petSeen.yelps.some(y => y.pet === dog && y.left === 80 && y.as === "dog"),
+        JSON.stringify(petSeen.yelps.map(y => `${y.as} ${y.left}`)));
+    puppy.pat();
+    await frames("the pat ran", () => puppy.hp === 51);
+    check("a command declared in Pet, sent for a Puppy", puppy.hp === 51, String(puppy.hp));
+
+    refused("new Ball()", "PWB0015", () => new Ball(), "Ball is");
+    refused("setting a field of the match's", "PWB0015", () => { ball.speed = 1; }, "Ball's speed");
+    refused("setting its position", "PWB0015", () => { ball.position = ball.position; });
+    refused("Ball.spawn on the page", "PWB0015", () => Ball.spawn({}), "Ball.spawn");
+    refused("Ball.findAll on the page", "PWB0015", () => Ball.findAll(), "sim.entities(Ball)");
+    refused("destroy on the page", "PWB0015", () => ball.destroy(), "Ball.destroy()");
+    refused("a static set on the page", "PWB0015", () => { Ball.bounces = 4; }, "Ball.bounces");
+    refused("a command given the sender", "PWB0013", () => (ball.hit as (...a: unknown[]) => void)(1, 2), "sender?: Sender");
+    refused("new Hit() on the page", "PWB0015", () => new Hit(), "Hit is");
+    refused("sending an event from the page", "PWB0015", () => ball.send(Hit, { by: 1 }), "Ball.send");
+
+    ball.hit(2);
+    await frames("the ball is gone", () => sim.entities(Ball).length === 0);
+    check("a destroyed entity's object says so", !ball.alive && ball.hits === undefined, `alive ${ball.alive}`);
+    check("its model is gone", models[0]!.parent === null);
+    check("the View of the hit that destroyed it ran, on its object", seen.views.length === 2
+        && seen.views[1]!.left === 0 && seen.views[1]!.ball === ball && seen.views[1]!.kind === "more",
+        JSON.stringify(seen.views.map(v => ({ left: v.left, kind: v.kind }))));
+    check("its Destroyed was heard here", seen.ballGone === 1, String(seen.ballGone));
+    await frames("the server confirmed the last hit", () => seen.verifiedHits.length === 2 && seen.verifiedViews.length === 2);
+    check("the hit that destroyed it was heard verified too, on its object", seen.verifiedHits[1]!.by === 2
+        && seen.verifiedViews[1] === 0, JSON.stringify(seen.verifiedViews));
+
+    check("select the first hit in history", sim.pause() && sim.showTick(firstHit));
+    check("selecting a tick waits for the frame to deliver events", seen.verifiedHits.length === 2);
+    sim.frame();
+    check("a historical frame shows the ball and delivers the verified hit again",
+        sim.travel.paused && seen.ballShown === 2 && seen.verifiedHits.length === 3 && seen.verifiedHits[2]!.by === 1,
+        JSON.stringify({ firstHit, shown: sim.travel.shown, appearances: seen.ballShown, hits: seen.verifiedHits.map(h => h.by) }));
+    sim.frame();
+    check("holding that tick does not repeat the hit", seen.verifiedHits.length === 3);
+    check("return to the live match", sim.resume());
+    sim.frame();
+    check("the live match still has no ball", sim.entities(Ball).length === 0 && seen.verifiedHits.length === 3);
+
+    const outcome = () => JSON.stringify(Board.outcome), gone: string[] = [];
+    check("the result starts as it's declared", outcome() === '{"winner":0,"score":0,"order":[],"said":""}', outcome());
+    Session.onDisconnected(({ reason }) => { gone.push(reason); });
+    sim.entities(Board)[0]!.finish(41);
+    await frames("the match is over", () => gone.length > 0);
+    check("...because it ended", gone.join() === "ended", gone.join());
+    for (let i = 0; i < 3; i++) sim.frame();
+    check("the page reads the result once the match is over", outcome() === '{"winner":1,"score":41,"order":[1],"said":"won with 41"}', outcome());
+    sim.close();
+    await end(0, "passed");
+} catch (e) {
+    await end(1, `FAILED: ${(e as Error).stack ?? e}`);
+}

@@ -1,0 +1,336 @@
+settings
+{
+    title = "Events";
+    tickRate = 30;
+    maxPlayers = 1;
+}
+
+component Combatant
+{
+    int hp = 10;
+    int hits;
+    int ownHeard;
+    int seenAfter;
+    // The methods the simulation's code subscribed to `Died`, in the order it did
+    List<PurrHeard> Died;
+    // The methods the simulation's code subscribed to `Hurt`, in the order it did
+    List<PurrHeard> Hurt;
+}
+
+component Echo
+{
+    int heard;
+    int hpSeen;
+}
+
+event(Spawned) Echo_OnSpawned(with Echo, without UnityEngine.Inactive)
+{
+    this.Add(UnityEngine.InactiveSelf, UnityEngine.Inactive);
+}
+
+scene Main { }
+
+event(EarlySpawned) Game_Setup(with Main)
+{
+    var enemy = Spawn(Combatant { hp = 10 });
+    var watcher = Spawn(Watcher { leaveAt = 2 });
+    var echo = Spawn(Echo);
+    Spawn(TurnManager { enemy = enemy, watcher = watcher, echo = echo });
+}
+
+component TurnManager
+{
+    Entity<Combatant> enemy;
+    Entity<Watcher> watcher;
+    Entity<Echo> echo;
+    int phase;
+    int deaths;
+    int hurt;
+}
+
+event(Spawned) TurnManager_OnSpawned(TurnManager turnManager, mut World world, mut CombatantStatics combatantStatics, without UnityEngine.Inactive)
+{
+    world.Edit<Combatant>(turnManager.enemy, enemy)
+    {
+        Combatant_Died_subscribe(enemy.Died, world, this, 2);
+        Combatant_Died_subscribe(enemy.Died, world, turnManager.watcher, 3);
+        Combatant_Died_subscribe(enemy.Died, world, turnManager.echo, 4);
+        Combatant_Died_subscribe(enemy.Died, world, this, 5);
+        Combatant_Died_subscribe(enemy.Died, world, turnManager.echo, 4);
+        PurrUnsubscribe(enemy.Died, turnManager.echo, 4);
+        Combatant_Hurt_subscribe(enemy.Hurt, world, this, 1);
+    }
+    Combatant_AnyDied_subscribe(combatantStatics.AnyDied, world, this, 1);
+    Combatant_AnyDied_subscribe(combatantStatics.AnyDied, world, default, 2);
+}
+
+[Tick]
+system TurnManager_Hit(TurnManager turnManager, mut World world, CombatantStatics combatantStatics, mut TurnManagerStatics turnManagerStatics, without UnityEngine.Inactive)
+{
+    if (world.Has<Combatant>(turnManager.enemy) && world.Get<Combatant>(turnManager.enemy).hp > 0)
+    {
+        world.Edit<Combatant>(turnManager.enemy, enemy)
+        {
+            Combatant_TakeDamage(enemy, world, turnManager.enemy, combatantStatics, turnManagerStatics, 3);
+        }
+    }
+}
+
+component Watcher
+{
+    int age;
+    int leaveAt;
+    int seen;
+}
+
+[Tick]
+system Watcher_OnTick(mut Watcher watcher, without UnityEngine.Inactive)
+{
+    watcher.age += 1;
+    if (watcher.age == watcher.leaveAt) this.Destroy();
+}
+
+void Combatant_TakeDamage(mut Combatant combatant, mut World world, Entity self, CombatantStatics combatantStatics, mut TurnManagerStatics turnManagerStatics, int amount)
+{
+    combatant.hp -= amount;
+    combatant.hits += 1;
+    if (combatant.hits == 3) Combatant_Died_subscribe(combatant.Died, world, self, 1);
+    Send(PurrShown_Game_int { self = self, line = 1501836283, a0 = amount });
+    Combatant_Hurt_raise(combatant.Hurt, world, amount);
+    if (combatant.hp <= 0)
+    {
+        Send(PurrShown_Game_int { self = self, line = 1359217361, a0 = combatant.hits });
+        Combatant_Died_raise(combatant.Died, world, turnManagerStatics, Entity<Combatant>(self), combatant);
+        Combatant_AnyDied_raise(combatantStatics.AnyDied, world, turnManagerStatics, combatant.hits);
+        combatant.seenAfter = turnManagerStatics.Order;
+    }
+}
+
+// `Combatant.Hurt` raised: each method subscribed to it by the simulation's code, in the order they were subscribed
+void Combatant_Hurt_raise(List<PurrHeard> subscribed, mut World world, int obj)
+{
+    foreach (var heard in subscribed)
+    {
+        world.Edit<TurnManager>(Entity<TurnManager>(heard.who), turnManager)
+        {
+            TurnManager_OnHurt(turnManager, obj);
+        }
+    }
+}
+
+void TurnManager_OnHurt(mut TurnManager turnManager, int amount)
+{
+    turnManager.hurt += amount;
+}
+
+// `Combatant.Died` raised: each method subscribed to it by the simulation's code, in the order they were subscribed
+void Combatant_Died_raise(List<PurrHeard> subscribed, mut World world, mut TurnManagerStatics turnManagerStatics, Entity<Combatant> obj, Combatant objRead)
+{
+    foreach (var heard in subscribed)
+    {
+        switch (heard.which)
+        {
+            case 1:
+                world.Edit<Combatant>(Entity<Combatant>(heard.who), combatant)
+                {
+                    Combatant_OnOwnDeath(combatant, turnManagerStatics, default);
+                }
+                break;
+            case 2:
+                world.Edit<TurnManager>(Entity<TurnManager>(heard.who), turnManager)
+                {
+                    TurnManager_Tally(turnManager, turnManagerStatics, default);
+                }
+                break;
+            case 3:
+                world.Edit<Watcher>(Entity<Watcher>(heard.who), watcher)
+                {
+                    Watcher_Seen(watcher, turnManagerStatics, default);
+                }
+                break;
+            case 4:
+                world.Edit<Echo>(Entity<Echo>(heard.who), echo)
+                {
+                    Echo_Heard(echo, turnManagerStatics, objRead);
+                }
+                break;
+            case 5:
+                world.Edit<TurnManager>(Entity<TurnManager>(heard.who), turnManager)
+                {
+                    TurnManager_OnEnemyDied(turnManager, world, turnManagerStatics, default);
+                }
+                break;
+        }
+    }
+}
+
+void Combatant_OnOwnDeath(mut Combatant combatant, mut TurnManagerStatics turnManagerStatics, Combatant me)
+{
+    combatant.ownHeard += 1;
+    turnManagerStatics.Order = turnManagerStatics.Order * 10 + 9;
+}
+
+void TurnManager_Tally(mut TurnManager turnManager, mut TurnManagerStatics turnManagerStatics, Combatant dead)
+{
+    turnManagerStatics.Order = turnManagerStatics.Order * 10 + 1;
+    turnManager.deaths += 1;
+}
+
+void Watcher_Seen(mut Watcher watcher, mut TurnManagerStatics turnManagerStatics, Combatant dead)
+{
+    watcher.seen += 1;
+    turnManagerStatics.Order = turnManagerStatics.Order * 10 + 3;
+}
+
+void Echo_Heard(mut Echo echo, mut TurnManagerStatics turnManagerStatics, Combatant dead)
+{
+    echo.heard += 1;
+    echo.hpSeen = dead.hp;
+    turnManagerStatics.Order = turnManagerStatics.Order * 10 + 4;
+}
+
+void TurnManager_OnEnemyDied(mut TurnManager turnManager, mut World world, mut TurnManagerStatics turnManagerStatics, Combatant dead)
+{
+    turnManagerStatics.Order = turnManagerStatics.Order * 10 + 2;
+    turnManager.phase = 2;
+    world.Edit<Combatant>(turnManager.enemy, enemy)
+    {
+        PurrUnsubscribe(enemy.Died, turnManager.enemy, 1);
+    }
+}
+
+// `Combatant.AnyDied` raised: each method subscribed to it by the simulation's code, in the order they were subscribed
+void Combatant_AnyDied_raise(List<PurrHeard> subscribed, mut World world, mut TurnManagerStatics turnManagerStatics, int obj)
+{
+    foreach (var heard in subscribed)
+    {
+        switch (heard.which)
+        {
+            case 1:
+                world.Edit<TurnManager>(Entity<TurnManager>(heard.who), turnManager)
+                {
+                    TurnManager_Counted(turnManager, obj);
+                }
+                break;
+            case 2:
+                TurnManager_Record(turnManagerStatics, obj);
+                break;
+        }
+    }
+}
+
+void TurnManager_Counted(mut TurnManager turnManager, int hits)
+{
+    turnManager.deaths += 10 * hits;
+}
+
+void TurnManager_Record(mut TurnManagerStatics turnManagerStatics, int hits)
+{
+    turnManagerStatics.Recorded += hits;
+    turnManagerStatics.Order = turnManagerStatics.Order * 10 + 5;
+}
+
+// `Died += ...` in the simulation's code: the method at the end of `Combatant.Died`'s list, after the subscriptions of objects that are gone are taken off
+void Combatant_Died_subscribe(mut List<PurrHeard> subscribed, World world, Entity who, int which)
+{
+    for (mut int i = subscribed.count - 1; i >= 0; i--)
+    {
+        var heard = subscribed[i];
+        switch (heard.which)
+        {
+            case 1:
+                if (!world.Has<Combatant>(Entity<Combatant>(heard.who))) subscribed.RemoveAt(i);
+                break;
+            case 2:
+            case 5:
+                if (!world.Has<TurnManager>(Entity<TurnManager>(heard.who))) subscribed.RemoveAt(i);
+                break;
+            case 3:
+                if (!world.Has<Watcher>(Entity<Watcher>(heard.who))) subscribed.RemoveAt(i);
+                break;
+            case 4:
+                if (!world.Has<Echo>(Entity<Echo>(heard.who))) subscribed.RemoveAt(i);
+                break;
+        }
+    }
+    subscribed.Add(PurrHeard { who = who, which = which });
+}
+
+// `Hurt += ...` in the simulation's code: the method at the end of `Combatant.Hurt`'s list, after the subscriptions of objects that are gone are taken off
+void Combatant_Hurt_subscribe(mut List<PurrHeard> subscribed, World world, Entity who, int which)
+{
+    for (mut int i = subscribed.count - 1; i >= 0; i--)
+    {
+        var heard = subscribed[i];
+        if (!world.Has<TurnManager>(Entity<TurnManager>(heard.who))) subscribed.RemoveAt(i);
+    }
+    subscribed.Add(PurrHeard { who = who, which = which });
+}
+
+// `AnyDied += ...` in the simulation's code: the method at the end of `Combatant.AnyDied`'s list, after the subscriptions of objects that are gone are taken off
+void Combatant_AnyDied_subscribe(mut List<PurrHeard> subscribed, World world, Entity who, int which)
+{
+    for (mut int i = subscribed.count - 1; i >= 0; i--)
+    {
+        var heard = subscribed[i];
+        switch (heard.which)
+        {
+            case 1:
+                if (!world.Has<TurnManager>(Entity<TurnManager>(heard.who))) subscribed.RemoveAt(i);
+                break;
+        }
+    }
+    subscribed.Add(PurrHeard { who = who, which = which });
+}
+
+// The statics of `Combatant` that the simulation's code reads or writes: one value each for the match
+singleton CombatantStatics
+{
+    // The methods the simulation's code subscribed to `AnyDied`, in the order it did
+    List<PurrHeard> AnyDied;
+}
+
+// The statics of `TurnManager` that the simulation's code reads or writes: one value each for the match
+singleton TurnManagerStatics
+{
+    int Order;
+    int Recorded;
+}
+
+// C#'s `-=` of a method subscribed to an event: the last subscription of that method for that entity goes
+void PurrUnsubscribe(mut List<PurrHeard> heard, Entity who, int which)
+{
+    for (mut int i = heard.count - 1; i >= 0; i--)
+    {
+        if (heard[i].who == who && heard[i].which == which)
+        {
+            heard.RemoveAt(i);
+            return;
+        }
+    }
+}
+
+[Shown]
+event PurrShown_Game_int
+{
+    Entity self;
+    int line;
+    int a0;
+}
+
+// A method subscribed to a C# event by the simulation's code: the entity it runs for, and which method it is
+struct PurrHeard
+{
+    Entity who;
+    int which;
+}
+
+// Unity's objects that are off: an entity has InactiveSelf while `activeSelf` is false, and Inactive while
+// `activeInHierarchy` is (what Unity runs no method of); Unawoken while it was never on (Unity sent it no
+// Awake). A turn sends it Enabling or Disabling where Unity's messages hear them
+namespace UnityEngine
+{
+    [Sparse] component InactiveSelf { }
+    component Inactive { }
+    [Sparse] component Unawoken { }
+}

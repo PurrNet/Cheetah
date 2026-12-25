@@ -1,0 +1,36 @@
+// A for's variable isn't mut, and its step sets it all the same. Declared with a Spawn, it is that entity on the
+// first turn only, and whatever the step gave it after: a World call on it can be of any entity, so every Transform
+// the match's prefabs offer is kept, and not Lure's alone (transform_kept.purr has a local that a Spawn alone sets;
+// position_roots_for_child.purr has the same of SetParent).
+
+component Health { int hp = 10; }
+component Bait { }
+
+singleton Herd { List<Entity> rocks; int with_one; }
+
+scene Main { }
+
+prefab Rock { offered Transform; Health; entity Part { offered Transform; Health; } }
+prefab Lure { offered Transform; Bait; }
+
+event(EarlySpawned) Setup(with Main, mut Herd herd)
+{
+    herd.rocks.Add(Spawn(Rock));
+    herd.rocks.Add(Spawn(Rock));
+}
+
+system Count(mut Herd herd, World world, Time time)
+{
+    if (time.tick != 2) return;
+    mut var n = 0;
+    for (var e = Spawn(Lure); n < 3; e = herd.rocks[n - 1])
+    {
+        if (world.Has<Transform>(e)) herd.with_one++;
+        n++;
+    }
+}
+
+system Hurt(mut Health health)
+{
+    health.hp -= 1;
+}

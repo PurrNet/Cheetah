@@ -1,0 +1,342 @@
+settings
+{
+    title = "Lists picked from a list, and changed through";
+    tickRate = 30;
+    maxPlayers = 2;
+}
+
+scene Main { }
+
+event(EarlySpawned) Game_Setup(with Main)
+{
+    Spawn(Ranks);
+    Spawn(Gathers);
+    Spawn(Kept);
+}
+
+component Gathers
+{
+    List<Foe> foes = [Foe { id = 1, hp = 4 }, Foe { id = 2, hp = 9 }, Foe { id = 3, hp = 2 }, Foe { id = 4, hp = 7 }];
+    int ticks;
+    int near;
+    int far;
+    int both;
+    int again;
+    int sum;
+}
+
+[Tick]
+system Gathers_Tick(mut Gathers gathers)
+{
+    gathers.ticks++;
+    mut List<int> near = [];
+    mut List<int> far = [];
+    var count = gathers.foes.count;
+    for (int foeAt = 0; foeAt < count; foeAt++)
+    {
+        var foe = gathers.foes[foeAt];
+        if ((foe.hp + gathers.ticks) % 3 == 0) near.Add(foeAt);
+        else if (foe.id != 2) far.Add(foeAt);
+    }
+    foreach (var foeAt2 in near)
+    {
+        gathers.foes[foeAt2].hp += 2;
+    }
+    for (int i = 0; i < far.count; i++) gathers.foes[far[i]].hp--;
+    gathers.near = gathers.near * 3 + near.count;
+    gathers.far = gathers.far * 3 + far.count;
+    mut List<int> hit = [];
+    for (int i = 0; i < gathers.foes.count; i++)
+    {
+        if (gathers.foes[i].hp > 3 && hit.count < 2) hit.Add(i);
+    }
+    var count2 = gathers.foes.count;
+    for (int foeAt3 = 0; foeAt3 < count2; foeAt3++)
+    {
+        if (!(gathers.foes[foeAt3].hp % 2 == 1)) continue;
+        _ = gathers.foes[foeAt3];
+        if (!hit.Contains(foeAt3)) hit.Add(foeAt3);
+    }
+    hit.Remove(0);
+    foreach (var foeAt4 in hit)
+    {
+        {
+            mut var foe = gathers.foes[foeAt4];
+            foe.Hit(foe.id);
+            gathers.foes[foeAt4] = foe;
+        }
+    }
+    gathers.both = gathers.both * 3 + hit.count;
+    for (int foeAt5 = 0; foeAt5 < gathers.foes.count; foeAt5++)
+    {
+        if (gathers.foes[foeAt5].hp < 0) gathers.foes[foeAt5].hp = 11 + gathers.foes[foeAt5].id;
+    }
+    mut List<int> middle = [];
+    for (int i2 = 0; i2 < 2; i2++)
+    {
+        var item = 1 + i2;
+        middle.Add(item);
+    }
+    gathers.foes[middle[1]].hp++;
+    gathers.again = gathers.again * 3 + gathers.foes[middle[0]].hp;
+    gathers.sum = 0;
+    foreach (var foe in gathers.foes) gathers.sum = gathers.sum * 5 + foe.hp + foe.hits.count;
+}
+
+component Kept
+{
+    List<Foe> foes = [Foe { id = 1, hp = 4 }, Foe { id = 2, hp = 9 }, Foe { id = 3, hp = 2 }];
+    int ticks;
+    int read;
+    int made;
+}
+
+[Tick]
+system Kept_Tick(mut Kept kept)
+{
+    kept.ticks++;
+    mut List<Foe> sorted = kept.foes;
+    sorted.Sort(a, b)
+    {
+        return a.hp > b.hp;
+    }
+    mut List<Foe> best = [];
+    mut int taken = 0;
+    foreach (var item in sorted)
+    {
+        if (taken >= 2) break;
+        taken += 1;
+        best.Add(item);
+    }
+    foreach (var foe in best) kept.read = kept.read * 3 + foe.id;
+    kept.foes[kept.ticks % 3].hp += 5;
+    mut List<Foe> fresh = [];
+    for (int i = 0; i < 2; i++) fresh.Add(Foe { id = i, hp = kept.foes[i].hp * 2 });
+    fresh[0].hp++;
+    kept.made = kept.made * 3 + fresh[0].hp + kept.foes[0].hp;
+}
+
+component Ranks
+{
+    List<Foe> foes = [];
+    List<Foe> row = [Foe { id = 1, hp = 5, name = "a" }, Foe { id = 2, hp = 3, name = "b" }, Foe { id = 3, hp = 9, name = "c" }];
+    int ticks;
+    int state;
+    int top;
+    int byIndex;
+    int looped;
+    int reversed;
+    int sorted;
+    int whole;
+    int chained;
+    int each;
+    int stale;
+    int all;
+}
+
+[Tick]
+system Ranks_Tick(mut Ranks ranks)
+{
+    ranks.ticks++;
+    ranks.state = (ranks.state * 1103 + 12345) % 65536;
+    if (ranks.foes.count < 8) ranks.foes.Add(Foe { id = ranks.ticks, hp = ranks.state % 23, name = ranks.state % 2 == 0 ? "even" : "odd" });
+    mut List<int> sorted = [];
+    for (int f = 0; f < ranks.foes.count; f++)
+    {
+        sorted.Add(f);
+    }
+    sorted.Sort(a2, b2)
+    {
+        if (ranks.foes[a2].hp != ranks.foes[b2].hp) return ranks.foes[a2].hp > ranks.foes[b2].hp;
+        return ranks.foes[a2].id < ranks.foes[b2].id;
+    }
+    mut List<int> strongest = [];
+    mut int taken = 0;
+    foreach (var item in sorted)
+    {
+        if (taken >= 2) break;
+        taken += 1;
+        strongest.Add(item);
+    }
+    foreach (var foeAt in strongest)
+    {
+        ranks.foes[foeAt].hp -= 3;
+    }
+    foreach (var foeAt2 in strongest)
+    {
+        if (ranks.foes[foeAt2].hp > 12) continue;
+        {
+            mut var foe = ranks.foes[foeAt2];
+            foe.Hit(1);
+            ranks.foes[foeAt2] = foe;
+        }
+        ranks.foes[foeAt2].name += "!";
+    }
+    mut int sum = 0;
+    foreach (var f in strongest)
+    {
+        sum += ranks.foes[f].hp;
+    }
+    ranks.top = ranks.top * 3 + strongest.count + sum;
+    mut List<int> odd = [];
+    for (int f = 0; f < ranks.foes.count; f++)
+    {
+        if (!(ranks.foes[f].id % 2 == 1)) continue;
+        odd.Add(f);
+    }
+    ranks.foes[odd[0]].hp++;
+    ranks.foes[odd[odd.count - 1]].hp += 2;
+    ranks.foes[odd[odd.count - 1]].hits.Add(ranks.ticks);
+    ranks.byIndex = Ranks_Sum(ranks);
+    mut List<int> foeAt5Sorted = [];
+    for (int f = 0; f < ranks.foes.count; f++)
+    {
+        foeAt5Sorted.Add(f);
+    }
+    foeAt5Sorted.Sort(a3, b3)
+    {
+        return ranks.foes[a3].hp < ranks.foes[b3].hp;
+    }
+    mut int skipped = 0;
+    foreach (var foeAt5 in foeAt5Sorted)
+    {
+        if (skipped < 1)
+        {
+            skipped += 1;
+            continue;
+        }
+        if (ranks.foes[foeAt5].hp > 15) break;
+        ranks.foes[foeAt5].hp += ranks.foes[foeAt5].id % 3;
+        ranks.looped = ranks.looped * 3 + ranks.foes[foeAt5].id;
+    }
+    mut List<int> back = [];
+    for (int at = 0; at < ranks.row.count; at++)
+    {
+        back.Add(ranks.row.count - 1 - at);
+    }
+    ranks.row[back[0]].hp++;
+    foreach (var foeAt3 in back)
+    {
+        ranks.row[foeAt3].hp = (ranks.row[foeAt3].hp * 5 + 1) % 31;
+        ranks.reversed = ranks.reversed * 3 + ranks.row[foeAt3].id;
+    }
+    ranks.reversed += back.count + ranks.row[2].hp;
+    mut List<int> weak = [];
+    for (int f = 0; f < ranks.foes.count; f++)
+    {
+        if (!(ranks.foes[f].hp < 14)) continue;
+        weak.Add(f);
+    }
+    weak.Sort(a, b)
+    {
+        return (ranks.foes[a].hp != ranks.foes[b].hp ? ranks.foes[a].hp - ranks.foes[b].hp : ranks.foes[b].id - ranks.foes[a].id) < 0;
+    }
+    if (weak.count > 0) ranks.foes[weak[0]].hp += 4;
+    weak.RemoveAll(f2) { return ranks.foes[f2].hp % 2 == 0; };
+    foreach (var fAt in weak)
+    {
+        ranks.foes[fAt].hp++;
+    }
+    mut bool any = false;
+    foreach (var f in weak)
+    {
+        if (ranks.foes[f].hp > 9)
+        {
+            any = true;
+            break;
+        }
+    }
+    ranks.sorted = ranks.sorted * 3 + weak.count + (any ? 1 : 0);
+    mut List<int> copy = [];
+    for (int item = 0; item < ranks.foes.count; item++)
+    {
+        copy.Add(item);
+    }
+    mut int last2 = copy.count - 1;
+    for (int i = 0; i < last2; i++)
+    {
+        var swapped = copy[i];
+        copy[i] = copy[last2];
+        copy[last2] = swapped;
+        last2 -= 1;
+    }
+    {
+        mut var taken2 = ranks.foes[copy[0]];
+        taken2.Hit(2);
+        ranks.foes[copy[0]] = taken2;
+    }
+    ranks.whole = Ranks_Sum(ranks);
+    mut List<int> some = [];
+    for (int f = 0; f < ranks.foes.count; f++)
+    {
+        if (!(ranks.foes[f].hp > 2)) continue;
+        some.Add(f);
+    }
+    mut List<int> fewer = [];
+    mut int skipped2 = 0;
+    foreach (var f in some)
+    {
+        if (!(ranks.foes[f].name != "odd")) continue;
+        if (skipped2 < 1)
+        {
+            skipped2 += 1;
+            continue;
+        }
+        fewer.Add(f);
+    }
+    foreach (var foeAt4 in fewer)
+    {
+        if (!(ranks.foes[foeAt4].id > 2)) continue;
+        ranks.foes[foeAt4].hp--;
+    }
+    mut int count = 0;
+    foreach (var f in some)
+    {
+        if (ranks.foes[f].hp > 5) count += 1;
+    }
+    mut int sum2 = 0;
+    foreach (var f in fewer)
+    {
+        if (!(ranks.foes[f].hp > 1)) continue;
+        sum2 += ranks.foes[f].id;
+    }
+    ranks.chained = ranks.chained * 3 + fewer.count + count + sum2;
+    for (int fAt2 = 0; fAt2 < ranks.foes.count; fAt2++)
+    {
+        if (ranks.foes[fAt2].hp > 20) ranks.foes[fAt2].hp = 1;
+        ranks.foes[fAt2].hp += 1;
+    }
+    ranks.each = Ranks_Sum(ranks);
+    mut List<int> first = [];
+    mut int taken2 = 0;
+    for (int item = 0; item < ranks.foes.count; item++)
+    {
+        if (taken2 >= 1) break;
+        taken2 += 1;
+        first.Add(item);
+    }
+    ranks.foes[0].hp = ranks.ticks;
+    ranks.stale = ranks.stale * 3 + ranks.foes[first[0]].hp;
+    ranks.all = Ranks_Sum(ranks);
+}
+
+struct Foe
+{
+    int id;
+    int hp;
+    string name = "";
+    List<int> hits = [];
+
+    mut void Hit(int by)
+    {
+        hp -= by;
+        hits.Add(by);
+    }
+}
+
+int Ranks_Sum(Ranks ranks)
+{
+    mut int sum = 0;
+    foreach (var foe in ranks.foes) sum = sum * 3 + foe.hp + foe.hits.count * 7 + foe.name.length;
+    return sum;
+}

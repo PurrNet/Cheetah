@@ -1,0 +1,4 @@
+# What a sharded game is told of a stop that ends tasks: why, and the count to write (Keeper.cs)
+PCS0508 `StopCoroutine(nameof(Outer))` isn't supported in a sharded game yet >> `int stops = outerStops;` >> `if (outerStops != stops) yield break;`
+PCS0508 `other.StopAllCoroutines()` isn't supported in a sharded game yet >> each coroutine's stops in `Keeper` >> `if (flashStops != stops) yield break;`
+PCS0508 `other.StopCoroutine(nameof(Flash))` isn't supported in a sharded game yet >> `int stops = flashStops;` >> `if (flashStops != stops) yield break;`

@@ -1,0 +1,439 @@
+// Plain loops over a query's rows whose steps change entities, or which a
+// `break` can end: which go through their rows at once on the tick's threads,
+// and for each that stays in order what keeps it so. One loop for each form
+// that goes and one for each thing that doesn't (row_loops.purr has the rest
+// of the rule).
+
+component Body
+{
+    int id;
+    float x;
+    Entity friend;
+}
+
+component Fighter { }
+component Marked { int by; }
+component Label { string name; }
+component Bag { List<int> items; }
+component Cloak { VisibilityGroup group; }
+component Job { Task task; }
+component Crate { int n; }
+
+singleton Marks
+{
+    int count;
+    Entity who;
+    List<Entity> made;
+}
+
+event Heard { int id; }
+event Poke { }
+
+scene Main { }
+scene Arena { }
+
+prefab Pair { Body { id = 50 }; entity Half { Body { id = 51 }; } }
+prefab Sign { Body { id = 60 }; entity Board { Label { name = "sign" }; } }
+prefab Box { Crate { n = 1 }; }
+prefab Chest { Crate { n = 2 }; entity Lid { Marked { by = 3 }; } }
+
+event(EarlySpawned) Setup(with Main)
+{
+    for (var i = 0; i < 4; i++) Spawn(Body { id = i, x = float(i) }, Fighter);
+}
+
+float Weigh(float x)
+{
+    mut var y = x;
+    for (var i = 0; i < 8; i++) y = Math.Sin(y) + 0.5;
+    return y;
+}
+
+float Twice(float x) { return x * 2 + 1; }
+float Thrice(float x) { return Twice(x) + x; }
+int Depth(int n) { return n <= 0 ? 0 : 1 + Depth(n - 1); }
+
+Entity Lay(int id)
+{
+    var young = Spawn(Body { id = id });
+    young.Send(Poke { });
+    return young;
+}
+
+Entity LayTwo(int id)
+{
+    Lay(id);
+    return Lay(id + 1);
+}
+
+void Oust(Entity e)
+{
+    e.Remove(Fighter);
+    e.Destroy();
+}
+
+void Christen() { Spawn(Label { name = "far" }); }
+
+void Open() { Scene.Load(Arena); }
+void Shut(Entity scene) { Scene.Unload(scene); }
+async void Later() { await Wait.Ticks(1); }
+void Soon() { Later(); }
+void Stop(Task task) { task.Cancel(); }
+
+command(int slot) Pick(mut Body body, PlayerID sender) { body.id += slot + (sender == default ? 1 : 0); }
+
+// A component added, with values of the row's
+system Draft(query (Body body, without Marked) bodies)
+{
+    foreach (var b in bodies)
+    {
+        if (b.body.id % 2 == 1) b.entity.Add(Marked { by = b.body.id }, Fighter);
+    }
+}
+
+// ...and removed
+system Shed(query (Body body, with Fighter) fighters)
+{
+    foreach (var f in fighters)
+    {
+        if (f.body.id % 3 == 1) f.entity.Remove(Fighter);
+    }
+}
+
+// An entity destroyed, its own row's and another's
+system Cull(query (Body body) bodies)
+{
+    foreach (var b in bodies)
+    {
+        if (b.body.id % 9 == 2) b.entity.Destroy();
+        else if (b.body.id % 9 == 3) b.body.friend.Destroy();
+    }
+}
+
+// ...given a parent, and none
+system Join(query (Body body) bodies)
+{
+    foreach (var b in bodies)
+    {
+        if (b.body.id % 4 == 1) b.entity.SetParent(b.body.friend, false);
+        else if (b.body.id % 4 == 2) b.entity.SetParent(null, false);
+    }
+}
+
+// An entity spawned
+system Hatch(query (Body body) bodies)
+{
+    foreach (var b in bodies)
+    {
+        if (b.body.id % 9 == 1) Spawn(Body { id = b.body.id + 100 });
+    }
+}
+
+// ...and used in the step that spawned it: added to, sent to, given a parent, kept in a list
+system Brood(query (Body body) bodies, mut Marks marks)
+{
+    mut List<Entity> made = [];
+    foreach (var b in bodies)
+    {
+        if (b.body.id % 9 != 1) continue;
+        var young = Spawn(Body { id = b.body.id + 200, friend = b.entity });
+        young.Add(Marked { by = b.body.id });
+        young.Send(Poke { });
+        young.SetParent(b.entity, false);
+        made.Add(young);
+    }
+    marks.made = made;
+}
+
+// ...a prefab's entities
+system Litter(query (Body body) bodies)
+{
+    foreach (var b in bodies)
+    {
+        if (b.body.id % 9 == 4) Spawn(Pair);
+    }
+}
+
+// ...and whichever prefab a value names, where none it can name holds text or lists
+system HatchValue(query (Body body) bodies)
+{
+    foreach (var b in bodies)
+    {
+        mut Prefab<Crate> what = Box;
+        if (b.body.id % 2 == 0) what = Chest;
+        if (b.body.id % 9 == 2) Spawn(what);
+    }
+}
+
+// A change through a reference that says what its entity has: it asks the table as it's recorded, and is a record
+system Through(query (Body body) bodies)
+{
+    foreach (var b in bodies)
+    {
+        var friend = Entity<Fighter>(b.body.friend);
+        if (b.body.id % 9 == 3) friend.Add(Marked { by = b.body.id });
+        else friend.Remove(Marked);
+    }
+}
+
+// Functions that spawn and send, and one that changes the entity it's handed
+system HatchFar(query (Body body) bodies, mut Marks marks)
+{
+    mut Entity last = default;
+    foreach (var b in bodies)
+    {
+        if (b.body.id % 9 == 5) last = LayTwo(b.body.id);
+    }
+    marks.who = last;
+}
+
+system OustFar(query (Body body) bodies)
+{
+    foreach (var b in bodies)
+    {
+        if (b.body.id % 9 == 6) Oust(b.entity);
+    }
+}
+
+// The match's own call of a command
+system Choose(query (Body body) bodies)
+{
+    foreach (var b in bodies)
+    {
+        if (b.body.id % 9 == 7) b.entity.Pick(b.body.id);
+    }
+}
+
+// What stays in order: a spawned entity whose component holds text, or a list, which is made in the world's heap
+system Name(query (Body body) bodies)
+{
+    foreach (var b in bodies)
+    {
+        if (b.body.id % 9 == 2) Spawn(Label { name = "young" });
+    }
+}
+
+system Pack(query (Body body) bodies)
+{
+    foreach (var b in bodies)
+    {
+        if (b.body.id % 9 == 2) Spawn(Body { id = 1 }, Bag { items = [b.body.id] });
+    }
+}
+
+// ...or with Visibility, which nobody wrote text or a list in: purrc keeps a map in it, and the reason says so
+system Veil(query (Body body, Cloak cloak) bodies)
+{
+    foreach (var b in bodies)
+    {
+        if (b.body.id % 9 == 2) Spawn(Body { id = 2 }, Visibility { group = b.cloak.group });
+    }
+}
+
+// ...a prefab's that does
+system Post(query (Body body) bodies)
+{
+    foreach (var b in bodies)
+    {
+        if (b.body.id % 9 == 2) Spawn(Sign);
+    }
+}
+
+// ...a value that can name such a prefab (a Prefab<Body> names Pair and Sign)
+system PostValue(query (Body body) bodies)
+{
+    foreach (var b in bodies)
+    {
+        mut Prefab<Body> what = Pair;
+        if (b.body.id % 2 == 0) what = Sign;
+        if (b.body.id % 9 == 2) Spawn(what);
+    }
+}
+
+// ...such a component added
+system Dub(query (Body body, without Label) bodies)
+{
+    foreach (var b in bodies)
+    {
+        if (b.body.id % 9 == 3) b.entity.Add(Label { name = "late" });
+    }
+}
+
+// ...and a function that does either
+system NameFar(query (Body body) bodies)
+{
+    foreach (var b in bodies)
+    {
+        if (b.body.id % 9 == 4) Christen();
+    }
+}
+
+// A function that does what's no record alone: a scene loaded...
+system OpenFar(query (Body body) bodies)
+{
+    foreach (var b in bodies)
+    {
+        if (b.body.id % 9 == 5) Open();
+    }
+}
+
+// ...or unloaded
+system ShutFar(query (Body body) bodies)
+{
+    foreach (var b in bodies)
+    {
+        if (b.body.id % 9 == 6) Shut(b.body.friend);
+    }
+}
+
+// ...a task started
+system SoonFar(query (Body body) bodies)
+{
+    foreach (var b in bodies)
+    {
+        if (b.body.id % 9 == 7) Soon();
+    }
+}
+
+// ...or stopped
+system StopFar(query (Body body, Job job) bodies)
+{
+    foreach (var b in bodies)
+    {
+        if (b.body.id % 9 == 8) Stop(b.job.task);
+    }
+}
+
+// A loop a `break` ends: at once to the first row that ends it
+system First(query (Body body) bodies)
+{
+    foreach (var b in bodies)
+    {
+        if (b.body.id % 5 == 3) break;
+        Send(Heard { id = b.body.id });
+    }
+}
+
+// ...with what the rows before that one counted, kept, sent and spawned, and functions with no loop in them
+system Seek(query (Body body) bodies, mut Marks marks)
+{
+    mut var seen = 0;
+    mut Entity found = default;
+    mut List<Entity> made = [];
+    foreach (var b in bodies)
+    {
+        seen++;
+        if (Thrice(b.body.x) > 40)
+        {
+            found = b.entity;
+            made.Add(Lay(b.body.id));
+            break;
+        }
+        Send(Heard { id = b.body.id });
+        if (b.body.id % 7 == 5) b.entity.Add(Marked { by = 1 });
+    }
+    marks.count = seen;
+    marks.who = found;
+    marks.made = made;
+}
+
+// ...and a `break` of a switch's in its step, which is the switch's own
+system Sort(query (Body body) bodies, mut Marks marks)
+{
+    mut var count = 0;
+    foreach (var b in bodies)
+    {
+        switch (b.body.id % 3)
+        {
+            case 0:
+                count += 1;
+                break;
+            default:
+                break;
+        }
+        if (b.body.x > 90 + Twice(b.body.x)) break;
+    }
+    marks.count = count;
+}
+
+// What keeps one in order: a loop in its steps, which a row past the one that ends the loop might never leave
+system Wander(query (Body body) bodies)
+{
+    foreach (var b in bodies)
+    {
+        mut var left = b.body.id;
+        while (left > 0) left -= 2;
+        if (left < -1) break;
+        Send(Heard { id = b.body.id });
+    }
+}
+
+system Stride(query (Body body) bodies)
+{
+    foreach (var b in bodies)
+    {
+        mut var sum = 0;
+        for (var i = 0; i < b.body.id; i++) sum += i;
+        if (sum > 50) break;
+        Send(Heard { id = sum });
+    }
+}
+
+system Sift(query (Body body) bodies, Marks marks)
+{
+    foreach (var b in bodies)
+    {
+        mut var sum = 0;
+        foreach (var e in marks.made) sum += e == b.entity ? 1 : 0;
+        if (sum > 0) break;
+        Send(Heard { id = b.body.id });
+    }
+}
+
+// ...a function that holds one
+system WeighUntil(query (Body body) bodies)
+{
+    foreach (var b in bodies)
+    {
+        if (Weigh(b.body.x) > 3) break;
+        Send(Heard { id = b.body.id });
+    }
+}
+
+// ...and one that calls itself
+system Deep(query (Body body) bodies)
+{
+    foreach (var b in bodies)
+    {
+        if (Depth(b.body.id % 4) > 2) break;
+        Send(Heard { id = b.body.id });
+    }
+}
+
+// A `return` ends the system with the loop
+system Until(query (Body body) bodies)
+{
+    foreach (var b in bodies)
+    {
+        if (b.body.id % 5 == 3) return;
+        Send(Heard { id = b.body.id });
+    }
+}
+
+// A loop in a step of a loop with no `break` of its own is as it was: at once, and the inner loop's `break` its own
+system Inner(query (Body body) bodies)
+{
+    foreach (var b in bodies)
+    {
+        mut var sum = 0;
+        for (var i = 0; i < 8; i++)
+        {
+            if (i > b.body.id) break;
+            sum += i;
+        }
+        if (sum > 3) b.entity.Add(Marked { by = sum });
+    }
+}
+
+event(Heard heard) Hear(mut Marks marks) { marks.count += heard.id; }
+event(Poke poke) Poked(mut Marks marks) { marks.count += 1; }

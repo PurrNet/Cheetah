@@ -1,0 +1,70 @@
+// Imported model defaults can reach assets through constants, implicit
+// struct defaults, operators, helper calls and another mesh's defaults.
+struct RuleValue { int count = laterRules.length; }
+struct RuleBox { RuleValue inner; }
+const RuleValue RULE_DEFAULT = default;
+
+int ReadRuleValue(RuleValue value = default) { return value.count; }
+int ReadRules() { return ReadRuleValue(); }
+struct Measure
+{
+    int extra;
+    int operator +(Measure value, int amount) { return ReadRules() + value.extra + amount; }
+}
+
+struct OtherCorner { float3 position; int weight = laterRules.length; }
+asset Mesh<OtherCorner> helperMesh = "assets/meshes/quad.glb";
+int MeshWeight() { return helperMesh.vertices[0].weight; }
+struct Geometry
+{
+    int extra;
+    int operator +(Geometry value, int amount) { return MeshWeight() + value.extra + amount; }
+}
+
+struct SkinCorner
+{
+    float3 position;
+    int textLength = laterRules.length;
+    float glow = laterRules.length;
+    int fromConstant = RULE_DEFAULT.count;
+    int fromNested = RuleBox { }.inner.count;
+    int fromOperator = Measure { } + 1;
+    int fromMesh = Geometry { } + 0;
+    int byteCount = laterTable.count;
+    int noteCount = laterNotes.count;
+}
+
+asset SkinnedMesh<SkinCorner> skinOne = "skinned/models/a.gltf";
+asset List<SkinnedMesh<SkinCorner>> skinMany = "skinned/models/*.gltf";
+asset Map<string, SkinnedMesh<SkinCorner>> skinNamed = "skinned/models/*.gltf";
+asset string laterRules = "assets/rules.txt";
+asset List<byte> laterTable = "assets/table.bin";
+asset Map<string, string> laterNotes = "assets/notes/*.txt";
+// An image no default reads: outside what the models' defaults depend on
+asset Grid2<Color> logo = "assets/hero.png";
+
+singleton Saved { SkinnedMesh<SkinCorner> model = skinOne; }
+
+// What the view reads, which the test's C writes down: the image's size and first cell, and each corner of each
+// model with how many its model has, the models numbered in the order the view reaches them
+extern void SawLogo(int2 size, Color cell);
+extern void SawCorner(int model, int corners, SkinCorner corner);
+
+view Show()
+{
+    SawLogo(logo.size, logo[0, 0]);
+    foreach (var corner in skinOne.vertices) SawCorner(0, skinOne.vertices.count, corner);
+    mut int at = 1;
+    foreach (var model in skinMany)
+    {
+        foreach (var corner in model.vertices) SawCorner(at, model.vertices.count, corner);
+        at++;
+    }
+    foreach (var entry in skinNamed)
+    {
+        foreach (var corner in entry.value.vertices) SawCorner(at, entry.value.vertices.count, corner);
+        at++;
+    }
+}
+
+scene Main { }

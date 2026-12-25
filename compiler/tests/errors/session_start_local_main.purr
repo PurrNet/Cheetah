@@ -1,0 +1,8 @@
+// expect: Session.Start() starts a match in Main, which is local here
+// expect: name a match scene, like 'Session.Start(Arena)'
+local scene Main { }
+scene Arena { }
+view Start()
+{
+    Session.Start();
+}

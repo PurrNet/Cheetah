@@ -1,0 +1,3 @@
+// expect: remove 'local': views are always local
+scene Main { }
+local view Show() { }

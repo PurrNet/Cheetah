@@ -1,0 +1,217 @@
+// Root motion applied, where an animator says so (Animated.applyRootMotion): its object goes and turns as what this
+// tick's step played does, in the object's own space. By its Transform where nothing else places it; a body by the
+// speed that gets it there over the tick, its fall its own where gravity pulls it; a character through the world as
+// its own move takes it. The bodies' are in games that have the physics package too.
+//
+// It's the animator's step, its second half: what is [After(AnimatorStages.Step)] finds the object where this tick took it.
+//
+// A body's place is its own (Box3D.Body.position), and a host may keep it at a Transform beside it (Unity's, Unreal's),
+// whose scale the motion is by and which a body that doesn't move is placed by. Where there's none its scale is 1.
+
+namespace Animator;
+
+#if PACKAGE_BOX3D
+// Beside an Animated on a body that code moves as a character, where no Box3D.CharacterController says how (Unreal's
+// capsules, Godot's CharacterBody3D): root motion takes it through the world as far as its capsule goes. One that
+// simulates physics is moved as any other body
+component RootMotionWalks
+{
+    float slopeLimit = 45; // In degrees: ground steeper than this is a wall
+    float stepOffset; // A step up to this high is climbed
+    float skinWidth = 0.01; // How far the capsule is kept from what it touches
+    float radius; // Its capsule's: 0 for the entity's own Box3D.Capsule
+    float height;
+    float3 offset;
+    long meets = -1; // The layers of what it meets, whatever that meets itself; -1 for what its CollisionFilter says
+    bool zUp; // Up is z, and not y
+}
+#endif
+
+// The place at the root motion's end
+void MoveByRoot(Animated a, mut Transform at)
+{
+    at.localPosition += Math.Rotate(at.localRotation, at.localScale * a.rootPosition);
+    at.localRotation = Math.Normalize(Math.Mul(at.localRotation, a.rootRotation));
+}
+
+[Stage(AnimatorStages.Step, 2)]
+system MoveByRootMotion(Animated a, mut Transform at
+#if PACKAGE_BOX3D
+    , without Box3D.Body
+#endif
+#if PACKAGE_BOX2D
+    , without Box2D.Body
+#endif
+)
+{
+    if (a.applyRootMotion) MoveByRoot(a, at);
+}
+
+#if PACKAGE_BOX3D
+// The body's speed and spin that get it to the root motion's end over the tick. Its fall is its own where gravity
+// pulls it: what it has along `gravity` stays
+void PushByRoot(Animated a, mut Box3D.Body body, float3 scale, float3 gravity, float dt)
+{
+    mut var velocity = Math.Rotate(body.rotation, scale * a.rootPosition) / dt;
+    if (body.type == Box3D.BodyType.Dynamic && body.gravityScale != 0)
+    {
+        if (gravity.x == 0 && gravity.z == 0) velocity.y = body.velocity.y;
+        else if (gravity.x == 0 && gravity.y == 0) velocity.z = body.velocity.z;
+        else velocity += gravity * (Math.Dot(body.velocity - velocity, gravity) / Math.LengthSq(gravity));
+    }
+    body.velocity = velocity;
+    mut var q = a.rootRotation.value;
+    if (q.w < 0) q = -q;
+    var half = Math.Length(q.xyz);
+    body.angularVelocity = half > 0 ? Math.Rotate(body.rotation, q.xyz / half) * (2 * Math.Atan2(half, q.w) / dt) : float3(0);
+}
+
+// ...and it put there at once
+void PlaceByRoot(Animated a, mut Box3D.Body body)
+{
+    body.position += Math.Rotate(body.rotation, a.rootPosition);
+    body.rotation = Math.Normalize(Math.Mul(body.rotation, a.rootRotation));
+}
+
+// A body a Transform is beside: one that doesn't move goes to its Transform
+[Stage(AnimatorStages.Step, 2), Before(Box3D.PhysicsStages.Step)]
+system PushByRootMotion(Animated a, mut Box3D.Body body, mut Transform at, Box3D.Physics physics, Time time,
+    without Box3D.CharacterController, without RootMotionWalks)
+{
+    if (!a.applyRootMotion) return;
+    if (body.type == Box3D.BodyType.Static) MoveByRoot(a, at);
+    else if (time.delta > 0) PushByRoot(a, body, at.localScale, physics.gravity, time.delta);
+}
+
+// ...and one that is its own place
+[Stage(AnimatorStages.Step, 2), Before(Box3D.PhysicsStages.Step)]
+system PushPlacedByRootMotion(Animated a, mut Box3D.Body body, Box3D.Physics physics, Time time,
+    without Transform, without Box3D.CharacterController, without RootMotionWalks)
+{
+    if (!a.applyRootMotion) return;
+    if (body.type == Box3D.BodyType.Static) PlaceByRoot(a, body);
+    else if (time.delta > 0) PushByRoot(a, body, float3(1), physics.gravity, time.delta);
+}
+
+// What a character's moves meet: what its CollisionFilter says, also while that is kept aside
+Box3D.QueryFilter RootMeets(World world, Entity e, Box3D.CharacterController controller)
+{
+    if (controller.apart) return Box3D.QueryFilter { category = controller.kept.category, mask = controller.kept.mask };
+    if (world.TryGet<Box3D.CollisionFilter>(e, out var filter)) return Box3D.QueryFilter { category = filter.category, mask = filter.mask };
+    return Box3D.QueryFilter { };
+}
+
+// A CharacterController's: moved as its Move moves it, through the world as the last step left it
+[Stage(AnimatorStages.Step, 2), Before(Box3D.PhysicsStages.Step)]
+system WalkByRootMotion(Animated a, mut Transform at, mut Box3D.CharacterController controller, Box3D.Capsule capsule,
+    Box3D.Physics physics, Time time, World world)
+{
+    if (!a.applyRootMotion) return;
+    var motion = Math.Rotate(world.LocalToWorld(this), a.rootPosition);
+    at.position = physics.Move(controller, capsule, at.position, motion, time.delta, RootMeets(world, this, controller));
+    at.localRotation = Math.Normalize(Math.Mul(at.localRotation, a.rootRotation));
+}
+
+[Stage(AnimatorStages.Step, 2), Before(Box3D.PhysicsStages.Step)]
+system WalkPlacedByRootMotion(Animated a, mut Box3D.Body body, mut Box3D.CharacterController controller, Box3D.Capsule capsule,
+    Box3D.Physics physics, Time time, World world, without Transform)
+{
+    if (!a.applyRootMotion) return;
+    body.position = physics.Move(controller, capsule, body.position, Math.Rotate(body.rotation, a.rootPosition), time.delta,
+        RootMeets(world, this, controller));
+    body.rotation = Math.Normalize(Math.Mul(body.rotation, a.rootRotation));
+}
+
+// The capsule a RootMotionWalks goes by: false for a body with none, which only goes there
+bool StrideCapsule(World world, Entity e, RootMotionWalks walks, out Box3D.Capsule capsule)
+{
+    capsule = Box3D.Capsule { radius = walks.radius, height = walks.height, offset = walks.offset };
+    return walks.radius > 0 || world.TryGet<Box3D.Capsule>(e, out capsule);
+}
+
+// Where it gets to of `motion` from `from`
+float3 Stride(World world, Entity e, RootMotionWalks walks, Box3D.Body body, Box3D.Capsule capsule, Box3D.Physics physics, float3 from, float3 motion, float dt)
+{
+    mut var mover = Box3D.CharacterController { slopeLimit = walks.slopeLimit, stepOffset = walks.stepOffset, skinWidth = walks.skinWidth, minMoveDistance = 0, body = body.id };
+    mut var meets = RootMeets(world, e, mover);
+    if (walks.meets != -1) meets = Box3D.QueryFilter { category = -1, mask = walks.meets };
+    return physics.Move(mover, capsule, from, motion, dt, meets, walks.zUp);
+}
+
+[Stage(AnimatorStages.Step, 2), Before(Box3D.PhysicsStages.Step)]
+system StrideByRootMotion(Animated a, RootMotionWalks walks, mut Box3D.Body body, mut Transform at, Box3D.Physics physics, Time time, World world,
+    without Box3D.CharacterController)
+{
+    if (!a.applyRootMotion || time.delta <= 0) return;
+    if (body.type == Box3D.BodyType.Dynamic) PushByRoot(a, body, at.localScale, physics.gravity, time.delta);
+    else if (body.type == Box3D.BodyType.Static || !StrideCapsule(world, this, walks, out var capsule)) MoveByRoot(a, at);
+    else
+    {
+        at.position = Stride(world, this, walks, body, capsule, physics, at.position, Math.Rotate(world.LocalToWorld(this), a.rootPosition), time.delta);
+        at.localRotation = Math.Normalize(Math.Mul(at.localRotation, a.rootRotation));
+    }
+}
+
+[Stage(AnimatorStages.Step, 2), Before(Box3D.PhysicsStages.Step)]
+system StridePlacedByRootMotion(Animated a, RootMotionWalks walks, mut Box3D.Body body, Box3D.Physics physics, Time time, World world,
+    without Transform, without Box3D.CharacterController)
+{
+    if (!a.applyRootMotion || time.delta <= 0) return;
+    if (body.type == Box3D.BodyType.Dynamic) PushByRoot(a, body, float3(1), physics.gravity, time.delta);
+    else if (body.type == Box3D.BodyType.Static || !StrideCapsule(world, this, walks, out var capsule)) PlaceByRoot(a, body);
+    else
+    {
+        body.position = Stride(world, this, walks, body, capsule, physics, body.position, Math.Rotate(body.rotation, a.rootPosition), time.delta);
+        body.rotation = Math.Normalize(Math.Mul(body.rotation, a.rootRotation));
+    }
+}
+#endif
+
+#if PACKAGE_BOX2D
+// A 2D body's, as a body's in its plane: the velocity that gets it there in x and y over the tick, its fall its own
+// where gravity pulls it, and the spin of the turn about z
+void PushByRoot2D(Animated a, mut Box2D.Body body, float3 scale, float2 gravity, float dt)
+{
+    var moved = scale * a.rootPosition;
+    var c = Math.Cos(body.angle);
+    var s = Math.Sin(body.angle);
+    mut var velocity = float2(c * moved.x - s * moved.y, s * moved.x + c * moved.y) / dt;
+    if (body.type == Box2D.BodyType.Dynamic && body.gravityScale != 0)
+    {
+        if (gravity.x == 0) velocity.y = body.velocity.y;
+        else velocity += gravity * (Math.Dot(body.velocity - velocity, gravity) / Math.LengthSq(gravity));
+    }
+    body.velocity = velocity;
+    body.spin = RootSpin(a) / dt;
+}
+
+// How far root motion turns about z, in radians
+float RootSpin(Animated a)
+{
+    var q = a.rootRotation.value;
+    var sign = q.w < 0 ? -1.0 : 1.0;
+    return 2 * Math.Atan2(q.z * sign, q.w * sign);
+}
+
+[Stage(AnimatorStages.Step, 2), Before(Box2D.PhysicsStages.Step)]
+system PushByRootMotion2D(Animated a, mut Box2D.Body body, mut Transform at, Box2D.Physics physics, Time time)
+{
+    if (!a.applyRootMotion) return;
+    if (body.type == Box2D.BodyType.Static) MoveByRoot(a, at);
+    else if (time.delta > 0) PushByRoot2D(a, body, at.localScale, physics.gravity, time.delta);
+}
+
+[Stage(AnimatorStages.Step, 2), Before(Box2D.PhysicsStages.Step)]
+system PushPlacedByRootMotion2D(Animated a, mut Box2D.Body body, Box2D.Physics physics, Time time, without Transform)
+{
+    if (!a.applyRootMotion) return;
+    if (body.type == Box2D.BodyType.Static)
+    {
+        var c = Math.Cos(body.angle);
+        var s = Math.Sin(body.angle);
+        body.position += float2(c * a.rootPosition.x - s * a.rootPosition.y, s * a.rootPosition.x + c * a.rootPosition.y);
+        body.angle += RootSpin(a);
+    }
+    else if (time.delta > 0) PushByRoot2D(a, body, float3(1), physics.gravity, time.delta);
+}
+#endif

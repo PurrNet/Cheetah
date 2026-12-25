@@ -1,0 +1,63 @@
+// Generated from the project's simulated GDScript by Purr's Godot addon. Do not edit: edit the scripts.
+settings { title = "Test"; tickRate = 60; maxPlayers = 16; }
+scene Main { }
+component GodotSource { int node; } // Which node of the main scene an entity stands for
+component GodotScene { int scene; } // Which scene an entity code instantiated stands for
+
+component Aimer2D
+{
+    float2 aim = float2(0, 0);
+    float2 centre = float2(0, 0);
+    float2 share = float2(0, 0);
+}
+
+[Tick]
+system Aimer2D__step(mut Aimer2D aimer2D, mut Transform transform, GodotInput playerInput)
+{
+    aimer2D.aim = playerInput.screen0;
+    aimer2D.centre = playerInput.screen1;
+    aimer2D.share = playerInput.screen2;
+    transform.localRotation = quaternion.AxisAngle(float3(0.0, 0.0, 1.0), Godot.Angle(((playerInput.screen0 - transform.localPosition.xy))));
+}
+
+event(EarlySpawned) FillMain(with Main)
+{
+}
+
+// What this machine's code hears of Purr's own events (the runner's signals)
+[Embed] local event(PlayerJoined heard) PurrEmbed_PlayerJoined() { }
+[Embed] local event(verified PlayerJoined heard) PurrEmbed_PlayerJoined_Verified() { }
+[Embed] local event(PlayerLeft heard) PurrEmbed_PlayerLeft() { }
+[Embed] local event(verified PlayerLeft heard) PurrEmbed_PlayerLeft_Verified() { }
+[Embed] local event(verified Spawned heard) PurrEmbed_Spawned_Verified() { }
+[Embed] local event(verified Destroyed heard) PurrEmbed_Destroyed_Verified() { }
+[Embed] local event(verified Shown heard) PurrEmbed_Shown_Verified() { }
+[Embed] local event(verified Hidden heard) PurrEmbed_Hidden_Verified() { }
+
+// The player's input, made for what the code asks of the camera and the screen: each where it is, so a guess keeps it.
+input GodotInput
+{
+    [Absolute] float2 screen0;
+    [Absolute] float2 screen1;
+    [Absolute] float2 screen2;
+
+    Sample(GodotScreen screen)
+    {
+        screen0 = screen.screen0;
+        screen1 = screen.screen1;
+        screen2 = screen.screen2;
+    }
+}
+
+// What the simulation's code asks of the player's camera and screen, worked out on the player's machine each frame
+// (the runner's sampler, godot.json's `screen`) and sent as the player's input: the owner's for a node a player owns,
+// the host's for one nobody owns.
+local singleton GodotScreen
+{
+    // get_global_mouse_position() (screen2d.gd line 16)
+    float2 screen0;
+    // get_viewport().get_camera_2d().get_screen_center_position() (screen2d.gd line 17)
+    float2 screen1;
+    // get_viewport().get_mouse_position() / get_viewport_rect().size (screen2d.gd line 18)
+    float2 screen2;
+}

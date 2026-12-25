@@ -1,0 +1,5 @@
+// expect: operator '==' can't be used with quaternion and quaternion
+// expect: compare the four numbers with 'a.value == b.value', or the rotations with 'Math.Abs(Math.Dot(a, b)) > 0.99999'
+singleton Marks { quaternion a; quaternion b; bool same; }
+scene Main { }
+system Check(mut Marks marks) { marks.same = marks.a == marks.b; }

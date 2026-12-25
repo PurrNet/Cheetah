@@ -1,0 +1,4 @@
+// expect: Any needs a name for each element, and a block
+component Bag { List<int> items; int n; }
+system Ask(mut Bag bag) { if (bag.items.Any(3) { return true; }) bag.n = 1; }
+scene Main { }

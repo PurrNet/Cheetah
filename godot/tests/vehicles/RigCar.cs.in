@@ -1,0 +1,52 @@
+using Godot;
+using PurrNet.Cheetah;
+
+// rig_car.gd's car in C#: off after a second, a turn to the left, then the brakes. twin_vehicles.gd calls SetUp and
+// Drive on Godot's own VehicleBody3D, which this class is as well.
+public partial class RigCar : SimulatedVehicleBody3D
+{
+    [Export] public VehicleWheel3D FrontLeft;
+    [Export] public VehicleWheel3D FrontRight;
+    [Export] public VehicleWheel3D[] Rear;
+    public int Ticks;
+    public int Wheels;        // what Spawned found
+    public float Grip = 1f;   // the least of the front left's
+    public float Rolls;       // the most a rear wheel turned, in rpm
+    public int Landed;        // the tick all four stood on the road
+    public bool LetGo;        // the made car's wheels meet nothing once its mask has nothing in it
+    public bool OnRoad;       // and that GetContactBody gave a body that isn't a car
+
+    [On<Events.Spawned>]
+    public void SetUp()
+    {
+        Wheels = Rear.Length + (FrontLeft.WheelRadius > 0f ? 1 : 0) + (FrontRight.WheelRadius > 0f ? 1 : 0);
+        FrontLeft.WheelFrictionSlip = 3f;
+        FrontRight.WheelFrictionSlip = 3f;
+        foreach (var wheel in Rear)
+            wheel.WheelFrictionSlip = 3f;
+    }
+
+    [Simulate]
+    public void Drive()
+    {
+        Ticks++;
+        EngineForce = Ticks > 60 && Ticks <= 240 ? 1500f : 0f;
+        Steering = Mathf.MoveToward(Steering, Ticks > 150 && Ticks <= 300 ? 0.3f : 0f, 0.02f);
+        Brake = Ticks > 330 ? 15f : 0f;
+        if (Ticks == 270)
+            FrontRight.Brake = 1f;
+        if (Landed == 0 && FrontLeft.IsInContact() && FrontRight.IsInContact() && Rear[0].IsInContact() && Rear[1].IsInContact())
+        {
+            Landed = Ticks;
+            var road = Rear[0].GetContactBody();
+            OnRoad = road != null && road is not VehicleBody3D;
+        }
+        if (Landed > 0)
+            Grip = Mathf.Min(Grip, FrontLeft.GetSkidinfo());
+        if (Position.X > 20f && Ticks == 424)
+            CollisionMask = 0;
+        if (Ticks == 426)
+            LetGo = !(FrontLeft.IsInContact() || Rear[1].IsInContact());
+        Rolls = Mathf.Max(Rolls, Mathf.Abs(Rear[1].GetRpm()));
+    }
+}

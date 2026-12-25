@@ -1,0 +1,37 @@
+{ "version": 1, "assembly": "Game",
+  "identities": [
+    { "name": "Prober", "class": "Prober", "file": "Prober.cs", "line": 11, "transform": false,
+      "fields": [
+        { "name": "ticks", "key": "ticks", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "onEdge", "key": "onEdge", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "outBy5mm", "key": "outBy5mm", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "bodyHas", "key": "bodyHas", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "above", "key": "above", "kind": "state", "serialized": true, "shape": 2 },
+        { "name": "own", "key": "own", "kind": "state", "serialized": true, "shape": 2 },
+        { "name": "below", "key": "below", "kind": "state", "serialized": true, "shape": 2 },
+        { "name": "bodyBelow", "key": "bodyBelow", "kind": "state", "serialized": true, "shape": 2 },
+        { "name": "toFloor", "key": "toFloor", "kind": "state", "serialized": true, "shape": 3 },
+        { "name": "toBall", "key": "toBall", "kind": "state", "serialized": true, "shape": 3 },
+        { "name": "askedToFloor", "key": "askedToFloor", "kind": "state", "serialized": true, "shape": 3 },
+        { "name": "floorNormal", "key": "floorNormal", "kind": "state", "serialized": true, "shape": 2 },
+        { "name": "floorPointA", "key": "floorPointA", "kind": "state", "serialized": true, "shape": 2 },
+        { "name": "floorPointB", "key": "floorPointB", "kind": "state", "serialized": true, "shape": 2 },
+        { "name": "ballNormal", "key": "ballNormal", "kind": "state", "serialized": true, "shape": 2 },
+        { "name": "floorValid", "key": "floorValid", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "overlapped", "key": "overlapped", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "emptyValid", "key": "emptyValid", "kind": "state", "serialized": true, "shape": 1 }
+      ],
+      "requires": ["Box2D.Body"],
+      "methods": [{ "purr": "Prober_Ask", "method": "Ask", "kind": "simulate", "line": 21 }],
+      "commands": [] }
+  ],
+  "shapes": [
+    { "form": "number", "type": "int" },
+    { "form": "bool", "type": "bool" },
+    { "form": "float2", "type": "float2", "cs": "UnityEngine.Vector2" },
+    { "form": "number", "type": "float" }
+  ],
+  "enums": [],
+  "classes": [
+    { "name": "Rules", "class": "Rules", "file": "Rules.cs", "line": 14, "methods": [{ "purr": "Rules_Setup", "method": "Setup", "kind": "on", "line": 17 }], "commands": [] }
+  ] }

@@ -1,0 +1,11 @@
+Marks.h:9:30: error: PUE0011: a field is Absolute or DontExtrapolate, not both
+    9 | 	UPROPERTY(meta = (Absolute, DontExtrapolate)) float Wheel = 0;
+      | 	                            ^
+      = note: a late player's guessed input keeps an Absolute field and sets a DontExtrapolate one back to its default: keep one
+Marks.h:10:37: error: PUE0011: the field is DontExtrapolate already
+   10 | 	UPROPERTY(meta = (DontExtrapolate, DontExtrapolate)) bool bHorn = false;
+      | 	                                   ^
+      = note: remove the second
+Marks.h:11:20: error: PUE0011: DontPredict is now DontExtrapolate
+   11 | 	UPROPERTY(meta = (DontPredict)) bool bBoost = false;
+      | 	                  ^

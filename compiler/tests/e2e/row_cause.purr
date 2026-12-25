@@ -1,0 +1,353 @@
+// A row's cause is worked out only where the row's code may take one: this fixture has every way a step of a loop
+// over a query's rows, a system that runs for each entity and a handler can take a cause, and each beside the same
+// code that takes none. row_cause_test.c holds the world's hash after every tick to what the compiler gave when
+// every row's cause was worked out, and row_cause_codegen.cmake holds the C to which code has one.
+
+component Body
+{
+    int id;
+    float x;
+}
+
+component Mark { int n; }
+component Shot { int from; int kind; }
+component Drifter { }
+component Caller { }
+component Hatcher { }
+component Mixed { }
+component Tagged { }
+
+singleton Tally
+{
+    long sum;
+    long quiet;
+    long rolled;
+    long nested;
+    long blocks;
+    long loud;
+    int pure;
+    bool made;
+}
+
+singleton Heard
+{
+    long order;
+    int pokes;
+    int born;
+    int echoes;
+}
+
+event Poke { int from; }
+event Born { int from; int kind; }
+event Echo { int from; }
+
+scene Main { }
+
+prefab Spark
+{
+    Shot { from = -1, kind = 9 };
+}
+
+system Setup(mut Tally tally)
+{
+    if (tally.made) return;
+    tally.made = true;
+    for (var i = 0; i < 240; i++)
+    {
+        if (i % 4 == 0) Spawn(Body { id = i, x = float(i) * 0.25 }, Drifter);
+        else if (i % 4 == 1) Spawn(Body { id = i, x = float(i) * 0.25 }, Caller);
+        else if (i % 4 == 2) Spawn(Body { id = i, x = float(i) * 0.25 }, Hatcher);
+        else Spawn(Body { id = i, x = float(i) * 0.25 }, Mixed);
+    }
+    for (var i = 0; i < 5; i++) Spawn(Mark { n = i });
+}
+
+// Functions a step calls: one that makes nothing, one that sends, one that spawns, and two whose code is copied
+// into the call, one of which sends itself
+int Twice(int n) { return n * 2; }
+
+void Prod(Entity e, int from) { e.Send(Poke { from = from }); }
+
+Entity Lay(int from, int kind) { return Spawn(Shot { from = from, kind = kind }); }
+
+void Each(query (Mark mark) marks, Action content)
+{
+    foreach (var m in marks) if (m.mark.n >= 0) content();
+}
+
+void Loud(query (Mark mark) marks, int from, Action content)
+{
+    foreach (var m in marks)
+    {
+        if (m.mark.n == from % 5) m.entity.Send(Poke { from = from });
+        content();
+    }
+}
+
+// Sends itself, and then runs its block for each row: the block is the caller's code written in this loop, and
+// what it sends takes its cause from this loop's rows
+void Around(query (Mark mark) marks, Entity e, int from, Action content)
+{
+    e.Send(Poke { from = from });
+    foreach (var m in marks) content();
+}
+
+// --- Steps of a loop over a query's rows ---
+
+// Nothing in the step takes a cause: a total, and a call of a function that makes nothing
+system Sum(query (Body body) bodies, mut Tally tally)
+{
+    mut long sum = 0;
+    foreach (var b in bodies) sum += long(b.body.id);
+    tally.sum = tally.sum * 31L + sum;
+    mut var pure = 0;
+    foreach (var b in bodies) pure += Twice(b.body.id) % 7;
+    tally.pure = pure;
+}
+
+// The step records changes to the row's entity: a record names an entity that's there and makes none, so it
+// takes no cause either
+system Tags(query (Body body, with Drifter) bodies, Time time)
+{
+    var tick = int(time.tick);
+    foreach (var b in bodies)
+    {
+        if (b.body.id % 16 == 0 && tick == 2) b.entity.Add(Tagged);
+        if (b.body.id % 32 == 0 && tick == 4) b.entity.Remove(Tagged);
+        if (b.body.id == 236 && tick == 5) b.entity.Destroy();
+    }
+}
+
+// The step rolls: a roll is placed by the system, the tick and the entity, and no cause
+system Rolls(query (Body body, with Caller) bodies, mut Tally tally)
+{
+    mut long rolled = 0;
+    foreach (var b in bodies) rolled += long(Random.NextInt(1000) + b.body.id);
+    tally.rolled = tally.rolled * 31L + rolled;
+}
+
+// The step sends
+system Sends(query (Body body) bodies, Time time)
+{
+    foreach (var b in bodies)
+    {
+        if ((b.body.id + int(time.tick)) % 9 == 0) b.entity.Send(Poke { from = b.body.id });
+    }
+}
+
+// The step spawns, and sends to what it spawned
+system Spawns(query (Body body, with Hatcher) bodies, Time time)
+{
+    if (time.tick > 4) return;
+    foreach (var b in bodies)
+    {
+        if (b.body.id % 40 == 2)
+        {
+            var shot = Spawn(Shot { from = b.body.id, kind = int(time.tick) });
+            shot.Send(Born { from = b.body.id, kind = int(time.tick) });
+        }
+    }
+}
+
+// The step spawns a prefab
+system Sparks(query (Body body, with Hatcher) bodies, Time time)
+{
+    if (time.tick != 2) return;
+    foreach (var b in bodies)
+    {
+        if (b.body.id % 80 == 6) Spawn(Spark);
+    }
+}
+
+// The step calls a function that sends, and one that spawns, deep in an expression
+system Calls(query (Body body, with Caller) bodies, Time time)
+{
+    foreach (var b in bodies)
+    {
+        if ((b.body.id + int(time.tick)) % 11 == 0) Prod(b.entity, b.body.id + 1000);
+    }
+    if (time.tick != 3) return;
+    foreach (var b in bodies)
+    {
+        if (b.body.id % 60 == 1) Lay(Twice(b.body.id), 7).Send(Born { from = b.body.id, kind = 7 });
+    }
+}
+
+// A loop inside the step, which sends for some of its rows: both loops' rows take a cause, the one inside from
+// the row's around it
+system Nested(query (Body body, with Mixed) bodies, query (Mark mark) marks, Time time)
+{
+    foreach (var b in bodies)
+    {
+        if (b.body.id % 48 != 3) continue;
+        foreach (var m in marks)
+        {
+            if ((m.mark.n + int(time.tick)) % 5 == 0) m.entity.Send(Poke { from = b.body.id + 2000 });
+        }
+    }
+}
+
+// The same with nothing made: neither has one
+system NestedQuiet(query (Body body, with Mixed) bodies, query (Mark mark) marks, mut Tally tally)
+{
+    mut long nested = 0;
+    foreach (var b in bodies)
+    {
+        if (b.body.id % 48 != 3) continue;
+        mut long inner = 0;
+        foreach (var m in marks) inner += long(m.mark.n);
+        nested += inner * long(b.body.id);
+    }
+    tally.nested = tally.nested * 31L + nested;
+}
+
+// A function's code copied into the step, with a block that makes nothing: the copied code may make anything, so
+// the row has its cause as it had (nothing here holds the C to that: it's what's safe, not what's needed)
+system BlockQuiet(query (Body body, with Mixed) bodies, query (Mark mark) marks, mut Tally tally)
+{
+    mut long blocks = 0;
+    foreach (var b in bodies)
+    {
+        if (b.body.id % 48 != 7) continue;
+        var id = b.body.id;
+        Each(marks) { blocks += long(id); }
+    }
+    tally.blocks = tally.blocks * 31L + blocks;
+}
+
+// ...with a block that sends
+system BlockSends(query (Body body, with Mixed) bodies, query (Mark mark) marks)
+{
+    foreach (var b in bodies)
+    {
+        if (b.body.id % 48 != 11) continue;
+        var who = b.entity;
+        var id = b.body.id;
+        Each(marks) { who.Send(Poke { from = id + 3000 }); }
+    }
+}
+
+// ...and where the copied code sends itself
+system BlockLoud(query (Body body, with Mixed) bodies, query (Mark mark) marks, Time time, mut Tally tally)
+{
+    mut long loud = 0;
+    foreach (var b in bodies)
+    {
+        if (b.body.id % 48 != 15) continue;
+        Loud(marks, b.body.id + int(time.tick)) { loud += 1L; }
+    }
+    tally.loud = tally.loud * 31L + loud;
+}
+
+// ...and where the copied code's loop does nothing but run the block, which sends: the rows of that loop take
+// a cause for it, as they did
+system BlockAround(query (Body body, with Mixed) bodies, query (Mark mark) marks)
+{
+    foreach (var b in bodies)
+    {
+        if (b.body.id % 48 != 23) continue;
+        var who = b.entity;
+        var id = b.body.id;
+        Around(marks, who, id + 6000) { who.Send(Poke { from = id + 7000 }); }
+    }
+}
+
+// The same from a system that runs for each entity, with no loop of the system's around it
+system AroundEach(Mark mark, query (Mark other) marks, Time time)
+{
+    if (time.tick != 4 || mark.n != 2) return;
+    var me = this;
+    Around(marks, me, 8000) { me.Send(Poke { from = 9000 }); }
+}
+
+// --- Systems that run for each entity ---
+
+// Nothing in it takes a cause
+system Drift(mut Body body, with Drifter)
+{
+    body.x = body.x * 0.5 + 1.0;
+}
+
+// Tests first, and then nothing that takes a cause
+system DriftSome(mut Body body, with Drifter)
+{
+    if (body.id % 8 != 0) return;
+    body.x += 0.25;
+}
+
+// It rolls, and nothing else
+system Jitter(mut Body body, with Mixed)
+{
+    body.x += float(Random.NextInt(3)) * 0.125;
+}
+
+// It records a change to its entity
+system Retire(Body body, Time time, with Hatcher)
+{
+    if (body.id == 238 && time.tick == 6) this.Destroy();
+}
+
+// It sends, after a test
+system Call(Body body, Time time, with Caller)
+{
+    if ((body.id + int(time.tick)) % 13 != 0) return;
+    this.Send(Poke { from = body.id + 4000 });
+}
+
+// It spawns, and sends to what it spawned
+system Hatch(Body body, Time time, with Hatcher)
+{
+    if (time.tick > 3 || body.id % 60 != 2) return;
+    var shot = Spawn(Shot { from = body.id, kind = 20 + int(time.tick) });
+    shot.Send(Born { from = body.id, kind = 20 + int(time.tick) });
+}
+
+// It calls a function that sends
+system Nudge(Body body, Time time, with Mixed)
+{
+    if ((body.id + int(time.tick)) % 17 == 0) Prod(this, body.id + 5000);
+}
+
+// It goes through a query's rows, with nothing made
+system Count(mut Body body, query (Mark mark) marks, with Mixed)
+{
+    if (body.id % 48 != 19) return;
+    foreach (var m in marks) body.x += float(m.mark.n);
+}
+
+// A shot does nothing
+system Fly(mut Shot shot)
+{
+    shot.from += 1;
+}
+
+// --- Handlers ---
+
+// Makes nothing
+event(Poke poke) Poked(Body body, mut Heard heard)
+{
+    heard.order = heard.order * 31L + long(body.id) * 7L + long(poke.from);
+    heard.pokes += 1;
+}
+
+// Sends on, for some
+event(Poke poke) Marked(Mark mark, mut Heard heard)
+{
+    heard.order = heard.order * 31L + long(mark.n) * 5L + long(poke.from);
+    heard.pokes += 1;
+    if (poke.from % 3 == 0) this.Send(Echo { from = poke.from });
+}
+
+// Spawns, for a few
+event(Echo echo) Echoed(mut Heard heard, with Mark)
+{
+    heard.echoes += 1;
+    heard.order = heard.order * 31L + long(echo.from);
+    if (heard.echoes % 4 == 1) Spawn(Shot { from = echo.from, kind = 40 }).Send(Born { from = echo.from, kind = 40 });
+}
+
+event(Born born) Hatched(Shot shot, mut Heard heard)
+{
+    heard.born += 1;
+    heard.order = heard.order * 31L + long(shot.from) * 3L + long(born.kind) + long(shot.kind);
+}

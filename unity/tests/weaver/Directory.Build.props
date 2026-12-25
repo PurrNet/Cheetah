@@ -1,0 +1,14 @@
+<Project>
+  <!-- The post-processor's tests outside Unity (README beside this file). Each project's intermediate files go where
+       the build is (PurrIntermediate, which the CMake test gives), not beside the sources. -->
+  <PropertyGroup>
+    <BaseIntermediateOutputPath Condition="'$(PurrIntermediate)' != ''">$(PurrIntermediate)/$(MSBuildProjectName)/</BaseIntermediateOutputPath>
+    <Nullable>disable</Nullable>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <GenerateDocumentationFile>false</GenerateDocumentationFile>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
+    <DebugType>portable</DebugType>
+    <Deterministic>true</Deterministic>
+  </PropertyGroup>
+</Project>

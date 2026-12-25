@@ -1,0 +1,452 @@
+// Generated from the project's simulated C++ by purr. Do not edit: edit the C++.
+settings { title = "choices"; tickRate = 60; maxPlayers = 16; zUp = true; meter = 100; }
+scene Main { }
+
+component ASimulatedActor
+{
+}
+
+component AChooser
+{
+    List<string> Said;
+    List<int> Books;
+    Map<string, int> Scores;
+    int Count = 0;
+    Entity Other;
+    bool bLent = false;
+}
+
+component ABigChooser
+{
+}
+
+[Tick]
+system AChooser_Step(mut AChooser self, mut World purrWorld)
+{
+    Entity purrMe = this;
+    if ((self.Said.count > 0) || self.bLent)
+    {
+        return;
+    }
+    if (!purrWorld.Has<AChooser>(self.Other))
+    {
+        self.Other = Spawn(Class_ABigChooser, AChooser { bLent = true }, Transform { localPosition = float3(100, 0, 0) });
+        return;
+    }
+    AChooser_Work(self, purrMe, purrWorld);
+    foreach (var One in self.Said)
+    {
+        Debug.Log($"{One}");
+    }
+}
+
+void AChooser_Work(mut AChooser self, Entity purrMe, mut World purrWorld)
+{
+    AChooser_Both(self);
+    AChooser_Sides(self);
+    AChooser_Rounds(self);
+    AChooser_Kept(self);
+    AChooser_Others(self, purrMe, purrWorld);
+}
+
+void AChooser_Both(mut AChooser self)
+{
+    AChooser_Is("left says no", (self.Count > 5) && (AChooser_Take(1, self) > 0), self);
+    AChooser_Is("left says yes", (self.Count == 0) && (AChooser_Take(1, self) > 0), self);
+    AChooser_Is("or, already", (self.Count == 1) || (AChooser_Take(1, self) > 0), self);
+    AChooser_Is("or, asked", (self.Count == 9) || (AChooser_Take(1, self) > 9), self);
+    bool bThree = ((AChooser_Take(1, self) > 9) && (AChooser_Take(10, self) > 0)) || ((AChooser_Take(2, self) > 4) && (AChooser_Take(3, self) > 7));
+    AChooser_Is("three", bThree, self);
+    AChooser_Is("not", !((self.Count > 0) && (AChooser_Take(1, self) > 100)), self);
+    if ((self.Count > 100) || (AChooser_Take(4, self) > 10))
+    {
+        AChooser_Say("in", self);
+    }
+    else
+    {
+        if ((AChooser_Take(5, self) > 0) && (AChooser_Take(6, self) > 0))
+        {
+            AChooser_Say("else", self);
+        }
+    }
+    if ((self.Count > 100) || (AChooser_Take(4, self) > 100))
+    {
+        AChooser_Say("in", self);
+    }
+    else
+    {
+        if ((AChooser_Take(5, self) > 0) && (AChooser_Take(6, self) > 0))
+        {
+            AChooser_Say("else", self);
+        }
+    }
+    AChooser_Is("enough", AChooser_Enough(self), self);
+    AChooser_Is("enough", AChooser_Enough(self), self);
+    AChooser_Is("enough", AChooser_Enough(self), self);
+    self.Count = ((self.Count > 0) && (AChooser_Take(1, self) > 0)) ? 1 : 2;
+    AChooser_Is("set", true, self);
+}
+
+void AChooser_Sides(mut AChooser self)
+{
+    int A = (self.Count == 1) ? AChooser_Take(1, self) : AChooser_Take(2, self);
+    int B = (self.Count == 1) ? AChooser_Take(1, self) : (self.Count > 1) ? AChooser_Take(20, self) : AChooser_Take(30, self);
+    AChooser_Say($"{A} {B}", self);
+    if ((self.Count > 5))
+    {
+        AChooser_Say("many", self);
+    }
+    else
+    {
+        AChooser_Say("few", self);
+    }
+    if ((self.Count > 500))
+    {
+        AChooser_Say("many", self);
+    }
+    else
+    {
+        AChooser_Say("few", self);
+    }
+    string Way = (AChooser_Take(1, self) > 9) ? $"{AChooser_Take(1, self)}" : "none";
+    AChooser_Say(Way, self);
+    AChooser_Say($"{AChooser_Most(self)}", self);
+    AChooser_Say($"{AChooser_Most(self)}", self);
+    float Half = (self.Count > 0) ? 0.5 : AChooser_Take(1, self);
+    AChooser_Say($"{double(Half):0.0#####}", self);
+}
+
+void AChooser_Rounds(mut AChooser self)
+{
+    self.Count = 0;
+    while (AChooser_Take(1, self) < 4)
+    {
+        if (self.Count == 2)
+        {
+            continue;
+        }
+        AChooser_Say("round", self);
+    }
+    while ((self.Count < 100) && (AChooser_Take(30, self) < 90))
+    {
+        AChooser_Say("again", self);
+    }
+    self.Count = 0;
+    mut bool purrFirst1 = true;
+    while (purrFirst1 || (AChooser_Take(1, self) < 6))
+    {
+        purrFirst1 = false;
+        {
+            if (self.Count == 1)
+            {
+                continue;
+            }
+            if (self.Count == 3)
+            {
+                break;
+            }
+            AChooser_Say("done", self);
+        }
+    }
+    for (mut int I = 0; (I < 5) && (AChooser_Take(I, self) < 12); I++)
+    {
+        AChooser_Say($"for {I}", self);
+    }
+    self.Count = 0;
+    for (mut int I = 0; AChooser_Take(1, self) < 6; )
+    {
+        I += 2;
+        if (I == 4)
+        {
+            continue;
+        }
+        AChooser_Say($"for {I}", self);
+    }
+    for (mut int Up = 0; Up < 2; Up++)
+    {
+        mut int In = 0;
+        while ((AChooser_Take(1, self) > 0) && (In < 3))
+        {
+            In++;
+            switch (In)
+            {
+                case 1:
+                    continue;
+                case 2:
+                    AChooser_Say("two", self);
+                    break;
+                default:
+                    AChooser_Say("more", self);
+                    break;
+            }
+            if (Up == 1)
+            {
+                break;
+            }
+        }
+    }
+}
+
+void AChooser_Kept(mut AChooser self)
+{
+    self.Books = [3, 1, 3, 2, 3];
+    mut int Gone = 0;
+    while (true)
+    {
+        mut int purrGone1 = 0;
+        if (self.Books.Remove(3)) purrGone1 += 1;
+        if (!(purrGone1 > 0)) break;
+        Gone++;
+    }
+    AChooser_Say($"{Gone} gone, {self.Books.count} left", self);
+    mut bool purrBoth3 = self.Books.count > 1;
+    if (purrBoth3)
+    {
+        if (!self.Books.Contains(2)) self.Books.Add(2);
+        int purrAt2 = self.Books.IndexOf(2);
+        purrBoth3 = purrAt2 == 1;
+    }
+    if (purrBoth3)
+    {
+        AChooser_Say("there already", self);
+    }
+    mut bool purrBoth5 = self.Books.count > 1;
+    if (purrBoth5)
+    {
+        if (!self.Books.Contains(7)) self.Books.Add(7);
+        int purrAt4 = self.Books.IndexOf(7);
+        purrBoth5 = purrAt4 == 2;
+    }
+    if (purrBoth5)
+    {
+        AChooser_Say("put last", self);
+    }
+    mut int purrOne8 = 0;
+    if ((self.Books.count > 2))
+    {
+        mut int purrGone6 = 0;
+        while (self.Books.Remove(2)) purrGone6 += 1;
+        purrOne8 = purrGone6;
+    }
+    else
+    {
+        self.Books.Add(1);
+        int purrAt7 = self.Books.count - 1;
+        purrOne8 = purrAt7;
+    }
+    AChooser_Say($"{purrOne8}", self);
+    mut int purrOne11 = 0;
+    if ((self.Books.count > 2))
+    {
+        mut int purrGone9 = 0;
+        while (self.Books.Remove(2)) purrGone9 += 1;
+        purrOne11 = purrGone9;
+    }
+    else
+    {
+        self.Books.Add(1);
+        int purrAt10 = self.Books.count - 1;
+        purrOne11 = purrAt10;
+    }
+    AChooser_Say($"{purrOne11}", self);
+    while (true)
+    {
+        if (!self.Scores.Has("a")) self.Scores["a"] = 0;
+        if (!(self.Scores["a"] < 3)) break;
+        self.Scores["a"]++;
+    }
+    AChooser_Say($"{self.Scores["a"]}", self);
+    mut bool purrBoth12 = self.Scores.count == 1;
+    if (purrBoth12)
+    {
+        if (!self.Scores.Has("b")) self.Scores["b"] = 0;
+        purrBoth12 = self.Scores["b"] == 0;
+    }
+    if (purrBoth12)
+    {
+        AChooser_Say("a new one", self);
+    }
+    bool bAny = (self.Scores.count > 5) || ((self.Scores.Remove("b") ? 1 : 0) > 0);
+    AChooser_Say($"{self.Scores.count} of them, {(bAny ? 1 : 0)}", self);
+    mut string Line = "Red,Green,Blue";
+    mut string One = "";
+    mut string Rest = "";
+    while (UnrealSplit(Line, Line.IndexOf(","), ",".length, One, Rest))
+    {
+        AChooser_Say(One, self);
+        Line = Rest;
+    }
+    AChooser_Say(Line, self);
+    if ((Line.length == 4) && UnrealRemoveFromStart(Line, "Bl", false))
+    {
+        AChooser_Say(Line, self);
+    }
+    if ((Line.length == 4) || UnrealRemoveFromEnd(Line, "e", false))
+    {
+        AChooser_Say(Line, self);
+    }
+}
+
+void AChooser_Others(mut AChooser self, Entity purrMe, mut World purrWorld)
+{
+    self.Count = 0;
+    purrWorld.Edit<AChooser>(self.Other, purrOther) { purrOther.Count = 0; }
+    mut bool purrBoth2 = self.Count > 9;
+    if (!purrBoth2)
+    {
+        mut int purrSaid1 = 0;
+        if (purrWorld.Has<ABigChooser>(purrMe))
+        {
+            purrSaid1 = ABigChooser_Spend(self);
+        }
+        else
+        {
+            purrSaid1 = AChooser_Spend();
+        }
+        purrBoth2 = purrSaid1 > 1;
+    }
+    AChooser_Is("small", purrBoth2, self);
+    mut bool purrBoth4 = purrWorld.Get<AChooser>(self.Other).Count == 0;
+    if (purrBoth4)
+    {
+        mut int purrSaid3 = 0;
+        if (purrWorld.Has<ABigChooser>(self.Other))
+        {
+            purrWorld.Edit<AChooser>(self.Other, purrOtherAChooser) { purrSaid3 = ABigChooser_Spend(purrOtherAChooser); }
+        }
+        else
+        {
+            purrSaid3 = AChooser_Spend();
+        }
+        purrBoth4 = purrSaid3 > 1;
+    }
+    AChooser_Is("big", purrBoth4, self);
+    mut bool purrBoth6 = purrWorld.Get<AChooser>(self.Other).Count == 0;
+    if (purrBoth6)
+    {
+        mut int purrSaid5 = 0;
+        if (purrWorld.Has<ABigChooser>(self.Other))
+        {
+            purrWorld.Edit<AChooser>(self.Other, purrOtherAChooser) { purrSaid5 = ABigChooser_Spend(purrOtherAChooser); }
+        }
+        else
+        {
+            purrSaid5 = AChooser_Spend();
+        }
+        purrBoth6 = purrSaid5 > 1;
+    }
+    AChooser_Is("big, asked already", purrBoth6, self);
+    mut bool purrBoth8 = AChooser_Take(1, self) > 0;
+    if (purrBoth8)
+    {
+        mut int purrSaid7 = 0;
+        purrWorld.Edit<AChooser>(self.Other, purrOtherAChooser) { purrSaid7 = AChooser_Take(3, purrOtherAChooser); }
+        purrBoth8 = purrSaid7 > 4;
+    }
+    AChooser_Is("both", purrBoth8 && (AChooser_Take(1, self) > 0), self);
+    while (true)
+    {
+        mut int purrSaid9 = 0;
+        if (purrWorld.Has<ABigChooser>(self.Other))
+        {
+            purrWorld.Edit<AChooser>(self.Other, purrOtherAChooser) { purrSaid9 = ABigChooser_Spend(purrOtherAChooser); }
+        }
+        else
+        {
+            purrSaid9 = AChooser_Spend();
+        }
+        if (!((purrSaid9 < 12) && (AChooser_Take(1, self) < 9))) break;
+        AChooser_Say($"{purrWorld.Get<AChooser>(self.Other).Count}", self);
+    }
+    mut int purrOne11 = 0;
+    if (purrWorld.Has<AChooser>(self.Other))
+    {
+        mut int purrSaid10 = 0;
+        if (purrWorld.Has<ABigChooser>(self.Other))
+        {
+            purrWorld.Edit<AChooser>(self.Other, purrOtherAChooser) { purrSaid10 = ABigChooser_Spend(purrOtherAChooser); }
+        }
+        else
+        {
+            purrSaid10 = AChooser_Spend();
+        }
+        purrOne11 = purrSaid10;
+    }
+    else
+    {
+        purrOne11 = AChooser_Take(100, self);
+    }
+    AChooser_Say($"{purrOne11}", self);
+    AChooser_Say($"{purrWorld.Get<AChooser>(self.Other).Count}", self);
+}
+
+bool AChooser_Enough(mut AChooser self)
+{
+    return (self.Count > 100) || (AChooser_Take(50, self) > 100);
+}
+
+int AChooser_Most(mut AChooser self)
+{
+    return (self.Count > 100) ? AChooser_Take(-100, self) : AChooser_Take(100, self);
+}
+
+int AChooser_Take(int By, mut AChooser self)
+{
+    self.Count += By;
+    AChooser_Say($"took {By}, {self.Count}", self);
+    return self.Count;
+}
+
+int AChooser_Spend()
+{
+    return 1;
+}
+
+void AChooser_Say(string What, mut AChooser self)
+{
+    self.Said.Add(What);
+}
+
+void AChooser_Is(string What, bool bIt, mut AChooser self)
+{
+    AChooser_Say($"{What}: {(bIt ? "yes" : "no")}, {self.Count}", self);
+}
+
+int ABigChooser_Spend(mut AChooser self_AChooser)
+{
+    self_AChooser.Count += 2;
+    return self_AChooser.Count;
+}
+
+bool UnrealStartsWith(string text, string part, bool exact) // Nothing starts with nothing
+{
+    string there = text.Substring(0, part.length);
+    return part.length > 0 && (exact ? there == part : there.ToLower() == part.ToLower());
+}
+bool UnrealEndsWith(string text, string part, bool exact)
+{
+    if (part.length == 0 || text.length < part.length) return false;
+    string there = text.Substring(text.length - part.length);
+    return exact ? there == part : there.ToLower() == part.ToLower();
+}
+bool UnrealRemoveFromStart(mut string text, string part, bool exact)
+{
+    if (!UnrealStartsWith(text, part, exact)) return false;
+    text = text.Substring(part.length);
+    return true;
+}
+bool UnrealRemoveFromEnd(mut string text, string part, bool exact)
+{
+    if (!UnrealEndsWith(text, part, exact)) return false;
+    text = text.Substring(0, text.length - part.length);
+    return true;
+}
+bool UnrealSplit(string text, int at, int size, mut string left, mut string right)
+{
+    if (at < 0) return false;
+    string before = text.Substring(0, at);
+    string after = text.Substring(at + size);
+    left = before;
+    right = after;
+    return true;
+}

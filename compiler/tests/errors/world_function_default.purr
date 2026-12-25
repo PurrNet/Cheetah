@@ -1,0 +1,4 @@
+// expect: 'world' can't have a default: it's the World
+component Health { int value; }
+scene Main { }
+bool Alive(Entity target, World world = default) { return world.Has<Health>(target); }

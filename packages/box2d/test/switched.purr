@@ -1,0 +1,80 @@
+using Box2D;
+
+// What a body weighs as its colliders are turned off and made sensors from code (switched_test.c): two boxes of a meter,
+// one at the body's origin and a part three meters along x. `own` is said to weigh 4; `shapes` weighs what they do (2
+// each), and goes off by its colliders' own `off` where `own` does by their filter. What the game changes it changes at ticks of its own.
+scene Main { }
+
+singleton Switched
+{
+    Entity own;
+    Entity ownPart;
+    Entity shapes;
+    Entity shapesPart;
+    float2 ownWeight;    // What Box2D has of each after the step: (mass, inertia), and its center
+    float2 ownCenter;
+    float2 shapesWeight;
+    float2 shapesCenter;
+    int tick;
+}
+
+event(EarlySpawned) Setup(with Main, mut Switched s)
+{
+    s.own = Spawn(Body { position = float2(0, 0), gravityScale = 0 }, Box { density = 2 }, CollisionFilter, Weight { mass = 4 });
+    s.ownPart = Spawn(Part { of = s.own }, Box { density = 2, offset = float2(3, 0) }, CollisionFilter);
+    s.shapes = Spawn(Body { position = float2(50, 0), gravityScale = 0 }, Box { density = 2 }, CollisionFilter);
+    s.shapesPart = Spawn(Part { of = s.shapes }, Box { density = 2, offset = float2(3, 0) }, CollisionFilter);
+}
+
+void Off(mut World world, Entity collider, bool off)
+{
+    world.Edit<CollisionFilter>(collider, filter) { filter.off = off; }
+}
+
+// The same by the collider's own
+void ShapeOff(mut World world, Entity collider, bool off)
+{
+    world.Edit<Box>(collider, box) { box.off = off; }
+}
+
+void Sensor(mut World world, Entity collider, bool sensor)
+{
+    world.Edit<Box>(collider, box) { box.sensor = sensor; }
+}
+
+// From the first tick on: both, the part off, both, the part a sensor, the first off beside it, both off, the first
+// back, both sensors, both
+[Before(PhysicsStages.Step)]
+system Switch(mut Switched s, mut World world)
+{
+    s.tick += 1;
+    if (s.tick == 3) { Off(world, s.ownPart, true); ShapeOff(world, s.shapesPart, true); }
+    if (s.tick == 5) { Off(world, s.ownPart, false); ShapeOff(world, s.shapesPart, false); }
+    if (s.tick == 7) { Sensor(world, s.ownPart, true); Sensor(world, s.shapesPart, true); }
+    if (s.tick == 9) { Off(world, s.own, true); ShapeOff(world, s.shapes, true); }
+    if (s.tick == 11) { Off(world, s.ownPart, true); ShapeOff(world, s.shapesPart, true); }
+    if (s.tick == 13) { Off(world, s.own, false); ShapeOff(world, s.shapes, false); }
+    if (s.tick == 15)
+    {
+        Off(world, s.ownPart, false);
+        ShapeOff(world, s.shapesPart, false);
+        Sensor(world, s.own, true);
+        Sensor(world, s.shapes, true);
+    }
+    if (s.tick == 17)
+    {
+        Sensor(world, s.own, false);
+        Sensor(world, s.shapes, false);
+        Sensor(world, s.ownPart, false);
+        Sensor(world, s.shapesPart, false);
+    }
+}
+
+[After(PhysicsStages.Step)]
+system Read(mut Switched s, World world, Physics physics)
+{
+    s.ownWeight = physics.WeightOf(world.Get<Body>(s.own));
+    s.ownCenter = physics.LocalCenterOf(world.Get<Body>(s.own));
+    s.shapesWeight = physics.WeightOf(world.Get<Body>(s.shapes));
+    s.shapesCenter = physics.LocalCenterOf(world.Get<Body>(s.shapes));
+}

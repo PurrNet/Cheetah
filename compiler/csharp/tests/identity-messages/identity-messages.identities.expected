@@ -1,0 +1,47 @@
+{ "version": 1, "assembly": "Game",
+  "identities": [
+    { "name": "Greeter", "class": "Greeter", "file": "Greeter.cs", "line": 6, "transform": true,
+      "fields": [
+        { "name": "speed", "key": "speed", "kind": "state", "serialized": true, "shape": 0, "default": "2" },
+        { "name": "awakeAt", "key": "awakeAt", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "enabledAt", "key": "enabledAt", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "startedAt", "key": "startedAt", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "updates", "key": "updates", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "steps", "key": "steps", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "heard", "key": "heard", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "sprouted", "key": "sprouted", "kind": "state", "serialized": true, "shape": 1 }
+      ],
+      "requires": [],
+      "methods": [{ "purr": "Greeter_OnSpawned", "method": "OnSpawned", "kind": "on", "line": 14 }, { "purr": "Greeter_OnEnabled", "method": "OnEnabled", "kind": "on", "line": 25 }, { "purr": "Greeter_OnEarlySpawned", "method": "OnEarlySpawned", "kind": "on", "line": 32 }, { "purr": "Greeter_Update", "method": "Update", "kind": "simulate", "line": 41 }, { "purr": "Greeter_FixedUpdate", "method": "FixedUpdate", "kind": "simulate", "line": 48 }],
+      "commands": [] },
+    { "name": "Listener", "class": "Listener", "file": "Listener.cs", "line": 4, "transform": false,
+      "fields": [
+        { "name": "greeter", "key": "greeter", "kind": "state", "serialized": true, "shape": 2 },
+        { "name": "ready", "key": "ready", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "awakeAt", "key": "awakeAt", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "startedAt", "key": "startedAt", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "age", "key": "age", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "heard", "key": "heard", "kind": "state", "serialized": true, "shape": 1 }
+      ],
+      "requires": [],
+      "methods": [{ "purr": "Listener_OnEarlySpawned", "method": "OnEarlySpawned", "kind": "on", "line": 12 }, { "purr": "Listener_OnSpawned", "method": "OnSpawned", "kind": "on", "line": 20 }, { "purr": "Listener_OnTick", "method": "OnTick", "kind": "simulate", "line": 27 }, { "purr": "Listener_OnDestroyed", "method": "OnDestroyed", "kind": "on", "line": 35 }, { "purr": "Listener_OnDisabled", "method": "OnDisabled", "kind": "on", "line": 43 }],
+      "commands": [] },
+    { "name": "Sprout", "class": "Sprout", "file": "Sprout.cs", "line": 4, "transform": false,
+      "fields": [
+        { "name": "awakeAt", "key": "awakeAt", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "startedAt", "key": "startedAt", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "grown", "key": "grown", "kind": "state", "serialized": true, "shape": 1 }
+      ],
+      "requires": [],
+      "methods": [{ "purr": "Sprout_OnEarlySpawned", "method": "OnEarlySpawned", "kind": "on", "line": 10 }, { "purr": "Sprout_OnSpawned", "method": "OnSpawned", "kind": "on", "line": 18 }],
+      "commands": [] }
+  ],
+  "shapes": [
+    { "form": "number", "type": "float" },
+    { "form": "number", "type": "int" },
+    { "form": "entity", "type": "Entity", "of": "Greeter" }
+  ],
+  "enums": [],
+  "classes": [
+    { "name": "Support", "class": "Support", "file": "Support.cs", "line": 16, "methods": [{ "purr": "Support_Setup", "method": "Setup", "kind": "on", "line": 19 }], "commands": [] }
+  ] }

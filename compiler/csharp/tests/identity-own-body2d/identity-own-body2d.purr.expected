@@ -1,0 +1,135 @@
+settings
+{
+    title = "Own body 2D";
+    tickRate = 50;
+    maxPlayers = 1;
+}
+
+component Holder
+{
+    int first;
+    int held;
+    int alone;
+    int both;
+    int ticks;
+    bool has;
+    bool lacks;
+    bool kept;
+    float drag;
+}
+
+[Tick]
+system Holder_First(mut Holder holder, Box2D.Body rb, without Box2D.ColliderOnly)
+{
+    holder.first++;
+    holder.drag = rb.linearDamping;
+}
+
+[Tick]
+system Holder_Held(mut Holder holder, with Box2D.Body, without Box2D.ColliderOnly)
+{
+    holder.held++;
+}
+
+[Tick]
+system Holder_Alone(mut Holder holder, World world)
+{
+    if (world.Has<Box2D.Body>(this) && !world.Has<Box2D.ColliderOnly>(this)) return;
+    holder.alone++;
+}
+
+[Tick]
+system Holder_Both(mut Holder holder, mut Box2D.Body rb, with Marked, without Box2D.ColliderOnly)
+{
+    holder.both++;
+    rb.gravityScale = 0;
+}
+
+[Tick]
+system Holder_Asked(mut Holder holder, World world)
+{
+    holder.ticks++;
+    holder.has = (world.Has<Box2D.Body>(this) && !world.Has<Box2D.ColliderOnly>(this));
+    holder.lacks = (!world.Has<Box2D.Body>(this) || world.Has<Box2D.ColliderOnly>(this));
+}
+
+[Tick]
+system Holder_Pushed(mut Holder holder, mut World world)
+{
+    holder.ticks++;
+    if (!world.Has<Box2D.ColliderOnly>(this)) world.Edit<Box2D.Body>(this, rb)
+    {
+        rb.velocity = float2(0, 1);
+    }
+}
+
+[Tick]
+system Holder_Looked(mut Holder holder, World world)
+{
+    holder.ticks++;
+    var hasRb = world.TryGet<Box2D.Body>(this, out var rb) && !world.Has<Box2D.ColliderOnly>(this);
+    holder.kept = hasRb && rb.linearDamping > 0;
+}
+
+component Marked
+{
+    int mark;
+}
+
+scene Main { }
+
+event(EarlySpawned) Rules_Setup(with Main)
+{
+    var boxed = Spawn(Holder, Marked, Box2D.Body { linearDamping = 3 }, Box2D.OwnBody, Box2D.Box);
+    var still = Spawn(Holder, Marked, Box2D.Body { type = Box2D.BodyType.Static, position = float2(5, 0), linearDamping = 3 }, Box2D.OwnBody, Box2D.Box);
+    var stopped = Spawn(Holder, Marked, Box2D.Body { position = float2(10, 0), linearDamping = 3 }, Box2D.OwnBody, Box2D.Box);
+    var scenery = Spawn(Holder, Marked, Box2D.Body { type = Box2D.BodyType.Static, position = float2(15, 0), linearDamping = 3 }, Box2D.ColliderOnly, Box2D.Box);
+    var bare = Spawn(Holder, Marked);
+    Spawn(Watcher { boxed = boxed, still = still, stopped = stopped, scenery = scenery, bare = bare });
+}
+
+component Watcher
+{
+    Entity<Holder> boxed;
+    Entity<Holder> still;
+    Entity<Holder> stopped;
+    Entity<Holder> scenery;
+    Entity<Holder> bare;
+    bool boxedHas;
+    bool stillHas;
+    bool stoppedHas;
+    bool sceneryHas;
+    bool bareHas;
+    int ticks;
+}
+
+[Tick]
+system Watcher_Asked(mut Watcher watcher, World world)
+{
+    watcher.boxedHas = world.Has<Box2D.Body>(UnityRigidbody2DOn(world, watcher.boxed));
+    watcher.stillHas = world.Has<Box2D.Body>(UnityRigidbody2DOn(world, watcher.still));
+    watcher.stoppedHas = world.Has<Box2D.Body>(UnityRigidbody2DOn(world, watcher.stopped));
+    watcher.sceneryHas = world.Has<Box2D.Body>(UnityRigidbody2DOn(world, watcher.scenery));
+    watcher.bareHas = world.Has<Box2D.Body>(UnityRigidbody2DOn(world, watcher.bare));
+}
+
+[Tick]
+system Watcher_Stop(mut Watcher watcher, mut World world)
+{
+    watcher.ticks++;
+    if (watcher.ticks != 2) return;
+    var body = UnityRigidbody2DOn(world, watcher.stopped);
+    world.Edit<Box2D.Body>(Maybe(body), rigidbody2D)
+    {
+        rigidbody2D.type = Box2D.BodyType.Static;
+    }
+}
+
+// Unity's GetComponent<Rigidbody2D>() of an object: its entity, where it has a body of its own (one that moves, or a
+// Static one the object is marked as having), and none where it has none or is scenery.
+Entity<Box2D.Body> UnityRigidbody2DOn(World world, Entity entity)
+{
+    if (world.TryGet<Box2D.Body>(entity, out var body) && (body.type != Box2D.BodyType.Static || world.Has<Box2D.OwnBody>(entity)))
+        return Entity<Box2D.Body>(entity);
+    return default;
+}

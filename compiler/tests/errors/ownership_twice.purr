@@ -1,0 +1,6 @@
+// expect: 'without ownership' appears twice
+component Body { float2 position; }
+scene Main { }
+
+event(EarlySpawned) Setup(with Main) { Spawn(Body); }
+view Show(Body body, without ownership, without ownership) { Debug.Log($"at {body.position}"); }

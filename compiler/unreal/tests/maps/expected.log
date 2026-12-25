@@ -1,0 +1,20 @@
+read 2 5 0 1
+seen 2 1 0 1
+made 3
+change 6 12 5 4
+stats 4 8 two 3 5 3
+others 3.0 4 3 2
+gone 1 left 2
+copy 0 3 total 19
+once 2 20 8
+found 106 106
+none
+two 7 2 three 3 1
+ann=106 bo=12 bumped=1 13 2 214 26 4 1,9, 'two!'
+arrays 3 ann 3 26
+refer 3 36 1 8 0
+local 3 1
+reach 10 6 0
+nest ab 5 2 0 2 0 4
+kept 6 4 6 5
+heard 304

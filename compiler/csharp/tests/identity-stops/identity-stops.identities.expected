@@ -1,0 +1,71 @@
+{ "version": 1, "assembly": "Game",
+  "identities": [
+    { "name": "Alarm", "class": "Alarm", "file": "Alarm.cs", "line": 9, "transform": false,
+      "fields": [
+        { "name": "age", "key": "age", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "cancelRing", "key": "cancelRing", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "cancelAll", "key": "cancelAll", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "stopFlash", "key": "stopFlash", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "stopBlink", "key": "stopBlink", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "stopAll", "key": "stopAll", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "again", "key": "again", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "rings", "key": "rings", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "ringAt", "key": "ringAt", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "chimes", "key": "chimes", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "flashes", "key": "flashes", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "blinks", "key": "blinks", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "done", "key": "done", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "ringing", "key": "ringing", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "any", "key": "any", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "askedAgain", "key": "askedAgain", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "ready", "key": "ready", "kind": "state", "serialized": true, "shape": 1 }
+      ],
+      "requires": [],
+      "methods": [{ "purr": "Alarm_OnTick", "method": "OnTick", "kind": "simulate", "line": 48 }, { "purr": "Alarm_Ring_Invoke", "method": "Ring", "kind": "on", "line": 17 }, { "purr": "Alarm_Chime_Repeat", "method": "Chime", "kind": "on", "line": 23 }],
+      "commands": [] },
+    { "name": "Beacon", "class": "Beacon", "file": "Beacon.cs", "line": 8, "transform": false,
+      "fields": [
+        { "name": "age", "key": "age", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "pulses", "key": "pulses", "kind": "state", "serialized": true, "shape": 0 }
+      ],
+      "requires": [],
+      "methods": [{ "purr": "Beacon_OnTick", "method": "OnTick", "kind": "simulate", "line": 21 }],
+      "commands": [] },
+    { "name": "Bell", "class": "Bell", "file": "Bell.cs", "line": 6, "transform": true,
+      "fields": [
+        { "name": "age", "key": "age", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "cancelAt", "key": "cancelAt", "kind": "state", "serialized": true, "shape": 0 }
+      ],
+      "requires": [],
+      "methods": [{ "purr": "Bell_OnTick", "method": "OnTick", "kind": "simulate", "line": 13 }, { "purr": "Bell_Ding_Invoke", "method": "Ding", "kind": "on", "line": 11 }],
+      "commands": [] },
+    { "name": "Dawn", "class": "Dawn", "file": "Dawn.cs", "line": 9, "transform": false,
+      "fields": [
+        { "name": "age", "key": "age", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "rises", "key": "rises", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "chimes", "key": "chimes", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "steps", "key": "steps", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "glow", "key": "glow", "kind": "state", "serialized": true, "shape": 2 },
+        { "name": "dim", "key": "dim", "kind": "state", "serialized": true, "shape": 2 }
+      ],
+      "requires": [],
+      "methods": [{ "purr": "Dawn_Start", "method": "Start", "kind": "on", "line": 15 }, { "purr": "Dawn_OnTick", "method": "OnTick", "kind": "simulate", "line": 24 }],
+      "commands": [] },
+    { "name": "Siren", "class": "Siren", "file": "Siren.cs", "line": 7, "transform": false,
+      "fields": [
+        { "name": "age", "key": "age", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "wails", "key": "wails", "kind": "state", "serialized": true, "shape": 0 }
+      ],
+      "requires": [],
+      "methods": [{ "purr": "Siren_OnTick", "method": "OnTick", "kind": "simulate", "line": 20 }],
+      "commands": [] }
+  ],
+  "shapes": [
+    { "form": "number", "type": "int" },
+    { "form": "bool", "type": "bool" },
+    { "form": "number", "type": "float" }
+  ],
+  "enums": [],
+  "classes": [
+    { "name": "Support", "class": "Support", "file": "Support.cs", "line": 13, "methods": [{ "purr": "Support_Setup", "method": "Setup", "kind": "on", "line": 16 }], "commands": [] }
+  ] }

@@ -1,0 +1,22 @@
+// A game that ends itself: at its 30th frame a view calls Application.Quit,
+// and the program ends after that frame with exit code 0. Its Main is the
+// match's, so a match runs as it quits, which the host leaves first. A run of
+// it (platform/tests/quit.mjs) reads which frames ran off what it logs; on
+// the web the page hears the program end (purr_platform_web_quit).
+
+scene Main { }
+
+local singleton Frames
+{
+    int count;
+}
+
+view Count(mut Frames frames)
+{
+    frames.count += 1;
+    Debug.Log($"frame {frames.count}");
+    if (frames.count == 30)
+    {
+        Application.Quit();
+    }
+}

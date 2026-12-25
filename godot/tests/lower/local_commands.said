@@ -1,0 +1,4 @@
+7:2 without a sender, ownership, .secret() or match binding
+10:28 Simulated.command(no_dev).dev().local()
+16:1 number, bool, String or vector
+20:2 send a command

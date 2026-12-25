@@ -1,0 +1,3 @@
+// expect: text isn't valid UTF-8: save the file as UTF-8
+scene Main { }
+view V() { Debug.Log("ÿ"); }

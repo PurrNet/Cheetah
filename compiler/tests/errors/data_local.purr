@@ -1,0 +1,3 @@
+// expect: a data type can't be local
+local data Item { int maxStack = 99; }
+scene Main { }

@@ -1,0 +1,3 @@
+// expect: predictionRange needs 'prediction = Prediction.Rollback;': Prediction.Owned ignores it
+settings { prediction = Prediction.Owned; predictionRange = 40; }
+scene Main { }

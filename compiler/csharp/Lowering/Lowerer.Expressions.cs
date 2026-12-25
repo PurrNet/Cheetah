@@ -1,0 +1,1305 @@
+// Expressions: what C# and Purr write alike lowers as it is; names, calls, values made, casts, text, switch
+// expressions, patterns, lambdas and awaits are rewritten where Purr spells them its own way.
+
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.Linq;
+using System.Text;
+using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
+using Microsoft.CodeAnalysis.CSharp.Syntax;
+
+namespace PurrNet.Cheetah.CSharp
+{
+    public sealed partial class Lowerer
+    {
+        const string FloatingRemainder = "Floating-point `%` isn't supported in simulated code. For a repeating timer, count ticks with an `int` and use `%` on that.";
+
+        string Condition(ExpressionSyntax e) => Expression(e);
+
+        string Expression(ExpressionSyntax e)
+        {
+            // What may be missing, read where its test has said it is there (Lowerer.Maybe.cs)
+            if (valued.Count > 0 && valued.TryGetValue(e, out string there))
+                return there;
+            var info = model.GetTypeInfo(e);
+            // One of Unity's own bodies or joints, which the match has none of (Unity.Physics.Own)
+            if (UnitysOwnRefused(e, info.Type) is string unitys)
+                return unitys;
+            // C#'s 0 where an enum goes: the enum's value with no member (Lowerer.Flags.cs)
+            if (ZeroOfEnum(e, info) is string zero)
+                return zero;
+            string text = Unconverted(e);
+            // C# widens long to float implicitly. Purr requires the conversion at the operand.
+            if (info.Type?.SpecialType == SpecialType.System_Int64 && ConvertedTo(info)?.SpecialType == SpecialType.System_Single)
+                return "float(" + text + ")";
+            // A target-typed choice between byte and char has no common type in Purr.
+            // Promote the small operands where Roslyn chose a wider numeric result.
+            if (e.Parent is ConditionalExpressionSyntax choice && choice.Condition != e
+                && info.Type?.SpecialType is SpecialType.System_Byte or SpecialType.System_Char
+                && info.ConvertedType?.SpecialType is SpecialType.System_Int32 or SpecialType.System_Int64 or SpecialType.System_Single or SpecialType.System_Double
+                && model.GetTypeInfo(choice).Type == null)
+                return "int(" + text + ")";
+            // Unity's RaycastHit2D where a bool goes (`if (hit)`): whether it met a collider (Unity.Physics2D.Queries)
+            if (info.Type != null && info.ConvertedType?.SpecialType == SpecialType.System_Boolean && IsRaycastHit2D(info.Type))
+                return UnityMet2D() + "(" + text + ")";
+            // ...and a joint (`if (hinge)`): whether it is there (Unity.Physics.Joints.Code)
+            if (info.Type != null && info.ConvertedType?.SpecialType == SpecialType.System_Boolean && IsUnityJoint(info.Type))
+                return JointThere(text, e);
+            if (info.Type != null && info.ConvertedType?.SpecialType == SpecialType.System_Boolean && IsJoint2D(info.Type))
+                return Joint2DThere(text, e);
+            // ...and a collider (`if (ground)`, `!hit.collider`): what `ground != null` asks (Unity.Physics.Queries,
+            // PhysicsCompare). A Physics2D call is tested where it is written (Unity.Physics2D.Queries)
+            if (ColliderTested(e, info))
+                return "(" + (code == null ? text + " != default" : ObjectThere(e, text, true)) + ")";
+            // One of Unity's vectors taken as another (Vector2 where a Vector3 goes): Unity's conversion, written out
+            if (info.Type != null && info.ConvertedType != null && !Same(info.Type, info.ConvertedType) && UnityConverted(text, info.Type, info.ConvertedType) is string converted)
+                return converted;
+            // A bool where a vector of bools goes is every part of one (Lowerer.Unity.Masks.cs)
+            if (MaskOfBool(text, e, info.Type, info.ConvertedType) is string every)
+                return every;
+            return text;
+        }
+
+        string Unconverted(ExpressionSyntax e)
+        {
+            // `a = b = 0;`, the line before has written: what `a` is given (Lowerer.Forms.Chained.cs)
+            if (ChainValue(e) is string chained)
+                return chained;
+            // A field read as a tag, kept as a number: read as text, its name; given a tag, its member (Identity.TagSearch)
+            if (numberedTags.Count > 0 && TagFieldWritten(e) is string tagField)
+                return tagField;
+            // An element of a list the statement has taken out to change (Lowerer.Data.Changed.cs)
+            if (dataTaken.Count > 0 && dataTaken.TryGetValue(e, out var taken))
+                return taken;
+            // What C# works out before a change of another entity made on the line before (Identity.Before)
+            if (SpilledBefore(e) is string before)
+                return before;
+            // Code kept in a field: a method or a lambda made a value, `null`, a test against it, a call (Identity.Events.Code)
+            if (CodeValue(e) is string kept)
+                return kept;
+            // Unity's `Input` and the Input System's devices: the player's devices, read by name (Identity.Input)
+            if (DevicesRead(e) is string device)
+                return device;
+            // A closed hierarchy's value: `null` as kind 0, a type test, a cast (Lowerer.Values.Hierarchy.cs)
+            if (FamilyValue(e) is string family)
+                return family;
+            // What only a reference can say of the game's own data: `null`, the same object (Lowerer.Data.cs)
+            if (FoundTest(e) is string place)
+                return place;
+            if (DataRefused(e) is string noReference)
+                return noReference;
+            // One of Unity.Mathematics' vectors of bools is a vector of 1s and 0s (Lowerer.Unity.Masks.cs)
+            if (Mask(e) is string mask)
+                return mask;
+            // Whether the entity has a component, asked where it isn't the method's filter (another file's line, a sort's
+            // comparison read in its call, is none of the entity's own code)
+            if (code != null && MayTest(e) && e.SyntaxTree == code.Model.SyntaxTree && PresenceOf(e, code) is Presence presence)
+                return PresenceText(presence, IsWholeCondition(e));
+            // What an Edit's block takes of the row and works out, is worked out in the row (Identity.References)
+            if (WorkedOut(e) is string worked)
+                return worked;
+            // A prefab is the value it is kept as, and as a condition whether there is one (Identity.Prefabs)
+            if (PrefabValue(e) is string prefab)
+                return prefab;
+            // An asset as a condition: whether there is one (ScriptableObjects)
+            if (AssetValue(e) is string row)
+                return row;
+            // A PhysicsMaterial2D tested, compared with null or with another in its place (Unity.Physics2D.Materials)
+            if (Material2DTested(e) is string material)
+                return material;
+            // An identity as a value is the entity it is on, and as a condition whether there is one
+            if (IdentityValue(e) is string identity)
+                return identity;
+            // ...and so is a Transform or a GameObject
+            if (ObjectValue(e) is string entity)
+                return entity;
+            return Plain(e);
+        }
+
+        string IdentityValue(ExpressionSyntax e)
+        {
+            if (e is ParenthesizedExpressionSyntax || e is LiteralExpressionSyntax || e is DefaultExpressionSyntax || e is DeclarationExpressionSyntax || e is BaseObjectCreationExpressionSyntax
+                || e is PostfixUnaryExpressionSyntax || e is AssignmentExpressionSyntax || e is ConditionalExpressionSyntax || e is AwaitExpressionSyntax || e is CastExpressionSyntax)
+                return null;
+            var info = model.GetTypeInfo(e);
+            if (!(info.Type is INamedTypeSymbol type) || !IsIdentity(type) && !IsKeptBody(type) && !IsPurrChunkViewer(type) && !IsPurrMeshCollider(type) || model.GetSymbolInfo(e).Symbol is INamedTypeSymbol)
+                return null;
+            if (info.ConvertedType?.SpecialType == SpecialType.System_Boolean)
+                return IsThere(e, true);
+            // A Rigidbody as a value: another entity's is the reference, as it lowers; the code's own, kept, compared or
+            // handed on, is its entity, and what a member of it is asked of the body it is handed (Unity.Physics.Kept)
+            if (IsKeptBody(type) || IsPurrChunkViewer(type) || IsPurrMeshCollider(type))
+                return code != null && HeldOf(e, code) is Held held && (held.Kind == Hold.Own || held.Kind == Hold.Lookup) && AsValue(e, code)
+                    ? SaidToBe(e, type, EntityOf(held, e))
+                    : null;
+            // Where a class above it goes (an argument, a field, a list of them), the entity said to be of that class:
+            // a `Harvester` is a `Unit` (Identity.Inherit)
+            if (info.ConvertedType is INamedTypeSymbol above && IsAbove(above, type))
+                return SaidToBe(e, above, EntityText(e));
+            return SaidToBe(e, type, EntityText(e));
+        }
+
+        // An expression as it is written, whatever its type.
+        string Plain(ExpressionSyntax e)
+        {
+            switch (e)
+            {
+                case LiteralExpressionSyntax literal:
+                    return Literal(literal);
+                case ParenthesizedExpressionSyntax p:
+                    return "(" + Expression(p.Expression) + ")";
+                // `Instantiate(prefab) as GameObject`: what a making call gives is of the type it is given already
+                case BinaryExpressionSyntax b when b.IsKind(SyntaxKind.AsExpression) && MakingCall(b.Left, out _) != null
+                    && model.GetTypeInfo(b.Left).Type is ITypeSymbol made && Same(made, model.GetTypeInfo(b.Right).Type):
+                    return Expression(b.Left);
+                // Between classes, one under the other (Identity.Inherit)
+                case BinaryExpressionSyntax b when (b.IsKind(SyntaxKind.AsExpression) || b.IsKind(SyntaxKind.IsExpression)) && (InterfaceAs(b) ?? InheritedAs(b) ?? GodotIsType(b)) is string classed:
+                    return classed; // ...and to and from an interface (Identity.Interfaces) or Godot entity type test
+                case BinaryExpressionSyntax b when b.IsKind(SyntaxKind.AsExpression) || b.IsKind(SyntaxKind.IsExpression):
+                    Report(b, "PCS0130", "`is` and `as` type tests aren't supported on this type in simulated code. Store an enum and compare it instead.");
+                    return "false";
+                // A comparison with what may be missing: a `?.`, a `T?` (Lowerer.Maybe.cs)
+                case BinaryExpressionSyntax b when Compared(b) is string compared:
+                    return compared;
+                // Two tuples, compared part by part (Lowerer.Forms.Tuples.cs)
+                case BinaryExpressionSyntax b when IsTupleComparison(b):
+                    return TupleComparison(b);
+                // `Died != null`: whether the simulation's code subscribed anything to an event of its own (Identity.Events)
+                case BinaryExpressionSyntax b when HeardTested(b) is string any:
+                    return any;
+                case BinaryExpressionSyntax b when b.IsKind(SyntaxKind.EqualsExpression) || b.IsKind(SyntaxKind.NotEqualsExpression):
+                    return Equality(b);
+                // Unity's or Godot's Quaternion turns a vector, or another rotation, with `*`: Purr's Math.Mul / Math.Rotate
+                case BinaryExpressionSyntax b when b.IsKind(SyntaxKind.MultiplyExpression) && model.GetSymbolInfo(b).Symbol is IMethodSymbol turn
+                    && (IsUnity(turn.ContainingType) || IsGodot(turn.ContainingType)) && turn.ContainingType.Name == "Quaternion":
+                    return IsGodot(turn.ContainingType) && turn.Parameters.Length == 2 && turn.Parameters[1].Type.Name == "Vector3"
+                        ? "Math.Rotate(" + Expression(b.Left) + ", " + Expression(b.Right) + ")"
+                        : "Math.Mul(" + Expression(b.Left) + ", " + Expression(b.Right) + ")";
+                case BinaryExpressionSyntax b when b.IsKind(SyntaxKind.MultiplyExpression) && model.GetSymbolInfo(b).Symbol is IMethodSymbol basisMul
+                    && IsGodot(basisMul.ContainingType) && basisMul.ContainingType.Name == "Basis" && basisMul.Parameters.Length == 2 && basisMul.Parameters[1].Type.Name == "Vector3":
+                    return GodotBasisTimes(b.Left, b.Right) ?? "Math.Rotate(" + Expression(b.Left) + ", " + Expression(b.Right) + ")";
+                case BinaryExpressionSyntax b when b.IsKind(SyntaxKind.MultiplyExpression) && model.GetSymbolInfo(b).Symbol is IMethodSymbol tint
+                    && IsUnity(tint.ContainingType) && tint.ContainingType.Name == "Color" && tint.Parameters.Length == 2 && tint.Parameters[1].Type.Name == "Vector4":
+                    return Refused(b, "`Color * Vector4` isn't supported in simulated code. Use `color * new Color(v.x, v.y, v.z, v.w)`.");
+                // `target?.health ?? 0`, `target ?? other`: the value where there is one, the other where there isn't
+                case BinaryExpressionSyntax b when b.IsKind(SyntaxKind.CoalesceExpression) && Coalesce(b) is string either:
+                    return either;
+                case BinaryExpressionSyntax b when (b.IsKind(SyntaxKind.BitwiseAndExpression) || b.IsKind(SyntaxKind.BitwiseOrExpression) || b.IsKind(SyntaxKind.ExclusiveOrExpression))
+                    && FlagsOf(b.Left, b.Right) is INamedTypeSymbol flags && !TakesBits(flags):
+                    return FlagsRefused(b, b.OperatorToken.Text, flags);
+                // `target?.hp + 1` where nothing takes it at once: kept before the statement (Lowerer.Maybe.cs)
+                case BinaryExpressionSyntax b when IsLifted(b):
+                    return KeptFirst(b);
+                case PrefixUnaryExpressionSyntax u when IsLifted(u):
+                    return KeptFirst(u);
+                case BinaryExpressionSyntax b when b.IsKind(SyntaxKind.LogicalAndExpression):
+                {
+                    // What a test of a component the code holds says is known: `true && x` is x
+                    string left = Expression(b.Left), right = Expression(b.Right);
+                    return left == "true" ? right : right == "true" ? left : left + " && " + right;
+                }
+                case BinaryExpressionSyntax rem when rem.IsKind(SyntaxKind.ModuloExpression)
+                    && model.GetTypeInfo(rem).Type?.SpecialType is SpecialType.System_Single or SpecialType.System_Double:
+                    return Refused(e, FloatingRemainder);
+                case BinaryExpressionSyntax b when b.OperatorToken.Text == ">>>":
+                case AssignmentExpressionSyntax shift when shift.OperatorToken.Text == ">>>=":
+                    return Refused(e, "`>>>` isn't supported in simulated code. For an `int x`, use `(int)(((long)x & 0xffffffffL) >> (n & 31))`.");
+                case BinaryExpressionSyntax b:
+                    return Expression(b.Left) + " " + b.OperatorToken.Text + " " + Expression(b.Right);
+                // `pick++`, `pick += 2` of an `int? pick` (Lowerer.Maybe.cs)
+                case ExpressionSyntax step when StepsMaybe(step, out var stepped):
+                    return StepRefused(step, stepped);
+                case AssignmentExpressionSyntax a when (a.IsKind(SyntaxKind.AndAssignmentExpression) || a.IsKind(SyntaxKind.OrAssignmentExpression) || a.IsKind(SyntaxKind.ExclusiveOrAssignmentExpression))
+                    && FlagsOf(a.Left) is INamedTypeSymbol flags && !TakesBits(flags):
+                    return FlagsRefused(a, a.OperatorToken.Text, flags);
+                case AssignmentExpressionSyntax a when a.IsKind(SyntaxKind.CoalesceAssignmentExpression):
+                    return CoalesceAssignment(a);
+                case AssignmentExpressionSyntax a when MaskPartSet(a) is string part:
+                    return part;
+                case AssignmentExpressionSyntax a when MaskJoined(a) is string joined:
+                    return joined;
+                // `tag = "Dead"` (Identity.Tags)
+                case AssignmentExpressionSyntax a when TagAssigned(a) is string tagged:
+                    return tagged;
+                // `Match.timeScale = 0;`: the match's own scale (Identity.TimeScale)
+                case AssignmentExpressionSyntax a when TimeScaleSet(a) is string scaled:
+                    return scaled;
+                // A simulated class's curve or gradient is the Inspector's (Lowerer.Unity.Curves.cs)
+                case AssignmentExpressionSyntax a when CurveFieldSet(a) is string kept:
+                    return kept;
+                // ...and so is its PhysicsMaterial2D (Lowerer.Unity.Physics2D.Materials.cs)
+                case AssignmentExpressionSyntax a when Material2DFieldSet(a) is string chosen:
+                    return chosen;
+                // `enemy.Died += OnEnemyDied;`: a subscription the match keeps (Identity.Events)
+                case AssignmentExpressionSyntax a when Subscribed(a) is string subscribed:
+                    return subscribed;
+                case AssignmentExpressionSyntax a:
+                {
+                    if (code != null && IdentityAssignment(a) is string set)
+                    {
+                        Changes(a.Left, null);
+                        return set;
+                    }
+                    if (EulerAnglesSet(a) is string angles)
+                        return angles;
+                    if (a.IsKind(SyntaxKind.ModuloAssignmentExpression)
+                        && model.GetTypeInfo(a.Left).Type?.SpecialType is SpecialType.System_Single or SpecialType.System_Double)
+                        return Refused(a, FloatingRemainder);
+                    // What is assigned is noted: a read of another entity after it may be another read (Identity.Shared)
+                    int said = diagnostics.Count;
+                    string target = Expression(a.Left);
+                    Changes(a.Left, target);
+                    string assigned = Expression(a.Right);
+                    // An assignment is a line of its own in Purr (Lowerer.Forms.Chained.cs)
+                    if (IsAssignmentValue(a) && diagnostics.Count == said)
+                        return Refused(a, AssignmentValueRefused(a));
+                    // A reference a static keeps is typed (Identity.Statics)
+                    if (statics.Count > 0 && a.IsKind(SyntaxKind.SimpleAssignmentExpression))
+                        assigned = StaticReferenceValue(a.Left, assigned);
+                    return target + " " + a.OperatorToken.Text + " " + assigned;
+                }
+                case PrefixUnaryExpressionSyntax pre when (pre.IsKind(SyntaxKind.PreIncrementExpression) || pre.IsKind(SyntaxKind.PreDecrementExpression))
+                    && model.GetTypeInfo(pre.Operand).Type?.SpecialType == SpecialType.System_Char:
+                case PostfixUnaryExpressionSyntax post when (post.IsKind(SyntaxKind.PostIncrementExpression) || post.IsKind(SyntaxKind.PostDecrementExpression))
+                    && model.GetTypeInfo(post.Operand).Type?.SpecialType == SpecialType.System_Char:
+                    return Refused(e, "`++` and `--` don't work on a `char` in simulated code. Use `c = (char)(c + 1)` or `c = (char)(c - 1)`.");
+                case PrefixUnaryExpressionSyntax u when u.IsKind(SyntaxKind.BitwiseNotExpression) && FlagsOf(u.Operand) is INamedTypeSymbol flags && !TakesBits(flags):
+                    return FlagsRefused(u, "~", flags);
+                // `-2147483648` is an int in C#, and a long written so in the simulation's code: the lowest int, as
+                // Purr writes it (WholeNumber, Lowerer.Forms.cs)
+                case PrefixUnaryExpressionSyntax u when u.IsKind(SyntaxKind.UnaryMinusExpression) && u.Operand is LiteralExpressionSyntax
+                    && model.GetConstantValue(u) is { HasValue: true, Value: var lowest } && (lowest is int i && i == int.MinValue || lowest is long l && l == long.MinValue):
+                    return WholeNumber(lowest);
+                // `!x.activeSelf`: whether it has the component that says it is off (Identity.Active)
+                case PrefixUnaryExpressionSyntax u when ActiveNegated(u) is string off:
+                    return off;
+                case PrefixUnaryExpressionSyntax u:
+                {
+                    string operand = Expression(u.Operand);
+                    if (u.IsKind(SyntaxKind.UnaryPlusExpression))
+                        return model.GetTypeInfo(u.Operand).Type?.SpecialType is SpecialType.System_Byte or SpecialType.System_Char
+                            ? "int(" + operand + ")" : operand;
+                    // Keep two signs from becoming a decrement token.
+                    if (u.IsKind(SyntaxKind.UnaryMinusExpression) && operand.StartsWith("-", StringComparison.Ordinal))
+                        return "-(" + operand + ")";
+                    if (u.IsKind(SyntaxKind.PreIncrementExpression) || u.IsKind(SyntaxKind.PreDecrementExpression))
+                        Changes(u.Operand, operand);
+                    return u.OperatorToken.Text + operand;
+                }
+                case PostfixUnaryExpressionSyntax u when u.IsKind(SyntaxKind.SuppressNullableWarningExpression):
+                    return Expression(u.Operand);
+                case PostfixUnaryExpressionSyntax u:
+                {
+                    string operand = Expression(u.Operand);
+                    Changes(u.Operand, operand);
+                    return operand + u.OperatorToken.Text;
+                }
+                case ConditionalExpressionSyntax c when EitherRefused(c) is string refusedEither:
+                    return refusedEither;
+                case ConditionalExpressionSyntax c:
+                    return Expression(c.Condition) + " ? " + Expression(c.WhenTrue) + " : " + Expression(c.WhenFalse);
+                case IdentifierNameSyntax id:
+                    return Identifier(id);
+                case GenericNameSyntax g:
+                    return g.Identifier.ValueText + TypeArguments(g, g);
+                // What PurrNet's PlayerID has of its own (Lowerer.Players.cs)
+                case ExpressionSyntax own when (own is MemberAccessExpressionSyntax || own is InvocationExpressionSyntax || own is BaseObjectCreationExpressionSyntax) && PlayerMember(own) is string player:
+                    return player;
+                case MemberAccessExpressionSyntax m:
+                    return MemberAccess(m);
+                case InvocationExpressionSyntax call:
+                    return Invocation(call);
+                case BaseObjectCreationExpressionSyntax creation:
+                    return Creation(creation);
+                case DefaultExpressionSyntax _:
+                    return "default";
+                case ElementAccessExpressionSyntax el when model.GetTypeInfo(el.Expression).Type is INamedTypeSymbol indexed && indexed.TypeKind == TypeKind.Struct && (IsUnity(indexed) || IsMathematics(indexed)):
+                    return Refused(el, indexed.Name.Contains("x") && char.IsDigit(indexed.Name[indexed.Name.Length - 1])
+                        ? $"`{indexed.Name}[...]` isn't supported in simulated code. Use `.c0` to `.c3` for a column and `.c0.x` for a number."
+                        : $"`{indexed.Name}[...]` {PickedByNumber}");
+                case ElementAccessExpressionSyntax el when IsCurveIndexed(el):
+                    return CurveElement(el);
+                case ElementAccessExpressionSyntax el when GodotCastFraction(el) is string fraction:
+                    return fraction;
+                case ElementAccessExpressionSyntax el when IsArrayOfMany(el.Expression):
+                    return ElementOfMany(el);
+                case ElementAccessExpressionSyntax el when Ranged(el) is string piece: // (Lowerer.Text.Methods.cs)
+                    return piece;
+                case ElementAccessExpressionSyntax el:
+                    // A dictionary's key that may be missing, where C# throws (Lowerer.Collections.Methods.cs)
+                    ThrowsHint(el);
+                    // `items[^1]`: counted from the end, by the length the place has as it is read
+                    if (el.ArgumentList.Arguments.Count == 1 && Strip(el.ArgumentList.Arguments[0].Expression) is PrefixUnaryExpressionSyntax back && back.IsKind(SyntaxKind.IndexExpression))
+                    {
+                        if (!IsPlace(el.Expression) || !Calm(el.Expression))
+                            return RefuseAt(el, "PCS0551", $"Store `{Short(el.Expression)}` in a local before reading it from the end with `{el.ArgumentList}`.");
+                        string from = Listed(el.Expression);
+                        return from + "[" + from + ".count - " + (Strip(back.Operand) is LiteralExpressionSyntax || Strip(back.Operand) is IdentifierNameSyntax ? Expression(back.Operand) : "(" + Expression(back.Operand) + ")") + "]";
+                    }
+                    return Expression(el.Expression) + "[" + string.Join(", ", el.ArgumentList.Arguments.Select(a => Expression(a.Expression))) + "]";
+                case PredefinedTypeSyntax t:
+                    return t.Keyword.Text;
+                case CastExpressionSyntax cast:
+                    return Cast(cast);
+                case InterpolatedStringExpressionSyntax text:
+                    return Interpolated(text);
+                case SwitchExpressionSyntax sw:
+                    return SwitchExpression(sw);
+                case IsPatternExpressionSyntax pattern:
+                    return Pattern(pattern);
+                case AwaitExpressionSyntax wait:
+                    return GodotAwait(wait) ?? "await " + Expression(wait.Expression);
+                case CheckedExpressionSyntax c:
+                    return Expression(c.Expression);
+                case LambdaExpressionSyntax lambda:
+                    return Lambda(lambda);
+                case ThisExpressionSyntax t when AssetThis(t) is string self:
+                    return self;
+                case ThisExpressionSyntax t:
+                    Report(t, "PCS0131", "`this` can't be used as a value here. Pass the fields you need instead.");
+                    return "this";
+                case ConditionalAccessExpressionSyntax ca:
+                    return ConditionalAccess(ca);
+                case MemberBindingExpressionSyntax binding:
+                    return Binding(binding);
+                case TupleExpressionSyntax t:
+                    return TupleValue(t);
+                case ThrowExpressionSyntax t:
+                    Report(t, "PCS0110", "Exceptions aren't supported in simulated code. Return a `Result<T, E>` and use `return Fail(error);`.");
+                    return "default";
+                // An array made is a list made (Lowerer.Arrays.cs)
+                case ArrayCreationExpressionSyntax _:
+                case ImplicitArrayCreationExpressionSyntax _:
+                case InitializerExpressionSyntax written when written.IsKind(SyntaxKind.ArrayInitializerExpression):
+                    return ArrayValue(e);
+                case DeclarationExpressionSyntax d when d.Designation is SingleVariableDesignationSyntax single
+                                                     && d.Parent is ArgumentSyntax unread && unread.RefKindKeyword.IsKind(SyntaxKind.OutKeyword)
+                                                     && model.GetDeclaredSymbol(single) is ILocalSymbol never && NeverNamed(never):
+                    // `out RaycastHit hit` that no line reads: `out _`, where purrc would say the local is never used
+                    return "_";
+                case DeclarationExpressionSyntax d when d.Designation is SingleVariableDesignationSyntax single:
+                    // `out int count` that the code changes after is `out mut`: Purr's `out var` is read-only, as a `var` is.
+                    // A list it changes is another thing (Lowerer.Collections.Slots.cs)
+                    return (d.Parent is ArgumentSyntax given && given.RefKindKeyword.IsKind(SyntaxKind.OutKeyword) && model.GetDeclaredSymbol(single) is ILocalSymbol declared
+                            && OutMut(declared) ? "mut " : "")
+                        + (d.Type.IsVar ? "var" : TypeOf(model.GetDeclaredSymbol(single), model.GetTypeInfo(d.Type).Type, d)) + " " + single.Identifier.ValueText;
+                case DeclarationExpressionSyntax d when d.Designation is DiscardDesignationSyntax:
+                    return "_";
+                case RangeExpressionSyntax r:
+                    Report(r, "PCS0135", "Ranges aren't supported in simulated code. Use `Substring(start, length)` for text, or a loop for lists.");
+                    return "default";
+                case SizeOfExpressionSyntax s when SizeOfConstant(s) is string size:
+                    return size;
+                case SizeOfExpressionSyntax s:
+                    Report(s, "PCS0136", "`sizeof` isn't supported for structs in simulated code. Use a constant.");
+                    return "0";
+                case TypeOfExpressionSyntax t:
+                    Report(t, "PCS0137", "`typeof` can only be used in attributes in simulated code.");
+                    return "default";
+                default:
+                    if (NoFormOf(e) is string why) // (Lowerer.Forms.cs)
+                        Report(e, "PCS0102", why);
+                    return "default";
+            }
+        }
+
+        string Literal(LiteralExpressionSyntax literal)
+        {
+            switch (literal.Kind())
+            {
+                case SyntaxKind.NumericLiteralExpression:
+                    // A float stays one where `var` takes its type: 1e9f is 1000000000.0, never the int 1000000000.
+                    return literal.Token.Value switch
+                    {
+                        float f => Fractional(Number(f, true)),
+                        double d => Fractional(Number(d, false)) + "d", // Purr's unmarked number is a float: a double says so
+                        // A long in the int range says so, as C#'s `5L` does (`ticks * 1000000007L` multiplies longs);
+                        // past it, Purr's literal is a long by itself
+                        long l when l >= int.MinValue && l <= int.MaxValue => literal.Token.Text.TrimEnd('u', 'U', 'l', 'L') + "L",
+                        _ => literal.Token.Text.TrimEnd('u', 'U', 'l', 'L'),
+                    };
+                case SyntaxKind.TrueLiteralExpression:
+                    return "true";
+                case SyntaxKind.FalseLiteralExpression:
+                    return "false";
+                case SyntaxKind.DefaultLiteralExpression:
+                    return Material2DNull(literal) ? Material2DType() + " { }" : "default";
+                case SyntaxKind.NullLiteralExpression:
+                    // A material that is none (Unity.Physics2D.Materials)
+                    if (Material2DNull(literal))
+                        return Material2DType() + " { }";
+                    // Nothing, for a T?: Purr's null is that alone.
+                    if (ConvertedTo(model.GetTypeInfo(literal)) is INamedTypeSymbol n && n.OriginalDefinition.SpecialType == SpecialType.System_Nullable_T)
+                        return "null";
+                    // A reference that names nothing is the entity that is none
+                    if (model.GetTypeInfo(literal).ConvertedType is INamedTypeSymbol reference && IsIdentity(reference))
+                        return "default";
+                    if (model.GetTypeInfo(literal).ConvertedType is INamedTypeSymbol bodyType && IsKeptBody(bodyType))
+                    {
+                        Report(literal, "PCS0103", $"Use `default` for no {KeptNoun(bodyType)} in simulated code, as in `{bodyType.Name} {KeptNoun(bodyType)} = default;`. Test the reference with `{KeptNoun(bodyType)} != null`.");
+                        return "default";
+                    }
+                    // ...and an asset that is none, the row that is none (ScriptableObjects)
+                    if (AssetNull(literal))
+                        return "default";
+                    // ...and a coroutine that is none (`routine = null;`), the task's handle that names no task
+                    if (IsCoroutineHandle(model.GetTypeInfo(literal).ConvertedType) || literal.Parent is BinaryExpressionSyntax compared
+                        && IsCoroutineHandle(model.GetTypeInfo(compared.Left == literal ? compared.Right : compared.Left).Type))
+                        return "default";
+                    if (literal.Parent is BinaryExpressionSyntax cmp
+                        && (cmp.IsKind(SyntaxKind.EqualsExpression) || cmp.IsKind(SyntaxKind.NotEqualsExpression))
+                        && model.GetTypeInfo(cmp.Left == literal ? cmp.Right : cmp.Left).Type is IArrayTypeSymbol)
+                    {
+                        Report(literal, "PCS0103", "An array is never `null` in simulated code. Check `.Length` instead.");
+                        return "default";
+                    }
+                    Report(literal, "PCS0103", "`null` only works with a `T?` in simulated code. Use `default` for no entity, or make the type `T?`.");
+                    return "default";
+                case SyntaxKind.StringLiteralExpression:
+                    return TextLiteral(literal); // (Lowerer.Forms.cs)
+                case SyntaxKind.CharacterLiteralExpression:
+                    // Keep the shared escapes. C# also has hex, Unicode and extra control
+                    // escapes, whose decoded values are representable as numeric characters.
+                    string token = literal.Token.Text;
+                    if (token.Length >= 3 && literal.Token.Value is char ch && (token[1] == '\\'
+                        ? "'\"\\nrt0".IndexOf(token[2]) < 0 : ch < ' ' || ch == 127))
+                        return "char(" + ((int)ch).ToString(CultureInfo.InvariantCulture) + ")";
+                    return token;
+            }
+            Report(literal, "PCS0104", $"The literal `{literal}` isn't supported in simulated code. Write its value another way.");
+            return "default";
+        }
+
+        // A float as Purr writes it: the shortest text that reads back as the same float. Purr reads an exponent
+        // (1E-30, 3.4028235E+38), so .NET's text is the text. It never goes through a decimal, which keeps seven
+        // digits of a float and fifteen of a double, has no number under 1E-28 and throws for one over 7.9E+28.
+        // Where .NET writes an exponent the same digits are written with the point moved, while that is short to read
+        // (1E+09 is 1000000000, 1.2345678E-05 is 0.000012345678); past that the exponent stays.
+        static string Number(double value, bool single)
+        {
+            string text = single ? ((float)value).ToString("R", CultureInfo.InvariantCulture) : value.ToString("R", CultureInfo.InvariantCulture);
+            int e = text.IndexOf('E');
+            if (e < 0)
+                return text;
+            string mantissa = text.Substring(0, e);
+            bool negative = mantissa.StartsWith("-", StringComparison.Ordinal);
+            if (negative)
+                mantissa = mantissa.Substring(1);
+            int point = mantissa.IndexOf('.');
+            string digits = point < 0 ? mantissa : mantissa.Remove(point, 1);
+            // How many of the digits stand before the point
+            int whole = (point < 0 ? mantissa.Length : point) + int.Parse(text.Substring(e + 1), CultureInfo.InvariantCulture);
+            if (whole > 21 || whole < -9)
+                return text;
+            string moved = whole <= 0 ? "0." + new string('0', -whole) + digits
+                : whole >= digits.Length ? digits + new string('0', whole - digits.Length)
+                : digits.Substring(0, whole) + "." + digits.Substring(whole);
+            return (negative ? "-" : "") + moved;
+        }
+
+        static string Fractional(string number) =>
+            number.IndexOfAny(new[] { '.', 'E', 'e' }) >= 0 || number.Contains("Infinity") || number.Contains("NaN") ? number : number + ".0";
+
+        string Identifier(IdentifierNameSyntax id)
+        {
+            var symbol = model.GetSymbolInfo(id).Symbol;
+            if (symbol is IParameterSymbol p && Same(p, entityParameter))
+                return waitingEntity ? p.Name : code?.Own ?? "this";
+            if (symbol is ILocalSymbol local && borrows.TryGetValue(local, out var place))
+                return place;
+            if (handed.Count > 0 && symbol is IParameterSymbol && handed.TryGetValue(symbol, out var argument))
+                return argument;
+            if (AssetName(id, symbol) is string row)
+                return row;
+            // A row of FindAll<T>() of a component struct (a loop's, a chain's element) is the row's component
+            if (code != null && (symbol is ILocalSymbol || symbol is IParameterSymbol) && code.Found.TryGetValue(symbol, out var rowLoop) && rowLoop.Query.Type is INamedTypeSymbol rowType && rowType.IsValueType)
+                return RowName(symbol) + "." + rowLoop.Query.Binding;
+            // A chain's lambda names the element its loop is at (Lowerer.Linq.cs)
+            if (symbol != null && renamed.Count > 0 && renamed.TryGetValue(symbol, out var element))
+                return element;
+            if (symbol is ILocalSymbol placed && DataNamed(id, placed) is string named)
+                return named;
+            // The array a NonAlloc query fills, the method's own list (Unity.Physics.Buffers)
+            if (symbol != null && BufferUse(id, symbol) is string held)
+                return held;
+            if (symbol != null && symbol.IsStatic)
+            {
+                if (IsMatchClock(symbol))
+                    return MatchClockMember(id, symbol.Name);
+                if (IsUnityTime(symbol.ContainingType))
+                    return UnityTimeMember(id, symbol.Name);
+            }
+            if (code != null && symbol != null && IdentityName(id, symbol) is string own)
+                return own;
+            if (ChangingStatic(id, symbol) is string changing)
+                return changing;
+            switch (symbol)
+            {
+                case IFieldSymbol f when f.IsStatic && f.DeclaringSyntaxReferences.Length > 0 && !IsGenerated(f):
+                    Reach(f);
+                    return Reference(f);
+                case IFieldSymbol f when f.ContainingType?.TypeKind == TypeKind.Enum:
+                    Reach(f.ContainingType);
+                    return Reference(f.ContainingType) + "." + f.Name;
+                case IMethodSymbol lf when lf.MethodKind == MethodKind.LocalFunction:
+                    return LocalFunctionValue(id, lf);
+                case IMethodSymbol m when m.IsStatic && m.DeclaringSyntaxReferences.Length > 0:
+                    // A function named as a value (a Func).
+                    Reach(m);
+                    return Reference(m);
+                case INamedTypeSymbol t:
+                    if (IsUnity(t))
+                        return UnityTypeName(t, id);
+                    if (IsGodot(t))
+                        return GodotTypeName(t, id);
+                    Reach(t);
+                    return Reference(t);
+            }
+            return symbol is IFieldSymbol || symbol is IPropertySymbol ? Word(id.Identifier.ValueText) : id.Identifier.ValueText;
+        }
+
+        // The enum a bit operator is used on, where one of its operands is one.
+        INamedTypeSymbol FlagsOf(params ExpressionSyntax[] operands) =>
+            operands.Select(o => model.GetTypeInfo(o).Type).OfType<INamedTypeSymbol>().FirstOrDefault(t => t.TypeKind == TypeKind.Enum);
+
+        // A static that changes, used by code Purr runs. A simulated class's is the match's, kept in a singleton the
+        // lowering makes for the class (Identity.Statics). A static class's field (the static spelling's systems
+        // and their constants) and a struct's are refused where they are declared (PCS0020). In any other class (a
+        // MonoBehaviour, a class of plain C#) a static is ordinary for the plain C# there, and the error is its use
+        // by lowered code: a static is this machine's memory, which the match is no part of. A static property
+        // that is set has no declaration Purr reads, so its use is the error in any class but a simulated one.
+        string ChangingStatic(ExpressionSyntax at, ISymbol symbol)
+        {
+            if (symbol == null || !symbol.IsStatic || symbol.DeclaringSyntaxReferences.Length == 0 || symbol.ContainingType == null || IsGenerated(symbol))
+                return null;
+            // A static property with code: its expression, written here (Identity.Statics)
+            if (symbol is IPropertySymbol read && IsStaticCode(read))
+                return StaticCodeRead(at, read);
+            if (MatchStatic(at, symbol) is string kept)
+                return kept;
+            var owner = symbol.ContainingType;
+            bool changes = symbol is IFieldSymbol field ? owner.TypeKind == TypeKind.Class && !owner.IsStatic && !field.IsConst && !field.IsReadOnly && !Has(field, "Asset")
+                : symbol is IPropertySymbol property && property.SetMethod != null && owner.GetMembers().OfType<IFieldSymbol>().Any(f => Same(f.AssociatedSymbol, property));
+            if (!changes)
+                return null;
+            string type = ((symbol as IFieldSymbol)?.Type ?? ((IPropertySymbol)symbol).Type).ToDisplayString(SymbolDisplayFormat.MinimallyQualifiedFormat);
+            // A simulated class with type parameters, refused where it is declared (PCS0500): its statics are C#'s, one
+            // for each type it is made with, and the class that would keep them for the match is the one made with it
+            if (owner.IsGenericType && IsIdentity(owner))
+            {
+                var keeper = owner.TypeArguments.OfType<INamedTypeSymbol>().FirstOrDefault(a => IsIdentity(a) && !a.IsGenericType) is INamedTypeSymbol made ? $"`{made.Name}`" : "the class made with it";
+                return RefuseAt(at, "PCS0530", $"`{symbol.Name}` is a static of the generic class `{Describe(owner)}`, so it isn't part of the simulation. Declare `public static {type} {symbol.Name}` in {keeper} instead.");
+            }
+            return RefuseAt(at, "PCS0530", $"`{symbol.Name}` is a mutable static outside the simulation. Move it to a SimulatedIdentity class or a singleton: `public struct Totals : ISingleton {{ public {type} {symbol.Name}; }}`.");
+        }
+
+        string MemberAccess(MemberAccessExpressionSyntax m)
+        {
+            var symbol = model.GetSymbolInfo(m).Symbol;
+            if (symbol == null)
+            {
+                Report(m, "PCS0138", $"`{m}` is ambiguous or doesn't exist.");
+                return "default";
+            }
+            // How many entities have a T: `FindAll<T>().Count` (Lowerer.Linq.cs)
+            if (FoundCount(m) is string counted)
+                return counted;
+            // What the match's scenes are, and a Scene's members (Identity.Scenes)
+            if (symbol is IPropertySymbol && IsSceneManager(symbol.ContainingType) && ScenesProperty(m, symbol) is string loaded)
+                return loaded;
+            if (symbol is IPropertySymbol && !symbol.IsStatic && IsSceneValue(symbol.ContainingType))
+                return SceneMember(m, symbol);
+            if (IsGodotHost && GodotSceneRead(m, symbol) is string current)
+                return current;
+            // SceneManager's properties and events, in the words its methods have (Invocation)
+            if ((symbol is IPropertySymbol || symbol is IEventSymbol) && SceneManagerWords(symbol) is string scenes)
+                return RefuseAt(m, "PCS0108", scenes);
+            if ((symbol is IPropertySymbol || symbol is IEventSymbol) && IsAsyncOperation(symbol.ContainingType))
+                return SceneOperationMember(m);
+            // `Session.Disconnected += Gone` keeps a method of this machine's: a menu's, in plain C#
+            if (symbol is IEventSymbol && IsPurr(symbol.ContainingType, "Session"))
+                return RefuseAt(m, "PCS0506", $"`Session.{symbol.Name}` is for plain C#, such as a menu. In simulated code, write `[On<Events.{symbol.Name}>, Local] static void Gone(Events.{symbol.Name} gone)`.");
+            if (AssetMember(m, symbol) is string row)
+                return row;
+            // A touch's member, in the package's words or worked out (Lowerer.Touches.cs)
+            if (TouchedMember(m, symbol) is string touched)
+                return touched;
+            // The array a NonAlloc query fills (`this.buffer`), and its `Length` (Unity.Physics.Buffers)
+            if (BufferMember(m) is string held)
+                return held;
+            // A group's key (Lowerer.Linq.Group.cs)
+            if (GroupKey(m, symbol) is string key)
+                return key;
+            // How many entities a static list of a class's instances has (Identity.Statics)
+            if (registries.Count > 0 && RegistryCount(m) is string count)
+                return count;
+            // How many a search finds, and a tag read as text (Identity.Tags)
+            if (SearchCount(m) is string searched)
+                return searched;
+            if (IsTagProperty(symbol))
+                return TagRead(m, m.Expression);
+            if (IdentityMember(m, symbol) is string identity)
+                return identity;
+            if (ChangingStatic(m, symbol) is string changing)
+                return changing;
+            if (IsUnity(symbol.ContainingType) || IsMathematics(symbol.ContainingType))
+                return UnityMember(m, symbol);
+            if (IsGodot(symbol.ContainingType) || IsGodotCollections(symbol.ContainingType))
+                return GodotMember(m, symbol);
+            if (GeometryMember(m, symbol) is string geomMember)
+                return geomMember;
+            if (NavigationMember(m, symbol) is string navMember)
+                return navMember;
+            if (ChunksMember(m, symbol) is string chunkMember)
+                return chunkMember;
+            if (BehaviorTreeMember(m, symbol) is string btMember)
+                return btMember;
+            // A tuple's element, by its name or its place (Lowerer.Forms.Tuples.cs)
+            if (symbol is IFieldSymbol element && element.ContainingType?.IsTupleType == true)
+                return Expression(m.Expression) + "." + TupleField(element);
+            // `Slots.Count` of a property that hands on a list: the list's own; of one that does more, what is said of it
+            // (Identity.Properties)
+            symbol = AsHanded(m.Expression, symbol);
+            if (symbol.ContainingType?.TypeKind == TypeKind.Interface && PropertyRefused(m.Expression))
+                return "default";
+            var library = LibraryMember(m, symbol);
+            if (library != null)
+                return library;
+            // `this.x` in a struct's method is x: Purr's methods see their fields by name.
+            if (m.Expression is ThisExpressionSyntax)
+                return m.Name.Identifier.ValueText;
+            switch (symbol)
+            {
+                case IFieldSymbol f when f.ContainingType?.TypeKind == TypeKind.Enum:
+                    Reach(f.ContainingType);
+                    return Reference(f.ContainingType) + "." + f.Name;
+                case IFieldSymbol f when f.IsStatic && f.DeclaringSyntaxReferences.Length > 0 && !IsGenerated(f):
+                    // A constant of a class or a struct: Purr's constants belong to their namespace.
+                    Reach(f);
+                    return Reference(f);
+                case INamedTypeSymbol t:
+                    if (IsUnity(t))
+                        return UnityTypeName(t, m);
+                    if (IsGodot(t))
+                        return GodotTypeName(t, m);
+                    Reach(t);
+                    return Reference(t);
+                case IMethodSymbol method when method.IsStatic && method.DeclaringSyntaxReferences.Length > 0:
+                    Reach(method);
+                    return Reference(method);
+            }
+            return Expression(m.Expression) + "." + m.Name.Identifier.ValueText;
+        }
+
+        // ---- Calls ----
+
+        string Invocation(InvocationExpressionSyntax call)
+        {
+            if (call.Expression is IdentifierNameSyntax nameof && nameof.Identifier.ValueText == "nameof" && model.GetSymbolInfo(call).Symbol == null)
+                return Quote(call.ArgumentList.Arguments[0].Expression.ToString().Split('.').Last());
+            if (!(model.GetSymbolInfo(call).Symbol is IMethodSymbol method))
+            {
+                Report(call, "PCS0105", $"`{call.Expression}` is ambiguous or isn't a method.");
+                return "default";
+            }
+            // `onDeath.AddListener(OnDied)`: a subscription the match keeps (Identity.Events)
+            if (Listened(call) is string listened)
+                return listened;
+            if (IsBlockCall(call))
+            {
+                Report(call, "PCS0123", "A call that takes a block must be its own statement. Move it to its own line.");
+                return "default";
+            }
+            if (IsGodotHost && GodotSceneMethod(call) is string tree)
+                return tree;
+            // A Func's or an Action's value called: `content()`, `pick(a, b)`.
+            if (method.MethodKind == MethodKind.DelegateInvoke)
+                return Expression(call.Expression) + "(" + Arguments(call) + ")";
+            // A local function is a function of its own, handed what it reads around it (Lowerer.Forms.Functions.cs)
+            if (method.MethodKind == MethodKind.LocalFunction)
+                return LocalFunctionCall(call, method);
+            if (IsMatchFinish(method))
+            {
+                if (localCode || code?.Local == true)
+                    return RefuseAt(call, "PCS0553", "`Match.Finish()` ends the match for everyone. Call it from a [Simulate] method. To leave this machine's session, use `Session.Leave()`.");
+                return "Scene.Finish()";
+            }
+            if (method.Name == "SetInput" && IsPurr(method.ContainingType, "Session"))
+            {
+                string given = method.TypeArguments.Length == 1 ? method.TypeArguments[0].Name : "Aim";
+                return RefuseAt(call, "PCS0506", $"`Session.SetInput` is for plain C#, such as `_Process`. Simulated code reads the player's input: take it as a parameter, like `void Step(in {given} input)`.");
+            }
+            if (method.Name == "HasFlag" && method.ContainingType?.SpecialType == SpecialType.System_Enum && call.Expression is MemberAccessExpressionSyntax has && FlagsOf(has.Expression) is INamedTypeSymbol flagged)
+                return TakesBits(flagged) ? FlagsHas(call, has, flagged) : FlagsRefused(call, "HasFlag", flagged);
+            if (TaskCallRefused(call, (method.ReducedFrom ?? method).OriginalDefinition) is string unstarted)
+                return unstarted;
+            // A worker's call, awaited in this machine's code, and its `.With(priority)` (Identity.Workers)
+            if (WorkerCall(call, method) is string worker)
+                return worker;
+            if (IsTaskMember(method, "With") && Strip((call.Expression as MemberAccessExpressionSyntax)?.Expression) is InvocationExpressionSyntax started
+                && model.GetSymbolInfo(started).Symbol is IMethodSymbol prioritized && IsWorker(prioritized) && call.ArgumentList.Arguments.Count == 1)
+                return WorkerCall(started, prioritized, Expression(call.ArgumentList.Arguments[0].Expression));
+            // A task kept is Purr's handle, which is cancelled as it is here; its priority is its call's
+            if (IsTaskMember(method, "Cancel") && call.Expression is MemberAccessExpressionSyntax cancelled)
+                return Expression(cancelled.Expression) + ".Cancel()";
+            if (IsTaskMember(method, "With"))
+                return RefuseAt(call, "PCS0598", $"Here a worker's priority is said where it is started: `var task = BuildMesh(input).With(WorkerPriority.Urgent);`. To change it while it waits, start the worker in a plain [View] or [On<T>, Local] method.");
+            // A [ViewCall] method's call is the send of its made event (Identity.ViewCall)
+            if (CalledViewSend(call, method) is string viewed)
+                return viewed;
+            if (AssetCall(call, method) is string row)
+                return row;
+            // `Prices.ContainsKey(k)` of a property that hands on a dictionary: the dictionary's own (Identity.Properties)
+            if (call.Expression is MemberAccessExpressionSyntax handed && AsHanded(handed.Expression, method) is IMethodSymbol own)
+                method = own;
+            // LINQ's chains, each one loop (Lowerer.Linq.cs)
+            if (ChainCall(call, method) is string chained)
+                return chained;
+            if (IdentityCall(call, method) is string identity)
+                return identity;
+            // SceneManager's loads are the match's, and so is what a Scene is (Identity.Scenes)
+            if (IsSceneManager(method.ContainingType))
+                return SceneCall(call, method);
+            if (IsSceneValue(method.ContainingType) && !method.IsStatic)
+                return SceneMethod(call, method);
+            if (IsUnity(method.ContainingType) || IsMathematics(method.ContainingType))
+                return UnityCall(call, method);
+            if (IsGodot(method.ContainingType))
+                return GodotCall(call, method);
+            if (GeometryCall(call, method) is string geomCall)
+                return geomCall;
+            if (NavigationCall(call, method) is string navCall)
+                return navCall;
+            if (ChunksCall(call, method) is string chunkCall)
+                return chunkCall;
+            if (BehaviorTreeCall(call, method) is string btCall)
+                return btCall;
+            if (StateMachineCall(call, method) is string smCall)
+                return smCall;
+            var library = LibraryCall(call, method);
+            if (library != null)
+                return library;
+            // A method of a closed hierarchy's, which runs the body of the value's kind (Lowerer.Values.Hierarchy.cs)
+            if (FamilyCall(call, method) is string family)
+                return family;
+            if (method.DeclaringSyntaxReferences.Length > 0 && !IsGenerated(method))
+            {
+                if (Entries.Any(k => Has(method, k)))
+                {
+                    Report(call, "PCS0106", Has(method, "View")
+                        ? $"`{method.Name}` is a [View] method, which runs every frame by itself. Remove this call." // (a helper would be simulated code, which PCS0548 sends back to a [View])
+                        : $"`{method.Name}` can't be called directly, because the simulation runs [Simulate], [On<T>], [OnChanged], [View] and [Command] methods. Move the shared code to a helper method.");
+                    return "default";
+                }
+                if (!method.IsStatic && GamesObject(method.ContainingType) is INamedTypeSymbol games)
+                {
+                    Report(call, "PCS0510", $"`{method.ContainingType.Name}.{method.Name}` can't be called here. " + GamesObjectAdvice(games));
+                    return "default";
+                }
+                if (!method.IsStatic && method.ReducedFrom == null && method.ContainingType.TypeKind != TypeKind.Struct && !IsDataClass(method.ContainingType))
+                {
+                    Report(call, "PCS0107", $"`{method.Name}` is an instance method of a regular class, which simulated code can't call. Make it static, or move it to a struct.");
+                    return "default";
+                }
+            }
+            if (IsPlainSubscriptionMethod(method))
+            {
+                string target = IsPurr(method.ContainingType, "PurrEvents") ? "PurrEvents" : "SimulatedIdentity";
+                Report(call, "PCS0553", $"`{target}.{method.Name}` is for plain C# only. In simulated code, use an `[On<T>]` method, or `[On<T>, Local]` for this machine only.");
+                return "default";
+            }
+            if (method.DeclaringSyntaxReferences.Length == 0 && !IsPurrApi(method) && !IsGenerated(method))
+            {
+                Report(call, "PCS0108", SceneManagerWords(method) ?? NavigationWords(method.ContainingType, $"`{method.ContainingType.Name}.{method.Name}`")
+                    ?? InputActionWords(method.ContainingType, $"`{method.ContainingType.Name}.{method.Name}` reads", call.FirstAncestorOrSelf<MethodDeclarationSyntax>() is MethodDeclarationSyntax sampling && sampling.Identifier.ValueText == "Sample" && sampling.Parent is StructDeclarationSyntax, IsInputAction(method.ContainingType) ? InputActionAdvised(call, model) : null)
+                    ?? UnityEventOfUnity(call, method) ?? $"`{method.ContainingType.ToDisplayString()}.{method.Name}` {NotTheGames(method.ContainingType)}");
+                return "default";
+            }
+            // What the function is handed with no parameter written (the tick's clock, for one that reads
+            // Match.deltaTime) is passed first
+            var original = (method.ReducedFrom ?? method).OriginalDefinition;
+            if (original.DeclaringSyntaxReferences.Length > 0 && !IsGenerated(original) && original.MethodKind == MethodKind.Ordinary)
+            {
+                var hidden = HiddenArguments(Known(original), null, call);
+                // An extension method is the function it is, and its first parameter what it is called on
+                if (method.ReducedFrom != null && call.Expression is MemberAccessExpressionSyntax on && !IsPurrApi(original))
+                {
+                    Reach(original);
+                    hidden.Add(Expression(on.Expression));
+                    hidden.AddRange(CallArguments(call, method));
+                    return Reference(original) + (on.Name is GenericNameSyntax typed ? TypeArguments(typed, call) : "") + "(" + string.Join(", ", hidden) + ")";
+                }
+                if (hidden.Count > 0)
+                {
+                    hidden.AddRange(CallArguments(call, method));
+                    return Callee(call, method) + "(" + string.Join(", ", hidden) + ")";
+                }
+            }
+            return Callee(call, method) + "(" + Arguments(call) + ")";
+        }
+
+        // What's written before a call's arguments: a function's name (reached), a method on its receiver, a built-in's.
+        string Callee(InvocationExpressionSyntax call, IMethodSymbol method)
+        {
+            string typeArguments = (call.Expression as GenericNameSyntax ?? (call.Expression as MemberAccessExpressionSyntax)?.Name as GenericNameSyntax) is GenericNameSyntax g
+                ? TypeArguments(g, call) : "";
+            var receiver = (call.Expression as MemberAccessExpressionSyntax)?.Expression;
+            if (method.IsExtensionMethod && method.ReducedFrom != null && receiver != null)
+                return Expression(receiver) + "." + method.Name + typeArguments;
+            if (method.IsStatic)
+            {
+                if (IsPurr(method.ContainingType, "PlayerCamera")) // The simulation's own name (TypeName)
+                    return "PurrPlayerCamera." + method.Name;
+                if (IsPurrApi(method))
+                    return (receiver != null && !(model.GetSymbolInfo(receiver).Symbol is INamedTypeSymbol owner && owner.Name == "Match") ? Expression(receiver) + "." : "") + method.Name + typeArguments;
+                Reach(method);
+                return Reference(method) + typeArguments;
+            }
+            // (`this.Alive()` in a value's own method, as `this.hp` is `hp`)
+            return (receiver != null && !(receiver is ThisExpressionSyntax) ? Expression(receiver) + "." + method.Name : Word(method.Name)) + typeArguments;
+        }
+
+        string Arguments(InvocationExpressionSyntax call) =>
+            string.Join(", ", model.GetSymbolInfo(call).Symbol is IMethodSymbol method ? CallArguments(call, method) : call.ArgumentList.Arguments.Select(Argument));
+
+        // A call's arguments. An identity handed to a method of the game's is the component where the method reads
+        // and writes its fields, and the entity where it uses it as a reference.
+        IEnumerable<string> CallArguments(InvocationExpressionSyntax call, IMethodSymbol method)
+        {
+            var original = (method.ReducedFrom ?? method).OriginalDefinition;
+            bool own = original.DeclaringSyntaxReferences.Length > 0 && !IsGenerated(original);
+            var list = new List<string>();
+            // Values a `params` takes one by one are the array C# makes of them (Lowerer.Params.cs)
+            var spread = own ? SpreadParameter(call, method, model) : null;
+            foreach (var argument in call.ArgumentList.Arguments)
+            {
+                var parameter = own ? ParameterOf(argument, method) : null;
+                if (spread != null && Same(parameter, spread))
+                    continue;
+                var declared = parameter == null ? null : original.Parameters.FirstOrDefault(p => p.Name == parameter.Name);
+                // A wrapper bound by the caller is a component there. A helper takes the entity
+                // that owns it, just like a body kept in a field (Unity.Physics.Kept).
+                if (declared?.Type is INamedTypeSymbol body && IsKeptBody(body)
+                    && HeldOf(argument.Expression, code) is Held held && (held.Kind == Hold.Own || held.Kind == Hold.Lookup))
+                {
+                    if (declared.RefKind == RefKind.Ref || declared.RefKind == RefKind.Out)
+                        list.Add(RefuseAt(argument, "PCS0527", $"The {KeptNoun(body)}'s binding can't be replaced. Pass `{argument.Expression}` by value and change its members inside `{original.Name}`."));
+                    else
+                        list.Add((argument.NameColon != null ? argument.NameColon.Name.Identifier.ValueText + ": " : "")
+                            + SaidToBe(argument.Expression, body, EntityOf(held, argument.Expression)));
+                }
+                else if (declared != null && IsIdentity(declared.Type) && !IsReferenceParameter(declared))
+                {
+                    list.Add((argument.NameColon != null ? argument.NameColon.Name.Identifier.ValueText + ": " : "") + ComponentArgument(argument.Expression, declared));
+                    // ...and beside it its entity, where the method is handed that (Identity.Entities, Handed)
+                    if (HandedArgument(argument.Expression, declared) is string entity)
+                        list.Add((argument.NameColon != null ? Known(original)?.Aliases[declared].EntityName + ": " : "") + entity);
+                }
+                else
+                    list.Add(Argument(argument));
+            }
+            if (spread != null)
+                list.Add(SpreadArgument(call, method, spread));
+            return list;
+        }
+
+        string Argument(ArgumentSyntax a)
+        {
+            string name = a.NameColon != null ? a.NameColon.Name.Identifier.ValueText + ": " : "";
+            if (a.RefKindKeyword.IsKind(SyntaxKind.OutKeyword))
+                return name + "out " + Expression(a.Expression);
+            return name + Expression(a.Expression);
+        }
+
+        // A call's type arguments name components: `world.Get<Health>(target)`
+        string TypeArguments(GenericNameSyntax g, SyntaxNode at) =>
+            "<" + string.Join(", ", g.TypeArgumentList.Arguments.Select(t => model.GetTypeInfo(t).Type is ITypeSymbol type && IsIdentity(type) ? ComponentName(type) : TypeName(model.GetTypeInfo(t).Type, at))) + ">";
+
+        // ---- Values made ----
+
+        string Creation(BaseObjectCreationExpressionSyntax creation)
+        {
+            var type = model.GetTypeInfo(creation).Type as INamedTypeSymbol;
+            if (type == null)
+            {
+                Report(creation, "PCS0140", "The type created here isn't known.");
+                return "default";
+            }
+            var args = creation.ArgumentList?.Arguments ?? default;
+            if (IsIdentity(type))
+            {
+                // Unity makes the object and the simulation the component: an identity is made where its entity is
+                if (!(creation.Parent is ArgumentSyntax made && IsSpawnArgument(made)))
+                {
+                    return RefuseAt(creation, "PCS0503", $"`new {type.Name}` must be spawned or added to an entity. Use `Spawn(new {type.Name} {{ ... }})` or `AddComponent(new {type.Name} {{ ... }})`.");
+                }
+                foreach (var set in (creation.Initializer?.Expressions ?? default).OfType<AssignmentExpressionSyntax>())
+                {
+                    if (!(model.GetSymbolInfo(set.Left).Symbol is ISymbol field) || !(field is IFieldSymbol || field is IPropertySymbol))
+                        continue;
+                    if (HasCode(field))
+                        RefuseAt(set.Left, "PCS0517", $"`{field.Name}` is a property with code, so it can't be set here. Set the field behind it, or set `{field.Name}` in `[On<Events.Spawned>] void OnSpawned()`.");
+                    else if (FieldKind(field) == "unity")
+                        RefuseAt(set.Left, "PCS0510", NotMade(field.Name, field));
+                }
+            }
+            if (IsShared(type))
+                return NewCollection(creation, type, args);
+            // A wait kept in a local is its seconds (Lowerer.Identity.Clock.cs)
+            if (IsWaitForSeconds(type) && args.Count == 1)
+                return model.GetTypeInfo(args[0].Expression).Type?.SpecialType == SpecialType.System_Single ? Expression(args[0].Expression) : "float(" + Expression(args[0].Expression) + ")";
+            if (IsText(type))
+                return TextCreation(creation, args); // (Lowerer.Text.Methods.cs)
+            // A StringBuilder is text that grows: empty, or what it is given to start with (Lowerer.Text.cs)
+            if (IsBuilder(type))
+                return args.Count >= 1 && model.GetTypeInfo(args[0].Expression).Type?.SpecialType == SpecialType.System_String ? Expression(args[0].Expression) : "\"\"";
+            if (PhysicsCreation(creation, type) is string physical)
+                return physical;
+            if (CurveCreation(creation, type) is string curve)
+                return curve;
+            if (IsGodot(type) && GodotCreation(creation, type) is string godotMade)
+                return godotMade;
+            if (GeometryCreation(creation, type) is string geomMade)
+                return geomMade;
+            if (NavigationCreation(creation, type) is string navMade)
+                return navMade;
+            if (ChunksCreation(creation, type) is string chunkMade)
+                return chunkMade;
+            if (IsUnity(type) || IsMathematics(type) || IsPurrApi(type) && args.Count > 0)
+            {
+                if (creation.Initializer != null)
+                    Report(creation.Initializer, "PCS0141", $"Set {type.Name}'s values in its constructor: `new {type.Name}(...)`.");
+                var given = args.Select(a => Expression(a.Expression)).ToList();
+                // `new Vector3(x, y)`: Unity's constructor leaves the parts it isn't given zero, and Purr's takes them all
+                if (IsUnity(type) && type.Name.StartsWith("Vector", StringComparison.Ordinal) && given.Count > 0)
+                    while (given.Count < VectorSize(type.Name))
+                        given.Add("0");
+                return TypeName(type, creation) + "(" + string.Join(", ", given) + ")";
+            }
+            // A class of a closed hierarchy, with its kind, from its constructor or its fields (Lowerer.Values.Hierarchy.cs)
+            if (KeptFamily(type) is Family family && FamilyMade(creation, type, args, family) is string kind)
+                return kind;
+            string name = IsIdentity(type) ? ComponentName(type) : TypeName(type, creation);
+            if (args.Count > 0)
+            {
+                // A struct's constructor that only sets fields is a function that makes the value (Lowerer.Small.cs)
+                if (!IsIdentity(type) && Made(creation, type, args) is string made)
+                    return made;
+                Report(creation, "PCS0109", $"`{type.Name}` can't use a constructor in simulated code. Set its fields by name: `new {type.Name} {{ field = value }}`.");
+                return "default";
+            }
+            var inits = creation.Initializer?.Expressions ?? default;
+            // What the lines after a Spawn set of the new entity is set here, where it is made (Identity.Entities)
+            setLater.TryGetValue(creation, out var later);
+            // A class under another is its component and those of the classes above it (Identity.Inherit)
+            if (IsIdentity(type) && LineageCreation(creation, type, later) is string lineage)
+                return lineage;
+            if (inits.Count == 0 && later == null)
+                return creation.Parent is ArgumentSyntax arg && IsSpawnArgument(arg) ? name : name + " { }";
+            var fields = new List<string>();
+            foreach (var init in inits)
+            {
+                if (init is AssignmentExpressionSyntax a && a.Left is IdentifierNameSyntax field)
+                {
+                    if (later == null || !later.Any(set => set.Key == field.Identifier.ValueText))
+                    {
+                        string fieldName = IsPurr(type, "Visibility") && field.Identifier.ValueText == "Group" ? "group" : Word(field.Identifier.ValueText);
+                        fields.Add(fieldName + " = " + Expression(a.Right));
+                    }
+                }
+                else
+                {
+                    Report(init, "PCS0142", "Set fields by name here: `field = value`.");
+                }
+            }
+            if (later != null)
+                fields.AddRange(later.Select(set => Word(set.Key) + " = " + set.Value));
+            return name + " { " + string.Join(", ", fields) + " }";
+        }
+
+        bool IsSpawnArgument(ArgumentSyntax arg) =>
+            arg.Parent?.Parent is InvocationExpressionSyntax call && model.GetSymbolInfo(call).Symbol is IMethodSymbol m && IsPurrApi(m) && (m.Name == "Spawn" || m.Name == "Add" || m.Name == "AddComponent");
+
+        // A new list, map or set is empty (`[]`), or holds what its initializer lists; one made from another is a copy.
+        string NewCollection(BaseObjectCreationExpressionSyntax creation, INamedTypeSymbol type, SeparatedSyntaxList<ArgumentSyntax> args)
+        {
+            if (IsQueue(type) || IsStack(type))
+                return NewQueueOrStack(creation, type, args);
+            // From one of another kind: a set's keys, a dictionary's keys, a queue (Lowerer.Collections.Methods.cs)
+            if (CollectionFrom(creation, type, args) is string converted)
+                return converted;
+            if (args.Count == 1 && model.GetTypeInfo(args[0].Expression).Type is ITypeSymbol from && IsShared(from) && !IsQueue(from) && !IsStack(from))
+                return Expression(args[0].Expression);
+            // A capacity is .NET's memory to plan, which the simulation's collections keep themselves: it says nothing
+            if (args.Count == 1 && model.GetTypeInfo(args[0].Expression).Type?.SpecialType == SpecialType.System_Int32)
+                args = default;
+            if (args.Count > 0)
+            {
+                Report(creation, "PCS0143", $"`{creation}` can't take these arguments. Use `new {type.Name}<...>()`, add items with `{{ a, b }}`, or copy another {CollectionKind(type)}.");
+                return "[]";
+            }
+            var inits = creation.Initializer?.Expressions ?? default;
+            if (inits.Count == 0)
+                return "[]";
+            if (IsCollection(type, "Dictionary"))
+            {
+                // `{ { key, value }, ... }` and `{ [key] = value, ... }`
+                var entries = new List<string>();
+                foreach (var init in inits)
+                {
+                    if (init is InitializerExpressionSyntax { Expressions: { Count: 2 } pair })
+                        entries.Add(Expression(pair[0]) + ": " + Expression(pair[1]));
+                    else if (init is AssignmentExpressionSyntax { Left: ImplicitElementAccessSyntax { ArgumentList: { Arguments: { Count: 1 } key } } } set)
+                        entries.Add(Expression(key[0].Expression) + ": " + Expression(set.Right));
+                    else
+                        Report(init, "PCS0144", "Write a Dictionary's items as `{ key, value }` or `[key] = value`.");
+                }
+                return "[" + string.Join(", ", entries) + "]";
+            }
+            return "[" + string.Join(", ", inits.Select(Expression)) + "]";
+        }
+
+        // ---- Rewritten forms ----
+
+        // (int)x is int(x), (Phase)n is Phase(n); a cast C# needs between Purr's same types says nothing.
+        string Cast(CastExpressionSyntax cast)
+        {
+            var to = model.GetTypeInfo(cast.Type).Type;
+            var from = model.GetTypeInfo(cast.Expression).Type;
+            if (EveryValueArray(cast) is string every)
+                return every;
+            // What the cast holds is written once, whichever way the cast goes: written again for each way tried, a
+            // refusal under a cast was said twice (`(float)(aim?.magnitude ?? 0f)`)
+            var held = Expression(cast.Expression);
+            if (to == null || IsPhysicsMaterial2D(to))
+                return held;
+            // `(int[])costs.Clone()`: C# has the copy as an object, and the copy is the value
+            if (to is IArrayTypeSymbol && Strip(cast.Expression) is InvocationExpressionSyntax cloned && model.GetSymbolInfo(cloned).Symbol is IMethodSymbol clone
+                && clone.Name == "Clone" && clone.ContainingType?.SpecialType == SpecialType.System_Array)
+                return held;
+            string name = null;
+            if (from != null)
+            {
+                name = TypeName(to, cast);
+                if (name == TypeName(from, cast))
+                    return held;
+                if (UnityConverted(held, from, to) is string converted)
+                    return converted;
+            }
+            if (to.SpecialType == SpecialType.System_Object || to.TypeKind == TypeKind.Interface)
+            {
+                Report(cast, "PCS0145", $"Casting to `{to.ToDisplayString(SymbolDisplayFormat.MinimallyQualifiedFormat)}` isn't supported in simulated code. Keep the value's own type.");
+                return held;
+            }
+            if (to.SpecialType == SpecialType.System_Char && from?.SpecialType is SpecialType.System_Int64
+                or SpecialType.System_Single or SpecialType.System_Double)
+                return "char(int(" + held + ") & 65535)";
+            // To and from an enum where it is not `Sides(n)` and `int(value)` alone (Lowerer.Flags.cs)
+            if (EnumCast(cast, from, to, held) is string number)
+                return number;
+            return (name ?? TypeName(to, cast)) + "(" + held + ")";
+        }
+
+        // $"score {s:F2}": Purr's interpolation is C#'s.
+        string Interpolated(InterpolatedStringExpressionSyntax text)
+        {
+            bool verbatim = text.StringStartToken.Text.Contains("@");
+            var result = new StringBuilder("$\"");
+            foreach (var content in text.Contents)
+            {
+                switch (content)
+                {
+                    case InterpolatedStringTextSyntax t:
+                        result.Append(InterpolatedText(t, verbatim)); // (Lowerer.Forms.cs)
+                        break;
+                    case InterpolationSyntax i:
+                        if (i.AlignmentClause != null)
+                            Report(i.AlignmentClause, "PCS0147", "Alignment in interpolated strings (`{x,8}`) isn't supported in simulated code. Pad the text yourself.");
+                        result.Append('{').Append(Expression(i.Expression));
+                        // A format the simulation's text has, the same characters on every machine (Lowerer.Text.cs)
+                        if (i.FormatClause != null && TextFormat(i.FormatClause.FormatStringToken.Text, model.GetTypeInfo(i.Expression).Type, i.FormatClause) is string format && format.Length > 0)
+                            result.Append(':').Append(format);
+                        result.Append('}');
+                        break;
+                }
+            }
+            return result.Append('"').ToString();
+        }
+
+        string SwitchExpression(SwitchExpressionSyntax sw)
+        {
+            // Arms of patterns, of text, of a tuple: a chain of `?:` (Lowerer.Forms.Patterns.cs)
+            if (SwitchExpressionTested(sw) is string chain)
+                return chain;
+            var arms = new List<string>();
+            foreach (var arm in sw.Arms)
+            {
+                string pattern;
+                switch (arm.Pattern)
+                {
+                    case DiscardPatternSyntax _:
+                        pattern = "_";
+                        break;
+                    case ConstantPatternSyntax constant when arm.WhenClause == null:
+                        pattern = Expression(constant.Expression);
+                        break;
+                    default:
+                        Report(arm.Pattern, "PCS0148", "This pattern isn't supported here. Use constants and `_` in switch arms, or `?:` for other tests.");
+                        pattern = "_";
+                        break;
+                }
+                arms.Add(pattern + " => " + Expression(arm.Expression));
+            }
+            return Expression(sw.GoverningExpression) + " switch { " + string.Join(", ", arms) + " }";
+        }
+
+        // `x is int v` on a T? is Purr's; `x is null` is `x == null`; a constant is `==`.
+        string Pattern(IsPatternExpressionSyntax pattern)
+        {
+            if (GodotIsPattern(pattern) is string godotPat)
+                return godotPat;
+            if ((InterfacePattern(pattern) ?? InheritedPattern(pattern)) is string classed)
+                return classed; // `target is Harvester h` (Identity.Inherit), `d is Crate c` (Identity.Interfaces)
+            // `enemyPrefab is null`, `enemyPrefab is not null`: whether there is a prefab
+            if (prefabs.Count > 0 && IsPrefabValue(pattern.Expression, model))
+            {
+                if (pattern.Pattern is ConstantPatternSyntax none && IsNull(none.Expression))
+                    return PrefabText(pattern.Expression) + " == default";
+                if (pattern.Pattern is UnaryPatternSyntax not && not.Pattern is ConstantPatternSyntax some && IsNull(some.Expression))
+                    return PrefabText(pattern.Expression) + " != default";
+            }
+            // `target is null`, `target is not null`: whether the reference names an entity
+            if (!(Strip(pattern.Expression) is ConditionalAccessExpressionSyntax) && model.GetTypeInfo(pattern.Expression).Type is INamedTypeSymbol reference && IsReference(reference))
+            {
+                bool? present = pattern.Pattern switch
+                {
+                    ConstantPatternSyntax c when IsNull(c.Expression) => false,
+                    UnaryPatternSyntax u when u.Pattern is ConstantPatternSyntax c && IsNull(c.Expression) => true,
+                    _ => null,
+                };
+                if (present != null && IsThere(pattern.Expression, present.Value) is string there)
+                    return there;
+            }
+            // `target?.hp is null`, `is not null`: whether the `?.` has a value
+            if ((Strip(pattern.Expression) is ConditionalAccessExpressionSyntax || IsLifted(Strip(pattern.Expression)))
+                && (pattern.Pattern is ConstantPatternSyntax absent && IsNull(absent.Expression) || pattern.Pattern is UnaryPatternSyntax unlike && unlike.Pattern is ConstantPatternSyntax nothing && IsNull(nothing.Expression))
+                && (Strip(pattern.Expression) is ConditionalAccessExpressionSyntax asked ? NamedAfter(asked) : MaybeOf(pattern.Expression)) is Maybe maybe)
+            {
+                bool there = pattern.Pattern is UnaryPatternSyntax;
+                return maybe.There == null ? (there ? "true" : "false") : there ? maybe.There : maybe.Missing;
+            }
+            // `transform.parent is null`: whether there is an entity
+            if (code != null && IsEntityObject(model.GetTypeInfo(pattern.Expression).Type) && ObjectEntity(pattern.Expression) is string entity)
+            {
+                if (pattern.Pattern is ConstantPatternSyntax none && IsNull(none.Expression))
+                    return ObjectThere(pattern.Expression, entity, false);
+                if (pattern.Pattern is UnaryPatternSyntax not && not.Pattern is ConstantPatternSyntax some && IsNull(some.Expression))
+                    return ObjectThere(pattern.Expression, entity, true);
+            }
+            if (GodotCollisionPattern(pattern) is string touched)
+                return touched;
+            // C# 9's patterns: `> 0 and < 10`, `{ hp: 0 }`, `(0, _)` (Lowerer.Forms.Patterns.cs)
+            if (PatternTested(pattern) is string tested)
+                return tested;
+            var value = Expression(pattern.Expression);
+            switch (pattern.Pattern)
+            {
+                case ConstantPatternSyntax constant when constant.Expression.IsKind(SyntaxKind.NullLiteralExpression):
+                    return value + " == null";
+                case UnaryPatternSyntax not when not.Pattern is ConstantPatternSyntax c && c.Expression.IsKind(SyntaxKind.NullLiteralExpression):
+                    return value + " != null";
+                case ConstantPatternSyntax constant:
+                    return value + " == " + Expression(constant.Expression);
+                case DeclarationPatternSyntax declaration when declaration.Designation is SingleVariableDesignationSyntax single:
+                    return value + " is " + TypeName(model.GetTypeInfo(declaration.Type).Type, declaration) + " " + single.Identifier.ValueText;
+                case TypePatternSyntax type:
+                    return value + " is " + TypeName(model.GetTypeInfo(type.Type).Type, type);
+            }
+            Report(pattern.Pattern, "PCS0149", "`is` only works on a `T?` or a result here, like `is int v` or `is null`. Use `==` or `<` for other values.");
+            return "false";
+        }
+
+        // `==` of two vectors or two colors in Unity is "within 1e-5", and of two rotations "the same to a millionth"
+        // (Purr's quaternion has no `==`); everything else is Purr's own `==`.
+        string Equality(BinaryExpressionSyntax b)
+        {
+            // `tag == "Enemy"`: whether the entity has the tag (Identity.Tags)
+            if (TagCompared(b) is string tagged)
+                return tagged;
+            // `enemyTag == "Boss"` of a field kept as a number: numbers compared (Identity.TagSearch)
+            if (TagFieldCompared(b) is string comparedTags)
+                return comparedTags;
+            if (model.GetSymbolInfo(b).Symbol is IMethodSymbol op && (IsUnity(op.ContainingType) || IsGodot(op.ContainingType)))
+            {
+                string owner = op.ContainingType.Name;
+                string helper = IsUnity(op.ContainingType) && owner.StartsWith("Vector", StringComparison.Ordinal) && !owner.EndsWith("Int", StringComparison.Ordinal) ? UnityVectorEquals(owner)
+                    : owner == "Quaternion" ? Unity("UnityQuaternionEquals") : IsUnity(op.ContainingType) && owner == "Color" ? Unity("UnityColorEquals") : null;
+                if (helper != null)
+                {
+                    var test = helper + "(" + Expression(b.Left) + ", " + Expression(b.Right) + ")";
+                    return b.IsKind(SyntaxKind.EqualsExpression) ? test : "!" + test;
+                }
+            }
+            // Two prefabs: whether they are the same one, and against null whether there is one
+            if (prefabs.Count > 0 && (IsPrefabValue(b.Left, model) || IsPrefabValue(b.Right, model)))
+                return (IsNull(b.Left) ? "default" : Expression(b.Left)) + " " + b.OperatorToken.Text + " " + (IsNull(b.Right) ? "default" : Expression(b.Right));
+            // Godot `[Export] PackedScene` null guard (`if (UnitScene != null)`): baked scenes are assigned in the Inspector
+            if (IsGodotHost && IsNull(b.Left) != IsNull(b.Right)
+                && model.GetTypeInfo(IsNull(b.Right) ? b.Left : b.Right).Type is ITypeSymbol sceneType && IsGodotPackedScene(sceneType))
+                return b.IsKind(SyntaxKind.NotEqualsExpression) ? "true" : "false";
+            if (GodotCollisionCompare(b) is string touched)
+                return touched;
+            // Two Transforms or GameObjects: whether they are of one entity, and whether there is one
+            if (code != null && ObjectCompare(b) is string same)
+                return same;
+            // `d == null` of an interface: whether the entity is none of the classes that implement it (Identity.Interfaces)
+            if (code != null && IsNull(b.Left) != IsNull(b.Right) && InterfaceThere(IsNull(b.Right) ? b.Left : b.Right, b.IsKind(SyntaxKind.NotEqualsExpression)) is string one)
+                return one;
+            if (PhysicsCompare(b) is string met)
+                return met;
+            // `target == null`: whether there is no such entity with the component now
+            if (IsNull(b.Left) != IsNull(b.Right) && IsThere(IsNull(b.Right) ? b.Left : b.Right, b.IsKind(SyntaxKind.NotEqualsExpression)) is string there)
+                return there;
+            // `best == Mathf.Infinity`: whether a float is still the infinity it was set to (Lowerer.Small.cs)
+            if (AgainstInfinity(b) is string infinite)
+                return infinite;
+            return Expression(b.Left) + " " + b.OperatorToken.Text + " " + Expression(b.Right);
+        }
+
+        // A lambda as a value: a Func. Its parameters' types come from where it goes, as Purr's do.
+        string Lambda(LambdaExpressionSyntax lambda)
+        {
+            // A function as a value is this machine's own (spec, Function values): a view hands one on, and the
+            // simulation's code none. (One kept in a local says so there, PCS0404 in `Declarator`.)
+            // (A lambda a C# event is given, `player.Died += c => ...`, is the subscription's to speak of.)
+            bool subscribed = lambda.Parent is AssignmentExpressionSyntax given && given.Right == lambda
+                && (given.IsKind(SyntaxKind.AddAssignmentExpression) || given.IsKind(SyntaxKind.SubtractAssignmentExpression));
+            if ((IsMatchCode() || code != null && code.Match && !code.Local) && !(lambda.Parent is EqualsValueClauseSyntax) && !subscribed)
+            {
+                Report(lambda, "PCS0404", "Lambdas can't be stored or passed as values in simulated code. Run the code directly, or pass an enum and `switch` on it. A [View] method can use lambdas.");
+                return "default";
+            }
+            var body = lambda.Body as ExpressionSyntax;
+            // A block that is one `return` is its expression: `x => { return x * 2; }`
+            if (lambda.Body is BlockSyntax block)
+            {
+                if (block.Statements.Count == 1 && block.Statements[0] is ReturnStatementSyntax only && only.Expression != null)
+                {
+                    body = only.Expression;
+                }
+                else
+                {
+                    Report(lambda, "PCS0150", "This lambda must be a single expression, like `x => x * 2`. Move its block to a static method and call that: `x => Change(x)`.");
+                    return "default";
+                }
+            }
+            // Purr's lambdas name their parameters' types, which C# worked out from where the lambda goes.
+            var symbol = model.GetSymbolInfo(lambda).Symbol as IMethodSymbol;
+            string parameters = symbol == null ? "()" : "(" + string.Join(", ", symbol.Parameters.Select(p =>
+                (p.RefKind == RefKind.Ref ? "mut " : "") + TypeName(p.Type, lambda) + " " + p.Name)) + ")";
+            return parameters + " => " + Expression(body);
+        }
+    }
+}

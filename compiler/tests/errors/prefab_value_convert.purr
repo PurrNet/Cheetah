@@ -1,0 +1,14 @@
+// expect: nothing converts to a Prefab
+// expect: name each prefab: 'value == Wolf ? Wolf : default'
+// expect: write the prefab's name, like 'Prefab what = Wolf;', or 'default' for none
+// A number makes no Prefab, so none is past the game's prefabs but what a command or an input carried, which is
+// made none; and a Prefab isn't said to be a Prefab<Enemy> as an Entity is said to be an Entity<Enemy>
+component Enemy { int rank; }
+scene Main { }
+prefab Wolf { Enemy; }
+component Den { Prefab<Enemy> what; Prefab any; }
+system Pick(mut Den den)
+{
+    den.what = Prefab<Enemy>(den.any);
+    den.any = Prefab(2);
+}

@@ -1,0 +1,21 @@
+// Written by @purrnet/vite from the game's simulated TypeScript. Don't edit it: it's written again
+// each time the TypeScript changes, and purr's errors in it are said at the TypeScript's lines.
+settings
+{
+    title = "corrections";
+}
+
+scene Main { }
+
+component Tracker
+{
+    [Position] float3 tip;
+    [Rotation] quaternion turn = quaternion.identity;
+    float distance;
+}
+
+/// Tracker's statics: one value of each for the match
+singleton TrackerStatics
+{
+    [Rotation] float heading;
+}

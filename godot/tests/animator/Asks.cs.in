@@ -1,0 +1,60 @@
+using Godot;
+using PurrNet.Cheetah;
+
+// ask.gd's questions in C#, of a C# PurrAnimator under the same node, which the match's animator answers too. What it
+// found wrong is in Wrong, and Done once Asked runs (ask_csharp.gd reads both)
+public partial class Asks : Node
+{
+    public string Wrong = "";
+    public bool Done;
+    public int Blended;
+    PurrAnimator anim;
+    bool changed;
+
+    void Check(bool good, string what)
+    {
+        if (!good && Wrong == "") Wrong = what;
+    }
+
+    public override void _Process(double delta)
+    {
+        var asked = GetNode<Asked>("../Asked");
+        // At its first tick a frame is still between the scene's speed and the one the match set
+        if (!asked.Alive || asked.Ticks < 2) return;
+        if (anim == null)
+        {
+            anim = new PurrAnimator { Name = "Mine", speed = 3f };
+            Check(anim.speed == 3f && !anim.isInitialized && anim.layerCount == 0, "an animator no match has holds its own settings");
+            asked.AddChild(anim);
+        }
+        Check(anim.isInitialized && anim.layerCount == 1 && anim.GetLayerIndex(anim.GetLayerName(0)) == 0 && anim.GetLayerIndex("Nothing") == -1
+            && anim.GetLayerWeight(0) == 1f, "its layer");
+        Check(anim.parameterCount == 1 && anim.GetFloat("Speed") == 2.5f && anim.GetInteger("Speed") == 2 && anim.GetBool("Speed")
+            && anim.GetFloat(PurrAnimator.StringToHash("Speed")) == 2.5f, "its parameter");
+        Check((float)asked.GetNode("PurrAnimator").Call("get_float", "Speed") == 2.5f, "the scene's own node, as docs/pages/animator.md asks it");
+        Check(anim.speed == 0.5f && !anim.applyRootMotion, "its settings as the match has them");
+        Check(anim.HasState(0, PurrAnimator.StringToHash("Run")) && !anim.HasState(0, PurrAnimator.StringToHash("Fly")), "its states");
+        var now = anim.GetCurrentAnimatorStateInfo();
+        var next = anim.GetNextAnimatorStateInfo();
+        if (asked.Ticks < 30)
+        {
+            Check(now.IsName("Walk") && now.normalizedTime > 0f && now.normalizedTime < 0.3f && !anim.IsInTransition(), "walks");
+            if (asked.Ticks <= 10 || changed) return;
+            changed = true;
+            for (var i = 0; i < 2; i++)
+            {
+                anim.SetFloat("Speed", 9f);
+                anim.speed = 9f;
+                anim.Play("Walk");
+            }
+            Check(anim.speed == 0.5f && anim.GetFloat("Speed") == 2.5f, "what was refused changed nothing");
+        }
+        else if (anim.IsInTransition())
+        {
+            Blended++;
+            var going = anim.GetAnimatorTransitionInfo();
+            Check(now.IsName("Walk") && next.IsName("Run") && Mathf.IsEqualApprox(going.duration, 0.5f) && going.normalizedTime < 1f, "blends from one to the other");
+        }
+        else if (now.IsName("Run")) Done = true;
+    }
+}

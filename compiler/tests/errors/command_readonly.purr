@@ -1,0 +1,4 @@
+// expect: 'name' is read-only
+// expect: copy it into a 'mut var' to change it here
+command(string name) Rename(PlayerID sender) { name = "changed"; }
+scene Main { }

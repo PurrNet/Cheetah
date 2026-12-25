@@ -1,0 +1,119 @@
+settings
+{
+    title = "Unity's 2D questions of a shape, run";
+    tickRate = 50;
+    maxPlayers = 1;
+}
+
+component Prober
+{
+    int ticks;
+    bool onEdge;
+    bool outBy5mm;
+    bool bodyHas;
+    float2 above;
+    float2 own;
+    float2 below;
+    float2 bodyBelow;
+    float toFloor;
+    float toBall;
+    float askedToFloor;
+    float2 floorNormal;
+    float2 floorPointA;
+    float2 floorPointB;
+    float2 ballNormal;
+    bool floorValid;
+    bool overlapped;
+    bool emptyValid;
+}
+
+[Tick]
+system Prober_Ask(mut Prober prober, Box2D.Body rb, Box2D.Physics physics2D, World world)
+{
+    prober.ticks += 1;
+    if (prober.ticks != 2) return;
+    var box = UnityCollider2DOn(world, this);
+    var floor = UnityOverlapPoint2D(physics2D, float2(3, -0.5), -5);
+    var ball = UnityOverlapPoint2D(physics2D, float2(3, 3), -5);
+    prober.onEdge = physics2D.Contains(box, float2(0.5, 3));
+    prober.outBy5mm = physics2D.Contains(box, float2(0.505, 3));
+    prober.bodyHas = physics2D.Contains(rb, float2(0, 3.2));
+    prober.above = physics2D.ClosestPoint(box, float2(0, 5), 0.01);
+    prober.own = physics2D.ClosestPoint(rb, rb.position, 0.01);
+    prober.below = physics2D.ClosestPoint(box, float2(0, 1), 0.01);
+    prober.bodyBelow = physics2D.ClosestPoint(rb, float2(0.2, 1), 0.01);
+    Box2D.Separation apart = physics2D.Distance(box, floor, 0.01);
+    prober.toFloor = apart.distance;
+    prober.floorNormal = apart.normal;
+    prober.floorPointA = apart.pointA;
+    prober.floorPointB = apart.pointB;
+    prober.floorValid = apart.valid;
+    prober.overlapped = apart.overlapped;
+    var fromBall = physics2D.Distance(rb, ball, 0.01);
+    prober.toBall = fromBall.distance;
+    prober.ballNormal = fromBall.normal;
+    prober.askedToFloor = physics2D.Distance(box, floor, 0.01).distance;
+    var empty = Box2D.Separation { };
+    prober.emptyValid = empty.valid;
+}
+
+scene Main { }
+
+event(EarlySpawned) Rules_Setup(with Main)
+{
+    Spawn(Box2D.Body { type = Box2D.BodyType.Static, position = float2(0, -0.5) }, Box2D.Box { size = float2(10, 1) });
+    Spawn(Prober, Box2D.Body { type = Box2D.BodyType.Static, position = float2(0, 3) }, Box2D.Box);
+    Spawn(Box2D.Body { type = Box2D.BodyType.Static, position = float2(3, 3) }, Box2D.Circle);
+}
+
+// Unity's GetComponent<Collider2D>(): the entity, where it has a shape of the Box2D package's (its colliders'), or none
+Entity UnityCollider2DOn(World world, Entity entity)
+{
+    if (world.Has<Box2D.Box>(entity) || world.Has<Box2D.Circle>(entity) || world.Has<Box2D.Capsule>(entity) ||
+        world.Has<Box2D.Polygon>(entity) || world.Has<Box2D.Segment>(entity) || world.Has<Box2D.Chain>(entity))
+    {
+        return entity;
+    }
+    return default;
+}
+
+// The first of what an overlap found, or none.
+Entity UnityFirst2D(List<Entity> found)
+{
+    if (found.count == 0) return default;
+    return found[0];
+}
+
+// Unity's Physics2D.OverlapPoint: the first of them.
+Entity UnityOverlapPoint2D(Box2D.Physics physics, float2 point, int layers)
+{
+    return UnityFirst2D(UnityOverlapPointAll2D(physics, point, layers));
+}
+
+// Unity's Physics2D.OverlapPointAll: the entities of the colliders a point is in, or on (a child collider's own).
+List<Entity> UnityOverlapPointAll2D(Box2D.Physics physics, float2 point, int layers)
+{
+    physics.OverlapPointParts(point, out var found, true, UnityQueryFilter2D(layers));
+    return found;
+}
+
+// Unity's layers as the package's filter: a collider is met where its layer's bit is in the mask, which has no bit
+// past Unity's 32 (a one-way platform's category has one).
+Box2D.QueryFilter UnityQueryFilter2D(int layers)
+{
+    return Box2D.QueryFilter { category = -1, mask = long(layers) & 0xFFFFFFFFL };
+}
+
+// Unity's RaycastHit2D: the entity of the body met (`transform`), that of its collider (`collider`: a part's,
+// or the body's own), where, the surface there, where the cast's middle was, how far it went, and how much of
+// the way that was.
+struct UnityRaycastHit2D
+{
+    Entity entity;
+    Entity part;
+    float2 point;
+    float2 normal;
+    float2 centroid;
+    float distance;
+    float fraction;
+}

@@ -1,0 +1,6 @@
+// What purr unity writes on the entity of a collider's object under a Rigidbody2D whose script hears its touches
+// (compiler/cli/unity_physics2d.inc, physics_part_hears), for the parts compiler/csharp/tests/identity-hits2d's Rules.cs
+// makes with no bake: the Hitbox's and the Feet's. The glue that sends them their touches is unity.json's
+// "partsSource", as the build adds it (compiler/tests/CMakeLists.txt, identity_hits2d_run).
+event(EarlySpawned) MarkHitbox(with Hitbox, with Box2D.Part) { this.Add(Box2D.PartHears { above = false }); }
+event(EarlySpawned) MarkFeet(with Feet, with Box2D.Part) { this.Add(Box2D.PartHears { above = false }); }

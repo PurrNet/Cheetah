@@ -1,0 +1,8 @@
+// What a level would: a turret of each kind with its shield, and what jams the first
+event(EarlySpawned) Rig(with Main)
+{
+    var turret = Spawn(ASimulatedActor, USimulatedComponent, ATurret { Number = 1 }, UShield { Number = 2 }, Transform { });
+    Spawn(ASimulatedActor, USimulatedComponent, ATurret { Number = 3, Rate = 0.5 }, ATwinTurret, UShield { Number = 4 }, Transform { });
+    Spawn(ASimulatedActor, AJammer { Number = 5, Target = turret }, Transform { });
+    Spawn(ASimulatedActor, ATimeFuse { Number = 6 }, Transform { });
+}

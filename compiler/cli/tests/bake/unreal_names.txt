@@ -1,0 +1,4 @@
+D:/Game/Source/Fighter.h:11:1: error: PUE0018: Fighter uses the variable "Sped", which isn't in the controller. It has "Speed" and "Aiming" (controller ABP_Fighter). Use one of those, or add it to the Animation Blueprint's Variables.
+D:/Game/Source/Fighter.h:12:1: error: PUE0018: Fighter uses the variable "aiming" as a Float, but in the controller it's a Bool (controller ABP_Fighter). Use SetBool
+D:/Game/Source/Fighter.h:13:1: error: PUE0018: Fighter uses the state "Aim", which isn't in the controller in layer 0 ("Base"). That layer has "Move" and "Stop"
+D:/Game/Source/Fighter.h:14:1: error: PUE0018: the code uses the bone "tail", which isn't in the controller's skeleton

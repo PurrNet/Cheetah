@@ -1,0 +1,104 @@
+// A field's default can name an asset: what the pack
+// has under that name, read when the default is given. The match's text,
+// bytes, lists and maps, from files every machine has; and for this machine's
+// fields meshes, a grid's size, text and bytes: a local singleton's, a struct's
+// own, and a match component's local fields, for an entity nothing was written
+// for and for the row a view's write makes.
+
+asset Mesh<Vertex3> quad = "assets/meshes/quad.glb";
+asset Mesh<Vertex3> box = "assets/meshes/box.obj";
+asset Grid2<Color> cells = "assets/hero.png";
+asset string rules = "assets/rules.txt";
+asset List<byte> table = "assets/table.bin";
+asset List<string> noteList = "assets/notes/*.txt";
+asset Map<string, string> notes = "assets/notes/*.txt";
+
+namespace Art
+{
+    asset Mesh<Vertex3> badge = "assets/meshes/pair.glb";
+}
+
+scene Main { }
+
+// The mesh by its asset's name alone, which holds no list: a sign's defaults need no row until a view writes one
+struct Sprite
+{
+    Asset<Mesh<Vertex3>> shape = quad;
+    Color tint = Color.white;
+}
+
+component Sign
+{
+    string text = rules;
+    List<byte> bytes = table;
+    int size = table.count;          // An expression that reads one
+    local Asset<Mesh<Vertex3>> face = quad;
+    local Asset<Mesh<Vertex3>> tile = box;
+    local int2 extent = cells.size;  // A grid's size, where two numbers go
+    local Color corner = cells[1, 2]; // ...and one of its cells, where a color goes
+    local Sprite art;                // The struct's own default
+    local Sprite badge = Sprite { shape = Art.badge, tint = Color.red };
+    local int seen;
+}
+
+singleton Board
+{
+    string text = rules;
+    List<string> lines = noteList;
+    Map<string, string> byName = notes;
+    bool placed;
+    int lineCount;
+    string firstLine;
+    int keys;
+    string noteA;
+    int signs;
+    int sum;
+}
+
+local singleton Look
+{
+    Mesh<Vertex3> icon = quad;       // The mesh itself, as an asset names it
+    Sprite art;
+    string caption = rules;
+    List<byte> kept = table;
+}
+
+// The board's defaults were given as the match started; a sign's are given as it's spawned
+system Place(mut Board board)
+{
+    if (board.placed) return;
+    board.placed = true;
+    board.lineCount = board.lines.count;
+    board.firstLine = board.lines[0];
+    board.keys = board.byName.count;
+    board.noteA = board.byName["assets/notes/a.txt"];
+    Spawn(Sign { });
+    Spawn(Sign { text = "mine", size = 2 });
+}
+
+system Read(Sign sign, mut Board board)
+{
+    board.signs += 1;
+    foreach (var b in sign.bytes) board.sum += b;
+}
+
+// Only the sign that was spawned with a size is written to: the other has no row, and reads the defaults
+view Mark(mut Sign sign)
+{
+    if (sign.size == 2) sign.seen += 1;
+}
+
+// What the views read of this machine's fields, which the test's C writes down: a mesh by how many vertices it has
+extern void SawSign(int size, int face, int tile, int art, int badge, Color tint, int2 extent, Color corner, Color cell);
+extern void SawLook(int icon, int art, Color tint, string caption, int kept);
+
+view Signs(Sign sign)
+{
+    SawSign(sign.size, sign.face.vertices.count, sign.tile.vertices.count, sign.art.shape.vertices.count,
+            sign.badge.shape.vertices.count, sign.badge.tint, sign.extent, sign.corner, cells[1, 2]);
+}
+
+view Icon(Look look)
+{
+    SawLook(look.icon.vertices.count, look.art.shape.vertices.count, look.art.tint, look.caption, look.kept.count);
+}

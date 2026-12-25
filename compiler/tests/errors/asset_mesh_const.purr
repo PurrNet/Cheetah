@@ -1,0 +1,14 @@
+// expect: a constant's value must be a constant expression
+struct Corner
+{
+    float3 position;
+    float3 normal;
+}
+
+asset Mesh<Corner> quad = "../e2e/assets/meshes/quad.glb";
+
+const Mesh<Corner> other = quad;
+
+scene Main
+{
+}

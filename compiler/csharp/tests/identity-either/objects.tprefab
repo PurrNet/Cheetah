@@ -1,0 +1,30 @@
+prefab Round
+{
+    offered Transform { localPosition = float3(0, 0, 0) };
+    Bullet;
+}
+prefab Armed
+{
+    offered Transform { localPosition = float3(1, 0, 0) };
+    Gun { shot = Round };
+}
+prefab Sparks
+{
+    offered Transform { localPosition = float3(2, 0, 0) };
+    Gun { shot = UnityEngine.Effect };
+}
+prefab Unarmed
+{
+    offered Transform { localPosition = float3(3, 0, 0) };
+    Gun;
+}
+prefab Pad
+{
+    offered Transform { localPosition = float3(0, 0, 0) };
+    Launcher;
+}
+prefab Hand
+{
+    offered Transform { localPosition = float3(0, 0, 0) };
+    Thrower;
+}

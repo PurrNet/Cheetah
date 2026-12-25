@@ -1,0 +1,24 @@
+aim.gd:4:8 sends no signals. Declare `fired` on a simulated node
+aim.gd:7:5 `words` can't be `String`: every tick's input is sent
+aim.gd:16:1 may read only the input's own fields
+aim.gd:22:2 already has `Simulated.absolute` on line 21
+aim.gd:23:2 a guess keeps an absolute field and sets a dont_extrapolate one back to its default
+aim.gd:24:2 stays on this machine, so no other machine guesses it
+aim.gd:25:2 Aim has no field `nothing`. Name one of its fields
+aim.gd:26:2 takes one of Aim's fields by its name
+aim.gd:30:2 in Aim's `func _init() -> void:`, which is where it's read, not in `later`
+aim.gd:31:2 `Simulated.dont_predict` is now `Simulated.dont_extrapolate`
+look.gd:1:1 Look and Aim (aim.gd) both extend SimulatedInput, and a game has one input
+player.gd:4:14 Take it as a parameter where you need it (`func _step(_delta: float, input: Aim) -> void:`)
+player.gd:18:6 which simulated code only reads
+player.gd:19:16 Aim has no field `pitch`. It has `yaw`
+player.gd:20:16 Remove the underscore to send it with the input
+player.gd:21:16 Simulated code calls `Aim.clumsy`, which the match can't run (aim.gd line 13
+player.gd:24:6 `kept` can't hold a Array[Aim]
+player.gd:25:7 Call it in a plain script's `_process`
+player.gd:30:12 the input is a tick's. Read it in the node's tick
+player.gd:34:12 runs for every node at once, not for a player's node
+player.gd:37:12 send them: `Simulated.send_command(node._turn, [input.yaw])`
+player.gd:41:12 so it can't be kept until later
+player.gd:51:2 goes in the `func _init() -> void:` of the script that extends SimulatedInput (aim.gd)
+player.gd:55:12 goes in the `func _init() -> void:` of the script that extends SimulatedInput

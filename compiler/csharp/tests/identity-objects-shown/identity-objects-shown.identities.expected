@@ -1,0 +1,43 @@
+{ "version": 1, "assembly": "Game",
+  "identities": [
+    { "name": "Lamp", "class": "Lamp", "file": "Lamp.cs", "line": 6, "transform": false,
+      "fields": [
+        { "name": "glow", "key": "glow", "kind": "unity", "serialized": true, "hides": "object" },
+        { "name": "hearts", "key": "hearts", "kind": "unity", "serialized": true, "hides": "list" },
+        { "name": "panels", "key": "panels", "kind": "unity", "serialized": true, "hides": "list" },
+        { "name": "sparks", "key": "sparks", "kind": "unity", "serialized": true },
+        { "name": "target", "key": "target", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "socket", "key": "socket", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "hp", "key": "hp", "kind": "state", "serialized": true, "shape": 1, "default": "3" },
+        { "name": "lit", "key": "lit", "kind": "state", "serialized": true, "shape": 2 },
+        { "name": "at", "key": "at", "kind": "state", "serialized": true, "shape": 3 }
+      ],
+      "requires": [],
+      "methods": [{ "purr": "Lamp_Tick", "method": "Tick", "kind": "simulate", "line": 31 }],
+      "commands": [],
+      "shown": [
+        { "timing": "once", "view": "predicted", "method": "Tick", "line": 37, "lines": 1, "event": "PurrShown_Game_bool", "id": 2048525633, "plays": "Purr__Once0", "values": [{ "name": "lit", "type": "bool" }], "reads": [] },
+        { "timing": "once", "view": "predicted", "method": "Tick", "line": 38, "lines": 1, "event": "PurrShown_Game_int", "id": 1171394667, "plays": "Purr__Once1", "values": [{ "name": "hp", "type": "int" }], "reads": [] },
+        { "timing": "once", "view": "predicted", "method": "Tick", "line": 39, "lines": 1, "event": "PurrShown_Game", "id": 446293884, "plays": "Purr__Once2", "values": [], "reads": [] },
+        { "timing": "once", "view": "predicted", "method": "Tick", "line": 40, "lines": 1, "event": "PurrShown_Game", "id": 722381021, "plays": "Purr__Once3", "values": [], "reads": [] },
+        { "timing": "once", "view": "predicted", "method": "Tick", "line": 41, "lines": 1, "event": "PurrShown_Game", "id": 274765961, "plays": "Purr__Once4", "values": [], "reads": [] }
+      ] },
+    { "name": "Mark", "class": "Mark", "file": "Mark.cs", "line": 3, "transform": false,
+      "fields": [
+        { "name": "hits", "key": "hits", "kind": "state", "serialized": true, "shape": 1 }
+      ],
+      "requires": [],
+      "methods": [],
+      "commands": [] }
+  ],
+  "shapes": [
+    { "form": "entity", "type": "Entity" },
+    { "form": "number", "type": "int" },
+    { "form": "bool", "type": "bool" },
+    { "form": "float3", "type": "float3", "cs": "UnityEngine.Vector3" }
+  ],
+  "enums": [],
+  "scalesSet": true,
+  "classes": [
+    { "name": "Game", "class": "Game", "file": "Game.cs", "line": 13, "methods": [{ "purr": "Game_Setup", "method": "Setup", "kind": "on", "line": 16 }], "commands": [] }
+  ] }

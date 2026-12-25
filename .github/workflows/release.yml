@@ -1,0 +1,585 @@
+# Releases purr and its registered frontends together.
+#
+# It runs when asked to (Actions > Release > Run workflow, or
+# `gh workflow run release.yml`), not on every push: a release builds purr with
+# clang inside on three systems, and dev is pushed to many times a day. A run
+# takes dev as it is when the run starts, or, asked with `--ref release`, the
+# branch release: a commit of dev that Validate passed, where dev has gone on
+# since. semantic-release says from its
+# commits (feat:, fix:) whether there is a version to release and which
+# (.releaserc.json, counted up from the tag purr-v0.0.0). With none, the run
+# ends there. Otherwise purr is built and packaged for Windows, Linux and
+# macOS, with purr-cs (Godot C#'s lowering) beside it, each archive is unpacked
+# and builds a game as a user's would (and lowers a Godot C# one), everything
+# in it is checked to ask for no newer system than a player may have,
+# the Linux and macOS ones are tried on the oldest
+# systems GitHub has, the native tests run on ARM, and then:
+# - the commit that was built is tagged v<version> here, and the GitHub release
+#   of that tag gets the three archives: what purrnet.dev hands a package that
+#   fetches its purr;
+# - the package (unity/dev.purrnet.cheetah), with the version in its
+#   package.json and the archives' sizes and hashes in its Release~/purr.json
+#   (tools/release.mjs), is pushed to its own repository, Cheetah-Unity,
+#   as a commit of its main branch tagged v<version>: what a Unity project adds
+#   from git. The secret UNITY_REPOSITORY_KEY is the private half of a deploy
+#   key of that repository that may write;
+# - the addon (godot/addons/purr), with the version in its plugin.cfg and the
+#   extension's library for each of the three systems in its bin/
+#   (godot/extension, built by each system's Package job), is pushed to its
+#   own repository, Cheetah-Godot, as addons/purr of a commit of its main
+#   branch tagged v<version>: what a Godot project copies. The secret
+#   GODOT_REPOSITORY_KEY is its deploy key's private half;
+# - Cheetah-Unreal gets the Purr plugin at the root, including the native
+#   libraries and header. UNREAL_REPOSITORY_KEY grants access;
+# - the commit that was built is tagged purr-v<version>, which is what counts
+#   the next version up, and what a checkout's purr reads its version from.
+#   Both tags here are pushed with the secret CORE_REPOSITORY_KEY, the private
+#   half of a deploy key of this repository that may write, where it's set:
+#   GITHUB_TOKEN can't push a tag on a commit whose workflow files differ from
+#   the default branch's ("refusing to allow a GitHub App to create or update
+#   workflow ... without `workflows` permission"), which a workflow changed on
+#   dev while a release builds makes so. Without it, GITHUB_TOKEN pushes them.
+# Nothing is pushed to dev. A build that fails on any system fails the run and
+# releases nothing: every release has every system's archive and library.
+#
+# One run at a time: one asked for while another runs waits for it.
+name: Release
+run-name: Release (${{ github.ref_name }})
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+env:
+  PURR_HIDDEN: '1'
+  PURR_EXTERNAL_DIRS: ''
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  version:
+    name: Version
+    if: github.ref == 'refs/heads/dev' || github.ref == 'refs/heads/release'
+    runs-on: ubuntu-24.04
+    outputs:
+      sha: ${{ steps.tip.outputs.sha }}
+      version: ${{ steps.next.outputs.new_release_version }}
+      published: ${{ steps.next.outputs.new_release_published }}
+      notes: ${{ steps.next.outputs.new_release_notes }}
+    steps:
+      # The branch as it is now
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref_name }}
+          fetch-depth: 0
+      - name: The commit to release
+        id: tip
+        run: echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Next version
+        id: next
+        uses: cycjimmy/semantic-release-action@v4
+        with:
+          dry_run: true
+          branches: '["${{ github.ref_name }}"]'
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      # Before an hour of builds: each enabled frontend repository in frontends/registry.json takes a push by
+      # its deploy key (a dry run sends nothing)
+      - name: Enabled frontend repositories
+        if: steps.next.outputs.new_release_published == 'true'
+        env:
+          UNITY_REPOSITORY_KEY: ${{ secrets.UNITY_REPOSITORY_KEY }}
+          GODOT_REPOSITORY_KEY: ${{ secrets.GODOT_REPOSITORY_KEY }}
+          WEB_REPOSITORY_KEY: ${{ secrets.WEB_REPOSITORY_KEY }}
+          UNREAL_REPOSITORY_KEY: ${{ secrets.UNREAL_REPOSITORY_KEY }}
+          CORE_KEY: ${{ secrets.CORE_REPOSITORY_KEY }}
+        run: |
+          mkdir -p "$HOME/.ssh"
+          takes() { # <the secret's name> <its value> <owner/repository> <what a release pushes there>
+            if [ -z "$2" ]; then
+              echo "::error::The secret $1 isn't set: a release pushes $4 to $3, and needs the private half of a deploy key of it that may write"
+              exit 1
+            fi
+            printf '%s\n' "$2" > "$HOME/.ssh/$1"
+            chmod 600 "$HOME/.ssh/$1"
+            if ! GIT_SSH_COMMAND="ssh -i $HOME/.ssh/$1 -o IdentitiesOnly=yes -o StrictHostKeyChecking=accept-new" \
+                git push --dry-run "git@github.com:$3.git" HEAD:refs/heads/release-check; then
+              echo "::error::The key in $1 can't push to $3: it isn't a deploy key of that repository, or it may only read"
+              exit 1
+            fi
+          }
+          while IFS=$'\t' read -r id name repo secret src dst; do
+            takes "$secret" "${!secret:-}" "$repo" "the $name frontend"
+          done < <(node tools/release.mjs --targets)
+          # Optional: this repository's tags go with GITHUB_TOKEN without it
+          if [ -n "$CORE_KEY" ]; then
+            takes CORE_REPOSITORY_KEY "$CORE_KEY" "$GITHUB_REPOSITORY" "the release's tags"
+          fi
+
+  package:
+    name: Package (${{ matrix.platform }})
+    needs: version
+    if: needs.version.outputs.published == 'true'
+    strategy:
+      fail-fast: true
+      matrix:
+        include:
+          - platform: windows-x64
+            os: windows-2025
+          - platform: linux-x64
+            os: ubuntu-24.04
+          - platform: macos-arm64
+            os: macos-latest
+    runs-on: ${{ matrix.os }}
+    env:
+      PURR_VERSION: ${{ needs.version.outputs.version }}
+      CMAKE_C_COMPILER_LAUNCHER: ccache
+      CMAKE_CXX_COMPILER_LAUNCHER: ccache
+      CCACHE_DIR: ${{ github.workspace }}/build/ccache
+      CCACHE_MAXSIZE: 500M
+      CCACHE_COMPILERCHECK: content
+      CCACHE_NODIRECT: 'true'
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.version.outputs.sha }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      # purr-cs, which a Godot .NET project's C# is lowered with, is built into every archive (cmake/package.cmake)
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+
+      # Windows and Linux build with the LLVM purr's built-in clang comes from
+      # (cmake/LLVM.cmake), which builds players' games: the runners' own is
+      # older. clang-toolchain.cmake finds it through LLVM_ROOT.
+      - name: LLVM version
+        run: |
+          version=$(sed -nE 's/^set\(PURR_LLVM_VERSION ([0-9.]+)\).*/\1/p' cmake/LLVM.cmake)
+          test -n "$version"
+          echo "LLVM_VERSION=$version" >> "$GITHUB_ENV"
+      - name: Install tools (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          major=${LLVM_VERSION%%.*}
+          codename=$(lsb_release -cs)
+          bash .github/llvm-key.sh
+          echo "deb https://apt.llvm.org/$codename/ llvm-toolchain-$codename-$major main" | sudo tee /etc/apt/sources.list.d/llvm.list
+          sudo apt-get update
+          sudo apt-get install -y clang-$major lld-$major llvm-$major ninja-build zstd ccache
+          echo "LLVM_ROOT=/usr/lib/llvm-$major" >> "$GITHUB_ENV"
+      - name: Cache LLVM tools (Windows)
+        id: llvm-tools
+        if: runner.os == 'Windows'
+        uses: actions/cache@v4
+        with:
+          path: |
+            C:/llvm/bin/clang.exe
+            C:/llvm/bin/clang++.exe
+            C:/llvm/bin/clang-scan-deps.exe
+            C:/llvm/bin/llvm-ar.exe
+            C:/llvm/bin/llvm-ranlib.exe
+            C:/llvm/bin/llvm-lib.exe
+            C:/llvm/bin/llvm-rc.exe
+            C:/llvm/bin/llvm-windres.exe
+            C:/llvm/bin/llvm-mt.exe
+            C:/llvm/bin/lld.exe
+            C:/llvm/bin/ld.lld.exe
+            C:/llvm/bin/lld-link.exe
+            C:/llvm/bin/wasm-ld.exe
+            C:/llvm/lib/clang
+          key: llvm-tools-v1-Windows-${{ env.LLVM_VERSION }}-${{ hashFiles('cmake/LLVM.cmake', 'cmake/*toolchain.cmake') }}
+      # LLVM's own release, the very archive purr's package unpacks: its
+      # programs and clang's headers.
+      - name: Install tools (Windows)
+        if: runner.os == 'Windows'
+        run: |
+          ninja --version
+          zstd --version
+          if ! command -v ccache >/dev/null 2>&1; then
+            choco install ccache -y --no-progress
+          fi
+          ccache --version
+          if [ '${{ steps.llvm-tools.outputs.cache-hit }}' != true ]; then
+            name="clang+llvm-$LLVM_VERSION-x86_64-pc-windows-msvc"
+            mkdir -p /c/llvm
+            curl -fsSL "https://github.com/llvm/llvm-project/releases/download/llvmorg-$LLVM_VERSION/$name.tar.zst" \
+              | zstd -d -q --long=31 | tar -x -f - -C /c/llvm --strip-components=1 "$name/bin" "$name/lib/clang"
+          fi
+          echo "LLVM_ROOT=C:/llvm" >> "$GITHUB_ENV"
+      - name: Install tools (macOS)
+        if: runner.os == 'macOS'
+        run: |
+          brew install ninja llvm lld zstd ccache
+          echo "LLVM_ROOT=$(brew --prefix llvm)" >> "$GITHUB_ENV"
+          echo "$(brew --prefix lld)/bin" >> "$GITHUB_PATH"
+      # Web builds download wasi-sdk's C library (cmake/wasi-toolchain.cmake),
+      # and MinGW builds llvm-mingw's (cmake/mingw-toolchain.cmake).
+      - uses: actions/cache@v4
+        with:
+          path: build/wasi-sdk-*
+          key: wasi-sdk-${{ runner.os }}-${{ hashFiles('cmake/wasi-toolchain.cmake') }}
+      - uses: actions/cache@v4
+        if: runner.os == 'Windows'
+        with:
+          path: build/llvm-mingw-*
+          key: llvm-mingw-${{ hashFiles('cmake/mingw-toolchain.cmake') }}
+      # What every system's package builds Linux games against (cmake/linux-toolchain.cmake).
+      - uses: actions/cache@v4
+        with:
+          path: build/linux-sysroot-*
+          key: linux-sysroot-${{ runner.os }}-${{ hashFiles('cmake/linux-toolchain.cmake') }}
+      # The package builds clang and lld into purr from LLVM's release (cmake/LLVM.cmake).
+      - uses: actions/cache@v4
+        with:
+          path: build/llvm-[0-9]*
+          key: llvm-${{ runner.os }}-${{ hashFiles('cmake/LLVM.cmake') }}
+      # On macOS, LLVM's libraries are bitcode, which lld compiles as it links
+      # purr (minutes); its cache keeps that work between runs.
+      - uses: actions/cache@v4
+        if: runner.os == 'macOS'
+        with:
+          path: build/package/lto-cache
+          key: lto-1-${{ hashFiles('cmake/LLVM.cmake', 'compiler/cli/llvm/cc.cpp') }}
+          restore-keys: lto-1-
+      - name: Cache compiled objects
+        id: compiled-objects
+        uses: actions/cache/restore@v4
+        with:
+          path: build/ccache
+          key: ccache-${{ runner.os }}-${{ runner.arch }}-package-${{ env.LLVM_VERSION }}-${{ github.sha }}
+          restore-keys: ccache-${{ runner.os }}-${{ runner.arch }}-package-${{ env.LLVM_VERSION }}-
+
+      # The package's halves: purr itself with clang inside, the platform layer
+      # for this system (on Windows, MinGW's, which its games are built for),
+      # for the web, for Linux where this isn't it, and for each Android CPU
+      # with the runner's NDK (ANDROID_NDK_HOME).
+      - name: Package
+        run: |
+          # MinGW stages its tools before the native tools replace them.
+          if [ "$RUNNER_OS" = Windows ]; then
+            cmake --preset mingw-release -DPURR_VERSION="$PURR_VERSION"
+            cmake --build --preset mingw-release --target purr_cli purrls purr_platform
+          fi
+          cmake --preset package -DPURR_VERSION="$PURR_VERSION"
+          targets=(purr_cli purrls)
+          if [ "$RUNNER_OS" != Windows ]; then targets+=(purr_platform); fi
+          cmake --build --preset package --target "${targets[@]}"
+          cmake --preset web-package -DPURR_VERSION="$PURR_VERSION"
+          cmake --build --preset web-package --target purr_platform
+          if [ "$RUNNER_OS" != Linux ]; then
+            cmake --preset linux-release -DPURR_VERSION="$PURR_VERSION"
+            cmake --build --preset linux-release --target purr_platform
+          fi
+          for abi in arm64 x86_64; do
+            cmake --preset android-package-$abi
+            cmake --build --preset android-package-$abi --target purr_platform
+          done
+          cmake -DNAME=purr-${{ matrix.platform }} -DZIP=ON -P cmake/package.cmake
+      # The Godot addon's extension for this system (godot/extension), plus Android ABIs on Linux and iOS arm64 on macOS:
+      # the release puts every platform's library in the addon's bin/
+      - name: The Godot extension
+        run: |
+          cmake --build --preset package --target purr_godot_addon
+          if [ "$RUNNER_OS" = Linux ]; then
+            for abi in arm64 x86_64; do
+              cmake --build --preset android-package-$abi --target purr_godot
+              cp build/android-package-$abi/godot/extension/purr_godot.android.$abi.so build/package/godot/addons/purr/bin/
+            done
+          fi
+          if [ "$RUNNER_OS" = macOS ]; then
+            cmake --preset ios-device -DPURR_VERSION="$PURR_VERSION"
+            cmake --build --preset ios-device --target purr_godot
+            cp build/ios-device/godot/extension/libpurr_godot.ios.arm64.a build/package/godot/addons/purr/bin/
+          fi
+          ls -l build/package/godot/addons/purr/bin
+      # What Unreal's plugin loads to run a match (unreal/native)
+      - name: The Unreal plugin's library
+        run: |
+          cmake --build --preset package --target purr_unreal
+          mkdir -p build/unreal-library
+          find build/package -type f \( -name purr_unreal.dll -o -name libpurr_unreal.so -o -name libpurr_unreal.dylib \) -exec cp {} build/unreal-library/ \;
+          ls -l build/unreal-library
+      # A file built on a newer system than a player's doesn't start there, and
+      # nothing on this machine would say so.
+      - name: The systems it runs on
+        run: node tools/oldest_systems.mjs build/dist/purr build/package/godot/addons/purr/bin build/unreal-library
+      # The archive, unpacked as a user's editor unpacks it, builds a game. The
+      # editor's .NET writes a symbolic link as a file holding its target's name,
+      # so an archive has none.
+      - name: Try the package
+        run: |
+          links=$(find build/dist/purr -type l)
+          if [ -n "$links" ]; then
+            echo "::error::The package has symbolic links, which Unity's editor can't unpack: $links"
+            exit 1
+          fi
+          mkdir -p build/unpacked
+          (cd build/unpacked && cmake -E tar xf ../dist/purr-${{ matrix.platform }}.zip)
+          purr=build/unpacked/bin/purr
+          said=$("$purr" --version | head -1)
+          echo "$said"
+          case "$said" in "purr $PURR_VERSION"*) ;; *) echo "::error::The package's purr says '$said', not purr $PURR_VERSION"; exit 1 ;; esac
+          # Godot C#'s compiler, run from beside purr as the addon runs it
+          cmake "-DPURR_CS=$PWD/build/unpacked/bin/purr-cs.dll" -P compiler/cli/tests/package_purr_cs.cmake
+          mkdir -p build/try
+          printf 'singleton Count { int n; }\nsystem Tick(mut Count c) { c.n += 1; }\nscene Main { }\n' > build/try/main.purr
+          "$purr" build build/try
+          "$purr" build build/try --distribution --web
+          # A Godot .NET project's simulated C#, lowered by the archive's purr-cs as the addon runs it (dotnet beside
+          # it), then checked by the archive's purr: the C# path a release once shipped without
+          dotnet build/unpacked/bin/purr-cs.dll --host godot compiler/csharp/tests-godot/basic-identity \
+            -o build/try-csharp/game.purr
+          "$purr" schedule build/try-csharp
+          # Linux games and servers, which every system's package builds: run here on Linux, and the one kept by the
+          # oldest systems' job
+          node compiler/cli/tests/linux_test.mjs --purr "$purr"
+          "$purr" build build/try --linux --distribution -o build/tried/built-on-${{ matrix.platform }}/game
+          PURR_TEST_PACKAGE_VERSION="$PURR_VERSION" node --test --test-name-pattern="^the packaged CLI" tools/install.test.mjs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: purr-${{ matrix.platform }}
+          path: build/dist/purr-${{ matrix.platform }}.zip
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 1 # Only the release job reads them, and they count against the account's storage
+      - uses: actions/upload-artifact@v4
+        with:
+          name: godot-${{ matrix.platform }}
+          path: build/package/godot/addons/purr/bin/*purr_godot.*
+          if-no-files-found: error
+          retention-days: 1
+      - uses: actions/upload-artifact@v4
+        with:
+          name: unreal-${{ matrix.platform }}
+          path: build/unreal-library/
+          if-no-files-found: error
+          retention-days: 1
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tried-${{ matrix.platform }}
+          path: build/tried/
+          if-no-files-found: error
+          retention-days: 1
+      - name: Save compiled objects
+        if: always() && !cancelled() && steps.compiled-objects.outputs.cache-primary-key != '' && steps.compiled-objects.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: build/ccache
+          key: ${{ steps.compiled-objects.outputs.cache-primary-key }}
+
+  # The archives on the oldest systems there are to try them on, with no
+  # compiler: each builds games and runs them, and Linux runs what the other
+  # systems' packages built for it. Nothing GitHub has is macOS 14 or 12, which
+  # purr and its games are for: those are only read from the files, above.
+  oldest:
+    name: On ${{ matrix.system }}
+    needs: [version, package]
+    if: needs.version.outputs.published == 'true'
+    strategy:
+      fail-fast: true
+      matrix:
+        include:
+          - system: Debian 11
+            os: ubuntu-24.04
+            image: debian:11
+            platform: linux-x64
+          - system: Ubuntu 20.04
+            os: ubuntu-24.04
+            image: ubuntu:20.04
+            platform: linux-x64
+          - system: macOS 15
+            os: macos-15
+            platform: macos-arm64
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.version.outputs.sha }}
+          sparse-checkout: .github
+      - uses: actions/download-artifact@v4
+        with:
+          name: purr-${{ matrix.platform }}
+          path: dist
+      - uses: actions/download-artifact@v4
+        if: matrix.image
+        with:
+          pattern: tried-*
+          path: tried
+          merge-multiple: true
+      - name: Build and run games
+        run: |
+          unzip -q dist/purr-${{ matrix.platform }}.zip -d purr
+          if [ -n '${{ matrix.image }}' ]; then
+            docker run --rm -v "$PWD:/here" -w /here '${{ matrix.image }}' sh .github/try-package.sh purr tried
+          else
+            sh .github/try-package.sh purr
+          fi
+
+  # A phone and a new Mac play the same match as a PC (cmake/cpu_tests.cmake):
+  # the tests that pin a simulation's bits, on an ARM Linux machine, which costs
+  # a tenth of a Mac's minutes.
+  arm:
+    name: The same match on ARM
+    needs: version
+    if: needs.version.outputs.published == 'true'
+    runs-on: ubuntu-24.04-arm
+    env:
+      CMAKE_C_COMPILER_LAUNCHER: ccache
+      CMAKE_CXX_COMPILER_LAUNCHER: ccache
+      CCACHE_DIR: ${{ github.workspace }}/build/ccache
+      CCACHE_MAXSIZE: 500M
+      CCACHE_COMPILERCHECK: content
+      CCACHE_NODIRECT: 'true'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.version.outputs.sha }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '^24.22.1'
+          check-latest: true
+      - name: Install tools
+        run: |
+          version=$(sed -nE 's/^set\(PURR_LLVM_VERSION ([0-9.]+)\).*/\1/p' cmake/LLVM.cmake)
+          major=${version%%.*}
+          codename=$(lsb_release -cs)
+          bash .github/llvm-key.sh
+          echo "deb https://apt.llvm.org/$codename/ llvm-toolchain-$codename-$major main" | sudo tee /etc/apt/sources.list.d/llvm.list
+          sudo apt-get update
+          sudo apt-get install -y clang-$major lld-$major llvm-$major ninja-build zstd ccache
+          echo "LLVM_ROOT=/usr/lib/llvm-$major" >> "$GITHUB_ENV"
+      - name: Cache compiled objects
+        uses: actions/cache@v4
+        with:
+          path: build/ccache
+          key: ccache-arm-${{ hashFiles('cmake/LLVM.cmake') }}-${{ needs.version.outputs.sha }}
+          restore-keys: ccache-arm-${{ hashFiles('cmake/LLVM.cmake') }}-
+      - name: Build and test
+        run: |
+          cmake --preset release
+          cmake --build --preset release --target purr_cpu_tests
+          ctest --preset release -j "$(nproc)" --timeout 900 --no-tests=error -R "$(cat build/release/cpu_tests.txt)"
+
+  release:
+    name: Release
+    needs: [version, package, oldest, arm]
+    if: needs.version.outputs.published == 'true'
+    runs-on: ubuntu-24.04
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      UNITY_REPOSITORY_KEY: ${{ secrets.UNITY_REPOSITORY_KEY }}
+      GODOT_REPOSITORY_KEY: ${{ secrets.GODOT_REPOSITORY_KEY }}
+      WEB_REPOSITORY_KEY: ${{ secrets.WEB_REPOSITORY_KEY }}
+      UNREAL_REPOSITORY_KEY: ${{ secrets.UNREAL_REPOSITORY_KEY }}
+      CORE_KEY: ${{ secrets.CORE_REPOSITORY_KEY }}
+      VERSION: ${{ needs.version.outputs.version }}
+      SHA: ${{ needs.version.outputs.sha }}
+      NOTES: ${{ needs.version.outputs.notes }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.version.outputs.sha }}
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: '{purr,godot,unreal}-*'
+          path: dist
+          merge-multiple: true
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Publish
+        run: |
+          tag="v$VERSION"
+          mark="purr-v$VERSION"
+          mkdir -p "$HOME/.ssh"
+          # This repository's tags: by its deploy key where there's one (see the top), else by GITHUB_TOKEN
+          here() { git push origin "$@"; }
+          if [ -n "$CORE_KEY" ]; then
+            printf '%s\n' "$CORE_KEY" > "$HOME/.ssh/core"
+            chmod 600 "$HOME/.ssh/core"
+            here() {
+              GIT_SSH_COMMAND="ssh -i $HOME/.ssh/core -o IdentitiesOnly=yes -o StrictHostKeyChecking=accept-new" \
+                git push "git@github.com:$GITHUB_REPOSITORY.git" "$@"
+            }
+          fi
+          # The mark is the last thing a release pushes: with it there, this version is released
+          if [ -n "$(git ls-remote origin "refs/tags/$mark")" ]; then
+            echo "purr $VERSION is released already."
+            exit 0
+          fi
+          printf '%s\n' "$NOTES" > "$RUNNER_TEMP/notes.md"
+          printf '%s\n\n%s\n' "$VERSION" "$NOTES" > "$RUNNER_TEMP/message.txt"
+          # The version, the archives' hashes and the extension's libraries, written into the package and the addon
+          # before anything is pushed: a file a system's build didn't give ends the release here
+          node tools/release.mjs "$VERSION" dist
+          # What an attempt that stopped half way left of this version here; the package's tag is moved below
+          gh release delete "$tag" --repo "$GITHUB_REPOSITORY" --yes 2>/dev/null || true
+          here ":refs/tags/$tag" 2>/dev/null || true
+
+          # The Godot addon so written, as addons/purr in a zip: what the PurrNet Packages window in Godot installs,
+          # through purrnet.dev, which hands a Godot package the zip named for its addon folder (purr-, purrnet-).
+          # The window itself is a package too: downloaded once from its purrnet.dev page, then it updates itself
+          (cd godot && zip -qr "../dist/purr-godot-addon.zip" addons/purr)
+          (cd godot && zip -qr "../dist/purrnet-godot-addon.zip" addons/purrnet)
+          # Unreal's two plugins the same way, each as its folder of a project's Plugins
+          (cd unreal && zip -qr "../dist/purr-unreal-plugin.zip" Purr)
+          (cd unreal && zip -qr "../dist/purrnet-unreal-plugin.zip" PurrNet)
+          # Ready-to-open samples are separate downloads. Each carries this release's Cheetah plugin.
+          for engine in godot unreal; do
+            sample="$RUNNER_TEMP/$engine-arena"
+            node tools/release.mjs --lay-sample "$engine" "$sample"
+            (cd "$sample" && zip -qr "$GITHUB_WORKSPACE/dist/purr-$engine-arena.zip" .)
+          done
+
+          # The archives and the addon, on this repository's release of the commit that was built
+          git tag "$tag" "$SHA"
+          here "refs/tags/$tag"
+          gh release create "$tag" --repo "$GITHUB_REPOSITORY" --verify-tag --title "$tag" \
+            --notes-file "$RUNNER_TEMP/notes.md" dist/purr-windows-x64.zip dist/purr-linux-x64.zip dist/purr-macos-arm64.zip \
+            dist/purr-godot-addon.zip dist/purrnet-godot-addon.zip \
+            dist/purr-unreal-plugin.zip dist/purrnet-unreal-plugin.zip \
+            dist/purr-godot-arena.zip dist/purr-unreal-arena.zip
+
+          # A folder of this tree as the next commit of a repository of its own, tagged, the release's notes in
+          # the commit's message (a deploy key pushes, and makes no GitHub release)
+          give() { # <the frontend, its key's file> <owner/repository>
+            local clone="$RUNNER_TEMP/give/$2"
+            export GIT_SSH_COMMAND="ssh -i $HOME/.ssh/$1 -o IdentitiesOnly=yes -o StrictHostKeyChecking=accept-new"
+            rm -rf "$clone"
+            git clone --quiet "git@github.com:$2.git" "$clone"
+            # Its main, whichever branch the repository opens on; a repository with nothing in it has none yet
+            git -C "$clone" checkout --quiet -B main origin/main 2>/dev/null || true
+            find "$clone" -mindepth 1 -maxdepth 1 ! -name .git -exec rm -rf {} +
+            node tools/release.mjs --lay "$1" "$clone"
+            git -C "$clone" config user.name "github-actions[bot]"
+            git -C "$clone" config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git -C "$clone" add -A
+            git -C "$clone" commit --quiet --allow-empty -F "$RUNNER_TEMP/message.txt"
+            git -C "$clone" tag -f "$tag"
+            git -C "$clone" push --quiet origin HEAD:refs/heads/main
+            git -C "$clone" push --quiet --force origin "refs/tags/$tag"
+          }
+          # Build Web packages' dist/ before publishing web/packages to Cheetah-Web
+          (cd web && npm ci && npm run build && rm -f packages/*/tsconfig.tsbuildinfo)
+
+          # Push each enabled frontend from frontends/registry.json to its own repository, tagged v<version>
+          while IFS=$'\t' read -r id name repo secret src dst; do
+            printf '%s\n' "${!secret}" > "$HOME/.ssh/$id"
+            chmod 600 "$HOME/.ssh/$id"
+            give "$id" "$repo"
+          done < <(node tools/release.mjs --targets)
+
+          git tag "$mark" "$SHA"
+          here "refs/tags/$mark"

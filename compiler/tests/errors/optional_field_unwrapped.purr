@@ -1,0 +1,4 @@
+// expect: 'item' is int?, which may be nothing, so unwrap it first
+struct Slot { int? item; }
+int Next(Slot slot) { return slot.item + 1; }
+scene Main { }

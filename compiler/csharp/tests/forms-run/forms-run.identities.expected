@@ -1,0 +1,44 @@
+{ "version": 1, "assembly": "Game",
+  "identities": [
+    { "name": "Forms", "class": "Forms", "file": "Forms.cs", "line": 19, "transform": false,
+      "fields": [
+        { "name": "ticks", "key": "ticks", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "loops", "key": "loops", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "skipped", "key": "skipped", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "spread", "key": "spread", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "picked", "key": "picked", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "sized", "key": "sized", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "shapeScore", "key": "shapeScore", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "least", "key": "least", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "most", "key": "most", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "first", "key": "first", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "second", "key": "second", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "nested", "key": "nested", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "range", "key": "range", "kind": "state", "serialized": false, "shape": 1 },
+        { "name": "pairs", "key": "pairs", "kind": "state", "serialized": true, "shape": 2 },
+        { "name": "listed", "key": "listed", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "counted", "key": "counted", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "factorial", "key": "factorial", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "stepped", "key": "stepped", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "laneSum", "key": "laneSum", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "lowest", "key": "lowest", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "texts", "key": "texts", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "chained", "key": "chained", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "chainedToo", "key": "chainedToo", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "halved", "key": "halved", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "kept", "key": "kept", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "hopped", "key": "hopped", "kind": "state", "serialized": true, "shape": 0 }
+      ],
+      "requires": [],
+      "methods": [{ "purr": "Forms_Count", "method": "Count", "kind": "simulate", "line": 24 }, { "purr": "Forms_Loops", "method": "Loops", "kind": "simulate", "line": 34 }, { "purr": "Forms_Switches", "method": "Switches", "kind": "simulate", "line": 68 }, { "purr": "Forms_Tuples", "method": "Tuples", "kind": "simulate", "line": 125 }, { "purr": "Forms_Pairs", "method": "Pairs", "kind": "simulate", "line": 144 }, { "purr": "Forms_Functions", "method": "Functions", "kind": "simulate", "line": 158 }, { "purr": "Forms_Refs", "method": "Refs", "kind": "simulate", "line": 175 }, { "purr": "Forms_Texts", "method": "Texts", "kind": "simulate", "line": 199 }, { "purr": "Forms_Chained", "method": "Chained", "kind": "simulate", "line": 212 }, { "purr": "Forms_Stepped", "method": "Stepped", "kind": "simulate", "line": 232 }],
+      "commands": [] }
+  ],
+  "shapes": [
+    { "form": "number", "type": "int" },
+    { "form": "struct", "type": "System.ValueTuple", "cs": "System.ValueTuple`2", "fields": [{ "name": "low", "key": "low", "shape": 0 }, { "name": "high", "key": "high", "shape": 0 }] },
+    { "form": "list", "type": "List<System.ValueTuple>", "element": 1 }
+  ],
+  "enums": [],
+  "classes": [
+    { "name": "Game", "class": "Game", "file": "Game.cs", "line": 8, "methods": [{ "purr": "Game_Setup", "method": "Setup", "kind": "on", "line": 11 }], "commands": [] }
+  ] }

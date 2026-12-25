@@ -1,0 +1,3 @@
+// expect: a callable field must be local
+scene Main;
+singleton State { Func<float2, float> distance; }

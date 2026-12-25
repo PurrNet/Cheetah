@@ -1,0 +1,5 @@
+// expect: a sharded match can't use Scene.Keep yet, because its scenes are on several shards. Keep the entity's state in a singleton
+settings { shards = true; reach = 64; }
+scene Main { }
+component Manager { }
+event(EarlySpawned) Kept(with Manager) { Scene.Keep(this); }

@@ -1,0 +1,44 @@
+settings
+{
+    title = "Fader";
+    tickRate = 10;
+    maxPlayers = 1;
+}
+
+component Fader
+{
+    int ticks;
+    float fade;
+    float rate;
+    bool faded;
+}
+
+[Tick]
+system Fader_Tick(mut Fader fader, Time.Scale timeScale)
+{
+    fader.ticks += 1;
+    if (fader.ticks == 2) Fader_Fade(fader, 3);
+    fader.rate = timeScale.value;
+    Debug.Log("tick");
+    Debug.Log($"{fader.ticks}");
+    Debug.Log("Warning: " + $"{fader.ticks} of {fader.rate:F1}");
+}
+
+scene Main { }
+
+event(EarlySpawned) Support_Setup(with Main)
+{
+    Spawn(Fader);
+}
+
+async void Fader_Fade(mut Fader fader, int steps)
+{
+    mut int steps2 = steps;
+    while (steps2 > 0)
+    {
+        steps2 -= 1;
+        fader.fade += 0.5;
+        await Wait.Ticks(1);
+    }
+    fader.faded = true;
+}

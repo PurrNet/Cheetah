@@ -1,0 +1,26 @@
+{ "version": 1, "assembly": "Game",
+  "identities": [
+    { "name": "Freezer", "class": "Freezer", "file": "Freezer.cs", "line": 14, "transform": false,
+      "fields": [
+        { "name": "ticks", "key": "ticks", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "constraints", "key": "constraints", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "bits", "key": "bits", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "frozen", "key": "frozen", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "xLocked", "key": "xLocked", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "place", "key": "place", "kind": "state", "serialized": true, "shape": 2 },
+        { "name": "moving", "key": "moving", "kind": "state", "serialized": true, "shape": 2 },
+        { "name": "rb", "key": "rb", "kind": "unity", "serialized": false, "own": true }
+      ],
+      "requires": ["Box3D.Body", "Box3D.BodySettings"],
+      "methods": [{ "purr": "Freezer_FixedUpdate", "method": "FixedUpdate", "kind": "simulate", "line": 27 }, { "purr": "Freezer_Watch", "method": "Watch", "kind": "simulate", "line": 52 }],
+      "commands": [] }
+  ],
+  "shapes": [
+    { "form": "number", "type": "int" },
+    { "form": "bool", "type": "bool" },
+    { "form": "float3", "type": "float3", "cs": "UnityEngine.Vector3" }
+  ],
+  "enums": [],
+  "classes": [
+    { "name": "Rules", "class": "Rules", "file": "Rules.cs", "line": 15, "methods": [{ "purr": "Rules_Setup", "method": "Setup", "kind": "on", "line": 18 }], "commands": [] }
+  ] }

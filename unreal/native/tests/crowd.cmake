@@ -1,0 +1,17 @@
+# purr_unreal_crowd: ten thousand simulated Actors built as a packaged game is, then a frame of them measured (crowd.c)
+file(REMOVE_RECURSE "${OUT}")
+execute_process(COMMAND "${LOWER}" unreal "${GAME}/Source" -o "${OUT}/game" --title Crowd RESULT_VARIABLE code OUTPUT_VARIABLE said
+    ERROR_VARIABLE said TIMEOUT 60)
+if(NOT code EQUAL 0)
+    message(FATAL_ERROR "purr didn't make the crowd's C++ a game (${code}):\n${said}")
+endif()
+file(COPY "${GAME}/rig.purr" DESTINATION "${OUT}/game")
+execute_process(COMMAND "${PURR}" unity "${OUT}/game" -o "${OUT}/built" --release RESULT_VARIABLE code OUTPUT_VARIABLE said
+    ERROR_VARIABLE said TIMEOUT 200)
+if(NOT code EQUAL 0)
+    message(FATAL_ERROR "purr didn't build the crowd (${code}):\n${said}")
+endif()
+execute_process(COMMAND "${CROWD}" "${LIBRARY}" "${OUT}/built" RESULT_VARIABLE code TIMEOUT 120)
+if(NOT code EQUAL 0)
+    message(FATAL_ERROR "the crowd failed (${code}): its output is above")
+endif()

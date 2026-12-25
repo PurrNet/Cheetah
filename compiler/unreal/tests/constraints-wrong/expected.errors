@@ -1,0 +1,110 @@
+Wrong.h:21:43: error: PUE0004: FSnapped can't keep Which: a Physics Constraint is named by the class that has it
+   21 | 	UPROPERTY() UPhysicsConstraintComponent* Which = nullptr;
+      | 	                                         ^
+      = note: write UPROPERTY() UPhysicsConstraintComponent* Which; in the ASimulatedActor, and keep that Actor here
+Wrong.h:35:35: error: PUE0003: a COMMAND can't be sent a Physics Constraint, which its Actor names
+   35 | 	COMMAND(WithOwnership) void Snap(UPhysicsConstraintComponent* Which) { Which->BreakConstraint(); }
+      | 	                                 ^
+      = note: send the Actor, or which of them is meant, and have it take its own: a UPROPERTY of the class's, as Door->Hinge
+Wrong.h:38:2: error: PUE0014: Hinge is a component of the Actor's, and stays the same one
+   38 | 	ON_CHANGED(Hinge) void Swapped() {}
+      | 	^
+      = note: read the constraint in a SIMULATE method, and keep what you compare in a UPROPERTY
+Wrong.cpp:5:2: error: PUE0006: a UPROPERTY of a Physics Constraint is the one its class or Details gives it, and simulated code can't make it another
+    5 | 	Hinge = Hinges[0];
+      | 	^
+      = note: keep it in a local: UPhysicsConstraintComponent* Held = bLeft ? Left : Right;, or a bool that says which
+Wrong.cpp:6:8: error: PUE0006: a UPROPERTY of a Physics Constraint is the one its class or Details gives it, and simulated code can't make it another
+    6 | 	Hinges[0] = Hinge;
+      | 	      ^
+      = note: keep it in a local: UPhysicsConstraintComponent* Held = bLeft ? Left : Right;, or a bool that says which
+Wrong.cpp:7:2: error: PUE0006: a UPROPERTY of a Physics Constraint is the one its class or Details gives it, and simulated code can't make it another
+    7 | 	Hinges.Add(Hinge);
+      | 	^
+      = note: keep it in a local: UPhysicsConstraintComponent* Held = bLeft ? Left : Right;, or a bool that says which
+Wrong.cpp:8:9: error: PUE0006: a UPROPERTY of a Physics Constraint is the one its class or Details gives it, and simulated code can't make it another
+    8 | 	Other->Hinge = nullptr;
+      | 	       ^
+      = note: keep it in a local: UPhysicsConstraintComponent* Held = bLeft ? Left : Right;, or a bool that says which
+Wrong.cpp:15:9: error: PUE0007: a UPhysicsConstraintComponent has no ConstraintInstance in simulated code
+   15 | 	Hinge->ConstraintInstance.SetAngularVelocityTarget(FVector(1, 0, 0));
+      | 	       ^
+      = note: call the component itself, which has the same names: Hinge->SetAngularVelocityTarget(...), Hinge->SetAngularSwing1Limit(ACM_Limited, 45)
+Wrong.cpp:16:9: error: PUE0007: a UPhysicsConstraintComponent has no SetLinearPlasticity in simulated code
+   16 | 	Hinge->SetLinearPlasticity(true, 1);
+      | 	       ^
+      = note: the match's joints don't give way for good. Read GetConstraintForce, and move the target: SetLinearPositionTarget(...)
+Wrong.cpp:17:9: error: PUE0007: a UPhysicsConstraintComponent has no SetAngularVelocityTargt in simulated code
+   17 | 	Hinge->SetAngularVelocityTargt(FVector(1, 0, 0));
+      | 	       ^
+      = note: did you mean 'SetAngularVelocityTarget'?
+Wrong.cpp:18:9: error: PUE0005: it takes 2 values, not 1
+   18 | 	Hinge->SetAngularSwing1Limit(ACM_Limited);
+      | 	       ^
+Wrong.cpp:19:31: error: PUE0005: write ACM_Free, ACM_Limited or ACM_Locked here
+   19 | 	Hinge->SetAngularSwing1Limit(LCM_Limited, 45);
+      | 	                             ^
+      = note: for one of two, write a line for each: if (bLoose) ... else ...
+Wrong.cpp:20:42: error: PUE0005: write ACM_Free, ACM_Limited or ACM_Locked here
+   20 | 	Hinge->SetAngularSwing1Limit(Turned > 1 ? ACM_Free : ACM_Locked, 45);
+      | 	                                        ^
+      = note: for one of two, write a line for each: if (bLoose) ... else ...
+Wrong.cpp:21:29: error: PUE0005: write EAngularDriveMode::SLERP or EAngularDriveMode::TwistAndSwing here
+   21 | 	Hinge->SetAngularDriveMode(Turned);
+      | 	                           ^
+Wrong.cpp:22:9: error: PUE0007: a UPhysicsConstraintComponent has no OnConstraintBroken in simulated code
+   22 | 	Hinge->OnConstraintBroken.AddDynamic(this, &AWrong::Assigns);
+      | 	       ^
+      = note: write a method of the Actor's marked ON(ConstraintBroken), which both of the two hear
+Wrong.cpp:23:9: error: PUE0007: a UPhysicsConstraintComponent has no ConstraintActor1 in simulated code
+   23 | 	Hinge->ConstraintActor1 = this;
+      | 	       ^
+      = note: write SetConstrainedComponents(Box, NAME_None, Other->Box, NAME_None), with a component of each of the two Actors
+Wrong.cpp:24:9: error: PUE0007: a UPhysicsConstraintComponent has no Turned in simulated code
+   24 | 	Hinge->Turned = 3;
+      | 	       ^
+Wrong.cpp:25:27: error: PUE0005: a UPhysicsConstraintComponent* isn't a ASimulatedActor*
+   25 | 	ASimulatedActor* Actor = Hinge;
+      | 	                         ^
+      = note: a constraint is no Actor: Hinge->GetOwner() is the Actor it's on, and GetOwner<ASimulatedActor>() that as one, or nullptr
+Wrong.cpp:26:17: error: PUE0005: a Physics Constraint is only that in simulated code, so there's nothing to Cast
+   26 | 	AWrong* Same = Cast<AWrong>(Hinge);
+      | 	               ^
+      = note: the Actor it's on is Hinge->GetOwner(), and GetOwner<AWrong>() that as one, or nullptr
+Wrong.cpp:27:2: error: PUE0005: Match::Spawn takes the simulated class to put in the match: Match::Spawn<ABullet>(Location), or a TSubclassOf: Match::Spawn(Class, Location)
+   27 | 	Match::Spawn<UPhysicsConstraintComponent>(FVector(0, 0, 0));
+      | 	^
+      = note: UPhysicsConstraintComponent is a part of an Actor: spawn the Actor that has it
+Wrong.cpp:32:50: error: PUE0005: a component of one of the two Actors goes here, each of which is one body in the match: a UPROPERTY of it, as Door->Box
+   32 | 	Hinge->SetConstrainedComponents(Box, NAME_None, Other, NAME_None);
+      | 	                                                ^
+      = note: Cast<UPrimitiveComponent>(Door->GetRootComponent()) is one of any Actor's, Hit.GetComponent() one of what a trace met, and nullptr leaves that end as it is
+Wrong.cpp:33:44: error: PUE0006: an Actor is one body in the match, with none of its bones': write NAME_None here
+   33 | 	Hinge->SetConstrainedComponents(Box, TEXT("hand"), Other->Box, NAME_None);
+      | 	                                          ^
+Wrong.cpp:34:50: error: PUE0005: a component of one of the two Actors goes here, each of which is one body in the match: a UPROPERTY of it, as Door->Box
+   34 | 	Hinge->SetConstrainedComponents(Box, NAME_None, Hinge, NAME_None);
+      | 	                                                ^
+      = note: Cast<UPrimitiveComponent>(Door->GetRootComponent()) is one of any Actor's, Hit.GetComponent() one of what a trace met, and nullptr leaves that end as it is
+Wrong.cpp:36:28: error: PUE0005: it gives two FVectors, its force and its torque: FVector Force, Torque; Hinge->GetConstraintForce(Force, Torque);
+   36 | 	Hinge->GetConstraintForce(Force, Torque);
+      | 	                          ^
+Wrong.cpp:37:9: error: PUE0005: it takes 1 value, not 2
+   37 | 	Hinge->SetWorldLocation(FVector(0, 0, 0), true);
+      | 	       ^
+Wrong.cpp:43:2: error: PUE0002: a UOwnHinge is a UPhysicsConstraintComponent in the match, which can't tell it from the others
+   43 | 	GetComponents(Owns);
+      | 	^
+      = note: look for UPhysicsConstraintComponent, or keep the ones meant in a UPROPERTY() TArray<UPhysicsConstraintComponent*>
+Wrong.cpp:44:24: error: PUE0002: a UOwnHinge is a UPhysicsConstraintComponent in the match, which can't tell it from the others
+   44 | 	for (UOwnHinge* One : Match::FindAll<UOwnHinge>()) One->BreakConstraint();
+      | 	                      ^
+      = note: look for UPhysicsConstraintComponent, or keep the ones meant in a UPROPERTY() TArray<UPhysicsConstraintComponent*>
+Wrong.cpp:46:46: error: PUE0005: UPhysicsConstraintComponent isn't in the match, so there's none to find: the class goes here of a simulated Actor
+   46 | 	UGameplayStatics::GetAllActorsOfClass(this, UPhysicsConstraintComponent::StaticClass(), All);
+      | 	                                            ^
+      = note: for an Actor's component, go through all that have one: for (UPhysicsConstraintComponent* One : Match::FindAll<UPhysicsConstraintComponent>())
+Wrong.h:37:37: error: PUE0003: a VIEW_CALL can't be handed UPhysicsConstraintComponent* Which
+   37 | 	VIEW_CALL() UFUNCTION() void Shows(UPhysicsConstraintComponent* Which) {}
+      | 	                                   ^
+      = note: it takes numbers, bool, enums, FString, FName, vectors, rotators, FLinearColor, FColor, FPlayerID, pointers to simulated Actors and USTRUCTs of those but text. For more, send an event (a USTRUCT that derives from FMatchEvent) and hear it in an ON(Event, Local) UFUNCTION() method

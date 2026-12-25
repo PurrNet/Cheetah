@@ -1,0 +1,98 @@
+// A Godot 2D level as the Godot addon lowers it (godot2d_test.c): in Godot's units, pixels,
+// with Box2D told a meter is 100 of them (UseLengthUnits) and the world's speeds and gravity Godot's. The level is
+// tilemaps.purr's, its tiles 64 pixels: 125 columns of 8, 6, 8 or 10 tiles, five columns a step, y down as Godot's is,
+// so the ground's top is at y = 0 and the columns go up to y = -64 times their height. 300 crates of 64 pixels, a
+// RigidBody2D's with Godot's defaults (friction 1, damping 0.1 and 1 added to none of their own, sleep under 2 pixels
+// a second), are dropped onto it. The level is in one of three forms:
+//   0 merged: a TileMapLayer as the build gives it, its full tiles merged into 14 rectangles, one static body's boxes;
+//   1 tiles: the same TileMapLayer a box a tile, unmerged (as Godot's own physics has a TileMapLayer's tiles);
+//   2 bodies: a StaticBody2D a tile, each with its CollisionShape2D (1,000 bodies).
+
+using Box2D;
+
+scene Main { }
+
+component Crate { }
+
+singleton Level
+{
+    int form;
+    int crates = 300;
+    bool built;
+}
+
+int Height(int column)
+{
+    int step = (column / 5) % 4;
+    if (step == 1) return 6;
+    if (step == 3) return 10;
+    return 8;
+}
+
+// The merged level's rectangles, in tiles, as PurrBuild2D.merge_cells makes them of this level (each row's runs of
+// tiles, a run joined with the same run in the row below): x, y (the top row, counted up from the ground), w, h
+List<int4> Merged()
+{
+    return [
+        int4(0, 0, 125, 6),
+        int4(0, 6, 5, 2), int4(10, 6, 15, 2), int4(30, 6, 15, 2), int4(50, 6, 15, 2), int4(70, 6, 15, 2), int4(90, 6, 15, 2), int4(110, 6, 15, 2),
+        int4(15, 8, 5, 2), int4(35, 8, 5, 2), int4(55, 8, 5, 2), int4(75, 8, 5, 2), int4(95, 8, 5, 2), int4(115, 8, 5, 2)
+    ];
+}
+
+// A rectangle of tiles' middle, in pixels, y down
+float2 Middle(int x, int y, int w, int h)
+{
+    return float2(64.0 * x + 32.0 * w, -64.0 * y - 32.0 * h);
+}
+
+// Before each step, as a match that joins from a snapshot never had the event below
+[Before(PhysicsStages.Step)]
+system Pixels()
+{
+    UseLengthUnits(100.0);
+}
+
+event(EarlySpawned) Godot(with Main, mut Physics physics)
+{
+    physics.gravity = float2(0.0, 980.0);
+    physics.contactSpeed = 300.0;
+    physics.bounceSpeed = 100.0;
+    physics.hitSpeed = 100.0;
+}
+
+system Build(mut Level level)
+{
+    if (level.built) return;
+    level.built = true;
+    mut Entity ground = default;
+    if (level.form == 0)
+    {
+        var rects = Merged();
+        for (int i = 0; i < rects.count; i++)
+        {
+            var r = rects[i];
+            var box = Box { size = float2(64.0 * r.z, 64.0 * r.w), offset = Middle(r.x, r.y, r.z, r.w), friction = 1.0 };
+            if (i == 0)
+                ground = Spawn(Body { type = BodyType.Static }, box);
+            else
+                Spawn(Part { of = ground }, box);
+        }
+    }
+    for (int column = 0; column < 125; column++)
+    {
+        for (int y = 0; y < Height(column) && level.form != 0; y++)
+        {
+            if (level.form == 2)
+                Spawn(Body { type = BodyType.Static, position = Middle(column, y, 1, 1) }, Box { size = float2(64.0, 64.0), friction = 1.0 });
+            else if (column == 0 && y == 0)
+                ground = Spawn(Body { type = BodyType.Static }, Box { size = float2(64.0, 64.0), offset = Middle(0, 0, 1, 1), friction = 1.0 });
+            else
+                Spawn(Part { of = ground }, Box { size = float2(64.0, 64.0), offset = Middle(column, y, 1, 1), friction = 1.0 });
+        }
+    }
+    // Three rows of 100 over the level, 128 and 256 pixels apart
+    for (int i = 0; i < level.crates; i++)
+        Spawn(Body { position = float2(80.0 * (i % 100) + 38.4, -64.0 * (13 + 2 * (i / 100))), linearDamping = 0.1, angularDamping = 1.0, sleepSpeed = 2.0 },
+              Box { size = float2(64.0, 64.0), density = 1.0 / 4096.0, friction = 1.0 }, Crate);
+}

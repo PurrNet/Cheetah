@@ -1,0 +1,4 @@
+// expect: degree literal '3.5e38deg' is too large for float
+// expect: use a smaller angle, like one within a full turn
+scene Main { }
+component Angle { float value = 3.5e38deg; }

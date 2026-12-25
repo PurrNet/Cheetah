@@ -1,0 +1,73 @@
+[gd_scene load_steps=11 format=3]
+
+[ext_resource type="Script" path="res://round.gd" id="1"]
+[ext_resource type="Script" path="res://hunter.gd" id="2"]
+[ext_resource type="Script" path="res://hud.gd" id="3"]
+[ext_resource type="PackedScene" path="res://player.tscn" id="4"]
+[ext_resource type="PackedScene" path="res://coin.tscn" id="5"]
+[sub_resource type="BoxMesh" id="m"]
+size = Vector3(18, 1, 18)
+[sub_resource type="BoxShape3D" id="s"]
+size = Vector3(18, 1, 18)
+[sub_resource type="BoxMesh" id="hm"]
+[sub_resource type="BoxShape3D" id="hs"]
+
+[node name="Main" type="Node3D"]
+
+[node name="Camera3D" type="Camera3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 0.5, 0.866025, 0, -0.866025, 0.5, 0, 17, 10)
+
+[node name="DirectionalLight3D" type="DirectionalLight3D" parent="."]
+
+[node name="Platform" type="StaticBody3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.5, 0)
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="Platform"]
+mesh = SubResource("m")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Platform"]
+shape = SubResource("s")
+
+[node name="Round" type="Node3D" parent="."]
+script = ExtResource("1")
+player_scene = ExtResource("4")
+coin_scene = ExtResource("5")
+
+[node name="Hunter" type="RigidBody3D" parent="." node_paths=PackedStringArray("game")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.6, 6)
+axis_lock_angular_x = true
+axis_lock_angular_y = true
+axis_lock_angular_z = true
+script = ExtResource("2")
+game = NodePath("../Round")
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="Hunter"]
+mesh = SubResource("hm")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Hunter"]
+shape = SubResource("hs")
+
+[node name="Hud" type="CanvasLayer" parent="." node_paths=PackedStringArray("game")]
+script = ExtResource("3")
+game = NodePath("../Round")
+
+[node name="Box" type="VBoxContainer" parent="Hud"]
+
+[node name="Line" type="Label" parent="Hud/Box"]
+
+[node name="Scores" type="Label" parent="Hud/Box"]
+
+[node name="Ready" type="Button" parent="Hud/Box"]
+focus_mode = 0
+text = "Ready"
+
+[node name="Host" type="Button" parent="Hud/Box"]
+focus_mode = 0
+text = "Host"
+
+[node name="Code" type="LineEdit" parent="Hud/Box"]
+placeholder_text = "Room code"
+
+[node name="Join" type="Button" parent="Hud/Box"]
+focus_mode = 0
+text = "Join"

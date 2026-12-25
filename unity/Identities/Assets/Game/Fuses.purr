@@ -1,0 +1,7 @@
+// A fuse, put on a lamp when a player asks for one. No prefab or scene has a Fuse, so nothing has one until then:
+// the class is here for what the schedule says of it (Fuse.cs, a [Simulate] method that starts a coroutine), and
+// this command is what can give an entity one, without which the build would say its method never runs.
+command() Light(PlayerID sender, with Identities.Health)
+{
+    this.Add(Identities.Fuse { lamp = this });
+}

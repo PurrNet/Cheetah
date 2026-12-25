@@ -1,0 +1,24 @@
+{ "version": 1, "assembly": "Game",
+  "identities": [
+    { "name": "Picker", "class": "Picker", "file": "Picker.cs", "line": 3, "transform": false,
+      "fields": [
+        { "name": "pick", "key": "pick", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "none", "key": "none", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "down", "key": "down", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "stepped", "key": "stepped", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "speed", "key": "speed", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "age", "key": "age", "kind": "state", "serialized": true, "shape": 2 }
+      ],
+      "requires": [],
+      "methods": [{ "purr": "Picker_Tick", "method": "Tick", "kind": "simulate", "line": 10 }],
+      "commands": [] }
+  ],
+  "shapes": [
+    { "form": "literal", "type": "int?" },
+    { "form": "literal", "type": "float?" },
+    { "form": "number", "type": "int" }
+  ],
+  "enums": [],
+  "classes": [
+    { "name": "Rules", "class": "Rules", "file": "Rules.cs", "line": 8, "methods": [{ "purr": "Rules_Setup", "method": "Setup", "kind": "on", "line": 11 }], "commands": [] }
+  ] }

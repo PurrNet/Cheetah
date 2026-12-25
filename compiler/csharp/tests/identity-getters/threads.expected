@@ -1,0 +1,6 @@
+Enemy_Tick (per entity): across threads
+Health_Wear (per entity): across threads
+Tower_Ask (per entity): on one thread: it changes Tower and reads other entities' through its World or a query
+Tower_Count (per entity): across threads
+Tower_Look (per entity): across threads
+Tower_Survey (per entity): on one thread: it changes Tower and reads other entities' through its World or a query

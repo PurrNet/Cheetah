@@ -1,0 +1,397 @@
+// Generated from the project's simulated C++ by purr. Do not edit: edit the C++.
+settings { title = "physics"; tickRate = 60; maxPlayers = 16; zUp = true; meter = 100; }
+scene Main { }
+
+component ASimulatedActor
+{
+}
+
+event FTouched
+{
+    Entity Other;
+    bool bSensor = false;
+}
+
+event FParted
+{
+    Entity Other;
+    bool bSensor = false;
+}
+
+event FHit
+{
+    Entity Other;
+    float3 ImpactPoint;
+    float3 ImpactNormal;
+    float Speed = 0;
+}
+
+struct FHitResult
+{
+    bool bBlockingHit = false;
+    float Time = 1;
+    float Distance = 0;
+    float3 Location;
+    float3 ImpactPoint;
+    float3 ImpactNormal;
+    Entity HitActor;
+}
+
+component ACrate
+{
+    int Touches = 0;
+    int Ticks = 0;
+    int Seen = 0;
+    int Steps = 0;
+}
+
+component ALift
+{
+    Entity Crate;
+    Prefab<ASimulatedActor> Drops;
+    int Entered = 0;
+    List<Entity> Near;
+    float Top = 0;
+    int Ticks = 0;
+}
+
+component APod
+{
+    Entity Other;
+    int Entered = 0;
+    int Left = 0;
+    int Ticks = 0;
+}
+
+[Tick]
+system ACrate_Step(mut ACrate self, mut Transform purrPlace, mut Box3D.Body purrBody, Box3D.Physics purrPhysics)
+{
+    self.Ticks++;
+    if (self.Ticks == 60)
+    {
+        Debug.Log($"at rest {double(purrPlace.position.z):F0} moving {((Math.Length(purrBody.velocity) > 1) ? 1 : 0)}");
+        purrBody.impulse = purrBody.impulse + (float3(0, 0, 500 * purrPhysics.MassOf(purrBody)));
+    }
+    if (self.Ticks == 61)
+    {
+        Debug.Log($"thrown {((purrBody.velocity.z > 450) ? 1 : 0)}");
+        purrBody.velocity = float3(0);
+        purrBody.gravityScale = (false) ? 1.0 : 0.0;
+        purrBody.angularVelocity = (float3(0, 0, 90)) * Math.Radians(1.0);
+        purrPlace.position = float3(0, 0, 400);
+    }
+    if (self.Ticks == 63)
+    {
+        Debug.Log($"put {double(purrPlace.position.z):F0} turning {double((purrBody.angularVelocity * Math.Degrees(1.0)).z):F0}");
+    }
+}
+
+event(FTouched Touch) ACrate_Land(mut ACrate self, World purrWorld)
+{
+    self.Touches++;
+    Debug.Log($"crate touched at {self.Ticks}, an Actor {(purrWorld.Has<ASimulatedActor>(Touch.Other) ? 1 : 0)}, a sensor {(Touch.bSensor ? 1 : 0)}");
+}
+
+event(FHit Hit) ACrate_Bump(ACrate self, World purrWorld)
+{
+    Debug.Log($"crate hit at {self.Ticks}, an Actor {(purrWorld.Has<ASimulatedActor>(Hit.Other) ? 1 : 0)}, at {double(Hit.ImpactPoint.z):F0}, pushed {double(Hit.ImpactNormal.z):F0}, at {double(Hit.Speed):F0} a second");
+}
+
+[Tick(First)]
+system ACrate_Early(mut ACrate self)
+{
+    self.Seen = self.Ticks;
+}
+
+[Tick(Last)]
+system ACrate_Late(ACrate self)
+{
+    if (self.Ticks == 5)
+    {
+        Debug.Log($"the tick's methods saw {self.Seen} before them and {self.Ticks} after");
+    }
+}
+
+[Tick]
+[After(Box3D.PhysicsStages.Step)]
+system ACrate_Stepped(mut ACrate self, Box3D.Body purrBody)
+{
+    self.Steps++;
+    if (self.Steps == 1)
+    {
+        Debug.Log($"after the first step it falls at {double(-purrBody.velocity.z):F0}");
+    }
+}
+
+void ACrate_Kick(float3 By, mut Box3D.Body purrBody)
+{
+    if (purrBody.type == Box3D.BodyType.Dynamic) purrBody.velocity = purrBody.velocity + (By);
+}
+
+[Tick]
+system ALift_Rise(mut ALift self, mut Transform purrPlace, Box3D.Physics purrPhysics, mut World purrWorld)
+{
+    Entity purrMe = this;
+    self.Ticks++;
+    if ((self.Ticks == 3) && (self.Drops != default))
+    {
+        Spawn(self.Drops, Transform { localPosition = float3(300, 0, 200) });
+    }
+    if (self.Ticks == 110)
+    {
+        mut FHitResult Hit = FHitResult { };
+        if (UnrealTrace(purrPhysics, purrWorld, float3(300, 0, 1000), float3(300, 0, -1000), default, Box3D.QueryFilter { category = 8 }, true, out Hit))
+        {
+            self.Top = Hit.ImpactPoint.z;
+        }
+    }
+    if (self.Ticks == 59)
+    {
+        mut FHitResult Hit = FHitResult { };
+        if (ALift_Looks(Hit, purrPhysics, purrWorld) && (Hit.HitActor == self.Crate))
+        {
+            Debug.Log($"sees the crate at {double(Hit.ImpactPoint.z):F0}, {double(Hit.Distance):F0} away, facing {double(Hit.ImpactNormal.z):F0}");
+        }
+        if (UnrealTrace(purrPhysics, purrWorld, float3(0, 0, 1000), float3(0, 0, -1000), self.Crate, Box3D.QueryFilter { category = 8 }, true, out Hit))
+        {
+            Debug.Log($"past it the floor at {double(Hit.ImpactPoint.z):F0}, an Actor {(purrWorld.Has<ASimulatedActor>(Hit.HitActor) ? 1 : 0)}");
+        }
+        if (!UnrealTrace(purrPhysics, purrWorld, float3(0, 0, 1000), float3(0, 0, -1000), default, Box3D.QueryFilter { category = 16 }, true, out Hit))
+        {
+            Debug.Log($"and nothing blocks the camera");
+        }
+        if (UnrealTrace(purrPhysics, purrWorld, Box3D.Sphere { radius = 30 }, quaternion.identity, float3(70, 0, 1000), float3(70, 0, -1000), default, Box3D.QueryFilter { category = 8 }, true, out Hit))
+        {
+            Debug.Log($"a ball stops at {double(Hit.Location.z):F0}");
+        }
+    }
+    if (self.Ticks == 60)
+    {
+        mut List<Entity> All = default;
+        mut List<Entity> Lifts = default;
+        mut List<Entity> purrFound1 = [];
+        foreach (var purrOne1 in UnrealOverlap(purrPhysics, Box3D.Sphere { radius = 35 }, float3(0, 0, 130)))
+        {
+            if (purrOne1 != default && purrWorld.Has<ACrate>(purrOne1)) purrFound1.Add(purrOne1);
+        }
+        self.Near = purrFound1;
+        if (purrFound1.count > 0)
+        {
+            Debug.Log($"a ball finds {self.Near.count} crate, ours {((self.Near[0] == self.Crate) ? 1 : 0)}");
+        }
+        mut List<Entity> purrFound2 = [];
+        foreach (var purrOne2 in UnrealOverlap(purrPhysics, Box3D.Sphere { radius = 35 }, float3(0, 0, 200)))
+        {
+            if (purrOne2 != default && purrWorld.Has<ACrate>(purrOne2)) purrFound2.Add(purrOne2);
+        }
+        self.Near = purrFound2;
+        if (!(purrFound2.count > 0) && (self.Near.count == 0))
+        {
+            Debug.Log($"and none higher up");
+        }
+        mut List<Entity> purrFound3 = [];
+        foreach (var purrOne3 in UnrealOverlap(purrPhysics, Box3D.Box { size = float3(10, 10, 100) * 2.0 }, float3(0, 0, 60)))
+        {
+            if (purrOne3 != default && purrWorld.Has<ASimulatedActor>(purrOne3)) purrFound3.Add(purrOne3);
+        }
+        All = purrFound3;
+        mut List<Entity> purrFound4 = [];
+        foreach (var purrOne4 in UnrealOverlap(purrPhysics, Box3D.Box { size = float3(10, 10, 100) * 2.0 }, float3(0, 0, 60)))
+        {
+            if (purrOne4 != purrMe && purrWorld.Has<ALift>(purrOne4)) purrFound4.Add(purrOne4);
+        }
+        Lifts = purrFound4;
+        bool bOther = purrFound4.count > 0;
+        Debug.Log($"a box finds {All.count} Actors, and {(bOther ? Lifts.count : 0)} lifts past this one");
+    }
+    if (self.Ticks == 70)
+    {
+        purrWorld.Edit<Box3D.Body>(self.Crate, purrOtherBody) { ACrate_Kick(float3(0, 600, 0), purrOtherBody); }
+    }
+    if (self.Ticks == 71)
+    {
+        Debug.Log($"kicked {double(purrWorld.Get<Box3D.Body>(self.Crate).velocity.y):F0}");
+    }
+    if ((self.Ticks > 80) && (self.Ticks <= 110))
+    {
+        purrPlace.position = purrPlace.position + (float3(0, 0, 10));
+    }
+    if (self.Ticks == 111)
+    {
+        Debug.Log($"lifted to {double(purrPlace.position.z):F0}");
+    }
+}
+
+event(FTouched Touch) ALift_Enter(mut ALift self, World purrWorld)
+{
+    if ((purrWorld.Has<ACrate>(Touch.Other) ? Touch.Other : default) != default)
+    {
+        self.Entered++;
+    }
+    Debug.Log($"lift entered by {((purrWorld.Has<ACrate>(Touch.Other) ? Touch.Other : default) != default ? "the crate" : "another")}");
+}
+
+event(FParted Touch) ALift_Leave(ALift self)
+{
+    Debug.Log($"lift left at {self.Ticks}");
+}
+
+bool ALift_Looks(mut FHitResult Hit, Box3D.Physics purrPhysics, World purrWorld)
+{
+    return UnrealTrace(purrPhysics, purrWorld, float3(0, 0, 1000), float3(0, 0, -1000), default, Box3D.QueryFilter { category = 8 }, true, out Hit);
+}
+
+[Tick]
+system APod_Drift(mut APod self, mut Transform purrPlace, World purrWorld)
+{
+    self.Ticks++;
+    if (!purrWorld.Has<APod>(self.Other))
+    {
+        return;
+    }
+    if (self.Ticks == 30)
+    {
+        purrPlace.position = float3(9000, 0, 500);
+    }
+    if (self.Ticks == 40)
+    {
+        Debug.Log($"two pods each entered {self.Entered} and {purrWorld.Get<APod>(self.Other).Entered}, left {self.Left} and {purrWorld.Get<APod>(self.Other).Left}");
+    }
+}
+
+event(FTouched Touch) APod_Enter(mut APod self, World purrWorld)
+{
+    self.Entered += (Touch.bSensor && ((purrWorld.Has<APod>(Touch.Other) ? Touch.Other : default) != default)) ? 1 : 100;
+}
+
+event(FParted Touch) APod_Leave(mut APod self)
+{
+    self.Left++;
+}
+
+event(EarlySpawned) UnrealPhysics(with Main, mut Box3D.Physics physics)
+{
+    physics.gravity = float3(0, 0, -980);
+    physics.contactSpeed = 300;
+    physics.bounceSpeed = 100;
+    physics.hitSpeed = 100;
+}
+
+// Box3D in Unreal's units, a meter 100 of them, told before each step. As the match starts nothing calls C, so that every
+// machine of a Consensus room may start the same one
+[Before(Box3D.PhysicsStages.Step)]
+system UnrealUnits() { Box3D.UseLengthUnits(100); }
+
+event(EarlySpawned) UnrealPlaceBody(mut Box3D.Body body, Transform at)
+{
+    body.position = at.localPosition;
+    body.rotation = at.localRotation;
+}
+
+// One that code moved is put there, and a kinematic one goes there over the step, pushing what's in its way
+// Not in a tick the time scale gives no physics step: what code moved goes its whole way in the next that has one
+[FixedStep, Before(Box3D.PhysicsStages.Step)]
+system UnrealToBody(Box3D.Body body, mut Box3D.Target target, Transform at)
+{
+    if (at.localPosition != body.position)
+    {
+        target.position = at.localPosition;
+        target.moves = true;
+    }
+    if (at.localRotation.value != body.rotation.value)
+    {
+        target.rotation = at.localRotation;
+        target.turns = true;
+    }
+}
+
+// The step's last system: every method after the step finds its Actor there
+[FixedStep, Stage(Box3D.PhysicsStages.Step, 1000)]
+system UnrealFromBody(Box3D.Body body, mut Transform at)
+{
+    if (body.position != at.localPosition) at.localPosition = body.position;
+    if (body.rotation.value != at.localRotation.value) at.localRotation = body.rotation;
+}
+
+// A UPurrWheelComponent, on the entity of its own that is its Actor's child: `Which` of its Actor's it is, how its
+// component is turned, and what its lengths and its place are times what Unreal calls them
+component UPurrWheelComponent { long Which; quaternion Turn = quaternion.identity; float Scale = 1; float3 Size = float3(1, 1, 1); }
+
+// How far it goes up from where it rests
+float UnrealRaiseOf(Box3D.Wheel wheel) { return wheel.suspensionDistance * (1 - wheel.targetPosition); }
+
+// A component that stops some kinds of object and lets others come into it has a sensor beside its shape (PurrBodies.cpp):
+// on that sensor what kind of object it is, and on the shape which come into it
+component UnrealTwin { long kind; }
+component UnrealSees { long kinds; }
+
+// Two of those, each in the other's sensor, are told of it by both. Each takes it from its own
+bool UnrealSaysTwice(World world, Entity part, Entity otherPart)
+{
+    return world.TryGet<UnrealTwin>(otherPart, out var its) && world.TryGet<UnrealSees>(part, out var ours) && (ours.kinds & its.kind) != 0;
+}
+
+event(Box3D.Touched heard) UnrealTouched(World world, with ASimulatedActor)
+{
+    if (UnrealSaysTwice(world, heard.part, heard.otherPart)) return;
+    this.Send(FTouched { Other = world.Has<ASimulatedActor>(heard.other) ? heard.other : default, bSensor = heard.sensor });
+}
+
+event(Box3D.Parted heard) UnrealParted(World world, with ASimulatedActor)
+{
+    if (UnrealSaysTwice(world, heard.part, heard.otherPart)) return;
+    this.Send(FParted { Other = world.Has<ASimulatedActor>(heard.other) ? heard.other : default, bSensor = heard.sensor });
+}
+
+event(Box3D.Hit heard) UnrealHit(World world, with ASimulatedActor)
+{
+    this.Send(FHit { Other = world.Has<ASimulatedActor>(heard.other) ? heard.other : default, ImpactPoint = heard.point,
+        ImpactNormal = heard.normal, Speed = heard.speed });
+}
+
+const long UnrealAsked = 0x4000000000000000; // In the mask of every shape a query may meet
+FHitResult UnrealMet(World world, float3 start, float3 end, Box3D.RayHit met, bool blocks)
+{
+    return FHitResult { bBlockingHit = blocks, Time = met.fraction, Distance = Math.Distance(start, end) * met.fraction, Location = start + (end - start) * met.fraction,
+        ImpactPoint = met.point, ImpactNormal = met.normal, HitActor = world.Has<ASimulatedActor>(met.entity) ? met.entity : default };
+}
+
+Box3D.Body UnrealPassed(World world, Entity ignore)
+{
+    if (world.TryGet<Box3D.Body>(ignore, out var body)) return body;
+    return Box3D.Body { };
+}
+
+// The first that blocks it. What it starts inside is passed by
+bool UnrealTrace(Box3D.Physics physics, World world, float3 start, float3 end, Entity ignore, Box3D.QueryFilter filter, bool sensors, out FHitResult hit)
+{
+    hit = FHitResult { Time = 1.0, Location = end, ImpactPoint = end };
+    if (!physics.Raycast(start, end, out var met, UnrealPassed(world, ignore), sensors, filter)) return false;
+    hit = UnrealMet(world, start, end, met, true);
+    return true;
+}
+
+// The first that blocks it. What it starts inside is passed by
+bool UnrealTrace(Box3D.Physics physics, World world, Box3D.Sphere shape, quaternion turn, float3 start, float3 end, Entity ignore, Box3D.QueryFilter filter, bool sensors, out FHitResult hit)
+{
+    if (shape.radius <= 0) return UnrealTrace(physics, world, start, end, ignore, filter, sensors, out hit);
+    hit = FHitResult { Time = 1.0, Location = end, ImpactPoint = end };
+    if (!physics.Cast(shape, start, turn, end, out var met, UnrealPassed(world, ignore), sensors, false, filter)) return false;
+    hit = UnrealMet(world, start, end, met, true);
+    return true;
+}
+
+// Whose collision a shape meets, one that only overlaps too, each once and in an order every machine has
+List<Entity> UnrealOverlap(Box3D.Physics physics, Box3D.Sphere shape, float3 at)
+{
+    physics.Overlap(shape, at, quaternion.identity, out var met, true, Box3D.QueryFilter { category = UnrealAsked });
+    return met;
+}
+
+// Whose collision a shape meets, one that only overlaps too, each once and in an order every machine has
+List<Entity> UnrealOverlap(Box3D.Physics physics, Box3D.Box shape, float3 at)
+{
+    physics.Overlap(shape, at, quaternion.identity, out var met, true, Box3D.QueryFilter { category = UnrealAsked });
+    return met;
+}
+

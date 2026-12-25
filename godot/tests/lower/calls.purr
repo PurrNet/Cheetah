@@ -1,0 +1,144 @@
+// Generated from the project's simulated GDScript by Purr's Godot addon. Do not edit: edit the scripts.
+settings { title = "Test"; tickRate = 60; maxPlayers = 16; }
+scene Main { }
+component GodotSource { int node; } // Which node of the main scene an entity stands for
+component GodotScene { int scene; } // Which scene an entity code instantiated stands for
+
+component Guard
+{
+    int hp = 3;
+    int armor = 1;
+}
+
+bool Guard_is_alive(Guard guard)
+{
+    return guard.hp > 0;
+}
+
+float Guard_strength(float scale, Guard guard)
+{
+    return float(guard.hp + guard.armor) * scale;
+}
+
+float Guard_height(Box3D.Body body)
+{
+    return body.position.y;
+}
+
+void Guard_wound(int n, mut Guard guard)
+{
+    guard.hp -= n;
+}
+
+void Guard_shove(mut Box3D.Body body)
+{
+    body.velocity.y += 1.0;
+}
+
+component Watcher
+{
+    Entity guard;
+    Entity elite;
+    bool alive = false;
+    float power = 0.0;
+    int standing = 0;
+}
+
+[Tick]
+system Watcher__step(mut Watcher watcher, mut World world, query (with Guard) everyGuard)
+{
+    if (world.Exists(watcher.guard))
+    {
+        watcher.alive = Guard_is_alive(world.Get<Guard>(watcher.guard));
+        watcher.power = Guard_strength(2.0, world.Get<Guard>(watcher.guard)) + Guard_height(world.Get<Box3D.Body>(watcher.guard));
+    }
+    if (world.Exists(watcher.elite) && Guard_is_alive(world.Get<Guard>(watcher.elite)))
+    {
+        watcher.power += Guard_strength(1.0, world.Get<Guard>(watcher.elite));
+    }
+    watcher.standing = 0;
+    foreach (var g in everyGuard)
+    {
+        if (Guard_is_alive(world.Get<Guard>(g.entity)))
+        {
+            watcher.standing += 1;
+        }
+    }
+    if (world.Exists(watcher.guard))
+    {
+        Godot.Call_Guard_wound(world, watcher.guard, 1);
+        Godot.Call_Guard_shove(world, watcher.guard);
+        Godot.SetPositionOf(world, watcher.guard, float3(0.0, 5.0, 0.0));
+        Godot.SetRotationOf(world, watcher.guard, Godot.RotationOf(world, watcher.guard) * (quaternion.identity));
+    }
+}
+
+component Elite
+{
+    int rank = 2;
+}
+
+void Elite_wound(int n, Elite elite, mut Guard guard)
+{
+    guard.hp -= n - elite.rank;
+}
+
+event(EarlySpawned) FillMain(with Main, mut Box3D.Physics physics)
+{
+    physics.gravity = float3(0.0, -9.8, 0.0);
+}
+
+// What this machine's code hears of Purr's own events (the runner's signals)
+[Embed] local event(PlayerJoined heard) PurrEmbed_PlayerJoined() { }
+[Embed] local event(verified PlayerJoined heard) PurrEmbed_PlayerJoined_Verified() { }
+[Embed] local event(PlayerLeft heard) PurrEmbed_PlayerLeft() { }
+[Embed] local event(verified PlayerLeft heard) PurrEmbed_PlayerLeft_Verified() { }
+[Embed] local event(verified Spawned heard) PurrEmbed_Spawned_Verified() { }
+[Embed] local event(verified Destroyed heard) PurrEmbed_Destroyed_Verified() { }
+[Embed] local event(verified Shown heard) PurrEmbed_Shown_Verified() { }
+[Embed] local event(verified Hidden heard) PurrEmbed_Hidden_Verified() { }
+
+// What the scripts call of Godot's nodes, on another entity
+namespace Godot
+{
+    quaternion RotationOf(World world, Entity e)
+    {
+        Expected(e);
+        if (world.TryGet<Box3D.Body>(e, out var b)) return b.rotation;
+        if (world.TryGet<Transform>(e, out var t)) return t.localRotation;
+        return quaternion.identity;
+    }
+    void SetPositionOf(mut World world, Entity e, float3 v)
+    {
+        if (world.Has<Box3D.Body>(e))
+        {
+            world.Edit<Box3D.Body>(e, b) { b.position = v; }
+            return;
+        }
+        world.Edit<Transform>(e, t) { t.position = v; }
+    }
+    void SetRotationOf(mut World world, Entity e, quaternion v)
+    {
+        if (world.Has<Box3D.Body>(e))
+        {
+            world.Edit<Box3D.Body>(e, b) { b.rotation = v; }
+            return;
+        }
+        world.Edit<Transform>(e, t) { t.localRotation = v; }
+    }
+    void Call_Guard_wound(mut World world, Entity e, int a0)
+    {
+        if (world.Has<Elite>(e))
+        {
+            world.Edit<Guard>(e, c0) { Elite_wound(a0, world.Get<Elite>(e), c0); }
+        }
+        else
+        {
+            world.Edit<Guard>(e, c0) { Guard_wound(a0, c0); }
+        }
+    }
+    void Call_Guard_shove(mut World world, Entity e)
+    {
+        world.Edit<Box3D.Body>(e, c0) { Guard_shove(c0); }
+    }
+}

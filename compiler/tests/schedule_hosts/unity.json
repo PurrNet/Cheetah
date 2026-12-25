@@ -1,0 +1,38 @@
+{"format": 1, "host": "unity",
+"lines": [
+{"spans": [{"text": "game: 2 systems each tick, 2 stages deep; none can run at the same time."}]},
+{"spans": [{"text": "A system starts once everything it runs after is done."}]},
+{"spans": []},
+{"spans": [{"text": "stage 1  "}, {"text": "Yard.Turret.Work", "file": "C:/Yard/Assets/Turret.cs", "line": 15, "column": 10}, {"text": "  (per entity)   <- hint: "}, {"text": "Turret.cs:10", "file": "C:/Yard/Assets/Turret.cs", "line": 10, "column": 9, "tip": "PCS0904: Held of `Work` alone."}], "system": 0, "stage": 1},
+{"spans": [{"text": "         reads "}, {"text": "Yard.Turret", "file": "C:/Yard/Assets/Turret.cs", "line": 3, "column": 14}]},
+{"spans": [{"text": "         writes any entity's "}, {"text": "Yard.Mark", "file": "C:/Yard/Assets/Mark.cs", "line": 5, "column": 14}, {"text": ", through World"}]},
+{"spans": [{"text": "         on one thread: it edits "}, {"text": "Yard.Mark", "file": "C:/Yard/Assets/Mark.cs", "line": 5, "column": 14}, {"text": " through its World, on any entity, and "}, {"text": "Yard.Mark", "file": "C:/Yard/Assets/Mark.cs", "line": 5, "column": 14}, {"text": " holds text, lists or grids ("}, {"text": "Turret.cs:17", "file": "C:/Yard/Assets/Turret.cs", "line": 17, "column": 9}, {"text": ")"}]},
+{"spans": [{"text": "         alongside nothing"}]},
+{"spans": []},
+{"spans": [{"text": "stage 2  "}, {"text": "Yard.Turret.Turn", "file": "C:/Yard/Assets/Turret.cs", "line": 21, "column": 10}, {"text": "  (per entity)"}], "system": 1, "stage": 2},
+{"spans": [{"text": "         writes "}, {"text": "Yard.Turret", "file": "C:/Yard/Assets/Turret.cs", "line": 3, "column": 14}]},
+{"spans": [{"text": "         after "}, {"text": "Yard.Turret.Work", "file": "C:/Yard/Assets/Turret.cs", "line": 15, "column": 10}, {"text": ": it reads "}, {"text": "Yard.Turret", "file": "C:/Yard/Assets/Turret.cs", "line": 3, "column": 14}, {"text": ".turn, which this writes"}]},
+{"spans": [{"text": "         alongside nothing"}]},
+{"spans": []},
+{"spans": [{"text": "Views, every frame in this order (they only read, so nothing waits):"}]},
+{"spans": [{"text": "         "}, {"text": "Yard.Mark.Show", "file": "C:/Yard/Assets/Mark.cs", "line": 17, "column": 10}]},
+{"spans": []},
+{"spans": [{"text": "Event handlers, at the end of the tick, as their events are sent:"}]},
+{"spans": [{"text": "         EarlySpawned: Setup"}]},
+{"spans": [{"text": "         "}, {"text": "Yard.Struck", "file": "C:/Yard/Assets/Mark.cs", "line": 3, "column": 15}, {"text": ": "}, {"text": "Yard.Mark.Struck", "file": "C:/Yard/Assets/Mark.cs", "line": 11, "column": 10}]}
+],
+"systems": [
+{"name": "Yard.Turret.Work", "file": "C:/Yard/Assets/Turret.cs", "line": 15, "column": 10, "purr": "Turret_Work", "kind": "(per entity)", "threads": "on one thread: it edits Mark through its World, on any entity, and Mark holds text, lists or grids"},
+{"name": "Yard.Turret.Turn", "file": "C:/Yard/Assets/Turret.cs", "line": 21, "column": 10, "purr": "Turret_Turn", "kind": "(per entity)", "threads": ""},
+{"name": "Yard.Mark.Show", "file": "C:/Yard/Assets/Mark.cs", "line": 17, "column": 10, "purr": "Mark_Show", "kind": "(a view)", "threads": ""}
+],
+"hints": [
+{"id": "PCS0904", "asked": false, "file": "C:/Yard/Assets/Turret.cs", "line": 10, "column": 9, "message": "Held of `Work` alone.", "methods": ["Yard.Turret.Work"], "purr": ["Turret_Work"]},
+{"id": "PCS0905", "asked": false, "file": "C:/Yard/Assets/Turret.cs", "line": 30, "column": 9, "message": "Of a method nothing runs: said all the same.", "methods": [], "purr": []}
+],
+"mistakes": [
+{"id": "PCS0906", "asked": false, "file": "C:/Yard/Assets/Turret.cs", "line": 23, "column": 9, "message": "Wrong: the schedule runs `Turn` across threads.", "methods": ["Yard.Turret.Turn"], "purr": ["Turret_Turn"], "schedule": "(per entity): across threads"}
+],
+"untested": [
+{"name": "at", "file": "C:/Yard/Assets/Turret.cs", "line": 12, "column": 13, "method": "Yard.Turret.Hit", "methodLine": 8, "message": "'at' may have no Mark here. If so, this change does nothing and logs an error once. Test it first: if (at == null) return;"}
+]}

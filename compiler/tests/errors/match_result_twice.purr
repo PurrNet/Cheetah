@@ -1,0 +1,4 @@
+// expect: the match's result is already in 'Race', and a match has one
+singleton Race { [MatchResult] int score; }
+singleton Rally { [MatchResult] int score; }
+scene Main { }

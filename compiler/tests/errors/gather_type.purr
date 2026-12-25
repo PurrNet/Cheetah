@@ -1,0 +1,3 @@
+// expect: [Gather] works on bool, int, float, float2 and float3, not string
+local singleton S { [Gather] string text; }
+scene Main { }

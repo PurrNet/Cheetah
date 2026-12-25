@@ -1,0 +1,7 @@
+// expect: a view can't call 'Heal', which changes 'Health' through its World
+// expect: change it in a system
+component Health { int value; }
+component Healer { Entity patient; }
+scene Main { }
+void Heal(Entity target, mut World world) { world.Set<Health>(target, Health { value = 1 }); }
+view Show(Healer healer, mut World world) { Heal(healer.patient, world); }

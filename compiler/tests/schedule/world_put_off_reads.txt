@@ -1,0 +1,437 @@
+world_put_off_reads: 25 systems each tick, 24 stages deep; 17 can run alongside others.
+A system starts once everything it runs after is done.
+
+stage 1  Linked  (per entity)
+         reads Unit
+         reads any entity's Link and Armor, through World
+         writes any entity's Health, through World
+         across threads: what its entities change of Health through its World is changed after them, each entity's changes in their order
+         alongside nothing
+
+stage 2  Leech  (per entity)
+         reads Unit
+         writes any entity's Health, through World
+         across threads: what its entities change of Health through its World is changed after them, each entity's changes in their order
+         after Linked: both write Health
+         alongside nothing
+
+stage 3  Guard  (per entity)
+         reads Unit
+         writes any entity's Health, through World
+         across threads: what its entities change of Health through its World is changed after them, each entity's changes in their order
+         after Linked: both write Health (and through Leech)
+         after Leech: both write Health
+         alongside nothing
+
+stage 4  Pick  (per entity)
+         reads Unit
+         writes any entity's Health and Armor, through World
+         across threads: what its entities change of Health and Armor through its World is changed after them, each entity's changes in their order
+         after Linked: both write Health; it reads Armor, which this writes (and through Leech)
+         after Leech: both write Health (and through Guard)
+         after Guard: both write Health
+         alongside nothing
+
+stage 5  Soak  (per entity)
+         reads Unit
+         writes any entity's Health, through World
+         across threads: what its entities change of Health through its World is changed after them, each entity's changes in their order
+         after Linked: both write Health (and through Leech)
+         after Leech: both write Health (and through Guard)
+         after Guard: both write Health (and through Pick)
+         after Pick: both write Health
+         alongside Sum
+stage 5  Sum  (per entity)
+         reads Unit
+         writes Score
+         reads any entity's Armor, through World
+         across threads: what its entities change of Score is changed after them, in their order
+         after Pick: it writes Armor, which this reads
+         alongside Soak, Drain, Twice, Check, Volley, Reaches, Returns, Tells, Raises, Fills, Walks, Between, Counts, Own, Mine, Looks
+
+stage 6  Drain  (per entity)
+         reads Unit
+         writes any entity's Health, through World
+         across threads: what its entities change of Health through its World is changed after them, each entity's changes in their order
+         after Linked: both write Health (and through Leech)
+         after Leech: both write Health (and through Guard)
+         after Guard: both write Health (and through Pick)
+         after Pick: both write Health (and through Soak)
+         after Soak: both write Health
+         alongside Sum
+
+stage 7  Twice  (per entity)
+         reads Unit
+         writes any entity's Health, through World
+         across threads: what its entities change of Health through its World is changed after them, each entity's changes in their order
+         after Linked: both write Health (and through Leech)
+         after Leech: both write Health (and through Guard)
+         after Guard: both write Health (and through Pick)
+         after Pick: both write Health (and through Soak)
+         after Soak: both write Health (and through Drain)
+         after Drain: both write Health
+         alongside Sum
+
+stage 8  Check  (per entity)
+         reads Unit
+         writes any entity's Health, through World
+         across threads: what its entities change of Health through its World is changed after them, each entity's changes in their order
+         after Linked: both write Health (and through Leech)
+         after Leech: both write Health (and through Guard)
+         after Guard: both write Health (and through Pick)
+         after Pick: both write Health (and through Soak)
+         after Soak: both write Health (and through Drain)
+         after Drain: both write Health (and through Twice)
+         after Twice: both write Health
+         alongside Sum
+
+stage 9  Volley  (per entity)
+         reads Unit
+         writes any entity's Health, through World
+         across threads: what its entities change of Health through its World is changed after them, each entity's changes in their order
+         after Linked: both write Health (and through Leech)
+         after Leech: both write Health (and through Guard)
+         after Guard: both write Health (and through Pick)
+         after Pick: both write Health (and through Soak)
+         after Soak: both write Health (and through Drain)
+         after Drain: both write Health (and through Twice)
+         after Twice: both write Health (and through Check)
+         after Check: both write Health
+         alongside Sum
+
+stage 10 Reaches  (per entity)
+         writes Unit
+         writes any entity's Health, through World
+         on one thread: it edits Health through its World, on any entity, and what it reads of Health reaches code that changes more than what it edits (world_put_off_reads.purr:141)
+         after Linked: both write Health (and through Leech)
+         after Leech: both write Health (and through Guard)
+         after Guard: both write Health (and through Pick)
+         after Pick: both write Health (and through Soak)
+         after Soak: both write Health (and through Drain)
+         after Drain: both write Health (and through Twice)
+         after Twice: both write Health (and through Check)
+         after Check: both write Health (and through Volley)
+         after Volley: both write Health
+         alongside Sum
+
+stage 11 Returns  (per entity)
+         reads Unit
+         writes any entity's Health, through World
+         on one thread: it edits Health through its World, on any entity, and what it reads of Health reaches code that returns (world_put_off_reads.purr:149)
+         after Linked: both write Health (and through Leech)
+         after Leech: both write Health (and through Guard)
+         after Guard: both write Health (and through Pick)
+         after Pick: both write Health (and through Soak)
+         after Soak: both write Health (and through Drain)
+         after Drain: both write Health (and through Twice)
+         after Twice: both write Health (and through Check)
+         after Check: both write Health (and through Volley)
+         after Volley: both write Health (and through Reaches)
+         after Reaches: both write Health
+         alongside Sum
+
+stage 12 Tells  (per entity)
+         reads Unit
+         writes any entity's Health, through World
+         on one thread: it edits Health through its World, on any entity, and what it reads of Health reaches code that sends (world_put_off_reads.purr:158)
+         after Linked: both write Health (and through Leech)
+         after Leech: both write Health (and through Guard)
+         after Guard: both write Health (and through Pick)
+         after Pick: both write Health (and through Soak)
+         after Soak: both write Health (and through Drain)
+         after Drain: both write Health (and through Twice)
+         after Twice: both write Health (and through Check)
+         after Check: both write Health (and through Volley)
+         after Volley: both write Health (and through Reaches)
+         after Reaches: both write Health (and through Returns)
+         after Returns: both write Health
+         alongside Sum
+
+stage 13 Raises  (per entity)
+         reads Unit
+         writes any entity's Health, through World
+         on one thread: it edits Health through its World, on any entity, and what it reads of Health reaches code that spawns (world_put_off_reads.purr:165)
+         after Linked: both write Health (and through Leech)
+         after Leech: both write Health (and through Guard)
+         after Guard: both write Health (and through Pick)
+         after Pick: both write Health (and through Soak)
+         after Soak: both write Health (and through Drain)
+         after Drain: both write Health (and through Twice)
+         after Twice: both write Health (and through Check)
+         after Check: both write Health (and through Volley)
+         after Volley: both write Health (and through Reaches)
+         after Reaches: both write Health (and through Returns)
+         after Returns: both write Health (and through Tells)
+         after Tells: both write Health
+         alongside Sum
+
+stage 14 Fills  (per entity)
+         reads Unit
+         writes any entity's Health, through World
+         on one thread: it edits Health through its World, on any entity, and what it reads of Health reaches code that fills a variable declared outside the block; declare it there with 'out var' (world_put_off_reads.purr:171)
+         after Linked: both write Health (and through Leech)
+         after Leech: both write Health (and through Guard)
+         after Guard: both write Health (and through Pick)
+         after Pick: both write Health (and through Soak)
+         after Soak: both write Health (and through Drain)
+         after Drain: both write Health (and through Twice)
+         after Twice: both write Health (and through Check)
+         after Check: both write Health (and through Volley)
+         after Volley: both write Health (and through Reaches)
+         after Reaches: both write Health (and through Returns)
+         after Returns: both write Health (and through Tells)
+         after Tells: both write Health (and through Raises)
+         after Raises: both write Health
+         alongside Sum
+
+stage 15 Walks  (per entity)
+         reads Unit
+         writes any entity's Health, through World
+         on one thread: it edits Health through its World, on any entity, and what it reads of Health reaches code that has a 'foreach' or a 'parallel' loop (world_put_off_reads.purr:178)
+         after Linked: both write Health (and through Leech)
+         after Leech: both write Health (and through Guard)
+         after Guard: both write Health (and through Pick)
+         after Pick: both write Health (and through Soak)
+         after Soak: both write Health (and through Drain)
+         after Drain: both write Health (and through Twice)
+         after Twice: both write Health (and through Check)
+         after Check: both write Health (and through Volley)
+         after Volley: both write Health (and through Reaches)
+         after Reaches: both write Health (and through Returns)
+         after Returns: both write Health (and through Tells)
+         after Tells: both write Health (and through Raises)
+         after Raises: both write Health (and through Fills)
+         after Fills: both write Health
+         alongside Sum
+
+stage 16 Between  (per entity)
+         writes Unit
+         writes any entity's Health, through World
+         on one thread: it edits Health through its World, on any entity, and a statement between a read it puts off and the read's use could go above the read (world_put_off_reads.purr:184)
+         after Linked: both write Health (and through Leech)
+         after Leech: both write Health (and through Guard)
+         after Guard: both write Health (and through Pick)
+         after Pick: both write Health (and through Soak)
+         after Soak: both write Health (and through Drain)
+         after Drain: both write Health (and through Twice)
+         after Twice: both write Health (and through Check)
+         after Check: both write Health (and through Volley)
+         after Volley: both write Health (and through Reaches)
+         after Reaches: both write Unit.dealt and Health (and through Returns)
+         after Returns: both write Health (and through Tells)
+         after Tells: both write Health (and through Raises)
+         after Raises: both write Health (and through Fills)
+         after Fills: both write Health (and through Walks)
+         after Walks: both write Health
+         alongside Sum
+
+stage 17 Counts  (per entity)
+         writes Unit
+         writes any entity's Health, through World
+         on one thread: it edits Health through its World, on any entity, and a statement between a read it puts off and the read's use could go above the read (world_put_off_reads.purr:198)
+         after Linked: both write Health (and through Leech)
+         after Leech: both write Health (and through Guard)
+         after Guard: both write Health (and through Pick)
+         after Pick: both write Health (and through Soak)
+         after Soak: both write Health (and through Drain)
+         after Drain: both write Health (and through Twice)
+         after Twice: both write Health (and through Check)
+         after Check: both write Health (and through Volley)
+         after Volley: both write Health (and through Reaches)
+         after Reaches: both write Unit.dealt and Health (and through Returns)
+         after Returns: both write Health (and through Tells)
+         after Tells: both write Health (and through Raises)
+         after Raises: both write Health (and through Fills)
+         after Fills: both write Health (and through Walks)
+         after Walks: both write Health (and through Between)
+         after Between: both write Unit.dealt and Health
+         alongside Sum
+
+stage 18 Own  (per entity)
+         reads Unit, Health
+         writes any entity's Health, through World
+         on one thread: it edits Health through its World, on any entity, and takes Health as a parameter: read it with 'world.Get<Health>(this)' in the statement that writes, or with 'world.GetPrevious<Health>(this)' anywhere, as the tick started (world_put_off_reads.purr:202)
+         after Linked: both write Health; it writes Health, which this reads (and through Leech)
+         after Leech: both write Health; it writes Health, which this reads (and through Guard)
+         after Guard: both write Health; it writes Health, which this reads (and through Pick)
+         after Pick: both write Health; it writes Health, which this reads (and through Soak)
+         after Soak: both write Health; it writes Health, which this reads (and through Drain)
+         after Drain: both write Health; it writes Health, which this reads (and through Twice)
+         after Twice: both write Health; it writes Health, which this reads (and through Check)
+         after Check: both write Health; it writes Health, which this reads (and through Volley)
+         after Volley: both write Health; it writes Health, which this reads (and through Reaches)
+         after Reaches: both write Health; it writes Health, which this reads (and through Returns)
+         after Returns: both write Health; it writes Health, which this reads (and through Tells)
+         after Tells: both write Health; it writes Health, which this reads (and through Raises)
+         after Raises: both write Health; it writes Health, which this reads (and through Fills)
+         after Fills: both write Health; it writes Health, which this reads (and through Walks)
+         after Walks: both write Health; it writes Health, which this reads (and through Between)
+         after Between: both write Health; it writes Health, which this reads (and through Counts)
+         after Counts: both write Health; it writes Health, which this reads
+         alongside Sum
+
+stage 19 Mine  (per entity)
+         reads Unit
+         writes Health
+         writes any entity's Health, through World
+         on one thread: it edits Health through its World, on any entity, and takes Health as a parameter it changes: use 'world.Edit<Health>(this, ...) { ... }' for its own entity too (world_put_off_reads.purr:207)
+         after Linked: both write Health (and through Leech)
+         after Leech: both write Health (and through Guard)
+         after Guard: both write Health (and through Pick)
+         after Pick: both write Health (and through Soak)
+         after Soak: both write Health (and through Drain)
+         after Drain: both write Health (and through Twice)
+         after Twice: both write Health (and through Check)
+         after Check: both write Health (and through Volley)
+         after Volley: both write Health (and through Reaches)
+         after Reaches: both write Health (and through Returns)
+         after Returns: both write Health (and through Tells)
+         after Tells: both write Health (and through Raises)
+         after Raises: both write Health (and through Fills)
+         after Fills: both write Health (and through Walks)
+         after Walks: both write Health (and through Between)
+         after Between: both write Health (and through Counts)
+         after Counts: both write Health (and through Own)
+         after Own: both write Health; it reads Health, which this writes
+         alongside Sum
+
+stage 20 Looks  (per entity)
+         writes Unit
+         writes any entity's Health, through World
+         on one thread: it edits Health through its World, on any entity, and calls Sight, which reads Health through the World (world_put_off_reads.purr:213)
+         after Linked: both write Health (and through Leech)
+         after Leech: both write Health (and through Guard)
+         after Guard: both write Health (and through Pick)
+         after Pick: both write Health (and through Soak)
+         after Soak: both write Health (and through Drain)
+         after Drain: both write Health (and through Twice)
+         after Twice: both write Health (and through Check)
+         after Check: both write Health (and through Volley)
+         after Volley: both write Health (and through Reaches)
+         after Reaches: both write Unit.dealt and Health (and through Returns)
+         after Returns: both write Health (and through Tells)
+         after Tells: both write Health (and through Raises)
+         after Raises: both write Health (and through Fills)
+         after Fills: both write Health (and through Walks)
+         after Walks: both write Health (and through Between)
+         after Between: both write Unit.dealt and Health (and through Counts)
+         after Counts: both write Unit.dealt and Health (and through Own)
+         after Own: both write Health; it reads Health, which this writes (and through Mine)
+         after Mine: both write Health
+         alongside Sum
+
+stage 21 Mixed  (per entity)
+         reads Unit
+         writes any entity's Health and Armor, through World
+         on one thread: it edits Health through its World, on any entity, and calls Lend, which reads Health through the World (world_put_off_reads.purr:222)
+         after Linked: both write Health; it reads Armor, which this writes (and through Leech)
+         after Leech: both write Health (and through Guard)
+         after Guard: both write Health (and through Pick)
+         after Pick: both write Health and Armor (and through Soak)
+         after Soak: both write Health (and through Drain)
+         after Drain: both write Health (and through Twice)
+         after Twice: both write Health (and through Check)
+         after Check: both write Health (and through Volley)
+         after Volley: both write Health (and through Reaches)
+         after Sum: it reads Armor, which this writes
+         after Reaches: both write Health (and through Returns)
+         after Returns: both write Health (and through Tells)
+         after Tells: both write Health (and through Raises)
+         after Raises: both write Health (and through Fills)
+         after Fills: both write Health (and through Walks)
+         after Walks: both write Health (and through Between)
+         after Between: both write Health (and through Counts)
+         after Counts: both write Health (and through Own)
+         after Own: both write Health; it reads Health, which this writes (and through Mine)
+         after Mine: both write Health (and through Looks)
+         after Looks: both write Health
+         alongside nothing
+
+stage 22 Lender  (per entity)
+         reads Unit
+         reads any entity's Health, through World
+         writes any entity's Armor, through World
+         across threads: what its entities change of Armor through its World is changed after them, each entity's changes in their order
+         after Linked: it reads Armor, which this writes; it writes Health, which this reads (and through Leech)
+         after Leech: it writes Health, which this reads (and through Guard)
+         after Guard: it writes Health, which this reads (and through Pick)
+         after Pick: both write Armor; it writes Health, which this reads (and through Soak)
+         after Soak: it writes Health, which this reads (and through Drain)
+         after Drain: it writes Health, which this reads (and through Twice)
+         after Twice: it writes Health, which this reads (and through Check)
+         after Check: it writes Health, which this reads (and through Volley)
+         after Volley: it writes Health, which this reads (and through Reaches)
+         after Sum: it reads Armor, which this writes (and through Mixed)
+         after Reaches: it writes Health, which this reads (and through Returns)
+         after Returns: it writes Health, which this reads (and through Tells)
+         after Tells: it writes Health, which this reads (and through Raises)
+         after Raises: it writes Health, which this reads (and through Fills)
+         after Fills: it writes Health, which this reads (and through Walks)
+         after Walks: it writes Health, which this reads (and through Between)
+         after Between: it writes Health, which this reads (and through Counts)
+         after Counts: it writes Health, which this reads (and through Own)
+         after Own: it writes Health, which this reads (and through Mine)
+         after Mine: it writes Health, which this reads (and through Looks)
+         after Looks: it writes Health, which this reads (and through Mixed)
+         after Mixed: both write Armor; it writes Health, which this reads
+         alongside nothing
+
+stage 23 Takes  (per entity)
+         writes Unit
+         writes any entity's Health, through World
+         on one thread: it edits Health through its World, on any entity, and in Take what it reads of Health reaches code that returns (world_put_off_reads.purr:242)
+         after Linked: both write Health (and through Leech)
+         after Leech: both write Health (and through Guard)
+         after Guard: both write Health (and through Pick)
+         after Pick: both write Health (and through Soak)
+         after Soak: both write Health (and through Drain)
+         after Drain: both write Health (and through Twice)
+         after Twice: both write Health (and through Check)
+         after Check: both write Health (and through Volley)
+         after Volley: both write Health (and through Reaches)
+         after Reaches: both write Unit.dealt and Health (and through Returns)
+         after Returns: both write Health (and through Tells)
+         after Tells: both write Health (and through Raises)
+         after Raises: both write Health (and through Fills)
+         after Fills: both write Health (and through Walks)
+         after Walks: both write Health (and through Between)
+         after Between: both write Unit.dealt and Health (and through Counts)
+         after Counts: both write Unit.dealt and Health (and through Own)
+         after Own: both write Health; it reads Health, which this writes (and through Mine)
+         after Mine: both write Health (and through Looks)
+         after Looks: both write Unit.dealt and Health (and through Mixed)
+         after Mixed: both write Health (and through Lender)
+         after Lender: it reads Health, which this writes
+         alongside nothing
+
+stage 24 Bare  (per entity)
+         reads Unit
+         writes any entity's Health, through World
+         on one thread: it edits Health through its World, on any entity, and that is most of what its entities do (world_put_off_reads.purr:253)
+         after Linked: both write Health (and through Leech)
+         after Leech: both write Health (and through Guard)
+         after Guard: both write Health (and through Pick)
+         after Pick: both write Health (and through Soak)
+         after Soak: both write Health (and through Drain)
+         after Drain: both write Health (and through Twice)
+         after Twice: both write Health (and through Check)
+         after Check: both write Health (and through Volley)
+         after Volley: both write Health (and through Reaches)
+         after Reaches: both write Health (and through Returns)
+         after Returns: both write Health (and through Tells)
+         after Tells: both write Health (and through Raises)
+         after Raises: both write Health (and through Fills)
+         after Fills: both write Health (and through Walks)
+         after Walks: both write Health (and through Between)
+         after Between: both write Health (and through Counts)
+         after Counts: both write Health (and through Own)
+         after Own: both write Health; it reads Health, which this writes (and through Mine)
+         after Mine: both write Health (and through Looks)
+         after Looks: both write Health (and through Mixed)
+         after Mixed: both write Health (and through Lender)
+         after Lender: it reads Health, which this writes (and through Takes)
+         after Takes: both write Health
+         alongside nothing
+
+Event handlers, at the end of the tick, as their events are sent:
+         EarlySpawned: Setup

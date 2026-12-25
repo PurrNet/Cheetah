@@ -1,0 +1,56 @@
+// What the editor writes of these (PurrBuild.cpp, PurrBodies.cpp): each component the code names is an entity under its Actor's,
+// and each shape of one says whose it is. A bridge whose left half is on its body and whose right half and eye are its Parts,
+// a crate that has two boxes, one of them named by nothing, and a hatch whose lid goes as it spawns
+prefab PurrWheels0
+{
+    ABridge { Left = PurrShape0, Rights = [PurrShape1], Eye = PurrShape2 };
+    entity PurrShape0 { UPrimitiveComponent { Which = 1 }; }
+    entity PurrShape1 { UPrimitiveComponent { Which = 2 }; }
+    entity PurrShape2 { UPrimitiveComponent { Which = 3, Enabled = 1 }; }
+}
+prefab PurrWheels1
+{
+    ATrapdoor { Lid = PurrShape0 };
+    entity PurrShape0 { UPrimitiveComponent { Which = 4 }; }
+}
+
+event(EarlySpawned) Rig(with Main)
+{
+    Entity bridge = Spawn(PurrWheels0, ASimulatedActor, Transform { localPosition = float3(0, 0, 500) }, Box3D.Body { type = Box3D.BodyType.Kinematic }, Box3D.Target,
+        Box3D.Box { size = float3(200, 200, 20), density = 0.001 }, Box3D.CollisionFilter { category = 2, mask = 0x400000003FFFFFFF },
+        UnrealPiece { Which = 1, mask = 0x400000003FFFFFFF, density = 0.001 }, UnrealSees { kinds = 0 }, UnrealShapes, PurrParts { Which = 0 });
+    Spawn(ASimulatedActor, ASwitchman { Bridge = bridge });
+    Crate("left", float3(0, 0, 561));
+    Crate("right", float3(300, 0, 561));
+    Spawn(PurrWheels1, ASimulatedActor, Transform { localPosition = float3(2000, 0, 500) }, Box3D.Body { type = Box3D.BodyType.Kinematic }, Box3D.Target,
+        Box3D.Box { size = float3(40, 200, 20), density = 0.001 }, Box3D.CollisionFilter { category = 2, mask = 0x400000003FFFFFFF }, UnrealShapes, PurrParts { Which = 1 });
+    Crate("under", float3(2200, 0, 561));
+}
+
+void Crate(string named, float3 at)
+{
+    Spawn(ASimulatedActor, AFaller { Named = named }, Transform { localPosition = at }, Box3D.Body, Box3D.Target, Box3D.Box { size = float3(100, 100, 100), density = 0.001 },
+        Box3D.CollisionFilter { category = 32, mask = 0x400000003FFFFFFF });
+}
+
+component PurrParts { int Which; }
+
+event(EarlySpawned) PurrAddParts(PurrParts parts, mut World world)
+{
+    if (parts.Which == 0)
+    {
+        Entity part0 = Spawn(Box3D.Part { of = this }, Box3D.Box { size = float3(200, 200, 20), offset = float3(300, 0, 0), density = 0.001 }, Box3D.CollisionFilter { category = 2, mask = 0x400000003FFFFFFF },
+            UnrealPiece { Which = 2, mask = 0x400000003FFFFFFF, density = 0.001 });
+        Entity part1 = Spawn(Box3D.Part { of = this }, Box3D.Box { size = float3(200, 200, 100), offset = float3(0, 0, 60), density = 0 }, Box3D.CollisionFilter { category = 2, mask = 0x4000003F00000000 },
+            UnrealPiece { Which = 3, enabled = 1, mask = 0x4000003F00000000, density = 0.001 }, UnrealSees { kinds = 63 });
+        Entity part2 = Spawn(Box3D.Part { of = this }, Box3D.Box { size = float3(200, 200, 100), offset = float3(0, 0, 60), density = 0, sensor = true }, Box3D.CollisionFilter { category = 0x200000002, mask = 63 },
+            UnrealTwin { kind = 2 }, UnrealPiece { Which = 3, enabled = 1, mask = 0x4000003F00000000 });
+        world.Edit<UnrealShapes>(this, its) { its.all.Add(part0); its.all.Add(part1); its.all.Add(part2); }
+    }
+    if (parts.Which == 1)
+    {
+        Entity part0 = Spawn(Box3D.Part { of = this }, Box3D.Box { size = float3(200, 200, 20), offset = float3(200, 0, 0), density = 0.001 }, Box3D.CollisionFilter { category = 2, mask = 0x400000003FFFFFFF },
+            UnrealPiece { Which = 4, mask = 0x400000003FFFFFFF, density = 0.001 });
+        world.Edit<UnrealShapes>(this, its) { its.all.Add(part0); }
+    }
+}

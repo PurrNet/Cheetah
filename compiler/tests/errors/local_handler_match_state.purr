@@ -1,0 +1,6 @@
+// expect: a local event's handler can't take 'Score', which is match state
+singleton Score { int value; }
+local event Blink { }
+scene Main { }
+view Show() { Send(Blink); }
+local event(Blink) Count(Score score) { }

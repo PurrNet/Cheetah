@@ -1,0 +1,310 @@
+// Plain foreach loops over a query's rows in functions a system hands its
+// query (row_functions_test.c). Where a system that runs once a tick hands it,
+// such a loop goes through its rows at once as the system's own would: a
+// total in a variable of the function's, a list it collects, what it's handed
+// read by its steps, sends, spawns (whose keys are the call's place's, so two
+// calls of one function spawn other entities), and a search a `break` ends,
+// one of which sends and spawns on its way. A search is written twice where it
+// is, as the foreach it was for a call with a few rows and as a search for
+// more: both are called here, with four rows and with six thousand.
+// The same function called by a system that runs for each entity is its other
+// form, in order. Beside those, the loops that stay in order whoever calls:
+// one that changes a parameter, one that reads a list it's handed, one that
+// returns from its rows, and a method's. Every handler folds what it hears
+// into a number its order tells in, so a queue in another order is another
+// world.
+
+component Body
+{
+    int id;
+    float x;
+    int team;
+}
+
+component Fighter { }
+component Rare { }                       // Four of the rows: a call with a few
+component Heater { int id; float heat; } // Warm's rows: there from tick 4 on
+component Watcher { long seen; }          // Look's rows
+component Shot { int from; int kind; }
+
+singleton Tally
+{
+    long total;
+    long through;
+    int above;
+    long ids;
+    int listed;
+    int found;
+    int never;
+    int edge;
+    long param;
+    int among;
+    long method;
+    int first;
+    int hatched;
+    long twice;
+    int rare;
+    int no_rare;
+    long claimed;
+}
+
+singleton Heard
+{
+    long order; // Every event, in the order it came
+    int pokes;
+    int born;
+}
+
+singleton Tuning { int least = 100; float scale = 0.5; }
+
+event Poke { int from; }
+event Born { int from; int kind; }
+
+scene Main { }
+
+event(EarlySpawned) Setup(with Main)
+{
+    for (var i = 0; i < 6000; i++)
+    {
+        if (i % 1500 == 11) Spawn(Body { id = i, x = float(i) * 0.5, team = i % 3 }, Rare);
+        else if (i % 3 != 2) Spawn(Body { id = i, x = float(i) * 0.5, team = i % 3 }, Fighter);
+        else Spawn(Body { id = i, x = float(i) * 0.5, team = i % 3 });
+    }
+    for (var i = 0; i < 3; i++) Spawn(Watcher);
+}
+
+// Work enough that a run of rows is worth a thread
+float Heavy(float x)
+{
+    mut var y = x * 0.001;
+    for (var i = 0; i < 24; i++) y = Math.Sin(y * 1.3 + 0.7) + Math.Cos(y * 0.9);
+    return y;
+}
+
+// The same kind of work with no loop: what a loop that breaks may call
+float Straight(float x)
+{
+    mut var y = x * 0.001;
+    y = Math.Sin(y * 1.3 + 0.7) + Math.Cos(y * 0.9);
+    y = Math.Sin(y * 1.3 + 0.7) + Math.Cos(y * 0.9);
+    y = Math.Sin(y * 1.3 + 0.7) + Math.Cos(y * 0.9);
+    y = Math.Sin(y * 1.3 + 0.7) + Math.Cos(y * 0.9);
+    y = Math.Sin(y * 1.3 + 0.7) + Math.Cos(y * 0.9);
+    y = Math.Sin(y * 1.3 + 0.7) + Math.Cos(y * 0.9);
+    y = Math.Sin(y * 1.3 + 0.7) + Math.Cos(y * 0.9);
+    y = Math.Sin(y * 1.3 + 0.7) + Math.Cos(y * 0.9);
+    return y;
+}
+
+// A total in a variable of the function's own. Count hands it its query, and so does Look, for each of its entities
+long Total(query (Body body) rows)
+{
+    mut var total = 0L;
+    foreach (var r in rows) total += int(Heavy(r.body.x) * 1000.0) + r.body.id;
+    return total;
+}
+
+// ...handed on by another function
+long Through(query (Body body) rows)
+{
+    return Total(rows) + 1L;
+}
+
+// What it's handed, read by its steps: plain values and a singleton
+int Above(query (Body body) rows, int least, Tuning tuning)
+{
+    mut var n = 0;
+    foreach (var r in rows)
+    {
+        if (Heavy(r.body.x) * tuning.scale > 0.1 && r.body.id >= least + tuning.least) n += 1;
+    }
+    return n;
+}
+
+// A list of its own, collected in the rows' order
+List<int> Ids(query (Body body) rows, int every)
+{
+    mut List<int> ids = [];
+    foreach (var r in rows)
+    {
+        var h = Heavy(r.body.x);
+        if (r.body.id % every == 0 && h < 3.0) ids.Add(r.body.id);
+    }
+    return ids;
+}
+
+// Sends: records in the tick's queue, in the rows' order, wherever it's called from
+void Prod(query (Body body, with Fighter) rows, int from)
+{
+    foreach (var r in rows)
+    {
+        var h = Heavy(r.body.x);
+        if (r.body.id % 5 == from % 5 && h < 3.0) r.entity.Send(Poke { from = from });
+    }
+}
+
+// Spawns, and the entity a step holds used. A spawned entity's key is worked out from where the function was
+// called, the row and the spawn's place in the code: Lay calls it twice a tick, and the two calls' are others
+int Hatch(query (Body body, without Fighter) rows, int kind)
+{
+    mut var n = 0;
+    foreach (var r in rows)
+    {
+        var h = Heavy(r.body.x);
+        if (r.body.id % 40 != kind % 40) continue;
+        var shot = Spawn(Shot { from = r.body.id, kind = kind });
+        shot.Send(Born { from = r.body.id, kind = kind });
+        if (h < 1.0) shot.SetParent(r.entity, false);
+        n += 1;
+    }
+    return n;
+}
+
+// A search, which a `break` ends: in a function with no world of its own
+int Find(query (Body body) rows, int wanted)
+{
+    mut var found = -1;
+    foreach (var r in rows)
+    {
+        var h = Straight(Straight(Straight(r.body.x) * 100.0) * 100.0);
+        if (r.body.id == wanted && h < 3.0)
+        {
+            found = r.body.id;
+            break;
+        }
+    }
+    return found;
+}
+
+// A search that records on its way: every sixteenth row before the one it ends at is sent to, and the row it ends
+// at spawns. What a run past that row did is dropped, the keys it made with it
+int Claim(query (Body body) rows, int mark, int kind)
+{
+    mut var claimed = -1;
+    foreach (var r in rows)
+    {
+        var h = Straight(Straight(r.body.x) * 100.0);
+        if (r.body.id % 16 == 3) r.entity.Send(Poke { from = kind });
+        if (r.body.id >= mark && h < 3.0)
+        {
+            var shot = Spawn(Shot { from = r.body.id, kind = kind });
+            shot.Send(Born { from = r.body.id, kind = kind });
+            claimed = r.body.id;
+            break;
+        }
+    }
+    return claimed;
+}
+
+// In order, whoever calls. A parameter changed: two of a function's parameters can be one place
+void AddUp(query (Body body) rows, mut long total)
+{
+    foreach (var r in rows) total += r.body.id;
+}
+
+// ...a list it's handed read: it may live on the thread that called
+int Among(query (Body body) rows, List<int> wanted)
+{
+    mut var n = 0;
+    foreach (var r in rows)
+    {
+        if (wanted.Contains(r.body.id)) n += 1;
+    }
+    return n;
+}
+
+// ...a return from its rows
+int FirstAbove(query (Body body) rows, int least)
+{
+    foreach (var r in rows)
+    {
+        if (r.body.id > least) return r.body.id;
+    }
+    return -1;
+}
+
+// ...and a method's loop, which isn't looked at
+struct Scale
+{
+    int factor = 3;
+    long Total(query (Body body) rows)
+    {
+        mut var total = 0L;
+        foreach (var r in rows) total += r.body.id * factor;
+        return total;
+    }
+}
+
+// A per-entity system with work for every thread: from the tick after its rows are made, the tick itself is on
+// the threads, and the loops ask for a place among its loops, not for a round of their own
+system Warm(mut Heater heater, Time time)
+{
+    mut var y = heater.heat + float(heater.id + time.tick) * 0.001;
+    for (var i = 0; i < 400; i++) y = Math.Sin(y * 1.3 + 0.7) + Math.Cos(y * 0.9);
+    heater.heat = y;
+}
+
+system Ignite(Time time)
+{
+    if (time.tick != 4) return;
+    for (var i = 0; i < 3000; i++) Spawn(Heater { id = i });
+}
+
+system Count(query (Body body) all, query (Body body, with Fighter) fighters, query (Body body, without Fighter) plain,
+             query (Body body, with Rare) few, Time time, mut Tally tally, Tuning tuning)
+{
+    var tick = int(time.tick);
+    tally.total += Total(all);
+    tally.through += Through(fighters);
+    tally.above += Above(all, tick * 10, tuning);
+    var ids = Ids(plain, 7 + tick);
+    foreach (var id in ids) tally.ids = tally.ids * 31L + id;
+    tally.listed += ids.count;
+    Prod(fighters, tick);
+    Prod(fighters, tick + 1);
+    tally.found = Find(all, 100 + tick * 700);
+    tally.edge = Find(all, 5999);
+    tally.never = Find(all, -5);
+    // The same searches with a few rows: the foreach as written
+    tally.rare = Find(few, 3011);
+    tally.no_rare = Find(few, 12);
+    tally.claimed = tally.claimed * 31L + Claim(all, 4600 + tick * 100, tick); // (Past the four, three thousand rows in)
+    tally.claimed = tally.claimed * 31L + Claim(few, 1000 + tick * 500, tick + 50);
+    tally.claimed = tally.claimed * 31L + Claim(few, 9000, tick + 60);
+    mut var sum = 0L;
+    AddUp(all, sum);
+    tally.param += sum;
+    tally.among += Among(plain, ids);
+    tally.method += Scale {}.Total(all);
+    tally.first = FirstAbove(all, tick * 100);
+}
+
+// Another system's calls of the same functions: other places, so other sends and other keys
+system Lay(query (Body body, without Fighter) plain, query (Body body, with Fighter) fighters, Time time, mut Tally tally)
+{
+    var tick = int(time.tick);
+    Prod(fighters, tick + 2);
+    tally.claimed = tally.claimed * 31L + Claim(plain, 5990, tick + 9); // (At its last rows)
+    if (tick > 5) return;
+    tally.hatched += Hatch(plain, tick);
+    tally.hatched += Hatch(plain, tick + 20);
+    tally.twice += Hatch(plain, tick);
+}
+
+// A system that runs for each of its entities hands the same function its query: the function's other form
+system Look(mut Watcher watcher, query (Body body) all)
+{
+    watcher.seen += Total(all) % 1000L;
+}
+
+event(Poke poke) Poked(Body body, mut Heard heard)
+{
+    heard.order = heard.order * 31L + body.id * 7 + poke.from;
+    heard.pokes += 1;
+}
+
+event(Born born) Hatched(Shot shot, mut Heard heard)
+{
+    heard.order = heard.order * 31L + shot.from * 3 + born.kind;
+    heard.born += 1;
+}

@@ -1,0 +1,29 @@
+// expect: a comparison can't end a task
+// expect: end the task before or after the sort
+singleton Board
+{
+    List<int> numbers;
+    Task task;
+    bool begun;
+}
+
+scene Main { }
+
+async void Later(int ticks)
+{
+    await Wait.Ticks(ticks);
+}
+
+system Order(mut Board board)
+{
+    if (!board.begun)
+    {
+        board.begun = true;
+        board.task = Later(9);
+    }
+    board.numbers.Sort(a, b)
+    {
+        if (a > 5) board.task.Cancel();
+        return a < b;
+    }
+}

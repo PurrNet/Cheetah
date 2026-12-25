@@ -1,0 +1,10 @@
+// expect: an override must be outside the type
+// expect: write it at the top level: 'override bool Stats.IsDead() { ... }'
+struct Stats
+{
+    float health = 100;
+
+    override bool IsDead() { return health <= 0; }
+}
+
+scene Main { }

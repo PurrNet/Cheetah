@@ -1,0 +1,19 @@
+{ "version": 1, "assembly": "Game",
+  "identities": [
+    { "name": "Solo", "class": "Solo", "file": "Solo.cs", "line": 23, "transform": false,
+      "fields": [
+        { "name": "jumps", "key": "jumps", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "scores", "key": "scores", "kind": "state", "serialized": true, "shape": 1, "default": "[]" }
+      ],
+      "requires": [],
+      "methods": [{ "purr": "Solo_OnTick", "method": "OnTick", "kind": "simulate", "line": 29 }],
+      "commands": [] }
+  ],
+  "shapes": [
+    { "form": "number", "type": "int" },
+    { "form": "list", "type": "List<int>", "element": 0 }
+  ],
+  "enums": [],
+  "classes": [
+    { "name": "Game", "class": "Game", "file": "Solo.cs", "line": 37, "methods": [{ "purr": "Game_Setup", "method": "Setup", "kind": "on", "line": 40 }, { "purr": "Game_Toggle", "method": "Toggle", "kind": "simulate", "line": 47 }, { "purr": "Game_Skip", "method": "Skip", "kind": "simulate", "line": 55 }], "commands": [] }
+  ] }

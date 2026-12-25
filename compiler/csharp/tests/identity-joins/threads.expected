@@ -1,0 +1,12 @@
+Compass_Own (per entity): across threads
+Compass_Sees (per entity): on one thread: it changes Compass and reads other entities' through its World or a query
+Compass_Stands (per entity): on one thread: it changes Compass and reads other entities' through its World or a query
+Compass_Tells (per entity): on one thread: it edits Compass through its World, on any entity, and takes Compass as a parameter: read it with 'world.Get<Compass>(this)' in the statement that writes, or with 'world.GetPrevious<Compass>(this)' anywhere, as the tick started
+Compass_World (per entity): across threads
+Picker_Fills (per entity): across threads
+Picker_Guards (per entity): across threads
+Picker_Own (per entity): across threads
+Picker_Picks (per entity): across threads
+Picker_Since (per entity): on one thread: it edits Picker through its World, on any entity, and Picker holds text, lists or grids
+Picker_Sure (per entity): across threads
+Picker_Turns (per entity): on one thread: it edits Picker through its World, on any entity, and Picker holds text, lists or grids

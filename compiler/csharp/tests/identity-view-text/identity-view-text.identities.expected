@@ -1,0 +1,34 @@
+{ "version": 1, "assembly": "Game",
+  "identities": [
+    { "name": "Herald", "class": "Herald", "file": "Herald.cs", "line": 7, "transform": false,
+      "fields": [
+        { "name": "rival", "key": "rival", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "title", "key": "title", "kind": "state", "serialized": true, "shape": 1, "default": "\"Herald\"" },
+        { "name": "beaten", "key": "beaten", "kind": "state", "serialized": true, "shape": 2 },
+        { "name": "log", "key": "log", "kind": "unity", "serialized": true },
+        { "name": "banner", "key": "banner", "kind": "unity", "serialized": true }
+      ],
+      "requires": [],
+      "methods": [{ "purr": "Herald_Update", "method": "Update", "kind": "simulate", "line": 16 }],
+      "commands": [],
+      "shown": [
+        { "timing": "once", "view": "predicted", "method": "Update", "line": 22, "lines": 1, "event": "PurrShown_Game_string", "id": 140353488, "plays": "Purr__Once0", "values": [{ "name": "title", "type": "string" }], "reads": [] },
+        { "timing": "once", "view": "predicted", "method": "Update", "line": 25, "lines": 1, "event": "PurrShown_Game_string", "id": 243879448, "plays": "Purr__Once1", "values": [{ "name": "local", "type": "string" }], "reads": [] },
+        { "timing": "once", "view": "predicted", "method": "Update", "line": 27, "lines": 1, "event": "PurrShown_Game_string", "id": 1597299368, "plays": "Purr__Once2", "values": [{ "name": "rival.title", "type": "string" }], "reads": [] },
+        { "timing": "once", "view": "predicted", "method": "Update", "line": 33, "lines": 1, "event": "PurrShown_Game_char", "id": 1037688292, "plays": "Purr__Once3", "values": [{ "name": "mark", "type": "char" }], "reads": [] },
+        { "timing": "once", "view": "predicted", "method": "Announce", "line": 37, "lines": 1, "event": "PurrShown_Game_string_bool_string", "id": 646543379, "plays": "Purr__Once4", "values": [{ "name": "words", "type": "string" }, { "name": "loud", "type": "bool" }, { "name": "by", "type": "string" }], "reads": [] },
+        { "timing": "once", "view": "predicted", "method": "Sign", "line": 40, "lines": 1, "event": "PurrShown_Game_char_char_Inks", "id": 1842744609, "plays": "Purr__Once5", "values": [{ "name": "mark", "type": "char" }, { "name": "after", "type": "char" }, { "name": "inks", "type": "Inks" }], "reads": [] }
+      ] }
+  ],
+  "shapes": [
+    { "form": "entity", "type": "Entity", "of": "Herald" },
+    { "form": "string", "type": "string" },
+    { "form": "number", "type": "int" }
+  ],
+  "enums": [],
+  "viewCalls": [
+    { "class": "Town", "method": "Cry", "view": "predicted", "event": "PurrShown_Game_string_int", "id": 490727926, "constant": "Purr__CallLine0", "values": [{ "name": "words", "type": "string" }, { "name": "times", "type": "int" }], "file": "Herald.cs", "line": 53 }
+  ],
+  "classes": [
+    { "name": "Game", "class": "Game", "file": "Game.cs", "line": 7, "methods": [{ "purr": "Game_Setup", "method": "Setup", "kind": "on", "line": 10 }], "commands": [] }
+  ] }

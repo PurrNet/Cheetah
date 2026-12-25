@@ -1,0 +1,126 @@
+{ "version": 1, "assembly": "Game",
+  "identities": [
+    { "name": "Animated2D", "class": "Animated2D", "file": "Animated2D.cs", "line": 8, "transform": false,
+      "fields": [
+        { "name": "animator", "key": "animator", "kind": "unity", "serialized": true },
+        { "name": "speed", "key": "speed", "kind": "state", "serialized": true, "shape": 0, "default": "3" },
+        { "name": "rb", "key": "rb", "kind": "unity", "serialized": false, "own": true }
+      ],
+      "requires": ["Box2D.Body"],
+      "methods": [{ "purr": "Animated2D_Start", "method": "Start", "kind": "on", "line": 15 }, { "purr": "Animated2D_FixedUpdate", "method": "FixedUpdate", "kind": "simulate", "line": 21 }],
+      "commands": [],
+      "shown": [
+        { "timing": "once", "view": "predicted", "method": "FixedUpdate", "line": 24, "lines": 1, "event": "PurrShown_Game_float2", "id": 1203288446, "plays": "Purr__Once0", "values": [{ "name": "rb.velocity", "type": "float2" }], "reads": [] }
+      ] },
+    { "name": "Bumper2D", "class": "Bumper2D", "file": "Bumper2D.cs", "line": 9, "transform": false,
+      "fields": [
+        { "name": "bodies", "key": "bodies", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "scenery", "key": "scenery", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "contactBodies", "key": "contactBodies", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "damped", "key": "damped", "kind": "state", "serialized": true, "shape": 0 }
+      ],
+      "requires": [],
+      "touches": ["Box2D.Touched"],
+      "methods": [{ "purr": "Bumper2D_OnCollisionEnter2D", "method": "OnCollisionEnter2D", "kind": "on", "line": 15 }],
+      "commands": [] },
+    { "name": "Faller", "class": "Faller", "file": "Faller.cs", "line": 8, "transform": false,
+      "fields": [
+        { "name": "ticks", "key": "ticks", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "waited", "key": "waited", "kind": "state", "serialized": true, "shape": 2 },
+        { "name": "fell", "key": "fell", "kind": "state", "serialized": true, "shape": 2 },
+        { "name": "rb", "key": "rb", "kind": "unity", "serialized": false, "own": true }
+      ],
+      "requires": ["Box2D.Body"],
+      "methods": [{ "purr": "Faller_OnSpawned", "method": "OnSpawned", "kind": "on", "line": 15 }, { "purr": "Faller_FixedUpdate", "method": "FixedUpdate", "kind": "simulate", "line": 22 }],
+      "commands": [] },
+    { "name": "Prober2D", "class": "Prober2D", "file": "Prober2D.cs", "line": 10, "transform": false,
+      "fields": [
+        { "name": "onScenery", "key": "onScenery", "kind": "state", "serialized": true, "shape": 3 },
+        { "name": "sceneryHasBody", "key": "sceneryHasBody", "kind": "state", "serialized": true, "shape": 3 },
+        { "name": "boxHasBody", "key": "boxHasBody", "kind": "state", "serialized": true, "shape": 3 },
+        { "name": "damped", "key": "damped", "kind": "state", "serialized": true, "shape": 3 },
+        { "name": "partHasBody", "key": "partHasBody", "kind": "state", "serialized": true, "shape": 3 },
+        { "name": "partOwnBody", "key": "partOwnBody", "kind": "state", "serialized": true, "shape": 3 },
+        { "name": "partBodyPlace", "key": "partBodyPlace", "kind": "state", "serialized": true, "shape": 2 }
+      ],
+      "requires": [],
+      "methods": [{ "purr": "Prober2D_Probe", "method": "Probe", "kind": "simulate", "line": 16 }],
+      "commands": [] },
+    { "name": "Pusher2D", "class": "Pusher2D", "file": "Pusher2D.cs", "line": 10, "transform": false,
+      "fields": [
+        { "name": "looks", "key": "looks", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "met", "key": "met", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "bodies", "key": "bodies", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "pushed", "key": "pushed", "kind": "state", "serialized": true, "shape": 3 },
+        { "name": "crate", "key": "crate", "kind": "state", "serialized": true, "shape": 2 },
+        { "name": "target", "key": "target", "kind": "state", "serialized": true, "shape": 4 }
+      ],
+      "requires": [],
+      "methods": [{ "purr": "Pusher2D_Push", "method": "Push", "kind": "simulate", "line": 18 }],
+      "commands": [] },
+    { "name": "Runner", "class": "Runner", "file": "Runner.cs", "line": 10, "transform": false,
+      "fields": [
+        { "name": "ticks", "key": "ticks", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "moving", "key": "moving", "kind": "state", "serialized": true, "shape": 2 },
+        { "name": "place", "key": "place", "kind": "state", "serialized": true, "shape": 2 },
+        { "name": "own", "key": "own", "kind": "state", "serialized": true, "shape": 3 },
+        { "name": "rb", "key": "rb", "kind": "unity", "serialized": false, "own": true }
+      ],
+      "requires": ["Box2D.Body"],
+      "methods": [{ "purr": "Runner_FixedUpdate", "method": "FixedUpdate", "kind": "simulate", "line": 23 }, { "purr": "Runner_Watch", "method": "Watch", "kind": "simulate", "line": 34 }, { "purr": "Runner_Above", "method": "Above", "kind": "simulate", "line": 38 }],
+      "commands": [] },
+    { "name": "Stopper", "class": "Stopper", "file": "Stopper.cs", "line": 9, "transform": false,
+      "fields": [
+        { "name": "sled", "key": "sled", "kind": "state", "serialized": true, "shape": 5 },
+        { "name": "ticks", "key": "ticks", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "stopped", "key": "stopped", "kind": "state", "serialized": true, "shape": 1 }
+      ],
+      "requires": [],
+      "methods": [{ "purr": "Stopper_FixedUpdate", "method": "FixedUpdate", "kind": "simulate", "line": 15 }],
+      "commands": [] },
+    { "name": "Tugger2D", "class": "Tugger2D", "file": "Tugger2D.cs", "line": 9, "transform": false,
+      "fields": [
+        { "name": "target", "key": "target", "kind": "state", "serialized": true, "shape": 4 },
+        { "name": "pulls", "key": "pulls", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "watches", "key": "watches", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "pushedAt", "key": "pushedAt", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "movingAt", "key": "movingAt", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "moving", "key": "moving", "kind": "state", "serialized": true, "shape": 2 }
+      ],
+      "requires": [],
+      "methods": [{ "purr": "Tugger2D_Find", "method": "Find", "kind": "simulate", "line": 16 }, { "purr": "Tugger2D_Pull", "method": "Pull", "kind": "simulate", "line": 26 }, { "purr": "Tugger2D_Watch", "method": "Watch", "kind": "simulate", "line": 36 }],
+      "commands": [] },
+    { "name": "Weigher2D", "class": "Weigher2D", "file": "Weigher2D.cs", "line": 12, "transform": false,
+      "fields": [
+        { "name": "target", "key": "target", "kind": "state", "serialized": true, "shape": 4 },
+        { "name": "shoves", "key": "shoves", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "weighs", "key": "weighs", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "shovedAt", "key": "shovedAt", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "missing", "key": "missing", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "weight", "key": "weight", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "scale", "key": "scale", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "turned", "key": "turned", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "damped", "key": "damped", "kind": "state", "serialized": true, "shape": 3 },
+        { "name": "tried", "key": "tried", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "triedBefore", "key": "triedBefore", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "before", "key": "before", "kind": "state", "serialized": true, "shape": 2 },
+        { "name": "place", "key": "place", "kind": "state", "serialized": true, "shape": 2 }
+      ],
+      "requires": [],
+      "methods": [{ "purr": "Weigher2D_Find", "method": "Find", "kind": "simulate", "line": 22 }, { "purr": "Weigher2D_Shove", "method": "Shove", "kind": "simulate", "line": 32 }, { "purr": "Weigher2D_Weigh", "method": "Weigh", "kind": "simulate", "line": 42 }, { "purr": "Weigher2D_Measure", "method": "Measure", "kind": "simulate", "line": 67 }, { "purr": "Weigher2D_Try", "method": "Try", "kind": "simulate", "line": 75 }],
+      "commands": [] }
+  ],
+  "shapes": [
+    { "form": "number", "type": "float" },
+    { "form": "number", "type": "int" },
+    { "form": "float2", "type": "float2", "cs": "UnityEngine.Vector2" },
+    { "form": "bool", "type": "bool" },
+    { "form": "entity", "type": "Entity", "of": "PurrRigidbody2D" },
+    { "form": "entity", "type": "Entity" }
+  ],
+  "enums": [],
+  "asksBodies2D": true,
+  "weighsEveryBody2D": true,
+  "classes": [
+    { "name": "Rules", "class": "Rules", "file": "Rules.cs", "line": 28, "methods": [{ "purr": "Rules_Setup", "method": "Setup", "kind": "on", "line": 31 }], "commands": [] }
+  ] }

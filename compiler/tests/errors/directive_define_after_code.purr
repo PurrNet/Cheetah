@@ -1,0 +1,3 @@
+// expect: '#define' must come before the file's first declaration
+scene Main { }
+#define FAST

@@ -1,0 +1,4 @@
+Enemy_Ages (per entity): across threads
+Probe_Changes (per entity): on one thread: it edits Body through its World, on entities with Enemy, and that is most of what its entities do
+Probe_Ends (per entity): across threads
+Probe_Reads (per entity): across threads

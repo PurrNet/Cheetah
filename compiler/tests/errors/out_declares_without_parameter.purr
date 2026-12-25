@@ -1,0 +1,5 @@
+// expect: 'out' only works for an 'out' parameter, and nothing here takes one
+// expect: declare the variable first, like 'var x = ...;', and pass it without 'out'
+scene Main { }
+singleton Tally { float total; }
+system Run(mut Tally tally) { tally.total = Math.Max(out var x, 1); }

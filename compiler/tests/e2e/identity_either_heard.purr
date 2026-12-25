@@ -1,0 +1,23 @@
+// What a machine hears of the made events of compiler/csharp/tests/identity-either: the Gun's line, where the
+// Inspector's prefab is an effect, is a shown line handed the place and the rotation (Unity's runner then makes the
+// effect's object on each machine). Here a local handler counts it by its number (identity_either_test.c), as the
+// runner picks the run to play by it.
+
+local singleton EitherHeard
+{
+    int shots;      // Gun.Fire's (line 329061519)
+    Entity by;      // ...by which entity
+    float3 at;      // ...where the last was made
+    int others;     // A line no Gun's: none should be heard
+}
+
+local event(PurrShown_Game_float3_quaternion heard) HearShot(mut EitherHeard total)
+{
+    if (heard.line == 329061519) {
+        total.shots += 1;
+        total.by = heard.self;
+        total.at = heard.a0;
+    } else {
+        total.others += 1;
+    }
+}

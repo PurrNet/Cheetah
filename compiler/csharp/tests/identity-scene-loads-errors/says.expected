@@ -1,0 +1,10 @@
+# What SceneManager says in simulated code where a line has no match meaning (Door.cs, Hud.cs)
+PCS0108 `AsyncOperation.isDone` isn't read in simulated code: after `yield return op;` the match has the scene whole, so write what follows there.
+PCS0108 `AsyncOperation.priority` isn't read in simulated code. Wait for the load with `yield return op;`.
+PCS0108 `SceneManager.SetActiveScene` changes Unity's scenes as this machine holds them, and the match has no such act. Load and unload scenes with `SceneManager.LoadScene` and `SceneManager.UnloadSceneAsync`.
+PCS0108 `Scene.GetRootGameObjects` reaches Unity's objects of the scene as this machine holds them, which the match doesn't. Read its `name`, `buildIndex`, `path` or `isLoaded`, and find its objects with `FindAll<T>()`.
+PCS0108 `Scene.rootCount` reads Unity's objects of the scene as this machine holds them, which the match doesn't. Read its `name`, `buildIndex`, `path` or `isLoaded`.
+PCS0108 `SceneManager.sceneLoaded` isn't heard in simulated code: a scene's objects hear `[On<Events.Spawned>] void OnSpawned()` as the match loads it, and `[On<Events.Destroyed>]` as it unloads it.
+PCS0108 `allowSceneActivation` isn't needed: the match has a scene whole at the end of the tick that loads it. Load it in the tick it should begin, with a [Command] from the button that lets it in.
+PCS0553 `SceneManager.LoadScene("Hud")` would change the scenes on this machine only, and `View(...)` can't change the match's. Put it in simulated code, outside the `View`, or call a [Command] whose body loads it.
+PCS0553 `SceneManager.LoadScene("Hud")` would change the scenes on this machine only, and a [View] can't change the match's. Put it in a [Simulate], [On<T>] or [Command] method, or call a [Command] whose body loads it.

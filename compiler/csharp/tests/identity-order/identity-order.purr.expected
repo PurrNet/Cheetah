@@ -1,0 +1,74 @@
+settings
+{
+    title = "Order";
+    tickRate = 30;
+    maxPlayers = 2;
+}
+
+component Glow { }
+
+[Tick]
+system Glow_Tick(mut Trace trace, with Glow)
+{
+    trace.steps = trace.steps * 10 + 1;
+}
+
+component Orc { }
+
+[Tick]
+system Orc_Tick(mut Trace trace, with Orc)
+{
+    trace.steps = trace.steps * 10 + 2;
+}
+
+scene Main { }
+
+event(EarlySpawned) Game_Setup(with Main)
+{
+    Spawn(Glow);
+    Spawn(Orc);
+    Spawn(Stats);
+    Spawn(Unit);
+    Spawn(Archer);
+}
+
+[Tick]
+system Game_Third(mut Trace trace)
+{
+    trace.steps = trace.steps * 10 + 3;
+}
+
+component Stats { }
+
+[Tick]
+system Stats_Tick(mut Trace trace, with Stats)
+{
+    trace.steps = trace.steps * 10 + 4;
+}
+
+component Unit { }
+
+[Tick]
+system Unit_Walk(mut Trace trace, with Unit)
+{
+    trace.steps = trace.steps * 10 + 5;
+}
+
+[Tick]
+system Unit_Aim(mut Trace trace, with Unit)
+{
+    trace.steps = trace.steps * 10 + 6;
+}
+
+component Archer { }
+
+[Tick]
+system Archer_Tick(mut Trace trace, with Archer)
+{
+    trace.steps = trace.steps * 10 + 7;
+}
+
+singleton Trace
+{
+    int steps;
+}

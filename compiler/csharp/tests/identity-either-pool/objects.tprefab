@@ -1,0 +1,25 @@
+prefab Crate
+{
+    offered Transform { localPosition = float3(0, 0, 0) };
+    Cargo;
+}
+prefab Lamp
+{
+    offered Transform { localPosition = float3(0, 0, 0) };
+    Cargo;
+}
+prefab Spark
+{
+    offered Transform { localPosition = float3(0, 0, 0) };
+    Ember;
+}
+prefab Dock
+{
+    offered Transform { localPosition = float3(1, 0, 0) };
+    Depot { crate = Crate, lamp = Lamp, puff = UnityEngine.Effect };
+}
+prefab Yard
+{
+    offered Transform { localPosition = float3(2, 0, 0) };
+    Depot { crate = Crate, lamp = Lamp, puff = Spark };
+}

@@ -1,0 +1,112 @@
+// Generated from the project's simulated GDScript by Purr's Godot addon. Do not edit: edit the scripts.
+settings { title = "Test"; tickRate = 60; maxPlayers = 16; }
+scene Main { }
+component GodotSource { int node; } // Which node of the main scene an entity stands for
+component GodotScene { int scene; } // Which scene an entity code instantiated stands for
+
+component Fighter
+{
+    bool punch = false;
+    float velocity = 0.0;
+    bool attacking = false;
+}
+
+[Tick]
+[After(Box3D.PhysicsStages.Step)]
+system Fighter__land(mut Fighter fighter)
+{
+    fighter.punch = false;
+}
+
+[Tick(Last)]
+system Fighter__clamp(mut Fighter fighter)
+{
+    fighter.velocity = Math.Max(fighter.velocity, 0.0);
+}
+
+[Tick]
+system Fighter__drive(mut Fighter fighter, mut Animator.Animated anim)
+{
+    if (fighter.punch)
+    {
+        Animator.SetValue(anim, Animator.ParameterOfHash(anim.controller, -316645540), 1.0);
+        fighter.punch = false;
+    }
+    Animator.SetValue(anim, Animator.ParameterOfHash(anim.controller, -823668238), fighter.velocity);
+    Animator.SetValue(anim, Animator.ParameterOfHash(anim.controller, -432685563), (false) ? 1.0 : 0.0);
+    Animator.SetValue(anim, Animator.ParameterOfHash(anim.controller, 1895636814), float(2));
+}
+
+[Tick]
+system Fighter__watch(mut Fighter fighter, Animator.Animated anim)
+{
+    Animator.StateInfo s = Animator.Info(anim, 0, false);
+    fighter.attacking = (s.shortNameHash == 1561758614 || s.fullPathHash == 1561758614) && s.normalizedTime > 0.3;
+    if (Animator.InTransition(anim, 0))
+    {
+        Animator.TransitionInfo tr = Animator.Transitioning(anim, 0);
+        if ((tr.nameHash == 1353639306) || tr.duration > 0.5)
+        {
+            fighter.attacking = false;
+        }
+    }
+}
+
+[Tick]
+[After(Fighter__drive)]
+system Fighter__lean(Fighter fighter, mut Animator.Animated anim)
+{
+    Fighter_set_speed(fighter, anim);
+}
+
+[Tick]
+[Before(Fighter__watch)]
+system Fighter__glance(mut Fighter fighter, Animator.Animated anim)
+{
+    Fighter_read_transition(fighter, anim);
+}
+
+[Tick]
+[After(Fighter__watch)]
+system Fighter__late(Fighter fighter, mut Animator.Animated anim)
+{
+    Animator.SetValue(anim, Animator.ParameterOfHash(anim.controller, -432685563), (fighter.attacking) ? 1.0 : 0.0);
+}
+
+[Tick]
+[Before(Fighter__drive)]
+system Fighter__peek(mut Fighter fighter, Animator.Animated anim)
+{
+    fighter.velocity = Animator.Value(anim, Animator.ParameterOfHash(anim.controller, -823668238));
+}
+
+[Tick(Last)]
+system Fighter__finish(Fighter fighter, mut Animator.Animated anim)
+{
+    Animator.SetValue(anim, Animator.ParameterOfHash(anim.controller, -432685563), (fighter.velocity > 1.0) ? 1.0 : 0.0);
+}
+
+void Fighter_set_speed(Fighter fighter, mut Animator.Animated anim)
+{
+    Animator.SetValue(anim, Animator.ParameterOfHash(anim.controller, -823668238), fighter.velocity * 0.5);
+}
+
+void Fighter_read_transition(mut Fighter fighter, Animator.Animated anim)
+{
+    fighter.attacking = Animator.InTransition(anim, 0);
+}
+
+event(EarlySpawned) FillMain(with Main, mut Box3D.Physics physics)
+{
+    physics.gravity = float3(0.0, -9.8, 0.0);
+}
+
+// What this machine's code hears of Purr's own events (the runner's signals)
+[Embed] local event(PlayerJoined heard) PurrEmbed_PlayerJoined() { }
+[Embed] local event(verified PlayerJoined heard) PurrEmbed_PlayerJoined_Verified() { }
+[Embed] local event(PlayerLeft heard) PurrEmbed_PlayerLeft() { }
+[Embed] local event(verified PlayerLeft heard) PurrEmbed_PlayerLeft_Verified() { }
+[Embed] local event(verified Spawned heard) PurrEmbed_Spawned_Verified() { }
+[Embed] local event(verified Destroyed heard) PurrEmbed_Destroyed_Verified() { }
+[Embed] local event(verified Shown heard) PurrEmbed_Shown_Verified() { }
+[Embed] local event(verified Hidden heard) PurrEmbed_Hidden_Verified() { }

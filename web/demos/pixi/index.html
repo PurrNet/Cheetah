@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>PurrNet Cheetah with PixiJS</title>
+    <link rel="icon" href="data:," />
+    <style>
+      html, body { margin: 0; height: 100%; overflow: hidden; background: #141e2e; color: #e8edf2; font: 14px system-ui, sans-serif; }
+      canvas { display: block; }
+      #hud { position: fixed; top: 12px; left: 12px; display: flex; gap: 8px; align-items: center; }
+      #code { width: 9em; }
+    </style>
+  </head>
+  <body>
+    <div id="hud">
+      <button id="open">Open Room</button>
+      <input id="code" placeholder="Room code" />
+      <button id="join">Join</button>
+      <button id="reset">Reset</button>
+      <span id="status"></span>
+    </div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

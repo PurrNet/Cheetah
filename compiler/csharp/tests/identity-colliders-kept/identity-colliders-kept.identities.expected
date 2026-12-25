@@ -1,0 +1,28 @@
+{ "version": 1, "assembly": "Game",
+  "identities": [
+    { "name": "Trapdoor", "class": "Trapdoor", "file": "Trapdoor.cs", "line": 10, "transform": false,
+      "fields": [
+        { "name": "ticks", "key": "ticks", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "entered", "key": "entered", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "left", "key": "left", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "on", "key": "on", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "trigger", "key": "trigger", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "door", "key": "door", "kind": "unity", "serialized": false }
+      ],
+      "requires": [],
+      "switchesColliders": true,
+      "touches": ["Box3D.Parted", "Box3D.Touched"],
+      "methods": [{ "purr": "Trapdoor_Swing", "method": "Swing", "kind": "simulate", "line": 25 }, { "purr": "Trapdoor_OnTriggerEnter", "method": "OnTriggerEnter", "kind": "on", "line": 41 }, { "purr": "Trapdoor_OnTriggerExit", "method": "OnTriggerExit", "kind": "on", "line": 47 }],
+      "commands": [] }
+  ],
+  "shapes": [
+    { "form": "number", "type": "int" },
+    { "form": "bool", "type": "bool" }
+  ],
+  "enums": [],
+  "objectLayers": true,
+  "layerMatrix": true,
+  "namesColliderParts": true,
+  "classes": [
+    { "name": "Rules", "class": "Rules", "file": "Rules.cs", "line": 23, "methods": [{ "purr": "Rules_Setup", "method": "Setup", "kind": "on", "line": 26 }], "commands": [] }
+  ] }

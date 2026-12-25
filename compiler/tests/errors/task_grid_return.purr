@@ -1,0 +1,8 @@
+// expect: this can't return a grid
+// expect: only an ordinary function or method can, like 'Grid2<Color> Make(int size)'
+async Grid2<int> Make()
+{
+    await Wait.Ticks(1);
+    return Grid2(2, 2);
+}
+scene Main { }

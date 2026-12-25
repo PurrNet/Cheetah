@@ -1,0 +1,60 @@
+// Generated from the project's simulated C++ by purr. Do not edit: edit the C++.
+settings { title = "words"; tickRate = 60; maxPlayers = 16; zUp = true; meter = 100; }
+scene Main { }
+
+component ASimulatedActor
+{
+}
+
+enum EGait { walk, @parallel, @fail }
+struct FMark
+{
+    int @system = 0;
+    int @with = 0;
+}
+
+component ARunner
+{
+    int @fail = 3;
+    EGait @parallel = EGait.parallel;
+    List<int> @indexed;
+    FMark @component;
+    Entity @singleton;
+}
+
+[Tick]
+system ARunner_Step(mut ARunner self, mut World purrWorld)
+{
+    mut int @var = self.fail + self.fail;
+    foreach (var @mut in self.indexed)
+    {
+        @var += @mut;
+    }
+    for (mut int @without = 0; @without < 2; @without++)
+    {
+        @var += @without;
+    }
+    self.component.system = ARunner_Twice(@var);
+    self.component.with++;
+    self.parallel = (self.parallel == EGait.fail) ? EGait.walk : EGait.fail;
+    if (purrWorld.Has<ARunner>(self.singleton))
+    {
+        purrWorld.Edit<ARunner>(self.singleton, purrOther) { purrOther.fail += @var; }
+    }
+    self.indexed.Add(@var);
+    bool purrHas1 = self.indexed.Any(purrOne2)
+    {
+        return purrOne2 > @var;
+    };
+    bool @await = purrHas1;
+    if (@await)
+    {
+        self.fail--;
+    }
+}
+
+int ARunner_Twice(int @fail)
+{
+    return @fail * 2;
+}
+

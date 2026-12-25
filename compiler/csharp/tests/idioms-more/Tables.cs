@@ -1,0 +1,122 @@
+using System;
+using System.Collections.Generic;
+using PurrNet.Cheetah;
+using UnityEngine;
+
+public enum Team { Red, Blue }
+
+// A table in a class that is no simulated one
+public static class Luck
+{
+    public static readonly HashSet<int> Numbers = new HashSet<int> { 3, 7, 11 };
+}
+
+// Tables written where they are declared, and .NET's own for whole arrays: `static readonly` rows, dictionaries and
+// text (which no constant holds: the match keeps them), dictionaries with their items, every value of an enum,
+// `Array.Clear`, `Fill`, `Reverse` and `Copy`. Held tick by tick to what C# itself gives (idioms-more.csharp.expected).
+public class Tables : SimulatedIdentity
+{
+    static readonly int[][] Lines = { new[] { 0, 1, 2 }, new[] { 3, 4, 5 }, new[] { 6, 7, 8 }, new[] { 0, 4, 8 }, new[] { 2, 4, 6 } };
+    static readonly Team[] Teams = (Team[])Enum.GetValues(typeof(Team));
+    static readonly string[] Names = { "ann", "bo", "cy" };
+    static readonly Dictionary<string, int> Prices = new Dictionary<string, int> { ["ax"] = 4, ["bow"] = 9 };
+
+    public int ticks;
+
+    [Simulate]
+    void Count() { ticks++; }
+
+    // Three in a row
+    int[] board = new int[9];
+    Team turn;
+    public int winner, moves;
+
+    [Simulate]
+    void Play()
+    {
+        int spot = (ticks * 7 + ticks / 5) % 9;
+        for (int i = 0; i < 9 && board[spot] != 0; i++) spot = (spot + 1) % 9;
+        if (board[spot] != 0)
+        {
+            Array.Clear(board, 0, board.Length);
+            moves = 0;
+            return;
+        }
+        board[spot] = turn == Team.Red ? 1 : 2;
+        moves++;
+        turn = turn == Team.Red ? Team.Blue : Team.Red;
+        foreach (var line in Lines)
+        {
+            if (board[line[0]] == 0 || board[line[0]] != board[line[1]] || board[line[1]] != board[line[2]]) continue;
+            winner = board[line[0]] * 10 + line[0];
+            Array.Clear(board, 0, board.Length);
+            moves = 0;
+            break;
+        }
+    }
+
+    // A cooldown for each value of an enum
+    Dictionary<Team, float> cooldown = new Dictionary<Team, float> { { Team.Red, 1f }, { Team.Blue, 2f } };
+    public int cools;
+
+    [Simulate]
+    void Cooldowns()
+    {
+        foreach (Team t in Enum.GetValues(typeof(Team)))
+        {
+            cooldown[t] = Mathf.Max(0f, cooldown[t] - 0.25f);
+            if (cooldown[t] > 0f) continue;
+            cooldown[t] = t == Team.Red ? 1f : 0.75f;
+            cools += (int)t + 1;
+        }
+    }
+
+    public int looked;
+
+    [Simulate]
+    void Look()
+    {
+        looked = Enum.GetValues(typeof(Team)).Length * 10 + Enum.GetNames(typeof(Team)).Length + Teams.Length * 100;
+        var all = (Team[])Enum.GetValues(typeof(Team));
+        foreach (var t in all) looked += (int)t;
+        all[0] = Team.Blue;
+        looked += (int)all[0] * 1000;
+        looked += Names[ticks % Names.Length].Length * 10000;
+        if (Prices.TryGetValue(ticks % 2 == 0 ? "bow" : "sling", out int price)) looked += price;
+        looked += Prices["ax"] + Prices.Count + (Luck.Numbers.Contains(ticks % 13) ? 5 : 0);
+        var made = new Dictionary<int, int> { { ticks, 3 }, { ticks + 1, 4 }, { ticks + 2, 5 } };
+        foreach (var pair in made) looked += pair.Key * pair.Value;
+    }
+
+    // Arrays whole and in part, one copied within itself both ways
+    int[] a = { 1, 2, 3, 4, 5, 6 };
+    float[] f = new float[5];
+    public int copied, filled;
+
+    static int Hash(int[] values)
+    {
+        int h = 7;
+        foreach (int v in values) h = h * 31 % 1000003 + v;
+        return h;
+    }
+
+    [Simulate]
+    void Whole()
+    {
+        int[] b = new int[6];
+        Array.Copy(a, b, 4);
+        Array.Reverse(b);
+        Array.Copy(b, 1, a, 2, 3);
+        Array.Copy(a, 0, a, 1, 4);
+        Array.Copy(a, 2, a, 0, 3);
+        Array.Copy(a, ticks % 3, a, ticks % 2, 3);
+        a[ticks % 6] += ticks;
+        if (ticks % 5 == 0) Array.Clear(a, 1, 2);
+        Array.Reverse(a, 1, ticks % 5);
+        copied = (Hash(a) * 3 + Hash(b)) % 1000003;
+        Array.Fill(f, ticks * 0.5f);
+        Array.Fill(f, -1, 1, 2);
+        filled = 0;
+        foreach (float v in f) filled = filled * 7 % 10007 + (int)(v * 2);
+    }
+}

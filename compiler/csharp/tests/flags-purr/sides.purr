@@ -1,0 +1,8 @@
+// The game's own Purr beside its C#: a flags enum, and a component that holds one
+flags enum Sides { Left, Right, Top }
+
+component Fence
+{
+    Sides open;
+    int count;
+}

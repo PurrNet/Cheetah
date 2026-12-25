@@ -1,0 +1,34 @@
+using Godot;
+using PurrNet.Cheetah;
+
+// Test-only: nodes dragged into a script's fields in the Inspector. rig.tscn has two of these, each in the other's
+// Other, and both in the second's All.
+public partial class Linked : SimulatedIdentity
+{
+    [Export] public Linked Other;
+    [Export] public Linked[] All;
+    [Export] public int Number;
+    public int Heard;
+    public float Yaw;
+    public Vector2 Stick;
+    public int Weapon, Shots;
+
+    [Simulate]
+    void Look(in Aim aim)
+    {
+        Yaw = aim.Yaw;
+        Stick = aim.Stick;
+        Weapon = aim.Weapon;
+        if (aim.Fire) Shots++;
+    }
+
+    [Simulate]
+    void Step()
+    {
+        Heard = 0;
+        if (Other != null)
+            Heard = Other.Number;
+        foreach (var one in All)
+            Heard += one.Number * 100;
+    }
+}

@@ -1,0 +1,256 @@
+settings
+{
+    title = "Clock";
+    tickRate = 10;
+    maxPlayers = 1;
+}
+
+component Beeper
+{
+    float delay = 0.3;
+    int age;
+    int beeps;
+    int firstBeepAt;
+    int lastBeepAt;
+    int bangAt;
+    int soonAt;
+}
+
+[Tick]
+system Beeper_OnTick(mut Beeper beeper)
+{
+    beeper.age += 1;
+    if (beeper.age == 1)
+    {
+        this.Send(Beeper_Bang_Invoked { seconds = beeper.delay });
+        this.Send(Beeper_Soon_Invoked { seconds = 0 });
+        this.Send(Beeper_Beep_Repeated { seconds = 0.2, every = 0.5 });
+    }
+    if (beeper.age == 15) this.Destroy();
+}
+
+component Fuse
+{
+    float wait = 0.3;
+    float none;
+    int age;
+    int worked;
+    bool ready;
+    int began;
+    int afterConstant;
+    int afterField;
+    int afterNone;
+    int afterWorked;
+    int afterNull;
+    int afterFixed;
+    int afterUntil;
+    int afterTrue;
+    int afterWhile;
+    int afterInner;
+    int ended;
+    int litAt;
+    int burntAt;
+    int coolAt;
+}
+
+[Tick]
+system Fuse_OnTick(mut Fuse fuse)
+{
+    fuse.age += 1;
+    if (fuse.age == 2) this.Send(Lit { });
+    if (fuse.age == 20) fuse.ready = true;
+}
+
+async event(Spawned) Fuse_OnSpawned(mut Fuse fuse)
+{
+    fuse.began = fuse.age + 1;
+    await Wait.Seconds(0.5);
+    fuse.afterConstant = fuse.age;
+    await Wait.Seconds(fuse.wait);
+    fuse.afterField = fuse.age;
+    await Wait.Seconds(fuse.none);
+    fuse.afterNone = fuse.age;
+    await Wait.Seconds(Fuse_Length(fuse));
+    fuse.afterWorked = fuse.age;
+    await Wait.Ticks(1);
+    fuse.afterNull = fuse.age;
+    await Wait.Steps(1);
+    fuse.afterFixed = fuse.age;
+    while (!fuse.ready) await Wait.Ticks(1);
+    fuse.afterUntil = fuse.age;
+    while (!(fuse.ready && fuse.age > 0)) await Wait.Ticks(1);
+    fuse.afterTrue = fuse.age;
+    while (fuse.age < 23) await Wait.Ticks(1);
+    fuse.afterWhile = fuse.age;
+    await Fuse_Pause(2);
+    fuse.afterInner = fuse.age;
+    if (fuse.age > 0) return;
+    fuse.ended = fuse.age;
+}
+
+async event(Lit) Fuse_OnLit(mut Fuse fuse)
+{
+    fuse.litAt = fuse.age;
+    for (int i = 0; i < 3; i++)
+    {
+        if (i == 2) await Wait.Seconds(0.2);
+        else await Wait.Ticks(1);
+    }
+    fuse.burntAt = fuse.age;
+    await Wait.Seconds(0);
+    fuse.coolAt = fuse.age;
+}
+
+component Shell
+{
+    Entity<Smoke> smoke;
+    float lifetime = 0.2;
+    int age;
+}
+
+[Tick]
+system Shell_OnTick(mut Shell shell, World world)
+{
+    shell.age += 1;
+    if (shell.age != 2) return;
+    if (world.Has<Smoke>(shell.smoke))
+    {
+        Send(UnityDestroyAfter { entity = Expected(shell.smoke), seconds = 0.5 });
+        Send(UnityDestroyAfter { entity = Expected(shell.smoke), seconds = 0.9 });
+    }
+    Send(UnityDestroyAfter { entity = this, seconds = shell.lifetime });
+}
+
+component Smoke
+{
+    int age;
+}
+
+[Tick]
+system Smoke_OnTick(mut Smoke smoke)
+{
+    smoke.age += 1;
+}
+
+event(Destroyed) Smoke_OnDestroyed(Smoke smoke, mut Tally tally)
+{
+    tally.smokeGoneAt = smoke.age;
+}
+
+component Spark
+{
+    int age;
+}
+
+[Tick]
+system Spark_OnTick(mut Spark spark)
+{
+    spark.age += 1;
+    if (spark.age == 3) Send(UnityDestroyAfter { entity = this, seconds = 0 });
+}
+
+event Beeped { }
+
+scene Main { }
+
+event(EarlySpawned) Support_Setup(with Main)
+{
+    var smoke = Spawn(Smoke);
+    Spawn(Fuse);
+    Spawn(Beeper);
+    Spawn(Shell { smoke = smoke });
+    Spawn(Spark);
+}
+
+event(Beeped) Support_Count(mut Tally tally)
+{
+    tally.beeps += 1;
+}
+
+void Beeper_Bang(mut Beeper beeper)
+{
+    beeper.bangAt = beeper.age;
+}
+
+void Beeper_Soon(mut Beeper beeper)
+{
+    beeper.soonAt = beeper.age;
+}
+
+void Beeper_Beep(mut Beeper beeper)
+{
+    beeper.beeps += 1;
+    if (beeper.beeps == 1) beeper.firstBeepAt = beeper.age;
+    beeper.lastBeepAt = beeper.age;
+    Send(Beeped { });
+}
+
+event Lit { }
+
+float Fuse_Length(mut Fuse fuse)
+{
+    fuse.worked += 1;
+    return 0.2;
+}
+
+async void Fuse_Pause(int ticks)
+{
+    for (int i = 0; i < ticks; i++) await Wait.Ticks(1);
+}
+
+singleton Tally
+{
+    int beeps;
+    int smokeGoneAt;
+}
+
+event Beeper_Bang_Invoked
+{
+    float seconds;
+}
+
+async event(Beeper_Bang_Invoked invoked) Beeper_Bang_Invoke(mut Beeper beeper)
+{
+    await Wait.Seconds(invoked.seconds);
+    Beeper_Bang(beeper);
+}
+
+event Beeper_Soon_Invoked
+{
+    float seconds;
+}
+
+async event(Beeper_Soon_Invoked invoked) Beeper_Soon_Invoke(mut Beeper beeper)
+{
+    await Wait.Seconds(invoked.seconds);
+    Beeper_Soon(beeper);
+}
+
+event Beeper_Beep_Repeated
+{
+    float seconds;
+    float every;
+}
+
+async event(Beeper_Beep_Repeated invoked) Beeper_Beep_Repeat(mut Beeper beeper)
+{
+    await Wait.Seconds(invoked.seconds);
+    while (true)
+    {
+        Beeper_Beep(beeper);
+        await Wait.Seconds(invoked.every);
+    }
+}
+
+// Unity's Destroy(object, seconds): the entity is destroyed once the match's time has passed, whoever asked
+event UnityDestroyAfter
+{
+    Entity entity;
+    float seconds;
+}
+
+async event(UnityDestroyAfter after) UnityDestroyLater()
+{
+    if (after.seconds > 0) await Wait.Seconds(after.seconds);
+    after.entity.Destroy();
+}

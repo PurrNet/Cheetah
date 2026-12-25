@@ -1,0 +1,7 @@
+// expect: 'operator ==' needs a matching 'operator !='
+struct Money
+{
+    int cents;
+    bool operator ==(Money a, Money b) { return a.cents == b.cents; }
+}
+scene Main { }

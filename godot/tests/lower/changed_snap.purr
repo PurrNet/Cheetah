@@ -1,0 +1,76 @@
+// Generated from the project's simulated GDScript by Purr's Godot addon. Do not edit: edit the scripts.
+settings { title = "Test"; tickRate = 60; maxPlayers = 16; }
+scene Main { }
+component GodotSource { int node; } // Which node of the main scene an entity stands for
+component GodotScene { int scene; } // Which scene an entity code instantiated stands for
+
+component ForgeNode
+{
+    float heat = 0.0;
+    [Position] float3 crane_tip = float3(0, 0, 0);
+    int transitions = 0;
+}
+
+singleton ForgeNodeStatics
+{
+    int alloy_bonus = 0;
+}
+
+[Tick]
+system ForgeNode__step(mut ForgeNode forgeNode, mut Transform transform)
+{
+    forgeNode.heat += 5.0;
+    if (forgeNode.heat > 50.0)
+    {
+        transform.localPosition = float3(0, 0, 0);
+        forgeNode.crane_tip = float3(0, 0, 0);
+        this.Snap();
+        forgeNode.heat = 0.0;
+        forgeNode.heat.Snap();
+    }
+}
+
+event(Changed<ForgeNode.heat> purrChange) ForgeNode__on_heat_changed(mut ForgeNode forgeNode)
+{
+    float old_heat = purrChange.old;
+    float new_heat = purrChange.value;
+    if (new_heat > old_heat)
+    {
+        forgeNode.transitions += 1;
+    }
+}
+
+event(Changed<ForgeNode.heat> purrChange) ForgeNode__on_heat_reset(with ForgeNode, mut ForgeNodeStatics forgeNodeStatics)
+{
+    float new_heat = purrChange.value;
+    if (new_heat == 0.0)
+    {
+        forgeNodeStatics.alloy_bonus += 1;
+    }
+}
+
+[Each]
+event(Changed<ForgeNodeStatics.alloy_bonus> purrChange) ForgeNode__on_bonus_changed(mut ForgeNode forgeNode)
+{
+    int new_bonus = purrChange.value;
+    if (new_bonus > 0)
+    {
+        forgeNode.transitions += 10;
+    }
+}
+
+event(EarlySpawned) FillMain(with Main)
+{
+}
+
+// What this machine's code hears of Purr's own events (the runner's signals)
+[Embed] local event(PlayerJoined heard) PurrEmbed_PlayerJoined() { }
+[Embed] local event(verified PlayerJoined heard) PurrEmbed_PlayerJoined_Verified() { }
+[Embed] local event(PlayerLeft heard) PurrEmbed_PlayerLeft() { }
+[Embed] local event(verified PlayerLeft heard) PurrEmbed_PlayerLeft_Verified() { }
+[Embed] local event(verified Spawned heard) PurrEmbed_Spawned_Verified() { }
+[Embed] local event(verified Destroyed heard) PurrEmbed_Destroyed_Verified() { }
+[Embed] local event(verified Shown heard) PurrEmbed_Shown_Verified() { }
+[Embed] local event(verified Hidden heard) PurrEmbed_Hidden_Verified() { }
+[Embed] local event(Changed<ForgeNode.heat> heard) PurrEmbed_Changed_ForgeNode_heat_ForgeNode(with ForgeNode) { }
+[Embed] local event(verified Changed<ForgeNode.heat> heard) PurrEmbed_Changed_ForgeNode_heat_ForgeNode_Verified(with ForgeNode) { }

@@ -1,0 +1,4 @@
+PCS0516 `Match.timeScale` can't be more than 1 yet >> Use 0 to pause, 1 for normal speed
+PCS0516 `Match.timeScale` can't be less than 0 >> Use 0 to pause, 1 for normal speed, or a number between to slow down
+PCS0516 `Match.timeScale` can't be NaN
+PCS0516 Set `Match.timeScale` in its own statement, with `=`, `+=`, `-=`, `*=` or `/=`: `Match.timeScale = 0;` pauses the match, `Match.timeScale = 1;` resumes it

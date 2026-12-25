@@ -1,0 +1,3 @@
+// expect: Parts needs the names of the parts to keep: '[Parts("Body_LOD0", "Helmet*")]'
+[Parts()] asset SkinnedMesh<Vertex3> model = "../e2e/fbx/parts/parts_ascii.fbx";
+scene Main { }

@@ -1,0 +1,12 @@
+// expect: a task can't wait inside a foreach over a query, because its rows change each tick
+// expect: keep the entities in a list first, with 'entities.Add(row.entity)', and wait in a loop over that list
+component Health { int value; }
+scene Main { }
+async void Drain(mut World world, query(Health health) all)
+{
+    foreach (var row in all)
+    {
+        await Wait.Ticks(1);
+        world.Edit<Health>(row.entity, health) { health.value -= 1; }
+    }
+}

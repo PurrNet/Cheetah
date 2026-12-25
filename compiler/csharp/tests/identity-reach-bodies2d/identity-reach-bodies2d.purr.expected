@@ -1,0 +1,91 @@
+settings
+{
+    title = "Another object's own Rigidbody2D";
+    tickRate = 50;
+    maxPlayers = 1;
+}
+
+component Ball
+{
+    int kicks;
+}
+
+component Kicker
+{
+    Entity<Ball> ball;
+    int ticks;
+    float rising;
+}
+
+[Tick]
+system Kicker_Play(mut Kicker kicker, mut World world)
+{
+    kicker.ticks += 1;
+    if (kicker.ticks == 1)
+    {
+        world.Edit<Ball>(kicker.ball, ball), world.Edit<Box2D.Body>(kicker.ball, rigidbody2D)
+        {
+            Ball_Kick(ball, rigidbody2D, 2);
+        }
+    }
+    kicker.rising = Ball_Rising(world.Get<Box2D.Body>(kicker.ball));
+}
+
+component Puck { }
+
+scene Main { }
+
+event(EarlySpawned) Rules_Setup(with Main)
+{
+    var ball = Spawn(Ball, Box2D.Body { gravityScale = 0 }, Box2D.Box { density = 2 });
+    var puck = Spawn(Puck, Box2D.Body { gravityScale = 0, position = float2(10, 0) }, Box2D.Box { density = 4 });
+    Spawn(Kicker { ball = ball });
+    Spawn(Striker { struck = puck });
+}
+
+component Striker
+{
+    Entity struck;
+    int strikes;
+}
+
+[Tick]
+system Striker_Strike(mut Striker striker, mut World world)
+{
+    if (striker.strikes >= 2) return;
+    striker.strikes += 1;
+    IKickable_Kick_any(striker.struck, world, 2);
+}
+
+void Ball_Kick(mut Ball ball, mut Box2D.Body rb, float by)
+{
+    ball.kicks += 1;
+    rb.impulse += float2(0, 1) * by;
+}
+
+float Ball_Rising(Box2D.Body rb)
+{
+    return rb.velocity.y;
+}
+
+void Puck_Kick(mut Box2D.Body rigidbody2D, float by)
+{
+    rigidbody2D.impulse += float2(1, 0) * by;
+}
+
+// `IKickable.Kick` called through a reference: the body that runs for the entity's class
+void IKickable_Kick_any(Entity self, mut World world, float by)
+{
+    if (world.Has<Ball>(self))
+    {
+        world.Edit<Ball>(Entity<Ball>(self), ball), world.Edit<Box2D.Body>(Entity<Ball>(self), rigidbody2D)
+        {
+            Ball_Kick(ball, rigidbody2D, by);
+        }
+        return;
+    }
+    world.Edit<Box2D.Body>(Entity<Puck>(self), rigidbody2D)
+    {
+        Puck_Kick(rigidbody2D, by);
+    }
+}

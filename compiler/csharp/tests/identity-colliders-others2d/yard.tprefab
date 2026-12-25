@@ -1,0 +1,129 @@
+// What the build writes of a scene with the Keeper2D's Wall and Ledge (compiler/cli/unity_physics2d.inc), where code
+// changes any object's 2D colliders: a floor with its top at y -5; the Wall, a meter's box about the origin (its first
+// collider), a polygon of two convex pieces along x 2.5 to 4.5 (its second) and a child object's circle at x 6; the
+// Ledge, two boxes that are one one-way platform; and crates resting on each, but two over the polygon, one a piece. A
+// folder's C# has no scene the build reads, so the test has it written.
+prefab Yard
+{
+    entity Floor
+    {
+        Box2D.Body { type = Box2D.BodyType.Static, position = float2(0, -5.5) };
+        Box2D.Box { size = float2(60, 1) };
+        Box2D.CollisionFilter { category = 1, mask = 0x1FFFFFFFF };
+        UnityCollider2DKind { kind = 1 };
+        UnityCollider2DShape;
+    }
+    entity Wall
+    {
+        offered Transform { localPosition = float3(0, 0, 0), localRotation = quaternion(0, 0, 0, 1), localScale = float3(1, 1, 1) };
+        Box2D.Body { type = Box2D.BodyType.Static };
+        Box2D.Box;
+        Box2D.CollisionFilter { category = 1, mask = 0x1FFFFFFFF };
+        UnityCollider2DKind { kind = 1 };
+        UnityCollider2DShape;
+        entity PolygonCollider2D_1
+        {
+            offered Transform { localPosition = float3(0, 0, 0), localRotation = quaternion(0, 0, 0, 1), localScale = float3(1, 1, 1) };
+            Box2D.Part { of = Wall };
+            UnityColliderPart { collider = 1 };
+            Box2D.Polygon { points = [float2(2.5, -0.5), float2(3.5, -0.5), float2(3.5, 0.5), float2(2.5, 0.5)] };
+            Box2D.CollisionFilter { category = 1, mask = 0x1FFFFFFFF };
+            UnityCollider2DKind { kind = 4 };
+            UnityCollider2DShape;
+        }
+        entity PolygonCollider2D_1_2
+        {
+            offered Transform { localPosition = float3(0, 0, 0), localRotation = quaternion(0, 0, 0, 1), localScale = float3(1, 1, 1) };
+            Box2D.Part { of = Wall };
+            UnityColliderPart { collider = 1, piece = 1 };
+            Box2D.Polygon { points = [float2(3.5, -0.5), float2(4.5, -0.5), float2(4.5, 0.5), float2(3.5, 0.5)] };
+            Box2D.CollisionFilter { category = 1, mask = 0x1FFFFFFFF };
+            UnityCollider2DShape;
+        }
+        entity Knob
+        {
+            offered Transform { localPosition = float3(6, 0, 0), localRotation = quaternion(0, 0, 0, 1), localScale = float3(1, 1, 1) };
+            Box2D.Part { of = Wall };
+            Box2D.Circle { offset = float2(6, 0), radius = 0.5 };
+            Box2D.CollisionFilter { category = 1, mask = 0x1FFFFFFFF };
+            UnityCollider2DKind { kind = 2 };
+            UnityCollider2DShape;
+        }
+    }
+    entity Ledge
+    {
+        offered Transform { localPosition = float3(12, 0, 0), localRotation = quaternion(0, 0, 0, 1), localScale = float3(1, 1, 1) };
+        Box2D.Body { type = Box2D.BodyType.Static, position = float2(12, 0) };
+        Box2D.Box { size = float2(2, 0.5) };
+        Box2D.CollisionFilter { category = 1, mask = 0x1FFFFFFFF };
+        UnityCollider2DKind { kind = 1 };
+        UnityCollider2DShape;
+        Box2D.OneWay { sideArc = 0.0174532925, sideFriction = false, sideBounce = false };
+        UnityPlatformEffector2D;
+        entity BoxCollider2D_2
+        {
+            offered Transform { localPosition = float3(0, 0, 0), localRotation = quaternion(0, 0, 0, 1), localScale = float3(1, 1, 1) };
+            Box2D.Part { of = Ledge };
+            UnityColliderPart { collider = 1 };
+            Box2D.Box { size = float2(2, 0.5), offset = float2(3, 0) };
+            Box2D.CollisionFilter { category = 1, mask = 0x1FFFFFFFF };
+            UnityCollider2DKind { kind = 1 };
+            UnityCollider2DShape;
+            Box2D.OneWay { sideArc = 0.0174532925, sideFriction = false, sideBounce = false };
+        }
+    }
+    entity Crate0
+    {
+        Crate { over = 0 };
+        Box2D.Body { position = float2(0, 0.7) };
+        Box2D.Box { size = float2(0.4, 0.4) };
+        Box2D.CollisionFilter { category = 1, mask = 0x1FFFFFFFF };
+        UnityCollider2DKind { kind = 1 };
+        UnityCollider2DShape;
+    }
+    entity Crate1
+    {
+        Crate { over = 1 };
+        Box2D.Body { position = float2(3, 0.7) };
+        Box2D.Box { size = float2(0.4, 0.4) };
+        Box2D.CollisionFilter { category = 1, mask = 0x1FFFFFFFF };
+        UnityCollider2DKind { kind = 1 };
+        UnityCollider2DShape;
+    }
+    entity Crate2
+    {
+        Crate { over = 2 };
+        Box2D.Body { position = float2(4, 0.7) };
+        Box2D.Box { size = float2(0.4, 0.4) };
+        Box2D.CollisionFilter { category = 1, mask = 0x1FFFFFFFF };
+        UnityCollider2DKind { kind = 1 };
+        UnityCollider2DShape;
+    }
+    entity Crate3
+    {
+        Crate { over = 3 };
+        Box2D.Body { position = float2(12, 0.45) };
+        Box2D.Box { size = float2(0.4, 0.4) };
+        Box2D.CollisionFilter { category = 1, mask = 0x1FFFFFFFF };
+        UnityCollider2DKind { kind = 1 };
+        UnityCollider2DShape;
+    }
+    entity Crate4
+    {
+        Crate { over = 4 };
+        Box2D.Body { position = float2(15, 0.45) };
+        Box2D.Box { size = float2(0.4, 0.4) };
+        Box2D.CollisionFilter { category = 1, mask = 0x1FFFFFFFF };
+        UnityCollider2DKind { kind = 1 };
+        UnityCollider2DShape;
+    }
+    entity Keeper
+    {
+        Keeper2D { wall = Wall, poly = Wall.PolygonCollider2D_1, ball = Wall.Knob, ledge = Ledge, ice = UnityPhysicsMaterial2D { friction = 0, bounciness = 0.5, which = 0x3388d9b8f0e3f537 } };
+    }
+}
+
+prefab Start
+{
+    Level { yard = Yard };
+}

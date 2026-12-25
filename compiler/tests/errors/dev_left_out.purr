@@ -1,0 +1,11 @@
+// expect: 'Cheat' is 'dev', and this isn't a dev build
+// expect: mark the code that uses it 'dev', or build with 'purr build --dev'
+component Gun { int ammo; }
+scene Main { }
+
+dev int Cheat(int ammo) { return ammo + 100; }
+
+system Reload(mut Gun gun)
+{
+    gun.ammo = Cheat(gun.ammo);
+}

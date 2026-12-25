@@ -1,0 +1,26 @@
+task_query_own: 3 systems each tick, 2 stages deep; 2 can run alongside others.
+A system starts once everything it runs after is done.
+
+stage 1  Scouts  (per entity)
+         writes Scout
+         reads any entity's Foe, through queries
+         on one thread: it changes text or lists and starts tasks, which run in the order they start (task_query_own.purr:55)
+         alongside nothing
+
+stage 2  Sends  (per entity)
+         writes Hunter, Board
+         starts Hunt: it goes through its query only once it has waited, at the tick's end, so its start reads nothing here
+         starts Count: it goes through its queries only once it has waited, at the tick's end, so its start reads nothing here
+         starts Tally: it goes through its query only once it has waited, at the tick's end, so its start reads nothing here
+         on one thread: it changes the singleton Board (task_query_own.purr:58)
+         after Scouts: tasks start in order, and spawn and change text as they start
+         alongside Grow
+stage 2  Grow  (per entity)
+         writes Foe
+         after Scouts: it reads Foe, which this writes
+         alongside Sends
+
+Event handlers, at the end of the tick, as their events are sent:
+         EarlySpawned: Setup
+
+Tasks go on after the tick's changes, in the order they started; what they change applies after.

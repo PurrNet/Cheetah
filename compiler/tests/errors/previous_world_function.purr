@@ -1,0 +1,10 @@
+// expect: code outside a tick can't call 'Was', which uses GetPrevious
+// expect: call it from a system or a match handler
+component Body { float3 position; Entity next; }
+scene Main { }
+event(EarlySpawned) Setup(with Main) { Spawn(Body); }
+float3 Was(World world, Entity e) { return world.GetPrevious<Body>(e).position; }
+view Show(Body body, World world)
+{
+    var was = Was(world, body.next);
+}

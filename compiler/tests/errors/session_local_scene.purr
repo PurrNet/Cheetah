@@ -1,0 +1,7 @@
+// expect: 'Menu' is local, and a match must start in a match scene
+local scene Main { }
+local scene Menu { }
+view Start()
+{
+    Session.Start(Menu);
+}

@@ -1,0 +1,37 @@
+component GodotSource
+{
+    int node;
+}
+
+namespace Godot
+{
+    component Character3D { float3 velocity; }
+}
+
+component Runner
+{
+    float speed;
+}
+
+system Runner_Run(Runner runner, mut Godot.Character3D character)
+{
+    character.velocity = float3(runner.speed, 0, 0);
+}
+
+scene Main { }
+
+// The lowering's own, which no script wrote: never said
+system Godot_Still(mut Godot.Character3D character)
+{
+    character.velocity = float3(0, 0, 0);
+}
+
+component Drifter
+{
+    float speed;
+}
+
+system Drifter_Drift(mut Drifter drifter)
+{
+    drifter.speed *= 0.5;
+}

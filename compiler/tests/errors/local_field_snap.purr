@@ -1,0 +1,8 @@
+// expect: [Snap] does nothing on local state, which views never blend
+scene Main { }
+
+component Box
+{
+    float3 pos;
+    [Snap] local float3 smoothed;
+}

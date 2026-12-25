@@ -1,0 +1,6 @@
+// expect: Prefab takes one component in '<>', like 'Prefab<Enemy>'
+component Enemy { int rank; }
+component Health { int value; }
+scene Main { }
+prefab Wolf { Enemy; Health; }
+component Den { Prefab<Enemy, Health> what; }

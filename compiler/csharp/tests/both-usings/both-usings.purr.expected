@@ -1,0 +1,44 @@
+scene Main { }
+
+component Launcher
+{
+    Entity muzzle;
+    float speed = 4;
+    float3 aim;
+    int fired;
+}
+
+[Tick]
+system Launcher_Fire(mut Launcher launcher, Time time, World world)
+{
+    launcher.aim = world.LocalToWorld(launcher.muzzle).c3.xyz + float3(0, 0, 1) * launcher.speed * time.delta;
+    if (Random.NextInt(0, 4) == 0)
+    {
+        launcher.fired += 1;
+        Debug.Log($"fired {launcher.fired}");
+    }
+}
+
+namespace Clocks
+{
+    component Hand
+    {
+        float angle;
+        int ticks;
+    }
+
+    event(EarlySpawned) Clock_Setup(with Main)
+    {
+        Spawn(Hand);
+        var target = Spawn(Launcher);
+        Spawn(Launcher { muzzle = target });
+    }
+
+    [Tick]
+    system Clock_Turn(mut Hand hand, Time time)
+    {
+        hand.angle += 6 * time.dt;
+        hand.ticks += 1;
+        if (Random.NextInt(0, 60) == 0) Debug.Log($"tock {hand.ticks}");
+    }
+}

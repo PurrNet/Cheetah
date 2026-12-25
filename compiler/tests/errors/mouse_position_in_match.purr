@@ -1,0 +1,11 @@
+// expect: match code can't read the mouse's position, which depends on this machine's screen
+component Walker { float2 target; }
+scene Main { }
+float2 Target(Devices devices)
+{
+    return devices.mouse.position;
+}
+system Walk(Devices devices, mut Walker w)
+{
+    w.target = Target(devices);
+}

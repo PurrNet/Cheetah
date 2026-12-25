@@ -1,0 +1,164 @@
+settings
+{
+    title = "Changes through references in loops";
+    tickRate = 30;
+    maxPlayers = 1;
+}
+
+scene Main { }
+
+event(EarlySpawned) Rules_Setup(with Main)
+{
+    var a = Spawn(Unit { mark = 1 });
+    var b = Spawn(Unit { mark = 2 });
+    var c = Spawn(Unit { mark = 3 });
+    var d = Spawn(Unit { mark = 4 });
+    var spare = Spawn(Unit { mark = 5 });
+    Spawn(Squad { units = [a, b, c, d], spare = spare });
+}
+
+component Squad
+{
+    List<Entity<Unit>> units;
+    Entity<Unit> spare;
+    int n;
+    int ticks;
+}
+
+[Tick]
+system Squad_Drill(mut Squad squad, mut World world)
+{
+    squad.ticks++;
+    mut int k = 1;
+    if (squad.ticks == 1)
+    {
+        for (int i = 0; i < squad.units.count; i++)
+        {
+            world.Edit<Unit>(squad.units[i], unit)
+            {
+                unit.hp = 0;
+            }
+        }
+    }
+    if (squad.ticks == 2)
+    {
+        for (int i = 0; i < squad.units.count; i++)
+        {
+            if (i > 1)
+            {
+                world.Edit<Unit>(squad.units[i], unit)
+                {
+                    unit.hp = 2;
+                }
+            }
+        }
+    }
+    if (squad.ticks == 3)
+    {
+        for (int i = 0; i < 2; i++)
+        {
+            int at = i + 1;
+            world.Edit<Unit>(squad.units[at], unit)
+            {
+                unit.hp = 3;
+            }
+        }
+    }
+    if (squad.ticks == 4)
+    {
+        squad.n = 0;
+        {
+            mut int i = 0;
+            mut bool first = true;
+            while (true)
+            {
+                if (!first)
+                {
+                    i++;
+                    squad.n++;
+                }
+                first = false;
+                if (!(i < 3)) break;
+                world.Edit<Unit>(squad.units[squad.n], unit)
+                {
+                    unit.hp = 4;
+                }
+            }
+        }
+    }
+    if (squad.ticks == 4)
+    {
+        {
+            mut int i = 0;
+            mut bool first2 = true;
+            while (true)
+            {
+                if (!first2)
+                {
+                    i++;
+                    k++;
+                }
+                first2 = false;
+                if (!(i < 3)) break;
+                world.Edit<Unit>(squad.units[k], unit)
+                {
+                    unit.hp = 40;
+                }
+            }
+        }
+    }
+    if (squad.ticks == 5)
+    {
+        squad.n = 1;
+        for (int i = 0; i < 2; i++)
+        {
+            world.Edit<Unit>(squad.units[squad.n], unit)
+            {
+                unit.hp = 5;
+            }
+            squad.n++;
+        }
+        squad.n = 2;
+        for (int i = 0; i < 2; i++)
+        {
+            world.Edit<Unit>(squad.units[squad.n++], unit)
+            {
+                unit.hp = 6;
+            }
+        }
+    }
+    if (squad.ticks == 6)
+    {
+        world.Edit<Unit>(squad.units[0], unit)
+        {
+            for (int i = 0; i < 3; i++) unit.hp += 1;
+        }
+    }
+    if (squad.ticks == 7)
+    {
+        squad.n = 0;
+        while (squad.n < squad.units.count)
+        {
+            world.Edit<Unit>(squad.units[squad.n++], unit)
+            {
+                unit.hp = 7;
+            }
+        }
+    }
+    switch (squad.ticks)
+    {
+        case 8:
+            int last = squad.units.count - 1;
+            world.Edit<Unit>(squad.units[last], unit)
+            {
+                unit.hp = 8;
+            }
+            break;
+    }
+}
+
+component Unit
+{
+    int hp = 10;
+    int mark;
+}

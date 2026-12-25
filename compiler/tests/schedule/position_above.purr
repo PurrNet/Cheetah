@@ -1,0 +1,119 @@
+// A system that reads Transform.position of its own entities, and nothing else of other entities' Transform,
+// reads the Transforms above them: it waits for the systems that write Transform in the archetypes those can be
+// in, and for no other writer of Transform. Where none of those archetypes is one of its own, no row it reads is
+// one it writes, and its rows are on threads though it changes Transform.
+
+component Hull { float3 velocity; }
+component Turret { float3 at; }
+component Mount { }
+component Barrel { float3 at; }
+component Pier { }
+component Boat { float3 at; }
+component Link { float3 at; }
+component Drone { float3 at; }
+component Armed { }
+component Shell { Entity home; float3 at; }
+component Buoy { float3 at; }
+
+scene Main { }
+
+event(EarlySpawned) Setup(with Main)
+{
+    var hull = Spawn(Transform, Hull { });
+    var turret = Spawn(Transform, Turret { });
+    turret.SetParent(hull);
+    var mount = Spawn(Transform, Mount);
+    mount.SetParent(hull);
+    var barrel = Spawn(Transform, Barrel { });
+    barrel.SetParent(mount);
+    var pier = Spawn(Transform, Pier);
+    var boat = Spawn(Transform, Boat { });
+    boat.SetParent(pier);
+    var root = Spawn(Transform, Link { });
+    var link = Spawn(Transform, Link { });
+    link.SetParent(root);
+    Spawn(Transform, Shell { home = hull });
+    Spawn(Transform, Buoy { });
+}
+
+system MoveHulls(mut Transform transform, Hull hull, Time time)
+{
+    transform.localPosition += hull.velocity * time.dt;
+}
+
+// A turret is under a hull: it waits for MoveHulls, and no turret is above a turret, so its rows are on threads
+system Aim(mut Transform transform, mut Turret turret)
+{
+    transform.position = transform.position + float3(0, 1, 0);
+    turret.at = transform.position;
+}
+
+// A barrel is under a mount, which no system writes, under a hull: it waits for MoveHulls, two links up, and not
+// for Aim, which writes turrets' and no barrel is under a turret
+system Point(mut Transform transform, mut Barrel barrel)
+{
+    transform.position = transform.position + float3(1, 0, 0);
+    barrel.at = transform.position;
+}
+
+// A boat is under a pier, whose Transform no system writes: no wait at all
+system Bob(mut Transform transform, mut Boat boat)
+{
+    transform.position = transform.position + float3(0, 0, 1);
+    boat.at = transform.position;
+}
+
+// A link is under a link: a row reads what another row of the same system writes, and it stays on one thread.
+// It waits for no other system
+system Swing(mut Transform transform, mut Link link)
+{
+    transform.position = transform.position + float3(0, 1, 0);
+    link.at = transform.position;
+}
+
+// A link made while the match runs: a hull launches a drone and is its parent...
+system Launch(with Hull, Time time)
+{
+    if (time.tick != 3) return;
+    var drone = Spawn(Transform, Drone { });
+    drone.SetParent(this);
+}
+
+// ...which arms itself: another archetype, which no Spawn and no SetParent names, with the same parent
+system Arm(with Drone, Time time, without Armed)
+{
+    if (time.tick == 5) this.Add(Armed);
+}
+
+system Guide(mut Transform transform, mut Drone drone, with Armed)
+{
+    transform.position = transform.position + float3(0, 0, 1);
+    drone.at = transform.position;
+}
+
+// A shell's parent is read from a field: any entity, a shell among them. It waits for every system that writes
+// a Transform, and stays on one thread
+system Home(Shell shell, Time time)
+{
+    if (time.tick == 2) this.SetParent(shell.home);
+}
+
+system Fly(mut Transform transform, mut Shell shell)
+{
+    transform.position = transform.position + float3(1, 0, 0);
+    shell.at = transform.position;
+}
+
+// Nothing can put a buoy under a Transform: its position is its localPosition, and it reaches no other entity
+system Float(mut Transform transform, mut Buoy buoy)
+{
+    transform.position = transform.position + float3(0, 1, 0);
+    buoy.at = transform.position;
+}
+
+// world.LocalToWorld(this) reads its own entity's Transform and those above it through the World: the hulls' and
+// what can be above a hull, so it waits for the hulls' system and for no other writer of a Transform
+system Survey(mut Hull hull, World world)
+{
+    hull.velocity = Math.Transform(world.LocalToWorld(this), float3(0, 0, 1));
+}

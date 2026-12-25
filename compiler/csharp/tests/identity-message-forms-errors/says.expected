@@ -1,0 +1,8 @@
+# What an [On<T>, Local] of an object's moment advises (Beacon.cs, Signal.cs): `<ID> <text>`, a diagnostic of that id whose
+# message has the text, or `<ID> <text> >> <text>`, one that has both in that order (compiler/csharp/Cli/Program.cs,
+# CheckErrors). Under Unity's name or a name of its own, it is Unity's own message with no mark.
+PCS0584 Unity already calls `OnEnable` on this machine. Remove the attributes: `void OnEnable()`.
+PCS0584 Unity already calls `Awake` on this machine. Remove the attributes: `void Awake()`.
+PCS0553 An [On<T>, Local] method can't hear `Events.Enabled` >> `void OnEnable()`
+PCS0553 An [On<T>, Local] method can't hear `Events.Disabled` >> `void OnDisable()`
+PCS0553 An [On<T>, Local] method can't hear `Events.EarlySpawned` >> `void OnEnable()`

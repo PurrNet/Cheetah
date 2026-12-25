@@ -1,0 +1,157 @@
+// A statement put off until a system's entities are done (a write through
+// its World, or one that changes a singleton it gathers into) logs the row's
+// values and runs from the log. Here each such statement hands the row's own
+// component, whole, to code that asks whose it is: a method that names
+// `this`, or reads the tick's start through its component's `world`, and
+// functions that call those on their parameter. The log carries the
+// component's entity, and the log's run hands it the match's world, so what
+// the code leaves in the targets is what the rows in order leave: the test
+// compares this build with one whose rows are in order (a debugger's build),
+// tick by tick.
+
+component Gun
+{
+    int id;
+    Entity target; // One of the board's: many guns name each
+    float heat;
+    int shots;
+
+    Entity Self() { return this; }
+    int Old() { return world.GetPrevious<Health>(target).value; }
+    bool Had() { return world.HasPrevious<Health>(target); }
+    void Tell(mut Health health)
+    {
+        health.was = (health.was * 31 + world.GetPrevious<Health>(target).value + shots) % 100003;
+        health.teller = this;
+    }
+}
+component Health
+{
+    int value = 1000;
+    int was;
+    int hits;
+    Entity last;   // The last gun to mark it: the order's last
+    Entity teller;
+}
+component Target { int slot; }
+component Lead { }  // A few guns, which a query of Rows' goes through
+component Scout { } // ...and a few that Rows runs for
+
+singleton Board { Entity[16] slots; }
+singleton Tally
+{
+    int value;
+    int marks;
+    float heat; // A float sum: the order it's added in is its value
+    Entity last;
+}
+
+scene Main { }
+
+event(EarlySpawned) Setup(with Main, mut Board board)
+{
+    for (var i = 0; i < 16; i++)
+    {
+        if (i % 8 == 5) board.slots[i] = Spawn(Target { slot = i }); // No Health
+        else board.slots[i] = Spawn(Target { slot = i }, Health { value = 1000 + i });
+    }
+    for (var i = 0; i < 2000; i++)
+    {
+        var e = Spawn(Gun { id = i, target = board.slots[i % 16], heat = float(i % 13) * 0.1 });
+        if (i % 97 == 3) e.Add(Lead);
+        if (i % 61 == 7) e.Add(Scout);
+    }
+}
+
+// What a block hands the row's component to
+void Mark(mut Health health, Gun gun)
+{
+    health.last = gun.Self();
+    health.hits = (health.hits * 7 + gun.id + gun.shots) % 9973;
+}
+void Recall(mut Health health, Gun gun)
+{
+    health.was = (health.was * 31 + gun.Old() + (gun.Had() ? 1 : 0)) % 100003;
+}
+void Note(mut Tally tally, Gun gun)
+{
+    tally.last = gun.Self();
+    tally.marks = (tally.marks * 5 + gun.Old() + gun.id) % 9973;
+}
+
+// Some targets go at the end of tick 3: the guns keep their handles
+system Reap(Target target, Time time)
+{
+    if (time.tick == 3 && target.slot % 8 == 1) this.Destroy();
+}
+
+// A function handed the row's component, whose method asks for its entity. The row changes its own Gun before
+// the Edit and after it: the function gets the Gun as it was where the statement is.
+[After(Reap)]
+system Owner(mut Gun gun, Time time, mut World world)
+{
+    mut var y = (gun.heat + float(gun.id + time.tick)) * 0.001;
+    for (var i = 0; i < 120; i++) y = Math.Sin(y * 1.3 + 0.7) + Math.Cos(y * 0.9);
+    gun.heat = y * 0.5;
+    gun.shots = (gun.shots + gun.id) % 7;
+    world.Edit<Health>(gun.target, health)
+    {
+        health.value = (health.value * 3 + int(y * 10) + gun.id) % 100003;
+        Mark(health, gun);
+    }
+    gun.shots++;
+}
+
+// ...whose methods read the tick's start through the component's world
+[After(Owner)]
+system Through(Gun gun, Time time, mut World world)
+{
+    mut var y = (gun.heat + float(gun.id + time.tick)) * 0.002;
+    for (var i = 0; i < 120; i++) y = Math.Sin(y * 1.1 + 0.3) + Math.Cos(y * 0.7);
+    world.Edit<Health>(gun.target, health)
+    {
+        health.value = (health.value * 5 + int(y * 10) - gun.id) % 100003;
+        Recall(health, gun);
+    }
+}
+
+// A method of the row's component, handed what's edited
+[After(Through)]
+system Method(Gun gun, Time time, mut World world)
+{
+    mut var y = (gun.heat + float(gun.id + time.tick)) * 0.003;
+    for (var i = 0; i < 120; i++) y = Math.Sin(y * 1.2 + 0.5) + Math.Cos(y * 0.8);
+    world.Edit<Health>(gun.target, health)
+    {
+        health.value = (health.value * 2 + int(y * 10) + gun.shots) % 100003;
+        gun.Tell(health);
+    }
+}
+
+// The same through a singleton's gathering, with no World
+[After(Method)]
+system Sum(Gun gun, Time time, mut Tally tally)
+{
+    mut var y = (gun.heat + float(gun.id + time.tick)) * 0.004;
+    for (var i = 0; i < 120; i++) y = Math.Sin(y * 1.4 + 0.2) + Math.Cos(y * 0.6);
+    tally.value = (tally.value * 3 + int(y * 10) + gun.id) % 100003;
+    tally.heat += y;
+    Note(tally, gun);
+}
+
+// A component of a query's row: its entity is the row's, not the one the system runs for
+[After(Sum)]
+system Rows(Gun gun, Time time, query (Gun gun, with Lead) leads, mut World world, with Scout)
+{
+    mut var y = (gun.heat + float(gun.id + time.tick)) * 0.005;
+    for (var i = 0; i < 400; i++) y = Math.Sin(y * 1.1 + 0.4) + Math.Cos(y * 0.5);
+    foreach (var row in leads)
+    {
+        world.Edit<Health>(row.gun.target, health)
+        {
+            health.value = (health.value * 7 + int(y * 10) + gun.id + row.gun.id) % 100003;
+            Mark(health, row.gun);
+            row.gun.Tell(health);
+        }
+    }
+}

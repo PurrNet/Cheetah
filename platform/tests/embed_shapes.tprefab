@@ -1,0 +1,5 @@
+// A prefab for embed_shapes.purr's `Prefab<Marked>` to name
+prefab Post
+{
+    Marked { number = 2 };
+}

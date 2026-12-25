@@ -1,0 +1,36 @@
+scene Main { }
+
+event(EarlySpawned) Game_Setup(with Main)
+{
+    Spawn(Seat);
+}
+
+component Seat
+{
+    PlayerID owner;
+    int taken;
+    Map<PlayerID, int> turns;
+}
+
+command() Seat_Take(mut Seat seat, PlayerID sender)
+{
+    if (seat.owner == default) seat.owner = sender;
+    if ((seat.owner == sender) && seat.owner != default) seat.taken++;
+    seat.turns[sender] = seat.taken;
+    Send(PurrShown_Game_PlayerID { self = this, line = 1357355574, a0 = sender });
+}
+
+command() Seat_Leave(mut Seat seat, PlayerID sender)
+{
+    if (seat.owner != sender) return;
+    seat.owner = default;
+    seat.turns.Remove(sender);
+}
+
+[Shown]
+event PurrShown_Game_PlayerID
+{
+    Entity self;
+    int line;
+    PlayerID a0;
+}

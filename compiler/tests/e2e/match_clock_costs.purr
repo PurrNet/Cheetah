@@ -1,0 +1,88 @@
+// What the match's time scale costs a tick, for the measure that prints it (match_clock_costs_test.c). Each shape has
+// beside it the text the frontends each wrote for the same before the clock was the compiler's. The host says which
+// shape before the first tick, and how many.
+// 1, waiting: tasks that wait a thousand seconds of the match's own time
+// 2, polling: the same wait as it was, a look at a count of scaled ticks every tick
+// 3, steps: rows of a [FixedStep] system in a paused match
+// 4, gated: the same system on every tick, each row asking first whether the tick has the step
+// 5, ends: tasks that wait a tick's length again and again
+
+singleton Costs
+{
+    int shape;
+    int count;
+    bool started;
+}
+
+singleton Counted { double ticks; }
+
+component Waited { int ends; }
+component Stepped { int n; }
+component Gated { int n; }
+
+scene Main { }
+
+// The host sets the scale itself; that something here can is what gives the program a time scale at all
+command(float scale) Speed(PlayerID sender, mut Time.Scale speed)
+{
+    Time.SetScale(speed, scale, "Match.timeScale");
+}
+
+async void Waits(mut Waited waited)
+{
+    await Wait.Seconds(1000);
+    waited.ends += 1;
+}
+
+async void Polls(mut Waited waited, Counted counted, Time time)
+{
+    double until = counted.ticks + double(Math.Floor(1000 / time.dt + 0.5));
+    while (counted.ticks < until) await Wait.Ticks(1);
+    waited.ends += 1;
+}
+
+async void Ends(mut Waited waited, Time time)
+{
+    while (true)
+    {
+        await Wait.Seconds(time.dt);
+        waited.ends += 1;
+    }
+}
+
+system Counts(mut Counted counted, Time.Scale speed)
+{
+    counted.ticks += speed.value;
+}
+
+[After(Counts)]
+system Start(mut Costs costs)
+{
+    if (costs.started) return;
+    costs.started = true;
+    for (mut int i = 0; i < costs.count; i++)
+    {
+        if (costs.shape == 1 || costs.shape == 2 || costs.shape == 5) Spawn(Waited { });
+        if (costs.shape == 3) Spawn(Stepped { });
+        if (costs.shape == 4) Spawn(Gated { });
+    }
+}
+
+event(EarlySpawned) Begin(mut Waited waited, Costs costs, Counted counted, Time time)
+{
+    if (costs.shape == 1) Waits(waited);
+    if (costs.shape == 2) Polls(waited, counted, time);
+    if (costs.shape == 5) Ends(waited, time);
+}
+
+[FixedStep]
+system EachStep(mut Stepped stepped)
+{
+    stepped.n += 1;
+}
+
+system EachGated(mut Gated gated, Time time)
+{
+    if (!time.stepping) return;
+    gated.n += 1;
+}

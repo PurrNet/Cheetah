@@ -1,0 +1,47 @@
+prefab Tree
+{
+    offered Transform { localPosition = float3(0, 0, 0) };
+    Node { n = 1 };
+    Driver { a = A, a1 = A.A1, a2 = A.A2, a22 = A.A2.A22, b = B, c = C, d = D, d1 = D.D1, e = E, e1 = E.E1, f = F, f1 = F.F1, g = G, g1 = G.G1, h = H, crate = Crate };
+    entity A
+    {
+        offered Transform { localPosition = float3(0, 0, 0) };
+        Node { n = 2 };
+        entity A1 { offered Transform { localPosition = float3(0, 0, 0) }; Node { n = 3 }; }
+        entity A2
+        {
+            offered Transform { localPosition = float3(0, 0, 0) };
+            Node { n = 4 };
+            UnityEngine.InactiveSelf;
+            UnityEngine.Inactive;
+            UnityEngine.Unawoken;
+            entity A21 { offered Transform { localPosition = float3(0, 0, 0) }; Node { n = 5 }; UnityEngine.Inactive; UnityEngine.Unawoken; }
+            entity A22 { offered Transform { localPosition = float3(0, 0, 0) }; Node { n = 6 }; UnityEngine.InactiveSelf; UnityEngine.Inactive; UnityEngine.Unawoken; }
+        }
+    }
+    entity B
+    {
+        offered Transform { localPosition = float3(0, 0, 0) };
+        Node { n = 7 };
+        UnityEngine.InactiveSelf;
+        UnityEngine.Inactive;
+        UnityEngine.Unawoken;
+        entity B1 { offered Transform { localPosition = float3(0, 0, 0) }; Node { n = 8 }; UnityEngine.Inactive; UnityEngine.Unawoken; }
+    }
+    entity C { offered Transform { localPosition = float3(0, 0, 0) }; Node { n = 9 }; }
+    entity D { offered Transform { localPosition = float3(0, 0, 0) }; Node { n = 10 }; entity D1 { offered Transform { localPosition = float3(0, 0, 0) }; Node { n = 11 }; } }
+    entity E { offered Transform { localPosition = float3(0, 0, 0) }; Node { n = 12 }; entity E1 { offered Transform { localPosition = float3(0, 0, 0) }; Node { n = 13 }; } }
+    entity F { offered Transform { localPosition = float3(0, 0, 0) }; Node { n = 14 }; entity F1 { offered Transform { localPosition = float3(0, 0, 0) }; Node { n = 15 }; } }
+    entity G { offered Transform { localPosition = float3(0, 0, 0) }; Node { n = 16 }; entity G1 { offered Transform { localPosition = float3(0, 0, 0) }; Node { n = 17 }; } }
+    entity H { offered Transform { localPosition = float3(0, 0, 0) }; Node { n = 18 }; entity H1 { offered Transform { localPosition = float3(0, 0, 0) }; Node { n = 19 }; } }
+}
+prefab Crate
+{
+    offered Transform { localPosition = float3(0, 0, 0) };
+    Node { n = 20 };
+    entity Lid { offered Transform { localPosition = float3(0, 0, 0) }; Node { n = 21 }; }
+}
+prefab Start
+{
+    Level { tree = Tree };
+}

@@ -1,0 +1,3 @@
+// expect: a worker can't take Func<int, int>. Pass the data it needs instead
+local worker int Build(Func<int, int> operation) { return operation(1); }
+scene Main;

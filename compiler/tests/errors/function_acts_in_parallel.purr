@@ -1,0 +1,14 @@
+// expect: a parallel loop can't call 'Notify', which sends 'Ping'
+// expect: call it before or after the loop, or use a 'for' loop
+event Ping { int n; }
+singleton Tally { List<int> scores; }
+scene Main { }
+void Notify(int n) { Send(Ping { n = n }); }
+system Rank(mut Tally tally)
+{
+    parallel (var i in tally.scores)
+    {
+        Notify(i);
+    }
+}
+event(Ping ping) Heard() { }

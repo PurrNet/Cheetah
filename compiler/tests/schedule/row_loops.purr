@@ -1,0 +1,680 @@
+// Plain loops over a query's rows, in systems that run once a tick: which go
+// through their rows at once on the tick's threads, and for each that stays in
+// order the first thing its steps do that keeps it so. The schedule ends with
+// them. Every clause of the rule has a loop here that only it keeps in order,
+// and every form a step may change what's around it in has one that goes.
+
+component Body
+{
+    int id;
+    float x;
+    float y;
+    Entity friend;
+}
+
+component Fighter { }
+component Label { string name; }
+
+singleton Totals
+{
+    int count;
+    float mass;
+    List<int> seen;
+}
+
+struct Spot
+{
+    int id;
+    float at;
+}
+
+singleton Marks
+{
+    int any;
+    int all;
+    int odd;
+    int product;
+    long wide;
+    byte small;
+    bool some;
+    float near;
+    float far;
+    Entity who;
+    Spot last;
+}
+
+event Heard { int id; float sum; }
+event Said { string words; }
+event Poke { }
+
+scene Main { }
+
+event(EarlySpawned) Setup(with Main)
+{
+    for (var i = 0; i < 4; i++) Spawn(Body { id = i, x = float(i) }, Fighter, Label { name = "one" });
+}
+
+float Weigh(float x)
+{
+    mut var y = x;
+    for (var i = 0; i < 8; i++) y = Math.Sin(y) + 0.5;
+    return y;
+}
+
+void Halve(mut float value) { value *= 0.5; }
+bool Near(float x, out float how) { how = Math.Abs(x); return how < 4; }
+
+int Dice() { return Random.NextInt(6); }
+void Tell(int id) { Debug.Log($"saw {id}"); }
+void TellTwice(int id) { Tell(id); Tell(id); }
+void Shout(int id) { Send(Heard { id = id, sum = 0 }); }
+extern float Noise(float x);
+float Rough(float x) { return Noise(x) * 2; }
+void Mark(mut World world, Entity e) { world.Set<Body>(e, Body { id = 7 }); }
+
+command(int slot) Pick(PlayerID sender) { }
+
+// Everything a step may do: its own variables, a loop of its own it leaves early, lists and text it makes, a
+// function that changes what it's handed of the step's, what it reads of the World, and events of plain values
+// to the world and to its row's entity
+system Free(query (Body body, with Fighter) fighters, World world, Totals totals, Time time)
+{
+    var limit = float(totals.count) + 100.0;
+    foreach (var f in fighters)
+    {
+        if (f.body.id % 7 == int(time.tick % 7)) continue;
+        mut var sum = Weigh(f.body.x);
+        Halve(sum);
+        mut List<int> steps = [];
+        for (var k = 0; k < 16; k++)
+        {
+            if (sum > 3) break;
+            steps.Add(k);
+            sum += 0.25;
+        }
+        if (!Near(sum, out var how)) continue;
+        if (world.TryGet<Body>(f.body.friend, out var other) && world.Has<Fighter>(f.body.friend)) sum += other.y;
+        var words = $"{f.body.id}: {steps.count}";
+        if (words.length > 40 || sum > limit || totals.seen.Contains(f.body.id)) continue;
+        Send(Heard { id = f.body.id, sum = sum + how });
+        f.entity.Send(Poke { });
+    }
+}
+
+// What a step changes outside it, in a form its rows' values are put together by after: a total of whole numbers
+system Count(query (Body body) bodies, mut Totals totals)
+{
+    mut var count = 0;
+    foreach (var b in bodies)
+    {
+        if (b.body.id % 3 == 0) count++;
+    }
+    totals.count = count;
+}
+
+// ...which a float's total isn't: its bits are the order it's added in
+system Mass(query (Body body) bodies, mut Totals totals)
+{
+    foreach (var b in bodies) totals.mass += b.body.y;
+}
+
+// ...a singleton's list its rows add to
+system See(query (Body body) bodies, mut Totals totals)
+{
+    foreach (var b in bodies)
+    {
+        if (b.body.id % 2 == 0) totals.seen.Add(b.body.id);
+    }
+}
+
+// ...bits and a product, in a singleton's fields where they are
+system Bits(query (Body body) bodies, mut Marks marks)
+{
+    foreach (var b in bodies)
+    {
+        marks.any |= b.body.id;
+        marks.all &= b.body.id;
+        marks.odd ^= b.body.id;
+        marks.product *= b.body.id | 1;
+        marks.wide -= b.body.id;
+        marks.small += 1;
+    }
+}
+
+// ...bools, as the language writes any and all
+system Any(query (Body body) bodies, mut Marks marks)
+{
+    mut var some = false;
+    mut var every = true;
+    foreach (var b in bodies)
+    {
+        some = some || b.body.id == 3;
+        every = every && b.body.x < 100;
+        if (b.body.y > 50) some = true;
+    }
+    marks.some = some && every;
+}
+
+// ...a least and a greatest, of floats too
+system Lowest(query (Body body) bodies, mut Marks marks)
+{
+    mut var low = 100.0;
+    mut var high = -100;
+    foreach (var b in bodies)
+    {
+        low = Math.Min(low, b.body.y);
+        high = Math.Max(b.body.id, high);
+        marks.far = Math.Max(marks.far, b.body.x);
+    }
+    marks.near = low + float(high);
+}
+
+// ...the best row so far, and what's kept of it
+system Nearest(query (Body body) bodies, mut Marks marks)
+{
+    mut var nearest = 1000.0;
+    mut Entity who = default;
+    foreach (var b in bodies)
+    {
+        var d = b.body.x * b.body.x + b.body.y * b.body.y;
+        if (b.body.id != 2 && d < nearest)
+        {
+            nearest = d;
+            who = b.entity;
+        }
+    }
+    marks.near = nearest;
+    marks.who = who;
+}
+
+// ...the last value set
+system Found(query (Body body) bodies, mut Marks marks)
+{
+    mut Entity found = default;
+    foreach (var b in bodies)
+    {
+        if (b.body.id % 5 == 1) found = b.entity;
+        marks.last = Spot { id = b.body.id, at = b.body.x };
+    }
+    marks.who = found;
+}
+
+// ...and a list of the system's own
+system Gather(query (Body body) bodies, mut Totals totals)
+{
+    mut List<int> ids = [];
+    foreach (var b in bodies)
+    {
+        if (b.body.id % 2 == 1) ids.Add(b.body.id);
+    }
+    totals.count = ids.count;
+}
+
+// What keeps such a loop in order: a step that reads what its steps change
+system Average(query (Body body) bodies, mut Totals totals)
+{
+    mut var count = 0;
+    foreach (var b in bodies)
+    {
+        count++;
+        if (count > 3) Send(Heard { id = b.body.id, sum = 0 });
+    }
+    totals.count = count;
+}
+
+// ...one variable changed in two ways
+system Both(query (Body body) bodies, mut Totals totals)
+{
+    mut var count = 0;
+    foreach (var b in bodies)
+    {
+        count++;
+        if (b.body.id == 2) count = 0;
+    }
+    totals.count = count;
+}
+
+// ...a field and the struct it's in
+system Inside(query (Body body) bodies, mut Marks marks)
+{
+    foreach (var b in bodies)
+    {
+        marks.last.id += 1;
+        if (b.body.id == 2) marks.last = Spot { id = 0, at = b.body.x };
+    }
+}
+
+// ...a total divided
+system Halves(query (Body body) bodies, mut Totals totals)
+{
+    mut var count = 1000;
+    foreach (var b in bodies) count /= b.body.id + 1;
+    totals.count = count;
+}
+
+// ...a count whose value a step takes
+system Numbered(query (Body body) bodies)
+{
+    mut var count = 0;
+    foreach (var b in bodies)
+    {
+        var number = count++;
+        Send(Heard { id = b.body.id, sum = float(number) });
+    }
+}
+
+// ...a best row whose block does more than set what's kept of it
+system Loud(query (Body body) bodies, mut Marks marks)
+{
+    mut var nearest = 1000.0;
+    foreach (var b in bodies)
+    {
+        if (b.body.x < nearest)
+        {
+            nearest = b.body.x;
+            Send(Heard { id = b.body.id, sum = nearest });
+        }
+    }
+    marks.near = nearest;
+}
+
+// ...a best row kept as something other than the key it won by
+system Half(query (Body body) bodies, mut Marks marks)
+{
+    mut var nearest = 1000.0;
+    mut Entity who = default;
+    foreach (var b in bodies)
+    {
+        if (b.body.x < nearest)
+        {
+            nearest = b.body.x * 0.5;
+            who = b.entity;
+        }
+    }
+    marks.near = nearest;
+    marks.who = who;
+}
+
+bool Counted(mut int tries, float y)
+{
+    tries = tries + 1;
+    return y > 0.0;
+}
+
+// ...a best row whose guard goes on, after the comparison, to a test that changes something: whether that runs
+// is what the least held
+system Then(query (Body body) bodies, mut Marks marks)
+{
+    mut var nearest = 1000.0;
+    mut var asked = 0;
+    foreach (var b in bodies)
+    {
+        mut var tries = 0;
+        if (b.body.x < nearest && Counted(tries, b.body.y)) nearest = b.body.x;
+        asked += tries;
+    }
+    marks.near = nearest;
+    marks.any = asked;
+}
+
+// ...a bool whose other side does more than give a value: whether it runs is what the bool held
+system Tries(query (Body body) bodies)
+{
+    mut var any = false;
+    foreach (var b in bodies)
+    {
+        mut var tries = b.body.id;
+        any = any || tries++ > 2;
+        Send(Heard { id = tries, sum = 0 });
+    }
+}
+
+// ...a list's element set, which is no form
+system Slots(query (Body body) bodies, mut Totals totals)
+{
+    foreach (var b in bodies) totals.seen[b.body.id % 4] = b.body.id;
+}
+
+// ...a list changed by more than Add
+system Trim(query (Body body) bodies, mut Totals totals)
+{
+    foreach (var b in bodies)
+    {
+        if (b.body.id % 2 == 0) totals.seen.Clear();
+    }
+}
+
+// ...a list of text, which is made where its list is
+system Names(query (Body body, Label label) bodies, mut Marks marks)
+{
+    mut List<string> names = [];
+    foreach (var b in bodies)
+    {
+        if (b.body.id % 2 == 0) names.Add(b.label.name);
+    }
+    marks.any = names.count;
+}
+
+// ...and a variable of the system's handed to a function that changes it
+system Shrink(query (Body body) bodies, mut Totals totals)
+{
+    mut var least = 100.0;
+    foreach (var b in bodies)
+    {
+        if (b.body.y < least) Halve(least);
+    }
+    totals.mass = least;
+}
+
+// Leaving the loop early: by a `break` it goes at once (row_changes.purr has what keeps one in order), by a `return` not
+system First(query (Body body) bodies)
+{
+    foreach (var b in bodies)
+    {
+        if (b.body.id % 5 == 3) break;
+        Send(Heard { id = b.body.id, sum = 1 });
+    }
+}
+
+system Until(query (Body body) bodies)
+{
+    foreach (var b in bodies)
+    {
+        if (b.body.id % 5 == 3) return;
+        Send(Heard { id = b.body.id, sum = 2 });
+    }
+}
+
+// Rolls, its own and a function's
+system Roll(query (Body body) bodies)
+{
+    foreach (var b in bodies) Send(Heard { id = b.body.id, sum = float(Random.NextInt(6)) });
+}
+
+system RollFar(query (Body body) bodies)
+{
+    foreach (var b in bodies) Send(Heard { id = b.body.id, sum = float(Dice()) });
+}
+
+// Logs, its own and through two functions
+system Log(query (Body body) bodies)
+{
+    foreach (var b in bodies)
+    {
+        if (b.body.id % 3 == 1) Debug.Log("one");
+    }
+}
+
+system LogFar(query (Body body) bodies)
+{
+    foreach (var b in bodies)
+    {
+        if (b.body.id % 3 == 1) TellTwice(b.body.id);
+    }
+}
+
+// Entities made, changed and gone: records in the tick's queue, as a send's are (row_changes.purr has each, and what doesn't go)
+system Hatch(query (Body body) bodies)
+{
+    foreach (var b in bodies)
+    {
+        if (b.body.id % 9 == 1) Spawn(Body { id = b.body.id + 100 });
+    }
+}
+
+system Cull(query (Body body) bodies)
+{
+    foreach (var b in bodies)
+    {
+        if (b.body.id % 9 == 2) b.entity.Destroy();
+    }
+}
+
+system Draft(query (Body body, without Fighter) bodies)
+{
+    foreach (var b in bodies)
+    {
+        if (b.body.id % 2 == 1) b.entity.Add(Fighter);
+    }
+}
+
+// What isn't a match event of plain values: text stays in order, and a command's call from the match goes
+system Speak(query (Label label) bodies)
+{
+    foreach (var b in bodies) Send(Said { words = b.label.name });
+}
+
+system Choose(query (Body body) bodies)
+{
+    foreach (var b in bodies)
+    {
+        if (b.body.id % 9 == 3) Pick(b.body.id);
+    }
+}
+
+// A function that sends, which goes as a send does; one that calls C, and one that sets through its World
+system ShoutFar(query (Body body) bodies)
+{
+    foreach (var b in bodies) Shout(b.body.id);
+}
+
+system Grind(query (Body body) bodies)
+{
+    foreach (var b in bodies)
+    {
+        if (Rough(b.body.x) > 1) Send(Heard { id = b.body.id, sum = 3 });
+    }
+}
+
+system Stamp(query (Body body) bodies, mut World world)
+{
+    foreach (var b in bodies) Mark(world, b.body.friend);
+}
+
+system Push(query (Body body) bodies, mut World world)
+{
+    foreach (var b in bodies) world.Set<Body>(b.body.friend, Body { id = b.body.id });
+}
+
+// A loop over rows in a loop over rows: the outer one in order, the inner one too where it reads the outer's
+// row, and at once where it reads what the outer step copied out of it
+system Pairs(query (Body body, with Fighter) fighters, query (Body body) bodies)
+{
+    foreach (var f in fighters)
+    {
+        foreach (var b in bodies)
+        {
+            if (b.body.id == f.body.id) continue;
+            Send(Heard { id = b.body.id, sum = f.body.x });
+        }
+        var mine = f.body.id;
+        var reach = f.body.x;
+        foreach (var b in bodies)
+        {
+            if (b.body.id % 4 == mine % 4) continue;
+            Send(Heard { id = b.body.id, sum = reach });
+        }
+    }
+}
+
+// A list the system made, read in the steps: it lives on the system's thread
+system Listed(query (Body body) bodies, Totals totals)
+{
+    mut List<int> wanted = [];
+    foreach (var id in totals.seen) wanted.Add(id + 1);
+    foreach (var b in bodies)
+    {
+        if (b.body.id % 3 == 0 && wanted.Contains(b.body.id)) Send(Heard { id = b.body.id, sum = 4 });
+    }
+}
+
+// A guard an index serves: only the rows that can pass it are gone through
+system Close(query (Body body) bodies)
+{
+    foreach (var b in bodies)
+    {
+        if (b.body.x > 5) continue;
+        Send(Heard { id = b.body.id, sum = 5 });
+    }
+}
+
+// Not once a tick: a per-entity system's loop and a handler's aren't listed
+system Each(Body body, query (Body other) others)
+{
+    foreach (var o in others)
+    {
+        if (o.other.id % 3 == body.id % 3) Send(Poke { });
+    }
+}
+
+event(Poke poke) Poked(query (Body body) bodies)
+{
+    foreach (var b in bodies)
+    {
+        if (b.body.id % 3 == 2) Send(Heard { id = b.body.id, sum = 6 });
+    }
+}
+
+event(Heard heard) Hear(mut Totals totals) { totals.mass += heard.sum; }
+event(Said said) Listen(mut Totals totals) { totals.count += said.words.length; }
+
+// A read of what the steps total keeps the loop in order wherever in a step it hides: each of these would end
+// with another total had its rows gone at once. A switch's arm,
+system InArm(query (Body body) bodies, mut Marks marks)
+{
+    mut var count = 0;
+    foreach (var b in bodies) count += b.body.id switch { 0 => count, _ => 1 };
+    marks.any = count;
+}
+
+// what a switch chooses by,
+system InChoice(query (Body body) bodies, mut Marks marks)
+{
+    mut var count = 0;
+    foreach (var b in bodies) count += count switch { 0 => 2, _ => b.body.id };
+    marks.any = count;
+}
+
+// text put together,
+system InText(query (Body body) bodies, mut Marks marks)
+{
+    mut var count = 0;
+    foreach (var b in bodies)
+    {
+        var words = $"{count} of {b.body.id}";
+        count += words.length;
+    }
+    marks.any = count;
+}
+
+// a struct's value and a list's,
+system InValue(query (Body body) bodies, mut Marks marks)
+{
+    mut var count = 0;
+    mut var seen = 0;
+    foreach (var b in bodies)
+    {
+        var spot = Spot { id = count, at = b.body.x };
+        count += spot.id + 1;
+    }
+    foreach (var b in bodies)
+    {
+        List<int> both = [seen, b.body.id];
+        seen += both[0] + 1;
+    }
+    marks.any = count + seen;
+}
+
+// an index,
+system InIndex(query (Body body) bodies, mut Marks marks)
+{
+    mut var count = 0;
+    foreach (var b in bodies)
+    {
+        List<int> three = [1, 2, b.body.id];
+        count += three[count % 3];
+    }
+    marks.any = count;
+}
+
+// one side of a `?:`, of a singleton's field,
+system InEither(query (Body body) bodies, mut Marks marks)
+{
+    foreach (var b in bodies) marks.any += b.body.id > 3 ? marks.any : 1;
+}
+
+// what a loop of the step's own goes by, a `for`'s, a `while`'s and a `foreach`'s,
+system InLoops(query (Body body) bodies, mut Marks marks)
+{
+    mut var count = 0;
+    mut var turns = 0;
+    mut var all = 0;
+    foreach (var b in bodies)
+    {
+        for (var i = 0; i < count; i++)
+        {
+            if (i > b.body.id) break;
+        }
+        count += 1;
+    }
+    foreach (var b in bodies)
+    {
+        mut var i = 0;
+        while (i < turns) i += 4 + b.body.id;
+        turns += 1;
+    }
+    foreach (var b in bodies)
+    {
+        List<int> both = [all, b.body.id];
+        foreach (var k in both) all += k;
+    }
+    marks.any = count + turns + all;
+}
+
+// where a `for` starts and what it steps by,
+system InFor(query (Body body) bodies, mut Marks marks)
+{
+    mut var count = 0;
+    mut var strides = 0;
+    foreach (var b in bodies)
+    {
+        for (var i = count; i < 4; i++)
+        {
+            if (i > b.body.id) break;
+        }
+        count += 1;
+    }
+    foreach (var b in bodies)
+    {
+        for (var i = 0; i < 4; i += strides + 1)
+        {
+            if (i > b.body.id) break;
+        }
+        strides += 1;
+    }
+    marks.any = count + strides;
+}
+
+// and what a `switch` statement goes by, and one of its cases
+system InSwitch(query (Body body) bodies, mut Marks marks)
+{
+    mut var count = 0;
+    mut var seen = 0;
+    foreach (var b in bodies)
+    {
+        switch (count)
+        {
+            case 0: count += 2; break;
+            default: count += b.body.id; break;
+        }
+    }
+    foreach (var b in bodies)
+    {
+        switch (b.body.id)
+        {
+            case 0: seen += seen; break;
+            default: seen += 1; break;
+        }
+    }
+    marks.any = count + seen;
+}

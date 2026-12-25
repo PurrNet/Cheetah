@@ -1,0 +1,24 @@
+lit at 0
+lit at 0
+count is 1 already, running 1
+count is 1 already, running 1
+flash 1 at 1
+flash 2 at 1
+flash 1 at 1
+flash 2 at 1
+quiet
+loud
+flash 3 at 2
+drained to 6
+flash 3 at 2
+drained to 6
+stopped at 4, running 0
+stopped at 4, running 0
+ready at 5 with 3
+reloaded 5 at 5
+reloaded 5 at 10
+reloaded 6 at 10
+twice at 11
+ready at 12 with 3
+reloaded 6 at 20
+twice at 21

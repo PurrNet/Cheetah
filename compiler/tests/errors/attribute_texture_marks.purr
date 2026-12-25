@@ -1,0 +1,17 @@
+// expect: unknown attribute 'Raw'
+// expect: unknown attribute 'Lossless'
+// expect: unknown attribute 'Filter'
+// expect: unknown attribute 'Bus'
+// expect: unknown field attribute 'Filter'
+// expect: unknown field attribute 'Wrap'
+// expect: unknown field attribute 'Raw'
+// expect: unknown field attribute 'Linear'
+[Raw, Lossless] asset Grid2<Color> hero = "../e2e/assets/hero.png";
+[Filter(Filter.Point)] asset Grid2<Color> tiles = "../e2e/assets/hero.png";
+[Bus] enum Mix { Master, Music }
+local singleton Art { [Filter(1), Wrap(2)] Grid2<Color> paint = Grid2(4, 4); }
+local singleton Marks { [Raw] Grid2<Color> numbers = Grid2(4, 4); [Linear] Grid2<Color> image = Grid2(4, 4); }
+
+scene Main
+{
+}

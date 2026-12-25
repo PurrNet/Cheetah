@@ -1,0 +1,9 @@
+Score.cs: ported
+
+Done:
+  Score.cs:1: using: `using PurrNet.Cheetah;`: for `SimulatedIdentity`, `[Simulate]`, `[On<T>]` and `[Command]`.
+  Score.cs:5: simulated: `MonoBehaviour` is now `SimulatedIdentity`: its code runs in the match, the same on every machine.
+  Score.cs:10: marked: `Start` is now `[On<Events.Spawned>] void OnSpawned()`: it runs on every machine when its entity spawns.
+
+Left for you (1 thing):
+  Hud.cs:11: PCS0506: `points` is simulation state, and nothing the simulation runs reaches this code. Change it in a [Command] and call that here: `[Command] void SetPoints(..., [Sender] PlayerID sender = default)`. If `points` is only for display, mark it [Local].

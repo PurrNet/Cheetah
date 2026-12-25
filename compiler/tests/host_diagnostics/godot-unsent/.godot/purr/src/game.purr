@@ -1,0 +1,22 @@
+component GodotSource
+{
+    int node;
+}
+
+component Scorer
+{
+    int points;
+}
+
+namespace Godot.Signals
+{
+    event scored { int amount; }
+    event round_over { int winner; }
+}
+
+event(Godot.Signals.round_over e) Scorer__on_round_over(mut Scorer scorer)
+{
+    scorer.points = e.winner;
+}
+
+scene Main { }

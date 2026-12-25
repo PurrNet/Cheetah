@@ -1,0 +1,5 @@
+// expect: 'Log' is a struct, not an enum
+struct Log { int x; }
+[Channel(Log.x)]
+command(string text) Say(PlayerID sender) { }
+scene Main { }

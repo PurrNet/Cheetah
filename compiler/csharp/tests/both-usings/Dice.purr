@@ -1,0 +1,7 @@
+// Purr of the game's whose C# (purrc --csharp-data) holds two of the types the API shares with UnityEngine: it names
+// them as PurrNet.Cheetah.Builtins', where they are
+component Dice
+{
+    Random rolls;
+    Pose rest;
+}

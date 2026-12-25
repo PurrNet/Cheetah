@@ -1,0 +1,64 @@
+// Generated from the project's simulated GDScript by Purr's Godot addon. Do not edit: edit the scripts.
+settings { title = "Test"; tickRate = 60; maxPlayers = 16; }
+scene Main { }
+component GodotSource { int node; } // Which node of the main scene an entity stands for
+component GodotScene { int scene; } // Which scene an entity code instantiated stands for
+
+component Lift
+{
+    Entity other;
+    float3 aim = float3(0, 0, 0);
+}
+
+[Tick]
+system Lift__step(Lift lift, Time time, mut World world, query (with Lift) everyLift)
+{
+    float delta = time.delta;
+    { mut var placed_15_8 = Godot.LocalPositionOf(world, lift.other); placed_15_8.y = 1.0; Godot.SetLocalPositionOf(world, lift.other, placed_15_8); }
+    { mut var placed_16_8 = Godot.PositionOf(world, lift.other); placed_16_8.x += lift.aim.x * delta; Godot.SetPositionOf(world, lift.other, placed_16_8); }
+    Godot.SetLocalPositionOf(world, lift.other, lift.aim);
+    world.Edit<Lift>(lift.other, edited) { edited.aim.z -= 2.0; }
+    foreach (var l in everyLift)
+    {
+        { mut var placed_20_5 = Godot.LocalPositionOf(world, l.entity); placed_20_5.z *= 0.5; Godot.SetLocalPositionOf(world, l.entity, placed_20_5); }
+    }
+}
+
+event(EarlySpawned) FillMain(with Main)
+{
+}
+
+// What this machine's code hears of Purr's own events (the runner's signals)
+[Embed] local event(PlayerJoined heard) PurrEmbed_PlayerJoined() { }
+[Embed] local event(verified PlayerJoined heard) PurrEmbed_PlayerJoined_Verified() { }
+[Embed] local event(PlayerLeft heard) PurrEmbed_PlayerLeft() { }
+[Embed] local event(verified PlayerLeft heard) PurrEmbed_PlayerLeft_Verified() { }
+[Embed] local event(verified Spawned heard) PurrEmbed_Spawned_Verified() { }
+[Embed] local event(verified Destroyed heard) PurrEmbed_Destroyed_Verified() { }
+[Embed] local event(verified Shown heard) PurrEmbed_Shown_Verified() { }
+[Embed] local event(verified Hidden heard) PurrEmbed_Hidden_Verified() { }
+
+// What the scripts call of Godot's nodes, on another entity
+namespace Godot
+{
+    float3 PositionOf(World world, Entity e)
+    {
+        Expected(e);
+        if (world.Has<Transform>(e)) return world.LocalToWorld(e).c3.xyz;
+        return default;
+    }
+    float3 LocalPositionOf(World world, Entity e)
+    {
+        Expected(e);
+        if (world.TryGet<Transform>(e, out var t)) return t.localPosition;
+        return default;
+    }
+    void SetPositionOf(mut World world, Entity e, float3 v)
+    {
+        world.Edit<Transform>(e, t) { t.position = v; }
+    }
+    void SetLocalPositionOf(mut World world, Entity e, float3 v)
+    {
+        world.Edit<Transform>(e, t) { t.localPosition = v; }
+    }
+}

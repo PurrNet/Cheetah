@@ -1,0 +1,21 @@
+{ "version": 1, "assembly": "Weaver.Workers",
+  "identities": [
+    { "name": "Works.Kiln", "class": "Works.Kiln", "file": "Workers.cs", "line": 40, "transform": false,
+      "fields": [
+        { "name": "built", "key": "built", "kind": "local", "serialized": true, "lowered": "none", "shape": 0 },
+        { "name": "heat", "key": "heat", "kind": "state", "serialized": true, "shape": 0 }
+      ],
+      "requires": [],
+      "methods": [],
+      "commands": [],
+      "views": [{ "method": "Fire", "kind": "view", "takes": [], "line": 59 }, { "method": "Ring", "kind": "heard", "event": "Works.Rang", "takes": ["event"], "line": 67 }] }
+  ],
+  "shapes": [
+    { "form": "number", "type": "int" }
+  ],
+  "enums": [],
+  "staticViews": [
+    { "class": "Works.Yard", "method": "Count", "takes": ["singleton"], "file": "Workers.cs", "line": 78 },
+    { "class": "Works.Yard", "method": "Weigh", "takes": ["component", "entity"], "each": true, "file": "Workers.cs", "line": 86 }
+  ],
+  "nativePasses": 0 }

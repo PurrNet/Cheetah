@@ -1,0 +1,9 @@
+4:7 `const WORDS: Array[int] = [1, 2, 3]`
+18:21 `filter(my_function)`
+21:19 `reduce` takes 2 values
+22:9 This is `Array[Vector3]`
+23:7 `Array.slice` takes 1 argument
+25:21 `v.x`, `v[0]`
+26:8 var more: Dictionary[int, int]
+27:14 typed local
+28:15 no constant `REDDISH`

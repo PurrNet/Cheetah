@@ -1,0 +1,10 @@
+// expect: operator '&' can't be used with Sides and int
+// expect: convert the number first with 'Sides(n)', or use the enum's number: 'int(x) & n'
+// A number isn't a flags value until it's made one, which drops the bits no member has
+flags enum Sides { Left, Right }
+scene Main { }
+singleton Board { Sides sides; bool left; }
+system Test(mut Board board)
+{
+    board.left = (board.sides & 1) != default;
+}

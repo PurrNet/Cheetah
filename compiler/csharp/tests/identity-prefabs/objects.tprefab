@@ -1,0 +1,27 @@
+prefab Wolf
+{
+    offered Transform { localPosition = float3(0, 0, 0) };
+    Enemy { health = 20 };
+    Body;
+}
+prefab Bear
+{
+    offered Transform { localPosition = float3(1, 0, 0) };
+    Enemy { health = 80, speed = 1 };
+    Body;
+}
+prefab Shot
+{
+    offered Transform { localPosition = float3(2, 0, 0) };
+    Bullet { damage = 3 };
+}
+prefab Crate
+{
+    offered Transform { localPosition = float3(3, 0, 0) };
+    Body;
+}
+prefab Nest
+{
+    offered Transform { localPosition = float3(4, 0, 0) };
+    Spawner { enemyPrefab = Wolf, bulletPrefab = Shot, cratePrefab = Crate, markerPrefab = Crate, bossPrefab = Bear, waves = [Wolf, Bear], drops = [Crate, Shot], wave = Wave { what = Wolf, count = 2 } };
+}

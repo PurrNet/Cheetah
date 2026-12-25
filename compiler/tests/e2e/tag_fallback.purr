@@ -1,0 +1,88 @@
+// Tags that would take the archetypes past the limit: twelve tags added to an
+// entity read from a field, which can be any entity, would make 4,096
+// combinations of each. The first of them become presence bits in the row
+// until the rest fit; Near, which only `this` gains, still moves its entity.
+
+component Prefix { int value; }
+component Marker
+{
+    int id;
+}
+
+singleton Pick
+{
+    Entity target;
+}
+
+component T0 { }
+component T1 { }
+component T2 { }
+component T3 { }
+component T4 { }
+component T5 { }
+component T6 { }
+component T7 { }
+component T8 { }
+component T9 { }
+component T10 { }
+component T11 { }
+component Near { }
+
+scene Main { }
+
+event(EarlySpawned) Setup(with Main, mut Pick pick)
+{
+    pick.target = Spawn(Marker { id = 0 });
+    Spawn(Prefix { value = 77 }, Marker { id = 1 });
+}
+
+// One handler across all tag combinations, with the Marker column shifted by Prefix.
+event(EarlySpawned) GiveId(mut Marker marker) { marker.id += 1; }
+
+// On tick 1 the picked entity gains every tag; on tick 3 it loses the even ones
+system Tag(Pick pick, Time time)
+{
+    if (time.tick == 1)
+    {
+        pick.target.Add(T0);
+        pick.target.Add(T1);
+        pick.target.Add(T2);
+        pick.target.Add(T3);
+        pick.target.Add(T4);
+        pick.target.Add(T5);
+        pick.target.Add(T6);
+        pick.target.Add(T7);
+        pick.target.Add(T8);
+        pick.target.Add(T9);
+        pick.target.Add(T10);
+        pick.target.Add(T11);
+    }
+    if (time.tick == 3)
+    {
+        pick.target.Remove(T0);
+        pick.target.Remove(T2);
+        pick.target.Remove(T4);
+        pick.target.Remove(T6);
+        pick.target.Remove(T8);
+        pick.target.Remove(T10);
+    }
+}
+
+system Mark(Marker marker, Time time, without Near)
+{
+    if (time.tick == 2 && marker.id == 2) this.Add(Near);
+}
+
+// Rows asked whether they have one, across all the layouts: Muted, which only those with a Prefix can have, so the
+// layouts are of two kinds, and T1, which every one can
+[Sparse] component Muted { }
+
+event Poke { int by; }
+
+system Mute(with Prefix, Time time, without Muted) { if (time.tick == 4) this.Add(Muted); }
+system Unmute(with Prefix, Time time, with Muted) { if (time.tick == 6) this.Remove(Muted); }
+system Nudge(with Marker, Time time) { if (time.tick >= 5) this.Send(Poke { by = 10 }); }
+
+event(Poke poke) Poked(mut Marker marker, without Muted) { marker.id += poke.by; }
+event(Poke poke) Tagged(mut Marker marker, with T1) { marker.id += poke.by * 100; }
+system Pulse(mut Marker marker, Time time, with T1) { if (time.tick >= 5) marker.id += 100; }

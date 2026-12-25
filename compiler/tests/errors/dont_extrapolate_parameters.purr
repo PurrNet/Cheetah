@@ -1,0 +1,3 @@
+// expect: [DontExtrapolate] takes no arguments: '[DontExtrapolate] bool jump;'
+input I { [DontExtrapolate(1)] bool jump; }
+scene Main { }

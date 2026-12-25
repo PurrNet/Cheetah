@@ -1,0 +1,575 @@
+settings
+{
+    title = "Everyday C# that stands for longer C#";
+    tickRate = 30;
+    maxPlayers = 2;
+}
+
+scene Main { }
+
+event(EarlySpawned) Game_Setup(with Main)
+{
+    Spawn(Named);
+    Spawn(Phases);
+    Spawn(Within);
+    Spawn(Waited);
+}
+
+component Named
+{
+    int ticks;
+    int digits;
+    int letters;
+    int heavy;
+    int weights;
+    int odd;
+    int best;
+    int firstOdd;
+    int removed;
+    int near;
+    int ordered;
+    int all;
+    int local;
+    int spaced;
+    int reach = 3;
+    string log = "";
+    List<int> numbers = [];
+    List<Loot> loots = [];
+    List<int> grid = [4, 9, 2, 7];
+}
+
+[Tick]
+system Named_Step(mut Named named)
+{
+    named.ticks++;
+    named.log += named.ticks % 3 == 0 ? "a" : named.ticks % 5 == 0 ? " " : "7";
+    named.numbers.Add(named.ticks * 13 % 29);
+    named.loots.Add(Loot { weight = named.ticks * 5 % 9, id = "x", price = 2 });
+    mut int count = 0;
+    foreach (var item2 in named.log)
+    {
+        if (CharIsDigit(item2)) count += 1;
+    }
+    named.digits = count;
+    mut int count2 = 0;
+    foreach (var item2 in named.log)
+    {
+        if (CharIsLetter(item2)) count2 += 1;
+    }
+    named.letters = count2;
+    mut bool any = false;
+    foreach (var item2 in named.log)
+    {
+        if (CharIsWhiteSpace(item2))
+        {
+            any = true;
+            break;
+        }
+    }
+    named.spaced = any ? 1 : 0;
+    mut int count3 = 0;
+    foreach (var item2 in named.loots)
+    {
+        if (Rules_IsHeavy(item2)) count3 += 1;
+    }
+    named.heavy = count3;
+    mut int sum = 0;
+    foreach (var item2 in named.loots)
+    {
+        sum += Rules_Weight(item2);
+    }
+    named.weights = sum;
+    mut int sum2 = 0;
+    foreach (var item2 in named.numbers)
+    {
+        if (!Rules_IsOdd(item2)) continue;
+        sum2 += item2;
+    }
+    named.odd = sum2;
+    mut int first = default;
+    foreach (var item2 in named.numbers)
+    {
+        if (Rules_IsOdd(item2))
+        {
+            first = item2;
+            break;
+        }
+    }
+    named.firstOdd = first;
+    mut int result = default;
+    mut bool started = false;
+    foreach (var item2 in named.numbers)
+    {
+        if (started) result = Rules_Bigger(result, item2);
+        else result = item2;
+        started = true;
+    }
+    mut int result2 = named.ticks;
+    foreach (var item2 in named.grid)
+    {
+        result2 = Rules_Bigger(result2, item2);
+    }
+    named.best = result + result2;
+    mut int count4 = 0;
+    foreach (var item2 in named.numbers)
+    {
+        if (Named_Near(named, item2)) count4 += 1;
+    }
+    named.near = count4;
+    mut int item = 0;
+    mut List<int> nSorted = named.numbers;
+    nSorted.Sort(a, b)
+    {
+        if (Named_Order(a) != Named_Order(b)) return Named_Order(a) < Named_Order(b);
+        return Rules_Half(a) > Rules_Half(b);
+    }
+    foreach (var n in nSorted) item = item * 31 + n;
+    named.ordered = item;
+    mut bool all = true;
+    foreach (var item2 in named.numbers)
+    {
+        if (!Named_Near(named, item2))
+        {
+            all = false;
+            break;
+        }
+    }
+    named.all = all ? 1 : 0;
+    mut bool any2 = false;
+    foreach (var item2 in named.numbers)
+    {
+        if (Named_Near(named, item2))
+        {
+            any2 = true;
+            break;
+        }
+    }
+    named.all += any2 ? 2 : 0;
+    int limit = named.ticks % 11;
+    mut int count5 = 0;
+    foreach (var item2 in named.numbers)
+    {
+        if (Named_Step_Under(limit, item2)) count5 += 1;
+    }
+    mut int count6 = 0;
+    foreach (var item2 in named.numbers)
+    {
+        if (Named_Step_Within(named, limit, item2)) count6 += 1;
+    }
+    named.local = count5 * 100 + count6;
+    if (named.ticks % 8 == 0) named.removed += named.numbers.RemoveAll(item22) { return Rules_IsOdd(item22); };
+}
+
+component Phases
+{
+    int ticks;
+    int chased;
+    int cast;
+    int idle;
+    int dead;
+    int texts;
+    int sized;
+    int mixed;
+    int returned;
+    Phase phase;
+}
+
+[Tick]
+system Phases_Step(mut Phases phases)
+{
+    phases.ticks++;
+    phases.phase = Phase((phases.ticks % 4));
+    switch (phases.phase)
+    {
+        case Phase.Idle:
+            phases.idle++;
+            phases.chased += 2;
+            if (phases.chased % 5 == 0)
+            {
+                phases.dead++;
+                break;
+            }
+            break;
+        case Phase.Chase:
+            phases.chased += 2;
+            if (phases.chased % 5 == 0)
+            {
+                phases.dead++;
+                break;
+            }
+            break;
+        case Phase.Cast:
+            phases.cast++;
+            if (phases.cast % 3 == 0)
+            {
+                phases.idle++;
+                phases.chased += 2;
+                if (phases.chased % 5 == 0)
+                {
+                    phases.dead++;
+                    break;
+                }
+                break;
+            }
+            phases.dead++;
+            break;
+        default:
+            phases.dead++;
+            break;
+    }
+    Phases_Text(phases, phases.ticks % 3 == 0 ? "sword" : phases.ticks % 3 == 1 ? "axe" : "bow");
+    Phases_Size(phases, phases.ticks % 13);
+    phases.returned += Phases_Kind(phases.ticks % 5);
+}
+
+component Waited
+{
+    int ticks;
+    int beats;
+    int beats2;
+    float clock;
+    float clock2;
+}
+
+[Tick]
+system Waited_Step(mut Waited waited, Time time)
+{
+    waited.ticks++;
+    if (waited.ticks == 2)
+    {
+        Waited_Step_Beat(waited, 5);
+        Waited_Beat2(waited, 5);
+    }
+    Waited_Step_Count(waited, time, 2.0);
+    waited.clock2 += time.delta * 2.0;
+}
+
+component Within
+{
+    int ticks;
+    int power = 3;
+    int twice;
+    int spent;
+    int called;
+    int walked;
+    int summed;
+    int filled;
+    int kept;
+    int worth;
+    int block;
+    int optional;
+    bool ready;
+    List<int> bag = [];
+    List<int> cells = [default, default, default, default, default, default, default, default, default, default, default, default];
+    Loot loot = Loot { weight = 3, price = 4 };
+}
+
+[Tick]
+system Within_Step(mut Within within)
+{
+    within.ticks++;
+    within.twice = Within_Step_Twice(within, within.ticks) + Within_Step_Twice(within, 2);
+    mut int total = within.ticks % 6;
+    mut List<int> found = [];
+    Within_Step_Spend(within, total, found, 2);
+    Within_Step_Spend(within, total, found, 1);
+    within.summed += total * 10 + found.count;
+    if (within.bag.count > 9) within.bag.Clear();
+    within.kept = Within_Step_Both(within, within.ticks);
+    for (int i = 0; i < within.cells.count; i++) within.cells[i] = (i * 7 + within.ticks) % 3;
+    mut int steps = 0;
+    Within_Step_Fill(within, steps, within.ticks % 12);
+    within.walked += steps;
+    within.optional = Within_Step_Paid(within, total, 1) + Within_Step_Paid(within, total, 2, more: true) + Within_Step_Paid(within, total, b: 3, a: 1);
+    within.ready = Within_Step_Ready(within, total);
+    within.worth = within.loot.Worth(within.ticks);
+    within.loot.weight = within.ticks % 7;
+    within.power = 3 + within.ticks % 4;
+    Within_Nested(within, within.ticks);
+}
+
+struct Loot
+{
+    int weight;
+    string id;
+    int price;
+
+    int Worth(int times)
+    {
+        return Worth_One(times) + Worth_One(1);
+    }
+
+    bool Heavy()
+    {
+        return weight > 4;
+    }
+
+    int Worth_One(int extra)
+    {
+        return weight * price + extra;
+    }
+}
+
+bool Rules_IsHeavy(Loot loot)
+{
+    return loot.weight > 4;
+}
+
+int Rules_Weight(Loot loot)
+{
+    return loot.weight;
+}
+
+bool Rules_IsOdd(int n)
+{
+    return n % 2 != 0;
+}
+
+int Rules_Bigger(int a, int b)
+{
+    return a > b ? a : b;
+}
+
+bool Named_Near(Named named, int n)
+{
+    return n % 10 <= named.reach;
+}
+
+int Named_Order(int n)
+{
+    return n % 7;
+}
+
+int Rules_Half(int n)
+{
+    return n / 2;
+}
+
+bool Named_Step_Under(int limit, int n)
+{
+    return n < limit;
+}
+
+bool Named_Step_Within(Named named, int limit, int n)
+{
+    return n < named.reach + limit;
+}
+
+enum Phase
+{
+    Idle,
+    Chase,
+    Cast,
+    Dead,
+}
+
+void Phases_Text(mut Phases phases, string id)
+{
+    if (id == "sword")
+    {
+        phases.texts += 10;
+        phases.texts++;
+    }
+    else if (id == "axe")
+    {
+        phases.texts++;
+    }
+    else
+    {
+        phases.texts += 100;
+    }
+}
+
+void Phases_Size(mut Phases phases, int n)
+{
+    if (n > 8)
+    {
+        phases.sized += 3;
+        phases.sized++;
+    }
+    else if (n == 0)
+    {
+        phases.sized++;
+    }
+    else if (n < 4)
+    {
+        phases.mixed++;
+        phases.mixed += 7;
+    }
+    else
+    {
+        phases.mixed += 7;
+    }
+}
+
+int Phases_Kind(int n)
+{
+    switch (n)
+    {
+        case 0:
+            {
+                int twice = n * 2;
+                return twice + 1;
+            }
+        case 1:
+            return 5;
+        case 3:
+            {
+                int twice = n * 2;
+                return twice + 1;
+            }
+        default:
+            return 9;
+    }
+}
+
+async void Waited_Step_Beat(mut Waited waited, int times)
+{
+    for (int i = 0; i < times; i++)
+    {
+        waited.beats++;
+        await Wait.Seconds(0.1);
+    }
+}
+
+async void Waited_Beat2(mut Waited waited, int times)
+{
+    for (int i = 0; i < times; i++)
+    {
+        waited.beats2++;
+        await Wait.Seconds(0.1);
+    }
+}
+
+void Waited_Step_Count(mut Waited waited, Time time, float by)
+{
+    waited.clock += time.delta * by;
+}
+
+int Within_Step_Twice(Within within, int a)
+{
+    return a * within.power;
+}
+
+void Within_Step_Spend(mut Within within, mut int total, mut List<int> found, int cost)
+{
+    if (total < cost) return;
+    total -= cost;
+    within.spent += cost;
+    found.Add(cost);
+    within.bag.Add(total);
+}
+
+int Within_Step_Both(mut Within within, int n)
+{
+    return Within_Step_Called(within, n) + Within_Step_Twice(within, n);
+}
+
+void Within_Step_Fill(mut Within within, mut int steps, int at)
+{
+    if (at < 0 || at >= within.cells.count || within.cells[at] == 2) return;
+    within.cells[at] = 2;
+    steps++;
+    within.filled++;
+    Within_Step_Fill(within, steps, at - 1);
+    Within_Step_Fill(within, steps, at + 1);
+}
+
+int Within_Step_Paid(Within within, int total, int a, int b = 5, bool more = false)
+{
+    return a * 100 + b * within.power + (more ? 1 : 0) + total;
+}
+
+bool Within_Step_Ready(Within within, int total)
+{
+    return within.power > 4 && within.spent > total;
+}
+
+void Within_Nested(mut Within within, int by)
+{
+    if (by % 2 == 0)
+    {
+        mut int left = by;
+        within.block += Within_Nested_Take(within, left) + Within_Nested_Take(within, left) + left;
+    }
+    else
+    {
+        int left = 100;
+        within.block -= Within_Nested_Take2(within, left);
+    }
+}
+
+int Within_Step_Called(mut Within within, int n)
+{
+    within.called++;
+    return Within_Boost(within, n) + within.power + Within_Half(n);
+}
+
+int Within_Nested_Take(Within within, mut int left)
+{
+    left--;
+    return left + within.power;
+}
+
+int Within_Nested_Take2(Within within, int left)
+{
+    return left + within.spent;
+}
+
+int Within_Boost(Within within, int by)
+{
+    return within.power + by;
+}
+
+int Within_Half(int n)
+{
+    return n / 2;
+}
+
+// .NET's char.IsDigit: the first of each run of them and the first after it, from .NET 8.
+const List<int> CHAR_DIGIT = [48, 58, 1632, 1642, 1776, 1786, 1984, 1994, 2406, 2416, 2534, 2544, 2662, 2672, 2790, 2800, 2918, 2928, 3046, 3056, 3174, 3184, 3302, 3312, 3430, 3440, 3558, 3568, 3664, 3674, 3792, 3802, 3872, 3882, 4160, 4170, 4240, 4250, 6112, 6122, 6160, 6170, 6470, 6480, 6608, 6618, 6784, 6794, 6800, 6810, 6992, 7002, 7088, 7098, 7232, 7242, 7248, 7258, 42528, 42538, 43216, 43226, 43264, 43274, 43472, 43482, 43504, 43514, 43600, 43610, 44016, 44026, 65296, 65306];
+bool CharIsDigit(char c)
+{
+    if (c < 128) return c >= '0' && c <= '9';
+    mut int low = 0;
+    mut int high = CHAR_DIGIT.count;
+    while (low < high)
+    {
+        int middle = (low + high) / 2;
+        if (CHAR_DIGIT[middle] <= c) low = middle + 1;
+        else high = middle;
+    }
+    return low % 2 == 1;
+}
+
+// .NET's char.IsLetter: the first of each run of them and the first after it, from .NET 8.
+const List<int> CHAR_LETTER = [65, 91, 97, 123, 170, 171, 181, 182, 186, 187, 192, 215, 216, 247, 248, 706, 710, 722, 736, 741, 748, 749, 750, 751, 880, 885, 886, 888, 890, 894, 895, 896, 902, 903, 904, 907, 908, 909, 910, 930, 931, 1014, 1015, 1154, 1162, 1328, 1329, 1367, 1369, 1370, 1376, 1417, 1488, 1515, 1519, 1523, 1568, 1611, 1646, 1648, 1649, 1748, 1749, 1750, 1765, 1767, 1774, 1776, 1786, 1789, 1791, 1792, 1808, 1809, 1810, 1840, 1869, 1958, 1969, 1970, 1994, 2027, 2036, 2038, 2042, 2043, 2048, 2070, 2074, 2075, 2084, 2085, 2088, 2089, 2112, 2137, 2144, 2155, 2160, 2184, 2185, 2191, 2208, 2250, 2308, 2362, 2365, 2366, 2384, 2385, 2392, 2402, 2417, 2433, 2437, 2445, 2447, 2449, 2451, 2473, 2474, 2481, 2482, 2483, 2486, 2490, 2493, 2494, 2510, 2511, 2524, 2526, 2527, 2530, 2544, 2546, 2556, 2557, 2565, 2571, 2575, 2577, 2579, 2601, 2602, 2609, 2610, 2612, 2613, 2615, 2616, 2618, 2649, 2653, 2654, 2655, 2674, 2677, 2693, 2702, 2703, 2706, 2707, 2729, 2730, 2737, 2738, 2740, 2741, 2746, 2749, 2750, 2768, 2769, 2784, 2786, 2809, 2810, 2821, 2829, 2831, 2833, 2835, 2857, 2858, 2865, 2866, 2868, 2869, 2874, 2877, 2878, 2908, 2910, 2911, 2914, 2929, 2930, 2947, 2948, 2949, 2955, 2958, 2961, 2962, 2966, 2969, 2971, 2972, 2973, 2974, 2976, 2979, 2981, 2984, 2987, 2990, 3002, 3024, 3025, 3077, 3085, 3086, 3089, 3090, 3113, 3114, 3130, 3133, 3134, 3160, 3163, 3165, 3166, 3168, 3170, 3200, 3201, 3205, 3213, 3214, 3217, 3218, 3241, 3242, 3252, 3253, 3258, 3261, 3262, 3293, 3295, 3296, 3298, 3313, 3315, 3332, 3341, 3342, 3345, 3346, 3387, 3389, 3390, 3406, 3407, 3412, 3415, 3423, 3426, 3450, 3456, 3461, 3479, 3482, 3506, 3507, 3516, 3517, 3518, 3520, 3527, 3585, 3633, 3634, 3636, 3648, 3655, 3713, 3715, 3716, 3717, 3718, 3723, 3724, 3748, 3749, 3750, 3751, 3761, 3762, 3764, 3773, 3774, 3776, 3781, 3782, 3783, 3804, 3808, 3840, 3841, 3904, 3912, 3913, 3949, 3976, 3981, 4096, 4139, 4159, 4160, 4176, 4182, 4186, 4190, 4193, 4194, 4197, 4199, 4206, 4209, 4213, 4226, 4238, 4239, 4256, 4294, 4295, 4296, 4301, 4302, 4304, 4347, 4348, 4681, 4682, 4686, 4688, 4695, 4696, 4697, 4698, 4702, 4704, 4745, 4746, 4750, 4752, 4785, 4786, 4790, 4792, 4799, 4800, 4801, 4802, 4806, 4808, 4823, 4824, 4881, 4882, 4886, 4888, 4955, 4992, 5008, 5024, 5110, 5112, 5118, 5121, 5741, 5743, 5760, 5761, 5787, 5792, 5867, 5873, 5881, 5888, 5906, 5919, 5938, 5952, 5970, 5984, 5997, 5998, 6001, 6016, 6068, 6103, 6104, 6108, 6109, 6176, 6265, 6272, 6277, 6279, 6313, 6314, 6315, 6320, 6390, 6400, 6431, 6480, 6510, 6512, 6517, 6528, 6572, 6576, 6602, 6656, 6679, 6688, 6741, 6823, 6824, 6917, 6964, 6981, 6989, 7043, 7073, 7086, 7088, 7098, 7142, 7168, 7204, 7245, 7248, 7258, 7294, 7296, 7305, 7312, 7355, 7357, 7360, 7401, 7405, 7406, 7412, 7413, 7415, 7418, 7419, 7424, 7616, 7680, 7958, 7960, 7966, 7968, 8006, 8008, 8014, 8016, 8024, 8025, 8026, 8027, 8028, 8029, 8030, 8031, 8062, 8064, 8117, 8118, 8125, 8126, 8127, 8130, 8133, 8134, 8141, 8144, 8148, 8150, 8156, 8160, 8173, 8178, 8181, 8182, 8189, 8305, 8306, 8319, 8320, 8336, 8349, 8450, 8451, 8455, 8456, 8458, 8468, 8469, 8470, 8473, 8478, 8484, 8485, 8486, 8487, 8488, 8489, 8490, 8494, 8495, 8506, 8508, 8512, 8517, 8522, 8526, 8527, 8579, 8581, 11264, 11493, 11499, 11503, 11506, 11508, 11520, 11558, 11559, 11560, 11565, 11566, 11568, 11624, 11631, 11632, 11648, 11671, 11680, 11687, 11688, 11695, 11696, 11703, 11704, 11711, 11712, 11719, 11720, 11727, 11728, 11735, 11736, 11743, 11823, 11824, 12293, 12295, 12337, 12342, 12347, 12349, 12353, 12439, 12445, 12448, 12449, 12539, 12540, 12544, 12549, 12592, 12593, 12687, 12704, 12736, 12784, 12800, 13312, 19904, 19968, 42125, 42192, 42238, 42240, 42509, 42512, 42528, 42538, 42540, 42560, 42607, 42623, 42654, 42656, 42726, 42775, 42784, 42786, 42889, 42891, 42955, 42960, 42962, 42963, 42964, 42965, 42970, 42994, 43010, 43011, 43014, 43015, 43019, 43020, 43043, 43072, 43124, 43138, 43188, 43250, 43256, 43259, 43260, 43261, 43263, 43274, 43302, 43312, 43335, 43360, 43389, 43396, 43443, 43471, 43472, 43488, 43493, 43494, 43504, 43514, 43519, 43520, 43561, 43584, 43587, 43588, 43596, 43616, 43639, 43642, 43643, 43646, 43696, 43697, 43698, 43701, 43703, 43705, 43710, 43712, 43713, 43714, 43715, 43739, 43742, 43744, 43755, 43762, 43765, 43777, 43783, 43785, 43791, 43793, 43799, 43808, 43815, 43816, 43823, 43824, 43867, 43868, 43882, 43888, 44003, 44032, 55204, 55216, 55239, 55243, 55292, 63744, 64110, 64112, 64218, 64256, 64263, 64275, 64280, 64285, 64286, 64287, 64297, 64298, 64311, 64312, 64317, 64318, 64319, 64320, 64322, 64323, 64325, 64326, 64434, 64467, 64830, 64848, 64912, 64914, 64968, 65008, 65020, 65136, 65141, 65142, 65277, 65313, 65339, 65345, 65371, 65382, 65471, 65474, 65480, 65482, 65488, 65490, 65496, 65498, 65501];
+bool CharIsLetter(char c)
+{
+    if (c < 128) return c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z';
+    mut int low = 0;
+    mut int high = CHAR_LETTER.count;
+    while (low < high)
+    {
+        int middle = (low + high) / 2;
+        if (CHAR_LETTER[middle] <= c) low = middle + 1;
+        else high = middle;
+    }
+    return low % 2 == 1;
+}
+
+// .NET's char.IsWhiteSpace: the first of each run of them and the first after it, from .NET 8.
+const List<int> CHAR_WHITESPACE = [9, 14, 32, 33, 133, 134, 160, 161, 5760, 5761, 8192, 8203, 8232, 8234, 8239, 8240, 8287, 8288, 12288, 12289];
+bool CharIsWhiteSpace(char c)
+{
+    if (c < 128) return c == ' ' || c >= '\t' && c <= '\r';
+    mut int low = 0;
+    mut int high = CHAR_WHITESPACE.count;
+    while (low < high)
+    {
+        int middle = (low + high) / 2;
+        if (CHAR_WHITESPACE[middle] <= c) low = middle + 1;
+        else high = middle;
+    }
+    return low % 2 == 1;
+}

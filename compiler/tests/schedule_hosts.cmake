@@ -1,0 +1,96 @@
+# One game's schedule as each front end's developer reads it (compiler/src/schedule_text.c
+# schedule-text.md): schedule_hosts/game.purr with a host's own map of it, and the C# lowerings' hints, printed as
+# text (<host>.txt) and for a tool (<host>.json). `purr` is the game with no map, which is said in Purr. And what the
+# map's names are no part of (tasks.purr).
+# -DPURRC=<purrc> -DCASES=<schedule_hosts> -DWORK=<a folder of its own>. With -DUPDATE=1 the files are written anew:
+#   cmake -DPURRC=build/sanitize/bin/purrc -DCASES=compiler/tests/schedule_hosts -DWORK=<folder> -DUPDATE=1 -P compiler/tests/schedule_hosts.cmake
+file(GLOB maps "${CASES}/*.map")
+set(hosts purr)
+foreach(map IN LISTS maps)
+    get_filename_component(host "${map}" NAME_WE)
+    list(APPEND hosts "${host}")
+endforeach()
+set(failed "")
+foreach(host IN LISTS hosts)
+    file(REMOVE_RECURSE "${WORK}")
+    file(MAKE_DIRECTORY "${WORK}")
+    configure_file("${CASES}/game.purr" "${WORK}/game.purr" COPYONLY)
+    foreach(beside IN ITEMS map hints)
+        if(EXISTS "${CASES}/${host}.${beside}")
+            configure_file("${CASES}/${host}.${beside}" "${WORK}/game.purr.${beside}" COPYONLY)
+        endif()
+    endforeach()
+    foreach(form IN ITEMS txt json)
+        set(option --schedule)
+        if(form STREQUAL json)
+            set(option --schedule-json)
+        endif()
+        execute_process(COMMAND "${PURRC}" ${option} game.purr WORKING_DIRECTORY "${WORK}"
+            RESULT_VARIABLE code OUTPUT_VARIABLE out ERROR_VARIABLE err)
+        string(REPLACE "\r\n" "\n" out "${out}")
+        if(NOT code EQUAL 0)
+            message(FATAL_ERROR "purrc ${option} failed on ${host}'s (${code}): ${err}")
+        endif()
+        if(form STREQUAL json) # Read as a tool reads it
+            string(JSON format ERROR_VARIABLE wrong GET "${out}" format)
+            if(wrong OR NOT format EQUAL 1)
+                string(APPEND failed "\n${host}.json is no JSON of a schedule: ${wrong}")
+            endif()
+        endif()
+        set(expected "${CASES}/${host}.${form}")
+        if(UPDATE)
+            file(WRITE "${expected}" "${out}")
+            continue()
+        endif()
+        file(READ "${expected}" want)
+        string(REPLACE "\r\n" "\n" want "${want}")
+        if(NOT out STREQUAL want)
+            string(APPEND failed "\n${host}.${form} is expected:\n${want}\nand purrc said:\n${out}")
+        endif()
+    endforeach()
+endforeach()
+
+# What a hot reload finds a running task again by stays the Purr's own (tasks.purr): two functions of one name in the
+# developer's code keep their tasks apart, and the names a map says are no part of the game's identity
+foreach(named IN ITEMS OFF ON)
+    file(REMOVE_RECURSE "${WORK}")
+    file(MAKE_DIRECTORY "${WORK}/out")
+    configure_file("${CASES}/tasks.purr" "${WORK}/tasks.purr" COPYONLY)
+    if(named)
+        file(WRITE "${WORK}/tasks.purr.map" "host\tgodot\n4\tC:/Yard/burner.gd\t3\t1\n14\tC:/Yard/burner.gd\t8\t1\n19\tC:/Yard/burner.gd\t8\t1\n"
+            "name\tBurner_burn_1\tBurner.burn\nname\tBurner_burn_2\tBurner.burn\nname\tBurner_step\tBurner._step\n"
+            "name\tBurner_step_1\tBurner._step\n")
+    endif()
+    execute_process(COMMAND "${PURRC}" tasks.purr -o out --name game --embed WORKING_DIRECTORY "${WORK}"
+        RESULT_VARIABLE code OUTPUT_VARIABLE out ERROR_VARIABLE err)
+    if(NOT code EQUAL 0)
+        message(FATAL_ERROR "purrc failed on tasks.purr (${code}): ${out}${err}")
+    endif()
+    file(READ "${WORK}/out/game.c" c)
+    string(REGEX MATCHALL "[{]\"[^\"]* [0-9A-F]+\", sizeof\\(purr_task_[A-Za-z0-9_]+" keys_${named} "${c}")
+    file(READ "${WORK}/out/game_identity.c" identity_${named})
+endforeach()
+list(LENGTH keys_OFF count)
+if(NOT count EQUAL 2 OR NOT keys_ON STREQUAL keys_OFF)
+    string(APPEND failed "\na map changed what a task is found by: ${keys_OFF}\nand with the map: ${keys_ON}")
+endif()
+if(NOT c MATCHES "\"Burner\\._step\"")
+    string(APPEND failed "\nthe game's C says no Burner._step: it has the map's names where a person reads them")
+endif()
+# ...and a run's measured rows, which have that name, are a system's each: 1 and 2 ms, one after another
+set(row "{\"source\":{\"name\":\"Burner._step\",\"file\":\"C:/Yard/burner.gd\",\"line\":8,\"column\":1},\"total_ms\"")
+file(WRITE "${WORK}/run.json" "{\n\"schema\":\"purr.profile\",\"version\":1,\n\"frames\":{\"measured\":100},\n"
+    "\"ticks\":{\"count\":100,\"systems_ms\":300},\n"
+    "\"systems\":[${row}:100,\"max_frame_ms\":1},${row}:200,\"max_frame_ms\":2}],\n\"views\":[],\n}\n")
+execute_process(COMMAND "${PURRC}" --schedule --measured run.json tasks.purr WORKING_DIRECTORY "${WORK}"
+    RESULT_VARIABLE code OUTPUT_VARIABLE out ERROR_VARIABLE err)
+if(NOT code EQUAL 0 OR NOT out MATCHES "2 of 2 systems ran.*2\\.000 ms[^\n]*Burner\\._step.*1\\.000 ms[^\n]*Burner\\._step")
+    string(APPEND failed "\ntwo measured rows of one name are two systems' (${code}): ${out}${err}")
+endif()
+if(NOT identity_ON STREQUAL identity_OFF)
+    string(APPEND failed "\nthe map changed the game's identity: two machines' folders make two games of one")
+endif()
+file(REMOVE_RECURSE "${WORK}")
+if(failed)
+    message(FATAL_ERROR "The schedule isn't as schedule_hosts has it:${failed}")
+endif()

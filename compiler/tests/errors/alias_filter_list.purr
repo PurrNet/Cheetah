@@ -1,0 +1,4 @@
+// expect: a system can only take components and singletons, not List<int>
+using Values = List<int>;
+system Step(with Values) { }
+scene Main;

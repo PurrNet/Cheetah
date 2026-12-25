@@ -1,0 +1,36 @@
+[gd_scene load_steps=6 format=3]
+
+[ext_resource type="Script" path="res://player.gd" id="1_player"]
+[ext_resource type="PackedScene" path="res://bullet.tscn" id="2_bullet"]
+
+[sub_resource type="CapsuleShape3D" id="shape"]
+radius = 0.5
+height = 2.0
+
+[sub_resource type="CapsuleMesh" id="mesh"]
+radius = 0.5
+height = 2.0
+
+[sub_resource type="BoxMesh" id="nose"]
+size = Vector3(0.25, 0.25, 0.5)
+
+[node name="Player" type="RigidBody3D"]
+lock_rotation = true
+script = ExtResource("1_player")
+bullet_scene = ExtResource("2_bullet")
+
+[node name="Shape" type="CollisionShape3D" parent="."]
+shape = SubResource("shape")
+
+[node name="Body" type="MeshInstance3D" parent="."]
+mesh = SubResource("mesh")
+
+[node name="Nose" type="MeshInstance3D" parent="Body"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.4, -0.5)
+mesh = SubResource("nose")
+
+[node name="Label" type="Label3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.5, 0)
+billboard = 1
+font_size = 48
+outline_size = 8

@@ -1,0 +1,8 @@
+// expect: Grid2<int> has the static function FromBytes(bytes), not 'Decode'
+// expect: make a grid with 'Grid2(...)', or copy one with 'cells.Copy()'
+singleton Field { Grid2<int> cells; List<byte> saved; }
+system Load(mut Field field)
+{
+    field.cells = Grid2<int>.Decode(field.saved)!;
+}
+scene Main { }

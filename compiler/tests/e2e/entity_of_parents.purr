@@ -1,0 +1,84 @@
+// SetParent through Entity<T> references, in a game whose systems read `position` (the game of
+// schedule/position_roots_entity_of.purr, with two references that say what isn't so). purrc reckons that only a
+// Crate is ever put under a Transform, so ReadMover and ReadPin read `position` as their entity's own
+// localPosition. That holds only because nothing is recorded for a reference whose entity has no T:
+// - `fakeCrate` is a Mover said to be a Crate. Its SetParent under the hull records nothing: were it recorded, a
+//   Mover would be under a Transform, and ReadMover would read the wrong place.
+// - `fakeRack` is the hull said to be a Rack. A Pin's SetParent under it records nothing: were it recorded, a Pin
+//   would be under a Transform.
+// A build that checks (PURR_PARENT_CHECKS, the sanitizer builds) stops the tick that leaves either link.
+component Mover { int id; float3 at; }
+component Crate { int id; float3 at; }
+component Pin { float3 at; }
+component Hull { int id; }
+component Rack { int id; }
+
+singleton Fleet
+{
+    List<Entity<Crate>> crates;
+    List<Entity<Pin>> pins;
+    Entity<Hull> hull;
+    Entity<Hull> bare;
+    Entity<Rack> rack;
+    Entity<Crate> fakeCrate;
+    Entity<Rack> fakeRack;
+    Entity mover; // The Mover `fakeCrate` names
+    Entity moverParent;
+    Entity pinParent;   // The first pin's
+    Entity crateParent; // The first crate's
+}
+
+scene Main { }
+
+event(EarlySpawned) Setup(with Main, mut Fleet fleet)
+{
+    fleet.hull = Spawn(Transform { localPosition = float3(10, 20, 30) }, Hull { id = 1 });
+    fleet.bare = Spawn(Hull { id = 2 });
+    fleet.rack = Spawn(Rack { id = 3 });
+    fleet.fakeRack = Entity<Rack>(fleet.hull);
+    for (var i = 0; i < 8; i++) {
+        var mover = Spawn(Transform { localPosition = float3(float(i), 1, 2) }, Mover { id = i });
+        if (i == 0) {
+            fleet.mover = mover;
+            fleet.fakeCrate = Entity<Crate>(mover);
+        }
+        fleet.crates.Add(Spawn(Transform { localPosition = float3(float(i), 3, 4) }, Crate { id = i }));
+        fleet.pins.Add(Spawn(Transform { localPosition = float3(float(i), 5, 6) }, Pin { }));
+    }
+}
+
+system Hook(Fleet fleet, Time time)
+{
+    if (time.tick != 2) return;
+    foreach (var crate in fleet.crates) crate.SetParent(fleet.hull, false);
+    foreach (var pin in fleet.pins) pin.SetParent(fleet.rack, false);
+    fleet.fakeCrate.SetParent(fleet.hull, false);     // No Crate: nothing
+    fleet.pins[0].SetParent(fleet.fakeRack, false);   // No Rack: nothing, and the pin keeps the rack
+}
+
+system Fit(Fleet fleet, Time time)
+{
+    if (time.tick == 1) fleet.bare.Add(Transform { localPosition = float3(1, 1, 1) });
+}
+
+system Where(mut Fleet fleet, World world)
+{
+    fleet.moverParent = world.Parent(fleet.mover);
+    fleet.pinParent = world.Parent(fleet.pins[0]);
+    fleet.crateParent = world.Parent(fleet.crates[0]);
+}
+
+system ReadMover(Transform transform, mut Mover mover)
+{
+    mover.at = transform.position;
+}
+
+system ReadCrate(Transform transform, mut Crate crate)
+{
+    crate.at = transform.position;
+}
+
+system ReadPin(Transform transform, mut Pin pin)
+{
+    pin.at = transform.position;
+}

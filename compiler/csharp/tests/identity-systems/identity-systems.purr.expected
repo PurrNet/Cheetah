@@ -1,0 +1,83 @@
+settings
+{
+    title = "System queries";
+    tickRate = 30;
+    maxPlayers = 1;
+}
+
+singleton Demo
+{
+    bool running = true;
+}
+
+local singleton Panel
+{
+    float2 center;
+    float size;
+    string button;
+    bool pressed;
+}
+
+scene Main { }
+
+event(EarlySpawned) Systems_Setup(with Main)
+{
+    for (var i = 0; i < 3; i++)
+    {
+        Spawn(Body { position = float2(i * 1.2 - 1.2, 1) }, Moving);
+        Spawn(Body { position = float2(i * 1.2 - 1.2, 0) }, Moving, Frozen);
+        Spawn(Body { position = float2(i * 1.2 - 1.2, -1) });
+    }
+}
+
+command(bool value) Systems_SetRunning(mut Demo demo, PlayerID sender)
+{
+    demo.running = value;
+}
+
+view Systems_Background(mut Panel panel)
+{
+    panel.center = float2(0);
+    panel.size = 3;
+}
+
+component Moving { }
+
+[Tick]
+system Moving_Move(mut Body body, Demo demo, Time time, with Moving, without Frozen)
+{
+    if (!demo.running) return;
+    body.position.x += body.speed * time.delta;
+    if (body.position.x > 2)
+    {
+        body.position.x -= 4;
+        this.Snap();
+    }
+}
+
+component Frozen { }
+
+component Body
+{
+    float2 position;
+    float speed = 1;
+    local float2 seenAt;
+    local Lane lane;
+}
+
+view Systems_Labels(Demo demo, mut Panel panel)
+{
+    panel.button = demo.running ? "Pause the match" : "Resume the match";
+    if (panel.pressed)
+    {
+        panel.pressed = false;
+        Systems_SetRunning(!demo.running);
+    }
+}
+
+enum Lane : byte
+{
+    Excluded,
+    Active,
+    Blocked,
+}

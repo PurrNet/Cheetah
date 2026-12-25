@@ -1,0 +1,7 @@
+// expect: no prefab has 'Loot' at its root, so 'Prefab<Loot>' has nothing to name
+// expect: add 'Loot;' at the root of each prefab it should name: 'prefab Wolf { Loot; }'
+component Enemy { int rank; }
+component Loot { int coins; }
+scene Main { }
+prefab Wolf { Enemy; entity Pouch { Loot; } }
+component Den { Prefab<Loot> what; }

@@ -1,0 +1,65 @@
+// What a game reads through an Entity<T> is the same whether its prefabs' entities keep only the Transforms code
+// can reach (as purrc makes them) or every one a GameObject offers (purrc --keep-transforms). The test builds this
+// game both ways and holds both to the same values.
+//
+// Look reads a Transform through Entity<Leader> references. Those reach the entities that can have a Leader: a
+// Wolf, spawned with one, and a Cub, which Grow's Add gives one. A Sheep can't have one, so it is made without its
+// Transform. The sheep is in an Entity<Leader> all the same (said, never checked), and what makes dropping its
+// Transform sound is that the call asks whether the entity has a Leader now: with every Transform kept the sheep
+// has one, and through the reference it still reads as no entity. With that test left out of the generated calls,
+// the build with every Transform kept reads the sheep's and this one reads none: the test of the first fails.
+
+component Leader { int rank; }
+component Health { int hp; }
+component Young { int age; }
+
+singleton Seen
+{
+    Entity<Leader> wolf;
+    Entity<Leader> sheep; // Said to be a Leader, and never one
+    Entity<Leader> cub;   // One from the tick after Grow's Add
+    Entity sheepPlain;
+    float3 wolfAt;
+    float3 sheepAt;
+    float3 cubAt;
+    float3 sheepTried;
+    bool wolfHas;
+    bool sheepHas;
+    bool cubHas;
+    bool sheepFound;
+    int sheepHp; // Its Health, by the plain handle: the entity is there
+}
+
+scene Main { }
+
+prefab Wolf { offered Transform { localPosition = float3(1, 2, 3) }; Leader { rank = 1 }; Health { hp = 5 }; }
+prefab Sheep { offered Transform { localPosition = float3(4, 5, 6) }; Health { hp = 7 }; }
+prefab Cub { offered Transform { localPosition = float3(7, 8, 9) }; Young; Health { hp = 9 }; }
+
+event(EarlySpawned) Setup(with Main, mut Seen seen)
+{
+    seen.wolf = Spawn(Wolf);
+    var sheep = Spawn(Sheep);
+    seen.sheep = Entity<Leader>(sheep);
+    seen.sheepPlain = sheep;
+    seen.cub = Entity<Leader>(Spawn(Cub));
+}
+
+system Grow(mut Young young)
+{
+    young.age += 1;
+    if (young.age == 3) this.Add(Leader { rank = 2 });
+}
+
+system Look(mut Seen seen, World world)
+{
+    seen.wolfAt = world.Get<Transform>(seen.wolf).localPosition;
+    seen.sheepAt = world.Get<Transform>(seen.sheep).localPosition;
+    seen.cubAt = world.Get<Transform>(seen.cub).localPosition;
+    seen.wolfHas = world.Has<Transform>(seen.wolf);
+    seen.sheepHas = world.Has<Transform>(seen.sheep);
+    seen.cubHas = world.Has<Transform>(seen.cub);
+    seen.sheepFound = world.TryGet<Transform>(seen.sheep, out var found);
+    seen.sheepTried = found.localPosition;
+    seen.sheepHp = world.Get<Health>(seen.sheepPlain).hp;
+}

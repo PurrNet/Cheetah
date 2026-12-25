@@ -1,0 +1,404 @@
+using System.Collections.Generic;
+using System.Globalization;
+using System.IO;
+using System.Text;
+#if UNITY_6000_0_OR_NEWER // Make, in a project with the package; MakeOlder is run in 2022.3 with none
+using PurrNet.Cheetah.Unity;
+#endif
+using UnityEditor;
+using UnityEditor.SceneManagement;
+using UnityEngine;
+
+namespace Yard2D.Editor
+{
+    // The bake's fixture of Unity's own 2D physics components (tests/unity_own_physics2d), saved by a real editor: kept
+    // as .txt so no project compiles it. It was copied into the Assets/Editor of a scratch project with the package and
+    // the 2D physics module (com.unity.modules.physics2d) and run with
+    //   Unity -batchmode -nographics -quit -projectPath <copy> -executeMethod Yard2D.Editor.FixtureMaker.Make
+    // under a time limit, through unity/tests/batch.mjs, in 6000.0.85f2: the fixture's Assets/Fixture and its
+    // ProjectSettings/TimeManager.asset and Physics2DSettings.asset are what that editor wrote, and unity-shapes.txt
+    // what that editor's own 2D physics made of each collider (Collider2D.GetShapes) and of each body's mass, which
+    // the bake's test holds the bake to. CrateOlder.prefab is Crate.prefab as 2022.3.62f2 saved it (MakeOlder, in a
+    // project of that editor's with the 2D physics module and no package), renamed: the one file whose form differs.
+    //
+    // Joints2D.unity isn't made here: it is the thirteen joint rigs of
+    // unity/Physics2D's Assets/Editor/Setup.cs (Swing to Soft, the twins left behind) as that editor saved
+    // Physics2D.unity, with this fixture's four settings documents, taken out by a script, and copies of some changed by
+    // hand, each copy's ids its original's with a digit before them: Keeper (Welded's, with Yard2D.unity's
+    // UnityOnlyPhysics) and Tethered (Swing's, hinged to Keeper), Brittle (a Break Force of 100), Wide (an Upper Angle of
+    // 359), Off (the hinge turned off), Bumped (WeldedTo's weld with Enable Collision), Targeted (Swing's hinge made a
+    // TargetJoint2D), Held (a RelativeJoint2D to Welded) and Slanted (Slid's, its body turned 90 degrees). The bake's
+    // test says what each becomes.
+    public static class FixtureMaker
+    {
+#if UNITY_6000_0_OR_NEWER // Make is 6000.0's, with Unity 6's names; MakeOlder alone is 2022.3's
+        static readonly StringBuilder shapes = new StringBuilder();
+
+        static string F(float v) => v.ToString("R", CultureInfo.InvariantCulture);
+
+        static GameObject Made(string name, Vector2 at, float turn = 0, Transform under = null)
+        {
+            var o = new GameObject(name);
+            if (under) o.transform.SetParent(under, false);
+            o.transform.localPosition = new Vector3(at.x, at.y, 0);
+            o.transform.localRotation = Quaternion.Euler(0, 0, turn);
+            return o;
+        }
+
+        static Rigidbody2D Body(GameObject o, float mass = 1)
+        {
+            var body = o.AddComponent<Rigidbody2D>();
+            body.mass = mass;
+            return body;
+        }
+
+        // What Unity's 2D physics made of each collider of the scene's (its shapes in its Rigidbody2D's space, or the
+        // world's for one with none) and of each body (its mass, inertia and center of mass), one line each
+        static void Said(string file)
+        {
+            Physics2D.SyncTransforms();
+            var colliders = Object.FindObjectsByType<Collider2D>(FindObjectsInactive.Exclude, FindObjectsSortMode.None);
+            var lines = new List<string>();
+            var group = new PhysicsShapeGroup2D();
+            var vertices = new List<Vector2>();
+            foreach (var c in colliders)
+            {
+                if (!c.enabled) continue;
+                var same = c.GetComponents(c.GetType());
+                int index = System.Array.IndexOf(same, c) + 1;
+                var body = c.attachedRigidbody;
+                var line = new StringBuilder($"{file} {Path(c.transform)} {c.GetType().Name} {index}: {(body ? body.name : "none")}");
+                line.Append($" friction {F(c.friction)} bounce {F(c.bounciness)}");
+                int count = c.GetShapes(group);
+                for (int i = 0; i < count; i++)
+                {
+                    var s = group.GetShape(i);
+                    group.GetShapeVertices(i, vertices);
+                    line.Append($" | {s.shapeType} {F(s.radius)}");
+                    foreach (var v in vertices) line.Append($" {F(v.x)} {F(v.y)}");
+                }
+                lines.Add(line.ToString());
+            }
+            foreach (var body in Object.FindObjectsByType<Rigidbody2D>(FindObjectsInactive.Exclude, FindObjectsSortMode.None))
+            {
+                if (!body.simulated) continue;
+                lines.Add($"{file} {Path(body.transform)} Rigidbody2D 1: mass {F(body.mass)} inertia {F(body.inertia)} center {F(body.centerOfMass.x)} {F(body.centerOfMass.y)} position {F(body.position.x)} {F(body.position.y)} rotation {F(body.rotation)}");
+            }
+            lines.Sort(System.StringComparer.Ordinal);
+            foreach (var l in lines) shapes.AppendLine(l);
+        }
+
+        static string Path(Transform t) => t.parent ? Path(t.parent) + "/" + t.name : t.name;
+
+        public static void Make()
+        {
+            Directory.CreateDirectory("Assets/Fixture");
+            AssetDatabase.Refresh();
+
+            // A prefab of a crate: a Rigidbody2D of 3 kilograms and a box. Its damping is saved under the names of
+            // the editor that saves it (m_LinearDrag and m_AngularDrag in 2022, m_LinearDamping and m_AngularDamping
+            // in Unity 6)
+            var crate = new GameObject("Crate");
+            crate.AddComponent<BoxCollider2D>().size = new Vector2(1, 2);
+            var crateBody = Body(crate, 3);
+            crateBody.linearDamping = 0.25f;
+            crateBody.angularDamping = 0.5f;
+            PrefabUtility.SaveAsPrefabAsset(crate, "Assets/Fixture/Crate.prefab");
+            Object.DestroyImmediate(crate);
+            var cratePrefab = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Fixture/Crate.prefab");
+
+            var scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
+            Physics2D.simulationMode = SimulationMode2D.Script;
+
+            // Scenery: a floor scaled (20, 1), a ramp turned 30 degrees whose box is half a meter up its own y, a
+            // trigger zone, two circles on one object (the second a part), and a box on an object flipped about y
+            var floor = Made("Floor", new Vector2(0, -0.5f));
+            floor.transform.localScale = new Vector3(20, 1, 1);
+            floor.AddComponent<BoxCollider2D>();
+            Made("Ramp", new Vector2(6, 0), 30).AddComponent<BoxCollider2D>().offset = new Vector2(0, 0.5f);
+            Made("Zone", new Vector2(-3, 1)).AddComponent<BoxCollider2D>().isTrigger = true;
+            var twin = Made("Twin", new Vector2(-6, 0.5f));
+            twin.AddComponent<CircleCollider2D>();
+            twin.AddComponent<CircleCollider2D>().offset = new Vector2(0, 1);
+            var mirror = Made("Mirror", new Vector2(9, 1));
+            mirror.transform.localRotation = Quaternion.Euler(0, 180, 0);
+            mirror.AddComponent<BoxCollider2D>().offset = new Vector2(1, 0);
+
+            // A ball scaled (2, 3) of 2 kilograms, its circle a quarter meter up: a radius by the larger scale, a
+            // center by the scale
+            var ball = Made("Ball", new Vector2(0, 4));
+            ball.transform.localScale = new Vector3(2, 3, 1);
+            ball.AddComponent<CircleCollider2D>().offset = new Vector2(0, 0.25f);
+            var ballBody = Body(ball, 2);
+            ballBody.linearDamping = 0.5f;
+            ballBody.angularDamping = 0;
+
+            // A kinematic platform, a floater with no gravity and continuous collision, a body that is static
+            var platform = Made("Platform", new Vector2(-5, 1));
+            platform.AddComponent<BoxCollider2D>().size = new Vector2(4, 0.5f);
+            Body(platform).bodyType = RigidbodyType2D.Kinematic;
+            var floater = Made("Floater", new Vector2(0, 2));
+            floater.AddComponent<CapsuleCollider2D>().size = new Vector2(1, 3);
+            var floaterBody = Body(floater);
+            floaterBody.gravityScale = 0;
+            floaterBody.collisionDetectionMode = CollisionDetectionMode2D.Continuous;
+            var anchor = Made("Anchor", new Vector2(12, 3));
+            anchor.AddComponent<BoxCollider2D>();
+            Body(anchor).bodyType = RigidbodyType2D.Static;
+
+            // A cart: a box, a wheel on a child, a fin turned 30 degrees on another (a turned box: a polygon), and a
+            // trigger bell on a third, which weighs nothing
+            var cart = Made("Cart", new Vector2(3, 1));
+            cart.AddComponent<BoxCollider2D>();
+            Body(cart, 4);
+            Made("Wheel", new Vector2(0.5f, -0.5f), 0, cart.transform).AddComponent<CircleCollider2D>().radius = 0.25f;
+            Made("Fin", new Vector2(0, 0.5f), 30, cart.transform).AddComponent<BoxCollider2D>().size = new Vector2(0.2f, 1);
+            var bell = Made("Bell", new Vector2(-0.5f, 0), 0, cart.transform).AddComponent<CircleCollider2D>();
+            bell.isTrigger = true;
+            bell.radius = 0.2f;
+
+            // The crate prefab, an instance of 5 kilograms
+            var crateHere = (GameObject)PrefabUtility.InstantiatePrefab(cratePrefab);
+            crateHere.transform.localPosition = new Vector3(-8, 2, 0);
+            crateHere.GetComponent<Rigidbody2D>().mass = 5;
+
+            // How bodies sleep and turn: one asleep from the start, one that never sleeps, one that doesn't turn
+            var sleepy = Made("Sleepy", new Vector2(-10, 1));
+            sleepy.AddComponent<CircleCollider2D>();
+            Body(sleepy).sleepMode = RigidbodySleepMode2D.StartAsleep;
+            var restless = Made("Restless", new Vector2(-12, 1));
+            restless.AddComponent<CircleCollider2D>();
+            Body(restless).sleepMode = RigidbodySleepMode2D.NeverSleep;
+            var upright = Made("Upright", new Vector2(-14, 1));
+            upright.AddComponent<BoxCollider2D>();
+            Body(upright).constraints = RigidbodyConstraints2D.FreezeRotation;
+
+            // A pebble with rounded edges (a box's Edge Radius), its own mass by its colliders' densities, and a
+            // pill: a horizontal capsule on an object scaled (2, 1)
+            var pebble = Made("Pebble", new Vector2(14, 1));
+            var rounded = pebble.AddComponent<BoxCollider2D>();
+            rounded.size = new Vector2(0.5f, 0.5f);
+            rounded.edgeRadius = 0.1f;
+            Body(pebble);
+            var heavy = Made("Heavy", new Vector2(16, 1));
+            // (A collider keeps a density only while its body weighs by them: Unity drops one set before)
+            Body(heavy).useAutoMass = true;
+            heavy.AddComponent<BoxCollider2D>().density = 3;
+            heavy.AddComponent<CircleCollider2D>().offset = new Vector2(1, 0);
+            var pill = Made("Pill", new Vector2(18, 1));
+            pill.transform.localScale = new Vector3(2, 1, 1);
+            var pillShape = pill.AddComponent<CapsuleCollider2D>();
+            pillShape.size = new Vector2(3, 1);
+            pillShape.direction = CapsuleDirection2D.Horizontal;
+            Body(pill);
+            // A body of two colliders whose own densities differ, under a set mass: Unity spreads the mass as they do
+            var lopsided = Made("Lopsided", new Vector2(20, 1));
+            var lopsidedBody = Body(lopsided);
+            lopsidedBody.useAutoMass = true;
+            lopsided.AddComponent<BoxCollider2D>().density = 3;
+            lopsided.AddComponent<CircleCollider2D>().offset = new Vector2(1, 0);
+            lopsidedBody.useAutoMass = false;
+            lopsidedBody.mass = 10;
+            // A wisp whose only collider is a trigger, which then carries its mass
+            var wisp = Made("Wisp", new Vector2(22, 3));
+            var wispShape = wisp.AddComponent<CircleCollider2D>();
+            wispShape.isTrigger = true;
+            Body(wisp, 2);
+
+            // What isn't carried yet, each said: a polygon, a hinge, a body whose x is frozen, a body with no
+            // collider, a body turned about y
+            var statue = Made("Statue", new Vector2(-16, 0));
+            statue.AddComponent<PolygonCollider2D>().points = new[] { new Vector2(0, 0), new Vector2(3, 0), new Vector2(3, 1), new Vector2(1, 1), new Vector2(1, 3), new Vector2(0, 3) };
+            var door = Made("Door", new Vector2(-18, 2));
+            door.AddComponent<BoxCollider2D>();
+            Body(door);
+            door.AddComponent<HingeJoint2D>();
+            var rail = Made("Rail", new Vector2(-20, 1));
+            rail.AddComponent<BoxCollider2D>();
+            Body(rail).constraints = RigidbodyConstraints2D.FreezePositionX;
+            Body(Made("Lonely", new Vector2(-22, 5)), 4);
+            var turned = Made("Turned", new Vector2(-24, 1));
+            turned.transform.localRotation = Quaternion.Euler(0, 180, 0);
+            turned.AddComponent<BoxCollider2D>();
+            Body(turned);
+
+            // What is none of the simulation's: debris Unity keeps (UnityOnlyPhysics, and a collider under it), a body
+            // that isn't simulated, an inactive object, a disabled collider
+            var debris = Made("Debris", new Vector2(8, 4));
+            Body(debris);
+            debris.AddComponent<UnityOnlyPhysics>();
+            Made("Shard", Vector2.zero, 0, debris.transform).AddComponent<BoxCollider2D>();
+            var ghost = Made("Ghost", new Vector2(10, 4));
+            ghost.AddComponent<CircleCollider2D>();
+            Body(ghost).simulated = false;
+            var asleep = Made("Asleep", new Vector2(10, 6));
+            asleep.AddComponent<BoxCollider2D>();
+            asleep.SetActive(false);
+            var off = Made("Off", new Vector2(10, 8));
+            off.AddComponent<BoxCollider2D>().enabled = false;
+
+            Said("Yard2D.unity");
+            EditorSceneManager.SaveScene(scene, "Assets/Fixture/Yard2D.unity");
+            File.WriteAllText("unity-shapes.txt", shapes.ToString());
+
+            // Fixed Timestep 0.025 (40 ticks a second), gravity (0, -12) and a bounce threshold of 2: none of them
+            // Unity's default or Box2D's
+            Physics2D.gravity = new Vector2(0, -12);
+            Physics2D.bounceThreshold = 2;
+            Time.fixedDeltaTime = 0.025f;
+            foreach (var path in new[] { "ProjectSettings/TimeManager.asset", "ProjectSettings/Physics2DSettings.asset" })
+            {
+                foreach (var setting in AssetDatabase.LoadAllAssetsAtPath(path)) EditorUtility.SetDirty(setting);
+            }
+            AssetDatabase.SaveAssets();
+            Debug.Log("[fixture] fixedDeltaTime " + Time.fixedDeltaTime + " gravity " + Physics2D.gravity);
+        }
+
+        static PhysicsMaterial2D Material(string name, float friction, float bounciness)
+        {
+            var m = new PhysicsMaterial2D(name) { friction = friction, bounciness = bounciness };
+            AssetDatabase.CreateAsset(m, $"Assets/Fixture/{name}.physicsMaterial2D");
+            return m;
+        }
+
+        static PolygonCollider2D Polygon(GameObject o, params Vector2[][] paths)
+        {
+            var polygon = o.AddComponent<PolygonCollider2D>();
+            polygon.pathCount = paths.Length;
+            for (int i = 0; i < paths.Length; i++) polygon.SetPath(i, paths[i]);
+            return polygon;
+        }
+
+        static Vector2[] V(params float[] xy)
+        {
+            var points = new Vector2[xy.Length / 2];
+            for (int i = 0; i < points.Length; i++) points[i] = new Vector2(xy[2 * i], xy[2 * i + 1]);
+            return points;
+        }
+
+        // The shapes of unity-physics2d piece 5, in a scene of their own (Shapes2D.unity), with three Physics Material
+        // 2D assets: made after Make, in the same project, whose files it leaves as they are. What Unity's 2D physics
+        // made of them is shapes-piece5.txt in the project's folder, whose lines were sorted into unity-shapes.txt
+        public static void MakeShapes()
+        {
+            Directory.CreateDirectory("Assets/Fixture");
+            AssetDatabase.Refresh();
+            var bouncy = Material("Bouncy", 0.1f, 0.8f);
+            var slippery = Material("Slippery", 0, 0);
+            var odd = Material("Odd", 0.9f, 0.5f);
+            odd.frictionCombine = PhysicsMaterialCombine2D.Minimum;
+            odd.bounceCombine = PhysicsMaterialCombine2D.Average;
+            EditorUtility.SetDirty(odd);
+            AssetDatabase.SaveAssets();
+
+            var scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
+            Physics2D.simulationMode = SimulationMode2D.Script;
+
+            // Scenery: an L of six corners (concave, so cut into convex parts), two squares that are two paths of one
+            // collider, a square with a square hole (a second path inside the first), and a twelve-sided wheel (convex,
+            // and more than Box2D's eight corners)
+            Polygon(Made("Ell", new Vector2(0, 0)), V(0, 0, 3, 0, 3, 1, 1, 1, 1, 3, 0, 3));
+            Polygon(Made("Pair", new Vector2(6, 0)), V(0, 0, 1, 0, 1, 1, 0, 1), V(2, 0, 3, 0, 3, 1, 2, 1));
+            Polygon(Made("Frame", new Vector2(10, 0)), V(0, 0, 4, 0, 4, 4, 0, 4), V(1, 1, 3, 1, 3, 3, 1, 3));
+            var wheel = new float[24];
+            for (int i = 0; i < 12; i++)
+            {
+                wheel[2 * i] = Mathf.Cos(i * Mathf.PI / 6);
+                wheel[2 * i + 1] = Mathf.Sin(i * Mathf.PI / 6);
+            }
+            Polygon(Made("Wheel", new Vector2(16, 1)), V(wheel));
+
+            // A dynamic L of 2 kilograms, turned 20 degrees and scaled (1.5, 1), its corners from the second clockwise;
+            // and a dynamic twelve-sided wheel that weighs by its Density, 2
+            var block = Made("Block", new Vector2(20, 4), 20);
+            block.transform.localScale = new Vector3(1.5f, 1, 1);
+            Polygon(block, V(0, 0, 0, 2, 0.5f, 2, 0.5f, 0.5f, 2, 0.5f, 2, 0)).offset = new Vector2(-0.5f, -0.5f);
+            Body(block, 2);
+            var spinner = Made("Spinner", new Vector2(24, 4));
+            Body(spinner).useAutoMass = true;
+            Polygon(spinner, V(wheel)).density = 2;
+
+            // Edges: a ground line of four points, a rounded one, and a stick whose body has a box and an edge
+            Made("Ground", new Vector2(30, 0)).AddComponent<EdgeCollider2D>().points = V(-5, 0, 0, -1, 5, 0, 8, 2);
+            var rounded = Made("Rounded", new Vector2(30, 6)).AddComponent<EdgeCollider2D>();
+            rounded.points = V(0, 0, 2, 0, 2, 2);
+            rounded.edgeRadius = 0.2f;
+            var stick = Made("Stick", new Vector2(36, 4));
+            stick.AddComponent<BoxCollider2D>();
+            stick.AddComponent<EdgeCollider2D>().points = V(0.5f, 0, 2, 0);
+            Body(stick, 3);
+
+            // Materials: a bouncy ball, a crate whose body's material is slippery (its box has none of its own, so the
+            // body's), a box whose own material is the bouncy one on a slippery body, and a box of the odd material,
+            // which mixes as Box2D doesn't
+            var ball = Made("Bouncer", new Vector2(40, 4));
+            ball.AddComponent<CircleCollider2D>().sharedMaterial = bouncy;
+            Body(ball);
+            var slider = Made("Slider", new Vector2(42, 4));
+            slider.AddComponent<BoxCollider2D>();
+            Body(slider).sharedMaterial = slippery;
+            var both = Made("Both", new Vector2(44, 4));
+            both.AddComponent<BoxCollider2D>().sharedMaterial = bouncy;
+            Body(both).sharedMaterial = slippery;
+            Made("Oddity", new Vector2(46, 0)).AddComponent<BoxCollider2D>().sharedMaterial = odd;
+
+            // A one-way platform: a box Used By Effector and a PlatformEffector2D as Unity adds one
+            var platform = Made("OneWay", new Vector2(50, 2));
+            platform.transform.localScale = new Vector3(4, 0.5f, 1);
+            platform.AddComponent<BoxCollider2D>().usedByEffector = true;
+            platform.AddComponent<PlatformEffector2D>();
+            // Another, turned a quarter, with what the simulation doesn't read: its box Used By Effector, a circle that
+            // isn't. Added to the saved scene by hand on 2026-12-06, its blocks OneWay's as
+            // this editor wrote them with these fields changed, its circle's a CircleCollider2D's of the scene's: it has
+            // no line of unity-shapes.txt
+            var grouped = Made("Grouped", new Vector2(56, 2));
+            grouped.transform.localScale = new Vector3(4, 0.5f, 1);
+            grouped.AddComponent<BoxCollider2D>().usedByEffector = true;
+            var effector = grouped.AddComponent<PlatformEffector2D>();
+            effector.rotationalOffset = 90;
+            effector.useOneWayGrouping = true;
+            effector.surfaceArc = 160;
+            effector.useSideFriction = true;
+            effector.sideArc = 10;
+            effector.colliderMask = 1;
+            var round = grouped.AddComponent<CircleCollider2D>();
+            round.offset = new Vector2(0, 2);
+            // An area that pushes what's in it, which the simulation doesn't read: a trigger Used By Effector. Added by
+            // hand as Grouped was, its blocks OneWay's with its effector an AreaEffector2D's
+            var wind = Made("Wind", new Vector2(62, 2));
+            wind.transform.localScale = new Vector3(4, 0.5f, 1);
+            var area = wind.AddComponent<BoxCollider2D>();
+            area.isTrigger = true;
+            area.usedByEffector = true;
+            wind.AddComponent<AreaEffector2D>().forceMagnitude = 3;
+
+            shapes.Clear();
+            Said("Shapes2D.unity");
+            EditorSceneManager.SaveScene(scene, "Assets/Fixture/Shapes2D.unity");
+            File.WriteAllText("shapes-piece5.txt", shapes.ToString());
+            AssetDatabase.SaveAssets();
+            Debug.Log("[fixture] shapes made");
+        }
+#endif
+
+        // Crate.prefab as an older editor saves it (2022.3: m_LinearDrag, m_AngularDrag), in a project of its own
+        public static void MakeOlder()
+        {
+            Directory.CreateDirectory("Assets/Fixture");
+            AssetDatabase.Refresh();
+            var crate = new GameObject("Crate");
+            crate.AddComponent<BoxCollider2D>().size = new Vector2(1, 2);
+            var body = crate.AddComponent<Rigidbody2D>();
+            body.mass = 3;
+#if UNITY_6000_0_OR_NEWER
+            body.linearDamping = 0.25f;
+            body.angularDamping = 0.5f;
+#else
+            body.drag = 0.25f;
+            body.angularDrag = 0.5f;
+#endif
+            PrefabUtility.SaveAsPrefabAsset(crate, "Assets/Fixture/CrateOlder.prefab");
+            Object.DestroyImmediate(crate);
+        }
+    }
+}

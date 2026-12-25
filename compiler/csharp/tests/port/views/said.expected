@@ -1,0 +1,11 @@
+Guard.cs: ported
+
+Done:
+  Guard.cs:1: using: `using PurrNet.Cheetah;`: for `SimulatedIdentity`, `[Simulate]`, `[On<T>]` and `[Command]`.
+  Guard.cs:8: simulated: `MonoBehaviour` is now `SimulatedIdentity`: its code runs in the match, the same on every machine.
+  Guard.cs:8: partial: `partial`: `Guard` has a view line (line 26), so it must be partial: `public partial class Guard`.
+  Guard.cs:18: marked: `Update` is now `[Simulate] void OnTick()`: it runs every tick on every machine.
+  Guard.cs:22: wrapped: `animator.SetTrigger("Hit");` and the line after it in `View(() => { ... })`: it uses Unity objects, so it runs on each machine after the tick. It runs every tick for every entity. If it only shows fields, use a [View] method instead: `[View] void Show() { ... }`.
+  Guard.cs:28: wrapped: `sparks.Play();` in `View(() => ...)`: it uses Unity objects, so it runs on each machine after the tick.
+  Guard.cs:32: wrapped: `hitSound.pitch = 1.5f;` and the line after it in `View(() => { ... })`: it uses Unity objects, so it runs on each machine after the tick.
+  Guard.cs:42: wrapped: `animator.SetTrigger("Flash")` in `View(() => ...)`: it uses Unity objects, so it runs on each machine after the tick.

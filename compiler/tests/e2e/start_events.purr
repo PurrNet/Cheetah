@@ -1,0 +1,100 @@
+// What the match's start sends, heard: the EarlySpawned and Spawned handlers of the
+// entities its scene makes send events the match handles none of, as a line a C# handler shows sends its own, and
+// local handlers hear them on the machine that ran the start, of the entities still there. Lamp 2 goes out in the
+// start itself.
+
+component Lamp
+{
+    int id;
+}
+
+scene Main { }
+
+// For whoever shows it: the match handles none of these
+event Lit
+{
+    int id;
+}
+
+event Said
+{
+    int what;
+}
+
+event(EarlySpawned) Setup(with Main)
+{
+    Spawn(Lamp { id = 1 });
+    Spawn(Lamp { id = 2 });
+    Spawn(Lamp { id = 3 });
+    Send(Said { what = 1 }); // To the world
+}
+
+event(EarlySpawned) Light(Lamp lamp)
+{
+    this.Send(Lit { id = lamp.id });
+}
+
+// The second moment, after every lamp's first
+event(Spawned) Ready(Lamp lamp)
+{
+    if (lamp.id == 2) {
+        this.Destroy();
+        return;
+    }
+    this.Send(Lit { id = lamp.id + 10 });
+}
+
+// What a machine heard
+local singleton Heard
+{
+    int lit;        // A bit for each Lit's id
+    int litTimes;   // ...and how many
+    int sure;       // The same, heard by a handler of what the server confirmed
+    int sureTimes;
+    int said;       // Said's `what`, summed
+    int among;      // A bit for each lamp the query of Lit 1's handler went through
+    int shown;      // A bit for each lamp Shown
+    int shownTimes;
+    int early;      // A bit for each lamp whose EarlySpawned was heard
+    int gone;       // A bit for each lamp whose Destroyed was heard
+}
+
+local event(Lit lit) HearLit(mut Heard heard)
+{
+    heard.lit |= 1 << lit.id;
+    heard.litTimes += 1;
+}
+
+local event(verified Lit lit) HearLitSure(mut Heard heard)
+{
+    heard.sure |= 1 << lit.id;
+    heard.sureTimes += 1;
+}
+
+local event(Said said) HearSaid(mut Heard heard)
+{
+    heard.said += said.what;
+}
+
+// The lamps as the start left them
+local event(Lit lit) LitAmong(query (Lamp lamp) lamps, mut Heard heard)
+{
+    if (lit.id != 1) return;
+    foreach (var row in lamps) heard.among |= 1 << row.lamp.id;
+}
+
+local event(Shown) HearShown(Lamp lamp, mut Heard heard)
+{
+    heard.shown |= 1 << lamp.id;
+    heard.shownTimes += 1;
+}
+
+local event(EarlySpawned) HearEarly(Lamp lamp, mut Heard heard)
+{
+    heard.early |= 1 << lamp.id;
+}
+
+local event(Destroyed) HearGone(Lamp lamp, mut Heard heard)
+{
+    heard.gone |= 1 << lamp.id;
+}

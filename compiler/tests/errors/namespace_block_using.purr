@@ -1,0 +1,11 @@
+// expect: 'using' must be at the top of the file
+scene Main { }
+namespace Physics
+{
+    component Body { float2 position; }
+}
+namespace Combat
+{
+    using Physics;
+    component Health { int hp; }
+}

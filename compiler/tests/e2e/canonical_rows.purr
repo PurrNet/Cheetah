@@ -1,0 +1,39 @@
+// Interleave small layouts with the two multi-chunk tables. Prefix changes Cell's first column.
+component Prefix { int value; }
+component Red { }
+component Green { }
+component Blue { }
+component Cell
+{
+    int number;
+    int purrWrites;
+    int cWrites;
+    float3 untouched = float3(1, 2, 3);
+    Entity reference;
+    bool marked = true;
+}
+component Alternate { }
+singleton Order { int writes; }
+scene Main { }
+event(EarlySpawned) Setup(with Main)
+{
+    for (var i = 0; i < 3000; i++)
+    {
+        if (i >= 2984) {
+            var e = Spawn(Cell { number = i });
+            if (i % 2 == 1) e.Add(Prefix { value = i });
+            if (i % 4 >= 2) e.Add(Red);
+            if (i % 8 >= 4) e.Add(Green);
+            if (i % 16 >= 8) e.Add(Blue);
+        }
+        else if (i % 2 == 0) Spawn(Cell { number = i });
+        else Spawn(Cell { number = i }, Alternate);
+    }
+}
+system PurrStep(mut Cell cell, mut Order order)
+{
+    cell.purrWrites += 1;
+    order.writes += 1;
+}
+[NativeName("canonical_c_step")]
+extern system CStep(mut Cell cell);

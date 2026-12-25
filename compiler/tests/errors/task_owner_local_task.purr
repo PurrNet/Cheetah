@@ -1,0 +1,12 @@
+// expect: 'Flow' changes the match here, and uses local state on line 9, but a task runs in one world
+// expect: split it in two: one task for the match, and a local one that reads the match
+component Unit { int hp; }
+scene Main { }
+event(EarlySpawned) Setup(with Main) { Spawn(Unit); }
+async void Burn(mut Unit unit) { await Wait.Ticks(1); unit.hp -= 1; }
+async void Flow(Entity unit)
+{
+    await Wait.Frames(1);
+    Task.CancelAll(unit);
+}
+view Show(with Unit) { Flow(this); }

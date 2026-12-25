@@ -1,0 +1,35 @@
+{"format": 1, "host": "unreal",
+"lines": [
+{"spans": [{"text": "game: 2 systems each tick, 2 stages deep; none can run at the same time."}]},
+{"spans": [{"text": "A system starts once everything it runs after is done."}]},
+{"spans": []},
+{"spans": [{"text": "stage 1  "}, {"text": "ATurret::Work", "file": "C:/Yard/Source/Yard/Turret.cpp", "line": 21, "column": 15}, {"text": "  (per entity)   <- hint: "}, {"text": "Turret.cpp:16", "file": "C:/Yard/Source/Yard/Turret.cpp", "line": 16, "column": 2, "tip": "PUE0087: This changes another Actor's AMark, which keeps ATurret::Work on one thread. If many Actors do it in a tick, send that Actor an event instead, and change it in AMark's own ON(...) method."}], "system": 0, "stage": 1},
+{"spans": [{"text": "         reads "}, {"text": "ATurret", "file": "C:/Yard/Source/Yard/Turret.cpp", "line": 7, "column": 7}]},
+{"spans": [{"text": "         writes any entity's "}, {"text": "AMark", "file": "C:/Yard/Source/Yard/Mark.cpp", "line": 7, "column": 7}, {"text": ", through World"}]},
+{"spans": [{"text": "         on one thread: it edits "}, {"text": "AMark", "file": "C:/Yard/Source/Yard/Mark.cpp", "line": 7, "column": 7}, {"text": " through its World, on any entity, and "}, {"text": "AMark", "file": "C:/Yard/Source/Yard/Mark.cpp", "line": 7, "column": 7}, {"text": " holds text, lists or grids ("}, {"text": "Turret.cpp:23", "file": "C:/Yard/Source/Yard/Turret.cpp", "line": 23, "column": 2}, {"text": ")"}]},
+{"spans": [{"text": "         alongside nothing"}]},
+{"spans": []},
+{"spans": [{"text": "stage 2  "}, {"text": "ATurret::Turn", "file": "C:/Yard/Source/Yard/Turret.cpp", "line": 27, "column": 15}, {"text": "  (per entity)"}], "system": 1, "stage": 2},
+{"spans": [{"text": "         writes "}, {"text": "ATurret", "file": "C:/Yard/Source/Yard/Turret.cpp", "line": 7, "column": 7}]},
+{"spans": [{"text": "         after "}, {"text": "ATurret::Work", "file": "C:/Yard/Source/Yard/Turret.cpp", "line": 21, "column": 15}, {"text": ": it reads "}, {"text": "ATurret", "file": "C:/Yard/Source/Yard/Turret.cpp", "line": 7, "column": 7}, {"text": ".turn, which this writes"}]},
+{"spans": [{"text": "         alongside nothing"}]},
+{"spans": []},
+{"spans": [{"text": "Views, every frame in this order (they only read, so nothing waits):"}]},
+{"spans": [{"text": "         "}, {"text": "AMark::Show", "file": "C:/Yard/Source/Yard/Mark.cpp", "line": 20, "column": 13}]},
+{"spans": []},
+{"spans": [{"text": "Event handlers, at the end of the tick, as their events are sent:"}]},
+{"spans": [{"text": "         EarlySpawned: Setup"}]},
+{"spans": [{"text": "         "}, {"text": "Struck", "file": "C:/Yard/Source/Yard/Mark.cpp", "line": 3, "column": 1}, {"text": ": "}, {"text": "AMark::Struck", "file": "C:/Yard/Source/Yard/Mark.cpp", "line": 14, "column": 13}]}
+],
+"systems": [
+{"name": "ATurret::Work", "file": "C:/Yard/Source/Yard/Turret.cpp", "line": 21, "column": 15, "purr": "Turret_Work", "kind": "(per entity)", "threads": "on one thread: it edits Mark through its World, on any entity, and Mark holds text, lists or grids"},
+{"name": "ATurret::Turn", "file": "C:/Yard/Source/Yard/Turret.cpp", "line": 27, "column": 15, "purr": "Turret_Turn", "kind": "(per entity)", "threads": ""},
+{"name": "AMark::Show", "file": "C:/Yard/Source/Yard/Mark.cpp", "line": 20, "column": 13, "purr": "Mark_Show", "kind": "(a view)", "threads": ""}
+],
+"hints": [
+{"id": "PUE0087", "asked": true, "file": "C:/Yard/Source/Yard/Turret.cpp", "line": 16, "column": 2, "message": "This changes another Actor's AMark, which keeps ATurret::Work on one thread. If many Actors do it in a tick, send that Actor an event instead, and change it in AMark's own ON(...) method.", "methods": ["ATurret::Work"], "purr": ["Turret_Work"]}
+],
+"mistakes": [],
+"untested": [
+{"name": "at", "file": "C:/Yard/Source/Yard/Turret.cpp", "line": 16, "column": 2, "method": "ATurret::Hit", "methodLine": 14, "message": "'at' may have no AMark here. If so, this change does nothing and logs an error once. Test it first: if (!IsValid(at)) return;"}
+]}

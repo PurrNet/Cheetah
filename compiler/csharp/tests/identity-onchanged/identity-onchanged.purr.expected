@@ -1,0 +1,68 @@
+scene Main { }
+
+component Forge
+{
+    float heat;
+    int transitions;
+    local float lastDelta;
+}
+
+event(EarlySpawned) Forge_Setup(with Main)
+{
+    Spawn(Forge { heat = 10.0 });
+}
+
+[Tick]
+system Forge_Step(mut Forge forge)
+{
+    forge.heat += 5.0;
+    if (forge.heat > 50.0) forge.heat = 0.0;
+}
+
+event(Changed<Forge.heat> purrChange) Forge_OnHeatChanged(mut Forge forge)
+{
+    float oldHeat = purrChange.old;
+    float newHeat = purrChange.value;
+    if (newHeat > oldHeat) forge.transitions += 1;
+}
+
+event(Changed<Forge.heat> purrChange) Forge_OnHeatReset(mut ForgeStatics forgeStatics, with Forge)
+{
+    float newHeat = purrChange.value;
+    if (newHeat == 0.0) forgeStatics.alloyBonus += 1;
+}
+
+event(Changed<Forge.heat>) Forge_OnHeatPing(mut Forge forge)
+{
+    forge.transitions += 10;
+}
+
+event(Changed<ForgeStatics.alloyBonus> purrChange) Forge_OnBonusChanged(query (with Forge) everyForge, mut World world)
+{
+    int oldBonus = purrChange.old;
+    int newBonus = purrChange.value;
+    if (newBonus > oldBonus)
+    {
+        foreach (var f in everyForge)
+        {
+            world.Edit<Forge>(f.entity, forge)
+            {
+                forge.transitions += 100;
+            }
+        }
+    }
+}
+
+// The statics of `Forge` that the simulation's code reads or writes: one value each for the match
+singleton ForgeStatics
+{
+    int alloyBonus;
+}
+
+// What purrc --embed hears for the C# that hears `Changed<Forge.heat>` on this machine ([On<T>, Local])
+[Embed]
+local event(Changed<Forge.heat> heard) PurrEmbed_Changed_Forge_heat__Forge(with Forge) { }
+
+// What purrc --embed hears for the C# that hears `Changed<Forge.heat>` on this machine ([On<T>, Local])
+[Embed]
+local event(verified Changed<Forge.heat> heard) PurrEmbed_Changed_Forge_heat__Forge_Verified(with Forge) { }

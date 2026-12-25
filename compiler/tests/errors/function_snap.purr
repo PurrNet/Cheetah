@@ -1,0 +1,29 @@
+// expect: function_snap.purr:13:17: error: an operator only computes a value, so it can't change entities
+// expect: function_snap.purr:20:25: error: 'board' is read-only
+// expect: function_snap.purr:23:5: error: a view can't call 'Jump', which snaps entities
+component Body { float2 position; }
+singleton Board { float zoom; }
+struct Money
+{
+    Entity whose;
+    int cents;
+
+    Money operator +(Money a, Money b)
+    {
+        a.whose.Snap();
+        return a;
+    }
+}
+scene Main { }
+void Jump(Entity target) { target.Snap(); }
+// A singleton's is a write of the one it's given
+void Cut(Board board) { board.Snap(); }
+view Show(with Body)
+{
+    Jump(this);
+}
+system Move(Board board, with Body)
+{
+    Jump(this);
+    Cut(board);
+}

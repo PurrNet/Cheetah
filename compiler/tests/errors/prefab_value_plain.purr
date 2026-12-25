@@ -1,0 +1,14 @@
+// expect: can't assign Prefab to Prefab<Enemy>
+// expect: declare the value as 'Prefab<Enemy>', whose prefabs have 'Enemy' at the root
+// A Prefab<Enemy> takes a Prefab<Enemy>, and a Prefab takes either: which prefabs a value can name is its type's
+component Enemy { int rank; }
+component Loot { int coins; }
+scene Main { }
+prefab Wolf { Enemy; }
+prefab Chest { Loot; }
+component Den { Prefab<Enemy> what; Prefab any; }
+system Swap(mut Den den)
+{
+    den.any = den.what;
+    den.what = den.any;
+}

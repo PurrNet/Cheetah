@@ -1,0 +1,7 @@
+// expect: this expression does nothing
+scene Main { }
+
+event(EarlySpawned) Setup(with Main)
+{
+    1 + 2;
+}

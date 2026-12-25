@@ -1,0 +1,4 @@
+// expect: 'machine' has no states: write a 'case' for each, 'case Mode.Chase: simulate Chase(self);'
+component Guard { int mode; }
+system Modes(mut Guard guard, Time time) { machine (guard.machine, guard.mode, time.tick) { } }
+scene Main { }

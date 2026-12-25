@@ -1,0 +1,4 @@
+// expect: Scene.Finish needs a single match world. A shard cannot decide when all regions finish
+settings { shards = true; }
+scene Main { }
+system End() { Scene.Finish(); }

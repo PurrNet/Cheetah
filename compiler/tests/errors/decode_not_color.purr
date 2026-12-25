@@ -1,0 +1,4 @@
+// expect: Decode only fills a Grid2<Color>, and this is a Grid2<int>
+singleton Field { Grid2<int> cells; List<byte> bytes; }
+scene Main { }
+event(EarlySpawned) Setup(with Main, mut Field field) { field.cells.Decode(field.bytes)!; }

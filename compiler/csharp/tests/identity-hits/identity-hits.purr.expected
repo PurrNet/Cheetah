@@ -1,0 +1,145 @@
+settings
+{
+    title = "A script on a child collider's object, run";
+    tickRate = 50;
+    maxPlayers = 1;
+}
+
+component Carrier
+{
+    int sensed;
+}
+
+event(Box3D.Touched touched) Carrier_OnTriggerEnter(mut Carrier carrier)
+{
+    if (!touched.sensor) return;
+    carrier.sensed += 1;
+}
+
+component Feet
+{
+    int triggers;
+    int exits;
+    int collisions;
+}
+
+event(Box3D.Touched touched) Feet_OnTriggerEnter(mut Feet feet)
+{
+    if (!touched.sensor) return;
+    feet.triggers += 1;
+}
+
+event(Box3D.Parted parted) Feet_OnTriggerExit(mut Feet feet)
+{
+    if (!parted.sensor) return;
+    feet.exits += 1;
+}
+
+event(Box3D.Touched touched) Feet_OnCollisionEnter(mut Feet feet)
+{
+    if (touched.sensor) return;
+    feet.collisions += 1;
+}
+
+component GroundSensor
+{
+    int touching;
+    int landings;
+    bool grounded;
+    float landingSpeed;
+}
+
+event(Box3D.Touched touched) GroundSensor_OnTriggerEnter(mut GroundSensor groundSensor)
+{
+    if (!touched.sensor) return;
+    groundSensor.touching += 1;
+    groundSensor.landings += 1;
+    groundSensor.grounded = true;
+}
+
+event(Box3D.Parted parted) GroundSensor_OnTriggerExit(mut GroundSensor groundSensor)
+{
+    if (!parted.sensor) return;
+    groundSensor.touching -= 1;
+    groundSensor.grounded = groundSensor.touching > 0;
+}
+
+event(Box3D.Touched t) GroundSensor_OnTouched(mut GroundSensor groundSensor, Box3D.Physics physics, World world)
+{
+    if (t.sensor && groundSensor.landingSpeed == 0) groundSensor.landingSpeed = Math.Length(physics.TouchVelocity(world, this, t.other));
+}
+
+component Health
+{
+    int hp = 100;
+}
+
+component Hitbox
+{
+    int entered;
+    int left;
+}
+
+event(Box3D.Touched touched) Hitbox_OnTriggerEnter(mut Hitbox hitbox, mut World world)
+{
+    if (!touched.sensor) return;
+    Entity other = touched.otherPart;
+    hitbox.entered += 1;
+    var health = Entity<Health>(other);
+    world.Edit<Health>(Maybe(health), otherHealth)
+    {
+        Health_TakeDamage(otherHealth, 10);
+    }
+}
+
+event(Box3D.Parted parted) Hitbox_OnTriggerExit(mut Hitbox hitbox)
+{
+    if (!parted.sensor) return;
+    hitbox.left += 1;
+}
+
+scene Main { }
+
+event(EarlySpawned) Rules_Setup(with Main)
+{
+    Spawn(Box3D.Body { type = Box3D.BodyType.Static, position = float3(0, -0.5, 0) }, Box3D.Box { size = float3(40, 1, 40) });
+    var carrier = Spawn(Carrier, Box3D.Body { type = Box3D.BodyType.Kinematic, position = float3(0, 1, 0) }, Box3D.Box { size = float3(1, 0.5, 1) });
+    Spawn(Hitbox, Box3D.Part { of = carrier }, Box3D.Box { size = float3(1, 0.5, 1), offset = float3(3, 0, 0), sensor = true });
+    Spawn(Health, Box3D.Body { position = float3(3, 4, 0) }, Box3D.Sphere { radius = 0.25 });
+    var walker = Spawn(Walker, Box3D.Body { position = float3(10, 2, 0) }, Box3D.Box { size = float3(0.5, 0.5, 0.5) });
+    Spawn(GroundSensor, Box3D.Part { of = walker }, Box3D.Box { size = float3(0.4, 0.2, 0.4), offset = float3(0, -0.3, 0), sensor = true });
+    Spawn(Box3D.Body { type = Box3D.BodyType.Static, position = float3(20, 2, 0) }, Box3D.Box { size = float3(2, 0.5, 2), sensor = true });
+    var second = Spawn(Box3D.Body { position = float3(20, 4, 0) }, Box3D.Box { size = float3(0.5, 0.5, 0.5) });
+    Spawn(Feet, Box3D.Part { of = second }, Box3D.Box { size = float3(0.4, 0.2, 0.4), offset = float3(0, -0.4, 0) });
+}
+
+component Walker
+{
+    int ticks;
+    int landings;
+    int sensed;
+}
+
+[Tick]
+system Walker_Jump(mut Walker walker, mut Box3D.Body rigidbody)
+{
+    walker.ticks += 1;
+    if (walker.ticks == 80) rigidbody.velocity = float3(0, 6, 0);
+}
+
+event(Box3D.Touched touched) Walker_OnCollisionEnter(mut Walker walker)
+{
+    if (touched.sensor) return;
+    walker.landings += 1;
+}
+
+event(Box3D.Touched touched) Walker_OnTriggerEnter(mut Walker walker)
+{
+    if (!touched.sensor) return;
+    walker.sensed += 1;
+}
+
+void Health_TakeDamage(mut Health health, int by)
+{
+    health.hp -= by;
+}

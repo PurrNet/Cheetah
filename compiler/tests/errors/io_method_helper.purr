@@ -1,0 +1,4 @@
+// expect: 'Read' accesses the filesystem, so only local code can call it
+string Read() { return File.ReadAllText("save") ?? ""; }
+struct Item { string Load() { return Read(); } }
+local scene Main { }

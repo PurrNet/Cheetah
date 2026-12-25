@@ -1,0 +1,45 @@
+// Generated from the project's simulated GDScript by Purr's Godot addon. Do not edit: edit the scripts.
+settings { title = "Test"; tickRate = 60; maxPlayers = 16; }
+scene Main { }
+component GodotSource { int node; } // Which node of the main scene an entity stands for
+component GodotScene { int scene; } // Which scene an entity code instantiated stands for
+
+const float Surveyor_TURN = 0.25;
+
+component Surveyor
+{
+    float aim = 0.0;
+    float2 flat = float2(1, 2);
+    float3 solid = float3(1, 2, 3);
+    int steps = 3;
+    bool near = false;
+}
+
+[Tick]
+system Surveyor__step(mut Surveyor surveyor, Time time)
+{
+    float delta = time.delta;
+    surveyor.aim = Godot.LerpAngle(surveyor.aim, Math.PI, Surveyor_TURN) + Godot.Round(surveyor.aim) + Godot.Wrap(surveyor.aim, -Math.PI, Math.PI);
+    surveyor.aim = Godot.RotateToward(surveyor.aim, 1.0, delta) + Godot.FPosMod(surveyor.aim, 2.0) + Godot.Snapped(surveyor.aim, 0.5);
+    surveyor.steps = Godot.WrapInt(surveyor.steps + 1, 0, 8) + int(Godot.Round(surveyor.aim)) + Godot.PosMod(-surveyor.steps, 5) + surveyor.steps + int(Godot.Snapped(surveyor.steps, 4));
+    surveyor.near = Godot.IsEqualApprox(surveyor.aim, 1.0) || Godot.IsZeroApprox(surveyor.flat.x - 1.0);
+    surveyor.flat = Godot.LimitLength((Godot.Rotated((Math.Normalize((surveyor.flat * 2.0) - ((surveyor.flat + float2(1, 1))))), surveyor.aim)), 1.0);
+    surveyor.flat += Godot.FromAngle(Godot.Angle(float2(0, 0) - surveyor.flat)) * Godot.Cross(surveyor.flat, float2(1, 0));
+    surveyor.solid = Godot.LimitLength((Godot.Slide(((quaternion.AxisAngle(float3(0, 1, 0), surveyor.aim) * (Math.Normalize(float3(0, 0, 0) - surveyor.solid)))), float3(0, 1, 0))), 2.0);
+    surveyor.solid = Godot.Round(surveyor.solid) + Godot.Snapped(surveyor.solid, float3(1, 1, 1)) + Math.Clamp(surveyor.solid, 0.0, 1.0);
+    surveyor.aim = Godot.SignedAngleTo(surveyor.solid, float3(1, 0, 0), float3(0, 1, 0)) + Godot.AngleTo(surveyor.solid, float3(0, 1, 0));
+}
+
+event(EarlySpawned) FillMain(with Main)
+{
+}
+
+// What this machine's code hears of Purr's own events (the runner's signals)
+[Embed] local event(PlayerJoined heard) PurrEmbed_PlayerJoined() { }
+[Embed] local event(verified PlayerJoined heard) PurrEmbed_PlayerJoined_Verified() { }
+[Embed] local event(PlayerLeft heard) PurrEmbed_PlayerLeft() { }
+[Embed] local event(verified PlayerLeft heard) PurrEmbed_PlayerLeft_Verified() { }
+[Embed] local event(verified Spawned heard) PurrEmbed_Spawned_Verified() { }
+[Embed] local event(verified Destroyed heard) PurrEmbed_Destroyed_Verified() { }
+[Embed] local event(verified Shown heard) PurrEmbed_Shown_Verified() { }
+[Embed] local event(verified Hidden heard) PurrEmbed_Hidden_Verified() { }

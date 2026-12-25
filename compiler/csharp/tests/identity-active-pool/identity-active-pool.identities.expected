@@ -1,0 +1,44 @@
+{ "version": 1, "assembly": "Game",
+  "identities": [
+    { "name": "Gun", "class": "Gun", "file": "Gun.cs", "line": 6, "transform": false,
+      "fields": [
+        { "name": "shotPrefab", "key": "shotPrefab", "kind": "prefab", "serialized": true, "spawned": { "file": "Gun.cs", "line": 20 }, "shape": 0 },
+        { "name": "flashPrefab", "key": "flashPrefab", "kind": "prefab", "serialized": true, "spawned": { "file": "Gun.cs", "line": 44 }, "shape": 1 },
+        { "name": "pool", "key": "pool", "kind": "state", "serialized": true, "shape": 3, "default": "[]" },
+        { "name": "shots", "key": "shots", "kind": "state", "serialized": true, "shape": 5, "default": "[]" },
+        { "name": "ticks", "key": "ticks", "kind": "state", "serialized": true, "shape": 6 },
+        { "name": "returned", "key": "returned", "kind": "state", "serialized": true, "shape": 6 },
+        { "name": "seenOn", "key": "seenOn", "kind": "state", "serialized": true, "shape": 6 },
+        { "name": "paired", "key": "paired", "kind": "state", "serialized": true, "shape": 6 },
+        { "name": "matched", "key": "matched", "kind": "state", "serialized": true, "shape": 6 }
+      ],
+      "requires": [],
+      "methods": [{ "purr": "Gun_OnSpawned", "method": "OnSpawned", "kind": "on", "line": 16 }, { "purr": "Gun_OnSpawned_TurnedOn", "method": "OnSpawned", "kind": "on", "line": 16 }, { "purr": "Gun_Starts_TurnedOn", "method": "OnSpawned", "kind": "on", "line": 16 }, { "purr": "Gun_OnTick", "method": "OnTick", "kind": "simulate", "line": 41 }],
+      "commands": [] },
+    { "name": "Shot", "class": "Shot", "file": "Shot.cs", "line": 5, "transform": false,
+      "fields": [
+        { "name": "speed", "key": "speed", "kind": "state", "serialized": true, "shape": 6 },
+        { "name": "awakes", "key": "awakes", "kind": "state", "serialized": true, "shape": 6 },
+        { "name": "enables", "key": "enables", "kind": "state", "serialized": true, "shape": 6 },
+        { "name": "disables", "key": "disables", "kind": "state", "serialized": true, "shape": 6 },
+        { "name": "starts", "key": "starts", "kind": "state", "serialized": true, "shape": 6 },
+        { "name": "updates", "key": "updates", "kind": "state", "serialized": true, "shape": 6 }
+      ],
+      "requires": [],
+      "methods": [{ "purr": "Shot_OnEarlySpawned", "method": "OnEarlySpawned", "kind": "on", "line": 9 }, { "purr": "Shot_OnEarlySpawned_TurnedOn", "method": "OnEarlySpawned", "kind": "on", "line": 9 }, { "purr": "Shot_OnEnabled", "method": "OnEnabled", "kind": "on", "line": 10 }, { "purr": "Shot_OnEnabled_TurnedOn", "method": "OnEnabled", "kind": "on", "line": 10 }, { "purr": "Shot_OnDisabled", "method": "OnDisabled", "kind": "on", "line": 11 }, { "purr": "Shot_OnDisabled_TurnedOff", "method": "OnDisabled", "kind": "on", "line": 11 }, { "purr": "Shot_OnSpawned", "method": "OnSpawned", "kind": "on", "line": 12 }, { "purr": "Shot_OnSpawned_TurnedOn", "method": "OnSpawned", "kind": "on", "line": 12 }, { "purr": "Shot_Starts_TurnedOn", "method": "OnSpawned", "kind": "on", "line": 12 }, { "purr": "Shot_OnTick", "method": "OnTick", "kind": "simulate", "line": 13 }],
+      "commands": [] }
+  ],
+  "shapes": [
+    { "form": "prefab", "type": "Prefab<Shot>", "of": "Shot" },
+    { "form": "prefab", "type": "Prefab" },
+    { "form": "entity", "type": "Entity" },
+    { "form": "list", "type": "List<Entity>", "element": 2 },
+    { "form": "entity", "type": "Entity", "of": "Shot" },
+    { "form": "list", "type": "List<Entity>", "element": 4 },
+    { "form": "number", "type": "int" }
+  ],
+  "enums": [],
+  "active": true,
+  "enabling": true,
+  "disabling": true,
+  "unstarted": true }

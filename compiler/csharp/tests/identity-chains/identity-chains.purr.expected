@@ -1,0 +1,667 @@
+settings
+{
+    title = "Chains";
+    tickRate = 10;
+    maxPlayers = 1;
+}
+
+component Squad
+{
+    List<int> scores = [];
+    List<Entity<Unit>> units = [];
+    List<Entity<Unit>> sorted = [];
+    List<int> ranked = [];
+    Entity<Unit> sortedFirst;
+    Entity<Unit> sortedLast;
+    int ticks;
+    bool ready;
+    int alive;
+    int total;
+    int doubled;
+    int hpSum;
+    int evens;
+    int tripled;
+    int unitCount;
+    int team0;
+    int direct;
+    float reaches;
+    bool anyStrong;
+    bool allAlive;
+    bool has;
+    bool hasDouble;
+    bool hasNone;
+    bool negative;
+    Entity<Unit> firstHurt;
+    Entity<Unit> lastAlive;
+    Entity<Unit> weakest;
+    Entity<Unit> strongest;
+    Entity<Unit> lastStrong;
+    float nearestReach;
+    int firstScore;
+    int lastScore;
+    int tieFirst;
+    int tieLast;
+    int tieDown;
+    int tieDownLast;
+    int far;
+    int farLast;
+    int least;
+    int most;
+    float reach;
+    float nearest;
+    long big;
+    double wide;
+    int best;
+    int strongCount;
+    int strongSum;
+    int order;
+    int copyCount;
+    int arrayLength;
+    int rankedFirst;
+    int hits;
+    int guarded;
+    int picked;
+    int either;
+    int within;
+    int above;
+    int over;
+    int found;
+    int foundLast;
+    int index;
+    int noIndex;
+    int bigs;
+    bool exists;
+    bool every;
+    Entity<Unit> hurt;
+}
+
+[Tick]
+system Squad_Count(mut Squad squad, query (Unit unit) everyUnit, World world)
+{
+    squad.ticks += 1;
+    squad.ready = squad.ticks > 1;
+    mut int count = 0;
+    foreach (var u in squad.units)
+    {
+        if (world.Get<Unit>(u).hp > 0) count += 1;
+    }
+    squad.alive = count;
+    mut int sum = 0;
+    foreach (var item in squad.scores)
+    {
+        sum += item;
+    }
+    squad.total = sum;
+    mut int sum2 = 0;
+    foreach (var s in squad.scores)
+    {
+        sum2 += s * 2;
+    }
+    squad.doubled = sum2;
+    mut int sum3 = 0;
+    foreach (var u in squad.units)
+    {
+        sum3 += world.Get<Unit>(u).hp;
+    }
+    squad.hpSum = sum3;
+    mut int even = 0;
+    foreach (var s in squad.scores)
+    {
+        if (s % 2 == 0) even += 1;
+    }
+    squad.evens = even;
+    mut int count2 = 0;
+    foreach (var s in squad.scores)
+    {
+        var t2 = s * 3;
+        if (!(t2 > 10)) continue;
+        count2 += 1;
+    }
+    squad.tripled = count2;
+    mut int count3 = 0;
+    foreach (var unit in everyUnit)
+    {
+        count3 += 1;
+    }
+    squad.unitCount = count3;
+    mut int count4 = 0;
+    foreach (var u in everyUnit)
+    {
+        if (u.unit.team == 0) count4 += 1;
+    }
+    squad.team0 = count4;
+    squad.direct = squad.scores.count + squad.scores[0] + squad.scores[squad.scores.count - 1] + ((squad.scores.count > 0) ? 100 : 0);
+    mut double sum4Total = 0;
+    mut float sum4 = 0;
+    foreach (var u in everyUnit)
+    {
+        sum4Total += double(u.unit.reach);
+    }
+    sum4 = float(sum4Total);
+    squad.reaches = sum4;
+}
+
+[Tick]
+system Squad_Search(mut Squad squad, query (Unit unit) everyUnit, World world)
+{
+    mut bool any = false;
+    foreach (var u in everyUnit)
+    {
+        if (u.unit.hp > 7)
+        {
+            any = true;
+            break;
+        }
+    }
+    squad.anyStrong = any;
+    mut bool all = true;
+    foreach (var u in everyUnit)
+    {
+        if (!(u.unit.hp > 0))
+        {
+            all = false;
+            break;
+        }
+    }
+    squad.allAlive = all;
+    mut Entity<Unit> first = default;
+    foreach (var u in squad.units)
+    {
+        if (world.Get<Unit>(u).hp < 5)
+        {
+            first = u;
+            break;
+        }
+    }
+    squad.firstHurt = first;
+    mut Entity<Unit> last = default;
+    foreach (var u in squad.units)
+    {
+        if (world.Get<Unit>(u).hp > 0) last = u;
+    }
+    squad.lastAlive = last;
+    mut int first2 = default;
+    foreach (var s in squad.scores)
+    {
+        if (s > 4)
+        {
+            first2 = s;
+            break;
+        }
+    }
+    squad.firstScore = first2;
+    mut int last2 = default;
+    foreach (var s in squad.scores)
+    {
+        if (!(s < 7)) continue;
+        last2 = s;
+    }
+    squad.lastScore = last2;
+    mut bool has = false;
+    if (!squad.scores.Contains(7))
+    {
+        var sought = 8;
+        foreach (var s in squad.scores)
+        {
+            if ((s * 2) == sought)
+            {
+                has = true;
+                break;
+            }
+        }
+    }
+    squad.has = squad.scores.Contains(7) || has;
+    var sought2 = 8;
+    mut bool has2 = false;
+    foreach (var s in squad.scores)
+    {
+        if ((s * 2) == sought2)
+        {
+            has2 = true;
+            break;
+        }
+    }
+    squad.hasDouble = has2;
+    var sought3 = 5;
+    mut bool has3 = false;
+    foreach (var s in squad.scores)
+    {
+        if ((s * 2) == sought3)
+        {
+            has3 = true;
+            break;
+        }
+    }
+    squad.hasNone = has3;
+    mut bool any2 = false;
+    foreach (var s in squad.scores)
+    {
+        if (s < 0)
+        {
+            any2 = true;
+            break;
+        }
+    }
+    if (any2) squad.negative = true;
+    mut bool first3Taken = false;
+    mut int first3Key = default;
+    mut Entity<Unit> first3 = default;
+    foreach (var u in everyUnit)
+    {
+        if (!(u.unit.hp > 0)) continue;
+        var key = u.unit.hp;
+        if (!first3Taken || key < first3Key)
+        {
+            first3Taken = true;
+            first3Key = key;
+            first3 = u.entity;
+        }
+    }
+    squad.weakest = first3;
+    mut bool first4Taken = false;
+    mut int first4Key = default;
+    mut Entity<Unit> first4 = default;
+    foreach (var u in everyUnit)
+    {
+        var key2 = u.unit.hp;
+        if (!first4Taken || key2 > first4Key)
+        {
+            first4Taken = true;
+            first4Key = key2;
+            first4 = u.entity;
+        }
+    }
+    squad.strongest = first4;
+    mut bool last3Taken = false;
+    mut int last3Key = default;
+    mut Entity<Unit> last3 = default;
+    foreach (var u in everyUnit)
+    {
+        var key3 = u.unit.hp;
+        if (!last3Taken || key3 >= last3Key)
+        {
+            last3Taken = true;
+            last3Key = key3;
+            last3 = u.entity;
+        }
+    }
+    squad.lastStrong = last3;
+    mut bool first5Taken = false;
+    mut float first5Key = default;
+    mut float first5 = default;
+    foreach (var u in everyUnit)
+    {
+        var key4 = u.unit.reach;
+        if (!first5Taken || key4 < first5Key)
+        {
+            first5Taken = true;
+            first5Key = key4;
+            first5 = u.unit.reach;
+        }
+    }
+    squad.nearestReach = first5;
+    mut bool first6Taken = false;
+    mut int first6Key = default;
+    mut int first6 = default;
+    foreach (var s in squad.scores)
+    {
+        var key5 = s / 4;
+        if (!first6Taken || key5 < first6Key)
+        {
+            first6Taken = true;
+            first6Key = key5;
+            first6 = s;
+        }
+    }
+    squad.tieFirst = first6;
+    mut bool last4Taken = false;
+    mut int last4Key = default;
+    mut int last4 = default;
+    foreach (var s in squad.scores)
+    {
+        var key6 = s / 4;
+        if (!last4Taken || key6 >= last4Key)
+        {
+            last4Taken = true;
+            last4Key = key6;
+            last4 = s;
+        }
+    }
+    squad.tieLast = last4;
+    mut bool first7Taken = false;
+    mut int first7Key = default;
+    mut int first7 = default;
+    foreach (var s in squad.scores)
+    {
+        var key7 = s / 4;
+        if (!first7Taken || key7 > first7Key)
+        {
+            first7Taken = true;
+            first7Key = key7;
+            first7 = s;
+        }
+    }
+    squad.tieDown = first7;
+    mut bool last5Taken = false;
+    mut int last5Key = default;
+    mut int last5 = default;
+    foreach (var s in squad.scores)
+    {
+        var key8 = s / 4;
+        if (!last5Taken || key8 <= last5Key)
+        {
+            last5Taken = true;
+            last5Key = key8;
+            last5 = s;
+        }
+    }
+    squad.tieDownLast = last5;
+    mut bool first8Taken = false;
+    mut float first8Key = default;
+    mut int first8 = default;
+    foreach (var s in squad.scores)
+    {
+        var key9 = 3.4028235E+38;
+        if (!first8Taken || key9 < first8Key)
+        {
+            first8Taken = true;
+            first8Key = key9;
+            first8 = s;
+        }
+    }
+    squad.far = first8;
+    mut bool last6Taken = false;
+    mut int last6Key = default;
+    mut int last6 = default;
+    foreach (var s in squad.scores)
+    {
+        var key10 = 0x80000000;
+        if (!last6Taken || key10 <= last6Key)
+        {
+            last6Taken = true;
+            last6Key = key10;
+            last6 = s;
+        }
+    }
+    squad.farLast = last6;
+}
+
+[Tick]
+system Squad_Extremes(mut Squad squad, query (Unit unit) everyUnit)
+{
+    mut int least = 2147483647;
+    foreach (var s in squad.scores)
+    {
+        if (!(s > 0)) continue;
+        least = Math.Min(least, s);
+    }
+    squad.least = least;
+    mut int greatest = -2147483647 - 1;
+    foreach (var item in squad.scores)
+    {
+        greatest = Math.Max(greatest, item);
+    }
+    squad.most = greatest;
+    mut float greatest2 = -3.4028235E+38;
+    foreach (var u in everyUnit)
+    {
+        greatest2 = Math.Max(greatest2, u.unit.reach);
+    }
+    squad.reach = greatest2;
+    mut float least2 = 3.4028235E+38;
+    foreach (var u in everyUnit)
+    {
+        least2 = Math.Min(least2, u.unit.reach);
+    }
+    squad.nearest = least2;
+    mut long greatest3 = -9223372036854775807 - 1;
+    foreach (var s in squad.scores)
+    {
+        greatest3 = Math.Max(greatest3, long(s) * 1000000000);
+    }
+    squad.big = greatest3;
+    mut double least3 = 1.7976931348623157E+308d;
+    foreach (var s in squad.scores)
+    {
+        least3 = Math.Min(least3, s * 0.5d);
+    }
+    squad.wide = least3;
+}
+
+[Tick]
+system Squad_Lists(mut Squad squad, query (Unit unit) everyUnit, World world)
+{
+    squad.best = 0;
+    foreach (var s in squad.scores)
+    {
+        if (!(s > 2)) continue;
+        squad.best += s;
+    }
+    mut List<int> strong = [];
+    foreach (var u in everyUnit)
+    {
+        if (!(u.unit.hp > 5)) continue;
+        strong.Add(u.unit.hp);
+    }
+    squad.strongCount = strong.count;
+    squad.strongSum = strong[0] + strong[1] + strong[2];
+    mut List<Entity<Unit>> list = squad.units;
+    list.Sort(a, b)
+    {
+        return world.Get<Unit>(a).hp > world.Get<Unit>(b).hp;
+    }
+    squad.sorted = list;
+    squad.sortedFirst = squad.sorted[0];
+    squad.sortedLast = squad.sorted[2];
+    mut List<int> list2 = squad.scores;
+    list2.Sort(a2, b2)
+    {
+        return a2 < b2;
+    }
+    squad.ranked = list2;
+    squad.rankedFirst = squad.ranked[0];
+    squad.order = 0;
+    mut List<Entity<Unit>> unitSorted = [];
+    foreach (var u in everyUnit)
+    {
+        unitSorted.Add(u.entity);
+    }
+    unitSorted.Sort(a3, b3)
+    {
+        return world.Get<Unit>(a3).reach < world.Get<Unit>(b3).reach;
+    }
+    foreach (var unit in unitSorted) squad.order = squad.order * 10 + world.Get<Unit>(unit).hp;
+    mut var copy = squad.scores;
+    copy.Add(1);
+    squad.copyCount = copy.count * 10 + squad.scores.count;
+    mut List<int> array = [];
+    foreach (var s in squad.scores)
+    {
+        if (!(s > 1)) continue;
+        array.Add(s);
+    }
+    squad.arrayLength = array.count;
+    squad.hits = 0;
+    mut List<int> sItems = [];
+    foreach (var s in squad.scores)
+    {
+        if (!(s > 6)) continue;
+        sItems.Add(s);
+    }
+    foreach (var s in sItems)
+    {
+        squad.scores.Add(s);
+        squad.hits += 1;
+    }
+    squad.scores.RemoveAt(squad.scores.count - 1);
+    squad.scores.RemoveAt(squad.scores.count - 1);
+}
+
+[Tick]
+system Squad_Mark(query (with Unit) everyUnit, mut World world, with Squad)
+{
+    foreach (var unit in everyUnit)
+    {
+        if (!(world.Get<Unit>(unit.entity).hp == 0)) continue;
+        world.Edit<Unit>(unit.entity, otherUnit)
+        {
+            otherUnit.marked = true;
+        }
+    }
+}
+
+[Tick]
+system Squad_Guarded(mut Squad squad)
+{
+    if (squad.ready)
+    {
+        mut bool any = false;
+        foreach (var s in squad.scores)
+        {
+            if (s > 6)
+            {
+                any = true;
+                break;
+            }
+        }
+        if (any) squad.guarded += 1;
+    }
+    mut int count = 0;
+    if (squad.ready)
+    {
+        foreach (var s in squad.scores)
+        {
+            if (s > 3) count += 1;
+        }
+    }
+    squad.picked = squad.ready ? count : -1;
+    mut bool all = true;
+    if (squad.ready)
+    {
+        foreach (var s in squad.scores)
+        {
+            if (!(s > 0))
+            {
+                all = false;
+                break;
+            }
+        }
+    }
+    squad.either = !squad.ready || all ? 1 : 0;
+    mut bool all2 = true;
+    if (squad.ready)
+    {
+        foreach (var s in squad.scores)
+        {
+            if (!(s > -5))
+            {
+                all2 = false;
+                break;
+            }
+        }
+    }
+    squad.within = squad.ready && all2 ? 2 : 1;
+    squad.above = Squad_Above(squad, 3);
+    squad.over = Squad_Over(squad, 3);
+}
+
+[Tick]
+system Squad_Finds(mut Squad squad, World world)
+{
+    mut int first = default;
+    foreach (var s in squad.scores)
+    {
+        if (s > 4)
+        {
+            first = s;
+            break;
+        }
+    }
+    squad.found = first;
+    mut int last = default;
+    foreach (var s in squad.scores)
+    {
+        if (s < 5) last = s;
+    }
+    squad.foundLast = last;
+    squad.index = squad.scores.FindIndex(s2) { return s2 == 2; };
+    squad.noIndex = squad.scores.FindIndex(s3) { return s3 == 99; };
+    mut bool any = false;
+    foreach (var s in squad.scores)
+    {
+        if (s > 6)
+        {
+            any = true;
+            break;
+        }
+    }
+    squad.exists = any;
+    mut bool all2 = true;
+    foreach (var s in squad.scores)
+    {
+        if (!(s > -2))
+        {
+            all2 = false;
+            break;
+        }
+    }
+    squad.every = all2;
+    mut List<int> all = [];
+    foreach (var s in squad.scores)
+    {
+        if (!(s > 3)) continue;
+        all.Add(s);
+    }
+    squad.bigs = all.count;
+    mut Entity<Unit> first2 = default;
+    foreach (var u in squad.units)
+    {
+        if (world.Get<Unit>(u).hp == 0)
+        {
+            first2 = u;
+            break;
+        }
+    }
+    squad.hurt = first2;
+}
+
+scene Main { }
+
+event(EarlySpawned) Support_Setup(with Main)
+{
+    var a = Spawn(Unit { hp = 3, reach = 1.5 });
+    Spawn(Unit { hp = 8, reach = 0.5, team = 1 });
+    var c = Spawn(Unit { hp = 0, reach = 4.0 });
+    var d = Spawn(Unit { hp = 6, reach = 2.5, team = 1 });
+    Spawn(Unit { hp = 8, reach = 3.0 });
+    Spawn(Squad { scores = [4, -1, 7, 2, 7], units = [a, c, d] });
+}
+
+component Unit
+{
+    int hp;
+    float reach;
+    int team;
+    bool marked;
+}
+
+int Squad_Above(Squad squad, int floor)
+{
+    mut int count = 0;
+    foreach (var s in squad.scores)
+    {
+        if (s > floor) count += 1;
+    }
+    return count;
+}
+
+int Squad_Over(Squad squad, int floor)
+{
+    mut int sum = 0;
+    foreach (var s in squad.scores)
+    {
+        if (!(s > floor)) continue;
+        sum += s;
+    }
+    return sum;
+}

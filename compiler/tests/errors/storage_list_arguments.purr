@@ -1,0 +1,3 @@
+// expect: Storage.List takes a prefix, and optionally the key to start after and an entity for its Listed event: 'Storage.List(prefix)' or 'Storage.List(prefix, after, entity)'
+scene Main { }
+system Ask() { Storage.List(); }

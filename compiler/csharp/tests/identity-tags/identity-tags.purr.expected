@@ -1,0 +1,433 @@
+settings
+{
+    title = "Tags";
+    tickRate = 30;
+    maxPlayers = 2;
+}
+
+component Hero
+{
+    int id = 7;
+    int age;
+    int clearAt;
+}
+
+event(EarlySpawned) Hero_OnEarlySpawned(mut Hero hero)
+{
+    UnityEngine.SetTag.Player(this);
+    Hero_Watch(hero);
+}
+
+[Tick]
+system Hero_OnTick(mut Hero hero, World world)
+{
+    hero.age++;
+    if (world.Has<UnityEngine.Tags.Boss>(this)) hero.age += 100;
+}
+
+component Odd
+{
+    int seen;
+    int step;
+    int late;
+}
+
+async event(Spawned) Odd_OnSpawned(mut Odd odd, query (with Unit) everyUnit, query (with UnityEngine.Tags.Player) everyTaggedPlayer, query (with UnityEngine.Tags.Dead) everyTaggedDead)
+{
+    await Wait.Ticks(1);
+    mut var count = 0;
+    foreach (var row in everyUnit) count += 1;
+    odd.late = count;
+    if (FirstOfTaggedPlayer(everyTaggedPlayer) != default) odd.late += 10;
+    await Wait.Ticks(1);
+    odd.late += 100 * CountOfTaggedDead(everyTaggedDead);
+}
+
+[Tick]
+system Odd_OnTick(mut Odd odd, World world)
+{
+    if (world.Has<UnityEngine.Tags.Player_00201>(this)) odd.seen += 1;
+    if (world.Has<UnityEngine.Tags._0032nd>(this)) odd.seen += 10;
+    if (world.Has<UnityEngine.Tags.__hidden__>(this)) odd.seen += 100;
+    if (world.Has<UnityEngine.Tags._0065vent>(this)) odd.seen += 1000;
+    if (world.Has<UnityEngine.Tags.Untagged>(this)) odd.seen += 10000;
+    odd.step++;
+    if (odd.step == 1) UnityEngine.SetTag.Player_00201(this);
+    if (odd.step == 2) UnityEngine.SetTag._0032nd(this);
+    if (odd.step == 3) UnityEngine.SetTag.__hidden__(this);
+    if (odd.step == 4) UnityEngine.SetTag._0065vent(this);
+    if (odd.step == 5) UnityEngine.SetTag.Untagged(this);
+    if (odd.step == 6) UnityEngine.SetTag.Untagged(this);
+}
+
+component Seeker
+{
+    Entity hero;
+    Entity marker;
+    int marked;
+    int same;
+    Entity heroAt;
+    Entity<Unit> first;
+    Entity<Unit> firstBy;
+    Entity<Hero> any;
+    int ticks;
+    int alive;
+    int dead;
+    int health;
+    int units;
+    int heroes;
+    int firsts;
+    float far;
+}
+
+event(Spawned) Seeker_OnSpawned(mut Seeker seeker, query (with UnityEngine.Tags.Player) everyTaggedPlayer, query (with Unit) everyUnit, query (with Hero) everyHero)
+{
+    mut Entity found2 = default;
+    foreach (var row in everyTaggedPlayer)
+    {
+        found2 = row.entity;
+        break;
+    }
+    seeker.hero = found2;
+    mut Entity found3 = default;
+    foreach (var row in everyTaggedPlayer)
+    {
+        found3 = row.entity;
+        break;
+    }
+    Entity found = found3;
+    if (found != default) seeker.heroAt = found;
+    mut Entity<Unit> found4 = default;
+    foreach (var row in everyUnit)
+    {
+        found4 = row.entity;
+        break;
+    }
+    seeker.first = found4;
+    mut Entity<Unit> found5 = default;
+    foreach (var row in everyUnit)
+    {
+        found5 = row.entity;
+        break;
+    }
+    seeker.firstBy = found5;
+    mut Entity<Hero> found6 = default;
+    foreach (var row in everyHero)
+    {
+        found6 = row.entity;
+        break;
+    }
+    seeker.any = found6;
+}
+
+[Tick]
+system Seeker_OnTick(Transform transform, mut Seeker seeker, query (Unit unit) everyUnit, query (with UnityEngine.Tags.Enemy) everyTaggedEnemy, query (with UnityEngine.Tags.Dead) everyTaggedDead, query (Hero hero) everyHero, query (with UnityEngine.Tags.Player) everyTaggedPlayer, World world)
+{
+    seeker.ticks++;
+    seeker.alive = 0;
+    seeker.health = 0;
+    seeker.far = 0;
+    foreach (var enemyRow in everyTaggedEnemy)
+    {
+        var enemy = enemyRow.entity;
+        if (world.Has<UnityEngine.Tags.Dead>(enemy)) continue;
+        seeker.alive++;
+        float d = Math.Distance(transform.position, world.LocalToWorld(enemy).c3.xyz);
+        if (d > seeker.far) seeker.far = d;
+    }
+    List<Entity> gone = AllOfTaggedDead(everyTaggedDead);
+    seeker.dead = gone.count;
+    foreach (var unit in everyUnit) seeker.health += unit.unit.health;
+    if (seeker.ticks > 0)
+    {
+        mut var count = 0;
+        foreach (var row in everyUnit) count += 1;
+        seeker.units = count;
+    }
+    seeker.heroes = Seeker_Heroes(everyHero, everyTaggedPlayer);
+    if (world.Exists(seeker.heroAt) && world.Has<UnityEngine.Tags.Player>(seeker.heroAt) && world.Has<UnityEngine.Tags.Player>(seeker.hero)) seeker.heroes += 100;
+    if (world.Has<Unit>(seeker.first) && !world.Has<UnityEngine.Tags.Enemy>(seeker.first) && !world.Has<UnityEngine.Tags.Dead>(seeker.first)) seeker.firsts++;
+    if (world.Has<UnityEngine.Tags.Enemy>(seeker.marker) || world.Has<UnityEngine.Tags.Untagged>(seeker.marker)) seeker.marked++;
+    List<Entity<Unit>> all = AllOfUnit(everyUnit);
+    if (all.count == 3 && all[0] == seeker.first && all[1] != seeker.first && all[2] != seeker.first) seeker.same++;
+    if (seeker.ticks > 100 && !world.Has<Hero>(FirstOfHero(everyHero))) seeker.ticks = 0;
+    if (seeker.ticks == 5 && world.Exists(seeker.hero)) UnityEngine.SetTag.Untagged(seeker.hero);
+    if (seeker.ticks == 7 && world.Has<Unit>(seeker.first)) UnityEngine.SetTag.Player(seeker.first);
+}
+
+scene Main { }
+
+singleton Totals
+{
+    int units;
+    int enemies;
+    int firstHealth;
+}
+
+event(EarlySpawned) Game_Setup(with Main)
+{
+    Spawn(Unit { health = 3 }, Transform { localPosition = float3(3, 0, 0) });
+    Spawn(Unit { health = 1 }, Transform { localPosition = float3(0, 4, 0) });
+    Spawn(Unit { health = 0 }, Transform { localPosition = float3(0, 0, 5) });
+    Spawn(Hero);
+    Spawn(Seeker, Transform);
+    Spawn(Odd);
+}
+
+[Tick]
+system Game_Count(mut Totals totals, query (with Unit) everyUnit, query (with UnityEngine.Tags.Enemy) everyTaggedEnemy, World world)
+{
+    mut var count = 0;
+    foreach (var row in everyUnit) count += 1;
+    totals.units = count;
+    mut var count2 = 0;
+    foreach (var row in everyTaggedEnemy) count2 += 1;
+    totals.enemies = count2;
+    mut Entity<Unit> found = default;
+    foreach (var row in everyUnit)
+    {
+        found = row.entity;
+        break;
+    }
+    Entity<Unit> first = found;
+    totals.firstHealth = world.TryGet<Unit>(first, out var unit) ? unit.health : -1;
+}
+
+component Unit
+{
+    int health = 3;
+    int asked;
+    int deadFor;
+}
+
+event(EarlySpawned) Unit_OnEarlySpawned(with Unit)
+{
+    UnityEngine.SetTag.Enemy(this);
+}
+
+[Tick]
+system Unit_OnTick(mut Unit unit, World world)
+{
+    if (world.Has<UnityEngine.Tags.Enemy>(this)) unit.asked++;
+    if (unit.health <= 0 && world.Has<UnityEngine.Tags.Enemy>(this)) Unit_Die(this);
+    if (Unit_Fallen(world, this)) unit.deadFor++;
+    if (!world.Has<UnityEngine.Tags.Dead>(this) && unit.health > 0) unit.health--;
+}
+
+async void Hero_Watch(mut Hero hero, query (with UnityEngine.Tags.Enemy) everyTaggedEnemy)
+{
+    await Wait.Ticks(1);
+    while (FirstOfTaggedEnemy(everyTaggedEnemy) != default) await Wait.Ticks(1);
+    hero.clearAt = hero.age;
+}
+
+int Seeker_Heroes(query (Hero hero) everyHero, query (with UnityEngine.Tags.Player) everyTaggedPlayer)
+{
+    mut int count = 0;
+    foreach (var each in everyHero) count += each.hero.id;
+    return count + CountOfTaggedPlayer(everyTaggedPlayer);
+}
+
+void Unit_Die(Entity self)
+{
+    UnityEngine.SetTag.Dead(self);
+}
+
+bool Unit_Fallen(World world, Entity self)
+{
+    return world.Has<UnityEngine.Tags.Dead>(self);
+}
+
+// Every entity that has the tag Dead, in the order the simulation keeps its entities: a list made where it is asked for
+List<Entity> AllOfTaggedDead(query (with UnityEngine.Tags.Dead) rows)
+{
+    mut List<Entity> found = [];
+    foreach (var row in rows)
+        found.Add(row.entity);
+    return found;
+}
+
+// Every entity that has Unit, in the order the simulation keeps its entities: a list made where it is asked for
+List<Entity<Unit>> AllOfUnit(query (with Unit) rows)
+{
+    mut List<Entity<Unit>> found = [];
+    foreach (var row in rows)
+        found.Add(row.entity);
+    return found;
+}
+
+// How many entities have the tag Dead
+int CountOfTaggedDead(query (with UnityEngine.Tags.Dead) rows)
+{
+    mut var count = 0;
+    foreach (var row in rows)
+        count += 1;
+    return count;
+}
+
+// How many entities have the tag Player
+int CountOfTaggedPlayer(query (with UnityEngine.Tags.Player) rows)
+{
+    mut var count = 0;
+    foreach (var row in rows)
+        count += 1;
+    return count;
+}
+
+// The first entity that has Hero, in the order the simulation keeps its entities: no entity where there is none
+Entity<Hero> FirstOfHero(query (with Hero) rows)
+{
+    mut Entity<Hero> found = default;
+    foreach (var row in rows)
+    {
+        found = row.entity;
+        break;
+    }
+    return found;
+}
+
+// The first entity that has the tag Enemy, in the order the simulation keeps its entities: no entity where there is none
+Entity FirstOfTaggedEnemy(query (with UnityEngine.Tags.Enemy) rows)
+{
+    mut Entity found = default;
+    foreach (var row in rows)
+    {
+        found = row.entity;
+        break;
+    }
+    return found;
+}
+
+// The first entity that has the tag Player, in the order the simulation keeps its entities: no entity where there is none
+Entity FirstOfTaggedPlayer(query (with UnityEngine.Tags.Player) rows)
+{
+    mut Entity found = default;
+    foreach (var row in rows)
+    {
+        found = row.entity;
+        break;
+    }
+    return found;
+}
+
+// Unity's tags that the code names: an entity has a tag's component while it has the tag
+namespace UnityEngine.Tags
+{
+    [Sparse] component _0032nd { }
+    component Boss { }
+    [Sparse] component Dead { }
+    [Sparse] component Enemy { }
+    [Sparse] component Player { }
+    [Sparse] component Player_00201 { }
+    [Sparse] component Untagged { }
+    [Sparse] component __hidden__ { }
+    [Sparse] component _0065vent { }
+}
+
+// `tag = "..."`: an object has one tag, so every other is taken off the entity
+namespace UnityEngine.SetTag
+{
+    void _0032nd(Entity entity)
+    {
+        entity.Remove(UnityEngine.Tags.Boss);
+        entity.Remove(UnityEngine.Tags.Dead);
+        entity.Remove(UnityEngine.Tags.Enemy);
+        entity.Remove(UnityEngine.Tags.Player);
+        entity.Remove(UnityEngine.Tags.Player_00201);
+        entity.Remove(UnityEngine.Tags.Untagged);
+        entity.Remove(UnityEngine.Tags.__hidden__);
+        entity.Remove(UnityEngine.Tags._0065vent);
+        entity.Add(UnityEngine.Tags._0032nd);
+    }
+
+    void Dead(Entity entity)
+    {
+        entity.Remove(UnityEngine.Tags._0032nd);
+        entity.Remove(UnityEngine.Tags.Boss);
+        entity.Remove(UnityEngine.Tags.Enemy);
+        entity.Remove(UnityEngine.Tags.Player);
+        entity.Remove(UnityEngine.Tags.Player_00201);
+        entity.Remove(UnityEngine.Tags.Untagged);
+        entity.Remove(UnityEngine.Tags.__hidden__);
+        entity.Remove(UnityEngine.Tags._0065vent);
+        entity.Add(UnityEngine.Tags.Dead);
+    }
+
+    void Enemy(Entity entity)
+    {
+        entity.Remove(UnityEngine.Tags._0032nd);
+        entity.Remove(UnityEngine.Tags.Boss);
+        entity.Remove(UnityEngine.Tags.Dead);
+        entity.Remove(UnityEngine.Tags.Player);
+        entity.Remove(UnityEngine.Tags.Player_00201);
+        entity.Remove(UnityEngine.Tags.Untagged);
+        entity.Remove(UnityEngine.Tags.__hidden__);
+        entity.Remove(UnityEngine.Tags._0065vent);
+        entity.Add(UnityEngine.Tags.Enemy);
+    }
+
+    void Player(Entity entity)
+    {
+        entity.Remove(UnityEngine.Tags._0032nd);
+        entity.Remove(UnityEngine.Tags.Boss);
+        entity.Remove(UnityEngine.Tags.Dead);
+        entity.Remove(UnityEngine.Tags.Enemy);
+        entity.Remove(UnityEngine.Tags.Player_00201);
+        entity.Remove(UnityEngine.Tags.Untagged);
+        entity.Remove(UnityEngine.Tags.__hidden__);
+        entity.Remove(UnityEngine.Tags._0065vent);
+        entity.Add(UnityEngine.Tags.Player);
+    }
+
+    void Player_00201(Entity entity)
+    {
+        entity.Remove(UnityEngine.Tags._0032nd);
+        entity.Remove(UnityEngine.Tags.Boss);
+        entity.Remove(UnityEngine.Tags.Dead);
+        entity.Remove(UnityEngine.Tags.Enemy);
+        entity.Remove(UnityEngine.Tags.Player);
+        entity.Remove(UnityEngine.Tags.Untagged);
+        entity.Remove(UnityEngine.Tags.__hidden__);
+        entity.Remove(UnityEngine.Tags._0065vent);
+        entity.Add(UnityEngine.Tags.Player_00201);
+    }
+
+    void Untagged(Entity entity)
+    {
+        entity.Remove(UnityEngine.Tags._0032nd);
+        entity.Remove(UnityEngine.Tags.Boss);
+        entity.Remove(UnityEngine.Tags.Dead);
+        entity.Remove(UnityEngine.Tags.Enemy);
+        entity.Remove(UnityEngine.Tags.Player);
+        entity.Remove(UnityEngine.Tags.Player_00201);
+        entity.Remove(UnityEngine.Tags.__hidden__);
+        entity.Remove(UnityEngine.Tags._0065vent);
+        entity.Add(UnityEngine.Tags.Untagged);
+    }
+
+    void __hidden__(Entity entity)
+    {
+        entity.Remove(UnityEngine.Tags._0032nd);
+        entity.Remove(UnityEngine.Tags.Boss);
+        entity.Remove(UnityEngine.Tags.Dead);
+        entity.Remove(UnityEngine.Tags.Enemy);
+        entity.Remove(UnityEngine.Tags.Player);
+        entity.Remove(UnityEngine.Tags.Player_00201);
+        entity.Remove(UnityEngine.Tags.Untagged);
+        entity.Remove(UnityEngine.Tags._0065vent);
+        entity.Add(UnityEngine.Tags.__hidden__);
+    }
+
+    void _0065vent(Entity entity)
+    {
+        entity.Remove(UnityEngine.Tags._0032nd);
+        entity.Remove(UnityEngine.Tags.Boss);
+        entity.Remove(UnityEngine.Tags.Dead);
+        entity.Remove(UnityEngine.Tags.Enemy);
+        entity.Remove(UnityEngine.Tags.Player);
+        entity.Remove(UnityEngine.Tags.Player_00201);
+        entity.Remove(UnityEngine.Tags.Untagged);
+        entity.Remove(UnityEngine.Tags.__hidden__);
+        entity.Add(UnityEngine.Tags._0065vent);
+    }
+}

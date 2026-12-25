@@ -1,0 +1,4 @@
+// expect: this can't return a grid
+// expect: a function can't return an existing grid
+local worker Grid2<int> Build(Grid2<int> cells) { return cells; }
+scene Main;

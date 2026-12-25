@@ -1,0 +1,34 @@
+{ "version": 1, "assembly": "Game",
+  "identities": [
+    { "name": "Looker", "class": "Looker", "file": "Looker.cs", "line": 8, "transform": true,
+      "fields": [
+        { "name": "onDefault", "key": "onDefault", "kind": "state", "serialized": true, "shape": 0, "default": "-1" },
+        { "name": "onGhost", "key": "onGhost", "kind": "state", "serialized": true, "shape": 0, "default": "-1" }
+      ],
+      "requires": [],
+      "methods": [{ "purr": "Looker_Look", "method": "Look", "kind": "simulate", "line": 13 }],
+      "commands": [] },
+    { "name": "Shifter", "class": "Shifter", "file": "Shifter.cs", "line": 9, "transform": false,
+      "fields": [
+        { "name": "ticks", "key": "ticks", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "mine", "key": "mine", "kind": "state", "serialized": true, "shape": 1 }
+      ],
+      "requires": [],
+      "methods": [{ "purr": "Shifter_Shift", "method": "Shift", "kind": "simulate", "line": 14 }],
+      "commands": [] }
+  ],
+  "shapes": [
+    { "form": "number", "type": "float" },
+    { "form": "number", "type": "int" }
+  ],
+  "enums": [],
+  "layers": [
+    { "layer": "Default", "name": "Default" },
+    { "layer": "Ghost", "name": "Ghost" }
+  ],
+  "objectLayers": true,
+  "layerMatrix": true,
+  "layersSet": true,
+  "classes": [
+    { "name": "Rules", "class": "Rules", "file": "Rules.cs", "line": 21, "methods": [{ "purr": "Rules_Setup", "method": "Setup", "kind": "on", "line": 24 }], "commands": [] }
+  ] }

@@ -1,0 +1,10 @@
+namespace Combat.Rules;
+
+/// What's laid on a fighter.
+struct Odds
+{
+    int2 at = int2(1, 2);
+    Combat.Stats on;
+}
+
+int Favor(Odds odds, int by = 2) { return odds.on.health * by + odds.at.y; }

@@ -1,0 +1,45 @@
+Wrong.h:13:31: error: PUE0002: a component's tags are this machine's own: the match has its Actors'
+   13 | 	SIMULATE() void Look() { if (ComponentHasTag(TEXT("Red"))) Held++; }
+      | 	                             ^
+      = note: tag the Actor, and ask it: Other->ActorHasTag(TEXT("Enemy"))
+Wrong.h:28:47: error: PUE0005: the class to find is written by its name, as the match keeps a list of each class it goes through
+   28 | 		UGameplayStatics::GetAllActorsOfClass(this, Kind, Found);
+      | 		                                            ^
+      = note: write UGameplayStatics::GetAllActorsOfClass(this, AEnemy::StaticClass(), Found). For one of several, ask for each: if (bBosses) ... else ...
+Wrong.h:29:47: error: PUE0005: ACharacter isn't in the match, so there's none to find: the class goes here of a simulated Actor
+   29 | 		UGameplayStatics::GetAllActorsOfClass(this, ACharacter::StaticClass(), Found);
+      | 		                                            ^
+      = note: make it derive from ASimulatedActor. What Unreal alone has is found from Tick, on this machine
+Wrong.h:30:47: error: PUE0005: UPack isn't in the match, so there's none to find: the class goes here of a simulated Actor
+   30 | 		UGameplayStatics::GetAllActorsOfClass(this, UPack::StaticClass(), Found);
+      | 		                                            ^
+      = note: for an Actor's component, go through all that have one: for (UPack* One : Match::FindAll<UPack>())
+Wrong.h:31:70: error: PUE0005: what's found goes in a TArray<AActor*>
+   31 | 		UGameplayStatics::GetAllActorsOfClass(this, AWrong::StaticClass(), Numbers);
+      | 		                                                                   ^
+Wrong.h:32:3: error: PUE0005: it takes 3 values, not 2
+   32 | 		UGameplayStatics::GetAllActorsWithTag(this, Found);
+      | 		^
+Wrong.h:33:35: error: PUE0005: ACharacter isn't in the match, so there's none to find: the class goes here of a simulated Actor
+   33 | 		for (TActorIterator<ACharacter> It(GetWorld()); It; ++It) Numbers.Add(1);
+      | 		                                ^
+      = note: make it derive from ASimulatedActor. What Unreal alone has is found from Tick, on this machine
+Wrong.h:37:19: error: PUE0005: this is int32, and FName goes here
+   37 | 		if (ActorHasTag(5)) return;
+      | 		                ^
+      = note: write FName(*FString::Printf(TEXT("Team%d"), ...))
+Wrong.h:38:13: error: PUE0002: a component's tags are this machine's own: the match has its Actors'
+   38 | 		if (Pack->ComponentHasTag(TEXT("Red"))) return;
+      | 		          ^
+      = note: tag the Actor, and ask it: Other->ActorHasTag(TEXT("Enemy"))
+Wrong.h:39:40: error: PUE0002: simulated code can't call FName::FastLess
+   39 | 		const bool bOrder = FName(TEXT("a")).FastLess(TEXT("b"));
+      | 		                                     ^
+      = note: its order is another on each machine: write LexicalLess, which goes by the letters
+Wrong.h:41:28: error: PUE0002: simulated code can't call FName::GetPlainNameString
+   41 | 		const FString Text = One.GetPlainNameString();
+      | 		                         ^
+      = note: an FName has ToString, IsNone, IsEqual, Compare and LexicalLess, and == and !=. The rest is its text's: Name.ToString().Contains(TEXT("Boss"))
+Wrong.h:42:15: error: PUE0005: it takes 1 value, not 3
+   42 | 		const FName Two(TEXT("Two"), 3, 4);
+      | 		            ^

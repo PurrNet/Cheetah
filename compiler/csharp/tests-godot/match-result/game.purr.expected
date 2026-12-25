@@ -1,0 +1,33 @@
+scene Main { }
+
+component Race
+{
+    int Lap;
+}
+
+[Tick]
+system Race_Run(mut Race race, World world, mut RaceStatics raceStatics)
+{
+    race.Lap++;
+    if (world.Get<Owner>(this).player == default) return;
+    raceStatics.Result.Laps[world.Get<Owner>(this).player] = race.Lap;
+    raceStatics.Result = RaceResult { Winner = world.Get<Owner>(this).player, Laps = raceStatics.Result.Laps };
+    Scene.Finish();
+}
+
+event(EarlySpawned) Race_Setup(with Main)
+{
+    Spawn(Race);
+}
+
+struct RaceResult
+{
+    PlayerID Winner;
+    Map<PlayerID, int> Laps;
+}
+
+// The statics of `Race` that the simulation's code reads or writes: one value each for the match
+singleton RaceStatics
+{
+    [MatchResult] RaceResult Result;
+}

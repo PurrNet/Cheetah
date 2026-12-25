@@ -1,0 +1,79 @@
+settings
+{
+    title = "ComponentChanges";
+    tickRate = 60;
+}
+
+scene Main { }
+
+component Secret
+{
+    int Code;
+}
+
+component Energy
+{
+    int Left;
+
+    mut void Fill(int by)
+    {
+        Left += by;
+    }
+
+    int Half()
+    {
+        return Left / 2;
+    }
+}
+
+component Vault { }
+
+event(PlayerJoined joined) Vault_Arrive()
+{
+    Spawn(Vault, Visibility, Energy { Left = 4 }, Owner { player = joined.player });
+}
+
+event(Spawned) Vault_Begin(with Vault)
+{
+    this.Add(Secret { Code = 7 });
+}
+
+command() Vault_Share(PlayerID sender, mut World world, with Vault)
+{
+    world.Edit<Visibility>(this, vis)
+    {
+        vis.Set<Secret>(Audience.All);
+    }
+}
+
+command() Vault_ShareEarly(PlayerID sender, mut Visibility vis, with Vault)
+{
+    vis.Set<Secret>(Audience.All);
+}
+
+command() Vault_Hide(PlayerID sender, Visibility visibility, with Vault)
+{
+    mut var vis = visibility;
+    vis.Reset<Secret>();
+    this.Add(vis);
+}
+
+command() Vault_Charge(PlayerID sender, mut World world, with Vault)
+{
+    world.Edit<Energy>(this, energy)
+    {
+        energy.Fill(2);
+    }
+}
+
+command() Vault_ChargeEarly(PlayerID sender, mut Energy energy, with Vault)
+{
+    energy.Left = energy.Half();
+}
+
+command() Vault_Drain(PlayerID sender, Energy ownEnergy, with Vault)
+{
+    mut var energy = ownEnergy;
+    energy.Left = 0;
+    this.Add(energy);
+}

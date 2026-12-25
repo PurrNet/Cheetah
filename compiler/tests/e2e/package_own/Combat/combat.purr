@@ -1,0 +1,35 @@
+// A package's code means its own namespace's names, and its imports', whatever
+// the game declares globally: its enum Side is Side here, though the game has a
+// function of that name, and Shapes' component Box is Box, though the game has
+// a function Box too.
+namespace Combat;
+
+using Shapes;
+
+enum Side
+{
+    Left,
+    Right,
+}
+
+int Facing(Side s)
+{
+    return s == Side.Right ? 10 : 20;
+}
+
+int FacingOf(int i)
+{
+    return Facing(Side(i));
+}
+
+// A function the game calls by its plain name, where the game has an event
+// handler of that name
+int Shake(int amount)
+{
+    return amount * 3;
+}
+
+void Crate(float size)
+{
+    Spawn(Box { size = float3(size, size, size) }, Wheel { spokes = 4 });
+}

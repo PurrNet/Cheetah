@@ -1,0 +1,41 @@
+// A per-entity system that changes a component of its own entity, a `mut` parameter, and the same component of
+// other entities through its World (world_own_set_test.c): its row's copy is read through the World at the row and
+// put back through it, so what the Edits of earlier rows and ticks changed is kept. What simulated TypeScript lowers a
+// class that moves itself and calls another's method to.
+
+component Pusher
+{
+    int id;
+    Entity<Pusher> target; // The first of the 50 before it, which the 50 after it name
+    int kicks;
+}
+
+scene Main { }
+
+event(EarlySpawned) Setup(with Main)
+{
+    mut Entity<Pusher> first = default;
+    for (var i = 0; i < 250; i++)
+    {
+        var made = Spawn(Pusher { id = i, target = first }, Transform { localPosition = float3(float(i), 0.0, 0.0) });
+        if (i % 50 == 0) first = made;
+    }
+}
+
+void Shove(mut Pusher pusher, mut Transform transform, float by_)
+{
+    transform.localPosition = transform.localPosition + float3(by_, 0.0, 0.0);
+    pusher.kicks += 1;
+}
+
+system Push(mut Pusher self, mut Transform transform, mut World world)
+{
+    transform.localPosition = transform.localPosition + float3(0.0, 1.0, 0.0);
+    if (self.target != default && self.id % 3 != 0)
+    {
+        world.Edit<Pusher>(self.target, pusher), world.Edit<Transform>(self.target, pushed)
+        {
+            Shove(pusher, pushed, 1.0);
+        }
+    }
+}

@@ -1,0 +1,16 @@
+using PurrNet.Cheetah;
+
+// asked.gd in C#: walked for thirty ticks at a speed, then run after a blend of thirty more
+public partial class Asked : SimulatedIdentity
+{
+    public int Ticks;
+
+    [Simulate]
+    void Step(PurrAnimator anim)
+    {
+        Ticks += 1;
+        anim.speed = 0.5f;
+        anim.SetFloat("Speed", 2.5f);
+        if (Ticks == 30) anim.CrossFadeInFixedTime("Run", 0.5f);
+    }
+}

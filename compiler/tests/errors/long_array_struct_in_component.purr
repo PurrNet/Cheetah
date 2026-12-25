@@ -1,0 +1,15 @@
+// expect: a component's field can't be 'Tail': its array has more than 4096 elements, too many to copy
+struct Tail
+{
+    int at;
+    float[96000] line;
+}
+
+component Body
+{
+    Tail tail;
+}
+
+scene Main
+{
+}

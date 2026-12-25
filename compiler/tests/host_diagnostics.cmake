@@ -1,0 +1,119 @@
+# Core diagnostics in the words of the language the Purr was lowered from: one game,
+# lowered as Godot's GDScript (.godot/purr/src/, a map naming .gd files), as the web's TypeScript
+# (node_modules/.purr/game/) and as Godot's C# named by its map's `host godot-csharp` line. Each says a
+# parameter's rule in its own words, and none says the Purr's ("'mut var'").
+#
+#   cmake -DPURRC=<purrc> -DSOURCE=<host_diagnostics folder> -DOUT=<scratch folder> -P host_diagnostics.cmake
+
+# `host`'s folder's Purr must fail (or build, with FAILS FALSE before the texts), saying each text
+function(expect host purr)
+    set(fails TRUE)
+    if(ARGV2 STREQUAL "FAILS")
+        set(fails "${ARGV3}")
+        list(REMOVE_AT ARGN 0 1)
+    endif()
+    file(MAKE_DIRECTORY "${OUT}/${host}")
+    execute_process(COMMAND "${PURRC}" "${purr}" -o "${OUT}/${host}" ${purrc_extra}
+        WORKING_DIRECTORY "${SOURCE}/${host}" RESULT_VARIABLE code OUTPUT_VARIABLE out ERROR_VARIABLE said)
+    if("${out}${said}" MATCHES "AddressSanitizer|UndefinedBehaviorSanitizer|runtime error:")
+        message(FATAL_ERROR "a sanitizer's report:\n${out}${said}")
+    endif()
+    if(fails AND code EQUAL 0)
+        message(FATAL_ERROR "${host}: purrc should have failed, and said:\n${said}")
+    elseif(NOT fails AND NOT code EQUAL 0)
+        message(FATAL_ERROR "${host}: purrc failed (${code}):\n${said}")
+    endif()
+    foreach(text IN LISTS ARGN)
+        string(FIND "${said}" "${text}" at)
+        if(at EQUAL -1)
+            message(FATAL_ERROR "${host}: purrc should have said\n  ${text}\nand said:\n${said}")
+        endif()
+    endforeach()
+    foreach(text IN ITEMS "can't snap" "Use a system" "mut var" "'mut " "is read-only" "Godot.Character" "GameObject"
+                          "PurrEmbed" "Godot_" "<purr-embed" "__on_" "Send(" "addons/")
+        string(FIND "${said}" "${text}" at)
+        if(NOT at EQUAL -1)
+            message(FATAL_ERROR "${host}: purrc said '${text}', which is the Purr's:\n${said}")
+        endif()
+    endforeach()
+endfunction()
+
+expect(godot .godot/purr/src/game.purr
+    "scripts/ball.gd(12,2): error: 'speed' is a parameter, which simulated code can't change"
+    "= note: copy it into a local var and change that")
+
+expect(web node_modules/.purr/game/game.purr
+    "error: 'speed' is a parameter, which simulated code can't change"
+    "= note: copy it into a let and change that")
+
+# With the map @purrnet/vite writes beside its Purr, at the TypeScript's own lines
+expect(web-map node_modules/.purr/game/game.purr FAILS FALSE
+    "src/pickup.ts(7,5): warning: this method never runs: no simulated code spawns a Pickup"
+    "= note: spawn one where the match should get it, like Pickup.spawn({ }) in a handler of Events.Started"
+    "src/runner.ts(9,5): warning: this method never runs: no simulated code spawns a Runner with an owner")
+# ...and the C, a page's program, at the Purr's: @purrnet/vite builds nothing where only the TypeScript's lines moved
+file(READ "${OUT}/web-map/game.c" c)
+if(NOT c MATCHES "#line [0-9]+ \"[^\"\n]*game\\.purr\"" OR c MATCHES "#line [0-9]+ \"[^\"\n]*\\.ts\"")
+    message(FATAL_ERROR "web-map: the C's lines should be the Purr's: ${OUT}/web-map/game.c")
+endif()
+
+expect(named out/game.purr
+    "Scripts/Ball.cs(8,31): error: 'speed' is a parameter, which simulated code can't change"
+    "= note: copy it into a local variable and change that")
+
+# A method no node runs for, of a script on a character: named as Godot's node type, not the lowering's component; and
+# nothing of the lowering's own system for characters (Godot_Still, at no script's line), nor of an addon's (Drifter)
+expect(godot-unmatched .godot/purr/src/game.purr FAILS FALSE
+    "scripts/runner.gd(5,1): warning: this method never runs: no SimulatedCharacterBody3D node in a scene of the match has Runner, and no code makes one"
+    "= note: attach Runner to a SimulatedCharacterBody3D in the main scene, or in a scene simulated code instantiates")
+
+# Only the pilot has an owner. The researcher is present but unowned, and the diver is absent.
+expect(godot-owner game.purr FAILS FALSE
+    "scripts/Researcher.cs(11,5): warning: `Researcher.Move` never runs: no node matching its other requirements has an Owner"
+    "= note: call GiveOwnership(player) on that node in simulated code, for example when a player joins"
+    "scripts/Diver.cs(8,5): warning: `Diver.Move` never runs: no node in a scene of the match has Diver, and no code makes one"
+    "= note: attach Diver to a node in the main scene, or in a scene simulated code instantiates")
+
+# A signal nothing emits, as a game builds it (purrc --embed hears every event for the runner): said once, at the signal,
+# in GDScript's words, never by the handlers purrc makes to hear it (PurrEmbedHeard_...); a function a signal nothing
+# emits runs, by the name the map's `name` line gives it (Scorer._on_round_over), not the lowering's
+set(purrc_extra --embed)
+expect(godot-unsent .godot/purr/src/game.purr FAILS FALSE
+    "scripts/events.gd(3,1): warning: no simulated code emits the signal 'scored', so nothing hears it"
+    "= note: emit it in a simulated function, 'scored.emit(...)', or remove it"
+    "scripts/scorer.gd(9,1): warning: no simulated code emits the signal 'round_over', so 'Scorer._on_round_over' never runs")
+unset(purrc_extra)
+
+# What's wrong with a state machine or a behavior tree, which every front end lowers to the same `machine` and `tree`
+# statements (forms/): said at the state or the node, in each host's words. The Purr is one, and each host's map says
+# only whose it is.
+set(PACKAGES "${CMAKE_CURRENT_LIST_DIR}/../../packages")
+set(purrc_extra --package StateMachines "${PACKAGES}/statemachines/statemachines.purr"
+    --package BehaviorTrees "${PACKAGES}/behaviortrees/behaviortrees.purr")
+function(expect_forms host states empty run no_child one_child)
+    foreach(file IN ITEMS states unrun shapes)
+        file(MAKE_DIRECTORY "${OUT}/forms_${host}")
+        configure_file("${SOURCE}/forms/${file}.purr" "${OUT}/forms_${host}/${file}.purr" COPYONLY)
+        file(WRITE "${OUT}/forms_${host}/${file}.purr.map" "host\t${host}\n")
+    endforeach()
+    set(SOURCE "${OUT}")
+    expect("forms_${host}" states.purr
+        "states.purr:13:19: error: 'Calm' is given twice: give each state ${states}"
+        "states.purr:15:19: error: 'Furious' has the value of 'Angry', so the machine can't tell them apart: give each its own value in the enum")
+    expect("forms_${host}" unrun.purr
+        "unrun.purr:4:27: error: 'Idle' is restarted or read but never run, so its states never run"
+        "= note: ${run}"
+        "unrun.purr:5:24: error: 'Brain' is reset but never run, so its nodes never run")
+    expect("forms_${host}" shapes.purr
+        "shapes.purr:15:5: error: 'Mood' has no states: add ${empty} for each"
+        "shapes.purr:20:57: error: ${no_child} needs at least one child: with none, it never runs anything"
+        "shapes.purr:25:46: error: ${one_child} takes exactly one child: put several in a")
+endfunction()
+expect_forms(unity "once, with all of its methods" ".State(...)" "call 'Idle.Run(this)' each tick, from a [Simulate] method" Selector Cooldown)
+expect_forms(godot-csharp "once, with all of its methods" ".State(...)" "call 'Idle.Run(this)' each tick, from a [Simulate] method" Selector Cooldown)
+expect_forms(godot "one .state(...), with all of its functions" ".state(<value>, enter, simulate, exit)"
+    "call 'Idle.run(self)' each tick, from a simulated function" selector cooldown)
+expect_forms(web "one .state(...), with all of its methods" ".state(<value>, { enter, simulate, exit })"
+    "call 'Idle.run(this)' each tick, from a @simulate method" selector cooldown)
+expect_forms(unreal "once, with all of its methods" ".State(...)" "call 'Idle.Run(this)' each tick, from a SIMULATE method" Selector Cooldown)
+unset(purrc_extra)

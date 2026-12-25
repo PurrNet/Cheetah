@@ -1,0 +1,5 @@
+// expect: 'virtual' only works on a system, a view, a handler, a function or a method
+// expect: a scene can't be replaced
+virtual scene Arena { int round; }
+
+scene Main { }

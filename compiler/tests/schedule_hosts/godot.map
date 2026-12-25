@@ -1,0 +1,20 @@
+host	godot
+3	C:/Yard/mark.gd	2	1
+5	C:/Yard/mark.gd	4	1
+8	C:/Yard/turret.gd	2	1
+10	C:/Yard/turret.gd	4	1
+13	C:/Yard/mark.gd	6	1
+15	C:/Yard/turret.gd	7	1
+18	C:/Yard/turret.gd	8	2
+24	C:/Yard/turret.gd	10	1
+26	C:/Yard/turret.gd	11	2
+29	C:/Yard/turret.gd	13	1
+31	C:/Yard/turret.gd	14	2
+34	C:/Yard/mark.gd	8	1
+39	C:/Yard/mark.gd	11	1
+44		0	0
+name	Turret_Hit	Turret.hit
+name	Turret_Work	Turret.work
+name	Turret_Turn	Turret.turn
+name	Mark_Struck	Mark.struck_by
+name	Mark_Show	Mark.show_total

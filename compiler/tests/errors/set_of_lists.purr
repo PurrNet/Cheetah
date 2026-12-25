@@ -1,0 +1,3 @@
+// expect: a set's key can't be a list. Use an int, long, char, int2, int3, int4, enum, Entity, PlayerID or text
+scene Main { }
+component Paths { Set<List<int>> seen; }

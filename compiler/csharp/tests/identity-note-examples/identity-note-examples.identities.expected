@@ -1,0 +1,71 @@
+{ "version": 1, "assembly": "Game",
+  "identities": [
+    { "name": "Ball", "class": "Ball", "file": "Ball.cs", "line": 5, "transform": true,
+      "fields": [],
+      "requires": ["Body"],
+      "methods": [{ "purr": "Ball_Bounce", "method": "Bounce", "kind": "simulate", "line": 9 }],
+      "commands": [] },
+    { "name": "Body", "class": "Body", "file": "Body.cs", "line": 5, "transform": true,
+      "fields": [
+        { "name": "velocity", "key": "velocity", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "radius", "key": "radius", "kind": "state", "serialized": true, "shape": 1, "default": "20" }
+      ],
+      "requires": [],
+      "methods": [{ "purr": "Body_Move", "method": "Move", "kind": "simulate", "line": 12 }],
+      "commands": [] },
+    { "name": "Chaser", "class": "Chaser", "file": "Chaser.cs", "line": 5, "transform": true,
+      "fields": [
+        { "name": "target", "key": "target", "kind": "state", "serialized": true, "shape": 2 },
+        { "name": "speed", "key": "speed", "kind": "state", "serialized": true, "shape": 1 }
+      ],
+      "requires": [],
+      "methods": [{ "purr": "Chaser_Chase", "method": "Chase", "kind": "simulate", "line": 12 }],
+      "commands": [] },
+    { "name": "Clickable", "class": "Clickable", "file": "Clickable.cs", "line": 6, "transform": false,
+      "fields": [],
+      "requires": [],
+      "methods": [],
+      "commands": [{ "purr": "Clickable_Poison", "method": "Poison", "payload": [], "line": 11 }, { "purr": "Clickable_Cure", "method": "Cure", "payload": [], "line": 15 }] },
+    { "name": "Health", "class": "Health", "file": "Health.cs", "line": 6, "transform": false,
+      "fields": [
+        { "name": "value", "key": "value", "kind": "state", "serialized": true, "shape": 3, "default": "100" }
+      ],
+      "requires": [],
+      "methods": [{ "purr": "Health_Regenerate", "method": "Regenerate", "kind": "simulate", "line": 12 }, { "purr": "Health_Hurt", "method": "Hurt", "kind": "on", "line": 20 }],
+      "commands": [] },
+    { "name": "Player", "class": "Player", "file": "Player.cs", "line": 5, "transform": false,
+      "fields": [],
+      "requires": ["Body"],
+      "methods": [{ "purr": "Player_Steer", "method": "Steer", "kind": "simulate", "line": 9 }],
+      "commands": [] },
+    { "name": "Poisoned", "class": "Poisoned", "file": "Poisoned.cs", "line": 6, "transform": false,
+      "fields": [],
+      "requires": ["Health"],
+      "methods": [{ "purr": "Poisoned_Drain", "method": "Drain", "kind": "simulate", "line": 10 }],
+      "commands": [] },
+    { "name": "Turret", "class": "Turret", "file": "Turret.cs", "line": 5, "transform": false,
+      "fields": [
+        { "name": "target", "key": "target", "kind": "state", "serialized": true, "shape": 4 },
+        { "name": "power", "key": "power", "kind": "state", "serialized": true, "shape": 3 },
+        { "name": "reach", "key": "reach", "kind": "state", "serialized": true, "shape": 1 }
+      ],
+      "requires": [],
+      "methods": [{ "purr": "Turret_Shoot", "method": "Shoot", "kind": "simulate", "line": 13 }, { "purr": "Turret_Graze", "method": "Graze", "kind": "simulate", "line": 21 }],
+      "commands": [] }
+  ],
+  "shapes": [
+    { "form": "float2", "type": "float2", "cs": "UnityEngine.Vector2" },
+    { "form": "number", "type": "float" },
+    { "form": "entity", "type": "Entity", "of": "Body" },
+    { "form": "number", "type": "int" },
+    { "form": "entity", "type": "Entity", "of": "Health" }
+  ],
+  "enums": [],
+  "clipEvents": [
+    { "function": "Hit", "type": "Hit", "float": null, "int": "damage", "string": null }
+  ],
+  "classes": [
+    { "name": "Game", "class": "Game", "file": "Game.cs", "line": 5, "methods": [{ "purr": "Game_Join", "method": "Join", "kind": "on", "line": 9 }], "commands": [] },
+    { "name": "Rules", "class": "Rules", "file": "Rules.cs", "line": 5, "methods": [{ "purr": "Rules_Ring", "method": "Ring", "kind": "simulate", "line": 9 }], "commands": [] },
+    { "name": "Support", "class": "Support", "file": "Support.cs", "line": 35, "methods": [{ "purr": "Support_Setup", "method": "Setup", "kind": "on", "line": 38 }], "commands": [] }
+  ] }

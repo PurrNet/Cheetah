@@ -1,0 +1,58 @@
+settings
+{
+    title = "Interface lists";
+    tickRate = 30;
+    maxPlayers = 1;
+}
+
+component Den
+{
+    int howls;
+}
+
+scene Main { }
+
+event(EarlySpawned) Game_Setup(with Main)
+{
+    Spawn(Pack);
+    Spawn(Den);
+}
+
+component Pack
+{
+    List<Entity<Pack>> packs = [];
+    List<Entity<Den>> dens = [];
+    List<Entity> howlers = [];
+    Entity leader;
+    Entity second;
+    local Entity heard;
+    int counted;
+}
+
+[Tick]
+system Pack_Count(mut Pack pack, mut World world)
+{
+    pack.counted = pack.packs.count + pack.dens.count + pack.howlers.count;
+    if (IHowl_has(pack.leader, world)) IHowl_Howl_any(pack.leader, world);
+    if (IHowl_has(pack.second, world)) IHowl_Howl_any(pack.second, world);
+}
+
+void Den_Howl(mut Den den)
+{
+    den.howls += 1;
+}
+
+// `IHowl.Howl` called through a reference: the body that runs for the entity's class
+void IHowl_Howl_any(Entity self, mut World world)
+{
+    world.Edit<Den>(Entity<Den>(self), den)
+    {
+        Den_Howl(den);
+    }
+}
+
+// Whether the entity is an `IHowl`: whether it has the class that implements it
+bool IHowl_has(Entity self, World world)
+{
+    return world.Has<Den>(self);
+}

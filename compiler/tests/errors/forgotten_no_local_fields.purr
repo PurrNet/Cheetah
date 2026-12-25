@@ -1,0 +1,11 @@
+// expect: 'Body' has no local fields, so Forgotten is never sent for it
+scene Main { }
+
+component Body
+{
+    float3 pos;
+}
+
+local event(Forgotten) Free(Body body)
+{
+}

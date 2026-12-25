@@ -1,0 +1,239 @@
+<!-- Written by the framework's docs tool from its shared page physics2d.md: edit that page and write it again, not this file. -->
+
+# 2D physics
+
+A 2D game's match has a 2D physics of its own (the Box2D package): bodies that move in x and y and turn about z,
+the same on every machine, rolled back and replayed with the match, and checked every tick. Bodies, colliders,
+queries, touches, joints and layers are what they are in [3D physics](physics.md), with 2D's shapes: boxes, circles,
+capsules, polygons and edges. This page says what 2D has of its own.
+
+You make the bodies with Godot's 2D nodes, as for [3D](physics.md): extend `SimulatedRigidBody2D`,
+`SimulatedAnimatableBody2D`, `SimulatedCharacterBody2D` or `SimulatedArea2D`, add `CollisionShape2D` and
+`CollisionPolygon2D` children, and set the Inspector as usual. Plain `StaticBody2D` and `TileMapLayer` nodes of your
+main scene are in the match by themselves. A game has 2D physics or 3D, not both. **Distances are pixels, as in
+Godot**: 100 pixels are a meter, and gravity is the project's 2D gravity (980 pixels a second squared, downward). A
+place and a rotation are Godot's, y down.
+
+## Bodies and colliders
+
+```csharp
+public partial class Jumper : SimulatedRigidBody2D
+{
+    public bool WantsToJump;
+
+    [Simulate]
+    void Jump()
+    {
+        if (WantsToJump)
+            ApplyCentralImpulse(Vector2.Up * 500f);
+    }
+}
+```
+
+### What the match takes of Godot's 2D nodes
+
+| In Godot | In the match |
+|---|---|
+| A script that extends `SimulatedRigidBody2D`, `SimulatedAnimatableBody2D`, `SimulatedCharacterBody2D`, `SimulatedArea2D` | A dynamic body, a kinematic one, a character (A character, below), a trigger |
+| `RigidBody2D`, `AnimatableBody2D`, `StaticBody2D` with no script; a frozen `RigidBody2D` | Dynamic, kinematic, static; static or kinematic by its **Freeze Mode**. One that moves is shown by its node |
+| `RectangleShape2D`, `CircleShape2D`, `CapsuleShape2D` | A box, a circle, a capsule |
+| `ConvexPolygonShape2D`, `CollisionPolygon2D` in Solids mode | A polygon: a concave outline cut into convex pieces, each over 8 points a fan of polygons |
+| `ConcavePolygonShape2D`, `SegmentShape2D`, `CollisionPolygon2D` in Segments mode | A segment each, the last back to the first for a polygon's outline |
+| A second shape of a kind | One more part of the body |
+| The node's scale and the shape's | Baked into the points: a box's size by each axis, a circle's radius by the larger, a capsule's by x |
+| The body's **Mass** | Spread over its solid shapes by their area |
+| **Linear** and **Angular Damp**, Combine or Replace | The project's default (0.1 and 1) plus the body's, or the body's |
+| **Linear** and **Angular Velocity**, **Gravity Scale**, **Lock Rotation**, **Continuous CD**, **Can Sleep** off, **Sleeping** | What it starts at, the same scale, no turn, swept against every body, never sleeps, starts asleep |
+| A `PhysicsMaterial`'s **Friction** and **Bounce** (with none, a friction of 1) | The same, on each shape |
+| A `TileMapLayer` whose TileSet has a physics layer | A static body of that layer and mask. Tiles whose one polygon is the whole square are merged into as few boxes as rows and columns allow; every other tile's polygons are their own, turned and flipped as the cell is |
+| **One Way Collision**, on a shape or a tile's polygon | A one-way shape (One-way platforms, below) |
+| **Collision Layer** and **Collision Mask** | The same, met by Godot's rule, as in [3D](physics.md) |
+
+A rigid body's own code reads and sets `linear_velocity`, `angular_velocity`, `rotation` and its place, pushes it by
+`apply_central_impulse`, `apply_impulse(j, at)`, `apply_central_force`, `apply_force(f, at)`, `apply_torque` and
+`apply_torque_impulse` (a force lasts the tick's step, as Godot's), and sets its layers as in 3D. In C# they are
+`LinearVelocity`, `ApplyCentralImpulse` and the others. Another node's rigid body is pushed the same way.
+Drive an animatable body by its position and rotation. Its motion during the physics step can push rigid bodies
+and carry them by friction. A crate can slip as the platform accelerates or reverses. Let friction move the crate
+instead of adding the platform's displacement to it each tick. The platform has no rigid body velocity or impulse members.
+
+**Refused, each with what to do:** a `WorldBoundaryShape2D` (PGD0087: a floor as wide as the level does it), a
+`SeparationRayShape2D`; a body's own center of mass (Custom) or inertia, a **Constant Force** or **Torque** (PGD0092); a force or impulse on another class,
+or with arguments that aren't Godot's (PGD0094); `rotation_degrees`, `transform` or `scale` of a body, and a
+character's `linear_velocity` (PGD0015); a joint of another class, a spring of no stiffness or between bodies none of
+which moves, a pin's limit whose lower is above its upper (PGD0075); a joint whose Node A or B isn't a body (PGD0076); a 3D query or shape in a 2D game (PGD0077,
+PGD0089); a game with 2D bodies and 3D ones (PGD0091; PGC0002 in C#).
+
+To drive a platform that has no script, declare `[Export] public AnimatableBody2D Deck;` on the
+simulated controller and assign the platform in the Inspector. In a simulated method, use
+`Deck.GlobalPosition += new Vector2(dx, 0f);` where `dx` is the horizontal distance in pixels
+for this tick. To check the grip, compare how far the crate slips relative to the deck with
+its usual friction and with zero friction.
+
+## One-way platforms
+
+A one-way platform lets a body jump up through it from below and stands it on top. One that stops inside it falls
+back through. What a touch was let through is part of the match, so a rollback in the middle of a jump plays it again
+the same, and the platform moves and turns with its body.
+
+Tick **One Way Collision** on a `CollisionShape2D`, a `CollisionPolygon2D` or a tile's polygon: the shape is solid
+from its node's -Y (against its direction, as Godot 4.7 has it), and lets bodies through from below and from the
+sides. A character's moves and the queries pass through one-way shapes as bodies do. **One Way Collision Margin** isn't
+read: the match's physics holds a touch off in its own way.
+
+## Joints
+
+Add Godot's 2D joints to your scene. Set Node A and Node B to bodies in that scene, or leave one empty to
+anchor the other body to the world. The build reads the joints and their settings from the scene. To bring
+in a joint during play, instantiate a packed scene with a simulated root containing the joint and its bodies. Simulated code
+can't add, remove or retarget an individual joint on existing bodies.
+
+| Joint | In the match |
+|---|---|
+| `PinJoint2D` | A hinge where the pin is, with its **Angular Limit** and **Motor** |
+| `GrooveJoint2D` | Body B slides along the joint's y, from 0 to the **Length**, its anchor at the **Initial Offset** along it |
+| `DampedSpringJoint2D` | A spring from the joint on A to **Length** along its y on B: its **Rest Length**, **Stiffness** and **Damping**, sprung as stiffly as Godot's for the bodies' masses |
+
+## Queries
+
+```csharp
+public partial class Stomper2D : SimulatedRigidBody2D
+{
+    public bool Grounded;
+
+    [Simulate]
+    void Look()
+    {
+        var space = GetWorld2D().DirectSpaceState;
+        var query = PhysicsRayQueryParameters2D.Create(Position, Position + Vector2.Down * 110f);
+        var hit = space.IntersectRay(query);
+        Grounded = hit.Count > 0;
+    }
+}
+```
+
+Rays and shape queries are 3D's ([Queries](physics.md)) with 2D's names: `get_world_2d().direct_space_state`,
+`PhysicsRayQueryParameters2D`, `PhysicsShapeQueryParameters2D` with a `CircleShape2D`, `RectangleShape2D` or
+`CapsuleShape2D` made in the function, and a `transform` of `global_transform` or `Transform2D(angle, at)` (in C#
+`GetWorld2D().DirectSpaceState`, `IntersectRay`, `IntersectShape`), and `cast_motion` (`CastMotion`) with a `motion` set. A shape made with no size has Godot's: a circle of
+radius 10, a rectangle 20 by 20, a capsule of radius 10 and height 30.
+
+## Layers
+
+A 2D body's **Collision Layer** and **Collision Mask** are read and set as in [3D](physics.md): `collision_layer`,
+`collision_mask`, `set_collision_layer_value` and `set_collision_mask_value` (in C# `CollisionLayer` and the others).
+
+One `CollisionShape2D` or `CollisionPolygon2D` goes off and on by its `disabled`, as in 3D
+([A collider turned off](physics.md)).
+
+For one-sided contacts with runtime layer changes, see the [Area query limits](physics.md#layers).
+
+## Touches
+
+```csharp
+public partial class Pickup : SimulatedArea2D
+{
+    public bool Taken;
+
+    [On<Events.Touched2D>]
+    void OnTouched(Events.Touched2D t)
+    {
+        if (Taken) return;
+        if (t.Other is Jumper)
+        {
+            Taken = true;
+            QueueFree();
+        }
+    }
+}
+```
+
+A body or an area hears `[On<Events.Touched2D>]` and `[On<Events.Parted2D>]`: `t.Other` is the node it touched (a
+`Node2D`), `t.Trigger` whether an area's. `[On<Events.Hit2D>]` is for two bodies that meet faster than 100 pixels a
+second, as in 3D: `h.Other`, `h.Point`, `h.Speed`, and `h.Normal`, which in 2D is the way from this body to the other.
+An `Area2D` with no script isn't in the match; a simulated one's **Monitoring** and **Monitorable** are off in Godot,
+which the match does the work of.
+
+## A character
+
+Extend `SimulatedCharacterBody2D`, set `velocity` and call `move_and_slide()`, as Godot's platformer template does:
+
+```csharp
+public partial class Walker2D : SimulatedCharacterBody2D
+{
+    public float Speed = 300f;
+    public bool OnGround;
+
+    [Simulate]
+    void Step()
+    {
+        var vel = Velocity;
+        if (!IsOnFloor()) vel += GetGravity() * Match.DeltaTime;
+        vel.X = Speed;
+        Velocity = vel;
+        MoveAndSlide();
+        OnGround = IsOnFloor();
+    }
+}
+```
+
+It moves as a 3D character does ([A character](physics.md)): its one rectangle, circle or capsule is cast along
+`velocity * delta` and slid along what it met, up to **Max Slides** times; a floor, a wall or a ceiling by **Floor Max
+Angle** against **Up Direction**; put back down within **Floor Snap Length**; carried by what it stands on, and keeping
+that speed as it jumps off (`get_platform_velocity()`). `get_gravity()` is the project's 2D gravity, whatever an area
+sets. `is_on_floor()`, `is_on_wall()`, `is_on_ceiling()` and their `_only` forms, `get_floor_normal()`,
+`get_wall_normal()`, `get_slide_collision_count()`, `get_slide_collision(i)`,
+`get_last_slide_collision()` (a `KinematicCollision2D`), `get_real_velocity()`, `get_last_motion()` and
+`move_and_collide(motion)` work as in Godot, and so does **Floating** motion mode. It pushes the bodies it walks into.
+
+A collision's `get_collider_velocity`, `get_depth`, shapes and ids, and `move_and_collide`'s later arguments, are
+refused (PGD0093), as are `move_and_slide()` and the others on another class, and a character whose shape isn't one
+rectangle, circle or capsule. **Platform On Leave** and the platforms' **Floor** and **Wall Layers** are Godot's
+defaults, whatever the node says.
+
+## Hitting what a player saw
+
+As in [3D](physics.md): keep a history of the bodies that can be shot, and cast the shot in the world as its owner saw
+it. Bodies with no history stay solid, so a shot can't pass through walls.
+
+```csharp
+[assembly: Settings(maxRewind = 0.5f)]
+
+public partial class Gunner : SimulatedRigidBody2D
+{
+    public bool HitAny;
+
+    [Simulate]
+    void Fire()
+    {
+        var space = Simulated.Rewind2D();
+        var shot = space.IntersectRay(PhysicsRayQueryParameters2D.Create(Position, Position + Vector2.Right * 5000f));
+        HitAny = shot.Count > 0;
+    }
+}
+```
+
+Tick **Rewind** in the Inspector of each body that can be shot (or set `Rewind = true` in its code).
+`Simulated.Rewind2D()` gives a space that casts at the owner's view time; where that is too long ago, it meets nothing.
+
+## Where it behaves differently from Godot
+
+- **100 pixels are a meter** to the match's physics, whose slop (half a pixel), speeds at rest and greatest speed are
+  a meter's. A Godot 2D game's bodies are tens of pixels, which suits it.
+- **A character keeps a pixel** from what it stands on and walks into, where Godot's keeps its **Safe Margin** (0.08);
+  a character that starts in something, or touching it, first goes the shortest way out, half of it a tick (in the Floating motion mode, back the way it came).
+  Movement meets the character's own collision mask, as code changes it too.
+- **Moving a lift by writing its position** places it at the next position each tick. Rigid cargo can slip
+  through a thin lift if the lift moves farther each tick than the solver can push the cargo out. Try a
+  thicker platform or less travel per tick. Continuous collision detection on the cargo cannot reconstruct
+  the lift's path between position writes. Test the load separately from a character riding the lift.
+- **Friction and bounce mix another way**: friction as the square root of the two multiplied (Godot's takes the
+  lesser), bounce as the greater (Godot's adds them, up to 1).
+- **Damping** slows a body by `v / (1 + c dt)` where Godot's slows it by `v (1 - c dt)`, and the physics takes four
+  steps a tick.
+- **A body's center of mass is where its shapes are**, as Godot's Auto.
+- **A `TileMapLayer`'s tiles are merged only where a tile's one polygon is its whole square**, in a square TileSet;
+  isometric and hexagonal sets' tiles are each their own. Whole-square one-way tiles are merged along a row only.
+- **A 2D node's `hidden` signal** is sent as the entity goes, as the 3D bases' is; Godot also sends it as the node is
+  hidden.
+- **The runner freezes each `RigidBody2D` it shows** and sets each node's place from its body.

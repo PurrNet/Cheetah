@@ -1,0 +1,12 @@
+// expect: a local event's handler can't query 'Body', which is match state
+component Body { float x; }
+component Box
+{
+    float3 pos;
+    local int bakes;
+}
+scene Main { }
+local event(Forgotten) Free(Box box, query (Body body) bodies)
+{
+    foreach (var row in bodies) Debug.Log($"{row.body.x + box.bakes}");
+}

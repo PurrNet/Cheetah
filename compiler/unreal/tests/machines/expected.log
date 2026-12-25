@@ -1,0 +1,13 @@
+0 patrol 1
+1 patrol 2
+2 patrol 3
+3 shout
+3 chase, 0 in it, at 10
+3 fume
+4 chase, 1 in it, at 20
+5 chase, 2 in it, at 30
+6 calm
+6 swing 1, 0 in it
+7 swing 2, 1 in it
+8 swing 3, 0 in it
+9 swing 4, 1 in it

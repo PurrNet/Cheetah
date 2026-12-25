@@ -1,0 +1,3 @@
+// expect: only the engine sends 'Hidden'
+scene Main { }
+system Incorrect() { Send(Hidden { }); }

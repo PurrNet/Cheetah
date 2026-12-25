@@ -1,0 +1,7 @@
+// expect: 'previous' only works on a query's binding, and this is the code's own parameter
+// expect: use a query: 'system Name(mut Body body, query (previous Body other) others) { ... }'
+component Body { float3 position; }
+scene Main { }
+system Look(previous Body body)
+{
+}

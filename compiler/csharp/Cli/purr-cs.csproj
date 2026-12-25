@@ -1,0 +1,42 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <!-- Shipped in purr's package for Godot C#, whose developer may have only a newer .NET -->
+    <RollForward>Major</RollForward>
+    <!-- A run is a second or two at each save: too short to pay for a thread that collects beside it, or for counting
+         what runs to compile it better (a tenth of an edit) -->
+    <ConcurrentGarbageCollection>false</ConcurrentGarbageCollection>
+    <TieredPGO>false</TieredPGO>
+    <LangVersion>12.0</LangVersion>
+    <Nullable>disable</Nullable>
+    <AssemblyName>purr-cs</AssemblyName>
+    <RootNamespace>PurrNet.Cheetah.CSharp.Cli</RootNamespace>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- project.godot, read as the analyzer reads it -->
+    <Compile Include="../Analyzer/GodotProjectFile.cs" Link="Shared/GodotProjectFile.cs" />
+    <!-- Which lowering an assembly is of, read as Unity's editor reads it (KeptTest.cs) -->
+    <Compile Include="../../../unity/dev.purrnet.cheetah/Editor/CodeGen/AssemblyKey.cs" Link="Shared/AssemblyKey.cs" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- Compiled into a test's C# when it is run as plain C# (PlainRun.cs), not into purr-cs -->
+    <Compile Remove="Plain/**" />
+    <EmbeddedResource Include="Plain/UnityMath.cs" LogicalName="UnityMath.cs" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="../Lowering/PurrNet.Cheetah.CSharp.csproj" />
+    <ProjectReference Include="../CodeFixes/PurrNet.Cheetah.CSharp.CodeFixes.csproj" />
+    <ProjectReference Include="../Porter/PurrNet.Cheetah.CSharp.Porter.csproj" />
+    <!-- Copied beside purr-cs: the assemblies game C# compiles against. -->
+    <ProjectReference Include="../Api/PurrNet.Cheetah.Api.csproj" />
+    <ProjectReference Include="../GodotStubs/GodotStubs.csproj" Aliases="godotstubs" />
+    <ProjectReference Include="../GodotApi/PurrNet.Cheetah.Godot.Api.csproj" Aliases="godotapi" />
+    <ProjectReference Include="../UnityStubs/UnityStubs.csproj" />
+    <ProjectReference Include="../MathematicsStubs/MathematicsStubs.csproj" />
+    <ProjectReference Include="../PurrNetStubs/PurrNetStubs.csproj" />
+    <!-- ...and the runner plain C# names, copied beside it but not compiled against (RuntimeStubs.csproj says why) -->
+    <ProjectReference Include="../RuntimeStubs/RuntimeStubs.csproj" ReferenceOutputAssembly="false" OutputItemType="Content" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

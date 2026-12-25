@@ -1,0 +1,136 @@
+using Box3D;
+
+// Characters moved by code (mover_test.c): each walker is a CharacterController's capsule on a kinematic body, walked
+// along +x at 6 m/s in a lane of its own, ten meters apart along z, as Unity's CharacterController.Move walks one: a
+// move along the floor, then one of its fall, the way a Unity script makes them. Its body is sent where it got to (a
+// Target), and the next tick's moves start there. In the lanes: nothing; a wall; ground at 30 degrees, under the
+// limit, and at 60, over it; a step under the step offset and one over it; a ledge it walks off; a kinematic box
+// sent into one that stands; a dynamic box in the way. Three more have what isn't a size or a motion: a NaN motion, a
+// radius under 0, and a height under twice the radius. And four more: one walked by SimpleMove from a meter up, which
+// gravity takes; one that's off, one that lets bodies through, and one that stands, a box dropped on each.
+scene Main { }
+
+singleton Mover
+{
+    Entity floor;
+    Entity pusher; // The kinematic box sent into the walker that stands, 5 cm along -x a tick from tick 30 to 69
+    Entity box;    // The dynamic box in a walker's way
+    List<Entity> walkers;
+    List<Entity> dropped; // The boxes dropped on the walker that's off, the one that lets bodies through, the one that stands
+    int tick;
+}
+
+component Walker
+{
+    float3 heading; // Where it walks, along the floor: none for one that stands
+    float fall;     // Its speed up, which gravity takes
+    bool broken;    // Its motion isn't a number
+    bool simple;    // Walked by SimpleMove, which keeps its fall
+    int along;      // What its move along the floor touched (its CollisionFlags), which the move of its fall then says for itself
+}
+
+component Pushes { }
+
+event(EarlySpawned) Setup(with Main, mut Mover mover)
+{
+    mover.floor = Spawn(Body { type = BodyType.Static, position = float3(0, -0.5, 0) }, Box { size = float3(100, 1, 200) });
+    // The wall, at z -50: its face at x 2.9
+    Spawn(Body { type = BodyType.Static, position = float3(3, 1.5, -50) }, Box { size = float3(0.2, 3, 4) });
+    // Ground at 30 degrees, z -40, from x 4.8 at the floor, and at 60 degrees, z -30, from x 4.885
+    Spawn(Body { type = BodyType.Static, position = float3(5, 0, -40), rotation = quaternion.AxisAngle(float3(0, 0, 1), Math.Radians(30)) },
+          Box { size = float3(12, 0.2, 4) });
+    Spawn(Body { type = BodyType.Static, position = float3(5, 0, -30), rotation = quaternion.AxisAngle(float3(0, 0, 1), Math.Radians(60)) },
+          Box { size = float3(12, 0.2, 4) });
+    // A step 0.25 high from x 2, z -20, and one 0.5 high, z -10
+    Spawn(Body { type = BodyType.Static, position = float3(4, 0.125, -20) }, Box { size = float3(4, 0.25, 4) });
+    Spawn(Body { type = BodyType.Static, position = float3(4, 0.25, -10) }, Box { size = float3(4, 0.5, 4) });
+    // A ledge 2 m high to x 2, z 0, that its walker starts on
+    Spawn(Body { type = BodyType.Static, position = float3(0, 1, 0) }, Box { size = float3(4, 2, 4) });
+    mover.pusher = Spawn(Body { type = BodyType.Kinematic, position = float3(2, 0.5, 10) }, Box { size = float3(1, 1, 4) }, Target, Pushes);
+    mover.box = Spawn(Body { position = float3(3, 0.5, 20) }, Box { size = float3(1, 1, 1) });
+
+    float3 along = float3(1, 0, 0);
+    // 0: nothing in its way
+    mover.walkers.Add(Spawn(Body { type = BodyType.Kinematic, position = float3(0, 0.08, -60) }, Capsule { offset = float3(0, 1, 0) },
+                            CharacterController, Target, Walker { heading = along }));
+    // 1: the wall
+    mover.walkers.Add(Spawn(Body { type = BodyType.Kinematic, position = float3(0, 0.08, -50) }, Capsule { offset = float3(0, 1, 0) },
+                            CharacterController, Target, Walker { heading = along }));
+    // 2: 30 degrees
+    mover.walkers.Add(Spawn(Body { type = BodyType.Kinematic, position = float3(0, 0.08, -40) }, Capsule { offset = float3(0, 1, 0) },
+                            CharacterController, Target, Walker { heading = along }));
+    // 3: 60 degrees
+    mover.walkers.Add(Spawn(Body { type = BodyType.Kinematic, position = float3(0, 0.08, -30) }, Capsule { offset = float3(0, 1, 0) },
+                            CharacterController, Target, Walker { heading = along }));
+    // 4: the low step
+    mover.walkers.Add(Spawn(Body { type = BodyType.Kinematic, position = float3(0, 0.08, -20) }, Capsule { offset = float3(0, 1, 0) },
+                            CharacterController, Target, Walker { heading = along }));
+    // 5: the high step
+    mover.walkers.Add(Spawn(Body { type = BodyType.Kinematic, position = float3(0, 0.08, -10) }, Capsule { offset = float3(0, 1, 0) },
+                            CharacterController, Target, Walker { heading = along }));
+    // 6: the ledge
+    mover.walkers.Add(Spawn(Body { type = BodyType.Kinematic, position = float3(0, 2.08, 0) }, Capsule { offset = float3(0, 1, 0) },
+                            CharacterController, Target, Walker { heading = along }));
+    // 7: stands where the kinematic box comes
+    mover.walkers.Add(Spawn(Body { type = BodyType.Kinematic, position = float3(0, 0.08, 10) }, Capsule { offset = float3(0, 1, 0) },
+                            CharacterController, Target, Walker { heading = float3(0, 0, 0) }));
+    // 8: the dynamic box
+    mover.walkers.Add(Spawn(Body { type = BodyType.Kinematic, position = float3(0, 0.08, 20) }, Capsule { offset = float3(0, 1, 0) },
+                            CharacterController, Target, Walker { heading = along }));
+    // 9: a motion that isn't a number
+    mover.walkers.Add(Spawn(Body { type = BodyType.Kinematic, position = float3(0, 0.08, 30) }, Capsule { offset = float3(0, 1, 0) },
+                            CharacterController, Target, Walker { heading = along, broken = true }));
+    // 10: a radius under 0
+    mover.walkers.Add(Spawn(Body { type = BodyType.Kinematic, position = float3(0, 0.08, 40) }, Capsule { radius = -1, offset = float3(0, 1, 0) },
+                            CharacterController, Target, Walker { heading = along }));
+    // 11: shorter than it's wide
+    mover.walkers.Add(Spawn(Body { type = BodyType.Kinematic, position = float3(0, 0.08, 50) }, Capsule { height = 0.5, offset = float3(0, 0.5, 0) },
+                            CharacterController, Target, Walker { heading = along }));
+    // 12: SimpleMove, from a meter over the floor
+    mover.walkers.Add(Spawn(Body { type = BodyType.Kinematic, position = float3(0, 1.08, 60) }, Capsule { offset = float3(0, 1, 0) },
+                            CharacterController, Target, Walker { heading = along, simple = true }));
+    // 13: off, 14: lets bodies through, 15: stands; a box dropped on each from 4 m
+    mover.walkers.Add(Spawn(Body { type = BodyType.Kinematic, position = float3(0, 0.08, 70) }, Capsule { offset = float3(0, 1, 0) },
+                            CharacterController { enabled = false }, CollisionFilter, Target, Walker));
+    mover.walkers.Add(Spawn(Body { type = BodyType.Kinematic, position = float3(0, 0.08, 80) }, Capsule { offset = float3(0, 1, 0) },
+                            CharacterController { detectCollisions = false }, CollisionFilter, Target, Walker));
+    mover.walkers.Add(Spawn(Body { type = BodyType.Kinematic, position = float3(0, 0.08, 90) }, Capsule { offset = float3(0, 1, 0) },
+                            CharacterController, CollisionFilter, Target, Walker));
+    for (int i = 0; i < 3; i++) mover.dropped.Add(Spawn(Body { position = float3(0, 4, 70 + 10 * i) }, Box { size = float3(1, 1, 1) }));
+}
+
+[Before(PhysicsStages.Step)]
+system Count(mut Mover mover)
+{
+    mover.tick += 1;
+}
+
+// As the brief's Unity script: grounded and falling, it's held to the ground; a move along the floor, then its fall
+[Before(PhysicsStages.Step)]
+system Walk(Physics physics, Time time, mut Walker walker, mut CharacterController controller, Capsule capsule, Body body, mut Target target)
+{
+    if (walker.simple)
+    {
+        target.position = physics.SimpleMove(controller, capsule, body.position, walker.heading * 6, time.dt);
+        target.moves = true;
+        return;
+    }
+    if ((controller.collisionFlags & 4) != 0 && walker.fall < 0) walker.fall = -2;
+    float3 along = walker.broken ? float3(0.0 / 0.0, 0, 0) : walker.heading * 6 * time.dt;
+    mut float3 at = physics.Move(controller, capsule, body.position, along, time.dt);
+    walker.along = controller.collisionFlags;
+    at = physics.Move(controller, capsule, at, float3(0, walker.fall * time.dt, 0), time.dt);
+    walker.fall += -20 * time.dt;
+    target.position = at;
+    target.moves = true;
+}
+
+[Before(PhysicsStages.Step)]
+system Push(Mover mover, Body body, mut Target target, with Pushes)
+{
+    if (mover.tick >= 30 && mover.tick < 70)
+    {
+        target.position = body.position + float3(-0.05, 0, 0);
+        target.moves = true;
+    }
+}

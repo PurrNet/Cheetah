@@ -1,0 +1,4 @@
+// expect: ViewTime is read-only
+settings { maxRewind = 1; }
+input I { bool jump; Extrapolate() { viewTime.valid = true; } }
+scene Main { }

@@ -1,0 +1,16 @@
+component Leaf
+{
+    float drift;
+}
+
+system Wind_Blow(mut Leaf leaf)
+{
+    leaf.drift += 1;
+}
+
+system Wind_Gusts_Blow(mut Leaf leaf)
+{
+    leaf.drift += 5;
+}
+
+scene Main { }

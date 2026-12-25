@@ -1,0 +1,21 @@
+src/seeker.ts:56: Seeker.reads: 'this.target' may have no Health here. If so, this read gives zeros and logs an error once. Test it first: if (!this.target?.alive) return;
+src/seeker.ts:58: Seeker.changes: 'this.target' may have no Health here. If so, this change does nothing and logs an error once. Test it first: if (!this.target?.alive) return;
+src/seeker.ts:59: Seeker.changes: 'this.spare' may have no Health here. If so, this change does nothing and logs an error once. Test it first: if (!this.spare?.alive) return;
+src/seeker.ts:61: Seeker.calls: 'this.target' may have no Health here. If so, hurt doesn't run and logs an error once. Test it first: if (!this.target?.alive) return;
+src/seeker.ts:62: Seeker.asks: 'this.target' may have no Health here. If so, lives runs on a Health of zeros and logs an error once. Test it first: if (!this.target?.alive) return;
+src/seeker.ts:63: Seeker.chain: 'this.target' may have no Health here. If so, this read gives zeros and logs an error once. Test it first: if (!this.target?.alive) return;
+src/seeker.ts:63: Seeker.chain: 'this.target.next' may have no Health here. If so, this read gives zeros and logs an error once. Test it first: if (!this.target.next?.alive) return;
+src/seeker.ts:65: Seeker.elements: 'each' may have no Health here. If so, this read gives zeros and logs an error once. Test it first: if (!each?.alive) continue;
+src/seeker.ts:66: Seeker.elements: 'this.all[i]' may have no Health here. If so, this read gives zeros and logs an error once. Test it first: if (!this.all[i]?.alive) continue;
+src/seeker.ts:68: Seeker.places: 'this.target' may have no Health here. If so, this read gives zeros and logs an error once. Test it first: if (!this.target?.alive) return;
+src/seeker.ts:69: Seeker.turns: 'this.target' may have no Health here. If so, this read gives zeros and logs an error once. Test it first: if (!this.target?.alive) return;
+src/seeker.ts:70: Seeker.moves: 'this.target' may have no Health here. If so, this change does nothing and logs an error once. Test it first: if (!this.target?.alive) return;
+src/seeker.ts:73: Seeker.kept: 'now' may have no Health here. If so, this read gives zeros and logs an error once. Test it first: if (!now?.alive) return;
+src/seeker.ts:76: Seeker.compared: 'this.target' may have no Health here. If so, this read gives zeros and logs an error once. Test it first: if (!this.target?.alive) return;
+src/seeker.ts:77: Seeker.destroys: 'this.target' may have no Health here. If so, this destroys nothing and logs an error once. Test it first: if (!this.target?.alive) return;
+src/seeker.ts:79: Seeker.hangs: 'this.target' may have no Health here. If so, this change does nothing and logs an error once. Test it first: if (!this.target?.alive) return;
+src/seeker.ts:80: Seeker.hangs: 'this.spare' may have no Health here. If so, this gives it no parent and logs an error once. Test it first: if (!this.spare?.alive) return;
+src/seeker.ts:83: Seeker.hides: 'this.target' may have no Health here. If so, this change does nothing and logs an error once. Test it first: if (!this.target?.alive) return;
+src/seeker.ts:84: Seeker.hides: 'this.spare' may have no Health here. If so, this change does nothing and logs an error once. Test it first: if (!this.spare?.alive) return;
+src/seeker.ts:86: Seeker.shows: 'this.target' may have no Health here. If so, this change does nothing and logs an error once. Test it first: if (!this.target?.alive) return;
+src/seeker.ts:191: Seeker.worth: 'this.spare' may have no Health here. If so, this read gives zeros and logs an error once. Test it first: if (this.spare?.alive) { ... }

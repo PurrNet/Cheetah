@@ -1,0 +1,249 @@
+settings
+{
+    title = "A set and a list, and a list from a place on";
+    tickRate = 30;
+    maxPlayers = 2;
+}
+
+scene Main { }
+
+event(EarlySpawned) Game_Setup(with Main)
+{
+    Spawn(Pools);
+}
+
+component Pools
+{
+    Set<int> owned = [];
+    Set<int> other = [];
+    List<int> values = [];
+    List<int> fixedValues = [3, 1, 4, 1, 5, 9];
+    int ticks;
+    int state;
+    int withSet;
+    int withList;
+    int shared;
+    int places;
+    int past;
+}
+
+[Tick]
+system Pools_Tick(mut Pools pools)
+{
+    pools.ticks++;
+    int size = pools.ticks % 4 == 0 ? 40 : pools.ticks % 4 * 7;
+    pools.owned.Clear();
+    pools.other.Clear();
+    pools.values.Clear();
+    for (int i = 0; i < size; i++) pools.owned.Add(i % 25);
+    for (int i = size - 1; i >= 0; i--) pools.other.Add(i % 25);
+    for (int i = 0; i < size; i++) pools.values.Add(i * 3 % 25);
+    mut int turn = Pools_Roll(pools, 5);
+    if (turn == 1) pools.other.Add(90);
+    if (turn == 2) pools.other.Remove(3);
+    if (turn == 3)
+    {
+        pools.other.Remove(1);
+        pools.other.Add(91);
+    }
+    turn = Pools_Roll(pools, 4);
+    if (turn == 1) pools.values.Add(92);
+    if (turn == 2) pools.values.RemoveAt(0);
+    if (turn == 3) pools.owned.Add(93);
+    pools.withSet = (pools.withSet * 37 + Pools_Bits(SetEquals(pools.owned, pools.other), SetIsSubsetOf(pools.owned, pools.other), SetIsSupersetOf(pools.owned, pools.other), SetIsProperSubsetOf(pools.owned, pools.other), SetIsProperSupersetOf(pools.owned, pools.other))) % 100003;
+    pools.withList = (pools.withList * 37 + Pools_Bits(SetEquals(pools.owned, pools.values), SetIsSubsetOf(pools.owned, pools.values), SetIsSupersetOf(pools.owned, pools.values), SetIsProperSubsetOf(pools.owned, pools.values), SetIsProperSupersetOf(pools.owned, pools.values))) % 100003;
+    pools.withList = (pools.withList * 3 + (SetEquals(pools.owned, Pools_Made(size)) ? 1 : 0) + (SetIsProperSubsetOf(pools.other, Pools_Made(30)) ? 2 : 0)) % 100003;
+    for (int i = 0; i < 3; i++) pools.values.Remove(Pools_Roll(pools, 25));
+    mut Set<int> shared = [];
+    if (pools.values.count > 16) shared = SetMet(pools.other, pools.values);
+    mut List<int> gone = [];
+    foreach (var key2 in pools.other)
+    {
+        if (!(pools.values.count > 16 ? shared.Has(key2) : pools.values.Contains(key2))) gone.Add(key2);
+    }
+    foreach (var key2 in gone) pools.other.Remove(key2);
+    mut Set<int> shared2 = [];
+    if (pools.fixedValues.count > 16) shared2 = SetMet(pools.owned, pools.fixedValues);
+    mut List<int> gone2 = [];
+    foreach (var key3 in pools.owned)
+    {
+        if (!(pools.fixedValues.count > 16 ? shared2.Has(key3) : pools.fixedValues.Contains(key3))) gone2.Add(key3);
+    }
+    foreach (var key3 in gone2) pools.owned.Remove(key3);
+    foreach (var key in pools.other) pools.shared = (pools.shared * 7 + key) % 100003;
+    foreach (var key in pools.owned) pools.shared = (pools.shared * 7 + key) % 100003;
+    int at = Pools_Roll(pools, size + 4) - 2;
+    pools.places = (pools.places * 5 + (at >= 0 && at < pools.values.count ? pools.values[at] : default) + (2 < pools.values.count ? pools.values[2] : default) + (at >= 0 && at < pools.fixedValues.count ? pools.fixedValues[at] : default)) % 100003;
+    mut int sum = 0;
+    for (int i2 = at > 0 ? at : 0; i2 < pools.values.count; i2++)
+    {
+        var item = pools.values[i2];
+        sum += item;
+    }
+    mut int count = 0;
+    for (int i3 = 5; i3 < pools.values.count; i3++)
+    {
+        var v = pools.values[i3];
+        if (v > 6) count += 1;
+    }
+    mut int sum2 = 0;
+    mut int taken = 0;
+    for (int i4 = at > 0 ? at : 0; i4 < pools.fixedValues.count; i4++)
+    {
+        var item = pools.fixedValues[i4];
+        if (taken >= 2) break;
+        taken += 1;
+        sum2 += item;
+    }
+    mut int first = default;
+    var skip = pools.ticks % 6;
+    for (int i5 = skip > 0 ? skip : 0; i5 < pools.values.count; i5++)
+    {
+        var v = pools.values[i5];
+        if (v % 2 == 0)
+        {
+            first = v;
+            break;
+        }
+    }
+    pools.past = (pools.past * 5 + sum + count + sum2 + first) % 100003;
+    var skip2 = at;
+    for (int i6 = skip2 > 0 ? skip2 : 0; i6 < pools.values.count; i6++)
+    {
+        var v = pools.values[i6];
+        if (!(v != 4)) continue;
+        pools.past = (pools.past * 3 + v) % 100003;
+    }
+    var skip3 = pools.ticks % 7 - 1;
+    for (int i7 = skip3 > 0 ? skip3 : 0; i7 < pools.fixedValues.count; i7++)
+    {
+        var v = pools.fixedValues[i7];
+        pools.past = (pools.past * 3 + v) % 100003;
+    }
+    mut List<int> rest = [];
+    for (int i8 = 2; i8 < pools.values.count; i8++)
+    {
+        var v = pools.values[i8];
+        rest.Add(v * 2);
+    }
+    pools.past += rest.count;
+    mut List<int> vItems = [];
+    mut int taken2 = 0;
+    for (int i9 = 1; i9 < pools.values.count; i9++)
+    {
+        var item = pools.values[i9];
+        if (taken2 >= 3) break;
+        taken2 += 1;
+        vItems.Add(item);
+    }
+    foreach (var v in vItems) pools.values.Remove(v);
+    pools.past += pools.values.count;
+}
+
+int Pools_Roll(mut Pools pools, int below)
+{
+    pools.state = (pools.state * 1103 + 12345) % 65536;
+    return pools.state / 7 % below;
+}
+
+int Pools_Bits(bool a, bool b, bool c, bool d, bool e)
+{
+    return (a ? 1 : 0) + (b ? 2 : 0) + (c ? 4 : 0) + (d ? 8 : 0) + (e ? 16 : 0);
+}
+
+List<int> Pools_Made(int count)
+{
+    mut List<int> made = [];
+    for (int i = 0; i < count; i++) made.Add(i % 20);
+    return made;
+}
+
+// .NET's HashSet.SetEquals: whether the set and `other` have the same keys.
+bool SetEquals<T>(Set<T> set, List<T> other)
+{
+    return SetIsSupersetOf(set, other) && SetIsSubsetOf(set, other);
+}
+
+// .NET's HashSet.SetEquals: whether the set and `other` have the same keys.
+bool SetEquals<T>(Set<T> set, Set<T> other)
+{
+    return set.count == other.count && SetIsSubsetOf(set, other);
+}
+
+// .NET's HashSet.IsProperSubsetOf: whether every key of the set is among `other`'s, which has more.
+bool SetIsProperSubsetOf<T>(Set<T> set, List<T> other)
+{
+    return SetIsSubsetOf(set, other) && !SetIsSupersetOf(set, other);
+}
+
+// .NET's HashSet.IsProperSubsetOf: whether every key of the set is among `other`'s, which has more.
+bool SetIsProperSubsetOf<T>(Set<T> set, Set<T> other)
+{
+    return set.count < other.count && SetIsSubsetOf(set, other);
+}
+
+// .NET's HashSet.IsProperSupersetOf: whether every one of `other`'s is a key of the set, which has more.
+bool SetIsProperSupersetOf<T>(Set<T> set, List<T> other)
+{
+    return SetIsSupersetOf(set, other) && !SetIsSubsetOf(set, other);
+}
+
+// .NET's HashSet.IsProperSupersetOf: whether every one of `other`'s is a key of the set, which has more.
+bool SetIsProperSupersetOf<T>(Set<T> set, Set<T> other)
+{
+    return set.count > other.count && SetIsSupersetOf(set, other);
+}
+
+// .NET's HashSet.IsSubsetOf: whether every key of the set is among `other`'s.
+bool SetIsSubsetOf<T>(Set<T> set, List<T> other)
+{
+    if (set.count > other.count) return false;
+    if (other.count > 16) return SetMet(set, other).count == set.count;
+    foreach (var key in set)
+    {
+        if (!other.Contains(key)) return false;
+    }
+    return true;
+}
+
+// .NET's HashSet.IsSubsetOf: whether every key of the set is among `other`'s.
+bool SetIsSubsetOf<T>(Set<T> set, Set<T> other)
+{
+    if (set.count > other.count) return false;
+    foreach (var key in set)
+    {
+        if (!other.Has(key)) return false;
+    }
+    return true;
+}
+
+// .NET's HashSet.IsSupersetOf: whether every one of `other`'s is a key of the set.
+bool SetIsSupersetOf<T>(Set<T> set, List<T> other)
+{
+    foreach (var item in other)
+    {
+        if (!set.Has(item)) return false;
+    }
+    return true;
+}
+
+// .NET's HashSet.IsSupersetOf: whether every one of `other`'s is a key of the set.
+bool SetIsSupersetOf<T>(Set<T> set, Set<T> other)
+{
+    foreach (var item in other)
+    {
+        if (!set.Has(item)) return false;
+    }
+    return true;
+}
+
+// The elements of a list that are keys of a set, each once.
+Set<T> SetMet<T>(Set<T> set, List<T> list)
+{
+    mut Set<T> met = [];
+    foreach (var item in list)
+    {
+        if (set.Has(item)) met.Add(item);
+    }
+    return met;
+}

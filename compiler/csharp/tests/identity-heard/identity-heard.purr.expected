@@ -1,0 +1,212 @@
+settings
+{
+    title = "Heard";
+    tickRate = 30;
+    maxPlayers = 4;
+}
+
+component Board
+{
+    int players;
+    local float flash;
+    local int shown;
+}
+
+[Each]
+event(PlayerJoined) Board_Join(mut Board board)
+{
+    board.players += 1;
+}
+
+scene Main { }
+
+component Closed { }
+
+event Seated
+{
+    Entity<Lobby> by;
+}
+
+event Freed
+{
+    PlayerID player;
+}
+
+singleton Score
+{
+    int heard;
+    int order;
+    int seated;
+    int taken;
+    int counted;
+}
+
+event(EarlySpawned) Game_Setup(with Main)
+{
+    var first = Spawn(Lobby { number = 1 }, Roster { open = 1 }, Transform { localPosition = float3(10, 0, 0) });
+    Spawn(Lobby { number = 2 }, Roster { open = 3 }, Transform);
+    Spawn(Lobby { number = 3 }, Roster { open = 3 }, Closed, Transform);
+    Spawn(Lobby { number = 4 }, Hung { under = first }, Transform { localPosition = float3(1, 0, 0) });
+    Spawn(Seat);
+    Spawn(Seat);
+    Spawn(Seat);
+    Spawn(Board);
+    Spawn(Board { players = 5 });
+    Spawn(Greeter);
+    Spawn(LoudGreeter, Greeter);
+}
+
+event(PlayerJoined) Game_Order(mut Score score, query (Lobby lobby) everyLobby)
+{
+    score.order = 0;
+    foreach (var lobby in everyLobby) score.order = score.order * 10 + lobby.lobby.number;
+}
+
+component Greeter
+{
+    int greeted;
+}
+
+[Each]
+event(PlayerJoined) Greeter_Greet(mut Greeter greeter, without LoudGreeter)
+{
+    greeter.greeted += 1;
+}
+
+component Hung
+{
+    Entity<Lobby> under;
+    bool done;
+}
+
+[Tick]
+system Hung_Hang(mut Hung hung)
+{
+    if (hung.done) return;
+    this.SetParent(hung.under, false);
+    hung.done = true;
+}
+
+component Lobby
+{
+    int number;
+    int players;
+    PlayerID last;
+    int heardAt = -1;
+    Entity<Seat> seat;
+    bool full;
+    float3 place;
+}
+
+[Each]
+event(PlayerJoined joined) Lobby_Join(mut Lobby lobby, mut Score score)
+{
+    lobby.players += 1;
+    lobby.last = joined.player;
+    lobby.heardAt = score.heard;
+    score.heard += 1;
+}
+
+[Each]
+event(PlayerJoined joined) Lobby_Seat(mut Lobby lobby, mut Score score, mut Roster roster, query (with Seat) everySeat, mut World world, without Closed)
+{
+    if (roster.open == 0)
+    {
+        lobby.full = true;
+        return;
+    }
+    foreach (var free in everySeat)
+    {
+        if (world.Get<Seat>(free.entity).taken) continue;
+        world.Edit<Seat>(free.entity, seat)
+        {
+            seat.taken = true;
+            seat.player = joined.player;
+        }
+        free.entity.Send(Seated { by = this });
+        roster.open -= 1;
+        lobby.seat = free.entity;
+        score.seated += 1;
+        return;
+    }
+    lobby.full = true;
+}
+
+[Each]
+event(PlayerLeft left) Lobby_Leave(mut Transform transform, mut Lobby lobby)
+{
+    transform.localPosition += float3(0, 1, 0) * 2;
+    lobby.place = transform.position;
+    if (lobby.last == left.player) Lobby_Clear(lobby);
+}
+
+[Each]
+event(PlayerLeft) Lobby_Tally(mut Score score, query (Lobby lobby) allLobby, with Lobby)
+{
+    mut int everyLobby = 0;
+    foreach (var each in allLobby) everyLobby += each.lobby.number;
+    score.counted += everyLobby;
+}
+
+component LoudGreeter { }
+
+[Each]
+event(PlayerJoined joined) LoudGreeter_Greet(mut Greeter greeter, with LoudGreeter)
+{
+    Greeter_Greet_base(greeter, joined);
+    greeter.greeted += 9;
+}
+
+component Roster
+{
+    int open;
+}
+
+component Seat
+{
+    PlayerID player;
+    bool taken;
+    Entity<Lobby> by;
+}
+
+event(Seated seated) Seat_Seated(mut Seat seat)
+{
+    seat.by = seated.by;
+}
+
+event(Freed freed) Seat_Free(mut Seat seat)
+{
+    if (seat.player == freed.player) seat.taken = false;
+}
+
+[Each]
+event(PlayerJoined) Seat_Count(Seat seat, mut Score score)
+{
+    if (seat.taken) score.taken += 1;
+}
+
+[Each]
+event(PlayerLeft left) Seat_Left(with Seat)
+{
+    this.Send(Freed { player = left.player });
+}
+
+void Lobby_Clear(mut Lobby lobby)
+{
+    lobby.players = 0;
+    lobby.seat = default;
+}
+
+// `Greeter.Greet` as a function, for `base.Greet(...)` in an override
+void Greeter_Greet_base(mut Greeter greeter, PlayerJoined joined)
+{
+    greeter.greeted += 1;
+}
+
+// What purrc --embed hears for the C# that hears `PlayerJoined` on this machine ([On<T>, Local])
+[Embed]
+local event(PlayerJoined heard) PurrEmbed_PlayerJoined() { }
+
+// What purrc --embed hears for the C# that hears `PlayerLeft` on this machine ([On<T>, Local])
+[Embed]
+local event(PlayerLeft heard) PurrEmbed_PlayerLeft() { }

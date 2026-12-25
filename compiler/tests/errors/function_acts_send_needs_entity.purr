@@ -1,0 +1,8 @@
+// expect: 'Take' handles Hit on an entity, and this Send has none
+// expect: write 'entity.Send(Hit { ... })'
+event Hit { int damage; }
+component Enemy { int hp; }
+scene Main { }
+void Poke(int damage) { Send(Hit { damage = damage }); }
+event(EarlySpawned) Setup(with Main) { Spawn(Enemy); Poke(1); }
+event(Hit hit) Take(mut Enemy enemy) { enemy.hp -= hit.damage; }

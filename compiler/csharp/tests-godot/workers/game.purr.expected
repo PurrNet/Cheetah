@@ -1,0 +1,96 @@
+settings
+{
+    title = "Workers";
+    tickRate = 60;
+}
+
+scene Main { }
+
+event Dug
+{
+    int x;
+}
+
+component Chunk
+{
+    int seed = 1;
+    local int built;
+    local List<int> near = [];
+    // What `Smooth` waits for: a view that waits isn't run again until it is done
+    local LocalTask purrWaitsSmooth;
+}
+
+event(EarlySpawned) Chunk_Setup(with Main)
+{
+    Spawn(Chunk).Send(Dug { x = 2 });
+}
+
+event(Dug dug) Chunk_Dig(mut Chunk chunk)
+{
+    chunk.seed += dug.x;
+}
+
+// What `Chunk.Smooth` does for one entity: `Chunk_Smooth`, below, starts it for each that has a Chunk, and not again until it is done
+async void Chunk_Smooth_Each(mut Chunk chunk)
+{
+    if (chunk.near.count == chunk.seed) return;
+    int from = chunk.seed;
+    int count = await Chunk_Count([from, 1], 1, priority: WorkerPriority.Background);
+    chunk.near.Clear();
+    for (int i = 0; i < from; i++) chunk.near.Add(count);
+}
+
+view Chunk_Smooth(mut Chunk chunk)
+{
+    if (chunk.purrWaitsSmooth.isRunning) return;
+    chunk.purrWaitsSmooth = Chunk_Smooth_Each(chunk);
+}
+
+[Embed]
+local worker int Chunk_Count(List<int> cells, int kind)
+{
+    mut int count = 0;
+    foreach (int cell in cells)
+    {
+        if (cell == kind) count++;
+    }
+    return count;
+}
+
+[Embed]
+local worker ChunkMesh Chunk_BuildMesh(ChunkInput input)
+{
+    mut var mesh = ChunkMesh { points = [], triangles = [default, default, default] };
+    for (int x = 0; x < input.heights.count; x++) mesh.points.Add(float3(x, input.heights[x] + Noise_At(input.seed, x), 0) * (input.scale ?? 1));
+    return mesh;
+}
+
+[Embed]
+local worker int? Chunk_First(List<int> cells, int kind)
+{
+    for (int i = 0; i < cells.count; i++)
+    {
+        if (cells[i] == kind) return i;
+    }
+    return null;
+}
+
+struct ChunkMesh
+{
+    List<float3> points;
+    List<int> triangles;
+}
+
+struct ChunkInput
+{
+    int seed;
+    List<float> heights;
+    float? scale;
+}
+
+float Noise_At(int seed, int x)
+{
+    return Math.Sin(seed + x * Noise_Scale) * 3.0;
+}
+
+const float Noise_Scale = 0.1;

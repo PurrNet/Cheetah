@@ -1,0 +1,269 @@
+settings
+{
+    title = "Scripts";
+    tickRate = 30;
+    maxPlayers = 1;
+}
+
+component Body
+{
+    int ticks;
+}
+
+[Tick]
+system Body_OnTick(mut Body body, with Glow, without UnityEngine.Inactive)
+{
+    body.ticks += 1;
+    if (body.ticks == 1000)
+    {
+        this.Send(Glow_Enabling { });
+        this.Remove(Glow_Disabled);
+    }
+}
+
+scene Main { }
+
+singleton Stamps
+{
+    int next;
+    int disables;
+    int destroyed;
+}
+
+event(EarlySpawned) Game_Setup(with Main)
+{
+    var a = Spawn(Glow { mark = 1 }, Body);
+    var b = Spawn(Glow { mark = 2 }, Body);
+    var c = Spawn(Glow { mark = 3 }, Body);
+    Spawn(Glow { mark = 6 }, Body);
+    Spawn(Toggler { a = a, b = b, c = c });
+}
+
+component Glow
+{
+    int mark;
+    int awakes;
+    int enables;
+    int starts;
+    int disables;
+    int awakeAt;
+    int enabledAt;
+    int startedAt;
+    int disabledAt;
+    int updates;
+    int pulses;
+}
+
+// Unity's `enabled` of a Glow: Glow_Disabled while it is false, which its [Simulate] and [View] methods
+// leave out; Glow_Unstarted while it was never on (Unity sent it no `Start`)
+// A turn sends it Glow_Enabling or Glow_Disabling, which its messages hear
+component Glow_Disabled { }
+[Sparse] component Glow_Unstarted { }
+event Glow_Enabling { }
+event Glow_Disabling { }
+
+event(EarlySpawned) Glow_OnEarlySpawned(mut Glow glow, mut Stamps stamps, without UnityEngine.Inactive)
+{
+    glow.awakes += 1;
+    glow.awakeAt = stamps.next++;
+    if (glow.mark == 6)
+    {
+        this.Send(Glow_Disabling { });
+        this.Add(Glow_Disabled);
+    }
+}
+
+event(UnityEngine.Enabling) Glow_OnEarlySpawned_TurnedOn(mut Glow glow, mut Stamps stamps, World world)
+{
+    if (!world.Has<UnityEngine.Unawoken>(this)) return;
+    glow.awakes += 1;
+    glow.awakeAt = stamps.next++;
+    if (glow.mark == 6)
+    {
+        this.Send(Glow_Disabling { });
+        this.Add(Glow_Disabled);
+    }
+}
+
+[After(Glow_OnEarlySpawned)]
+event(EarlySpawned) Glow_OnEnabled(mut Glow glow, mut Stamps stamps, without UnityEngine.Inactive, without Glow_Disabled)
+{
+    glow.enables += 1;
+    glow.enabledAt = stamps.next++;
+}
+
+[After(Glow_OnEarlySpawned_TurnedOn)]
+event(UnityEngine.Enabling) Glow_OnEnabled_TurnedOn(mut Glow glow, mut Stamps stamps, without Glow_Disabled, World world)
+{
+    if (!world.Has<UnityEngine.Inactive>(this)) return;
+    glow.enables += 1;
+    glow.enabledAt = stamps.next++;
+}
+
+event(Glow_Enabling) Glow_OnEnabled_Enabled(mut Glow glow, mut Stamps stamps, without UnityEngine.Inactive, World world)
+{
+    if (!world.Has<Glow_Disabled>(this)) return;
+    glow.enables += 1;
+    glow.enabledAt = stamps.next++;
+}
+
+event Glow_Started { }
+
+[After(Glow_OnEarlySpawned_TurnedOn, Glow_OnEnabled_TurnedOn)]
+event(UnityEngine.Enabling) Glow_Starts_TurnedOn(with Glow, World world)
+{
+    if (world.Has<Glow_Disabled>(this))
+    {
+        if (world.Has<UnityEngine.Unawoken>(this)) this.Add(Glow_Unstarted);
+    }
+    else if (world.Has<UnityEngine.Unawoken>(this) || world.Has<Glow_Unstarted>(this))
+    {
+        this.Remove(Glow_Unstarted);
+        this.Send(Glow_Started { });
+    }
+}
+
+[After(Glow_OnEnabled_Enabled)]
+event(Glow_Enabling) Glow_Starts_Enabled(with Glow, without UnityEngine.Inactive, World world)
+{
+    if (world.Has<Glow_Unstarted>(this))
+    {
+        this.Remove(Glow_Unstarted);
+        this.Send(Glow_Started { });
+    }
+}
+
+event(Spawned) Glow_OnSpawned(mut Glow glow, mut Stamps stamps, without UnityEngine.Inactive, without Glow_Disabled)
+{
+    glow.starts += 1;
+    glow.startedAt = stamps.next++;
+    Glow_Pulse(glow);
+}
+
+event(Glow_Started) Glow_OnSpawned_TurnedOn(mut Glow glow, mut Stamps stamps)
+{
+    glow.starts += 1;
+    glow.startedAt = stamps.next++;
+    Glow_Pulse(glow);
+}
+
+event(Destroyed) Glow_OnDisabled(mut Glow glow, mut Stamps stamps, without UnityEngine.Inactive, without Glow_Disabled)
+{
+    glow.disables += 1;
+    glow.disabledAt = stamps.next++;
+    stamps.disables += 1;
+}
+
+event(Glow_Disabling) Glow_OnDisabled_Disabled(mut Glow glow, mut Stamps stamps, without UnityEngine.Inactive, without Glow_Disabled)
+{
+    glow.disables += 1;
+    glow.disabledAt = stamps.next++;
+    stamps.disables += 1;
+}
+
+[After(Glow_OnDisabled)]
+event(Destroyed) Glow_OnDestroyed(Glow glow, mut Stamps stamps, without UnityEngine.Unawoken)
+{
+    stamps.destroyed += glow.mark;
+}
+
+[Tick]
+system Glow_OnTick(mut Glow glow, without UnityEngine.Inactive, without Glow_Disabled)
+{
+    glow.updates += 1;
+    if (glow.mark == 3 && glow.updates == 2)
+    {
+        this.Send(Glow_Disabling { });
+        this.Add(Glow_Disabled);
+    }
+}
+
+component Toggler
+{
+    Entity<Glow> a;
+    Entity<Glow> b;
+    Entity<Glow> c;
+    int age;
+    int seenOff;
+    int bOff;
+    int bothOn;
+}
+
+[Tick]
+system Toggler_OnTick(mut Toggler toggler, query (Glow glowOnOrOff) everyGlowOnOrOff, World world, without UnityEngine.Inactive)
+{
+    toggler.age += 1;
+    if (toggler.age == 3 || toggler.age == 4)
+    {
+        toggler.a.Send(Glow_Disabling { });
+        toggler.a.Add(Glow_Disabled);
+    }
+    if (toggler.age == 6 || toggler.age == 7)
+    {
+        toggler.a.Send(Glow_Enabling { });
+        toggler.a.Remove(Glow_Disabled);
+    }
+    if (toggler.age < 10 || toggler.age > 12)
+    {
+        toggler.b.Send(Glow_Enabling { });
+        toggler.b.Remove(Glow_Disabled);
+    }
+    else
+    {
+        toggler.b.Send(Glow_Disabling { });
+        toggler.b.Add(Glow_Disabled);
+    }
+    if (toggler.age == 8)
+    {
+        toggler.c.Send(Glow_Enabling { });
+        toggler.c.Remove(Glow_Disabled);
+    }
+    if (toggler.age == 11)
+    {
+        toggler.c.Send(Glow_Disabling { });
+        toggler.c.Add(Glow_Disabled);
+    }
+    if (toggler.age == 14) toggler.c.Destroy();
+    toggler.seenOff += !world.Has<Glow_Disabled>(Entity<Glow_Disabled>(toggler.a)) ? 0 : 1;
+    if (world.Has<Glow_Disabled>(Entity<Glow_Disabled>(toggler.b))) toggler.bOff += 1;
+    if ((!world.Has<UnityEngine.Inactive>(Entity<UnityEngine.Inactive>(toggler.a)) && !world.Has<Glow_Disabled>(Entity<Glow_Disabled>(toggler.a)))) toggler.bothOn += 1;
+    if (toggler.age != 5 && toggler.age != 7 && toggler.age != 9) return;
+    foreach (var saved in everyGlowOnOrOff)
+    {
+        if (toggler.age == 5 && saved.glowOnOrOff.mark == 4)
+        {
+            saved.entity.Send(Glow_Enabling { });
+            saved.entity.Remove(Glow_Disabled);
+        }
+        if (toggler.age == 7 && saved.glowOnOrOff.mark == 5)
+        {
+            saved.entity.Send(UnityEngine.Enabling { });
+            saved.entity.Remove(UnityEngine.InactiveSelf, UnityEngine.Inactive, UnityEngine.Unawoken);
+        }
+        if (toggler.age == 9 && saved.glowOnOrOff.mark == 5)
+        {
+            saved.entity.Send(Glow_Enabling { });
+            saved.entity.Remove(Glow_Disabled);
+        }
+    }
+}
+
+async void Glow_Pulse(mut Glow glow)
+{
+    while (true)
+    {
+        glow.pulses += 1;
+        await Wait.Ticks(1);
+    }
+}
+
+// Unity's objects that are off: an entity has InactiveSelf while `activeSelf` is false, and Inactive while
+// `activeInHierarchy` is (what Unity runs no method of); Unawoken while it was never on (Unity sent it no
+// Awake). A turn sends it Enabling or Disabling where Unity's messages hear them
+namespace UnityEngine
+{
+    [Sparse] component InactiveSelf { }
+    component Inactive { }
+    [Sparse] component Unawoken { }
+    event Enabling { }
+}

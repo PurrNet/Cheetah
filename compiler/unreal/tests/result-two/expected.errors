@@ -1,0 +1,8 @@
+Two.h:5:18: error: PUE0022: FRaceResult and FScores both derive from FMatchResult, and a match has one result
+    5 | USTRUCT() struct FScores : public FMatchResult { GENERATED_BODY()  UPROPERTY() int32 Best = 0; };
+      |                  ^
+      = note: put the fields of both in one
+Two.h:6:18: error: PUE0022: FRaceResult and FCupResult both derive from FMatchResult, and a match has one result
+    6 | USTRUCT() struct FCupResult : public FRaceResult { GENERATED_BODY()  UPROPERTY() int32 Cup = 0; };
+      |                  ^
+      = note: put the fields of both in one

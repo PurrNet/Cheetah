@@ -1,0 +1,4 @@
+// expect: 'break' must be inside a loop or switch
+scene Main { }
+
+event(EarlySpawned) Setup(with Main) { break; }

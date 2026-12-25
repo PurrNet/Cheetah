@@ -1,0 +1,13 @@
+// expect: Interpolate can't be virtual
+// expect: call a virtual method from it instead
+struct Angle
+{
+    float radians;
+
+    virtual Angle Interpolate(Angle from, Angle to, float t)
+    {
+        return Angle { radians = from.radians + (to.radians - from.radians) * t };
+    }
+}
+
+scene Main { }

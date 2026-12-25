@@ -1,0 +1,43 @@
+{ "version": 1, "assembly": "Game",
+  "identities": [
+    { "name": "Body", "class": "Body", "file": "Body.cs", "line": 4, "transform": false,
+      "fields": [
+        { "name": "velocity", "key": "velocity", "kind": "state", "serialized": true, "shape": 0 }
+      ],
+      "requires": [],
+      "methods": [],
+      "commands": [] },
+    { "name": "Enemy", "class": "Enemy", "file": "Enemy.cs", "line": 4, "transform": false,
+      "fields": [
+        { "name": "health", "key": "health", "kind": "state", "serialized": true, "shape": 1, "default": "10" },
+        { "name": "at", "key": "at", "kind": "state", "serialized": true, "shape": 0 }
+      ],
+      "requires": [],
+      "methods": [],
+      "commands": [] },
+    { "name": "Radar", "class": "Radar", "file": "Radar.cs", "line": 4, "transform": false,
+      "fields": [
+        { "name": "nearest", "key": "nearest", "kind": "state", "serialized": true, "shape": 2 },
+        { "name": "seen", "key": "seen", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "range", "key": "range", "kind": "state", "serialized": true, "shape": 3, "default": "10" },
+        { "name": "at", "key": "at", "kind": "state", "serialized": true, "shape": 0 }
+      ],
+      "requires": [],
+      "methods": [{ "purr": "Radar_Count", "method": "Count", "kind": "simulate", "line": 14 }, { "purr": "Radar_Nearest", "method": "Nearest", "kind": "simulate", "line": 25 }, { "purr": "Radar_Near", "method": "Near", "kind": "simulate", "line": 40 }, { "purr": "Radar_Others", "method": "Others", "kind": "simulate", "line": 52 }, { "purr": "Radar_Burn", "method": "Burn", "kind": "simulate", "line": 69 }, { "purr": "Radar_Scorch", "method": "Scorch", "kind": "simulate", "line": 81 }, { "purr": "Radar_Strike", "method": "Strike", "kind": "simulate", "line": 92 }, { "purr": "Radar_Drain", "method": "Drain", "kind": "simulate", "line": 99 }, { "purr": "Radar_Mend", "method": "Mend", "kind": "simulate", "line": 111 }, { "purr": "Radar_Twice", "method": "Twice", "kind": "simulate", "line": 122 }],
+      "commands": [] }
+  ],
+  "shapes": [
+    { "form": "float3", "type": "float3", "cs": "UnityEngine.Vector3" },
+    { "form": "number", "type": "int" },
+    { "form": "entity", "type": "Entity", "of": "Enemy" },
+    { "form": "number", "type": "float" }
+  ],
+  "enums": [],
+  "clipEvents": [
+    { "function": "Spotted", "type": "Spotted", "refused": "`Spotted.by` is a `Radar`, but a clip event carries only a float, an int and a string. Use one of those, or send `Spotted` from code." },
+    { "function": "Died", "type": "Died", "float": null, "int": null, "string": null }
+  ],
+  "classes": [
+    { "name": "Clock", "class": "Clock", "file": "Clock.cs", "line": 8, "methods": [{ "purr": "Clock_Count", "method": "Count", "kind": "simulate", "line": 11 }, { "purr": "Clock_Both", "method": "Both", "kind": "simulate", "line": 20 }, { "purr": "Clock_Called", "method": "Called", "kind": "simulate", "line": 30 }], "commands": [] },
+    { "name": "Game", "class": "Game", "file": "Game.cs", "line": 32, "methods": [{ "purr": "Game_Setup", "method": "Setup", "kind": "on", "line": 35 }, { "purr": "Game_Tally", "method": "Tally", "kind": "simulate", "line": 44 }, { "purr": "Game_Heal", "method": "Heal", "kind": "simulate", "line": 57 }, { "purr": "Game_Reap", "method": "Reap", "kind": "simulate", "line": 68 }], "commands": [] }
+  ] }

@@ -1,0 +1,29 @@
+// A match that reads something besides its world, as a desync's cause would: Leak counts up in C, whatever tick it's asked
+// in. The desync check finds it on one machine (tests/bridge.c)
+
+settings
+{
+    title = "Unreal desync";
+    tickRate = 60;
+}
+
+scene Main { }
+
+component Drift
+{
+    int leaked;
+    int steady;
+}
+
+extern int Leak();
+
+system Wander(mut Drift drift)
+{
+    drift.steady += 1;
+    if (drift.steady > 30) drift.leaked += Leak();
+}
+
+event(EarlySpawned) Fill(with Main)
+{
+    Spawn(Drift);
+}

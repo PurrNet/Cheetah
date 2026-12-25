@@ -1,0 +1,7 @@
+data UCurveBase Drawn_0123456789abcdef { PurrKeys = [FPurrCurveKey { Time = 0, Value = 0 }, FPurrCurveKey { Time = 0.1, Value = 90 }], PurrCurves = [FPurrCurve { Num = 2 }] }
+data UCurveBase Way_00000001 { PurrKeys = [FPurrCurveKey { Time = 0, Value = 0 }, FPurrCurveKey { Time = 0.1, Value = 10 }, FPurrCurveKey { Time = 0, Value = 5 }], PurrCurves = [FPurrCurve { Num = 2 }, FPurrCurve { First = 2, Num = 1 }, FPurrCurve { First = 2, Num = 1 }] }
+
+event(EarlySpawned) Rig(with Main)
+{
+    Spawn(ASimulatedActor, ADoor, Transform { });
+}

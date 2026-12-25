@@ -1,0 +1,4 @@
+// expect: a query's binding can't be 'mut'
+component Body { float x; }
+scene Main { }
+event(EarlySpawned) Hits(query (mut Body body) bodies) { }

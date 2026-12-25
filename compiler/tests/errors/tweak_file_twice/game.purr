@@ -1,0 +1,6 @@
+// expect: 'KickUp' is set twice
+// expect: it's also set here: remove one of them
+tweak float KickUp = 0.5;
+scene Main { }
+singleton Seen { float kick; }
+system Read(mut Seen seen) { seen.kick = KickUp; }

@@ -1,0 +1,10 @@
+// expect: a view can't change 'Health', which is match state
+component Health { int value; }
+scene Main { }
+
+event(EarlySpawned) Setup(with Main) { Spawn(Health); }
+
+view Bar(mut verified Health health)
+{
+    health.value = 0;
+}

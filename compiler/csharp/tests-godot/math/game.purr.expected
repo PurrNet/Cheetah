@@ -1,0 +1,118 @@
+scene Main { }
+
+singleton Sums
+{
+    float round;
+    float roundDown;
+    float lerpAngle;
+    float lerpAngleFar;
+    float inverseLerp;
+    float remap;
+    float wrap;
+    float wrapBack;
+    float difference;
+    float toward;
+    float posMod;
+    float snapped;
+    float pingPong;
+    int roundToInt;
+    int wrapInt;
+    int posModInt;
+    bool near;
+    bool apart;
+    bool zero;
+    float2 direction;
+    float2 limited;
+    float2 slid;
+    float2 mirrored;
+    float2 projected;
+    float2 rounded;
+    float2 across;
+    float3 direction3;
+    float3 limited3;
+    float3 slid3;
+    float3 snapped3;
+    float3 turned3;
+    float angleTo;
+    float angleToPoint;
+    float angleTo3;
+    float signed3;
+    float farSquared;
+    float turn;
+    float3 euler;
+    float gateRoll;
+    int top;
+    int belowTop;
+    int bottom;
+    int aboveBottom;
+    int swappedLow;
+    int swappedHigh;
+    int swappedOut;
+    int wholeNegative;
+    int wholePositive;
+}
+
+[Tick]
+system Logic_Step(mut Sums s)
+{
+    float half = 2.5;
+    int one = 1;
+    s.round = Math.Round(half);
+    s.roundDown = Math.Round(-half);
+    s.roundToInt = int(Math.Round(half));
+    s.lerpAngle = Godot.LerpAngle(half + 0.5, -3.0, 0.5);
+    s.lerpAngleFar = Godot.LerpAngle(0.0, half - 1.5, 2.0);
+    s.inverseLerp = Godot.InverseLerp(0.0, 2.0, half + 2.5);
+    s.remap = Godot.Remap(half + 2.5, 0.0, 2.0, 10.0, 20.0);
+    s.wrap = Godot.CSharp.Wrap(half, -1.0, 1.0);
+    s.wrapBack = Godot.CSharp.Wrap(-half, 0.0, 1.0);
+    s.wrapInt = Godot.WrapInt(one - 2, 0, 5);
+    s.difference = Godot.AngleDifference(half + 0.5, -3.0);
+    s.toward = Godot.RotateToward(half + 0.5, -3.0, 0.1);
+    s.posMod = Godot.FPosMod(-half, 2.0);
+    s.posModInt = Godot.PosMod(one - 4, 5);
+    s.snapped = Godot.Snapped(half + 0.2, 0.5);
+    s.pingPong = Godot.PingPong(half, 2.0);
+    s.near = Godot.CSharp.IsEqualApprox(half * 1000.0, 2500.001);
+    s.apart = Godot.CSharp.IsEqualApprox(half, 2.501);
+    s.zero = Godot.CSharp.IsZeroApprox(half - 2.5);
+    var v = float2(3, 4);
+    var side = float2(half - 2.5, 1);
+    s.direction = Math.Normalize(v - side);
+    s.limited = Godot.LimitLength(v, half);
+    s.slid = Godot.Slide(v, side);
+    s.mirrored = Godot.MirrorAbout(v, side);
+    s.projected = Godot.Project(v, float2(2, 0));
+    s.rounded = Math.Round((v / 2.0));
+    s.across = Godot.Orthogonal(v);
+    s.angleTo = Godot.AngleTo(side, v);
+    s.angleToPoint = Godot.Angle(v - side);
+    s.farSquared = Math.LengthSq(v - (side - v));
+    s.turn = Godot.Cross(side, v - side);
+    s.euler = Godot.Euler(quaternion.Euler(float3(0.3, -half + 0.5, 0.4)), 0.000001);
+    s.gateRoll = Godot.Euler(quaternion.Euler(float3(0, 0, -1.35)), 0.000001).z;
+    var w = float3(half - 0.5, 3, 6);
+    s.direction3 = Math.Normalize(w - float3(0, 0, 0));
+    s.limited3 = Godot.LimitLength(w, 3.5);
+    s.slid3 = Godot.Slide(w, float3(0, 1, 0));
+    s.snapped3 = Godot.CSharp.Snapped(w, float3(0.75, 2, 4));
+    s.turned3 = Math.Rotate(quaternion.AxisAngle(float3(0, 1, 0), half), w);
+    s.angleTo3 = Godot.AngleTo(w, float3(0, 1, 0));
+    s.signed3 = Godot.SignedAngleTo(w, float3(1, 0, 0), float3(0, -1, 0));
+    for (int i = 0; i < 64; i++)
+    {
+        int high = Godot.RandRangeInt(2147483646, 2147483647);
+        if (high == 2147483647) s.top += 1;
+        if (high == 2147483646) s.belowTop += 1;
+        int low = Godot.RandRangeInt(-2147483647, -2147483647 - 1);
+        if (low == -2147483647 - 1) s.bottom += 1;
+        if (low == -2147483647) s.aboveBottom += 1;
+        int swapped = Godot.RandRangeInt(3, 1);
+        if (swapped == 1) s.swappedLow += 1;
+        else if (swapped == 3) s.swappedHigh += 1;
+        else if (swapped != 2) s.swappedOut += 1;
+        int whole = Godot.RandRangeInt(-2147483647 - 1, 2147483647);
+        if (whole < 0) s.wholeNegative += 1;
+        else s.wholePositive += 1;
+    }
+}

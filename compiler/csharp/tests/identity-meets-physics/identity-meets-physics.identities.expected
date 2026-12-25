@@ -1,0 +1,32 @@
+{ "version": 1, "assembly": "Game",
+  "identities": [
+    { "name": "Crate", "class": "Crate", "file": "Crate.cs", "line": 4, "transform": false,
+      "fields": [
+        { "name": "seen", "key": "seen", "kind": "state", "serialized": true, "shape": 0 }
+      ],
+      "requires": [],
+      "methods": [],
+      "commands": [] },
+    { "name": "Meeter", "class": "Meeter", "file": "Meeter.cs", "line": 6, "transform": true,
+      "fields": [
+        { "name": "age", "key": "age", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "grounded", "key": "grounded", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "near", "key": "near", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "crates", "key": "crates", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "pushed", "key": "pushed", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "later", "key": "later", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "checkedAt", "key": "checkedAt", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "under", "key": "under", "kind": "state", "serialized": true, "shape": 1 }
+      ],
+      "requires": [],
+      "methods": [{ "purr": "Meeter_OnSpawned", "method": "OnSpawned", "kind": "on", "line": 16 }, { "purr": "Meeter_Look", "method": "Look", "kind": "simulate", "line": 23 }, { "purr": "Meeter_Push", "method": "Push", "kind": "simulate", "line": 36 }, { "purr": "Meeter_Check_Invoke", "method": "Check", "kind": "on", "line": 61 }],
+      "commands": [] }
+  ],
+  "shapes": [
+    { "form": "number", "type": "int" },
+    { "form": "number", "type": "float" }
+  ],
+  "enums": [],
+  "classes": [
+    { "name": "Rules", "class": "Rules", "file": "Support.cs", "line": 16, "methods": [{ "purr": "Rules_Setup", "method": "Setup", "kind": "on", "line": 20 }, { "purr": "Rules_AddPlayer", "method": "AddPlayer", "kind": "on", "line": 30 }], "commands": [] }
+  ] }

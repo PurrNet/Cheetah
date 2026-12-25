@@ -1,0 +1,144 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>PurrNet 3D Arena</title>
+    <style>
+      * { box-sizing: border-box; }
+      html, body {
+        margin: 0;
+        height: 100%;
+        overflow: hidden;
+        background: #0d131d;
+        color: #eef3f8;
+        font: 14px/1.4 system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      }
+      canvas#game {
+        display: block;
+        width: 100%;
+        height: 100%;
+        outline: none;
+        cursor: crosshair;
+      }
+      #hud {
+        position: fixed;
+        top: 14px;
+        left: 14px;
+        right: 14px;
+        display: flex;
+        justify-content: space-between;
+        align-items: flex-start;
+        gap: 12px;
+        pointer-events: none;
+      }
+      .panel {
+        background: rgba(13, 19, 29, 0.78);
+        border: 1px solid rgba(255, 255, 255, 0.14);
+        border-radius: 10px;
+        padding: 10px 14px;
+        backdrop-filter: blur(8px);
+        pointer-events: auto;
+      }
+      .title {
+        font-weight: 700;
+        font-size: 15px;
+        letter-spacing: 0.02em;
+        margin-bottom: 4px;
+      }
+      .stats {
+        display: flex;
+        gap: 14px;
+        font-variant-numeric: tabular-nums;
+      }
+      .stats strong { color: #f6b73c; }
+      .hint {
+        margin-top: 6px;
+        font-size: 12px;
+        color: #a9b8ca;
+      }
+      .controls {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 6px;
+      }
+      input[type="text"] {
+        width: 120px;
+        padding: 5px 8px;
+        border-radius: 6px;
+        border: 1px solid rgba(255, 255, 255, 0.22);
+        background: rgba(255, 255, 255, 0.08);
+        color: #eef3f8;
+        font: inherit;
+      }
+      button {
+        padding: 5px 10px;
+        border-radius: 6px;
+        border: 1px solid rgba(255, 255, 255, 0.2);
+        background: rgba(255, 255, 255, 0.12);
+        color: #eef3f8;
+        font: inherit;
+        cursor: pointer;
+      }
+      button:hover { background: rgba(255, 255, 255, 0.22); }
+      button.primary {
+        background: #2f7ae5;
+        border-color: #4b8ff0;
+      }
+      button.primary:hover { background: #3f88f0; }
+      button.danger {
+        background: rgba(220, 68, 68, 0.28);
+        border-color: rgba(220, 68, 68, 0.55);
+      }
+      button.danger:hover { background: rgba(220, 68, 68, 0.44); }
+      #status {
+        margin-top: 6px;
+        font-size: 12px;
+        color: #b7c6d8;
+      }
+      #feedback {
+        position: fixed;
+        bottom: 18px;
+        left: 50%;
+        transform: translateX(-50%);
+        padding: 6px 14px;
+        border-radius: 999px;
+        background: rgba(246, 183, 60, 0.92);
+        color: #10161f;
+        font-weight: 700;
+        opacity: 0;
+        transition: opacity 0.2s ease;
+        pointer-events: none;
+      }
+      #feedback.visible { opacity: 1; }
+    </style>
+  </head>
+  <body>
+    <canvas id="game" tabindex="0"></canvas>
+    <div id="hud">
+      <div class="panel">
+        <div class="title">PurrNet 3D Arena</div>
+        <div class="stats">
+          <span>Score: <strong id="score">0</strong></span>
+          <span>Total: <strong id="total-score">0</strong></span>
+          <span>Players: <strong id="players">0</strong></span>
+          <span>Room: <strong id="room">Solo</strong></span>
+        </div>
+        <div class="hint">WASD / Arrows: Move · Space: Jump · Left Click (or F): Fire</div>
+      </div>
+      <div class="panel">
+        <div class="controls">
+          <button id="btn-open" class="primary" type="button">Open Room</button>
+          <input id="join-code" type="text" placeholder="Room code" autocomplete="off" />
+          <button id="btn-join" type="button">Join Room</button>
+          <button id="btn-leave" class="danger" type="button">Leave</button>
+          <button id="btn-reset" type="button">Reset Arena</button>
+        </div>
+        <div id="status">Offline · Local match</div>
+      </div>
+    </div>
+    <div id="feedback"></div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

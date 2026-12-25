@@ -1,0 +1,41 @@
+// A Spawn through a Prefab<Enemy> is a Spawn of each prefab the value can name, a Wolf or a Bear here, and each is
+// reckoned as the Spawn of its name is. What it makes is an Entity<Enemy>, so the Transform read through `made`
+// is that of an entity that can have an Enemy: the Wolf's root and the Bear's keep the Transform they offer, and the
+// Bear's Cub and the Chest, which no value of this type names and no reference reaches, are made without.
+
+component Enemy { int rank; }
+component Loot { int coins; }
+component Den
+{
+    Prefab<Enemy> what;
+    Entity<Enemy> made;
+}
+singleton Seen { float x; }
+
+scene Main { }
+
+prefab Wolf { offered Transform; Enemy; }
+prefab Bear
+{
+    offered Transform;
+    Enemy;
+    entity Cub { offered Transform; Loot; }
+}
+prefab Chest { offered Transform; Loot; }
+
+event(EarlySpawned) Setup(with Main)
+{
+    Spawn(Chest);
+    Spawn(Den { what = Bear });
+}
+
+system Make(mut Den den)
+{
+    den.made = Spawn(den.what);
+}
+
+[After(Make)]
+system Look(Den den, mut Seen seen, World world)
+{
+    seen.x = world.Get<Transform>(den.made).localPosition.x;
+}

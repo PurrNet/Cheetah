@@ -1,0 +1,267 @@
+settings
+{
+    title = "Meets";
+    tickRate = 10;
+    maxPlayers = 1;
+}
+
+component Stall
+{
+    Queue<Order> orders = Queue<Order> { };
+    List<Order> done = [];
+    Order last;
+    int age;
+    int paid;
+    int waiting;
+    int big;
+    float lastTime;
+}
+
+[Tick]
+system Stall_OnTick(mut Stall stall)
+{
+    stall.age++;
+    if (stall.age == 1)
+    {
+        stall.orders.Enqueue(Order_New(3));
+        stall.orders.Enqueue(Order_New2(4, 1.5));
+        stall.orders.Enqueue(Order_New(5));
+    }
+    stall.waiting = 0;
+    for (int i = stall.orders.head; i < stall.orders.items.count; i++) stall.waiting += stall.orders.items[i].cost;
+    if (stall.age % 2 == 0 && stall.orders.Count() > 0)
+    {
+        var first = stall.orders.Peek();
+        stall.paid += first.cost;
+        stall.last = stall.orders.Dequeue();
+        stall.lastTime = stall.last.time;
+        stall.done.Add(stall.last);
+    }
+    mut int count = 0;
+    foreach (var o in stall.done)
+    {
+        if (o.cost > 3) count += 1;
+    }
+    stall.big = count;
+}
+
+scene Main { }
+
+event(EarlySpawned) Support_Setup(with Main)
+{
+    for (int hp = 1; hp <= 3; hp++) Spawn(Walker { hp = hp });
+    Spawn(Stall);
+    Spawn(Watch);
+}
+
+component Walker
+{
+    int hp;
+    int age;
+    int enemyTicks;
+    int served;
+}
+
+event(EarlySpawned) Walker_OnEarlySpawned(Walker walker)
+{
+    if (walker.hp > 1) UnityEngine.SetTag.Enemy(this);
+}
+
+[Tick]
+system Walker_OnTick(mut Walker walker, World world, StallStatics stallStatics)
+{
+    walker.age++;
+    if (Walker_IsEnemy(world, this)) walker.enemyTicks++;
+    if (Walker_Served(world, stallStatics)) walker.served++;
+    if (walker.hp == 3 && walker.age == 4) this.Destroy();
+}
+
+component Watch
+{
+    int age;
+    int strong;
+    int walkers;
+    int tagged;
+    int registered;
+    int firstHp;
+    int swept;
+    int sweptGone;
+    int sweptAt;
+    int heard;
+    int heardGone;
+    int heardAt;
+    Entity<Walker> first;
+}
+
+event(Spawned) Watch_OnSpawned(mut Watch watch, query (with Walker) everyWalker, World world)
+{
+    Watch_Sweep(watch, world);
+    Watch_Hear(watch, world, everyWalker);
+}
+
+[Tick]
+system Watch_OnTick(mut Watch watch, query (Walker walker) everyWalker, query (with UnityEngine.Tags.Enemy) everyTaggedEnemy, World world)
+{
+    watch.age++;
+    mut int count = 0;
+    foreach (var w in everyWalker)
+    {
+        if (w.walker.hp > 1) count += 1;
+    }
+    watch.strong = count;
+    mut var count2 = 0;
+    foreach (var row in everyWalker) count2 += 1;
+    watch.walkers = count2;
+    mut Entity<Walker> found = default;
+    foreach (var row in everyWalker)
+    {
+        found = row.entity;
+        break;
+    }
+    watch.first = found;
+    watch.firstHp = world.TryGet<Walker>(watch.first, out var first) ? first.hp : -1;
+    mut var count3 = 0;
+    foreach (var row in everyTaggedEnemy) count3 += 1;
+    watch.tagged = count3;
+    watch.registered = CountOfWalker(everyWalker);
+}
+
+struct Order
+{
+    int cost;
+    float time = 2.0;
+}
+
+Order Order_New(int cost)
+{
+    return Order { cost = cost };
+}
+
+Order Order_New2(int cost, float time)
+{
+    return Order { cost = cost, time = time };
+}
+
+bool Walker_IsEnemy(World world, Entity self)
+{
+    return world.Has<UnityEngine.Tags.Enemy>(self);
+}
+
+bool Walker_Served(World world, StallStatics stallStatics)
+{
+    return world.Has<Stall>(stallStatics.Only) && world.Get<Stall>(stallStatics.Only).paid > 0;
+}
+
+async void Watch_Sweep(mut Watch watch, World world, query (with UnityEngine.Tags.Enemy) everyTaggedEnemy)
+{
+    await Wait.Seconds(0.2);
+    mut List<Entity> enemyKept = [];
+    foreach (var enemyRow in everyTaggedEnemy) enemyKept.Add(enemyRow.entity);
+    foreach (var enemy in enemyKept)
+    {
+        var walker = Entity<Walker>(enemy);
+        if (!world.Has<Walker>(walker))
+        {
+            watch.sweptGone++;
+            continue;
+        }
+        watch.swept += world.Get<Walker>(walker).hp;
+        await Wait.Seconds(0.3);
+    }
+    watch.sweptAt = watch.age;
+}
+
+async void Watch_Hear(mut Watch watch, World world, query (with Walker) everyWalker)
+{
+    mut List<Entity<Walker>> walkerKept = [];
+    foreach (var walker in everyWalker) walkerKept.Add(walker.entity);
+    foreach (var walker in walkerKept)
+    {
+        if (!world.Has<Walker>(walker))
+        {
+            watch.heardGone++;
+            continue;
+        }
+        watch.heard += world.Get<Walker>(walker).hp;
+        await Wait.Seconds(0.3);
+    }
+    watch.heardAt = watch.age;
+}
+
+// The statics of `Stall` that the simulation's code reads or writes: one value each for the match
+singleton StallStatics
+{
+    Entity<Stall> Only;
+}
+
+// `Only = this;` in `Stall`'s `Awake`, which Unity runs on each machine for plain C#: what it means to the simulation, as a `Stall` is made
+event(EarlySpawned) Stall_KeepsOnly(mut StallStatics stallStatics, with Stall)
+{
+    stallStatics.Only = this;
+}
+
+// How many entities have a Walker: what counting a list every Walker adds itself to gives
+int CountOfWalker(query (with Walker) rows)
+{
+    mut var count = 0;
+    foreach (var row in rows)
+        count += 1;
+    return count;
+}
+
+// .NET's Queue<T>: a list, and the place of its first element beside it, so that taking one moves nothing. What
+// was taken is dropped once it is half of the list (and 16 at least): each element is moved once at most.
+// An empty queue gives the type's zero where .NET throws.
+[InPlace]
+struct Queue<T>
+{
+    List<T> items;
+    int head;
+
+    int Count() { return items.count - head; }
+    mut void Enqueue(T item) { items.Add(item); }
+    T Peek()
+    {
+        T none = default;
+        return head < items.count ? items[head] : none;
+    }
+    mut T Dequeue()
+    {
+        mut T item = default;
+        if (head >= items.count) return item;
+        item = items[head];
+        head += 1;
+        if (head == items.count)
+        {
+            items.Clear();
+            head = 0;
+        }
+        else if (head >= 16 && head * 2 >= items.count)
+        {
+            for (int i = head; i < items.count; i++) items[i - head] = items[i];
+            items.Resize(items.count - head);
+            head = 0;
+        }
+        return item;
+    }
+    mut void Clear()
+    {
+        items.Clear();
+        head = 0;
+    }
+}
+
+// Unity's tags that the code names: an entity has a tag's component while it has the tag
+namespace UnityEngine.Tags
+{
+    [Sparse] component Enemy { }
+}
+
+// `tag = "..."`: an object has one tag, so every other is taken off the entity
+namespace UnityEngine.SetTag
+{
+    void Enemy(Entity entity)
+    {
+        entity.Add(UnityEngine.Tags.Enemy);
+    }
+}

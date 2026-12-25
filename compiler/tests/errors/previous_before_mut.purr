@@ -1,0 +1,7 @@
+// expect: a 'previous' binding can't be 'mut'
+component Body { float3 position; }
+scene Main { }
+system Look(Body body, query (previous mut Body other) others)
+{
+    foreach (var o in others) { }
+}

@@ -1,0 +1,156 @@
+settings
+{
+    title = "Unity's Rigidbody2D pushed at a point, and its center of mass, run";
+    tickRate = 50;
+    maxPlayers = 1;
+}
+
+component Gauge
+{
+    int ticks;
+    float2 point;
+    float2 relative;
+    float2 center;
+    float2 worldCenter;
+}
+
+[Tick]
+system Gauge_Read(mut Gauge gauge, Box2D.Body rb, Box2D.Physics physics2D)
+{
+    gauge.ticks += 1;
+    if (gauge.ticks != 3) return;
+    gauge.point = UnityPointVelocity2D(rb, physics2D, rb.position);
+    gauge.relative = UnityPointVelocity2D(rb, physics2D, rb.position + UnityRotate2D(rb.angle, float2(0, 0)));
+    gauge.center = physics2D.LocalCenterOf(rb);
+    gauge.worldCenter = physics2D.CenterOf(rb);
+}
+
+component Kicker
+{
+    bool kicked;
+    Entity<Box2D.Body> target;
+}
+
+[Tick]
+system Kicker_Kick(mut Kicker kicker, Box2D.Physics physics2D, mut World world)
+{
+    if (!world.Has<Box2D.Body>(kicker.target))
+    {
+        foreach (var near in UnityOverlapCircleAll2D(physics2D, float2(32, 0), 0.25, -5))
+        {
+            var body = UnityRigidbody2D(world, near);
+            if (world.Has<Box2D.Body>(body)) kicker.target = body;
+        }
+        return;
+    }
+    if (!kicker.kicked)
+    {
+        world.Edit<Box2D.Body>(kicker.target, target)
+        {
+            UnityPushAt2D(target, physics2D, float2(0, 10), float2(32.5, 0));
+        }
+        kicker.kicked = true;
+    }
+}
+
+component Pusher
+{
+    int kind;
+    int ticks;
+}
+
+[Tick]
+system Pusher_Push(mut Pusher pusher, mut Box2D.Body rb, Time time, Box2D.Physics physics2D)
+{
+    pusher.ticks += 1;
+    if (pusher.ticks != 3) return;
+    if (pusher.kind == 0) UnityPushAt2D(rb, physics2D, float2(0, 10), rb.position + float2(0.5, 0));
+    else if (pusher.kind == 1) UnityPushAt2D(rb, physics2D, (float2(0, 10)) * time.dt, rb.position + float2(0.5, 0));
+    else UnityPushAt2D(rb, physics2D, float2(0, 5), rb.position);
+}
+
+scene Main { }
+
+component Kicked { }
+
+event(EarlySpawned) Rules_Setup(with Main)
+{
+    Spawn(Pusher { kind = 0 }, Box2D.Body { gravityScale = 0, position = float2(-10, 0) }, Box2D.Box);
+    Spawn(Pusher { kind = 1 }, Box2D.Body { gravityScale = 0, position = float2(-5, 0) }, Box2D.Box);
+    Spawn(Pusher { kind = 2 }, Box2D.Body { gravityScale = 0, position = float2(0, 0) }, Box2D.Box { offset = float2(1, 0) });
+    Spawn(Gauge, Box2D.Body { gravityScale = 0, position = float2(10, 0), velocity = float2(1, 0), spin = Math.PI * 0.5 }, Box2D.Box { offset = float2(1, 0) });
+    Spawn(Gauge, Box2D.Body { gravityScale = 0, position = float2(20, 5) }, Box2D.Box, Box2D.Circle { radius = 0.5, offset = float2(0, 2) });
+    Spawn(Kicker, Box2D.Body { gravityScale = 0, position = float2(30, 0) }, Box2D.Box);
+    Spawn(Kicked, Box2D.Body { gravityScale = 0, position = float2(32, 0) }, Box2D.Box);
+}
+
+// Unity's Physics2D.OverlapCircleAll: the entities of the colliders in the circle or touching it.
+List<Entity> UnityOverlapCircleAll2D(Box2D.Physics physics, float2 point, float radius, int layers)
+{
+    physics.OverlapParts(Box2D.Circle { radius = radius }, point, 0, out var found, true, UnityQueryFilter2D(layers));
+    return found;
+}
+
+// Unity's Rigidbody2D.GetPointVelocity: how fast a point that turns with the body goes, by the body's speed and its
+// spin about its center of mass.
+float2 UnityPointVelocity2D(Box2D.Body body, Box2D.Physics physics, float2 point)
+{
+    float2 arm = point - physics.CenterOf(body);
+    return body.velocity + float2(-arm.y, arm.x) * body.spin;
+}
+
+// Unity's Rigidbody2D.AddForceAtPosition with ForceMode2D.Impulse (Force: a tick's worth): the push at the body's
+// center of mass, and the turn it makes about it, which the package gives the body at the next step, divided by
+// its mass and its inertia, and wakes it; a kinematic or a static body takes none, as Unity's.
+void UnityPushAt2D(mut Box2D.Body body, Box2D.Physics physics, float2 push, float2 point)
+{
+    float2 arm = point - physics.CenterOf(body);
+    body.impulse += push;
+    body.turn += arm.x * push.y - arm.y * push.x;
+}
+
+// Unity's layers as the package's filter: a collider is met where its layer's bit is in the mask, which has no bit
+// past Unity's 32 (a one-way platform's category has one).
+Box2D.QueryFilter UnityQueryFilter2D(int layers)
+{
+    return Box2D.QueryFilter { category = -1, mask = long(layers) & 0xFFFFFFFFL };
+}
+
+// Unity's RaycastHit2D: the entity of the body met (`transform`), that of its collider (`collider`: a part's,
+// or the body's own), where, the surface there, where the cast's middle was, how far it went, and how much of
+// the way that was.
+struct UnityRaycastHit2D
+{
+    Entity entity;
+    Entity part;
+    float2 point;
+    float2 normal;
+    float2 centroid;
+    float distance;
+    float fraction;
+}
+
+// Unity's Rigidbody2D of a collider (Collider2D.attachedRigidbody, ContactPoint2D.rigidbody): the entity of the
+// body the collider is on, its own or, for a part, the body's, where that body moves; none for scenery.
+Entity<Box2D.Body> UnityRigidbody2D(World world, Entity collider)
+{
+    if (world.TryGet<Box2D.Part>(collider, out var part)) return UnityRigidbody2DOn(world, part.of);
+    return UnityRigidbody2DOn(world, collider);
+}
+
+// Unity's GetComponent<Rigidbody2D>() of an object: its entity, where it has a body of its own (one that moves, or a
+// Static one the object is marked as having), and none where it has none or is scenery.
+Entity<Box2D.Body> UnityRigidbody2DOn(World world, Entity entity)
+{
+    if (world.TryGet<Box2D.Body>(entity, out var body) && (body.type != Box2D.BodyType.Static || world.Has<Box2D.OwnBody>(entity)))
+        return Entity<Box2D.Body>(entity);
+    return default;
+}
+
+// A direction turned by an angle in radians, counterclockwise: from a 2D body's own axes to the world's.
+float2 UnityRotate2D(float angle, float2 v)
+{
+    float c = Math.Cos(angle);
+    float s = Math.Sin(angle);
+    return float2(c * v.x - s * v.y, s * v.x + c * v.y);
+}

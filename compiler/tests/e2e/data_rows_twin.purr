@@ -1,0 +1,167 @@
+// data_rows.purr written by hand: the data type is an enum whose member 0 is none, and each field a function of the
+// row with a switch, the field's default for a row that gives none, and the type's default for no row. Its world
+// hashes as data_rows.purr's does, tick by tick (data_rows_test.c).
+
+enum Rarity { Common, Rare, Epic }
+
+struct Stats { int attack; int defense = 2; }
+struct Ingredient { Item item; int amount = 1; }
+
+component Pickup { int worth; }
+
+prefab Crate { Pickup { worth = 5 }; }
+prefab Chest { Pickup { worth = 9 }; }
+
+enum Item { none, Wood, Sword, Axe }
+
+string ItemDisplayName(Item item)
+{
+    return item switch { Item.Wood => "Wood", Item.Sword => "Sword", Item.Axe => "Axe", _ => "" };
+}
+
+int ItemMaxStack(Item item)
+{
+    return item switch { Item.Wood => 99, Item.Sword => 1, Item.Axe => 1, _ => 0 };
+}
+
+Rarity ItemRarity(Item item)
+{
+    return item switch { Item.Sword => Rarity.Rare, Item.Axe => Rarity.Epic, _ => Rarity.Common };
+}
+
+float ItemWeight(Item item)
+{
+    return item switch { Item.Wood => 1.5, Item.Sword => 1.5, Item.Axe => 3.25, _ => 0.0 };
+}
+
+bool ItemStackable(Item item)
+{
+    return item == Item.Wood || item == Item.Axe;
+}
+
+Item ItemUpgrade(Item item)
+{
+    return item == Item.Sword ? Item.Axe : Item.none;
+}
+
+Prefab<Pickup> ItemDropped(Item item)
+{
+    if (item == Item.Wood) return Crate;
+    if (item == Item.Axe) return Chest;
+    return default;
+}
+
+Stats ItemStats(Item item)
+{
+    if (item == Item.Sword) return Stats { attack = 7 };
+    if (item == Item.Axe) return Stats { attack = 4, defense = 5 };
+    return default;
+}
+
+int[3] ItemCosts(Item item)
+{
+    if (item == Item.Sword) return [1, 2, 3];
+    return default;
+}
+
+List<Ingredient> ItemRecipe(Item item)
+{
+    if (item == Item.Sword) return [Ingredient { item = Item.Wood, amount = 2 }, Ingredient { item = Item.Axe }];
+    return [];
+}
+
+List<string> ItemTags(Item item)
+{
+    if (item == Item.Wood) return ["raw", "light"];
+    return [];
+}
+
+component Slot
+{
+    Item item;
+    int stack;
+    float weight;
+    int attack;
+    int defense;
+    int cost;
+    int parts;
+    int tagChars;
+    bool stackable;
+    int upgradeStack;
+    int worth;
+    bool dropped;
+    string name;
+    string said;
+}
+
+singleton Tally
+{
+    List<Item> items;
+    Map<Item, int> counts;
+    Item best;
+    int rare;
+    int nones;
+    int ticks;
+    int rows;
+    int rowStacks;
+}
+
+scene Main { }
+
+event(EarlySpawned) Setup(with Main)
+{
+    Spawn(Slot { item = Item.Sword });
+    Spawn(Slot { item = Item.Wood });
+    Spawn(Slot { item = Item.Axe });
+    Spawn(Slot { });
+}
+
+int Worth(Item item)
+{
+    return item switch { Item.Sword => 10, Item.Axe => 6, _ => ItemMaxStack(item) / 33 };
+}
+
+system Read(mut Slot slot)
+{
+    Item item = slot.item;
+    slot.stack = ItemMaxStack(item);
+    slot.weight = ItemWeight(item);
+    slot.attack = ItemStats(item).attack;
+    slot.defense = ItemStats(item).defense;
+    slot.cost = ItemCosts(item)[2];
+    slot.parts = 0;
+    foreach (Ingredient part in ItemRecipe(item)) slot.parts += part.amount * ItemMaxStack(part.item);
+    slot.tagChars = 0;
+    foreach (string tag in ItemTags(item)) slot.tagChars += tag.length;
+    slot.stackable = ItemStackable(item);
+    slot.upgradeStack = ItemUpgrade(item) == default ? -1 : ItemMaxStack(ItemUpgrade(item));
+    slot.worth = Worth(item);
+    slot.name = ItemDisplayName(item);
+    if (item != default) slot.said = $"{item}";
+}
+
+system Drop(mut Slot slot)
+{
+    if (slot.dropped || ItemDropped(slot.item) == default) return;
+    Spawn(ItemDropped(slot.item));
+    slot.dropped = true;
+}
+
+system Gather(mut Tally tally)
+{
+    tally.ticks++;
+    if (tally.ticks == 1) tally.items = [Item.Wood, Item.Sword, default, Item.Axe, Item.Sword];
+    if (tally.ticks == 1) {
+        foreach (Item row in Item.Values()) {
+            if (row == Item.none) continue;
+            tally.rows++;
+            tally.rowStacks += ItemMaxStack(row);
+        }
+    }
+    foreach (Item item in tally.items) {
+        if (ItemRarity(item) == Rarity.Rare || ItemRarity(item) == Rarity.Epic) tally.rare++;
+        if (item == default) tally.nones++;
+        if (tally.best == default || ItemStats(item).attack > ItemStats(tally.best).attack) tally.best = item;
+        tally.counts[item] = (tally.counts.Has(item) ? tally.counts[item] : 0) + ItemMaxStack(item);
+    }
+}

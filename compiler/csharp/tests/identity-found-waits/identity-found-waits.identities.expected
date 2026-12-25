@@ -1,0 +1,108 @@
+{ "version": 1, "assembly": "Game",
+  "identities": [
+    { "name": "Finder", "class": "Finder", "file": "Finder.cs", "line": 11, "transform": false,
+      "fields": [
+        { "name": "age", "key": "age", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "total", "key": "total", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "looked", "key": "looked", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "strong", "key": "strong", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "count", "key": "count", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "above", "key": "above", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "ends", "key": "ends", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "listed", "key": "listed", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "nine", "key": "nine", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "swept", "key": "swept", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "gone", "key": "gone", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "sweptAt", "key": "sweptAt", "kind": "state", "serialized": true, "shape": 0 }
+      ],
+      "requires": [],
+      "methods": [{ "purr": "Finder_OnSpawned", "method": "OnSpawned", "kind": "on", "line": 18 }, { "purr": "Finder_OnTick", "method": "OnTick", "kind": "simulate", "line": 25 }],
+      "commands": [] },
+    { "name": "Foe", "class": "Foe", "file": "Foe.cs", "line": 5, "transform": false,
+      "fields": [
+        { "name": "hp", "key": "hp", "kind": "state", "serialized": true, "shape": 0, "default": "10" },
+        { "name": "rank", "key": "rank", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "struck", "key": "struck", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "seen", "key": "seen", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "mortal", "key": "mortal", "kind": "state", "serialized": true, "shape": 1 }
+      ],
+      "requires": [],
+      "methods": [{ "purr": "Foe_OnTick", "method": "OnTick", "kind": "simulate", "line": 13 }],
+      "commands": [] },
+    { "name": "Herald", "class": "Herald", "file": "Herald.cs", "line": 7, "transform": false,
+      "fields": [
+        { "name": "called", "key": "called", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "last", "key": "last", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "later", "key": "later", "kind": "state", "serialized": true, "shape": 0 }
+      ],
+      "requires": [],
+      "methods": [{ "purr": "Herald_OnSpawned", "method": "OnSpawned", "kind": "on", "line": 12 }, { "purr": "Herald_Later_Invoke", "method": "Later", "kind": "on", "line": 24 }],
+      "commands": [] },
+    { "name": "Lookout", "class": "Lookout", "file": "Lookout.cs", "line": 9, "transform": false,
+      "fields": [
+        { "name": "age", "key": "age", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "seen", "key": "seen", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "seenAt", "key": "seenAt", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "glanced", "key": "glanced", "kind": "state", "serialized": true, "shape": 0 }
+      ],
+      "requires": [],
+      "methods": [{ "purr": "Lookout_OnTick", "method": "OnTick", "kind": "simulate", "line": 13 }],
+      "commands": [] },
+    { "name": "Scout", "class": "Scout", "file": "Scout.cs", "line": 8, "transform": false,
+      "fields": [
+        { "name": "above", "key": "above", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "most", "key": "most", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "strong", "key": "strong", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "marks", "key": "marks", "kind": "state", "serialized": true, "shape": 0 }
+      ],
+      "requires": [],
+      "methods": [{ "purr": "Scout_OnTick", "method": "OnTick", "kind": "simulate", "line": 12 }],
+      "commands": [] },
+    { "name": "Squint", "class": "Squint", "file": "Squint.cs", "line": 8, "transform": false,
+      "fields": [
+        { "name": "pause", "key": "pause", "kind": "state", "serialized": true, "shape": 2, "default": "0.2" },
+        { "name": "age", "key": "age", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "peered", "key": "peered", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "counted", "key": "counted", "kind": "state", "serialized": true, "shape": 0 }
+      ],
+      "requires": [],
+      "methods": [{ "purr": "Squint_OnTick", "method": "OnTick", "kind": "simulate", "line": 13 }],
+      "commands": [] },
+    { "name": "Sweeper", "class": "Sweeper", "file": "Sweeper.cs", "line": 12, "transform": false,
+      "fields": [
+        { "name": "age", "key": "age", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "swept", "key": "swept", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "gone", "key": "gone", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "sweptAt", "key": "sweptAt", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "weakHit", "key": "weakHit", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "weakAt", "key": "weakAt", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "order", "key": "order", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "orderAt", "key": "orderAt", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "counted", "key": "counted", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "total", "key": "total", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "helped", "key": "helped", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "strong", "key": "strong", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "kept", "key": "kept", "kind": "state", "serialized": true, "shape": 3, "default": "[2, 5, 1]" },
+        { "name": "bias", "key": "bias", "kind": "state", "serialized": true, "shape": 0, "default": "1" },
+        { "name": "rising", "key": "rising", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "risingAt", "key": "risingAt", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "firsts", "key": "firsts", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "sortedAt", "key": "sortedAt", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "scout", "key": "scout", "kind": "state", "serialized": true, "shape": 4 },
+        { "name": "told", "key": "told", "kind": "state", "serialized": true, "shape": 0 }
+      ],
+      "requires": [],
+      "methods": [{ "purr": "Sweeper_OnTick", "method": "OnTick", "kind": "simulate", "line": 25 }],
+      "commands": [] }
+  ],
+  "shapes": [
+    { "form": "number", "type": "int" },
+    { "form": "bool", "type": "bool" },
+    { "form": "number", "type": "float" },
+    { "form": "list", "type": "List<int>", "element": 0 },
+    { "form": "entity", "type": "Entity", "of": "Scout" }
+  ],
+  "enums": [],
+  "classes": [
+    { "name": "Support", "class": "Support", "file": "Support.cs", "line": 12, "methods": [{ "purr": "Support_Setup", "method": "Setup", "kind": "on", "line": 15 }], "commands": [] }
+  ] }

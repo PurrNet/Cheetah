@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <DefineConstants>UNITY_STANDALONE</DefineConstants>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <!-- Socket poll revents is populated by the OS. -->
+    <NoWarn>$(NoWarn);CS0649</NoWarn>
+    <!-- The relay's project, by its name since 2026-12-22 or the one before -->
+    <Relay>PurrRelay</Relay>
+    <Relay Condition="!Exists('$(RelaySite)/relay/PurrRelay')">PurrLay</Relay>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="$(RelaySite)/relay/$(Relay)/Consensus/ConsensusUdpWire.cs" />
+    <Using Include="$(Relay).Consensus" />
+    <Compile Include="$(PurrNet)/Essentials/Externals/LiteNetLib/**/*.cs" />
+  </ItemGroup>
+</Project>

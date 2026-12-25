@@ -1,0 +1,12 @@
+# What a message advises, where the advice is the point (compiler/csharp/Cli/Program.cs, CheckErrors): `<ID> <text>`,
+# or `<ID> <text> >> <text>`, the parts of one message in their order. Target.cs and Referee.cs raise each.
+
+# A UnityEvent simulated code adds no listener to: nothing of the simulation's to take off
+PCS0108 Simulated code adds no listener to `onHit`, so `onHit.RemoveAllListeners()` has nothing to take off >> Take those off in plain C#, where they were added, such as an unmarked `void OnDisable()`, or delete this line.
+PCS0108 Simulated code never adds `Spent` to `onDeath`, so `onDeath.RemoveListener(Spent)` has nothing to take off >> (`onDeath.AddListener(Spent);`)
+PCS0108 Simulated code adds no listener to `onDeath`, so `this.onDeath.RemoveAllListeners()` has nothing to take off
+PCS0108 Simulated code adds no listener to `onHit`, so `watched.onHit.RemoveAllListeners()` has nothing to take off
+
+# One it adds others to: a method it never adds, and a lambda, which no subscription is
+PCS0580 Simulated code never subscribes `Spent` to `onScore`, so `onScore.RemoveListener(Spent)` has nothing to take off >> `onScore.AddListener(Spent);`
+PCS0580 `onScore.RemoveListener(s => score += s)` takes nothing off >> `onScore.AddListener(OnHeard);` and `onScore.RemoveListener(OnHeard);`

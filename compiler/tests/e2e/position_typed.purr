@@ -1,0 +1,135 @@
+// Another entity's place through a reference that says what the entity has: world.LocalToWorld(target) and
+// world.ParentToWorld(target) through an Entity<Enemy>, which the C# front end writes for a script's
+// `target.transform.position`.
+// The systems that ask wait for the systems that write Transform of the enemies and of what can be above them, the
+// carriers, and for no other; and a hunter, which changes its own Transform by where its target is, has its rows on
+// threads, as no hunter is an enemy or above one.
+//
+// Enemies are under carriers, half from the start and some from tick 3 on; some stop being enemies and some are
+// destroyed, and a reference to one of those reads nothing. Crates move and nothing reads them.
+//
+// And one walk a row (the same note, "One walk a row"): a leaf reads where it is, moves the branch it is under
+// through its World, and reads where it is again. A row that changes a Transform above its entity walks up each
+// time it asks, so the second read finds the branch moved.
+//
+// Each records what it read: the test works the same out from the world as the tick left it, bit for bit.
+
+component Carrier { int id; float3 velocity; float turn; }
+// (An enemy's carrier is named as a carrier: a parent given through a plain Entity could be any entity, and then
+// which entities can be above an enemy is not known and every such call is any entity's again)
+component Enemy { int id; float3 velocity; Entity<Carrier> carrier; }
+component Crate { float3 velocity; }
+component Tower { int id; Entity<Enemy> target; float3 at; float3 above; Entity up; }
+component Hunter { int id; Entity<Enemy> target; float3 saw; float3 at; }
+component Branch { int id; }
+component Leaf { int id; float3 local; float3 before; float3 after; }
+
+// What the test looks at, each list in the order they were made: a carrier, its enemy, the tower and the hunter
+// that aim at that enemy have the same place in theirs, and so have a branch and its leaf
+singleton Field
+{
+    List<Entity> carriers;
+    List<Entity> enemies;
+    List<Entity> towers;
+    List<Entity> hunters;
+    List<Entity> branches;
+    List<Entity> leaves;
+}
+
+scene Main { }
+
+event(EarlySpawned) Setup(with Main, mut Field field)
+{
+    for (var i = 0; i < 320; i++)
+    {
+        var turn = quaternion.AxisAngle(Math.Normalize(float3(0.3, 1, 0.2)), float(i) * 0.37);
+        var carrier = Spawn(Transform { localPosition = float3(float(i % 29) * 3.5, float(i % 5), float(i % 31) * -2.25),
+                                        localRotation = i % 4 == 0 ? quaternion.identity : turn,
+                                        localScale = float3(1 + float(i % 3) * 0.5) },
+                            Carrier { id = i, velocity = float3(float(i % 7) - 3, 0, float(i % 5) - 2), turn = float(i % 9) * 0.01 });
+        var enemy = Spawn(Transform { localPosition = float3(float(i % 11), 1.5, float(i % 13) * 0.25),
+                                      localRotation = quaternion.AxisAngle(float3(0, 1, 0), float(i) * 0.21) },
+                          Enemy { id = i, velocity = float3(0.5, 0, float(i % 3) - 1), carrier = carrier });
+        if (i % 2 == 0) enemy.SetParent(carrier, false);
+        field.carriers.Add(carrier);
+        field.enemies.Add(enemy);
+        field.towers.Add(Spawn(Tower { id = i, target = enemy }));
+        field.hunters.Add(Spawn(Transform { localPosition = float3(float(i) * 0.75, float(i % 6), float(i) * -1.25) },
+                                Hunter { id = i, target = enemy }));
+        if (i % 8 == 0) Spawn(Transform { localPosition = float3(float(i), 0, 30) }, Crate { velocity = float3(0, 1, 0) });
+        if (i % 4 == 0)
+        {
+            // Whole numbers: a branch is moved by one and by a half, which no rounding touches here
+            var branch = Spawn(Transform { localPosition = float3(float(i), 0, float(i % 7)), localRotation = turn }, Branch { id = i });
+            var leaf = Spawn(Transform { localPosition = float3(0.5, 1, float(i % 3)) }, Leaf { id = i });
+            leaf.SetParent(branch, false);
+            field.branches.Add(branch);
+            field.leaves.Add(leaf);
+        }
+    }
+}
+
+// The writers of what the others read. Work enough that a tick is worth threads, on the web too, and that a system
+// that didn't wait would be done first
+system MoveCarriers(mut Transform transform, mut Carrier carrier, Time time)
+{
+    mut var y = float(carrier.id + time.tick) * 0.001;
+    for (var i = 0; i < 100; i++) y = Math.Sin(y * 1.3 + 0.7) + Math.Cos(y * 0.9);
+    for (var i = 0; i < 4800; i++) y = Math.Max(y * 0.5, Math.Min(y + 0.25, 1));
+    if (Math.Abs(transform.localPosition.x) > 400) carrier.velocity.x = -carrier.velocity.x;
+    transform.localPosition += carrier.velocity * time.dt + float3(0, y * 0.001, 0);
+    transform.localRotation = quaternion.AxisAngle(float3(0, 1, 0), carrier.turn) * transform.localRotation;
+}
+
+system MoveEnemies(mut Transform transform, Enemy enemy, Time time)
+{
+    mut var y = float(enemy.id) * 0.001;
+    for (var i = 0; i < 2400; i++) y = Math.Max(y * 0.5, Math.Min(y + 0.25, 1));
+    transform.localPosition += enemy.velocity * (time.dt * y);
+}
+
+// Nothing reads a crate's
+system MoveCrates(mut Transform transform, Crate crate, Time time)
+{
+    transform.localPosition += crate.velocity * time.dt;
+}
+
+// Where its target is, what is above it, and the link up
+system Aim(mut Tower tower, World world)
+{
+    mut var y = float(tower.id) * 0.001;
+    for (var i = 0; i < 200; i++) y = Math.Max(y * 0.5, Math.Min(y + 0.25, 1));
+    tower.up = world.Parent(tower.target);
+    tower.at = world.LocalToWorld(tower.target).c3.xyz;
+    tower.above = world.ParentToWorld(tower.target).c3.xyz;
+}
+
+// The line a script chases by: its target's place, and position of its own entity, read and set. No hunter is an
+// enemy, a carrier or under anything: its rows are on threads
+system Chase(mut Transform transform, mut Hunter hunter, World world)
+{
+    mut var y = float(hunter.id) * 0.001;
+    for (var i = 0; i < 200; i++) y = Math.Max(y * 0.5, Math.Min(y + 0.25, 1));
+    hunter.saw = world.LocalToWorld(hunter.target).c3.xyz;
+    transform.position += (hunter.saw - transform.position) * (0.125 * y);
+    hunter.at = transform.position;
+}
+
+// Links, kinds and entities that change while the match runs: an enemy goes under its carrier, stops being an
+// enemy, or is destroyed
+system Change(Enemy enemy, Time time)
+{
+    if (time.tick == 3 && enemy.id % 6 == 1) this.SetParent(enemy.carrier, false);
+    if (time.tick == 4 && enemy.id % 10 == 5) this.Remove(Enemy);
+    if (time.tick == 5 && enemy.id % 10 == 3) this.Destroy();
+}
+
+// A leaf moves the branch above it between two reads of where it is, and then sets where it is
+system Nudge(mut Transform transform, mut Leaf leaf, mut World world)
+{
+    leaf.local = transform.localPosition;
+    leaf.before = transform.position;
+    world.Edit<Transform>(world.Parent(this), branch) { branch.localPosition += float3(1, 0, 0.5); }
+    leaf.after = transform.position;
+    transform.position = leaf.after + float3(0, 0.25, 0);
+}

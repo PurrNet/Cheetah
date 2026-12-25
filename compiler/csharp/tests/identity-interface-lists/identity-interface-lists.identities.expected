@@ -1,0 +1,37 @@
+{ "version": 1, "assembly": "Game",
+  "identities": [
+    { "name": "Den", "class": "Den", "file": "Den.cs", "line": 3, "transform": false,
+      "fields": [
+        { "name": "howls", "key": "howls", "kind": "state", "serialized": true, "shape": 0 }
+      ],
+      "requires": [],
+      "interfaces": ["IHowl"],
+      "methods": [],
+      "commands": [] },
+    { "name": "Pack", "class": "Pack", "file": "Pack.cs", "line": 6, "transform": false,
+      "fields": [
+        { "name": "packs", "key": "packs", "kind": "state", "serialized": true, "shape": 2, "default": "[]" },
+        { "name": "dens", "key": "dens", "kind": "state", "serialized": true, "shape": 4, "default": "[]" },
+        { "name": "howlers", "key": "howlers", "saved": "<howlers>k__BackingField", "formerly": ["callers", "howlers"], "kind": "state", "serialized": true, "shape": 6, "default": "[]" },
+        { "name": "leader", "key": "leader", "saved": "<leader>k__BackingField", "formerly": ["leader"], "kind": "state", "serialized": true, "shape": 5 },
+        { "name": "second", "key": "second", "saved": "<second>k__BackingField", "formerly": ["second"], "kind": "state", "serialized": true, "shape": 5 },
+        { "name": "heard", "key": "heard", "kind": "local", "serialized": true, "lowered": "none", "shape": 5 },
+        { "name": "counted", "key": "counted", "kind": "state", "serialized": true, "shape": 0 }
+      ],
+      "requires": [],
+      "methods": [{ "purr": "Pack_Count", "method": "Count", "kind": "simulate", "line": 17 }],
+      "commands": [] }
+  ],
+  "shapes": [
+    { "form": "number", "type": "int" },
+    { "form": "entity", "type": "Entity", "of": "Pack" },
+    { "form": "list", "type": "List<Entity>", "element": 1 },
+    { "form": "entity", "type": "Entity", "of": "Den" },
+    { "form": "list", "type": "List<Entity>", "element": 3 },
+    { "form": "entity", "type": "Entity", "of": "IHowl" },
+    { "form": "list", "type": "List<Entity>", "element": 5 }
+  ],
+  "enums": [],
+  "classes": [
+    { "name": "Game", "class": "Game", "file": "Game.cs", "line": 18, "methods": [{ "purr": "Game_Setup", "method": "Setup", "kind": "on", "line": 21 }], "commands": [] }
+  ] }

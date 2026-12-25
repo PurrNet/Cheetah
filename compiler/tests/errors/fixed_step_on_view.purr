@@ -1,0 +1,7 @@
+// expect: FixedStep only works on systems and match events, not 'Show'
+component Ball { float x; }
+scene Main { }
+event(EarlySpawned) Setup(with Main) { Spawn(Ball); }
+system Move(mut Ball ball) { ball.x += 1; }
+[FixedStep]
+view Show(Ball ball) { Debug.Log("at {ball.x}"); }

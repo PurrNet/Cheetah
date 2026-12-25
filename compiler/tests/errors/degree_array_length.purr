@@ -1,0 +1,3 @@
+// expect: an array's length must be a constant int, like 'int[32] cells' or 'int[CAP] cells'
+scene Main { }
+component Bad { int[90deg] values; }

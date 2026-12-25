@@ -1,0 +1,8 @@
+// expect: 'Heard' is already declared with these parameters
+scene Main { }
+component Body { float x; }
+event Hit { }
+event Heal { }
+event(Hit) Heard(mut Body body) { body.x += 1; }
+event(Heal) Heard(mut Body body) { body.x += 2; }
+event(Hit) Heard(mut Body other) { other.x -= 1; }

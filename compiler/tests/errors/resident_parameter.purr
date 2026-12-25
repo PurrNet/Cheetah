@@ -1,0 +1,2 @@
+// expect: C takes a Resident by address: write 'in Resident' to read it, or 'mut Resident' to change it
+extern void Keep(Resident state);

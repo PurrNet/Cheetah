@@ -1,0 +1,10 @@
+// expect: an array holds 1 to 4096 elements in total, and this one would hold 2000000
+// expect: for more, use a list: 'List<float>'
+struct Tail
+{
+    float[2000000] line;
+}
+
+scene Main
+{
+}

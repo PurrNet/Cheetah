@@ -1,0 +1,11 @@
+// expect: can't assign Entity to Entity<Enemy>
+component Enemy { int rank; }
+component Health { int value; }
+scene Main { }
+component Squad { Entity<Enemy> leader; Entity any; }
+event(EarlySpawned) Setup(with Main, mut Squad squad)
+{
+    mut var made = Spawn(Enemy { rank = 1 });
+    made = squad.any;
+    squad.leader = made;
+}

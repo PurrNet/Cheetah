@@ -1,0 +1,2 @@
+TurnManager_Hit (per entity): on one thread: it edits Combatant through its World, on any entity, and Combatant holds text, lists or grids
+Watcher_OnTick (per entity): across threads

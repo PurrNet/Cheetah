@@ -1,0 +1,11 @@
+// expect: 'Art.rules' is an asset, so it can't be used where a constant is needed
+namespace Art
+{
+    asset string rules = "../e2e/assets/rules.txt";
+}
+
+asset string other = Art.rules;
+
+scene Main
+{
+}

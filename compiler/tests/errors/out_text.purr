@@ -1,0 +1,4 @@
+// expect: a string passed to C can't be 'out'
+// expect: return the text instead: 'extern string Name(...);'
+scene Main { }
+extern void Name(out string name);

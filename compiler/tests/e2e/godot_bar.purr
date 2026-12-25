@@ -1,0 +1,45 @@
+// S11 at 4.5 seconds, one metre up. Keep this scene apart from both fixtures.
+component BarRider { }
+component BarLift { }
+component Bar { }
+singleton BarProbe { bool enabled; bool fixedBar; bool wall; float turn; float angle; float3 rider; float3 barAxis; }
+
+[Before(RaiseLift)]
+system SetUpBar(with Main, BarProbe probe, Time time)
+{
+    if (!probe.enabled || time.tick != 1) return;
+    if (probe.wall) Spawn(Box3D.Body { type = Box3D.BodyType.Static, position = float3(1.45, 2, -19.2) },
+        Box3D.Box { size = float3(5, 5, 0.2) });
+    Spawn(BarLift { }, Box3D.Body { type = Box3D.BodyType.Kinematic, position = float3(0, 0.85, -20) },
+        Box3D.Target, Box3D.Box { size = float3(3, 0.3, 3) });
+    Spawn(Bar { }, Box3D.Body { type = Box3D.BodyType.Kinematic, position = float3(3.2, probe.fixedBar ? 3.5 : 2.0, -20),
+        rotation = quaternion.Euler(float3(0, probe.angle, 0)) }, Box3D.Target, Box3D.Box { size = float3(4.4, 0.5, 0.5) });
+    Spawn(BarRider { }, Box3D.Body { type = Box3D.BodyType.Kinematic, position = float3(1.45, 1.91, -19.833333) },
+        Box3D.Capsule { radius = 0.4, height = 1.8 }, Godot.Character3D { radius = 0.4, height = 1.8, slides = 6 });
+}
+
+[Before(RideLift)]
+system RaiseLift(with BarLift, mut Box3D.Body body, Time time)
+{
+    body.position.y += time.dt;
+}
+
+[Before(RideLift)]
+system TurnBar(with Bar, mut Box3D.Body body, mut BarProbe probe, Time time)
+{
+    if (probe.fixedBar) return;
+    probe.angle += probe.turn == 0 ? 1.2 * time.dt : (time.tick == 10 ? probe.turn : 0.0);
+    body.rotation = quaternion.Euler(float3(0, probe.angle, 0));
+}
+
+[After(Box3D.PhysicsStages.Step)]
+system ReadRider(with BarRider, Box3D.Body body, mut BarProbe probe)
+{
+    probe.rider = body.position;
+}
+
+[After(Box3D.PhysicsStages.Step)]
+system ReadBar(with Bar, Box3D.Body body, mut BarProbe probe)
+{
+    probe.barAxis = Math.Rotate(body.rotation, float3(1, 0, 0));
+}

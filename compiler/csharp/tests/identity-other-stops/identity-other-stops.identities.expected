@@ -1,0 +1,58 @@
+{ "version": 1, "assembly": "Game",
+  "identities": [
+    { "name": "Nest", "class": "Nest", "file": "Nest.cs", "line": 10, "transform": false,
+      "fields": [
+        { "name": "mode", "key": "mode", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "age", "key": "age", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "innerRuns", "key": "innerRuns", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "innerDone", "key": "innerDone", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "outerDone", "key": "outerDone", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "heldDone", "key": "heldDone", "kind": "state", "serialized": true, "shape": 0 }
+      ],
+      "requires": [],
+      "methods": [{ "purr": "Nest_OnTick", "method": "OnTick", "kind": "simulate", "line": 14 }],
+      "commands": [] },
+    { "name": "Robber", "class": "Robber", "file": "Robber.cs", "line": 6, "transform": false,
+      "fields": [
+        { "name": "nest", "key": "nest", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "age", "key": "age", "kind": "state", "serialized": true, "shape": 0 }
+      ],
+      "requires": [],
+      "methods": [{ "purr": "Robber_OnTick", "method": "OnTick", "kind": "simulate", "line": 11 }],
+      "commands": [] },
+    { "name": "Striker", "class": "Striker", "file": "Striker.cs", "line": 5, "transform": false,
+      "fields": [
+        { "name": "target", "key": "target", "kind": "state", "serialized": true, "shape": 2 },
+        { "name": "mode", "key": "mode", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "age", "key": "age", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "pings", "key": "pings", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "before", "key": "before", "kind": "state", "serialized": true, "shape": 3 },
+        { "name": "after", "key": "after", "kind": "state", "serialized": true, "shape": 3 },
+        { "name": "any", "key": "any", "kind": "state", "serialized": true, "shape": 3 }
+      ],
+      "requires": [],
+      "methods": [{ "purr": "Striker_OnTick", "method": "OnTick", "kind": "simulate", "line": 11 }],
+      "commands": [] },
+    { "name": "Target", "class": "Target", "file": "Target.cs", "line": 8, "transform": false,
+      "fields": [
+        { "name": "mode", "key": "mode", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "age", "key": "age", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "flashes", "key": "flashes", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "started", "key": "started", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "rings", "key": "rings", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "chimes", "key": "chimes", "kind": "state", "serialized": true, "shape": 0 }
+      ],
+      "requires": [],
+      "methods": [{ "purr": "Target_OnSpawned", "method": "OnSpawned", "kind": "on", "line": 14 }, { "purr": "Target_OnTick", "method": "OnTick", "kind": "simulate", "line": 23 }, { "purr": "Target_Ring_Invoke", "method": "Ring", "kind": "on", "line": 35 }, { "purr": "Target_Chime_Repeat", "method": "Chime", "kind": "on", "line": 37 }],
+      "commands": [] }
+  ],
+  "shapes": [
+    { "form": "number", "type": "int" },
+    { "form": "entity", "type": "Entity", "of": "Nest" },
+    { "form": "entity", "type": "Entity", "of": "Target" },
+    { "form": "bool", "type": "bool" }
+  ],
+  "enums": [],
+  "classes": [
+    { "name": "Support", "class": "Support", "file": "Support.cs", "line": 12, "methods": [{ "purr": "Support_Setup", "method": "Setup", "kind": "on", "line": 15 }], "commands": [] }
+  ] }

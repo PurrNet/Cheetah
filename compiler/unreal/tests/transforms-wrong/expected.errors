@@ -1,0 +1,33 @@
+Wrong.h:11:22: error: PUE0004: AWrong can't keep Kept, an FMatrix: simulated code works with one, and keeps an FTransform or an FQuat
+   11 | 	UPROPERTY() FMatrix Kept;
+      | 	                    ^
+      = note: write UPROPERTY() FTransform Kept;, and Kept.ToMatrixWithScale() where you need the matrix
+Wrong.h:16:29: error: PUE0002: simulated code can't call FQuat::Size3
+   16 | 		Far = Place.GetRotation().Size3();
+      | 		                          ^
+      = note: it has X, Y, Z and W, Rotator, Euler, Inverse, GetNormalized, Normalize, IsNormalized, IsIdentity, Equals, RotateVector, UnrotateVector, GetForwardVector, GetRightVector, GetUpVector, GetAxisX, GetAxisY, GetAxisZ, GetAngle, GetRotationAxis, AngularDistance, GetShortestArcWith, ToRotationVector, Log, Exp, Size, SizeSquared and ToString, and the static Slerp, FastLerp, FindBetween, FindBetweenVectors, FindBetweenNormals, MakeFromEuler and MakeFromRotationVector
+Wrong.h:17:15: error: PUE0007: FTransform has no GetTranslation2D to call
+   17 | 		Far = Place.GetTranslation2D().X;
+      | 		            ^
+      = note: did you mean 'GetTranslation'?
+Wrong.h:21:11: error: PUE0007: FMatrix has no 'M' simulated code can read
+   21 | 		Far = M.M[0][1];
+      | 		        ^
+      = note: an FMatrix has GetOrigin, GetScaledAxis, GetUnitAxis, GetScaleVector, TransformPosition, TransformVector, Rotator, ToQuat and *: its axes are read with GetScaledAxis(EAxis::X), not from M
+Wrong.h:22:11: error: PUE0007: FMatrix has no GetFrustumNearPlane to call
+   22 | 		Far = M.GetFrustumNearPlane();
+      | 		        ^
+      = note: an FMatrix has GetOrigin, GetScaledAxis, GetUnitAxis, GetScaleVector, TransformPosition, TransformVector, Rotator, ToQuat and *: its axes are read with GetScaledAxis(EAxis::X), not from M
+Wrong.h:23:21: error: PUE0005: this is int32, and FTransform goes here
+   23 | 		SetActorTransform(3);
+      | 		                  ^
+Wrong.h:24:14: error: PUE0005: FTransform::FTransform doesn't take these 4 values
+   24 | 		FTransform Off(1, 2, 3, 4);
+      | 		           ^
+      = note: it takes (FVector), (FQuat), (FRotator), (FQuat, FVector, FVector), (FRotator, FVector, FVector) or (FMatrix)
+Wrong.h:25:13: error: PUE0005: this can't be changed
+   25 | 		Swap(Far, 3);
+      | 		          ^
+Wrong.h:26:3: error: PUE0005: Exchange takes two of a type, and these are int32 and float
+   26 | 		Exchange(Order[0], Far);
+      | 		^

@@ -1,0 +1,4 @@
+Kart.h:17:20: error: PUE0011: Absolute goes on a UPROPERTY of the player's input, a USTRUCT that derives from FMatchInput, and AKart isn't
+   17 | 	UPROPERTY(meta = (Absolute)) float Lap = 0;
+      | 	                  ^
+      = note: it says what a late player's guessed input does with one of its fields: remove meta = (Absolute) from Lap

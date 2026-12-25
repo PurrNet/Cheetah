@@ -1,0 +1,5 @@
+// expect: a system written in C can't take the World yet
+// expect: write the system in Purr and pass C what it needs: 'system Seek(World world) { ... }'
+scene Main { }
+component Body { float x; }
+extern system Seek(mut Body body, World world);

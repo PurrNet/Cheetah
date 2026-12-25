@@ -1,0 +1,769 @@
+settings
+{
+    title = "Unity's joints from code, run";
+    tickRate = 50;
+    maxPlayers = 1;
+}
+
+component Door
+{
+    float angle;
+    float speed;
+    float limit;
+    int ticks;
+    Entity hinge;
+}
+
+event(Spawned) Door_OnSpawned(mut Door door, World world)
+{
+    mut var hingeMade = UnityJointMade { on = this };
+    hingeMade.anchor = float3(-0.5, 0, 0);
+    hingeMade.axis = float3(0, 1, 0);
+    hingeMade.useMotor = true;
+    hingeMade.motor = UnityJointMotor { targetVelocity = 90, force = 10 };
+    hingeMade.useLimits = true;
+    hingeMade.limits = UnityJointLimits { min = -30, max = 30 };
+    door.hinge = UnityAddHingeJoint(world, hingeMade);
+}
+
+[Tick]
+[FixedStep]
+system Door_FixedUpdate(mut Door door, mut World world)
+{
+    door.ticks += 1;
+    if (!world.Has<Box3D.Joint>(door.hinge)) return;
+    door.angle = UnityHingeAngle(world, door.hinge);
+    door.speed = UnityHingeVelocity(world, door.hinge);
+    door.limit = UnityHingeLimits(world, door.hinge).max;
+    if (door.ticks == 40)
+    {
+        mut var motor = UnityHingeMotor(world, door.hinge);
+        motor.targetVelocity = -90;
+        UnityHingeSetMotor(world, door.hinge, motor);
+    }
+}
+
+component Post
+{
+    bool second;
+    int ticks;
+}
+
+[Tick]
+[FixedStep]
+system Post_FixedUpdate(mut Post post)
+{
+    post.ticks += 1;
+    if (post.second && post.ticks == 10) this.Destroy();
+}
+
+scene Main { }
+
+event(EarlySpawned) Rules_Setup(with Main)
+{
+    Spawn(Box3D.Body { type = Box3D.BodyType.Static, position = float3(0, -0.5, 0) }, Box3D.Box { size = float3(100, 1, 10) });
+    Spawn(Box3D.Body { position = float3(0, 0.5, 0), mass = 4 }, Box3D.Box);
+    Spawn(Sticky, Box3D.Body { position = float3(0, 3, 0), mass = 1 }, Box3D.Sphere { radius = 0.5 });
+    Spawn(Door, Box3D.Body { position = float3(10, 3, 0), mass = 1 }, Box3D.Box { size = float3(1, 2, 0.1) });
+    Spawn(Snapper, Box3D.Body { position = float3(20, 5, 0), mass = 1 }, Box3D.Box);
+    Spawn(Safe, Box3D.Body { position = float3(30, 5, 0), mass = 1 }, Box3D.Box);
+    Spawn(Post, Box3D.Body { type = Box3D.BodyType.Kinematic, position = float3(40, 6, 0) }, Box3D.Box);
+    Spawn(Post { second = true }, Box3D.Body { type = Box3D.BodyType.Kinematic, position = float3(42, 6, 0) }, Box3D.Box);
+    Spawn(Tether, Box3D.Body { position = float3(40, 4, 0), mass = 1 }, Box3D.Box);
+    Spawn(Strong, Box3D.Body { position = float3(50, 5, 0), mass = 1 }, Box3D.Box);
+}
+
+component Safe
+{
+    float zero;
+    float angle;
+    int ticks;
+    int there;
+    Entity hinge;
+}
+
+[Tick]
+[FixedStep]
+system Safe_FixedUpdate(mut Safe safe, mut World world, with Box3D.Body)
+{
+    safe.ticks += 1;
+    float nan = safe.zero / safe.zero;
+    float infinite = 1 / safe.zero;
+    if (safe.ticks == 1)
+    {
+        mut var hingeMade = UnityJointMade { on = this };
+        hingeMade.connectedBody = this;
+        hingeMade.anchor = float3(infinite, nan, 0);
+        hingeMade.axis = float3(nan, nan, nan);
+        hingeMade.useLimits = true;
+        hingeMade.limits = UnityJointLimits { min = nan, max = -infinite };
+        hingeMade.useMotor = true;
+        hingeMade.motor = UnityJointMotor { targetVelocity = infinite, force = nan };
+        safe.hinge = UnityAddHingeJoint(world, hingeMade);
+        return;
+    }
+    if (!world.Has<Box3D.Joint>(safe.hinge)) return;
+    safe.there += 1;
+    safe.angle = UnityHingeAngle(world, safe.hinge);
+    if (safe.ticks == 5)
+    {
+        UnityJointSetAxis(world, safe.hinge, float3(0, 0, nan));
+        UnityJointSetConnectedAnchor(world, safe.hinge, float3(nan, infinite, -infinite));
+        UnityJointSetAnchor(world, safe.hinge, float3(nan, 0, 0));
+        UnityJointSetBreakForce(world, safe.hinge, nan);
+        UnityJointConnect(world, safe.hinge, UnityRigidbodyOn(world, UnityJointObject(world, safe.hinge)));
+    }
+}
+
+component Snapper
+{
+    float force;
+    int ticks;
+    int gone;
+}
+
+[Tick]
+[FixedStep]
+system Snapper_FixedUpdate(mut Snapper snapper, mut World world)
+{
+    snapper.ticks += 1;
+    if (snapper.ticks == 1)
+    {
+        UnityAddFixedJoint(world, UnityJointMade { on = this });
+        return;
+    }
+    mut var joint = UnityJointOn(world, this);
+    if (!world.Has<Box3D.Joint>(joint))
+    {
+        snapper.gone += 1;
+        return;
+    }
+    snapper.force = Math.Length(world.Get<Box3D.Measured>(joint).force);
+    if (snapper.ticks == 20) UnityJointSetBreakForce(world, joint, 5);
+}
+
+component Sticky
+{
+    int stuck;
+    int held;
+    int let;
+    bool joined;
+}
+
+event(Box3D.Touched touched) Sticky_OnCollisionEnter(mut Sticky sticky, World world)
+{
+    if (touched.sensor) return;
+    UnityCollision collision = UnityCollision { self = this, part = touched.part, other = touched.other, otherPart = touched.otherPart };
+    if (sticky.joined || !world.Has<Box3D.Body>(UnityRigidbodyOn(world, collision.other))) return;
+    mut var jointMade = UnityJointMade { on = this };
+    jointMade.connectedBody = UnityRigidbodyOn(world, collision.other);
+    jointMade.breakForce = 1000;
+    UnityAddFixedJoint(world, jointMade);
+    sticky.joined = true;
+    sticky.stuck += 1;
+}
+
+[Tick]
+[FixedStep]
+system Sticky_FixedUpdate(mut Sticky sticky, World world)
+{
+    var joint = UnityFixedJointOn(world, this);
+    if (!world.Has<Box3D.Joint>(joint)) return;
+    sticky.held += 1;
+    if (sticky.held == 20)
+    {
+        Maybe(joint).Destroy();
+        sticky.let += 1;
+    }
+}
+
+component Strong
+{
+    float zero;
+    float force;
+    int ticks;
+    int there;
+    Entity hinge;
+}
+
+[Tick]
+[FixedStep]
+system Strong_FixedUpdate(mut Strong strong, mut World world)
+{
+    strong.ticks += 1;
+    if (strong.ticks == 1)
+    {
+        mut var hingeMade = UnityJointMade { on = this };
+        hingeMade.useMotor = true;
+        hingeMade.motor = UnityJointMotor { targetVelocity = 90, force = 3.4028235E+38 };
+        strong.hinge = UnityAddHingeJoint(world, hingeMade);
+        return;
+    }
+    if (!world.Has<Box3D.Joint>(strong.hinge)) return;
+    strong.there += 1;
+    strong.force = UnityHingeMotor(world, strong.hinge).force;
+    if (strong.ticks == 20) UnityHingeSetMotor(world, strong.hinge, UnityJointMotor { targetVelocity = -45, force = 1 / strong.zero });
+    if (strong.ticks == 30) UnityHingeSetMotor(world, strong.hinge, UnityJointMotor { targetVelocity = strong.zero / strong.zero, force = strong.zero / strong.zero });
+}
+
+component Tether
+{
+    int ticks;
+    bool connected;
+    bool toWorld;
+    bool again;
+    Entity hinge;
+    Entity<Box3D.Body> kept;
+}
+
+[Tick]
+[FixedStep]
+system Tether_FixedUpdate(mut Tether tether, query (Post post) everyPost, mut World world)
+{
+    tether.ticks += 1;
+    if (tether.ticks == 1)
+    {
+        tether.kept = Tether_First(world, everyPost, true);
+        mut var hingeMade = UnityJointMade { on = this };
+        hingeMade.connectedBody = Tether_First(world, everyPost, false);
+        hingeMade.anchor = float3(0, 1, 0);
+        tether.hinge = UnityAddHingeJoint(world, hingeMade);
+        return;
+    }
+    if (!world.Has<Box3D.Joint>(tether.hinge)) return;
+    if (tether.ticks == 2) tether.connected = world.Has<Box3D.Body>(UnityJointConnected(world, tether.hinge));
+    if (tether.ticks == 12) UnityJointConnect(world, tether.hinge, tether.kept);
+    if (tether.ticks == 13) tether.toWorld = !world.Has<Box3D.Body>(UnityJointConnected(world, tether.hinge));
+    if (tether.ticks == 15) UnityJointConnect(world, tether.hinge, Tether_First(world, everyPost, false));
+    if (tether.ticks == 16) tether.again = world.Has<Box3D.Body>(UnityJointConnected(world, tether.hinge));
+}
+
+Entity<Box3D.Body> Tether_First(World world, query (Post post) everyPost, bool second)
+{
+    foreach (var post in everyPost)
+    {
+        if (post.post.second == second) return UnityRigidbodyOn(world, post.entity);
+    }
+    return default;
+}
+
+// Unity's AddComponent<FixedJoint>(): made at the end of the tick, holding its object where it is to its
+// connected body or the world. None where the object has no body (Unity's would give it a Rigidbody)
+Entity UnityAddFixedJoint(World world, UnityJointMade made)
+{
+    if (!world.Has<Box3D.Body>(made.on))
+    {
+        return default;
+    }
+    mut var at = made;
+    at.anchor = float3(0);
+    at.autoConfigureConnectedAnchor = true;
+    var held = UnityJointMadeHold(world, at, quaternion.identity, out float3 place);
+    var joint = Spawn(Box3D.Body { type = Box3D.BodyType.Static, position = place }, Box3D.WeldJoint);
+    UnityJointMadeEnd(joint, at, held);
+    return joint;
+}
+
+// Unity's AddComponent<HingeJoint>(): made at the end of the tick, turning about its axis from where it is.
+// None where the object has no body (Unity's would give it a Rigidbody)
+Entity UnityAddHingeJoint(World world, UnityJointMade made)
+{
+    if (!world.Has<Box3D.Body>(made.on))
+    {
+        return default;
+    }
+    float low = UnityJointAngle(made.limits.min);
+    float high = UnityJointAngle(made.limits.max);
+    var held = UnityJointMadeHold(world, made, UnityJointTurn(UnityJointVector(made.axis), float3(0)), out float3 place);
+    var joint = Spawn(Box3D.Body { type = Box3D.BodyType.Static, position = place }, Box3D.RevoluteJoint { enableLimit = made.useLimits, lowerAngle = Math.Min(low, high), upperAngle = Math.Max(low, high), enableMotor = made.useMotor, motorSpeed = UnityJointSpeed(made.motor.targetVelocity, 0), maxMotorTorque = UnityJointForce(made.motor.force, 0) });
+    UnityJointMadeEnd(joint, made, held);
+    return joint;
+}
+
+// A joint whose Connected Anchor is given, Unity's autoConfigureConnectedAnchor off (one its code turned off,
+// or made so): its anchor moved, it stays where it is on the connected body
+component UnityAnchorKept { }
+
+// Unity's Collision: what a collision message is handed of a touch. `self` is the entity it is sent to and
+// `part` its collider's, `other` the other body's entity (Unity's `gameObject` and `transform`) and
+// `otherPart` its collider's, each a part's or the body's own; `contacts` where the two touch, as the step
+// left them, asked only of a handler that reads them.
+struct UnityCollision
+{
+    Entity self;
+    Entity part;
+    Entity other;
+    Entity otherPart;
+    List<UnityContactPoint> contacts;
+}
+
+// Unity's ContactPoint: where two colliders touch, the way this one is pushed there (from the other towards
+// it), how far apart their surfaces are (negative where they overlap), the push the step gave this one there,
+// and each one's collider (its entity: the body's own, or a part's).
+struct UnityContactPoint
+{
+    float3 point;
+    float3 normal;
+    float separation;
+    float3 impulse;
+    Entity thisCollider;
+    Entity otherCollider;
+}
+
+// The first FixedJoint of an object, Unity's GetComponent<FixedJoint>(): the first entity under its that holds it by
+// Box3D.WeldJoint (as purr unity bakes a scene's, and AddComponent makes the code's), or none
+Entity UnityFixedJointOn(World world, Entity on)
+{
+    mut var child = world.FirstChild(on);
+    while (child != default)
+    {
+        if (world.Has<Box3D.WeldJoint>(child) && world.Get<Box3D.Joint>(child).b == on)
+        {
+            return child;
+        }
+        child = world.NextSibling(child);
+    }
+    return default;
+}
+
+// Unity's HingeJoint.angle: how far its object has turned about its axis from where it was when the joint was
+// made (or connected, or turned), in degrees from -180 to 180
+float UnityHingeAngle(World world, Entity joint)
+{
+    var held = world.Get<Box3D.Joint>(joint);
+    quaternion turnA = Math.Mul(world.Get<Box3D.Body>(held.a).rotation, held.rotationA);
+    quaternion turnB = Math.Mul(world.Get<Box3D.Body>(held.b).rotation, held.rotationB);
+    return Box3D.TurnAbout(turnA, turnB, float3(0, 0, 1));
+}
+
+// Unity's HingeJoint.limits, in degrees
+UnityJointLimits UnityHingeLimits(World world, Entity joint)
+{
+    var hinge = world.Get<Box3D.RevoluteJoint>(joint);
+    return UnityJointLimits { min = Math.Degrees(hinge.lowerAngle), max = Math.Degrees(hinge.upperAngle) };
+}
+
+// Unity's HingeJoint.motor: its speed in degrees a second, and its torque
+UnityJointMotor UnityHingeMotor(World world, Entity joint)
+{
+    var hinge = world.Get<Box3D.RevoluteJoint>(joint);
+    return UnityJointMotor { targetVelocity = Math.Degrees(hinge.motorSpeed), force = hinge.maxMotorTorque };
+}
+
+// Unity's HingeJoint.motor, set: the speed it drives to, degrees a second, by a torque up to its force
+void UnityHingeSetMotor(mut World world, Entity joint, UnityJointMotor motor)
+{
+    world.Edit<Box3D.RevoluteJoint>(joint, hinge)
+    {
+        hinge.motorSpeed = UnityJointSpeed(motor.targetVelocity, hinge.motorSpeed);
+        hinge.maxMotorTorque = UnityJointForce(motor.force, hinge.maxMotorTorque);
+    }
+}
+
+// Unity's HingeJoint.velocity: how fast its object turns about its axis against its connected body, in
+// degrees a second
+float UnityHingeVelocity(World world, Entity joint)
+{
+    var held = world.Get<Box3D.Joint>(joint);
+    var bodyB = world.Get<Box3D.Body>(held.b);
+    float3 axis = Math.Rotate(Math.Mul(bodyB.rotation, held.rotationB), float3(0, 0, 1));
+    return Math.Degrees(Math.Dot(bodyB.angularVelocity - world.Get<Box3D.Body>(held.a).angularVelocity, axis));
+}
+
+// Degrees of a hinge's limit or a twist's, in the radians Box3D holds: none past 178.2 either way, as purr
+// unity holds a scene's, and NaN none
+float UnityJointAngle(float degrees)
+{
+    float held = Math.Abs(degrees) <= 178.2 ? degrees : degrees > 0 ? 178.2 : degrees < 0 ? -178.2 : 0;
+    return Math.Radians(held);
+}
+
+// Unity's joint.connectedBody, set: the joint holds its object to that body from where the two are now, its
+// angle counting from here; to none, the object's own or one destroyed, to the world, by the static body of
+// the joint's own (purr unity gives every joint one where the code connects joints, and AddComponent makes
+// each with one). Where the Connected Anchor is given, it is the same numbers on the new body
+void UnityJointConnect(mut World world, Entity joint, Entity body)
+{
+    if (!world.Has<Box3D.Joint>(joint) || !world.Has<Box3D.Body>(joint))
+    {
+        return;
+    }
+    var held = world.Get<Box3D.Joint>(joint);
+    Entity to = body != held.b && world.Has<Box3D.Body>(body) ? body : joint;
+    if (to == held.a)
+    {
+        return;
+    }
+    var bodyB = world.Get<Box3D.Body>(held.b);
+    quaternion turned = Math.Mul(bodyB.rotation, held.rotationB);
+    mut float3 point = bodyB.position + Math.Rotate(bodyB.rotation, held.anchorB);
+    if (world.Has<UnityAnchorKept>(joint))
+    {
+        float3 given = UnityJointConnectedAnchor(world, joint);
+        point = to == joint ? given : UnityJointPoint(world, to, given);
+    }
+    if (to == joint)
+    {
+        world.Edit<Box3D.Body>(joint, own)
+        {
+            own.position = point;
+            own.rotation = quaternion.identity;
+        }
+        world.Edit<Box3D.Joint>(joint, changed)
+        {
+            changed.a = joint;
+            changed.anchorA = float3(0);
+            changed.rotationA = turned;
+        }
+        return;
+    }
+    var bodyA = world.Get<Box3D.Body>(to);
+    float3 there = Box3D.PointOn(bodyA, point);
+    quaternion other = Math.Mul(Math.Inverse(bodyA.rotation), turned);
+    world.Edit<Box3D.Joint>(joint, changed)
+    {
+        changed.a = to;
+        changed.anchorA = there;
+        changed.rotationA = other;
+    }
+}
+
+// Unity's joint.connectedBody: the body it holds its object to, or none for the world (a joint to its own
+// static body)
+Entity<Box3D.Body> UnityJointConnected(World world, Entity joint)
+{
+    var held = world.Get<Box3D.Joint>(joint);
+    if (held.a == joint)
+    {
+        return default;
+    }
+    return Entity<Box3D.Body>(held.a);
+}
+
+// Unity's joint.connectedAnchor: where the joint is on its connected body, in that object's space, or in the
+// world's for a joint to the world
+float3 UnityJointConnectedAnchor(World world, Entity joint)
+{
+    var held = world.Get<Box3D.Joint>(joint);
+    var body = world.Get<Box3D.Body>(held.a);
+    float3 at = body.position + Math.Rotate(body.rotation, held.anchorA);
+    return held.a == joint ? at : UnityJointLocal(world, held.a, at);
+}
+
+// A motor's force: none below 0, NaN keeps `had`, the force it had, and an infinity or one past 1e12 is
+// 1e12, the most the package's joints take
+float UnityJointForce(float force, float had)
+{
+    return force >= 0 ? Math.Min(force, 1e12) : force < 0 ? 0 : had;
+}
+
+// The joint held on its connected body at `point` of the world: for the world, its own static body moved
+// there
+void UnityJointHeldAt(mut World world, Entity joint, float3 point)
+{
+    var held = world.Get<Box3D.Joint>(joint);
+    if (held.a == joint)
+    {
+        world.Edit<Box3D.Body>(joint, own)
+        {
+            own.position = point;
+        }
+        world.Edit<Box3D.Joint>(joint, changed)
+        {
+            changed.anchorA = float3(0);
+        }
+        return;
+    }
+    float3 there = Box3D.PointOn(world.Get<Box3D.Body>(held.a), point);
+    world.Edit<Box3D.Joint>(joint, changed)
+    {
+        changed.anchorA = there;
+    }
+}
+
+// Unity's JointLimits, a hinge's: degrees each way. Bounciness, its velocity and the contact distance are
+// kept and do nothing: the simulation's limits are hard
+struct UnityJointLimits
+{
+    float min;
+    float max;
+    float bounciness;
+    float bounceMinVelocity;
+    float contactDistance;
+}
+
+// A joint AddComponent makes: Unity's defaults (but its anchor at the object's place, where Unity's is at
+// the top of its mesh's bounds), and what the lines right after it set
+struct UnityJointMade
+{
+    Entity on;
+    Entity connectedBody;
+    float3 anchor;
+    float3 connectedAnchor;
+    bool autoConfigureConnectedAnchor = true;
+    float3 axis = float3(1, 0, 0);
+    float3 swingAxis = float3(0, 1, 0);
+    float breakForce = 3.4028235E+38;
+    float breakTorque = 3.4028235E+38;
+    bool enableCollision;
+    bool useLimits;
+    UnityJointLimits limits;
+    bool useMotor;
+    UnityJointMotor motor;
+    float lowTwist = -20;
+    float highTwist = 70;
+    float swing = 40;
+}
+
+// A made joint's entity, spawned: its Box3D joint (to its own static body, for the world), measured as Unity's Break
+// Force and Break Torque are (Box3D.Measured: the code reads or sets what breaks a joint), and under its
+// object, as purr unity puts a scene's
+void UnityJointMadeEnd(Entity joint, UnityJointMade made, Box3D.Joint held)
+{
+    mut var hold = held;
+    if (hold.a == default)
+    {
+        hold.a = joint;
+    }
+    joint.Add(hold);
+    joint.Add(Box3D.Measured { breakForce = made.breakForce, breakTorque = made.breakTorque, own = true });
+    if (!made.autoConfigureConnectedAnchor)
+    {
+        joint.Add(UnityAnchorKept);
+    }
+    joint.SetParent(made.on, false);
+}
+
+// The Box3D joint a made one holds its object's body by (`b`), its frame turned by `turn` on it, and where
+// the static body of its own goes: to its connected body (`a`), or to none (`a` none, for the world: the
+// static body, which the maker puts where its anchor is, or where a given Connected Anchor is). A connected
+// body that's the object's own, or that has no body, is none, as Unity has it
+Box3D.Joint UnityJointMadeHold(World world, UnityJointMade made, quaternion turn, out float3 at)
+{
+    var bodyB = world.Get<Box3D.Body>(made.on);
+    float3 point = UnityJointPoint(world, made.on, UnityJointVector(made.anchor));
+    quaternion turned = Math.Mul(bodyB.rotation, turn);
+    float3 given = UnityJointVector(made.connectedAnchor);
+    at = point;
+    if (made.connectedBody == made.on || !world.Has<Box3D.Body>(made.connectedBody))
+    {
+        if (!made.autoConfigureConnectedAnchor)
+        {
+            at = given;
+        }
+        return Box3D.Joint { b = made.on, anchorB = Box3D.PointOn(bodyB, point), rotationA = turned, rotationB = turn, collideConnected = made.enableCollision };
+    }
+    var bodyA = world.Get<Box3D.Body>(made.connectedBody);
+    float3 held = made.autoConfigureConnectedAnchor ? point : UnityJointPoint(world, made.connectedBody, given);
+    return Box3D.Joint { a = made.connectedBody, b = made.on, anchorA = Box3D.PointOn(bodyA, held), anchorB = Box3D.PointOn(bodyB, point), rotationA = Math.Mul(Math.Inverse(bodyA.rotation), turned), rotationB = turn, collideConnected = made.enableCollision };
+}
+
+// Unity's JointMotor, a hinge's: the speed it drives to, in degrees a second, by a torque up to `force`. Free
+// Spin is kept and does nothing: the simulation's motor brakes as well as drives
+struct UnityJointMotor
+{
+    float targetVelocity;
+    float force;
+    bool freeSpin;
+}
+
+// A number given a joint, as the simulation's joints hold one: NaN and an infinity are none (0), which Box3D
+// would refuse, and the package take the joint away for
+float UnityJointNumber(float x)
+{
+    return Math.Abs(x) <= 3.4028235E+38 ? x : 0;
+}
+
+// The object a joint is on, which it moves (Unity's joint.gameObject): its Box3D joint's `b`
+Entity UnityJointObject(World world, Entity joint)
+{
+    return world.Get<Box3D.Joint>(joint).b;
+}
+
+// The first Joint of an object, Unity's GetComponent<Joint>(): the first entity under its that holds it by
+// a joint (as purr unity bakes a scene's, and AddComponent makes the code's), or none
+Entity UnityJointOn(World world, Entity on)
+{
+    mut var child = world.FirstChild(on);
+    while (child != default)
+    {
+        if (world.Has<Box3D.Joint>(child) && world.Get<Box3D.Joint>(child).b == on)
+        {
+            return child;
+        }
+        child = world.NextSibling(child);
+    }
+    return default;
+}
+
+// A point of an object's space in the world, and back: by its body's place and turn, where PhysX holds a
+// joint (as purr unity's joint_point has a scene's), and its object's scale, which an anchor is scaled by
+float3 UnityJointPoint(World world, Entity of, float3 local)
+{
+    var body = world.Get<Box3D.Body>(of);
+    return body.position + Math.Rotate(body.rotation, local * UnityJointScale(world, of));
+}
+
+float3 UnityJointLocal(World world, Entity of, float3 point)
+{
+    float3 scale = UnityJointScale(world, of);
+    float3 at = Box3D.PointOn(world.Get<Box3D.Body>(of), point);
+    return float3(scale.x > 0 ? at.x / scale.x : 0, scale.y > 0 ? at.y / scale.y : 0, scale.z > 0 ? at.z / scale.z : 0);
+}
+
+// An object's scale in the world: its Transform's, through those above it (none for an entity with none)
+float3 UnityJointScale(World world, Entity of)
+{
+    float4x4 m = world.LocalToWorld(of);
+    return float3(Math.Length(m.c0.xyz), Math.Length(m.c1.xyz), Math.Length(m.c2.xyz));
+}
+
+// Unity's joint.anchor, set: where the joint is on its object, its angle counting as it did; where the
+// Connected Anchor is automatic, there on the connected body too. A FixedJoint holds at its object's
+// place, as purr unity bakes one
+void UnityJointSetAnchor(mut World world, Entity joint, float3 anchor)
+{
+    if (!world.Has<Box3D.Joint>(joint) || world.Has<Box3D.WeldJoint>(joint))
+    {
+        return;
+    }
+    var held = world.Get<Box3D.Joint>(joint);
+    float3 point = UnityJointPoint(world, held.b, UnityJointVector(anchor));
+    float3 on = Box3D.PointOn(world.Get<Box3D.Body>(held.b), point);
+    world.Edit<Box3D.Joint>(joint, changed)
+    {
+        changed.anchorB = on;
+    }
+    if (!world.Has<UnityAnchorKept>(joint))
+    {
+        UnityJointHeldAt(world, joint, point);
+    }
+}
+
+// Unity's joint.axis, set: a hinge and a CharacterJoint turn about it from where they are now. A
+// FixedJoint's and a SpringJoint's does nothing
+void UnityJointSetAxis(mut World world, Entity joint, float3 axis)
+{
+    if (!world.Has<Box3D.RevoluteJoint>(joint) && !world.Has<Box3D.SphericalJoint>(joint))
+    {
+        return;
+    }
+    float3 swing = world.Has<Box3D.SphericalJoint>(joint) ? Math.Rotate(world.Get<Box3D.Joint>(joint).rotationB, float3(1, 0, 0)) : float3(0);
+    UnityJointTurned(world, joint, UnityJointTurn(UnityJointVector(axis), swing));
+}
+
+// Unity's CharacterJoint.swingAxis, set
+void UnityJointSetSwingAxis(mut World world, Entity joint, float3 swing)
+{
+    if (!world.Has<Box3D.SphericalJoint>(joint))
+    {
+        return;
+    }
+    float3 axis = Math.Rotate(world.Get<Box3D.Joint>(joint).rotationB, float3(0, 0, 1));
+    UnityJointTurned(world, joint, UnityJointTurn(axis, UnityJointVector(swing)));
+}
+
+// Unity's joint.breakForce and breakTorque, set: measured from here (Box3D.Measured), where it wasn't, and its
+// object's own
+void UnityJointSetBreakForce(mut World world, Entity joint, float force)
+{
+    if (world.Has<Box3D.Measured>(joint))
+    {
+        world.Edit<Box3D.Measured>(joint, measured)
+        {
+            measured.breakForce = force;
+        }
+    }
+    else if (world.Has<Box3D.Joint>(joint))
+    {
+        joint.Add(Box3D.Measured { breakForce = force, own = true });
+    }
+}
+
+void UnityJointSetBreakTorque(mut World world, Entity joint, float torque)
+{
+    if (world.Has<Box3D.Measured>(joint))
+    {
+        world.Edit<Box3D.Measured>(joint, measured)
+        {
+            measured.breakTorque = torque;
+        }
+    }
+    else if (world.Has<Box3D.Joint>(joint))
+    {
+        joint.Add(Box3D.Measured { breakTorque = torque, own = true });
+    }
+}
+
+
+// Unity's joint.connectedAnchor, set: where the joint is on its connected body, in that object's space, or
+// in the world's
+void UnityJointSetConnectedAnchor(mut World world, Entity joint, float3 anchor)
+{
+    if (!world.Has<Box3D.Joint>(joint))
+    {
+        return;
+    }
+    var held = world.Get<Box3D.Joint>(joint);
+    float3 given = UnityJointVector(anchor);
+    UnityJointHeldAt(world, joint, held.a == joint ? given : UnityJointPoint(world, held.a, given));
+}
+
+
+// A motor's speed, degrees a second, in the radians a second Box3D's motor turns at: NaN keeps `had`, the
+// speed it had (radians), and past 1e12 either way, the most the package's joints take, 1e12
+float UnityJointSpeed(float degrees, float had)
+{
+    float radians = Math.Radians(degrees);
+    return Math.Abs(radians) <= 1e12 ? radians : radians > 0 ? 1e12 : radians < 0 ? -1e12 : had;
+}
+
+// Unity's joint axes in the object's space, as the turn of Box3D's frame on its body (purr unity's joint_axes
+// and joint_turn_of): x the axis, y the secondary made square to it (none, or one along the axis: whichever
+// of the object's y and z is further from the axis), z the two's cross product. Box3D's x, y and z are
+// Unity's y, z and x, as its revolute and spherical joints turn about their frame's z
+quaternion UnityJointTurn(float3 axis, float3 secondary)
+{
+    mut float3 x = axis;
+    if (!(Math.Dot(x, x) > 1e-18 && Math.Dot(x, x) < 1e30))
+    {
+        x = float3(1, 0, 0);
+    }
+    x = Math.Normalize(x);
+    mut float3 y = secondary - Math.Dot(secondary, x) * x;
+    if (!(Math.Dot(y, y) > 1e-12 && Math.Dot(y, y) < 1e30))
+    {
+        float3 s = Math.Abs(x.y) < 0.9 ? float3(0, 1, 0) : float3(0, 0, 1);
+        y = s - Math.Dot(s, x) * x;
+    }
+    y = Math.Normalize(y);
+    return quaternion.LookRotation(x, Math.Cross(x, y));
+}
+
+// A joint's frame turned on its object's body: the other frame turned to be one with it as the bodies are now,
+// so its angle counts from here
+void UnityJointTurned(mut World world, Entity joint, quaternion turn)
+{
+    var held = world.Get<Box3D.Joint>(joint);
+    quaternion turned = Math.Mul(world.Get<Box3D.Body>(held.b).rotation, turn);
+    quaternion other = Math.Mul(Math.Inverse(world.Get<Box3D.Body>(held.a).rotation), turned);
+    world.Edit<Box3D.Joint>(joint, changed)
+    {
+        changed.rotationA = other;
+        changed.rotationB = turn;
+    }
+}
+
+float3 UnityJointVector(float3 v)
+{
+    return float3(UnityJointNumber(v.x), UnityJointNumber(v.y), UnityJointNumber(v.z));
+}
+
+// Unity's GetComponent<Rigidbody>() of an object: its entity, where it has a body that moves (dynamic or kinematic,
+// as a Rigidbody is), and none where it has none, is scenery or is a character (a CharacterController's own body).
+Entity<Box3D.Body> UnityRigidbodyOn(World world, Entity entity)
+{
+    if (world.TryGet<Box3D.Body>(entity, out var body) && body.type != Box3D.BodyType.Static && !world.Has<Box3D.CharacterController>(entity))
+        return Entity<Box3D.Body>(entity);
+    return default;
+}

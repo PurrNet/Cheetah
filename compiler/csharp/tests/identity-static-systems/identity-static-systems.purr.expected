@@ -1,0 +1,39 @@
+settings
+{
+    title = "Static systems";
+    tickRate = 30;
+}
+
+scene Main { }
+
+component Hawk
+{
+    float height;
+}
+
+[Tick]
+system Hawk_Tick(mut Hawk hawk)
+{
+    hawk.height += 2.0;
+}
+
+event(EarlySpawned) Hawk_Setup(with Main)
+{
+    Spawn(Hawk { height = 10.0 });
+}
+
+component Owl
+{
+    float height;
+}
+
+[Tick]
+system Owl_Tick(mut Owl owl)
+{
+    owl.height -= 1.0;
+}
+
+event(EarlySpawned) Owl_Setup(with Main)
+{
+    Spawn(Owl { height = 5.0 });
+}

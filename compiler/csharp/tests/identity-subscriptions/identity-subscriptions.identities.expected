@@ -1,0 +1,23 @@
+{ "version": 1, "assembly": "Game",
+  "identities": [
+    { "name": "Fighter", "class": "Fighter", "file": "Fighter.cs", "line": 6, "transform": false,
+      "fields": [
+        { "name": "hp", "key": "hp", "kind": "state", "serialized": true, "shape": 0, "default": "10" },
+        { "name": "flash", "key": "flash", "kind": "unity", "serialized": true, "hides": "object" },
+        { "name": "seen", "key": "seen", "kind": "local", "serialized": true, "lowered": "none", "shape": 0 }
+      ],
+      "requires": [],
+      "methods": [{ "purr": "Fighter_Take", "method": "Take", "kind": "on", "line": 13 }],
+      "commands": [],
+      "views": [{ "method": "OnSpawned", "kind": "heard", "event": "PurrNet.Cheetah.Events+Spawned", "takes": [], "line": 16 }, { "method": "OnDestroyed", "kind": "heard", "event": "PurrNet.Cheetah.Events+Destroyed", "takes": ["event"], "line": 23 }, { "method": "OnShownVerified", "kind": "heard", "event": "PurrNet.Cheetah.Events+Shown", "verified": true, "takes": [], "line": 30 }, { "method": "OnHidden", "kind": "heard", "event": "PurrNet.Cheetah.Events+Hidden", "verified": true, "takes": ["in event"], "line": 36 }, { "method": "OnHiddenNow", "kind": "heard", "event": "PurrNet.Cheetah.Events+Hidden", "takes": [], "line": 42 }] }
+  ],
+  "shapes": [
+    { "form": "number", "type": "int" }
+  ],
+  "enums": [],
+  "clipEvents": [
+    { "function": "Hit", "type": "Hit", "float": null, "int": "amount", "string": null }
+  ],
+  "classes": [
+    { "name": "Game", "class": "Game", "file": "Game.cs", "line": 14, "methods": [{ "purr": "Game_Setup", "method": "Setup", "kind": "on", "line": 17 }, { "purr": "Game_Tick", "method": "Tick", "kind": "simulate", "line": 23 }], "commands": [] }
+  ] }

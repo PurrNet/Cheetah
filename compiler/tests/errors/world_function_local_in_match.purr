@@ -1,0 +1,10 @@
+// expect: match code can't use 'Spark', which is local: 'Lit' reads it through its World
+component Spark { int life; }
+component Health { int value; }
+scene Main { }
+bool Lit(LocalEntity spark, World world) { return world.Has<Spark>(spark); }
+system Read(mut Health health, World world)
+{
+    LocalEntity none = default;
+    if (Lit(none, world)) health.value += 1;
+}

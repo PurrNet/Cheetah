@@ -1,0 +1,19 @@
+{ "version": 1, "assembly": "Game",
+  "identities": [
+    { "name": "Ringer", "class": "Ringer", "file": "Ringer.cs", "line": 5, "transform": false,
+      "fields": [
+        { "name": "bell", "key": "bell", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "pulls", "key": "pulls", "kind": "state", "serialized": true, "shape": 1 }
+      ],
+      "requires": [],
+      "methods": [{ "purr": "Ringer_Pull", "method": "Pull", "kind": "simulate", "line": 11 }],
+      "commands": [] }
+  ],
+  "shapes": [
+    { "form": "entity", "type": "Entity", "of": "Kit.Bell" },
+    { "form": "number", "type": "int" }
+  ],
+  "enums": [],
+  "classes": [
+    { "name": "Game", "class": "Game", "file": "Game.cs", "line": 7, "methods": [{ "purr": "Game_Setup", "method": "Setup", "kind": "on", "line": 10 }], "commands": [] }
+  ] }

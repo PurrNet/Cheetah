@@ -1,0 +1,50 @@
+component Banner
+{
+    float hue;
+}
+
+local singleton Hud
+{
+    int knights;
+}
+
+component Crate
+{
+    int knocks;
+    local float shake;
+}
+
+event(Damage) Crate_Knocked(mut Crate crate)
+{
+    crate.knocks++;
+}
+
+scene Main { }
+
+event(EarlySpawned) Game_Setup(with Main)
+{
+    Spawn(Knight);
+    Spawn(Crate);
+}
+
+[Tick]
+system Game_Strike(Time time, with Knight)
+{
+    if (time.tick % 4 == 0) this.Send(Damage { amount = 3 });
+}
+
+component Knight
+{
+    int hp = 10;
+    local Color tint;
+}
+
+event(Damage d) Knight_Hurt(mut Knight knight)
+{
+    knight.hp -= d.amount;
+}
+
+event Damage
+{
+    int amount;
+}

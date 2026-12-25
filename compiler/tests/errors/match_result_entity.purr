@@ -1,0 +1,5 @@
+// expect: the match's result can't hold Entity, which is in 'Best.runner'
+struct Best { Entity runner; }
+struct RaceResult { List<Best> best; }
+singleton Race { [MatchResult] RaceResult result; }
+scene Main { }

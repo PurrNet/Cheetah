@@ -1,0 +1,81 @@
+// Generated from the project's simulated GDScript by Purr's Godot addon. Do not edit: edit the scripts.
+settings { title = "Test"; tickRate = 60; maxPlayers = 16; }
+scene Main { }
+component GodotSource { int node; } // Which node of the main scene an entity stands for
+component GodotScene { int scene; } // Which scene an entity code instantiated stands for
+
+component Score
+{
+    int points = 0;
+    bool kept = false;
+    int arena_ticks = 0;
+    string last_scene = "";
+}
+
+event(EarlySpawned) Score__setup(mut Score score, query (Score score) everyScore)
+{
+    foreach (var other in everyScore)
+    {
+        if (other.entity != this && other.score.kept)
+        {
+            this.Destroy();
+            return;
+        }
+    }
+    score.kept = true;
+    Scene.Keep(this, "Score (res://scene_keep.gd:26) keeps itself with `reparent(get_tree().root)`, but it isn't at the top of its scene: it is under another node. Only a node at the top of its scene is kept when the scene changes, so this one stays in its scene. Keep the node at the top that it's under instead, or make this one a child of the scene's root.");
+}
+
+[Tick]
+system Score__step(mut Score score, SceneLoads.Scenes sceneLoads)
+{
+    if (Godot.Levels.ScenePath(sceneLoads) == "res://arena.tscn")
+    {
+        score.arena_ticks += 1;
+    }
+    score.last_scene = Score_scene_name(sceneLoads);
+}
+
+[Each]
+async event(PlayerJoined e) Score__on_joined(mut Score score)
+{
+    await Wait.Seconds(2.0);
+    score.points += 1;
+}
+
+string Score_scene_name(SceneLoads.Scenes sceneLoads)
+{
+    return Godot.Levels.SceneName(sceneLoads);
+}
+
+event(EarlySpawned) FillMain(with Main)
+{
+    this.Add(GodotSource { node = -2 }); // the runner shows the scene this stands for
+}
+
+// The scenes simulated code changes to, as Godot names them, by their numbers in SceneLoads (0: the main scene)
+namespace Godot.Levels
+{
+    // get_tree().current_scene.scene_file_path and .name of simulated code: the scene the match has
+    string ScenePath(SceneLoads.Scenes scenes)
+    {
+        if (scenes.current == 0) return "res://arena.tscn";
+        return "";
+    }
+
+    string SceneName(SceneLoads.Scenes scenes)
+    {
+        if (scenes.current == 0) return "Main";
+        return "";
+    }
+}
+
+// What this machine's code hears of Purr's own events (the runner's signals)
+[Embed] local event(PlayerJoined heard) PurrEmbed_PlayerJoined() { }
+[Embed] local event(verified PlayerJoined heard) PurrEmbed_PlayerJoined_Verified() { }
+[Embed] local event(PlayerLeft heard) PurrEmbed_PlayerLeft() { }
+[Embed] local event(verified PlayerLeft heard) PurrEmbed_PlayerLeft_Verified() { }
+[Embed] local event(verified Spawned heard) PurrEmbed_Spawned_Verified() { }
+[Embed] local event(verified Destroyed heard) PurrEmbed_Destroyed_Verified() { }
+[Embed] local event(verified Shown heard) PurrEmbed_Shown_Verified() { }
+[Embed] local event(verified Hidden heard) PurrEmbed_Hidden_Verified() { }

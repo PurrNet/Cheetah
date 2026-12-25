@@ -1,0 +1,4 @@
+// expect: 'owner' can't hold an entity, because a data row is fixed at build time
+// expect: use a Prefab instead
+data Item { Entity owner; }
+scene Main { }

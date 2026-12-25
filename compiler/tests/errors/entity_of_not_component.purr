@@ -1,0 +1,5 @@
+// expect: Entity<...> takes a component, and Slot is a struct
+// expect: for any entity, use 'Entity'
+struct Slot { int n; }
+component Squad { Entity<Slot> a; }
+scene Main { }

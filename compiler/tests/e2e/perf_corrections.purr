@@ -1,0 +1,47 @@
+// What smoothing corrections costs a client whose prediction is wrong every tick (perf_corrections.c)
+scene Main { }
+// every: one body in so many is guessed wrong, 0 for all. still: how many more stand where they are, which nothing
+// writes but every 16th tick, when one in 1,000 of them is pushed (its error then eases while it stands again)
+// level: the bodies move and never turn
+singleton Population { int pending; int life; int every; int still; bool level; }
+component Still { [Position] float3 position; [Rotation] quaternion rotation; int number; }
+singleton Steer { float3 push; }
+component Body { [Position] float3 position; [Rotation] quaternion rotation; float3 velocity; int age; }
+
+// One that is guessed right is at y 1, and moves all the same
+Body Made(int i, int every)
+{
+    return Body { position = float3(float(i), every == 0 || i % every == 0 ? 0.0 : 1.0, 0), rotation = quaternion.identity, velocity = float3(0, 0, 0), age = i };
+}
+
+system Populate(mut Population population)
+{
+    for (var i = 0; i < population.pending; i++) Spawn(Made(i, population.every));
+    population.pending = 0;
+    for (var i = 0; i < population.still; i++) Spawn(Still { position = float3(float(i), 2, 0), rotation = quaternion.identity, number = i });
+    population.still = 0;
+}
+
+system Push(Steer steer, Time time, Still still, mut World world)
+{
+    if (time.tick % 16 != 0 || still.number % 1000 != time.tick / 16 % 1000) return;
+    world.Edit<Still>(this, s)
+    {
+        s.position += steer.push;
+        s.rotation = quaternion.AxisAngle(float3(0, 1, 0), steer.push.x);
+    }
+}
+
+// With a life, some end every tick and others take their place: slots are used again, and worlds differ in who is there
+system Move(Steer steer, Population population, mut Body body)
+{
+    body.velocity = body.velocity * 0.9 + (body.position.y == 0.0 ? steer.push : float3(0.01, 0, 0));
+    body.position += body.velocity;
+    body.rotation = quaternion.AxisAngle(float3(0, 1, 0), population.level ? 0.3 : body.position.x * 0.1);
+    body.age++;
+    if (population.life > 0 && body.age % population.life == 0)
+    {
+        this.Destroy();
+        Spawn(Made(body.age, population.every));
+    }
+}

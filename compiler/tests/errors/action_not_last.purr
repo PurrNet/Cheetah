@@ -1,0 +1,3 @@
+// expect: an Action must be the last parameter
+scene Main { }
+void Section(Action content, int size) { }

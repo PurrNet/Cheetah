@@ -1,0 +1,36 @@
+settings
+{
+    title = "NavigationTest";
+    tickRate = 60;
+}
+
+scene Main { }
+
+component ArenaNav
+{
+    bool built;
+    int triangles;
+    int cornersFound;
+    bool rayBlocked;
+    float3 snapped;
+}
+
+event(EarlySpawned) ArenaNav_Setup(with Main)
+{
+    Spawn(ArenaNav);
+}
+
+event(Spawned) ArenaNav_BuildAndQuery(mut ArenaNav arenaNav)
+{
+    mut var mesh = Geometry.Mesh { };
+    mesh.AddGrid(float3(0, 0, 0), float2(12.0, 12.0), int2(4, 4), default);
+    var nav = Navigation.FromMesh(mesh);
+    arenaNav.built = nav.built;
+    arenaNav.triangles = nav.TriangleCount();
+    int tri = nav.Nearest(float3(-4.0, 0.0, -4.0), -1, out float3 onSurface);
+    if (tri >= 0) arenaNav.snapped = onSurface;
+    arenaNav.rayBlocked = nav.Raycast(float3(-4.0, 0.0, -4.0), float3(4.0, 0.0, 4.0), -1, out _);
+    mut List<float3> path = [];
+    var status = nav.FindPath(float3(-4.0, 0.0, -4.0), float3(4.0, 0.0, 4.0), -1, path);
+    if (status == Navigation.PathStatus.Complete) arenaNav.cornersFound = path.count;
+}

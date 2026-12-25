@@ -1,0 +1,5 @@
+// expect: 'Max' is generic, and none of its versions matches this Func
+scene Main { }
+T Max<T>(T a, T b) { return a > b ? a : b; }
+singleton S { int x; }
+system Run(mut S s) { Func<int, string, int> f = Max; s.x = f(1, "2"); }

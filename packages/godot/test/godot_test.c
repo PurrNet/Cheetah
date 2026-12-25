@@ -1,0 +1,181 @@
+// packages/godot, as Godot 4.7.2 answers: what a character's last move left it touching, on the ground and in the air, in
+// both dimensions and both motion modes; and the math whose rule is Godot's own.
+
+#include <math.h>
+#include <stdbool.h>
+#include <stdio.h>
+
+#include "godot.h"
+#include "purr/math.h"
+#include "purr_test.h"
+
+static purr_world w;
+
+static Seen at(const purr_list list, const int i)
+{
+    return *(const Seen *)purr_list_at(list, i, sizeof(Seen));
+}
+
+static bool near(const float got, const float want)
+{
+    return purr_abs_f(got - want) < 0.0005f;
+}
+
+typedef struct course {
+    int floors, walls, airborne; // Moves that ended on a floor, at a wall, and on neither
+    int stale;                   // Those that ended on no floor and still had a floor normal
+    int kept;                    // Those that ended at no wall, after one, with the wall's normal
+    int cleared;                 // ...and with none
+    int slidOnNothing;           // Those that met nothing and have a slide collision
+} course;
+
+static course seen(const purr_list list)
+{
+    course c = {0};
+    bool walled = false;
+    for (int i = 0; i < 100; i++) {
+        const Seen s = at(list, i);
+        c.floors += s.floor;
+        c.walls += s.wall;
+        c.airborne += !s.floor && !s.wall;
+        c.stale += !s.floor && (s.floorNormal.x != 0.0f || s.floorNormal.y != 0.0f);
+        if (!s.wall && walled) (s.wallNormal.x != 0.0f || s.wallNormal.y != 0.0f ? c.kept++ : c.cleared++);
+        walled |= s.wall;
+        c.slidOnNothing += !s.floor && !s.wall && s.slid > 0;
+    }
+    return c;
+}
+
+static void say(const char *what, const course c)
+{
+    printf("    %s: %d moves on a floor, %d at a wall, %d in the air; %d stale floors, wall kept %d, cleared %d\n", what, c.floors,
+           c.walls, c.airborne, c.stale, c.kept, c.cleared);
+}
+
+PURR_TEST(godot_characters_have_the_normals_godot_has)
+{
+    purr_world_init(&w, 1.0f / 60.0f);
+    for (int i = 0; i < 101; i++) purr_world_tick(&w);
+    const course flat = seen(w.Course.flat), solid = seen(w.Course.solid);
+    const course flat_floating = seen(w.Course.flatFloating), solid_floating = seen(w.Course.solidFloating);
+    say("2D", flat);
+    say("3D", solid);
+    say("2D floating", flat_floating);
+    say("3D floating", solid_floating);
+    PURR_CHECK(flat.floors > 20 && flat.walls > 5 && flat.airborne > 20);
+    PURR_CHECK(solid.floors > 20 && solid.walls > 5 && solid.airborne > 20);
+    PURR_CHECK(flat_floating.floors == 0 && flat_floating.walls > 20 && flat_floating.airborne > 20);
+    PURR_CHECK(solid_floating.floors == 0 && solid_floating.walls > 20 && solid_floating.airborne > 20);
+    // get_floor_normal: none after a move that ended on no floor
+    PURR_CHECK(flat.stale == 0 && solid.stale == 0 && flat_floating.stale == 0 && solid_floating.stale == 0);
+    // get_wall_normal: the last wall's in 2D and Floating, and in 3D a grounded move's own
+    PURR_CHECK(flat.kept > 20 && flat.cleared == 0);
+    PURR_CHECK(solid.kept == 0 && solid.cleared > 20);
+    PURR_CHECK(flat_floating.kept > 20 && flat_floating.cleared == 0);
+    PURR_CHECK(solid_floating.kept > 20 && solid_floating.cleared == 0);
+    PURR_CHECK(flat.slidOnNothing + solid.slidOnNothing + flat_floating.slidOnNothing + solid_floating.slidOnNothing == 0);
+    purr_world_free(&w);
+}
+
+// Quaternion.get_euler of Godot 4.7.2: any, near straight up and down and there, and about x alone past it
+static const struct {
+    purr_float4 turn;
+    float x, y, z;
+} turns[] = {
+    {{0.038100891f, 0.281700194f, -0.407128543f, 0.868009031f}, 0.300000f, 0.500000f, -0.800000f},
+    {{0.370242268f, 0.734055698f, 0.529847741f, -0.208192796f}, -1.200000f, 2.900000f, 1.100000f},
+    {{0.697416782f, -0.104597136f, 0.106739432f, 0.700910866f}, 1.564998f, 0.400007f, 0.700010f},
+    {{0.698323250f, -0.105151862f, 0.106185377f, 0.700008929f}, 1.568013f, 0.400008f, 0.700004f},
+    {{-0.601847768f, 0.369447589f, 0.369743079f, 0.603802860f}, -1.568034f, 0.400002f, 0.700028f},
+    {{0.699166715f, -0.105668694f, 0.105668738f, 0.699166775f}, 1.570796f, -0.300000f, 0.000000f},
+    {{-0.602825820f, 0.369595677f, 0.369595706f, 0.602825880f}, -1.570796f, 1.100000f, 0.000000f},
+    {{0.766044438f, 0.000000000f, 0.000000000f, 0.642787635f}, 1.745329f, 0.000000f, 0.000000f},
+    {{-0.948984623f, 0.000000000f, 0.000000000f, 0.315322369f}, -2.500000f, 0.000000f, 0.000000f},
+    {{0.000000000f, 0.997494996f, 0.000000000f, 0.070737198f}, -0.000000f, 3.000000f, 0.000000f},
+    {{0.000000000f, 0.000000000f, 0.997494996f, 0.070737198f}, -0.000000f, 0.000000f, 3.000000f},
+};
+
+PURR_TEST(godot_a_turns_angles_are_godots)
+{
+    purr_world_init(&w, 1.0f / 60.0f);
+    for (int i = 0; i < (int)(sizeof turns / sizeof turns[0]); i++) {
+        w.Asked.turn.value = turns[i].turn;
+        purr_world_tick(&w);
+        const purr_float3 a = w.Asked.angles;
+        const bool right = near(a.x, turns[i].x) && near(a.y, turns[i].y) && near(a.z, turns[i].z);
+        if (!right) printf("    turn %d is %g, %g, %g, and Godot's %g, %g, %g\n", i, (double)a.x, (double)a.y, (double)a.z,
+                           (double)turns[i].x, (double)turns[i].y, (double)turns[i].z);
+        PURR_CHECK(right);
+    }
+    // Between the two poles (its sine is 0.0000009 from 1): the engine still tells y from z here, and GodotSharp, whose
+    // pole is a millionth, gives (1.5707964, -0.3000004, 0)
+    w.Asked.turn.value = (purr_float4){0.6987621f, -0.10542074f, 0.105916664f, 0.69957095f};
+    purr_world_tick(&w);
+    PURR_CHECK(near(w.Asked.angles.z, 0.7f) && near(w.Asked.angles2.y, -0.3f) && w.Asked.angles2.z == 0.0f);
+    w.Asked.turn.value = turns[3].turn; // 1.568: both tell them
+    purr_world_tick(&w);
+    PURR_CHECK(near(w.Asked.angles.z, 0.7f) && near(w.Asked.angles2.z, 0.7f));
+    purr_world_free(&w);
+}
+
+PURR_TEST(godot_layers_and_masks_meet_as_godots_do)
+{
+    purr_world_init(&w, 1.0f / 60.0f);
+    purr_world_tick(&w);
+    printf("    %d pairs, %d wrong; %d queries wrong\n", w.Layered.pairs, w.Layered.wrong, w.Layered.misses);
+    PURR_CHECK(w.Layered.pairs == 42 * 42 * 3 && w.Layered.wrong == 0 && w.Layered.misses == 0);
+    for (int i = 0; i < 100; i++) purr_world_tick(&w);
+    PURR_CHECK(w.Layered.stood && w.Layered.ghostFound);
+    PURR_CHECK(purr_get_Box3D_Body(&w, w.Layered.diver).position.y < -2.0f); // Through the floor once code changed its layer and mask
+    const float landed = purr_get_Box3D_Body(&w, w.Layered.lander).position.y; // On the shelf, whose top is at 2.5
+    if (fabsf(landed - 2.75f) > 0.05f) printf("    the body that meets layer 32 alone is at %g\n", (double)landed);
+    PURR_CHECK(fabsf(landed - 2.75f) <= 0.05f);
+    const Godot_Layers layers = purr_get_Godot_Layers(&w, w.Layered.diver);
+    PURR_CHECK(layers.layer == 2 && layers.mask == 0);
+    PURR_CHECK(purr_get_Godot_Character3D(&w, w.Layered.guard).meets == 6);
+    const Box3D_Wheel wheel = purr_get_Box3D_Wheel(&w, w.Layered.wheel);
+    PURR_CHECK(wheel.mask == 6 && wheel.category == -1);
+    purr_world_free(&w);
+}
+
+// Godot 4.7.2 with Jolt, asked of the same walls: each shape a slide touches where it stopped, that the move goes into (a
+// flat one by up to four points there, and once here); move_and_collide keeps one contact unless told how many
+PURR_TEST(godot_a_slide_lists_every_shape_it_touches)
+{
+    enum { FLOOR = 1, SIDE_BY_SIDE = 2 | 4, CORNER = 8 | 16 };
+    // A box, then a capsule (the third box's floor is past the six points Godot keeps, which are its walls')
+    static const int godots[] = {SIDE_BY_SIDE, CORNER, SIDE_BY_SIDE | FLOOR, SIDE_BY_SIDE, CORNER, SIDE_BY_SIDE | FLOOR};
+    purr_world_init(&w, 1.0f / 60.0f);
+    for (int i = 0; i < 14; i++) purr_world_tick(&w);
+    PURR_REQUIRE(purr_list_count(w.Pushed.touched) == 6);
+    for (int i = 0; i < 6; i++) {
+        const int touched = *(const int32_t *)purr_list_at(w.Pushed.touched, i, sizeof(int32_t));
+        const int count = *(const int32_t *)purr_list_at(w.Pushed.count, i, sizeof(int32_t));
+        const int apart = *(const int32_t *)purr_list_at(w.Pushed.apart, i, sizeof(int32_t));
+        const int alone = *(const int32_t *)purr_list_at(w.Pushed.alone, i, sizeof(int32_t));
+        const int four = *(const int32_t *)purr_list_at(w.Pushed.four, i, sizeof(int32_t));
+        printf("    pusher %d: %d contacts of %x, Godot's %x; %d not where they touch; move_and_collide keeps %d, and %d\n", i, count, (unsigned)touched,
+               (unsigned)godots[i], apart, alone, four);
+        PURR_CHECK(touched == godots[i]);
+        PURR_CHECK(apart == 0 && alone == 1 && four == count);
+    }
+    purr_world_free(&w);
+}
+
+PURR_TEST(godot_and_godotsharp_differ_where_they_do)
+{
+    purr_world_init(&w, 1.0f / 60.0f);
+    w.Asked.x = -2.5f;
+    w.Asked.y = 2.0f;
+    w.Asked.z = 5.0f;
+    w.Asked.v = (purr_float2){-2.5f, 0.0f};
+    purr_world_tick(&w);
+    PURR_CHECK(w.Asked.round.x == -3.0f && w.Asked.round.y == -0.5f && w.Asked.round.z == 1.5f && w.Asked.round.w == 3.5f);
+    PURR_CHECK(w.Asked.snapped.x == -2.0f && w.Asked.snapped.y == -2.0f && w.Asked.snapped.z == -2.0f && w.Asked.snapped.w == 3.5f);
+    w.Asked.x = 0.000005f;
+    w.Asked.y = 1.0f;
+    w.Asked.z = 1.000005f;
+    purr_world_tick(&w);
+    PURR_CHECK(w.Asked.zero && !w.Asked.zeroSharp && w.Asked.equal && !w.Asked.equalSharp);
+    purr_world_free(&w);
+}

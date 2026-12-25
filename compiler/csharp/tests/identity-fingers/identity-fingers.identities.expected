@@ -1,0 +1,56 @@
+{ "version": 1, "assembly": "Game",
+  "identities": [
+    { "name": "Painter", "class": "Painter", "file": "Painter.cs", "line": 6, "transform": false,
+      "fields": [
+        { "name": "fingers", "key": "fingers", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "supported", "key": "supported", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "first", "key": "first", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "second", "key": "second", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "began", "key": "began", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "ended", "key": "ended", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "moved", "key": "moved", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "held", "key": "held", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "tapped", "key": "tapped", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "strokes", "key": "strokes", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "slots", "key": "slots", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "switched", "key": "switched", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "dragged", "key": "dragged", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "aimed", "key": "aimed", "kind": "state", "serialized": true, "shape": 2 },
+        { "name": "ray", "key": "ray", "kind": "state", "serialized": true, "shape": 3 },
+        { "name": "shown", "key": "shown", "kind": "local", "serialized": true, "lowered": "write", "shape": 1 }
+      ],
+      "requires": [],
+      "methods": [{ "purr": "Painter_OnTick", "method": "OnTick", "kind": "simulate", "line": 15 }, { "purr": "Painter_Show", "method": "Show", "kind": "view", "line": 60 }],
+      "commands": [] },
+    { "name": "Swiper", "class": "Swiper", "file": "Swiper.cs", "line": 8, "transform": false,
+      "fields": [
+        { "name": "connected", "key": "connected", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "pressed", "key": "pressed", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "down", "key": "down", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "up", "key": "up", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "id", "key": "id", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "moving", "key": "moving", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "inProgress", "key": "inProgress", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "slots", "key": "slots", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "active", "key": "active", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "second", "key": "second", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "swipe", "key": "swipe", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "pushed", "key": "pushed", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "pointed", "key": "pointed", "kind": "state", "serialized": true, "shape": 2 },
+        { "name": "shown", "key": "shown", "kind": "local", "serialized": true, "lowered": "write", "shape": 1 }
+      ],
+      "requires": [],
+      "methods": [{ "purr": "Swiper_OnTick", "method": "OnTick", "kind": "simulate", "line": 16 }, { "purr": "Swiper_Show", "method": "Show", "kind": "view", "line": 42 }],
+      "commands": [] }
+  ],
+  "shapes": [
+    { "form": "number", "type": "int" },
+    { "form": "float2", "type": "float2", "cs": "UnityEngine.Vector2" },
+    { "form": "float3", "type": "float3", "cs": "UnityEngine.Vector3" },
+    { "form": "literal", "type": "UnityRay", "cs": "UnityEngine.Ray" }
+  ],
+  "enums": [],
+  "classes": [
+    { "name": "Rules", "class": "Rules", "file": "Rules.cs", "line": 16, "methods": [{ "purr": "Rules_AddPlayer", "method": "AddPlayer", "kind": "on", "line": 20 }], "commands": [] }
+  ],
+  "sampler": "F7nf2NB/GbDnCVOJDluVokTntd7itazrD7+78XPhl1U=" }

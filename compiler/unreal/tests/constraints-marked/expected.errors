@@ -1,0 +1,4 @@
+Marked.h:13:2: error: PUE0003: UOwnHinge is a Physics Constraint, which has no code of its own in the match: SIMULATE is for a method of its Actor's
+   13 | 	SIMULATE() void Turn();
+      | 	^
+      = note: write it in the ASimulatedActor that has the constraint, or in a USimulatedComponent beside it, and call the constraint there: Hinge->BreakConstraint()

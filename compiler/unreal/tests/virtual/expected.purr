@@ -1,0 +1,444 @@
+// Generated from the project's simulated C++ by purr. Do not edit: edit the C++.
+settings { title = "virtual"; tickRate = 60; maxPlayers = 16; zUp = true; meter = 100; }
+scene Main { }
+
+component ASimulatedActor
+{
+}
+
+component AMule
+{
+    int Load = 0;
+    int Trips = 0;
+}
+
+component AOldMule
+{
+    int Rests = 0;
+}
+
+component AStable
+{
+}
+
+event FAlarm
+{
+    int Loud = 1;
+}
+
+event FShove
+{
+    int By = 1;
+}
+
+component AUnit
+{
+    int Health = 10;
+    Entity Foe;
+    int Ticks = 0;
+    int Cap = 0;
+    int Alarms = 0;
+    int Shoves = 0;
+    int Paid = 0;
+}
+
+component AHarvester
+{
+    int Carried = 0;
+    int Hits = 0;
+}
+
+component AElite
+{
+}
+
+component ABuilding
+{
+    int Made = 0;
+}
+
+component AMine
+{
+}
+
+component ASaltMine
+{
+}
+
+component ABarracks
+{
+}
+
+void AMule_Take(int More, mut AMule self)
+{
+    self.Load += More;
+}
+
+int AMule_Drop(int Less, mut AMule self)
+{
+    self.Load -= Less;
+    return self.Load;
+}
+
+int AMule_Weighs(AMule self)
+{
+    return self.Load;
+}
+
+float AMule_Reaches(Transform purrPlace)
+{
+    return purrPlace.localPosition.x;
+}
+
+void AMule_Step(mut Transform purrPlace)
+{
+    purrPlace.position = purrPlace.position + (float3(1, 0, 0));
+}
+
+[Tick]
+system AMule_Go(mut AMule self, mut Transform purrPlace, mut World purrWorld)
+{
+    Entity purrMe = this;
+    int purrWas1 = self.Trips;
+    self.Trips++;
+    if (purrWas1 > 0)
+    {
+        return;
+    }
+    self.Load = 5;
+    if (purrWorld.Has<AOldMule>(purrMe))
+    {
+        purrWorld.Edit<AOldMule>(purrMe, purrOtherAOldMule) { AOldMule_Take(1, purrOtherAOldMule, self); }
+    }
+    else
+    {
+        AMule_Take(1, self);
+    }
+    int Took = self.Load;
+    purrPlace.position = float3(100, 0, 0);
+    float From = (purrWorld.Has<AOldMule>(purrMe) ? AOldMule_Reaches(purrWorld.Get<AOldMule>(purrMe), purrPlace) : AMule_Reaches(purrPlace));
+    if (purrWorld.Has<AOldMule>(purrMe))
+    {
+        AOldMule_Step(purrPlace);
+    }
+    else
+    {
+        AMule_Step(purrPlace);
+    }
+    self.Load += 2;
+    int Had = (purrWorld.Has<AOldMule>(purrMe) ? AOldMule_Weighs(purrWorld.Get<AOldMule>(purrMe), self) : AMule_Weighs(self));
+    mut int purrSaid2 = 0;
+    if (purrWorld.Has<AOldMule>(purrMe))
+    {
+        purrWorld.Edit<AOldMule>(purrMe, purrOtherAOldMule) { purrSaid2 = AOldMule_Drop(3, purrOtherAOldMule, self); }
+    }
+    else
+    {
+        purrSaid2 = AMule_Drop(3, self);
+    }
+    int Left = purrSaid2 + 1000;
+    Debug.Log($"takes {Took}, weighs {Had}, keeps {Left} ({self.Load}), from {double(From):F0} to {double(purrPlace.position.x):F0}");
+}
+
+void AOldMule_Take(int More, mut AOldMule self, mut AMule self_AMule)
+{
+    self_AMule.Load += More * 2;
+    self.Rests++;
+}
+
+int AOldMule_Drop(int Less, mut AOldMule self, mut AMule self_AMule)
+{
+    self_AMule.Load -= Less * 2;
+    self.Rests += 10;
+    return self_AMule.Load;
+}
+
+int AOldMule_Weighs(AOldMule self, AMule self_AMule)
+{
+    return self_AMule.Load * 100 + self.Rests;
+}
+
+float AOldMule_Reaches(AOldMule self, Transform purrPlace)
+{
+    return AMule_Reaches(purrPlace) + 0.4 + self.Rests;
+}
+
+void AOldMule_Step(mut Transform purrPlace)
+{
+    purrPlace.position = purrPlace.position + (float3(0.6, 0, 0));
+}
+
+[Tick]
+[After(AMule_Go)]
+system AStable_Asks(with AStable, Time purrTime, World purrWorld, query (with AMule, Transform purrWhere) everyAMule)
+{
+    if (purrTime.tick != 5)
+    {
+        return;
+    }
+    foreach (var purrRow1 in everyAMule)
+    {
+        Debug.Log($"one reaches {double((purrWorld.Has<AOldMule>(purrRow1.entity) ? AOldMule_Reaches(purrWorld.Get<AOldMule>(purrRow1.entity), purrRow1.purrWhere) : AMule_Reaches(purrRow1.purrWhere))):F0}");
+    }
+}
+
+void AUnit_Work_Each(mut AUnit self, Entity purrMe, Transform purrPlace, mut World purrWorld)
+{
+    self.Ticks++;
+    self.Cap = (purrWorld.Has<AHarvester>(purrMe) ? AHarvester_MaxHealth() : AUnit_MaxHealth());
+    if ((purrWorld.Has<AUnit>(self.Foe)) && (self.Ticks % 3 == 0))
+    {
+        if (purrWorld.Has<AHarvester>(self.Foe))
+        {
+            purrWorld.Edit<AHarvester>(self.Foe, purrOtherAHarvester) { purrWorld.Edit<AUnit>(self.Foe, purrOtherAUnit) { AHarvester_Hurt(4, purrMe, purrOtherAHarvester, purrOtherAUnit, self.Foe, purrWorld); } }
+        }
+        else
+        {
+            purrWorld.Edit<AUnit>(self.Foe, purrOtherAUnit) { AUnit_Hurt(4, purrMe, purrOtherAUnit, self.Foe, purrWorld); }
+        }
+    }
+    if (self.Ticks == 5)
+    {
+        purrMe.Send(FShove { By = 2 });
+    }
+    if ((self.Ticks == 8) && (purrWorld.Has<AUnit>(self.Foe)))
+    {
+        Send(FAlarm { Loud = 3 });
+    }
+    if ((self.Ticks == 9) && (purrWorld.Has<AUnit>(self.Foe)))
+    {
+        mut int purrSaid1 = 0;
+        if (purrWorld.Has<AHarvester>(self.Foe))
+        {
+            purrWorld.Edit<AUnit>(self.Foe, purrOtherAUnit) { purrSaid1 = AHarvester_Pay(1, purrOtherAUnit); }
+        }
+        else
+        {
+            purrWorld.Edit<AUnit>(self.Foe, purrOtherAUnit) { purrSaid1 = AUnit_Pay(1, purrOtherAUnit); }
+        }
+        mut int purrSaid2 = 0;
+        if (purrWorld.Has<AHarvester>(self.Foe))
+        {
+            purrWorld.Edit<AUnit>(self.Foe, purrOtherAUnit) { purrSaid2 = AHarvester_Pay(2, purrOtherAUnit); }
+        }
+        else
+        {
+            purrWorld.Edit<AUnit>(self.Foe, purrOtherAUnit) { purrSaid2 = AUnit_Pay(2, purrOtherAUnit); }
+        }
+        int Total = purrSaid1 + purrSaid2;
+        Debug.Log($"{((purrWorld.Has<AElite>(purrMe) ? AElite_Name() : purrWorld.Has<AHarvester>(purrMe) ? AHarvester_Name() : AUnit_Name()))} makes {((purrWorld.Has<AElite>(self.Foe) ? AElite_Name() : purrWorld.Has<AHarvester>(self.Foe) ? AHarvester_Name() : AUnit_Name()))} pay, {Total}");
+    }
+    if (self.Ticks == 10)
+    {
+        Debug.Log($"{((purrWorld.Has<AElite>(purrMe) ? AElite_Name() : purrWorld.Has<AHarvester>(purrMe) ? AHarvester_Name() : AUnit_Name()))}: {self.Health} of {self.Cap}, {self.Alarms} alarms, {self.Shoves} shoves, at {double(purrPlace.position.x):F0}");
+    }
+}
+
+[Tick]
+system AUnit_Work(mut AUnit self, Transform purrPlace, mut World purrWorld, without AHarvester)
+{
+    Entity purrMe = this;
+    AUnit_Work_Each(self, purrMe, purrPlace, purrWorld);
+}
+
+void AUnit_Wake_Each(Entity purrMe, World purrWorld)
+{
+    Debug.Log($"a unit wakes, {((purrWorld.Has<AElite>(purrMe) ? AElite_Name() : purrWorld.Has<AHarvester>(purrMe) ? AHarvester_Name() : AUnit_Name()))}");
+}
+
+event(Spawned) AUnit_Wake(with AUnit, World purrWorld, without AHarvester)
+{
+    Entity purrMe = this;
+    AUnit_Wake_Each(purrMe, purrWorld);
+}
+
+void AUnit_Hear_Each(FAlarm Alarm, mut AUnit self)
+{
+    self.Alarms += Alarm.Loud;
+}
+
+[Each]
+event(FAlarm Alarm) AUnit_Hear(mut AUnit self, without AHarvester)
+{
+    AUnit_Hear_Each(Alarm, self);
+}
+
+void AUnit_Shove_Each(FShove By, mut AUnit self)
+{
+    self.Shoves += By.By;
+}
+
+event(FShove By) AUnit_Shove(mut AUnit self, without AHarvester)
+{
+    AUnit_Shove_Each(By, self);
+}
+
+void AUnit_Greet_Each(PlayerID Player, Entity purrMe, World purrWorld)
+{
+    Debug.Log($"{((purrWorld.Has<AElite>(purrMe) ? AElite_Name() : purrWorld.Has<AHarvester>(purrMe) ? AHarvester_Name() : AUnit_Name()))} greets, {((Player == UnrealOwnerOf(purrWorld, purrMe)) ? 1 : 0)}");
+}
+
+[Each]
+event(PlayerJoined purrHeard) AUnit_Greet(with AUnit, World purrWorld, without AHarvester)
+{
+    Entity purrMe = this;
+    AUnit_Greet_Each(purrHeard.player, purrMe, purrWorld);
+}
+
+void AUnit_Hurt(int Amount, Entity From, mut AUnit self, Entity purrMe, mut World purrWorld)
+{
+    self.Health -= Amount - (purrWorld.Has<AElite>(purrMe) ? AElite_Armor() : purrWorld.Has<AHarvester>(purrMe) ? AHarvester_Armor() : AUnit_Armor());
+    if (purrWorld.Get<AUnit>(From).Health > 1)
+    {
+        purrWorld.Edit<AUnit>(From, purrOther) { purrOther.Health--; }
+    }
+}
+
+int AUnit_MaxHealth()
+{
+    return 100;
+}
+
+int AUnit_Armor()
+{
+    return 0;
+}
+
+string AUnit_Name()
+{
+    return "unit";
+}
+
+int AUnit_Pay(int Cost, mut AUnit self)
+{
+    self.Paid += Cost;
+    return self.Paid;
+}
+
+[Tick]
+system AHarvester_Work(mut AHarvester self, mut AUnit self_AUnit, Transform purrPlace, mut World purrWorld)
+{
+    Entity purrMe = this;
+    AUnit_Work_Each(self_AUnit, purrMe, purrPlace, purrWorld);
+    self.Carried += (purrWorld.Has<AElite>(purrMe) ? AElite_Armor() : AHarvester_Armor());
+    if (self_AUnit.Ticks == 10)
+    {
+        Debug.Log($"...carries {self.Carried}, hit {self.Hits} times");
+    }
+}
+
+event(Spawned) AHarvester_Wake(with AHarvester, mut Transform purrPlace, World purrWorld)
+{
+    Entity purrMe = this;
+    AUnit_Wake_Each(purrMe, purrWorld);
+    purrPlace.position = float3(5, 0, 0);
+}
+
+[Each]
+event(FAlarm Alarm) AHarvester_Hear(mut AUnit self_AUnit, with AHarvester)
+{
+    AUnit_Hear_Each(Alarm, self_AUnit);
+    self_AUnit.Alarms += 100;
+}
+
+event(FShove By) AHarvester_Shove(mut AUnit self_AUnit, with AHarvester)
+{
+    AUnit_Shove_Each(By, self_AUnit);
+    self_AUnit.Shoves *= 10;
+}
+
+[Each]
+event(PlayerJoined purrHeard) AHarvester_Greet(mut AHarvester self, World purrWorld)
+{
+    Entity purrMe = this;
+    AUnit_Greet_Each(purrHeard.player, purrMe, purrWorld);
+    self.Hits = 0;
+}
+
+void AHarvester_Hurt(int Amount, Entity From, mut AHarvester self, mut AUnit self_AUnit, Entity purrMe, mut World purrWorld)
+{
+    AUnit_Hurt(Amount, From, self_AUnit, purrMe, purrWorld);
+    self.Hits++;
+    self.Carried = 0;
+}
+
+int AHarvester_MaxHealth()
+{
+    return 80;
+}
+
+int AHarvester_Armor()
+{
+    return 1;
+}
+
+string AHarvester_Name()
+{
+    return "harvester";
+}
+
+int AHarvester_Pay(int Cost, mut AUnit self_AUnit)
+{
+    self_AUnit.Paid += Cost * 10;
+    return self_AUnit.Paid;
+}
+
+int AElite_Armor()
+{
+    return AHarvester_Armor() + 2;
+}
+
+string AElite_Name()
+{
+    return "elite " + AHarvester_Name();
+}
+
+[Tick]
+[After(AUnit_Work)]
+[After(AHarvester_Work)]
+system ABuilding_Run(mut ABuilding self, Time purrTime, World purrWorld)
+{
+    Entity purrMe = this;
+    if (purrTime.tick < 4)
+    {
+        if (purrWorld.Has<ASaltMine>(purrMe))
+        {
+            ASaltMine_Make(self);
+        }
+        else if (purrWorld.Has<ABarracks>(purrMe))
+        {
+            ABarracks_Make(self);
+        }
+    }
+    if (purrTime.tick == 8)
+    {
+        Debug.Log($"made {self.Made} at {((purrWorld.Has<ASaltMine>(purrMe) ? ASaltMine_Cost() : purrWorld.Has<ABarracks>(purrMe) ? ABarracks_Cost() : default))} each");
+    }
+}
+
+void ASaltMine_Make(mut ABuilding self_ABuilding)
+{
+    self_ABuilding.Made += 100 * ASaltMine_Cost();
+}
+
+int ASaltMine_Cost()
+{
+    return 3;
+}
+
+void ABarracks_Make(mut ABuilding self_ABuilding)
+{
+    self_ABuilding.Made += ABarracks_Cost();
+}
+
+int ABarracks_Cost()
+{
+    return 5;
+}
+
+PlayerID UnrealOwnerOf(World world, Entity e)
+{
+    Expected(e);
+    if (world.TryGet<Owner>(e, out var o)) return o.player;
+    return default;
+}

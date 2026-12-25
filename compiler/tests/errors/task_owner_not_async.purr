@@ -1,0 +1,8 @@
+// expect: 'Hurt' isn't async, so it has no tasks to end
+// expect: Task.CancelAll takes an entity, then the name of an async function or handler
+component Unit { int hp; }
+scene Main { }
+event(EarlySpawned) Setup(with Main) { Spawn(Unit); }
+async void Burn(mut Unit unit) { await Wait.Ticks(1); unit.hp -= 1; }
+void Hurt(mut Unit unit) { unit.hp -= 1; }
+system Quench(Unit unit) { Task.CancelAll(this, Hurt); }

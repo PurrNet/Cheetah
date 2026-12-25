@@ -1,0 +1,12 @@
+// expect: 'Rank' takes Entity<Enemy> for 'who', not Entity
+// expect: 'Entity<Enemy>(value)' converts it, without checking that the entity has a 'Enemy'
+component Enemy { int rank; }
+component Health { int value; }
+scene Main { }
+component Squad { Entity any; int rank; }
+event(EarlySpawned) Setup(with Main) { Spawn(Enemy { rank = 1 }, Squad { }); }
+int Rank(World world, Entity<Enemy> who) { return world.Get<Enemy>(who).rank; }
+system Pick(mut Squad squad, World world)
+{
+    squad.rank = Rank(world, squad.any);
+}

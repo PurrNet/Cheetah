@@ -1,0 +1,41 @@
+// What a match came to is read once it's over, on the machine that ran it and on one that joined it: all that its last
+// tick set, with its text and its lists (purr_session_over).
+settings { tickRate = 60; maxPlayers = 4; }
+
+struct Placement
+{
+    PlayerID player;
+    string name;
+}
+
+struct RaceResult
+{
+    PlayerID winner;
+    int laps;
+    string track = "Harbour";
+    List<Placement> placed;
+}
+
+scene Main { }
+singleton Race
+{
+    int together;
+    [MatchResult] RaceResult result;
+}
+
+event(PlayerJoined e) Enter(mut Race race)
+{
+    race.result.placed.Add(Placement { player = e.player, name = $"Player {race.result.placed.count + 1}" });
+}
+
+system Run(mut Race race)
+{
+    race.result.laps++;
+    if (race.result.placed.count < 2) return;
+    race.together++;
+    if (race.together != 60) return;
+    race.result.winner = race.result.placed[1].player;
+    race.result.track = "The last tick's, longer than text that is kept in place";
+    race.result.placed[0].name = "Second";
+    Scene.Finish();
+}

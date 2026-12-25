@@ -1,0 +1,53 @@
+// Written by @purrnet/vite from the game's simulated TypeScript. Don't edit it: it's written again
+// each time the TypeScript changes, and purr's errors in it are said at the TypeScript's lines.
+settings
+{
+    title = "helper-queries";
+}
+
+scene Main { }
+
+component Gem
+{
+    int worth = 1;
+}
+
+component Score
+{
+    int points;
+}
+
+component Prize { }
+
+event(EarlySpawned) Score_start(with Main)
+{
+    Spawn(Score, Transform);
+    Spawn(Gem, Transform);
+    Spawn(Prize, Gem, Transform);
+}
+
+[Tick]
+system Score_tally(mut Score purrSelf, query (Gem purrGem) purrAllGem, query (with Prize) purrAllPrize)
+{
+    purrSelf.points = Score_total(purrAllGem, purrAllPrize);
+}
+
+int Score_total(query (Gem purrGem) purrAllGem, query (with Prize) purrAllPrize)
+{
+    mut int sum = Score_basePoints(purrAllGem);
+    foreach (var purrRow1 in purrAllPrize)
+    {
+        sum += 1;
+    }
+    return sum;
+}
+
+int Score_basePoints(query (Gem purrGem) purrAllGem)
+{
+    mut int sum = 0;
+    foreach (var purrRow1 in purrAllGem)
+    {
+        sum += purrRow1.purrGem.worth;
+    }
+    return sum;
+}

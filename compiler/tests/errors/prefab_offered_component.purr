@@ -1,0 +1,9 @@
+// expect: 'offered' only works on a Transform, not 'Health'
+scene Main { }
+component Health { int hp = 10; }
+prefab Rock
+{
+    offered Transform;
+    offered Health;
+}
+event(EarlySpawned) Setup(with Main) { Spawn(Rock); }

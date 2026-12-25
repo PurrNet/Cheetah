@@ -1,0 +1,47 @@
+scene Main { }
+
+component Race
+{
+    int remaining;
+    int score;
+    PlayerID winner;
+    PlayerID lastPlayer;
+}
+
+[Tick]
+system Race_OnTick(mut Race race)
+{
+    if (race.remaining == 1)
+    {
+        race.winner = race.lastPlayer;
+        Scene.Finish();
+        race.score = Scoring_Finish(race.score);
+    }
+    if (race.remaining == 0) Race_Draw();
+}
+
+[Each]
+event(PlayerLeft left) Race_Left(Race race)
+{
+    if (left.player == race.lastPlayer) Scene.Finish();
+}
+
+command() Race_Claim(Race race, PlayerID sender)
+{
+    if (race.remaining == 1 && sender == race.lastPlayer) Scene.Finish();
+}
+
+event(EarlySpawned) Race_Setup(with Main)
+{
+    Spawn(Race);
+}
+
+int Scoring_Finish(int score)
+{
+    return score + 1;
+}
+
+void Race_Draw()
+{
+    Scene.Finish();
+}

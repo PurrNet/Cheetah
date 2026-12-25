@@ -1,0 +1,140 @@
+settings
+{
+    title = "Tag fields";
+    tickRate = 30;
+    maxPlayers = 1;
+}
+
+component Guard
+{
+    UnityEngine.Tag targetTag = UnityEngine.Tag.Enemy;
+    UnityEngine.Tag alarm = UnityEngine.Tag.Alert;
+    Entity<Target> watched;
+    int seen;
+    int missed;
+    int letters;
+}
+
+[Tick]
+system Guard_OnTick(mut Guard guard, World world)
+{
+    if (UnityEngine.TagFields.Guard.targetTag.Has(world, guard.watched, guard.targetTag)) guard.seen++;
+    if (!UnityEngine.TagFields.Guard.targetTag.Has(world, guard.watched, guard.targetTag)) guard.missed++;
+    guard.letters = UnityEngine.TagName(guard.targetTag).length;
+    if (guard.seen == 2) guard.targetTag = guard.missed > 5 ? UnityEngine.Tag.Boss : UnityEngine.Tag.Dead;
+    if (guard.missed == 1) UnityEngine.TagFields.Guard.alarm.Set(this, guard.alarm);
+}
+
+scene Main { }
+
+event(EarlySpawned) Rules_Setup(with Main)
+{
+    var target = Spawn(Target);
+    Spawn(Guard { watched = target });
+}
+
+component Target
+{
+    int ticks;
+}
+
+event(EarlySpawned) Target_OnEarlySpawned(with Target)
+{
+    UnityEngine.SetTag.Enemy(this);
+}
+
+[Tick]
+system Target_OnTick(mut Target target)
+{
+    target.ticks++;
+    if (target.ticks == 3) UnityEngine.SetTag.Dead(this);
+}
+
+// Unity's tags that the code names: an entity has a tag's component while it has the tag
+namespace UnityEngine.Tags
+{
+    [Sparse] component Alert { }
+    component Boss { }
+    [Sparse] component Dead { }
+    [Sparse] component Enemy { }
+}
+
+// `tag = "..."`: an object has one tag, so every other is taken off the entity
+namespace UnityEngine.SetTag
+{
+    void Alert(Entity entity)
+    {
+        entity.Remove(UnityEngine.Tags.Boss);
+        entity.Remove(UnityEngine.Tags.Dead);
+        entity.Remove(UnityEngine.Tags.Enemy);
+        entity.Add(UnityEngine.Tags.Alert);
+    }
+
+    void Dead(Entity entity)
+    {
+        entity.Remove(UnityEngine.Tags.Alert);
+        entity.Remove(UnityEngine.Tags.Boss);
+        entity.Remove(UnityEngine.Tags.Enemy);
+        entity.Add(UnityEngine.Tags.Dead);
+    }
+
+    void Enemy(Entity entity)
+    {
+        entity.Remove(UnityEngine.Tags.Alert);
+        entity.Remove(UnityEngine.Tags.Boss);
+        entity.Remove(UnityEngine.Tags.Dead);
+        entity.Add(UnityEngine.Tags.Enemy);
+    }
+}
+
+// The tags a string field of a simulated class read as a tag can be: the one it is declared with, those its code gives it
+// and those the Inspector gives its objects; an entity has none of the others
+namespace UnityEngine.TagFields.Guard.alarm
+{
+    void Set(Entity entity, UnityEngine.Tag tag)
+    {
+        switch (tag)
+        {
+            case UnityEngine.Tag.Alert: UnityEngine.SetTag.Alert(entity); break;
+        }
+    }
+}
+
+namespace UnityEngine.TagFields.Guard.targetTag
+{
+    bool Has(World world, Entity entity, UnityEngine.Tag tag)
+    {
+        switch (tag)
+        {
+            case UnityEngine.Tag.Boss: return world.Has<UnityEngine.Tags.Boss>(entity);
+            case UnityEngine.Tag.Dead: return world.Has<UnityEngine.Tags.Dead>(entity);
+            case UnityEngine.Tag.Enemy: return world.Has<UnityEngine.Tags.Enemy>(entity);
+        }
+        return false;
+    }
+}
+
+// A field read as a tag holds which of the tags the code names it is: a number, 0 for none
+namespace UnityEngine
+{
+    enum Tag
+    {
+        Alert = 1,
+        Boss,
+        Dead,
+        Enemy,
+    }
+
+    // Its name, read as text: "" for none
+    string TagName(Tag tag)
+    {
+        switch (tag)
+        {
+            case Tag.Alert: return "Alert";
+            case Tag.Boss: return "Boss";
+            case Tag.Dead: return "Dead";
+            case Tag.Enemy: return "Enemy";
+        }
+        return "";
+    }
+}

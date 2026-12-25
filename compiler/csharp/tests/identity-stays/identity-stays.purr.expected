@@ -1,0 +1,470 @@
+settings
+{
+    title = "Unity's Stay messages, run";
+    tickRate = 50;
+    maxPlayers = 1;
+}
+
+component Ball
+{
+    int triggers;
+    int floors;
+}
+
+event(UnityStayed stayed) Ball_OnTriggerStay(mut Ball ball, UnityStays unityStays)
+{
+    if (!stayed.sensor) return;
+    if (unityStays.pairs[stayed.pair].gone) return;
+    ball.triggers += 1;
+}
+
+event(UnityStayed stayed) Ball_OnCollisionStay(mut Ball ball, UnityStays unityStays)
+{
+    if (stayed.sensor) return;
+    if (unityStays.pairs[stayed.pair].gone) return;
+    ball.floors += 1;
+}
+
+component Crate
+{
+    int enters;
+    int stays;
+    int exits;
+    int points;
+    bool onFloor;
+    float came;
+    float lowest;
+}
+
+event(Box3D.Touched touched) Crate_OnCollisionEnter(mut Crate crate)
+{
+    if (touched.sensor) return;
+    crate.enters += 1;
+}
+
+event(UnityStayed stayed) Crate_OnCollisionStay(mut Crate crate, Box3D.Physics physics, UnityStays unityStays, World world)
+{
+    if (stayed.sensor) return;
+    if (unityStays.pairs[stayed.pair].gone) return;
+    UnityCollision collision = UnityCollision { self = this, part = stayed.part, other = stayed.other, otherPart = stayed.otherPart, contacts = UnityContacts(physics, world, this, stayed.part, stayed.other, stayed.otherPart) };
+    crate.stays += 1;
+    crate.onFloor = world.Has<Floor>(collision.other);
+    crate.points = collision.contacts.count;
+    crate.came = Math.Length(UnityRelativeVelocity(physics, world, collision));
+    crate.lowest = 100;
+    foreach (UnityContactPoint contact in collision.contacts) crate.lowest = Math.Min(crate.lowest, contact.point.y);
+}
+
+event(Box3D.Parted parted) Crate_OnCollisionExit(mut Crate crate)
+{
+    if (parted.sensor) return;
+    crate.exits += 1;
+}
+
+component Floor
+{
+    int stays;
+}
+
+event(UnityStayed stayed) Floor_OnCollisionStay(mut Floor floor, UnityStays unityStays)
+{
+    if (stayed.sensor) return;
+    if (unityStays.pairs[stayed.pair].gone) return;
+    floor.stays += 1;
+}
+
+component Nudged
+{
+    int enters;
+    int stays;
+}
+
+event(Box3D.Touched touched) Nudged_OnCollisionEnter(mut Nudged nudged)
+{
+    if (touched.sensor) return;
+    nudged.enters += 1;
+}
+
+event(UnityStayed stayed) Nudged_OnCollisionStay(mut Nudged nudged, UnityStays unityStays)
+{
+    if (stayed.sensor) return;
+    if (unityStays.pairs[stayed.pair].gone) return;
+    nudged.stays += 1;
+}
+
+component Pair
+{
+    int stays;
+    int own;
+}
+
+event(UnityStayed stayed) Pair_OnCollisionStay(mut Pair pair, UnityStays unityStays)
+{
+    if (stayed.sensor) return;
+    if (unityStays.pairs[stayed.pair].gone) return;
+    UnityCollision collision = UnityCollision { self = this, part = stayed.part, other = stayed.other, otherPart = stayed.otherPart };
+    pair.stays += 1;
+    if (collision.part == this) pair.own += 1;
+}
+
+component Passer
+{
+    int enters;
+    int stays;
+    int exits;
+}
+
+event(Box3D.Touched touched) Passer_OnTriggerEnter(mut Passer passer)
+{
+    if (!touched.sensor) return;
+    passer.enters += 1;
+}
+
+event(UnityStayed stayed) Passer_OnTriggerStay(mut Passer passer, UnityStays unityStays)
+{
+    if (!stayed.sensor) return;
+    if (unityStays.pairs[stayed.pair].gone) return;
+    passer.stays += 1;
+}
+
+event(Box3D.Parted parted) Passer_OnTriggerExit(mut Passer passer)
+{
+    if (!parted.sensor) return;
+    passer.exits += 1;
+}
+
+scene Main { }
+
+event(EarlySpawned) Rules_Setup(with Main)
+{
+    Spawn(Floor, Box3D.Body { type = Box3D.BodyType.Static, position = float3(0, -0.5, 0) }, Box3D.Box { size = float3(40, 1, 40) });
+    Spawn(Crate, Box3D.Body { position = float3(0, 1, 0) }, Box3D.Box);
+    Spawn(Nudged, Box3D.Body { position = float3(-5, 1, 0) }, Box3D.Box);
+    var pair = Spawn(Pair, Box3D.Body { position = float3(5, 0.6, 0) }, Box3D.Box { size = float3(0.5, 0.5, 0.5) });
+    Spawn(Box3D.Part { of = pair }, Box3D.Box { size = float3(0.5, 0.5, 0.5), offset = float3(0.6, 0, 0) });
+    Spawn(Zone, Chimes.Hum, Box3D.Body { type = Box3D.BodyType.Static, position = float3(10, 1.1, 0) }, Box3D.Box { size = float3(3, 2, 3), sensor = true });
+    Spawn(Ball, Box3D.Body { position = float3(10, 0.3, 0) }, Box3D.Sphere { radius = 0.25 });
+    Spawn(Box3D.Body { type = Box3D.BodyType.Static, position = float3(20, 1.1, 5) }, Box3D.Box { size = float3(2, 2, 2), sensor = true });
+    Spawn(Passer, Box3D.Body { type = Box3D.BodyType.Kinematic, position = float3(16, 1, 5), velocity = float3(2, 0, 0) }, Box3D.Box { size = float3(0.5, 0.5, 0.5) });
+}
+
+component Zone
+{
+    int stays;
+    int byBall;
+}
+
+event(UnityStayed stayed) Zone_OnTriggerStay(mut Zone zone, UnityStays unityStays, World world)
+{
+    if (!stayed.sensor) return;
+    if (unityStays.pairs[stayed.pair].gone) return;
+    Entity other = stayed.otherPart;
+    zone.stays += 1;
+    if (world.Has<Ball>(other)) zone.byBall += 1;
+}
+
+namespace Chimes
+{
+    component Hum
+    {
+        int stays;
+    }
+
+    event(UnityStayed stayed) Hum_OnTriggerStay(mut Hum hum, UnityStays unityStays)
+    {
+        if (!stayed.sensor) return;
+        if (unityStays.pairs[stayed.pair].gone) return;
+        hum.stays += 1;
+    }
+}
+
+// Ball's OnCollisionStay and OnTriggerStay: the pairs of colliders its entities touch, kept as the physics says they start and end
+event(Box3D.Touched touched) Ball_StaysKept(with Ball, mut UnityStays unityStays)
+{
+    int pair = UnityStayKept(unityStays, this, touched.other, touched.part, touched.otherPart, touched.sensor);
+    if (pair >= 0 && touched.sensor)
+    {
+        // PhysX sends OnTriggerStay from the step a collider comes in, after its OnTriggerEnter
+        this.Send(UnityStayed { other = touched.other, part = touched.part, otherPart = touched.otherPart, sensor = true, pair = pair });
+    }
+}
+
+event(Box3D.Parted parted) Ball_StaysParted(with Ball, mut UnityStays unityStays, World world)
+{
+    UnityStayParted(unityStays, world, this, parted.other, parted.part, parted.otherPart, parted.sensor);
+}
+
+// Hum's OnTriggerStay: the pairs of colliders its entities touch, kept as the physics says they start and end
+event(Box3D.Touched touched) Chimes_Hum_StaysKept(with Chimes.Hum, mut UnityStays unityStays)
+{
+    if (!touched.sensor) return;
+    int pair = UnityStayKept(unityStays, this, touched.other, touched.part, touched.otherPart, touched.sensor);
+    if (pair >= 0 && touched.sensor)
+    {
+        // PhysX sends OnTriggerStay from the step a collider comes in, after its OnTriggerEnter
+        this.Send(UnityStayed { other = touched.other, part = touched.part, otherPart = touched.otherPart, sensor = true, pair = pair });
+    }
+}
+
+event(Box3D.Parted parted) Chimes_Hum_StaysParted(with Chimes.Hum, mut UnityStays unityStays, World world)
+{
+    if (!parted.sensor) return;
+    UnityStayParted(unityStays, world, this, parted.other, parted.part, parted.otherPart, parted.sensor);
+}
+
+// Crate's OnCollisionStay: the pairs of colliders its entities touch, kept as the physics says they start and end
+event(Box3D.Touched touched) Crate_StaysKept(with Crate, mut UnityStays unityStays)
+{
+    if (touched.sensor) return;
+    UnityStayKept(unityStays, this, touched.other, touched.part, touched.otherPart, touched.sensor);
+}
+
+event(Box3D.Parted parted) Crate_StaysParted(with Crate, mut UnityStays unityStays, World world)
+{
+    if (parted.sensor) return;
+    UnityStayParted(unityStays, world, this, parted.other, parted.part, parted.otherPart, parted.sensor);
+}
+
+// Floor's OnCollisionStay: the pairs of colliders its entities touch, kept as the physics says they start and end
+event(Box3D.Touched touched) Floor_StaysKept(with Floor, mut UnityStays unityStays)
+{
+    if (touched.sensor) return;
+    UnityStayKept(unityStays, this, touched.other, touched.part, touched.otherPart, touched.sensor);
+}
+
+event(Box3D.Parted parted) Floor_StaysParted(with Floor, mut UnityStays unityStays, World world)
+{
+    if (parted.sensor) return;
+    UnityStayParted(unityStays, world, this, parted.other, parted.part, parted.otherPart, parted.sensor);
+}
+
+// Nudged's OnCollisionStay: the pairs of colliders its entities touch, kept as the physics says they start and end
+event(Box3D.Touched touched) Nudged_StaysKept(with Nudged, mut UnityStays unityStays)
+{
+    if (touched.sensor) return;
+    UnityStayKept(unityStays, this, touched.other, touched.part, touched.otherPart, touched.sensor);
+}
+
+event(Box3D.Parted parted) Nudged_StaysParted(with Nudged, mut UnityStays unityStays, World world)
+{
+    if (parted.sensor) return;
+    UnityStayParted(unityStays, world, this, parted.other, parted.part, parted.otherPart, parted.sensor);
+}
+
+// Pair's OnCollisionStay: the pairs of colliders its entities touch, kept as the physics says they start and end
+event(Box3D.Touched touched) Pair_StaysKept(with Pair, mut UnityStays unityStays)
+{
+    if (touched.sensor) return;
+    UnityStayKept(unityStays, this, touched.other, touched.part, touched.otherPart, touched.sensor);
+}
+
+event(Box3D.Parted parted) Pair_StaysParted(with Pair, mut UnityStays unityStays, World world)
+{
+    if (parted.sensor) return;
+    UnityStayParted(unityStays, world, this, parted.other, parted.part, parted.otherPart, parted.sensor);
+}
+
+// Passer's OnTriggerStay: the pairs of colliders its entities touch, kept as the physics says they start and end
+event(Box3D.Touched touched) Passer_StaysKept(with Passer, mut UnityStays unityStays)
+{
+    if (!touched.sensor) return;
+    int pair = UnityStayKept(unityStays, this, touched.other, touched.part, touched.otherPart, touched.sensor);
+    if (pair >= 0 && touched.sensor)
+    {
+        // PhysX sends OnTriggerStay from the step a collider comes in, after its OnTriggerEnter
+        this.Send(UnityStayed { other = touched.other, part = touched.part, otherPart = touched.otherPart, sensor = true, pair = pair });
+    }
+}
+
+event(Box3D.Parted parted) Passer_StaysParted(with Passer, mut UnityStays unityStays, World world)
+{
+    if (!parted.sensor) return;
+    UnityStayParted(unityStays, world, this, parted.other, parted.part, parted.otherPart, parted.sensor);
+}
+
+// Unity's Collision: what a collision message is handed of a touch. `self` is the entity it is sent to and
+// `part` its collider's, `other` the other body's entity (Unity's `gameObject` and `transform`) and
+// `otherPart` its collider's, each a part's or the body's own; `contacts` where the two touch, as the step
+// left them, asked only of a handler that reads them.
+struct UnityCollision
+{
+    Entity self;
+    Entity part;
+    Entity other;
+    Entity otherPart;
+    List<UnityContactPoint> contacts;
+}
+
+// Unity's ContactPoint: where two colliders touch, the way this one is pushed there (from the other towards
+// it), how far apart their surfaces are (negative where they overlap), the push the step gave this one there,
+// and each one's collider (its entity: the body's own, or a part's).
+struct UnityContactPoint
+{
+    float3 point;
+    float3 normal;
+    float separation;
+    float3 impulse;
+    Entity thisCollider;
+    Entity otherCollider;
+}
+
+// Unity's Collision.contacts: where an entity's collider and another's touch, as the step left them, each as
+// Unity's ContactPoint has it. The package gives the points of each pair of shapes its body touches with, and
+// these are the pair's the touch was of.
+List<UnityContactPoint> UnityContacts(Box3D.Physics physics, World world, Entity self, Entity part, Entity other, Entity otherPart)
+{
+    mut List<UnityContactPoint> contacts = [];
+    if (!world.TryGet<Box3D.Body>(self, out mut var body))
+    {
+        // A part's, whose object's script hears its body's touches (the package's PartHears): its body's points
+        if (!world.TryGet<Box3D.Part>(self, out var held) || !world.TryGet<Box3D.Body>(held.of, out body))
+        {
+            return contacts;
+        }
+    }
+    if (!physics.Touching(body, out var points))
+    {
+        return contacts;
+    }
+    foreach (var point in points)
+    {
+        if (point.other == other && point.part == part && point.otherPart == otherPart)
+        {
+            contacts.Add(UnityContactPoint { point = point.point, normal = point.normal, separation = point.separation, impulse = point.normal * point.impulse, thisCollider = part, otherCollider = otherPart });
+        }
+    }
+    return contacts;
+}
+
+// Unity's Collision.relativeVelocity: how fast the other body came at this one (the package's TouchVelocity).
+float3 UnityRelativeVelocity(Box3D.Physics physics, World world, UnityCollision collision)
+{
+    return physics.TouchVelocity(world, collision.self, collision.other);
+}
+
+// Unity's OnCollisionStay and OnTriggerStay: a pair of colliders that touch, sent to the entity whose
+// script hears it every tick they do (UnityStaysSent), with the Touched's fields and where the pair is
+// kept, which the handler asks first: a pair that parted this tick is gone there by then.
+[FixedStep]
+event UnityStayed
+{
+    Entity other;
+    Entity part;
+    Entity otherPart;
+    bool sensor;
+    int pair;
+}
+
+// A pair of colliders that touch, of an entity whose script hears a Stay: kept as the physics' Touched says
+// they start, gone as its Parted says they end, and let go of at the next tick's sending.
+struct UnityStay
+{
+    Entity self;
+    Entity other;
+    Entity part;
+    Entity otherPart;
+    bool sensor;
+    bool gone;
+}
+
+singleton UnityStays
+{
+    List<UnityStay> pairs;
+}
+
+// A pair kept: where it is, or -1 where it is kept already (an entity two of whose classes hear a Stay)
+int UnityStayKept(mut UnityStays stays, Entity self, Entity other, Entity part, Entity otherPart, bool sensor)
+{
+    for (int i = 0; i < stays.pairs.count; i++)
+    {
+        UnityStay pair = stays.pairs[i];
+        if (!pair.gone && pair.self == self && pair.other == other && pair.part == part && pair.otherPart == otherPart && pair.sensor == sensor)
+        {
+            return -1;
+        }
+    }
+    stays.pairs.Add(UnityStay { self = self, other = other, part = part, otherPart = otherPart, sensor = sensor });
+    return stays.pairs.count - 1;
+}
+
+// A pair that parted, gone. The other's entity, or a part, that went while they touched is the null one in the
+// Parted: then the pair of that part whose other has no body any more
+void UnityStayParted(mut UnityStays stays, World world, Entity self, Entity other, Entity part, Entity otherPart, bool sensor)
+{
+    for (int i = 0; i < stays.pairs.count; i++)
+    {
+        mut UnityStay pair = stays.pairs[i];
+        if (pair.gone || pair.self != self || pair.sensor != sensor)
+        {
+            continue;
+        }
+        bool same = pair.other == other || other == default && !world.Has<Box3D.Body>(pair.other);
+        if (same && (pair.part == part || part == default) && (pair.otherPart == otherPart || otherPart == default))
+        {
+            pair.gone = true;
+            stays.pairs[i] = pair;
+        }
+    }
+}
+
+// Whether a body is awake: a dynamic or kinematic one the step left awake; an entity's own body, or a part's
+bool UnityStayAwake(World world, Entity entity)
+{
+    if (world.TryGet<Box3D.Body>(entity, out var body))
+    {
+        return body.type != Box3D.BodyType.Static && !body.asleep;
+    }
+    if (world.TryGet<Box3D.Part>(entity, out var held) && world.TryGet<Box3D.Body>(held.of, out var whole))
+    {
+        return whole.type != Box3D.BodyType.Static && !whole.asleep;
+    }
+    return false;
+}
+
+// Each kept pair sent its Stay after the step, once the pairs that parted last tick are let go of: a
+// collision's while one of the two bodies is awake, a trigger's every tick, as PhysX sends them
+[FixedStep, After(Box3D.PhysicsStages.Step)]
+system UnityStaysSent(mut UnityStays stays, World world)
+{
+    mut int kept = 0;
+    for (int i = 0; i < stays.pairs.count; i++)
+    {
+        if (stays.pairs[i].gone)
+        {
+            continue;
+        }
+        stays.pairs[kept] = stays.pairs[i];
+        kept += 1;
+    }
+    stays.pairs.Resize(kept);
+    for (int i = 0; i < stays.pairs.count; i++)
+    {
+        UnityStay pair = stays.pairs[i];
+        if (!world.TryGet<Box3D.Body>(pair.other, out var other))
+        {
+            continue;
+        }
+        if (pair.sensor || UnityStayAwake(world, pair.self) || other.type != Box3D.BodyType.Static && !other.asleep)
+        {
+            pair.self.Send(UnityStayed { other = pair.other, part = pair.part, otherPart = pair.otherPart, sensor = pair.sensor, pair = i });
+        }
+    }
+}
+
+// Zone's OnTriggerStay: the pairs of colliders its entities touch, kept as the physics says they start and end
+event(Box3D.Touched touched) Zone_StaysKept(with Zone, mut UnityStays unityStays)
+{
+    if (!touched.sensor) return;
+    int pair = UnityStayKept(unityStays, this, touched.other, touched.part, touched.otherPart, touched.sensor);
+    if (pair >= 0 && touched.sensor)
+    {
+        // PhysX sends OnTriggerStay from the step a collider comes in, after its OnTriggerEnter
+        this.Send(UnityStayed { other = touched.other, part = touched.part, otherPart = touched.otherPart, sensor = true, pair = pair });
+    }
+}
+
+event(Box3D.Parted parted) Zone_StaysParted(with Zone, mut UnityStays unityStays, World world)
+{
+    if (!parted.sensor) return;
+    UnityStayParted(unityStays, world, this, parted.other, parted.part, parted.otherPart, parted.sensor);
+}

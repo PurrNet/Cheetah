@@ -1,0 +1,104 @@
+// Written by @purrnet/vite from the game's simulated TypeScript. Don't edit it: it's written again
+// each time the TypeScript changes, and purr's errors in it are said at the TypeScript's lines.
+using Box3D;
+settings
+{
+    title = "static-body";
+}
+
+scene Main { }
+
+component Bounce
+{
+    int state;
+}
+
+component Bounces
+{
+}
+
+/// Bounces's statics: one value of each for the match
+singleton BouncesStatics
+{
+    int weight;
+}
+
+component Ball { }
+
+event(Changed<Bounce.state> purrChange) Bounce_changed(mut Body rb)
+{
+    int value = purrChange.value;
+    rb.mass = value;
+}
+
+/// What the page hears for Bounce.read
+[Embed]
+local event(Changed<Bounce.state> heard) PurrHeard_Bounce_read(with Body) { }
+
+event(EarlySpawned) Bounces_start(with Main)
+{
+    Spawn(Ball, Bounce, Body { type = BodyType.Dynamic });
+}
+
+[Tick, Before(PhysicsStages.Step)]
+system Bounces_bounce(mut Bounce mine, mut Body rb)
+{
+    rb.impulse = float3(0.0, 10.0, 0.0);
+    mine.state += 10;
+}
+
+[Tick]
+system Bounces_push(mut Body rb)
+{
+    rb.impulse = float3(1.0, 0.0, 0.0);
+}
+
+[Tick, After(Bounces_push)]
+system Bounces_nudge(mut Body rb)
+{
+    rb.impulse = float3(0.0, 0.0, 1.0);
+}
+
+[Tick, After(PhysicsStages.Step)]
+system Bounces_settle(mut Bounce mine)
+{
+    mine.state += 1;
+}
+
+[Tick, After(Bounces_settle)]
+system Bounces_kick(mut Body rb)
+{
+    rb.impulse = float3(0.0, 1.0, 0.0);
+}
+
+[Tick(Last)]
+system Bounces_last(mut Body rb)
+{
+    rb.impulse = float3(0.0, -1.0, 0.0);
+}
+
+[Each]
+event(Changed<BouncesStatics.weight> purrChange) Bounces_updateMass(mut Body rb)
+{
+    int value = purrChange.value;
+    rb.mass = value;
+}
+
+[Each]
+event(PlayerJoined e) Bounces_join(Bounce mine, mut Body rb)
+{
+    if (mine.state > 0)
+    {
+        rb.mass = 3.0;
+    }
+}
+
+event(Spawned) Bounces_setup(mut Bounce mine, mut Body rb)
+{
+    mine.state = 1;
+    rb.mass = 2.0;
+}
+
+/// What the page hears for Bounces.shown
+[Embed]
+local event(Shown heard) PurrHeard_Bounces_shown(with Bounce, with Body) { }

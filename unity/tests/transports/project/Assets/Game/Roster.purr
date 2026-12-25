@@ -1,0 +1,68 @@
+// The transports' tests (unity/tests/transports.mjs) add this to the identities project's game: who is in the match,
+// as the match's own world has it on every machine, and what this machine's session said, where Unity's Console
+// shows what a game says. A game's own code would put these in a lobby and a message on the screen.
+using UnityEngine.Prefabs;
+
+singleton Roster
+{
+    int joined; // Players who joined the match so far, this machine's own among them...
+    int left;   // ...and who left it
+}
+
+// What this machine last said of it: nothing of the match
+local singleton RosterSaid
+{
+    int joined;
+    int left;
+}
+
+event(PlayerJoined joined) RosterJoined(mut Roster roster)
+{
+    roster.joined += 1;
+}
+
+event(PlayerLeft gone) RosterLeft(mut Roster roster)
+{
+    roster.left += 1;
+}
+
+view RosterShown(Roster roster, mut RosterSaid said)
+{
+    if (roster.joined == said.joined && roster.left == said.left) return;
+    said.joined = roster.joined;
+    said.left = roster.left;
+    Debug.Log($"roster {roster.joined} joined {roster.left} left");
+}
+
+// Why this machine's match ended, as the game hears it
+local event(Disconnected gone) RosterGone()
+{
+    Debug.Log($"gone {gone.reason}: {gone.message}");
+}
+
+local event(Connected here) RosterHere()
+{
+    Debug.Log("here");
+}
+
+// A ball of Unity's Ball prefab that stays where it is for good, in no scene of the match's: a GameObject the runner
+// makes from a prefab and puts at the top of the active scene, which the test of what a scene's going does to what
+// the match shows asks for. No other test sends it.
+command() RosterMark(PlayerID sender)
+{
+    Spawn(Ball,
+          Transform { localPosition = float3(0, 5, 0), localRotation = quaternion(0, 0, 0, 1), localScale = float3(1, 1, 1) },
+          Identities.Mover { velocity = float3(0, 0, 0) },
+          Identities.Ball { home = float3(0, 5, 0), outFor = 1000000000 });
+}
+
+// A ball that stays, the player's who asks for it: what the test of PurrNet's components on a simulated object asks
+// for (one on an owned entity's object is its owner's in PurrNet too). No other test sends it.
+command() RosterOwn(PlayerID sender)
+{
+    Spawn(Ball,
+          Transform { localPosition = float3(0, 7, 0), localRotation = quaternion(0, 0, 0, 1), localScale = float3(1, 1, 1) },
+          Identities.Mover { velocity = float3(0, 0, 0) },
+          Identities.Ball { home = float3(0, 7, 0), outFor = 1000000000 },
+          Owner { player = sender });
+}

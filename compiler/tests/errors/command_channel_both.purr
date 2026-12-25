@@ -1,0 +1,5 @@
+// expect: 'Ping' can only have one Channel or Unordered attribute
+enum Channels { Chat }
+[Channel(Channels.Chat), Unordered]
+command(int at) Ping(PlayerID sender) { }
+scene Main { }

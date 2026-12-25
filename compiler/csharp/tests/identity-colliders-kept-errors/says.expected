@@ -1,0 +1,2 @@
+# A field the Inspector may leave empty, turned off with no test; a set inside an expression
+PCS0533 Set `own.isTrigger` in its own statement: `own.isTrigger = true;`

@@ -1,0 +1,27 @@
+scene Main { }
+
+input Controls
+{
+    [Clamp(-1, 1)] int Direction;
+    Selection Choice;
+}
+
+component Seat
+{
+    int Reservations;
+}
+
+event(PlayerJoined e) Seat_Joined()
+{
+    Spawn(Seat, Owner { player = e.player });
+}
+
+command([Min(0)] int count) Seat_Reserve(mut Seat seat, with ownership)
+{
+    seat.Reservations += count;
+}
+
+struct Selection
+{
+    [Min(0), Max(9)] int Index;
+}

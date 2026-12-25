@@ -1,0 +1,82 @@
+// A NaN has other bits on a PC than on a phone (purr/nan.h). The test's C makes
+// the one or the other, so a world of each in one program stands for the two
+// machines: every tick both have the same hash, whole and as a player is sent
+// it, do the same, and read each other's deltas.
+
+settings { maxPlayers = 2; }
+
+extern float Missing();        // A NaN as the CPU of the world ticking makes it
+extern double MissingDouble();
+
+struct Reading { float3 at; int id; double depth; }
+struct Plain { float2 at; float weight; }
+
+singleton Station
+{
+    List<Reading> readings;
+    List<Plain> plains;
+    List<float> levels;
+    List<double> depths;
+    Map<int, Plain> byId;
+    float[40] row;
+    float gone;
+    double goneDouble;
+}
+
+singleton Field { Grid2<float> heat = Grid2(80, 80); }
+
+singleton Heard
+{
+    int changes;
+    int steps;
+    int bits;
+    int hash;
+    int doubles;
+    string told;
+}
+
+component Probe { int id; float value; Reading last; }
+
+scene Main { }
+
+event(EarlySpawned) Setup(with Main)
+{
+    for (var i = 0; i < 6; i++) Spawn(Probe { id = i, value = Missing() }, Visibility { group = Visibility.CreateGroup(Audience.Only(PlayerID(i % 2))) });
+}
+
+// What changes from tick to tick is whether a value is there, and not which NaN it is
+system Read(mut Station station, mut Field field, mut Heard heard, Time time)
+{
+    var t = int(time.tick);
+    var there = t % 5 == 4;
+    var value = there ? float(t) : Missing();
+    var deep = there ? double(t) : MissingDouble();
+    var reading = Reading { at = float3(1, value, value), id = t, depth = deep };
+    station.readings.Add(reading);
+    if (t > 2) station.readings[t / 2] = reading;
+    station.plains.Add(Plain { at = float2(value, t), weight = value });
+    for (var i = 0; i < 100; i++) station.levels.Add(i % 9 == 0 ? value : float(i + t));
+    station.depths.Add(deep);
+    station.row[t % 40] = value;
+    station.gone = value;
+    station.goneDouble = deep;
+    field.heat[int2(t % 80, 3)] = value;
+
+    station.byId[t % 13] = Plain { at = float2(value, t), weight = value };
+
+    heard.bits = heard.bits * 31 + Math.AsInt(value);
+    heard.hash = heard.hash * 31 + Math.Hash(value) + Math.Hash(float3(value, 1, value));
+    heard.doubles = heard.doubles * 31 + Math.Hash(deep) + Math.Hash(double3(deep, 1, deep));
+    heard.told = "{value} {deep}";
+}
+
+system Move(mut Probe probe, Time time)
+{
+    var there = (int(time.tick) + probe.id) % 4 == 0;
+    probe.value = there ? 2.5 : Missing();
+    probe.last = Reading { at = float3(probe.value, 0, 1), id = probe.id, depth = there ? 1.0 : MissingDouble() };
+}
+
+event(Changed<Probe.value> change) Hear(mut Heard heard) { heard.changes++; }
+event(Changed<Probe.last> change) HearLast(mut Heard heard) { heard.steps++; }
+event(Changed<Station.gone> change) HearGone(mut Heard heard) { heard.changes += 100; }

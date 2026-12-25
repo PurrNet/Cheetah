@@ -1,0 +1,3 @@
+// expect: a List can't hold a T?
+component Targets { List<int?> ids; }
+scene Main { }

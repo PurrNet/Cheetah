@@ -1,0 +1,3 @@
+// expect: 'Frame' is a built-in name
+struct Frame { int index; }
+scene Main { }

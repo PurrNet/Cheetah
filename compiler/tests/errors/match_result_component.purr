@@ -1,0 +1,3 @@
+// expect: [MatchResult] can only go on a field of a match singleton
+component Runner { [MatchResult] int score; }
+scene Main { }

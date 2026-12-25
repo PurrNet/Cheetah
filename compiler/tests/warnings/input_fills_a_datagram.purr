@@ -1,0 +1,19 @@
+// warnings: 0
+
+// No error and no warning: an input that can pack to exactly what the largest datagram has room for (1,029 bytes:
+// 914 bytes, each a bit that says whether it changed and its 8, are 8,226 bits). One byte more is
+// errors/input_too_big.purr.
+
+component Jumps { int count; }
+input PlayerInput
+{
+    byte[914] samples;
+    Sample(Devices devices) { samples[0] = devices.keyboard.space.pressed ? byte(1) : byte(0); }
+}
+scene Main { }
+
+event(EarlySpawned) Setup(with Main) { Spawn(Jumps, Owner); }
+system Land(PlayerInput input, mut Jumps jumps)
+{
+    jumps.count += input.samples[0];
+}

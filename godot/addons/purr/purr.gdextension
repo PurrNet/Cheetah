@@ -1,0 +1,14 @@
+[configuration]
+
+entry_symbol = "purr_godot_init"
+compatibility_minimum = "4.4"
+reloadable = false
+
+[libraries]
+
+windows.x86_64 = "res://addons/purr/bin/purr_godot.windows.x86_64.dll"
+linux.x86_64 = "res://addons/purr/bin/purr_godot.linux.x86_64.so"
+macos = "res://addons/purr/bin/purr_godot.macos.dylib"
+android.arm64 = "res://addons/purr/bin/purr_godot.android.arm64.so"
+android.x86_64 = "res://addons/purr/bin/purr_godot.android.x86_64.so"
+ios.arm64 = "res://addons/purr/bin/libpurr_godot.ios.arm64.a"

@@ -1,0 +1,11 @@
+// expect: 'Devices' is a type, not a value. Take a 'Devices devices' parameter
+bool Confirm()
+{
+    return Devices.keyboard.enter.down;
+}
+input PlayerInput
+{
+    bool accept;
+    Sample() { accept = Confirm(); }
+}
+scene Main { }

@@ -1,0 +1,64 @@
+// A joint's drive (JointDrive): each rig by itself, held by a joint to a static body. A body weighs 2 kilograms and
+// falls along -y at 10 meters a second a second.
+using Box3D;
+
+scene Main { }
+singleton Rigs { List<Entity> holds; List<Entity> bodies; List<Entity> joints; }
+singleton Change { Entity undrive; }
+
+const int RIGS = 14;
+const quaternion LEVEL = quaternion(0, 0, 0, 1);
+const quaternion UP = quaternion(0, 0, 0.70710678, 0.70710678); // Its x is up
+
+Joint Held(Rigs rigs, int rig, quaternion frame)
+{
+    return Joint { a = rigs.holds[rig], b = rigs.bodies[rig], rotationA = frame, rotationB = frame };
+}
+
+event(EarlySpawned) Setup(with Main, mut Rigs rigs)
+{
+    for (int i = 0; i < RIGS; i++)
+    {
+        float3 at = float3(i * 10, 0, 0);
+        mut Body body = Body { position = at };
+        if (i == 7) body.rotation = quaternion(0, 0, 0.99749499, 0.07073720); // 3 radians
+        if (i == 13) body.rotation = quaternion(0.70710678, 0, 0, 0.70710678); // Its z along -y
+        if (i == 9) body.angularVelocity = float3(3, 0, 0);
+        if (i == 10) body.angularVelocity = float3(0, 0, 3);
+        rigs.holds.Add(Spawn(Body { type = BodyType.Static, position = at }));
+        rigs.bodies.Add(Spawn(body, Box { density = 2 }, BodySettings { lockRotationX = i == 11, lockRotationY = i == 11, lockRotationZ = i == 11 }));
+    }
+    // 0: damping alone goes to its speed as 3 * (1 - e^-2t), whatever the body weighs
+    rigs.joints.Add(Spawn(Held(rigs, 0, LEVEL), PrismaticJoint, JointDrive { damping = 2, speed = 3, acceleration = true }));
+    // 1: a spring of acceleration sags by 10 / 100 under its body's weight, and one of force by 20 / 200
+    rigs.joints.Add(Spawn(Held(rigs, 1, UP), PrismaticJoint, JointDrive { stiffness = 100, damping = 20, acceleration = true }));
+    rigs.joints.Add(Spawn(Held(rigs, 2, UP), PrismaticJoint, JointDrive { stiffness = 200, damping = 40 }));
+    // 3: 5 newtons at the most, which is 2.5 meters a second a second of 2 kilograms; or that of acceleration
+    rigs.joints.Add(Spawn(Held(rigs, 3, LEVEL), PrismaticJoint, JointDrive { damping = 1e6, speed = 10, maxForce = 5 }));
+    rigs.joints.Add(Spawn(Held(rigs, 4, LEVEL), PrismaticJoint, JointDrive { damping = 1e6, speed = 10, maxForce = 2.5, acceleration = true }));
+    // 5: a hinge's speed, and its target
+    rigs.joints.Add(Spawn(Held(rigs, 5, LEVEL), RevoluteJoint, JointDrive { damping = 2, speed = 3, acceleration = true }));
+    rigs.joints.Add(Spawn(Held(rigs, 6, LEVEL), RevoluteJoint { targetAngle = 1 }, JointDrive { stiffness = 100, damping = 20, acceleration = true }));
+    // 7: the shorter way from 3 to -3 is past half a turn
+    rigs.joints.Add(Spawn(Held(rigs, 7, LEVEL), RevoluteJoint { targetAngle = -3 }, JointDrive { stiffness = 100, damping = 20, acceleration = true }));
+    // 8: a ball turned to a target; one whose swing is held as its twist spins; one whose twist alone is held
+    rigs.joints.Add(Spawn(Held(rigs, 8, LEVEL), SphericalJoint { targetRotation = quaternion(0.5, 0.5, 0.5, 0.5) },
+        JointDrive { stiffness = 100, damping = 20, twistStiffness = 100, twistDamping = 20, acceleration = true }));
+    rigs.joints.Add(Spawn(Held(rigs, 9, LEVEL), SphericalJoint,
+        JointDrive { stiffness = 100, damping = 20, twistDamping = 2, velocity = float3(0, 0, 3), acceleration = true }));
+    rigs.joints.Add(Spawn(Held(rigs, 10, LEVEL), SphericalJoint, JointDrive { twistStiffness = 100, twistDamping = 20, acceleration = true }));
+    // 11: a body that can't turn slides too
+    rigs.joints.Add(Spawn(Held(rigs, 11, LEVEL), PrismaticJoint, JointDrive { damping = 2, speed = 3, acceleration = true }));
+    // 12: a drive and a limit: it goes to the limit and rests there
+    rigs.joints.Add(Spawn(Held(rigs, 12, LEVEL), PrismaticJoint { enableLimit = true, lowerTranslation = -0.5, upperTranslation = 0.5 },
+        JointDrive { damping = 50, speed = 3, acceleration = true }));
+    // 13: a ball turned aside twists about its own axis
+    rigs.joints.Add(Spawn(Held(rigs, 13, LEVEL), SphericalJoint, JointDrive { twistDamping = 2, speed = 3, acceleration = true }));
+}
+
+[Before(PhysicsStages.Step)]
+system Changes(mut Change change)
+{
+    change.undrive.Remove(JointDrive);
+    change = default;
+}

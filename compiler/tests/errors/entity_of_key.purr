@@ -1,0 +1,6 @@
+// expect: a key must be a plain 'Entity'
+// expect: use 'Entity<Enemy>' where the reference is read: a field, parameter, local, element or map value
+component Enemy { int rank; }
+component Health { int value; }
+scene Main { }
+component Squad { Map<Entity<Enemy>, int> ranks; }

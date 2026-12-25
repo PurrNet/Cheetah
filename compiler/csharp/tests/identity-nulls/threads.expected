@@ -1,0 +1,15 @@
+Health_Tick (per entity): across threads
+Seeker_Aims (per entity): across threads
+Seeker_Breeds (per entity): across threads
+Seeker_Count (per entity): across threads
+Seeker_Fill (per entity): across threads
+Seeker_Finds (per entity): across threads
+Seeker_Keeps (per entity): across threads
+Seeker_Names (per entity): across threads
+Seeker_Owns (per entity): across threads
+Seeker_Picks (per entity): across threads
+Seeker_Pokes (per entity): on one thread: it edits Health through its World, on any entity, and that is most of what its entities do
+Seeker_Reads (per entity): across threads
+Seeker_Strike (per entity): on one thread: it edits Health through its World, on any entity, and that is most of what its entities do
+Seeker_Values (per entity): across threads
+Seeker_Works (per entity): across threads

@@ -1,0 +1,4 @@
+// expect: 'Rename' is already declared
+command(string name) Rename(PlayerID sender) { }
+command(string name) Rename(PlayerID sender, with Main) { }
+scene Main { }

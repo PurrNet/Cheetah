@@ -1,0 +1,235 @@
+settings
+{
+    title = "Turns";
+    tickRate = 30;
+    maxPlayers = 1;
+}
+
+scene Main { }
+
+singleton Stamps
+{
+    int next;
+    int disables;
+    int destroyed;
+}
+
+event(EarlySpawned) Game_Setup(with Main)
+{
+    var a = Spawn(Lit { mark = 1 });
+    var b = Spawn(Lit { mark = 2 });
+    var c = Spawn(Lit { mark = 3 });
+    Spawn(Switcher { a = a, b = b, c = c });
+}
+
+component Lit
+{
+    int mark;
+    int awakes;
+    int enables;
+    int starts;
+    int disables;
+    int awakeAt;
+    int enabledAt;
+    int startedAt;
+    int disabledAt;
+    int updates;
+    int burns;
+    int ticks;
+    // its object turned off: how often `Burn` was stopped
+    int burnStops;
+}
+
+event(EarlySpawned) Lit_OnEarlySpawned(mut Lit lit, mut Stamps stamps, without UnityEngine.Inactive)
+{
+    lit.awakes += 1;
+    stamps.next += 1;
+    lit.awakeAt = stamps.next;
+}
+
+event(UnityEngine.Enabling) Lit_OnEarlySpawned_TurnedOn(mut Lit lit, mut Stamps stamps, World world)
+{
+    if (!world.Has<UnityEngine.Unawoken>(this)) return;
+    lit.awakes += 1;
+    stamps.next += 1;
+    lit.awakeAt = stamps.next;
+}
+
+[After(Lit_OnEarlySpawned)]
+event(EarlySpawned) Lit_OnEnabled(mut Lit lit, mut Stamps stamps, without UnityEngine.Inactive)
+{
+    lit.enables += 1;
+    stamps.next += 1;
+    lit.enabledAt = stamps.next;
+}
+
+[After(Lit_OnEarlySpawned_TurnedOn)]
+event(UnityEngine.Enabling) Lit_OnEnabled_TurnedOn(mut Lit lit, mut Stamps stamps, World world)
+{
+    if (!world.Has<UnityEngine.Inactive>(this)) return;
+    lit.enables += 1;
+    stamps.next += 1;
+    lit.enabledAt = stamps.next;
+}
+
+event Lit_Started { }
+
+[After(Lit_OnEarlySpawned_TurnedOn, Lit_OnEnabled_TurnedOn)]
+event(UnityEngine.Enabling) Lit_Starts_TurnedOn(with Lit, World world)
+{
+    if (world.Has<UnityEngine.Unawoken>(this)) this.Send(Lit_Started { });
+}
+
+event(Spawned) Lit_OnSpawned(mut Lit lit, mut Stamps stamps, without UnityEngine.Inactive)
+{
+    lit.starts += 1;
+    stamps.next += 1;
+    lit.startedAt = stamps.next;
+    Lit_Burn(lit);
+    this.Send(Lit_Tick_Repeated { seconds = 0.1, every = 0.1 });
+}
+
+event(Lit_Started) Lit_OnSpawned_TurnedOn(mut Lit lit, mut Stamps stamps)
+{
+    lit.starts += 1;
+    stamps.next += 1;
+    lit.startedAt = stamps.next;
+    Lit_Burn(lit);
+    this.Send(Lit_Tick_Repeated { seconds = 0.1, every = 0.1 });
+}
+
+event(Destroyed) Lit_OnDisabled(mut Lit lit, mut Stamps stamps, without UnityEngine.Inactive)
+{
+    lit.disables += 1;
+    stamps.disables += 1;
+    stamps.next += 1;
+    lit.disabledAt = stamps.next;
+}
+
+event(UnityEngine.Disabling) Lit_OnDisabled_TurnedOff(mut Lit lit, mut Stamps stamps, without UnityEngine.Inactive)
+{
+    lit.disables += 1;
+    stamps.disables += 1;
+    stamps.next += 1;
+    lit.disabledAt = stamps.next;
+}
+
+[After(Lit_OnDisabled)]
+event(Destroyed) Lit_OnDestroyed(Lit lit, mut Stamps stamps, without UnityEngine.Unawoken)
+{
+    stamps.destroyed += lit.mark;
+}
+
+[Tick]
+system Lit_OnTick(mut Lit lit, without UnityEngine.Inactive)
+{
+    lit.updates += 1;
+}
+
+// Unity stops every coroutine of an object turned off
+[After(Lit_OnDisabled_TurnedOff)]
+event(UnityEngine.Disabling) Lit_TurnedOff(mut Lit of, without UnityEngine.Inactive)
+{
+    of.burnStops += 1;
+}
+
+component Switcher
+{
+    Entity<Lit> a;
+    Entity<Lit> b;
+    Entity<Lit> c;
+    int age;
+}
+
+[Tick]
+system Switcher_OnTick(mut Switcher switcher, query (Lit litOnOrOff) everyLitOnOrOff, without UnityEngine.Inactive)
+{
+    switcher.age += 1;
+    if (switcher.age == 3 || switcher.age == 4)
+    {
+        switcher.a.Send(UnityEngine.Disabling { });
+        switcher.a.Add(UnityEngine.InactiveSelf, UnityEngine.Inactive);
+    }
+    if (switcher.age == 6 || switcher.age == 7)
+    {
+        switcher.a.Send(UnityEngine.Enabling { });
+        switcher.a.Remove(UnityEngine.InactiveSelf, UnityEngine.Inactive, UnityEngine.Unawoken);
+    }
+    if (switcher.age == 8)
+    {
+        switcher.a.Send(UnityEngine.Disabling { });
+        switcher.a.Add(UnityEngine.InactiveSelf, UnityEngine.Inactive);
+        switcher.a.Send(UnityEngine.Enabling { });
+        switcher.a.Remove(UnityEngine.InactiveSelf, UnityEngine.Inactive, UnityEngine.Unawoken);
+    }
+    if (switcher.age < 12 || switcher.age > 14)
+    {
+        switcher.b.Send(UnityEngine.Enabling { });
+        switcher.b.Remove(UnityEngine.InactiveSelf, UnityEngine.Inactive, UnityEngine.Unawoken);
+    }
+    else
+    {
+        switcher.b.Send(UnityEngine.Disabling { });
+        switcher.b.Add(UnityEngine.InactiveSelf, UnityEngine.Inactive);
+    }
+    if (switcher.age == 9)
+    {
+        switcher.c.Send(UnityEngine.Disabling { });
+        switcher.c.Add(UnityEngine.InactiveSelf, UnityEngine.Inactive);
+    }
+    if (switcher.age == 10) switcher.c.Destroy();
+    if (switcher.age != 2 && switcher.age != 5) return;
+    foreach (var saved in everyLitOnOrOff)
+    {
+        if (switcher.age == 2 && saved.litOnOrOff.mark == 5) saved.entity.Destroy();
+        if (switcher.age == 5 && saved.litOnOrOff.mark == 4)
+        {
+            saved.entity.Send(UnityEngine.Enabling { });
+            saved.entity.Remove(UnityEngine.InactiveSelf, UnityEngine.Inactive, UnityEngine.Unawoken);
+        }
+    }
+}
+
+async void Lit_Burn(mut Lit lit)
+{
+    var stops = lit.burnStops;
+    while (true)
+    {
+        lit.burns += 1;
+        await Wait.Ticks(1);
+        if (lit.burnStops != stops) return;
+    }
+}
+
+void Lit_Tick(mut Lit lit)
+{
+    lit.ticks += 1;
+}
+
+event Lit_Tick_Repeated
+{
+    float seconds;
+    float every;
+}
+
+async event(Lit_Tick_Repeated invoked) Lit_Tick_Repeat(mut Lit lit)
+{
+    await Wait.Seconds(invoked.seconds);
+    while (true)
+    {
+        Lit_Tick(lit);
+        await Wait.Seconds(invoked.every);
+    }
+}
+
+// Unity's objects that are off: an entity has InactiveSelf while `activeSelf` is false, and Inactive while
+// `activeInHierarchy` is (what Unity runs no method of); Unawoken while it was never on (Unity sent it no
+// Awake). A turn sends it Enabling or Disabling where Unity's messages hear them
+namespace UnityEngine
+{
+    [Sparse] component InactiveSelf { }
+    component Inactive { }
+    [Sparse] component Unawoken { }
+    event Enabling { }
+    event Disabling { }
+}

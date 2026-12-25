@@ -1,0 +1,274 @@
+settings
+{
+    title = "Active pool";
+    tickRate = 60;
+    maxPlayers = 1;
+}
+
+scene Main { }
+
+component Gun
+{
+    Prefab<Shot> shotPrefab;
+    Prefab flashPrefab;
+    List<Entity> pool = [];
+    List<Entity<Shot>> shots = [];
+    int ticks;
+    int returned;
+    int seenOn;
+    int paired;
+    int matched;
+}
+
+event Gun_Started { }
+
+event(UnityEngine.Enabling) Gun_Starts_TurnedOn(with Gun, World world)
+{
+    if (world.Has<UnityEngine.Unawoken>(this) || world.Has<UnityEngine.Unstarted>(this)) this.Send(Gun_Started { });
+}
+
+event(Spawned) Gun_OnSpawned(mut Gun gun, without UnityEngine.Inactive, without UnityEngine.Unstarted)
+{
+    for (int i = 0; i < 3; i++)
+    {
+        var made = Spawn(gun.shotPrefab, Shot { speed = 2 + i }, UnityEngine.Unstarted);
+        var shot = Entity<Shot>(made);
+        made.Send(UnityEngine.Disabling { });
+        made.Add(UnityEngine.InactiveSelf, UnityEngine.Inactive, Box3D.Off);
+        gun.pool.Add(made);
+        gun.shots.Add(Entity<Shot>(shot));
+    }
+    var spare = Spawn(gun.shotPrefab, UnityEngine.Unstarted);
+    var spareShot = Entity<Shot>(spare);
+    gun.pool.Add(spare);
+    gun.shots.Add(Entity<Shot>(spareShot));
+    spare.Send(UnityEngine.Disabling { });
+    spare.Add(UnityEngine.InactiveSelf, UnityEngine.Inactive, Box3D.Off);
+}
+
+event(Gun_Started) Gun_OnSpawned_TurnedOn(mut Gun gun)
+{
+    for (int i = 0; i < 3; i++)
+    {
+        var made = Spawn(gun.shotPrefab, Shot { speed = 2 + i }, UnityEngine.Unstarted);
+        var shot = Entity<Shot>(made);
+        made.Send(UnityEngine.Disabling { });
+        made.Add(UnityEngine.InactiveSelf, UnityEngine.Inactive, Box3D.Off);
+        gun.pool.Add(made);
+        gun.shots.Add(Entity<Shot>(shot));
+    }
+    var spare = Spawn(gun.shotPrefab, UnityEngine.Unstarted);
+    var spareShot = Entity<Shot>(spare);
+    gun.pool.Add(spare);
+    gun.shots.Add(Entity<Shot>(spareShot));
+    spare.Send(UnityEngine.Disabling { });
+    spare.Add(UnityEngine.InactiveSelf, UnityEngine.Inactive, Box3D.Off);
+}
+
+[Tick]
+system Gun_OnTick(mut Gun gun, World world, without UnityEngine.Inactive)
+{
+    gun.ticks += 1;
+    if (gun.ticks == 7) Spawn(gun.flashPrefab);
+    if (gun.ticks == 8)
+    {
+        for (int i = 0; i < gun.pool.count; i++)
+        {
+            var turned = gun.pool[i];
+            turned.Send(UnityEngine.Disabling { });
+            turned.Add(UnityEngine.InactiveSelf, UnityEngine.Inactive, Box3D.Off);
+        }
+    }
+    if (gun.ticks == 10)
+    {
+        var turned2 = gun.pool[1];
+        turned2.Send(UnityEngine.Enabling { });
+        turned2.Remove(UnityEngine.InactiveSelf, UnityEngine.Inactive, UnityEngine.Unawoken, UnityEngine.Unstarted, Box3D.Off);
+    }
+    if (gun.ticks == 11)
+    {
+        Gun_Return(gun, world, gun.pool[1]);
+        Gun_Return(gun, world, gun.pool[2]);
+        Gun_Return(gun, world, gun.shots[0]);
+    }
+    if (gun.ticks == 12)
+    {
+        mut Entity first = default;
+        foreach (var o in gun.pool)
+        {
+            if (world.Has<UnityEngine.InactiveSelf>(Entity<UnityEngine.InactiveSelf>(o)))
+            {
+                first = o;
+                break;
+            }
+        }
+        if (world.Exists(first))
+        {
+            first.Send(UnityEngine.Enabling { });
+            first.Remove(UnityEngine.InactiveSelf, UnityEngine.Inactive, UnityEngine.Unawoken, UnityEngine.Unstarted, Box3D.Off);
+        }
+    }
+    if (gun.ticks == 13)
+    {
+        mut int count = 0;
+        foreach (var o in gun.pool)
+        {
+            if (!world.Has<UnityEngine.InactiveSelf>(Entity<UnityEngine.InactiveSelf>(o))) count += 1;
+        }
+        mut int count2 = 0;
+        foreach (var o in gun.pool)
+        {
+            if (!world.Has<UnityEngine.InactiveSelf>(Entity<UnityEngine.InactiveSelf>(o))) continue;
+            count2 += 1;
+        }
+        gun.seenOn = count + 10 * count2;
+    }
+    if (gun.ticks == 13)
+    {
+        mut int count3 = 0;
+        mut int zipped = 0;
+        foreach (var item in gun.pool)
+        {
+            if (zipped >= gun.shots.count) break;
+            var s2 = gun.shots[zipped];
+            zipped += 1;
+            var both2 = !world.Has<UnityEngine.InactiveSelf>(Entity<UnityEngine.InactiveSelf>(item)) && world.Has<Shot>(s2);
+            if (both2) count3 += 1;
+        }
+        gun.paired = count3;
+    }
+    if (gun.ticks == 13)
+    {
+        mut int count4 = 0;
+        mut Map<int, int> joinOf = [];
+        mut List<List<Entity>> joinRows = [];
+        foreach (var b2 in gun.pool)
+        {
+            var joinKey = !world.Has<UnityEngine.InactiveSelf>(Entity<UnityEngine.InactiveSelf>(b2));
+            mut var joinPlace = joinOf.Get((joinKey ? 1 : 0)) ?? -1;
+            if (joinPlace < 0)
+            {
+                joinPlace = joinRows.count;
+                joinOf[(joinKey ? 1 : 0)] = joinPlace;
+                joinRows.Add([]);
+            }
+            joinRows[joinPlace].Add(b2);
+        }
+        foreach (var item in gun.pool)
+        {
+            var joinedKey = !world.Has<UnityEngine.InactiveSelf>(Entity<UnityEngine.InactiveSelf>(item));
+            var joinedPlace = joinOf.Get((joinedKey ? 1 : 0)) ?? -1;
+            if (joinedPlace < 0) continue;
+            foreach (var b2 in joinRows[joinedPlace])
+            {
+                count4 += 1;
+            }
+        }
+        gun.matched = count4;
+    }
+    if (gun.ticks == 14)
+    {
+        foreach (var o2 in gun.pool)
+        {
+            o2.Send(UnityEngine.Disabling { });
+            o2.Add(UnityEngine.InactiveSelf, UnityEngine.Inactive, Box3D.Off);
+        }
+    }
+    if (gun.ticks != 5) return;
+    foreach (var shot in gun.shots)
+    {
+        if (!world.Has<UnityEngine.InactiveSelf>(Entity<UnityEngine.InactiveSelf>(shot))) continue;
+        shot.Send(UnityEngine.Enabling { });
+        shot.Remove(UnityEngine.InactiveSelf, UnityEngine.Inactive, UnityEngine.Unawoken, UnityEngine.Unstarted, Box3D.Off);
+        break;
+    }
+}
+
+component Shot
+{
+    int speed;
+    int awakes;
+    int enables;
+    int disables;
+    int starts;
+    int updates;
+}
+
+event(EarlySpawned) Shot_OnEarlySpawned(mut Shot shot, without UnityEngine.Inactive)
+{
+    shot.awakes += 1;
+}
+
+event(UnityEngine.Enabling) Shot_OnEarlySpawned_TurnedOn(mut Shot shot, World world)
+{
+    if (!world.Has<UnityEngine.Unawoken>(this)) return;
+    shot.awakes += 1;
+}
+
+[After(Shot_OnEarlySpawned)]
+event(EarlySpawned) Shot_OnEnabled(mut Shot shot, without UnityEngine.Inactive)
+{
+    shot.enables += 1;
+}
+
+[After(Shot_OnEarlySpawned_TurnedOn)]
+event(UnityEngine.Enabling) Shot_OnEnabled_TurnedOn(mut Shot shot, World world)
+{
+    if (!world.Has<UnityEngine.Inactive>(this)) return;
+    shot.enables += 1;
+}
+
+event(Destroyed) Shot_OnDisabled(mut Shot shot, without UnityEngine.Inactive)
+{
+    shot.disables += 1;
+}
+
+event(UnityEngine.Disabling) Shot_OnDisabled_TurnedOff(mut Shot shot, without UnityEngine.Inactive)
+{
+    shot.disables += 1;
+}
+
+event Shot_Started { }
+
+[After(Shot_OnEarlySpawned_TurnedOn, Shot_OnEnabled_TurnedOn)]
+event(UnityEngine.Enabling) Shot_Starts_TurnedOn(with Shot, World world)
+{
+    if (world.Has<UnityEngine.Unawoken>(this) || world.Has<UnityEngine.Unstarted>(this)) this.Send(Shot_Started { });
+}
+
+event(Spawned) Shot_OnSpawned(mut Shot shot, without UnityEngine.Inactive, without UnityEngine.Unstarted)
+{
+    shot.starts += 1;
+}
+
+event(Shot_Started) Shot_OnSpawned_TurnedOn(mut Shot shot)
+{
+    shot.starts += 1;
+}
+
+[Tick]
+system Shot_OnTick(mut Shot shot, without UnityEngine.Inactive)
+{
+    shot.updates += 1;
+}
+
+void Gun_Return(mut Gun gun, World world, Entity obj)
+{
+    if (world.Has<UnityEngine.InactiveSelf>(Entity<UnityEngine.InactiveSelf>(obj))) return;
+    obj.Send(UnityEngine.Disabling { });
+    obj.Add(UnityEngine.InactiveSelf, UnityEngine.Inactive, Box3D.Off);
+    gun.returned += 1;
+}
+
+// Unity's objects that are off: an entity has InactiveSelf while `activeSelf` is false, and Inactive while
+// `activeInHierarchy` is (what Unity runs no method of); Unawoken while it was never on (Unity sent it no
+// Awake). A turn sends it Enabling or Disabling where Unity's messages hear them
+namespace UnityEngine
+{
+    [Sparse] component InactiveSelf { }
+    component Inactive { }
+    [Sparse] component Unawoken { }
+    [Sparse] component Unstarted { }
+    event Enabling { }
+    event Disabling { }
+}

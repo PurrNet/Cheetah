@@ -1,0 +1,110 @@
+using Box3D;
+// A level of one big mesh, with bodies that never rest on it: what a map's triangles cost a tick, a joiner and a
+// rewound query, which is to be nothing (level_test.c)
+settings { maxPlayers = 2; maxRewind = 0.25; }
+component Level { }
+component Slope { }
+component Mover { }
+component Target { }
+singleton Ask { ViewTime time; bool compare; int bench; bool drop; }
+singleton Told
+{
+    local bool prepared;
+    local int asked;
+    local int met; // ...of which met something in the world as it is
+    local int differ; // Of the same questions asked of the rewound scene and of the world, how many came out otherwise
+    local bool dropped; // The level, asked of a scene kept from before it went
+    local bool target;
+    local int touching;
+    local long prepareNs;
+    local long rayNs;
+    local Query kept;
+}
+[NativeName("level_clock")]
+extern long Clock();
+scene Main { }
+// A floor of 128 by 128 squares, half a meter each, that rolls: 32,768 triangles
+event(EarlySpawned) Setup(with Main, mut Physics physics)
+{
+    physics.sleeping = false;
+    mut List<float3> vertices = [];
+    mut List<int> indices = [];
+    for (int z = 0; z <= 128; z++)
+        for (int x = 0; x <= 128; x++)
+            vertices.Add(float3(x * 0.5 - 32, 0.4 * Math.Sin(x * 0.2) * Math.Cos(z * 0.3), z * 0.5 - 32));
+    for (int z = 0; z < 128; z++)
+        for (int x = 0; x < 128; x++)
+        {
+            int at = z * 129 + x;
+            indices.Add(at); indices.Add(at + 129); indices.Add(at + 1);
+            indices.Add(at + 1); indices.Add(at + 129); indices.Add(at + 130);
+        }
+    Spawn(Body { type = BodyType.Static, rotation = quaternion.AxisAngle(float3(0, 1, 0), 0.3) },
+          MeshCollider { vertices = vertices, indices = indices, scale = float3(-1, 1, 1.25) }, Level);
+    // A terrain beside it, 33 by 33 heights on a body that's turned
+    mut List<float> heights = [];
+    for (int i = 0; i < 33 * 33; i++) heights.Add(0.5 + 0.5 * Math.Sin(i * 0.37));
+    Spawn(Body { type = BodyType.Static, position = float3(100, 0, 0), rotation = quaternion.AxisAngle(float3(0, 1, 0), -0.2) },
+          HeightFieldCollider { heights = heights, columns = 33, rows = 33 }, Slope);
+    for (int i = 0; i < 48; i++)
+        Spawn(Body { position = float3(i % 8 * 2 - 8, 3, i / 8 * 2 - 6), velocity = float3(1, 0, 0.5) }, Sphere { radius = 0.3 }, Mover);
+    Spawn(Body { type = BodyType.Kinematic, position = float3(0, 20, 0), velocity = float3(6, 0, 0), rewind = true }, Box, Target);
+    // A sensor that reaches into the level, whose visitors a rewound scene names too
+    Spawn(Body { type = BodyType.Static, position = float3(0, 0, 0) }, Box { size = float3(2, 2, 2), sensor = true });
+}
+[Before(PhysicsStages.Step)]
+system Drop(Ask ask, with Level)
+{
+    if (ask.drop) this.Destroy();
+}
+bool Same(bool a, RayHit x, bool b, RayHit y)
+{
+    return a == b && (!a || (x.entity == y.entity && Math.Abs(x.fraction - y.fraction) < 0.0001 && Math.Distance(x.point, y.point) < 0.001 &&
+        Math.Distance(x.normal, y.normal) < 0.001));
+}
+view Probe(Physics physics, Ask ask, mut Told told)
+{
+    mut long began = Clock();
+    told.prepared = physics.Rewind(ask.time, out var past);
+    told.prepareNs = Clock() - began;
+    told.dropped = told.kept.Raycast(float3(20, 5, 0), float3(20, -5, 0), out _);
+    told.kept = past;
+    told.asked = 0;
+    told.met = 0;
+    told.differ = 0;
+    if (!told.prepared) return;
+    told.target = past.Raycast(float3(-10, 20, 0), float3(30, 20, 0), out _);
+    began = Clock();
+    for (int i = 0; i < ask.bench; i++)
+        past.Raycast(float3(-30, 4, i * 0.05), float3(30, -4, i * 0.05), out _);
+    told.rayNs = Clock() - began;
+    if (!ask.compare) return;
+    for (int i = 0; i < 400; i++)
+    {
+        // Over the level and over the terrain, steep and flat, and from below, where a surface isn't met
+        float over = i % 2 == 0 ? 0 : 112;
+        float3 from = float3(over + 14 * Math.Sin(i * 1.7), i % 5 == 0 ? -3 : 4, 14 * Math.Cos(i * 2.3));
+        float3 to = float3(over + 14 * Math.Sin(i * 0.9 + 1), i % 5 == 0 ? 3 : i % 3 == 0 ? 0.1 : -4, 14 * Math.Cos(i * 1.1));
+        quaternion turned = quaternion.AxisAngle(float3(0.6, 0, 0.8), i * 0.1);
+        mut bool a = past.Raycast(from, to, out mut var x);
+        mut bool b = physics.Raycast(from, to, out mut var y);
+        if (!Same(a, x, b, y)) told.differ++;
+        if (b) told.met++;
+        a = past.Cast(Sphere { radius = 0.4 }, from, quaternion.identity, to, out x);
+        b = physics.Cast(Sphere { radius = 0.4 }, from, quaternion.identity, to, out y);
+        if (!Same(a, x, b, y)) told.differ++;
+        if (b) told.met++;
+        a = past.Cast(Box { size = float3(0.5, 1, 0.3) }, from, turned, to, out x);
+        b = physics.Cast(Box { size = float3(0.5, 1, 0.3) }, from, turned, to, out y);
+        if (!Same(a, x, b, y)) told.differ++;
+        a = past.Cast(Capsule { radius = 0.2, height = 1 }, from, turned, to, out x);
+        b = physics.Cast(Capsule { radius = 0.2, height = 1 }, from, turned, to, out y);
+        if (!Same(a, x, b, y)) told.differ++;
+        float3 middle = float3(to.x, i % 3 - 0.8, to.z);
+        a = past.Overlap(Box { size = float3(0.5, 1, 0.3) }, middle, turned, out var some);
+        b = physics.Overlap(Box { size = float3(0.5, 1, 0.3) }, middle, turned, out var others);
+        if (a != b || some.count != others.count) told.differ++;
+        if (b) told.met++;
+        told.asked += 5;
+    }
+}

@@ -1,0 +1,364 @@
+settings
+{
+    title = "Stops";
+    tickRate = 10;
+    maxPlayers = 1;
+}
+
+component Alarm
+{
+    int age;
+    int cancelRing;
+    int cancelAll;
+    int stopFlash;
+    int stopBlink;
+    int stopAll;
+    int again;
+    int rings;
+    int ringAt;
+    int chimes;
+    int flashes;
+    int blinks;
+    int done;
+    int ringing;
+    int any;
+    int askedAgain;
+    bool ready;
+    // CancelInvoke: how often `Ring`'s later calls were cancelled, and for IsInvoking how many wait
+    int ringCancels;
+    int ringWaiting;
+    // CancelInvoke: how often `Chime`'s later calls were cancelled, and for IsInvoking how many wait
+    int chimeCancels;
+    int chimeWaiting;
+    // StopAllCoroutines, StopCoroutine by its name: how often `Flash` was stopped
+    int flashStops;
+    // StopAllCoroutines, StopCoroutine by its name: how often `Blink` was stopped
+    int blinkStops;
+}
+
+[Tick]
+system Alarm_OnTick(mut Alarm alarm)
+{
+    alarm.age += 1;
+    if (alarm.age == 1)
+    {
+        this.Send(Alarm_Ring_Invoked { seconds = 0.5, asked = Alarm_Ring_Asked(alarm) });
+        this.Send(Alarm_Chime_Repeated { seconds = 0.1, every = 0.2, asked = Alarm_Chime_Asked(alarm) });
+        Alarm_Flash(alarm);
+        Alarm_Blink(alarm, 2);
+    }
+    if (alarm.age == alarm.cancelRing) Alarm_CancelInvoke_Ring(alarm);
+    if (alarm.age == alarm.cancelAll) Alarm_CancelInvoke(alarm);
+    if (alarm.age == alarm.stopFlash) alarm.flashStops += 1;
+    if (alarm.age == alarm.stopBlink) alarm.blinkStops += 1;
+    if (alarm.age == alarm.stopAll) Alarm_StopAllCoroutines(alarm);
+    if (alarm.age == alarm.again && !(alarm.ringWaiting > 0))
+    {
+        this.Send(Alarm_Ring_Invoked { seconds = 0.2, asked = Alarm_Ring_Asked(alarm) });
+        alarm.askedAgain += 1;
+    }
+    alarm.ringing = (alarm.ringWaiting > 0) ? 1 : 0;
+    alarm.any = (alarm.ringWaiting > 0 || alarm.chimeWaiting > 0) ? 1 : 0;
+    if (alarm.age == 9) alarm.ready = true;
+}
+
+component Beacon
+{
+    int age;
+    int pulses;
+}
+
+[Tick]
+system Beacon_OnTick(mut Beacon beacon)
+{
+    beacon.age += 1;
+    if (beacon.age == 1)
+    {
+        Beacon_Pulse(beacon);
+        Beacon_PulseByName(beacon);
+        Beacon_PulseByName(beacon);
+    }
+    if (beacon.age == 3) Task.CancelAll(this, Beacon_PulseByName);
+}
+
+component Bell
+{
+    int age;
+    int cancelAt;
+    // CancelInvoke: how often `Ding`'s later calls were cancelled
+    int dingCancels;
+}
+
+[Tick]
+system Bell_OnTick(mut Bell bell)
+{
+    bell.age += 1;
+    if (bell.age == 1) this.Send(Bell_Ding_Invoked { seconds = 0.2, asked = bell.dingCancels });
+    if (bell.age == bell.cancelAt) Bell_CancelInvoke(bell);
+}
+
+component Dawn
+{
+    int age;
+    int rises;
+    int chimes;
+    int steps;
+    float glow;
+    float dim;
+    // StopCoroutine by its name: how often `Start` was stopped
+    int startStops;
+}
+
+async event(Spawned) Dawn_Start(mut Dawn dawn)
+{
+    var stops = dawn.startStops;
+    while (true)
+    {
+        dawn.rises += 1;
+        await Wait.Ticks(1);
+        if (dawn.startStops != stops) return;
+    }
+}
+
+[Tick]
+system Dawn_OnTick(mut Dawn dawn)
+{
+    dawn.age += 1;
+    if (dawn.age == 1)
+    {
+        Dawn_Brighten(dawn, float(2));
+        Dawn_Chime(dawn);
+        Dawn_Dim(dawn, float(0.5d));
+        Dawn_Step(dawn, int(-2.7));
+    }
+    if (dawn.age == 3) dawn.startStops += 1;
+}
+
+component Siren
+{
+    int age;
+    int wails;
+}
+
+[Tick]
+system Siren_OnTick(mut Siren siren)
+{
+    siren.age += 1;
+    if (siren.age == 1) Siren_Wail(siren);
+}
+
+scene Main { }
+
+event(EarlySpawned) Support_Setup(with Main)
+{
+    Spawn(Alarm { again = 5 });
+    Spawn(Alarm { cancelRing = 3, again = 5 });
+    Spawn(Alarm { cancelAll = 4 });
+    Spawn(Alarm { stopFlash = 3 });
+    Spawn(Alarm { stopBlink = 4 });
+    Spawn(Alarm { stopBlink = 7 });
+    Spawn(Alarm { stopAll = 2 });
+    Spawn(Bell, Transform);
+    Spawn(Bell { cancelAt = 2 }, Transform);
+    Spawn(Siren);
+    Spawn(Beacon);
+    Spawn(Dawn);
+}
+
+void Alarm_Ring(mut Alarm alarm)
+{
+    alarm.rings += 1;
+    alarm.ringAt = alarm.age;
+}
+
+void Alarm_Chime(mut Alarm alarm)
+{
+    alarm.chimes += 1;
+}
+
+async void Alarm_Flash(mut Alarm alarm)
+{
+    var stops = alarm.flashStops;
+    while (true)
+    {
+        alarm.flashes += 1;
+        await Wait.Ticks(1);
+        if (alarm.flashStops != stops) return;
+    }
+}
+
+async void Alarm_Blink(mut Alarm alarm, int times)
+{
+    var stops = alarm.blinkStops;
+    for (int i = 0; i < times; i++)
+    {
+        alarm.blinks += 1;
+        await Wait.Seconds(0.2);
+        if (alarm.blinkStops != stops) return;
+    }
+    while (!alarm.ready)
+    {
+        await Wait.Ticks(1);
+        if (alarm.blinkStops != stops) return;
+    }
+    if (alarm.ready)
+    {
+        await Wait.Ticks(1);
+        if (alarm.blinkStops != stops) return;
+    }
+    alarm.done = alarm.age;
+}
+
+async void Beacon_Pulse(mut Beacon beacon)
+{
+    while (true)
+    {
+        beacon.pulses += 1;
+        await Wait.Ticks(1);
+    }
+}
+
+void Bell_Ding(mut Transform transform)
+{
+    transform.localPosition += float3(0, 1, 0);
+}
+
+async void Dawn_Brighten(mut Dawn dawn, float by)
+{
+    while (true)
+    {
+        dawn.glow += by;
+        await Wait.Ticks(1);
+    }
+}
+
+async void Dawn_Chime(mut Dawn dawn)
+{
+    while (true)
+    {
+        dawn.chimes += 1;
+        await Wait.Ticks(1);
+    }
+}
+
+async void Dawn_Dim(mut Dawn dawn, float by)
+{
+    while (true)
+    {
+        dawn.dim += by;
+        await Wait.Ticks(1);
+    }
+}
+
+async void Dawn_Step(mut Dawn dawn, int by)
+{
+    while (true)
+    {
+        dawn.steps += by;
+        await Wait.Ticks(1);
+    }
+}
+
+async void Siren_Wail(mut Siren siren)
+{
+    while (true)
+    {
+        siren.wails += 1;
+        await Wait.Ticks(1);
+    }
+}
+
+event Alarm_Ring_Invoked
+{
+    float seconds;
+    int asked;
+}
+
+async event(Alarm_Ring_Invoked invoked) Alarm_Ring_Invoke(mut Alarm alarm)
+{
+    await Wait.Seconds(invoked.seconds);
+    if (invoked.asked != alarm.ringCancels) return;
+    alarm.ringWaiting -= 1;
+    Alarm_Ring(alarm);
+}
+
+event Alarm_Chime_Repeated
+{
+    float seconds;
+    float every;
+    int asked;
+}
+
+async event(Alarm_Chime_Repeated invoked) Alarm_Chime_Repeat(mut Alarm alarm)
+{
+    await Wait.Seconds(invoked.seconds);
+    if (invoked.asked != alarm.chimeCancels) return;
+    while (true)
+    {
+        Alarm_Chime(alarm);
+        await Wait.Seconds(invoked.every);
+        if (invoked.asked != alarm.chimeCancels) return;
+    }
+}
+
+event Bell_Ding_Invoked
+{
+    float seconds;
+    int asked;
+}
+
+async event(Bell_Ding_Invoked invoked) Bell_Ding_Invoke(mut Transform transform, Bell bell)
+{
+    await Wait.Seconds(invoked.seconds);
+    if (invoked.asked != bell.dingCancels) return;
+    Bell_Ding(transform);
+}
+
+// Unity's CancelInvoke(): a later call asked for before this ends where it would have called
+void Alarm_CancelInvoke(mut Alarm of)
+{
+    of.ringCancels += 1;
+    of.ringWaiting = 0;
+    of.chimeCancels += 1;
+    of.chimeWaiting = 0;
+}
+
+// Unity's CancelInvoke(nameof(Ring)): a later call asked for before this ends where it would have called
+void Alarm_CancelInvoke_Ring(mut Alarm of)
+{
+    of.ringCancels += 1;
+    of.ringWaiting = 0;
+}
+
+// A later call of `Chime` asked for: one more waits (IsInvoking), and it is handed the count of cancels as it is now
+int Alarm_Chime_Asked(mut Alarm of)
+{
+    of.chimeWaiting += 1;
+    return of.chimeCancels;
+}
+
+// A later call of `Ring` asked for: one more waits (IsInvoking), and it is handed the count of cancels as it is now
+int Alarm_Ring_Asked(mut Alarm of)
+{
+    of.ringWaiting += 1;
+    return of.ringCancels;
+}
+
+// Unity's StopAllCoroutines(): a coroutine started before this, however it was, ends where it next goes on
+void Alarm_StopAllCoroutines(mut Alarm of)
+{
+    of.flashStops += 1;
+    of.blinkStops += 1;
+}
+
+// `Pulse` started by its name (`StartCoroutine(nameof(Pulse))`): the tasks `StopCoroutine(nameof(Pulse))` ends
+async void Beacon_PulseByName(mut Beacon beacon)
+{
+    await Beacon_Pulse(beacon);
+}
+
+// Unity's CancelInvoke(): a later call asked for before this ends where it would have called
+void Bell_CancelInvoke(mut Bell of)
+{
+    of.dingCancels += 1;
+}

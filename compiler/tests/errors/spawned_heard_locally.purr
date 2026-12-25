@@ -1,0 +1,19 @@
+// expect: a local handler can't handle 'Spawned' when the match hides state, and 'Show' takes match state
+// A machine hears such a match's lifecycle from the server's journal of it, which has EarlySpawned and not Spawned yet
+component Body { float2 position; }
+
+local singleton Seen { int count; }
+
+local event(Spawned) Show(Body body, mut Seen seen)
+{
+    seen.count += 1;
+}
+
+scene Main { }
+
+singleton Cards { int group; }
+
+system Share(Cards cards)
+{
+    Visibility.Set(cards.group, Audience.Only(PlayerID(0)));
+}

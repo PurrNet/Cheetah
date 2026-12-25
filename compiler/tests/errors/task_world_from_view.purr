@@ -1,0 +1,14 @@
+// expect: 'Hurt' takes the match's World on line 6, so local code can't start it
+// expect: put what it needs in the input, and start it from a system
+component Health { int value; }
+component Seeker { Entity target; }
+scene Main { }
+async void Hurt(Entity target, mut World world)
+{
+    await Wait.Ticks(1);
+    world.Edit<Health>(target, health) { health.value -= 1; }
+}
+view Show(Seeker seeker, World world)
+{
+    Hurt(seeker.target, world);
+}

@@ -1,0 +1,137 @@
+// A function that takes a block is written into the code that calls it. What it makes has a place of its own
+// there, numbered on from the caller's own at each call: once its first place and the caller's first were one
+// place with one count, and what the caller made there took its identity from how often the function had sent
+// from its own before. copied_sites_test.c runs two worlds whose functions send a different number of times, and
+// holds what the callers make to one identity in both. Each spawn kept here is at a place whose number one of the
+// function's had, used after the function's.
+
+component Body { int id; }
+component Made { int n; }
+
+event Poke { int from; }
+event Go { }
+
+// How often each function sends: the host sets it before the first tick, and nothing else differs
+singleton Tune { int sends; }
+
+singleton Kept
+{
+    Entity inBlock;
+    Entity after;
+    Entity nested;
+    Entity afterNested;
+    Entity inInner;
+    Entity inRow;
+    Entity inItsRow;
+    Entity waited;
+    int pokes;
+    int blocks;
+}
+
+scene Main { }
+
+// Sends from two places as often as it's told, runs its block, and sends from a third
+void Noisy(Entity e, int times, Action content)
+{
+    for (var i = 0; i < times; i++) e.Send(Poke { from = 1 });
+    for (var i = 0; i < times; i++) e.Send(Poke { from = 2 });
+    content();
+    for (var i = 0; i < times; i++) e.Send(Poke { from = 3 });
+}
+
+// ...one that calls it from its own code: places of a function copied into a copied function
+void Twice(Entity e, int times, Action content)
+{
+    for (var i = 0; i < times; i++) e.Send(Poke { from = 4 });
+    Noisy(e, times) { content(); }
+    for (var i = 0; i < times; i++) e.Send(Poke { from = 5 });
+}
+
+// ...one that makes entities itself, as many as it's told from one place
+void Leaves(int times, int n, Action content)
+{
+    for (var i = 0; i < times; i++) Spawn(Made { n = n });
+    content();
+}
+
+// ...and one that runs its block in each row of a loop of its own, after sending from a place of its own there
+void EachNoisy(query (Body body) bodies, int times, Action content)
+{
+    foreach (var b in bodies)
+    {
+        for (var i = 0; i < times; i++) b.entity.Send(Poke { from = 6 + b.body.id });
+        content();
+    }
+}
+
+event(EarlySpawned) Setup(with Main)
+{
+    var body = Spawn(Body { id = 1 });
+    body.Send(Go { });
+}
+
+// A system with no loop. The call is its first place, the block's spawn its second and the spawn after its third:
+// the function's second and third, which have sent by then
+system Plain(Body body, mut Kept kept, Tune tune, Time time)
+{
+    if (time.tick != 2) return;
+    Noisy(this, tune.sends) { kept.inBlock = Spawn(Made { n = body.id }); }
+    kept.after = Spawn(Made { n = 2 });
+    // Two calls have a run of places each: what the first makes moves nothing the second does
+    Leaves(tune.sends, 7) { kept.blocks += 1; }
+    Leaves(1, 8) { kept.blocks += 1; }
+}
+
+// A block that goes through two functions to where it runs
+system Nested(Body body, mut Kept kept, Tune tune, Time time)
+{
+    if (time.tick != 2) return;
+    Twice(this, tune.sends) { kept.nested = Spawn(Made { n = 2 + body.id }); }
+    kept.afterNested = Spawn(Made { n = 4 });
+}
+
+// A block that calls a function itself. The block is this system's code, so that function's places are this
+// system's too, after the first function's: the block's spawn has the number of the first function's second place,
+// and what the function in the block makes had the number of its first
+system Inner(Body body, mut Kept kept, Tune tune, Time time)
+{
+    if (time.tick != 2) return;
+    Noisy(this, tune.sends)
+    {
+        kept.inInner = Spawn(Made { n = 10 + body.id });
+        Leaves(1, 12) { kept.blocks += 1; }
+    }
+}
+
+// In a row of a loop, where the row keeps the counts
+system Rows(query (Body body) bodies, mut Kept kept, Tune tune, Time time)
+{
+    if (time.tick != 2) return;
+    foreach (var b in bodies)
+    {
+        var who = b.entity;
+        var id = b.body.id;
+        Noisy(who, tune.sends) { kept.blocks += id; }
+        kept.inRow = Spawn(Made { n = 5 });
+    }
+}
+
+// In a row of a loop of the function's, which keeps counts for the function's places and the block's
+system ItsRows(query (Body body) bodies, mut Kept kept, Tune tune, Time time)
+{
+    if (time.tick != 2) return;
+    EachNoisy(bodies, tune.sends) { kept.inItsRow = Spawn(Made { n = 6 }); }
+}
+
+// ...and in a handler that waits first, whose counts are kept with what it waits with
+async event(Go go) Later(mut Kept kept, Tune tune, with Body)
+{
+    await Wait.Ticks(2);
+    Noisy(this, tune.sends) { this.Send(Poke { from = 9 }); }
+    kept.waited = Spawn(Made { n = 9 });
+}
+
+event(Poke poke) Poked(mut Kept kept)
+{
+    kept.pokes += 1;
+}

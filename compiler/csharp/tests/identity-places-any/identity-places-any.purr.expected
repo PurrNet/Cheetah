@@ -1,0 +1,49 @@
+settings
+{
+    title = "Any place";
+    tickRate = 30;
+    maxPlayers = 2;
+}
+
+scene Main { }
+
+event(EarlySpawned) Game_Setup(with Main)
+{
+    Spawn(Still);
+    var mark = Spawn(Mark);
+    Spawn(Watcher { target = mark });
+}
+
+component Mark
+{
+    int ticks;
+}
+
+[Tick]
+system Mark_Count(mut Mark mark)
+{
+    mark.ticks++;
+}
+
+component Still
+{
+    int ticks;
+}
+
+[Tick]
+system Still_Count(mut Still still)
+{
+    still.ticks++;
+}
+
+component Watcher
+{
+    Entity<Mark> target;
+    float3 seen;
+}
+
+[Tick]
+system Watcher_See(mut Watcher watcher, World world)
+{
+    watcher.seen = world.LocalToWorld(watcher.target).c3.xyz;
+}

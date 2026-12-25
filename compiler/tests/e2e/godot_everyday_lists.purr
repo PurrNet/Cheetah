@@ -1,0 +1,17 @@
+// The match of godot/tests/lower/everyday_lists.gd's lowered Purr (godot_everyday_lists_test.c): one EverydayLists, whose
+// answers a singleton copies for the test to read
+
+singleton Answers
+{
+    List<int> said;
+}
+
+event(EarlySpawned) Start(with Main)
+{
+    Spawn(EverydayLists { });
+}
+
+system Copy(EverydayLists e, mut Answers a)
+{
+    a.said = e.said;
+}

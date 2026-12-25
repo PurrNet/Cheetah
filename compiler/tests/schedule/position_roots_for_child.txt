@@ -1,0 +1,14 @@
+position_roots_for_child: 2 systems each tick, 1 stage deep; 2 can run alongside others.
+A system starts once everything it runs after is done.
+
+stage 1  Hook  (per entity)
+         reads Fleet, Time
+         alongside Read
+stage 1  Read  (per entity)
+         reads Transform
+         writes Mover
+         position reads the Transform of the entities above its own, which can be (Hull, Transform): one of its own is given a parent here (position_roots_for_child.purr:24)
+         alongside Hook
+
+Event handlers, at the end of the tick, as their events are sent:
+         EarlySpawned: Setup

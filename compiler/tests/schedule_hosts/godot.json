@@ -1,0 +1,35 @@
+{"format": 1, "host": "godot",
+"lines": [
+{"spans": [{"text": "game: 2 systems each tick, 2 stages deep; none can run at the same time."}]},
+{"spans": [{"text": "A system starts once everything it runs after is done."}]},
+{"spans": []},
+{"spans": [{"text": "stage 1  "}, {"text": "Turret.work", "file": "C:/Yard/turret.gd", "line": 10, "column": 1}, {"text": "  (per entity)   <- hint: "}, {"text": "turret.gd:8", "file": "C:/Yard/turret.gd", "line": 8, "column": 2, "tip": "PGD0186: This changes another node's Mark, which keeps Turret.work on one thread. If many nodes do it in a tick, emit a signal of that node instead, and change it in Mark's own handler (Simulated.on)."}], "system": 0, "stage": 1},
+{"spans": [{"text": "         reads "}, {"text": "Turret", "file": "C:/Yard/turret.gd", "line": 2, "column": 1}]},
+{"spans": [{"text": "         writes any entity's "}, {"text": "Mark", "file": "C:/Yard/mark.gd", "line": 2, "column": 1}, {"text": ", through World"}]},
+{"spans": [{"text": "         on one thread: it edits "}, {"text": "Mark", "file": "C:/Yard/mark.gd", "line": 2, "column": 1}, {"text": " through its World, on any entity, and "}, {"text": "Mark", "file": "C:/Yard/mark.gd", "line": 2, "column": 1}, {"text": " holds text, lists or grids ("}, {"text": "turret.gd:11", "file": "C:/Yard/turret.gd", "line": 11, "column": 2}, {"text": ")"}]},
+{"spans": [{"text": "         alongside nothing"}]},
+{"spans": []},
+{"spans": [{"text": "stage 2  "}, {"text": "Turret.turn", "file": "C:/Yard/turret.gd", "line": 13, "column": 1}, {"text": "  (per entity)"}], "system": 1, "stage": 2},
+{"spans": [{"text": "         writes "}, {"text": "Turret", "file": "C:/Yard/turret.gd", "line": 2, "column": 1}]},
+{"spans": [{"text": "         after "}, {"text": "Turret.work", "file": "C:/Yard/turret.gd", "line": 10, "column": 1}, {"text": ": it reads "}, {"text": "Turret", "file": "C:/Yard/turret.gd", "line": 2, "column": 1}, {"text": ".turn, which this writes"}]},
+{"spans": [{"text": "         alongside nothing"}]},
+{"spans": []},
+{"spans": [{"text": "Views, every frame in this order (they only read, so nothing waits):"}]},
+{"spans": [{"text": "         "}, {"text": "Mark.show_total", "file": "C:/Yard/mark.gd", "line": 11, "column": 1}]},
+{"spans": []},
+{"spans": [{"text": "Event handlers, at the end of the tick, as their events are sent:"}]},
+{"spans": [{"text": "         EarlySpawned: Setup"}]},
+{"spans": [{"text": "         "}, {"text": "Struck", "file": "C:/Yard/mark.gd", "line": 6, "column": 1}, {"text": ": "}, {"text": "Mark.struck_by", "file": "C:/Yard/mark.gd", "line": 8, "column": 1}]}
+],
+"systems": [
+{"name": "Turret.work", "file": "C:/Yard/turret.gd", "line": 10, "column": 1, "purr": "Turret_Work", "kind": "(per entity)", "threads": "on one thread: it edits Mark through its World, on any entity, and Mark holds text, lists or grids"},
+{"name": "Turret.turn", "file": "C:/Yard/turret.gd", "line": 13, "column": 1, "purr": "Turret_Turn", "kind": "(per entity)", "threads": ""},
+{"name": "Mark.show_total", "file": "C:/Yard/mark.gd", "line": 11, "column": 1, "purr": "Mark_Show", "kind": "(a view)", "threads": ""}
+],
+"hints": [
+{"id": "PGD0186", "asked": true, "file": "C:/Yard/turret.gd", "line": 8, "column": 2, "message": "This changes another node's Mark, which keeps Turret.work on one thread. If many nodes do it in a tick, emit a signal of that node instead, and change it in Mark's own handler (Simulated.on).", "methods": ["Turret.work"], "purr": ["Turret_Work"]}
+],
+"mistakes": [],
+"untested": [
+{"name": "at", "file": "C:/Yard/turret.gd", "line": 8, "column": 2, "method": "Turret.hit", "methodLine": 7, "message": "'at' may have no Mark here. If so, this change does nothing and logs an error once. Test it first: if not is_instance_valid(at): return"}
+]}

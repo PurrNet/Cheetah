@@ -1,0 +1,22 @@
+// Along x: a trigger at 200 that overlaps every channel, glass at 400 that blocks kinds of object and only overlaps
+// Visibility, a pawn at 800 that blocks all but Camera, a wall at 1200. PurrBodies.cpp writes their filters so. Along another,
+// one that is Physics Only, one that is Query Only and blocks Pawns and Visibility, one that is and blocks Vehicles, and a wall
+event(EarlySpawned) Rig(with Main)
+{
+    Spawn(ASimulatedActor, ATracer, Transform { });
+    Spawn(ASimulatedActor, AThing { Number = 1 }, Transform { localPosition = float3(200, 0, 0) }, Box3D.Body { type = Box3D.BodyType.Static }, Box3D.Target,
+        Box3D.Box { size = float3(100, 100, 200), sensor = true }, Box3D.CollisionFilter { category = 0x0000000200000002, mask = 0x400000FF000000E7 });
+    Spawn(ASimulatedActor, AThing { Number = 2 }, Transform { localPosition = float3(400, 0, 0) }, Box3D.Body { type = Box3D.BodyType.Static }, Box3D.Target,
+        Box3D.Box { size = float3(100, 100, 200) }, Box3D.CollisionFilter { category = 1, mask = 0x40000008000000E7 });
+    Spawn(ASimulatedActor, AThing { Number = 3 }, Transform { localPosition = float3(800, 0, 0) }, Box3D.Body { type = Box3D.BodyType.Static }, Box3D.Target,
+        Box3D.Box { size = float3(100, 100, 200) }, Box3D.CollisionFilter { category = 4, mask = 0x40000000000000EF });
+    Spawn(Box3D.Body { type = Box3D.BodyType.Static, position = float3(1200, 0, 0) }, Box3D.Box { size = float3(100, 100, 200) }, Box3D.CollisionFilter { category = 1, mask = 0x40000000000000FF });
+    Spawn(ASimulatedActor, AThing { Number = 4 }, Transform { localPosition = float3(200, 5000, 0) }, Box3D.Body { type = Box3D.BodyType.Static }, Box3D.Target,
+        Box3D.Box { size = float3(100, 100, 200) }, Box3D.CollisionFilter { category = 1, mask = 0xE7 });
+    Spawn(ASimulatedActor, AThing { Number = 5 }, Transform { localPosition = float3(400, 5000, 0) }, Box3D.Body { type = Box3D.BodyType.Static }, Box3D.Target,
+        Box3D.Box { size = float3(100, 100, 200) }, Box3D.CollisionFilter { category = 1, mask = 0x4000000040000008 }, UnrealAsks { kinds = 4 });
+    Spawn(ASimulatedActor, AThing { Number = 6 }, Transform { localPosition = float3(600, 5000, 0) }, Box3D.Body { type = Box3D.BodyType.Static }, Box3D.Target,
+        Box3D.Box { size = float3(100, 100, 200) }, Box3D.CollisionFilter { category = 1, mask = 0x4000000040000000 }, UnrealAsks { kinds = 64 });
+    Spawn(ASimulatedActor, AThing { Number = 7 }, Transform { localPosition = float3(800, 5000, 0) }, Box3D.Body { type = Box3D.BodyType.Static }, Box3D.Target,
+        Box3D.Box { size = float3(100, 100, 200) }, Box3D.CollisionFilter { category = 1, mask = 0x40000000000000FF });
+}

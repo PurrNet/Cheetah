@@ -1,0 +1,293 @@
+settings
+{
+    title = "A dictionary of a class, whose values are changed";
+    tickRate = 30;
+    maxPlayers = 2;
+}
+
+component Accounts
+{
+    Map<int, Stock> byId = [];
+    int ticks;
+    int state;
+    int met;
+    int late;
+    int removed;
+    int sum;
+}
+
+[Tick]
+system Accounts_Tick(mut Accounts accounts)
+{
+    accounts.ticks++;
+    accounts.state = (accounts.state * 1103 + 12345) % 65536;
+    int id = accounts.state % 6;
+    if (!accounts.byId.Has(id))
+    {
+        mut Stock accountMade = Stock { label = "n" + id };
+        accountMade.count = 3;
+        accounts.byId[id] = accountMade;
+        accounts.met++;
+    }
+    accounts.byId[id].count++;
+    accounts.byId[id].prices.Add(accounts.ticks);
+    int other = (id + 1) % 6;
+    if (!accounts.byId.Has(other)) accounts.byId[other] = Stock { };
+    {
+        mut var taken = accounts.byId[other];
+        taken.Sell(2);
+        accounts.byId[other] = taken;
+    }
+    int third = accounts.state % 4;
+    if (!accounts.byId.Has(third))
+    {
+        Stock addedMade = Stock { sold = 1 };
+        accounts.byId[third] = addedMade;
+    }
+    accounts.byId[third].sold += 2;
+    if (accounts.byId.Has(5))
+    {
+        accounts.byId[5].count += 4;
+        if (accounts.byId[5].count > 25)
+        {
+            accounts.byId.Remove(5);
+            accounts.removed++;
+        }
+    }
+    if (accounts.byId.Has(2)) accounts.byId[2].label += ".";
+    if (accounts.byId.Has(2) && accounts.byId[2].label.length > 5)
+    {
+        accounts.late = accounts.late * 3 + accounts.byId[2].count;
+        accounts.byId[2].label = "";
+    }
+    accounts.sum = 0;
+    for (int i = 0; i < 6; i++)
+    {
+        if (accounts.byId.Has(i)) accounts.sum = accounts.sum * 3 + accounts.byId[i].count + accounts.byId[i].sold * 2 + accounts.byId[i].prices.count + accounts.byId[i].label.length;
+    }
+}
+
+scene Main { }
+
+event(EarlySpawned) Game_Setup(with Main)
+{
+    Spawn(Ledger);
+    Spawn(Accounts);
+    Spawn(Rooms);
+}
+
+component Ledger
+{
+    Map<string, Stock> stocks = ["apple": Stock { count = 5, label = "a" }, "bread": Stock { count = 2, label = "b" }, "cheese": Stock { count = 9, label = "c" }];
+    int ticks;
+    int keyed;
+    int paired;
+    int valued;
+    int split;
+    int tried;
+    int picked;
+    int labels;
+    int all;
+}
+
+[Tick]
+system Ledger_Tick(mut Ledger ledger)
+{
+    ledger.ticks++;
+    ledger.stocks["apple"].count += 2;
+    ledger.stocks["apple"].label = "t" + ledger.ticks % 7;
+    ledger.stocks["bread"].prices.Add(ledger.ticks);
+    {
+        mut var taken = ledger.stocks["cheese"];
+        taken.Sell(ledger.ticks % 5);
+        ledger.stocks["cheese"] = taken;
+    }
+    {
+        mut var taken = ledger.stocks["bread"];
+        Ledger_Relabel(taken, ledger.ticks % 4 == 0 ? "!" : "");
+        ledger.stocks["bread"] = taken;
+    }
+    ledger.stocks["bread"].count--;
+    ledger.stocks["bread"].label = ledger.stocks["bread"].label.length > 4 ? "b" : ledger.stocks["bread"].label;
+    ledger.keyed = Ledger_Sum(ledger);
+    foreach (var entry in ledger.stocks)
+    {
+        if (entry.key == "cheese") continue;
+        ledger.stocks[entry.key].count += entry.key.length;
+        if (ledger.stocks[entry.key].count > 30)
+        {
+            mut var taken = ledger.stocks[entry.key];
+            taken.Sell(1);
+            ledger.stocks[entry.key] = taken;
+        }
+    }
+    ledger.paired = Ledger_Sum(ledger);
+    foreach (var entry2 in ledger.stocks)
+    {
+        if (ledger.stocks[entry2.key].count > 20) ledger.stocks[entry2.key].count -= 17;
+    }
+    foreach (var entry3 in ledger.stocks)
+    {
+        if (ledger.stocks[entry3.key].prices.count > 6) ledger.stocks[entry3.key].prices.Clear();
+    }
+    ledger.valued = Ledger_Sum(ledger);
+    foreach (var entry4 in ledger.stocks)
+    {
+        ledger.stocks[entry4.key].sold += entry4.key.length % 3;
+        ledger.labels = ledger.labels * 3 + ledger.stocks[entry4.key].label.length;
+    }
+    ledger.split = Ledger_Sum(ledger);
+    if (ledger.stocks.Has("cheese") && ledger.stocks["cheese"].count < 4)
+    {
+        ledger.stocks["cheese"].count += 6;
+        ledger.stocks["cheese"].label += "+";
+    }
+    if (!ledger.stocks.Has("dates")) ledger.tried++;
+    else ledger.stocks["dates"].count++;
+    if (ledger.ticks == 9) ledger.stocks["dates"] = Stock { count = 1 };
+    ledger.tried = ledger.tried * 3 + Ledger_Sum(ledger);
+    mut List<string> low = [];
+    foreach (var entry5 in ledger.stocks)
+    {
+        if (!(ledger.stocks[entry5.key].count < 12)) continue;
+        low.Add(entry5.key);
+    }
+    foreach (var stockAt in low)
+    {
+        ledger.stocks[stockAt].count++;
+    }
+    mut List<string> stockAt2Sorted = [];
+    foreach (var entry6 in ledger.stocks)
+    {
+        stockAt2Sorted.Add(entry6.key);
+    }
+    stockAt2Sorted.Sort(a, b)
+    {
+        if (ledger.stocks[a].count != ledger.stocks[b].count) return ledger.stocks[a].count < ledger.stocks[b].count;
+        return ledger.stocks[a].sold < ledger.stocks[b].sold;
+    }
+    mut int taken = 0;
+    foreach (var stockAt2 in stockAt2Sorted)
+    {
+        if (taken >= 1) break;
+        taken += 1;
+        ledger.stocks[stockAt2].count += 3;
+    }
+    mut int sum = 0;
+    foreach (var s in low)
+    {
+        sum += ledger.stocks[s].count;
+    }
+    ledger.picked = ledger.picked * 3 + low.count + sum;
+    foreach (var entry7 in ledger.stocks) ledger.stocks[entry7.key].sold %= 11;
+    ledger.all = Ledger_Sum(ledger);
+}
+
+component Rooms
+{
+    Map<int, List<Stock>> shelves = [1: [Stock { count = 3 }, Stock { count = 8 }], 4: [Stock { count = 1 }]];
+    Map<string, List<int>> scores = ["red": [1], "blue": []];
+    Map<int, Set<int>> seen = [0: [], 1: []];
+    int ticks;
+    int objects;
+    int numbers;
+    int cut;
+    int sets;
+}
+
+[Tick]
+system Rooms_Tick(mut Rooms rooms)
+{
+    rooms.ticks++;
+    rooms.shelves[1][0].count += 2;
+    rooms.shelves[1][1].label = "s" + rooms.ticks;
+    if (rooms.shelves.Has(4))
+    {
+        rooms.shelves[4][0].count++;
+        if (rooms.shelves[4].count < 4) rooms.shelves[4].Add(Stock { count = rooms.ticks });
+    }
+    foreach (var entry in rooms.shelves)
+    {
+        for (int stockAt = 0; stockAt < rooms.shelves[entry.key].count; stockAt++)
+        {
+            if (rooms.shelves[entry.key][stockAt].count > 12) rooms.shelves[entry.key][stockAt].count -= entry.key * 5;
+        }
+    }
+    foreach (var entry2 in rooms.shelves)
+    {
+        mut var taken = rooms.shelves[entry2.key][rooms.shelves[entry2.key].count - 1];
+        taken.Sell(rooms.ticks % 3);
+        rooms.shelves[entry2.key][rooms.shelves[entry2.key].count - 1] = taken;
+    }
+    rooms.objects = 0;
+    foreach (var pair in rooms.shelves)
+    {
+        mut int sum = 0;
+        foreach (var s in pair.value)
+        {
+            sum += s.count + s.sold * 2 + s.label.length;
+        }
+        rooms.objects = rooms.objects * 5 + sum;
+    }
+    foreach (var entry3 in rooms.scores) rooms.scores[entry3.key].Add(rooms.ticks % 5 + entry3.key.length);
+    foreach (var entry4 in rooms.scores)
+    {
+        if (rooms.scores[entry4.key].count > 5)
+        {
+            rooms.scores[entry4.key].RemoveAll(s2) { return s2 % 2 == entry4.key.length % 2; };
+        }
+    }
+    foreach (var entry5 in rooms.scores)
+    {
+        if (rooms.scores[entry5.key].count > 8)
+        {
+            rooms.scores[entry5.key].Clear();
+            rooms.cut++;
+        }
+        else rooms.scores[entry5.key][0]++;
+    }
+    rooms.numbers = 0;
+    foreach (var pair in rooms.scores)
+    {
+        mut int sum2 = 0;
+        foreach (var item in pair.value)
+        {
+            sum2 += item;
+        }
+        rooms.numbers = rooms.numbers * 7 + sum2 + pair.value.count;
+    }
+    foreach (var entry6 in rooms.seen)
+    {
+        rooms.seen[entry6.key].Add(rooms.ticks * (entry6.key + 1) % 7);
+        if (rooms.seen[entry6.key].count == 6) rooms.seen[entry6.key].Clear();
+    }
+    rooms.sets = rooms.seen[0].count * 10 + rooms.seen[1].count;
+}
+
+struct Stock
+{
+    int count;
+    int sold;
+    string label = "";
+    List<int> prices = [];
+
+    mut void Sell(int price)
+    {
+        count--;
+        sold++;
+        prices.Add(price);
+    }
+}
+
+void Ledger_Relabel(mut Stock stock, string more)
+{
+    stock.label += more;
+    stock.count++;
+}
+
+int Ledger_Sum(Ledger ledger)
+{
+    mut int sum = 0;
+    foreach (var entry in ledger.stocks) sum = sum * 3 + entry.value.count + entry.value.sold * 5 + entry.value.prices.count * 7 + entry.value.label.length;
+    return sum;
+}

@@ -1,0 +1,7 @@
+// What a level would: an island with a body and no collision of its own, and a boulder over it
+event(EarlySpawned) Rig(with Main)
+{
+    Entity island = Spawn(ASimulatedActor, AIsland, Transform { }, Box3D.Body { type = Box3D.BodyType.Kinematic }, Box3D.Target);
+    Spawn(ASimulatedActor, ABoulder { On = island }, Transform { localPosition = float3(0, 400, 200) }, Box3D.Body, Box3D.Target, Box3D.Sphere { radius = 50, density = 0.001 },
+        Box3D.CollisionFilter { category = 2, mask = 0x400000003FFFFFEF });
+}

@@ -1,0 +1,382 @@
+// PurrLay's Consensus on this machine, for tests: its balancer's calls and its relay's
+// WebSocket as a client sees them, as PurrNet's are, read from purrnet-website's relay-balancer/consensus.ts and
+// relay/PurrLay/Consensus on 2026-12-21. The balancer gives a ticket for one connection: /consensus/allocate opens a
+// room, /consensus/join enters one, every parameter a header. The relay hears one message of JSON with the ticket,
+// answers with the player's seat token (0x84) and the match (0x80), then closes the match's ticks as they come due (0x82):
+// who joined and left, everyone's inputs, their commands in order. A player who comes late asks for the ticks before,
+// a page at a time (0x15, answered with 0x81 and 0x87). There are no checkpoints, and hashes that differ are only noted (`apart`), for a test to say: the world a
+// player comes back with (0x1a) is let go, as a relay that keeps no marks does, and it reads the ticks as anyone. A seat is its
+// token's again, however its player went. A room nobody is in goes at once where each of them said goodbye (0x19). Everything listens on 127.0.0.1 only.
+
+import { createHash, randomBytes } from 'node:crypto';
+import { createServer } from 'node:http';
+
+import { createRelayUdp } from './relay_udp.mjs';
+
+const listen = server => new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+const sha256 = (...parts) => parts.reduce((h, p) => h.update(p), createHash('sha256')).digest();
+const varint = n => {
+    const out = [];
+    for (; n > 127; n = Math.floor(n / 128)) out.push(n % 128 | 128);
+    out.push(n);
+    return Buffer.from(out);
+};
+const TICKS = 216000;
+const CORS = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Methods': '*', 'Access-Control-Allow-Headers': '*' };
+
+// projects: the public keys there are. unlinked: whether an editor with no project gets rooms, apart from theirs (a room's
+// name in `rooms` then begins with `unlinked:`). registered: the builds the project has, or null for any. regions: every region,
+// `without` the ones with no Consensus, `says` a balancer that lists which, `slow` the ones whose ping never answers, `away` the milliseconds the others' take. taken: how many rooms to say are there
+// already. batches: whether a frame's messages may come as one. sized: whether it takes more than 8 players, inputs over
+// 64 bytes and another rate than 60, as a relay from before 2026-12-21 doesn't. piece: the most of a message sent whole;
+// a longer one goes in parts. warmup: how long, in milliseconds, before the first
+// tick. strays: how many commands of an opening come before that tick, the others 400 ms on. redirect: where every call is sent instead. down: the
+// relay takes no connection. kept: rooms whose name in `rooms` begins with one of these go on with nobody in them, as if somebody were.
+// tools: whether it passes on what development tools say to each other (0x1b, 0x90, 0x91), and has whoever joins ask with the
+// build most of its players say they run (0x1c), as a relay from before 2026-12-24 doesn't.
+// udp: whether a ticket names the relay's UDP port as well, with createRelayUdp's options (relay_udp.mjs), or null.
+// webrtc: what a page's offer is answered with, a function of the offer and the relay's address, or null for no WebRTC.
+// grant: what a ticket says instead of what it would.
+// older: the relay takes whoever comes with no ticket and has matches of two players and 600 ticks, as one on this machine
+// started with --consensus-local has them, whose welcome is an older one. late: how many hellos it answers only once their player closes.
+// A test changes any of them as it goes. `over` counts the players of each way in.
+export async function createConsensus(options = {}) {
+    const lay = { projects: [], registered: null, unlinked: true, regions: ['local'], without: [], says: false, slow: [], away: {}, taken: 0, batches: true, sized: true, piece: 1200, warmup: 150, strays: Infinity,
+        redirect: null, down: false, kept: [], tools: true, udp: null, webrtc: null, older: false, late: 0, over: { udp: 0, websocket: 0, webrtc: 0 }, ...options, asked: [], rooms: new Map(), batched: 0, plain: 0, reports: 0, apart: undefined, farewells: 0, parted: 0, claims: 0, whispers: 0 };
+    const tickets = new Map();
+
+    const relay = createServer((request, response) => response.writeHead(404).end());
+    relay.on('upgrade', connect);
+    await listen(relay);
+    const port = relay.address().port;
+    const direct = lay.udp && await createRelayUdp(link => {
+        const conn = { open: true, over: 'udp', send: link.send, close: () => {
+            link.close();
+            end();
+        } };
+        const end = () => {
+            if (!conn.open) return;
+            conn.open = false;
+            left(conn);
+        };
+        return { message: bytes => conn.open && message(conn, bytes), leaving: () => conn.answer?.(), ended: end };
+    }, lay.udp);
+
+    const balancer = createServer((request, response) => {
+        const path = request.url.split('?')[0];
+        const answer = (status, body) => {
+            response.writeHead(status, { 'Content-Type': 'application/json', ...CORS });
+            response.end(JSON.stringify(body));
+        };
+        if (request.method === 'OPTIONS') return response.writeHead(204, CORS).end();
+        lay.asked.push({ path, headers: { ...request.headers } });
+        if (lay.redirect) return response.writeHead(302, { location: lay.redirect, ...CORS }).end();
+        // A relay's own, which a client asks itself: through the balancer it would hear how far the balancer is
+        const ping = /^\/at\/([^/]+)\/ping$/.exec(path);
+        if (ping) return lay.slow.includes(ping[1]) ? undefined : setTimeout(answer, lay.away[ping[1]] ?? 0, 200, { ok: true });
+        if (path === '/servers') {
+            return answer(200, { servers: lay.regions.map(region => ({ region, instanceId: 'at-' + region, host: '127.0.0.1',
+                apiEndpoint: lay.url + '/at/' + region, webSocketsPort: port, udpPort: 0, draining: false, ...(lay.says ? { consensus: !lay.without.includes(region) } : {}) })) });
+        }
+        if (request.method === 'POST' && lay.webrtc && /^\/relay\/[0-9a-f]{32}\/webrtc\/offer$/.test(path)) {
+            let body = '';
+            request.on('data', chunk => { body += chunk; }).on('end', async () => {
+                const sdp = await lay.webrtc(JSON.parse(body).sdp, `ws://127.0.0.1:${port}/?webrtc`);
+                answer(sdp ? 200 : 503, sdp ? { type: 'answer', sdp } : { error: 'No gateway.' });
+            });
+            return;
+        }
+        const create = path === '/consensus/allocate';
+        if (!create && path !== '/consensus/join') return answer(404, { error: 'Unknown route.' });
+        const h = request.headers;
+        const unlinked = !h.project_key && lay.unlinked && /^([2-9]|[1-5]\d|6[0-4])$/.test(h.unlinked_players ?? '');
+        if (!unlinked && !lay.projects.includes(h.project_key)) return answer(401, { error: 'Unknown project.' });
+        const name = unlinked ? 'unlinked:' + h.name : h.name;
+        if (h.protocol !== '3' || !/^[0-9a-f]{64}$/.test(h.build ?? '') || !h.name) return answer(400, { error: 'Invalid.' });
+        const room = lay.rooms.get(name);
+        if (create) {
+            if (room || lay.taken-- > 0) return answer(409, { error: 'Room already exists.' });
+            if (!lay.regions.includes(h.region) || lay.without.includes(h.region)) return answer(503, { error: 'Unavailable.' });
+            if (!unlinked && lay.registered && !lay.registered.includes(h.build)) return answer(428, { code: 'build_required' });
+            makeRoom(name, h);
+        } else {
+            if (!room) return answer(404, { error: 'Room not found.' });
+            if (room.build !== h.build) return answer(409, { error: 'Another build.' });
+        }
+        const ticket = randomBytes(32).toString('hex');
+        tickets.set(ticket, name);
+        answer(200, { protocol: 3, build: h.build, host: '127.0.0.1', webSocketsPort: port, roomName: h.name, ticket,
+            ...direct && { udpPortV2: direct.port, udpTlsSha256: direct.pin },
+            ...lay.webrtc && { webRtcUrl: `${lay.url}/relay/${'ab'.repeat(16)}/webrtc/offer` }, ...lay.grant });
+    });
+    await listen(balancer);
+    lay.url = `http://127.0.0.1:${balancer.address().port}`;
+    lay.port = port;
+
+    function makeRoom(key, { name, build, region }) {
+        lay.rooms.set(key, { key, name, build, region, capacity: 0, seats: [], tick: 0, chain: Buffer.alloc(32), rows: [],
+            hashes: [], events: [], commands: [], seed: 1 + randomBytes(3).readUIntBE(0, 3), timer: null });
+    }
+
+    // A tick of the room: what everyone hears of it, and what a late player is given of it
+    function closeTick(room) {
+        for (const c of room.seats) {
+            if (c?.live !== 'next') continue;
+            c.live = true;
+            room.events.push(0, c.slot);
+        }
+        const active = room.seats.filter(c => c?.live === true);
+        const late = Buffer.alloc(Math.ceil(room.capacity / 8));
+        const inputs = [];
+        for (const c of active) {
+            const input = c.inputs.get(room.tick);
+            c.inputs.delete(room.tick);
+            if (input) inputs.push(Buffer.from([input.length]), input);
+            else late[c.slot >> 3] |= 1 << (c.slot & 7);
+        }
+        const commands = room.commands.splice(0, 64);
+        const row = Buffer.concat([varint(room.tick), Buffer.from([room.events.length / 2, ...room.events]), late, ...inputs,
+            Buffer.from([commands.length]),
+            ...commands.flatMap(c => [Buffer.from([c.slot]), varint(c.sequence), Buffer.from([c.data.length]), c.data])]);
+        room.events = [];
+        room.rows.push(row);
+        room.chain = sha256(room.chain, row);
+        room.tick++;
+        for (const c of active) say(c, Buffer.concat([Buffer.from([0x82]), row]));
+    }
+
+    // What a player says a tick's world hashes to, next to who said it first
+    function report(conn, tick, hash) {
+        const said = conn.room.hashes[tick];
+        lay.reports++;
+        if (!said) conn.room.hashes[tick] = { slot: conn.slot, hash: Buffer.from(hash) };
+        else if (!said.hash.equals(hash)) lay.apart ??= `players ${said.slot + 1} and ${conn.slot + 1} at tick ${tick}`;
+    }
+
+    // A long message goes in parts, each after 0x8c, the last after 0x8d
+    function say(conn, bytes) {
+        if (bytes.length <= lay.piece) return conn.send(bytes);
+        for (let at = 0; at < bytes.length; at += lay.piece - 1) {
+            const last = at + lay.piece - 1 >= bytes.length;
+            conn.send(Buffer.concat([Buffer.from([last ? 0x8d : 0x8c]), bytes.subarray(at, at + lay.piece - 1)]));
+        }
+        lay.parted++;
+    }
+
+    function admit(conn, hello) {
+        if (lay.older && hello.create && !lay.rooms.has(hello.room)) makeRoom(hello.room, { name: hello.room, build: hello.build });
+        const room = lay.rooms.get(lay.older ? hello.room : tickets.get(hello.ticket));
+        tickets.delete(hello.ticket);
+        if (!room || hello.protocol !== 2 || hello.room !== room.name || hello.build !== room.build || hello.recovery !== 3
+            || hello.create !== !room.capacity) return conn.close();
+        const inline = lay.sized && hello.inline || 64, rate = lay.sized && hello.rate || 60;
+        if (hello.capacity > (lay.sized ? 64 : 8)) return conn.close();
+        if (!room.capacity) Object.assign(room, { capacity: lay.older ? 2 : hello.capacity, inline, rate });
+        if (rate !== room.rate || inline < room.inline) return conn.close();
+        let slot;
+        if (hello.resume) {
+            slot = room.seats.findIndex(s => s && !s.open && s.token === hello.resume);
+            if (slot < 0) return conn.close();
+            conn.token = hello.resume;
+            conn.sequence = room.seats[slot].sequence;
+        } else {
+            // A room keeps count of a slot's commands whoever has it, so a new player takes one nobody had
+            slot = room.seats.length;
+            if (slot >= room.capacity) return conn.close();
+            conn.token = randomBytes(32).toString('hex');
+            conn.sequence = 0;
+        }
+        Object.assign(conn, { room, slot, inputs: new Map(), live: false, lost: false, farewell: false, history: room.tick,
+            batches: lay.batches && hello.batch === 1, tools: lay.tools && hello.tools === 1, runs: null });
+        room.seats[slot] = conn;
+        lay.over[conn.over]++;
+        const token = Buffer.concat([Buffer.from([0x84]), Buffer.from(conn.token, 'hex'), Buffer.from(conn.batches ? [1] : [])]);
+        let welcome = Buffer.alloc(lay.sized && hello.inline ? 57 : 56, room.inline); // Its last byte: how long an input may be
+        welcome.fill(0, 0, 56);
+        welcome.set([0x80, lay.older ? 2 : 3, room.capacity, slot]);
+        [room.seed, lay.older ? 600 : TICKS, room.rate, room.tick].forEach((n, i) => welcome.writeUInt32LE(n, 4 + 4 * i));
+        room.chain.copy(welcome, 20);
+        if (lay.older) welcome = Buffer.concat([welcome.subarray(0, room.tick ? 52 : 20), welcome.subarray(56)]);
+        conn.answer = () => {
+            conn.answer = null;
+            conn.send(token);
+            conn.send(welcome);
+        };
+        if (lay.late) lay.late--;
+        else conn.answer();
+        if (conn.tools) sayTools(room);
+        if (!room.tick) conn.live = 'next';
+        if (room.timer) return;
+        const began = performance.now() + lay.warmup; // As the relay's: the opener's first commands are in tick 0
+        room.timer = setInterval(() => {
+            while (room.tick < (performance.now() - began) * room.rate / 1000) closeTick(room);
+        }, 4);
+    }
+
+    // Every tool hears whose machine has one
+    function sayTools(room) {
+        const mask = Buffer.alloc(1 + Math.ceil(room.capacity / 8));
+        mask[0] = 0x91;
+        const have = room.seats.filter(c => c?.open && c.tools);
+        for (const c of have) mask[1 + (c.slot >> 3)] |= 1 << (c.slot & 7);
+        for (const c of have) c.send(mask);
+    }
+
+    function message(conn, m) {
+        if (!conn.room) {
+            let hello;
+            try { hello = JSON.parse(m.toString('utf8')); } catch { return conn.close(); }
+            return admit(conn, hello);
+        }
+        const room = conn.room;
+        const number = m.length >= 5 ? m.readUInt32LE(1) : 0;
+        if (m[0] === 0x10) {
+            lay.plain++;
+            if (m.length > 5 + room.inline) return conn.close();
+            if (number >= room.tick) conn.inputs.set(number, m.subarray(5));
+        } else if (m[0] === 0x11) {
+            if (number !== ++conn.sequence) return conn.close();
+            const command = { slot: conn.slot, sequence: number, data: Buffer.from(m.subarray(5)) };
+            // `strays`: a packet of the opening lost on the way, which comes after the first tick
+            if (command.data.readUInt16LE(0) === 0xffff && number > lay.strays && !conn.strayed) {
+                conn.strayed = [];
+                setTimeout(() => { room.commands.push(...conn.strayed); conn.strayed = null; }, 400);
+            }
+            (conn.strayed ?? room.commands).push(command); // In order still, as the relay takes them
+        } else if (m[0] === 0x17) {
+            if (!conn.batches || m[1] < 2 || m[1] > 8) return conn.close();
+            lay.batched++;
+            let at = 2;
+            for (let i = 0; i < m[1]; i++) {
+                const size = m[at] || 8, tick = m.readUIntLE(at + 1, 3);
+                if (!m[at]) report(conn, tick, m.subarray(at + 4, at + 12));
+                if (m[at] && tick >= room.tick) conn.inputs.set(tick, m.subarray(at + 4, at + 4 + size));
+                at += 4 + size;
+            }
+            if (at !== m.length) conn.close();
+        } else if (m[0] === 0x13) {
+            report(conn, number, m.subarray(5, 13));
+        } else if (m[0] === 0x15) {
+            pull(conn, number);
+        } else if (m[0] === 0x19) {
+            lay.farewells++;
+            conn.farewell = true;
+        } else if (m[0] === 0x1a) {
+            lay.claims++;
+        } else if (m[0] === 0x1b && lay.tools) {
+            const to = room.seats[m[1]];
+            if (m.length < 3 || m.length > 1199 || !conn.tools || to === conn) return conn.close();
+            lay.whispers++;
+            if (to?.open && to.tools) to.send(Buffer.concat([Buffer.from([0x90, conn.slot]), m.subarray(2)]));
+        } else if (m[0] === 0x1c) { // One from before says nothing of either
+            if (m.length !== 33) return conn.close();
+            conn.runs = m.subarray(1).toString('hex');
+            const here = room.seats.filter(c => c?.live === true);
+            if (lay.tools && 2 * here.filter(c => c.runs === conn.runs).length > here.length) room.build = conn.runs;
+        } else if (![0x14, 0x16].includes(m[0])) {
+            lay.unknown = m[0]; // The session's notes to its own machine never come here
+            conn.close();
+        }
+    }
+
+    // The ticks from `from` on, for a player who isn't in the match yet, and once they have nearly all, their first tick
+    function pull(conn, from) {
+        const room = conn.room;
+        if (from === conn.history) {
+            conn.history = room.tick;
+            const last = conn.history - from <= 128;
+            const more = Buffer.alloc(38);
+            more[0] = 0x87;
+            more.writeUInt32LE(conn.history, 1);
+            room.chain.copy(more, 5);
+            more[37] = last ? 1 : 0;
+            conn.send(more);
+            if (last) conn.live = 'next';
+        }
+        for (let t = from; t < Math.min(from + 128, conn.history); t++) {
+            say(conn, Buffer.concat([Buffer.from([0x81]), Buffer.alloc(9), room.rows[t]]));
+        }
+    }
+
+    function left(conn) {
+        const room = conn.room;
+        if (!room || room.seats[conn.slot] !== conn) return;
+        if (conn.live === true) room.events.push(1, conn.slot);
+        // As the relay's: leaving drops the commands no tick has, and the count is the ticks'
+        const kept = room.commands.filter(c => c.slot !== conn.slot);
+        conn.sequence -= room.commands.length - kept.length + (conn.strayed?.length ?? 0);
+        room.commands = kept;
+        if (conn.strayed) conn.strayed = [];
+        conn.live = false;
+        conn.lost = !conn.farewell;
+        if (conn.tools) sayTools(room);
+        if (lay.kept.some(name => room.key.startsWith(name))) return;
+        if (room.seats.every(s => !s.open && !s.lost)) remove(room);
+    }
+
+    function remove(room) {
+        clearInterval(room.timer);
+        lay.rooms.delete(room.key);
+    }
+
+    function connect(request, socket, head) {
+        socket.on('error', () => socket.destroy());
+        if (lay.down) return socket.destroy();
+        const accept = createHash('sha1').update(request.headers['sec-websocket-key'] + '258EAFA5-E914-47DA-95CA-C5AB0DC85B11').digest('base64');
+        socket.write(`HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: ${accept}\r\n\r\n`);
+        socket.setNoDelay(true);
+        const conn = { open: true, over: request.url.endsWith('?webrtc') ? 'webrtc' : 'websocket', send: bytes => conn.open && socket.write(frame(2, bytes)), close: () => end() };
+        let buffer = Buffer.alloc(0);
+        const end = () => {
+            if (!conn.open) return;
+            conn.open = false;
+            if (socket.writable) socket.end(frame(8, Buffer.from([0x03, 0xe8])));
+            left(conn);
+        };
+        const read = chunk => {
+            buffer = Buffer.concat([buffer, chunk]);
+            while (conn.open && buffer.length >= 2) {
+                const opcode = buffer[0] & 15;
+                let size = buffer[1] & 127, at = 2;
+                if (size === 126) {
+                    if (buffer.length < 4) return;
+                    size = buffer.readUInt16BE(2);
+                    at = 4;
+                }
+                if (size === 127 || !(buffer[1] & 128)) return end();
+                if (buffer.length < at + 4 + size) return;
+                const mask = buffer.subarray(at, at + 4), payload = Buffer.from(buffer.subarray(at + 4, at + 4 + size));
+                for (let i = 0; i < size; i++) payload[i] ^= mask[i & 3];
+                buffer = buffer.subarray(at + 4 + size);
+                if (opcode === 9) socket.write(frame(10, payload));
+                else if (opcode === 2) message(conn, payload);
+                else if (opcode !== 10) {
+                    conn.answer?.();
+                    return end();
+                }
+            }
+        };
+        socket.on('data', read);
+        socket.on('close', end);
+        socket.on('end', end);
+        if (head?.length) read(head);
+    }
+
+    // The relay loses a player's connection, as a network's
+    lay.drop = (name, slot) => lay.rooms.get(name).seats[slot].close();
+    lay.close = () => {
+        for (const room of [...lay.rooms.values()]) remove(room);
+        direct?.close();
+        for (const server of [balancer, relay]) {
+            server.close();
+            server.closeAllConnections();
+        }
+    };
+    return lay;
+}
+
+function frame(opcode, payload) {
+    const size = payload.length;
+    const head = size < 126 ? Buffer.from([0x80 | opcode, size]) : Buffer.from([0x80 | opcode, 126, size >> 8, size & 255]);
+    return Buffer.concat([head, payload]);
+}

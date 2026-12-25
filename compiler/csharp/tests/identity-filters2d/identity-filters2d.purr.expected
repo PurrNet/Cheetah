@@ -1,0 +1,586 @@
+settings
+{
+    title = "Unity's ContactFilter2D, run";
+    tickRate = 50;
+    maxPlayers = 1;
+}
+
+scene Main { }
+
+event(EarlySpawned) Rules_Setup(with Main)
+{
+    Spawn(Box2D.Body { type = Box2D.BodyType.Static, position = float2(0, -0.5) }, Box2D.Box { size = float2(10, 1) });
+    Spawn(Sifter { kind = 0 }, Box2D.Body { position = float2(0, 0.5) }, Box2D.Box);
+    Spawn(Box2D.Body { type = Box2D.BodyType.Static, position = float2(1, 1) }, Box2D.Box { size = float2(1, 2) }, Box2D.CollisionFilter { category = 512 });
+    Spawn(Box2D.Body { type = Box2D.BodyType.Static, position = float2(-0.4, 0.5) }, Box2D.Box { size = float2(0.4, 0.4), sensor = true }, Box2D.CollisionFilter { category = 16 });
+    Spawn(Sifter { kind = 1 }, Box2D.Body { type = Box2D.BodyType.Kinematic, position = float2(20, 3) }, Box2D.Box);
+    Spawn(Box2D.Body { type = Box2D.BodyType.Static, position = float2(18, 3) }, Box2D.Box { size = float2(0.2, 4), sensor = true });
+    Spawn(Box2D.Body { type = Box2D.BodyType.Static, position = float2(17, 3) }, Box2D.Box { size = float2(0.2, 4) }, Box2D.CollisionFilter { category = 4 });
+    Spawn(Box2D.Body { type = Box2D.BodyType.Static, position = float2(16, 3) }, Box2D.Box { size = float2(0.2, 4) }, Box2D.CollisionFilter { category = 512 });
+}
+
+component Sifter
+{
+    int kind;
+    int ticks;
+    bool grounded;
+    bool walled;
+    bool roofed;
+    bool wet;
+    bool dry;
+    bool onNine;
+    bool wetUp;
+    bool floorGround;
+    bool wallGround;
+    bool statics;
+    int groundPoints;
+    int allPoints;
+    int allColliders;
+    int solidColliders;
+    int floorPoints;
+    bool groundFilters;
+    bool everythingFilters;
+    bool upKept;
+    bool downKept;
+    bool angleKept;
+    int angles;
+    int everything;
+    int solids;
+    int nines;
+    int rightward;
+    int leftward;
+    int rays;
+    int overlapAll;
+    int overlapList;
+    int overlapSolid;
+    int overlapNine;
+    int overlapOne;
+    int bodyOverlap;
+    int physicsOverlap;
+    float nineDistance;
+    UnityContactFilter2D ground;
+    UnityContactFilter2D movement;
+    List<UnityRaycastHit2D> hitBuffer = [default, default, default, default, default, default, default, default, default, default, default, default, default, default, default, default];
+}
+
+[Tick]
+system Sifter_Ask(mut Sifter sifter, Box2D.Body rb, Box2D.Physics physics2D, World world)
+{
+    sifter.ticks += 1;
+    if (sifter.ticks != 10) return;
+    var own = UnityCollider2DOn(world, this);
+    if (sifter.kind == 0)
+    {
+        sifter.ground = UnityFilterNormalAngle2D(sifter.ground, 45, 135);
+        sifter.grounded = UnityBodyTouchingFiltered2D(physics2D, rb, default, sifter.ground);
+        mut var wall = UnityContactFilter2D { };
+        wall = UnityFilterNormalAngle2D(wall, 135, 225);
+        sifter.walled = UnityBodyTouchingFiltered2D(physics2D, rb, default, wall);
+        mut var roof = UnityContactFilter2D { };
+        roof = UnityFilterNormalAngle2D(roof, -135, -45);
+        sifter.roofed = UnityBodyTouchingFiltered2D(physics2D, rb, default, roof);
+        sifter.wet = UnityBodyTouchingFiltered2D(physics2D, rb, default, UnityContactFilter2D { useTriggers = true, useLayerMask = true, layerMask = 1 << 4 });
+        sifter.dry = UnityBodyTouchingFiltered2D(physics2D, rb, default, UnityContactFilter2D { useLayerMask = true, layerMask = 1 << 4 });
+        mut var nine = UnityContactFilter2D { };
+        nine = UnityFilterLayers2D(nine, 1 << 9);
+        sifter.onNine = UnityBodyTouchingFiltered2D(physics2D, rb, default, nine);
+        mut var wetAbove = UnityContactFilter2D { useTriggers = true };
+        wetAbove = UnityFilterLayers2D(wetAbove, 1 << 4);
+        wetAbove = UnityFilterNormalAngle2D(wetAbove, 45, 135);
+        sifter.wetUp = UnityBodyTouchingFiltered2D(physics2D, rb, default, wetAbove);
+        mut List<UnityContactPoint2D> points = []; points.Resize(8);
+        sifter.groundPoints = UnityBodyContactsFiltered2D(physics2D, rb, default, sifter.ground, points, true);
+        var all = UnityNoFilter2D();
+        sifter.allPoints = UnityBodyContactsFiltered2D(physics2D, rb, default, all, points, true);
+        mut List<Entity> colliders = [];
+        sifter.allColliders = UnityBodyCollidersFiltered2D(physics2D, rb, default, all, colliders, false);
+        mut List<Entity> touched = []; touched.Resize(8);
+        sifter.solidColliders = UnityCollidersFiltered2D(physics2D, own, default, UnityContactFilter2D { }, touched, true);
+        var floor = UnityOverlapPoint2D(physics2D, float2(3, -0.5), -5);
+        var wallCollider = UnityOverlapPoint2D(physics2D, float2(1, 1.5), -5);
+        sifter.floorGround = UnityTouchingFiltered2D(physics2D, own, floor, sifter.ground);
+        sifter.wallGround = UnityTouchingFiltered2D(physics2D, own, wallCollider, sifter.ground);
+        sifter.statics = UnityTouchingFiltered2D(physics2D, own, default, wall);
+        sifter.floorPoints = UnityContactsFiltered2D(physics2D, own, floor, sifter.ground, points, true);
+        sifter.overlapAll = UnityOverlap2D(physics2D, own, all, colliders, false);
+        sifter.overlapList = UnityOverlap2D(physics2D, own, UnityNoFilter2D(), colliders, false);
+        sifter.overlapSolid = UnityOverlap2D(physics2D, own, UnityContactFilter2D { }, colliders, false);
+        sifter.overlapNine = UnityOverlap2D(physics2D, own, nine, colliders, false);
+        mut List<Entity> one = []; one.Resize(1);
+        sifter.overlapOne = UnityOverlap2D(physics2D, own, all, one, true);
+        sifter.bodyOverlap = UnityBodyOverlap2D(physics2D, rb, UnityContactFilter2D { }, colliders, false);
+        sifter.physicsOverlap = UnityOverlap2D(physics2D, own, all, colliders, false);
+        sifter.groundFilters = UnityFilterOn2D(sifter.ground);
+        sifter.everythingFilters = UnityFilterOn2D(all);
+        sifter.upKept = !UnityFiltersNormal2D(sifter.ground, float2(0, 1));
+        sifter.downKept = !UnityFiltersNormal2D(sifter.ground, float2(0, -1));
+        sifter.angleKept = !UnityFiltersAngle2D(sifter.ground, 100.0);
+        var round = UnityContactFilter2D { useNormalAngle = true, minNormalAngle = 315, maxNormalAngle = 45 };
+        for (int i = 0; i < 12; i++)
+        {
+            float turned = (7 + 30 * i) * 0.017453292;
+            if (!UnityFiltersNormal2D(round, float2(Math.Cos(turned), Math.Sin(turned)))) sifter.angles |= 1 << i;
+        }
+    }
+    else
+    {
+        sifter.everything = UnityBodyCastFiltered2D(physics2D, rb, float2(-1, 0), 10, UnityNoFilter2D(), sifter.hitBuffer, true);
+        sifter.movement.useTriggers = false;
+        sifter.solids = UnityBodyCastFiltered2D(physics2D, rb, float2(-1, 0), 10, sifter.movement, sifter.hitBuffer, true);
+        sifter.movement = UnityFilterLayers2D(sifter.movement, 1 << 9);
+        sifter.nines = UnityBodyCastFiltered2D(physics2D, rb, float2(-1, 0), 10, sifter.movement, sifter.hitBuffer, true);
+        sifter.nineDistance = sifter.hitBuffer[0].distance;
+        sifter.movement.useLayerMask = false;
+        sifter.movement = UnityFilterNormalAngle2D(sifter.movement, -45, 45);
+        sifter.rightward = UnityBodyCastFiltered2D(physics2D, rb, float2(-1, 0), 10, sifter.movement, sifter.hitBuffer, true);
+        sifter.movement.useOutsideNormalAngle = true;
+        sifter.leftward = UnityBodyCastFiltered2D(physics2D, rb, float2(-1, 0), 10, sifter.movement, sifter.hitBuffer, true);
+        sifter.movement.useNormalAngle = false;
+        sifter.rays = UnityColliderRaycastFiltered2D(physics2D, own, float2(-1, 0), 10, sifter.movement, sifter.hitBuffer, true);
+    }
+}
+
+// Unity's Rigidbody2D.Cast with a ContactFilter2D, the kinematic controller's of Unity's tutorials: the same, of
+// the colliders the filter keeps.
+int UnityBodyCastFiltered2D(Box2D.Physics physics, Box2D.Body body, float2 direction, float distance, UnityContactFilter2D filter, mut List<UnityRaycastHit2D> into,
+                            bool array)
+{
+    mut List<UnityRaycastHit2D> found = [];
+    if (UnityQueryAlong2D(direction, distance, out var along, out var reach)
+        && physics.CastAll(body, along * reach, out var met, filter.useTriggers, UnityQueryFilter2D(filter.useLayerMask ? filter.layerMask : -1), 0.01))
+    {
+        var from = physics.PlaceOf(body);
+        foreach (var each in met)
+        {
+            var hit = UnityShapeHit2D(each, from, along, reach, distance);
+            if (UnityFilterKeepsHit2D(filter, hit)) found.Add(hit);
+        }
+    }
+    return UnityFillHits2D(found, into, array);
+}
+
+// Unity's GetContacts of the colliders a body touches, with a ContactFilter2D: those the filter keeps, into the
+// caller's array or list.
+int UnityBodyCollidersFiltered2D(Box2D.Physics physics, Box2D.Body body, Entity other, UnityContactFilter2D filter, mut List<Entity> into, bool array)
+{
+    physics.Touches(body, out var touches);
+    physics.Touching(body, out var points);
+    mut List<Box2D.Touch> kept = [];
+    foreach (var touch in touches)
+    {
+        if ((other == default || touch.otherPart == other) && UnityFilterKeepsTouch2D(filter, touch, points)) kept.Add(touch);
+    }
+    return UnityFillColliders2D(kept, into, array);
+}
+
+// Unity's GetContacts of a body's points with a ContactFilter2D: where it touches what the filter keeps (that
+// collider, where it names one), into the caller's array or list.
+int UnityBodyContactsFiltered2D(Box2D.Physics physics, Box2D.Body body, Entity other, UnityContactFilter2D filter, mut List<UnityContactPoint2D> into, bool array)
+{
+    mut List<UnityContactPoint2D> found = [];
+    physics.Touches(body, out var touches);
+    if (physics.Touching(body, out var points))
+    {
+        foreach (var point in points)
+        {
+            if ((other == default || point.otherPart == other) && UnityFilterKeepsPoint2D(filter, point, touches)) found.Add(UnityContactPointOf2D(point));
+        }
+    }
+    return UnityFillContacts2D(found, into, array);
+}
+
+// Unity's Rigidbody2D.Overlap: the colliders that overlap the body's colliders or touch them where they are,
+// a polygon's and an edge's outline with Unity's skin, but none of its own body's, those a ContactFilter2D keeps,
+// into the caller's array or list.
+int UnityBodyOverlap2D(Box2D.Physics physics, Box2D.Body body, UnityContactFilter2D filter, mut List<Entity> into, bool array)
+{
+    physics.Overlaps(body, out var found, 0.01);
+    mut List<Box2D.Touch> kept = [];
+    foreach (var each in found)
+    {
+        if (UnityFilterKeepsOverlap2D(filter, each)) kept.Add(each);
+    }
+    return UnityFillColliders2D(kept, into, array);
+}
+
+// Unity's IsTouching with a ContactFilter2D, of a body: whether it touches a collider the filter keeps (that one,
+// where it names one), as the last step left them.
+bool UnityBodyTouchingFiltered2D(Box2D.Physics physics, Box2D.Body body, Entity other, UnityContactFilter2D filter)
+{
+    if (!physics.Touches(body, out var touches)) return false;
+    physics.Touching(body, out var points);
+    foreach (var touch in touches)
+    {
+        if ((other == default || touch.otherPart == other) && UnityFilterKeepsTouch2D(filter, touch, points)) return true;
+    }
+    return false;
+}
+
+// Unity's GetComponent<Collider2D>(): the entity, where it has a shape of the Box2D package's (its colliders'), or none
+Entity UnityCollider2DOn(World world, Entity entity)
+{
+    if (world.Has<Box2D.Box>(entity) || world.Has<Box2D.Circle>(entity) || world.Has<Box2D.Capsule>(entity) ||
+        world.Has<Box2D.Polygon>(entity) || world.Has<Box2D.Segment>(entity) || world.Has<Box2D.Chain>(entity))
+    {
+        return entity;
+    }
+    return default;
+}
+
+// Unity's Collider2D.Raycast with a ContactFilter2D: the same, of the colliders the filter keeps.
+int UnityColliderRaycastFiltered2D(Box2D.Physics physics, Entity collider, float2 direction, float distance, UnityContactFilter2D filter,
+                                   mut List<UnityRaycastHit2D> into, bool array)
+{
+    mut List<UnityRaycastHit2D> found = [];
+    if (UnityQueryAlong2D(direction, distance, out var along, out var reach)
+        && physics.RaycastAll(collider, along * reach, out var met, filter.useTriggers, UnityQueryFilter2D(filter.useLayerMask ? filter.layerMask : -1)))
+    {
+        var from = physics.MiddleOf(collider);
+        foreach (var each in met)
+        {
+            mut var hit = UnityRayHit2D(each, from, along, reach);
+            hit.fraction = distance < 3.4028235E+38 ? hit.distance / distance : hit.distance;
+            if (UnityFilterKeepsHit2D(filter, hit)) found.Add(hit);
+        }
+    }
+    return UnityFillHits2D(found, into, array);
+}
+
+// Unity's GetContacts of the colliders a collider touches, with a ContactFilter2D: those the filter keeps, into the
+// caller's array or list.
+int UnityCollidersFiltered2D(Box2D.Physics physics, Entity collider, Entity other, UnityContactFilter2D filter, mut List<Entity> into, bool array)
+{
+    physics.Touches(collider, out var touches);
+    physics.Touching(collider, out var points);
+    mut List<Box2D.Touch> kept = [];
+    foreach (var touch in touches)
+    {
+        if ((other == default || touch.otherPart == other) && UnityFilterKeepsTouch2D(filter, touch, points)) kept.Add(touch);
+    }
+    return UnityFillColliders2D(kept, into, array);
+}
+
+// Unity's ContactFilter2D: what a cast or a touch question keeps of what it finds. All off, it keeps no trigger's.
+struct UnityContactFilter2D
+{
+    bool useTriggers;
+    bool useLayerMask;
+    int layerMask;
+    bool useNormalAngle;
+    bool useOutsideNormalAngle;
+    float minNormalAngle;
+    float maxNormalAngle;
+}
+
+// Unity's ContactPoint2D: where two colliders touch, the way this one is pushed there (from the other towards
+// it), how far apart their surfaces are (negative where they overlap), how hard the step pushed the two apart
+// there, and the colliders as Unity 2D names them: `collider` the other's, `otherCollider` this one's (each an
+// entity: the body's own, or a part's).
+struct UnityContactPoint2D
+{
+    float2 point;
+    float2 normal;
+    float separation;
+    float normalImpulse;
+    Entity collider;
+    Entity otherCollider;
+}
+
+// A point the package gives as Unity's ContactPoint2D: `collider` the other's, `otherCollider` this one's.
+UnityContactPoint2D UnityContactPointOf2D(Box2D.TouchPoint point)
+{
+    return UnityContactPoint2D { point = point.point, normal = point.normal, separation = point.separation, normalImpulse = point.impulse,
+                                 collider = point.otherPart, otherCollider = point.part };
+}
+
+// Unity's GetContacts of a collider's points with a ContactFilter2D: where it touches what the filter keeps (that
+// collider, where it names one), into the caller's array or list.
+int UnityContactsFiltered2D(Box2D.Physics physics, Entity collider, Entity other, UnityContactFilter2D filter, mut List<UnityContactPoint2D> into, bool array)
+{
+    mut List<UnityContactPoint2D> found = [];
+    physics.Touches(collider, out var touches);
+    if (physics.Touching(collider, out var points))
+    {
+        foreach (var point in points)
+        {
+            if ((other == default || point.otherPart == other) && UnityFilterKeepsPoint2D(filter, point, touches)) found.Add(UnityContactPointOf2D(point));
+        }
+    }
+    return UnityFillContacts2D(found, into, array);
+}
+
+// The same of colliders: each that touches, once, in the order the package gives them.
+int UnityFillColliders2D(List<Box2D.Touch> touches, mut List<Entity> into, bool array)
+{
+    mut List<Entity> found = [];
+    foreach (var touch in touches)
+    {
+        mut bool seen = false;
+        foreach (var each in found) seen = seen || each == touch.otherPart;
+        if (!seen) found.Add(touch.otherPart);
+    }
+    if (!array)
+    {
+        into.Clear();
+        foreach (var each in found) into.Add(each);
+        return found.count;
+    }
+    int count = Math.Min(found.count, into.count);
+    for (int i = 0; i < count; i++) into[i] = found[i];
+    return count;
+}
+
+// How Unity's GetContacts fills the caller's: an array up to its length, a list made what was found; how
+// many it holds.
+int UnityFillContacts2D(List<UnityContactPoint2D> found, mut List<UnityContactPoint2D> into, bool array)
+{
+    if (!array)
+    {
+        into.Clear();
+        foreach (var each in found) into.Add(each);
+        return found.count;
+    }
+    int count = Math.Min(found.count, into.count);
+    for (int i = 0; i < count; i++) into[i] = found[i];
+    return count;
+}
+
+// How Unity's casts of a collider fill the caller's: an array up to its length, a list made what was found;
+// how many it holds.
+int UnityFillHits2D(List<UnityRaycastHit2D> found, mut List<UnityRaycastHit2D> into, bool array)
+{
+    if (!array)
+    {
+        into.Clear();
+        foreach (var each in found) into.Add(each);
+        return found.count;
+    }
+    int count = Math.Min(found.count, into.count);
+    for (int i = 0; i < count; i++) into[i] = found[i];
+    return count;
+}
+
+// Whether a filter keeps a cast's hit by its normal (the cast itself left out the triggers and the layers it
+// keeps out).
+bool UnityFilterKeepsHit2D(UnityContactFilter2D filter, UnityRaycastHit2D hit)
+{
+    return !UnityFiltersNormal2D(filter, hit.normal);
+}
+
+// Whether a filter keeps a collider an overlap found: a trigger where it keeps triggers, on its layers where it
+// says them. Unity's overlaps ask no normal (measured), and a trigger asking finds solid colliders whatever it says.
+bool UnityFilterKeepsOverlap2D(UnityContactFilter2D filter, Box2D.Touch found)
+{
+    if (found.sensor && !filter.useTriggers) return false;
+    return !filter.useLayerMask || (found.layers & long(filter.layerMask)) != 0;
+}
+
+// Whether a filter keeps a point of a touch: the touch on its layers where it says them, and the point's
+// normal in its range where it says which way (a point is where solids touch, so no trigger's).
+bool UnityFilterKeepsPoint2D(UnityContactFilter2D filter, Box2D.TouchPoint point, List<Box2D.Touch> touches)
+{
+    if (UnityFiltersNormal2D(filter, point.normal)) return false;
+    if (!filter.useLayerMask) return true;
+    foreach (var touch in touches)
+    {
+        if (touch.part == point.part && touch.otherPart == point.otherPart) return (touch.layers & long(filter.layerMask)) != 0;
+    }
+    return false;
+}
+
+// Whether a filter keeps a touch: a trigger's where it keeps triggers, on its layers where it says them, and
+// where it says which way, with a point whose normal is in its range; a trigger's touch, which has no points,
+// whichever way it says (Unity's, measured).
+bool UnityFilterKeepsTouch2D(UnityContactFilter2D filter, Box2D.Touch touch, List<Box2D.TouchPoint> points)
+{
+    if (touch.sensor && !filter.useTriggers) return false;
+    if (filter.useLayerMask && (touch.layers & long(filter.layerMask)) == 0) return false;
+    if (!filter.useNormalAngle || touch.sensor) return true;
+    foreach (var point in points)
+    {
+        if (point.part == touch.part && point.otherPart == touch.otherPart && !UnityFiltersNormal2D(filter, point.normal)) return true;
+    }
+    return false;
+}
+
+// Unity's ContactFilter2D.SetLayerMask: the filter keeping only what is on the layers.
+UnityContactFilter2D UnityFilterLayers2D(UnityContactFilter2D filter, int layers)
+{
+    mut var set = filter;
+    set.layerMask = layers;
+    set.useLayerMask = true;
+    return set;
+}
+
+// Unity's ContactFilter2D.SetNormalAngle: the filter keeping only what has a normal between the two angles, in
+// degrees, which it keeps in order and within a turn, as Unity's (measured): 0 and 360 where they are a turn
+// apart or more, else as many turns more as bring the larger to 0 or over, or as many less as bring it to 360 or
+// under.
+UnityContactFilter2D UnityFilterNormalAngle2D(UnityContactFilter2D filter, float first, float second)
+{
+    mut float low = Math.Min(first, second);
+    mut float high = Math.Max(first, second);
+    if (high - low >= 360)
+    {
+        low = 0;
+        high = 360;
+    }
+    else if (high < 0)
+    {
+        float turns = Math.Ceil(-high / 360) * 360;
+        low += turns;
+        high += turns;
+    }
+    else if (high > 360)
+    {
+        float turns = Math.Ceil((high - 360) / 360) * 360;
+        low -= turns;
+        high -= turns;
+    }
+    mut var set = filter;
+    set.minNormalAngle = low;
+    set.maxNormalAngle = high;
+    set.useNormalAngle = true;
+    return set;
+}
+
+// Unity's ContactFilter2D.isFiltering: whether it keeps anything out.
+bool UnityFilterOn2D(UnityContactFilter2D filter)
+{
+    return !filter.useTriggers || filter.useLayerMask || filter.useNormalAngle;
+}
+
+// The same of an angle in degrees, which Unity's takes as the normal that way.
+bool UnityFiltersAngle2D(UnityContactFilter2D filter, float angle)
+{
+    float turned = Math.Radians(angle);
+    return UnityFiltersNormal2D(filter, float2(Math.Cos(turned), Math.Sin(turned)));
+}
+
+// Unity's ContactFilter2D.IsFilteringNormalAngle: whether the filter keeps out what has this normal, as Unity's
+// (measured): its angle is its atan2 in degrees, in the range where it, or it a turn more or less, is between
+// the filter's two angles, the larger held to 0 up to 359.9999; out of the range, or in it where the filter says
+// outside.
+bool UnityFiltersNormal2D(UnityContactFilter2D filter, float2 normal)
+{
+    if (!filter.useNormalAngle) return false;
+    float angle = Math.Degrees(Math.Atan2(normal.y, normal.x));
+    float low = Math.Min(filter.minNormalAngle, filter.maxNormalAngle);
+    float high = Math.Clamp(Math.Max(filter.minNormalAngle, filter.maxNormalAngle), 0, 359.9999);
+    bool inside = angle >= low && angle <= high || angle + 360 >= low && angle + 360 <= high || angle - 360 >= low && angle - 360 <= high;
+    return inside == filter.useOutsideNormalAngle;
+}
+
+// The first of what an overlap found, or none.
+Entity UnityFirst2D(List<Entity> found)
+{
+    if (found.count == 0) return default;
+    return found[0];
+}
+
+// Unity's ContactFilter2D.NoFilter: a filter that keeps everything, triggers' too.
+UnityContactFilter2D UnityNoFilter2D()
+{
+    return UnityContactFilter2D { useTriggers = true, layerMask = -1, maxNormalAngle = 359.9999 };
+}
+
+// Unity's Collider2D.Overlap: the colliders that overlap the collider or touch it where it is,
+// a polygon's and an edge's outline with Unity's skin, but none of its own body's, those a ContactFilter2D keeps,
+// into the caller's array or list.
+int UnityOverlap2D(Box2D.Physics physics, Entity collider, UnityContactFilter2D filter, mut List<Entity> into, bool array)
+{
+    physics.Overlaps(collider, out var found, 0.01);
+    mut List<Box2D.Touch> kept = [];
+    foreach (var each in found)
+    {
+        if (UnityFilterKeepsOverlap2D(filter, each)) kept.Add(each);
+    }
+    return UnityFillColliders2D(kept, into, array);
+}
+
+// Unity's Physics2D.OverlapPoint: the first of them.
+Entity UnityOverlapPoint2D(Box2D.Physics physics, float2 point, int layers)
+{
+    return UnityFirst2D(UnityOverlapPointAll2D(physics, point, layers));
+}
+
+// Unity's Physics2D.OverlapPointAll: the entities of the colliders a point is in, or on (a child collider's own).
+List<Entity> UnityOverlapPointAll2D(Box2D.Physics physics, float2 point, int layers)
+{
+    physics.OverlapPointParts(point, out var found, true, UnityQueryFilter2D(layers));
+    return found;
+}
+
+// The way a 2D query of Unity's goes and how far, from its direction and its distance: false for one that
+// goes nowhere, which meets nothing.
+bool UnityQueryAlong2D(float2 direction, float distance, out float2 along, out float reach)
+{
+    along = float2(0, 0);
+    reach = 0;
+    float length = Math.Length(direction);
+    if (!(length > 1.401298E-45) || !(distance > 0)) return false;
+    along = direction / length;
+    reach = distance < 10000 ? distance : 10000;
+    return true;
+}
+
+// Unity's layers as the package's filter: a collider is met where its layer's bit is in the mask, which has no bit
+// past Unity's 32 (a one-way platform's category has one).
+Box2D.QueryFilter UnityQueryFilter2D(int layers)
+{
+    return Box2D.QueryFilter { category = -1, mask = long(layers) & 0xFFFFFFFFL };
+}
+
+// What the package's ray met as Unity's RaycastHit2D, `reach` the length of the whole way. A ray that starts in a
+// collider meets it where it starts, its normal against the way, as Unity's.
+UnityRaycastHit2D UnityRayHit2D(Box2D.RayHit met, float2 origin, float2 along, float reach)
+{
+    mut var hit = UnityRaycastHit2D { entity = met.entity, part = met.part, point = met.point, normal = met.normal, centroid = met.point, distance = met.fraction * reach, fraction = met.fraction };
+    if (met.fraction == 0)
+    {
+        hit.point = origin;
+        hit.centroid = origin;
+        hit.normal = -along;
+    }
+    return hit;
+}
+
+// Unity's RaycastHit2D: the entity of the body met (`transform`), that of its collider (`collider`: a part's,
+// or the body's own), where, the surface there, where the cast's middle was, how far it went, and how much of
+// the way that was.
+struct UnityRaycastHit2D
+{
+    Entity entity;
+    Entity part;
+    float2 point;
+    float2 normal;
+    float2 centroid;
+    float distance;
+    float fraction;
+}
+
+// What the package's cast of a collider's or a body's own shapes met as Unity's RaycastHit2D: the centroid is
+// the body's place moved along to where it met, and the fraction the share of the distance asked, or where that
+// was none (Mathf.Infinity) the distance itself, as Unity's. A cast that starts in a collider meets it there, its
+// normal against the way.
+UnityRaycastHit2D UnityShapeHit2D(Box2D.RayHit met, float2 from, float2 along, float reach, float distance)
+{
+    float gone = met.fraction * reach;
+    mut var hit = UnityRaycastHit2D { entity = met.entity, part = met.part, point = met.point, normal = met.normal, centroid = from + along * gone, distance = gone,
+                                      fraction = distance < 3.4028235E+38 ? gone / distance : gone };
+    if (met.fraction == 0) hit.normal = -along;
+    return hit;
+}
+
+// Unity's IsTouching with a ContactFilter2D, of a collider: whether it touches a collider the filter keeps (that one,
+// where it names one), as the last step left them.
+bool UnityTouchingFiltered2D(Box2D.Physics physics, Entity collider, Entity other, UnityContactFilter2D filter)
+{
+    if (!physics.Touches(collider, out var touches)) return false;
+    physics.Touching(collider, out var points);
+    foreach (var touch in touches)
+    {
+        if ((other == default || touch.otherPart == other) && UnityFilterKeepsTouch2D(filter, touch, points)) return true;
+    }
+    return false;
+}

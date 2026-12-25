@@ -1,0 +1,4 @@
+PCS0069 [Min] >> Seat.Reservations >> IInput >> [Command] >> plain value struct
+PCS0069 [Min] >> SecretPass.PinCode >> Remove it
+PCS0069 [Max] >> SecretPass.Attempts
+PCS0069 [Clamp] >> SecretPass.Level

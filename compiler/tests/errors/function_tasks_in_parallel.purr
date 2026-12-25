@@ -1,0 +1,16 @@
+// expect: a parallel loop can't call 'Soon', which starts 'Later'
+// expect: call it before or after the loop, or use a 'for' loop
+singleton Tally { List<int> scores; }
+scene Main { }
+async void Later()
+{
+    await Wait.Seconds(1);
+}
+void Soon() { Later(); }
+system Rank(mut Tally tally)
+{
+    parallel (var i in tally.scores)
+    {
+        Soon();
+    }
+}

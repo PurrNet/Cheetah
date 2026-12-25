@@ -1,0 +1,184 @@
+// A match for the package's test of a collider's and a body's casts and a
+// collider's ray (casts_test.c, Physics.CastAll and RaycastAll of an entity
+// and a body, PlaceOf, MiddleOf): the colliders Unity's own 2D physics was
+// asked the same of, where they were, with its answers in the test
+// (unity-physics2d, item 2: Unity's Collider2D.Cast and Raycast and
+// Rigidbody2D.Cast).
+
+using Box2D;
+
+scene Main { }
+
+component Caster { } // A kinematic body at (990, 10) with a box a meter across 0.3 over its place...
+component Knob { } // ...and a circle a half across, 2 to the box's right, as its part
+component Trigger { } // A sensor 0.2 wide, its face at 993.4
+component Ignored { } // A wall 0.2 wide on category 4, its face at 993.9
+component Water { } // ...0.1 wide on category 16, its face at 994.15
+component Wall { } // ...a meter wide, its face at 994.5
+component Nothing { } // An entity with no shape
+
+// What was asked in the last tick
+singleton Answers
+{
+    int ticks;
+    // The box's cast to the right, 10 along: its own body's circle passed over
+    int casts;
+    float castFirst;
+    bool castFirstTrigger;
+    float2 castPoint;
+    float2 castNormal;
+    float castLast;
+    bool castLastWall;
+    // ...meeting its siblings: the circle first
+    int siblings;
+    float siblingFirst;
+    bool siblingFirstKnob;
+    // ...to the left: nothing
+    int left;
+    // ...with no sensors: the trigger left out
+    int solids;
+    float solidFirst;
+    // The body's cast: each of its shapes', nearest first
+    int bodyCasts;
+    float bodyFirst;
+    float bodyFifth;
+    float bodyLast;
+    // The box's ray from its middle: its sibling, then the rest
+    int rays;
+    float rayFirst;
+    bool rayFirstKnob;
+    float2 rayPoint;
+    float rayLast;
+    // ...on category 16 alone: the water
+    int wet;
+    float wetFirst;
+    bool wetWater;
+    // The circle's ray to the left: the box
+    int knobRays;
+    float knobRay;
+    bool knobRayCaster;
+    // ...the box's down: nothing
+    int down;
+    // Where they start
+    float2 place;
+    float2 knobPlace;
+    float2 bodyPlace;
+    float2 middle;
+    float2 knobMiddle;
+    // An entity with no shape
+    int nothingCasts;
+    int nothingRays;
+}
+
+singleton Made
+{
+    bool done;
+}
+
+system Arrange(mut Made made)
+{
+    if (made.done) return;
+    made.done = true;
+    var caster = Spawn(Body { type = BodyType.Kinematic, position = float2(990, 10) }, Box { offset = float2(0, 0.3) }, Caster);
+    Spawn(Circle { radius = 0.25, offset = float2(2, 0.3) }, Part { of = caster }, Knob);
+    Spawn(Body { type = BodyType.Static, position = float2(993.5, 10) }, Box { size = float2(0.2, 4), sensor = true }, Trigger);
+    Spawn(Body { type = BodyType.Static, position = float2(994, 10) }, Box { size = float2(0.2, 4) }, CollisionFilter { category = 4 }, Ignored);
+    Spawn(Body { type = BodyType.Static, position = float2(994.2, 10) }, Box { size = float2(0.1, 4) }, CollisionFilter { category = 16 }, Water);
+    Spawn(Body { type = BodyType.Static, position = float2(995, 10) }, Box { size = float2(1, 4) }, Wall);
+    Spawn(Nothing);
+}
+
+// After the step, as a game's system is unless it says otherwise
+system Ask(mut Answers answers, Physics physics, query (Body body, with Caster) casters, query (with Knob) knobs,
+           query (with Nothing) nothings, query (with Trigger) triggers, query (with Water) waters, query (with Wall) walls)
+{
+    mut Entity caster = default;
+    mut Body body = default;
+    foreach (var row in casters)
+    {
+        caster = row.entity;
+        body = row.body;
+    }
+    mut Entity knob = default;
+    foreach (var row in knobs) knob = row.entity;
+    mut Entity nothing = default;
+    foreach (var row in nothings) nothing = row.entity;
+    mut Entity trigger = default;
+    foreach (var row in triggers) trigger = row.entity;
+    mut Entity water = default;
+    foreach (var row in waters) water = row.entity;
+    mut Entity wall = default;
+    foreach (var row in walls) wall = row.entity;
+    if (caster == default) return;
+    answers.ticks += 1;
+
+    physics.CastAll(caster, float2(10, 0), out var cast, false, true);
+    answers.casts = cast.count;
+    if (cast.count > 0)
+    {
+        answers.castFirst = cast[0].fraction;
+        answers.castFirstTrigger = cast[0].part == trigger && cast[0].entity == trigger;
+        answers.castPoint = cast[0].point;
+        answers.castNormal = cast[0].normal;
+        answers.castLast = cast[cast.count - 1].fraction;
+        answers.castLastWall = cast[cast.count - 1].part == wall;
+    }
+    physics.CastAll(caster, float2(10, 0), out var withSiblings, true, true);
+    answers.siblings = withSiblings.count;
+    if (withSiblings.count > 0)
+    {
+        answers.siblingFirst = withSiblings[0].fraction;
+        answers.siblingFirstKnob = withSiblings[0].part == knob && withSiblings[0].entity == caster;
+    }
+    physics.CastAll(caster, float2(-10, 0), out var toLeft, false, true);
+    answers.left = toLeft.count;
+    physics.CastAll(caster, float2(10, 0), out var solid);
+    answers.solids = solid.count;
+    if (solid.count > 0) answers.solidFirst = solid[0].fraction;
+
+    physics.CastAll(body, float2(10, 0), out var bodyCast, true);
+    answers.bodyCasts = bodyCast.count;
+    if (bodyCast.count >= 5)
+    {
+        answers.bodyFirst = bodyCast[0].fraction;
+        answers.bodyFifth = bodyCast[4].fraction;
+        answers.bodyLast = bodyCast[bodyCast.count - 1].fraction;
+    }
+
+    physics.RaycastAll(caster, float2(10, 0), out var rays, true);
+    answers.rays = rays.count;
+    if (rays.count > 0)
+    {
+        answers.rayFirst = rays[0].fraction;
+        answers.rayFirstKnob = rays[0].part == knob && rays[0].entity == caster;
+        answers.rayPoint = rays[0].point;
+        answers.rayLast = rays[rays.count - 1].fraction;
+    }
+    physics.RaycastAll(caster, float2(10, 0), out var wet, true, QueryFilter { mask = 16 });
+    answers.wet = wet.count;
+    if (wet.count > 0)
+    {
+        answers.wetFirst = wet[0].fraction;
+        answers.wetWater = wet[0].part == water;
+    }
+    physics.RaycastAll(knob, float2(-10, 0), out var knobRays, true);
+    answers.knobRays = knobRays.count;
+    if (knobRays.count > 0)
+    {
+        answers.knobRay = knobRays[0].fraction;
+        answers.knobRayCaster = knobRays[0].part == caster;
+    }
+    physics.RaycastAll(caster, float2(0, -10), out var down, true);
+    answers.down = down.count;
+
+    answers.place = physics.PlaceOf(caster);
+    answers.knobPlace = physics.PlaceOf(knob);
+    answers.bodyPlace = physics.PlaceOf(body);
+    answers.middle = physics.MiddleOf(caster);
+    answers.knobMiddle = physics.MiddleOf(knob);
+
+    physics.CastAll(nothing, float2(10, 0), out var nothingCast, true, true);
+    answers.nothingCasts = nothingCast.count;
+    physics.RaycastAll(nothing, float2(10, 0), out var nothingRays, true);
+    answers.nothingRays = nothingRays.count;
+}

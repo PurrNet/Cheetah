@@ -1,0 +1,1355 @@
+## Builds the project's game: its simulated scripts and main scene lowered to Purr (PurrLower), then purr, which checks
+## it (`purr schedule`, a fraction of a second: as a script is saved) or builds it for the runner (`purr unity`: before
+## Play). Every problem comes back as a diagnostic at a script's own line, what's wrong and what to write instead.
+@tool
+class_name PurrBuild
+extends RefCounted
+
+const OUT := "res://.godot/purr"
+## An export's build: kept from export to export, so one with nothing changed compiles nothing
+const RELEASE_OUT := "res://.godot/purr-export"
+const SOURCE := "res://.godot/purr/src"
+const GAME := "game.purr"
+const Shared = preload("res://addons/purr/build/purr_shared.gd")
+const Said = preload("res://addons/purr/build/purr_said.gd")
+var shared := Shared.new()
+var cs_build: PurrBuildCSharp
+## Project Settings > Cheetah > Host Migration: a player takes the match over when its host leaves
+const HOST_MIGRATION := "cheetah/host_migration"
+## Project Settings > Cheetah > Max Players: how many players a match holds (PurrLower.DEFAULT_MAX_PLAYERS by default)
+const MAX_PLAYERS := "cheetah/max_players"
+## Project Settings > Cheetah > Timeout: seconds a silent player stays in the match (PurrLower.DEFAULT_TIMEOUT by default)
+const TIMEOUT := "cheetah/timeout"
+## Project Settings > Cheetah > Max Rewind: historical collider query window in seconds (0 disables history)
+const MAX_REWIND := "cheetah/max_rewind"
+## The autoload that runs the game (PurrRunner), and its script
+const AUTOLOAD := "Purr"
+const RUNNER := "res://addons/purr/runtime/purr_runner.gd"
+
+## {file, line, col, severity ("error", "warning"), code, message, notes: [String]}; file a res:// path where it's
+## the project's, a path on disk where it's purr's own
+var diagnostics: Array[Dictionary] = []
+## What a line of a game that's right costs its function (PurrSchedule.hints), as `diagnostics` has a warning, its
+## severity "hint". Apart from them, so a script's build that stops at any diagnostic isn't stopped by advice
+var hints: Array[Dictionary] = []
+## Each script's text by its path, as the check read it: what a diagnostic's line is of
+var texts := {}
+## What purr printed, whole
+var output := ""
+var ok := false
+var purr_path := ""
+## The addon's own purr is on its way (PurrToolchain): the build wasn't made, and nothing is wrong
+var waiting := false
+## Whether `prepare` (and so `run`) waits for the addon's own purr where it's on its way. An export does, and a build a
+## script makes outside the editor. The editor's Play doesn't: it plays by itself once the purr is here.
+var waits := not Engine.is_editor_hint()
+
+
+## The purr the developer named, and the environment variable that names it: [path, variable], the variable "" for
+## Editor Settings > Cheetah > Purr Path and the path "" for none. What the environment names is for this run, as a build
+## server's or a test's is, so it comes before the setting.
+static func named_purr() -> PackedStringArray:
+	for variable: String in ["PURR_COMMAND", "PURR"]:
+		if OS.get_environment(variable) != "":
+			return [OS.get_environment(variable), variable]
+	if Engine.is_editor_hint() and EditorInterface.get_editor_settings().has_setting("cheetah/purr_path"):
+		return [EditorInterface.get_editor_settings().get_setting("cheetah/purr_path"), ""]
+	return ["", ""]
+
+
+## Where the purr command is: the one the developer named, the addon's own (a released addon's, PurrToolchain: "" until
+## it's fetched), or (only where the addon names none) a purr on the PATH. "" for none, and for a named one of another
+## version than the addon's, which `why` is then given.
+static func find_purr(why := []) -> String:
+	var own: PurrToolchain = PurrToolchain.the()
+	var named := named_purr()
+	if named[0] != "":
+		var other := own.other(named[0], named[1])
+		if other != "":
+			why.append(other)
+			return ""
+		return named[0]
+	# A purr that happens to be on the PATH is another version's: a released addon's own comes first
+	var phase := own.phase
+	if phase != PurrToolchain.Phase.NONE:
+		return own.command() if phase == PurrToolchain.Phase.READY else ""
+	var exe := "purr.exe" if OS.get_name() == "Windows" else "purr"
+	for dir in OS.get_environment("PATH").split(";" if OS.get_name() == "Windows" else ":", false):
+		var p := dir.path_join(exe)
+		if FileAccess.file_exists(p):
+			return p
+	return ""
+
+
+## The project's simulated scripts by language: {"gd": [res:// paths], "cs": [res:// paths]}. A game's simulation is
+## in one of them; scripts that aren't simulated (a HUD, a menu, a view) are in either, and mix freely. Its GDScript is
+## only looked through where it has simulated C# (the GDScript build reads it anyway).
+func simulated_languages() -> Dictionary:
+	var cs := PurrBuildCSharp.find_scripts("res://")
+	var paths := PackedStringArray()
+	if not cs.is_empty():
+		var gd := []
+		_find_scripts("res://", gd)
+		for s in gd:
+			paths.append(s.path)
+	return {"gd": paths, "cs": cs}
+
+
+## What's wrong with a project whose simulation is in both languages, "" for one that isn't
+static func mixed_languages(found: Dictionary) -> String:
+	if found.gd.is_empty() or found.cs.is_empty():
+		return ""
+	return ("Purr: this project has simulated GDScript (%s) and simulated C# (%s), and a game's simulation is written in one "
+		+ "language. Keep the simulated scripts of one language and make the others plain, as a HUD, a menu or a view is (those "
+		+ "mix freely with either, and call the simulation's commands and read its state), or move them to the other "
+		+ "language. A .purr library is reachable from both.") % [_listed(found.gd), _listed(found.cs)]
+
+
+static func _listed(paths: PackedStringArray) -> String:
+	var shown := paths.slice(0, 5)
+	return ", ".join(shown) + ((" and %d more" % (paths.size() - shown.size())) if paths.size() > shown.size() else "")
+
+
+## Which bindings the project's .purr libraries get: C# where it's a .NET project (a .csproj), GDScript where it has a
+## script of its own in GDScript, or isn't a .NET project. Both where both: the libraries are reachable from either.
+func _bindings() -> Dictionary:
+	var csharp := false
+	for file in DirAccess.get_files_at("res://"):
+		if file.get_extension() == "csproj":
+			csharp = true
+	return {"cs": csharp, "gd": not csharp or _has_gd("res://")}
+
+
+## The runner's autoload, `Purr`, which plays the game. The plugin adds it when the editor opens the project; a project set
+## up without the editor (project.godot written by hand, `--import`, then a build from a script) gets it from its first
+## build, so what that build makes runs.
+static func add_autoload() -> void:
+	if ProjectSettings.has_setting("autoload/" + AUTOLOAD):
+		return
+	ProjectSettings.set_setting("autoload/" + AUTOLOAD, "*" + RUNNER)
+	if ProjectSettings.save() != OK:
+		push_error("Purr: can't save project.godot, so the game has no Purr autoload to run it. Add `%s=\"*%s\"` under [autoload] in project.godot." % [AUTOLOAD, RUNNER])
+
+
+func _has_gd(dir: String) -> bool:
+	var d := DirAccess.open(dir)
+	if d == null:
+		return false
+	for file in d.get_files():
+		if file.get_extension() == "gd" and not file.ends_with(".purr.gd"):
+			return true
+	for sub in d.get_directories():
+		if not sub.begins_with(".") and not (dir == "res://" and sub == "addons") and not d.is_link(sub) and _has_gd(dir.path_join(sub)):
+			return true
+	return false
+
+
+# On first import Godot must see the generated class_name scripts before it loads the main scene.
+func import_libraries() -> bool:
+	var exe := find_purr()
+	if exe == "" or not FileAccess.file_exists(exe):
+		return true # The normal build waits for the toolchain.
+	diagnostics.clear()
+	# A C# project's lowering, said as the addon starts rather than after its first `dotnet build`
+	if not PurrBuildCSharp.find_scripts("res://").is_empty() and PurrBuildCSharp.find_purr_cs(exe) == "":
+		_general(PurrBuildCSharp.missing_purr_cs(exe))
+		return false
+	var inputs := shared.discover()
+	var bindings := _bindings()
+	return publish_libraries(shared.check(exe, bindings.cs, inputs, bindings.gd))
+
+
+# No scene access or editor settings on this path. Safe to run on the save worker.
+func check_libraries() -> bool:
+	var found := simulated_languages()
+	var mixed := mixed_languages(found)
+	cs_build = PurrBuildCSharp.new() if mixed == "" and not found.cs.is_empty() else null
+	if mixed != "":
+		shared.error = mixed
+		return false
+	var bindings := _bindings()
+	return shared.check(purr_path, bindings.cs, shared.discover(), bindings.gd)
+
+
+func publish_libraries(checked: bool) -> bool:
+	if checked and shared.publish():
+		return true
+	diagnostics.append_array(shared.problems)
+	if _errors() == 0:
+		_general(shared.error)
+	return false
+
+
+## `full`: build the game for the runner (before Play); otherwise only check it (as a script is saved). `release`: an
+## export's build, optimized and without DEBUG, into its own folder (RELEASE_OUT), so the editor's Play keeps its own.
+## `server`: a dedicated server of the match instead, built by purr alone (no Godot), as the program at that path (its
+## folder holds its .simulation), for `system` ("linux" from any) or this one; Godot games join it with Purr.request(CONNECT, "<address>/0", port)
+func prepare(full: bool, release := false, server := "", system := "") -> Dictionary:
+	var begun := begin(full)
+	if waiting and waits:
+		var own: PurrToolchain = PurrToolchain.the()
+		while own.phase == PurrToolchain.Phase.FETCHING:
+			OS.delay_msec(50)
+		waiting = false
+		if own.phase == PurrToolchain.Phase.FAILED:
+			_general("Purr: " + own.words())
+			return {"ok": false, "waiting": false}
+		begun = begin(full)
+	if not begun or not publish_libraries(check_libraries()):
+		return {"ok": false, "waiting": waiting}
+	if cs_build != null and not compile_csharp(PurrBuildCSharp.find_purr_cs(purr_path), release):
+		return {"ok": false}
+	return bake(full, release, server, system)
+
+
+## A build in this process failed and said why: the runner started after it (a script's `godot --script` run that builds,
+## then quits) has nothing to add about the game that isn't there (runtime/purr_runner.gd)
+const FAILED_MARK := &"purr_build_failed"
+
+
+func begin(full: bool) -> bool:
+	_full = full
+	_debug_inputs.clear()
+	diagnostics.clear()
+	hints.clear()
+	texts.clear()
+	output = ""
+	ok = false
+	waiting = false
+	var why := []
+	purr_path = find_purr(why)
+	if not why.is_empty():
+		_general("Purr: " + why[0])
+		return false
+	var own: PurrToolchain = PurrToolchain.the()
+	if purr_path == "" and own.phase != PurrToolchain.Phase.NONE:
+		# On its way: nothing is wrong, and the game is built when it's here (a Play pressed meanwhile plays then)
+		if full or own.phase != PurrToolchain.Phase.FAILED:
+			own.begin()
+		var phase := own.phase
+		waiting = phase == PurrToolchain.Phase.FETCHING
+		if waiting:
+			return false
+		if phase != PurrToolchain.Phase.READY:
+			_general("Purr: " + own.words())
+			return false
+		purr_path = own.command()
+	if purr_path == "" or not FileAccess.file_exists(purr_path):
+		_general("Purr: can't find the purr command%s, which builds the game. Set Editor Settings > Cheetah > Purr Path to purr%s." % [
+			(" at " + purr_path) if purr_path != "" else "", ".exe" if OS.get_name() == "Windows" else ""])
+		return false
+	return true
+
+
+func compile_csharp(exe: String, release := false) -> bool:
+	if _full and not release:
+		_debug_inputs = _sources(true)
+	var before := _csharp_texts()
+	var compiled := cs_build.compile_scripts(exe, purr_path, RELEASE_OUT if release else OUT, SOURCE)
+	var after := _csharp_texts()
+	for path in before:   # purr-cs read the files itself in between: one that changed meanwhile may be either
+		if after.get(path) == before[path]:
+			texts[path] = before[path]
+	if compiled:
+		return true
+	diagnostics.append_array(cs_build.diagnostics)
+	output = cs_build.output
+	return false
+
+
+static func _csharp_texts() -> Dictionary:
+	var paths := PackedStringArray()
+	PurrBuildCSharp._walk_cs("res://", null, paths)
+	var out := {}
+	for path in paths:
+		out[path] = FileAccess.get_file_as_string(path)
+	return out
+
+
+const INPUTS := OUT + "/simulation-inputs.json"
+var _full := false
+var _debug_inputs := {}
+
+
+# C# partial classes and helpers can contribute without any simulation attribute.
+# GDScript tests and views, in contrast, are outside the simulated script set.
+func _sources(compiling_csharp := false) -> Dictionary:
+	var inputs := {}
+	var csharp := compiling_csharp or not PurrBuildCSharp.find_scripts().is_empty()
+	if not compiling_csharp:
+		var scripts := []
+		var all := []
+		_find_scripts("res://", scripts, null, all)
+		if not csharp:
+			scripts.append_array(_events_scripts(all))
+		for script in scripts:
+			inputs[script.path] = script.text.sha256_text()
+	if csharp:
+		var cs := PackedStringArray()
+		PurrBuildCSharp._walk_cs("res://", null, cs)
+		for path in cs:
+			inputs[path] = FileAccess.get_sha256(path)
+	_library_inputs(inputs)
+	return inputs
+
+
+static func _library_inputs(inputs: Dictionary) -> void:
+	var libraries := Shared.new()
+	for path in libraries.discover().values():
+		inputs[path] = FileAccess.get_sha256(path)
+	if libraries.has_packages:
+		inputs[Shared.MANIFEST] = FileAccess.get_sha256(Shared.MANIFEST)
+		for path in libraries._dependencies():
+			inputs[path] = FileAccess.get_sha256(path) if FileAccess.file_exists(path) else ""
+
+
+static func _resource(inputs: Dictionary, reference: String) -> void:
+	var path := reference.get_slice("::", 0)
+	if path.begins_with("uid://"):
+		var uid := ResourceUID.text_to_id(path)
+		path = ResourceUID.get_id_path(uid) if ResourceUID.has_id(uid) else reference.get_slice("::", 2)
+	if path == "" or inputs.has(path) or path.get_extension() not in ["tscn", "scn", "tres", "res"]:
+		return
+	inputs[path] = FileAccess.get_sha256(path) if FileAccess.file_exists(path) else ""
+	if FileAccess.file_exists(path):
+		for dependency in ResourceLoader.get_dependencies(path):
+			_resource(inputs, dependency)
+
+
+static func _main_input(inputs: Dictionary) -> void:
+	var main := str(ProjectSettings.get_setting("application/run/main_scene", ""))
+	inputs["application/run/main_scene"] = main
+	_resource(inputs, main)
+
+
+static func _baked_inputs(inputs: Dictionary) -> void:
+	var data: Variant = JSON.parse_string(FileAccess.get_file_as_string(OUT + "/godot.json"))
+	if data is Dictionary:
+		for key in ["scenes", "levels"]:
+			for entry in data.get(key, []):
+				_resource(inputs, str(entry.get("path", "")))
+
+
+func stale_input() -> String:
+	if not FileAccess.file_exists(INPUTS):
+		return "missing simulation input record" if FileAccess.file_exists(OUT + "/schema.json") else ""
+	var saved: Variant = JSON.parse_string(FileAccess.get_file_as_string(INPUTS))
+	if not saved is Dictionary or not saved.has("application/run/main_scene"):
+		return "invalid simulation input record"
+	var current := _sources()
+	_main_input(current)
+	_baked_inputs(current)
+	for path in saved:
+		if current.get(path) != saved[path]:
+			return str(path)
+	for path in current:
+		if not saved.has(path):
+			return str(path)
+	return ""
+
+
+var dev_export := false
+## An export's: the folder purr puts what a player ships in, every library the game links too (PurrExport)
+var ships := ""
+
+
+func bake(full: bool, release := false, server := "", system := "") -> Dictionary:
+	var debug_client := full and not release and server == ""
+	if debug_client:
+		if cs_build == null:
+			_library_inputs(_debug_inputs)
+		_main_input(_debug_inputs)
+	else:
+		_debug_inputs.clear()
+	var lower: PurrLower = null
+	if cs_build != null:
+		if not cs_build.bake(RELEASE_OUT if release else OUT, SOURCE):
+			diagnostics.append_array(cs_build.diagnostics)
+			return {"ok": false}
+		diagnostics.append_array(cs_build.diagnostics.filter(func(d: Dictionary) -> bool: return d.severity == "warning"))
+	else:
+		lower = lower_project()
+		if lower == null:
+			return {"ok": false}
+	if debug_client:
+		_baked_inputs(_debug_inputs)
+	var src := ProjectSettings.globalize_path(SOURCE)
+	var out := ProjectSettings.globalize_path(RELEASE_OUT if release else OUT)
+	# A check leaves the schedule too, as a build does: what a line costs its function is said as the script is saved
+	var args: PackedStringArray = ["unity", src, "-o", out] if full \
+		else ["schedule", src, "--json", "--write", ProjectSettings.globalize_path(PurrSchedule.FILE)]
+	if server != "":
+		args = ["build", src, "--server", "--embedded-clients", "-o", server]
+		if PurrTargets.flag(system) != "":
+			args.append(PurrTargets.flag(system))
+	args.append_array(shared.project_args())
+	if full and (not release or dev_export):
+		args.append("--dev")
+	if full and release:
+		args.append("--release")
+	if full and ships != "":
+		args.append_array(["--staged", ships])
+	return {"ok": true, "purr_path": purr_path, "args": args, "lower": lower}
+
+
+## Runs purr and waits: {code, messages, output} (purr_said.gd). No scene or editor call: safe on a worker thread.
+static func invoke_purr(exe: String, args: PackedStringArray) -> Dictionary:
+	return Said.run(exe, args)
+
+
+## What the game just built was made of, as `purr register` takes it for the file its Consensus matches are watched with:
+## {purr, args}. The same for every system.
+func replay_source(dev: bool) -> Dictionary:
+	var args: PackedStringArray = ["--replay", ProjectSettings.globalize_path(SOURCE)]
+	args.append_array(shared.project_args())
+	if dev:
+		args.append("--dev")
+	return {"purr": purr_path, "args": args}
+
+
+## Finishes a build on the main thread after `invoke_purr` completes: what purr said, as diagnostics.
+func finish(res: Dictionary, lower: PurrLower, args: PackedStringArray) -> bool:
+	var code: int = int(res.get("code", -1))
+	output = str(res.get("output", ""))
+	for said in res.get("messages", []):
+		diagnostics.append(Said.problem(said, lower != null))
+	if code == -1:
+		_general("Purr: couldn't start %s. Check that it's a purr for this system and that you may run it." % purr_path)
+		return false
+	if code != 0 and _errors() == 0:
+		# `purr unity` is the command that builds a host's game, Godot's too: the developer is told of the build
+		_general("Purr: building the game failed (purr %s, code %d):\n%s" % [args[0], code, output.strip_edges()])
+	var authenticator := PurrAuthentication.named()
+	var why := PurrAuthentication.problem(authenticator) if authenticator != "" else ""
+	if why != "":
+		_general(why)
+	ok = code == 0 and why == ""
+	if code == 0:   # by the schedule this wrote: none beside a release or a server
+		var schedule: String = PurrSchedule.FILE if args[0] == "schedule" else args[args.find("-o") + 1].path_join("schedule.json")
+		hints.append_array(PurrSchedule.hints(schedule))
+		if cs_build != null:
+			PurrSchedule.write_ide(schedule)
+	if ok and not _debug_inputs.is_empty():
+		ok = _write(INPUTS, JSON.stringify(_debug_inputs))
+	return ok
+
+
+func run(full: bool, release := false, server := "", system := "") -> bool:
+	add_autoload()
+	# SceneTree._initialize runs before the autoload enters the tree, even when the script quits there.
+	if full and server == "" and not Engine.is_editor_hint():
+		var tree := Engine.get_main_loop() as SceneTree
+		if tree != null and not tree.root.is_inside_tree():
+			tree.set_meta(&"purr_initial_build", true)
+	var built := _run(full, release, server, system)
+	if not built and not waiting and not Engine.is_editor_hint():
+		Engine.set_meta(FAILED_MARK, true)
+	elif built and full and server == "" and Engine.has_meta(FAILED_MARK):
+		Engine.remove_meta(FAILED_MARK)
+	return built
+
+
+func _run(full: bool, release: bool, server: String, system: String) -> bool:
+	var plan := prepare(full, release, server, system)
+	if not plan.get("ok", false):
+		return false
+	var res := invoke_purr(plan.purr_path, plan.args)
+	if not finish(res, plan.lower, plan.args):
+		return false
+	if server != "":
+		var auth := PurrServerAuth.new()
+		if not auth.publish(server, release, system, purr_path):
+			diagnostics.append_array(auth.problems)
+			ok = false
+	return ok
+
+
+## Lowers every simulated script and the main scene into res://.godot/purr/src: the lowering, or null after saying
+## what's wrong
+func lower_project() -> PurrLower:
+	var errors_before := _errors()
+	var scripts := []
+	var lower := PurrLower.new()
+	var all := []
+	_find_scripts("res://", scripts, lower.plain_scripts, all)
+	for script in all:
+		texts[script.path] = script.text
+	var scene := _main_scene(scripts)
+	lower.shared_types = shared.types
+	lower.shared_helpers = shared.helpers
+	var actions := {}
+	for p in ProjectSettings.get_property_list():
+		var name: String = p.name
+		if name.begins_with("input/"):
+			var v = ProjectSettings.get_setting(name)
+			if typeof(v) == TYPE_DICTIONARY and v.has("events"):
+				actions[name.substr(6)] = v   # {deadzone, events}
+	var title: String = ProjectSettings.get_setting("application/config/name", "Game")
+	var simulated := _simulated_paths(scripts)
+	lower.scene_reader = func(path: String) -> Dictionary: return _scene_root(path, simulated)
+	# A scene simulated code changes to: its nodes as the main scene's
+	lower.main_scene = ProjectSettings.get_setting("application/run/main_scene", "")
+	lower.level_reader = func(path: String): return _scene_nodes(path, simulated)
+	var simulated_in := func(_root: Node) -> Dictionary: return simulated
+	lower.levels_finder = func() -> Array: return _level_scenes(simulated_in)
+	lower.gravity = gravity_3d()
+	lower.gravity_2d = (ProjectSettings.get_setting("physics/2d/default_gravity_vector", Vector2.DOWN) as Vector2) * \
+		float(ProjectSettings.get_setting("physics/2d/default_gravity", 980.0))
+	lower.host_migration = ProjectSettings.get_setting(PurrBuild.HOST_MIGRATION, false)
+	lower.max_players = maxi(int(ProjectSettings.get_setting(PurrBuild.MAX_PLAYERS, PurrLower.DEFAULT_MAX_PLAYERS)), 1)
+	lower.timeout = int(ProjectSettings.get_setting(PurrBuild.TIMEOUT, PurrLower.DEFAULT_TIMEOUT))
+	lower.max_rewind = float(ProjectSettings.get_setting(PurrBuild.MAX_REWIND, 0.0))
+	lower.events_scripts = _events_scripts(all)
+	if not _debug_inputs.is_empty():
+		for script in scripts + lower.events_scripts:
+			_debug_inputs[script.path] = script.text.sha256_text()
+	lower.lower(scripts, scene, actions, title)
+	var has_other_errors := false
+	for e in lower.errors:
+		if e.code != "PGD0063":
+			has_other_errors = true
+			break
+	for e in lower.errors:
+		if has_other_errors and e.code == "PGD0063":
+			continue
+		var message: String = e.message
+		if e.code == "PGD0063":
+			var outside := outside_match(_level_scenes(simulated_in), lower.main_scene, lower.levels.map(func(l: Dictionary) -> String: return l.path))
+			if outside != "":
+				message = "The match has no scene with this class at its root. " + outside
+		diagnostics.append({"file": e.file, "line": e.line, "col": e.col, "severity": "error", "code": e.code,
+			"message": message, "notes": []})
+	for w in lower.warnings:
+		diagnostics.append({"file": w.file, "line": w.line, "col": w.col, "severity": "warning", "code": w.code,
+			"message": w.message, "notes": []})
+	if not lower.errors.is_empty() or _errors() > errors_before:   # or a scene's node in the wrong place
+		return null
+	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(SOURCE))
+	var cs_scene := SOURCE.path_join("scene.purr")
+	if FileAccess.file_exists(cs_scene):
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(cs_scene))
+	var unwritten := write_meshes(lower.mesh_files, SOURCE)
+	if unwritten != "":
+		_general(unwritten)
+		return null
+	if not _write(SOURCE.path_join(GAME), lower.text):
+		return null
+	unwritten = PurrBuildAnimator.write(lower.baked_animators.values(), SOURCE, "godot", lower.animator_players, lower.animator_uses, lower.clip_events())
+	if unwritten != "":
+		_general(unwritten)
+		return null
+	# Where each of its lines came from, which purr puts in the C's #line: a native debugger (Visual Studio, Rider,
+	# VS Code) attached to Godot stops on the GDScript's lines
+	if not _write(SOURCE.path_join(GAME + ".map"), PurrLineMap.text(lower.lines, lower.host_names())):
+		return null
+	# purr adds the built-in packages the match names; an older version of the addon listed them here
+	var packages := SOURCE.path_join("purr.packages")
+	if FileAccess.file_exists(packages):
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(packages))
+	_write(OUT.path_join("godot.json"), JSON.stringify({"scene": ProjectSettings.get_setting("application/run/main_scene", ""),
+		"nodes": lower.nodes, "scenes": lower.scenes, "levels": _levels_shown(lower.levels), "components": lower.components, "views": lower.views, "system_views": lower.system_views,
+		"screen": lower.screen_sampler()}, "  "))
+	return lower
+
+
+## A file whose bytes are `text`'s is left alone: purr knows an unchanged game by its files' times.
+func _write(path: String, text: String) -> bool:
+	if FileAccess.file_exists(path) and FileAccess.get_file_as_bytes(path) == text.to_utf8_buffer():
+		return true
+	var f := FileAccess.open(path, FileAccess.WRITE)
+	if f == null:
+		_general("Purr: can't write %s: %s." % [path, error_string(FileAccess.get_open_error())])
+		return false
+	f.store_string(text)
+	f.close()
+	return true
+
+
+## The big meshes and height maps a lowering names (PurrLower.mesh_files), each a file of `source`/meshes, and no others left there. A
+## name is its bytes' hash, so one that's there whole is left as it is. What went wrong, or ""
+static func write_meshes(files: Dictionary, source: String) -> String:
+	var folder := source.path_join("meshes")
+	if not files.is_empty():
+		DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(folder))
+	for file: String in files:
+		var path := folder.path_join(file)
+		var bytes: PackedByteArray = files[file]
+		var had := FileAccess.open(path, FileAccess.READ)
+		if had != null and had.get_length() == bytes.size():
+			continue
+		had = null   # Closed, or Windows won't have it written
+		var f := FileAccess.open(path, FileAccess.WRITE)
+		if f == null:
+			return "Purr: can't write %s: %s. Close what has it open, and build again." % [path, error_string(FileAccess.get_open_error())]
+		f.store_buffer(bytes)
+		var err := f.get_error()
+		f.close()
+		if err != OK:
+			DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
+			return "Purr: can't write all of %s: %s. Check the disk has room, and build again." % [path, error_string(err)]
+	if DirAccess.dir_exists_absolute(ProjectSettings.globalize_path(folder)):
+		for file in DirAccess.get_files_at(folder):
+			if file.get_extension() in ["mesh", "terrain"] and not files.has(file):
+				DirAccess.remove_absolute(ProjectSettings.globalize_path(folder.path_join(file)))
+	return ""
+
+
+func _general(message: String) -> void:
+	diagnostics.append({"file": "", "line": 0, "col": 0, "severity": "error", "code": "", "message": message, "notes": []})
+
+
+func _errors() -> int:
+	var n := 0
+	for d in diagnostics:
+		if d.severity == "error":
+			n += 1
+	return n
+
+
+const SIMULATED_SCRIPT := "(?m)^extends\\s+(SimulatedIdentity|SimulatedIdentity2D|SimulatedComponent|SimulatedSystem|SimulatedInput|SimulatedRigidBody3D|SimulatedVehicleBody3D|SimulatedAnimatableBody3D|SimulatedCharacterBody3D|SimulatedArea3D|SimulatedRigidBody2D|SimulatedAnimatableBody2D|SimulatedCharacterBody2D|SimulatedArea2D)\\b"
+
+
+const EXTENDS := "(?m)^extends\\s+(\\w+|\"[^\"]+\")"
+const CLASS_NAME := "(?m)^class_name\\s+(\\w+)"
+
+
+# The project's simulated scripts: every .gd outside addons/ and .godot/ that extends a Simulated base, or a script
+# that does (`extends Enemy`, `extends "res://enemy.gd"`), however far down. `plain` takes possible worker calls
+# and physics reads in the remaining scripts (PurrLower.plain_scripts).
+# `all` is given every script, as read.
+func _find_scripts(dir: String, out: Array, plain = null, all := []) -> void:
+	_gd_files(dir, all)
+	var base := RegEx.create_from_string(SIMULATED_SCRIPT)
+	var called := RegEx.create_from_string(CLASS_NAME)
+	var extended := RegEx.create_from_string(EXTENDS)
+	var simulated := {}   # path: true
+	var names := {}       # class name: path
+	for s in all:
+		if base.search(s.text):
+			simulated[s.path] = true
+		var m := called.search(s.text)
+		names[m.get_string(1) if m else ""] = s.path
+	var found := true
+	while found:
+		found = false
+		for s in all:
+			if simulated.has(s.path):
+				continue
+			var m := extended.search(s.text)
+			if m == null:
+				continue
+			var parent := m.get_string(1)
+			var path: String = parent.trim_prefix("\"").trim_suffix("\"") if parent.begins_with("\"") else names.get(parent, "")
+			if simulated.has(path):
+				simulated[s.path] = true
+				found = true
+	for s in all:
+		if simulated.has(s.path):
+			out.append(s)
+		elif plain != null and (s.text.contains("worker") or s.text.contains("native") or PurrLower.has_physics_read(s.text)):
+			plain.append(s)
+
+
+# The project's events autoloads: each script that extends SimulatedEvents, with the name Project Settings' Autoload
+# gives it ("" where it isn't one, which the lowering says). `all` is every script, as _find_scripts read them.
+func _events_scripts(all: Array) -> Array:
+	var autoloads := {}   # path: name
+	for p in ProjectSettings.get_property_list():
+		var name: String = p.name
+		if name.begins_with("autoload/"):
+			autoloads[str(ProjectSettings.get_setting(name)).trim_prefix("*")] = name.substr(9)
+	var extended := RegEx.create_from_string(EXTENDS)
+	var out := []
+	for s in all:
+		var m := extended.search(s.text)
+		if m and m.get_string(1) == "SimulatedEvents":
+			out.append({"path": s.path, "text": s.text, "autoload": autoloads.get(s.path, "")})
+	return out
+
+
+func _gd_files(dir: String, out: Array) -> void:
+	var d := DirAccess.open(dir)
+	if d == null:
+		return
+	for sub in d.get_directories():
+		if sub.begins_with(".") or (dir == "res://" and sub == "addons") or d.is_link(sub):
+			continue
+		_gd_files(dir.path_join(sub), out)
+	for file in d.get_files():
+		if file.get_extension() == "gd":
+			var path := dir.path_join(file)
+			out.append({"path": path, "text": FileAccess.get_file_as_string(path)})
+
+
+## Whether a script is simulated: it extends a Simulated base, itself or through the scripts it extends
+static func is_simulated(script: Script) -> bool:
+	var s := script
+	while s:
+		var g := s.get_global_name()
+		if g in PurrLower.BASES or g == "SimulatedSystem":
+			return s != script
+		s = s.get_base_script()
+	return false
+
+
+## Whether a script extends `SimulatedComponent` (directly or transitively)
+static func is_component_script(script: Script) -> bool:
+	var s := script
+	while s:
+		if s.get_global_name() == "SimulatedComponent":
+			return s != script
+		s = s.get_base_script()
+	return false
+
+
+## Whether a script extends `SimulatedSystem` (directly or transitively)
+static func is_system_script(script: Script) -> bool:
+	var s := script
+	while s:
+		if s.get_global_name() == "SimulatedSystem":
+			return s != script
+		s = s.get_base_script()
+	return false
+
+
+static func _simulated_paths(scripts: Array) -> Dictionary:
+	var simulated := {}
+	var names := {}
+	var comp_re := RegEx.create_from_string("(?m)^extends\\s+SimulatedComponent\\b")
+	var sys_re := RegEx.create_from_string("(?m)^extends\\s+SimulatedSystem\\b")
+	var ext_re := RegEx.create_from_string(EXTENDS)
+	var cls_re := RegEx.create_from_string(CLASS_NAME)
+	for s in scripts:
+		var text: String = s.get("text", "")
+		if comp_re.search(text):
+			simulated[s.path] = "component"
+		elif sys_re.search(text):
+			simulated[s.path] = "system"
+		else:
+			simulated[s.path] = true
+		var m := cls_re.search(text)
+		if m:
+			names[m.get_string(1)] = s.path
+	# Propagate `component` kind through subclass chains (`extends Health` where `Health extends SimulatedComponent`)
+	var changed := true
+	while changed:
+		changed = false
+		for s in scripts:
+			if typeof(simulated.get(s.path)) != TYPE_BOOL:
+				continue
+			var m := ext_re.search(s.get("text", ""))
+			if m == null:
+				continue
+			var parent := m.get_string(1)
+			var ppath: String = parent.trim_prefix("\"").trim_suffix("\"") if parent.begins_with("\"") else names.get(parent, "")
+			if typeof(simulated.get(ppath)) == TYPE_STRING and simulated.get(ppath) == "component":
+				simulated[s.path] = "component"
+				changed = true
+	return simulated
+
+
+# The main scene's nodes the match has, as the scene places them: those that carry a simulated script, and the static
+# bodies (scenery, whatever their script)
+func _main_scene(scripts: Array) -> Array:
+	var found = _scene_nodes(ProjectSettings.get_setting("application/run/main_scene", ""), _simulated_paths(scripts))
+	return found if found != null else []
+
+
+## A scene's nodes the match has, as the scene places them (the main scene's, or a level's simulated code changes to);
+## null where there's no scene at `path`
+func _scene_nodes(path: String, simulated: Dictionary):
+	if path == "" or not ResourceLoader.exists(path):
+		return null
+	var packed := load(path) as PackedScene
+	if packed == null:
+		return null
+	var root := packed.instantiate(PackedScene.GEN_EDIT_STATE_DISABLED)
+	var out := []
+	_walk(root, root, simulated, out)
+	_record_unresolved_links(packed, out)
+	free_instance(root)
+	return out
+
+
+## Frees a scene the build instantiated to read, with the nodes its scripts made as their fields' first values
+## (`var hud := Label.new()`) and never put under it: nothing else frees those, and they'd be leaked at exit
+static func free_instance(root: Node) -> void:
+	var made: Array[Node] = []
+	_made_by_fields(root, root, made, {})
+	root.free()
+	for n in made:
+		if is_instance_valid(n):
+			n.free()
+
+
+static func _made_by_fields(root: Node, node: Node, made: Array[Node], inspection: Dictionary) -> void:
+	var script := node.get_script() as Script
+	if script != null:
+		if script.is_class("CSharpScript") and script.can_instantiate():
+			if not inspection.has("bridge"):
+				inspection.bridge = null
+				var bridge := load("res://addons/purr/csharp/PurrCSharpGlobals.cs") as Script
+				if bridge != null and bridge.can_instantiate():
+					var globals: Object = bridge.new()
+					if globals.has_method(&"_PurrBuildControls"):
+						inspection.bridge = globals
+			if inspection.bridge != null:
+				for control: Node in inspection.bridge.call(&"_PurrBuildControls", node):
+					_collect_unparented(root, control, made, inspection)
+		for p in node.get_property_list():
+			if p.usage & PROPERTY_USAGE_SCRIPT_VARIABLE and (p.type == TYPE_OBJECT or p.type == TYPE_ARRAY):
+				var value: Variant = node.get(p.name)
+				for v: Variant in (value if value is Array else [value]):
+					if v is Node and is_instance_valid(v):
+						_collect_unparented(root, v, made, inspection)
+	for child in node.get_children():
+		_made_by_fields(root, child, made, inspection)
+
+
+static func _collect_unparented(root: Node, node: Node, made: Array[Node], inspection: Dictionary) -> void:
+	if node != root and node.get_parent() == null and not made.has(node):
+		made.append(node)
+		_made_by_fields(root, node, made, inspection)
+
+
+## What to do about the scenes with simulated nodes (`found`) that the match doesn't have, neither the main scene nor one
+## of its `levels`: a menu is the main scene, and only plain code opens the level. "" where it has them all
+static func outside_match(found: Array, main: String, levels: Array, change := "get_tree().change_scene_to_file") -> String:
+	var outside := found.filter(func(path: String) -> bool: return path != main and path not in levels)
+	if outside.is_empty():
+		return ""
+	return "The match starts with the main scene (%s) and has the scenes simulated code changes to: %s has simulated nodes and isn't one of them. Make it the main scene, with any menu over it, or change to it in simulated code (%s)." % [
+		main, " or ".join(outside), change]
+
+
+# The project's scenes a change to a path worked out as the game runs may load: each one with a node of the match whose
+# root isn't a simulated node (that's a scene code instantiates). Godot has no list of a game's levels, as
+# Unity's Build Settings is one. `simulated_in`: the simulated scripts of a scene's nodes, of its root
+func _level_scenes(simulated_in: Callable) -> Array:
+	var paths := []
+	_scene_files("res://", paths)
+	var out := []
+	for path in paths:
+		var packed := load(path) as PackedScene
+		if packed == null:
+			continue
+		var root := packed.instantiate(PackedScene.GEN_EDIT_STATE_DISABLED)
+		var simulated: Dictionary = simulated_in.call(root)
+		var script := root.get_script() as Script
+		var plain := script == null or not simulated.has(script.resource_path)
+		var some := []
+		if plain:
+			var said := diagnostics.size()
+			_walk(root, root, simulated, some)
+			diagnostics.resize(said)   # a stray component is said when the level is read for the build, not here too
+		free_instance(root)
+		if plain and some.any(func(n: Dictionary) -> bool: return n.get("class", "") != "" or not n.get("components", []).is_empty()):
+			out.append(path)
+	return out
+
+
+func _scene_files(dir: String, out: Array) -> void:
+	var d := DirAccess.open(dir)
+	if d == null:
+		return
+	for sub in d.get_directories():
+		if sub.begins_with(".") or (dir == "res://" and sub == "addons") or d.is_link(sub):
+			continue
+		_scene_files(dir.path_join(sub), out)
+	for file in d.get_files():
+		if file.get_extension() == "tscn":
+			out.append(dir.path_join(file))
+
+
+# What the runner needs of each level (godot.json's `levels`, PurrRunner._show_level): its path, and its nodes and
+# components as the main scene's are listed
+static func _levels_shown(levels: Array) -> Array:
+	return levels.map(func(l: Dictionary) -> Dictionary: return {"path": l.path, "nodes": l.nodes, "components": l.components})
+
+
+func _walk(root: Node, node: Node, simulated: Dictionary, out: Array, above := {}) -> void:
+	if _is_component_node(node, simulated) and (above.is_empty() or above.has("joint")):
+		_stray_component(root, node)
+	var d := describe(root, node, simulated)
+	if not d.is_empty():
+		out.append(d)
+		out.append_array(d.get("more", []))   # a TileMapLayer's other physics layers, each a body of its own
+		d.erase("more")
+	for child in node.get_children():
+		_walk(root, child, simulated, out, d)
+
+
+# Whether a node's script is a SimulatedComponent's
+static func _is_component_node(node: Node, simulated: Dictionary) -> bool:
+	var script := node.get_script() as Script
+	if script == null:
+		return false
+	var kind = simulated.get(script.resource_path)
+	return (typeof(kind) == TYPE_STRING and kind == "component") or is_component_script(script)
+
+
+# A SimulatedComponent whose parent the match has no entity for: its fields would go nowhere
+func _stray_component(root: Node, node: Node) -> void:
+	var where := root.scene_file_path if root.scene_file_path != "" else str(ProjectSettings.get_setting("application/run/main_scene", ""))
+	var cls := (node.get_script() as Script).get_global_name()
+	diagnostics.append({"file": where, "line": 0, "col": 0, "severity": "error", "code": "",
+		"message": "Purr: %s (%s, a SimulatedComponent) isn't right under a simulated node, whose entity its fields go on. Move it under the simulated node or body it belongs to, in %s." % [
+			str(root.get_path_to(node)), cls if cls != "" else node.get_script().resource_path.get_file(), where], "notes": []})
+
+
+# A scene code instantiates: its root, described as a node of the main scene is
+func _scene_root(path: String, simulated: Dictionary) -> Dictionary:
+	var packed := load(path) as PackedScene if ResourceLoader.exists(path) else null
+	if packed == null:
+		return {}
+	var root := packed.instantiate(PackedScene.GEN_EDIT_STATE_DISABLED)
+	if _is_component_node(root, simulated):
+		_stray_component(root, root)
+	var d := describe(root, root, simulated)
+	if not d.is_empty():
+		# Its nodes under the root the match has (bodies, simulated nodes, joints), each placed in the root's own frame,
+		# as code puts the root where it wants it
+		var nested := []
+		for child in root.get_children():
+			_walk(root, child, simulated, nested, d)
+		from_root(root, nested)
+		d["nested"] = nested
+		_record_unresolved_links(packed, [d] + nested)
+	free_instance(root)
+	return d
+
+
+## What is under a scene's root (nodes and joints as `describe` says them), put from the root's own place and turn, which
+## code that makes the scene sets. As far from it as they are shown: its scale is in that
+static func from_root(root: Node, nodes: Array) -> void:
+	for n: Dictionary in nodes:
+		var at: Dictionary = n.get("joint", n)
+		if at.get("flat", false):
+			if root is Node2D:
+				PurrBuild2D.put_from(PurrBuild2D.from_root(root as Node2D), at)
+		elif root is Node3D:
+			var turned := (root as Node3D).transform.basis.get_rotation_quaternion()
+			at.position = turned.inverse() * ((at.position as Vector3) - (root as Node3D).position)
+			at.rotation = turned.inverse() * (at.rotation as Quaternion)
+
+
+# A hand-written scene can store a NodePath but omit the node_paths entry Godot needs to resolve it.
+# Keep only explicit, nonempty paths where the instantiated field is null. The lowering knows which
+# fields are exported simulated node references (including those declared by an ancestor).
+static func _record_unresolved_links(packed: PackedScene, nodes: Array) -> void:
+	var slots := {}
+	for n in nodes:
+		for holder in [n] + n.get("components", []):
+			for name in holder.get("fields", {}):
+				if holder.fields[name] == null:
+					if not slots.has(holder.path):
+						slots[holder.path] = {}
+					slots[holder.path][name] = holder
+	for link in unresolved_links(packed, slots):
+		var holder: Dictionary = slots[link.path][link.field]
+		if not holder.has("unresolved_links"):
+			holder["unresolved_links"] = {}
+		holder.unresolved_links[link.field] = link.target
+
+
+## Both bakes supply null slots keyed by node path and field name. No assignment means an optional reference.
+static func unresolved_links(packed: PackedScene, slots: Dictionary) -> Array:
+	var out := []
+	if slots.is_empty():
+		return out
+	var state := packed.get_state()
+	for i in state.get_node_count():
+		var path := str(state.get_node_path(i)).trim_prefix("./")
+		if not slots.has(path):
+			continue
+		for j in state.get_node_property_count(i):
+			var name := str(state.get_node_property_name(i, j))
+			if not slots[path].has(name):
+				continue
+			var value = state.get_node_property_value(i, j)
+			if value is NodePath and not value.is_empty():
+				out.append({"path": path, "field": name, "target": str(value)})
+	return out
+
+
+## What the match has of a node: {path, class ("" for scenery), fields, position, rotation, scale (in the world), body
+## ({} for none: {type, mass, ..., locks, shapes})}; {} for a node the match hasn't. `lost`: what's wrong with a
+## simulated script on a node that can't have one (lost_script)
+static func describe(root: Node, node: Node, simulated: Dictionary) -> Dictionary:
+	var d := _describe(root, node, simulated)
+	var script := node.get_script() as Script
+	if script == null or not no_script(node):
+		return d
+	var kind = simulated.get(script.resource_path)
+	if typeof(kind) != TYPE_BOOL or not kind:
+		return d
+	if d.is_empty():   # A wheel under no car, a joint of nothing: Godot's own, but its script was to be the match's
+		d = {"path": str(root.get_path_to(node)), "class": "", "fields": {}, "links": {}, "parent": "", "body": {}}
+	var cls := script.get_global_name()
+	d["lost"] = lost_script(node, d.path, cls if cls != "" else PurrGDParser._pascal(script.resource_path.get_file().get_basename()))
+	return d
+
+
+## Whether the match has a node as part of its bodies, a joint or a car's wheel, with no entity for a script of its own
+static func no_script(node: Node) -> bool:
+	return node is Joint3D or node is Joint2D or node is VehicleWheel3D
+
+
+## What the build says of a simulated script on such a node, in GDScript's games and in C#'s
+static func lost_script(node: Node, path: String, cls: String) -> String:
+	var wheel := node is VehicleWheel3D
+	return "%s has the simulated script %s, and %s has none of its own in the match. %s" % ["The root" if path == "." else path, cls,
+		"a car's wheel" if wheel else "a joint", "Put the code in its car's script, which reaches the wheel by a field of the type VehicleWheel3D, or in a SimulatedComponent under the wheel." \
+			if wheel else "Put the code in the script of a body it joins."]
+
+
+static func _describe(root: Node, node: Node, simulated: Dictionary) -> Dictionary:
+	var own_script := node.get_script() as Script
+	if own_script:
+		var kind = simulated.get(own_script.resource_path)
+		if (typeof(kind) == TYPE_STRING and (kind == "component" or kind == "system")) or is_component_script(own_script) or is_system_script(own_script):
+			return {}
+	if node is Node2D:
+		var d2 := PurrBuild2D.describe(root, node as Node2D, simulated)
+		if not d2.is_empty() and not d2.has("joint"):
+			var comps2 := _child_components(root, node, simulated)
+			if not comps2.is_empty():
+				d2["components"] = comps2
+			var anim2 := PurrBuildAnimator.describe(node, str(root.get_path_to(node)))
+			if not anim2.is_empty():
+				d2["animator"] = anim2
+		return d2
+	if not (node is Node3D):
+		return {}
+	if node is Joint3D:
+		return _joint(root, node as Joint3D)
+	if node is VehicleWheel3D:
+		return _wheel(root, node as VehicleWheel3D, simulated)
+	var script := own_script
+	var cls := ""
+	var fields := {}
+	if script and simulated.has(script.resource_path):
+		for p in script.get_script_property_list():
+			if p.usage & PROPERTY_USAGE_SCRIPT_VARIABLE:
+				fields[p.name] = node.get(p.name)
+		cls = script.get_global_name()
+		if cls == "":
+			cls = PurrGDParser._pascal(script.resource_path.get_file().get_basename())
+	var body := _body(node)
+	var comps := _child_components(root, node, simulated)
+	if cls == "" and comps.is_empty() and body.get("type", "") in ["", "Area"]:
+		return {}
+	var bone := PurrBuildAnimator.on_bone(root, node)
+	if not bone.is_empty() and body.type == "Static":   # It moves, so what it touches is to feel it
+		body.type = "Kinematic"
+	var t := _world_of(root, node as Node3D)
+	# A simulated node under another, itself not a body: its entity is the other's child, and moves with it (under a
+	# body too, whose Transform follows the body: PurrLower._scene)
+	var parent := simulated_above(root, node, simulated) if cls != "" and body.is_empty() else ""
+	var d := {"path": str(root.get_path_to(node)), "class": cls, "fields": fields, "parent": parent, "position": t.origin,
+		"rotation": t.basis.get_rotation_quaternion(), "scale": t.basis.get_scale(), "body": body, "links": links(root, fields)}
+	if not comps.is_empty():
+		d["components"] = comps
+	if not bone.is_empty():
+		d["bone"] = bone
+	var anim3 := PurrBuildAnimator.describe(node, str(root.get_path_to(node)))
+	if not anim3.is_empty():
+		d["animator"] = anim3
+	return d
+
+
+## The path of the nearest simulated node above `node`, "" for none
+static func simulated_above(root: Node, node: Node, simulated: Dictionary) -> String:
+	var up := node.get_parent() if node != root else null
+	while up != null:
+		var s := up.get_script() as Script
+		if (up is Node3D or up is Node2D) and s and typeof(simulated.get(s.resource_path)) == TYPE_BOOL and simulated.get(s.resource_path):
+			return str(root.get_path_to(up))
+		up = up.get_parent() if up != root else null
+	return ""
+
+
+# Direct child nodes whose script extends `SimulatedComponent`: attached to the parent entity, never entities of their own
+static func _child_components(root: Node, node: Node, simulated: Dictionary) -> Array:
+	var comps := []
+	for child in node.get_children():
+		var cscript := child.get_script() as Script
+		if cscript == null:
+			continue
+		var ckind = simulated.get(cscript.resource_path)
+		if not ((typeof(ckind) == TYPE_STRING and ckind == "component") or is_component_script(cscript)):
+			continue
+		var cfields := {}
+		for p in cscript.get_script_property_list():
+			if p.usage & PROPERTY_USAGE_SCRIPT_VARIABLE:
+				cfields[p.name] = child.get(p.name)
+		var ccls := cscript.get_global_name()
+		if ccls == "":
+			ccls = PurrGDParser._pascal(cscript.resource_path.get_file().get_basename())
+		comps.append({"class": ccls, "path": str(root.get_path_to(child)), "fields": cfields, "links": links(root, cfields)})
+	return comps
+
+
+## The nodes a script's slots hold in the Inspector: {field: the node's path from the root, or an array of them, where
+## an empty slot is "" (the null entity, so the others keep their index)}. A SimulatedComponent child is named by its
+## parent, whose entity it is on.
+static func links(root: Node, fields: Dictionary) -> Dictionary:
+	var out := {}
+	for name in fields:
+		var v = fields[name]
+		if v is Node:
+			out[name] = _link_path(root, v)
+		elif v is Array and v.any(func(one): return one is Node):
+			out[name] = v.map(func(one): return _link_path(root, one) if one is Node else "")
+	return out
+
+
+static func _link_path(root: Node, node: Node) -> String:
+	var s := node.get_script() as Script
+	if s != null and node != root and node.get_parent() != null and is_component_script(s):
+		node = node.get_parent()
+	return str(root.get_path_to(node))
+
+
+## A Joint3D as the match has it: {path, joint: {kind, a, b (paths from the root, "" for the world), position, rotation
+## (its frame in the world), collide, and its limits}}
+static func _joint(root: Node, j: Joint3D) -> Dictionary:
+	var t := _world_of(root, j)
+	var d := {"kind": "", "a": _joint_end(root, j, j.node_a), "b": _joint_end(root, j, j.node_b),
+		"position": t.origin, "rotation": t.basis.get_rotation_quaternion(), "collide": not j.exclude_nodes_from_collision}
+	if j is PinJoint3D:
+		d.kind = "Pin"
+	elif j is HingeJoint3D:
+		var h := j as HingeJoint3D
+		d.kind = "Hinge"
+		d["limit"] = h.get_flag(HingeJoint3D.FLAG_USE_LIMIT)
+		d["lower"] = h.get_param(HingeJoint3D.PARAM_LIMIT_LOWER)
+		d["upper"] = h.get_param(HingeJoint3D.PARAM_LIMIT_UPPER)
+		d["motor"] = h.get_flag(HingeJoint3D.FLAG_ENABLE_MOTOR)
+		d["speed"] = h.get_param(HingeJoint3D.PARAM_MOTOR_TARGET_VELOCITY)
+		d["torque"] = h.get_param(HingeJoint3D.PARAM_MOTOR_MAX_IMPULSE)
+	elif j is SliderJoint3D:
+		var s := j as SliderJoint3D
+		d.kind = "Slider"
+		d["lower"] = s.get_param(SliderJoint3D.PARAM_LINEAR_LIMIT_LOWER)
+		d["upper"] = s.get_param(SliderJoint3D.PARAM_LINEAR_LIMIT_UPPER)
+		d["turn_lower"] = s.get_param(SliderJoint3D.PARAM_ANGULAR_LIMIT_LOWER)
+		d["turn_upper"] = s.get_param(SliderJoint3D.PARAM_ANGULAR_LIMIT_UPPER)
+	elif j is ConeTwistJoint3D:
+		var c := j as ConeTwistJoint3D
+		d.kind = "ConeTwist"
+		d["swing"] = c.get_param(ConeTwistJoint3D.PARAM_SWING_SPAN)
+		d["twist"] = c.get_param(ConeTwistJoint3D.PARAM_TWIST_SPAN)
+	elif j is Generic6DOFJoint3D:
+		var g := j as Generic6DOFJoint3D
+		d.kind = "Generic6DOF"
+		# Each axis, x y z, of its frame: moving along it ("linear") and turning about it ("angular")
+		for way in ["linear", "angular"]:
+			var lin: bool = way == "linear"
+			var axes := []
+			for axis in 3:
+				var flag := func(f: int) -> bool: return [g.get_flag_x, g.get_flag_y, g.get_flag_z][axis].call(f)
+				var param := func(p: int) -> float: return [g.get_param_x, g.get_param_y, g.get_param_z][axis].call(p)
+				axes.append({
+					"limit": flag.call(Generic6DOFJoint3D.FLAG_ENABLE_LINEAR_LIMIT if lin else Generic6DOFJoint3D.FLAG_ENABLE_ANGULAR_LIMIT),
+					"lower": param.call(Generic6DOFJoint3D.PARAM_LINEAR_LOWER_LIMIT if lin else Generic6DOFJoint3D.PARAM_ANGULAR_LOWER_LIMIT),
+					"upper": param.call(Generic6DOFJoint3D.PARAM_LINEAR_UPPER_LIMIT if lin else Generic6DOFJoint3D.PARAM_ANGULAR_UPPER_LIMIT),
+					"spring": flag.call(Generic6DOFJoint3D.FLAG_ENABLE_LINEAR_SPRING if lin else Generic6DOFJoint3D.FLAG_ENABLE_ANGULAR_SPRING),
+					"stiffness": param.call(Generic6DOFJoint3D.PARAM_LINEAR_SPRING_STIFFNESS if lin else Generic6DOFJoint3D.PARAM_ANGULAR_SPRING_STIFFNESS),
+					"damping": param.call(Generic6DOFJoint3D.PARAM_LINEAR_SPRING_DAMPING if lin else Generic6DOFJoint3D.PARAM_ANGULAR_SPRING_DAMPING),
+					"rest": param.call(Generic6DOFJoint3D.PARAM_LINEAR_SPRING_EQUILIBRIUM_POINT if lin else Generic6DOFJoint3D.PARAM_ANGULAR_SPRING_EQUILIBRIUM_POINT),
+					"motor": flag.call(Generic6DOFJoint3D.FLAG_ENABLE_LINEAR_MOTOR if lin else Generic6DOFJoint3D.FLAG_ENABLE_MOTOR),
+					"speed": param.call(Generic6DOFJoint3D.PARAM_LINEAR_MOTOR_TARGET_VELOCITY if lin else Generic6DOFJoint3D.PARAM_ANGULAR_MOTOR_TARGET_VELOCITY),
+					"force": param.call(Generic6DOFJoint3D.PARAM_LINEAR_MOTOR_FORCE_LIMIT if lin else Generic6DOFJoint3D.PARAM_ANGULAR_MOTOR_FORCE_LIMIT)})
+			d[way] = axes
+	else:
+		d.kind = j.get_class()
+	var break_force := 0.0
+	var break_torque := 0.0
+	var fixed := false
+	if j.get("break_force") != null:
+		break_force = maxf(break_force, float(j.get("break_force")))
+	if j.get("break_torque") != null:
+		break_torque = maxf(break_torque, float(j.get("break_torque")))
+	if j.get("fixed") != null and bool(j.get("fixed")):
+		fixed = true
+	if j.has_meta("purr_break_force"):
+		break_force = maxf(break_force, float(j.get_meta("purr_break_force")))
+	if j.has_meta("purr_break_torque"):
+		break_torque = maxf(break_torque, float(j.get_meta("purr_break_torque")))
+	if j.has_meta("purr_fixed") and bool(j.get_meta("purr_fixed")):
+		fixed = true
+	for child in j.get_children():
+		if child.get("break_force") != null:
+			break_force = maxf(break_force, float(child.get("break_force")))
+		if child.get("break_torque") != null:
+			break_torque = maxf(break_torque, float(child.get("break_torque")))
+		if child.get("fixed") != null and bool(child.get("fixed")):
+			fixed = true
+	if fixed:
+		d.kind = "Weld"
+	if break_force > 0.0:
+		d["break_force"] = break_force
+	if break_torque > 0.0:
+		d["break_torque"] = break_torque
+	return {"path": str(root.get_path_to(j)), "class": "", "joint": d}
+
+
+## A VehicleWheel3D as the match has it: {path, wheel: {car (its VehicleBody3D's path), unique (`%Name` finds it), at and
+## turn (where it hangs from and how, on the car), across (the car's scale), mask (what the car's Collision Mask is), and
+## its settings by Godot's names}}. {} for one that isn't right under a VehicleBody3D, which Godot says of it itself
+static func _wheel(root: Node, wheel: VehicleWheel3D, simulated: Dictionary) -> Dictionary:
+	var car := wheel.get_parent() as VehicleBody3D if wheel != root else null
+	if car == null:
+		return {}
+	var t := _world_of(root, wheel)
+	var across := _world_of(root, car).basis.get_scale()
+	var w := {"car": str(root.get_path_to(car)), "unique": wheel.unique_name_in_owner, "at": wheel.position * across,
+		"turn": PurrRunner.wheel_frame(wheel.transform.basis).get_rotation_quaternion(), "across": across, "mask": car.collision_mask}
+	for names: Dictionary in [PurrLowerVehicle.SETTINGS, PurrLowerVehicle.TAKES, PurrLowerVehicle.SAID]:
+		for name: String in names:
+			w[name] = wheel.get(name)
+	var d := {"path": str(root.get_path_to(wheel)), "class": "", "fields": {}, "links": {}, "parent": "", "body": {}, "wheel": w,
+		"position": t.origin, "rotation": t.basis.get_rotation_quaternion(), "scale": Vector3.ONE}
+	var comps := _child_components(root, wheel, simulated)
+	if not comps.is_empty():
+		d["components"] = comps
+	return d
+
+
+static func _joint_end(root: Node, j: Joint3D, path: NodePath) -> String:
+	if path.is_empty():
+		return ""
+	var n := j.get_node_or_null(path)
+	return str(root.get_path_to(n)) if n else "?" + str(path)
+
+
+static func _world_of(root: Node, node: Node3D) -> Transform3D:
+	var t := node.transform
+	var parent := node.get_parent() if node != root else null
+	while parent is Node3D:
+		t = (parent as Node3D).transform * t
+		parent = parent.get_parent() if parent != root else null
+	return t
+
+
+## Godot's 3D gravity, in meters a second squared, its way (Project Settings > Physics > 3D)
+static func gravity_3d() -> Vector3:
+	return (ProjectSettings.get_setting("physics/3d/default_gravity_vector", Vector3.DOWN) as Vector3) * \
+		float(ProjectSettings.get_setting("physics/3d/default_gravity", 9.8))
+
+
+## A RigidBody2D's or RigidBody3D's damping, linear and angular, as Godot's: the project's default and the body's
+## together (Combine, the first mode), or the body's alone (Replace). `kind` is "2d" or "3d"; `angular` is Godot's own
+## first angular default for it.
+static func dampings(body: Node, kind: String, angular: float) -> Array[float]:
+	var out: Array[float] = [body.linear_damp, body.angular_damp]
+	if body.linear_damp_mode == RigidBody3D.DAMP_MODE_COMBINE:
+		out[0] += float(ProjectSettings.get_setting("physics/%s/default_linear_damp" % kind, 0.1))
+	if body.angular_damp_mode == RigidBody3D.DAMP_MODE_COMBINE:
+		out[1] += float(ProjectSettings.get_setting("physics/%s/default_angular_damp" % kind, angular))
+	return out
+
+
+# A physics node as Box3D's body: its kind, its settings, its CollisionShape3D children's shapes
+static func _body(node: Node) -> Dictionary:
+	var b := {}
+	if node is RigidBody3D:
+		var r := node as RigidBody3D
+		var damp := dampings(r, "3d", 0.1)
+		b = {"type": "Dynamic", "mass": r.mass, "gravity_scale": r.gravity_scale, "linear_damp": damp[0],
+			"angular_damp": damp[1], "velocity": r.linear_velocity, "spin": r.angular_velocity, "can_sleep": r.can_sleep,
+			"sleeping": r.sleeping, "continuous": r.continuous_cd, "inertia": r.inertia.length(),
+			"pushed": r.constant_force != Vector3.ZERO or r.constant_torque != Vector3.ZERO}
+		if r.center_of_mass_mode == RigidBody3D.CENTER_OF_MASS_MODE_CUSTOM:
+			b["center"] = r.center_of_mass
+		if r.freeze:
+			b.type = "Static" if r.freeze_mode == RigidBody3D.FREEZE_MODE_STATIC else "Kinematic"
+		if r is VehicleBody3D:
+			var car := r as VehicleBody3D
+			b["vehicle"] = {"engine_force": car.engine_force, "steering": car.steering, "brake": car.brake}
+		var locks := []
+		if r.lock_rotation or r.axis_lock_angular_x:
+			locks.append("lockRotationX")
+		if r.lock_rotation or r.axis_lock_angular_y:
+			locks.append("lockRotationY")
+		if r.lock_rotation or r.axis_lock_angular_z:
+			locks.append("lockRotationZ")
+		if r.axis_lock_linear_x:
+			locks.append("lockPositionX")
+		if r.axis_lock_linear_y:
+			locks.append("lockPositionY")
+		if r.axis_lock_linear_z:
+			locks.append("lockPositionZ")
+		b["locks"] = locks
+	elif node is CharacterBody3D:
+		var cb := node as CharacterBody3D
+		b = {
+			"type": "Character",
+			"character": {
+				"velocity": cb.velocity,
+				"up": cb.up_direction.normalized() if cb.up_direction.length_squared() > 0.0 else Vector3.UP,
+				"floor_max_angle": cb.floor_max_angle,
+				"snap": cb.floor_snap_length,
+				"margin": cb.safe_margin,
+				"slides": maxi(cb.max_slides, 1),
+				"stop_on_slope": cb.floor_stop_on_slope,
+				"floating": cb.motion_mode == CharacterBody3D.MOTION_MODE_FLOATING,
+				"wall_min_slide": cb.wall_min_slide_angle,
+			}
+		}
+	elif node is AnimatableBody3D:
+		b = {"type": "Kinematic"}
+	elif node is StaticBody3D:
+		b = {"type": "Static"}
+	elif node is Area3D:
+		b = {"type": "Area"}
+	else:
+		return {}
+	var co := node as CollisionObject3D
+	b["native_class"] = node.get_class()
+	b["layer"] = co.collision_layer
+	b["mask"] = co.collision_mask
+	if node.get("rewind") == true or node.get("Rewind") == true:   # null on a body without the property, which bool() can't take
+		b["rewind"] = true
+	var material: PhysicsMaterial = node.get("physics_material_override") if "physics_material_override" in node else null
+	var shapes := []
+	var shapes_off := []   # those disabled in the scene, which only code that names one can turn on (PurrLowerShape.link)
+	for child in node.get_children():
+		var c := child as CollisionShape3D
+		if c == null or c.shape == null:
+			continue
+		# Its scale and turn as its basis has them, which go together where it's mirrored (its Scale in the Inspector may not)
+		var s := {"offset": c.position, "rotation": c.basis.get_rotation_quaternion(), "scale": c.basis.get_scale(), "node": str(c.name),
+			"unique": c.unique_name_in_owner, "at": shapes.size() + shapes_off.size()}
+		if c.shape is BoxShape3D:
+			s.merge({"kind": "Box", "size": (c.shape as BoxShape3D).size})
+		elif c.shape is SphereShape3D:
+			s.merge({"kind": "Sphere", "radius": (c.shape as SphereShape3D).radius})
+		elif c.shape is CapsuleShape3D:
+			s.merge({"kind": "Capsule", "radius": (c.shape as CapsuleShape3D).radius, "height": (c.shape as CapsuleShape3D).height})
+		elif c.shape is ConvexPolygonShape3D:
+			s.merge({"kind": "Hull", "points": Array((c.shape as ConvexPolygonShape3D).points)})
+		elif c.shape is CylinderShape3D:
+			# Box3D has no cylinder: a hull of its two rims, 16 points each
+			var cy := c.shape as CylinderShape3D
+			var points := []
+			for i in 16:
+				var a := TAU * i / 16.0
+				for y in [-cy.height / 2.0, cy.height / 2.0]:
+					points.append(Vector3(cos(a) * cy.radius, y, sin(a) * cy.radius))
+			s.merge({"kind": "Hull", "points": points})
+		elif c.shape is ConcavePolygonShape3D:
+			s.merge({"kind": "Mesh", "faces": (c.shape as ConcavePolygonShape3D).get_faces()})
+		elif c.shape is HeightMapShape3D:
+			var h := c.shape as HeightMapShape3D
+			s.merge({"kind": "HeightField", "columns": h.map_width, "rows": h.map_depth, "heights": h.map_data})
+		else:
+			s.merge({"kind": "Unsupported", "class": c.shape.get_class(), "path": str(c.name)})
+		if material:
+			s["friction"] = material.friction
+			s["bounce"] = material.bounce
+		(shapes_off if c.disabled else shapes).append(s)
+	b["shapes"] = shapes
+	b["shapes_off"] = shapes_off
+	return b

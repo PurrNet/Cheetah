@@ -1,0 +1,20 @@
+game: 2 systems each tick, 2 stages deep; none can run at the same time.
+A system starts once everything it runs after is done.
+
+stage 1  ATurret::Work  (per entity)   <- hint: Turret.cpp:16
+         reads ATurret
+         writes any entity's AMark, through World
+         on one thread: it edits AMark through its World, on any entity, and AMark holds text, lists or grids (Turret.cpp:23)
+         alongside nothing
+
+stage 2  ATurret::Turn  (per entity)
+         writes ATurret
+         after ATurret::Work: it reads ATurret.turn, which this writes
+         alongside nothing
+
+Views, every frame in this order (they only read, so nothing waits):
+         AMark::Show
+
+Event handlers, at the end of the tick, as their events are sent:
+         EarlySpawned: Setup
+         Struck: AMark::Struck

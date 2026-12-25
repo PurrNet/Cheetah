@@ -1,0 +1,4 @@
+// expect: match code can't use 'Spark', which is local
+component Spark { float life; }
+scene Main { }
+system Burn(mut local Spark spark) { spark.life -= 1; }

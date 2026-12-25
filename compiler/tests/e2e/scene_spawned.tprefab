@@ -1,0 +1,11 @@
+prefab LevelContents
+{
+    entity A { Lamp { scene = 1, id = 1 }; }
+    entity B { Lamp { scene = 1, id = 2 }; }
+    entity C { Lamp { scene = 1, id = 3 }; }
+}
+
+prefab OtherContents
+{
+    entity D { Lamp { scene = 2, id = 4 }; }
+}

@@ -1,0 +1,23 @@
+scene Main { }
+
+component Race
+{
+    int Remaining;
+    int Score;
+    PlayerID Winner;
+    PlayerID LastPlayer;
+}
+
+[Tick]
+system Race_OnTick(mut Race race)
+{
+    if (race.Remaining != 1) return;
+    race.Winner = race.LastPlayer;
+    Scene.Finish();
+    race.Score++;
+}
+
+event(EarlySpawned) Race_Setup(with Main)
+{
+    Spawn(Race);
+}

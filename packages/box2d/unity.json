@@ -1,0 +1,252 @@
+{
+  "about": "How Box2D's components are in a Unity project, which purr unity reads (compiler/cli/unity_mapping.h). Native fields are the package's own without saying",
+  "components": {
+    "Box2D.Body": {
+      "hidden": [
+        "position",
+        "angle",
+        "stepPosition",
+        "stepAngle",
+        "stepVelocity",
+        "stepSpin",
+        "stepAsleep"
+      ]
+    },
+    "Box2D.Box": {
+      "scaled": {
+        "size": "absScale",
+        "offset": "scale"
+      },
+      "shape": {
+        "rect": "size",
+        "center": "offset"
+      }
+    },
+    "Box2D.Circle": {
+      "scaled": {
+        "radius": "largestScaleXY",
+        "offset": "scale"
+      },
+      "shape": {
+        "circle": "radius",
+        "center": "offset"
+      }
+    },
+    "Box2D.Capsule": {
+      "points": [
+        "a",
+        "b"
+      ],
+      "scaled": {
+        "radius": "largestScaleXY"
+      },
+      "outline": {
+        "points": [
+          "a",
+          "b"
+        ],
+        "radius": "radius"
+      }
+    },
+    "Box2D.Segment": {
+      "points": [
+        "a",
+        "b"
+      ],
+      "outline": {
+        "points": [
+          "a",
+          "b"
+        ]
+      }
+    },
+    "Box2D.Polygon": {
+      "points": [
+        "points"
+      ],
+      "scaled": {
+        "radius": "largestScaleXY"
+      },
+      "outline": {
+        "points": "points",
+        "radius": "radius",
+        "closed": true,
+        "hull": true
+      }
+    },
+    "Box2D.Chain": {
+      "points": [
+        "points"
+      ],
+      "outline": {
+        "points": "points",
+        "closed": "loop"
+      }
+    },
+    "Box2D.Part": {
+      "part": {
+        "of": "of",
+        "body": "Box2D.Body"
+      }
+    },
+    "Box2D.BoxMade": {
+      "hidden": true
+    },
+    "Box2D.CircleMade": {
+      "hidden": true
+    },
+    "Box2D.Off": {
+      "hidden": true
+    },
+    "Box2D.Joint": {
+      "readBack": [
+        "force",
+        "torque"
+      ],
+      "joint": {
+        "a": "a",
+        "b": "b",
+        "anchorA": "anchorA",
+        "anchorB": "anchorB",
+        "rotationA": "angleA",
+        "rotationB": "angleB"
+      }
+    }
+  },
+  "sourceAbout": "Added to a Unity project's game: a body starts where its entity's Transform (Unity's placement) is in x and y, turned about z, and the Transform follows the body, but for a static body, which goes where its Transform is (not a joint's own, which stays where it began); a part that names no body is one of the nearest body above it",
+  "source": [
+    "namespace Box2D",
+    "{",
+    "    // A body whose entity has Purr's Transform (in Unity, every one): it starts where the Transform places it in x and y,",
+    "    // turned as it's turned about z, whatever its position and angle said, and the Transform follows it after each step,",
+    "    // its z kept, so Unity shows the body where it is. A body's place is the world's: one under an entity that turns",
+    "    // isn't turned with it.",
+    "    //",
+    "    // FollowTransform says where it runs by name, after the system that writes where the step left the bodies, and",
+    "    // gives no place in the stage: a number here once went stale as the package's own were numbered again, and",
+    "    // every Transform was then a tick behind its body. A system added that moves bodies after Leave is named here too.",
+    "    [Stage(PhysicsStages.Step, 0)]",
+    "    system StartAtTransform(mut Body body, Transform transform, without Joint)",
+    "    {",
+    "        if (body.id != 0) return;",
+    "        var at = transform.position;",
+    "        body.position = float2(at.x, at.y);",
+    "        var q = transform.localRotation.value;",
+    "        var sign = q.w < 0 ? -1.0 : 1.0; // The same turn, the short way: an angle from -pi to pi",
+    "        body.angle = 2 * Math.Atan2(q.z * sign, q.w * sign);",
+    "    }",
+    "",
+    "    // ...and a joint's own static body, one to the world, which purr unity bakes under the jointed body at the anchor:",
+    "    // turned as its Transform is in the world, the jointed object's turn with it, so a joint on a prefab spawned",
+    "    // turned holds its bodies from where they were made, its frames turned with the object as Unity's anchors are",
+    "    [Stage(PhysicsStages.Step, 0)]",
+    "    system StartJointAtTransform(mut Body body, Transform transform, World world, with Joint)",
+    "    {",
+    "        if (body.id != 0) return;",
+    "        var at = transform.position;",
+    "        body.position = float2(at.x, at.y);",
+    "        var turned = world.LocalToWorld(this);",
+    "        body.angle = Math.Atan2(turned.c0.y, turned.c0.x);",
+    "    }",
+    "",
+    "    // A static body is a collider with no Rigidbody2D (or a static one), which Unity places by its Transform: it goes",
+    "    // where its Transform is at each step, wherever code moved the Transform (`transform.position += ...`, a parent",
+    "    // moved), and its Transform isn't put back. What rests on it is woken, and isn't carried: it stays as the body",
+    "    // goes from under it, is pushed up, falls after it, as Unity's own does. Not one that holds a joint to the world:",
+    "    // the bake makes it under the jointed body, and its place is where it began, as Unity's world anchor is, however",
+    "    // the body under it moves (Box3D's glue does the same). A static body code placed itself since the last step",
+    "    // (`rb.position`, `rb.rotation` of a static Rigidbody2D) stays where code put it, and its Transform goes there, as",
+    "    // Unity's follows a body it moves.",
+    "    [Stage(PhysicsStages.Step, 0)]",
+    "    system StaticAtTransform(mut Body body, mut Transform transform, without Joint)",
+    "    {",
+    "        if (body.id == 0 || body.type != BodyType.Static) return;",
+    "        if (body.position != body.stepPosition || body.angle != body.stepAngle)",
+    "        {",
+    "            var z = transform.position.z;",
+    "            transform.position = float3(body.position.x, body.position.y, z);",
+    "            transform.localRotation = quaternion.identity * quaternion.AxisAngle(float3(0, 0, 1), body.angle);",
+    "            return;",
+    "        }",
+    "        var at = transform.position;",
+    "        var q = transform.localRotation.value;",
+    "        var sign = q.w < 0 ? -1.0 : 1.0;",
+    "        float angle = 2 * Math.Atan2(q.z * sign, q.w * sign);",
+    "        if (body.position.x == at.x && body.position.y == at.y && body.angle == angle) return; // (unmoved: nothing written)",
+    "        body.position = float2(at.x, at.y);",
+    "        body.angle = angle;",
+    "    }",
+    "",
+    "    // ...and it is there from the queue it is spawned in, so what reads it before its first step (a Start, a",
+    "    // FixedUpdate in the first tick, which run before the step) finds it where Unity has it, not at the origin: a",
+    "    // scene's body is baked with no position of its own. StartAtTransform places it again at the step, where a",
+    "    // parent given after the spawn has been (Box3D's glue does the same).",
+    "    event(EarlySpawned) PlaceAtSpawn(mut Body body, Transform transform)",
+    "    {",
+    "        var at = transform.position;",
+    "        body.position = float2(at.x, at.y);",
+    "        var q = transform.localRotation.value;",
+    "        var sign = q.w < 0 ? -1.0 : 1.0;",
+    "        body.angle = 2 * Math.Atan2(q.z * sign, q.w * sign);",
+    "    }",
+    "",
+    "    [After(Leave)]",
+    "    system FollowTransform(Body body, mut Transform transform)",
+    "    {",
+    "        if (body.type == BodyType.Static) return; // Its Transform places it (StaticAtTransform), or it stays where it began",
+    "        var at = transform.position;",
+    "        transform.position = float3(body.position.x, body.position.y, at.z);",
+    "        // quaternion.Euler(0, 0, body.angle) to the bit, with a third of its sines and cosines: Euler makes this",
+    "        // product after a turn of nothing about y and one about x, and those two multiplied are the identity",
+    "        transform.localRotation = quaternion.identity * quaternion.AxisAngle(float3(0, 0, 1), body.angle);",
+    "    }",
+    "",
+    "    // A part that names no body is a part of the nearest entity above it with one, as a collider on a Rigidbody2D's",
+    "    // child is in Unity: purr unity bakes its shapes' offsets where its GameObject is on that body.",
+    "    [Stage(PhysicsStages.Step, 0)]",
+    "    system PartOfTheBodyAbove(mut Part part, World world)",
+    "    {",
+    "        if (part.of != default) return;",
+    "        mut var above = world.Parent(this);",
+    "        while (above != default && !world.Has<Body>(above)) above = world.Parent(above);",
+    "        part.of = above;",
+    "    }",
+    "}"
+  ],
+  "partsSourceAbout": "Added to the glue above in a game where a collider's object under a Rigidbody2D has a script that hears touches (Touched, Parted or Hit, OnCollision2D or OnTrigger2D), and in no other (compiler/cli/unity_physics.inc, physics_part_hears), so another game's glue is as it was byte for byte: the bake marks such a part PartHears, and its body sends it each Touched, Parted and Hit of its shapes, which its own handlers hear in the same tick, after the body's. Unity's 2D physics sends a collision's and a trigger's messages to the collider's object's scripts as well as to the Rigidbody2D's",
+  "partsSource": [
+    "namespace Box2D",
+    "{",
+    "    // A part whose object has a script that hears its touches, as the bake marks it; `above` on a second collider",
+    "    // of a kind (or a piece of one), an entity under the object's, whose touches the object's entity hears",
+    "    component PartHears",
+    "    {",
+    "        bool above;",
+    "    }",
+    "",
+    "    // A body is sent each touch of its shapes (Report), and sends one on to a part of its that hears it: a handler of",
+    "    // the part's hears it in the same tick, after the body's, as Unity's 2D physics sends a collision and a trigger to",
+    "    // the collider's object as well as the Rigidbody2D's. A body's own shape is its own (`this`)",
+    "    event(Touched touched) TouchedPart(with Body, World world)",
+    "    {",
+    "        if (touched.part == this || !world.TryGet<PartHears>(touched.part, out var hears)) return;",
+    "        if (hears.above) world.Parent(touched.part).Send(touched);",
+    "        else touched.part.Send(touched);",
+    "    }",
+    "",
+    "    event(Parted parted) PartedPart(with Body, World world)",
+    "    {",
+    "        if (parted.part == this || !world.TryGet<PartHears>(parted.part, out var hears)) return;",
+    "        if (hears.above) world.Parent(parted.part).Send(parted);",
+    "        else parted.part.Send(parted);",
+    "    }",
+    "",
+    "    event(Hit hit) HitPart(with Body, World world)",
+    "    {",
+    "        if (hit.part == this || !world.TryGet<PartHears>(hit.part, out var hears)) return;",
+    "        if (hears.above) world.Parent(hit.part).Send(hit);",
+    "        else hit.part.Send(hit);",
+    "    }",
+    "}"
+  ]
+}

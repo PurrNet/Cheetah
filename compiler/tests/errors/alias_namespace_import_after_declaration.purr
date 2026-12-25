@@ -1,0 +1,5 @@
+// expect: 'using' must be at the top of the file
+using Count = int;
+using Imported;
+namespace Imported { struct Value { int value; } }
+scene Main;

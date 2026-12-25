@@ -1,0 +1,193 @@
+settings
+{
+    title = "Statics";
+    tickRate = 30;
+    maxPlayers = 2;
+}
+
+component Coin
+{
+    int worth = 1;
+    int life = 3;
+}
+
+[Tick]
+system Coin_Tick(mut Coin coin, mut CoinStatics coinStatics)
+{
+    coin.life--;
+    if (coin.life > 0) return;
+    coinStatics.Collected += coin.worth;
+    this.Destroy();
+}
+
+component Creep
+{
+    int health = 10;
+    float3 at;
+}
+
+component Door
+{
+    int needs = 3;
+    bool open;
+}
+
+[Tick]
+system Door_Check(mut Door door, CoinStatics coinStatics)
+{
+    door.open = coinStatics.Collected >= door.needs;
+}
+
+component GameManager
+{
+    int score;
+}
+
+component Ghost
+{
+    int seen;
+}
+
+[Tick]
+system Ghost_OnTick(mut Ghost ghost, query (with Ghost) everyGhost, mut World world, HauntStatics hauntStatics)
+{
+    ghost.seen = CountOfGhost(everyGhost);
+    world.Edit<Haunt>(Maybe(hauntStatics.Instance), Instance)
+    {
+        Haunt_Scare(Instance, ghost.seen);
+    }
+}
+
+component Haunt
+{
+    int scares;
+}
+
+event(EarlySpawned) Haunt_OnEarlySpawned(World world, mut HauntStatics hauntStatics, with Haunt)
+{
+    if (world.Has<Haunt>(hauntStatics.Instance) && hauntStatics.Instance != this)
+    {
+        this.Destroy();
+        return;
+    }
+    hauntStatics.Instance = this;
+}
+
+component Pickup
+{
+    int worth = 5;
+    int seen;
+}
+
+[Tick]
+system Pickup_Look(mut Pickup pickup, World world, GameManagerStatics gameManagerStatics)
+{
+    if (!world.TryGet<GameManager>(gameManagerStatics.Instance, out var Instance)) return;
+    pickup.seen = Instance.score;
+}
+
+[Tick]
+system Pickup_Give(Pickup pickup, mut World world, GameManagerStatics gameManagerStatics)
+{
+    world.Edit<GameManager>(gameManagerStatics.Instance, Instance)
+    {
+        GameManager_AddScore(Instance, pickup.worth);
+    }
+}
+
+scene Main { }
+
+event(EarlySpawned) Game_Setup(with Main)
+{
+    Spawn(GameManager);
+    Spawn(Coin { worth = 2 });
+    Spawn(Door);
+    Spawn(Creep { at = float3(1, 0, 0) });
+    Spawn(Creep { at = float3(9, 0, 0) });
+    Spawn(Tower, Transform);
+    Spawn(Pickup);
+    Spawn(Haunt);
+    Spawn(Ghost);
+    Spawn(Ghost);
+}
+
+component Tower
+{
+    float range = 3;
+    int inRange;
+    int total;
+}
+
+[Tick]
+system Tower_Scan(Transform transform, mut Tower tower, query (Creep creep) everyCreep)
+{
+    tower.inRange = 0;
+    foreach (var creep in everyCreep)
+    {
+        if (Math.Distance(creep.creep.at, transform.localPosition) < tower.range) tower.inRange++;
+    }
+}
+
+[Tick]
+system Tower_Tally(mut Tower tower, query (with Creep) everyCreep)
+{
+    tower.total = CountOfCreep(everyCreep);
+}
+
+void Haunt_Scare(mut Haunt haunt, int by)
+{
+    haunt.scares += by;
+}
+
+void GameManager_AddScore(mut GameManager gameManager, int amount)
+{
+    gameManager.score += amount;
+}
+
+// The statics of `Coin` that the simulation's code reads or writes: one value each for the match
+singleton CoinStatics
+{
+    int Collected;
+}
+
+// The statics of `GameManager` that the simulation's code reads or writes: one value each for the match
+singleton GameManagerStatics
+{
+    Entity<GameManager> Instance;
+}
+
+// `Instance = this;` in `GameManager`'s `Awake`, which Unity runs on each machine for plain C#: what it means to the simulation, as a `GameManager` is made, with its guard
+event(EarlySpawned) GameManager_KeepsInstance(World world, mut GameManagerStatics gameManagerStatics, with GameManager)
+{
+    if (world.Has<GameManager>(gameManagerStatics.Instance) && gameManagerStatics.Instance != this)
+    {
+        this.Destroy();
+        return;
+    }
+    gameManagerStatics.Instance = this;
+    Scene.Keep(this, "GameManager (GameManager.cs:18) keeps its object with `DontDestroyOnLoad(gameObject)`, but the object isn't at the top of its scene: it is under another object. Only an object at the top of its scene is kept across scene loads, so this one stays in its scene. Keep the object at the top that it's under instead, or move this one to the top of the scene.");
+}
+
+// The statics of `Haunt` that the simulation's code reads or writes: one value each for the match
+singleton HauntStatics
+{
+    Entity<Haunt> Instance;
+}
+
+// How many entities have a Creep: what counting a list every Creep adds itself to gives
+int CountOfCreep(query (with Creep) rows)
+{
+    mut var count = 0;
+    foreach (var row in rows)
+        count += 1;
+    return count;
+}
+
+// How many entities have a Ghost: what counting a list every Ghost adds itself to gives
+int CountOfGhost(query (with Ghost) rows)
+{
+    mut var count = 0;
+    foreach (var row in rows)
+        count += 1;
+    return count;
+}

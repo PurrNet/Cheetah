@@ -1,0 +1,4 @@
+{"identities":[
+  {"class":"Researcher","methods":[{"purr":"Researcher_Move","method":"Move"}]},
+  {"class":"Diver","methods":[{"purr":"Diver_Move","method":"Move"}]}
+]}

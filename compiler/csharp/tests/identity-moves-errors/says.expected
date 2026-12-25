@@ -1,0 +1,2 @@
+# The move's target, which no file names the namespace of, in full: in the Spawn and in the test for it
+PCS0505 with no `Target` >> Add `new PurrNet.Cheetah.Game.Box3D.Target()` to this Spawn >> TryGetComponent(out PurrNet.Cheetah.Game.Box3D.Target target)

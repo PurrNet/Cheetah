@@ -1,0 +1,176 @@
+// Where the schedule's typed references meet the log's run by share.
+// Guns write a foe's Health through an Entity<Foe>, put off until the
+// guns are done, and read Health beside it: a post's, which is never a Foe's, so no entry writes what's read (the
+// row reads it, and what the log's run reads of it is no target); a foe's, stored next to the one written and a
+// chunk and a half away (a target of its entry: that share's, or the tick's log in order); an ally's, which is a
+// Foe's too from the end of tick 2 until the end of tick 5 (a target); and a post's again in a function, whose
+// plan is every caller's (a target). Other systems write the Health of what no reference here names, the guns'
+// own and an ally's while it's no Foe, while the guns' logs are run. Every change is one whose order shows, and
+// the rows that name one entity are far apart, in different tasks. The world's hash, tick by tick, is the one the
+// compiler gave before the schedule went by the references (world_put_off_typed_test.c has the hashes).
+
+component Gun
+{
+    int id;
+    Entity<Foe> target;  // A foe: one of 3072, three chunks of one archetype's rows
+    Entity<Foe> near;    // ...the one stored next to it, in its chunk
+    Entity<Foe> far;     // ...and one a chunk and a half away
+    Entity<Post> post;   // One of 2048 posts: no post is ever a Foe
+    Entity<Ally> friend; // One of 4096 allies: three in four are Foes too from the end of tick 2
+    Entity<Foe> turned;  // ...and another, a chunk and a half from it, as the Foe it is while it's one
+    int power;
+    float heat;
+}
+component Health
+{
+    int value = 1000;
+    int hits;
+}
+component Foe
+{
+    int rank;
+    Entity<Post> guard; // A post, for the foes made as foes: an ally that becomes one has none
+}
+component Post { int n; }
+component Ally { int n; }
+
+singleton Board
+{
+    List<Entity> foes;
+    List<Entity> posts;
+    List<Entity> allies;
+}
+
+scene Main { }
+
+event(EarlySpawned) Setup(with Main, mut Board board)
+{
+    for (var i = 0; i < 2048; i++) board.posts.Add(Spawn(Post { n = i }, Health));
+    for (var i = 0; i < 3072; i++) board.foes.Add(Spawn(Foe { rank = i, guard = Entity<Post>(board.posts[(i * 5) % 2048]) }, Health));
+    for (var i = 0; i < 4096; i++) board.allies.Add(Spawn(Ally { n = i }, Health));
+    for (var i = 0; i < 6000; i++)
+    {
+        // (1531 and 2647 are primes: the rows that name one foe are 3072 apart, one ally 4096)
+        var foe = (i * 1531) % 3072;
+        var ally = (i * 2647) % 4096;
+        Spawn(Gun { id = i, target = Entity<Foe>(board.foes[foe]), near = Entity<Foe>(board.foes[foe + 1 - foe % 2 * 2]),
+                    far = Entity<Foe>(board.foes[(foe + 1536) % 3072]), post = Entity<Post>(board.posts[(i * 7) % 2048]),
+                    friend = Entity<Ally>(board.allies[ally]), turned = Entity<Foe>(board.allies[(ally + 1536) % 4096]),
+                    power = i % 5, heat = float(i % 13) * 0.1 }, Health);
+    }
+}
+
+// Who is a Foe changes at a tick's end, and some allies go: the guns keep their references
+system Turn(Ally ally, Time time)
+{
+    if (time.tick == 2 && ally.n % 4 != 0) this.Add(Foe { rank = 5000 + ally.n });
+    if (time.tick == 3 && ally.n % 32 == 5) this.Destroy();
+    if (time.tick == 5 && ally.n % 8 == 1) this.Remove(Foe);
+}
+
+// A post's Health is this system's: no gun's write reaches it
+system Brace(mut Health health, Post post)
+{
+    health.value = (health.value * 3 + post.n) % 100003;
+    health.hits = (health.hits * 5 + post.n % 3 + 1) % 9973;
+}
+
+// ...and an ally's, while it's no Foe
+system Drill(mut Health health, Ally ally, without Foe)
+{
+    health.value = (health.value * 7 + ally.n) % 100003;
+    health.hits = (health.hits * 3 + ally.n % 5 + 1) % 9973;
+}
+
+// The guns' own Health, which no reference names: these run while the guns' logs are run
+system Cool(mut Health health, Gun gun)
+{
+    mut var y = gun.heat * 0.007;
+    for (var i = 0; i < 48; i++) y = Math.Sin(y * 1.2 + 0.4) + Math.Cos(y * 0.8);
+    health.value = (health.value * 3 + gun.id + int(y * 10)) % 100003;
+}
+
+system Vent(mut Health health, Gun gun)
+{
+    mut var y = gun.heat * 0.009;
+    for (var i = 0; i < 48; i++) y = Math.Sin(y * 1.1 + 0.6) + Math.Cos(y * 0.7);
+    health.hits = (health.hits * 5 + gun.power + int(y * 10)) % 9973;
+}
+
+// A post's Health read beside a write of a foe's. No post is a Foe, so no entry writes what these read: the Get
+// is the row's, and the TryGet in the block, which the log's run makes, is no target of its entry. Every entry is
+// its foe's share's.
+system Apart(Gun gun, mut World world)
+{
+    mut var y = gun.heat * 0.011;
+    for (var i = 0; i < 12; i++) y = Math.Sin(y * 1.3 + 0.7) + Math.Cos(y * 0.9);
+    var cover = world.Get<Health>(gun.post).value % 7;
+    world.Edit<Health>(gun.target, health)
+    {
+        if (world.TryGet<Health>(gun.post, out var held) && held.hits % 2 == 0)
+        {
+            health.hits = (health.hits * 3 + cover + held.value % 5 + gun.power + int(y * 10)) % 9973;
+        }
+    }
+}
+
+// A foe's, the one stored next to the one written: the entity read is its entry's target, in the write's own
+// chunk
+system Close(Gun gun, mut World world)
+{
+    mut var y = gun.heat * 0.013;
+    for (var i = 0; i < 12; i++) y = Math.Sin(y * 1.1 + 0.3) + Math.Cos(y * 0.7);
+    if (world.Get<Health>(gun.near).hits % 3 != 1)
+    {
+        world.Edit<Health>(gun.target, health) { health.hits = (health.hits * 5 + gun.id % 11 + int(y * 10)) % 9973; }
+    }
+}
+
+// ...and one a chunk and a half away: an entry of two shares, so each tick's log is run in order
+system Same(Gun gun, mut World world)
+{
+    mut var y = gun.heat * 0.017;
+    for (var i = 0; i < 12; i++) y = Math.Sin(y * 1.4 + 0.2) + Math.Cos(y * 0.6);
+    if (world.Get<Health>(gun.far).hits % 2 == 0)
+    {
+        world.Edit<Health>(gun.target, health) { health.hits = (health.hits * 2 + gun.id % 7 + int(y * 10) + 1) % 9973; }
+    }
+}
+
+// An ally's, which is a Foe's from the end of tick 2 until the end of tick 5: then the writes through `turned`
+// reach what `friend` names, and the entity read is its entry's target on every tick
+system Turned(Gun gun, mut World world)
+{
+    mut var y = gun.heat * 0.019;
+    for (var i = 0; i < 12; i++) y = Math.Sin(y * 1.5 + 0.1) + Math.Cos(y * 0.5);
+    var seen = world.Get<Health>(gun.friend).hits;
+    world.Edit<Health>(gun.turned, health) { health.hits = (health.hits * 7 + seen % 13 + gun.power + int(y * 10)) % 9973; }
+}
+
+void Tip(mut World world, Entity<Foe> whom, Entity<Post> by, int power)
+{
+    world.Edit<Health>(whom, health)
+    {
+        if (world.TryGet<Health>(by, out var held)) health.hits = (health.hits * 3 + held.hits % 7 + power) % 9973;
+    }
+}
+
+// A post's again, in the block of a function that writes a foe's: a function's plan is every caller's, so the
+// entity the log's run reads is a target there whatever this system's references say, and an entry of a post's
+// share and a foe's keeps the tick's log in order
+system Lends(Gun gun, mut World world)
+{
+    mut var y = gun.heat * 0.023;
+    for (var i = 0; i < 12; i++) y = Math.Sin(y * 1.2 + 0.5) + Math.Cos(y * 0.4);
+    Tip(world, gun.target, gun.post, gun.power + int(y * 10));
+}
+
+// A post's, of a post read from what the entry edits: the row can't know which. It's still one no entry writes,
+// so it's no target, and nothing keeps the log on one thread
+system Trail(Gun gun, mut World world)
+{
+    mut var y = gun.heat * 0.029;
+    for (var i = 0; i < 12; i++) y = Math.Sin(y * 1.6 + 0.3) + Math.Cos(y * 0.3);
+    world.Edit<Health>(gun.target, health) { health.value = (health.value * 3 + gun.id + int(y * 10)) % 100003; }
+    world.Edit<Foe>(gun.target, foe) { foe.rank = (foe.rank * 3 + world.Get<Health>(foe.guard).hits % 11 + gun.power) % 9973; }
+}

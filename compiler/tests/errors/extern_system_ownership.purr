@@ -1,0 +1,4 @@
+// expect: a system can't filter by 'with ownership'
+scene Main { }
+component Body { float x; }
+extern system Move(mut Body body, with ownership);

@@ -1,0 +1,4 @@
+// expect: field 'maxStack' is int, not string
+data Item { int maxStack = 99; }
+data Item Sword { maxStack = "one" }
+scene Main { }

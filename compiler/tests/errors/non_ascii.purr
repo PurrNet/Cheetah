@@ -1,0 +1,8 @@
+// expect: only comments, text and chars can have non-ASCII characters: use letters, digits and '_' in names
+// Comments can say café freely.
+scene Main { }
+
+event(EarlySpawned) Setup(with Main)
+{
+    var café = 1;
+}

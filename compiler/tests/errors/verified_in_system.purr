@@ -1,0 +1,10 @@
+// expect: a system can't read 'verified' state: only local code can
+component Health { int value; }
+scene Main { }
+
+event(EarlySpawned) Setup(with Main) { Spawn(Health); }
+
+system Heal(verified Health health)
+{
+    if (health.value > 0) return;
+}

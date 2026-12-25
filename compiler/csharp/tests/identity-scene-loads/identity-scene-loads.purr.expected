@@ -1,0 +1,82 @@
+scene Main { }
+
+event(EarlySpawned) Game_Setup(with Main)
+{
+    Spawn(Arena);
+}
+
+component Arena
+{
+    int joined;
+    int level;
+}
+
+[Each]
+event(PlayerJoined) Arena_Join(mut Arena arena, mut ArenaStatics arenaStatics)
+{
+    arena.joined++;
+    Arena_Waves(arena, arenaStatics);
+}
+
+command() Arena_Restart(PlayerID sender, with Arena)
+{
+    UnityEngine.LoadSceneAgain(0, 0);
+}
+
+command() Arena_Again(PlayerID sender, with Arena)
+{
+    UnityEngine.LoadSceneAgain(0, 0);
+}
+
+command() Arena_Next(PlayerID sender, with Arena)
+{
+    UnityEngine.LoadSceneAgain(1, 0);
+}
+
+command() Arena_Menu(PlayerID sender, with Arena)
+{
+    UnityEngine.LoadSceneNamed("Menu", 0);
+}
+
+command() Arena_Level(Arena arena, PlayerID sender)
+{
+    UnityEngine.LoadSceneAt(arena.level, 0);
+}
+
+command() Arena_ShowHud(PlayerID sender, with Arena)
+{
+    UnityEngine.LoadSceneNamed("Hud", 1);
+}
+
+command() Arena_HideHud(PlayerID sender, with Arena)
+{
+    UnityEngine.LoadSceneNamed("Hud", 2);
+}
+
+command() Arena_Later(Arena arena, PlayerID sender)
+{
+    Arena_Load(arena);
+}
+
+async void Arena_Waves(Arena arena, mut ArenaStatics arenaStatics)
+{
+    while (true)
+    {
+        arenaStatics.waves++;
+        await Wait.Seconds(1);
+    }
+}
+
+async void Arena_Load(Arena arena)
+{
+    UnityEngine.LoadSceneNamed("Level2", 0);
+    await Wait.Ticks(1);
+    UnityEngine.LoadSceneAt(2, 1);
+    await Wait.Ticks(1);
+}
+
+// The statics of `Arena` that the simulation's code reads or writes: one value each for the match
+singleton ArenaStatics
+{
+    int waves;
+}

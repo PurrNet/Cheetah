@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Godot 4 .NET PurrNet.Cheetah API compiled against GodotStubs so purr-cs in Godot mode works outside the Godot editor. -->
+  <PropertyGroup>
+    <TargetFramework>netstandard2.1</TargetFramework>
+    <LangVersion>11.0</LangVersion>
+    <AssemblyName>PurrNet.Cheetah.Godot.Api</AssemblyName>
+    <RootNamespace>PurrNet.Cheetah</RootNamespace>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <DefineConstants>$(DefineConstants);GODOT</DefineConstants>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../../../godot/addons/purr/csharp/Api/**/*.cs" Link="Api/%(RecursiveDir)%(Filename)%(Extension)" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="../GodotStubs/GodotStubs.csproj" />
+  </ItemGroup>
+</Project>

@@ -1,0 +1,4 @@
+Bullet_Fly (per entity): across threads
+Gun_Fire (per entity): across threads
+Launcher_Launch (per entity): across threads
+Thrower_Throw (per entity): across threads

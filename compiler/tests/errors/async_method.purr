@@ -1,0 +1,11 @@
+// expect: a method can't be async yet, only a function can
+struct Timer
+{
+    int left;
+
+    async void Run()
+    {
+    }
+}
+
+scene Main { }

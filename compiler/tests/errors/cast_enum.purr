@@ -1,0 +1,5 @@
+// expect: Purr has no '(Direction)value' cast
+// expect: write 'Direction((number + 1))'
+enum Direction { North, East }
+Direction Next(int number) { return (Direction)(number + 1); }
+scene Main { }

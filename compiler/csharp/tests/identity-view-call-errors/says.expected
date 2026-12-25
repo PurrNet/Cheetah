@@ -1,0 +1,33 @@
+# What a [ViewCall] refuses, with what to write (Warden.cs, Squire.cs, Herald.cs, Crier.cs, Porter.cs).
+
+# What it is
+PCS0554 `Flash` is a [ViewCall] on `Hud`, which isn't a simulated class >> Make it static (`[ViewCall] static void Flash(...)`)
+PCS0554 `Count` is a [ViewCall] in the struct `Tally` >> Put it in a class
+PCS0554 `Both` can't be both [ViewCall] and [Simulate] >> keep one mark
+PCS0554 `Heard` can't be both [ViewCall] and [On] >> keep one mark
+PCS0554 `Asked` is a [ViewCall], so it must return `void` and can't wait
+PCS0554 `Waited` is a [ViewCall], so it must return `void` and can't wait >> write it in an `async PurrTask` method and start that from it
+PCS0554 `Typed` is a [ViewCall], so it can't have type parameters >> Name the types it works on
+PCS0554 `Unmarked` overrides `Warden.Unmarked`, which isn't a [ViewCall] >> Mark that one
+PCS0540 `Herald` has a [ViewCall] method (`Blow`, line 8), so it must be partial: `public partial class Herald`
+PCS0540 `Crier` has a [ViewCall] method (`Cry`, line 6), so it must be partial: `public static partial class Crier`
+
+# What a call carries
+PCS0554 `amount` can't be `ref` in a [ViewCall] >> Take it by value
+PCS0554 `amount` can't be `out` in a [ViewCall] >> Take it by value
+PCS0554 `Many` is a [ViewCall], so it can't take `params int[] amounts` >> Give it a parameter for each value
+PCS0554 `Met` is a [ViewCall], and `Warden who` is a simulated object, which a call can't carry >> Call a [ViewCall] of `Warden` on it (`who.Show(...)`)
+PCS0554 `Cut` is a [ViewCall], and a call can't carry `Wound wound` >> It carries bool, byte, char, int, long, float, double, string, enums, vectors, Quaternion, Color, Entity, PlayerID and ScriptableObject assets
+PCS0554 `Listed` is a [ViewCall], and a call can't carry `int[] amounts`
+
+# What its body can't do: it is this machine's plain C#
+PCS0506 `hp` is simulation state, and a [ViewCall] method can't change it >> Change it in simulated code, before the call of `Heals`
+PCS0553 `Send(new Struck { amount = 1 })` sends a match event, which a [ViewCall] method can't do >> Do it in simulated code, before the call of `Sends`
+PCS0553 `Send(new Struck { amount = 2 })` sends a match event, which a [ViewCall] method can't do >> before the call of `Marked`
+PCS0532 `Destroy(gameObject)` would only destroy this machine's copy of this entity >> Destroy it in simulated code, before the call of `Ends`
+
+# Where it can't be called
+PCS0546 `Drawn` is compiled as this machine's own code (a [View, Native], a static [On<T>, Local] method, or what a [Worker] calls), which can't send a [ViewCall] >> Call `Fine` from a [Simulate], [On<T>] or [Command] method, or from a plain [View]
+
+# A helper the simulation calls, whose lines are all this machine's: the refusal names the mark (Porter.cs)
+PCS0548 Simulated code can't use Unity's objects (`animator.SetTrigger("Wave")`) >> `Wave` is simulated code because `Hit` calls it. If `Wave` only shows things, mark it `[ViewCall]` and its calls become Views.

@@ -1,0 +1,139 @@
+// A level of 1,000 tiles in each form Unity's 2D physics gives it, for what each costs a tick (tilemaps_test.c):
+// 125 columns of 8, 6, 8 or 10 tiles a meter wide standing on y = 0, five
+// columns a step, so its top is terraces; and 300 crates a meter wide dropped onto it. The level is one static body
+// with its shapes as purr unity bakes them, the first the body's and each after it a Part:
+//   0 tiles: a TilemapCollider2D alone, a square a tile (1,000 polygons);
+//   1 polygons: merged by a CompositeCollider2D of Polygons, as Unity 6000.3's editor exported it (32 polygons);
+//   2 outlines: merged by one of Outlines, its outline's segments.
+// The composite's shapes are the ones TilemapExportMeasured (unity/Physics2D) exported of the same level. The parts
+// leave out the Transform purr unity gives each, which the tick doesn't move.
+
+using Box2D;
+
+scene Main { }
+
+component Crate { }
+
+singleton Level
+{
+    int form;
+    int crates = 300;
+    bool built;
+}
+
+int Height(int column)
+{
+    int step = (column / 5) % 4;
+    if (step == 1) return 6;
+    if (step == 3) return 10;
+    return 8;
+}
+
+List<float2> Square(int x, int y)
+{
+    return [float2(x + 1, y), float2(x + 1, y + 1), float2(x, y + 1), float2(x, y)];
+}
+
+// The composite of Polygons' pieces, each its points as the editor exported them
+List<List<float2>> Pieces()
+{
+    return [
+        [float2(124.999977, 0), float2(124.999977, 8), float2(120, 8.00003)],
+        [float2(120, 8.00003), float2(119.999977, 10), float2(115, 9.99997)],
+        [float2(124.999977, 0), float2(120, 8.00003), float2(115, 9.99997), float2(114.999977, 8)],
+        [float2(124.999977, 0), float2(114.999977, 8), float2(110, 7.99997044), float2(109.999977, 6)],
+        [float2(124.999977, 0), float2(109.999977, 6), float2(105, 6.00002956)],
+        [float2(105, 6.00002956), float2(104.999969, 8), float2(100, 8.00003)],
+        [float2(100, 8.00003), float2(99.99997, 10), float2(95, 9.99997)],
+        [float2(105, 6.00002956), float2(95, 9.99997), float2(94.99997, 8)],
+        [float2(124.999977, 0), float2(105, 6.00002956), float2(94.99997, 8), float2(90, 7.99997044), float2(89.99997, 6)],
+        [float2(124.999977, 0), float2(89.99997, 6), float2(85, 6.00002956)],
+        [float2(85, 6.00002956), float2(84.99997, 8), float2(80, 8.00003)],
+        [float2(80, 8.00003), float2(79.99997, 10), float2(75, 9.99997)],
+        [float2(85, 6.00002956), float2(75, 9.99997), float2(74.99997, 8)],
+        [float2(85, 6.00002956), float2(74.99997, 8), float2(70, 7.99997044)],
+        [float2(124.999977, 0), float2(85, 6.00002956), float2(70, 7.99997044), float2(69.99997, 6)],
+        [float2(65, 6.00002956), float2(64.99997, 8), float2(60, 8.00003)],
+        [float2(60, 8.00003), float2(59.99997, 10), float2(55, 9.99997)],
+        [float2(65, 6.00002956), float2(55, 9.99997), float2(54.99997, 8)],
+        [float2(65, 6.00002956), float2(54.99997, 8), float2(50, 7.99997044), float2(49.9999733, 6)],
+        [float2(124.999977, 0), float2(69.99997, 6), float2(49.9999733, 6)],
+        [float2(45, 6.00002956), float2(44.9999733, 8), float2(40, 8.00003)],
+        [float2(40, 8.00003), float2(39.9999733, 10), float2(35, 9.99997)],
+        [float2(45, 6.00002956), float2(35, 9.99997), float2(34.9999733, 8)],
+        [float2(45, 6.00002956), float2(34.9999733, 8), float2(30, 7.99997044), float2(29.9999714, 6)],
+        [float2(124.999977, 0), float2(49.9999733, 6), float2(29.9999714, 6)],
+        [float2(25, 6.00002956), float2(24.9999714, 8), float2(20, 8.00003)],
+        [float2(20, 8.00003), float2(19.9999714, 10), float2(15, 9.99997)],
+        [float2(25, 6.00002956), float2(15, 9.99997), float2(14.9999714, 8)],
+        [float2(25, 6.00002956), float2(14.9999714, 8), float2(10, 7.99997044), float2(9.99997, 6)],
+        [float2(124.999977, 0), float2(29.9999714, 6), float2(9.99997, 6)],
+        [float2(124.999977, 0), float2(9.99997, 6), float2(5, 6.00002956), float2(0.0000293, 0)],
+        [float2(5, 6.00002956), float2(4.999971, 8), float2(0, 7.99997044), float2(0.0000293, 0)]
+    ];
+}
+
+// The composite of Outlines' outline, its last point its first, each two points in a row a segment
+List<float2> Outline()
+{
+    return [
+        float2(124.999977, 0), float2(124.999977, 8), float2(120, 8.00003), float2(119.999977, 10), float2(115, 9.99997),
+        float2(114.999977, 8), float2(110, 7.99997044), float2(109.999977, 6), float2(105, 6.00002956), float2(104.999969, 8),
+        float2(100, 8.00003), float2(99.99997, 10), float2(95, 9.99997), float2(94.99997, 8), float2(90, 7.99997044),
+        float2(89.99997, 6), float2(85, 6.00002956), float2(84.99997, 8), float2(80, 8.00003), float2(79.99997, 10),
+        float2(75, 9.99997), float2(74.99997, 8), float2(70, 7.99997044), float2(69.99997, 6), float2(65, 6.00002956),
+        float2(64.99997, 8), float2(60, 8.00003), float2(59.99997, 10), float2(55, 9.99997), float2(54.99997, 8),
+        float2(50, 7.99997044), float2(49.9999733, 6), float2(45, 6.00002956), float2(44.9999733, 8), float2(40, 8.00003),
+        float2(39.9999733, 10), float2(35, 9.99997), float2(34.9999733, 8), float2(30, 7.99997044), float2(29.9999714, 6),
+        float2(25, 6.00002956), float2(24.9999714, 8), float2(20, 8.00003), float2(19.9999714, 10), float2(15, 9.99997),
+        float2(14.9999714, 8), float2(10, 7.99997044), float2(9.99997, 6), float2(5, 6.00002956), float2(4.999971, 8),
+        float2(0, 7.99997044), float2(0.0000293, 0), float2(124.999977, 0)
+    ];
+}
+
+system Build(mut Level level)
+{
+    if (level.built) return;
+    level.built = true;
+    mut Entity ground = default;
+    if (level.form == 0)
+    {
+        for (int column = 0; column < 125; column++)
+        {
+            for (int y = 0; y < Height(column); y++)
+            {
+                if (column == 0 && y == 0)
+                    ground = Spawn(Body { type = BodyType.Static }, Polygon { points = Square(0, 0), friction = 0.4 });
+                else
+                    Spawn(Part { of = ground }, Polygon { points = Square(column, y), friction = 0.4 });
+            }
+        }
+    }
+    if (level.form == 1)
+    {
+        var pieces = Pieces();
+        for (int i = 0; i < pieces.count; i++)
+        {
+            if (i == 0)
+                ground = Spawn(Body { type = BodyType.Static }, Polygon { points = pieces[i], friction = 0.4 });
+            else
+                Spawn(Part { of = ground }, Polygon { points = pieces[i], friction = 0.4 });
+        }
+    }
+    if (level.form == 2)
+    {
+        var points = Outline();
+        for (int i = 0; i + 1 < points.count; i++)
+        {
+            var a = points[i];
+            var b = points[i + 1];
+            if (i == 0)
+                ground = Spawn(Body { type = BodyType.Static }, Segment { a = a, b = b, friction = 0.4 });
+            else
+                Spawn(Part { of = ground }, Segment { a = a, b = b, friction = 0.4 });
+        }
+    }
+    // Three rows of 100, over the level, 2 and 4 meters apart
+    for (int i = 0; i < level.crates; i++)
+        Spawn(Body { position = float2(1.25 * (i % 100) + 0.6, 13 + 2.0 * (i / 100)) }, Box { friction = 0.4 }, Crate);
+}

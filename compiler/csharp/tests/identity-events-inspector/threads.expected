@@ -1,0 +1,2 @@
+Health_Update (per entity): on one thread: it edits Manager through its World, on any entity, and Manager holds text, lists or grids
+Manager_Tick (per entity): across threads

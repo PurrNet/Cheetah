@@ -1,0 +1,977 @@
+settings
+{
+    title = "The package's 2D joints from code, run";
+    tickRate = 50;
+    maxPlayers = 1;
+}
+
+component Axle
+{
+    int ticks;
+    float frequency;
+    float angle;
+    float speed;
+}
+
+[Tick]
+[FixedStep]
+system Axle_FixedUpdate(mut Axle axle, mut World world)
+{
+    mut var wheel = UnityWheelJoint2DOn(world, this);
+    axle.ticks += 1;
+    if (axle.ticks == 1)
+    {
+        mut var suspension = UnityWheel2DSuspension(world, wheel);
+        suspension.frequency = 3;
+        UnityWheel2DSetSuspension(world, wheel, suspension);
+        UnityWheel2DSetMotor(world, wheel, UnityJointMotor2D { motorSpeed = -180, maxMotorTorque = 100 });
+        UnityWheel2DSetUseMotor(world, wheel, true);
+    }
+    axle.frequency = UnityWheel2DSuspension(world, wheel).frequency;
+    axle.angle = UnityWheel2DAngle(world, wheel);
+    axle.speed = UnityJoint2DSpeed(world, wheel);
+}
+
+component Bouncer
+{
+    int ticks;
+    float frequency;
+    float damping;
+    float distance;
+}
+
+[Tick]
+[FixedStep]
+system Bouncer_FixedUpdate(mut Bouncer bouncer, mut World world)
+{
+    mut var spring = UnitySpringJoint2DOn(world, this);
+    bouncer.ticks += 1;
+    if (bouncer.ticks == 1)
+    {
+        UnitySpring2DSetFrequency(world, spring, 4);
+        UnitySpring2DSetDampingRatio(world, spring, 0.25);
+    }
+    bouncer.frequency = world.Get<Box2D.DistanceJoint>(spring).hertz;
+    bouncer.damping = world.Get<Box2D.DistanceJoint>(spring).dampingRatio;
+    bouncer.distance = world.Get<Box2D.DistanceJoint>(spring).length;
+}
+
+component Brake
+{
+    int ticks;
+    float force;
+    float torque;
+}
+
+[Tick]
+[FixedStep]
+system Brake_FixedUpdate(mut Brake brake, mut World world)
+{
+    mut var friction = UnityFrictionJoint2DOn(world, this);
+    brake.ticks += 1;
+    if (brake.ticks == 1)
+    {
+        UnityFriction2DSetForce(world, friction, 20);
+        UnityFriction2DSetTorque(world, friction, 5);
+    }
+    brake.force = world.Get<Box2D.MotorJoint>(friction).maxVelocityForce;
+    brake.torque = world.Get<Box2D.MotorJoint>(friction).maxVelocityTorque;
+}
+
+component Cutter
+{
+    int ticks;
+    bool on;
+    bool there;
+    bool free;
+    bool collides;
+}
+
+[Tick]
+[FixedStep]
+system Cutter_FixedUpdate(mut Cutter cutter, mut World world)
+{
+    mut var rope = UnityDistanceJoint2DOn(world, this);
+    cutter.ticks += 1;
+    cutter.there = world.Has<Box2D.Joint>(rope);
+    if (!cutter.there) return;
+    cutter.on = world.Get<Box2D.Joint>(rope).enabled;
+    cutter.free = !world.Has<Box2D.Body>(UnityJoint2DConnected(world, rope));
+    cutter.collides = world.Get<Box2D.Joint>(rope).collideConnected;
+    if (cutter.ticks == 5) UnityJoint2DSetEnabled(world, rope, false);
+    else if (cutter.ticks == 8) UnityJoint2DSetEnabled(world, rope, true);
+    else if (cutter.ticks == 10) Maybe(rope).Destroy();
+}
+
+component Gate
+{
+    int ticks;
+    float angle;
+    float upper;
+    float reference;
+    bool limited;
+}
+
+[Tick]
+[FixedStep]
+system Gate_FixedUpdate(mut Gate gate, mut World world)
+{
+    mut var hinge = UnityHingeJoint2DOn(world, this);
+    gate.ticks += 1;
+    if (gate.ticks == 1)
+    {
+        mut var limits = UnityHinge2DLimits(world, hinge);
+        limits.min = -10;
+        limits.max = 30;
+        UnityHinge2DSetLimits(world, hinge, limits);
+        UnityHinge2DSetUseLimits(world, hinge, true);
+    }
+    gate.angle = UnityJoint2DAngle(world, hinge);
+    gate.upper = UnityHinge2DLimits(world, hinge).max;
+    gate.limited = world.Get<Box2D.RevoluteJoint>(hinge).enableLimit;
+    gate.reference = UnityJoint2DReference(world, hinge);
+}
+
+component Hanger
+{
+    bool weak;
+    int ticks;
+    float force;
+    float breakForce;
+    bool broken;
+}
+
+[Tick]
+[FixedStep]
+system Hanger_FixedUpdate(mut Hanger hanger, mut World world)
+{
+    mut var weld = UnityFixedJoint2DOn(world, this);
+    hanger.ticks += 1;
+    hanger.broken = !world.Has<Box2D.Joint>(weld);
+    if (hanger.broken) return;
+    hanger.force = Math.Length(world.Get<Box2D.Joint>(weld).force);
+    hanger.breakForce = UnityJoint2DBreakForce(world, weld);
+    if (hanger.weak && hanger.ticks == 5) UnityJoint2DSetBreakForce(world, weld, 5);
+}
+
+component Level
+{
+    Prefab rigs;
+    Prefab turned;
+}
+
+event(EarlySpawned) Level_OnEarlySpawned(Level level)
+{
+    Spawn(level.rigs);
+    Spawn(level.turned, Transform { localPosition = float3(60, 8, 0), localRotation = quaternion.Euler(float3(0, 0, 90) * 0.017453292) });
+}
+
+component Lift
+{
+    int ticks;
+    float translation;
+    float speed;
+}
+
+[Tick]
+[FixedStep]
+system Lift_FixedUpdate(mut Lift lift, mut World world)
+{
+    mut var slider = UnitySliderJoint2DOn(world, this);
+    lift.ticks += 1;
+    if (lift.ticks == 1)
+    {
+        UnitySlider2DSetMotor(world, slider, UnityJointMotor2D { motorSpeed = 1, maxMotorTorque = 1000 });
+        UnitySlider2DSetUseMotor(world, slider, true);
+    }
+    lift.translation = UnityJoint2DTranslation(world, slider);
+    lift.speed = UnityJoint2DLinearSpeed(world, slider);
+}
+
+component Pendulum
+{
+    int ticks;
+    float distance;
+    bool rope;
+}
+
+[Tick]
+[FixedStep]
+system Pendulum_FixedUpdate(mut Pendulum pendulum, mut World world)
+{
+    mut var joint = UnityDistanceJoint2DOn(world, this);
+    pendulum.ticks += 1;
+    if (pendulum.ticks == 10) UnityDistance2DSetDistance(world, joint, 1);
+    pendulum.distance = world.Get<Box2D.DistanceJoint>(joint).length;
+    pendulum.rope = UnityDistance2DRope(world, joint);
+}
+
+component Plank
+{
+    float angle;
+    float2 at;
+}
+
+[Tick]
+[FixedStep]
+system Plank_FixedUpdate(mut Plank plank, Box2D.Body body)
+{
+    plank.angle = Math.Degrees(body.angle);
+    plank.at = body.position;
+}
+
+scene Main { }
+
+component Tuner
+{
+    Entity<Box2D.Body> other;
+    int ticks;
+    float frequency;
+    float damping;
+    float low;
+    float high;
+    float ropeLength;
+    float springLength;
+    float slid;
+    float reference;
+    bool limited;
+    bool rope;
+    bool collides;
+    bool connected;
+    bool toOther;
+}
+
+[Tick]
+[FixedStep]
+system Tuner_FixedUpdate(mut Tuner tuner, mut World world)
+{
+    mut var weld = UnityFixedJoint2DOn(world, this);
+    mut var distance = UnityDistanceJoint2DOn(world, this);
+    mut var spring = UnitySpringJoint2DOn(world, this);
+    mut var slider = UnitySliderJoint2DOn(world, this);
+    tuner.ticks += 1;
+    if (tuner.ticks == 1)
+    {
+        UnityFixed2DSetFrequency(world, weld, 3);
+        UnityFixed2DSetDampingRatio(world, weld, 0.5);
+        UnitySlider2DSetLimits(world, slider, UnityJointTranslationLimits2D { min = 0.5, max = -0.25 });
+        UnitySlider2DSetUseLimits(world, slider, true);
+        UnityDistance2DSetRope(world, distance, true);
+        UnityDistance2DSetDistance(world, distance, 1.5);
+        UnitySpring2DSetDistance(world, spring, 2);
+    }
+    else if (tuner.ticks == 2) UnityJoint2DSetCollision(world, distance, true);
+    else if (tuner.ticks == 3) UnityJoint2DConnect(world, distance, tuner.other);
+    else if (tuner.ticks == 6) UnityJoint2DConnect(world, distance, default);
+    tuner.frequency = world.Get<Box2D.WeldJoint>(weld).angularHertz;
+    tuner.damping = world.Get<Box2D.WeldJoint>(weld).angularDampingRatio;
+    tuner.low = UnitySlider2DLimits(world, slider).min;
+    tuner.high = UnitySlider2DLimits(world, slider).max;
+    tuner.limited = world.Get<Box2D.PrismaticJoint>(slider).enableLimit;
+    tuner.slid = UnityJoint2DTranslation(world, slider);
+    tuner.reference = UnityJoint2DReference(world, slider);
+    tuner.rope = UnityDistance2DRope(world, distance);
+    tuner.ropeLength = world.Get<Box2D.DistanceJoint>(distance).length;
+    tuner.springLength = world.Get<Box2D.DistanceJoint>(spring).length;
+    tuner.collides = world.Get<Box2D.Joint>(distance).collideConnected;
+    tuner.connected = world.Has<Box2D.Body>(UnityJoint2DConnected(world, distance));
+    tuner.toOther = UnityJoint2DConnected(world, distance) == tuner.other;
+}
+
+component Twisted
+{
+    bool lowers;
+    int ticks;
+    float torque;
+    float breakTorque;
+    bool there;
+    bool on;
+}
+
+[Tick]
+[FixedStep]
+system Twisted_FixedUpdate(mut Twisted twisted, mut World world)
+{
+    mut var weld = UnityFixedJoint2DOn(world, this);
+    twisted.ticks += 1;
+    twisted.there = world.Has<Box2D.Joint>(weld);
+    if (!twisted.there) return;
+    twisted.on = world.Get<Box2D.Joint>(weld).enabled;
+    twisted.torque = world.Get<Box2D.Joint>(weld).torque;
+    twisted.breakTorque = UnityJoint2DBreakTorque(world, weld);
+    if (twisted.lowers && twisted.ticks == 5) UnityJoint2DSetBreakTorque(world, weld, 1);
+}
+
+component Wheel
+{
+    int ticks;
+    float angle;
+    float speed;
+    float motorSpeed;
+    bool motorOn;
+}
+
+[Tick]
+[FixedStep]
+system Wheel_FixedUpdate(mut Wheel wheel, mut World world)
+{
+    mut var hinge = UnityHingeJoint2DOn(world, this);
+    wheel.ticks += 1;
+    if (wheel.ticks == 1)
+    {
+        UnityHinge2DSetUseMotor(world, hinge, true);
+        UnityHinge2DSetMotor(world, hinge, UnityJointMotor2D { motorSpeed = 90, maxMotorTorque = 1000 });
+    }
+    wheel.angle = UnityJoint2DAngle(world, hinge);
+    wheel.speed = UnityJoint2DSpeed(world, hinge);
+    wheel.motorSpeed = UnityHinge2DMotor(world, hinge).motorSpeed;
+    wheel.motorOn = world.Get<Box2D.RevoluteJoint>(hinge).enableMotor;
+}
+
+// Unity's DistanceJoint2D.maxDistanceOnly: a rope, no further apart than its distance and slack nearer
+bool UnityDistance2DRope(World world, Entity joint)
+{
+    var distance = world.Get<Box2D.DistanceJoint>(joint);
+    return distance.enableSpring && distance.enableLimit && distance.minLength < distance.maxLength;
+}
+
+// Unity's DistanceJoint2D.distance, set: a rope's longest too
+void UnityDistance2DSetDistance(mut World world, Entity joint, float length)
+{
+    world.Edit<Box2D.DistanceJoint>(joint, distance)
+    {
+        distance.length = UnityJoint2DLength(length, distance.length);
+        if (distance.enableLimit)
+        {
+            distance.maxLength = distance.length;
+        }
+    }
+}
+
+// Unity's DistanceJoint2D.maxDistanceOnly, set: a rope, a spring of nothing between no length and its
+// distance, or a rod of its distance
+void UnityDistance2DSetRope(mut World world, Entity joint, bool rope)
+{
+    world.Edit<Box2D.DistanceJoint>(joint, distance)
+    {
+        distance.enableSpring = rope;
+        distance.enableLimit = rope;
+        distance.hertz = 0;
+        distance.minLength = 0;
+        distance.maxLength = rope ? distance.length : 1e6;
+    }
+}
+
+// The first DistanceJoint2D of an object, Unity's GetComponent<DistanceJoint2D>(): the first entity under it that holds it by
+// Box2D.DistanceJoint (as purr unity bakes a scene's), or none
+Entity UnityDistanceJoint2DOn(World world, Entity on)
+{
+    mut var child = world.FirstChild(on);
+    while (child != default)
+    {
+        if (world.Has<Box2D.DistanceJoint>(child) && world.Has<Box2D.Joint>(child) && world.Get<Box2D.Joint>(child).a == on && !UnityJoint2DSprung(world, child))
+        {
+            return child;
+        }
+        child = world.NextSibling(child);
+    }
+    return default;
+}
+
+// Unity's FixedJoint2D.dampingRatio, set
+void UnityFixed2DSetDampingRatio(mut World world, Entity joint, float ratio)
+{
+    world.Edit<Box2D.WeldJoint>(joint, weld)
+    {
+        weld.angularDampingRatio = UnityJoint2DPositive(ratio, weld.angularDampingRatio);
+    }
+}
+
+// Unity's FixedJoint2D.frequency, set: how softly it holds its turn, as Box2D's weld does (0 is hard)
+void UnityFixed2DSetFrequency(mut World world, Entity joint, float frequency)
+{
+    world.Edit<Box2D.WeldJoint>(joint, weld)
+    {
+        weld.angularHertz = UnityJoint2DPositive(frequency, weld.angularHertz);
+    }
+}
+
+// The first FixedJoint2D of an object, Unity's GetComponent<FixedJoint2D>(): the first entity under it that holds it by
+// Box2D.WeldJoint (as purr unity bakes a scene's), or none
+Entity UnityFixedJoint2DOn(World world, Entity on)
+{
+    mut var child = world.FirstChild(on);
+    while (child != default)
+    {
+        if (world.Has<Box2D.WeldJoint>(child) && world.Has<Box2D.Joint>(child) && world.Get<Box2D.Joint>(child).a == on)
+        {
+            return child;
+        }
+        child = world.NextSibling(child);
+    }
+    return default;
+}
+
+// Unity's FrictionJoint2D.maxForce, set: newtons that slow its body's going
+void UnityFriction2DSetForce(mut World world, Entity joint, float force)
+{
+    world.Edit<Box2D.MotorJoint>(joint, friction)
+    {
+        friction.maxVelocityForce = UnityJoint2DPositive(force, friction.maxVelocityForce);
+    }
+}
+
+// Unity's FrictionJoint2D.maxTorque, set: newton meters that slow its body's turning
+void UnityFriction2DSetTorque(mut World world, Entity joint, float torque)
+{
+    world.Edit<Box2D.MotorJoint>(joint, friction)
+    {
+        friction.maxVelocityTorque = UnityJoint2DPositive(torque, friction.maxVelocityTorque);
+    }
+}
+
+// The first FrictionJoint2D of an object, Unity's GetComponent<FrictionJoint2D>(): the first entity under it that holds it by
+// Box2D.MotorJoint (as purr unity bakes a scene's), or none
+Entity UnityFrictionJoint2DOn(World world, Entity on)
+{
+    mut var child = world.FirstChild(on);
+    while (child != default)
+    {
+        if (world.Has<Box2D.MotorJoint>(child) && world.Has<Box2D.Joint>(child) && world.Get<Box2D.Joint>(child).a == on)
+        {
+            return child;
+        }
+        child = world.NextSibling(child);
+    }
+    return default;
+}
+
+// Unity's HingeJoint2D.limits: degrees
+UnityJointAngleLimits2D UnityHinge2DLimits(World world, Entity joint)
+{
+    var hinge = world.Get<Box2D.RevoluteJoint>(joint);
+    return UnityJointAngleLimits2D { min = Math.Degrees(hinge.lowerAngle), max = Math.Degrees(hinge.upperAngle) };
+}
+
+// Unity's HingeJoint2D.motor: degrees a second, by up to its torque
+UnityJointMotor2D UnityHinge2DMotor(World world, Entity joint)
+{
+    var hinge = world.Get<Box2D.RevoluteJoint>(joint);
+    return UnityJointMotor2D { motorSpeed = Math.Degrees(hinge.motorSpeed), maxMotorTorque = hinge.maxMotorTorque };
+}
+
+// Unity's HingeJoint2D.limits, set: degrees, as far as 178.2 either way, the lower first
+void UnityHinge2DSetLimits(mut World world, Entity joint, UnityJointAngleLimits2D limits)
+{
+    float low = UnityJointAngle(limits.min);
+    float high = UnityJointAngle(limits.max);
+    world.Edit<Box2D.RevoluteJoint>(joint, hinge)
+    {
+        hinge.lowerAngle = Math.Min(low, high);
+        hinge.upperAngle = Math.Max(low, high);
+    }
+}
+
+// Unity's HingeJoint2D.motor, set: the speed it drives to, degrees a second, by a torque up to its most
+void UnityHinge2DSetMotor(mut World world, Entity joint, UnityJointMotor2D motor)
+{
+    world.Edit<Box2D.RevoluteJoint>(joint, hinge)
+    {
+        hinge.motorSpeed = UnityJointSpeed(motor.motorSpeed, hinge.motorSpeed);
+        hinge.maxMotorTorque = UnityJoint2DPositive(motor.maxMotorTorque, hinge.maxMotorTorque);
+    }
+}
+
+// Unity's HingeJoint2D.useLimits, set
+void UnityHinge2DSetUseLimits(mut World world, Entity joint, bool on)
+{
+    world.Edit<Box2D.RevoluteJoint>(joint, hinge)
+    {
+        hinge.enableLimit = on;
+    }
+}
+
+// Unity's HingeJoint2D.useMotor, set
+void UnityHinge2DSetUseMotor(mut World world, Entity joint, bool on)
+{
+    world.Edit<Box2D.RevoluteJoint>(joint, hinge)
+    {
+        hinge.enableMotor = on;
+    }
+}
+
+// The first HingeJoint2D of an object, Unity's GetComponent<HingeJoint2D>(): the first entity under it that holds it by
+// Box2D.RevoluteJoint (as purr unity bakes a scene's), or none
+Entity UnityHingeJoint2DOn(World world, Entity on)
+{
+    mut var child = world.FirstChild(on);
+    while (child != default)
+    {
+        if (world.Has<Box2D.RevoluteJoint>(child) && world.Has<Box2D.Joint>(child) && world.Get<Box2D.Joint>(child).a == on)
+        {
+            return child;
+        }
+        child = world.NextSibling(child);
+    }
+    return default;
+}
+
+// Unity's HingeJoint2D.jointAngle: how far the connected end has turned from the object's since the joint
+// was made, in degrees from -180 to 180 (Box2D's hinge doesn't count turns)
+float UnityJoint2DAngle(World world, Entity joint)
+{
+    var held = world.Get<Box2D.Joint>(joint);
+    float a = world.Get<Box2D.Body>(held.a).angle + held.angleA;
+    float b = world.Get<Box2D.Body>(held.b).angle + held.angleB;
+    return Math.Degrees(UnityJoint2DWrap(b - a));
+}
+
+// Unity's joint.breakForce and breakTorque: Infinity (the largest float, as Mathf.Infinity is in the
+// simulation's code) where it doesn't break
+float UnityJoint2DBreakForce(World world, Entity joint)
+{
+    if (world.TryGet<Box2D.Breakable>(joint, out var breakable))
+    {
+        return breakable.breakForce;
+    }
+    return 3.4028235E+38;
+}
+
+float UnityJoint2DBreakTorque(World world, Entity joint)
+{
+    if (world.TryGet<Box2D.Breakable>(joint, out var breakable))
+    {
+        return breakable.breakTorque;
+    }
+    return 3.4028235E+38;
+}
+
+
+// Unity's joint.connectedBody, set: the joint holds its object to that body from where the two are now, its
+// angle counting from here; to none, the object's own or one destroyed, to the world where the joint has a
+// static body of its own (one purr unity baked to the world): one baked to a body has none, and stays
+void UnityJoint2DConnect(mut World world, Entity joint, Entity body)
+{
+    if (!world.Has<Box2D.Joint>(joint))
+    {
+        return;
+    }
+    var held = world.Get<Box2D.Joint>(joint);
+    mut Entity to = joint;
+    if (body != held.a && body != joint && world.Has<Box2D.Body>(body))
+    {
+        to = body;
+    }
+    else if (!world.Has<Box2D.Body>(joint))
+    {
+        return;
+    }
+    if (to == held.b)
+    {
+        return;
+    }
+    var bodyA = world.Get<Box2D.Body>(held.a);
+    float turned = bodyA.angle + held.angleA;
+    float2 point = bodyA.position + UnityJoint2DTurned(bodyA.angle, held.anchorA);
+    if (to == joint)
+    {
+        world.Edit<Box2D.Body>(joint, own)
+        {
+            own.position = point;
+            own.angle = 0;
+        }
+        world.Edit<Box2D.Joint>(joint, changed)
+        {
+            changed.b = joint;
+            changed.anchorB = float2(0, 0);
+            changed.angleB = turned;
+        }
+        return;
+    }
+    var bodyB = world.Get<Box2D.Body>(to);
+    float2 there = UnityJoint2DTurned(-bodyB.angle, point - bodyB.position);
+    world.Edit<Box2D.Joint>(joint, changed)
+    {
+        changed.b = to;
+        changed.anchorB = there;
+        changed.angleB = turned - bodyB.angle;
+    }
+}
+
+// Unity's joint.connectedBody: the body it holds its object to, or none for the world (a joint to its own
+// static body)
+Entity<Box2D.Body> UnityJoint2DConnected(World world, Entity joint)
+{
+    var held = world.Get<Box2D.Joint>(joint);
+    if (held.b == joint)
+    {
+        return default;
+    }
+    return Entity<Box2D.Body>(held.b);
+}
+
+// ...and a length, at least 0.005 as Unity's
+float UnityJoint2DLength(float x, float had)
+{
+    return x >= 0.005 ? Math.Min(x, 1e12) : x < 0.005 ? 0.005 : had;
+}
+
+// Unity's jointSpeed of a slider (a wheel's jointLinearSpeed): how fast the connected end goes along the
+// joint's line from the object's, in meters a second, as Box2D works it out
+float UnityJoint2DLinearSpeed(World world, Entity joint)
+{
+    var held = world.Get<Box2D.Joint>(joint);
+    var bodyA = world.Get<Box2D.Body>(held.a);
+    var bodyB = world.Get<Box2D.Body>(held.b);
+    float2 rA = UnityJoint2DTurned(bodyA.angle, held.anchorA);
+    float2 rB = UnityJoint2DTurned(bodyB.angle, held.anchorB);
+    float2 d = bodyB.position + rB - bodyA.position - rA;
+    float2 axis = UnityJoint2DTurned(bodyA.angle + held.angleA, float2(1, 0));
+    float2 vA = bodyA.velocity + float2(-bodyA.spin * rA.y, bodyA.spin * rA.x);
+    float2 vB = bodyB.velocity + float2(-bodyB.spin * rB.y, bodyB.spin * rB.x);
+    return Math.Dot(d, float2(-bodyA.spin * axis.y, bodyA.spin * axis.x)) + Math.Dot(axis, vB - vA);
+}
+
+// A number given a 2D joint, as the package takes one: NaN keeps `had`, and past 1e12 either way is 1e12
+float UnityJoint2DNumber(float x, float had)
+{
+    return Math.Abs(x) <= 1e12 ? x : x > 0 ? 1e12 : x < 0 ? -1e12 : had;
+}
+
+// ...and one that is none below 0 (a force, a frequency, a damping ratio)
+float UnityJoint2DPositive(float x, float had)
+{
+    return x >= 0 ? Math.Min(x, 1e12) : x < 0 ? 0 : had;
+}
+
+// Unity's referenceAngle: the connected body's turn from the object's as the joint was made, in degrees
+float UnityJoint2DReference(World world, Entity joint)
+{
+    var held = world.Get<Box2D.Joint>(joint);
+    return Math.Degrees(UnityJoint2DWrap(held.angleA - held.angleB));
+}
+
+// Unity's joint.breakForce and breakTorque, set: what the joint holds by past which it breaks, from the
+// next step (Box2D.Breakable, added where it hadn't one); none below 0, and NaN keeps what it was
+void UnityJoint2DSetBreakForce(mut World world, Entity joint, float force)
+{
+    if (world.Has<Box2D.Breakable>(joint))
+    {
+        world.Edit<Box2D.Breakable>(joint, breakable)
+        {
+            breakable.breakForce = force >= 0 ? force : force < 0 ? 0 : breakable.breakForce;
+        }
+    }
+    else if (world.Has<Box2D.Joint>(joint) && force == force)
+    {
+        joint.Add(Box2D.Breakable { breakForce = Math.Max(force, 0) });
+    }
+}
+
+void UnityJoint2DSetBreakTorque(mut World world, Entity joint, float torque)
+{
+    if (world.Has<Box2D.Breakable>(joint))
+    {
+        world.Edit<Box2D.Breakable>(joint, breakable)
+        {
+            breakable.breakTorque = torque >= 0 ? torque : torque < 0 ? 0 : breakable.breakTorque;
+        }
+    }
+    else if (world.Has<Box2D.Joint>(joint) && torque == torque)
+    {
+        joint.Add(Box2D.Breakable { breakTorque = Math.Max(torque, 0) });
+    }
+}
+
+
+// Unity's joint.enableCollision, set: whether the two bodies it holds meet
+void UnityJoint2DSetCollision(mut World world, Entity joint, bool collide)
+{
+    world.Edit<Box2D.Joint>(joint, changed)
+    {
+        changed.collideConnected = collide;
+    }
+}
+
+// Unity's joint.enabled, set: a joint turned off holds nothing, and holds again from where its bodies are
+void UnityJoint2DSetEnabled(mut World world, Entity joint, bool on)
+{
+    world.Edit<Box2D.Joint>(joint, changed)
+    {
+        changed.enabled = on;
+    }
+}
+
+// Unity's jointSpeed of a hinge and a wheel: how fast the connected body turns against the object's, in
+// degrees a second
+float UnityJoint2DSpeed(World world, Entity joint)
+{
+    var held = world.Get<Box2D.Joint>(joint);
+    return Math.Degrees(world.Get<Box2D.Body>(held.b).spin - world.Get<Box2D.Body>(held.a).spin);
+}
+
+// Whether a Box2D distance joint is a SpringJoint2D's: on its spring, and no rope (a DistanceJoint2D's Max
+// Distance Only is a spring of nothing between its limits). A spring of no frequency holds its length
+// between limits that are one
+bool UnityJoint2DSprung(World world, Entity joint)
+{
+    var distance = world.Get<Box2D.DistanceJoint>(joint);
+    return distance.enableSpring && !(distance.enableLimit && distance.minLength < distance.maxLength);
+}
+
+// Unity's jointTranslation of a slider and a wheel: how far the connected end is along the joint's line
+// from the object's, in meters
+float UnityJoint2DTranslation(World world, Entity joint)
+{
+    var held = world.Get<Box2D.Joint>(joint);
+    var bodyA = world.Get<Box2D.Body>(held.a);
+    var bodyB = world.Get<Box2D.Body>(held.b);
+    float2 d = bodyB.position + UnityJoint2DTurned(bodyB.angle, held.anchorB) - bodyA.position - UnityJoint2DTurned(bodyA.angle, held.anchorA);
+    return Math.Dot(d, UnityJoint2DTurned(bodyA.angle + held.angleA, float2(1, 0)));
+}
+
+// A vector turned by an angle in radians
+float2 UnityJoint2DTurned(float angle, float2 v)
+{
+    float c = Math.Cos(angle);
+    float s = Math.Sin(angle);
+    return float2(c * v.x - s * v.y, s * v.x + c * v.y);
+}
+
+// An angle in radians as one from -pi to pi
+float UnityJoint2DWrap(float radians)
+{
+    return Math.Atan2(Math.Sin(radians), Math.Cos(radians));
+}
+
+// Degrees of a hinge's limit or a twist's, in the radians Box3D holds: none past 178.2 either way, as purr
+// unity holds a scene's, and NaN none
+float UnityJointAngle(float degrees)
+{
+    float held = Math.Abs(degrees) <= 178.2 ? degrees : degrees > 0 ? 178.2 : degrees < 0 ? -178.2 : 0;
+    return Math.Radians(held);
+}
+
+// Unity's JointAngleLimits2D, a hinge's: degrees
+struct UnityJointAngleLimits2D
+{
+    float min;
+    float max;
+}
+
+// Unity's JointMotor2D: the speed it drives to (degrees a second of a hinge's and a wheel's, meters a second
+// of a slider's) by up to `maxMotorTorque` (newtons of a slider's)
+struct UnityJointMotor2D
+{
+    float motorSpeed;
+    float maxMotorTorque;
+}
+
+// A motor's speed, degrees a second, in the radians a second Box3D's motor turns at: NaN keeps `had`, the
+// speed it had (radians), and past 1e12 either way, the most the package's joints take, 1e12
+float UnityJointSpeed(float degrees, float had)
+{
+    float radians = Math.Radians(degrees);
+    return Math.Abs(radians) <= 1e12 ? radians : radians > 0 ? 1e12 : radians < 0 ? -1e12 : had;
+}
+
+// Unity's JointSuspension2D, a wheel's: its spring's damping ratio and hertz, and its line's angle in degrees
+struct UnityJointSuspension2D
+{
+    float dampingRatio;
+    float frequency;
+    float angle;
+}
+
+// Unity's JointTranslationLimits2D, a slider's: meters
+struct UnityJointTranslationLimits2D
+{
+    float min;
+    float max;
+}
+
+// Unity's SliderJoint2D.limits: meters
+UnityJointTranslationLimits2D UnitySlider2DLimits(World world, Entity joint)
+{
+    var slider = world.Get<Box2D.PrismaticJoint>(joint);
+    return UnityJointTranslationLimits2D { min = slider.lowerTranslation, max = slider.upperTranslation };
+}
+
+// Unity's SliderJoint2D.limits, set: meters, the lower first
+void UnitySlider2DSetLimits(mut World world, Entity joint, UnityJointTranslationLimits2D limits)
+{
+    float low = UnityJoint2DNumber(limits.min, 0);
+    float high = UnityJoint2DNumber(limits.max, 0);
+    world.Edit<Box2D.PrismaticJoint>(joint, slider)
+    {
+        slider.lowerTranslation = Math.Min(low, high);
+        slider.upperTranslation = Math.Max(low, high);
+    }
+}
+
+// Unity's SliderJoint2D.motor, set: meters a second, by a force up to its most
+void UnitySlider2DSetMotor(mut World world, Entity joint, UnityJointMotor2D motor)
+{
+    world.Edit<Box2D.PrismaticJoint>(joint, slider)
+    {
+        slider.motorSpeed = UnityJoint2DNumber(motor.motorSpeed, slider.motorSpeed);
+        slider.maxMotorForce = UnityJoint2DPositive(motor.maxMotorTorque, slider.maxMotorForce);
+    }
+}
+
+// Unity's SliderJoint2D.useLimits, set
+void UnitySlider2DSetUseLimits(mut World world, Entity joint, bool on)
+{
+    world.Edit<Box2D.PrismaticJoint>(joint, slider)
+    {
+        slider.enableLimit = on;
+    }
+}
+
+// Unity's SliderJoint2D.useMotor, set
+void UnitySlider2DSetUseMotor(mut World world, Entity joint, bool on)
+{
+    world.Edit<Box2D.PrismaticJoint>(joint, slider)
+    {
+        slider.enableMotor = on;
+    }
+}
+
+// The first SliderJoint2D of an object, Unity's GetComponent<SliderJoint2D>(): the first entity under it that holds it by
+// Box2D.PrismaticJoint (as purr unity bakes a scene's), or none
+Entity UnitySliderJoint2DOn(World world, Entity on)
+{
+    mut var child = world.FirstChild(on);
+    while (child != default)
+    {
+        if (world.Has<Box2D.PrismaticJoint>(child) && world.Has<Box2D.Joint>(child) && world.Get<Box2D.Joint>(child).a == on)
+        {
+            return child;
+        }
+        child = world.NextSibling(child);
+    }
+    return default;
+}
+
+// Unity's SpringJoint2D.dampingRatio, set
+void UnitySpring2DSetDampingRatio(mut World world, Entity joint, float ratio)
+{
+    world.Edit<Box2D.DistanceJoint>(joint, distance)
+    {
+        distance.dampingRatio = UnityJoint2DPositive(ratio, distance.dampingRatio);
+    }
+}
+
+// Unity's SpringJoint2D.distance, set: where the spring rests (a spring of no frequency holds it)
+void UnitySpring2DSetDistance(mut World world, Entity joint, float length)
+{
+    world.Edit<Box2D.DistanceJoint>(joint, distance)
+    {
+        distance.length = UnityJoint2DLength(length, distance.length);
+        if (distance.enableLimit)
+        {
+            distance.minLength = distance.length;
+            distance.maxLength = distance.length;
+        }
+    }
+}
+
+// Unity's SpringJoint2D.frequency, set: hertz, and a frequency of 0 holds the distance, as Unity's
+void UnitySpring2DSetFrequency(mut World world, Entity joint, float frequency)
+{
+    world.Edit<Box2D.DistanceJoint>(joint, distance)
+    {
+        distance.hertz = UnityJoint2DPositive(frequency, distance.hertz);
+        distance.enableSpring = true;
+        distance.enableLimit = distance.hertz == 0;
+        distance.minLength = distance.hertz == 0 ? distance.length : 0;
+        distance.maxLength = distance.hertz == 0 ? distance.length : 1e6;
+    }
+}
+
+// The first SpringJoint2D of an object, Unity's GetComponent<SpringJoint2D>(): the first entity under it that holds it by
+// Box2D.DistanceJoint (as purr unity bakes a scene's), or none
+Entity UnitySpringJoint2DOn(World world, Entity on)
+{
+    mut var child = world.FirstChild(on);
+    while (child != default)
+    {
+        if (world.Has<Box2D.DistanceJoint>(child) && world.Has<Box2D.Joint>(child) && world.Get<Box2D.Joint>(child).a == on && UnityJoint2DSprung(world, child))
+        {
+            return child;
+        }
+        child = world.NextSibling(child);
+    }
+    return default;
+}
+
+// Unity's WheelJoint2D.jointAngle: the connected body's turn from the object's body's, in degrees from
+// -180 to 180
+float UnityWheel2DAngle(World world, Entity joint)
+{
+    var held = world.Get<Box2D.Joint>(joint);
+    return Math.Degrees(UnityJoint2DWrap(world.Get<Box2D.Body>(held.b).angle - world.Get<Box2D.Body>(held.a).angle));
+}
+
+// Unity's WheelJoint2D.motor, set: degrees a second, by a torque up to its most
+void UnityWheel2DSetMotor(mut World world, Entity joint, UnityJointMotor2D motor)
+{
+    world.Edit<Box2D.WheelJoint>(joint, wheel)
+    {
+        wheel.motorSpeed = UnityJointSpeed(motor.motorSpeed, wheel.motorSpeed);
+        wheel.maxMotorTorque = UnityJoint2DPositive(motor.maxMotorTorque, wheel.maxMotorTorque);
+    }
+}
+
+// Unity's WheelJoint2D.suspension, set: its spring (off at a frequency of 0, free along its line) and its
+// line's angle on the object's body, in degrees
+void UnityWheel2DSetSuspension(mut World world, Entity joint, UnityJointSuspension2D suspension)
+{
+    world.Edit<Box2D.WheelJoint>(joint, wheel)
+    {
+        wheel.hertz = UnityJoint2DPositive(suspension.frequency, wheel.hertz);
+        wheel.enableSpring = wheel.hertz > 0;
+        wheel.dampingRatio = UnityJoint2DPositive(suspension.dampingRatio, wheel.dampingRatio);
+    }
+    if (Math.Abs(suspension.angle) <= 1e12)
+    {
+        world.Edit<Box2D.Joint>(joint, held)
+        {
+            held.angleA = UnityJoint2DWrap(Math.Radians(suspension.angle));
+        }
+    }
+}
+
+// Unity's WheelJoint2D.useMotor, set
+void UnityWheel2DSetUseMotor(mut World world, Entity joint, bool on)
+{
+    world.Edit<Box2D.WheelJoint>(joint, wheel)
+    {
+        wheel.enableMotor = on;
+    }
+}
+
+// Unity's WheelJoint2D.suspension: its spring (a frequency of 0 where it's off) and its line's angle in
+// degrees, on the object's body
+UnityJointSuspension2D UnityWheel2DSuspension(World world, Entity joint)
+{
+    var wheel = world.Get<Box2D.WheelJoint>(joint);
+    float frequency = wheel.enableSpring ? wheel.hertz : 0;
+    return UnityJointSuspension2D { dampingRatio = wheel.dampingRatio, frequency = frequency, angle = Math.Degrees(world.Get<Box2D.Joint>(joint).angleA) };
+}
+
+// The first WheelJoint2D of an object, Unity's GetComponent<WheelJoint2D>(): the first entity under it that holds it by
+// Box2D.WheelJoint (as purr unity bakes a scene's), or none
+Entity UnityWheelJoint2DOn(World world, Entity on)
+{
+    mut var child = world.FirstChild(on);
+    while (child != default)
+    {
+        if (world.Has<Box2D.WheelJoint>(child) && world.Has<Box2D.Joint>(child) && world.Get<Box2D.Joint>(child).a == on)
+        {
+            return child;
+        }
+        child = world.NextSibling(child);
+    }
+    return default;
+}

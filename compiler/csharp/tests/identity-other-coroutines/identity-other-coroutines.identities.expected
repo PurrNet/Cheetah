@@ -1,0 +1,66 @@
+{ "version": 1, "assembly": "Game",
+  "identities": [
+    { "name": "Fighter", "class": "Fighter", "file": "Fighter.cs", "line": 7, "transform": true,
+      "fields": [
+        { "name": "hp", "key": "hp", "kind": "state", "serialized": true, "shape": 0, "default": "100" },
+        { "name": "falls", "key": "falls", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "seenAt", "key": "seenAt", "kind": "state", "serialized": true, "shape": 1 }
+      ],
+      "requires": [],
+      "methods": [],
+      "commands": [] },
+    { "name": "Striker", "class": "Striker", "file": "Striker.cs", "line": 5, "transform": false,
+      "fields": [
+        { "name": "target", "key": "target", "kind": "state", "serialized": true, "shape": 2 },
+        { "name": "spare", "key": "spare", "kind": "state", "serialized": true, "shape": 2 },
+        { "name": "age", "key": "age", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "flashesSeen", "key": "flashesSeen", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "seen", "key": "seen", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "routine", "key": "routine", "kind": "state", "serialized": false, "shape": 3 }
+      ],
+      "requires": [],
+      "methods": [{ "purr": "Striker_OnTick", "method": "OnTick", "kind": "simulate", "line": 11 }],
+      "commands": [] },
+    { "name": "Sweeper", "class": "Sweeper", "file": "Sweeper.cs", "line": 7, "transform": false,
+      "fields": [
+        { "name": "age", "key": "age", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "drained", "key": "drained", "kind": "state", "serialized": true, "shape": 0 }
+      ],
+      "requires": [],
+      "methods": [{ "purr": "Sweeper_OnTick", "method": "OnTick", "kind": "simulate", "line": 11 }],
+      "commands": [] },
+    { "name": "Target", "class": "Target", "file": "Target.cs", "line": 7, "transform": false,
+      "fields": [
+        { "name": "hp", "key": "hp", "kind": "state", "serialized": true, "shape": 0, "default": "100" },
+        { "name": "age", "key": "age", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "flashes", "key": "flashes", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "flashed", "key": "flashed", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "flashedAt", "key": "flashedAt", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "bled", "key": "bled", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "watcher", "key": "watcher", "kind": "state", "serialized": true, "shape": 4 }
+      ],
+      "requires": [],
+      "methods": [{ "purr": "Target_OnTick", "method": "OnTick", "kind": "simulate", "line": 13 }],
+      "commands": [] },
+    { "name": "Trap", "class": "Trap", "file": "Trap.cs", "line": 5, "transform": false,
+      "fields": [
+        { "name": "fighter", "key": "fighter", "kind": "state", "serialized": true, "shape": 5 },
+        { "name": "age", "key": "age", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "fallsSeen", "key": "fallsSeen", "kind": "state", "serialized": true, "shape": 0 }
+      ],
+      "requires": [],
+      "methods": [{ "purr": "Trap_OnTick", "method": "OnTick", "kind": "simulate", "line": 10 }],
+      "commands": [] }
+  ],
+  "shapes": [
+    { "form": "number", "type": "int" },
+    { "form": "number", "type": "float" },
+    { "form": "entity", "type": "Entity", "of": "Target" },
+    { "form": "literal", "type": "Task", "cs": "UnityEngine.Coroutine" },
+    { "form": "entity", "type": "Entity", "of": "Striker" },
+    { "form": "entity", "type": "Entity", "of": "Fighter" }
+  ],
+  "enums": [],
+  "classes": [
+    { "name": "Support", "class": "Support", "file": "Support.cs", "line": 12, "methods": [{ "purr": "Support_Setup", "method": "Setup", "kind": "on", "line": 15 }], "commands": [] }
+  ] }

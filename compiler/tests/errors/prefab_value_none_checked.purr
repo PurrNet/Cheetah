@@ -1,0 +1,10 @@
+// expect: field 'hp' is int, not float
+// A Spawn through a Prefab that can name no prefab, in this build, checks the components it is given as where it
+// names one
+component Health { int hp; }
+scene Main { }
+component Den { Prefab any; }
+system Make(Den den)
+{
+    Spawn(den.any, Health { hp = 1.5 });
+}

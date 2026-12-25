@@ -1,0 +1,23 @@
+{
+    "name": "MatchTransport.Player",
+    "rootNamespace": "MatchTransportTests",
+    "references": [
+        "Identities.Game",
+        "PurrNet.Cheetah.Api",
+        "PurrNet.Cheetah.Runtime",
+        "PurrNet.Cheetah.Runtime.CSharp",
+        "PurrNet.Cheetah.Transports",
+        "PurrNet.Runtime",
+        "LiteNetLib",
+        "Unity.Mathematics"
+    ],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": false,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": false
+}

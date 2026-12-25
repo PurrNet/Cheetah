@@ -1,0 +1,338 @@
+// Generated from the project's simulated GDScript by Purr's Godot addon. Do not edit: edit the scripts.
+settings { title = "Test"; tickRate = 60; maxPlayers = 16; }
+scene Main { }
+component GodotSource { int node; } // Which node of the main scene an entity stands for
+component GodotScene { int scene; } // Which scene an entity code instantiated stands for
+
+enum Everyday_Mode { IDLE = 0, CHASE = 1, FLEE = 7 }
+
+const int Everyday_WALK = 1;
+const int Everyday_RUN = 2;
+const int Everyday_BOTH = 3;
+const int Everyday_NEITHER = -1;
+
+component Everyday
+{
+    List<int> said;
+    int hp = 3;
+    Everyday_Mode mode = Everyday_Mode.CHASE;
+    List<int> tags;
+    Map<int, int> names;
+}
+
+[Tick]
+system Everyday__step(mut Everyday everyday)
+{
+    if (!(everyday.said.count == 0))
+    {
+        return;
+    }
+    Everyday_loops(everyday);
+    Everyday_branches(everyday);
+    Everyday_calls(everyday);
+    Everyday_values(everyday);
+}
+
+bool Everyday_get_living__value(Everyday everyday)
+{
+    return everyday.hp > 0;
+}
+
+int Everyday_get_half__value(Everyday everyday)
+{
+    return Everyday_half_hp(everyday);
+}
+
+void Everyday_loops(mut Everyday everyday)
+{
+    for (mut int i = 0; i < 3; i++)
+    {
+        everyday.said.Add(i);
+    }
+    for (mut int i = 8; i > 0; i += -3)
+    {
+        everyday.said.Add(i);
+    }
+    for (mut int i = 2; Everyday_get_half__value(everyday) > 0 ? i < 9 : Everyday_get_half__value(everyday) < 0 && i > 9; i += Everyday_get_half__value(everyday))
+    {
+        everyday.said.Add(i);
+    }
+    everyday.tags = [1, 2];
+    int i__end_41 = everyday.tags.count;
+    for (mut int i = 0; i < i__end_41; i++)
+    {
+        everyday.tags.Add(i);
+    }
+    int i__end_43 = everyday.tags.count;
+    for (mut int i = 0; i < i__end_43; i++)
+    {
+        everyday.tags[i] += 10;
+    }
+    foreach (var t in everyday.tags)
+    {
+        everyday.said.Add(t);
+    }
+    for (mut int i__at = 0; i__at < 4; i__at++)
+    {
+        mut int i = i__at;
+        i *= 2;
+        everyday.said.Add(i);
+    }
+    foreach (var t__at in everyday.tags)
+    {
+        mut int t = t__at;
+        t += 1;
+        everyday.said.Add(t);
+    }
+    List<int> n__in_53 = [5, 6];
+    foreach (var n in n__in_53)
+    {
+        everyday.said.Add(n);
+    }
+    foreach (var letter__at in "a-b-")
+    {
+        string letter = $"{letter__at}";
+        if (letter == "-")
+        {
+            everyday.said.Add(100);
+            continue;
+        }
+        everyday.said.Add(letter.length);
+    }
+    mut int turns = 0;
+    mut int left = 10;
+    while (left > 0 && turns < 50)
+    {
+        left -= 3;
+        turns += 1;
+    }
+    everyday.said.Add(turns);
+    while (true)
+    {
+        mut List<int> handed__63_14 = [1, 2];
+        if (!(Everyday_grown(handed__63_14) + turns < 9)) break;
+        turns += 1;
+    }
+    everyday.said.Add(turns);
+}
+
+void Everyday_branches(mut Everyday everyday)
+{
+    for (mut int n = 0; n < 5; n++)
+    {
+        if (n == 0)
+        {
+            everyday.said.Add(200);
+        }
+        else if (n == 1 || n == 2)
+        {
+            everyday.said.Add(201);
+        }
+        else if (n > 3)
+        {
+            int other = n;
+            everyday.said.Add(other);
+        }
+        else
+        {
+            int other = n;
+            everyday.said.Add(other * 100);
+        }
+    }
+    for (mut int n = 0; n < 4; n++)
+    {
+        int matched_80_0 = n;
+        int matched_80_1 = everyday.tags.count;
+        if (matched_80_0 == 0)
+        {
+            everyday.said.Add(300);
+        }
+        else if ((matched_80_0 == 1 && matched_80_1 == 4) || (matched_80_0 == 2 && matched_80_1 == 5))
+        {
+            everyday.said.Add(301);
+        }
+        else if (matched_80_0 == 2)
+        {
+            int a = matched_80_0;
+            int b = matched_80_1;
+            everyday.said.Add(a * 10 + b);
+        }
+        else
+        {
+            everyday.said.Add(303);
+        }
+    }
+    for (mut int size = 0; size < 4; size++)
+    {
+        mut List<int> list = [];
+        for (mut int i = 0; i < size; i++)
+        {
+            list.Add(i + 1);
+        }
+        if (list.count == 0)
+        {
+            everyday.said.Add(400);
+        }
+        else if (list.count == 1 && list[0] == 1)
+        {
+            everyday.said.Add(401);
+        }
+        else if (list.count == 2 && list[0] == 1)
+        {
+            int second = list[1];
+            everyday.said.Add(400 + second);
+        }
+        else if (list.count >= 1 && list[0] == 1)
+        {
+            everyday.said.Add(409);
+        }
+    }
+    if (everyday.hp > 5)
+    {
+        everyday.said.Add(1);
+    }
+    else
+    {
+        mut List<int> handed__104_13 = [1];
+        if (Everyday_grown(handed__104_13) == 2)
+        {
+            everyday.said.Add(410);
+        }
+        else
+        {
+            everyday.said.Add(2);
+        }
+    }
+    if (everyday.hp > 5 && Everyday_grown(everyday.tags) > 0)
+    {
+        everyday.said.Add(3);
+    }
+    if (everyday.hp == 3 || Everyday_grown(everyday.tags) > 0)
+    {
+        everyday.said.Add(411);
+    }
+    everyday.said.Add(everyday.tags.count);
+    everyday.said.Add((everyday.hp == 3 ? Everyday_grown(everyday.tags) : Everyday_grown(everyday.tags) + Everyday_grown(everyday.tags)));
+    everyday.said.Add((!(everyday.tags.count == 0) ? 1 : 0));
+    everyday.said.Add((!(everyday.tags.Contains(3)) ? 1 : 0));
+}
+
+void Everyday_calls(mut Everyday everyday)
+{
+    everyday.said.Add(Everyday_sum(1, 2, Everyday_Mode.CHASE));
+    everyday.said.Add(Everyday_sum(4, 2, Everyday_Mode.CHASE));
+    everyday.said.Add(Everyday_sum(4, 5, Everyday_Mode.CHASE));
+    everyday.said.Add(Everyday_sum(4, 5, Everyday_Mode.FLEE));
+    everyday.said.Add(Everyday_twice(21));
+    everyday.said.Add(Everyday_countdown(5));
+    Everyday_fill(everyday.tags, 2);
+    Everyday_fill_both(everyday.tags, everyday.names);
+    foreach (var t in everyday.tags)
+    {
+        everyday.said.Add(t);
+    }
+    everyday.said.Add(everyday.names[8]);
+    everyday.said.Add(Everyday_changed_copy(everyday.tags));
+    everyday.said.Add(everyday.tags.count);
+    everyday.said.Add((Everyday_get_living__value(everyday) ? 1 : 0) + Everyday_get_half__value(everyday));
+    everyday.said.Add((Everyday_get_living__value(everyday) ? 1 : 0));
+}
+
+void Everyday_values(mut Everyday everyday)
+{
+    int TOP = 6;
+    int STEP = TOP * 2;
+    everyday.said.Add(STEP);
+    everyday.said.Add(Everyday_WALK + Everyday_RUN * 10 + Everyday_BOTH * 100);
+    everyday.said.Add(Everyday_NEITHER);
+    everyday.said.Add(Godot.PowInt(2, 10));
+    mut int power = 3;
+    power = Godot.PowInt(power, (3));
+    everyday.said.Add(power);
+    everyday.said.Add(Godot.PowInt((-2), 3));
+    everyday.said.Add(int(Math.Pow(2.0, 3) / 3.0));
+    mut List<int> joined__148_21 = everyday.tags;
+    List<int> more__148_21 = [70, 71];
+    foreach (var part__148_21 in more__148_21) joined__148_21.Add(part__148_21);
+    mut List<int> joined = joined__148_21;
+    List<int> more__149_2 = [72];
+    foreach (var part__149_2 in more__149_2) joined.Add(part__149_2);
+    everyday.said.Add(joined.count);
+    everyday.said.Add(joined[-1 + joined.count]);
+    List<int> row = [40, 41, 42, 43, 44, 45, 46, 47];
+    everyday.said.Add(row[int(Everyday_Mode.FLEE)]);
+    everyday.said.Add("name".length);
+    string lines = "two\nlines";
+    everyday.said.Add(lines.length);
+}
+
+int Everyday_twice(int n)
+{
+    return n * 2;
+}
+
+int Everyday_half_hp(Everyday everyday)
+{
+    return everyday.hp / 2 + 1;
+}
+
+int Everyday_sum(int a, int b, Everyday_Mode m)
+{
+    return a * 100 + b * 10 + int(m);
+}
+
+int Everyday_countdown(int from__given)
+{
+    mut int from = from__given;
+    mut int steps = 0;
+    while (from > 0)
+    {
+        from -= 2;
+        steps += 1;
+    }
+    return steps * 10 + from;
+}
+
+int Everyday_grown(mut List<int> list)
+{
+    list.Add(9);
+    return list.count;
+}
+
+void Everyday_fill(mut List<int> list, int count)
+{
+    list.Clear();
+    for (mut int i = 0; i < count; i++)
+    {
+        list.Add(i);
+    }
+}
+
+void Everyday_fill_both(mut List<int> list, mut Map<int, int> into)
+{
+    Everyday_fill(list, 3);
+    list[0] = 50;
+    into[8] = list.count;
+}
+
+int Everyday_changed_copy(List<int> list__given)
+{
+    mut List<int> list = list__given;
+    list = list;
+    list.Add(1);
+    return list.count;
+}
+
+event(EarlySpawned) FillMain(with Main)
+{
+}
+
+// What this machine's code hears of Purr's own events (the runner's signals)
+[Embed] local event(PlayerJoined heard) PurrEmbed_PlayerJoined() { }
+[Embed] local event(verified PlayerJoined heard) PurrEmbed_PlayerJoined_Verified() { }
+[Embed] local event(PlayerLeft heard) PurrEmbed_PlayerLeft() { }
+[Embed] local event(verified PlayerLeft heard) PurrEmbed_PlayerLeft_Verified() { }
+[Embed] local event(verified Spawned heard) PurrEmbed_Spawned_Verified() { }
+[Embed] local event(verified Destroyed heard) PurrEmbed_Destroyed_Verified() { }
+[Embed] local event(verified Shown heard) PurrEmbed_Shown_Verified() { }
+[Embed] local event(verified Hidden heard) PurrEmbed_Hidden_Verified() { }

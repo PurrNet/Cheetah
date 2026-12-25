@@ -1,0 +1,116 @@
+work_rule: 11 systems each tick, 10 stages deep; 11 can run alongside others.
+A system starts once everything it runs after is done.
+
+stage 1  Tiny  (per entity)
+         reads Unit
+         writes Score
+         on one thread: it changes the singleton Score, and adding to it is most of what its rows do (work_rule.purr:35)
+         alongside Listed
+stage 1  Listed  (per entity)
+         reads Unit
+         writes Score
+         on one thread: it changes the singleton Score, and adding to it is most of what its rows do (work_rule.purr:55)
+         alongside Tiny, Plain, Inside, Long, Pair, Sine, Chosen, Tested, Early, Both
+
+stage 2  Plain  (per entity)
+         reads Unit
+         writes Score
+         on one thread: it changes the singleton Score, and adding to it is most of what its rows do (work_rule.purr:39)
+         after Tiny: both write Score.total
+         alongside Listed
+
+stage 3  Inside  (per entity)
+         reads Unit
+         writes Score
+         on one thread: it changes the singleton Score, and adding to it is most of what its rows do (work_rule.purr:48)
+         after Tiny: both write Score.total (and through Plain)
+         after Plain: both write Score.total
+         alongside Listed
+
+stage 4  Long  (per entity)
+         reads Unit
+         writes Score
+         across threads: what its entities change of Score is changed after them, in their order
+         after Tiny: both write Score.total (and through Plain)
+         after Plain: both write Score.total (and through Inside)
+         after Inside: both write Score.total
+         alongside Listed
+
+stage 5  Pair  (per entity)
+         reads Unit
+         writes Score
+         on one thread: it changes the singleton Score, and adding to it is most of what its rows do (work_rule.purr:82)
+         after Tiny: both write Score.total (and through Plain)
+         after Plain: both write Score.total (and through Inside)
+         after Inside: both write Score.total (and through Long)
+         after Long: both write Score.total
+         alongside Listed
+
+stage 6  Sine  (per entity)
+         reads Unit
+         writes Score
+         across threads: what its entities change of Score is changed after them, in their order
+         after Tiny: both write Score.total (and through Plain)
+         after Plain: both write Score.total (and through Inside)
+         after Inside: both write Score.total (and through Long)
+         after Long: both write Score.total (and through Pair)
+         after Pair: both write Score.total
+         alongside Listed
+
+stage 7  Chosen  (per entity)
+         reads Unit
+         writes Score
+         across threads: what its entities change of Score is changed after them, in their order
+         after Tiny: both write Score.total (and through Plain)
+         after Plain: both write Score.total (and through Inside)
+         after Inside: both write Score.total (and through Long)
+         after Long: both write Score.total (and through Pair)
+         after Pair: both write Score.total (and through Sine)
+         after Sine: both write Score.total
+         alongside Listed
+
+stage 8  Tested  (per entity)
+         reads Unit
+         writes Score
+         across threads: what its entities change of Score is changed after them, in their order
+         after Tiny: both write Score.total (and through Plain)
+         after Plain: both write Score.total (and through Inside)
+         after Inside: both write Score.total (and through Long)
+         after Long: both write Score.total (and through Pair)
+         after Pair: both write Score.total (and through Sine)
+         after Sine: both write Score.total (and through Chosen)
+         after Chosen: both write Score.total
+         alongside Listed
+
+stage 9  Early  (per entity)
+         reads Unit
+         writes Score
+         across threads: what its entities change of Score is changed after them, in their order
+         after Tiny: both write Score.total (and through Plain)
+         after Plain: both write Score.total (and through Inside)
+         after Inside: both write Score.total (and through Long)
+         after Long: both write Score.total (and through Pair)
+         after Pair: both write Score.total (and through Sine)
+         after Sine: both write Score.total (and through Chosen)
+         after Chosen: both write Score.total (and through Tested)
+         after Tested: both write Score.total
+         alongside Listed
+
+stage 10 Both  (per entity)
+         reads Unit
+         writes Score
+         writes any entity's Health, through World
+         across threads: what its entities change of Score, and of Health through its World, is changed after them, in their order: through its World, each entity's changes in their order
+         after Tiny: both write Score.total (and through Plain)
+         after Plain: both write Score.total (and through Inside)
+         after Inside: both write Score.total (and through Long)
+         after Long: both write Score.total (and through Pair)
+         after Pair: both write Score.total (and through Sine)
+         after Sine: both write Score.total (and through Chosen)
+         after Chosen: both write Score.total (and through Tested)
+         after Tested: both write Score.total (and through Early)
+         after Early: both write Score.total
+         alongside Listed
+
+Event handlers, at the end of the tick, as their events are sent:
+         EarlySpawned: Setup

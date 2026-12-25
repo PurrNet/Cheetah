@@ -1,0 +1,3 @@
+// expect: only an input can have Extrapolate
+struct I { bool jump; Extrapolate() { } }
+scene Main { }

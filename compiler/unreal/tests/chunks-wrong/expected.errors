@@ -1,0 +1,46 @@
+Wrong.h:19:3: error: PUE0005: it takes 2 values, not 1
+   19 | 		Chunks::Attach(this);
+      | 		^
+      = note: write Chunks::Attach(Match::Spawn<AIsland>(Loading.Chunk.Center()), Loading.Chunk)
+Wrong.h:20:24: error: PUE0015: this is FChunkLoading, and the chunk goes here: an FMatchChunk
+   20 | 		Chunks::Attach(this, Loading);
+      | 		                     ^
+      = note: an ON(ChunkLoading) method is handed one: Chunks::Attach(Match::Spawn<AIsland>(Loading.Chunk.Center()), Loading.Chunk)
+Wrong.h:21:26: error: PUE0015: the Actor goes first: Chunks::Attach(Island, Loading.Chunk)
+   21 | 		Chunks::Attach(Loading.Chunk, this);
+      | 		                       ^
+Wrong.h:22:17: error: PUE0005: Loading is const
+   22 | 		Loading.Chunk.Size = 10;
+      | 		              ^
+Wrong.h:23:24: error: PUE0007: FMatchChunk has no Corner simulated code can call
+   23 | 		Hits = Loading.Chunk.Corner();
+      | 		                     ^
+      = note: it has Center and Key
+Wrong.h:26:32: error: PUE0003: ON(ChunkUnloading) hears FChunkUnloading: write const FChunkUnloading& Event
+   26 | 	ON(ChunkUnloading) void Empty(const FChunkLoading& Loading) { }
+      | 	                              ^
+Wrong.h:27:2: error: PUE0003: there's no event 'ChunkLoaded' to hear
+   27 | 	ON(ChunkLoaded) void Late() { }
+      | 	^
+      = note: hear Spawned, EarlySpawned, Destroyed, PlayerJoined, PlayerLeft, ChunkLoading, ChunkUnloading, or a USTRUCT of your own that derives from FMatchEvent
+Wrong.h:32:3: error: PUE0005: it takes 1 value, not 0
+   32 | 		Chunks::SetSize();
+      | 		^
+Wrong.h:33:19: error: PUE0005: this is FVector, and float goes here
+   33 | 		Chunks::SetSize(FVector(1, 1, 1));
+      | 		                ^
+Wrong.h:34:3: error: PUE0007: Chunks has no Load
+   34 | 		Chunks::Load(Home);
+      | 		^
+      = note: it has SetSize(Centimeters), Size(), SetLinger(Ticks), Linger(), ChunkAt(Location) and Attach(Actor, Chunk)
+Wrong.h:35:46: error: PUE0002: simulated code can't call FIntVector::Key
+   35 | 		Hits = Chunks::ChunkAt(GetActorLocation()).Key();
+      | 		                                           ^
+      = note: it has Size, ComponentMin, ComponentMax, GetMin, GetMax and ToString
+Wrong.h:36:11: error: PUE0007: UPurrChunkViewerComponent has no 'Range' simulated code can read
+   36 | 		Viewer->Range = 3;
+      | 		        ^
+Wrong.h:28:2: error: PUE0003: this machine can't hear FChunkLoading: its Chunk is FVisibilityGroup, which only the match has
+   28 | 	ON(ChunkLoading, Local) UFUNCTION() void Draw(const FChunkLoading& Loading) { }
+      | 	^
+      = note: spawn an Actor in the chunk from a simulated ON(ChunkLoading), and draw the chunk in that Actor's Tick

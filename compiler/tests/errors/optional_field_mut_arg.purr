@@ -1,0 +1,6 @@
+// expect: a T? field can't be passed as 'mut'
+// expect: copy the field into a 'mut' local, pass that, then assign it back
+struct Slot { int? item; }
+void Bump(mut int? value) { value = 1; }
+void Use() { mut Slot slot = Slot { }; Bump(slot.item); }
+scene Main { }

@@ -1,0 +1,5 @@
+// expect: #else can't have a condition: use #elif
+scene Main { }
+#if false
+#else PURR_0_0_OR_NEWER
+#endif

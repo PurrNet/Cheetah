@@ -1,0 +1,4 @@
+// expect: 'namespace' must be at the top of the file
+component Body { float2 position; }
+namespace Physics;
+scene Main { }

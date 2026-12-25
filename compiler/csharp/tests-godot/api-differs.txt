@@ -1,0 +1,213 @@
+# What Unity's C# API has that Godot's hasn't, and the other way round, each with why. `purr-cs --godot-tests` compares the
+# two assemblies by reflection (Cli/ApiTest.cs), names in either engine's casing and the engines' own types held equal: a
+# difference that no line here says fails, and so does a line that no difference needs any more. `*` is any text.
+# A block is its reason, then `Type: Unity's Member`, `Type: Godot's Member` or `Type: only Unity's`, as the check says it.
+
+## Unity's own types and components, simulated: Godot's are its nodes, on the bases below
+PurrAnchoredJoint2D: only Unity's
+PurrCharacterController: only Unity's
+Purr*Joint: only Unity's
+Purr*Joint2D: only Unity's
+PurrPhysics*: only Unity's
+PurrRigidbody*: only Unity's
+PurrWheelCollider: only Unity's
+Identities: Unity's * Previous(*)
+Events.JointBroke: Unity's Joint Joint
+
+## Godot's nodes, simulated: a script extends its node's class
+Simulated: only Godot's
+Simulated*Body2D: only Godot's
+Simulated*Body3D: only Godot's
+SimulatedArea2D: only Godot's
+SimulatedArea3D: only Godot's
+SimulatedComponent: only Godot's
+SimulatedIdentity2D: only Godot's
+ISimulatedNode: only Godot's
+Events.JointBroke: Godot's Joint3D Joint
+
+## PurrNet's in Unity, the addon's in Godot, which has no PurrNet
+PlayerID: only Godot's
+
+## UnityEngine's own in Unity, the addon's in Godot, whose AnimationTree has none
+AnimatorStateInfo: only Godot's
+AnimatorTransitionInfo: only Godot's
+
+## Unity.Mathematics' types: Godot's C# has no vector of doubles, no int4 and no matrix but Basis
+Math: Unity's *double2*
+Math: Unity's *double3*
+Math: Unity's *double4*
+Math: Unity's *int4*
+Math: Unity's *float2x2*
+Math: Unity's *float3x3*
+Math: Unity's *float4x4*
+Math: Godot's *Basis*
+
+## Unity.Mathematics turns a float into a vector by itself, and Godot's C# doesn't
+Math: Godot's Vector2 Lerp(Vector2, Vector2, Single)
+Math: Godot's Vector3 Lerp(Vector3, Vector3, Single)
+
+## Forward is +Z in Unity and -Z in Godot: the same call would be turned round. `-basis.Z` is Godot's
+Math: Unity's Vector3 Forward(Quaternion)
+
+## A whole matrix of an entity: Godot's is `GlobalTransform`, of the node
+World: Unity's float4x4 LocalToWorld(Entity)
+World: Unity's float4x4 ParentToWorld(Entity)
+
+## Unity's Input System, whose names a Unity game reads; a Godot game reads Godot's Input and its Input Map
+Devices: Unity's *
+Devices: Godot's *
+Button: only Unity's
+ButtonState: only Godot's
+Dpad: only Unity's
+Gamepad: only Unity's
+Keyboard: only Unity's
+KeyboardDevice: only Godot's
+Mouse: only Unity's
+MouseDevice: only Godot's
+Pointer: only Unity's
+Touch: only Unity's
+Touchscreen: only Unity's
+ScreenSampling.Sampler: only Unity's
+
+## Each engine's own names for a camera: Unity's Camera, Godot's Camera3D
+PlayerCamera: Unity's Single FarClipPlane
+PlayerCamera: Unity's Single FieldOfView
+PlayerCamera: Unity's Single NearClipPlane
+PlayerCamera: Unity's Single OrthographicSize
+PlayerCamera: Godot's Single Far
+PlayerCamera: Godot's Single Fov
+PlayerCamera: Godot's Single Near
+PlayerCamera: Godot's Single Size
+
+## Purr's own built-ins that Unity's file writes and no page names. Godot has its own: FileAccess, Json, HttpRequest, Skeleton3D
+Animation: only Unity's
+AnimationCatalog: only Unity's
+Application: only Unity's
+Asset<1>: only Unity's
+Baked*: only Unity's
+BlendShape*: only Unity's
+Bone*: only Unity's
+Clipboard: only Unity's
+ColorExtensions: only Unity's
+Colors: only Unity's
+Directory: only Unity's
+Events.Connected: only Unity's
+Events.Forgotten: only Unity's
+Events.Listed: only Unity's
+Events.Loaded: only Unity's
+File: only Unity's
+Frame: only Unity's
+Humanoid*: only Unity's
+IOError: only Unity's
+Json: only Unity's
+Mesh<1>: only Unity's
+Path: only Unity's
+Playback: only Unity's
+Pose: only Unity's
+RectExtensions: only Unity's
+Resident: only Unity's
+Retarget*: only Unity's
+Scene: only Unity's
+Shards: only Unity's
+Skeleton*: only Unity's
+SkinnedMesh*: only Unity's
+Storage*: only Unity's
+Time: only Unity's
+Vertex*: only Unity's
+ViewTime: only Unity's
+Web*: only Unity's
+Session: Unity's Boolean Open
+Session: Unity's Boolean Server
+Session: Unity's Int32 Ping
+Session: Unity's PlayerID Player
+Session: Unity's SessionState State
+Session: Unity's String Invite
+Session: Unity's Void Start<1>(TScene)
+Session: Unity's Void Unwatch()
+Session: Unity's Void Watch(*)
+SessionState: only Unity's
+SettingsAttribute: Unity's Boolean TicksAlongsideViews
+
+## Unity turns an object off (SetActive); a Godot node has no such state
+Events.Enabled: only Unity's
+Events.Disabled: only Unity's
+
+## A Unity prefab is spawned by Spawn; Godot's code instantiates a scene, sets it and adds it, and says its chunk by Chunks.Attach
+SimulatedIdentity: Unity's Entity Spawn(Node, Vector3, Chunk)
+SimulatedIdentity: Unity's Entity Spawn(Node, Vector3, Quaternion, Chunk)
+Chunks: Unity's Void Attach(Simulated, Chunk)
+Chunks: Godot's Void Attach(Node, Chunk)
+
+## `Owner` is a Godot node's own (the scene it was saved in)
+SimulatedIdentity: Unity's PlayerID Owner
+SimulatedIdentity: Godot's PlayerID OwnerId
+
+## Whether the match has the node now, which Unity's own `if (identity)` says
+SimulatedIdentity: Godot's Boolean Alive
+
+## MonoBehaviour's own in Unity
+SimulatedIdentity: Godot's T GetComponent<1>()
+SimulatedIdentity: Godot's Boolean TryGetComponent<1>(out T)
+
+## Waits for the owner (alignment-csharp.md): Unity writes Wait.Ticks(1), and every other engine has a name for it
+Wait: Godot's PurrTask NextTick()
+
+## Godot's GD.Print takes any value, so its Debug.Log does
+Debug: Unity's Void Log(String)
+Debug: Godot's Void Log(Object)
+
+## Unity's own Animator has these as overloads, and a parameter left out in Godot is the same call
+PurrAnimator: Unity's AnimatorStateInfo Get*AnimatorStateInfo(Int32)
+PurrAnimator: Unity's AnimatorTransitionInfo GetAnimatorTransitionInfo(Int32)
+PurrAnimator: Unity's Boolean IsInTransition(Int32)
+PurrAnimator: Godot's AnimatorStateInfo Get*AnimatorStateInfo(Int32 = 0)
+PurrAnimator: Godot's AnimatorTransitionInfo GetAnimatorTransitionInfo(Int32 = 0)
+PurrAnimator: Godot's Boolean IsInTransition(Int32 = 0)
+
+## Unity's Animator starts a cross-faded int state at 0 and a named one where it was; Godot C# has one rule for both
+PurrAnimator: Unity's Void CrossFade(Int32, *
+PurrAnimator: Godot's Void CrossFade(Int32, *
+
+## What each engine's component is set up by in its Inspector
+PurrAnimator: Unity's Avatar Avatar
+PurrAnimator: Unity's RuntimeAnimatorController RuntimeAnimatorController
+PurrAnimator: Unity's Boolean HasRootMotion
+PurrAnimator: Unity's Boolean IsHuman
+PurrAnimator: Godot's NodePath AnimationTree
+PurrAnimator: Godot's String[] BlendParameters
+PurrAnimator: Godot's String[] Triggers
+
+## Not built in Godot's animator: hands and feet put somewhere, a head that looks, a bone by its human name
+PurrAnimator: Unity's Transform GetBoneTransform(HumanBodyBones)
+PurrAnimator: Unity's Void SetIK*
+PurrAnimator: Unity's Void SetLookAt*
+PurrAnimator: Unity's Quaternion DeltaRotation
+PurrAnimator: Unity's Vector3 DeltaPosition
+
+## Waits for the owner (alignment-csharp.md): a touch's shapes, points and speed
+Events.Touched*: Unity's Collider* Collider
+Events.Touched*: Unity's Collider* ThisCollider
+Events.Touched*: Unity's ContactPoint*[] Contacts
+Events.Touched*: Unity's Vector* RelativeVelocity
+Events.Parted*: Unity's Collider* Collider
+Events.Parted*: Unity's Collider* ThisCollider
+Events.Hit2D: Unity's Collider2D Collider
+Events.Hit2D: Unity's Collider2D ThisCollider
+
+## Waits for the owner (alignment-csharp.md): a generator of the game's own
+Random: Unity's *
+Random: Godot's Vector2 InsideUnitCircle
+Random: Godot's Vector3 InsideUnitSphere
+
+## Waits for the owner (alignment-csharp.md): what a request answers, one name, and the match's time travel, which is PurrRunner's in Unity
+Session: Unity's Void *
+Session: Godot's *
+TravelInfo: only Godot's
+
+## Waits for the owner (alignment-csharp.md): grids and lists of Purr's own
+Grid2<1>: only Unity's
+Grid3<1>: only Unity's
+ListExtensions: only Unity's
+StringExtensions: only Unity's
+Parallel: Unity's Void For<1>(Grid*
+ParallelLoops: Unity's * Parallel<1>(Grid*

@@ -1,0 +1,20 @@
+game: 2 systems each tick, 2 stages deep; none can run at the same time.
+A system starts once everything it runs after is done.
+
+stage 1  Yard.Turret.Work  (per entity)   <- hint: Turret.cs:10
+         reads Yard.Turret
+         writes any entity's Yard.Mark, through World
+         on one thread: it edits Yard.Mark through its World, on any entity, and Yard.Mark holds text, lists or grids (Turret.cs:17)
+         alongside nothing
+
+stage 2  Yard.Turret.Turn  (per entity)
+         writes Yard.Turret
+         after Yard.Turret.Work: it reads Yard.Turret.turn, which this writes
+         alongside nothing
+
+Views, every frame in this order (they only read, so nothing waits):
+         Yard.Mark.Show
+
+Event handlers, at the end of the tick, as their events are sent:
+         EarlySpawned: Setup
+         Yard.Struck: Yard.Mark.Struck

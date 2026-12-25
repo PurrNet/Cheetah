@@ -1,0 +1,128 @@
+settings
+{
+    title = "Owners";
+    tickRate = 30;
+    maxPlayers = 4;
+}
+
+scene Main { }
+
+component Body
+{
+    [Position] float2 position;
+    Color color;
+    float speed = 2.5;
+    local float2 shown;
+    local string label;
+}
+
+singleton Roster
+{
+    Map<PlayerID, Entity> bodies;
+    int arrivals;
+}
+
+local singleton Aim
+{
+    float2 world;
+    bool moved;
+}
+
+local singleton Camera
+{
+    float2 center;
+    float size;
+    float2 screen = float2(640, 480);
+}
+
+local singleton Menu
+{
+    bool trade;
+}
+
+input Steer
+{
+    [Absolute, Clamp(-3, 3)] float2 target;
+    [Absolute] bool steering;
+
+    Sample(Devices devices, Aim aim)
+    {
+        target = aim.world;
+        steering = aim.moved;
+    }
+}
+
+event(EarlySpawned) Owners_Setup(with Main)
+{
+    Spawn(Body { position = float2(0, 1.4), color = Color(0.64, 0.64, 0.68), speed = 0.8 });
+}
+
+event(PlayerJoined joined) Owners_Arrive(mut Roster roster)
+{
+    var first = roster.arrivals % 2 == 0;
+    roster.arrivals += 1;
+    roster.bodies[joined.player] = Spawn(Body { position = float2(first ? -1 : 1, 0), color = first ? Color(0.98, 0.75, 0.14) : Color(0.18, 0.83, 0.75) }, Owner { player = joined.player });
+}
+
+event(PlayerLeft left) Owners_Depart(mut Roster roster)
+{
+    roster.bodies[left.player].Destroy();
+    roster.bodies.Remove(left.player);
+}
+
+[Tick]
+system Owners_Follow(Steer steer, mut Body body, Time time)
+{
+    if (!steer.steering) return;
+    var way = steer.target - body.position;
+    var step = body.speed * time.dt;
+    body.position += Math.Length(way) > step ? Math.Normalize(way) * step : way;
+}
+
+command() Owners_Trade(mut Roster roster, PlayerID sender)
+{
+    mut PlayerID other = sender;
+    foreach (var seat in roster.bodies)
+    {
+        if (seat.key != sender) other = seat.key;
+    }
+    if (other == sender) return;
+    var mine = roster.bodies[sender];
+    var theirs = roster.bodies[other];
+    mine.Add(Owner { player = other });
+    theirs.Add(Owner { player = sender });
+    roster.bodies[sender] = theirs;
+    roster.bodies[other] = mine;
+}
+
+view Owners_Point(Devices devices, mut Aim aim, mut Camera camera, mut Menu menu)
+{
+    camera.center = float2(0, 0.2);
+    camera.size = 2.4;
+    aim.world = Owners_ToWorld(camera, devices.pointer.position);
+    if (Math.LengthSq(devices.pointer.delta) > 0) aim.moved = true;
+    if (menu.trade) Owners_Trade();
+    menu.trade = false;
+}
+
+view Owners_Others(mut Body body, without ownership)
+{
+    body.shown = body.position;
+    body.label = "";
+}
+
+view Owners_Unowned(mut Body body, without Owner)
+{
+    body.label = "no Owner";
+}
+
+view Owners_Mine(mut Body body, with ownership)
+{
+    body.shown = body.position;
+    body.label = "yours";
+}
+
+float2 Owners_ToWorld(Camera camera, float2 place)
+{
+    return camera.center + (place - camera.screen * 0.5) * (camera.size * 2 / camera.screen.y);
+}

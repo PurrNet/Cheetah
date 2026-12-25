@@ -1,0 +1,36 @@
+event Ring
+{
+    int loud;
+}
+
+component Wall
+{
+    int shakes;
+}
+
+event(Ring ring) Echo_Heard(mut Wall wall)
+{
+    wall.shakes += ring.loud;
+}
+
+event(Ring) Echo_Heard(mut Wall wall)
+{
+    wall.shakes += 1;
+}
+
+event(Ring) Echo_Rung(mut Wall wall)
+{
+    wall.shakes += 2;
+}
+
+event(Ring) Echo_Rung()
+{
+}
+
+[After(Echo_Rung)]
+event(Ring) Echo_Last(mut Wall wall)
+{
+    wall.shakes = 0;
+}
+
+scene Main { }

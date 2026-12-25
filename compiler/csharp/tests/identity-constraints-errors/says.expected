@@ -1,0 +1,5 @@
+# A set through .Previous(), a set inside an expression, freezeRotation by an operator, ++ of the bits
+PCS0528 `other.Previous()` is the body from the start of the tick, which can't be changed. Write to `other.constraints`.
+PCS0533 Set `rb.constraints` in its own statement: `rb.constraints = ...;`
+PCS0533 Set all of `rb.freezeRotation` at once: `rb.freezeRotation = ...;`
+PCS0533 Set `rb.constraints` in its own statement, with `=`, `|=`, `&=` or `^=`: `rb.constraints = ...;`

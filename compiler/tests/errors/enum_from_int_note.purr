@@ -1,0 +1,5 @@
+// expect: Phase(x) converts an int to that enum
+enum Phase { Warmup, Playing }
+singleton Match { Phase phase; int number; }
+scene Main { }
+system S(mut Match match) { match.phase = match.number; }

@@ -1,0 +1,135 @@
+// A function that takes a block is written into the code that calls it, and the block into the function. What
+// either makes (a sent event, a spawned entity) has an identity worked out from a place number among its own
+// declaration's places and a count kept for that place by the code it's written into: the caller's, for the
+// function's own sends, and a row of a loop of the function's, for the block's. This fixture has each where the
+// one's places are more than the other has of its own, which stopped the program ("invalid causal spawn site")
+// until what keeps the counts had room for both (codegen.c, causal_room). copied_causes_test.c holds what's
+// heard, and the world's hash after every tick. (Since then the function's places are numbered on from its
+// caller's at each call, so no two share a count: copied_sites.purr.)
+
+component Body { int id; }
+component Mark { int n; }
+
+event Poke { int from; }
+event Go { }
+
+singleton Tally
+{
+    long order;
+    int pokes;
+    int blocks;
+    int spawned;
+    bool made;
+}
+
+scene Main { }
+
+// Sends from four places, around its block
+void Thrice(Entity e, int from, Action content)
+{
+    e.Send(Poke { from = from + 1 });
+    content();
+    e.Send(Poke { from = from + 2 });
+    e.Send(Poke { from = from + 3 });
+    e.Send(Poke { from = from + 4 });
+}
+
+// Runs its block for each row of a loop of its own, and makes nothing itself
+void Each(query (Mark mark) marks, Action content)
+{
+    foreach (var m in marks) if (m.mark.n >= 0) content();
+}
+
+// ...and one that sends from a place of its own first: its loop's rows keep counts of their own
+void Around(query (Mark mark) marks, Entity e, int from, Action content)
+{
+    e.Send(Poke { from = from });
+    foreach (var m in marks) if (m.mark.n >= 0) content();
+}
+
+system Setup(mut Tally tally)
+{
+    if (tally.made) return;
+    tally.made = true;
+    for (var i = 0; i < 6; i++) Spawn(Body { id = i });
+    for (var i = 0; i < 3; i++)
+    {
+        var mark = Spawn(Mark { n = i });
+        if (i == 0) mark.Send(Go { });
+    }
+}
+
+// The function's four places in a row of a loop of a system that has none of its own but the loop
+system InLoop(query (Body body) bodies, mut Tally tally)
+{
+    foreach (var b in bodies)
+    {
+        var who = b.entity;
+        Thrice(who, 100 + b.body.id * 10) { tally.blocks += 1; }
+    }
+}
+
+// ...in a system that runs for each entity, with no loop
+system ForEach(Body body, mut Tally tally)
+{
+    if (body.id != 0) return;
+    Thrice(this, 200) { tally.blocks += 1; }
+}
+
+// ...in a handler
+event(Go go) Went(mut Tally tally, with Mark)
+{
+    Thrice(this, 300) { tally.blocks += 1; }
+}
+
+// ...and in a handler that waits first: its counts are kept with what it waits with
+async event(Go go) Later(mut Tally tally, with Mark)
+{
+    await Wait.Ticks(2);
+    Thrice(this, 500) { tally.blocks += 1; }
+}
+
+// The other way round: the block sends from the caller's fifth place, and spawns from its sixth, in rows of a
+// loop of a function that has two places of its own
+system BlockPlaces(query (Body body) bodies, query (Mark mark) marks, Time time)
+{
+    foreach (var b in bodies)
+    {
+        if (b.body.id != 1) continue;
+        var who = b.entity;
+        var tick = int(time.tick);
+        who.Send(Poke { from = 401 });
+        who.Send(Poke { from = 402 });
+        who.Send(Poke { from = 403 });
+        Around(marks, who, 404)
+        {
+            who.Send(Poke { from = 405 });
+            if (tick == 3) Spawn(Mark { n = -1 });
+        }
+    }
+}
+
+// ...and in rows of a loop of a function that makes nothing itself, whose rows keep no counts of their own
+system BlockShared(query (Body body) bodies, query (Mark mark) marks)
+{
+    foreach (var b in bodies)
+    {
+        if (b.body.id != 2) continue;
+        var who = b.entity;
+        who.Send(Poke { from = 601 });
+        Each(marks) { who.Send(Poke { from = 602 }); }
+    }
+}
+
+system Counted(query (Mark mark) marks, mut Tally tally)
+{
+    mut var spawned = 0;
+    foreach (var m in marks) if (m.mark.n < 0) spawned += 1;
+    tally.spawned = spawned;
+}
+
+event(Poke poke) Poked(mut Tally tally)
+{
+    tally.order = tally.order * 31L + long(poke.from);
+    tally.pokes += 1;
+}

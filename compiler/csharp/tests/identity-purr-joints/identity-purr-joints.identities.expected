@@ -1,0 +1,89 @@
+{ "version": 1, "assembly": "Game",
+  "identities": [
+    { "name": "Door", "class": "Door", "file": "Door.cs", "line": 8, "transform": false,
+      "fields": [
+        { "name": "angle", "key": "angle", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "speed", "key": "speed", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "limit", "key": "limit", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "ticks", "key": "ticks", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "hinge", "key": "hinge", "kind": "state", "serialized": false, "shape": 2 }
+      ],
+      "requires": [],
+      "methods": [{ "purr": "Door_OnSpawned", "method": "OnSpawned", "kind": "on", "line": 15 }, { "purr": "Door_FixedUpdate", "method": "FixedUpdate", "kind": "simulate", "line": 27 }],
+      "commands": [] },
+    { "name": "Post", "class": "Post", "file": "Post.cs", "line": 6, "transform": false,
+      "fields": [
+        { "name": "second", "key": "second", "kind": "state", "serialized": true, "shape": 3 },
+        { "name": "ticks", "key": "ticks", "kind": "state", "serialized": true, "shape": 1 }
+      ],
+      "requires": [],
+      "methods": [{ "purr": "Post_FixedUpdate", "method": "FixedUpdate", "kind": "simulate", "line": 12 }],
+      "commands": [] },
+    { "name": "Safe", "class": "Safe", "file": "Safe.cs", "line": 8, "transform": false,
+      "fields": [
+        { "name": "zero", "key": "zero", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "angle", "key": "angle", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "ticks", "key": "ticks", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "there", "key": "there", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "hinge", "key": "hinge", "kind": "state", "serialized": false, "shape": 2 }
+      ],
+      "requires": ["Box3D.Body"],
+      "methods": [{ "purr": "Safe_FixedUpdate", "method": "FixedUpdate", "kind": "simulate", "line": 15 }],
+      "commands": [] },
+    { "name": "Snapper", "class": "Snapper", "file": "Snapper.cs", "line": 8, "transform": false,
+      "fields": [
+        { "name": "force", "key": "force", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "ticks", "key": "ticks", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "gone", "key": "gone", "kind": "state", "serialized": true, "shape": 1 }
+      ],
+      "requires": [],
+      "methods": [{ "purr": "Snapper_FixedUpdate", "method": "FixedUpdate", "kind": "simulate", "line": 14 }],
+      "commands": [] },
+    { "name": "Sticky", "class": "Sticky", "file": "Sticky.cs", "line": 8, "transform": false,
+      "fields": [
+        { "name": "stuck", "key": "stuck", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "held", "key": "held", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "let", "key": "let", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "joined", "key": "joined", "kind": "state", "serialized": true, "shape": 3 }
+      ],
+      "requires": [],
+      "collisions": ["OnCollisionEnter"],
+      "methods": [{ "purr": "Sticky_OnCollisionEnter", "method": "OnCollisionEnter", "kind": "on", "line": 14 }, { "purr": "Sticky_FixedUpdate", "method": "FixedUpdate", "kind": "simulate", "line": 27 }],
+      "commands": [] },
+    { "name": "Strong", "class": "Strong", "file": "Strong.cs", "line": 9, "transform": false,
+      "fields": [
+        { "name": "zero", "key": "zero", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "force", "key": "force", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "ticks", "key": "ticks", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "there", "key": "there", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "hinge", "key": "hinge", "kind": "state", "serialized": false, "shape": 2 }
+      ],
+      "requires": [],
+      "methods": [{ "purr": "Strong_FixedUpdate", "method": "FixedUpdate", "kind": "simulate", "line": 16 }],
+      "commands": [] },
+    { "name": "Tether", "class": "Tether", "file": "Tether.cs", "line": 8, "transform": false,
+      "fields": [
+        { "name": "ticks", "key": "ticks", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "connected", "key": "connected", "kind": "state", "serialized": true, "shape": 3 },
+        { "name": "toWorld", "key": "toWorld", "kind": "state", "serialized": true, "shape": 3 },
+        { "name": "again", "key": "again", "kind": "state", "serialized": true, "shape": 3 },
+        { "name": "hinge", "key": "hinge", "kind": "state", "serialized": false, "shape": 2 },
+        { "name": "kept", "key": "kept", "kind": "state", "serialized": false, "shape": 4 }
+      ],
+      "requires": [],
+      "methods": [{ "purr": "Tether_FixedUpdate", "method": "FixedUpdate", "kind": "simulate", "line": 16 }],
+      "commands": [] }
+  ],
+  "shapes": [
+    { "form": "number", "type": "float" },
+    { "form": "number", "type": "int" },
+    { "form": "entity", "type": "Entity" },
+    { "form": "bool", "type": "bool" },
+    { "form": "entity", "type": "Entity", "of": "PurrRigidbody" }
+  ],
+  "enums": [],
+  "jointsMeasured": true,
+  "jointsReconnected": true,
+  "classes": [
+    { "name": "Rules", "class": "Rules", "file": "Rules.cs", "line": 21, "methods": [{ "purr": "Rules_Setup", "method": "Setup", "kind": "on", "line": 24 }], "commands": [] }
+  ] }

@@ -1,0 +1,44 @@
+// platform/tests/embed_before.c runs this through purr/embed.h: what a frame's view packet takes as each value a tick
+// ago, where the writer reads it from the same row of the tick before's table (compiler/src/embed_codegen.inc,
+// PURR_EMBED_SAME) and where it can't. Three thousand walkers, so their slots in the world's entity table are in
+// three pages; each tick from a walker's 30th step to its 39th one goes and another is spawned, at the 33rd two jump,
+// and at the 35th one becomes another kind of entity.
+settings { tickRate = 60; }
+
+scene Main { }
+
+// `steps` is how many ticks it walked, which is its y; `jumped` the step it jumped at
+component Walker
+{
+    [Position] float2 position;
+    int id;
+    int steps;
+    int jumped = -1;
+}
+
+component Tagged { }
+
+event(EarlySpawned) Make(with Main)
+{
+    for (var i = 0; i < 3000; i++) Spawn(Walker { id = i, position = float2(float(i), 0) });
+}
+
+system Walk(mut Walker walker)
+{
+    walker.steps += 1;
+    walker.position.y += 1;
+    // One goes a tick, and one comes that takes a row and a slot something had
+    if (walker.steps >= 30 && walker.steps < 40 && walker.id == (walker.steps - 30) * 290 + 50) {
+        Spawn(Walker { id = 10000 + walker.id, position = float2(float(walker.id), 0) });
+        this.Destroy();
+        return;
+    }
+    // A jump: seen where it is for that tick, not sliding there
+    if (walker.steps == 33 && (walker.id == 7 || walker.id == 1100)) {
+        walker.position.x += 5000;
+        walker.jumped = walker.steps;
+        this.Snap();
+    }
+    // Another kind of entity from here on: its row is another table's, and its value a tick ago isn't in it
+    if (walker.steps == 35 && walker.id == 2900) this.Add(Tagged { });
+}

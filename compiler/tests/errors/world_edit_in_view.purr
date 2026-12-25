@@ -1,0 +1,7 @@
+// expect: a view can't change the match, so it can't call 'Edit<Health>'
+component Health { int value; Entity target; }
+scene Main { }
+view Show(Health health, mut World world)
+{
+    world.Edit<Health>(health.target, other) { other.value -= 1; }
+}

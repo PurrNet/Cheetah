@@ -1,0 +1,57 @@
+// 1,000 characters of packages/godot in 2D or 3D, each walking its own floor from wall to wall: what a tick of
+// MoveAndSlide costs (crowd_test.c)
+
+scene Main { }
+
+singleton Crowd { bool flat; bool built; } // In 2D, as the test says before the first tick
+
+component Walker { float way = 1.0; }
+
+const int Many = 1000;
+
+system SetUp(mut Crowd crowd)
+{
+    if (crowd.built) return;
+    crowd.built = true;
+    Box2D.UseLengthUnits(100.0);
+    for (mut int i = 0; i < Many; i += 1)
+    {
+        int column = i % 40;
+        int row = i / 40;
+        float way = i % 2 == 0 ? 1.0 : -1.0;
+        if (crowd.flat)
+        {
+            var at = float2(column * 200.0, row * 150.0);
+            Spawn(Box2D.Body { type = Box2D.BodyType.Static, position = at }, Box2D.Box { size = float2(160, 20) });
+            Spawn(Box2D.Body { type = Box2D.BodyType.Static, position = at + float2(-85, -40) }, Box2D.Box { size = float2(10, 100) });
+            Spawn(Box2D.Body { type = Box2D.BodyType.Static, position = at + float2(85, -40) }, Box2D.Box { size = float2(10, 100) });
+            Spawn(Walker { way = way }, Box2D.Body { type = Box2D.BodyType.Kinematic, position = at + float2(i % 7 * 5.0, -40) }, Box2D.Box { size = float2(20, 40) },
+                Godot.Character2D { shape = 0, size = float2(20, 40) });
+        }
+        else
+        {
+            var at = float3(column * 6.0, 0, row * 6.0);
+            Spawn(Box3D.Body { type = Box3D.BodyType.Static, position = at }, Box3D.Box { size = float3(5, 1, 5) });
+            Spawn(Box3D.Body { type = Box3D.BodyType.Static, position = at + float3(-2.5, 1.5, 0) }, Box3D.Box { size = float3(0.5, 3, 5) });
+            Spawn(Box3D.Body { type = Box3D.BodyType.Static, position = at + float3(2.5, 1.5, 0) }, Box3D.Box { size = float3(0.5, 3, 5) });
+            Spawn(Walker { way = way }, Box3D.Body { type = Box3D.BodyType.Kinematic, position = at + float3(i % 7 * 0.2, 2, 0) }, Box3D.Capsule { radius = 0.5, height = 2 },
+                Godot.Character3D { shape = 2, radius = 0.5, height = 2 });
+        }
+    }
+}
+
+[Before(Box2D.PhysicsStages.Step)]
+system Walk2D(mut Walker walker, mut Box2D.Body body, mut Godot.Character2D c, Box2D.Physics physics, Time time)
+{
+    c.velocity = float2(walker.way * 200.0, c.onFloor ? 0.0 : c.velocity.y + 980.0 * time.dt);
+    Godot.MoveAndSlide(physics, body, c, time.dt);
+    if (c.onWall) walker.way = -walker.way;
+}
+
+[Before(Box3D.PhysicsStages.Step)]
+system Walk3D(mut Walker walker, mut Box3D.Body body, mut Godot.Character3D c, Box3D.Physics physics, Time time)
+{
+    c.velocity = float3(walker.way * 5.0, c.onFloor ? 0.0 : c.velocity.y - 9.8 * time.dt, 0.5 * walker.way);
+    Godot.MoveAndSlide(physics, body, c, time.dt);
+    if (c.onWall) walker.way = -walker.way;
+}

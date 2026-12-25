@@ -1,0 +1,71 @@
+settings
+{
+    title = "A component looked up and handed to a method that changes it, run";
+    tickRate = 50;
+    maxPlayers = 1;
+}
+
+scene Main { }
+
+event(EarlySpawned) Rules_Setup(with Main)
+{
+    Spawn(Wearer, Shield { hp = 100 });
+    Spawn(Wearer);
+}
+
+component Shield
+{
+    int hp = 100;
+}
+
+component Wearer
+{
+    int ticks;
+    int soaked;
+    int mended;
+    int tries;
+    int seen;
+}
+
+[Tick]
+system Wearer_Tick(mut Wearer wearer, mut World world)
+{
+    wearer.ticks += 1;
+    world.Edit<Shield>(this, shield)
+    {
+        Wearer_Soak(wearer, shield, 2);
+    }
+    if (world.TryGet<Shield>(this, out var read)) wearer.seen = Wearer_Look(read);
+}
+
+[Tick]
+system Wearer_Mend(mut Wearer wearer, mut World world)
+{
+    wearer.tries += 1;
+    world.Edit<Shield>(this, worn)
+    {
+        Wearer_Repair(wearer, worn);
+    }
+}
+
+void Wearer_Soak(mut Wearer wearer, mut Shield s, int by)
+{
+    s.hp -= by;
+    wearer.soaked += 1;
+}
+
+int Wearer_Look(Shield s)
+{
+    return s.hp;
+}
+
+void Wearer_Repair(mut Wearer wearer, mut Shield s)
+{
+    Wearer_Add(wearer, s, 1);
+}
+
+void Wearer_Add(mut Wearer wearer, mut Shield s, int by)
+{
+    s.hp += by;
+    wearer.mended += 1;
+}

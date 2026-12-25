@@ -1,0 +1,6 @@
+namespace Balance;
+
+int Damage(int turn, int armor)
+{
+    return Math.Max(1, (turn * 13) % 17 - armor);
+}

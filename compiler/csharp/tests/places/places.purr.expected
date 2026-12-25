@@ -1,0 +1,351 @@
+settings
+{
+    title = "Places";
+    tickRate = 30;
+    maxPlayers = 2;
+}
+
+scene Main { }
+
+component Mark
+{
+    Entity next;
+    float3 seen;
+}
+
+component Mover
+{
+    Entity target;
+    float3 at;
+    float3 aim;
+    quaternion facing;
+    float turn = 90;
+}
+
+component Pusher
+{
+    Entity target;
+    Entity other;
+    float3 at;
+    float3 aim;
+    quaternion facing;
+    float turn = 90;
+}
+
+component Reader
+{
+    Entity target;
+    float3 at;
+    float far;
+    bool near;
+}
+
+component Seeker
+{
+    Entity target;
+    float3 at;
+    float3 aim;
+    quaternion facing;
+    float4x4 matrix;
+    float reach = 4;
+}
+
+event(EarlySpawned) Places_Setup(with Main)
+{
+    var mark = Spawn(Mark, Transform);
+    Spawn(Seeker { target = mark }, Transform);
+    Spawn(Mover { target = mark }, Transform);
+    Spawn(Pusher { target = mark }, Transform);
+    Spawn(Reader { target = mark }, Transform);
+}
+
+[Tick]
+system Places_Mark_Watch(Transform transform, mut Mark mark)
+{
+    mark.seen = transform.localPosition;
+}
+
+[Tick]
+system Places_Mover_Sets(mut Transform transform, Mover mover, World world)
+{
+    transform.localRotation = Places_Kept(world.ParentToWorld(this), mover.facing);
+    transform.localRotation = Math.Mul(transform.localRotation, quaternion.Euler(Math.Radians(float3(0, mover.turn, 0))));
+}
+
+[Tick]
+system Places_Mover_Moves(mut Transform transform, Mover mover, World world)
+{
+    transform.position += Math.Rotate(Places_InWorld(world.ParentToWorld(this), transform.localRotation), mover.aim);
+    transform.position += Math.Rotate(Places_InWorld(world.ParentToWorld(mover.target), world.Get<Transform>(mover.target).localRotation), mover.aim);
+}
+
+[Tick]
+system Places_Mover_Turns(mut Transform transform, Mover mover, World world)
+{
+    var above = Places_RotationOf(world.ParentToWorld(this));
+    var turn = quaternion.Euler(Math.Radians(mover.aim));
+    transform.localRotation = Math.Mul(Math.Mul(Math.Inverse(above), Math.Mul(turn, above)), transform.localRotation);
+}
+
+[Tick]
+system Places_Mover_Looks(mut Transform transform, Mover mover, World world)
+{
+    transform.localRotation = Places_Kept(world.ParentToWorld(this), quaternion.LookRotation(mover.at - transform.position, float3(0, 1, 0)));
+    var to = world.LocalToWorld(mover.target).c3.xyz - transform.position;
+    transform.localRotation = Places_Kept(world.ParentToWorld(this), quaternion.LookRotation(to, mover.aim));
+}
+
+[Tick]
+system Places_Mover_Orbits(mut Transform transform, Mover mover, Time time, World world)
+{
+    var turn = quaternion.AxisAngle(float3(0, 1, 0), Math.Radians(mover.turn * time.dt));
+    transform.position = mover.at + Math.Rotate(turn, transform.position - mover.at);
+    transform.localRotation = Places_Kept(world.ParentToWorld(this), Math.Mul(turn, Places_InWorld(world.ParentToWorld(this), transform.localRotation)));
+    var about = world.LocalToWorld(mover.target).c3.xyz;
+    var around = quaternion.AxisAngle(Math.Normalize(mover.aim), Math.Radians(mover.turn));
+    transform.position = about + Math.Rotate(around, transform.position - about);
+    transform.localRotation = Places_Kept(world.ParentToWorld(this), Math.Mul(around, Places_InWorld(world.ParentToWorld(this), transform.localRotation)));
+}
+
+[Tick]
+system Places_Mover_Places(mut Transform transform, Mover mover, World world)
+{
+    transform.position = mover.at;
+    transform.localRotation = Places_Kept(world.ParentToWorld(this), mover.facing);
+}
+
+[Tick]
+system Places_Mover_Advance(mut Transform transform, Time time, World world, with Mover)
+{
+    transform.position += Math.Forward(Places_InWorld(world.ParentToWorld(this), transform.localRotation)) * time.dt;
+}
+
+[Tick]
+system Places_Mover_AdvanceAlone(mut Transform transform, Time time, with Mover)
+{
+    transform.localPosition += Math.Mul(transform.localRotation, float3(0, 0, 1)) * time.dt;
+}
+
+[Tick]
+system Places_Pusher_Sets(Pusher pusher, mut World world)
+{
+    var at = pusher.at;
+    var facing = Places_Kept(world.ParentToWorld(pusher.target), pusher.facing);
+    world.Edit<Transform>(pusher.target, target)
+    {
+        target.position = at;
+        target.localRotation = facing;
+        target.localRotation = Math.Mul(target.localRotation, facing);
+    }
+}
+
+[Tick]
+system Places_Pusher_Moves(Transform transform, Pusher pusher, mut World world)
+{
+    var move = Math.Rotate(Places_InWorld(world.ParentToWorld(this), transform.localRotation), pusher.aim);
+    var along = Math.Rotate(Places_InWorld(world.ParentToWorld(pusher.other), world.Get<Transform>(pusher.other).localRotation), pusher.aim);
+    world.Edit<Transform>(pusher.target, target)
+    {
+        target.position += move + along;
+    }
+}
+
+[Tick]
+system Places_Pusher_Turns(Transform transform, Pusher pusher, mut World world)
+{
+    var seen = transform.position;
+    var other = world.LocalToWorld(pusher.other).c3.xyz;
+    var turn = quaternion.Euler(Math.Radians(float3(0, pusher.turn, 0)));
+    world.Edit<Transform>(pusher.target, target)
+    {
+        target.localRotation = Math.Mul(target.localRotation, turn);
+        target.localRotation = quaternion.LookRotation(seen - target.position, float3(0, 1, 0));
+        target.localRotation = quaternion.LookRotation(other - target.position, float3(0, 1, 0));
+    }
+}
+
+[Tick]
+system Places_Pusher_Orbits(Transform transform, Pusher pusher, mut World world)
+{
+    var about = transform.position;
+    var turn = quaternion.AxisAngle(float3(0, 1, 0), Math.Radians(pusher.turn));
+    world.Edit<Transform>(pusher.target, target)
+    {
+        target.position = about + Math.Rotate(turn, target.position - about);
+        target.localRotation = Math.Mul(turn, target.localRotation);
+    }
+}
+
+[Tick]
+system Places_Pusher_Places(Pusher pusher, mut World world)
+{
+    var at = pusher.at;
+    var facing = pusher.facing;
+    world.Edit<Transform>(pusher.target, target)
+    {
+        target.position = at;
+        target.localRotation = facing;
+        target.localPosition = at;
+    }
+}
+
+[Tick]
+system Places_Reader_Twice(mut Reader reader, World world)
+{
+    var matrix = world.LocalToWorld(reader.target);
+    var place = matrix.c3.xyz;
+    reader.far = place.x + place.y;
+    reader.at = place + Math.Transform(matrix, reader.at);
+    var way = Places_InWorld(world.ParentToWorld(reader.target), world.Get<Transform>(reader.target).localRotation);
+    if (place.y > 0 && place.x > 0) reader.at = Math.Forward(way) + Math.Up(way);
+    if (reader.near) reader.at = Math.Right(way) + Math.Up(way);
+}
+
+[Tick]
+system Places_Reader_Carried(mut Transform transform, mut Reader reader, World world)
+{
+    var was = world.LocalToWorld(reader.target).c3.xyz;
+    transform.localPosition += float3(0, 1, 0);
+    reader.at = was + world.LocalToWorld(reader.target).c3.xyz;
+}
+
+[Tick]
+system Places_Reader_Returned(mut Reader reader, World world)
+{
+    var forward = Math.Forward(Places_InWorld(world.ParentToWorld(reader.target), world.Get<Transform>(reader.target).localRotation));
+    reader.at = forward * reader.far + forward;
+}
+
+[Tick]
+system Places_Reader_Maybe(mut Reader reader, World world)
+{
+    if (reader.near)
+    {
+        var way = Places_InWorld(world.ParentToWorld(reader.target), world.Get<Transform>(reader.target).localRotation);
+        reader.at = Math.Forward(way) + Math.Up(way);
+    }
+    else
+    {
+        reader.at = float3(0, 0, 0);
+    }
+}
+
+[Tick]
+system Places_Reader_Between(mut Reader reader, World world)
+{
+    var before = Math.Forward(Places_InWorld(world.ParentToWorld(reader.target), world.Get<Transform>(reader.target).localRotation));
+    reader.far += 1;
+    reader.at = before + reader.at + Math.Forward(Places_InWorld(world.ParentToWorld(reader.target), world.Get<Transform>(reader.target).localRotation));
+}
+
+[Tick]
+system Places_Reader_Among(mut Reader reader, World world)
+{
+    var forward = Math.Forward(Places_InWorld(world.ParentToWorld(reader.target), world.Get<Transform>(reader.target).localRotation));
+    reader.at = forward + reader.at * reader.far + forward;
+}
+
+[Tick]
+system Places_Seeker_Own(Transform transform, mut Seeker seeker, World world)
+{
+    seeker.at = transform.position;
+    var way = Places_InWorld(world.ParentToWorld(this), transform.localRotation);
+    seeker.facing = way;
+    seeker.aim = Math.Forward(way) + Math.Up(way) + Math.Right(way);
+    seeker.at += transform.localScale;
+}
+
+[Tick]
+system Places_Seeker_OwnSpaces(Transform transform, mut Seeker seeker, World world)
+{
+    var matrix = Math.Mul(world.ParentToWorld(this), float4x4.TRS(transform.localPosition, transform.localRotation, transform.localScale));
+    seeker.matrix = matrix;
+    seeker.at = Math.Transform(matrix, seeker.aim);
+    seeker.aim = Math.Rotate(Math.Inverse(matrix), seeker.at);
+}
+
+[Tick]
+system Places_Seeker_OwnBoth(Transform transform, mut Seeker seeker, World world)
+{
+    seeker.at = transform.position;
+    seeker.facing = Places_InWorld(world.ParentToWorld(this), transform.localRotation);
+}
+
+[Tick]
+system Places_Seeker_OwnNamed(Transform transform, mut Seeker seeker, World world)
+{
+    seeker.aim = Math.Forward(Places_InWorld(world.ParentToWorld(this), transform.localRotation)) * seeker.reach;
+}
+
+[Tick]
+system Places_Seeker_OwnThrough(Transform transform, mut Seeker seeker, World world)
+{
+    seeker.at = Places_Ahead(transform, world.ParentToWorld(this), seeker.reach);
+}
+
+[Tick]
+system Places_Seeker_Other(mut Seeker seeker, World world)
+{
+    seeker.at = world.LocalToWorld(seeker.target).c3.xyz;
+    var way = Places_InWorld(world.ParentToWorld(seeker.target), world.Get<Transform>(seeker.target).localRotation);
+    seeker.facing = way;
+    seeker.aim = Math.Forward(way) + Math.Up(way) + Math.Right(way);
+}
+
+[Tick]
+system Places_Seeker_OtherSpaces(mut Seeker seeker, World world)
+{
+    var matrix = world.LocalToWorld(seeker.target);
+    seeker.matrix = matrix;
+    seeker.at = Math.Transform(matrix, seeker.aim);
+    seeker.aim = Math.Rotate(Places_InWorld(world.ParentToWorld(seeker.target), world.Get<Transform>(seeker.target).localRotation), seeker.aim);
+}
+
+[Tick]
+system Places_Seeker_OtherBoth(mut Seeker seeker, World world)
+{
+    var own = world.Get<Transform>(seeker.target);
+    seeker.facing = own.localRotation;
+    seeker.at = world.LocalToWorld(seeker.target).c3.xyz + own.localPosition;
+    seeker.aim = Math.Mul(Places_InWorld(world.ParentToWorld(seeker.target), world.Get<Transform>(seeker.target).localRotation), float3(0, 0, 1));
+}
+
+[Tick]
+system Places_Seeker_OtherChain(mut Seeker seeker, World world)
+{
+    seeker.at = world.LocalToWorld(world.Get<Mark>(seeker.target).next).c3.xyz;
+    seeker.aim = Math.Forward(Places_InWorld(world.ParentToWorld(seeker.target), world.Get<Transform>(seeker.target).localRotation));
+}
+
+[Tick]
+system Places_Seeker_Near(Transform transform, mut Seeker seeker, World world)
+{
+    if (!world.Has<Mark>(seeker.target)) return;
+    if (Math.Distance(transform.position, world.LocalToWorld(seeker.target).c3.xyz) < seeker.reach) seeker.aim = float3(0, 0, 0);
+}
+
+[Tick]
+system Places_Seeker_Before(mut Seeker seeker, World world)
+{
+    seeker.at = world.GetPrevious<Transform>(seeker.target).localPosition;
+}
+
+quaternion Places_Kept(float4x4 above, quaternion rotation)
+{
+    return Math.Mul(Math.Inverse(Places_RotationOf(above)), rotation);
+}
+
+quaternion Places_InWorld(float4x4 above, quaternion rotation)
+{
+    return Math.Mul(Places_RotationOf(above), rotation);
+}
+
+quaternion Places_RotationOf(float4x4 matrix)
+{
+    return quaternion.LookRotation(matrix.c2.xyz, matrix.c1.xyz);
+}
+
+float3 Places_Ahead(Transform transform, float4x4 above, float far)
+{
+    return transform.position + Math.Forward(Places_InWorld(above, transform.localRotation)) * far;
+}

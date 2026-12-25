@@ -1,0 +1,45 @@
+{
+    "name": "PurrNet.Cheetah.Api",
+    "rootNamespace": "PurrNet.Cheetah",
+    "references": [
+        "Unity.Mathematics",
+        "PurrNet.Cheetah.Runtime",
+        "PurrNet.Runtime",
+        "Unity.InputSystem"
+    ],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": true,
+    "defineConstraints": [],
+    "versionDefines": [
+        {
+            "name": "com.unity.inputsystem",
+            "expression": "1.4.0",
+            "define": "PURR_INPUT_ACTIONS"
+        },
+        {
+            "name": "com.unity.modules.physics",
+            "expression": "1.0.0",
+            "define": "PURR_UNITY_PHYSICS"
+        },
+        {
+            "name": "com.unity.modules.physics2d",
+            "expression": "1.0.0",
+            "define": "PURR_UNITY_PHYSICS2D"
+        },
+        {
+            "name": "com.unity.modules.animation",
+            "expression": "1.0.0",
+            "define": "PURR_UNITY_ANIMATION"
+        },
+        {
+            "name": "com.unity.modules.vehicles",
+            "expression": "1.0.0",
+            "define": "PURR_UNITY_VEHICLES"
+        }
+    ],
+    "noEngineReferences": false
+}

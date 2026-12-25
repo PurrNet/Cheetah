@@ -1,0 +1,117 @@
+// A call leaves an async function's queries out: the task finds its rows itself
+// once it has waited, in the tick it goes on in, and the code that starts it has no query of those entities and reads
+// nothing for it. `Start` below takes its Hunter and the Board and no query, and no number here depends on whether it
+// runs before `Grow` or after: compiler/tests/schedule/task_query_own.purr has such a pair running alongside.
+// compiler/tests/e2e/task_query_own_test.c has what each number must be.
+
+component Foe { int hp; }
+component Mark { }
+
+component Hunter
+{
+    bool started;
+    int sum;   // Hunt
+    int marks; // Count, called two ways
+    int got;   // Total, awaited
+    int kept;  // Total, by its handle
+    int late;  // Now, started by a task that has waited
+}
+
+singleton Board { int seen; int tagged; }
+
+scene Main { }
+
+async void Seen(mut Board board, query (Foe foe) foes)
+{
+    await Wait.Ticks(1);
+    board.seen = Sum(foes);
+}
+
+// A handler starts one, before the first tick
+event(EarlySpawned) Setup(with Main, mut Board board)
+{
+    Spawn(Foe { hp = 3 });
+    Spawn(Foe { hp = 2 }, Mark);
+    Spawn(Foe { hp = 1 }, Mark);
+    Spawn(Hunter);
+    Seen(board);
+}
+
+// Every foe grows by ten a tick, so a sum says which tick's rows it was taken from
+system Grow(mut Foe foe)
+{
+    foe.hp += 10;
+}
+
+// The task's query handed on to a function that borrows one, once it has waited
+int Sum(query (Foe foe) rows)
+{
+    mut var total = 0;
+    foreach (var row in rows) total += row.foe.hp;
+    return total;
+}
+
+async void Hunt(mut Hunter hunter, query (Foe foe) foes)
+{
+    await Wait.Ticks(1);
+    foreach (var f in foes) hunter.sum += f.foe.hp;
+}
+
+// Two queries, a parameter between them and one with a default after: a call passes both or neither
+async void Count(mut Hunter hunter, query (with Mark) marked, int add, query (Foe foe, without Mark) plain, int times = 1)
+{
+    await Wait.Ticks(1);
+    foreach (var m in marked) hunter.marks += add;
+    foreach (var p in plain) hunter.marks += p.foe.hp * times;
+}
+
+// A task of no entity's. Its query comes first and its last argument has a default, so 'Tag(board, 5)' is as many
+// arguments as a call that passes the query and leaves the default has: it has no query's name in the query's place,
+// so it is the call that leaves the query out.
+async void Tag(query (Foe foe) foes, mut Board board, int by = 7)
+{
+    await Wait.Seconds(0.02);
+    foreach (var f in foes) board.tagged += by;
+}
+
+// A function starts one
+void Kick(mut Board board)
+{
+    Tag(board, 5);
+}
+
+async int Total(query (Foe foe) foes, int scale)
+{
+    await Wait.Ticks(1);
+    return Sum(foes) * scale;
+}
+
+// This one goes through its query before it waits, so a system's call passes one. A task that has waited leaves it
+// out: its call runs as the tick ends, with nothing beside it, where the task's own loops find their rows too.
+async void Now(mut Hunter hunter, query (Foe foe) foes)
+{
+    foreach (var f in foes) hunter.late += f.foe.hp;
+    await Wait.Ticks(1);
+    hunter.late += 1000;
+}
+
+async void Outer(mut Hunter hunter)
+{
+    Task<int> counting = Total(3);
+    hunter.got = await Total(2);
+    Now(hunter);
+    hunter.late += 1;
+    hunter.kept = await counting;
+}
+
+system Start(mut Hunter hunter, mut Board board)
+{
+    if (hunter.started) return;
+    hunter.started = true;
+    Hunt(hunter);
+    Count(hunter, 100);
+    Count(hunter, times: 2, add: 1000);
+    Tag(board);
+    Kick(board);
+    Outer(hunter);
+}

@@ -1,0 +1,3 @@
+// expect: a C function can't return a list
+scene Main { }
+extern List<int> Primes(int count);

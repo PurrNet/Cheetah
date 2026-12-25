@@ -1,0 +1,11 @@
+// expect: a parallel loop can't change 'label', which holds text or lists
+component Body { float x; local float shown; local string label; }
+scene Main { }
+view Look(query (mut Body body) bodies)
+{
+    parallel (var f in bodies)
+    {
+        f.body.shown = f.body.x;
+        f.body.label = "seen";
+    }
+}

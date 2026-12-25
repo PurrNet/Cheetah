@@ -1,0 +1,5 @@
+Attacker_Attack (per entity): on one thread: it edits Enemy through its World, on any entity, and Transform is one of the engine's
+Enemy_Rise (per entity): across threads
+Ringer_Go (per entity): on one thread: it edits Bell through its World, on any entity, and Transform is one of the engine's
+Sweeper_Sweep (per entity): on one thread: it edits Transform through its World, on entities with Enemy, and Transform is one of the engine's
+Watcher_Watch (per entity): across threads

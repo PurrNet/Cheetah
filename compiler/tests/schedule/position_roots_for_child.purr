@@ -1,0 +1,32 @@
+// A for's variable isn't mut, and its step sets it all the same. Declared with a Spawn, it is that entity on the
+// first turn only: what it names after that is whatever the step gave it, so a SetParent on it can give any entity
+// a parent, and Read's position can't be compiled as its entities' localPosition.
+component Mover { int id; float3 at; }
+component Hull { int id; }
+component Bait { }
+
+singleton Fleet { List<Entity> movers; }
+
+scene Main { }
+
+event(EarlySpawned) Setup(with Main, mut Fleet fleet)
+{
+    Spawn(Transform { localPosition = float3(10, 20, 30) }, Hull { id = 1 });
+    for (var i = 0; i < 8; i++) fleet.movers.Add(Spawn(Transform { localPosition = float3(float(i), 1, 2) }, Mover { id = i }));
+}
+
+system Hook(with Hull, Fleet fleet, Time time)
+{
+    if (time.tick != 2) return;
+    mut var n = 0;
+    for (var e = Spawn(Bait); n < 5; e = fleet.movers[n - 1])
+    {
+        if (n > 0) e.SetParent(this, false);
+        n++;
+    }
+}
+
+system Read(Transform transform, mut Mover mover)
+{
+    mover.at = transform.position;
+}

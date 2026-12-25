@@ -1,0 +1,24 @@
+input Controls
+{
+    [DontExtrapolate] bool jump;
+    [Absolute] bool hold;
+    [DontExtrapolate] int selection = 3;
+    float move;
+}
+singleton Seen
+{
+    int jumps; int releases; float position;
+    bool wasJumping; bool wasHolding;
+    int manualReleases; int launches;
+}
+scene Main { }
+system Apply(Controls input, mut Seen seen)
+{
+    if (input.jump) seen.jumps += 1;
+    if (input.jump.up) seen.releases += 1;
+    if (seen.wasJumping && !input.jump) seen.manualReleases += 1;
+    if (seen.wasHolding && !input.hold) seen.launches += 1;
+    seen.wasJumping = input.jump;
+    seen.wasHolding = input.hold;
+    seen.position += input.move;
+}

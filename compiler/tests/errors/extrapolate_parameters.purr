@@ -1,0 +1,3 @@
+// expect: Extrapolate takes no parameters
+input I { bool jump; Extrapolate(Devices devices) { } }
+scene Main { }

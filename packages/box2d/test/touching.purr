@@ -1,0 +1,118 @@
+// A match for the package's test of what it says of bodies that touch
+// (touching_test.c): whether a touch was a sensor's, and the points where two
+// bodies touch, asked of the world where a handler of Touched or a system
+// wants them (Physics.Touching). A crate falls through a gate, which is a
+// sensor, onto the floor; a table with a leg that's a part of it falls beside
+// it, so it stands on the leg. Box3D's touching.purr, in 2D.
+
+using Box2D;
+
+scene Main { }
+
+component Floor { }
+component Gate { }
+component Crate { }
+component Table { }
+component Leg { }
+
+// What an entity heard of Touched and Parted, and what Touching said in the
+// handler of its last touch that was no sensor's
+component Heard
+{
+    int touched;
+    int parted;
+    int sensed; // Of the touches, the sensors'
+    int unsensed; // Of the partings, the sensors'
+    bool asked; // Touching said the body touches something
+    int points; // ...at so many points of the pair the touch named
+    float2 normal; // ...the last of them, the way this entity is pushed
+    float2 point;
+    float separation;
+    Entity part; // ...and the shapes it named, of this body and of the other
+    Entity otherPart;
+}
+
+// What Touching says of the crate each tick, once it's down
+singleton Pressed
+{
+    int ticks; // The ticks it touched anything in
+    int points;
+    float2 normal; // The points' normals added
+    float impulse; // ...and their pushes
+    float lowest; // The lowest point's height
+    float deepest; // The least separation
+    Entity other; // Whom the first point touches
+    Entity part;
+    Entity otherPart;
+}
+
+singleton Made
+{
+    bool done;
+}
+
+system Arrange(mut Made made)
+{
+    if (made.done) return;
+    made.done = true;
+    Spawn(Body { type = BodyType.Static, position = float2(0, -0.5) }, Box { size = float2(40, 1) }, Floor, Heard);
+    Spawn(Body { type = BodyType.Static, position = float2(0, 3) }, Box { size = float2(3, 0.5), sensor = true }, Gate, Heard);
+    Spawn(Body { position = float2(0, 6) }, Box, Crate, Heard);
+    // The table's own box is its top, high over the floor; its leg reaches the floor first
+    var table = Spawn(Body { position = float2(6, 2) }, Box { size = float2(2, 0.2) }, Table, Heard);
+    Spawn(Box { size = float2(0.4, 1.6), offset = float2(0, -0.9) }, Part { of = table }, Leg);
+}
+
+event(Touched touched) Hear(mut Heard heard, Body body, Physics physics)
+{
+    heard.touched += 1;
+    if (touched.sensor)
+    {
+        heard.sensed += 1;
+        return;
+    }
+    heard.points = 0;
+    heard.asked = physics.Touching(body, out var points);
+    for (int i = 0; i < points.count; i++)
+    {
+        TouchPoint point = points[i];
+        if (point.other != touched.other || point.part != touched.part || point.otherPart != touched.otherPart) continue;
+        heard.points += 1;
+        heard.normal = point.normal;
+        heard.point = point.point;
+        heard.separation = point.separation;
+        heard.part = point.part;
+        heard.otherPart = point.otherPart;
+    }
+}
+
+event(Parted parted) Unhear(mut Heard heard)
+{
+    heard.parted += 1;
+    if (parted.sensor) heard.unsensed += 1;
+}
+
+// After the step, as a game's system is unless it says otherwise
+system Press(mut Pressed pressed, Physics physics, query (Body body, with Crate) crates)
+{
+    foreach (var row in crates)
+    {
+        if (!physics.Touching(row.body, out var points)) continue;
+        pressed.ticks += 1;
+        pressed.points = points.count;
+        pressed.normal = float2(0, 0);
+        pressed.impulse = 0;
+        pressed.lowest = 100;
+        pressed.deepest = 100;
+        pressed.other = points[0].other;
+        pressed.part = points[0].part;
+        pressed.otherPart = points[0].otherPart;
+        for (int i = 0; i < points.count; i++)
+        {
+            pressed.normal += points[i].normal;
+            pressed.impulse += points[i].impulse;
+            pressed.lowest = Math.Min(pressed.lowest, points[i].point.y);
+            pressed.deepest = Math.Min(pressed.deepest, points[i].separation);
+        }
+    }
+}

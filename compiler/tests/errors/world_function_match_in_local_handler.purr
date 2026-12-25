@@ -1,0 +1,10 @@
+// expect: a local handler's World can't reach 'Health', which is match state: 'Alive' uses it
+component Spark { Entity follows; }
+local event Tap { }
+component Health { int value; }
+scene Main { }
+bool Alive(Entity target, World world) { return world.Has<Health>(target); }
+local event(Tap) OnTap(local Spark spark, World world)
+{
+    if (Alive(spark.follows, world)) return;
+}

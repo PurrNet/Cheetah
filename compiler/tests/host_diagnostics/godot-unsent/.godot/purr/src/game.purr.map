@@ -1,0 +1,8 @@
+6	scripts/scorer.gd	1	1
+13	scripts/events.gd	3	1
+14	scripts/events.gd	4	1
+17	scripts/scorer.gd	9	1
+19	scripts/scorer.gd	10	2
+20	scripts/scorer.gd	9	1
+22		0	0
+name	Scorer__on_round_over	Scorer._on_round_over

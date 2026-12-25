@@ -1,0 +1,4 @@
+// expect: 'cached' must come before a function: 'cached Box Bounds(Catalog catalog, int def) { ... }'
+// expect: a C function can't be cached
+scene Main { }
+cached extern float c_noise(float x);

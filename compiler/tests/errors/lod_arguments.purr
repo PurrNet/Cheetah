@@ -1,0 +1,6 @@
+// expect: LOD takes one optional number: '[LOD]' or '[LOD(2)]'
+[LOD(2, 4)] asset Mesh<Vertex3> ball = "../e2e/assets/lod/ball.glb";
+
+scene Main
+{
+}

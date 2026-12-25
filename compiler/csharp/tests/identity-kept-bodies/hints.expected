@@ -1,0 +1,4 @@
+says	PCS0902	Prober.cs	28	23	Prober_Probe		`Probe` reads a `PurrRigidbody` and changes one through a reference, so it runs on one thread. If the value at the start of the tick will do, read `box.transform.GetComponent<PurrRigidbody>().Previous()`.
+says	PCS0902	Prober.cs	40	28	Prober_Probe		`Probe` reads a `PurrRigidbody` and changes one through a reference, so it runs on one thread. If the value at the start of the tick will do, read `part.collider.GetComponentInParent<PurrRigidbody>().Previous()`.
+says	PCS0902	Pusher.cs	36	18	Pusher_Push		`Push` reads a `PurrRigidbody` and changes one through a reference, so it runs on one thread. If the value at the start of the tick will do, read `target.Previous()`.
+says	PCS0902	Pusher.cs	37	17	Pusher_Push		`Push` reads a `PurrRigidbody` and changes one through a reference, so it runs on one thread. If the value at the start of the tick will do, read `target.Previous()`.

@@ -1,0 +1,185 @@
+typed_reach: 21 systems each tick, 11 stages deep; 21 can run alongside others.
+A system starts once everything it runs after is done.
+
+stage 1  Regen  (per entity)
+         writes Health
+         alongside Aim, Self, Rows, Rust, Lift, Place, Turn
+stage 1  Aim  (per entity)
+         reads Tower
+         reads Health of entities with Enemy, through World
+         alongside Regen, Plain, Probe, Self, Rows, Rust, Lift, Place, Turn
+stage 1  Self  (per entity)
+         reads Armor of entities with Tower, through World
+         alongside Regen, Aim, Plain, Probe, Burn, Mend, Strike, Guard, GuardPlain, Herd, Rows, Rust, Called, CalledBoth, Fire, Leech, Sap, Lift, Place, Turn
+stage 1  Rows  (once)
+         reads Armor of entities with Enemy, through World
+         alongside Regen, Aim, Plain, Probe, Burn, Mend, Strike, Guard, GuardPlain, Herd, Self, Rust, Called, CalledBoth, Fire, Leech, Sap, Lift, Place, Turn
+stage 1  Rust  (per entity)
+         writes Armor
+         alongside Regen, Aim, Plain, Probe, Burn, Mend, Strike, Guard, GuardPlain, Herd, Self, Rows, Called, CalledBoth, Fire, Leech, Sap, Lift, Place, Turn
+stage 1  Lift  (per entity)
+         reads Tower
+         reads Transform of entities with Enemy, through World
+         alongside Regen, Aim, Plain, Probe, Burn, Mend, Strike, Guard, GuardPlain, Herd, Self, Rows, Rust, Called, CalledBoth, Fire, Leech, Sap, Place, Turn
+stage 1  Place  (per entity)
+         reads Tower
+         reads Transform of entities with Enemy and the entities above them, through World
+         alongside Regen, Aim, Plain, Probe, Burn, Mend, Strike, Guard, GuardPlain, Herd, Self, Rows, Rust, Called, CalledBoth, Fire, Leech, Sap, Lift, Turn
+stage 1  Turn  (per entity)
+         reads Tower
+         alongside Regen, Aim, Plain, Probe, Burn, Mend, Strike, Guard, GuardPlain, Herd, Self, Rows, Rust, Called, CalledBoth, Fire, Leech, Sap, Lift, Place
+
+stage 2  Plain  (per entity)
+         reads Tower
+         reads any entity's Health, through World
+         after Regen: it writes Health, which this reads: through an 'Entity<Enemy>' this would read none it writes
+         alongside Aim, Probe, Self, Rows, Rust, Lift, Place, Turn
+stage 2  Probe  (per entity)
+         reads Tower
+         reads Health of entities with Enemy or with Wall, through World
+         after Regen: it writes Health of a (Wall, Health), which this reads
+         alongside Aim, Plain, Self, Rows, Rust, Lift, Place, Turn
+
+stage 3  Burn  (per entity)
+         writes Health
+         after Aim: it reads Health of a (Enemy, Health, Armor, Transform), a (Enemy, Health) or a (Enemy, Wall, Health), which this writes
+         after Plain: it reads Health, which this writes: through an 'Entity<Tower>' it would read none this writes
+         after Probe: it reads Health of a (Enemy, Health, Armor, Transform), a (Enemy, Health) or a (Enemy, Wall, Health), which this writes
+         alongside Self, Rows, Rust, Lift, Place, Turn
+
+stage 4  Mend  (per entity)
+         reads Tower
+         writes Health of entities with Enemy, through World
+         across threads: what its entities change of Health through its World is changed after them, each entity's changes in their order
+         after Aim: it reads Health of a (Enemy, Health, Armor, Transform), a (Enemy, Health) or a (Enemy, Wall, Health), which this writes (and through Burn)
+         after Plain: it reads Health of a (Enemy, Health, Armor, Transform), a (Enemy, Health) or a (Enemy, Wall, Health), which this writes (and through Burn)
+         after Probe: it reads Health of a (Enemy, Health, Armor, Transform), a (Enemy, Health) or a (Enemy, Wall, Health), which this writes (and through Burn)
+         after Burn: both write Health of a (Enemy, Health, Armor, Transform), a (Enemy, Health) or a (Enemy, Wall, Health)
+         alongside Self, Rows, Rust, Lift, Place, Turn
+
+stage 5  Strike  (per entity)
+         reads Tower
+         writes any entity's Health, through World
+         across threads: what its entities change of Health through its World is changed after them, each entity's changes in their order
+         after Regen: both write Health (and through Plain)
+         after Aim: it reads Health of a (Enemy, Health, Armor, Transform), a (Enemy, Health) or a (Enemy, Wall, Health), which this writes (and through Burn)
+         after Plain: it reads Health, which this writes (and through Burn)
+         after Probe: it reads Health of a (Enemy, Health, Armor, Transform), a (Wall, Health), a (Enemy, Health) or 1 more kind, which this writes (and through Burn)
+         after Burn: both write Health (and through Mend)
+         after Mend: both write Health of a (Enemy, Health, Armor, Transform), a (Enemy, Health) or a (Enemy, Wall, Health)
+         alongside Self, Rows, Rust, Lift, Place, Turn
+
+stage 6  Guard  (per entity)
+         reads Tower
+         writes Health
+         reads Health of entities with Enemy, through World
+         after Regen: both write Health (and through Plain)
+         after Plain: it reads Health, which this writes (and through Burn)
+         after Burn: it writes Health of a (Enemy, Health, Armor, Transform), a (Enemy, Health) or a (Enemy, Wall, Health), which this reads (and through Mend)
+         after Mend: it writes Health of a (Enemy, Health, Armor, Transform), a (Enemy, Health) or a (Enemy, Wall, Health), which this reads (and through Strike)
+         after Strike: both write Health; it writes Health of a (Enemy, Health, Armor, Transform), a (Enemy, Health) or a (Enemy, Wall, Health), which this reads
+         alongside Self, Rows, Rust, Lift, Place, Turn
+
+stage 7  GuardPlain  (per entity)
+         reads Tower
+         writes Health
+         reads any entity's Health, through World
+         on one thread: it changes Health and reads other entities' through its World or a query: through an 'Entity<Enemy>' it would read none of its own entities', and could run across threads (typed_reach.purr:86)
+         after Regen: both write Health; it writes Health, which this reads (and through Plain)
+         after Plain: it reads Health, which this writes (and through Burn)
+         after Burn: it writes Health, which this reads (and through Mend)
+         after Mend: it writes Health of a (Enemy, Health, Armor, Transform), a (Enemy, Health) or a (Enemy, Wall, Health), which this reads (and through Strike)
+         after Strike: both write Health; it writes Health, which this reads (and through Guard)
+         after Guard: both write Health; it writes Health, which this reads
+         alongside Self, Rows, Rust, Lift, Place, Turn
+
+stage 8  Herd  (per entity)
+         reads Enemy
+         writes Health
+         reads Health of entities with Enemy, through World
+         on one thread: it changes Health and reads it through its World of entities with Enemy, which its own entities can be (typed_reach.purr:92)
+         after Aim: it reads Health of a (Enemy, Health, Armor, Transform), a (Enemy, Health) or a (Enemy, Wall, Health), which this writes (and through Burn)
+         after Plain: it reads Health, which this writes (and through Burn)
+         after Probe: it reads Health of a (Enemy, Health, Armor, Transform), a (Enemy, Health) or a (Enemy, Wall, Health), which this writes (and through Burn)
+         after Burn: both write Health; it writes Health of a (Enemy, Health, Armor, Transform), a (Enemy, Health) or a (Enemy, Wall, Health), which this reads (and through Mend)
+         after Mend: both write Health of a (Enemy, Health, Armor, Transform), a (Enemy, Health) or a (Enemy, Wall, Health); it writes Health of a (Enemy, Health, Armor, Transform), a (Enemy, Health) or a (Enemy, Wall, Health), which this reads (and through Strike)
+         after Strike: both write Health; it writes Health of a (Enemy, Health, Armor, Transform), a (Enemy, Health) or a (Enemy, Wall, Health), which this reads (and through Guard)
+         after Guard: it reads Health of a (Enemy, Health, Armor, Transform), a (Enemy, Health) or a (Enemy, Wall, Health), which this writes (and through GuardPlain)
+         after GuardPlain: it reads Health, which this writes: through an 'Entity<Tower>' it would read none this writes
+         alongside Self, Rows, Rust, Lift, Place, Turn
+
+stage 9  Called  (per entity)
+         reads Tower
+         reads Health of entities with Enemy, through World
+         after Burn: it writes Health of a (Enemy, Health, Armor, Transform), a (Enemy, Health) or a (Enemy, Wall, Health), which this reads (and through Mend)
+         after Mend: it writes Health of a (Enemy, Health, Armor, Transform), a (Enemy, Health) or a (Enemy, Wall, Health), which this reads (and through Strike)
+         after Strike: it writes Health of a (Enemy, Health, Armor, Transform), a (Enemy, Health) or a (Enemy, Wall, Health), which this reads (and through Herd)
+         after Herd: it writes Health of a (Enemy, Health, Armor, Transform), a (Enemy, Health) or a (Enemy, Wall, Health), which this reads
+         alongside Self, Rows, Rust, CalledBoth, Fire, Lift, Place, Turn
+stage 9  CalledBoth  (per entity)
+         reads Tower
+         reads any entity's Health, through World
+         after Regen: it writes Health, which this reads (and through Burn)
+         after Burn: it writes Health, which this reads (and through Mend)
+         after Mend: it writes Health of a (Enemy, Health, Armor, Transform), a (Enemy, Health) or a (Enemy, Wall, Health), which this reads (and through Strike)
+         after Strike: it writes Health, which this reads (and through Guard)
+         after Guard: it writes Health, which this reads (and through GuardPlain)
+         after GuardPlain: it writes Health, which this reads (and through Herd)
+         after Herd: it writes Health, which this reads: through an 'Entity<Tower>' this would read none it writes
+         alongside Self, Rows, Rust, Called, Fire, Lift, Place, Turn
+stage 9  Fire  (per entity)
+         reads Tower
+         reads Health of entities with Burning, through World
+         after Regen: it writes Health of a (Health, Armor, Transform), which this reads (and through Burn)
+         after Burn: it writes Health of a (Enemy, Health, Armor, Transform), which this reads (and through Mend)
+         after Mend: it writes Health of a (Enemy, Health, Armor, Transform), which this reads (and through Strike)
+         after Strike: it writes Health of a (Enemy, Health, Armor, Transform) or a (Health, Armor, Transform), which this reads (and through Herd)
+         after Herd: it writes Health of a (Enemy, Health, Armor, Transform), which this reads
+         alongside Self, Rows, Rust, Called, CalledBoth, Lift, Place, Turn
+
+stage 10 Leech  (per entity)
+         reads Tower
+         reads Health of entities with Tower, through World
+         writes Health of entities with Enemy, through World
+         across threads: what its entities change of Health through its World is changed after them, each entity's changes in their order
+         after Regen: it writes Health of a (Tower, Health, Armor), which this reads (and through Plain)
+         after Aim: it reads Health of a (Enemy, Health, Armor, Transform), a (Enemy, Health) or a (Enemy, Wall, Health), which this writes (and through Burn)
+         after Plain: it reads Health of a (Enemy, Health, Armor, Transform), a (Enemy, Health) or a (Enemy, Wall, Health), which this writes (and through Burn)
+         after Probe: it reads Health of a (Enemy, Health, Armor, Transform), a (Enemy, Health) or a (Enemy, Wall, Health), which this writes (and through Burn)
+         after Burn: both write Health of a (Enemy, Health, Armor, Transform), a (Enemy, Health) or a (Enemy, Wall, Health) (and through Mend)
+         after Mend: both write Health of a (Enemy, Health, Armor, Transform), a (Enemy, Health) or a (Enemy, Wall, Health) (and through Strike)
+         after Strike: both write Health of a (Enemy, Health, Armor, Transform), a (Enemy, Health) or a (Enemy, Wall, Health); it writes Health of a (Tower, Health, Armor), which this reads (and through Guard)
+         after Guard: it writes Health of a (Tower, Health, Armor), which this reads; it reads Health of a (Enemy, Health, Armor, Transform), a (Enemy, Health) or a (Enemy, Wall, Health), which this writes (and through GuardPlain)
+         after GuardPlain: it writes Health of a (Tower, Health, Armor), which this reads; it reads Health of a (Enemy, Health, Armor, Transform), a (Enemy, Health) or a (Enemy, Wall, Health), which this writes (and through Herd)
+         after Herd: both write Health of a (Enemy, Health, Armor, Transform), a (Enemy, Health) or a (Enemy, Wall, Health); it reads Health of a (Enemy, Health, Armor, Transform), a (Enemy, Health) or a (Enemy, Wall, Health), which this writes (and through Called)
+         after Called: it reads Health of a (Enemy, Health, Armor, Transform), a (Enemy, Health) or a (Enemy, Wall, Health), which this writes
+         after CalledBoth: it reads Health of a (Enemy, Health, Armor, Transform), a (Enemy, Health) or a (Enemy, Wall, Health), which this writes
+         after Fire: it reads Health of a (Enemy, Health, Armor, Transform), which this writes
+         alongside Self, Rows, Rust, Lift, Place, Turn
+
+stage 11 Sap  (per entity)
+         reads Tower
+         reads Health of entities with Wall, through World
+         writes Health of entities with Enemy, through World
+         across threads: what its entities change of Health through its World is changed after them, each entity's changes in their order
+         after Regen: it writes Health of a (Wall, Health), which this reads (and through Plain)
+         after Aim: it reads Health of a (Enemy, Health, Armor, Transform), a (Enemy, Health) or a (Enemy, Wall, Health), which this writes (and through Burn)
+         after Plain: it reads Health of a (Enemy, Health, Armor, Transform), a (Enemy, Health) or a (Enemy, Wall, Health), which this writes (and through Burn)
+         after Probe: it reads Health of a (Enemy, Health, Armor, Transform), a (Enemy, Health) or a (Enemy, Wall, Health), which this writes (and through Burn)
+         after Burn: both write Health of a (Enemy, Health, Armor, Transform), a (Enemy, Health) or a (Enemy, Wall, Health); it writes Health of a (Enemy, Wall, Health), which this reads (and through Mend)
+         after Mend: both write Health of a (Enemy, Health, Armor, Transform), a (Enemy, Health) or a (Enemy, Wall, Health); it writes Health of a (Enemy, Wall, Health), which this reads (and through Strike)
+         after Strike: both write Health of a (Enemy, Health, Armor, Transform), a (Enemy, Health) or a (Enemy, Wall, Health); it writes Health of a (Wall, Health) or a (Enemy, Wall, Health), which this reads (and through Guard)
+         after Guard: it reads Health of a (Enemy, Health, Armor, Transform), a (Enemy, Health) or a (Enemy, Wall, Health), which this writes (and through GuardPlain)
+         after GuardPlain: it reads Health of a (Enemy, Health, Armor, Transform), a (Enemy, Health) or a (Enemy, Wall, Health), which this writes (and through Herd)
+         after Herd: both write Health of a (Enemy, Health, Armor, Transform), a (Enemy, Health) or a (Enemy, Wall, Health); it writes Health of a (Enemy, Wall, Health), which this reads; it reads Health of a (Enemy, Health, Armor, Transform), a (Enemy, Health) or a (Enemy, Wall, Health), which this writes (and through Called)
+         after Called: it reads Health of a (Enemy, Health, Armor, Transform), a (Enemy, Health) or a (Enemy, Wall, Health), which this writes (and through Leech)
+         after CalledBoth: it reads Health of a (Enemy, Health, Armor, Transform), a (Enemy, Health) or a (Enemy, Wall, Health), which this writes (and through Leech)
+         after Fire: it reads Health of a (Enemy, Health, Armor, Transform), which this writes (and through Leech)
+         after Leech: both write Health of a (Enemy, Health, Armor, Transform), a (Enemy, Health) or a (Enemy, Wall, Health); it writes Health of a (Enemy, Wall, Health), which this reads
+         alongside Self, Rows, Rust, Lift, Place, Turn
+
+Event handlers, at the end of the tick, as their events are sent:
+         EarlySpawned: Setup
+
+Plain loops over a query's rows, in systems that run once a tick: at once on the threads, or in order and why:
+         Rows, line 105: at once from 2703 steps in a tick that's on the threads, 54055 in one that isn't (a step costs about 37)

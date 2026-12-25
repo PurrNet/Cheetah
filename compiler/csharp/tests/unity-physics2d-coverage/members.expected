@@ -1,0 +1,558 @@
+# PurrRigidbody2D: 111 of 141 mapped, 30 refused with their reasons
+# Physics2D: 84 of 261 mapped, 177 refused with their reasons
+# RaycastHit2D: 12 of 14 mapped, 2 refused with their reasons
+# Collider2D: 43 of 82 mapped, 39 refused with their reasons
+# Collision2D: 9 of 14 mapped, 5 refused with their reasons
+# ContactPoint2D: 7 of 13 mapped, 6 refused with their reasons
+# ContactFilter2D: 16 of 26 mapped, 10 refused with their reasons
+PurrRigidbody2D.AddForce(Vector2): mapped
+PurrRigidbody2D.AddForce(Vector2, ForceMode2D.Force): mapped
+PurrRigidbody2D.AddForce(Vector2, ForceMode2D.Impulse): mapped
+PurrRigidbody2D.AddForceAtPosition(Vector2, Vector2): mapped
+PurrRigidbody2D.AddForceAtPosition(Vector2, Vector2, ForceMode2D.Force): mapped
+PurrRigidbody2D.AddForceAtPosition(Vector2, Vector2, ForceMode2D.Impulse): mapped
+PurrRigidbody2D.AddForceX(float, ForceMode2D.Force): mapped
+PurrRigidbody2D.AddForceX(float, ForceMode2D.Impulse): mapped
+PurrRigidbody2D.AddForceY(float, ForceMode2D.Force): mapped
+PurrRigidbody2D.AddForceY(float, ForceMode2D.Impulse): mapped
+PurrRigidbody2D.AddRelativeForce(Vector2): mapped
+PurrRigidbody2D.AddRelativeForce(Vector2, ForceMode2D.Force): mapped
+PurrRigidbody2D.AddRelativeForce(Vector2, ForceMode2D.Impulse): mapped
+PurrRigidbody2D.AddRelativeForceX(float, ForceMode2D.Force): mapped
+PurrRigidbody2D.AddRelativeForceX(float, ForceMode2D.Impulse): mapped
+PurrRigidbody2D.AddRelativeForceY(float, ForceMode2D.Force): mapped
+PurrRigidbody2D.AddRelativeForceY(float, ForceMode2D.Impulse): mapped
+PurrRigidbody2D.AddTorque(float): mapped
+PurrRigidbody2D.AddTorque(float, ForceMode2D.Force): mapped
+PurrRigidbody2D.AddTorque(float, ForceMode2D.Impulse): mapped
+PurrRigidbody2D.Cast(Vector2, ContactFilter2D, List<RaycastHit2D>, float): mapped
+PurrRigidbody2D.Cast(Vector2, ContactFilter2D, RaycastHit2D[]): mapped
+PurrRigidbody2D.Cast(Vector2, ContactFilter2D, RaycastHit2D[], float): mapped
+PurrRigidbody2D.Cast(Vector2, List<RaycastHit2D>, float): mapped
+PurrRigidbody2D.Cast(Vector2, RaycastHit2D[]): mapped
+PurrRigidbody2D.Cast(Vector2, RaycastHit2D[], float): mapped
+PurrRigidbody2D.Cast(Vector2, float, Vector2, ContactFilter2D, List<RaycastHit2D>, float): refused: PCS0533: `PurrRigidbody2D.Cast` can't cast from another position or angle in simulated code yet. Use `Cast(direction, hits, distance)`, which casts from where it is.
+PurrRigidbody2D.Cast(Vector2, float, Vector2, List<RaycastHit2D>, float): refused: PCS0533: `PurrRigidbody2D.Cast` can't cast from another position or angle in simulated code yet. Use `Cast(direction, hits, distance)`, which casts from where it is.
+PurrRigidbody2D.ClosestPoint(Vector2): mapped
+PurrRigidbody2D.Distance(Collider2D): mapped
+PurrRigidbody2D.Distance(Vector2, float, Collider2D, Vector2, float): refused: PCS0533: `PurrRigidbody2D.Distance` can't take positions and angles in simulated code yet. Use `Distance(collider)`.
+PurrRigidbody2D.GetAttachedColliders(Collider2D[]): refused: PCS0533: `PurrRigidbody2D.GetAttachedColliders` isn't supported in simulated code yet.
+PurrRigidbody2D.GetAttachedColliders(Collider2D[], bool): refused: PCS0533: `PurrRigidbody2D.GetAttachedColliders` isn't supported in simulated code yet.
+PurrRigidbody2D.GetAttachedColliders(List<Collider2D>): refused: PCS0533: `PurrRigidbody2D.GetAttachedColliders` isn't supported in simulated code yet.
+PurrRigidbody2D.GetAttachedColliders(List<Collider2D>, bool): refused: PCS0533: `PurrRigidbody2D.GetAttachedColliders` isn't supported in simulated code yet.
+PurrRigidbody2D.GetContacts(Collider2D[]): mapped
+PurrRigidbody2D.GetContacts(ContactFilter2D, Collider2D[]): mapped
+PurrRigidbody2D.GetContacts(ContactFilter2D, ContactPoint2D[]): mapped
+PurrRigidbody2D.GetContacts(ContactFilter2D, List<Collider2D>): mapped
+PurrRigidbody2D.GetContacts(ContactFilter2D, List<ContactPoint2D>): mapped
+PurrRigidbody2D.GetContacts(ContactPoint2D[]): mapped
+PurrRigidbody2D.GetContacts(List<Collider2D>): mapped
+PurrRigidbody2D.GetContacts(List<ContactPoint2D>): mapped
+PurrRigidbody2D.GetPoint(Vector2): mapped
+PurrRigidbody2D.GetPointVelocity(Vector2): mapped
+PurrRigidbody2D.GetRelativePoint(Vector2): mapped
+PurrRigidbody2D.GetRelativePointVelocity(Vector2): mapped
+PurrRigidbody2D.GetRelativeVector(Vector2): mapped
+PurrRigidbody2D.GetVector(Vector2): mapped
+PurrRigidbody2D.IsAwake(): mapped
+PurrRigidbody2D.IsSleeping(): mapped
+PurrRigidbody2D.IsTouching(Collider2D): mapped
+PurrRigidbody2D.IsTouching(Collider2D, ContactFilter2D): mapped
+PurrRigidbody2D.IsTouching(ContactFilter2D): mapped
+PurrRigidbody2D.IsTouchingLayers(): mapped
+PurrRigidbody2D.IsTouchingLayers(int): mapped
+PurrRigidbody2D.MovePosition(Vector2): mapped
+PurrRigidbody2D.MovePositionAndRotation(Vector2, Quaternion): mapped
+PurrRigidbody2D.MovePositionAndRotation(Vector2, float): mapped
+PurrRigidbody2D.MoveRotation(Quaternion): mapped
+PurrRigidbody2D.MoveRotation(float): mapped
+PurrRigidbody2D.Overlap(ContactFilter2D, Collider2D[]): mapped
+PurrRigidbody2D.Overlap(ContactFilter2D, List<Collider2D>): mapped
+PurrRigidbody2D.Overlap(List<Collider2D>): mapped
+PurrRigidbody2D.Overlap(Vector2, float, ContactFilter2D, List<Collider2D>): refused: PCS0533: `PurrRigidbody2D.Overlap` can't take a position and angle in simulated code yet. Use `Overlap(filter, results)`.
+PurrRigidbody2D.Overlap(Vector2, float, List<Collider2D>): refused: PCS0533: `PurrRigidbody2D.Overlap` can't take a position and angle in simulated code yet. Use `Overlap(filter, results)`.
+PurrRigidbody2D.OverlapCollider(ContactFilter2D, Collider2D[]): mapped
+PurrRigidbody2D.OverlapCollider(ContactFilter2D, List<Collider2D>): mapped
+PurrRigidbody2D.OverlapPoint(Vector2): mapped
+PurrRigidbody2D.SetRotation(Quaternion): mapped
+PurrRigidbody2D.SetRotation(float): mapped
+PurrRigidbody2D.Sleep(): mapped
+PurrRigidbody2D.WakeUp(): mapped
+PurrRigidbody2D.angularDamping: mapped
+PurrRigidbody2D.angularDamping =: mapped
+PurrRigidbody2D.angularDrag: mapped
+PurrRigidbody2D.angularDrag =: mapped
+PurrRigidbody2D.angularVelocity: mapped
+PurrRigidbody2D.angularVelocity =: mapped
+PurrRigidbody2D.attachedColliderCount: refused: PCS0533: `PurrRigidbody2D.attachedColliderCount` isn't supported in simulated code yet.
+PurrRigidbody2D.bodyType: mapped
+PurrRigidbody2D.bodyType =: mapped
+PurrRigidbody2D.centerOfMass: mapped
+PurrRigidbody2D.centerOfMass =: refused: PCS0533: `PurrRigidbody2D.centerOfMass` is read-only in simulated code. The collider shapes decide it.
+PurrRigidbody2D.collisionDetectionMode: refused: PCS0533: `PurrRigidbody2D.collisionDetectionMode` can't be read in simulated code. Keep the mode you set in a field and read that.
+PurrRigidbody2D.collisionDetectionMode =: mapped
+PurrRigidbody2D.constraints: mapped
+PurrRigidbody2D.constraints =: mapped
+PurrRigidbody2D.drag: mapped
+PurrRigidbody2D.drag =: mapped
+PurrRigidbody2D.excludeLayers: refused: PCS0533: `PurrRigidbody2D.excludeLayers` isn't supported in simulated code yet.
+PurrRigidbody2D.excludeLayers =: refused: PCS0533: `PurrRigidbody2D.excludeLayers` isn't supported in simulated code yet.
+PurrRigidbody2D.freezeRotation: mapped
+PurrRigidbody2D.freezeRotation =: mapped
+PurrRigidbody2D.gravityScale: mapped
+PurrRigidbody2D.gravityScale =: mapped
+PurrRigidbody2D.includeLayers: refused: PCS0533: `PurrRigidbody2D.includeLayers` isn't supported in simulated code yet.
+PurrRigidbody2D.includeLayers =: refused: PCS0533: `PurrRigidbody2D.includeLayers` isn't supported in simulated code yet.
+PurrRigidbody2D.inertia: mapped
+PurrRigidbody2D.inertia =: mapped
+PurrRigidbody2D.interpolation: refused: PCS0533: `PurrRigidbody2D.interpolation` isn't needed here. Simulated objects are always interpolated, so remove this line.
+PurrRigidbody2D.interpolation =: mapped
+PurrRigidbody2D.isKinematic: mapped
+PurrRigidbody2D.isKinematic =: mapped
+PurrRigidbody2D.linearDamping: mapped
+PurrRigidbody2D.linearDamping =: mapped
+PurrRigidbody2D.linearVelocity: mapped
+PurrRigidbody2D.linearVelocity =: mapped
+PurrRigidbody2D.linearVelocityX: mapped
+PurrRigidbody2D.linearVelocityX =: mapped
+PurrRigidbody2D.linearVelocityY: mapped
+PurrRigidbody2D.linearVelocityY =: mapped
+PurrRigidbody2D.localToWorldMatrix: refused: PCS0533: `PurrRigidbody2D.localToWorldMatrix` isn't supported in simulated code. Use `rb.GetRelativePoint(point)` or `rb.GetRelativeVector(vector)`.
+PurrRigidbody2D.mass: mapped
+PurrRigidbody2D.mass =: mapped
+PurrRigidbody2D.position: mapped
+PurrRigidbody2D.position =: mapped
+PurrRigidbody2D.rotation: mapped
+PurrRigidbody2D.rotation =: mapped
+PurrRigidbody2D.sharedMaterial: refused: PCS0533: `PurrRigidbody2D.sharedMaterial` can't be used in simulated code. Set a collider's material instead: `GetComponent<Collider2D>().sharedMaterial = ice;`.
+PurrRigidbody2D.sharedMaterial =: refused: PCS0533: `PurrRigidbody2D.sharedMaterial` can't be used in simulated code. Set a collider's material instead: `GetComponent<Collider2D>().sharedMaterial = ice;`.
+PurrRigidbody2D.simulated: mapped
+PurrRigidbody2D.simulated =: mapped
+PurrRigidbody2D.sleepMode: refused: PCS0533: `PurrRigidbody2D.sleepMode` can't be read in simulated code. Keep the mode you set in a field and read that.
+PurrRigidbody2D.sleepMode =: mapped
+PurrRigidbody2D.totalForce: refused: PCS0533: `PurrRigidbody2D.totalForce` isn't supported in simulated physics. Store the forces you add in a field.
+PurrRigidbody2D.totalForce =: refused: PCS0533: `PurrRigidbody2D.totalForce` isn't supported in simulated physics. Store the forces you add in a field.
+PurrRigidbody2D.totalTorque: refused: PCS0533: `PurrRigidbody2D.totalTorque` isn't supported in simulated physics. Store the torques you add in a field.
+PurrRigidbody2D.totalTorque =: refused: PCS0533: `PurrRigidbody2D.totalTorque` isn't supported in simulated physics. Store the torques you add in a field.
+PurrRigidbody2D.useAutoMass: refused: PCS0533: `PurrRigidbody2D.useAutoMass` can't be used in simulated code yet. Set it in the Inspector. When it's off, code can set `mass`.
+PurrRigidbody2D.useAutoMass =: refused: PCS0533: `PurrRigidbody2D.useAutoMass` can't be used in simulated code yet. Set it in the Inspector. When it's off, code can set `mass`.
+PurrRigidbody2D.useFullKinematicContacts: refused: PCS0533: `PurrRigidbody2D.useFullKinematicContacts` can't be used in simulated code yet. Remove this line.
+PurrRigidbody2D.useFullKinematicContacts =: refused: PCS0533: `PurrRigidbody2D.useFullKinematicContacts` can't be used in simulated code yet. Remove this line.
+PurrRigidbody2D.velocity: mapped
+PurrRigidbody2D.velocity =: mapped
+PurrRigidbody2D.velocityX: mapped
+PurrRigidbody2D.velocityX =: mapped
+PurrRigidbody2D.velocityY: mapped
+PurrRigidbody2D.velocityY =: mapped
+PurrRigidbody2D.worldCenterOfMass: mapped
+new PurrRigidbody2D(): refused: PCS0533: `new PurrRigidbody2D()` isn't supported in simulated code. Add the PurrRigidbody2D to the object in the Inspector.
+Physics2D.AllLayers: mapped
+Physics2D.BoxCast(Vector2, Vector2, float, Vector2): mapped
+Physics2D.BoxCast(Vector2, Vector2, float, Vector2, ContactFilter2D, List<RaycastHit2D>, float): refused: PCS0533: `Physics2D.BoxCast` can't take a ContactFilter2D or a result list in simulated code. Use `Physics2D.BoxCastAll(..., layerMask)`.
+Physics2D.BoxCast(Vector2, Vector2, float, Vector2, ContactFilter2D, RaycastHit2D[]): refused: PCS0533: `Physics2D.BoxCast` can't take a ContactFilter2D or a result list in simulated code. Use `Physics2D.BoxCastAll(..., layerMask)`.
+Physics2D.BoxCast(Vector2, Vector2, float, Vector2, ContactFilter2D, RaycastHit2D[], float): refused: PCS0533: `Physics2D.BoxCast` can't take a ContactFilter2D or a result list in simulated code. Use `Physics2D.BoxCastAll(..., layerMask)`.
+Physics2D.BoxCast(Vector2, Vector2, float, Vector2, float): mapped
+Physics2D.BoxCast(Vector2, Vector2, float, Vector2, float, int): mapped
+Physics2D.BoxCast(Vector2, Vector2, float, Vector2, float, int, float): refused: PCS0533: `Physics2D.BoxCast` can't filter by depth in simulated code. Remove `minDepth` and `maxDepth`.
+Physics2D.BoxCast(Vector2, Vector2, float, Vector2, float, int, float, float): refused: PCS0533: `Physics2D.BoxCast` can't filter by depth in simulated code. Remove `minDepth` and `maxDepth`.
+Physics2D.BoxCastAll(Vector2, Vector2, float, Vector2): mapped
+Physics2D.BoxCastAll(Vector2, Vector2, float, Vector2, float): mapped
+Physics2D.BoxCastAll(Vector2, Vector2, float, Vector2, float, int): mapped
+Physics2D.BoxCastAll(Vector2, Vector2, float, Vector2, float, int, float): refused: PCS0533: `Physics2D.BoxCastAll` can't filter by depth in simulated code. Remove `minDepth` and `maxDepth`.
+Physics2D.BoxCastAll(Vector2, Vector2, float, Vector2, float, int, float, float): refused: PCS0533: `Physics2D.BoxCastAll` can't filter by depth in simulated code. Remove `minDepth` and `maxDepth`.
+Physics2D.BoxCastNonAlloc(Vector2, Vector2, float, Vector2, RaycastHit2D[]): refused: PCS0533: `Physics2D.BoxCastNonAlloc` isn't supported in simulated code. Use `var found = Physics2D.BoxCastAll(...);` and `found.Length`.
+Physics2D.BoxCastNonAlloc(Vector2, Vector2, float, Vector2, RaycastHit2D[], float): refused: PCS0533: `Physics2D.BoxCastNonAlloc` isn't supported in simulated code. Use `var found = Physics2D.BoxCastAll(...);` and `found.Length`.
+Physics2D.BoxCastNonAlloc(Vector2, Vector2, float, Vector2, RaycastHit2D[], float, int): refused: PCS0533: `Physics2D.BoxCastNonAlloc` isn't supported in simulated code. Use `var found = Physics2D.BoxCastAll(...);` and `found.Length`.
+Physics2D.BoxCastNonAlloc(Vector2, Vector2, float, Vector2, RaycastHit2D[], float, int, float): refused: PCS0533: `Physics2D.BoxCastNonAlloc` isn't supported in simulated code. Use `var found = Physics2D.BoxCastAll(...);` and `found.Length`.
+Physics2D.BoxCastNonAlloc(Vector2, Vector2, float, Vector2, RaycastHit2D[], float, int, float, float): refused: PCS0533: `Physics2D.BoxCastNonAlloc` isn't supported in simulated code. Use `var found = Physics2D.BoxCastAll(...);` and `found.Length`.
+Physics2D.CapsuleCast(Vector2, Vector2, CapsuleDirection2D, float, Vector2): mapped
+Physics2D.CapsuleCast(Vector2, Vector2, CapsuleDirection2D, float, Vector2, ContactFilter2D, List<RaycastHit2D>, float): refused: PCS0533: `Physics2D.CapsuleCast` can't take a ContactFilter2D or a result list in simulated code. Use `Physics2D.CapsuleCastAll(..., layerMask)`.
+Physics2D.CapsuleCast(Vector2, Vector2, CapsuleDirection2D, float, Vector2, ContactFilter2D, RaycastHit2D[]): refused: PCS0533: `Physics2D.CapsuleCast` can't take a ContactFilter2D or a result list in simulated code. Use `Physics2D.CapsuleCastAll(..., layerMask)`.
+Physics2D.CapsuleCast(Vector2, Vector2, CapsuleDirection2D, float, Vector2, ContactFilter2D, RaycastHit2D[], float): refused: PCS0533: `Physics2D.CapsuleCast` can't take a ContactFilter2D or a result list in simulated code. Use `Physics2D.CapsuleCastAll(..., layerMask)`.
+Physics2D.CapsuleCast(Vector2, Vector2, CapsuleDirection2D, float, Vector2, float): mapped
+Physics2D.CapsuleCast(Vector2, Vector2, CapsuleDirection2D, float, Vector2, float, int): mapped
+Physics2D.CapsuleCast(Vector2, Vector2, CapsuleDirection2D, float, Vector2, float, int, float): refused: PCS0533: `Physics2D.CapsuleCast` can't filter by depth in simulated code. Remove `minDepth` and `maxDepth`.
+Physics2D.CapsuleCast(Vector2, Vector2, CapsuleDirection2D, float, Vector2, float, int, float, float): refused: PCS0533: `Physics2D.CapsuleCast` can't filter by depth in simulated code. Remove `minDepth` and `maxDepth`.
+Physics2D.CapsuleCastAll(Vector2, Vector2, CapsuleDirection2D, float, Vector2): mapped
+Physics2D.CapsuleCastAll(Vector2, Vector2, CapsuleDirection2D, float, Vector2, float): mapped
+Physics2D.CapsuleCastAll(Vector2, Vector2, CapsuleDirection2D, float, Vector2, float, int): mapped
+Physics2D.CapsuleCastAll(Vector2, Vector2, CapsuleDirection2D, float, Vector2, float, int, float): refused: PCS0533: `Physics2D.CapsuleCastAll` can't filter by depth in simulated code. Remove `minDepth` and `maxDepth`.
+Physics2D.CapsuleCastAll(Vector2, Vector2, CapsuleDirection2D, float, Vector2, float, int, float, float): refused: PCS0533: `Physics2D.CapsuleCastAll` can't filter by depth in simulated code. Remove `minDepth` and `maxDepth`.
+Physics2D.CapsuleCastNonAlloc(Vector2, Vector2, CapsuleDirection2D, float, Vector2, RaycastHit2D[]): refused: PCS0533: `Physics2D.CapsuleCastNonAlloc` isn't supported in simulated code. Use `var found = Physics2D.CapsuleCastAll(...);` and `found.Length`.
+Physics2D.CapsuleCastNonAlloc(Vector2, Vector2, CapsuleDirection2D, float, Vector2, RaycastHit2D[], float): refused: PCS0533: `Physics2D.CapsuleCastNonAlloc` isn't supported in simulated code. Use `var found = Physics2D.CapsuleCastAll(...);` and `found.Length`.
+Physics2D.CapsuleCastNonAlloc(Vector2, Vector2, CapsuleDirection2D, float, Vector2, RaycastHit2D[], float, int): refused: PCS0533: `Physics2D.CapsuleCastNonAlloc` isn't supported in simulated code. Use `var found = Physics2D.CapsuleCastAll(...);` and `found.Length`.
+Physics2D.CapsuleCastNonAlloc(Vector2, Vector2, CapsuleDirection2D, float, Vector2, RaycastHit2D[], float, int, float): refused: PCS0533: `Physics2D.CapsuleCastNonAlloc` isn't supported in simulated code. Use `var found = Physics2D.CapsuleCastAll(...);` and `found.Length`.
+Physics2D.CapsuleCastNonAlloc(Vector2, Vector2, CapsuleDirection2D, float, Vector2, RaycastHit2D[], float, int, float, float): refused: PCS0533: `Physics2D.CapsuleCastNonAlloc` isn't supported in simulated code. Use `var found = Physics2D.CapsuleCastAll(...);` and `found.Length`.
+Physics2D.CircleCast(Vector2, float, Vector2): mapped
+Physics2D.CircleCast(Vector2, float, Vector2, ContactFilter2D, List<RaycastHit2D>, float): refused: PCS0533: `Physics2D.CircleCast` can't take a ContactFilter2D or a result list in simulated code. Use `Physics2D.CircleCastAll(..., layerMask)`.
+Physics2D.CircleCast(Vector2, float, Vector2, ContactFilter2D, RaycastHit2D[]): refused: PCS0533: `Physics2D.CircleCast` can't take a ContactFilter2D or a result list in simulated code. Use `Physics2D.CircleCastAll(..., layerMask)`.
+Physics2D.CircleCast(Vector2, float, Vector2, ContactFilter2D, RaycastHit2D[], float): refused: PCS0533: `Physics2D.CircleCast` can't take a ContactFilter2D or a result list in simulated code. Use `Physics2D.CircleCastAll(..., layerMask)`.
+Physics2D.CircleCast(Vector2, float, Vector2, float): mapped
+Physics2D.CircleCast(Vector2, float, Vector2, float, int): mapped
+Physics2D.CircleCast(Vector2, float, Vector2, float, int, float): refused: PCS0533: `Physics2D.CircleCast` can't filter by depth in simulated code. Remove `minDepth` and `maxDepth`.
+Physics2D.CircleCast(Vector2, float, Vector2, float, int, float, float): refused: PCS0533: `Physics2D.CircleCast` can't filter by depth in simulated code. Remove `minDepth` and `maxDepth`.
+Physics2D.CircleCastAll(Vector2, float, Vector2): mapped
+Physics2D.CircleCastAll(Vector2, float, Vector2, float): mapped
+Physics2D.CircleCastAll(Vector2, float, Vector2, float, int): mapped
+Physics2D.CircleCastAll(Vector2, float, Vector2, float, int, float): refused: PCS0533: `Physics2D.CircleCastAll` can't filter by depth in simulated code. Remove `minDepth` and `maxDepth`.
+Physics2D.CircleCastAll(Vector2, float, Vector2, float, int, float, float): refused: PCS0533: `Physics2D.CircleCastAll` can't filter by depth in simulated code. Remove `minDepth` and `maxDepth`.
+Physics2D.CircleCastNonAlloc(Vector2, float, Vector2, RaycastHit2D[]): refused: PCS0533: `Physics2D.CircleCastNonAlloc` isn't supported in simulated code. Use `var found = Physics2D.CircleCastAll(...);` and `found.Length`.
+Physics2D.CircleCastNonAlloc(Vector2, float, Vector2, RaycastHit2D[], float): refused: PCS0533: `Physics2D.CircleCastNonAlloc` isn't supported in simulated code. Use `var found = Physics2D.CircleCastAll(...);` and `found.Length`.
+Physics2D.CircleCastNonAlloc(Vector2, float, Vector2, RaycastHit2D[], float, int): refused: PCS0533: `Physics2D.CircleCastNonAlloc` isn't supported in simulated code. Use `var found = Physics2D.CircleCastAll(...);` and `found.Length`.
+Physics2D.CircleCastNonAlloc(Vector2, float, Vector2, RaycastHit2D[], float, int, float): refused: PCS0533: `Physics2D.CircleCastNonAlloc` isn't supported in simulated code. Use `var found = Physics2D.CircleCastAll(...);` and `found.Length`.
+Physics2D.CircleCastNonAlloc(Vector2, float, Vector2, RaycastHit2D[], float, int, float, float): refused: PCS0533: `Physics2D.CircleCastNonAlloc` isn't supported in simulated code. Use `var found = Physics2D.CircleCastAll(...);` and `found.Length`.
+Physics2D.ClosestPoint(Vector2, Collider2D): mapped
+Physics2D.ClosestPoint(Vector2, Rigidbody2D): refused: PCS0510: `Rigidbody2D` isn't simulated. Use `PurrRigidbody2D`: right-click the object and choose PurrNet Cheetah > Make Bodies Simulated.
+Physics2D.DefaultRaycastLayers: mapped
+Physics2D.Distance(Collider2D, Collider2D): mapped
+Physics2D.Distance(Collider2D, Vector2, float, Collider2D, Vector2, float): refused: PCS0533: `Physics2D.Distance` can't take positions and angles in simulated code yet. Use `Physics2D.Distance(colliderA, colliderB)`.
+Physics2D.GetContacts(Collider2D, Collider2D, ContactFilter2D, ContactPoint2D[]): mapped
+Physics2D.GetContacts(Collider2D, Collider2D, ContactFilter2D, List<ContactPoint2D>): mapped
+Physics2D.GetContacts(Collider2D, Collider2D[]): mapped
+Physics2D.GetContacts(Collider2D, ContactFilter2D, Collider2D[]): mapped
+Physics2D.GetContacts(Collider2D, ContactFilter2D, ContactPoint2D[]): mapped
+Physics2D.GetContacts(Collider2D, ContactFilter2D, List<Collider2D>): mapped
+Physics2D.GetContacts(Collider2D, ContactFilter2D, List<ContactPoint2D>): mapped
+Physics2D.GetContacts(Collider2D, ContactPoint2D[]): mapped
+Physics2D.GetContacts(Collider2D, List<Collider2D>): mapped
+Physics2D.GetContacts(Collider2D, List<ContactPoint2D>): mapped
+Physics2D.GetContacts(Rigidbody2D, Collider2D[]): refused: PCS0510: `Rigidbody2D` isn't simulated. Use `PurrRigidbody2D`: right-click the object and choose PurrNet Cheetah > Make Bodies Simulated.
+Physics2D.GetContacts(Rigidbody2D, ContactFilter2D, Collider2D[]): refused: PCS0510: `Rigidbody2D` isn't simulated. Use `PurrRigidbody2D`: right-click the object and choose PurrNet Cheetah > Make Bodies Simulated.
+Physics2D.GetContacts(Rigidbody2D, ContactFilter2D, ContactPoint2D[]): refused: PCS0510: `Rigidbody2D` isn't simulated. Use `PurrRigidbody2D`: right-click the object and choose PurrNet Cheetah > Make Bodies Simulated.
+Physics2D.GetContacts(Rigidbody2D, ContactFilter2D, List<Collider2D>): refused: PCS0510: `Rigidbody2D` isn't simulated. Use `PurrRigidbody2D`: right-click the object and choose PurrNet Cheetah > Make Bodies Simulated.
+Physics2D.GetContacts(Rigidbody2D, ContactFilter2D, List<ContactPoint2D>): refused: PCS0510: `Rigidbody2D` isn't simulated. Use `PurrRigidbody2D`: right-click the object and choose PurrNet Cheetah > Make Bodies Simulated.
+Physics2D.GetContacts(Rigidbody2D, ContactPoint2D[]): refused: PCS0510: `Rigidbody2D` isn't simulated. Use `PurrRigidbody2D`: right-click the object and choose PurrNet Cheetah > Make Bodies Simulated.
+Physics2D.GetContacts(Rigidbody2D, List<Collider2D>): refused: PCS0510: `Rigidbody2D` isn't simulated. Use `PurrRigidbody2D`: right-click the object and choose PurrNet Cheetah > Make Bodies Simulated.
+Physics2D.GetContacts(Rigidbody2D, List<ContactPoint2D>): refused: PCS0510: `Rigidbody2D` isn't simulated. Use `PurrRigidbody2D`: right-click the object and choose PurrNet Cheetah > Make Bodies Simulated.
+Physics2D.GetIgnoreCollision(Collider2D, Collider2D): mapped
+Physics2D.GetIgnoreLayerCollision(int, int): mapped
+Physics2D.GetLayerCollisionMask(int): mapped
+Physics2D.GetRayIntersection(Ray): refused: PCS0533: `Physics2D.GetRayIntersection` isn't supported in simulated code. Use `Physics2D.OverlapPoint` at the point where the ray crosses z = 0.
+Physics2D.GetRayIntersection(Ray, float): refused: PCS0533: `Physics2D.GetRayIntersection` isn't supported in simulated code. Use `Physics2D.OverlapPoint` at the point where the ray crosses z = 0.
+Physics2D.GetRayIntersection(Ray, float, List<RaycastHit2D>, int): refused: PCS0533: `Physics2D.GetRayIntersection` isn't supported in simulated code. Use `Physics2D.OverlapPoint` at the point where the ray crosses z = 0.
+Physics2D.GetRayIntersection(Ray, float, int): refused: PCS0533: `Physics2D.GetRayIntersection` isn't supported in simulated code. Use `Physics2D.OverlapPoint` at the point where the ray crosses z = 0.
+Physics2D.GetRayIntersectionAll(Ray): refused: PCS0533: `Physics2D.GetRayIntersectionAll` isn't supported in simulated code. Use `Physics2D.OverlapPoint` at the point where the ray crosses z = 0.
+Physics2D.GetRayIntersectionAll(Ray, float): refused: PCS0533: `Physics2D.GetRayIntersectionAll` isn't supported in simulated code. Use `Physics2D.OverlapPoint` at the point where the ray crosses z = 0.
+Physics2D.GetRayIntersectionAll(Ray, float, int): refused: PCS0533: `Physics2D.GetRayIntersectionAll` isn't supported in simulated code. Use `Physics2D.OverlapPoint` at the point where the ray crosses z = 0.
+Physics2D.GetRayIntersectionNonAlloc(Ray, RaycastHit2D[]): refused: PCS0533: `Physics2D.GetRayIntersectionNonAlloc` isn't supported in simulated code. Use `Physics2D.OverlapPoint` at the point where the ray crosses z = 0.
+Physics2D.GetRayIntersectionNonAlloc(Ray, RaycastHit2D[], float): refused: PCS0533: `Physics2D.GetRayIntersectionNonAlloc` isn't supported in simulated code. Use `Physics2D.OverlapPoint` at the point where the ray crosses z = 0.
+Physics2D.GetRayIntersectionNonAlloc(Ray, RaycastHit2D[], float, int): refused: PCS0533: `Physics2D.GetRayIntersectionNonAlloc` isn't supported in simulated code. Use `Physics2D.OverlapPoint` at the point where the ray crosses z = 0.
+Physics2D.IgnoreCollision(Collider2D, Collider2D): mapped
+Physics2D.IgnoreCollision(Collider2D, Collider2D, bool): mapped
+Physics2D.IgnoreLayerCollision(int, int): mapped
+Physics2D.IgnoreLayerCollision(int, int, bool): mapped
+Physics2D.IgnoreRaycastLayer: mapped
+Physics2D.IsTouching(Collider2D, Collider2D): mapped
+Physics2D.IsTouching(Collider2D, Collider2D, ContactFilter2D): mapped
+Physics2D.IsTouching(Collider2D, ContactFilter2D): mapped
+Physics2D.IsTouchingLayers(Collider2D): mapped
+Physics2D.IsTouchingLayers(Collider2D, int): mapped
+Physics2D.Linecast(Vector2, Vector2): mapped
+Physics2D.Linecast(Vector2, Vector2, ContactFilter2D, List<RaycastHit2D>): refused: PCS0533: `Physics2D.Linecast` can't take a ContactFilter2D or a result list in simulated code. Use `Physics2D.LinecastAll(..., layerMask)`.
+Physics2D.Linecast(Vector2, Vector2, ContactFilter2D, RaycastHit2D[]): refused: PCS0533: `Physics2D.Linecast` can't take a ContactFilter2D or a result list in simulated code. Use `Physics2D.LinecastAll(..., layerMask)`.
+Physics2D.Linecast(Vector2, Vector2, int): mapped
+Physics2D.Linecast(Vector2, Vector2, int, float): refused: PCS0533: `Physics2D.Linecast` can't filter by depth in simulated code. Remove `minDepth` and `maxDepth`.
+Physics2D.Linecast(Vector2, Vector2, int, float, float): refused: PCS0533: `Physics2D.Linecast` can't filter by depth in simulated code. Remove `minDepth` and `maxDepth`.
+Physics2D.LinecastAll(Vector2, Vector2): mapped
+Physics2D.LinecastAll(Vector2, Vector2, int): mapped
+Physics2D.LinecastAll(Vector2, Vector2, int, float): refused: PCS0533: `Physics2D.LinecastAll` can't filter by depth in simulated code. Remove `minDepth` and `maxDepth`.
+Physics2D.LinecastAll(Vector2, Vector2, int, float, float): refused: PCS0533: `Physics2D.LinecastAll` can't filter by depth in simulated code. Remove `minDepth` and `maxDepth`.
+Physics2D.LinecastNonAlloc(Vector2, Vector2, RaycastHit2D[]): refused: PCS0533: `Physics2D.LinecastNonAlloc` isn't supported in simulated code. Use `var found = Physics2D.LinecastAll(...);` and `found.Length`.
+Physics2D.LinecastNonAlloc(Vector2, Vector2, RaycastHit2D[], int): refused: PCS0533: `Physics2D.LinecastNonAlloc` isn't supported in simulated code. Use `var found = Physics2D.LinecastAll(...);` and `found.Length`.
+Physics2D.LinecastNonAlloc(Vector2, Vector2, RaycastHit2D[], int, float): refused: PCS0533: `Physics2D.LinecastNonAlloc` isn't supported in simulated code. Use `var found = Physics2D.LinecastAll(...);` and `found.Length`.
+Physics2D.LinecastNonAlloc(Vector2, Vector2, RaycastHit2D[], int, float, float): refused: PCS0533: `Physics2D.LinecastNonAlloc` isn't supported in simulated code. Use `var found = Physics2D.LinecastAll(...);` and `found.Length`.
+Physics2D.MaxPolygonShapeVertices: mapped
+Physics2D.OverlapArea(Vector2, Vector2): mapped
+Physics2D.OverlapArea(Vector2, Vector2, ContactFilter2D, Collider2D[]): refused: PCS0533: `Physics2D.OverlapArea` can't take a ContactFilter2D or a result list in simulated code. Use `Physics2D.OverlapAreaAll(..., layerMask)`.
+Physics2D.OverlapArea(Vector2, Vector2, ContactFilter2D, List<Collider2D>): refused: PCS0533: `Physics2D.OverlapArea` can't take a ContactFilter2D or a result list in simulated code. Use `Physics2D.OverlapAreaAll(..., layerMask)`.
+Physics2D.OverlapArea(Vector2, Vector2, int): mapped
+Physics2D.OverlapArea(Vector2, Vector2, int, float): refused: PCS0533: `Physics2D.OverlapArea` can't filter by depth in simulated code. Remove `minDepth` and `maxDepth`.
+Physics2D.OverlapArea(Vector2, Vector2, int, float, float): refused: PCS0533: `Physics2D.OverlapArea` can't filter by depth in simulated code. Remove `minDepth` and `maxDepth`.
+Physics2D.OverlapAreaAll(Vector2, Vector2): mapped
+Physics2D.OverlapAreaAll(Vector2, Vector2, int): mapped
+Physics2D.OverlapAreaAll(Vector2, Vector2, int, float): refused: PCS0533: `Physics2D.OverlapAreaAll` can't filter by depth in simulated code. Remove `minDepth` and `maxDepth`.
+Physics2D.OverlapAreaAll(Vector2, Vector2, int, float, float): refused: PCS0533: `Physics2D.OverlapAreaAll` can't filter by depth in simulated code. Remove `minDepth` and `maxDepth`.
+Physics2D.OverlapAreaNonAlloc(Vector2, Vector2, Collider2D[]): refused: PCS0533: `Physics2D.OverlapAreaNonAlloc` isn't supported in simulated code. Use `var found = Physics2D.OverlapAreaAll(...);` and `found.Length`.
+Physics2D.OverlapAreaNonAlloc(Vector2, Vector2, Collider2D[], int): refused: PCS0533: `Physics2D.OverlapAreaNonAlloc` isn't supported in simulated code. Use `var found = Physics2D.OverlapAreaAll(...);` and `found.Length`.
+Physics2D.OverlapAreaNonAlloc(Vector2, Vector2, Collider2D[], int, float): refused: PCS0533: `Physics2D.OverlapAreaNonAlloc` isn't supported in simulated code. Use `var found = Physics2D.OverlapAreaAll(...);` and `found.Length`.
+Physics2D.OverlapAreaNonAlloc(Vector2, Vector2, Collider2D[], int, float, float): refused: PCS0533: `Physics2D.OverlapAreaNonAlloc` isn't supported in simulated code. Use `var found = Physics2D.OverlapAreaAll(...);` and `found.Length`.
+Physics2D.OverlapBox(Vector2, Vector2, float): mapped
+Physics2D.OverlapBox(Vector2, Vector2, float, ContactFilter2D, Collider2D[]): refused: PCS0533: `Physics2D.OverlapBox` can't take a ContactFilter2D or a result list in simulated code. Use `Physics2D.OverlapBoxAll(..., layerMask)`.
+Physics2D.OverlapBox(Vector2, Vector2, float, ContactFilter2D, List<Collider2D>): refused: PCS0533: `Physics2D.OverlapBox` can't take a ContactFilter2D or a result list in simulated code. Use `Physics2D.OverlapBoxAll(..., layerMask)`.
+Physics2D.OverlapBox(Vector2, Vector2, float, int): mapped
+Physics2D.OverlapBox(Vector2, Vector2, float, int, float): refused: PCS0533: `Physics2D.OverlapBox` can't filter by depth in simulated code. Remove `minDepth` and `maxDepth`.
+Physics2D.OverlapBox(Vector2, Vector2, float, int, float, float): refused: PCS0533: `Physics2D.OverlapBox` can't filter by depth in simulated code. Remove `minDepth` and `maxDepth`.
+Physics2D.OverlapBoxAll(Vector2, Vector2, float): mapped
+Physics2D.OverlapBoxAll(Vector2, Vector2, float, int): mapped
+Physics2D.OverlapBoxAll(Vector2, Vector2, float, int, float): refused: PCS0533: `Physics2D.OverlapBoxAll` can't filter by depth in simulated code. Remove `minDepth` and `maxDepth`.
+Physics2D.OverlapBoxAll(Vector2, Vector2, float, int, float, float): refused: PCS0533: `Physics2D.OverlapBoxAll` can't filter by depth in simulated code. Remove `minDepth` and `maxDepth`.
+Physics2D.OverlapBoxNonAlloc(Vector2, Vector2, float, Collider2D[]): refused: PCS0533: `Physics2D.OverlapBoxNonAlloc` isn't supported in simulated code. Use `var found = Physics2D.OverlapBoxAll(...);` and `found.Length`.
+Physics2D.OverlapBoxNonAlloc(Vector2, Vector2, float, Collider2D[], int): refused: PCS0533: `Physics2D.OverlapBoxNonAlloc` isn't supported in simulated code. Use `var found = Physics2D.OverlapBoxAll(...);` and `found.Length`.
+Physics2D.OverlapBoxNonAlloc(Vector2, Vector2, float, Collider2D[], int, float): refused: PCS0533: `Physics2D.OverlapBoxNonAlloc` isn't supported in simulated code. Use `var found = Physics2D.OverlapBoxAll(...);` and `found.Length`.
+Physics2D.OverlapBoxNonAlloc(Vector2, Vector2, float, Collider2D[], int, float, float): refused: PCS0533: `Physics2D.OverlapBoxNonAlloc` isn't supported in simulated code. Use `var found = Physics2D.OverlapBoxAll(...);` and `found.Length`.
+Physics2D.OverlapCapsule(Vector2, Vector2, CapsuleDirection2D, float): mapped
+Physics2D.OverlapCapsule(Vector2, Vector2, CapsuleDirection2D, float, ContactFilter2D, Collider2D[]): refused: PCS0533: `Physics2D.OverlapCapsule` can't take a ContactFilter2D or a result list in simulated code. Use `Physics2D.OverlapCapsuleAll(..., layerMask)`.
+Physics2D.OverlapCapsule(Vector2, Vector2, CapsuleDirection2D, float, ContactFilter2D, List<Collider2D>): refused: PCS0533: `Physics2D.OverlapCapsule` can't take a ContactFilter2D or a result list in simulated code. Use `Physics2D.OverlapCapsuleAll(..., layerMask)`.
+Physics2D.OverlapCapsule(Vector2, Vector2, CapsuleDirection2D, float, int): mapped
+Physics2D.OverlapCapsule(Vector2, Vector2, CapsuleDirection2D, float, int, float): refused: PCS0533: `Physics2D.OverlapCapsule` can't filter by depth in simulated code. Remove `minDepth` and `maxDepth`.
+Physics2D.OverlapCapsule(Vector2, Vector2, CapsuleDirection2D, float, int, float, float): refused: PCS0533: `Physics2D.OverlapCapsule` can't filter by depth in simulated code. Remove `minDepth` and `maxDepth`.
+Physics2D.OverlapCapsuleAll(Vector2, Vector2, CapsuleDirection2D, float): mapped
+Physics2D.OverlapCapsuleAll(Vector2, Vector2, CapsuleDirection2D, float, int): mapped
+Physics2D.OverlapCapsuleAll(Vector2, Vector2, CapsuleDirection2D, float, int, float): refused: PCS0533: `Physics2D.OverlapCapsuleAll` can't filter by depth in simulated code. Remove `minDepth` and `maxDepth`.
+Physics2D.OverlapCapsuleAll(Vector2, Vector2, CapsuleDirection2D, float, int, float, float): refused: PCS0533: `Physics2D.OverlapCapsuleAll` can't filter by depth in simulated code. Remove `minDepth` and `maxDepth`.
+Physics2D.OverlapCapsuleNonAlloc(Vector2, Vector2, CapsuleDirection2D, float, Collider2D[]): refused: PCS0533: `Physics2D.OverlapCapsuleNonAlloc` isn't supported in simulated code. Use `var found = Physics2D.OverlapCapsuleAll(...);` and `found.Length`.
+Physics2D.OverlapCapsuleNonAlloc(Vector2, Vector2, CapsuleDirection2D, float, Collider2D[], int): refused: PCS0533: `Physics2D.OverlapCapsuleNonAlloc` isn't supported in simulated code. Use `var found = Physics2D.OverlapCapsuleAll(...);` and `found.Length`.
+Physics2D.OverlapCapsuleNonAlloc(Vector2, Vector2, CapsuleDirection2D, float, Collider2D[], int, float): refused: PCS0533: `Physics2D.OverlapCapsuleNonAlloc` isn't supported in simulated code. Use `var found = Physics2D.OverlapCapsuleAll(...);` and `found.Length`.
+Physics2D.OverlapCapsuleNonAlloc(Vector2, Vector2, CapsuleDirection2D, float, Collider2D[], int, float, float): refused: PCS0533: `Physics2D.OverlapCapsuleNonAlloc` isn't supported in simulated code. Use `var found = Physics2D.OverlapCapsuleAll(...);` and `found.Length`.
+Physics2D.OverlapCircle(Vector2, float): mapped
+Physics2D.OverlapCircle(Vector2, float, ContactFilter2D, Collider2D[]): refused: PCS0533: `Physics2D.OverlapCircle` can't take a ContactFilter2D or a result list in simulated code. Use `Physics2D.OverlapCircleAll(..., layerMask)`.
+Physics2D.OverlapCircle(Vector2, float, ContactFilter2D, List<Collider2D>): refused: PCS0533: `Physics2D.OverlapCircle` can't take a ContactFilter2D or a result list in simulated code. Use `Physics2D.OverlapCircleAll(..., layerMask)`.
+Physics2D.OverlapCircle(Vector2, float, int): mapped
+Physics2D.OverlapCircle(Vector2, float, int, float): refused: PCS0533: `Physics2D.OverlapCircle` can't filter by depth in simulated code. Remove `minDepth` and `maxDepth`.
+Physics2D.OverlapCircle(Vector2, float, int, float, float): refused: PCS0533: `Physics2D.OverlapCircle` can't filter by depth in simulated code. Remove `minDepth` and `maxDepth`.
+Physics2D.OverlapCircleAll(Vector2, float): mapped
+Physics2D.OverlapCircleAll(Vector2, float, int): mapped
+Physics2D.OverlapCircleAll(Vector2, float, int, float): refused: PCS0533: `Physics2D.OverlapCircleAll` can't filter by depth in simulated code. Remove `minDepth` and `maxDepth`.
+Physics2D.OverlapCircleAll(Vector2, float, int, float, float): refused: PCS0533: `Physics2D.OverlapCircleAll` can't filter by depth in simulated code. Remove `minDepth` and `maxDepth`.
+Physics2D.OverlapCircleNonAlloc(Vector2, float, Collider2D[]): refused: PCS0533: `Physics2D.OverlapCircleNonAlloc` isn't supported in simulated code. Use `var found = Physics2D.OverlapCircleAll(...);` and `found.Length`.
+Physics2D.OverlapCircleNonAlloc(Vector2, float, Collider2D[], int): refused: PCS0533: `Physics2D.OverlapCircleNonAlloc` isn't supported in simulated code. Use `var found = Physics2D.OverlapCircleAll(...);` and `found.Length`.
+Physics2D.OverlapCircleNonAlloc(Vector2, float, Collider2D[], int, float): refused: PCS0533: `Physics2D.OverlapCircleNonAlloc` isn't supported in simulated code. Use `var found = Physics2D.OverlapCircleAll(...);` and `found.Length`.
+Physics2D.OverlapCircleNonAlloc(Vector2, float, Collider2D[], int, float, float): refused: PCS0533: `Physics2D.OverlapCircleNonAlloc` isn't supported in simulated code. Use `var found = Physics2D.OverlapCircleAll(...);` and `found.Length`.
+Physics2D.OverlapCollider(Collider2D, ContactFilter2D, Collider2D[]): mapped
+Physics2D.OverlapCollider(Collider2D, ContactFilter2D, List<Collider2D>): mapped
+Physics2D.OverlapCollider(Collider2D, List<Collider2D>): mapped
+Physics2D.OverlapPoint(Vector2): mapped
+Physics2D.OverlapPoint(Vector2, ContactFilter2D, Collider2D[]): refused: PCS0533: `Physics2D.OverlapPoint` can't take a ContactFilter2D or a result list in simulated code. Use `Physics2D.OverlapPointAll(..., layerMask)`.
+Physics2D.OverlapPoint(Vector2, ContactFilter2D, List<Collider2D>): refused: PCS0533: `Physics2D.OverlapPoint` can't take a ContactFilter2D or a result list in simulated code. Use `Physics2D.OverlapPointAll(..., layerMask)`.
+Physics2D.OverlapPoint(Vector2, int): mapped
+Physics2D.OverlapPoint(Vector2, int, float): refused: PCS0533: `Physics2D.OverlapPoint` can't filter by depth in simulated code. Remove `minDepth` and `maxDepth`.
+Physics2D.OverlapPoint(Vector2, int, float, float): refused: PCS0533: `Physics2D.OverlapPoint` can't filter by depth in simulated code. Remove `minDepth` and `maxDepth`.
+Physics2D.OverlapPointAll(Vector2): mapped
+Physics2D.OverlapPointAll(Vector2, int): mapped
+Physics2D.OverlapPointAll(Vector2, int, float): refused: PCS0533: `Physics2D.OverlapPointAll` can't filter by depth in simulated code. Remove `minDepth` and `maxDepth`.
+Physics2D.OverlapPointAll(Vector2, int, float, float): refused: PCS0533: `Physics2D.OverlapPointAll` can't filter by depth in simulated code. Remove `minDepth` and `maxDepth`.
+Physics2D.OverlapPointNonAlloc(Vector2, Collider2D[]): refused: PCS0533: `Physics2D.OverlapPointNonAlloc` isn't supported in simulated code. Use `var found = Physics2D.OverlapPointAll(...);` and `found.Length`.
+Physics2D.OverlapPointNonAlloc(Vector2, Collider2D[], int): refused: PCS0533: `Physics2D.OverlapPointNonAlloc` isn't supported in simulated code. Use `var found = Physics2D.OverlapPointAll(...);` and `found.Length`.
+Physics2D.OverlapPointNonAlloc(Vector2, Collider2D[], int, float): refused: PCS0533: `Physics2D.OverlapPointNonAlloc` isn't supported in simulated code. Use `var found = Physics2D.OverlapPointAll(...);` and `found.Length`.
+Physics2D.OverlapPointNonAlloc(Vector2, Collider2D[], int, float, float): refused: PCS0533: `Physics2D.OverlapPointNonAlloc` isn't supported in simulated code. Use `var found = Physics2D.OverlapPointAll(...);` and `found.Length`.
+Physics2D.Raycast(Vector2, Vector2): mapped
+Physics2D.Raycast(Vector2, Vector2, ContactFilter2D, List<RaycastHit2D>, float): refused: PCS0533: `Physics2D.Raycast` can't take a ContactFilter2D or a result list in simulated code. Use `Physics2D.RaycastAll(..., layerMask)`.
+Physics2D.Raycast(Vector2, Vector2, ContactFilter2D, RaycastHit2D[]): refused: PCS0533: `Physics2D.Raycast` can't take a ContactFilter2D or a result list in simulated code. Use `Physics2D.RaycastAll(..., layerMask)`.
+Physics2D.Raycast(Vector2, Vector2, ContactFilter2D, RaycastHit2D[], float): refused: PCS0533: `Physics2D.Raycast` can't take a ContactFilter2D or a result list in simulated code. Use `Physics2D.RaycastAll(..., layerMask)`.
+Physics2D.Raycast(Vector2, Vector2, float): mapped
+Physics2D.Raycast(Vector2, Vector2, float, int): mapped
+Physics2D.Raycast(Vector2, Vector2, float, int, float): refused: PCS0533: `Physics2D.Raycast` can't filter by depth in simulated code. Remove `minDepth` and `maxDepth`.
+Physics2D.Raycast(Vector2, Vector2, float, int, float, float): refused: PCS0533: `Physics2D.Raycast` can't filter by depth in simulated code. Remove `minDepth` and `maxDepth`.
+Physics2D.RaycastAll(Vector2, Vector2): mapped
+Physics2D.RaycastAll(Vector2, Vector2, float): mapped
+Physics2D.RaycastAll(Vector2, Vector2, float, int): mapped
+Physics2D.RaycastAll(Vector2, Vector2, float, int, float): refused: PCS0533: `Physics2D.RaycastAll` can't filter by depth in simulated code. Remove `minDepth` and `maxDepth`.
+Physics2D.RaycastAll(Vector2, Vector2, float, int, float, float): refused: PCS0533: `Physics2D.RaycastAll` can't filter by depth in simulated code. Remove `minDepth` and `maxDepth`.
+Physics2D.RaycastNonAlloc(Vector2, Vector2, RaycastHit2D[]): refused: PCS0533: `Physics2D.RaycastNonAlloc` isn't supported in simulated code. Use `var found = Physics2D.RaycastAll(...);` and `found.Length`.
+Physics2D.RaycastNonAlloc(Vector2, Vector2, RaycastHit2D[], float): refused: PCS0533: `Physics2D.RaycastNonAlloc` isn't supported in simulated code. Use `var found = Physics2D.RaycastAll(...);` and `found.Length`.
+Physics2D.RaycastNonAlloc(Vector2, Vector2, RaycastHit2D[], float, int): refused: PCS0533: `Physics2D.RaycastNonAlloc` isn't supported in simulated code. Use `var found = Physics2D.RaycastAll(...);` and `found.Length`.
+Physics2D.RaycastNonAlloc(Vector2, Vector2, RaycastHit2D[], float, int, float): refused: PCS0533: `Physics2D.RaycastNonAlloc` isn't supported in simulated code. Use `var found = Physics2D.RaycastAll(...);` and `found.Length`.
+Physics2D.RaycastNonAlloc(Vector2, Vector2, RaycastHit2D[], float, int, float, float): refused: PCS0533: `Physics2D.RaycastNonAlloc` isn't supported in simulated code. Use `var found = Physics2D.RaycastAll(...);` and `found.Length`.
+Physics2D.SetLayerCollisionMask(int, int): mapped
+Physics2D.Simulate(float): refused: PCS0533: `Physics2D.Simulate` isn't supported. The simulation steps its own physics every tick.
+Physics2D.Simulate(float, int): refused: PCS0533: `Physics2D.Simulate` isn't supported. The simulation steps its own physics every tick.
+Physics2D.SyncTransforms(): refused: PCS0533: `Physics2D.SyncTransforms` isn't needed. The simulation keeps bodies and Transforms in sync.
+Physics2D.angularSleepTolerance: refused: PCS0533: `Physics2D.angularSleepTolerance` isn't supported in simulated physics. Remove this line. Set a body's `sleepMode` instead.
+Physics2D.angularSleepTolerance =: refused: PCS0533: `Physics2D.angularSleepTolerance` isn't supported in simulated physics. Remove this line. Set a body's `sleepMode` instead.
+Physics2D.autoSyncTransforms: refused: PCS0533: `Physics2D.autoSyncTransforms` isn't needed. The simulation keeps bodies and Transforms in sync.
+Physics2D.autoSyncTransforms =: refused: PCS0533: `Physics2D.autoSyncTransforms` isn't needed. The simulation keeps bodies and Transforms in sync.
+Physics2D.baumgarteScale: refused: PCS0533: `Physics2D.baumgarteScale` isn't supported in simulated physics. Remove this line.
+Physics2D.baumgarteScale =: refused: PCS0533: `Physics2D.baumgarteScale` isn't supported in simulated physics. Remove this line.
+Physics2D.baumgarteTOIScale: refused: PCS0533: `Physics2D.baumgarteTOIScale` isn't supported in simulated physics. Remove this line.
+Physics2D.baumgarteTOIScale =: refused: PCS0533: `Physics2D.baumgarteTOIScale` isn't supported in simulated physics. Remove this line.
+Physics2D.bounceThreshold: mapped
+Physics2D.bounceThreshold =: mapped
+Physics2D.callbacksOnDisable: refused: PCS0533: `Physics2D.callbacksOnDisable` isn't supported in simulated code. Remove this line.
+Physics2D.callbacksOnDisable =: refused: PCS0533: `Physics2D.callbacksOnDisable` isn't supported in simulated code. Remove this line.
+Physics2D.contactThreshold: refused: PCS0533: `Physics2D.contactThreshold` isn't supported in simulated physics. Remove this line.
+Physics2D.contactThreshold =: refused: PCS0533: `Physics2D.contactThreshold` isn't supported in simulated physics. Remove this line.
+Physics2D.defaultContactOffset: refused: PCS0533: `Physics2D.defaultContactOffset` isn't supported in simulated physics. Remove this line.
+Physics2D.defaultContactOffset =: refused: PCS0533: `Physics2D.defaultContactOffset` isn't supported in simulated physics. Remove this line.
+Physics2D.gravity: mapped
+Physics2D.gravity =: mapped
+Physics2D.linearSleepTolerance: refused: PCS0533: `Physics2D.linearSleepTolerance` isn't supported in simulated physics. Remove this line. Set a body's `sleepMode` instead.
+Physics2D.linearSleepTolerance =: refused: PCS0533: `Physics2D.linearSleepTolerance` isn't supported in simulated physics. Remove this line. Set a body's `sleepMode` instead.
+Physics2D.maxAngularCorrection: refused: PCS0533: `Physics2D.maxAngularCorrection` isn't supported in simulated physics. Remove this line.
+Physics2D.maxAngularCorrection =: refused: PCS0533: `Physics2D.maxAngularCorrection` isn't supported in simulated physics. Remove this line.
+Physics2D.maxLinearCorrection: refused: PCS0533: `Physics2D.maxLinearCorrection` isn't supported in simulated physics. Remove this line.
+Physics2D.maxLinearCorrection =: refused: PCS0533: `Physics2D.maxLinearCorrection` isn't supported in simulated physics. Remove this line.
+Physics2D.maxRotationSpeed: refused: PCS0533: `Physics2D.maxRotationSpeed` isn't supported in simulated physics. Remove this line.
+Physics2D.maxRotationSpeed =: refused: PCS0533: `Physics2D.maxRotationSpeed` isn't supported in simulated physics. Remove this line.
+Physics2D.maxSubStepCount: refused: PCS0533: `Physics2D.maxSubStepCount` isn't supported in simulated physics. Remove this line.
+Physics2D.maxSubStepCount =: refused: PCS0533: `Physics2D.maxSubStepCount` isn't supported in simulated physics. Remove this line.
+Physics2D.maxTranslationSpeed: refused: PCS0533: `Physics2D.maxTranslationSpeed` isn't supported in simulated physics. Remove this line.
+Physics2D.maxTranslationSpeed =: refused: PCS0533: `Physics2D.maxTranslationSpeed` isn't supported in simulated physics. Remove this line.
+Physics2D.minSubStepFPS: refused: PCS0533: `Physics2D.minSubStepFPS` isn't supported in simulated physics. Remove this line.
+Physics2D.minSubStepFPS =: refused: PCS0533: `Physics2D.minSubStepFPS` isn't supported in simulated physics. Remove this line.
+Physics2D.positionIterations: refused: PCS0533: `Physics2D.positionIterations` isn't supported in simulated physics. Remove this line.
+Physics2D.positionIterations =: refused: PCS0533: `Physics2D.positionIterations` isn't supported in simulated physics. Remove this line.
+Physics2D.queriesHitTriggers: refused: PCS0533: `Physics2D.queriesHitTriggers` isn't supported in simulated code. Queries always hit triggers.
+Physics2D.queriesHitTriggers =: refused: PCS0533: `Physics2D.queriesHitTriggers` isn't supported in simulated code. Queries always hit triggers.
+Physics2D.queriesStartInColliders: refused: PCS0533: `Physics2D.queriesStartInColliders` isn't supported in simulated code. Queries always hit colliders they start in.
+Physics2D.queriesStartInColliders =: refused: PCS0533: `Physics2D.queriesStartInColliders` isn't supported in simulated code. Queries always hit colliders they start in.
+Physics2D.reuseCollisionCallbacks: refused: PCS0533: `Physics2D.reuseCollisionCallbacks` isn't supported in simulated code. Remove this line.
+Physics2D.reuseCollisionCallbacks =: refused: PCS0533: `Physics2D.reuseCollisionCallbacks` isn't supported in simulated code. Remove this line.
+Physics2D.simulationLayers: refused: PCS0533: `Physics2D.simulationLayers` isn't supported. The simulation steps every body each tick.
+Physics2D.simulationLayers =: refused: PCS0533: `Physics2D.simulationLayers` isn't supported. The simulation steps every body each tick.
+Physics2D.timeToSleep: refused: PCS0533: `Physics2D.timeToSleep` isn't supported in simulated physics. Remove this line. Set a body's `sleepMode` instead.
+Physics2D.timeToSleep =: refused: PCS0533: `Physics2D.timeToSleep` isn't supported in simulated physics. Remove this line. Set a body's `sleepMode` instead.
+Physics2D.useSubStepContacts: refused: PCS0533: `Physics2D.useSubStepContacts` isn't supported in simulated physics. Remove this line.
+Physics2D.useSubStepContacts =: refused: PCS0533: `Physics2D.useSubStepContacts` isn't supported in simulated physics. Remove this line.
+Physics2D.useSubStepping: refused: PCS0533: `Physics2D.useSubStepping` isn't supported in simulated physics. Remove this line.
+Physics2D.useSubStepping =: refused: PCS0533: `Physics2D.useSubStepping` isn't supported in simulated physics. Remove this line.
+Physics2D.velocityIterations: refused: PCS0533: `Physics2D.velocityIterations` isn't supported in simulated physics. Remove this line.
+Physics2D.velocityIterations =: refused: PCS0533: `Physics2D.velocityIterations` isn't supported in simulated physics. Remove this line.
+RaycastHit2D.CompareTo(RaycastHit2D): refused: PCS0533: `RaycastHit2D.CompareTo` isn't supported in simulated code. Compare `a.fraction` with `b.fraction`.
+RaycastHit2D.centroid: mapped
+RaycastHit2D.centroid =: mapped
+RaycastHit2D.collider: mapped
+RaycastHit2D.distance: mapped
+RaycastHit2D.distance =: mapped
+RaycastHit2D.fraction: mapped
+RaycastHit2D.fraction =: mapped
+RaycastHit2D.normal: mapped
+RaycastHit2D.normal =: mapped
+RaycastHit2D.point: mapped
+RaycastHit2D.point =: mapped
+RaycastHit2D.rigidbody: refused: PCS0533: `hit.rigidbody` isn't simulated. Use `hit.transform.GetComponent<PurrRigidbody2D>()`.
+RaycastHit2D.transform: mapped
+Collider2D.CanContact(Collider2D): refused: PCS0533: `Collider2D.CanContact` isn't supported in simulated code yet. Use `Physics2D.GetIgnoreLayerCollision(layerA, layerB)` or `collider.IsTouching(other)`.
+Collider2D.Cast(Vector2, ContactFilter2D, List<RaycastHit2D>, float, bool): mapped
+Collider2D.Cast(Vector2, ContactFilter2D, RaycastHit2D[]): mapped
+Collider2D.Cast(Vector2, ContactFilter2D, RaycastHit2D[], float): mapped
+Collider2D.Cast(Vector2, ContactFilter2D, RaycastHit2D[], float, bool): mapped
+Collider2D.Cast(Vector2, List<RaycastHit2D>, float, bool): mapped
+Collider2D.Cast(Vector2, RaycastHit2D[]): mapped
+Collider2D.Cast(Vector2, RaycastHit2D[], float): mapped
+Collider2D.Cast(Vector2, RaycastHit2D[], float, bool): mapped
+Collider2D.Cast(Vector2, float, Vector2, ContactFilter2D, List<RaycastHit2D>, float, bool): refused: PCS0533: `Collider2D.Cast` can't cast from another position or angle in simulated code yet. Use `Cast(direction, hits, distance, ignoreSiblingColliders)`, which casts from where it is.
+Collider2D.Cast(Vector2, float, Vector2, List<RaycastHit2D>, float, bool): refused: PCS0533: `Collider2D.Cast` can't cast from another position or angle in simulated code yet. Use `Cast(direction, hits, distance, ignoreSiblingColliders)`, which casts from where it is.
+Collider2D.ClosestPoint(Vector2): mapped
+Collider2D.CreateMesh(bool, bool): refused: PCS0533: `Collider2D.CreateMesh` isn't supported in simulated code. Call it in a [View] method or other plain C#.
+Collider2D.CreateMesh(bool, bool, bool): refused: PCS0533: `Collider2D.CreateMesh` isn't supported in simulated code. Call it in a [View] method or other plain C#.
+Collider2D.Distance(Collider2D): mapped
+Collider2D.Distance(Vector2, float, Collider2D, Vector2, float): refused: PCS0533: `Collider2D.Distance` can't take positions and angles in simulated code yet. Use `Distance(collider)`.
+Collider2D.GetContacts(Collider2D[]): mapped
+Collider2D.GetContacts(ContactFilter2D, Collider2D[]): mapped
+Collider2D.GetContacts(ContactFilter2D, ContactPoint2D[]): mapped
+Collider2D.GetContacts(ContactFilter2D, List<Collider2D>): mapped
+Collider2D.GetContacts(ContactFilter2D, List<ContactPoint2D>): mapped
+Collider2D.GetContacts(ContactPoint2D[]): mapped
+Collider2D.GetContacts(List<Collider2D>): mapped
+Collider2D.GetContacts(List<ContactPoint2D>): mapped
+Collider2D.GetShapeHash(): refused: PCS0533: `Collider2D.GetShapeHash` isn't supported in simulated code.
+Collider2D.IsTouching(Collider2D): mapped
+Collider2D.IsTouching(Collider2D, ContactFilter2D): mapped
+Collider2D.IsTouching(ContactFilter2D): mapped
+Collider2D.IsTouchingLayers(): mapped
+Collider2D.IsTouchingLayers(int): mapped
+Collider2D.Overlap(ContactFilter2D, Collider2D[]): mapped
+Collider2D.Overlap(ContactFilter2D, List<Collider2D>): mapped
+Collider2D.Overlap(List<Collider2D>): mapped
+Collider2D.Overlap(Vector2, float, ContactFilter2D, List<Collider2D>): refused: PCS0533: `Collider2D.Overlap` can't take a position and angle in simulated code yet. Use `Overlap(filter, results)`.
+Collider2D.Overlap(Vector2, float, List<Collider2D>): refused: PCS0533: `Collider2D.Overlap` can't take a position and angle in simulated code yet. Use `Overlap(filter, results)`.
+Collider2D.OverlapCollider(ContactFilter2D, Collider2D[]): mapped
+Collider2D.OverlapCollider(ContactFilter2D, List<Collider2D>): mapped
+Collider2D.OverlapPoint(Vector2): mapped
+Collider2D.Raycast(Vector2, ContactFilter2D, List<RaycastHit2D>, float): mapped
+Collider2D.Raycast(Vector2, ContactFilter2D, RaycastHit2D[]): mapped
+Collider2D.Raycast(Vector2, ContactFilter2D, RaycastHit2D[], float): mapped
+Collider2D.Raycast(Vector2, RaycastHit2D[]): mapped
+Collider2D.Raycast(Vector2, RaycastHit2D[], float): mapped
+Collider2D.Raycast(Vector2, RaycastHit2D[], float, int): mapped
+Collider2D.Raycast(Vector2, RaycastHit2D[], float, int, float): refused: PCS0533: `Collider2D.Raycast` can't filter by depth in simulated code. Remove `minDepth` and `maxDepth`.
+Collider2D.Raycast(Vector2, RaycastHit2D[], float, int, float, float): refused: PCS0533: `Collider2D.Raycast` can't filter by depth in simulated code. Remove `minDepth` and `maxDepth`.
+Collider2D.attachedRigidbody: refused: PCS0533: `found.attachedRigidbody` isn't simulated. Use `found.GetComponentInParent<PurrRigidbody2D>()`.
+Collider2D.bounciness: mapped
+Collider2D.callbackLayers: refused: PCS0533: `Collider2D.callbackLayers` isn't supported in simulated physics. Set the object's layer, and choose what it hits in Project Settings > Physics 2D > Layer Collision Matrix.
+Collider2D.callbackLayers =: refused: PCS0533: `Collider2D.callbackLayers` isn't supported in simulated physics. Set the object's layer, and choose what it hits in Project Settings > Physics 2D > Layer Collision Matrix.
+Collider2D.compositeCapable: refused: PCS0533: `Collider2D.compositeCapable` isn't supported in simulated code. Set the collider's Composite Operation in the Inspector.
+Collider2D.compositeOrder: refused: PCS0533: `Collider2D.compositeOrder` isn't supported in simulated code. Set it in the Inspector.
+Collider2D.compositeOrder =: refused: PCS0533: `Collider2D.compositeOrder` isn't supported in simulated code. Set it in the Inspector.
+Collider2D.contactCaptureLayers: refused: PCS0533: `Collider2D.contactCaptureLayers` isn't supported in simulated physics. Set the object's layer, and choose what it hits in Project Settings > Physics 2D > Layer Collision Matrix.
+Collider2D.contactCaptureLayers =: refused: PCS0533: `Collider2D.contactCaptureLayers` isn't supported in simulated physics. Set the object's layer, and choose what it hits in Project Settings > Physics 2D > Layer Collision Matrix.
+Collider2D.contactMask: refused: PCS0533: `Collider2D.contactMask` isn't supported in simulated physics. Set the object's layer, and choose what it hits in Project Settings > Physics 2D > Layer Collision Matrix.
+Collider2D.density: refused: PCS0533: `Collider2D.density` can't be used in simulated code yet. Set it in the Inspector.
+Collider2D.density =: refused: PCS0533: `Collider2D.density` can't be used in simulated code yet. Set it in the Inspector.
+Collider2D.excludeLayers: refused: PCS0533: `Collider2D.excludeLayers` isn't supported in simulated physics. Set the object's layer, and choose what it hits in Project Settings > Physics 2D > Layer Collision Matrix.
+Collider2D.excludeLayers =: refused: PCS0533: `Collider2D.excludeLayers` isn't supported in simulated physics. Set the object's layer, and choose what it hits in Project Settings > Physics 2D > Layer Collision Matrix.
+Collider2D.forceReceiveLayers: refused: PCS0533: `Collider2D.forceReceiveLayers` isn't supported in simulated physics. Set the object's layer, and choose what it hits in Project Settings > Physics 2D > Layer Collision Matrix.
+Collider2D.forceReceiveLayers =: refused: PCS0533: `Collider2D.forceReceiveLayers` isn't supported in simulated physics. Set the object's layer, and choose what it hits in Project Settings > Physics 2D > Layer Collision Matrix.
+Collider2D.forceSendLayers: refused: PCS0533: `Collider2D.forceSendLayers` isn't supported in simulated physics. Set the object's layer, and choose what it hits in Project Settings > Physics 2D > Layer Collision Matrix.
+Collider2D.forceSendLayers =: refused: PCS0533: `Collider2D.forceSendLayers` isn't supported in simulated physics. Set the object's layer, and choose what it hits in Project Settings > Physics 2D > Layer Collision Matrix.
+Collider2D.friction: mapped
+Collider2D.includeLayers: refused: PCS0533: `Collider2D.includeLayers` isn't supported in simulated physics. Set the object's layer, and choose what it hits in Project Settings > Physics 2D > Layer Collision Matrix.
+Collider2D.includeLayers =: refused: PCS0533: `Collider2D.includeLayers` isn't supported in simulated physics. Set the object's layer, and choose what it hits in Project Settings > Physics 2D > Layer Collision Matrix.
+Collider2D.isTrigger: mapped
+Collider2D.isTrigger =: mapped
+Collider2D.layerOverridePriority: refused: PCS0533: `Collider2D.layerOverridePriority` isn't supported in simulated physics. Set the object's layer, and choose what it hits in Project Settings > Physics 2D > Layer Collision Matrix.
+Collider2D.layerOverridePriority =: refused: PCS0533: `Collider2D.layerOverridePriority` isn't supported in simulated physics. Set the object's layer, and choose what it hits in Project Settings > Physics 2D > Layer Collision Matrix.
+Collider2D.localToWorldMatrix: refused: PCS0533: `Collider2D.localToWorldMatrix` isn't supported in simulated code. Use the position and rotation of `collider.transform`.
+Collider2D.offset: mapped
+Collider2D.offset =: mapped
+Collider2D.shapeCount: refused: PCS0533: `Collider2D.shapeCount` isn't supported in simulated code yet.
+Collider2D.sharedMaterial: mapped
+Collider2D.sharedMaterial =: mapped
+Collider2D.usedByComposite: refused: PCS0533: `Collider2D.usedByComposite` isn't supported in simulated code. Set the collider's Composite Operation in the Inspector.
+Collider2D.usedByComposite =: refused: PCS0533: `Collider2D.usedByComposite` isn't supported in simulated code. Set the collider's Composite Operation in the Inspector.
+Collider2D.usedByEffector: refused: PCS0533: `Collider2D.usedByEffector` isn't supported in simulated code yet.
+Collider2D.usedByEffector =: refused: PCS0533: `Collider2D.usedByEffector` isn't supported in simulated code yet.
+new Collider2D(): refused: PCS0533: `new Collider2D()` isn't supported in simulated code. Add the collider to the object in the Inspector.
+Collision2D.GetContact(int): mapped
+Collision2D.GetContacts(ContactPoint2D[]): refused: PCS0533: `Collision2D.GetContacts` isn't supported in simulated code. Use `collision.contacts`, or `collision.GetContact(i)` up to `collision.contactCount`.
+Collision2D.GetContacts(List<ContactPoint2D>): refused: PCS0533: `Collision2D.GetContacts` isn't supported in simulated code. Use `collision.contacts`, or `collision.GetContact(i)` up to `collision.contactCount`.
+Collision2D.collider: mapped
+Collision2D.contactCount: mapped
+Collision2D.contacts: mapped
+Collision2D.enabled: mapped
+Collision2D.gameObject: mapped
+Collision2D.otherCollider: mapped
+Collision2D.otherRigidbody: refused: PCS0533: `Collision2D.otherRigidbody` isn't supported in simulated code. Use `GetComponent<PurrRigidbody2D>()`.
+Collision2D.relativeVelocity: mapped
+Collision2D.rigidbody: refused: PCS0533: `collision.rigidbody` isn't simulated. Use `collision.gameObject.GetComponent<PurrRigidbody2D>()`.
+Collision2D.transform: mapped
+new Collision2D(): refused: PCS0533: `new Collision2D()` can't be created in simulated code. Use the one the collision message receives.
+ContactPoint2D.bounciness: refused: PCS0533: `ContactPoint2D.bounciness` isn't supported in simulated code. Use each collider's own bounciness.
+ContactPoint2D.collider: mapped
+ContactPoint2D.enabled: mapped
+ContactPoint2D.friction: refused: PCS0533: `ContactPoint2D.friction` isn't supported in simulated code. Use each collider's own friction.
+ContactPoint2D.normal: mapped
+ContactPoint2D.normalImpulse: mapped
+ContactPoint2D.otherCollider: mapped
+ContactPoint2D.otherRigidbody: refused: PCS0533: `ContactPoint2D.otherRigidbody` isn't supported in simulated code. Use `GetComponent<PurrRigidbody2D>()`.
+ContactPoint2D.point: mapped
+ContactPoint2D.relativeVelocity: refused: PCS0533: `ContactPoint2D.relativeVelocity` isn't supported in simulated code. Use `collision.relativeVelocity`.
+ContactPoint2D.rigidbody: refused: PCS0533: `contact.rigidbody` isn't simulated. Use `contact.collider.GetComponentInParent<PurrRigidbody2D>()`.
+ContactPoint2D.separation: mapped
+ContactPoint2D.tangentImpulse: refused: PCS0533: `ContactPoint2D.tangentImpulse` isn't supported in simulated code. Only `normalImpulse` is available.
+ContactFilter2D.ClearDepth(): refused: PCS0533: `ContactFilter2D.ClearDepth` isn't supported in simulated code, because 2D bodies have no depth there. Remove it.
+ContactFilter2D.ClearLayerMask(): mapped
+ContactFilter2D.ClearNormalAngle(): mapped
+ContactFilter2D.IsFilteringDepth(GameObject): refused: PCS0542: This sets the simulated field `b` from `(GameObject)null`, which isn't simulated. Each machine can get a different value. Send player input through `IInput.Sample` or a [Command]. For a fixed value, use a field set in the Inspector.
+ContactFilter2D.IsFilteringLayerMask(GameObject): refused: PCS0542: This sets the simulated field `b` from `(GameObject)null`, which isn't simulated. Each machine can get a different value. Send player input through `IInput.Sample` or a [Command]. For a fixed value, use a field set in the Inspector.
+ContactFilter2D.IsFilteringNormalAngle(Vector2): mapped
+ContactFilter2D.IsFilteringNormalAngle(float): mapped
+ContactFilter2D.IsFilteringTrigger(Collider2D): refused: PCS0533: `ContactFilter2D.IsFilteringTrigger` isn't supported in simulated code yet. Use `!filter.useTriggers && collider.isTrigger`.
+ContactFilter2D.NoFilter(): refused: PCS0533: Write `filter.NoFilter();` in its own statement, or use `new ContactFilter2D().NoFilter()`.
+ContactFilter2D.NormalAngleUpperLimit: mapped
+ContactFilter2D.SetDepth(float, float): refused: PCS0533: `ContactFilter2D.SetDepth` isn't supported in simulated code, because 2D bodies have no depth there. Remove it.
+ContactFilter2D.SetLayerMask(LayerMask): mapped
+ContactFilter2D.SetNormalAngle(float, float): mapped
+ContactFilter2D.isFiltering: mapped
+ContactFilter2D.layerMask: mapped
+ContactFilter2D.maxDepth: refused: PCS0533: `ContactFilter2D.maxDepth` isn't supported in simulated code, because 2D bodies have no depth there. Remove it.
+ContactFilter2D.maxNormalAngle: mapped
+ContactFilter2D.minDepth: refused: PCS0533: `ContactFilter2D.minDepth` isn't supported in simulated code, because 2D bodies have no depth there. Remove it.
+ContactFilter2D.minNormalAngle: mapped
+ContactFilter2D.noFilter: mapped
+ContactFilter2D.useDepth: refused: PCS0533: `ContactFilter2D.useDepth` isn't supported in simulated code, because 2D bodies have no depth there. Remove it.
+ContactFilter2D.useLayerMask: mapped
+ContactFilter2D.useNormalAngle: mapped
+ContactFilter2D.useOutsideDepth: refused: PCS0533: `ContactFilter2D.useOutsideDepth` isn't supported in simulated code, because 2D bodies have no depth there. Remove it.
+ContactFilter2D.useOutsideNormalAngle: mapped
+ContactFilter2D.useTriggers: mapped

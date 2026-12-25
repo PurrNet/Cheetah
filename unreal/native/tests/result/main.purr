@@ -1,0 +1,18 @@
+// A match that ends at its 60th tick, and changes what it came to after it said so
+settings { title = "A match that ends"; tickRate = 60; maxPlayers = 1; }
+
+struct RaceResult { int laps; PlayerID winner; }
+
+scene Main { }
+component Runner { }
+singleton Race { [MatchResult] RaceResult result; }
+
+event(EarlySpawned) Begin(with Main) { Spawn(Runner); }
+
+system Run(mut Race race)
+{
+    race.result.laps++;
+    if (race.result.laps != 60) return;
+    Scene.Finish();
+    race.result.laps++;
+}

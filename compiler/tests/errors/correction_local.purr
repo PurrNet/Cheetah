@@ -1,0 +1,4 @@
+// expect: [Rotation] can only go on match fields, not local state, inputs or events
+// expect: put it on a field of a match component or singleton, or of a struct they hold
+local singleton Body { [Rotation] float angle; }
+scene Main {}

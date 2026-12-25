@@ -1,0 +1,27 @@
+{
+  "name": "K_a41e0000000000000000000000000001_9100000_a41e0000000000000000000000000002_9000000",
+  "called": "Assets/Fighter.controller",
+  "parameters": [
+    { "name": "Speed", "kind": "Float", "value": 0 },
+    { "name": "Punch", "kind": "Trigger", "value": 0 }
+  ],
+  "machines": [
+    { "parent": -1, "defaultState": 0, "entries": [] }
+  ],
+  "layers": [
+    { "name": "Base Layer", "weight": 1, "blending": "Override", "machine": 0, "anys": [], "synced": -1, "syncedTiming": false }
+  ],
+  "states": [
+    { "name": "Walk", "path": "Base Layer.Walk", "tag": "", "machine": 0, "motion": 0, "transitions": [{ "destination": 1, "conditions": [{ "mode": "If", "parameter": "Punch", "threshold": 0 }] }] },
+    { "name": "Jab", "path": "Base Layer.Jab", "tag": "", "machine": 0, "motion": 1, "transitions": [{ "destination": 0, "hasExitTime": true, "exitTime": 1 }] }
+  ],
+  "motions": [
+    { "clip": "C_a41e0000000000000000000000000004_7400000_a41e0000000000000000000000000002_9000000" },
+    { "clip": "C_a41e0000000000000000000000000003_7400000_a41e0000000000000000000000000002_9000000" }
+  ],
+  "bones": [
+    { "name": "Root", "parent": -1 },
+    { "name": "Root/Hand", "parent": 0, "position": [0, 1, 0] }
+  ],
+  "human": []
+}

@@ -1,0 +1,6 @@
+// expect: a system written in C can't take 'Heavy': it has no fields
+// expect: to only require the component, write 'with Heavy'
+scene Main { }
+component Body { float x; }
+component Heavy { }
+extern system Weigh(Heavy heavy, mut Body body);

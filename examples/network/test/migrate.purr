@@ -1,0 +1,106 @@
+// The example's game with host migration on, for a network that has it
+// (migrate_test.c's, which is this program's memory): runners, one a player,
+// and what the test has each player do in the place of a menu's buttons.
+settings { maxPlayers = 4; hostMigration = true; }
+
+local scene Main { }
+
+scene Arena { }
+
+// migrate_test.c: registers the network the test says, as a game's C does.
+extern bool UseTestNetwork();
+
+component Runner
+{
+    float x;
+}
+
+input Controls
+{
+    float run;
+
+    Sample(Devices devices)
+    {
+        run = (devices.keyboard.d.pressed ? 1 : 0) - (devices.keyboard.a.pressed ? 1 : 0);
+    }
+}
+
+singleton Roster
+{
+    Map<PlayerID, Entity> runners;
+}
+
+event(PlayerJoined joined) Arrive(mut Roster roster)
+{
+    roster.runners[joined.player] = Spawn(Runner { }, Owner { player = joined.player });
+}
+
+event(PlayerLeft left) Depart(mut Roster roster)
+{
+    roster.runners[left.player].Destroy();
+    roster.runners.Remove(left.player);
+}
+
+system Run(Controls controls, mut Runner runner, Time time)
+{
+    runner.x += controls.run * time.dt;
+}
+
+enum Order
+{
+    None,
+    Host,
+    Join,  // The match `text` names
+    Leave,
+    End
+}
+
+local singleton Remote
+{
+    Order order;
+    string text;
+}
+
+// What this machine sees of the match: its own runner, and the others'
+local singleton Seen
+{
+    int runners;
+    float mine;
+    float others; // Theirs, added up
+}
+
+view Obey(mut Remote remote, mut Seen seen)
+{
+    seen.runners = 0;
+    seen.others = 0;
+    var order = remote.order;
+    remote.order = Order.None;
+    switch (order)
+    {
+        case Order.Host:
+            _ = UseTestNetwork();
+            Session.Start(Arena);
+            Session.Open();
+            break;
+        case Order.Join:
+            _ = UseTestNetwork();
+            Session.Join(remote.text);
+            break;
+        case Order.Leave: Session.Leave(); break;
+        case Order.End: Session.End(); break;
+    }
+}
+
+[After(Obey)]
+view Mine(verified Runner runner, mut Seen seen, with ownership)
+{
+    seen.runners += 1;
+    seen.mine = runner.x;
+}
+
+[After(Obey)]
+view Others(verified Runner runner, mut Seen seen, without ownership)
+{
+    seen.runners += 1;
+    seen.others += runner.x;
+}

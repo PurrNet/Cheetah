@@ -1,0 +1,22 @@
+Gate.cpp:5:2: error: PUE0002: OpenLevel takes the level's name as text the build reads: UGameplayStatics::OpenLevel(this, TEXT("Level2"))
+    5 | 	UGameplayStatics::OpenLevel(this, FName(*Next));
+      | 	^
+      = note: the build makes each level it names a part of the match; for the level the match is in, again, write FName(*UGameplayStatics::GetCurrentLevelName(this))
+Gate.cpp:6:2: error: PUE0005: it takes 2 to 4 values, not 1
+    6 | 	UGameplayStatics::OpenLevel(this);
+      | 	^
+Gate.cpp:7:2: error: PUE0002: LoadStreamLevel takes the level's name as text the build reads: UGameplayStatics::LoadStreamLevel(this, TEXT("Rooms"), ...)
+    7 | 	UGameplayStatics::LoadStreamLevel(this, FName(*Next), true, false, FLatentActionInfo());
+      | 	^
+      = note: the build makes each level it names a part of the match
+Gate.cpp:8:2: error: PUE0002: UnloadStreamLevel takes the level's name as text the build reads: UGameplayStatics::UnloadStreamLevel(this, TEXT("Rooms"), ...)
+    8 | 	UGameplayStatics::UnloadStreamLevel(this, FName(*Next), FLatentActionInfo(), false);
+      | 	^
+      = note: the build makes each level it names a part of the match
+Gate.cpp:9:6: error: PUE0002: GetStreamingLevel takes the level's name as text the build reads: UGameplayStatics::GetStreamingLevel(this, TEXT("Rooms"))
+    9 | 	if (UGameplayStatics::GetStreamingLevel(this, FName(*Next))->IsLevelLoaded()) return;
+      | 	    ^
+Gate.cpp:10:64: error: PUE0002: simulated code asks one thing of a streamed level, whether the match has it: UGameplayStatics::GetStreamingLevel(this, TEXT("Rooms"))->IsLevelLoaded()
+   10 | 	if (UGameplayStatics::GetStreamingLevel(this, TEXT("Rooms"))->IsLevelVisible()) return;
+      | 	                                                              ^
+      = note: LoadStreamLevel and UnloadStreamLevel load it and let it go. When this machine shows it is this machine's own: read that in Tick

@@ -1,0 +1,8 @@
+// expect: a query row can only be read through its entity or a named component
+component Body { float x; }
+scene Main { }
+void Print(Body value) { Debug.Log($"{value.x}"); }
+system Hits(query (Body body) bodies)
+{
+    foreach (var row in bodies) Print(row);
+}

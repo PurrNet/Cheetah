@@ -1,0 +1,1 @@
+event(EarlySpawned) Rig(with Main) { Spawn(ASimulatedActor, BP_Knight_5a6b7c8d, Transform { }); }

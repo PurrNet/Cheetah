@@ -1,0 +1,10 @@
+// expect: 'Tick' is ambiguous: both First and Second have it
+// expect: write the full name, like 'First.Tick'
+component Position { float value; }
+
+event(EarlySpawned) Setup(with Main)
+{
+    Spawn(Position);
+}
+
+scene Main { }

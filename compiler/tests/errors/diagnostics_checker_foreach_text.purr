@@ -1,0 +1,4 @@
+// expect: 'letter' is a read-only copy of a foreach element
+// expect: text can't change. Build a new string instead
+void Use(string text) { foreach (var letter in text) letter = 'a'; }
+scene Main;

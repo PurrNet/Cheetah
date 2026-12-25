@@ -1,0 +1,67 @@
+settings
+{
+    title = "GeometryTest";
+    tickRate = 60;
+}
+
+scene Main { }
+
+component ProceduralGround
+{
+    int Triangles;
+    Entity<ProceduralGround> Next;
+    float3 BoundsCenter;
+}
+
+event(EarlySpawned) ProceduralGround_Setup(with Main)
+{
+    Spawn(ProceduralGround, Box3D.MeshCollider { });
+}
+
+[Tick]
+system ProceduralGround_ResetMesh(ProceduralGround mine, mut Box3D.MeshCollider collider)
+{
+    if (mine.Triangles < 0) PurrClearMeshCollider(collider);
+}
+
+[Tick]
+system ProceduralGround_ClearNext(ProceduralGround proceduralGround, mut World world)
+{
+    if (proceduralGround.Triangles < 0 && world.Has<ProceduralGround>(proceduralGround.Next)) ProceduralGround_Flatten(world, proceduralGround.Next);
+}
+
+event(Spawned) ProceduralGround_Build(mut ProceduralGround proceduralGround, mut Box3D.MeshCollider purrMeshCollider)
+{
+    mut var mesh = Geometry.Mesh { };
+    mut List<float> heights = [];
+    for (int z = 0; z < 5; z++)
+    {
+        for (int x = 0; x < 5; x++) heights.Add(0.25 * (x + z));
+    }
+    mesh.AddGrid(float3(0, 0, 0), float2(8.0, 8.0), int2(4, 4), heights);
+    mesh.Weld(0.0);
+    mesh.RecalculateNormals();
+    if (mesh.Valid())
+    {
+        proceduralGround.Triangles = mesh.TriangleCount();
+        proceduralGround.BoundsCenter = mesh.GetBounds().Center();
+        PurrSetMeshCollider(purrMeshCollider, mesh);
+    }
+}
+
+void ProceduralGround_Flatten(mut World world, Entity<ProceduralGround> other)
+{
+    world.Edit<Box3D.MeshCollider>(other, purrMc) { PurrClearMeshCollider(purrMc); }
+}
+
+void PurrClearMeshCollider(mut Box3D.MeshCollider mc)
+{
+    mc.vertices.Clear();
+    mc.indices.Clear();
+}
+
+void PurrSetMeshCollider(mut Box3D.MeshCollider mc, Geometry.Mesh mesh)
+{
+    mc.vertices = mesh.vertices;
+    mc.indices = mesh.indices;
+}

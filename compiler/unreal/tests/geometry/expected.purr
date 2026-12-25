@@ -1,0 +1,329 @@
+// Generated from the project's simulated C++ by purr. Do not edit: edit the C++.
+settings { title = "geometry"; tickRate = 60; maxPlayers = 16; zUp = true; meter = 100; }
+scene Main { }
+
+component ASimulatedActor
+{
+}
+
+component AIsland
+{
+    Geometry.Mesh Ground;
+    Navigation.NavMesh Nav;
+    List<float3> Path;
+    List<Geometry.Mesh> Pieces;
+    int Triangles = 0;
+    float3 Middle;
+}
+
+component ABoulder
+{
+    Entity On;
+    float3 Next;
+}
+
+event(EarlySpawned) AIsland_Build(mut AIsland self, mut Box3D.Body purrBody, mut World purrWorld)
+{
+    Entity purrMe = this;
+    mut List<float> Heights = default;
+    for (mut int Y = 0; Y <= 8; Y++)
+    {
+        for (mut int X = 0; X <= 8; X++)
+        {
+            Heights.Add(AIsland_Height(X, Y));
+        }
+    }
+    UnrealAddGrid(self.Ground, float3(0), float2(1600, 1600), int2(8, 8), Heights);
+    int Gone = self.Ground.Weld(0.1);
+    self.Triangles = self.Ground.TriangleCount();
+    Geometry.Bounds Bounds = self.Ground.GetBounds();
+    self.Middle = Bounds.Center();
+    Debug.Log($"ground {self.Triangles} triangles, {self.Ground.vertices.count} points, {Gone} welded, middle {UnrealText(self.Middle)}, extent {UnrealText(Bounds.Extents())}, size {UnrealText((Bounds.Extents() * 2.0))}, top {double(Bounds.max.z):F0}, {((Bounds.empty == false) ? 1 : 0)}");
+    float3 Up = Math.Cross(self.Ground.vertices[self.Ground.indices[1]] - self.Ground.vertices[self.Ground.indices[0]], self.Ground.vertices[self.Ground.indices[2]] - self.Ground.vertices[self.Ground.indices[0]]);
+    Debug.Log($"its first faces up {((Up.z > 0) ? 1 : 0)}, and its first normal is {UnrealText(self.Ground.normals[0])}");
+    UnrealSetMesh_AIsland(purrWorld, purrMe, self.Ground.vertices, self.Ground.indices);
+    purrBody.type = Box3D.BodyType.Static;
+    self.Nav = UnrealNavMesh(self.Ground);
+    AIsland_Shapes(self);
+}
+
+[Tick]
+system AIsland_Walk(mut AIsland self, Time purrTime, World purrWorld)
+{
+    Entity purrMe = this;
+    if (purrTime.tick == 2)
+    {
+        AIsland_Paths(self);
+    }
+    if (purrTime.tick == 100)
+    {
+        UnrealClearMesh(purrWorld, purrMe);
+    }
+}
+
+void AIsland_Shapes(mut AIsland self)
+{
+    mut Geometry.Mesh Shape = Geometry.Mesh { };
+    bool bNone = UnrealAddBox(Shape, float3(0, 0, 50), float3(-1, 100, 100));
+    if (!UnrealAddBox(Shape, float3(0, 0, 50), float3(200, 100, 100)))
+    {
+        return;
+    }
+    Debug.Log($"box {(bNone ? 1 : 0)} {Shape.TriangleCount()}, from {UnrealText(Shape.GetBounds().min)} to {UnrealText(Shape.GetBounds().max)}");
+    for (mut int I = 0; I < Shape.TriangleCount(); I++)
+    {
+        float3 A = Shape.vertices[Shape.indices[I * 3]];
+        float3 B = Shape.vertices[Shape.indices[I * 3 + 1]];
+        float3 C = Shape.vertices[Shape.indices[I * 3 + 2]];
+        if (Math.Dot(Math.Cross(B - A, C - A), A - float3(0, 0, 50)) <= 0)
+        {
+            Debug.Log($"{I} faces in");
+        }
+        if (Math.Dot(Math.Cross(B - A, C - A), Shape.normals[Shape.indices[I * 3]]) <= 0)
+        {
+            Debug.Log($"{I}'s normal is the other way");
+        }
+    }
+    mut Geometry.Mesh Round = Geometry.Mesh { };
+    UnrealAddSphere(Round, float3(0), 50, 8, 4);
+    UnrealAddCylinder(Round, float3(0, 0, 200), 25, 100, 8);
+    Geometry.Bounds Tall = Round.GetBounds();
+    Debug.Log($"round {Round.TriangleCount()}, from {double(Tall.min.z):F0} to {double(Tall.max.z):F0}");
+    Round.Transform(float3(0, 0, 10), UnrealRotator(float3(0, 90, 0)), float3(2, 1, 1));
+    Round.Transform(float3(0), quaternion.identity, float3(1));
+    Debug.Log($"turned {double(Round.GetBounds().max.x):F0} {double(Round.GetBounds().max.y):F0} {double(Round.GetBounds().max.z):F0}");
+    Shape.Append(Round);
+    Shape.RecalculateNormals();
+    bool bTangents = Shape.RecalculateTangents();
+    Shape.FlipWinding();
+    Debug.Log($"all {Shape.TriangleCount()}, tangents {(bTangents ? 1 : 0)} {Shape.tangents.count}, whole {(Shape.Valid() ? 1 : 0)}");
+    self.Pieces.Add(Shape);
+    mut int purrAt1 = 0;
+    { mut Geometry.Mesh purrItem2 = self.Pieces[0]; purrAt1 = purrItem2.Weld(0.1); self.Pieces[0] = purrItem2; }
+    int Welded = purrAt1;
+    float3 purrAt3 = float3(0);
+    float3 purrAt4 = float3(1, 1, 1);
+    { mut Geometry.Mesh purrItem5 = self.Pieces[0]; UnrealAddBox(purrItem5, purrAt3, purrAt4); self.Pieces[0] = purrItem5; }
+    Debug.Log($"piece {((Welded > 0) ? 1 : 0)} {self.Pieces[0].TriangleCount()}");
+    mut Geometry.Mesh Own = Geometry.Mesh { };
+    Own.vertices = [float3(0, 0, 0), float3(100, 0, 0), float3(0, 100, 0)];
+    Own.indices = [0, 1, 2];
+    self.Pieces.Add(Geometry.Mesh { vertices = Own.vertices, indices = Own.indices });
+    Debug.Log($"own {(Own.Valid() ? 1 : 0)}, {self.Pieces.count} pieces");
+    Shape.Clear();
+    Debug.Log($"cleared {Shape.TriangleCount()} {((Shape.GetBounds().empty == false) ? 1 : 0)}");
+}
+
+void AIsland_Paths(mut AIsland self)
+{
+    mut List<float3> Corners = default;
+    if (UnrealFindPath(self.Nav, float3(-700, -700, 0), float3(700, 700, 50), Corners, -1) == Navigation.PathStatus.Complete)
+    {
+        Debug.Log($"path of {Corners.count}, from {UnrealText(Corners[0])} to {UnrealText(Corners[Corners.count - 1])}");
+    }
+    Navigation.PathStatus Status = UnrealFindPath(self.Nav, float3(-700, 0, 0), float3(-700, 700, 0), self.Path, -1);
+    Debug.Log($"kept {self.Path.count} of {int(Status)}");
+    mut float3 There = default;
+    if (UnrealNearest(self.Nav, float3(0, 0, 500), There, -1) >= 0)
+    {
+        Debug.Log($"nearest {double(There.x):F0} {double(There.y):F0} {double(There.z):F0} of {self.Nav.TriangleCount()}");
+    }
+    bool bBlocked = UnrealRaycast(self.Nav, float3(-700, 0, 0), float3(-2000, 0, 0), There, -1);
+    Debug.Log($"blocked {(bBlocked ? 1 : 0)} at {double(There.x):F0} {double(There.y):F0}");
+    for (mut int I = 0; I < self.Nav.TriangleCount(); I++)
+    {
+        self.Nav.areas.Add(1);
+    }
+    self.Nav.costs = [1, 2];
+    Navigation.PathStatus Masked = UnrealFindPath(self.Nav, float3(-700, 0, 0), float3(-700, 700, 0), self.Path, 1);
+    Debug.Log($"masked {((Masked == Navigation.PathStatus.Invalid) ? 1 : 0)}");
+}
+
+float AIsland_Height(int X, int Y)
+{
+    return ((X == 4) && (Y == 4)) ? 100 : 0;
+}
+
+[Tick]
+system ABoulder_Fall(mut ABoulder self, Transform purrPlace, Time purrTime, mut World purrWorld)
+{
+    if (purrTime.tick == 90)
+    {
+        Debug.Log($"rests at {double(purrPlace.position.z):F0}");
+        mut List<float3> purrAt1 = default;
+        Navigation.PathStatus purrAt2 = UnrealFindPath(purrWorld.Get<AIsland>(self.On).Nav, purrPlace.position, float3(700, 700, 0), purrAt1, -1);
+        purrWorld.Edit<AIsland>(self.On, purrOther) { purrOther.Path = purrAt1; }
+        if (purrAt2 == Navigation.PathStatus.Complete)
+        {
+            self.Next = purrWorld.Get<AIsland>(self.On).Path[1];
+        }
+        UnrealNearest(purrWorld.Get<AIsland>(self.On).Nav, float3(0, 100, 0), self.Next, -1);
+        mut bool purrAt3 = false;
+        purrWorld.Edit<AIsland>(self.On, purrOther) { purrAt3 = UnrealAddBox(purrOther.Ground, float3(0, 0, 500), float3(100, 100, 100)); }
+        bool bAdded = purrAt3;
+        purrWorld.Edit<AIsland>(self.On, purrOther) { UnrealAddBox(purrOther.Ground, float3(0, 0, 900), float3(100, 100, 100)); }
+        Debug.Log($"another's {(bAdded ? 1 : 0)}: {purrWorld.Get<AIsland>(self.On).Ground.TriangleCount()}, path {purrWorld.Get<AIsland>(self.On).Path.count}, next {double(self.Next.y):F0}");
+        UnrealSetMesh_AIsland(purrWorld, self.On, purrWorld.Get<AIsland>(self.On).Ground.vertices, purrWorld.Get<AIsland>(self.On).Ground.indices);
+        purrWorld.Edit<Box3D.Body>(self.On, purrOther) { purrOther.type = Box3D.BodyType.Static; }
+    }
+    if (purrTime.tick == 125)
+    {
+        Debug.Log($"falls {((purrPlace.position.z < 0) ? 1 : 0)}");
+    }
+}
+
+event(EarlySpawned) UnrealPhysics(with Main, mut Box3D.Physics physics)
+{
+    physics.gravity = float3(0, 0, -980);
+    physics.contactSpeed = 300;
+    physics.bounceSpeed = 100;
+    physics.hitSpeed = 100;
+}
+
+// Box3D in Unreal's units, a meter 100 of them, told before each step. As the match starts nothing calls C, so that every
+// machine of a Consensus room may start the same one
+[Before(Box3D.PhysicsStages.Step)]
+system UnrealUnits() { Box3D.UseLengthUnits(100); }
+
+event(EarlySpawned) UnrealPlaceBody(mut Box3D.Body body, Transform at)
+{
+    body.position = at.localPosition;
+    body.rotation = at.localRotation;
+}
+
+// One that code moved is put there, and a kinematic one goes there over the step, pushing what's in its way
+// Not in a tick the time scale gives no physics step: what code moved goes its whole way in the next that has one
+[FixedStep, Before(Box3D.PhysicsStages.Step)]
+system UnrealToBody(Box3D.Body body, mut Box3D.Target target, Transform at)
+{
+    if (at.localPosition != body.position)
+    {
+        target.position = at.localPosition;
+        target.moves = true;
+    }
+    if (at.localRotation.value != body.rotation.value)
+    {
+        target.rotation = at.localRotation;
+        target.turns = true;
+    }
+}
+
+// The step's last system: every method after the step finds its Actor there
+[FixedStep, Stage(Box3D.PhysicsStages.Step, 1000)]
+system UnrealFromBody(Box3D.Body body, mut Transform at)
+{
+    if (body.position != at.localPosition) at.localPosition = body.position;
+    if (body.rotation.value != at.localRotation.value) at.localRotation = body.rotation;
+}
+
+// A UPurrWheelComponent, on the entity of its own that is its Actor's child: `Which` of its Actor's it is, how its
+// component is turned, and what its lengths and its place are times what Unreal calls them
+component UPurrWheelComponent { long Which; quaternion Turn = quaternion.identity; float Scale = 1; float3 Size = float3(1, 1, 1); }
+
+// How far it goes up from where it rests
+float UnrealRaiseOf(Box3D.Wheel wheel) { return wheel.suspensionDistance * (1 - wheel.targetPosition); }
+
+quaternion UnrealRotator(float3 turn) // FRotator::Quaternion: its pitch, yaw and roll are x, y and z
+{
+    float3 half = turn * 0.008726646;
+    float sp = Math.Sin(half.x); float cp = Math.Cos(half.x);
+    float sy = Math.Sin(half.y); float cy = Math.Cos(half.y);
+    float sr = Math.Sin(half.z); float cr = Math.Cos(half.z);
+    return quaternion(cr * sp * sy - sr * cp * cy, -cr * sp * cy - sr * cp * sy, cr * cp * sy - sr * sp * cy, cr * cp * cy + sr * sp * sy);
+}
+string UnrealText(float2 v) { return $"X={double(v.x):F3} Y={double(v.y):F3}"; }
+string UnrealText(float3 v) { return $"X={double(v.x):F3} Y={double(v.y):F3} Z={double(v.z):F3}"; }
+string UnrealText(float4 v) { return $"X={double(v.x):F3} Y={double(v.y):F3} Z={double(v.z):F3} W={double(v.w):F3}"; }
+string UnrealText(int2 v) { return $"X={v.x} Y={v.y}"; }
+string UnrealText(int3 v) { return $"X={v.x} Y={v.y} Z={v.z}"; }
+void UnrealTurnUp(mut Geometry.Mesh mesh, int vertex, int index)
+{
+    for (var i = vertex; i < mesh.vertices.count; i++)
+    {
+        mesh.vertices[i] = mesh.vertices[i].xzy;
+        mesh.normals[i] = mesh.normals[i].xzy;
+    }
+    for (var i = index; i + 2 < mesh.indices.count; i += 3)
+    {
+        int second = mesh.indices[i + 1];
+        mesh.indices[i + 1] = mesh.indices[i + 2];
+        mesh.indices[i + 2] = second;
+    }
+}
+bool UnrealAddBox(mut Geometry.Mesh mesh, float3 center, float3 size)
+{
+    int vertex = mesh.vertices.count;
+    int index = mesh.indices.count;
+    if (!mesh.AddBox(center.xzy, size.xzy)) return false;
+    UnrealTurnUp(mesh, vertex, index);
+    return true;
+}
+bool UnrealAddGrid(mut Geometry.Mesh mesh, float3 center, float2 size, int2 cells, List<float> heights)
+{
+    int vertex = mesh.vertices.count;
+    int index = mesh.indices.count;
+    if (!mesh.AddGrid(center.xzy, size, cells, heights)) return false;
+    UnrealTurnUp(mesh, vertex, index);
+    return true;
+}
+bool UnrealAddSphere(mut Geometry.Mesh mesh, float3 center, float radius, int segments, int rings)
+{
+    int vertex = mesh.vertices.count;
+    int index = mesh.indices.count;
+    if (!mesh.AddSphere(center.xzy, radius, segments, rings)) return false;
+    UnrealTurnUp(mesh, vertex, index);
+    return true;
+}
+bool UnrealAddCylinder(mut Geometry.Mesh mesh, float3 center, float radius, float height, int segments)
+{
+    int vertex = mesh.vertices.count;
+    int index = mesh.indices.count;
+    if (!mesh.AddCylinder(center.xzy, radius, height, segments)) return false;
+    UnrealTurnUp(mesh, vertex, index);
+    return true;
+}
+Navigation.NavMesh UnrealNavMesh(Geometry.Mesh mesh)
+{
+    mut Navigation.NavMesh nav = default;
+    if (!mesh.Valid()) return nav; // Whose paths are Invalid
+    nav.vertices.Resize(mesh.vertices.count);
+    for (var i = 0; i < mesh.vertices.count; i++) nav.vertices[i] = mesh.vertices[i].xzy / 100;
+    for (var i = 0; i + 2 < mesh.indices.count; i += 3)
+    {
+        float3 a = mesh.vertices[mesh.indices[i]];
+        float3 up = Math.Cross(mesh.vertices[mesh.indices[i + 1]] - a, mesh.vertices[mesh.indices[i + 2]] - a);
+        if (!(up.z > 0) || up.z * up.z < Math.Dot(up, up) * 0.000001) continue; // A wall or a ceiling
+        nav.indices.Add(mesh.indices[i]);
+        nav.indices.Add(mesh.indices[i + 2]);
+        nav.indices.Add(mesh.indices[i + 1]);
+    }
+    nav.Build();
+    return nav;
+}
+Navigation.PathStatus UnrealFindPath(Navigation.NavMesh nav, float3 from, float3 to, mut List<float3> corners, int mask)
+{
+    Navigation.PathStatus status = nav.FindPath(from.xzy / 100, to.xzy / 100, mask, corners);
+    for (var i = 0; i < corners.count; i++) corners[i] = corners[i].xzy * 100;
+    return status;
+}
+int UnrealNearest(Navigation.NavMesh nav, float3 at, mut float3 surface, int mask)
+{
+    int triangle = nav.Nearest(at.xzy / 100, mask, out var found);
+    surface = found.xzy * 100;
+    return triangle;
+}
+bool UnrealRaycast(Navigation.NavMesh nav, float3 from, float3 to, mut float3 hit, int mask)
+{
+    bool blocked = nav.Raycast(from.xzy / 100, to.xzy / 100, mask, out var found);
+    hit = found.xzy * 100;
+    return blocked;
+}
+void UnrealClearMesh(World world, Entity entity)
+{
+    if (world.Has<Box3D.MeshCollider>(entity)) entity.Remove(Box3D.MeshCollider);
+}
+void UnrealSetMesh_AIsland(mut World world, Entity e, List<float3> vertices, List<int> indices)
+{
+    if (!world.Has<Box3D.MeshCollider>(e)) Entity<AIsland>(e).Add(Box3D.MeshCollider { vertices = vertices, indices = indices, friction = 0.7, bounce = 0.3 });
+    else world.Edit<Box3D.MeshCollider>(e, shape) { shape.vertices = vertices; shape.indices = indices; }
+}

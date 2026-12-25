@@ -1,0 +1,3 @@
+// expect: Scene.Keep's second argument is what to say where the entity can't be kept, written as a string
+scene Main { }
+event(EarlySpawned) Setup(with Main) { Scene.Keep(this, 3); }

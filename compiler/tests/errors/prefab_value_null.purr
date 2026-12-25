@@ -1,0 +1,10 @@
+// expect: 'null' only works for a T? value, and this is Prefab<Enemy>
+// expect: for no prefab, use 'default'
+component Enemy { int rank; }
+scene Main { }
+prefab Wolf { Enemy; }
+component Den { Prefab<Enemy> what; }
+system Clear(mut Den den)
+{
+    den.what = null;
+}

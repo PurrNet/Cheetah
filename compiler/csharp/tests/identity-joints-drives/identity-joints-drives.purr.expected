@@ -1,0 +1,531 @@
+settings
+{
+    title = "Unity's ConfigurableJoint drives from code, run";
+    tickRate = 50;
+    maxPlayers = 1;
+}
+
+component Baller
+{
+    int ticks;
+    int mode;
+    Entity joint;
+}
+
+[Tick]
+[FixedStep]
+system Baller_FixedUpdate(mut Baller baller, mut World world)
+{
+    baller.ticks += 1;
+    if (!world.Has<Box3D.Joint>(baller.joint))
+    {
+        baller.joint = UnityJointOn(world, this);
+        if (!world.Has<Box3D.Joint>(baller.joint)) return;
+        UnityConfigurableSetRotationDriveMode(world, baller.joint, 1);
+        UnityConfigurableSetSlerpDrive(world, baller.joint, UnityJointDrive { positionSpring = 20, positionDamper = 3, maximumForce = 3.4028235E+38 });
+        UnityConfigurableSetTargetRotation(world, baller.joint, quaternion.Euler(float3(0, 30, 0) * 0.017453292));
+        return;
+    }
+    baller.mode = UnityJointDrivenOf(world, baller.joint).mode;
+}
+
+component Lifter
+{
+    float target;
+    int ticks;
+    Entity joint;
+}
+
+[Tick]
+[FixedStep]
+system Lifter_FixedUpdate(mut Lifter lifter, mut World world)
+{
+    lifter.ticks += 1;
+    if (!world.Has<Box3D.Joint>(lifter.joint))
+    {
+        lifter.joint = UnityJointOn(world, this);
+        if (!world.Has<Box3D.Joint>(lifter.joint)) return;
+        UnityConfigurableSetXDrive(world, lifter.joint, UnityJointDrive { positionSpring = 50, positionDamper = 10, maximumForce = 3.4028235E+38 });
+        UnityConfigurableSetTargetPosition(world, lifter.joint, float3(0.5, 0, 0));
+        return;
+    }
+    lifter.target = UnityJointDrivenOf(world, lifter.joint).targetPosition.x;
+    if (lifter.ticks == 60)
+    {
+        mut var drive = UnityJointDrivenOf(world, lifter.joint).xDrive;
+        drive.positionSpring = 50;
+        UnityConfigurableSetXDrive(world, lifter.joint, drive);
+        UnityConfigurableSetTargetPosition(world, lifter.joint, float3(-0.25, 0, 0));
+    }
+}
+
+scene Main { }
+
+event(EarlySpawned) Rules_Setup(with Main)
+{
+    Spawn(Turner, Box3D.Body { position = float3(0, 5, 0), mass = 1 }, Box3D.Box);
+    Spawn(Lifter, Box3D.Body { position = float3(10, 5, 0), mass = 1 }, Box3D.Box);
+    Spawn(Spinner, Box3D.Body { position = float3(20, 5, 0), mass = 1 }, Box3D.Box);
+    Spawn(Baller, Box3D.Body { position = float3(30, 5, 0), mass = 1 }, Box3D.Box);
+    Spawn(Wild, Box3D.Body { position = float3(40, 5, 0), mass = 1 }, Box3D.Box);
+}
+
+component Spinner
+{
+    float spin;
+    int ticks;
+    Entity joint;
+}
+
+[Tick]
+[FixedStep]
+system Spinner_FixedUpdate(mut Spinner spinner, mut World world)
+{
+    spinner.ticks += 1;
+    if (!world.Has<Box3D.Joint>(spinner.joint))
+    {
+        spinner.joint = UnityJointOn(world, this);
+        if (!world.Has<Box3D.Joint>(spinner.joint)) return;
+        UnityConfigurableSetAngularXDrive(world, spinner.joint, UnityJointDrive { positionDamper = 50, maximumForce = 1000 });
+        UnityConfigurableSetTargetAngularVelocity(world, spinner.joint, float3(2, 0, 0));
+        return;
+    }
+    spinner.spin = UnityJointDrivenOf(world, spinner.joint).targetAngularVelocity.x;
+    if (spinner.ticks == 60) UnityConfigurableSetTargetAngularVelocity(world, spinner.joint, float3(-1, 0, 0));
+}
+
+component Turner
+{
+    float spring;
+    float damper;
+    float most;
+    float targetX;
+    int ticks;
+    int mode;
+    Entity joint;
+}
+
+[Tick]
+[FixedStep]
+system Turner_FixedUpdate(mut Turner turner, mut World world)
+{
+    turner.ticks += 1;
+    if (!world.Has<Box3D.Joint>(turner.joint))
+    {
+        turner.joint = UnityJointOn(world, this);
+        if (!world.Has<Box3D.Joint>(turner.joint)) return;
+        UnityConfigurableSetAngularXDrive(world, turner.joint, UnityJointDrive { positionSpring = 20, positionDamper = 3, maximumForce = 1000 });
+        UnityConfigurableSetTargetRotation(world, turner.joint, quaternion.Euler(float3(30, 0, 0) * 0.017453292));
+        return;
+    }
+    turner.spring = UnityJointDrivenOf(world, turner.joint).angularXDrive.positionSpring;
+    turner.damper = UnityJointDrivenOf(world, turner.joint).angularXDrive.positionDamper;
+    turner.most = UnityJointDrivenOf(world, turner.joint).angularXDrive.maximumForce;
+    turner.targetX = UnityJointDrivenOf(world, turner.joint).targetRotation.value.x;
+    turner.mode = UnityJointDrivenOf(world, turner.joint).mode;
+    if (turner.ticks == 60) UnityConfigurableSetTargetRotation(world, turner.joint, quaternion.Euler(float3(-20, 0, 0) * 0.017453292));
+}
+
+component Wild
+{
+    float zero;
+    float spring;
+    float damper;
+    float most;
+    float spinX;
+    float spinY;
+    float spinZ;
+    float placeX;
+    float turnX;
+    float turnW;
+    int ticks;
+    Entity joint;
+}
+
+[Tick]
+[FixedStep]
+system Wild_FixedUpdate(mut Wild wild, mut World world)
+{
+    wild.ticks += 1;
+    float nan = wild.zero / wild.zero;
+    float infinite = 1 / wild.zero;
+    if (!world.Has<Box3D.Joint>(wild.joint))
+    {
+        wild.joint = UnityJointOn(world, this);
+        if (!world.Has<Box3D.Joint>(wild.joint)) return;
+        UnityConfigurableSetAngularXDrive(world, wild.joint, UnityJointDrive { positionSpring = nan, positionDamper = infinite, maximumForce = -1 });
+        UnityConfigurableSetTargetRotation(world, wild.joint, quaternion(nan, 0, 0, 1));
+        UnityConfigurableSetTargetAngularVelocity(world, wild.joint, float3(infinite, nan, 1E+30));
+        UnityConfigurableSetTargetPosition(world, wild.joint, float3(-infinite, 2000000.0, nan));
+        UnityConfigurableSetRotationDriveMode(world, wild.joint, 7);
+        return;
+    }
+    wild.spring = UnityJointDrivenOf(world, wild.joint).angularXDrive.positionSpring;
+    wild.damper = UnityJointDrivenOf(world, wild.joint).angularXDrive.positionDamper;
+    wild.most = UnityJointDrivenOf(world, wild.joint).angularXDrive.maximumForce;
+    wild.spinX = UnityJointDrivenOf(world, wild.joint).targetAngularVelocity.x;
+    wild.spinY = UnityJointDrivenOf(world, wild.joint).targetAngularVelocity.y;
+    wild.spinZ = UnityJointDrivenOf(world, wild.joint).targetAngularVelocity.z;
+    wild.placeX = UnityJointDrivenOf(world, wild.joint).targetPosition.x;
+    wild.turnX = UnityJointDrivenOf(world, wild.joint).targetRotation.value.x;
+    wild.turnW = UnityJointDrivenOf(world, wild.joint).targetRotation.value.w;
+    if (wild.ticks == 10)
+    {
+        UnityConfigurableSetAngularXDrive(world, wild.joint, UnityJointDrive { positionSpring = 3E+38, positionDamper = 3E+38, maximumForce = infinite });
+        UnityConfigurableSetTargetRotation(world, wild.joint, quaternion(1E+30, 1E+30, 0, 0));
+        UnityConfigurableSetTargetAngularVelocity(world, wild.joint, float3(10000000.0, -10000000.0, 0));
+    }
+    if (wild.ticks == 25)
+    {
+        UnityConfigurableSetAngularXDrive(world, wild.joint, UnityJointDrive { positionSpring = nan, positionDamper = nan, maximumForce = nan });
+        UnityConfigurableSetTargetRotation(world, wild.joint, quaternion(nan, nan, nan, nan));
+        UnityConfigurableSetTargetAngularVelocity(world, wild.joint, float3(nan, nan, nan));
+    }
+}
+
+
+
+
+
+
+
+
+
+
+
+
+// Unity's JointDrive, a ConfigurableJoint's: newton meters a radian (newtons a meter) it pulls toward its
+// target, its damper toward its target velocity, the most force it pushes with, and whether it's a stiffness
+// of acceleration
+struct UnityJointDrive
+{
+    float positionSpring;
+    float positionDamper;
+    float maximumForce;
+    bool useAcceleration;
+}
+
+// The package's drive beside a joint, set: now where it has one, as purr unity gives each joint whose
+// spring or drive the code reaches, and at the end of the tick where it hasn't
+void UnityJointDriveSet(mut World world, Entity joint, Box3D.JointDrive drive)
+{
+    if (world.Has<Box3D.JointDrive>(joint))
+    {
+        world.Set<Box3D.JointDrive>(joint, drive);
+        return;
+    }
+    joint.Add(drive);
+}
+
+// A stiffness, a damper or a most force as the drive takes one: none below 0 or for a number that isn't
+// one, and 1e12 at the most
+float UnityJointPull(float x)
+{
+    return x > 0 ? Math.Min(x, 1e12) : 0;
+}
+
+// Unity's drives of a ConfigurableJoint, as Unity has them: its rotationDriveMode (0 X and YZ, 1 Slerp), each
+// JointDrive and its targets, which of its axes the simulation's joint turns about or slides along (0 Unity's
+// X, its Axis; 1 Y; 2 Z) and its Swap Bodies; each drive Unity's default, a Maximum Force of the largest
+// float, where nothing sets it. purr unity gives every ConfigurableJoint one where the code
+// reaches a drive (the facts' "jointsDriven"), for what the code reads back
+component UnityJointDriven
+{
+    int mode;
+    UnityJointDrive xDrive = UnityJointDrive { maximumForce = 3.4028235E+38 };
+    UnityJointDrive yDrive = UnityJointDrive { maximumForce = 3.4028235E+38 };
+    UnityJointDrive zDrive = UnityJointDrive { maximumForce = 3.4028235E+38 };
+    UnityJointDrive angularXDrive = UnityJointDrive { maximumForce = 3.4028235E+38 };
+    UnityJointDrive angularYZDrive = UnityJointDrive { maximumForce = 3.4028235E+38 };
+    UnityJointDrive slerpDrive = UnityJointDrive { maximumForce = 3.4028235E+38 };
+    float3 targetPosition;
+    float3 targetVelocity;
+    quaternion targetRotation = quaternion.identity;
+    float3 targetAngularVelocity; // Radians a second
+    int axis;
+    bool swapped;
+}
+
+// A number of a drive's target, as the simulation's joints hold one: NaN keeps `had`, the number it had, and
+// none past a million either way
+float UnityDriveNumber(float x, float had)
+{
+    return Math.Abs(x) <= 1e6 ? x : x > 0 ? 1e6 : x < 0 ? -1e6 : had;
+}
+
+float3 UnityDriveVector(float3 v, float3 had)
+{
+    return float3(UnityDriveNumber(v.x, had.x), UnityDriveNumber(v.y, had.y), UnityDriveNumber(v.z, had.z));
+}
+
+// A target's turn: `had`, the turn it had, for one with a part that isn't a number or one too short to be a
+// turn, and the unit turn of any other, made small before it's squared so that a part past the largest
+// float's root doesn't overflow
+quaternion UnityDriveTurn(quaternion q, quaternion had)
+{
+    float4 v = q.value;
+    if (!(Math.Abs(v.x) <= 3.4028235E+38 && Math.Abs(v.y) <= 3.4028235E+38 && Math.Abs(v.z) <= 3.4028235E+38 && Math.Abs(v.w) <= 3.4028235E+38))
+    {
+        return had;
+    }
+    float most = Math.Max(Math.Max(Math.Abs(v.x), Math.Abs(v.y)), Math.Max(Math.Abs(v.z), Math.Abs(v.w)));
+    if (!(most > 0))
+    {
+        return had;
+    }
+    return Math.Normalize(quaternion(v.x / most, v.y / most, v.z / most, v.w / most));
+}
+
+// A drive's spring, damper and most force: below 0 none, NaN keeps `had`, the number it had, and an infinity
+// is the largest float (what pulls is held to 1e12, UnityJointPull)
+float UnityDriveAmount(float x, float had)
+{
+    return x >= 0 ? Math.Min(x, 3.4028235E+38) : x < 0 ? 0 : had;
+}
+
+UnityJointDrive UnityDriveOf(UnityJointDrive d, UnityJointDrive had)
+{
+    return UnityJointDrive { positionSpring = UnityDriveAmount(d.positionSpring, had.positionSpring), positionDamper = UnityDriveAmount(d.positionDamper, had.positionDamper), maximumForce = UnityDriveAmount(d.maximumForce, had.maximumForce), useAcceleration = d.useAcceleration };
+}
+
+// The drive of a hinge about Unity's axis `axis`: Slerp's in Slerp mode, else Angular X's about X and Angular
+// YZ's about Y or Z
+UnityJointDrive UnityDriveOfTurn(UnityJointDriven d)
+{
+    return d.mode == 1 ? d.slerpDrive : d.axis == 0 ? d.angularXDrive : d.angularYZDrive;
+}
+
+UnityJointDrive UnityDriveOfSlide(UnityJointDriven d)
+{
+    return d.axis == 0 ? d.xDrive : d.axis == 1 ? d.yDrive : d.zDrive;
+}
+
+float UnityDrivePart(float3 v, int axis)
+{
+    return axis == 0 ? v.x : axis == 1 ? v.y : v.z;
+}
+
+// Unity's targets as the turn and the place of the joint's object from its connected body, which Box3D's
+// joint measures (its b's frame from its a's): measured in Unity 6000.0, PhysX drives the connected body to
+// the target from the object's, the other way; with Swap Bodies, the object to it
+float UnityDriveSense(bool swapped)
+{
+    return swapped ? 1 : -1;
+}
+
+quaternion UnityDriveSensed(quaternion q, float sense)
+{
+    return sense > 0 ? q : Math.Conjugate(q);
+}
+
+// The angle a turn makes about Unity's joint axis `axis` (its twist about it), from -pi to pi
+float UnityDriveTwist(quaternion q, int axis)
+{
+    float4 v = q.value.w < 0 ? -q.value : q.value;
+    return 2 * Math.Atan2(UnityDrivePart(v.xyz, axis), v.w);
+}
+
+// Unity's drives of a ConfigurableJoint, set, and what of them the joint itself has: how it pulls (the package's
+// drive beside it) and its target, as purr unity makes a scene's (joint_drives). A hinge and a slider have
+// the one drive of their axis; a ball joint Angular X Drive's twist and Angular YZ Drive's swing, or Slerp's
+// of both, Box3D's frame's x, y and z along Unity's joint y, z and x (purr unity's JOINT_FRAME_YZX)
+void UnityJointDrivenSet(mut World world, Entity joint, UnityJointDriven driven)
+{
+    world.Set<UnityJointDriven>(joint, driven);
+    float sense = UnityDriveSense(driven.swapped);
+    if (world.Has<Box3D.RevoluteJoint>(joint))
+    {
+        UnityJointDriveSet(world, joint, UnityDrivePull(UnityDriveOfTurn(driven), sense * UnityDrivePart(driven.targetAngularVelocity, driven.axis)));
+        world.Edit<Box3D.RevoluteJoint>(joint, hinge)
+        {
+            hinge.targetAngle = UnityDriveTwist(UnityDriveSensed(driven.targetRotation, sense), driven.axis);
+        }
+    }
+    else if (world.Has<Box3D.PrismaticJoint>(joint))
+    {
+        UnityJointDriveSet(world, joint, UnityDrivePull(UnityDriveOfSlide(driven), sense * UnityDrivePart(driven.targetVelocity, driven.axis)));
+        world.Edit<Box3D.PrismaticJoint>(joint, slider)
+        {
+            slider.targetTranslation = sense * UnityDrivePart(driven.targetPosition, driven.axis);
+        }
+    }
+    else if (world.Has<Box3D.SphericalJoint>(joint))
+    {
+        var swing = driven.mode == 1 ? driven.slerpDrive : driven.angularYZDrive;
+        var twist = driven.mode == 1 ? driven.slerpDrive : driven.angularXDrive;
+        mut var pulls = UnityDrivePull(swing, 0);
+        var twists = UnityDrivePull(twist, 0);
+        pulls.twistStiffness = twists.stiffness;
+        pulls.twistDamping = twists.damping;
+        pulls.twistMaxForce = twists.maxForce;
+        pulls.acceleration = pulls.stiffness > 0 || pulls.damping > 0 ? pulls.acceleration : twists.acceleration;
+        float3 spin = sense * driven.targetAngularVelocity;
+        pulls.velocity = float3(spin.y, spin.z, spin.x);
+        UnityJointDriveSet(world, joint, pulls);
+        var turn = UnityDriveSensed(driven.targetRotation, sense).value;
+        world.Edit<Box3D.SphericalJoint>(joint, ball)
+        {
+            ball.targetRotation = quaternion(turn.y, turn.z, turn.x, turn.w);
+        }
+    }
+}
+
+// A JointDrive as the package's: its spring, its damper and its Maximum Force as they are, that force newtons
+// with Use Acceleration too, as PhysX's is. One whose Maximum Force is none doesn't drive, as Unity's doesn't
+Box3D.JointDrive UnityDrivePull(UnityJointDrive drive, float speed)
+{
+    if (!(drive.maximumForce > 0))
+    {
+        return Box3D.JointDrive { };
+    }
+    return Box3D.JointDrive { stiffness = UnityJointPull(drive.positionSpring), damping = UnityJointPull(drive.positionDamper), maxForce = UnityJointPull(drive.maximumForce), speed = speed, acceleration = drive.useAcceleration, forceLimit = true };
+}
+
+// A ConfigurableJoint's drives as Unity has them, read: as the code or the scene set them. A joint that isn't a
+// ConfigurableJoint has none: Unity's defaults
+UnityJointDriven UnityJointDrivenOf(World world, Entity joint)
+{
+    return world.Has<UnityJointDriven>(joint) ? world.Get<UnityJointDriven>(joint) : UnityJointDriven { };
+}
+
+// ...and set, each, of a ConfigurableJoint, from the next step (UnityJointDrivenSet). The numbers held as
+// the simulation's joints hold them: a NaN keeps the number the joint had, a target's part is held to a
+// million either way, a turn that isn't one keeps the joint's, a drive's spring, damper and force below 0
+// are none and an infinity the largest float, a rotationDriveMode not Slerp XYAndZ
+void UnityConfigurableSetTargetRotation(mut World world, Entity joint, quaternion value)
+{
+    if (!world.Has<UnityJointDriven>(joint))
+    {
+        return;
+    }
+    mut var driven = world.Get<UnityJointDriven>(joint);
+    driven.targetRotation = UnityDriveTurn(value, driven.targetRotation);
+    UnityJointDrivenSet(world, joint, driven);
+}
+
+void UnityConfigurableSetTargetPosition(mut World world, Entity joint, float3 value)
+{
+    if (!world.Has<UnityJointDriven>(joint))
+    {
+        return;
+    }
+    mut var driven = world.Get<UnityJointDriven>(joint);
+    driven.targetPosition = UnityDriveVector(value, driven.targetPosition);
+    UnityJointDrivenSet(world, joint, driven);
+}
+
+void UnityConfigurableSetTargetVelocity(mut World world, Entity joint, float3 value)
+{
+    if (!world.Has<UnityJointDriven>(joint))
+    {
+        return;
+    }
+    mut var driven = world.Get<UnityJointDriven>(joint);
+    driven.targetVelocity = UnityDriveVector(value, driven.targetVelocity);
+    UnityJointDrivenSet(world, joint, driven);
+}
+
+void UnityConfigurableSetTargetAngularVelocity(mut World world, Entity joint, float3 value)
+{
+    if (!world.Has<UnityJointDriven>(joint))
+    {
+        return;
+    }
+    mut var driven = world.Get<UnityJointDriven>(joint);
+    driven.targetAngularVelocity = UnityDriveVector(value, driven.targetAngularVelocity);
+    UnityJointDrivenSet(world, joint, driven);
+}
+
+void UnityConfigurableSetRotationDriveMode(mut World world, Entity joint, int value)
+{
+    if (!world.Has<UnityJointDriven>(joint))
+    {
+        return;
+    }
+    mut var driven = world.Get<UnityJointDriven>(joint);
+    driven.mode = value == 1 ? 1 : 0;
+    UnityJointDrivenSet(world, joint, driven);
+}
+
+void UnityConfigurableSetXDrive(mut World world, Entity joint, UnityJointDrive value)
+{
+    if (!world.Has<UnityJointDriven>(joint))
+    {
+        return;
+    }
+    mut var driven = world.Get<UnityJointDriven>(joint);
+    driven.xDrive = UnityDriveOf(value, driven.xDrive);
+    UnityJointDrivenSet(world, joint, driven);
+}
+
+void UnityConfigurableSetYDrive(mut World world, Entity joint, UnityJointDrive value)
+{
+    if (!world.Has<UnityJointDriven>(joint))
+    {
+        return;
+    }
+    mut var driven = world.Get<UnityJointDriven>(joint);
+    driven.yDrive = UnityDriveOf(value, driven.yDrive);
+    UnityJointDrivenSet(world, joint, driven);
+}
+
+void UnityConfigurableSetZDrive(mut World world, Entity joint, UnityJointDrive value)
+{
+    if (!world.Has<UnityJointDriven>(joint))
+    {
+        return;
+    }
+    mut var driven = world.Get<UnityJointDriven>(joint);
+    driven.zDrive = UnityDriveOf(value, driven.zDrive);
+    UnityJointDrivenSet(world, joint, driven);
+}
+
+void UnityConfigurableSetAngularXDrive(mut World world, Entity joint, UnityJointDrive value)
+{
+    if (!world.Has<UnityJointDriven>(joint))
+    {
+        return;
+    }
+    mut var driven = world.Get<UnityJointDriven>(joint);
+    driven.angularXDrive = UnityDriveOf(value, driven.angularXDrive);
+    UnityJointDrivenSet(world, joint, driven);
+}
+
+void UnityConfigurableSetAngularYZDrive(mut World world, Entity joint, UnityJointDrive value)
+{
+    if (!world.Has<UnityJointDriven>(joint))
+    {
+        return;
+    }
+    mut var driven = world.Get<UnityJointDriven>(joint);
+    driven.angularYZDrive = UnityDriveOf(value, driven.angularYZDrive);
+    UnityJointDrivenSet(world, joint, driven);
+}
+
+void UnityConfigurableSetSlerpDrive(mut World world, Entity joint, UnityJointDrive value)
+{
+    if (!world.Has<UnityJointDriven>(joint))
+    {
+        return;
+    }
+    mut var driven = world.Get<UnityJointDriven>(joint);
+    driven.slerpDrive = UnityDriveOf(value, driven.slerpDrive);
+    UnityJointDrivenSet(world, joint, driven);
+}
+
+
+// The first Joint of an object, Unity's GetComponent<Joint>(): the first entity under its that holds it by
+// a joint (as purr unity bakes a scene's, and AddComponent makes the code's), or none
+Entity UnityJointOn(World world, Entity on)
+{
+    mut var child = world.FirstChild(on);
+    while (child != default)
+    {
+        if (world.Has<Box3D.Joint>(child) && world.Get<Box3D.Joint>(child).b == on)
+        {
+            return child;
+        }
+        child = world.NextSibling(child);
+    }
+    return default;
+}

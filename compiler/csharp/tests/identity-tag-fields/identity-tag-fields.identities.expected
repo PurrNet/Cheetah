@@ -1,0 +1,41 @@
+{ "version": 1, "assembly": "Game",
+  "identities": [
+    { "name": "Guard", "class": "Guard", "file": "Guard.cs", "line": 7, "transform": false,
+      "fields": [
+        { "name": "targetTag", "key": "targetTag", "kind": "state", "serialized": true, "shape": 0, "default": "UnityEngine.Tag.Enemy", "tag": true },
+        { "name": "alarm", "key": "alarm", "kind": "state", "serialized": true, "shape": 0, "default": "UnityEngine.Tag.Alert", "tag": true },
+        { "name": "watched", "key": "watched", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "seen", "key": "seen", "kind": "state", "serialized": true, "shape": 2 },
+        { "name": "missed", "key": "missed", "kind": "state", "serialized": true, "shape": 2 },
+        { "name": "letters", "key": "letters", "kind": "state", "serialized": true, "shape": 2 }
+      ],
+      "requires": [],
+      "methods": [{ "purr": "Guard_OnTick", "method": "OnTick", "kind": "simulate", "line": 16 }],
+      "commands": [] },
+    { "name": "Target", "class": "Target", "file": "Target.cs", "line": 5, "transform": false,
+      "fields": [
+        { "name": "ticks", "key": "ticks", "kind": "state", "serialized": true, "shape": 2 }
+      ],
+      "requires": [],
+      "methods": [{ "purr": "Target_OnEarlySpawned", "method": "OnEarlySpawned", "kind": "on", "line": 10 }, { "purr": "Target_OnTick", "method": "OnTick", "kind": "simulate", "line": 15 }],
+      "commands": [] }
+  ],
+  "shapes": [
+    { "form": "string", "type": "string" },
+    { "form": "entity", "type": "Entity", "of": "Target" },
+    { "form": "number", "type": "int" }
+  ],
+  "enums": [],
+  "tags": [
+    { "tag": "Alert", "component": "UnityEngine.Tags.Alert", "name": "Alert", "set": true },
+    { "tag": "Boss", "component": "UnityEngine.Tags.Boss", "name": "Boss" },
+    { "tag": "Dead", "component": "UnityEngine.Tags.Dead", "name": "Dead", "set": true },
+    { "tag": "Enemy", "component": "UnityEngine.Tags.Enemy", "name": "Enemy", "set": true }
+  ],
+  "tag_fields": [
+    { "class": "Guard", "field": "alarm", "functions": "UnityEngine.TagFields.Guard.alarm", "declared": "Alert", "assigned": [], "reads": ["set"], "number": true },
+    { "class": "Guard", "field": "targetTag", "functions": "UnityEngine.TagFields.Guard.targetTag", "declared": "Enemy", "assigned": ["Boss", "Dead"], "reads": ["has"], "number": true }
+  ],
+  "classes": [
+    { "name": "Rules", "class": "Rules", "file": "Rules.cs", "line": 15, "methods": [{ "purr": "Rules_Setup", "method": "Setup", "kind": "on", "line": 18 }], "commands": [] }
+  ] }

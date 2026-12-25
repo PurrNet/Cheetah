@@ -1,0 +1,70 @@
+Box3D.ApplyFilters (per entity, in C)
+Box3D.AttachBoxes (per entity, in C)
+Box3D.AttachBoxesParts (per entity, in C)
+Box3D.AttachCapsules (per entity, in C)
+Box3D.AttachCapsulesParts (per entity, in C)
+Box3D.AttachHeightFields (per entity, in C)
+Box3D.AttachHeightFieldsParts (per entity, in C)
+Box3D.AttachHulls (per entity, in C)
+Box3D.AttachHullsParts (per entity, in C)
+Box3D.AttachMeshes (per entity, in C)
+Box3D.AttachMeshesParts (per entity, in C)
+Box3D.AttachSpheres (per entity, in C)
+Box3D.AttachSpheresParts (per entity, in C)
+Box3D.Begin (once)
+Box3D.BeginHistory (once)
+Box3D.BeginShapes (once, in C)
+Box3D.BreakJoints (per entity): across threads
+Box3D.CaptureHistory (per entity, in C)
+Box3D.CheckBodies (per entity, in C)
+Box3D.CheckTopology (once, in C)
+Box3D.ClearFilters (once, in C)
+Box3D.ConfigureBodies (per entity, in C)
+Box3D.ControllerApart (per entity): on one thread: it sets Box3D.CollisionFilter through its World, on any entity, and takes Box3D.CollisionFilter as a parameter: read it with 'world.Get<Box3D.CollisionFilter>(this)' in the statement that writes, or with 'world.GetPrevious<Box3D.CollisionFilter>(this)' anywhere, as the tick started
+Box3D.ControllerApartUnfiltered (per entity): across threads
+Box3D.CopyBodies (once)
+Box3D.CopyParts (once)
+Box3D.DefaultBodySettings (per entity, in C)
+Box3D.DropCopies (once)
+Box3D.DropPruned (once, in C)
+Box3D.DropTargets (per entity): across threads
+Box3D.EndHistory (once)
+Box3D.Enter (per entity, in C)
+Box3D.FilterColliders (once)
+Box3D.FilterPartsAsBodies (per entity): on one thread: it edits Box3D.CollisionFilter through its World, on any entity, and takes Box3D.CollisionFilter as a parameter: read it with 'world.Get<Box3D.CollisionFilter>(this)' in the statement that writes, or with 'world.GetPrevious<Box3D.CollisionFilter>(this)' anywhere, as the tick started
+Box3D.FilterWheelsAsBodies (per entity): across threads
+Box3D.GatherWheelParts (per entity, in C)
+Box3D.GatherWheels (per entity, in C)
+Box3D.HoldFar (per entity, in C)
+Box3D.KnowOwnBody (per entity): across threads
+Box3D.Leave (per entity, in C)
+Box3D.LookAtWheelParts (per entity, in C)
+Box3D.LookAtWheels (per entity, in C)
+Box3D.MeasureJoints (per entity): on one thread: it changes the singleton Box3D.Physics
+Box3D.MoveTargets (per entity): on one thread: it changes the singleton Box3D.Physics
+Box3D.Own (once)
+Box3D.PlaceTargets (per entity, in C)
+Box3D.PrepareParts (per entity): across threads
+Box3D.PruneShapes (once)
+Box3D.PutWheelsBack (per entity): across threads
+Box3D.ReadJoints (per entity): across threads
+Box3D.RecordParts (per entity): across threads
+Box3D.RegisterShapes (once)
+Box3D.RemoveJoints (once)
+Box3D.Report (once)
+Box3D.RollWheels (once)
+Box3D.SealHistory (once, in C)
+Box3D.Simulate (once)
+Box3D.SpendTargets (per entity): across threads
+Box3D.SynchronizeJoints (per entity): on one thread: it changes the singleton Box3D.Physics
+Box3D.TakeWheelsOff (per entity): across threads
+Box3D.TurnOff (per entity): on one thread: it changes the singleton Box3D.Physics
+Box3D.TurnOn (once)
+Box3D.Weigh (per entity, in C)
+Box3D.WriteWheelParts (per entity, in C)
+Box3D.WriteWheels (per entity, in C)
+Census_Count (per entity): across threads
+Gust_FixedUpdate (per entity): on one thread: it edits Box3D.Body through its World, on any entity, and the entity it names isn't a plain value of the row
+Magnet_FixedUpdate (per entity): on one thread: it edits Box3D.Body through its World, on any entity, and it changes text, lists or grids
+Scrap_Rust (per entity): across threads
+Updraft_FixedUpdate (per entity): on one thread: it edits Box3D.Body through its World, on any entity, and that is most of what its entities do

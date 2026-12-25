@@ -1,0 +1,8 @@
+// expect: 'PACKAGE_EXTRA' is set by purr and has no value for define to read
+// expect: check for the package with 'defined(PACKAGE_EXTRA)'
+// expect: 'PURR_0_0_OR_NEWER' is set by purr and has no value for define to read
+// expect: check the purr version with 'defined(PURR_0_0_OR_NEWER)'
+const int EXTRA = define(PACKAGE_EXTRA, 0); // In every build, the package's there or not
+const int NEW = define(PURR_0_0_OR_NEWER, 0);
+singleton Built { int extra = EXTRA; int newer = NEW; }
+scene Main { }

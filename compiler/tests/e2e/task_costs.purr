@@ -1,0 +1,97 @@
+// What tasks cost a tick, for the measure that prints it (task_costs_test.c): tasks whose handles are kept in a list,
+// and a system whose rows may start a task and don't. The host says which shape before the first tick, and how many.
+// 1, kept waiting: tasks that wait a million ticks
+// 2, kept each: tasks that add to one entity's hits every tick
+// 3, starter: rows of a system that adds to a field and starts a task under a condition that is never true
+// 4, counter: the same system with the start taken out
+// 5, sparker: the starter's system, where one row in a hundred starts its task once
+
+singleton Costs
+{
+    int shape;
+    int count;
+    bool started;
+    List<Task> kept;
+    Entity target;
+}
+
+component Hits { int hits; }
+component Starter
+{
+    int n;
+    int count;
+}
+component Counter
+{
+    int n;
+    int count;
+}
+component Sparker
+{
+    int n;
+    int count;
+}
+
+scene Main { }
+
+event(EarlySpawned) Setup(with Main, mut Costs costs)
+{
+    costs.target = Spawn(Hits { });
+}
+
+async void Waiting()
+{
+    await Wait.Ticks(1000000);
+}
+
+async void Each(Entity<Hits> target, mut World world)
+{
+    while (true)
+    {
+        await Wait.Ticks(1);
+        world.Edit<Hits>(target, hits) { hits.hits += 1; }
+    }
+}
+
+async void Spark(mut Starter starter)
+{
+    await Wait.Ticks(1);
+    starter.n += 1;
+}
+
+async void Flare(mut Sparker sparker)
+{
+    await Wait.Ticks(1);
+    sparker.n += 1;
+}
+
+system Start(mut Costs costs, mut World world)
+{
+    if (costs.started || costs.shape == 0) return;
+    costs.started = true;
+    for (var i = 0; i < costs.count; i++)
+    {
+        if (costs.shape == 1) costs.kept.Add(Waiting());
+        if (costs.shape == 2) costs.kept.Add(Each(Entity<Hits>(costs.target), world));
+        if (costs.shape == 3) Spawn(Starter { n = i });
+        if (costs.shape == 4) Spawn(Counter { n = i });
+        if (costs.shape == 5) Spawn(Sparker { n = i });
+    }
+}
+
+system Starts(mut Starter starter)
+{
+    starter.count += 1;
+    if (starter.count < 0) Spark(starter);
+}
+
+system Counts(mut Counter counter)
+{
+    counter.count += 1;
+}
+
+system Sparks(mut Sparker sparker)
+{
+    sparker.count += 1;
+    if (sparker.count == 10 && sparker.n % 100 == 0) Flare(sparker);
+}

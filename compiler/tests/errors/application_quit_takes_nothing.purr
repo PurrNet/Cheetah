@@ -1,0 +1,6 @@
+// expect: Application.Quit takes nothing, and exits with code 0: 'Application.Quit()'
+local scene Main { }
+view Menu()
+{
+    Application.Quit(1);
+}

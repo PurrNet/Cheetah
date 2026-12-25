@@ -1,0 +1,8 @@
+Wheel.h:15:2: error: PUE0003: UFrontWheel is a wheel, which has no code of its own in the match: SIMULATE is for a method of its Actor's
+   15 | 	SIMULATE() void Steer() { SetSteerAngle(30); }
+      | 	^
+      = note: write it in the ASimulatedActor that has the wheel, or in a USimulatedComponent beside it, and call the wheel there: FrontLeft->SetSteerAngle(30)
+Wheel.h:16:2: error: PUE0003: UFrontWheel is a wheel, which has no code of its own in the match: ON is for a method of its Actor's
+   16 | 	ON(Spawned) void Begin();
+      | 	^
+      = note: write it in the ASimulatedActor that has the wheel, or in a USimulatedComponent beside it, and call the wheel there: FrontLeft->SetSteerAngle(30)

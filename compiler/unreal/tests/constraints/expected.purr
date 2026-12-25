@@ -1,0 +1,820 @@
+// Generated from the project's simulated C++ by purr. Do not edit: edit the C++.
+settings { title = "constraints"; tickRate = 60; maxPlayers = 16; zUp = true; meter = 100; }
+scene Main { }
+
+component ASimulatedActor
+{
+}
+
+struct FTransform
+{
+    quaternion Rotation = quaternion.identity;
+    float3 Translation;
+    float3 Scale3D = float3(1);
+}
+
+event FConstraintBroken
+{
+    Entity Other;
+    float3 Force;
+    float3 Torque;
+}
+
+component ACargo
+{
+}
+
+component AHatch
+{
+    Entity Hinge;
+    int Ticks = 0;
+    float Angle = 0;
+    float3 Pull = float3(0);
+    float3 Bend = float3(0);
+}
+
+component AWinch
+{
+    List<Entity> Holds;
+    Entity Crate;
+    int Ticks = 0;
+    float Highest = 0;
+    float3 Pull = float3(0);
+    int Snaps = 0;
+}
+
+component AElevator
+{
+    Entity Rail;
+    int Ticks = 0;
+}
+
+component AGazer
+{
+    Entity Neck;
+    int Ticks = 0;
+}
+
+component AJoiner
+{
+    Entity Made;
+}
+
+float3 FTransform_TransformPosition(FTransform self, float3 At)
+{
+    return Math.Rotate(self.Rotation, self.Scale3D * At) + self.Translation;
+}
+
+string purrFn_Near(float3 At)
+{
+    return $"{int(UnrealRound(At.x))} {int(UnrealRound(At.y))} {int(UnrealRound(At.z))}";
+}
+
+[Tick]
+system AHatch_Swing(mut AHatch self, Transform purrPlace, Time purrTime, mut World purrWorld)
+{
+    Entity purrMe = this;
+    self.Ticks++;
+    self.Angle = UnrealConstraintAngle(purrWorld, self.Hinge, UnrealStands { who = purrMe, at = purrPlace.position, turn = Math.Mul(UnrealRotationOf(purrWorld.ParentToWorld(purrMe)), purrPlace.localRotation), scale = purrPlace.localScale }, float3(0, 0, 1));
+    if (self.Ticks == 1)
+    {
+        purrWorld.Edit<UPhysicsConstraintComponent>(self.Hinge, purrOther) { purrOther.Turns.z = 1; purrOther.Angles.z = 90; purrOther.Changed = true; }
+        purrWorld.Edit<UPhysicsConstraintComponent>(self.Hinge, purrOther) { purrOther.Slerps = false; purrOther.Changed = true; }
+        purrWorld.Edit<UPhysicsConstraintComponent>(self.Hinge, purrOther) { purrOther.Twist.Velocity = false; purrOther.Swing.Velocity = true; purrOther.Changed = true; }
+        purrWorld.Edit<UPhysicsConstraintComponent>(self.Hinge, purrOther) { UnrealPullAbout(purrOther, 0, 1e7, 0); purrOther.Changed = true; }
+        purrWorld.Edit<UPhysicsConstraintComponent>(self.Hinge, purrOther) { purrOther.AngularVelocityTarget = float3(0, 0, 0.125); purrOther.Changed = true; }
+    }
+    if (self.Ticks == 61)
+    {
+        Debug.Log($"door: after a second the door is at {double(UnrealConstraintAngle(purrWorld, self.Hinge, UnrealStands { who = purrMe, at = purrPlace.position, turn = Math.Mul(UnrealRotationOf(purrWorld.ParentToWorld(purrMe)), purrPlace.localRotation), scale = purrPlace.localScale }, float3(0, 0, 1))):F0}, twisted {double(UnrealConstraintAngle(purrWorld, self.Hinge, UnrealStands { who = purrMe, at = purrPlace.position, turn = Math.Mul(UnrealRotationOf(purrWorld.ParentToWorld(purrMe)), purrPlace.localRotation), scale = purrPlace.localScale }, float3(1, 0, 0))):F0} and bent {double(UnrealConstraintAngle(purrWorld, self.Hinge, UnrealStands { who = purrMe, at = purrPlace.position, turn = Math.Mul(UnrealRotationOf(purrWorld.ParentToWorld(purrMe)), purrPlace.localRotation), scale = purrPlace.localScale }, float3(0, 1, 0))):F0}, its edge at {purrFn_Near(FTransform_TransformPosition(FTransform { Translation = purrPlace.position, Rotation = Math.Mul(UnrealRotationOf(purrWorld.ParentToWorld(purrMe)), purrPlace.localRotation), Scale3D = purrPlace.localScale }, float3(50, 0, 0)))}");
+    }
+    if (self.Ticks == 179)
+    {
+        Box3D.Measured purrHeld1 = UnrealConstraintForce(purrWorld, self.Hinge);
+        self.Pull = purrHeld1.force * purrTime.dt;
+        self.Bend = purrHeld1.torque * purrTime.dt;
+    }
+    if (self.Ticks == 180)
+    {
+        Debug.Log($"door: it hangs by {purrFn_Near(self.Pull)}, and turns by {purrFn_Near(self.Bend / 100)}");
+    }
+    if (self.Ticks == 180)
+    {
+        Debug.Log($"door: and at {double(UnrealConstraintAngle(purrWorld, self.Hinge, UnrealStands { who = purrMe, at = purrPlace.position, turn = Math.Mul(UnrealRotationOf(purrWorld.ParentToWorld(purrMe)), purrPlace.localRotation), scale = purrPlace.localScale }, float3(0, 0, 1))):F0} at its limit, which is {(UnrealIsBroken(purrWorld, self.Hinge) ? "broken" : "whole")}");
+    }
+    if (self.Ticks == 181)
+    {
+        purrWorld.Edit<UPhysicsConstraintComponent>(self.Hinge, purrOther) { purrOther.Twist.Velocity = false; purrOther.Swing.Velocity = false; purrOther.Changed = true; }
+        purrWorld.Edit<UPhysicsConstraintComponent>(self.Hinge, purrOther) { purrOther.Twist.Position = false; purrOther.Swing.Position = true; purrOther.Changed = true; }
+        purrWorld.Edit<UPhysicsConstraintComponent>(self.Hinge, purrOther) { purrOther.OrientationTarget = UnrealRotator(float3(0, 30, 0)); purrOther.Changed = true; }
+        purrWorld.Edit<UPhysicsConstraintComponent>(self.Hinge, purrOther) { UnrealPullAbout(purrOther, 2e8, 1e8, 0); purrOther.Changed = true; }
+    }
+    if (self.Ticks == 360)
+    {
+        Debug.Log($"door: a spring has it at {double(UnrealConstraintAngle(purrWorld, self.Hinge, UnrealStands { who = purrMe, at = purrPlace.position, turn = Math.Mul(UnrealRotationOf(purrWorld.ParentToWorld(purrMe)), purrPlace.localRotation), scale = purrPlace.localScale }, float3(0, 0, 1))):F0}");
+    }
+    if (self.Ticks == 361)
+    {
+        purrWorld.Edit<UPhysicsConstraintComponent>(self.Hinge, purrOther) { purrOther.Turns.z = 1; purrOther.Angles.z = 10; purrOther.Changed = true; }
+    }
+    if (self.Ticks == 420)
+    {
+        Debug.Log($"door: a new limit at {double(UnrealConstraintAngle(purrWorld, self.Hinge, UnrealStands { who = purrMe, at = purrPlace.position, turn = Math.Mul(UnrealRotationOf(purrWorld.ParentToWorld(purrMe)), purrPlace.localRotation), scale = purrPlace.localScale }, float3(0, 0, 1))):F0}");
+    }
+    if (self.Ticks == 421)
+    {
+        UnrealBreak(purrWorld, self.Hinge);
+        Debug.Log($"door: taken off its hinge {(UnrealIsBroken(purrWorld, self.Hinge) ? 1 : 0)}, at {double(UnrealConstraintAngle(purrWorld, self.Hinge, UnrealStands { who = purrMe, at = purrPlace.position, turn = Math.Mul(UnrealRotationOf(purrWorld.ParentToWorld(purrMe)), purrPlace.localRotation), scale = purrPlace.localScale }, float3(0, 0, 1))):F0}");
+    }
+}
+
+[Tick]
+system AWinch_Work(mut AWinch self, mut Transform purrPlace, Time purrTime, mut World purrWorld)
+{
+    Entity purrMe = this;
+    self.Ticks++;
+    self.Highest = Math.Max(self.Highest, purrWorld.LocalToWorld(self.Crate).c3.xyz.z);
+    Entity First = self.Holds[0];
+    if (self.Ticks == 1)
+    {
+        Debug.Log($"crane: a crane has {self.Holds.count} constraints, and its first holds nothing: at {purrFn_Near(UnrealConstraintAt(purrWorld, First, UnrealStands { who = purrMe, at = purrPlace.position, turn = Math.Mul(UnrealRotationOf(purrWorld.ParentToWorld(purrMe)), purrPlace.localRotation), scale = purrPlace.localScale }))}, broken {(UnrealIsBroken(purrWorld, First) ? 1 : 0)}, by {((purrWorld.Parent(First) == purrMe) ? "itself" : "another")}");
+    }
+    if (self.Ticks == 60)
+    {
+        AWinch_Grip(First, self.Crate, purrMe, purrPlace, purrWorld);
+    }
+    if (self.Ticks == 61)
+    {
+        Debug.Log($"crane: held from {purrFn_Near(UnrealConstraintAt(purrWorld, First, UnrealStands { who = purrMe, at = purrPlace.position, turn = Math.Mul(UnrealRotationOf(purrWorld.ParentToWorld(purrMe)), purrPlace.localRotation), scale = purrPlace.localScale }))}, {(AWinch_IsHeld(self, purrWorld) ? 1 : 0)}");
+    }
+    if ((self.Ticks > 60) && (self.Ticks <= 120))
+    {
+        purrPlace.position = purrPlace.position + (float3(0, 0, 5));
+    }
+    if (self.Ticks == 180)
+    {
+        mut float3 Force = default;
+        mut float3 Torque = default;
+        Box3D.Measured purrHeld1 = UnrealConstraintForce(purrWorld, First);
+        Force = purrHeld1.force * purrTime.dt;
+        _ = Force;
+        Torque = purrHeld1.torque * purrTime.dt;
+        _ = Torque;
+        self.Pull = Force;
+        Debug.Log($"crane: 300 cm up at {purrFn_Near(purrWorld.LocalToWorld(self.Crate).c3.xyz)}, by {double(Force.z):F0} in a tick, {double(Math.Length(Force.xy)):F0} across");
+        purrWorld.Edit<UPhysicsConstraintComponent>(First, purrOther) { purrOther.BreakForce = (true) ? 1000 : 3.4028235e38; purrOther.Changed = true; }
+    }
+    if (self.Ticks == 200)
+    {
+        purrPlace.position = purrPlace.position + (float3(0, 0, 1));
+    }
+    if (self.Ticks == 299)
+    {
+        Debug.Log($"crane: let go of {(!AWinch_IsHeld(self, purrWorld) ? 1 : 0)}, and it lies at {purrFn_Near(purrWorld.LocalToWorld(self.Crate).c3.xyz)}");
+    }
+    if (self.Ticks == 300)
+    {
+        purrWorld.Edit<UPhysicsConstraintComponent>(First, purrOther) { purrOther.BreakForce = (false) ? 0 : 3.4028235e38; purrOther.Changed = true; }
+        purrPlace.position = purrWorld.LocalToWorld(self.Crate).c3.xyz + float3(0, 0, 150);
+        purrMe.Snap();
+        UnrealJumpBody(purrWorld, purrMe, purrPlace.position, Math.Mul(UnrealRotationOf(purrWorld.ParentToWorld(purrMe)), purrPlace.localRotation));
+        AWinch_Grip(First, self.Crate, purrMe, purrPlace, purrWorld);
+    }
+    if (self.Ticks == 301)
+    {
+        Debug.Log($"crane: held again {(AWinch_IsHeld(self, purrWorld) ? 1 : 0)}, from {purrFn_Near(UnrealConstraintAt(purrWorld, First, UnrealStands { who = purrMe, at = purrPlace.position, turn = Math.Mul(UnrealRotationOf(purrWorld.ParentToWorld(purrMe)), purrPlace.localRotation), scale = purrPlace.localScale }))}");
+    }
+    if ((self.Ticks > 301) && (self.Ticks <= 321))
+    {
+        purrPlace.position = purrPlace.position + (float3(0, 0, 5));
+    }
+    if (self.Ticks == 380)
+    {
+        Debug.Log($"crane: and up at {purrFn_Near(purrWorld.LocalToWorld(self.Crate).c3.xyz)}");
+        UnrealBreak(purrWorld, First);
+        foreach (var One in self.Holds)
+        {
+            Debug.Log($"crane: broken {(UnrealIsBroken(purrWorld, One) ? 1 : 0)}");
+        }
+    }
+    if (self.Ticks == 390)
+    {
+        UnrealHold(purrWorld, First, UnrealStands { who = purrMe, at = purrPlace.position, turn = Math.Mul(UnrealRotationOf(purrWorld.ParentToWorld(purrMe)), purrPlace.localRotation), scale = purrPlace.localScale }, purrMe, purrMe);
+    }
+    if (self.Ticks == 400)
+    {
+        AWinch_Grip(First, self.Crate, purrMe, purrPlace, purrWorld);
+    }
+    if (self.Ticks == 410)
+    {
+        purrWorld.Edit<UPhysicsConstraintComponent>(First, purrOther) { purrOther.Turns.z = 1; purrOther.Angles.z = 30; purrOther.Changed = true; }
+    }
+    if (self.Ticks == 420)
+    {
+        purrWorld.Edit<UPhysicsConstraintComponent>(First, purrOther) { purrOther.Moves.x = 0; purrOther.Reach = 0; purrOther.Changed = true; }
+    }
+    if (self.Ticks == 430)
+    {
+        Debug.Log($"crane: its settings hold nothing, and break nothing {(!UnrealIsBroken(purrWorld, First) ? 1 : 0)}");
+    }
+    mut List<Entity> Found = default;
+    Found = UnrealConstraintsOf(purrWorld, purrMe);
+    if (self.Ticks == 381)
+    {
+        Debug.Log($"crane: it has {Found.count}, the first {((UnrealConstraintOf(purrWorld, purrMe) == First) ? 1 : 0)}, and a crate's is none {(!purrWorld.Has<UPhysicsConstraintComponent>(UnrealConstraintOf(purrWorld, self.Crate)) ? 1 : 0)}");
+    }
+}
+
+void AWinch_Grip(Entity By, Entity What, Entity purrMe, Transform purrPlace, mut World purrWorld)
+{
+    UnrealPutConstraint(purrWorld, By, UnrealStands { who = purrMe, at = purrPlace.position, turn = Math.Mul(UnrealRotationOf(purrWorld.ParentToWorld(purrMe)), purrPlace.localRotation), scale = purrPlace.localScale }, (purrPlace.position + purrWorld.LocalToWorld(What).c3.xyz) / 2);
+    UnrealHold(purrWorld, By, UnrealStands { who = purrMe, at = purrPlace.position, turn = Math.Mul(UnrealRotationOf(purrWorld.ParentToWorld(purrMe)), purrPlace.localRotation), scale = purrPlace.localScale }, What, purrMe);
+}
+
+bool AWinch_IsHeld(AWinch self, World purrWorld)
+{
+    return (self.Holds.count > 0) && !UnrealIsBroken(purrWorld, self.Holds[0]);
+}
+
+event(FConstraintBroken) AWinch_Snapped(mut AWinch self)
+{
+    self.Snaps++;
+    Debug.Log($"crane: heard it break at {self.Ticks}");
+}
+
+[Tick]
+system AElevator_Ride(mut AElevator self, Transform purrPlace, mut World purrWorld)
+{
+    self.Ticks++;
+    if (self.Ticks == 1)
+    {
+        purrWorld.Edit<UPhysicsConstraintComponent>(self.Rail, purrOther) { purrOther.Moves.z = 1; purrOther.Reach = 200; purrOther.Changed = true; }
+        purrWorld.Edit<UPhysicsConstraintComponent>(self.Rail, purrOther) { purrOther.AlongX.Position = false; purrOther.AlongY.Position = false; purrOther.AlongZ.Position = true; purrOther.Changed = true; }
+        purrWorld.Edit<UPhysicsConstraintComponent>(self.Rail, purrOther) { purrOther.AlongX.Velocity = false; purrOther.AlongY.Velocity = false; purrOther.AlongZ.Velocity = true; purrOther.Changed = true; }
+        purrWorld.Edit<UPhysicsConstraintComponent>(self.Rail, purrOther) { UnrealPullAlong(purrOther, 4e5, 1e5, 0); purrOther.Changed = true; }
+        purrWorld.Edit<UPhysicsConstraintComponent>(self.Rail, purrOther) { purrOther.PositionTarget = float3(0, 0, 150); purrOther.Changed = true; }
+    }
+    if (self.Ticks == 180)
+    {
+        Debug.Log($"lift: the lift is at {purrFn_Near(purrPlace.position)}");
+    }
+    if (self.Ticks == 181)
+    {
+        purrWorld.Edit<UPhysicsConstraintComponent>(self.Rail, purrOther) { purrOther.PositionTarget = float3(0, 0, -230); purrOther.Changed = true; }
+    }
+    if (self.Ticks == 400)
+    {
+        Debug.Log($"lift: and at the end of its rail at {purrFn_Near(purrPlace.position)}");
+    }
+    if (self.Ticks == 401)
+    {
+        purrWorld.Edit<UPhysicsConstraintComponent>(self.Rail, purrOther) { purrOther.Moves.z = 2; purrOther.Reach = 0; purrOther.Changed = true; }
+    }
+    if (self.Ticks == 460)
+    {
+        Debug.Log($"lift: and locked where it was made at {purrFn_Near(purrPlace.position)}");
+    }
+}
+
+[Tick]
+system AGazer_Look(mut AGazer self, Transform purrPlace, mut World purrWorld)
+{
+    Entity purrMe = this;
+    self.Ticks++;
+    if (self.Ticks == 1)
+    {
+        purrWorld.Edit<UPhysicsConstraintComponent>(self.Neck, purrOther) { purrOther.Turns.z = 0; purrOther.Angles.z = 0; purrOther.Changed = true; }
+        purrWorld.Edit<UPhysicsConstraintComponent>(self.Neck, purrOther) { purrOther.Turns.y = 0; purrOther.Angles.y = 0; purrOther.Changed = true; }
+        purrWorld.Edit<UPhysicsConstraintComponent>(self.Neck, purrOther) { purrOther.Turns.x = 0; purrOther.Angles.x = 0; purrOther.Changed = true; }
+        purrWorld.Edit<UPhysicsConstraintComponent>(self.Neck, purrOther) { purrOther.Slerps = true; purrOther.Changed = true; }
+        purrWorld.Edit<UPhysicsConstraintComponent>(self.Neck, purrOther) { purrOther.Slerp.Position = true; purrOther.Changed = true; }
+        purrWorld.Edit<UPhysicsConstraintComponent>(self.Neck, purrOther) { purrOther.Slerp.Velocity = true; purrOther.Changed = true; }
+        purrWorld.Edit<UPhysicsConstraintComponent>(self.Neck, purrOther) { purrOther.AcceleratesAbout = true; purrOther.Changed = true; }
+        purrWorld.Edit<UPhysicsConstraintComponent>(self.Neck, purrOther) { UnrealPullAbout(purrOther, 100, 20, 0); purrOther.Changed = true; }
+    }
+    if ((self.Ticks == 1) || (self.Ticks == 200))
+    {
+        purrWorld.Edit<UPhysicsConstraintComponent>(self.Neck, purrOther) { purrOther.OrientationTarget = UnrealRotator((self.Ticks == 1) ? float3(20, 40, 0) : float3(0, -60, 10)); purrOther.Changed = true; }
+    }
+    if ((self.Ticks == 199) || (self.Ticks == 400))
+    {
+        float3 Is = UnrealDegrees(Math.Mul(UnrealRotationOf(purrWorld.ParentToWorld(purrMe)), purrPlace.localRotation));
+        Debug.Log($"head: the head looks {double(Is.x):F0} up, {double(Is.y):F0} round and {double(Is.z):F0} over");
+    }
+    if (self.Ticks == 410)
+    {
+        purrWorld.Edit<UPhysicsConstraintComponent>(self.Neck, purrOther) { purrOther.Turns.x = 2; purrOther.Angles.x = 0; purrOther.Changed = true; }
+    }
+    if (self.Ticks == 420)
+    {
+        purrWorld.Edit<UPhysicsConstraintComponent>(self.Neck, purrOther) { purrOther.Slerps = false; purrOther.Changed = true; }
+    }
+    if (self.Ticks == 430)
+    {
+        purrWorld.Edit<UPhysicsConstraintComponent>(self.Neck, purrOther) { purrOther.Twist.Velocity = true; purrOther.Swing.Velocity = false; purrOther.Changed = true; }
+    }
+    if (self.Ticks == 440)
+    {
+        purrWorld.Edit<UPhysicsConstraintComponent>(self.Neck, purrOther) { purrOther.Slerps = true; purrOther.Changed = true; }
+        purrWorld.Edit<UPhysicsConstraintComponent>(self.Neck, purrOther) { purrOther.Slerp.Position = false; purrOther.Changed = true; }
+        purrWorld.Edit<UPhysicsConstraintComponent>(self.Neck, purrOther) { purrOther.Slerp.Velocity = false; purrOther.Changed = true; }
+    }
+}
+
+event(Spawned) AJoiner_Make(mut AJoiner self, Transform purrPlace, World purrWorld)
+{
+    Entity purrMe = this;
+    self.Made = Spawn(Class_AHatch, Transform { localPosition = purrPlace.position, localRotation = Math.Mul(UnrealRotationOf(purrWorld.ParentToWorld(purrMe)), purrPlace.localRotation) });
+}
+
+event(EarlySpawned) UnrealPhysics(with Main, mut Box3D.Physics physics)
+{
+    physics.gravity = float3(0, 0, -980);
+    physics.contactSpeed = 300;
+    physics.bounceSpeed = 100;
+    physics.hitSpeed = 100;
+}
+
+// Box3D in Unreal's units, a meter 100 of them, told before each step. As the match starts nothing calls C, so that every
+// machine of a Consensus room may start the same one
+[Before(Box3D.PhysicsStages.Step)]
+system UnrealUnits() { Box3D.UseLengthUnits(100); }
+
+event(EarlySpawned) UnrealPlaceBody(mut Box3D.Body body, Transform at)
+{
+    body.position = at.localPosition;
+    body.rotation = at.localRotation;
+}
+
+// One that code moved is put there, and a kinematic one goes there over the step, pushing what's in its way
+// Not in a tick the time scale gives no physics step: what code moved goes its whole way in the next that has one
+[FixedStep, Before(Box3D.PhysicsStages.Step)]
+system UnrealToBody(Box3D.Body body, mut Box3D.Target target, Transform at)
+{
+    if (at.localPosition != body.position)
+    {
+        target.position = at.localPosition;
+        target.moves = true;
+    }
+    if (at.localRotation.value != body.rotation.value)
+    {
+        target.rotation = at.localRotation;
+        target.turns = true;
+    }
+}
+
+// The step's last system: every method after the step finds its Actor there
+[FixedStep, Stage(Box3D.PhysicsStages.Step, 1000)]
+system UnrealFromBody(Box3D.Body body, mut Transform at)
+{
+    if (body.position != at.localPosition) at.localPosition = body.position;
+    if (body.rotation.value != at.localRotation.value) at.localRotation = body.rotation;
+}
+
+// A UPurrWheelComponent, on the entity of its own that is its Actor's child: `Which` of its Actor's it is, how its
+// component is turned, and what its lengths and its place are times what Unreal calls them
+component UPurrWheelComponent { long Which; quaternion Turn = quaternion.identity; float Scale = 1; float3 Size = float3(1, 1, 1); }
+
+// How far it goes up from where it rests
+float UnrealRaiseOf(Box3D.Wheel wheel) { return wheel.suspensionDistance * (1 - wheel.targetPosition); }
+
+// Box3D says it to both of the two. Each that's an Actor hears of it, and of the other where that is one
+event(Box3D.JointBroke heard) UnrealBroke(World world, with ASimulatedActor)
+{
+    this.Send(FConstraintBroken { Other = world.Has<ASimulatedActor>(heard.other) ? heard.other : default, Force = heard.force, Torque = heard.torque });
+}
+
+// One of a constraint's motors, as Unreal has it: which of its two pull, and how hard
+struct UnrealMotor { bool Position; bool Velocity; float Stiffness; float Damping; float MaxForce; }
+
+// A Physics Constraint, on the entity of its own that is its Actor's child: `Which` of its Actor's it is, its place on it,
+// and its settings as Unreal has them. Moves along x, y and z, and Turns about x (Twist), y (Swing 2) and z (Swing 1): 0 is
+// free, 1 limited, 2 locked
+[Before(Box3D.PhysicsStages.Step)]
+component UPhysicsConstraintComponent
+{
+    long Which;
+    float3 Offset;
+    quaternion Turn = quaternion.identity;
+    int3 Moves = int3(2, 2, 2);
+    float Reach;
+    int3 Turns = int3(2, 2, 2);
+    float3 Angles;
+    UnrealMotor AlongX;
+    UnrealMotor AlongY;
+    UnrealMotor AlongZ;
+    float3 PositionTarget;
+    float3 VelocityTarget;
+    UnrealMotor Twist;
+    UnrealMotor Swing;
+    UnrealMotor Slerp;
+    quaternion OrientationTarget = quaternion.identity;
+    float3 AngularVelocityTarget;
+    float4 Scales = float4(1, 1, 1.5, 1.5); // What the engine's settings make of a stiffness and a damping, along and about
+    bool AcceleratesAlong;
+    bool AcceleratesAbout;
+    bool Slerps;
+    bool Collides = true;
+    bool Holds;   // It has been given the two it holds
+    bool Broken;  // BreakConstraint
+    bool Changed; // ...since its joint was made
+    byte Kind;    // What its joint is
+    byte Wrong;   // Why it has none, or a motor that turns nothing, which was said
+    float BreakForce = 3.4028235e38;
+    float BreakTorque = 3.4028235e38;
+    Entity First;  // Unreal's first Actor, Box3D's b, and its second. None is the world
+    Entity Second;
+    float3 OnFirst; // The constraint's place and turn on each as it was given them
+    float3 OnSecond;
+    quaternion TurnFirst = quaternion.identity;
+    quaternion TurnSecond = quaternion.identity;
+    Entity Joint;
+}
+
+// Where an Actor stands: the one whose method asks, as that has left it so far
+struct UnrealStands { Entity who; float3 at; quaternion turn = quaternion.identity; float3 scale = float3(1, 1, 1); }
+
+UnrealStands UnrealStandsAt(World world, Entity e, UnrealStands self)
+{
+    if (e != default && e == self.who) return self;
+    if (!world.Has<Transform>(e)) return UnrealStands { };
+    float4x4 on = world.LocalToWorld(e);
+    return UnrealStands { who = e, at = on.c3.xyz, turn = UnrealRotationOf(on), scale = float3(Math.Length(on.c0.xyz), Math.Length(on.c1.xyz), Math.Length(on.c2.xyz)) };
+}
+
+Entity UnrealConstraintOf(World world, Entity on)
+{
+    for (var e = world.FirstChild(on); e != default; e = world.NextSibling(e))
+        if (world.Has<UPhysicsConstraintComponent>(e)) return e;
+    return default;
+}
+
+List<Entity> UnrealConstraintsOf(World world, Entity on)
+{
+    mut List<Entity> found = [];
+    for (var e = world.FirstChild(on); e != default; e = world.NextSibling(e))
+        if (world.Has<UPhysicsConstraintComponent>(e)) found.Add(e);
+    return found;
+}
+
+float3 UnrealConstraintAt(World world, Entity e, UnrealStands self)
+{
+    var on = UnrealStandsAt(world, world.Parent(e), self);
+    return on.at + Math.Rotate(on.turn, world.Get<UPhysicsConstraintComponent>(e).Offset * on.scale);
+}
+
+quaternion UnrealConstraintTurn(World world, Entity e, UnrealStands self)
+{
+    return Math.Mul(UnrealStandsAt(world, world.Parent(e), self).turn, world.Get<UPhysicsConstraintComponent>(e).Turn);
+}
+
+void UnrealPutConstraint(mut World world, Entity e, UnrealStands self, float3 at)
+{
+    var on = UnrealStandsAt(world, world.Parent(e), self);
+    float3 to = Box3D.PointOn(on.at, on.turn, at);
+    world.Edit<UPhysicsConstraintComponent>(e, its) { its.Offset = float3(on.scale.x == 0 ? 0 : to.x / on.scale.x, on.scale.y == 0 ? 0 : to.y / on.scale.y, on.scale.z == 0 ? 0 : to.z / on.scale.z); }
+}
+
+void UnrealTurnConstraint(mut World world, Entity e, UnrealStands self, quaternion turn)
+{
+    var on = UnrealStandsAt(world, world.Parent(e), self);
+    world.Edit<UPhysicsConstraintComponent>(e, its) { its.Turn = Math.Normalize(Math.Mul(Math.Inverse(on.turn), turn)); }
+}
+
+// It holds these two from where they are now, its joint made anew as the tick's code ends. None: the one it had
+void UnrealHold(mut World world, Entity e, UnrealStands self, Entity first, Entity second)
+{
+    if (!world.TryGet<UPhysicsConstraintComponent>(e, out var was)) return;
+    Entity b = first == default ? was.First : first;
+    Entity a = second == default ? was.Second : second;
+    float3 at = UnrealConstraintAt(world, e, self);
+    quaternion turn = UnrealConstraintTurn(world, e, self);
+    var onFirst = UnrealStandsAt(world, b, self);
+    var onSecond = UnrealStandsAt(world, a, self);
+    if (world.Has<Box3D.Joint>(was.Joint)) was.Joint.Destroy();
+    world.Edit<UPhysicsConstraintComponent>(e, its)
+    {
+        its.First = b;
+        its.Second = a;
+        its.OnFirst = Box3D.PointOn(onFirst.at, onFirst.turn, at);
+        its.OnSecond = Box3D.PointOn(onSecond.at, onSecond.turn, at);
+        its.TurnFirst = Math.Normalize(Math.Mul(Math.Inverse(onFirst.turn), turn));
+        its.TurnSecond = Math.Normalize(Math.Mul(Math.Inverse(onSecond.turn), turn));
+        its.Joint = default;
+        its.Holds = true;
+        its.Broken = false;
+        its.Changed = true;
+    }
+}
+
+void UnrealBreak(mut World world, Entity e)
+{
+    Expected(e);
+    if (!world.TryGet<UPhysicsConstraintComponent>(e, out var was)) return;
+    if (world.Has<Box3D.Joint>(was.Joint)) was.Joint.Destroy();
+    world.Edit<UPhysicsConstraintComponent>(e, its) { its.Joint = default; its.Holds = false; its.Broken = true; }
+}
+
+bool UnrealIsBroken(World world, Entity e)
+{
+    Expected(e);
+    return world.TryGet<UPhysicsConstraintComponent>(e, out var its) && (its.Broken || (its.Joint != default && !world.Has<Box3D.Joint>(its.Joint)));
+}
+
+// How its first Actor is turned from its second, along its own axes: Unreal's twist about x, and its swings
+float UnrealConstraintAngle(World world, Entity e, UnrealStands self, float3 about)
+{
+    Expected(e);
+    if (!world.TryGet<UPhysicsConstraintComponent>(e, out var its) || !world.Has<Box3D.Joint>(its.Joint)) return 0;
+    quaternion first = Math.Mul(UnrealStandsAt(world, its.First, self).turn, its.TurnFirst);
+    quaternion second = Math.Mul(UnrealStandsAt(world, its.Second, self).turn, its.TurnSecond);
+    return Box3D.TurnAbout(second, first, about);
+}
+
+Box3D.Measured UnrealConstraintForce(World world, Entity e)
+{
+    Expected(e);
+    if (world.TryGet<UPhysicsConstraintComponent>(e, out var its) && world.TryGet<Box3D.Measured>(its.Joint, out var measured)) return measured;
+    return Box3D.Measured { };
+}
+
+// What a joint takes of a number: at most 1e12, and 0 for what is none
+float UnrealJointNumber(float x) { return x >= -1e12 ? Math.Min(x, 1e12) : x < 0 ? -1e12 : 0; }
+float UnrealJointPull(bool on, float x, float by) { return on && x > 0 ? Math.Min(x * by, 1e12) : 0; }
+float3 UnrealJointVector(float3 v) { return float3(UnrealJointNumber(v.x), UnrealJointNumber(v.y), UnrealJointNumber(v.z)); }
+
+int UnrealWay(int3 v, int axis) { return axis == 0 ? v.x : axis == 1 ? v.y : v.z; }
+float UnrealAxis(float3 v, int axis) { return axis == 0 ? v.x : axis == 1 ? v.y : v.z; }
+
+// SetLinearDriveParams and SetAngularDriveParams: how hard each of its motors pulls
+void UnrealPull(mut UnrealMotor motor, float stiffness, float damping, float most) { motor.Stiffness = stiffness; motor.Damping = damping; motor.MaxForce = most; }
+void UnrealPullAlong(mut UPhysicsConstraintComponent its, float stiffness, float damping, float most)
+{
+    UnrealPull(its.AlongX, stiffness, damping, most);
+    UnrealPull(its.AlongY, stiffness, damping, most);
+    UnrealPull(its.AlongZ, stiffness, damping, most);
+}
+void UnrealPullAbout(mut UPhysicsConstraintComponent its, float stiffness, float damping, float most)
+{
+    UnrealPull(its.Twist, stiffness, damping, most);
+    UnrealPull(its.Swing, stiffness, damping, most);
+    UnrealPull(its.Slerp, stiffness, damping, most);
+}
+
+// Which of Box3D's joints holds as it does, and along or about which of its axes: 1 holds the
+// two as they are, 2 slides, 3 turns about one axis, 4 about all, 5 holds nothing. Else why there's none
+byte UnrealJointKind(UPhysicsConstraintComponent its, out int axis, out byte wrong)
+{
+    axis = 0;
+    wrong = 0;
+    mut int moves = 0;
+    mut int turns = 0;
+    mut int free = 0;
+    for (int i = 0; i < 3; i++)
+    {
+        if (UnrealWay(its.Moves, i) == 0 || (UnrealWay(its.Moves, i) == 1 && its.Reach > 0))
+        {
+            moves += 1;
+            axis = i;
+            if (UnrealWay(its.Moves, i) == 0) free += 1;
+        }
+        if (UnrealWay(its.Turns, i) != 2) turns += 1;
+        if (UnrealWay(its.Turns, i) == 0) free += 1;
+    }
+    if (free == 6)
+    {
+        if (its.AlongX.Position || its.AlongX.Velocity || its.AlongY.Position || its.AlongY.Velocity || its.AlongZ.Position || its.AlongZ.Velocity
+            || its.Twist.Position || its.Twist.Velocity || its.Swing.Position || its.Swing.Velocity || its.Slerp.Position || its.Slerp.Velocity) wrong = 1;
+        return 5;
+    }
+    if (moves > 1 || (moves == 1 && turns > 0)) wrong = 2;
+    if (moves > 0) return 2;
+    if (turns == 0) return 1;
+    if (turns == 1)
+    {
+        axis = its.Turns.x != 2 ? 0 : its.Turns.y != 2 ? 1 : 2;
+        return 3;
+    }
+    if (its.Turns.y != its.Turns.z || (its.Turns.y == 1 && Math.Abs(its.Angles.y - its.Angles.z) > 0.0001)) wrong = 3;
+    return 4;
+}
+
+// How its joint's axes turn from the constraint's: Box3D slides along its x and turns about its z
+quaternion UnrealJointFrame(byte kind, int axis)
+{
+    float HALF = 0.70710678;
+    if (kind == 2) return axis == 0 ? quaternion.identity : axis == 1 ? quaternion(0, 0, HALF, HALF) : quaternion(0, -HALF, 0, HALF);
+    if (kind == 4 || (kind == 3 && axis == 0)) return quaternion(0, HALF, 0, HALF);
+    return kind == 3 && axis == 1 ? quaternion(-HALF, 0, 0, HALF) : quaternion.identity;
+}
+
+Box3D.Joint UnrealJointOf(UPhysicsConstraintComponent its, quaternion frame, Entity a, Entity b)
+{
+    mut float3 onA = its.OnSecond;
+    mut float3 onB = its.OnFirst;
+    if (its.Turns == int3(2, 2, 2) && its.BreakTorque >= 3.4e38)
+    {
+        // What can't turn is held the same from anywhere, and stiffest from where it is: not at the end of a long arm
+        float3 first = Math.Rotate(Math.Inverse(its.TurnFirst), -its.OnFirst);
+        float3 second = Math.Rotate(Math.Inverse(its.TurnSecond), -its.OnSecond);
+        float3 to = its.Second == default ? first : its.First == default ? second : (first + second) * 0.5;
+        onA = onA + Math.Rotate(its.TurnSecond, to);
+        onB = onB + Math.Rotate(its.TurnFirst, to);
+    }
+    return Box3D.Joint { a = a, b = b, anchorA = onA, anchorB = onB, rotationA = Math.Normalize(Math.Mul(its.TurnSecond, frame)), rotationB = Math.Normalize(Math.Mul(its.TurnFirst, frame)),
+        collideConnected = its.Collides };
+}
+
+UnrealMotor UnrealSlides(UPhysicsConstraintComponent its, int axis) { return axis == 0 ? its.AlongX : axis == 1 ? its.AlongY : its.AlongZ; }
+
+Box3D.PrismaticJoint UnrealSlider(UPhysicsConstraintComponent its, int axis)
+{
+    float reach = UnrealJointNumber(its.Reach);
+    return Box3D.PrismaticJoint { enableLimit = UnrealWay(its.Moves, axis) == 1, lowerTranslation = -reach, upperTranslation = reach,
+        targetTranslation = UnrealSlides(its, axis).Position ? UnrealJointNumber(UnrealAxis(its.PositionTarget, axis)) : 0 };
+}
+
+// Its drive: a SLERP one takes every axis free, and does nothing otherwise, as in Unreal
+Box3D.JointDrive UnrealDrive(UPhysicsConstraintComponent its, byte kind, int axis, quaternion frame)
+{
+    if (kind == 2)
+    {
+        var one = UnrealSlides(its, axis);
+        return Box3D.JointDrive { stiffness = UnrealJointPull(one.Position, one.Stiffness, its.Scales.x), damping = UnrealJointPull(one.Velocity, one.Damping, its.Scales.y),
+            maxForce = one.MaxForce > 0 ? UnrealJointNumber(one.MaxForce) : 1e12, speed = one.Velocity ? UnrealJointNumber(UnrealAxis(its.VelocityTarget, axis)) : 0, acceleration = its.AcceleratesAlong };
+    }
+    bool twists = its.Turns.x != 2;
+    if (kind < 3 || kind > 4 || (its.Slerps && (kind == 3 || !twists))) return Box3D.JointDrive { };
+    float3 speed = Math.Rotate(Math.Inverse(frame), UnrealJointVector(its.AngularVelocityTarget * (2 * Math.PI)));
+    var bends = its.Slerps ? its.Slerp : kind == 3 && axis == 0 ? its.Twist : its.Swing;
+    var turns = its.Slerps ? its.Slerp : its.Twist;
+    mut var drive = Box3D.JointDrive { stiffness = UnrealJointPull(bends.Position, bends.Stiffness, its.Scales.z), damping = UnrealJointPull(bends.Velocity, bends.Damping, its.Scales.w),
+        maxForce = bends.MaxForce > 0 ? UnrealJointNumber(bends.MaxForce) : 1e12, acceleration = its.AcceleratesAbout };
+    if (kind == 3)
+    {
+        if (bends.Velocity) drive.speed = speed.z;
+        return drive;
+    }
+    if (twists)
+    {
+        drive.twistStiffness = UnrealJointPull(turns.Position, turns.Stiffness, its.Scales.z);
+        drive.twistDamping = UnrealJointPull(turns.Velocity, turns.Damping, its.Scales.w);
+        if (turns.MaxForce > 0) drive.twistMaxForce = UnrealJointNumber(turns.MaxForce);
+    }
+    // Twist and Swing's speed is about what turns, and SLERP's about what it turns from
+    if (bends.Velocity || (twists && turns.Velocity)) drive.velocity = its.Slerps ? speed : float3(speed.x, speed.y, 0);
+    if (!its.Slerps && twists && turns.Velocity) drive.speed = speed.z;
+    return drive;
+}
+
+quaternion UnrealJointTarget(UPhysicsConstraintComponent its, quaternion frame)
+{
+    return Math.Normalize(Math.Mul(Math.Mul(Math.Inverse(frame), its.OrientationTarget), frame));
+}
+
+Box3D.RevoluteJoint UnrealHinge(UPhysicsConstraintComponent its, int axis, quaternion frame)
+{
+    float most = Math.Radians(Math.Clamp(UnrealJointNumber(UnrealAxis(its.Angles, axis)), 0, 180));
+    bool pulls = !its.Slerps && (axis == 0 ? its.Twist.Position : its.Swing.Position);
+    quaternion to = UnrealJointTarget(its, frame);
+    return Box3D.RevoluteJoint { enableLimit = UnrealWay(its.Turns, axis) == 1, lowerAngle = -most, upperAngle = most, targetAngle = pulls ? 2 * Math.Atan2(to.value.z, to.value.w) : 0 };
+}
+
+Box3D.SphericalJoint UnrealBall(UPhysicsConstraintComponent its, quaternion frame)
+{
+    float most = its.Turns.x == 2 ? 0 : Math.Radians(Math.Clamp(UnrealJointNumber(its.Angles.x), 0, 180));
+    bool pulls = its.Slerps ? its.Slerp.Position : its.Swing.Position || its.Twist.Position;
+    return Box3D.SphericalJoint { enableConeLimit = its.Turns.y == 1, coneAngle = Math.Radians(Math.Max(UnrealJointNumber(its.Angles.y), 0)),
+        enableTwistLimit = its.Turns.x != 0, lowerTwistAngle = -most, upperTwistAngle = most, targetRotation = pulls ? UnrealJointTarget(its, frame) : quaternion.identity };
+}
+
+// Why its angular motors turn nothing where one of them is on, as Unreal's don't either
+bool UnrealPulls(UnrealMotor motor) { return (motor.Position && motor.Stiffness > 0) || (motor.Velocity && motor.Damping > 0); }
+int UnrealIdle(UPhysicsConstraintComponent its)
+{
+    bool twists = its.Turns.x != 2;
+    bool bends = its.Turns.y != 2 || its.Turns.z != 2;
+    bool own = UnrealPulls(its.Twist) || UnrealPulls(its.Swing);
+    bool slerp = UnrealPulls(its.Slerp);
+    if (!own && !slerp) return 0;
+    if (its.Slerps && !slerp) return 6;
+    if (!its.Slerps && !own) return 7;
+    if (its.Slerps) return twists && its.Turns.y != 2 && its.Turns.z != 2 ? 0 : 8;
+    return (twists && UnrealPulls(its.Twist)) || (bends && UnrealPulls(its.Swing)) ? 0 : 9;
+}
+
+// Why a constraint holds nothing, or is turned by nothing, for whoever is making the game
+void UnrealSayWrong(World world, Entity e, int why)
+{
+    float3 at = UnrealConstraintAt(world, e, UnrealStands { });
+    if (why > 5)
+    {
+        string how = why == 6 ? "it's one of Twist and Swing, and the Angular Drive Mode is SLERP, as it is in Unreal until it's set. Call SetAngularDriveMode(EAngularDriveMode::TwistAndSwing)"
+            : why == 7 ? "it's a SLERP one, and the Angular Drive Mode is Twist and Swing. Call SetAngularDriveMode(EAngularDriveMode::SLERP)"
+            : why == 8 ? "a SLERP motor turns only what no Angular Limit locks. Unlock all three, or use Twist's and Swing's with SetAngularDriveMode(EAngularDriveMode::TwistAndSwing)"
+            : "it turns about an axis that is locked. Twist's is about X, and Swing's about Y (Swing 2) and Z (Swing 1)";
+        Debug.Log($"The Physics Constraint at {at.x:F0}, {at.y:F0}, {at.z:F0} has a motor that turns nothing: {how}.");
+        return;
+    }
+    string what = why == 1 ? "everything about it is free, and the match has motors only on what is held otherwise. Lock all of its Linear Limits, or all but one and every Angular Limit"
+        : why == 2 ? "it lets its Actors move along more than one axis, or move and turn. Lock all of its Linear Limits, or all but one and every Angular Limit"
+        : why == 3 ? "its two swings differ. Give Swing 1 and Swing 2 the same motion and the same limit, or lock all of its Angular Limits but one"
+        : why == 4 ? "one of the Actors it was given has no body. Give that a Purr Body and collision"
+        : "it was given one Actor for both of its ends, or none for either. Give SetConstrainedComponents a component of each of two Actors, or nullptr for one that is the world";
+    Debug.Log($"The Physics Constraint at {at.x:F0}, {at.y:F0}, {at.z:F0} holds nothing: {what}.");
+}
+
+// What code changed of it since the last step, on its joint
+[Before(Box3D.PhysicsStages.Step)]
+system UnrealConstraints(mut UPhysicsConstraintComponent its, mut World world)
+{
+    if (!its.Changed) return;
+    its.Changed = false;
+    if (!its.Holds || (its.Joint != default && !world.Has<Box3D.Joint>(its.Joint))) return; // It holds nothing yet, or broke
+    byte kind = UnrealJointKind(its, out var axis, out var why);
+    mut byte wrong = why;
+    if ((its.First != default && !world.Has<Box3D.Body>(its.First)) || (its.Second != default && !world.Has<Box3D.Body>(its.Second))) wrong = 4;
+    if (its.First == its.Second) wrong = 5;
+    mut byte said = wrong;
+    if (wrong == 0 && (kind == 3 || kind == 4)) said = byte(UnrealIdle(its));
+    if (said != 0 && said != its.Wrong) UnrealSayWrong(world, this, said);
+    its.Wrong = said;
+    if (its.Joint != default && (wrong != 0 || kind != its.Kind))
+    {
+        its.Joint.Destroy();
+        its.Joint = default;
+    }
+    if (wrong != 0) return;
+    its.Kind = kind;
+    quaternion frame = UnrealJointFrame(kind, axis);
+    var joint = UnrealJointOf(its, frame, its.Second == default ? this : its.Second, its.First == default ? this : its.First);
+    var breaks = Box3D.Measured { breakForce = its.BreakForce, breakTorque = its.BreakTorque };
+    if (its.Joint == default)
+    {
+        if (kind == 1) its.Joint = Spawn(joint, breaks, Box3D.WeldJoint { });
+        else if (kind == 2) its.Joint = Spawn(joint, breaks, UnrealSlider(its, axis), UnrealDrive(its, kind, axis, frame));
+        else if (kind == 3) its.Joint = Spawn(joint, breaks, UnrealHinge(its, axis, frame), UnrealDrive(its, kind, axis, frame));
+        else if (kind == 4) its.Joint = Spawn(joint, breaks, UnrealBall(its, frame), UnrealDrive(its, kind, axis, frame));
+        else its.Joint = Spawn(joint, breaks, Box3D.FilterJoint { });
+        return;
+    }
+    Entity on = its.Joint;
+    world.Edit<Box3D.Joint>(on, now)
+    {
+        now.anchorA = joint.anchorA;
+        now.anchorB = joint.anchorB;
+        now.rotationA = joint.rotationA;
+        now.rotationB = joint.rotationB;
+        now.collideConnected = joint.collideConnected;
+    }
+    world.Edit<Box3D.Measured>(on, now)
+    {
+        now.breakForce = its.BreakForce;
+        now.breakTorque = its.BreakTorque;
+    }
+    if (kind == 2) world.Edit<Box3D.PrismaticJoint>(on, now) { now = UnrealSlider(its, axis); }
+    if (kind == 3) world.Edit<Box3D.RevoluteJoint>(on, now) { now = UnrealHinge(its, axis, frame); }
+    if (kind == 4) world.Edit<Box3D.SphericalJoint>(on, now) { now = UnrealBall(its, frame); }
+    if (kind > 1 && kind < 5) world.Edit<Box3D.JointDrive>(on, now) { now = UnrealDrive(its, kind, axis, frame); }
+}
+
+// One that its class has hold its own Actor
+event(EarlySpawned) UnrealHoldMade(UPhysicsConstraintComponent its, mut World world)
+{
+    if (its.Holds) UnrealHold(world, this, UnrealStands { }, default, default);
+}
+
+quaternion UnrealRotationOf(float4x4 m) { return quaternion.LookRotation(m.c2.xyz, m.c1.xyz); }
+// Its body, where it has one, there already, so that it isn't sent there over the step
+void UnrealJumpBody(mut World world, Entity e, float3 at, quaternion turn)
+{
+    if (!world.Has<Box3D.Body>(e)) return;
+    world.Edit<Box3D.Body>(e, body)
+    {
+        body.position = at;
+        body.rotation = turn;
+    }
+}
+
+float UnrealRound(float x) { return Math.Floor(x + 0.5); } // A half up: Math.Round takes it to the even one
+float UnrealUnwindDegrees(float a) { return a >= -180.0 && a <= 180.0 ? a : a - 360.0 * Math.Round(a / 360.0); }
+quaternion UnrealRotator(float3 turn) // FRotator::Quaternion: its pitch, yaw and roll are x, y and z
+{
+    float3 half = turn * 0.008726646;
+    float sp = Math.Sin(half.x); float cp = Math.Cos(half.x);
+    float sy = Math.Sin(half.y); float cy = Math.Cos(half.y);
+    float sr = Math.Sin(half.z); float cr = Math.Cos(half.z);
+    return quaternion(cr * sp * sy - sr * cp * cy, -cr * sp * cy - sr * cp * sy, cr * cp * sy - sr * sp * cy, cr * cp * cy + sr * sp * sy);
+}
+float3 UnrealDegrees(quaternion turn) // FQuat::Rotator: its pitch, yaw and roll
+{
+    float4 q = turn.value;
+    float up = q.z * q.x - q.w * q.y;
+    if (Math.Abs(up) > 0.4999995)
+    {
+        float side = up < 0.0 ? -1.0 : 1.0;
+        return float3(90.0 * side, UnrealUnwindDegrees(side * 2.0 * Math.Degrees(Math.Atan2(q.x, q.w))), 0.0);
+    }
+    return float3(Math.Degrees(Math.Asin(2.0 * up)), Math.Degrees(Math.Atan2(2.0 * (q.w * q.z + q.x * q.y), 1.0 - 2.0 * (q.y * q.y + q.z * q.z))),
+        Math.Degrees(Math.Atan2(-2.0 * (q.w * q.x + q.y * q.z), 1.0 - 2.0 * (q.x * q.x + q.y * q.y))));
+}

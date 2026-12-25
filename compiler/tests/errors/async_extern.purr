@@ -1,0 +1,4 @@
+// expect: a C function can't be async
+scene Main { }
+
+async extern float Noise(float x);

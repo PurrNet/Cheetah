@@ -1,0 +1,4 @@
+// expect: a map can't hold grids
+// expect: keep grids in a component, a singleton or a scene
+scene Main { }
+singleton Layers { Map<int, Grid2<int>> byDepth; }

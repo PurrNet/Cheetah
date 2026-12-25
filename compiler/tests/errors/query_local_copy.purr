@@ -1,0 +1,11 @@
+// expect: 'flash' is a local field of 'Body', and this copy doesn't have it
+component Body { int health; local int flash; }
+scene Main { }
+view Read(query (Body body) bodies)
+{
+    foreach (var row in bodies)
+    {
+        var copy = row.body;
+        Debug.Assert(copy.flash >= 0);
+    }
+}

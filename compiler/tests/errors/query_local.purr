@@ -1,0 +1,4 @@
+// expect: match code can't use 'Body', which is local
+component Body { float x; }
+scene Main { }
+system Hits(query (local Body body) bodies) { }

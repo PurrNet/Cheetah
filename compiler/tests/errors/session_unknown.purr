@@ -1,0 +1,6 @@
+// expect: Session has no 'Begin'. It has Start, Open, Close, Kick, KickAll, Ban, Unban, End, Join, Connect, Leave, Watch and Unwatch
+local scene Main { }
+view Menu()
+{
+    Session.Begin("127.0.0.1");
+}

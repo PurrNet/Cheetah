@@ -1,0 +1,8 @@
+// expect: '!' only works on a call that can fail, and 'Twice' can't
+int Twice(int x) { return x * 2; }
+singleton Score { int value; }
+scene Main { }
+system Count(mut Score score)
+{
+    score.value = Twice(2)!;
+}

@@ -1,0 +1,440 @@
+// CharacterBody2D over Box2D: MoveAndSlide, MoveAndCollide and what they leave behind, for both of Godot's languages.
+// What only some games ask of a character is there in a game whose own Purr names it
+namespace Godot;
+
+#if PACKAGE_BOX2D
+
+// What a move met: KinematicCollision2D. `there` is false where Godot has null
+struct Collision2D
+{
+    bool there;
+    Entity entity;
+    float2 point;
+    float2 normal;
+    float2 travel;
+    float2 remainder;
+}
+
+#if PACKAGE_NAMED_Character2D
+
+// Its velocity, its settings as the scene has them, the shape it's cast as, and what its last move left it touching
+component Character2D
+{
+    float2 velocity;
+    float2 up = float2(0.0, -1.0);
+    float floorMaxAngle = 0.785398;
+    float snap = 1.0;
+    float margin = 0.08;
+    int slides = 4;
+    bool stopOnSlope = true;
+    int shape = 3; // 0 a rectangle (size, offset), 1 a circle (radius, offset), 2 a capsule (a, b, radius), 3 none: a point
+    float2 size;
+    float2 offset;
+    float radius;
+    float2 a;
+    float2 b;
+    bool onFloor;
+    bool onWall;
+    bool onCeiling;
+    float2 floorNormal;
+    float2 wallNormal;
+    Entity floor; // What its move in this tick left it standing on, until Character2DRides has read it
+    float2 floorVelocity; // How fast that goes, which it keeps as it leaves it
+#if PACKAGE_NAMED_meets || PACKAGE_NAMED_SetMask
+    long meets = -1; // The layers it meets
+#endif
+#if PACKAGE_NAMED_MovesBy
+    bool off; // None of its shapes is on: it goes through everything (shapes.purr)
+#endif
+#if PACKAGE_NAMED_floating
+    bool floating; // Motion Mode's Floating: no floor and no ceiling, all it meets is a wall
+    float wallMinSlide;
+#endif
+#if PACKAGE_NAMED_slid
+    List<Collision2D> slid; // What its last move met
+#endif
+#if PACKAGE_NAMED_MoveAndCollide
+    float2 shifted; // How far MoveAndCollide has taken it since the last step, where MoveAndSlide goes on from
+#endif
+#if PACKAGE_NAMED_realVelocity
+    float2 realVelocity; // get_real_velocity
+#endif
+#if PACKAGE_NAMED_lastMotion
+    float2 lastMotion; // get_last_motion
+#endif
+}
+
+// It moves only by MoveAndSlide and MoveAndCollide, in the step after they're called: a tick the match's time scale
+// gives no step leaves what they asked for
+[FixedStep, After(Box2D.PhysicsStages.Step)]
+#if PACKAGE_NAMED_MoveAndCollide
+system Character2DStill(mut Box2D.Body body, mut Character2D character)
+{
+    body.velocity = default;
+    character.shifted = default;
+}
+#else
+system Character2DStill(mut Box2D.Body body, with Character2D)
+{
+    body.velocity = default;
+}
+#endif
+
+float2 MoveStart(Box2D.Body body, Character2D character) // Where MoveAndSlide sets off from
+{
+#if PACKAGE_NAMED_MoveAndCollide
+    return body.position + character.shifted;
+#else
+    return body.position;
+#endif
+}
+
+#if PACKAGE_NAMED_realVelocity
+float2 SlideVelocity(Box2D.Body body, Character2D character, float dt) // What MoveAndSlide gave it, and not what MoveAndCollide did
+{
+#if PACKAGE_NAMED_MoveAndCollide
+    return body.velocity - character.shifted / dt;
+#else
+    return body.velocity;
+#endif
+}
+#endif
+
+Collision2D LastSlid(List<Collision2D> slid) // get_last_slide_collision
+{
+    if (slid.count == 0) return default;
+    return slid[slid.count - 1];
+}
+
+// What a script may ask of its last move is kept where a script does
+void Starts(mut Character2D character)
+{
+#if PACKAGE_NAMED_slid
+    character.slid.Clear();
+#endif
+#if PACKAGE_NAMED_lastMotion
+    character.lastMotion = default;
+#endif
+}
+
+void Moved(mut Character2D character, float2 motion) // The last piece of its move, which met nothing
+{
+#if PACKAGE_NAMED_lastMotion
+    character.lastMotion = motion;
+#endif
+}
+
+void Slid(mut Character2D character, Box2D.RayHit hit, float2 normal, float2 travel, float2 rest)
+{
+#if PACKAGE_NAMED_slid
+    character.slid.Add(Collision2D { there = true, entity = hit.entity, point = hit.point, normal = normal, travel = travel, remainder = rest });
+#endif
+#if PACKAGE_NAMED_lastMotion
+    character.lastMotion = travel;
+#endif
+}
+
+Box2D.QueryFilter Meets(Character2D character) // What its mask has, and up through a one-way platform, and onto it
+{
+#if PACKAGE_NAMED_meets || PACKAGE_NAMED_SetMask
+    return Box2D.QueryFilter { category = -1, mask = character.meets, oneWay = true };
+#else
+    return Box2D.QueryFilter { oneWay = true };
+#endif
+}
+
+const float Gap = 1.0; // What a character keeps between it and what it meets, in pixels
+const float Slop = 0.5; // How short of what it meets a cast stops, which is Box2D's, in pixels
+const float NoMoveSq = 0.000001; // A shorter move than this is none: its length squared, in pixels
+const float NoNormalSq = 0.5; // A normal is 1 long, or 0 where there is none: between the two, squared
+const float WayOutShare = 0.5; // Of the way out, in one tick: the other goes too where that's a character
+const float AlongIt = 0.0001; // A move less far than this into something goes along it, in pixels
+
+// What a CharacterBody2D's shape meets on its way from `from` by `motion`
+bool Cast(Box2D.Physics physics, Box2D.Body body, Character2D character, float2 from, float2 motion, out Box2D.RayHit hit)
+{
+#if PACKAGE_NAMED_MovesBy
+    hit = default;
+    if (character.off) return false;
+#endif
+    var filter = Meets(character);
+    if (character.shape == 0) return physics.Cast(Box2D.Box { size = character.size, offset = character.offset }, from, body.angle, from + motion, out hit, body, false, filter);
+    if (character.shape == 1) return physics.Cast(Box2D.Circle { radius = character.radius, offset = character.offset }, from, body.angle, from + motion, out hit, body, false, filter);
+    if (character.shape == 2) return physics.Cast(Box2D.Capsule { a = character.a, b = character.b, radius = character.radius }, from, body.angle, from + motion, out hit, body, false, filter);
+    return physics.Raycast(from, from + motion, out hit, body, false, filter);
+}
+
+// All of what it meets on that way, the nearest first
+bool CastAll(Box2D.Physics physics, Box2D.Body body, Character2D character, float2 from, float2 motion, out List<Box2D.RayHit> hits)
+{
+#if PACKAGE_NAMED_MovesBy
+    hits = default;
+    if (character.off) return false;
+#endif
+    var filter = Meets(character);
+    if (character.shape == 0) return physics.CastAll(Box2D.Box { size = character.size, offset = character.offset }, from, body.angle, from + motion, out hits, body, false, filter);
+    if (character.shape == 1) return physics.CastAll(Box2D.Circle { radius = character.radius, offset = character.offset }, from, body.angle, from + motion, out hits, body, false, filter);
+    if (character.shape == 2) return physics.CastAll(Box2D.Capsule { a = character.a, b = character.b, radius = character.radius }, from, body.angle, from + motion, out hits, body, false, filter);
+    return physics.RaycastAll(from, from + motion, out hits, body, false, filter);
+}
+
+// It starts in what it met, or as close as a slop to it: no normal says which way is out
+bool StartsIn(Box2D.RayHit hit)
+{
+    return Math.LengthSq(hit.normal) < NoNormalSq;
+}
+
+// The shortest way out of a part it starts in to the gap it keeps, a share of it: from where it is, as the last step left the part
+float2 WayOutOf(Box2D.Physics physics, Box2D.Body body, Character2D character, float2 at, Entity part)
+{
+    var apart = physics.Distance(body, at, body.angle, part);
+    float2 n = apart.overlapped ? -apart.normal : apart.normal;
+    // No step has had it yet, so nothing says which way is out
+    if (!apart.valid || Math.LengthSq(n) < NoNormalSq) return character.up * Gap;
+    return n * ((Gap - apart.distance) * WayOutShare);
+}
+
+float2 NormalOf(Box2D.Physics physics, Box2D.Body body, Character2D character, float2 at, Box2D.RayHit hit)
+{
+    return StartsIn(hit) ? Math.Normalize(WayOutOf(physics, body, character, at, hit.part)) : hit.normal;
+}
+
+// The way out of all it starts in, as far as nothing else is in the way: between two on either side of it
+float2 WayOut(Box2D.Physics physics, Box2D.Body body, Character2D character, float2 at, float2 motion)
+{
+    mut float2 least = float2(0.0, 0.0);
+    mut float2 most = float2(0.0, 0.0);
+    CastAll(physics, body, character, at, motion, out var inside);
+    foreach (var each in inside)
+    {
+        if (!StartsIn(each)) continue;
+        float2 wayOut = WayOutOf(physics, body, character, at, each.part);
+        least = Math.Min(least, wayOut);
+        most = Math.Max(most, wayOut);
+    }
+    float2 way = least + most;
+    if (Math.LengthSq(way) < NoMoveSq) return way;
+    CastAll(physics, body, character, at, way, out var ahead);
+    foreach (var each in ahead)
+    {
+        if (!StartsIn(each)) return way * each.fraction + each.normal * (Gap - Slop);
+    }
+    return way;
+}
+
+// As Cast, but on past `on`, and past what it starts in where it goes out of it
+bool CastPast(Box2D.Physics physics, Box2D.Body body, Character2D character, float2 from, float2 motion, Entity on, out Box2D.RayHit hit)
+{
+    if (!Cast(physics, body, character, from, motion, out hit)) return false;
+    if (hit.entity != on && !StartsIn(hit)) return true;
+    CastAll(physics, body, character, from, motion, out var hits);
+    foreach (var each in hits)
+    {
+        if (each.entity == on || StartsIn(each) && Math.Dot(NormalOf(physics, body, character, from, each), motion) > -AlongIt) continue;
+        hit = each;
+        return true;
+    }
+    hit = default;
+    return false;
+}
+
+// What the next piece of its move meets, once it's out of what it starts in
+bool Next(Box2D.Physics physics, Box2D.Body body, Character2D character, mut float2 at, float2 motion, mut bool freed, out Box2D.RayHit hit)
+{
+    if (!Cast(physics, body, character, at, motion, out hit)) return false;
+    if (!StartsIn(hit)) return true;
+    if (!freed) at += WayOut(physics, body, character, at, motion);
+    freed = true;
+    return CastPast(physics, body, character, at, motion, default, out hit);
+}
+
+#if PACKAGE_NAMED_MoveAndCollide
+// MoveAndCollide: as far along `motion` as it goes, after what moved it before since the last step, and what it met
+Collision2D MoveAndCollide(Box2D.Physics physics, mut Box2D.Body body, mut Character2D character, float2 motion, float dt)
+{
+    float2 from = body.position + body.velocity * dt;
+    mut Collision2D met = default;
+    mut float2 travel = motion;
+    if (Math.LengthSq(motion) < NoMoveSq) return met;
+    if (Cast(physics, body, character, from, motion, out var hit))
+    {
+        float2 n = StartsIn(hit) ? -Math.Normalize(motion) : hit.normal;
+        if (Math.Dot(n, motion) < 0.0)
+        {
+            travel = motion * hit.fraction + n * Slop;
+            met = Collision2D { there = true, entity = hit.entity, point = hit.point, normal = n, travel = travel, remainder = motion - travel };
+        }
+    }
+    character.shifted += travel;
+    body.velocity += travel / dt;
+    return met;
+}
+#endif
+
+#if PACKAGE_NAMED_floating
+// MoveAndSlide in Floating motion mode: along what it meets with the length its move had left
+bool MoveFloating(Box2D.Physics physics, mut Box2D.Body body, mut Character2D character, float dt)
+{
+    character.onFloor = false;
+    character.onWall = false;
+    character.onCeiling = false;
+    character.floor = default;
+    character.floorNormal = default; // As Godot: the wall normal stays
+    mut bool collided = false;
+    mut float2 at = MoveStart(body, character);
+    mut float2 motion = character.velocity * dt;
+    Starts(character);
+    for (mut int i = 0; i < character.slides; i++)
+    {
+        float length = Math.Length(motion);
+        if (length < 0.00001) break;
+        if (!Cast(physics, body, character, at, motion, out var hit))
+        {
+            Moved(character, motion);
+            at += motion;
+            break;
+        }
+        collided = true;
+        // It starts touching something: back the way it came, as nothing says which way out is
+        bool touching = Math.LengthSq(hit.normal) < 0.5;
+        float2 n = touching ? motion / -length : hit.normal;
+        // As far as leaves the gap it keeps, or out to it: what's left of the move is slid, so the gap costs no speed
+        float gap = Slop;
+        float facing = Math.Max(-Math.Dot(n, motion), 0.00001); // How much nearer the whole move takes it
+        float near = touching ? 0.0 : hit.fraction * facing;
+        float went = Math.Max(near - gap, 0.0) / facing;
+        float2 travel = motion * went + n * Math.Max(gap - near, 0.0);
+        float2 rest = motion * (1.0 - went);
+        at += travel;
+        Slid(character, hit, n, travel, rest);
+        character.onWall = true;
+        character.wallNormal = n;
+        // Not along what it meets more squarely than Wall Min Slide Angle
+        if (character.wallMinSlide > 0.0 && -Math.Dot(n, character.velocity) > Math.Cos(character.wallMinSlide + 0.01) * Math.Length(character.velocity)) break;
+        float2 along = rest - n * Math.Dot(rest, n);
+        float left = Math.Length(along);
+        if (left < 0.00001) break;
+        motion = i == 0 ? along * (length * (1.0 - went) / left) : along;
+        if (Math.Dot(motion, character.velocity) <= 0.0) break;
+    }
+    body.velocity = (at - body.position) / dt;
+#if PACKAGE_NAMED_realVelocity
+    character.realVelocity = SlideVelocity(body, character, dt);
+#endif
+    return collided;
+}
+#endif
+
+bool MoveAndSlide(Box2D.Physics physics, mut Box2D.Body body, mut Character2D character, float dt)
+{
+#if PACKAGE_NAMED_floating
+    if (character.floating) return MoveFloating(physics, body, character, dt);
+#endif
+    float floor = Math.Cos(character.floorMaxAngle) - 0.0001;
+    bool was = character.onFloor;
+    character.onFloor = false;
+    character.onWall = false;
+    character.onCeiling = false;
+    character.floor = default;
+    character.floorNormal = default; // As Godot: the wall normal stays, which 3D's doesn't
+    mut bool collided = false;
+    mut float2 at = MoveStart(body, character);
+    mut float2 motion = character.velocity * dt;
+    mut bool freed = false; // It's been moved out of what it started in
+    Starts(character);
+    for (mut int i = 0; i < character.slides; i++)
+    {
+        if (Math.LengthSq(motion) < NoMoveSq) break;
+        if (!Next(physics, body, character, at, motion, freed, out var hit))
+        {
+            Moved(character, motion);
+            at += motion;
+            break;
+        }
+        collided = true;
+        float2 n = NormalOf(physics, body, character, at, hit);
+        float2 travel = motion * hit.fraction + hit.normal * (Gap - Slop);
+        at += travel;
+        mut float2 rest = motion * (1.0 - hit.fraction);
+        Slid(character, hit, n, travel, rest);
+        float upDot = Math.Dot(n, character.up);
+        if (upDot >= floor)
+        {
+            character.onFloor = true;
+            character.floorNormal = n;
+            character.floor = hit.entity;
+            // What pulls it down doesn't slide it down a floor
+            if (character.stopOnSlope && Math.Dot(rest, character.up) < 0.0) rest -= character.up * Math.Dot(rest, character.up);
+        }
+        else if (-upDot >= floor)
+        {
+            character.onCeiling = true;
+        }
+        else
+        {
+            character.onWall = true;
+            character.wallNormal = n;
+        }
+        motion = rest - n * Math.Dot(rest, n);
+        float into = Math.Dot(character.velocity, n);
+        if (into < 0.0) character.velocity -= n * into;
+    }
+    // On the floor it stood on, while it doesn't go up: down to it by as much as FloorSnapLength
+    if (!character.onFloor && was && Math.Dot(character.velocity, character.up) <= 0.0)
+    {
+        float2 down = character.up * -(character.snap + Gap);
+        bool met = Next(physics, body, character, at, down, freed, out var under);
+        float2 n = met ? NormalOf(physics, body, character, at, under) : float2(0.0, 0.0);
+        if (met && Math.Dot(n, character.up) >= floor)
+        {
+            at += down * under.fraction + under.normal * (Gap - Slop);
+            character.onFloor = true;
+            character.floorNormal = n;
+            character.floor = under.entity;
+        }
+    }
+    body.velocity = (at - body.position) / dt;
+    // It jumps or walks off with the speed of what it stood on (Platform On Leave: Add Velocity)
+    if (was && !character.onFloor)
+    {
+        character.velocity += character.floorVelocity;
+        body.velocity += character.floorVelocity;
+    }
+#if PACKAGE_NAMED_realVelocity
+    character.realVelocity = SlideVelocity(body, character, dt);
+#endif
+    return collided;
+}
+
+// What moves under a character takes it along, once every method of the tick has moved what it moves. What it stands
+// on is still where the last step left it, so only what else is in the way stops it
+[Stage(Box2D.PhysicsStages.Step, -1)]
+system Character2DRides(Box2D.Physics physics, mut Box2D.Body body, mut Character2D character, World world, Time time)
+{
+    Entity on = character.floor;
+    character.floor = default;
+    if (on == default || !world.TryGet<Box2D.Body>(on, out var under) || under.type == Box2D.BodyType.Static)
+    {
+        character.floorVelocity = float2(0.0, 0.0);
+        return;
+    }
+    float2 at = body.position + body.velocity * time.dt;
+    float2 arm = at - under.stepPosition;
+    float turned = under.angle - under.stepAngle;
+    mut float2 ride = (under.velocity + float2(-arm.y, arm.x) * under.spin) * time.dt;
+    if (turned != 0.0 || under.position != under.stepPosition)
+    {
+        float s = Math.Sin(turned);
+        float c = Math.Cos(turned);
+        ride = under.position + float2(arm.x * c - arm.y * s, arm.x * s + arm.y * c) - at;
+    }
+    character.floorVelocity = ride / time.dt;
+    if (Math.LengthSq(ride) < NoMoveSq) return;
+    if (CastPast(physics, body, character, at, ride, on, out var hit)) ride = ride * hit.fraction;
+    body.velocity += ride / time.dt;
+#if PACKAGE_NAMED_realVelocity
+    character.realVelocity += ride / time.dt;
+#endif
+}
+#endif
+#endif

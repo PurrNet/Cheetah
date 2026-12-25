@@ -1,0 +1,4 @@
+// expect: Unordered takes no arguments: '[Unordered]'
+[Unordered(1)]
+command(int at) Ping(PlayerID sender) { }
+scene Main { }

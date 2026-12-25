@@ -1,0 +1,23 @@
+settings
+{
+    title = "Flags of Purr";
+    tickRate = 30;
+    maxPlayers = 2;
+}
+
+scene Main { }
+
+event(EarlySpawned) FlagsOfPurr_Setup(with Main)
+{
+    Spawn(Fence { open = Sides.Left | Sides.Top });
+}
+
+[Tick]
+system FlagsOfPurr_Opens(mut Fence fence)
+{
+    if (fence.open.Has(Sides.Left)) fence.count++;
+    if ((fence.open & Sides.Right) == default) fence.open |= Sides.Right;
+    fence.open &= ~Sides.Top;
+    if (fence.open == default) fence.open = Sides(3);
+    fence.count += int((fence.open ^ Sides.Left));
+}

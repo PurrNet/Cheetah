@@ -1,0 +1,54 @@
+using Box2D;
+
+// Where Box2D centers a body's weight (centers_test.c), as Unity's Rigidbody2D.centerOfMass and worldCenterOfMass read
+// it: asked on the third tick, before its step, of the world the second tick's step left, and of a body made that
+// tick, which Box2D has no such body of yet.
+scene Main { }
+
+singleton Centers
+{
+    Entity offset;    // Dynamic, its box a meter along x from its place
+    Entity pair;      // Dynamic, a box at its place and a ball 2 m above it
+    Entity turned;    // Dynamic, its box a meter along x from its place, turned a twelfth (30 degrees)
+    Entity still;     // Kinematic, its box a meter along x from its place: Box2D's is centered at its place
+    Entity late;      // Made on the third tick, before it's asked
+    float2 offsetLocal;
+    float2 offsetWorld;
+    float2 pairLocal;
+    float2 turnedLocal;
+    float2 turnedWorld;
+    float2 stillLocal;
+    float2 lateLocal;
+    float2 lateWorld;
+    int tick;
+}
+
+event(EarlySpawned) Setup(with Main, mut Centers centers)
+{
+    centers.offset = Spawn(Body { position = float2(0, 10), gravityScale = 0 }, Box { size = float2(1, 1), offset = float2(1, 0) });
+    centers.pair = Spawn(Body { position = float2(5, 10), gravityScale = 0 }, Box { size = float2(1, 1) },
+        Circle { radius = 0.5, offset = float2(0, 2) });
+    centers.turned = Spawn(Body { position = float2(10, 10), angle = Math.PI / 6, gravityScale = 0 },
+        Box { size = float2(1, 1), offset = float2(1, 0) });
+    centers.still = Spawn(Body { type = BodyType.Kinematic, position = float2(15, 10) }, Box { size = float2(1, 1), offset = float2(1, 0) });
+}
+
+[Before(PhysicsStages.Step)]
+system Ask(mut Centers centers, World world, Physics physics)
+{
+    centers.tick += 1;
+    if (centers.tick != 3) return;
+    Body offset = world.Get<Body>(centers.offset);
+    Body pair = world.Get<Body>(centers.pair);
+    Body turned = world.Get<Body>(centers.turned);
+    Body still = world.Get<Body>(centers.still);
+    centers.offsetLocal = physics.LocalCenterOf(offset);
+    centers.offsetWorld = physics.CenterOf(offset);
+    centers.pairLocal = physics.LocalCenterOf(pair);
+    centers.turnedLocal = physics.LocalCenterOf(turned);
+    centers.turnedWorld = physics.CenterOf(turned);
+    centers.stillLocal = physics.LocalCenterOf(still);
+    Body late = Body { position = float2(20, 10), gravityScale = 0 };
+    centers.lateLocal = physics.LocalCenterOf(late);
+    centers.lateWorld = physics.CenterOf(late);
+}

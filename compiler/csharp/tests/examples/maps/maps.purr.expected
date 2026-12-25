@@ -1,0 +1,74 @@
+settings
+{
+    title = "Maps and sets";
+}
+
+local scene Main { }
+
+local singleton Board
+{
+    Map<string, int> scores;
+    Set<string> tagged;
+    string selected = "Amber";
+    string result = "Choose a name, then change its entry.";
+    Pressed pressed;
+    List<Row> rows;
+    string lookup;
+    string tags;
+}
+
+local event(EarlySpawned) Maps_Setup(mut Board board, with Main)
+{
+    board.scores["Amber"] = 2;
+    board.scores["Teal"] = 1;
+}
+
+view Maps_Show(mut Board board)
+{
+    if (board.pressed.score)
+    {
+        board.scores[board.selected] += 1;
+        board.result = $"{board.selected}: score added.";
+    }
+    if (board.pressed.tag)
+    {
+        var added = board.tagged.Add(board.selected);
+        board.result = added ? "Set.Add: true, a new tag." : "Set.Add: false, already tagged.";
+    }
+    if (board.pressed.remove)
+    {
+        board.scores.Remove(board.selected);
+        board.tagged.Remove(board.selected);
+        board.result = $"{board.selected}: score and tag removed.";
+    }
+    if (board.pressed.clear)
+    {
+        board.scores.Clear();
+        board.tagged.Clear();
+        board.result = "Both collections are empty.";
+    }
+    board.pressed = Pressed { };
+    board.rows.Clear();
+    foreach (var entry in board.scores)
+    {
+        board.rows.Add(Row { text = $"{entry.key}: {entry.value}", tagged = board.tagged.Has(entry.key), selected = entry.key == board.selected });
+    }
+    var found = board.scores.TryGet(board.selected, out var score);
+    board.lookup = $"TryGet: {found}, out score = {score}";
+    board.tags = $"Tags: {board.tagged}";
+}
+
+struct Pressed
+{
+    bool score;
+    bool tag;
+    bool remove;
+    bool clear;
+}
+
+struct Row
+{
+    string text;
+    bool tagged;
+    bool selected;
+}

@@ -1,0 +1,16 @@
+namespace Kit;
+
+// Package Kit's part of uses.purr: a component whose local fields its own view writes, and the game's file reads
+// one of. Each file is named for what its own code does.
+component Lamp
+{
+    float heat;
+    local int lit;      // Written here, read in the game's file
+    local int glow;     // Read and written here alone
+}
+
+view Light(mut Lamp lamp)
+{
+    lamp.lit = 1;
+    lamp.glow += 1;
+}

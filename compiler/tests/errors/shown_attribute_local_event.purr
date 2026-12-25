@@ -1,0 +1,4 @@
+// expect: Shown only works on match events, not 'Blink'
+scene Main { }
+[Shown]
+local event Blink { Entity self; int line; }

@@ -1,0 +1,5 @@
+// expect: 'virtual' only works on a system, a view, a handler, a function or a method
+// expect: the input can't be replaced
+virtual input PlayerInput { float move; }
+
+scene Main { }

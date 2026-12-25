@@ -1,0 +1,161 @@
+// Generated from the project's simulated C++ by purr. Do not edit: edit the C++.
+settings { title = "interfaces-absent"; tickRate = 60; maxPlayers = 16; zUp = true; meter = 100; }
+scene Main { }
+
+component ASimulatedActor
+{
+}
+
+component ABP_Soldier_C
+{
+    int Rested;
+}
+
+component AMonster
+{
+    int Groans = 0;
+}
+
+component AOrc
+{
+    int Hp = 8;
+}
+
+component ATroll
+{
+    float Hide = 30;
+}
+
+component AWarden
+{
+    List<Entity> All;
+}
+
+void ABP_Soldier_C_Rest(int By, mut ABP_Soldier_C self)
+{
+    self.Rested = (self.Rested + By);
+}
+
+bool ABP_Soldier_C_IsDown()
+{
+    return 0 <= 0;
+}
+
+void ABP_Soldier_C_Finish()
+{
+    Debug.Log($"left with {0}");
+}
+
+[Tick]
+system AMonster_Groan(mut AMonster self, Time purrTime, mut World purrWorld)
+{
+    Entity purrMe = this;
+    if ((purrTime.tick == 2) && ((purrWorld.Has<AOrc>(purrMe) ? AOrc_Health(purrWorld.Get<AOrc>(purrMe)) : purrWorld.Has<ATroll>(purrMe) ? ATroll_Health(purrWorld.Get<ATroll>(purrMe)) : default) < 10))
+    {
+        self.Groans++;
+        if (purrWorld.Has<AOrc>(purrMe))
+        {
+            purrWorld.Edit<AOrc>(purrMe, purrOtherAOrc) { AOrc_Hit(1, purrOtherAOrc); }
+        }
+        else if (purrWorld.Has<ATroll>(purrMe))
+        {
+            purrWorld.Edit<ATroll>(purrMe, purrOtherATroll) { ATroll_Hit(1, purrOtherATroll); }
+        }
+        if (purrWorld.Has<AOrc>(purrMe))
+        {
+            purrWorld.Edit<AOrc>(purrMe, purrOtherAOrc) { AOrc_Hit(1, purrOtherAOrc); }
+        }
+        else if (purrWorld.Has<ATroll>(purrMe))
+        {
+            purrWorld.Edit<ATroll>(purrMe, purrOtherATroll) { ATroll_Hit(1, purrOtherATroll); }
+        }
+    }
+}
+
+bool AMonster_IsDown(Entity purrMe, World purrWorld)
+{
+    return (purrWorld.Has<AOrc>(purrMe) ? AOrc_Health(purrWorld.Get<AOrc>(purrMe)) : purrWorld.Has<ATroll>(purrMe) ? ATroll_Health(purrWorld.Get<ATroll>(purrMe)) : default) <= 0;
+}
+
+void AMonster_Finish(Entity purrMe, mut World purrWorld)
+{
+    if (purrWorld.Has<AOrc>(purrMe))
+    {
+        purrWorld.Edit<AOrc>(purrMe, purrOtherAOrc) { AOrc_Hit((purrWorld.Has<AOrc>(purrMe) ? AOrc_Health(purrOtherAOrc) : purrWorld.Has<ATroll>(purrMe) ? ATroll_Health(purrWorld.Get<ATroll>(purrMe)) : default), purrOtherAOrc); }
+    }
+    else if (purrWorld.Has<ATroll>(purrMe))
+    {
+        purrWorld.Edit<ATroll>(purrMe, purrOtherATroll) { ATroll_Hit((purrWorld.Has<AOrc>(purrMe) ? AOrc_Health(purrWorld.Get<AOrc>(purrMe)) : purrWorld.Has<ATroll>(purrMe) ? ATroll_Health(purrOtherATroll) : default), purrOtherATroll); }
+    }
+    Debug.Log($"left with {((purrWorld.Has<AOrc>(purrMe) ? AOrc_Health(purrWorld.Get<AOrc>(purrMe)) : purrWorld.Has<ATroll>(purrMe) ? ATroll_Health(purrWorld.Get<ATroll>(purrMe)) : default))}");
+}
+
+int AOrc_Health(AOrc self)
+{
+    return self.Hp;
+}
+
+void AOrc_Hit(int By, mut AOrc self)
+{
+    self.Hp -= By;
+}
+
+int ATroll_Health(ATroll self)
+{
+    return int(self.Hide);
+}
+
+void ATroll_Hit(int By, mut ATroll self)
+{
+    self.Hide -= By * 0.5;
+}
+
+[Tick]
+system AWarden_Watch(AWarden self, Time purrTime, mut World purrWorld)
+{
+    if (purrTime.tick != 4)
+    {
+        return;
+    }
+    foreach (var One in self.All)
+    {
+        {
+            Entity It = UnrealAs_IHurt(purrWorld, One);
+            if (It != default)
+            {
+                if (purrWorld.Has<AOrc>(It))
+                {
+                    purrWorld.Edit<AOrc>(It, purrOtherAOrc) { AOrc_Hit(3, purrOtherAOrc); }
+                }
+                else if (purrWorld.Has<ATroll>(It))
+                {
+                    purrWorld.Edit<ATroll>(It, purrOtherATroll) { ATroll_Hit(3, purrOtherATroll); }
+                }
+                Debug.Log($"{((purrWorld.Has<AOrc>(It) ? AOrc_Health(purrWorld.Get<AOrc>(It)) : purrWorld.Has<ATroll>(It) ? ATroll_Health(purrWorld.Get<ATroll>(It)) : default))}, {((purrWorld.Has<ABP_Soldier_C>(It) ? ABP_Soldier_C_IsDown() : AMonster_IsDown(It, purrWorld)) ? "down" : "up")}");
+                if (purrWorld.Has<ABP_Soldier_C>(It))
+                {
+                    ABP_Soldier_C_Finish();
+                }
+                else
+                {
+                    AMonster_Finish(It, purrWorld);
+                }
+                if (purrWorld.Has<ABP_Soldier_C>(One))
+                {
+                    purrWorld.Edit<ABP_Soldier_C>(One, purrOtherABP_Soldier_C) { ABP_Soldier_C_Rest(2, purrOtherABP_Soldier_C); }
+                }
+            }
+        }
+        {
+            Entity Soldier = (purrWorld.Has<ABP_Soldier_C>(One) ? One : default);
+            if (Soldier != default)
+            {
+                Debug.Log($"rested {purrWorld.Get<ABP_Soldier_C>(Soldier).Rested}");
+            }
+        }
+    }
+}
+
+bool UnrealIs_IHurt(World world, Entity e) { return world.Has<ABP_Soldier_C>(e) || world.Has<AMonster>(e); }
+Entity UnrealAs_IHurt(World world, Entity e) { return world.Has<ABP_Soldier_C>(e) || world.Has<AMonster>(e) ? e : default; }
+

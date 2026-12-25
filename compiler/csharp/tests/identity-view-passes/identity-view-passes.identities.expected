@@ -1,0 +1,28 @@
+{ "version": 1, "assembly": "Game",
+  "identities": [
+    { "name": "Scout", "class": "Scout", "file": "Scout.cs", "line": 9, "transform": false,
+      "fields": [
+        { "name": "speed", "key": "speed", "kind": "state", "serialized": true, "shape": 0, "default": "1" },
+        { "name": "model", "key": "model", "kind": "unity", "serialized": true },
+        { "name": "gathered", "key": "gathered", "kind": "local", "serialized": true, "lowered": "both", "shape": 0 },
+        { "name": "hitPoint", "key": "hitPoint", "kind": "local", "serialized": true, "lowered": "read", "shape": 0 },
+        { "name": "planned", "key": "planned", "kind": "local", "serialized": true, "lowered": "write", "shape": 0 }
+      ],
+      "requires": [],
+      "methods": [{ "purr": "Scout_Run", "method": "Run", "kind": "simulate", "line": 17 }, { "purr": "Scout_Gather", "method": "Gather", "kind": "view", "line": 19 }, { "purr": "Scout_Tidy", "method": "Tidy", "kind": "view", "line": 20 }, { "purr": "Scout_Plan", "method": "Plan", "kind": "view", "line": 24 }, { "purr": "Scout_Settle", "method": "Settle", "kind": "view", "line": 28 }],
+      "commands": [],
+      "views": [{ "method": "Aim", "kind": "view", "takes": [], "line": 22 }, { "method": "ReadPhysics", "kind": "view", "takes": [], "after": ["Scout.Aim"], "line": 23 }, { "method": "Show", "kind": "view", "takes": [], "pass": 1, "line": 25 }] }
+  ],
+  "shapes": [
+    { "form": "number", "type": "float" }
+  ],
+  "enums": [],
+  "scalesSet": true,
+  "staticViews": [
+    { "class": "Tally", "method": "Count", "takes": ["identity"], "each": true, "pass": 1, "after": ["Scout.Show"], "file": "Scout.cs", "line": 37 },
+    { "class": "Tally", "method": "Last", "takes": ["identity"], "each": true, "pass": 2, "after": ["Scout.Aim", "Scout.ReadPhysics", "Scout.Show"], "file": "Scout.cs", "line": 38 }
+  ],
+  "classes": [
+    { "name": "Game", "class": "Game", "file": "Game.cs", "line": 7, "methods": [{ "purr": "Game_Setup", "method": "Setup", "kind": "on", "line": 10 }], "commands": [] }
+  ],
+  "nativePasses": 2 }

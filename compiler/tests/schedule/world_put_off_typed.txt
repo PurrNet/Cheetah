@@ -1,0 +1,85 @@
+world_put_off_typed: 11 systems each tick, 7 stages deep; 11 can run alongside others.
+A system starts once everything it runs after is done.
+
+stage 1  Turn  (per entity)
+         reads Ally, Time
+         alongside Brace, Drill, Cool, Vent, Apart, Close, Same, Turned, Lends, Trail
+stage 1  Brace  (per entity)
+         reads Post
+         writes Health
+         alongside Turn, Drill, Cool, Vent
+stage 1  Drill  (per entity)
+         reads Ally
+         writes Health
+         alongside Turn, Brace, Cool, Vent, Apart, Close, Same
+stage 1  Cool  (per entity)
+         reads Gun
+         writes Health
+         alongside Turn, Brace, Drill, Vent, Apart, Close, Same, Turned, Lends, Trail
+stage 1  Vent  (per entity)
+         reads Gun
+         writes Health
+         alongside Turn, Brace, Drill, Cool, Apart, Close, Same, Turned, Lends, Trail
+
+stage 2  Apart  (per entity)
+         reads Gun
+         reads Health of entities with Post, through World
+         writes Health of entities with Foe, through World
+         across threads: what its entities change of Health through its World is changed after them, each entity's changes in their order
+         after Brace: it writes Health of a (Health, Post), which this reads
+         alongside Turn, Drill, Cool, Vent
+
+stage 3  Close  (per entity)
+         reads Gun
+         writes Health of entities with Foe, through World
+         across threads: what its entities change of Health through its World is changed after them, each entity's changes in their order
+         after Apart: both write Health of a (Health, Foe) or a (Health, Foe, Ally)
+         alongside Turn, Drill, Cool, Vent
+
+stage 4  Same  (per entity)
+         reads Gun
+         writes Health of entities with Foe, through World
+         across threads: what its entities change of Health through its World is changed after them, each entity's changes in their order
+         after Apart: both write Health of a (Health, Foe) or a (Health, Foe, Ally) (and through Close)
+         after Close: both write Health of a (Health, Foe) or a (Health, Foe, Ally)
+         alongside Turn, Drill, Cool, Vent
+
+stage 5  Turned  (per entity)
+         reads Gun
+         reads Health of entities with Ally, through World
+         writes Health of entities with Foe, through World
+         across threads: what its entities change of Health through its World is changed after them, each entity's changes in their order
+         after Drill: it writes Health of a (Health, Ally), which this reads
+         after Apart: both write Health of a (Health, Foe) or a (Health, Foe, Ally); it writes Health of a (Health, Foe, Ally), which this reads (and through Close)
+         after Close: both write Health of a (Health, Foe) or a (Health, Foe, Ally); it writes Health of a (Health, Foe, Ally), which this reads (and through Same)
+         after Same: both write Health of a (Health, Foe) or a (Health, Foe, Ally); it writes Health of a (Health, Foe, Ally), which this reads
+         alongside Turn, Cool, Vent
+
+stage 6  Lends  (per entity)
+         reads Gun
+         reads Health of entities with Post, through World
+         writes Health of entities with Foe, through World
+         across threads: what its entities change of Health through its World is changed after them, each entity's changes in their order
+         after Brace: it writes Health of a (Health, Post), which this reads (and through Apart)
+         after Apart: both write Health of a (Health, Foe) or a (Health, Foe, Ally) (and through Close)
+         after Close: both write Health of a (Health, Foe) or a (Health, Foe, Ally) (and through Same)
+         after Same: both write Health of a (Health, Foe) or a (Health, Foe, Ally) (and through Turned)
+         after Turned: both write Health of a (Health, Foe) or a (Health, Foe, Ally); it reads Health of a (Health, Foe, Ally), which this writes
+         alongside Turn, Cool, Vent
+
+stage 7  Trail  (per entity)
+         reads Gun
+         reads Health of entities with Post, through World
+         writes any entity's Foe, through World
+         writes Health of entities with Foe, through World
+         across threads: what its entities change of Health and Foe through its World is changed after them, each entity's changes in their order
+         after Brace: it writes Health of a (Health, Post), which this reads (and through Apart)
+         after Apart: both write Health of a (Health, Foe) or a (Health, Foe, Ally) (and through Close)
+         after Close: both write Health of a (Health, Foe) or a (Health, Foe, Ally) (and through Same)
+         after Same: both write Health of a (Health, Foe) or a (Health, Foe, Ally) (and through Turned)
+         after Turned: both write Health of a (Health, Foe) or a (Health, Foe, Ally); it reads Health of a (Health, Foe, Ally), which this writes (and through Lends)
+         after Lends: both write Health of a (Health, Foe) or a (Health, Foe, Ally)
+         alongside Turn, Cool, Vent
+
+Event handlers, at the end of the tick, as their events are sent:
+         EarlySpawned: Setup

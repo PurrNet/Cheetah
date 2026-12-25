@@ -1,0 +1,7 @@
+== Seat ==
+once 1357355574: Take, line 27, the event PurrShown_Game_PlayerID, a0 = the player at place 1
+    Text.text = player 0
+a line the class doesn't have
+    not played
+with no `label`
+    once 1357355574: NullReferenceException at Seat.cs:27

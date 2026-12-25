@@ -1,0 +1,118 @@
+{ "version": 1, "assembly": "Game",
+  "identities": [
+    { "name": "Health", "class": "Health", "file": "Health.cs", "line": 13, "transform": false,
+      "fields": [
+        { "name": "health", "key": "health", "kind": "state", "serialized": true, "shape": 0, "default": "100" },
+        { "name": "maxHealth", "key": "maxHealth", "kind": "state", "serialized": true, "shape": 0, "default": "100" },
+        { "name": "animator", "key": "animator", "kind": "unity", "serialized": true },
+        { "name": "hitSound", "key": "hitSound", "kind": "unity", "serialized": true },
+        { "name": "healthBar", "key": "healthBar", "kind": "unity", "serialized": true },
+        { "name": "deathEffect", "key": "deathEffect", "kind": "unity", "serialized": true }
+      ],
+      "requires": [],
+      "methods": [{ "purr": "Health_OnHit", "method": "OnHit", "kind": "on", "line": 23 }],
+      "commands": [],
+      "shown": [
+        { "timing": "once", "view": "predicted", "method": "TakeDamage", "line": 28, "lines": 1, "event": "PurrShown_Game", "id": 1795770286, "plays": "Purr__Once0", "values": [], "reads": [] },
+        { "timing": "kept", "method": "TakeDamage", "line": 33, "lines": 1, "plays": "Purr__Kept0", "follows": ["health", "maxHealth"] }
+      ],
+      "views": [{ "method": "Bar", "kind": "view", "takes": [], "line": 40 }] },
+    { "name": "Arena.Player", "class": "Arena.Player", "file": "Player.cs", "line": 15, "transform": true,
+      "fields": [
+        { "name": "score", "key": "score", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "lives", "key": "lives", "kind": "state", "serialized": true, "shape": 0, "default": "3" },
+        { "name": "speed", "key": "speed", "kind": "state", "serialized": true, "shape": 1, "default": "2" },
+        { "name": "volume", "key": "volume", "kind": "state", "serialized": true, "shape": 1, "default": "0.5" },
+        { "name": "grounded", "key": "grounded", "kind": "state", "serialized": true, "shape": 2 },
+        { "name": "stance", "key": "stance", "kind": "state", "serialized": true, "shape": 3 },
+        { "name": "aim", "key": "aim", "kind": "state", "serialized": true, "shape": 4 },
+        { "name": "animator", "key": "animator", "kind": "unity", "serialized": true },
+        { "name": "source", "key": "source", "kind": "unity", "serialized": true },
+        { "name": "steps", "key": "steps", "kind": "unity", "serialized": true },
+        { "name": "scoreText", "key": "scoreText", "kind": "unity", "serialized": true },
+        { "name": "gameOver", "key": "gameOver", "kind": "unity", "serialized": true },
+        { "name": "speedBar", "key": "speedBar", "kind": "unity", "serialized": true },
+        { "name": "body", "key": "body", "kind": "unity", "serialized": true },
+        { "name": "hud", "key": "hud", "kind": "unity", "serialized": true },
+        { "name": "onScored", "key": "onScored", "kind": "unity", "serialized": true, "listeners": true }
+      ],
+      "requires": [],
+      "methods": [{ "purr": "Arena.Player_Move", "method": "Move", "kind": "simulate", "line": 38 }, { "purr": "Arena.Player_OnJumped", "method": "OnJumped", "kind": "on", "line": 66 }, { "purr": "Arena.Player_OnLanded", "method": "OnLanded", "kind": "on", "line": 78 }, { "purr": "Arena.Player_OnScored", "method": "OnScored", "kind": "on", "line": 81 }, { "purr": "Arena.Player_OnSteps", "method": "OnSteps", "kind": "on", "line": 109 }],
+      "commands": [],
+      "shown": [
+        { "timing": "once", "view": "predicted", "method": "OnJumped", "line": 70, "lines": 1, "event": "PurrShown_Game_float_float3", "id": 711522358, "plays": "Purr__Once0", "values": [{ "name": "jumped.height", "type": "float" }, { "name": "transform.position", "type": "float3" }], "reads": ["volume"] },
+        { "timing": "once", "view": "predicted", "method": "OnLanded", "line": 78, "lines": 1, "event": "PurrShown_Game", "id": 412814067, "plays": "Purr__Once1", "values": [], "reads": [] },
+        { "timing": "once", "method": "OnScored", "line": 85, "lines": 1, "event": "PurrShown_Game", "id": 599490031, "plays": "Purr__Once2", "values": [], "reads": [] },
+        { "timing": "once", "view": "predicted", "method": "OnScored", "line": 86, "lines": 1, "event": "PurrShown_Game_int_int_Entity_int", "id": 1895046370, "plays": "Purr__Once3", "values": [{ "name": "score", "type": "int" }, { "name": "before", "type": "int" }, { "name": "scored.by", "type": "Entity" }, { "name": "lives", "type": "int" }], "reads": [] },
+        { "timing": "once", "view": "predicted", "method": "OnScored", "line": 92, "lines": 1, "event": "PurrShown_Game", "id": 275823348, "plays": "Purr__Once4", "values": [], "reads": [] },
+        { "timing": "once", "view": "predicted", "method": "OnScored", "line": 94, "lines": 1, "event": "PurrShown_Game_int", "id": 516561401, "plays": "Purr__Once5", "values": [{ "name": "scored.points", "type": "int" }], "reads": [] },
+        { "timing": "once", "view": "predicted", "method": "OnScored", "line": 104, "lines": 1, "event": "PurrShown_Game", "id": 3061043, "plays": "Purr__Once6", "values": [], "reads": [] },
+        { "timing": "once", "view": "predicted", "method": "OnSteps", "line": 114, "lines": 1, "event": "PurrShown_Game_int", "id": 1398594910, "plays": "Purr__Once7", "values": [{ "name": "i", "type": "int" }], "reads": ["volume"] },
+        { "timing": "kept", "method": "Move", "line": 46, "lines": 1, "plays": "Purr__Kept0", "follows": ["stance"] }
+      ],
+      "views": [{ "method": "Show", "kind": "view", "takes": [], "line": 51 }] },
+    { "name": "Turret", "class": "Turret", "file": "Turret.cs", "line": 6, "transform": false,
+      "fields": [
+        { "name": "shots", "key": "shots", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "heat", "key": "heat", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "muzzle", "key": "muzzle", "kind": "unity", "serialized": true },
+        { "name": "glow", "key": "glow", "kind": "unity", "serialized": true }
+      ],
+      "requires": [],
+      "methods": [{ "purr": "Turret_Fire", "method": "Fire", "kind": "simulate", "line": 14 }, { "purr": "Turret_OnOverheated", "method": "OnOverheated", "kind": "on", "line": 39 }],
+      "commands": [],
+      "shown": [
+        { "timing": "once", "view": "predicted", "method": "Fire", "line": 17, "lines": 1, "event": "PurrShown_Game", "id": 598520632, "plays": "Purr__Once0", "values": [], "reads": [] },
+        { "timing": "once", "view": "predicted", "method": "Warm", "line": 32, "lines": 1, "event": "PurrShown_Game", "id": 1393014389, "plays": "Purr__Once1", "values": [], "reads": [] }
+      ],
+      "views": [{ "method": "Glow", "kind": "view", "takes": [], "line": 36 }] },
+    { "name": "Bullet", "class": "Bullet", "file": "Weapons/Bullet.cs", "line": 4, "transform": false,
+      "fields": [
+        { "name": "speed", "key": "speed", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "age", "key": "age", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "trail", "key": "trail", "kind": "unity", "serialized": true }
+      ],
+      "requires": [],
+      "methods": [{ "purr": "Bullet_Fly", "method": "Fly", "kind": "simulate", "line": 11 }],
+      "commands": [],
+      "shown": [
+        { "timing": "once", "view": "predicted", "method": "Fly", "line": 16, "lines": 1, "event": "PurrShown_Game", "id": 1135055323, "plays": "Purr__Once0", "values": [], "reads": [] }
+      ] },
+    { "name": "Painter", "class": "Painter", "file": "Weapons/Paint.cs", "line": 37, "transform": false,
+      "fields": [
+        { "name": "strokes", "key": "strokes", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "ticks", "key": "ticks", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "palette", "key": "palette", "kind": "unity", "serialized": true }
+      ],
+      "requires": [],
+      "methods": [{ "purr": "Painter_Brush", "method": "Brush", "kind": "simulate", "line": 45 }, { "purr": "Painter_OnPainted", "method": "OnPainted", "kind": "on", "line": 65 }, { "purr": "Painter_OnDried", "method": "OnDried", "kind": "on", "line": 79 }],
+      "commands": [],
+      "shown": [
+        { "timing": "once", "view": "predicted", "method": "OnPainted", "line": 68, "lines": 1, "event": "PurrShown_Game_bool_byte_int_long_float_double_Tint_float2_float3_float4_int2_int3_quaternion_Color_float2_float3_float4_int2_int3_quaternion_Entity", "id": 783376610, "plays": "Purr__Once0", "values": [{ "name": "painted.on", "type": "bool" }, { "name": "painted.level", "type": "byte" }, { "name": "painted.count", "type": "int" }, { "name": "painted.big", "type": "long" }, { "name": "painted.amount", "type": "float" }, { "name": "painted.fine", "type": "double" }, { "name": "painted.tint", "type": "Tint" }, { "name": "painted.at2", "type": "float2" }, { "name": "painted.at3", "type": "float3" }, { "name": "painted.at4", "type": "float4" }, { "name": "painted.cell2", "type": "int2" }, { "name": "painted.cell3", "type": "int3" }, { "name": "painted.turn", "type": "quaternion" }, { "name": "painted.color", "type": "Color" }, { "name": "painted.f2", "type": "float2" }, { "name": "painted.f3", "type": "float3" }, { "name": "painted.f4", "type": "float4" }, { "name": "painted.i2", "type": "int2" }, { "name": "painted.i3", "type": "int3" }, { "name": "painted.q", "type": "quaternion" }, { "name": "painted.who", "type": "Entity" }], "reads": [] },
+        { "timing": "once", "view": "predicted", "method": "OnDried", "line": 84, "lines": 1, "event": "PurrShown_Game_int", "id": 1806797196, "plays": "Purr__Once1", "values": [{ "name": "strokes", "type": "int" }], "reads": [] }
+      ] }
+  ],
+  "shapes": [
+    { "form": "number", "type": "int" },
+    { "form": "number", "type": "float" },
+    { "form": "bool", "type": "bool" },
+    { "form": "enum", "type": "Arena.Stance", "enum": "Arena.Stance" },
+    { "form": "float3", "type": "float3", "cs": "UnityEngine.Vector3" }
+  ],
+  "enums": [
+    { "name": "Arena.Stance", "members": ["Idle", "Run", "Jump"], "values": [0, 1, 2] }
+  ],
+  "clipEvents": [
+    { "function": "Echoed", "type": "Echoed", "float": null, "int": null, "string": null },
+    { "function": "Hit", "type": "Hit", "float": null, "int": "damage", "string": null },
+    { "function": "Jumped", "type": "Arena.Jumped", "float": "height", "int": null, "string": null },
+    { "function": "Landed", "type": "Arena.Landed", "float": null, "int": null, "string": null },
+    { "function": "Scored", "type": "Arena.Scored", "refused": "`Scored.by` is an `Entity`, but a clip event carries only a float, an int and a string. Use one of those, or send `Scored` from code." },
+    { "function": "Steps", "type": "Arena.Steps", "float": null, "int": "count", "string": null },
+    { "function": "Overheated", "type": "Overheated", "refused": "`Overheated.by` is an `Entity`, but a clip event carries only a float, an int and a string. Use one of those, or send `Overheated` from code." },
+    { "function": "Painted", "type": "Painted", "refused": "`Painted.on` is a `bool`, but a clip event carries only a float, an int and a string. Use one of those, or send `Painted` from code." },
+    { "function": "Dried", "type": "Dried", "float": null, "int": null, "string": null }
+  ],
+  "classes": [
+    { "name": "Game", "class": "Game", "file": "Game.cs", "line": 16, "methods": [{ "purr": "Game_Setup", "method": "Setup", "kind": "on", "line": 19 }, { "purr": "Game_Hurt", "method": "Hurt", "kind": "simulate", "line": 33 }, { "purr": "Game_Echo", "method": "Echo", "kind": "on", "line": 43 }, { "purr": "Game_Play", "method": "Play", "kind": "simulate", "line": 46 }], "commands": [] }
+  ] }

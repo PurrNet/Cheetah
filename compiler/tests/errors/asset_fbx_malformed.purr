@@ -1,0 +1,3 @@
+// expect: isn't a readable FBX (Failed to load)
+asset Mesh<Vertex3> broken = "../e2e/fbx/bad/malformed.fbx";
+scene Main { }

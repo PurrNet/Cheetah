@@ -1,0 +1,5 @@
+{
+  "name": "Tests",
+  "references": ["PurrNet.Cheetah.Api", "PurrNet.Cheetah.Runtime"],
+  "optionalUnityReferences": ["TestAssemblies"]
+}

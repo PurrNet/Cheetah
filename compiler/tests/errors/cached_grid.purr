@@ -1,0 +1,7 @@
+// expect: 'Board' is cached, so it can't return a grid, which can't be copied
+scene Main { }
+cached Grid2<int> Board(int size)
+{
+    Grid2<int> cells = Grid2(size, size);
+    return cells;
+}

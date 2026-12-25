@@ -1,0 +1,150 @@
+settings
+{
+    title = "Screen";
+    tickRate = 30;
+    maxPlayers = 2;
+}
+
+component Beacon
+{
+    float across;
+}
+
+[Tick]
+system Beacon_OnTick(mut Beacon beacon, UnityInput playerInput)
+{
+    beacon.across = playerInput.screen0;
+}
+
+scene Main { }
+
+event(EarlySpawned) Game_Setup(with Main)
+{
+    Spawn(Beacon);
+}
+
+event(PlayerJoined joined) Game_AddPlayer()
+{
+    Spawn(Turret, Owner { player = joined.player }, Transform);
+    Spawn(Visor, Owner { player = joined.player });
+    Spawn(Watcher, Owner { player = joined.player });
+}
+
+component Turret
+{
+    float3 facing;
+    float3 target;
+    float3 seen;
+    float across;
+    float high;
+    int above;
+}
+
+[Tick]
+system Turret_OnTick(mut Transform transform, mut Turret turret, UnityInput playerInput, World world, with Owner)
+{
+    turret.facing = UnityAnglesForward(playerInput.screen1);
+    transform.localRotation = Math.Mul(Math.Inverse(UnityRotationOf(world.ParentToWorld(this))), quaternion.LookRotation(UnityAnglesForward(playerInput.screen1), float3(0, 1, 0)));
+    turret.target = playerInput.screen2;
+    if (playerInput.screen3) turret.above++;
+    turret.across = playerInput.screen0;
+    turret.seen = playerInput.screen4;
+    Turret_Lift(turret, playerInput);
+}
+
+component Visor
+{
+    float3 aimed;
+    float3 point;
+}
+
+[Tick]
+system Visor_OnTick(mut Visor visor, UnityInput playerInput, with Owner)
+{
+    visor.aimed = UnityAnglesForward(playerInput.screen1);
+    visor.point = playerInput.screen2;
+}
+
+component Watcher
+{
+    int above;
+}
+
+event(Spawned) Watcher_Start(with Watcher)
+{
+    Send(PurrShown_Game { self = this, line = 429256656 });
+}
+
+[Tick]
+system Watcher_Update(mut Watcher watcher, UnityInput playerInput, with Owner)
+{
+    if (playerInput.screen3) watcher.above++;
+}
+
+void Turret_Lift(mut Turret turret, UnityInput playerInput)
+{
+    turret.high = playerInput.screen5;
+}
+
+// The way a pitch and a yaw in degrees look, as Unity's `Quaternion.Euler(x, y, 0f) * Vector3.forward`.
+float3 UnityAnglesForward(float2 angles)
+{
+    float2 turn = angles * 0.017453292;
+    float level = Math.Cos(turn.x);
+    return float3(Math.Sin(turn.y) * level, -Math.Sin(turn.x), Math.Cos(turn.y) * level);
+}
+
+// The player's input, made for what the code asks of the camera and the screen: each where it is, so a guess keeps it.
+input UnityInput
+{
+    [Absolute] float screen0;
+    [Absolute] float2 screen1;
+    [Absolute] float3 screen2;
+    [Absolute] bool screen3;
+    [Absolute] float3 screen4;
+    [Absolute] float screen5;
+
+    Sample(UnityScreen screen)
+    {
+        screen0 = screen.screen0;
+        screen1 = screen.screen1;
+        screen2 = screen.screen2;
+        screen3 = screen.screen3;
+        screen4 = screen.screen4;
+        screen5 = screen.screen5;
+    }
+}
+
+// The rotation of what a matrix places: where its z axis points, with its y axis up. Unity's transform.rotation
+// of an entity is this of what is above it (world.ParentToWorld), before its own localRotation. Under a parent
+// that is turned and scaled unevenly Unity's differs: it keeps each parent's rotation whatever the scales do.
+quaternion UnityRotationOf(float4x4 matrix)
+{
+    return quaternion.LookRotation(matrix.c2.xyz, matrix.c1.xyz);
+}
+
+// What the simulation's code asks of the player's camera and screen, worked out on the player's machine each frame
+// (Unity's side: what the generator writes, ScreenSampling) and sent as the player's input: the owner's for an
+// object a player owns, the host's for one nobody owns.
+local singleton UnityScreen
+{
+    // Input.mousePosition.x / Screen.width (Beacon.cs line 11)
+    float screen0;
+    // ray.direction, as angles (Turret.cs line 23)
+    float2 screen1;
+    // Camera.main.ScreenToWorldPoint(new Vector3(Input.mousePosition.x, Input.mousePosition.y, 10f)) (Turret.cs line 26)
+    float3 screen2;
+    // Camera.main.ScreenToWorldPoint(new Vector3(Input.mousePosition.x, Input.mousePosition.y, 10f)).y > 0f (Turret.cs line 28)
+    bool screen3;
+    // view.ScreenToViewportPoint(mouse.position.ReadValue()) (Turret.cs line 34)
+    float3 screen4;
+    // Camera.main.ScreenPointToRay(Pointer.current.position.ReadValue()).origin.y (Turret.cs line 41)
+    float screen5;
+}
+
+[Shown]
+event PurrShown_Game
+{
+    Entity self;
+    int line;
+}

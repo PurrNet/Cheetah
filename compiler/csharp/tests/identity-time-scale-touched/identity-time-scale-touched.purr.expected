@@ -1,0 +1,51 @@
+settings
+{
+    title = "Touches heard under any name on the fixed step's side";
+    tickRate = 50;
+    maxPlayers = 1;
+}
+
+component Bell
+{
+    float rung;
+}
+
+command() Bell_Pause(PlayerID sender, mut Time.Scale timeScale, with Bell)
+{
+    Time.SetScale(timeScale, 0, "Match.timeScale");
+}
+
+event(Box3D.Touched touched) Bell_OnCollisionEnter(mut Bell bell, Time time)
+{
+    if (touched.sensor) return;
+    bell.rung += time.delta;
+}
+
+component Chime
+{
+    float rung;
+}
+
+event(Box3D.Touched) Chime_OnTouched(mut Chime chime, Time time)
+{
+    chime.rung += time.delta;
+}
+
+component Gong
+{
+    float rung;
+}
+
+event(Box3D.Touched) Gong_Bump(mut Gong gong, Time time)
+{
+    gong.rung += time.delta;
+}
+
+scene Main { }
+
+event(EarlySpawned) Rules_Setup(with Main)
+{
+    Spawn(Bell, Box3D.Body { mass = 1 }, Box3D.Box);
+    Spawn(Gong, Box3D.Body { mass = 1 }, Box3D.Box);
+    Spawn(Chime, Box3D.Body { mass = 1 }, Box3D.Box);
+}

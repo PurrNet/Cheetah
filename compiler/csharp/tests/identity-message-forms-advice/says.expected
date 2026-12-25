@@ -1,0 +1,5 @@
+PCS0506 `Start` runs only on this machine, so it can't change `hp`. Write it as `[On<Events.Spawned>] void OnSpawned()`, or give `hp` its starting value where it's declared. If `hp` is only for display, mark it [Local].
+PCS0506 `Update` runs only on this machine, so it can't change `age`. Write it as `[Simulate] void OnTick()`. For player input, use a [Command]. If `age` is only for display, mark it [Local].
+PCS0506 `Awake` runs only on this machine, so it can't change `hp`. Write it as `[On<Events.EarlySpawned>] void OnEarlySpawned()`, or give `hp` its starting value where it's declared. If `hp` is only for display, mark it [Local].
+PCS0506 `OnEnable` runs only on this machine, so it can't change `lit`. Write it as `[On<Events.Enabled>] void OnEnabled()`, or give `lit` its starting value where it's declared. If `lit` is only for display, mark it [Local].
+PCS0506 `Awake` runs only on this machine, so it can't change `hp`. Mark the method `[On<Events.EarlySpawned>]`, or give `hp` its starting value where it's declared. If `hp` is only for display, mark it [Local].

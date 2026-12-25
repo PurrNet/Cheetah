@@ -1,0 +1,31 @@
+// Generated from the project's simulated C++ by purr. Do not edit: edit the C++.
+settings { title = "set-input-alone"; tickRate = 60; maxPlayers = 16; zUp = true; meter = 100; }
+scene Main { }
+
+component ASimulatedActor
+{
+}
+
+component ATurret
+{
+    float Facing = 0;
+    int Ticks = 0;
+}
+
+input FAim
+{
+    float Yaw = 45;
+    bool bFire = false;
+}
+
+[Tick]
+system ATurret_Aim(mut ATurret self, FAim purrInput)
+{
+    self.Facing = purrInput.Yaw;
+    self.Ticks++;
+    if (self.Ticks == 3)
+    {
+        Debug.Log($"facing {double(self.Facing):F1}, firing {(purrInput.bFire ? 1 : 0)}");
+    }
+}
+

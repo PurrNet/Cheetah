@@ -1,0 +1,8 @@
+guard.tscn:1:1: error: PGD0202: the clip events "plumless" and "buckeroo" have the same hash
+guard.tscn:1:1: error: PGD0202: a clip has the event "Pair". `Pair` has two ints, `a` and `b`, and a clip's event carries one
+names.gd:3:9: error: PGD0201: Guard uses the parameter "Sped", which isn't in the controller. It has "Speed" and "Hit" (controller a). Use one of those, or name it in
+animator.set_float("Sped", 1.0)
+names.gd:4:9: error: PGD0201: Guard uses the parameter "Hit" as a Float, but in the controller it's a Trigger (controller a). Use set_trigger
+names.gd:5:9: error: PGD0201: Guard uses the state "Idel", which isn't in the controller. It has "Idle"
+names.purrbake:
+PGD0201: Door uses the layer "Legs"

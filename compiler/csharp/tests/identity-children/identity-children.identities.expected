@@ -1,0 +1,39 @@
+{ "version": 1, "assembly": "Game",
+  "identities": [
+    { "name": "Rack", "class": "Rack", "file": "Rack.cs", "line": 5, "transform": true,
+      "fields": [
+        { "name": "other", "key": "other", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "shelf", "key": "shelf", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "count", "key": "count", "kind": "state", "serialized": true, "shape": 2 },
+        { "name": "filled", "key": "filled", "kind": "state", "serialized": true, "shape": 2 },
+        { "name": "siblings", "key": "siblings", "kind": "state", "serialized": true, "shape": 2 },
+        { "name": "deep", "key": "deep", "kind": "state", "serialized": true, "shape": 2 },
+        { "name": "first", "key": "first", "kind": "state", "serialized": true, "shape": 3 },
+        { "name": "sum", "key": "sum", "kind": "state", "serialized": true, "shape": 3 },
+        { "name": "holds", "key": "holds", "kind": "state", "serialized": true, "shape": 4 },
+        { "name": "same", "key": "same", "kind": "state", "serialized": true, "shape": 4 }
+      ],
+      "requires": [],
+      "children": true,
+      "methods": [{ "purr": "Rack_Counts", "method": "Counts", "kind": "simulate", "line": 15 }, { "purr": "Rack_Walks", "method": "Walks", "kind": "simulate", "line": 31 }, { "purr": "Rack_Others", "method": "Others", "kind": "simulate", "line": 46 }, { "purr": "Rack_Counted", "method": "Counted", "kind": "simulate", "line": 55 }, { "purr": "Rack_Left", "method": "Left", "kind": "simulate", "line": 78 }, { "purr": "Rack_Clears", "method": "Clears", "kind": "simulate", "line": 106 }, { "purr": "Rack_Moves", "method": "Moves", "kind": "simulate", "line": 117 }, { "purr": "Rack_Starts", "method": "Starts", "kind": "simulate", "line": 133 }, { "purr": "Rack_Calls", "method": "Calls", "kind": "simulate", "line": 140 }],
+      "commands": [] },
+    { "name": "Slot", "class": "Slot", "file": "Slot.cs", "line": 4, "transform": false,
+      "fields": [
+        { "name": "items", "key": "items", "kind": "state", "serialized": true, "shape": 2 }
+      ],
+      "requires": [],
+      "methods": [{ "purr": "Slot_Fill", "method": "Fill", "kind": "simulate", "line": 9 }],
+      "commands": [] }
+  ],
+  "shapes": [
+    { "form": "entity", "type": "Entity", "of": "Rack" },
+    { "form": "entity", "type": "Entity" },
+    { "form": "number", "type": "int" },
+    { "form": "float3", "type": "float3", "cs": "UnityEngine.Vector3" },
+    { "form": "bool", "type": "bool" }
+  ],
+  "enums": [],
+  "childrenOfAny": true,
+  "classes": [
+    { "name": "Game", "class": "Game", "file": "Game.cs", "line": 14, "methods": [{ "purr": "Game_Setup", "method": "Setup", "kind": "on", "line": 17 }], "commands": [] }
+  ] }

@@ -1,0 +1,5 @@
+// expect: text can't be changed one character at a time
+scene Main { }
+singleton Seen { int n; string name = "ab"; char mark; }
+void Upper(mut char c) { c = 'A'; }
+system S(mut Seen seen) { Upper(seen.name[0]); }

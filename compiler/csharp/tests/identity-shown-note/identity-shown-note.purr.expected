@@ -1,0 +1,42 @@
+component Health
+{
+    int health = 100;
+    int maxHealth = 100;
+}
+
+event(Hit hit) Health_OnHit(mut Health health)
+{
+    Health_TakeDamage(health, this, hit.damage);
+}
+
+scene Main { }
+
+event(EarlySpawned) Support_Setup(with Main)
+{
+    Spawn(Health);
+}
+
+[Tick]
+system Support_Hurt(Time time, with Health)
+{
+    if (time.tick % 5 == 0) this.Send(Hit { damage = 4 });
+}
+
+event Hit
+{
+    int damage;
+}
+
+void Health_TakeDamage(mut Health health, Entity self, int amount)
+{
+    health.health -= amount;
+    Send(PurrShown_Game { self = self, line = 1795770286 });
+    if (health.health <= 0) self.Destroy();
+}
+
+[Shown]
+event PurrShown_Game
+{
+    Entity self;
+    int line;
+}

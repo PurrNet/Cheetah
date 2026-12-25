@@ -1,0 +1,81 @@
+Wrong.h:16:61: error: PUE0011: simulated code can't keep or make FAim, which is what a player sends each tick
+   16 | USTRUCT() struct FKept { GENERATED_BODY()  UPROPERTY() FAim In; };
+      |                                                             ^
+      = note: take it where you need it, SIMULATE(WithOwner) void Move(const FAim& In), and keep the fields you want: Yaw = In.Yaw;
+Wrong.h:29:12: error: PUE0006: simulated code can't reach FAim's Smoothed, which has no UPROPERTY: it stays on the player's machine
+   29 | 		Yaw = In.Smoothed;
+      | 		         ^
+      = note: to send it with the rest, put UPROPERTY() before it
+Wrong.h:31:12: error: PUE0007: FAim has no 'Pitch' simulated code can read
+   31 | 		Yaw = In.Pitch;
+      | 		         ^
+Wrong.h:32:9: error: PUE0011: simulated code can't keep or make FAim, which is what a player sends each tick
+   32 | 		Yaw = Aim.Yaw;
+      | 		      ^
+      = note: take it where you need it, SIMULATE(WithOwner) void Move(const FAim& In), and keep the fields you want: Yaw = In.Yaw;
+Wrong.h:33:6: error: PUE0011: FAim is what the player sent, which simulated code only reads
+   33 | 		In.Yaw = 1;
+      | 		   ^
+      = note: change a copy: float Yaw = In.Yaw;
+Wrong.h:34:12: error: PUE0011: FAim is what the player sent, which simulated code only reads
+   34 | 		Raise(In.Yaw);
+      | 		         ^
+      = note: change a copy: float Yaw = In.Yaw;
+Wrong.h:35:3: error: PUE0011: simulated code can't keep or make FAim, which is what a player sends each tick
+   35 | 		Aim = In;
+      | 		^
+      = note: take it where you need it, SIMULATE(WithOwner) void Move(const FAim& In), and keep the fields you want: Yaw = In.Yaw;
+Wrong.h:36:3: error: PUE0002: simulated code can't call Session::SetInput
+   36 | 		Session::SetInput(In);
+      | 		^
+      = note: this machine sets its player's input, in Tick or where a device is read: Session::SetInput(Aim). Simulated code takes it: void Move(const FAim& In)
+Wrong.h:37:8: error: PUE0011: simulated code can't keep or make FAim, which is what a player sends each tick
+   37 | 		FAim Mine;
+      | 		     ^
+      = note: take it where you need it, SIMULATE(WithOwner) void Move(const FAim& In), and keep the fields you want: Yaw = In.Yaw;
+Wrong.h:38:9: error: PUE0011: simulated code can't keep or make FAim, which is what a player sends each tick
+   38 | 		Takes(FAim{.Yaw = 1});
+      | 		      ^
+      = note: take it where you need it, SIMULATE(WithOwner) void Move(const FAim& In), and keep the fields you want: Yaw = In.Yaw;
+Wrong.h:40:3: error: PUE0011: simulated code can't keep or make FAim, which is what a player sends each tick
+   40 | 		All.Add(In);
+      | 		^
+      = note: take it where you need it, SIMULATE(WithOwner) void Move(const FAim& In), and keep the fields you want: Yaw = In.Yaw;
+Wrong.h:42:26: error: PUE0011: FAim is what the player sent, which simulated code only reads
+   42 | 	SIMULATE() void Changes(FAim& In) { }
+      | 	                        ^
+      = note: write const FAim& In
+Wrong.h:43:37: error: PUE0011: it takes FAim twice. Take one off
+   43 | 	SIMULATE() void Two(const FAim& A, const FAim& B) { }
+      | 	                                   ^
+Wrong.h:44:25: error: PUE0003: a SIMULATE method takes the player's input or nothing
+   44 | 	SIMULATE() void Beside(float DeltaSeconds, const FAim& In) { }
+      | 	                       ^
+      = note: the tick's length is Match::DeltaTime(), and an input is a USTRUCT of your own that derives from FMatchInput
+Wrong.h:45:24: error: PUE0011: PlayerJoined is said to the whole match, and not to one player's Actor, so there's no one's FAim here
+   45 | 	ON(PlayerJoined) void Joined(FPlayerID Who, const FAim& In) { }
+      | 	                      ^
+      = note: read it in a SIMULATE(WithOwner) method
+Wrong.h:46:16: error: PUE0011: Told is said to the whole match, and not to one player's Actor, so there's no one's FAim here
+   46 | 	ON(Told) void Told(const FTold& E, const FAim& In) { Match::Send(FTold{.By = 1}); }
+      | 	              ^
+      = note: read it in a SIMULATE(WithOwner) method, or send the event to one Actor: Other->Send(...)
+Wrong.h:47:59: error: PUE0003: a method that hears an event takes the event, and the player's input where it wants it
+   47 | 	ON(Pushed) void Pushed(const FPushed& E, const FAim& In, float By) { Charge(In); }
+      | 	                                                         ^
+Wrong.h:48:35: error: PUE0011: a COMMAND isn't a tick's, so it has no FAim
+   48 | 	COMMAND(WithOwnership) void Turn(const FAim& In) { }
+      | 	                                 ^
+      = note: take the fields it needs, and give them where you send it: SendCommand<&AWrong::Turn>(Aim.Yaw)
+Wrong.h:49:20: error: PUE0011: FAim is one tick's input, and a method that waits goes on in later ticks
+   49 | 	FMatchTask Charge(FAim In) { co_await Match::Wait(1); }
+      | 	                  ^
+      = note: take the fields it needs as they are when it starts: FMatchTask Charge(float Yaw)
+Wrong.h:50:7: error: PUE0011: simulated code can't keep or make FAim, which is what a player sends each tick
+   50 | 	FAim Gives() { return Aim; }
+      | 	     ^
+      = note: take it where you need it, SIMULATE(WithOwner) void Move(const FAim& In), and keep the fields you want: Yaw = In.Yaw;
+Wrong.h:50:24: error: PUE0011: simulated code can't keep or make FAim, which is what a player sends each tick
+   50 | 	FAim Gives() { return Aim; }
+      | 	                      ^
+      = note: take it where you need it, SIMULATE(WithOwner) void Move(const FAim& In), and keep the fields you want: Yaw = In.Yaw;

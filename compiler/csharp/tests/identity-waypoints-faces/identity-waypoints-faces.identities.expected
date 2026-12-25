@@ -1,0 +1,38 @@
+{ "version": 1, "assembly": "Game",
+  "identities": [
+    { "name": "Creep", "class": "Creep", "file": "Creep.cs", "line": 5, "transform": true,
+      "fields": [
+        { "name": "speed", "key": "speed", "kind": "state", "serialized": true, "shape": 0, "default": "4.0" },
+        { "name": "waypointIndex", "key": "waypointIndex", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "travelled", "key": "travelled", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "done", "key": "done", "kind": "state", "serialized": true, "shape": 2 },
+        { "name": "target", "key": "target", "kind": "state", "serialized": false, "shape": 3 }
+      ],
+      "requires": [],
+      "methods": [{ "purr": "Creep_OnSpawned", "method": "OnSpawned", "kind": "on", "line": 14 }, { "purr": "Creep_OnTick", "method": "OnTick", "kind": "simulate", "line": 20 }],
+      "commands": [] },
+    { "name": "Level", "class": "Level", "file": "Game.cs", "line": 11, "transform": false,
+      "fields": [
+        { "name": "route", "key": "route", "kind": "prefab", "serialized": true, "spawned": { "file": "Game.cs", "line": 18 }, "shape": 4 },
+        { "name": "creep", "key": "creep", "kind": "prefab", "serialized": true, "spawned": { "file": "Game.cs", "line": 19 }, "shape": 4 }
+      ],
+      "requires": [],
+      "methods": [{ "purr": "Level_OnEarlySpawned", "method": "OnEarlySpawned", "kind": "on", "line": 16 }],
+      "commands": [] },
+    { "name": "Waypoints", "class": "Waypoints", "file": "Waypoints.cs", "line": 5, "transform": false,
+      "fields": [],
+      "requires": [],
+      "children": true,
+      "methods": [{ "purr": "Waypoints_OnEarlySpawned", "method": "OnEarlySpawned", "kind": "on", "line": 10 }],
+      "commands": [],
+      "statics": { "singleton": "WaypointsStatics", "fields": [{ "name": "points", "key": "points", "kind": "state", "shape": 5 }] } }
+  ],
+  "shapes": [
+    { "form": "number", "type": "float" },
+    { "form": "number", "type": "int" },
+    { "form": "bool", "type": "bool" },
+    { "form": "entity", "type": "Entity" },
+    { "form": "prefab", "type": "Prefab" },
+    { "form": "list", "type": "List<Entity>", "element": 3 }
+  ],
+  "enums": [] }

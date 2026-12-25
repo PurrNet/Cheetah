@@ -1,0 +1,5 @@
+// expect: a Mesh is 3D, and the 'position' of 'Flat' is a float2
+struct Flat { float2 position; }
+singleton Shapes { List<Flat> corners; }
+scene Main;
+system Make(Shapes shapes) { var made = Mesh(shapes.corners, [0, 1, 2]); }

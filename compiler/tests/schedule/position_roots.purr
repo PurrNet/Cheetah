@@ -1,0 +1,122 @@
+// What code reaches through a component's own `world` is every entity's to the schedule, as what it reaches
+// through a World parameter is: Transform.position reads its entity's ancestors, and a game's method can Get
+// or Set any entity's component.
+
+component Body { float3 velocity; }
+component Turret { float3 at; }
+component Probe { float3 at; }
+component Seen { float3 at; }
+
+// Entities nothing gives a parent: their position is their localPosition, and reading it reaches no other entity
+component Mover { float3 velocity; }
+component Trail { float3 at; }
+// ...and ones given a parent while they have a tag, which keep it once the tag is gone
+component Crate { Entity hull; float3 at; }
+component Stowed { }
+
+component Charge { float amount; }
+component Cell
+{
+    Entity next;
+    float seen;
+    float Next() { return world.Get<Charge>(next).amount; }
+    mut void Drain() { world.Set<Charge>(next, Charge { }); seen = 0; }
+}
+
+scene Main { }
+
+event(EarlySpawned) Setup(with Main)
+{
+    var hull = Spawn(Transform, Body { });
+    var gun = Spawn(Transform, Turret { });
+    gun.SetParent(hull);
+    var probe = Spawn(Transform, Probe { });
+    probe.SetParent(hull);
+    var seen = Spawn(Transform, Seen { });
+    seen.SetParent(gun);
+    Spawn(Transform, Mover { }, Trail { });
+    Spawn(Transform, Crate { hull = hull });
+    var first = Spawn(Charge { amount = 1 });
+    Spawn(Cell { next = first });
+}
+
+system MoveBodies(mut Transform transform, Body body, Time time)
+{
+    transform.localPosition += body.velocity * time.dt;
+}
+
+// Through the property: a turret reads its hull's Transform, which MoveBodies writes
+system AimProperty(Transform transform, mut Turret turret)
+{
+    turret.at = transform.position;
+}
+
+// The same read through a World parameter
+system AimWorld(Transform transform, mut Probe probe, World world)
+{
+    probe.at = Math.Transform(world.ParentToWorld(this), transform.localPosition);
+}
+
+// The setter reads the ancestors too, and this changes the Transform it reads
+system Settle(mut Transform transform, with Turret)
+{
+    transform.position = float3(0, 1, 0);
+}
+
+// A function handed the component reads them as its caller's
+float3 Where(Transform transform) { return transform.position; }
+
+system Watch(Transform transform, mut Seen seen)
+{
+    seen.at = Where(transform);
+}
+
+// Nothing can put a mover under a Transform: no World read, no wait for other entities' Transform, its rows on threads
+system Drift(mut Transform transform, Mover mover, Time time)
+{
+    transform.position += mover.velocity * time.dt;
+}
+
+system Trace(Transform transform, mut Trail trail)
+{
+    trail.at = transform.position;
+}
+
+// A hull is a parent and never a child
+system Wake(Transform transform, mut Body body)
+{
+    body.velocity = transform.position;
+}
+
+// Only a stowed crate is given a parent, and it keeps it when it's no longer stowed: a crate that isn't can be under one
+system Load(with Crate, without Stowed)
+{
+    this.Add(Stowed);
+}
+
+system Stow(Crate crate, with Stowed)
+{
+    this.SetParent(crate.hull);
+    this.Remove(Stowed);
+}
+
+system Track(Transform transform, mut Crate crate, without Stowed)
+{
+    crate.at = transform.position;
+}
+
+system Charge(mut Charge charge, Time time)
+{
+    charge.amount += time.dt;
+}
+
+// A game's method, through its component's world: a Get, then a Set
+system Read(mut Cell cell)
+{
+    cell.seen = cell.Next();
+}
+
+system Empty(mut Cell cell)
+{
+    cell.Drain();
+}

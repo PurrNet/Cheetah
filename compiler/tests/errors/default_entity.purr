@@ -1,0 +1,3 @@
+// expect: Entity fields can't have a default: they always start as the null entity
+component Target { Entity entity = 0; }
+scene Main { }

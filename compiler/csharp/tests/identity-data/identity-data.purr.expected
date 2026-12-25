@@ -1,0 +1,361 @@
+settings
+{
+    title = "Data";
+    tickRate = 30;
+    maxPlayers = 2;
+}
+
+component Inventory
+{
+    List<Slot> slots = [];
+    List<Bag> bags = [];
+    Bag bag = Bag { };
+    Slot hand = Slot { };
+    int index;
+    int total;
+    int taken;
+}
+
+[Tick]
+system Inventory_Update(mut Inventory inventory)
+{
+    if (inventory.slots.count == 0) return;
+    inventory.slots[0].count -= 1;
+    inventory.slots[inventory.index].count += 2;
+    inventory.slots[inventory.index].name = "used";
+    inventory.slots[inventory.index].marks.Add(inventory.total);
+    {
+        mut var slot = inventory.slots[inventory.index];
+        slot.Take(1);
+        inventory.slots[inventory.index] = slot;
+    }
+    {
+        mut var slot = inventory.slots[inventory.index];
+        Inventory_Refill(slot, 5);
+        inventory.slots[inventory.index] = slot;
+    }
+    mut var taken2 = inventory.slots[inventory.index];
+    bool ok = taken2.TryTake(1);
+    inventory.slots[inventory.index] = taken2;
+    if (ok) inventory.taken++;
+    {
+        mut var taken3 = inventory.slots[0];
+        var tested = taken3.TryTake(2);
+        inventory.slots[0] = taken3;
+        if (tested) inventory.taken++;
+    }
+    inventory.taken += Inventory_Drain(inventory, 1);
+    Slot first = inventory.slots[0];
+    inventory.total += first.count + Inventory_Worth(first);
+    for (int eachAt = 0; eachAt < inventory.slots.count; eachAt++) inventory.slots[eachAt].count++;
+    foreach (Slot each in inventory.slots) inventory.total += each.count;
+    for (int eachAt = 0; eachAt < inventory.slots.count; eachAt++)
+    {
+        if (inventory.slots[eachAt].Empty) inventory.slots[eachAt].name = "none";
+    }
+    mut var made = Inventory_Make(3);
+    made.name = "new";
+    made.marks.Add(1);
+    if (inventory.slots.count < 4) inventory.slots.Add(made);
+    inventory.hand.name = "held";
+    inventory.hand.Take(1);
+    Inventory_Refill(inventory.hand, 2);
+    inventory.bag.hand.name = "bagged";
+    inventory.bag.weight += 1;
+    if (inventory.bag.slots.count > 0)
+    {
+        inventory.bag.slots[0].name = "first";
+        inventory.bag.slots[0].count += 1;
+    }
+    if (inventory.bags.count > 0)
+    {
+        inventory.bags[0].weight += 1;
+        inventory.bags[0].hand.count += 1;
+        inventory.bags[0].hand.name = "theirs";
+        inventory.bags[0].slots[0].count += 1;
+        inventory.bags[0].slots[0].name = "deep";
+        inventory.bags[0].slots.Add(Slot { count = 7 });
+        for (int innerAt = 0; innerAt < inventory.bags[0].slots.count; innerAt++) inventory.bags[0].slots[innerAt].marks.Add(2);
+    }
+    inventory.index = (inventory.index + 1) % inventory.slots.count;
+}
+
+component Only
+{
+    List<Slot> slots = [];
+    List<Pocket> pockets = [];
+    List<Slot> spare = [];
+}
+
+[Tick]
+system Only_Each(mut Only only)
+{
+    for (int eachAt = 0; eachAt < only.slots.count; eachAt++) only.slots[eachAt].count++;
+}
+
+[Tick]
+system Only_Named(mut Only only)
+{
+    if (only.slots.count == 0) return;
+    {
+        mut var first = only.slots[0];
+        first.Take(1);
+        only.slots[0] = first;
+    }
+}
+
+[Tick]
+system Only_Handed(mut Only only)
+{
+    if (only.slots.count == 0) return;
+    {
+        mut var first = only.slots[0];
+        Inventory_Refill(first, 1);
+        only.slots[0] = first;
+    }
+}
+
+[Tick]
+system Only_Pocketed(mut Only only)
+{
+    if (only.pockets.count == 0) return;
+    only.pockets[0].slot.count += 3;
+    only.pockets[0].slot.name = "pocket";
+}
+
+[Tick]
+system Only_Passed(mut Only only)
+{
+    if (only.slots.count == 0) return;
+    {
+        mut var first = only.slots[0];
+        Only_Pass(first);
+        only.slots[0] = first;
+    }
+}
+
+[Tick]
+system Only_Grown(mut Only only)
+{
+    if (only.spare.count == 0 || only.spare.count >= 3) return;
+    only.spare[0].count++;
+    only.spare.Add(Slot { count = 50 });
+    only.spare[0].count += 10;
+}
+
+component Porter
+{
+    Entity<Inventory> target;
+    int carried;
+}
+
+[Tick]
+system Porter_Update(mut Porter porter, mut World world)
+{
+    if (!world.Has<Inventory>(porter.target)) return;
+    world.Edit<Inventory>(porter.target, target)
+    {
+        target.slots[0].count += 1;
+        target.slots[0].name = "ported";
+        target.hand.Take(1);
+    }
+    world.Edit<Inventory>(porter.target, target)
+    {
+        {
+            mut var last = target.slots[target.slots.count - 1];
+            last.Take(1);
+            target.slots[target.slots.count - 1] = last;
+        }
+        target.slots[target.slots.count - 1].name = "last";
+    }
+    var target = world.Get<Inventory>(porter.target);
+    porter.carried += target.slots[0].count + target.slots[target.slots.count - 1].count;
+    for (int slotAt = 0; slotAt < world.Get<Inventory>(porter.target).slots.count; slotAt++)
+    {
+        world.Edit<Inventory>(porter.target, inventory)
+        {
+            inventory.slots[slotAt].count += 1;
+        }
+    }
+    for (int slotAt = 0; slotAt < world.Get<Inventory>(porter.target).slots.count; slotAt++)
+    {
+        world.Edit<Inventory>(porter.target, inventory)
+        {
+            inventory.slots[slotAt].marks.Add(porter.carried);
+        }
+    }
+    world.Edit<Inventory>(porter.target, inventory)
+    {
+        {
+            mut var taken = inventory.slots[0];
+            Inventory_Refill(taken, 3);
+            inventory.slots[0] = taken;
+        }
+    }
+    world.Edit<Inventory>(porter.target, inventory)
+    {
+        {
+            mut var last = inventory.slots[inventory.slots.count - 1];
+            Inventory_Refill(last, 2);
+            inventory.slots[inventory.slots.count - 1] = last;
+        }
+    }
+}
+
+scene Main { }
+
+event(EarlySpawned) Game_Setup(with Main)
+{
+    Spawn(WaveSpawner { waves = [Wave { count = 2, rate = 0.5, reward = Reward { gold = 10, title = "first" }, bonus = [1, 2] }, Wave { count = 4, reward = Reward { gold = 20 } }], steps = [Step { at = 1, worth = 7 }, Step { at = 0 }], boss = Wave { count = 1, reward = Reward { gold = 100 } } });
+    var inventory = Spawn(Inventory { slots = [Slot { count = 5 }, Slot { count = 9, name = "nine" }, Slot { count = -1 }], bags = [Bag { slots = [Slot { count = 1 }] }], bag = Bag { slots = [Slot { count = 2 }] } });
+    Spawn(Porter { target = inventory });
+    Spawn(Only { slots = [Slot { count = 4 }], pockets = [Pocket { slot = Slot { count = 1 }, n = 2 }], spare = [Slot { count = 1 }] });
+}
+
+component WaveSpawner
+{
+    List<Wave> waves = [];
+    List<Step> steps = [];
+    Wave boss;
+    Wave picked;
+    List<Wave> seen = [];
+    int index;
+    int sent;
+    int gold;
+    float longest;
+    float3 gateAt;
+}
+
+[Tick]
+system WaveSpawner_Update(mut WaveSpawner waveSpawner, World world)
+{
+    if (waveSpawner.index >= waveSpawner.waves.count) return;
+    Wave wave = waveSpawner.waves[waveSpawner.index];
+    waveSpawner.sent += wave.count;
+    waveSpawner.gold += wave.reward.gold + WaveSpawner_Worth(wave) + waveSpawner.boss.reward.gold;
+    if (wave.Lasts(2.0)) waveSpawner.longest = Math.Max(waveSpawner.longest, wave.Length);
+    if (world.Exists(wave.gate)) waveSpawner.gateAt = world.LocalToWorld(wave.gate).c3.xyz;
+    foreach (int extra in wave.bonus) waveSpawner.gold += extra;
+    foreach (Wave each in waveSpawner.waves) waveSpawner.sent += each.count;
+    foreach (Step step in waveSpawner.steps)
+    {
+        if (step.at == waveSpawner.index) waveSpawner.gold += step.worth;
+    }
+    waveSpawner.picked = wave;
+    waveSpawner.seen.Add(waveSpawner.waves[0]);
+    if (waveSpawner.index == 1) waveSpawner.seen.Add(Wave { count = 3, rate = 2.0, reward = Reward { gold = 5 } });
+    waveSpawner.index++;
+}
+
+struct Slot
+{
+    int count;
+    string name = "empty";
+    List<int> marks = [];
+
+    bool Empty
+    {
+        get
+        {
+            return count == 0;
+        }
+    }
+
+    mut void Take(int amount)
+    {
+        count -= amount;
+    }
+
+    mut bool TryTake(int amount)
+    {
+        if (count < amount) return false;
+        count -= amount;
+        return true;
+    }
+}
+
+struct Bag
+{
+    int weight;
+    Slot hand = Slot { };
+    List<Slot> slots = [];
+}
+
+void Inventory_Refill(mut Slot slot, int amount)
+{
+    slot.count += amount;
+    slot.name = "full";
+}
+
+int Inventory_Drain(mut Inventory inventory, int amount)
+{
+    {
+        mut var taken2 = inventory.slots[0];
+        var given = taken2.TryTake(amount) ? amount : 0;
+        inventory.slots[0] = taken2;
+        return given;
+    }
+}
+
+int Inventory_Worth(Slot slot)
+{
+    return slot.count * 2 + slot.name.length;
+}
+
+Slot Inventory_Make(int count)
+{
+    mut var slot = Slot { count = count };
+    slot.marks.Add(count);
+    return slot;
+}
+
+struct Pocket
+{
+    Slot slot;
+    int n;
+}
+
+void Only_Pass(mut Slot slot)
+{
+    Inventory_Refill(slot, 2);
+}
+
+struct Wave
+{
+    int count;
+    float rate = 1.0;
+    Entity gate;
+    Reward reward;
+    List<int> bonus = [];
+    int hidden = 2;
+
+    float Length
+    {
+        get
+        {
+            return count / rate;
+        }
+    }
+
+    bool Lasts(float seconds)
+    {
+        return Length > seconds && hidden > 0;
+    }
+}
+
+struct Reward
+{
+    int gold;
+    string title = "none";
+}
+
+struct Step
+{
+    int at;
+    int worth = 1;
+}
+
+int WaveSpawner_Worth(Wave wave)
+{
+    return wave.count * 2 + wave.reward.title.length;
+}

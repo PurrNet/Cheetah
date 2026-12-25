@@ -1,0 +1,41 @@
+// Written by @purrnet/vite from the game's simulated TypeScript. Don't edit it: it's written again
+// each time the TypeScript changes, and purr's errors in it are said at the TypeScript's lines.
+settings
+{
+    title = "imports-and-unowned";
+}
+
+scene Main { }
+
+input Controls
+{
+    bool fire;
+
+    Sample(Devices devices)
+    {
+        fire = devices.keyboard.space.down;
+    }
+}
+
+component Fighter
+{
+    int hp = 5;
+    float speed = 4.5;
+    bool active = true;
+    string tag = "bot";
+}
+
+event(PlayerJoined e) Fighter_joined()
+{
+    Spawn(Fighter, Transform { localPosition = float3(0.0, 0.0, 0.0) }, Owner { player = e.player });
+    Spawn(Fighter, Transform { localPosition = float3(5.0, 0.0, 0.0) });
+}
+
+[Tick]
+system Fighter_step(Controls controls, mut Fighter purrSelf)
+{
+    if (purrSelf.active && controls.fire && purrSelf.hp > 0)
+    {
+        purrSelf.hp -= 1;
+    }
+}

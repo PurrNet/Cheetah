@@ -1,0 +1,40 @@
+// Expected(...) in a sharded world (tests/e2e/expected_shards_test.c, on the engine's orchestrator
+// expected.md): a bank on the other shard is there, whether a read finds it (out of this shard's reach it reads as
+// an unmarked read gives it) or a change waits on the border for it. Only the references that name nothing say so, once each; the payment
+// across the border is made as an unmarked one would be.
+
+settings
+{
+    shards = true;
+    reach = 4;
+}
+
+component Bank { [Position] float2 position; int coins; }
+
+component Payer
+{
+    Entity to;      // The right's bank, on the other shard
+    Entity nobody;  // Nothing, ever
+    int seen;       // The right's coins as this shard reads them through Expected
+    int none;       // ...and what nobody's read gives
+    int paid;
+}
+
+scene Main { }
+
+event(EarlySpawned) Setup(with Main)
+{
+    var right = Spawn(Bank { position = float2(20, 0), coins = 100 });
+    Spawn(Bank { position = float2(-20, 0), coins = 100 }, Payer { to = right });
+}
+
+system Pay(mut Payer p, mut World world, Time time, with Bank)
+{
+    p.seen = world.Get<Bank>(Expected(p.to, "to: no Bank to read")).coins;
+    p.none = world.Get<Bank>(Expected(p.nobody, "nobody: no Bank to read")).coins;
+    if (time.tick < 30 || time.tick % 8 != 0 || p.paid >= 6) return;
+    p.paid += 1;
+    world.Edit<Bank>(Expected(p.to, "to: no Bank to pay"), bank) { bank.coins += 1; }
+    world.Edit<Bank>(Expected(p.nobody, "nobody: no Bank to pay"), bank) { bank.coins += 1; }
+    world.Set<Bank>(Expected(p.nobody, "nobody: no Bank to set"), Bank { coins = 7 });
+}

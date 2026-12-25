@@ -1,0 +1,35 @@
+// A call that reaches the Transform of an entity read from a field can be of any entity (transform_kept.purr has
+// the ones that say whose): every Transform the match's prefabs offer is kept, and the schedule names the line, so
+// its author sees what it costs. The local world's are its own: nothing reaches those here, and none is kept.
+
+component Health { int hp = 10; }
+component Follower { Entity leader; float3 at; }
+component Dust { float age; }
+
+scene Main { }
+
+prefab Rock { offered Transform; Health; entity Part { offered Transform; Health; } }
+prefab Dog { offered Transform; Follower; }
+prefab Puff { offered Transform; Dust; }
+
+event(EarlySpawned) Setup(with Main)
+{
+    var rock = Spawn(Rock);
+    Spawn(Dog, Follower { leader = rock });
+}
+
+system Hurt(mut Health health)
+{
+    health.hp -= 1;
+}
+
+system Follow(mut Follower follower, World world)
+{
+    follower.at = world.Get<Transform>(follower.leader).localPosition;
+}
+
+view Blow(mut local Dust dust)
+{
+    dust.age += 1;
+    if (dust.age == 1) local Spawn(Puff);
+}

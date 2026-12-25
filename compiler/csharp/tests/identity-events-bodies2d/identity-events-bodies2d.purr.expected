@@ -1,0 +1,112 @@
+settings
+{
+    title = "A subscriber's own Rigidbody2D";
+    tickRate = 50;
+    maxPlayers = 1;
+}
+
+component Ball
+{
+    Entity<Bell> bell;
+    int pushes;
+}
+
+event(Spawned) Ball_OnSpawned(Ball ball, mut World world)
+{
+    world.Edit<Bell>(ball.bell, bell)
+    {
+        Bell_Rang_subscribe(bell.Rang, world, this, 1);
+    }
+    world.Edit<Bell>(ball.bell, bell)
+    {
+        Bell_Rang_subscribe(bell.Rang, world, this, 2);
+    }
+}
+
+component Bell
+{
+    int rung;
+    // The methods the simulation's code subscribed to `Rang`, in the order it did
+    List<PurrHeard> Rang;
+}
+
+[Tick]
+system Bell_Ring(mut Bell bell, mut World world)
+{
+    if (bell.rung >= 2) return;
+    bell.rung += 1;
+    Send(PurrShown_Game_int { self = this, line = 1540721282, a0 = bell.rung });
+    Bell_Rang_raise(bell.Rang, world, bell.rung);
+}
+
+scene Main { }
+
+event(EarlySpawned) Rules_Setup(with Main)
+{
+    var bell = Spawn(Bell);
+    Spawn(Ball { bell = bell }, Box2D.Body { gravityScale = 0 }, Box2D.Box { density = 2 });
+}
+
+// `Bell.Rang` raised: each method subscribed to it by the simulation's code, in the order they were subscribed
+void Bell_Rang_raise(List<PurrHeard> subscribed, mut World world, int obj)
+{
+    foreach (var heard in subscribed)
+    {
+        switch (heard.which)
+        {
+            case 1:
+                world.Edit<Ball>(Entity<Ball>(heard.who), ball), world.Edit<Box2D.Body>(Entity<Box2D.Body>(heard.who), rigidbody2D)
+                {
+                    Ball_Push(ball, rigidbody2D, obj);
+                }
+                break;
+            case 2:
+                if (world.Has<Ball>(heard.who))
+                {
+                    world.Edit<Box2D.Body>(Entity<Box2D.Body>(heard.who), rigidbody2D)
+                    {
+                        Ball_OnSpawned_heard1(rigidbody2D, obj);
+                    }
+                }
+                break;
+        }
+    }
+}
+
+void Ball_Push(mut Ball ball, mut Box2D.Body rb, int rung)
+{
+    ball.pushes += 1;
+    rb.impulse += float2(0, 1) * 2;
+}
+
+// The lambda `rung => { if (rung == 2) rb.AddForce(Vector2....` in `Ball.OnSpawned`, subscribed to `Bell.Rang`: a method of its class's, which a raise calls
+void Ball_OnSpawned_heard1(mut Box2D.Body rb, int rung)
+{
+    if (rung == 2) rb.impulse += float2(1, 0) * 4;
+}
+
+// `Rang += ...` in the simulation's code: the method at the end of `Bell.Rang`'s list, after the subscriptions of objects that are gone are taken off
+void Bell_Rang_subscribe(mut List<PurrHeard> subscribed, World world, Entity who, int which)
+{
+    for (mut int i = subscribed.count - 1; i >= 0; i--)
+    {
+        var heard = subscribed[i];
+        if (!world.Has<Ball>(Entity<Ball>(heard.who))) subscribed.RemoveAt(i);
+    }
+    subscribed.Add(PurrHeard { who = who, which = which });
+}
+
+[Shown]
+event PurrShown_Game_int
+{
+    Entity self;
+    int line;
+    int a0;
+}
+
+// A method subscribed to a C# event by the simulation's code: the entity it runs for, and which method it is
+struct PurrHeard
+{
+    Entity who;
+    int which;
+}

@@ -1,0 +1,10 @@
+prefab Wolf
+{
+    offered Transform { localPosition = float3(0, 0, 0) };
+    Enemy { health = 20 };
+}
+prefab Shot
+{
+    offered Transform { localPosition = float3(0, 0, 0) };
+    Bullet { speed = 9 };
+}

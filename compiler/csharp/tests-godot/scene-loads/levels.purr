@@ -1,0 +1,18 @@
+// What the bake declares of a project whose simulated C# changes the scene (PurrLower.levels_code, written by
+// purr_build_csharp.gd), as far as the lowered code calls it before the bake turns a constant path and a field into
+// SceneLoads.To(level)
+[SceneNumber(1)] scene GodotLevel1 { }
+
+namespace Godot.Levels
+{
+    void Named(string path)
+    {
+        if (path == "res://level_2.tscn") SceneLoads.To(1);
+        else SceneLoads.To(0);
+    }
+
+    void FieldScene(string field)
+    {
+        SceneLoads.To(1);
+    }
+}

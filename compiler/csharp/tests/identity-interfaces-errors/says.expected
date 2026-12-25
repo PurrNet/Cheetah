@@ -1,0 +1,15 @@
+# What a message advises, where the advice is the point: `<ID> <text>`, a diagnostic of that id whose message has
+# the text, or `<ID> <text> >> <text>`, one that has both in that order (compiler/csharp/Cli/Program.cs,
+# CheckErrors).
+
+# An interface of the game's that a simulated class implements and the simulation can't reach entities through
+# (Shelf.cs), where a shown line reaches a field of one: what to write depends on what implements it, never "make it
+# a struct". One no class implements, or plain C# alone, is another object's code, and a shown line calls it.
+PCS0547 `mixed` holds `IMixed`, an interface the simulation can't reach entities through. `IMixed` can't be used in simulated code, because `Paper` also implements it and isn't a SimulatedIdentity. Derive `Paper` from SimulatedIdentity, or give `Slate` an interface of its own.
+PCS0547 `held` holds `IHold<int>`, an interface the simulation can't reach entities through. `IHold<int>` is a generic interface, which simulated code can't use. Declare one for each type, like `interface IHoldOfInt`.
+PCS0547 `papers` holds `IPaper`, an interface the simulation can't reach entities through. `IPaper` can't be used in simulated code, because `Paper` isn't a SimulatedIdentity. Derive it from SimulatedIdentity, or make it a struct and use that type.
+
+# An interface a ScriptableObject implements (Poster.cs), beside a simulated class (Board.cs) or alone: an asset is the
+# build's data, read through a field of its own class, and the advice says so where it said "plain C#'s".
+PCS0547 `shown` holds `IShown`, an interface the simulation can't reach entities through. `IShown` can't be used in simulated code, because `Poster` also implements it and isn't a SimulatedIdentity. Give `Board` an interface of its own. `Poster` is a ScriptableObject. Use it by its class instead: `public Poster poster;`.
+PCS0547 `pins` holds `IPinned`, an interface the simulation can't reach entities through. `IPinned` is only implemented by ScriptableObjects, which simulated code can't reach through an interface. `Poster` is a ScriptableObject. Use it by its class instead: `public Poster poster;`.

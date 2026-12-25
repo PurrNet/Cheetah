@@ -1,0 +1,447 @@
+// Generated from the project's simulated C++ by purr. Do not edit: edit the C++.
+settings { title = "collision-enabled"; tickRate = 60; maxPlayers = 16; zUp = true; meter = 100; }
+scene Main { }
+
+component ASimulatedActor
+{
+}
+
+enum ECollisionEnabled { NoCollision, QueryOnly, PhysicsOnly, QueryAndPhysics }
+event FTouched
+{
+    Entity Other;
+    bool bSensor = false;
+}
+
+event FParted
+{
+    Entity Other;
+    bool bSensor = false;
+}
+
+struct FHitResult
+{
+    bool bBlockingHit = false;
+    float Time = 1;
+    float Distance = 0;
+    float3 Location;
+    float3 ImpactPoint;
+    float3 ImpactNormal;
+    Entity HitActor;
+}
+
+component AFaller
+{
+    string Named;
+    int Ticks = 0;
+}
+
+component ABridge
+{
+    Entity Left;
+    List<Entity> Rights;
+    Entity Eye;
+    ECollisionEnabled Was = ECollisionEnabled.NoCollision;
+    int Ticks = 0;
+}
+
+component ASwitchman
+{
+    Entity Bridge;
+    int Ticks = 0;
+}
+
+component ATrapdoor
+{
+    Entity Lid;
+}
+
+[Tick]
+system AFaller_Step(mut AFaller self, Transform purrPlace, Box3D.Body purrBody, Box3D.Physics purrPhysics)
+{
+    self.Ticks++;
+    if ((self.Ticks == 28) || (self.Ticks == 58) || (self.Ticks == 88) || (self.Ticks == 120))
+    {
+        Debug.Log($"{self.Named} is at {double(purrPlace.position.z):F0} at {self.Ticks}, {double(purrPhysics.MassOf(purrBody)):F0} kg");
+    }
+}
+
+[Tick]
+system ABridge_Step(mut ABridge self, Transform purrPlace, Box3D.Physics purrPhysics, mut World purrWorld)
+{
+    Entity purrMe = this;
+    self.Ticks++;
+    if (self.Ticks == 25)
+    {
+        ABridge_Say("whole", self, purrPlace, purrPhysics, purrWorld);
+    }
+    if (self.Ticks == 30)
+    {
+        foreach (var One in self.Rights)
+        {
+            UnrealSetCollision(purrWorld, One, int(ECollisionEnabled.NoCollision));
+        }
+        UnrealSetCollision(purrWorld, self.Eye, int(ECollisionEnabled.NoCollision));
+    }
+    if (self.Ticks == 35)
+    {
+        ABridge_Say("half", self, purrPlace, purrPhysics, purrWorld);
+    }
+    if (self.Ticks == 40)
+    {
+        UnrealSetCollision(purrWorld, self.Eye, int(ECollisionEnabled.QueryOnly));
+    }
+    if (self.Ticks == 60)
+    {
+        self.Was = ECollisionEnabled(UnrealCollisionOf(purrWorld, self.Left));
+        UnrealSetCollision(purrWorld, self.Left, int((self.Was == ECollisionEnabled.QueryAndPhysics) ? ECollisionEnabled.QueryOnly : ECollisionEnabled.PhysicsOnly));
+    }
+    if (self.Ticks == 65)
+    {
+        ABridge_Say("only asked", self, purrPlace, purrPhysics, purrWorld);
+    }
+    if (self.Ticks == 70)
+    {
+        UnrealSetCollision(purrWorld, self.Left, int(ECollisionEnabled.PhysicsOnly));
+        UnrealAnswer(purrWorld, purrMe, 8L, 2);
+    }
+    if (self.Ticks == 75)
+    {
+        ABridge_Say("only stops", self, purrPlace, purrPhysics, purrWorld);
+    }
+    if (self.Ticks == 80)
+    {
+        UnrealEnableCollision(purrWorld, purrMe, false);
+    }
+    if (self.Ticks == 81)
+    {
+        ABridge_Say("all off", self, purrPlace, purrPhysics, purrWorld);
+    }
+    if (self.Ticks == 82)
+    {
+        UnrealEnableCollision(purrWorld, purrMe, true);
+    }
+    if (self.Ticks == 85)
+    {
+        UnrealSetCollision(purrWorld, self.Left, int(self.Was));
+    }
+    if (self.Ticks == 95)
+    {
+        ABridge_Say("again", self, purrPlace, purrPhysics, purrWorld);
+    }
+}
+
+void ABridge_Say(string When, ABridge self, Transform purrPlace, Box3D.Physics purrPhysics, World purrWorld)
+{
+    mut FHitResult Hit = FHitResult { };
+    _ = Hit;
+    bool bLeft = UnrealTrace(purrPhysics, purrWorld, purrPlace.position + float3(90, 0, 30), purrPlace.position + float3(90, 0, -30), default, Box3D.QueryFilter { category = 8 }, true, out Hit);
+    bool bRight = UnrealTrace(purrPhysics, purrWorld, purrPlace.position + float3(390, 0, 30), purrPlace.position + float3(390, 0, -30), default, Box3D.QueryFilter { category = 8 }, true, out Hit);
+    bool bPawn = UnrealTrace(purrPhysics, purrWorld, purrPlace.position + float3(90, 0, 30), purrPlace.position + float3(90, 0, -30), default, Box3D.QueryFilter { category = 1073741828 }, false, out Hit);
+    Debug.Log($"bridge {When}: a trace meets left {(bLeft ? 1 : 0)} right {(bRight ? 1 : 0)}, on {((UnrealCollisionOf(purrWorld, self.Left) != 0) ? 1 : 0)} {((UnrealCollisionOf(purrWorld, self.Rights[0]) != 0) ? 1 : 0)}, stops {((UnrealCollisionOf(purrWorld, self.Left) >= 2) ? 1 : 0)}, asked {((UnrealCollisionOf(purrWorld, self.Left) % 2 != 0) ? 1 : 0)}, by Pawns {(bPawn ? 1 : 0)}");
+}
+
+event(FTouched Touch) ABridge_Enter(ABridge self, World purrWorld)
+{
+    if (Touch.bSensor && ((purrWorld.Has<AFaller>(Touch.Other) ? Touch.Other : default) != default))
+    {
+        Debug.Log($"eye saw one at {self.Ticks}");
+    }
+}
+
+event(FParted Touch) ABridge_Leave(ABridge self, World purrWorld)
+{
+    if (Touch.bSensor && ((purrWorld.Has<AFaller>(Touch.Other) ? Touch.Other : default) != default))
+    {
+        Debug.Log($"eye lost one at {self.Ticks}");
+    }
+}
+
+[Tick]
+system ASwitchman_Pull(mut ASwitchman self, mut World purrWorld)
+{
+    self.Ticks++;
+    if ((self.Ticks == 90) && (purrWorld.Has<ABridge>(self.Bridge)))
+    {
+        ASwitchman_Turn(purrWorld.Get<ABridge>(self.Bridge).Rights[0], true, purrWorld);
+    }
+    if (self.Ticks == 90)
+    {
+        ASwitchman_Turn(default, true, purrWorld);
+    }
+    if ((self.Ticks == 91) && (purrWorld.Parent(purrWorld.Get<ABridge>(self.Bridge).Left) == self.Bridge))
+    {
+        Debug.Log($"lever turned the right on: {((ECollisionEnabled(UnrealCollisionOf(purrWorld, purrWorld.Get<ABridge>(self.Bridge).Rights[0])) == ECollisionEnabled.QueryAndPhysics) ? 1 : 0)}");
+    }
+}
+
+void ASwitchman_Turn(Entity What, bool bOn, mut World purrWorld)
+{
+    if (purrWorld.Has<UPrimitiveComponent>(What))
+    {
+        UnrealSetCollision(purrWorld, What, int(bOn ? ECollisionEnabled.QueryAndPhysics : ECollisionEnabled.NoCollision));
+    }
+}
+
+event(EarlySpawned) ATrapdoor_Begins(ATrapdoor self, mut World purrWorld)
+{
+    UnrealSetCollision(purrWorld, self.Lid, int(ECollisionEnabled.NoCollision));
+}
+
+event(EarlySpawned) UnrealPhysics(with Main, mut Box3D.Physics physics)
+{
+    physics.gravity = float3(0, 0, -980);
+    physics.contactSpeed = 300;
+    physics.bounceSpeed = 100;
+    physics.hitSpeed = 100;
+}
+
+// Box3D in Unreal's units, a meter 100 of them, told before each step. As the match starts nothing calls C, so that every
+// machine of a Consensus room may start the same one
+[Before(Box3D.PhysicsStages.Step)]
+system UnrealUnits() { Box3D.UseLengthUnits(100); }
+
+event(EarlySpawned) UnrealPlaceBody(mut Box3D.Body body, Transform at)
+{
+    body.position = at.localPosition;
+    body.rotation = at.localRotation;
+}
+
+// One that code moved is put there, and a kinematic one goes there over the step, pushing what's in its way
+// Not in a tick the time scale gives no physics step: what code moved goes its whole way in the next that has one
+[FixedStep, Before(Box3D.PhysicsStages.Step)]
+system UnrealToBody(Box3D.Body body, mut Box3D.Target target, Transform at)
+{
+    if (at.localPosition != body.position)
+    {
+        target.position = at.localPosition;
+        target.moves = true;
+    }
+    if (at.localRotation.value != body.rotation.value)
+    {
+        target.rotation = at.localRotation;
+        target.turns = true;
+    }
+}
+
+// The step's last system: every method after the step finds its Actor there
+[FixedStep, Stage(Box3D.PhysicsStages.Step, 1000)]
+system UnrealFromBody(Box3D.Body body, mut Transform at)
+{
+    if (body.position != at.localPosition) at.localPosition = body.position;
+    if (body.rotation.value != at.localRotation.value) at.localRotation = body.rotation;
+}
+
+// A UPurrWheelComponent, on the entity of its own that is its Actor's child: `Which` of its Actor's it is, how its
+// component is turned, and what its lengths and its place are times what Unreal calls them
+component UPurrWheelComponent { long Which; quaternion Turn = quaternion.identity; float Scale = 1; float3 Size = float3(1, 1, 1); }
+
+// How far it goes up from where it rests
+float UnrealRaiseOf(Box3D.Wheel wheel) { return wheel.suspensionDistance * (1 - wheel.targetPosition); }
+
+// A component that stops some kinds of object and lets others come into it has a sensor beside its shape (PurrBodies.cpp):
+// on that sensor what kind of object it is, and on the shape which come into it
+component UnrealTwin { long kind; }
+component UnrealSees { long kinds; }
+
+// Two of those, each in the other's sensor, are told of it by both. Each takes it from its own
+bool UnrealSaysTwice(World world, Entity part, Entity otherPart)
+{
+    return world.TryGet<UnrealTwin>(otherPart, out var its) && world.TryGet<UnrealSees>(part, out var ours) && (ours.kinds & its.kind) != 0;
+}
+
+event(Box3D.Touched heard) UnrealTouched(World world, with ASimulatedActor)
+{
+    if (UnrealSaysTwice(world, heard.part, heard.otherPart)) return;
+    this.Send(FTouched { Other = world.Has<ASimulatedActor>(heard.other) ? heard.other : default, bSensor = heard.sensor });
+}
+
+event(Box3D.Parted heard) UnrealParted(World world, with ASimulatedActor)
+{
+    if (UnrealSaysTwice(world, heard.part, heard.otherPart)) return;
+    this.Send(FParted { Other = world.Has<ASimulatedActor>(heard.other) ? heard.other : default, bSensor = heard.sensor });
+}
+
+// The shapes of a body past its first, each on a Part. PurrAddParts adds them where the match changes what the body meets
+component UnrealShapes { List<Entity> all; }
+
+// On a shape that is only asked for (Query Only), which stops nothing whatever it answers, and the kinds of object it blocks
+component UnrealAsks { long kinds; }
+// ...or that only stops (Physics Only), which no trace finds and nothing hears of coming into
+component UnrealStops { }
+
+// What one shape does from now on with what is of `channels`: 0 lets it through, 1 has it come into it, 2 stops it
+void UnrealAnswerShape(mut World world, Entity shape, long channels, int how)
+{
+    if (!world.TryGet<Box3D.CollisionFilter>(shape, out var was)) return;
+    if (world.TryGet<UnrealPiece>(shape, out var piece)) // It answers so once its component is on
+    {
+        mut long blocks = piece.mask & 0x3FFFFFFFL & ~channels;
+        mut long lets = (piece.mask >> 32) & 0x3FFFFFFFL & ~channels;
+        if (how == 1) lets |= channels;
+        if (how == 2) blocks |= channels;
+        world.Edit<UnrealPiece>(shape, its) { its.mask = blocks | (lets << 32); }
+        UnrealFitPiece(world, shape, world.Get<UnrealPiece>(shape));
+        return;
+    }
+    if (world.Has<UnrealTwin>(shape))
+    {
+        long into = how == 1 ? was.mask | (channels & 231L) : was.mask & ~channels;
+        if (into != was.mask) world.Edit<Box3D.CollisionFilter>(shape, its) { its.mask = into; }
+        return;
+    }
+    mut long stops = was.mask & 0x3FFFFFFFL & ~channels;
+    mut long sees = (was.mask >> 32) & 0x3FFFFFFFL & ~channels;
+    if (how == 1) sees |= channels;
+    mut long kinds = 0;
+    if (world.TryGet<UnrealAsks>(shape, out var asks))
+    {
+        kinds = asks.kinds & ~channels;
+        if (how == 2) kinds |= channels & 231L;
+        if (how == 2) stops |= channels & ~231L;
+        if (kinds != asks.kinds) world.Edit<UnrealAsks>(shape, its) { its.kinds = kinds; }
+    }
+    else if (how == 2) stops |= channels;
+    bool asked = !world.Has<UnrealStops>(shape);
+    if (!asked) stops = stops & 231L;
+    if (!asked) sees = 0;
+    long mask = (stops | sees | kinds) == 0 ? 0 : stops | (sees << 32) | (kinds == 0 ? 0 : 0x40000000) | (asked ? 0x4000000000000000 : 0);
+    if (mask == was.mask) return;
+    world.Edit<Box3D.CollisionFilter>(shape, its) { its.mask = mask; }
+    if (world.Has<UnrealSees>(shape)) world.Edit<UnrealSees>(shape, its) { its.kinds = sees & 231L; }
+}
+
+void UnrealAnswer(mut World world, Entity e, long channels, int how)
+{
+    Expected(e);
+    UnrealAnswerShape(world, e, channels, how);
+    if (!world.TryGet<UnrealShapes>(e, out var more)) return;
+    foreach (var shape in more.all) UnrealAnswerShape(world, shape, channels, how);
+}
+
+FHitResult UnrealMet(World world, float3 start, float3 end, Box3D.RayHit met, bool blocks)
+{
+    return FHitResult { bBlockingHit = blocks, Time = met.fraction, Distance = Math.Distance(start, end) * met.fraction, Location = start + (end - start) * met.fraction,
+        ImpactPoint = met.point, ImpactNormal = met.normal, HitActor = world.Has<ASimulatedActor>(met.entity) ? met.entity : default };
+}
+
+Box3D.Body UnrealPassed(World world, Entity ignore)
+{
+    if (world.TryGet<Box3D.Body>(ignore, out var body)) return body;
+    return Box3D.Body { };
+}
+
+// Whether a shape blocks the channel of a kind of object, `asked`: what stops such a body does, where queries may ask of it
+bool UnrealAnswersTo(World world, Entity shape, long asked)
+{
+    long channel = asked & 0x3FFFFFFFL;
+    if (!world.TryGet<Box3D.CollisionFilter>(shape, out var its)) return true;
+    if ((its.mask & channel) != 0) return (its.mask & 0x4000000000000000) != 0;
+    if (world.TryGet<UnrealPiece>(shape, out var piece)) return (piece.mask & channel) != 0;
+    return world.TryGet<UnrealAsks>(shape, out var asks) && (asks.kinds & channel) != 0;
+}
+
+// The first that blocks it. What it starts inside is passed by
+bool UnrealTrace(Box3D.Physics physics, World world, float3 start, float3 end, Entity ignore, Box3D.QueryFilter filter, bool sensors, out FHitResult hit)
+{
+    hit = FHitResult { Time = 1.0, Location = end, ImpactPoint = end };
+    if (!physics.Raycast(start, end, out var met, UnrealPassed(world, ignore), sensors, filter)) return false;
+    if (!sensors && !UnrealAnswersTo(world, met.part, filter.category)) // The next that does
+    {
+        physics.RaycastAll(start, end, out var all, UnrealPassed(world, ignore), sensors, filter);
+        foreach (var next in all)
+        {
+            if (!UnrealAnswersTo(world, next.part, filter.category)) continue;
+            hit = UnrealMet(world, start, end, next, true);
+            return true;
+        }
+        return false;
+    }
+    hit = UnrealMet(world, start, end, met, true);
+    return true;
+}
+
+// A collision component the code names, on an entity of its own that is its Actor's child: `Which` of its Actor's it is, and
+// its ECollisionEnabled: 1 that queries ask of it, and 2 that it stops what it blocks
+component UPrimitiveComponent { long Which; int Enabled = 3; }
+
+// On each of its shapes: whose it is, how it is now, and how it answers and what it weighs with all of it on
+component UnrealPiece { long Which; int enabled = 3; long mask; float density; }
+
+void UnrealSwitch(mut World world, Entity shape, bool off, float density)
+{
+    if (world.TryGet<Box3D.Box>(shape, out var box) && (box.off != off || box.density != density)) world.Edit<Box3D.Box>(shape, its) { its.off = off; its.density = density; }
+    if (world.TryGet<Box3D.Sphere>(shape, out var ball) && (ball.off != off || ball.density != density)) world.Edit<Box3D.Sphere>(shape, its) { its.off = off; its.density = density; }
+    if (world.TryGet<Box3D.Capsule>(shape, out var pill) && (pill.off != off || pill.density != density)) world.Edit<Box3D.Capsule>(shape, its) { its.off = off; its.density = density; }
+    if (world.TryGet<Box3D.HullCollider>(shape, out var hull) && (hull.off != off || hull.density != density)) world.Edit<Box3D.HullCollider>(shape, its) { its.off = off; its.density = density; }
+    if (world.TryGet<Box3D.MeshCollider>(shape, out var mesh) && mesh.off != off) world.Edit<Box3D.MeshCollider>(shape, its) { its.off = off; }
+}
+
+// One shape as its component is now
+void UnrealFitPiece(mut World world, Entity shape, UnrealPiece its)
+{
+    bool asked = its.enabled % 2 != 0;
+    bool solid = its.enabled >= 2;
+    mut long stops = its.mask & 0x3FFFFFFFL;
+    mut long sees = (its.mask >> 32) & 0x3FFFFFFFL;
+    if (!asked) sees = 0;
+    if (!asked) stops = stops & 231L;
+    long kinds = solid ? 0 : stops & 231L; // Asked for by those kinds' channels, and stopping none (UnrealAnswersTo)
+    if (!solid) stops = stops & ~231L;
+    if (world.Has<UnrealTwin>(shape))
+    {
+        UnrealSwitch(world, shape, !asked, 0);
+        world.Edit<Box3D.CollisionFilter>(shape, now) { now.mask = sees & 231L; }
+        return;
+    }
+    long mask = (stops | sees | kinds) == 0 ? 0 : stops | (sees << 32) | (kinds == 0 ? 0 : 0x40000000) | (asked ? 0x4000000000000000 : 0);
+    UnrealSwitch(world, shape, its.enabled == 0, solid ? its.density : 0);
+    world.Edit<Box3D.CollisionFilter>(shape, now) { now.mask = mask; }
+    if (world.Has<UnrealSees>(shape)) world.Edit<UnrealSees>(shape, now) { now.kinds = sees & 231L; }
+}
+
+void UnrealSetPiece(mut World world, Entity shape, long which, int enabled)
+{
+    if (!world.TryGet<UnrealPiece>(shape, out var was) || was.Which != which || was.enabled == enabled) return;
+    world.Edit<UnrealPiece>(shape, its) { its.enabled = enabled; }
+    UnrealFitPiece(world, shape, world.Get<UnrealPiece>(shape));
+}
+
+// Each of a component's shapes, on its Actor's body and on that body's Parts
+void UnrealSetPieces(mut World world, Entity on, long which, int enabled)
+{
+    UnrealSetPiece(world, on, which, enabled);
+    if (!world.TryGet<UnrealShapes>(on, out var more)) return;
+    foreach (var shape in more.all) UnrealSetPiece(world, shape, which, enabled);
+}
+
+void UnrealSetCollision(mut World world, Entity e, int enabled)
+{
+    var its = world.Get<UPrimitiveComponent>(Expected(e, "SetCollisionEnabled was called on a pointer to no component of the match's. Check that the UPROPERTY it's from holds one of the Actor's own, in Details or in its constructor."));
+    if (its.Enabled == enabled) return;
+    world.Edit<UPrimitiveComponent>(e, now) { now.Enabled = enabled; }
+    UnrealSetPieces(world, world.Parent(e), its.Which, enabled);
+}
+
+// As Unreal's: none while its whole Actor has none (SetActorEnableCollision)
+int UnrealCollisionOf(World world, Entity e)
+{
+    var its = world.Get<UPrimitiveComponent>(Expected(e, "A component's collision was asked for by a pointer to no component of the match's. Check that the UPROPERTY it's from holds one of the Actor's own, in Details or in its constructor."));
+    return world.Has<Box3D.Off>(world.Parent(e)) ? 0 : its.Enabled;
+}
+
+// The Parts of an Actor that just spawned are there after its first lines ran, which may have turned one off
+event(EarlySpawned) UnrealFitPart(UnrealPiece its, Box3D.Part part, mut World world)
+{
+    for (var e = world.FirstChild(part.of); e != default; e = world.NextSibling(e))
+        if (world.TryGet<UPrimitiveComponent>(e, out var now) && now.Which == its.Which) UnrealSetPiece(world, this, its.Which, now.Enabled);
+}
+
+// Its body is out of the match while it's off: nothing meets it and no trace finds it
+void UnrealEnableCollision(World world, Entity e, bool on)
+{
+    if (!world.Has<Box3D.Body>(e) && !world.Get<Box3D.Body>(Expected(e, "SetActorEnableCollision was called on an Actor with no body in the match, so nothing met it before. Add a Purr Body component to it.")).rewind) return;
+    if (on) e.Remove(Box3D.Off);
+    else if (!world.Has<Box3D.Off>(e)) e.Add(Box3D.Off { });
+}
+

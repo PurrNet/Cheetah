@@ -1,0 +1,196 @@
+settings
+{
+    title = "Unity's layers set from code in 2D, run";
+    tickRate = 50;
+    maxPlayers = 1;
+}
+
+component Looker2D
+{
+    float onDefault = -1;
+    float onGhost = -1;
+}
+
+[Tick]
+system Looker2D_Look(Transform transform, mut Looker2D looker2D, Box2D.Physics physics2D)
+{
+    var seen = UnityRaycast2D(physics2D, transform.position.xy, float2(0, -1), 10.0, UnityEngine.LayerMasks.Default);
+    looker2D.onDefault = UnityMet2D(seen) ? seen.distance : -1;
+    var ghost = UnityRaycast2D(physics2D, transform.position.xy, float2(0, -1), 10.0, UnityEngine.LayerMasks.Ghost);
+    looker2D.onGhost = UnityMet2D(ghost) ? ghost.distance : -1;
+}
+
+scene Main { }
+
+event(EarlySpawned) Rules_Setup(with Main)
+{
+    Spawn(Box2D.Body { type = Box2D.BodyType.Static, position = float2(0, -1.5) }, Box2D.Box { size = float2(40, 1) });
+    Spawn(Shifter2D, Box2D.Body { type = Box2D.BodyType.Static }, Box2D.Box { size = float2(1, 1) });
+    Spawn(Looker2D, Transform { localPosition = float3(0, 5, 0) });
+}
+
+component Shifter2D
+{
+    int ticks;
+    int mine;
+}
+
+[Tick(Box2D.PhysicsStages.Step)]
+system Shifter2D_Shift(mut Shifter2D shifter2D, mut World world)
+{
+    shifter2D.ticks += 1;
+    shifter2D.mine = UnityLayer(world, this);
+    if (shifter2D.ticks == 3) UnitySetLayer(world, this, UnityEngine.Layers.Ghost);
+    if (shifter2D.ticks == 6) UnitySetLayer(world, this, 0);
+    if (shifter2D.ticks == 8) UnitySetLayer(world, this, -1);
+}
+
+// An object's layer (`gameObject.layer`): the one the build gave it, where it isn't Default (UnityEngine.Layer).
+int UnityLayer(World world, Entity entity)
+{
+    return world.TryGet<UnityEngine.Layer>(entity, out var layer) ? layer.value : 0;
+}
+
+// Unity's RaycastHit2D as a bool: whether it met a collider.
+bool UnityMet2D(UnityRaycastHit2D hit)
+{
+    return hit.part != default;
+}
+
+// The way a 2D query of Unity's goes and how far, from its direction and its distance: false for one that
+// goes nowhere, which meets nothing.
+bool UnityQueryAlong2D(float2 direction, float distance, out float2 along, out float reach)
+{
+    along = float2(0, 0);
+    reach = 0;
+    float length = Math.Length(direction);
+    if (!(length > 1.401298E-45) || !(distance > 0)) return false;
+    along = direction / length;
+    reach = distance < 10000 ? distance : 10000;
+    return true;
+}
+
+// Unity's layers as the package's filter: a collider is met where its layer's bit is in the mask, which has no bit
+// past Unity's 32 (a one-way platform's category has one).
+Box2D.QueryFilter UnityQueryFilter2D(int layers)
+{
+    return Box2D.QueryFilter { category = -1, mask = long(layers) & 0xFFFFFFFFL };
+}
+
+// What the package's ray met as Unity's RaycastHit2D, `reach` the length of the whole way. A ray that starts in a
+// collider meets it where it starts, its normal against the way, as Unity's.
+UnityRaycastHit2D UnityRayHit2D(Box2D.RayHit met, float2 origin, float2 along, float reach)
+{
+    mut var hit = UnityRaycastHit2D { entity = met.entity, part = met.part, point = met.point, normal = met.normal, centroid = met.point, distance = met.fraction * reach, fraction = met.fraction };
+    if (met.fraction == 0)
+    {
+        hit.point = origin;
+        hit.centroid = origin;
+        hit.normal = -along;
+    }
+    return hit;
+}
+
+// Unity's Physics2D.Raycast: the first collider a ray meets within `distance`.
+UnityRaycastHit2D UnityRaycast2D(Box2D.Physics physics, float2 origin, float2 direction, float distance, int layers)
+{
+    if (!UnityQueryAlong2D(direction, distance, out var along, out var reach)) return default;
+    if (!physics.Raycast(origin, origin + along * reach, out var met, Box2D.Body { }, true, UnityQueryFilter2D(layers))) return default;
+    return UnityRayHit2D(met, origin, along, reach);
+}
+
+// Unity's RaycastHit2D: the entity of the body met (`transform`), that of its collider (`collider`: a part's,
+// or the body's own), where, the surface there, where the cast's middle was, how far it went, and how much of
+// the way that was.
+struct UnityRaycastHit2D
+{
+    Entity entity;
+    Entity part;
+    float2 point;
+    float2 normal;
+    float2 centroid;
+    float distance;
+    float fraction;
+}
+
+// Unity's gameObject.layer, set: the object on the layer (UnityEngine.Layer), and its colliders meeting what the
+// layer meets (UnityEngine.LayerColliders: the build's, by the physics it has). A layer outside 0 to 31 changes
+// nothing, as Unity's refuses one.
+void UnitySetLayer(mut World world, Entity entity, int layer)
+{
+    if (layer < 0 || layer > 31)
+    {
+        return;
+    }
+    if (world.Has<UnityEngine.Layer>(entity))
+    {
+        world.Edit<UnityEngine.Layer>(entity, on)
+        {
+            on.value = layer;
+        }
+    }
+    else
+    {
+        entity.Add(UnityEngine.Layer { value = layer });
+    }
+    UnityEngine.LayerColliders(world, entity, layer);
+}
+
+// Unity's layers that the code names: each one's number (LayerMask.NameToLayer), its built-in one or the
+// next from 8
+namespace UnityEngine.Layers
+{
+    const int Default = 0;
+    const int Ghost = 8;
+}
+
+// ...and each one's bit (LayerMask.GetMask)
+namespace UnityEngine.LayerMasks
+{
+    const int Default = 0x1;
+    const int Ghost = 0x100;
+}
+
+// An object's layer (`gameObject.layer`), where it isn't Default
+namespace UnityEngine
+{
+    component Layer
+    {
+        int value;
+    }
+}
+
+// The Layer Collision Matrix: for each layer, a bit for each layer its colliders meet (Physics.GetIgnoreLayerCollision)
+namespace UnityEngine.LayerMatrix
+{
+    const int[32] COLLIDES = [0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF];
+}
+
+// An object's colliders on the layer code set (UnitySetLayer): the filter of its own entity's, as the build
+// bakes one on its object's layer
+namespace UnityEngine
+{
+    void LayerColliders(mut World world, Entity entity, int layer)
+    {
+        long mask2D = (long(UnityEngine.LayerMatrix2D.COLLIDES[layer]) & 0xFFFFFFFFL) | 0x100000000L;
+        if (world.Has<Box2D.CollisionFilter>(entity))
+        {
+            world.Edit<Box2D.CollisionFilter>(entity, filter)
+            {
+                filter.mask = (filter.category & 0x100000000L) != 0 ? filter.mask : mask2D;
+                filter.category = 1L << layer | (filter.category & 0x100000000L);
+            }
+        }
+        else if (world.Has<Box2D.Body>(entity) || world.Has<Box2D.Part>(entity))
+        {
+            entity.Add(Box2D.CollisionFilter { category = 1L << layer, mask = mask2D });
+        }
+    }
+}
+
+// Physics 2D's Layer Collision Matrix: for each layer, a bit for each layer its 2D colliders meet
+// (Physics2D.GetIgnoreLayerCollision)
+namespace UnityEngine.LayerMatrix2D
+{
+    const int[32] COLLIDES = [0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF];
+}

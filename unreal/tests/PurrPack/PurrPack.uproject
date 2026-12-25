@@ -1,0 +1,13 @@
+{
+	"FileVersion": 3,
+	"EngineAssociation": "5.8",
+	"Modules": [
+		{ "Name": "PurrPack", "Type": "Runtime", "LoadingPhase": "Default" },
+		{ "Name": "PurrPackEditor", "Type": "Editor", "LoadingPhase": "Default" }
+	],
+	"Plugins": [
+		{ "Name": "Purr", "Enabled": true },
+		{ "Name": "UdpMessaging", "Enabled": false },
+		{ "Name": "TcpMessaging", "Enabled": false }
+	]
+}

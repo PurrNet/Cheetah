@@ -1,0 +1,15 @@
+// expect: a local event's handler can't take 'Box', which is match state
+component Box
+{
+    float3 pos;
+    local List<int> verts;
+    local int bakes;
+}
+scene Main { }
+
+local event Blink { }
+
+local event(Blink) Flash(mut Box box)
+{
+    box.bakes = 0;
+}

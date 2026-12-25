@@ -1,0 +1,987 @@
+// A prefab as a value: what `Instantiate` and `Spawn` make an entity from. A name holds a prefab by what the lines
+// ask of it, as a GameObject's field is the simulation's by what they do (Identity.Objects): the field, the
+// parameter, the local, the element or the method's result that is handed to `Instantiate` or `Spawn`, and every
+// name that value comes from or goes to. It lowers as Purr's `Prefab<Enemy>` where its C# type is a simulated class,
+// and as `Prefab` where it is a GameObject or a Transform (`Prefab<Bullet>` where every object made from the field is
+// asked for its Bullet with no test: purrc writes a Spawn through a `Prefab` for every prefab of the game, and
+// through a `Prefab<Bullet>` for those whose root has one). The bake writes the prefab the Inspector's field names
+// and holds it to what the code asks (compiler/cli/unity_assets.c): a scene's object in a field the code spawns from,
+// and a prefab asset in one it reads as an entity, are errors there.
+//
+// `Instantiate(prefab)`, `(prefab, position, rotation)`, `(prefab, parent)`, `(prefab, parent, worldPositionStays)`
+// and `(prefab, position, rotation, parent)` are a `Spawn` of the value with a `Transform { ... }` and a `SetParent`;
+// what the lines right after set of the new object is what it is made with (Identity.Entities), over what the prefab
+// has. A prefab is no entity: nothing of it is read or changed (PCS0529), and what names no prefab the simulation
+// keeps makes none (PCS0523).
+
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
+using Microsoft.CodeAnalysis.CSharp.Syntax;
+
+namespace PurrNet.Cheetah.CSharp
+{
+    public sealed partial class Lowerer
+    {
+        // The fields, auto-properties, locals, parameters and methods (by what they return) that hold a prefab, or a
+        // list, an array or a map of them; and for each, the line that made it one.
+        readonly HashSet<ISymbol> prefabs = new HashSet<ISymbol>(SymbolEqualityComparer.Default);
+        readonly Dictionary<ISymbol, SyntaxNode> prefabUses = new Dictionary<ISymbol, SyntaxNode>(SymbolEqualityComparer.Default);
+        // A GameObject's field every object made from which is asked for one simulated class: a `Prefab<ThatClass>`
+        readonly Dictionary<ISymbol, INamedTypeSymbol> prefabClass = new Dictionary<ISymbol, INamedTypeSymbol>(SymbolEqualityComparer.Default);
+        // A value handed to a name that holds a prefab, which can be none: said where it is lowered
+        readonly Dictionary<ExpressionSyntax, ISymbol> prefabRefused = new Dictionary<ExpressionSyntax, ISymbol>();
+        // Every value handed to such a name, judged once the names are settled
+        readonly List<(ExpressionSyntax Value, CachedModel Model, ISymbol To)> prefabHanded = new List<(ExpressionSyntax, CachedModel, ISymbol)>();
+        // A local that is given an entity where it is declared (`out Enemy found`, a loop over `FindAll<Enemy>()`,
+        // `var found = GetComponent<Enemy>();`): never a prefab, whatever it is handed to
+        readonly HashSet<ISymbol> prefabNever = new HashSet<ISymbol>(SymbolEqualityComparer.Default);
+
+        HashSet<ISymbol> reachedOnce;
+
+        HashSet<ISymbol> ReachedOnce() => reachedOnce ??= basis == null ? Reached() : TakeReached();
+
+        // ---- What holds a prefab ----
+
+        // What a prefab is held as: a simulated class (the one its root has), a GameObject or a Transform.
+        static bool IsPrefabType(ITypeSymbol type) => type is INamedTypeSymbol named && (IsIdentity(named) || IsEntityObject(named));
+
+        // ...and as a list's, an array's or a map's values. Null for any other type.
+        static ITypeSymbol PrefabOf(ITypeSymbol type)
+        {
+            switch (type)
+            {
+                case IArrayTypeSymbol array:
+                    return IsPrefabType(array.ElementType) ? array.ElementType : null;
+                case INamedTypeSymbol named:
+                    if (IsPrefabType(named))
+                        return named;
+                    if (IsCollection(named, "List") && IsPrefabType(named.TypeArguments[0]))
+                        return named.TypeArguments[0];
+                    if (IsCollection(named, "Dictionary") && IsPrefabType(named.TypeArguments[1]))
+                        return named.TypeArguments[1];
+                    break;
+            }
+            return null;
+        }
+
+        static ITypeSymbol TypeHeld(ISymbol symbol) => symbol switch
+        {
+            IFieldSymbol field => field.Type,
+            IPropertySymbol property => property.Type,
+            ILocalSymbol local => local.Type,
+            IParameterSymbol parameter => parameter.Type,
+            IMethodSymbol method => method.ReturnType,
+            _ => null,
+        };
+
+        static ISymbol Definition(ISymbol symbol) => symbol is IMethodSymbol method ? (method.ReducedFrom ?? method).OriginalDefinition : symbol?.OriginalDefinition;
+
+        // Where the simulation keeps a prefab: a field of an identity, of a struct of the game's, of a class of its
+        // own data (`[Serializable] class BuildOption { public Unit prefab; }`, kept as a struct is: Lowerer.Data.cs)
+        // or of a ScriptableObject of the game's (a row's, which the build bakes: Lowerer.ScriptableObjects.cs), a
+        // local, a parameter of a function or a command and the result of a method of the game's. (A static is this
+        // machine's own.)
+        static bool MayHold(ISymbol symbol)
+        {
+            switch (symbol)
+            {
+                case IFieldSymbol field:
+                    return !field.IsStatic && !field.IsConst && KeepsPrefabs(field.ContainingType) && PrefabOf(field.Type) != null;
+                case IPropertySymbol property:
+                    return IsAutoProperty(property) && KeepsPrefabs(property.ContainingType) && PrefabOf(property.Type) != null;
+                case ILocalSymbol local:
+                    return PrefabOf(local.Type) != null;
+                // (`this` is the entity the code runs on; what a system or a handler is handed is that entity's.)
+                case IParameterSymbol parameter:
+                    return !parameter.IsThis && PrefabOf(parameter.Type) != null && parameter.ContainingSymbol is IMethodSymbol of && of.DeclaringSyntaxReferences.Length > 0
+                        && !IsGenerated(of) && !Has(of, "Simulate") && !Has(of, "On") && !Has(of, "View");
+                case IMethodSymbol method:
+                    return PrefabOf(method.ReturnType) != null && method.MethodKind == MethodKind.Ordinary && method.DeclaringSyntaxReferences.Length > 0 && !IsGenerated(method);
+            }
+            return false;
+        }
+
+        static bool KeepsPrefabs(INamedTypeSymbol type) =>
+            type != null && (IsIdentity(type) || type.TypeKind == TypeKind.Struct && type.DeclaringSyntaxReferences.Length > 0 || IsDataClass(type) || IsAssetClass(type));
+
+        // Whether a making call takes a prefab: Unity's `Instantiate`, and a `Spawn` whose first argument is no
+        // component made where it's written.
+        static bool TakesPrefab(InvocationExpressionSyntax spawn, IMethodSymbol method) =>
+            method.Name == "Instantiate" || spawn.ArgumentList.Arguments.Count > 0 && !(Strip(spawn.ArgumentList.Arguments[0].Expression) is BaseObjectCreationExpressionSyntax);
+
+        // The names that hold a prefab. An identity's (`public Enemy enemyPrefab;`) is one wherever a line of the
+        // assembly makes an object from it, in the simulation's code or plain C#; a GameObject's or a Transform's
+        // where a line of the simulation's does, as such a field is the simulation's by those lines alone. From
+        // there every name the value comes from and goes to holds one: an assignment's two sides, a call's argument
+        // and the parameter it is for, what a method returns, a list and its elements. (A use from another assembly
+        // isn't seen.)
+        void Prefabs()
+        {
+            Effects(); // What makes an effect makes no prefab of its field (Identity.Effects)
+            var work = new Queue<ISymbol>();
+            foreach (var tree in GameTrees("Instantiate", "Spawn"))
+            {
+                CachedModel m = null;
+                foreach (var call in tree.All<InvocationExpressionSyntax>())
+                {
+                    var arguments = call.ArgumentList.Arguments;
+                    string called = (call.Expression as SimpleNameSyntax ?? (call.Expression as MemberAccessExpressionSyntax)?.Name)?.Identifier.ValueText;
+                    if (arguments.Count == 0 || called != "Instantiate" && called != "Spawn")
+                        continue;
+                    m ??= ModelOf(tree);
+                    if (!(m.GetSymbolInfo(call).Symbol is IMethodSymbol method) || !IsMaking(method) || !TakesPrefab(call, method) || effectCalls.Contains(call))
+                        continue;
+                    var given = arguments[0].Expression;
+                    var type = m.GetTypeInfo(given).Type;
+                    if (!IsPrefabType(type) || !IsIdentity(type) && !OnSimulation(call, m))
+                        continue;
+                    foreach (var from in Sources(given, m))
+                        Holds(from, call, work);
+                }
+            }
+            if (prefabs.Count == 0)
+                return;
+            Flow(work);
+            // What is handed to a name that holds a prefab and is read from none: an entity, said where it is lowered
+            foreach (var handed in prefabHanded)
+            {
+                if (!prefabs.Contains(handed.To) || Sources(handed.Value, handed.Model).Count > 0)
+                    continue;
+                if (IsPrefabType(handed.Model.GetTypeInfo(handed.Value).Type) && !(handed.Model.GetSymbolInfo(handed.Value).Symbol is INamedTypeSymbol))
+                    prefabRefused[handed.Value] = handed.To;
+            }
+            Classes();
+        }
+
+        // Whether a line is the simulation's: in a method it can reach, and in no class that is plain C#'s (a
+        // MonoBehaviour that is no identity), and not in a `View(...)`'s lambda, which is this machine's plain C# as
+        // Reached takes it (Identity.Objects): an effect's prefab made there is no prefab of the simulation's, and a tag
+        // found there none it searches. A statement that makes an object is never a shown line (Identity.Shown).
+        bool OnSimulation(SyntaxNode at, CachedModel m)
+        {
+            if (InViewLambda(at, m))
+                return false;
+            var inside = at.Ancestors().OfType<TypeDeclarationSyntax>().FirstOrDefault();
+            if (inside != null && m.GetDeclaredSymbol(inside) is INamedTypeSymbol owner && !IsIdentity(owner) && IsUnityOwn(owner))
+                return false;
+            var syntax = at.Ancestors().OfType<MethodDeclarationSyntax>().FirstOrDefault();
+            if (syntax == null || !(m.GetDeclaredSymbol(syntax) is IMethodSymbol method))
+                return true;
+            return ReachedOnce().Contains(method.OriginalDefinition);
+        }
+
+        void Holds(ISymbol symbol, SyntaxNode at, Queue<ISymbol> work)
+        {
+            symbol = Definition(symbol);
+            if (symbol == null || !MayHold(symbol) || prefabNever.Contains(symbol) || !prefabs.Add(symbol))
+                return;
+            prefabUses[symbol] = at;
+            work.Enqueue(symbol);
+        }
+
+        void Never(ISymbol symbol)
+        {
+            prefabs.Remove(symbol);
+            prefabUses.Remove(symbol);
+            prefabNever.Add(symbol);
+        }
+
+        // The names a value is read from, where they can hold a prefab: `x`, `this.x`, `row.x`, `list[i]`,
+        // `map.Values`, `(GameObject)x`, `x as GameObject`, `x.gameObject`, either side of `?:` and `??`, `Pick(...)`.
+        List<ISymbol> Sources(ExpressionSyntax e, CachedModel m)
+        {
+            var found = new List<ISymbol>();
+            Sources(e, m, found);
+            return found;
+        }
+
+        void Sources(ExpressionSyntax e, CachedModel m, List<ISymbol> found)
+        {
+            if (e == null)
+                return;
+            e = Strip(e);
+            switch (e)
+            {
+                case CastExpressionSyntax cast:
+                    Sources(cast.Expression, m, found);
+                    return;
+                case BinaryExpressionSyntax b when b.IsKind(SyntaxKind.AsExpression):
+                    Sources(b.Left, m, found);
+                    return;
+                case BinaryExpressionSyntax b when b.IsKind(SyntaxKind.CoalesceExpression):
+                    Sources(b.Left, m, found);
+                    Sources(b.Right, m, found);
+                    return;
+                case ConditionalExpressionSyntax either:
+                    Sources(either.WhenTrue, m, found);
+                    Sources(either.WhenFalse, m, found);
+                    return;
+                case ElementAccessExpressionSyntax element:
+                    Sources(element.Expression, m, found);
+                    return;
+            }
+            var symbol = m.GetSymbolInfo(e).Symbol;
+            if (symbol is IPropertySymbol through && (IsUnity(through.ContainingType) && (through.Name == "gameObject" || through.Name == "transform")
+                || through.Name == "Values" && IsCollection(through.ContainingType, "Dictionary")))
+            {
+                Sources(ReceiverOf(e), m, found);
+                return;
+            }
+            symbol = Definition(symbol);
+            if (symbol != null && MayHold(symbol) && !prefabNever.Contains(symbol))
+                found.Add(symbol);
+        }
+
+        // A value handed to a name that holds a prefab: where it is read from holds one too. What can hold none (an
+        // entity, a ScriptableObject's field) is said where the value is lowered. False where it is read from no
+        // name that can hold one.
+        bool Given(ExpressionSyntax value, CachedModel m, SyntaxNode at, ISymbol to, Queue<ISymbol> work)
+        {
+            if (value == null)
+                return true;
+            var e = Strip(value);
+            if (IsNull(e) || e is DefaultExpressionSyntax || e.IsKind(SyntaxKind.DefaultLiteralExpression) || e is BaseObjectCreationExpressionSyntax)
+                return true;
+            // An array written with its elements (`Unit[] pair = { soldierPrefab, first.prefab };`, `new[] { a, b }`,
+            // `new Unit[] { a, b }`): each element is handed to the name; one made empty (`new Unit[n]`) hands none
+            var written = e as InitializerExpressionSyntax ?? (e as ArrayCreationExpressionSyntax)?.Initializer ?? (e as ImplicitArrayCreationExpressionSyntax)?.Initializer;
+            if (written != null || e is ArrayCreationExpressionSyntax)
+            {
+                bool any = written == null || written.Expressions.Count == 0;
+                foreach (var element in written?.Expressions ?? default)
+                    any |= Given(element, m, at, to, work);
+                return any;
+            }
+            var from = Sources(e, m);
+            foreach (var symbol in from)
+                Holds(symbol, at, work);
+            prefabHanded.Add((e, m, to));
+            return from.Count > 0;
+        }
+
+        void Flow(Queue<ISymbol> work)
+        {
+            while (work.Count > 0)
+            {
+                // A round: the names found so far, by how they are spelled, and the methods whose calls hand one
+                var round = new HashSet<ISymbol>(SymbolEqualityComparer.Default);
+                var names = new HashSet<string>(StringComparer.Ordinal);
+                var called = new Dictionary<ISymbol, List<IParameterSymbol>>(SymbolEqualityComparer.Default);
+                while (work.Count > 0)
+                {
+                    var symbol = work.Dequeue();
+                    round.Add(symbol);
+                    names.Add(symbol.Name);
+                    if (symbol is IParameterSymbol parameter && parameter.ContainingSymbol is IMethodSymbol of && of.MethodKind == MethodKind.Ordinary)
+                    {
+                        if (!called.TryGetValue(of, out var list))
+                            called[of] = list = new List<IParameterSymbol>();
+                        list.Add(parameter);
+                        names.Add(of.Name);
+                    }
+                }
+                foreach (var symbol in round)
+                    Declared(symbol, work);
+                foreach (var tree in GameTrees(names))
+                {
+                    CachedModel m = null;
+                    foreach (var name in tree.All<SimpleNameSyntax>())
+                    {
+                        if (!names.Contains(name.Identifier.ValueText))
+                            continue;
+                        m ??= ModelOf(tree);
+                        var symbol = Definition(m.GetSymbolInfo(name).Symbol);
+                        if (symbol == null)
+                            continue;
+                        // A call of a method that takes a prefab: what it is handed is one
+                        if (symbol is IMethodSymbol method && called.TryGetValue(method, out var parameters) && CallOf(name) is InvocationExpressionSyntax call
+                            && m.GetSymbolInfo(call).Symbol is IMethodSymbol target)
+                        {
+                            foreach (var argument in call.ArgumentList.Arguments)
+                                if (ParameterOf(argument, target) is IParameterSymbol handed && parameters.FirstOrDefault(p => p.Name == handed.Name) is IParameterSymbol takes)
+                                    Given(argument.Expression, m, call, takes, work);
+                        }
+                        if (round.Contains(symbol) && prefabs.Contains(symbol))
+                            Used(name, symbol, m, work);
+                    }
+                }
+            }
+        }
+
+        static InvocationExpressionSyntax CallOf(SimpleNameSyntax name)
+        {
+            SyntaxNode callee = name.Parent is MemberAccessExpressionSyntax through && through.Name == name ? (SyntaxNode)through : name;
+            return callee.Parent is InvocationExpressionSyntax call && call.Expression == callee ? call : null;
+        }
+
+        // What a name that holds a prefab is given where it is declared: a local's first value, the list a loop's
+        // variable is read from, the map a `TryGetValue` takes it out of, what a method returns.
+        void Declared(ISymbol symbol, Queue<ISymbol> work)
+        {
+            foreach (var reference in symbol.DeclaringSyntaxReferences)
+            {
+                var syntax = reference.GetSyntax();
+                if (IsShownTree(syntax.SyntaxTree))
+                    continue;
+                var m = ModelOf(syntax.SyntaxTree);
+                switch (syntax)
+                {
+                    // A local given an entity where it is declared is one, whatever it is handed to afterwards
+                    case VariableDeclaratorSyntax declarator when symbol is ILocalSymbol && declarator.Initializer != null:
+                        if (!Given(declarator.Initializer.Value, m, declarator, symbol, work))
+                            Never(symbol);
+                        break;
+                    case ForEachStatementSyntax loop:
+                        if (!Given(loop.Expression, m, loop, symbol, work))
+                            Never(symbol);
+                        break;
+                    case SingleVariableDesignationSyntax taken when taken.Parent is DeclarationExpressionSyntax && taken.Parent.Parent is ArgumentSyntax argument
+                        && argument.Parent?.Parent is InvocationExpressionSyntax asked && asked.Expression is MemberAccessExpressionSyntax of && of.Name.Identifier.ValueText == "TryGetValue":
+                        if (!Given(of.Expression, m, asked, symbol, work))
+                            Never(symbol);
+                        break;
+                    // `TryGetComponent(out Enemy found)`, `x is Enemy found`
+                    case SingleVariableDesignationSyntax _ when symbol is ILocalSymbol:
+                        Never(symbol);
+                        break;
+                    case MethodDeclarationSyntax method when symbol is IMethodSymbol:
+                        foreach (var returned in Returned(method))
+                            Given(returned, m, returned, symbol, work);
+                        break;
+                }
+            }
+        }
+
+        static IEnumerable<ExpressionSyntax> Returned(MethodDeclarationSyntax method)
+        {
+            if (method.ExpressionBody != null)
+                return new[] { method.ExpressionBody.Expression };
+            if (method.Body == null)
+                return Enumerable.Empty<ExpressionSyntax>();
+            return method.Body.DescendantNodes(n => !(n is AnonymousFunctionExpressionSyntax || n is LocalFunctionStatementSyntax)).OfType<ReturnStatementSyntax>()
+                .Where(r => r.Expression != null).Select(r => r.Expression);
+        }
+
+        // The value a name is part of while it still is a prefab: `x`, `(x)`, `(GameObject)x`, `x as GameObject`,
+        // `x.gameObject`, an element of a list (`several`: the name holds many), a map's `Values`, and a `?:` or a
+        // `??` it is one side of (`other` is handed the other side).
+        ExpressionSyntax PrefabReach(ExpressionSyntax value, CachedModel m, ref bool several, Action<ExpressionSyntax> other)
+        {
+            while (true)
+            {
+                switch (value.Parent)
+                {
+                    case ParenthesizedExpressionSyntax parenthesized:
+                        value = parenthesized;
+                        continue;
+                    case PostfixUnaryExpressionSyntax sure when sure.IsKind(SyntaxKind.SuppressNullableWarningExpression):
+                        value = sure;
+                        continue;
+                    case CastExpressionSyntax cast when cast.Expression == value:
+                        value = cast;
+                        continue;
+                    case BinaryExpressionSyntax b when b.IsKind(SyntaxKind.AsExpression) && b.Left == value:
+                        value = b;
+                        continue;
+                    case BinaryExpressionSyntax b when b.IsKind(SyntaxKind.CoalesceExpression) && !several:
+                        other?.Invoke(b.Left == value ? b.Right : b.Left);
+                        value = b;
+                        continue;
+                    case ConditionalExpressionSyntax either when either.WhenTrue == value || either.WhenFalse == value:
+                        other?.Invoke(either.WhenTrue == value ? either.WhenFalse : either.WhenTrue);
+                        value = either;
+                        continue;
+                    case ElementAccessExpressionSyntax element when several && element.Expression == value:
+                        several = false;
+                        value = element;
+                        continue;
+                    case MemberAccessExpressionSyntax member when member.Expression == value:
+                        if (several ? member.Name.Identifier.ValueText == "Values"
+                            : m.GetSymbolInfo(member).Symbol is IPropertySymbol of && IsUnity(of.ContainingType) && (of.Name == "gameObject" || of.Name == "transform"))
+                        {
+                            value = member;
+                            continue;
+                        }
+                        break;
+                }
+                return value;
+            }
+        }
+
+        // Where a use of a name that holds a prefab hands the value on.
+        void Used(SimpleNameSyntax name, ISymbol symbol, CachedModel m, Queue<ISymbol> work)
+        {
+            ExpressionSyntax value = name.Parent is MemberAccessExpressionSyntax through && through.Name == name ? (ExpressionSyntax)through : name;
+            if (symbol is IMethodSymbol)
+            {
+                if (!(value.Parent is InvocationExpressionSyntax result) || result.Expression != value)
+                    return;
+                value = result;
+            }
+            bool several = !IsPrefabType(TypeHeld(symbol));
+            value = PrefabReach(value, m, ref several, other => Given(other, m, name, symbol, work));
+            switch (value.Parent)
+            {
+                case EqualsValueClauseSyntax first when first.Parent is VariableDeclaratorSyntax declarator && m.GetDeclaredSymbol(declarator) is ISymbol declared:
+                    Holds(declared, name, work);
+                    break;
+                case AssignmentExpressionSyntax set when set.IsKind(SyntaxKind.SimpleAssignmentExpression):
+                    if (set.Right == value)
+                        foreach (var to in Sources(set.Left, m))
+                            Holds(to, name, work);
+                    else
+                        Given(set.Right, m, name, symbol, work);
+                    break;
+                case ArgumentSyntax argument when argument.Parent?.Parent is InvocationExpressionSyntax call && m.GetSymbolInfo(call).Symbol is IMethodSymbol target:
+                {
+                    var original = (target.ReducedFrom ?? target).OriginalDefinition;
+                    if (original.DeclaringSyntaxReferences.Length > 0 && !IsGenerated(original) && ParameterOf(argument, target) is IParameterSymbol handed
+                        && original.Parameters.FirstOrDefault(p => p.Name == handed.Name) is IParameterSymbol takes)
+                        Holds(takes, name, work);
+                    break;
+                }
+                case ReturnStatementSyntax _:
+                case ArrowExpressionClauseSyntax _:
+                {
+                    var within = value.Ancestors().FirstOrDefault(n => n is MethodDeclarationSyntax || n is AnonymousFunctionExpressionSyntax || n is LocalFunctionStatementSyntax
+                        || n is BasePropertyDeclarationSyntax || n is AccessorDeclarationSyntax);
+                    if (within is MethodDeclarationSyntax method && m.GetDeclaredSymbol(method) is IMethodSymbol gives)
+                        Holds(gives, name, work);
+                    break;
+                }
+                case BinaryExpressionSyntax same when (same.IsKind(SyntaxKind.EqualsExpression) || same.IsKind(SyntaxKind.NotEqualsExpression)) && !several:
+                    Given(same.Left == value ? same.Right : same.Left, m, name, symbol, work);
+                    break;
+                case ForEachStatementSyntax loop when several && loop.Expression == value && m.GetDeclaredSymbol(loop) is ILocalSymbol each:
+                    Holds(each, name, work);
+                    break;
+                // `prefabs.Add(x)`, `prefabs.Insert(0, x)`, `byName.Add(key, x)`, `byName.TryGetValue(key, out var x)`
+                case MemberAccessExpressionSyntax member when several && member.Expression == value && member.Parent is InvocationExpressionSyntax asked && asked.Expression == member
+                    && asked.ArgumentList.Arguments.LastOrDefault()?.Expression is ExpressionSyntax last:
+                    switch (member.Name.Identifier.ValueText)
+                    {
+                        case "Add": case "Insert": case "Contains": case "Remove": case "IndexOf":
+                            Given(last, m, name, symbol, work);
+                            break;
+                        case "TryGetValue":
+                            if (last is DeclarationExpressionSyntax taken && taken.Designation is SingleVariableDesignationSyntax single && m.GetDeclaredSymbol(single) is ISymbol got)
+                                Holds(got, name, work);
+                            else
+                                foreach (var to in Sources(last, m))
+                                    Holds(to, name, work);
+                            break;
+                    }
+                    break;
+            }
+        }
+
+        // ---- A GameObject's field that is one class's ----
+
+        // A `Prefab` can name any prefab of the game, so purrc writes each Spawn through one for every prefab there
+        // is. Where the field goes nowhere but into `Instantiate`, and every object made from it is asked for one
+        // simulated class with no test of whether it has one (`Instantiate(bulletPrefab).GetComponent<Bullet>()`,
+        // which in Unity fails for a prefab without a Bullet), the field is a `Prefab<Bullet>`: its Spawns are
+        // written for the prefabs whose root has a Bullet alone, and the bake refuses any other in the field.
+        void Classes()
+        {
+            var fields = prefabs.Where(s => (s is IFieldSymbol || s is IPropertySymbol) && IsIdentity(s.ContainingType) && IsEntityObject(PrefabOf(TypeHeld(s)))).ToList();
+            if (fields.Count == 0)
+                return;
+            var names = new HashSet<string>(fields.Select(f => f.Name), StringComparer.Ordinal);
+            var asked = new Dictionary<ISymbol, INamedTypeSymbol>(SymbolEqualityComparer.Default);
+            var mixed = new HashSet<ISymbol>(SymbolEqualityComparer.Default);
+            foreach (var tree in GameTrees(names))
+            {
+                CachedModel m = null;
+                foreach (var name in tree.All<SimpleNameSyntax>())
+                {
+                    if (!names.Contains(name.Identifier.ValueText))
+                        continue;
+                    m ??= ModelOf(tree);
+                    var symbol = m.GetSymbolInfo(name).Symbol;
+                    if (symbol == null || !prefabs.Contains(symbol) || !fields.Contains(symbol, SymbolEqualityComparer.Default) || mixed.Contains(symbol))
+                        continue;
+                    var type = AskedOfMade(name, symbol, m, out bool nothing);
+                    if (nothing)
+                        continue;
+                    if (type == null || asked.TryGetValue(symbol, out var before) && !Same(before, type))
+                        mixed.Add(symbol);
+                    else
+                        asked[symbol] = type;
+                }
+            }
+            foreach (var field in asked.Where(a => !mixed.Contains(a.Key)))
+                prefabClass[field.Key] = field.Value;
+        }
+
+        // What a use of a GameObject's prefab field says of its class: the class the object made from it is asked
+        // for with no test, where the use is an `Instantiate` of it; `nothing` for a use that says nothing (a test
+        // of whether there is one, a list's count); null for any other use, after which it is a plain `Prefab`.
+        INamedTypeSymbol AskedOfMade(SimpleNameSyntax name, ISymbol symbol, CachedModel m, out bool nothing)
+        {
+            nothing = false;
+            ExpressionSyntax value = name.Parent is MemberAccessExpressionSyntax through && through.Name == name ? (ExpressionSyntax)through : name;
+            bool several = !IsPrefabType(TypeHeld(symbol));
+            bool either = false;
+            value = PrefabReach(value, m, ref several, _ => either = true);
+            if (either)
+                return null;
+            if (several)
+            {
+                nothing = value.Parent is MemberAccessExpressionSyntax count && count.Expression == value && (count.Name.Identifier.ValueText == "Count" || count.Name.Identifier.ValueText == "Length");
+                return null;
+            }
+            if (IsTested(value, m))
+            {
+                nothing = true;
+                return null;
+            }
+            if (value.Parent is ArgumentSyntax argument && argument.Parent?.Parent is InvocationExpressionSyntax call && call.ArgumentList.Arguments[0] == argument
+                && m.GetSymbolInfo(call).Symbol is IMethodSymbol method && IsMaking(method))
+                return AskedOf(call, m);
+            return null;
+        }
+
+        // The simulated class the object a making call gives is asked for with no test: `Instantiate(x).GetComponent<T>()`,
+        // or `var made = Instantiate(x);` and a `made.GetComponent<T>()` in the lines after.
+        INamedTypeSymbol AskedOf(InvocationExpressionSyntax call, CachedModel m)
+        {
+            ExpressionSyntax made = call;
+            while (made.Parent is ParenthesizedExpressionSyntax || made.Parent is CastExpressionSyntax || made.Parent is BinaryExpressionSyntax b && b.IsKind(SyntaxKind.AsExpression) && b.Left == made)
+                made = (ExpressionSyntax)made.Parent;
+            switch (made.Parent)
+            {
+                case MemberAccessExpressionSyntax get when get.Expression == made && get.Parent is InvocationExpressionSyntax asked && asked.Expression == get:
+                    return Untested(asked, m);
+                case EqualsValueClauseSyntax first when first.Parent is VariableDeclaratorSyntax declarator && m.GetDeclaredSymbol(declarator) is ILocalSymbol local:
+                {
+                    var scope = declarator.Ancestors().OfType<BlockSyntax>().FirstOrDefault();
+                    if (scope == null)
+                        return null;
+                    foreach (var id in scope.Under<IdentifierNameSyntax>())
+                        if (id.Identifier.ValueText == local.Name && Same(m.GetSymbolInfo(id).Symbol, local) && id.Parent is MemberAccessExpressionSyntax get && get.Expression == id
+                            && get.Parent is InvocationExpressionSyntax asked && asked.Expression == get && Untested(asked, m) is INamedTypeSymbol type)
+                            return type;
+                    return null;
+                }
+            }
+            return null;
+        }
+
+        // `x.GetComponent<Bullet>()` of a simulated class, used with nothing asking whether there is one: its member
+        // named where it is written, or kept in a local nothing tests but a guard in the simulation's code
+        // (`if (bullet != null) ...`, with no else: a made object always has the class, so the guard always holds and
+        // changes nothing; plain C#'s guard says some prefabs have none, which is Unity's to keep). (Any other use is
+        // no such ask: `== null`, `?.`, `??`, another condition, an argument.)
+        INamedTypeSymbol Untested(InvocationExpressionSyntax asked, CachedModel m)
+        {
+            if (!(m.GetSymbolInfo(asked).Symbol is IMethodSymbol get) || ApiOf(get) != Api.GetComponent || !(get.TypeArguments[0] is INamedTypeSymbol type) || !IsIdentity(type))
+                return null;
+            ExpressionSyntax value = asked;
+            while (value.Parent is ParenthesizedExpressionSyntax parenthesized)
+                value = parenthesized;
+            switch (value.Parent)
+            {
+                case MemberAccessExpressionSyntax member when member.Expression == value:
+                    return type;
+                case EqualsValueClauseSyntax first when first.Parent is VariableDeclaratorSyntax declarator && m.GetDeclaredSymbol(declarator) is ILocalSymbol kept:
+                {
+                    var scope = declarator.Ancestors().OfType<BlockSyntax>().FirstOrDefault();
+                    if (scope == null)
+                        return null;
+                    foreach (var id in scope.Under<IdentifierNameSyntax>())
+                        if (id.Identifier.ValueText == kept.Name && Same(m.GetSymbolInfo(id).Symbol, kept) && IsTested(id, m) && !Guards(id, m))
+                            return null;
+                    return type;
+                }
+            }
+            return null;
+        }
+
+        // Whether a name is the whole test of an `if` with no else that it is there, in a simulated class's code:
+        // `if (bullet != null) ...`, `if (bullet) ...`
+        bool Guards(IdentifierNameSyntax id, CachedModel m)
+        {
+            if (!(id.Ancestors().OfType<TypeDeclarationSyntax>().FirstOrDefault() is TypeDeclarationSyntax type) || !IsIdentity(m.GetDeclaredSymbol(type)))
+                return false;
+            ExpressionSyntax test = id;
+            while (test.Parent is ParenthesizedExpressionSyntax || test.Parent is BinaryExpressionSyntax b && b.IsKind(SyntaxKind.NotEqualsExpression))
+                test = (ExpressionSyntax)test.Parent;
+            return test.Parent is IfStatementSyntax guard && guard.Condition == test && guard.Else == null && MadeTested(test) is ExpressionSyntax tested && Strip(tested) == id;
+        }
+
+        // Whether a value is asked if there is one: `x == null`, `x is null`, `x?.`, `x ?? y`, `if (x)`.
+        static bool IsTested(ExpressionSyntax value, CachedModel m)
+        {
+            while (value.Parent is ParenthesizedExpressionSyntax parenthesized)
+                value = parenthesized;
+            if (m.GetTypeInfo(value).ConvertedType?.SpecialType == SpecialType.System_Boolean)
+                return true;
+            switch (value.Parent)
+            {
+                case BinaryExpressionSyntax b when b.IsKind(SyntaxKind.EqualsExpression) || b.IsKind(SyntaxKind.NotEqualsExpression) || b.IsKind(SyntaxKind.CoalesceExpression):
+                    return true;
+                case IsPatternExpressionSyntax _:
+                    return true;
+                case ConditionalAccessExpressionSyntax maybe when maybe.Expression == value:
+                    return true;
+            }
+            return false;
+        }
+
+        // ---- A prefab in the Purr written ----
+
+        // Whether an expression is a prefab: one of the names above, or read from one.
+        bool IsPrefabValue(ExpressionSyntax e, CachedModel m)
+        {
+            if (prefabs.Count == 0 || e == null)
+                return false;
+            e = Strip(e);
+            switch (e)
+            {
+                case CastExpressionSyntax cast:
+                    return IsPrefabValue(cast.Expression, m);
+                case BinaryExpressionSyntax b when b.IsKind(SyntaxKind.AsExpression):
+                    return IsPrefabValue(b.Left, m);
+                case ConditionalExpressionSyntax either:
+                    return IsPrefabValue(either.WhenTrue, m) || IsPrefabValue(either.WhenFalse, m);
+                case ElementAccessExpressionSyntax element:
+                    return HoldsPrefabs(element.Expression, m);
+            }
+            if (!IsPrefabType(m.GetTypeInfo(e).Type))
+                return false;
+            var symbol = m.GetSymbolInfo(e).Symbol;
+            if (symbol is IPropertySymbol of && IsUnity(of.ContainingType) && (of.Name == "gameObject" || of.Name == "transform"))
+                return ReceiverOf(e) is ExpressionSyntax receiver && IsPrefabValue(receiver, m);
+            return symbol != null && !(symbol is INamedTypeSymbol) && prefabs.Contains(Definition(symbol));
+        }
+
+        // ...or a list, an array or a map of them
+        bool HoldsPrefabs(ExpressionSyntax e, CachedModel m)
+        {
+            e = Strip(e);
+            var symbol = m.GetSymbolInfo(e).Symbol;
+            if (symbol is IPropertySymbol values && values.Name == "Values" && IsCollection(values.ContainingType, "Dictionary"))
+                return ReceiverOf(e) is ExpressionSyntax receiver && HoldsPrefabs(receiver, m);
+            return symbol != null && !(symbol is INamedTypeSymbol) && prefabs.Contains(Definition(symbol)) && !IsPrefabType(TypeHeld(Definition(symbol)));
+        }
+
+        // The class every prefab a value can name has at its root, where its Purr type says one (`Prefab<Enemy>`).
+        INamedTypeSymbol PrefabClassOf(ExpressionSyntax e, CachedModel m)
+        {
+            e = Strip(e);
+            switch (e)
+            {
+                case CastExpressionSyntax cast:
+                    return PrefabClassOf(cast.Expression, m);
+                case BinaryExpressionSyntax b when b.IsKind(SyntaxKind.AsExpression):
+                    return PrefabClassOf(b.Left, m);
+                case ConditionalExpressionSyntax either:
+                    return PrefabClassOf(either.WhenTrue, m) is INamedTypeSymbol one && Same(one, PrefabClassOf(either.WhenFalse, m)) ? one : null;
+            }
+            var symbol = m.GetSymbolInfo(e).Symbol;
+            if (symbol is IPropertySymbol of && IsUnity(of.ContainingType) && (of.Name == "gameObject" || of.Name == "transform"))
+                return ReceiverOf(e) is ExpressionSyntax receiver ? PrefabClassOf(receiver, m) : null;
+            if (m.GetTypeInfo(e).Type is INamedTypeSymbol type && IsIdentity(type))
+                return type;
+            if (e is ElementAccessExpressionSyntax element)
+                symbol = m.GetSymbolInfo(Strip(element.Expression)).Symbol;
+            return symbol != null && prefabClass.TryGetValue(symbol, out var asked) ? asked : null;
+        }
+
+        // The Purr type of what holds a prefab: `Prefab<Enemy>` for a simulated class, `Prefab` for a GameObject or a
+        // Transform (`Prefab<Bullet>` for a field every object made from which is asked for its Bullet), and a list,
+        // an array or a map of them.
+        string PrefabType(ITypeSymbol type, ISymbol symbol, SyntaxNode at)
+        {
+            // An array with no [Length] is a list where the simulation keeps it (Lowerer.Arrays.cs): `public Enemy[]
+            // enemyPrefabs;`, which a spawner picks from
+            if (type is IArrayTypeSymbol array && array.Rank == 1)
+                return "List<" + PrefabType(array.ElementType, symbol, at) + ">";
+            if (type is INamedTypeSymbol named)
+            {
+                if (IsIdentity(named))
+                    return "Prefab<" + ComponentName(named) + ">";
+                if (IsEntityObject(named))
+                    return symbol != null && prefabClass.TryGetValue(symbol, out var asked) ? "Prefab<" + ComponentName(asked) + ">" : "Prefab";
+                if (IsCollection(named, "List"))
+                    return "List<" + PrefabType(named.TypeArguments[0], symbol, at) + ">";
+                if (IsCollection(named, "Dictionary"))
+                    return "Map<" + KeyName(named.TypeArguments[0], at) + ", " + PrefabType(named.TypeArguments[1], symbol, at) + ">";
+            }
+            return TypeName(type, at);
+        }
+
+        // The type a declared name is written with: a prefab's where the name holds one.
+        string TypeOf(ISymbol symbol, ITypeSymbol type, SyntaxNode at)
+        {
+            // A place that keeps code: its group's struct (Identity.Events.Code)
+            if (coded.Count > 0 && symbol != null && CodeType(symbol) is string kept)
+                return kept;
+            if (prefabs.Count == 0 || symbol == null)
+                return TypeName(type, at);
+            symbol = Definition(symbol);
+            return prefabs.Contains(symbol) ? PrefabType(type, symbol, at) : TypeName(type, at);
+        }
+
+        // A prefab where a value is wanted: the value as it is kept, and whether there is one where a condition is
+        // wanted (`if (enemyPrefab)`). Null for anything else.
+        string PrefabValue(ExpressionSyntax e)
+        {
+            if (prefabs.Count == 0)
+                return null;
+            if (prefabRefused.Count > 0 && prefabRefused.TryGetValue(e, out var kept))
+                return NoPrefab(e, e, kept);
+            if (!(e is IdentifierNameSyntax || e is MemberAccessExpressionSyntax || e is ElementAccessExpressionSyntax || e is InvocationExpressionSyntax || e is CastExpressionSyntax
+                  || e is BinaryExpressionSyntax b && b.IsKind(SyntaxKind.AsExpression)) || !IsPrefabValue(e, model))
+                return null;
+            string text = PrefabText(e);
+            return model.GetTypeInfo(e).ConvertedType?.SpecialType == SpecialType.System_Boolean ? "(" + text + " != default)" : text;
+        }
+
+        string PrefabText(ExpressionSyntax e)
+        {
+            e = Strip(e);
+            switch (e)
+            {
+                case CastExpressionSyntax cast:
+                    return PrefabText(cast.Expression);
+                case BinaryExpressionSyntax b when b.IsKind(SyntaxKind.AsExpression):
+                    return PrefabText(b.Left);
+                // A prefab's `gameObject` is the prefab
+                case MemberAccessExpressionSyntax member when model.GetSymbolInfo(member).Symbol is IPropertySymbol of && IsUnity(of.ContainingType) && (of.Name == "gameObject" || of.Name == "transform"):
+                    return PrefabText(member.Expression);
+            }
+            return Plain(e);
+        }
+
+        // ---- Instantiate, and Spawn of a prefab ----
+
+        // What the lines after a making call set of the new object, where it is made from a prefab: the fields of
+        // each component (null: the Transform's), set over what the prefab has.
+        sealed class SpawnSet
+        {
+            public INamedTypeSymbol Component;
+            public string Field, Value;
+        }
+
+        readonly Dictionary<SyntaxNode, List<SpawnSet>> prefabSets = new Dictionary<SyntaxNode, List<SpawnSet>>();
+        // A making call written as a statement of its own, whatever its C# was (`var unused = Instantiate(...);`)
+        readonly HashSet<SyntaxNode> spawnStatements = new HashSet<SyntaxNode>();
+
+        const string InstantiateForms = "`Instantiate(prefab)`, `Instantiate(prefab, position, rotation)`, `Instantiate(prefab, parent)`, `Instantiate(prefab, parent, worldPositionStays)` and `Instantiate(prefab, position, rotation, parent)`";
+
+        // `Instantiate(prefab, ...)` and `Spawn(prefab, new Body { ... })`: Purr's Spawn of the value. The prefab's
+        // root is placed where the call says (in the world: a new entity has no parent, so its own place is that),
+        // then put under the parent it names, its place in the world kept where it was given one and its own place
+        // kept where it wasn't, as Unity does. What the next lines set is set over what the prefab has: a component
+        // literal changes the fields it names and leaves the others as the prefab has them.
+        string PrefabSpawn(InvocationExpressionSyntax call, IMethodSymbol method)
+        {
+            var arguments = call.ArgumentList.Arguments;
+            var given = arguments.Count > 0 ? arguments[0].Expression : null;
+            if (given == null || arguments.Any(a => (a.NameColon != null && a.NameColon.Name.Identifier.ValueText != "inChunk") || !a.RefKindKeyword.IsKind(SyntaxKind.None)))
+                return RefuseAt(call, "PCS0523", $"Pass `{method.Name}`'s arguments in order, without names: " + (method.Name == "Instantiate" ? InstantiateForms : "`Spawn(prefab, new Body { ... })`") + ".");
+            if (!IsPrefabValue(given, model))
+                return NoPrefab(call, given, null);
+            // The match makes the match's entities from a prefab, and this machine's code this machine's own
+            bool mine = IsPurr(method.ContainingType, "Local");
+            if (mine && IsMatchCode())
+                return RefuseAt(call, "PCS0523", $"`Local.Spawn` makes an entity on this machine only, so simulated code can't use it. Use `Instantiate({given})`, or call `Local.Spawn` from a [View] or [On<T>, Local] method.");
+            if (!mine && localCode)
+                return RefuseAt(call, "PCS0523", $"`{method.Name}` spawns an entity for the whole match, and this code runs on this machine only. Use `Local.Spawn({given})`, or spawn from a [Simulate] or [Command] method.");
+            // What only Unity is asked of is an object this machine shows
+            if (KeptIn(call) is ILocalSymbol kept && !IsIdentity(kept.Type) && MadeAskedOfUnity(kept)) // (its turns aren't: Identity.Active.Pool)
+                return RefuseAt(call, "PCS0523", $"`{kept.Name}` uses features only Unity has, so simulated code can't spawn it. " + EffectForms);
+
+            var parts = new List<string> { Expression(given) };
+            var place = new List<SpawnSet>();
+            ExpressionSyntax parent = null, stays = null;
+            bool placed = false;
+            if (method.Name == "Instantiate")
+            {
+                for (int i = 1; i < arguments.Count; i++)
+                {
+                    string name = i < method.Parameters.Length ? method.Parameters[i].Name : "";
+                    switch (name)
+                    {
+                        case "position":
+                            placed = true;
+                            place.Add(new SpawnSet { Field = "localPosition", Value = Expression(arguments[i].Expression) });
+                            break;
+                        case "rotation":
+                            place.Add(new SpawnSet { Field = "localRotation", Value = Expression(arguments[i].Expression) });
+                            break;
+                        case "parent":
+                            parent = arguments[i].Expression;
+                            break;
+                        case "instantiateInWorldSpace":
+                        case "worldPositionStays":
+                            stays = arguments[i].Expression;
+                            break;
+                        default:
+                            return RefuseAt(call, "PCS0523", $"Simulated code doesn't support this `Instantiate`{(name.Length > 0 ? $" with `{name}`" : "")}. Use one of " + InstantiateForms + ".");
+                    }
+                }
+            }
+            string inChunkPart = null;
+            if (method.Name != "Instantiate")
+            {
+                for (int i = 1; i < arguments.Count; i++)
+                {
+                    var argExpr = arguments[i].Expression;
+                    var argType = model.GetTypeInfo(argExpr).Type;
+                    if (argType != null && IsChunkStruct(argType))
+                    {
+                        inChunkPart = "Visibility { group = " + Expression(argExpr) + ".group }";
+                        continue;
+                    }
+                    if (argType is INamedTypeSymbol argNamed && (IsUnity(argNamed) || IsGodot(argNamed)) && argNamed.Name == "Vector3")
+                    {
+                        placed = true;
+                        place.Add(new SpawnSet { Field = "localPosition", Value = Expression(argExpr) });
+                        continue;
+                    }
+                    if (argType is INamedTypeSymbol argNamedQ && (IsUnity(argNamedQ) || IsGodot(argNamedQ)) && argNamedQ.Name == "Quaternion")
+                    {
+                        place.Add(new SpawnSet { Field = "localRotation", Value = Expression(argExpr) });
+                        continue;
+                    }
+                    if (!(Strip(argExpr) is BaseObjectCreationExpressionSyntax))
+                        return NoPrefab(call, argExpr, null);
+                    parts.Add(Expression(argExpr));
+                }
+            }
+            prefabSets.TryGetValue(call, out var sets);
+            foreach (var set in (sets ?? new List<SpawnSet>()).Where(s => s.Component == null))
+            {
+                place.RemoveAll(before => before.Field == set.Field);
+                place.Add(set);
+            }
+            if (place.Count > 0)
+                parts.Add("Transform { " + string.Join(", ", place.Select(p => p.Field + " = " + p.Value)) + " }");
+            if (inChunkPart != null)
+                parts.Add(inChunkPart);
+            if (sets != null)
+            {
+                var components = new List<INamedTypeSymbol>();
+                foreach (var set in sets.Where(s => s.Component != null && !components.Any(c => Same(c, s.Component))))
+                    components.Add(set.Component);
+                foreach (var component in components)
+                {
+                    var fields = new List<SpawnSet>();
+                    foreach (var set in sets.Where(s => Same(s.Component, component)))
+                    {
+                        fields.RemoveAll(before => before.Field == set.Field);
+                        fields.Add(set);
+                    }
+                    parts.Add(ComponentName(component) + " { " + string.Join(", ", fields.Select(f => Word(f.Field) + " = " + f.Value)) + " }");
+                }
+            }
+            if (spawnedOwner.TryGetValue(call, out var ownerValue))
+                parts.Add("Owner { player = " + ownerValue + " }");
+            parts.AddRange(MadeOffParts(call)); // Made off at once, its Start held back (Identity.Active.Pool)
+            string made = (mine ? "local Spawn(" : "Spawn(") + string.Join(", ", parts) + ")";
+            if (parent == null)
+                return made;
+            string under = OrNone(parent, ParentOf(parent, parent));
+            string keeps = stays != null ? Expression(stays) : placed ? "true" : "false";
+            // (where turns go down, the helper, which sends the new entity Settle after its parent: Identity.Active.Children)
+            if ((IsStatementCall(call) || spawnStatements.Contains(call)) && !childrenTurn)
+                return made + ".SetParent(" + under + ", " + keeps + ")";
+            return PlacedUnder(PrefabClassOf(given, model)) + "(" + made + ", " + under + ", " + keeps + ")";
+        }
+
+        // Unity's `Instantiate(original, parent)` where its value is used: the new entity, put under its parent.
+        string PlacedUnder(INamedTypeSymbol type)
+        {
+            string of = type == null ? "Entity" : "Entity<" + Qualified(type) + ">";
+            string name = "UnityPlaced" + (type == null ? "" : Qualified(type).Replace(".", ""));
+            return Use(name,
+                "// Unity's Instantiate(original, parent): the new entity, under `parent` when the tick ends.\n" +
+                $"{of} {name}({of} made, Entity parent, bool worldPositionStays)\n" +
+                "{\n" +
+                "    made.SetParent(parent, worldPositionStays);\n" + SettleHelperLine("    ", "made") +
+                "    return made;\n" +
+                "}\n");
+        }
+
+        // The local a making call's object is kept in: `var made = Instantiate(...);`, `(GameObject)Instantiate(...)`.
+        ILocalSymbol KeptIn(InvocationExpressionSyntax call)
+        {
+            ExpressionSyntax made = call;
+            while (made.Parent is ParenthesizedExpressionSyntax || made.Parent is CastExpressionSyntax || made.Parent is BinaryExpressionSyntax b && b.IsKind(SyntaxKind.AsExpression) && b.Left == made)
+                made = (ExpressionSyntax)made.Parent;
+            return made.Parent is EqualsValueClauseSyntax first && first.Parent is VariableDeclaratorSyntax declarator ? model.GetDeclaredSymbol(declarator) as ILocalSymbol : null;
+        }
+
+        // The making call a value is, behind what C# writes around one: a cast, `as`, and `.GetComponent<T>()`, which
+        // names the new object by its T (`asked`).
+        InvocationExpressionSyntax MakingCall(ExpressionSyntax value, out INamedTypeSymbol asked)
+        {
+            asked = null;
+            var e = Strip(value);
+            while (e is CastExpressionSyntax || e is BinaryExpressionSyntax b && b.IsKind(SyntaxKind.AsExpression))
+                e = Strip(e is CastExpressionSyntax cast ? cast.Expression : ((BinaryExpressionSyntax)e).Left);
+            if (!(e is InvocationExpressionSyntax call) || !(model.GetSymbolInfo(call).Symbol is IMethodSymbol method))
+                return null;
+            if (ApiOf(method) == Api.GetComponent && ReceiverOf(call) is ExpressionSyntax of)
+            {
+                var inner = MakingCall(of, out _);
+                if (inner != null)
+                    asked = method.TypeArguments[0] as INamedTypeSymbol;
+                return inner;
+            }
+            return IsMaking(method) ? call : null;
+        }
+
+        // ---- What is no prefab, and what a prefab is not ----
+
+        // What is handed to `Instantiate` or `Spawn`, or kept where a prefab is, and is no prefab the simulation keeps.
+        string NoPrefab(SyntaxNode at, ExpressionSyntax given, ISymbol kept)
+        {
+            string what = given == null ? "This" : "`" + given + "`";
+            var type = given == null ? null : model.GetTypeInfo(given).Type;
+            string holds = kept == null ? "" : $"`{kept.Name}` holds a prefab{SpawnedAt(kept)}, so it can't hold an entity too. ";
+            // An effect: a prefab kept by one of Unity's own components
+            if (type != null && IsUnityObject(type) && !IsEntityObject(type) && GamesObject(type) == null)
+                return RefuseAt(at, "PCS0523", $"{holds}{what} is {An(type.Name)}, which simulated code can't spawn. Use a prefab whose root has a simulated class (`public Enemy enemyPrefab;`). " + EffectForms + NoEffect(given, at));
+            // Read from an asset or an object the simulation doesn't keep
+            for (var e = given == null ? null : Strip(given); e != null; e = e is MemberAccessExpressionSyntax member ? Strip(member.Expression) : e is ElementAccessExpressionSyntax element ? Strip(element.Expression) : null)
+            {
+                var symbol = model.GetSymbolInfo(e).Symbol;
+                if ((symbol is IFieldSymbol || symbol is IPropertySymbol) && GamesObject(symbol.ContainingType) is INamedTypeSymbol games)
+                    return RefuseAt(at, "PCS0523", $"{holds}{what} is read from `{games.Name}`, which isn't simulated. Put the prefab in a field of the identity that spawns it (`public GameObject {symbol.Name};`) and set it in the Inspector.");
+                if (symbol is IFieldSymbol stat && stat.IsStatic || symbol is IPropertySymbol statics && statics.IsStatic)
+                    return RefuseAt(at, "PCS0523", $"{holds}{what} is static, and simulated code can't read a prefab from a static. Put it in a field of the identity that spawns it (`public GameObject {symbol.Name};`) and set it in the Inspector.");
+                // A class of the game's that is no identity and no data the simulation keeps (one that derives from
+                // another, or holds what the simulation has no value for: Lowerer.Data.cs says which). A class of the
+                // game's own data keeps a prefab as a struct does (`[Serializable] class BuildOption { public Unit
+                // prefab; }`), and is not refused here
+                if ((symbol is IFieldSymbol || symbol is IPropertySymbol) && symbol.ContainingType is INamedTypeSymbol plain && plain.TypeKind == TypeKind.Class
+                    && plain.DeclaringSyntaxReferences.Length > 0 && !IsIdentity(plain) && !IsDataClass(plain) && !IsAssetClass(plain))
+                    return RefuseAt(at, "PCS0523", $"{holds}{what} is read from `{plain.Name}`, a class the simulation can't store. Put the prefab in a field of the identity that spawns it (`public GameObject {symbol.Name};`) and set it in the Inspector.");
+            }
+            return RefuseAt(at, "PCS0523", $"{holds}{what} is an entity, and simulated code can't copy one. Instantiate a prefab asset set in the Inspector (`public Enemy enemyPrefab;`), or build the entity: `Spawn(new Enemy {{ ... }})`.");
+        }
+
+        string SpawnedAt(ISymbol holds)
+        {
+            if (holds == null || !prefabUses.TryGetValue(holds, out var use))
+                return "";
+            var span = use.GetLocation().GetLineSpan();
+            return $" (spawned in {System.IO.Path.GetFileName(span.Path)} line {span.StartLinePosition.Line + 1})";
+        }
+
+        // A prefab asked what an entity has.
+        string NotAnEntity(SyntaxNode at, ExpressionSyntax prefab)
+        {
+            var holds = Sources(prefab, model).FirstOrDefault(prefabs.Contains);
+            string name = holds?.Name ?? prefab.ToString();
+            return RefuseAt(at, "PCS0529", $"`{name}` holds a prefab{SpawnedAt(holds)}, not an entity, so it can't be read or changed here. Keep the entity that `Instantiate` returns in a separate field.");
+        }
+    }
+}

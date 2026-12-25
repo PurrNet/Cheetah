@@ -1,0 +1,104 @@
+component Flare
+{
+    int flashes;
+    float heat = 1;
+}
+
+event(Lit) Flare_OnLit(mut Flare flare)
+{
+    Flare_Flash(flare, 2);
+    this.Send(Flare_Cool_Invoked { seconds = 0.7 });
+}
+
+component Fuse
+{
+    int burns;
+    float length = 3;
+}
+
+async event(Lit) Fuse_OnLit(mut Fuse fuse)
+{
+    fuse.burns += 1;
+    await Wait.Seconds(0.4);
+    fuse.length -= 0.5;
+    if (fuse.length <= 0) this.Destroy();
+}
+
+scene Main { }
+
+event Struck
+{
+    int damage;
+}
+
+event(EarlySpawned) Game_Setup(with Main)
+{
+    Spawn(Marker);
+    Spawn(Marker { hits = 3 });
+    Spawn(Marker { hits = 40 });
+    Spawn(Fuse);
+    Spawn(Fuse { length = 2 });
+    Spawn(Flare);
+    Spawn(Flare { heat = 2 });
+}
+
+[Tick]
+system Game_Strike(Marker marker, Time time)
+{
+    if (time.tick % 4 == 1) this.Send(Struck { damage = marker.hits % 3 + 1 });
+}
+
+[Tick]
+system Game_Light(Time time, with Fuse)
+{
+    if (time.tick % 9 == 2) this.Send(Lit { });
+}
+
+[Tick]
+system Game_Flash(Time time, with Flare)
+{
+    if (time.tick % 11 == 3) this.Send(Lit { });
+}
+
+component Marker
+{
+    int hits;
+    int strikes;
+    local float glow;
+}
+
+event(Struck struck) Marker_OnStruck(mut Marker marker)
+{
+    marker.hits += struck.damage;
+    marker.strikes += 1;
+    if (marker.strikes == 7) this.Destroy();
+}
+
+event Lit { }
+
+async void Flare_Flash(mut Flare flare, int times)
+{
+    for (int i = 0; i < times; i++)
+    {
+        flare.flashes += 1;
+        await Wait.Seconds(0.2);
+        flare.heat += 0.5;
+    }
+}
+
+void Flare_Cool(mut Flare flare, Entity self)
+{
+    flare.heat -= 0.25;
+    if (flare.heat > 3) self.Destroy();
+}
+
+event Flare_Cool_Invoked
+{
+    float seconds;
+}
+
+async event(Flare_Cool_Invoked invoked) Flare_Cool_Invoke(mut Flare flare)
+{
+    await Wait.Seconds(invoked.seconds);
+    Flare_Cool(flare, this);
+}

@@ -1,0 +1,7 @@
+// expect: a system can't filter by 'without ownership'
+// expect: use it in a view, or for entities that have no owner write 'without Owner'
+component Body { float2 position; }
+scene Main { }
+
+event(EarlySpawned) Setup(with Main) { Spawn(Body, Owner { player = PlayerID(0) }); }
+system Move(mut Body body, without ownership) { body.position.x += 1; }

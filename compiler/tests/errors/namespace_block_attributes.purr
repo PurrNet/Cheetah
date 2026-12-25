@@ -1,0 +1,8 @@
+// expect: a namespace can't have attributes
+// expect: put them on the declarations inside it
+scene Main { }
+[Sparse]
+namespace Combat
+{
+    component Stunned { }
+}

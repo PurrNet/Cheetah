@@ -1,0 +1,8 @@
+// expect: a local task can't take a query yet
+component Body { float x; }
+local event Tap { int n; }
+scene Main { }
+async local event(Tap tap) Show(query (Body body) bodies)
+{
+    await Wait.Frames(tap.n);
+}

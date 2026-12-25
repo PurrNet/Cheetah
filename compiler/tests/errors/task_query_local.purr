@@ -1,0 +1,10 @@
+// expect: 'Count' uses local state on line 6, so it's a local task, and a local task can't take a query yet
+// expect: pass it what it needs from other entities when you start it
+component Health { int value; }
+local singleton Screen { int total; }
+scene Main { }
+async void Count(mut Screen screen, query(Health health) all)
+{
+    await Wait.Ticks(1);
+    foreach (var row in all) screen.total += row.health.value;
+}

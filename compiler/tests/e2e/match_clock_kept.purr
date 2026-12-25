@@ -1,0 +1,46 @@
+// A [FixedStep] system whose rows that pass are kept from tick to tick (compiler/src/rows_cache_codegen.inc) runs for
+// none of them in a tick without the step, as one that asks for the step itself does (match_clock_kept_test.c).
+
+settings { maxPlayers = 1; }
+
+scene Main { }
+
+component Item
+{
+    int ordinal;
+    int stepped;
+    int gated;
+    float value;
+    float other;
+    float3 spare = float3(1, -2, 3);
+}
+
+[Sparse]
+component Needed { }
+
+singleton Made { bool done; }
+
+system Setup(mut Made made, mut Time.Scale speed)
+{
+    if (made.done) return;
+    made.done = true;
+    speed.value = 0.25;
+    for (var i = 0; i < 2051; i++)
+    {
+        var item = Spawn(Item { ordinal = i });
+        if (i % 97 == 0) item.Add(Needed);
+    }
+}
+
+[FixedStep]
+system Stepped(mut Item item, with Needed)
+{
+    item.stepped += 1;
+    item.value = item.other + item.spare.x;
+}
+
+system Gated(mut Item item, Time time, with Needed)
+{
+    if (!time.stepping) return;
+    item.gated += 1;
+}

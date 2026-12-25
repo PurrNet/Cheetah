@@ -1,0 +1,160 @@
+settings
+{
+    title = "Looked up";
+    tickRate = 50;
+    maxPlayers = 1;
+}
+
+component Helped
+{
+    Entity<Box3D.Body> body;
+    Entity<Box3D.Wheel> wheel;
+    float speed;
+}
+
+[Tick]
+system Helped_Own(Time time, mut World world, with Helped, with Box3D.Body)
+{
+    Helped_Push(time, world, Entity<Box3D.Body>(this));
+}
+
+[Tick]
+system Helped_Field(Helped helped, Time time, mut World world)
+{
+    Helped_Push(time, world, helped.body);
+}
+
+[Tick]
+system Helped_Looked(mut Helped helped, Time time, mut World world)
+{
+    helped.speed = 0;
+    if (world.Has<Box3D.Body>(this) && !world.Has<Box3D.ColliderOnly>(this)) Helped_Push(time, world, Entity<Box3D.Body>(this));
+}
+
+[Tick]
+system Helped_Turned(Helped helped, mut World world)
+{
+    Helped_Turn(world, helped.wheel);
+}
+
+[Tick]
+system Helped_Twice(Helped helped, Time time, mut World world)
+{
+    Helped_HandOn(time, world, helped.body);
+}
+
+[Tick]
+system Helped_Asked(mut Helped helped, World world)
+{
+    helped.speed = Helped_SpeedOf(world, helped.body);
+}
+
+component Loose
+{
+    int ticks;
+    float speed;
+    float3 at;
+    Entity<Box3D.Body> kept;
+}
+
+[Tick]
+system Loose_Pushed(mut Loose loose, Time time, mut World world)
+{
+    loose.ticks++;
+    if (!world.Has<Box3D.ColliderOnly>(this)) world.Edit<Box3D.Body>(this, rb)
+    {
+        rb.impulse += (float3(0, 1, 0) * rb.mass) * time.dt;
+    }
+}
+
+[Tick]
+system Loose_Weighed(mut Loose loose, mut World world)
+{
+    loose.ticks++;
+    if (!world.Has<Box3D.ColliderOnly>(this)) world.Edit<Box3D.Body>(this, rb)
+    {
+        rb.mass = UnityMass(rb.mass, 2);
+        rb.velocity += float3(0, 1, 0);
+        loose.at = rb.position;
+    }
+}
+
+[Tick]
+system Loose_Driven(mut Loose loose, mut World world)
+{
+    loose.ticks++;
+    world.Edit<Box3D.Wheel>(this, wheel)
+    {
+        wheel.motorTorque = 100;
+        loose.speed = wheel.grounded ? (wheel.spin * 9.549296) : 0;
+    }
+}
+
+[Tick]
+system Loose_Read(mut Loose loose, World world)
+{
+    loose.ticks++;
+    if (world.TryGet<Box3D.Body>(this, out var rb) && !world.Has<Box3D.ColliderOnly>(this)) loose.speed = Math.Length(rb.velocity);
+}
+
+[Tick]
+system Loose_Kept(mut Loose loose, World world)
+{
+    loose.ticks++;
+    if (world.Has<Box3D.Body>(this) && !world.Has<Box3D.ColliderOnly>(this)) loose.kept = Entity<Box3D.Body>(this);
+}
+
+scene Main { }
+
+event(EarlySpawned) Rules_Setup(with Main)
+{
+    Spawn(Loose, Box3D.Body, Box3D.Box, Box3D.Wheel);
+    Spawn(Loose);
+    Spawn(Helped, Box3D.Body, Box3D.Box);
+}
+
+void Helped_Push(Time time, mut World world, Entity<Box3D.Body> of)
+{
+    world.Edit<Box3D.Body>(of, rigidbody)
+    {
+        rigidbody.impulse += (float3(0, 1, 0)) * time.dt;
+    }
+}
+
+void Helped_Turn(mut World world, Entity<Box3D.Wheel> of)
+{
+    world.Edit<Box3D.Wheel>(of, wheelCollider)
+    {
+        wheelCollider.motorTorque = 3;
+    }
+}
+
+void Helped_HandOn(Time time, mut World world, Entity<Box3D.Body> of)
+{
+    Helped_Push(time, world, of);
+}
+
+float Helped_SpeedOf(World world, Entity<Box3D.Body> of)
+{
+    return Math.Length(world.Get<Box3D.Body>(of).velocity);
+}
+
+// Unity's Rigidbody.mass, set: kept from 1e-7 to 1e9 kilograms, as Unity keeps it (the package's 0 is what the
+// shapes' densities make it, and an infinity is the nearer end), and left as it was for a NaN, which no step
+// of a body takes.
+float UnityMass(float was, float mass)
+{
+    if (mass != mass)
+    {
+        return was;
+    }
+    if (mass < 0.0000001)
+    {
+        return 0.0000001;
+    }
+    if (mass > 1000000000)
+    {
+        return 1000000000;
+    }
+    return mass;
+}

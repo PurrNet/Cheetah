@@ -1,0 +1,3 @@
+// expect: unknown name 'fail'
+system Think(Time time) { int x = @fail; }
+scene Main { }

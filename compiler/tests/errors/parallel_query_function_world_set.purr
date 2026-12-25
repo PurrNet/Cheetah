@@ -1,0 +1,12 @@
+// expect: a parallel loop's steps run at once, so each can only change its own place and the variables it declares
+component Body { float x; Entity friend; }
+event Hit { }
+scene Main { }
+void Keep(Entity e, float x, mut World world) { world.Set<Body>(e, Body { x = x }); }
+system Hits(query (Body body) bodies, mut World world)
+{
+    parallel (var f in bodies)
+    {
+        Keep(f.body.friend, f.body.x, world);
+    }
+}

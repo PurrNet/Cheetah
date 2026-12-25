@@ -1,0 +1,3 @@
+// expect: Scene.Finish takes no arguments. Keep the outcome in match state and call Scene.Finish()
+scene Main { }
+system End() { Scene.Finish(1); }

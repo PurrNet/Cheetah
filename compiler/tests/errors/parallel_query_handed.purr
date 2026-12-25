@@ -1,0 +1,12 @@
+// expect: a query can't be passed from a parallel loop or a callback block
+component Body { float x; Entity friend; }
+event Hit { }
+scene Main { }
+int Count(query (Body body) rows) { mut var n = 0; foreach (var row in rows) n++; return n; }
+system Hits(query (Body body) bodies, query (Body body) others)
+{
+    parallel (var f in bodies)
+    {
+        if (Count(others) > 1) f.entity.Send(Hit { });
+    }
+}

@@ -1,0 +1,103 @@
+settings
+{
+    title = "Queries as bools";
+    tickRate = 60;
+    maxPlayers = 1;
+}
+
+scene Main { }
+
+event(EarlySpawned) Game_Setup(with Main)
+{
+    Spawn(Box2D.Body { type = Box2D.BodyType.Static, position = float2(0, -0.5) }, Box2D.Box { size = float2(40, 1) });
+    Spawn(Hopper, Box2D.Body { type = Box2D.BodyType.Kinematic, position = float2(0, 0.5) }, Box2D.Box, Transform);
+}
+
+component Hopper
+{
+    float radius = 0.6;
+    int ground = 1;
+    bool grounded;
+    bool clear;
+    bool both;
+    int hops;
+}
+
+[Tick]
+system Hopper_OnTick(Transform transform, mut Hopper hopper, Box2D.Physics physics2D)
+{
+    hopper.grounded = (UnityOverlapCircle2D(physics2D, transform.position.xy, hopper.radius, hopper.ground) != default);
+    if ((UnityOverlapPoint2D(physics2D, (transform.position + float3(0, -1, 0)).xy, -5) != default)) hopper.hops++;
+    hopper.clear = !(UnityOverlapCircle2D(physics2D, (transform.position + float3(0, 1, 0) * 3.0).xy, hopper.radius, -5) != default);
+    hopper.both = hopper.grounded && (UnityOverlapBox2D(physics2D, transform.position.xy, float2(1, 1), 0.0, -5) != default);
+    Entity under = UnityOverlapCircle2D(physics2D, transform.position.xy, hopper.radius, hopper.ground);
+    if (under != default) hopper.hops += 2;
+}
+
+// The first of what an overlap found, or none.
+Entity UnityFirst2D(List<Entity> found)
+{
+    if (found.count == 0) return default;
+    return found[0];
+}
+
+// Unity's Physics2D.OverlapBox: the first of them.
+Entity UnityOverlapBox2D(Box2D.Physics physics, float2 point, float2 size, float angle, int layers)
+{
+    return UnityFirst2D(UnityOverlapBoxAll2D(physics, point, size, angle, layers));
+}
+
+// Unity's Physics2D.OverlapBoxAll: the entities of the colliders in a box turned by `angle`
+// degrees, or touching it.
+List<Entity> UnityOverlapBoxAll2D(Box2D.Physics physics, float2 point, float2 size, float angle, int layers)
+{
+    physics.OverlapParts(Box2D.Box { size = size }, point, Math.Radians(angle), out var found, true, UnityQueryFilter2D(layers));
+    return found;
+}
+
+// Unity's Physics2D.OverlapCircle: the first of them.
+Entity UnityOverlapCircle2D(Box2D.Physics physics, float2 point, float radius, int layers)
+{
+    return UnityFirst2D(UnityOverlapCircleAll2D(physics, point, radius, layers));
+}
+
+// Unity's Physics2D.OverlapCircleAll: the entities of the colliders in the circle or touching it.
+List<Entity> UnityOverlapCircleAll2D(Box2D.Physics physics, float2 point, float radius, int layers)
+{
+    physics.OverlapParts(Box2D.Circle { radius = radius }, point, 0, out var found, true, UnityQueryFilter2D(layers));
+    return found;
+}
+
+// Unity's Physics2D.OverlapPoint: the first of them.
+Entity UnityOverlapPoint2D(Box2D.Physics physics, float2 point, int layers)
+{
+    return UnityFirst2D(UnityOverlapPointAll2D(physics, point, layers));
+}
+
+// Unity's Physics2D.OverlapPointAll: the entities of the colliders a point is in, or on (a child collider's own).
+List<Entity> UnityOverlapPointAll2D(Box2D.Physics physics, float2 point, int layers)
+{
+    physics.OverlapPointParts(point, out var found, true, UnityQueryFilter2D(layers));
+    return found;
+}
+
+// Unity's layers as the package's filter: a collider is met where its layer's bit is in the mask, which has no bit
+// past Unity's 32 (a one-way platform's category has one).
+Box2D.QueryFilter UnityQueryFilter2D(int layers)
+{
+    return Box2D.QueryFilter { category = -1, mask = long(layers) & 0xFFFFFFFFL };
+}
+
+// Unity's RaycastHit2D: the entity of the body met (`transform`), that of its collider (`collider`: a part's,
+// or the body's own), where, the surface there, where the cast's middle was, how far it went, and how much of
+// the way that was.
+struct UnityRaycastHit2D
+{
+    Entity entity;
+    Entity part;
+    float2 point;
+    float2 normal;
+    float2 centroid;
+    float distance;
+    float fraction;
+}

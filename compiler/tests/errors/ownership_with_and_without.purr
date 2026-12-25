@@ -1,0 +1,6 @@
+// expect: view 'Show' never runs: it has both 'with ownership' and 'without ownership'
+component Body { float2 position; }
+scene Main { }
+
+event(EarlySpawned) Setup(with Main) { Spawn(Body, Owner { player = PlayerID(0) }); }
+view Show(Body body, with ownership, without ownership) { Debug.Log($"at {body.position}"); }

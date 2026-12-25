@@ -1,0 +1,67 @@
+{ "version": 1, "assembly": "Game",
+  "identities": [
+    { "name": "Alarm", "class": "Alarm", "file": "Alarm.cs", "line": 5, "transform": false,
+      "fields": [
+        { "name": "onRing", "key": "onRing", "kind": "unity", "serialized": false },
+        { "name": "Struck", "key": "<Struck>k__BackingField", "kind": "unity", "serialized": false },
+        { "name": "hero", "key": "hero", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "rings", "key": "rings", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "ticks", "key": "ticks", "kind": "state", "serialized": true, "shape": 1 }
+      ],
+      "requires": [],
+      "methods": [{ "purr": "Alarm_OnSpawned", "method": "OnSpawned", "kind": "on", "line": 14 }, { "purr": "Alarm_OnTick", "method": "OnTick", "kind": "simulate", "line": 22 }],
+      "commands": [] },
+    { "name": "Door", "class": "Door", "file": "Door.cs", "line": 6, "transform": false,
+      "fields": [
+        { "name": "hero", "key": "hero", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "helper", "key": "helper", "kind": "state", "serialized": true, "shape": 2 },
+        { "name": "onDone", "key": "onDone", "kind": "unity", "serialized": false },
+        { "name": "scale", "key": "scale", "kind": "unity", "serialized": false },
+        { "name": "wave", "key": "wave", "kind": "unity", "serialized": false },
+        { "name": "Bonus", "key": "<Bonus>k__BackingField", "kind": "unity", "serialized": false },
+        { "name": "done", "key": "done", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "ticks", "key": "ticks", "kind": "state", "serialized": true, "shape": 1 }
+      ],
+      "requires": [],
+      "methods": [{ "purr": "Door_OnSpawned", "method": "OnSpawned", "kind": "on", "line": 18 }, { "purr": "Door_OnTick", "method": "OnTick", "kind": "simulate", "line": 30 }],
+      "commands": [] },
+    { "name": "Helper", "class": "Helper", "file": "Helper.cs", "line": 4, "transform": false,
+      "fields": [],
+      "requires": [],
+      "methods": [],
+      "commands": [],
+      "statics": { "singleton": "HelperStatics", "fields": [{ "name": "waved", "key": "waved", "kind": "state", "shape": 1 }] } },
+    { "name": "Hero", "class": "Hero", "file": "Hero.cs", "line": 3, "transform": false,
+      "fields": [
+        { "name": "maxHealth", "key": "maxHealth", "kind": "state", "serialized": true, "shape": 3, "default": "100" },
+        { "name": "speed", "key": "speed", "kind": "state", "serialized": true, "shape": 3, "default": "1" },
+        { "name": "alerts", "key": "alerts", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "hits", "key": "hits", "kind": "state", "serialized": true, "shape": 1 }
+      ],
+      "requires": [],
+      "methods": [],
+      "commands": [] },
+    { "name": "Shop", "class": "Shop", "file": "Shop.cs", "line": 6, "transform": false,
+      "fields": [
+        { "name": "hero", "key": "hero", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "picked", "key": "picked", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "upgrades", "key": "upgrades", "kind": "state", "serialized": false, "shape": 6, "default": "[]" }
+      ],
+      "requires": [],
+      "methods": [{ "purr": "Shop_OnSpawned", "method": "OnSpawned", "kind": "on", "line": 20 }, { "purr": "Shop_OnTick", "method": "OnTick", "kind": "simulate", "line": 28 }],
+      "commands": [] }
+  ],
+  "shapes": [
+    { "form": "entity", "type": "Entity", "of": "Hero" },
+    { "form": "number", "type": "int" },
+    { "form": "entity", "type": "Entity", "of": "Helper" },
+    { "form": "number", "type": "float" },
+    { "form": "struct", "type": "Upgrade", "cs": "Shop+Upgrade", "fields": [{ "name": "title", "key": "title", "shape": 5 }, { "name": "timesTaken", "key": "timesTaken", "shape": 1 }] },
+    { "form": "string", "type": "string" },
+    { "form": "list", "type": "List<Upgrade>", "element": 4 }
+  ],
+  "enums": [],
+  "classes": [
+    { "name": "Game", "class": "Game", "file": "Game.cs", "line": 14, "methods": [{ "purr": "Game_Setup", "method": "Setup", "kind": "on", "line": 17 }], "commands": [] },
+    { "name": "Rules", "class": "Rules", "file": "Game.cs", "line": 9, "methods": [], "commands": [] }
+  ] }

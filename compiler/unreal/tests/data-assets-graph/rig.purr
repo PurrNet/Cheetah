@@ -1,0 +1,7 @@
+data USheetItem Lamp_0badcafe { purrName = "Lamp", Price = 25 }
+data USheetItem Saw_12345678 { purrName = "Saw", Price = 7, USheetTool_Uses = 40 }
+
+event(EarlySpawned) Rig(with Main)
+{
+    Spawn(ASimulatedActor, ASheet { Item = USheetItem.Lamp_0badcafe }, Transform { });
+}

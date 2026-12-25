@@ -1,0 +1,17 @@
+// expect: a task can't wait inside a block written after a call
+// expect: move the wait before or after the call
+scene Main { }
+
+void Twice(Action content)
+{
+    content();
+    content();
+}
+
+async void Blink()
+{
+    Twice()
+    {
+        await Wait.Ticks(1);
+    }
+}

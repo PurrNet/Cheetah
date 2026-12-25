@@ -1,0 +1,3 @@
+// expect: AnimationCatalog has no method 'Find'
+// expect: use TryGetByName(name, out result), which returns false if there's none
+bool Read(AnimationCatalog clips) { return clips.Find("Run"); }

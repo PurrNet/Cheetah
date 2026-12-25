@@ -1,0 +1,9 @@
+Ball_Bounce (per entity): across threads
+Body_Move (per entity): across threads
+Chaser_Chase (per entity): across threads
+Health_Regenerate (per entity): across threads
+Player_Steer (per entity): across threads
+Poisoned_Drain (per entity): across threads
+Rules_Ring (once, 1 parallel loop)
+Turret_Graze (per entity): on one thread: it edits Health through its World, on any entity, and that is most of what its entities do
+Turret_Shoot (per entity): across threads: what its entities change of Health through its World is changed after them, each entity's changes in their order

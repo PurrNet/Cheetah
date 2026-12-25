@@ -1,0 +1,135 @@
+// Blocks that spawn many entities of constants: their values are data a loop goes through (spawn_codegen.inc), and the
+// entities, their order and what each is known by are the ones the lines would make.
+
+enum Kind { Ash, Birch, Cedar }
+
+const float HIGH = 2.5;
+const float3 CORNER = float3(1, -2, HIGH);
+
+struct Edge
+{
+    float2 at = float2(1, 1);
+    Kind kind = Kind.Cedar;
+}
+
+component Wall
+{
+    float3 at;
+    quaternion turn = quaternion.identity;
+    int mass = 3;
+    long key;
+    double far;
+    byte bits;
+    bool still;
+    Color tint = Color.red;
+    Edge edge;
+    string name;
+    List<int> marks;
+    Entity beside;
+}
+
+component Tree { Kind kind; float tall = HIGH; }
+component Nth { int nth; }
+[Sparse] component Lit { int by = 5; }
+component Spark { int nth; float2 at; }
+
+scene Main { }
+
+singleton Seen
+{
+    int walls;
+    int trees;
+    int lit;
+    int order;
+}
+
+local singleton Flown { int sparks; int order; bool lit; }
+
+event(EarlySpawned) Lay(with Main)
+{
+    Spawn(Wall { at = float3(1, 2, 3), key = 12345678901, far = 0.1, bits = 200, still = true, tint = Color(0.25, 0.5, 1) }, Nth { nth = 1 });
+    Spawn(Wall { at = CORNER, turn = quaternion(0, 0.6, 0, 0.8), mass = -7, key = -1, edge = Edge { kind = Kind.Birch } }, Nth { nth = 2 });
+    Spawn(Wall, Nth { nth = 3 });
+    Spawn(Wall { at = float3(-0.5), edge = Edge { at = float2(-3, 4) }, name = "", marks = [] }, Nth { nth = 4 });
+    Spawn(Wall { mass = 0, tint = Color.none }, Nth { nth = 5 });
+    // Others in between: of another kind, one that's lit, one a variable has, one of a value that's no constant, one of text
+    Spawn(Tree { kind = Kind.Cedar }, Nth { nth = 6 });
+    Spawn(Tree { kind = Kind.Birch, tall = 9 }, Nth { nth = 7 }, Lit { });
+    Spawn(Tree { tall = 1 }, Nth { nth = 8 }, Lit { by = 6 });
+    var gate = Spawn(Wall { mass = 40 }, Nth { nth = 9 });
+    Spawn(Wall { beside = gate }, Nth { nth = 10 });
+    Spawn(Wall { name = "north" }, Nth { nth = 11 });
+    Spawn(Tree { }, Nth { nth = 12 });
+    Spawn(Tree { }, Nth { nth = 13 });
+    Spawn(Tree { kind = Kind.Birch }, Nth { nth = 14 });
+    Spawn(Tree { kind = Kind.Cedar, tall = -0.0 }, Nth { nth = 15 });
+    gate.Add(Lit { by = 100 });
+}
+
+// In a function, a loop's round and a block of its own: each goes round again, and is other entities each time
+void Row(int round)
+{
+    if (round > 0) {
+        Spawn(Nth { nth = 21 });
+        Spawn(Nth { nth = 22 });
+        Spawn(Nth { nth = 23 });
+        Spawn(Nth { nth = 24 });
+        Spawn(Nth { nth = 25 });
+        Spawn(Nth { nth = 26 });
+        Spawn(Nth { nth = 27 });
+        Spawn(Nth { nth = 28 });
+    }
+}
+
+system Rows(Time time)
+{
+    if (time.tick != 2) return;
+    for (int i = 0; i < 3; i++) Row(i);
+}
+
+// Each tree's own, from the rows of a system
+system Seeds(Tree tree, Time time)
+{
+    if (time.tick != 3 || tree.kind != Kind.Cedar) return;
+    Spawn(Nth { nth = 31 }, Lit { by = 1 });
+    Spawn(Nth { nth = 32 }, Lit { by = 1 });
+    Spawn(Nth { nth = 33 }, Lit { by = 1 });
+    Spawn(Nth { nth = 34 }, Lit { by = 1 });
+    Spawn(Nth { nth = 35 });
+    Spawn(Nth { nth = 36 });
+    Spawn(Nth { nth = 37 });
+    Spawn(Nth { nth = 38 });
+}
+
+system Count(mut Seen seen, query(with Wall) walls, query(with Tree) trees, query(Lit lit) lit, query(Nth nth) all)
+{
+    seen.walls = 0;
+    seen.trees = 0;
+    foreach (var row in walls) seen.walls++;
+    foreach (var row in trees) seen.trees++;
+    seen.lit = 0;
+    foreach (var row in lit) seen.lit += row.lit.by;
+    seen.order = 0;
+    foreach (var row in all) seen.order = (seen.order * 31 + row.nth.nth) % 1000003;
+}
+
+view Sparks(mut Flown shown, query(local Spark spark) sparks)
+{
+    if (!shown.lit) {
+        shown.lit = true;
+        local Spawn(Spark { nth = 1, at = float2(1, 0) });
+        local Spawn(Spark { nth = 2, at = float2(2, 0) });
+        local Spawn(Spark { nth = 3, at = float2(3, 0) });
+        local Spawn(Spark { nth = 4, at = float2(4, 0) });
+        local Spawn(Spark { nth = 5, at = float2(5, 0) });
+        local Spawn(Spark { nth = 6, at = float2(6, 0) });
+        local Spawn(Spark { nth = 7, at = float2(7, 0) });
+        local Spawn(Spark { nth = 8, at = float2(8, 0) });
+    }
+    shown.sparks = 0;
+    shown.order = 0;
+    foreach (var row in sparks) {
+        shown.sparks++;
+        shown.order = shown.order * 9 + row.spark.nth;
+    }
+}

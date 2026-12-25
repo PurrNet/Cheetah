@@ -1,0 +1,17 @@
+Painter.cs: ported
+Purse.cs: ported
+
+Done:
+  Painter.cs:1: using: `using PurrNet;`: for `PlayerID`, the player who sent a command.
+  Painter.cs:2: using: `using PurrNet.Cheetah;`: for `SimulatedIdentity`, `[Simulate]`, `[On<T>]` and `[Command]`.
+  Painter.cs:6: simulated: `MonoBehaviour` is now `SimulatedIdentity`: its code runs in the match, the same on every machine. `Painter` looks like presentation (it uses `Camera` (UnityEngine, line 7)), but it must be simulated because `Paint` changes the match (`Purse.Coins -= 1;`, line 25).
+  Painter.cs:14: marked: `Awake` is now `[On<Events.EarlySpawned>] void OnEarlySpawned()`: it runs on every machine when its entity spawns.
+  Painter.cs:20: marked: `Update` is now `[Simulate] void OnTick()`: it runs every tick on every machine. But it reads only the host's mouse, because the object is shared by the match. It can't stay plain C#, because `Paint` can't be a command (see below).
+  Purse.cs:1: using: `using PurrNet.Cheetah;`: for `SimulatedIdentity`, `[Simulate]`, `[On<T>]` and `[Command]`.
+  Purse.cs:5: simulated: `MonoBehaviour` is now `SimulatedIdentity`: its code runs in the match, the same on every machine.
+  Purse.cs:11: marked: `Update` is now `[Simulate] void OnTick()`: it runs every tick on every machine.
+  Purse.cs:11: fixed: Write Match.deltaTime: `Time.deltaTime` reads this machine's clock. For the simulation, write `Match.deltaTime`.
+
+Left for you (2 things):
+  Painter.cs:26: PCS0506: `Paint` not made a command: simulated code can only read `Camera.main`, and `view` may be another camera: only the Inspector sets it. Use `Camera.main`, or set `view` only to `Camera.main` (`view = Camera.main;` in `Start`).
+  Painter.cs:30: PCS0510: Simulated code can only read `Camera.main`, and `view` may be another camera: only the Inspector sets it. Use `Camera.main`, or set `view` only to `Camera.main` (`view = Camera.main;` in `Start`).

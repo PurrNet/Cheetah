@@ -1,0 +1,126 @@
+settings
+{
+    title = "Places asked";
+    tickRate = 30;
+    maxPlayers = 2;
+}
+
+component Drifter
+{
+    Entity<Drifter> next;
+    int pushed;
+    float3 step;
+}
+
+[Tick]
+system Drifter_Push(mut Transform transform, Drifter drifter, mut World world)
+{
+    world.Edit<Drifter>(drifter.next, next)
+    {
+        next.pushed += 1;
+    }
+    transform.position += drifter.step;
+}
+
+scene Main { }
+
+event(EarlySpawned) Game_Setup(with Main)
+{
+    var top = Spawn(Link { push = float3(1, 0, 0) }, Transform);
+    Spawn(Link { above = top, push = float3(0, 1, 0) }, Transform);
+    var hull = Spawn(Hull { speed = float3(0, 0, 2) }, Transform);
+    Spawn(Turret { hull = hull, aim = float3(0, 0.1, 0) }, Transform);
+    var first = Spawn(Drifter { step = float3(1, 0, 0) }, Transform);
+    Spawn(Drifter { next = first, step = float3(0, 0, 1) }, Transform);
+}
+
+component Hull
+{
+    float3 speed;
+    Entity<Turret> turret;
+}
+
+[Tick]
+system Hull_Roll(mut Transform transform, Hull hull, Time time)
+{
+    transform.position += hull.speed * time.delta;
+}
+
+[Tick]
+system Hull_Steer(mut Transform transform, Time time, World world, with Hull)
+{
+    transform.localPosition += Math.Forward(Math.Mul(UnityRotationOf(world.ParentToWorld(this)), transform.localRotation)) * time.delta;
+}
+
+[Tick]
+system Hull_Face(mut Transform transform, World world, with Hull)
+{
+    transform.localRotation = Math.Mul(Math.Mul(UnityRotationOf(world.ParentToWorld(this)), transform.localRotation), quaternion.identity);
+}
+
+[Tick]
+system Hull_Tow(mut Transform transform, Hull hull, Time time, World world)
+{
+    transform.localPosition += (world.LocalToWorld(hull.turret).c3.xyz - transform.localPosition) * time.delta;
+}
+
+component Link
+{
+    Entity<Link> above;
+    float3 push;
+}
+
+[Tick]
+system Link_Hang(Link link, World world)
+{
+    if (world.Has<Link>(link.above) && world.Parent(this) == default) this.SetParent(link.above);
+}
+
+[Tick]
+system Link_Drift(mut Transform transform, Link link)
+{
+    transform.position += link.push;
+}
+
+[Tick]
+system Link_Sway(mut Transform transform, Link link)
+{
+    Link_Nudge(transform, link.push * 0.5);
+}
+
+[Tick]
+system Link_Turn(mut Transform transform, Time time, World world, with Link)
+{
+    transform.localPosition += Math.Forward(Math.Mul(UnityRotationOf(world.ParentToWorld(this)), transform.localRotation)) * time.delta;
+}
+
+component Turret
+{
+    Entity<Hull> hull;
+    float3 aim;
+}
+
+[Tick]
+system Turret_Mount(Turret turret, World world)
+{
+    if (world.Parent(this) == default) this.SetParent(turret.hull);
+}
+
+[Tick]
+system Turret_Aim(mut Transform transform, Turret turret)
+{
+    transform.position += turret.aim;
+}
+
+void Link_Nudge(mut Transform transform, float3 by)
+{
+    transform.position += by;
+}
+
+// The rotation of what a matrix places: where its z axis points, with its y axis up. Unity's transform.rotation
+// of an entity is this of what is above it (world.ParentToWorld), before its own localRotation. Under a parent
+// that is turned and scaled unevenly Unity's differs: it keeps each parent's rotation whatever the scales do.
+quaternion UnityRotationOf(float4x4 matrix)
+{
+    return quaternion.LookRotation(matrix.c2.xyz, matrix.c1.xyz);
+}

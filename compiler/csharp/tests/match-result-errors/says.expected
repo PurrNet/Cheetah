@@ -1,0 +1,9 @@
+PCS0612 `shown` is [Local], so each machine has its own >> Remove [Local]
+PCS0612 `Sheet.result` is it (Races.cs line 9) >> Put both in one struct
+PCS0612 Every `Racer` has its own `mine` >> `[MatchResult] static RaceResult mine;`
+PCS0612 `score` is `int` >> `struct RacerResult { public int score; }`
+PCS0612 `Fixed` can't be set >> `[MatchResult] static RaceResult Fixed;`
+PCS0612 `Worked` has code of its own >> Mark a static field
+PCS0612 `here` is [Local], so each machine has its own >> Remove [Local]
+PCS0612 `Runner.racer` is an object of the match (`Racer`) >> Store its player (`PlayerID`)
+PCS0612 [MatchResult] does nothing in `Menu` >> Move `last` to a class that derives from SimulatedIdentity

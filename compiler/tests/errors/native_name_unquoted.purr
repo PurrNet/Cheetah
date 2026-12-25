@@ -1,0 +1,4 @@
+// expect: NativeName needs the C function's name in quotes: [NativeName("stb_perlin_noise3")]
+scene Main { }
+[NativeName(stb_perlin_noise3)]
+extern float Noise(float x);

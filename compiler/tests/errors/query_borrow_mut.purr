@@ -1,0 +1,4 @@
+// expect: a query parameter can't be 'mut' or 'out'
+component Body { int x; }
+void Read(mut query (Body body) rows) { }
+scene Main { }

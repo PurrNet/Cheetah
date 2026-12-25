@@ -1,0 +1,208 @@
+settings
+{
+    title = "Null, of what isn't a class";
+    tickRate = 50;
+    maxPlayers = 1;
+}
+
+component Asker
+{
+    Entity<Thing> box;
+    Entity<Thing> rim;
+    Entity<Box3D.Body> crate;
+    Entity<Box3D.Body> lost;
+    Entity<Box3D.Body> either;
+    Entity<Box3D.Body> filled;
+    Entity<Box3D.Wheel> wheel;
+    Entity<Box3D.Wheel> noWheel;
+    Entity place;
+    Entity nowhere;
+    Entity seen;
+    Entity thing;
+    Entity made;
+    Entity<Asker> other;
+    int ticks;
+    float mass;
+    float lostMass;
+    float steer;
+    float noSteer;
+    float speed;
+    bool heavy;
+    bool still;
+    bool standing;
+    bool there;
+    bool chained;
+    bool unset;
+    bool isOn;
+    bool ownBody;
+    bool ownWheel;
+    bool wasSeen;
+    bool isSeen;
+    bool noneSeen;
+    bool madeThere;
+    float? kept;
+    float3 where;
+    float3 whereNot;
+    float3 at;
+    float3 whose;
+}
+
+[Before(Asker_Reads)]
+[Tick]
+system Asker_Finds(mut Asker asker, World world, without UnityEngine.Inactive)
+{
+    asker.ticks += 1;
+    if (asker.ticks != 1) return;
+    asker.crate = UnityRigidbodyOn(world, asker.box);
+    asker.wheel = Entity<Box3D.Wheel>(asker.rim);
+    asker.other = this;
+}
+
+[Tick]
+system Asker_Reads(mut Asker asker, World world, without UnityEngine.Inactive)
+{
+    asker.mass = (world.TryGet<Box3D.Body>(asker.crate, out var crate) ? crate.mass : -1);
+    asker.lostMass = (world.TryGet<Box3D.Body>(asker.lost, out var lost) ? lost.mass : -1);
+    asker.steer = (world.TryGet<Box3D.Wheel>(asker.wheel, out var wheel) ? wheel.steerAngle : -1);
+    asker.noSteer = (world.TryGet<Box3D.Wheel>(asker.noWheel, out var noWheel) ? noWheel.steerAngle : -1);
+    asker.standing = (world.TryGet<Box3D.Wheel>(asker.wheel, out var wheel2) ? wheel2.grounded : true);
+    asker.heavy = (world.TryGet<Box3D.Body>(asker.crate, out var crate2) && crate2.mass > 2);
+    asker.still = (world.TryGet<Box3D.Body>(asker.crate, out var crate3) && crate3.velocity.x == 0);
+    asker.speed = (world.TryGet<Box3D.Body>(asker.crate, out var crate4) ? Math.Length(crate4.velocity) : -1);
+    if (world.TryGet<Box3D.Body>(asker.crate, out var crate5)) asker.kept = crate5.mass;
+    else asker.kept = null;
+    asker.at = (world.Has<Box3D.Body>(asker.crate) ? world.LocalToWorld(asker.crate).c3.xyz : float3(0, -1, 0));
+}
+
+[Tick]
+system Asker_Names(mut Asker asker, World world, without UnityEngine.Inactive)
+{
+    asker.either = (world.Has<Box3D.Body>(asker.lost) ? asker.lost : asker.crate);
+    if (!world.Has<Box3D.Body>(asker.filled)) asker.filled = asker.crate;
+    if (!world.Exists(asker.place)) asker.place = (world.Has<Box3D.Body>(asker.crate) ? asker.crate : default);
+    asker.thing = (world.Exists(asker.place) ? asker.place : this);
+    asker.where = (world.Exists(asker.place) ? world.LocalToWorld(asker.place).c3.xyz : float3(0, -1, 0));
+    asker.whereNot = (world.Exists(asker.nowhere) ? world.LocalToWorld(asker.nowhere).c3.xyz : float3(0, -1, 0));
+    asker.whose = (world.Exists(asker.thing) ? world.LocalToWorld(asker.thing).c3.xyz : float3(0, -1, 0));
+    asker.isOn = (world.Exists(asker.thing) ? !world.Has<UnityEngine.InactiveSelf>(Entity<UnityEngine.InactiveSelf>(asker.thing)) : false);
+}
+
+[Tick]
+system Asker_Keeps(mut Asker asker, World world, without UnityEngine.Inactive)
+{
+    if (asker.ticks == 2) asker.seen = asker.place;
+    asker.wasSeen = world.Exists(asker.seen);
+    asker.isSeen = (world.Exists(asker.seen));
+    asker.noneSeen = !world.Exists(asker.seen);
+    if (asker.ticks == 2)
+    {
+        asker.made = Spawn(Thing);
+        asker.madeThere = world.Exists(asker.made);
+    }
+}
+
+[Tick]
+system Asker_Chains(mut Asker asker, World world, without UnityEngine.Inactive)
+{
+    asker.there = world.TryGet<Asker>(asker.other, out var other) && world.Has<Box3D.Body>(other.crate);
+    asker.unset = !(world.TryGet<Asker>(asker.other, out var other2) && world.Has<Box3D.Body>(other2.lost)) && !(world.TryGet<Asker>(asker.other, out var other3) && world.Exists(other3.nowhere));
+    asker.chained = world.Has<Box3D.Body>((world.TryGet<Asker>(asker.other, out var other4) && world.Has<Box3D.Body>(other4.lost) ? world.Get<Asker>(asker.other).lost : (world.TryGet<Asker>(asker.other, out var other5) ? other5.crate : default)));
+}
+
+[Tick]
+system Asker_Own(mut Asker asker, World world, without UnityEngine.Inactive)
+{
+    asker.ownBody = (world.Has<Box3D.Body>(this) && !world.Has<Box3D.ColliderOnly>(this));
+    asker.ownWheel = world.Has<Box3D.Wheel>(this);
+    if (((world.Has<Box3D.Body>(this) && !world.Has<Box3D.ColliderOnly>(this)) && (world.Get<Box3D.Body>(this).type == Box3D.BodyType.Kinematic) == true)) asker.speed = 0;
+}
+
+[Tick]
+system Asker_Changes(Asker asker, mut World world, without UnityEngine.Inactive)
+{
+    world.Edit<Box3D.Body>(Maybe(asker.lost), lost)
+    {
+        lost.impulse += float3(0, 1, 0);
+    }
+    world.Edit<Box3D.Body>(Maybe(world.Get<Asker>(asker.other).lost), rigidbody)
+    {
+        rigidbody.asleep = false;
+    }
+    world.Edit<Box3D.Wheel>(Maybe(asker.noWheel), noWheel)
+    {
+        Box3D.ConfigureWheels(noWheel, 5, 1, 2);
+    }
+    world.Edit<Transform>(Maybe(asker.nowhere), nowhereTransform)
+    {
+        nowhereTransform.position += Math.Rotate(Math.Mul(UnityRotationOf(world.ParentToWorld(asker.nowhere)), nowhereTransform.localRotation), float3(0, 1, 0));
+    }
+    if (asker.ticks == 3)
+    {
+        world.Edit<Box3D.Body>(Maybe(asker.crate), crate)
+        {
+            crate.impulse += float3(1, 0, 0) * 4;
+        }
+    }
+    if (asker.ticks == 4)
+    {
+        world.Edit<Box3D.Wheel>(Maybe(world.Get<Asker>(asker.other).wheel), wheelCollider)
+        {
+            Box3D.ShareWeight(wheelCollider);
+        }
+    }
+    if (asker.ticks == 5)
+    {
+        if (world.Has<Box3D.Body>(asker.crate))
+        {
+            asker.crate.Add(UnityEngine.InactiveSelf, UnityEngine.Inactive, Box3D.Off);
+        }
+    }
+}
+
+[After(Asker_Changes)]
+[Tick]
+system Asker_Ends(Asker asker, without UnityEngine.Inactive)
+{
+    if (asker.ticks != 6) return;
+    asker.crate.Destroy();
+    asker.wheel.Destroy();
+}
+
+scene Main { }
+
+event(EarlySpawned) Rules_Setup(with Main)
+{
+    var crate = Spawn(Thing, Box3D.Body { gravityScale = 0, position = float3(3, 0, 0), mass = 4 }, Box3D.Box { density = 4 }, Transform { localPosition = float3(3, 0, 0) });
+    var car = Spawn(Box3D.Body { gravityScale = 0, position = float3(9, 0, 0), mass = 4 }, Box3D.Box { density = 4 });
+    var wheel = Spawn(Thing, Box3D.Part { of = car }, Box3D.Wheel { steerAngle = 10 }, Transform { localPosition = float3(9, 0, 0) });
+    Spawn(Asker { box = crate, rim = wheel }, Transform);
+}
+
+component Thing { }
+
+// Unity's GetComponent<Rigidbody>() of an object: its entity, where it has a body that moves (dynamic or kinematic,
+// as a Rigidbody is), and none where it has none, is scenery or is a character (a CharacterController's own body).
+Entity<Box3D.Body> UnityRigidbodyOn(World world, Entity entity)
+{
+    if (world.TryGet<Box3D.Body>(entity, out var body) && body.type != Box3D.BodyType.Static && !world.Has<Box3D.CharacterController>(entity))
+        return Entity<Box3D.Body>(entity);
+    return default;
+}
+
+// The rotation of what a matrix places: where its z axis points, with its y axis up. Unity's transform.rotation
+// of an entity is this of what is above it (world.ParentToWorld), before its own localRotation. Under a parent
+// that is turned and scaled unevenly Unity's differs: it keeps each parent's rotation whatever the scales do.
+quaternion UnityRotationOf(float4x4 matrix)
+{
+    return quaternion.LookRotation(matrix.c2.xyz, matrix.c1.xyz);
+}
+
+// Unity's objects that are off: an entity has InactiveSelf while `activeSelf` is false, and Inactive while
+// `activeInHierarchy` is (what Unity runs no method of); Unawoken while it was never on (Unity sent it no
+// Awake). A turn sends it Enabling or Disabling where Unity's messages hear them
+namespace UnityEngine
+{
+    [Sparse] component InactiveSelf { }
+    component Inactive { }
+    [Sparse] component Unawoken { }
+}

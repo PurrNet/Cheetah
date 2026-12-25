@@ -1,0 +1,426 @@
+settings
+{
+    title = "Unity's Physics2D queries, run";
+    tickRate = 50;
+    maxPlayers = 1;
+}
+
+component Counter2D
+{
+    int top;
+    int wide;
+    int layered;
+    int area;
+    int capsule;
+    int box;
+    bool hasPoint;
+    bool nothing;
+    bool isTarget;
+}
+
+[Tick]
+system Counter2D_Count(Transform transform, mut Counter2D counter2D, Box2D.Physics physics2D, World world)
+{
+    float2 at = transform.position.xy;
+    counter2D.top = UnityOverlapCircleAll2D(physics2D, at + float2(0, 0.5), 0.25, -5).count;
+    counter2D.wide = UnityOverlapCircleAll2D(physics2D, at, 6.0, -5).count;
+    counter2D.layered = UnityOverlapCircleAll2D(physics2D, at, 6.0, 1 << 8).count;
+    counter2D.area = UnityOverlapAreaAll2D(physics2D, float2(-6, 1.8), float2(6, 3), -5).count;
+    counter2D.capsule = UnityOverlapCapsuleAll2D(physics2D, float2(10, 3), float2(0.5, 1), false, 0, -5).count;
+    counter2D.box = UnityOverlapBoxAll2D(physics2D, float2(0, 0), float2(1, 0.5), 30, -5).count;
+    counter2D.hasPoint = UnityOverlapPoint2D(physics2D, at, -5) != default;
+    counter2D.nothing = UnityOverlapPoint2D(physics2D, float2(0, 3), -5) == default;
+    var found = UnityOverlapCircle2D(physics2D, at, 0.1, -5);
+    counter2D.isTarget = found != default && world.Has<Target2D>(found);
+}
+
+component Grounder2D
+{
+    int ground = 1 << 8;
+    int floorMask = 1;
+    bool onLedge;
+    bool onFloor;
+    bool line;
+    bool ignores;
+    float height;
+    float fraction;
+    float floorHeight;
+    float2 normal;
+    float2 point;
+    float2 centroid;
+    float2 ledge;
+}
+
+[Tick]
+system Grounder2D_Look(Transform transform, mut Grounder2D grounder2D, Box2D.Physics physics2D, mut World world)
+{
+    var hit = UnityRaycast2D(physics2D, transform.position.xy, float2(0, -1), 5.0, grounder2D.ground);
+    grounder2D.onLedge = UnityMet2D(hit);
+    if (UnityMet2D(hit))
+    {
+        grounder2D.height = hit.distance;
+        grounder2D.fraction = hit.fraction;
+        grounder2D.normal = hit.normal;
+        grounder2D.point = hit.point;
+        grounder2D.centroid = hit.centroid;
+        grounder2D.ledge = UnityPlace2D(world, hit.entity).c3.xyz.xy;
+        var target = Entity<Target2D>(hit.part);
+        world.Edit<Target2D>(Maybe(target), target2D)
+        {
+            target2D.hits += 1;
+        }
+    }
+    UnityRaycastHit2D floor = UnityRaycast2D(physics2D, transform.position.xy, float2(0, -1), 5.0, grounder2D.floorMask);
+    grounder2D.onFloor = floor.part != default;
+    grounder2D.floorHeight = floor.distance;
+    grounder2D.line = UnityMet2D(UnityLinecast2D(physics2D, transform.position.xy, float2(5, 1.6), grounder2D.ground));
+    grounder2D.ignores = ((UnityEngine.LayerMatrix2D.COLLIDES[0] & (1 << 8)) == 0);
+}
+
+scene Main { }
+
+event(EarlySpawned) Rules_Setup(with Main)
+{
+    Spawn(Box2D.Body { type = Box2D.BodyType.Static }, Box2D.Box { size = float2(40, 1) });
+    Spawn(Target2D, Box2D.Body { type = Box2D.BodyType.Static, position = float2(5, 1) }, Box2D.Box { size = float2(2, 1) }, Box2D.CollisionFilter { category = 1 << 8, mask = 0x1FFFFFFFF }, Transform { localPosition = float3(5, 1, 0) });
+    Spawn(Box2D.Body { type = Box2D.BodyType.Static, position = float2(-5, 2) }, Box2D.Box { size = float2(2, 0.5), sensor = true });
+    Spawn(Box2D.Body { type = Box2D.BodyType.Static, position = float2(10, 3) }, Box2D.Box { size = float2(1, 4) });
+    Spawn(Grounder2D, Transform { localPosition = float3(5, 3, 0) });
+    Spawn(Watcher2D, Transform { localPosition = float3(-5, 3, 0) });
+    Spawn(Sweeper2D, Transform { localPosition = float3(0, 3, 0) });
+    Spawn(Counter2D, Transform { localPosition = float3(5, 1, 0) });
+}
+
+component Sweeper2D
+{
+    float circle;
+    float box;
+    float turned;
+    float standing;
+    float lying;
+    int hits;
+    float2 circleCentroid;
+    float2 boxNormal;
+    float2 wallAt;
+    float2 wallUp;
+}
+
+[Tick]
+system Sweeper2D_Sweep(Transform transform, mut Sweeper2D sweeper2D, Box2D.Physics physics2D, World world)
+{
+    float2 at = transform.position.xy;
+    var round = UnityCircleCast2D(physics2D, at, 0.5, float2(1, 0), 20.0, -5);
+    sweeper2D.circle = round.distance;
+    sweeper2D.circleCentroid = round.centroid;
+    var square = UnityBoxCast2D(physics2D, at, float2(1, 1), 0, float2(1, 0), 20.0, -5);
+    sweeper2D.box = square.distance;
+    sweeper2D.boxNormal = square.normal;
+    sweeper2D.wallAt = UnityPlace2D(world, square.entity).c3.xyz.xy;
+    sweeper2D.wallUp = Math.Up(UnityRotation2D(world, square.part)).xy;
+    sweeper2D.turned = UnityBoxCast2D(physics2D, at, float2(1, 1), 45, float2(1, 0), 20.0, -5).distance;
+    sweeper2D.standing = UnityCapsuleCast2D(physics2D, at, float2(1, 2), false, 0, float2(1, 0), 20.0, -5).distance;
+    sweeper2D.lying = UnityCapsuleCast2D(physics2D, at, float2(2, 1), true, 0, float2(1, 0), 20.0, -5).distance;
+    sweeper2D.hits = UnityCircleCastAll2D(physics2D, float2(-10, 2), 0.1, float2(1, 0), 30.0, -5).count;
+}
+
+component Target2D
+{
+    int hits;
+    float fall;
+}
+
+[Tick]
+system Target2D_Weigh(mut Target2D target2D, mut Box2D.Physics physics2D)
+{
+    target2D.fall = physics2D.gravity.y;
+    if (target2D.hits > 3) physics2D.gravity = float2(0, -4.9);
+}
+
+component Watcher2D
+{
+    float toTrigger;
+    float inside;
+    int all;
+    int points;
+    int far;
+    bool startMet;
+    float2 startNormal;
+    float2 startPoint;
+}
+
+[Tick]
+system Watcher2D_Watch(Transform transform, mut Watcher2D watcher2D, Box2D.Physics physics2D)
+{
+    float2 at = transform.position.xy;
+    var hit = UnityRaycast2D(physics2D, at, float2(0, -1), 10000, -5);
+    if (UnityMet2D(hit)) watcher2D.toTrigger = hit.distance;
+    watcher2D.all = UnityRaycastAll2D(physics2D, at, float2(0, -1), 10.0, -5).count;
+    var start = UnityRaycast2D(physics2D, float2(-5, 2), float2(1, 0), 3.0, -5);
+    watcher2D.startMet = UnityMet2D(start);
+    watcher2D.inside = start.fraction;
+    watcher2D.startNormal = start.normal;
+    watcher2D.startPoint = start.point;
+    watcher2D.points = UnityOverlapPointAll2D(physics2D, float2(-5, 2), -5).count;
+    watcher2D.far = 0;
+    foreach (var each in UnityRaycastAll2D(physics2D, at, float2(0, -1), 10000, -5))
+    {
+        if (each.part != default && each.distance > 1) watcher2D.far += 1;
+    }
+}
+
+// Unity's Physics2D.BoxCast: the first collider a box turned by `angle` degrees meets going `distance` from `origin`, nearest first in the All.
+UnityRaycastHit2D UnityBoxCast2D(Box2D.Physics physics, float2 origin, float2 size, float angle, float2 direction, float distance, int layers)
+{
+    if (!UnityQueryAlong2D(direction, distance, out var along, out var reach)) return default;
+    if (!physics.Cast(Box2D.Box { size = size }, origin, Math.Radians(angle), origin + along * reach, out var met, Box2D.Body { }, true, UnityQueryFilter2D(layers), 0.01)) return default;
+    return UnityCastHit2D(met, origin, along, reach);
+}
+
+// Unity's capsule of a size, standing or lying, as the package's: its ends' circles across its width, and their
+// middles apart by what's left of its length. False for one no longer than it's wide, which is a circle of the
+// radius.
+bool UnityCapsule2D(float2 size, bool lying, out Box2D.Capsule shape)
+{
+    float radius = (lying ? size.y : size.x) * 0.5;
+    float half = (lying ? size.x : size.y) * 0.5 - radius;
+    shape = Box2D.Capsule { radius = radius };
+    if (!(half > 0)) return false;
+    if (lying)
+    {
+        shape.a = float2(-half, 0);
+        shape.b = float2(half, 0);
+    }
+    else
+    {
+        shape.a = float2(0, -half);
+        shape.b = float2(0, half);
+    }
+    return true;
+}
+
+// Unity's Physics2D.CapsuleCast: the first collider a capsule turned by `angle` degrees meets going `distance`.
+UnityRaycastHit2D UnityCapsuleCast2D(Box2D.Physics physics, float2 origin, float2 size, bool lying, float angle, float2 direction, float distance, int layers)
+{
+    if (!UnityQueryAlong2D(direction, distance, out var along, out var reach)) return default;
+    var to = origin + along * reach;
+    var filter = UnityQueryFilter2D(layers);
+    mut Box2D.RayHit met = default;
+    if (UnityCapsule2D(size, lying, out var shape))
+    {
+        if (!physics.Cast(shape, origin, Math.Radians(angle), to, out met, Box2D.Body { }, true, filter, 0.01)) return default;
+    }
+    else if (!physics.Cast(Box2D.Circle { radius = shape.radius }, origin, 0, to, out met, Box2D.Body { }, true, filter, 0.01)) return default;
+    return UnityCastHit2D(met, origin, along, reach);
+}
+
+// What the package's cast met as Unity's RaycastHit2D: the shape's middle where it met is the centroid. A cast
+// that starts in a collider meets it there, its normal against the way, as Unity's.
+UnityRaycastHit2D UnityCastHit2D(Box2D.RayHit met, float2 origin, float2 along, float reach)
+{
+    float distance = met.fraction * reach;
+    mut var hit = UnityRaycastHit2D { entity = met.entity, part = met.part, point = met.point, normal = met.normal, centroid = origin + along * distance, distance = distance, fraction = met.fraction };
+    if (met.fraction == 0) hit.normal = -along;
+    return hit;
+}
+
+// What an All cast met, nearest first.
+List<UnityRaycastHit2D> UnityCastHits2D(List<Box2D.RayHit> met, float2 origin, float2 along, float reach)
+{
+    mut List<UnityRaycastHit2D> hits = [];
+    foreach (var each in met) hits.Add(UnityCastHit2D(each, origin, along, reach));
+    return hits;
+}
+
+// Unity's Physics2D.CircleCast: the first collider a circle meets going `distance` from `origin`, nearest first in the All.
+UnityRaycastHit2D UnityCircleCast2D(Box2D.Physics physics, float2 origin, float radius, float2 direction, float distance, int layers)
+{
+    if (!UnityQueryAlong2D(direction, distance, out var along, out var reach)) return default;
+    if (!physics.Cast(Box2D.Circle { radius = radius }, origin, 0, origin + along * reach, out var met, Box2D.Body { }, true, UnityQueryFilter2D(layers), 0.01)) return default;
+    return UnityCastHit2D(met, origin, along, reach);
+}
+
+// Unity's Physics2D.CircleCastAll: every collider a circle meets going `distance` from `origin`, nearest first.
+List<UnityRaycastHit2D> UnityCircleCastAll2D(Box2D.Physics physics, float2 origin, float radius, float2 direction, float distance, int layers)
+{
+    if (!UnityQueryAlong2D(direction, distance, out var along, out var reach)) return [];
+    physics.CastAll(Box2D.Circle { radius = radius }, origin, 0, origin + along * reach, out var met, true, UnityQueryFilter2D(layers), 0.01);
+    return UnityCastHits2D(met, origin, along, reach);
+}
+
+// The first of what an overlap found, or none.
+Entity UnityFirst2D(List<Entity> found)
+{
+    if (found.count == 0) return default;
+    return found[0];
+}
+
+// Unity's Physics2D.Linecast: a ray from `start` that goes as far as `end`.
+UnityRaycastHit2D UnityLinecast2D(Box2D.Physics physics, float2 start, float2 end, int layers)
+{
+    float2 way = end - start;
+    return UnityRaycast2D(physics, start, way, Math.Length(way), layers);
+}
+
+// Unity's RaycastHit2D as a bool: whether it met a collider.
+bool UnityMet2D(UnityRaycastHit2D hit)
+{
+    return hit.part != default;
+}
+
+// Unity's Physics2D.OverlapAreaAll: the entities of the colliders in the box of two corners, or
+// touching it.
+List<Entity> UnityOverlapAreaAll2D(Box2D.Physics physics, float2 pointA, float2 pointB, int layers)
+{
+    var size = float2(Math.Abs(pointB.x - pointA.x), Math.Abs(pointB.y - pointA.y));
+    physics.OverlapParts(Box2D.Box { size = size }, (pointA + pointB) * 0.5, 0, out var found, true, UnityQueryFilter2D(layers));
+    return found;
+}
+
+// Unity's Physics2D.OverlapBoxAll: the entities of the colliders in a box turned by `angle`
+// degrees, or touching it.
+List<Entity> UnityOverlapBoxAll2D(Box2D.Physics physics, float2 point, float2 size, float angle, int layers)
+{
+    physics.OverlapParts(Box2D.Box { size = size }, point, Math.Radians(angle), out var found, true, UnityQueryFilter2D(layers));
+    return found;
+}
+
+// Unity's Physics2D.OverlapCapsuleAll: the entities of the colliders in a capsule turned by
+// `angle` degrees, or touching it.
+List<Entity> UnityOverlapCapsuleAll2D(Box2D.Physics physics, float2 point, float2 size, bool lying, float angle, int layers)
+{
+    var filter = UnityQueryFilter2D(layers);
+    mut List<Entity> found = [];
+    if (UnityCapsule2D(size, lying, out var shape)) physics.OverlapParts(shape, point, Math.Radians(angle), out found, true, filter);
+    else physics.OverlapParts(Box2D.Circle { radius = shape.radius }, point, 0, out found, true, filter);
+    return found;
+}
+
+// Unity's Physics2D.OverlapCircle: the first of them.
+Entity UnityOverlapCircle2D(Box2D.Physics physics, float2 point, float radius, int layers)
+{
+    return UnityFirst2D(UnityOverlapCircleAll2D(physics, point, radius, layers));
+}
+
+// Unity's Physics2D.OverlapCircleAll: the entities of the colliders in the circle or touching it.
+List<Entity> UnityOverlapCircleAll2D(Box2D.Physics physics, float2 point, float radius, int layers)
+{
+    physics.OverlapParts(Box2D.Circle { radius = radius }, point, 0, out var found, true, UnityQueryFilter2D(layers));
+    return found;
+}
+
+// Unity's Physics2D.OverlapPoint: the first of them.
+Entity UnityOverlapPoint2D(Box2D.Physics physics, float2 point, int layers)
+{
+    return UnityFirst2D(UnityOverlapPointAll2D(physics, point, layers));
+}
+
+// Unity's Physics2D.OverlapPointAll: the entities of the colliders a point is in, or on (a child collider's own).
+List<Entity> UnityOverlapPointAll2D(Box2D.Physics physics, float2 point, int layers)
+{
+    physics.OverlapPointParts(point, out var found, true, UnityQueryFilter2D(layers));
+    return found;
+}
+
+// Where an entity a 2D query met is, as a matrix: its Transform's, or for static scenery the build gave none,
+// its body's place and turn, with a scale of 1.
+float4x4 UnityPlace2D(World world, Entity entity)
+{
+    if (world.Has<Transform>(entity)) return world.LocalToWorld(entity);
+    var body = world.Get<Box2D.Body>(entity);
+    return float4x4.TRS(float3(body.position.x, body.position.y, 0), quaternion.AxisAngle(float3(0, 0, 1), body.angle), float3(1, 1, 1));
+}
+
+// The way a 2D query of Unity's goes and how far, from its direction and its distance: false for one that
+// goes nowhere, which meets nothing.
+bool UnityQueryAlong2D(float2 direction, float distance, out float2 along, out float reach)
+{
+    along = float2(0, 0);
+    reach = 0;
+    float length = Math.Length(direction);
+    if (!(length > 1.401298E-45) || !(distance > 0)) return false;
+    along = direction / length;
+    reach = distance < 10000 ? distance : 10000;
+    return true;
+}
+
+// Unity's layers as the package's filter: a collider is met where its layer's bit is in the mask, which has no bit
+// past Unity's 32 (a one-way platform's category has one).
+Box2D.QueryFilter UnityQueryFilter2D(int layers)
+{
+    return Box2D.QueryFilter { category = -1, mask = long(layers) & 0xFFFFFFFFL };
+}
+
+// What the package's ray met as Unity's RaycastHit2D, `reach` the length of the whole way. A ray that starts in a
+// collider meets it where it starts, its normal against the way, as Unity's.
+UnityRaycastHit2D UnityRayHit2D(Box2D.RayHit met, float2 origin, float2 along, float reach)
+{
+    mut var hit = UnityRaycastHit2D { entity = met.entity, part = met.part, point = met.point, normal = met.normal, centroid = met.point, distance = met.fraction * reach, fraction = met.fraction };
+    if (met.fraction == 0)
+    {
+        hit.point = origin;
+        hit.centroid = origin;
+        hit.normal = -along;
+    }
+    return hit;
+}
+
+// What an All ray met, nearest first.
+List<UnityRaycastHit2D> UnityRayHits2D(List<Box2D.RayHit> met, float2 origin, float2 along, float reach)
+{
+    mut List<UnityRaycastHit2D> hits = [];
+    foreach (var each in met) hits.Add(UnityRayHit2D(each, origin, along, reach));
+    return hits;
+}
+
+// Unity's Physics2D.Raycast: the first collider a ray meets within `distance`.
+UnityRaycastHit2D UnityRaycast2D(Box2D.Physics physics, float2 origin, float2 direction, float distance, int layers)
+{
+    if (!UnityQueryAlong2D(direction, distance, out var along, out var reach)) return default;
+    if (!physics.Raycast(origin, origin + along * reach, out var met, Box2D.Body { }, true, UnityQueryFilter2D(layers))) return default;
+    return UnityRayHit2D(met, origin, along, reach);
+}
+
+// Unity's Physics2D.RaycastAll: every collider a ray meets within `distance`, nearest first.
+List<UnityRaycastHit2D> UnityRaycastAll2D(Box2D.Physics physics, float2 origin, float2 direction, float distance, int layers)
+{
+    if (!UnityQueryAlong2D(direction, distance, out var along, out var reach)) return [];
+    physics.RaycastAll(origin, origin + along * reach, out var met, true, UnityQueryFilter2D(layers));
+    return UnityRayHits2D(met, origin, along, reach);
+}
+
+// Unity's RaycastHit2D: the entity of the body met (`transform`), that of its collider (`collider`: a part's,
+// or the body's own), where, the surface there, where the cast's middle was, how far it went, and how much of
+// the way that was.
+struct UnityRaycastHit2D
+{
+    Entity entity;
+    Entity part;
+    float2 point;
+    float2 normal;
+    float2 centroid;
+    float distance;
+    float fraction;
+}
+
+// The rotation of an entity a 2D query met: its Transform's in the world, or for static scenery the build gave
+// none, its body's turn.
+quaternion UnityRotation2D(World world, Entity entity)
+{
+    if (world.Has<Transform>(entity)) return Math.Mul(UnityRotationOf(world.ParentToWorld(entity)), world.Get<Transform>(entity).localRotation);
+    return quaternion.AxisAngle(float3(0, 0, 1), world.Get<Box2D.Body>(entity).angle);
+}
+
+// The rotation of what a matrix places: where its z axis points, with its y axis up. Unity's transform.rotation
+// of an entity is this of what is above it (world.ParentToWorld), before its own localRotation. Under a parent
+// that is turned and scaled unevenly Unity's differs: it keeps each parent's rotation whatever the scales do.
+quaternion UnityRotationOf(float4x4 matrix)
+{
+    return quaternion.LookRotation(matrix.c2.xyz, matrix.c1.xyz);
+}
+
+// Physics 2D's Layer Collision Matrix: for each layer, a bit for each layer its 2D colliders meet
+// (Physics2D.GetIgnoreLayerCollision)
+namespace UnityEngine.LayerMatrix2D
+{
+    const int[32] COLLIDES = [0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF];
+}

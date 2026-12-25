@@ -1,0 +1,11 @@
+// What a level would: a watch, a post and four members, one of them under another that is turned and scaled
+event(EarlySpawned) Rig(with Main)
+{
+    Spawn(ASimulatedActor, AWatch, Transform { });
+    Spawn(ASimulatedActor, APost, Transform { localPosition = float3(3, 0, 0) });
+    Entity a = Spawn(ASimulatedActor, AKind { Kind = 1 }, AMember { Name = "ann" }, USimulatedComponent, UShield, Transform { localPosition = float3(10, 0, 0), localRotation = quaternion(0.18257419, 0.36514837, 0.54772256, 0.73029674), localScale = float3(1, 2, 3) });
+    Entity b = Spawn(ASimulatedActor, AKind { Kind = 1 }, AMember { Name = "bob", Next = a }, USimulatedComponent, UShield, Transform { localPosition = float3(0.3, 0.7, 1.1) });
+    b.SetParent(a, false);
+    Entity c = Spawn(ASimulatedActor, AKind { Kind = 2 }, AMember { Name = "cid", Next = b }, USimulatedComponent, UShield, Transform { localPosition = float3(-5, 1, 0) });
+    Spawn(ASimulatedActor, AKind { Kind = 3 }, AMember { Name = "dee", Next = c }, USimulatedComponent, UShield, Transform { localPosition = float3(7, 7, 7) });
+}

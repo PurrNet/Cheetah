@@ -1,0 +1,58 @@
+settings
+{
+    title = "Rollers";
+    tickRate = 50;
+    maxPlayers = 2;
+}
+
+component FastRoller
+{
+    int boosts;
+    local float shown;
+}
+
+[Tick]
+system FastRoller_Boost(mut FastRoller fastRoller)
+{
+    fastRoller.boosts++;
+}
+
+component Roller
+{
+    float speed;
+    int rolls;
+}
+
+[Tick]
+system Roller_Roll(mut Roller roller, mut Box3D.Body body, Time time, without FastRoller)
+{
+    body.impulse += (float3(0, 0, 1) * Roller_Push()) * time.dt;
+    roller.speed = Math.Length(body.velocity);
+    roller.rolls++;
+}
+
+[Tick]
+system FastRoller_Roll(mut Roller roller, mut Box3D.Body body, Time time, with FastRoller)
+{
+    body.impulse += (float3(0, 0, 1) * FastRoller_Push()) * time.dt;
+    roller.speed = Math.Length(body.velocity);
+    roller.rolls++;
+}
+
+scene Main { }
+
+event(EarlySpawned) Rules_Setup(with Main)
+{
+    Spawn(FastRoller, Roller, Box3D.Body { position = float3(0, 1, 0) }, Box3D.Box { size = float3(1, 1, 1) });
+    Spawn(Roller, Box3D.Body { position = float3(2, 1, 0) }, Box3D.Box { size = float3(1, 1, 1) });
+}
+
+float Roller_Push()
+{
+    return 1.0;
+}
+
+float FastRoller_Push()
+{
+    return 3.0;
+}

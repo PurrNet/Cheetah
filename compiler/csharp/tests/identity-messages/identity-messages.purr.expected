@@ -1,0 +1,135 @@
+settings
+{
+    title = "Messages";
+    tickRate = 30;
+    maxPlayers = 1;
+}
+
+component Greeter
+{
+    float speed = 2;
+    int awakeAt;
+    int enabledAt;
+    int startedAt;
+    int updates;
+    int steps;
+    int heard;
+    int sprouted;
+}
+
+event(Spawned) Greeter_OnSpawned(mut Greeter greeter, mut Stamps stamps, query (Listener listener) everyListener, query (Sprout sprout) everySprout)
+{
+    stamps.next += 1;
+    greeter.startedAt = stamps.next;
+    foreach (var listener in everyListener) greeter.heard += listener.listener.ready;
+    foreach (var sprout in everySprout) greeter.sprouted += sprout.sprout.awakeAt;
+}
+
+[After(Greeter_OnEarlySpawned)]
+event(EarlySpawned) Greeter_OnEnabled(mut Greeter greeter, mut Stamps stamps)
+{
+    stamps.next += 1;
+    greeter.enabledAt = stamps.next;
+}
+
+event(EarlySpawned) Greeter_OnEarlySpawned(mut Greeter greeter, mut Stamps stamps)
+{
+    stamps.next += 1;
+    greeter.awakeAt = stamps.next;
+    Spawn(Sprout);
+}
+
+[Tick]
+system Greeter_Update(mut Transform transform, mut Greeter greeter, Time time)
+{
+    greeter.updates += 1;
+    transform.localPosition += float3(1, 0, 0) * greeter.speed * time.delta;
+}
+
+[Tick]
+[FixedStep]
+system Greeter_FixedUpdate(mut Greeter greeter)
+{
+    greeter.steps += 1;
+}
+
+component Listener
+{
+    Entity<Greeter> greeter;
+    int ready;
+    int awakeAt;
+    int startedAt;
+    int age;
+    int heard;
+}
+
+event(EarlySpawned) Listener_OnEarlySpawned(mut Listener listener, mut Stamps stamps)
+{
+    listener.ready = 1;
+    stamps.next += 1;
+    listener.awakeAt = stamps.next;
+}
+
+event(Spawned) Listener_OnSpawned(mut Listener listener, mut Stamps stamps, World world)
+{
+    stamps.next += 1;
+    listener.startedAt = stamps.next;
+    if (world.TryGet<Greeter>(listener.greeter, out var greeter)) listener.heard = greeter.awakeAt;
+}
+
+[Tick]
+system Listener_OnTick(mut Listener listener)
+{
+    listener.age += 1;
+    if (listener.age == 3) this.Destroy();
+}
+
+[After(Listener_OnDisabled)]
+event(Destroyed) Listener_OnDestroyed(Listener listener, mut Stamps stamps)
+{
+    stamps.next += 1;
+    stamps.destroyedAt = stamps.next;
+    stamps.lastAge = listener.age;
+}
+
+event(Destroyed) Listener_OnDisabled(mut Stamps stamps, with Listener)
+{
+    stamps.next += 1;
+    stamps.disabledAt = stamps.next;
+}
+
+component Sprout
+{
+    int awakeAt;
+    int startedAt;
+    int grown;
+}
+
+event(EarlySpawned) Sprout_OnEarlySpawned(mut Sprout sprout, mut Stamps stamps)
+{
+    stamps.next += 1;
+    sprout.awakeAt = stamps.next;
+}
+
+async event(Spawned) Sprout_OnSpawned(mut Sprout sprout, Stamps stamps)
+{
+    sprout.startedAt = stamps.next + 1;
+    await Wait.Ticks(2);
+    sprout.grown = 1;
+}
+
+scene Main { }
+
+event(EarlySpawned) Support_Setup(with Main)
+{
+    var greeter = Spawn(Greeter, Transform);
+    Spawn(Listener { greeter = greeter });
+}
+
+singleton Stamps
+{
+    int next;
+    int disabledAt;
+    int destroyedAt;
+    int lastAge;
+}

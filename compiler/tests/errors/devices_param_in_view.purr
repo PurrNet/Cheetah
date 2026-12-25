@@ -1,0 +1,3 @@
+// expect: a view can only have one Devices parameter
+scene Main { }
+view Pause(Devices devices, Devices other) { }

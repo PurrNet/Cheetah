@@ -1,0 +1,3 @@
+// expect: 'F2' isn't a format for bool
+scene Main { }
+view V() { Debug.Log($"{true:F2}"); }

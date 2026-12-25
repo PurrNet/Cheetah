@@ -1,0 +1,12 @@
+Follower_Ease (per entity): across threads
+Follower_Glide (per entity): across threads
+Follower_Settle (per entity): across threads
+Follower_Turn (per entity): across threads
+Scout_Bounds (per entity): across threads
+Scout_Counts (per entity): across threads
+Scout_Farthest (per entity): across threads
+Scout_Nearest (per entity): across threads
+Scout_Scatter (per entity): across threads
+Scout_Warns (per entity): across threads
+Turret_Reads (per entity): across threads
+Turret_Sets (per entity): across threads

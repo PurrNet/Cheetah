@@ -1,0 +1,362 @@
+settings
+{
+    title = "A list searched for one of its elements";
+    tickRate = 30;
+    maxPlayers = 2;
+}
+
+scene Main { }
+
+event(EarlySpawned) Game_Setup(with Main)
+{
+    Spawn(Hoard);
+    Spawn(Guards);
+    Spawn(Rota);
+}
+
+component Guards
+{
+    List<Post> posts = [Post { id = 1, at = float2(3, 0), name = "gate" }, Post { id = 2, at = float2(0, 4), name = "yard" }, Post { id = 3, at = float2(-6, 1), name = "arch" }];
+    int ticks;
+    int nearest;
+    int named;
+    int none;
+    int turns;
+    float2 at;
+}
+
+[Tick]
+system Guards_Tick(mut Guards guards)
+{
+    guards.ticks++;
+    guards.at += float2(guards.ticks % 5 - 2, guards.ticks % 3 - 1);
+    mut int nearAt = -1;
+    mut float best = 6.0;
+    for (int postAt = 0; postAt < guards.posts.count; postAt++)
+    {
+        float far = Math.Abs(guards.posts[postAt].at.x - guards.at.x) + Math.Abs(guards.posts[postAt].at.y - guards.at.y);
+        if (far >= best) continue;
+        best = far;
+        nearAt = postAt;
+    }
+    if (nearAt < 0)
+    {
+        guards.none++;
+        return;
+    }
+    guards.nearest = guards.nearest * 3 + guards.posts[nearAt].id;
+    if (guards.posts[nearAt].name == "yard") guards.turns++;
+    mut int byNameAt = -1;
+    mut string byNameKey = default;
+    for (int pAt = 0; pAt < guards.posts.count; pAt++)
+    {
+        if (!(guards.posts[pAt].id != guards.posts[nearAt].id)) continue;
+        string key = guards.posts[pAt].name;
+        if (byNameAt >= 0 && !(key.CompareTo(byNameKey) < 0)) continue;
+        byNameKey = key;
+        byNameAt = pAt;
+    }
+    if (byNameAt >= 0) guards.named = guards.named * 3 + guards.posts[byNameAt].id;
+    guards.at = float2(0, 0);
+}
+
+component Hoard
+{
+    List<Drop> drops = [];
+    List<Drop> fixedDrops = [Drop { id = 1, weight = 4, worth = 0.5 }, Drop { id = 2, weight = 9, worth = 0.25 }, Drop { id = 3, weight = 9, worth = 0.75 }];
+    int ticks;
+    int best;
+    int bestAt;
+    int last;
+    int none;
+    int found;
+    int foundLast;
+    int sorted;
+    int sortedDown;
+    int least;
+    int most;
+    int removed;
+    int swapped;
+    int picked;
+    int fixedBest;
+    int marks;
+    int total;
+    int others;
+    int next;
+    int state;
+    float worth;
+}
+
+[Tick]
+system Hoard_Tick(mut Hoard hoard)
+{
+    hoard.ticks++;
+    hoard.state = (hoard.state * 1103 + 12345) % 65536;
+    if (hoard.drops.count < 9) hoard.drops.Add(Drop_New(hoard.ticks, 3 + hoard.state % 17, hoard.state % 100 * 0.25));
+    mut int heavyAt = -1;
+    for (int dropAt = 0; dropAt < hoard.drops.count; dropAt++)
+    {
+        if (heavyAt < 0 || hoard.drops[dropAt].weight > hoard.drops[heavyAt].weight)
+        {
+            heavyAt = dropAt;
+        }
+    }
+    hoard.best = hoard.drops[heavyAt].id;
+    hoard.bestAt = heavyAt;
+    hoard.drops[heavyAt].weight -= 2;
+    {
+        mut var heavy = hoard.drops[heavyAt];
+        heavy.Mark(hoard.ticks);
+        hoard.drops[heavyAt] = heavy;
+    }
+    mut int lateAt = -1;
+    for (int i = 0; i < hoard.drops.count; i++)
+    {
+        if (hoard.drops[i].Heavy)
+        {
+            lateAt = i;
+        }
+    }
+    if (lateAt >= 0)
+    {
+        hoard.last = hoard.last * 3 + hoard.drops[lateAt].id;
+        hoard.drops[lateAt].worth += 0.5;
+    }
+    else hoard.none++;
+    mut int lightAt = -1;
+    for (int dAt = 0; dAt < hoard.drops.count; dAt++)
+    {
+        if (!(hoard.drops[dAt].weight < 5)) continue;
+        lightAt = dAt;
+        break;
+    }
+    if (lightAt < 0) hoard.found = hoard.found * 3 + 1;
+    else
+    {
+        hoard.found = hoard.found * 3 + hoard.drops[lightAt].id;
+        hoard.drops[lightAt].weight++;
+    }
+    mut int lightLastAt = -1;
+    for (int dAt = hoard.drops.count - 1; dAt >= 0; dAt--)
+    {
+        mut int count = 0;
+        if (hoard.drops[dAt].weight % 3 == 0)
+        {
+            foreach (var m in hoard.drops[dAt].marks)
+            {
+                if (m % 2 == 0) count += 1;
+            }
+        }
+        if (!(hoard.drops[dAt].weight % 3 == 0 && count < 3)) continue;
+        lightLastAt = dAt;
+        break;
+    }
+    if (lightLastAt >= 0) hoard.foundLast = hoard.foundLast * 3 + hoard.drops[lightLastAt].id;
+    mut int cheapAt = -1;
+    mut int cheapKey = default;
+    mut float cheapKey2 = default;
+    for (int dAt = 0; dAt < hoard.drops.count; dAt++)
+    {
+        if (!(hoard.drops[dAt].weight > 4)) continue;
+        int key = hoard.drops[dAt].weight;
+        float key2 = hoard.drops[dAt].worth;
+        if (cheapAt >= 0 && !(key < cheapKey || key == cheapKey && (key2 > cheapKey2))) continue;
+        cheapKey = key;
+        cheapKey2 = key2;
+        cheapAt = dAt;
+    }
+    hoard.sorted = hoard.sorted * 3 + (cheapAt < 0 ? 7 : hoard.drops[cheapAt].id);
+    mut int dearAt = -1;
+    mut int dearKey = default;
+    for (int dAt = 0; dAt < hoard.drops.count; dAt++)
+    {
+        int key = hoard.drops[dAt].weight % 4;
+        if (dearAt >= 0 && !(key <= dearKey)) continue;
+        dearKey = key;
+        dearAt = dAt;
+    }
+    if (dearAt >= 0)
+    {
+        hoard.sortedDown = hoard.sortedDown * 3 + hoard.drops[dearAt].id;
+        hoard.drops[dearAt].marks.Add(1);
+    }
+    mut bool leastTaken = false;
+    mut float leastKey = default;
+    mut Drop least = default;
+    foreach (var d in hoard.drops)
+    {
+        var key = d.worth;
+        if (!leastTaken || key < leastKey)
+        {
+            leastTaken = true;
+            leastKey = key;
+            least = d;
+        }
+    }
+    hoard.least = hoard.least * 3 + least.id;
+    mut int richAt = -1;
+    mut float richKey = default;
+    for (int dAt = 0; dAt < hoard.drops.count; dAt++)
+    {
+        float key2 = hoard.drops[dAt].worth;
+        if (richAt >= 0 && !(key2 > richKey)) continue;
+        richKey = key2;
+        richAt = dAt;
+    }
+    hoard.most = hoard.most * 3 + hoard.drops[richAt].id;
+    hoard.drops[richAt].worth *= 0.5;
+    for (int otherAt = 0; otherAt < hoard.drops.count; otherAt++)
+    {
+        if (otherAt == richAt) continue;
+        hoard.others += hoard.drops[otherAt].weight;
+        if (otherAt != cheapAt) hoard.others++;
+    }
+    mut int firstAt = -1;
+    mut int secondAt = -1;
+    firstAt = 0;
+    secondAt = hoard.drops.count - 1;
+    if (hoard.drops[firstAt].weight < hoard.drops[secondAt].weight)
+    {
+        var kept = hoard.drops[firstAt];
+        hoard.swapped += kept.id;
+        firstAt = secondAt;
+    }
+    hoard.swapped = hoard.swapped * 3 + hoard.drops[firstAt].id;
+    int chosenAt = hoard.ticks % 4 == 0 ? -1 : hoard.ticks % 2 == 0 ? hoard.state % hoard.drops.count : heavyAt;
+    if (chosenAt >= 0)
+    {
+        hoard.picked = hoard.picked * 3 + hoard.drops[chosenAt].weight;
+        hoard.drops[chosenAt].worth += 1.0;
+    }
+    mut int heldAt = -1;
+    for (int dropAt = 0; dropAt < hoard.fixedDrops.count; dropAt++)
+    {
+        if (hoard.fixedDrops[dropAt].weight % 2 == hoard.ticks % 2 && (heldAt < 0 || hoard.fixedDrops[dropAt].worth < hoard.fixedDrops[heldAt].worth))
+        {
+            heldAt = dropAt;
+        }
+    }
+    if (heldAt >= 0)
+    {
+        hoard.fixedDrops[heldAt].weight += 3;
+        hoard.fixedBest = hoard.fixedBest * 3 + hoard.fixedDrops[heldAt].id;
+    }
+    mut int stepAt = -1;
+    for (int dAt = 0; dAt < hoard.drops.count; dAt++)
+    {
+        if (!(hoard.drops[dAt].id > 2)) continue;
+        stepAt = dAt;
+        break;
+    }
+    for (int i = 0; i < 3 && stepAt >= 0; i++)
+    {
+        hoard.next = hoard.next * 3 + hoard.drops[stepAt].id;
+        mut int stepNext = -1;
+        for (int dAt = 0; dAt < hoard.drops.count; dAt++)
+        {
+            if (!(hoard.drops[dAt].id > hoard.drops[stepAt].id)) continue;
+            stepNext = dAt;
+            break;
+        }
+        stepAt = stepNext;
+    }
+    if (hoard.drops.count == 9)
+    {
+        mut int goneAt = -1;
+        mut int goneKey = default;
+        for (int dAt = 0; dAt < hoard.drops.count; dAt++)
+        {
+            int key2 = hoard.drops[dAt].weight;
+            if (goneAt >= 0 && !(key2 < goneKey)) continue;
+            goneKey = key2;
+            goneAt = dAt;
+        }
+        hoard.removed = hoard.removed * 3 + hoard.drops[goneAt].id;
+        if (goneAt >= 0) hoard.drops.RemoveAt(goneAt);
+    }
+    mut int sum = 0;
+    foreach (var d in hoard.drops)
+    {
+        sum += d.weight;
+    }
+    hoard.total = sum;
+    hoard.marks = 0;
+    foreach (var d in hoard.drops)
+    {
+        foreach (int m in d.marks) hoard.marks = hoard.marks * 3 + m;
+    }
+    mut double sum2Total = 0;
+    mut float sum2 = 0;
+    foreach (var d in hoard.drops)
+    {
+        sum2Total += double(d.worth);
+    }
+    sum2 = float(sum2Total);
+    hoard.worth = sum2;
+}
+
+component Rota
+{
+    List<Post> posts = [];
+    int ticks;
+    int taken;
+    int left;
+}
+
+[Tick]
+system Rota_Tick(mut Rota rota)
+{
+    rota.ticks++;
+    rota.posts.Add(Post { id = rota.ticks * 7 % 10 });
+    if (rota.posts.count < 4) return;
+    mut bool leastTaken = false;
+    mut int leastKey = default;
+    mut Post least = default;
+    foreach (var p in rota.posts)
+    {
+        var key = p.id;
+        if (!leastTaken || key < leastKey)
+        {
+            leastTaken = true;
+            leastKey = key;
+            least = p;
+        }
+    }
+    rota.posts.RemoveAll(p2) { return p2.id == least.id; };
+    rota.taken = rota.taken * 3 + least.id;
+    rota.left = rota.left * 3 + rota.posts.count;
+}
+
+struct Post
+{
+    int id;
+    float2 at;
+    string name = "";
+}
+
+struct Drop
+{
+    int id;
+    int weight;
+    float worth;
+    List<int> marks = [];
+
+    bool Heavy
+    {
+        get
+        {
+            return weight > 12;
+        }
+    }
+
+    mut void Mark(int mark)
+    {
+        marks.Add(mark);
+        weight--;
+    }
+}
+
+Drop Drop_New(int id, int weight, float worth)
+{
+    return Drop { id = id, weight = weight, worth = worth };
+}

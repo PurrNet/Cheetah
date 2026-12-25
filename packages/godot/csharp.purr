@@ -1,0 +1,49 @@
+// What GodotSharp works out otherwise than the engine: near enough to be equal is a tenth as far, a step is a float's
+namespace Godot.CSharp;
+
+bool IsZeroApprox(float x)
+{
+    return Math.Abs(x) < 0.000001;
+}
+
+bool IsZeroApprox(float2 v)
+{
+    return IsZeroApprox(v.x) && IsZeroApprox(v.y);
+}
+
+bool IsZeroApprox(float3 v)
+{
+    return IsZeroApprox(v.x) && IsZeroApprox(v.y) && IsZeroApprox(v.z);
+}
+
+bool IsEqualApprox(float a, float b)
+{
+    return a == b || Math.Abs(a - b) < Math.Max(0.000001 * Math.Abs(a), 0.000001);
+}
+
+bool IsEqualApprox(float2 a, float2 b)
+{
+    return IsEqualApprox(a.x, b.x) && IsEqualApprox(a.y, b.y);
+}
+
+bool IsEqualApprox(float3 a, float3 b)
+{
+    return IsEqualApprox(a.x, b.x) && IsEqualApprox(a.y, b.y) && IsEqualApprox(a.z, b.z);
+}
+
+float Wrap(float x, float from, float to)
+{
+    float range = to - from;
+    if (IsZeroApprox(range)) return from;
+    return from + Godot.FMod(Godot.FMod(x - from, range) + range, range);
+}
+
+float2 Snapped(float2 v, float2 to)
+{
+    return float2(Godot.Snapped(v.x, to.x), Godot.Snapped(v.y, to.y));
+}
+
+float3 Snapped(float3 v, float3 to)
+{
+    return float3(Godot.Snapped(v.x, to.x), Godot.Snapped(v.y, to.y), Godot.Snapped(v.z, to.z));
+}

@@ -1,0 +1,62 @@
+Wrong.h:13:18: error: PUE0009: AOther::Try has no body in the project's sources
+   13 | 	SIMULATE() void Try();
+      | 	                ^
+Wrong.h:25:29: error: PUE0009: AWrong::Marked has no body in the project's sources
+   25 | 	SIMULATE() EBehaviorStatus Marked();
+      | 	                           ^
+Wrong.h:44:24: error: PUE0017: a behavior tree is the class's, built once: static inline const TBehaviorTree<AWrong> Plain = ...
+   44 | 	TBehaviorTree<AWrong> Plain;
+      | 	                      ^
+Wrong.h:28:85: error: PUE0017: AWrong has no method AWrong::Missing for a leaf
+   28 | 	static inline const TBehaviorTree<AWrong> NoLeaf = TBehaviorTree<AWrong>::Selector(&AWrong::Missing);
+      | 	                                                                                   ^
+Wrong.h:29:85: error: PUE0017: AWrong has no method AOther::Idle for a leaf
+   29 | 	static inline const TBehaviorTree<AWrong> Others = TBehaviorTree<AWrong>::Selector(&AOther::Idle);
+      | 	                                                                                   ^
+Wrong.h:30:84: error: PUE0017: AWrong::Silent doesn't say how it went, and a leaf is a method of the Actor's that takes nothing and returns an EBehaviorStatus
+   30 | 	static inline const TBehaviorTree<AWrong> Quiet = TBehaviorTree<AWrong>::Selector(&AWrong::Silent);
+      | 	                                                                                  ^
+      = note: write EBehaviorStatus Silent(), and return EBehaviorStatus::Success, Failure, or Running to be asked again next tick
+Wrong.h:31:85: error: PUE0017: AWrong::Takes takes parameters, and a leaf is a method of the Actor's that takes nothing and returns an EBehaviorStatus
+   31 | 	static inline const TBehaviorTree<AWrong> Takes1 = TBehaviorTree<AWrong>::Selector(&AWrong::Takes);
+      | 	                                                                                   ^
+      = note: write EBehaviorStatus Takes(), and return EBehaviorStatus::Success, Failure, or Running to be asked again next tick
+Wrong.h:32:86: error: PUE0017: AWrong::Shared is static, and a leaf is a method of the Actor's that takes nothing and returns an EBehaviorStatus
+   32 | 	static inline const TBehaviorTree<AWrong> Static1 = TBehaviorTree<AWrong>::Selector(&AWrong::Shared);
+      | 	                                                                                    ^
+      = note: write EBehaviorStatus Shared(), and return EBehaviorStatus::Success, Failure, or Running to be asked again next tick
+Wrong.h:33:86: error: PUE0017: Marked is marked already, and a leaf is a method only its tree runs
+   33 | 	static inline const TBehaviorTree<AWrong> Marked1 = TBehaviorTree<AWrong>::Selector(&AWrong::Marked);
+      | 	                                                                                    ^
+      = note: move what both need to a method of its own, and call it from both
+Wrong.h:34:85: error: PUE0017: a leaf is one of AWrong's methods, as &AWrong::Patrol
+   34 | 	static inline const TBehaviorTree<AWrong> Called = TBehaviorTree<AWrong>::Selector(Fine());
+      | 	                                                                                   ^
+Wrong.h:37:55: error: PUE0017: Cooldown takes how many ticks first
+   37 | 	static inline const TBehaviorTree<AWrong> NoNumber = TBehaviorTree<AWrong>::Cooldown(&AWrong::Fine);
+      | 	                                                     ^
+      = note: write TBehaviorTree<AWrong>::Cooldown(10, &AWrong::Patrol)
+Wrong.h:38:54: error: PUE0017: Wait takes how many ticks first
+   38 | 	static inline const TBehaviorTree<AWrong> NoTicks = TBehaviorTree<AWrong>::Wait();
+      | 	                                                    ^
+      = note: write TBehaviorTree<AWrong>::Wait(30)
+Wrong.h:39:53: error: PUE0017: TBehaviorTree<AWrong> has Selector, Sequence, Inverter, Succeeder, Repeat, Cooldown and Wait
+   39 | 	static inline const TBehaviorTree<AWrong> NoSuch = TBehaviorTree<AWrong>::Parallel(&AWrong::Fine);
+      | 	                                                   ^
+      = note: a leaf is a method alone: &AWrong::Patrol
+Wrong.h:40:97: error: PUE0017: Mixed is AWrong's, so each node of it is a TBehaviorTree<AWrong>'s
+   40 | 	static inline const TBehaviorTree<AWrong> Mixed = TBehaviorTree<AWrong>::Selector(TBehaviorTree<AOther>::Wait(2));
+      | 	                                                                                               ^
+Wrong.h:41:44: error: PUE0017: a tree of AWrong's runs AWrong's methods: declare it as TBehaviorTree<AWrong>
+   41 | 	static inline const TBehaviorTree<AOther> NotMine = TBehaviorTree<AOther>::Selector(&AOther::Idle);
+      | 	                                          ^
+Wrong.h:26:18: error: PUE0017: AWrong::Taken_Run has the name of Taken's own function in the match: rename the method, or the tree
+   26 | 	EBehaviorStatus Taken_Run();
+      | 	                ^
+Wrong.h:43:44: error: PUE0017: give None its nodes where it's declared: = TBehaviorTree<AWrong>::Selector(&AWrong::Patrol)
+   43 | 	static inline const TBehaviorTree<AWrong> None;
+      | 	                                          ^
+Wrong.h:45:36: error: PUE0017: a behavior tree is the class's, built once: static inline const TBehaviorTree<AWrong> Held = ...
+   45 | 	UPROPERTY() TBehaviorTree<AWrong> Held;
+      | 	                                  ^
+      = note: and with no UPROPERTY: where each Actor is in it is in the Actor's component already

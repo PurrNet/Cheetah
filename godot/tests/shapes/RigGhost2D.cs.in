@@ -1,0 +1,17 @@
+using Godot;
+using PurrNet.Cheetah;
+
+// ghost2d.gd in C#: walks into a wall, and through it once its one shape is off
+public partial class RigGhost2D : SimulatedCharacterBody2D
+{
+    public int Ticks;
+
+    [Simulate]
+    void Step()
+    {
+        if (++Ticks == 60)
+            GetNode<CollisionShape2D>("Shape").SetDeferred(CollisionShape2D.PropertyName.Disabled, true);
+        Velocity = new Vector2(150, 0);
+        MoveAndSlide();
+    }
+}

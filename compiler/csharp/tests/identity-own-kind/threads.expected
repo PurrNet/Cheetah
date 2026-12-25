@@ -1,0 +1,2 @@
+Boss_OnTick (per entity): across threads
+Enemy_OnTick (per entity): on one thread: it changes Enemy and reads other entities' through its World or a query

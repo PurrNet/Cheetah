@@ -1,0 +1,124 @@
+settings
+{
+    title = "Physics in 2D";
+    maxPlayers = 1;
+}
+
+component Crate { }
+
+component Ball
+{
+    int ticks;
+}
+
+singleton Tally
+{
+    int touches;
+}
+
+scene Main { }
+
+local singleton Camera
+{
+    float2 center;
+    float size;
+    float2 pixels = float2(1280, 720);
+}
+
+local singleton Picture
+{
+    List<SeenBox> walls;
+    List<SeenBox> crates;
+    List<SeenBall> balls;
+    string hud;
+}
+
+event(EarlySpawned) Physics2D_Build(with Main)
+{
+    Spawn(Box2D.Body { type = Box2D.BodyType.Static, position = float2(0, -0.5) }, Box2D.Box { size = float2(11, 1) });
+    Spawn(Box2D.Body { type = Box2D.BodyType.Static, position = float2(-4.8, 6) }, Box2D.Box { size = float2(1, 12) });
+    Spawn(Box2D.Body { type = Box2D.BodyType.Static, position = float2(4.8, 6) }, Box2D.Box { size = float2(1, 12) });
+    for (var i = 0; i < 12; i++) Spawn(Box2D.Body { position = float2(-2.5 + 2.5 * (i / 4), 0.5 + i % 4) }, Box2D.Box, Crate);
+}
+
+command(float2 at) Physics2D_Drop(PlayerID sender)
+{
+    Spawn(Box2D.Body { position = at }, Box2D.Circle { radius = 0.3, bounce = 0.5 }, Ball);
+}
+
+command() Physics2D_Kick(mut Box2D.Body body, PlayerID sender, with Crate)
+{
+    body.impulse = float2(2, 7);
+}
+
+[Tick]
+system Physics2D_Expire(mut Ball ball, Time time)
+{
+    ball.ticks += 1;
+    if (ball.ticks > 10 * time.tickRate) this.Destroy();
+}
+
+event(Box2D.Touched) Physics2D_Count(mut Tally tally, with Ball)
+{
+    tally.touches += 1;
+}
+
+view Physics2D_Play(Devices devices, query (Box2D.Body body, with Crate) crates, mut Camera camera, mut Picture picture)
+{
+    camera.center = float2(0, 4.5);
+    camera.size = 5;
+    picture.walls.Clear();
+    picture.crates.Clear();
+    picture.balls.Clear();
+    if (!devices.pointer.press.down) return;
+    var at = Physics2D_ToWorld(devices.pointer.position, camera);
+    mut var kicked = false;
+    foreach (var crate in crates)
+    {
+        if (kicked || Math.Distance(at, crate.body.position) > 0.5) continue;
+        crate.entity.Physics2D_Kick();
+        kicked = true;
+    }
+    if (!kicked) Physics2D_Drop(at);
+}
+
+view Physics2D_Walls(Box2D.Body body, Box2D.Box box, mut Picture picture, without Crate)
+{
+    picture.walls.Add(SeenBox { position = body.position, size = box.size });
+}
+
+view Physics2D_Crates(Box2D.Body body, Box2D.Box box, mut Picture picture, with Crate)
+{
+    picture.crates.Add(SeenBox { position = body.position, size = box.size, angle = body.angle });
+}
+
+view Physics2D_Balls(Box2D.Body body, Box2D.Circle circle, mut Picture picture)
+{
+    var spoke = float2(Math.Cos(body.angle), Math.Sin(body.angle)) * circle.radius;
+    picture.balls.Add(SeenBall { position = body.position, radius = circle.radius, spoke = spoke });
+}
+
+view Physics2D_Hud(Tally tally, mut Picture picture)
+{
+    picture.hud = $"Balls touched something {tally.touches} times";
+}
+
+struct SeenBox
+{
+    float2 position;
+    float2 size;
+    float angle;
+}
+
+struct SeenBall
+{
+    float2 position;
+    float radius;
+    float2 spoke;
+}
+
+float2 Physics2D_ToWorld(float2 position, Camera camera)
+{
+    var half = camera.pixels * 0.5;
+    return camera.center + (position - half) / half.y * camera.size;
+}

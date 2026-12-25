@@ -1,0 +1,183 @@
+## purr_godot_scenes: scene changes of simulated GDScript on two machines with no window.
+## This process opens the rig's match on Godot's UDP (127.0.0.1) and starts a second Godot (scenes_client.gd) that joins
+## it. Each player gets a body from the level's spawner. The host then sends the arena's commands: the level again
+## (get_tree().reload_current_scene()), then the next level (change_scene_to_file). After each, both machines must show
+## a fresh copy of the level the match has, with one arena born after the change and two bodies, one a player, each
+## made again as its player joined the new scene; the client's confirmed ticks must have the host's hashes all along.
+## The first level's keeper (reparent(get_tree().root)) stays through both changes, the one node of its class, under the
+## tree's root, and reads the scene the match has (get_tree().current_scene's path and name) and the match's time since
+## it came (Match.time_since_level_load): the tick that time goes back to is 0 in the first level and the change's after
+## each, the same on both machines, and this machine's own code reads the same of it.
+extends SceneTree
+
+const PORT := 45882  # The C# live suite uses 45881 in parallel.
+const RIG := "res://tests/scenes/rig.tscn"
+const LEVEL_2 := "res://tests/scenes/level_2.tscn"
+const RESULT := "user://scenes_client.json"
+const SHOWN := "user://scenes_client_shown.txt"   # how many of the levels the client has shown
+const LIMIT_MS := 90000
+
+var opened := false
+var inspecting := false
+var client := -1
+var phase := 0
+var born := -1
+var shown: Node = null
+var at_tick := 0
+var said := PackedStringArray()
+var level_ticks: Array[int] = []   # the tick each level shown came at, by Match.time_since_level_load
+
+
+func _initialize() -> void:
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(RESULT))
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(SHOWN))
+	change_scene_to_file(ProjectSettings.get_setting("application/run/main_scene"))
+
+
+func _process(_delta: float) -> bool:
+	var runner := root.get_node_or_null("Purr") as PurrRunner
+	if runner == null or current_scene == null:
+		return false
+	if runner.error != "":
+		return _finish(["the host's runner failed: " + runner.error])
+	if Time.get_ticks_msec() > LIMIT_MS:
+		if phase == 0 and inspecting:
+			return _finish(["the spawner command didn't distinguish the assigned PackedScene from null"])
+		return _finish(["at step %d after %d ms: %s" % [phase, LIMIT_MS, seen(self, RIG if phase < 3 else LEVEL_2, born)]])
+	if not opened and runner.simulation and runner.packet and runner.packet.tick > 5:
+		runner.bind_address = "127.0.0.1"
+		runner.godot_network = true
+		if not runner.request(PurrRunner.Request.OPEN, "", PORT):
+			return _finish(["the host couldn't open its match: the error above says why"])
+		opened = true
+	if opened and client < 0 and runner.status.get("open", false):
+		client = OS.create_process(OS.get_executable_path(), ["--headless", "--path",
+			ProjectSettings.globalize_path("res://"), "--script", "res://tests/scenes/scenes_client.gd", "--", str(PORT)])
+		if client < 0:
+			return _finish(["couldn't start the second Godot"])
+	var tick: int = runner.packet.tick if runner.packet else 0
+	match phase:
+		0:   # both players in the first copy, then the level again
+			if client > 0 and seen(self, RIG, -1).begins_with("ok") and tick > 30 and _client_shown() >= 1:
+				var spawner: SceneSpawner = Simulated.find_all(SceneSpawner)[0]
+				if not inspecting:
+					if not Simulated.send_command(spawner.inspect_scene, []):
+						return _finish(["couldn't send inspect_scene"])
+					inspecting = true
+				if not spawner.command_saw_body:
+					return false
+				level_ticks.append(level_tick())
+				_next(runner, "restart", tick)
+		1:
+			var now := seen(self, RIG, born)
+			if now.begins_with("ok") and current_scene != shown:
+				said.append("the level again at tick %d: %s" % [at_tick, now.substr(3)])
+				level_ticks.append(level_tick())
+				phase = 2
+				at_tick = tick
+		2:   # a while in the fresh copy, until the client has shown it too, then the next level
+			if tick > at_tick + 60 and _client_shown() >= 2:
+				_next(runner, "next", tick)
+		3:
+			var now := seen(self, LEVEL_2, born)
+			if now.begins_with("ok"):
+				said.append("the next level at tick %d: %s" % [at_tick, now.substr(3)])
+				level_ticks.append(level_tick())
+				phase = 4
+	if phase == 4 and FileAccess.file_exists(RESULT):
+		var r = JSON.parse_string(FileAccess.get_file_as_string(RESULT))
+		if typeof(r) == TYPE_DICTIONARY and r.get("done", false):
+			var failures := []
+			for f in r.get("failures", []):
+				failures.append("client: " + str(f))
+			var theirs: Array = r.get("level_ticks", [])
+			if failures.is_empty() and theirs.map(func(t) -> int: return int(t)) != Array(level_ticks):
+				failures.append("Match.time_since_level_load: the levels came at ticks %s on the host and %s on the client" % [level_ticks, theirs])
+			return _finish(failures, "ok: two machines with no window, each showing the match's scene changes (host: %s; client: %s)" % ["; ".join(said), r.get("seen", "")])
+	return false
+
+
+# How many levels the client has shown: it can be seconds behind on a machine that builds
+func _client_shown() -> int:
+	return int(FileAccess.get_file_as_string(SHOWN)) if FileAccess.file_exists(SHOWN) else 0
+
+
+# Sends the arena's command `name` from this machine, past the arena's birth
+func _next(runner: PurrRunner, name: String, tick: int) -> void:
+	var arena: SceneArena = Simulated.find_all(SceneArena)[0]
+	born = arena.born
+	shown = current_scene
+	at_tick = tick
+	if not Simulated.send_command(Callable(arena, name), []):
+		_finish(["the host couldn't send %s: the error above says why" % name])
+		return
+	phase += 1
+
+
+## "ok ..." where this machine shows `path`, a copy born after tick `after`, with one arena of its level and two bodies,
+## each of another player; else what differs
+static func seen(tree: SceneTree, path: String, after: int) -> String:
+	var scene := tree.current_scene
+	if scene == null or scene.scene_file_path != path:
+		return "the scene shown is %s, not %s" % [scene.scene_file_path if scene else "none", path]
+	var arenas := Simulated.find_all(SceneArena)
+	if arenas.size() != 1:
+		return "%d arenas in %s, and its copy has one" % [arenas.size(), path]
+	var arena: SceneArena = arenas[0]
+	if arena.born <= after:
+		return "the arena was born at tick %d, not after %d: the copy isn't a new one" % [arena.born, after]
+	if arena.level != (2 if path.ends_with("level_2.tscn") else 1):
+		return "the arena's level is %d in %s" % [arena.level, path]
+	var bodies := Simulated.find_all(SceneBody)
+	var owners := {}
+	for b: SceneBody in bodies:
+		owners[b.owner_id] = true
+	if bodies.size() != 2 or owners.size() != 2 or owners.has(0):
+		return "%d bodies, of the players %s, and two players joined %s again" % [bodies.size(), owners.keys(), path]
+	var keepers := Simulated.find_all(SceneKeeper)
+	if keepers.size() != 1:
+		return "%d keepers in %s, and the first level's is kept and later copies free themselves" % [keepers.size(), path]
+	var keeper: SceneKeeper = keepers[0]
+	if after >= 0 and scene.has_node("Keeper"):
+		return "the destination still has a spare Keeper"
+	# Wait past the change frame. Compare the view with an independent read inside the match.
+	if arena.keeper_count != 1 or arena.keeper_tick < arena.born + 5 or abs(keeper.since_at - arena.keeper_tick) > 1:
+		return "%d simulated keepers, simulation tick %d, view tick %d, arena born %d" % [arena.keeper_count, arena.keeper_tick, keeper.since_at, arena.born]
+	if after >= 0 and keeper.born > after:
+		return "the keeper was born at tick %d, after the change at %d: the first level's wasn't kept" % [keeper.born, after]
+	if after >= 0 and keeper.get_parent() != tree.root:   # moved there as the first change frees its scene
+		return "the keeper is under %s, not the tree's root" % keeper.get_parent()
+	var name := "Level2" if path.ends_with("level_2.tscn") else "Level1"
+	if keeper.seen_path != path or keeper.seen_name != name:
+		return "the keeper read the scene as %s (%s), and the match has %s (%s)" % [keeper.seen_path, keeper.seen_name, path, name]
+	# Match.time_since_level_load: 0 in the first level is the match's start; after a change, the change's tick, which is
+	# after the old copy's arena was born and no later than the new one's
+	var came := level_tick()
+	if after < 0 and came != 0:
+		return "Match.time_since_level_load goes back to tick %d in the first level, and the match began at 0" % came
+	if after >= 0 and (came <= after or came > arena.born):
+		return "Match.time_since_level_load goes back to tick %d, and the change was after tick %d, by the arena born at %d" % [came, after, arena.born]
+	# ...and this machine's own code reads the same of the match (Match in plain GDScript, the runner's clock)
+	var plain := Match.tick - roundi(Match.time_since_level_load / Match.fixed_delta_time)
+	if plain != came:
+		return "this machine's code reads Match.time_since_level_load as going back to tick %d, and simulated code to %d" % [plain, came]
+	return "ok arena born at tick %d, bodies of the players %s, the keeper born at tick %d reading %s, which came at tick %d" % [arena.born, owners.keys(), keeper.born, keeper.seen_name, came]
+
+
+## The tick the scene the match has came at, by the keeper's Match.time_since_level_load and the tick it read it at
+static func level_tick() -> int:
+	var keeper: SceneKeeper = Simulated.find_all(SceneKeeper)[0]
+	return keeper.since_at - roundi(keeper.since / Match.fixed_delta_time)
+
+
+func _finish(failures: Array, ok := "") -> bool:
+	if client > 0:
+		OS.kill(client)
+	if failures.is_empty():
+		print(ok)
+		quit(0)
+	else:
+		for f in failures:
+			printerr("FAIL: " + f)
+		quit(1)
+	return true

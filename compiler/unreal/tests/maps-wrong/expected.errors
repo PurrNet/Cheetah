@@ -1,0 +1,78 @@
+Wrong.cpp:5:2: error: PUE0004: float can't be a TMap's key in simulated code
+    5 | 	Near.Add(1.5f, 2);
+      | 	^
+      = note: numbers with a fraction that look equal can differ. Use an int32, or an FIntPoint or FIntVector of whole ones
+Wrong.cpp:6:2: error: PUE0004: FSpot can't be a TMap's key in simulated code
+    6 | 	Spots.Add(FSpot{}, 2);
+      | 	^
+      = note: use an int32, int64, uint8, FString, FIntPoint, FIntVector, enum, FPlayerID or a pointer to a simulated Actor
+Wrong.cpp:7:2: error: PUE0004: FVector can't be a TSet's item in simulated code
+    7 | 	Places.Add(FVector::ZeroVector);
+      | 	^
+      = note: numbers with a fraction that look equal can differ. Use an int32, or an FIntPoint or FIntVector of whole ones
+Wrong.cpp:8:2: error: PUE0004: simulated code can't hold UStaticMesh
+    8 | 	Meshes.Add(TEXT("a"), nullptr);
+      | 	^
+      = note: it holds numbers, bool, FString, FVector, FVector2D, FVector4, FIntPoint, FIntVector, FQuat, FRotator, FLinearColor, FColor, FPlayerID, enums, USTRUCTs, TArrays, TMaps and TSets of them and pointers to simulated Actors. A member this machine alone needs takes no UPROPERTY
+Wrong.cpp:9:24: error: PUE0005: this is FVector, and int32 goes here
+    9 | 	Scores.Add(TEXT("a"), FVector::ZeroVector);
+      | 	                      ^
+Wrong.cpp:10:13: error: PUE0005: this is int32, and FString goes here
+   10 | 	Scores.Add(1, 2);
+      | 	           ^
+      = note: write FString::Printf(TEXT("%d"), ...) or FString::FromInt(...)
+Wrong.cpp:11:12: error: PUE0005: a TMap is made of its pairs: { {Key, Value}, {Key, Value} }
+   11 | 	Scores = {1, 2};
+      | 	          ^
+Wrong.cpp:12:17: error: PUE0005: this lambda takes 1 value, and it's handed 2
+   12 | 	Scores.KeySort([](const FString& A) { return A.IsEmpty(); });
+      | 	               ^
+Wrong.cpp:13:7: error: PUE0002: simulated code can't call TSet::FindOrAdd this way
+   13 | 	Seen.FindOrAdd(3);
+      | 	     ^
+      = note: it has Num, IsEmpty, Contains(Item), Add(Item), Remove(Item), Append(Items), Array(), Union, Intersect, Difference, SymmetricDifference and Includes(Set), Sort(Lambda), Empty() and Reset(), and for (const auto& Item : Set) goes through it
+Wrong.cpp:14:2: error: PUE0002: an iterator goes through its container one by one: for (auto It = Items.CreateIterator(); It; ++It)
+   14 | 	for (auto It = Scores.CreateIterator(); It; It.RemoveCurrent()) { }
+      | 	^
+Wrong.cpp:15:53: error: PUE0002: simulated code can't call an iterator's Value
+   15 | 	for (auto It = Seen.CreateIterator(); It; ++It) It.Value();
+      | 	                                                   ^
+      = note: it has * and RemoveCurrent()
+Wrong.cpp:16:9: error: PUE0002: simulated code can't call TMap::Compact this way
+   16 | 	Scores.Compact(1);
+      | 	       ^
+      = note: it has Num, IsEmpty, Contains(Key), [Key], Find(Key), FindRef(Key), FindChecked(Key), FindOrAdd(Key), FindKey(Value), Add(Key, Value), Remove(Key), RemoveAndCopyValue(Key, Out), FindAndRemoveChecked(Key), Append(Map), KeySort(Lambda), ValueSort(Lambda), FilterByPredicate(Lambda), Empty(), Reset(), GetKeys(Out), GenerateKeyArray(Out) and GenerateValueArray(Out), and for (auto& Pair : Map) goes through it
+Wrong.cpp:17:13: error: PUE0005: Union takes a TSet of what this one holds
+   17 | 	Seen.Union(Numbers);
+      | 	           ^
+Wrong.cpp:18:11: error: PUE0005: there's no TSet<int32> == TSet<int32> in simulated code
+   18 | 	if (Seen == Seen) Numbers.Empty();
+      | 	         ^
+Wrong.cpp:19:39: error: PUE0005: this can't be changed
+   19 | 	for (const auto& Pair : Scores) Pair.Value = 1;
+      | 	                                     ^
+Wrong.cpp:20:33: error: PUE0005: this can't be changed
+   20 | 	for (auto& Pair : Scores) Pair.Key = TEXT("b");
+      | 	                               ^
+Wrong.cpp:21:28: error: PUE0005: for (auto& [Key, Value] : ...) goes through a TMap
+   21 | 	for (auto& [Key, Value] : Numbers) Value = 1;
+      | 	                          ^
+Wrong.cpp:22:31: error: PUE0005: One is const
+   22 | 	for (const int32 One : Seen) One = 1;
+      | 	                             ^
+Wrong.cpp:23:24: error: PUE0004: a TPair is what a loop through a TMap gives: for (auto& Pair : Scores). Keep its Key and its Value
+   23 | 	TPair<FString, int32> Best;
+      | 	                      ^
+Wrong.cpp:24:9: error: PUE0005: GenerateKeyArray fills a TArray of the map's keys
+   24 | 	Scores.GenerateKeyArray(Numbers);
+      | 	       ^
+Wrong.cpp:25:2: error: PUE0004: simulated code can't hold int32*
+   25 | 	Kept = Scores.Find(TEXT("a"));
+      | 	^
+      = note: a pointer is only to what TMap::Find gives, in the method that asked for it. Keep the key or the index, or the value itself
+Wrong.cpp:27:2: error: PUE0005: this can't be changed
+   27 | 	Found = nullptr;
+      | 	^
+Wrong.cpp:28:9: error: PUE0005: this can't be changed
+   28 | 	Scores.Find(TEXT("a")) = nullptr;
+      | 	       ^

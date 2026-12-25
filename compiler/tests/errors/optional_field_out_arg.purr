@@ -1,0 +1,6 @@
+// expect: a T? field can't be passed as 'out'
+// expect: pass 'out mut var value', then assign value to the field
+struct Slot { int? item; }
+void Make(out int? value) { value = 1; }
+void Use() { mut Slot slot = Slot { }; Make(out slot.item); }
+scene Main { }

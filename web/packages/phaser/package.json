@@ -1,0 +1,26 @@
+{
+  "name": "@purrnet/phaser",
+  "version": "0.0.0",
+  "description": "A PurrNet Cheetah game shown with Phaser: a game object for each entity, placed where the match has it, every frame.",
+  "license": "MIT",
+  "type": "module",
+  "engines": { "node": ">=24.22.1" },
+  "sideEffects": false,
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist",
+    "src",
+    "README.md"
+  ],
+  "dependencies": {
+    "@purrnet/cheetah": "0.0.0"
+  },
+  "peerDependencies": {
+    "phaser": ">=4.0.0"
+  }
+}

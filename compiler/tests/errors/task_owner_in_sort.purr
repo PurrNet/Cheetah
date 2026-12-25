@@ -1,0 +1,11 @@
+// expect: a comparison can't count or end an entity's tasks
+// expect: it can only compare its two elements, and return whether the first goes before the second
+component Unit { int hp; }
+scene Main { }
+event(EarlySpawned) Setup(with Main) { Spawn(Unit); }
+async void Burn(mut Unit unit) { await Wait.Ticks(1); unit.hp -= 1; }
+singleton Tally { List<Entity> units; }
+system Rank(mut Tally tally)
+{
+    tally.units.Sort(a, b) { return Task.Count(a) < Task.Count(b); }
+}

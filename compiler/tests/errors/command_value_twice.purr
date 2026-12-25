@@ -1,0 +1,5 @@
+// expect: 'name' is both a command argument and a parameter
+// expect: rename one of them
+component Name { string value; }
+command(string name) Rename(mut Name name, with ownership) { name.value = name; }
+scene Main { }

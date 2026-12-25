@@ -1,0 +1,66 @@
+// Each way a kept match task's handle stops being kept, done in a tick of its own between ticks in which nothing
+// happens, for the collector that runs only after a tick that can have left it something to free
+// (task_collect_test.c). The host says which way before a tick.
+
+singleton Held
+{
+    int act;
+    Task<int> one;
+    Task<int> two;
+    List<Task<int>> kept;
+    List<Task<int>> others;
+    Map<int, Task<int>> keyed;
+    Entity holder;
+    Entity other;
+    Entity third;
+}
+
+component Holds { Task<int> task; }
+
+scene Main { }
+
+async int Quick()
+{
+    await Wait.Ticks(1);
+    return 5;
+}
+
+// A task whose frame keeps a handle, ending of itself in a tick the host does nothing in
+async void Keeper()
+{
+    var task = Quick();
+    await Wait.Ticks(60);
+    await task;
+}
+
+void Forget(out Task<int> task)
+{
+    task = default;
+}
+
+event(EarlySpawned) Setup(with Main, mut Held held)
+{
+    held.one = Quick();
+    held.two = Quick();
+    held.kept.Add(Quick());
+    held.others.Add(Quick());
+    held.keyed[1] = Quick();
+    held.holder = Spawn(Holds { task = Quick() });
+    held.other = Spawn(Holds { task = Quick() });
+    held.third = Spawn(Holds { task = Quick() });
+    Keeper();
+}
+
+system Act(mut Held held, mut World world)
+{
+    var act = held.act;
+    held.act = 0;
+    if (act == 1) held.one = default;
+    if (act == 2) held.kept.Clear();
+    if (act == 3) held.keyed.Remove(1);
+    if (act == 4) held.holder.Remove(Holds);
+    if (act == 5) held.other.Destroy();
+    if (act == 6) world.Set<Holds>(held.third, Holds { });
+    if (act == 7) Forget(out held.two);
+    if (act == 8) held.others[0] = default;
+}

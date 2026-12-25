@@ -1,0 +1,24 @@
+component Ball
+{
+    int x;
+    float speed;
+}
+
+system Ball_Tick(mut Ball ball)
+{
+    if (ball.x < 0) Ball_Reset(this);
+    ball.speed = Ball_Slow(ball.speed);
+}
+
+void Ball_Reset(Entity self)
+{
+    self.Snap();
+}
+
+float Ball_Slow(float speed)
+{
+    speed = speed * 0.5;
+    return speed;
+}
+
+scene Main { }

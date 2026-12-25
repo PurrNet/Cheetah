@@ -1,0 +1,74 @@
+// A client's world is the server's projection for it: Box3D's Resident isn't
+// in it, nor its [Native] handles and bookkeeping. The client's own tick makes
+// Box3D's world again from the Bodies and asks it what the server's world was
+// asked (projected_test.c).
+using Box3D;
+settings { maxPlayers = 2; }
+
+component Sensor { int entries; int exits; }
+event(Touched t) EnterSensor(mut Sensor sensor) { sensor.entries += 1; }
+event(Parted t) ExitSensor(mut Sensor sensor) { sensor.exits += 1; }
+
+component Floor { int kind; }
+component Probe { float3 from; float distance; Entity hit; int ticks; bool supported; }
+component Secret { int code; }   // Hidden from every player: the match has projections
+
+scene Main { }
+
+event(EarlySpawned) Setup(with Main)
+{
+    // First: entities a client makes go after the last it was sent, and the
+    // server's after the last it has (this test is of Box3D, not of that)
+    Spawn(Secret { code = 7 }, Visibility { group = Visibility.CreateGroup(Audience.None) });
+    Spawn(Body { type = BodyType.Static, position = float3(0, -1, 0) }, Box { size = float3(40, 2, 40) }, Floor { kind = 1 });
+    Spawn(Body { type = BodyType.Static, position = float3(3, 1, 0) }, Box { size = float3(1, 2, 1) }, Floor { kind = 2 });
+    Spawn(Body { type = BodyType.Static, position = float3(6, 0.5, 0) }, Sphere { radius = 0.75 }, Floor { kind = 3 });
+    // Kinematic and zero-gravity dynamic bodies at rest: cross sleepTime -> asleep during the 60-tick run.
+    // Restoring a non-default filter must leave a sleeping body asleep.
+    Spawn(Body { type = BodyType.Kinematic, position = float3(-6, 5, 0) }, Box { size = float3(1, 1, 1) }, CollisionFilter { category = 2 });
+    Spawn(Body { type = BodyType.Dynamic, gravityScale = 0, position = float3(-9, 5, 0) }, Box { size = float3(1, 1, 1) });
+    Spawn(Body { type = BodyType.Static, position = float3(-6, 5, 0) }, Box { sensor = true }, Sensor);
+    Spawn(Probe { from = float3(-2, 6, 0) });
+    Spawn(Probe { from = float3(1, 6, 0.25) });
+}
+
+// Now and then another body, which a client's tick makes as the server's does
+system Build(Time time)
+{
+    if (time.tick == 8) Spawn(Body { type = BodyType.Static, position = float3(-6, 5, 0) }, Box { sensor = true }, Sensor);
+    if (time.tick % 9 == 4) Spawn(Body { type = BodyType.Static, position = float3(float(time.tick % 11), 2.5, 0) }, Box, Floor { kind = 100 + time.tick });
+}
+
+// What's under each probe, as it goes along
+[After(PhysicsStages.Step)]
+system Look(mut Probe probe, Physics physics)
+{
+    probe.ticks += 1;
+    probe.from.x += 0.25;
+    if (probe.from.x > 10) probe.from.x = -2;
+    if (physics.Raycast(probe.from, probe.from - float3(0, 10, 0), out var hit))
+    {
+        probe.distance = hit.fraction * 10;
+        probe.hit = hit.entity;
+    }
+    else
+    {
+        probe.distance = -1;
+        probe.hit = default;
+    }
+}
+
+[Before(PhysicsStages.Step)]
+system Support(mut Probe probe, Physics physics)
+{
+    probe.supported = physics.Raycast(float3(-2, 6, 0), float3(-2, -2, 0), out _);
+}
+
+// Step across the sensor boundary in both directions. The projection must
+// preserve the old overlap without swallowing real transitions.
+[Before(PhysicsStages.Step)]
+system Shift(Time time, with Sensor, mut Body body)
+{
+    if (time.tick == 12) body.position.x = -12;
+    if (time.tick == 15) body.position.x = -6;
+}

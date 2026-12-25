@@ -1,0 +1,41 @@
+settings
+{
+    title = "A [Local] field where this machine runs it";
+    tickRate = 50;
+    maxPlayers = 1;
+}
+
+scene Main { }
+
+event GameOver
+{
+    int score;
+}
+
+component Keeper
+{
+    int Score;
+    local int highScore;
+    local int shown;
+}
+
+[Tick]
+system Keeper_Tick(mut Keeper keeper)
+{
+    keeper.Score += 1;
+    if (keeper.Score % 10 == 0) Send(PurrShown_Game_int { self = this, line = 2108621066, a0 = keeper.Score });
+    if (keeper.Score == 100) this.Send(GameOver { score = keeper.Score });
+}
+
+event(EarlySpawned) Rules_Setup(with Main)
+{
+    Spawn(Keeper);
+}
+
+[Shown]
+event PurrShown_Game_int
+{
+    Entity self;
+    int line;
+    int a0;
+}

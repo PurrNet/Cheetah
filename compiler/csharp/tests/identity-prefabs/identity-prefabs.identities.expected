@@ -1,0 +1,68 @@
+{ "version": 1, "assembly": "Game",
+  "identities": [
+    { "name": "Body", "class": "Body", "file": "Body.cs", "line": 4, "transform": false,
+      "fields": [
+        { "name": "velocity", "key": "velocity", "kind": "state", "serialized": true, "shape": 0 }
+      ],
+      "requires": [],
+      "methods": [],
+      "commands": [] },
+    { "name": "Bullet", "class": "Bullet", "file": "Bullet.cs", "line": 3, "transform": false,
+      "fields": [
+        { "name": "speed", "key": "speed", "kind": "state", "serialized": true, "shape": 1, "default": "5" },
+        { "name": "damage", "key": "damage", "kind": "state", "serialized": true, "shape": 2, "default": "1" },
+        { "name": "owner", "key": "owner", "kind": "state", "serialized": true, "shape": 3 }
+      ],
+      "requires": [],
+      "methods": [],
+      "commands": [] },
+    { "name": "Enemy", "class": "Enemy", "file": "Enemy.cs", "line": 6, "transform": false,
+      "fields": [
+        { "name": "health", "key": "health", "kind": "state", "serialized": true, "shape": 2, "default": "10" },
+        { "name": "speed", "key": "speed", "kind": "state", "serialized": true, "shape": 1, "default": "2" },
+        { "name": "leader", "key": "leader", "kind": "state", "serialized": true, "shape": 4 },
+        { "name": "woke", "key": "woke", "kind": "state", "serialized": true, "shape": 2 },
+        { "name": "seen", "key": "seen", "kind": "state", "serialized": true, "shape": 2 },
+        { "name": "marked", "key": "marked", "kind": "state", "serialized": true, "shape": 2 }
+      ],
+      "requires": [],
+      "methods": [{ "purr": "Enemy_Awake", "method": "Awake", "kind": "on", "line": 17 }, { "purr": "Enemy_OnEnable", "method": "OnEnable", "kind": "on", "line": 27 }, { "purr": "Enemy_OnSpawned", "method": "OnSpawned", "kind": "on", "line": 36 }],
+      "commands": [] },
+    { "name": "Spawner", "class": "Spawner", "file": "Spawner.cs", "line": 11, "transform": true,
+      "fields": [
+        { "name": "enemyPrefab", "key": "enemyPrefab", "kind": "prefab", "serialized": true, "spawned": { "file": "Spawner.cs", "line": 34 }, "shape": 5 },
+        { "name": "bulletPrefab", "key": "bulletPrefab", "kind": "prefab", "serialized": true, "spawned": { "file": "Spawner.cs", "line": 62 }, "shape": 6 },
+        { "name": "cratePrefab", "key": "cratePrefab", "kind": "prefab", "serialized": true, "spawned": { "file": "Spawner.cs", "line": 40 }, "shape": 7 },
+        { "name": "markerPrefab", "key": "markerPrefab", "kind": "prefab", "serialized": true, "spawned": { "file": "Spawner.cs", "line": 41 }, "shape": 7 },
+        { "name": "bossPrefab", "key": "bossPrefab", "kind": "prefab", "serialized": true, "spawned": { "file": "Spawner.cs", "line": 39 }, "shape": 5 },
+        { "name": "waves", "key": "waves", "kind": "prefab", "serialized": true, "spawned": { "file": "Spawner.cs", "line": 111 }, "shape": 8 },
+        { "name": "drops", "key": "drops", "kind": "prefab", "serialized": true, "spawned": { "file": "Spawner.cs", "line": 113 }, "shape": 9, "default": "[]" },
+        { "name": "wave", "key": "wave", "kind": "state", "serialized": true, "shape": 10 },
+        { "name": "byRank", "key": "byRank", "kind": "prefab", "serialized": true, "spawned": { "file": "Spawner.cs", "line": 134 }, "shape": 11, "default": "[]" },
+        { "name": "maybePrefab", "key": "maybePrefab", "kind": "prefab", "serialized": true, "spawned": { "file": "Spawner.cs", "line": 141 }, "shape": 7 },
+        { "name": "sparksPrefab", "key": "sparksPrefab", "kind": "unity", "serialized": true },
+        { "name": "last", "key": "last", "kind": "state", "serialized": true, "shape": 4 },
+        { "name": "muzzle", "key": "muzzle", "kind": "state", "serialized": true, "shape": 12 },
+        { "name": "made", "key": "made", "kind": "state", "serialized": true, "shape": 2 }
+      ],
+      "requires": [],
+      "methods": [{ "purr": "Spawner_Forms", "method": "Forms", "kind": "simulate", "line": 31 }, { "purr": "Spawner_Kept", "method": "Kept", "kind": "simulate", "line": 48 }, { "purr": "Spawner_Shoot", "method": "Shoot", "kind": "simulate", "line": 60 }, { "purr": "Spawner_ShootDirect", "method": "ShootDirect", "kind": "simulate", "line": 69 }, { "purr": "Spawner_ShootAs", "method": "ShootAs", "kind": "simulate", "line": 76 }, { "purr": "Spawner_ShootCast", "method": "ShootCast", "kind": "simulate", "line": 83 }, { "purr": "Spawner_Placed", "method": "Placed", "kind": "simulate", "line": 92 }, { "purr": "Spawner_Remembered", "method": "Remembered", "kind": "simulate", "line": 101 }, { "purr": "Spawner_Many", "method": "Many", "kind": "simulate", "line": 109 }, { "purr": "Spawner_Picks", "method": "Picks", "kind": "simulate", "line": 131 }, { "purr": "Spawner_Under", "method": "Under", "kind": "simulate", "line": 150 }, { "purr": "Spawner_Ends", "method": "Ends", "kind": "simulate", "line": 158 }, { "purr": "Spawner_Timed", "method": "Timed", "kind": "simulate", "line": 167 }, { "purr": "Spawner_Mine", "method": "Mine", "kind": "view", "line": 194 }, { "purr": "Spawner_Marks", "method": "Marks", "kind": "simulate", "line": 201 }],
+      "commands": [{ "purr": "Spawner_Build", "method": "Build", "payload": [5, 0], "line": 185 }] }
+  ],
+  "shapes": [
+    { "form": "float3", "type": "float3", "cs": "UnityEngine.Vector3" },
+    { "form": "number", "type": "float" },
+    { "form": "number", "type": "int" },
+    { "form": "entity", "type": "Entity", "of": "Spawner" },
+    { "form": "entity", "type": "Entity", "of": "Enemy" },
+    { "form": "prefab", "type": "Prefab<Enemy>", "of": "Enemy" },
+    { "form": "prefab", "type": "Prefab<Bullet>", "of": "Bullet" },
+    { "form": "prefab", "type": "Prefab" },
+    { "form": "array", "type": "Prefab<Enemy>[2]", "element": 5, "length": 2 },
+    { "form": "list", "type": "List<Prefab>", "element": 7 },
+    { "form": "struct", "type": "Wave", "fields": [{ "name": "what", "key": "what", "shape": 5 }, { "name": "count", "key": "count", "shape": 2 }] },
+    { "form": "literal", "type": "Map<int, Prefab<Enemy>>", "cs": "System.Collections.Generic.Dictionary<int, Enemy>" },
+    { "form": "entity", "type": "Entity" }
+  ],
+  "enums": [],
+  "scalesSet": true }

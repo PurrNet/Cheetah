@@ -1,0 +1,15 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://tests/aim/aim_spawner.gd" id="spawner"]
+[ext_resource type="PackedScene" path="res://tests/aim/aimer.tscn" id="aimer"]
+
+[node name="Rig" type="Node3D"]
+
+[node name="Camera" type="Camera3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 0.70710677, 0.70710677, 0, -0.70710677, 0.70710677, 0, 10, 10)
+current = true
+fov = 60.0
+
+[node name="Spawner" type="Node3D" parent="."]
+script = ExtResource("spawner")
+aimer = ExtResource("aimer")

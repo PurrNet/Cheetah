@@ -1,0 +1,93 @@
+// Generated from the project's simulated GDScript by Purr's Godot addon. Do not edit: edit the scripts.
+settings { title = "Test"; tickRate = 60; maxPlayers = 16; }
+scene Main { }
+component GodotSource { int node; } // Which node of the main scene an entity stands for
+component GodotScene { int scene; } // Which scene an entity code instantiated stands for
+
+component Turret
+{
+    float3 facing = float3(0, 0, 0);
+    float3 target = float3(0, 0, 0);
+    float across = 0.0;
+    int above = 0;
+    float high = 0.0;
+    bool behind = false;
+}
+
+[Tick]
+system Turret__step(mut Turret turret, GodotInput playerInput)
+{
+    turret.facing = playerInput.screen0;
+    turret.target = playerInput.screen1 + turret.facing * 10.0;
+    turret.target = playerInput.screen2;
+    turret.across = playerInput.screen3;
+    if (playerInput.screen4)
+    {
+        turret.above += 1;
+    }
+    turret.behind = playerInput.screen5;
+    Turret_lift(turret, playerInput);
+}
+
+void Turret_lift(mut Turret turret, GodotInput playerInput)
+{
+    turret.high = playerInput.screen6;
+}
+
+event(EarlySpawned) FillMain(with Main)
+{
+}
+
+// What this machine's code hears of Purr's own events (the runner's signals)
+[Embed] local event(PlayerJoined heard) PurrEmbed_PlayerJoined() { }
+[Embed] local event(verified PlayerJoined heard) PurrEmbed_PlayerJoined_Verified() { }
+[Embed] local event(PlayerLeft heard) PurrEmbed_PlayerLeft() { }
+[Embed] local event(verified PlayerLeft heard) PurrEmbed_PlayerLeft_Verified() { }
+[Embed] local event(verified Spawned heard) PurrEmbed_Spawned_Verified() { }
+[Embed] local event(verified Destroyed heard) PurrEmbed_Destroyed_Verified() { }
+[Embed] local event(verified Shown heard) PurrEmbed_Shown_Verified() { }
+[Embed] local event(verified Hidden heard) PurrEmbed_Hidden_Verified() { }
+
+// The player's input, made for what the code asks of the camera and the screen: each where it is, so a guess keeps it.
+input GodotInput
+{
+    [Absolute] float3 screen0;
+    [Absolute] float3 screen1;
+    [Absolute] float3 screen2;
+    [Absolute] float screen3;
+    [Absolute] bool screen4;
+    [Absolute] bool screen5;
+    [Absolute] float screen6;
+
+    Sample(GodotScreen screen)
+    {
+        screen0 = screen.screen0;
+        screen1 = screen.screen1;
+        screen2 = screen.screen2;
+        screen3 = screen.screen3;
+        screen4 = screen.screen4;
+        screen5 = screen.screen5;
+        screen6 = screen.screen6;
+    }
+}
+
+// What the simulation's code asks of the player's camera and screen, worked out on the player's machine each frame
+// (the runner's sampler, godot.json's `screen`) and sent as the player's input: the owner's for a node a player owns,
+// the host's for one nobody owns.
+local singleton GodotScreen
+{
+    // cam.project_ray_normal(mouse) (screen.gd line 23)
+    float3 screen0;
+    // from (screen.gd line 24)
+    float3 screen1;
+    // cam.project_position(mouse, 10.0) (screen.gd line 25)
+    float3 screen2;
+    // mouse.x / get_viewport().get_visible_rect().size.x (screen.gd line 26)
+    float screen3;
+    // cam.project_position(mouse, 10.0).y > 0.0 (screen.gd line 27)
+    bool screen4;
+    // cam.is_position_behind(Vector3(0.0, 0.0, 5.0)) (screen.gd line 29)
+    bool screen5;
+    // get_viewport().get_camera_3d().project_ray_origin(get_viewport().get_mouse_position()).y (screen.gd line 34)
+    float screen6;
+}

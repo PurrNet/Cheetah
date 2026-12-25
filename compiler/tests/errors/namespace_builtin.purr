@@ -1,0 +1,3 @@
+// expect: 'Math' is a built-in name, so it can't be a namespace
+namespace Math;
+scene Main { }

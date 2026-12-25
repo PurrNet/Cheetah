@@ -1,0 +1,42 @@
+settings
+{
+    title = "Rocks";
+    tickRate = 30;
+    maxPlayers = 2;
+}
+
+scene Main { }
+
+component Rock
+{
+    int size = 1;
+}
+
+event(PlayerJoined) Rock_Arrive()
+{
+    Spawn(Rock);
+    Spawn(Rocks);
+}
+
+component Rocks
+{
+    int rocks;
+    bool many;
+}
+
+[Tick]
+system Rocks_Count(mut Rocks rocks, query (with Rock) everyRock)
+{
+    mut int count = 0;
+    foreach (var rock in everyRock)
+    {
+        count += 1;
+    }
+    rocks.rocks = count;
+    mut int count2 = 0;
+    foreach (var rock in everyRock)
+    {
+        count2 += 1;
+    }
+    if (count2 > 3) rocks.many = true;
+}

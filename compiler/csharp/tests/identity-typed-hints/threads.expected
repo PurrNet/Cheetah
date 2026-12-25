@@ -1,0 +1,13 @@
+Brute_Leech (per entity): on one thread: it changes Health and reads it through its World of entities with Enemy, which its own entities can be
+Enemy_Chase (per entity): on one thread: it changes Enemy and reads other entities' through its World or a query
+Enemy_Envy (per entity): on one thread: it changes Enemy and reads other entities' through its World or a query
+Enemy_Walk (per entity): across threads
+Mortar_Lob (per entity): on one thread: it changes Transform and reads other entities' through its World or a query: through an 'Entity<Enemy>' it would read none of its own entities', and could run across threads
+Mortar_Turn (per entity): on one thread: it changes Transform and reads other entities' through its World or a query: through an 'Entity<Enemy>' it would read none of its own entities', and could run across threads
+Tower_Drain (per entity): on one thread: it changes Health and reads other entities' through its World or a query: through an 'Entity<Enemy>' it would read none of its own entities', and could run across threads
+Tower_Leech (per entity): on one thread: it changes Health and reads other entities' through its World or a query: through an 'Entity<Enemy>' it would read none of its own entities', and could run across threads
+Tower_Watch (per entity): across threads
+Turret_Face (per entity): on one thread: it changes Transform and reads other entities' through its World or a query: through an 'Entity<Enemy>' it would read none of its own entities', and could run across threads
+Turret_Scale (per entity): on one thread: it changes Transform and reads other entities' through its World or a query
+Typed_Face (per entity): across threads
+Typed_Leech (per entity): across threads

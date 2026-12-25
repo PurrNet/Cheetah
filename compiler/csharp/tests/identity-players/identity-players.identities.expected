@@ -1,0 +1,26 @@
+{ "version": 1, "assembly": "Game",
+  "identities": [
+    { "name": "Seat", "class": "Seat", "file": "Seat.cs", "line": 12, "transform": false,
+      "fields": [
+        { "name": "owner", "key": "owner", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "taken", "key": "taken", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "turns", "key": "turns", "kind": "state", "serialized": true, "shape": 2 },
+        { "name": "label", "key": "label", "kind": "unity", "serialized": true }
+      ],
+      "requires": [],
+      "methods": [],
+      "commands": [{ "purr": "Seat_Take", "method": "Take", "payload": [], "line": 20 }, { "purr": "Seat_Leave", "method": "Leave", "payload": [], "line": 31 }],
+      "shown": [
+        { "timing": "once", "view": "predicted", "method": "Take", "line": 27, "lines": 1, "event": "PurrShown_Game_PlayerID", "id": 1357355574, "plays": "Purr__Once0", "values": [{ "name": "sender", "type": "PlayerID" }], "reads": [] }
+      ],
+      "views": [{ "method": "Show", "kind": "view", "takes": [], "line": 38 }] }
+  ],
+  "shapes": [
+    { "form": "number", "type": "PlayerID" },
+    { "form": "number", "type": "int" },
+    { "form": "literal", "type": "Map<PlayerID, int>", "cs": "System.Collections.Generic.Dictionary<PurrNet.PlayerID, int>" }
+  ],
+  "enums": [],
+  "classes": [
+    { "name": "Game", "class": "Game", "file": "Game.cs", "line": 8, "methods": [{ "purr": "Game_Setup", "method": "Setup", "kind": "on", "line": 11 }], "commands": [] }
+  ] }

@@ -1,0 +1,32 @@
+// A match for the package's test of a one-way platform turned by a player under crates resting on it, which a client
+// predicts wrongly and is corrected (one_way_rollback_test.c): a platform 4 wide whose middle is 3 up, owned by the
+// first player, with two crates dropped onto it, one that falls asleep there and one that never sleeps. The first
+// player's input turns the platform to let through from above; the other client guesses the platform unturned, then
+// runs the ticks again with the turn, and every confirmed tick's world is the server's.
+
+using Box2D;
+
+settings { maxPlayers = 2; }
+
+input Controls { bool turn; }
+
+scene Main { }
+
+component Platform { }
+component Crate { int number; }
+
+event(PlayerJoined joined) Join()
+{
+    if (joined.player != PlayerID(0)) return;
+    Spawn(Body { type = BodyType.Static, position = float2(0, -0.5) }, Box { size = float2(30, 1) });
+    Spawn(Body { type = BodyType.Static, position = float2(0, 3) }, Box { size = float2(4, 0.5) }, OneWay { }, Platform,
+          Owner { player = joined.player });
+    Spawn(Body { position = float2(-1, 5) }, Box, Crate { number = 0 });
+    Spawn(Body { position = float2(1, 5), sleepSpeed = 0 }, Box, Crate { number = 1 });
+}
+
+[Before(PhysicsStages.Step)]
+system Turn(Controls controls, mut OneWay oneWay, with Platform)
+{
+    if (controls.turn) oneWay.angle = 3.14159265;
+}

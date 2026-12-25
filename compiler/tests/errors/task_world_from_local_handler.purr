@@ -1,0 +1,13 @@
+// expect: 'Hurt' takes the match's World on line 5, so local code can't start it
+component Health { int value; }
+local event Tap { Entity target; }
+scene Main { }
+async void Hurt(Entity target, mut World world)
+{
+    await Wait.Ticks(1);
+    world.Edit<Health>(target, health) { health.value -= 1; }
+}
+local event(Tap tap) OnTap(mut World world)
+{
+    Hurt(tap.target, world);
+}

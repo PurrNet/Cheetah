@@ -1,0 +1,61 @@
+// Generated from the project's simulated GDScript by Purr's Godot addon. Do not edit: edit the scripts.
+settings { title = "Test"; tickRate = 60; maxPlayers = 16; }
+scene Main { }
+component GodotSource { int node; } // Which node of the main scene an entity stands for
+component GodotScene { int scene; } // Which scene an entity code instantiated stands for
+
+component Turret
+{
+    float3 target = float3(0, 0, 0);
+    int shots = 0;
+}
+
+[Tick]
+system Turret__step(mut Turret turret, Aim playerInput)
+{
+    Turret_look(turret, playerInput);
+    if (playerInput.fire)
+    {
+        turret.shots += 1;
+    }
+}
+
+void Turret_look(mut Turret turret, Aim playerInput)
+{
+    turret.target = playerInput.screen0;
+}
+
+event(EarlySpawned) FillMain(with Main)
+{
+}
+
+// What this machine's code hears of Purr's own events (the runner's signals)
+[Embed] local event(PlayerJoined heard) PurrEmbed_PlayerJoined() { }
+[Embed] local event(verified PlayerJoined heard) PurrEmbed_PlayerJoined_Verified() { }
+[Embed] local event(PlayerLeft heard) PurrEmbed_PlayerLeft() { }
+[Embed] local event(verified PlayerLeft heard) PurrEmbed_PlayerLeft_Verified() { }
+[Embed] local event(verified Spawned heard) PurrEmbed_Spawned_Verified() { }
+[Embed] local event(verified Destroyed heard) PurrEmbed_Destroyed_Verified() { }
+[Embed] local event(verified Shown heard) PurrEmbed_Shown_Verified() { }
+[Embed] local event(verified Hidden heard) PurrEmbed_Hidden_Verified() { }
+
+// The player's input, the game's own with what the code asks of the camera and the screen: each where it is, so a guess keeps it.
+input Aim
+{
+    bool fire = false;
+    [Absolute] float3 screen0;
+
+    Sample(GodotScreen screen)
+    {
+        screen0 = screen.screen0;
+    }
+}
+
+// What the simulation's code asks of the player's camera and screen, worked out on the player's machine each frame
+// (the runner's sampler, godot.json's `screen`) and sent as the player's input: the owner's for a node a player owns,
+// the host's for one nobody owns.
+local singleton GodotScreen
+{
+    // get_viewport().get_camera_3d().project_position(get_viewport().get_mouse_position(), 10.0) (turret.gd line 21)
+    float3 screen0;
+}

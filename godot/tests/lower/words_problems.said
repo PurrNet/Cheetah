@@ -1,0 +1,5 @@
+runner.gd:19:36 `var wrong: Array[Runner] = Simulated.find_all(Runner)`
+runner.gd:20:38 `Simulated.find_all(Runner)` has `size()` and `is_empty()`
+runner.gd:21:2 Emit the signal (`died.emit(...)`)
+crate.gd:16:2 A player isn't a number to do arithmetic on (`+=`)
+crate.gd:19:12 A player is compared with `==` or `!=` only

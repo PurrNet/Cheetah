@@ -1,0 +1,181 @@
+// Physics2D's statics that the match keeps, as a simulated class's are: the pairs of colliders the code said never
+// touch (Physics2D.IgnoreCollision), and those the last step had
+namespace UnityEngine
+{
+    singleton Physics2DStatics
+    {
+        List<Box2D.IgnoredPair> ignored;
+        List<Box2D.IgnoredPair> applied;
+    }
+
+    // ...which Box2D is told before each step (Box2D.IgnorePairs)
+    [Stage(Box2D.PhysicsStages.Step, 19)]
+    system IgnoredPairs2D(mut Physics2DStatics statics, mut Box2D.Physics physics, World world)
+    {
+        Box2D.IgnorePairs(physics, world, statics.ignored, statics.applied);
+    }
+}
+
+settings
+{
+    title = "Unity's Physics2D.IgnoreCollision, run";
+    tickRate = 50;
+    maxPlayers = 1;
+}
+
+component Faller2D
+{
+    int ticks;
+    bool ignoring;
+    int exits;
+}
+
+[Tick]
+system Faller2D_Fall(mut Faller2D faller2D, Box2D.Physics physics2D, World world, mut UnityEngine.Physics2DStatics physics2DStatics)
+{
+    faller2D.ticks += 1;
+    var floor = UnityOverlapPoint2D(physics2D, float2(15, -0.5), -5);
+    var mine = UnityCollider2DOn(world, this);
+    if (faller2D.ticks == 10 && floor != default) UnityIgnoreCollision2D(physics2DStatics, mine, floor, true);
+    faller2D.ignoring = floor != default && Box2D.HasIgnoredPair(physics2DStatics.ignored, floor, mine);
+}
+
+event(Box2D.Parted parted) Faller2D_OnCollisionExit2D(mut Faller2D faller2D)
+{
+    if (parted.sensor) return;
+    faller2D.exits += 1;
+}
+
+scene Main { }
+
+event(EarlySpawned) Rules_Setup(with Main)
+{
+    Spawn(Box2D.Body { type = Box2D.BodyType.Static, position = float2(0, -0.5) }, Box2D.Box { size = float2(40, 1) });
+    Spawn(Faller2D, Box2D.Body { position = float2(-5, 0.5) }, Box2D.Box { size = float2(1, 1) });
+    Spawn(Sinker2D, Box2D.Body { position = float2(5, 0.5) }, Box2D.Box { size = float2(1, 1) });
+    Spawn(Vaulter2D, Box2D.Body { position = float2(-12, 0.5) }, Box2D.Box { size = float2(1, 1) });
+}
+
+component Sinker2D
+{
+    int ticks;
+}
+
+[Tick]
+system Sinker2D_Sink(mut Sinker2D sinker2D, Box2D.Physics physics2D, World world, mut UnityEngine.Physics2DStatics physics2DStatics)
+{
+    sinker2D.ticks += 1;
+    if (sinker2D.ticks == 10) Sinker2D_Pair(physics2D, world, this, physics2DStatics, true);
+    if (sinker2D.ticks == 13) Sinker2D_Pair(physics2D, world, this, physics2DStatics, false);
+    if (sinker2D.ticks == 20)
+    {
+        var mine = UnityCollider2DOn(world, this);
+        UnityIgnoreCollision2D(physics2DStatics, mine, mine, true);
+        UnityIgnoreCollision2D(physics2DStatics, mine, UnityOverlapPoint2D(physics2D, float2(0, 50), -5), true);
+    }
+}
+
+component Vaulter2D
+{
+    int ticks;
+    bool grounded;
+}
+
+[Tick]
+system Vaulter2D_Look(mut Vaulter2D vaulter2D)
+{
+    vaulter2D.ticks += 1;
+}
+
+[After(Vaulter2D_Look)]
+[Tick]
+system Vaulter2D_Jump(mut Vaulter2D vaulter2D, mut Box2D.Body rigidbody2D, Box2D.Physics physics2D)
+{
+    vaulter2D.grounded = UnityOverlapPoint2D(physics2D, float2(-12, -0.5), -5) != default;
+    if (vaulter2D.ticks == 5 && vaulter2D.grounded) rigidbody2D.velocity = float2(0, 2);
+}
+
+void Sinker2D_Pair(Box2D.Physics physics2D, World world, Entity self, mut UnityEngine.Physics2DStatics physics2DStatics, bool ignore)
+{
+    var floor = UnityOverlapPoint2D(physics2D, float2(15, -0.5), -5);
+    UnityIgnoreCollision2D(physics2DStatics, UnityCollider2DOn(world, self), floor, ignore);
+}
+
+// Unity's GetComponent<Collider2D>(): the entity, where it has a shape of the Box2D package's (its colliders'), or none
+Entity UnityCollider2DOn(World world, Entity entity)
+{
+    if (world.Has<Box2D.Box>(entity) || world.Has<Box2D.Circle>(entity) || world.Has<Box2D.Capsule>(entity) ||
+        world.Has<Box2D.Polygon>(entity) || world.Has<Box2D.Segment>(entity) || world.Has<Box2D.Chain>(entity))
+    {
+        return entity;
+    }
+    return default;
+}
+
+// The first of what an overlap found, or none.
+Entity UnityFirst2D(List<Entity> found)
+{
+    if (found.count == 0) return default;
+    return found[0];
+}
+
+// Unity's Physics2D.IgnoreCollision: the pair of two colliders, the entities whose shapes they are, put in the list
+// the match keeps (UnityEngine.Physics2DStatics), or taken out of it, either way round. Box2D ignores the pairs the
+// list has from this tick's step (Box2D.IgnorePairs). A collider with itself, or none, is no pair
+void UnityIgnoreCollision2D(mut UnityEngine.Physics2DStatics statics, Entity a, Entity b, bool ignore)
+{
+    if (a == b || a == default || b == default)
+    {
+        return;
+    }
+    if (ignore)
+    {
+        if (!Box2D.HasIgnoredPair(statics.ignored, a, b))
+        {
+            statics.ignored.Add(Box2D.IgnoredPair { a = a, b = b });
+        }
+        return;
+    }
+    for (int i = statics.ignored.count - 1; i >= 0; i--)
+    {
+        var pair = statics.ignored[i];
+        if ((pair.a == a && pair.b == b) || (pair.a == b && pair.b == a))
+        {
+            statics.ignored.RemoveAt(i);
+        }
+    }
+}
+
+// Unity's Physics2D.OverlapPoint: the first of them.
+Entity UnityOverlapPoint2D(Box2D.Physics physics, float2 point, int layers)
+{
+    return UnityFirst2D(UnityOverlapPointAll2D(physics, point, layers));
+}
+
+// Unity's Physics2D.OverlapPointAll: the entities of the colliders a point is in, or on (a child collider's own).
+List<Entity> UnityOverlapPointAll2D(Box2D.Physics physics, float2 point, int layers)
+{
+    physics.OverlapPointParts(point, out var found, true, UnityQueryFilter2D(layers));
+    return found;
+}
+
+// Unity's layers as the package's filter: a collider is met where its layer's bit is in the mask, which has no bit
+// past Unity's 32 (a one-way platform's category has one).
+Box2D.QueryFilter UnityQueryFilter2D(int layers)
+{
+    return Box2D.QueryFilter { category = -1, mask = long(layers) & 0xFFFFFFFFL };
+}
+
+// Unity's RaycastHit2D: the entity of the body met (`transform`), that of its collider (`collider`: a part's,
+// or the body's own), where, the surface there, where the cast's middle was, how far it went, and how much of
+// the way that was.
+struct UnityRaycastHit2D
+{
+    Entity entity;
+    Entity part;
+    float2 point;
+    float2 normal;
+    float2 centroid;
+    float distance;
+    float fraction;
+}

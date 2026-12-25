@@ -1,0 +1,21 @@
+// What each level has in the editor: one entrance and one lobby, and the first the guide
+event(EarlySpawned) Rig(with Main)
+{
+    Spawn(ASimulatedActor, AEntrance, Transform { });
+    Spawn(ASimulatedActor, ALobby, Transform { });
+    Spawn(ASimulatedActor, AGuide, Transform { });
+}
+
+event(EarlySpawned) RigEntry(with UnrealLevel1)
+{
+    Spawn(ASimulatedActor, AEntrance, Transform { });
+    Spawn(ASimulatedActor, ALobby, Transform { });
+}
+
+system Count(query (with ANewcomer) guests, Time time)
+{
+    if (time.tick != 2 && time.tick != 6) return;
+    mut int all = 0;
+    foreach (var guest in guests) all++;
+    Debug.Log($"{all} guests at {time.tick}");
+}

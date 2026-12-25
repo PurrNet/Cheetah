@@ -1,0 +1,46 @@
+component Consts
+{
+    int minimum = 0x80000000;
+    float tiny;
+    float least;
+    float most;
+    float lowest;
+    float digits;
+    float big;
+    float huge;
+    float plain;
+    float whole;
+    float guarded;
+    double fine;
+    double far;
+    double exact;
+}
+
+scene Main { }
+
+event(EarlySpawned) Numbers_Setup(with Main)
+{
+    Spawn(Consts);
+}
+
+[Tick]
+system Numbers_Write(mut Consts c)
+{
+    c.tiny = 1E-30;
+    c.least = 1E-45;
+    c.most = 3.4028235E+38;
+    c.lowest = -3.4028235E+38;
+    c.digits = 0.000012345678;
+    c.big = 123456790000.0;
+    c.huge = Numbers_Reach;
+    c.plain = 0.1;
+    c.whole = 100000.0;
+    c.guarded = c.plain / (c.whole + Numbers_Least);
+    c.fine = 1E-300d;
+    c.far = 1.7976931348623157E+308d;
+    c.exact = 0.12345678901234568d;
+}
+
+const float Numbers_Reach = 1E+30;
+
+const float Numbers_Least = 1E-45;

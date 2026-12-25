@@ -1,0 +1,6 @@
+// expect: unknown escape '\a'; text can use \", \\, \n, \r and \t
+scene Main { }
+view Label()
+{
+    Debug.Log("a\ab");
+}

@@ -1,0 +1,4 @@
+// expect: only lists, arrays, maps and text can be indexed, not int
+scene Main { }
+singleton Seen { int n; string name = "ab"; char mark; }
+system S(mut Seen seen) { seen.n = seen.n[0]; }

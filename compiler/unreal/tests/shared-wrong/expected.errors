@@ -1,0 +1,33 @@
+Fighter.h:21:11: error: PUE0007: Combat.Same of Combat.purr, line 53, isn't in C++: C++ can't have a generic one. Share one of the type you need.
+   21 | 		Score = Combat::Same(3);
+      | 		        ^
+Fighter.h:22:17: error: PUE0007: Combat.Stats.Taken isn't in C++: a shared struct has its fields alone there. Share a function that takes one.
+   22 | 		Score = Stats.Taken();
+      | 		              ^
+Fighter.h:23:17: error: PUE0007: FCombatStats has no Total simulated code can call
+   23 | 		Score = Stats.Total();
+      | 		              ^
+      = note: it has its fields alone. Share a function that takes one
+Fighter.h:24:3: error: PUE0007: Combat has no Miss simulated code can call
+   24 | 		Combat::Miss(3);
+      | 		^
+      = note: it has CreateStats, Hurt, Third, Stronger and Sum
+Fighter.h:25:3: error: PUE0005: it takes 2 values, not 1
+   25 | 		Combat::Hurt(Stats);
+      | 		^
+      = note: Hurt(FCombatStats& stats, int32 by)
+Fighter.h:26:16: error: PUE0005: Hurt fills this in, so it's a FCombatStats of yours, and this is int32
+   26 | 		Combat::Hurt(Score, 5);
+      | 		             ^
+Fighter.h:27:16: error: PUE0005: this can't be changed
+   27 | 		Combat::Hurt(Combat::CreateStats(5), 5);
+      | 		             ^
+Fighter.h:28:24: error: PUE0005: this can't be changed
+   28 | 		Combat::Third(Score, 5);
+      | 		                     ^
+Fighter.h:29:9: error: PUE0007: FCombatStats has no 'armor' simulated code can read
+   29 | 		Stats.armor = 3;
+      | 		      ^
+Fighter.h:30:12: error: PUE0007: ECombatStance has no 'Run' simulated code can read
+   30 | 		Stance = ECombatStance::Run;
+      | 		         ^

@@ -1,0 +1,72 @@
+// Written by @purrnet/vite from the game's simulated TypeScript. Don't edit it: it's written again
+// each time the TypeScript changes, and purr's errors in it are said at the TypeScript's lines.
+settings
+{
+    title = "behavior-trees";
+}
+
+scene Main { }
+
+component Guard
+{
+    bool alert;
+    int attacks;
+    int patrols;
+    Entity<Guard> partner;
+    BehaviorTrees.Mind purrTree_tree;
+}
+
+event(EarlySpawned) Guard_start(with Main)
+{
+    Spawn(Guard, Transform);
+}
+
+[Tick]
+system Guard_tick(mut Guard purrSelf, Time purrTime, mut World purrWorld)
+{
+    Guard_tree_Run(purrSelf, purrTime);
+    if (purrSelf.alert && purrSelf.partner != default)
+    {
+        purrWorld.Edit<Guard>(purrSelf.partner, purrEdit1)
+        {
+            purrEdit1.purrTree_tree.Reset();
+        }
+    }
+}
+
+BehaviorTrees.Status Guard_see(Guard purrSelf)
+{
+    return purrSelf.alert ? BehaviorTrees.Status.Success : BehaviorTrees.Status.Failure;
+}
+
+BehaviorTrees.Status Guard_attack(mut Guard purrSelf)
+{
+    purrSelf.attacks += 1;
+    return BehaviorTrees.Status.Success;
+}
+
+BehaviorTrees.Status Guard_patrol(mut Guard purrSelf)
+{
+    purrSelf.patrols += 1;
+    return BehaviorTrees.Status.Running;
+}
+
+BehaviorTrees.Status Guard_tree_Run(mut Guard purrSelf, Time purrTime)
+{
+    tree (purrSelf.purrTree_tree, purrTime.tick)
+    {
+        Selector
+        {
+            Sequence
+            {
+                Guard_see(purrSelf);
+                Guard_attack(purrSelf);
+            }
+            Cooldown (10)
+            {
+                Guard_patrol(purrSelf);
+            }
+        }
+    }
+    return purrSelf.purrTree_tree.last;
+}

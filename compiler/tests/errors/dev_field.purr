@@ -1,0 +1,8 @@
+// expect: 'dev' must come before a method or a whole declaration
+// expect: for a dev-only field, use a dev component or singleton
+component Gun
+{
+    int ammo;
+    dev int hits;
+}
+scene Main { }

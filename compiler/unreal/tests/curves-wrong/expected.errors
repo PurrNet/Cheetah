@@ -1,0 +1,38 @@
+Bent.h:25:25: error: PUE0007: FRichCurve has no AddKey simulated code can call
+   25 | 		Speed.GetRichCurve()->AddKey(1, 2);
+      | 		                      ^
+      = note: a curve is the same the whole match, and what it's asked is its value at a time: Curve.Eval(Time), or GetTimeRange. For another curve, draw a second in Details and choose: (bBoosted ? Boost : Speed)
+Bent.h:26:8: error: PUE0007: FRichCurve has no 'Keys' simulated code can read
+   26 | 		Rich.Keys[0].Value = 3;
+      | 		     ^
+      = note: a curve is the same the whole match, and what it's asked is its value at a time: Curve.Eval(Time), or GetTimeRange. For another curve, draw a second in Details and choose: (bBoosted ? Boost : Speed)
+Bent.h:27:8: error: PUE0007: FRichCurve has no Reset simulated code can call
+   27 | 		Rich.Reset();
+      | 		     ^
+      = note: a curve is the same the whole match, and what it's asked is its value at a time: Curve.Eval(Time), or GetTimeRange. For another curve, draw a second in Details and choose: (bBoosted ? Boost : Speed)
+Bent.h:28:21: error: PUE0007: FRichCurve has no UpdateOrAddKey simulated code can call
+   28 | 		Curve->FloatCurve.UpdateOrAddKey(1, 2);
+      | 		                  ^
+      = note: a curve is the same the whole match, and what it's asked is its value at a time: Curve.Eval(Time), or GetTimeRange. For another curve, draw a second in Details and choose: (bBoosted ? Boost : Speed)
+Bent.h:29:15: error: PUE0007: FRuntimeFloatCurve has no 'EditorCurveData' simulated code can read
+   29 | 		Now = Speed.EditorCurveData.Eval(1);
+      | 		            ^
+      = note: a curve is the same the whole match, and what it's asked is its value at a time: Curve.GetRichCurveConst()->Eval(Time), or GetTimeRange. For another curve, draw a second in Details and choose: (bBoosted ? Boost : Speed)
+Bent.h:30:16: error: PUE0007: UCurveFloat has no GetVectorValue simulated code can call
+   30 | 		Now = Curve->GetVectorValue(1).X;
+      | 		             ^
+      = note: a curve is the same the whole match, and what it's asked is its value at a time: Curve->GetFloatValue(Time), or GetTimeRange. For another curve, draw a second in Details and choose: (bBoosted ? Boost : Speed)
+Bent.h:31:15: error: PUE0007: UCurveVector has no GetFloatValue simulated code can call
+   31 | 		Now = Path->GetFloatValue(1);
+      | 		            ^
+      = note: a curve is the same the whole match, and what it's asked is its value at a time: Curve->GetVectorValue(Time), or GetTimeRange. For another curve, draw a second in Details and choose: (bBoosted ? Boost : Speed)
+Bent.h:34:23: error: PUE0021: a match's data assets are those of the project, with the values they were built with: simulated code makes and loads none
+   34 | 		UCurveFloat* Made = NewObject<UCurveFloat>(this);
+      | 		                    ^
+      = note: make the asset in the Content Browser, and name it by a field: UPROPERTY(EditAnywhere) TObjectPtr<UCurveFloat> Data;. What changes in a match is a USTRUCT's
+Bent.h:35:10: error: PUE0005: a UCurveFloat* isn't a UCurveVector*
+   35 | 		Path = Curve;
+      | 		       ^
+Bent.h:36:9: error: PUE0005: this is FRichCurve, and float goes here
+   36 | 		Now = Rich;
+      | 		      ^

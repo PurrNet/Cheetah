@@ -1,0 +1,182 @@
+settings
+{
+    title = "Note examples";
+    tickRate = 30;
+    maxPlayers = 2;
+}
+
+component Ball { }
+
+[Tick]
+system Ball_Bounce(Transform transform, mut Body body, with Ball)
+{
+    var at = transform.localPosition;
+    if (Math.Abs(at.x) > 160) body.velocity.x = -body.velocity.x;
+    if (Math.Abs(at.y) > 160) body.velocity.y = -body.velocity.y;
+}
+
+component Body
+{
+    float2 velocity;
+    float radius = 20;
+}
+
+[Tick]
+system Body_Move(mut Transform transform, Body body, Time time)
+{
+    transform.localPosition += float3((body.velocity * time.dt), 0);
+}
+
+component Chaser
+{
+    Entity<Body> target;
+    float speed;
+}
+
+[Tick]
+system Chaser_Chase(mut Transform transform, Chaser chaser, Time time, World world)
+{
+    var seen = chaser.target;
+    if (!world.HasPrevious<Body>(seen)) return;
+    var to = world.GetPrevious<Transform>(seen).localPosition - transform.localPosition;
+    transform.localPosition += UnityVector3Normalized(to) * chaser.speed * time.dt;
+}
+
+component Clickable { }
+
+command() Clickable_Poison(PlayerID sender, with Clickable)
+{
+    this.Add(Poisoned);
+}
+
+command() Clickable_Cure(PlayerID sender, with Clickable)
+{
+    this.Remove(Poisoned);
+}
+
+event(PlayerJoined joined) Game_Join()
+{
+    Spawn(Player, Body, Owner { player = joined.player }, Transform);
+}
+
+component Health
+{
+    int value = 100;
+}
+
+[Tick]
+system Health_Regenerate(mut Health health, without Poisoned)
+{
+    health.value = Math.Min(health.value + 1, 100);
+}
+
+event(Hit hit) Health_Hurt(mut Health health)
+{
+    health.value -= hit.damage;
+    if (health.value <= 0) this.Destroy();
+}
+
+component Player { }
+
+[Tick]
+system Player_Steer(Controls input, mut Body body, with Player)
+{
+    body.velocity = UnityVector2Normalized(input.move) * 250;
+}
+
+component Poisoned { }
+
+[Tick]
+system Poisoned_Drain(mut Health health, with Poisoned)
+{
+    health.value -= 1;
+    if (health.value <= 0) this.Destroy();
+}
+
+[Tick]
+system Rules_Ring(query (Transform transform, with Fighter) rivals, Arena arena)
+{
+    parallel (var r in rivals)
+    {
+        if (Math.Distance(r.transform.localPosition, arena.center) < arena.radius) continue;
+        r.entity.Send(Hit { damage = 1 });
+    }
+}
+
+scene Main { }
+
+event(EarlySpawned) Support_Setup(with Main)
+{
+    Spawn(Body { velocity = float2(160, 120) }, Ball, Transform);
+    var hurt = Spawn(Health, Clickable, Poisoned, Fighter, Transform);
+    var body = Spawn(Body, Transform);
+    Spawn(Turret { target = hurt, power = 2 });
+    Spawn(Chaser { target = body, speed = 3 }, Transform);
+}
+
+component Turret
+{
+    Entity<Health> target;
+    int power;
+    float reach;
+}
+
+[Tick]
+system Turret_Shoot(Turret turret, mut World world)
+{
+    if (!world.Has<Health>(turret.target)) return;
+    var valueChange = int((turret.power * Math.Sqrt(turret.reach)));
+    world.Edit<Health>(turret.target, target)
+    {
+        target.value -= valueChange;
+    }
+}
+
+[Tick]
+system Turret_Graze(Turret turret, mut World world)
+{
+    world.Edit<Health>(Maybe(turret.target), target)
+    {
+        target.value -= 1;
+    }
+}
+
+event Hit
+{
+    int damage;
+}
+
+input Controls
+{
+    float2 move;
+
+    Sample(Devices devices)
+    {
+        if (devices.keyboard.d.pressed) move.x += 1;
+        if (devices.keyboard.a.pressed) move.x -= 1;
+    }
+}
+
+component Fighter { }
+
+singleton Arena
+{
+    float3 center;
+    float radius = 100;
+}
+
+// Unity's Vector2.normalized: the vector over its length, or zero when its length is 1e-5 or less.
+float2 UnityVector2Normalized(float2 value)
+{
+    var length = Math.Length(value);
+    if (length > 0.00001) return value / length;
+    return float2(0);
+}
+
+// Unity's Vector3.normalized: the vector over its length, or zero when its length is 1e-5 or less.
+float3 UnityVector3Normalized(float3 value)
+{
+    var length = Math.Length(value);
+    if (length > 0.00001) return value / length;
+    return float3(0);
+}

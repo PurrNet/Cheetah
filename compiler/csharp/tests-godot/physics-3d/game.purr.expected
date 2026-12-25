@@ -1,0 +1,92 @@
+settings
+{
+    title = "Physics3DTest";
+    tickRate = 60;
+}
+
+scene Main { }
+
+component Crate3D
+{
+    Entity Deck;
+    Entity Ice;
+    Entity Marker;
+    float DeckX;
+    bool Grounded;
+    float YawRadians;
+    bool GateOpen;
+    local float SeenSpeed;
+}
+
+[Tick]
+system Crate3D_Sail(Crate3D crate3D, mut World world)
+{
+    world.Edit<Box3D.Body>(crate3D.Deck, purrEd) { purrEd.position += float3(1, 0, 0); }
+    world.Edit<Box3D.Body>(crate3D.Ice, purrEd) { purrEd.position += float3(1, 0, 0); }
+}
+
+[Tick]
+system Crate3D_MoveDeck(mut Crate3D crate3D, mut World world)
+{
+    if (!world.Exists(crate3D.Deck) || !world.Exists(crate3D.Marker)) return;
+    crate3D.DeckX = world.Get<Box3D.Body>(crate3D.Deck).position.x;
+    world.Edit<Transform>(crate3D.Marker, purrEd) { purrEd.localPosition = world.Get<Box3D.Body>(crate3D.Deck).position; }
+    world.Edit<Box3D.Body>(crate3D.Deck, purrEd) { purrEd.position = world.Get<Transform>(crate3D.Marker).localPosition + float3(1, 0, 0); }
+}
+
+local event(verified Changed<Crate3D.Grounded> purrChange) Crate3D_Confirmed(Box3D.Body body, mut Crate3D ownBody)
+{
+    bool grounded = purrChange.value;
+    if (grounded) ownBody.SeenSpeed = body.velocity.y;
+}
+
+event(Changed<Crate3D.Grounded> purrChange) Crate3D_Landed(mut Box3D.Body body, with Crate3D)
+{
+    bool grounded = purrChange.value;
+    if (grounded) body.velocity = float3(0, 0, 0);
+}
+
+event(EarlySpawned) Crate3D_Setup(with Main)
+{
+    Spawn(Crate3D, Box3D.Body);
+}
+
+[Tick]
+system Crate3D_Step(mut Box3D.Body body, mut Crate3D crate3D, Box3D.Physics physics)
+{
+    crate3D.YawRadians = Godot.Euler(body.rotation).y;
+    crate3D.GateOpen = Godot.Euler(body.rotation).z < -1.0;
+    body.impulse += float3(0, 1, 0) * 0.5;
+    mut float3 query_from = body.position;
+    mut float3 query_to = body.position + float3(0, -1, 0) * 2.0;
+    mut long query_mask = long(6) & 0xFFFFFFFFL;
+    mut bool query_areas = false;
+    bool hit_found = physics.Raycast(query_from, query_to, out _, default, query_areas, Box3D.QueryFilter { category = -1, mask = query_mask });
+    crate3D.Grounded = (hit_found ? 1 : 0) > 0;
+}
+
+local event(Spawned) StaticBounce_Shown(Box3D.Body body, mut Crate3D ownBody)
+{
+    ownBody.SeenSpeed = body.velocity.y;
+}
+
+event(Spawned) StaticBounce_SetupBody(mut Box3D.Body body, with Crate3D)
+{
+    body.velocity = float3(0, 1, 0);
+}
+
+[Each]
+event(PlayerJoined) StaticBounce_Join(mut Box3D.Body body, with Crate3D)
+{
+    body.impulse += float3(0, 1, 0);
+}
+
+[Tick]
+system StaticBounce_BounceEq(mut Box3D.Body body, mut Crate3D ownBody)
+{
+    body.impulse += float3(0, 1, 0) * 10;
+    ownBody.Grounded = true;
+}
+
+// A query's mask may leave layer 1 out, so every body has its layer
+// @layers masks

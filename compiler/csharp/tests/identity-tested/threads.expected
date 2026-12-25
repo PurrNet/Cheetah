@@ -1,0 +1,23 @@
+Looker_After (per entity): across threads
+Looker_And (per entity): across threads
+Looker_Argued (per entity): across threads
+Looker_Beside (per entity): across threads
+Looker_Between (per entity): across threads
+Looker_Chain (per entity): across threads
+Looker_Choice (per entity): across threads
+Looker_Either (per entity): across threads
+Looker_Fill (per entity): across threads
+Looker_Guard (per entity): across threads
+Looker_GuardOne (per entity): across threads
+Looker_Loop (per entity): across threads
+Looker_Maybe (per entity): across threads
+Looker_Mixed (per entity): across threads
+Looker_Noisy (per entity): across threads
+Looker_Or (per entity): across threads
+Looker_Stays (per entity): across threads
+Looker_Tagged (per entity): across threads
+Looker_Then (per entity): across threads
+Looker_Under (per entity): across threads
+Looker_UnderOne (per entity): across threads
+Looker_Wrote (per entity): on one thread: it edits Mark through its World, on any entity, and what it reads of Mark reaches code that changes more than what it edits
+Mark_Tick (per entity): across threads

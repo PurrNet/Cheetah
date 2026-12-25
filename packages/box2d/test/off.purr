@@ -1,0 +1,89 @@
+using Box2D;
+
+// Bodies out of the world while their entity has Off (off_test.c): out, nothing moves them, no query finds them, what
+// touched them parts and their components say no speed, and a Target sent them is spent where they are; back where
+// their component says, awake and still, as Unity's 2D physics has them. Everything the game changes it changes at ticks of its own, so a match played again from a
+// snapshot does the same. An Off added or taken away in a tick is the next tick's, as any component is.
+scene Main { }
+
+singleton Offs
+{
+    Entity floor; // From -20 to 20 along x
+    Entity ball;  // No gravity, going 3 m/s along x: off from tick 11 to 20; put at (0, 5) and sent 2 m/s up at tick
+                  // 15, while it's out
+    Entity crate; // At rest on the floor: off from tick 41 to 45
+    Entity lift;  // Kinematic at (-15, 3): off from tick 31 to 35, sent to (-15, 4) by its Target at tick 32, while it's
+                  // out, and to (-15, 4) again at tick 38, back
+    Entity seen;  // What a ray down onto the crate meets after the step
+    int touched;  // Touches of the crate's that started, and that ended
+    int parted;
+    int tick;
+}
+
+component Ball { }
+component Crate { }
+component Lift { }
+
+event(EarlySpawned) Setup(with Main, mut Offs offs)
+{
+    offs.floor = Spawn(Body { type = BodyType.Static, position = float2(0, -0.5) }, Box { size = float2(40, 1) });
+    offs.ball = Spawn(Body { position = float2(-10, 5), gravityScale = 0, velocity = float2(3, 0) }, Circle { radius = 0.25 }, Ball);
+    offs.crate = Spawn(Body { position = float2(5, 0.5) }, Box, Crate);
+    offs.lift = Spawn(Body { type = BodyType.Kinematic, position = float2(-15, 3) }, Box, Target, Lift);
+}
+
+[Before(PhysicsStages.Step)]
+system Count(mut Offs offs)
+{
+    offs.tick += 1;
+}
+
+[Before(PhysicsStages.Step)]
+system TurnBall(Offs offs, mut Body body, with Ball)
+{
+    if (offs.tick == 10) this.Add(Off);
+    if (offs.tick == 20) this.Remove(Off);
+    // Put and sped while it's out, as a pool does before it turns one on: the speed is gone at the step
+    if (offs.tick == 15)
+    {
+        body.position = float2(0, 5);
+        body.velocity = float2(0, 2);
+    }
+}
+
+[Before(PhysicsStages.Step)]
+system TurnCrate(Offs offs, with Crate)
+{
+    if (offs.tick == 40) this.Add(Off);
+    if (offs.tick == 45) this.Remove(Off);
+}
+
+// Sent while it's out, as Unity's MovePosition of an object that's off: it stays where it is, and the target is spent
+[Before(PhysicsStages.Step)]
+system TurnLift(Offs offs, mut Target target, with Lift)
+{
+    if (offs.tick == 30) this.Add(Off);
+    if (offs.tick == 35) this.Remove(Off);
+    if (offs.tick == 32 || offs.tick == 38)
+    {
+        target.position = float2(-15, 4);
+        target.moves = true;
+    }
+}
+
+event(Touched touched) CrateTouched(with Crate, mut Offs offs)
+{
+    offs.touched += 1;
+}
+
+event(Parted parted) CrateParted(with Crate, mut Offs offs)
+{
+    offs.parted += 1;
+}
+
+// After the step, as a game's systems are unless they say
+system Look(mut Offs offs, Physics physics)
+{
+    offs.seen = default;
+    if (physics.Raycast(float2(5, 5), float2(5, -5), out var hit)) offs.seen = hit.entity;
+}

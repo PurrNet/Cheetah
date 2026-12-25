@@ -1,0 +1,28 @@
+== Herald ==
+once 140353488: Update, line 22, the event PurrShown_Game_string, a0 = "text 0"
+    Text.text = text 0
+once 243879448: Update, line 25, the event PurrShown_Game_string, a0 = "text 0"
+    Text.text = text 0
+once 1597299368: Update, line 27, the event PurrShown_Game_string, a0 = "text 0"
+    Text.text = text 0 fell
+once 1037688292: Update, line 33, the event PurrShown_Game_char, a0 = 'a'
+    Text.text = Signed a
+once 646543379: Announce, line 37, the event PurrShown_Game_string_bool_string, a0 = "text 0", a1 = false, a2 = "text 2"
+    Text.text = text 2 says text 0
+once 1842744609: Sign, line 40, the event PurrShown_Game_char_char_Inks, a0 = 'a', a1 = 'b', a2 = Gold
+    Text.text = abGold
+a line the class doesn't have
+    not played
+with no `log`
+    once 243879448: NullReferenceException at Herald.cs:25
+    once 1597299368: NullReferenceException at Herald.cs:27
+    once 1037688292: NullReferenceException at Herald.cs:33
+    once 646543379: NullReferenceException at Herald.cs:38
+    once 1842744609: NullReferenceException at Herald.cs:41
+with no `banner`
+    once 140353488: NullReferenceException at Herald.cs:22
+== Town, its static [ViewCall]s ==
+call 490727926: Cry, line 53, the event PurrShown_Game_string_int, a0 = "text 0", a1 = 101
+    (nothing)
+a call the class doesn't have
+    not played

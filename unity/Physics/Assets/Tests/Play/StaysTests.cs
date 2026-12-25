@@ -1,0 +1,106 @@
+// The Stays scene, played in Unity (Assets/Editor/StaysSetup.cs makes it): a
+// simulated class's OnCollisionStay and OnTriggerStay come as Unity's own beside them, each side counted in its own
+// steps (the simulation's ticks, PhysX's steps). Held the same: a collision's first Stay the step after its Enter, a
+// trigger's on its Enter's step, one a step a pair of colliders without a gap (two a step of the pair's two boxes),
+// and a trigger's every step after, its ball asleep or not. How many steps a resting body takes to sleep is the
+// solver's (PhysX about 15 steps at rest, Box3D half a second, 20 at 40 a second; measured in StaysMeasured), so the
+// crate's count of Stays is held to a range, from 5 to 40, and to no Stay once it sleeps, on both sides.
+// The scene is not in Build Settings, so it is opened by its path: an editor's test.
+
+#if UNITY_EDITOR
+using System;
+using System.Collections;
+using NUnit.Framework;
+using PurrNet.Cheetah.Unity;
+using UnityEditor.SceneManagement;
+using UnityEngine;
+using UnityEngine.SceneManagement;
+using UnityEngine.TestTools;
+using Object = UnityEngine.Object;
+
+namespace Yard.Tests
+{
+    public class StaysTests
+    {
+        const string Scene = "Assets/Scenes/Stays.unity";
+
+        PurrRunner runner;
+
+        [UnitySetUp]
+        public IEnumerator StartTheMatch()
+        {
+            yield return EditorSceneManager.LoadSceneAsyncInPlayMode(Scene, new LoadSceneParameters(LoadSceneMode.Single));
+            Assert.IsNotNull(GameObject.Find("StayCrate"), "the Stays scene has the crate (Assets/Editor/StaysSetup.cs)");
+            Assert.IsNull(Object.FindAnyObjectByType<PurrRunner>(), "the scene has no runner of its own");
+            Runners.Make();
+            runner = Object.FindAnyObjectByType<PurrRunner>();
+            Assert.IsTrue(runner.running, "the game started: Library/Purr has the build the run before this one made");
+        }
+
+        [UnityTearDown]
+        public IEnumerator EndTheMatch()
+        {
+            if (runner != null) Object.Destroy(runner.gameObject);
+            yield return null;
+        }
+
+        static IEnumerator Until(Func<bool> done, float seconds, string what)
+        {
+            var started = Time.realtimeSinceStartup;
+            while (!done())
+            {
+                if (Time.realtimeSinceStartup - started > seconds) Assert.Fail($"Waited {seconds} seconds for {what}");
+                yield return null;
+            }
+        }
+
+        static Stayer Simulated(string name) => GameObject.Find(name).GetComponent<Stayer>();
+        static UnityStayer Unitys(string name) => GameObject.Find("Unity" + name).GetComponent<UnityStayer>();
+
+        [UnityTest]
+        public IEnumerator AStayComesAsUnitysOwnDoes()
+        {
+            // Both sides 100 steps on: the crate long asleep, the ball in the zone too
+            yield return Until(() => GameObject.Find("StayCrate") != null && Simulated("StayCrate") != null && Simulated("StayCrate").ticks >= 100
+                                     && Unitys("StayCrate").ticks >= 100, 30, "a hundred steps of each side");
+            var crate = Simulated("StayCrate");
+            var unityCrate = Unitys("StayCrate");
+            var pair = Simulated("StayPair");
+            var unityPair = Unitys("StayPair");
+            var zone = Simulated("StayZone");
+            var unityZone = Unitys("StayZone");
+            Debug.Log($"[measured] crate: the simulation's Enter at {crate.enterAt}, Stays {crate.firstStay} to {crate.lastStay}, {crate.stays}; " +
+                      $"Unity's Enter at {unityCrate.enterAt}, Stays {unityCrate.firstStay} to {unityCrate.lastStay}, {unityCrate.stays}");
+            Debug.Log($"[measured] pair: the simulation's {pair.stays} Stays over {pair.staySteps} steps; Unity's {unityPair.stays} over {unityPair.staySteps}");
+            Debug.Log($"[measured] zone: the simulation's Enter at {zone.triggerEnterAt}, Stays {zone.triggerFirstStay} to {zone.triggerLastStay} of {zone.ticks}, {zone.triggerStays}; " +
+                      $"Unity's Enter at {unityZone.triggerEnterAt}, Stays {unityZone.triggerFirstStay} to {unityZone.triggerLastStay} of {unityZone.ticks}, {unityZone.triggerStays}");
+            foreach (var (side, enterAt, firstStay, lastStay, stays, ticks) in new[]
+                     {
+                         ("the simulation's", crate.enterAt, crate.firstStay, crate.lastStay, crate.stays, crate.ticks),
+                         ("Unity's", unityCrate.enterAt, unityCrate.firstStay, unityCrate.lastStay, unityCrate.stays, unityCrate.ticks),
+                     })
+            {
+                Assert.GreaterOrEqual(enterAt, 1, $"{side} crate landed");
+                Assert.AreEqual(enterAt + 1, firstStay, $"{side} crate's first Stay came the step after its Enter");
+                Assert.AreEqual(lastStay - firstStay + 1, stays, $"{side} crate's Stays came one a step, with no gap");
+                Assert.That(stays, Is.InRange(5, 40), $"{side} crate's Stays stopped as it slept");
+                Assert.Less(lastStay, ticks - 20, $"{side} crate heard no Stay once asleep");
+            }
+            Assert.AreEqual(2 * unityPair.staySteps, unityPair.stays, "Unity's pair heard two Stays a step, one of each box");
+            Assert.AreEqual(2 * pair.staySteps, pair.stays, "the simulation's pair heard two Stays a step, one of each box");
+            Assert.Greater(pair.staySteps, 0, "the simulation's pair heard its Stays");
+            foreach (var (side, enterAt, firstStay, lastStay, stays, ticks) in new[]
+                     {
+                         ("the simulation's", zone.triggerEnterAt, zone.triggerFirstStay, zone.triggerLastStay, zone.triggerStays, zone.ticks),
+                         ("Unity's", unityZone.triggerEnterAt, unityZone.triggerFirstStay, unityZone.triggerLastStay, unityZone.triggerStays, unityZone.ticks),
+                     })
+            {
+                Assert.GreaterOrEqual(enterAt, 1, $"{side} zone heard the ball come in");
+                Assert.AreEqual(enterAt, firstStay, $"{side} zone's first Stay came on its Enter's step");
+                Assert.AreEqual(ticks, lastStay, $"{side} zone heard a Stay the last step, the ball long asleep");
+                Assert.AreEqual(lastStay - firstStay + 1, stays, $"{side} zone's Stays came one a step");
+            }
+        }
+    }
+}
+#endif

@@ -1,0 +1,8 @@
+// expect: a data type can't have methods, only fields
+// expect: write a function that takes the row, like 'int Worth(Item row) { ... }'
+data Item
+{
+    int maxStack = 99;
+    int Worth() { return maxStack * 2; }
+}
+scene Main { }

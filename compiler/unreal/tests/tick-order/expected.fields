@@ -1,0 +1,2 @@
+animator	ADancer	state	Walk	-1	Order.h:43
+animator	ADancer	parameter	Go	Bool	Order.h:46

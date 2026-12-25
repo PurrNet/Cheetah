@@ -1,0 +1,645 @@
+#include "shared_api.h"
+
+#include <stdarg.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+const char *shared_language_name(const shared_language of)
+{
+    static const char *const names[SHARED_LANGUAGES] = {"C++", "GDScript", "TypeScript", "C#"};
+    return names[of];
+}
+
+const char *shared_format(const char *fmt, ...)
+{
+    va_list args, again;
+    va_start(args, fmt);
+    va_copy(again, args);
+    const int len = vsnprintf(NULL, 0, fmt, args);
+    va_end(args);
+    char *text = arena_alloc((size_t)len + 1);
+    vsnprintf(text, (size_t)len + 1, fmt, again);
+    va_end(again);
+    return text;
+}
+
+const char *shared_whole_name(const decl *d)
+{
+    return str_to_cstr(d->qualified.len ? d->qualified : d->name);
+}
+
+type shared_item(const type t, const int which)
+{
+    return type_inside(t, t.decl->fields.items[which].type);
+}
+
+bool shared_contains(const type t)
+{
+    return t.kind == TY_LIST || t.kind == TY_SET || t.kind == TY_MAP;
+}
+
+bool shared_is_function(const decl *d)
+{
+    return d->kind == DECL_FUNCTION || d->kind == DECL_GENERIC;
+}
+
+shared *shared_of(const shared_api *api, const decl *d)
+{
+    for (int i = 0; i < api->all.count; i++)
+        if (api->all.items[i].d == d) return &api->all.items[i];
+    return NULL;
+}
+
+// ---------------------------------------------------------------------------
+// What a language can't have
+
+bool shared_refuse(shared *s, const loc at, const char *why, const char *fix)
+{
+    if (!s->no.why) s->no = (shared_no){why, fix, at, false};
+    return false;
+}
+
+void shared_say_no(const decl *d, const shared_no *no, const bool warning)
+{
+    if (warning) diag_warning(no->at, "%s: %s", shared_whole_name(d), no->why);
+    else diag_error(no->at, "%s: %s", shared_whole_name(d), no->why);
+    diag_note("%s", no->fix);
+}
+
+shared_no shared_no_generic(const shared_language to, const decl *d)
+{
+    return (shared_no){shared_format("%s can't have a generic one", shared_language_name(to)), "share one of the type you need", d->at, false};
+}
+
+shared_no shared_no_method(const shared_language to, const decl *m)
+{
+    return (shared_no){shared_format("%s can't have the method '" STR_FMT "'", shared_language_name(to), STR_ARG(m->name)), "share a function that takes the value", m->at, false};
+}
+
+shared_no shared_no_twin(const shared_language to, const decl *d, const char *called)
+{
+    return (shared_no){shared_format("%s can't have two of the name '%s'", shared_language_name(to), called), "give each its own", d->at, false};
+}
+
+shared_no shared_no_beside(const shared_language to, const decl *d, const char *space)
+{
+    return (shared_no){shared_format("%s can't have it beside the namespace %s", shared_language_name(to), space), "rename one of them", d->at, false};
+}
+
+shared_no shared_no_word(const shared_language to, const loc at, const char *word)
+{
+    return (shared_no){shared_format("%s has '%s' for itself", shared_language_name(to), word), "rename it", at, false};
+}
+
+static bool refuse_as(shared *s, const shared_no no)
+{
+    return shared_refuse(s, no.at, no.why, no.fix);
+}
+
+bool shared_say(const shared_api *api)
+{
+    bool any = false;
+    for (int i = 0; i < api->all.count; i++) {
+        const shared *s = &api->all.items[i];
+        if (!s->no.why || s->no.follows) continue;
+        shared_say_no(s->d, &s->no, false);
+        any = true;
+    }
+    return any;
+}
+
+// ---------------------------------------------------------------------------
+// Names
+
+static bool listed(const char *const *words, const char *name)
+{
+    for (int i = 0; words[i]; i++)
+        if (strcmp(words[i], name) == 0) return true;
+    return false;
+}
+
+// C++'s words, and the macros of Unreal's own headers that a name can't be
+static const char *const cpp_words[] = {"alignas", "alignof", "and", "and_eq", "asm", "auto", "bitand", "bitor", "bool", "break", "case", "catch", "char",
+    "char8_t", "char16_t", "char32_t", "class", "compl", "concept", "const", "consteval", "constexpr", "constinit", "const_cast", "continue", "co_await",
+    "co_return", "co_yield", "decltype", "default", "delete", "do", "double", "dynamic_cast", "else", "enum", "explicit", "export", "extern", "false", "float",
+    "for", "friend", "goto", "if", "inline", "int", "long", "mutable", "namespace", "new", "noexcept", "not", "not_eq", "nullptr", "operator", "or", "or_eq",
+    "private", "protected", "public", "register", "reinterpret_cast", "requires", "return", "short", "signed", "sizeof", "static", "static_assert",
+    "static_cast", "struct", "switch", "template", "this", "thread_local", "throw", "true", "try", "typedef", "typeid", "typename", "union", "unsigned",
+    "using", "virtual", "void", "volatile", "wchar_t", "while", "xor", "xor_eq",
+    "int8", "int16", "int32", "int64", "uint8", "uint16", "uint32", "uint64", "TCHAR", "interface", "TEXT", "TRUE", "FALSE", "NULL", "IN", "OUT", "PI", "DELTA",
+    "HALF_PI", "TWO_PI", "INV_PI", "SMALL_NUMBER", "BIG_NUMBER", "EULERS_NUMBER", NULL};
+// ...and the namespaces Simulated.h has
+static const char *const cpp_spaces[] = {"Match", "Input", "Visibility", "Chunks", "Purr", "Stages", "Super", NULL};
+// GDScript's words. What Godot's classes are called, the plugin asks the editor it runs in (purr_shared.gd)
+static const char *const gdscript_words[] = {"and", "as", "assert", "await", "break", "breakpoint", "class", "class_name", "const", "continue", "elif", "else",
+    "enum", "extends", "false", "for", "func", "if", "in", "is", "match", "namespace", "not", "null", "or", "pass", "preload", "return", "self", "signal",
+    "static", "super", "trait", "true", "var", "void", "when", "while", "yield", "PI", "TAU", "INF", "NAN", "new", NULL};
+// ...and the types it has with no class of theirs
+static const char *const gdscript_types[] = {"bool", "int", "float", "String", "Vector2", "Vector2i", "Rect2", "Rect2i", "Vector3", "Vector3i", "Transform2D",
+    "Vector4", "Vector4i", "Plane", "Quaternion", "AABB", "Basis", "Transform3D", "Projection", "Color", "StringName", "NodePath", "RID", "Object", "Callable",
+    "Signal", "Dictionary", "Array", "PackedByteArray", "PackedInt32Array", "PackedInt64Array", "PackedFloat32Array", "PackedFloat64Array", "PackedStringArray",
+    "PackedVector2Array", "PackedVector3Array", "PackedColorArray", "PackedVector4Array", "Variant", NULL};
+static const char *const typescript_words[] = {"break", "case", "catch", "class", "const", "continue", "debugger", "default", "delete", "do", "else", "enum",
+    "export", "extends", "false", "finally", "for", "function", "if", "import", "in", "instanceof", "new", "null", "return", "super", "switch", "this", "throw",
+    "true", "try", "typeof", "var", "void", "while", "with", "implements", "interface", "let", "package", "private", "protected", "public", "static", "yield",
+    "await", "arguments", "eval", NULL};
+static const char *const typescript_types[] = {"any", "unknown", "never", "number", "bigint", "boolean", "string", "symbol", "object", "undefined", NULL};
+
+// What a name is of, for the names a language keeps for some alone
+typedef enum name_of { NAME_SPACE, NAME_TYPE, NAME_FUNCTION, NAME_INSIDE } name_of;
+
+static bool taken(const shared_language to, const char *name, const name_of of)
+{
+    switch (to) {
+    case SHARED_CPP: return listed(cpp_words, name) || (of == NAME_SPACE && listed(cpp_spaces, name));
+    case SHARED_GDSCRIPT: return listed(gdscript_words, name) || ((of == NAME_SPACE || of == NAME_TYPE) && listed(gdscript_types, name));
+    case SHARED_TYPESCRIPT: // A field and an enum's member can be a word: stats.new
+        return of == NAME_INSIDE ? strcmp(name, "constructor") == 0 : listed(typescript_words, name) || (of == NAME_TYPE && listed(typescript_types, name));
+    default: return false; // C#'s are written with an @ (csharp_data.h)
+    }
+}
+
+bool shared_name_free(const shared_api *api, const str name)
+{
+    return !taken(api->to, str_to_cstr(name), NAME_INSIDE);
+}
+
+bool shared_name_fits(const shared_api *api, shared *s, const loc at, const str name)
+{
+    return shared_name_free(api, name) || refuse_as(s, shared_no_word(api->to, at, str_to_cstr(name)));
+}
+
+static bool upper(const char c) { return c >= 'A' && c <= 'Z'; }
+static bool lower(const char c) { return c >= 'a' && c <= 'z'; }
+static bool digit(const char c) { return c >= '0' && c <= '9'; }
+
+// CalculateDamage as calculate_damage: String.to_snake_case, letter for letter, which GDScript's own style names a function by
+static const char *snake_case(const str name)
+{
+    sb out = {0};
+    for (int i = 0; i < name.len; i++) {
+        const char c = name.ptr[i], before = i ? name.ptr[i - 1] : '\0', after = i + 1 < name.len ? name.ptr[i + 1] : '\0';
+        const bool parts = (lower(before) && upper(c)) || ((upper(before) || digit(before)) && upper(c) && lower(after))
+            || (digit(before) && lower(c) && lower(after)) || ((upper(before) || lower(before)) && digit(c));
+        if (parts) sb_put(&out, "_");
+        const char put = upper(c) ? (char)(c - 'A' + 'a') : c;
+        sb_putn(&out, &put, 1);
+    }
+    return out.data ? out.data : "";
+}
+
+static const char *called(const shared_language to, const decl *d)
+{
+    if (!shared_is_function(d)) return str_to_cstr(d->name);
+    if (to == SHARED_GDSCRIPT) return snake_case(d->name);
+    char *name = str_to_cstr(d->name);
+    if (to == SHARED_TYPESCRIPT && upper(name[0])) name[0] = (char)(name[0] - 'A' + 'a');
+    return name;
+}
+
+// ---------------------------------------------------------------------------
+// The declarations
+
+static int space_at(shared_api *api, const decl *d)
+{
+    const str ns = d->unit->ns;
+    int at = 0;
+    while (at < api->spaces.count && !str_eq_c(ns, api->spaces.items[at].name)) at++;
+    if (at == api->spaces.count) vec_push(api->spaces, ((shared_space){.name = str_to_cstr(ns), .first = d}));
+    shared_space *in = &api->spaces.items[at];
+    if (!in->file && !d->unit->src->package) in->file = d->unit->src->path;
+    return at;
+}
+
+// It can't have it for where it is, which the first of its namespace says for all of them
+static void refuse_space(const shared_api *api, shared *s, const char *why, const char *fix)
+{
+    shared_refuse(s, s->d->at, why, fix);
+    for (const shared *other = api->all.items; other != s; other++) s->no.follows |= other->no.why && other->space < 0 && str_eq(other->d->unit->ns, s->d->unit->ns);
+    s->space = -1;
+}
+
+// Whether a file is named by each, the same one on Windows and macOS: Combat and combat. GDScript's is by the first name alone
+static bool same_file(const shared_language to, const char *a, const char *b)
+{
+    const char *end = to == SHARED_GDSCRIPT ? "." : "";
+    const size_t n = strcspn(a, end);
+    if (n != strcspn(b, end) || strncmp(a, b, n) == 0) return false;
+    for (size_t i = 0; i < n; i++)
+        if ((upper(a[i]) ? a[i] + 32 : a[i]) != (upper(b[i]) ? b[i] + 32 : b[i])) return false;
+    return true;
+}
+
+// Whether each name of its namespace is one the language leaves free, and its file one of its own
+static void check_space(const shared_api *api, shared *s)
+{
+    const char *whole = api->spaces.items[s->space].name;
+    for (int i = 0; i < s->space && (api->to == SHARED_CPP || api->to == SHARED_GDSCRIPT); i++) {
+        const char *other = api->spaces.items[i].name;
+        if (!same_file(api->to, whole, other)) continue;
+        refuse_space(api, s, shared_format("%s can't have the namespace %s beside %s, as their files have one name on Windows and macOS", shared_language_name(api->to), whole, other),
+            "rename one of them");
+        return;
+    }
+    for (const char *part = api->spaces.items[s->space].name; *part;) {
+        const char *dot = strchr(part, '.');
+        const char *one = str_to_cstr((str){part, dot ? (int)(dot - part) : (int)strlen(part)});
+        if (taken(api->to, one, NAME_SPACE)) {
+            refuse_space(api, s, shared_no_word(api->to, s->d->at, one).why, "rename the namespace");
+            return;
+        }
+        if (!dot) return;
+        part = dot + 1;
+    }
+}
+
+// Its method, or NULL for a type with fields alone
+static const decl *method_of(const decl *d)
+{
+    for (int i = 0; i < d->methods.count + d->generic_methods.count; i++) {
+        const decl *m = i < d->methods.count ? d->methods.items[i] : d->generic_methods.items[i - d->methods.count];
+        if (!m->builtin && !m->is_operator && !m->generic_of) return m;
+    }
+    return NULL;
+}
+
+static void check_shape(const shared_api *api, shared *s)
+{
+    const decl *d = s->d;
+    const char *language = shared_language_name(api->to);
+    if (s->space < 0) {
+        refuse_space(api, s, shared_format("%s can't have what is shared outside a namespace", language),
+            d->unit->src->graph_json ? "give the graph one: \"namespace\": \"Combat\"" : "write `namespace Combat;` at the top of the file");
+        return;
+    }
+    check_space(api, s);
+    if (d->kind == DECL_GENERIC || d->kind == DECL_GENERIC_STRUCT) {
+        refuse_as(s, shared_no_generic(api->to, d));
+        return;
+    }
+    if (api->to == SHARED_CPP && d->kind == DECL_COMPONENT) {
+        shared_refuse(s, d->at, "C++ can't have a component", "share a struct, which a component can have as its field");
+        return;
+    }
+    if (d->is_async || (d->kind == DECL_FUNCTION && d->fails.kind != TY_VOID && d->fails.kind != TY_ERROR)) {
+        shared_refuse(s, d->at, shared_format("%s can't have a function that %s", language, d->is_async ? "waits" : "fails"),
+            "share one that gives its value at once, and says in it what went wrong");
+        return;
+    }
+    const decl *m = api->to == SHARED_CPP || shared_is_function(d) || d->kind == DECL_ENUM ? NULL : method_of(d); // C++'s header says it where one is called
+    if (m) {
+        refuse_as(s, shared_no_method(api->to, m));
+        return;
+    }
+    if (taken(api->to, s->called, shared_is_function(d) ? NAME_FUNCTION : NAME_TYPE)) refuse_as(s, shared_no_word(api->to, d->at, s->called));
+}
+
+// The namespace that is called what `s` is, where the language has one of the two there. NULL for none
+static const shared_space *same_space(const shared_api *api, const shared *s)
+{
+    const char *whole = shared_format("%s.%s", api->spaces.items[s->space].name, s->called);
+    const size_t n = strlen(whole);
+    for (int i = 0; i < api->spaces.count; i++) {
+        const char *name = api->spaces.items[i].name;
+        if (strncmp(name, whole, n) == 0 && (!name[n] || name[n] == '.')) return &api->spaces.items[i];
+    }
+    if (api->to != SHARED_GDSCRIPT) return NULL;
+    for (const char *part = api->spaces.items[s->space].name; part; part = strchr(part, '.') ? strchr(part, '.') + 1 : NULL) { // A class in one of its name
+        const size_t len = strcspn(part, ".");
+        if (strlen(s->called) == len && strncmp(part, s->called, len) == 0) return &api->spaces.items[s->space];
+    }
+    return NULL;
+}
+
+// Two that the language would know by one name. One of them says so
+static void check_twins(shared_api *api, shared *s)
+{
+    for (int i = 0; &api->all.items[i] != s; i++) {
+        shared *other = &api->all.items[i];
+        const bool functions = shared_is_function(s->d) && shared_is_function(other->d);
+        if (other->space != s->space || strcmp(other->called, s->called) != 0 || (api->to == SHARED_CPP && !functions)) continue;
+        const bool said = other->no.why && !other->no.follows;
+        s->no = shared_no_twin(api->to, s->d, s->called);
+        s->no.follows = said;
+        if (other->no.why) return;
+        other->no = shared_no_twin(api->to, other->d, other->called);
+        other->no.follows = true;
+        return;
+    }
+}
+
+void shared_find(shared_api *api, const program *prog, const shared_language to)
+{
+    *api = (shared_api){.prog = prog, .to = to};
+    for (int i = 0; i < prog->decls.count; i++) {
+        const decl *d = prog->decls.items[i];
+        const bool generic = d->kind == DECL_GENERIC || d->kind == DECL_GENERIC_STRUCT;
+        if (!generic && d->kind != DECL_STRUCT && d->kind != DECL_ENUM && d->kind != DECL_COMPONENT && d->kind != DECL_FUNCTION) continue;
+        if (d->builtin || !d->unit || !d->unit->src || !d->unit->src->authored || d->is_operator || d->generic_of || d->is_scene || d->build_owner || d->callable
+            || d->generated_callable || d->is_extern) continue;
+        if (to == SHARED_CPP && d->kind == DECL_COMPONENT && !d->unit->ns.len) continue; // The game's own, which C++ has no name for
+        vec_push(api->all, ((shared){.d = d, .space = d->unit->ns.len ? space_at(api, d) : -1, .called = called(to, d)}));
+    }
+    for (int i = 0; i < api->all.count; i++) check_shape(api, &api->all.items[i]);
+    for (int i = 0; i < api->all.count; i++) {
+        shared *s = &api->all.items[i];
+        if (s->space < 0) continue;
+        check_twins(api, s);
+        const shared_space *space = to == SHARED_CPP && !shared_is_function(s->d) ? NULL : same_space(api, s);
+        if (space) refuse_as(s, shared_no_beside(to, s->d, space->name));
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Types
+
+typedef struct type_names {
+    type_kind kind;
+    const char *purr;
+    const char *in[SHARED_CSHARP]; // C#'s are csharp_data.h's. NULL where the language has none
+} type_names;
+
+// The page's own number types and vectors, by the names a page's code imports them by
+#define PAGE(name) "import(\"@purrnet/cheetah\")." name
+static const type_names known[] = {
+    {TY_BOOL, "bool", {"bool", "bool", "boolean"}},
+    {TY_INT, "int", {"int32", "int", PAGE("i32")}},
+    {TY_LONG, "long", {"int64", NULL, NULL}},
+    {TY_BYTE, "byte", {"uint8", NULL, NULL}},
+    {TY_FLOAT, "float", {"float", "float", PAGE("f32")}},
+    {TY_DOUBLE, "double", {"double", NULL, NULL}},
+    {TY_STRING, "string", {"FString", "String", "string"}},
+    {TY_FLOAT2, "float2", {"FVector2D", "Vector2", PAGE("Vec2")}},
+    {TY_FLOAT3, "float3", {"FVector", "Vector3", PAGE("Vec3")}},
+    {TY_FLOAT4, "float4", {"FVector4", "Vector4", "{ x: " PAGE("f32") "; y: " PAGE("f32") "; z: " PAGE("f32") "; w: " PAGE("f32") " }"}},
+    {TY_INT2, "int2", {"FIntPoint", "Vector2i", "{ x: " PAGE("i32") "; y: " PAGE("i32") " }"}},
+    {TY_INT3, "int3", {"FIntVector", "Vector3i", PAGE("Int3")}},
+    {TY_QUATERNION, "quaternion", {"FQuat", "Quaternion", PAGE("Quat")}},
+    {TY_COLOR, "Color", {NULL, "Color", "{ r: " PAGE("f32") "; g: " PAGE("f32") "; b: " PAGE("f32") "; a: " PAGE("f32") " }"}},
+    {TY_PLAYER, "PlayerID", {"FPlayerID", "int", PAGE("PlayerID")}},
+    {TY_ENTITY, "Entity", {"ASimulatedActor*", "Node", NULL}},
+};
+#undef PAGE
+
+const char *shared_type_name(const shared_api *api, const decl *d)
+{
+    if (api->to != SHARED_CPP) return shared_whole_name(d);
+    sb name = {0};
+    sb_put(&name, d->kind == DECL_ENUM ? "E" : "F"); // Combat.Stats is FCombatStats, and Combat.Rules.Kind ECombatRulesKind
+    for (int i = 0; i < d->unit->ns.len; i++)
+        if (d->unit->ns.ptr[i] != '.') sb_putn(&name, &d->unit->ns.ptr[i], 1);
+    sb_putn(&name, d->name.ptr, (size_t)d->name.len);
+    return name.data;
+}
+
+static void uses(shared_api *api, const int from, const int space)
+{
+    if (from < 0 || space == from) return;
+    shared_space *in = &api->spaces.items[from];
+    for (int i = 0; i < in->uses.count; i++)
+        if (in->uses.items[i] == space) return;
+    vec_push(in->uses, space);
+}
+
+static bool is_key(const shared_language to, const type t)
+{
+    switch (t.kind) {
+    case TY_INT: case TY_STRING: case TY_PLAYER: case TY_ENTITY: case TY_ENUM: return true;
+    case TY_INT2: case TY_INT3: return to != SHARED_TYPESCRIPT; // A page's Map would tell two of them with the same numbers apart
+    default: return to == SHARED_CPP && t.kind != TY_STRUCT && t.kind != TY_BOOL;
+    }
+}
+
+// `within`: it's an item of a container, which none of them has another container in
+static const char *type_in(shared_api *api, const int from, const type t, const bool within, const bool lowered)
+{
+    if (lowered && (t.kind == TY_PLAYER || (t.kind == TY_ENTITY && !t.of))) return t.kind == TY_PLAYER ? "PlayerID" : "Entity";
+    for (size_t i = 0; i < sizeof known / sizeof *known; i++)
+        if (t.kind == known[i].kind && !(t.kind == TY_ENTITY && t.of)) return known[i].in[api->to];
+    if (t.decl && (t.kind == TY_STRUCT || t.kind == TY_ENUM || (t.kind == TY_COMPONENT && api->to != SHARED_CPP))) {
+        const shared *s = shared_of(api, t.decl);
+        if (!s || s->no.why) return NULL;
+        uses(api, from, s->space);
+        return shared_type_name(api, t.decl);
+    }
+    if (within || !shared_contains(t)) return NULL;
+    const type first = shared_item(t, 0);
+    const char *one = type_in(api, from, first, true, lowered);
+    if (!one || (t.kind != TY_LIST && !is_key(api->to, first))) return NULL;
+    static const char *const lists[] = {"TArray<%s>", "Array[%s]", "%s[]"}, *const sets[] = {"TSet<%s>", NULL, "Set<%s>"},
+        *const maps[] = {"TMap<%s, %s>", "Dictionary[%s, %s]", "Map<%s, %s>"};
+    if (t.kind == TY_MAP) {
+        const char *two = type_in(api, from, shared_item(t, 1), true, lowered);
+        return two ? shared_format(maps[api->to], one, two) : NULL;
+    }
+    const char *form = t.kind == TY_SET ? sets[api->to] : lists[api->to];
+    return form ? shared_format(form, one) : NULL;
+}
+
+const char *shared_type(shared_api *api, const int from, const type t)
+{
+    return type_in(api, from, t, false, false);
+}
+
+const char *shared_type_lowered(shared_api *api, const int from, const type t)
+{
+    return type_in(api, from, t, false, true);
+}
+
+// Whether it's one of a project's own that the language can't have, or holds one: what is said of that one is enough
+static bool follows(const shared_api *api, const type t)
+{
+    if (shared_contains(t)) return follows(api, shared_item(t, 0)) || (t.kind == TY_MAP && follows(api, shared_item(t, 1)));
+    const shared *s = t.decl ? shared_of(api, t.decl) : NULL;
+    return s && s->no.why;
+}
+
+shared_no shared_no_type(const shared_language to, const loc at, const char *what, const type t)
+{
+    const char *name = type_name(t);
+    const char *why = shared_format("%s can't have %s, %s %s", shared_language_name(to), what, strchr("aeiouAEIO", *name) ? "an" : "a", name);
+    sb fix = {0};
+    if (to != SHARED_CSHARP && shared_contains(t) && (shared_contains(shared_item(t, 0)) || (t.kind == TY_MAP && shared_contains(shared_item(t, 1)))))
+        sb_put(&fix, "put the inner one in a struct, and hold those");
+    else if (t.kind == TY_MAP && to != SHARED_CPP && to != SHARED_CSHARP && !is_key(to, shared_item(t, 0)))
+        sb_printf(&fix, "key it by an int, a string, %sa PlayerID or an enum", to == SHARED_TYPESCRIPT ? "" : "an int2, an int3, ");
+    else {
+        sb_put(&fix, "use ");
+        for (size_t i = 0; i < sizeof known / sizeof *known; i++)
+            if (to == SHARED_CSHARP || known[i].in[to]) sb_printf(&fix, "%s, ", known[i].purr);
+        sb_printf(&fix, "a shared struct or enum, or a List%s of them", to == SHARED_GDSCRIPT ? " or Map" : ", Set or Map");
+    }
+    return (shared_no){why, fix.data, at, false};
+}
+
+bool shared_refuse_type(const shared_api *api, shared *s, const loc at, const char *what, const type t)
+{
+    if (s->no.why) return false;
+    s->no = shared_no_type(api->to, at, what, t);
+    s->no.follows = follows(api, t);
+    return false;
+}
+
+// ---------------------------------------------------------------------------
+// Constants
+
+int shared_parts(const type_kind kind)
+{
+    switch (kind) {
+    case TY_FLOAT2: case TY_INT2: return 2;
+    case TY_FLOAT3: case TY_INT3: return 3;
+    case TY_FLOAT4: case TY_QUATERNION: case TY_COLOR: return 4;
+    default: return 1;
+    }
+}
+
+bool shared_whole_parts(const type_kind kind)
+{
+    return kind == TY_INT2 || kind == TY_INT3;
+}
+
+typedef struct number {
+    bool whole, single; // An int's, and a float's: neither for a double
+    int64_t i;
+    double r;
+} number;
+
+static number real(const double r, const bool single)
+{
+    return (number){.single = single, .r = single ? (double)(float)r : r};
+}
+
+static double as_real(const number n)
+{
+    return n.whole ? (double)n.i : n.r;
+}
+
+// A constant's number, as the game works it out: a float's in single precision
+static bool number_of(const expr *e, number *out, const int depth)
+{
+    if (!e || depth > 64) return false;
+    const decl *constant = (e->kind == E_NAME || e->kind == E_MEMBER) && e->bind == BIND_CONST ? e->constant : NULL;
+    if (constant) {
+        if (constant->build_fn || constant->is_tweak || !number_of(constant->value, out, depth + 1)) return false;
+        if (constant->return_type.kind == TY_FLOAT || constant->return_type.kind == TY_DOUBLE) *out = real(as_real(*out), constant->return_type.kind == TY_FLOAT);
+        return true;
+    }
+    number a, b;
+    switch (e->kind) {
+    case E_INT:
+        *out = (number){.whole = true, .i = e->int_value};
+        return true;
+    case E_FLOAT: {
+        if (e->is_degrees) {
+            *out = real((double)e->float_value, true);
+            return true;
+        }
+        char digits[80];
+        int n = 0;
+        for (int i = 0; i < e->text.len && n + 1 < (int)sizeof digits; i++)
+            if (e->text.ptr[i] != '_') digits[n++] = e->text.ptr[i];
+        digits[n] = '\0';
+        *out = e->is_double ? real(strtod(digits, NULL), false) : (number){.single = true, .r = (double)strtof(digits, NULL)};
+        return true;
+    }
+    case E_UNARY:
+        if ((e->op != T_MINUS && e->op != T_PLUS) || !number_of(e->lhs, &a, depth + 1)) return false;
+        if (e->op == T_MINUS) a.i = -a.i, a.r = -a.r;
+        *out = a;
+        return true;
+    case E_BINARY:
+        if (!number_of(e->lhs, &a, depth + 1) || !number_of(e->rhs, &b, depth + 1)) return false;
+        if (a.whole && b.whole) {
+            if (llabs(a.i) > INT32_MAX || llabs(b.i) > INT32_MAX) return false; // So that none of these passes a long
+            if ((e->op == T_SLASH || e->op == T_PERCENT) && !b.i) return false;
+            const int64_t i = e->op == T_PLUS ? a.i + b.i : e->op == T_MINUS ? a.i - b.i : e->op == T_STAR ? a.i * b.i : e->op == T_SLASH ? a.i / b.i
+                            : e->op == T_PERCENT ? a.i % b.i : INT64_MAX;
+            *out = (number){.whole = true, .i = i};
+            return i != INT64_MAX;
+        }
+        {
+            const bool single = (a.whole || a.single) && (b.whole || b.single);
+            const double l = single ? (double)(float)as_real(a) : as_real(a), r = single ? (double)(float)as_real(b) : as_real(b);
+            if ((e->op != T_PLUS && e->op != T_MINUS && e->op != T_STAR && e->op != T_SLASH) || (e->op == T_SLASH && r == 0)) return false;
+            *out = real(e->op == T_PLUS ? l + r : e->op == T_MINUS ? l - r : e->op == T_STAR ? l * r : l / r, single);
+        }
+        return true;
+    default:
+        return false;
+    }
+}
+
+// The numbers of a vector's, a quaternion's or a color's constant into `out`, from its place `*at` on
+static bool parts_of(const expr *e, const type_kind kind, double out[4], int *at, const int depth)
+{
+    if (!e || depth > 64) return false;
+    const int count = shared_parts(kind);
+    const decl *constant = (e->kind == E_NAME || e->kind == E_MEMBER) && e->bind == BIND_CONST ? e->constant : NULL;
+    if (constant) return !constant->build_fn && !constant->is_tweak && parts_of(constant->value, constant->return_type.kind == TY_ERROR ? kind : constant->return_type.kind, out, at, depth + 1);
+    if (count == 1) {
+        number n;
+        if (*at >= 4 || !number_of(e, &n, depth + 1)) return false;
+        out[(*at)++] = as_real(n);
+        return true;
+    }
+    const int from = *at;
+    if (from + count > 4) return false;
+    if (e->kind == E_MEMBER && e->object && e->object->kind == E_NAME && str_eq_c(e->object->name, "quaternion") && str_eq_c(e->member, "identity")) {
+        for (int i = 0; i < 4; i++) out[(*at)++] = i == 3;
+        return true;
+    }
+    if (e->kind == E_UNARY && e->op == T_MINUS && kind != TY_QUATERNION) {
+        if (!parts_of(e->lhs, kind, out, at, depth + 1)) return false;
+        for (int i = from; i < *at; i++) out[i] = -out[i];
+        return true;
+    }
+    if (e->kind != E_CALL || e->call != CALL_CONSTRUCT || (e->ctor != CTOR_COMPONENTS && e->ctor != CTOR_SPLAT && e->ctor != CTOR_COLOR)) return false;
+    for (int i = 0; i < e->args.count; i++)
+        if (!parts_of(e->args.items[i], e->args.items[i]->type.kind, out, at, depth + 1)) return false;
+    if (e->ctor == CTOR_SPLAT)
+        while (*at < from + count) out[*at] = out[from], ++*at;
+    if (e->ctor == CTOR_COLOR && *at == from + 3) out[(*at)++] = 1;
+    return *at == from + count;
+}
+
+shared_value shared_value_of(const expr *e, const type t)
+{
+    if (!e || e->kind == E_DEFAULT || e->kind == E_NULL || (e->kind == E_LIST && !e->args.count) || (e->kind == E_LITERAL && !e->inits.count))
+        return (shared_value){.kind = SHARED_ZERO};
+    shared_value v = {0};
+    if (shared_parts(t.kind) > 1) {
+        int at = 0;
+        if (parts_of(e, t.kind, v.parts, &at, 0)) v.kind = SHARED_PARTS;
+        return v;
+    }
+    const decl *constant = (e->kind == E_NAME || e->kind == E_MEMBER) && e->bind == BIND_CONST ? e->constant : NULL;
+    number n;
+    switch (t.kind) {
+    case TY_INT: case TY_LONG: case TY_BYTE:
+        if (!number_of(e, &n, 0) || !n.whole) return v;
+        if ((t.kind == TY_INT && n.i != (int32_t)n.i) || (t.kind == TY_BYTE && n.i != (uint8_t)n.i)) return v;
+        v.kind = SHARED_WHOLE;
+        v.whole = n.i;
+        return v;
+    case TY_FLOAT: case TY_DOUBLE:
+        if (!number_of(e, &n, 0)) return v;
+        v.real = real(as_real(n), t.kind == TY_FLOAT).r;
+        if (v.real - v.real == 0) v.kind = SHARED_REAL; // Not past a float's end, which nothing writes as a number
+        return v;
+    default:
+        break;
+    }
+    if (constant) return constant->build_fn || constant->is_tweak ? v : shared_value_of(constant->value, t);
+    if (t.kind == TY_BOOL && e->kind == E_BOOL) {
+        v.kind = SHARED_BOOL;
+        v.truth = e->bool_value;
+    } else if (t.kind == TY_STRING && e->kind == E_STRING) {
+        v.kind = SHARED_TEXT;
+        v.text = e->text;
+    } else if (t.kind == TY_ENUM && e->kind == E_MEMBER && e->enum_member) {
+        v.kind = SHARED_MEMBER;
+        v.member = e->enum_member;
+    }
+    return v;
+}

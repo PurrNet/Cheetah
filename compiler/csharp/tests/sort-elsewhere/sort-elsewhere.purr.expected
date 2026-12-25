@@ -1,0 +1,34 @@
+scene Main { }
+
+event(EarlySpawned) Game_Setup(with Main)
+{
+    Spawn(Ladder);
+}
+
+component Ladder
+{
+    List<int> scores = [];
+    int highest;
+    int lowest;
+}
+
+[Tick]
+system Ladder_Rank(mut Ladder ladder)
+{
+    ladder.scores.Sort(a, b)
+    {
+        return Orders_HighestFirst(a, b) < 0;
+    }
+    ladder.highest = ladder.scores.count > 0 ? ladder.scores[0] : 0;
+    ladder.scores.Sort(a2, b2)
+    {
+        return a2 < b2;
+    }
+    ladder.lowest = ladder.scores.count > 0 ? ladder.scores[0] : 0;
+}
+
+int Orders_HighestFirst(int a, int b)
+{
+    int highest = (b < a ? -1 : b > a ? 1 : 0);
+    return highest;
+}

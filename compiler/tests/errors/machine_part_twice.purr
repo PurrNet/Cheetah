@@ -1,0 +1,4 @@
+// expect: this state has its enter already
+component Guard { int mode; }
+system Modes(mut Guard guard, Time time) { machine (guard.machine, guard.mode, time.tick) { case 1: enter F(); enter G(); } }
+scene Main { }

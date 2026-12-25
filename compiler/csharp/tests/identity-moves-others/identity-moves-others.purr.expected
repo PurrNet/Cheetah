@@ -1,0 +1,242 @@
+settings
+{
+    title = "Another object's Rigidbody sent to a place and held, run";
+    tickRate = 50;
+    maxPlayers = 1;
+}
+
+component Ball
+{
+    int ticks;
+}
+
+[Tick]
+[FixedStep]
+system Ball_FixedUpdate(mut Ball ball, mut World world)
+{
+    ball.ticks += 1;
+    if (ball.ticks == 5 && (world.Has<Box3D.Body>(this) && !world.Has<Box3D.ColliderOnly>(this)))
+    {
+        var rotation = quaternion.Euler(float3(0, 36, 0) * 0.017453292);
+        world.Edit<Box3D.Target>(this, target)
+        {
+            UnityMoveRotation(target, rotation);
+        }
+    }
+    if (ball.ticks < 50) return;
+    if (ball.ticks == 50)
+    {
+        if (world.Has<Box3D.Body>(this) && !world.Has<Box3D.ColliderOnly>(this))
+        {
+            world.Edit<Box3D.Target>(this, target)
+            {
+                UnityMovePosition(target, float3(4, 0.25, 0));
+            }
+            world.Edit<Box3D.BodySettings>(this, bodySettings)
+            {
+                UnityConstrain(bodySettings, 4);
+            }
+        }
+    }
+}
+
+component Lever
+{
+    int ticks;
+    Entity<Slab> slab;
+    Entity<Ball> ball;
+    int was;
+    int now;
+    bool frozen;
+    Entity<Box3D.Body> lift;
+}
+
+[Tick]
+[FixedStep]
+system Lever_FixedUpdate(mut Lever lever, mut World world)
+{
+    lever.ticks += 1;
+    if (!world.Has<Box3D.Body>(lever.lift) && world.Has<Slab>(lever.slab)) lever.lift = UnityRigidbodyOn(world, lever.slab);
+    if (lever.ticks >= 10 && lever.ticks < 20 && world.Has<Box3D.Body>(lever.lift))
+    {
+        var liftBody = world.Get<Box3D.Body>(lever.lift);
+        world.Edit<Box3D.Target>(lever.lift, target)
+        {
+            UnityMovePosition(target, liftBody.position + float3(0, 1, 0) * 0.05);
+        }
+    }
+}
+
+[Tick]
+system Lever_Throw(Lever lever, mut World world)
+{
+    if (lever.ticks != 30 || !world.Has<Ball>(lever.ball)) return;
+    var rotation = quaternion.Euler(float3(0, 90, 0) * 0.017453292);
+    var hasPurrRigidbody = world.Has<Box3D.Body>(UnityRigidbodyOn(world, lever.ball));
+    world.Edit<Box3D.Target>(Maybe(UnityRigidbodyOn(world, lever.ball)), target)
+    {
+        if (hasPurrRigidbody) UnityMove(target, float3(4, 1.25, 0), rotation);
+    }
+}
+
+[Tick]
+system Lever_Hold(mut Lever lever, Box3D.Physics physics, mut World world)
+{
+    if (lever.ticks != 2 && lever.ticks != 40) return;
+    foreach (var found in UnityOverlapSphere(physics, float3(0, 5, 8), 0.1, -1, true))
+    {
+        var held = UnityRigidbody(world, found);
+        if (!world.Has<Box3D.Body>(held)) continue;
+        if (lever.ticks == 2)
+        {
+            lever.was = UnityConstraints(world.Get<Box3D.BodySettings>(held));
+            world.Edit<Box3D.BodySettings>(held, bodySettings)
+            {
+                UnityConstrain(bodySettings, 14);
+                UnityConstrain(bodySettings, UnityConstraints(bodySettings) | (16));
+            }
+        }
+        else
+        {
+            lever.now = UnityConstraints(world.Get<Box3D.BodySettings>(held));
+            world.Edit<Box3D.BodySettings>(held, bodySettings)
+            {
+                UnityConstrain(bodySettings, UnityConstraints(bodySettings) & (~14));
+                UnityFreezeRotation(bodySettings, true);
+            }
+        }
+    }
+}
+
+[Tick]
+system Lever_Look(mut Lever lever, Box3D.Physics physics, World world)
+{
+    if (lever.ticks != 45) return;
+    foreach (var found in UnityOverlapSphere(physics, float3(0, 5, 8), 1.0, -1, true))
+    {
+        var seen = UnityRigidbody(world, found);
+        if (world.Has<Box3D.Body>(seen)) lever.frozen = (world.Get<Box3D.BodySettings>(seen).lockRotationX && world.Get<Box3D.BodySettings>(seen).lockRotationY && world.Get<Box3D.BodySettings>(seen).lockRotationZ);
+    }
+}
+
+scene Main { }
+
+component Crate { }
+
+event(EarlySpawned) Rules_Setup(with Main)
+{
+    var slab = Spawn(Slab, Box3D.Body { type = Box3D.BodyType.Kinematic, position = float3(-4, 1, 0) }, Box3D.Box { size = float3(2, 0.2, 2) }, Box3D.Target, Box3D.BodySettings);
+    var ball = Spawn(Ball, Box3D.Body { type = Box3D.BodyType.Kinematic, position = float3(4, 0.25, 0) }, Box3D.Sphere { radius = 0.25 }, Box3D.Target, Box3D.BodySettings);
+    Spawn(Crate, Box3D.Body { type = Box3D.BodyType.Dynamic, position = float3(0, 5, 8) }, Box3D.Box, Box3D.Target, Box3D.BodySettings);
+    Spawn(Lever { slab = slab, ball = ball });
+}
+
+component Slab { }
+
+// Unity's Rigidbody.constraints, set: the body's locks of the world's axes, Freeze Position X (2), Y (4) and Z (8),
+// and Freeze Rotation X (16), Y (32) and Z (64), as the build bakes the Inspector's. Any other bit is none of them.
+void UnityConstrain(mut Box3D.BodySettings settings, int constraints)
+{
+    settings.lockPositionX = (constraints & 2) != 0;
+    settings.lockPositionY = (constraints & 4) != 0;
+    settings.lockPositionZ = (constraints & 8) != 0;
+    settings.lockRotationX = (constraints & 16) != 0;
+    settings.lockRotationY = (constraints & 32) != 0;
+    settings.lockRotationZ = (constraints & 64) != 0;
+}
+
+// ...and the body's locks as Unity's Rigidbody.constraints.
+int UnityConstraints(Box3D.BodySettings settings)
+{
+    mut int constraints = 0;
+    if (settings.lockPositionX) constraints |= 2;
+    if (settings.lockPositionY) constraints |= 4;
+    if (settings.lockPositionZ) constraints |= 8;
+    if (settings.lockRotationX) constraints |= 16;
+    if (settings.lockRotationY) constraints |= 32;
+    if (settings.lockRotationZ) constraints |= 64;
+    return constraints;
+}
+
+// Unity's Rigidbody.freezeRotation, set: Freeze Rotation on each axis, or off on each, the position's locks as
+// they were.
+void UnityFreezeRotation(mut Box3D.BodySettings settings, bool frozen)
+{
+    settings.lockRotationX = frozen;
+    settings.lockRotationY = frozen;
+    settings.lockRotationZ = frozen;
+}
+
+// Unity's Rigidbody.Move: both
+void UnityMove(mut Box3D.Target target, float3 position, quaternion rotation)
+{
+    target.position = position;
+    target.rotation = rotation;
+    target.moves = true;
+    target.turns = true;
+}
+
+// Unity's Rigidbody.MovePosition: where the body is to be after the next step (Box3D.Target), which takes a
+// kinematic one there over the step and puts any other there as it starts
+void UnityMovePosition(mut Box3D.Target target, float3 position)
+{
+    target.position = position;
+    target.moves = true;
+}
+
+// Unity's Rigidbody.MoveRotation: how the body is to be turned after the next step, the same way
+void UnityMoveRotation(mut Box3D.Target target, quaternion rotation)
+{
+    target.rotation = rotation;
+    target.turns = true;
+}
+
+// Unity's Physics.OverlapSphere: the entities of the colliders in the sphere or touching it (a child collider's own), each
+// once, in the order the package keeps them.
+List<Entity> UnityOverlapSphere(Box3D.Physics physics, float3 position, float radius, int layers, bool triggers)
+{
+    physics.OverlapParts(Box3D.Sphere { radius = radius }, position, quaternion.identity, out var found, triggers, UnityQueryFilter(layers));
+    return found;
+}
+
+// Unity's layers as the package's filter: a collider is met where its layer's bit is in the mask.
+Box3D.QueryFilter UnityQueryFilter(int layers)
+{
+    return Box3D.QueryFilter { category = -1, mask = long(layers) };
+}
+
+// Unity's Ray: where it starts, and its direction, one long.
+struct UnityRay
+{
+    float3 origin;
+    float3 direction;
+}
+
+// Unity's RaycastHit: the entity of the body met (`transform`), that of its collider (`collider`: a part's,
+// or the body's own), where, the surface there, and how far the query went.
+struct UnityRaycastHit
+{
+    Entity entity;
+    Entity part;
+    float3 point;
+    float3 normal;
+    float distance;
+}
+
+// Unity's Rigidbody of a collider (Collider.attachedRigidbody, Collision.rigidbody, RaycastHit.rigidbody): the
+// entity of the body the collider is on, its own or, for a part, the body's, where that body moves; none for
+// scenery, which has no Rigidbody.
+Entity<Box3D.Body> UnityRigidbody(World world, Entity collider)
+{
+    if (world.TryGet<Box3D.Part>(collider, out var part)) return UnityRigidbodyOn(world, part.of);
+    return UnityRigidbodyOn(world, collider);
+}
+
+// Unity's GetComponent<Rigidbody>() of an object: its entity, where it has a body that moves (dynamic or kinematic,
+// as a Rigidbody is), and none where it has none, is scenery or is a character (a CharacterController's own body).
+Entity<Box3D.Body> UnityRigidbodyOn(World world, Entity entity)
+{
+    if (world.TryGet<Box3D.Body>(entity, out var body) && body.type != Box3D.BodyType.Static && !world.Has<Box3D.CharacterController>(entity))
+        return Entity<Box3D.Body>(entity);
+    return default;
+}

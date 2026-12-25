@@ -1,0 +1,114 @@
+// Colliders on bones: a shape on a body, its own or a Part's, that goes where a bone of an Animated's goes, or a body of
+// its own that does. It's put there after each step of the animator and before the physics', so what the tick hits is
+// the pose it played.
+//
+// In games that have Box3D too.
+
+#if PACKAGE_BOX3D
+namespace Animator;
+
+// What of its entity follows the bone: one of its shapes, or its whole body, where a host's colliders are bodies of
+// their own (Godot's under a BoneAttachment3D). A HullCollider beside another shape follows with it
+enum BoneShape { Box, Sphere, Capsule, Hull, Body }
+
+// `at`, `turn` and `scale` are the animator's object on the body the shape is on. `center` and `axis` are the shape in
+// the bone's frame, `size` its size where the scene has it (a box's; a sphere's radius; a capsule's radius and height),
+// and `rest` the bone's scale in the model there, which the pose's grows it from. A hull is cooked in the bone's frame
+// as it is there, and has none of the three. For a whole body, `at`, `turn` and `scale` are the bones' model on the
+// animator's object, wherever that is, and `center` and `axis` the body in the bone's frame; it grows by nothing.
+component OnBone
+{
+    Entity animated;
+    int bone;
+    BoneShape shape;
+    float3 at;
+    quaternion turn = quaternion.identity;
+    float3 scale = float3(1);
+    float3 center;
+    quaternion axis = quaternion.identity;
+    float3 size;
+    float3 rest = float3(1);
+}
+
+// How much a bone's scale grows a shape along each of the shape's own axes (`axis`, its turn in the bone's frame)
+float3 BoneGrown(float3 grow, quaternion axis)
+{
+    if (grow == float3(1)) return float3(1);
+    return float3(Math.Length(grow * Math.Rotate(axis, float3(1, 0, 0))), Math.Length(grow * Math.Rotate(axis, float3(0, 1, 0))),
+        Math.Length(grow * Math.Rotate(axis, float3(0, 0, 1))));
+}
+
+// The shape's center on its body
+float3 BonePlaced(OnBone on, BonePose pose)
+{
+    return on.at + Math.Rotate(on.turn, on.scale * pose.position) + Math.Rotate(Math.Mul(on.turn, pose.rotation), pose.scale / on.rest * on.center);
+}
+
+// ...and its turn there
+quaternion BoneTurned(OnBone on, BonePose pose)
+{
+    return Math.Normalize(Math.Mul(Math.Mul(on.turn, pose.rotation), on.axis));
+}
+
+[After(AnimatorStages.Step), Before(Box3D.PhysicsStages.Step)]
+system FollowBonesBox(OnBone on, mut Box3D.Box shape, World world)
+{
+    if (on.shape != BoneShape.Box || !world.TryGet<Animated>(on.animated, out var a)) return;
+    var pose = ModelPose(a, on.bone);
+    shape.offset = BonePlaced(on, pose);
+    shape.rotation = BoneTurned(on, pose);
+    shape.size = on.size * BoneGrown(pose.scale / on.rest, on.axis);
+}
+
+[After(AnimatorStages.Step), Before(Box3D.PhysicsStages.Step)]
+system FollowBonesSphere(OnBone on, mut Box3D.Sphere shape, World world)
+{
+    if (on.shape != BoneShape.Sphere || !world.TryGet<Animated>(on.animated, out var a)) return;
+    var pose = ModelPose(a, on.bone);
+    var grow = Math.Abs(pose.scale / on.rest);
+    shape.offset = BonePlaced(on, pose);
+    shape.radius = on.size.x * Math.Max(grow.x, Math.Max(grow.y, grow.z));
+}
+
+[After(AnimatorStages.Step), Before(Box3D.PhysicsStages.Step)]
+system FollowBonesCapsule(OnBone on, mut Box3D.Capsule shape, World world)
+{
+    if (on.shape != BoneShape.Capsule || !world.TryGet<Animated>(on.animated, out var a)) return;
+    var pose = ModelPose(a, on.bone);
+    var grow = BoneGrown(pose.scale / on.rest, on.axis);
+    shape.offset = BonePlaced(on, pose);
+    shape.rotation = BoneTurned(on, pose);
+    shape.radius = on.size.x * Math.Max(grow.x, grow.z);
+    shape.height = Math.Max(on.size.y * grow.y, 2 * shape.radius);
+}
+
+// A hull's, moved where the bone is as a whole (HullCollider's move), which cooks nothing
+[After(AnimatorStages.Step), Before(Box3D.PhysicsStages.Step)]
+system FollowBonesHull(OnBone on, mut Box3D.HullCollider shape, World world)
+{
+    if (on.shape == BoneShape.Body || !world.TryGet<Animated>(on.animated, out var a)) return;
+    var pose = ModelPose(a, on.bone);
+    shape.moveOffset = on.at + Math.Rotate(on.turn, on.scale * pose.position);
+    shape.moveRotation = Math.Normalize(Math.Mul(on.turn, pose.rotation));
+    shape.moveScale = pose.scale / on.rest;
+}
+
+// A whole body, whose animator's object is where root motion took it
+[After(AnimatorStages.Step), Before(Box3D.PhysicsStages.Step)]
+system FollowBonesBody(OnBone on, mut Box3D.Body body, World world)
+{
+    if (on.shape != BoneShape.Body || !world.TryGet<Animated>(on.animated, out var a)) return;
+    var pose = ModelPose(a, on.bone);
+    var at = BonePlaced(on, pose);
+    var turn = BoneTurned(on, pose);
+    if (world.TryGet<Box3D.Body>(on.animated, out var under))
+    {
+        body.position = under.position + Math.Rotate(under.rotation, at);
+        body.rotation = Math.Normalize(Math.Mul(under.rotation, turn));
+        return;
+    }
+    var place = world.LocalToWorld(on.animated);
+    body.position = Math.Transform(place, at);
+    body.rotation = Math.Normalize(Math.Mul(quaternion(float3x3(Math.Normalize(place.c0.xyz), Math.Normalize(place.c1.xyz), Math.Normalize(place.c2.xyz))), turn));
+}
+#endif

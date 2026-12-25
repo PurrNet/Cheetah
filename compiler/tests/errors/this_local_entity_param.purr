@@ -1,0 +1,7 @@
+// expect: a view can't take its entity as a parameter: use 'this'
+component Spark { int framesLeft; }
+scene Main { }
+view Fade(LocalEntity spark, with local Spark)
+{
+    spark.Destroy();
+}

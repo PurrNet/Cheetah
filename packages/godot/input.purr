@@ -1,0 +1,22 @@
+// A stick's or a trigger's part of an action, as Godot's Input reads it. The front ends write an action's own functions
+// (Godot.Actions.<name>.Held) over these, from the project's Input Map
+namespace Godot;
+
+bool AxisHeld(float raw, float deadzone) // Held past the action's deadzone
+{
+    return raw > 0.0 && raw >= deadzone;
+}
+
+float Axis(float raw, float deadzone) // Its strength, from the deadzone to the end
+{
+    return AxisHeld(raw, deadzone) ? Math.Clamp((raw - deadzone) / (1.0 - deadzone), 0.0, 1.0) : 0.0;
+}
+
+// Input.get_vector's: nothing inside the deadzone's circle, the stick's length from there to the end, and 1 at the most
+float2 Vector(float2 v, float deadzone)
+{
+    float length = Math.Length(v);
+    if (length <= deadzone) return float2(0.0, 0.0);
+    if (length > 1.0) return v / length;
+    return v * ((length - deadzone) / (1.0 - deadzone) / length);
+}

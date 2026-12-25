@@ -1,0 +1,10 @@
+singleton CrowdSize { int extra; }
+
+system Fill(mut CrowdSize size, MatchStats stats)
+{
+    if (stats.ticks < 90) return;
+    for (var i = 0; i < size.extra; i++)
+        Spawn(Spark { position = float3(float(i), float(i % 37), 0),
+                      velocity = float3(1, float(i % 13), -1), age = -10000 });
+    size.extra = 0;
+}

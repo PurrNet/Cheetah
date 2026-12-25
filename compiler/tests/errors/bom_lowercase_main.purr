@@ -1,0 +1,5 @@
+﻿// expect: the game has no 'scene Main'
+// expect: the name must be 'Main', with a capital M: 'scene Main { }'
+system main()
+{
+}

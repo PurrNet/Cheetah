@@ -1,0 +1,80 @@
+// Generated from the project's simulated C++ by purr. Do not edit: edit the C++.
+settings { title = "schedule"; tickRate = 60; maxPlayers = 16; zUp = true; meter = 100; }
+scene Main { }
+
+component ASimulatedActor
+{
+}
+
+component ABP_Nest_C
+{
+    int Eggs;
+    Entity Next;
+}
+
+event FStruck
+{
+    int By = 0;
+}
+
+component AMark
+{
+    int Total = 0;
+    List<int> Hits;
+}
+
+component ATurret
+{
+    Entity Mark;
+    float Turn = 0;
+}
+
+[Tick]
+system ABP_Nest_C_Lay(ABP_Nest_C self, mut World purrWorld)
+{
+    if (purrWorld.Has<ABP_Nest_C>(self.Next))
+    {
+        purrWorld.Edit<ABP_Nest_C>(self.Next, purrOther) { purrOther.Eggs += 1; }
+    }
+}
+
+event(FStruck Struck) AMark_Take(mut AMark self)
+{
+    self.Total += Struck.By;
+    self.Hits.Add(Struck.By);
+}
+
+[Tick]
+system ATurret_Work(ATurret self, mut World purrWorld)
+{
+    if ((self.Turn > 1) && (purrWorld.Has<AMark>(self.Mark)))
+    {
+        ATurret_Strike(2, self, purrWorld);
+    }
+}
+
+[Tick]
+system ATurret_Spin(mut ATurret self)
+{
+    self.Turn += 1;
+}
+
+event(Spawned) ATurret_Rise(mut ATurret self, World purrWorld)
+{
+    self.Turn = 1;
+    if (purrWorld.Has<AMark>(self.Mark))
+    {
+        self.Mark.Send(FStruck { By = 1 });
+    }
+}
+
+command(int Shots) ATurret_Load(mut ATurret self, with ownership)
+{
+    self.Turn = Shots;
+}
+
+void ATurret_Strike(int By, ATurret self, mut World purrWorld)
+{
+    purrWorld.Edit<AMark>(self.Mark, purrOther) { purrOther.Total += By; }
+}
+

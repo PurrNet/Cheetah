@@ -1,0 +1,124 @@
+// Generated from the project's simulated C++ by purr. Do not edit: edit the C++.
+settings { title = "result"; tickRate = 60; maxPlayers = 16; zUp = true; meter = 100; }
+scene Main { }
+
+component ASimulatedActor
+{
+}
+
+enum EEnding { Finished, TimeUp }
+struct FPlacement
+{
+    PlayerID Player;
+    float Time = 0;
+}
+
+struct FRaceResult
+{
+    PlayerID Winner;
+    EEnding Ending = EEnding.Finished;
+    List<FPlacement> Placements;
+    Map<PlayerID, int> Laps;
+    string Track = "Harbour";
+    float Longest = 0;
+}
+
+event FBonus
+{
+    int Laps = 1;
+}
+
+component ARacer
+{
+    int Lap = 0;
+    float Distance = 0;
+    FRaceResult Seen;
+}
+
+component ARaceClock
+{
+}
+
+// What the match came to: Match::Result<FRaceResult>()
+singleton UnrealMatchResult { [MatchResult] FRaceResult result = FRaceResult { }; }
+
+[Tick]
+system ARacer_Run(mut ARacer self, Time purrTime, mut UnrealMatchResult purrResult, World purrWorld)
+{
+    Entity purrMe = this;
+    self.Distance += 3000 * purrTime.delta;
+    if (self.Distance < 100)
+    {
+        return;
+    }
+    self.Distance = 0;
+    self.Lap++;
+    if (self.Lap == 2)
+    {
+        purrMe.Send(FBonus { });
+    }
+    purrResult.result.Laps[UnrealOwnerOf(purrWorld, purrMe)] = self.Lap;
+    if (self.Lap < 3)
+    {
+        return;
+    }
+    ARacer_Place(purrMe, purrTime, purrResult, purrWorld);
+    Scene.Finish();
+}
+
+void ARacer_Place(Entity purrMe, Time purrTime, mut UnrealMatchResult purrResult, World purrWorld)
+{
+    purrResult.result.Placements.Add(FPlacement { Player = UnrealOwnerOf(purrWorld, purrMe), Time = purrTime.now });
+    if (ARacer_Leading(purrResult) == default)
+    {
+        purrResult.result.Winner = UnrealOwnerOf(purrWorld, purrMe);
+    }
+    purrResult.result.Longest = Math.Max(purrResult.result.Longest, purrTime.now);
+    purrResult.result.Placements[0].Time += 0.5;
+}
+
+PlayerID ARacer_Leading(UnrealMatchResult purrResult)
+{
+    return purrResult.result.Winner;
+}
+
+event(FBonus E) ARacer_Skip(with ARacer, mut UnrealMatchResult purrResult, World purrWorld)
+{
+    Entity purrMe = this;
+    purrResult.result.Laps[UnrealOwnerOf(purrWorld, purrMe)] += E.Laps;
+}
+
+[Tick]
+system ARacer_Watch(mut ARacer self, UnrealMatchResult purrResult, World purrWorld)
+{
+    Entity purrMe = this;
+    FRaceResult Now = purrResult.result;
+    if (Now.Laps.count > 1)
+    {
+        self.Seen = Now;
+    }
+    if (Now.Placements.count > 0)
+    {
+        Debug.Log($"won in {double(Now.Longest):F2} on {Now.Track}, {Now.Placements.count} placed, {Now.Laps[UnrealOwnerOf(purrWorld, purrMe)]} laps");
+    }
+}
+
+[Tick]
+system ARaceClock_Count(with ARaceClock, Time purrTime, mut UnrealMatchResult purrResult)
+{
+    if (purrTime.now < 60)
+    {
+        return;
+    }
+    mut FRaceResult Over = purrResult.result;
+    Over.Ending = EEnding.TimeUp;
+    purrResult.result = Over;
+    Scene.Finish();
+}
+
+PlayerID UnrealOwnerOf(World world, Entity e)
+{
+    Expected(e);
+    if (world.TryGet<Owner>(e, out var o)) return o.player;
+    return default;
+}

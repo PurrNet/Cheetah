@@ -1,0 +1,199 @@
+using System.Collections.Generic;
+using Godot;
+using PurrNet.Cheetah;
+
+public enum Mood { Calm, Loud }
+public enum Grip : byte { Loose, Firm = 200 }   // kept in one byte, and Reach in two
+public enum Reach : ushort { Near, Far = 40000 }
+
+public struct Plain : IEvent { }
+
+public struct Numbers : IEvent
+{
+    public int Count;
+    public float Part;
+    public bool Sure;
+    public byte Small;
+    public Mood Mood;
+    public Grip Grip;
+    public Reach Reach;
+}
+
+public struct Places : IEvent
+{
+    public Vector2 Flat;
+    public Vector3 At;
+    public Quaternion Turn;
+}
+
+public struct Words : IEvent
+{
+    public string Said;
+    public int Beat { get; set; }
+}
+
+public struct Rang : IEvent
+{
+    public int Beat;
+    public Caller By;
+}
+
+public struct Someone : IEvent
+{
+    public Entity Who;
+    public PlayerID Player;
+    public Caller Node;
+}
+
+// Test-only (purr_godot_csharp_heard): caller.gd in C#. An event of each kind of field, and each one its own machine
+// hears written down, as predicted and as confirmed, and each change of a field.
+public partial class Caller : SimulatedIdentity
+{
+    [Export] public Caller Friend;       // sent as a field
+    [Export] public PackedScene Guest;   // one is made and leaves in the tick it is named
+    [Export] public Caller Stray;        // never set: its one use, which nothing tested, is said in Godot's Output (run.cmake)
+    public int Strays;
+    public int Beat;
+    public bool Visiting;                // a guest
+    public Mood Temper;
+    public bool Sure;                    // what lies beside the two that are smaller than an int
+    public Grip Hold;
+    public byte Small;
+    public Reach Arm;
+    public List<Grip> Grips = new List<Grip>();
+    public List<Reach> Reaches = new List<Reach>();
+    public Caller Nearest;
+    public Vector3 Spot;
+    public List<Mood> Moods = new List<Mood>();
+    public List<Vector4> Rects = new List<Vector4>();
+    public Dictionary<Mood, int> Last = new Dictionary<Mood, int>();
+    public Dictionary<Grip, int> Worth = new Dictionary<Grip, int>();
+    public Dictionary<int, Reach> Spans = new Dictionary<int, Reach>();
+    [Local] public bool Asked;
+
+    [Simulate]
+    void Step()
+    {
+        if (Friend == null) return;
+        Beat += 1;
+        Strays += Stray.Beat;
+        if (Beat % 5 == 1)
+        {
+            this.Send(new Numbers { Count = Beat, Part = Beat * 0.25f, Sure = Beat % 2 == 0, Small = (byte)Beat, Mood = Mood.Loud,
+                Grip = Beat % 2 == 0 ? Grip.Firm : Grip.Loose, Reach = Reach.Far });
+            this.Send(new Plain());
+        }
+        if (Beat % 5 == 2)
+        {
+            this.Send(new Places { Flat = new Vector2(Beat, -Beat), At = new Vector3(Beat, 0.5f, -1f), Turn = new Quaternion(Vector3.Up, 0.1f * Beat) });
+            Friend.Send(new Numbers { Count = -Beat, Part = 1.5f, Sure = true });
+        }
+        if (Beat % 5 == 3)
+        {
+            Moods.Add(Beat % 2 == 0 ? Mood.Calm : Mood.Loud);
+            if (Moods.Count > 3) Moods.Clear();
+            Rects.Add(new Vector4(Beat, 0.5f, -1f, Moods.Count));
+            if (Rects.Count > 3) Rects.Clear();
+            Sure = Beat % 2 == 0;
+            Small = (byte)Beat;
+            Hold = Hold == Grip.Loose ? Grip.Firm : Grip.Loose;
+            Arm = Hold == Grip.Loose ? Reach.Far : Reach.Near;
+            Grips.Add(Hold);
+            Reaches.Add(Arm);
+            if (Grips.Count > 3) Grips.Clear();
+            if (Reaches.Count > 3) Reaches.Clear();
+            Last[Mood.Loud] = Beat;
+            Worth[Grip.Firm] = 70000;
+            Worth[Grip.Loose] = -Beat;
+            Spans[7] = Reach.Far;
+            Spans[-1] = Reach.Near;
+            this.Send(new Words { Said = "beat " + Beat, Beat = Beat });
+            this.Send(new Someone { Who = Friend.Entity, Player = OwnerId, Node = Friend });
+            this.Send(new Numbers { Count = Beat });
+        }
+        if (Beat % 3 == 0)
+        {
+            Temper = Temper == Mood.Calm ? Mood.Loud : Mood.Calm;
+            Spot = new Vector3(Beat, 0.5f, 0f);
+            Friend.Spot = Spot;
+        }
+        if (Beat % 11 == 0) Match.Send(new Rang { Beat = Beat, By = this });
+        if (Beat % 7 == 0) Nearest = Nearest == null ? Friend : null;
+        if (Beat % 40 == 10)
+        {
+            var made = Guest.Instantiate<Caller>();
+            made.Visiting = true;
+            AddSibling(made);
+        }
+        if (Beat % 40 == 20)
+        {
+            foreach (var other in FindAll<Caller>())
+            {
+                if (!other.Visiting) continue;
+                this.Send(new Someone { Who = other.Entity });
+                other.Send(new Plain());
+                other.QueueFree();
+            }
+            this.Send(new Plain());
+        }
+    }
+
+    void Write(string what) => HeardLog.Lines.Add(Name + " " + what);
+
+    [On<Plain>, Local]
+    void HearPlain() => Write("plain, of " + HeardLog.Callers());
+
+    [On<Plain>, Local, Verified]
+    void HearPlainConfirmed() => Write("plain confirmed");
+
+    // What isn't raised yet must still be heard when the packet is written again under it
+    [On<Numbers>, Local]
+    void HearNumbers(Numbers n)
+    {
+        Write($"numbers {n.Count} {n.Part} {n.Sure} {n.Small} {n.Mood} {n.Grip} {n.Reach}");
+        if (Asked && n.Count != 21) return;
+        Asked = true;
+        Subscribe<Words>(w => Write($"subscribed {w.Said} {w.Beat}"));
+        PurrEvents.Subscribe<Rang>(r => Write($"subscribed to the match, rang {r.Beat}"));
+    }
+
+    [On<Numbers>, Local, Verified]
+    void HearNumbersConfirmed(Numbers n) => Write($"numbers {n.Count} {n.Part} {n.Sure} {n.Small} {n.Mood} {n.Grip} {n.Reach} confirmed");
+
+    [On<Places>, Local]
+    void HearPlaces(Places p) => Write($"places {p.Flat} {p.At} {p.Turn}");
+
+    [On<Rang>, Local]
+    void HearRang(Rang r) => Write($"rang {r.Beat} by {r.By?.Name ?? "nobody"}");
+
+    [On<Rang>, Local, Verified]
+    void HearRangConfirmed() => Write("rang confirmed");
+
+    [On<Words>, Local]
+    void HearWords(Words w) => Write($"words {w.Said} {w.Beat}, moods {string.Join(" ", Moods)}, last {string.Join(" ", Last)}, {Hold} {Arm}, grips {string.Join(" ", Grips)}, reaches {string.Join(" ", Reaches)}, rects {string.Join(" ", Rects)}, worth {string.Join(" ", Worth)}, spans {string.Join(" ", Spans)}");
+
+    [On<Someone>, Local]
+    void HearSomeone(Someone s) => Write($"someone {s.Who.birth} {s.Player} {s.Node?.Name ?? "nobody"}");
+
+    // (its Echo has a Beat of its own, whose changes aren't the caller's)
+    [OnChanged(nameof(Beat)), Local]
+    void BeatChanged(int was, int now) => Write($"beat {was} to {now}");
+
+    [OnChanged(nameof(Beat)), Local, Verified]
+    void BeatConfirmed(int now) => Write($"beat {now} confirmed");
+
+    [OnChanged(nameof(Temper)), Local]
+    void TemperChanged(Mood was, Mood now) => Write($"temper {was} to {now}");
+
+    [OnChanged(nameof(Hold)), Local]
+    void HoldChanged(Grip was, Grip now) => Write($"hold {was} to {now}");
+
+    [OnChanged(nameof(Arm)), Local]
+    void ArmChanged(Reach was, Reach now) => Write($"arm {was} to {now}");
+
+    [OnChanged(nameof(Nearest)), Local]
+    void NearestChanged(Caller was, Caller now) => Write($"nearest {was?.Name ?? "nobody"} to {now?.Name ?? "nobody"}");
+
+    [OnChanged(nameof(Spot)), Local]
+    void SpotChanged(Vector3 now) => Write("spot " + now);
+}

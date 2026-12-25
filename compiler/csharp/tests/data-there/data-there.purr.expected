@@ -1,0 +1,214 @@
+settings
+{
+    title = "A method that asks whether it was handed an object";
+    tickRate = 30;
+    maxPlayers = 2;
+}
+
+scene Main { }
+
+event(EarlySpawned) Game_Setup(with Main)
+{
+    Spawn(Ward);
+}
+
+component Ward
+{
+    List<Unit> units = [];
+    List<Unit> guards = [Unit { id = 50 }, Unit { id = 51 }];
+    Unit boss = Unit { id = 99, hp = 200 };
+    Map<int, Unit> byId = [];
+    int ticks;
+    int missed;
+    int read;
+    int kept;
+    int sum;
+}
+
+[Tick]
+system Ward_Tick(mut Ward ward)
+{
+    ward.ticks++;
+    if (ward.ticks % 3 == 1 && ward.units.count < 6) ward.units.Add(Unit { id = ward.ticks });
+    if (ward.ticks % 9 == 5) ward.byId[ward.ticks % 4] = Unit { id = ward.ticks };
+    Ward_Hit(ward, ward.boss, true, 5);
+    {
+        mut var taken = ward.units[ward.ticks % ward.units.count];
+        Ward_Hit(ward, taken, true, 2);
+        ward.units[ward.ticks % ward.units.count] = taken;
+    }
+    for (int unitAt = 0; unitAt < ward.units.count; unitAt++)
+    {
+        mut var unit = ward.units[unitAt];
+        Ward_Hit(ward, unit, true, unit.id % 2);
+        ward.units[unitAt] = unit;
+    }
+    for (int guardAt = 0; guardAt < ward.guards.count; guardAt++)
+    {
+        mut var guard = ward.guards[guardAt];
+        Ward_Hit(ward, guard, true, 1);
+        ward.guards[guardAt] = guard;
+    }
+    {
+        mut var taken = ward.guards[ward.ticks % 2];
+        Ward_Hit(ward, taken, true, 1);
+        ward.guards[ward.ticks % 2] = taken;
+    }
+    ward.read = Ward_Sure(ward.boss) + Ward_Sure(ward.units[0]);
+    mut int hurtAt = -1;
+    for (int uAt = 0; uAt < ward.units.count; uAt++)
+    {
+        if (!(ward.units[uAt].hp < 11)) continue;
+        hurtAt = uAt;
+        break;
+    }
+    {
+        mut var hurt = ward.units[hurtAt];
+        Ward_Hit(ward, hurt, hurtAt >= 0, 3);
+        ward.units[hurtAt] = hurt;
+    }
+    {
+        mut var hurt = ward.units[hurtAt];
+        Ward_Twice(ward, hurt, hurtAt >= 0);
+        ward.units[hurtAt] = hurt;
+    }
+    mut int foundAt = -1;
+    for (int uAt = 0; uAt < ward.units.count; uAt++)
+    {
+        if (!(ward.units[uAt].id == ward.ticks - 3)) continue;
+        foundAt = uAt;
+        break;
+    }
+    {
+        mut var found = ward.units[foundAt];
+        Ward_Hit(ward, found, foundAt >= 0, 4);
+        ward.units[foundAt] = found;
+    }
+    mut var made = Unit { };
+    Ward_Hit(ward, made, false, 9);
+    int found2At = ward.ticks % 4 == 0 ? 0 : -1;
+    {
+        mut var found2 = ward.units[found2At];
+        Ward_Hit(ward, found2, found2At >= 0, 1);
+        ward.units[found2At] = found2;
+    }
+    if (ward.byId.Has(ward.ticks % 4))
+    {
+        mut var taken = ward.byId[ward.ticks % 4];
+        Ward_Hit(ward, taken, true, 2);
+        ward.byId[ward.ticks % 4] = taken;
+    }
+    bool found3Is = ward.byId.Has(ward.ticks % 5);
+    {
+        mut var taken = ward.byId[ward.ticks % 5];
+        Ward_Hit(ward, taken, found3Is, 1);
+        if (found3Is) ward.byId[ward.ticks % 5] = taken;
+    }
+    bool found4Is = ward.byId.Has(3);
+    {
+        mut var taken = ward.byId[3];
+        Ward_Twice(ward, taken, found4Is);
+        if (found4Is) ward.byId[3] = taken;
+    }
+    {
+        mut var hurt = ward.units[hurtAt];
+        Ward_Soothe(hurt, hurtAt >= 0);
+        ward.units[hurtAt] = hurt;
+    }
+    mut int bestAt = -1;
+    for (int unitAt = 0; unitAt < ward.units.count; unitAt++)
+    {
+        if (ward.units[unitAt].hp > 15 && (bestAt < 0 || ward.units[unitAt].hp > ward.units[bestAt].hp))
+        {
+            bestAt = unitAt;
+        }
+    }
+    {
+        mut var best = ward.units[bestAt];
+        Ward_Hit(ward, best, bestAt >= 0, 2);
+        ward.units[bestAt] = best;
+    }
+    mut int found5At = -1;
+    for (int uAt = 0; uAt < ward.units.count; uAt++)
+    {
+        if (!(ward.units[uAt].hp == 18)) continue;
+        found5At = uAt;
+        break;
+    }
+    ward.read = (ward.read * 5 + Ward_HpOf(ward.units[bestAt], bestAt >= 0) + Ward_RageOf(ward.units[bestAt], bestAt >= 0) * 3 + Ward_HpOf(Unit { }, false) + Ward_HpOf(ward.units[found5At], found5At >= 0)) % 100003;
+    ward.read = (ward.read * 5 + (Ward_Strong(ward.units[bestAt], bestAt >= 0) ? 1 : 0) + (Ward_Weak(ward.units[hurtAt], hurtAt >= 0) ? 2 : 0) + (Ward_Strong(Unit { }, false) ? 4 : 0) + Ward_Between(ward.units[bestAt], bestAt >= 0, 3, ward.units[hurtAt], hurtAt >= 0) + Ward_Between(second: ward.boss, second_There: true, by: 2, first: ward.units[hurtAt], first_There: hurtAt >= 0)) % 100003;
+    ward.kept = ward.byId.count;
+    ward.sum = ward.boss.hp + ward.boss.rage;
+    foreach (var unit in ward.units) ward.sum = (ward.sum * 7 + unit.hp * 3 + unit.rage) % 100003;
+    foreach (var guard in ward.guards) ward.sum = (ward.sum * 7 + guard.hp * 3 + guard.rage) % 100003;
+    for (int i = 0; i < 5; i++)
+    {
+        if (ward.byId.Has(i)) ward.sum = (ward.sum * 7 + ward.byId[i].hp * 3 + ward.byId[i].rage) % 100003;
+    }
+}
+
+struct Unit
+{
+    int id;
+    int hp = 20;
+    int rage;
+
+    mut void Calm()
+    {
+        rage /= 2;
+    }
+}
+
+void Ward_Hit(mut Ward ward, mut Unit unit, bool unit_There, int amount)
+{
+    if (!unit_There)
+    {
+        ward.missed++;
+        return;
+    }
+    unit.hp -= amount;
+    if (unit.hp < 0) unit.hp = 20 + unit.id % 3;
+}
+
+int Ward_Sure(Unit unit)
+{
+    if (false) return -1000;
+    return unit.hp + unit.rage;
+}
+
+void Ward_Twice(mut Ward ward, mut Unit unit, bool unit_There)
+{
+    Ward_Hit(ward, unit, unit_There, 1);
+    Ward_Hit(ward, unit, unit_There, 2);
+    if (unit_There) unit.rage++;
+}
+
+void Ward_Soothe(mut Unit unit, bool unit_There)
+{
+    if (unit_There) unit.Calm();
+}
+
+int Ward_HpOf(Unit unit, bool unit_There)
+{
+    return unit_There ? unit.hp : -7;
+}
+
+int Ward_RageOf(Unit unit, bool unit_There)
+{
+    return (unit_There ? unit.rage : 13);
+}
+
+bool Ward_Strong(Unit unit, bool unit_There)
+{
+    return (unit_There && unit.hp > 12);
+}
+
+bool Ward_Weak(Unit unit, bool unit_There)
+{
+    return (unit_There && unit.hp < 9);
+}
+
+int Ward_Between(Unit first, bool first_There, int by, Unit second, bool second_There)
+{
+    return (!first_There ? 1 : first.hp) * by + (second_There ? second.hp : 2);
+}

@@ -1,0 +1,57 @@
+{ "version": 1, "assembly": "Game",
+  "identities": [
+    { "name": "Flare", "class": "Flare", "file": "Flare.cs", "line": 10, "transform": false,
+      "fields": [
+        { "name": "flashes", "key": "flashes", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "heat", "key": "heat", "kind": "state", "serialized": true, "shape": 1, "default": "1" },
+        { "name": "lamp", "key": "lamp", "kind": "unity", "serialized": true },
+        { "name": "pop", "key": "pop", "kind": "unity", "serialized": true }
+      ],
+      "requires": [],
+      "methods": [{ "purr": "Flare_OnLit", "method": "OnLit", "kind": "on", "line": 18 }, { "purr": "Flare_Cool_Invoke", "method": "Cool", "kind": "on", "line": 36 }],
+      "commands": [],
+      "shown": [
+        { "timing": "once", "view": "predicted", "method": "Flash", "line": 29, "lines": 1, "event": "PurrShown_Game", "id": 875230354, "plays": "Purr__Once0", "values": [], "reads": [] },
+        { "timing": "once", "view": "predicted", "method": "Flash", "line": 32, "lines": 1, "event": "PurrShown_Game_float_int", "id": 1192101123, "plays": "Purr__Once1", "values": [{ "name": "heat", "type": "float" }, { "name": "times", "type": "int" }], "reads": [] },
+        { "timing": "once", "view": "predicted", "method": "Cool", "line": 39, "lines": 1, "event": "PurrShown_Game", "id": 1188951250, "plays": "Purr__Once2", "values": [], "reads": [] }
+      ] },
+    { "name": "Fuse", "class": "Fuse", "file": "Fuse.cs", "line": 6, "transform": false,
+      "fields": [
+        { "name": "burns", "key": "burns", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "length", "key": "length", "kind": "state", "serialized": true, "shape": 1, "default": "3" },
+        { "name": "sparks", "key": "sparks", "kind": "unity", "serialized": true },
+        { "name": "hiss", "key": "hiss", "kind": "unity", "serialized": true }
+      ],
+      "requires": [],
+      "methods": [{ "purr": "Fuse_OnLit", "method": "OnLit", "kind": "on", "line": 14 }],
+      "commands": [],
+      "shown": [
+        { "timing": "once", "view": "predicted", "method": "OnLit", "line": 17, "lines": 1, "event": "PurrShown_Game", "id": 1832512768, "plays": "Purr__Once0", "values": [], "reads": [] },
+        { "timing": "once", "view": "predicted", "method": "OnLit", "line": 24, "lines": 1, "event": "PurrShown_Game_float", "id": 441986817, "plays": "Purr__Once1", "values": [{ "name": "length", "type": "float" }], "reads": [] }
+      ] },
+    { "name": "Marker", "class": "Marker", "file": "Marker.cs", "line": 8, "transform": true,
+      "fields": [
+        { "name": "hits", "key": "hits", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "strikes", "key": "strikes", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "glow", "key": "glow", "kind": "local", "serialized": true, "lowered": "none", "shape": 1 },
+        { "name": "board", "key": "board", "kind": "unity", "serialized": true }
+      ],
+      "requires": [],
+      "methods": [{ "purr": "Marker_OnStruck", "method": "OnStruck", "kind": "on", "line": 16 }],
+      "commands": [],
+      "shown": [
+        { "timing": "once", "view": "predicted", "method": "OnStruck", "line": 20, "lines": 1, "event": "PurrShown_Game_float3_int", "id": 1180342694, "plays": "Purr__Once0", "values": [{ "name": "transform.position", "type": "float3" }, { "name": "hits", "type": "int" }], "reads": [] }
+      ] }
+  ],
+  "shapes": [
+    { "form": "number", "type": "int" },
+    { "form": "number", "type": "float" }
+  ],
+  "enums": [],
+  "clipEvents": [
+    { "function": "Struck", "type": "Struck", "float": null, "int": "damage", "string": null },
+    { "function": "Lit", "type": "Lit", "float": null, "int": null, "string": null }
+  ],
+  "classes": [
+    { "name": "Game", "class": "Game", "file": "Game.cs", "line": 22, "methods": [{ "purr": "Game_Setup", "method": "Setup", "kind": "on", "line": 25 }, { "purr": "Game_Strike", "method": "Strike", "kind": "simulate", "line": 37 }, { "purr": "Game_Light", "method": "Light", "kind": "simulate", "line": 45 }, { "purr": "Game_Flash", "method": "Flash", "kind": "simulate", "line": 53 }], "commands": [] }
+  ] }

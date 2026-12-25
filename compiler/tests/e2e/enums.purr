@@ -1,0 +1,250 @@
+// Enums and switch: named values, and switches over them and over ints.
+
+enum Phase
+{
+    Warmup,
+    Playing = 5,
+    Over,
+}
+
+enum Weapon { Sword, Bow }
+enum Aliases { First = -10, Same = -10, Last = 50, Count = 100 }
+enum Direction { North, East, South, West }
+const int DIRECTIONS = Direction.Count();
+const int ALIASES = Aliases.Count();
+const int FORWARD_COUNT = Later.Count();
+enum Later { A = Direction.Count(), B }
+
+// Members worked out from an enum declared after them, and an array's length too: that enum is numbered first
+enum Ahead { First = int(Behind.Second) + 1, Next }
+singleton Sized { int[int(Behind.Second)] cells; int[int(BEHIND[0])] fewer; }
+const Behind[3] BEHIND = Behind.Values();
+enum Behind { One = 3, Second = int(Phase.Values()[1]) + 2, Third = int(BEHIND[0]) * 3 } // Third: a member before it
+
+const Weapon SHORT_BOW = .Bow;
+singleton Shorthand { Weapon weapon = .Bow; int checks; }
+Weapon ShortReturn(Weapon weapon = .Sword) { return weapon == .Sword ? .Bow : .Sword; }
+Weapon ShortIdentity(Weapon weapon) { return weapon; }
+int ShortOverload(Weapon weapon, int n) { return int(weapon) + n; }
+int ShortOverload(Phase phase, float n) { return int(phase) + int(n); }
+system CheckShorthand(mut Shorthand result)
+{
+    mut Weapon weapon = .Sword;
+    weapon = .Bow;
+    List<Weapon> weapons = [.Sword, .Bow];
+    var loadout = Loadout { primary = .Sword };
+    Weapon chosen = true ? .Bow : .Sword;
+    result.weapon = .Sword;
+    result.checks = int(weapon) + int(ShortReturn()) + int(ShortIdentity(.Bow))
+                  + ShortOverload(.Bow, 2) + int(weapons[1]) + int(loadout.primary)
+                  + int(chosen) + int(SHORT_BOW);
+    if (.Sword == result.weapon && result.weapon != .Bow) result.checks += 10;
+    switch (result.weapon)
+    {
+        case .Sword: result.checks += 20; break;
+        case .Bow: break;
+    }
+}
+
+struct Loadout
+{
+    Weapon primary = Weapon.Bow;
+}
+
+singleton Match
+{
+    Phase phase; // Warmup: 0, like every field without a default
+    int ticksInPhase;
+    int score;
+    int phaseValue;
+    Loadout loadout;
+}
+
+// A value from another machine that isn't one of Weapon's members becomes the default.
+input Controls
+{
+    Weapon weapon = Weapon.Sword;
+}
+
+// Stored as a byte and as a ushort: a number converts to what fits them.
+enum Voxel : byte { Air, Stone, Water }
+enum Tile : ushort { Grass, Rock }
+
+// Constants: an enum from its number, and a number through an enum.
+const Weapon SPARE = Weapon(1);
+const int WRAPPED = int(Voxel(258)); // Its low 8 bits: 2
+
+// An enum from its number, Weapon(1), as int(weapon) is its number.
+singleton Picks
+{
+    Weapon rolled;
+    Weapon spare = SPARE;
+    Weapon small;
+    Phase odd;      // A number none of Phase's members has, kept as it is
+    int oddValue;
+    int oddCase;
+    Voxel voxel;
+    Voxel wrapped;
+    Tile tile;
+    int wrappedConstant;
+    int cases;
+    int members = Phase.Count();
+    int aliases = ALIASES;
+    int forwardCount = FORWARD_COUNT;
+    int[Direction.Count()] counts;
+    Direction direction;
+    int countedCase;
+    int builtinCount;
+    string shown;
+}
+
+scene Main { }
+
+Weapon WeaponNumbered(int number) { return Weapon(number); }
+
+system Pick(mut Picks picks, Time time)
+{
+    picks.direction = Direction((int(picks.direction) + 1) % DIRECTIONS);
+    picks.counts[Direction.Count() - 1] = Voxel.Count() + Tile.Count();
+    picks.builtinCount = Prediction.Count();
+    switch (Direction.Count())
+    {
+        case Direction.Count():
+            picks.countedCase = 1;
+            break;
+        default:
+            break;
+    }
+    picks.rolled = WeaponNumbered(time.tick % 2);
+    byte one = 1;
+    picks.small = Weapon(one); // A byte is an int where one goes
+    picks.odd = Phase(3);
+    picks.oddValue = int(picks.odd);
+    switch (picks.odd) // No member's case, so the default's
+    {
+        case Phase.Warmup:
+        case Phase.Playing:
+        case Phase.Over:
+            picks.oddCase = 1;
+            break;
+        default:
+            picks.oddCase = 2;
+            break;
+    }
+    picks.voxel = Voxel(time.tick + 1);
+    picks.wrapped = Voxel(time.tick + 258); // As byte(x): the low 8 bits
+    picks.tile = Tile(65537 - time.tick);   // And a ushort's low 16
+    picks.wrappedConstant = WRAPPED;
+    switch (Weapon(time.tick % 2))
+    {
+        case SPARE:
+            picks.cases += 10;
+            break;
+        case Weapon(0):
+            picks.cases += 1;
+            break;
+    }
+    picks.shown = $"{Phase(5)} {picks.odd} {Voxel(1)} {Voxel(-1)}";
+}
+
+system Advance(mut Match match, Time time)
+{
+    match.ticksInPhase += 1;
+    switch (match.phase)
+    {
+        case Phase.Warmup:
+            if (match.ticksInPhase >= 2)
+            {
+                match.phase = Phase.Playing;
+                match.ticksInPhase = 0;
+            }
+            break;
+        case Phase.Playing:
+            match.score += Points(time.tick);
+            if (match.ticksInPhase >= 3) match.phase = Phase.Over;
+            break;
+        default:
+            break;
+    }
+    match.phaseValue = int(match.phase);
+}
+
+system Arm(Controls controls, mut Match match)
+{
+    if (controls.weapon != match.loadout.primary) match.loadout.primary = controls.weapon;
+}
+
+// Two values of one enum in order, by their numbers, and every member of an enum in declaration order.
+const bool PHASES_IN_ORDER = Phase.Warmup < Phase.Playing && Phase.Over >= Phase.Playing;
+
+singleton Ordering
+{
+    bool inOrder = PHASES_IN_ORDER;
+    Direction[4] all = Direction.Values(); // An array of Count() members
+    int counted = Phase.Values().count;
+    int phases;      // Phase's numbers, through Values(): 0 + 5 + 6
+    int order;       // Each member's place, in declaration order
+    int aliases;     // Aliases' numbers, Same at its own place: -10 - 10 + 50 + 100
+    int sameSeen;    // How often Aliases.Same's number comes
+    int before;      // Phases before Over
+    bool smallOrder; // A byte's enum keeps its number's low bits, and orders by them
+    bool shorthand;
+    int shorthandCount;
+    Phase lastValue;
+    int voxelSum;
+}
+
+Phase LastOf(Phase[3] phases)
+{
+    return phases[phases.count - 1];
+}
+
+system Order(mut Ordering ordering, Match match)
+{
+    ordering.phases = 0;
+    ordering.order = 0;
+    mut int place = 1;
+    foreach (var phase in Phase.Values())
+    {
+        ordering.phases += int(phase);
+        ordering.order = ordering.order * 10 + place * int(phase == Phase.Values()[place - 1] ? 1 : 0);
+        place++;
+    }
+    ordering.aliases = 0;
+    ordering.sameSeen = 0;
+    foreach (var alias in Aliases.Values())
+    {
+        ordering.aliases += int(alias);
+        if (alias == Aliases.Same) ordering.sameSeen++;
+    }
+    ordering.before = 0;
+    foreach (var phase in Phase.Values())
+    {
+        if (phase < Phase.Over) ordering.before++;
+    }
+    ordering.smallOrder = Voxel.Air < Voxel.Water && Voxel(-1) > Voxel.Water && Voxel(256) <= Voxel.Air && !(Voxel.Stone >= Voxel.Water);
+    ordering.shorthand = match.phase >= .Warmup && .Warmup <= match.phase && !(match.phase > .Over);
+    ordering.shorthandCount = 0;
+    foreach (var phase in Phase.Values())
+    {
+        if (phase > .Warmup && phase <= match.phase) ordering.shorthandCount++;
+    }
+    ordering.lastValue = LastOf(Phase.Values());
+    ordering.voxelSum = 0;
+    foreach (var voxel in Voxel.Values()) ordering.voxelSum += int(voxel);
+}
+
+// Every section returns, and there's a default, so the function always returns.
+int Points(int tick)
+{
+    switch (tick % 3)
+    {
+        case 0:
+            return 10;
+        case 1:
+        case -1:
+            return 1;
+        default:
+            return 0;
+    }
+}

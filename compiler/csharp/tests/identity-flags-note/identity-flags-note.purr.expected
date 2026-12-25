@@ -1,0 +1,40 @@
+component Door
+{
+    Locks locks = Locks.Bolt | Locks.Chain;
+    Keys tried;
+    int forced;
+    int number;
+}
+
+[Tick]
+system Door_Force(mut Door door)
+{
+    if (door.locks.Has(Locks.Bar)) return;
+    if ((door.locks & Locks.All) != default) door.locks &= ~Locks.Bolt;
+    else door.locks |= Locks.Chain | Locks.Bar;
+    if (door.locks == default) door.forced++;
+    door.tried |= Keys.Iron;
+    door.number = int(door.locks) + int(Locks(6));
+}
+
+scene Main { }
+
+event(EarlySpawned) Support_Setup(with Main)
+{
+    Spawn(Door);
+}
+
+flags enum Locks : byte
+{
+    None = 0,
+    Bolt = 1,
+    Chain = 2,
+    Bar = 4,
+    All = 7,
+}
+
+flags enum Keys
+{
+    Brass = 1,
+    Iron = 2,
+}

@@ -1,0 +1,5 @@
+// expect: [Each] runs 'Greet' for each entity with the components it takes, and it takes none
+singleton Score { int points; }
+scene Main { }
+[Each]
+event(PlayerJoined joined) Greet(mut Score score) { score.points++; }

@@ -1,0 +1,6 @@
+// expect: [Snap] does nothing on local state, which views never blend
+local singleton Spark
+{
+    [Snap] float2 position;
+}
+scene Main { }

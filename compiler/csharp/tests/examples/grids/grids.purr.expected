@@ -1,0 +1,91 @@
+settings
+{
+    title = "Grids";
+    tickRate = 30;
+    maxPlayers = 1;
+}
+
+singleton Heat
+{
+    Grid2<int> cells = Grid2<int>(Constants_SIZE, Constants_SIZE);
+}
+
+local singleton Brush
+{
+    int2 cell;
+    bool down;
+    float2 mark;
+}
+
+local singleton Picture
+{
+    Grid2<Color> pixels = Grid2<Color>(Constants_SIZE, Constants_SIZE);
+}
+
+local singleton Camera
+{
+    float2 center;
+    float size;
+    float2 screen = float2(640, 480);
+}
+
+input Paint
+{
+    [Absolute, Clamp(0, 39)] int x;
+    [Absolute, Clamp(0, 39)] int y;
+    bool down;
+
+    Sample(Devices devices, Brush brush)
+    {
+        x = brush.cell.x;
+        y = brush.cell.y;
+        down = brush.down;
+    }
+}
+
+scene Main { }
+
+[Tick]
+system GridsExample_Warm(Paint paint, mut Heat heat, Time time)
+{
+    var ember = float2(Math.Cos(time.t), Math.Sin(time.t)) * 12 + Constants_SIZE * 0.5;
+    heat.cells[int2(ember)] = 4000;
+    if (!paint.down) return;
+    for (var dx = -1; dx <= 1; dx++)
+    {
+        for (var dy = -1; dy <= 1; dy++) heat.cells[paint.x + dx, paint.y + dy] = 4000;
+    }
+}
+
+[Tick]
+system GridsExample_Spread(mut Heat heat)
+{
+    parallel (var at in heat.cells)
+    {
+        var sum = heat.cells[at] * 4 + heat.cells[at + int2(1, 0)] + heat.cells[at + int2(-1, 0)] + heat.cells[at + int2(0, 1)] + heat.cells[at + int2(0, -1)];
+        heat.cells[at] = Math.Max(sum / 8 - 3, 0);
+    }
+}
+
+view GridsExample_Show(Devices devices, Heat heat, mut Brush brush, mut Camera camera, mut Picture picture)
+{
+    camera.center = float2(Constants_SIZE * 0.5, Constants_SIZE * 0.5 + 2);
+    camera.size = Constants_SIZE * 0.58;
+    var pointer = GridsExample_ToWorld(camera, devices.pointer.position);
+    brush.cell = int2(Math.Floor(pointer));
+    brush.down = devices.pointer.press.pressed && pointer.x >= 0 && pointer.x < Constants_SIZE && pointer.y >= 0 && pointer.y < Constants_SIZE;
+    brush.mark = float2(brush.cell) + 0.5;
+    foreach (var at in heat.cells)
+    {
+        float hot = heat.cells[at] / 4000.0;
+        picture.pixels[at] = Color(0.11, 0.11, 0.13);
+        if (hot > 0.004) picture.pixels[at] = Color(Math.Sqrt(hot), hot * hot * 0.75, 0.14 - hot * 0.1);
+    }
+}
+
+const int Constants_SIZE = 40;
+
+float2 GridsExample_ToWorld(Camera camera, float2 place)
+{
+    return camera.center + (place - camera.screen * 0.5) * (camera.size * 2 / camera.screen.y);
+}

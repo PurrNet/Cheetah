@@ -1,0 +1,1 @@
+says	PCS0936	Bell.cs	15	9	Bell_Ring		Raising `Bell.Rang` here runs `Lamp.Count` and `Sleeper.Count`, which change other objects and keep `Ring` on one thread. If many objects raise it in a tick, have the listener send an event (`entity.Send(new RangHeard())`) and change the fields in its [On<T>] method.

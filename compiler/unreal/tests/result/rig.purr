@@ -1,0 +1,6 @@
+// A racer of nobody's, and the race's clock
+event(EarlySpawned) Rig(with Main)
+{
+    Spawn(ASimulatedActor, ARacer, Transform { });
+    Spawn(ASimulatedActor, ARaceClock, Transform { });
+}

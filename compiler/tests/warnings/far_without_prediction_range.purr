@@ -1,0 +1,9 @@
+// warnings: 1
+// expect: system 'Hold' never runs: 'Far' needs 'predictionRange' to be set
+// expect: set it, like 'settings { predictionRange = 40; }', or remove the system
+component Body { [Position] float2 position; int held; }
+singleton Held { int count; }
+system Hold(Body body, mut Held held, with Far) { held.count += body.held; }
+system Move(mut Body body, without Far) { body.position.x += 1; }
+scene Main { }
+event(EarlySpawned) Setup(with Main) { Spawn(Body); }

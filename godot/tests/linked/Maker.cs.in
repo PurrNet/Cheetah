@@ -1,0 +1,128 @@
+using Godot;
+using PurrNet.Cheetah;
+
+public struct Shot : IComponent
+{
+    public int Kind;
+    public Vector3 Position;
+}
+
+// Test-only: makes made.tscn, whose Number and Steps the Inspector sets and whose Heard code sets, kit.tscn,
+// guard.tscn, hut.tscn (a static body's scene, with a Door under its root) and parcel.tscn (a RigidBody3D's, whose script
+// is a plain node's).
+public partial class Maker : SimulatedIdentity
+{
+    [Export] public PackedScene Scene;
+    [Export] public int[] Steps;
+    [Export] public PackedScene KitScene;
+    [Export] public PackedScene GuardScene;
+    [Export] public PackedScene HutScene;
+    [Export] public PackedScene ParcelScene;
+    public int Huts;
+    public int Doors;
+    public int DoorWidths;
+    public int Wheels;
+    public int Guns;
+    public int Guards;
+    public int Stuns;
+    public int Sum;
+    public int Ticks;
+    public static int TrimBelow;
+    public static int NextShotKind;
+
+    [Command]
+    public void SpawnShots(int count, [Sender] PlayerID sender = default)
+    {
+        if (NextShotKind < 100)
+            NextShotKind = 100;
+        for (int i = 0; i < count; i++)
+        {
+            int kind = NextShotKind++;
+            var pos = new Vector3(i, 0f, 0f);
+            Match.Spawn(
+                new Shot { Kind = kind, Position = pos },
+                new PurrNet.Cheetah.Builtins.Transform
+                {
+                    localPosition = pos,
+                    localRotation = Quaternion.Identity,
+                    localScale = Vector3.One,
+                });
+        }
+    }
+
+    [Command]
+    public void TrimShots(int below, [Sender] PlayerID sender = default) => TrimBelow = below;
+
+    [Command]
+    public void SpawnExtraMade([Sender] PlayerID sender = default)
+    {
+        var made = Scene.Instantiate<Made>();
+        made.Given = 7;
+        AddSibling(made);
+    }
+
+    [Simulate]
+    static void FlyShots(Entity entity, ref Shot shot, ref PurrNet.Cheetah.Builtins.Transform tr)
+    {
+        if (shot.Kind < 100)
+            return;
+        if (shot.Kind < TrimBelow)
+        {
+            entity.Destroy();
+            return;
+        }
+        shot.Position += new Vector3(1f, 0f, 0f);
+        tr.localPosition = shot.Position;
+    }
+
+    [Simulate]
+    void Step()
+    {
+        Ticks++;
+        Sum = 0;
+        foreach (var step in Steps)
+            Sum += step;
+        Wheels = 0;
+        Guns = 0;
+        foreach (var wheel in Match.FindAll<Wheel>())
+            Wheels++;
+        foreach (var gun in Match.FindAll<Gun>())
+            Guns++;
+        Guards = 0;
+        Stuns = 0;
+        foreach (var one in Match.FindAll<Guard>())
+            Guards++;
+        foreach (var stun in Match.FindAll<Stunnable>())
+            Stuns++;
+        Huts = 0;
+        Doors = 0;
+        DoorWidths = 0;
+        foreach (var one in Match.FindAll<Hut>())
+            Huts++;
+        foreach (var door in Match.FindAll<Door>())
+        {
+            Doors++;
+            DoorWidths += door.Width;
+        }
+        if (Ticks != 3)
+            return;
+        Match.Spawn(new Shot { Kind = 1, Position = new Vector3(1, 2, 3) });
+        Match.Spawn(new Shot { Kind = 2, Position = new Vector3(4, 5, 6) });
+        var kit = KitScene.Instantiate<Kit>();
+        kit.Position = new Vector3(0, 0, 100);
+        kit.Quaternion = new Quaternion(0, 0.70710677f, 0, 0.70710677f);
+        kit.Ends = true;
+        AddSibling(kit);
+        var made = Scene.Instantiate<Made>();
+        made.Given = 7;
+        AddSibling(made);
+        var guard = GuardScene.Instantiate<Guard>();
+        AddSibling(guard);
+        var hut = HutScene.Instantiate<Hut>();
+        hut.Position = new Vector3(0, 0, -100);
+        AddSibling(hut);
+        var parcel = ParcelScene.Instantiate<Parcel>();
+        parcel.Position = new Vector3(200, 20, 0);
+        AddSibling(parcel);
+    }
+}

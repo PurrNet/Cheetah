@@ -1,0 +1,7 @@
+// expect: '../e2e/assets/bad.png' can't be imported as an image: PNG image has invalid or truncated data
+// expect: a Grid2<Color> asset can be PNG, RGB PSD, JPEG, TGA or BMP; for the raw bytes, use List<byte>
+asset Grid2<Color> hero = "../e2e/assets/bad.png";
+
+scene Main
+{
+}

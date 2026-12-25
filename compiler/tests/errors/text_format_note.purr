@@ -1,0 +1,3 @@
+// expect: use F, N or P with up to 9 decimals, like '{x:F2}', or a pattern like '{x:00.000}'
+scene Main { }
+view V() { Debug.Log($"{1.5:D2}"); }

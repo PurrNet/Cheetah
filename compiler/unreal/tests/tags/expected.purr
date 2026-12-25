@@ -1,0 +1,177 @@
+// Generated from the project's simulated C++ by purr. Do not edit: edit the C++.
+settings { title = "tags"; tickRate = 60; maxPlayers = 16; zUp = true; meter = 100; }
+scene Main { }
+
+component ASimulatedActor
+{
+    bool Tag_on_20FIRE;
+    bool Tag_Boss;
+    bool Tag_Summoned;
+}
+
+component AFoe
+{
+    int Number = 0;
+    int Burned = 0;
+    string Clan = "Wild";
+    Map<string, int> Likes;
+    List<string> Clans;
+}
+
+component AFoeBig
+{
+}
+
+component ATorch
+{
+    Entity Watched;
+    int Kept = 0;
+}
+
+bool AFoe_IsBoss(ASimulatedActor self_ASimulatedActor)
+{
+    return self_ASimulatedActor.Tag_Boss;
+}
+
+[Tick]
+system AFoe_Burn(mut AFoe self, mut ASimulatedActor self_ASimulatedActor, Time purrTime)
+{
+    if (!self_ASimulatedActor.Tag_on_20FIRE)
+    {
+        return;
+    }
+    self.Burned++;
+    if (self.Burned < 3)
+    {
+        return;
+    }
+    self_ASimulatedActor.Tag_on_20FIRE = false;
+    Debug.Log($"{purrTime.tick}: {self.Number} is out, on fire {(self_ASimulatedActor.Tag_on_20FIRE ? 1 : 0)}");
+}
+
+command(string Side) AFoe_Join(PlayerID Sender, mut AFoe self, mut ASimulatedActor self_ASimulatedActor)
+{
+    Entity purrMe = this;
+    self.Clans.Add(self.Clan);
+    string purrAt1 = Side.ToLower();
+    self.Likes[purrAt1]++;
+    Send(PurrShown_AFoe_Joined { self = purrMe, line = 0, a0 = Side, a1 = self.Clan });
+    self.Clan = Side;
+    if (Side.ToLower() == "den")
+    {
+        self_ASimulatedActor.Tag_Boss = true;
+    }
+}
+
+event(EarlySpawned) AFoe_Made(AFoe self, ASimulatedActor self_ASimulatedActor, Time purrTime)
+{
+    if (self_ASimulatedActor.Tag_Summoned)
+    {
+        Debug.Log($"{purrTime.tick}: {self.Number} is summoned, a boss {(AFoe_IsBoss(self_ASimulatedActor) ? 1 : 0)}");
+    }
+}
+
+[Shown] event PurrShown_AFoe_Joined { Entity self; int line; string a0; string a1; }
+
+[Tick]
+system ATorch_Work(mut ATorch self, mut ASimulatedActor self_ASimulatedActor, Time purrTime, mut World purrWorld, query (with AFoeBig, AFoe purrAFoe, ASimulatedActor purrASimulatedActor) everyAFoeBig, query (ASimulatedActor purrASimulatedActor) everyASimulatedActor, query (AFoe purrAFoe, ASimulatedActor purrASimulatedActor) everyAFoe)
+{
+    long Now = purrTime.tick;
+    if (Now == 2)
+    {
+        ATorch_Count("first", purrTime, everyAFoe, everyASimulatedActor, everyAFoeBig);
+        mut Entity purrFirst1 = default;
+        foreach (var purrRow2 in everyAFoeBig)
+        {
+            purrFirst1 = purrRow2.entity;
+            break;
+        }
+        Entity Any = purrFirst1;
+        self.Watched = (purrWorld.Has<AFoe>(Any) ? Any : default);
+        if ((purrWorld.Has<AFoe>(self.Watched)) && purrWorld.Get<ASimulatedActor>(self.Watched).Tag_Boss)
+        {
+            purrWorld.Edit<ASimulatedActor>(self.Watched, purrOther) { purrOther.Tag_on_20FIRE = true; }
+            Debug.Log($"{purrWorld.Get<AFoe>(self.Watched).Number} burns {(purrWorld.Get<ASimulatedActor>(self.Watched).Tag_on_20FIRE ? 1 : 0)}");
+        }
+        mut List<Entity> Bosses = default;
+        mut List<Entity> purrAll3 = [];
+        foreach (var purrRow4 in everyASimulatedActor)
+        {
+            if (purrRow4.purrASimulatedActor.Tag_Boss) purrAll3.Add(purrRow4.entity);
+        }
+        Bosses = purrAll3;
+        self.Kept = Bosses.count;
+        self_ASimulatedActor.Tag_Boss = true;
+    }
+    if (Now == 3)
+    {
+        ATorch_Count("one burns", purrTime, everyAFoe, everyASimulatedActor, everyAFoeBig);
+        Debug.Log($"kept {self.Kept}, and is one itself {(self_ASimulatedActor.Tag_Boss ? 1 : 0)}");
+        Spawn(Class_AFoe, ASimulatedActor { Tag_Summoned = true, Tag_Boss = true }, AFoe { Number = 9 }, Transform { localPosition = float3(0, 0, 100) });
+    }
+    if (Now == 5)
+    {
+        ATorch_Count("one more", purrTime, everyAFoe, everyASimulatedActor, everyAFoeBig);
+    }
+    if (Now == 6)
+    {
+        mut int Sum = 0;
+        foreach (var purrRow5 in everyAFoe)
+        {
+            if (AFoe_IsBoss(purrRow5.purrASimulatedActor))
+            {
+                continue;
+            }
+            Sum += purrRow5.purrAFoe.Number;
+            Entity Foe = purrRow5.entity;
+            purrWorld.Edit<ASimulatedActor>(Foe, purrOther) { purrOther.Tag_Boss = true; }
+        }
+        foreach (var purrRow6 in everyAFoeBig)
+        {
+            Sum += purrRow6.purrAFoe.Number * 100;
+        }
+        foreach (var purrRow7 in everyAFoeBig)
+        {
+            Sum += (purrRow7.purrASimulatedActor.Tag_Boss ? 1 : 0) * 10000;
+        }
+        Debug.Log($"summed {Sum}, none {(false ? 1 : 0)}");
+    }
+    if (Now == 7)
+    {
+        ATorch_Count("all bosses", purrTime, everyAFoe, everyASimulatedActor, everyAFoeBig);
+    }
+}
+
+void ATorch_Count(string When, Time purrTime, query (with AFoe) everyAFoe, query (ASimulatedActor purrASimulatedActor) everyASimulatedActor, query (with AFoeBig, ASimulatedActor purrASimulatedActor) everyAFoeBig)
+{
+    mut List<Entity> Foes = default;
+    mut List<Entity> Bosses = default;
+    mut List<Entity> Burnt = default;
+    mut List<Entity> Big = default;
+    mut List<Entity> purrAll1 = [];
+    foreach (var purrRow2 in everyAFoe)
+    {
+        purrAll1.Add(purrRow2.entity);
+    }
+    Foes = purrAll1;
+    mut List<Entity> purrAll3 = [];
+    foreach (var purrRow4 in everyASimulatedActor)
+    {
+        if (purrRow4.purrASimulatedActor.Tag_Boss) purrAll3.Add(purrRow4.entity);
+    }
+    Bosses = purrAll3;
+    mut List<Entity> purrAll5 = [];
+    foreach (var purrRow6 in everyASimulatedActor)
+    {
+        if (purrRow6.purrASimulatedActor.Tag_on_20FIRE) purrAll5.Add(purrRow6.entity);
+    }
+    Burnt = purrAll5;
+    mut List<Entity> purrAll7 = [];
+    foreach (var purrRow8 in everyAFoeBig)
+    {
+        if (purrRow8.purrASimulatedActor.Tag_Boss) purrAll7.Add(purrRow8.entity);
+    }
+    Big = purrAll7;
+    Debug.Log($"{purrTime.tick}: {When}: {Foes.count} foes, {Bosses.count} bosses, {Burnt.count} burn, {Big.count} big ones");
+}
+

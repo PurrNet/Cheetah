@@ -1,0 +1,18 @@
+// expect: 'Hunt' may use its 'foes' in its first step (line 11), so this call must pass the query
+// expect: or wait at least a tick before line 11, like 'await Wait.Ticks(1)'
+component Foe { int hp; }
+component Mark { }
+component Hunter { bool started; int sum; int delay; }
+scene Main { }
+event(EarlySpawned) Setup(with Main) { Spawn(Foe, Mark); Spawn(Hunter); }
+async void Hunt(mut Hunter hunter, query (Foe foe) foes)
+{
+    await Wait.Ticks(hunter.delay);
+    foreach (var f in foes) hunter.sum += f.foe.hp;
+}
+system Start(mut Hunter hunter)
+{
+    if (hunter.started) return;
+    hunter.started = true;
+    Hunt(hunter);
+}

@@ -1,0 +1,355 @@
+settings
+{
+    title = "Nulls";
+    tickRate = 10;
+    maxPlayers = 1;
+}
+
+scene Main { }
+
+component Token { }
+
+component Health
+{
+    int hp = 5;
+    int age;
+    bool mortal;
+    Entity next;
+    int poked;
+
+    bool IsDead
+    {
+        get
+        {
+            return hp <= 0;
+        }
+    }
+}
+
+component Seeker
+{
+    Entity target;
+    Entity spare;
+    Entity either;
+    Entity named;
+    int age;
+    int read;
+    int next;
+    int peek;
+    int total;
+    float x;
+    float py;
+    bool above;
+    bool nothing;
+    bool something;
+    bool dead;
+    bool notDead;
+    bool same;
+    bool differ;
+    bool more;
+    bool isNull;
+    bool nextThere;
+    int? kept;
+    int? late;
+    int fromLocal;
+    int asked;
+    int told;
+    int? best;
+    int? worst;
+    float3? aim;
+    Pair? pair;
+    int flags;
+    int given;
+    int sum;
+    float ax;
+    float far;
+    float length;
+    bool aimed;
+    int half;
+    int halfSum;
+    int lifted;
+    int liftedBoth;
+    int minus;
+    int found;
+    int chained;
+    bool liftedAbove;
+    bool liftedNull;
+    int? keptSum;
+    int? keptDeep;
+    int own;
+    int ownInline;
+    bool ownAbove;
+}
+
+[Tick]
+system Nulls_Tick(mut Transform transform, mut Health health)
+{
+    health.age += 1;
+    transform.localPosition = float3(health.hp, health.age, 0.0);
+    if (health.mortal && health.age == 3) this.Destroy();
+}
+
+[Tick]
+system Nulls_Count(mut Seeker seeker)
+{
+    seeker.age += 1;
+}
+
+[Tick]
+system Nulls_Reads(mut Seeker seeker, World world)
+{
+    seeker.read = world.Has<Health>(seeker.target) ? world.Get<Health>(seeker.target).hp : -1;
+    seeker.above = world.Has<Health>(seeker.target) && world.Get<Health>(seeker.target).hp > 2;
+    seeker.nothing = !world.Has<Health>(seeker.target);
+    seeker.something = world.Has<Health>(seeker.target);
+    seeker.isNull = !world.Has<Health>(seeker.target);
+    seeker.dead = world.Has<Health>(seeker.target) && world.Get<Health>(seeker.target).IsDead == true;
+    seeker.notDead = !world.Has<Health>(seeker.target) || world.Get<Health>(seeker.target).IsDead != true;
+    seeker.same = world.Has<Health>(seeker.target) ? world.Has<Health>(seeker.spare) && world.Get<Health>(seeker.target).hp == world.Get<Health>(seeker.spare).hp : !world.Has<Health>(seeker.spare);
+    seeker.differ = world.Has<Health>(seeker.target) ? !world.Has<Health>(seeker.spare) || world.Get<Health>(seeker.target).hp != world.Get<Health>(seeker.spare).hp : world.Has<Health>(seeker.spare);
+    seeker.more = world.Has<Health>(seeker.spare) && world.Has<Health>(seeker.target) && world.Get<Health>(seeker.spare).hp > world.Get<Health>(seeker.target).hp;
+    seeker.x = world.Has<Health>(seeker.target) ? world.Get<Transform>(seeker.target).localPosition.x : -1.0;
+    seeker.next = world.Has<Health>(seeker.target) && world.Has<Health>(world.Get<Health>(seeker.target).next) ? world.Get<Health>(world.Get<Health>(seeker.target).next).hp : -4;
+    seeker.peek = world.Has<Health>(seeker.target) ? Nulls_Peek(world.Get<Health>(seeker.target), 2) : -5;
+}
+
+[Tick]
+system Nulls_Works(mut Seeker seeker, World world)
+{
+    mut int? hp = null;
+    if (world.Has<Health>(seeker.target)) hp = world.Get<Health>(seeker.target).hp;
+    seeker.half = Nulls_Half(hp);
+    mut int? kept = null;
+    if (world.Has<Health>(seeker.target)) kept = world.Get<Health>(seeker.target).hp + 1;
+    seeker.halfSum = Nulls_Half(kept);
+    seeker.lifted = world.Has<Health>(seeker.target) ? world.Get<Health>(seeker.target).hp + 1 : -9;
+    seeker.liftedBoth = world.Has<Health>(seeker.target) && world.Has<Health>(seeker.spare) ? world.Get<Health>(seeker.target).hp + world.Get<Health>(seeker.spare).hp * 2 : -10;
+    seeker.minus = world.Has<Health>(seeker.target) ? -world.Get<Health>(seeker.target).hp : -13;
+    seeker.liftedAbove = world.Has<Health>(seeker.target) && seeker.best != null && world.Get<Health>(seeker.target).hp * 2 > seeker.best!;
+    seeker.liftedNull = !(world.Has<Health>(seeker.target) && seeker.best != null);
+    if (seeker.best != null) seeker.keptSum = seeker.best! + 1;
+    else seeker.keptSum = null;
+    mut int? hp2 = null;
+    if (world.Has<Health>(seeker.target)) hp2 = world.Get<Health>(seeker.target).hp;
+    if (hp2 is int found) seeker.found = found;
+    else seeker.found = -11;
+    seeker.chained = world.Has<Health>(seeker.target) && world.Has<Health>(world.Get<Health>(seeker.target).next) ? Nulls_Peek(world.Get<Health>(world.Get<Health>(seeker.target).next), 1) : -12;
+    if (world.Has<Health>(seeker.target) && world.Has<Health>(world.Get<Health>(seeker.target).next)) seeker.keptDeep = world.Get<Health>(world.Get<Health>(seeker.target).next).hp;
+    else seeker.keptDeep = null;
+}
+
+[Tick]
+system Nulls_Pokes(Seeker seeker, mut World world)
+{
+    world.Edit<Health>(world.Get<Health>(seeker.target).next, next)
+    {
+        Nulls_Poke(next, 1);
+    }
+}
+
+[Tick]
+system Nulls_Breeds(Seeker seeker, World world)
+{
+    if (seeker.age == 1 || seeker.age == 8)
+    {
+        if (world.Has<Health>(seeker.target) && world.Has<Health>(world.Get<Health>(seeker.target).next)) Nulls_Breed();
+    }
+}
+
+[Tick]
+system Nulls_Picks(mut Seeker seeker, World world)
+{
+    seeker.either = world.Has<Health>(seeker.target) ? seeker.target : seeker.spare;
+}
+
+[Tick]
+system Nulls_Names(mut Seeker seeker, World world)
+{
+    seeker.named = world.Has<Health>(seeker.target) ? seeker.target : this;
+}
+
+[Tick]
+system Nulls_Keeps(mut Seeker seeker, World world)
+{
+    if (world.Has<Health>(seeker.target)) seeker.kept = world.Get<Health>(seeker.target).hp;
+    else seeker.kept = null;
+    if (seeker.age > 1)
+    {
+        if (world.Has<Health>(seeker.target)) seeker.late = world.Get<Health>(seeker.target).hp;
+        else seeker.late = null;
+    }
+    mut int? h = null;
+    if (world.Has<Health>(seeker.target)) h = world.Get<Health>(seeker.target).hp;
+    if (h is int v) seeker.fromLocal = v;
+    else seeker.fromLocal = -2;
+    seeker.asked = Nulls_Ask(seeker, world) ?? -3;
+    seeker.told = Nulls_Tell(seeker, world) ?? -3;
+    var following = world.Has<Health>(seeker.target) ? world.Get<Health>(seeker.target).next : default;
+    seeker.nextThere = world.Has<Health>(following);
+    mut float3? p = null;
+    if (world.Has<Health>(seeker.target)) p = world.Get<Transform>(seeker.target).localPosition;
+    seeker.py = p != null ? p!.y : -1.0;
+}
+
+[Tick]
+system Nulls_Strike(Seeker seeker, mut World world)
+{
+    if (seeker.age == 2)
+    {
+        world.Edit<Health>(seeker.target, target)
+        {
+            Nulls_Hurt(target, 1);
+        }
+    }
+    if (seeker.age == 9) Nulls_Hit(seeker, world);
+}
+
+[Tick]
+system Nulls_Values(mut Seeker seeker)
+{
+    seeker.flags = 0;
+    if (seeker.best == null) seeker.flags += 1;
+    if (seeker.best != null) seeker.flags += 2;
+    if ((seeker.best != null && seeker.best! > 2)) seeker.flags += 4;
+    if ((seeker.best != null && seeker.best! == 2)) seeker.flags += 8;
+    if ((seeker.best != null ? seeker.worst == null || seeker.best! != seeker.worst! : seeker.worst != null)) seeker.flags += 16;
+    if ((seeker.best != null ? seeker.worst != null && seeker.best! == seeker.worst! : seeker.worst == null)) seeker.flags += 32;
+    if ((seeker.best != null && 3 < seeker.best!)) seeker.flags += 64;
+    if ((seeker.best != null && seeker.worst != null && seeker.best! <= seeker.worst!)) seeker.flags += 128;
+    seeker.given = (seeker.best ?? 7);
+    if (seeker.age == 2) seeker.best = 2;
+    if (seeker.age == 3)
+    {
+        if (seeker.best == null) seeker.best = 5;
+    }
+    if (seeker.age == 4)
+    {
+        if (seeker.worst == null) seeker.worst = 5;
+    }
+    if (seeker.age == 5)
+    {
+        if (seeker.age > 9) seeker.best = seeker.age;
+        else seeker.best = null;
+    }
+    if (seeker.age == 6)
+    {
+        if (!(seeker.age > 9)) seeker.best = seeker.age;
+        else seeker.best = null;
+    }
+}
+
+[Tick]
+system Nulls_Aims(mut Seeker seeker)
+{
+    seeker.aimed = seeker.aim != null;
+    seeker.ax = (seeker.aim != null ? seeker.aim!.x : -1.0);
+    seeker.far = (seeker.aim != null ? Math.LengthSq(seeker.aim!) : -1.0);
+    seeker.length = (seeker.aim != null ? Math.Length(seeker.aim!) : -1.0);
+    seeker.sum = (seeker.pair != null ? seeker.pair!.Sum : -1);
+    if (seeker.age == 2)
+    {
+        seeker.aim = float3(3.0, 4.0, 5.0);
+        seeker.pair = Pair { a = 1, b = 2 };
+    }
+    if (seeker.age == 4)
+    {
+        seeker.aim = null;
+        seeker.pair = null;
+    }
+}
+
+[Tick]
+system Nulls_Owns(mut Seeker seeker, World world)
+{
+    var hasMine = world.TryGet<Health>(this, out var mine);
+    seeker.own = hasMine ? mine.hp : -6;
+    seeker.ownAbove = hasMine && mine.hp > 6;
+    seeker.ownInline = world.Has<Health>(this) ? world.Get<Health>(this).hp : -7;
+}
+
+[Tick]
+system Nulls_Finds(mut Seeker seeker, query (Health health) everyHealth)
+{
+    seeker.total = 0;
+    foreach (var found in everyHealth) seeker.total += found.health.hp;
+}
+
+[Tick]
+system Nulls_Fill(mut Seeker seeker, World world)
+{
+    if (seeker.age == 5 && !world.Has<Health>(seeker.spare)) seeker.spare = seeker.target;
+    if (seeker.age == 6) Nulls_Refill(seeker, world);
+}
+
+event(EarlySpawned) Nulls_Setup(with Main)
+{
+    var spare = Spawn(Health { hp = 9 }, Transform);
+    var prey = Spawn(Health { hp = 4, mortal = true, next = spare }, Transform);
+    Spawn(Seeker { target = prey, spare = spare });
+    Spawn(Seeker, Health { hp = 7 }, Transform);
+}
+
+struct Pair
+{
+    int a;
+    int b;
+
+    int Sum
+    {
+        get
+        {
+            return a + b;
+        }
+    }
+}
+
+int Nulls_Peek(Health health, int more)
+{
+    return health.hp + more;
+}
+
+int Nulls_Half(int? of)
+{
+    return (of ?? -8) / 2;
+}
+
+void Nulls_Poke(mut Health health, int by)
+{
+    health.poked += by;
+}
+
+void Nulls_Breed()
+{
+    Spawn(Token);
+}
+
+int? Nulls_Ask(Seeker seeker, World world)
+{
+    if (world.Has<Health>(seeker.target)) return world.Get<Health>(seeker.target).hp;
+    return null;
+}
+
+int? Nulls_Tell(Seeker seeker, World world)
+{
+    if (seeker.age > 100) return null;
+    if (world.Has<Health>(seeker.target)) return world.Get<Health>(seeker.target).hp;
+    return null;
+}
+
+void Nulls_Hurt(mut Health health, int by)
+{
+    health.hp -= by;
+}
+
+void Nulls_Hit(Seeker seeker, mut World world)
+{
+    world.Edit<Health>(seeker.spare, spare)
+    {
+        Nulls_Hurt(spare, 2);
+    }
+}
+
+void Nulls_Refill(mut Seeker seeker, World world)
+{
+    if (!world.Has<Health>(seeker.target)) seeker.target = seeker.spare;
+}

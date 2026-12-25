@@ -1,0 +1,115 @@
+// Whether an entity is there, whatever components it has:
+// world.Exists. exists_test.c drives it a tick at a time, on one thread and on many.
+
+component Egg
+{
+    int warmth;
+}
+
+component Shell { }
+
+component Nest
+{
+    int n;
+    Entity egg;
+    Entity lost;   // The egg it had, once that is destroyed
+    bool there;    // What Look saw of `egg`, before the tick's changes
+    bool lostThere;
+    bool fresh;    // What Lay saw of the egg it had just spawned
+    int seen;      // The ticks Look saw one
+}
+
+singleton Yard
+{
+    List<Entity> nests;
+    Entity none;
+    int noneThere;  // The null handle
+    int bareThere;  // An entity with no component but its scene's
+    Entity bare;
+    int laid;       // The eggs the handler heard of
+    int heardFresh; // ...that were there, each spawned in the tick it is heard in
+    int heardGone;  // ...whose nest's egg before was
+    int broken;     // ...that were destroyed in the tick they were spawned in, by a nest whose `n` is a multiple of 50
+}
+
+local singleton Shed
+{
+    LocalEntity tool;
+    LocalEntity broken;
+    bool ready;
+    bool toolThere;
+    bool brokenThere;
+    bool noneThere;
+    bool match;     // An entity of the match, asked by a view
+}
+
+event Laid { Entity egg; Entity before; }
+
+scene Main { }
+
+event(EarlySpawned) Setup(with Main, mut Yard yard)
+{
+    for (var i = 0; i < 600; i++) yard.nests.Add(Spawn(Nest { n = i }));
+    yard.bare = Spawn(Shell);
+}
+
+system Look(mut Nest nest, World world)
+{
+    nest.there = world.Exists(nest.egg);
+    nest.lostThere = world.Exists(nest.lost);
+    if (nest.there) nest.seen++;
+}
+
+// A change through the World behind the test, put off to the end of the system on threads
+system Warm(Nest nest, mut World world)
+{
+    if (!world.Exists(nest.egg)) return;
+    mut var warmth = float(nest.n);
+    for (var i = 0; i < 8; i++) warmth = Math.Sqrt(warmth + i);
+    world.Edit<Egg>(nest.egg, egg) { egg.warmth += int(warmth); }
+}
+
+// Each nest lays on a tick of its own, and the tick after the next destroys what it laid. An egg just spawned is there
+// from this line on, whichever thread the row runs on
+system Lay(mut Nest nest, World world, Time time)
+{
+    var turn = (time.tick + nest.n) % 4;
+    if (turn == 0)
+    {
+        nest.lost = nest.egg;
+        nest.egg = Spawn(Egg { warmth = 0 });
+        if (nest.n % 50 == 0) nest.egg.Destroy(); // At the tick's end: it is there until then
+        nest.fresh = world.Exists(nest.egg);
+        Send(Laid { egg = nest.egg, before = nest.lost });
+    }
+    if (turn == 2) nest.egg.Destroy();
+}
+
+system Count(mut Yard yard, World world)
+{
+    yard.noneThere = world.Exists(yard.none) ? 1 : 0;
+    yard.bareThere = world.Exists(yard.bare) ? 1 : 0;
+}
+
+event(Laid laid) Heard(mut Yard yard, World world)
+{
+    yard.laid++;
+    if (world.Exists(laid.egg)) yard.heardFresh++;
+    else yard.broken++;
+    if (world.Exists(laid.before)) yard.heardGone++;
+}
+
+view Tidy(mut Shed shed, Yard yard, World world)
+{
+    if (!shed.ready)
+    {
+        shed.tool = local Spawn(Shell);
+        shed.broken = local Spawn(Shell);
+        shed.broken.Destroy();
+        shed.ready = true;
+    }
+    shed.toolThere = world.Exists(shed.tool);
+    shed.brokenThere = world.Exists(shed.broken);
+    shed.noneThere = world.Exists(yard.none);
+    shed.match = world.Exists(yard.bare);
+}

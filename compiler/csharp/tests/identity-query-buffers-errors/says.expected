@@ -1,0 +1,11 @@
+# What a message advises, where the advice is the point (compiler/csharp/Cli/Program.cs, CheckErrors): `<ID> <text>`,
+# or `<ID> <text> >> <text>`, the parts of one message in their order. Buffers.cs raises each.
+
+PCS0533 `shown` needs a fixed length, but the Inspector can change it. Make it private, or write `static readonly Collider[] shown = new Collider[16];`.
+PCS0533 `sized` needs a fixed length. Write `static readonly Collider[] sized = new Collider[16];`.
+PCS0533 `kept` has no results here: no query fills it above this line. Call the query earlier in this method.
+PCS0533 `foreach` would also visit old entries of `kept`. Loop up to the count the query returns: `for (int i = 0; i < count; i++)`.
+PCS0533 Query results are read-only. Copy it to a local first: `var hit = kept[0];`.
+PCS0533 `kept` can only be read by index (`kept[i]`) in the method that runs the query. Read the values you need and pass those on.
+PCS0533 `hits` has no results here: the query above only runs sometimes. Call the query earlier in this method.
+PCS0533 `Physics.OverlapSphereNonAlloc` needs an array with a fixed length: `static readonly Collider[] found = new Collider[16];`.

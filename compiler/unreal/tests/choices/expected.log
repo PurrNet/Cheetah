@@ -1,0 +1,109 @@
+left says no: no, 0
+took 1, 1
+left says yes: yes, 1
+or, already: yes, 1
+took 1, 2
+or, asked: no, 2
+took 1, 3
+took 2, 5
+took 3, 8
+three: yes, 8
+took 1, 9
+not: yes, 9
+took 4, 13
+in
+took 4, 17
+took 5, 22
+took 6, 28
+else
+took 50, 78
+enough: no, 78
+took 50, 128
+enough: yes, 128
+enough: yes, 128
+took 1, 129
+set: yes, 1
+took 1, 2
+took 20, 22
+2 22
+many
+few
+took 1, 23
+took 1, 24
+24
+took 100, 124
+124
+took -100, 24
+24
+0.5
+took 1, 1
+round
+took 1, 2
+took 1, 3
+round
+took 1, 4
+took 30, 34
+again
+took 30, 64
+again
+took 30, 94
+done
+took 1, 1
+took 1, 2
+done
+took 1, 3
+took 0, 3
+for 0
+took 1, 4
+for 1
+took 2, 6
+for 2
+took 3, 9
+for 3
+took 4, 13
+took 1, 1
+for 2
+took 1, 2
+took 1, 3
+for 6
+took 1, 4
+for 8
+took 1, 5
+for 10
+took 1, 6
+took 1, 7
+took 1, 8
+two
+took 1, 9
+more
+took 1, 10
+took 1, 11
+took 1, 12
+two
+3 gone, 2 left
+there already
+put last
+1
+2
+3
+a new one
+1 of them, 1
+Red
+Green
+Blue
+ue
+u
+small: no, 0
+big: yes, 0
+big, asked already: no, 0
+took 1, 1
+took 1, 2
+both: yes, 2
+took 1, 3
+7
+took 1, 4
+9
+took 1, 5
+11
+15
+15

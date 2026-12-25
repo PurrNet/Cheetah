@@ -1,0 +1,14 @@
+Facer_Face (per entity): across threads
+Leaf_Climb (per entity): across threads
+Leaf_Look (per entity): across threads
+Leaver_Leave (per entity): across threads
+Leaver_Look (per entity): across threads
+Looker_Look (per entity): across threads
+Orbiter_Orbit (per entity): across threads
+Placer_Place (per entity): across threads
+Probe_Look (per entity): across threads
+Spinner_Spin (per entity): across threads
+Stepper_Step (per entity): across threads
+Turner_Turn (per entity): on one thread: it edits Transform through its World, on entities with Probe, and Transform is one of the engine's
+Under_Join (per entity): across threads
+Watcher_Watch (per entity): across threads

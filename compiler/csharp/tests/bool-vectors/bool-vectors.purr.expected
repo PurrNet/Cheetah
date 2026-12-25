@@ -1,0 +1,310 @@
+settings
+{
+    title = "Bool vectors";
+    tickRate = 30;
+    maxPlayers = 2;
+}
+
+scene Main { }
+
+component Probe
+{
+    float3 a;
+    float3 b;
+    float3 lo;
+    float3 hi;
+    int3 i;
+    int3 j;
+    double2 wide;
+    double2 wider;
+    float4 four;
+    bool flag;
+    int steps;
+    bool allEqual;
+    bool anyDiffers;
+    bool same;
+    bool intsEqual;
+    bool anyEqual;
+    bool allDiffer;
+    bool allLess;
+    bool anyLess;
+    bool allLessOrEqual;
+    bool anyGreater;
+    bool allGreaterOrEqual;
+    bool intsLess;
+    bool doubles;
+    bool fours;
+    bool number;
+    bool inside;
+    bool outside;
+    bool notAll;
+    bool notAny;
+    bool both;
+    bool nonzero;
+    bool everyNonzero;
+    bool worked;
+    bool kept;
+    bool flipped;
+    bool part;
+    bool made;
+    bool compared;
+    bool joined;
+    bool chosen;
+    bool oneOrOther;
+    bool passed;
+    float3 picked;
+    float3 pickedByParts;
+    float3 pickedOrZero;
+    float3 pickedWorked;
+    int3 pickedInts;
+    float one;
+}
+
+event(EarlySpawned) Game_Setup(with Main)
+{
+    Spawn(Probe);
+}
+
+[Tick]
+system Game_Whole(mut Probe p)
+{
+    p.allEqual = (p.a == p.b);
+    p.anyDiffers = (p.a != p.b);
+    p.same = (p.a == p.b);
+    p.intsEqual = (p.i == p.j);
+}
+
+[Tick]
+system Game_Parts(mut Probe p)
+{
+    p.anyEqual = UnityAnyEqualFloat3(p.a, p.b);
+    p.allDiffer = UnityAllNotEqualFloat3(p.a, p.b);
+    p.allLess = UnityAllLessFloat3(p.a, p.b);
+    p.anyLess = UnityAnyLessFloat3(p.a, p.b);
+    p.allLessOrEqual = UnityAllLessOrEqualFloat3(p.a, p.b);
+    p.anyGreater = UnityAnyGreaterFloat3(p.a, p.b);
+    p.allGreaterOrEqual = UnityAllGreaterOrEqualFloat3(p.a, p.b);
+    p.intsLess = UnityAnyLessInt3(p.i, p.j);
+    p.doubles = UnityAllLessDouble2(p.wide, p.wider);
+    p.fours = UnityAnyGreaterFloat4(p.four, float4(1.0));
+    p.number = UnityAllGreaterFloat3(p.a, float3(0.0)) && UnityAnyEqualInt3(int3(3), p.i);
+}
+
+[Tick]
+system Game_Joined(mut Probe p)
+{
+    p.inside = (UnityAllGreaterOrEqualFloat3(p.a, p.lo) && UnityAllLessOrEqualFloat3(p.a, p.hi));
+    p.outside = (UnityAnyLessFloat3(p.a, p.lo) || UnityAnyGreaterFloat3(p.a, p.hi));
+    p.notAll = !UnityAllLessFloat3(p.a, p.b);
+    p.notAny = !UnityAnyLessFloat3(p.a, p.b);
+    p.both = (UnityMaskAnd3(UnityMaskGreaterOrEqualFloat3(p.a, p.lo), UnityMaskLessOrEqualFloat3(p.a, p.hi)) != int3(0));
+    p.nonzero = (p.i != int3(0));
+    p.everyNonzero = UnityAllNotEqualFloat3(p.a, float3(0));
+}
+
+[Tick]
+system Game_Worked(mut Probe p)
+{
+    p.worked = (UnityMaskAnd3(UnityMaskGreaterOrEqualFloat3(p.a, p.lo), UnityMaskLessOrEqualFloat3(Game_Step(p), p.hi)) == int3(1));
+}
+
+[Tick]
+system Game_Kept(mut Probe p)
+{
+    int3 less = UnityMaskLessFloat3(p.a, p.b);
+    var more = UnityMaskGreaterFloat3(p.a, p.b);
+    int3 either = UnityMaskOr3(less, more);
+    int3 neither = (int3(1) - either);
+    p.kept = (UnityMaskXor3(either, less) == int3(1));
+    p.flipped = (neither != int3(0));
+    p.part = (less.x != 0) || (more.y != 0);
+    mut var made = int3(p.flag ? 1 : 0, less.yz);
+    made.x = ((!(made.x != 0)) ? 1 : 0);
+    p.made = (made != int3(0));
+    int3 every = int3(p.flag ? 1 : 0);
+    p.compared = (UnityMaskOr3((UnityMaskEqualInt3(less, more)), every) == int3(1));
+    mut int3 joined = UnityMaskGreaterOrEqualFloat3(p.a, p.lo);
+    joined = UnityMaskAnd3(joined, UnityMaskLessOrEqualFloat3(p.a, p.hi));
+    joined.z |= (p.flag ? 1 : 0);
+    p.joined = (joined == int3(1));
+    int3 chosen = p.flag ? less : default;
+    p.chosen = (chosen != int3(0));
+    p.oneOrOther = ((p.flag ? less : more) == int3(1));
+}
+
+[Tick]
+system Game_Passed(mut Probe p)
+{
+    p.passed = (UnityMaskAnd3(Game_Below(p.a, p.hi), Game_Above(UnityMaskLessFloat3(p.a, p.b))) == int3(1));
+}
+
+[Tick]
+system Game_Select(mut Probe p)
+{
+    p.picked = (p.flag ? p.b : p.a);
+    p.one = (p.flag ? 2.0 : 1.0);
+    p.pickedByParts = UnitySelectPartsFloat3(p.a, p.b, UnityMaskLessFloat3(p.a, p.b));
+    p.pickedInts = UnitySelectPartsInt3(p.i, p.j, UnityMaskLessInt3(p.i, p.j));
+    p.pickedOrZero = UnitySelectPartsFloat3(float3(0.0), p.b, UnityMaskLessFloat3(p.a, p.b));
+    p.pickedWorked = UnitySelectFloat3(p.a, Game_Step(p), p.flag);
+}
+
+float3 Game_Step(mut Probe p)
+{
+    p.steps += 1;
+    return p.b;
+}
+
+int3 Game_Below(float3 value, float3 top)
+{
+    return UnityMaskLessFloat3(value, top);
+}
+
+int3 Game_Above(int3 below)
+{
+    return (int3(1) - below);
+}
+
+// Unity.Mathematics' math.all(a > b) of two float3s: whether every part does.
+bool UnityAllGreaterFloat3(float3 a, float3 b)
+{
+    return a.x > b.x && a.y > b.y && a.z > b.z;
+}
+
+// Unity.Mathematics' math.all(a >= b) of two float3s: whether every part does.
+bool UnityAllGreaterOrEqualFloat3(float3 a, float3 b)
+{
+    return a.x >= b.x && a.y >= b.y && a.z >= b.z;
+}
+
+// Unity.Mathematics' math.all(a < b) of two double2s: whether every part does.
+bool UnityAllLessDouble2(double2 a, double2 b)
+{
+    return a.x < b.x && a.y < b.y;
+}
+
+// Unity.Mathematics' math.all(a < b) of two float3s: whether every part does.
+bool UnityAllLessFloat3(float3 a, float3 b)
+{
+    return a.x < b.x && a.y < b.y && a.z < b.z;
+}
+
+// Unity.Mathematics' math.all(a <= b) of two float3s: whether every part does.
+bool UnityAllLessOrEqualFloat3(float3 a, float3 b)
+{
+    return a.x <= b.x && a.y <= b.y && a.z <= b.z;
+}
+
+// Unity.Mathematics' math.all(a != b) of two float3s: whether every part does.
+bool UnityAllNotEqualFloat3(float3 a, float3 b)
+{
+    return a.x != b.x && a.y != b.y && a.z != b.z;
+}
+
+// Unity.Mathematics' math.any(a == b) of two float3s: whether any part does.
+bool UnityAnyEqualFloat3(float3 a, float3 b)
+{
+    return a.x == b.x || a.y == b.y || a.z == b.z;
+}
+
+// Unity.Mathematics' math.any(a == b) of two int3s: whether any part does.
+bool UnityAnyEqualInt3(int3 a, int3 b)
+{
+    return a.x == b.x || a.y == b.y || a.z == b.z;
+}
+
+// Unity.Mathematics' math.any(a > b) of two float3s: whether any part does.
+bool UnityAnyGreaterFloat3(float3 a, float3 b)
+{
+    return a.x > b.x || a.y > b.y || a.z > b.z;
+}
+
+// Unity.Mathematics' math.any(a > b) of two float4s: whether any part does.
+bool UnityAnyGreaterFloat4(float4 a, float4 b)
+{
+    return a.x > b.x || a.y > b.y || a.z > b.z || a.w > b.w;
+}
+
+// Unity.Mathematics' math.any(a < b) of two float3s: whether any part does.
+bool UnityAnyLessFloat3(float3 a, float3 b)
+{
+    return a.x < b.x || a.y < b.y || a.z < b.z;
+}
+
+// Unity.Mathematics' math.any(a < b) of two int3s: whether any part does.
+bool UnityAnyLessInt3(int3 a, int3 b)
+{
+    return a.x < b.x || a.y < b.y || a.z < b.z;
+}
+
+// Unity.Mathematics' `a & b` of two bool3s, each a vector of 1s and 0s.
+int3 UnityMaskAnd3(int3 a, int3 b)
+{
+    return int3(a.x & b.x, a.y & b.y, a.z & b.z);
+}
+
+// Unity.Mathematics' `a == b` of two int3s, a part each: 1 where it holds, 0 where it doesn't.
+int3 UnityMaskEqualInt3(int3 a, int3 b)
+{
+    return int3(a.x == b.x ? 1 : 0, a.y == b.y ? 1 : 0, a.z == b.z ? 1 : 0);
+}
+
+// Unity.Mathematics' `a > b` of two float3s, a part each: 1 where it holds, 0 where it doesn't.
+int3 UnityMaskGreaterFloat3(float3 a, float3 b)
+{
+    return int3(a.x > b.x ? 1 : 0, a.y > b.y ? 1 : 0, a.z > b.z ? 1 : 0);
+}
+
+// Unity.Mathematics' `a >= b` of two float3s, a part each: 1 where it holds, 0 where it doesn't.
+int3 UnityMaskGreaterOrEqualFloat3(float3 a, float3 b)
+{
+    return int3(a.x >= b.x ? 1 : 0, a.y >= b.y ? 1 : 0, a.z >= b.z ? 1 : 0);
+}
+
+// Unity.Mathematics' `a < b` of two float3s, a part each: 1 where it holds, 0 where it doesn't.
+int3 UnityMaskLessFloat3(float3 a, float3 b)
+{
+    return int3(a.x < b.x ? 1 : 0, a.y < b.y ? 1 : 0, a.z < b.z ? 1 : 0);
+}
+
+// Unity.Mathematics' `a < b` of two int3s, a part each: 1 where it holds, 0 where it doesn't.
+int3 UnityMaskLessInt3(int3 a, int3 b)
+{
+    return int3(a.x < b.x ? 1 : 0, a.y < b.y ? 1 : 0, a.z < b.z ? 1 : 0);
+}
+
+// Unity.Mathematics' `a <= b` of two float3s, a part each: 1 where it holds, 0 where it doesn't.
+int3 UnityMaskLessOrEqualFloat3(float3 a, float3 b)
+{
+    return int3(a.x <= b.x ? 1 : 0, a.y <= b.y ? 1 : 0, a.z <= b.z ? 1 : 0);
+}
+
+// Unity.Mathematics' `a | b` of two bool3s, each a vector of 1s and 0s.
+int3 UnityMaskOr3(int3 a, int3 b)
+{
+    return int3(a.x | b.x, a.y | b.y, a.z | b.z);
+}
+
+// Unity.Mathematics' `a ^ b` of two bool3s, each a vector of 1s and 0s.
+int3 UnityMaskXor3(int3 a, int3 b)
+{
+    return int3(a.x ^ b.x, a.y ^ b.y, a.z ^ b.z);
+}
+
+// Unity.Mathematics' math.select: b where the test holds, a where it doesn't.
+float3 UnitySelectFloat3(float3 a, float3 b, bool test)
+{
+    return test ? b : a;
+}
+
+// Unity.Mathematics' math.select by a vector of bools: each part b's where the test's is 1, a's where it is 0.
+float3 UnitySelectPartsFloat3(float3 a, float3 b, int3 test)
+{
+    return float3(test.x != 0 ? b.x : a.x, test.y != 0 ? b.y : a.y, test.z != 0 ? b.z : a.z);
+}
+
+// Unity.Mathematics' math.select by a vector of bools: each part b's where the test's is 1, a's where it is 0.
+int3 UnitySelectPartsInt3(int3 a, int3 b, int3 test)
+{
+    return int3(test.x != 0 ? b.x : a.x, test.y != 0 ? b.y : a.y, test.z != 0 ? b.z : a.z);
+}

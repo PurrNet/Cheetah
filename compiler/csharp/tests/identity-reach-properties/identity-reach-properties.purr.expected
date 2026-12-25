@@ -1,0 +1,237 @@
+settings
+{
+    title = "Properties that reach";
+    tickRate = 30;
+    maxPlayers = 1;
+}
+
+component AuraWeapon
+{
+    float radius = 2.0;
+    float radiusPerLevel = 0.25;
+    float shown;
+    float hit;
+}
+
+component Gatherer
+{
+    Entity<Node> node;
+    int carried;
+    int switches;
+    int idle;
+}
+
+[Tick]
+system Gatherer_Tick(mut Gatherer gatherer, mut Worker worker, mut World world, NodeStatics nodeStatics)
+{
+    Worker_Tick_base(worker);
+    Gatherer_FindWork(gatherer, world, nodeStatics);
+    if (worker.ticks % 3 == 0)
+    {
+        world.Edit<Node>(Maybe(gatherer.node), node)
+        {
+            Node_Release(node);
+        }
+    }
+}
+
+component Node
+{
+    int amount = 10;
+    int maxHarvesters = 2;
+    int harvesters;
+    int rested;
+
+    bool IsDepleted
+    {
+        get
+        {
+            return amount <= 0;
+        }
+    }
+
+    bool HasRoom
+    {
+        get
+        {
+            return harvesters < maxHarvesters;
+        }
+    }
+}
+
+event(EarlySpawned) Node_Init(mut NodeStatics nodeStatics, with Node)
+{
+    nodeStatics.Nodes.Add(this);
+}
+
+[Tick]
+system Node_Rest(mut Node node)
+{
+    node.rested++;
+    if (node.rested % 2 == 0) Node_Release(node);
+}
+
+scene Main { }
+
+event(EarlySpawned) Rules_Setup(with Main)
+{
+    Spawn(Node { amount = 10 });
+    Spawn(Node { amount = 7, maxHarvesters = 1 });
+    Spawn(Gatherer, Worker);
+    var aura = Spawn(AuraWeapon, WeaponBase);
+    Spawn(Watcher { aura = aura });
+}
+
+component Watcher
+{
+    Entity<AuraWeapon> aura;
+    float seen;
+}
+
+[Tick]
+system Watcher_Look(mut Watcher watcher, World world)
+{
+    if (world.Has<AuraWeapon>(watcher.aura)) watcher.seen = AuraWeapon_Reach_any(watcher.aura, world);
+}
+
+component WeaponBase
+{
+    int level = 1;
+    int ticks;
+    float baseDamage = 2.0;
+
+    float Damage
+    {
+        get
+        {
+            return baseDamage * (1.0 + 0.2 * (level - 1));
+        }
+    }
+}
+
+[Tick]
+system AuraWeapon_Tick(mut WeaponBase weaponBase, mut AuraWeapon auraWeapon)
+{
+    weaponBase.ticks++;
+    AuraWeapon_Fire(auraWeapon, weaponBase);
+}
+
+component Worker
+{
+    int ticks;
+}
+
+void Gatherer_FindWork(mut Gatherer gatherer, mut World world, NodeStatics nodeStatics)
+{
+    var nodeBefore = world.Has<Node>(gatherer.node) && !world.Get<Node>(gatherer.node).IsDepleted;
+    mut bool reserve = default;
+    if (nodeBefore)
+    {
+        world.Edit<Node>(gatherer.node, node)
+        {
+            reserve = Node_Reserve(node);
+        }
+    }
+    if (nodeBefore && reserve)
+    {
+        mut int take = default;
+        world.Edit<Node>(gatherer.node, node)
+        {
+            take = Node_Take(node, 3);
+        }
+        gatherer.carried += take;
+        return;
+    }
+    gatherer.node = Node_FindBest(world, nodeStatics);
+    gatherer.switches++;
+    mut bool reserve2 = default;
+    if (world.Has<Node>(gatherer.node))
+    {
+        world.Edit<Node>(gatherer.node, node)
+        {
+            reserve2 = Node_Reserve(node);
+        }
+    }
+    if (world.Has<Node>(gatherer.node) && reserve2)
+    {
+        mut int take2 = default;
+        world.Edit<Node>(gatherer.node, node)
+        {
+            take2 = Node_Take(node, 3);
+        }
+        gatherer.carried += take2;
+    }
+    else gatherer.idle++;
+}
+
+void Node_Release(mut Node node)
+{
+    if (node.harvesters > 0) node.harvesters--;
+}
+
+float AuraWeapon_Reach(AuraWeapon auraWeapon, WeaponBase weaponBase)
+{
+    return AuraWeapon_CurrentRadius(auraWeapon, weaponBase) * 2.0 + weaponBase.Damage;
+}
+
+void AuraWeapon_Fire(mut AuraWeapon auraWeapon, mut WeaponBase weaponBase)
+{
+    auraWeapon.shown = AuraWeapon_CurrentRadius(auraWeapon, weaponBase);
+    auraWeapon.hit = weaponBase.Damage;
+    if (weaponBase.ticks % 4 == 0) weaponBase.level++;
+}
+
+bool Node_Reserve(mut Node node)
+{
+    if (!node.HasRoom || node.IsDepleted) return false;
+    node.harvesters++;
+    return true;
+}
+
+int Node_Take(mut Node node, int requested)
+{
+    int taken = requested < node.amount ? requested : node.amount;
+    node.amount -= taken;
+    return taken;
+}
+
+Entity<Node> Node_FindBest(World world, NodeStatics nodeStatics)
+{
+    mut Entity<Node> best = default;
+    mut int most = 0;
+    for (int i = 0; i < nodeStatics.Nodes.count; i++)
+    {
+        Entity<Node> node = nodeStatics.Nodes[i];
+        var node2 = world.Get<Node>(node);
+        if (node2.IsDepleted || !node2.HasRoom) continue;
+        if (node2.amount > most)
+        {
+            most = node2.amount;
+            best = node;
+        }
+    }
+    return best;
+}
+
+float AuraWeapon_CurrentRadius(AuraWeapon auraWeapon, WeaponBase weaponBase)
+{
+    return auraWeapon.radius + auraWeapon.radiusPerLevel * (weaponBase.level - 1);
+}
+
+// `AuraWeapon.Reach` called through a reference: the body that runs for the entity's class
+float AuraWeapon_Reach_any(Entity<AuraWeapon> self, World world)
+{
+    return AuraWeapon_Reach(world.Get<AuraWeapon>(self), world.Get<WeaponBase>(Entity<WeaponBase>(self)));
+}
+
+// `Worker.Tick` as a function, for `base.Tick(...)` in an override
+void Worker_Tick_base(mut Worker worker)
+{
+    worker.ticks++;
+}
+
+// The statics of `Node` that the simulation's code reads or writes: one value each for the match
+singleton NodeStatics
+{
+    List<Entity<Node>> Nodes = [];
+}

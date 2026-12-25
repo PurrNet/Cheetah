@@ -1,0 +1,76 @@
+// SceneLoads: a match's scenes opened by the numbers a front end gave them ([SceneNumber(1)]; 0 is Main), as Unity's
+// SceneManager, Godot's change_scene_to_file and Unreal's OpenLevel ask for it. Every scene the match has goes, the new
+// one comes fresh, and each player joins it, so its spawner makes them a body. Others load beside it, once each.
+
+settings
+{
+    maxPlayers = 4;
+}
+
+scene Main;
+
+namespace Levels
+{
+    [SceneNumber(1)] scene Cellar { }
+}
+[SceneNumber(4)] scene Attic { }
+[SceneNumber(7)] scene Shop { } // Loaded beside the others
+
+component Spawner { int of; }
+component Body { int of; }
+
+singleton Log
+{
+    int step;
+    int bodies;
+    int gone;
+    int last;    // Whose spawner made the last body
+    int shops;
+    bool first;  // Player 1 is who started the match
+    bool second; // ...and 2
+}
+
+event(EarlySpawned) Fill(with Main) { Spawn(Spawner { of = 0 }); }
+event(EarlySpawned) FillCellar(with Levels.Cellar) { Spawn(Spawner { of = 1 }); }
+event(EarlySpawned) FillAttic(with Attic) { Spawn(Spawner { of = 4 }); }
+event(EarlySpawned) FillShop(with Shop, mut Log log) { log.shops += 1; }
+
+[Each] event(PlayerJoined joined) Join(Spawner spawner) { Spawn(Body { of = spawner.of }); }
+
+event(EarlySpawned) Made(Body body, mut Log log)
+{
+    log.bodies += 1;
+    log.last = body.of;
+}
+
+event(Destroyed) Went(with Body, mut Log log) { log.gone += 1; }
+
+system Drive(mut Log log, mut SceneLoads.Scenes scenes)
+{
+    if (log.step == 1) SceneLoads.To(1);
+    if (log.step == 2) SceneLoads.Again();
+    if (log.step == 3)
+    {
+        SceneLoads.To(1);
+        SceneLoads.To(4); // The last asked for
+    }
+    if (log.step == 4)
+    {
+        scenes.Beside(7);
+        scenes.Beside(7);
+    }
+    if (log.step == 5) scenes.Unload(7);
+    if (log.step == 6) SceneLoads.To(0);
+    if (log.step == 7) SceneLoads.To(3); // None has it
+    if (log.step == 8) // As Unity's additive scenes: the one opened goes, and the other is the active one
+    {
+        scenes.Beside(4);
+        scenes.Unload(1);
+    }
+    if (log.step == 9)
+    {
+        log.first = scenes.Starts(PlayerID(1));
+        log.second = scenes.Starts(PlayerID(2));
+    }
+    log.step = 0;
+}

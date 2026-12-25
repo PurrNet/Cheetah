@@ -1,0 +1,903 @@
+---
+title: Where a match is played
+features: [networking-purrlay, dedicated-server]
+---
+
+:::unity
+## A player-hosted game with NetworkManager
+
+This is the setup [with PurrNet Lion](index.md#cheetah-and-lion). Keep your Lion lobby and transport: Cheetah uses the
+connection of the scene's `NetworkManager`.
+If your menu starts and stops the connection, each button calls the corresponding method below.
+For a new project, follow the [two-player setup](getting-started.md#3-set-up-the-scene).
+
+```csharp unity fragment
+networkManager.StartHost();    // Host button on the first machine
+networkManager.StartClient();  // Join button on the second machine
+networkManager.StopClient();   // Leave button on the client
+```
+
+- **The match waits for the connection.** The server starts the match, and each client joins once Lion
+  assigns its player ID. With the standard editor start flags, pressing Play starts the host automatically.
+- **Leave with `StopClient()`.** Calling `Session.Leave()` while Lion is connected makes the client join again.
+- **Players keep their Lion IDs.** You can compare a simulated object's `owner` directly with
+  `networkManager.localPlayer` in a view. Your `NetworkIdentity` objects, RPCs and SyncVars share the connection.
+
+## Consensus on PurrTransport
+
+With **Hosting Mode → Consensus**, `NetworkManager.StartHost()` creates the room and joins as a client.
+Everyone plays as a client, and the creator can leave. [Run the two-player race](consensus.md)
+to try the setup, join and reconnect. A built game needs a linked project for it.
+
+## Standalone with Session
+
+With no manager or transport in the scene, Cheetah handles the connection. `Session.Open()` gives a room code and
+`Session.Join(code)` joins it from anywhere. In the editor that needs no account, linked project or setting, and neither
+does a web build published to a [temporary link](share-link.md). Any other build needs a linked project, which is free.
+For a [native dedicated server](#dedicated-servers), connect directly with `Session.Connect`.
+
+### Hosting Mode
+
+**Hosting Mode** in **Project Settings → PurrNet Cheetah** says how `Session.Open()` lets others join. Room codes work
+the same in both.
+
+| Mode | Who runs the match | Needs a linked project |
+|---|---|---|
+| [**Consensus**](consensus.md#without-a-networkmanager), the default | No player: it goes on when any of them leaves. `Session.Open()` starts a new match in the room | In a build. The editor and a [temporary link](share-link.md) have rooms without one |
+| **Player Hosted** | The player who opened it. `Session.Open()` opens the match they're playing, or starts one | Before you release. Until then rooms are on the shared test relay |
+
+Pick **Player Hosted** for a game that needs a host: one that [checks who joins](who-joins.md),
+[hides state](visibility.md) or has [endless worlds](chunks.md). `Session.Open()` says so where a game does.
+
+The rest of this page is about Player Hosted.
+:::
+
+:::unity
+### Start flags, for testing
+
+A runner can host or join by itself as the game starts, so you test two players with no menu. Add one with
+**GameObject > PurrNet Cheetah > Runner**, or the PurrRunner component. Its **Start Server Flags** and **Start Client
+Flags** are a NetworkManager's start flags, by the same names and with the same defaults:
+
+| Flag | Where it applies |
+|---|---|
+| **Editor** | The editor, when you press Play |
+| **Clone** | Another editor on a copy of the project (ParrelSync, Multiplayer Play Mode) |
+| **Client Build** | A built player with a window |
+| **Server Build** | A server build, or a built player run with `-batchmode` |
+
+**Start Server Flags** starts with Editor and Server Build, **Start Client Flags** with Editor, Clone and Client
+Build. A game the server flags name hosts the match, and plays in it; one only the client flags name joins. So the
+editor hosts, and clones and built players join it: press Play, start a built player on the same computer, and it is
+in the editor's match. This goes straight between the two, not through the relay: a game that hosts listens on
+port 5000, and one that joins connects to this computer at that port. Another computer or port is set from code,
+`PurrRunner.address` and `PurrRunner.port`, before the runner is enabled.
+
+The flags are for testing. A runner Cheetah makes by itself (a scene with none) has neither and starts alone. Select it
+while you play and press **Add Runner to Scene** to have one in the scene when you stop. `Session.Open`, `Session.Join`
+and `Session.Connect` work whatever the flags say. Clear the flags, or leave the runner out,
+for a game whose menu or lobby decides. Where Lion's NetworkManager carries the match, its own start flags apply
+and the runner's are not used.
+
+They meet in your own **test room**, with nothing to set:
+
+- your editor, its clones and builds you run on the same computer;
+- a **development build** you made, on any device: it finds the editor of the computer that built it.
+  Phone and web builds need **Development Build** on for this, even on the same computer.
+
+A teammate's editor has a test room of its own, so you can both press Play without ending up in one match. To play with
+them, copy the **Join Code** from the runner while you play (like `K7QF2M`) and send it. They press **Leave** (or
+**Stop Hosting**) on their runner, paste it in **Join Code** and press **Join**. `Session.Join("K7QF2M")` does the same from a game's menu. Both of
+you need the same version of the game.
+
+- **Player Hosted**: a game that joins looks on this computer first, then for the test room on PurrNet's relay.
+- **Consensus**: whoever starts first opens the room, and the others join it, in any order. If it is running another
+  build of the game, yours meets in a room of its own and the Console says to rebuild. The match starts once the room
+  is open, usually in about a second. If it can't open, you play alone and the Console says why. To start at once with
+  no room, set both flags to **None**.
+
+Clear the flags before you release, so that your menu decides: `Session.Open()` then gives each match a room code of its
+own. A release build with them on tests by itself, in a room for the device it runs on.
+
+**Multiplayer Play Mode**: turn on a player in Unity's window and press Play. With the default flags it joins the main editor's match. Virtual
+players play the main editor's build, so there is nothing to build in them. If one shows an error about a missing
+build, press **Build now** in the main editor's **Project Settings → PurrNet Cheetah**.
+In the Unity 7000.0 alpha, virtual players can stop the project's scripts from compiling, with an error that a
+`.gen.csproj` could not be loaded. That is Unity's own bug: close the editors and delete `Library/VP`.
+
+The runner's Inspector says what pressing Play does in this editor: **HOST**, **CLIENT**,
+**CONSENSUS** or **ALONE**. While
+it plays, it and the editor's toolbar say whether you host, joined or are alone, and have buttons to host, join and
+leave. On the runner, unfold **Players** for who is in the match and the objects each one owns, and **Statistics** for
+the tick, ping and bandwidth. An object of the match shows its **Owner** and **Entity ID** under its name. For ping,
+bandwidth and desyncs on the screen, add the [**Cheetah Statistics**](#ping-and-bandwidth) component.
+:::
+
+:::godot godot-csharp web unreal
+This page is about **Player Hosted** games and dedicated servers. By default a room is a
+[Consensus room](consensus.md) instead: every player is a client, and the match goes on when whoever opened it leaves.
+Pick Player Hosted for a game that needs a host: one that [checks who joins](who-joins.md),
+[hides state](visibility.md) or has [endless worlds](chunks.md).
+:::
+
+:::godot godot-csharp
+Set it in **Project Settings > Cheetah > Hosting Mode**.
+:::
+
+:::web
+Set it as the page loads the game: `Simulation.load(game, { hosting: "player-hosted" })`.
+:::
+
+:::unreal
+Set it in **Project Settings > Plugins > PurrNet Cheetah > Hosting Mode**.
+
+### Start flags, for testing
+
+Two players can meet with no menu and no code. In the same settings, under **Testing**, tick **Editor** in **Start Server
+Flags** and **Standalone Game** in **Start Client Flags**. Press Play, then pick **Standalone Game** in the menu beside
+it: both windows are in one match. Clear the flags before you release, so that your menu decides.
+:::
+
+Pressing Play starts a match on this machine, with this machine as its host. `Session` opens that match to others,
+joins theirs and leaves. These are plain calls, made from a menu's buttons:
+
+```csharp unity project=menu
+using PurrNet.Cheetah;
+using PurrNet.Cheetah.Unity;
+using UnityEngine;
+using UnityEngine.UI;
+
+public class Lobby : MonoBehaviour
+{
+    public Text room;
+
+    public void Host() => Session.Open();                  // others can join, by the room code shown below
+    public void JoinRoom(string code) => Session.Join(code);       // join the match with that code
+    public void Direct(string address) => Session.Connect(address); // join a machine at that address, like "192.168.1.20"
+    public void Leave() => Session.Leave();                // leave it
+    public void Alone() => Session.Start();                // a match of this machine's own again, as Play starts one
+
+    void Update()
+    {
+        if (PurrRunner.current != null) room.text = PurrRunner.current.room;   // what others join with
+    }
+}
+```
+
+```gdscript godot file=lobby.gd project=menu
+extends Control
+
+
+func _on_host_pressed() -> void:
+	Session.open(7777)                              # others can join, by its code or on UDP port 7777
+
+
+func _on_join_pressed() -> void:
+	Session.join(($Code as LineEdit).text)          # join the match with that code
+
+
+func _on_direct_pressed() -> void:
+	Session.connect_to(($Code as LineEdit).text, 7777)   # join a machine at that address, like "192.168.1.20"
+
+
+func _on_leave_pressed() -> void:
+	Session.leave()                                 # leave it
+
+
+func _on_alone_pressed() -> void:
+	Session.start()                                 # a match of this machine's own again, as Play starts one
+
+
+func _process(_delta: float) -> void:
+	($Room as Label).text = Session.room            # what others join with
+```
+
+```csharp godot-csharp file=Lobby.cs project=menu
+using Godot;
+using PurrNet.Cheetah;
+
+public partial class Lobby : Control
+{
+    LineEdit Code => GetNode<LineEdit>("Code");
+
+    public void Host() => Session.Open(7777);                   // others can join, by its code or on UDP port 7777
+    public void JoinRoom() => Session.Join(Code.Text);          // join the match with that code
+    public void Direct() => Session.ConnectTo(Code.Text, 7777); // join a machine at that address, like "192.168.1.20"
+    public void Leave() => Session.Leave();                     // leave it
+    public void Alone() => Session.Start();                     // a match of this machine's own again, as Play starts one
+
+    public override void _Process(double delta) => GetNode<Label>("Room").Text = Session.Room;   // what others join with
+}
+```
+
+```ts web file=lobby.ts project=menu
+import { Session } from "@purrnet/cheetah";
+
+const code = document.querySelector<HTMLInputElement>("#code")!;
+const room = document.querySelector("#room")!;
+
+document.querySelector("#host")!.addEventListener("click", () => Session.open());          // others can join
+document.querySelector("#join")!.addEventListener("click", () => Session.join(code.value)); // join the match with that code
+document.querySelector("#leave")!.addEventListener("click", () => Session.leave());        // leave it
+document.querySelector("#alone")!.addEventListener("click", () => Session.start());        // a match of this page's own again
+
+function show() {
+    room.textContent = Session.room;               // what others join with
+    requestAnimationFrame(show);
+}
+requestAnimationFrame(show);
+```
+
+```cpp unreal file=LobbyWidget.h project=menu
+#pragma once
+
+#include "CoreMinimal.h"
+#include "Blueprint/UserWidget.h"
+#include "Components/TextBlock.h"
+#include "PurrMatch.h"
+#include "LobbyWidget.generated.h"
+
+UCLASS()
+class ULobbyWidget : public UUserWidget
+{
+	GENERATED_BODY()
+
+	UPROPERTY(meta = (BindWidget)) TObjectPtr<UTextBlock> Room;
+
+	UPurrMatch* Match() const { return GetGameInstance()->GetSubsystem<UPurrMatch>(); }
+
+public:
+	UFUNCTION(BlueprintCallable) void Host() { Match()->Open(); }                                // others can join, by the room code shown below
+	UFUNCTION(BlueprintCallable) void JoinRoom(const FString& Code) { Match()->Join(Code); }     // join the match with that code
+	UFUNCTION(BlueprintCallable) void Direct(const FString& Address) { Match()->ConnectTo(Address); }    // join a machine at that address, like "192.168.1.20"
+	UFUNCTION(BlueprintCallable) void Leave() { Match()->Leave(); }                              // leave it
+	UFUNCTION(BlueprintCallable) void Alone() { Match()->Start(FString()); }                     // a match of this machine's own again, as Play starts one
+
+	virtual void NativeTick(const FGeometry& Geometry, float DeltaTime) override
+	{
+		Super::NativeTick(Geometry, DeltaTime);
+		Room->SetText(FText::FromString(Match()->GetRoom()));    // what others join with
+	}
+};
+```
+
+The room is empty until the match is open: show it every frame, not on the line after the call.
+
+:::unreal
+A C++ widget needs Unreal's UI module: add `PublicDependencyModuleNames.Add("UMG");` to your game module's `Build.cs`.
+:::
+
+:::unity
+`PurrRunner.current.room` is the room in plain C#. A `[View]` method or an `[On<T>, Local]` handler reads it as
+`Session.room`. The package's **Host and Join** sample (Package Manager > PurrNet Cheetah > Samples) is a menu of
+these calls.
+:::
+
+:::godot godot-csharp
+A guest can read the joined code in `Session.room` (C# `Session.Room`) once connected. Use it for the room label.
+A solo match can have an empty code, and a successful join request can still be waiting for the host.
+
+To hide the menu when a guest is playing, read `Purr.status` each frame. In C# use
+`GetNode<Node>("/root/Purr").Get("status").AsGodotDictionary()`. The `state` entry is 0 for offline, 1 while
+connecting and 2 while playing. A guest has `state` equal to 2 and `server` false. A solo player also has
+`state` equal to 2, with `server` true. On a host, `open` tells you whether it accepts new players.
+The host can be open before the room label is ready. If guests need a code or address, wait for
+both `open` and a nonempty `Session.room` (C# `Session.Room`) before sharing it. Hide the invite
+when the host closes the room. The address can remain visible until the last guest leaves.
+
+If a final action matters, wait for its verified result before leaving. A press shown locally
+can still be in flight when you disconnect. Allow for a timeout or a lost connection.
+
+`Session.leave()` (C# `Session.Leave()`) starts a fresh solo match with you as host and the tick back at 0.
+The old room clears immediately. The solo host can briefly show `state` 1 while its local player connects.
+Wait for `state` 2 and a nonzero `player` before using that player. You can omit the extra start call.
+Handle `Session.disconnected` (C# `Session.Disconnected`) to capture the
+reason and message when you leave or a join fails. A later frame may already describe another match.
+
+**A refused join leaves you offline** (`state` 0). The previous solo match is gone. Keep the menu outside the
+match so it can show the message and let the player retry. To resume solo, call `Session.start()` (C# `Session.Start()`)
+from the disconnect handler after a refusal such as Full or Closed. Skip that call on Left because leave already
+starts a match. Wait for state 2 before looking for the new match's objects.
+:::
+
+:::web
+A page joins by room code. For a manual join, call `await Simulation.load(game)` before `Session.join(code)`.
+A page playing solo goes from `"connecting"` to `"connected"` with `sim.status.server === true`. A guest is
+`"connected"` with `server === false`. During host migration the new host can briefly be `"connecting"` again.
+
+Use `sim.status.state` to decide whether the page is connected. `sim.status.reason` defaults to `"left"`
+even while connected. Read it when the page goes offline.
+
+After `Session.leave()` or a refused join, the page goes offline and both `sim.status.room` and
+`Session.room` clear. Stop drawing the match when the page goes offline. The last displayed entities
+can still be present until a later frame. Keep calling `sim.frame()` and use `Session.onDisconnected`
+to show the reason. To test cleanup, wait with a deadline for the callback and for the old player
+to disappear from `sim.entities(...)`. Call `Session.start()` to play solo again.
+
+To check that the match processed the departure, watch for the player's removal on another
+connected page before closing the first browser. A dedicated server can keep the same room open
+after the last player leaves. Clear private grants and baggage on departure before reusing a seat.
+:::
+
+:::unreal
+In Blueprint they are nodes of the **Purr Match** subsystem: **Open**, **Join**, **Connect To**, **Leave** and **Start**.
+
+These calls work in a menu too, a level with no simulated Actors. `Open` and `Join` wait there for the level your menu opens
+next, whose match starts with its room: call `Match()->Open()`, then `UGameplayStatics::OpenLevel(this, TEXT("Arena"))`. `Leave`
+takes that back.
+
+`GetState()` is `Offline`, `Connecting` or `Connected`, and `IsServer()` says whether this machine runs the match. A guest is
+`Connected` with `IsServer()` false. After `Leave` or a refused join this machine is `Offline`, and the Actors stay where they
+were. Keep the menu outside the match, so it can show the message and let the player try again. To play alone again, call
+`Start(FString())`.
+:::
+
+The host also decides who stays:
+
+:::unity godot godot-csharp web
+| C# | GDScript | TypeScript | What it does |
+|---|---|---|---|
+| `Session.Kick(player, message)` | `Session.kick(player, message)` | `Session.kick(player, message)` | Removes a player. They hear `Kicked` and your message |
+| `Session.KickAll(message)` | `Session.kick_all(message)` | `Session.kickAll(message)` | Removes every player on another machine |
+| `Session.Ban(player, message)` | `Session.ban(player, message)` | `Session.ban(player, message)` | Removes a player and keeps them out for the rest of the match |
+| `Session.Unban(player)` | `Session.unban(player)` | `Session.unban(player)` | Lets a banned player join again |
+| `Session.Close()` | `Session.close()` | `Session.close()` | Nobody new joins. Players already in it stay |
+| `Session.End()` | `Session.end()` | `Session.end()` | Ends the match for everyone |
+:::
+
+:::unreal
+| On `UPurrMatch` | What it does |
+|---|---|
+| `KickPlayer(Player, Reason)` | Removes a player. They hear `Kicked` and your reason |
+| `KickAll(Reason)` | Removes every player on another machine |
+| `BanPlayer(Player, Reason)` | Removes a player and keeps them out for the rest of the match |
+| `UnbanPlayer(Player)` | Lets a banned player join again |
+| `Close()` | Nobody new joins. Players already in it stay |
+| `EndMatch()` | Ends the match for everyone |
+
+`Player` is an `FPlayerID`, such as an Actor's `OwnerId`.
+:::
+
+Only the machine that runs the match can do these. Anywhere else, in a Consensus room, or for a player who isn't in the match,
+the call does nothing and says why.
+
+:::unity
+The Console has a warning, like `Session.Kick: another machine runs this match, so this does nothing.`
+:::
+
+:::godot
+The Output has a warning, like `Session.kick: another machine runs this match, so this does nothing.` The call returns `false`.
+:::
+
+:::godot-csharp
+The Output has a warning, like `Session.Kick: another machine runs this match, so this does nothing.` The call returns `false`.
+:::
+
+:::web
+The call throws `PWB0014` with the reason, like `Session.kick: another machine runs this match, so this does nothing.`
+:::
+
+:::unreal
+The Output Log has a warning, like `KickPlayer: another machine runs this match, so this does nothing.` The call returns `false`.
+:::
+
+A machine that leaves a match, is removed from one or can't join one hears why: see
+[Show why a join failed](who-joins.md#show-why-a-join-failed).
+
+:::unity
+## Ping and bandwidth
+
+`PurrRunner.current.ping` is the round trip to the host in milliseconds. It is 0 on the host and in a match played alone.
+
+```csharp unity
+using PurrNet.Cheetah.Unity;
+using UnityEngine;
+using UnityEngine.UI;
+
+public class PingLabel : MonoBehaviour
+{
+    public Text label;
+
+    void Update()
+    {
+        var runner = PurrRunner.current;                       // null while no match runs
+        if (runner != null) label.text = $"{runner.ping} ms";
+    }
+}
+```
+
+To see it on the screen with no code, add **Cheetah Statistics** (**Add Component > PurrNet Cheetah**) to an object of the
+scene. It also shows upload, download, ticks simulated again and desyncs. For your own UI, set its **Placement** to
+**None** and read `ping`, `upload`, `download`, `resimulated` and `desyncs` from it.
+
+It works with Lion in the project too. Lion's own `StatisticsManager` measures the connection of a `NetworkManager`, so
+it shows nothing for a match in Cheetah's own rooms.
+
+## Reading the runner's network status
+
+In plain C# or a [Play Mode test](testing.md), read `PurrRunner.current.status` once per sample.
+`Running` tells you the game started. Check `State` for the connection and take a fresh sample
+after yielding a frame to see whether the server has confirmed more ticks.
+
+```csharp unity fragment
+var runner = PurrRunner.current;
+if (runner == null || !runner.running || runner.state != PurrSessionState.Connected) return;
+var status = runner.status;
+label.text = $"Player {status.player}  {status.pingMs} ms  " +
+             $"Verified {status.verifiedTick}  Predicted {status.predictedTick}";
+```
+
+These are fields of `PurrEmbedStatus` in `PurrNet.Cheetah.Unity`.
+
+| Field | What it measures |
+|---|---|
+| `player` | This machine's match player number, zero if unassigned |
+| `server`, `open` | Nonzero when this machine runs the server and when the match accepts joins, respectively. Solo play has `server != 0` and `open == 0` |
+| `verifiedTick`, `predictedTick` | Ticks confirmed by the server and ticks run locally including prediction |
+| `delayTicks`, `pingMs` | Local input delay in ticks and network round trip in milliseconds |
+| `sentBytes`, `receivedBytes` | Bytes sent and received by the session |
+| `againTicks` | Predicted ticks run again after a correction or wrong guess |
+| `repairs` | Corrections applied to this player's visible part of the world |
+| `worldResends` | Replacement worlds after the initial one, excluding those counted in `resyncs` |
+| `resyncs` | Recoveries after a confirmed tick disagreed with the server in a full-world match |
+
+In a [match with hidden state](visibility.md#predicting-without-a-secret), `resyncs` stays zero.
+If a peer stalls, compare successive `verifiedTick` and `worldResends` samples. A rise in `repairs`
+alone can be normal. For a refused join, read `(PurrDisconnect)status.reason` and `runner.message`.
+:::
+
+## How many can play
+
+:::unity
+`[assembly: Settings(maxPlayers = 8)]`, once in any script. 16 unless you set it.
+:::
+
+:::godot
+**Project Settings > Cheetah > Max Players**. 16 unless you change it.
+:::
+
+:::godot-csharp
+Without a Settings attribute, **Project Settings > Cheetah > Max Players** defaults to 16.
+An assembly Settings attribute replaces the project settings. For example, `[assembly: Settings(tickRate = 30)]`
+takes its other settings from the attribute's defaults, not from the project's.
+:::
+
+:::web
+`purr({ maxPlayers: 8 })` in `vite.config.ts`. 16 unless you set it.
+:::
+
+:::unreal
+**Project Settings > Plugins > PurrNet Cheetah > Max Players**. 16 unless you change it.
+:::
+
+Every machine in a match needs a build with the same number. The game's other settings are in
+[A game's settings](settings.md).
+
+## Rooms on PurrNet's relay
+
+:::unity godot-csharp
+Call `Session.Open()` with the default transport to open a room on PurrNet's relay.
+:::
+
+:::godot web
+Call `Session.open()` with the default transport to open a room on PurrNet's relay.
+:::
+
+:::unreal
+Call `Match->Open()` to open a room on PurrNet's relay.
+:::
+
+A player anywhere can join with the room code. Nobody needs to forward a port.
+
+Until you link your PurrNet project, Player Hosted rooms are on PurrNet's shared test relay, which is not for a released
+game.
+
+:::unity
+Link it in **Project Settings > PurrNet Cheetah**. The Console reminds you when a room opens on the test relay.
+
+If the room can't open, `PurrRunner.current.message` and the Console say why and what to do. While this machine's port
+is open, the match goes on, and a new match tries for a room again.
+
+`Session.Open()` also listens on port 7777 (except on the web): a machine on the same network, or a player on this one,
+joins it directly with `Session.Connect("192.168.1.20")` (`"127.0.0.1"`), with no relay between them.
+:::
+
+:::godot godot-csharp
+**Sign In & Link Free Project**, at the top of the Cheetah panel, makes a project and links it.
+
+With a port, the room also listens on that UDP port: a machine on the same network, or a player on this one, joins it
+directly at the host's address (`"127.0.0.1"` on this one), with no relay between them.
+:::
+
+:::web
+Give the project's key as the page loads the game: `Simulation.load(game, { projectKey: "..." })`.
+:::
+
+:::unreal
+1. Make a free project on [purrnet.dev](https://purrnet.dev) and paste its key in **Project Settings > Plugins > PurrNet
+   Cheetah > Project Key**.
+2. Extract [the PurrNet plugin's zip](https://github.com/PurrNet/Cheetah/releases/latest/download/purrnet-unreal-plugin.zip)
+   into `Plugins`, beside `Plugins/Purr`, and open the editor again.
+3. Sign in under **Tools > PurrNet > PurrNet Packages**. Packaging then registers each build with your project.
+
+`Open()` also listens on port 7777: a machine on the same network, or a player on this one, joins it directly with
+`ConnectTo(TEXT("192.168.1.20"))` (`TEXT("127.0.0.1")`), with no relay between them.
+:::
+
+## Your own network, no relay
+
+Ports and IP addresses are for a local network and for your own servers. To play over the internet, use
+[a room code](#rooms-on-purrnets-relay).
+
+:::unity
+With no transport in the scene, call `Session.Open(9000)` on the host and
+`Session.Connect("192.168.1.20", 9000)` on the client, using the host's address. This works with Cheetah alone.
+
+If you have PurrNet Lion installed, you can also use its **UDP Transport** without a `NetworkManager`.
+
+1. Add the **UDP Transport** component to a GameObject of the scene.
+2. The same calls: `Session.Open()` listens on the transport's **Server Port** (5000 as Lion ships it;
+   `Session.Open(9000)` on another), and the room is this machine's address on its network, `192.168.1.20:5000`.
+3. Another machine joins with that address: `Session.Join("192.168.1.20:5000")`, or a name (`host.example`), or an
+   address with no port for the transport's own.
+
+Nothing else is wired: as the game starts, the runner finds the transport and carries the match on it. Until the
+game opens or joins a match nothing listens, and the game plays alone as it does with no transport.
+
+- **On one machine**, a built player joins the editor (or another player) at `127.0.0.1` and the host's port. With
+  no transport in the scene, `Session.Open(port)` listens on that port by itself and `Session.Connect("127.0.0.1",
+  port)` joins it: a test can host in the editor and start a player with `-batchmode -nographics` that joins
+  ([Two machines, headless](testing.md#two-machines-headless)). An editor script that adds the UDP Transport names its type
+  `PurrNet.Transports.UDPTransport`.
+- **What went wrong** (a port another program has, nothing answering at the address, a host that is full) is
+  `PurrRunner.current.message`, in words that say what to do, and a menu hears it as `Session.Disconnected`.
+:::
+
+:::godot
+Godot's own UDP carries the match instead of the relay:
+
+```gdscript godot file=local_lobby.gd project=local
+extends Control
+
+
+func _ready() -> void:
+	Purr.godot_network = true                       # the next match opened or joined goes on Godot's UDP
+	Purr.host_found.connect(func(room: String) -> void: Session.join(room))
+
+
+func _on_host_pressed() -> void:
+	Session.open(7777)                              # Session.room becomes "<this machine's address>:7777"
+
+
+func _on_find_pressed() -> void:
+	Purr.find_hosts()                               # hosts on this network, found without typing
+```
+
+A machine that knows the address joins with `Session.join("192.168.1.20:7777")`. `Purr.find_hosts(false)` stops looking.
+
+`Purr.bind_address` (the runner's, also in its Inspector) is the address Godot's network listens on: `"*"`, every
+address of the machine (the default), or `"127.0.0.1"`, this machine alone. Two Godots on one machine set
+`"127.0.0.1"` on both, before they open and join ([Two machines](testing.md#two-machines)).
+:::
+
+:::godot-csharp
+Godot's own UDP carries the match instead of the relay. Set it on the `Purr` autoload before the match opens:
+
+```csharp godot-csharp file=LocalLobby.cs project=local
+using Godot;
+using PurrNet.Cheetah;
+
+public partial class LocalLobby : Control
+{
+    Node Purr => GetNode("/root/Purr");
+
+    public override void _Ready()
+    {
+        Purr.Set("godot_network", true);                        // the next match opened or joined goes on Godot's UDP
+        Purr.Connect("host_found", Callable.From<string>(room => Session.Join(room)));
+    }
+
+    public void Host() => Session.Open(7777);                   // Session.Room becomes "<this machine's address>:7777"
+    public void Find() => Purr.Call("find_hosts");              // hosts on this network, found without typing
+}
+```
+
+A machine that knows the address joins with `Session.Join("192.168.1.20:7777")`. `Purr.Call("find_hosts", false)` stops
+looking.
+
+`Purr.Set("bind_address", "127.0.0.1")` makes Godot's network listen on this machine alone (`"*"`, every address of
+the machine, is the default): two Godots on one machine set it on both, before they open and join.
+:::
+
+:::web
+Browsers meet through a relay. For a local two-browser test, set `PURR_HIDDEN=1` and run `npx purr-relay`.
+Give both pages the loopback address it prints. [Two machines](testing.md#two-machines) shows how to
+open the room, join it and check both players. For a [local dedicated server](testing.md#join-a-local-dedicated-server),
+request one match with `CODE/0` and share the resulting `sim.status.room` with the other players.
+:::
+
+:::unreal
+Call `Match->Open(9000)` on the host and `Match->ConnectTo(TEXT("192.168.1.20"), 9000)` on the client, using the host's address.
+For a test on one machine, [Two machines, headless](testing.md#two-machines-headless) starts two games that meet at `127.0.0.1`.
+:::
+
+On the internet, a host behind a router forwards the port (UDP) and gives its public address out by hand: a machine
+doesn't know its own.
+
+## The same build on both sides
+
+A match is joined only by a build of the same scripts and scenes: after a change, build the game again. A join that is
+refused says why ([When a join is refused](refused-join.md)).
+
+## Joining late
+
+Someone who joins in the middle gets the match as it is at once. Events that happened before they came don't run again
+on their machine, so draw what lasts (an open door) from a field, not from an event.
+
+## Returning players and level changes
+
+Keep inventory and the current level in simulated state. A local scene change affects only that machine.
+
+:::unity
+For example, `SceneManager.LoadScene` in a plain Unity menu loads a local scene. The same call in a simulated
+command changes the match's scene on every machine at the end of the tick. See [changing levels](scene-loads.md).
+:::
+
+:::unreal
+In Unreal, `UGameplayStatics::OpenLevel` in a menu's own code opens a level on that machine. In simulated code it changes the level
+on every machine at the end of the tick. See [changing levels](scene-loads.md).
+:::
+
+A new account can receive a departed player's number. Clear personal state on leave and verify the
+account before restoring saved progress. See [when a player number is reused](who-joins.md#when-a-player-number-is-reused).
+
+## When the host leaves
+
+The match ends for everyone, and each player hears `ServerLeft`, unless host migration is on. Then another player's
+machine becomes the host and continues from its last verified world. Players who stay keep their player numbers.
+The match receives `PlayerLeft` for the departed host. See [recovering a player](who-joins.md) for what happens
+when a guest or the original host comes back.
+
+A clean departure or a disconnect reported by the transport can start the handover immediately.
+If the host simply goes silent, connected guests wait for the [timeout](settings.md) (five seconds unless you
+change it) after the last message before starting the handover. Reconnecting to the new host takes additional time.
+
+:::unity
+`[assembly: Settings(hostMigration = true)]`. It works in relay rooms, on a `NetworkManager` or a UDP Transport whose
+players can reach each other (one network, or the port forwarded), and not for a machine joined with
+`Session.Connect`. On a `NetworkManager`, the new host's manager starts as a host by itself and the others' reconnect
+to it: your game calls nothing.
+:::
+
+:::godot
+**Project Settings > Cheetah > Host Migration**. It works in relay rooms, not on Godot's UDP and not for a machine
+joined with `Session.connect_to`.
+:::
+
+:::godot-csharp
+**Project Settings > Cheetah > Host Migration**, or `hostMigration = true` in your `[assembly: Settings(...)]` where
+the game has one. It works in relay rooms, not on Godot's UDP and not for a machine joined with `Session.ConnectTo`.
+:::
+
+:::web
+`purr({ hostMigration: true })` in `vite.config.ts`. It works in relay rooms.
+Watch `sim.status.server` to see when this page takes over. It can become true while the state is still
+`"connecting"`. A successful handover does not call `Session.onDisconnected`. The new host starts a fresh
+time travel history at tick zero. `sim.travel.first` and `sim.travel.last` refer to that history, while a
+season clock stored in the simulated world continues from its previous value.
+:::
+
+:::unreal
+**Project Settings > Plugins > PurrNet Cheetah > Host Migration**. It works in relay rooms, not for a machine joined with
+`ConnectTo`.
+:::
+
+No player holds the whole world in a game that hides state from players, so host migration doesn't go with
+[Visibility](visibility.md) or [chunks](chunks.md).
+
+## When a player's game freezes
+
+Loading a level, compiling shaders or building models can lock the game for seconds. While it's locked it sends
+nothing and hears nothing. How long the others wait is the game's [timeout](settings.md), 5 seconds unless you change it.
+What a longer freeze does depends on who runs the match:
+
+| Freeze longer than the timeout | In a [Consensus room](consensus.md) | In a match a player hosts |
+|---|---|---|
+| A guest | Stays in, and catches up. If the room does lose them, joining with the same code gives their seat back | The host drops them |
+| The host | Nobody hosts: like any other player | The guests lose the match, or move to a new host with host migration |
+
+:::unity
+On PurrNet, its transport's timeout is used instead. A frozen player stays in the match for as long as the transport
+keeps them connected, and catches up.
+:::
+
+After a freeze longer than the timeout in a match with others, that machine logs a warning with how long it lasted. If a
+player times out, look for that warning on both machines before you suspect the network or the relay. Shorter
+freezes drop nobody, but the player still sees a hitch.
+
+To avoid it, do the heavy work behind a loading screen, **before** you open or join a match.
+
+:::web
+Build the scene and compile its shaders first. In Three.js:
+
+```ts web fragment
+await renderer.compileAsync(scene, camera); // Behind the loading screen
+renderer.render(scene, camera);             // The first draw uploads the textures
+Session.open();                             // Or Session.join(code)
+```
+:::
+
+## Dedicated servers
+
+A dedicated server runs the match with no engine and no player in it, where players reach it.
+
+:::unity
+The server runs without Unity or Lion. Clients connect directly with `Session.Connect` even if their
+project has a `NetworkManager` waiting to start.
+
+Build it with **Tools > PurrNet Cheetah > Build Dedicated Server...**. Choose whether **Built players (release)** or
+**The editor's Play (debug)** join it: the other is refused. "Runs on" Linux builds a Linux server on any system. Or
+in batch mode:
+
+```powershell
+Unity.exe -batchmode -nographics -quit -projectPath <path> `
+  -executeMethod PurrNet.Cheetah.Editor.PurrServerBuild.Batch `
+  -purr-server-out <path/to/server> [-purr-server-debug] [-purr-server-linux]
+```
+
+The server ticks at the **Tick Rate** of your build's scenes ([The tick rate](settings.md#the-tick-rate)). Start it with
+`--tick-rate <n>` to run at another.
+
+If your build tool can only run a static editor method, put the call in an editor script. For a
+Windows release server, call
+`PurrNet.Cheetah.Editor.PurrServerBuild.Build("Builds/Server/Game", true, false, out var error)`.
+The booleans select a release build and a Linux target, respectively. If the call returns false,
+log `error` and exit the batch with a nonzero code.
+
+For a local test, start the server with `--port 7777 --anonymous --udp-only --frames 200000` for
+a game without an authenticator. Start one built player with `-batchmode -nographics` and have it
+call `Session.Connect("127.0.0.1/0", 7777)` once. Wait for a nonempty `PurrRunner.current.room`
+and pass that **exact string** to the second player's `Session.Connect(room, 7777)`. Sending
+`/0` again creates another match. Give each wait a deadline and check that each player sees the
+other's input. The frame limit counts server updates, so use a separate wall-clock deadline too.
+:::
+
+:::godot godot-csharp
+Build it with **Project > Tools > Cheetah: Build Dedicated Server...**. Choose whether exported games or the editor's
+Play join it (the other is refused), and Windows or Linux.
+:::
+
+:::web
+Build and start it from the project's folder:
+
+```sh
+npx purr-server build                 # dist/server/<name>-server
+npx purr-server run --port 7777       # builds and starts it, and prints its room
+```
+
+By default, Vite clears `dist` on each page build, including `dist/server`. Keep server files out of the
+published site. To rebuild either side independently, use `npx purr-server build --release --out server-build`
+and publish only the page's `dist` folder. Rebuild both sides after changing simulation code or settings.
+
+If you have several Cheetah installations, set `PURR_COMMAND` to the absolute path of the same
+executable in every shell that builds the page or server. To pin it in the project instead, on Windows for example, use
+`purr({ purr: "D:/tools/purr/bin/purr.exe" })` in the Vite plugins list, with `PURR_COMMAND` unset, and run
+`npx purr-server build --purr "D:/tools/purr/bin/purr.exe" --release --out server-build`.
+If either build fails, stop before launching the server. An executable left by an earlier build
+can still start and reject the new page as a different simulation.
+
+For `vite build` pages, use `--release` to keep server symbols or `--distribution` to strip them.
+For `vite dev`, omit both flags. `--linux` builds a Linux server on any system. Read the room from stderr.
+
+The server build reads the production Vite configuration, including `tickRate`, `maxPlayers`, `title`
+and the authenticator. Explicit command-line options override those values. Keep simulation settings
+the same as the page's. For a local relay, pass `--relay <url>` to `npx purr-server run`. When starting
+the built executable directly, set its `PURR_RELAY` environment variable to that URL instead.
+:::
+
+:::unreal
+Open the level it is for and choose **Tools > PurrNet > Build Dedicated Server > For Packaged Games...**, or **For Play in the
+Editor...** for a server that the editor's Play joins: the other is refused. The server runs that one level, and a game joins it
+while that level plays. Or from a command line:
+
+```powershell
+UnrealEditor-Cmd.exe <project>.uproject -run=PurrServer -Map=/Game/Maps/Arena -Out=<path/to/server> [-Play] [-Linux]
+```
+
+A project with an [authenticator](who-joins.md) gets it beside the server, as `<server>.authenticator` and, for packaged games,
+`<server>.auth`. Copy them along with the server.
+:::
+
+A Linux server can be built on any system. It runs on Ubuntu 20.04, Debian 11 and newer with nothing to install.
+After copying it there from Windows, run `chmod +x` on it once.
+
+:::web
+**When using the launcher**, `npx purr-server run` uses the project's authenticator if configured.
+Otherwise it passes `--anonymous` to the executable for you. Use `--no-anonymous` only if your
+own C code handles admission. With `PURR_HIDDEN=1`, pass `--frames <n>` to the launcher or
+the executable. This counts server loop updates, including idle ones. To stop after a specific
+match tick, check the tick in the test and keep a separate timeout.
+:::
+
+Start the built executable with `--port <n>`, `--anonymous` (anyone may make and join matches; a game with an
+[authenticator](who-joins.md) asks that instead, and needs no `--anonymous`) and `--udp-only` (direct UDP, without a
+room on the relay). `--help` lists the rest.
+
+The first player asks the server for a match with `/0`, and the others join that match by the room it names:
+
+```csharp unity project=server
+using PurrNet.Cheetah;
+using UnityEngine;
+
+public class ServerLobby : MonoBehaviour
+{
+    public void First() => Session.Connect("203.0.113.5/0", 7777);   // /0 makes a match. PurrRunner.current.room then names it
+    public void Others(string room) => Session.Connect(room, 7777);  // the others, with that name
+}
+```
+
+```gdscript godot file=server_lobby.gd project=server
+extends Node
+
+
+func first() -> void:
+	Session.connect_to("203.0.113.5/0", 7777)       # /0 makes a match. Session.room then names it
+
+
+func others(room: String) -> void:
+	Session.connect_to(room, 7777)                  # the others, with that name
+```
+
+```csharp godot-csharp file=ServerLobby.cs project=server
+using Godot;
+using PurrNet.Cheetah;
+
+public partial class ServerLobby : Node
+{
+    public void First() => Session.ConnectTo("203.0.113.5/0", 7777);   // /0 makes a match. Session.Room then names it
+    public void Others(string room) => Session.ConnectTo(room, 7777);  // the others, with that name
+}
+```
+
+```ts web file=server_lobby.ts project=server
+import { Session } from "@purrnet/cheetah";
+
+export function first(serverRoom: string) {
+    Session.join(`${serverRoom}/0`);                // the room the server printed. /0 makes a match: Session.room then names it
+}
+
+export function others(room: string) {
+    Session.join(room);                             // the others, with that name
+}
+```
+
+```cpp unreal file=ServerLobbyWidget.h project=server
+#pragma once
+
+#include "CoreMinimal.h"
+#include "Blueprint/UserWidget.h"
+#include "PurrMatch.h"
+#include "ServerLobbyWidget.generated.h"
+
+UCLASS()
+class UServerLobbyWidget : public UUserWidget
+{
+	GENERATED_BODY()
+
+	UPurrMatch* Match() const { return GetGameInstance()->GetSubsystem<UPurrMatch>(); }
+
+public:
+	UFUNCTION(BlueprintCallable) void First() { Match()->ConnectTo(TEXT("203.0.113.5/0"), 7777); }       // /0 makes a match. GetRoom() then names it
+	UFUNCTION(BlueprintCallable) void Others(const FString& Room) { Match()->ConnectTo(Room, 7777); }    // the others, with that name
+};
+```
+
+A join without `/<match>` gets no match.
+
+:::unity
+`--connect 203.0.113.5:7777/0` on `PurrRunner.arguments` does the same as the first call.
+:::
+
+:::godot godot-csharp
+Leave Godot's UDP off to join a server: it's for matches between players.
+:::

@@ -1,0 +1,5 @@
+// expect: Retarget's options are rootScale, rootOffset, headingDegrees, spineDistribution, twistDistribution and sampleRate
+asset HumanoidRig source = "../e2e/retargeting/source.humanoid.json";
+[Retarget(source, source, quality: 2)]
+asset Animation result = "../e2e/retargeting/source.gltf";
+scene Main { }

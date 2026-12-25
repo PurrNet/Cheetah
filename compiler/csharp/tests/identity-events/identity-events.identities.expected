@@ -1,0 +1,58 @@
+{ "version": 1, "assembly": "Game",
+  "identities": [
+    { "name": "Combatant", "class": "Combatant", "file": "Combatant.cs", "line": 6, "transform": false,
+      "fields": [
+        { "name": "hp", "key": "hp", "kind": "state", "serialized": true, "shape": 0, "default": "10" },
+        { "name": "hits", "key": "hits", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "ownHeard", "key": "ownHeard", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "seenAfter", "key": "seenAfter", "kind": "state", "serialized": true, "shape": 0 }
+      ],
+      "requires": [],
+      "methods": [],
+      "commands": [],
+      "shown": [
+        { "timing": "once", "method": "TakeDamage", "line": 26, "lines": 1, "event": "PurrShown_Game_int", "id": 1501836283, "plays": "Purr__Once0", "values": [{ "name": "amount", "type": "int" }], "reads": [] },
+        { "timing": "once", "method": "TakeDamage", "line": 29, "lines": 2, "event": "PurrShown_Game_int", "id": 1359217361, "plays": "Purr__Once1", "values": [{ "name": "hits", "type": "int" }], "reads": [] }
+      ] },
+    { "name": "Echo", "class": "Echo", "file": "Echo.cs", "line": 6, "transform": false,
+      "fields": [
+        { "name": "heard", "key": "heard", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "hpSeen", "key": "hpSeen", "kind": "state", "serialized": true, "shape": 0 }
+      ],
+      "requires": [],
+      "methods": [{ "purr": "Echo_OnSpawned", "method": "OnSpawned", "kind": "on", "line": 12 }],
+      "commands": [] },
+    { "name": "TurnManager", "class": "TurnManager", "file": "TurnManager.cs", "line": 5, "transform": false,
+      "fields": [
+        { "name": "enemy", "key": "enemy", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "watcher", "key": "watcher", "kind": "state", "serialized": true, "shape": 2 },
+        { "name": "echo", "key": "echo", "kind": "state", "serialized": true, "shape": 3 },
+        { "name": "phase", "key": "phase", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "deaths", "key": "deaths", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "hurt", "key": "hurt", "kind": "state", "serialized": true, "shape": 0 }
+      ],
+      "requires": [],
+      "methods": [{ "purr": "TurnManager_OnSpawned", "method": "OnSpawned", "kind": "on", "line": 20 }, { "purr": "TurnManager_Hit", "method": "Hit", "kind": "simulate", "line": 35 }],
+      "commands": [],
+      "statics": { "singleton": "TurnManagerStatics", "fields": [{ "name": "Order", "key": "Order", "kind": "state", "shape": 0 }, { "name": "Recorded", "key": "Recorded", "kind": "state", "shape": 0 }] } },
+    { "name": "Watcher", "class": "Watcher", "file": "Watcher.cs", "line": 5, "transform": false,
+      "fields": [
+        { "name": "age", "key": "age", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "leaveAt", "key": "leaveAt", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "seen", "key": "seen", "kind": "state", "serialized": true, "shape": 0 }
+      ],
+      "requires": [],
+      "methods": [{ "purr": "Watcher_OnTick", "method": "OnTick", "kind": "simulate", "line": 11 }],
+      "commands": [] }
+  ],
+  "shapes": [
+    { "form": "number", "type": "int" },
+    { "form": "entity", "type": "Entity", "of": "Combatant" },
+    { "form": "entity", "type": "Entity", "of": "Watcher" },
+    { "form": "entity", "type": "Entity", "of": "Echo" }
+  ],
+  "enums": [],
+  "active": true,
+  "classes": [
+    { "name": "Game", "class": "Game", "file": "Game.cs", "line": 20, "methods": [{ "purr": "Game_Setup", "method": "Setup", "kind": "on", "line": 23 }], "commands": [] }
+  ] }

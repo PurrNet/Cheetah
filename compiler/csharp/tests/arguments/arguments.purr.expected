@@ -1,0 +1,64 @@
+component Mover
+{
+    float2 position;
+    float heading;
+    int bumps;
+    Color tint;
+    Pose pose;
+    Animation clip;
+    List<int> path;
+}
+
+component Flash
+{
+    int frames = 2;
+}
+
+component Marked { }
+
+scene Main { }
+
+event(EarlySpawned) Arguments_Setup(with Main)
+{
+    Spawn(Mover);
+}
+
+[Tick]
+system Arguments_Turn(mut Mover mover, Time time)
+{
+    Arguments_Bump(mover.bumps, 2);
+    mover.heading += 90deg * time.dt;
+    mover.tint = Color(float3(1, 0.5, 0), 0.5);
+    mover.pose.Sample(mover.clip, time.dt, Playback.Loop);
+    if (Arguments_Total([1, 2, mover.bumps]) > 9 && Arguments_Holds(Playback.Clamp)) mover.path.Add(mover.bumps);
+    var area = Rect(0, 0, 8, 4);
+    if (!area.Contains(mover.position)) mover.position = area.center;
+}
+
+view Arguments_Blink()
+{
+    local Spawn(Flash, Marked);
+}
+
+view Arguments_Fade(mut local Flash flash, with local Marked)
+{
+    flash.frames -= 1;
+    if (flash.frames <= 0) this.Destroy();
+}
+
+void Arguments_Bump(mut int count, int by)
+{
+    count += by;
+}
+
+int Arguments_Total(List<int> values)
+{
+    mut var total = 0;
+    foreach (var value in values) total += value;
+    return total;
+}
+
+bool Arguments_Holds(Playback playback)
+{
+    return playback == Playback.Clamp;
+}

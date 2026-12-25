@@ -1,0 +1,102 @@
+settings
+{
+    title = "Unity's Rigidbody2D sent to a place over a step, run";
+    tickRate = 50;
+    maxPlayers = 1;
+}
+
+component Hopper
+{
+    int ticks;
+}
+
+[Tick]
+system Hopper_Hop(mut Hopper hopper, Box2D.Body rb, mut Box2D.Target target)
+{
+    hopper.ticks += 1;
+    if (hopper.ticks == 20) UnityMovePosition2D(target, rb.position + float2(0, 1));
+}
+
+component Platform
+{
+    int ticks;
+    float2 place;
+    float2 speed;
+}
+
+[Tick]
+[FixedStep]
+system Platform_FixedUpdate(mut Platform platform, Box2D.Body rb, mut Box2D.Target target)
+{
+    platform.ticks += 1;
+    platform.place = rb.position;
+    platform.speed = rb.velocity;
+    if (platform.ticks >= 10 && platform.ticks < 70) UnityMovePosition2D(target, rb.position + float2(1, 0) * 0.05);
+}
+
+scene Main { }
+
+component Crate { }
+
+event(EarlySpawned) Rules_Setup(with Main)
+{
+    Spawn(Box2D.Body { type = Box2D.BodyType.Static, position = float2(0, -0.5) }, Box2D.Box { size = float2(40, 1) });
+    Spawn(Platform, Box2D.Body { type = Box2D.BodyType.Kinematic, position = float2(-8, 1) }, Box2D.Box { size = float2(4, 0.2), friction = 1 }, Box2D.Target);
+    Spawn(Crate, Box2D.Body { type = Box2D.BodyType.Dynamic, position = float2(-8, 1.35) }, Box2D.Box { size = float2(0.5, 0.5), friction = 1 });
+    Spawn(Hopper, Box2D.Body { type = Box2D.BodyType.Dynamic, position = float2(10, 30) }, Box2D.Box { size = float2(0.5, 0.5) }, Box2D.Target);
+    Spawn(Turner, Box2D.Body { type = Box2D.BodyType.Kinematic, position = float2(5, 2), velocity = float2(1, 0) }, Box2D.Box, Box2D.Target);
+}
+
+component Turner
+{
+    int ticks;
+}
+
+[Tick]
+system Turner_Turn(mut Turner turner, Box2D.Body rb, mut Box2D.Target target)
+{
+    turner.ticks += 1;
+    if (turner.ticks == 30)
+    {
+        UnityMovePosition2D(target, rb.position + float2(0, 1));
+        UnityMoveRotation2D(target, Math.Radians(90.0));
+    }
+    if (turner.ticks == 40) Turner_Turned(target);
+}
+
+void Turner_Turned(mut Box2D.Target target)
+{
+    UnityMovePositionAndRotation2D(target, float2(5, 2), UnityAngle2D(quaternion.identity));
+}
+
+// A rotation's turn about z, in radians from -pi to pi, as the Box2D package reads a Transform's.
+float UnityAngle2D(quaternion rotation)
+{
+    var q = rotation.value;
+    var sign = q.w < 0 ? -1.0 : 1.0;
+    return 2 * Math.Atan2(q.z * sign, q.w * sign);
+}
+
+// Unity's Rigidbody2D.MovePosition: where the body is to be after the next step (Box2D.Target), which gives it
+// the speed that takes it there and gives it back the one it had after
+void UnityMovePosition2D(mut Box2D.Target target, float2 position)
+{
+    target.position = position;
+    target.moves = true;
+}
+
+// Unity's Rigidbody2D.MovePositionAndRotation: both
+void UnityMovePositionAndRotation2D(mut Box2D.Target target, float2 position, float angle)
+{
+    target.position = position;
+    target.angle = angle;
+    target.moves = true;
+    target.turns = true;
+}
+
+// Unity's Rigidbody2D.MoveRotation: how the body is to be turned after the next step, in radians, the same way
+void UnityMoveRotation2D(mut Box2D.Target target, float angle)
+{
+    target.angle = angle;
+    target.turns = true;
+}

@@ -1,0 +1,604 @@
+// Generated from the project's simulated C++ by purr. Do not edit: edit the C++.
+settings { title = "attached"; tickRate = 60; maxPlayers = 16; zUp = true; meter = 100; }
+scene Main { }
+
+component ASimulatedActor
+{
+}
+
+struct FTransform
+{
+    quaternion Rotation = quaternion.identity;
+    float3 Translation;
+    float3 Scale3D = float3(1);
+}
+
+struct FHitResult
+{
+    bool bBlockingHit = false;
+    float Time = 1;
+    float Distance = 0;
+    float3 Location;
+    float3 ImpactPoint;
+    float3 ImpactNormal;
+    Entity HitActor;
+}
+
+component ATruck
+{
+}
+
+component ABale
+{
+}
+
+component ATallBale
+{
+}
+
+component AYard
+{
+    Entity Truck;
+    Entity Bale;
+    Entity Loose;
+    Entity Made;
+    int Step = 0;
+}
+
+// A body that simulates goes by its physics alone, as in Unreal, so its Actor is attached to nothing
+system UnrealLoose(Box3D.Body body, World world)
+{
+    if (body.type != Box3D.BodyType.Dynamic || world.Parent(this) == default) return;
+    if (world.Get<Box3D.Wheel>(Expected(this, "An Actor whose body simulates physics was attached to another. In the match, as in Unreal, it isn't carried, so it was let go of. Call SetSimulatePhysics(false) on its Purr Body before AttachToActor.")).radius > 0) return; // It has none, which says so
+    this.SetParent(default);
+}
+
+void ABale_Load(Entity On, Entity purrMe, mut Box3D.Body purrBody, World purrWorld)
+{
+    purrBody.type = (false) ? Box3D.BodyType.Dynamic : Box3D.BodyType.Kinematic;
+    if (purrBody.type == Box3D.BodyType.Dynamic && purrWorld.Parent(purrMe) != default) purrMe.SetParent(default);
+    if (On != default)
+    {
+        Entity<ABale>(purrMe).SetParent(Entity<ASimulatedActor>(On));
+    }
+}
+
+void ABale_Throw(float3 Way, Entity purrMe, mut Box3D.Body purrBody, World purrWorld)
+{
+    purrBody.type = (true) ? Box3D.BodyType.Dynamic : Box3D.BodyType.Kinematic;
+    if (purrBody.type == Box3D.BodyType.Dynamic && purrWorld.Parent(purrMe) != default) purrMe.SetParent(default);
+    purrBody.velocity = Way;
+}
+
+void ABale_Drop(Entity On, Entity purrMe, mut Transform purrPlace, mut World purrWorld)
+{
+    if (purrWorld.Has<ASimulatedActor>(On))
+    {
+        purrPlace.localPosition = float3(0, 0, 0);
+        purrPlace.localRotation = quaternion.identity;
+        purrPlace.localScale = UnrealOver(purrPlace.localScale * UnrealScaleAbove(purrWorld, purrMe), UnrealScaleIn(purrWorld, On));
+        Entity<ABale>(purrMe).SetParent(Entity<ASimulatedActor>(On), false);
+        purrMe.Snap();
+        UnrealJumpBody(purrWorld, purrMe, UnrealOn(purrWorld.LocalToWorld(On), purrPlace.localPosition), Math.Normalize(Math.Mul(UnrealRotationOf(purrWorld.LocalToWorld(On)), purrPlace.localRotation)));
+    }
+}
+
+bool ABale_IsHigh(Entity purrMe, Transform purrPlace, World purrWorld)
+{
+    return (purrWorld.Has<ATallBale>(purrMe) ? ATallBale_Height(purrMe, purrPlace, purrWorld) : ABale_Height(purrMe, purrPlace, purrWorld)) > 100;
+}
+
+float ABale_Height(Entity purrMe, Transform purrPlace, World purrWorld)
+{
+    return Math.Transform(purrWorld.ParentToWorld(purrMe), purrPlace.localPosition).z;
+}
+
+float ABale_Top(Entity purrMe, Transform purrPlace, World purrWorld)
+{
+    return Math.Transform(purrWorld.ParentToWorld(purrMe), purrPlace.localPosition).z + 10;
+}
+
+void ABale_Hop(float Up, Entity purrMe, mut Transform purrPlace, World purrWorld)
+{
+    purrPlace.position = purrPlace.position + (float3(0, 0, Up));
+    Debug.Log($"hops to {double((purrWorld.Has<ATallBale>(purrMe) ? ATallBale_Height(purrMe, purrPlace, purrWorld) : ABale_Height(purrMe, purrPlace, purrWorld))):F0}, its top to {double(ABale_Top(purrMe, purrPlace, purrWorld)):F0}");
+}
+
+float ATallBale_Height(Entity purrMe, Transform purrPlace, World purrWorld)
+{
+    return ABale_Height(purrMe, purrPlace, purrWorld) + (purrPlace.localScale * UnrealScaleAbove(purrWorld, purrMe)).z * 100;
+}
+
+void AYard_Say(Entity What, AYard self, World purrWorld)
+{
+    float3 At = purrWorld.LocalToWorld(What).c3.xyz;
+    float3 Own = purrWorld.Get<Transform>(What).localPosition;
+    float3 Size = purrWorld.Get<Transform>(What).localScale * UnrealScaleAbove(purrWorld, What);
+    Debug.Log($"{self.Step}: at {double(At.x):F1} {double(At.y):F1} {double(At.z):F1} facing {double(UnrealDegrees(UnrealRotationOf(purrWorld.LocalToWorld(What))).y):F0}, {double(Own.x):F1} {double(Own.y):F1} {double(Own.z):F1} on it, {double(Size.x):F2} large");
+}
+
+void AYard_Feel(Entity What, AYard self, Entity purrMe, Box3D.Physics purrPhysics, World purrWorld)
+{
+    float3 At = purrWorld.LocalToWorld(What).c3.xyz;
+    mut FHitResult Hit = FHitResult { };
+    bool bThere = UnrealTrace(purrPhysics, purrWorld, At + float3(0, 0, 500), At - float3(0, 0, 500), purrMe, Box3D.QueryFilter { category = 8 }, true, out Hit);
+    Debug.Log($"{self.Step}: its body is there: {(!bThere ? "nothing is" : (Hit.HitActor == What) ? "yes" : "no")}");
+}
+
+[Tick]
+system AYard_Work(mut AYard self, mut Transform purrPlace, Box3D.Physics purrPhysics, mut World purrWorld)
+{
+    Entity purrMe = this;
+    self.Step++;
+    if (self.Step == 1)
+    {
+        purrWorld.Edit<Box3D.Body>(self.Bale, purrOtherBody) { ABale_Load(self.Truck, self.Bale, purrOtherBody, purrWorld); }
+    }
+    if (self.Step == 2)
+    {
+        AYard_Say(self.Bale, self, purrWorld);
+        mut List<Entity> On = default;
+        mut List<Entity> purrFound1 = [];
+        for (var purrOne1 = purrWorld.FirstChild(self.Truck); purrOne1 != default; purrOne1 = purrWorld.NextSibling(purrOne1))
+        {
+            if (!purrWorld.Has<ABale>(purrOne1)) continue;
+            purrFound1.Add(purrOne1);
+        }
+        On = purrFound1;
+        Debug.Log($"{On.count} on the truck, the crate {(UnrealIsAttachedTo(purrWorld, self.Bale, self.Truck) ? "yes" : "no")}, and the truck on it {(UnrealIsAttachedTo(purrWorld, self.Truck, self.Bale) ? "yes" : "no")}");
+        {
+            Entity Its = (purrWorld.Has<ATruck>(purrWorld.Parent(self.Bale)) ? purrWorld.Parent(self.Bale) : default);
+            if (Its != default)
+            {
+                Debug.Log($"which is at {double(purrWorld.LocalToWorld(Its).c3.xyz.x):F0}");
+            }
+        }
+        purrWorld.Edit<Transform>(self.Truck, purrOther) { purrOther.position = float3(1000, 0, 0); }
+        AYard_Say(self.Bale, self, purrWorld);
+    }
+    if (self.Step == 3)
+    {
+        AYard_Feel(self.Bale, self, purrMe, purrPhysics, purrWorld);
+    }
+    if (self.Step == 3)
+    {
+        quaternion purrTo2 = Math.Mul(Math.Inverse(UnrealRotationOf(purrWorld.ParentToWorld(self.Truck))), UnrealRotator(float3(0, 180, 0)));
+        purrWorld.Edit<Transform>(self.Truck, purrOther) { purrOther.localRotation = purrTo2; }
+    }
+    if (self.Step == 4)
+    {
+        AYard_Say(self.Bale, self, purrWorld);
+    }
+    if (self.Step == 4)
+    {
+        AYard_Feel(self.Bale, self, purrMe, purrPhysics, purrWorld);
+    }
+    if (self.Step == 5)
+    {
+        purrWorld.Edit<Transform>(self.Bale, purrOther) { purrOther.localPosition = float3(0, 0, 30); }
+    }
+    if (self.Step == 5)
+    {
+        purrWorld.Edit<Transform>(self.Bale, purrOther) { purrOther.localRotation = UnrealRotator(float3(0, 45, 0)); }
+    }
+    if (self.Step == 6)
+    {
+        AYard_Say(self.Bale, self, purrWorld);
+    }
+    if (self.Step == 6)
+    {
+        purrWorld.Edit<Transform>(self.Bale, purrOther) { purrOther.position = float3(1100, 0, 0); }
+        quaternion purrTo3 = Math.Mul(Math.Inverse(UnrealRotationOf(purrWorld.ParentToWorld(self.Bale))), UnrealRotator(float3(0, 10, 0)));
+        purrWorld.Edit<Transform>(self.Bale, purrOther) { purrOther.localRotation = purrTo3; }
+    }
+    if (self.Step == 7)
+    {
+        AYard_Say(self.Bale, self, purrWorld);
+    }
+    if (self.Step == 7)
+    {
+        float3 purrTo4 = UnrealOver(float3(3), UnrealScaleAbove(purrWorld, self.Bale));
+        purrWorld.Edit<Transform>(self.Bale, purrOther) { purrOther.localScale = purrTo4; }
+    }
+    if (self.Step == 8)
+    {
+        AYard_Say(self.Bale, self, purrWorld);
+    }
+    if (self.Step == 8)
+    {
+        Entity<ABale>(self.Bale).SetParent(default, false);
+    }
+    if (self.Step == 9)
+    {
+        AYard_Say(self.Bale, self, purrWorld);
+    }
+    if (self.Step == 9)
+    {
+        if (purrWorld.Has<ATruck>(self.Truck))
+        {
+            purrWorld.Edit<Transform>(self.Bale, purrOther) { purrOther.localPosition = float3(0, 0, 0); }
+            purrWorld.Edit<Transform>(self.Bale, purrOther) { purrOther.localRotation = quaternion.identity; }
+            float3 purrTo5 = UnrealOver(purrWorld.Get<Transform>(self.Bale).localScale * UnrealScaleAbove(purrWorld, self.Bale), UnrealScaleIn(purrWorld, self.Truck));
+            purrWorld.Edit<Transform>(self.Bale, purrOther) { purrOther.localScale = purrTo5; }
+            Entity<ABale>(self.Bale).SetParent(Entity<ATruck>(self.Truck), false);
+            self.Bale.Snap();
+            UnrealJumpBody(purrWorld, self.Bale, UnrealOn(purrWorld.LocalToWorld(self.Truck), purrWorld.Get<Transform>(self.Bale).localPosition), Math.Normalize(Math.Mul(UnrealRotationOf(purrWorld.LocalToWorld(self.Truck)), purrWorld.Get<Transform>(self.Bale).localRotation)));
+        }
+    }
+    if (self.Step == 10)
+    {
+        AYard_Say(self.Bale, self, purrWorld);
+    }
+    if (self.Step == 10)
+    {
+        if (purrWorld.Has<ATruck>(self.Truck))
+        {
+            float3 purrTo6 = UnrealUnder(purrWorld.LocalToWorld(self.Truck), UnrealScaleIn(purrWorld, self.Truck), purrWorld.LocalToWorld(self.Bale).c3.xyz);
+            purrWorld.Edit<Transform>(self.Bale, purrOther) { purrOther.localPosition = purrTo6; }
+            purrWorld.Edit<Transform>(self.Bale, purrOther) { purrOther.localRotation = quaternion.identity; }
+            Entity<ABale>(self.Bale).SetParent(Entity<ATruck>(self.Truck), false);
+            self.Bale.Snap();
+            UnrealJumpBody(purrWorld, self.Bale, UnrealOn(purrWorld.LocalToWorld(self.Truck), purrWorld.Get<Transform>(self.Bale).localPosition), Math.Normalize(Math.Mul(UnrealRotationOf(purrWorld.LocalToWorld(self.Truck)), purrWorld.Get<Transform>(self.Bale).localRotation)));
+        }
+    }
+    if (self.Step == 11)
+    {
+        AYard_Say(self.Bale, self, purrWorld);
+    }
+    if (self.Step == 11)
+    {
+        float3 purrTo7 = purrWorld.LocalToWorld(self.Bale).c3.xyz;
+        purrWorld.Edit<Transform>(self.Bale, purrOther) { purrOther.localPosition = purrTo7; }
+        float3 purrTo8 = purrWorld.Get<Transform>(self.Bale).localScale * UnrealScaleAbove(purrWorld, self.Bale);
+        purrWorld.Edit<Transform>(self.Bale, purrOther) { purrOther.localScale = purrTo8; }
+        Entity<ABale>(self.Bale).SetParent(default, false);
+    }
+    if (self.Step == 12)
+    {
+        AYard_Say(self.Bale, self, purrWorld);
+    }
+    if (self.Step == 12)
+    {
+        AYard_Say(self.Loose, self, purrWorld);
+    }
+    if (self.Step == 12)
+    {
+        purrWorld.Edit<Box3D.Body>(self.Bale, purrOtherBody) { ABale_Load(self.Truck, self.Bale, purrOtherBody, purrWorld); }
+    }
+    if (self.Step == 13)
+    {
+        purrWorld.Edit<Box3D.Body>(self.Bale, purrOtherBody) { ABale_Throw(float3(600, 0, 0), self.Bale, purrOtherBody, purrWorld); }
+    }
+    if (self.Step == 14)
+    {
+        AYard_Say(self.Bale, self, purrWorld);
+    }
+    if (self.Step == 16)
+    {
+        AYard_Say(self.Bale, self, purrWorld);
+    }
+    if (self.Step == 16)
+    {
+        Debug.Log($"off the truck: {(purrWorld.Has<ASimulatedActor>(purrWorld.Parent(self.Bale)) ? "no" : "yes")}");
+    }
+    if (self.Step == 16)
+    {
+        if (self.Truck != default)
+        {
+            Entity<ABale>(self.Loose).SetParent(Entity<ATruck>(self.Truck));
+        }
+    }
+    if (self.Step == 18)
+    {
+        Debug.Log($"what simulates is carried: {(purrWorld.Has<ASimulatedActor>(purrWorld.Parent(self.Loose)) ? "yes" : "no")}");
+    }
+    if (self.Step == 18)
+    {
+        purrWorld.Edit<Transform>(self.Loose, purrOther) { purrOther.position = float3(0, 500, 500); }
+        quaternion purrTo9 = Math.Mul(Math.Inverse(UnrealRotationOf(purrWorld.ParentToWorld(self.Loose))), UnrealRotator(float3(0, 90, 0)));
+        purrWorld.Edit<Transform>(self.Loose, purrOther) { purrOther.localRotation = purrTo9; }
+        self.Loose.Snap();
+        UnrealJumpBody(purrWorld, self.Loose, purrWorld.LocalToWorld(self.Loose).c3.xyz, UnrealRotationOf(purrWorld.LocalToWorld(self.Loose)));
+    }
+    if (self.Step == 18)
+    {
+        AYard_Say(self.Loose, self, purrWorld);
+    }
+    if (self.Step == 19)
+    {
+        purrWorld.Edit<Transform>(self.Loose, purrOther) { purrOther.position = float3(500, 0, 0); }
+        quaternion purrTo10 = Math.Mul(Math.Inverse(UnrealRotationOf(purrWorld.ParentToWorld(self.Loose))), UnrealRotator(float3(0)));
+        purrWorld.Edit<Transform>(self.Loose, purrOther) { purrOther.localRotation = purrTo10; }
+        self.Loose.Snap();
+        UnrealJumpBody(purrWorld, self.Loose, purrWorld.LocalToWorld(self.Loose).c3.xyz, UnrealRotationOf(purrWorld.LocalToWorld(self.Loose)));
+    }
+    if (self.Step == 19)
+    {
+        AYard_Spawned(self);
+    }
+    if (self.Step == 20)
+    {
+        AYard_Say(self.Made, self, purrWorld);
+    }
+    if (self.Step == 21)
+    {
+        AYard_Feel(self.Made, self, purrMe, purrPhysics, purrWorld);
+    }
+    if (self.Step == 21)
+    {
+        AYard_Say(self.Loose, self, purrWorld);
+    }
+    if (self.Step == 20)
+    {
+        purrWorld.Edit<Transform>(self.Truck, purrOther) { purrOther.position = float3(2000, 0, 0); }
+    }
+    if (self.Step == 21)
+    {
+        UnrealDestroy(purrWorld, self.Truck);
+    }
+    if (self.Step == 22)
+    {
+        Debug.Log($"the truck is gone: {(purrWorld.Has<ATruck>(self.Truck) ? "no" : "yes")}");
+    }
+    if ((self.Step == 22) && purrWorld.Has<ABale>(self.Made))
+    {
+        AYard_Say(self.Made, self, purrWorld);
+    }
+    if (self.Step == 22)
+    {
+        if (purrWorld.Has<ATruck>(self.Truck))
+        {
+            purrWorld.Edit<Transform>(self.Made, purrOther) { purrOther.localPosition = float3(0, 0, 0); }
+            purrWorld.Edit<Transform>(self.Made, purrOther) { purrOther.localRotation = quaternion.identity; }
+            purrWorld.Edit<Transform>(self.Made, purrOther) { purrOther.localScale = float3(1, 1, 1); }
+            Entity<ABale>(self.Made).SetParent(Entity<ATruck>(self.Truck), false);
+            self.Made.Snap();
+            UnrealJumpBody(purrWorld, self.Made, UnrealOn(purrWorld.LocalToWorld(self.Truck), purrWorld.Get<Transform>(self.Made).localPosition), Math.Normalize(Math.Mul(UnrealRotationOf(purrWorld.LocalToWorld(self.Truck)), purrWorld.Get<Transform>(self.Made).localRotation)));
+        }
+    }
+    if (self.Step == 23)
+    {
+        AYard_Say(self.Made, self, purrWorld);
+    }
+    if (self.Step == 27)
+    {
+        purrWorld.Edit<Transform>(self.Bale, purrOtherPlace) { ABale_Drop(self.Loose, self.Bale, purrOtherPlace, purrWorld); }
+    }
+    if (self.Step == 28)
+    {
+        Debug.Log($"dropped on the loose one: {(UnrealIsAttachedTo(purrWorld, self.Bale, self.Loose) ? "yes" : "no")}, high up: {(ABale_IsHigh(self.Bale, purrWorld.Get<Transform>(self.Bale), purrWorld) ? "yes" : "no")}");
+    }
+    if (self.Step == 28)
+    {
+        purrWorld.Edit<Transform>(self.Bale, purrOtherPlace) { ABale_Hop(20, self.Bale, purrOtherPlace, purrWorld); }
+    }
+    if (self.Step == 29)
+    {
+        Debug.Log($"its top is at {double(ABale_Top(self.Bale, purrWorld.Get<Transform>(self.Bale), purrWorld)):F0}");
+    }
+    if (self.Step == 23)
+    {
+        float3 purrGiven11 = float3(0, 30, 0);
+        float3 purrGiven12 = float3(1, 2, 3);
+        float3 purrGiven13 = float3(2);
+        FTransform purrTo14 = FTransform { Rotation = UnrealRotator(purrGiven11), Translation = purrGiven12, Scale3D = purrGiven13 };
+        purrPlace.position = purrTo14.Translation;
+        purrPlace.localRotation = Math.Mul(Math.Inverse(UnrealRotationOf(purrWorld.ParentToWorld(purrMe))), purrTo14.Rotation);
+        purrPlace.localScale = UnrealOver(purrTo14.Scale3D, UnrealScaleAbove(purrWorld, purrMe));
+    }
+    if (self.Step == 24)
+    {
+        UnrealEnableCollision(purrWorld, self.Loose, false);
+        UnrealEnableCollision(purrWorld, purrMe, !!purrWorld.Has<Box3D.Off>(purrMe));
+    }
+    if (self.Step == 25)
+    {
+        AYard_Feel(self.Loose, self, purrMe, purrPhysics, purrWorld);
+    }
+    if (self.Step == 25)
+    {
+        UnrealEnableCollision(purrWorld, self.Loose, !!purrWorld.Has<Box3D.Off>(self.Loose));
+    }
+    if (self.Step == 26)
+    {
+        AYard_Feel(self.Loose, self, purrMe, purrPhysics, purrWorld);
+    }
+    if (self.Step == 24)
+    {
+        Debug.Log($"the yard: {double(purrPlace.position.x):F0} {double(purrPlace.position.y):F0}, {double(UnrealDegrees(Math.Mul(UnrealRotationOf(purrWorld.ParentToWorld(purrMe)), purrPlace.localRotation)).y):F0}, {double((purrPlace.localScale * UnrealScaleAbove(purrWorld, purrMe)).x):F0}");
+    }
+}
+
+void AYard_Spawned(mut AYard self)
+{
+    Entity One = Spawn(Class_ABale, Transform { localPosition = float3(0, 0, 0), localRotation = quaternion.identity }, UnrealKeepsScale);
+    if (self.Truck != default)
+    {
+        Entity<ABale>(One).SetParent(Entity<ATruck>(self.Truck), false);
+    }
+    self.Made = One;
+}
+
+event(EarlySpawned) UnrealPhysics(with Main, mut Box3D.Physics physics)
+{
+    physics.gravity = float3(0, 0, -980);
+    physics.contactSpeed = 300;
+    physics.bounceSpeed = 100;
+    physics.hitSpeed = 100;
+}
+
+// Box3D in Unreal's units, a meter 100 of them, told before each step. As the match starts nothing calls C, so that every
+// machine of a Consensus room may start the same one
+[Before(Box3D.PhysicsStages.Step)]
+system UnrealUnits() { Box3D.UseLengthUnits(100); }
+
+event(EarlySpawned) UnrealPlaceBody(mut Box3D.Body body, Transform at, World world)
+{
+    body.position = at.position;
+    body.rotation = UnrealTurnOf(world, this, at);
+}
+
+// One that code moved is put there, and a kinematic one goes there over the step, pushing what's in its way
+// Not in a tick the time scale gives no physics step: what code moved goes its whole way in the next that has one
+[FixedStep, Before(Box3D.PhysicsStages.Step)]
+system UnrealToBody(Box3D.Body body, mut Box3D.Target target, Transform at, World world)
+{
+    quaternion turn = world.Parent(this) == default ? at.localRotation : Math.Normalize(Math.Mul(UnrealRotationOf(world.ParentToWorld(this)), at.localRotation));
+    if (at.position != body.position)
+    {
+        target.position = at.position;
+        target.moves = true;
+    }
+    if (turn.value != body.rotation.value)
+    {
+        target.rotation = turn;
+        target.turns = true;
+    }
+}
+
+// The step's last system: every method after the step finds its Actor there
+[FixedStep, Stage(Box3D.PhysicsStages.Step, 1000)]
+system UnrealFromBody(Box3D.Body body, mut Transform at, World world)
+{
+    if (world.Parent(this) != default) // Its body goes where it's carried, but for one that began to simulate in this tick
+    {
+        if (body.type != Box3D.BodyType.Dynamic) return;
+        at.position = body.position;
+        at.localRotation = Math.Mul(Math.Inverse(UnrealRotationOf(world.ParentToWorld(this))), body.rotation);
+        return;
+    }
+    if (body.position != at.localPosition) at.localPosition = body.position;
+    if (body.rotation.value != at.localRotation.value) at.localRotation = body.rotation;
+}
+
+// A UPurrWheelComponent, on the entity of its own that is its Actor's child: `Which` of its Actor's it is, how its
+// component is turned, and what its lengths and its place are times what Unreal calls them
+component UPurrWheelComponent { long Which; quaternion Turn = quaternion.identity; float Scale = 1; float3 Size = float3(1, 1, 1); }
+
+// How far it goes up from where it rests
+float UnrealRaiseOf(Box3D.Wheel wheel) { return wheel.suspensionDistance * (1 - wheel.targetPosition); }
+
+FHitResult UnrealMet(World world, float3 start, float3 end, Box3D.RayHit met, bool blocks)
+{
+    return FHitResult { bBlockingHit = blocks, Time = met.fraction, Distance = Math.Distance(start, end) * met.fraction, Location = start + (end - start) * met.fraction,
+        ImpactPoint = met.point, ImpactNormal = met.normal, HitActor = world.Has<ASimulatedActor>(met.entity) ? met.entity : default };
+}
+
+Box3D.Body UnrealPassed(World world, Entity ignore)
+{
+    if (world.TryGet<Box3D.Body>(ignore, out var body)) return body;
+    return Box3D.Body { };
+}
+
+// The first that blocks it. What it starts inside is passed by
+bool UnrealTrace(Box3D.Physics physics, World world, float3 start, float3 end, Entity ignore, Box3D.QueryFilter filter, bool sensors, out FHitResult hit)
+{
+    hit = FHitResult { Time = 1.0, Location = end, ImpactPoint = end };
+    if (!physics.Raycast(start, end, out var met, UnrealPassed(world, ignore), sensors, filter)) return false;
+    hit = UnrealMet(world, start, end, met, true);
+    return true;
+}
+
+quaternion UnrealRotationOf(float4x4 m) { return quaternion.LookRotation(m.c2.xyz, m.c1.xyz); }
+// Its body is out of the match while it's off: nothing meets it and no trace finds it
+void UnrealEnableCollision(World world, Entity e, bool on)
+{
+    if (!world.Has<Box3D.Body>(e) && !world.Get<Box3D.Body>(Expected(e, "SetActorEnableCollision was called on an Actor with no body in the match, so nothing met it before. Add a Purr Body component to it.")).rewind) return;
+    if (on) e.Remove(Box3D.Off);
+    else if (!world.Has<Box3D.Off>(e)) e.Add(Box3D.Off { });
+}
+
+// The scale of what it's attached to, all the way up, as Unreal counts it
+float3 UnrealScaleAbove(World world, Entity e)
+{
+    mut float3 scale = float3(1, 1, 1);
+    for (var up = world.Parent(e); up != default; up = world.Parent(up))
+        if (world.TryGet<Transform>(up, out var at)) scale = scale * at.localScale;
+    return scale;
+}
+
+float3 UnrealScaleIn(World world, Entity e)
+{
+    Expected(e);
+    return world.TryGet<Transform>(e, out var at) ? at.localScale * UnrealScaleAbove(world, e) : float3(1, 1, 1);
+}
+
+float3 UnrealOver(float3 a, float3 b) { return float3(b.x == 0 ? 0 : a.x / b.x, b.y == 0 ? 0 : a.y / b.y, b.z == 0 ? 0 : a.z / b.z); }
+
+// The turn an Actor has in the level, its own to the bit where it's attached to nothing
+quaternion UnrealTurnOf(World world, Entity e, Transform at)
+{
+    return world.Parent(e) == default ? at.localRotation : Math.Normalize(Math.Mul(UnrealRotationOf(world.ParentToWorld(e)), at.localRotation));
+}
+
+// As Unreal destroys one: what's attached to it is let go of, and stays where it is
+void UnrealDestroy(World world, Entity e)
+{
+    for (var under = world.FirstChild(e); under != default; under = world.NextSibling(under))
+        if (world.Has<ASimulatedActor>(under)) under.SetParent(default);
+    e.Destroy();
+}
+
+// One that's spawned on another has its body there from the start, and isn't brought there over a step
+event(Spawned) UnrealPlaceOn(mut Box3D.Body body, Transform at, World world)
+{
+    if (world.Parent(this) == default) return;
+    body.position = at.position;
+    body.rotation = UnrealTurnOf(world, this, at);
+}
+
+// One spawned on another that keeps the scale it has in the level: SnapToTargetNotIncludingScale
+component UnrealKeepsScale { }
+
+event(Spawned) UnrealKeepScale(with UnrealKeepsScale, mut Transform at, World world) { at.localScale = UnrealOver(at.localScale, UnrealScaleAbove(world, this)); }
+
+// A place in the level, as one on what stands there, turned so and that large
+float3 UnrealUnder(float4x4 on, float3 scale, float3 at)
+{
+    return UnrealOver(Math.Rotate(Math.Inverse(UnrealRotationOf(on)), at - on.c3.xyz), scale);
+}
+
+// The place in the level that's `at` on what stands there
+float3 UnrealOn(float4x4 on, float3 at) { return on.c3.xyz + on.c0.xyz * at.x + on.c1.xyz * at.y + on.c2.xyz * at.z; }
+
+bool UnrealIsAttachedTo(World world, Entity e, Entity other)
+{
+    Expected(e);
+    if (other == default) return false;
+    for (var up = world.Parent(e); up != default; up = world.Parent(up))
+        if (up == other) return true;
+    return false;
+}
+
+// Its body, where it has one, there already, so that it isn't sent there over the step
+void UnrealJumpBody(mut World world, Entity e, float3 at, quaternion turn)
+{
+    if (!world.Has<Box3D.Body>(e)) return;
+    world.Edit<Box3D.Body>(e, body)
+    {
+        body.position = at;
+        body.rotation = turn;
+    }
+}
+
+float UnrealUnwindDegrees(float a) { return a >= -180.0 && a <= 180.0 ? a : a - 360.0 * Math.Round(a / 360.0); }
+quaternion UnrealRotator(float3 turn) // FRotator::Quaternion: its pitch, yaw and roll are x, y and z
+{
+    float3 half = turn * 0.008726646;
+    float sp = Math.Sin(half.x); float cp = Math.Cos(half.x);
+    float sy = Math.Sin(half.y); float cy = Math.Cos(half.y);
+    float sr = Math.Sin(half.z); float cr = Math.Cos(half.z);
+    return quaternion(cr * sp * sy - sr * cp * cy, -cr * sp * cy - sr * cp * sy, cr * cp * sy - sr * sp * cy, cr * cp * cy + sr * sp * sy);
+}
+float3 UnrealDegrees(quaternion turn) // FQuat::Rotator: its pitch, yaw and roll
+{
+    float4 q = turn.value;
+    float up = q.z * q.x - q.w * q.y;
+    if (Math.Abs(up) > 0.4999995)
+    {
+        float side = up < 0.0 ? -1.0 : 1.0;
+        return float3(90.0 * side, UnrealUnwindDegrees(side * 2.0 * Math.Degrees(Math.Atan2(q.x, q.w))), 0.0);
+    }
+    return float3(Math.Degrees(Math.Asin(2.0 * up)), Math.Degrees(Math.Atan2(2.0 * (q.w * q.z + q.x * q.y), 1.0 - 2.0 * (q.y * q.y + q.z * q.z))),
+        Math.Degrees(Math.Atan2(-2.0 * (q.w * q.x + q.y * q.z), 1.0 - 2.0 * (q.x * q.x + q.y * q.y))));
+}

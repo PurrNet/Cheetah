@@ -1,0 +1,8 @@
+// expect: a view can't call 'Douse', which ends an entity's tasks
+// expect: it does on line 7
+component Unit { int hp; }
+scene Main { }
+event(EarlySpawned) Setup(with Main) { Spawn(Unit); }
+async void Burn(mut Unit unit) { await Wait.Ticks(1); unit.hp -= 1; }
+void Douse(Entity unit) { Task.CancelAll(unit); }
+view Show(with Unit) { Douse(this); }

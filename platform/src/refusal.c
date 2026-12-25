@@ -1,0 +1,143 @@
+// What purr/refusal.h says, and each front end's words for a Session call. A front end adds a row to `calls`.
+
+#include "purr/refusal.h"
+
+#include <stdio.h>
+#include <string.h>
+
+typedef struct call_names {
+    const char *start, *open, *close, *join, *connect, *leave, *end, *kick, *kick_all, *ban, *unban;
+    const char *finish; // What simulated code ends a match with
+    const char *server; // What says whether this machine runs the match, NULL where a game has no name for it
+} call_names;
+
+static const call_names calls[PURR_FRONTS] = {
+    [PURR_FRONT_PURR] = {"Session.Start", "Session.Open", "Session.Close", "Session.Join", "Session.Connect", "Session.Leave",
+                         "Session.End", "Session.Kick", "Session.KickAll", "Session.Ban", "Session.Unban", "Match.Finish()",
+                         NULL},
+    [PURR_FRONT_UNITY] = {"Session.Start", "Session.Open", "Session.Close", "Session.Join", "Session.Connect", "Session.Leave",
+                          "Session.End", "Session.Kick", "Session.KickAll", "Session.Ban", "Session.Unban", "Match.Finish()", NULL},
+    [PURR_FRONT_GODOT] = {"Session.start", "Session.open", "Session.close", "Session.join", "Session.connect_to", "Session.leave",
+                          "Session.end", "Session.kick", "Session.kick_all", "Session.ban", "Session.unban", "Match.finish()", NULL},
+    [PURR_FRONT_GODOT_CSHARP] = {"Session.Start", "Session.Open", "Session.Close", "Session.Join", "Session.Connect",
+                                 "Session.Leave", "Session.End", "Session.Kick", "Session.KickAll", "Session.Ban", "Session.Unban",
+                                 "Match.Finish()", NULL},
+    [PURR_FRONT_WEB] = {"Session.start", "Session.open", "Session.close", "Session.join", "Session.join", "Session.leave",
+                        "Session.end", "Session.kick", "Session.kickAll", "Session.ban", "Session.unban", "Match.finish()",
+                        "status.server"},
+    [PURR_FRONT_UNREAL] = {"Start", "Open", "Close", "Join", "ConnectTo", "Leave", "EndMatch", "KickPlayer", "KickAll",
+                           "BanPlayer", "UnbanPlayer", "Match::Finish()", "IsServer"},
+};
+
+static const char *call_named(const call_names *n, const purr_session_request_kind kind)
+{
+    switch (kind) {
+    case PURR_REQUEST_START: return n->start;
+    case PURR_REQUEST_JOIN: return n->join;
+    case PURR_REQUEST_CONNECT: return n->connect;
+    case PURR_REQUEST_LEAVE: return n->leave;
+    case PURR_REQUEST_OPEN: return n->open;
+    case PURR_REQUEST_CLOSE: return n->close;
+    case PURR_REQUEST_KICK: return n->kick;
+    case PURR_REQUEST_KICK_ALL: return n->kick_all;
+    case PURR_REQUEST_END: return n->end;
+    case PURR_REQUEST_BAN: return n->ban;
+    case PURR_REQUEST_UNBAN: return n->unban;
+    default: return "The request";
+    }
+}
+
+void purr_refusal_text(char out[PURR_REFUSAL_BYTES], const purr_front front, const purr_refusal why,
+                       const purr_session_request *request, const char *room)
+{
+    const call_names *n = &calls[(uint32_t)front < PURR_FRONTS ? front : PURR_FRONT_PURR];
+    const char *call = call_named(n, request->kind);
+    const unsigned player = (unsigned)request->player.id, port = (unsigned)request->port;
+#define SAY(...) snprintf(out, PURR_REFUSAL_BYTES, __VA_ARGS__)
+    switch (why) {
+    case PURR_REFUSED_NOT:
+        out[0] = '\0';
+        break;
+    case PURR_REFUSED_NO_MATCH:
+        SAY("%s: this machine is in no match, so this does nothing. Only the machine that runs a match can call it, while "
+            "the match goes on.", call);
+        break;
+    case PURR_REFUSED_GUEST:
+        if (n->server) SAY("%s: another machine runs this match, so this does nothing. Check %s first: only the machine others "
+                           "joined can.", call, n->server);
+        else SAY("%s: another machine runs this match, so this does nothing. Only the machine others joined can.", call);
+        break;
+    case PURR_REFUSED_CONSENSUS:
+        if (request->kind == PURR_REQUEST_END)
+            SAY("%s: no machine runs a Consensus room's match, so this does nothing. Simulated code can end it for everyone with "
+                "%s, and %s leaves it on this machine only.", call, n->finish, n->leave);
+        else SAY("%s: no machine runs a Consensus room's match, so this does nothing. Simulated code can end it with %s, and "
+                 "nobody can be sent out of it.", call, n->finish);
+        break;
+    case PURR_REFUSED_OWN:
+        SAY("%s: player %u is this machine's own, who runs the match, so this does nothing. Call %s to end it for everyone.",
+            call, player, n->end);
+        break;
+    case PURR_REFUSED_NOBODY:
+        SAY("%s: the player is nobody. Give one of the match's players, such as an object's owner.", call);
+        break;
+    case PURR_REFUSED_ABSENT:
+        SAY("%s: player %u isn't in the match, so this does nothing. They may have left already.", call, player);
+        break;
+    case PURR_REFUSED_UNKNOWN:
+        SAY("%s: no player %u has played in this match, so this does nothing.", call, player);
+        break;
+    case PURR_REFUSED_NOT_BANNED:
+        SAY("%s: player %u isn't banned from this match, so this does nothing.", call, player);
+        break;
+    case PURR_REFUSED_SHARDS:
+        SAY("%s: a match split into shards can't send players out of it, so this does nothing.", call);
+        break;
+    case PURR_REFUSED_IN_MATCH:
+        SAY("%s: this machine is in a match already%s%s, so nothing opens. Call %s first to open one of its own.", call,
+            room[0] ? ", in the room " : "", room, n->leave);
+        break;
+    case PURR_REFUSED_ROOMS:
+        SAY("%s: the game's network opens a room as the first player joins it, so nothing opens. Call %s with the room's name.",
+            call, n->join);
+        break;
+    case PURR_REFUSED_PORT:
+        SAY("%s: %u is no port. Give one from 1 to 65535.", call, port);
+        break;
+    case PURR_REFUSED_PORT_TAKEN:
+        SAY("%s: this machine can't take players on port %u, so the match stays closed. Another program may have the port: "
+            "close it, or give another port.", call, port);
+        break;
+    case PURR_REFUSED_NETWORK:
+        SAY("%s: the game's own network couldn't open the match, so it stays closed. The error before this one says why. If there's "
+            "none, check that the network is set up and running.", call);
+        break;
+    case PURR_REFUSED_CODE:
+        if (request->kind == PURR_REQUEST_CONNECT)
+            SAY("%s: the address is empty. Give the machine's, as in \"192.168.1.20\".", call);
+        else SAY("%s: the room's code is empty. Give the code its host sees.", call);
+        break;
+    case PURR_REFUSED_SCENE:
+        SAY("%s: no scene of the game is named \"%s\". Check its name, and that the game was built with it.", call, request->text);
+        break;
+    case PURR_REFUSED_KIND:
+        SAY("%s isn't one this host takes.", call);
+        break;
+    }
+#undef SAY
+}
+
+const char *purr_command_refusal(const purr_command_result result, const bool connecting)
+{
+    switch (result) {
+    case PURR_COMMAND_SENT: return "";
+    case PURR_COMMAND_OFFLINE:
+        return connecting ? "this machine isn't in the match yet. Send commands once it has joined."
+                          : "this machine is in no match. Send commands once it has started or joined one.";
+    case PURR_COMMAND_FULL: return "too many commands are waiting to be sent. Send less often, or use input for what's held down.";
+    case PURR_COMMAND_UNKNOWN: return "the game running has no such command. Build it again.";
+    case PURR_COMMAND_SHAPE: return "its values aren't laid out as the game running has them. Build it again.";
+    case PURR_COMMAND_TEXT: return "its text or lists are too long for one command. Send less at once, or in several commands.";
+    }
+    return "";
+}

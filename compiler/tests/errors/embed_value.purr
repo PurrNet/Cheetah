@@ -1,0 +1,4 @@
+// expect: Embed takes no arguments here: '[Embed]'
+scene Main { }
+[Embed(1)]
+local event(PlayerJoined heard) PurrEmbed_PlayerJoined() { }

@@ -1,0 +1,408 @@
+// A per-entity system that puts off its writes through its World may read
+// through it too. What nothing of it writes is a plain value, read in the row.
+// What it writes is read from the log's run, in the statement that's put off:
+// an Edit's block, the `if` that decides a write, a variable the writes after
+// it are made from, a guard that ends the row. Many guns name one target, and
+// every system here leaves something that tells the rows' order: a guard that
+// lets the first gun at a target through and stops the next, a value read from
+// a target an earlier gun changed.
+
+component Gun
+{
+    int id;
+    Entity target; // One of the board's: many guns name each
+    Entity spare;  // ...another of them, and for one gun in twelve the same one
+    Entity mate;   // Another gun
+    int power;
+    float heat;
+
+    // A method the rows call: what it reads of the Health it edits is read from the log's run
+    void Aim(mut World world)
+    {
+        var hits = world.Get<Health>(target).hits;
+        world.Edit<Health>(spare, health) { health.hits = (health.hits + hits + power) % 9973; }
+    }
+}
+component Link // On every gun, and nothing writes it: where a gun's shot really lands
+{
+    Entity to;
+    int weight;
+}
+component Health
+{
+    int value = 1000;
+    int hits;
+}
+component Armor
+{
+    int value;
+    int dents;
+}
+component Target { int slot; }
+
+singleton Board
+{
+    Entity[48] slots;
+    Entity last;
+}
+singleton Tally
+{
+    float heat; // A float sum: the order it's added in is its value
+    List<int> ids;
+}
+
+scene Main { }
+
+event(EarlySpawned) Setup(with Main, mut Board board)
+{
+    for (var i = 0; i < 48; i++)
+    {
+        // One in six has no Health, and half of the rest no Armor
+        if (i % 6 == 5) board.slots[i] = Spawn(Target { slot = i }, Armor { value = i });
+        else if (i % 2 == 0) board.slots[i] = Spawn(Target { slot = i }, Health, Armor { value = i });
+        else board.slots[i] = Spawn(Target { slot = i }, Health);
+    }
+    for (var i = 0; i < 3000; i++)
+    {
+        board.last = Spawn(Gun { id = i, target = board.slots[i % 48], spare = board.slots[(i * 5) % 48], mate = board.last,
+                                 power = i % 5, heat = float(i % 13) * 0.1 },
+                           Link { to = board.slots[(i * 11 + 7) % 48], weight = i % 7 });
+    }
+}
+
+// Some targets go at the end of tick 3: the guns keep their handles
+system Reap(Target target, Time time)
+{
+    if (time.tick == 3 && target.slot % 8 == 1) this.Destroy();
+}
+
+// Reads of what the system doesn't write are plain values of the row: the entity an Edit names, a value in its
+// block, a Set's value, and what a TryGet in the row's own code declared.
+[After(Reap)]
+system Through(Gun gun, mut World world)
+{
+    mut var y = gun.heat * 0.011;
+    for (var i = 0; i < 48; i++) y = Math.Sin(y * 1.3 + 0.7) + Math.Cos(y * 0.9);
+    world.Edit<Health>(world.Get<Link>(this).to, health)
+    {
+        health.value = (health.value * 3 + gun.power - world.Get<Armor>(gun.spare).value + int(y * 10)) % 100003;
+        health.hits++;
+    }
+    if (world.TryGet<Link>(this, out var link) && link.weight > 2 && world.Has<Armor>(link.to))
+    {
+        world.Set<Health>(link.to, Health { value = world.GetPrevious<Health>(link.to).value % 977 + link.weight + gun.id,
+                                            hits = world.Get<Armor>(gun.target).dents + 1 });
+    }
+}
+
+// Reads of what the system writes, inside what's put off: a block's local, a TryGet there (a gun has no Health,
+// so it finds none), and a Set's own value. For one gun in twelve `spare` is `target`: a Get in a block of the
+// entity the block edits reads what's stored, not the block's changes, in a row and from the log alike.
+[After(Through)]
+system Leech(Gun gun, mut World world)
+{
+    mut var y = gun.heat * 0.013;
+    for (var i = 0; i < 48; i++) y = Math.Sin(y * 1.2 + 0.4) + Math.Cos(y * 0.8);
+    world.Edit<Health>(gun.target, health)
+    {
+        health.hits = (health.hits * 2 + 1) % 9973;
+        var other = world.Get<Health>(gun.spare);
+        health.value = (health.value + other.value * 7 + other.hits + int(y)) % 100003;
+        if (world.TryGet<Health>(gun.mate, out var none)) health.hits += none.hits + 5000;
+    }
+    world.Set<Health>(gun.spare, Health { value = world.Get<Health>(gun.target).value / 2 + gun.id,
+                                          hits = world.Get<Health>(gun.spare).hits + 1 });
+}
+
+// The guard: an `if` and its `else`s, put off whole. The first gun at a target finds its hits even and makes them
+// odd; the next finds them odd.
+[After(Leech)]
+system Guard(Gun gun, mut World world)
+{
+    mut var y = gun.heat * 0.017;
+    for (var i = 0; i < 48; i++) y = Math.Sin(y * 1.1 + 0.3) + Math.Cos(y * 0.7);
+    if (world.Get<Health>(gun.target).hits % 2 == 0)
+    {
+        world.Edit<Health>(gun.target, health)
+        {
+            health.hits++;
+            health.value = (health.value + gun.id * 31 + int(y)) % 100003;
+        }
+    }
+    else if (gun.power > 1 && world.Get<Health>(gun.spare).value > gun.id)
+    {
+        world.Set<Health>(gun.spare, Health { value = gun.id, hits = world.Get<Health>(gun.spare).hits + 2 });
+    }
+    else world.Edit<Health>(gun.target, health) { health.hits += 3; }
+}
+
+// A `switch` on a read, which writes two components
+[After(Guard)]
+system Pick(Gun gun, mut World world)
+{
+    mut var y = gun.heat * 0.019;
+    for (var i = 0; i < 48; i++) y = Math.Sin(y * 1.4 + 0.2) + Math.Cos(y * 0.6);
+    switch (world.Get<Health>(gun.target).hits % 3)
+    {
+        case 0: world.Edit<Health>(gun.target, health) { health.hits += 1 + gun.power; } break;
+        case 1: world.Edit<Health>(gun.spare, health) { health.value = (health.value * 2 + gun.id + int(y)) % 100003; } break;
+        default: world.Set<Armor>(gun.spare, Armor { value = gun.id, dents = world.Get<Health>(gun.target).value % 7 }); break;
+    }
+}
+
+// A variable from a read, and the statements after it that are made from it: one entry. `take` is the row's own,
+// declared between them, and stays in the row.
+[After(Pick)]
+system Drain(Gun gun, mut World world)
+{
+    mut var y = gun.heat * 0.023;
+    for (var i = 0; i < 48; i++) y = Math.Sin(y * 1.3 + 0.1) + Math.Cos(y * 0.5);
+    var before = world.Get<Health>(gun.target);
+    var take = gun.power + int(y * 3);
+    mut var left = before.value - take;
+    if (left < 0) left = before.hits;
+    world.Edit<Health>(gun.target, health)
+    {
+        health.value = left;
+        health.hits = (before.hits * 3 + take) % 9973;
+    }
+    world.Edit<Health>(gun.spare, health) { health.value = (health.value + before.value % 13) % 100003; }
+}
+
+// Two variables from reads, the second between the first and what's made of them: it reads what the system
+// writes too, so it's put off with them, where a variable made of the row's plain values stays in the row
+[After(Drain)]
+system Twice(Gun gun, mut World world)
+{
+    mut var y = gun.heat * 0.019;
+    for (var i = 0; i < 48; i++) y = Math.Sin(y * 1.1 + 0.3) + Math.Cos(y * 0.6);
+    var left = world.Get<Health>(gun.target).value;
+    var hits = world.Get<Health>(gun.spare).hits;
+    if (left % 7 > hits % 5) world.Edit<Health>(gun.target, health) { health.value = (health.value * 3 + hits + gun.id + int(y)) % 100003; }
+    else world.Edit<Health>(gun.spare, health) { health.hits = (health.hits + left % 11 + 1) % 9973; }
+}
+
+// Guards that end the row: the rest of the row is put off under them. One target in six has no Health, and
+// some are gone.
+[After(Twice)]
+system Check(Gun gun, mut World world)
+{
+    mut var y = gun.heat * 0.029;
+    for (var i = 0; i < 48; i++) y = Math.Sin(y * 1.2 + 0.6) + Math.Cos(y * 0.4);
+    if (!world.TryGet<Health>(gun.target, out var found)) return;
+    if (found.value % 5 < gun.power) return;
+    world.Edit<Health>(gun.target, health)
+    {
+        health.value = (health.value * 2 - gun.id % 17 - int(y)) % 100003;
+        health.hits = (health.hits + found.hits) % 9973;
+    }
+}
+
+// ...and a guard that nothing after it names: the rest of the row is put off under it all the same
+[After(Check)]
+system Stop(Gun gun, mut World world)
+{
+    mut var y = gun.heat * 0.03;
+    for (var i = 0; i < 48; i++) y = Math.Sin(y * 1.3 + 0.6) + Math.Cos(y * 0.2);
+    if (world.Get<Health>(gun.target).hits % 3 == 0) return;
+    var by = gun.id + int(y);
+    world.Edit<Health>(gun.target, health) { health.hits = (health.hits * 5 + by) % 9973; }
+}
+
+// A loop that goes on for as long as what it reads lets it
+[After(Stop)]
+system Soak(Gun gun, mut World world)
+{
+    mut var y = gun.heat * 0.031;
+    for (var i = 0; i < 48; i++) y = Math.Sin(y * 1.1 + 0.5) + Math.Cos(y * 0.3);
+    for (var i = 0; i < 3 && world.Get<Health>(gun.target).value > 500; i++)
+    {
+        world.Edit<Health>(gun.target, health)
+        {
+            health.value -= 100 + gun.power + i + int(y);
+            health.hits++;
+        }
+    }
+}
+
+// The same in functions and a method the rows call: each is written a second time, logging
+void Strike(mut World world, Entity at, int by)
+{
+    if (world.Get<Health>(at).value > by)
+    {
+        world.Edit<Health>(at, health)
+        {
+            health.value -= by;
+            health.hits++;
+        }
+    }
+    else world.Set<Health>(at, Health { value = 1000 - by, hits = world.Get<Health>(at).hits });
+}
+
+void Share(mut World world, Entity from, Entity to)
+{
+    if (!world.TryGet<Health>(from, out var has)) return;
+    var part = has.value / 4;
+    world.Edit<Health>(to, health) { health.value = (health.value + part) % 100003; }
+    world.Edit<Health>(from, health) { health.value -= part; }
+}
+
+[After(Soak)]
+system Volley(Gun gun, mut World world)
+{
+    mut var y = gun.heat * 0.037;
+    for (var i = 0; i < 48; i++) y = Math.Sin(y * 1.4 + 0.3) + Math.Cos(y * 0.2);
+    Strike(world, gun.target, gun.power * 3 + int(y));
+    if (gun.id % 3 == 0) Share(world, gun.target, gun.spare);
+    gun.Aim(world);
+}
+
+// A write in a loop's own line is a statement as any other is
+[After(Volley)]
+system Step(Gun gun, mut World world)
+{
+    mut var y = gun.heat * 0.041;
+    for (var i = 0; i < 48; i++) y = Math.Sin(y * 1.3 + 0.2) + Math.Cos(y * 0.9);
+    mut var n = gun.id;
+    for (mut var i = 0; i < 2; world.Set<Armor>(gun.spare, Armor { value = n + int(y), dents = world.Get<Health>(gun.spare).hits }))
+    {
+        n = n * 3 + i;
+        i++;
+    }
+}
+
+// Statements put off for what they read, inside a loop and a branch of the row's own: an entry each time round
+[After(Step)]
+system Rounds(Gun gun, mut World world)
+{
+    mut var y = gun.heat * 0.021;
+    for (var i = 0; i < 48; i++) y = Math.Sin(y * 1.2 + 0.2) + Math.Cos(y * 0.7);
+    for (var k = 0; k < 2; k++)
+    {
+        var left = world.Get<Health>(gun.target).value;
+        if (left % 3 != k) world.Edit<Health>(gun.target, health) { health.value = (health.value * 2 + left % 17 + k + int(y)) % 100003; }
+    }
+    if (gun.power > 1)
+    {
+        var hits = world.Get<Health>(gun.spare).hits;
+        world.Edit<Health>(gun.spare, health) { health.hits = (hits * 3 + gun.id) % 9973 + 1; }
+    }
+    else if (world.Get<Health>(gun.spare).hits % 2 == 0) world.Set<Health>(gun.spare, Health { value = gun.id + 2000, hits = 1 });
+}
+
+// ...in the block of a call that's copied into the row, which runs it twice
+void Both(Action body)
+{
+    body();
+    body();
+}
+
+[After(Rounds)]
+system Copies(Gun gun, mut World world)
+{
+    mut var y = gun.heat * 0.023;
+    for (var i = 0; i < 48; i++) y = Math.Sin(y * 1.1 + 0.4) + Math.Cos(y * 0.5);
+    Both()
+    {
+        var left = world.Get<Health>(gun.target).value;
+        if (left % 5 > 1) world.Edit<Health>(gun.target, health) { health.value = (health.value * 3 + left % 7 + gun.power + int(y)) % 100003; }
+    }
+}
+
+// ...and in the sections of a `switch` of the row's own
+[After(Copies)]
+system Sections(Gun gun, mut World world)
+{
+    mut var y = gun.heat * 0.027;
+    for (var i = 0; i < 48; i++) y = Math.Sin(y * 1.3 + 0.1) + Math.Cos(y * 0.3);
+    switch (gun.power % 3)
+    {
+        case 0:
+            var left = world.Get<Health>(gun.target).value;
+            world.Set<Health>(gun.target, Health { value = left / 2 + gun.id + int(y) + 2000, hits = left % 9973 + 1 });
+            break;
+        case 1:
+            if (world.Get<Health>(gun.spare).hits % 4 != 0) world.Edit<Health>(gun.spare, health) { health.hits = (health.hits * 7 + gun.id) % 9973 + 1; }
+            break;
+        default:
+            break;
+    }
+}
+
+// What a row adds to a singleton may be read through the World too, where the system writes nothing there
+[After(Sections)]
+system Sum(Gun gun, mut Tally tally, World world)
+{
+    mut var y = gun.heat * 0.043;
+    for (var i = 0; i < 48; i++) y = Math.Sin(y * 1.2 + 0.1) + Math.Cos(y * 0.8);
+    tally.heat += float(world.Get<Armor>(gun.spare).value % 1000) * 0.001 + y;
+    if (world.Has<Health>(gun.target) && gun.id % 211 == 7) tally.ids.Add(world.Get<Health>(gun.target).value);
+}
+
+// What it reads of Health decides what becomes of its own Gun: in order on one thread, as ever. (With work
+// enough of its own that nothing else would keep it there.)
+[After(Sum)]
+system Keep(mut Gun gun, mut World world)
+{
+    mut var y = gun.heat * 0.047;
+    for (var i = 0; i < 48; i++) y = Math.Sin(y * 1.1 + 0.7) + Math.Cos(y * 0.6);
+    if (world.Get<Health>(gun.target).hits % 2 == 0)
+    {
+        world.Edit<Health>(gun.target, health) { health.hits += 1 + int(y) % 2; }
+        gun.power = (gun.power + 1) % 5;
+    }
+}
+
+// Between a read and what's made of it, a variable whose value is no plain value of the row: what makes it
+// changes the gun, whose power the Edit before it took. Its statements stay where they stand, in order: put off,
+// the Edit would take the power from where the last of them is, after the change.
+int Raise(mut Gun gun)
+{
+    gun.power = (gun.power + 1) % 5;
+    return gun.power;
+}
+
+[After(Keep)]
+system Bumps(mut Gun gun, mut World world)
+{
+    mut var y = gun.heat * 0.049;
+    for (var i = 0; i < 48; i++) y = Math.Sin(y * 1.2 + 0.6) + Math.Cos(y * 0.5);
+    var left = world.Get<Health>(gun.target).value;
+    world.Edit<Health>(gun.target, health) { health.value = (health.value * 2 + left % 7 + gun.power * 11 + int(y)) % 100003; }
+    var more = Raise(gun);
+    if (left % 3 != more % 3) world.Edit<Health>(gun.spare, health) { health.hits = (health.hits + more) % 9973; }
+}
+
+// A function that reads Health and writes only Armor has the read for a plain value, which its rows take. A
+// system that writes Health too and calls it would have the function read what its own rows are changing: it
+// stays in order. One that writes nothing but what the function writes is put off through it.
+void Lend(mut World world, Entity from, Entity to)
+{
+    world.Edit<Armor>(to, armor) { armor.value = (armor.value * 3 + world.Get<Health>(from).hits) % 9973; }
+}
+
+[After(Bumps)]
+system Mixed(Gun gun, mut World world)
+{
+    mut var y = gun.heat * 0.053;
+    for (var i = 0; i < 48; i++) y = Math.Sin(y * 1.3 + 0.5) + Math.Cos(y * 0.4);
+    world.Edit<Health>(gun.target, health) { health.hits = (health.hits * 3 + gun.id + int(y)) % 9973; }
+    Lend(world, gun.target, gun.spare);
+}
+
+[After(Mixed)]
+system Lender(Gun gun, mut World world)
+{
+    mut var y = gun.heat * 0.059;
+    for (var i = 0; i < 48; i++) y = Math.Sin(y * 1.2 + 0.3) + Math.Cos(y * 0.7);
+    if (gun.power + int(y) % 2 > 0) Lend(world, gun.target, gun.spare);
+    else Lend(world, gun.spare, gun.target);
+}
+
+// The targets' own systems, which wait for all of the above
+[After(Lender)]
+system Mend(mut Health health) { health.value += health.hits % 3; }
+
+// Nothing calls these: a function that takes a World is written whether or not anything does
+void Idle(mut World world, Entity at) { world.Set<Health>(at, Health { value = 1 }); }
+int Peeked(World world, Entity at) { return world.Get<Health>(at).value + world.GetPrevious<Health>(at).hits; }

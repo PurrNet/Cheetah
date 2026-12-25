@@ -1,0 +1,13 @@
+using Godot;
+using PurrNet.Cheetah;
+
+public partial class LinkedWheel : SimulatedRigidBody2D
+{
+    public Vector2 At;
+
+    [Simulate]
+    void Step()
+    {
+        At = Position;
+    }
+}

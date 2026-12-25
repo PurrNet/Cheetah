@@ -1,0 +1,7 @@
+// expect: expected an operator after 'operator'
+struct Money
+{
+    int cents;
+    bool operator &&(Money a, Money b) { return true; }
+}
+scene Main { }

@@ -1,0 +1,460 @@
+// Written by @purrnet/vite from the game's simulated TypeScript. Don't edit it: it's written again
+// each time the TypeScript changes, and purr's errors in it are said at the TypeScript's lines.
+settings
+{
+    title = "arena";
+}
+
+scene Main { }
+
+/// Where a player aims: the stick, or WASD; and a kick.
+input Aim
+{
+    float2 at;
+    bool kick;
+
+    Sample(Devices devices)
+    {
+        var k = devices.keyboard;
+        mut float x = devices.gamepad.leftStick.x;
+        mut float y = devices.gamepad.leftStick.y;
+        if (k.a.pressed)
+        {
+            x = -1.0;
+        }
+        if (k.d.pressed)
+        {
+            x = 1.0;
+        }
+        if (k.w.pressed)
+        {
+            y = 1.0;
+        }
+        if (k.s.pressed)
+        {
+            y = -1.0;
+        }
+        at = float2(x, y);
+        kick = k.space.down || devices.mouse.left.down;
+    }
+}
+
+/// A tower's shot, which the bumper it hits hears.
+event Struck
+{
+    int by = 1;
+    float3 from;
+}
+
+/// A round of the match, heard once.
+event Round
+{
+    int number;
+}
+
+/// One of the arena's towers: it turns, and hurts what comes near.
+component Tower
+{
+    /// Its health.
+    int hp = 10;
+    float reach = 2.5;
+    quaternion turn = quaternion.identity;
+    /// What it aims at, while it does.
+    Entity<Bumper> target;
+    int shots;
+    float heat;
+    float3 home = float3(0.0, 1.0, 0.0);
+}
+
+/// Tower's statics: one value of each for the match
+singleton TowerStatics
+{
+    int built;
+    float total;
+}
+
+/// A player's bumper: their aim pushes it.
+component Bumper
+{
+    int hp = 3;
+    PlayerID player;
+    float speed = 4.0;
+    int kicks;
+    float2 facing;
+    /// What it's called: a player may rename it.
+    string name = "bumper";
+    /// The ticks of its last four hits.
+    List<int> hitTicks;
+    /// What happened to it, said in words.
+    List<string> said = ["made"];
+    /// Scores by player (insertion order).
+    Map<PlayerID, int> scores;
+    /// Opened door IDs (insertion order).
+    Set<int> opened;
+}
+
+/// Bumper's statics: one value of each for the match
+singleton BumperStatics
+{
+    List<string> names = ["red", "blue"];
+    List<float3> spots;
+}
+
+/// Cools, before the tick's other methods.
+[Tick(First)]
+system Tower_vent(mut Tower purrSelf)
+{
+    purrSelf.heat = purrSelf.heat * 0.9;
+}
+
+/// Turns, and aims at the nearest bumper in reach.
+[Tick, After(Tower_vent)]
+system Tower_aimAt(mut Tower purrSelf, mut Transform purrTransform, Time purrTime, TowerStatics purrTowerStatics, query (Bumper purrBumper) purrAllBumper, mut World purrWorld)
+{
+    purrTransform.localRotation = (purrTransform.localRotation * quaternion.AxisAngle(float3(0, 1, 0), purrTime.delta));
+    mut Entity<Bumper> nearest = default;
+    mut float best = purrSelf.reach;
+    foreach (var purrRow1 in purrAllBumper)
+    {
+        float away = Math.Distance(purrWorld.Get<Transform>(purrRow1.entity).localPosition, purrTransform.localPosition);
+        if (away >= best)
+        {
+            continue;
+        }
+        if (purrRow1.purrBumper.hp <= 0 || Bumper_worn(purrRow1.purrBumper) >= 1.0)
+        {
+            continue;
+        }
+        best = away;
+        nearest = purrRow1.entity;
+    }
+    purrSelf.target = nearest;
+    if (purrSelf.target != default)
+    {
+        purrSelf.target.Send(Struck { by = 1, from = purrTransform.localPosition });
+        purrWorld.Edit<Bumper>(purrSelf.target, purrEdit2), purrWorld.Edit<Transform>(purrSelf.target, purrEdit3)
+        {
+            Bumper_shove(purrEdit2, purrEdit3, purrTransform.localPosition, 0.25);
+        }
+        purrWorld.Edit<Bumper>(purrSelf.target, purrEdit4)
+        {
+            purrEdit4.said.Add("shot by a tower " + (purrSelf.shots) + " times");
+        }
+        purrSelf.heat += Bumper_worn(purrWorld.Get<Bumper>(purrSelf.target));
+        purrSelf.shots += 1;
+        purrSelf.heat = Tower_cooled(purrSelf, purrTime, purrTowerStatics, purrSelf.heat + 1.0);
+    }
+    if (purrSelf.target != default && purrWorld.Get<Bumper>(purrSelf.target).hp <= 0)
+    {
+        purrSelf.target.Destroy();
+    }
+}
+
+/// Heat, less what a tick cools.
+float Tower_cooled(Tower purrSelf, Time purrTime, TowerStatics purrTowerStatics, float heat)
+{
+    return Math.Max(0.0, heat - Tower_rate(purrSelf, purrTowerStatics) * purrTime.delta);
+}
+
+float Tower_rate(Tower purrSelf, TowerStatics purrTowerStatics)
+{
+    return float(purrSelf.hp) / 2 + purrTowerStatics.total;
+}
+
+void Tower_cool(mut Tower purrSelf, float by)
+{
+    purrSelf.heat = Math.Max(0.0, purrSelf.heat - by);
+}
+
+event(Spawned) Tower_placed(mut Tower purrSelf, Transform purrTransform, mut TowerStatics purrTowerStatics)
+{
+    purrTowerStatics.built += 1;
+    purrSelf.home = purrTransform.localPosition;
+}
+
+event(Destroyed) Tower_fell(with Tower, mut TowerStatics purrTowerStatics)
+{
+    purrTowerStatics.built -= 1;
+}
+
+/// The match began: towers in rings.
+event(EarlySpawned) Tower_start(with Main, mut TowerStatics purrTowerStatics)
+{
+    for (int ring = 0; ring < 3; ring++)
+    {
+        mut int i = 0;
+        while (i < ring * 2 + 1)
+        {
+            float angle = i * Math.PI * 2.0 / (ring * 2 + 1);
+            float3 at = float3(Math.Cos(angle) * (ring + 1) * 4.0, 0.0, Math.Sin(angle) * (ring + 1) * 4.0);
+            Spawn(Tower { hp = 10 - ring }, Transform { localPosition = at, localRotation = quaternion.Euler(0.0, angle, 0.0) });
+            i += 1;
+            if (i > 20)
+            {
+                break;
+            }
+        }
+    }
+    purrTowerStatics.total = purrTowerStatics.built * 0.5;
+    Send(Round { number = 1 });
+}
+
+async event(Round round) Tower_begin(mut TowerStatics purrTowerStatics)
+{
+    purrTowerStatics.total += round.number;
+    await Wait.Ticks(1);
+    await Wait.Seconds(0.5);
+    purrTowerStatics.total += 1.0;
+}
+
+/// Anyone may cool every tower.
+command(float by) Tower_coolAll(mut TowerStatics purrTowerStatics, query (Tower purrTower) purrAllTower, mut World purrWorld, PlayerID sender)
+{
+    if (sender == default)
+    {
+        return;
+    }
+    foreach (var purrRow1 in purrAllTower)
+    {
+        if (purrRow1.purrTower.heat > by)
+        {
+            purrTowerStatics.total -= by;
+        }
+        purrWorld.Edit<Tower>(purrRow1.entity, purrEdit2)
+        {
+            Tower_cool(purrEdit2, by);
+        }
+        purrTowerStatics.total += purrWorld.Get<Tower>(purrRow1.entity).heat;
+        purrTowerStatics.total += Tower_rate(purrWorld.Get<Tower>(purrRow1.entity), purrTowerStatics);
+    }
+}
+
+[Tick, After(Tower_vent, Tower_aimAt)]
+system Bumper_push(Aim aim, mut Bumper purrSelf, mut Transform purrTransform, Time purrTime)
+{
+    float3 flat = float3(aim.at.x, 0.0, aim.at.y);
+    if (Math.LengthSq(flat) > 0.01)
+    {
+        purrSelf.facing = Math.Normalize(aim.at);
+        purrTransform.localRotation = quaternion.LookRotation(flat, float3(0, 1, 0));
+    }
+    purrTransform.localPosition = (purrTransform.localPosition + (Math.Normalize(flat) * (purrSelf.speed * purrTime.delta)));
+    float float_ = Math.Floor(purrTransform.localPosition.y * 10.0);
+    purrSelf.kicks = int(Math.Min(float_, 3.0));
+    if (aim.kick && purrSelf.kicks < 3)
+    {
+        purrSelf.kicks = int(Math.Trunc(purrSelf.kicks + Math.Floor(purrSelf.speed + 0.5) / 2.0));
+    }
+    float @system = purrSelf.kicks % 2 == 0 ? -1.0 : 1.0;
+    purrSelf.speed = 4.0 + @system * 0.5 + (purrSelf.kicks & 1);
+}
+
+/// Pushed away from a place.
+void Bumper_shove(mut Bumper purrSelf, mut Transform purrTransform, float3 from, float by)
+{
+    purrTransform.localPosition = (purrTransform.localPosition + (Math.Normalize((purrTransform.localPosition - from)) * by));
+    purrSelf.kicks += 1;
+}
+
+/// How hurt it is: 0 whole, 1 done.
+float Bumper_worn(Bumper purrSelf)
+{
+    return float((3 - purrSelf.hp)) / 3;
+}
+
+/// The sum of the ticks it was hit at.
+int Bumper_hitSum(Bumper purrSelf)
+{
+    mut int sum = 0;
+    foreach (var tick in purrSelf.hitTicks)
+    {
+        sum += tick;
+    }
+    foreach (var purrEntry1 in purrSelf.scores)
+    {
+        sum += purrEntry1.value;
+    }
+    foreach (var id in purrSelf.opened)
+    {
+        sum += id;
+    }
+    return sum;
+}
+
+async void Bumper_pulse(mut Bumper purrSelf)
+{
+    await Wait.Ticks(1);
+    await Wait.Seconds(0.25);
+    purrSelf.kicks += 1;
+}
+
+/// Any player names it, with no ! in the name, and twelve characters at most.
+command(string to) Bumper_rename(mut Bumper purrSelf, PlayerID sender)
+{
+    if (sender == default || to.length == 0 || to.Contains("!"))
+    {
+        return;
+    }
+    int prev = (purrSelf.scores.Get(sender) ?? 0);
+    purrSelf.scores[sender] = prev + 1;
+    purrSelf.opened.Add(prev + 1);
+    var maybe = purrSelf.scores.Get(sender);
+    if (maybe != null && maybe! > 5)
+    {
+        purrSelf.opened.Remove(1);
+    }
+    purrSelf.name = purrTextSlice(to, 0, 12).Replace(" ", "_");
+    if (purrSelf.name.CompareTo("m") < 0)
+    {
+        purrSelf.said.Sort(purrA, purrB) { return purrA.CompareTo(purrB) < 0; }
+    }
+    purrSelf.said.Add("renamed " + ("" + to[0]) + "…" + (to.StartsWith("x") || to.EndsWith("x")));
+}
+
+/// Only its owner kicks it.
+command(float strength, float3 toward) Bumper_kick(mut Bumper purrSelf, mut Transform purrTransform, with ownership)
+{
+    purrTransform.localPosition = Math.MoveTowards((purrTransform.localPosition + (Math.Normalize(toward) * strength)), float3(0, 0, 0), 0.5);
+    purrSelf.kicks += 1;
+    Bumper_pulse(purrSelf);
+}
+
+/// Ownership transferred or cleared at any time.
+command() Bumper_claim(with Bumper, PlayerID sender)
+{
+    this.Add(Owner { player = sender });
+}
+
+[Secret]
+command() Bumper_release(with Bumper, with ownership)
+{
+    this.Remove(Owner);
+}
+
+/// A tower's shot: it hurts, and shows where it came from.
+event(Struck hit) Bumper_struck(mut Bumper purrSelf, Time purrTime)
+{
+    purrSelf.hp -= hit.by;
+    purrSelf.hitTicks.Add(purrTime.tick);
+    if (purrSelf.hitTicks.count > 4)
+    {
+        purrSelf.hitTicks.RemoveAt(0);
+    }
+    if (purrSelf.hitTicks.IndexOf(purrTime.tick - 1) >= 0)
+    {
+        purrSelf.hitTicks[0] = purrSelf.hitTicks[0] + 1;
+    }
+    mut List<int> recent = purrSelf.hitTicks;
+    recent.Sort(a, b) { return b - a < 0; }
+    purrSelf.name = "" + (purrTextSlice(purrSelf.name, 0, -2)) + " " + (purrSelf.hp) + "/" + (recent[0]) + " at " + ($"{(purrSelf.speed):F1}") + " (" + (("" + (Bumper_hitSum(purrSelf)))) + ")";
+    float wobble = Random.NextFloat();
+    switch (purrSelf.hp)
+    {
+        case 0:
+            purrSelf.kicks = 0;
+            break;
+        case 1:
+        case 2:
+            purrSelf.kicks += 1;
+            break;
+        default:
+            break;
+    }
+    Send(PurrShown_Bumper_0 { self = this, line = 0, a0 = hit.from, a1 = purrSelf.hp, a2 = wobble });
+    Send(PurrShown_Bumper_1 { self = this, line = 1, a0 = hit.from });
+}
+
+/// Each spawned tower knows the bumpers before it places itself.
+[Before(Tower_placed)]
+event(Spawned) Bumper_ready(mut Bumper purrSelf)
+{
+    purrSelf.kicks = 0;
+}
+
+/// After everything else in the tick.
+[Tick(Last), After(Tower_aimAt)]
+system Bumper_tally(mut BumperStatics purrBumperStatics)
+{
+    purrBumperStatics.spots.Clear();
+}
+
+/// What the page hears for Bumper.burst
+[Embed]
+local event(Destroyed heard) PurrHeard_Bumper_burst(with Bumper) { }
+
+/// What the page hears for Bumper.shown
+[Embed]
+local event(Shown heard) PurrHeard_Bumper_shown(with Bumper) { }
+
+/// What the page hears for Bumper.hidden
+[Embed]
+local event(verified Hidden heard) PurrHeard_Bumper_hidden(with Bumper) { }
+
+/// What the page hears for Bumper.gone
+[Embed]
+local event(verified PlayerLeft heard) PurrHeard_Bumper_gone() { }
+
+/// What the page hears for Bumper.came
+[Embed]
+local event(PlayerJoined heard) PurrHeard_Bumper_came() { }
+
+event(PlayerJoined e) Bumper_join(mut BumperStatics purrBumperStatics)
+{
+    if (!e.rejoined)
+    {
+        purrBumperStatics.spots.Add(float3(0, 0, 0));
+    }
+    Spawn(Bumper { player = e.player }, Transform { localPosition = float3(0.0, 0.5, -8.0) }, Owner { player = e.player });
+}
+
+event(PlayerLeft e) Bumper_leave(mut BumperStatics purrBumperStatics, query (Bumper purrBumper) purrAllBumper)
+{
+    mut string gone = "";
+    gone = purrBumperStatics.names[purrBumperStatics.names.count - 1];
+    purrBumperStatics.names.RemoveAt(purrBumperStatics.names.count - 1);
+    if (gone == "red")
+    {
+        purrBumperStatics.names.Insert(0, "red again");
+    }
+    purrBumperStatics.spots.Add(float3(purrBumperStatics.names.count, 0.0, 0.0));
+    if (purrBumperStatics.spots.count > 8)
+    {
+        purrBumperStatics.spots.Clear();
+    }
+    foreach (var purrRow5 in purrAllBumper)
+    {
+        if (purrRow5.purrBumper.player == e.player)
+        {
+            purrRow5.entity.Destroy();
+        }
+    }
+}
+
+/// Bumper's View(() => ...) in struck: sent at its line, heard by the page
+[Shown]
+event PurrShown_Bumper_0
+{
+    Entity self;
+    int line;
+    float3 a0;
+    int a1;
+    float a2;
+}
+
+/// Bumper's View(() => ...) in struck: sent at its line, heard by the page
+[Shown]
+event PurrShown_Bumper_1
+{
+    Entity self;
+    int line;
+    float3 a0;
+}
+
+/// TypeScript's text.slice(start, end): a start or an end under 0 counts from the end.
+string purrTextSlice(string text, int start, int end)
+{
+    int count = text.length;
+    int from = start < 0 ? Math.Max(count + start, 0) : Math.Min(start, count);
+    int to = end < 0 ? Math.Max(count + end, 0) : Math.Min(end, count);
+    return text.Substring(from, Math.Max(to - from, 0));
+}

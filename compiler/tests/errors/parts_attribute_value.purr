@@ -1,0 +1,3 @@
+// expect: a Parts pattern must be constant text: a part's name, where * matches any characters
+[Parts(3)] asset SkinnedMesh<Vertex3> model = "../e2e/fbx/parts/parts_ascii.fbx";
+scene Main { }

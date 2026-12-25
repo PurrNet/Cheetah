@@ -1,0 +1,6 @@
+// expect: the build gives 'SCALE' the value '0.5', but 'define(SCALE, ...)' needs an int
+// expect: its default is an int. To accept decimals, write the default as a float: 'define(SCALE, 1.0)'
+// define: SCALE=0.5
+const float SCALE = define(SCALE, 1) * 2; // In arithmetic, nothing says it's a float's
+singleton Look { float scale = SCALE; }
+scene Main { }

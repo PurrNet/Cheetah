@@ -1,0 +1,4 @@
+// expect: 'item' is int?, which may be nothing, so unwrap it first
+struct Slot { int? item; }
+bool Same(Slot a, Slot b) { return a.item == b.item; }
+scene Main { }

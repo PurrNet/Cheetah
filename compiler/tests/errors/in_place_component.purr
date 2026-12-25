@@ -1,0 +1,3 @@
+// expect: InPlace only works on structs, not 'Pool'
+[InPlace]
+component Pool { int left; }

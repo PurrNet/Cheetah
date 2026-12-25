@@ -1,0 +1,42 @@
+// Written by @purrnet/vite from the game's simulated TypeScript. Don't edit it: it's written again
+// each time the TypeScript changes, and purr's errors in it are said at the TypeScript's lines.
+settings
+{
+    title = "animator-controller";
+}
+
+scene Main { }
+
+event StrikeHit
+{
+    float damage;
+    int slot;
+}
+
+component Fighter
+{
+    int hits;
+    int layers;
+}
+
+component FighterEntity { }
+
+event(EarlySpawned) Fighter_boot(with Main)
+{
+    Spawn(FighterEntity, Fighter, Transform, Animator.Animated { controller = Animator.Controller.K_FighterRig });
+}
+
+event(StrikeHit e) Fighter_onStrike(mut Fighter purrSelf)
+{
+    purrSelf.hits += e.slot;
+}
+
+[Tick]
+system Fighter_drive(mut Fighter purrSelf, mut Animator.Animated anim)
+{
+    purrSelf.layers = anim.controller.layers.count;
+    if ((Animator.Info(anim, 0, false).shortNameHash == 2081823275 || Animator.Info(anim, 0, false).fullPathHash == 2081823275))
+    {
+        Animator.SetValue(anim, Animator.ParameterOfHash(anim.controller, 231155648), 1.0);
+    }
+}

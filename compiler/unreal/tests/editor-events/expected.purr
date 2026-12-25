@@ -1,0 +1,48 @@
+// Generated from the project's simulated C++ by purr. Do not edit: edit the C++.
+settings { title = "editor-events"; tickRate = 60; maxPlayers = 16; zUp = true; meter = 100; }
+scene Main { }
+
+component ASimulatedActor
+{
+}
+
+component BP_Knight_5a6b7c8d
+{
+    int Hurt = 0;
+}
+
+event FS_Damage_1a2b3c4d
+{
+    int Amount = 5;
+    string Why = "fell";
+}
+
+input FS_Aim_3c4d5e6f
+{
+    double Yaw = 45.0d;
+}
+
+event(FS_Damage_1a2b3c4d Event) BP_Knight_5a6b7c8d_OnS_Damage_00000001(mut BP_Knight_5a6b7c8d self)
+{
+    self.Hurt = (self.Hurt + Event.Amount);
+    Debug.Log($"{Event.Amount}: {Event.Why}, {self.Hurt}");
+}
+
+[Tick]
+system BP_Knight_5a6b7c8d_OnS_Aim_00000003(with BP_Knight_5a6b7c8d, Time purrTime, FS_Aim_3c4d5e6f purrInput)
+{
+    Entity purrMe = this;
+    if (purrTime.tick == 1)
+    {
+        Debug.Log($"aims at {purrInput.Yaw:F0}");
+    }
+    if (purrTime.tick == 2)
+    {
+        purrMe.Send(FS_Damage_1a2b3c4d { Amount = 7, Why = "sword" });
+    }
+    if (purrTime.tick == 3)
+    {
+        purrMe.Send(FS_Damage_1a2b3c4d { });
+    }
+}
+

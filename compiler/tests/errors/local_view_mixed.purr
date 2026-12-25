@@ -1,0 +1,7 @@
+// expect: 'Spark' is local and 'Ball' is match state, and no entity has both
+component Ball { float2 position; }
+component Spark { float life; }
+scene Main { }
+
+event(EarlySpawned) Setup(with Main) { Spawn(Ball); }
+view Show(Ball ball, local Spark spark) { }

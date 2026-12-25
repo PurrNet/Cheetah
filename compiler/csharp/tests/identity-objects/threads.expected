@@ -1,0 +1,5 @@
+Gun_Changes (per entity): on one thread: it edits Transform through its World, on any entity, and Transform is one of the engine's
+Gun_Ends (per entity): across threads
+Gun_Keeps (per entity): across threads
+Gun_Reads (per entity): across threads
+Health_Mend (per entity): across threads

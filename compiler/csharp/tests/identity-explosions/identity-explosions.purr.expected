@@ -1,0 +1,215 @@
+settings
+{
+    title = "Unity's Rigidbody blown up and pushed at a point, run";
+    tickRate = 50;
+    maxPlayers = 1;
+}
+
+component Barrel
+{
+    int ticks;
+    int pushed;
+}
+
+[Tick]
+system Barrel_Fuse(mut Barrel barrel, Box3D.Physics physics, mut World world)
+{
+    barrel.ticks += 1;
+    if (barrel.ticks != 10) return;
+    float3 at = float3(0, 0, 0);
+    List<Entity> hits = UnityOverlapSphere(physics, at, 10, -1, true);
+    foreach (Entity hit in hits)
+    {
+        Entity<Box3D.Body> body = UnityRigidbodyOn(world, hit);
+        if (world.Has<Box3D.Body>(body))
+        {
+            world.Edit<Box3D.Body>(body, rigidbody)
+            {
+                UnityExplode(rigidbody, physics, 10, at, 10, 0);
+            }
+            barrel.pushed += 1;
+        }
+    }
+}
+
+component Charge
+{
+    float radius = 6.0;
+    float force = 700.0;
+    float upwards = 1.5;
+    int ticks;
+}
+
+[Tick]
+system Charge_Fuse(mut Charge charge, Time time, Box3D.Physics physics, mut World world)
+{
+    charge.ticks += 1;
+    if (charge.ticks == 20) Charge_Explode(charge, time, physics, world);
+}
+
+scene Main { }
+
+component Crate
+{
+    int number;
+}
+
+event(EarlySpawned) Rules_Setup(with Main)
+{
+    Spawn(Barrel, Box3D.Body { type = Box3D.BodyType.Static, position = float3(0, 0, 0) }, Box3D.Sphere { radius = 0.25 });
+    Spawn(Crate { number = 1 }, Box3D.Body { position = float3(-3, -1.5, 0), gravityScale = 0, mass = 1 }, Box3D.Box);
+    Spawn(Crate { number = 2 }, Box3D.Body { position = float3(0, 0, -4), gravityScale = 0, mass = 2 }, Box3D.Box);
+    Spawn(Charge, Box3D.Body { type = Box3D.BodyType.Static, position = float3(100, 0, 0) }, Box3D.Sphere { radius = 0.25 });
+    Spawn(Crate { number = 3 }, Box3D.Body { position = float3(103, 0, 0), gravityScale = 0, mass = 1 }, Box3D.Box);
+    Spawn(Spinner, Box3D.Body { position = float3(0, 0, 50), gravityScale = 0, mass = 1 }, Box3D.Box);
+    Spawn(Weigher, Box3D.Body { position = float3(0, 0, -50), gravityScale = 0 }, Box3D.Box, Box3D.Sphere { offset = float3(0, 2, 0) });
+}
+
+component Spinner
+{
+    int ticks;
+    float3 speed;
+    float3 spin;
+    float3 side;
+    float3 top;
+    quaternion turn;
+}
+
+[Tick]
+system Spinner_Spin(mut Spinner spinner, mut Box3D.Body rb, Time time, Box3D.Physics physics)
+{
+    spinner.ticks += 1;
+    spinner.speed = rb.velocity;
+    spinner.spin = rb.angularVelocity;
+    spinner.turn = rb.rotation;
+    spinner.side = UnityPointVelocity(rb, physics, rb.position + float3(1, 0, 0) * 0.5);
+    spinner.top = UnityPointVelocity(rb, physics, rb.position + Math.Rotate(rb.rotation, float3(0, 1, 0) * 0.5));
+    if (spinner.ticks == 10) UnityPushAt(rb, physics, float3(0, 1, 0) * 2, rb.position + float3(1, 0, 0) * 0.5);
+    if (spinner.ticks == 20) UnitySpeedAt(rb, physics, float3(0, 0, 1), rb.position + float3(0, 1, 0) * 0.5);
+    if (spinner.ticks == 30) UnitySpeedAt(rb, physics, (float3(1, 0, 0) * 50) * time.dt, rb.position + float3(0, 1, 0) * 0.5);
+    if (spinner.ticks == 40) UnityPushAt(rb, physics, (float3(0, 0, -1) * 100) * time.dt, rb.position + float3(1, 0, 0) * 0.5);
+}
+
+component Weigher
+{
+    float3 center;
+    float3 worldCenter;
+    float3 nearest;
+}
+
+[Tick]
+system Weigher_Weigh(mut Weigher weigher, Box3D.Body rb, Box3D.Physics physics)
+{
+    weigher.center = physics.LocalCenterOf(rb);
+    weigher.worldCenter = physics.CenterOf(rb);
+    weigher.nearest = UnityClosestPointOnBounds(rb, physics, rb.position + float3(3, 0.2, 0));
+}
+
+void Charge_Explode(Charge charge, Time time, Box3D.Physics physics, mut World world)
+{
+    float3 at = float3(100, 0, 0);
+    List<Entity> hits = UnityOverlapSphere(physics, at, charge.radius, -1, true);
+    foreach (Entity hit in hits)
+    {
+        Entity<Box3D.Body> body = UnityRigidbodyOn(world, hit);
+        if (world.Has<Box3D.Body>(body))
+        {
+            world.Edit<Box3D.Body>(body, rigidbody)
+            {
+                UnityExplode(rigidbody, physics, (charge.force) * time.dt, at, charge.radius, charge.upwards);
+            }
+        }
+    }
+}
+
+// Unity's Rigidbody.ClosestPointOnBounds: the point nearest to `point` in the box around the body's colliders,
+// `point` itself where it's inside.
+float3 UnityClosestPointOnBounds(Box3D.Body body, Box3D.Physics physics, float3 point)
+{
+    Box3D.Extent box = physics.ExtentOf(body);
+    return Math.Clamp(point, box.low, box.high);
+}
+
+// Unity's Rigidbody.AddExplosionForce with ForceMode.Impulse (Force: a tick's worth): the package's push of the
+// blast, as Unity gives it, at the point it gives it; nothing where the body is farther than the radius.
+void UnityExplode(mut Box3D.Body body, Box3D.Physics physics, float force, float3 at, float radius, float upwards)
+{
+    if (physics.Explosion(body, force, at, radius, upwards, out var push, out var point)) UnityPushAt(body, physics, push, point);
+}
+
+// Unity's Physics.OverlapSphere: the entities of the colliders in the sphere or touching it (a child collider's own), each
+// once, in the order the package keeps them.
+List<Entity> UnityOverlapSphere(Box3D.Physics physics, float3 position, float radius, int layers, bool triggers)
+{
+    physics.OverlapParts(Box3D.Sphere { radius = radius }, position, quaternion.identity, out var found, triggers, UnityQueryFilter(layers));
+    return found;
+}
+
+// Unity's Rigidbody.GetPointVelocity: how fast a point that turns with the body goes, by the body's speed and its
+// spin about its center of mass.
+float3 UnityPointVelocity(Box3D.Body body, Box3D.Physics physics, float3 point)
+{
+    return body.velocity + Math.Cross(body.angularVelocity, point - physics.CenterOf(body));
+}
+
+// Unity's Rigidbody.AddForceAtPosition with ForceMode.Impulse (Force: a tick's worth): the push at the body's
+// center of mass, and the turn it makes about it, which the package gives the body at the next step, divided by
+// its mass and its inertia, and wakes it; a kinematic or a static body takes none, as Unity's.
+void UnityPushAt(mut Box3D.Body body, Box3D.Physics physics, float3 push, float3 point)
+{
+    body.impulse += push;
+    body.angularImpulse += Math.Cross(point - physics.CenterOf(body), push);
+}
+
+// What a push that no mass divides (Unity's ForceMode.Acceleration and VelocityChange) changes of a body's
+// velocity: nothing of a kinematic or a static one's, as Unity's.
+float3 UnityPushed(Box3D.BodyType type, float3 change)
+{
+    if (type == Box3D.BodyType.Dynamic)
+    {
+        return change;
+    }
+    return float3(0, 0, 0);
+}
+
+// Unity's layers as the package's filter: a collider is met where its layer's bit is in the mask.
+Box3D.QueryFilter UnityQueryFilter(int layers)
+{
+    return Box3D.QueryFilter { category = -1, mask = long(layers) };
+}
+
+// Unity's Ray: where it starts, and its direction, one long.
+struct UnityRay
+{
+    float3 origin;
+    float3 direction;
+}
+
+// Unity's RaycastHit: the entity of the body met (`transform`), that of its collider (`collider`: a part's,
+// or the body's own), where, the surface there, and how far the query went.
+struct UnityRaycastHit
+{
+    Entity entity;
+    Entity part;
+    float3 point;
+    float3 normal;
+    float distance;
+}
+
+// Unity's GetComponent<Rigidbody>() of an object: its entity, where it has a body that moves (dynamic or kinematic,
+// as a Rigidbody is), and none where it has none, is scenery or is a character (a CharacterController's own body).
+Entity<Box3D.Body> UnityRigidbodyOn(World world, Entity entity)
+{
+    if (world.TryGet<Box3D.Body>(entity, out var body) && body.type != Box3D.BodyType.Static && !world.Has<Box3D.CharacterController>(entity))
+        return Entity<Box3D.Body>(entity);
+    return default;
+}
+
+// ...with ForceMode.VelocityChange (Acceleration: a tick's worth): the change of the body's speed and of its
+// spin, which no mass and no inertia divides, as PhysX gives a torque in those modes; nothing of a kinematic or a
+// static body's.
+void UnitySpeedAt(mut Box3D.Body body, Box3D.Physics physics, float3 change, float3 point)
+{
+    body.velocity += UnityPushed(body.type, change);
+    body.angularVelocity += UnityPushed(body.type, Math.Cross(point - physics.CenterOf(body), change));
+}

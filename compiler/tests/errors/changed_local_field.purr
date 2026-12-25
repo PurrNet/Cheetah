@@ -1,0 +1,7 @@
+// expect: 'Changed' only watches match state, and 'flash' is a local field of 'Health'
+component Health { int value; local float flash; }
+scene Main { }
+
+event(EarlySpawned) Setup(with Main) { Spawn(Health); }
+
+local event(Changed<Health.flash>) Flash(Health health) { }

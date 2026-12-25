@@ -1,0 +1,118 @@
+// Baked 2D physics scene setup for C09_physics_2d (Godot C#).
+component C09QueryResult
+{
+    bool rayHit;
+    float rayHitY;
+    int overlapCount;
+    bool layer2Miss;
+    bool layer4Hit;
+}
+
+event(EarlySpawned) C09_SceneSetup(with Main, mut Box2D.Physics physics)
+{
+    physics.gravity = float2(0, -10);
+    Spawn(C09QueryResult { });
+
+    // Static floor: top surface at y = 0, collides with layers 1 and 4 (mask = 5)
+    Spawn(
+        Box2D.Body { type = Box2D.BodyType.Static, position = float2(0, -0.5) },
+        Box2D.Box { size = float2(40, 1) },
+        Box2D.CollisionFilter { category = 1, mask = 5 }
+    );
+
+    // Dynamic crate at (-2, 3) -> rests at y = 0.5
+    Spawn(
+        C09Crate { },
+        Box2D.Body { type = Box2D.BodyType.Dynamic, position = float2(-2, 3) },
+        Box2D.Box { size = float2(1, 1) },
+        Box2D.CollisionFilter { category = 1, mask = 1 }
+    );
+
+    // Convex polygon wedge at (2.5, 3)
+    mut List<float2> pts = default;
+    pts.Add(float2(-0.5, -0.5));
+    pts.Add(float2(0.5, -0.5));
+    pts.Add(float2(0.0, 0.5));
+    Spawn(
+        C09Wedge { },
+        Box2D.Body { type = Box2D.BodyType.Dynamic, position = float2(2.5, 3) },
+        Box2D.Polygon { points = pts },
+        Box2D.CollisionFilter { category = 1, mask = 1 }
+    );
+
+    // Unobstructed free-faller at (-10, 20) for kinematic parity (g = -10, t = 1s -> y ~ 15)
+    Spawn(
+        C09FreeFaller { },
+        Box2D.Body { type = Box2D.BodyType.Dynamic, position = float2(-10, 20), linearDamping = 0 },
+        Box2D.Circle { radius = 0.25 },
+        Box2D.CollisionFilter { category = 8, mask = 0 }
+    );
+
+    // Kinematic mover at (10, 4) advancing at +3 m/s along X -> passes through Sensor at (12, 4)
+    Spawn(
+        C09Mover { },
+        Box2D.Body { type = Box2D.BodyType.Kinematic, position = float2(10, 4) },
+        Box2D.Box { size = float2(1.0, 0.5) },
+        Box2D.CollisionFilter { category = 1, mask = 1 }
+    );
+    Spawn(
+        C09Sensor { },
+        Box2D.Body { type = Box2D.BodyType.Static, position = float2(12, 4) },
+        Box2D.Circle { radius = 1.0, sensor = true },
+        Box2D.CollisionFilter { category = 1, mask = 1 }
+    );
+
+    // CharacterBody2D walker on floor at (-6, 0.6)
+    Spawn(
+        C09Walker { },
+        Godot.Character2D { up = float2(0, 1) },
+        Box2D.Body { type = Box2D.BodyType.Kinematic, position = float2(-6, 0.6) },
+        Box2D.Box { size = float2(0.8, 1.0) },
+        Box2D.CollisionFilter { category = 1, mask = 1 }
+    );
+
+    // 2D Pendulum: anchor at (-8, 6), bob at (-6, 6), DistanceJoint length 2.0
+    var anchor = Spawn(
+        Box2D.Body { type = Box2D.BodyType.Static, position = float2(-8, 6) },
+        Box2D.Circle { radius = 0.2 },
+        Box2D.CollisionFilter { category = 16, mask = 0 }
+    );
+    var bob = Spawn(
+        C09Bob { },
+        Box2D.Body { type = Box2D.BodyType.Dynamic, position = float2(-6, 6) },
+        Box2D.Circle { radius = 0.3 },
+        Box2D.CollisionFilter { category = 16, mask = 0 }
+    );
+    Spawn(
+        Box2D.Joint { a = anchor, b = bob },
+        Box2D.DistanceJoint { length = 2.0 }
+    );
+
+    // Layer 2 Ghost (falls through floor) and Layer 4 Lander (rests on floor)
+    Spawn(
+        C09Ghost { },
+        Box2D.Body { type = Box2D.BodyType.Dynamic, position = float2(5.5, 2) },
+        Box2D.Box { size = float2(1, 1) },
+        Box2D.CollisionFilter { category = 2, mask = 2 }
+    );
+    Spawn(
+        C09Lander { },
+        Box2D.Body { type = Box2D.BodyType.Dynamic, position = float2(-3.5, 2) },
+        Box2D.Box { size = float2(1, 1) },
+        Box2D.CollisionFilter { category = 4, mask = 1 }
+    );
+}
+
+[After(Box2D.PhysicsStages.Step)]
+system C09_Queries(mut C09QueryResult res, Box2D.Physics physics)
+{
+    var hasHit = physics.Raycast(float2(-2, 3), float2(-2, -1), out var hit);
+    res.rayHit = hasHit;
+    if (hasHit) res.rayHitY = hit.point.y;
+    physics.OverlapPoint(float2(-2, 0.5), out var ov);
+    res.overlapCount = ov.count;
+    var hasHit2 = physics.Raycast(float2(-3.5, 3), float2(-3.5, -1), out _, Box2D.QueryFilter { mask = 2 });
+    res.layer2Miss = !hasHit2;
+    var hasHit4 = physics.Raycast(float2(-3.5, 3), float2(-3.5, -1), out _, Box2D.QueryFilter { mask = 4 });
+    res.layer4Hit = hasHit4;
+}

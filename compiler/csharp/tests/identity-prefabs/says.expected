@@ -1,0 +1,9 @@
+# What a message says, where the words are the point: `<ID> <text>`, or `<ID> <text> >> <text>` for two parts of one
+# message in their order (compiler/csharp/Cli/Program.cs, CheckErrors). Enemy.cs raises each.
+
+# A new object's Awake against the lines after its Instantiate: a read is of the maker's value, where Unity's reads
+# the prefab's...
+PCS0912 `health` is set after this object's `Instantiate` (Spawner.cs line 51), and `Awake` reads that value here. In Unity it would read the prefab's value. To read the prefab's, keep it in a separate field.
+PCS0912 `leader` is set after this object's `Instantiate` (Spawner.cs line 52), and `OnEnable` reads that value here. In Unity it would read the prefab's value. To read the prefab's, keep it in a separate field.
+# ...and a value set whole is the one kept, where Unity keeps the maker's
+PCS0912 `speed` is also set after this object's `Instantiate` (Spawner.cs line 174). The value set here wins, unlike in Unity, because `Awake` runs as the tick ends. To keep the other value, don't set it here.

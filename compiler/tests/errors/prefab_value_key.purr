@@ -1,0 +1,6 @@
+// expect: a key must be a plain 'Prefab'
+// expect: use 'Prefab<Enemy>' where the value is read: a field, parameter, local, element or map value
+component Enemy { int rank; }
+scene Main { }
+prefab Wolf { Enemy; }
+component Den { Map<Prefab<Enemy>, int> made; }

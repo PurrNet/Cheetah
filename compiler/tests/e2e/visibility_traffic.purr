@@ -1,0 +1,210 @@
+// What a match costs on the network, the same arena built twice: hiding nothing it could hide
+// (visibility_traffic_seen.purr: every bot, player and shot in a group whose audience is everyone, as a game that
+// culls by distance has while everyone is near), and with no visibility at all (visibility_traffic_open.purr).
+// visibility_traffic_part.purr hides half the arena from each player.
+//
+// Bots steer to each other and shoot; a shot is an entity that is destroyed where it hits or after a while; both are
+// shown by local handlers, as a game's sounds and flashes are. The test chooses how many, and what else goes on
+// (Arrange), so a run says what each part costs.
+
+component Body
+{
+    float2 at;
+    float2 velocity;
+}
+
+component Bot
+{
+    int id;
+    int health;
+    int cooldown;
+    float2 goal;
+    Random random;
+}
+
+component Player
+{
+    int health;
+    int score;
+    int cooldown;
+}
+
+component Shot
+{
+    Entity shooter;
+    int left;
+}
+
+
+input Controls
+{
+    float2 move;
+    bool fire;
+}
+
+singleton Arena
+{
+    int bots;
+    int fireEvery;   // Ticks between a bot's shots, or 0: none
+    int waits;       // Of each hundred bots, how many also wait in a task
+    bool aloud;      // A bot's shot is told to the whole match, not to who sees the bot
+    int next;
+    int boosts;
+    int hits;
+    int woken;
+    bool arranged;
+}
+
+event Fired { Entity shooter; float2 from; float2 direction; }
+event Struck { Entity target; float2 at; int damage; int left; }
+event Doze { Entity bot; }
+
+scene Main { }
+
+const float Half = 40;
+
+// A place in the arena for the `n`th of what is spread over it
+float2 PlaceOf(int n)
+{
+    return float2((n * 37 % 79) - 39, (n * 53 % 77) - 38);
+}
+
+command(int bots, int fireEvery, int waits, bool aloud) Arrange(mut Arena arena, PlayerID sender)
+{
+    _ = sender;
+    arena.bots = bots;
+    arena.fireEvery = fireEvery;
+    arena.waits = waits;
+    arena.aloud = aloud;
+    arena.arranged = true;
+}
+
+// Something a player does by a command: one number of the match, and one of their own
+command(int amount) Boost(mut Arena arena, query (Owner owner, with Player) players, PlayerID sender)
+{
+    arena.boosts += amount;
+    foreach (var row in players)
+    {
+        if (row.owner.player == sender) row.entity.Send(Boosted { amount = amount });
+    }
+}
+
+event Boosted { int amount; }
+event(Boosted boosted) TakeBoost(mut Player player) { player.score += boosted.amount; }
+
+event(PlayerJoined joined) Join()
+{
+    AddPlayer(joined.player);
+}
+
+system Fill(mut Arena arena)
+{
+    if (!arena.arranged) return;
+    for (var i = 0; i < 25 && arena.next < arena.bots; i++)
+    {
+        arena.next += 1;
+        AddBot(arena.next);
+    }
+}
+
+system Steer(Controls controls, mut Body body, mut Player player, Seen seen)
+{
+    body.velocity = controls.move * 6;
+    if (player.cooldown > 0) player.cooldown -= 1;
+    if (!controls.fire || player.cooldown > 0) return;
+    player.cooldown = 10;
+    AddShot(this, seen, body.at, float2(20, 0));
+    this.Send(Fired { shooter = this, from = body.at, direction = float2(1, 0) });
+}
+
+system Think(mut Bot bot, mut Body body, Seen seen, Arena arena, Time time)
+{
+    if (Math.Distance(bot.goal, body.at) < 2 || (time.tick + bot.id) % 240 == 0)
+    {
+        bot.goal = float2(bot.random.NextInt(-39, 40), bot.random.NextInt(-39, 40));
+    }
+    var towards = Math.Normalize(bot.goal - body.at + float2(0.001, 0));
+    body.velocity = Math.Lerp(body.velocity, towards * 4, 0.1);
+    if (arena.fireEvery == 0) return;
+    if (bot.cooldown > 0) bot.cooldown -= 1;
+    else
+    {
+        bot.cooldown = arena.fireEvery + bot.random.NextInt(0, 10);
+        AddShot(this, seen, body.at, towards * 20);
+        var fired = Fired { shooter = this, from = body.at, direction = towards };
+        if (arena.aloud) Send(fired);
+        else this.Send(fired);
+    }
+}
+
+system Move(mut Body body, Time time)
+{
+    body.at = Math.Clamp(body.at + body.velocity * time.dt, float2(-Half, -Half), float2(Half, Half));
+}
+
+system Fly(mut Shot shot, Body body, query (Bot bot, Body body) bots)
+{
+    shot.left -= 1;
+    foreach (var row in bots)
+    {
+        if (row.entity == shot.shooter || Math.Distance(row.body.at, body.at) > 0.6) continue;
+        row.entity.Send(Struck { target = row.entity, at = body.at, damage = 7, left = row.bot.health - 7 });
+        this.Destroy();
+        return;
+    }
+    if (shot.left <= 0) this.Destroy();
+}
+
+event(Struck struck) Hurt(mut Bot bot, mut Arena arena)
+{
+    arena.hits += 1;
+    bot.health -= struck.damage;
+    if (bot.health <= 0) bot.health = 100;
+}
+
+// A bot that waits, as an `async` handler does: what comes after the wait is the server's to run
+system Tire(Bot bot, Arena arena, Time time)
+{
+    if (arena.waits > 0 && bot.id % 100 < arena.waits && (time.tick + bot.id * 7) % 120 == 0) Send(Doze { bot = this });
+}
+
+async event(Doze doze) Sleep(mut Arena arena)
+{
+    await Wait.Ticks(30);
+    arena.woken += 1;
+}
+
+local singleton Heard
+{
+    int fired;
+    int struck;
+    int sureStruck;
+}
+
+local event(Fired fired) Flash(mut Heard heard) { heard.fired += 1; }
+local event(Struck struck) Ring(mut Heard heard) { heard.struck += struck.damage > 0 ? 1 : 0; }
+local event(verified Struck struck) Count(mut Heard heard) { heard.sureStruck += struck.left < 1000 ? 1 : 0; }
+
+local singleton Asked
+{
+    bool arrange;
+    int bots;
+    int fireEvery;
+    int waits;
+    bool aloud;
+    int boost;
+}
+
+view Ask(mut Asked asked)
+{
+    if (asked.arrange)
+    {
+        Arrange(asked.bots, asked.fireEvery, asked.waits, asked.aloud);
+        asked.arrange = false;
+    }
+    if (asked.boost != 0)
+    {
+        Boost(asked.boost);
+        asked.boost = 0;
+    }
+}

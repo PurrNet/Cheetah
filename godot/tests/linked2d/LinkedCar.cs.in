@@ -1,0 +1,29 @@
+using Godot;
+using PurrNet.Cheetah;
+
+public partial class LinkedCar : SimulatedRigidBody2D
+{
+    [Export] public LinkedGun Weapon;
+    [Export] public bool Ends;
+    public int Ticks;
+    public int Loaded;
+    public float PausedX;
+    public int HeldTicks;
+    public int Resumed;
+
+    [Simulate]
+    void Step()
+    {
+        Ticks++;
+        LinearVelocity = new Vector2(60, 0);
+        // The maker pauses after the first placement checks. Velocity stays nonzero throughout.
+        if (Ticks == 45) PausedX = Position.X;
+        if (Ticks >= 46 && Ticks <= 50 && Position.X == PausedX && Match.DeltaTime == 0f)
+            HeldTicks++;
+        if (Ticks == 56 && Position.X > PausedX && Match.DeltaTime > 0f)
+            Resumed = 1;
+        Loaded = Weapon != null ? Weapon.Rounds : -1;
+        if (Ends && Ticks == 40)
+            QueueFree();
+    }
+}

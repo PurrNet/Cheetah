@@ -1,0 +1,32 @@
+PGC0001 _Process >> Use `[Simulate] void OnTick()` instead
+PGC0004 SetMultiplayerAuthority >> GiveOwnership
+PGC0005 [Rpc] >> [Command]
+PCS0548 scoreLabel.Text >> View(() =>
+PCS0587 isOwner >> [View]
+PCS0588 differs between machines >> Match.DeltaTime
+PCS0553 `Match.Finish()` ends the match for everyone, which a [View] can't do >> [Simulate]
+PCS0506 Score >> simulation state
+PCS0506 nothing the simulation runs calls `AsAButton` >> [Command] void AsAButton
+PCS0506 `_PhysicsProcess` runs only on this machine >> [Simulate] void Tick()
+PCS0586 OwnerId.Id >> OwnerId == default
+PCS0553 Match.TimeScale >> Engine.TimeScale
+PCS0017 `SimulatedRigidBody3D` is a base type. Use your simulated node subclass as the parameter type.
+PCS0553 body.ApplyCentralImpulse >> [Simulate]
+PCS0553 Godot [View] cannot bind >> concrete simulated node
+PCS0506 `Session.Disconnected` is for plain C#, such as a menu. In simulated code, write `[On<Events.Disconnected>, Local] static void Gone(Events.Disconnected gone)`.
+PGC0008 `Shoot` is private or protected >> Make `Shoot` internal or public
+PCS0526 Move `Stray` from BadFiles.cs to its own file, `Stray.cs`. Godot attaches a script to a node by its file, whose class has the file's name.
+PCS0531 Send the entity an event (`Entity.Send(new Seated());`)
+PCS0200 Set the shape of `bare` >> `bare.Shape = new SphereShape3D
+PCS0200 Store the result first: `var cast = space.CastMotion(query);` >> `cast[0]`
+PCS0200 A cast's result has two fractions >> `cast[0]`
+PCS0597 `Hidden` is private or protected, so its calls can't start it on a worker thread >> Make `Hidden` internal or public
+PCS0200 `AddSibling` must finish a spawn >> Move branches before `Instantiate<T>()` >> `AddSibling(node);`
+PCS0200 `crate.AddComponent` interrupts the spawn >> `AddSibling(crate)` >> [On<Events.EarlySpawned>]
+PCS0200 `Joined++` interrupts the spawn >> Move this statement before `Instantiate<T>()` >> `AddSibling(crate);`
+PGC0010 IsOnFloor >> after MoveAndSlide()
+PGC0010 LinearVelocity >> simulated field
+PCS0300 `ulong` >> Use `long`
+PGC0003 PackedScene field directly >> each branch >> `var node = Scene.Instantiate<T>();` >> `AddSibling(node);` >> `AddChild(node);`
+PCS0506 `Position` is the match's, and `_Process`, which runs on this machine only, can't change it >> move a child node of `this`
+PCS0506 `LinearVelocity` is the match's >> [Simulate], [On<T>] or [Command]

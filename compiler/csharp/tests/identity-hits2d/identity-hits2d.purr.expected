@@ -1,0 +1,177 @@
+settings
+{
+    title = "A script on a child 2D collider's object, run";
+    tickRate = 50;
+    maxPlayers = 1;
+}
+
+component Carrier
+{
+    int sensed;
+}
+
+event(Box2D.Touched touched) Carrier_OnTriggerEnter2D(mut Carrier carrier)
+{
+    if (!touched.sensor) return;
+    carrier.sensed += 1;
+}
+
+component Feet
+{
+    bool grounded;
+    int landings;
+    int points;
+    int hits;
+    float speed;
+}
+
+event(Box2D.Touched touched) Feet_OnCollisionEnter2D(mut Feet feet, Box2D.Physics physics2D, World world)
+{
+    if (touched.sensor) return;
+    UnityCollision2D collision = UnityCollision2D { self = this, part = touched.part, other = touched.other, otherPart = touched.otherPart, contacts = UnityContacts2D(physics2D, world, this, touched.part, touched.other, touched.otherPart) };
+    feet.grounded = true;
+    feet.landings += 1;
+    if (feet.landings == 1)
+    {
+        feet.points = collision.contacts.count;
+        feet.speed = Math.Length(UnityRelativeVelocity2D(physics2D, world, collision));
+    }
+}
+
+event(Box2D.Parted parted) Feet_OnCollisionExit2D(mut Feet feet)
+{
+    if (parted.sensor) return;
+    feet.grounded = false;
+}
+
+event(Box2D.Hit) Feet_OnHit(mut Feet feet)
+{
+    feet.hits += 1;
+}
+
+component Health
+{
+    int hp = 100;
+}
+
+component Hitbox
+{
+    int entered;
+    int left;
+}
+
+event(Box2D.Touched touched) Hitbox_OnTriggerEnter2D(mut Hitbox hitbox, mut World world)
+{
+    if (!touched.sensor) return;
+    Entity other = touched.otherPart;
+    hitbox.entered += 1;
+    var health = Entity<Health>(other);
+    world.Edit<Health>(Maybe(health), otherHealth)
+    {
+        Health_TakeDamage(otherHealth, 10);
+    }
+}
+
+event(Box2D.Parted parted) Hitbox_OnTriggerExit2D(mut Hitbox hitbox)
+{
+    if (!parted.sensor) return;
+    hitbox.left += 1;
+}
+
+scene Main { }
+
+event(EarlySpawned) Rules_Setup(with Main)
+{
+    Spawn(Box2D.Body { type = Box2D.BodyType.Static, position = float2(0, -0.5) }, Box2D.Box { size = float2(40, 1) });
+    var carrier = Spawn(Carrier, Box2D.Body { type = Box2D.BodyType.Kinematic, position = float2(0, 1) }, Box2D.Box { size = float2(1, 0.5) });
+    Spawn(Hitbox, Box2D.Part { of = carrier }, Box2D.Box { size = float2(1, 0.5), offset = float2(3, 0), sensor = true });
+    Spawn(Health, Box2D.Body { position = float2(3, 4) }, Box2D.Circle { radius = 0.25 });
+    var walker = Spawn(Walker, Box2D.Body { position = float2(10, 2) }, Box2D.Box { size = float2(0.5, 0.5) });
+    Spawn(Feet, Box2D.Part { of = walker }, Box2D.Box { size = float2(0.4, 0.2), offset = float2(0, -0.4) });
+}
+
+component Walker
+{
+    int ticks;
+    int landings;
+}
+
+[Tick]
+system Walker_Jump(mut Walker walker, mut Box2D.Body rigidbody2D)
+{
+    walker.ticks += 1;
+    if (walker.ticks == 80) rigidbody2D.velocity = float2(0, 6);
+}
+
+event(Box2D.Touched touched) Walker_OnCollisionEnter2D(mut Walker walker)
+{
+    if (touched.sensor) return;
+    walker.landings += 1;
+}
+
+void Health_TakeDamage(mut Health health, int by)
+{
+    health.hp -= by;
+}
+
+// Unity's Collision2D: what a 2D collision message is handed of a touch. `self` is the entity it is sent to
+// and `part` its collider's (Unity's `otherCollider`), `other` the other body's entity (Unity's `gameObject`
+// and `transform`) and `otherPart` its collider's (Unity's `collider`), each a part's or the body's own;
+// `contacts` where the two touch, as the step left them, asked only of a handler that reads them.
+struct UnityCollision2D
+{
+    Entity self;
+    Entity part;
+    Entity other;
+    Entity otherPart;
+    List<UnityContactPoint2D> contacts;
+}
+
+// Unity's ContactPoint2D: where two colliders touch, the way this one is pushed there (from the other towards
+// it), how far apart their surfaces are (negative where they overlap), how hard the step pushed the two apart
+// there, and the colliders as Unity 2D names them: `collider` the other's, `otherCollider` this one's (each an
+// entity: the body's own, or a part's).
+struct UnityContactPoint2D
+{
+    float2 point;
+    float2 normal;
+    float separation;
+    float normalImpulse;
+    Entity collider;
+    Entity otherCollider;
+}
+
+// Unity's Collision2D.contacts: where an entity's collider and another's touch, as the step left them, each as
+// Unity's ContactPoint2D has it. The package gives the points of each pair of shapes its body touches with,
+// and these are the pair's the touch was of.
+List<UnityContactPoint2D> UnityContacts2D(Box2D.Physics physics, World world, Entity self, Entity part, Entity other, Entity otherPart)
+{
+    mut List<UnityContactPoint2D> contacts = [];
+    if (!world.TryGet<Box2D.Body>(self, out mut var body))
+    {
+        // A part's, whose object's script hears its body's touches (the package's PartHears): its body's points
+        if (!world.TryGet<Box2D.Part>(self, out var held) || !world.TryGet<Box2D.Body>(held.of, out body))
+        {
+            return contacts;
+        }
+    }
+    if (!physics.Touching(body, out var points))
+    {
+        return contacts;
+    }
+    foreach (var point in points)
+    {
+        if (point.other == other && point.part == part && point.otherPart == otherPart)
+        {
+            contacts.Add(UnityContactPoint2D { point = point.point, normal = point.normal, separation = point.separation, normalImpulse = point.impulse, collider = otherPart, otherCollider = part });
+        }
+    }
+    return contacts;
+}
+
+// Unity's Collision2D.relativeVelocity: how fast the other body came at this one, where their colliders first
+// touch (the package's TouchVelocity).
+float2 UnityRelativeVelocity2D(Box2D.Physics physics, World world, UnityCollision2D collision)
+{
+    return physics.TouchVelocity(world, collision.self, collision.part, collision.other, collision.otherPart);
+}

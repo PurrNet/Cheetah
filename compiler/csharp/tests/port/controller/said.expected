@@ -1,0 +1,10 @@
+Walker.cs: ported
+
+Done:
+  Walker.cs:1: using: `using PurrNet.Cheetah;`: for `SimulatedIdentity`, `[Simulate]`, `[On<T>]` and `[Command]`.
+  Walker.cs:6: simulated: `MonoBehaviour` is now `SimulatedIdentity`: its code runs in the match, the same on every machine.
+  Walker.cs:13: marked: `Start` is now `[On<Events.Spawned>] void OnSpawned()`: it runs on every machine when its entity spawns.
+  Walker.cs:19: marked: `Update` is now `[Simulate] void OnTick()`: it runs every tick on every machine.
+  Walker.cs:19: fixed: Write Match.deltaTime: `Time.deltaTime` reads this machine's clock. For the simulation, write `Match.deltaTime`.
+  Walker.cs:19: fixed: Write Match.deltaTime: `Time.deltaTime` reads this machine's clock. For the simulation, write `Match.deltaTime`.
+  Walker.cs:19: fixed: Write Match.deltaTime: `Time.deltaTime` reads this machine's clock. For the simulation, write `Match.deltaTime`.

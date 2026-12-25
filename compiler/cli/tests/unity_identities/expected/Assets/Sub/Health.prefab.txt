@@ -1,0 +1,9 @@
+// From Assets/Sub/Health.prefab, as Purr's package for Unity writes it (PurrEntity)
+namespace UnityEngine.Prefabs.Sub;
+
+prefab Health
+{
+    UnityEngine.Source { asset = 7, node = 0 };
+    offered Transform { localPosition = float3(0, 0, 0), localRotation = quaternion(0, 0, 0, 1), localScale = float3(1, 1, 1) };
+    PurrGame.Health.Type { hp = 2 };
+}

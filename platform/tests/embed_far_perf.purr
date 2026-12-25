@@ -1,0 +1,53 @@
+// purr_perf_embed_far: what a frame's view packet costs where nearly everything is out of predictionRange.
+settings { predictionRange = 10; }
+
+component Body
+{
+    [Position] float2 position;
+    float turn;
+}
+
+component Counter { int id; int ticks; }
+
+component Pack
+{
+    int ticks;
+    float level;
+    List<int> items;
+    string label;
+}
+
+input Controls { float2 move; }
+
+scene Main { }
+
+event(EarlySpawned) Make(with Main)
+{
+    for (var i = 0; i < 10000; i++) Spawn(Body { position = float2(100 + i % 100, i / 100) }, Counter { id = i });
+    for (var i = 0; i < 1000; i++)
+    {
+        mut List<int> items = [];
+        items.Add(i);
+        Spawn(Body { position = float2(300 + i % 100, i / 100) }, Pack { items = items, label = $"pack {i}" });
+    }
+}
+
+event(PlayerJoined joined) Join()
+{
+    Spawn(Body { position = float2(0, 0) }, Owner { player = joined.player });
+}
+
+system Drive(Controls input, mut Body body, with Owner) { body.position += input.move; }
+
+system Walk(mut Body body, mut Counter counter)
+{
+    body.position.y += 0.001;
+    body.turn += 0.01;
+    counter.ticks += 1;
+}
+
+system Carry(mut Pack pack)
+{
+    pack.ticks += 1;
+    pack.level += 0.5;
+}

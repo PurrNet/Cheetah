@@ -1,0 +1,38 @@
+settings
+{
+    title = "2D bodies snapped where they are put";
+}
+
+component Rig
+{
+    float2 home;
+}
+
+command(float2 to, float angle) Rig_Teleport(mut Transform transform, PlayerID sender, mut Box2D.Body rb, with Rig)
+{
+    rb.velocity = float2(0, 0);
+    rb.position = to;
+    transform.position = float3(rb.position.x, rb.position.y, transform.position.z);
+    rb.angle = Math.Radians(angle);
+    transform.localRotation = quaternion.identity * quaternion.AxisAngle(float3(0, 0, 1), rb.angle);
+    this.Snap();
+}
+
+command(float angle) Rig_Face(mut Transform transform, PlayerID sender, mut Box2D.Body rb, with Rig)
+{
+    rb.angle = Math.Radians(angle);
+    transform.localRotation = quaternion.identity * quaternion.AxisAngle(float3(0, 0, 1), rb.angle);
+    this.Snap();
+}
+
+command(float2 by) Rig_Nudge(PlayerID sender, mut Box2D.Body rb, with Rig)
+{
+    rb.position += by;
+}
+
+scene Main { }
+
+event(EarlySpawned) Rules_Setup(with Main)
+{
+    Spawn(Rig, Box2D.Body, Box2D.Box, Transform);
+}

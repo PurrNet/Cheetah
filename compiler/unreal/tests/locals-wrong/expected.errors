@@ -1,0 +1,4 @@
+Locals.h:10:51: error: PUE0001: declare one local a line, found ','
+   10 | 	SIMULATE() void Pointers() { ALocals* A = nullptr, B; }
+      | 	                                                 ^
+      = note: in C++ a *, or a &, is the first name's alone: write AActor* A = nullptr; AActor* B = nullptr;

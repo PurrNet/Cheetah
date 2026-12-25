@@ -1,0 +1,5 @@
+# What a message says, where the words are the point: `<ID> <text>`, or `<ID> <text> >> <text>` for parts of one
+# message in their order (compiler/csharp/Cli/Program.cs, CheckErrors).
+
+# The hint of a loop that waits: what it keeps, what that costs, and where no list is needed
+PCS0917 This loop waits, so it first copies the `Foe`s into a list. To avoid the copy, wait after the loop.

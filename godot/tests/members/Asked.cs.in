@@ -1,0 +1,50 @@
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.Linq;
+using Godot;
+using PurrNet.Cheetah;
+
+// Test-only: starts one of the workers in Lists.cs for play.gd, says whether it came, and whether it is what the function makes
+public partial class Asked : Node
+{
+    PurrTask<float[]> floats;
+    PurrTask<List<Vector3>> places;
+    PurrTask<Ground> whole;
+    string what;
+    int count;
+
+    public void Start(string name, int length)
+    {
+        what = name;
+        count = length;
+        if (what == "floats") floats = Lists.Floats(count);
+        else if (what == "places") places = Lists.Places(count);
+        else whole = Lists.Whole(count);
+    }
+
+    public bool Came() => what == "floats" ? floats.GetAwaiter().IsCompleted
+        : what == "places" ? places.GetAwaiter().IsCompleted : whole.GetAwaiter().IsCompleted;
+
+    public bool Right()
+    {
+        var all = Enumerable.Range(0, count);
+        if (what == "floats") return floats.GetAwaiter().GetResult().SequenceEqual(all.Select(i => i * 0.5f));
+        if (what == "places") return places.GetAwaiter().GetResult().SequenceEqual(all.Select(i => new Vector3(i, i * 0.5f, -i)));
+        var ground = whole.GetAwaiter().GetResult();
+        return ground.Count == count && ground.Places.SequenceEqual(all.Select(i => new Vector3(i, i * 0.5f, -i)))
+            && ground.Heights.SequenceEqual(all.Select(i => i * 0.5f))
+            && ground.Colors.SequenceEqual(all.Select(i => new Color(i * 0.25f, 0.5f, 1f, 1f)))
+            && ground.Sharp.SequenceEqual(all.Select(i => i % 3 == 0))
+            && ground.Marks.SequenceEqual(all.Select(i => i + 4000000000L))
+            && ground.Soils.SequenceEqual(all.Select(i => i % 2 == 0 ? Soil.Mud : Soil.Sand));
+    }
+
+    // The same list copied once by hand, in nanoseconds
+    public long Copied()
+    {
+        var from = new float[count];
+        long began = Stopwatch.GetTimestamp();
+        var to = (float[])from.Clone();
+        return (Stopwatch.GetTimestamp() - began + to.Length * 0) * 1000000000L / Stopwatch.Frequency;
+    }
+}

@@ -1,0 +1,494 @@
+// Generated from the project's simulated C++ by purr. Do not edit: edit the C++.
+settings { title = "timers"; tickRate = 60; maxPlayers = 16; zUp = true; meter = 100; }
+scene Main { }
+
+component ASimulatedActor
+{
+}
+
+component USimulatedComponent
+{
+}
+
+struct FTimerManagerTimerParameters
+{
+    bool bLoop = false;
+    bool bMaxOncePerFrame = false;
+    float FirstDelay = -1;
+}
+
+component UShield
+{
+    int Number = 0;
+    int Charge = 0;
+    UnrealTimerHandle Charging;
+    UnrealTimers purrTimers;
+}
+
+component ATurret
+{
+    int Number = 0;
+    float Rate = 0.25;
+    int Age = 0;
+    int Shots = 0;
+    UnrealTimerHandle Firing;
+    UnrealTimerHandle Cooling;
+    UnrealTimerHandle Fast;
+    UnrealTimerHandle Slow;
+    UnrealTimerHandle Kept;
+    int Tocks = 0;
+    UnrealTimers purrTimers;
+}
+
+component ATwinTurret
+{
+    UnrealTimerHandle Second;
+}
+
+component AJammer
+{
+    int Number = 0;
+    Entity Target;
+    int Age = 0;
+    UnrealTimerHandle Forced;
+}
+
+component ATimeFuse
+{
+    int Number = 0;
+    int Burns = 0;
+    UnrealTimerHandle Burning;
+    UnrealTimers purrTimers;
+}
+
+event(Spawned) UShield_Start(mut UShield self, Time purrTime)
+{
+    Entity purrMe = this;
+    self.Charging = self.purrTimers.Set(self.Charging.id, purrMe, 1, 1, 0, purrTime.ticks, purrTime, 0.5, true, -1.0, false);
+}
+
+void UShield_Recharge(mut UShield self, Time purrTime)
+{
+    self.Charge++;
+    if (self.Charge == 3)
+    {
+        self.purrTimers.Clear(self.Charging.id);
+        self.Charging = default;
+        Debug.Log($"{self.Number}: shield {self.Charge} at {purrTime.tick}, valid {((self.Charging.id != 0) ? 1 : 0)}");
+    }
+}
+
+[After(ATurret_Step, AJammer_Jam)]
+system UShield_purrTimers(mut UShield self, Time purrTime)
+{
+    if (self.purrTimers.soonest - 0.001 > purrTime.ticks) return;
+    while (self.purrTimers.Due(1, purrTime.ticks, out var purrDue))
+    {
+        switch (purrDue)
+        {
+            case 0:
+                UShield_Recharge(self, purrTime);
+                break;
+        }
+    }
+}
+
+[Tick]
+system ATurret_Step(mut ATurret self, Time purrTime)
+{
+    Entity purrMe = this;
+    self.Age++;
+    if (self.Age == 1)
+    {
+        self.Firing = self.purrTimers.Set(self.Firing.id, purrMe, 2, 2, 0, purrTime.ticks, purrTime, self.Rate, true, 0.1, false);
+        mut UnrealTimerHandle Unused = default;
+        Unused = self.purrTimers.Set(Unused.id, purrMe, 2, 2, 1, purrTime.ticks, purrTime, 1, false, -1.0, false);
+        self.purrTimers.SetNext(purrMe, 2, 2, 2, purrTime.ticks, purrTime);
+        mut FTimerManagerTimerParameters How = FTimerManagerTimerParameters { };
+        How.bLoop = true;
+        How.bMaxOncePerFrame = true;
+        How.FirstDelay = 0.1;
+        self.Fast = self.purrTimers.Set(self.Fast.id, purrMe, 2, 2, 3, purrTime.ticks, purrTime, 0.007, How.bLoop, How.FirstDelay, How.bMaxOncePerFrame);
+        FTimerManagerTimerParameters purrTimer1 = FTimerManagerTimerParameters { bLoop = true, FirstDelay = 0 };
+        self.Slow = self.purrTimers.Set(self.Slow.id, purrMe, 2, 2, 3, purrTime.ticks, purrTime, 0.5, purrTimer1.bLoop, purrTimer1.FirstDelay, purrTimer1.bMaxOncePerFrame);
+    }
+    if (self.Age == 5)
+    {
+        self.purrTimers.Pause(self.Firing.id, purrTime.ticks, purrTime, purrTime.delta);
+        Debug.Log($"{self.Number}: paused: {(self.purrTimers.Of(self.Firing.id).IsPaused() ? 1 : 0)}, active {(self.purrTimers.Of(self.Firing.id).IsActive() ? 1 : 0)}, exists {(self.purrTimers.Of(self.Firing.id).Exists() ? 1 : 0)}, {double(self.purrTimers.Of(self.Firing.id).Left(purrTime.ticks, purrTime, purrTime.delta)):F2} left of {double(self.purrTimers.Of(self.Firing.id).Rate()):F2}");
+    }
+    if (self.Age == 15)
+    {
+        self.purrTimers.GoOn(self.Firing.id, purrTime.ticks, purrTime);
+    }
+    if (self.Age == 20)
+    {
+        self.Cooling = self.purrTimers.Set(self.Cooling.id, purrMe, 2, 2, 4, purrTime.ticks, purrTime, 0.2, false, -1.0, false);
+        self.Cooling = self.purrTimers.Set(self.Cooling.id, purrMe, 2, 2, 1, purrTime.ticks, purrTime, 0.3, false, -1.0, false);
+        Debug.Log($"{self.Number}: cooling, {double(self.purrTimers.Of(self.Cooling.id).Went(purrTime.ticks, purrTime, purrTime.delta)):F2} gone");
+    }
+    if (self.Age == 40)
+    {
+        UnrealTimerHandle Same = self.Firing;
+        self.Kept = Same;
+        self.Kept = self.purrTimers.Set(self.Kept.id, purrMe, 2, 2, 0, purrTime.ticks, purrTime, 0, false, -1.0, false);
+        Debug.Log($"{self.Number}: {(self.purrTimers.Of(self.Firing.id).Exists() ? 1 : 0)} and {((self.Kept.id != 0) ? 1 : 0)}");
+        self.Firing = default;
+    }
+    if (self.Age == 50)
+    {
+        self.purrTimers.ClearAll();
+    }
+}
+
+void ATurret_Fire(mut ATurret self, Time purrTime)
+{
+    self.Shots++;
+    Debug.Log($"{self.Number}: shot {self.Shots} at {purrTime.tick}");
+}
+
+void ATurret_Cooled(ATurret self, Time purrTime)
+{
+    Debug.Log($"{self.Number}: cooled at {purrTime.tick}, active {(self.purrTimers.Of(self.Cooling.id).IsActive() ? 1 : 0)}");
+}
+
+void ATurret_Tock(mut ATurret self, Time purrTime)
+{
+    self.Tocks++;
+    if ((self.Tocks == 1) || (self.Tocks == 6))
+    {
+        Debug.Log($"{self.Number}: tock {self.Tocks} at {purrTime.tick}, {double(self.purrTimers.Of(self.Fast.id).Left(purrTime.ticks, purrTime, purrTime.delta)):F3} left");
+    }
+    if (self.Tocks == 6)
+    {
+        self.purrTimers.Clear(self.Fast.id);
+        self.Fast = default;
+    }
+}
+
+void ATurret_Next(mut ATurret self, Entity purrMe, Time purrTime)
+{
+    Debug.Log($"{self.Number}: next at {purrTime.tick}");
+    if (purrTime.tick < 4)
+    {
+        self.purrTimers.SetNext(purrMe, 2, 2, 2, purrTime.ticks, purrTime);
+    }
+}
+
+void ATurret_Never(ATurret self)
+{
+    Debug.Log($"{self.Number}: never");
+}
+
+[After(ATurret_Step, AJammer_Jam)]
+system ATurret_purrTimers(mut ATurret self, Time purrTime, World purrWorld)
+{
+    if (self.purrTimers.soonest - 0.001 > purrTime.ticks) return;
+    Entity purrMe = this;
+    while (self.purrTimers.Due(2, purrTime.ticks, out var purrDue))
+    {
+        switch (purrDue)
+        {
+            case 0:
+                if (purrWorld.Has<ATwinTurret>(purrMe))
+                {
+                    ATwinTurret_Fire(self, purrTime);
+                }
+                else
+                {
+                    ATurret_Fire(self, purrTime);
+                }
+                break;
+            case 1:
+                ATurret_Cooled(self, purrTime);
+                break;
+            case 2:
+                ATurret_Next(self, purrMe, purrTime);
+                break;
+            case 3:
+                ATurret_Tock(self, purrTime);
+                break;
+            case 4:
+                ATurret_Never(self);
+                break;
+        }
+    }
+}
+
+event(Spawned) ATwinTurret_Aim(mut ATwinTurret self, mut ATurret self_ATurret, Time purrTime)
+{
+    Entity purrMe = this;
+    self.Second = self_ATurret.purrTimers.Set(self.Second.id, purrMe, 2, 3, 0, purrTime.ticks, purrTime, 0.02, true, -1.0, false);
+}
+
+void ATwinTurret_Fire(mut ATurret self_ATurret, Time purrTime)
+{
+    ATurret_Fire(self_ATurret, purrTime);
+    Debug.Log($"{self_ATurret.Number}: and its twin");
+}
+
+void ATwinTurret_FireSecond(mut ATwinTurret self, mut ATurret self_ATurret, Time purrTime)
+{
+    self_ATurret.Shots += 100;
+    if (self_ATurret.Shots >= 700)
+    {
+        Debug.Log($"{self_ATurret.Number}: second done at {purrTime.tick}");
+        self_ATurret.purrTimers.Clear(self.Second.id);
+        self.Second = default;
+    }
+}
+
+[After(ATurret_Step, AJammer_Jam)]
+system ATwinTurret_purrTimers(mut ATwinTurret self, mut ATurret self_ATurret, Time purrTime)
+{
+    if (self_ATurret.purrTimers.soonest - 0.001 > purrTime.ticks) return;
+    while (self_ATurret.purrTimers.Due(3, purrTime.ticks, out var purrDue))
+    {
+        switch (purrDue)
+        {
+            case 0:
+                ATwinTurret_FireSecond(self, self_ATurret, purrTime);
+                break;
+        }
+    }
+}
+
+[Tick]
+system AJammer_Jam(mut AJammer self, Time purrTime, mut World purrWorld)
+{
+    self.Age++;
+    if (!purrWorld.Has<ATurret>(self.Target))
+    {
+        return;
+    }
+    if (self.Age == 25)
+    {
+        Entity purrAt1 = self.Target;
+        if (purrWorld.Has<ATurret>(purrAt1)) purrWorld.Edit<ATurret>(purrAt1, purrTimed) { purrTimed.purrTimers.Pause(purrTimed.Firing.id, purrTime.ticks, purrTime, purrTime.delta); }
+    }
+    if (self.Age == 26)
+    {
+        Debug.Log($"{self.Number}: jammed, {double(AJammer_Left(purrWorld.Get<ATurret>(self.Target).Firing, purrTime, purrWorld)):F2} left, shield {double(AJammer_Left(purrWorld.Get<UShield>(self.Target).Charging, purrTime, purrWorld)):F2}");
+    }
+    if (self.Age == 30)
+    {
+        if (self.Forced.list == 1 && purrWorld.Has<UShield>(self.Forced.on)) purrWorld.Edit<UShield>(self.Forced.on, purrTimed) { purrTimed.purrTimers.Clear(self.Forced.id); }
+        if (self.Forced.list == 2 && purrWorld.Has<ATurret>(self.Forced.on)) purrWorld.Edit<ATurret>(self.Forced.on, purrTimed) { purrTimed.purrTimers.Clear(self.Forced.id); }
+        if (self.Forced.list == 3 && purrWorld.Has<ATimeFuse>(self.Forced.on)) purrWorld.Edit<ATimeFuse>(self.Forced.on, purrTimed) { purrTimed.purrTimers.Clear(self.Forced.id); }
+        mut UnrealTimerHandle purrTimer2 = default;
+        if (purrWorld.Has<ATurret>(self.Target)) purrWorld.Edit<ATurret>(self.Target, purrTimed) { purrTimer2 = purrTimed.purrTimers.Set(0, self.Target, 2, 2, 0, purrTime.ticks, purrTime, 0.1, false, -1.0, false); }
+        self.Forced = purrTimer2;
+    }
+    if (self.Age == 32)
+    {
+        Entity purrAt3 = self.Target;
+        if (purrWorld.Has<ATurret>(purrAt3)) purrWorld.Edit<ATurret>(purrAt3, purrTimed) { purrTimed.purrTimers.GoOn(purrTimed.Firing.id, purrTime.ticks, purrTime); }
+    }
+    if (self.Age == 45)
+    {
+        if (purrWorld.Has<ATurret>(self.Target)) purrWorld.Edit<ATurret>(self.Target, purrTimed) { purrTimed.purrTimers.ClearAll(); }
+    }
+}
+
+float AJammer_Left(UnrealTimerHandle Of, Time purrTime, World purrWorld)
+{
+    return UnrealTimerOf(purrWorld, Of).Left(purrTime.ticks, purrTime, purrTime.delta);
+}
+
+event(Spawned) ATimeFuse_Light(mut ATimeFuse self, Time purrTime)
+{
+    Entity purrMe = this;
+    self.Burning = self.purrTimers.Set(self.Burning.id, purrMe, 3, 4, 0, purrTime.ticks, purrTime, 0.005, true, 0.1, false);
+}
+
+void ATimeFuse_Burn(mut ATimeFuse self, Entity purrMe, Time purrTime)
+{
+    self.Burns++;
+    Debug.Log($"{self.Number}: burns {self.Burns} at {purrTime.tick}, active {(self.purrTimers.Of(self.Burning.id).IsActive() ? 1 : 0)}, {double(self.purrTimers.Of(self.Burning.id).Left(purrTime.ticks, purrTime, purrTime.delta)):F2} left");
+    if (self.Burns == 4)
+    {
+        self.purrTimers.Pause(self.Burning.id, purrTime.ticks, purrTime, purrTime.delta);
+    }
+    if (self.Burns == 4)
+    {
+        self.purrTimers.GoOn(self.Burning.id, purrTime.ticks, purrTime);
+    }
+    if (self.Burns == 6)
+    {
+        self.purrTimers.ClearAll();
+        purrMe.Destroy();
+    }
+}
+
+[After(ATurret_Step, AJammer_Jam)]
+system ATimeFuse_purrTimers(mut ATimeFuse self, Time purrTime)
+{
+    if (self.purrTimers.soonest - 0.001 > purrTime.ticks) return;
+    Entity purrMe = this;
+    while (self.purrTimers.Due(4, purrTime.ticks, out var purrDue))
+    {
+        switch (purrDue)
+        {
+            case 0:
+                ATimeFuse_Burn(self, purrMe, purrTime);
+                break;
+        }
+    }
+}
+
+// Seconds as ticks, a whole number of them where it's that but for how a float holds it
+double UnrealTimerTicks(float seconds, float dt)
+{
+    double ticks = double(seconds) / double(dt);
+    double whole = Math.Floor(ticks + 0.5);
+    return Math.Max(Math.Abs(ticks - whole) < 0.001 + ticks * 0.000001 ? whole : ticks, 0.01);
+}
+
+// A timer of an Actor's (GetWorldTimerManager()), and the FTimerHandle that names it
+struct UnrealTimer
+{
+    int id; // 0 for none
+    int of; // The class whose method it calls, and which of those
+    int method;
+    double due; // The tick it's due in, or how many are left where it's paused
+    double every; // Ticks between its calls, where it loops
+    float rate;
+    bool loops;
+    bool once; // ...and is called once a tick at most
+    bool paused;
+    bool runs; // Its method is being called
+    bool late; // This tick's timers are being called, so the tick is counted (UnrealTimers.Of)
+    int since; // The tick it was set in or went on in, which isn't
+
+    bool Exists() { return id != 0; }
+    bool IsActive() { return id != 0 && !paused; }
+    bool IsPaused() { return id != 0 && paused; }
+    float Rate() { return id != 0 ? rate : -1.0; }
+    // As Unreal's have it: a tick's time is counted when its timers are called, after what the tick's methods ask
+    double Waits(double now, Time time, float delta) { return paused ? due : due - now + (late || since == time.tick ? 0.0 : double(delta) / double(time.dt)); }
+    float Left(double now, Time time, float delta) { return id != 0 ? float(runs ? 0.0 : Math.Max(Waits(now, time, delta), 0.0)) * time.dt : -1.0; }
+    float Went(double now, Time time, float delta) { return id != 0 ? rate - float(Waits(now, time, delta)) * time.dt : -1.0; }
+}
+
+struct UnrealTimerHandle
+{
+    Entity on;
+    int list; // Which class's component has it
+    int id;
+}
+
+struct UnrealTimers
+{
+    int last;
+    bool calls; // One of a class's is being called
+    double soonest; // The tick before which none of them is due, so most ticks look no further
+    List<UnrealTimer> all;
+
+    mut UnrealTimerHandle Set(int had, Entity on, int list, int of, int method, double now, Time time, float rate, bool loops, float first, bool once)
+    {
+        Clear(had);
+        if (!(rate > 0)) return default;
+        last++;
+        double every = UnrealTimerTicks(rate, time.dt);
+        double due = now + (first >= 0 ? UnrealTimerTicks(first, time.dt) : every);
+        soonest = Math.Min(soonest, due);
+        all.Add(UnrealTimer { id = last, of = of, method = method, due = due, every = every, rate = rate, loops = loops, once = once, since = time.tick });
+        return UnrealTimerHandle { on = on, list = list, id = last };
+    }
+
+    mut UnrealTimerHandle SetNext(Entity on, int list, int of, int method, double now, Time time)
+    {
+        last++;
+        soonest = Math.Min(soonest, now + 0.01);
+        all.Add(UnrealTimer { id = last, of = of, method = method, due = now + 0.01, every = 0.01, since = time.tick });
+        return UnrealTimerHandle { on = on, list = list, id = last };
+    }
+
+    int IndexOf(int id)
+    {
+        for (var i = 0; i < all.count; i++)
+            if (all[i].id == id) return i;
+        return -1;
+    }
+
+    UnrealTimer Of(int id)
+    {
+        var i = IndexOf(id);
+        if (i < 0) return default;
+        mut UnrealTimer it = all[i];
+        it.late = calls;
+        return it;
+    }
+
+    mut void Clear(int id)
+    {
+        var i = IndexOf(id);
+        if (i >= 0) all.RemoveAt(i);
+    }
+
+    mut void ClearAll() { all.Clear(); }
+
+    mut void Pause(int id, double now, Time time, float delta)
+    {
+        var i = IndexOf(id);
+        if (i < 0 || all[i].paused) return;
+        if (all[i].runs && !all[i].loops) { all.RemoveAt(i); return; } // It has nothing left to wait for
+        all[i].due = Of(id).Waits(now, time, delta);
+        all[i].paused = true;
+        all[i].runs = false;
+    }
+
+    mut void GoOn(int id, double now, Time time)
+    {
+        var i = IndexOf(id);
+        if (i < 0 || !all[i].paused) return;
+        all[i].paused = false;
+        all[i].due = now + Math.Max(all[i].due, 0.01);
+        all[i].since = time.tick;
+        soonest = Math.Min(soonest, all[i].due);
+    }
+
+    // The one that ran is gone, or waits again where it loops: once more now where it's due by then too. Then it's the
+    // longest due of a class's timers. False for none
+    mut bool Due(int of, double now, out int method)
+    {
+        method = -1;
+        calls = false;
+        mut int next = -1;
+        for (var i = 0; i < all.count; i++)
+            if (all[i].runs) next = i;
+        if (next >= 0 && !all[next].loops) { all.RemoveAt(next); next = -1; }
+        if (next >= 0)
+        {
+            all[next].due += all[next].every;
+            all[next].runs = false;
+            if (all[next].once) all[next].due += all[next].every * Math.Max(Math.Floor((now + 0.001 - all[next].due) / all[next].every) + 1, 0.0);
+            if (all[next].due > now + 0.001) next = -1;
+        }
+        if (next < 0)
+        {
+            for (var i = 0; i < all.count; i++)
+                if (all[i].of == of && !all[i].paused && all[i].due <= now + 0.001 && (next < 0 || all[i].due < all[next].due)) next = i;
+        }
+        if (next < 0)
+        {
+            soonest = 1e300;
+            for (var i = 0; i < all.count; i++)
+                if (!all[i].paused) soonest = Math.Min(soonest, all[i].due);
+            return false;
+        }
+        method = all[next].method;
+        all[next].runs = true;
+        calls = true;
+        return true;
+    }
+}
+
+UnrealTimer UnrealTimerOf(World world, UnrealTimerHandle handle)
+{
+    if (handle.list == 1 && world.Has<UShield>(handle.on)) return world.Get<UShield>(handle.on).purrTimers.Of(handle.id);
+    if (handle.list == 2 && world.Has<ATurret>(handle.on)) return world.Get<ATurret>(handle.on).purrTimers.Of(handle.id);
+    if (handle.list == 3 && world.Has<ATimeFuse>(handle.on)) return world.Get<ATimeFuse>(handle.on).purrTimers.Of(handle.id);
+    return default;
+}
+

@@ -1,0 +1,567 @@
+// Generated from the project's simulated C++ by purr. Do not edit: edit the C++.
+settings { title = "strings"; tickRate = 60; maxPlayers = 16; zUp = true; meter = 100; }
+scene Main { }
+
+component ASimulatedActor
+{
+}
+
+enum EMood { Calm, Angry }
+component AScribe
+{
+    List<string> Said;
+    string Line = "  Give:Sword:3  ";
+    int Where = 0;
+    EMood Mood = EMood.Angry;
+    string Team = "ScribeRed";
+    string Nobody;
+    List<string> Marks;
+    Map<string, int> Held;
+}
+
+[Tick]
+system AScribe_Step(mut AScribe self)
+{
+    if (self.Said.count > 0)
+    {
+        return;
+    }
+    AScribe_Work(self);
+    foreach (var One in self.Said)
+    {
+        Debug.Log($"{One}");
+    }
+}
+
+void AScribe_Work(mut AScribe self)
+{
+    AScribe_Formats(7, 3.14159, 12345678901, self);
+    AScribe_Reads(self);
+    AScribe_Changes(self);
+    AScribe_Splits(self);
+    AScribe_Letters(self);
+    AScribe_Numbers(self);
+    AScribe_Lists(self);
+    AScribe_Nodes(self);
+    AScribe_Names("scribeblue", self);
+}
+
+void AScribe_Formats(int N, float X, long Far, mut AScribe self)
+{
+    byte Small = byte(9);
+    double Exact = 1234.5d;
+    string Name = "Ann";
+    AScribe_Say($"{UnrealPadZeros($"{(N / 60)}", 2)}:{UnrealPadZeros($"{N}", 2)}.{UnrealPadZeros($"{(N * 10)}", 3)}", self);
+    AScribe_Say($"[{$"{N}".PadLeft(5)}] [{$"{N}".PadRight(5)}] [{UnrealPadZeros($"{-N}", 5)}] [{UnrealSigned($"{N}")}] [{UnrealSigned($"{-N}")}]", self);
+    AScribe_Say($"[{$"{double(X):F2}".PadLeft(6)}] [{$"{double(X):F1}".PadRight(8)}] [{UnrealPadZeros($"{double(-X):F2}", 7)}] [{double(X):F0}] [{double(X):F6}] [{UnrealSigned($"{double(X):F1}")}]", self);
+    AScribe_Say($"[{Name.PadLeft(10)}] [{Name.PadRight(10)}] [{Name.Substring(0, 2)}] [{"{plain}"}]", self);
+    AScribe_Say($"{Far} {$"{255:X}".ToLower()} {255:X} {UnrealPadZeros($"{48879:X}".ToLower(), 8)} {'o'}{'k'} 100%", self);
+    AScribe_Say($"{Small} {((N > 3) ? 1 : 0)} {Exact:F1}" + " joined \"quoted\" \\ é\ttab", self);
+    AScribe_Say($"{double(16777216.0):F2}" + $" {double(12345.678):F3}", self);
+    AScribe_Say($"{-N}" + "|" + $"{1234567:N0}" + "|" + $"{'-'}".Repeat(3) + $"{'>'}", self);
+    AScribe_Say($"{double(1.5):0.0#####}" + " " + $"{double(2.0):0.0#####}" + " " + $"{double(2.0):0.######}" + " " + $"{double(0.25):0.000###}" + " " + $"{double(X):0.0#####}", self);
+    AScribe_Say($"{N}" + ((N > 3) ? "true" : "false") + " " + $"{double(X):F6}" + Name, self);
+    AScribe_Say($"EMood::{self.Mood}", self);
+}
+
+void AScribe_Reads(mut AScribe self)
+{
+    string Path_ = "Maps/Arena/Red.umap";
+    string Nothing = "";
+    AScribe_Is("contains", Path_.ToLower().Contains("arena"), self);
+    AScribe_Is("contains, cased", Path_.Contains("arena"), self);
+    AScribe_Is("contains nothing", Path_.ToLower().Contains(Nothing.ToLower()), self);
+    AScribe_Is("starts", UnrealStartsWith(Path_, "maps/", false), self);
+    AScribe_Is("starts, cased", Path_.StartsWith("maps/"), self);
+    AScribe_Is("starts with nothing", UnrealStartsWith(Path_, Nothing, false), self);
+    AScribe_Is("ends", UnrealEndsWith(Path_, ".UMAP", false), self);
+    AScribe_Is("ends, cased", Path_.EndsWith(".UMAP"), self);
+    AScribe_Is("equals", (Path_ == "maps/arena/red.umap"), self);
+    AScribe_Is("equals, any case", (Path_.ToLower() == "maps/arena/red.umap"), self);
+    AScribe_Is("==", Path_.ToLower() == "maps/arena/red.umap", self);
+    AScribe_Is("<", "apple".CompareTo("banana") < 0, self);
+    AScribe_Is("compares below", ("a".CompareTo("B") > 0) && ("a".CompareTo("b") < 0), self);
+    AScribe_Say($"{Path_.ToLower().IndexOf("a")} {Path_.IndexOf("A")} {UnrealFindLast(Path_.ToLower(), "a", -1)} {Path_.ToLower().IndexOf("none")}", self);
+    AScribe_Say($"{UnrealFindFrom(Path_, "/", 5)} {UnrealFindLast(Path_, "/", 8)}", self);
+    mut int At = -5;
+    AScribe_Is("a dot", UnrealFindChar(Path_, '.', At) && (At == 14), self);
+    AScribe_Is("the last slash", UnrealFindLastChar(Path_, '/', self.Where), self);
+    AScribe_Say($"{At} {self.Where}", self);
+    AScribe_Say(Path_.Substring(0, 4) + "|" + Path_.Substring(Path_.length - 5) + "|" + UnrealMid(Path_, 5, 5) + "|" + Path_.Substring(11) + "|" + Path_.Substring(0, Path_.length - 5) + "|" + Path_.Substring(11), self);
+    AScribe_Say(Path_.Substring(0, -1) + "|" + Path_.Substring(Path_.length - -1) + "|" + UnrealMid(Path_, -2, 5) + "|" + Path_.Substring(0, 100) + "|" + Path_.Substring(Path_.length - 100) + "|" + Path_.Substring(0, Path_.length - 100), self);
+    AScribe_Say(Path_.ToUpper() + Path_.ToLower() + UnrealReverse(Path_), self);
+    AScribe_Say(UnrealReplace(Path_, "R", "_") + Path_.Replace("R", "_") + Path_.Replace("/", ""), self);
+    AScribe_Say("[" + UnrealTrimStart(self.Line) + "] [" + UnrealTrimEnd(self.Line) + "] [" + self.Line.Trim() + "]", self);
+    AScribe_Say("[" + "ab".PadLeft(5) + "] [" + "ab".PadRight(5) + "]", self);
+    AScribe_Is("empty", Nothing.length == 0 && (Nothing.length == 0) && !UnrealIsValidIndex(Path_, Path_.length), self);
+}
+
+void AScribe_Changes(mut AScribe self)
+{
+    mut string Text = "Say hello";
+    Text += " there";
+    Text += '!';
+    Text += "?";
+    Text += $"{'.'}";
+    Text += $"{Text.length}";
+    Text += $" {UnrealPadZeros($"{5}", 2)}";
+    AScribe_Say(Text, self);
+    AScribe_Is("a command", UnrealRemoveFromStart(Text, "say ", false), self);
+    AScribe_Is("no command", UnrealRemoveFromStart(Text, "tell ", false) || UnrealRemoveFromEnd(Text, "06", false), self);
+    AScribe_Is("its end", UnrealRemoveFromEnd(Text, " 05", true), self);
+    Text = Text.Insert(0, $"{'<'}");
+    Text = Text.Insert(Text.length, ">>");
+    Text = UnrealRemoveAt(Text, Text.length - 1, 1);
+    Text = UnrealRemoveAt(Text, 1, 2);
+    AScribe_Say(Text, self);
+    int Replaced = UnrealReplaceIn(Text, "L", "r", false);
+    AScribe_Say($"{Replaced} of them, " + Text, self);
+    Text = Text.ToUpper();
+    Text = Text.Substring(0, 6);
+    Text = Text.Substring(1);
+    AScribe_Say(Text, self);
+    self.Line = self.Line.Trim();
+    self.Line = UnrealMid(self.Line, 5, 7);
+    AScribe_Say(self.Line, self);
+    Text = "";
+    AScribe_Say(Text, self);
+}
+
+void AScribe_Splits(mut AScribe self)
+{
+    mut string Key = "";
+    mut string Value = "";
+    mut string Rest = "a=b=c";
+    AScribe_Is("splits", UnrealSplit(Rest, Rest.IndexOf("="), "=".length, Key, Value), self);
+    AScribe_Say(Key + "|" + Value, self);
+    AScribe_Is("from its end", UnrealSplitLeft(Rest, UnrealFindLast(Rest, "=", -1), Key), self);
+    AScribe_Say(Key + "|" + Value, self);
+    AScribe_Is("into itself", UnrealSplitRight(Rest, Rest.IndexOf("="), "=".length, Rest), self);
+    AScribe_Say(Rest, self);
+    AScribe_Is("over itself", UnrealSplit(Key, Key.IndexOf("="), "=".length, Key, Rest), self);
+    AScribe_Is("by what it hasn't", UnrealSplit(Rest, Rest.IndexOf(";"), ";".length, Key, Value), self);
+    AScribe_Say(Rest + "|" + Key + "|" + Value, self);
+    mut List<string> Parts = default;
+    AScribe_Say($"{UnrealParseIntoArray("one,,two,", ",", true, Parts)} ", self);
+    AScribe_Say(UnrealJoin(Parts, "+"), self);
+    AScribe_Say($"{UnrealParseIntoArray("one,,two,", ",", false, Parts)} ", self);
+    AScribe_Say(UnrealJoin(Parts, "+"), self);
+    AScribe_Say($"{UnrealParseIntoArray("oneANDtwo", "and", true, Parts)} ", self);
+    AScribe_Say(UnrealJoin(Parts, "+"), self);
+}
+
+void AScribe_Letters(mut AScribe self)
+{
+    mut int Capitals = 0;
+    mut int Digits = 0;
+    mut int Sum = 0;
+    mut string Turned = "";
+    string Text = "Room 42b, OK?";
+    foreach (var C in Text)
+    {
+        if (UnrealIsUpper(C))
+        {
+            Capitals++;
+        }
+        if (UnrealIsDigit(C))
+        {
+            Digits++;
+            Sum += C - '0';
+        }
+        if (C == ' ')
+        {
+            continue;
+        }
+        Turned += UnrealIsLower(C) ? UnrealToUpper(C) : UnrealToLower(C);
+    }
+    AScribe_Say($"{Capitals} {Digits} {Sum} {Turned}", self);
+    char First = Text[0];
+    char Next = char(First + 1);
+    AScribe_Say($"{First} {Next} {int(Text[Text.length - 1])}", self);
+    AScribe_Is("letters", UnrealIsAlpha(First) && !UnrealIsAlpha(Text[5]) && UnrealIsAlnum(Text[5]) && UnrealIsPunct(Text[8]) && UnrealIsWhitespace(Text[4]) && UnrealIsHexDigit(Text[7]), self);
+    switch (Text[6])
+    {
+        case '2':
+            AScribe_Say("two", self);
+            break;
+        default:
+            AScribe_Say("something else", self);
+            break;
+    }
+}
+
+void AScribe_Numbers(mut AScribe self)
+{
+    AScribe_Say($"{UnrealAtoi(" -42 apples")} {UnrealAtoi("none")} {UnrealAtoi("+7")} {UnrealAtoi("2147483647")}", self);
+    AScribe_Say($"{double(float(UnrealAtod("1.5e2x"))):F3} {UnrealAtod("-.25"):F3} {UnrealAtod("3."):F1} {double(float(UnrealAtod("e"))):F1}", self);
+    AScribe_Say($"{UnrealAtoi64("-9000000000")}", self);
+    AScribe_Is("numeric", UnrealIsNumeric("-12.5") && !UnrealIsNumeric("1.2.3") && !UnrealIsNumeric("12a") && !UnrealIsNumeric(""), self);
+    AScribe_Is("true", UnrealToBool("True") && UnrealToBool("1") && !UnrealToBool("no"), self);
+    mut int N = 5;
+    N = UnrealAtoi("12");
+    AScribe_Is("a number", (N != 0 || UnrealSaysZero("12")), self);
+    N = UnrealAtoi("0");
+    AScribe_Is("zero", (N != 0 || UnrealSaysZero("0")), self);
+    N = UnrealAtoi("x");
+    AScribe_Is("not one", (N != 0 || UnrealSaysZero("x")), self);
+    mut float X = 0;
+    X = float(UnrealAtod("2.5"));
+    AScribe_Say($"{N} {double(X):F1}", self);
+}
+
+void AScribe_Lists(mut AScribe self)
+{
+    mut List<string> Names = ["Ann", "bob", "Ann", "Cid"];
+    AScribe_Is("in the list", (UnrealFindText(Names, "ANN") >= 0) && !(UnrealFindText(Names, "Dan") >= 0), self);
+    if (UnrealFindText(Names, "BOB") < 0) Names.Add("BOB");
+    if (UnrealFindText(Names, "Eve") < 0) Names.Add("Eve");
+    AScribe_Say($"{Names.count} {UnrealFindText(Names, "cid")}", self);
+    mut int purrGone1 = 0;
+    while (UnrealRemoveText(Names, "ann")) purrGone1 += 1;
+    int Removed = purrGone1;
+    AScribe_Say($"{Removed} " + UnrealJoin(Names, " "), self);
+}
+
+void AScribe_Nodes(mut AScribe self)
+{
+    string Path_ = "Maps/Arena/Red.umap";
+    AScribe_Is("a map", UnrealMatchesWildcard(Path_.ToLower(), "maps/*.umap") && UnrealMatchesWildcard(Path_.ToLower(), "*a?/r?d.*") && !UnrealMatchesWildcard(Path_, "maps/*"), self);
+    AScribe_Is("as it is", UnrealMatchesWildcard(Path_.ToLower(), Path_.ToLower()) && UnrealMatchesWildcard(Path_, "*") && UnrealMatchesWildcard(Path_.ToLower(), "maps/arena/red.umap?") && !UnrealMatchesWildcard(Path_, "?") && !UnrealMatchesWildcard(Path_, ""), self);
+    AScribe_Say($"{UnrealFindSubstring(Path_, "A", false, false, -1)} {UnrealFindSubstring(Path_, "A", true, true, -1)} {UnrealFindSubstring(Path_, "a", false, false, 7)}", self);
+    AScribe_Is("contains", (UnrealFindSubstring(Path_, "RED", false, false, -1) >= 0) && !(UnrealFindSubstring(Path_, "RED", Path_.length > 3, false, -1) >= 0), self);
+    AScribe_Say(UnrealJoin(UnrealParsed("a  b c", " ", true), "|") + UnrealJoin(UnrealParsed("a,,b", ",", false), "|"), self);
+    AScribe_Say(UnrealJoin(UnrealCharacters("Hello"), "-"), self);
+    AScribe_Say(UnrealTimeText(65.5) + " " + UnrealTimeText(-3599.996) + " " + UnrealTimeText(0), self);
+}
+
+void AScribe_Names(string Side, mut AScribe self)
+{
+    AScribe_Say(UnrealNameText(self.Team) + " " + UnrealNameText(self.Nobody) + " " + "ScribeBlue" + " " + "ScribeGreen" + " " + "None" + " " + UnrealNameText(self.Team), self);
+    AScribe_Is("the same", (Side.ToLower() == "scribeblue") && (Side.ToLower() != "scribegreen") && (self.Team.ToLower() == "scribered") && ("scribeblue" == Side.ToLower()) && !("ScribeBlue" == Side), self);
+    AScribe_Is("none", self.Nobody.length == 0 && (self.Nobody.length == 0) && "".length == 0 && !(self.Team.length == 0) && (self.Team.length != 0) && true, self);
+    mut string Worked = "Scribe";
+    Worked += $"{7}";
+    string Seven = UnrealName(Worked);
+    string Word = UnrealName(Worked.Substring(0, 0));
+    AScribe_Is("worked out", (Seven.ToLower() == "scribe7") && Word.length == 0 && UnrealName(UnrealNameText(self.Nobody)).length == 0, self);
+    AScribe_Is("in order", ("scribeblue".CompareTo("scribegreen") < 0) && ("scribegreen".CompareTo("scribeblue") > 0) && (UnrealNameText(Side).ToLower().CompareTo("scribeblue") == 0), self);
+    self.Team = (Side.ToLower() == "scribeblue") ? "ScribeGreen" : Side;
+    mut string Told = "";
+    Told = UnrealNameText(self.Team);
+    self.Marks = ["ScribeBlue", "ScribeOwl"];
+    if (UnrealFindText(self.Marks, "SCRIBEOWL") < 0) self.Marks.Add("SCRIBEOWL");
+    self.Marks.Add(Seven);
+    AScribe_Say($"{Told} {self.Marks.count} {UnrealFindText(self.Marks, "scribeowl")} {((UnrealFindText(self.Marks, "ScribeGreen") >= 0) ? 1 : 0)}", self);
+    self.Held["scribekey"] = 2;
+    self.Held["scribekey"] = 3;
+    self.Held["scribeblue"] += 5;
+    string purrAt1 = Side.ToLower();
+    self.Held[purrAt1] += 5;
+    string purrAt2 = Side.ToLower();
+    bool Has = self.Held.Has(purrAt2);
+    AScribe_Say($"{self.Held.count} {self.Held["scribekey"]} {(Has ? self.Held[purrAt2] : 0)} {(self.Held.Has(Seven.ToLower()) ? 1 : 0)}", self);
+    mut Set<string> Seen = default;
+    foreach (var One in self.Marks)
+    {
+        Seen.Add(One.ToLower());
+    }
+    Seen.Add(Side.ToLower());
+    Seen.Add("scribegreen");
+    mut int There = 0;
+    foreach (var One in Seen)
+    {
+        There = There + ((UnrealFindText(self.Marks, One) >= 0) ? 1 : 0);
+    }
+    AScribe_Say($"{Seen.count} {(Seen.Has("scribegreen") ? 1 : 0)} {There}", self);
+}
+
+void AScribe_Say(string What, mut AScribe self)
+{
+    self.Said.Add(What);
+}
+
+void AScribe_Is(string What, bool bIt, mut AScribe self)
+{
+    self.Said.Add($"{What}: {(bIt ? "yes" : "no")}");
+}
+
+string UnrealPadZeros(string text, int width) // After its sign
+{
+    int sign = text.StartsWith('-') || text.StartsWith('+') ? 1 : 0;
+    return text.Substring(0, sign) + text.Substring(sign).PadLeft(width - sign, '0');
+}
+string UnrealSigned(string number) { return number.StartsWith('-') ? number : "+" + number; }
+string UnrealMid(string text, int from, int count)
+{
+    int start = Math.Max(from, 0);
+    return text.Substring(start, count - (start - from));
+}
+bool UnrealIsWhitespace(char c) { return c == ' ' || (c >= char(9) && c <= char(13)); }
+bool UnrealIsDigit(char c) { return c >= '0' && c <= '9'; }
+bool UnrealIsUpper(char c) { return c >= 'A' && c <= 'Z'; }
+bool UnrealIsLower(char c) { return c >= 'a' && c <= 'z'; }
+bool UnrealIsAlpha(char c) { return UnrealIsUpper(c) || UnrealIsLower(c); }
+bool UnrealIsAlnum(char c) { return UnrealIsAlpha(c) || UnrealIsDigit(c); }
+bool UnrealIsPunct(char c) { return c > ' ' && c < char(127) && !UnrealIsAlnum(c); }
+bool UnrealIsHexDigit(char c) { return UnrealIsDigit(c) || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F'); }
+char UnrealToUpper(char c) { return UnrealIsLower(c) ? char(c - 32) : c; }
+char UnrealToLower(char c) { return UnrealIsUpper(c) ? char(c + 32) : c; }
+string UnrealTrimStart(string text)
+{
+    mut int from = 0;
+    while (from < text.length && UnrealIsWhitespace(text[from])) from++;
+    return text.Substring(from);
+}
+string UnrealTrimEnd(string text)
+{
+    mut int end = text.length;
+    while (end > 0 && UnrealIsWhitespace(text[end - 1])) end--;
+    return text.Substring(0, end);
+}
+string UnrealReverse(string text)
+{
+    mut string turned = "";
+    for (mut int i = text.length - 1; i >= 0; i--) turned += text[i];
+    return turned;
+}
+int UnrealFindFrom(string text, string what, int from) // Where `what` first is from there on, -1 for all of it
+{
+    return text.IndexOf(what, from == -1 || text.length == 0 ? 0 : Math.Clamp(from, 0, text.length - 1));
+}
+int UnrealFindLast(string text, string what, int from) // ...and where it last is, before there
+{
+    int end = from == -1 || from >= text.length ? text.length : Math.Max(from, 0);
+    return what.length == 0 ? end - 1 : text.Substring(0, end).LastIndexOf(what);
+}
+bool UnrealFindChar(string text, char c, mut int at)
+{
+    at = text.IndexOf(c);
+    return at >= 0;
+}
+bool UnrealFindLastChar(string text, char c, mut int at)
+{
+    at = text.LastIndexOf(c);
+    return at >= 0;
+}
+bool UnrealStartsWith(string text, string part, bool exact) // Nothing starts with nothing
+{
+    string there = text.Substring(0, part.length);
+    return part.length > 0 && (exact ? there == part : there.ToLower() == part.ToLower());
+}
+bool UnrealEndsWith(string text, string part, bool exact)
+{
+    if (part.length == 0 || text.length < part.length) return false;
+    string there = text.Substring(text.length - part.length);
+    return exact ? there == part : there.ToLower() == part.ToLower();
+}
+bool UnrealRemoveFromStart(mut string text, string part, bool exact)
+{
+    if (!UnrealStartsWith(text, part, exact)) return false;
+    text = text.Substring(part.length);
+    return true;
+}
+bool UnrealRemoveFromEnd(mut string text, string part, bool exact)
+{
+    if (!UnrealEndsWith(text, part, exact)) return false;
+    text = text.Substring(0, text.length - part.length);
+    return true;
+}
+string UnrealReplace(string text, string from, string to) // Whatever the case of `from` in it
+{
+    if (from.length == 0) return text;
+    string small = text.ToLower();
+    string what = from.ToLower();
+    mut string made = "";
+    mut int start = 0;
+    for (mut int at = small.IndexOf(what); at >= 0; at = small.Substring(start).IndexOf(what))
+    {
+        made += text.Substring(start, at) + to;
+        start += at + from.length;
+    }
+    return made + text.Substring(start);
+}
+int UnrealReplaceIn(mut string text, string from, string to, bool exact) // How many it replaced
+{
+    if (from.length == 0) return 0;
+    string all = exact ? text : text.ToLower();
+    string what = exact ? from : from.ToLower();
+    mut int count = 0;
+    mut int start = 0;
+    for (mut int at = all.IndexOf(what); at >= 0; at = all.Substring(start).IndexOf(what))
+    {
+        start += at + what.length;
+        count++;
+    }
+    if (count > 0) text = exact ? text.Replace(from, to) : UnrealReplace(text, from, to);
+    return count;
+}
+string UnrealRemoveAt(string text, int at, int count)
+{
+    int left = Math.Clamp(count, 0, Math.Max(text.length - at, 0));
+    return at < 0 ? text : text.Substring(0, at) + text.Substring(at + left);
+}
+bool UnrealSplit(string text, int at, int size, mut string left, mut string right)
+{
+    if (at < 0) return false;
+    string before = text.Substring(0, at);
+    string after = text.Substring(at + size);
+    left = before;
+    right = after;
+    return true;
+}
+bool UnrealSplitLeft(string text, int at, mut string left)
+{
+    if (at >= 0) left = text.Substring(0, at);
+    return at >= 0;
+}
+bool UnrealSplitRight(string text, int at, int size, mut string right)
+{
+    if (at >= 0) right = text.Substring(at + size);
+    return at >= 0;
+}
+int UnrealParseIntoArray(string text, string by, bool cull, mut List<string> into)
+{
+    into.Clear();
+    if (by.length == 0) return 0;
+    string small = text.ToLower();
+    string what = by.ToLower();
+    mut int start = 0;
+    mut int at = small.IndexOf(what);
+    while (at >= 0)
+    {
+        if (at > 0 || !cull) into.Add(text.Substring(start, at));
+        start += at + by.length;
+        at = small.Substring(start).IndexOf(what);
+    }
+    if (start < text.length || !cull) into.Add(text.Substring(start));
+    return into.count;
+}
+int UnrealFindSubstring(string text, string what, bool exact, bool last, int from)
+{
+    string all = exact ? text : text.ToLower();
+    string part = exact ? what : what.ToLower();
+    return last ? UnrealFindLast(all, part, from) : UnrealFindFrom(all, part, from);
+}
+bool UnrealMatchesWildcard(string text, string wildcard) // * is any text, and ? is one character or none
+{
+    mut List<bool> at = default; // Whether what's been read of the text gets that far in the wildcard
+    for (mut int i = 0; i <= wildcard.length; i++) at.Add(i == 0 || (at[i - 1] && (wildcard[i - 1] == '*' || wildcard[i - 1] == '?')));
+    foreach (var c in text)
+    {
+        mut bool before = false;
+        for (mut int i = 0; i <= wildcard.length; i++)
+        {
+            bool was = at[i];
+            char one = i > 0 ? wildcard[i - 1] : '\0';
+            bool wild = one == '*' || one == '?';
+            at[i] = (was && wildcard[i] == '*') || (before && (one == c || wild)) || (i > 0 && wild && at[i - 1]);
+            before = was;
+        }
+    }
+    return at[wildcard.length];
+}
+List<string> UnrealParsed(string text, string by, bool cull)
+{
+    mut List<string> parts = default;
+    UnrealParseIntoArray(text, by, cull, parts);
+    return parts;
+}
+List<string> UnrealCharacters(string text)
+{
+    mut List<string> all = default;
+    foreach (var c in text) all.Add($"{c}");
+    return all;
+}
+string UnrealTimeText(float seconds) // Minutes, seconds and hundredths: 01:05.50
+{
+    float all = Math.Abs(seconds);
+    int minutes = int(Math.Floor(all / 60));
+    int whole = int(Math.Floor(all - minutes * 60));
+    string start = seconds < 0 ? "-" : "";
+    return $"{start}{minutes:D2}:{whole:D2}.{int(Math.Floor((all - Math.Floor(all)) * 100)):D2}";
+}
+string UnrealJoin(List<string> parts, string by)
+{
+    mut string all = "";
+    for (mut int i = 0; i < parts.count; i++) all += i > 0 ? by + parts[i] : parts[i];
+    return all;
+}
+bool UnrealIsValidIndex(string text, int at) { return at >= 0 && at < text.length; }
+bool UnrealIsNumeric(string text)
+{
+    mut bool dot = false;
+    for (mut int i = text.StartsWith('-') || text.StartsWith('+') ? 1 : 0; i < text.length; i++)
+    {
+        if (text[i] == '.' && !dot) dot = true;
+        else if (!UnrealIsDigit(text[i])) return false;
+    }
+    return text.length > 0;
+}
+long UnrealAtoi64(string text) // The number it starts with, 0 for none
+{
+    mut int i = 0;
+    while (UnrealIsWhitespace(text[i])) i++;
+    bool below = text[i] == '-';
+    if (below || text[i] == '+') i++;
+    mut long n = 0;
+    for (; UnrealIsDigit(text[i]); i++)
+    {
+        int digit = text[i] - '0';
+        if (n < -922337203685477580 || (n == -922337203685477580 && digit > (below ? 8 : 7))) return below ? -9223372036854775807 - 1 : 9223372036854775807;
+        n = n * 10 - digit;
+    }
+    return below ? n : -n;
+}
+int UnrealAtoi(string text) { return int(Math.Clamp(UnrealAtoi64(text), -2147483648, 2147483647)); }
+double UnrealAtod(string text) // The number it starts with, 0 for none
+{
+    mut int from = 0;
+    while (UnrealIsWhitespace(text[from])) from++;
+    if (text[from] == '+') from++;
+    mut int end = text[from] == '-' ? from + 1 : from;
+    while (UnrealIsDigit(text[end])) end++;
+    if (text[end] == '.') end++;
+    while (UnrealIsDigit(text[end])) end++;
+    if (text[end] == 'e' || text[end] == 'E')
+    {
+        mut int more = end + 1;
+        if (text[more] == '-' || text[more] == '+') more++;
+        if (UnrealIsDigit(text[more]))
+        {
+            while (UnrealIsDigit(text[more])) more++;
+            end = more;
+        }
+    }
+    mut double x = 0;
+    if (!double.TryParse(text.Substring(from, end - from).Replace("+", ""), out x)) return 0;
+    return x;
+}
+bool UnrealToBool(string text)
+{
+    string small = text.ToLower();
+    return small == "true" || small == "yes" || small == "on" || UnrealAtoi(text) != 0;
+}
+bool UnrealSaysZero(string text) // Whether what reads as 0 is one
+{
+    mut int i = 0;
+    while (UnrealIsWhitespace(text[i]) || text[i] == '-' || text[i] == '+') i++;
+    while (text[i] == '.') i++;
+    return text[i] == '0';
+}
+int UnrealFindText(List<string> all, string one) // As FString's == finds it, whatever its case
+{
+    string small = one.ToLower();
+    for (mut int i = 0; i < all.count; i++)
+    {
+        if (all[i].ToLower() == small) return i;
+    }
+    return -1;
+}
+bool UnrealRemoveText(mut List<string> all, string one)
+{
+    int at = UnrealFindText(all, one);
+    if (at >= 0) all.RemoveAt(at);
+    return at >= 0;
+}
+string UnrealName(string name) { return name.ToLower() == "none" ? "" : name; }
+string UnrealNameText(string name) { return name.length == 0 ? "None" : name; }

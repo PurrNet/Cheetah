@@ -1,0 +1,51 @@
+settings
+{
+    title = "ChunksTest";
+    tickRate = 60;
+}
+
+scene Main { }
+
+component Tree
+{
+    float3 At;
+    string ChunkKey;
+}
+
+component WorldGen
+{
+    int LoadedCount;
+    int UnloadedCount;
+}
+
+event(EarlySpawned) WorldGen_Setup(mut Chunks.Streaming chunksStreaming, with Main)
+{
+    chunksStreaming.size = 16.0;
+    chunksStreaming.linger = 5;
+    Spawn(WorldGen);
+}
+
+event(PlayerJoined e) WorldGen_OnJoin()
+{
+    Spawn(Transform, Chunks.Viewer { player = e.player, dimension = 0, radius = int3(1, 0, 1) });
+}
+
+[Tick]
+system WorldGen_MoveViewer(mut Chunks.Viewer viewer)
+{
+    viewer.dimension += 1;
+}
+
+[Each]
+event(Chunks.ChunkLoading purrHeard) WorldGen_Fill(Chunks.Streaming chunksStreaming, mut WorldGen worldGen)
+{
+    Chunks.Chunk chunk = Chunks.ChunkOf(purrHeard.chunk);
+    worldGen.LoadedCount += 1;
+    Spawn(Tree { At = ((float3(chunk.at) + float3(0.5)) * chunksStreaming.size), ChunkKey = Chunks.Key(chunk) }, Visibility { group = chunk.group });
+}
+
+[Each]
+event(Chunks.ChunkUnloading) WorldGen_Save(mut WorldGen worldGen)
+{
+    worldGen.UnloadedCount += 1;
+}

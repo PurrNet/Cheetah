@@ -1,0 +1,6 @@
+// expect: '#if' takes the symbol's name alone: '#if SIDE'
+// expect: 'defined(SIDE)' only works in code: 'const bool HAS = defined(SIDE);'
+#if defined(SIDE)
+const int SIDES = 1;
+#endif
+scene Main { }

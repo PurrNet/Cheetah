@@ -1,0 +1,117 @@
+// What `purrc --local-uses` says of each local field of the match's components and singletons: the files whose
+// code reads it and the files whose code writes it. A Unity project's C# classes are such components (their
+// `[Local]` fields), and what Unity's own C# does with a field goes by this. Package Kit
+// (uses/Kit/kit.purr) is the second file.
+
+scene Main { }
+
+struct Mark
+{
+    int at;
+    int weight;
+}
+
+component Box
+{
+    float size;
+    local int seen;         // A view reads it
+    local int shown;        // A view assigns it whole, and nothing reads it
+    local int both;         // Assigned whole in one view and read in another
+    local int count;        // `+= 1`: read and written
+    local int ticked;       // `++`: read and written
+    local float3 at;        // A place in it is assigned: the rest of it is kept, so it is read too
+    local Mark mark;        // A field of the struct it holds is assigned
+    local List<int> marks;  // A method that changes it
+    local List<int> listed; // Only its count is read
+    local int passed;       // A function a view passes the box to reads it
+    local int handed;       // ...and one assigns it whole
+    local int lent;         // A function takes it as `mut`
+    local int rowed;        // A view reads it of each row of a query
+    local int rowSet;       // ...and assigns it
+    local int idle;         // No code names it: not listed
+}
+
+component Crate
+{
+    int weight;
+    local int idle;         // A component none of whose local fields are named isn't listed
+}
+
+singleton Board
+{
+    int total;
+    local int drawn;        // A singleton's, read and written
+    local int kept;         // ...and one a local handler reads when the board is forgotten
+}
+
+local singleton Screen
+{
+    int boxes;              // A local singleton's own fields are none of this: every one is this machine's
+}
+
+event(EarlySpawned) Setup(with Main)
+{
+    Spawn(Box);
+    Spawn(Crate);
+    Spawn(Kit.Lamp);
+}
+
+system Count(mut Board board, with Box)
+{
+    board.total += 1;
+}
+
+int Passed(Box box)
+{
+    return box.passed;
+}
+
+void Hand(mut Box box)
+{
+    box.handed = 3;
+}
+
+void Bump(mut int value)
+{
+    value += 1;
+}
+
+view Show(mut Box box, mut Screen screen)
+{
+    screen.boxes += box.seen;
+    box.shown = 1;
+    box.both = 2;
+    box.count += 1;
+    box.ticked++;
+    box.at.x = box.size;
+    box.mark.weight = 4;
+    box.marks.Add(5);
+    screen.boxes += box.listed.count + Passed(box);
+    Hand(box);
+    Bump(box.lent);
+}
+
+view Tell(Box box, mut Screen screen)
+{
+    screen.boxes += box.both;
+}
+
+view Rows(query (mut Box box) boxes, mut Screen screen, mut Board board)
+{
+    foreach (var row in boxes) {
+        screen.boxes += row.box.rowed;
+        row.box.rowSet = 6;
+    }
+    board.drawn = board.drawn + 1;
+}
+
+// Kit's own view writes `lit`; this file's code reads it: each is named for what it does
+view Lit(Kit.Lamp lamp, mut Screen screen)
+{
+    screen.boxes += lamp.lit;
+}
+
+local event(Forgotten) Forget(Board board, mut Screen screen)
+{
+    screen.boxes -= board.kept;
+}

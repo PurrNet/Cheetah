@@ -1,0 +1,23 @@
+{ "version": 1, "assembly": "Game",
+  "identities": [
+    { "name": "Fixed", "class": "Fixed", "file": "Fixed.cs", "line": 26, "transform": false,
+      "fields": [
+        { "name": "marks", "key": "marks", "kind": "state", "serialized": true, "shape": 3 },
+        { "name": "more", "key": "more", "kind": "state", "serialized": true, "shape": 4, "default": "[default, default]" },
+        { "name": "total", "key": "total", "kind": "state", "serialized": true, "shape": 1 }
+      ],
+      "requires": [],
+      "methods": [{ "purr": "Fixed_OnTick", "method": "OnTick", "kind": "simulate", "line": 32 }],
+      "commands": [] }
+  ],
+  "shapes": [
+    { "form": "struct", "type": "Mark", "fields": [{ "name": "n", "key": "n", "shape": 1 }, { "name": "label", "key": "label", "shape": 2 }] },
+    { "form": "number", "type": "int" },
+    { "form": "string", "type": "string" },
+    { "form": "array", "type": "Mark[2]", "element": 0, "length": 2 },
+    { "form": "list", "type": "List<Mark>", "element": 0 }
+  ],
+  "enums": [],
+  "classes": [
+    { "name": "Game", "class": "Game", "file": "Fixed.cs", "line": 48, "methods": [{ "purr": "Game_Setup", "method": "Setup", "kind": "on", "line": 51 }], "commands": [] }
+  ] }

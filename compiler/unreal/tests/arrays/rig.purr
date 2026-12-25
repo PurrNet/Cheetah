@@ -1,0 +1,6 @@
+// What a level would: two of them, one of which runs
+event(EarlySpawned) Rig(with Main)
+{
+    Spawn(ASimulatedActor, AShelf, Transform { localPosition = float3(1, 0, 0) });
+    Spawn(ASimulatedActor, AShelf, Transform { });
+}

@@ -1,0 +1,30 @@
+// Spawned on threads: what a system records on many threads is applied on the tick's own, once
+// they've joined, so the entities it makes are noted and sent Spawned on that one thread, in the order one thread's
+// run of the same tick gives
+
+singleton Log
+{
+    List<int> order; // Each shard's id, as its Spawned ran
+    int count;
+}
+
+component Spawner { int id; }
+component Shard { int id; }
+
+scene Main { }
+
+event(EarlySpawned) Setup(with Main)
+{
+    for (int i = 0; i < 256; i++) Spawn(Spawner { id = i });
+}
+
+system Split(Spawner spawner, Time time)
+{
+    if (time.tick < 4) Spawn(Shard { id = spawner.id * 10 + time.tick });
+}
+
+event(Spawned) Count(Shard shard, mut Log log)
+{
+    log.order.Add(shard.id);
+    log.count += 1;
+}

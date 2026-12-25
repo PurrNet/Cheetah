@@ -1,0 +1,7 @@
+// expect: 'Vertex' is a built-in name
+scene Main { }
+
+struct Vertex
+{
+    float2 at;
+}

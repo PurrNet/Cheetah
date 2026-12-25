@@ -1,0 +1,23 @@
+Burning_Flare (per entity): across threads
+Burning_Scorch (per entity): across threads
+Burning_Spread (per entity): across threads
+Health_Bleed (per entity): across threads
+Health_Burn (per entity): across threads
+Health_Check (per entity): across threads
+Health_Chill (per entity): on one thread: it edits Burning through its World, on entities with Health, and that is most of what its entities do
+Health_Expire (per entity): across threads
+Health_Mend (per entity): across threads
+Health_Quench (per entity): on one thread: it edits Burning through its World, on entities with Health, and that is most of what its entities do
+Health_Rest (per entity): across threads
+Health_Soak (per entity): across threads
+Health_Warn (per entity): across threads
+Mover_Grow (per entity): across threads
+Mover_Move (per entity): across threads
+Mover_Old (per entity): across threads
+Mover_Settle (per entity): across threads
+Mover_Turn (per entity): across threads
+Mover_Wrap (per entity): across threads
+Rules_Smolder (per entity): across threads: what its entities change of Clock is changed after them, in their order
+Rules_Wait (once)
+Spawner_Done (per entity): across threads
+Spawner_Make (per entity): across threads

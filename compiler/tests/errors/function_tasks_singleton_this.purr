@@ -1,0 +1,17 @@
+// expect: function_tasks_singleton_this.purr:5:23: error: 'Board' is a singleton, not a component, so its methods have no 'this'
+// expect: note: only a component's methods have one
+singleton Board
+{
+    void Go() { Later(this); }
+    int n;
+}
+async void Later(mut Board board)
+{
+    await Wait.Ticks(1);
+    board.n += 1;
+}
+system Tick(mut Board board, Time time)
+{
+    if (time.tick == 1) board.Go();
+}
+scene Main { }

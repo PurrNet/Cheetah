@@ -1,0 +1,52 @@
+// A game whose global names are its packages' too: a function Side and a
+// function Box, a component Wheel beside Shapes' (which Combat's code spawns),
+// and an event handler Shake beside Combat's function. Inside the packages
+// their own names win, and the game's code finds each of theirs by what it
+// uses it as.
+using Combat;
+using Shapes;
+
+singleton Seen
+{
+    int facing;
+    int side;
+    int shaken;
+    int boxes;
+    int spokes;
+}
+
+component Wheel
+{
+    float radius = 1;
+}
+
+int Side(int a, int b)
+{
+    return a + b;
+}
+
+void Box(mut Seen seen, int count)
+{
+    seen.boxes += count;
+}
+
+scene Main { }
+
+event(EarlySpawned) Shake(with Main)
+{
+    Crate(2);
+}
+
+command(int amount) Ping(mut Seen seen, PlayerID sender)
+{
+    seen.shaken += amount;
+}
+
+system Look(Shapes.Box box, Shapes.Wheel wheel, mut Seen seen)
+{
+    seen.spokes = wheel.spokes;
+    seen.facing = Combat.FacingOf(1);
+    seen.side = Side(3, 4);
+    seen.shaken = Shake(5); // Combat's function: the game's Shake is a handler, which nothing calls
+    Box(seen, int(box.size.x));
+}

@@ -1,0 +1,14 @@
+// expect: a case must be a constant, like 'case 3:'
+// expect: 'LIMIT' is made by build code, so a case can't use it
+int Three() { return 3; }
+const int LIMIT = Three();
+singleton Score { int value; }
+system Pick(mut Score score)
+{
+    switch (score.value)
+    {
+        case LIMIT: score.value = 0; break;
+        default: break;
+    }
+}
+scene Main { }

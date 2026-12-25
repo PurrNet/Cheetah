@@ -1,0 +1,3 @@
+// expect: a task's error needs a different type from its result, so 'is' can tell them apart
+local singleton State { LocalTask<int fails int> task; }
+scene Main;

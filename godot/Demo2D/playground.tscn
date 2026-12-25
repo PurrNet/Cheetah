@@ -1,0 +1,222 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://playground.gd" id="1_playground"]
+[ext_resource type="PackedScene" path="res://player.tscn" id="2_player"]
+[ext_resource type="Script" path="res://zone.gd" id="3_zone"]
+[ext_resource type="Script" path="res://level_view.gd" id="4_level"]
+[ext_resource type="Script" path="res://rope.gd" id="5_rope"]
+[ext_resource type="Script" path="res://hud.gd" id="6_hud"]
+
+[sub_resource type="PlaceholderTexture2D" id="blank"]
+size = Vector2(64, 64)
+
+[sub_resource type="TileSetAtlasSource" id="atlas"]
+texture = SubResource("blank")
+texture_region_size = Vector2i(64, 64)
+0:0/0 = 0
+0:0/0/physics_layer_0/polygon_0/points = PackedVector2Array(-32, -32, 32, -32, 32, 32, -32, 32)
+
+[sub_resource type="TileSet" id="tiles"]
+tile_size = Vector2i(64, 64)
+physics_layer_0/collision_layer = 1
+sources/0 = SubResource("atlas")
+
+[sub_resource type="RectangleShape2D" id="zone"]
+size = Vector2(128, 128)
+
+[sub_resource type="RectangleShape2D" id="crate"]
+size = Vector2(48, 48)
+
+[sub_resource type="RectangleShape2D" id="peg"]
+size = Vector2(8, 8)
+
+[sub_resource type="CircleShape2D" id="bob"]
+radius = 20.0
+
+[sub_resource type="RectangleShape2D" id="plank"]
+size = Vector2(128, 16)
+
+[sub_resource type="StyleBoxFlat" id="panel_style"]
+bg_color = Color(0, 0, 0, 0.55)
+content_margin_left = 12.0
+content_margin_top = 10.0
+content_margin_right = 12.0
+content_margin_bottom = 10.0
+corner_radius_top_left = 6
+corner_radius_top_right = 6
+corner_radius_bottom_right = 6
+corner_radius_bottom_left = 6
+
+[node name="Main" type="Node2D"]
+
+[node name="Camera" type="Camera2D" parent="."]
+position = Vector2(576, 324)
+
+[node name="Ground" type="TileMapLayer" parent="."]
+tile_map_data = PackedByteArray(0, 0, 0, 0, 8, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 9, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 8, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 9, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 0, 8, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 0, 9, 0, 0, 0, 0, 0, 0, 0, 0, 0, 3, 0, 8, 0, 0, 0, 0, 0, 0, 0, 0, 0, 3, 0, 9, 0, 0, 0, 0, 0, 0, 0, 0, 0, 4, 0, 8, 0, 0, 0, 0, 0, 0, 0, 0, 0, 4, 0, 9, 0, 0, 0, 0, 0, 0, 0, 0, 0, 5, 0, 8, 0, 0, 0, 0, 0, 0, 0, 0, 0, 5, 0, 9, 0, 0, 0, 0, 0, 0, 0, 0, 0, 6, 0, 8, 0, 0, 0, 0, 0, 0, 0, 0, 0, 6, 0, 9, 0, 0, 0, 0, 0, 0, 0, 0, 0, 7, 0, 8, 0, 0, 0, 0, 0, 0, 0, 0, 0, 7, 0, 9, 0, 0, 0, 0, 0, 0, 0, 0, 0, 8, 0, 8, 0, 0, 0, 0, 0, 0, 0, 0, 0, 8, 0, 9, 0, 0, 0, 0, 0, 0, 0, 0, 0, 9, 0, 8, 0, 0, 0, 0, 0, 0, 0, 0, 0, 9, 0, 9, 0, 0, 0, 0, 0, 0, 0, 0, 0, 10, 0, 8, 0, 0, 0, 0, 0, 0, 0, 0, 0, 10, 0, 9, 0, 0, 0, 0, 0, 0, 0, 0, 0, 11, 0, 8, 0, 0, 0, 0, 0, 0, 0, 0, 0, 11, 0, 9, 0, 0, 0, 0, 0, 0, 0, 0, 0, 12, 0, 8, 0, 0, 0, 0, 0, 0, 0, 0, 0, 12, 0, 9, 0, 0, 0, 0, 0, 0, 0, 0, 0, 13, 0, 8, 0, 0, 0, 0, 0, 0, 0, 0, 0, 13, 0, 9, 0, 0, 0, 0, 0, 0, 0, 0, 0, 14, 0, 8, 0, 0, 0, 0, 0, 0, 0, 0, 0, 14, 0, 9, 0, 0, 0, 0, 0, 0, 0, 0, 0, 15, 0, 8, 0, 0, 0, 0, 0, 0, 0, 0, 0, 15, 0, 9, 0, 0, 0, 0, 0, 0, 0, 0, 0, 16, 0, 8, 0, 0, 0, 0, 0, 0, 0, 0, 0, 16, 0, 9, 0, 0, 0, 0, 0, 0, 0, 0, 0, 17, 0, 8, 0, 0, 0, 0, 0, 0, 0, 0, 0, 17, 0, 9, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 17, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 3, 0, 0, 0, 0, 0, 0, 0, 0, 0, 17, 0, 3, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 4, 0, 0, 0, 0, 0, 0, 0, 0, 0, 17, 0, 4, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 5, 0, 0, 0, 0, 0, 0, 0, 0, 0, 17, 0, 5, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 6, 0, 0, 0, 0, 0, 0, 0, 0, 0, 17, 0, 6, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 7, 0, 0, 0, 0, 0, 0, 0, 0, 0, 17, 0, 7, 0, 0, 0, 0, 0, 0, 0, 0, 0, 5, 0, 5, 0, 0, 0, 0, 0, 0, 0, 0, 0, 6, 0, 5, 0, 0, 0, 0, 0, 0, 0, 0, 0, 7, 0, 5, 0, 0, 0, 0, 0, 0, 0, 0, 0)
+tile_set = SubResource("tiles")
+
+[node name="LevelView" type="Node2D" parent="." node_paths=PackedStringArray("layer")]
+script = ExtResource("4_level")
+layer = NodePath("../Ground")
+
+[node name="Playground" type="AnimatableBody2D" parent="."]
+collision_layer = 0
+collision_mask = 0
+script = ExtResource("1_playground")
+player_scene = ExtResource("2_player")
+
+[node name="Shape" type="CollisionShape2D" parent="Playground"]
+shape = SubResource("peg")
+
+[node name="Zone" type="Area2D" parent="."]
+position = Vector2(704, 448)
+script = ExtResource("3_zone")
+
+[node name="Shape" type="CollisionShape2D" parent="Zone"]
+shape = SubResource("zone")
+
+[node name="Look" type="Polygon2D" parent="Zone"]
+color = Color(0.3, 0.8, 1, 0.2)
+polygon = PackedVector2Array(-64, -64, 64, -64, 64, 64, -64, 64)
+
+[node name="Crate" type="RigidBody2D" parent="."]
+position = Vector2(704, 200)
+
+[node name="Shape" type="CollisionShape2D" parent="Crate"]
+shape = SubResource("crate")
+
+[node name="Look" type="Polygon2D" parent="Crate"]
+color = Color(0.62, 0.43, 0.24, 1)
+polygon = PackedVector2Array(-24, -24, 24, -24, 24, 24, -24, 24)
+
+[node name="Anchor" type="StaticBody2D" parent="."]
+position = Vector2(880, 260)
+collision_layer = 0
+collision_mask = 0
+
+[node name="Shape" type="CollisionShape2D" parent="Anchor"]
+shape = SubResource("peg")
+
+[node name="Look" type="Polygon2D" parent="Anchor"]
+color = Color(0.85, 0.85, 0.9, 1)
+polygon = PackedVector2Array(-6, -6, 6, -6, 6, 6, -6, 6)
+
+[node name="Bob" type="RigidBody2D" parent="."]
+position = Vector2(700, 260)
+
+[node name="Shape" type="CollisionShape2D" parent="Bob"]
+shape = SubResource("bob")
+
+[node name="Look" type="Polygon2D" parent="Bob"]
+color = Color(0.95, 0.95, 0.95, 1)
+polygon = PackedVector2Array(20, 0, 14, 14, 0, 20, -14, 14, -20, 0, -14, -14, 0, -20, 14, -14)
+
+[node name="Pin" type="PinJoint2D" parent="."]
+position = Vector2(880, 260)
+node_a = NodePath("../Anchor")
+node_b = NodePath("../Bob")
+
+[node name="Rope" type="Line2D" parent="." node_paths=PackedStringArray("from", "to")]
+width = 3.0
+default_color = Color(0.85, 0.85, 0.9, 1)
+script = ExtResource("5_rope")
+from = NodePath("../Anchor")
+to = NodePath("../Bob")
+
+[node name="Hook" type="StaticBody2D" parent="."]
+position = Vector2(240, 220)
+collision_layer = 0
+collision_mask = 0
+
+[node name="Shape" type="CollisionShape2D" parent="Hook"]
+shape = SubResource("peg")
+
+[node name="Look" type="Polygon2D" parent="Hook"]
+color = Color(0.85, 0.85, 0.9, 1)
+polygon = PackedVector2Array(-6, -6, 6, -6, 6, 6, -6, 6)
+
+[node name="Weight" type="RigidBody2D" parent="."]
+position = Vector2(240, 420)
+mass = 2.0
+lock_rotation = true
+
+[node name="Shape" type="CollisionShape2D" parent="Weight"]
+shape = SubResource("plank")
+
+[node name="Look" type="Polygon2D" parent="Weight"]
+color = Color(0.45, 0.32, 0.2, 1)
+polygon = PackedVector2Array(-64, -8, 64, -8, 64, 8, -64, 8)
+
+[node name="Spring" type="DampedSpringJoint2D" parent="."]
+position = Vector2(240, 220)
+node_a = NodePath("../Hook")
+node_b = NodePath("../Weight")
+length = 200.0
+rest_length = 200.0
+stiffness = 40.0
+damping = 1.0
+
+[node name="Coil" type="Line2D" parent="." node_paths=PackedStringArray("from", "to")]
+width = 3.0
+default_color = Color(0.3, 0.8, 1, 1)
+script = ExtResource("5_rope")
+from = NodePath("../Hook")
+to = NodePath("../Weight")
+
+[node name="Hud" type="CanvasLayer" parent="."]
+script = ExtResource("6_hud")
+
+[node name="Panel" type="PanelContainer" parent="Hud"]
+offset_left = 12.0
+offset_top = 12.0
+offset_right = 372.0
+offset_bottom = 200.0
+theme_override_styles/panel = SubResource("panel_style")
+
+[node name="Box" type="VBoxContainer" parent="Hud/Panel"]
+layout_mode = 2
+
+[node name="Status" type="Label" parent="Hud/Panel/Box"]
+layout_mode = 2
+autowrap_mode = 3
+text = "starting"
+
+[node name="Scores" type="Label" parent="Hud/Panel/Box"]
+layout_mode = 2
+
+[node name="Buttons" type="HBoxContainer" parent="Hud/Panel/Box"]
+layout_mode = 2
+
+[node name="Restart" type="Button" parent="Hud/Panel/Box/Buttons"]
+layout_mode = 2
+focus_mode = 0
+text = "Restart"
+
+[node name="Open" type="Button" parent="Hud/Panel/Box/Buttons"]
+layout_mode = 2
+focus_mode = 0
+text = "Open to others"
+
+[node name="Leave" type="Button" parent="Hud/Panel/Box/Buttons"]
+layout_mode = 2
+focus_mode = 0
+text = "Leave"
+
+[node name="Row" type="HBoxContainer" parent="Hud/Panel/Box"]
+layout_mode = 2
+
+[node name="Address" type="LineEdit" parent="Hud/Panel/Box/Row"]
+layout_mode = 2
+size_flags_horizontal = 3
+text = "127.0.0.1:7777"
+
+[node name="Connect" type="Button" parent="Hud/Panel/Box/Row"]
+layout_mode = 2
+focus_mode = 0
+text = "Connect"
+
+[node name="Help" type="Label" parent="Hud/Panel/Box"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 12
+text = "A/D or arrows to run, Space, W or Up to jump"

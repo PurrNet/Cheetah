@@ -1,0 +1,6 @@
+16:2 has only a getter
+17:2 `hit` takes 1 to 2 arguments
+21:3 on 2 values and this pattern has 1
+26:3 match [a, b]
+29:3 [1, var next]
+42:11 var next_to

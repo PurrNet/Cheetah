@@ -1,0 +1,9 @@
+// expect: a task can't use 'GetPrevious', because it goes on after the tick's changes are done
+// expect: read it in the system or handler that starts the task, and pass the value on
+component Health { int value; }
+scene Main { }
+async void Compare(Entity target, World world)
+{
+    await Wait.Ticks(1);
+    var before = world.GetPrevious<Health>(target).value;
+}

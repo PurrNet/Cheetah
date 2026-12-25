@@ -1,0 +1,15 @@
+// expect: a field can't be List<Tail>: its array has more than 4096 elements, too many to copy
+struct Tail
+{
+    int at;
+    float[96000] line;
+}
+
+struct Bank
+{
+    List<Tail> tails;
+}
+
+scene Main
+{
+}

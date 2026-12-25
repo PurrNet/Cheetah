@@ -1,0 +1,7 @@
+namespace Combat.Rules;
+
+enum Zone { Near = 1, Far }
+struct Mark { Zone zone = Zone.Far; int2 at; }
+
+// Where a hit lands
+Mark Place(Mark last, int step = Math.Max(1, 2)) { return Mark { zone = last.zone, at = last.at + step }; }

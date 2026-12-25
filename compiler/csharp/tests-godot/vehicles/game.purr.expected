@@ -1,0 +1,263 @@
+settings
+{
+    title = "Vehicles";
+    tickRate = 60;
+}
+
+scene Main { }
+
+component Car
+{
+    Entity FrontLeft;
+    Entity FrontRight;
+    List<Entity> Rear;
+    float Power = 1500.0;
+    float Slip;
+    float Turns;
+    float Low;
+    bool Off;
+    Entity On;
+}
+
+event(EarlySpawned) Car_Setup(with Main)
+{
+    Spawn(Car { Power = 900.0 }, Box3D.Body, Vehicles.Vehicle);
+    Spawn(Truck, Machine, Box3D.Body, Vehicles.Vehicle);
+    Spawn(Marshal);
+}
+
+event(Spawned) Car_Fit(Vehicles.Vehicle vehicle, Car car, mut World world)
+{
+    GodotWheelWheelRadius(world, car.FrontLeft, 0.35);
+    GodotWheelSuspensionStiffnessMultiply(world, car.FrontRight, 1.5);
+    foreach (var wheel in car.Rear) GodotWheelUseAsTractionByCar(world, wheel, this, vehicle, true);
+}
+
+[Tick]
+system Car_Drive(mut Box3D.Body body, mut Vehicles.Vehicle vehicle, mut Car car, mut World world)
+{
+    Vehicles.SetEngineForce(vehicle, car.Power);
+    Vehicles.SetSteering(vehicle, UnityMathfMoveTowards(vehicle.steering, 0.4, 0.02));
+    Vehicles.SetBrake(vehicle, 0.0);
+    Vehicles.SetEngineForce(vehicle, vehicle.engineForce * (0.5));
+    if (car.Off) Vehicles.SetBrake(vehicle, vehicle.brake + (2.0));
+    GodotWheelBrakeByCar(world, car.FrontLeft, this, vehicle, 3.0);
+    GodotWheelBrakeAddByCar(world, car.FrontLeft, this, vehicle, 1.0);
+    GodotWheelBrakeByCar(world, car.FrontLeft, this, vehicle, 3.0);
+    car.Slip = 3.0;
+    GodotWheelEngineForceByCar(world, car.Rear[0], this, vehicle, Vehicles.EngineForceOf(world, car.FrontLeft, this, vehicle) + vehicle.engineForce);
+    car.Off = !world.Get<Box3D.Wheel>(car.FrontLeft).grounded || Vehicles.GripOf(world.Get<Box3D.Wheel>(car.FrontLeft)) < 0.5;
+    car.Turns = Vehicles.RpmOf(world.Get<Box3D.Wheel>(car.FrontRight));
+    if (world.Get<Box3D.Wheel>(car.FrontLeft).grounded)
+    {
+        car.On = Vehicles.GroundOf(world, car.FrontLeft);
+        car.Low = world.Get<Box3D.Wheel>(car.FrontLeft).point.y + world.Get<Box3D.Wheel>(car.FrontLeft).normal.y;
+    }
+    car.Low = GodotWheelPosition(world, car.FrontLeft).y + GodotWheelGlobalPosition(world, car.FrontLeft).y + Godot.Euler(GodotWheelTurn(world, car.FrontLeft)).x + Godot.Euler(GodotWheelGlobalTurn(world, car.FrontLeft)).x;
+    if (Entity<Car>(world.Get<Box3D.Part>(car.FrontLeft).of) == this && world.Get<Vehicles.VehicleWheel>(car.FrontLeft).steers && world.Get<Vehicles.VehicleWheel>(car.FrontLeft).frictionSlip > 1.0) Car_Stop(vehicle, world, this, car.FrontLeft);
+    body.impulse += float3(0, 1, 0);
+}
+
+[Each]
+event(PlayerLeft) Car_LetGo(mut Vehicles.Vehicle vehicle, Car car, mut World world)
+{
+    Vehicles.SetEngineForce(vehicle, 0.0);
+    GodotWheelEngineForceByCar(world, car.FrontLeft, this, vehicle, 5.0);
+}
+
+component Machine { }
+
+[Tick]
+system Truck_Tick(mut Vehicles.Vehicle vehicle, with Machine, with Truck)
+{
+    Truck_Work(vehicle);
+}
+
+component Marshal
+{
+    Entity<Car> Pace;
+    Entity Parked;
+    float Slowest;
+}
+
+[Tick]
+system Marshal_Step(mut Marshal marshal, query (Car car) everyCar, mut World world)
+{
+    if (!world.Has<Car>(marshal.Pace)) return;
+    GodotCarEngineForce(world, marshal.Pace, 200.0);
+    GodotCarSteeringSubtract(world, marshal.Pace, 0.1);
+    GodotWheelBrake(world, world.Get<Car>(marshal.Pace).FrontLeft, world.Get<Vehicles.Vehicle>(marshal.Pace).brake + 2.0);
+    GodotWheelSuspensionStiffness(world, world.Get<Car>(marshal.Pace).Rear[0], 60.0);
+    var PaceFrontRight = world.Get<Car>(marshal.Pace).FrontRight;
+    world.Edit<Vehicles.Vehicle>(marshal.Pace, PaceVehiclesVehicle)
+    {
+        Car_Stop(PaceVehiclesVehicle, world, marshal.Pace, PaceFrontRight);
+    }
+    GodotCarBrake(world, marshal.Parked, 10.0);
+    marshal.Slowest = world.Get<Vehicles.Vehicle>(marshal.Parked).engineForce;
+    if (marshal.Slowest > 100.0)
+    {
+        Spawn(GodotScene0_Car(), Box3D.Body { position = float3(5, 1, 0), rotation = GodotScene0__rotation() }, Vehicles.Vehicle, GodotScene { scene = 0 });
+    }
+    foreach (var car in everyCar)
+    {
+        GodotCarBrake(world, car.entity, 5.0);
+        marshal.Slowest = Math.Min(marshal.Slowest, Math.Length(world.Get<Box3D.Body>(car.entity).velocity));
+        if (world.Has<Vehicles.Vehicle>(car.car.On) || world.Has<Vehicles.VehicleWheel>(car.car.On)) marshal.Slowest = 0.0;
+    }
+}
+
+[Tick]
+system Marshal_Coast(mut Vehicles.Vehicle vehicle, Car car, Time time, mut World world)
+{
+    Vehicles.SetEngineForce(vehicle, vehicle.engineForce - (10.0 * time.delta));
+    GodotWheelSteeringByCar(world, car.FrontLeft, this, vehicle, 0.1);
+    GodotWheelWheelFrictionSlip(world, car.FrontLeft, 2.0);
+}
+
+component Truck { }
+
+void Car_Stop(mut Vehicles.Vehicle vehicle, mut World world, Entity self, Entity wheel)
+{
+    mut Entity wheel2 = wheel;
+    GodotWheelBrakeByCar(world, wheel2, self, vehicle, 20.0);
+    Vehicles.SetBrake(vehicle, 1.0);
+}
+
+void Truck_Work(mut Vehicles.Vehicle vehicle)
+{
+    Vehicles.SetEngineForce(vehicle, 400.0);
+}
+
+// Godot's Brake of a VehicleBody3D
+void GodotCarBrake(mut World world, Entity car, float value)
+{
+    world.Edit<Vehicles.Vehicle>(car, edited) { Vehicles.SetBrake(edited, value); }
+}
+
+// Godot's EngineForce of a VehicleBody3D
+void GodotCarEngineForce(mut World world, Entity car, float value)
+{
+    world.Edit<Vehicles.Vehicle>(car, edited) { Vehicles.SetEngineForce(edited, value); }
+}
+
+// Godot's Steering of a VehicleBody3D
+void GodotCarSteeringSubtract(mut World world, Entity car, float value)
+{
+    world.Edit<Vehicles.Vehicle>(car, edited) { Vehicles.SetSteering(edited, edited.steering - value); }
+}
+
+Car GodotScene0_Car() { return Car { }; } // @scene 0 Car
+
+quaternion GodotScene0__rotation() { return quaternion.identity; } // @scene 0 @rotation quaternion
+
+// Godot's Brake of a VehicleWheel3D
+void GodotWheelBrake(mut World world, Entity wheel, float value)
+{
+    var of = Vehicles.CarOf(world, wheel);
+    world.Edit<Vehicles.VehicleWheel>(wheel, edited) { Vehicles.SetBrake(edited, of, value); }
+}
+
+// Godot's Brake of a VehicleWheel3D, set by its car's code: `held` is what that has said of the car so far
+void GodotWheelBrakeAddByCar(mut World world, Entity wheel, Entity car, Vehicles.Vehicle held, float value)
+{
+    var of = Vehicles.CarOf(world, wheel, car, held);
+    float to = Vehicles.BrakeOf(world, wheel, car, held) + value;
+    world.Edit<Vehicles.VehicleWheel>(wheel, edited) { Vehicles.SetBrake(edited, of, to); }
+}
+
+// Godot's Brake of a VehicleWheel3D, set by its car's code: `held` is what that has said of the car so far
+void GodotWheelBrakeByCar(mut World world, Entity wheel, Entity car, Vehicles.Vehicle held, float value)
+{
+    var of = Vehicles.CarOf(world, wheel, car, held);
+    world.Edit<Vehicles.VehicleWheel>(wheel, edited) { Vehicles.SetBrake(edited, of, value); }
+}
+
+// Godot's EngineForce of a VehicleWheel3D, set by its car's code: `held` is what that has said of the car so far
+void GodotWheelEngineForceByCar(mut World world, Entity wheel, Entity car, Vehicles.Vehicle held, float value)
+{
+    var of = Vehicles.CarOf(world, wheel, car, held);
+    world.Edit<Vehicles.VehicleWheel>(wheel, edited) { Vehicles.SetEngineForce(edited, of, value); }
+}
+
+// A VehicleWheel3D's GlobalPosition: where its suspension has it, in the world
+float3 GodotWheelGlobalPosition(World world, Entity wheel)
+{
+    if (Vehicles.PoseOf(world, wheel, out var at, out _)) return at;
+    return default;
+}
+
+// A VehicleWheel3D's turn, steered and rolled, in the world
+quaternion GodotWheelGlobalTurn(World world, Entity wheel)
+{
+    if (Vehicles.PoseOf(world, wheel, out _, out var turned)) return turned;
+    return quaternion.identity;
+}
+
+// A VehicleWheel3D's Position: where its suspension has it, on its car
+float3 GodotWheelPosition(World world, Entity wheel)
+{
+    if (Vehicles.PoseOnCar(world, wheel, out var at, out _)) return at;
+    return default;
+}
+
+// Godot's Steering of a VehicleWheel3D, set by its car's code: `held` is what that has said of the car so far
+void GodotWheelSteeringByCar(mut World world, Entity wheel, Entity car, Vehicles.Vehicle held, float value)
+{
+    var of = Vehicles.CarOf(world, wheel, car, held);
+    world.Edit<Vehicles.VehicleWheel>(wheel, edited) { Vehicles.SetSteering(edited, of, value); }
+}
+
+// Godot's SuspensionStiffness of a VehicleWheel3D
+void GodotWheelSuspensionStiffness(mut World world, Entity wheel, float value)
+{
+    world.Edit<Vehicles.VehicleWheel>(wheel, edited) { edited.stiffness = value; }
+}
+
+// Godot's SuspensionStiffness of a VehicleWheel3D
+void GodotWheelSuspensionStiffnessMultiply(mut World world, Entity wheel, float value)
+{
+    world.Edit<Vehicles.VehicleWheel>(wheel, edited) { edited.stiffness *= value; }
+}
+
+// A VehicleWheel3D's turn, steered and rolled, on its car
+quaternion GodotWheelTurn(World world, Entity wheel)
+{
+    if (Vehicles.PoseOnCar(world, wheel, out _, out var turned)) return turned;
+    return quaternion.identity;
+}
+
+// Godot's UseAsTraction of a VehicleWheel3D, set by its car's code: `held` is what that has said of the car so far
+void GodotWheelUseAsTractionByCar(mut World world, Entity wheel, Entity car, Vehicles.Vehicle held, bool value)
+{
+    var of = Vehicles.CarOf(world, wheel, car, held);
+    world.Edit<Vehicles.VehicleWheel>(wheel, edited) { Vehicles.SetDrives(edited, of, value); }
+}
+
+// Godot's WheelFrictionSlip of a VehicleWheel3D
+void GodotWheelWheelFrictionSlip(mut World world, Entity wheel, float value)
+{
+    world.Edit<Vehicles.VehicleWheel>(wheel, edited) { edited.frictionSlip = value; }
+}
+
+// Godot's WheelRadius of a VehicleWheel3D
+void GodotWheelWheelRadius(mut World world, Entity wheel, float value)
+{
+    world.Edit<Vehicles.VehicleWheel>(wheel, edited) { edited.radius = value; }
+}
+
+// Unity's Mathf.MoveTowards: current moved toward target by at most maxDelta.
+float UnityMathfMoveTowards(float current, float target, float maxDelta)
+{
+    if (Math.Abs(target - current) <= maxDelta) return target;
+    return current + UnityMathfSign(target - current) * maxDelta;
+}
+
+// Unity's Mathf.Sign: 1 for zero too.
+float UnityMathfSign(float value)
+{
+    return value >= 0 ? 1.0 : -1.0;
+}
+
+// Which PackedScene an instantiated simulated node stands for (synced by PurrRunner)
+component GodotScene { int scene; }

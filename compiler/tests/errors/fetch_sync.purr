@@ -1,0 +1,3 @@
+// expect: '!' unwraps a result, and this is LocalTask<List<byte> fails IOError>. Await the task first
+local scene Main { }
+local event(EarlySpawned) Setup(with Main) { var bytes = Web.Fetch("http://example.com/file")!; }

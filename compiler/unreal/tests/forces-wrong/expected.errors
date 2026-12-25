@@ -1,0 +1,9 @@
+Pushed.h:17:9: error: PUE0005: it takes 4 to 5 values, not 3
+   17 | 		Body->AddRadialImpulse(GetActorLocation(), 400, 2000);
+      | 		      ^
+Pushed.h:18:65: error: PUE0005: write RIF_Constant or RIF_Linear here: as strong everywhere in the radius, or less the farther away
+   18 | 		Body->AddRadialImpulse(GetActorLocation(), 400, 2000, bSpeeds ? RIF_Linear : RIF_Constant);
+      | 		                                                              ^
+Pushed.h:19:9: error: PUE0005: it takes 2 values, not 1
+   19 | 		Body->AddForceAtLocation(FVector(0, 0, 100));
+      | 		      ^

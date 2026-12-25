@@ -1,0 +1,7 @@
+// expect: an 'out' parameter can't have a default
+scene Main { }
+bool TryHalf(int value, out int half = 0)
+{
+    half = value / 2;
+    return value % 2 == 0;
+}

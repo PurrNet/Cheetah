@@ -1,0 +1,6 @@
+// expect: [Snap] does nothing on an input
+input Controls
+{
+    [Snap] float2 move;
+}
+scene Main { }

@@ -1,0 +1,2 @@
+// expect: the program has no entry point
+component TestTransform { float3 position; }

@@ -1,0 +1,11 @@
+// What a Unity project's bake would add to compiler/csharp/tests/identity-handed-entity, whose folder has no assets
+// and no scene: a Recipe asset, and a second Station that has it, handed a pouch of 7. The Station hands the pouch
+// to the Recipe's method each tick.
+
+data Recipe Basic { name = "Basic", cost = 2 }
+
+event(EarlySpawned) Baked(with Main)
+{
+    var pouch = Spawn(Bag { count = 7 });
+    Spawn(Station { bag = pouch, recipe = Recipe.Basic });
+}

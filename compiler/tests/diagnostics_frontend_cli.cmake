@@ -1,0 +1,35 @@
+# Purrc's argument and file errors identify the failure and a way to proceed.
+file(MAKE_DIRECTORY "${OUT}")
+set(source "${OUT}/game.purr")
+file(WRITE "${source}" "scene Main { }\n")
+
+function(expect expected_result expected)
+    execute_process(COMMAND "${PURRC}" ${ARGN}
+        RESULT_VARIABLE result OUTPUT_VARIABLE stdout ERROR_VARIABLE stderr)
+    if(NOT result EQUAL expected_result)
+        message(FATAL_ERROR "expected exit ${expected_result}, got ${result}:\n${stdout}${stderr}")
+    endif()
+    if("${stdout}${stderr}" MATCHES "AddressSanitizer|UndefinedBehaviorSanitizer|runtime error:")
+        message(FATAL_ERROR "a sanitizer's report:\n${stdout}${stderr}")
+    endif()
+    string(FIND "${stderr}" "${expected}" found)
+    if(found EQUAL -1)
+        message(FATAL_ERROR "expected '${expected}':\n${stdout}${stderr}")
+    endif()
+endfunction()
+
+expect(2 "unknown option '--scheduel'; the options are listed below" "${source}" --scheduel)
+expect(2 "'-o' needs a value after it" "${source}" -o)
+expect(2 "'--define' needs a value after it" "${source}" --define)
+expect(2 "'--scene' can be given only once" "${source}" --scene Main --scene Main)
+expect(2 "'--depfile' can be given only once" "${source}" --depfile one.d --depfile two.d)
+expect(2 "no source files; pass .purr files" -o "${OUT}")
+expect(2 "no output folder; pass '-o <output-dir>'" "${source}")
+expect(2 "--depfile needs '-o <output-dir>'" "${source}" --schedule --depfile "${OUT}/game.d")
+expect(2 "can't read the file list '${OUT}/missing.list'" "@${OUT}/missing.list")
+expect(1 "can't read source file '${OUT}/missing.purr'; check that it exists and is readable" "${OUT}/missing.purr" --schedule)
+expect(1 "can't read '${OUT}/missing.json'; --measured takes the report `purr run --profile <report.json>` writes"
+    "${source}" --schedule --measured "${OUT}/missing.json")
+expect(1 "no measured systems in '${source}'; --measured takes the report" "${source}" --schedule --measured "${source}")
+expect(1 "can't write dependency file '${OUT}/missing-parent/game.d'; check its folder exists and is writable"
+    "${source}" -o "${OUT}" --depfile "${OUT}/missing-parent/game.d")

@@ -1,0 +1,3 @@
+// expect: a worker's parameter can't be named 'priority': calls use 'priority:' to set the worker's priority
+local worker int Build(int priority) { return priority; }
+scene Main;

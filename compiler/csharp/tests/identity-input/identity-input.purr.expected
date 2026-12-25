@@ -1,0 +1,562 @@
+settings
+{
+    title = "Input";
+    tickRate = 30;
+    maxPlayers = 2;
+}
+
+component Keys
+{
+    int letters;
+    int digits;
+    int others;
+    int functions;
+    int keypad;
+    int buttons;
+    int named;
+}
+
+[Tick]
+system Keys_OnTick(mut Keys keys, Devices devices)
+{
+    keys.letters = 0;
+    if (devices.keyboard.a.pressed) keys.letters++;
+    if (devices.keyboard.b.pressed) keys.letters++;
+    if (devices.keyboard.c.pressed) keys.letters++;
+    if (devices.keyboard.d.pressed) keys.letters++;
+    if (devices.keyboard.e.pressed) keys.letters++;
+    if (devices.keyboard.f.pressed) keys.letters++;
+    if (devices.keyboard.g.pressed) keys.letters++;
+    if (devices.keyboard.h.pressed) keys.letters++;
+    if (devices.keyboard.i.pressed) keys.letters++;
+    if (devices.keyboard.j.pressed) keys.letters++;
+    if (devices.keyboard.k.pressed) keys.letters++;
+    if (devices.keyboard.l.pressed) keys.letters++;
+    if (devices.keyboard.m.pressed) keys.letters++;
+    if (devices.keyboard.n.pressed) keys.letters++;
+    if (devices.keyboard.o.pressed) keys.letters++;
+    if (devices.keyboard.p.pressed) keys.letters++;
+    if (devices.keyboard.q.pressed) keys.letters++;
+    if (devices.keyboard.r.pressed) keys.letters++;
+    if (devices.keyboard.s.pressed) keys.letters++;
+    if (devices.keyboard.t.pressed) keys.letters++;
+    if (devices.keyboard.u.pressed) keys.letters++;
+    if (devices.keyboard.v.pressed) keys.letters++;
+    if (devices.keyboard.w.pressed) keys.letters++;
+    if (devices.keyboard.x.pressed) keys.letters++;
+    if (devices.keyboard.y.pressed) keys.letters++;
+    if (devices.keyboard.z.pressed) keys.letters++;
+    keys.digits = 0;
+    if (devices.keyboard.digit0.pressed) keys.digits++;
+    if (devices.keyboard.digit1.pressed) keys.digits++;
+    if (devices.keyboard.digit2.pressed) keys.digits++;
+    if (devices.keyboard.digit3.pressed) keys.digits++;
+    if (devices.keyboard.digit4.pressed) keys.digits++;
+    if (devices.keyboard.digit5.pressed) keys.digits++;
+    if (devices.keyboard.digit6.pressed) keys.digits++;
+    if (devices.keyboard.digit7.pressed) keys.digits++;
+    if (devices.keyboard.digit8.pressed) keys.digits++;
+    if (devices.keyboard.digit9.pressed) keys.digits++;
+    keys.others = 0;
+    if (devices.keyboard.space.pressed) keys.others++;
+    if (devices.keyboard.enter.pressed) keys.others++;
+    if (devices.keyboard.escape.pressed) keys.others++;
+    if (devices.keyboard.tab.pressed) keys.others++;
+    if (devices.keyboard.backspace.pressed) keys.others++;
+    if (devices.keyboard.insert.pressed) keys.others++;
+    if (devices.keyboard.delete.pressed) keys.others++;
+    if (devices.keyboard.home.pressed) keys.others++;
+    if (devices.keyboard.end.pressed) keys.others++;
+    if (devices.keyboard.pageUp.pressed) keys.others++;
+    if (devices.keyboard.pageDown.pressed) keys.others++;
+    if (devices.keyboard.upArrow.pressed) keys.others++;
+    if (devices.keyboard.downArrow.pressed) keys.others++;
+    if (devices.keyboard.leftArrow.pressed) keys.others++;
+    if (devices.keyboard.rightArrow.pressed) keys.others++;
+    if (devices.keyboard.leftShift.pressed) keys.others++;
+    if (devices.keyboard.rightShift.pressed) keys.others++;
+    if (devices.keyboard.leftCtrl.pressed) keys.others++;
+    if (devices.keyboard.rightCtrl.pressed) keys.others++;
+    if (devices.keyboard.leftAlt.pressed) keys.others++;
+    if (devices.keyboard.rightAlt.pressed) keys.others++;
+    if (devices.keyboard.capsLock.pressed) keys.others++;
+    if (devices.keyboard.minus.pressed) keys.others++;
+    if (devices.keyboard.equals.pressed) keys.others++;
+    if (devices.keyboard.leftBracket.pressed) keys.others++;
+    if (devices.keyboard.rightBracket.pressed) keys.others++;
+    if (devices.keyboard.backslash.pressed) keys.others++;
+    if (devices.keyboard.semicolon.pressed) keys.others++;
+    if (devices.keyboard.quote.pressed) keys.others++;
+    if (devices.keyboard.comma.pressed) keys.others++;
+    if (devices.keyboard.period.pressed) keys.others++;
+    if (devices.keyboard.slash.pressed) keys.others++;
+    if (devices.keyboard.backquote.pressed) keys.others++;
+    keys.functions = 0;
+    if (devices.keyboard.f1.pressed) keys.functions++;
+    if (devices.keyboard.f2.pressed) keys.functions++;
+    if (devices.keyboard.f3.pressed) keys.functions++;
+    if (devices.keyboard.f4.pressed) keys.functions++;
+    if (devices.keyboard.f5.pressed) keys.functions++;
+    if (devices.keyboard.f6.pressed) keys.functions++;
+    if (devices.keyboard.f7.pressed) keys.functions++;
+    if (devices.keyboard.f8.pressed) keys.functions++;
+    if (devices.keyboard.f9.pressed) keys.functions++;
+    if (devices.keyboard.f10.pressed) keys.functions++;
+    if (devices.keyboard.f11.pressed) keys.functions++;
+    if (devices.keyboard.f12.pressed) keys.functions++;
+    keys.keypad = 0;
+    if (devices.keyboard.numpad0.pressed) keys.keypad++;
+    if (devices.keyboard.numpad1.pressed) keys.keypad++;
+    if (devices.keyboard.numpad2.pressed) keys.keypad++;
+    if (devices.keyboard.numpad3.pressed) keys.keypad++;
+    if (devices.keyboard.numpad4.pressed) keys.keypad++;
+    if (devices.keyboard.numpad5.pressed) keys.keypad++;
+    if (devices.keyboard.numpad6.pressed) keys.keypad++;
+    if (devices.keyboard.numpad7.pressed) keys.keypad++;
+    if (devices.keyboard.numpad8.pressed) keys.keypad++;
+    if (devices.keyboard.numpad9.pressed) keys.keypad++;
+    if (devices.keyboard.numpadEnter.pressed) keys.keypad++;
+    if (devices.keyboard.numpadPlus.pressed) keys.keypad++;
+    if (devices.keyboard.numpadMinus.pressed) keys.keypad++;
+    if (devices.keyboard.numpadMultiply.pressed) keys.keypad++;
+    if (devices.keyboard.numpadDivide.pressed) keys.keypad++;
+    if (devices.keyboard.numpadPeriod.pressed) keys.keypad++;
+    keys.buttons = 0;
+    if (devices.mouse.left.pressed) keys.buttons++;
+    if (devices.mouse.right.pressed) keys.buttons++;
+    if (devices.mouse.middle.pressed) keys.buttons++;
+    if (devices.mouse.back.pressed) keys.buttons++;
+    if (devices.mouse.forward.pressed) keys.buttons++;
+    if (devices.gamepad.buttonSouth.pressed) keys.buttons++;
+    if (devices.gamepad.buttonEast.pressed) keys.buttons++;
+    if (devices.gamepad.buttonWest.pressed) keys.buttons++;
+    if (devices.gamepad.buttonNorth.pressed) keys.buttons++;
+    if (devices.gamepad.leftShoulder.pressed) keys.buttons++;
+    if (devices.gamepad.rightShoulder.pressed) keys.buttons++;
+    if (devices.gamepad.select.pressed) keys.buttons++;
+    if (devices.gamepad.start.pressed) keys.buttons++;
+    if (devices.gamepad.leftStickButton.pressed) keys.buttons++;
+    if (devices.gamepad.rightStickButton.pressed) keys.buttons++;
+    keys.named = 0;
+    if (devices.keyboard.a.pressed) keys.named++;
+    if (devices.keyboard.digit1.pressed) keys.named++;
+    if (devices.keyboard.numpad1.pressed) keys.named++;
+    if (devices.keyboard.numpadPlus.pressed) keys.named++;
+    if (devices.keyboard.numpadMinus.pressed) keys.named++;
+    if (devices.keyboard.numpadMultiply.pressed) keys.named++;
+    if (devices.keyboard.numpadDivide.pressed) keys.named++;
+    if (devices.keyboard.numpadPeriod.pressed) keys.named++;
+    if (devices.keyboard.space.pressed) keys.named++;
+    if (devices.keyboard.enter.pressed) keys.named++;
+    if (devices.keyboard.numpadEnter.pressed) keys.named++;
+    if (devices.keyboard.escape.pressed) keys.named++;
+    if (devices.keyboard.tab.pressed) keys.named++;
+    if (devices.keyboard.backspace.pressed) keys.named++;
+    if (devices.keyboard.delete.pressed) keys.named++;
+    if (devices.keyboard.insert.pressed) keys.named++;
+    if (devices.keyboard.home.pressed) keys.named++;
+    if (devices.keyboard.end.pressed) keys.named++;
+    if (devices.keyboard.pageUp.pressed) keys.named++;
+    if (devices.keyboard.pageDown.pressed) keys.named++;
+    if (devices.keyboard.upArrow.pressed) keys.named++;
+    if (devices.keyboard.downArrow.pressed) keys.named++;
+    if (devices.keyboard.leftArrow.pressed) keys.named++;
+    if (devices.keyboard.rightArrow.pressed) keys.named++;
+    if (devices.keyboard.leftShift.pressed) keys.named++;
+    if (devices.keyboard.rightShift.pressed) keys.named++;
+    if (devices.keyboard.leftCtrl.pressed) keys.named++;
+    if (devices.keyboard.rightCtrl.pressed) keys.named++;
+    if (devices.keyboard.leftAlt.pressed) keys.named++;
+    if (devices.keyboard.rightAlt.pressed) keys.named++;
+    if (devices.keyboard.capsLock.pressed) keys.named++;
+    if (devices.keyboard.f1.pressed) keys.named++;
+    if (devices.keyboard.f12.pressed) keys.named++;
+    if (devices.keyboard.minus.pressed) keys.named++;
+    if (devices.keyboard.equals.pressed) keys.named++;
+    if (devices.keyboard.leftBracket.pressed) keys.named++;
+    if (devices.keyboard.rightBracket.pressed) keys.named++;
+    if (devices.keyboard.backslash.pressed) keys.named++;
+    if (devices.keyboard.semicolon.pressed) keys.named++;
+    if (devices.keyboard.quote.pressed) keys.named++;
+    if (devices.keyboard.comma.pressed) keys.named++;
+    if (devices.keyboard.period.pressed) keys.named++;
+    if (devices.keyboard.slash.pressed) keys.named++;
+    if (devices.keyboard.backquote.pressed) keys.named++;
+    if (devices.mouse.left.pressed) keys.named++;
+    if (devices.mouse.forward.pressed) keys.named++;
+    if (devices.gamepad.buttonSouth.pressed) keys.named++;
+    if (devices.gamepad.rightStickButton.pressed) keys.named++;
+}
+
+component Pad
+{
+    float2 move;
+    float2 look;
+    float gas;
+    float turn;
+    bool braking;
+    bool firing;
+    bool there;
+    int jumps;
+    int presses;
+    local float2 cursor;
+}
+
+[Tick]
+system Pad_OnTick(mut Pad ownPad, Devices devices, with Owner)
+{
+    if (devices.keyboard.space.down) ownPad.jumps++;
+    if (devices.keyboard.enter.pressed) ownPad.jumps += 100;
+    if (devices.keyboard.leftShift.up) ownPad.jumps += 10000;
+    if (devices.keyboard.w.pressed) ownPad.jumps += 1000000;
+    ownPad.firing = devices.mouse.left.pressed;
+    ownPad.look = devices.mouse.delta;
+    ownPad.look.x += devices.mouse.delta.x * 100;
+    ownPad.look.y += devices.mouse.scroll.y * 100;
+    if (devices.pointer.press.down) ownPad.presses++;
+    ownPad.there = devices.gamepad.connected;
+    if (!devices.gamepad.connected) return;
+    ownPad.move = devices.gamepad.leftStick + float2((devices.gamepad.dpad.right.pressed ? 1.0 : 0.0) - (devices.gamepad.dpad.left.pressed ? 1.0 : 0.0), (devices.gamepad.dpad.up.pressed ? 1.0 : 0.0) - (devices.gamepad.dpad.down.pressed ? 1.0 : 0.0));
+    ownPad.turn = devices.gamepad.rightStick.x;
+    ownPad.gas = devices.gamepad.rightTrigger + (devices.gamepad.buttonNorth.pressed ? 1.0 : 0.0) * 10;
+    ownPad.braking = (devices.gamepad.leftTrigger >= 0.5);
+    if (devices.gamepad.buttonSouth.down || devices.gamepad.buttonSouth.up) ownPad.presses += 100;
+    if (devices.gamepad.dpad.up.pressed || devices.gamepad.start.pressed || devices.gamepad.leftShoulder.pressed) ownPad.presses += 10000;
+}
+
+view Pad_Show(mut Pad pad, Devices devices)
+{
+    pad.cursor = devices.mouse.position;
+}
+
+component Player
+{
+    float2 move;
+    float eased;
+    float fire;
+    int jumps;
+    int shots;
+    bool running;
+    bool aiming;
+    int clicks;
+    int held;
+    int taps;
+    float2 look;
+    float zoom;
+    int slot = -1;
+    int function;
+    int letters;
+    int keypad = -1;
+    int hosted;
+    int hits;
+    local float3 cursor;
+    local bool listed;
+}
+
+[Tick]
+system Player_Update(mut Player player, Devices devices, with Owner)
+{
+    player.move = float2(UnityEngine.Axes.Horizontal.Raw(devices), UnityEngine.Axes.Vertical.Raw(devices));
+    player.eased = UnityEngine.Axes.Horizontal.Raw(devices);
+    player.fire = UnityEngine.Axes.Fire3.Raw(devices);
+    if (UnityEngine.Axes.Jump.Down(devices)) player.jumps++;
+    if (UnityEngine.Axes.Fire1.Held(devices)) player.shots++;
+    if (UnityEngine.Axes.Fire2.Up(devices)) player.shots += 100;
+    player.running = devices.keyboard.leftShift.pressed;
+    if (devices.keyboard.space.down) player.jumps += 100;
+    if (devices.keyboard.space.up) player.jumps += 10000;
+    if (devices.keyboard.enter.down) this.Send(Hit { amount = 2 });
+    player.aiming = devices.mouse.right.pressed;
+    if (devices.mouse.left.down) player.clicks++;
+    if (devices.mouse.middle.up) player.clicks += 100;
+    if (devices.mouse.back.pressed) player.clicks += 10000;
+    if (devices.gamepad.buttonSouth.down) player.jumps += 1000000;
+    player.held = 0;
+    for (int button = 0; button < 3; button++)
+    {
+        if (UnityInputMouseButton(devices.mouse, button)) player.held++;
+        if (UnityInputMouseButtonDown(devices.mouse, button)) player.taps++;
+        if (UnityInputMouseButtonUp(devices.mouse, button)) player.taps += 100;
+    }
+    player.look = float2(UnityEngine.Axes.Mouse_0020X.Raw(devices), UnityEngine.Axes.Mouse_0020Y.Raw(devices));
+    player.zoom += UnityEngine.Axes.Mouse_0020ScrollWheel.Raw(devices);
+    player.zoom += devices.mouse.scroll.y * 100;
+    Player_Pick(player, devices);
+}
+
+[Tick]
+[FixedStep]
+system Player_FixedUpdate(mut Player player, Devices devices)
+{
+    if (devices.keyboard.h.pressed) player.hosted++;
+}
+
+event(Hit hit) Player_OnHit(mut Player player, Devices devices, with Owner)
+{
+    if (devices.keyboard.b.pressed) player.hits += hit.amount;
+}
+
+view Player_Show(mut Player player, Devices devices)
+{
+    player.cursor = float3(devices.mouse.position.x, devices.mouse.position.y, 0.0);
+    player.listed = devices.keyboard.tab.pressed;
+}
+
+scene Main { }
+
+event(EarlySpawned) Game_Setup(with Main)
+{
+    Spawn(Player);
+    Spawn(Pad);
+    Spawn(Keys);
+}
+
+event(PlayerJoined joined) Game_AddPlayer()
+{
+    Spawn(Player, Owner { player = joined.player });
+    Spawn(Pad, Owner { player = joined.player });
+}
+
+event Hit
+{
+    int amount;
+}
+
+void Player_Pick(mut Player player, Devices devices)
+{
+    for (int i = 0; i < 9; i++)
+    {
+        if (UnityInputDigitDown(devices.keyboard, 1 + i)) player.slot = i;
+    }
+    for (int i = 0; i < 12; i++)
+    {
+        if (UnityInputFunction(devices.keyboard, i)) player.function = i + 1;
+    }
+    for (int i = 0; i < 26; i++)
+    {
+        if (UnityInputLetterUp(devices.keyboard, i)) player.letters++;
+    }
+    for (int i = 0; i < 10; i++)
+    {
+        if (UnityInputNumpad(devices.keyboard, i)) player.keypad = i;
+    }
+}
+
+// Unity's `KeyCode.Alpha0 + n`: the key the number names, as it goes down, and none for a number past the last.
+bool UnityInputDigitDown(Keyboard keys, int n)
+{
+    switch (n)
+    {
+        case 0: return keys.digit0.down;
+        case 1: return keys.digit1.down;
+        case 2: return keys.digit2.down;
+        case 3: return keys.digit3.down;
+        case 4: return keys.digit4.down;
+        case 5: return keys.digit5.down;
+        case 6: return keys.digit6.down;
+        case 7: return keys.digit7.down;
+        case 8: return keys.digit8.down;
+        case 9: return keys.digit9.down;
+        default: return false;
+    }
+}
+
+// Unity's `KeyCode.F1 + n`: the key the number names, held, and none for a number past the last.
+bool UnityInputFunction(Keyboard keys, int n)
+{
+    switch (n)
+    {
+        case 0: return keys.f1.pressed;
+        case 1: return keys.f2.pressed;
+        case 2: return keys.f3.pressed;
+        case 3: return keys.f4.pressed;
+        case 4: return keys.f5.pressed;
+        case 5: return keys.f6.pressed;
+        case 6: return keys.f7.pressed;
+        case 7: return keys.f8.pressed;
+        case 8: return keys.f9.pressed;
+        case 9: return keys.f10.pressed;
+        case 10: return keys.f11.pressed;
+        case 11: return keys.f12.pressed;
+        default: return false;
+    }
+}
+
+// Unity's `KeyCode.A + n`: the key the number names, as it goes up, and none for a number past the last.
+bool UnityInputLetterUp(Keyboard keys, int n)
+{
+    switch (n)
+    {
+        case 0: return keys.a.up;
+        case 1: return keys.b.up;
+        case 2: return keys.c.up;
+        case 3: return keys.d.up;
+        case 4: return keys.e.up;
+        case 5: return keys.f.up;
+        case 6: return keys.g.up;
+        case 7: return keys.h.up;
+        case 8: return keys.i.up;
+        case 9: return keys.j.up;
+        case 10: return keys.k.up;
+        case 11: return keys.l.up;
+        case 12: return keys.m.up;
+        case 13: return keys.n.up;
+        case 14: return keys.o.up;
+        case 15: return keys.p.up;
+        case 16: return keys.q.up;
+        case 17: return keys.r.up;
+        case 18: return keys.s.up;
+        case 19: return keys.t.up;
+        case 20: return keys.u.up;
+        case 21: return keys.v.up;
+        case 22: return keys.w.up;
+        case 23: return keys.x.up;
+        case 24: return keys.y.up;
+        case 25: return keys.z.up;
+        default: return false;
+    }
+}
+
+// Unity's mouse buttons by number (0 left, 1 right, 2 middle, 3 back, 4 forward), held; none for any other number.
+bool UnityInputMouseButton(Mouse mouse, int button)
+{
+    switch (button)
+    {
+        case 0: return mouse.left.pressed;
+        case 1: return mouse.right.pressed;
+        case 2: return mouse.middle.pressed;
+        case 3: return mouse.back.pressed;
+        case 4: return mouse.forward.pressed;
+        default: return false;
+    }
+}
+
+// Unity's mouse buttons by number (0 left, 1 right, 2 middle, 3 back, 4 forward), as one goes down; none for any other number.
+bool UnityInputMouseButtonDown(Mouse mouse, int button)
+{
+    switch (button)
+    {
+        case 0: return mouse.left.down;
+        case 1: return mouse.right.down;
+        case 2: return mouse.middle.down;
+        case 3: return mouse.back.down;
+        case 4: return mouse.forward.down;
+        default: return false;
+    }
+}
+
+// Unity's mouse buttons by number (0 left, 1 right, 2 middle, 3 back, 4 forward), as one goes up; none for any other number.
+bool UnityInputMouseButtonUp(Mouse mouse, int button)
+{
+    switch (button)
+    {
+        case 0: return mouse.left.up;
+        case 1: return mouse.right.up;
+        case 2: return mouse.middle.up;
+        case 3: return mouse.back.up;
+        case 4: return mouse.forward.up;
+        default: return false;
+    }
+}
+
+// Unity's `KeyCode.Keypad0 + n`: the key the number names, held, and none for a number past the last.
+bool UnityInputNumpad(Keyboard keys, int n)
+{
+    switch (n)
+    {
+        case 0: return keys.numpad0.pressed;
+        case 1: return keys.numpad1.pressed;
+        case 2: return keys.numpad2.pressed;
+        case 3: return keys.numpad3.pressed;
+        case 4: return keys.numpad4.pressed;
+        case 5: return keys.numpad5.pressed;
+        case 6: return keys.numpad6.pressed;
+        case 7: return keys.numpad7.pressed;
+        case 8: return keys.numpad8.pressed;
+        case 9: return keys.numpad9.pressed;
+        default: return false;
+    }
+}
+
+// The Input Manager's buttons and axes the game's C# reads by name (ProjectSettings/InputManager.asset, or Unity's
+// defaults where there is none), each read from every entry of that name as Unity reads them, with no easing
+namespace UnityEngine.Axes.Fire1
+{
+    bool Held(Devices devices)
+    {
+        return devices.keyboard.leftCtrl.pressed || devices.mouse.left.pressed || devices.gamepad.buttonSouth.pressed;
+    }
+}
+
+namespace UnityEngine.Axes.Fire2
+{
+    bool Up(Devices devices)
+    {
+        return devices.keyboard.leftAlt.up || devices.mouse.right.up || devices.gamepad.buttonEast.up;
+    }
+}
+
+namespace UnityEngine.Axes.Fire3
+{
+    float Raw(Devices devices)
+    {
+        mut float value = (devices.keyboard.leftShift.pressed || devices.mouse.middle.pressed) ? 1.0 : 0.0;
+        float axis2 = devices.gamepad.buttonWest.pressed ? 1.0 : 0.0;
+        if (Math.Abs(axis2) > Math.Abs(value)) value = axis2;
+        return value;
+    }
+}
+
+namespace UnityEngine.Axes.Horizontal
+{
+    float Raw(Devices devices)
+    {
+        mut float value = ((devices.keyboard.rightArrow.pressed || devices.keyboard.d.pressed) ? 1.0 : 0.0) - ((devices.keyboard.leftArrow.pressed || devices.keyboard.a.pressed) ? 1.0 : 0.0);
+        float axis2 = Math.Abs(devices.gamepad.leftStick.x) > 0.19 ? devices.gamepad.leftStick.x : 0.0;
+        if (Math.Abs(axis2) > Math.Abs(value)) value = axis2;
+        return value;
+    }
+}
+
+namespace UnityEngine.Axes.Jump
+{
+    bool Down(Devices devices)
+    {
+        return devices.keyboard.space.down || devices.gamepad.buttonNorth.down;
+    }
+}
+
+namespace UnityEngine.Axes.Mouse_0020ScrollWheel
+{
+    float Raw(Devices devices)
+    {
+        return devices.mouse.scroll.y * 0.1;
+    }
+}
+
+namespace UnityEngine.Axes.Mouse_0020X
+{
+    float Raw(Devices devices)
+    {
+        return devices.mouse.delta.x * 0.1;
+    }
+}
+
+namespace UnityEngine.Axes.Mouse_0020Y
+{
+    float Raw(Devices devices)
+    {
+        return devices.mouse.delta.y * 0.1;
+    }
+}
+
+namespace UnityEngine.Axes.Vertical
+{
+    float Raw(Devices devices)
+    {
+        mut float value = ((devices.keyboard.upArrow.pressed || devices.keyboard.w.pressed) ? 1.0 : 0.0) - ((devices.keyboard.downArrow.pressed || devices.keyboard.s.pressed) ? 1.0 : 0.0);
+        float axis2 = Math.Abs(devices.gamepad.leftStick.y) > 0.19 ? devices.gamepad.leftStick.y : 0.0;
+        if (Math.Abs(axis2) > Math.Abs(value)) value = axis2;
+        return value;
+    }
+}

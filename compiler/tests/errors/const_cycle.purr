@@ -1,0 +1,4 @@
+// expect: 'A' depends on its own value
+const int A = B + 1;
+const int B = A;
+scene Main { }

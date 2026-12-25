@@ -1,0 +1,3 @@
+// expect: a Grid2 can't hold a T?
+component Board { Grid2<int?> cells; }
+scene Main { }

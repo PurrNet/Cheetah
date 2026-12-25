@@ -1,0 +1,4 @@
+// expect: Tick only works on systems, not 'Greet'
+scene Main { }
+[Tick]
+event(PlayerJoined joined) Greet() { }

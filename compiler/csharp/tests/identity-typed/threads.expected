@@ -1,0 +1,9 @@
+Enemy_Close (per entity): across threads
+Enemy_Ends (per entity): across threads
+Enemy_Strike (per entity): across threads
+Squad_Clears (per entity): across threads
+Squad_Finds (per entity): across threads
+Squad_Keeps (per entity): across threads
+Squad_Marks (per entity): across threads
+Squad_Reads (per entity): across threads
+Squad_Takes (per entity): across threads

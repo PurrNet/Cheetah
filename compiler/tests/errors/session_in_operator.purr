@@ -1,0 +1,11 @@
+// expect: methods can't call Session.Open. Call it from a view or a local handler
+struct Money
+{
+    int cents;
+    Money operator +(Money a, Money b)
+    {
+        Session.Open();
+        return Money { cents = a.cents + b.cents };
+    }
+}
+scene Main { }

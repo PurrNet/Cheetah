@@ -1,0 +1,21 @@
+{ "version": 1, "assembly": "Game",
+  "identities": [
+    { "name": "Player", "class": "Player", "file": "Player.cs", "line": 14, "transform": false,
+      "fields": [
+        { "name": "hud", "key": "hud", "kind": "unity", "serialized": true },
+        { "name": "hp", "key": "hp", "kind": "state", "serialized": true, "shape": 0, "default": "3" }
+      ],
+      "requires": [],
+      "methods": [{ "purr": "Player_Tick", "method": "Tick", "kind": "simulate", "line": 20 }],
+      "commands": [],
+      "shown": [
+        { "timing": "once", "view": "predicted", "method": "Tick", "line": 23, "lines": 1, "event": "PurrShown_Game", "id": 1325978954, "plays": "Purr__Once0", "values": [], "reads": [] }
+      ] }
+  ],
+  "shapes": [
+    { "form": "number", "type": "int" }
+  ],
+  "enums": [],
+  "classes": [
+    { "name": "Support", "class": "Support", "file": "Support.cs", "line": 10, "methods": [{ "purr": "Support_Setup", "method": "Setup", "kind": "on", "line": 13 }], "commands": [] }
+  ] }

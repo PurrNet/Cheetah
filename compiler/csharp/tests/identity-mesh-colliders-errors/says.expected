@@ -1,0 +1,4 @@
+# What a message advises, where the advice is the point (compiler/csharp/Cli/Program.cs, CheckErrors): `<ID> <text>`,
+# or `<ID> <text> >> <text>`, the parts of one message in their order. Meshes.cs raises each.
+
+PCS0533 `MeshCollider.sharedMesh` can't be used in simulated code. Set the mesh in the Inspector.

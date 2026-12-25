@@ -1,0 +1,22 @@
+// What PurrJoints.cpp writes of a level's: one hung from scenery and one from another that hangs, each pulled off at tick 20,
+// and one that holds
+event(EarlySpawned) Rig(with Main)
+{
+    Entity roof = Spawn(Box3D.Body { type = Box3D.BodyType.Static, position = float3(0, 0, 500) }, Box3D.Box { size = float3(100, 100, 100), density = 0.001 });
+    Entity lamp = Hang("lamp", float3(0, 0, 400), 2000);
+    Spawn(Box3D.Joint { a = roof, b = lamp, anchorA = float3(0, 0, -50), anchorB = float3(0, 0, 50) }, Box3D.WeldJoint { },
+        Box3D.Measured { breakForce = 5000000 });
+    Entity upper = Spawn(ASimulatedActor, AHung { Named = "upper" }, Transform { localPosition = float3(900, 0, 400) }, Box3D.Body { type = Box3D.BodyType.Kinematic }, Box3D.Target,
+        Box3D.Box { size = float3(100, 100, 100), density = 0.001 });
+    Entity lower = Hang("lower", float3(900, 0, 300), 2000);
+    Spawn(Box3D.Joint { a = upper, b = lower, anchorA = float3(0, 0, -50), anchorB = float3(0, 0, 50) }, Box3D.WeldJoint { },
+        Box3D.Measured { breakForce = 5000000 });
+    Entity held = Hang("held", float3(1800, 0, 400), 0);
+    Spawn(Box3D.Joint { a = roof, b = held, anchorA = float3(1800, 0, -50), anchorB = float3(0, 0, 50) }, Box3D.WeldJoint { },
+        Box3D.Measured { breakForce = 5000000 });
+}
+
+Entity Hang(string named, float3 at, float pull)
+{
+    return Spawn(ASimulatedActor, AHung { Named = named, Pull = pull }, Transform { localPosition = at }, Box3D.Body, Box3D.Target, Box3D.Box { size = float3(100, 100, 100), density = 0.001 });
+}

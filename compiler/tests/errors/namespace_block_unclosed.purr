@@ -1,0 +1,5 @@
+// expect: expected '}' to close the namespace 'Combat', opened on line 4
+scene Main { }
+namespace Combat
+{
+    component Health { int hp; }

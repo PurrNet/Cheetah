@@ -1,0 +1,5 @@
+// expect: can't assign char to string
+// expect: write text in double quotes, or turn a char into text with '"" + c'
+scene Main { }
+singleton Seen { int n; string name = "ab"; char mark; }
+system S(mut Seen seen) { seen.name = 'a'; }

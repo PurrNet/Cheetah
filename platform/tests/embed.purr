@@ -1,0 +1,385 @@
+// platform/tests/embed.c runs this through purr/embed.h, as another program would.
+settings { tickRate = 30; }
+
+scene Main { }
+scene Arena { int rounds = 3; }
+
+// No entity has it yet: the schema lists it as a component still, as an editor can give it to one
+component Unplaced { float yes = 69; }
+
+component Counter
+{
+    int ticks;
+    int presses;
+    string label = "counted";
+    List<int> marks;
+    float rate = 2.5;
+    // This machine's, which the other program writes by the counter's entity (purr_embed_local_value) and Holding reads
+    local int number;
+    local string note = "kept"; // A default the other program's write of another field leaves as declared
+    // The other program's own objects, which it gives (purr_embed_local_object): the game reads nothing of them, and
+    // Holding hands their numbers back
+    local UnityEngine.Mesh shape;
+    local UnityEngine.Material look;
+    local UnityEngine.AudioClip ding;
+}
+
+singleton Tally
+{
+    float level;
+    int bumps;
+    string name;
+    List<byte> marks;
+    List<int> scores; // A list of elements wider than a byte, from the other program too
+    local int shown; // This machine's, beside the match's fields
+}
+
+// Text and a list from the other program, after the command's value
+
+// What the other program hears as this machine's local handlers would (the packet's EVENTS)
+event Ticked { int ticks; string label; List<string> words; }
+
+// Containers in the packet: each packed into its STRINGS, what they hold too
+struct Note { string text; int at; }
+
+singleton Shelf
+{
+    List<string> words;
+    List<Note> notes;
+    Map<string, int> counts;
+    Set<int> ids;
+    Grid2<byte> cells;
+    bool filled;
+}
+
+system Fill(mut Shelf shelf)
+{
+    if (shelf.filled) return;
+    shelf.filled = true;
+    shelf.words = ["purr", "unity"];
+    shelf.notes = [Note { text = "first", at = 3 }];
+    shelf.counts["apples"] = 2;
+    shelf.counts["pears"] = 5;
+    shelf.ids = [7, 9];
+    shelf.cells = Grid2(100, 50);
+    shelf.cells[70, 40] = 6;
+}
+
+input Keys
+{
+    bool space;
+
+    Sample(Devices devices)
+    {
+        space = devices.keyboard.space.pressed;
+    }
+}
+
+event(PlayerJoined joined) Arrive()
+{
+    Spawn(Counter { marks = [4, 5, 6] }, Owner { player = joined.player }, Mark { at = 1 });
+}
+
+// A component the match's entities and this machine's local entities both have: one section of the packet, the match's
+// rows and then the local entities' (embed_local_entities_are_shown_and_written)
+component Mark { int at = 5; }
+
+// This machine's local entities, which the other program shows (purr_embed_view_want's `local`) and writes whole
+// (purr_embed_local_value by the component's own type): S lights a spark with a child of its own, D puts the last out
+component Spark
+{
+    float heat = 1;
+    string name = "spark";
+    List<int> marks;
+    int copied;
+}
+
+local singleton Lights
+{
+    int count;
+    LocalEntity last;
+    LocalEntity child;
+}
+
+view Lighting(Devices devices, mut Lights lights)
+{
+    if (devices.keyboard.s.down)
+    {
+        lights.last = local Spawn(Spark { heat = 2, marks = [1, 2] }, Mark { at = 9 }, Transform {});
+        lights.child = local Spawn(Mark { at = 3 }, Transform {});
+        lights.child.SetParent(lights.last);
+        lights.count += 1;
+    }
+    if (devices.keyboard.d.down && lights.count > 0)
+    {
+        lights.last.Destroy();
+        lights.count -= 1;
+    }
+}
+
+// Local entities of a prefab (embed.tprefab's Lamp), which the other program shows by the prefab's name: P loads one and
+// spawns another, U unloads the loaded one, K spawns a hundred and puts them out the next frame
+// (embed_local_prefabs_are_shown_by_name)
+component Flame { int level; }
+
+local singleton Lamps
+{
+    LocalEntity loaded;
+    LocalEntity spawned;
+    List<LocalEntity> many;
+}
+
+view Lamping(Devices devices, mut Lamps lamps)
+{
+    if (devices.keyboard.p.down)
+    {
+        lamps.loaded = local Scene.Load(Lamp);
+        lamps.spawned = local Spawn(Lamp, Flame { level = 7 });
+    }
+    if (devices.keyboard.u.down && lamps.loaded != default)
+    {
+        Scene.Unload(lamps.loaded);
+        lamps.loaded = default;
+    }
+    for (var i = 0; i < lamps.many.count; i++) lamps.many[i].Destroy();
+    lamps.many.Clear();
+    if (devices.keyboard.k.down)
+    {
+        for (var i = 0; i < 100; i++) lamps.many.Add(local Spawn(Lamp));
+    }
+}
+
+// What a written spark holds, as the next frame's views see it
+view Sparking(mut local Spark spark)
+{
+    spark.copied = spark.name.length + spark.marks.count;
+}
+
+system Count(Keys keys, mut Counter counter)
+{
+    counter.ticks += 1;
+    if (keys.space) counter.presses += 1;
+    if (counter.ticks % 10 == 0) this.Send(Ticked { ticks = counter.ticks, label = counter.label, words = ["a", "b"] });
+}
+
+system Rise(mut Tally tally, Time time)
+{
+    tally.level += time.dt;
+}
+
+command(int by) Bump(mut Tally tally, PlayerID sender)
+{
+    tally.bumps += by;
+    Debug.Log($"bumped by {by}"); // Which the other program shows (purr_embed_log_next)
+}
+
+command(string name, List<byte> marks, List<int> scores) Rename(mut Tally tally, PlayerID sender)
+{
+    tally.name = name;
+    tally.marks = marks;
+    tally.scores = scores;
+}
+
+// What a view sees of the match at each frame, which the test's C writes down
+extern void Seen(int ticks, int presses);
+
+view Show(Counter counter)
+{
+    Seen(counter.ticks, counter.presses);
+}
+
+// What a view reads of the counter's local fields, which the test's C writes down: how long its note is, its number,
+// and the other program's objects, each the number that program gave
+extern void Held(int note, int number, UnityEngine.Mesh shape, UnityEngine.Material look, UnityEngine.AudioClip ding);
+
+view Holding(Counter counter)
+{
+    Held(counter.note.length, counter.number, counter.shape, counter.look, counter.ding);
+}
+
+// This machine's alone, which the other program reads as any singleton once it asks for it: a SINGLETON section of its
+// own type, its list in STRINGS (embed_view_carries_local_singletons)
+local singleton Glance
+{
+    int frames;
+    List<int> first;
+}
+
+view Glancing(mut Glance glance)
+{
+    glance.frames += 1;
+    if (glance.first.count < 3) glance.first.Add(glance.frames);
+}
+
+// This machine's, which the other program writes whole (purr_embed_local_value, embed_local_values_are_written): each
+// kind of value a field holds, and a view that copies what it was given
+local singleton Desk
+{
+    int count;
+    string title = "desk";
+    List<string> words;
+    List<Note> notes;
+    Map<string, int> scores;
+    Set<int> ids;
+    Grid2<byte> cells;
+    bool on;
+    char letter;
+    int? best;
+    string? maybe;
+    Note pinned;
+    int[3] row;
+    int copied;
+}
+
+view Desking(mut Desk desk)
+{
+    desk.copied = desk.count * 2;
+}
+
+// An [Embed] view, which the other program runs after its own views of a frame (purr_embed_late_views) and the frame
+// never does: how often it ran, and what it found the frame's view had counted (embed_late_views_run_when_asked)
+local singleton Later
+{
+    int frames;
+    int late;
+    int saw;
+}
+
+view Framing(mut Later later)
+{
+    later.frames += 1;
+}
+
+[Embed]
+view Late(mut Later later)
+{
+    later.late += 1;
+    later.saw = later.frames;
+}
+
+// The native passes the other program asks for between passes of its own views (purr_embed_view_pass), which the frame
+// never runs: each reads what was written before it, the other program's write and the pass before
+// (embed_view_passes_run_in_order)
+local singleton Passes
+{
+    int asked;
+    int first;
+    int second;
+    int runs;
+}
+
+[Embed(2)]
+view SecondPass(mut Passes passes)
+{
+    passes.second = passes.first + 1;
+    passes.runs += 1;
+}
+
+[Embed(1)]
+view FirstPass(mut Passes passes)
+{
+    passes.first = passes.asked * 10;
+    passes.runs += 1;
+}
+
+// Per-entity [Embed] view with local fields (embed_targeted_late_views_and_local_field, embed_late_views_cost)
+scene Puppets { }
+
+struct PuppetAim
+{
+    int mode;
+    List<int> targets;
+}
+
+component Puppet
+{
+    int id;
+    local int sibling = 77;
+    local string tag = "keep";
+    local PuppetAim aim;
+    local List<int> pose;
+    local int solved;
+}
+
+event(EarlySpawned) SetupPuppets(with Puppets)
+{
+    for (var i = 0; i < 64; i++) Spawn(Puppet { id = i });
+}
+
+view ShowPuppet(mut Puppet p)
+{
+    if (p.pose.count == 0)
+    {
+        for (var i = 0; i < 60; i++) p.pose.Add(p.id * 100 + i);
+    }
+}
+
+[Embed]
+[After(ShowPuppet)]
+view SolvePuppet(mut Puppet p)
+{
+    p.solved += 1;
+    if (p.aim.targets.count > 0)
+    {
+        for (var i = 0; i < p.pose.count && i < p.aim.targets.count; i++)
+            p.pose[i] = p.aim.targets[i] + p.aim.mode;
+    }
+    p.aim = PuppetAim { };
+}
+
+// L leaves the match: local state outside one is still in the packet, and written (embed_local_singletons_outside_a_match)
+view Leaving(Devices devices)
+{
+    if (devices.keyboard.l.down) Session.Leave();
+}
+
+// What makes Arena and Puppets scenes a match can start in, which the other program can then start by name
+void StartArena()
+{
+    Session.Start(Arena);
+}
+
+void StartPuppets()
+{
+    Session.Start(Puppets);
+}
+
+// What the match's start found its opening had done (purr_embed_opening): the commands given it are heard first
+singleton Opened { int bumps; }
+
+event(EarlySpawned) SeeOpening(with Main, mut Opened opened, Tally tally)
+{
+    opened.bumps = tally.bumps;
+}
+
+// R starts Main's match again, as the game's own code does: a start the other program holds for its opening too
+// (embed_opening_comes_before_main)
+view StartingOver(Devices devices)
+{
+    if (devices.keyboard.r.down) Session.Start();
+}
+
+// A use the C# lowering found untested: once the bumps come to 11, which
+// embed_log_is_the_other_programs alone sends, it reads the Counter of no entity, adds its zero, and says so once,
+// as an error with its place (PURR_EMBED_LOG_GAME_ERROR)
+system Miss(mut Tally tally, World world)
+{
+    if (tally.bumps != 11) return;
+    Entity nobody = default;
+    tally.level += float(world.Get<Counter>(Expected(nobody, "nobody names no Counter")).ticks);
+}
+
+dev command(int amount) Counter_GiveAmmo(mut Counter counter, with ownership)
+{
+    counter.presses += amount;
+}
+
+dev command(string label) Counter_SetLabel(mut Counter counter, PlayerID sender)
+{
+    counter.label = label;
+}
+
+dev command() ResetScore(mut Tally tally, PlayerID sender)
+{
+    tally.bumps = 42;
+}

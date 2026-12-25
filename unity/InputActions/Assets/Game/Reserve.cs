@@ -1,0 +1,29 @@
+using PurrNet.Cheetah;
+using UnityEngine;
+
+// One of the Reserve scene's, two of them inactive. No simulated code of this
+// project turns an object off, so an inactive one is in the match only where a field is set to it.
+public class Reserve : SimulatedIdentity
+{
+    public Reserve next;    // Inactive
+    public Transform mark;  // Inactive, with nothing on it
+    public int ticks, started, calls;
+    public int nextTicks, nextStarted, markAt, on, all;
+
+    [On<Events.Spawned>] void OnSpawned() => started += 1;
+
+    [Simulate]
+    void OnTick()
+    {
+        ticks += 1;
+        if (next == null) return;
+        next.Call();
+        nextTicks = next.ticks;
+        nextStarted = next.started;
+        markAt = (int)mark.position.x;
+        on = FindObjectsByType<Reserve>(FindObjectsSortMode.None).Length;
+        all = FindObjectsByType<Reserve>(FindObjectsInactive.Include, FindObjectsSortMode.None).Length;
+    }
+
+    void Call() => calls += 1;
+}

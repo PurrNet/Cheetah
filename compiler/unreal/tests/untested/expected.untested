@@ -1,0 +1,26 @@
+Seeker.cpp:6  ASeeker::Reads: 'Target' may have no AHealth here. If so, this read gives zeros and logs an error once. Test it first: if (!IsValid(Target)) return;
+Seeker.cpp:9  ASeeker::Changes: 'Target' may have no AHealth here. If so, this change does nothing and logs an error once. Test it first: if (!IsValid(Target)) return;
+Seeker.cpp:10  ASeeker::Changes: 'Spare' may have no AHealth here. If so, this change does nothing and logs an error once. Test it first: if (!IsValid(Spare)) return;
+Seeker.cpp:12  ASeeker::Calls: 'Target' may have no AHealth here. If so, AHealth::Hurt doesn't run and logs an error once. Test it first: if (!IsValid(Target)) return;
+Seeker.cpp:15  ASeeker::Asks: 'Target' may have no AHealth here. If so, AHealth::IsAlive runs on an AHealth of zeros and logs an error once. Test it first: if (!IsValid(Target)) return;
+Seeker.cpp:17  ASeeker::Chain: 'Target' may have no AHealth here. If so, this read gives zeros and logs an error once. Test it first: if (!IsValid(Target)) return;
+Seeker.cpp:17  ASeeker::Chain: 'Target->Next' may have no AHealth here. If so, this read gives zeros and logs an error once. Test it first: if (!IsValid(Target->Next)) return;
+Seeker.cpp:20  ASeeker::Elements: 'Each' may have no AHealth here. If so, this read gives zeros and logs an error once. Test it first: if (!IsValid(Each)) continue;
+Seeker.cpp:21  ASeeker::Elements: 'All[I]' may have no AHealth here. If so, this read gives zeros and logs an error once. Test it first: if (!IsValid(All[I])) continue;
+Seeker.cpp:25  ASeeker::Places: 'Target' may have no Actor here. If so, this read gives zeros and logs an error once. Test it first: if (!IsValid(Target)) return;
+Seeker.cpp:25  ASeeker::Places: 'Plain' may have no Actor here. If so, this read gives zeros and logs an error once. Test it first: if (!IsValid(Plain)) return;
+Seeker.cpp:26  ASeeker::Places: 'Spare' may have no Actor here. If so, this read gives zeros and logs an error once. Test it first: if (!IsValid(Spare)) return;
+Seeker.cpp:30  ASeeker::Moves: 'Target' may have no Actor here. If so, this change does nothing and logs an error once. Test it first: if (!IsValid(Target)) return;
+Seeker.cpp:31  ASeeker::Moves: 'Plain' may have no Actor here. If so, this change does nothing and logs an error once. Test it first: if (!IsValid(Plain)) return;
+Seeker.cpp:33  ASeeker::Attached: 'Target' may have no Actor here. If so, this read gives nothing and logs an error once. Test it first: if (!IsValid(Target)) return;
+Seeker.cpp:33  ASeeker::Attached: 'Target->GetAttachParentActor()' may have no Actor here. If so, this read gives zeros and logs an error once. Test it first: if (!IsValid(Target->GetAttachParentActor())) return;
+Seeker.cpp:34  ASeeker::Bodies: 'Target' may have no UPurrBodyComponent here. If so, this change does nothing and logs an error once. Test it first: if (!IsValid(Target)) return;
+Seeker.cpp:35  ASeeker::CastOnce: This reference may have no AHealth here. If so, this read gives zeros and logs an error once. Test it before this line.
+Seeker.cpp:38  ASeeker::Stands: 'Target' may have no Actor here. If so, this read gives zeros and logs an error once. Test it first: if (!IsValid(Target)) return;
+Seeker.cpp:39  ASeeker::Stands: 'Plain' may have no Actor here. If so, this read gives zeros and logs an error once. Test it first: if (!IsValid(Plain)) return;
+Seeker.cpp:41  ASeeker::Destroys: 'Target' may have no Actor here. If so, this change does nothing and logs an error once. Test it first: if (!IsValid(Target)) return;
+Seeker.cpp:44  ASeeker::Hides: 'Target' may have no Actor here. If so, this change does nothing and logs an error once. Test it first: if (!IsValid(Target)) return;
+Seeker.cpp:45  ASeeker::Hides: 'Spare' may have no Actor here. If so, this change does nothing and logs an error once. Test it first: if (!IsValid(Spare)) return;
+Seeker.cpp:47  ASeeker::Shows: 'Target' may have no Actor here. If so, this change does nothing and logs an error once. Test it first: if (!IsValid(Target)) return;
+Seeker.cpp:51  ASeeker::Counts: 'Plain' may have no Actor here. If so, this read gives nothing and logs an error once. Test it first: if (!IsValid(Plain)) return;
+Seeker.cpp:163  ASeeker::Struck: 'Touch.Other' may have no Actor here. If so, this read gives zeros and logs an error once. Test it first: if (!IsValid(Touch.Other)) return;

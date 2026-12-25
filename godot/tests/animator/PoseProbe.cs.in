@@ -1,0 +1,12 @@
+using PurrNet.Cheetah;
+
+public partial class PoseProbe : SimulatedIdentity
+{
+    public bool Playing;
+
+    [Simulate]
+    void Step(PurrAnimator anim)
+    {
+        Playing = anim.GetCurrentAnimatorStateInfo(0).IsName("Reach");
+    }
+}

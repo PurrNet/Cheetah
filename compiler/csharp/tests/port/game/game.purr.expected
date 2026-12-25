@@ -1,0 +1,68 @@
+settings
+{
+    title = "Port";
+    tickRate = 30;
+    maxPlayers = 1;
+}
+
+component Mover
+{
+    float speed = 3.0;
+    int steps;
+}
+
+[Tick]
+system Mover_OnTick(mut Transform transform, mut Mover mover, Time time)
+{
+    mover.steps += 1;
+    transform.localPosition += float3(1, 0, 0) * mover.speed * time.delta;
+}
+
+component Pickup
+{
+    Entity<Mover> walker;
+    Entity<Score> score;
+    int worth = 5;
+}
+
+[Tick]
+system Pickup_OnTick(Transform transform, Pickup pickup, mut World world)
+{
+    if (world.Has<Mover>(pickup.walker) && world.Get<Transform>(pickup.walker).localPosition.x >= transform.localPosition.x)
+    {
+        world.Edit<Score>(pickup.score, score)
+        {
+            Score_Add(score, pickup.worth);
+        }
+        this.Destroy();
+    }
+}
+
+component Score
+{
+    int points;
+    int bought;
+}
+
+command() Score_Buy(mut Score score, PlayerID sender)
+{
+    if (score.points >= 3)
+    {
+        score.points -= 3;
+        score.bought += 1;
+    }
+}
+
+scene Main { }
+
+event(EarlySpawned) Support_Setup(with Main)
+{
+    var walker = Spawn(Mover, Transform);
+    var score = Spawn(Score);
+    Spawn(Pickup { walker = walker, score = score }, Transform { localPosition = float3(1, 0, 0) });
+}
+
+void Score_Add(mut Score score, int amount)
+{
+    score.points += amount;
+}

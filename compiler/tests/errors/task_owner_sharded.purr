@@ -1,0 +1,10 @@
+// expect: a sharded game can't use Task.Count or Task.CancelAll yet
+// expect: keep a count or a flag in the entity's component, and update it from the task
+settings { shards = true; reach = 8; }
+scene Main { }
+component Rock { [Position] float2 position; int tasks; }
+async void Roll(mut Rock rock) { await Wait.Ticks(1); rock.tasks += 1; }
+system Count(mut Rock rock)
+{
+    rock.tasks = Task.Count(this, Roll);
+}

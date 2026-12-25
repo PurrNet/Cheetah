@@ -1,0 +1,10 @@
+prefab Pod
+{
+    Transform { localPosition = float3(1, 0, 0) };
+    Shot { kind = 9 };
+    entity Seed
+    {
+        Transform { localPosition = float3(0, 2, 0) };
+        Shot { kind = 4 };
+    }
+}

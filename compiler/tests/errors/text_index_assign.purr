@@ -1,0 +1,5 @@
+// expect: text can't be changed one character at a time
+// expect: build a new text, like 'name = name.Substring(0, i) + c + name.Substring(i + 1);'
+scene Main { }
+singleton Seen { int n; string name = "ab"; char mark; }
+system S(mut Seen seen) { seen.name[0] = 'x'; }

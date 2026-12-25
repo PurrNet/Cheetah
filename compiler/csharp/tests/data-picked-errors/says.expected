@@ -1,0 +1,9 @@
+# What a message advises, where the advice is the point: `<ID> <text>`, a diagnostic of that id whose message has
+# the text (compiler/csharp/Cli/Program.cs, CheckErrors). Bag.cs raises each.
+
+PCS0536 Write the query as calls: `list.Where(x => ...).OrderBy(x => ...).ToList()`.
+PCS0536 Store what you find in a local first: `Item found = items.Find(i => i.count > 1);`
+PCS0536 Store the list in a local first: `var found = items.Where(i => i.count > 1).ToList();`
+PCS0536 can move the items of `items` this list was picked from. Finish using it before that line, or pick again after it.
+PCS0536 Only `top[i]`, `foreach`, `top.Count` and queries that give a value can be used on it here.
+PCS0536 `all` holds copies of the `Item` objects in simulated code, so this change would be lost.

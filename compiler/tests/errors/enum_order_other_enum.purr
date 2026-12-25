@@ -1,0 +1,7 @@
+// expect: operator '<' can't be used with Phase and Weapon
+// expect: compare values of the same enum, or compare their numbers: 'int(a) < int(b)'
+enum Phase { Warmup, Playing }
+enum Weapon { Sword, Bow }
+singleton Match { Phase phase; Weapon weapon; bool early; }
+scene Main { }
+system S(mut Match match) { match.early = match.phase < match.weapon; }

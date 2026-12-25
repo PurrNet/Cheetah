@@ -1,0 +1,190 @@
+// The match's own time scale (Time.Scale): the clock each tick makes of it, the fixed step, and the waits that follow
+// both. The frontends write nothing of it themselves: what's here is what each of them lowers its engine's names to.
+
+settings { title = "Match clock"; tickRate = 50; maxPlayers = 1; }
+
+component Runner
+{
+    int ticks;
+    int steps;
+    float moved;
+    float stepped;
+    float now;
+    float stepNow;
+    float shown = -1;
+    float helped; // By a function the tick's side and the step's side both call
+    float helpedStep;
+}
+
+component Waiter
+{
+    int age;
+    int startAt = 1;
+    int seconds;
+    int real;
+    int step;
+    int none;
+    int thrice;
+    int loops; // Of a loop with a wait of no time in it
+    int stepLoops;
+    float deltaAtStep;
+    float deltaAfter;
+    float deltaFromChild;
+}
+
+singleton Heard
+{
+    int bumps;
+    float delta;
+    float nowInCommand;
+    double ticksInCommand;
+    int age; // Ticks since a wait a command began
+    bool waiting;
+    int took;
+    float changedDelta;
+}
+
+[FixedStep]
+event Bumped { int by; }
+
+event Changed { }
+
+scene Main { }
+
+event(EarlySpawned) Setup(with Main)
+{
+    Spawn(Runner { });
+    Spawn(Waiter { });
+}
+
+command(float scale) SetSpeed(PlayerID sender, mut Time.Scale speed)
+{
+    Time.SetScale(speed, scale, "Match.timeScale");
+    Send(Changed { });
+}
+
+// A tick's clock stays as it began: what its commands change counts from the next
+event(Changed) ShowChanged(mut Heard heard, Time time)
+{
+    heard.changedDelta = time.delta;
+}
+
+command() BeginWait(PlayerID sender, mut Heard heard, Time time)
+{
+    heard.nowInCommand = time.now;
+    heard.ticksInCommand = time.ticks;
+    heard.waiting = true;
+    heard.age = 0;
+    CommandWait(heard);
+}
+
+async void CommandWait(mut Heard heard)
+{
+    await Wait.Seconds(0.1);
+    heard.took = heard.age;
+    heard.waiting = false;
+}
+
+system CountWait(mut Heard heard)
+{
+    if (heard.waiting) heard.age += 1;
+}
+
+float Pace(Time time)
+{
+    return time.delta;
+}
+
+[After(CountWait)]
+system EachTick(mut Runner runner, Time time, Time.Scale speed)
+{
+    runner.ticks += 1;
+    runner.moved += time.delta;
+    runner.now = time.now;
+    runner.stepNow = time.stepNow;
+    runner.shown = speed.value;
+    runner.helped += Pace(time);
+}
+
+[FixedStep, After(EachTick)]
+system EachStep(mut Runner runner, Time time)
+{
+    runner.steps += 1;
+    runner.stepped += time.delta;
+    runner.helpedStep += Pace(time);
+    Send(Bumped { by = 1 });
+}
+
+event(Bumped bump) HearBump(mut Heard heard, Time time)
+{
+    heard.bumps += bump.by;
+    heard.delta = time.delta;
+}
+
+system Begin(mut Waiter waiter, Time time)
+{
+    waiter.age += 1;
+    if (waiter.age != waiter.startAt) return;
+    Seconds(waiter);
+    Real(waiter);
+    Steps(waiter, time);
+    None(waiter);
+    Loop(waiter);
+    StepLoop(waiter);
+}
+
+async void Seconds(mut Waiter waiter)
+{
+    await Wait.Seconds(0.1);
+    waiter.seconds = waiter.age;
+}
+
+async void Real(mut Waiter waiter)
+{
+    await Wait.UnscaledSeconds(0.1);
+    waiter.real = waiter.age;
+}
+
+async float AfterStep(Time time)
+{
+    await Wait.Steps(1);
+    return time.delta;
+}
+
+async void Steps(mut Waiter waiter, Time time)
+{
+    await Wait.Steps(1);
+    waiter.step = waiter.age;
+    waiter.deltaAtStep = Pace(time);
+    await Wait.Ticks(1);
+    waiter.deltaAfter = Pace(time);
+    await AfterStep(time);
+    waiter.deltaFromChild = Pace(time);
+    await Wait.Steps(3);
+    waiter.thrice = waiter.age;
+}
+
+// However little is asked for, a timed wait waits: a tick, or the match's next step
+async void None(mut Waiter waiter)
+{
+    await Wait.Seconds(0);
+    waiter.none = waiter.age;
+}
+
+async void Loop(mut Waiter waiter)
+{
+    while (true)
+    {
+        await Wait.Seconds(0);
+        waiter.loops += 1;
+    }
+}
+
+async void StepLoop(mut Waiter waiter)
+{
+    while (true)
+    {
+        await Wait.Steps(0);
+        waiter.stepLoops += 1;
+    }
+}

@@ -1,0 +1,81 @@
+world_put_off_limits: 8 systems each tick, 8 stages deep; none can run at the same time.
+A system starts once everything it runs after is done.
+
+stage 1  Most  (per entity)
+         reads Unit
+         writes any entity's Health, through World
+         across threads: what its entities change of Health through its World is changed after them, each entity's changes in their order
+         alongside nothing
+
+stage 2  Many  (per entity)
+         reads Unit
+         writes any entity's Health, through World
+         on one thread: it edits Health through its World, on any entity, and more than 64 of its statements would be put off (world_put_off_limits.purr:167)
+         after Most: both write Health
+         alongside nothing
+
+stage 3  Vars  (per entity)
+         reads Unit
+         writes any entity's Health, through World
+         on one thread: it edits Health through its World, on any entity, and its block declares more than 64 variables (world_put_off_limits.purr:240)
+         after Most: both write Health (and through Many)
+         after Many: both write Health
+         alongside nothing
+
+stage 4  Wide  (per entity)
+         reads Unit, S1, S2, S3, S4, S5, S6, S7, S8, S9, S10, S11, S12, S13, S14, S15, S16, S17, S18, S19, S20, S21, S22, S23, S24, S25, S26, S27, S28, S29, S30, S31, S32, S33, S34, S35, S36, S37, S38, S39, S40, S41, S42, S43, S44, S45, S46, S47, S48, S49, S50, S51, S52, S53, S54, S55, S56, S57, S58, S59, S60, S61, S62, S63
+         writes any entity's Health, through World
+         on one thread: it edits Health through its World, on any entity, and it takes more than 64 parameters (world_put_off_limits.purr:308)
+         after Most: both write Health (and through Many)
+         after Many: both write Health (and through Vars)
+         after Vars: both write Health
+         alongside nothing
+
+stage 5  Brush  (per entity)
+         reads Unit
+         writes any entity's Health, through World
+         on one thread: it edits Health through its World, on any entity, and its block calls Graze, which is an override (world_put_off_limits.purr:319)
+         after Most: both write Health (and through Many)
+         after Many: both write Health (and through Vars)
+         after Vars: both write Health (and through Wide)
+         after Wide: both write Health
+         alongside nothing
+
+stage 6  Pours  (per entity)
+         reads Unit
+         writes any entity's Health, through World
+         across threads: what its entities change of Health through its World is changed after them, each entity's changes in their order
+         after Most: both write Health (and through Many)
+         after Many: both write Health (and through Vars)
+         after Vars: both write Health (and through Wide)
+         after Wide: both write Health (and through Brush)
+         after Brush: both write Health
+         alongside nothing
+
+stage 7  Floods  (per entity)
+         reads Unit
+         writes any entity's Health, through World
+         on one thread: it edits Health through its World, on any entity, and in Flood more than 64 of its statements would be put off (world_put_off_limits.purr:463)
+         after Most: both write Health (and through Many)
+         after Many: both write Health (and through Vars)
+         after Vars: both write Health (and through Wide)
+         after Wide: both write Health (and through Brush)
+         after Brush: both write Health (and through Pours)
+         after Pours: both write Health
+         alongside nothing
+
+stage 8  Stomps  (per entity)
+         reads Unit
+         writes any entity's Health, through World
+         on one thread: it edits Health through its World, on any entity, and does it through Trample, which is an override (world_put_off_limits.purr:480)
+         after Most: both write Health (and through Many)
+         after Many: both write Health (and through Vars)
+         after Vars: both write Health (and through Wide)
+         after Wide: both write Health (and through Brush)
+         after Brush: both write Health (and through Pours)
+         after Pours: both write Health (and through Floods)
+         after Floods: both write Health
+         alongside nothing
+
+Event handlers, at the end of the tick, as their events are sent:
+         EarlySpawned: Setup

@@ -1,0 +1,75 @@
+// The game assets.purr is, with no asset in it: its world is the same bytes,
+// as nothing of an asset is in a world (assets_same.h pins both).
+
+singleton Probe
+{
+    int heroWidth;
+    int heroHeight;
+    Color corner;
+    Color atOne;
+    float alphaLast;
+    int heroCells;
+    bool sameHero;
+    int rulesLength;
+    bool rulesStart;
+    int tableSum;
+    int tableCount;
+    int tableFirst;
+    int tableAgainSum;
+    int runCount;
+    Color runTwo;
+    bool hasRunOne;
+    bool hasRunNine;
+    Color byName;
+    string noteA;
+    int noteCount;
+    int noteListCount;
+    string noteFirst;
+    int pngCount;
+    int pngFirstByte;
+    string nested;
+    string copied;
+    List<byte> kept;
+    int oneNoteCount;
+    string oneNote;
+    int oneRunCount;
+    bool oneRunKeyed;
+    Color oneRunPixel;
+    int oneTableCount;
+    int oneTableBytes;
+    string oneRules;
+    int noteLength;
+    int textsCount;
+    int textsLength;
+    int oneRulesLength;
+    bool sameRules;
+    int rulesBytes;
+}
+
+system Read(mut Probe probe)
+{
+    probe.heroWidth = 8;
+    probe.copied = "nothing";
+}
+
+scene Main
+{
+}
+
+// What the view reads of the assets there, on this machine: local state, like an asset, is in no world
+local singleton Seen
+{
+    int width;
+    int2 heroSize;
+    Color heroCell;
+    float heroAlphaLast;
+    int2 runOneSize;
+    Color runOneCell;
+    int frames;
+}
+
+view Show(Probe probe, mut Seen seen)
+{
+    seen.width = probe.heroWidth;
+    seen.frames += 1;
+}

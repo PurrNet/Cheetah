@@ -1,0 +1,18 @@
+// expect: 'Die' rolls with Random, so this code can't call it
+// expect: it does on line 3: Sanitize can only use the input
+int Die() { return Random.NextInt(6); }
+input Keys
+{
+    int luck;
+
+    Sample(Devices devices)
+    {
+        luck = devices.keyboard.space.pressed ? 1 : 0;
+    }
+
+    Sanitize()
+    {
+        luck = Die();
+    }
+}
+scene Main { }

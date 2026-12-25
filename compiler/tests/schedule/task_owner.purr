@@ -1,0 +1,52 @@
+// A system that counts or ends an entity's tasks (Task.Count, Task.CancelAll)
+// is in the tasks' order with the systems that start them: it runs on one thread, in its entities' order,
+// after the systems before it that start tasks, so what it counts is what one thread counts. The schedule says so
+// of the system that asks itself and of the one that asks through a function; a system that does neither keeps its
+// threads beside them.
+
+component Unit
+{
+    int hp;
+    int burning;
+}
+scene Main { }
+
+event(EarlySpawned) Setup(with Main)
+{
+    Spawn(Unit { hp = 9 });
+}
+
+async void Burn(mut Unit unit)
+{
+    await Wait.Ticks(1);
+    unit.hp -= 1;
+}
+
+// Starts tasks
+system Lights(mut Unit unit)
+{
+    if (unit.hp == 9) Burn(unit);
+}
+
+// Counts them, itself
+system Counts(mut Unit unit)
+{
+    unit.burning = Task.Count(this, Burn);
+}
+
+void Douse(Entity unit)
+{
+    Task.CancelAll(unit, Burn);
+}
+
+// Ends them, through a function
+system Ends(Unit unit)
+{
+    if (unit.hp < 3) Douse(this);
+}
+
+// Neither
+system Heals(mut Unit unit)
+{
+    if (unit.hp < 9) unit.hp += 0;
+}

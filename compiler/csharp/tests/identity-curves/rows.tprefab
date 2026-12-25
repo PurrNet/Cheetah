@@ -1,0 +1,10 @@
+// What Unity's bake writes of the project's WaveSettings asset: its curve and gradient as Unity saved their keys.
+// The curve rises from 1 to 3 by half a minute and comes down to 2 by the minute, then goes over its keys again
+// (Post Infinity Loop, Unity's 1); the gradient goes from red through green at the middle to blue, and from opaque
+// to clear.
+data WaveSettings Waves
+{
+    name = "Waves",
+    spawnsPerSecond = UnityAnimationCurve { keys = [UnityKeyframe { time = 0, value = 1, inSlope = 0, outSlope = 0, weightedMode = 0, inWeight = 0.33333334, outWeight = 0.33333334 }, UnityKeyframe { time = 0.5, value = 3, inSlope = 2, outSlope = 2, weightedMode = 0, inWeight = 0.33333334, outWeight = 0.33333334 }, UnityKeyframe { time = 1, value = 2, inSlope = 0, outSlope = 0, weightedMode = 0, inWeight = 0.33333334, outWeight = 0.33333334 }], before = 2, after = 1 },
+    tint = UnityGradient { key0 = Color(1, 0, 0, 1), key1 = Color(0, 1, 0, 0), key2 = Color(0, 0, 1, 0), key3 = Color(0, 0, 0, 0), key4 = Color(0, 0, 0, 0), key5 = Color(0, 0, 0, 0), key6 = Color(0, 0, 0, 0), key7 = Color(0, 0, 0, 0), ctime0 = 0, ctime1 = 32768, ctime2 = 65535, ctime3 = 0, ctime4 = 0, ctime5 = 0, ctime6 = 0, ctime7 = 0, atime0 = 0, atime1 = 65535, atime2 = 0, atime3 = 0, atime4 = 0, atime5 = 0, atime6 = 0, atime7 = 0, mode = 0, colors = 3, alphas = 2 }
+}

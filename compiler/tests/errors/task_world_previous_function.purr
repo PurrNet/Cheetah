@@ -1,0 +1,10 @@
+// expect: 'Before' uses GetPrevious, which a task can't, because it goes on after the tick's changes are done
+// expect: call it from a system or a match handler
+component Health { int value; }
+scene Main { }
+int Before(World world, Entity target) { return world.GetPrevious<Health>(target).value; }
+async void Compare(Entity target, World world)
+{
+    await Wait.Ticks(1);
+    var before = Before(world, target);
+}

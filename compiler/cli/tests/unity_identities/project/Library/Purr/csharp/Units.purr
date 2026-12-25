@@ -1,0 +1,15 @@
+namespace Units
+{
+    component Turret
+    {
+        float3 aim;
+        float range;
+        bool loud;
+    }
+
+    [Tick]
+    system Turret_Aim(mut Turret turret, without UnityEngine.Inactive)
+    {
+        turret.range += 1;
+    }
+}

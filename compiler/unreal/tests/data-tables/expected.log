@@ -1,0 +1,14 @@
+Row 'Gun0' not found in DataTable 'DT_Weapons' for context 'smith 0'.
+'Work' asked DataTable 'DT_Weapons' for rows of FBowRow, which its Row Structure isn't.
+a rifle, 2 hands, 30 and 35 at level 1, 40 at most
+no gun
+spoon 0, sword 1
+a rifle does 30, then a sword does 12, then 0
+a longbow, drawn in 1.50; 1.50; 1
+4 waves
+best a longbow, drawn in 1.50
+Rifle is a rifle does 30
+Axe is an axe does 17
+sum 49, 3 known, the last Axe, 2 bows
+held 15 of 12, 4 levels and 3, hits 32 and 26; a sword does 15
+same 1, none 1

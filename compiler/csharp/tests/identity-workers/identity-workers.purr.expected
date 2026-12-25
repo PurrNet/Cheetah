@@ -1,0 +1,153 @@
+event Dug
+{
+    int x;
+}
+
+component Chunk
+{
+    int seed = 1;
+    local int built;
+    local List<int> near = [];
+    // What `Smooth` waits for: a view that waits isn't run again until it is done
+    local LocalTask purrWaitsSmooth;
+}
+
+event(Dug dug) Chunk_Dig(mut Chunk chunk)
+{
+    chunk.seed += dug.x;
+}
+
+// What `Chunk.Smooth` does for one entity: `Chunk_Smooth`, below, starts it for each that has a Chunk, and not again until it is done
+async void Chunk_Smooth_Each(mut Chunk chunk)
+{
+    if (chunk.near.count == chunk.seed) return;
+    int from = chunk.seed;
+    int count = await Chunk_Count([from, 1], 1, priority: WorkerPriority.Background);
+    chunk.near.Clear();
+    for (int i = 0; i < from; i++) chunk.near.Add(count);
+}
+
+view Chunk_Smooth(mut Chunk chunk)
+{
+    if (chunk.purrWaitsSmooth.isRunning) return;
+    chunk.purrWaitsSmooth = Chunk_Smooth_Each(chunk);
+}
+
+singleton Tally
+{
+    local int ones;
+    local Entity last;
+}
+
+component Crate
+{
+    int kind;
+    local int found;
+}
+
+// What `Sounds.Count` does, which waits: `Sounds_Count`, below, starts it
+async void Sounds_Count_Body(mut Tally tally)
+{
+    tally.ones = await Chunk_Count([1, tally.ones], 1, priority: WorkerPriority.Background);
+}
+
+local singleton Sounds_Count_Waits { LocalTask task; }
+
+view Sounds_Count(mut Tally tally, mut Sounds_Count_Waits purrWaits)
+{
+    if (purrWaits.task.isRunning) return;
+    purrWaits.task = Sounds_Count_Body(tally);
+}
+
+// What `Sounds.Find` does, which waits: `Sounds_Find`, below, starts it
+async void Sounds_Find_Body(mut Crate crate, mut Tally tally, Entity entity)
+{
+    crate.found = await Chunk_Count([crate.kind], tally.ones, priority: WorkerPriority.Background);
+    if (crate.found > 9) tally.last = entity;
+}
+
+local singleton Sounds_Find_Waits { Map<Entity, LocalTask> tasks; }
+
+view Sounds_Find(mut Crate crate, mut Tally tally, mut Sounds_Find_Waits purrWaits)
+{
+    if (purrWaits.tasks.TryGet(this, out var purrTask) && purrTask.isRunning) return;
+    purrWaits.tasks[this] = Sounds_Find_Body(crate, tally, this);
+}
+
+local event(Destroyed) Sounds_Find_Gone(with Crate, mut Sounds_Find_Waits purrWaits)
+{
+    purrWaits.tasks.Remove(this);
+}
+
+// What `Sounds.Heard` does, which waits: `Sounds_Heard`, below, starts it
+async void Sounds_Heard_Body(Dug dug)
+{
+    int ones = await Chunk_Count([dug.x, 1], 1, priority: WorkerPriority.Background);
+    LocalTask<int> twos = Chunk_Count([dug.x], 2, priority: WorkerPriority.Urgent);
+    if (ones > 1) twos.Cancel();
+    else Debug.Log($"{ones + await twos}");
+}
+
+local event(Dug dug) Sounds_Heard()
+{
+    Sounds_Heard_Body(dug);
+}
+
+scene Main { }
+
+event(EarlySpawned) Game_Setup(with Main)
+{
+    Spawn(Chunk).Send(Dug { x = 2 });
+    Spawn(Crate { kind = 1 });
+}
+
+[Embed]
+local worker int Chunk_Count(List<int> cells, int kind)
+{
+    mut int count = 0;
+    foreach (int cell in cells)
+    {
+        if (cell == kind) count++;
+    }
+    return count;
+}
+
+[Embed]
+local worker ChunkMesh Chunk_BuildMesh(ChunkInput input)
+{
+    mut var mesh = ChunkMesh { points = [], triangles = [default, default, default] };
+    for (int x = 0; x < input.heights.count; x++) mesh.points.Add(float3(x, input.heights[x] + Noise_At(input.seed, x), 0) * (input.scale ?? 1));
+    return mesh;
+}
+
+[Embed]
+local worker int? Chunk_First(List<int> cells, int kind)
+{
+    for (int i = 0; i < cells.count; i++)
+    {
+        if (cells[i] == kind) return i;
+    }
+    return null;
+}
+
+struct ChunkMesh
+{
+    List<float3> points;
+    List<int> triangles;
+}
+
+struct ChunkInput
+{
+    int seed;
+    List<float> heights;
+    float? scale;
+}
+
+float Noise_At(int seed, int x)
+{
+    return Math.Sin(seed + x * Noise_Scale) * Noise_Octaves;
+}
+
+const float Noise_Scale = 0.1;
+
+const int Noise_Octaves = 3;

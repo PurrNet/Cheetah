@@ -1,0 +1,39 @@
+// What a machine hears of the events `View(...)` is short for, in compiler/csharp/tests/identity-view:
+// Unity's runner hears them the same way and plays each lambda as plain C#, a `View(() => ...)` for the
+// predicted hearing and a `View(verified: true, ...)` for the confirmed one; here local handlers count them. Built
+// with the game as it lowers (view_lambda_test.c); the game with its Views deleted has no such events.
+
+local singleton ViewHeard
+{
+    int hurt;       // Fighter.Hurt's View: once for each Damage a fighter took
+    int deaths;     // ...its View(verified: true, ...): each Damage that left a fighter at 0 or under, once confirmed
+    int early;      // ...the same event as predicted, which the runner doesn't play
+    int spawned;    // Medic.OnSpawned's View, a method's whole body
+    int mends;      // Medic.Mend's View, handed the local `amount` and the field `healed` as they were at the line
+    int amounts;
+    int healed;     // ...the last `healed` it was handed
+}
+
+local event(PurrShown_Game heard) HearView(mut ViewHeard total)
+{
+    if (heard.line == 1546407034) total.hurt += 1;
+    if (heard.line == 1106800404) total.spawned += 1;
+}
+
+local event(verified PurrShownVerified_Game heard) HearDeath(mut ViewHeard total)
+{
+    if (heard.line == 239254519) total.deaths += 1;
+}
+
+local event(PurrShownVerified_Game heard) HearDeathEarly(mut ViewHeard total)
+{
+    if (heard.line == 239254519) total.early += 1;
+}
+
+local event(PurrShown_Game_int_int heard) HearMend(mut ViewHeard total)
+{
+    if (heard.line != 636488269) return;
+    total.mends += 1;
+    total.amounts += heard.a0;
+    total.healed = heard.a1;
+}

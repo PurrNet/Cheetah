@@ -1,0 +1,23 @@
+// A call through an Entity<Transform> asks whether its entity has a Transform now, whatever component the call
+// names: world.Get<Health> here. That is a reach of the Transform, as world.Has<Transform> is, so every entity
+// that can have one keeps the one its prefab offers. Were it not, a Rock would lose its Transform, and Watch
+// would read no Health through the reference where the same game with every Transform kept reads one.
+
+component Health { int hp = 10; }
+component Watcher { Entity<Transform> placed; int seen; }
+
+scene Main { }
+
+prefab Rock { offered Transform; Health; entity Part { offered Transform; Health; } }
+prefab Post { offered Transform; Watcher; }
+
+event(EarlySpawned) Setup(with Main)
+{
+    var rock = Spawn(Rock);
+    Spawn(Post, Watcher { placed = Entity<Transform>(rock) });
+}
+
+system Watch(mut Watcher watcher, World world)
+{
+    watcher.seen = world.Get<Health>(watcher.placed).hp;
+}

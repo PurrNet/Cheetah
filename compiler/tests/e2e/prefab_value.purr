@@ -1,0 +1,97 @@
+// A prefab as a value. A Prefab<Enemy> names one of the prefabs whose root has an Enemy, or none; a Prefab names
+// any prefab. A command chooses what the next Spawn makes: Spawn(value, components...) makes that prefab's entities
+// as Spawn of its name does, and nothing for a value that names none. The value is an int of the match's state:
+// in a field, a list, a prefab's own text, a command, the hash and the packed bytes.
+
+component Enemy { int rank; }
+component Health { int value = 10; }
+component Loot { int coins; }
+component Made { int by; } // 1 by a prefab's name, 2 through a value
+component Den
+{
+    Prefab<Enemy> what = Wolf; // A field's default
+    Prefab any;
+}
+singleton Order
+{
+    Prefab<Enemy> what; // No prefab, to begin with
+    Prefab any;
+    bool named;         // ...and Spawn(Wolf, ...) by name beside it, to compare
+    int orders;
+    int done;
+    Entity<Enemy> last;
+    Entity lastAny;
+    Entity byName;
+    int lastHealth;
+    int wolves;
+    int bears;
+    int others;
+    List<Prefab<Enemy>> history;
+    string said;
+    Prefab<Enemy> other; // The one of the two the order isn't, from a `?:` of names
+    int number;          // ...and its number: its place among the game's prefabs, from 1
+}
+local singleton UI
+{
+    bool send;
+    Prefab<Enemy> what = Wolf;
+    Prefab any = Chest;
+}
+
+scene Main { }
+
+prefab Wolf { Enemy { rank = 1 }; Health { value = 20 }; }
+prefab Bear
+{
+    Enemy { rank = 5 };
+    Health { value = 80 };
+    entity Cub { Enemy { rank = 0 }; }
+}
+prefab Chest { Loot { coins = 7 }; }
+// A prefab's text names another prefab as a value, and none
+prefab Lair { Den { what = Bear, any = Chest }; }
+prefab Burrow { Den { what = default }; }
+
+event(EarlySpawned) Setup(with Main)
+{
+    Spawn(Lair);
+    Spawn(Burrow);
+    Spawn(Den);
+}
+
+command(Prefab<Enemy> what, Prefab any = default) Choose(mut Order order, PlayerID sender)
+{
+    _ = sender;
+    order.what = what;
+    order.any = any;
+    order.orders++;
+    order.history.Add(what);
+}
+
+view Submit(mut UI ui)
+{
+    if (!ui.send) return;
+    ui.send = false;
+    Choose(ui.what, ui.any);
+}
+
+system Make(mut Order order, World world)
+{
+    order.lastHealth = world.Get<Health>(order.last).value; // Through the reference: zero where nothing was made
+    if (order.orders == order.done) return;
+    order.done = order.orders;
+    order.last = Spawn(order.what, Health { value = 5 }, Made { by = 2 });
+    order.lastAny = Spawn(order.any);
+    if (order.named) order.byName = Spawn(Wolf, Health { value = 5 }, Made { by = 1 });
+    if (order.what == Wolf) order.wolves++;
+    if (Bear == order.what) order.bears++;
+    switch (order.what)
+    {
+        case Wolf: break;
+        case Bear: break;
+        default: order.others++; break;
+    }
+    order.said = $"{order.what} and {order.any}";
+    order.other = order.what == Wolf ? Bear : order.what == Bear ? Wolf : default;
+    order.number = int(order.other);
+}
