@@ -1,0 +1,8 @@
+15:7 `var base := Lid.new()`
+18:7 Write `class Picture:`.
+8:6 `var next_at := -1`
+9:6 through this `Array[Lid]`
+10:6 through this `Latch`
+13:6 through this `Lid`
+5:15 `signal filled(with: int)`
+26:18 make it in `early_spawned` or `spawned`

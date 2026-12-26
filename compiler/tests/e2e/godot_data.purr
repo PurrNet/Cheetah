@@ -1,0 +1,17 @@
+// The match of godot/tests/lower/data.gd's lowered Purr (godot_data_test.c): one Backpack, whose answers a singleton
+// copies for the test to read
+
+singleton Answers
+{
+    List<int> said;
+}
+
+event(EarlySpawned) Start(with Main)
+{
+    Spawn(Backpack { });
+}
+
+system Copy(Backpack b, mut Answers a)
+{
+    a.said = b.said;
+}

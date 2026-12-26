@@ -1,0 +1,12 @@
+23:14 Take it out first (`slots.pop_at(i)`), make another with `Box.new()`, or keep its index.
+25:10 `to.append(from.pop_back())`
+28:2 was put somewhere else on line 27
+31:16 name it where it is now: `slots[-1]`
+34:2 since line 33
+38:14 Compare what tells them apart
+40:11 `slots.find_custom(func(s): return s.id == id)`
+42:8 `slots.remove_at(slots.find_custom(func(s): return s.id == id))`
+43:13 `var used := false` in `Box`
+44:2 `var best := -1`, then `best = i`
+54:4 Return where it is (its index or key, `-1` for none)
+69:12 Hand it the index and let it use `slots[index]`

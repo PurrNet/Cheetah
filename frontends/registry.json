@@ -341,7 +341,7 @@
         "workers": {
           "status": "partial",
           "tests": ["purr_godot_lower", "purr_godot_demo"],
-          "reason": "A worker takes no struct, since GDScript has none, and `_process` keeps its own flag while it waits."
+          "reason": "`_process` keeps its own flag while it waits."
         },
         "entities-queries-refs": {
           "status": "done",

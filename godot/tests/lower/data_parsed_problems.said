@@ -1,0 +1,5 @@
+hidden.gd:6:6 Remove the `_`.
+kept.gd:6:2 `static` can't be in a data class
+loud.gd:6:2 move this to the script around it
+read.gd:6:6 `func big() -> bool:`
+set.gd:7:3 `func change_wide(value: int) -> void:`

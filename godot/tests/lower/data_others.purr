@@ -1,0 +1,452 @@
+// Generated from the project's simulated GDScript by Purr's Godot addon. Do not edit: edit the scripts.
+settings { title = "Test"; tickRate = 60; maxPlayers = 16; }
+scene Main { }
+component GodotSource { int node; } // Which node of the main scene an entity stands for
+component GodotScene { int scene; } // Which scene an entity code instantiated stands for
+
+struct BaseBag_Item
+{
+    int id = 0;
+    List<string> tags;
+}
+
+struct Cells_Cell
+{
+    int n = 0;
+    int2 at = int2(0, 0);
+}
+
+struct Chest_Slot
+{
+    int item = 0;
+    int count = 1;
+}
+
+struct Land_Order
+{
+    int seed_from = 0;
+    int size = 4;
+}
+
+struct Land_Tile
+{
+    float height = 0.0;
+    List<int> marks;
+}
+
+struct Land_Piece
+{
+    List<float> heights;
+    List<Land_Tile> tiles;
+    Map<int, Land_Tile> by_id;
+    Land_Tile? best;
+}
+
+struct Troop_Unit
+{
+    int hp = 10;
+    int who = 0;
+}
+
+component BaseBag
+{
+    List<BaseBag_Item> items;
+}
+
+void BaseBag_add(int id) given (mut BaseBag baseBag)
+{
+    mut BaseBag_Item it = BaseBag_Item { };
+    it.id = id;
+    BaseBag_Item__tag(it, "new");
+    baseBag.items.Add(it);
+}
+
+void BaseBag_Item__tag(mut BaseBag_Item self__, string t)
+{
+    self__.tags.Add(t);
+}
+
+component BigBag
+{
+    BaseBag_Item? last;
+}
+
+[Tick]
+system BigBag__step(mut BigBag bigBag, mut BaseBag baseBag)
+{
+    BaseBag_add(3);
+    mut BaseBag_Item out__8_7_0 = baseBag.items[0];
+    BaseBag_Item__tag(out__8_7_0, "old");
+    baseBag.items[0] = out__8_7_0;
+    baseBag.items[baseBag.items.count - 1].id += 1;
+    baseBag.items[0].id += 1;
+    baseBag.items[0].id = baseBag.items[0].id + baseBag.items[baseBag.items.count - 1].id;
+    bigBag.last = BaseBag_Item { };
+    mut int given__14_2 = baseBag.items[0].id;
+    mut BaseBag_Item out__14_7_1 = bigBag.last ?? BaseBag_Item { };
+    out__14_7_1.id = given__14_2;
+    if (bigBag.last != null) bigBag.last = out__14_7_1;
+    while (baseBag.items.count > 4)
+    {
+        BaseBag_Item gone = Godot.PopFront_BaseBag_Item(baseBag.items);
+        if (gone.id > 3)
+        {
+            bigBag.last = gone;
+        }
+    }
+    baseBag.items.Sort(a__19_8, b__19_8) { return a__19_8.id < b__19_8.id; }
+    int many = baseBag.items.Where(one__20_20) { return one__20_20.id > 2; }.count;
+    mut int sum = 0;
+    for (mut int i = 0; i < baseBag.items.count; i++)
+    {
+        sum += baseBag.items[i].id;
+    }
+    mut int given__24_2 = sum + many;
+    mut BaseBag_Item out__24_7_1 = bigBag.last ?? BaseBag_Item { };
+    out__24_7_1.id = given__24_2;
+    if (bigBag.last != null) bigBag.last = out__24_7_1;
+}
+
+component Buyer
+{
+    Entity chest;
+    List<Chest_Slot> mine;
+    Chest_Slot? hand;
+}
+
+[Tick]
+system Buyer__step(mut Buyer buyer, mut World world)
+{
+    if (!world.Exists(buyer.chest))
+    {
+        return;
+    }
+    if (world.Get<Chest>(buyer.chest).slots.count > 0)
+    {
+        mut List<Chest_Slot> list__12_25 = world.Get<Chest>(buyer.chest).slots;
+        int top = list__12_25[list__12_25.count - 1].count;
+        for (mut int s__at13 = 0; s__at13 < world.Get<Chest>(buyer.chest).slots.count; s__at13++)
+        {
+            { var given0 = world.Get<Chest>(buyer.chest).slots[s__at13].count; world.Edit<Chest>(buyer.chest, edited) { edited.total += given0; } }
+        }
+        world.Edit<Chest>(buyer.chest, edited) { edited.total += top; }
+    }
+    Chest_put(Chest_Slot__new(5)) at buyer.chest;
+    mut Chest_Slot made = Chest_Slot__new(3);
+    made.count = 4;
+    Chest_put(made) at buyer.chest;
+    buyer.mine.Add(Chest_Slot__new(8));
+    mut Chest_Slot? one__21_14 = default;
+    if ((buyer.mine.count == 0))
+    {
+        one__21_14 = default;
+    }
+    else
+    {
+        one__21_14 = Godot.PopFront_Chest_Slot(buyer.mine);
+    }
+    buyer.hand = one__21_14;
+    if ((buyer.hand != null) && buyer.hand!.count > 1)
+    {
+        mut Chest_Slot out__23_8_0 = buyer.hand ?? Chest_Slot { };
+        out__23_8_0.count -= 1;
+        if (buyer.hand != null) buyer.hand = out__23_8_0;
+    }
+    if ((buyer.hand != null))
+    {
+        mut Chest_Slot? out__25_8_0 = buyer.hand;
+        Buyer_give(out__25_8_0, 3);
+        buyer.hand = out__25_8_0;
+    }
+    int n = ((buyer.hand != null) ? buyer.hand!.count : 0);
+    mut Chest_Slot? one__27_38 = default;
+    if ((buyer.hand != null))
+    {
+        one__27_38 = buyer.hand;
+    }
+    else
+    {
+        one__27_38 = Chest_Slot__new(1);
+    }
+    { var given0 = n + (Chest_worth(one__27_38!) at buyer.chest); world.Edit<Chest>(buyer.chest, edited) { edited.total += given0; } }
+    mut Chest_Slot? handed__28_7 = default;
+    Buyer_give(handed__28_7, 2);
+}
+
+void Buyer_give(mut Chest_Slot? to, int amount)
+{
+    if ((to == null))
+    {
+        return;
+    }
+    mut int given__32_2 = amount;
+    mut Chest_Slot out__32_5_1 = to ?? Chest_Slot { };
+    out__32_5_1.count += given__32_2;
+    if (to != null) to = out__32_5_1;
+}
+
+component Cells
+{
+    Map<int2, Cells_Cell> grid;
+    Cells_Cell a = Cells_Cell { };
+    Cells_Cell b = Cells_Cell { };
+}
+
+[Tick]
+system Cells__step(mut Cells cells)
+{
+    cells.grid[int2(1, 2)] = Cells_Cell { };
+    int2 c__at15_0 = int2(1, 2);
+    if ((cells.grid.Get(c__at15_0) != null))
+    {
+        mut Cells_Cell out__17_5_0 = cells.grid.Get(c__at15_0) ?? Cells_Cell { };
+        out__17_5_0.n += 1;
+        if (cells.grid.Has(c__at15_0)) cells.grid[c__at15_0] = out__17_5_0;
+    }
+    foreach (var k__entry in cells.grid)
+    {
+        cells.grid[k__entry.key].n += 1;
+    }
+    foreach (var v__at20__entry in cells.grid)
+    {
+        cells.grid[v__at20__entry.key].n += 1;
+    }
+    if (cells.grid.Has(int2(1, 2)))
+    {
+        cells.grid[int2(1, 2)].at.x += 1;
+    }
+    int x = (cells.a.n > cells.b.n ? cells.a.n : cells.b.n);
+    int y = x;
+    cells.a.n += y;
+    int matched_27 = cells.grid[int2(1, 2)].n;
+    if (matched_27 == 1)
+    {
+        cells.a.n = 2;
+    }
+    else
+    {
+        cells.b.n = 3;
+    }
+    cells.grid.Remove(int2(1, 2));
+}
+
+bool Cells_Cell__full(Cells_Cell self__)
+{
+    return self__.n >= 4;
+}
+
+component Chest
+{
+    List<Chest_Slot> slots;
+    int total = 0;
+}
+
+[Tick]
+system Chest__step(mut Chest chest)
+{
+    chest.slots.Add(Chest_Slot__new(1));
+    chest.total = Chest_worth(chest.slots[0]);
+}
+
+int Chest_worth(Chest_Slot of)
+{
+    return of.count * 2;
+}
+
+void Chest_put(Chest_Slot slot) given (mut Chest chest)
+{
+    chest.slots.Add(slot);
+}
+
+int Chest_best() given (Chest chest)
+{
+    mut int at = -1;
+    for (mut int i = 0; i < chest.slots.count; i++)
+    {
+        if (at < 0 || chest.slots[i].count > chest.slots[at].count)
+        {
+            at = i;
+        }
+    }
+    return at;
+}
+
+Chest_Slot Chest_Slot__new(int id)
+{
+    mut Chest_Slot self__ = Chest_Slot { };
+    self__.item = id;
+    return self__;
+}
+
+component Land
+{
+    int n = 0;
+}
+
+[Tick]
+system Land__step(mut Land land)
+{
+    land.n += 1;
+}
+
+[Embed]
+local worker Land_Piece Land_build(Land_Order from__given, List<int> _some)
+{
+    mut Land_Order from = from__given;
+    mut Land_Piece made = Land_Piece { };
+    int i__end_44 = from.size * from.size;
+    for (mut int i = 0; i < i__end_44; i++)
+    {
+        mut Land_Tile t = Land_Tile { };
+        t.height = i + from.seed_from;
+        t.marks.Add(i);
+        made.tiles.Add(t);
+        made.heights.Add(made.tiles[made.tiles.count - 1].height);
+        made.by_id[i] = Land_Tile { };
+    }
+    Land_Piece__raise(made, 2.0);
+    made.best = Land_Tile { };
+    from.size += 1;
+    return made;
+}
+
+[Embed]
+local worker Land_Tile? Land_highest(List<Land_Tile> tiles__given)
+{
+    mut List<Land_Tile> tiles = tiles__given;
+    if ((tiles.count == 0))
+    {
+        return default;
+    }
+    mut int at = 0;
+    for (mut int i = 0; i < tiles.count; i++)
+    {
+        if (tiles[i].height > tiles[at].height)
+        {
+            at = i;
+        }
+    }
+    return Godot.PopAt_Land_Tile(tiles, at);
+}
+
+[Embed]
+local worker List<Land_Tile> Land_raised(List<Land_Tile> tiles__given, Land_Tile by)
+{
+    mut List<Land_Tile> tiles = tiles__given;
+    for (mut int t__at68 = 0; t__at68 < tiles.count; t__at68++)
+    {
+        tiles[t__at68].height += by.height;
+    }
+    return tiles;
+}
+
+Land_Order Land_Order__new(int from, int wide)
+{
+    mut Land_Order self__ = Land_Order { };
+    self__.seed_from = from;
+    self__.size = wide;
+    return self__;
+}
+
+void Land_Piece__raise(mut Land_Piece self__, float by)
+{
+    for (mut int t__at21 = 0; t__at21 < self__.tiles.count; t__at21++)
+    {
+        self__.tiles[t__at21].height += by;
+    }
+}
+
+component Troop
+{
+    List<Troop_Unit> units;
+    int chosen = 0;
+}
+
+[Tick]
+system Troop__step(mut Troop troop)
+{
+    if ((troop.units.count == 0))
+    {
+        troop.units.Add(Troop_Unit { });
+    }
+}
+
+void Troop_hurt(int at, int by) given (mut Troop troop)
+{
+    troop.units[at].hp -= by;
+}
+
+[Tick]
+system War_step(mut Troop troop)
+{
+    for (mut int u__at6 = 0; u__at6 < troop.units.count; u__at6++)
+    {
+        troop.units[u__at6].hp -= 1;
+    }
+    for (mut int i = troop.units.count - 1; i > -1; i += -1)
+    {
+        if (troop.units[i].hp <= 0)
+        {
+            troop.units.RemoveAt(i);
+        }
+    }
+    if (troop.units.count > 0)
+    {
+        mut Troop_Unit out__12_18_0 = troop.units[0];
+        War_hit(out__12_18_0, 2);
+        troop.units[0] = out__12_18_0;
+        Send(Godot.Views.V0 { self = this, line = 14, a0 = troop.units[0], a1 = troop.units });
+    }
+}
+
+void War_hit(mut Troop_Unit u, int by)
+{
+    u.hp -= by;
+}
+
+event(EarlySpawned) FillMain(with Main)
+{
+}
+
+// View lambdas sent from simulated code to this machine (Simulated.view / Simulated.view_verified)
+namespace Godot.Views
+{
+    [Shown] event V0 { Entity self; int line; Troop_Unit a0; List<Troop_Unit> a1; }
+}
+
+// What this machine's code hears of Purr's own events (the runner's signals)
+[Embed] local event(PlayerJoined heard) PurrEmbed_PlayerJoined() { }
+[Embed] local event(verified PlayerJoined heard) PurrEmbed_PlayerJoined_Verified() { }
+[Embed] local event(PlayerLeft heard) PurrEmbed_PlayerLeft() { }
+[Embed] local event(verified PlayerLeft heard) PurrEmbed_PlayerLeft_Verified() { }
+[Embed] local event(verified Spawned heard) PurrEmbed_Spawned_Verified() { }
+[Embed] local event(verified Destroyed heard) PurrEmbed_Destroyed_Verified() { }
+[Embed] local event(verified Shown heard) PurrEmbed_Shown_Verified() { }
+[Embed] local event(verified Hidden heard) PurrEmbed_Hidden_Verified() { }
+
+// What the scripts call of Godot's nodes, on another entity
+namespace Godot
+{
+    BaseBag_Item PopFront_BaseBag_Item(mut List<BaseBag_Item> list)
+    {
+        if (list.count == 0) return default;
+        BaseBag_Item first = list[0];
+        list.RemoveAt(0);
+        return first;
+    }
+    Chest_Slot PopFront_Chest_Slot(mut List<Chest_Slot> list)
+    {
+        if (list.count == 0) return default;
+        Chest_Slot first = list[0];
+        list.RemoveAt(0);
+        return first;
+    }
+    Land_Tile PopAt_Land_Tile(mut List<Land_Tile> list, int at)
+    {
+        int from = at < 0 ? at + list.count : at;
+        if (from < 0 || from >= list.count) return default;
+        Land_Tile taken = list[from];
+        list.RemoveAt(from);
+        return taken;
+    }
+}

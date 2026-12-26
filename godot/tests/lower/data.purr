@@ -1,0 +1,394 @@
+// Generated from the project's simulated GDScript by Purr's Godot addon. Do not edit: edit the scripts.
+settings { title = "Test"; tickRate = 60; maxPlayers = 16; }
+scene Main { }
+component GodotSource { int node; } // Which node of the main scene an entity stands for
+component GodotScene { int scene; } // Which scene an entity code instantiated stands for
+
+enum Backpack_Kind { FOOD = 0, TOOL = 4 }
+
+struct Backpack_Reward
+{
+    int gold = 5;
+    List<string> names;
+}
+
+struct Backpack_Slot
+{
+    int item = 0;
+    int count = 1;
+    Backpack_Kind kind = Backpack_Kind.FOOD;
+    List<int> marks;
+    Backpack_Reward reward = Backpack_Reward { };
+    Backpack_Reward? bonus;
+}
+
+struct Backpack_Price
+{
+    int gold = 0;
+}
+
+const int Backpack_FULL = 9;
+
+component Backpack
+{
+    List<int> said;
+    List<Backpack_Slot> slots;
+    Backpack_Slot? held;
+    Map<int, Backpack_Slot> by_id;
+    List<Backpack_Price> prices;
+    Backpack_Price? best;
+    int ticks = 0;
+}
+
+[Tick]
+system Backpack__step(Backpack backpack)
+{
+    if (!(backpack.said.count == 0))
+    {
+        return;
+    }
+    Backpack_made();
+    Backpack_named();
+    Backpack_loops();
+    Backpack_methods();
+    Backpack_none();
+    Backpack_mapped();
+    Backpack_handed();
+    Backpack_kept_values();
+}
+
+void Backpack_made() given (mut Backpack backpack)
+{
+    mut Backpack_Slot first = Backpack_Slot__new(3, 2);
+    first.count += 4;
+    first.marks.Add(7);
+    backpack.slots.Add(first);
+    backpack.slots.Add(Backpack_Slot__new(5, 1));
+    backpack.slots.Add(Backpack_Slot__tool(8));
+    for (mut int i = 0; i < 2; i++)
+    {
+        mut Backpack_Slot each = Backpack_Slot__new(20 + i, 2);
+        each.reward.gold = i;
+        backpack.slots.Add(each);
+    }
+    for (mut int slot__at91 = 0; slot__at91 < backpack.slots.count; slot__at91++)
+    {
+        backpack.said.Add(backpack.slots[slot__at91].item * 100 + backpack.slots[slot__at91].count * 10 + backpack.slots[slot__at91].reward.gold);
+    }
+    backpack.said.Add(int(backpack.slots[2].kind));
+}
+
+void Backpack_named() given (mut Backpack backpack)
+{
+    backpack.slots[0].count += 1;
+    backpack.slots[0].marks.Add(9);
+    backpack.slots[0].reward.gold -= 2;
+    backpack.slots[0].reward.names.Add("a");
+    backpack.said.Add(backpack.slots[0].count);
+    backpack.said.Add(backpack.slots[0].marks.count);
+    backpack.said.Add(backpack.slots[0].reward.gold);
+    backpack.said.Add(backpack.slots[0].reward.names.count);
+    mut int at = 1;
+    int other__at107_0 = at;
+    at = 0;
+    backpack.slots[other__at107_0].count = 6;
+    backpack.said.Add(backpack.slots[1].count);
+    backpack.slots[1].reward.gold = 40;
+    backpack.said.Add(backpack.slots[1].reward.gold);
+    backpack.slots[backpack.slots.count - 1].count = 12;
+    backpack.said.Add(backpack.slots[backpack.slots.count - 1].count);
+}
+
+void Backpack_loops() given (mut Backpack backpack)
+{
+    for (mut int slot__at119 = 0; slot__at119 < backpack.slots.count; slot__at119++)
+    {
+        if (backpack.slots[slot__at119].item == 5)
+        {
+            continue;
+        }
+        backpack.slots[slot__at119].count += 1;
+    }
+    for (mut int slot__at123 = 0; slot__at123 < backpack.slots.count; slot__at123++)
+    {
+        backpack.said.Add(backpack.slots[slot__at123].count);
+    }
+    int i__end_125 = backpack.slots.count;
+    for (mut int i = 0; i < i__end_125; i++)
+    {
+        int slot__at126_0 = i;
+        mut Backpack_Slot out__126_20_0 = backpack.slots[slot__at126_0];
+        Backpack_Slot__take(out__126_20_0, 1);
+        backpack.slots[slot__at126_0] = out__126_20_0;
+        if (backpack.slots[slot__at126_0].item == 8)
+        {
+            backpack.slots.RemoveAt(i);
+            break;
+        }
+    }
+    backpack.said.Add(backpack.slots.count);
+    backpack.said.Add(backpack.slots[1].count);
+    backpack.said.Add(backpack.slots.FindIndex(one__133_20) { return one__133_20.item == 20; });
+}
+
+void Backpack_methods() given (mut Backpack backpack)
+{
+    mut Backpack_Slot out__137_19_0 = backpack.slots[0];
+    mut int gave__137_23 = Backpack_Slot__take(out__137_19_0, 2);
+    backpack.slots[0] = out__137_19_0;
+    backpack.said.Add(gave__137_23);
+    backpack.said.Add(backpack.slots[0].count);
+    mut Backpack_Slot out__139_19_0 = backpack.slots[1];
+    mut int gave__139_23 = Backpack_Slot__take(out__139_19_0, 100);
+    backpack.slots[1] = out__139_19_0;
+    backpack.said.Add(gave__139_23);
+    mut bool both__140_25 = Backpack_Slot__is_empty(backpack.slots[1]);
+    if (both__140_25)
+    {
+        mut Backpack_Slot out__140_34_0 = backpack.slots[1];
+        mut int gave__140_38 = Backpack_Slot__take(out__140_34_0, 1);
+        backpack.slots[1] = out__140_34_0;
+        both__140_25 = gave__140_38 == 0;
+    }
+    if (both__140_25)
+    {
+        backpack.said.Add(backpack.slots[1].reward.gold);
+    }
+    mut Backpack_Slot out__142_7_0 = backpack.slots[1];
+    Backpack_Slot__add_twice(out__142_7_0, 3);
+    backpack.slots[1] = out__142_7_0;
+    backpack.said.Add(backpack.slots[1].count);
+    backpack.said.Add(backpack.slots[1].marks.count);
+    mut Backpack_Slot own = Backpack_Slot__new(1, 5);
+    backpack.said.Add(Backpack_Slot__take(own, 2) + own.count);
+}
+
+void Backpack_none() given (mut Backpack backpack)
+{
+    backpack.said.Add(((backpack.held == null) ? 1 : 0));
+    if ((backpack.held != null))
+    {
+        backpack.said.Add(1000);
+    }
+    backpack.held = Backpack_Slot__new(4, 4);
+    if ((backpack.held != null) && backpack.held!.count == 4)
+    {
+        mut Backpack_Slot out__155_8_0 = backpack.held ?? Backpack_Slot { };
+        out__155_8_0.count -= 1;
+        if (backpack.held != null) backpack.held = out__155_8_0;
+        mut Backpack_Slot out__156_8_0 = backpack.held ?? Backpack_Slot { };
+        out__156_8_0.marks.Add(1);
+        if (backpack.held != null) backpack.held = out__156_8_0;
+    }
+    backpack.said.Add(backpack.held!.count + backpack.held!.marks.count);
+    mut Backpack_Slot out__158_14_0 = backpack.held ?? Backpack_Slot { };
+    mut int gave__158_19 = Backpack_Slot__take(out__158_14_0, 1);
+    if (backpack.held != null) backpack.held = out__158_14_0;
+    backpack.said.Add(gave__158_19);
+    backpack.said.Add(backpack.held!.count);
+    backpack.said.Add(((backpack.held!.bonus == null) ? 1 : 0));
+    mut Backpack_Reward given__161_2 = Backpack_Reward { };
+    mut Backpack_Slot out__161_7_1 = backpack.held ?? Backpack_Slot { };
+    out__161_7_1.bonus = given__161_2;
+    if (backpack.held != null) backpack.held = out__161_7_1;
+    mut Backpack_Slot out__162_7_0 = backpack.held ?? Backpack_Slot { };
+    mut Backpack_Reward out__162_13_0 = out__162_7_0.bonus ?? Backpack_Reward { };
+    out__162_13_0.gold += 3;
+    if (out__162_7_0.bonus != null) out__162_7_0.bonus = out__162_13_0;
+    if (backpack.held != null) backpack.held = out__162_7_0;
+    backpack.said.Add(backpack.held!.bonus!.gold);
+    backpack.slots[0].bonus = Backpack_Reward { };
+    mut Backpack_Reward out__165_17_0 = backpack.slots[0].bonus ?? Backpack_Reward { };
+    out__165_17_0.gold = 21;
+    if (backpack.slots[0].bonus != null) backpack.slots[0].bonus = out__165_17_0;
+    backpack.said.Add(backpack.slots[0].bonus!.gold);
+    backpack.held = default;
+    backpack.said.Add(((backpack.held != null) ? 0 : 1));
+}
+
+void Backpack_mapped() given (mut Backpack backpack)
+{
+    backpack.by_id[3] = Backpack_Slot__new(3, 3);
+    backpack.by_id[9] = Backpack_Slot__new(9, 1);
+    backpack.by_id[3].count += 2;
+    backpack.by_id[3].count *= 2;
+    backpack.said.Add(backpack.by_id[3].count);
+    foreach (var id__entry in backpack.by_id)
+    {
+        backpack.by_id[id__entry.key].count += id__entry.key;
+    }
+    foreach (var slot__at180__entry in backpack.by_id)
+    {
+        backpack.by_id[slot__at180__entry.key].count += 100;
+    }
+    backpack.said.Add(backpack.by_id[3].count);
+    backpack.said.Add(backpack.by_id[9].count);
+    if ((backpack.by_id.Get(9) != null))
+    {
+        mut Backpack_Slot out__186_9_0 = backpack.by_id.Get(9) ?? Backpack_Slot { };
+        out__186_9_0.count = 77;
+        if (backpack.by_id.Has(9)) backpack.by_id[9] = out__186_9_0;
+    }
+    if ((backpack.by_id.Get(4) == null))
+    {
+        backpack.said.Add(backpack.by_id[9].count);
+    }
+    backpack.said.Add(backpack.by_id.count);
+}
+
+void Backpack_handed() given (mut Backpack backpack)
+{
+    mut Backpack_Slot out__194_13_0 = backpack.slots[0];
+    Backpack_drain(out__194_13_0, 3);
+    backpack.slots[0] = out__194_13_0;
+    backpack.said.Add(backpack.slots[0].count);
+    mut Backpack_Slot out__196_13_0 = backpack.by_id[3];
+    Backpack_drain(out__196_13_0, 10);
+    backpack.by_id[3] = out__196_13_0;
+    backpack.said.Add(backpack.by_id[3].count);
+    backpack.held = Backpack_Slot__new(2, 8);
+    mut Backpack_Slot out__199_8_0 = backpack.held ?? Backpack_Slot { };
+    Backpack_drain(out__199_8_0, 1);
+    if (backpack.held != null) backpack.held = out__199_8_0;
+    backpack.said.Add(backpack.held!.count);
+    Backpack_keep(Backpack_Slot__new(30, 3));
+    backpack.said.Add(backpack.slots[backpack.slots.count - 1].item);
+    backpack.said.Add(Backpack_total(backpack.slots));
+    mut Backpack_Slot out = Godot.PopBack_Backpack_Slot(backpack.slots);
+    out.count = 50;
+    backpack.slots.Insert(0, out);
+    backpack.said.Add(backpack.slots[0].count);
+    backpack.said.Add(Backpack_worth(backpack.slots[1]));
+}
+
+void Backpack_drain(mut Backpack_Slot slot, int amount) given (mut Backpack backpack)
+{
+    if (amount > 1)
+    {
+        Backpack_drain(slot, amount - 1);
+    }
+    slot.count -= 1;
+    backpack.ticks += 1;
+}
+
+void Backpack_keep(Backpack_Slot slot) given (mut Backpack backpack)
+{
+    backpack.slots.Add(slot);
+}
+
+int Backpack_total(List<Backpack_Slot> of)
+{
+    mut int sum = 0;
+    for (mut int slot__at224 = 0; slot__at224 < of.count; slot__at224++)
+    {
+        sum += of[slot__at224].count;
+    }
+    return sum;
+}
+
+int Backpack_worth(Backpack_Slot slot)
+{
+    return slot.count * slot.reward.gold;
+}
+
+void Backpack_kept_values() given (mut Backpack backpack)
+{
+    backpack.prices.Add(Backpack_Price__new(4));
+    backpack.prices.Add(Backpack_Price__new(11));
+    backpack.best = backpack.prices[0];
+    foreach (var price in backpack.prices)
+    {
+        if (price.gold > backpack.best!.gold)
+        {
+            backpack.best = price;
+        }
+    }
+    backpack.said.Add(backpack.best!.gold);
+    backpack.said.Add(Backpack_cheapest().gold);
+    backpack.prices.Clear();
+    backpack.said.Add(backpack.best!.gold);
+}
+
+Backpack_Price Backpack_cheapest() given (Backpack backpack)
+{
+    mut Backpack_Price least = backpack.prices[0];
+    foreach (var price in backpack.prices)
+    {
+        if (price.gold < least.gold)
+        {
+            least = price;
+        }
+    }
+    return least;
+}
+
+Backpack_Slot Backpack_Slot__new(int id, int start)
+{
+    mut Backpack_Slot self__ = Backpack_Slot { };
+    self__.item = id;
+    self__.count = start;
+    return self__;
+}
+
+int Backpack_Slot__take(mut Backpack_Slot self__, int amount)
+{
+    int had = self__.count;
+    self__.count = Math.Max(self__.count - amount, 0);
+    self__.marks.Add(amount);
+    if (Backpack_Slot__is_empty(self__))
+    {
+        self__.reward.gold += 1;
+    }
+    return had - self__.count;
+}
+
+bool Backpack_Slot__is_empty(Backpack_Slot self__)
+{
+    return self__.count <= 0;
+}
+
+void Backpack_Slot__add_twice(mut Backpack_Slot self__, int amount)
+{
+    Backpack_Slot__take(self__, -amount);
+    Backpack_Slot__take(self__, -amount);
+}
+
+Backpack_Slot Backpack_Slot__tool(int id)
+{
+    mut Backpack_Slot made = Backpack_Slot__new(id, Backpack_FULL);
+    made.kind = Backpack_Kind.TOOL;
+    return made;
+}
+
+Backpack_Price Backpack_Price__new(int of)
+{
+    mut Backpack_Price self__ = Backpack_Price { };
+    self__.gold = of;
+    return self__;
+}
+
+event(EarlySpawned) FillMain(with Main)
+{
+}
+
+// What this machine's code hears of Purr's own events (the runner's signals)
+[Embed] local event(PlayerJoined heard) PurrEmbed_PlayerJoined() { }
+[Embed] local event(verified PlayerJoined heard) PurrEmbed_PlayerJoined_Verified() { }
+[Embed] local event(PlayerLeft heard) PurrEmbed_PlayerLeft() { }
+[Embed] local event(verified PlayerLeft heard) PurrEmbed_PlayerLeft_Verified() { }
+[Embed] local event(verified Spawned heard) PurrEmbed_Spawned_Verified() { }
+[Embed] local event(verified Destroyed heard) PurrEmbed_Destroyed_Verified() { }
+[Embed] local event(verified Shown heard) PurrEmbed_Shown_Verified() { }
+[Embed] local event(verified Hidden heard) PurrEmbed_Hidden_Verified() { }
+
+// What the scripts call of Godot's nodes, on another entity
+namespace Godot
+{
+    Backpack_Slot PopBack_Backpack_Slot(mut List<Backpack_Slot> list)
+    {
+        if (list.count == 0) return default;
+        Backpack_Slot last = list[list.count - 1];
+        list.RemoveAt(list.count - 1);
+        return last;
+    }
+}

@@ -37,7 +37,7 @@ func parse(source: String, file: String, inherited_bound := {}, known := {}) -> 
 	_shapes = {}
 	_nodeless = false
 	var c := {"file": file, "name": "", "extends": "", "extends_path": "", "extends_line": 1, "line": 1,
-		"fields": [], "statics": [], "funcs": [], "signals": [], "consts": [], "enums": [],
+		"fields": [], "statics": [], "funcs": [], "signals": [], "consts": [], "enums": [], "classes": [],
 		"bindings": [], "commands": [], "view_calls": [], "misplaced_bindings": _misplaced,
 		"has_ready": false, "ready_static": false, "ready_lines": [], "errors": errors}
 	if not errors.is_empty():
@@ -152,8 +152,7 @@ func parse(source: String, file: String, inherited_bound := {}, known := {}) -> 
 		elif _is(t, "enum"):
 			_parse_enum(c)
 		elif _is(t, "class"):
-			_error(t, "PGD0032", "`%s` isn't supported in a simulated script. Use typed fields for match state." % t.text)
-			return c
+			_data_class(c)
 		else:
 			_error(t, "PGD0033", "Unexpected `%s`." % t.text)
 			return c
@@ -161,6 +160,64 @@ func parse(source: String, file: String, inherited_bound := {}, known := {}) -> 
 		c.name = _pascal(file.get_file().get_basename())
 	c.fields.append_array(_shapes.values())
 	return c
+
+
+# `class Slot:`, a data class of the game's (PurrLowerData): its fields and all its functions, `_init` too, as the match
+# runs each of them
+func _data_class(c: Dictionary) -> void:
+	var kw := _expect("class")
+	var name := _expect_ident()
+	var d := {"name": name.text, "extends": "", "fields": [], "funcs": [], "line": kw.line, "col": name.col, "file": _file}
+	if _accept("extends"):
+		d.extends = _type()
+	if not _accept(":"):
+		_end_line()   # `class Marker extends RefCounted`, with nothing in it
+		c.classes.append(d)
+		return
+	if _peek().k != "newline":   # `class Marker: pass`
+		_expect("pass")
+		_end_line()
+		c.classes.append(d)
+		return
+	_i += 1
+	if not _accept_kind("indent"):
+		_error(_peek(), "PGD0040", "Indent the block under the line that opens it.")
+		return
+	const ONLY := "`%s` can't be in a data class. It holds typed fields and functions: move this to the script around it."
+	while _peek().k != "dedent" and _peek().k != "eof" and errors.is_empty():
+		var t: Dictionary = _peek()
+		if t.k == "newline":
+			_i += 1
+		elif _is(t, "pass"):
+			_i += 1
+			_end_line()
+		elif _is(t, "extends") and d.fields.is_empty() and d.funcs.is_empty():
+			_i += 1
+			d.extends = _type()
+			_end_line()
+		elif _is(t, "var"):
+			if _peek(1).text.begins_with("_"):
+				_error(_peek(1), "PGD0123", "`%s` starts with `_`, which marks what only this machine has, and the match holds a whole `%s`. Remove the `_`." % [_peek(1).text, d.name])
+				return
+			var f := _var_decl(true)
+			if f.has("getter"):
+				_error(f, "PGD0123", "A data class's field can't be a property. Make `%s` a function: `func %s() -> %s:`." % [f.name, f.name, f.type])
+				return
+			d.fields.append(f)
+		elif _is(t, "func") or (_is(t, "static") and _is(_peek(1), "func")):
+			var fixed := _accept("static")
+			var fn: String = _peek(1).text
+			var was: bool = _bound_sim.has(fn)
+			_bound_sim[fn] = true   # it's the match's, whatever its name begins with
+			var f := _func(false, fixed)
+			if not was:
+				_bound_sim.erase(fn)
+			d.funcs.append(f)
+		else:
+			_error(t, "PGD0123", ONLY % t.text)
+			return
+	_accept_kind("dedent")
+	c.classes.append(d)
 
 
 func _parse_enum(c: Dictionary) -> void:

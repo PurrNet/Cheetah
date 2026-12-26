@@ -548,7 +548,7 @@ func lower_project() -> PurrLower:
 		DirAccess.remove_absolute(ProjectSettings.globalize_path(packages))
 	_write(OUT.path_join("godot.json"), JSON.stringify({"scene": PurrLower.main_scene_path(),
 		"nodes": lower.nodes, "scenes": lower.scenes, "levels": _levels_shown(lower.levels), "components": lower.components, "views": lower.views, "system_views": lower.system_views,
-		"screen": lower.screen_sampler()}, "  "))
+		"data": lower.data.shown(), "screen": lower.screen_sampler()}, "  "))
 	return lower
 
 

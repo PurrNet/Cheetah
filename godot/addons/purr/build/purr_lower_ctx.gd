@@ -80,6 +80,10 @@ var _spawns := {}        # local: {cls, scene, position, rotation, owner, line, 
 var _queries := {}       # a PhysicsRayQueryParameters3D local: {exclude (itself), areas}
 var _rays := {}          # a hit's local: {line (its cast's), read (whether a field of it is)}
 var _ahead: Array = []   # lines the statement being lowered needs written before it: {text, line} (block, _put_ahead)
+var aliases := {}        # a local that names an object of a data class where it is: that place (PurrLowerData)
+var _put_backs := [[]]   # what each call or assignment being lowered took out to change, to put back after it (_taken_out)
+var _unread := false     # the call being lowered is a statement: nothing reads what it gives
+var _put := 0            # how many were put back so far: a value read before one is kept ahead of it
 var screen_locals := {}  # a local given the camera, the viewport or what they work out: its value, read where it's used
 var _waits := false      # the function awaits: what the camera says is a tick's, so it isn't asked here
 var worker := false      # a function `Simulated.worker` or `Simulated.start_worker` starts: it has only what it is passed
@@ -193,6 +197,18 @@ func block(stmts: Array, depth: int) -> Array:
 				pass
 			"loop_copy":   # the loop's number in a local its body changes (_counted_loop)
 				out.append({"text": "%smut int %s = %s;" % [pad, s.name, s.from], "line": s.line})
+			"data_alias":   # another name for an object where it is: read where a view's text names it (_view_call)
+				aliases[s.name] = s.node
+				locals[s.name] = "Alias"
+			"for_place":   # an array's elements, each by its index
+				var list := expr(s.list)
+				if list[0] == "":
+					continue
+				locals[s.name] = "int"
+				out.append({"text": "%sfor (mut int %s = 0; %s < %s.count; %s++)" % [pad, s.name, s.name, list[0], s.name], "line": s.line})
+				out.append({"text": pad + "{", "line": s.line})
+				out.append_array(block(s.body, depth + 1))
+				out.append({"text": pad + "}", "line": s.line})
 			"var":
 				lower.check_name(s)
 				if _emitting():
@@ -311,6 +327,9 @@ func block(stmts: Array, depth: int) -> Array:
 				if s.target.k == "name" and command_params.has(s.target.id):
 					err(s.target, "PGD0055", "Command parameter `%s` is read-only. Make a local copy with `var next_%s = %s` and change the copy." % [s.target.id, s.target.id, s.target.id])
 					continue
+				if _through(s.target):
+					_assign_through(s, pad, depth, out)
+					continue
 				if _query_assign(s) or _shape_assign(s, pad, out) or PurrLowerVehicle.assign(self, s, pad, out) or PurrLowerShape.assign(self, s, pad, out) or _layer_assign(s, pad, out) or _match_assign(s, pad, out):
 					continue
 				var spawned := _spawn_assign(s, pad, out)
@@ -371,7 +390,9 @@ func block(stmts: Array, depth: int) -> Array:
 			"expr":
 				if _spawn_call(s, pad, out) or _layer_call(s, pad, out) or PurrLowerShape.stated(self, s, pad, out):
 					continue
+				_unread = s.e.k == "call"
 				var r := expr(s.e)
+				_unread = false
 				if r[0] != "":
 					var stated: String = _at_call if r[0] == "(%s)" % _at_call else r[0]
 					var semi := "" if stated.ends_with("}") else ";"
@@ -542,6 +563,90 @@ func block(stmts: Array, depth: int) -> Array:
 	if not stmts.is_empty():
 		_note_firsts(stmts.back(), had)
 	return out
+
+
+# Whether a place goes through an object that may be null, or a dictionary's `get`: Purr changes neither where it is
+static func _through(e: Dictionary) -> bool:
+	while e.k in ["attr", "index"]:
+		e = e.obj
+	return e.k in ["data_some", "data_get"]
+
+
+# `held.count = 3` of a `held` that may be null: the object taken out, changed and put back. The value is worked out first
+func _assign_through(s: Dictionary, pad: String, depth: int, out: Array) -> void:
+	var value: Dictionary = s.value
+	if not value.k in ["num", "bool", "str", "null"]:
+		var v := expr(value)
+		if v[0] == "":
+			return
+		if lower.purr_of_ctx(v[1]) != "":
+			value = {"k": "data_raw", "text": _kept_ahead(s, v[0], v[1], "given"), "type": v[1], "line": s.line, "col": s.col}
+	var target: Dictionary = s.target.duplicate(true)
+	var last := target
+	while last.obj.k in ["attr", "index"]:
+		last = last.obj
+	_put_backs.append([])
+	var o := expr(last.obj, true)
+	last.obj = {"k": "data_raw", "text": o[0], "type": o[1], "line": s.line, "col": s.col}
+	if o[0] != "":
+		out.append_array(block([s.merged({"target": target, "value": value}, true)], depth))
+	var backs: Array = _put_backs.pop_back()
+	backs.reverse()
+	for text in backs:
+		out.append({"text": pad + text, "line": s.line})
+
+
+# The object at the place `e` in a local of its own, ahead, for what Purr can't do to it where it is; what is being
+# lowered puts it back after (_put_backs). `type` is what it's taken as
+func _taken_out(e: Dictionary, type: String) -> Array:
+	var none := type.ends_with("?")
+	var name := "out__%d_%d_%d" % [e.get("line", 0), e.get("col", 0), _ahead.size()]
+	var purr := lower.purr_of_ctx(type)
+	var place := _settled_place(e.e if e.k == "data_some" else e)
+	if place.k == "data_get":
+		var map := expr(place.obj, true)
+		var key: String = expr(place.index)[0]
+		if map[0] == "" or key == "":
+			return ["", ""]
+		_ahead.append({"text": "mut %s %s = %s.Get(%s)%s;" % [purr, name, map[0], key, "" if none else " ?? %s { }" % purr], "line": e.line})
+		_put_backs.back().append("if (%s.Has(%s)) %s[%s] = %s;" % [map[0], key, map[0], key, name + "!" if none else name])
+		return [name, type]
+	var from := expr(place, true)
+	if from[0] == "":
+		return ["", ""]
+	var optional: bool = from[1].ends_with("?")
+	_ahead.append({"text": "mut %s %s = %s%s;" % [purr, name, from[0], " ?? %s { }" % purr if optional and not none else ""], "line": e.line})
+	var back := "%s = %s;" % [from[0], name + "!" if none and not optional else name]
+	if optional and not none:
+		back = "if (%s != null) %s" % [from[0], back]
+	_put_backs.back().append(back)
+	return [name, type]
+
+
+# A place whose index is worked out once
+func _settled_place(e: Dictionary) -> Dictionary:
+	match e.k:
+		"attr":
+			return e.merged({"obj": _settled_place(e.obj)}, true)
+		"data_some":
+			return e.merged({"e": _settled_place(e.e)}, true)
+		"index", "data_get":
+			var index: Dictionary = e.index
+			if not index.k in ["num", "str", "data_raw"] and not (index.k == "name" and locals.has(index.id) and not assigned.has(index.id)):
+				var r := expr(index)
+				if r[0] != "":
+					index = {"k": "data_raw", "text": _kept_ahead(index, r[0], r[1], "at"), "type": r[1], "line": index.line, "col": index.col}
+			return e.merged({"obj": _settled_place(e.obj), "index": index}, true)
+	return e
+
+
+# A value read before something was put back, kept as it was: `slots[0].count + slots[0].take(1)`
+func _kept_before(r: Array, e: Dictionary, from: int, name: String) -> Array:
+	if r[0] == "" or lower.purr_of_ctx(r[1]) == "" or r[0].is_valid_float() or r[0] in ["true", "false"]:
+		return r
+	var kept := "%s__%d_%d" % [name, e.line, e.col]
+	_ahead.insert(from, {"text": "%s %s = %s;" % [lower.purr_of_ctx(r[1]), kept, r[0]], "line": e.line})
+	return [kept, r[1]]
 
 
 # Writes what the statement at `at` asked to have done before it (_ahead), and starts over
@@ -1752,7 +1857,7 @@ static func _all_stmts(stmts: Array, nested := false) -> Array:
 					all.append_array(_all_stmts(b[1], true))
 				if st.else_body != null:
 					all.append_array(_all_stmts(st.else_body, true))
-			"while", "for":
+			"while", "for", "for_place":
 				all.append_array(_all_stmts(st.body, true))
 			"match":
 				for b in st.branches:
@@ -2118,6 +2223,32 @@ func expr(e: Dictionary, target := false) -> Array:
 			return ["true" if e.value else "false", "bool"]
 		"null":
 			return ["default", "Null"]
+		"data_raw":
+			return [e.text, e.type]
+		"data_make":
+			var given := PackedStringArray()
+			for f in e.fields:
+				var v: String = expr(f[1])[0]
+				if v == "":
+					return ["", ""]
+				given.append("%s = %s" % [PurrLower.word(f[0]), v])
+			return ["%s { %s }" % [e.type, ", ".join(given)] if not given.is_empty() else e.type + " { }", e.type]
+		"data_some":
+			if target:
+				return _taken_out(e, e.type)
+			var r := expr(e.e)
+			return [r[0] + "!", e.type] if r[0] != "" else r
+		"data_get":
+			if target:
+				return _taken_out(e, e.type + "?")
+			var map := expr(e.obj)
+			var key := expr(e.index)
+			if map[0] == "" or key[0] == "":
+				return ["", ""]
+			return ["%s.Get(%s)" % [map[0], _as_player_id(key) if map[1].begins_with("Dictionary[PlayerID,") else key[0]], e.type + "?"]
+		"data_there":
+			var r := expr(e.e)
+			return ["(%s %s null)" % [r[0], "!=" if e.there else "=="], "bool"] if r[0] != "" else r
 		"str":
 			return ["\"%s\"" % PurrLower._escape_str(e.text), "String"]
 		"paren":
@@ -2147,7 +2278,10 @@ func expr(e: Dictionary, target := false) -> Array:
 			var a := expr(e.a)
 			var second := _ahead.size()
 			var b := expr(e.b)
-			if _ahead.size() > from and a[0] != "" and b[0] != "" and lower.purr_of_ctx(a[1]) != "":
+			if e.has("data"):   # an object, or null: a local given the one or the other
+				a[1] = e.data
+				lower.purr_of_ctx(a[1])
+			if (_ahead.size() > from or e.has("data")) and a[0] != "" and b[0] != "" and lower.purr_of_ctx(a[1]) != "":
 				# What a side needs ahead runs only where that side is the one taken
 				var lines_a := _ahead.slice(from, second)
 				var lines_b := _ahead.slice(second)
@@ -2270,9 +2404,12 @@ func _binary(e: Dictionary) -> Array:
 	var truth: bool = op in ["&&", "||"]
 	var l := _truth(expr(e.l), true) if truth else _there(expr(e.l))
 	var from := _ahead.size()
+	var put := _put
 	var r := _truth(expr(e.r), true) if truth else _there(expr(e.r))
 	if l[0] == "" or r[0] == "":
 		return ["", ""]
+	if not truth and _put > put:
+		l = _kept_before(l, e, from, "left")
 	if truth and _ahead.size() > from:   # what the right side needs ahead runs only where the left lets it
 		var both := "both__%d_%d" % [e.line, e.col]
 		var lines := _ahead.slice(from)
@@ -2581,6 +2718,8 @@ func _name(e: Dictionary, target: bool) -> Array:
 		return ["", ""]   # its problem is said where it was declared
 	if str(locals.get(id, "")).begins_with("Input:"):
 		return _input_value(e, renamed.get(id, id), locals[id], target)
+	if locals.get(id, "") == "Alias":
+		return expr(aliases[id], target)
 	if renamed.has(id):
 		return [renamed[id], locals.get(id, "")]
 	if input_self != "" and not locals.has(id):
@@ -3517,6 +3656,28 @@ func _scene_change(e: Dictionary, change: String) -> Array:
 
 
 func _call(e: Dictionary) -> Array:
+	var unread := _unread
+	_unread = false
+	_put_backs.append([])
+	var r := _called(e)
+	var backs: Array = _put_backs.pop_back()
+	if backs.is_empty():
+		return r
+	# What it was handed was taken out to be changed: it runs ahead of the line, and then it's put back
+	if r[1] == "void" or unread:
+		if r[0] != "":
+			_ahead.append({"text": (_at_call if r[0] == "(%s)" % _at_call else r[0]) + ";", "line": e.line})
+		r = ["", "void"]
+	elif r[0] != "":
+		r = [_kept_ahead(e, r[0], r[1], "gave"), r[1]]
+	backs.reverse()
+	for text in backs:
+		_ahead.append({"text": text, "line": e.line})
+	_put += 1
+	return r
+
+
+func _called(e: Dictionary) -> Array:
 	var callee: Dictionary = e.callee
 	if callee.k == "attr" and callee.obj.k == "attr" and callee.obj.name == "current_scene" and is_get_tree(callee.obj.obj):
 		return _scene_read(e, callee.name + "()", false)
@@ -3765,7 +3926,7 @@ func _call(e: Dictionary) -> Array:
 		if not own.is_empty():
 			return own
 	# `Ship.twice(3)`: a static function by its class's name
-	if not info.is_empty() and callee.k == "attr" and callee.obj.k == "name" and not locals.has(callee.obj.id) and lower._classes.has(callee.obj.id):
+	if (not info.is_empty() or "__" in name) and callee.k == "attr" and callee.obj.k == "name" and not locals.has(callee.obj.id) and lower._classes.has(callee.obj.id):
 		var of := lower._find_func_any(callee.obj.id, name)
 		if not of.is_empty() and of.get("static", false) and PurrLower._is_plain_helper(lower._classes[of.cls], of):
 			called[name] = true
@@ -3784,7 +3945,13 @@ func _call(e: Dictionary) -> Array:
 			return ["%s_%s(%s)" % [fclass, name, ", ".join(sargs)], sret]
 	var args := []
 	for a in e.args:
-		args.append(expr(a))
+		var from := _ahead.size()
+		var put := _put
+		var r := expr(a)
+		if _put > put:
+			for i in args.size():
+				args[i] = _kept_before(args[i], e.args[i], from, "before")
+		args.append(r)
 	var texts := PackedStringArray()
 	for a in args:
 		texts.append(a[0])
@@ -4956,7 +5123,13 @@ func _given(e: Dictionary, f: Dictionary, cls: String) -> Array:
 	var written: Dictionary = {} if lower.is_worker(f, cls) else lower.written_params(cls, f.name)
 	for ai in e.args.size():
 		var p_ctx := lower.param_ctx_type(cls, f.name, ai, f.params[ai].type)
+		var from := _ahead.size()
+		var put := _put
 		var ar := _handed_itself(e.args[ai], p_ctx, f) if written.has(ai) else expr(e.args[ai])
+		if _put > put:
+			for i in ai:
+				if not written.has(i):
+					texts[i] = _kept_before([texts[i], lower.param_ctx_type(cls, f.name, i, f.params[i].type)], e.args[i], from, "before")[0]
 		var code: String = ar[0]
 		_check_enum_number(e.args[ai], p_ctx, ar[1])
 		if PurrLower.has_player_type(ar[1]) and PurrLower.merge_player_type(p_ctx, ar[1]) != p_ctx:
@@ -4989,6 +5162,10 @@ func _defaults(e: Dictionary, f: Dictionary, cls: String) -> Array:
 func _handed_itself(a: Dictionary, p_ctx: String, f: Dictionary) -> Array:
 	while a.k == "paren":
 		a = a.e
+	# An element, or an object that may be null, isn't a place Purr hands over
+	if a.k in ["data_some", "data_get"] or (a.k in ["attr", "index"] and _in_element(a)) \
+			or (a.k in ["name", "attr"] and p_ctx.ends_with("?") and lower.data.types.has(p_ctx.trim_suffix("?"))):
+		return _taken_out(a, p_ctx)
 	if a.k in ["name", "attr", "index"]:
 		var place := expr(a, true)
 		if place[0].contains("world.Get<"):
@@ -4999,6 +5176,13 @@ func _handed_itself(a: Dictionary, p_ctx: String, f: Dictionary) -> Array:
 	if r[0] == "":
 		return r
 	return [_kept_ahead(a, r[0], p_ctx, "handed"), r[1]]
+
+
+# Whether a place is an array's or a dictionary's element, or in one or in an object that may be null
+static func _in_element(e: Dictionary) -> bool:
+	while e.k == "attr":
+		e = e.obj
+	return e.k in ["index", "data_some", "data_get"]
 
 
 # Lines written ahead under `head`, then `last`
@@ -5450,13 +5634,18 @@ func _view_call(e: Dictionary, verified: bool) -> Array:
 	var ev_name := "V%d" % idx
 	var ev_fields := []
 	var param_names := []
+	var held_data := {}   # of those, the ones with an object of a data class, which the runner makes for the lambda
 	var send_parts := PackedStringArray(["self = %s" % self_expr, "line = %d" % e.line])
 	for cap in captures:
 		ev_fields.append({"name": cap.param, "purr": cap.purr})
 		param_names.append(cap.param)
+		if lower.data.holds(cap.type):
+			held_data[cap.param] = cap.type
 		send_parts.append("%s = %s" % [cap.param, cap.expr_text])
 	lower._view_events.append({"name": ev_name, "fields": ev_fields, "file": lower._file, "line": e.line})
 	lower.views["Godot.Views." + ev_name] = {"fn": "v%d" % idx, "params": param_names, "body": body, "verified": verified}
+	if not held_data.is_empty():
+		lower.views["Godot.Views." + ev_name].held = held_data
 	return ["Send(Godot.Views.%s { %s })" % [ev_name, ", ".join(send_parts)], "void"]
 
 
@@ -5548,7 +5737,7 @@ func _add_view_capture(captures: Array, cap_by_key: Dictionary, key: String, r: 
 		return ""
 	var pname := "a%d" % captures.size()
 	cap_by_key[key] = pname
-	captures.append({"key": key, "param": pname, "expr_text": r[0], "purr": pt})
+	captures.append({"key": key, "param": pname, "expr_text": r[0], "purr": pt, "type": r[1]})
 	return pname
 
 

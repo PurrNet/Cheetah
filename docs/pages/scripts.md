@@ -762,6 +762,7 @@ For a HUD that needs live elements, see [Reading a collection from a HUD](collec
   Use `ZoneKind` for a helper that takes or returns a zone. Where the signature says `int`, pass or return
   `int(ZoneKind.REPAIR)` to use its number.
 - Other simulated nodes.
+- Data classes: a `class Slot:` written in a simulated script (see [Collections](collections.md)).
 - Typed arrays (`Array[Player]`), `Packed*Array`s and typed dictionaries (`Dictionary[String, int]`) of those (see
   [Collections](collections.md)). An untyped `Array` or `Dictionary` is refused (PGD0005, PGD0008).
 :::

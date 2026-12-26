@@ -2,7 +2,7 @@
 
 # Long work on another thread
 
-> **Partly built in Godot** (Workers: long work on the game's worker threads, awaited by host code): A worker takes no struct, since GDScript has none, and `_process` keeps its own flag while it waits.
+> **Partly built in Godot** (Workers: long work on the game's worker threads, awaited by host code): `_process` keeps its own flag while it waits.
 
 Building a chunk's mesh or a large level can take longer than a frame. Put that work in a function started with `Simulated.worker(fn, ...)` and it runs on
 another thread. Calling it starts it, and `await` gives you what it made. You can use it in a menu, an editor tool,
@@ -62,7 +62,8 @@ func _process(_delta: float) -> void:
   `await` goes on with its result.
 
 - **A worker takes and returns values**: `bool`, `int`, `float`, `String`, enums, vectors, `Quaternion`, `Color`,
-  packed arrays, `Array[T]` and `Dictionary[K, V]` of those. It takes up to 8.
+  a `class` written in the script with fields of those, packed arrays, `Array[T]` and `Dictionary[K, V]` of those. It
+  takes up to 8, and gets copies.
 - **Any function of a simulated script can be a worker**: the one named first in `Simulated.worker(...)`. From another
   script, start a `static func` by its class: `await Simulated.worker(Terrain.label, "Hills", 7)`.
 - **If the node is freed while it waits, the result is dropped** and the code after `await` doesn't run.

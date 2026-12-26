@@ -489,6 +489,8 @@ var _want_all_last := true
 ## Each script's properties that hold an Object (another node, a PackedScene), which the match's values don't go into
 ## as they are
 var _object_props := {}
+## The scripts' data classes (`class Slot:`), whose objects the match has as values
+var _data := PurrData.new()
 var _scene_root: Node
 var _scene_shown: Node   # the scene the match's nodes were found in, which this machine's code may leave
 var _level_nodes := {}   # what godot.json says of it: `nodes` and `components`
@@ -581,6 +583,9 @@ func _find_nodes(folder: String, changing_level := false) -> void:
 		else:
 			_system_views.append(plan)
 	_load_views(data.get("views", {}))
+	_data.write = _write_field
+	_data.key = _convert_val
+	_data.read(data.get("data", {}))
 	_of_csharp = data.get("host", "") == "godot-csharp"
 	_load_screen(data.get("screen", {}))
 	_collect_watched_classes()
@@ -1108,7 +1113,8 @@ func _sync_view_want() -> void:
 	_sync_field_format()
 
 
-# The fields of GDScript's the extension writes: all but a variable that holds an object, which the match's value isn't
+# The fields of GDScript's the extension writes: all but a variable that holds an object, a list or a dictionary of them
+# (a data class's), which the match's value isn't
 func _sync_own_fields() -> void:
 	if not _shown_here:
 		return
@@ -1118,7 +1124,8 @@ func _sync_own_fields() -> void:
 	var any := false
 	for i in own.size():
 		var script = _class_scripts.get(names[i * 2])
-		if script is GDScript and not _object_props_of(script).has(names[i * 2 + 1]):
+		if script is GDScript and not _object_props_of(script).has(names[i * 2 + 1]) \
+				and not _data.held_by(script).has(names[i * 2 + 1]):
 			own[i] = 1
 			any = true
 	if any:
@@ -2726,8 +2733,9 @@ func _run_view(ename: String, fields: Dictionary, predicted: bool, verified: boo
 	if has_self and node == null:
 		return
 	var args := [node]
+	var held: Dictionary = info.get("held", {})
 	for p: String in info.get("params", []):
-		args.append(_convert_val(fields.get(p)))
+		args.append(_data.made(held[p], fields.get(p)) if held.has(p) else _convert_val(fields.get(p)))
 	_views_script.callv(info.fn, args)
 
 
@@ -2897,13 +2905,17 @@ func _object_props_of(script: Script) -> Dictionary:
 	return _object_props[script]
 
 
-func _write_field(node: Node, fname: StringName, v) -> void:
+func _write_field(node: Object, fname: StringName, v) -> void:
 	if node.has_method(&"_PurrSetField"):
 		var vt := typeof(v)
 		if vt == TYPE_DICTIONARY and v.size() == 2 and v.has("birth") and v.has("lineage"):
 			node.call(&"_PurrSetEntityField", String(fname), int(v.birth), int(v.lineage), _node_of(v))
 		else:
 			node.call(&"_PurrSetField", String(fname), _convert_val(v) if vt == TYPE_DICTIONARY or vt == TYPE_ARRAY else v)
+		return
+	var held := _data.held_by(node.get_script())
+	if held.has(fname):
+		node.set(fname, _data.made(held[fname], v, node.get(fname)))
 		return
 	var objects := _object_props_of(node.get_script())
 	if objects.has(fname):
@@ -2937,6 +2949,10 @@ func _write_packed(on: Object, fname: StringName, v) -> void:
 
 
 func _write_script_static(script: Script, fname: StringName, v) -> void:
+	var held := _data.held_by(script)
+	if held.has(fname):
+		script.set(fname, _data.made(held[fname], v, script.get(fname)))
+		return
 	if typeof(v) >= TYPE_PACKED_BYTE_ARRAY:
 		_write_packed(script, fname, v)
 		return

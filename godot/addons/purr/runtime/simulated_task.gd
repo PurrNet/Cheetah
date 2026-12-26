@@ -57,6 +57,7 @@ var _priority := -1           # -1: not known yet, its worker's own
 var _owner: Object
 var _work := 0                # the runner's number of its work while that is pending
 var _returns := {}            # what its function says it returns (Simulated._worker_plan)
+var _returns_data := ""       # ...where that holds a data class, its type (PurrData.returned_by)
 var _state := _PENDING
 var _made: Variant
 var _cancelled := false
@@ -120,7 +121,8 @@ func _start() -> void:
 		_know(null)
 		return
 	_returns = plan[1]
-	_work = runner.work_start(worker_name, _priority, _given, _hear, _sim()._lists_as(_returns))
+	_returns_data = _sim()._data().returned_by(worker_name)
+	_work = runner.work_start(worker_name, _priority, _given.map(PurrData.values_of), _hear, _sim()._lists_as(_returns))
 	if _work == 0:
 		_know(null)
 
@@ -132,7 +134,7 @@ func _hear(became: int, made: Variant) -> void:
 	if _state != _PENDING:
 		return
 	if became == 2:
-		_know(_sim()._made(made, _returns))
+		_know(_sim()._data().made(_returns_data, made) if _returns_data != "" else _sim()._made(made, _returns))
 	elif became == 3:
 		push_error("Purr: `%s` has no result: %s" % [_fn.get_method(), made])
 		_know(null)

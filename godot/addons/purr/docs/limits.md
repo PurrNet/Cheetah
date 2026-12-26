@@ -43,5 +43,3 @@ refused before Play, at its line, with what to write. This page is for what you 
   `PackedScene` and free it when done ([Scenes](scene-loads.md)).
 - `WorldBoundaryShape3D` and `SeparationRayShape3D` are refused. A wide flat box does a floor's work.
 - A concave or height map shape is for a `StaticBody3D`, not for a body that moves.
-
-- A [worker](workers.md) takes no struct, as GDScript has none: pass its values one by one.

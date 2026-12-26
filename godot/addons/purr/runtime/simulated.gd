@@ -385,6 +385,21 @@ static func _passed(given: Array, starter: String) -> Array:
 static func _forget_workers() -> void:
 	_state().workers.clear()
 	_state().said.clear()
+	_state().erase("data")
+
+
+# The scripts' data classes, which a worker may take and return: read from the built game when first asked for, since a
+# worker needs no match
+static func _data() -> PurrData:
+	var state := _state()
+	if not state.has("data"):
+		var made := PurrData.new()
+		var path := PurrRunner.default_game_folder().path_join("godot.json")
+		var built: Variant = JSON.parse_string(FileAccess.get_file_as_string(path)) if FileAccess.file_exists(path) else null
+		if built is Dictionary:
+			made.read(built.get("data", {}))
+		state.data = made
+	return state.data
 
 
 # `_worker_plan` of a script's function, worked out once until the scripts are built again

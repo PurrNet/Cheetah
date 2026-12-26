@@ -827,6 +827,9 @@ if(NOT PURR_TOOLS_ONLY)
     # GDScript as it is written every day, each answer Godot's own (godot/tests/lower/everyday.gd and .answers)
     purr_e2e_test(godot_everyday SOURCES "${PROJECT_SOURCE_DIR}/godot/tests/lower/everyday.purr" e2e/godot_everyday.purr
         PACKAGES Godot ${godot_package})
+    # A script's own data classes, `class Slot:`, each answer Godot's own (godot/tests/lower/data.gd and .answers)
+    purr_e2e_test(godot_data SOURCES "${PROJECT_SOURCE_DIR}/godot/tests/lower/data.purr" e2e/godot_data.purr
+        PACKAGES Godot ${godot_package})
     purr_e2e_test(godot_everyday_lists SOURCES "${PROJECT_SOURCE_DIR}/godot/tests/lower/everyday_lists.purr"
         e2e/godot_everyday_lists.purr)
     # A Godot C# game's MoveAndSlide in 3D: carried by a platform with a speed and by one that code places and turns

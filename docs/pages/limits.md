@@ -67,10 +67,6 @@ refused before Play, at its line, with what to write. This page is for what you 
 - A concave or height map shape is for a `StaticBody3D`, not for a body that moves.
 :::
 
-:::godot
-- A [worker](workers.md) takes no struct, as GDScript has none: pass its values one by one.
-:::
-
 :::web
 ## On the web
 

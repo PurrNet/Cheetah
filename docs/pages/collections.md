@@ -328,6 +328,51 @@ is refused, with what to write.
 :::
 
 :::godot
+**Data classes.** A `class` written in a simulated script groups values, and works in fields, arrays, dictionaries,
+locals, parameters and returns:
+
+```gdscript godot file=backpack.gd project=backpack
+class_name Backpack
+extends SimulatedIdentity
+
+class Slot:
+	var item := 0
+	var count := 1
+
+	func _init(id: int, amount := 1) -> void:
+		item = id
+		count = amount
+
+	func use() -> void:
+		count -= 1
+
+var slots: Array[Slot] = []
+var held: Slot          # null until something is picked
+
+func _ready() -> void:
+	Simulated.on(spawned, _fill)
+	Simulated.on(tick, _use)
+
+func _fill() -> void:
+	slots.append(Slot.new(1, 20))
+	slots.append(Slot.new(2))
+
+func _use(_delta: float) -> void:
+	for slot in slots:
+		if slot.count > 1:
+			slot.use()              # the one in the array
+	if held == null and not slots.is_empty():
+		held = slots.pop_back()     # moved out of the array
+```
+
+`slots[i]`, a loop's variable and `var slot := slots[i]` are the object in the array, as in Godot. Another script writes
+`Backpack.Slot`. `_process` and views read the same objects off the node, each with its fields and functions.
+
+An object the match changes is in one place at a time. To put it in a second, take it out of the first or make another with
+`Slot.new()`. One that nothing changes after `new()`, like a price, can be in many.
+:::
+
+:::godot
 `String`, `Array[T]`, the `Packed*Array`s and `Dictionary[K, V]`. A `Dictionary[K, bool]` is a set: what it holds is
 its keys. An untyped `Array` or `Dictionary` is refused (`PGD0005`, `PGD0008`): write the typed one, `Array[int]`,
 `Dictionary[int, String]`.
@@ -490,6 +535,10 @@ match's is, so `Sort` and `StableSort` are the same there.
 | a method not in the table above | it isn't the match's | a `for` loop, or the call in a view or `_process` |
 | a function of several lines inside `items.filter(...)` and the like | the call becomes a loop around one value | a function of your script, by its name: `items.filter(is_heavy)` |
 | `sort()` of an `Array` that isn't of `int`, `float` or `String` | the match orders numbers and text by itself | `items.sort_custom(func(a: Item, b: Item) -> bool: return a.weight < b.weight)` |
+| `other.append(slots[0])` of a data class the match changes (`PGD0124`) | the object would be in two places | `other.append(slots.pop_front())`, or a new one |
+| `slot.count` after `slots.remove_at(0)`, where `var slot := slots[0]` (`PGD0125`) | the array has moved on | read what you need first, or name `slots[i]` again |
+| `a == b`, `slots.has(slot)` of data classes (`PGD0126`) | it would ask whether they are one object | compare a field that tells them apart: `a.item == b.item` |
+| a data class that `extends` another, or has a `signal` or a `static` (`PGD0123`) | it holds values | a field of the other class, and the rest in the script around it |
 | a command parameter that is an `Array[String]`, a `PackedStringArray`, a `Dictionary` or a nested `Array` (`PGD0055`) | a command carries plain values, `String`, nodes and `Array`s of plain values | send each text in a command of its own, or a number that stands for it |
 :::
 

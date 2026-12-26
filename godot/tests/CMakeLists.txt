@@ -41,6 +41,8 @@
 #   purr_godot_members, purr_godot_csharp_members: a crowd of 10,000 (members/) shown standing, walking, coming and
 #     going, with a view on each, and a thousand sending an event a tick, in both languages: the runner's frame printed
 #     beside a hand-written loop's, and every node shown where the match has it
+#   purr_godot_data: a script's data classes (data/) read off its node by this machine's code: real objects, in a list, a
+#     dictionary and a variable, written by the extension and by the runner's GDScript
 #   purr_godot_heard, purr_godot_csharp_heard: an event of each kind of field heard by its node, as predicted and as
 #     confirmed, on nodes that come and go and by handlers that ask for another event as they run (heard/), played twice:
 #     raised by the extension and C#, and raised by the runner's GDScript. Both hear the same in the same order
@@ -257,6 +259,10 @@ if(PURR_TEST_INSTALLATION)
         COMMAND ${purr_godot_run} -DMODE=repair "-DPURR=${PURR_TEST_INSTALLATION}/bin/purr${CMAKE_EXECUTABLE_SUFFIX}"
             "-DOUT=${CMAKE_CURRENT_BINARY_DIR}/repair" -P "${CMAKE_CURRENT_SOURCE_DIR}/run.cmake")
     set_tests_properties(purr_godot_repair PROPERTIES TIMEOUT 600 LABELS "godot")
+    add_test(NAME purr_godot_data
+        COMMAND ${purr_godot_run} -DMODE=data "-DPURR=${PURR_TEST_INSTALLATION}/bin/purr${CMAKE_EXECUTABLE_SUFFIX}"
+            "-DOUT=${CMAKE_CURRENT_BINARY_DIR}/data" -P "${CMAKE_CURRENT_SOURCE_DIR}/run.cmake")
+    set_tests_properties(purr_godot_data PROPERTIES TIMEOUT 600 LABELS "godot")
     add_test(NAME purr_godot_heard
         COMMAND ${purr_godot_run} -DMODE=heard "-DPURR=${PURR_TEST_INSTALLATION}/bin/purr${CMAKE_EXECUTABLE_SUFFIX}"
             "-DOUT=${CMAKE_CURRENT_BINARY_DIR}/heard" -P "${CMAKE_CURRENT_SOURCE_DIR}/run.cmake")

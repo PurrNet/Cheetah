@@ -236,7 +236,8 @@ export function showMesh(_model: object, _vertices: { x: number; y: number; z: n
 
 :::godot
 - **A worker takes and returns values**: `bool`, `int`, `float`, `String`, enums, vectors, `Quaternion`, `Color`,
-  packed arrays, `Array[T]` and `Dictionary[K, V]` of those. It takes up to 8.
+  a `class` written in the script with fields of those, packed arrays, `Array[T]` and `Dictionary[K, V]` of those. It
+  takes up to 8, and gets copies.
 - **Any function of a simulated script can be a worker**: the one named first in `Simulated.worker(...)`. From another
   script, start a `static func` by its class: `await Simulated.worker(Terrain.label, "Hills", 7)`.
 - **If the node is freed while it waits, the result is dropped** and the code after `await` doesn't run.
