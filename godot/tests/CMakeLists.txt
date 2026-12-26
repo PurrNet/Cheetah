@@ -3,7 +3,7 @@
 # console executable (on Windows the _console.exe beside the editor, whose output a test reads):
 #   cmake --preset release "-DPURR_GODOT=<Godot console executable>" [-DPURR_TEST_INSTALLATION=<folder>]
 #   purr_godot_lower: the lowering of GDScript to Purr against its fixtures (lower/), and Godot's 2D physics nodes and
-#     cars made in scenes (physics2d_cases.gd, vehicles_cases.gd, mesh_cases.gd, shapes_cases.gd, plain_scripts_cases.gd), with Godot alone; Simulated.worker and Simulated.start_worker where no game
+#     cars made in scenes (physics2d_cases.gd, vehicles_cases.gd, mesh_cases.gd, shapes_cases.gd, carried_cases.gd, plain_scripts_cases.gd), with Godot alone; Simulated.worker and Simulated.start_worker where no game
 #     runs (workers_plain.gd), and what the packages say to a script outside simulated code (plain_calls.gd)
 #   purr_godot_first_open: a project opened in the editor for the first time with no purr on the machine: the addon
 #     fetches its purr, with no crash and no script error (first_open.mjs)
@@ -60,6 +60,9 @@
 #     Godot's own 2D physics (twin2d.gd): rest on a floor and a TileMapLayer, a pin's swing, a character's run
 #   purr_godot_shapes, purr_godot_shapes2d, purr_godot_csharp_shapes, purr_godot_csharp_shapes2d: collision shapes simulated code turns off and on (shapes/): what stood on one
 #     falls, a character moves by the one that's on, and each node shows `disabled` as the match has it
+#   purr_godot_carried, purr_godot_carried2d, purr_godot_csharp_carried, purr_godot_csharp_carried2d: static bodies,
+#     platforms and areas under nodes that move, turn and grow (carried/) go with them, collided with and shown, in the
+#     main scene and in one code makes, and a body with no script that code moves by a field is shown where it is
 #   purr_godot_animator, purr_godot_csharp_animator: a PurrAnimator in the match (animator/): the pose it draws, each packet
 #     read by the extension and by the web's GDScript, and what this machine's own script or plain C# asks of one: reads
 #     answered from what is shown, changes refused (ask.gd, ask_csharp.gd)
@@ -228,11 +231,11 @@ if(PURR_TEST_INSTALLATION)
         COMMAND ${purr_godot_run} -DMODE=physics2d "-DPURR=${PURR_TEST_INSTALLATION}/bin/purr${CMAKE_EXECUTABLE_SUFFIX}"
             "-DOUT=${CMAKE_CURRENT_BINARY_DIR}/physics2d" -P "${CMAKE_CURRENT_SOURCE_DIR}/run.cmake")
     set_tests_properties(purr_godot_physics2d PROPERTIES TIMEOUT 600 LABELS godot)
-    foreach(shapes_rig shapes shapes2d)
-        add_test(NAME purr_godot_${shapes_rig}
-            COMMAND ${purr_godot_run} -DMODE=${shapes_rig} "-DPURR=${PURR_TEST_INSTALLATION}/bin/purr${CMAKE_EXECUTABLE_SUFFIX}"
-                "-DOUT=${CMAKE_CURRENT_BINARY_DIR}/${shapes_rig}" -P "${CMAKE_CURRENT_SOURCE_DIR}/run.cmake")
-        set_tests_properties(purr_godot_${shapes_rig} PROPERTIES TIMEOUT 500 LABELS godot)
+    foreach(rig shapes shapes2d carried carried2d)
+        add_test(NAME purr_godot_${rig}
+            COMMAND ${purr_godot_run} -DMODE=${rig} "-DPURR=${PURR_TEST_INSTALLATION}/bin/purr${CMAKE_EXECUTABLE_SUFFIX}"
+                "-DOUT=${CMAKE_CURRENT_BINARY_DIR}/${rig}" -P "${CMAKE_CURRENT_SOURCE_DIR}/run.cmake")
+        set_tests_properties(purr_godot_${rig} PROPERTIES TIMEOUT 500 LABELS godot)
     endforeach()
     add_test(NAME purr_godot_vehicles
         COMMAND ${purr_godot_run} -DMODE=vehicles "-DPURR=${PURR_TEST_INSTALLATION}/bin/purr${CMAKE_EXECUTABLE_SUFFIX}"
@@ -330,11 +333,11 @@ if(PURR_GODOT_DOTNET AND PURR_TEST_INSTALLATION)
         COMMAND ${purr_godot_csharp_run} -DMODE=vehicles_csharp
             "-DOUT=${CMAKE_CURRENT_BINARY_DIR}/vehicles_csharp" -P "${CMAKE_CURRENT_SOURCE_DIR}/run.cmake")
     set_tests_properties(purr_godot_csharp_vehicles PROPERTIES TIMEOUT 600 LABELS "godot;godot-csharp")
-    foreach(flat "" 2d)
-        add_test(NAME purr_godot_csharp_shapes${flat}
-            COMMAND ${purr_godot_csharp_run} -DMODE=shapes${flat}_csharp
-                "-DOUT=${CMAKE_CURRENT_BINARY_DIR}/shapes${flat}_csharp" -P "${CMAKE_CURRENT_SOURCE_DIR}/run.cmake")
-        set_tests_properties(purr_godot_csharp_shapes${flat} PROPERTIES TIMEOUT 600 LABELS "godot;godot-csharp")
+    foreach(rig shapes shapes2d carried carried2d)
+        add_test(NAME purr_godot_csharp_${rig}
+            COMMAND ${purr_godot_csharp_run} -DMODE=${rig}_csharp
+                "-DOUT=${CMAKE_CURRENT_BINARY_DIR}/${rig}_csharp" -P "${CMAKE_CURRENT_SOURCE_DIR}/run.cmake")
+        set_tests_properties(purr_godot_csharp_${rig} PROPERTIES TIMEOUT 600 LABELS "godot;godot-csharp")
     endforeach()
     add_test(NAME purr_godot_csharp_auth
         COMMAND ${purr_godot_csharp_run} -DMODE=auth_csharp

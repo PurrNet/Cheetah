@@ -24,7 +24,8 @@ from Unity's PhysX.
 :::godot godot-csharp
 You make the bodies with Godot's nodes: extend a simulated body ([which one](scripts.md)), add `CollisionShape3D`
 children, and set the Inspector as usual. Plain `StaticBody3D` nodes of your main scene are in the match by
-themselves, and so are `RigidBody3D` and `AnimatableBody3D` nodes with no script. Godot's own physics never moves a
+themselves, and so are `RigidBody3D` and `AnimatableBody3D` nodes with no script. A wall, a platform or an area goes
+where [the node it's under](#a-body-under-a-node-that-moves) goes. Godot's own physics never moves a
 simulated body. The runner freezes rigid bodies and updates the nodes' transforms from the match.
 
 **Reading physics from a HUD.** In plain code, including a view, the node's floor query and rigid body velocity
@@ -251,13 +252,12 @@ or one above it, sizes them from the next step, as the match goes or on the line
 for scenery, a `PurrCharacterController`, whose `height`, `radius` and `center` still read as the Inspector has them,
 and a `PurrWheelCollider`. A scale of -1 on an axis mirrors them; at 0 they're too small to meet anything, and are back
 once it's larger. A `PurrRigidbody` keeps its mass and its speed, and turns as its new size makes it. One that
-rests wakes, and one that grows into the floor is pushed out of it, where Unity leaves a sleeping one sunk in. Two
-things to know:
+rests wakes, and one that grows into the floor is pushed out of it, where Unity leaves a sleeping one sunk in. A
+collider on an animated bone goes with its animation and with the animator's object both. Two things to know:
 
-- A `MeshCollider` that isn't **Convex** is built again at each new scale: size one now and then, not every tick. The
-  others are cheap to size.
-- A collider on an animated bone keeps the scale it had as the game was built, and follows its animation's alone; and a
-  `PurrWheelCollider` stays where it was built on its car, whatever moves its object.
+- A `MeshCollider` turned under an object whose scale isn't the same on every axis is built again at each new scale:
+  size one now and then, not every tick. The others are cheap to size.
+- A `PurrWheelCollider` stays where it was built on its car, whatever moves its object.
 
 **Not carried yet, and said as a warning of the object when the game is built** (the rest of the game still builds and
 plays): a `MeshCollider` that isn't **Convex** on or under a `PurrRigidbody`, a terrain's trees,
@@ -278,7 +278,7 @@ also uses parent-relative `Position` on a body.
 To move a scriptless platform, assign the deck itself to `[Export] public AnimatableBody3D Deck;`
 in the Inspector. In a simulated method, read `var p = Deck.GlobalPosition;` and write
 `Deck.GlobalPosition = new Vector3(p.X + 2f * Match.DeltaTime, p.Y, p.Z);` to move it at 2 metres per second.
-Moving a parent node alone leaves the baked physics body at its world position.
+Or move a simulated node the deck is under, and [the deck goes with it](#a-body-under-a-node-that-moves).
 :::
 
 :::godot godot-csharp
@@ -297,7 +297,7 @@ Moving a parent node alone leaves the baked physics body at its world position.
 | `ConvexPolygonShape3D`; `CylinderShape3D` | A convex hull; a cylinder as a hull of its two rims, 16 points each |
 | `ConcavePolygonShape3D`, `HeightMapShape3D` on a `StaticBody3D` | A triangle mesh; a height field |
 | A second shape of a kind | One more part of the body |
-| The node's scale and the shape's | Baked into the shape: a box's size by each axis, a sphere's radius by the largest, a capsule's radius by x and z and its height by y |
+| The node's scale and the shape's | In the shape: a box's size by each axis, a sphere's radius by the largest, a capsule's radius by x and z and its height by y |
 | Collision Layer and Collision Mask | The same, met by Godot's rule: two meet where either one's mask has the other's layer (Layers, below) |
 | Bodies and joints under the root of a scene your code instantiates | The same, placed where the code puts the root |
 
@@ -309,8 +309,25 @@ no rigid body velocity or impulse members. For a character, set its velocity and
 **Refused, each with what to do:** a shape of another class, `WorldBoundaryShape3D` or `SeparationRayShape3D`
 (PGD0087: a wide flat box does a floor's work); a `ConcavePolygonShape3D` or `HeightMapShape3D` on a body that moves,
 or a height map in a scene code instantiates (PGD0088: use a convex shape on what moves); a rigid body's own **Inertia**,
-**Constant Force** or **Constant Torque** (PGD0092: push it from its script's tick). A game has 2D physics or 3D, not both
-(PGD0091 in GDScript, PGC0002 in C#).
+**Constant Force** or **Constant Torque** (PGD0092: push it from its script's tick); a physics body's own `scale` set by
+code (PGD0015; PGC0003 in C#: scale a node it's under). A game has 2D physics or 3D, not both (PGD0091 in GDScript,
+PGC0002 in C#).
+
+### A body under a node that moves
+
+As in Godot, a `StaticBody3D`, an `AnimatableBody3D` and an `Area3D` go with the node they're under, at any depth: a wall
+under a pivot that turns, a deck under a cart, a reach under a character. That node is a simulated one or a physics
+body, in a scene of yours or one your code instantiates. Where it goes, they go at the next physics step, their shapes
+as large as its scale makes them, and they're freed with it. What stood on a wall that went falls, and what a wall comes
+against is pushed.
+
+These stay out of it:
+
+- **A `RigidBody3D` or a `CharacterBody3D` goes its own way**, wherever it is in the scene.
+- **Top Level** on the body, or a plain `Node` between the two, keeps it where the scene has it, as in Godot.
+
+A platform's own script moves it as what it's under takes it along. It moves it in the world: `position` of a physics
+body is its `global_position`.
 :::
 
 :::godot-csharp
@@ -368,7 +385,7 @@ export class Lowest extends Simulated {
 |---|---|
 | A Purr Body, its **Type** Dynamic or Kinematic | the body, with its Mass (0: what its shapes weigh), Gravity Scale, damping, Use CCD and locks |
 | A simulated Actor with collision and no Purr Body | a kinematic body, or a static one where its root is Static |
-| Box, Sphere, Capsule and convex collision, at the component's scale | the same shapes |
+| Box, Sphere, Capsule and convex collision, at the component's scale | the same shapes, sized with the Actor: `SetActorScale3D` on it or on one it's attached to sizes them from the next step |
 | Collision Presets: the Object Type and what it blocks | what meets what ([below](#layers)) |
 | A component that blocks no kind of object | a trigger |
 | A Physical Material's Friction, Restitution and Density | the shape's |

@@ -38,7 +38,7 @@ const SHOWN = {
             SphereCollider: { of: "Sphere" },
             CapsuleCollider: { of: "Capsule" },
             HullCollider: { of: "HullCollider", lacks: ["baked", "moveScale", "moveRotation", "moveOffset"] },
-            MeshCollider: { of: "MeshCollider", lacks: ["baked"] },
+            MeshCollider: { of: "MeshCollider", lacks: ["baked", "moveScale"] },
             WheelCollider: { of: "Wheel", apart: "its members are wheels.ts's: several aren't a field of the package's Wheel as it is" },
             CharacterController: {
                 of: "CharacterController", with: { capsule: "Capsule" }, only: { capsule: ["radius", "height", "offset"] },
@@ -53,7 +53,7 @@ const SHOWN = {
         events: ["Touched", "Parted", "Hit", "JointBroke"],
         world: { lacks: ["contactStiffness", "contactDamping", "contactSpeed"] },
         lacks: ["HeightFieldCollider", "MotorJoint", "ParallelJoint", "JointDrive", "Target", "Off"],
-        own: ["Part", "MadeAt", "FiltersAsBody", "ColliderOnly", "WheelOff"],
+        own: ["Part", "MadeAt", "FollowsScale", "FiltersAsBody", "ColliderOnly", "WheelOff"],
     },
     2: {
         components: {
@@ -76,7 +76,7 @@ const SHOWN = {
         events: ["Touched", "Parted", "Hit"],
         world: { lacks: ["contactStiffness", "contactDamping", "contactSpeed"] },
         lacks: ["Breakable", "MoverJoint", "PogoJoint", "OneWay", "Weight", "Target", "Off"],
-        own: ["Part", "MadeAt", "BoxMade", "CircleMade", "ColliderOnly", "OwnBody", "FiltersAsBody"],
+        own: ["Part", "MadeAt", "FollowsScale", "BoxMade", "CircleMade", "ColliderOnly", "OwnBody", "FiltersAsBody"],
     },
 };
 

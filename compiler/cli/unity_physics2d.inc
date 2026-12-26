@@ -1736,6 +1736,13 @@ static void physics2d_one_way(emitter *e, const node *n, const owned *platform, 
     if (values.n) putf(&e->out, "Box2D.OneWay { %s };\n", values.s);
     else puts_(&e->out, "Box2D.OneWay;\n");
     free(values.s);
+    if (!part_moves(n, physics2d_body(n))) return;
+    e->p->parts_moved_2d = true; // Its up turns with its object on the body (unity_moved.inc)
+    const double turn = remainder(physics2d_frame_of(n).angle - physics2d_frame_for(n).angle, 2 * pi);
+    text was = {0};
+    puts_(&was, "");
+    if (fabs(turn) > 1e-9) physics_put(&was, "turn", turn);
+    part_at_put(e, "Box2D.OneWayAt", &was, depth);
 }
 
 // Where a class turns the platform (PHYSICS2D_PLATFORM_NEED), or code any object's (every_collider), its

@@ -1,0 +1,16 @@
+using Godot;
+using PurrNet.Cheetah;
+
+// grower2d.gd in C#: twice its size at once, with what's under it
+public partial class RigGrower2D : SimulatedIdentity2D
+{
+    public int Ticks;
+
+    [Simulate]
+    void Step()
+    {
+        Ticks++;
+        if (Ticks == 30)
+            Scale = new Vector2(2, 2);
+    }
+}

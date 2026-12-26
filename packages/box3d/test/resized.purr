@@ -1,0 +1,86 @@
+using Box3D;
+
+// Shapes that go by their entity's scale as a match runs (FollowsScale; resized_test.c): code gives each of `made` another
+// at tick 10, uneven and mirrored, at tick 20 none, and at 30 the one it had again, with a radius of its own from tick 15
+// for the second sphere. What stands on a crate that grows, and what one that shrinks to nothing lets fall. And a wall that
+// code moves on from tick 100, tick by tick, against a box that fell asleep.
+scene Main { }
+
+singleton Resized
+{
+    List<Entity> made;
+    Entity part;
+    Entity another;
+    Entity crate;
+    Entity onCrate;
+    Entity wall;
+    Entity pushed;
+    float under;
+}
+
+component Sized { }
+component Held { }
+
+prefab Holder
+{
+    Transform { };
+    Body { type = BodyType.Static };
+    Sized;
+    entity Below { Transform { localPosition = float3(0, 1, 0), localScale = float3(1, 3, 1) }; Held; Part; Box { size = float3(1, 3, 1), offset = float3(0, 1, 0) }; FollowsScale { scale = float3(1, 3, 1) }; }
+}
+
+event(EarlySpawned) Setup(with Main, mut Resized all)
+{
+    var onSide = quaternion.Euler(float3(0, 0, Math.Radians(90)));
+    List<float3> cube = [float3(-0.5, -0.5, -0.5), float3(0.5, -0.5, -0.5), float3(-0.5, 0.5, -0.5), float3(0.5, 0.5, -0.5),
+                         float3(-0.5, -0.5, 0.5), float3(0.5, -0.5, 0.5), float3(-0.5, 0.5, 0.5), float3(0.5, 0.5, 0.5)];
+    // 0: a box. 1: a sphere by its longest axis, 2: by its shortest. 3: a capsule along y, 4: along x. 5: a character.
+    // 6: a hull, 7: one turned on its body. 8: a mesh, 9: one turned
+    all.made.Add(Spawn(Transform { localPosition = float3(0, 0, 0) }, Body { type = BodyType.Static, position = float3(0, 0, 0) }, Box { size = float3(1, 2, 3), offset = float3(1, 1, 1) }, FollowsScale, Sized));
+    all.made.Add(Spawn(Transform { localPosition = float3(20, 0, 0) }, Body { type = BodyType.Static, position = float3(20, 0, 0) }, Sphere { radius = 0.5, offset = float3(1, 0, 0) }, FollowsScale, Sized));
+    all.made.Add(Spawn(Transform { localPosition = float3(40, 0, 0) }, Body { type = BodyType.Static, position = float3(40, 0, 0) }, Sphere { radius = 0.5 }, FollowsScale { unreal = true }, Sized));
+    all.made.Add(Spawn(Transform { localPosition = float3(60, 0, 0) }, Body { type = BodyType.Static, position = float3(60, 0, 0) }, Capsule { radius = 0.5, height = 2 }, FollowsScale, Sized));
+    all.made.Add(Spawn(Transform { localPosition = float3(80, 0, 0) }, Body { type = BodyType.Static, position = float3(80, 0, 0) }, Capsule { radius = 0.5, height = 2, rotation = onSide }, FollowsScale, Sized));
+    all.made.Add(Spawn(Transform { localPosition = float3(100, 0, 0) }, Body { type = BodyType.Kinematic, position = float3(100, 0, 0) }, Capsule { radius = 0.5, height = 2, offset = float3(0, 1, 0) }, CharacterController, FollowsScale, Sized));
+    all.made.Add(Spawn(Transform { localPosition = float3(120, 0, 0) }, Body { type = BodyType.Static, position = float3(120, 0, 0) }, HullCollider { vertices = cube, offset = float3(0, 0.5, 0) }, FollowsScale, Sized));
+    all.made.Add(Spawn(Transform { localPosition = float3(140, 0, 0) }, Body { type = BodyType.Static, position = float3(140, 0, 0) }, HullCollider { vertices = cube, rotation = onSide }, FollowsScale, Sized));
+    all.made.Add(Spawn(Transform { localPosition = float3(160, 0, 0) }, Body { type = BodyType.Static, position = float3(160, 0, 0) }, MeshCollider { vertices = [float3(-0.5, 0, -0.5), float3(0.5, 0, -0.5), float3(0.5, 0, 0.5), float3(-0.5, 0, 0.5)], indices = [0, 2, 1, 0, 3, 2], offset = float3(0, 1, 0) }, FollowsScale, Sized));
+    all.made.Add(Spawn(Transform { localPosition = float3(180, 0, 0) }, Body { type = BodyType.Static, position = float3(180, 0, 0) }, MeshCollider { vertices = [float3(-0.5, 0, -0.5), float3(0.5, 0, -0.5), float3(0.5, 0, 0.5), float3(-0.5, 0, 0.5)], indices = [0, 2, 1, 0, 3, 2], rotation = quaternion.Euler(float3(0, 1, 0)) }, FollowsScale, Sized));
+    // 10: heights
+    all.made.Add(Spawn(Transform { localPosition = float3(200, 0, 0) }, Body { type = BodyType.Static, position = float3(200, 0, 0) }, HeightFieldCollider { heights = [0.0, 0.0, 0.0, 0.0], columns = 2, rows = 2 }, FollowsScale, Sized));
+    // One under another, spawned at twice its scale
+    Spawn(Holder, Transform { localPosition = float3(0, 0, 50), localScale = float3(2, 2, 2) });
+    // A Part that goes by the scale of its body, made at half of it
+    var body = Spawn(Transform { localPosition = float3(50, 0, 50), localScale = float3(2, 2, 2) }, Body { type = BodyType.Static, position = float3(50, 0, 50) }, Sized);
+    all.another = Spawn(Part { of = body }, Box { offset = float3(0, 1, 0) }, FollowsScale { of = body });
+    // A crate that grows from tick 60 to 119 and is nothing from 180, and a box on it, to one side
+    all.crate = Spawn(Transform { localPosition = float3(0, 0, -50) }, Body { type = BodyType.Static, position = float3(0, 0, -50) }, Box { size = float3(2, 1, 2) }, FollowsScale);
+    all.onCrate = Spawn(Transform { localPosition = float3(0.6, 1, -50) }, Body { position = float3(0.6, 1, -50) }, Box { });
+    Spawn(Body { type = BodyType.Static, position = float3(0, -1, -100) }, Box { size = float3(20, 1, 3) });
+    all.wall = Spawn(Body { type = BodyType.Static, position = float3(0, 0, -100) }, Box { });
+    all.pushed = Spawn(Body { position = float3(2, 0, -100) }, Box { });
+}
+
+event(EarlySpawned) Keep(with Held, mut Part part, mut Resized all, World world)
+{
+    part.of = world.Parent(this);
+    all.part = this;
+}
+
+[Before(PhysicsStages.Step)] system Size(mut Transform t, Time time, with Sized)
+{
+    if (time.tick == 10) t.localScale = float3(2, 3, -4);
+    if (time.tick == 20) t.localScale = float3(0, 0, 0);
+    if (time.tick == 30) t.localScale = float3(1, 1, 1);
+}
+
+[Before(PhysicsStages.Step)] system SetRadius(Resized all, Time time, mut World world)
+{
+    if (time.tick == 15) world.Edit<Sphere>(all.made[1], ball) { ball.radius = 1; }
+    if (time.tick >= 60 && time.tick < 120)
+        world.Edit<Transform>(all.crate, t) { t.localScale = float3(1, 1 + (time.tick - 59) / 20.0, 1); }
+    if (time.tick == 180)
+        world.Edit<Transform>(all.crate, t) { t.localScale = float3(0, 0, 0); }
+    if (time.tick >= 100 && time.tick < 200)
+        world.Edit<Body>(all.wall, body) { body.position.x += 0.04; }
+}

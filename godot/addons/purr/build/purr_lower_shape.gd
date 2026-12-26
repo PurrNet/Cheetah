@@ -205,7 +205,7 @@ static func spawns(lower: RefCounted, n: Dictionary, body: String, names: Dictio
 	var box := "Box2D" if n.get("flat", false) else "Box3D"
 	var pieces := {}   # node: [[shape, what it's spawned with]]
 	for one: Array in n.get("linked_shapes", []):
-		pieces.get_or_add(one[0].node, []).append([one[0], ", ".join(["%s.Part { of = %s }" % [box, body]] + one[1] + [PurrLowerLayers.part(n.body)])])
+		pieces.get_or_add(one[0].node, []).append([one[0], ", ".join(["%s.Part { of = %s }" % [box, body]] + one[1] + [PurrLowerLayers.part(n.body)] + PurrLowerCarried.sized(lower, n, body))])
 	for one: Array in n.get("linked_fields", []):
 		pieces.get_or_add(one[0].node, []).append(one)
 	for s: Dictionary in n.body.shapes:   # In the scene's order

@@ -278,6 +278,7 @@ static bool scene_baked(const char *name, const char *test, const char *without,
     object(scene, 1400, "Nose", 1300, 0, PLAIN, ONE, pill);
     object(scene, 1500, "Crane", 0, 1600, PLAIN, ONE, crane);
     object(scene, 1600, "Hook", 1500, 0, PLAIN, ONE, box);
+    object(scene, 1700, "Bud", 0, 0, PLAIN, "{x: 0, y: 0, z: 0}", walker);
     char *root = path_join(PURR_UNITY_MOVED_SCRATCH, name), *facts = facts_of(test);
     sys_remove_tree(root);
     char *said = facts ? with(facts, without ? without : "\r", "") : NULL;
@@ -327,6 +328,9 @@ PURR_TEST(unity_moved_scenery)
     PURR_CHECK(object_has(scene, "Walker", "Box3D.Box { size = float3(4, 3, 1), offset = float3(0, 3, 0)", true));
     PURR_CHECK(object_has(scene, "Walker", "Box3D.BoxAt { center = float3(0, 1, 0), size = float3(2, 1, 1) }", true));
     PURR_CHECK(object_has(scene, "Nose", "Box3D.Capsule {", true) && object_has(scene, "Nose", "radius = 0.5, height = 0.5 }", true));
+    // One saved at no size at all, which code grows: as large as it's to be at 1
+    PURR_CHECK(object_has(scene, "Bud", "localScale = float3(0, 0, 0)", true));
+    PURR_CHECK(object_has(scene, "Bud", "Box3D.BoxAt { center = float3(0, 1, 0), size = float3(2, 1, 1) }", true));
     unity_sources_free(&s);
     // With nothing sized, none of it
     PURR_REQUIRE(scene_baked("unsized", "identity-moved-who", "      \"scalesTransform\": true,\n", &s));

@@ -1,0 +1,16 @@
+using Godot;
+using PurrNet.Cheetah;
+
+// lift.gd in C#: rises and turns by itself as what it's under takes it along
+public partial class RigLift : SimulatedAnimatableBody3D
+{
+    public int Ticks;
+
+    [Simulate]
+    void Step()
+    {
+        Ticks++;
+        Position += Vector3.Up * Match.DeltaTime;
+        Rotation += new Vector3(0, 0.5f * Match.DeltaTime, 0);
+    }
+}

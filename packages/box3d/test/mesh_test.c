@@ -7,11 +7,11 @@
 void b3t_check(bool enabled, bool whenever);
 void b3t_forget(void);
 
-_Static_assert(sizeof(Box3D_MeshCollider) == 80 && offsetof(Box3D_MeshCollider, vertices) == 0 &&
+_Static_assert(sizeof(Box3D_MeshCollider) == 96 && offsetof(Box3D_MeshCollider, vertices) == 0 &&
     offsetof(Box3D_MeshCollider, indices) == 8 && offsetof(Box3D_MeshCollider, baked) == 16 &&
     offsetof(Box3D_MeshCollider, scale) == 24 && offsetof(Box3D_MeshCollider, offset) == 36 &&
-    offsetof(Box3D_MeshCollider, rotation) == 48 && offsetof(Box3D_MeshCollider, friction) == 64 &&
-    offsetof(Box3D_MeshCollider, bounce) == 68 && sizeof(Box3D_Part) == 72 && offsetof(Box3D_Part, mesh) == 40,
+    offsetof(Box3D_MeshCollider, rotation) == 48 && offsetof(Box3D_MeshCollider, moveScale) == 64 &&
+    offsetof(Box3D_MeshCollider, friction) == 76 && offsetof(Box3D_MeshCollider, bounce) == 80 && sizeof(Box3D_Part) == 72 && offsetof(Box3D_Part, mesh) == 40,
     "mesh bridge must match the generated component layout");
 
 static bool set_mesh(purr_world *w, purr_entity e, Box3D_MeshCollider mesh)
@@ -128,7 +128,7 @@ PURR_TEST(box3d_mesh_contacts_preserve_concavity_and_replay)
         PURR_CHECK(purr_get_Falling(&w, e).gap ? b.position.y < -10 : b.position.y >= 0.24f && b.position.y <= 0.27f);
     }
     printf("  mesh simulation sequence: %016llx\n", (unsigned long long)sequence);
-    PURR_CHECK(sequence == UINT64_C(0x2065cac43897a290));
+    PURR_CHECK(sequence == UINT64_C(0x50d89c43e1f06168));
     purr_world_copy(&decoded, &saved);
     for (int i = 0; i < 110; i++) purr_world_tick(&decoded);
     PURR_CHECK(purr_world_hash(&decoded) == purr_world_hash(&w));
@@ -153,7 +153,8 @@ PURR_TEST(box3d_mesh_reads_chunked_source_lists)
     }
     const uint64_t mark = purr_scratch_mark();
     const Box3D_MeshCollider mesh = {.vertices = purr_list_from(vertices, count, sizeof *vertices),
-        .indices = purr_list_from(indices, count, sizeof *indices), .scale = {1, 1, 1}, .rotation = {{0, 0, 0, 1}}, .friction = 0.6f};
+        .indices = purr_list_from(indices, count, sizeof *indices), .scale = {1, 1, 1}, .rotation = {{0, 0, 0, 1}}, .moveScale = {1, 1, 1},
+        .friction = 0.6f};
     PURR_CHECK(set_mesh(&w, tagged(&w, purr_has_Floor), mesh));
     purr_scratch_reset(mark);
     free(vertices); free(indices);
@@ -166,7 +167,7 @@ PURR_TEST(box3d_mesh_reads_chunked_source_lists)
 
 PURR_TEST(box3d_mesh_rejects_nonfinite_geometry_and_materials)
 {
-    for (int kind = 0; kind < 7; kind++) {
+    for (int kind = 0; kind < 9; kind++) {
         purr_world w = {0};
         purr_world_init(&w, 1.0f / 60.0f);
         purr_float3 vertices[] = {{-3, 0, -2}, {-3, 0, 2}, {-1, 0, 2}};
@@ -176,11 +177,14 @@ PURR_TEST(box3d_mesh_rejects_nonfinite_geometry_and_materials)
         const int32_t indices[] = {0, 1, 2};
         const uint64_t mark = purr_scratch_mark();
         Box3D_MeshCollider mesh = {.vertices = purr_list_from(vertices, 3, sizeof *vertices),
-            .indices = purr_list_from(indices, 3, sizeof *indices), .scale = {1, 1, 1}, .rotation = {{0, 0, 0, 1}}, .friction = 0.6f};
+            .indices = purr_list_from(indices, 3, sizeof *indices), .scale = {1, 1, 1}, .rotation = {{0, 0, 0, 1}}, .moveScale = {1, 1, 1},
+            .friction = 0.6f};
         if (kind == 3) mesh.scale.x = NAN;
         if (kind == 4) mesh.offset.z = INFINITY;
         if (kind == 5) mesh.friction = -1;
         if (kind == 6) mesh.bounce = NAN;
+        if (kind == 7) mesh.moveScale.y = NAN;
+        if (kind == 8) mesh.moveScale.x = 1e6f;
         PURR_CHECK(set_mesh(&w, tagged(&w, purr_has_Floor), mesh));
         purr_scratch_reset(mark);
         purr_world_tick(&w);

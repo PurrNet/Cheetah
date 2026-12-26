@@ -58,7 +58,7 @@ from the body after each step.
 |---|---|
 | A Purr Body, its **Type** Dynamic or Kinematic | the body, with its Mass (0: what its shapes weigh), Gravity Scale, damping, Use CCD and locks |
 | A simulated Actor with collision and no Purr Body | a kinematic body, or a static one where its root is Static |
-| Box, Sphere, Capsule and convex collision, at the component's scale | the same shapes |
+| Box, Sphere, Capsule and convex collision, at the component's scale | the same shapes, sized with the Actor: `SetActorScale3D` on it or on one it's attached to sizes them from the next step |
 | Collision Presets: the Object Type and what it blocks | what meets what ([below](#layers)) |
 | A component that blocks no kind of object | a trigger |
 | A Physical Material's Friction, Restitution and Density | the shape's |

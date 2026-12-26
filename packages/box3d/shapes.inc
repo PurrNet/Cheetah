@@ -664,13 +664,15 @@ static purr_float3 shape_point(const shape_points *of, const int32_t i)
     return v;
 }
 // Whether one of them is too far out for Box3D, scaled, turned and moved
-static bool shape_points_far(const shape_points *of, const purr_float3 scale, const purr_quaternion rotation, const purr_float3 offset)
+static bool shape_points_far(const shape_points *of, const purr_float3 scale, const purr_quaternion rotation, const purr_float3 offset,
+                             const purr_float3 move)
 {
     const b3Quat q = quat(rotation);
     for (int32_t i = 0; i < of->count; i++) {
         const purr_float3 v = shape_point(of, i);
         const b3Vec3 p = b3RotateVector(q, (b3Vec3){v.x * scale.x, v.y * scale.y, v.z * scale.z});
-        if (!bounded_point((purr_float3){p.x + offset.x, p.y + offset.y, p.z + offset.z})) return true;
+        const purr_float3 at = {p.x + offset.x, p.y + offset.y, p.z + offset.z};
+        if (!bounded_point(at) || !bounded_point((purr_float3){at.x * move.x, at.y * move.y, at.z * move.z})) return true;
     }
     return false;
 }
@@ -700,6 +702,7 @@ static const char *points_wrong(const int kind, const void *data, const int64_t 
     if (wrong_scale(wrong, scale, "scale") || wrong_places(wrong, offset, "offset") || wrong_turn(wrong, rotation, "rotation")) return wrong->name;
     if (kind == 4 && (wrong_scale(wrong, h->move_scale, "moveScale") || wrong_places(wrong, h->move_offset, "moveOffset")
                       || wrong_turn(wrong, h->move_rotation, "moveRotation"))) return wrong->name;
+    if (kind == 3 && wrong_scale(wrong, m->move_scale, "moveScale")) return wrong->name;
     if (baked_count && (of.count || of.indices)) {
         snprintf(why, size, "it has both points of its own and a baked mesh. Give it one of them");
         return "both";
@@ -730,7 +733,7 @@ static const char *points_wrong(const int kind, const void *data, const int64_t 
             snprintf(why, size, "its index %d is %d, and it has points 0 to %d", i, index, of.count - 1);
             reason = "index";
         }
-        if (!reason && shape_points_far(&of, scale, rotation, offset)) {
+        if (!reason && shape_points_far(&of, scale, rotation, offset, kind == 3 ? m->move_scale : (purr_float3){1, 1, 1})) {
             snprintf(why, size, "%s", shape_far);
             reason = "far";
         }
@@ -925,6 +928,19 @@ static void shape_filter(const int64_t shape, const b3Filter desired)
     note('c', &desired.groupIndex, sizeof desired.groupIndex);
 }
 
+// The mesh a shape has at another scale: the one it was cooked as, which costs what changing a box's size does. False
+// where it can't be that large
+static bool mesh_rescaled(const b3ShapeId id, const purr_float3 by)
+{
+    const b3Mesh was = b3Shape_GetMesh(id);
+    if (!mesh_scales(was.data, by)) return false;
+    const b3Vec3 now = b3SafeScale(vec(by));
+    if (now.x == was.scale.x && now.y == was.scale.y && now.z == was.scale.z) return true;
+    b3Shape_SetMesh(id, was.data, now);
+    note('m', &by, sizeof by);
+    return true;
+}
+
 static int32_t live_shape(physics *p, purr_entity entity, int64_t on, int kind, const void *data, int32_t cached, int *did)
 {
     if (!b3Body_IsValid(body_of(active, on))) { *did |= SHAPE_BODILESS; return 0; }
@@ -1007,9 +1023,10 @@ static int32_t live_shape(physics *p, purr_entity entity, int64_t on, int kind, 
     const int64_t before = r.shape;
     int64_t made = 0;
     static const uint32_t material_offset[6] = {offsetof(box,density),offsetof(sphere,density),offsetof(capsule,density),
-        offsetof(mesh_collider,friction)-offsetof(mesh_collider,scale),offsetof(hull_collider,density)-offsetof(hull_collider,scale),
+        offsetof(mesh_collider,move_scale)-offsetof(mesh_collider,scale),offsetof(hull_collider,density)-offsetof(hull_collider,scale),
         offsetof(height_collider,friction)-offsetof(height_collider,columns)};
-    static const uint32_t material_size[6] = {14,14,14,9,14,9}; // Its numbers, and whether it's a sensor and off
+    // Its numbers, and whether it's a sensor and off. A mesh's moveScale too: Box3D has that beside the mesh
+    static const uint32_t material_size[6] = {14,14,14,21,14,9};
     uint8_t geometry_header[SHAPE_HEADER];
     memcpy(geometry_header,header,source.header_size);
     bool geometry_same = false;
@@ -1036,7 +1053,7 @@ static int32_t live_shape(physics *p, purr_entity entity, int64_t on, int kind, 
         else if (kind == 3) { const mesh_collider *v=data; density=0; friction=v->friction; bounce=v->bounce; }
         else if (kind == 4) { const hull_collider *v=data; density=v->density; friction=v->friction; bounce=v->bounce; }
         else { const height_collider *v=data; density=0; friction=v->friction; bounce=v->bounce; }
-        if (valid_material(density,friction,bounce)) {
+        if (valid_material(density,friction,bounce) && (kind != 3 || mesh_rescaled(previous, ((const mesh_collider *)data)->move_scale))) {
             live_material(previous,density,friction,bounce); wake_moved(body_of(active,on)); made=before;
         }
     } else
@@ -1061,6 +1078,8 @@ static int32_t live_shape(physics *p, purr_entity entity, int64_t on, int kind, 
     // the filter a shape is made with, and its entity's from ApplyFilters, which reads what's in the tick's changes
     const bool was_off = r.kind & SHAPE_OFF, off = shape_off(kind, data);
     r.kind = off ? r.kind | SHAPE_OFF : r.kind & ~SHAPE_OFF;
+    // Changed as it is, which a wheel may stand on; one made again is in the tick's shape changes
+    if (made && made == before && !projecting && b3Body_GetType(body_of(active, on)) != b3_dynamicBody) scenery_moved = 1;
     if (made && off) shape_filter(made, (b3Filter){0, 0, 0});
     else if (made && was_off && made == before) shape_filter(made, shape_def(0, 0, 0, desired_sensor).filter);
     const bool back = made && was_off && !off;

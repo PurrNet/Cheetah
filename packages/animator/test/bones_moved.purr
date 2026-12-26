@@ -1,0 +1,56 @@
+// Shapes on the bones of an animator whose object code moves on its body and sizes, in a Unity project's game: built with
+// what Box3D's unity.json adds to one whose code does so ("movedSource", "partsMovedSource") and turns objects off
+// ("partsOffSource"), with the components as purr
+// unity bakes them (bones_moved_test.c).
+
+using Animator;
+
+scene Main;
+
+asset List<byte> ReachSamples = "clips/Reach.clip"; // The hand up 1 and out 1, turned a quarter, twice its size
+
+data Clip Reach { length = 0.25, loop = true, rate = 4, frames = 2, tracks = 1, trackOf = [-1, 0], samples = ReachSamples }
+data Controller Reacher
+{
+    layers = [Layer { machine = 0 }], machines = [Machine { defaultState = 0 }], states = [State { motion = 0 }], motions = [MotionNode { clip = Clip.Reach }],
+    bones = [Bone { }, Bone { parent = 0, position = float3(0, 1, 0) }], boneNames = ["Root", "Hand"]
+}
+
+const quaternion AboutY = quaternion(0, 0.70710678, 0, 0.70710678); // a quarter turn, z to x
+
+// The body's object, the animator's under it, and a box, a ball and a hull on the hand
+singleton Rig { Entity body; Entity model; Entity box; Entity ball; Entity hull; }
+
+event(EarlySpawned) Setup(with Main, mut Rig rig)
+{
+    rig.body = Spawn(Transform { localPosition = float3(7, 0, 0), localRotation = AboutY }, Box3D.Body { type = Box3D.BodyType.Kinematic }, Box3D.Sphere);
+    rig.model = Spawn(Transform, Animated { controller = Controller.Reacher });
+    rig.model.SetParent(rig.body, false);
+    rig.box = Spawn(Transform, Box3D.Part { of = rig.body }, Box3D.Box,
+        OnBone { animated = rig.model, bone = 1, center = float3(0, 0, 0.5), size = float3(1, 2, 3) }, Box3D.OnBoneAt);
+    rig.ball = Spawn(Transform, Box3D.Part { of = rig.body }, Box3D.Sphere,
+        OnBone { animated = rig.model, bone = 1, shape = BoneShape.Sphere, size = float3(0.25, 0, 0), rest = float3(2) }, Box3D.OnBoneAt { rest = float3(2) });
+    rig.hull = Spawn(Transform, Box3D.Part { of = rig.body }, Box3D.HullCollider { vertices = [float3(0, 0, 0), float3(1, 0, 0), float3(0, 1, 0), float3(0, 0, 1)] },
+        OnBone { animated = rig.model, bone = 1, shape = BoneShape.Hull }, Box3D.OnBoneAt);
+    rig.box.SetParent(rig.model, false);
+    rig.ball.SetParent(rig.model, false);
+    rig.hull.SetParent(rig.model, false);
+}
+
+// Twice the size at tick 10; its own again, up and turned at 20; back, and its body twice the size at 30; none at 40; and
+// longer along one axis at 50. The hull's object is off from 60 to 70, and from 80 to 90, the model being none from 80
+[Before(AnimatorStages.Step)]
+system Change(Rig rig, mut World world, Time time)
+{
+    if (time.tick % 10 != 0 || time.tick == 0) return;
+    var at = time.tick / 10;
+    world.Edit<Transform>(rig.model, model)
+    {
+        model.localScale = at == 1 ? float3(2) : at == 4 || at >= 8 ? float3(0) : at == 5 ? float3(1, 1, 3) : float3(1);
+        model.localPosition = at == 2 ? float3(0, 1, 0) : float3(0);
+        model.localRotation = at == 2 ? AboutY : quaternion.identity;
+    }
+    if (at == 6 || at == 8) rig.hull.Add(Box3D.Off);
+    if (at == 7 || at == 9) rig.hull.Remove(Box3D.Off);
+    world.Edit<Transform>(rig.body, body) { body.localScale = at == 3 ? float3(2) : float3(1); }
+}

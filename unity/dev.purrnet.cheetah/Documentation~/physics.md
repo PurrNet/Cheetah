@@ -124,13 +124,12 @@ or one above it, sizes them from the next step, as the match goes or on the line
 for scenery, a `PurrCharacterController`, whose `height`, `radius` and `center` still read as the Inspector has them,
 and a `PurrWheelCollider`. A scale of -1 on an axis mirrors them; at 0 they're too small to meet anything, and are back
 once it's larger. A `PurrRigidbody` keeps its mass and its speed, and turns as its new size makes it. One that
-rests wakes, and one that grows into the floor is pushed out of it, where Unity leaves a sleeping one sunk in. Two
-things to know:
+rests wakes, and one that grows into the floor is pushed out of it, where Unity leaves a sleeping one sunk in. A
+collider on an animated bone goes with its animation and with the animator's object both. Two things to know:
 
-- A `MeshCollider` that isn't **Convex** is built again at each new scale: size one now and then, not every tick. The
-  others are cheap to size.
-- A collider on an animated bone keeps the scale it had as the game was built, and follows its animation's alone; and a
-  `PurrWheelCollider` stays where it was built on its car, whatever moves its object.
+- A `MeshCollider` turned under an object whose scale isn't the same on every axis is built again at each new scale:
+  size one now and then, not every tick. The others are cheap to size.
+- A `PurrWheelCollider` stays where it was built on its car, whatever moves its object.
 
 **Not carried yet, and said as a warning of the object when the game is built** (the rest of the game still builds and
 plays): a `MeshCollider` that isn't **Convex** on or under a `PurrRigidbody`, a terrain's trees,

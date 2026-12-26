@@ -35,8 +35,9 @@ static func lines(lower: RefCounted, nodes: Array, says: Dictionary, root := {})
 			continue
 		if n.has("wheel"):
 			joined[n.wheel.car] = true
-		if n.get("parent", "") != "":
-			above[n.parent] = true
+		var over := PurrLowerCarried.up(n)
+		if over != "":
+			above[over] = true
 		if n.has("bone"):
 			linked[n.bone.animator] = true
 	for n: Dictionary in nodes + ([root.node] if under else []):
@@ -47,6 +48,7 @@ static func lines(lower: RefCounted, nodes: Array, says: Dictionary, root := {})
 	var names := {}    # path: its entity's variable
 	var bodies := {}   # path: {name (its entity's variable), node}
 	var out := PackedStringArray()
+	var carried := []   # [the variable of a body that goes with the node above it, that node's path]
 	if under:
 		names["."] = root.name
 		if not root.node.get("body", {}).is_empty():
@@ -78,13 +80,22 @@ static func lines(lower: RefCounted, nodes: Array, says: Dictionary, root := {})
 		if parts.is_empty():
 			continue
 		var has_body: bool = not n.get("body", {}).is_empty()
+		var goes: bool = has_body and n.get("carried", "") != ""
+		# Its height maps, a body each, which go with this one where it goes anywhere
+		var takes: bool = (goes or n.has("moved")) and not under and n.body.shapes.any(func(s: Dictionary) -> bool: return s.kind == "HeightField")
 		if not flat and not under:   # (one under a made root is refused: PurrLower._shapes_held)
-			out.append_array(lower._height_fields(n))
-		# A body a simulated node is nested under has a Transform too, for it to be under: where the body is after each step
-		# (Godot_FollowBody)
-		if above.has(n.path) and has_body:
+			var heights: PackedStringArray = lower._height_fields(n, takes, "heights_%d" % k)
+			for i in heights.size() if takes else 0:
+				carried.append(["heights_%d_%d" % [k, i], n.path])
+			out.append_array(heights)
+		# A body a node is nested under has a Transform too, for it to be under: where the body is after each step
+		# (Godot_FollowBody). So has one that goes with the node it's under itself (PurrLowerCarried), which says where
+		if has_body and (goes or takes or above.has(n.path)):
 			parts.insert(1, lower._carried_at(n, at, turn))
-			lower._carries = true
+			lower._carries = lower._carries or not goes
+		if goes:
+			parts.append_array(["GodotCarried"] + PurrLowerCarried.sized(lower, n))
+		lower.carried = lower.carried or goes or takes
 		parts.append_array(says.values.call(n))
 		var on_bone: bool = n.has("bone") and names.has(n.bone.animator)   # (above it in the scene, so spawned before)
 		if on_bone:
@@ -98,7 +109,7 @@ static func lines(lower: RefCounted, nodes: Array, says: Dictionary, root := {})
 		var name := ""
 		if under:
 			name = "part_%d" % k
-		elif has_body and (not beside.is_empty() or shaped or joined.has(n.path)):
+		elif has_body and (not beside.is_empty() or shaped or joined.has(n.path) or goes or takes):
 			name = "body_%d" % k
 		elif above.has(n.path) or up != "" or linked.has(n.path):
 			name = "node_%d" % k
@@ -108,16 +119,23 @@ static func lines(lower: RefCounted, nodes: Array, says: Dictionary, root := {})
 				bodies[n.path] = {"name": name, "node": n}
 		var its := ["%sSpawn(%s); // %s" % ["" if name == "" else "var %s = " % name, ", ".join(parts), n.path]]
 		for part: Array in beside:   # its shapes past the first of a kind
-			its.append("Spawn(%s.Part { of = %s }, %s%s);" % ["Box2D" if flat else "Box3D", name, ", ".join(part),
+			its.append("Spawn(%s.Part { of = %s }, %s%s);" % ["Box2D" if flat else "Box3D", name, ", ".join(part + PurrLowerCarried.sized(lower, n, name)),
 				"" if not under else ", GodotPart { root = %s, node = -1 }" % root.name])
 		its.append_array(PurrLowerShape.spawns(lower, n, name, names, says.shape_of))
+		for field: Array in n.get("linked_fields", []) if takes else []:
+			carried.append([names[PurrLowerShape.path_of(n, field[0])], n.path])
 		# One that nothing else needs, and that needs nothing else
-		_spawned(out, says, n, its, up == "" and not on_bone and not above.has(n.path) and not joined.has(n.path) and not linked.has(n.path) and
+		_spawned(out, says, n, its, up == "" and not goes and not on_bone and not above.has(n.path) and not joined.has(n.path) and not linked.has(n.path) and
 			not shaped and not n.get("body", {}).get("shapes", []).any(func(s: Dictionary) -> bool: return s.kind == "HeightField"))
 		if not has_body and up != "":   # (a body is where it is in the world)
 			out.append("%s.SetParent(%s);%s" % [name, up, "" if under else " // where it is, under " + n.parent])
+		if goes:
+			carried.append([name, n.carried])
 		if owned:
 			out.append(_given(name, root))
+	for its: Array in carried:   # Once all are there: a C# game's scenery is spawned before what carries it
+		if names.has(its[1]):
+			out.append("%s.SetParent(%s);%s" % [its[0], names[its[1]], "" if under else " // it goes with " + its[1]])
 	for n: Dictionary in ([root.node] if under else []) + nodes:
 		if not n.has("joint") and names.has(n.path):
 			out.append_array(says.links.call(n, names))

@@ -195,6 +195,9 @@ component CollisionFilter
 // Indices are zero-based triples, counterclockwise from the front. Scale, then
 // rotation, then offset apply in body space. At most 1,048,576 points and as
 // many triangles. Geometry and material changes apply at the next physics step.
+//
+// Another `moveScale` alone scales the mesh as it was cooked, about the body's own axes, without cooking it again: what
+// code resizes as a match runs goes there. An axis nearer 0 than 0.01 counts as that.
 [Before(PhysicsStages.Step)]
 component MeshCollider
 {
@@ -204,6 +207,7 @@ component MeshCollider
     float3 scale = float3(1);
     float3 offset;
     quaternion rotation = quaternion.identity;
+    float3 moveScale = float3(1);
     float friction = 0.6;
     float bounce;
     bool off;
@@ -1233,7 +1237,7 @@ extern long CopyBody(long id, in Body body);
 
 [NativeName("b3t_copy_mesh")]
 extern long CopyMesh(long body, List<float3> vertices, int vertexCount, List<int> indices, int indexCount, List<byte> baked,
-                     int bakedCount, float3 scale, float3 offset, quaternion rotation, float friction, float bounce);
+                     int bakedCount, float3 scale, float3 offset, quaternion rotation, float3 moveScale, float friction, float bounce);
 
 [NativeName("b3t_copy_hull")]
 extern long CopyHull(long body, List<float3> vertices, int count, List<byte> baked, int bakedCount, float3 scale, float3 offset,
@@ -1253,7 +1257,7 @@ void CopyShapes(World world, Entity entity, long body)
     if (world.TryGet<Capsule>(entity, out var capsule) && !capsule.off) AttachCapsule(body, capsule);
     if (world.TryGet<MeshCollider>(entity, out var mesh) && !mesh.off)
         CopyMesh(body, mesh.vertices, mesh.vertices.count, mesh.indices, mesh.indices.count, mesh.baked, mesh.baked.count, mesh.scale,
-                 mesh.offset, mesh.rotation, mesh.friction, mesh.bounce);
+                 mesh.offset, mesh.rotation, mesh.moveScale, mesh.friction, mesh.bounce);
     if (world.TryGet<HullCollider>(entity, out var hull) && !hull.off)
         CopyHull(body, hull.vertices, hull.vertices.count, hull.baked, hull.baked.count, hull.scale, hull.offset, hull.rotation,
                  hull.moveScale, hull.moveRotation, hull.moveOffset, hull.density, hull.friction, hull.bounce, hull.sensor);
@@ -3157,30 +3161,43 @@ float TurnAbout(quaternion from, quaternion to, float3 axis)
     return Math.Degrees(2 * Math.Atan2(Math.Dot(r.xyz, axis), r.w));
 }
 
-#if PACKAGE_NAMED_MadeAt // Only in a game that has one, which only an engine's bake writes
+#if PACKAGE_NAMED_MadeAt || PACKAGE_NAMED_FollowsScale // Only in a game that has one, which only an engine's bake writes
 // ---------------------------------------------------------------------------
-// Spawned at another scale. A shape has no scale of its own: an engine's editor sizes it by its object's, and writes that
-// scale beside it (MadeAt) where the game's code may spawn the object at another. The shape is then sized again as the
-// entity is spawned, before its body is in the world at its first step. One spawned at the scale it was made at is left
-// as it is, and a scale set later resizes nothing.
+// Shapes sized by their entity's scale. A shape has no scale of its own: an engine's editor sizes it by its object's, and
+// where the game's code may change that, writes beside it what it was. MadeAt, where code may spawn the object at another:
+// the shape is sized again as the entity is spawned, before its body is in the world at its first step. FollowsScale,
+// where code may give it another while the match runs: it's sized so then too, and before each step that finds it at
+// another. One at the scale it was made at is left as it is.
 // ---------------------------------------------------------------------------
 
-// The scale in the world an entity's shapes were sized by
+// The scale in the world an entity's shapes were sized by. `unreal`: by Unreal's rules (ScaleOf, SizeSphere)
 component MadeAt
 {
     float3 scale = float3(1, 1, 1);
+    bool unreal;
 }
 
 // An entity's scale in the world: its own where nothing is above it, and else that of its matrix there with its turn
-// taken out (Unity's lossyScale)
-float3 ScaleOf(World world, Entity of, Transform transform)
+// taken out (Unity's lossyScale), or by Unreal's rules its own times those above it, axis by axis. No axis is nearer 0
+// than a thousandth, where a shape is as good as gone and still has a size to be made larger again from
+float3 ScaleOf(World world, Entity of, Transform transform, bool unreal = false)
 {
-    if (world.Parent(of) == default) return transform.localScale;
+    if (world.Parent(of) == default) return Scalable(transform.localScale);
+    if (unreal)
+    {
+        mut float3 scale = transform.localScale;
+        for (var up = world.Parent(of); up != default; up = world.Parent(up))
+            if (world.TryGet<Transform>(up, out var at)) scale = scale * at.localScale;
+        return Scalable(scale);
+    }
     float4x4 above = world.ParentToWorld(of);
     float4x4 matrix = Math.Mul(above, float4x4.TRS(float3(0, 0, 0), transform.localRotation, transform.localScale));
     float3x3 turned = float3x3(Math.Mul(quaternion.LookRotation(above.c2.xyz, above.c1.xyz), transform.localRotation));
-    return float3(Math.Dot(turned.c0, matrix.c0.xyz), Math.Dot(turned.c1, matrix.c1.xyz), Math.Dot(turned.c2, matrix.c2.xyz));
+    return Scalable(float3(Math.Dot(turned.c0, matrix.c0.xyz), Math.Dot(turned.c1, matrix.c1.xyz), Math.Dot(turned.c2, matrix.c2.xyz)));
 }
+
+float ScalableAxis(float scale) { return Math.Abs(scale) >= 0.001 ? scale : scale < 0 ? -0.001 : 0.001; }
+float3 Scalable(float3 scale) { return float3(ScalableAxis(scale.x), ScalableAxis(scale.y), ScalableAxis(scale.z)); }
 
 // How much longer a length is that was made at a scale of `was` (an axis', or the largest of several) and is at `now`:
 // as it was where it had none, which no size can be made again from
@@ -3196,34 +3213,29 @@ float3 RescaledPlace(float3 at, float3 now, float3 was)
 }
 
 // A turned entity under another is sized by its own axes and placed by them: an uneven scale isn't sheared into it
-event(EarlySpawned) RescaleBox(mut Box box, MadeAt made, Transform transform, World world)
+void SizeBox(mut Box box, float3 now, float3 was)
 {
-    float3 now = ScaleOf(world, this, transform);
-    if (now == made.scale) return;
-    box.size = box.size * float3(Rescaled(now.x, made.scale.x), Rescaled(now.y, made.scale.y), Rescaled(now.z, made.scale.z));
-    box.offset = RescaledPlace(box.offset, now, made.scale);
+    box.size = box.size * float3(Rescaled(now.x, was.x), Rescaled(now.y, was.y), Rescaled(now.z, was.z));
+    box.offset = RescaledPlace(box.offset, now, was);
 }
 
-// By the largest axis
-event(EarlySpawned) RescaleSphere(mut Sphere sphere, MadeAt made, Transform transform, World world)
+// By the longest axis, as Unity's, or by the shortest, as Unreal's
+void SizeSphere(mut Sphere sphere, float3 now, float3 was, bool unreal)
 {
-    float3 now = ScaleOf(world, this, transform);
-    if (now == made.scale) return;
     float3 a = Math.Abs(now);
-    float3 b = Math.Abs(made.scale);
-    sphere.radius = sphere.radius * Rescaled(Math.Max(a.x, Math.Max(a.y, a.z)), Math.Max(b.x, Math.Max(b.y, b.z)));
-    sphere.offset = RescaledPlace(sphere.offset, now, made.scale);
+    float3 b = Math.Abs(was);
+    sphere.radius = sphere.radius * (unreal ? Rescaled(Math.Min(a.x, Math.Min(a.y, a.z)), Math.Min(b.x, Math.Min(b.y, b.z)))
+        : Rescaled(Math.Max(a.x, Math.Max(a.y, a.z)), Math.Max(b.x, Math.Max(b.y, b.z))));
+    sphere.offset = RescaledPlace(sphere.offset, now, was);
 }
 
 // A capsule stands along its y, turned onto the axis it's along: its height by that axis, its radius by the larger of
-// the two across it. A character's is RescaleCharacter's
-event(EarlySpawned) RescaleCapsule(mut Capsule capsule, MadeAt made, Transform transform, World world, without CharacterController)
+// the two across it
+void SizeCapsule(mut Capsule capsule, float3 now, float3 was)
 {
-    float3 now = ScaleOf(world, this, transform);
-    if (now == made.scale) return;
     float3 along = Math.Abs(Math.Rotate(capsule.rotation, float3(0, 1, 0)));
     float3 a = Math.Abs(now);
-    float3 b = Math.Abs(made.scale);
+    float3 b = Math.Abs(was);
     if (along.x >= along.y && along.x >= along.z)
     {
         capsule.height = capsule.height * Rescaled(a.x, b.x);
@@ -3239,24 +3251,46 @@ event(EarlySpawned) RescaleCapsule(mut Capsule capsule, MadeAt made, Transform t
         capsule.height = capsule.height * Rescaled(a.z, b.z);
         capsule.radius = capsule.radius * Rescaled(Math.Max(a.x, a.y), Math.Max(b.x, b.y));
     }
-    capsule.offset = RescaledPlace(capsule.offset, now, made.scale);
+    capsule.offset = RescaledPlace(capsule.offset, now, was);
 }
 
 // A character's stands along the world's y however its object is turned, and it keeps the scale it was sized by
+void SizeCharacter(mut Capsule capsule, mut CharacterController controller, float3 now, float3 was)
+{
+    capsule.height = capsule.height * Rescaled(now.y, was.y);
+    capsule.radius = capsule.radius * Rescaled(Math.Max(Math.Abs(now.x), Math.Abs(now.z)), Math.Max(Math.Abs(was.x), Math.Abs(was.z)));
+    capsule.offset = RescaledPlace(capsule.offset, now, was);
+    controller.scale = now;
+}
+
+event(EarlySpawned) RescaleBox(mut Box box, MadeAt made, Transform transform, World world)
+{
+    float3 now = ScaleOf(world, this, transform, made.unreal);
+    if (now != made.scale) SizeBox(box, now, made.scale);
+}
+
+event(EarlySpawned) RescaleSphere(mut Sphere sphere, MadeAt made, Transform transform, World world)
+{
+    float3 now = ScaleOf(world, this, transform, made.unreal);
+    if (now != made.scale) SizeSphere(sphere, now, made.scale, made.unreal);
+}
+
+event(EarlySpawned) RescaleCapsule(mut Capsule capsule, MadeAt made, Transform transform, World world, without CharacterController)
+{
+    float3 now = ScaleOf(world, this, transform, made.unreal);
+    if (now != made.scale) SizeCapsule(capsule, now, made.scale);
+}
+
 event(EarlySpawned) RescaleCharacter(mut Capsule capsule, mut CharacterController controller, MadeAt made, Transform transform, World world)
 {
-    float3 now = ScaleOf(world, this, transform);
-    if (now == made.scale) return;
-    capsule.height = capsule.height * Rescaled(now.y, made.scale.y);
-    capsule.radius = capsule.radius * Rescaled(Math.Max(Math.Abs(now.x), Math.Abs(now.z)), Math.Max(Math.Abs(made.scale.x), Math.Abs(made.scale.z)));
-    capsule.offset = RescaledPlace(capsule.offset, now, made.scale);
-    controller.scale = now;
+    float3 now = ScaleOf(world, this, transform, made.unreal);
+    if (now != made.scale) SizeCharacter(capsule, controller, now, made.scale);
 }
 
 // A hull's points and a mesh's by each axis, with its sign
 event(EarlySpawned) RescaleHull(mut HullCollider hull, MadeAt made, Transform transform, World world)
 {
-    float3 now = ScaleOf(world, this, transform);
+    float3 now = ScaleOf(world, this, transform, made.unreal);
     if (now == made.scale) return;
     hull.scale = RescaledPlace(hull.scale, now, made.scale);
     hull.offset = RescaledPlace(hull.offset, now, made.scale);
@@ -3264,7 +3298,7 @@ event(EarlySpawned) RescaleHull(mut HullCollider hull, MadeAt made, Transform tr
 
 event(EarlySpawned) RescaleMesh(mut MeshCollider mesh, MadeAt made, Transform transform, World world)
 {
-    float3 now = ScaleOf(world, this, transform);
+    float3 now = ScaleOf(world, this, transform, made.unreal);
     if (now == made.scale) return;
     mesh.scale = RescaledPlace(mesh.scale, now, made.scale);
     mesh.offset = RescaledPlace(mesh.offset, now, made.scale);
@@ -3273,12 +3307,85 @@ event(EarlySpawned) RescaleMesh(mut MeshCollider mesh, MadeAt made, Transform tr
 // A wheel's radius, its travel and where it pushes by the scale up its suspension, and its place on its body as a shape's
 event(EarlySpawned) RescaleWheel(mut Wheel wheel, MadeAt made, Transform transform, World world)
 {
-    float3 now = ScaleOf(world, this, transform);
+    float3 now = ScaleOf(world, this, transform, made.unreal);
     if (now == made.scale) return;
     float by = Rescaled(now.y, made.scale.y);
     wheel.radius = wheel.radius * by;
     wheel.suspensionDistance = wheel.suspensionDistance * by;
     wheel.forceAppPointDistance = wheel.forceAppPointDistance * by;
     wheel.center = RescaledPlace(wheel.center, now, made.scale);
+}
+#endif
+
+#if PACKAGE_NAMED_FollowsScale
+// The scale in the world an entity's shapes are sized by now: the one they were made at, then each it's given. A size is
+// worked out from the last, so one that code sets itself stands, and grows with the rest. `of`: whose scale that is where
+// it isn't its own, as an Unreal Actor's is that of a shape of its on a Part. `unreal` as MadeAt's. Not of a Wheel, which
+// an engine's own code sizes
+component FollowsScale
+{
+    float3 scale = float3(1, 1, 1);
+    Entity of;
+    bool unreal;
+}
+
+event(EarlySpawned) FollowScaleSpawned(mut FollowsScale follows, mut World world) { FollowScaleTo(world, this, follows); }
+
+[Stage(PhysicsStages.Step, 0)]
+system FollowScale(mut FollowsScale follows, mut World world) { FollowScaleTo(world, this, follows); }
+
+void FollowScaleTo(mut World world, Entity entity, mut FollowsScale follows)
+{
+    Entity of = follows.of == default ? entity : follows.of;
+    if (!world.TryGet<Transform>(of, out var transform)) return;
+    float3 now = ScaleOf(world, of, transform, follows.unreal);
+    float3 was = follows.scale;
+    if (SameScale(now, was)) return;
+    follows.scale = now;
+    if (world.Has<Box>(entity)) world.Edit<Box>(entity, box) { SizeBox(box, now, was); }
+    if (world.Has<Sphere>(entity)) world.Edit<Sphere>(entity, sphere) { SizeSphere(sphere, now, was, follows.unreal); }
+    if (world.TryGet<CharacterController>(entity, out mut var controller))
+    {
+        world.Edit<Capsule>(entity, capsule) { SizeCharacter(capsule, controller, now, was); }
+        world.Edit<CharacterController>(entity, its) { its.scale = controller.scale; }
+    }
+    else if (world.Has<Capsule>(entity)) world.Edit<Capsule>(entity, capsule) { SizeCapsule(capsule, now, was); }
+    // A hull and a mesh stay as they were cooked (their moveScale) where their own axes are their body's, or all three
+    // grow alike
+    float3 by = now / was;
+    if (world.Has<HullCollider>(entity)) world.Edit<HullCollider>(entity, hull)
+    {
+        if (KeepsCooked(hull.rotation, by) && KeepsCooked(hull.moveRotation, by))
+        {
+            hull.moveScale = hull.moveScale * by;
+            hull.moveOffset = hull.moveOffset * by;
+        }
+        else
+        {
+            hull.scale = hull.scale * by;
+            hull.offset = hull.offset * by;
+        }
+    }
+    if (world.Has<MeshCollider>(entity)) world.Edit<MeshCollider>(entity, mesh)
+    {
+        if (KeepsCooked(mesh.rotation, by)) mesh.moveScale = mesh.moveScale * by;
+        else
+        {
+            mesh.scale = mesh.scale * by;
+            mesh.offset = mesh.offset * by;
+        }
+    }
+    if (world.Has<HeightFieldCollider>(entity)) world.Edit<HeightFieldCollider>(entity, field) { field.scale = field.scale * Math.Abs(by); }
+}
+
+// But for what turning under another costs a float
+bool SameScale(float3 now, float3 was)
+{
+    return now == was || Math.LengthSq(now - was) <= 1e-10 * Math.LengthSq(was);
+}
+
+bool KeepsCooked(quaternion rotation, float3 by)
+{
+    return (by.x == by.y && by.x == by.z) || (rotation.value.x == 0 && rotation.value.y == 0 && rotation.value.z == 0);
 }
 #endif

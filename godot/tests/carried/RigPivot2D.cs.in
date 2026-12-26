@@ -1,0 +1,16 @@
+using Godot;
+using PurrNet.Cheetah;
+
+// pivot2d.gd in C#: turns a quarter at once, with what's under it
+public partial class RigPivot2D : SimulatedIdentity2D
+{
+    public int Ticks;
+
+    [Simulate]
+    void Step()
+    {
+        Ticks++;
+        if (Ticks == 30)
+            Rotation = Mathf.Pi / 2;
+    }
+}

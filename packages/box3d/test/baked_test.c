@@ -22,7 +22,7 @@ typedef struct record { purr_entity owner; int64_t body, shape; purr_list source
 _Static_assert(sizeof(record) == 48, "the package's record changed");
 // For a height field: the fields from its columns to its cache, its lists' counts, its body's type, and how it keeps
 // its baked bytes.
-enum { MESH_SOURCE_HEAD = 52 + 8 + 4 + 8 + 32, HULL_SOURCE_HEAD = 94 + 8 + 8 + 32, ISLANDS_BYTES = 168,
+enum { MESH_SOURCE_HEAD = 64 + 8 + 4 + 8 + 32, HULL_SOURCE_HEAD = 94 + 8 + 8 + 32, ISLANDS_BYTES = 168,
        TERRAIN_SOURCE_HEAD = 40 + 8 + 4 + 8 + 32 };
 
 // What the package says as Debug.Log is, of a hull it cut down: once a program, in whichever test steps first
@@ -148,7 +148,7 @@ PURR_TEST(box3d_baked_meshes_collide_turn_and_keep_their_id)
     crate_answers(&w, &local);
     crate_answers(&decoded, &local);
     printf("  baked simulation sequence: %016llx\n", (unsigned long long)sequence);
-    PURR_CHECK(sequence == UINT64_C(0x5033c6d7c7f524f7));
+    PURR_CHECK(sequence == UINT64_C(0x441e52eb92783f30));
     purr_world_free(&decoded); purr_world_free(&w); purr_local_free(&local);
 }
 

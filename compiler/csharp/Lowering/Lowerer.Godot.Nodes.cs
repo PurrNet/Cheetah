@@ -614,6 +614,10 @@ namespace PurrNet.Cheetah.CSharp
                     if (flat) return "Godot.Angle(" + GodotWorldRotationExpr(null, at) + ")";
                     return GodotRotationAngles(is3D ? "body.rotation" : GodotWorldRotationExpr(null, at));
                 case "Scale":
+                    if (kind != "")
+                        return RefuseAt(at, "PGC0003", "`Scale` of a physics body isn't part of the match. To resize it, " + (kind.StartsWith("Dynamic", StringComparison.Ordinal) || kind.StartsWith("Character", StringComparison.Ordinal)
+                            ? "give it a collision shape of each size, and set `Disabled` on all but the one it has now."
+                            : "put it under a SimulatedIdentity and scale that: the body goes with it."));
                     return code.TransformName + ".localScale" + (flat ? ".xy" : "");
                 case "LinearVelocity":
                     if (is3D || is2D) return "body.velocity";

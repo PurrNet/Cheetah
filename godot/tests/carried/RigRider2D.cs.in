@@ -1,0 +1,16 @@
+using Godot;
+using PurrNet.Cheetah;
+
+// rider2d.gd in C#: stands on the deck under a cart, and rides it
+public partial class RigRider2D : SimulatedCharacterBody2D
+{
+    public int Ticks;
+
+    [Simulate]
+    void Step()
+    {
+        Ticks++;
+        Velocity = new Vector2(0, Velocity.Y + 980f * Match.DeltaTime);
+        MoveAndSlide();
+    }
+}

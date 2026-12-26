@@ -38,26 +38,27 @@ component AMechanic
     int Ticks = 0;
 }
 
-event(EarlySpawned) UnrealRescaleWheels(Box3D.MadeAt made, Transform at, mut World world)
+// A wheel as large as its Actor's scale makes it, from the one it was sized by
+void UnrealSizeWheel(mut Box3D.Wheel wheel, mut UPurrWheelComponent its, float3 now)
 {
-    if (at.localScale == made.scale) return;
-    float by = Box3D.Rescaled(at.localScale.z, made.scale.z);
+    float by = Box3D.Rescaled(now.z, its.Size.z);
+    float3 rest = Box3D.RescaledPlace(wheel.center - float3(0, 0, UnrealRaiseOf(wheel)), now, its.Size);
+    wheel.radius *= by;
+    wheel.suspensionDistance *= by;
+    wheel.forceAppPointDistance *= by;
+    wheel.center = rest + float3(0, 0, UnrealRaiseOf(wheel));
+    its.Scale *= by;
+    its.Size = now;
+}
+
+event(EarlySpawned) UnrealRescaleWheels(with Box3D.MadeAt, Transform at, mut World world)
+{
+    float3 now = Box3D.ScaleOf(world, this, at, true);
     for (var e = world.FirstChild(this); e != default; e = world.NextSibling(e))
     {
-        if (!world.Has<UPurrWheelComponent>(e)) continue;
-        world.Edit<Box3D.Wheel>(e, wheel)
-        {
-            float3 rest = Box3D.RescaledPlace(wheel.center - float3(0, 0, UnrealRaiseOf(wheel)), at.localScale, made.scale);
-            wheel.radius *= by;
-            wheel.suspensionDistance *= by;
-            wheel.forceAppPointDistance *= by;
-            wheel.center = rest + float3(0, 0, UnrealRaiseOf(wheel));
-        }
-        world.Edit<UPurrWheelComponent>(e, its)
-        {
-            its.Scale *= by;
-            its.Size = at.localScale;
-        }
+        if (!world.TryGet<UPurrWheelComponent>(e, out mut var its) || its.Size == now) continue;
+        world.Edit<Box3D.Wheel>(e, wheel) { UnrealSizeWheel(wheel, its, now); }
+        world.Edit<UPurrWheelComponent>(e, sized) { sized = its; }
     }
 }
 

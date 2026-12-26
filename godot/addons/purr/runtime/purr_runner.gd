@@ -449,6 +449,7 @@ class _ChildPose:
 	var child2: Node2D
 	var parent2: Node2D
 	var in_world: bool
+	var sized: bool   # whether a place in the world has its scale: its node's own otherwise, once what it's under is placed
 	var local: Variant
 
 	func _init(at: int, child: Node, parent: Variant) -> void:
@@ -465,12 +466,16 @@ class _ChildPose:
 	func apply() -> void:
 		if is_instance_valid(child3):
 			if in_world:
-				child3.set_global_transform(local)
+				var size := Vector3.ONE if sized else child3.get_global_transform().basis.get_scale()
+				if size.x * size.y * size.z != 0.0:   # (under one of no size it has no place of its own to be put)
+					child3.set_global_transform((local as Transform3D) * Transform3D(Basis.from_scale(size), Vector3.ZERO) if not sized else local)
 			elif is_instance_valid(parent3):
 				child3.set_global_transform(parent3.get_global_transform() * (local as Transform3D))
 		elif is_instance_valid(child2):
 			if in_world:
-				child2.set_global_transform(local)
+				var size := Vector2.ONE if sized else child2.get_global_scale()
+				if size.x * size.y != 0.0:
+					child2.set_global_transform((local as Transform2D) * Transform2D(0.0, size, 0.0, Vector2.ZERO) if not sized else local)
 			elif is_instance_valid(parent2):
 				child2.set_global_transform(parent2.get_global_transform() * (local as Transform2D))
 
@@ -1935,11 +1940,11 @@ func _place_rows(step: Array, any_moved: bool) -> void:
 					if sb != null:
 						if sb != Basis.IDENTITY:
 							basis = basis * (sb as Basis)
-					else:
+					elif _slot_under[s] == 0:
 						basis = basis * Basis.from_scale(n3.get_global_transform().basis.get_scale())
 					var place3 := Transform3D(basis, Vector3(vals[j], vals[j + 1], vals[j + 2]))
 					if _slot_under[s] != 0:
-						_place_under(s, place3, true)
+						_place_under(s, place3, true, sb != null)
 					else:
 						n3.set_global_transform(place3)
 			j += 7
@@ -1957,10 +1962,10 @@ func _place_rows(step: Array, any_moved: bool) -> void:
 				if raw != null and is_instance_valid(raw):
 					var n2 := raw as Node2D
 					var sc2 = _slot_scale2[s]
-					var scale: Vector2 = sc2 as Vector2 if sc2 != null else n2.get_global_scale()
+					var scale: Vector2 = sc2 as Vector2 if sc2 != null else Vector2.ONE if _slot_under[s] != 0 else n2.get_global_scale()
 					var place2 := Transform2D(vals[j + 2], scale, 0.0, Vector2(vals[j], vals[j + 1]))
 					if _slot_under[s] != 0:
-						_place_under(s, place2, true)
+						_place_under(s, place2, true, sc2 != null)
 					else:
 						n2.set_global_transform(place2)
 			j += 3
@@ -2151,7 +2156,7 @@ func _forget_pose(s: int) -> void:
 
 # Remember the pose until unbound or reparented. A moving child keeps its position
 # in the ordered list. Physics bodies supply a world pose even when nested.
-func _place_under(s: int, place: Variant, in_world := false) -> void:
+func _place_under(s: int, place: Variant, in_world := false, sized := true) -> void:
 	var part := _slot_part_node[s] >= 0
 	var poses := _part_local if part else _nested_local
 	var key := s if part else _slot_source_at[s]
@@ -2167,6 +2172,7 @@ func _place_under(s: int, place: Variant, in_world := false) -> void:
 		pose = _ChildPose.new(_slot_part_node[s] if part else key, _slot_node[s], parent)
 		poses[key] = pose
 	pose.in_world = in_world
+	pose.sized = sized
 	pose.local = place
 
 

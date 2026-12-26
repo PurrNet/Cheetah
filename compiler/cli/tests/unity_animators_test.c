@@ -484,13 +484,29 @@ PURR_TEST(unity_animators_colliders_follow_bones)
     PURR_CHECK(has(text, "        Box3D.Capsule { radius = 0.2, offset = float3(0, 2, 0), rotation = quaternion(0, 0, "));
     PURR_CHECK(has(text, "        Animator.OnBone { animated = Giant, bone = 1, shape = Animator.BoneShape.Capsule, axis = quaternion(0, 0, "));
     PURR_CHECK(has(text, "size = float3(0.2, 2, 0), rest = float3(2, 2, 2) };\n"));
-    PURR_CHECK(times(text, "OnBone {") == 2);
+    PURR_CHECK(times(text, "OnBone {") == 2 && times(text, "OnBoneAt") == 0);
     PURR_CHECK(has(said, "Hand (\"Boxer/Root/Hand\") has a BoxCollider on the bone \"Root/Hand\" of the PurrAnimator "
                          "on Boxer (\"Boxer\"), which follows the bone, but the object's SphereCollider doesn't. Only "
                          "the first collider on an object follows a bone. Move the others to child objects of the bone"));
     PURR_CHECK(has(said, "Root (\"Statue/Root\") has a BoxCollider on the bone \"Root\" of the PurrAnimator on Statue "
                          "(\"Statue\"), which doesn't follow the bone because it has no PurrRigidbody. Add one to the "
                          "animator's object (Is Kinematic if only the animation should move it)"));
+    unity_sources_free(&s);
+
+    // Where code sizes objects it finds, each also has what the animator's object and the bone were as it was made
+    // (Box3D.OnBoneAt), from which it grows with that object
+    static const char facts[] = FACTS(GOOD_NAMES, HITBOX ", " STEP ", " WAVE);
+    static char sizes[sizeof facts + 100];
+    snprintf(sizes, sizeof sizes, "{\"movesTransforms\": true, \"scalesSet\": true, \"scalesFound\": true, %s", facts + 1);
+    make_project(sizes);
+    sys_remove_tree(SCRATCH "/Assets/Arena.unity");
+    sys_remove_tree(SCRATCH "/Assets/Arena.unity.meta");
+    write_scene("Ring.unity", "a41e0000000000000000000000000101", ring);
+    unity_assets_set_meshes(false);
+    PURR_CHECK(bake_saying(&s, said, sizeof said, true));
+    text = text_of(&s, "Assets/Ring.unity");
+    PURR_CHECK(has(text, "        Box3D.OnBoneAt;\n") && has(text, "        Box3D.OnBoneAt { rest = float3(2, 2, 2) };\n"));
+    PURR_CHECK(times(text, "OnBone {") == 2 && times(text, "OnBoneAt") == 2);
     unity_sources_free(&s);
 }
 

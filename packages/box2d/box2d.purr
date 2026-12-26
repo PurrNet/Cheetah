@@ -3853,12 +3853,12 @@ system SpendTargets(mut Target target)
     target.turns = false;
 }
 
-#if PACKAGE_NAMED_MadeAt // Only in a game that has one, which only an engine's bake writes
+#if PACKAGE_NAMED_MadeAt || PACKAGE_NAMED_FollowsScale // Only in a game that has one, which only an engine's bake writes
 // ---------------------------------------------------------------------------
-// Spawned at another scale, as Box3D's: an engine's editor writes the scale a shape was sized by beside it (MadeAt)
-// where the game's code may spawn its object at another, and the shape is sized again as the entity is spawned, before
-// its body is in the world at its first step. One spawned at the scale it was made at is left as it is, and a scale set
-// later resizes nothing.
+// Shapes sized by their entity's scale, as Box3D's: an engine's editor writes the scale a shape was sized by beside it.
+// MadeAt, where the game's code may spawn its object at another: the shape is sized again as the entity is spawned, before
+// its body is in the world at its first step. FollowsScale, where code may give it another while the match runs: it's
+// sized so then too, and before each step that finds it at another. One at the scale it was made at is left as it is.
 // ---------------------------------------------------------------------------
 
 // The scale in the world an entity's shapes were sized by
@@ -3868,15 +3868,19 @@ component MadeAt
 }
 
 // An entity's scale in the world: its own where nothing is above it, and else that of its matrix there with its turn
-// taken out (Unity's lossyScale)
+// taken out (Unity's lossyScale). No axis is nearer 0 than a thousandth, where a shape is as good as gone and still has a
+// size to be made larger again from
 float3 ScaleOf(World world, Entity of, Transform transform)
 {
-    if (world.Parent(of) == default) return transform.localScale;
+    if (world.Parent(of) == default) return Scalable(transform.localScale);
     float4x4 above = world.ParentToWorld(of);
     float4x4 matrix = Math.Mul(above, float4x4.TRS(float3(0, 0, 0), transform.localRotation, transform.localScale));
     float3x3 turned = float3x3(Math.Mul(quaternion.LookRotation(above.c2.xyz, above.c1.xyz), transform.localRotation));
-    return float3(Math.Dot(turned.c0, matrix.c0.xyz), Math.Dot(turned.c1, matrix.c1.xyz), Math.Dot(turned.c2, matrix.c2.xyz));
+    return Scalable(float3(Math.Dot(turned.c0, matrix.c0.xyz), Math.Dot(turned.c1, matrix.c1.xyz), Math.Dot(turned.c2, matrix.c2.xyz)));
 }
+
+float ScalableAxis(float scale) { return Math.Abs(scale) >= 0.001 ? scale : scale < 0 ? -0.001 : 0.001; }
+float3 Scalable(float3 scale) { return float3(ScalableAxis(scale.x), ScalableAxis(scale.y), ScalableAxis(scale.z)); }
 
 // How much longer a length is that was made at a scale of `was` and is at `now`: as it was where it had none, which no
 // size can be made again from
@@ -3891,52 +3895,131 @@ float2 RescaledPlace(float2 at, float3 now, float3 was)
     return float2(was.x == 0 ? at.x : at.x * now.x / was.x, was.y == 0 ? at.y : at.y * now.y / was.y);
 }
 
-event(EarlySpawned) RescaleBox(mut Box box, MadeAt made, Transform transform, World world)
+void SizeBox(mut Box box, float3 now, float3 was)
 {
-    float3 now = ScaleOf(world, this, transform);
-    if (now == made.scale) return;
-    box.size = box.size * float2(Rescaled(now.x, made.scale.x), Rescaled(now.y, made.scale.y));
-    box.offset = RescaledPlace(box.offset, now, made.scale);
+    box.size = box.size * float2(Rescaled(now.x, was.x), Rescaled(now.y, was.y));
+    box.offset = RescaledPlace(box.offset, now, was);
 }
 
 // By the larger axis
-event(EarlySpawned) RescaleCircle(mut Circle circle, MadeAt made, Transform transform, World world)
+void SizeCircle(mut Circle circle, float3 now, float3 was)
 {
-    float3 now = ScaleOf(world, this, transform);
-    if (now == made.scale) return;
-    circle.radius = circle.radius * Rescaled(Math.Max(Math.Abs(now.x), Math.Abs(now.y)), Math.Max(Math.Abs(made.scale.x), Math.Abs(made.scale.y)));
-    circle.offset = RescaledPlace(circle.offset, now, made.scale);
+    circle.radius = circle.radius * Rescaled(Math.Max(Math.Abs(now.x), Math.Abs(now.y)), Math.Max(Math.Abs(was.x), Math.Abs(was.y)));
+    circle.offset = RescaledPlace(circle.offset, now, was);
+}
+
+// How far a capsule reaches from its middle, the round end `b` is in and all
+float2 TipOf(Capsule capsule)
+{
+    float2 half = (capsule.b - capsule.a) * 0.5;
+    float length = Math.Length(half);
+    return length > 0 ? half * ((length + capsule.radius) / length) : float2(0, 0);
+}
+
+// Where that end's middle is from the capsule's: at it, where the capsule is wider than it's long
+float2 EndOf(float2 tip, float radius)
+{
+    float reach = Math.Length(tip);
+    return reach > radius ? tip * ((reach - radius) / reach) : float2(0, 0);
 }
 
 // Its radius by the axis across it, and its length, from one round end to the other, by the one along it
-event(EarlySpawned) RescaleCapsule(mut Capsule capsule, MadeAt made, Transform transform, World world)
+void SizeCapsule(mut Capsule capsule, mut float2 tip, float3 now, float3 was)
 {
-    float3 now = ScaleOf(world, this, transform);
-    if (now == made.scale) return;
-    float2 half = (capsule.b - capsule.a) * 0.5;
-    float2 middle = RescaledPlace((capsule.a + capsule.b) * 0.5, now, made.scale);
-    float length = Math.Length(half);
-    mut float2 end = length > 0 ? RescaledPlace(half * ((length + capsule.radius) / length), now, made.scale) : float2(0, 0);
-    capsule.radius = capsule.radius * (Math.Abs(half.x) >= Math.Abs(half.y) ? Rescaled(now.y, made.scale.y) : Rescaled(now.x, made.scale.x));
-    float reach = Math.Length(end);
-    end = reach > capsule.radius ? end * ((reach - capsule.radius) / reach) : float2(0, 0);
+    float2 middle = RescaledPlace((capsule.a + capsule.b) * 0.5, now, was);
+    capsule.radius = capsule.radius * (Math.Abs(tip.x) >= Math.Abs(tip.y) ? Rescaled(now.y, was.y) : Rescaled(now.x, was.x));
+    tip = RescaledPlace(tip, now, was);
+    float2 end = EndOf(tip, capsule.radius);
     capsule.a = middle - end;
     capsule.b = middle + end;
 }
 
 // What rounds its corners stays (Unity's Edge Radius): that's no scale's
-event(EarlySpawned) RescalePolygon(mut Polygon polygon, MadeAt made, Transform transform, World world)
+void SizePolygon(mut Polygon polygon, float3 now, float3 was)
+{
+    for (int i = 0; i < polygon.points.count; i++) polygon.points[i] = RescaledPlace(polygon.points[i], now, was);
+}
+
+void SizeSegment(mut Segment segment, float3 now, float3 was)
+{
+    segment.a = RescaledPlace(segment.a, now, was);
+    segment.b = RescaledPlace(segment.b, now, was);
+}
+
+event(EarlySpawned) RescaleBox(mut Box box, MadeAt made, Transform transform, World world)
+{
+    float3 now = ScaleOf(world, this, transform);
+    if (now != made.scale) SizeBox(box, now, made.scale);
+}
+
+event(EarlySpawned) RescaleCircle(mut Circle circle, MadeAt made, Transform transform, World world)
+{
+    float3 now = ScaleOf(world, this, transform);
+    if (now != made.scale) SizeCircle(circle, now, made.scale);
+}
+
+event(EarlySpawned) RescaleCapsule(mut Capsule capsule, MadeAt made, Transform transform, World world)
 {
     float3 now = ScaleOf(world, this, transform);
     if (now == made.scale) return;
-    for (int i = 0; i < polygon.points.count; i++) polygon.points[i] = RescaledPlace(polygon.points[i], now, made.scale);
+    mut float2 tip = TipOf(capsule);
+    SizeCapsule(capsule, tip, now, made.scale);
+}
+
+event(EarlySpawned) RescalePolygon(mut Polygon polygon, MadeAt made, Transform transform, World world)
+{
+    float3 now = ScaleOf(world, this, transform);
+    if (now != made.scale) SizePolygon(polygon, now, made.scale);
 }
 
 event(EarlySpawned) RescaleSegment(mut Segment segment, MadeAt made, Transform transform, World world)
 {
     float3 now = ScaleOf(world, this, transform);
-    if (now == made.scale) return;
-    segment.a = RescaledPlace(segment.a, now, made.scale);
-    segment.b = RescaledPlace(segment.b, now, made.scale);
+    if (now != made.scale) SizeSegment(segment, now, made.scale);
+}
+#endif
+
+#if PACKAGE_NAMED_FollowsScale
+// The scale in the world an entity's shapes are sized by now: the one they were made at, then each it's given. A size is
+// worked out from the last, so one that code sets itself stands, and grows with the rest. `of`: whose scale that is where
+// it isn't its own, as a Part's is its body's
+component FollowsScale
+{
+    float3 scale = float3(1, 1, 1);
+    Entity of;
+    float2 tip; // The package's own: how far its Capsule reaches, which one that's squashed until it's round no longer says
+}
+
+event(EarlySpawned) FollowScaleSpawned(mut FollowsScale follows, mut World world) { FollowScaleTo(world, this, follows); }
+
+[Stage(PhysicsStages.Step, 0)]
+system FollowScale(mut FollowsScale follows, mut World world) { FollowScaleTo(world, this, follows); }
+
+void FollowScaleTo(mut World world, Entity entity, mut FollowsScale follows)
+{
+    Entity of = follows.of == default ? entity : follows.of;
+    if (!world.TryGet<Transform>(of, out var transform)) return;
+    float3 now = ScaleOf(world, of, transform);
+    float3 was = follows.scale;
+    if (SameScale(now, was)) return;
+    follows.scale = now;
+    if (world.Has<Box>(entity)) world.Edit<Box>(entity, box) { SizeBox(box, now, was); }
+    if (world.Has<Circle>(entity)) world.Edit<Circle>(entity, circle) { SizeCircle(circle, now, was); }
+    if (world.TryGet<Capsule>(entity, out var its))
+    {
+        // ...unless code has made it another since
+        mut float2 tip = follows.tip;
+        if (Math.LengthSq(EndOf(tip, its.radius) - (its.b - its.a) * 0.5) > 1e-10 * Math.LengthSq(tip) || tip == float2(0, 0)) tip = TipOf(its);
+        world.Edit<Capsule>(entity, capsule) { SizeCapsule(capsule, tip, now, was); }
+        follows.tip = tip;
+    }
+    if (world.Has<Polygon>(entity)) world.Edit<Polygon>(entity, polygon) { SizePolygon(polygon, now, was); }
+    if (world.Has<Segment>(entity)) world.Edit<Segment>(entity, segment) { SizeSegment(segment, now, was); }
+}
+
+// But for what turning under another costs a float
+bool SameScale(float3 now, float3 was)
+{
+    return now == was || Math.LengthSq(now - was) <= 1e-10 * Math.LengthSq(was);
 }
 #endif

@@ -178,6 +178,25 @@ float Down(Physics physics, float x)
     return hit.point.y;
 }
 
+// A one-way platform on an object that's turned on its body, 0.5 as it was made and 1.2 from tick 30, its up 0.3 past it;
+// from tick 50, 1 past it, which code writes as it does an effector's Rotational Offset, with the turn it was made with:
+// the number that its up already is there
+component Platform { }
+
+event(EarlySpawned) BuildPlatform(with Main)
+{
+    var lift = Spawn(Transform { localPosition = float3(500, 0, 0) }, Body { type = BodyType.Kinematic });
+    var turned = Spawn(Transform { localRotation = quaternion.Euler(float3(0, 0, 0.5)) }, Part, Circle, CircleAt { radius = 0.5 },
+                       OneWay { angle = 0.8 }, OneWayAt { turn = 0.5 }, Platform);
+    turned.SetParent(lift, false);
+}
+
+[Before(PhysicsStages.Step)] system TurnPlatform(mut Transform t, mut OneWay way, Time time, with Platform)
+{
+    if (time.tick == 30) t.localRotation = quaternion.Euler(float3(0, 0, 1.2));
+    if (time.tick == 50) way.angle = 1.5;
+}
+
 // Colliders whose objects code sizes: 2, 3 and 1 times at tick 10, flipped to -2, 1 and 1 at 20, to nothing at 30, and back
 // at 40 (unity_moved_test.c, which has what Unity's are then). In the order of `made`, 20 meters apart along x
 singleton Grown { List<Entity> made; List<float> tops; }
