@@ -108,7 +108,8 @@ export class Stomper extends Simulated {
 
 `Physics2D.raycast`, `raycastAll`, `cast`, `castAll`, `overlap` and `inside` are 3D's, with `Vec2`s; a cast's options
 add its `angle` and `skin`, and an overlap's its `angle`. `Physics2D.overlapPoint(at)` gives every entity whose body
-holds the point.
+holds the point. `Physics2D.sweep(body, way)` and `sweepAll` say what a body would meet going along `way`
+([What a body would meet](physics.md#what-a-body-would-meet)); their options are 3D's, with an `angle` for the rotation.
 
 ## Layers
 

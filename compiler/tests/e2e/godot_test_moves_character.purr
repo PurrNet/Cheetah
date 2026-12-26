@@ -1,0 +1,9 @@
+// The match of godot/tests/lower/test_moves_character.gd's lowered Purr (godot_test_moves_character_test.c): a character
+// on a floor, its front a meter from a step half a meter high
+
+event(EarlySpawned) SetUp(with Main)
+{
+    Spawn(TestMovesCharacter, Box3D.Body { type = Box3D.BodyType.Kinematic, position = float3(0, 1.01, 0) }, Box3D.Capsule { radius = 0.5, height = 2 }, Godot.Character3D);
+    Spawn(Box3D.Body { type = Box3D.BodyType.Static, position = float3(0, -0.5, 0) }, Box3D.Box { size = float3(20, 1, 20) });
+    Spawn(Box3D.Body { type = Box3D.BodyType.Static, position = float3(4.5, 0.25, 0) }, Box3D.Box { size = float3(6, 0.5, 4) });
+}

@@ -31,5 +31,8 @@ public:
 		Match::CapsuleOverlapActors(Hits, A, 30, 80);
 		Match::LineTrace(Hit, A, B, Hits);
 		Match::LineTrace(Hit, A, B, {this, Pawns});
+		Match::ActorSweep(Hits, this, A, B);
+		Match::ActorSweepMulti(Hits, A, B);
+		Match::ActorSweep(Hit, Pawns, A, B);
 	}
 };

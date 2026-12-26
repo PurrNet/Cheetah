@@ -257,6 +257,38 @@ public:
 - In a Blueprint: **Match Line Trace By Channel**, **Match Sphere Overlap Actors** and the rest, under Cheetah > Match >
   Traces, each with an array of Actors To Ignore behind its arrow. Unreal's own trace nodes ask this machine's world, and are an error in a simulated graph.
 
+### What a body would meet
+
+Ask what an object's own body would meet if it went some way: every collider it has is moved along, turned as it is
+now, and nothing in the match moves. What the body already overlaps or touches as it starts is passed by, so a body
+resting on a floor can ask along it.
+
+`Match::ActorSweep(Hit, Actor, Start, End)` moves the Actor's own collision from `Start` to `End` and says whether
+something stops it; `ActorSweepMulti` fills an array with everything that would, nearest first:
+
+```cpp
+UCLASS()
+class ADasher : public ASimulatedActor
+{
+	GENERATED_BODY()
+public:
+	UPROPERTY() float Room = 500;
+
+	SIMULATE() void Look()
+	{
+		FHitResult Hit;
+		const FVector Start = GetActorLocation();
+		if (Match::ActorSweep(Hit, this, Start, Start + FVector(500, 0, 0)))
+			Room = Hit.Distance;
+		else
+			Room = 500;
+	}
+};
+```
+
+You name no channel: the Actor meets what its own collision responses and the other's block. What it only overlaps is
+passed by. In a Blueprint: **Match Actor Sweep** and **Match Multi Actor Sweep**, under Cheetah > Match > Traces.
+
 ## Layers
 
 Each collider is on a layer and meets the layers it is set to meet; a query meets the layers its mask has. Your code

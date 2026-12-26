@@ -1,0 +1,11 @@
+// The match of godot/tests/lower/test_moves2d.gd's lowered Purr (godot_test_moves2d_test.c), as godot_test_moves.purr's, in pixels
+
+event(EarlySpawned) SetUp(with Main)
+{
+    Spawn(TestMoves2D, Box2D.Body { position = float2(0, -50) }, Box2D.Box { size = float2(100, 100) }, Box2D.CollisionFilter { category = Godot.Category(1, 1), mask = Godot.MaskOf(1, 1, false) });
+    Spawn(Box2D.Body { type = Box2D.BodyType.Static, position = float2(0, 50) }, Box2D.Box { size = float2(2000, 100) });
+    Spawn(Box2D.Body { type = Box2D.BodyType.Static, position = float2(500, -200) }, Box2D.Box { size = float2(100, 400) });
+    Spawn(Box2D.Body { type = Box2D.BodyType.Static, position = float2(300, -200) }, Box2D.Box { size = float2(50, 400), sensor = true });
+    Spawn(Box2D.Body { type = Box2D.BodyType.Static, position = float2(-500, -200) }, Box2D.Box { size = float2(100, 400) },
+        Box2D.CollisionFilter { category = Godot.Category(2, 1), mask = Godot.MaskOf(2, 1, false) });
+}

@@ -1,0 +1,60 @@
+settings
+{
+    title = "TestMovesTest";
+    tickRate = 60;
+}
+
+component TestMoves3D
+{
+    bool Grounded;
+    bool Along;
+    bool None;
+    bool Lifted;
+    bool Elsewhere;
+    float Ahead;
+    float3 Wall;
+    int Kept;
+}
+
+[Tick]
+system TestMoves3D_Step(Box3D.Body body, mut TestMoves3D testMoves3D, Box3D.Physics physics, World world)
+{
+    testMoves3D.Grounded = Godot.TestMove(physics, world, this, body, body.position, body.rotation, float3(0, -1, 0) * 0.1);
+    testMoves3D.Along = Godot.TestMove(physics, world, this, body, body.position, body.rotation, float3(1, 0, 0));
+    testMoves3D.Lifted = Godot.TestMove(physics, world, this, body, (body.position + float3(0, 1, 0)), body.rotation, float3(0, -1, 0) * 0.5);
+    testMoves3D.Elsewhere = Godot.TestMove(physics, world, this, body, float3(0.0, 2.0, 0.0), quaternion.identity, float3(10.0, 0.0, 0.0));
+    var hit = Godot.TestAndCollide(physics, world, this, body, float3(1, 0, 0) * 10.0);
+    if (hit.there)
+    {
+        testMoves3D.Ahead = hit.travel.x;
+        testMoves3D.Wall = hit.normal;
+    }
+    var most = Godot.TestAndCollide(physics, world, this, body, float3(1, 0, 0) * 10.0, 4);
+    if (most.there) testMoves3D.Kept = most.contacts.count;
+    testMoves3D.None = !Godot.TestAndCollide(physics, world, this, body, float3(-1, 0, 0) * 10.0).there;
+}
+
+scene Main { }
+
+component TestMovesCharacter
+{
+    bool Climbed;
+    bool Free;
+    float Met;
+}
+
+event(EarlySpawned) TestMovesCharacter_Setup(with Main)
+{
+    Spawn(TestMoves3D, Box3D.Body);
+    Spawn(TestMovesCharacter, Box3D.Body, Godot.Character3D);
+}
+
+[Tick]
+system TestMovesCharacter_Step(Box3D.Body body, Godot.Character3D character, mut TestMovesCharacter testMovesCharacter, Time time, Box3D.Physics physics)
+{
+    var way = float3(1, 0, 0) * 2.0;
+    testMovesCharacter.Climbed = Godot.TestMove(physics, body, character, body.position, body.rotation, way) && !Godot.TestMove(physics, body, character, (body.position + float3(0, 1, 0)), body.rotation, way);
+    var hit = Godot.TestAndCollide(physics, body, character, way, time.dt);
+    if (hit.there) testMovesCharacter.Met = hit.travel.x;
+    testMovesCharacter.Free = !Godot.TestMove(physics, body, character, body.position, body.rotation, float3(-1, 0, 0));
+}

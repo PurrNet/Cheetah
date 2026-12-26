@@ -327,7 +327,7 @@ namespace PurrNet.Cheetah.CSharp
             "QueueFree", "ApplyCentralImpulse", "ApplyImpulse", "ApplyCentralForce", "ApplyForce",
             "ApplyTorque", "ApplyTorqueImpulse", "MoveAndSlide", "IsOnFloor", "IsOnWall", "IsOnCeiling",
             "IsOnFloorOnly", "IsOnWallOnly", "IsOnCeilingOnly", "GetFloorNormal", "GetWallNormal", "GetPlatformVelocity",
-            "MoveAndCollide", "GetSlideCollisionCount", "GetSlideCollision", "GetLastSlideCollision", "GetRealVelocity", "GetLastMotion",
+            "MoveAndCollide", "TestMove", "Translated", "GetSlideCollisionCount", "GetSlideCollision", "GetLastSlideCollision", "GetRealVelocity", "GetLastMotion",
             "SetCollisionLayerValue", "SetCollisionMaskValue", "GetCollisionLayerValue", "GetCollisionMaskValue",
             "GetWorld3D", "GetWorld2D", "DirectSpaceState", "IntersectRay", "IntersectShape", "IntersectPoint",
             "CastMotion", "AddSibling", "AddChild", "ToSignal", "GetTree", "CreateTimer",

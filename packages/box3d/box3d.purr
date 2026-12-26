@@ -726,6 +726,55 @@ singleton Physics
         return true;
     }
 
+    // The first thing a body meets moved along `way` from where its component has it now, without turning: every shape
+    // it has is cast, its parts' too, and its own are passed over (Unity's Rigidbody.SweepTest). Each shape meets what
+    // it collides with, by its own layers, or what a `filter` says. Sensors are passed by unless `includeSensors`, and
+    // the body's own sensors aren't cast unless `castSensors`. What it's in where it starts is met there, with a
+    // fraction of 0 and no normal, or passed by with `includeStart` false. A mesh or a height field on the body isn't
+    // cast. Nothing for a body no step has made in Box3D yet. To ask from elsewhere, ask with a copy of the Body whose
+    // `position` and `rotation` are there.
+    bool Cast(Body body, float3 way, out RayHit hit, bool includeSensors = false, bool includeStart = true, bool castSensors = false)
+    {
+        return Swept(body, way, out hit, includeSensors, includeStart, castSensors, false, default);
+    }
+
+    bool Cast(Body body, float3 way, out RayHit hit, QueryFilter filter, bool includeSensors = false, bool includeStart = true, bool castSensors = false)
+    {
+        return Swept(body, way, out hit, includeSensors, includeStart, castSensors, true, filter);
+    }
+
+    bool Swept(Body body, float3 way, out RayHit hit, bool includeSensors, bool includeStart, bool castSensors, bool filtered, QueryFilter filter)
+    {
+        hit = default;
+        if (body.id == 0 || !Ready()) return false;
+        SweepBody(out var found, stamp, body.id, body.position, body.rotation, way, gone, gone.count, goneShapes, goneShapes.count, true,
+                  includeSensors, castSensors, includeStart, filtered, filter.category, filter.mask);
+        if (found.count == 0) return false;
+        hit = Met(found[0]);
+        return true;
+    }
+
+    // ...and everything on the way, nearest first: each of the body's shapes' first touch of each other shape, so what
+    // two of them meet is there twice (Unity's Rigidbody.SweepTestAll)
+    bool CastAll(Body body, float3 way, out List<RayHit> hits, bool includeSensors = false, bool includeStart = true, bool castSensors = false)
+    {
+        return SweptAll(body, way, out hits, includeSensors, includeStart, castSensors, false, default);
+    }
+
+    bool CastAll(Body body, float3 way, out List<RayHit> hits, QueryFilter filter, bool includeSensors = false, bool includeStart = true, bool castSensors = false)
+    {
+        return SweptAll(body, way, out hits, includeSensors, includeStart, castSensors, true, filter);
+    }
+
+    bool SweptAll(Body body, float3 way, out List<RayHit> hits, bool includeSensors, bool includeStart, bool castSensors, bool filtered, QueryFilter filter)
+    {
+        hits = [];
+        if (body.id == 0 || !Ready()) return false;
+        SweepBody(out var found, stamp, body.id, body.position, body.rotation, way, gone, gone.count, goneShapes, goneShapes.count, false,
+                  includeSensors, castSensors, includeStart, filtered, filter.category, filter.mask);
+        return AllHits(found, out hits);
+    }
+
     // The entities of the bodies C found, in its order: their bodies' ids'.
     void Owners(List<long> bodies, out List<Entity> found)
     {
@@ -1076,6 +1125,11 @@ extern float BodyMass(long stamp, long body);
 
 [NativeName("b3t_body_extent")]
 extern Extent BodyExtent(long stamp, long body, float3 position, quaternion rotation, List<long> goneShapes, int goneShapeCount);
+
+[NativeName("b3t_sweep")]
+extern void SweepBody(out List<Found> hits, long stamp, long body, float3 position, quaternion rotation, float3 way, List<long> gone, int goneCount,
+                      List<long> goneShapes, int goneShapeCount, bool first, bool includeSensors, bool castSensors, bool includeStart, bool filtered,
+                      long queryCategory, long queryMask);
 
 [NativeName("b3t_ray")]
 extern Found CastRay(long stamp, float3 from, float3 to, List<long> gone, int goneCount, List<long> goneShapes, int goneShapeCount, long ignore,

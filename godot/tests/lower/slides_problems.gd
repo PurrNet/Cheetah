@@ -9,7 +9,7 @@ func _ready() -> void:
 
 
 func _step(delta: float) -> void:
-	var hit := move_and_collide(velocity * delta, true)
+	var hit := move_and_collide(velocity * delta, velocity.x > 0.0)
 	var two := move_and_collide(Vector2.ZERO)
 	var last := get_last_slide_collision()
 	if last and last.get_collider_velocity().x > 0.0:
@@ -18,3 +18,5 @@ func _step(delta: float) -> void:
 		velocity = Vector3.ZERO
 	hit = move_and_collide(velocity * delta, false, 0.1, false, 2)
 	hit = move_and_collide(velocity * delta, false, 0.001, false, 2.5)
+	if test_move(Transform3D.IDENTITY, velocity) or test_move(velocity):
+		velocity = Vector3.ZERO

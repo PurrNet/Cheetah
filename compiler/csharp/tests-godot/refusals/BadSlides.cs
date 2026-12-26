@@ -12,10 +12,11 @@ public partial class BadSlides : SimulatedCharacterBody3D
     [Simulate]
     void Step()
     {
-        var tested = MoveAndCollide(Velocity, true); // expect: PGC0003
         var last = GetLastSlideCollision();
         if (last == null) return;
-        tested = MoveAndCollide(Velocity, safeMargin: 0.1f); // expect: PGC0003
+        var tested = MoveAndCollide(Velocity, safeMargin: 0.1f); // expect: PGC0003
+        if (TestMove(Transform3D.Identity, Velocity)) return; // expect: PGC0003
+        if (TestMove(GlobalTransform, Velocity, last)) return; // expect: PGC0003
         Velocity = last.GetColliderVelocity(); // expect: PGC0003
         Scale = Vector3.One * 2; // expect: PGC0003
     }

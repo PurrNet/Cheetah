@@ -1,0 +1,14 @@
+// Along x: a pawn at 0 that asks, kinematic; a trigger at 200; glass at 400 that doesn't stop pawns; a wall at 800, and a
+// wall at 1200. PurrBodies.cpp writes their filters so
+event(EarlySpawned) Rig(with Main)
+{
+    Spawn(ASimulatedActor, ASwept { Number = 9 }, ASweeper, Transform { }, Box3D.Body { type = Box3D.BodyType.Kinematic }, Box3D.Target,
+        Box3D.Box { size = float3(100, 100, 100) }, Box3D.CollisionFilter { category = 4, mask = 0x40000000000000FF });
+    Spawn(ASimulatedActor, ASwept { Number = 1 }, Transform { localPosition = float3(200, 0, 0) }, Box3D.Body { type = Box3D.BodyType.Static }, Box3D.Target,
+        Box3D.Box { size = float3(100, 100, 200), sensor = true }, Box3D.CollisionFilter { category = 0x0000000200000002, mask = 0x400000FF000000E7 });
+    Spawn(ASimulatedActor, ASwept { Number = 2 }, Transform { localPosition = float3(400, 0, 0) }, Box3D.Body { type = Box3D.BodyType.Static }, Box3D.Target,
+        Box3D.Box { size = float3(100, 100, 200) }, Box3D.CollisionFilter { category = 1, mask = 0x40000004000000E3 });
+    Spawn(ASimulatedActor, ASwept { Number = 3 }, Transform { localPosition = float3(800, 0, 0) }, Box3D.Body { type = Box3D.BodyType.Static }, Box3D.Target,
+        Box3D.Box { size = float3(100, 100, 200) }, Box3D.CollisionFilter { category = 1, mask = 0x40000000000000FF });
+    Spawn(Box3D.Body { type = Box3D.BodyType.Static, position = float3(1200, 0, 0) }, Box3D.Box { size = float3(100, 100, 200) }, Box3D.CollisionFilter { category = 1, mask = 0x40000000000000FF });
+}

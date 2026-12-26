@@ -23,7 +23,7 @@ public class Asks : SimulatedIdentity
 
     // Unity's Rigidbody is the entity's body (Lowerer.Unity.Physics.cs): what it doesn't carry is said, with why
     [Simulate]
-    void Swept() => hp = GetComponent<PurrRigidbody>().SweepTest(Vector3.down, out RaycastHit hit) ? 1 : 0; // expect: PCS0533
+    void Swept() => hp = GetComponent<PurrRigidbody>().GetAccumulatedForce().y > 0 ? 1 : 0; // expect: PCS0533
 
     // ...and a blast's arguments by name, which are lowered in their order
     [Simulate]

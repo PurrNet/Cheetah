@@ -1200,6 +1200,45 @@ singleton Physics
         return AllHits(found, out hits);
     }
 
+    // ...from anywhere: as if the body were at `at`, turned by `angle`, moved along `way` from there. Each shape meets
+    // what it collides with, by its own layers, or what a `filter` says. The body's own sensors aren't cast unless
+    // `castSensors`. What it's in where it starts is met there, with a fraction of 0 and no normal, or passed by with
+    // `includeStart` false. A chain or an edge on the body is cast as a line.
+    bool CastAll(Body body, float2 at, float angle, float2 way, out List<RayHit> hits, bool includeSensors = false, bool includeStart = true, bool castSensors = false)
+    {
+        hits = [];
+        if (body.id == 0 || !Ask()) return false;
+        SetQueryFilter(1, -1, false);
+        SweepBody(out var found, body.id, at, angle, way, includeSensors, includeStart, castSensors, false);
+        return AllHits(found, out hits);
+    }
+
+    bool CastAll(Body body, float2 at, float angle, float2 way, out List<RayHit> hits, QueryFilter filter, bool includeSensors = false, bool includeStart = true, bool castSensors = false)
+    {
+        hits = [];
+        if (body.id == 0 || !Ask()) return false;
+        SetQueryFilter(filter.category, filter.mask, filter.oneWay);
+        SweepBody(out var found, body.id, at, angle, way, includeSensors, includeStart, castSensors, true);
+        return AllHits(found, out hits);
+    }
+
+    // ...and the first of them alone
+    bool Cast(Body body, float2 at, float angle, float2 way, out RayHit hit, bool includeSensors = false, bool includeStart = true, bool castSensors = false)
+    {
+        hit = default;
+        if (!CastAll(body, at, angle, way, out List<RayHit> hits, includeSensors, includeStart, castSensors)) return false;
+        hit = hits[0];
+        return true;
+    }
+
+    bool Cast(Body body, float2 at, float angle, float2 way, out RayHit hit, QueryFilter filter, bool includeSensors = false, bool includeStart = true, bool castSensors = false)
+    {
+        hit = default;
+        if (!CastAll(body, at, angle, way, out List<RayHit> hits, filter, includeSensors, includeStart, castSensors)) return false;
+        hit = hits[0];
+        return true;
+    }
+
     // Every collider a ray from a collider's middle (the middle of its own shapes'
     // bounds, MiddleOf) meets going along `way`, passing over its own shapes, nearest
     // first (Unity's Collider2D.Raycast): one the ray starts in is met there, at no
@@ -1478,6 +1517,9 @@ extern float2 MiddleOfShapes(long body, List<long> shapes, int count);
 
 [NativeName("b2t_cast_shapes")]
 extern void CastShapes(out List<Met> found, long body, List<long> shapes, int count, float2 way, bool siblings, bool includeSensors, float skin);
+
+[NativeName("b2t_sweep")]
+extern void SweepBody(out List<Met> found, long body, float2 at, float angle, float2 way, bool includeSensors, bool includeStart, bool castSensors, bool filtered);
 
 [NativeName("b2t_ray_past")]
 extern void RayPast(out List<Met> found, long body, List<long> shapes, int count, float2 from, float2 to, bool includeSensors);

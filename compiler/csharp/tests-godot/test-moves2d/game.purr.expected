@@ -1,0 +1,39 @@
+settings
+{
+    title = "TestMoves2DTest";
+    tickRate = 60;
+}
+
+scene Main { }
+
+component TestMoves2D
+{
+    bool Grounded;
+    bool Along;
+    bool None;
+    bool Lifted;
+    bool Elsewhere;
+    float Ahead;
+    float2 Wall;
+}
+
+event(EarlySpawned) TestMoves2D_Setup(with Main)
+{
+    Spawn(TestMoves2D, Box2D.Body);
+}
+
+[Tick]
+system TestMoves2D_Step(Box2D.Body body, mut TestMoves2D testMoves2D, Box2D.Physics physics2D, World world)
+{
+    testMoves2D.Grounded = Godot.TestMove(physics2D, world, this, body, body.position, body.angle, float2(0, 1) * 10.0);
+    testMoves2D.Along = Godot.TestMove(physics2D, world, this, body, body.position, body.angle, float2(1, 0) * 100.0);
+    testMoves2D.Lifted = Godot.TestMove(physics2D, world, this, body, (body.position + float2(0, -1) * 100.0), body.angle, float2(0, 1) * 50.0);
+    testMoves2D.Elsewhere = Godot.TestMove(physics2D, world, this, body, float2(0.0, -200.0), 0.0, float2(1000.0, 0.0));
+    var hit = Godot.TestAndCollide(physics2D, world, this, body, float2(1, 0) * 1000.0);
+    if (hit.there)
+    {
+        testMoves2D.Ahead = hit.travel.x;
+        testMoves2D.Wall = hit.normal;
+    }
+    testMoves2D.None = !Godot.TestAndCollide(physics2D, world, this, body, float2(-1, 0) * 1000.0).there;
+}

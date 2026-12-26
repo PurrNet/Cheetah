@@ -1103,43 +1103,11 @@ func _shape_assign(s: Dictionary, pad: String, out: Array) -> bool:
 			if q.shape != "" and q.shape.begins_with("Box2D.") != lower.flat:
 				err(s.value, "PGD0089", "A %s game can't query a %s shape. Use %s." % ["2D" if lower.flat else "3D", "3D" if lower.flat else "2D",
 					"RectangleShape2D, CircleShape2D or CapsuleShape2D" if lower.flat else "BoxShape3D, SphereShape3D or CapsuleShape3D"])
-		"transform" when lower.flat:
-			var v = s.value
-			if v.k == "name" and v.id == "global_transform":
-				q.at = expr({"k": "name", "id": "global_position", "line": v.line, "col": v.col})[0]
-				q.rot = expr({"k": "name", "id": "rotation", "line": v.line, "col": v.col})[0]
-			elif v.k == "call" and v.callee.k == "name" and v.callee.id == "Transform2D" and v.args.size() == 2:
-				var turn := expr(v.args[0])
-				var at := expr(v.args[1])
-				if turn[1] != "float" or at[1] != "Vector2":
-					err(v, "PGD0089", "Place the shape query with `Transform2D(angle, position)`, using a float and a Vector2.")
-					return true
-				q.rot = turn[0]
-				q.at = at[0]
-			else:
-				err(v, "PGD0089", "Place the shape query with `global_transform` or `Transform2D(angle, position)`.")
 		"transform":
-			var v = s.value
-			if v.k == "name" and v.id == "global_transform":
-				q.at = expr({"k": "name", "id": "global_position", "line": v.line, "col": v.col})[0]
-				q.rot = expr({"k": "name", "id": "quaternion", "line": v.line, "col": v.col})[0]
-			elif v.k == "call" and v.callee.k == "name" and v.callee.id == "Transform3D" and v.args.size() == 2:
-				var basis: Dictionary = v.args[0]
-				var made: bool = basis.k == "call" and basis.callee.k == "name" and basis.callee.id == "Basis"
-				if (made and basis.args.is_empty()) or (basis.k == "attr" and basis.obj.k == "name" and basis.obj.id == "Basis" and basis.name == "IDENTITY"):
-					q.rot = "quaternion.identity"
-				elif made and basis.args.size() == 1 and expr(basis.args[0])[1] == "Quaternion":
-					q.rot = expr(basis.args[0])[0]
-				else:
-					err(basis, "PGD0089", "Rotate the shape query with `Basis()` or `Basis(quaternion)`.")
-					return true
-				var at := expr(v.args[1])
-				if at[1] != "Vector3":
-					err(v.args[1], "PGD0089", "The position in a shape query's transform must be a Vector3.")
-					return true
-				q.at = at[0]
-			else:
-				err(v, "PGD0089", "Place the shape query with `global_transform` or `Transform3D(Basis(), position)`.")
+			var parts := _transform_parts(s.value, "Place the shape query with")
+			if parts[0] != "" and parts[1] != "":
+				q.at = parts[0]
+				q.rot = parts[1]
 		"motion":
 			var m := expr(s.value)
 			if m[1] != _vec():
@@ -4251,22 +4219,18 @@ const COLLISION_METHODS := {"get_normal": ["normal", ""], "get_position": ["poin
 
 func _collides_call(e: Dictionary, name: String, two: bool) -> Array:
 	var wants: int = COLLIDES[name]
-	var most := ""   # How many contacts move_and_collide keeps, its last argument in 3D, after Godot's defaults
-	if name == "move_and_collide" and not two and e.args.size() == 5:
-		var is_off := func(a: Dictionary) -> bool: return a.k == "bool" and not a.value
-		if not (is_off.call(e.args[1]) and e.args[2].k == "num" and str(e.args[2].text).to_float() == 0.001 and is_off.call(e.args[3])):
-			err(e.args[1], "PGD0093", "In simulated code `move_and_collide` moves the body, by its Safe Margin. Write Godot's defaults before how many contacts to keep: `move_and_collide(motion, false, 0.001, false, 4)`.")
+	var tests := false
+	var most := ""   # How many contacts move_and_collide keeps, its last argument in 3D
+	if name == "move_and_collide":
+		var how := _collides_how(e, two)
+		if how.is_empty():
 			return ["", ""]
-		var m := expr(e.args[4])
-		if m[1] != "int":
-			if m[1] != "":
-				err(e.args[4], "PGD0093", "`move_and_collide` needs an int for how many contacts to keep. This is a %s." % m[1])
-			return ["", ""]
-		most = ", " + m[0]
+		tests = how[0]
+		most = how[1]
 	elif e.args.size() != wants:
-		err(e, "PGD0093", "`%s` takes %s in simulated code." % [name, "no arguments" if wants == 0 else (("the motion alone" if two else "the motion alone, or `(motion, false, 0.001, false, 4)` to keep up to 4 contacts") if name == "move_and_collide" else "the collision's index")])
+		err(e, "PGD0093", "`%s` takes %s in simulated code." % [name, "no arguments" if wants == 0 else "the collision's index alone"])
 		return ["", ""]
-	var moves := name == "move_and_collide"
+	var moves := name == "move_and_collide" and not tests
 	if two:
 		needs.character = maxi(needs.character, 2 if moves else 1)
 	else:
@@ -4276,17 +4240,17 @@ func _collides_call(e: Dictionary, name: String, two: bool) -> Array:
 		a = expr(e.args[0])
 		if a[0] == "":
 			return ["", ""]
-		var type := "int" if not moves else ("Vector2" if two else "Vector3")
+		var type := "int" if name != "move_and_collide" else ("Vector2" if two else "Vector3")
 		if a[1] != type:
 			err(e.args[0], "PGD0093", "`%s` needs %s. This is a %s." % [name, "an int" if type == "int" else "a " + type, a[1]])
 			return ["", ""]
 	match name:
 		"move_and_collide":
-			needs.xf = 2
+			needs.xf = maxi(needs.xf, 1 if tests else 2)
 			needs.time = true
 			needs.physics = true
 			lower.physics = true
-			return ["Godot.MoveAndCollide(physics, body, character, %s, time.dt%s)" % [a[0], most], "Collision"]
+			return ["Godot.%s(physics, body, character, %s, time.dt%s)" % ["TestAndCollide" if tests else "MoveAndCollide", a[0], most], "Collision"]
 		"get_slide_collision_count":
 			return ["character.slid.count", "int"]
 		"get_slide_collision":
@@ -4294,6 +4258,128 @@ func _collides_call(e: Dictionary, name: String, two: bool) -> Array:
 		"get_last_slide_collision":
 			return ["Godot.LastSlid(character.slid)", "Collision"]
 	return ["character.%s" % ("realVelocity" if name == "get_real_velocity" else "lastMotion"), "Vector2" if two else "Vector3"]
+
+
+# move_and_collide's arguments after its motion: [whether it only tests, how many contacts it keeps as `, 4`], [] where
+# one isn't carried, which is said
+func _collides_how(e: Dictionary, two: bool) -> Array:
+	var args: Array = e.args
+	var most := ""
+	var ok: bool = args.size() >= 1 and args.size() <= (4 if two else 5)
+	if ok and args.size() > 1:
+		ok = args[1].k == "bool"
+	if ok and args.size() > 2:
+		ok = args[2].k == "num" and str(args[2].text).to_float() == (0.08 if two else 0.001)
+	if ok and args.size() > 3:
+		ok = args[3].k == "bool" and not args[3].value
+	if not ok:
+		err(e if args.size() < 2 else args[1], "PGD0093", "`move_and_collide` takes the motion, and `true` to only test it, in simulated code. Its margin is the body's Safe Margin%s." % \
+			("" if two else ": write Godot's defaults before how many contacts to keep, `move_and_collide(motion, false, 0.001, false, 4)`"))
+		return []
+	if args.size() == 5:
+		var m := expr(args[4])
+		if m[1] != "int":
+			if m[1] != "":
+				err(args[4], "PGD0093", "`move_and_collide` needs an int for how many contacts to keep. This is a %s." % m[1])
+			return []
+		most = ", " + m[0]
+	return [args.size() > 1 and args[1].value, most]
+
+
+# A move that isn't made (packages/godot): test_move of any body but an Area, and a move_and_collide that only tests of
+# one that is no character
+#
+#     test_move(global_transform, motion)    Godot.TestMove(physics, body, character, body.position, body.rotation, motion)
+#                                            Godot.TestMove(physics, world, this, body, ...) of a RigidBody3D
+#     move_and_collide(motion, true)         Godot.TestAndCollide(physics, world, this, body, motion)
+func _test_call(e: Dictionary, name: String) -> Array:
+	var two: bool = info.base in PurrLower.FLAT_BASES
+	var character: bool = info.base in ["SimulatedCharacterBody2D", "SimulatedCharacterBody3D"]
+	var how := [true, ""]
+	var from := ["", ""]
+	if name == "test_move":
+		if e.args.size() != 2:
+			err(e, "PGD0093", "`test_move` takes where the body starts and the motion in simulated code: `test_move(global_transform, motion)`. For what it would meet, use `move_and_collide(motion, true)`.")
+			return ["", ""]
+		from = _transform_parts(e.args[0], "Write where `test_move` starts as")
+		if from[0] == "" or from[1] == "":
+			return ["", ""]
+	else:
+		how = _collides_how(e, two)
+		if how.is_empty():
+			return ["", ""]
+		if not how[0]:
+			err(e, "PGD0093", "`move_and_collide` moves a CharacterBody%s only. On %s, use it as a test: `move_and_collide(motion, true)`." % ["2D" if two else "3D", info.name])
+			return ["", ""]
+	var motion := expr(e.args[-1 if name == "test_move" else 0])
+	if motion[0] == "":
+		return ["", ""]
+	if motion[1] != ("Vector2" if two else "Vector3"):
+		err(e.args[-1 if name == "test_move" else 0], "PGD0093", "`%s` needs a %s. This is a %s." % [name, "Vector2" if two else "Vector3", motion[1]])
+		return ["", ""]
+	needs.xf = maxi(needs.xf, 1)
+	needs.physics = true
+	lower.physics = true
+	var of := "body, character"
+	if not character:
+		needs.world = maxi(needs.world, 1)
+		of = "world, %s, body" % me()
+	elif two:
+		needs.character = maxi(needs.character, 1)
+	else:
+		needs.character3d = maxi(needs.character3d, 1)
+	if name == "test_move":
+		return ["Godot.TestMove(physics, %s, %s, %s, %s)" % [of, from[0], from[1], motion[0]], "bool"]
+	return ["Godot.TestAndCollide(physics, %s, %s%s)" % [of, motion[0], how[1]], "Collision"]
+
+
+# The place and the turn of a transform written out: `global_transform`, `Transform3D(Basis(), at)`, `Transform2D(angle,
+# at)`, and any of them `.translated(by)`. ["", ""] for any other, which is said after `says`
+func _transform_parts(v: Dictionary, says: String) -> Array:
+	if v.k == "paren":
+		return _transform_parts(v.e, says)
+	if v.k == "name" and v.id == "global_transform":
+		return [expr({"k": "name", "id": "global_position", "line": v.line, "col": v.col})[0],
+			expr({"k": "name", "id": "rotation" if lower.flat else "quaternion", "line": v.line, "col": v.col})[0]]
+	if v.k == "call" and v.callee.k == "attr" and v.callee.name == "translated" and v.args.size() == 1:
+		var of := _transform_parts(v.callee.obj, says)
+		var by := expr(v.args[0])
+		if of[0] == "" or by[0] == "":
+			return ["", ""]
+		if by[1] != _vec():
+			err(v.args[0], "PGD0089", "`translated` needs a %s. This is a %s." % [_vec(), by[1]])
+			return ["", ""]
+		return ["(%s + %s)" % [of[0], by[0]], of[1]]
+	var made: bool = v.k == "call" and v.callee.k == "name" and v.args.size() == 2
+	if lower.flat:
+		if not made or v.callee.id != "Transform2D":
+			err(v, "PGD0089", "%s `global_transform` or `Transform2D(angle, position)`." % says)
+			return ["", ""]
+		var angle := expr(v.args[0])
+		var place := expr(v.args[1])
+		if angle[1] != "float" or place[1] != "Vector2":
+			err(v, "PGD0089", "%s `Transform2D(angle, position)`, using a float and a Vector2." % says)
+			return ["", ""]
+		return [place[0], angle[0]]
+	if not made or v.callee.id != "Transform3D":
+		err(v, "PGD0089", "%s `global_transform` or `Transform3D(Basis(), position)`." % says)
+		return ["", ""]
+	var basis: Dictionary = v.args[0]
+	var turn := ""
+	var whole: bool = basis.k == "call" and basis.callee.k == "name" and basis.callee.id == "Basis"
+	if (whole and basis.args.is_empty()) or (basis.k == "attr" and basis.obj.k == "name" and basis.obj.id == "Basis" and basis.name == "IDENTITY"):
+		turn = "quaternion.identity"
+	elif whole and basis.args.size() == 1:
+		var q := expr(basis.args[0])
+		turn = q[0] if q[1] == "Quaternion" else ""
+	if turn == "":
+		err(basis, "PGD0089", "Rotate the body with `Basis()` or `Basis(quaternion)`." if says.begins_with("Write") else "Rotate the shape query with `Basis()` or `Basis(quaternion)`.")
+		return ["", ""]
+	var at := expr(v.args[1])
+	if at[1] != "Vector3":
+		err(v.args[1], "PGD0089", "The position in a shape query's transform must be a Vector3." if says.begins_with("Place") else "The position in a Transform3D must be a Vector3.")
+		return ["", ""]
+	return [at[0], turn]
 
 
 # A KinematicCollision2D or 3D an expression is, "" for any other: a local that holds one, or a call that gives one
@@ -4368,6 +4454,9 @@ func _own_call(e: Dictionary, name: String) -> Array:
 	var moved := _move_call(e, name)
 	if not moved.is_empty():
 		return moved
+	if name == "test_move" and PurrLower.BASES.get(info.get("base", ""), "") in ["Dynamic", "Kinematic", "Character"] \
+			or name == "move_and_collide" and PurrLower.BASES.get(info.get("base", ""), "") in ["Dynamic", "Kinematic"]:
+		return _test_call(e, name)
 	if COLLIDES.has(name) and info.get("base", "") in ["SimulatedCharacterBody2D", "SimulatedCharacterBody3D"]:
 		return _collides_call(e, name, info.base == "SimulatedCharacterBody2D")
 	if name == "get_gravity" and info.get("base", "") in ["SimulatedCharacterBody2D", "SimulatedCharacterBody3D"]:

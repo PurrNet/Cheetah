@@ -2798,9 +2798,8 @@ static int cast_hit_order(const void *a, const void *b)
     return x->shape < y->shape ? -1 : x->shape > y->shape;
 }
 
-static void give_cast_hits(cast_hits *hits, purr_list_out *out)
+static void give_hits(cast_hits *hits, purr_list_out *out)
 {
-    if (hits->count > 1) qsort(hits->items, (size_t)hits->count, sizeof *hits->items, cast_hit_order);
     if (hits->count) {
         void *room = purr_list_out_room(out, (uint32_t)hits->count);
         if (!room) purr_out_of_memory();
@@ -2808,6 +2807,12 @@ static void give_cast_hits(cast_hits *hits, purr_list_out *out)
     }
     purr_list_out_count(out, (uint32_t)hits->count);
     if (hits->items != hits->few) free(hits->items);
+}
+
+static void give_cast_hits(cast_hits *hits, purr_list_out *out)
+{
+    if (hits->count > 1) qsort(hits->items, (size_t)hits->count, sizeof *hits->items, cast_hit_order);
+    give_hits(hits, out);
 }
 
 void b3t_ray_all(purr_list_out *out, const int64_t stamp, const purr_float3 from, const purr_float3 to,
@@ -3848,6 +3853,8 @@ scene_bounds b3t_capsule_bounds(const capsule *shape, const purr_quaternion rota
 #include "mover.inc"
 
 #include "bounds.inc"
+
+#include "sweep.inc"
 
 #include "shapes.inc"
 

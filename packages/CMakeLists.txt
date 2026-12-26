@@ -1068,6 +1068,12 @@ target_link_libraries(purr_box3d_resized PRIVATE purr_box3d)
 add_test(NAME purr_box3d_resized COMMAND purr_box3d_resized)
 set_tests_properties(purr_box3d_resized PROPERTIES TIMEOUT 120)
 
+purr_add_game(purr_box3d_sweeps SOURCES box3d/bridge.c box3d/test/sweeps.purr NAME sweeps PACKAGES Box3D box3d/box3d.purr
+    HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" box3d/test/sweeps_test.c)
+target_include_directories(purr_box3d_sweeps PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+target_link_libraries(purr_box3d_sweeps PRIVATE purr_box3d)
+add_test(NAME purr_box3d_sweeps COMMAND purr_box3d_sweeps)
+
 purr_add_game(purr_box3d_explosions SOURCES box3d/bridge.c box3d/test/explosions.purr NAME explosions PACKAGES Box3D box3d/box3d.purr
     HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" box3d/test/explosions_test.c)
 target_include_directories(purr_box3d_explosions PRIVATE "${PROJECT_SOURCE_DIR}/tests")

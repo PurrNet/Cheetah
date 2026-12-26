@@ -41,6 +41,10 @@ PURR_TEST(box3d_a_part_that_is_off_is_out_of_its_body)
         }
         if (w.Parts.seen != seen[i][1]) printf("    tick %d: rays find %d, not %d\n", (int)w.Parts.tick, (int)w.Parts.seen, seen[i][1]);
         PURR_CHECK(w.Parts.seen == seen[i][1]);
+        int on = 0;
+        for (int bits = seen[i][1]; bits; bits >>= 1) on += bits & 1;
+        if (w.Parts.swept != on) printf("    tick %d: %d shapes swept, not %d\n", (int)w.Parts.tick, (int)w.Parts.swept, on);
+        PURR_CHECK(w.Parts.swept == on); // A sweep of the car casts the shapes that are on
         if (i < 2) PURR_CHECK(w.Parts.parted == i); // What lay on the near part parted from it
     }
     purr_world_free(&w);

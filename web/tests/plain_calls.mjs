@@ -28,7 +28,7 @@ for (const [name, type] of Object.entries({ PurrAnimator, BehaviorTree, StateMac
     for (const method of methods(type)) if (!/^[A-Z]/.test(method) && !answered.has(`${name}.${method}`)) refuses(name, type, method);
     assert(said > before, `${name} has functions`);
 }
-for (const [name, space] of Object.entries({ Physics2D, Physics3D })) for (const method of ['raycast', 'raycastAll', 'cast', 'castAll', 'overlap', 'inside', 'ignoreCollision']) refuses(name, space, method);
+for (const [name, space] of Object.entries({ Physics2D, Physics3D })) for (const method of ['raycast', 'raycastAll', 'cast', 'castAll', 'sweep', 'sweepAll', 'overlap', 'inside', 'ignoreCollision']) refuses(name, space, method);
 
 const mesh = new Geometry.Mesh();
 mesh.indices = [0, 1, 2, 2, 1, 0];

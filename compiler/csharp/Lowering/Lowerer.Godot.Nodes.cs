@@ -297,7 +297,7 @@ namespace PurrNet.Cheetah.CSharp
             }
             if (IsGodotCollides(method))
             {
-                GodotLearnCollides(f, method, self, nodeType);
+                GodotLearnCollides(f, call, method, self, nodeType);
                 return;
             }
             if (method.Name == "QueueFree")
@@ -1378,6 +1378,11 @@ namespace PurrNet.Cheetah.CSharp
             var sym = model.GetSymbolInfo(s).Symbol;
             if (sym != null && godotTransformVars.TryGetValue(sym, out var tv))
                 return (tv.pos, tv.rot);
+            if (GodotTranslated(s) is InvocationExpressionSyntax moved)
+            {
+                var (from, turned) = GodotTransformParts(ReceiverOf(moved), is2d);
+                return ("(" + from + " + " + Expression(moved.ArgumentList.Arguments[0].Expression) + ")", turned);
+            }
             // `GlobalTransform` (or `Transform`) of this node: its place and its turn, as GDScript's `global_transform`
             if (sym is IPropertySymbol own && IsGodot(own.ContainingType) && own.Name is "GlobalTransform" or "Transform" && !own.IsStatic
                 && SelfEntity((s as MemberAccessExpressionSyntax)?.Expression, code)

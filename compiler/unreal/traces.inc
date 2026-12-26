@@ -128,6 +128,42 @@ static value trace_call(lowering *l, const expr *call, const str n, const char *
         (long long)((unsigned long long)which << 32), hit.s), &t_bool);
 }
 
+// 1 for ActorSweep, 2 for ActorSweepMulti, 0 for neither
+static int sweep_of(const str n)
+{
+    return str_eq_c(n, "ActorSweep") ? 1 : str_eq_c(n, "ActorSweepMulti") ? 2 : 0;
+}
+
+// Match::ActorSweep(Hit, Actor, Start, End): what an Actor's own collision would stop at, moved from one place to another.
+// No channel is asked: each of its shapes meets what it collides with, as the physics has them
+static value sweep_call(lowering *l, const expr *call, const str n)
+{
+    const bool multi = sweep_of(n) == 2;
+    const char *usage = text(STR_FMT "(%s, this, Start, End)", STR_ARG(n), multi ? "Hits" : "Hit");
+    if (!takes(l, call, 4, 4)) {
+        NOTE(l, "write Match::%s", usage);
+        return lost(l);
+    }
+    const expr *into = call->args.items[0];
+    const value hit = lower_expr(l, into);
+    const type *one = multi ? hit.type->kind == K_LIST ? hit.type->item : NULL : hit.type;
+    if (!one || one->kind != K_STRUCT || !str_eq_c(one->of->name, "FHitResult") || !hit.local) {
+        if (hit.type->kind == K_BAD) return lost(l);
+        SAY(l, into->at, "PUE0005: what a sweep meets goes in a local: %s; if (Match::%s) ...", multi ? "TArray<FHitResult> Hits" : "FHitResult Hit", usage);
+        return lost(l);
+    }
+    if (!can_change(l, into, hit)) return lost(l);
+    changes(l, hit.local->slot);
+    l->physics = true;
+    reach(l, N_PHYSICS);
+    use(l, one->of);
+    const char *who = passed_by(l, call, 1, usage, NULL);
+    if (!who) return lost(l);
+    const char *from = arg(l, call, 2, &t_vec3), *to = arg(l, call, 3, &t_vec3);
+    l->sweeps |= multi ? 2 : 1;
+    return made(text("UnrealSweep%s(purrPhysics, %s, %s, %s, %s, out %s)", multi ? "All" : "", world(l, false), who, from, to, hit.s), &t_bool);
+}
+
 static int overlap_of(const str n)
 {
     return str_eq_c(n, "SphereOverlapActors") ? T_SPHERE : str_eq_c(n, "BoxOverlapActors") ? T_BOX : str_eq_c(n, "CapsuleOverlapActors") ? T_CAPSULE : -1;
@@ -267,6 +303,32 @@ static void put_traces(lowering *l)
         "",
         NULL,
     };
+    static const char *const swept[] = {
+        "// Where an Actor's own collision, turned as it is, would stop on the way. What it starts in is passed by",
+        "bool UnrealSweep(Box3D.Physics physics, World world, Entity who, float3 start, float3 end, out FHitResult hit)",
+        "{",
+        "    hit = FHitResult { Time = 1.0, Location = end, ImpactPoint = end };",
+        "    mut var body = UnrealPassed(world, who);",
+        "    body.position = start;",
+        "    if (!physics.Cast(body, end - start, out var met, false, false)) return false;",
+        "    hit = UnrealMet(world, start, end, met, true);",
+        "    return true;",
+        "}",
+        "",
+    };
+    static const char *const swept_all[] = {
+        "// Everything that would stop an Actor's own collision on the way, nearest first",
+        "bool UnrealSweepAll(Box3D.Physics physics, World world, Entity who, float3 start, float3 end, out List<FHitResult> hits)",
+        "{",
+        "    hits = [];",
+        "    mut var body = UnrealPassed(world, who);",
+        "    body.position = start;",
+        "    physics.CastAll(body, end - start, out var all, false, false);",
+        "    foreach (var met in all) hits.Add(UnrealMet(world, start, end, met, true));",
+        "    return hits.count > 0;",
+        "}",
+        "",
+    };
     static const char *const one[] = {
         "// The first that blocks it. What it starts inside is passed by",
         "bool UnrealTrace($P physics, World world, $Sfloat3 start, float3 end, $I, Box3D.QueryFilter filter, bool sensors, out FHitResult hit)",
@@ -384,7 +446,7 @@ static void put_traces(lowering *l)
     if (overlaps || traces & 0xFFU * T_ALL || l->asks_objects) put(l, (loc){0}, "const long UnrealAsked = 0x4000000000000000; // In the mask of every shape a query may meet");
     if ((traces | overlaps) & (T_ONE | T_MULTI | T_ALL) << T_CAPSULE)
         put(l, (loc){0}, "const quaternion UnrealUpright = quaternion(0.70710678, 0, 0, 0.70710678); // Box3D's capsule lies along its y, and Unreal's stands along z");
-    for (const char *const *line = both; traces && *line; line++) {
+    for (const char *const *line = both; (traces || l->sweeps) && *line; line++) {
         const char *const bone = strstr(*line, "$B");
         if (bone) put(l, (loc){0}, "%.*s%s%s", (int)(bone - *line), *line, l->animator && l->physics ? ", BoneName = UnrealBoneMet(world, met.part)" : "", bone + 2);
         else put(l, (loc){0}, "%s", *line);
@@ -404,6 +466,8 @@ static void put_traces(lowering *l)
     static const char *const asks[] = {PUT_ASKS ""};
     if (l->asks_kinds && !l->uses_answer && !l->uses_become && !l->collider->used) PUT_LINES(l, asks);
     if (l->asks_kinds) put_filter_lines(l, answers, sizeof answers / sizeof *answers, false);
+    if (l->sweeps & 1) PUT_LINES(l, swept);
+    if (l->sweeps & 2) PUT_LINES(l, swept_all);
     for (int k = 0; k < 2 * T_SHAPES; k++) {
         const int i = k % T_SHAPES;
         const bool past = k >= T_SHAPES;

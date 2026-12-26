@@ -11,6 +11,7 @@ singleton Parts
     Entity near;
     Entity far;
     int seen;   // What rays down along x find after the step: 1 the car's own box, 2 the near part, 4 the far one's sphere, 8 its box
+    int swept;  // How many of the car's shapes meet the floor under it, swept down (CastAll): the ones that are on
     int parted; // How often `rest` parted from something
     int tick;
 }
@@ -23,6 +24,7 @@ event(EarlySpawned) Setup(with Main, mut Parts s)
     s.near = Spawn(Part { of = s.car }, Box { offset = float3(3, 0, 0) });
     s.far = Spawn(Part { of = s.car }, Sphere { offset = float3(6, 0, 0) }, Box { offset = float3(9, 0, 0), off = true });
     Spawn(Body { position = float3(3.4, 1, 0) }, Box { size = float3(0.2, 1, 0.2) }, Rest);
+    Spawn(Body { type = BodyType.Static, position = float3(0, -7, 0) }, Box { size = float3(40, 1, 40) });
 }
 
 // The near part off and on, the far one, the car with both, the car alone back, then the parts
@@ -43,11 +45,14 @@ system Turn(mut Parts s)
 event(Parted) Left(with Rest, mut Parts s) { s.parted += 1; }
 
 [After(PhysicsStages.Step)]
-system Look(mut Parts s, Physics physics)
+system Look(mut Parts s, Physics physics, World world)
 {
     s.seen = 0;
     if (physics.Raycast(float3(0, 5, 0), float3(0, -5, 0), out var _)) s.seen |= 1;
     if (physics.Raycast(float3(2.6, 5, 0), float3(2.6, -5, 0), out var _)) s.seen |= 2;
     if (physics.Raycast(float3(6, 5, 0), float3(6, -5, 0), out var _)) s.seen |= 4;
     if (physics.Raycast(float3(9, 5, 0), float3(9, -5, 0), out var _)) s.seen |= 8;
+    // Every layer, so that a shape's own say nothing
+    physics.CastAll(world.Get<Body>(s.car), float3(0, -10, 0), out var met, QueryFilter { category = -1, mask = -1 }, includeSensors: false, includeStart: false);
+    s.swept = met.count;
 }

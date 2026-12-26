@@ -853,6 +853,28 @@ if(NOT PURR_TOOLS_ONLY)
         "${CMAKE_CURRENT_BINARY_DIR}/godot_slowed_moves3d/game.purr" e2e/godot_slowed_moves3d.purr
         PACKAGES Box3D "${PROJECT_SOURCE_DIR}/packages/box3d/box3d.purr" Godot ${godot_package})
     target_link_libraries(purrc_e2e_godot_slowed_moves3d PRIVATE purr_box3d)
+    # GDScript's test_move, and move_and_collide with test_only, of a RigidBody3D, a RigidBody2D and a CharacterBody3D
+    purr_e2e_test(godot_test_moves SOURCES "${PROJECT_SOURCE_DIR}/packages/box3d/bridge.c"
+        "${PROJECT_SOURCE_DIR}/godot/tests/lower/test_moves3d.purr" e2e/godot_test_moves.purr
+        PACKAGES Box3D "${PROJECT_SOURCE_DIR}/packages/box3d/box3d.purr" Godot ${godot_package})
+    target_link_libraries(purrc_e2e_godot_test_moves PRIVATE purr_box3d)
+    purr_e2e_test(godot_test_moves2d SOURCES "${PROJECT_SOURCE_DIR}/packages/box2d/bridge.c"
+        "${PROJECT_SOURCE_DIR}/godot/tests/lower/test_moves2d.purr" e2e/godot_test_moves2d.purr
+        PACKAGES Box2D "${PROJECT_SOURCE_DIR}/packages/box2d/box2d.purr" Godot ${godot_package})
+    target_link_libraries(purrc_e2e_godot_test_moves2d PRIVATE purr_box2d)
+    purr_e2e_test(godot_test_moves_character SOURCES "${PROJECT_SOURCE_DIR}/packages/box3d/bridge.c"
+        "${PROJECT_SOURCE_DIR}/godot/tests/lower/test_moves_character.purr" e2e/godot_test_moves_character.purr
+        PACKAGES Box3D "${PROJECT_SOURCE_DIR}/packages/box3d/box3d.purr" Godot ${godot_package})
+    target_link_libraries(purrc_e2e_godot_test_moves_character PRIVATE purr_box3d)
+    # The web's Physics3D.sweep and Physics2D.sweep, and sweepAll (web/tests/lower/sweeps, sweeps2d)
+    configure_file("${PROJECT_SOURCE_DIR}/web/tests/lower/sweeps/expected.purr" "${CMAKE_CURRENT_BINARY_DIR}/web_sweeps_run/game.purr" COPYONLY)
+    purr_e2e_test(web_sweeps_run SOURCES "${PROJECT_SOURCE_DIR}/packages/box3d/bridge.c" "${CMAKE_CURRENT_BINARY_DIR}/web_sweeps_run/game.purr"
+        PACKAGES Box3D "${PROJECT_SOURCE_DIR}/packages/box3d/box3d.purr")
+    target_link_libraries(purrc_e2e_web_sweeps_run PRIVATE purr_box3d)
+    configure_file("${PROJECT_SOURCE_DIR}/web/tests/lower/sweeps2d/expected.purr" "${CMAKE_CURRENT_BINARY_DIR}/web_sweeps2d_run/game.purr" COPYONLY)
+    purr_e2e_test(web_sweeps2d_run SOURCES "${PROJECT_SOURCE_DIR}/packages/box2d/bridge.c" "${CMAKE_CURRENT_BINARY_DIR}/web_sweeps2d_run/game.purr"
+        PACKAGES Box2D "${PROJECT_SOURCE_DIR}/packages/box2d/box2d.purr")
+    target_link_libraries(purrc_e2e_web_sweeps2d_run PRIVATE purr_box2d)
     # Physics2D.IgnoreCollision from code, in Unity: a pair ignored falls through, and one said to meet again is pushed out
     # (compiler/csharp/tests/identity-ignore2d)
     configure_file("${PROJECT_SOURCE_DIR}/compiler/csharp/tests/identity-ignore2d/identity-ignore2d.purr.expected"
@@ -1187,6 +1209,13 @@ if(NOT PURR_TOOLS_ONLY)
         "${CMAKE_CURRENT_BINARY_DIR}/identity_queries_run/game.purr" "${CMAKE_CURRENT_SOURCE_DIR}/e2e/identity_queries_layer.purr"
         PACKAGES Box3D "${PROJECT_SOURCE_DIR}/packages/box3d/box3d.purr")
     target_link_libraries(purrc_e2e_identity_queries_run PRIVATE purr_box3d)
+    # ...and the sweeps of a Rigidbody (SweepTest, SweepTestAll), as Unity's answers them (compiler/csharp/tests/identity-sweeps)
+    configure_file("${PROJECT_SOURCE_DIR}/compiler/csharp/tests/identity-sweeps/identity-sweeps.purr.expected"
+        "${CMAKE_CURRENT_BINARY_DIR}/identity_sweeps_run/game.purr" COPYONLY)
+    purr_e2e_test(identity_sweeps_run SOURCES "${PROJECT_SOURCE_DIR}/packages/box3d/bridge.c"
+        "${CMAKE_CURRENT_BINARY_DIR}/identity_sweeps_run/game.purr"
+        PACKAGES Box3D "${PROJECT_SOURCE_DIR}/packages/box3d/box3d.purr")
+    target_link_libraries(purrc_e2e_identity_sweeps_run PRIVATE purr_box3d)
     # ...and Unity's Physics2D queries, the same way with the Box2D package (compiler/csharp/tests/identity-queries2d):
     # a ground check of a layer, triggers, a ray that starts in one, the casts, the overlaps and gravity. The ledge is
     # on its layer in the scene itself, its filter as the build bakes one

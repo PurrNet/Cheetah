@@ -23,7 +23,7 @@ Wrong.h:29:10: error: PUE0005: it takes 0 values, not 1
 Wrong.h:30:10: error: PUE0007: Match has no TimeDilation
    30 | 		Way += Match::TimeDilation();
       | 		       ^
-      = note: it has DeltaTime, Time, Tick, FixedDeltaTime, FixedTime, UnscaledDeltaTime, UnscaledTime, TimeSinceLevelLoad, TimeScale, SetTimeScale, Result, Finish, Spawn, FindAll, Send, Keep, LineTrace, SphereTrace, BoxTrace and CapsuleTrace (each with Multi, ForObjects or both after it), SphereOverlapActors, BoxOverlapActors, CapsuleOverlapActors, Rewind, MoveCapsule, FloorMotion, CapsuleHalfHeight, SetCapsuleHalfHeight, GravityZ, RandRange, FRandRange, FRand and VRand, and co_await waits for Wait and NextTick
+      = note: it has DeltaTime, Time, Tick, FixedDeltaTime, FixedTime, UnscaledDeltaTime, UnscaledTime, TimeSinceLevelLoad, TimeScale, SetTimeScale, Result, Finish, Spawn, FindAll, Send, Keep, LineTrace, SphereTrace, BoxTrace and CapsuleTrace (each with Multi, ForObjects or both after it), ActorSweep, ActorSweepMulti, SphereOverlapActors, BoxOverlapActors, CapsuleOverlapActors, Rewind, MoveCapsule, FloorMotion, CapsuleHalfHeight, SetCapsuleHalfHeight, GravityZ, RandRange, FRandRange, FRand and VRand, and co_await waits for Wait and NextTick
 Wrong.h:31:3: error: PUE0002: simulated code can't call UGameplayStatics::SetGlobalTimeDilation
    31 | 		UGameplayStatics::SetGlobalTimeDilation(this, 0.5f);
       | 		^

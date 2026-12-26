@@ -248,23 +248,50 @@ bool Next(Box2D.Physics physics, Box2D.Body body, Character2D character, mut flo
     return CastPast(physics, body, character, at, motion, default, out hit);
 }
 
-#if PACKAGE_NAMED_MoveAndCollide
-// MoveAndCollide: as far along `motion` as it goes, after what moved it before since the last step, and what it met
-Collision2D MoveAndCollide(Box2D.Physics physics, mut Box2D.Body body, mut Character2D character, float2 motion, float dt)
+#if PACKAGE_NAMED_MoveAndCollide || PACKAGE_NAMED_TestMove || PACKAGE_NAMED_TestAndCollide
+// What stops it on its way from `from` by `motion`, and how far it goes
+Collision2D Meeting(Box2D.Physics physics, Box2D.Body body, Character2D character, float2 from, float2 motion)
 {
-    float2 from = body.position + body.velocity * dt;
     mut Collision2D met = default;
-    mut float2 travel = motion;
     if (Math.LengthSq(motion) < NoMoveSq) return met;
     if (Cast(physics, body, character, from, motion, out var hit))
     {
         float2 n = StartsIn(hit) ? -Math.Normalize(motion) : hit.normal;
         if (Math.Dot(n, motion) < 0.0)
         {
-            travel = motion * hit.fraction + n * Slop;
+            float2 travel = motion * hit.fraction + n * Slop;
             met = Collision2D { there = true, entity = hit.entity, point = hit.point, normal = n, travel = travel, remainder = motion - travel };
         }
     }
+    return met;
+}
+#endif
+
+#if PACKAGE_NAMED_TestMove
+// test_move: whether that motion from `at`, turned by `turn`, would be stopped
+bool TestMove(Box2D.Physics physics, Box2D.Body body, Character2D character, float2 at, float turn, float2 motion)
+{
+    mut var turned = body;
+    turned.angle = turn;
+    return Meeting(physics, turned, character, at, motion).there;
+}
+#endif
+
+#if PACKAGE_NAMED_TestAndCollide
+// move_and_collide with test_only: what it would answer, and nothing moves
+Collision2D TestAndCollide(Box2D.Physics physics, Box2D.Body body, Character2D character, float2 motion, float dt)
+{
+    return Meeting(physics, body, character, body.position + body.velocity * dt, motion);
+}
+#endif
+
+#if PACKAGE_NAMED_MoveAndCollide
+// MoveAndCollide: as far along `motion` as it goes, after what moved it before since the last step, and what it met
+Collision2D MoveAndCollide(Box2D.Physics physics, mut Box2D.Body body, mut Character2D character, float2 motion, float dt)
+{
+    if (Math.LengthSq(motion) < NoMoveSq) return default;
+    var met = Meeting(physics, body, character, body.position + body.velocity * dt, motion);
+    float2 travel = met.there ? met.travel : motion;
     character.shifted += travel;
     body.velocity += travel / dt;
     return met;

@@ -4967,7 +4967,7 @@ export class Code {
         throw this.refuse("PTS0002", rw, "rewind must be `true` or `false`");
     }
 
-    /** `Physics3D.raycast / raycastAll / cast / castAll / overlap / inside` & `Physics2D.*` equivalents. */
+    /** `Physics3D.raycast / raycastAll / cast / castAll / sweep / sweepAll / overlap / inside` & `Physics2D.*` equivalents. */
     private physicsQuery(dim: PhysicsDim, name: string, node: ts.CallExpression): Value {
         if (this.isInput) throw this.refuse("PTS0002", node, "An input's sample can only read devices");
         this.needs.physics = Math.max(this.needs.physics, 1) as Access;
@@ -5022,6 +5022,31 @@ export class Code {
             return {
                 code: `${fn}(${head}, ${shape.code}, ${this.typed(from!, VEC2)}, ${angle}, ${this.typed(to!, VEC2)}, ${ignore}, ${includeSensors}, ${filter}, ${skin})`,
                 type: name === "cast" ? { k: "rayHit", dim: 2 } : { k: "list", of: { k: "rayHit", dim: 2 } },
+            };
+        }
+        case "sweep":
+        case "sweepAll": {
+            const [target, way, optExpr] = this.args(node, [2, 3]);
+            const opts = this.parseOptionsMap(optExpr, `Physics${suffix}.${name}`);
+            let body = this.ignoreBodyCode(target);
+            const from = opts.get("from");
+            if (from) {
+                this.support.add(`purrBodyAt${suffix}`);
+                body = `purrBodyAt${suffix}(${body}, ${this.typed(from, vecType)})`;
+            }
+            const turn = opts.get(dim === 3 ? "rotation" : "angle");
+            if (turn) {
+                this.support.add(`purrBodyTurned${suffix}`);
+                body = `purrBodyTurned${suffix}(${body}, ${this.typed(turn, dim === 3 ? QUAT : FLOAT)})`;
+            }
+            const filter = this.queryFilterCode(opts);
+            const by = filter === "default" ? "" : `, ${filter}`; // Its shapes' own layers, where none is said
+            const flag = (option: string): string => opts.has(option) ? this.typed(opts.get(option)!, BOOL) : "false";
+            const fn = `purr${name === "sweep" ? "Sweep" : "SweepAll"}${by ? "By" : ""}${suffix}`;
+            this.support.add(fn);
+            return {
+                code: `${fn}(purrPhysics, ${body}, ${this.typed(way!, vecType)}${by}, ${flag("includeSensors")}, ${flag("includeStart")})`,
+                type: name === "sweep" ? { k: "rayHit", dim } : { k: "list", of: { k: "rayHit", dim } },
             };
         }
         case "overlap": {
@@ -6443,6 +6468,50 @@ export const SUPPORT: Readonly<Record<string, readonly string[]>> = {
             "}",
         ]],
     ])),
+    purrSweep3D: [
+        "RayHit purrSweep3D(Physics physics, Body body, float3 way, bool includeSensors, bool includeStart)",
+        "{",
+        "    if (physics.Cast(body, way, out RayHit hit, includeSensors, includeStart)) return hit;",
+        "    return default;",
+        "}",
+    ],
+    purrSweepAll3D: [
+        "List<RayHit> purrSweepAll3D(Physics physics, Body body, float3 way, bool includeSensors, bool includeStart)",
+        "{",
+        "    if (physics.CastAll(body, way, out List<RayHit> hits, includeSensors, includeStart)) return hits;",
+        "    return [];",
+        "}",
+    ],
+    purrSweepBy3D: [
+        "RayHit purrSweepBy3D(Physics physics, Body body, float3 way, QueryFilter filter, bool includeSensors, bool includeStart)",
+        "{",
+        "    if (physics.Cast(body, way, out RayHit hit, filter, includeSensors, includeStart)) return hit;",
+        "    return default;",
+        "}",
+    ],
+    purrSweepAllBy3D: [
+        "List<RayHit> purrSweepAllBy3D(Physics physics, Body body, float3 way, QueryFilter filter, bool includeSensors, bool includeStart)",
+        "{",
+        "    if (physics.CastAll(body, way, out List<RayHit> hits, filter, includeSensors, includeStart)) return hits;",
+        "    return [];",
+        "}",
+    ],
+    purrBodyAt3D: [
+        "Body purrBodyAt3D(Body body, float3 position)",
+        "{",
+        "    mut var there = body;",
+        "    there.position = position;",
+        "    return there;",
+        "}",
+    ],
+    purrBodyTurned3D: [
+        "Body purrBodyTurned3D(Body body, quaternion rotation)",
+        "{",
+        "    mut var turned = body;",
+        "    turned.rotation = rotation;",
+        "    return turned;",
+        "}",
+    ],
     // 2D Physics (Box2D) query wrappers
     purrRaycast2D: [
         "RayHit purrRaycast2D(Physics physics, float2 from, float2 to, Body ignore, bool includeSensors, QueryFilter filter)",
@@ -6483,6 +6552,50 @@ export const SUPPORT: Readonly<Record<string, readonly string[]>> = {
             "}",
         ],
     ])),
+    purrSweep2D: [
+        "RayHit purrSweep2D(Physics physics, Body body, float2 way, bool includeSensors, bool includeStart)",
+        "{",
+        "    if (physics.Cast(body, body.position, body.angle, way, out RayHit hit, includeSensors, includeStart)) return hit;",
+        "    return default;",
+        "}",
+    ],
+    purrSweepAll2D: [
+        "List<RayHit> purrSweepAll2D(Physics physics, Body body, float2 way, bool includeSensors, bool includeStart)",
+        "{",
+        "    if (physics.CastAll(body, body.position, body.angle, way, out List<RayHit> hits, includeSensors, includeStart)) return hits;",
+        "    return [];",
+        "}",
+    ],
+    purrSweepBy2D: [
+        "RayHit purrSweepBy2D(Physics physics, Body body, float2 way, QueryFilter filter, bool includeSensors, bool includeStart)",
+        "{",
+        "    if (physics.Cast(body, body.position, body.angle, way, out RayHit hit, filter, includeSensors, includeStart)) return hit;",
+        "    return default;",
+        "}",
+    ],
+    purrSweepAllBy2D: [
+        "List<RayHit> purrSweepAllBy2D(Physics physics, Body body, float2 way, QueryFilter filter, bool includeSensors, bool includeStart)",
+        "{",
+        "    if (physics.CastAll(body, body.position, body.angle, way, out List<RayHit> hits, filter, includeSensors, includeStart)) return hits;",
+        "    return [];",
+        "}",
+    ],
+    purrBodyAt2D: [
+        "Body purrBodyAt2D(Body body, float2 position)",
+        "{",
+        "    mut var there = body;",
+        "    there.position = position;",
+        "    return there;",
+        "}",
+    ],
+    purrBodyTurned2D: [
+        "Body purrBodyTurned2D(Body body, float angle)",
+        "{",
+        "    mut var turned = body;",
+        "    turned.angle = angle;",
+        "    return turned;",
+        "}",
+    ],
     purrOverlapPoint2D: [
         "List<Entity> purrOverlapPoint2D(Physics physics, float2 at, bool includeSensors, QueryFilter filter)",
         "{",

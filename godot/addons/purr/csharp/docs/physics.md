@@ -269,6 +269,36 @@ whose shape isn't a box, sphere or capsule made in the function, `cast_motion` w
 a result used for anything but `size()`, `is_empty()`, `if` and `for` (PGD0089). In C#, a query of another form is
 refused with PGC0003.
 
+### What a body would meet
+
+Ask what an object's own body would meet if it went some way: every collider it has is moved along, turned as it is
+now, and nothing in the match moves. What the body already overlaps or touches as it starts is passed by, so a body
+resting on a floor can ask along it.
+
+`TestMove(from, motion)` says whether the body would meet something going along `motion` from the place `from`, and
+`MoveAndCollide(motion, testOnly: true)` gives what it would meet, a `KinematicCollision3D`, or `null`. Both are taken
+of a `SimulatedRigidBody3D` and of a `SimulatedCharacterBody3D`:
+
+```csharp
+public partial class Dasher : SimulatedRigidBody3D
+{
+    public bool Grounded;
+    public float Room;
+
+    [Simulate]
+    void Look()
+    {
+        Grounded = TestMove(GlobalTransform, Vector3.Down * 0.1f);
+        Room = 5f;
+        var hit = MoveAndCollide(Vector3.Right * 5f, testOnly: true);
+        if (hit != null) Room = hit.GetTravel().X;
+    }
+}
+```
+
+The body meets what its own **Collision Mask** has, and never an `Area3D`. Where it starts well inside something,
+Godot first pushes it out; here what it's inside is passed by.
+
 ## Layers
 
 Each collider is on a layer and meets the layers it is set to meet; a query meets the layers its mask has. Your code
@@ -482,6 +512,8 @@ the spawn point. For a stationary respawn, set the position and clear velocity b
   `get_position(1)` and `get_angle(1, up)` ask the second.
 - `move_and_collide(motion)` moves it once along `motion` and gives what stopped it, or `null`. It keeps one contact, as in
   Godot: `move_and_collide(motion, false, 0.001, false, 4)` (`MoveAndCollide(motion, maxCollisions: 4)` in C#) keeps up to 4.
+- `move_and_collide(motion, true)` and `test_move(from, motion)` try a move without making it ([What a body would
+  meet](#what-a-body-would-meet)).
 - In **Floating** motion mode all it meets is a wall: nothing is a floor or a ceiling, snaps it or takes it along, and
   it doesn't slide along what it meets more squarely than **Wall Min Slide Angle**.
 

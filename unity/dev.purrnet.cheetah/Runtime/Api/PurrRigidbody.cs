@@ -153,6 +153,15 @@ namespace PurrNet.Cheetah
             return nearest;
         }
 
+        // What the body would meet moved along a direction, which only simulated code asks: the shapes are the match's, so
+        // plain C# meets nothing (as PurrRigidbody2D.Cast)
+        public bool SweepTest(Vector3 direction, out RaycastHit hitInfo) { hitInfo = default; return false; }
+        public bool SweepTest(Vector3 direction, out RaycastHit hitInfo, float maxDistance) { hitInfo = default; return false; }
+        public bool SweepTest(Vector3 direction, out RaycastHit hitInfo, float maxDistance, QueryTriggerInteraction queryTriggerInteraction) { hitInfo = default; return false; }
+        public RaycastHit[] SweepTestAll(Vector3 direction) => Array.Empty<RaycastHit>();
+        public RaycastHit[] SweepTestAll(Vector3 direction, float maxDistance) => Array.Empty<RaycastHit>();
+        public RaycastHit[] SweepTestAll(Vector3 direction, float maxDistance, QueryTriggerInteraction queryTriggerInteraction) => Array.Empty<RaycastHit>();
+
         // ---------------------------------------------------------------------------------------------------------------
         // Unity's Rigidbody's members the simulation's body has nothing for: here so that code written for Unity's says
         // why where it is simulated (PCS0533, with what to write), and in plain C# reads Unity's default and sets nothing.
@@ -173,10 +182,6 @@ namespace PurrNet.Cheetah
         [EditorBrowsable(EditorBrowsableState.Never)] public int solverVelocityIterations { get => 0; set { } }
         [EditorBrowsable(EditorBrowsableState.Never)] public Vector3 GetAccumulatedForce() => default;
         [EditorBrowsable(EditorBrowsableState.Never)] public Vector3 GetAccumulatedTorque() => default;
-        [EditorBrowsable(EditorBrowsableState.Never)] public bool SweepTest(Vector3 direction, out RaycastHit hitInfo) { hitInfo = default; return false; }
-        [EditorBrowsable(EditorBrowsableState.Never)] public bool SweepTest(Vector3 direction, out RaycastHit hitInfo, float maxDistance) { hitInfo = default; return false; }
-        [EditorBrowsable(EditorBrowsableState.Never)] public RaycastHit[] SweepTestAll(Vector3 direction) => Array.Empty<RaycastHit>();
-        [EditorBrowsable(EditorBrowsableState.Never)] public RaycastHit[] SweepTestAll(Vector3 direction, float maxDistance) => Array.Empty<RaycastHit>();
         [EditorBrowsable(EditorBrowsableState.Never)] public void PublishTransform() { }
     }
 

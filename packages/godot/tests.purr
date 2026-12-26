@@ -1,0 +1,78 @@
+// A move that isn't made, of a body that is no character: test_move and move_and_collide's test_only of a RigidBody3D, an
+// AnimatableBody3D and the 2D ones, over Box3D's and Box2D's sweeps of a body's own shapes. (A character's are in
+// character3d.purr and character2d.purr.) What it meets is what its own Collision Mask has, as Godot asks. What a body
+// rests on stops a move into it and none along it, as Godot 4.7.2 answers: the way is asked from a little behind where it
+// starts, passing by what the body is still in there.
+namespace Godot;
+
+#if PACKAGE_NAMED_TestMove || PACKAGE_NAMED_TestAndCollide
+#if PACKAGE_BOX3D
+const float Behind3D = 0.02; // More than Box3D's slop, which bodies rest in and casts stop short by, in meters
+
+// What a body meets, as if it were at `at`, turned by `turn`, on its way by `motion`
+Collision3D BodyMeets(Box3D.Physics physics, World world, Entity self, Box3D.Body body, float3 at, quaternion turn, float3 motion, int most)
+{
+    mut Collision3D met = default;
+    float length = Math.Length(motion);
+    if (length < 0.00001) return met;
+    mut Box3D.QueryFilter filter = Box3D.QueryFilter { category = -1 };
+    if (world.TryGet<Box3D.CollisionFilter>(self, out var own)) filter.mask = own.mask & 0xFFFFFFFFL; // Its layer is over it (filters.purr)
+    float3 along = motion / length;
+    mut var from = body;
+    from.position = at - along * Behind3D;
+    from.rotation = turn;
+    float reach = length + Behind3D;
+    if (!physics.CastAll(from, along * reach, out var hits, filter, false, false)) return met;
+    var hit = hits[0];
+    float3 travel = along * Math.Max(hit.fraction * reach - Behind3D, 0.0);
+    met = Collision3D { there = true, entity = hit.entity, point = hit.point, normal = hit.normal, travel = travel, remainder = motion - travel };
+#if PACKAGE_NAMED_contacts
+    met.contacts = [];
+    foreach (var each in hits)
+    {
+        if (met.contacts.count >= Math.Max(most, 1) || (each.fraction - hit.fraction) * reach > 0.00125) break; // Box3D's tolerance
+        met.contacts.Add(Contact3D { entity = each.entity, point = each.point, normal = each.normal });
+    }
+#endif
+    return met;
+}
+
+bool TestMove(Box3D.Physics physics, World world, Entity self, Box3D.Body body, float3 at, quaternion turn, float3 motion)
+{
+    return BodyMeets(physics, world, self, body, at, turn, motion, 1).there;
+}
+
+Collision3D TestAndCollide(Box3D.Physics physics, World world, Entity self, Box3D.Body body, float3 motion, int most = 1)
+{
+    return BodyMeets(physics, world, self, body, body.position, body.rotation, motion, most);
+}
+
+#endif
+#if PACKAGE_BOX2D
+const float Behind2D = 2.0; // More than Box2D's slop, in pixels
+
+Collision2D BodyMeets(Box2D.Physics physics, World world, Entity self, Box2D.Body body, float2 at, float turn, float2 motion)
+{
+    float length = Math.Length(motion);
+    if (length < 0.001) return default;
+    mut Box2D.QueryFilter filter = Box2D.QueryFilter { category = -1, oneWay = true };
+    if (world.TryGet<Box2D.CollisionFilter>(self, out var own)) filter.mask = own.mask & 0xFFFFFFFFL;
+    float2 along = motion / length;
+    float reach = length + Behind2D;
+    if (!physics.Cast(body, at - along * Behind2D, turn, along * reach, out Box2D.RayHit hit, filter, false, false)) return default;
+    float2 travel = along * Math.Max(hit.fraction * reach - Behind2D, 0.0);
+    return Collision2D { there = true, entity = hit.entity, point = hit.point, normal = hit.normal, travel = travel, remainder = motion - travel };
+}
+
+bool TestMove(Box2D.Physics physics, World world, Entity self, Box2D.Body body, float2 at, float turn, float2 motion)
+{
+    return BodyMeets(physics, world, self, body, at, turn, motion).there;
+}
+
+Collision2D TestAndCollide(Box2D.Physics physics, World world, Entity self, Box2D.Body body, float2 motion)
+{
+    return BodyMeets(physics, world, self, body, body.position, body.angle, motion);
+}
+
+#endif
+#endif

@@ -119,6 +119,10 @@ Rays and shape queries are 3D's ([Queries](physics.md)) with 2D's names: `get_wo
 `GetWorld2D().DirectSpaceState`, `IntersectRay`, `IntersectShape`), and `cast_motion` (`CastMotion`) with a `motion` set. A shape made with no size has Godot's: a circle of
 radius 10, a rectangle 20 by 20, a capsule of radius 10 and height 30.
 
+`test_move(from, motion)` and `move_and_collide(motion, true)` (`TestMove`, `MoveAndCollide(motion, testOnly: true)`
+in C#) say what a `SimulatedRigidBody2D` or `SimulatedCharacterBody2D` would meet, and move nothing
+([What a body would meet](physics.md#what-a-body-would-meet)).
+
 ## Layers
 
 A 2D body's **Collision Layer** and **Collision Mask** are read and set as in [3D](physics.md): `collision_layer`,
@@ -185,9 +189,10 @@ that speed as it jumps off (`get_platform_velocity()`). `get_gravity()` is the p
 sets. `is_on_floor()`, `is_on_wall()`, `is_on_ceiling()` and their `_only` forms, `get_floor_normal()`,
 `get_wall_normal()`, `get_slide_collision_count()`, `get_slide_collision(i)`,
 `get_last_slide_collision()` (a `KinematicCollision2D`), `get_real_velocity()`, `get_last_motion()` and
-`move_and_collide(motion)` work as in Godot, and so does **Floating** motion mode. It pushes the bodies it walks into.
+`move_and_collide(motion)` work as in Godot, `move_and_collide(motion, true)` and `test_move(from, motion)` try a move
+without making it, and so does **Floating** motion mode. It pushes the bodies it walks into.
 
-A collision's `get_collider_velocity`, `get_depth`, shapes and ids, and `move_and_collide`'s later arguments, are
+A collision's `get_collider_velocity`, `get_depth`, shapes and ids, and `move_and_collide`'s margin and recovery, are
 refused (PGD0093), as are `move_and_slide()` and the others on another class, and a character whose shape isn't one
 rectangle, circle or capsule. **Platform On Leave** and the platforms' **Floor** and **Wall Layers** are Godot's
 defaults, whatever the node says.

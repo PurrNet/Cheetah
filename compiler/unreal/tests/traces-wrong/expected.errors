@@ -30,7 +30,7 @@ Wrong.h:28:37: error: PUE0005: write the channel here, like ECC_Visibility or EC
 Wrong.h:29:3: error: PUE0007: Match has no LineTraceSingle
    29 | 		Match::LineTraceSingle(Hit, A, B, this);
       | 		^
-      = note: it has DeltaTime, Time, Tick, FixedDeltaTime, FixedTime, UnscaledDeltaTime, UnscaledTime, TimeSinceLevelLoad, TimeScale, SetTimeScale, Result, Finish, Spawn, FindAll, Send, Keep, LineTrace, SphereTrace, BoxTrace and CapsuleTrace (each with Multi, ForObjects or both after it), SphereOverlapActors, BoxOverlapActors, CapsuleOverlapActors, Rewind, MoveCapsule, FloorMotion, CapsuleHalfHeight, SetCapsuleHalfHeight, GravityZ, RandRange, FRandRange, FRand and VRand, and co_await waits for Wait and NextTick
+      = note: it has DeltaTime, Time, Tick, FixedDeltaTime, FixedTime, UnscaledDeltaTime, UnscaledTime, TimeSinceLevelLoad, TimeScale, SetTimeScale, Result, Finish, Spawn, FindAll, Send, Keep, LineTrace, SphereTrace, BoxTrace and CapsuleTrace (each with Multi, ForObjects or both after it), ActorSweep, ActorSweepMulti, SphereOverlapActors, BoxOverlapActors, CapsuleOverlapActors, Rewind, MoveCapsule, FloorMotion, CapsuleHalfHeight, SetCapsuleHalfHeight, GravityZ, RandRange, FRandRange, FRand and VRand, and co_await waits for Wait and NextTick
 Wrong.h:30:3: error: PUE0005: it takes 4 to 5 values, not 3
    30 | 		Match::CapsuleOverlapActors(Found, A, 30);
       | 		^
@@ -44,3 +44,13 @@ Wrong.h:32:31: error: PUE0005: the Actor to pass by goes here, a TArray of them,
 Wrong.h:33:38: error: PUE0005: this is int32, and ASimulatedActor* goes here
    33 | 		Match::LineTrace(Hit, A, B, {this, Pawns});
       | 		                                   ^
+Wrong.h:34:21: error: PUE0005: what a sweep meets goes in a local: FHitResult Hit; if (Match::ActorSweep(Hit, this, Start, End)) ...
+   34 | 		Match::ActorSweep(Hits, this, A, B);
+      | 		                  ^
+Wrong.h:35:3: error: PUE0005: it takes 4 values, not 3
+   35 | 		Match::ActorSweepMulti(Hits, A, B);
+      | 		^
+      = note: write Match::ActorSweepMulti(Hits, this, Start, End)
+Wrong.h:36:26: error: PUE0005: an Actor goes here: Match::ActorSweep(Hit, this, Start, End)
+   36 | 		Match::ActorSweep(Hit, Pawns, A, B);
+      | 		                       ^

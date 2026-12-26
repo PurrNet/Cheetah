@@ -1,0 +1,58 @@
+// Generated from the project's simulated GDScript by Purr's Godot addon. Do not edit: edit the scripts.
+settings { title = "Test"; tickRate = 60; maxPlayers = 16; }
+scene Main { }
+component GodotSource { int node; } // Which node of the main scene an entity stands for
+component GodotScene { int scene; } // Which scene an entity code instantiated stands for
+
+component TestMoves2D
+{
+    bool grounded = false;
+    bool along = false;
+    float ahead = 0.0;
+    float2 wall = float2(0, 0);
+    bool none = false;
+    bool lifted = false;
+    bool elsewhere = false;
+}
+
+[Tick]
+system TestMoves2D__step(mut TestMoves2D testMoves2D, Box2D.Body body, World world, Box2D.Physics physics)
+{
+    testMoves2D.grounded = Godot.TestMove(physics, world, this, body, body.position, body.angle, float2(0, 1) * 10.0);
+    testMoves2D.along = Godot.TestMove(physics, world, this, body, body.position, body.angle, float2(1, 0) * 100.0);
+    testMoves2D.lifted = Godot.TestMove(physics, world, this, body, (body.position + float2(0, -1) * 100.0), body.angle, float2(0, 1) * 50.0);
+    testMoves2D.elsewhere = Godot.TestMove(physics, world, this, body, float2(0.0, -200.0), 0.0, float2(1000.0, 0.0));
+    Godot.Collision2D hit = Godot.TestAndCollide(physics, world, this, body, float2(1, 0) * 1000.0);
+    if (hit.there)
+    {
+        testMoves2D.ahead = hit.travel.x;
+        testMoves2D.wall = hit.normal;
+    }
+    testMoves2D.none = !Godot.TestAndCollide(physics, world, this, body, float2(-1, 0) * 1000.0).there;
+}
+
+// Box2D's world in Godot's 2D units: a meter is 100.0 pixels, told before each step (a machine that joins from a
+// snapshot never had the scene's fill)
+[Before(Box2D.PhysicsStages.Step)]
+system Godot_Pixels()
+{
+    Box2D.UseLengthUnits(100.0);
+}
+
+event(EarlySpawned) FillMain(with Main, mut Box2D.Physics physics)
+{
+    physics.gravity = float2(0.0, 980.0);
+    physics.contactSpeed = 300.0;
+    physics.bounceSpeed = 100.0;
+    physics.hitSpeed = 100.0;
+}
+
+// What this machine's code hears of Purr's own events (the runner's signals)
+[Embed] local event(PlayerJoined heard) PurrEmbed_PlayerJoined() { }
+[Embed] local event(verified PlayerJoined heard) PurrEmbed_PlayerJoined_Verified() { }
+[Embed] local event(PlayerLeft heard) PurrEmbed_PlayerLeft() { }
+[Embed] local event(verified PlayerLeft heard) PurrEmbed_PlayerLeft_Verified() { }
+[Embed] local event(verified Spawned heard) PurrEmbed_Spawned_Verified() { }
+[Embed] local event(verified Destroyed heard) PurrEmbed_Destroyed_Verified() { }
+[Embed] local event(verified Shown heard) PurrEmbed_Shown_Verified() { }
+[Embed] local event(verified Hidden heard) PurrEmbed_Hidden_Verified() { }

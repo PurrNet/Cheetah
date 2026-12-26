@@ -1,0 +1,175 @@
+settings
+{
+    title = "Unity's Rigidbody sweeps, run";
+    tickRate = 50;
+    maxPlayers = 1;
+}
+
+component Asker
+{
+    int ticks;
+    float distance;
+}
+
+[Tick]
+system Asker_Ask(mut Asker asker, Box3D.Physics physics, World world)
+{
+    asker.ticks += 1;
+    if (asker.ticks != 2 || !UnityRaycast(physics, UnityRay { origin = float3(-5, 0, 100), direction = float3(1, 0, 0) }, 20.0, -5, true, out UnityRaycastHit seen)) return;
+    var other = UnityRigidbodyOn(world, seen.entity);
+    if (world.Has<Box3D.Body>(other) && UnitySweepTest(physics, world.Get<Box3D.Body>(other), float3(1, 0, 0), 20.0, false, out var hit)) asker.distance = hit.distance;
+}
+
+component Mover
+{
+    int ticks;
+    bool met;
+    bool solid;
+    bool near;
+    bool up;
+    bool still;
+    float distance;
+    float solidDistance;
+    float movedDistance;
+    float3 point;
+    float3 normal;
+    int all;
+    int solids;
+    int firsts;
+    float allFirst;
+    float allLast;
+    bool wallHit;
+    bool own;
+}
+
+[Tick]
+system Mover_Ask(mut Mover mover, mut Box3D.Body rb, Box3D.Physics physics, World world)
+{
+    mover.ticks += 1;
+    if (mover.ticks != 2) return;
+    mover.met = UnitySweepTest(physics, rb, float3(1, 0, 0) * 3, 10000, true, out mut UnityRaycastHit hit);
+    mover.distance = hit.distance;
+    mover.point = hit.point;
+    mover.normal = hit.normal;
+    mover.own = hit.entity == this;
+    mover.solid = UnitySweepTest(physics, rb, float3(1, 0, 0), 20.0, false, out hit);
+    mover.solidDistance = hit.distance;
+    mover.wallHit = world.Has<Wall>(hit.entity);
+    mover.near = UnitySweepTest(physics, rb, float3(1, 0, 0), 1.0, true, out _);
+    mover.up = UnitySweepTest(physics, rb, float3(0, 1, 0), 10000, true, out _);
+    mover.still = UnitySweepTest(physics, rb, float3(0, 0, 0), 10000, true, out _);
+    var hits = UnitySweepTestAll(physics, rb, float3(1, 0, 0), 10000, true);
+    mover.all = hits.count;
+    mover.allFirst = hits[0].distance;
+    mover.allLast = hits[hits.count - 1].distance;
+    mover.solids = 0;
+    foreach (var each in UnitySweepTestAll(physics, rb, float3(1, 0, 0), 20.0, false)) mover.solids++;
+    mover.firsts = UnitySweepTestAll(physics, rb, float3(1, 0, 0), 4.0, true).count;
+    rb.position = float3(0, 0, 0.25) + float3(1, 0, 0);
+    mover.movedDistance = Mover_Reach(float3(1, 0, 0));
+}
+
+scene Main { }
+
+event(EarlySpawned) Rules_Setup(with Main)
+{
+    var movers = Box3D.CollisionFilter { category = 1 << 1, mask = ~(1 << 2) };
+    var mover = Spawn(Mover, Box3D.Body { type = Box3D.BodyType.Kinematic }, Box3D.Box, movers, Transform);
+    Spawn(Box3D.Part { of = mover }, Box3D.Box { offset = float3(1, 2, 0) }, movers);
+    Spawn(Box3D.Body { type = Box3D.BodyType.Static, position = float3(3, 0, 0) }, Box3D.Box { size = float3(0.2, 1, 8), sensor = true });
+    Spawn(Box3D.Body { type = Box3D.BodyType.Static, position = float3(4, 0, 0) }, Box3D.Box { size = float3(0.2, 8, 8) }, Box3D.CollisionFilter { category = 1 << 2, mask = ~(1 << 1) });
+    Spawn(Wall, Box3D.Body { type = Box3D.BodyType.Static, position = float3(8, 0, 0) }, Box3D.Box { size = float3(1, 8, 8) });
+    Spawn(Box3D.Body { type = Box3D.BodyType.Kinematic, position = float3(0, 0, 100) }, Box3D.Sphere);
+    Spawn(Box3D.Body { type = Box3D.BodyType.Static, position = float3(5, 0, 100) }, Box3D.Box);
+    Spawn(Asker);
+}
+
+component Wall { }
+
+float Mover_Reach(float3 way) given (Box3D.Body rigidbody, Box3D.Physics physics)
+{
+    return UnitySweepTest(physics, rigidbody, way, 20.0, false, out var hit) ? hit.distance : -1;
+}
+
+// The way a query of Unity's goes and how far, from its direction and its distance: false for one that
+// goes nowhere, which meets nothing.
+bool UnityQueryAlong(float3 direction, float distance, out float3 along, out float reach)
+{
+    along = float3(0, 0, 0);
+    reach = 0;
+    float length = Math.Length(direction);
+    if (!(length > 1.401298E-45) || !(distance > 0)) return false;
+    along = direction / length;
+    reach = distance < 10000 ? distance : 10000;
+    return true;
+}
+
+// Unity's layers as the package's filter: a collider is met where its layer's bit is in the mask.
+Box3D.QueryFilter UnityQueryFilter(int layers)
+{
+    return Box3D.QueryFilter { category = -1, mask = long(layers) };
+}
+
+// What the package met as Unity's RaycastHit, `reach` the length of the whole way.
+UnityRaycastHit UnityQueryHit(Box3D.RayHit met, float reach)
+{
+    return UnityRaycastHit { entity = met.entity, part = met.part, point = met.point, normal = met.normal, distance = met.fraction * reach };
+}
+
+// Unity's Ray: where it starts, and its direction, one long.
+struct UnityRay
+{
+    float3 origin;
+    float3 direction;
+}
+
+// Unity's Physics.Raycast: the first collider a ray meets within `distance`, passing what it starts inside.
+bool UnityRaycast(Box3D.Physics physics, UnityRay ray, float distance, int layers, bool triggers, out UnityRaycastHit hit)
+{
+    hit = default;
+    if (!UnityQueryAlong(ray.direction, distance, out var along, out var reach)) return false;
+    if (!physics.Raycast(ray.origin, ray.origin + along * reach, out var met, default, triggers, UnityQueryFilter(layers))) return false;
+    hit = UnityQueryHit(met, reach);
+    return true;
+}
+
+// Unity's RaycastHit: the entity of the body met (`transform`), that of its collider (`collider`: a part's,
+// or the body's own), where, the surface there, and how far the query went.
+struct UnityRaycastHit
+{
+    Entity entity;
+    Entity part;
+    float3 point;
+    float3 normal;
+    float distance;
+}
+
+// Unity's GetComponent<Rigidbody>() of an object: its entity, where it has a body that moves (dynamic or kinematic,
+// as a Rigidbody is), and none where it has none, is scenery or is a character (a CharacterController's own body).
+Entity<Box3D.Body> UnityRigidbodyOn(World world, Entity entity)
+{
+    if (world.TryGet<Box3D.Body>(entity, out var body) && body.type != Box3D.BodyType.Static && !world.Has<Box3D.CharacterController>(entity))
+        return Entity<Box3D.Body>(entity);
+    return default;
+}
+
+// Unity's Rigidbody.SweepTest: the first collider a body's own meet moved `distance` from where it is, passing
+// what they start in.
+bool UnitySweepTest(Box3D.Physics physics, Box3D.Body body, float3 direction, float distance, bool triggers, out UnityRaycastHit hit)
+{
+    hit = default;
+    if (!UnityQueryAlong(direction, distance, out var along, out var reach)) return false;
+    if (!physics.Cast(body, along * reach, out var met, triggers, false, true)) return false;
+    hit = UnityQueryHit(met, reach);
+    return true;
+}
+
+// Unity's Rigidbody.SweepTestAll: every collider a body's own meet, nearest first, passing what they start in.
+List<UnityRaycastHit> UnitySweepTestAll(Box3D.Physics physics, Box3D.Body body, float3 direction, float distance, bool triggers)
+{
+    if (!UnityQueryAlong(direction, distance, out var along, out var reach)) return [];
+    physics.CastAll(body, along * reach, out var met, triggers, false, true);
+    mut List<UnityRaycastHit> hits = [];
+    foreach (var each in met) hits.Add(UnityQueryHit(each, reach));
+    return hits;
+}

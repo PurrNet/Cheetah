@@ -1,0 +1,159 @@
+using Box3D;
+
+// What a body would meet moved along a way (sweeps_test.c): Physics's Cast and CastAll of a Body, which Unity's
+// Rigidbody.SweepTest and SweepTestAll are lowered to. Each case is one Unity 6000.0.85f2 was asked, each in a row of
+// its own 100 apart along z, going along +x; the test holds the answers against Unity's.
+scene Main { }
+
+component Marker { int kind; }
+component Case { int number; float way = 20; }
+
+// What a case met: how many, and the first two; the first alone (Cast), and the same without sensors
+component Answer
+{
+    int count;
+    int kind;
+    int secondKind;
+    float distance;
+    float second;
+    float3 point; // From the body's row
+    float3 normal;
+    bool any;
+    int firstKind;
+    float first;
+    int solidCount;
+    float started; // CastAll with what it starts in: how many
+}
+
+singleton Clock { int tick; }
+
+Entity Caster(int number, float3 at, float way = 20)
+{
+    return Spawn(Body { position = at + float3(0, 0, number * 100) }, Case { number = number, way = way }, Answer);
+}
+
+void Wall(int number, float3 at, float3 size, int kind, bool sensor = false, long category = 1, long mask = -1)
+{
+    Spawn(Body { type = BodyType.Static, position = at + float3(0, 0, number * 100) }, Box { size = size, sensor = sensor }, CollisionFilter { category = category, mask = mask },
+        Marker { kind = kind });
+}
+
+event(EarlySpawned) Setup(with Main, mut Physics physics)
+{
+    physics.gravity = float3(0, 0, 0);
+    // 1: a box at a wall, and one past it. 2: the same, a way short of them. 3: a sphere
+    Wall(1, float3(5, 0, 0), float3(1, 4, 4), 1);
+    Wall(1, float3(8, 0, 0), float3(1, 1, 1), 2);
+    Caster(1, float3(0, 0, 0));
+    Wall(2, float3(5, 0, 0), float3(1, 4, 4), 1);
+    Caster(2, float3(0, 0, 0), 3.9);
+    Wall(3, float3(5, 0, 0), float3(1, 4, 4), 1);
+    Caster(3, float3(0, 0, 0));
+    // 4: starts overlapping the first
+    Wall(4, float3(5, 0, 0), float3(1, 4, 4), 1);
+    Wall(4, float3(8, 0, 0), float3(1, 1, 1), 2);
+    Caster(4, float3(4.2, 0, 0));
+    // 5: a sensor before a wall
+    Wall(5, float3(5, 0, 0), float3(1, 1, 1), 1, sensor: true);
+    Wall(5, float3(8, 0, 0), float3(1, 1, 1), 2);
+    Caster(5, float3(0, 0, 0));
+    // 6: a sensor of its own as well as its box, 2 around it. 7: a part, up and before it, and one wall both meet
+    Wall(6, float3(5, 0, 0), float3(1, 1, 1), 1);
+    Caster(6, float3(0, 0, 0));
+    Wall(7, float3(5, 1, 0), float3(1, 6, 1), 1);
+    Caster(7, float3(0, 0, 0));
+    // 8: its shape off its middle. 9: the first on a layer it doesn't collide with. 10: turned 45 degrees about y
+    Wall(8, float3(5, 3, 0), float3(1, 1, 1), 1);
+    Caster(8, float3(0, 0, 0));
+    Wall(9, float3(5, 0, 0), float3(1, 1, 1), 1, category: 4, mask: ~2);
+    Wall(9, float3(8, 0, 0), float3(1, 1, 1), 2);
+    Caster(9, float3(0, 0, 0));
+    Wall(10, float3(5, 0, 0), float3(1, 4, 4), 1);
+    Caster(10, float3(0, 0, 0));
+    // 11: a mesh, which is never cast
+    Wall(11, float3(5, 0, 0), float3(1, 4, 4), 1);
+    Caster(11, float3(0, 0, 0));
+    // 12: moved by code in the tick it asks, which counts. 13: its part destroyed after the last step, which doesn't,
+    // though Box3D has its shape until the next
+    Wall(12, float3(5, 0, 0), float3(1, 4, 4), 1);
+    Caster(12, float3(0, 0, 0));
+    Wall(13, float3(5, 0, 0), float3(1, 6, 1), 1);
+    Caster(13, float3(0, 0, 0));
+    // 14: two spheres side by side that meet one wall as near
+    Wall(14, float3(5, 0, 0), float3(1, 6, 6), 1);
+    Caster(14, float3(0, 0, 0));
+}
+
+component Extra { }
+
+event(EarlySpawned) Shapes(Case its, mut Body body)
+{
+    int n = its.number;
+    if (n == 3) this.Add(Sphere);
+    else if (n == 8) this.Add(Box { offset = float3(0, 3, 0) });
+    else if (n == 11)
+    {
+        body.type = BodyType.Kinematic;
+        this.Add(MeshCollider { vertices = [float3(0.5, -1, -1), float3(0.5, -1, 1), float3(0.5, 1, 1)], indices = [0, 1, 2] });
+    }
+    else if (n == 14) this.Add(Sphere { offset = float3(0, 1, 0) });
+    else this.Add(Box);
+    if (n == 4) body.type = BodyType.Kinematic; // What it's in doesn't push it out before it asks
+    if (n == 6) this.Add(Sphere { radius = 2, sensor = true });
+    if (n == 7) Spawn(Part { of = this }, Box { offset = float3(1, 2, 0) });
+    if (n == 9) this.Add(CollisionFilter { category = 2, mask = ~4 });
+    if (n == 10) body.rotation = quaternion.AxisAngle(float3(0, 1, 0), Math.PI * 0.25);
+    if (n == 13) Spawn(Part { of = this }, Box { offset = float3(2, 0, 0) }, Extra);
+    if (n == 14) Spawn(Part { of = this }, Sphere { offset = float3(0, -1, 0) });
+}
+
+[Before(PhysicsStages.Step)]
+system Count(mut Clock clock)
+{
+    clock.tick += 1;
+}
+
+[After(Count), Before(PhysicsStages.Step)]
+system Move(Clock clock, Case its, mut Body body)
+{
+    if (clock.tick == 3 && its.number == 12) body.position.x = 1;
+}
+
+[After(PhysicsStages.Step)]
+system Drop(Clock clock, with Extra)
+{
+    if (clock.tick == 2) this.Destroy();
+}
+
+[After(Move), Before(PhysicsStages.Step)]
+system Ask(Clock clock, Physics physics, World world, Case its, Body body, mut Answer answer)
+{
+    if (clock.tick != 3) return;
+    var way = float3(its.way, 0, 0);
+    // As Unity asks: sensors met, its own cast, what it starts in passed by
+    physics.CastAll(body, way, out var hits, includeSensors: true, includeStart: false, castSensors: true);
+    answer.count = hits.count;
+    if (hits.count > 0)
+    {
+        answer.kind = world.Get<Marker>(hits[0].entity).kind;
+        answer.distance = hits[0].fraction * its.way;
+        answer.point = hits[0].point - float3(0, 0, its.number * 100);
+        answer.normal = hits[0].normal;
+    }
+    if (hits.count > 1)
+    {
+        answer.secondKind = world.Get<Marker>(hits[1].entity).kind;
+        answer.second = hits[1].fraction * its.way;
+    }
+    answer.any = physics.Cast(body, way, out var first, includeSensors: true, includeStart: false, castSensors: true);
+    if (answer.any)
+    {
+        answer.firstKind = world.Get<Marker>(first.entity).kind;
+        answer.first = first.fraction * its.way;
+    }
+    physics.CastAll(body, way, out var solid);
+    answer.solidCount = solid.count;
+    // Every layer, whatever the body's own
+    physics.CastAll(body, way, out var every, QueryFilter { category = -1, mask = -1 });
+    answer.started = every.count;
+}

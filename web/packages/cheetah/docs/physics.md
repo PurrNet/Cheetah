@@ -174,6 +174,31 @@ its `entity`, the `part` it met (a second collider's), `point`, `normal` and `fr
 ignore, includeSensors, mask }`: `ignore: this` passes the asking entity's own body. Ask in a method after the physics
 step (`@after(Stages.Physics)`) to read what this tick's step made.
 
+### What a body would meet
+
+Ask what an object's own body would meet if it went some way: every collider it has is moved along, turned as it is
+now, and nothing in the match moves. What the body already overlaps or touches as it starts is passed by, so a body
+resting on a floor can ask along it.
+
+`Physics3D.sweep(body, way)` gives the first hit or `null`, and `sweepAll` every hit nearest first. `way` is the
+whole way, its length too:
+
+```ts
+import { after, Physics3D, simulate, Simulated, Stages, Vec3, type f32 } from "@purrnet/cheetah";
+
+export class Dasher extends Simulated {
+    room: f32 = 5;
+
+    @simulate @after(Stages.Physics) look(body: Physics3D.Body) {
+        const hit = Physics3D.sweep(body, new Vec3(5, 0, 0));
+        this.room = hit === null ? 5 : hit.fraction * 5;
+    }
+}
+```
+
+Its options are `{ from, rotation }` to start from another place, `includeSensors` to meet triggers,
+`includeStart` to meet what it starts in, and `category` and `mask` in place of the colliders' own.
+
 ## Layers
 
 Each collider is on a layer and meets the layers it is set to meet; a query meets the layers its mask has. Your code

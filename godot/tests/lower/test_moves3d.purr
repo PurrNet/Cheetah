@@ -1,0 +1,53 @@
+// Generated from the project's simulated GDScript by Purr's Godot addon. Do not edit: edit the scripts.
+settings { title = "Test"; tickRate = 60; maxPlayers = 16; }
+scene Main { }
+component GodotSource { int node; } // Which node of the main scene an entity stands for
+component GodotScene { int scene; } // Which scene an entity code instantiated stands for
+
+component TestMoves3D
+{
+    bool grounded = false;
+    bool along = false;
+    float ahead = 0.0;
+    float3 wall = float3(0, 0, 0);
+    bool none = false;
+    bool lifted = false;
+    bool elsewhere = false;
+    int kept = 0;
+}
+
+[Tick]
+system TestMoves3D__step(mut TestMoves3D testMoves3D, Box3D.Body body, World world, Box3D.Physics physics)
+{
+    testMoves3D.grounded = Godot.TestMove(physics, world, this, body, body.position, body.rotation, float3(0, -1, 0) * 0.1);
+    testMoves3D.along = Godot.TestMove(physics, world, this, body, body.position, body.rotation, float3(1, 0, 0));
+    testMoves3D.lifted = Godot.TestMove(physics, world, this, body, (body.position + float3(0, 1, 0)), body.rotation, float3(0, -1, 0) * 0.5);
+    testMoves3D.elsewhere = Godot.TestMove(physics, world, this, body, float3(0.0, 2.0, 0.0), quaternion.identity, float3(10.0, 0.0, 0.0));
+    Godot.Collision3D hit = Godot.TestAndCollide(physics, world, this, body, float3(1, 0, 0) * 10.0);
+    if (hit.there)
+    {
+        testMoves3D.ahead = hit.travel.x;
+        testMoves3D.wall = hit.normal;
+    }
+    Godot.Collision3D most = Godot.TestAndCollide(physics, world, this, body, float3(1, 0, 0) * 10.0, 4);
+    if (most.there)
+    {
+        testMoves3D.kept = most.contacts.count;
+    }
+    testMoves3D.none = !Godot.TestAndCollide(physics, world, this, body, float3(-1, 0, 0) * 10.0).there;
+}
+
+event(EarlySpawned) FillMain(with Main, mut Box3D.Physics physics)
+{
+    physics.gravity = float3(0.0, -9.8, 0.0);
+}
+
+// What this machine's code hears of Purr's own events (the runner's signals)
+[Embed] local event(PlayerJoined heard) PurrEmbed_PlayerJoined() { }
+[Embed] local event(verified PlayerJoined heard) PurrEmbed_PlayerJoined_Verified() { }
+[Embed] local event(PlayerLeft heard) PurrEmbed_PlayerLeft() { }
+[Embed] local event(verified PlayerLeft heard) PurrEmbed_PlayerLeft_Verified() { }
+[Embed] local event(verified Spawned heard) PurrEmbed_Spawned_Verified() { }
+[Embed] local event(verified Destroyed heard) PurrEmbed_Destroyed_Verified() { }
+[Embed] local event(verified Shown heard) PurrEmbed_Shown_Verified() { }
+[Embed] local event(verified Hidden heard) PurrEmbed_Hidden_Verified() { }

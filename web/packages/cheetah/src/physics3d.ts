@@ -629,6 +629,19 @@ export namespace Physics3D {
         readonly includeStart?: boolean;
     }
 
+    export interface SweepOptions {
+        /** Where the body starts: where it is, if left out. */
+        readonly from?: Vec3;
+        /** ...and how it's turned there. */
+        readonly rotation?: Quat;
+        readonly includeSensors?: boolean;
+        /** Also hit what the body overlaps or touches where it starts, with a `fraction` of 0 and no normal. */
+        readonly includeStart?: boolean;
+        /** With `category` or `mask`, every shape uses this filter in place of its own layers. */
+        readonly category?: i32;
+        readonly mask?: i32;
+    }
+
     export interface OverlapOptions {
         readonly rotation?: Quat;
         readonly includeSensors?: boolean;
@@ -656,6 +669,19 @@ export namespace Physics3D {
     /** Sweeps a 3D shape from `from` to `to`, returning all hits nearest-first. Only in simulated code. */
     export function castAll(_shape: CastShape, _from: Vec3, _to: Vec3, _options?: CastOptions): RayHit[] {
         throw simulatedOnly("Physics3D.castAll(...)");
+    }
+
+    /**
+     * What a body would hit if it moved along `way`, without moving it: the first hit or `null`. Every collider of the body
+     * is swept and hits what it collides with. What the body overlaps or touches at the start is skipped. Only in simulated code.
+     */
+    export function sweep(_body: EntityTarget, _way: Vec3, _options?: SweepOptions): RayHit | null {
+        throw simulatedOnly("Physics3D.sweep(...)");
+    }
+
+    /** ...and all hits, nearest-first: one for each of the body's colliders that hits. Only in simulated code. */
+    export function sweepAll(_body: EntityTarget, _way: Vec3, _options?: SweepOptions): RayHit[] {
+        throw simulatedOnly("Physics3D.sweepAll(...)");
     }
 
     /** Returns every entity whose body overlaps `shape` at `at`. Only in simulated code. */

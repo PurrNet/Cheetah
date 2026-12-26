@@ -438,12 +438,13 @@ simulation's objects](#what-unity-sees-of-the-simulations-objects), below).
 `mass` (read and set; kept from 1e-7 to 1e9, as Unity keeps it, and a NaN leaves it as it was),
 `automaticCenterOfMass`, `centerOfMass` (set: the body then turns about it; read: where the colliders center its
 weight, or where you set it), `worldCenterOfMass` and `ResetCenterOfMass`; `MovePosition`, `MoveRotation` and `Move`
-(A body sent to a place, below); `AddExplosionForce`, `AddForceAtPosition`,
+(A body sent to a place, below); `SweepTest` and `SweepTestAll`
+([What a body would meet](#what-a-body-would-meet), below); `AddExplosionForce`, `AddForceAtPosition`,
 `GetPointVelocity`, `GetRelativePointVelocity` and `ClosestPointOnBounds` (A blast, below); `constraints` and
 `freezeRotation`, read and set, with `|=`, `&=` and `^=` too (`rb.constraints = RigidbodyConstraints.FreezePositionY |
 RigidbodyConstraints.FreezeRotation;`: the body is held along those world axes from that tick's step).
 
-**Refused, PCS0533, each with what to write:** the inertia (shape the colliders in the Inspector), `SweepTest`,
+**Refused, PCS0533, each with what to write:** the inertia (shape the colliders in the Inspector),
 `interpolation` (the runner shows every object between ticks itself), the speed limits and solver settings, and `new
 PurrRigidbody()` (give the object one in the Inspector). A `ForceMode` must be said where the push is
 (`ForceMode.Impulse`), not kept in a variable.
@@ -1447,6 +1448,144 @@ public:
   Traces, each with an array of Actors To Ignore behind its arrow. Unreal's own trace nodes ask this machine's world, and are an error in a simulated graph.
 :::
 
+### What a body would meet
+
+Ask what an object's own body would meet if it went some way: every collider it has is moved along, turned as it is
+now, and nothing in the match moves. What the body already overlaps or touches as it starts is passed by, so a body
+resting on a floor can ask along it.
+
+:::unity
+`SweepTest` and `SweepTestAll` of a `PurrRigidbody` are Unity's. `SweepTest` gives the first thing met,
+`SweepTestAll` everything, one hit for each collider met, nearest first:
+
+```csharp unity
+public class Dasher : SimulatedIdentity
+{
+    public float room;
+    public int inTheWay;
+    PurrRigidbody rb;
+
+    [Simulate]
+    void FixedUpdate()
+    {
+        rb = GetComponent<PurrRigidbody>();
+        room = rb.SweepTest(transform.forward, out RaycastHit hit, 5f) ? hit.distance : 5f;
+        inTheWay = rb.SweepTestAll(transform.forward, 5f, QueryTriggerInteraction.Ignore).Length;
+    }
+}
+```
+
+- The body meets the layers it collides with in the Layer Collision Matrix, and triggers unless you say
+  `QueryTriggerInteraction.Ignore`.
+- It starts from `rb.position` as it is now, one you set earlier in the tick too. A direction's length doesn't count,
+  and with no distance it goes on without end.
+- The body's own `MeshCollider` that isn't **Convex** isn't swept, as in Unity.
+- Ask in a `[Simulate]` method. In plain C# (`Update`) a `PurrRigidbody`'s sweep meets nothing.
+:::
+
+:::godot
+`test_move(from, motion)` says whether the body would meet something going along `motion` from the place `from`, and
+`move_and_collide(motion, true)` (its `test_only`) gives what it would meet, a `KinematicCollision3D`, or `null`. Both
+are taken of a `SimulatedRigidBody3D` and of a `SimulatedCharacterBody3D`:
+
+```gdscript godot file=dasher.gd
+class_name Dasher
+extends SimulatedRigidBody3D
+
+var grounded := false
+var room := 5.0
+
+
+func _ready() -> void:
+	Simulated.on(tick, _look)
+
+
+func _look(_delta: float) -> void:
+	grounded = test_move(global_transform, Vector3.DOWN * 0.1)
+	room = 5.0
+	var hit := move_and_collide(Vector3.RIGHT * 5.0, true)
+	if hit:
+		room = hit.get_travel().x
+```
+:::
+
+:::godot-csharp
+`TestMove(from, motion)` says whether the body would meet something going along `motion` from the place `from`, and
+`MoveAndCollide(motion, testOnly: true)` gives what it would meet, a `KinematicCollision3D`, or `null`. Both are taken
+of a `SimulatedRigidBody3D` and of a `SimulatedCharacterBody3D`:
+
+```csharp godot-csharp file=Dasher.cs
+public partial class Dasher : SimulatedRigidBody3D
+{
+    public bool Grounded;
+    public float Room;
+
+    [Simulate]
+    void Look()
+    {
+        Grounded = TestMove(GlobalTransform, Vector3.Down * 0.1f);
+        Room = 5f;
+        var hit = MoveAndCollide(Vector3.Right * 5f, testOnly: true);
+        if (hit != null) Room = hit.GetTravel().X;
+    }
+}
+```
+:::
+
+:::godot godot-csharp
+The body meets what its own **Collision Mask** has, and never an `Area3D`. Where it starts well inside something,
+Godot first pushes it out; here what it's inside is passed by.
+:::
+
+:::web
+`Physics3D.sweep(body, way)` gives the first hit or `null`, and `sweepAll` every hit nearest first. `way` is the
+whole way, its length too:
+
+```ts web
+import { after, Physics3D, simulate, Simulated, Stages, Vec3, type f32 } from "@purrnet/cheetah";
+
+export class Dasher extends Simulated {
+    room: f32 = 5;
+
+    @simulate @after(Stages.Physics) look(body: Physics3D.Body) {
+        const hit = Physics3D.sweep(body, new Vec3(5, 0, 0));
+        this.room = hit === null ? 5 : hit.fraction * 5;
+    }
+}
+```
+
+Its options are `{ from, rotation }` to start from another place, `includeSensors` to meet triggers,
+`includeStart` to meet what it starts in, and `category` and `mask` in place of the colliders' own.
+:::
+
+:::unreal
+`Match::ActorSweep(Hit, Actor, Start, End)` moves the Actor's own collision from `Start` to `End` and says whether
+something stops it; `ActorSweepMulti` fills an array with everything that would, nearest first:
+
+```cpp
+UCLASS()
+class ADasher : public ASimulatedActor
+{
+	GENERATED_BODY()
+public:
+	UPROPERTY() float Room = 500;
+
+	SIMULATE() void Look()
+	{
+		FHitResult Hit;
+		const FVector Start = GetActorLocation();
+		if (Match::ActorSweep(Hit, this, Start, Start + FVector(500, 0, 0)))
+			Room = Hit.Distance;
+		else
+			Room = 500;
+	}
+};
+```
+
+You name no channel: the Actor meets what its own collision responses and the other's block. What it only overlaps is
+passed by. In a Blueprint: **Match Actor Sweep** and **Match Multi Actor Sweep**, under Cheetah > Match > Traces.
+:::
+
 ## Layers
 
 Each collider is on a layer and meets the layers it is set to meet; a query meets the layers its mask has. Your code
@@ -2339,6 +2478,8 @@ the spawn point. For a stationary respawn, set the position and clear velocity b
   `get_position(1)` and `get_angle(1, up)` ask the second.
 - `move_and_collide(motion)` moves it once along `motion` and gives what stopped it, or `null`. It keeps one contact, as in
   Godot: `move_and_collide(motion, false, 0.001, false, 4)` (`MoveAndCollide(motion, maxCollisions: 4)` in C#) keeps up to 4.
+- `move_and_collide(motion, true)` and `test_move(from, motion)` try a move without making it ([What a body would
+  meet](#what-a-body-would-meet)).
 - In **Floating** motion mode all it meets is a wall: nothing is a floor or a ceiling, snaps it or takes it along, and
   it doesn't slide along what it meets more squarely than **Wall Min Slide Angle**.
 
@@ -2657,7 +2798,8 @@ its Type Kinematic. `Past` has every trace and overlap `Match` has. In a Bluepri
 - **Static Friction isn't read**: Box3D has one friction, the Dynamic Friction, for a body at rest and one sliding.
 - **A query with no distance reaches 10,000 meters**, where Unity's `Mathf.Infinity` is endless.
 - **A cast stops within 5 millimeters of the touch**: a sphere or a capsule that far into what it meets, a box that far
-  short (Box3D's tolerance), where PhysX stops at the touch.
+  short (Box3D's tolerance), where PhysX stops at the touch. A `SweepTest` is such a cast too. Along a way that grazes
+  a surface the distance is off by more: 3 cm at 11 degrees.
 - **A body rests about 5 millimeters higher on a mesh or a terrain than Unity's** (Box3D's contact margin): a ball a
   meter across rests with its center 0.5048 m above a mesh's floor or a terrain's flat, where Unity's rests at 0.5000,
   and a **Convex** crate half a meter high rests with its center 0.2547 m above the floor and 9 mm aside, where Unity's
@@ -2830,7 +2972,7 @@ for the match's touches, and the editor says so once for each class as the objec
 
 One collider's own **Include Layers** and **Exclude Layers**, `AddComponent<PurrConfigurableJoint>()`, a joint the
 Inspector names in a field, a terrain's trees, a `MeshCollider`'s `sharedMesh` in simulated code, the inertia tensor,
-`SweepTest`, a Physics Material's Static Friction and combine modes, the messages for
+a Physics Material's Static Friction and combine modes, the messages for
 a script added by code to a child collider's object, a collider's `bounds`, `OnControllerColliderHit`, and Unity's physics following a collider the simulation turns off.
 :::
 

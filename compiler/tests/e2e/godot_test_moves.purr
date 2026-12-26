@@ -1,0 +1,13 @@
+// The match of godot/tests/lower/test_moves3d.gd's lowered Purr (godot_test_moves_test.c): a crate at rest on a floor 4
+// meters from a wall, with a wall its Collision Mask hasn't on its other side, a sensor before the first
+
+event(EarlySpawned) SetUp(with Main)
+{
+    Spawn(TestMoves3D, Box3D.Body { position = float3(0, 0.5, 0) }, Box3D.Box, Box3D.CollisionFilter { category = Godot.Category(1, 1), mask = Godot.MaskOf(1, 1, false) });
+    Spawn(Box3D.Body { type = Box3D.BodyType.Static, position = float3(0, -0.5, 0) }, Box3D.Box { size = float3(20, 1, 20) });
+    Spawn(Box3D.Body { type = Box3D.BodyType.Static, position = float3(5, 2, 0) }, Box3D.Box { size = float3(1, 4, 4) });
+    Spawn(Box3D.Body { type = Box3D.BodyType.Static, position = float3(3, 2, 0) }, Box3D.Box { size = float3(0.5, 4, 4), sensor = true });
+    // Its mask has the crate's layer, so they'd meet, but the crate's hasn't its: Godot's test goes through it
+    Spawn(Box3D.Body { type = Box3D.BodyType.Static, position = float3(-5, 2, 0) }, Box3D.Box { size = float3(1, 4, 4) },
+        Box3D.CollisionFilter { category = Godot.Category(2, 1), mask = Godot.MaskOf(2, 1, false) });
+}

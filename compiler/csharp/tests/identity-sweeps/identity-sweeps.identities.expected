@@ -1,0 +1,51 @@
+{ "version": 1, "assembly": "Game",
+  "identities": [
+    { "name": "Asker", "class": "Asker", "file": "Asker.cs", "line": 5, "transform": false,
+      "fields": [
+        { "name": "ticks", "key": "ticks", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "distance", "key": "distance", "kind": "state", "serialized": true, "shape": 1 }
+      ],
+      "requires": [],
+      "methods": [{ "purr": "Asker_Ask", "method": "Ask", "kind": "simulate", "line": 11 }],
+      "commands": [] },
+    { "name": "Mover", "class": "Mover", "file": "Mover.cs", "line": 11, "transform": false,
+      "fields": [
+        { "name": "ticks", "key": "ticks", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "met", "key": "met", "kind": "state", "serialized": true, "shape": 2 },
+        { "name": "solid", "key": "solid", "kind": "state", "serialized": true, "shape": 2 },
+        { "name": "near", "key": "near", "kind": "state", "serialized": true, "shape": 2 },
+        { "name": "up", "key": "up", "kind": "state", "serialized": true, "shape": 2 },
+        { "name": "still", "key": "still", "kind": "state", "serialized": true, "shape": 2 },
+        { "name": "distance", "key": "distance", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "solidDistance", "key": "solidDistance", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "movedDistance", "key": "movedDistance", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "point", "key": "point", "kind": "state", "serialized": true, "shape": 3 },
+        { "name": "normal", "key": "normal", "kind": "state", "serialized": true, "shape": 3 },
+        { "name": "all", "key": "all", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "solids", "key": "solids", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "firsts", "key": "firsts", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "allFirst", "key": "allFirst", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "allLast", "key": "allLast", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "wallHit", "key": "wallHit", "kind": "state", "serialized": true, "shape": 2 },
+        { "name": "own", "key": "own", "kind": "state", "serialized": true, "shape": 2 },
+        { "name": "rb", "key": "rb", "kind": "unity", "serialized": false, "own": true }
+      ],
+      "requires": ["Box3D.Body"],
+      "methods": [{ "purr": "Mover_Ask", "method": "Ask", "kind": "simulate", "line": 23 }],
+      "commands": [] },
+    { "name": "Wall", "class": "Wall", "file": "Wall.cs", "line": 3, "transform": false,
+      "fields": [],
+      "requires": [],
+      "methods": [],
+      "commands": [] }
+  ],
+  "shapes": [
+    { "form": "number", "type": "int" },
+    { "form": "number", "type": "float" },
+    { "form": "bool", "type": "bool" },
+    { "form": "float3", "type": "float3", "cs": "UnityEngine.Vector3" }
+  ],
+  "enums": [],
+  "classes": [
+    { "name": "Rules", "class": "Rules", "file": "Rules.cs", "line": 15, "methods": [{ "purr": "Rules_Setup", "method": "Setup", "kind": "on", "line": 18 }], "commands": [] }
+  ] }

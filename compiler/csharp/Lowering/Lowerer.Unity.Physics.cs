@@ -91,11 +91,11 @@ namespace PurrNet.Cheetah.CSharp
             "AddForce", "AddRelativeForce", "AddTorque", "AddRelativeTorque", "Sleep", "WakeUp", "IsSleeping", "ResetCenterOfMass",
             "MovePosition", "MoveRotation", "Move",
             "AddForceAtPosition", "AddExplosionForce", "GetPointVelocity", "GetRelativePointVelocity", "ClosestPointOnBounds", "worldCenterOfMass",
+            "SweepTest", "SweepTestAll",
         };
 
         const string Inertia = "isn't supported in simulated code. The collider shapes and mass decide it.";
         const string NoSpeedLimit = "isn't supported in simulated code. Limit the speed in a [Simulate] method: `if (rb.linearVelocity.magnitude > top) rb.linearVelocity = rb.linearVelocity.normalized * top;`.";
-        const string NotAQuery = "isn't supported in simulated code yet. Use a query like `Physics.SphereCast` or `Physics.BoxCast`.";
 
         // ...and each that is refused, with why and what to write.
         static readonly Dictionary<string, string> RigidbodyRefused = new Dictionary<string, string>(StringComparer.Ordinal)
@@ -113,8 +113,6 @@ namespace PurrNet.Cheetah.CSharp
             ["solverVelocityIterations"] = "isn't supported in simulated physics. Remove this line.",
             ["GetAccumulatedForce"] = "isn't supported in simulated physics. Store the forces you add in a field.",
             ["GetAccumulatedTorque"] = "isn't supported in simulated physics. Store the torques you add in a field.",
-            ["SweepTest"] = NotAQuery,
-            ["SweepTestAll"] = NotAQuery,
             ["PublishTransform"] = "isn't needed in simulated code. Read `rb.position` instead.",
             [".ctor"] = "can't be created in simulated code. Add a PurrRigidbody to the object in the Inspector.",
         };
@@ -258,6 +256,8 @@ namespace PurrNet.Cheetah.CSharp
                 return RigidbodyMove(call, method);
             if (RigidbodyPoints.Contains(name))
                 return RigidbodyAtPoint(call, method);
+            if (RigidbodySweeps.Contains(name))
+                return RigidbodySweep(call, method);
             string body = RigidbodyOn(ReceiverOf(call), call, ChangesBody(method));
             if (body == null)
                 return "default";
@@ -342,8 +342,9 @@ namespace PurrNet.Cheetah.CSharp
                 if (mode == "Force" || mode == "Acceleration")
                     f.UsesTick = true;
             }
-            // ...and what is worked out of where Box3D centers its weight or how far its shapes reach (Unity.Physics.Points)
-            if (RigidbodyPoints.Contains(method.Name))
+            // ...and what is worked out of where Box3D centers its weight or how far its shapes reach (Unity.Physics.Points),
+            // or asked of the world with its shapes (Unity.Physics.Sweeps)
+            if (RigidbodyPoints.Contains(method.Name) || RigidbodySweeps.Contains(method.Name))
                 Raise(ref f.Physics, Access.Read);
         }
 

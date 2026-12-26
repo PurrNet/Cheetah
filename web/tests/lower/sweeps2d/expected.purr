@@ -1,0 +1,124 @@
+// Written by @purrnet/vite from the game's simulated TypeScript. Don't edit it: it's written again
+// each time the TypeScript changes, and purr's errors in it are said at the TypeScript's lines.
+using Box2D;
+settings
+{
+    title = "sweeps2d";
+}
+
+scene Main { }
+
+component CrateState
+{
+    float ahead = -1.0;
+    float2 wall;
+    bool along;
+    bool left;
+    float leftByMask = -1.0;
+    float sensor = -1.0;
+    int all;
+    int started;
+    bool over;
+    float turned = -1.0;
+    float others = -1.0;
+}
+
+component LiftState
+{
+    int number;
+}
+
+component Crate { }
+
+component Lift { }
+
+component Floor { }
+
+component Wall { }
+
+component Trigger { }
+
+component Ghost { }
+
+[Tick]
+system CrateState_look(mut CrateState purrSelf, Body body, Physics purrPhysics, query (with LiftState) purrAllLiftState, World purrWorld)
+{
+    float2 right = float2(10.0, 0.0);
+    RayHit hit = purrSweep2D(purrPhysics, body, right, false, false);
+    if (hit.entity != default)
+    {
+        purrSelf.ahead = hit.fraction * 10.0;
+        purrSelf.wall = hit.normal;
+    }
+    purrSelf.along = purrSweep2D(purrPhysics, body, float2(2.0, 0.0), false, false).entity != default;
+    purrSelf.left = purrSweep2D(purrPhysics, body, float2(-10.0, 0.0), false, false).entity != default;
+    RayHit masked = purrSweepBy2D(purrPhysics, body, float2(-10.0, 0.0), QueryFilter { mask = 2 }, false, false);
+    if (masked.entity != default)
+    {
+        purrSelf.leftByMask = masked.fraction * 10.0;
+    }
+    RayHit trigger = purrSweep2D(purrPhysics, body, right, true, false);
+    if (trigger.entity != default)
+    {
+        purrSelf.sensor = trigger.fraction * 10.0;
+    }
+    purrSelf.all = purrSweepAll2D(purrPhysics, body, right, true, false).count;
+    purrSelf.started = purrSweepAll2D(purrPhysics, body, right, false, true).count;
+    float2 above = float2(0.0, 10.0);
+    purrSelf.over = purrSweep2D(purrPhysics, purrBodyAt2D(body, above), right, false, false).entity != default;
+    RayHit spun = purrSweep2D(purrPhysics, purrBodyTurned2D(purrBodyAt2D(body, float2(0.0, 2.0)), Math.PI / 4.0), right, false, false);
+    if (spun.entity != default)
+    {
+        purrSelf.turned = spun.fraction * 10.0;
+    }
+    foreach (var purrRow1 in purrAllLiftState)
+    {
+        RayHit under = purrSweep2D(purrPhysics, purrWorld.Get<Body>(purrRow1.entity), float2(0.0, -10.0), false, false);
+        if (under.entity != default)
+        {
+            purrSelf.others = under.fraction * 10.0;
+        }
+    }
+}
+
+event(EarlySpawned) CrateState_start(with Main)
+{
+    Spawn(Crate, CrateState, Body { position = float2(0.0, 0.5) }, CollisionFilter { category = 1, mask = 1 }, Box { size = float2(1.0, 1.0) });
+    Spawn(Lift, LiftState, Body { position = float2(0.0, 5.0), type = BodyType.Kinematic }, CollisionFilter, Box { size = float2(1.0, 1.0) });
+    Spawn(Floor, Body { position = float2(0.0, -0.5), type = BodyType.Static }, CollisionFilter, Box { size = float2(40.0, 1.0) });
+    Spawn(Wall, Body { position = float2(5.0, 2.0), type = BodyType.Static }, CollisionFilter, Box { size = float2(1.0, 4.0) });
+    Spawn(Trigger, Body { position = float2(3.0, 2.0), type = BodyType.Static }, CollisionFilter, Box { size = float2(0.5, 4.0), sensor = true });
+    Spawn(Ghost, Body { position = float2(-5.0, 2.0), type = BodyType.Static }, CollisionFilter { category = 2 }, Box { size = float2(1.0, 4.0) });
+}
+
+Body purrBodyAt2D(Body body, float2 position)
+{
+    mut var there = body;
+    there.position = position;
+    return there;
+}
+
+Body purrBodyTurned2D(Body body, float angle)
+{
+    mut var turned = body;
+    turned.angle = angle;
+    return turned;
+}
+
+RayHit purrSweep2D(Physics physics, Body body, float2 way, bool includeSensors, bool includeStart)
+{
+    if (physics.Cast(body, body.position, body.angle, way, out RayHit hit, includeSensors, includeStart)) return hit;
+    return default;
+}
+
+List<RayHit> purrSweepAll2D(Physics physics, Body body, float2 way, bool includeSensors, bool includeStart)
+{
+    if (physics.CastAll(body, body.position, body.angle, way, out List<RayHit> hits, includeSensors, includeStart)) return hits;
+    return [];
+}
+
+RayHit purrSweepBy2D(Physics physics, Body body, float2 way, QueryFilter filter, bool includeSensors, bool includeStart)
+{
+    if (physics.Cast(body, body.position, body.angle, way, out RayHit hit, filter, includeSensors, includeStart)) return hit;
+    return default;
+}

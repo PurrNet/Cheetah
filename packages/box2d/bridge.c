@@ -4096,6 +4096,7 @@ void b2t_keep_one_way(purr_rows *rows, physics *p)
 #include "ignored.inc"
 #include "layers.inc"
 #include "weights.inc"
+#include "sweep.inc"
 #include "targets.inc"
 #include "starts.inc"
 

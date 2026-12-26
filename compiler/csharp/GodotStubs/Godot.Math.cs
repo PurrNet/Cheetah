@@ -288,6 +288,7 @@ namespace Godot
 
         public static Transform3D Identity => new Transform3D(Basis.Identity, Vector3.Zero);
         public Transform3D AffineInverse() => default;
+        public Transform3D Translated(Vector3 offset) => new Transform3D(Basis, Origin + offset);
         public static Vector3 operator *(Transform3D t, Vector3 v) => default;
         public static Transform3D operator *(Transform3D a, Transform3D b) => default;
     }
@@ -313,6 +314,7 @@ namespace Godot
         public Transform2D(float rotation, Vector2 scale, float skew, Vector2 position) { X = Vector2.Right; Y = Vector2.Down; Origin = position; }
 
         public static Transform2D Identity => new Transform2D(0f, Vector2.Zero);
+        public Transform2D Translated(Vector2 offset) => new Transform2D(0f, Origin + offset);
         public float Rotation => 0f;
         public Vector2 Scale => Vector2.One;
     }

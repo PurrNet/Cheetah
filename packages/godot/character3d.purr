@@ -230,27 +230,54 @@ bool Cast(Box3D.Physics physics, Box3D.Body body, Character3D character, float3 
     return physics.Cast(Box3D.Box { size = character.size, offset = character.offset }, from, body.rotation, from + motion, out hit, body, false, true, filter);
 }
 
-#if PACKAGE_NAMED_MoveAndCollide
-// MoveAndCollide: as far along `motion` as it goes, after what moved it before since the last step, and what it met, of
-// `most` shapes at once
-Collision3D MoveAndCollide(Box3D.Physics physics, mut Box3D.Body body, mut Character3D character, float3 motion, float dt, int most = 1)
+#if PACKAGE_NAMED_MoveAndCollide || PACKAGE_NAMED_TestMove || PACKAGE_NAMED_TestAndCollide
+// What stops it on its way from `from` by `motion`, and how far it goes, of `most` shapes at once
+Collision3D Meeting(Box3D.Physics physics, Box3D.Body body, Character3D character, float3 from, float3 motion, int most)
 {
-    float3 from = body.position + body.velocity * dt;
     mut Collision3D met = default;
-    mut float3 travel = motion;
     if (Math.LengthSq(motion) < 0.0000000001) return met;
     if (Cast(physics, body, character, from, motion, out var hit))
     {
         float3 n = Math.LengthSq(hit.normal) < 0.5 ? -Math.Normalize(motion) : hit.normal;
         if (Math.Dot(n, motion) < 0.0)
         {
-            travel = motion * hit.fraction + n * Math.Max(character.margin, 0.002);
+            float3 travel = motion * hit.fraction + n * Math.Max(character.margin, 0.002);
             met = Collision3D { there = true, entity = hit.entity, point = hit.point, normal = n, travel = travel, remainder = motion - travel };
 #if PACKAGE_NAMED_contacts
             met.contacts = Contacts(physics, body, character, from, motion, Skin(character), hit, n, most);
 #endif
         }
     }
+    return met;
+}
+#endif
+
+#if PACKAGE_NAMED_TestMove
+// test_move: whether that motion from `at`, turned by `turn`, would be stopped
+bool TestMove(Box3D.Physics physics, Box3D.Body body, Character3D character, float3 at, quaternion turn, float3 motion)
+{
+    mut var turned = body;
+    turned.rotation = turn;
+    return Meeting(physics, turned, character, at, motion, 1).there;
+}
+#endif
+
+#if PACKAGE_NAMED_TestAndCollide
+// move_and_collide with test_only: what it would answer, and nothing moves
+Collision3D TestAndCollide(Box3D.Physics physics, Box3D.Body body, Character3D character, float3 motion, float dt, int most = 1)
+{
+    return Meeting(physics, body, character, body.position + body.velocity * dt, motion, most);
+}
+#endif
+
+#if PACKAGE_NAMED_MoveAndCollide
+// MoveAndCollide: as far along `motion` as it goes, after what moved it before since the last step, and what it met, of
+// `most` shapes at once
+Collision3D MoveAndCollide(Box3D.Physics physics, mut Box3D.Body body, mut Character3D character, float3 motion, float dt, int most = 1)
+{
+    if (Math.LengthSq(motion) < 0.0000000001) return default;
+    var met = Meeting(physics, body, character, body.position + body.velocity * dt, motion, most);
+    float3 travel = met.there ? met.travel : motion;
     character.shifted += travel;
     body.velocity += travel / dt;
     return met;

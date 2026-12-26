@@ -37,7 +37,7 @@ namespace PurrNet.Cheetah.CSharp
         // The Rigidbody's methods that read it and change nothing
         static readonly HashSet<string> RigidbodyReads = new HashSet<string>(StringComparer.Ordinal)
         {
-            "IsSleeping", "GetPointVelocity", "GetRelativePointVelocity", "ClosestPointOnBounds",
+            "IsSleeping", "GetPointVelocity", "GetRelativePointVelocity", "ClosestPointOnBounds", "SweepTest", "SweepTestAll",
         };
 
         // `rb.centerOfMass` (in the body's own frame) or `rb.worldCenterOfMass` read

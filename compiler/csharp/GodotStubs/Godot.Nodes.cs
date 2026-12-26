@@ -559,6 +559,7 @@ namespace Godot
     {
         public Vector3 GetGravity() => Vector3.Zero;
         public KinematicCollision3D MoveAndCollide(Vector3 motion, bool testOnly = false, float safeMargin = 0.001f, bool recoveryAsCollision = false, int maxCollisions = 1) => null;
+        public bool TestMove(Transform3D from, Vector3 motion, KinematicCollision3D collision = null, float safeMargin = 0.001f, bool recoveryAsCollision = false, int maxCollisions = 1) => false;
         public bool AxisLockLinearX { get; set; }
         public bool AxisLockLinearY { get; set; }
         public bool AxisLockLinearZ { get; set; }
@@ -704,6 +705,7 @@ namespace Godot
     {
         public Vector2 GetGravity() => Vector2.Zero;
         public KinematicCollision2D MoveAndCollide(Vector2 motion, bool testOnly = false, float safeMargin = 0.08f, bool recoveryAsCollision = false) => null;
+        public bool TestMove(Transform2D from, Vector2 motion, KinematicCollision2D collision = null, float safeMargin = 0.08f, bool recoveryAsCollision = false) => false;
     }
     public class StaticBody2D : PhysicsBody2D { }
 

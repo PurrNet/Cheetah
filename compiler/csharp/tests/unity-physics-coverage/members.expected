@@ -1,4 +1,4 @@
-# PurrRigidbody: 95 of 137 mapped, 36 refused with their reasons, 6 that the package's PurrRigidbody has none of
+# PurrRigidbody: 101 of 137 mapped, 32 refused with their reasons, 4 that the package's PurrRigidbody has none of
 # Physics: 142 of 191 mapped, 49 refused with their reasons
 # RaycastHit: 8 of 17 mapped, 9 refused with their reasons
 # Ray: 7 of 8 mapped, 1 refused with their reasons
@@ -90,12 +90,12 @@ PurrRigidbody.ResetInertiaTensor(): refused: PCS0533: `PurrRigidbody.ResetInerti
 PurrRigidbody.SetDensity(float): absent: the package's PurrRigidbody has none, which Unity's Rigidbody has
 PurrRigidbody.SetMaxAngularVelocity(float): absent: the package's PurrRigidbody has none, which Unity's Rigidbody has
 PurrRigidbody.Sleep(): mapped
-PurrRigidbody.SweepTest(Vector3, out RaycastHit): refused: PCS0533: `PurrRigidbody.SweepTest` isn't supported in simulated code yet. Use a query like `Physics.SphereCast` or `Physics.BoxCast`.
-PurrRigidbody.SweepTest(Vector3, out RaycastHit, float): refused: PCS0533: `PurrRigidbody.SweepTest` isn't supported in simulated code yet. Use a query like `Physics.SphereCast` or `Physics.BoxCast`.
-PurrRigidbody.SweepTest(Vector3, out RaycastHit, float, QueryTriggerInteraction): absent: the package's PurrRigidbody has none, which Unity's Rigidbody has
-PurrRigidbody.SweepTestAll(Vector3): refused: PCS0533: `PurrRigidbody.SweepTestAll` isn't supported in simulated code yet. Use a query like `Physics.SphereCast` or `Physics.BoxCast`.
-PurrRigidbody.SweepTestAll(Vector3, float): refused: PCS0533: `PurrRigidbody.SweepTestAll` isn't supported in simulated code yet. Use a query like `Physics.SphereCast` or `Physics.BoxCast`.
-PurrRigidbody.SweepTestAll(Vector3, float, QueryTriggerInteraction): absent: the package's PurrRigidbody has none, which Unity's Rigidbody has
+PurrRigidbody.SweepTest(Vector3, out RaycastHit): mapped
+PurrRigidbody.SweepTest(Vector3, out RaycastHit, float): mapped
+PurrRigidbody.SweepTest(Vector3, out RaycastHit, float, QueryTriggerInteraction): mapped
+PurrRigidbody.SweepTestAll(Vector3): mapped
+PurrRigidbody.SweepTestAll(Vector3, float): mapped
+PurrRigidbody.SweepTestAll(Vector3, float, QueryTriggerInteraction): mapped
 PurrRigidbody.WakeUp(): mapped
 PurrRigidbody.angularDamping: mapped
 PurrRigidbody.angularDamping =: mapped
