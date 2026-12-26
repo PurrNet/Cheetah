@@ -22,6 +22,12 @@ public partial class Lamp : SimulatedIdentity
     [View] void Disables() => Turns.Disable(other);                     // expect: PCS0553
     [On<Hit>, Local] void Heard(Hit hit) => Turns.Turn(gameObject, false); // expect: PCS0553
 
+    // A method only a view calls is said at the view's line alone, and plain C#'s call of one the simulation runs as
+    // any such call is: neither gets the warning a plain `SetActive` does (PCS0944)
+    void Blink() => gameObject.SetActive(false);
+    [View] void Blinks() => Blink();                                    // expect: PCS0553
+    void Start() => Off();                                              // expect: PCS0506
+
     // What only shows, and a command, which the server runs
     [View]
     void Shows()

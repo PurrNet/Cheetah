@@ -1,0 +1,26 @@
+{ "version": 1, "assembly": "Game",
+  "identities": [
+    { "name": "Lamp", "class": "Lamp", "file": "Lamp.cs", "line": 4, "transform": false,
+      "fields": [
+        { "name": "lit", "key": "lit", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "other", "key": "other", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "glass", "key": "glass", "kind": "unity", "serialized": true, "hides": "object" },
+        { "name": "hook", "key": "hook", "kind": "state", "serialized": true, "shape": 2 },
+        { "name": "wanted", "key": "wanted", "kind": "state", "serialized": true, "shape": 3 }
+      ],
+      "requires": [],
+      "methods": [{ "purr": "Lamp_OnTick", "method": "OnTick", "kind": "simulate", "line": 13 }],
+      "commands": [],
+      "views": [{ "method": "Show", "kind": "view", "takes": [], "line": 62 }] }
+  ],
+  "shapes": [
+    { "form": "number", "type": "int" },
+    { "form": "entity", "type": "Entity", "of": "Lamp" },
+    { "form": "entity", "type": "Entity" },
+    { "form": "bool", "type": "bool" }
+  ],
+  "enums": [],
+  "active": true,
+  "classes": [
+    { "name": "Game", "class": "Game", "file": "Game.cs", "line": 8, "methods": [{ "purr": "Game_Setup", "method": "Setup", "kind": "on", "line": 11 }], "commands": [] }
+  ] }

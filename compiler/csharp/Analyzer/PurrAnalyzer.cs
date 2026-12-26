@@ -2,7 +2,8 @@
 // asmdef, so it runs for the assemblies that reference PurrNet.Cheetah.Api, directly or through others) and an IDE's (the same
 // DLL, which Unity's generated projects list). Each of the lowering's diagnostics is an error at its C# place, with its PCS id, so Purr's rules
 // stop a compile as C#'s own do; its hints (PCS0900 on: code that lowers, and what it costs) are messages, which an IDE
-// shows with their fixes and which stop nothing. Inside Unity's compile alone it also writes the assembly's Purr to
+// shows with their fixes and which stop nothing (one is a warning, which Unity's Console shows too:
+// LoweringDiagnostic.IsWarning). Inside Unity's compile alone it also writes the assembly's Purr to
 // <project>/Library/Purr/csharp/<assembly>.purr, which `purr unity` builds with the project's .purr files, and beside
 // it <assembly>.identities.json, what Unity's side needs of each simulated identity: Unity's compile passes its own
 // additional file, <assembly>.UnityAdditionalFile.txt, holding the project's folder; an IDE's analysis passes none
@@ -68,6 +69,9 @@ namespace PurrNet.Cheetah.CSharp
         static DiagnosticDescriptor Describe(int number)
         {
             var id = "PCS" + number.ToString("D4");
+            // Code that lowers and won't do what it reads as: a warning, which Unity's Console shows
+            if (LoweringDiagnostic.IsWarningId(id))
+                return new DiagnosticDescriptor(id, "This changes this machine only", "{0}", Category, DiagnosticSeverity.Warning, isEnabledByDefault: true);
             // A hint is said of code that lowers: no error, and no warning for Unity's Console to fill with
             // (PCS0920 to PCS0929 say what a shown line is and when it runs, which for one kept true costs the simulation nothing)
             if (LoweringDiagnostic.IsHintId(id))

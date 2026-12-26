@@ -377,6 +377,12 @@ bool purr_delta_get(purr_delta_reader *d, void *out, const uint32_t size, const 
     return get_bytes(&d->bytes, out, size, d->xor ? base : NULL, d->xor && base ? base_size : 0u);
 }
 
+// Whether what's being read may make one more page (purr_budget_take)
+static bool page_fits(const uint32_t page_size)
+{
+    return purr_budget_take(sizeof(purr_page) + (uint64_t)page_size);
+}
+
 purr_page *purr_delta_page(purr_delta_reader *d, const uint32_t size, const uint32_t page_size, const uint32_t refs,
                            purr_page *base, const uint32_t base_size, const bool share)
 {
@@ -388,11 +394,13 @@ purr_page *purr_delta_page(purr_delta_reader *d, const uint32_t size, const uint
             purr_page_retain_more(base, refs);
             return base;
         }
+        if (!page_fits(page_size)) return NULL;
         purr_page *p = purr_page_new(page_size);
         p->refs = refs;
         if (size) memcpy(purr_page_data(p), from, size);
         return p;
     }
+    if (!page_fits(page_size)) return NULL;
     purr_page *p = purr_page_new(page_size);
     p->refs = refs;
     if (!get_bytes(&d->bytes, purr_page_data(p), size, d->xor ? from : NULL, d->xor && base ? base_size : 0u)) {
@@ -410,6 +418,7 @@ purr_page *purr_delta_asset_page(purr_delta_reader *d, const uint32_t size, cons
     if (next_same(d)) {
         if (!base || base_size != size || d->bytes.failed) return NULL;
         if (share) { purr_page_retain_more(base, refs); return base; }
+        if (!page_fits(page_size)) return NULL;
         purr_page *p = purr_page_new(page_size);
         p->refs = refs;
         if (size) memcpy(purr_page_data(p), from, size);
@@ -431,6 +440,7 @@ purr_page *purr_delta_asset_page(purr_delta_reader *d, const uint32_t size, cons
         *origin = relative;
         from = baseline;
     } else if (mode || d->bytes.failed) return NULL;
+    if (!page_fits(page_size)) return NULL;
     purr_page *p = purr_page_new(page_size);
     p->refs = refs;
     if (!get_bytes(&d->bytes, purr_page_data(p), size, mode ? from : d->xor ? from : NULL,

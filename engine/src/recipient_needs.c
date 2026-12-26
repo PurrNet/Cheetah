@@ -2,6 +2,7 @@
 #include "recipient_delta.h"
 
 #include "purr/net.h"
+#include "purr/page.h"
 
 #include <stdlib.h>
 #include <string.h>
@@ -107,7 +108,7 @@ bool purr_recipient_patch_apply(const uint8_t *candidate, uint32_t count,
     const uint32_t blocks = blocks_of(target_count), bytes = mask_size(blocks);
     if (r.failed || blocks > PURR_RECIPIENT_NEEDS_BYTES * 8u) return false;
     const uint8_t *needs = purr_read_bytes(&r, bytes);
-    if (r.failed || !valid_mask(needs, bytes, blocks)) return false;
+    if (r.failed || !valid_mask(needs, bytes, blocks) || !purr_budget_take(target_count)) return false;
     uint8_t *result = malloc(target_count ? target_count : 1u);
     if (!result) return false;
     bool ok = true;

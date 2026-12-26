@@ -50,10 +50,16 @@ namespace PurrNet.Cheetah.CSharp
         public static bool IsHintId(string id) =>
             id != null && id.Length == 7 && id.StartsWith("PCS09", StringComparison.Ordinal) && id != "PCS0999";
 
+        // ...and one that is a warning: the code lowers as it is, and won't do what it reads as (a simulated object turned
+        // off on this machine only: Identity.Active.Plain)
+        public bool IsWarning => IsWarningId(Id);
+
+        public static bool IsWarningId(string id) => id == "PCS0944";
+
         public override string ToString()
         {
             var span = Location.GetLineSpan();
-            return $"{span.Path}({span.StartLinePosition.Line + 1},{span.StartLinePosition.Character + 1}): {(IsHint ? "hint" : "error")} {Id}: {Summary}";
+            return $"{span.Path}({span.StartLinePosition.Line + 1},{span.StartLinePosition.Character + 1}): {(IsWarning ? "warning" : IsHint ? "hint" : "error")} {Id}: {Summary}";
         }
     }
 

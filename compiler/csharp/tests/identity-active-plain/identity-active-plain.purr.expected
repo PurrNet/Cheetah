@@ -1,0 +1,50 @@
+settings
+{
+    title = "Turned here only";
+    tickRate = 30;
+    maxPlayers = 1;
+}
+
+scene Main { }
+
+event(EarlySpawned) Game_Setup(with Main)
+{
+    Spawn(Lamp);
+}
+
+component Lamp
+{
+    int lit;
+    Entity<Lamp> other;
+    Entity hook;
+    bool wanted;
+}
+
+[Tick]
+system Lamp_OnTick(mut Lamp lamp, World world, without UnityEngine.Inactive)
+{
+    if (world.Exists(lamp.hook)) lamp.lit += int(world.LocalToWorld(lamp.hook).c3.xyz.x);
+    if (lamp.lit == 30)
+    {
+        this.Add(UnityEngine.InactiveSelf, UnityEngine.Inactive);
+    }
+    if (lamp.lit == 60)
+    {
+        if (world.Has<Lamp>(lamp.other)) Lamp_Relight() at lamp.other;
+    }
+}
+
+void Lamp_Relight() given (Entity self)
+{
+    self.Remove(UnityEngine.InactiveSelf, UnityEngine.Inactive, UnityEngine.Unawoken);
+}
+
+// Unity's objects that are off: an entity has InactiveSelf while `activeSelf` is false, and Inactive while
+// `activeInHierarchy` is (what Unity runs no method of); Unawoken while it was never on (Unity sent it no
+// Awake). A turn sends it Enabling or Disabling where Unity's messages hear them
+namespace UnityEngine
+{
+    [Sparse] component InactiveSelf { }
+    component Inactive { }
+    [Sparse] component Unawoken { }
+}

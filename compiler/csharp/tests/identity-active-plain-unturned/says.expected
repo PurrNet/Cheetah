@@ -1,0 +1,1 @@
+PCS0944 `gameObject.SetActive(false)` turns a simulated object on or off on this machine only. Call it from a [Simulate], [On<T>] or [Command] method, or use an object that only shows

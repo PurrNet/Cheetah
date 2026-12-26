@@ -227,6 +227,56 @@ size_t purr_memory_figures(char *text, const size_t size)
 }
 
 // ---------------------------------------------------------------------------
+// What a world another machine sent may take (purr/page.h)
+
+static _Atomic uint64_t world_most; // 0 until it's asked for
+
+uint64_t purr_memory_world_most(void)
+{
+    uint64_t most = atomic_load_explicit(&world_most, memory_order_relaxed);
+    if (most) return most;
+    const uint64_t ram = get_figures().ram;
+    most = ram ? ram / 2u : (uint64_t)2u << 30;
+    if (sizeof(void *) < 8u && most > (uint64_t)1u << 30) most = (uint64_t)1u << 30;
+    atomic_store_explicit(&world_most, most, memory_order_relaxed);
+    return most;
+}
+
+void purr_memory_set_world_most(const uint64_t bytes)
+{
+    atomic_store_explicit(&world_most, bytes, memory_order_relaxed);
+}
+
+static PURR_THREAD_LOCAL struct {
+    uint64_t left;
+    bool begun, refused;
+} budget;
+
+void purr_budget_begin(const uint64_t bytes)
+{
+    budget.left = bytes;
+    budget.begun = true;
+    budget.refused = false;
+}
+
+bool purr_budget_take(const uint64_t bytes)
+{
+    if (!budget.begun) return true;
+    if (budget.refused || bytes > budget.left) {
+        budget.refused = true;
+        return false;
+    }
+    budget.left -= bytes;
+    return true;
+}
+
+bool purr_budget_end(void)
+{
+    budget.begun = false;
+    return budget.refused;
+}
+
+// ---------------------------------------------------------------------------
 // Waiting, and the end
 
 #ifndef __wasm__

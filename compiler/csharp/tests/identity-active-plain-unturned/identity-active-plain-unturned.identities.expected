@@ -1,0 +1,17 @@
+{ "version": 1, "assembly": "Game",
+  "identities": [
+    { "name": "Door", "class": "Door", "file": "Door.cs", "line": 7, "transform": false,
+      "fields": [
+        { "name": "opened", "key": "opened", "kind": "state", "serialized": true, "shape": 0 }
+      ],
+      "requires": [],
+      "methods": [{ "purr": "Door_OnTick", "method": "OnTick", "kind": "simulate", "line": 12 }],
+      "commands": [] }
+  ],
+  "shapes": [
+    { "form": "number", "type": "int" }
+  ],
+  "enums": [],
+  "classes": [
+    { "name": "Game", "class": "Game", "file": "Game.cs", "line": 8, "methods": [{ "purr": "Game_Setup", "method": "Setup", "kind": "on", "line": 11 }], "commands": [] }
+  ] }

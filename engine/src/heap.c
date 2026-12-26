@@ -1113,6 +1113,8 @@ bool purr_heap_unpack_delta(purr_heap *h, const purr_heap *base, purr_delta_read
     // delta for every 1,024 places at least, so that bytes saying any number can't take more memory than that
     const uint32_t had = base ? base->pages : 0u;
     if (pages > had && (uint64_t)(pages - had) > ((uint64_t)(d->bytes.size - d->bytes.at) + 1u) * 1024u) return false;
+    // A place, its page and its group's part of the index, with room for twice as many at most
+    if (!purr_budget_take((uint64_t)pages * 2u * (sizeof *h->place + sizeof *h->page + sizeof *h->index))) return false;
     if (pages) {
         make_room(h, pages);
         if (!purr_delta_get(d, h->place, pages * (uint32_t)sizeof *h->place, had ? base->place : NULL,
@@ -1141,6 +1143,11 @@ bool purr_heap_unpack_delta(purr_heap *h, const purr_heap *base, purr_delta_read
         } else if (p->grain && p->grain < grain_of(h->place[i].kind)) {
             // The base's page, whose blocks were smaller there than they are here (bytes from elsewhere can say
             // so): a write here would say too few lines of it, so it's this heap's own copy
+            if (!purr_budget_take(sizeof *b + (uint64_t)b->size)) {
+                purr_page_release(b, count);
+                purr_heap_settle(h);
+                return false;
+            }
             p = purr_page_copy(b, count, b->size);
             p->grain = grain_of(h->place[i].kind);
             purr_page_release(b, count); // (The references it was shared with: the base keeps its own)

@@ -34,7 +34,7 @@ static partial class Program
     static void Say(string text) => Say("error", null, default, null, saysJson ? text.TrimEnd(':') : text, "purr-cs: " + text);
 
     static void Say(LoweringDiagnostic diagnostic) =>
-        Say(diagnostic.IsHint ? "info" : "error", diagnostic.Location.GetLineSpan().Path, diagnostic.Location.GetLineSpan(), diagnostic.Id, diagnostic.Summary, diagnostic.ToString());
+        Say(diagnostic.IsWarning ? "warning" : diagnostic.IsHint ? "info" : "error", diagnostic.Location.GetLineSpan().Path, diagnostic.Location.GetLineSpan(), diagnostic.Id, diagnostic.Summary, diagnostic.ToString());
 
     // C#'s own error
     static void Say(Diagnostic error) =>

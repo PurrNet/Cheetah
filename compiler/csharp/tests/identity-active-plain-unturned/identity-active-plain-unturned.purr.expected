@@ -1,0 +1,24 @@
+settings
+{
+    title = "Turned here only";
+    tickRate = 30;
+    maxPlayers = 1;
+}
+
+component Door
+{
+    int opened;
+}
+
+[Tick]
+system Door_OnTick(mut Door door)
+{
+    door.opened += 1;
+}
+
+scene Main { }
+
+event(EarlySpawned) Game_Setup(with Main)
+{
+    Spawn(Door);
+}

@@ -288,6 +288,10 @@ enum { WELCOME_REWIND = 4, WELCOME_CUT = 8 };
 #define SPARE_BLOCK CHUNKS_PER_UPDATE
 #define SPARE_GROUP_LEAST 4u
 #define SPARE_MOST (SPARE_BLOCK / SPARE_GROUP_LEAST) // Spares to a block, at most
+// What a client receives has its memory at once up to this many bytes. The size is the server's to say, so past it
+// memory is made as chunks come, for this many of them together, and put in one piece once all have.
+#define RECEIVE_AT_ONCE (1u << 20)
+#define RECEIVE_BLOCK 16u
 #define SPARE_GROUP_LEAST 4u
 // Chunks of a big command an update sends, up and down: 16 KB, under the
 // inputs and frames, so about a megabyte a second at 60 updates a second
@@ -967,6 +971,10 @@ static void take_own_journals(purr_event_log *came, const own_run *own, const ui
     *came = all;
 }
 
+// What a byte of a client's view is counted as (purr_budget_take): itself, the same made again to check it, and the
+// world it's loaded into
+#define CLIENT_STATE_ROOM 4u
+
 // `own`: this machine's run of the ticks the repair goes over, where it said what that came to, or NULL
 static bool unpack_client_state(const purr_game *g, void *world, const void *base, const own_run *own,
                                 const purr_player_id player, const uint32_t base_tick,
@@ -1031,7 +1039,7 @@ static bool unpack_client_state(const purr_game *g, void *world, const void *bas
         uint8_t *was = base && plan && !d.bytes.failed && count == 0u && g->client_changes_base && g->apply_client_changes
             && (codec == 2u || (apart && !(alike & ~own->had)))
             ? g->client_changes_base(base, player, plan, plan_size, &was_size) : NULL;
-        uint8_t *now = was ? calloc(now_size ? now_size : 1u, 1) : NULL;
+        uint8_t *now = was && purr_budget_take(CLIENT_STATE_ROOM * (uint64_t)now_size) ? calloc(now_size ? now_size : 1u, 1) : NULL;
         ok = now && purr_delta_closed(&d) && d.bytes.at == size
             && purr_recipient_delta_unpack(now, now_size, was, was_size, packed, packed_size);
         if (ok) {
@@ -1048,9 +1056,9 @@ static bool unpack_client_state(const purr_game *g, void *world, const void *bas
     } else if (ok && codec == 1u) {
         uint32_t decoded = 0;
         ok = purr_recipient_patch_apply(candidate, candidate_size, packed, packed_size, &bytes, &decoded)
-            && decoded == count;
+            && decoded == count && purr_budget_take((CLIENT_STATE_ROOM - 1u) * (uint64_t)count);
     } else if (ok && codec == 0u) {
-        bytes = calloc(count ? count : 1u, 1);
+        bytes = purr_budget_take(CLIENT_STATE_ROOM * (uint64_t)count) ? calloc(count ? count : 1u, 1) : NULL;
         ok = bytes && purr_recipient_delta_unpack(bytes, count, previous, previous_count, packed, packed_size);
     } else ok = false;
     if (!changes) ok = ok && purr_delta_closed(&d) && d.bytes.at == size && purr_hash(bytes, count) == hash;
@@ -6961,7 +6969,8 @@ struct purr_client {
     // a block of SPARE_BLOCK chunks (`spare_room` in all), and each block's stride as its first spare said it
     uint8_t **spares, *spare_strides;
     uint32_t spare_room;
-    uint8_t *snapshot;
+    uint8_t *snapshot;        // In one piece: from the start up to RECEIVE_AT_ONCE bytes, else once it's whole...
+    uint8_t **snapshot_parts; // ...and until then RECEIVE_BLOCK chunks to each of these, NULL before any of them came
     uint8_t *chunk_have;
     uint32_t got_number; // The last thing it had whole
     uint32_t got_acked;
@@ -7247,9 +7256,40 @@ static void go_offline(purr_client *c, const purr_disconnect_reason reason)
     c->reason = reason;
 }
 
+// The world this machine is sent takes more memory than one may here (purr_memory_world_most). It would be no smaller
+// sent again: the client leaves, and says why.
+static void refuse_world(purr_client *c)
+{
+    if (c->state == PURR_SESSION_OFFLINE) return;
+    const double most = (double)purr_memory_world_most() / (1024.0 * 1024.0);
+    snprintf(c->message, sizeof c->message, "The host's world takes more memory than a match may have on this machine "
+             "(%.1f %s). Join from one with more memory, or make the world smaller.",
+             most < 1024.0 ? most : most / 1024.0, most < 1024.0 ? "MB" : "GB");
+    if (!c->consensus && c->welcomed && c->desc.transport.send) { // So its place isn't kept, nor the world sent on
+        uint8_t data[16];
+        purr_writer w = {data, sizeof data, 0, false, false};
+        authenticated_header(&w, MSG_BYE, c->cookie, c->nonce);
+        send_packet(&c->desc.transport, c->desc.server, &w, &c->traffic);
+    }
+    go_offline(c, PURR_DISCONNECT_FAILED);
+}
+
+static uint32_t receive_blocks(const purr_client *c)
+{
+    return (c->chunk_count + RECEIVE_BLOCK - 1u) / RECEIVE_BLOCK;
+}
+
+static void free_snapshot_parts(purr_client *c)
+{
+    for (uint32_t i = 0; c->snapshot_parts && i < receive_blocks(c); i++) free(c->snapshot_parts[i]);
+    free(c->snapshot_parts);
+    c->snapshot_parts = NULL;
+}
+
 static void stop_receiving(purr_client *c)
 {
     for (uint32_t i = 0; c->spares && i < c->spare_room; i++) free(c->spares[i]);
+    free_snapshot_parts(c);
     free(c->snapshot);
     free(c->chunk_have);
     free(c->spares);
@@ -7767,9 +7807,15 @@ static bool on_welcome(purr_client *c, purr_reader *r)
         return true;
     }
     stop_receiving(c);
-    c->snapshot = malloc(size ? size : 1u);
+    if (size > purr_memory_world_most()) { // Loaded, it's no smaller than this
+        refuse_world(c);
+        return true;
+    }
+    c->chunk_count = chunks;
+    if (size <= RECEIVE_AT_ONCE) c->snapshot = malloc(size ? size : 1u);
+    else c->snapshot_parts = calloc(receive_blocks(c), sizeof *c->snapshot_parts);
     c->chunk_have = calloc(chunks ? chunks : 1u, 1);
-    if (!c->snapshot || !c->chunk_have) {
+    if ((!c->snapshot && !c->snapshot_parts) || !c->chunk_have) {
         stop_receiving(c);
         return true;
     }
@@ -7784,13 +7830,44 @@ static bool on_welcome(purr_client *c, purr_reader *r)
     c->snapshot_kind = kind;
     c->snapshot_stream = (flags & 2u) != 0;
     c->snapshot_size = size;
-    c->chunk_count = chunks;
     c->chunks_had = 0;
+    return true;
+}
+
+// Where a chunk of what's being received goes, or is once it came: NULL where there's no memory for it
+static uint8_t *chunk_at(purr_client *c, const uint32_t index)
+{
+    if (c->snapshot) return c->snapshot + (size_t)index * c->part;
+    uint8_t **block = &c->snapshot_parts[index / RECEIVE_BLOCK];
+    if (!*block) *block = malloc((size_t)RECEIVE_BLOCK * c->part);
+    return *block ? *block + (size_t)(index % RECEIVE_BLOCK) * c->part : NULL;
+}
+
+// Everything came: in one piece, each block let go of once it's there
+static bool join_parts(purr_client *c)
+{
+    if (c->snapshot) return true;
+    c->snapshot = malloc(c->snapshot_size);
+    if (!c->snapshot) return false;
+    const uint32_t block = RECEIVE_BLOCK * c->part;
+    for (uint32_t i = 0, at = 0; at < c->snapshot_size; i++) {
+        const uint32_t left = c->snapshot_size - at, n = left < block ? left : block;
+        memcpy(c->snapshot + at, c->snapshot_parts[i], n);
+        free(c->snapshot_parts[i]);
+        c->snapshot_parts[i] = NULL;
+        at += n;
+    }
+    free_snapshot_parts(c);
     return true;
 }
 
 static void received_whole(purr_client *c)
 {
+    if (!join_parts(c)) {
+        stop_receiving(c);
+        refuse_world(c);
+        return;
+    }
     if (c->snapshot_kind == SEND_HASHES) answer_hashes(c);
     else if (c->snapshot_kind == SEND_CLIENT_HASHES) answer_client_hashes(c);
     else load_snapshot(c);
@@ -7821,12 +7898,15 @@ static void take_spare(purr_client *c, const uint32_t block, const uint32_t grou
         if (i == lacking) continue;
         const uint32_t from = i * part;
         const uint32_t size = c->snapshot_size - from < part ? c->snapshot_size - from : part;
-        for (uint32_t k = 0; k < size; k++) made[k] ^= c->snapshot[from + k];
+        const uint8_t *had = chunk_at(c, i);
+        for (uint32_t k = 0; k < size; k++) made[k] ^= had[k];
     }
     const uint32_t from = lacking * part;
     const uint32_t size = c->snapshot_size - from < part ? c->snapshot_size - from : part;
     for (uint32_t k = size; k < part; k++) if (made[k]) return;
-    memcpy(c->snapshot + from, made, size);
+    uint8_t *to = chunk_at(c, lacking);
+    if (!to) return;
+    memcpy(to, made, size);
     c->chunk_have[lacking] = 1;
     c->world_bytes += size;
     if (++c->chunks_had == c->chunk_count) received_whole(c);
@@ -7859,7 +7939,9 @@ static void on_chunk(purr_client *c, purr_reader *r)
     const uint32_t from = index * c->part;
     const uint32_t remaining = c->snapshot_size - from;
     if (size != (remaining < c->part ? remaining : c->part)) return;
-    memcpy(c->snapshot + from, bytes, size);
+    uint8_t *to = chunk_at(c, index);
+    if (!to) return; // It isn't said to have come, so it's sent again
+    memcpy(to, bytes, size);
     c->chunk_have[index] = 1;
     c->world_bytes += size;
     if (++c->chunks_had == c->chunk_count) received_whole(c);
@@ -9581,12 +9663,14 @@ static void load_snapshot(purr_client *c)
     if (world && mirror) g->copy_world(world, mirror->world);
     // What it said of its own run, where this may have been made against it
     const own_run *own = repair && c->loaded && c->own.kept && c->own.from == c->verified && c->own.to == tick ? &c->own : NULL;
+    purr_budget_begin(purr_memory_world_most());
     bool ok = world && (mirror ? !repair : g->client_state
         ? unpack_client_state(g, world, repair && c->loaded ? world_at(c, c->verified) : NULL, own,
             purr_player_from_index(c->player), c->verified, c->snapshot, c->snapshot_size, &destroyed, &destroyed_count, &journal,
             c->taken_world, c->taken_bytes, c->taken_size, &kept_bytes, &kept_size,
             c->repair_candidate, c->repair_candidate_size, &by_changes)
         : g->unpack_delta(world, base, c->snapshot, c->snapshot_size));
+    const bool refused = purr_budget_end() && !ok;
     for (uint32_t at = 0; ok && repair && at < journal.size;) {
         const purr_heard *heard = (const purr_heard *)(journal.bytes + at);
         at += heard->size;
@@ -9604,6 +9688,10 @@ static void load_snapshot(purr_client *c)
         free(world);
         free(destroyed);
         purr_event_log_free(&journal);
+        if (refused) {
+            refuse_world(c);
+            return;
+        }
         if (against_own && c->repair_tick) {
             // Two sums can be the same of what isn't (once in 65,536): the same repair, made against nothing of its own
             c->own_refused = c->verified + 1u;
