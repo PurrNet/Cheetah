@@ -95,7 +95,7 @@ public class Makes : SimulatedIdentity
     {
         if (smokeEffect == null) return; // expect: PCS0523
         var fx = Instantiate(smokeEffect, transform.position, Quaternion.identity);
-        fx.transform.localScale = Vector3.one * 2;
+        fx.transform.SetParent(transform);
     }
 
     // ...one of Unity's components: the `return` is told as one on anything Unity answers, with the `if` to write

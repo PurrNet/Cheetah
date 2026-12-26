@@ -1444,6 +1444,9 @@ namespace PurrNet.Cheetah.CSharp
             var m = f.Model;
             foreach (var target in Writes(line.Node is StatementSyntax ? line.Node : line.Node.Parent))
             {
+                // (what a line written both ways makes is Unity's object in its shown half: Identity.Effects)
+                if (line.Run?.Either != null && IsEitherMade(target, m))
+                    continue;
                 var place = SimulationPlace(target, f, line);
                 if (place == null)
                     continue;

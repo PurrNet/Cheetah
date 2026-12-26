@@ -51,8 +51,8 @@ one where all of these hold:
   `GameObject` or one of Unity's components (`ParticleSystem`, `AudioSource`, `Light`, a plain `MonoBehaviour` of
   yours): `public GameObject hitEffect;`, `public ParticleSystem muzzleFlash;`.
 - **What it makes is asked only Unity's things**: nothing at all (`Instantiate(hitEffect, transform.position,
-  Quaternion.identity);`), or Unity's on the lines after, in a local: `fx.transform.localScale = ...`,
-  `fx.transform.SetParent(...)`, `Destroy(fx, 2f)`, `fx.GetComponent<ParticleSystem>().Play()`,
+  Quaternion.identity);`), or Unity's on the lines after, in a local: `fx.transform.SetParent(...)`,
+  `Destroy(fx, 2f)`, `fx.GetComponent<ParticleSystem>().Play()`,
   `Instantiate(shotSound, transform).Play()`. Those lines play with it.
 - **No other line of your simulated code names the field**, except a test that it is set:
   `if (hitEffect != null) Instantiate(hitEffect, ...);`.
@@ -94,6 +94,7 @@ Inspector still decides:
   (`Instantiate(shot, transform)`);
 - `Destroy` of it, now or after a time, on the lines right after it (`Destroy(made, 1f);`) or around it
   (`Destroy(Instantiate(shot, p, r), 1f);`);
+- its place set on those lines (`made.transform.position = ...`, its `rotation` or its `localScale`);
 - a test that the field is set, anywhere (`if (shot == null) return;`).
 
 It costs the match one comparison where the line runs, and the field's prefab in the entity, as a spawner's.
@@ -105,7 +106,7 @@ It costs the match one comparison where the line runs, and the field's prefab in
   made under another object's Transform (`Instantiate(crate, hold)`); the field named by another line
   (`other = shot;`); or a class that isn't `partial` (an effect needs the part the package writes).
 - **An effect**: a field typed by one of Unity's components (`public ParticleSystem shot;`), or what is made asked
-  Unity's things (`made.transform.localScale = ...`, `made.GetComponent<ParticleSystem>().Play()`).
+  Unity's things (`made.transform.SetParent(...)`, `made.GetComponent<ParticleSystem>().Play()`).
 
 The build checks what you set in the Inspector against what the code makes: an effect's field set to a prefab with a
 simulated class (or to one of the scene's simulated objects) is an error that says which object, which field and the

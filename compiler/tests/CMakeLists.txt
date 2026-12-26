@@ -3524,7 +3524,8 @@ endforeach()
 # an Invoke kept; identity-active-enabled: a script's `enabled`, its Update left out while it is off and its object's
 # other scripts not, OnDisable and OnEnable as it is turned, a script saved off woken and started as it is enabled;
 # identity-active-helpers: turned through an extension method, `?.` and methods of the scripts' own;
-# identity-active-fields: turned through plain GameObject fields, lists of them and a helper),
+# identity-active-fields: turned through plain GameObject fields, lists of them and a helper;
+# identity-object-uses: such fields set, picked, kept in a local or a struct, found in a loop, asked and moved),
 # and LateUpdate after every Update and FixedUpdate of the tick (identity-late: a follower reads this tick's place, a
 # clamp holds after the move, each stamped after every Update),
 # and a UnityEvent's listeners added by simulated scripts and lambdas subscribed to C# events, each with what it keeps
@@ -3553,7 +3554,7 @@ foreach(name IN ITEMS identity_messages identity_clock identity_coroutines ident
         identity_joins identity_tested identity_getters identity_stops identity_chains identity_linq_entities identity_lists
         identity_small identity_small_unity identity_coroutine_reach identity_found_waits identity_meets
         identity_other_coroutines identity_inherit_messages identity_other_stops identity_active identity_active_messages
-        identity_active_enabled identity_active_helpers identity_active_fields identity_events identity_events_turned identity_events_unity identity_events_lambdas identity_events_inspector identity_code_fields identity_code_lists identity_late identity_reach_others identity_reach_inline identity_given
+        identity_active_enabled identity_active_helpers identity_active_fields identity_object_uses identity_events identity_events_turned identity_events_unity identity_events_lambdas identity_events_inspector identity_code_fields identity_code_lists identity_late identity_reach_others identity_reach_inline identity_given
         identity_collection_properties identity_reach_properties identity_handed_entity identity_loop_edits identity_effects
         identity_effects_invoked identity_time_scale)
     string(REPLACE "_" "-" folder "${name}")

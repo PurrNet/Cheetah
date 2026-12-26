@@ -122,8 +122,28 @@ public class Fuse : SimulatedIdentity
 }
 ```
 
-The object can be a `GameObject` or its simulated class (`public Lamp lamp;`), in a field and as a helper's parameter. A
-parameter that can be any `Component` or `MonoBehaviour` is refused (PCS0510). So is a helper that also uses what only
+The object can be a `GameObject`, a `Transform` or its simulated class (`public Lamp lamp;`), in a field, a local, a struct
+of yours and as a helper's parameter. You can set one to another, pick one of two, look for one in a list, move it and ask
+whether it is on, as in Unity:
+
+```csharp
+public class Rack : SimulatedIdentity
+{
+    public GameObject up, down;
+    public GameObject shown;
+    public bool raised;
+
+    [Simulate]
+    void OnTick()
+    {
+        shown = raised ? up : down;
+        if (shown == null || shown.activeSelf) return;
+        shown.SetActive(true);
+    }
+}
+```
+
+A parameter that can be any `Component` or `MonoBehaviour` is refused (PCS0510). So is a helper that also uses what only
 Unity has, such as a `Renderer`: put that in a method of its own and call it in a `View`.
 
 While an object is off:
@@ -405,8 +425,12 @@ the next frame.
 A `SetActive` in your simulated code outside a `View` makes what is in the field the match's, a UI panel too: it is then
 off or on for every player. For a panel only one player should see, use a `View`.
 
-What else a line asks of a field (its `Renderer`, its `AudioSource`) is Unity's, and in a simulated method it goes in a
-`View` (PCS0548).
+The same goes for a field your simulated code sets to one of the match's objects, moves, or sets the `layer` or `tag` of.
+One it only asks `activeSelf` of, while a `View` or a plain script turns it, stays Unity's: each machine may have its own
+answer, so the match can't use it.
+
+What else a line asks of a field (its `Renderer`, its `AudioSource`, its `name`) is Unity's, and in a simulated method it
+goes in a `View` (PCS0548).
 
 ## Not yet
 

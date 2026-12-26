@@ -152,6 +152,12 @@ namespace PurrNet.Cheetah.CSharp
                     return found;
                 }
             }
+            // (the one of two a line turns, `(raised ? up : down).SetActive(true)`, is a local the lowering named: Identity.Active)
+            if (Regex.IsMatch(name, @"^turned\d*$") && here.OfType<MemberAccessExpressionSyntax>().FirstOrDefault(e => e.Name.Identifier.ValueText == "SetActive") is MemberAccessExpressionSyntax turns)
+            {
+                named = true;
+                return turns.Expression;
+            }
             var of = Regex.Match(name, @"^(.+)\.GetComponent<\w+>\(\)$");
             return of.Success && At(root, text, line, of.Groups[1].Value, out _) is SyntaxNode asked ? asked : here.FirstOrDefault() ?? (SyntaxNode)token.Parent;
         }

@@ -249,7 +249,7 @@ namespace PurrNet.Cheetah.CSharp
                 {
                     if (name.Identifier.ValueText != local.Name || !Same(m.GetSymbolInfo(name).Symbol, local))
                         continue;
-                    if (Destroyed(name, m))
+                    if (Destroyed(name, m) || Placed(name, m))
                         destroys.Add(name.AncestorsAndSelf().OfType<StatementSyntax>().First());
                     else if (UnityAlone(name, m))
                         unity = true;
@@ -266,7 +266,8 @@ namespace PurrNet.Cheetah.CSharp
                     if (after.Count == destroys.Count && after.All(destroys.Contains) && destroys.Distinct().Count() == destroys.Count)
                         statements = new List<StatementSyntax> { statement }.Concat(after).ToList();
                 }
-                return MadeUse.Both;
+                // (placed by a line further on, it is an effect's, as anything else Unity's is)
+                return statements == null && destroys.Any(line => line is ExpressionStatementSyntax { Expression: AssignmentExpressionSyntax }) ? MadeUse.Unity : MadeUse.Both;
             }
             if (Destroyed(made, m))
             {
@@ -287,6 +288,17 @@ namespace PurrNet.Cheetah.CSharp
             return Up(at) is ArgumentSyntax argument && argument.Parent is ArgumentListSyntax list && list.Arguments[0] == argument && list.Parent is InvocationExpressionSyntax destroy
                 && m.GetSymbolInfo(destroy).Symbol is IMethodSymbol d && d.Name == "Destroy" && d.IsStatic && IsUnity(d.ContainingType) && d.ContainingType.Name == "Object"
                 && Up(destroy) is ExpressionStatementSyntax;
+        }
+
+        // The place of what was made set, a statement of its own: `made.transform.position = muzzle;`, its `rotation` or
+        // its `localScale`.
+        static bool Placed(ExpressionSyntax value, CachedModel m)
+        {
+            if (Up(value) is MemberAccessExpressionSyntax through && Strip(through.Expression) == value && through.Name.Identifier.ValueText == "transform")
+                value = through;
+            return Up(value) is MemberAccessExpressionSyntax place && Strip(place.Expression) == value && place.Name.Identifier.ValueText is "position" or "rotation" or "localScale"
+                && m.GetSymbolInfo(place).Symbol is IPropertySymbol p && p.ContainingType.Name == "Transform" && IsUnity(p.ContainingType)
+                && Up(place) is AssignmentExpressionSyntax set && set.IsKind(SyntaxKind.SimpleAssignmentExpression) && Strip(set.Left) == place && set.Parent is ExpressionStatementSyntax;
         }
 
         // Whether an `Instantiate`'s other arguments are ones both ways take: a place and a rotation, and as the
@@ -397,7 +409,13 @@ namespace PurrNet.Cheetah.CSharp
                 return false;
             if (call.ArgumentList.Arguments[0].Under<InvocationExpressionSyntax>().Any(eitherCalls.Contains))
                 return true;
-            var e = Strip(call.ArgumentList.Arguments[0].Expression);
+            return IsEitherMade(call.ArgumentList.Arguments[0].Expression, m);
+        }
+
+        // What such a line made, or something of it: `made`, `made.gameObject`, `made.transform.position`
+        bool IsEitherMade(ExpressionSyntax value, CachedModel m)
+        {
+            var e = Strip(value);
             while (e is MemberAccessExpressionSyntax access)
                 e = Strip(access.Expression);
             return m.GetSymbolInfo(e).Symbol is ILocalSymbol local && eitherLocals.Contains(local);
@@ -425,8 +443,13 @@ namespace PurrNet.Cheetah.CSharp
             eitherWriting = true;
             try
             {
-                foreach (var statement in either.Statements)
-                    Statement(statement, depth + 1);
+                for (int i = 0; i < either.Statements.Count; i++)
+                {
+                    if (Made(either.Statements, i, depth + 1) is int written && written > 0)
+                        i += written - 1;
+                    else
+                        Statement(either.Statements[i], depth + 1);
+                }
             }
             finally
             {

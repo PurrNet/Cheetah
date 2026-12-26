@@ -1,7 +1,7 @@
 using PurrNet.Cheetah;
 using UnityEngine;
 
-// A GameObject the simulation's code only asks Unity's own of (whether it is on) is Unity's object, not an entity: a
+// A GameObject only a View turns, and the simulation's code asks whether it is on, is Unity's object, not an entity: a
 // line that only reaches it is written in `View(...)`, which the class needs `partial` for, and a line that would
 // hand the simulation what Unity answers is refused in the words of what was asked. (Its tag is the simulation's to
 // answer, and asking it makes the object the entity it is of: tests/identity-tags; its layer too.)
@@ -12,7 +12,7 @@ public class Panels : SimulatedIdentity // expect: PCS0540
     public int seen;
 
     [Simulate]
-    void Off() => View(() => panel.SetActive(false));
+    void Off() => View(() => { panel.SetActive(false); hearts[0].SetActive(false); });
 
     [Simulate]
     void On()

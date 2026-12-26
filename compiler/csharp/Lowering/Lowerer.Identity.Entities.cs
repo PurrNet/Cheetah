@@ -700,6 +700,9 @@ namespace PurrNet.Cheetah.CSharp
         // Instantiate set is what the entity is made with. Gives how many statements it wrote, or 0.
         int Made(IReadOnlyList<StatementSyntax> statements, int at, int depth)
         {
+            // (a line written both ways is written there, with what is set of it: Identity.Effects, EitherStatement)
+            if (IsEitherLine(statements[at]))
+                return 0;
             int count = SpawnSets(statements, at, out var spawn, out var named, out var sets, out var aliases, out _);
             if (count == 0)
                 return 0;

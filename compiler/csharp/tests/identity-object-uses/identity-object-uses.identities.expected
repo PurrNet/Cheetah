@@ -1,0 +1,46 @@
+{ "version": 1, "assembly": "Game",
+  "identities": [
+    { "name": "Keeper", "class": "Keeper", "file": "Keeper.cs", "line": 5, "transform": true,
+      "fields": [
+        { "name": "first", "key": "first", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "second", "key": "second", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "held", "key": "held", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "marked", "key": "marked", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "row", "key": "row", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "all", "key": "all", "kind": "state", "serialized": true, "shape": 2 },
+        { "name": "shot", "key": "shot", "kind": "prefab", "serialized": true, "spawned": { "file": "Keeper.cs", "line": 66 }, "either": true, "shape": 3 },
+        { "name": "ticks", "key": "ticks", "kind": "state", "serialized": true, "shape": 4 },
+        { "name": "on", "key": "on", "kind": "state", "serialized": true, "shape": 4 },
+        { "name": "reach", "key": "reach", "kind": "state", "serialized": true, "shape": 5 }
+      ],
+      "requires": [],
+      "methods": [{ "purr": "Keeper_Tick", "method": "Tick", "kind": "simulate", "line": 17 }],
+      "commands": [],
+      "shown": [
+        { "timing": "once", "method": "Fire", "line": 66, "lines": 3, "event": "PurrShown_Game_float3", "id": 1105311491, "plays": "Purr__Once0", "values": [{ "name": "transform.position", "type": "float3" }], "reads": [] }
+      ] },
+    { "name": "Lamp", "class": "Lamp", "file": "Lamp.cs", "line": 4, "transform": false,
+      "fields": [
+        { "name": "lit", "key": "lit", "kind": "state", "serialized": true, "shape": 4 }
+      ],
+      "requires": [],
+      "movesTransform": true,
+      "methods": [{ "purr": "Lamp_Glow", "method": "Glow", "kind": "simulate", "line": 9 }],
+      "commands": [] }
+  ],
+  "shapes": [
+    { "form": "entity", "type": "Entity" },
+    { "form": "struct", "type": "Row", "fields": [{ "name": "shown", "key": "shown", "shape": 0 }, { "name": "at", "key": "at", "shape": 0 }] },
+    { "form": "list", "type": "List<Entity>", "element": 0 },
+    { "form": "prefab", "type": "Prefab" },
+    { "form": "number", "type": "int" },
+    { "form": "number", "type": "float" }
+  ],
+  "enums": [],
+  "active": true,
+  "scalesSet": true,
+  "movesTransforms": true,
+  "movesHeld": true,
+  "classes": [
+    { "name": "Game", "class": "Game", "file": "Game.cs", "line": 22, "methods": [{ "purr": "Game_Setup", "method": "Setup", "kind": "on", "line": 25 }], "commands": [] }
+  ] }

@@ -7,7 +7,7 @@ public partial class Lamp : SimulatedIdentity
     public Lamp other;
     public Dimmer dimmer;
     public Light bulb;
-    public GameObject panel, target; // no simulated line turns either: Unity's own
+    public GameObject panel, target; // only a view turns either: Unity's own
 
     void Off() => gameObject.SetActive(false);
     [Command, WithOwnership] void TurnOff() => Off();
@@ -34,6 +34,7 @@ public partial class Lamp : SimulatedIdentity
     void Shows()
     {
         Turns.Show(panel, hp > 0);
+        target.SetActive(hp > 0);
         if (hp < 0) TurnOff();
     }
 

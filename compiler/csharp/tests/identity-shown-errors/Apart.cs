@@ -27,7 +27,7 @@ public partial class Apart : SimulatedIdentity
         if (burst != null) // expect: PCS0548
         {
             var made = Instantiate(burst, transform.position, Quaternion.identity);
-            made.transform.localScale = Vector3.one * bumps;
+            made.GetComponent<ParticleSystem>().Play();
             Destroy(made, 1f);
         }
     }

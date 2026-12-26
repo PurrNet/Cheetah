@@ -1,0 +1,162 @@
+settings
+{
+    title = "Object uses";
+    tickRate = 30;
+    maxPlayers = 1;
+}
+
+scene Main { }
+
+event(EarlySpawned) Game_Setup(with Main)
+{
+    var first = Spawn(Lamp, Transform { localPosition = float3(5, 0, 0) });
+    var second = Spawn(Lamp, Transform { localPosition = float3(2, 0, 0) });
+    var third = Spawn(Lamp, Transform { localPosition = float3(9, 0, 0) });
+    var fourth = Spawn(Lamp, Transform { localPosition = float3(7, 0, 0) });
+    Spawn(Keeper { first = first, second = second, marked = third, row = Row { shown = fourth, at = fourth }, all = [first, second, third] }, Transform);
+}
+
+component Keeper
+{
+    Entity first;
+    Entity second;
+    Entity held;
+    Entity marked;
+    Row row;
+    List<Entity> all;
+    Prefab shot;
+    int ticks;
+    int on;
+    float reach;
+}
+
+[Tick]
+system Keeper_Tick(Transform transform, mut Keeper keeper, mut World world, without UnityEngine.Inactive)
+{
+    keeper.ticks += 1;
+    if (!world.Has<UnityEngine.InactiveSelf>(Entity<UnityEngine.InactiveSelf>(keeper.first))) keeper.on += 1;
+    if (keeper.ticks == 1) keeper.held = keeper.first;
+    if (keeper.ticks == 2)
+    {
+        var turned = keeper.ticks > 1 ? keeper.second : keeper.first;
+        turned.Add(UnityEngine.InactiveSelf, UnityEngine.Inactive);
+    }
+    if (keeper.ticks == 3) keeper.held = keeper.marked;
+    if (keeper.ticks == 4)
+    {
+        var it = keeper.held;
+        it.Add(UnityEngine.InactiveSelf, UnityEngine.Inactive);
+    }
+    if (keeper.ticks == 5)
+    {
+        keeper.row.shown.Add(UnityEngine.InactiveSelf, UnityEngine.Inactive);
+    }
+    if (keeper.ticks == 6)
+    {
+        if (world.Has<UnityEngine.InactiveSelf>(Entity<UnityEngine.InactiveSelf>(Keeper_Nearest()))) Keeper_Nearest().Remove(UnityEngine.InactiveSelf, UnityEngine.Inactive, UnityEngine.Unawoken); else Keeper_Nearest().Add(UnityEngine.InactiveSelf, UnityEngine.Inactive);
+    }
+    if (keeper.ticks == 7) keeper.held = default;
+    if (keeper.ticks == 8) Keeper_Move();
+    if (keeper.ticks == 9) Keeper_Last();
+    if (keeper.ticks == 10 && keeper.shot != default) Keeper_Fire();
+}
+
+component Lamp
+{
+    int lit;
+}
+
+[Tick]
+system Lamp_Glow(mut Lamp lamp, without UnityEngine.Inactive)
+{
+    lamp.lit += 1;
+}
+
+struct Row
+{
+    Entity shown;
+    Entity at;
+}
+
+Entity Keeper_Nearest() given (Keeper keeper, World world)
+{
+    mut Entity best = default;
+    mut float least = 100;
+    foreach (var each in keeper.all)
+    {
+        float far = world.LocalToWorld(each).c3.xyz.x;
+        if (far >= least) continue;
+        least = far;
+        best = each;
+    }
+    return best;
+}
+
+void Keeper_Move() given (mut Keeper keeper, mut World world)
+{
+    mut var place = keeper.first;
+    world.Edit<Transform>(place, placeTransform)
+    {
+        placeTransform.position = float3(1, 2, 3);
+    }
+    keeper.reach = world.LocalToWorld(keeper.row.at).c3.xyz.x;
+}
+
+void Keeper_Last() given (mut Keeper keeper)
+{
+    mut Entity last = default;
+    foreach (var each in keeper.all) last = each;
+    keeper.held = last;
+    last.Remove(UnityEngine.InactiveSelf, UnityEngine.Inactive, UnityEngine.Unawoken);
+}
+
+void Keeper_Fire() given (Transform transform, Keeper keeper, Entity self)
+{
+    if (keeper.shot == UnityEngine.Effect)
+    {
+        Send(PurrShown_Game_float3 { self = self, line = 1105311491, a0 = transform.position });
+    }
+    else
+    {
+        mut var made = Spawn(keeper.shot, Transform { localPosition = transform.position, localRotation = quaternion.identity, localScale = float3(1, 1, 1) * 2 });
+        Send(UnityDestroyAfter { entity = made, seconds = 1.0 });
+    }
+}
+
+// Unity's Destroy(object, seconds): the entity is destroyed once the match's time has passed, whoever asked
+event UnityDestroyAfter
+{
+    Entity entity;
+    float seconds;
+}
+
+async event(UnityDestroyAfter after) UnityDestroyLater()
+{
+    if (after.seconds > 0) await Wait.Seconds(after.seconds);
+    after.entity.Destroy();
+}
+
+[Shown]
+event PurrShown_Game_float3
+{
+    Entity self;
+    int line;
+    float3 a0;
+}
+
+// Unity's objects that are off: an entity has InactiveSelf while `activeSelf` is false, and Inactive while
+// `activeInHierarchy` is (what Unity runs no method of); Unawoken while it was never on (Unity sent it no
+// Awake). A turn sends it Enabling or Disabling where Unity's messages hear them
+namespace UnityEngine
+{
+    [Sparse] component InactiveSelf { }
+    component Inactive { }
+    [Sparse] component Unawoken { }
+}
+
+// The prefab Unity's bake writes in a field the Inspector decides where it holds none of the simulation's objects
+// (an effect, which each machine shows): no line makes it
+namespace UnityEngine
+{
+    prefab Effect { }
+}

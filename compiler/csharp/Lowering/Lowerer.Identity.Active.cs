@@ -196,8 +196,8 @@ namespace PurrNet.Cheetah.CSharp
             var given = call.ArgumentList.Arguments[0].Expression;
             var known = model.GetConstantValue(given);
             bool? on = known.HasValue && known.Value is bool b ? b : (bool?)null;
-            // An entity worked out by code (a call's) is worked out once
-            if ((on != false && EnablingHeard || on != true && DisablingHeard || childrenTurn) && !IsPath(entity))
+            // An entity worked out by code (a call's) is worked out once, and so is one of two (`(raised ? up : down).SetActive(true)`)
+            if ((on != false && EnablingHeard || on != true && DisablingHeard || childrenTurn || Strip(ReceiverOf(call)) is ConditionalExpressionSyntax) && !IsPath(entity))
             {
                 string local = FreshLocal(call, "turned");
                 code.Taken.Add(local);
