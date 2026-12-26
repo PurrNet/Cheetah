@@ -215,7 +215,7 @@ namespace MatchTransportTests
             yield return Menu.Load(found => again = found);
             Assert.AreSame(menu, again, "the scene's new menu went, and the first is the one there is");
             yield return null; // Destroyed at the end of its frame
-            Assert.AreEqual(1, UnityEngine.Object.FindObjectsByType<HostJoinMenu>(FindObjectsInactive.Include, FindObjectsSortMode.None).Length);
+            Assert.AreEqual(1, SceneObjects.All<HostJoinMenu>(true).Length);
             Assert.AreEqual("K7QF2M", again.address.text);
             yield return Until(() => menu.status.text == "Playing alone.", 15, "its line to go on");
             Assert.IsFalse(menu.invite.gameObject.activeSelf, "nothing to invite anyone to");

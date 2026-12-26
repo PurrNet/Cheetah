@@ -320,7 +320,7 @@ namespace Yard.Tests
             float ItsHit() => its.GetGroundHit(out var hit) ? hit.force : 0;
             double rpm = Least(() => wheel.rpm), pose = Least(Posed), ground = Least(Hit);
             // ...and what a frame costs for each Wheel Mesh, with nothing moved since the last
-            var meshes = Object.FindObjectsByType<PurrWheelCollider>(FindObjectsSortMode.None).Count(w => w.wheelMesh != null);
+            var meshes = SceneObjects.All<PurrWheelCollider>().Count(w => w.wheelMesh != null);
             Assert.Greater(meshes, 0, "the scene's cars have Wheel Meshes");
             var shown = Least(() =>
             {

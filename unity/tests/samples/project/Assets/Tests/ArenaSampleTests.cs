@@ -11,6 +11,16 @@ public class ArenaSampleTests
     PurrRunner runner;
     string held;
 
+    // Unity's search in no order, by the call the editor has: from Unity 6000.5 on the one with a sort mode is obsolete
+    static T[] All<T>() where T : Object
+    {
+#if UNITY_6000_5_OR_NEWER
+        return Object.FindObjectsByType<T>();
+#else
+        return Object.FindObjectsByType<T>(FindObjectsSortMode.None);
+#endif
+    }
+
     void Press(ref PurrEmbedInput input)
     {
         if (held != null) input.Hold(held);
@@ -40,7 +50,7 @@ public class ArenaSampleTests
         while (true)
         {
             Assert.Less(Time.realtimeSinceStartup, until, "a player was made for the host");
-            foreach (var p in Object.FindObjectsByType<Player>(FindObjectsSortMode.None))
+            foreach (var p in All<Player>())
                 if (p.isOwner) { found(p); yield break; }
             yield return null;
         }
@@ -53,7 +63,7 @@ public class ArenaSampleTests
         yield return Open("Arena");
         Player me = null;
         yield return Mine(p => me = p);
-        var drawn = new System.Collections.Generic.List<Renderer>(Object.FindObjectsByType<Renderer>(FindObjectsSortMode.None));
+        var drawn = new System.Collections.Generic.List<Renderer>(All<Renderer>());
         drawn.AddRange(me.projectilePrefab.GetComponentsInChildren<Renderer>(true));
         drawn.AddRange(me.projectilePrefab.hitEffect.GetComponentsInChildren<Renderer>(true));
         Assert.Greater(drawn.Count, 12, "the arena, the player, a shot and its effect");
@@ -89,10 +99,10 @@ public class ArenaSampleTests
         held = "space";
         yield return new WaitForSeconds(1);
         held = null;
-        var shots = Object.FindObjectsByType<Projectile>(FindObjectsSortMode.None).Length;
+        var shots = All<Projectile>().Length;
         Assert.That(shots, Is.InRange(3, 4), "a shot every 0.3 s while Space is held");
         yield return new WaitForSeconds(2.5f);
-        Assert.AreEqual(0, Object.FindObjectsByType<Projectile>(FindObjectsSortMode.None).Length, "the wall or the time ended them");
+        Assert.AreEqual(0, All<Projectile>().Length, "the wall or the time ended them");
     }
 
     [UnityTest]
@@ -102,7 +112,7 @@ public class ArenaSampleTests
         Player me = null;
         yield return Mine(p => me = p);
         Player target = null;
-        foreach (var p in Object.FindObjectsByType<Player>(FindObjectsSortMode.None))
+        foreach (var p in All<Player>())
             if (p != me) target = p;
         Assert.IsNotNull(target, "the target");
         // Where the scene has it: the match starts with the scene the test loaded, never the build's first scene alone

@@ -20,9 +20,15 @@ public class Hud : MonoBehaviour
         join.onClick.AddListener(() => Session.Join(code.text));
     }
 
+#if UNITY_6000_5_OR_NEWER // (which has the search with no sort mode, and says the one with it is obsolete)
+    static Shover[] Players => FindObjectsByType<Shover>();
+#else
+    static Shover[] Players => FindObjectsByType<Shover>(FindObjectsSortMode.None);
+#endif
+
     static Shover Mine()
     {
-        foreach (var p in FindObjectsByType<Shover>(FindObjectsSortMode.None))
+        foreach (var p in Players)
             if (p.isOwner) return p;
         return null;
     }
@@ -30,7 +36,7 @@ public class Hud : MonoBehaviour
     void Update()
     {
         var text = "";
-        foreach (var p in FindObjectsByType<Shover>(FindObjectsSortMode.None))
+        foreach (var p in Players)
             text += $"Player {p.player}: {p.coins}{(p.ready ? " ready" : "")}\n";
         scores.text = text;
         line.text = round.state switch

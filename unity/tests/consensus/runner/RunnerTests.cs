@@ -101,7 +101,11 @@ public class RunnerTests
     internal static string Playing()
     {
         var names = new System.Collections.Generic.SortedSet<string>();
+#if UNITY_6000_5_OR_NEWER // (which has the search with no sort mode, and says the one with it is obsolete)
+        foreach (var one in Object.FindObjectsByType<Placed>())
+#else
         foreach (var one in Object.FindObjectsByType<Placed>(FindObjectsSortMode.None))
+#endif
             if (one.ticks > 0) names.Add(one.gameObject.scene.name);
         return string.Join(", ", names);
     }

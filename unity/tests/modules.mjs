@@ -1,18 +1,20 @@
 // The package compiled as in a project without one of Unity's own modules it can do without (Physics, Physics 2D,
-// Vehicles, Terrain, Terrain Physics, Animation): a project takes them out in the Package Manager, and the package has to compile
+// Vehicles, Terrain, Terrain Physics, Animation, and Unity 7's UI Toolkit Controls): a project takes them out in the Package Manager, and the package has to compile
 // there still. The modules are those the package's .asmdef files have a define for (`versionDefines`). The editor
-// keeps the command it compiled each assembly with (Library/Bee/artifacts/*.dag/<assembly>.rsp); its own compiler is
+// keeps the command it compiled each assembly with (Library/Bee/artifacts/*.dag/<assembly>.rsp, and on Unity 7 what the
+// command is made of: compiler.mjs); its own compiler is
 // given those again with a module's reference and define taken out, into a folder of the run's own.
 
 import { spawn } from "node:child_process";
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { cpus } from "node:os";
-import { join } from "node:path";
-import { editorData } from "./batch.mjs";
+import { basename, join } from "node:path";
+import { builtIn } from "./batch.mjs";
+import { csharpCompiler, msbuildCommand, msbuildRecords } from "./compiler.mjs";
 
 // What goes with a module where it isn't installed: the modules that require it, by their DLLs' names
 const with_ = { physics: ["Vehicles", "TerrainPhysics", "Cloth"], physics2d: ["Tilemap"], terrain: ["TerrainPhysics"] };
-const dlls = { physics: "Physics", physics2d: "Physics2D", vehicles: "Vehicles", terrain: "Terrain", terrainphysics: "TerrainPhysics", animation: "Animation" };
+const dlls = { physics: "Physics", physics2d: "Physics2D", vehicles: "Vehicles", terrain: "Terrain", terrainphysics: "TerrainPhysics", animation: "Animation", uielementscontrols: "UIElementsControls" };
 
 // The .asmdef files under a folder, by their assembly's name
 function assemblies(folder, found = new Map()) {
@@ -39,15 +41,25 @@ export async function withoutModules(editor, copy, packageFolder, work) {
             if (existsSync(file)) commands.push({ dag, name, text: readFileSync(file, "utf8").replace(/^\uFEFF/, "") });
         }
     }
+    // Unity 7's, written as Bee's are, so the rest is the same for both
+    for (const { name: dag, assemblies: all } of msbuildRecords(copy)) {
+        const at = (name) => `Library/Bee/artifacts/${dag}/${name}`;
+        const recorded = new Set(all.map((assembly) => assembly.name)); // Not the post-processor's, which has a build of its own
+        const reference = (path) => {
+            const name = basename(path.replaceAll("\\", "/"), ".dll");
+            return defines.has(name) && recorded.has(name) ? `${at(name)}.ref.dll` : path;
+        };
+        for (const assembly of all) if (defines.has(assembly.name)) commands.push({ dag, name: assembly.name, text: msbuildCommand(copy, assembly, at(assembly.name), reference) });
+    }
     const prefix = "com.unity.modules.";
-    const modules = [...new Set([...defines.values()].flat().map((d) => d.name).filter((name) => name.startsWith(prefix)))].map((name) => name.slice(prefix.length));
+    const modules = [...new Set([...defines.values()].flat().map((d) => d.name).filter((name) => name.startsWith(prefix)))]
+        .filter((name) => builtIn(editor, name, null) !== null) // One of a newer Unity's is no module of this one
+        .map((name) => name.slice(prefix.length));
     const unknown = modules.filter((m) => !dlls[m]);
     if (unknown.length) return { compiled: 0, failed: [`the package has a define for ${unknown.join(", ")}, which unity/tests/modules.mjs doesn't know: add its DLL's name to \`dlls\` there`] };
-    if (!commands.length) return { compiled: 0, failed: [`the project has no kept compiler command of the package's under ${artifacts}: build it first`] };
+    if (!commands.length) return { compiled: 0, failed: [`the project has no kept compiler command of the package's under ${artifacts} or Library/MSBuild: build it first`] };
 
-    const data = editorData(editor);
-    const dotnet = join(data, "NetCoreRuntime", process.platform === "win32" ? "dotnet.exe" : "dotnet");
-    const csc = join(data, "DotNetSdkRoslyn", "csc.dll");
+    const { dotnet, csc } = csharpCompiler(editor);
     const failed = [];
     let compiled = 0;
     async function without(taken) {

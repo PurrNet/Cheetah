@@ -29,7 +29,11 @@ public sealed class OnlinePlayer : MonoBehaviour
     }
 
     // The players' bodies in this machine's match, of whichever game was built
+#if UNITY_6000_5_OR_NEWER // (which has the search with no sort mode, and says the one with it is obsolete)
+    static SimulatedIdentity[] Bodies => FindObjectsByType<SimulatedIdentity>().Where(b => b is Mover || b is Arena.Player).ToArray();
+#else
     static SimulatedIdentity[] Bodies => FindObjectsByType<SimulatedIdentity>(FindObjectsSortMode.None).Where(b => b is Mover || b is Arena.Player).ToArray();
+#endif
     static SimulatedIdentity Mine => Bodies.FirstOrDefault(b => b.isOwner);
     static SimulatedIdentity Theirs => Bodies.FirstOrDefault(b => !b.isOwner);
 

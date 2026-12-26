@@ -438,6 +438,7 @@ namespace PurrNet.Cheetah.Editor
         static FileStream Hold()
         {
             var unix = Path.DirectorySeparatorChar == '/';
+            var taken = !unix ? 32 : Application.platform == RuntimePlatform.OSXEditor ? 35 : 11; // ERROR_SHARING_VIOLATION, or EWOULDBLOCK
             for (var refused = 0; ;)
             {
                 FileStream file = null;
@@ -448,11 +449,12 @@ namespace PurrNet.Cheetah.Editor
                     if (!unix || flock(file.SafeFileHandle, Exclusive | WithoutWaiting) == 0) return file;
                     var error = Marshal.GetLastWin32Error();
                     // A file system with no locks refuses otherwise: it goes on without, as the folder's rename decides
-                    if (error != (Application.platform == RuntimePlatform.OSXEditor ? 35 : 11)) return file; // EWOULDBLOCK
+                    if (error != taken) return file;
                     file.Dispose();
                     refused = 0;
                 }
-                catch (IOException e) when (file == null && !unix && (e.HResult & 0xFFFF) == 32) // ERROR_SHARING_VIOLATION
+                // (Unity 7's .NET takes a shared flock(2) of its own as it opens a file, so there the open is refused too)
+                catch (IOException e) when (file == null && (e.HResult & 0xFFFF) == taken)
                 {
                     refused = 0;
                 }

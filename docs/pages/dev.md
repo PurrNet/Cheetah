@@ -296,6 +296,10 @@ with those commands, set `mode: "debug"` in the Cheetah plugin options for that 
 :::
 :::unity
 Play in the editor or tick **Development Build**. A normal player leaves out the console and the simulated dev commands.
+
+On Unity 7, the console also needs the built-in **UIElements Controls** module
+(`com.unity.modules.uielementscontrols`). Without it, Cheetah still compiles, but there is no console
+and Cheetah adds no buttons to the main toolbar.
 :::
 :::unreal
 Play in the editor has them. A packaged game leaves out the simulated dev commands and the `cheetah` lines, whatever its build
