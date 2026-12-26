@@ -967,7 +967,7 @@ public class Walker : SimulatedIdentity
     CharacterController controller;
     float fall;
     [On<Events.EarlySpawned>] void OnEarlySpawned() { controller = GetComponent<CharacterController>(); }
-    [Simulate, With<Owner>]
+    [Simulate]
     void OnTick()
     {
         if (controller.isGrounded && fall < 0) fall = -2;
@@ -1020,7 +1020,7 @@ public class Shooter : SimulatedIdentity
 {
     public bool hitAny;
 
-    [Simulate, With<Owner>]
+    [Simulate]
     void Fire()
     {
         if (!Input.GetKeyDown(KeyCode.F)) return;

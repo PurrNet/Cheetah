@@ -37,8 +37,8 @@ public class Player : SimulatedIdentity
         spawnPoint = transform.position;
     }
 
-    // Once a tick, on every machine, for the player who owns this object, with their keys
-    [Simulate, With<Owner>]
+    // Once a tick, on every machine, with the keys of the player who owns this object
+    [Simulate]
     void Control()
     {
         var move = new Vector3(Input.GetAxisRaw("Horizontal"), 0, Input.GetAxisRaw("Vertical"));
@@ -142,8 +142,8 @@ public partial class Player : SimulatedRigidBody3D
         SpawnPoint = Position;
     }
 
-    // Once a tick, on every machine, for the player who owns this node, with their keys
-    [Simulate, With<Owner>]
+    // Once a tick, on every machine, with the keys of the player who owns this node
+    [Simulate]
     void Control()
     {
         var move = Input.GetVector("move_left", "move_right", "move_forward", "move_back");
@@ -337,15 +337,15 @@ void AArenaPlayer::Control()
 :::
 
 :::unity
-- **`With<Owner>`** runs `Control` only for an object a player owns, with that player's keys: each machine
-  steers its own player, and the server runs everyone's.
+- **`Control` reads the keys of the player who owns the object**: each machine steers its own player, and the
+  server runs everyone's.
 - **`Input.GetKeyDown`** is one tick's press, however long the key is held.
 - **A simulated object is made with `Instantiate`**, and its values are set on the lines right after it.
 :::
 
 :::godot-csharp
-- **`With<Owner>`** runs `Control` only for a node a player owns, with that player's keys: each machine steers its own
-  player, and the server runs everyone's.
+- **`Control` reads the keys of the player who owns the node**: each machine steers its own player, and the server
+  runs everyone's.
 - **`Input.IsActionJustPressed`** is one tick's press, however long the key is held. The actions are the project's
   Input Map.
 - **A simulated node is made with `Instantiate<T>()` and `AddSibling`**, and its values are set on the lines between.

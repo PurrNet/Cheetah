@@ -137,9 +137,9 @@ public class Keyed : SimulatedIdentity
         if (Input.GetKey(KeyCode.J)) n++; // expect: PCS0510
     }
 
-    // Nothing says the object has an owner: the hint
+    // An object's own method reads its owner's input: nothing is said of it
     [Simulate]
-    void Unowned() // expect: PCS0935
+    void Unowned()
     {
         if (Input.GetKey(KeyCode.U)) n++;
         n += (int)Input.GetAxis("Vertical"); // expect: PCS0934

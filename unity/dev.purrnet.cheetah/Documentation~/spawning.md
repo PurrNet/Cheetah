@@ -82,7 +82,7 @@ public class GalleryGun : SimulatedIdentity
         // All eight are busy. Leave ammo and cooldown alone.
     }
 
-    [Simulate, With<Owner>]
+    [Simulate]
     void TickGun()
     {
         if (cooldown > 0) cooldown--;

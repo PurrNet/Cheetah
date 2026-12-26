@@ -40,7 +40,7 @@ public class Car : SimulatedIdentity
     public float motor = 1500, brakes = 3000, steering = 30;
     float turn;
 
-    [Simulate, With<Owner>]
+    [Simulate]
     void Drive()
     {
         float gas = Input.GetAxisRaw("Vertical") * motor;

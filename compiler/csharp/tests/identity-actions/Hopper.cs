@@ -25,7 +25,7 @@ public class Hopper : SimulatedIdentity
     }
 
     [Simulate]
-    void Steer() // expect: PCS0935
+    void Steer()
     {
         dir = move.ReadValue<Vector2>() * speed;
         if (jump.WasPressedThisFrame()) jumps++;

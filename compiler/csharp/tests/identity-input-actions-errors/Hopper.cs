@@ -24,7 +24,7 @@ public class Hopper : SimulatedIdentity
 
     // ...and read each tick
     [Simulate]
-    void Steer() // expect: PCS0935
+    void Steer()
     {
         dir = move.ReadValue<Vector2>();
         if (jump.WasPressedThisFrame()) jumps++;
@@ -37,7 +37,7 @@ public class Hopper : SimulatedIdentity
     [On<Events.Spawned>]
     void Wire(Events.Spawned e)
     {
-        fire.action.performed += context => jumps++; // expect: PCS0935
+        fire.action.performed += context => jumps++;
     }
 
     // PlayerInput's way (Send Messages): a method named after the action

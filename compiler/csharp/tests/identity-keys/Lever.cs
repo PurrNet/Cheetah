@@ -7,7 +7,7 @@ public class Lever : SimulatedIdentity
     public Door door;
     public int pulled;
 
-    [Simulate] public void OnTick()                                            // expect: PCS0935
+    [Simulate] public void OnTick()
     {
         if (door != null && Input.GetKey(door.useKey)) pulled++;
     }
