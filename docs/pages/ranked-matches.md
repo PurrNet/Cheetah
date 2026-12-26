@@ -7,7 +7,7 @@ In a ranked match, your own server says who plays and finds out who won. It make
 matchmaker put together, and each player joins with a **pass** of their own. When the match is over, your server runs it
 again from what the relay recorded. No player's machine is asked for the result, so none can lie about it.
 
-Your server never talks to the game while it's played, and purrnet.dev never runs your game's code.
+Your server never talks to the game while it's played.
 
 ## What you need
 
