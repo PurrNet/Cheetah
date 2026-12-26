@@ -205,8 +205,10 @@ namespace PurrNet.Cheetah.Unity
         // Every match of Main this machine starts of its own waits for the next purr_embed_frame or purr_embed_request, so
         // the other program can give its start an opening first (purr_embed_opening): the one the embed starts as it's
         // made (opened, with --host), the game's Session.Start() and purr_embed_request's start of Main, and one after a
-        // build that starts over; PurrEmbedStatus.start_held says one waits. A match joined, one from a checkpoint and
-        // one started in another scene don't wait, nor does any in a game with no command or whose Main is local.
+        // build that starts over; PurrEmbedStatus.start_held says one waits. So does a join with a pass (a match a
+        // studio's server made): whoever comes first opens that one's room, with the opening given. Another match joined, one
+        // from a checkpoint and one started in another scene don't wait, nor does any in a game with no command or whose Main
+        // is local.
         public byte startHeld;
         // What a developer does to make a build where library_dir has none, in the other program's words ("press Play or
         // use Project > Tools > Cheetah: Build"), said after "there's no build of the game in <library_dir> yet; "; NULL
@@ -296,7 +298,8 @@ namespace PurrNet.Cheetah.Unity
         public byte quit;
         // A start waits for its opening (PurrEmbedDesc.start_held): give it with purr_embed_opening before the next
         // purr_embed_frame or purr_embed_request, which start it. 1 for a match's start, and 2 for that of the Consensus
-        // room the match this machine runs is being opened in, a new match in the scenes this one has now
+        // room the match this machine runs is being opened in, or left for with a pass: a new match in the scenes this one
+        // has now
         public byte startHeld;
         // The match the session is in or last was, counted (purr_session_data_generation, wrapping): it changes as
         // another is started, joined, or taken over, so the other program tells a match that ended and another began
