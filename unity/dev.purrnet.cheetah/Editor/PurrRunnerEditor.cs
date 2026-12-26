@@ -180,7 +180,7 @@ namespace PurrNet.Cheetah.Editor
         // this one doesn't reference, and only an assembly that does reference it can have the setting
         static int GameTimeout()
         {
-            foreach (var assembly in AppDomain.CurrentDomain.GetAssemblies())
+            foreach (var assembly in PurrLoadedAssemblies.All)
             {
                 if (assembly.IsDynamic || !assembly.GetReferencedAssemblies().Any(one => one.Name == "PurrNet.Cheetah.Api")) continue;
                 foreach (var said in assembly.GetCustomAttributesData())

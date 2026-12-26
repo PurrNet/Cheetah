@@ -77,6 +77,9 @@ build's scene list (File > Build Profiles).
 
 ## The tests
 
+On Unity 6000.5 and newer, leave out `FindObjectsSortMode.None` in the code of this page: the form with it is
+deprecated there and gives a warning.
+
 ```csharp unity
 using System.Collections;
 using NUnit.Framework;

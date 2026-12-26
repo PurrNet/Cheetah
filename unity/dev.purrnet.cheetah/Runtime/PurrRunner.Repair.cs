@@ -114,7 +114,9 @@ namespace PurrNet.Cheetah.Unity
             {
                 foreach (var field in type.GetFields(BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly))
                 {
+#pragma warning disable SYSLIB0050 // [NonSerialized] is asked for, and nothing is serialized
                     if (field.IsInitOnly || field.IsNotSerialized || !field.IsPublic && !field.IsDefined(typeof(SerializeField), false)) continue;
+#pragma warning restore SYSLIB0050
                     if (!Names(field.FieldType)) continue;
                     var had = field.GetValue(mine);
                     var now = Rejoined(had, field.GetValue(theirs), field.FieldType, instance, paths, depth);
@@ -128,7 +130,9 @@ namespace PurrNet.Cheetah.Unity
         {
             if (type.IsArray) return type.GetArrayRank() == 1 && Names(type.GetElementType());
             if (type.IsGenericType && type.GetGenericTypeDefinition() == typeof(List<>)) return Names(type.GetGenericArguments()[0]);
+#pragma warning disable SYSLIB0050 // [Serializable] is asked for, and nothing is serialized
             return typeof(Object).IsAssignableFrom(type) || !type.IsPrimitive && !type.IsEnum && !type.IsPointer && type != typeof(string) && type.IsSerializable;
+#pragma warning restore SYSLIB0050
         }
 
         object Rejoined(object mine, object theirs, Type type, Transform instance, Dictionary<Transform, string> paths, int depth)

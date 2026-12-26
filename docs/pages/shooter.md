@@ -889,6 +889,11 @@ public:
 
 ## The HUD
 
+:::unity
+On Unity 6000.5 and newer, leave out `FindObjectsSortMode.None`: the form with it is deprecated there and
+gives a warning.
+:::
+
 ```csharp unity
 using UnityEngine;
 using UnityEngine.UI;

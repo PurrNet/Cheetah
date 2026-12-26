@@ -166,6 +166,9 @@ public class Spawner : SimulatedIdentity
 
 ## The HUD
 
+On Unity 6000.5 and newer, leave out `FindObjectsSortMode.None`: the form with it is deprecated there and
+gives a warning.
+
 ```csharp
 using UnityEngine;
 using UnityEngine.UI;

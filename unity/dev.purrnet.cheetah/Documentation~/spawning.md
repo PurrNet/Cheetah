@@ -243,6 +243,9 @@ In plain C#, find active Unity objects by their simulated class:
 var targets = UnityEngine.Object.FindObjectsByType<Target>(FindObjectsSortMode.None);
 ```
 
+On Unity 6000.5 and newer, leave out `FindObjectsSortMode.None`: the form with it is deprecated there and
+gives a warning.
+
 This searches the objects on this machine. In plain C#, `Match.FindAll<T>()` reads component structs such as
 `struct Bullet : IComponent`. Use `FindAll<Target>()` in simulated code to query the match.
 

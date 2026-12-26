@@ -679,7 +679,8 @@ public class Magnet : SimulatedIdentity
 - `FindObjectsByType<PurrRigidbody>(FindObjectsSortMode.None)` (and the older `FindObjectsOfType`) finds every body
   that isn't scenery, kinematic ones too, as Unity's does; `.Length` of it counts them without making a list, and
   `FindObjectOfType<PurrRigidbody>()` finds one. The search goes through every body each time: search once, as the
-  object is spawned, as above, rather than every tick.
+  object is spawned, as above, rather than every tick. On Unity 6000.5 and newer, leave out
+  `FindObjectsSortMode.None`: the form with it is deprecated there and gives a warning.
 - A body that is destroyed is `null` in the list, as in Unity.
 - A trigger can keep what is in it: `inside.Add(other.GetComponentInParent<PurrRigidbody>())` in `OnTriggerEnter`,
   `inside.Remove(other.GetComponentInParent<PurrRigidbody>())` in `OnTriggerExit`, and a `foreach` over `inside` in

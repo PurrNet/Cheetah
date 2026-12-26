@@ -130,7 +130,9 @@ namespace PurrNet.Cheetah.Editor
         // What Copy build times puts on the clipboard
         internal static string Text()
         {
+#pragma warning disable CS0618 // Unity 6000.0 has no other
             var assemblies = CompilationPipeline.GetAssemblies(AssembliesType.Editor);
+#pragma warning restore CS0618
             var own = assemblies.Where(a => a.sourceFiles.Any(f => f.StartsWith("Assets/", StringComparison.Ordinal))).ToList();
             var text = new StringBuilder();
             text.Append($"PurrNet Cheetah {UnityEditor.PackageManager.PackageInfo.FindForAssembly(typeof(PurrTimes).Assembly)?.version}, Unity {Application.unityVersion}, ");

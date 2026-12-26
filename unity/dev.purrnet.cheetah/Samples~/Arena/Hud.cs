@@ -55,7 +55,12 @@ namespace Arena
         {
             var text = "";
             health.text = "";
-            foreach (var p in FindObjectsByType<Player>(FindObjectsSortMode.None))
+#if UNITY_6000_5_OR_NEWER
+            var players = FindObjectsByType<Player>();
+#else
+            var players = FindObjectsByType<Player>(FindObjectsSortMode.None);
+#endif
+            foreach (var p in players)
             {
                 text += $"Player {p.color + 1}: {p.score}\n";
                 if (p.isOwner) health.text = $"You are player {p.color + 1}. Health: {p.health}";

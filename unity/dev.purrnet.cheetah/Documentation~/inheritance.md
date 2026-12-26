@@ -87,7 +87,8 @@ public class Collector : SimulatedIdentity
   override in its place.
 
 In plain C#, `UnityEngine.Object.FindObjectsByType<Pickup>(FindObjectsSortMode.None)` finds active Unity objects
-of the base class and its subclasses. In simulated code use `FindAll<Pickup>()`. A scene's field
+of the base class and its subclasses. On Unity 6000.5 and newer, leave out `FindObjectsSortMode.None`: the form with
+it is deprecated there and gives a warning. In simulated code use `FindAll<Pickup>()`. A scene's field
 typed by the base (`public Pickup next;`) takes an object of any class under it.
 
 ## Interfaces
