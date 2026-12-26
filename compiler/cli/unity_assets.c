@@ -2912,6 +2912,17 @@ static void flatten_list(expansion *x, node *n, const int slot, const char *path
     }
 }
 
+// Whether Unity saves a value of shape `s` as a reference ({fileID, guid}), which an instance's change of it has in its
+// objectReference, its value empty
+static bool reference_shape(const map_shape *s)
+{
+    static const char *const forms[] = {"entity", "prefab", "data", "effect", "material2d"};
+    for (size_t i = 0; i < sizeof forms / sizeof forms[0]; i++) {
+        if (strcmp(s->form, forms[i]) == 0) return true;
+    }
+    return false;
+}
+
 // What Unity serialized of a value of shape `s` at `path`, as paths (flatten's): an entity, a prefab, an asset of a
 // data type or a PhysicsMaterial2D anywhere in it as a reference of the component's own (component_reference), a struct
 // by its fields, a set by its list of items.
@@ -2923,8 +2934,7 @@ static void flatten_shaped(expansion *x, node *n, const int slot, const char *pa
         return;
     }
     char inner[512];
-    if (strcmp(s->form, "entity") == 0 || strcmp(s->form, "prefab") == 0 || strcmp(s->form, "data") == 0
-        || strcmp(s->form, "effect") == 0 || strcmp(s->form, "material2d") == 0) {
+    if (reference_shape(s)) {
         component_reference(x, n, slot, path, v);
     } else if (strcmp(s->form, "struct") == 0 && v->kind == YAML_MAP) {
         for (int i = 0; i < s->field_count; i++) {
@@ -3059,8 +3069,7 @@ static void apply_modification(expansion *x, const id_table *inner_ids, const ya
         }
         if (!known) return; // A field the component no longer has: left out
         const int slot = owned_slot(n, of);
-        if (s && (strcmp(s->form, "entity") == 0 || strcmp(s->form, "prefab") == 0 || strcmp(s->form, "effect") == 0
-                  || strcmp(s->form, "material2d") == 0)) {
+        if (s && reference_shape(s)) {
             component_reference(x, n, slot, now.s, yaml_get(m, "objectReference"));
         } else {
             set_flat(&n->owned[slot], now.s, value);

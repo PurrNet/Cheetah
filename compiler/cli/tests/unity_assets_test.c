@@ -4128,6 +4128,44 @@ PURR_TEST(unity_data_assets_are_rows)
     sys_remove_tree(PURR_UNITY_SCRATCH);
 }
 
+// A Prefab Variant's own values for the fields that name rows, alone and in a list, go over its prefab's, which has
+// neither; and a scene's instance of the variant has its own again: another asset in one, none in the other.
+PURR_TEST(unity_data_assets_set_by_a_variant)
+{
+    data_project("  pick: {fileID: 0}\n  shop:\n  - " ASSET_TO(11400000, GUID_BASIC) "\n", "");
+#define SHOP_INSTANCE(id, changes, prefab) \
+    "--- !u!1001 &" #id "\nPrefabInstance:\n  m_Modification:\n    m_TransformParent: {fileID: 0}\n    m_Modifications:\n" \
+    changes "    m_RemovedComponents: []\n  m_SourcePrefab: {fileID: 100100000, guid: " prefab ", type: 3}\n"
+#define SHOP_CHANGE(id, prefab, path, value, object) \
+    "    - target: " TO(id, prefab) "\n      propertyPath: " path "\n      value: " value "\n      objectReference: " object "\n"
+#define GUID_VARIANT "7e5700000000000000000000000000bb"
+    sys_write_text(PURR_UNITY_SCRATCH "/Assets/Variant.prefab", YAML_HEAD SHOP_INSTANCE(500,
+        SHOP_CHANGE(100, GUID_NEST, "m_Name", "Variant", "{fileID: 0}")
+        SHOP_CHANGE(102, GUID_NEST, "pick", "", ASSET_TO(11400000, GUID_MISSILE))
+        SHOP_CHANGE(102, GUID_NEST, "shop.Array.size", "2", "{fileID: 0}")
+        SHOP_CHANGE(102, GUID_NEST, "shop.Array.data[1]", "", ASSET_TO(-4300000000000000000, GUID_BUNDLE)), GUID_NEST));
+    sys_write_text(PURR_UNITY_SCRATCH "/Assets/Variant.prefab.meta", META(GUID_VARIANT));
+    // The variant's Builder is 500 ^ 102 in its file
+    sys_write_text(PURR_UNITY_SCRATCH "/Assets/Street.unity", YAML_HEAD
+        SHOP_INSTANCE(600, SHOP_CHANGE(402, GUID_VARIANT, "pick", "", ASSET_TO(11400000, GUID_BASIC)), GUID_VARIANT)
+        SHOP_INSTANCE(700, SHOP_CHANGE(402, GUID_VARIANT, "pick", "", "{fileID: 0}"), GUID_VARIANT)
+        "--- !u!1660057539 &9223372036854775807\nSceneRoots:\n  m_ObjectHideFlags: 0\n  m_Roots:\n  - {fileID: 600}\n  - {fileID: 700}\n");
+    sys_write_text(PURR_UNITY_SCRATCH "/Assets/Street.unity.meta", META("7e5700000000000000000000000000bc"));
+#undef SHOP_CHANGE
+#undef SHOP_INSTANCE
+#undef GUID_VARIANT
+    unity_sources s;
+    PURR_REQUIRE(unity_assets_read(PURR_UNITY_SCRATCH "/Assets", NULL, 0, &s));
+    PURR_CHECK(has(text_of(&s, "Assets/Shop.prefab"), "Builder { pick = default, shop = [TurretBlueprint.Basic] };\n"));
+    PURR_CHECK(has(text_of(&s, "Assets/Variant.prefab"),
+        "Builder { pick = TurretBlueprint.Missile, shop = [TurretBlueprint.Basic, TurretBlueprint.Basic_2] };\n"));
+    const char *street = text_of(&s, "Assets/Street.unity");
+    PURR_CHECK(has(street, "Builder { pick = TurretBlueprint.Basic, shop = [TurretBlueprint.Basic, TurretBlueprint.Basic_2] };\n"));
+    PURR_CHECK(has(street, "Builder { pick = default, shop = [TurretBlueprint.Basic, TurretBlueprint.Basic_2] };\n"));
+    unity_sources_free(&s);
+    sys_remove_tree(PURR_UNITY_SCRATCH);
+}
+
 // What's wrong with the data, each said once where it is, with what to do: a ScriptableObject class in a file that
 // isn't named after it, one declared inside another class, and one whose script has no .meta (Unity makes no asset of
 // the first two, and no asset could name the third's script); a field that names an object of the prefab itself, an
