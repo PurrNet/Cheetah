@@ -6,7 +6,8 @@ public partial class Lamp : SimulatedIdentity
     public int hp;
     public Lamp other;
     public Dimmer dimmer;
-    public GameObject panel, badge, target; // no simulated line uses one: Unity's own
+    public Light bulb;
+    public GameObject panel, target; // no simulated line turns either: Unity's own
 
     void Off() => gameObject.SetActive(false);
     [Command, WithOwnership] void TurnOff() => Off();
@@ -51,8 +52,8 @@ public partial class Lamp : SimulatedIdentity
         Turns.Fade(other.gameObject);                                   // expect: PCS0510
         dimmer.Dim(other.gameObject);                                   // expect: PCS0510
         Turns.Either(other.gameObject);                                 // expect: PCS0510
-        Turns.Either(badge);                                            // expect: PCS0548
-        target.SetActive(false);                                        // expect: PCS0548
+        Turns.Either(Camera.main.gameObject);                           // expect: PCS0548
+        bulb.enabled = target.activeSelf;                               // expect: PCS0548
         if (target.activeSelf) hp += 1;                                 // expect: PCS0542
     }
 }

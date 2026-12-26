@@ -32,14 +32,14 @@ event(Box3D.Touched touched) Crate_OnCollisionEnter(mut Crate crate)
 event(Box3D.Parted parted) Crate_OnCollisionExit(mut Crate crate, World world)
 {
     if (parted.sensor) return;
-    if (world.Has<UnityEngine.Inactive>(this) || world.Has<UnityEngine.Inactive>(parted.other)) return;
+    if (world.Has<UnityEngine.Inactive>(this) || world.Has<UnityEngine.Inactive>(parted.part) || world.Has<UnityEngine.Inactive>(parted.other) || world.Has<UnityEngine.Inactive>(parted.otherPart)) return;
     crate.exits += 1;
 }
 
 event(Box3D.Parted parted) Crate_OnTriggerExit(mut Crate crate, World world)
 {
     if (!parted.sensor) return;
-    if (world.Has<UnityEngine.Inactive>(this) || world.Has<UnityEngine.Inactive>(parted.other)) return;
+    if (world.Has<UnityEngine.Inactive>(this) || world.Has<UnityEngine.Inactive>(parted.part) || world.Has<UnityEngine.Inactive>(parted.other) || world.Has<UnityEngine.Inactive>(parted.otherPart)) return;
     crate.leaves += 1;
 }
 
@@ -58,7 +58,7 @@ event(Box3D.Touched touched) Floor_OnCollisionEnter(mut Floor floor)
 event(Box3D.Parted parted) Floor_OnCollisionExit(mut Floor floor, World world)
 {
     if (parted.sensor) return;
-    if (world.Has<UnityEngine.Inactive>(this) || world.Has<UnityEngine.Inactive>(parted.other)) return;
+    if (world.Has<UnityEngine.Inactive>(this) || world.Has<UnityEngine.Inactive>(parted.part) || world.Has<UnityEngine.Inactive>(parted.other) || world.Has<UnityEngine.Inactive>(parted.otherPart)) return;
     floor.exits += 1;
 }
 
@@ -105,7 +105,7 @@ event(Box3D.Touched) Plate_OnTouched(mut Plate plate)
 
 event(Box3D.Parted p) Plate_OnParted(mut Plate plate, World world)
 {
-    if (world.Has<UnityEngine.Inactive>(this) || world.Has<UnityEngine.Inactive>(p.other)) return;
+    if (world.Has<UnityEngine.Inactive>(this) || world.Has<UnityEngine.Inactive>(p.part) || world.Has<UnityEngine.Inactive>(p.other) || world.Has<UnityEngine.Inactive>(p.otherPart)) return;
     plate.exits += 1;
 }
 

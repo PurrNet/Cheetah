@@ -6,8 +6,8 @@ using UnityEngine;
 public class Stick : SimulatedIdentity
 {
     public bool raiseForehand;
-    public GameObject forehandUp;
-    public GameObject forehandDown;
+    public Renderer forehandUp;
+    public Renderer forehandDown;
 
     [On<Events.Spawned>]
     void Begin() => ApplyStick();
@@ -17,8 +17,8 @@ public class Stick : SimulatedIdentity
 
     void ApplyStick()
     {
-        forehandUp.SetActive(raiseForehand); // expect: PCS0548
-        forehandDown.SetActive(!raiseForehand); // expect: PCS0548
+        forehandUp.enabled = raiseForehand; // expect: PCS0548
+        forehandDown.enabled = !raiseForehand; // expect: PCS0548
     }
 
     [Simulate, With<Owner>]

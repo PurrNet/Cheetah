@@ -128,7 +128,7 @@ static int listeners_add_shape(project *p, const char *form, const char *type, c
 
 static map_field listeners_field(const char *key, const int shape)
 {
-    return (map_field){dup(key), dup(key), shape, NULL, 0, NULL, 0, NULL, NULL, NULL, NULL, false, false, false};
+    return (map_field){dup(key), dup(key), shape, NULL, 0, NULL, 0, NULL, NULL, NULL, NULL, false, false, false, false};
 }
 
 // What Unity saves of a UnityEvent, as the bake reads it: m_PersistentCalls.m_Calls, each call's object (an entity's

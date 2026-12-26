@@ -67,7 +67,7 @@ static bool hides_collider_here(const emitter *e, const node *n)
 }
 
 // The first such object from `n` down that this file is the one to say: any where the field is set `here`, and else one it
-// gives a collider. NULL for none. What is saved off is said where it is (active_part)
+// gives a collider. NULL for none. What is saved off touches nothing
 static const node *hides_touching_from(const emitter *e, const node *n, const bool here)
 {
     if (!in_match(n) || saved_off(n)) return NULL;
@@ -118,7 +118,7 @@ static void hides_said(const emitter *e, const node *n)
             char *object = object_said(e, n);
             say_warning_at(e->file->local, 0, 0,
                            "%s's %s.%s can be turned off outside simulated code, but the simulation still collides with "
-                           "%s. Turn off the object and its collider in a simulated class on it, or turn off only its Renderer to "
+                           "%s. Call SetActive in a [Simulate], [On<T>] or [Command] method, or turn off only its Renderer to "
                            "keep the collider", object, o->component->name, f->name, touching->name);
             free(object);
         }

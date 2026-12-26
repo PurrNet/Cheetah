@@ -21,10 +21,12 @@ static void held_push(node *n)
     held_work[held_count++] = n;
 }
 
-static void referenced_set(const reference *r)
+static void referenced_set(const reference *r, const bool turned)
 {
-    if (!r || !r->object || !r->target || r->target->referenced) return;
+    if (!r || !r->object || !r->target) return;
     node *n = r->target;
+    n->placed |= !turned;
+    if (n->referenced) return;
     n->referenced = true;
     if (active_kept) return;
     const node *top = NULL; // The highest object that is off, from it up
@@ -44,16 +46,16 @@ static void referenced_set(const reference *r)
 }
 
 // The objects the value of shape `s` at `path` names, through its structs' fields and its lists' elements
-static void referenced_form(const project *p, const owned *o, const map_shape *s, const char *path)
+static void referenced_form(const project *p, const owned *o, const map_shape *s, const char *path, const bool turned)
 {
     if (!s) return;
     char inner[512];
     if (strcmp(s->form, "entity") == 0) {
-        referenced_set(listeners_reference(o, get_flat(o, path)));
+        referenced_set(listeners_reference(o, get_flat(o, path)), turned);
     } else if (strcmp(s->form, "struct") == 0) {
         for (int i = 0; i < s->field_count; i++) {
             snprintf(inner, sizeof inner, "%s.%s", path, s->fields[i].key);
-            referenced_form(p, o, shape_of(p, s->fields[i].shape), inner);
+            referenced_form(p, o, shape_of(p, s->fields[i].shape), inner, turned);
         }
     } else if (strcmp(s->form, "list") == 0 || strcmp(s->form, "array") == 0 || strcmp(s->form, "set") == 0) {
         const map_shape *element = shape_of(p, s->element);
@@ -68,7 +70,7 @@ static void referenced_form(const project *p, const owned *o, const map_shape *s
         if (s->length > 0 && count > s->length) count = s->length; // An array's own length is all of it that is written
         for (long i = 0; i < count && i < 1000000; i++) {
             snprintf(inner, sizeof inner, "%s%s.Array.data[%ld]", path, items, i);
-            referenced_form(p, o, element, inner);
+            referenced_form(p, o, element, inner, turned);
         }
     }
 }
@@ -94,7 +96,7 @@ static void referenced_listeners(const project *p, const owned *o, const map_fie
             free(type);
             continue;
         }
-        referenced_set(listeners_reference(o, listeners_flat(o, path, ".m_Target")));
+        referenced_set(listeners_reference(o, listeners_flat(o, path, ".m_Target")), false);
         if (!mode || strtol(mode, NULL, 10) != 2) {
             free(type);
             continue;
@@ -104,7 +106,7 @@ static void referenced_listeners(const project *p, const owned *o, const map_fie
         listeners_pair(&pair, o->component, f, type, method, "object", argument);
         const listener_fact *fact = listener_fact_of(own, pair.s);
         if (fact && fact->which > 0 && fact->structure && fact->kept) {
-            referenced_set(listeners_reference(o, listeners_flat(o, path, ".m_Arguments.m_ObjectArgument")));
+            referenced_set(listeners_reference(o, listeners_flat(o, path, ".m_Arguments.m_ObjectArgument")), false);
         }
         free(pair.s);
         free(argument);
@@ -124,9 +126,21 @@ static void referenced_values(const node *n, const char *values)
             quote = *c;
         } else if (*c == '@' && c[1] >= '0' && c[1] <= '9') {
             const long k = strtol(c + 1, NULL, 10);
-            if (k < n->ref_count) referenced_set(&n->refs[k]);
+            if (k < n->ref_count) referenced_set(&n->refs[k], false);
         }
     }
+}
+
+// Whether an object is in the match only to be turned on and off, and a canvas's layout places it: a panel in a field the
+// simulation asks nothing of but that (the facts' `"turned"`). Its Transform in the file isn't where the layout has it,
+// so it has none in the match, and Unity's stays as it is
+static bool referenced_unplaced(const node *n)
+{
+    if (!n->rect || !n->referenced || n->placed || n->purr || physics_entity(n) || physics2d_entity(n)) return false;
+    for (int i = 0; i < n->owned_count; i++) {
+        if (!n->owned[i].removed && n->owned[i].component->identity) return false;
+    }
+    return true;
 }
 
 static void referenced_under(const project *p, const node *n)
@@ -141,7 +155,7 @@ static void referenced_under(const project *p, const node *n)
             const map_field *f = &o->component->fields[k];
             if (unity_field_hidden(rules, f->name)) continue;
             if (f->listeners) referenced_listeners(p, o, f);
-            else referenced_form(p, o, shape_of(p, f->shape), f->key);
+            else referenced_form(p, o, shape_of(p, f->shape), f->key, f->turned);
         }
     }
     for (int i = 0; i < n->child_count; i++) {

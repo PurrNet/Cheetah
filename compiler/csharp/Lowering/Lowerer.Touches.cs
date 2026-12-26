@@ -139,7 +139,7 @@ namespace PurrNet.Cheetah.CSharp
             if (partedName != null)
             {
                 var first = touchPrelude ?? new List<string>();
-                first.Insert(0, "if (" + code.WorldName + ".Has<" + InactiveComponent + ">(" + code.Own + ") || " + code.WorldName + ".Has<" + InactiveComponent + ">(" + partedName + ".other)) return;");
+                first.Insert(0, "if (" + OffTouched(partedName) + ") return;");
                 touchPrelude = first;
             }
             if (handled == null || TouchHeard(handled.Type) == null)

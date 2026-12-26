@@ -1,0 +1,107 @@
+settings
+{
+    title = "Active fields";
+    tickRate = 30;
+    maxPlayers = 1;
+}
+
+component Blade
+{
+    int swung;
+}
+
+[Tick]
+system Blade_Swing(mut Blade blade, without UnityEngine.Inactive)
+{
+    blade.swung += 1;
+}
+
+scene Main { }
+
+event(EarlySpawned) Game_Setup(with Main)
+{
+    var up = Spawn(Blade);
+    var down = Spawn(Blade);
+    var first = Spawn(Blade);
+    var second = Spawn(Blade);
+    var third = Spawn(Blade);
+    var handed = Spawn(Blade);
+    Spawn(Stick { up = up, down = down, pair = [first, second], spares = [third], handed = handed });
+}
+
+component Stick
+{
+    Entity up;
+    Entity down;
+    Entity none;
+    List<Entity> pair;
+    List<Entity> spares;
+    Entity handed;
+    Entity place;
+    bool raised;
+    int ticks;
+    float height;
+}
+
+[Tick]
+system Stick_OnTick(mut Stick stick, World world, without UnityEngine.Inactive)
+{
+    stick.ticks += 1;
+    if (stick.ticks == 3) Stick_Raise(true);
+    if (stick.ticks == 6) Stick_Raise(false);
+    if (world.Exists(stick.place))
+    {
+        if (stick.raised) stick.place.Remove(UnityEngine.InactiveSelf, UnityEngine.Inactive, UnityEngine.Unawoken); else stick.place.Add(UnityEngine.InactiveSelf, UnityEngine.Inactive);
+        stick.height = world.Get<Transform>(stick.place).localPosition.y;
+    }
+    Send(PurrShown_Game_bool { self = this, line = 1358998718, a0 = stick.raised });
+}
+
+command() Stick_PutAway(Stick stick, with ownership)
+{
+    foreach (var s2 in stick.spares)
+    {
+        s2.Add(UnityEngine.InactiveSelf, UnityEngine.Inactive);
+    }
+}
+
+void Stick_Raise(bool on) given (mut Stick stick, World world)
+{
+    stick.raised = on;
+    if (on) stick.up.Remove(UnityEngine.InactiveSelf, UnityEngine.Inactive, UnityEngine.Unawoken); else stick.up.Add(UnityEngine.InactiveSelf, UnityEngine.Inactive);
+    if (!on) stick.down.Remove(UnityEngine.InactiveSelf, UnityEngine.Inactive, UnityEngine.Unawoken); else stick.down.Add(UnityEngine.InactiveSelf, UnityEngine.Inactive);
+    if (world.Exists(stick.none))
+    {
+        if (on) stick.none.Remove(UnityEngine.InactiveSelf, UnityEngine.Inactive, UnityEngine.Unawoken); else stick.none.Add(UnityEngine.InactiveSelf, UnityEngine.Inactive);
+    }
+    foreach (var blade in stick.pair)
+    {
+        if (!on) blade.Remove(UnityEngine.InactiveSelf, UnityEngine.Inactive, UnityEngine.Unawoken); else blade.Add(UnityEngine.InactiveSelf, UnityEngine.Inactive);
+    }
+    if (!on) stick.spares[0].Remove(UnityEngine.InactiveSelf, UnityEngine.Inactive, UnityEngine.Unawoken); else stick.spares[0].Add(UnityEngine.InactiveSelf, UnityEngine.Inactive);
+    Turns_Show(stick.handed, !on);
+    if (world.Has<UnityEngine.InactiveSelf>(Entity<UnityEngine.InactiveSelf>(stick.up))) stick.height = 0;
+}
+
+void Turns_Show(Entity shown, bool on)
+{
+    if (on) shown.Remove(UnityEngine.InactiveSelf, UnityEngine.Inactive, UnityEngine.Unawoken); else shown.Add(UnityEngine.InactiveSelf, UnityEngine.Inactive);
+}
+
+[Shown]
+event PurrShown_Game_bool
+{
+    Entity self;
+    int line;
+    bool a0;
+}
+
+// Unity's objects that are off: an entity has InactiveSelf while `activeSelf` is false, and Inactive while
+// `activeInHierarchy` is (what Unity runs no method of); Unawoken while it was never on (Unity sent it no
+// Awake). A turn sends it Enabling or Disabling where Unity's messages hear them
+namespace UnityEngine
+{
+    [Sparse] component InactiveSelf { }
+    component Inactive { }
+    [Sparse] component Unawoken { }
+}

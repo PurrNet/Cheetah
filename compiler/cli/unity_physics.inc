@@ -1495,6 +1495,7 @@ static void physics_more_part(emitter *e, node *n, const physics_laid *laid, con
     physics_part_begin(e, n, kind, laid->place, 0, "Box3D.Part", depth);
     physics_part_mark(e, laid->collider, 0, depth + 1);
     if (body != n) physics_part_hears(e, n, o, "Box3D", true, depth + 1, true); // A part's second of a kind
+    if (body != n) active_body(e, n, depth + 1, "Box3D"); // Out of the body above it where its object is off
     physics_shape(e, n, o, kind, body, mass, solid, depth + 1);
     made_at(e, n, "Box3D", depth + 1); // Its Transform is none of its own, so its scale is its object's
     physics_filter(e, n, physics_number(o, "m_Enabled", 1) == 0, depth + 1);
@@ -1731,7 +1732,7 @@ static void physics_write(emitter *e, node *n, const int depth)
         puts_(&e->out, "Box3D.Part;\n");
         physics_part_hears(e, n, NULL, "Box3D", true, depth, false); // Where its object's scripts hear its touches
         physics_part_unheard(e, n, body);
-        if (shaped) active_part(e, n, body, false); // Said where it is saved off, as its shape stays in the body (unity_active.inc)
+        if (shaped && !wheel) active_body(e, n, depth, "Box3D"); // Its shapes out of the body where its object is off
     }
     free(values.s);
     if (wheel) {

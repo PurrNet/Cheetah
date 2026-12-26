@@ -1,6 +1,6 @@
 // A simulated object turned on or off through a method that isn't the simulation's: in a view, which would turn it on
 // this machine and leave the match's as it was (PCS0553), and in simulated code, where the method is plain C# and no
-// View would mend it (PCS0510). One that turns what only shows is a view's, as before (PCS0548 says so in simulated code).
+// View would mend it (PCS0510). One that turns what only shows is a view's.
 
 using PurrNet.Cheetah;
 using UnityEngine;

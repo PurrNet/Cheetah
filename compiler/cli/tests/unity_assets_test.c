@@ -1776,10 +1776,10 @@ static bool read_saying_with(const unity_package *packages, const int count, cha
 }
 
 // A collider of an object under a Rigidbody (a part of that body) saved off, or under an object saved off below the
-// body, where the code turns objects off: the build says so where it is, as the simulation keeps the collider in the
-// body while it is off (unity_active.inc, active_part; the front end's physics gap 1). One on, and any where no code
-// turns objects off (what is saved off is then out of the match), is said nothing of.
-PURR_TEST(unity_a_collider_saved_off_in_a_body_is_said)
+// body, where the code turns objects off: its part is Off, so its shapes are out of the body until the object is on
+// (unity_active.inc, active_body). One that is on isn't, and where no code turns objects off what is saved off is out of
+// the match.
+PURR_TEST(unity_a_collider_saved_off_in_a_body_is_out_of_it)
 {
     static const unity_package packages[] = {{PURR_BOX3D_PACKAGE, "Box3D"}, {PURR_BOX2D_PACKAGE, "Box2D"}};
 #define A_YARD_OBJECT(id, name, active, children, father) \
@@ -1818,26 +1818,31 @@ PURR_TEST(unity_a_collider_saved_off_in_a_body_is_said)
         A_YARD_OBJECT(7, "Runner", "0", " []", "601") A_BOX_COLLIDER2D(7)
         "--- !u!1660057539 &9223372036854775807\nSceneRoots:\n  m_Roots:\n  - {fileID: 101}\n  - {fileID: 601}\n");
     sys_write_text(PURR_UNITY_SCRATCH "/Assets/Yard.unity.meta", "fileFormatVersion: 2\nguid: 7e57000000000000000000000000f00e\n");
+    unity_sources s;
+    PURR_REQUIRE(unity_assets_read(PURR_UNITY_SCRATCH "/Assets", packages, 2, &s));
+    const char *yard = text_of(&s, "Assets/Yard.unity");
+    static const struct { const char *entity, *part; bool off; } parts[] = {
+        {"entity Lid //", "Box3D.Part;\n", true}, {"entity Pin //", "Box3D.Part;\n", true},
+        {"entity Wheel //", "Box3D.Part;\n", false}, {"entity Runner //", "Box2D.Part;\n", true}};
+    for (size_t i = 0; i < sizeof parts / sizeof *parts; i++) {
+        const char *at = yard ? strstr(yard, parts[i].entity) : NULL;
+        const char *part = at ? strstr(at, parts[i].part) : NULL;
+        PURR_REQUIRE(part);
+        const char *next = part + strlen(parts[i].part); // The line after it
+        next += strspn(next, " ");
+        PURR_CHECK((strncmp(next, "Box3D.Off;", 10) == 0 || strncmp(next, "Box2D.Off;", 10) == 0) == parts[i].off);
+    }
+    unity_sources_free(&s);
     static char said[8192];
     PURR_REQUIRE(read_saying_with(packages, 2, said, sizeof said));
-    printf("%s", said);
-
-    PURR_CHECK(has(said, "Assets/Yard.unity: warning: Lid (\"Cart/Lid\") has a collider in the PurrRigidbody of Cart, "
-                         "which is inactive, but the simulation still collides with it. Turn off the Collider itself "
-                         "instead of the object, or remove it"));
-    PURR_CHECK(has(said, "Assets/Yard.unity: warning: Pin (\"Cart/Shelf/Pin\") has a collider in the PurrRigidbody of "
-                         "Cart, which is under an inactive object, but the simulation still collides with it. Turn "
-                         "off the Collider itself instead of the object, or remove it"));
-    PURR_CHECK(has(said, "Assets/Yard.unity: warning: Runner (\"Sled/Runner\") has a 2D collider in the "
-                         "PurrRigidbody2D of Sled, which is inactive, but the simulation still collides with it. Turn "
-                         "off the Collider2D itself instead of the object, or remove it"));
-
-    PURR_CHECK(!strstr(said, "Wheel") && !strstr(said, "Shelf (") && !strstr(said, "Cart (\""));
-    // No assembly turns objects off: what is saved off is out of the match, and nothing is said
+    PURR_CHECK(!strstr(said, "warning"));
+    // No assembly turns objects off: what is saved off is out of the match
     sys_write_text(PURR_UNITY_SCRATCH "/" UNITY_CSHARP_FOLDER "Game" UNITY_IDENTITIES_SUFFIX,
         "{ \"version\": 1, \"assembly\": \"Game\", \"identities\": [], \"shapes\": [], \"enums\": [] }\n");
-    PURR_REQUIRE(read_saying_with(packages, 2, said, sizeof said));
-    PURR_CHECK(!strstr(said, "collider in the Rigidbody"));
+    PURR_REQUIRE(unity_assets_read(PURR_UNITY_SCRATCH "/Assets", packages, 2, &s));
+    yard = text_of(&s, "Assets/Yard.unity");
+    PURR_CHECK(yard && !strstr(yard, ".Off;") && !strstr(yard, "Lid") && !strstr(yard, "Runner"));
+    unity_sources_free(&s);
     sys_remove_tree(PURR_UNITY_SCRATCH);
 #undef A_BOX_COLLIDER2D
 #undef A_RIGIDBODY2D
@@ -2087,6 +2092,52 @@ PURR_TEST(unity_children_asked_of_an_object)
     unity_sources_free(&s);
     sys_remove_tree(PURR_UNITY_SCRATCH);
 #undef CHILDREN_FACTS
+}
+
+// A canvas's panel in a field the simulation only turns on and off (the facts' "turned") is an entity with no Transform,
+// as its layout places it and not what the file says: Unity's stays where it is. A plain object's field has one, and so
+// has a panel another field asks the place of.
+PURR_TEST(unity_a_panel_the_match_turns_stays_where_its_layout_has_it)
+{
+#define A_PANEL(id, name) \
+        "--- !u!1 &" #id "00\nGameObject:\n  m_Component:\n  - component: {fileID: " #id "01}\n  m_Name: " name "\n  m_IsActive: 1\n" \
+        "--- !u!224 &" #id "01\nRectTransform:\n  m_GameObject: {fileID: " #id "00}\n  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}\n" \
+        "  m_LocalPosition: {x: 0, y: 0, z: 0}\n  m_LocalScale: {x: 1, y: 1, z: 1}\n  m_Children: []\n  m_Father: {fileID: 0}\n"
+    sys_remove_tree(PURR_UNITY_SCRATCH);
+    sys_mkdirs(PURR_UNITY_SCRATCH "/Assets/Scripts");
+    sys_mkdirs(PURR_UNITY_SCRATCH "/" UNITY_CSHARP_FOLDER);
+    sys_write_text(PURR_UNITY_SCRATCH "/" UNITY_CSHARP_FOLDER "Game" UNITY_IDENTITIES_SUFFIX,
+        "{ \"version\": 1, \"assembly\": \"Game\",\n"
+        "  \"identities\": [\n"
+        "    { \"name\": \"Unit\", \"class\": \"Unit\", \"file\": \"Assets/Scripts/Unit.cs\", \"line\": 4, \"transform\": false,\n"
+        "      \"fields\": [{ \"name\": \"over\", \"key\": \"over\", \"kind\": \"state\", \"serialized\": true, \"turned\": true, \"shape\": 0 },\n"
+        "        { \"name\": \"blade\", \"key\": \"blade\", \"kind\": \"state\", \"serialized\": true, \"turned\": true, \"shape\": 0 },\n"
+        "        { \"name\": \"menu\", \"key\": \"menu\", \"kind\": \"state\", \"serialized\": true, \"turned\": true, \"shape\": 0 },\n"
+        "        { \"name\": \"anchor\", \"key\": \"anchor\", \"kind\": \"state\", \"serialized\": true, \"shape\": 0 }],\n"
+        "      \"requires\": [], \"methods\": [], \"commands\": [] }\n"
+        "  ],\n"
+        "  \"shapes\": [{ \"form\": \"entity\", \"type\": \"Entity\" }], \"enums\": [], \"active\": true }\n");
+    sys_write_text(PURR_UNITY_SCRATCH "/Assets/Scripts/Unit.cs.meta", "fileFormatVersion: 2\nguid: 7e57000000000000000000000000cafe\n");
+    sys_write_text(PURR_UNITY_SCRATCH "/Assets/Yard.unity.meta", "fileFormatVersion: 2\nguid: 7e57000000000000000000000000f00d\n");
+    sys_write_text(PURR_UNITY_SCRATCH "/Assets/Yard.unity",
+        "%YAML 1.1\n%TAG !u! tag:unity3d.com,2011:\n"
+        AN_OBJECT(1, "Referee", "", "1", " []", "0")
+        "--- !u!114 &102\nMonoBehaviour:\n  m_GameObject: {fileID: 100}\n  m_Enabled: 1\n"
+        "  m_Script: {fileID: 11500000, guid: 7e57000000000000000000000000cafe, type: 3}\n"
+        "  over: {fileID: 200}\n  blade: {fileID: 300}\n  menu: {fileID: 400}\n  anchor: {fileID: 401}\n"
+        A_PANEL(2, "Over") AN_OBJECT(3, "Blade", "", "1", " []", "0") A_PANEL(4, "Menu")
+        "--- !u!1660057539 &9223372036854775807\nSceneRoots:\n  m_Roots:\n  - {fileID: 101}\n  - {fileID: 201}\n"
+        "  - {fileID: 301}\n  - {fileID: 401}\n");
+    unity_sources s;
+    PURR_REQUIRE(unity_assets_read(PURR_UNITY_SCRATCH "/Assets", NULL, 0, &s));
+    const char *yard = text_of(&s, "Assets/Yard.unity");
+    PURR_CHECK(has(yard, "over = Over, blade = Blade, menu = Menu, anchor = Menu"));
+    PURR_CHECK(has(yard, "    entity Over // Over\n    {\n        UnityEngine.Source { asset = 0, node = 2 };\n    }\n"));
+    PURR_CHECK(has(yard, "    entity Blade // Blade\n    {\n        UnityEngine.Source { asset = 0, node = 3 };\n        offered Transform"));
+    PURR_CHECK(has(yard, "    entity Menu // Menu\n    {\n        UnityEngine.Source { asset = 0, node = 4 };\n        offered Transform"));
+    unity_sources_free(&s);
+    sys_remove_tree(PURR_UNITY_SCRATCH);
+#undef A_PANEL
 }
 
 // An object a simulated field is set to is an entity (unity_referenced.inc), an empty one with nothing on it too: a

@@ -10,6 +10,7 @@
 // Nothing of it is written where the code turns nothing off: a game that doesn't lowers to the text it had.
 
 using System.Collections.Generic;
+using System.Linq;
 using Microsoft.CodeAnalysis;
 
 namespace PurrNet.Cheetah.CSharp
@@ -38,13 +39,17 @@ namespace PurrNet.Cheetah.CSharp
                 Raise(ref f.World, Access.Read);
         }
 
+        // Whether either side of a touch is off: the object itself, or the one its collider is on, under a body that's on
+        string OffTouched(string touch) =>
+            string.Join(" || ", new[] { code.Own, touch + ".part", touch + ".other", touch + ".otherPart" }.Select(side => code.WorldName + ".Has<" + InactiveComponent + ">(" + side + ")"));
+
         // ...and the line its handler starts with, after the one that tells a sensor's from a collider's
         // (Unity.Physics.Messages, TouchHanded): the parting of an object that is off, or of one with an object that
         // is, is none of Unity's
         IEnumerable<string> OffTouchLines(IMethodSymbol method, string touch)
         {
             if (OffDropsExit(method))
-                yield return "if (" + code.WorldName + ".Has<" + InactiveComponent + ">(" + code.Own + ") || " + code.WorldName + ".Has<" + InactiveComponent + ">(" + touch + ".other)) return;";
+                yield return "if (" + OffTouched(touch) + ") return;";
         }
     }
 }

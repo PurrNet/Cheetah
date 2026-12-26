@@ -161,9 +161,9 @@ namespace PurrNet.Cheetah.CSharp
             return null;
         }
 
-        // What PCS0548 adds of a line that turns, or asks whether it is on, a GameObject field no simulated line uses
-        // (`target.SetActive(false)`, `Hide(target)`): the simulation doesn't know its object, which may be a simulated one.
-        // Then it is named by its class, and the turn is the match's. Empty for any other line.
+        // What PCS0548 adds of a line that asks whether the object in a GameObject field is on, where no simulated line
+        // turns it (`target.activeSelf`; Identity.Active.Fields): the simulation doesn't know its object, which may be a
+        // simulated one. Then it is named by its class. Empty for any other line.
         string TurnedFieldWords(SyntaxNode line, CachedModel m)
         {
             if (IsGodotHost)
@@ -173,10 +173,6 @@ namespace PurrNet.Cheetah.CSharp
                 var symbol = m.GetSymbolInfo(node).Symbol;
                 if (IsActiveMember(symbol) && ReceiverOf(node) is ExpressionSyntax of && Unknown(of))
                     return Words(of, $"write `{Strip(of)}.gameObject.{symbol.Name}{(symbol is IMethodSymbol ? "(...)" : "")}` here");
-                if (node is InvocationExpressionSyntax call)
-                    foreach (var given in call.ArgumentList.Arguments.Select(a => a.Expression).Concat(new[] { ReceiverOf(call) }))
-                        if (given != null && Unknown(given) && TurnBelow(call, m, NoneTurned, given) != null)
-                            return Words(given, $"pass `{Strip(given)}.gameObject` here");
             }
             return "";
 

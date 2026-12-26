@@ -495,6 +495,8 @@ namespace Yard.Editor
             StaysSetup.Make();
             // The Switches scene, whose colliders another object's code changes (SwitchesSetup.cs)
             SwitchesSetup.Make();
+            // The ActiveParts scene, children of a body turned off and on by code (ActivePartsSetup.cs)
+            ActivePartsSetup.Make();
             // The Follows scene, whose code moves and sizes objects that have colliders (FollowsSetup.cs)
             FollowsSetup.Make();
             // The Bodies scene, whose bodies are the package's PurrRigidbody (BodiesSetup.cs)

@@ -100,7 +100,8 @@ static bool active_between(const node *n)
 
 // An entity's body out of the physics while its object is off, as Unity has a Rigidbody or a collider of an object saved
 // off: the package's Off, written after its Body (physics_write,
-// physics2d_write), as the lowering's turns add it with UnityEngine.Inactive
+// physics2d_write), as the lowering's turns add it with UnityEngine.Inactive. On a part of a body above it, its own
+// colliders out of that body
 static void active_body(emitter *e, const node *n, const int depth, const char *package)
 {
     if (!active_kept && !held_any) return;
@@ -110,30 +111,6 @@ static void active_body(emitter *e, const node *n, const int depth, const char *
         putf(&e->out, "%s.Off;\n", package);
         return;
     }
-}
-
-// A collider of an object under a Rigidbody, written as a part of that body (physics_write, physics2d_write), whose
-// object is saved off, or is under one saved off below the body, where it is in the match, off: the packages take a
-// part's shapes out of the world only with its body, so the simulation keeps its shape in the body while it is off,
-// colliding and weighing, where Unity takes it out (the front end's physics gap 1). Said
-// where it is, with what to write instead; the code's own turns of such an object are said by the runner as they come
-// (PurrRunner.Active.cs).
-static void active_part(const emitter *e, const node *n, const node *body, const bool flat)
-{
-    if ((!active_kept && !held_any) || !body) return;
-    const node *off = NULL;
-    for (const node *up = n; up && up != body && !off; up = up->parent) {
-        if (saved_off(up)) off = up;
-    }
-    if (!off) return;
-    text what = {0}, why = {0};
-    putf(&what, "a %scollider in the %s of %s", flat ? "2D " : "", flat ? "PurrRigidbody2D" : "PurrRigidbody", body->name);
-    putf(&why, "which is %s, but the simulation still collides with it. Turn off the %s itself instead of the object, or "
-               "remove it",
-         off == n ? "inactive" : "under an inactive object", flat ? "Collider2D" : "Collider");
-    physics_warn(e, n, what.s, why.s);
-    free(what.s);
-    free(why.s);
 }
 
 // Where objects are under others, the event a turn and a change of parent send, the test of what is above an object,

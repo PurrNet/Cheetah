@@ -808,6 +808,8 @@ namespace Yard2D.Editor
             TilemapSetup2D.Make();
             // The Switches2D scene, whose colliders another object's code changes (SwitchesSetup2D.cs)
             SwitchesSetup2D.Make();
+            // The ActiveParts2D scene, children of a body turned off and on by code (ActivePartsSetup2D.cs)
+            ActivePartsSetup2D.Make();
             // The Decks2D scene, what code sets of platforms, materials and what a body weighs (DecksSetup2D.cs)
             DecksSetup2D.Make();
         }

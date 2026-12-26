@@ -1905,7 +1905,7 @@ static void physics2d_write(emitter *e, node *n, const int depth)
         indent(&e->out, depth);
         puts_(&e->out, "Box2D.Part;\n");
         physics_part_hears(e, n, NULL, "Box2D", false, depth, false); // Where its object's scripts hear its touches
-        active_part(e, n, body, true); // Said where it is saved off, as its shape stays in the body (unity_active.inc)
+        active_body(e, n, depth, "Box2D"); // Its shapes out of the body where its object is off (unity_active.inc)
     }
     free(values.s);
     // What its shapes weigh, where they're a Rigidbody2D's
@@ -1938,6 +1938,7 @@ static void physics2d_write(emitter *e, node *n, const int depth)
         physics_part_begin(e, n, all[i].kind, all[i].place, all[i].piece, "Box2D.Part", depth);
         physics_part_mark(e, all[i].collider, all[i].piece > 0 ? all[i].piece - 1 : 0, depth + 1);
         if (body && body != n) physics_part_hears(e, n, NULL, "Box2D", false, depth + 1, true); // A part's second, or piece
+        if (body && body != n) active_body(e, n, depth + 1, "Box2D"); // Out of the body above it where its object is off
         const physics2d_shape *sh = &all[i].shape;
         const physics2d_material m = physics2d_material_of(e, n, all[i].o);
         physics2d_shape_put(e, sh, &m, weighs != NULL, weighs ? physics2d_density(sh, weighs, &w) : 1, depth + 1);

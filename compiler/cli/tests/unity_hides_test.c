@@ -195,7 +195,7 @@ static void player_prefab(const char *root, const sticks s)
 
 #define SAYS(file, object, field, touching)                                                                            \
     file ": warning: " object "'s Racket." field " can be turned off outside simulated code, but the simulation still "    \
-    "collides with " touching ". Turn off the object and its collider in a simulated class on it, or turn off only its "  \
+    "collides with " touching ". Call SetActive in a [Simulate], [On<T>] or [Command] method, or turn off only its "  \
     "Renderer to keep the collider\n"
 #define PLAYER_SAYS(field, touching) SAYS("Assets/Player.prefab", "Player (\"\")", field, touching)
 #define PLAYER_SAYS_UP PLAYER_SAYS("stickUp", "StickUp")

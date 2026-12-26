@@ -1,0 +1,43 @@
+{ "version": 1, "assembly": "Game",
+  "identities": [
+    { "name": "Blade", "class": "Blade", "file": "Blade.cs", "line": 5, "transform": false,
+      "fields": [
+        { "name": "swung", "key": "swung", "kind": "state", "serialized": true, "shape": 0 }
+      ],
+      "requires": [],
+      "methods": [{ "purr": "Blade_Swing", "method": "Swing", "kind": "simulate", "line": 10 }],
+      "commands": [] },
+    { "name": "Stick", "class": "Stick", "file": "Stick.cs", "line": 7, "transform": false,
+      "fields": [
+        { "name": "up", "key": "up", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "down", "key": "down", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "none", "key": "none", "kind": "state", "serialized": true, "turned": true, "shape": 1 },
+        { "name": "pair", "key": "pair", "kind": "state", "serialized": true, "shape": 2 },
+        { "name": "spares", "key": "spares", "kind": "state", "serialized": true, "shape": 2 },
+        { "name": "handed", "key": "handed", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "glow", "key": "glow", "kind": "unity", "serialized": true, "hides": "object" },
+        { "name": "place", "key": "place", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "raised", "key": "raised", "kind": "state", "serialized": true, "shape": 3 },
+        { "name": "ticks", "key": "ticks", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "height", "key": "height", "kind": "state", "serialized": true, "shape": 4 }
+      ],
+      "requires": [],
+      "methods": [{ "purr": "Stick_OnTick", "method": "OnTick", "kind": "simulate", "line": 21 }],
+      "commands": [{ "purr": "Stick_PutAway", "method": "PutAway", "payload": [], "line": 43 }],
+      "shown": [
+        { "timing": "once", "view": "predicted", "method": "OnTick", "line": 27, "lines": 1, "event": "PurrShown_Game_bool", "id": 1358998718, "plays": "Purr__Once0", "values": [{ "name": "raised", "type": "bool" }], "reads": [] }
+      ] }
+  ],
+  "shapes": [
+    { "form": "number", "type": "int" },
+    { "form": "entity", "type": "Entity" },
+    { "form": "list", "type": "List<Entity>", "element": 1 },
+    { "form": "bool", "type": "bool" },
+    { "form": "number", "type": "float" }
+  ],
+  "enums": [],
+  "active": true,
+  "classes": [
+    { "name": "Game", "class": "Game", "file": "Game.cs", "line": 15, "methods": [{ "purr": "Game_Setup", "method": "Setup", "kind": "on", "line": 18 }], "commands": [] },
+    { "name": "Turns", "class": "Turns", "file": "Game.cs", "line": 30, "methods": [], "commands": [] }
+  ] }

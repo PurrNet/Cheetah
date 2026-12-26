@@ -40,7 +40,8 @@ namespace PurrNet.Cheetah.CSharp
         // line with every such field read as Unity's object. So a field only shown lines and plain methods name
         // stays Unity's (`gameOver.SetActive(true)`), as does one the code only asks Unity's own of, where the
         // line that can't be shown says so; and one the simulation reads the place or the components of, compares,
-        // sets, keeps or passes on is the entity, in every line that names it.
+        // sets, keeps or passes on is the entity, in every line that names it; and so is one it turns on or off
+        // (Identity.Active.Fields).
         void Objects()
         {
             // The fields there are to ask of, by how they are spelled: most assemblies have none, and in one that
@@ -93,7 +94,7 @@ namespace PurrNet.Cheetah.CSharp
             var reached = ReachedOnce();
             // Each method's lines sorted with no field yet the simulation's: all asked before any is added
             var sorted = new Dictionary<MethodDeclarationSyntax, Facts>();
-            var simulations = named.Where(field => !prefabs.Contains(field.Key) && !IsCameraPlaceField(field.Key) && field.Value.Any(name => OnSimulationLine(name, reached, sorted))).Select(field => field.Key).ToList();
+            var simulations = named.Where(field => !prefabs.Contains(field.Key) && !IsCameraPlaceField(field.Key) && field.Value.Any(name => TurnedBySimulation(name, reached) || OnSimulationLine(name, reached, sorted))).Select(field => field.Key).ToList();
             bodyFields.UnionWith(simulations.Where(field => field is IFieldSymbol body && (IsKeptBody(body.Type) || HoldsKeptBodies(body.Type))));
             objectFields.UnionWith(simulations.Where(field => !bodyFields.Contains(field)));
             // What was a plain method with every such field Unity's is asked again with the entities known

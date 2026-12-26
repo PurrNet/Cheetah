@@ -1,0 +1,112 @@
+settings
+{
+    title = "Active parts";
+    tickRate = 60;
+    maxPlayers = 1;
+}
+
+component Blade
+{
+    Entity<Player> player;
+    bool up;
+}
+
+event(EarlySpawned) Blade_OnEarlySpawned(Blade blade, mut World world, without UnityEngine.Inactive)
+{
+    world.Edit<Player>(Maybe(blade.player), player)
+    {
+        if (blade.up) player.up = this;
+        else player.down = this;
+    }
+}
+
+event(UnityEngine.Enabling) Blade_OnEarlySpawned_TurnedOn(Blade blade, mut World world)
+{
+    if (!world.Has<UnityEngine.Unawoken>(this)) return;
+    world.Edit<Player>(Maybe(blade.player), player)
+    {
+        if (blade.up) player.up = this;
+        else player.down = this;
+    }
+}
+
+scene Main { }
+
+event(EarlySpawned) Game_Setup(with Main)
+{
+    Spawn(Box3D.Body { type = Box3D.BodyType.Static, position = float3(0, -0.5, 0) }, Box3D.Box { size = float3(40, 1, 40) });
+    var player = Spawn(Player, Box3D.Body { type = Box3D.BodyType.Kinematic, position = float3(0, 2, 0) }, Box3D.Box);
+    Spawn(Blade { player = player, up = true }, Box3D.Part { of = player }, Box3D.Box { offset = float3(3, 0, 0) });
+    Spawn(Blade { player = player }, Box3D.Part { of = player }, Box3D.Box { offset = float3(6, 0, 0) });
+    Spawn(Puck, Box3D.Body { position = float3(3, 2.625, 0) }, Box3D.Box { size = float3(0.25, 0.25, 0.25) });
+    Spawn(Puck, Box3D.Body { position = float3(6, 2.625, 0) }, Box3D.Box { size = float3(0.25, 0.25, 0.25) });
+}
+
+component Player
+{
+    Entity up;
+    Entity down;
+    bool raised = true;
+    int ticks;
+}
+
+[Tick]
+system Player_OnTick(mut Player player, without UnityEngine.Inactive)
+{
+    player.ticks += 1;
+    if (player.ticks == 10) player.raised = false;
+    if (player.ticks == 100) player.raised = true;
+    if (player.ticks >= 10) Player_ApplyStick();
+}
+
+component Puck
+{
+    int enters;
+    int exits;
+}
+
+event(Box3D.Touched touched) Puck_OnCollisionEnter(mut Puck puck)
+{
+    if (touched.sensor) return;
+    puck.enters += 1;
+}
+
+event(Box3D.Parted parted) Puck_OnCollisionExit(mut Puck puck, World world)
+{
+    if (parted.sensor) return;
+    if (world.Has<UnityEngine.Inactive>(this) || world.Has<UnityEngine.Inactive>(parted.part) || world.Has<UnityEngine.Inactive>(parted.other) || world.Has<UnityEngine.Inactive>(parted.otherPart)) return;
+    puck.exits += 1;
+}
+
+void Player_ApplyStick() given (Player player)
+{
+    if (player.raised)
+    {
+        player.up.Send(UnityEngine.Enabling { });
+        player.up.Remove(UnityEngine.InactiveSelf, UnityEngine.Inactive, UnityEngine.Unawoken, Box3D.Off);
+    }
+    else
+    {
+        player.up.Add(UnityEngine.InactiveSelf, UnityEngine.Inactive, Box3D.Off);
+    }
+    if (!player.raised)
+    {
+        player.down.Send(UnityEngine.Enabling { });
+        player.down.Remove(UnityEngine.InactiveSelf, UnityEngine.Inactive, UnityEngine.Unawoken, Box3D.Off);
+    }
+    else
+    {
+        player.down.Add(UnityEngine.InactiveSelf, UnityEngine.Inactive, Box3D.Off);
+    }
+}
+
+// Unity's objects that are off: an entity has InactiveSelf while `activeSelf` is false, and Inactive while
+// `activeInHierarchy` is (what Unity runs no method of); Unawoken while it was never on (Unity sent it no
+// Awake). A turn sends it Enabling or Disabling where Unity's messages hear them
+namespace UnityEngine
+{
+    [Sparse] component InactiveSelf { }
+    component Inactive { }
+    [Sparse] component Unawoken { }
+    event Enabling { }
+}

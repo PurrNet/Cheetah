@@ -95,7 +95,7 @@ one: each runs once.
 This only shows and hides. When another object has to feel it (a collider that should stop touching, simulated code that
 should stop), it's the match's to change, in your simulated code.
 
-There, call `SetActive` on an object with a simulated class of its own: see [Turning objects off](active.md#show-or-hide-a-child).
+There, call `SetActive` in your simulated code: see [Turning objects off](active.md#show-or-hide-a-child).
 The build warns when an object you hide this way has a collider that still touches. If that's what you want, turn off its
 `Renderer` instead of the object.
 

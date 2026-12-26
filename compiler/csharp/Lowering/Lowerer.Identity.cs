@@ -1249,6 +1249,7 @@ namespace PurrNet.Cheetah.CSharp
                             .Append(use.GetLocation().GetLineSpan().StartLinePosition.Line + 1).Append(" }");
                     json.Append(EffectFact(field.Member, field.Kind, path)); // ...and the line that makes an effect of it (Identity.Effects)
                     json.Append(HidesFact(field.Member, field.Type, field.Kind)); // ...and whether this machine's own code turns its object off (Identity.Hides)
+                    json.Append(TurnedFact(field.Member, field.Type)); // ...and whether the simulation only turns it (Identity.Active.Fields)
                     // The object's own body, which only a line of the simulation gives the field: plain C# that reads
                     // it is handed the object's (Unity.Physics.Kept)
                     if (field.Kind == "unity" && IsOwnBody(field.Member))
