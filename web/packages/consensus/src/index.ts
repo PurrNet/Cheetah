@@ -8,6 +8,7 @@ import { readResult } from "./result.js";
 
 export { Replay, type Replayed, type ReplayMatch } from "./replay.js";
 export { readResult } from "./result.js";
+export { readWebhook } from "./webhook.js";
 
 /**
  * A match as purrnet.dev keeps it. The fields from `endedAt` on are null while it's being played, and all it has of being
@@ -61,6 +62,17 @@ export interface MadeMatch extends ConsensusMatch {
      * them alone, over your own login.
      */
     passes: Record<string, string>;
+}
+
+/** The address of yours that purrnet.dev tells of each match once it's over. */
+export interface Webhook {
+    url: string;
+    /** For `readWebhook`. It starts with `whsec_`, and stays the same when the address changes. */
+    secret: string;
+    /** How many matches the address hasn't taken yet. */
+    waiting: number;
+    lastDeliveredAt: string | null;
+    lastFailure: { at: string; reason: string } | null;
 }
 
 export interface CheckedMatch {
@@ -128,12 +140,12 @@ export class ConsensusServer {
      * and passes, so after a `ConsensusError` whose `again` is true just make it again.
      */
     async create(match: NewMatch): Promise<MadeMatch> {
-        return await (await this.ask("", match)).json() as MadeMatch;
+        return await (await this.ask("POST", "matches", match)).json() as MadeMatch;
     }
 
     /** The match you made with that name, or null. */
     async named(name: string): Promise<ConsensusMatch | null> {
-        const { matches } = await (await this.ask(`?name=${encodeURIComponent(name)}`)).json() as { matches: ConsensusMatch[] };
+        const { matches } = await (await this.ask("GET", `matches?name=${encodeURIComponent(name)}`)).json() as { matches: ConsensusMatch[] };
         return matches[0] ?? null;
     }
 
@@ -145,12 +157,12 @@ export class ConsensusServer {
         const query = new URLSearchParams();
         if (after) query.set("after", after);
         if (limit !== undefined) query.set("limit", String(limit));
-        return await (await this.ask(`?${query}`)).json() as { matches: ConsensusMatch[]; next: string | null; more: boolean };
+        return await (await this.ask("GET", `matches?${query}`)).json() as { matches: ConsensusMatch[]; next: string | null; more: boolean };
     }
 
     /** Every match a room's name has had, the newest first. One being played is with them. */
     async ofRoom(room: string): Promise<ConsensusMatch[]> {
-        const { matches } = await (await this.ask(`?room=${encodeURIComponent(room)}`)).json() as { matches: ConsensusMatch[] };
+        const { matches } = await (await this.ask("GET", `matches?room=${encodeURIComponent(room)}`)).json() as { matches: ConsensusMatch[] };
         return matches;
     }
 
@@ -158,11 +170,33 @@ export class ConsensusServer {
     async match(id: string): Promise<ConsensusMatch | null> {
         if (!ID.test(id)) return null;
         try {
-            return await (await this.ask(`/${id}`)).json() as ConsensusMatch;
+            return await (await this.ask("GET", `matches/${id}`)).json() as ConsensusMatch;
         } catch (error) {
             if (error instanceof ConsensusError && error.status === 404) return null;
             throw error;
         }
+    }
+
+    /**
+     * Has purrnet.dev tell your server at `url` of each match once it's over, so it needn't keep asking for the list. A
+     * project has one address. `readWebhook` reads what comes to it.
+     */
+    async setWebhook(url: string): Promise<Webhook> {
+        return await (await this.ask("PUT", "webhook", { url })).json() as Webhook;
+    }
+
+    /** The address and its secret, or null when none is set. */
+    async webhook(): Promise<Webhook | null> {
+        try {
+            return await (await this.ask("GET", "webhook")).json() as Webhook;
+        } catch (error) {
+            if (error instanceof ConsensusError && error.status === 404) return null;
+            throw error;
+        }
+    }
+
+    async removeWebhook(): Promise<void> {
+        await this.ask("DELETE", "webhook");
     }
 
     /** The inputs the relay signed for a match that ended. */
@@ -170,14 +204,14 @@ export class ConsensusServer {
         if (!match.inputs) throw new Error(notYet(match));
         const parts: Uint8Array[] = [];
         for (let part = 0; part < match.inputs.parts; part++)
-            parts.push(new Uint8Array(await (await this.ask(`/${match.id}/inputs?part=${part}`)).arrayBuffer()));
+            parts.push(new Uint8Array(await (await this.ask("GET", `matches/${match.id}/inputs?part=${part}`)).arrayBuffer()));
         return Buffer.concat(parts);
     }
 
     /** The replay file the match's build sent to purrnet.dev, or null when it has none. */
     async replayFile(match: ConsensusMatch): Promise<Uint8Array | null> {
         if (!match.replayFile) return null;
-        return new Uint8Array(await (await this.ask(`/${match.id}/replay`)).arrayBuffer());
+        return new Uint8Array(await (await this.ask("GET", `matches/${match.id}/replay`)).arrayBuffer());
     }
 
     /**
@@ -217,11 +251,11 @@ export class ConsensusServer {
         return file && Replay.load(file);
     }
 
-    private async ask(path: string, body?: object): Promise<Response> {
+    private async ask(method: string, path: string, body?: object): Promise<Response> {
         let answer: Response;
         try {
-            answer = await fetch(`${this.site}/api/consensus/matches${path}`, {
-                method: body ? "POST" : "GET", ...(body && { body: JSON.stringify(body) }),
+            answer = await fetch(`${this.site}/api/consensus/${path}`, {
+                method, ...(body && { body: JSON.stringify(body) }),
                 headers: { authorization: `Bearer ${this.options.secretKey}`, ...(body && { "content-type": "application/json" }) },
                 signal: AbortSignal.timeout(60_000),
             });

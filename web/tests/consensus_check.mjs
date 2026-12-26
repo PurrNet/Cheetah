@@ -5,13 +5,13 @@
 //   node web/tests/consensus_check.mjs --purr <an installed purr>
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
-import { createHash } from 'node:crypto';
+import { createHash, createHmac } from 'node:crypto';
 import { once } from 'node:events';
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { ConsensusError, ConsensusServer, Replay, readResult } from '../packages/consensus/dist/index.js';
+import { ConsensusError, ConsensusServer, Replay, readResult, readWebhook } from '../packages/consensus/dist/index.js';
 
 const web = resolve(fileURLToPath(new URL('..', import.meta.url)));
 const purr = resolve(process.argv[process.argv.indexOf('--purr') + 1]);
@@ -71,12 +71,19 @@ const playing = match('1', 'ranked-7', [opened], { status: 'playing', ending: nu
 const unplayed = { ending: null, seats: null, seed: null, startedAt: null, endedAt: null, ticks: null, tickRate: null, inputs: null, replayFile: false };
 
 const key = 'sk_test';
-let refuse = null;
+let refuse = null, hook = null;
+const signs = 'whsec_' + Buffer.alloc(32, 9).toString('base64');
 const site = createServer((request, response) => {
     const url = new URL(request.url, 'http://site'), [, id, what] = /^\/api\/consensus\/matches(?:\/([^/]+))?(?:\/([^/]+))?$/.exec(url.pathname) ?? [];
     const say = (status, body) => response.writeHead(status, { 'content-type': 'application/json' }).end(JSON.stringify(body));
     if (refuse) return say(refuse, { error: 'Too many requests.' });
     if (request.headers.authorization !== `Bearer ${key}`) return say(401, { error: 'This key is unknown or revoked.' });
+    if (url.pathname === '/api/consensus/webhook') {
+        if (request.method === 'GET') return hook ? say(200, hook) : say(404, { error: 'This project has no webhook. PUT one here.' });
+        if (request.method === 'DELETE') return hook = null, response.writeHead(204).end();
+        let asked = '';
+        return request.on('data', text => { asked += text; }).on('end', () => say(200, hook = { url: JSON.parse(asked).url, secret: signs, waiting: 0, lastDeliveredAt: null, lastFailure: null }));
+    }
     if (request.method === 'POST') {
         let asked = '';
         return request.on('data', text => { asked += text; }).on('end', () => {
@@ -170,6 +177,35 @@ try {
     await assert.rejects(Replay.load(Buffer.from('PRW1, but not one')), /no replay file/);
     assert.deepEqual(readResult('{"by":["$players",{"2":[["$player",2]]}],"text":["$player"],"map":{"$player":2}}', n => `account-${n}`),
         { by: { 'account-2': ['account-2'] }, text: ['$player'], map: { $player: 2 } });
+
+    // Told of a match once it's over: Standard Webhooks' own example first, whose signature isn't of this code's making
+    const now = Date.now;
+    Date.now = () => 1614265330_000;
+    const example = { 'webhook-id': 'msg_p5jXN8AQM9LWM0D4loKWxJek', 'webhook-timestamp': '1614265330',
+        'webhook-signature': 'v1a,none v1,g0hM9SsE+OTPJTGt/tmIKtSyZlE3uFJELVlNIOLJ1OE=' };
+    assert.throws(() => readWebhook('whsec_MfKQ9r8GKYqrTwjUPD8ILPZIo2LaLaSw', example, '{"test": 2432232314}'), TypeError, 'signed, and no message of ours');
+    Date.now = now;
+    assert.equal(await server.webhook(), null);
+    const { secret } = await server.setWebhook('https://api.example.com/purrnet');
+    assert.deepEqual([secret, (await server.webhook()).url], [signs, 'https://api.example.com/purrnet']);
+    const message = (type, data, { at = now(), by = secret, id = finished.id } = {}) => {
+        const body = JSON.stringify({ type, timestamp: new Date(at).toISOString(), data }), time = String(Math.floor(at / 1000));
+        const mac = createHmac('sha256', Buffer.from(by.slice(6), 'base64')).update(`${id}.${time}.${body}`).digest('base64');
+        return { body, headers: { 'webhook-id': id, 'webhook-timestamp': time, 'webhook-signature': `v1,${mac}` } };
+    };
+    const told = message('match.ended', finished);
+    assert.deepEqual(readWebhook(secret, told.headers, told.body), finished);
+    assert.deepEqual(readWebhook(secret, new Headers(told.headers), Buffer.from(told.body)), finished);
+    assert.equal((await server.check(readWebhook(secret, told.headers, told.body))).outcome, 'finished');
+    assert.equal(readWebhook(secret, ...Object.values(message('test', null)).reverse()), null);
+    const forged = message('match.ended', finished, { by: 'whsec_' + Buffer.alloc(32, 8).toString('base64') });
+    for (const [headers, body] of [[forged.headers, forged.body], [told.headers, told.body.replace('ranked-1', 'ranked-2')], [{ ...told.headers, 'webhook-id': short.id }, told.body],
+        [{ ...told.headers, 'webhook-signature': '' }, told.body], [{}, told.body]]) assert.throws(() => readWebhook(secret, headers, body), /isn't signed/);
+    const old = message('match.ended', finished, { at: now() - 600_000 });
+    assert.throws(() => readWebhook(secret, old.headers, old.body), /too old/);
+    assert.throws(() => readWebhook(key, told.headers, told.body), /starts with whsec_/);
+    await server.removeWebhook();
+    assert.equal(await server.webhook(), null);
 
     // The command, for a server in another language
     const checked = await run(process.execPath, [command, 'check', finished.id], env);

@@ -45,6 +45,32 @@ for (;;) {
 `checked.result` is what your game marked as [the match's result](https://purrnet.dev/docs/cheetah/match-result). A player
 in it is the ID you gave, like `"acc_1"`. In a room anyone could join it's the number of their `PlayerID`.
 
+## Told when a match is over
+
+Instead of asking for the list every few seconds, have purrnet.dev tell your server:
+
+```ts
+const { secret } = await consensus.setWebhook("https://api.example.com/purrnet");   // once; keep the secret
+```
+
+```ts
+import { readWebhook } from "@purrnet/consensus";
+
+app.post("/purrnet", express.raw({ type: "*/*" }), async (request, response) => {
+    let match;
+    try {
+        match = readWebhook(secret, request.headers, request.body);   // the bytes as they came, not parsed JSON
+    } catch {
+        return response.sendStatus(400);          // purrnet.dev didn't send it
+    }
+    response.sendStatus(204);                     // within 10 seconds, so before the match is run again
+    if (match?.status === "ended") await checkAndGrant(match);
+});
+```
+
+What your server doesn't take is sent again for three days, so a match can come twice: grant once for each match ID. Keep
+going through the list when your server starts, for what it missed.
+
 ## What a match came to
 
 | `outcome` | Meaning |
