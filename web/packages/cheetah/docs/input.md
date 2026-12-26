@@ -233,6 +233,44 @@ Each tick, `sample(devices)` starts with the values the page last submitted thro
 Changes made inside `sample` apply to that tick only. To keep a lane selection between key presses,
 store the lane on the page and submit it with `sim.setInput` when it changes.
 
+### Several inputs
+
+A game can have as many inputs as it has things to say: how a player moves in one, where they aim in another. Each is set
+on its own, by whichever of your scripts knows it, and setting one leaves the others as they were.
+
+Simulated code takes those it wants, in any order:
+
+```ts
+import { absolute, dontExtrapolate, type i32, Input, Match, Quat, simulate, Simulated, Vec2, Vec3 } from "@purrnet/cheetah";
+
+export class MoveInput extends Input {
+    direction = Vec2.zero;
+    @dontExtrapolate jump = false;
+}
+
+export class AimInput extends Input {
+    @absolute yaw = 0;
+    @dontExtrapolate fire = false;
+}
+
+export class Hover extends Simulated {
+    shots: i32 = 0;
+
+    @simulate move(move: MoveInput) {                   // only how they move
+        this.position = this.position.add(new Vec3(move.direction.x, 0, move.direction.y).scale(5 * Match.deltaTime));
+    }
+
+    @simulate shoot(aim: AimInput, move: MoveInput) {   // both
+        this.rotation = Quat.euler(0, aim.yaw, 0);
+        if (aim.fire && !move.jump) this.shots++;
+    }
+}
+```
+
+Each tick sends the inputs simulated code takes, all in one message of about 1 KB at most. One that nothing takes isn't sent.
+
+### What to know
+
 - **The last value you set is what every tick sends**, until you set another. So set totals (the yaw), not what the
   mouse moved this frame: a tick can cover several frames, or a frame several ticks.
 - **A bool that belongs to a number needs care.** The bool stays true until it's sampled and the number is the last
@@ -243,7 +281,7 @@ store the lane on the page and submit it with `sim.setInput` when it changes.
   keep it in your local controls until your own player object is ready, then submit it once.
   Clear the pending tap if you leave. To test startup, log the value on the object's first tick
   as well as the frame when you pressed the button.
-- A game has one input type, of numbers, bools, vectors and enums. Simulated code can still read the devices beside it.
+- An input holds numbers, bools, vectors and enums. Simulated code can still read the devices beside it.
 - **A guest predicts other players' input** from their last samples so their objects move on without waiting.
   A guess keeps each field for 0.15 seconds and then lets it go back to its default, as if they let go. A field that
   says where or which (where they face, a weapon chosen) is marked absolute, and a guess keeps it however long it goes
@@ -254,7 +292,7 @@ store the lane on the page and submit it with `sim.setInput` when it changes.
   Call `sim.setInput(input)` when the press happens. A later call with `false` leaves that press in the
   next local sample. For keyboard or mouse input, `sample` can also read the button's `down` directly.
 - A local sample can still arrive late at the host. Use a [command](commands.md) for an action that must count.
-- `setInput` with anything else throws, and says which class the game's input is.
+- `setInput` with anything else throws, and says which classes the game's inputs are.
 
 To have the input read the devices itself as well, give it a sample method (above). It runs once a tick on the player's
 machine, after what you set: the fields have your values, and it can change them.

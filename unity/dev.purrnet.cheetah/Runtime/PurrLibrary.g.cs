@@ -16,7 +16,7 @@ namespace PurrNet.Cheetah.Unity
     public sealed unsafe partial class PurrLibrary
     {
         // PURR_EMBED_ABI: a library that says otherwise was built by another purr
-        public const uint Abi = 63;
+        public const uint Abi = 64;
 
         // The calls that take and give plain values, passed on as they are
 #if UNITY_WEBGL && !UNITY_EDITOR

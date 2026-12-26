@@ -1488,6 +1488,203 @@ Changes made inside `sample` apply to that tick only. To keep a lane selection b
 store the lane on the page and submit it with `sim.setInput` when it changes.
 :::
 
+### Several inputs
+
+A game can have as many inputs as it has things to say: how a player moves in one, where they aim in another. Each is set
+on its own, by whichever of your scripts knows it, and setting one leaves the others as they were.
+
+:::godot
+Each is a script of its own, here how they move:
+
+```gdscript godot file=move_input.gd project=severalinputs
+class_name MoveInput
+extends SimulatedInput
+
+var direction := Vector2.ZERO
+var jump := false
+```
+
+And where they aim:
+
+```gdscript godot file=aim_input.gd project=severalinputs
+class_name AimInput
+extends SimulatedInput
+
+var yaw := 0.0
+var fire := false
+
+
+func _init() -> void:
+	Simulated.absolute(yaw)
+```
+
+:::
+
+Simulated code takes those it wants, in any order:
+
+```csharp unity file=Hover.cs project=severalinputs
+public struct MoveInput : IInput
+{
+    public Vector2 direction;
+    [DontExtrapolate] public bool jump;
+}
+
+public struct AimInput : IInput
+{
+    [Absolute] public float yaw;
+    [DontExtrapolate] public bool fire;
+}
+
+public class Hover : SimulatedIdentity
+{
+    public int shots;
+
+    [Simulate, With<Owner>]
+    void Move(in MoveInput move)                        // only how they move
+    {
+        transform.localPosition += new Vector3(move.direction.x, 0f, move.direction.y) * 5f * Match.deltaTime;
+    }
+
+    [Simulate, With<Owner>]
+    void Shoot(in AimInput aim, in MoveInput move)      // both
+    {
+        transform.localRotation = Quaternion.Euler(0f, aim.yaw, 0f);
+        if (aim.fire && !move.jump) shots++;
+    }
+}
+```
+
+```csharp godot-csharp file=Hover.cs project=severalinputs
+public struct MoveInput : IInput
+{
+    public Vector2 Direction;
+    [DontExtrapolate] public bool Jump;
+}
+
+public struct AimInput : IInput
+{
+    [Absolute] public float Yaw;
+    [DontExtrapolate] public bool Fire;
+}
+
+public partial class Hover : SimulatedIdentity
+{
+    public int Shots;
+
+    [Simulate, With<Owner>]
+    void Move(in MoveInput move)                        // only how they move
+    {
+        Position += new Vector3(move.Direction.X, 0f, move.Direction.Y) * 5f * Match.DeltaTime;
+    }
+
+    [Simulate, With<Owner>]
+    void Shoot(in AimInput aim, in MoveInput move)      // both
+    {
+        Quaternion = new Quaternion(Vector3.Up, aim.Yaw);
+        if (aim.Fire && !move.Jump) Shots++;
+    }
+}
+```
+
+```gdscript godot file=hover.gd project=severalinputs
+class_name Hover
+extends SimulatedIdentity
+
+var shots := 0
+
+
+func _ready() -> void:
+	Simulated.on(tick, _move)
+	Simulated.on(tick, _shoot)
+
+
+func _move(delta: float, move: MoveInput) -> void:      # only how they move
+	position += Vector3(move.direction.x, 0.0, move.direction.y) * 5.0 * delta
+
+
+func _shoot(_delta: float, aim: AimInput, move: MoveInput) -> void:  # both
+	quaternion = Quaternion(Vector3.UP, aim.yaw)
+	if aim.fire and not move.jump:
+		shots += 1
+```
+
+```cpp unreal file=Hover.h project=severalinputs
+#pragma once
+
+#include "CoreMinimal.h"
+#include "Simulated.h"
+#include "Hover.generated.h"
+
+USTRUCT(BlueprintType)
+struct FMoveInput : public FMatchInput
+{
+	GENERATED_BODY()
+
+	UPROPERTY(BlueprintReadWrite) FVector2D Direction = FVector2D::ZeroVector;
+	UPROPERTY(BlueprintReadWrite, meta = (DontExtrapolate)) bool bJump = false;
+};
+
+USTRUCT(BlueprintType)
+struct FAimInput : public FMatchInput
+{
+	GENERATED_BODY()
+
+	UPROPERTY(BlueprintReadWrite, meta = (Absolute)) float Yaw = 0;
+	UPROPERTY(BlueprintReadWrite, meta = (DontExtrapolate)) bool bFire = false;
+};
+
+UCLASS()
+class AHover : public ASimulatedActor
+{
+	GENERATED_BODY()
+
+public:
+	UPROPERTY() int32 Shots = 0;
+
+	SIMULATE(WithOwner) void Move(const FMoveInput& Move)                      // only how they move
+	{
+		AddActorWorldOffset(FVector(Move.Direction.X, Move.Direction.Y, 0) * 500 * Match::DeltaTime());
+	}
+
+	SIMULATE(WithOwner) void Shoot(const FAimInput& Aim, const FMoveInput& Move) // both
+	{
+		SetActorRotation(FRotator(0, Aim.Yaw, 0));
+		if (Aim.bFire && !Move.bJump) Shots++;
+	}
+};
+```
+
+```ts web file=hover.ts project=severalinputs
+import { absolute, dontExtrapolate, type i32, Input, Match, Quat, simulate, Simulated, Vec2, Vec3 } from "@purrnet/cheetah";
+
+export class MoveInput extends Input {
+    direction = Vec2.zero;
+    @dontExtrapolate jump = false;
+}
+
+export class AimInput extends Input {
+    @absolute yaw = 0;
+    @dontExtrapolate fire = false;
+}
+
+export class Hover extends Simulated {
+    shots: i32 = 0;
+
+    @simulate move(move: MoveInput) {                   // only how they move
+        this.position = this.position.add(new Vec3(move.direction.x, 0, move.direction.y).scale(5 * Match.deltaTime));
+    }
+
+    @simulate shoot(aim: AimInput, move: MoveInput) {   // both
+        this.rotation = Quat.euler(0, aim.yaw, 0);
+        if (aim.fire && !move.jump) this.shots++;
+    }
+}
+```
+
+Each tick sends the inputs simulated code takes, all in one message of about 1 KB at most. One that nothing takes isn't sent.
+
+### What to know
+
 :::unity unreal godot godot-csharp web
 - **The last value you set is what every tick sends**, until you set another. So set totals (the yaw), not what the
   mouse moved this frame: a tick can cover several frames, or a frame several ticks.
@@ -1499,7 +1696,7 @@ store the lane on the page and submit it with `sim.setInput` when it changes.
   keep it in your local controls until your own player object is ready, then submit it once.
   Clear the pending tap if you leave. To test startup, log the value on the object's first tick
   as well as the frame when you pressed the button.
-- A game has one input type, of numbers, bools, vectors and enums. Simulated code can still read the devices beside it.
+- An input holds numbers, bools, vectors and enums. Simulated code can still read the devices beside it.
 - **A guest predicts other players' input** from their last samples so their objects move on without waiting.
   A guess keeps each field for 0.15 seconds and then lets it go back to its default, as if they let go. A field that
   says where or which (where they face, a weapon chosen) is marked absolute, and a guess keeps it however long it goes
@@ -1518,7 +1715,7 @@ store the lane on the page and submit it with `sim.setInput` when it changes.
 :::
 
 :::unity
-- `SetInput` with any other struct sets nothing, and the Console says which struct the game's input is.
+- `SetInput` with any other struct sets nothing, and the Console says which structs the game's inputs are.
 :::
 
 :::unreal
@@ -1539,7 +1736,7 @@ store the lane on the page and submit it with `sim.setInput` when it changes.
   Call `sim.setInput(input)` when the press happens. A later call with `false` leaves that press in the
   next local sample. For keyboard or mouse input, `sample` can also read the button's `down` directly.
 - A local sample can still arrive late at the host. Use a [command](commands.md) for an action that must count.
-- `setInput` with anything else throws, and says which class the game's input is.
+- `setInput` with anything else throws, and says which classes the game's inputs are.
 :::
 
 :::unity godot-csharp web

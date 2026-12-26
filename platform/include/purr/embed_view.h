@@ -178,7 +178,10 @@ typedef struct purr_view_schema {
     uint32_t worker_count;
     const purr_view_worker *workers;
 
-    int32_t input; // The type of a player's input, which purr_embed_local_value sets, or -1 for a game with none
+    int32_t input; // The type of what a player sends, or -1 for a game with none: its input, or a type of purr's own that
+                   // holds each of its several
+    uint32_t input_count;
+    const uint32_t *inputs; // ...and those a program sets with purr_embed_local_value, each on its own: `input`, or the several
 
     void *internal_;
 } purr_view_schema;
@@ -196,6 +199,10 @@ const purr_view_type *purr_view_schema_find_type_kind(const purr_view_schema *sc
                                                       purr_view_type_kind kind);
 const purr_view_type *purr_view_schema_find_command(const purr_view_schema *schema, const char *name);
 const purr_view_type *purr_view_schema_find_event(const purr_view_schema *schema, const char *name);
+// The input `name` names, of those a program sets
+const purr_view_type *purr_view_schema_find_input(const purr_view_schema *schema, const char *name);
+// ...and the names of them all, "Move, Aim", in `out`: how many there are. Without `made`, one an engine's build made
+uint32_t purr_view_schema_input_names(const purr_view_schema *schema, const char *made, char *out, size_t size);
 // A worker's place in schema->workers by its name, or -1 for none of that name
 int32_t purr_view_schema_find_worker(const purr_view_schema *schema, const char *name);
 const purr_view_enum *purr_view_schema_enum(const purr_view_schema *schema, uint32_t enum_id);

@@ -154,7 +154,7 @@ namespace PurrNet.Cheetah.CSharp
             var f = code;
             // Devices the code takes as a parameter of its own (the static spelling) are read knowingly, and so is an
             // input it takes; what it asks of the screen is read from the input like the devices (Identity.Screen)
-            if (f == null || !(f.Devices && f.DevicesParameter == null || f.Screen && f.InputParameter == null) || kind != "system" && kind != "event" || MaxPlayers() == 1)
+            if (f == null || !(f.Devices && f.DevicesParameter == null || f.Screen && !f.TakesInput) || kind != "system" && kind != "event" || MaxPlayers() == 1)
                 return;
             if (bindings.Any(b => b == "with Owner" || b.StartsWith("Owner ", StringComparison.Ordinal) || b.StartsWith("mut Owner ", StringComparison.Ordinal)))
                 return;

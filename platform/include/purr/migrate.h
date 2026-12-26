@@ -57,10 +57,11 @@ bool purr_migrate_world_forced(const purr_layout *from_layout, const purr_layout
                                uint32_t from_size, const purr_layout *to_layout, const purr_layout_world *to_world, void **to,
                                uint32_t *to_size, purr_migration *m);
 
-// The input `from`, a value of `from_layout`'s input, as `to_layout`'s: `to`, its type's size, gets the declared default
-// of every field and then what carries over by name, as a singleton's do. False, with nothing written, where the two
-// inputs aren't one type by its name, or a game has none.
-bool purr_migrate_input(const purr_layout *from_layout, const void *from, const purr_layout *to_layout, void *to);
+// An input `from`, a value of `from_layout`'s type `from_type`, as `to_layout`'s `to_type`: `to`, its type's size, gets the
+// declared default of every field and then what carries over by name, as a singleton's do. False, with nothing written,
+// where the two aren't one type by its name, or either is none (-1).
+bool purr_migrate_input(const purr_layout *from_layout, int32_t from_type, const void *from, const purr_layout *to_layout,
+                        int32_t to_type, void *to);
 
 // How many fields both layouts have, of the same name in the same type, whose
 // values can't carry over: their type changed to one they don't convert to.

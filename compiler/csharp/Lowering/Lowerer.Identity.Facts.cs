@@ -121,7 +121,8 @@ namespace PurrNet.Cheetah.CSharp
             public bool ReadsScreen, Screen;
             public SyntaxNode ScreenAt;
             public string ScreenName;
-            public IParameterSymbol InputParameter;
+            public IParameterSymbol InputParameter; // The input it takes that has those: none of a game's several, which one of its own is made beside
+            public bool TakesInput;
             // It reads what is above its own entity (Places: `transform.forward`), which it asks the World for
             public bool Above;
             // It does, or names its `transform.position`, or calls what does for its own entity: the entity as the tick
@@ -855,7 +856,9 @@ namespace PurrNet.Cheetah.CSharp
             f.Physics2DParameter = method.Parameters.FirstOrDefault(p => IsBox2DPhysics(p.Type));
             f.ViewTimeParameter = method.Parameters.FirstOrDefault(p => IsPurr(p.Type, "ViewTime"));
             f.DevicesParameter = method.Parameters.FirstOrDefault(p => IsPurr(p.Type, "Devices"));
-            f.InputParameter = method.Parameters.FirstOrDefault(p => Implements(p.Type, "IInput"));
+            var taken = method.Parameters.FirstOrDefault(p => Implements(p.Type, "IInput"));
+            f.TakesInput = taken != null;
+            f.InputParameter = taken != null && GameInputs().Count > 1 ? null : taken;
 
             // The statements the simulation doesn't run, first: nothing below reads them
             Sort(f);

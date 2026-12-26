@@ -1109,9 +1109,9 @@ bool purr_migrate_world_forced(const purr_layout *from_layout, const purr_layout
     return migrate(from_layout, fw, from_bytes, from_size, to_layout, tw, to_bytes, to_size, m, true);
 }
 
-bool purr_migrate_input(const purr_layout *from_layout, const void *from, const purr_layout *to_layout, void *to)
+bool purr_migrate_input(const purr_layout *from_layout, const int32_t was, const void *from, const purr_layout *to_layout,
+                        const int32_t now, void *to)
 {
-    const int32_t was = from_layout->match.input, now = to_layout->match.input;
     if (was < 0 || now < 0 || strcmp(from_layout->types[was].name, to_layout->types[now].name) != 0) return false;
     const carry c = {from_layout, to_layout, NULL};
     carry_value(&c, now, was, to, from);

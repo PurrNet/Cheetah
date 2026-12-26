@@ -6,7 +6,7 @@ import { Group, Scene } from "three";
 import { Input, PurrError, Session, Vec2, Workers } from "@purrnet/cheetah";
 import { Simulation } from "@purrnet/three";
 import { game } from "./game/game.js";
-import { Aim, Ball, Board, Hit, overlay, Seat, seen, Spark } from "./ball.js";
+import { Aim, Ball, Board, Hit, overlay, Seat, seen, Spark, Stride } from "./ball.js";
 import { Cat, Dog, Pet, petSeen, Puppy } from "./pets.js";
 
 declare const __TEST_DEV__: boolean;
@@ -281,6 +281,20 @@ try {
     await frames("the press between two ticks got there", () => ball.shots > 0);
     for (let i = 0; i < 20; i++) { sim.frame(); framed += 1; await new Promise(next => requestAnimationFrame(next)); }
     check("...for one tick, and the rest is as last set", ball.shots === 1 && ball.aimYaw === 2, `${ball.shots} ${ball.aimYaw}`);
+    // A game's other input, set apart from the first
+    const stride = new Stride();
+    stride.forward = 4;
+    stride.hop = true;
+    sim.setInput(stride);
+    stride.hop = false;
+    sim.setInput(stride);
+    await frames("the simulation read the second input the page set", () => ball.strode === 4 && ball.hops > 0);
+    check("...and setting one leaves the other as it was", ball.strodeAt === 2 && ball.aimWeapon === 7 && ball.hops === 1,
+        JSON.stringify([ball.strodeAt, ball.aimWeapon, ball.hops]));
+    aim.yaw = 5;
+    sim.setInput(aim);
+    await frames("the first is set again", () => ball.aimYaw === 5);
+    check("...with the second as it was", ball.strode === 4 && ball.strodeAt === 5, JSON.stringify([ball.strode, ball.strodeAt]));
     refused("an input that isn't an object of one", "PWB0013", () => sim.setInput({ fire: true } as unknown as Aim), "new Aim()");
     refused("an input of a class outside the game", "PWB0016", () => sim.setInput(Object.create(Input.prototype) as Aim), "export class");
     refused("an input with a wrong value", "PWB0013", () => {

@@ -1,8 +1,4 @@
-Two.h:5:18: error: PUE0011: FAim and FLook both derive from FMatchInput, and a game has one input
-    5 | USTRUCT() struct FLook : public FMatchInput { GENERATED_BODY()  UPROPERTY() float Pitch = 0; };
+Two.h:7:18: error: PUE0011: FFine derives from FAim, and a game's input derives from FMatchInput itself
+    7 | USTRUCT() struct FFine : public FAim { GENERATED_BODY()  UPROPERTY() float Roll = 0; };
       |                  ^
-      = note: put the fields of both in one
-Two.h:6:18: error: PUE0011: FFine derives from FAim, and a game's input derives from FMatchInput itself
-    6 | USTRUCT() struct FFine : public FAim { GENERATED_BODY()  UPROPERTY() float Roll = 0; };
-      |                  ^
-      = note: a game has one input: put the fields of both in it
+      = note: derive it from FMatchInput too, with the fields it adds: a method may take several inputs

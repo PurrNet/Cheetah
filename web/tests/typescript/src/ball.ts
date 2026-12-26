@@ -91,6 +91,12 @@ export class Aim extends Input {
     fire = false;
 }
 
+/** Another of the player's inputs, which the page sets on its own. */
+export class Stride extends Input {
+    forward = 0;
+    hop = false;
+}
+
 /** An input class the game hasn't. */
 export class Unused { fire = false; }
 
@@ -223,6 +229,18 @@ export class Ball extends Simulated {
         this.aimWeapon = aim.weapon;
         this.aimIn = aim.in;
         if (aim.fire) this.shots++;
+    }
+
+    /** What its owner's other input said, beside the one above. */
+    strode = 0;
+    strodeAt = 0;
+    hops: i32 = 0;
+
+    @simulate stride(stride: Stride, aim: Aim) {
+        if (this.owner === noPlayer) return;
+        this.strode = stride.forward;
+        this.strodeAt = aim.yaw;
+        if (stride.hop) this.hops++;
     }
 
     @local fov = 0;

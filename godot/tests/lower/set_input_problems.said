@@ -8,7 +8,6 @@ aim.gd:25:2 Aim has no field `nothing`. Name one of its fields
 aim.gd:26:2 takes one of Aim's fields by its name
 aim.gd:30:2 in Aim's `func _init() -> void:`, which is where it's read, not in `later`
 aim.gd:31:2 `Simulated.dont_predict` is now `Simulated.dont_extrapolate`
-look.gd:1:1 Look and Aim (aim.gd) both extend SimulatedInput, and a game has one input
 player.gd:4:14 Take it as a parameter where you need it (`func _step(_delta: float, input: Aim) -> void:`)
 player.gd:18:6 which simulated code only reads
 player.gd:19:16 Aim has no field `pitch`. It has `yaw`
@@ -20,5 +19,5 @@ player.gd:30:12 the input is a tick's. Read it in the node's tick
 player.gd:34:12 runs for every node at once, not for a player's node
 player.gd:37:12 send them: `Simulated.send_command(node._turn, [input.yaw])`
 player.gd:41:12 so it can't be kept until later
-player.gd:51:2 goes in the `func _init() -> void:` of the script that extends SimulatedInput (aim.gd)
+player.gd:51:2 goes in the `func _init() -> void:` of the script that extends SimulatedInput (aim.gd, look.gd)
 player.gd:55:12 goes in the `func _init() -> void:` of the script that extends SimulatedInput

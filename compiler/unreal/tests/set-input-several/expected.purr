@@ -1,0 +1,82 @@
+// Generated from the project's simulated C++ by purr. Do not edit: edit the C++.
+settings { title = "set-input-several"; tickRate = 60; maxPlayers = 16; zUp = true; meter = 100; }
+scene Main { }
+
+component ASimulatedActor
+{
+}
+
+event FPushed
+{
+    float By = 0;
+}
+
+component APilot
+{
+    float Facing = 0;
+    float Gone = 0;
+    int Shots = 0;
+}
+
+component AFastPilot
+{
+}
+
+input FMoveInput
+{
+    float2 Direction = float2(0);
+    bool bJump = false;
+}
+
+input FAimInput
+{
+    [Absolute] float Yaw = 45;
+    bool bFire = false;
+}
+
+float FMoveInput_Forward(FMoveInput self)
+{
+    return self.Direction.y;
+}
+
+[Tick]
+system APilot_Walk(mut APilot self, FMoveInput purrInput_FMoveInput)
+{
+    Entity purrMe = this;
+    self.Gone += FMoveInput_Forward(purrInput_FMoveInput);
+    purrMe.Send(FPushed { By = self.Gone });
+}
+
+[Tick]
+[After(APilot_Walk)]
+system APilot_Shoot(mut APilot self, FAimInput purrInput_FAimInput, FMoveInput purrInput_FMoveInput)
+{
+    APilot_Turn(purrInput_FMoveInput, purrInput_FAimInput);
+    if (purrInput_FAimInput.bFire && !purrInput_FMoveInput.bJump)
+    {
+        self.Shots++;
+    }
+}
+
+[Tick]
+system APilot_Act(mut APilot self, FMoveInput purrInput_FMoveInput, FAimInput purrInput_FAimInput, without AFastPilot)
+{
+    self.Facing += purrInput_FMoveInput.Direction.x * purrInput_FAimInput.Yaw;
+}
+
+event(FPushed E) APilot_Push(mut APilot self, FAimInput purrInput_FAimInput)
+{
+    self.Facing = purrInput_FAimInput.Yaw + E.By;
+}
+
+void APilot_Turn(FMoveInput Move, FAimInput Aim) given (mut APilot self)
+{
+    self.Facing = Aim.Yaw * FMoveInput_Forward(Move);
+}
+
+[Tick]
+system AFastPilot_Act(mut APilot self_APilot, with AFastPilot, FMoveInput purrInput_FMoveInput, FAimInput purrInput_FAimInput)
+{
+    self_APilot.Facing = purrInput_FAimInput.Yaw;
+}
+

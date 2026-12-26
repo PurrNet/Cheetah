@@ -782,6 +782,7 @@ typedef struct decl {
     // something was written for; a singleton's is a local singleton.
     struct decl *local_part; // Its local fields, or NULL when it has none
     struct decl *part_of;    // A local part: the component or singleton it's of
+    struct decl *sent_in;    // One of a game's several inputs: program.input, a field of which holds it
     bool is_extern;   // `extern float Noise(float x);`: a DECL_FUNCTION written in C, with no body
     // `virtual` before a declaration with a body (a system, view, handler,
     // function or method) says another package can replace it, and
@@ -1677,6 +1678,7 @@ struct expr {
     bool enum_shorthand;   // .Title: object is an implicit enum type, supplied by the expected type
     bool typed_text;       // keyboard.text: what was typed, which C keeps as code points
     bool local_field;      // box.verts: a local field of a match component or singleton, in its local part (`field` is that one's)
+    bool sent_whole;       // The `aim` of aim.viewTime, one of several inputs: all its player sent (program.input), which has the field
 
     // A call of a command, `PickCard(0)` or `fighter.PickCard(0)`: a CALL_SEND whose one argument is the payload
     // the checker made of what was written (`written`), and whose event is the command
@@ -2198,7 +2200,9 @@ typedef struct program {
     decl *startup;       // settings.startScene or the explicit override; prefab or scene.
     decl *startup_create; // Checked Scene.Load factory for an authored prefab startup.
     int main_archetype;  // Main's archetype
-    decl *input;         // The input declaration, if any.
+    decl *input;         // What each player sends for a tick, if anything: the game's input, or with several one of the
+                         // compiler's own that holds each (send_inputs in check.c), its fields' types TY_STRUCTs of them
+    VEC(decl *) inputs;  // The inputs the game declares
     decl *vertex;        // The built-in struct Vertex, a corner of a 2D mesh
     decl *vertex3;       // The built-in struct Vertex3, a corner of a 3D mesh
     decl *worker_priority; // The built-in enum WorkerPriority, a local worker call's `priority:`: the same

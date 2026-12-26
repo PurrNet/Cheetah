@@ -1,0 +1,128 @@
+// Generated from the project's simulated GDScript by Purr's Godot addon. Do not edit: edit the scripts.
+settings { title = "Test"; tickRate = 60; maxPlayers = 16; }
+scene Main { }
+component GodotSource { int node; } // Which node of the main scene an entity stands for
+component GodotScene { int scene; } // Which scene an entity code instantiated stands for
+
+// The scripts' signals: a signal emitted on a node is an event the match sends to its entity, an events autoload's
+// to the whole match
+namespace Godot.Signals
+{
+    event hurt { int amount; }
+}
+
+component Player
+{
+    float heading = 0.0;
+    int shots = 0;
+    float3 target = float3(0, 0, 0);
+}
+
+[Tick]
+system Player__walk(with Player, mut Transform transform, Time time, Move playerInput_Move)
+{
+    float delta = time.delta;
+    transform.localPosition += Move_along(playerInput_Move, 4.0) * delta;
+}
+
+[Tick]
+system Player__shoot(mut Player player, Time time, Aim playerInput_Aim, Move playerInput_Move)
+{
+    float delta = time.delta;
+    player.heading = Aim_toward(playerInput_Aim, playerInput_Move);
+    Player_lean(playerInput_Move, playerInput_Aim, delta);
+    if (playerInput_Aim.fire && !playerInput_Move.jump)
+    {
+        player.shots += 1;
+    }
+}
+
+[Tick]
+system Player__look(mut Player player, GodotInput playerInput, Aim playerInput_Aim)
+{
+    player.target = playerInput.screen0;
+    Player_seen(playerInput_Aim);
+}
+
+event(Godot.Signals.hurt e) Player__hurt(mut Player player, Aim playerInput_Aim)
+{
+    player.shots -= e.amount + int(playerInput_Aim.yaw);
+}
+
+void Player_lean(Move move, Aim aim, float delta) given (mut Transform transform, Entity me)
+{
+    transform.localPosition.y += move.direction.x * aim.yaw * delta;
+}
+
+void Player_seen(Aim aim) given (mut Player player, GodotInput playerInput)
+{
+    player.target += playerInput.screen1 * aim.yaw;
+}
+
+[Tick]
+system Systems__turn(mut Player player, Move playerInput_Move, Aim playerInput_Aim)
+{
+    player.heading += playerInput_Move.direction.y + playerInput_Aim.yaw * Aim_REACH;
+}
+
+const float Aim_REACH = 12.0;
+
+float Aim_toward(Aim playerInput, Move move)
+{
+    return playerInput.yaw + Move_along(move, Aim_REACH).x;
+}
+
+float3 Move_along(Move playerInput, float speed)
+{
+    return float3(playerInput.direction.x, 0.0, playerInput.direction.y) * speed;
+}
+
+event(EarlySpawned) FillMain(with Main)
+{
+}
+
+// What this machine's code hears of Purr's own events (the runner's signals)
+[Embed] local event(PlayerJoined heard) PurrEmbed_PlayerJoined() { }
+[Embed] local event(verified PlayerJoined heard) PurrEmbed_PlayerJoined_Verified() { }
+[Embed] local event(PlayerLeft heard) PurrEmbed_PlayerLeft() { }
+[Embed] local event(verified PlayerLeft heard) PurrEmbed_PlayerLeft_Verified() { }
+[Embed] local event(verified Spawned heard) PurrEmbed_Spawned_Verified() { }
+[Embed] local event(verified Destroyed heard) PurrEmbed_Destroyed_Verified() { }
+[Embed] local event(verified Shown heard) PurrEmbed_Shown_Verified() { }
+[Embed] local event(verified Hidden heard) PurrEmbed_Hidden_Verified() { }
+
+input Aim
+{
+    [Absolute] float yaw = 0.0;
+    bool fire = false;
+}
+
+input Move
+{
+    float2 direction = float2(0, 0);
+    bool jump = false;
+}
+
+// The player's input, made for what the code asks of the camera and the screen: each where it is, so a guess keeps it.
+input GodotInput
+{
+    [Absolute] float3 screen0;
+    [Absolute] float3 screen1;
+
+    Sample(GodotScreen screen)
+    {
+        screen0 = screen.screen0;
+        screen1 = screen.screen1;
+    }
+}
+
+// What the simulation's code asks of the player's camera and screen, worked out on the player's machine each frame
+// (the runner's sampler, godot.json's `screen`) and sent as the player's input: the owner's for a node a player owns,
+// the host's for one nobody owns.
+local singleton GodotScreen
+{
+    // get_viewport().get_camera_3d().project_position(get_viewport().get_mouse_position(), 5.0) (player.gd line 33)
+    float3 screen0;
+    // get_viewport().get_camera_3d().project_position(get_viewport().get_mouse_position(), 10.0) (player.gd line 46)
+    float3 screen1;
+}

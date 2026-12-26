@@ -1039,7 +1039,7 @@ namespace PurrNet.Cheetah.Unity
             objects.Clear(); // Another game: its fields hold none of the last one's
             objectIds.Clear();
             assetsRun++;
-            inputWaits = inputGiven != null;
+            inputWaits = inputsGiven.Count > 0;
             assets ??= new PurrAssets(this);
             Said(); // Why it didn't start, or what its start said
             if (embed == IntPtr.Zero)
@@ -1988,7 +1988,7 @@ namespace PurrNet.Cheetah.Unity
             if (schema != null)
             {
                 Bind();
-                if (inputWaits) GiveInput(); // The input a script set before the game was there
+                if (inputWaits) GiveInputs(null); // What scripts set before the game was there
                 SendReads(); // What the frame's packet carries
                 if (!correctionSmoothing.Equals(smoothingApplied)) // Equals: a NaN is said once, not each frame
                     library.CorrectionSmoothing(embed, smoothingApplied = correctionSmoothing);

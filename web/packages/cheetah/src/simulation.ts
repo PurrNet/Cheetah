@@ -210,6 +210,7 @@ export interface Schema {
     readonly workers?: readonly { readonly name: string; readonly inputs: number; readonly result: number; readonly shape?: string }[];
     /** The type of a player's input, -1 for a game with none. */
     readonly input?: number;
+    readonly inputs?: readonly number[];
 }
 
 /**
@@ -991,12 +992,15 @@ export class Simulation implements SimulatedHost {
      * Sets this player's input: `input` is an object of the game's `Input` class, which simulated code reads as
      * `controls: Controls`. Each call copies the fields. The next local sample takes the latest values and keeps
      * any boolean set true since the previous sample. For a tap that may end before the next frame, call setInput
-     * on press and release. Changing the object alone sends nothing. Throws if `input` isn't this game's input.
+     * on press and release. Changing the object alone sends nothing. In a game with several input classes, set each
+     * on its own: the others stay as they are. Throws if `input` isn't an input of this game.
      */
     setInput(input: Input): void {
         this.check();
         const info = inputInfo(input);
-        const own = this.schema.types[this.schema.input ?? -1]?.name;
+        const inputs = this.schema.inputs ?? [];
+        const names = inputs.map(at => this.schema.types[at]!.name);
+        const own = names[0];
         if (!info) {
             if (input instanceof Input) {
                 throw new PurrError("PWB0016", `sim.setInput was given ${described(input)}, whose class isn't part of the game. Declare the class in a file ` +
@@ -1006,13 +1010,13 @@ export class Simulation implements SimulatedHost {
                 `${own ? `sim.setInput(new ${own}())` : "sim.setInput(new Controls())"}, not ${described(input)}`);
         }
         if (!this.isOurGame(info.game)) {
-            throw new PurrError("PWB0008", `${info.name} is another game's input. Pass ${own ? `this game's, ${own}` : "the input of the game this page loaded"}.`);
+            throw new PurrError("PWB0008", `${info.name} is another game's input. Pass ${own ? `this game's, ${names.join(" or ")}` : "the input of the game this page loaded"}.`);
         }
-        if (own !== info.name) {
-            throw new PurrError("PWB0013", own ? `${info.name} isn't this game's input, so sim.setInput can't send it. Pass a ${own}.`
+        const type = inputs[names.indexOf(info.name)];
+        if (type === undefined) {
+            throw new PurrError("PWB0013", own ? `${info.name} isn't ${names.length > 1 ? "an input of this game" : "this game's input"}, so sim.setInput can't send it. Pass a ${names.join(" or ")}.`
                 : `This game takes no input, so sim.setInput can't send ${info.name}. Read it in simulated code: @simulate move(controls: ${info.name}).`);
         }
-        const type = this.schema.input ?? -1;
         const into = this.scratchOf(this.schema.types[type]!.size);
         this.values.writeInput(type, info.name, input as unknown as Record<string, unknown>, info.fields, into);
         if (!this.giveLocal(type, into) && this.page.host.ready()) { // A program that stopped is said by frame()

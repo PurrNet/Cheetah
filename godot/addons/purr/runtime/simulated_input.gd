@@ -1,5 +1,6 @@
-## What a player does, set by a plain script and read by the match each tick. Extend it once a game, with a field for
-## each thing the match needs: numbers, bools, vectors, enums and nodes of the match.
+## What a player does, set by a plain script and read by the match each tick. Extend it with a field for each thing the
+## match needs: numbers, bools, vectors, enums and nodes of the match. A game may have several (`Move`, `Aim`), each set
+## on its own, and a function takes those it wants.
 ##
 ##   class_name Aim
 ##   extends SimulatedInput

@@ -1,0 +1,63 @@
+// Generated from the project's simulated C++ by purr. Do not edit: edit the C++.
+settings { title = "set-input-several-actions"; tickRate = 60; maxPlayers = 16; zUp = true; meter = 100; }
+scene Main { }
+
+component ASimulatedActor
+{
+}
+
+component APilot
+{
+    float Facing = 0;
+    int Jumps = 0;
+}
+
+local singleton UnrealActions
+{
+    bool APilot_JumpAction_held;
+}
+
+input FMoveInput
+{
+    float Forward = 0;
+}
+
+input FAimInput
+{
+    float Yaw = 0;
+}
+
+input UnrealInput
+{
+    bool APilot_JumpAction_held;
+
+    Sample(UnrealActions actions)
+    {
+        APilot_JumpAction_held = actions.APilot_JumpAction_held;
+    }
+}
+
+[Tick]
+system APilot_Turn(mut APilot self, FAimInput purrInput_FAimInput, with Owner)
+{
+    self.Facing = purrInput_FAimInput.Yaw;
+}
+
+[Tick]
+system APilot_Jump(mut APilot self, UnrealInput purrInput, FMoveInput purrInput_FMoveInput, FAimInput purrInput_FAimInput, with Owner)
+{
+    if (purrInput.APilot_JumpAction_held.down && (purrInput_FMoveInput.Forward > purrInput_FAimInput.Yaw))
+    {
+        self.Jumps++;
+    }
+    APilot_Hop();
+}
+
+void APilot_Hop() given (mut APilot self, UnrealInput purrInput)
+{
+    if (purrInput.APilot_JumpAction_held)
+    {
+        self.Jumps++;
+    }
+}
+
