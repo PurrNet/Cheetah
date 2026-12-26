@@ -16,7 +16,7 @@ const option = (name) => {
     return at < 0 ? null : resolve(process.argv[at + 1]);
 };
 const env = { ...process.env, PURR_HIDDEN: "1", PURR_EXTERNAL_DIRS: "" };
-const run = (program, args) => spawnSync(program, args, { encoding: "utf8", env, timeout: 900000, maxBuffer: 64 * 1024 * 1024 });
+const run = (program, args, more = {}) => spawnSync(program, args, { encoding: "utf8", env: { ...env, ...more }, timeout: 900000, maxBuffer: 64 * 1024 * 1024 });
 const SERVER = ["--anonymous", "--udp-only", "--port", "27847", "--frames", "10"];
 
 function sumOf(program, starts = []) {
@@ -136,13 +136,13 @@ try {
     if (keep) writeFileSync(join(keep, "said.txt"), `${sum}\n`);
 
     // A game's own library: with both CPUs it's as any game, and with one the game is that one's, which is said
-    const twice = join(work, "twice.c");
+    const twice = join(work, "twice.c"), sdk = { SDKROOT: run("xcrun", ["--show-sdk-path"]).stdout.trim() };
     writeFileSync(twice, "int twice(int n);\nint twice(int n) { return n * 2; }\n");
     writeFileSync(join(game, "main.purr"), source().replace("system Add", "extern int twice(int n);\nsystem Add").replace("s.tick == 30", "twice(s.tick) == 60"));
     for (const [name, kind] of [["libtwice.dylib", ["-shared", "-install_name", "@rpath/libtwice.dylib"]], ["twice.o", ["-c"]]]) {
         for (const [arches, wants] of [[["-arch", "arm64", "-arch", "x86_64"], BOTH], [["-arch", "arm64"], "arm64"]]) {
             const made = join(work, name), library = join(game, name.replace("twice.o", "libtwice.a"));
-            const compiled = run(purr, ["cc", ...arches, "-mmacosx-version-min=12.0", ...kind, twice, "-o", made]);
+            const compiled = run(purr, ["cc", ...arches, "-mmacosx-version-min=12.0", ...kind, twice, "-o", made], sdk);
             assert.equal(compiled.status, 0, compiled.stderr);
             if (name.endsWith(".o")) assert.equal(run("libtool", ["-static", "-o", library, made]).status, 0);
             else cpSync(made, library);
