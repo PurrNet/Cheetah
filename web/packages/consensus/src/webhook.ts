@@ -1,4 +1,4 @@
-// A message purrnet.dev sends a studio's server once a match is over, signed as Standard Webhooks (standardwebhooks.com)
+// A message purrnet.dev sends a studio's server once a match is over or checked, signed as Standard Webhooks (standardwebhooks.com)
 // says. Its address is anyone's to send to, so nothing in a message is read before its signature is checked.
 import { createHmac, timingSafeEqual } from "node:crypto";
 import type { ConsensusMatch } from "./index.js";
@@ -7,7 +7,8 @@ import type { ConsensusMatch } from "./index.js";
 const AGE = 300;
 
 /**
- * The match a message to your webhook is about, or null for a test. It throws when purrnet.dev didn't sign it: answer 400
+ * The match a message to your webhook is about, or null for a test. Its `check` says what it came to when you asked for that,
+ * and is null before. It throws when purrnet.dev didn't sign it: answer 400
  * then.
  *
  * `body` is the request's own bytes or text, not what a framework made of its JSON. `headers` are the request's, of Node's

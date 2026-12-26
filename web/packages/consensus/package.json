@@ -1,7 +1,7 @@
 {
   "name": "@purrnet/consensus",
   "version": "0.0.0",
-  "description": "Ranked matches of PurrNet Cheetah's Consensus from your own servers: makes a match for the players you name, runs it again and says what it came to.",
+  "description": "Ranked matches of PurrNet Cheetah's Consensus from your own servers: makes a match for the players you name, and says who won it from a run nobody could cheat in.",
   "license": "MIT",
   "homepage": "https://purrnet.dev/docs/cheetah/ranked-matches",
   "repository": { "type": "git", "url": "git+https://github.com/PurrNet/Cheetah.git", "directory": "web/packages/consensus" },

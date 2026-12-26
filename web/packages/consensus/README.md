@@ -4,8 +4,8 @@ Ranked matches of PurrNet Cheetah's Consensus, from your own servers: makes a ma
 what it came to before you grant a rank or a reward.
 
 In a [Consensus room](https://purrnet.dev/docs/cheetah/consensus) the relay signs what every player pressed in every
-tick, and purrnet.dev keeps it. This package reads a match from there with your project's secret key, runs it again on
-your machine and says how it ended. No player's machine is asked, so none can lie about it.
+tick, and purrnet.dev keeps it. When your server asks who won, purrnet.dev runs the match again from that and says how it
+ended. No player's machine is asked, so none can lie about it.
 
 ```bash
 npm install @purrnet/consensus
@@ -16,11 +16,10 @@ import { ConsensusServer } from "@purrnet/consensus";
 
 const consensus = new ConsensusServer({
     secretKey: process.env.PURRNET_SECRET_KEY!,   // sk_..., from the project's API keys page
-    replays: "replays",                           // the builds you released (see below)
 });
 
 // Your matchmaker put two accounts together
-const { passes } = await consensus.create({ name: "ranked-8841", players: ["acc_1", "acc_2"] });
+const { id, passes } = await consensus.create({ name: "ranked-8841", players: ["acc_1", "acc_2"] });
 await send("acc_1", passes["acc_1"]);             // over your own login: the code their game joins with
 await send("acc_2", passes["acc_2"]);
 ```
@@ -28,26 +27,19 @@ await send("acc_2", passes["acc_2"]);
 Whoever joins with a pass is that player, and gets their own seat back after a lost connection. Nobody gets in without
 one. The match can be played once.
 
+Once it's over:
+
 ```ts
-let after = await load();                         // where you were: null the first time
-for (;;) {
-    const { matches, next, more } = await consensus.list({ after });
-    for (const match of matches) {
-        if (!match.players) continue;             // a room anyone could join
-        const checked = await consensus.check(match);
-        if (checked.outcome === "finished") await grant(match.id, checked.result);   // once for each match ID
-    }
-    await save(after = next);
-    if (!more) await new Promise(done => setTimeout(done, 10_000));
-}
+const { status, result } = await consensus.check(id);        // asks purrnet.dev, and waits a few seconds
+if (status === "finished") await grant(id, result);          // once for each match ID
 ```
 
-`checked.result` is what your game marked as [the match's result](https://purrnet.dev/docs/cheetah/match-result). A player
+`result` is what your game marked as [the match's result](https://purrnet.dev/docs/cheetah/match-result). A player
 in it is the ID you gave, like `"acc_1"`. In a room anyone could join it's the number of their `PlayerID`.
 
 ## Told when a match is over
 
-Instead of asking for the list every few seconds, have purrnet.dev tell your server:
+Have purrnet.dev tell your server when a match is over, and again when it's checked:
 
 ```ts
 const { secret } = await consensus.setWebhook("https://api.example.com/purrnet");   // once; keep the secret
@@ -63,34 +55,49 @@ app.post("/purrnet", express.raw({ type: "*/*" }), async (request, response) => 
     } catch {
         return response.sendStatus(400);          // purrnet.dev didn't send it
     }
-    response.sendStatus(204);                     // within 10 seconds, so before the match is run again
-    if (match?.status === "ended") await checkAndGrant(match);
+    if (match?.check?.status === "finished") await grant(match.id, match.check.result);
+    else if (match?.status === "ended" && !match.check) await consensus.askCheck(match);
+    response.sendStatus(204);                     // within 10 seconds, or it's sent again
 });
 ```
 
-What your server doesn't take is sent again for three days, so a match can come twice: grant once for each match ID. Keep
-going through the list when your server starts, for what it missed.
+What your server doesn't take is sent again for three days, so a message can come twice: grant once for each match ID.
+Without a webhook, or for what your server missed while it was off, go through the list:
+
+```ts
+let after = await load();                         // where you were: null the first time
+for (;;) {
+    const { matches, next, more } = await consensus.list({ after });
+    for (const match of matches) {
+        if (!match.players) continue;             // a room anyone could join
+        const { status, result } = await consensus.check(match);
+        if (status === "finished") await grant(match.id, result);
+    }
+    await save(after = next);
+    if (!more) await new Promise(done => setTimeout(done, 10_000));
+}
+```
 
 ## What a match came to
 
-| `outcome` | Meaning |
+| `status` | Meaning |
 |---|---|
 | `finished` | The game finished the match. The result is final |
 | `unfinished` | The room closed before the game finished it. The result is how it stood |
 | `changed` | The players put another build in during the match, so this one can't say how it ended |
-| `unknown-build` | You have no replay file of its build |
+| `unknown-build` | There is no replay file of its build. purrnet.dev gets one from each build of the game made with its project linked, and none from Play Mode |
 | `failed` | It can't be run again. `reason` says why |
 
 Grant rewards for `finished` alone. What an `unfinished` one is worth is yours to decide.
 
-`check` throws a `ConsensusError` when purrnet.dev refuses or can't be reached. Its `again` says whether the same call may
-work later.
+A call throws a `ConsensusError` when purrnet.dev refuses or can't be reached. Its `again` says whether the same call may
+work later. `usage()` says how many checks the project had this month and what they took.
 
-## The builds you accept
+## On your own machines
 
-A **replay file** (`.prw`) has the simulation of one build and nothing else. `replays` is a folder with one for each build
-you released, named by its simulation's ID. A match of any other build is `unknown-build`, so a changed game counts for
-nothing.
+`checkHere` runs a match on this machine and answers as `check` does, so you need nobody's word for a result. It takes a
+**replay file** (`.prw`) of each build you released, which has the simulation of that build and nothing else, in a folder
+you name: `new ConsensusServer({ secretKey, replays: "replays" })`. A match of any other build is `unknown-build`.
 
 For each release, play one match with it and save its file:
 
@@ -103,17 +110,18 @@ from source.
 
 ## From another language
 
-`purr-consensus check` prints what `check` gives, as JSON:
+`purr-consensus check` prints what `check` gives as JSON, and with `--here` what `checkHere` does:
 
 ```bash
 PURRNET_SECRET_KEY=sk_... npx purr-consensus check <the match's name, room or ID>
 ```
 
-Making a match is one request: `POST https://purrnet.dev/api/consensus/matches` with `Authorization: Bearer sk_...` and
-the JSON that `create` takes.
+It's all plain HTTPS besides `--here`. [Ranked matches](https://purrnet.dev/docs/cheetah/ranked-matches#from-another-language)
+has the requests.
 
 ## Limits
 
-- Each match runs in a thread of its own, for 300 seconds at the most. `seconds` changes that.
-- A long match of a heavy game takes a while. Time one of yours before you size your servers.
+- purrnet.dev runs a match for five minutes at most, with 1 GiB of memory.
+- `checkHere` runs each match in a thread of its own, for 300 seconds at most. `seconds` changes that. Time one of your
+  longest before you size your servers.
 - The secret key reads every match of your project. Never put it in the game.

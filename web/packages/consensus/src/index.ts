@@ -1,9 +1,9 @@
 // A studio's own servers' side of Consensus: a match made for the players a studio names, the matches purrnet.dev keeps of
-// a project, and what each one came to, which this machine finds out by running it again. Nothing a player's machine said
-// is asked.
+// a project, and what each one came to, which purrnet.dev or this machine finds out by running it again. Nothing a
+// player's machine said is asked.
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
-import { Replay, type Replayed } from "./replay.js";
+import { Replay } from "./replay.js";
 import { readResult } from "./result.js";
 
 export { Replay, type Replayed, type ReplayMatch } from "./replay.js";
@@ -27,7 +27,7 @@ export interface ConsensusMatch {
      * inputs couldn't be kept.
      */
     status: "waiting" | "playing" | "ended" | "expired" | "lost";
-    /** Why there are no more ticks. It's about the room: a match can be finished and `lost`. */
+    /** Why there are no more ticks: `stopped` is a relay that shut down or crashed. It's about the room: a match can be finished and `lost`. */
     ending: "farewell" | "lost" | "limit" | "stopped" | null;
     /** The simulation's ID. Null before a match you made for any build is played. */
     build: string | null;
@@ -40,6 +40,51 @@ export interface ConsensusMatch {
     inputs: { format: number; parts: number; bytes: number; sha256: string } | null;
     /** Whether purrnet.dev has the replay file its build sent. */
     replayFile: boolean;
+    /** What purrnet.dev's check came to, or null when nobody asked for one. */
+    check: HostedCheck | null;
+}
+
+/** What a match came to when it was run again. */
+export interface Check {
+    /**
+     * - `finished`: the game finished the match, so its result is final.
+     * - `unfinished`: its inputs end before the game finished it. The result is how it stood.
+     * - `changed`: the players changed the game's code on the way, and another build has the rest.
+     * - `unknown-build`: there is no replay file of its build. With `checkHere` that is a build you didn't release.
+     * - `failed`: it isn't a match of its build, or it took too long or too much memory. `reason` says which.
+     */
+    status: "finished" | "unfinished" | "changed" | "unknown-build" | "failed";
+    /**
+     * The game's result, each player in it by the ID you made the match with, or by the number of their `PlayerID` in a
+     * room anyone could join. Null for a game that marks none.
+     */
+    result: unknown;
+    /** How many ticks ran. */
+    ticks: number;
+    /** Why, for `failed`. */
+    reason: string | null;
+}
+
+/** A check of purrnet.dev's. It's `waiting` until a machine there ran it, and has no `ticks`, `checkedAt` or `seconds` before. */
+export interface HostedCheck extends Omit<Check, "status" | "ticks"> {
+    status: "waiting" | Check["status"];
+    ticks: number | null;
+    askedAt: string;
+    checkedAt: string | null;
+    /** How long it kept a processor busy. */
+    seconds: number | null;
+}
+
+/** What purrnet.dev's checks of the project took this month (UTC). */
+export interface CheckUsage {
+    /** Like `2026-12`. */
+    month: string;
+    checks: number;
+    seconds: number;
+    /** The most seconds the project has a month, or null for no limit. */
+    limit: number | null;
+    /** How many of its matches wait for their check. */
+    waiting: number;
 }
 
 /** A match to make for players your matchmaker put together. */
@@ -64,44 +109,26 @@ export interface MadeMatch extends ConsensusMatch {
     passes: Record<string, string>;
 }
 
-/** The address of yours that purrnet.dev tells of each match once it's over. */
+/** The address of yours that purrnet.dev tells of each match once it's over, and once it's checked. */
 export interface Webhook {
     url: string;
     /** For `readWebhook`. It starts with `whsec_`, and stays the same when the address changes. */
     secret: string;
-    /** How many matches the address hasn't taken yet. */
+    /** How many messages the address hasn't taken yet. */
     waiting: number;
     lastDeliveredAt: string | null;
     lastFailure: { at: string; reason: string } | null;
-}
-
-export interface CheckedMatch {
-    match: ConsensusMatch;
-    /**
-     * What `Replayed` says, or `unknown-build` for a match of a build you have no replay file of: not one you released,
-     * so it counts for nothing.
-     */
-    outcome: Replayed["outcome"] | "unknown-build";
-    /** How many ticks the match ran for. */
-    ticks: number;
-    /**
-     * The game's result, each player in it by the ID you made the match with, or by the number of their `PlayerID` in a
-     * room anyone could join. Null for a game that marks none.
-     */
-    result: unknown;
-    /** Why, for `failed`. */
-    reason?: string;
 }
 
 export interface ConsensusServerOptions {
     /** The project's secret key (`sk_`), from its API keys page. On your own servers only. */
     secretKey: string;
     /**
-     * The replay files of the builds you released: a folder with each as `<simulation ID>.prw`, or a function that gives
-     * one's bytes and null for a build that isn't yours.
+     * For `checkHere` alone: the replay files of the builds you released. A folder with each as `<simulation ID>.prw`, or
+     * a function that gives one's bytes and null for a build that isn't yours.
      */
-    replays: string | ((build: string) => Uint8Array | null | Promise<Uint8Array | null>);
-    /** The most seconds one match may take to run again. 300 when left out. */
+    replays?: string | ((build: string) => Uint8Array | null | Promise<Uint8Array | null>);
+    /** For `checkHere` alone: the most seconds one match may run. 300 when left out. */
     seconds?: number;
     /** purrnet.dev, unless a test has its own. */
     site?: string;
@@ -121,9 +148,13 @@ export class ConsensusError extends Error {
 const notYet = ({ id, status }: ConsensusMatch): string => `Match ${id} ${status === "playing" ? "is still being played"
     : status === "lost" ? "was played, and its inputs couldn't be kept" : "hasn't been played"}.`;
 
+const idOf = (match: ConsensusMatch | string): string => encodeURIComponent(typeof match === "string" ? match : match.id);
+
 const ID = /^[0-9a-f]{32}$/, BUILD = /^[0-9a-f]{64}$/;
 /** Compiled replay files kept ready. A game has few builds out at a time. */
 const REPLAYS = 8;
+/** Parts of a match's inputs read at once. */
+const READS = 6;
 
 export class ConsensusServer {
     private readonly site: string;
@@ -178,8 +209,8 @@ export class ConsensusServer {
     }
 
     /**
-     * Has purrnet.dev tell your server at `url` of each match once it's over, so it needn't keep asking for the list. A
-     * project has one address. `readWebhook` reads what comes to it.
+     * Has purrnet.dev tell your server at `url` of each match once it's over, so it needn't keep asking for the list, and
+     * again once a check you asked for is done. A project has one address. `readWebhook` reads what comes to it.
      */
     async setWebhook(url: string): Promise<Webhook> {
         return await (await this.ask("PUT", "webhook", { url })).json() as Webhook;
@@ -199,12 +230,44 @@ export class ConsensusServer {
         await this.ask("DELETE", "webhook");
     }
 
+    /**
+     * Asks purrnet.dev to run a match that ended again, and doesn't wait for it. The match's `check` says what it came to
+     * once it's done, and your webhook is told. Asking twice is one check, and one that `failed` is tried again.
+     */
+    async askCheck(match: ConsensusMatch | string): Promise<ConsensusMatch> {
+        return await (await this.ask("POST", `matches/${idOf(match)}/check`)).json() as ConsensusMatch;
+    }
+
+    /**
+     * Has purrnet.dev run a match that ended again, and waits for what it came to, for `seconds` at most. Mostly that's a
+     * few seconds. It throws a `ConsensusError` when purrnet.dev refuses, doesn't answer or takes longer.
+     */
+    async check(match: ConsensusMatch | string, seconds = 600): Promise<Check> {
+        const until = Date.now() + seconds * 1000;
+        let asked = await this.askCheck(match);
+        for (let wait = 500; ; wait = Math.min(wait * 1.5, 5000)) {
+            const { status, result, ticks, reason } = asked.check ?? { status: "waiting" as const, result: null, ticks: null, reason: null };
+            if (status !== "waiting") return { status, result, ticks: ticks ?? 0, reason };
+            if (Date.now() + wait > until) throw new ConsensusError(`Match ${asked.id} still waits for its check. Ask again later.`, 0);
+            await new Promise(done => setTimeout(done, wait));
+            asked = await (await this.ask("GET", `matches/${asked.id}`)).json() as ConsensusMatch;
+        }
+    }
+
+    /** What the project's checks took this month. */
+    async usage(): Promise<CheckUsage> {
+        return await (await this.ask("GET", "usage")).json() as CheckUsage;
+    }
+
     /** The inputs the relay signed for a match that ended. */
     async inputs(match: ConsensusMatch): Promise<Uint8Array> {
         if (!match.inputs) throw new Error(notYet(match));
         const parts: Uint8Array[] = [];
-        for (let part = 0; part < match.inputs.parts; part++)
-            parts.push(new Uint8Array(await (await this.ask("GET", `matches/${match.id}/inputs?part=${part}`)).arrayBuffer()));
+        while (parts.length < match.inputs.parts) {
+            const some = Array.from({ length: Math.min(READS, match.inputs.parts - parts.length) }, (_, i) => parts.length + i);
+            parts.push(...await Promise.all(some.map(async part =>
+                new Uint8Array(await (await this.ask("GET", `matches/${match.id}/inputs?part=${part}`)).arrayBuffer()))));
+        }
         return Buffer.concat(parts);
     }
 
@@ -215,17 +278,18 @@ export class ConsensusServer {
     }
 
     /**
-     * Runs a match that ended again on this machine and says what it came to. Whatever a match holds is an `outcome`, so
-     * a bad one never stops a server that goes through them. It throws when purrnet.dev doesn't answer
-     * (`ConsensusError`), or when a replay file of yours can't be read.
+     * Runs a match that ended again on this machine, with the replay file you have of its build in `replays`, and says what
+     * it came to. Whatever a match holds is a `status`, so a bad one never stops a server that goes through them. It
+     * throws when purrnet.dev doesn't answer (`ConsensusError`), or when a replay file of yours can't be read.
      */
-    async check(match: ConsensusMatch): Promise<CheckedMatch> {
+    async checkHere(match: ConsensusMatch): Promise<Check> {
         const { inputs, ticks, build, seats, seed, players } = match;
         if (!inputs || ticks === null || build === null || seats === null || seed === null) throw new Error(notYet(match));
         const replay = await this.replay(build);
-        if (!replay) return { match, outcome: "unknown-build", ticks: 0, result: null };
-        const { result, ...replayed } = await replay.run({ ...match, build, inputs, ticks, seats, seed }, await this.inputs(match), this.options.seconds);
-        return { match, ...replayed, result: result === null ? null : readResult(result, player => players?.[player - 1] ?? player) };
+        if (!replay) return { status: "unknown-build", result: null, ticks: 0, reason: null };
+        const ran = await replay.run({ ...match, build, inputs, ticks, seats, seed }, await this.inputs(match), this.options.seconds);
+        return { status: ran.outcome, result: ran.result === null ? null : readResult(ran.result, player => players?.[player - 1] ?? player),
+            ticks: ran.ticks, reason: ran.reason ?? null };
     }
 
     private replay(build: string): Promise<Replay | null> {
@@ -243,6 +307,7 @@ export class ConsensusServer {
     private async load(build: string): Promise<Replay | null> {
         if (!BUILD.test(build)) return null; // Its name is about to be a file's
         const { replays } = this.options;
+        if (!replays) throw new Error("checkHere needs the replay files of your builds: set replays. check needs none.");
         const file = typeof replays === "function" ? await replays(build)
             : await readFile(join(replays, `${build}.prw`)).catch((error: NodeJS.ErrnoException) => {
                 if (error.code === "ENOENT") return null;

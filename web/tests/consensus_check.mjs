@@ -1,6 +1,6 @@
 // @purrnet/consensus, which a studio's servers check a match with: a match read from purrnet.dev (here a stand-in on this
-// machine, held to its docs), run again with the replay file `purr replay` makes, and what each kind of match comes to.
-// Its command (purr-consensus) with it.
+// machine, held to its docs), checked there or run again here with the replay file `purr replay` makes, and what each kind
+// of match comes to. Its command (purr-consensus) with it.
 //
 //   node web/tests/consensus_check.mjs --purr <an installed purr>
 import assert from 'node:assert/strict';
@@ -55,7 +55,7 @@ function match(id, room, rows, more = {}) {
     const inputs = Buffer.concat(rows), whole = {
         id: id.repeat(32), name: null, players: null, room, status: 'ended', ending: 'farewell', build, seats: 2, seed: 37, startedAt: '2026-12-25T20:14:02.118Z',
         endedAt: '2026-12-25T20:26:40.902Z', ticks: rows.length, tickRate: 60,
-        inputs: { format: 3, parts: Math.ceil(inputs.length / 8), bytes: inputs.length, sha256: sha(inputs) }, replayFile: true, ...more,
+        inputs: { format: 3, parts: Math.ceil(inputs.length / 8), bytes: inputs.length, sha256: sha(inputs) }, replayFile: true, check: null, ...more,
     };
     matches.set(whole.id, { whole, inputs });
     return whole;
@@ -71,7 +71,8 @@ const playing = match('1', 'ranked-7', [opened], { status: 'playing', ending: nu
 const unplayed = { ending: null, seats: null, seed: null, startedAt: null, endedAt: null, ticks: null, tickRate: null, inputs: null, replayFile: false };
 
 const key = 'sk_test';
-let refuse = null, hook = null;
+let refuse = null, hook = null, looks = 0, stuck = false;
+const settled = { status: 'finished', result: { winner: 'acc_1' }, ticks: 3, reason: null };
 const signs = 'whsec_' + Buffer.alloc(32, 9).toString('base64');
 const site = createServer((request, response) => {
     const url = new URL(request.url, 'http://site'), [, id, what] = /^\/api\/consensus\/matches(?:\/([^/]+))?(?:\/([^/]+))?$/.exec(url.pathname) ?? [];
@@ -83,6 +84,18 @@ const site = createServer((request, response) => {
         if (request.method === 'DELETE') return hook = null, response.writeHead(204).end();
         let asked = '';
         return request.on('data', text => { asked += text; }).on('end', () => say(200, hook = { url: JSON.parse(asked).url, secret: signs, waiting: 0, lastDeliveredAt: null, lastFailure: null }));
+    }
+    if (url.pathname === '/api/consensus/usage') return say(200, { month: '2026-12', checks: 2, seconds: 1.5, limit: null, waiting: 0 });
+    if (what === 'check') {
+        // A machine takes it on the second look
+        const { whole } = matches.get(id) ?? {};
+        assert.equal(request.method, 'POST');
+        if (!whole) return say(404, { error: 'This project has no such match.' });
+        if (!whole.inputs) return say(409, { error: 'This match is still being played.' });
+        const again = whole.check && whole.check.status !== 'failed';
+        if (!again) whole.check = { status: 'waiting', result: null, ticks: null, reason: null, askedAt: whole.endedAt, checkedAt: null, seconds: null };
+        looks = 0;
+        return say(again ? 200 : 202, whole);
     }
     if (request.method === 'POST') {
         let asked = '';
@@ -102,7 +115,10 @@ const site = createServer((request, response) => {
     }
     const found = matches.get(id);
     if (!found) return say(404, { error: 'This project has no such match.' });
-    if (!what) return say(200, found.whole);
+    if (!what) {
+        if (found.whole.check?.status === 'waiting' && ++looks === 2 && !stuck) Object.assign(found.whole.check, settled, { checkedAt: found.whole.endedAt, seconds: 0.4 });
+        return say(200, found.whole);
+    }
     if (what === 'replay') return response.end(prw);
     const part = Number(url.searchParams.get('part'));
     response.end(found.inputs.subarray(part * 8, part * 8 + 8));
@@ -115,39 +131,64 @@ try {
     const server = new ConsensusServer({ secretKey: key, replays, site: address });
 
     // Without a file of the build, a match counts for nothing: whoever plays a build of their own made it
-    assert.deepEqual(await server.check(finished), { match: finished, outcome: 'unknown-build', ticks: 0, result: null });
+    assert.deepEqual(await server.checkHere(finished), { status: 'unknown-build', result: null, ticks: 0, reason: null });
     const env = { PURRNET_SECRET_KEY: key, PURRNET_SITE: address }, command = join(web, 'packages', 'consensus', 'bin', 'purr-consensus.mjs');
     const added = await run(process.execPath, [command, 'add', 'ranked-1'], env);
     assert.equal(added.code, 0, added.said);
     assert.deepEqual(readFileSync(join(replays, `${build}.prw`)), prw, "the build's file is in the folder, and it's found while the server runs");
 
     const result = { winner: 1, score: 27, points: { 1: 5 }, said: '["$player",2]' };
-    assert.deepEqual(await server.check(finished), { match: finished, outcome: 'finished', ticks: 3, result });
-    assert.deepEqual(await server.check(short), { match: short, outcome: 'unfinished', ticks: 2, result: { ...result, score: 18 } });
-    assert.deepEqual(await server.check(changed), { match: changed, outcome: 'changed', ticks: 2, result: null });
+    assert.deepEqual(await server.checkHere(finished), { status: 'finished', result, ticks: 3, reason: null });
+    assert.deepEqual(await server.checkHere(short), { status: 'unfinished', result: { ...result, score: 18 }, ticks: 2, reason: null });
+    assert.deepEqual(await server.checkHere(changed), { status: 'changed', result: null, ticks: 2, reason: null });
     for (const [bad, reason] of [[swapped, /aren't the ones the match says/], [nonsense, /refused these inputs/]]) {
-        const { outcome, reason: said, result: none } = await server.check(bad);
-        assert.deepEqual([outcome, none], ['failed', null]);
+        const { status, reason: said, result: none } = await server.checkHere(bad);
+        assert.deepEqual([status, none], ['failed', null]);
         assert.match(said, reason);
     }
-    assert.equal((await server.check(another)).outcome, 'unknown-build');
-    await assert.rejects(server.check(playing), /still being played/);
-    const slow = await new ConsensusServer({ secretKey: key, replays, site: address, seconds: 0.001 }).check(finished);
-    assert.deepEqual([slow.outcome, slow.reason], ['failed', 'The replay took longer than 0.001 seconds.']);
-    const own = await new ConsensusServer({ secretKey: key, replays: id => id === build ? prw : null, site: address }).check(finished);
-    assert.equal(own.outcome, 'finished', 'the files can be kept anywhere');
+    assert.equal((await server.checkHere(another)).status, 'unknown-build');
+    await assert.rejects(server.checkHere(playing), /still being played/);
+    const slow = await new ConsensusServer({ secretKey: key, replays, site: address, seconds: 0.001 }).checkHere(finished);
+    assert.deepEqual([slow.status, slow.reason], ['failed', 'The replay took longer than 0.001 seconds.']);
+    const own = await new ConsensusServer({ secretKey: key, replays: id => id === build ? prw : null, site: address }).checkHere(finished);
+    assert.equal(own.status, 'finished', 'the files can be kept anywhere');
 
     // A match for the players the studio names, whose result says them by those names
     const made = await server.create({ name: 'final 1', players: ['acc_1', 'acc_2'], region: 'france', expiresIn: 600 });
     assert.deepEqual(made.passes, { acc_1: `${made.room}_00_pass`, acc_2: `${made.room}_01_pass` });
     assert.deepEqual(made.rest, { region: 'france', expiresIn: 600 });
     assert.deepEqual([(await server.named('final 1')).id, await server.named('final 2')], [made.id, null]);
-    await assert.rejects(server.check(made), /hasn't been played/);
+    await assert.rejects(server.checkHere(made), /hasn't been played/);
     const ranked = match('2', made.room, [opened, row(1), row(2), row(3), row(4)], { name: 'final 1', players: ['acc_1', 'acc_2'] });
-    assert.deepEqual(await server.check(ranked), { match: ranked, outcome: 'finished', ticks: 3, result: { ...result, winner: 'acc_1', points: { acc_1: 5 } } });
-    const byName = await run(process.execPath, [command, 'check', 'final 1'], env);
+    assert.deepEqual(await server.checkHere(ranked), { status: 'finished', result: { ...result, winner: 'acc_1', points: { acc_1: 5 } }, ticks: 3, reason: null });
+    const byName = await run(process.execPath, [command, 'check', 'final 1', '--here'], env);
     assert.deepEqual([byName.code, JSON.parse(byName.out).result.winner], [0, 'acc_1']);
     matches.delete(ranked.id);
+
+    const message = (type, data, { at = Date.now(), by = signs, id = finished.id } = {}) => {
+        const body = JSON.stringify({ type, timestamp: new Date(at).toISOString(), data }), time = String(Math.floor(at / 1000));
+        const mac = createHmac('sha256', Buffer.from(by.slice(6), 'base64')).update(`${id}.${time}.${body}`).digest('base64');
+        return { body, headers: { 'webhook-id': id, 'webhook-timestamp': time, 'webhook-signature': `v1,${mac}` } };
+    };
+    // purrnet.dev runs it: asked and looked at again, or waited for
+    const hosted = new ConsensusServer({ secretKey: key, site: address });
+    assert.equal((await hosted.askCheck(finished)).check.status, 'waiting');
+    assert.equal((await hosted.match(finished.id)).check.status, 'waiting');
+    assert.deepEqual(await hosted.check(finished.id), settled);
+    assert.deepEqual(await hosted.check(finished), settled, 'one that is done is answered at once');
+    assert.deepEqual((await hosted.match(finished.id)).check, { ...settled, askedAt: finished.endedAt, checkedAt: finished.endedAt, seconds: 0.4 });
+    const checkedThere = message('match.checked', await hosted.match(finished.id));
+    assert.equal(readWebhook(signs, checkedThere.headers, checkedThere.body).check.result.winner, 'acc_1');
+    stuck = true;
+    await assert.rejects(hosted.check(short, 1), error => error instanceof ConsensusError && error.again && /still waits/.test(error.message));
+    stuck = false;
+    await assert.rejects(hosted.check(playing), error => error.status === 409 && !error.again);
+    await assert.rejects(hosted.check('9'.repeat(32)), error => error.status === 404);
+    await assert.rejects(hosted.checkHere(finished), /set replays/);
+    assert.equal((await hosted.usage()).seconds, 1.5);
+    const there = await run(process.execPath, [command, 'check', 'ranked-1'], env);
+    assert.deepEqual([there.code, JSON.parse(there.out)], [0, { id: finished.id, name: null, build, ...settled }]);
+    for (const { whole } of matches.values()) whole.check = null;
 
     // The list, page by page, and a room's
     const seen = [];
@@ -188,15 +229,10 @@ try {
     assert.equal(await server.webhook(), null);
     const { secret } = await server.setWebhook('https://api.example.com/purrnet');
     assert.deepEqual([secret, (await server.webhook()).url], [signs, 'https://api.example.com/purrnet']);
-    const message = (type, data, { at = now(), by = secret, id = finished.id } = {}) => {
-        const body = JSON.stringify({ type, timestamp: new Date(at).toISOString(), data }), time = String(Math.floor(at / 1000));
-        const mac = createHmac('sha256', Buffer.from(by.slice(6), 'base64')).update(`${id}.${time}.${body}`).digest('base64');
-        return { body, headers: { 'webhook-id': id, 'webhook-timestamp': time, 'webhook-signature': `v1,${mac}` } };
-    };
     const told = message('match.ended', finished);
     assert.deepEqual(readWebhook(secret, told.headers, told.body), finished);
     assert.deepEqual(readWebhook(secret, new Headers(told.headers), Buffer.from(told.body)), finished);
-    assert.equal((await server.check(readWebhook(secret, told.headers, told.body))).outcome, 'finished');
+    assert.equal((await server.checkHere(readWebhook(secret, told.headers, told.body))).status, 'finished');
     assert.equal(readWebhook(secret, ...Object.values(message('test', null)).reverse()), null);
     const forged = message('match.ended', finished, { by: 'whsec_' + Buffer.alloc(32, 8).toString('base64') });
     for (const [headers, body] of [[forged.headers, forged.body], [told.headers, told.body.replace('ranked-1', 'ranked-2')], [{ ...told.headers, 'webhook-id': short.id }, told.body],
@@ -208,7 +244,7 @@ try {
     assert.equal(await server.webhook(), null);
 
     // The command, for a server in another language
-    const checked = await run(process.execPath, [command, 'check', finished.id], env);
+    const checked = await run(process.execPath, [command, 'check', finished.id, '--here'], env);
     assert.equal(checked.code, 0, checked.said);
     assert.deepEqual(JSON.parse(checked.out).result, result);
     assert.equal((await run(process.execPath, [command, 'check', 'ranked-7'], env)).code, 3, "one that's still being played");
