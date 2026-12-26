@@ -77,9 +77,9 @@ public class Player : SimulatedIdentity
             if (Input.GetKey(KeyCode.Keypad0 + i)) keypad = i;
     }
 
-    // Nothing says these objects are a player's, which is said: an object nobody owns reads the host's devices
+    // Runs for the objects nobody owns too, which read the host's devices
     [Simulate]
-    void FixedUpdate()                                          // expect: PCS0935
+    void FixedUpdate()
     {
         if (Input.GetKey(KeyCode.H)) hosted++;
     }

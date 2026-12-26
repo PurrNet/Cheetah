@@ -17,7 +17,7 @@ public class Driver : SimulatedIdentity
     }
 
     [Simulate]
-    void Drive() // expect: PCS0935
+    void Drive()
     {
         var game = InputManager.Instance.Game;
         Vector2 turn = game.Look.ReadValue<Vector2>();
@@ -30,7 +30,7 @@ public class Driver : SimulatedIdentity
 
     // Where the pointer is by an action, asked of the camera: one field, worked out on the player's machine
     [Simulate]
-    void Aim() // expect: PCS0935
+    void Aim()
     {
         Ray ray = Camera.main.ScreenPointToRay(InputSystem.actions.FindAction("Point").ReadValue<Vector2>());
         aim = ray.GetPoint(10f);

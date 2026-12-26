@@ -145,9 +145,8 @@ namespace PurrNet.Cheetah.CSharp
             return "default";
         }
 
-        // A method the simulation runs for objects that reads the devices says nothing of who owns them: the hint.
-        // An object nobody owns reads the host's, which is right for a game of one player and for what the host
-        // steers, and wrong for a player's own object in a game of several.
+        // A method the simulation runs for no object that reads the devices gets the host's on every machine: the hint.
+        // One of an object reads its owner's, and nothing is said of it: an object nobody owns reads the host's.
         // `bindings` is what the method is handed, as written: its filters among them.
         void OwnerHint(IMethodSymbol method, SyntaxToken at, string kind, List<string> bindings)
         {
@@ -156,26 +155,14 @@ namespace PurrNet.Cheetah.CSharp
             // input it takes; what it asks of the screen is read from the input like the devices (Identity.Screen)
             if (f == null || !(f.Devices && f.DevicesParameter == null || f.Screen && !f.TakesInput) || kind != "system" && kind != "event" || MaxPlayers() == 1)
                 return;
-            if (bindings.Any(b => b == "with Owner" || b.StartsWith("Owner ", StringComparison.Ordinal) || b.StartsWith("mut Owner ", StringComparison.Ordinal)))
+            if (f.Identity != null || method.Parameters.Any(p => IsComponent(p.Type) || IsIdentity(p.Type)) || bindings.Any(b => b.StartsWith("with ", StringComparison.Ordinal)))
                 return;
             string read = f.ReadsDevices && f.DevicesAt != null ? Brief(f.DevicesAt.Parent is InvocationExpressionSyntax call ? call : f.DevicesAt) : null;
             string reads = read != null ? $"reads player input (`{read}`)"
                 : f.ReadsScreen && f.ScreenAt != null && ScreenActs(f) ? $"reads player input (`{Brief(f.ScreenAt)}`)"
                 : f.ReadsScreen && f.ScreenAt != null ? $"uses the player's camera and screen (`{Brief(f.ScreenAt)}`)"
                 : "reads player input (in a method it calls)";
-            // The method that hears the game's callbacks is none the game wrote: the subscription is
-            if (f.ReadsScreen && f.ScreenAt is InvocationExpressionSyntax { Expression: MemberAccessExpressionSyntax told } heard && told.Expression.ToString().EndsWith("ActionCallbacks", StringComparison.Ordinal))
-            {
-                Report(at, "PCS0935", $"`{Brief(heard.ArgumentList.Arguments[0].Expression)}.{told.Name.Identifier.ValueText.ToLowerInvariant()}` is heard for the object's owner, but it may have none and would get the host's input. Give it one where it spawns, like `player.GiveOwnership(joined.player);`, and mark a [Simulate] method of `{method.ContainingType.Name}` `[With<Owner>]`, which limits its callbacks to owned objects too. For a single-player game, set `[assembly: Settings(maxPlayers = 1)]`.");
-                return;
-            }
-            bool forObjects = f.Identity != null || method.Parameters.Any(p => IsComponent(p.Type) || IsIdentity(p.Type)) || bindings.Any(b => b.StartsWith("with ", StringComparison.Ordinal));
-            if (!forObjects)
-            {
-                Report(at, "PCS0935", $"`{method.Name}` {reads} but runs for no object, so it gets the host's input on every machine. For each player's input, read it in a method of the player's own object.");
-                return;
-            }
-            Report(at, "PCS0935", $"`{method.Name}` {reads}, but its object may have no owner and would get the host's input. Spawn it with `new Owner {{ player = joined.player }}` and mark `{method.Name}` `[With<Owner>]`. For a single-player game, set `[assembly: Settings(maxPlayers = 1)]`.");
+            Report(at, "PCS0935", $"`{method.Name}` {reads} but runs for no object, so it gets the host's input on every machine. For each player's input, read it in a method of the player's own object.");
         }
 
         // The most players a match takes, where the game's settings say: 0 where they don't.

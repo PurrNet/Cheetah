@@ -25,7 +25,7 @@ public class Jumper : SimulatedIdentity
     [On<Events.Spawned>]
     void Listen()
     {
-        jump.performed += OnJump; // expect: PCS0935
+        jump.performed += OnJump;
         move.performed += OnMove;
         move.canceled += OnMove;
         fire.action.started += _ => starts++;
@@ -50,7 +50,7 @@ public class Jumper : SimulatedIdentity
     Vector2 Read(InputAction.CallbackContext context) => context.ReadValue<Vector2>();
 
     [Simulate]
-    void Walk() // expect: PCS0935
+    void Walk()
     {
         transform.position += new Vector3(dir.x, 0f, dir.y) * Match.deltaTime;
         if (jump.IsPressed()) charge += Match.deltaTime;
