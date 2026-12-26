@@ -369,6 +369,11 @@ each list (`pool.Zip(shots, (o, s) => o.activeSelf && s != null)`).
 - **Not in a `[View]` method**: a view shows the match and changes nothing of it, and an object turned off is off on
   every machine. Turn it off in a `[Simulate]` method, an `[On<T>]` method or a `[Command]`. The same goes for `enabled`,
   and for a method the view calls that turns one.
+- **Not in plain C#**: a `SetActive` in Unity's `Update`, in a method no simulated code calls, or in a script that
+  isn't simulated turns the object on that machine only, until the match next updates it. The build warns of it
+  (PCS0944) where it can tell that the object is simulated: call it from a `[Simulate]`, `[On<T>]` or `[Command]`
+  method. An object that only shows, such as a UI panel, is yours to turn there. So are a prefab and a copy your plain
+  C# made of one, which aren't in the match.
 - **A script turned off is turned at the end of the tick too**: `enabled` reads `true` for the rest of that tick.
 - **A `Spawned` already on its way still comes**: an object turned off, or a script disabled, in the tick it was made
   still gets its `Spawned` (and a script that disables itself as it hears `EarlySpawned` gets `Enabled` and `Spawned`

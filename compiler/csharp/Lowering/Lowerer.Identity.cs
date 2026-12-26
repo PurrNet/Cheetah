@@ -933,6 +933,7 @@ namespace PurrNet.Cheetah.CSharp
                             PlainDestroys(body, m, method, name);
                         PlainStatics(body, m, method, name, statically);
                         PlainRaises(body, m, method, name);
+                        PlainTurns(body, m, method); // (Identity.Active.Plain)
                         GodotHiddenCommands(body, m);
                         if (IsGodotHost) GodotPhysicsReads(body, m, method);
                         if (IsGodotHost) GodotPlainWrites(body, m, method, name);

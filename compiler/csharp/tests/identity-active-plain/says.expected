@@ -1,0 +1,8 @@
+# What a `SetActive` of a simulated object in plain C# is told: what it does, and where to write it.
+PCS0944 `gameObject.SetActive(lit > 0)` turns a simulated object on or off on this machine only, until the match next updates it. Call it from a [Simulate], [On<T>] or [Command] method, or use an object that only shows (`public GameObject panel;`).
+PCS0944 `other?.gameObject.SetActive(false)` turns a simulated object on or off on this machine only, until the match next updates it.
+
+# ...at the call of a method that turns what it is handed, with the line of it that does
+PCS0944 `lamp?.gameObject.Turn(false)` turns a simulated object on or off (`obj.SetActive(on)`) on this machine only, until the match next updates it.
+PCS0944 `Turns.Through(lamp.gameObject)` turns a simulated object on or off (`obj.SetActive(on)`) on this machine only
+PCS0944 `Fade(lamp.gameObject)` turns a simulated object on or off (`faded.SetActive(false)`) on this machine only
