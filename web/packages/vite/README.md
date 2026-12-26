@@ -2,6 +2,15 @@
 
 Vite plugin for PurrNet Cheetah web games. Lowers simulated TypeScript (`Simulated`, `Input`, `MatchEvent`, `@simulate`, `@on`, `@command`, `View(() => ...)`) to Purr, compiles the deterministic WebAssembly module via `purr web`, emits `src/game/game.js` + `src/game/game.d.ts`, and strips simulated bodies from the browser bundle while preserving `@view`, `@local`, and `View(() => ...)` code.
 
+**Docs**: [purrnet.dev/docs/cheetah](https://purrnet.dev/docs/cheetah)
+
+## Install with a coding agent
+
+The current setup steps, as commands and file edits, are at `https://purrnet.dev/api/mcp?engine=three-js`.
+Read that page before installing.
+
+It needs no account. The address is also an [MCP server](https://purrnet.dev/docs/services/ai-assistants), for searching the docs.
+
 ## Setup (`vite.config.ts`)
 
 ```ts

@@ -134,7 +134,7 @@ var shared_types := {}
 var shared_helpers := {}
 var _classes := {}       # name: {name, file, line, base, fields, local_fields, statics, local_statics, signals, funcs, consts, enums, parent, chain, overridden, copies, bindings, commands, bound_sim, bound_local, cmd_names}
 var _systems := {}       # SimulatedSystem name: {name, file, line, consts, enums, signals, funcs, bindings, bound_sim, called_helpers}
-var _input := {}         # the player's input, the script that extends SimulatedInput: {name, file, line, fields, funcs, consts, enums, taken (a simulated function has it as a parameter), called (its functions simulated code calls)}; {} for none
+var _inputs := {}        # the player's inputs by name, each script that extends SimulatedInput: {name, file, line, fields, funcs, consts, enums, taken (a simulated function has it as a parameter), called (its functions simulated code calls)}; {} for none
 var _enums := {}         # "<Class>.<Enum>": {purr, owner, name, members: {name: int}, order: [{name, value}], file, line}
 var _cur_class := ""
 var _signals := {}       # name: {params, file, line}, and `world`: the events autoload's name, for one of the match's
@@ -505,7 +505,7 @@ func _lower(scripts: Array, scene: Array, actions: Dictionary, title: String) ->
 	_emit("scene Main { }", "", 0)
 	_emit("component GodotSource { int node; } // Which node of the main scene an entity stands for", "", 0)
 	_emit("component GodotScene { int scene; } // Which scene an entity code instantiated stands for", "", 0)
-	_emit_enums(ordered, system_scripts + ([{"name": _input.name, "file": _input.file, "enums": _input.enums_list}] if not _input.is_empty() else []))
+	_emit_enums(ordered, system_scripts + _inputs.values().map(func(own): return {"name": own.name, "file": own.file, "enums": own.enums_list}))
 	_signal_events()
 	_plan_copies(ordered)
 	_inherit_bindings(ordered)
@@ -643,8 +643,9 @@ func host_names() -> Dictionary:
 	for key: String in _by_class:
 		for made: String in _by_class[key].names:
 			names[made] = key
-	for f in _input.get("funcs", []):
-		names["%s_%s" % [_input.name, f.name]] = "%s.%s" % [_input.name, f.name]
+	for own in _inputs.values():
+		for f in own.funcs:
+			names["%s_%s" % [own.name, f.name]] = "%s.%s" % [own.name, f.name]
 	# ...and what runs a behavior tree or a state machine, by the variable that holds it
 	for held in [_behavior_trees, _state_machines]:
 		for key: String in held:
@@ -1003,8 +1004,8 @@ func resolve_enum(t: String, ctx_cls := "") -> String:
 				return "%s.%s" % [owner, t]
 		if _systems.has(cls) and _systems[cls].get("enums", {}).has(t):
 			return _systems[cls].enums[t]
-		if is_input(cls) and _input.enums.has(t):
-			return _input.enums[t]
+		if is_input(cls) and _inputs[cls].enums.has(t):
+			return _inputs[cls].enums[t]
 	return ""
 
 
@@ -1018,8 +1019,9 @@ func is_enum_purr(pt: String) -> bool:
 
 
 func _type_error(line: int, col: int, code: String, what: String, gd_type: String, example: String) -> void:
-	if not _input.is_empty() and RegEx.create_from_string("\\b%s\\b" % _input.name).search(gd_type) != null:
-		_error(line, col, "PGD0117", "%s can't be `%s`: the player's input is a tick's, so the match doesn't hold it. Take it as a parameter where you need it (`func _step(_delta: float, input: %s) -> void:`) and keep its values." % [what, gd_type, _input.name])
+	var named: Array = _inputs.keys().filter(func(own): return RegEx.create_from_string("\\b%s\\b" % own).search(gd_type) != null)
+	if not named.is_empty():
+		_error(line, col, "PGD0117", "%s can't be `%s`: the player's input is a tick's, so the match doesn't hold it. Take it as a parameter where you need it (`func _step(_delta: float, input: %s) -> void:`) and keep its values." % [what, gd_type, named[0]])
 	elif gd_type == "Array":
 		_error(line, col, code, "%s needs an element type, e.g. `Array[int]`." % what)
 	elif gd_type == "Dictionary":
@@ -1225,7 +1227,7 @@ func is_command_type(t: String, ctx_cls := "") -> bool:
 ## Whether any of the project's simulated scripts has a function of this name
 func has_function(name: String) -> bool:
 	if _function_names.is_empty():
-		for owner in _classes.values() + _systems.values() + ([_input] if not _input.is_empty() else []):
+		for owner in _classes.values() + _systems.values() + _inputs.values():
 			for f in owner.funcs:
 				_function_names[f.name] = true
 	return _function_names.has(name)
@@ -1370,7 +1372,7 @@ func _find_func_any(cls: String, name: String) -> Dictionary:
 			if f.name == name:
 				return f
 	elif is_input(cls):
-		for f in _input.funcs:
+		for f in _inputs[cls].funcs:
 			if f.name == name:
 				return f
 	return {}
@@ -2517,8 +2519,7 @@ func _params(info: Dictionary, n: RefCounted, ctx_kind: String) -> Array:
 		out.append("%sTime.Scale timeScale" % ("mut " if n.time_scale == 2 else ""))
 	if n.devices:
 		out.append("Devices devices")
-	if n.screen or n.input:
-		out.append("%s playerInput" % _input_type())
+	out.append_array(_input_params(n))
 	if n.world > 0:
 		out.append(("mut " if n.world == 2 else "") + "World world")
 	if n.physics:
@@ -2919,7 +2920,7 @@ func _heard_by(event: String) -> String:
 # What a handler of a match-wide event can't have of each node, said at the line that asks for it: true when it said so
 func _refuse_per_node(ctx: RefCounted, f: Dictionary, heard: String) -> bool:
 	var n: RefCounted = ctx.needs
-	if n.input:
+	if not n.inputs.is_empty():
 		var at_i: Dictionary = ctx.firsts.get("input", {"line": f.line, "col": 1})
 		_error(at_i.line, at_i.col, "PGD0117", "`%s` handles %s, which runs for every node at once, not for a player's node, so it has no player's input. Read it in the node's tick and keep what you need in a field." % [f.name, heard])
 		return true
@@ -3498,9 +3499,20 @@ static func scene_root_name(path: String) -> String:
 	return path.get_file().get_basename().to_pascal_case()
 
 
+## The project's main scene by its res:// path, which a running scene is known by (the editor's Set as Main Scene saves
+## a uid://); as the setting has it where the project doesn't know the uid
+static func main_scene_path() -> String:
+	var path := str(ProjectSettings.get_setting("application/run/main_scene", ""))
+	if path.begins_with("uid://"):
+		var uid := ResourceUID.text_to_id(path)
+		if ResourceUID.has_id(uid):
+			return ResourceUID.get_id_path(uid)
+	return path
+
+
 ## The scene a problem of a scene's node is in: the level being filled, or the main scene
 func _scene_file() -> String:
-	return _level_file if _level_file != "" else (main_scene if main_scene != "" else str(ProjectSettings.get_setting("application/run/main_scene", "")))
+	return _level_file if _level_file != "" else (main_scene if main_scene != "" else main_scene_path())
 
 
 ## The number of a scene simulated code changes to, by its res:// path (the main scene is 0), read the first time it's
@@ -5005,22 +5017,26 @@ func screen_field(gd: String, type: String, written: String, file: String, line:
 
 
 func _screen_types() -> void:
-	var own: bool = _input.get("taken", false)
-	if own:
-		var given := _input_fields()
-		if screen_fields.is_empty():
-			_emit("\ninput %s\n{" % _input.name, _input.file, _input.line)
-			for f in given:
-				_emit(f.text, _input.file, f.line)
-			_emit("}", _input.file, _input.line)
+	# (The camera's and the screen's fields go in the one input the match takes, beside its own; of several, in one of their own)
+	var taken := _taken_inputs()
+	var only: Dictionary = taken[0] if taken.size() == 1 else {}
+	var own := not only.is_empty()
+	for given in taken:
+		if own and not screen_fields.is_empty():
+			break
+		_emit("\ninput %s\n{" % given.name, given.file, given.line)
+		for f in _input_fields(given):
+			_emit(f.text, given.file, f.line)
+		_emit("}", given.file, given.line)
+	if screen_fields.is_empty():
+		if own:
 			return
-	elif screen_fields.is_empty():
 		if camera_read:   # the input the code reads the camera of, which every input carries (purrCamera)
 			_emit("\n// The player's input, made for the camera every input carries.\ninput %s\n{\n}" % SCREEN_INPUT, "", 0)
 		return
 	var fields := PackedStringArray()
 	if own:
-		for f in _input_fields():
+		for f in _input_fields(only):
 			fields.append(f.text)
 	var copies := PackedStringArray()
 	var kept := PackedStringArray()
@@ -5030,26 +5046,50 @@ func _screen_types() -> void:
 		copies.append("        %s = screen.%s;" % [f.name, f.name])
 		kept.append("    // %s (%s line %d)\n    %s %s;" % [f.written, f.file.get_file(), f.line, purr, f.name])
 	_emit("\n// The player's input, %s what the code asks of the camera and the screen: each where it is, so a guess keeps it.\ninput %s\n{\n%s\n\n    Sample(%s screen)\n    {\n%s\n    }\n}" % [
-		"the game's own with" if own else "made for", _input_type(), "\n".join(fields), SCREEN_SINGLETON, "\n".join(copies)], _input.file if own else "", _input.line if own else 0)
+		"the game's own with" if own else "made for", _input_type(), "\n".join(fields), SCREEN_SINGLETON, "\n".join(copies)], only.file if own else "", only.line if own else 0)
 	_emit("\n// What the simulation's code asks of the player's camera and screen, worked out on the player's machine each frame\n// (the runner's sampler, godot.json's `screen`) and sent as the player's input: the owner's for a node a player owns,\n// the host's for one nobody owns.\nlocal singleton %s\n{\n%s\n}" % [SCREEN_SINGLETON, "\n".join(kept)], "", 0)
 
 
 # ---------------------------------------------------------------------------
-# The player's input a plain script sets (`extends SimulatedInput`, `Purr.set_input`)
+# The player's inputs a plain script sets (`extends SimulatedInput`, `Purr.set_input`)
 
 func is_input(t: String) -> bool:
-	return t != "" and t == _input.get("name", "")
+	return _inputs.has(t)
 
 
-# The Purr type of the input a function of the match reads: the game's own, or the one made for the camera's fields
+func input_named(name: String) -> Dictionary:
+	return _inputs.get(name, {})
+
+
+func _taken_inputs() -> Array:
+	return _inputs.values().filter(func(own): return own.taken)
+
+
+# The Purr type of the input the camera's fields are in: the one the match takes, or, where it takes none or several, the
+# one made for them
 func _input_type() -> String:
-	return _input.name if _input.get("taken", false) else SCREEN_INPUT
+	var taken := _taken_inputs()
+	return taken[0].name if taken.size() == 1 else SCREEN_INPUT
+
+
+# What a function the match calls has the input `name` as: one of several is by its name
+func input_param(name: String) -> String:
+	return "playerInput" if _taken_inputs().size() < 2 else "playerInput_" + name
+
+
+# The inputs a function of the match is handed: those its code names, and the one with the camera's fields where it asks that
+func _input_params(n: RefCounted) -> Array:
+	var out := []
+	var several := _taken_inputs().size() > 1
+	if n.screen or not n.inputs.is_empty() and not several:
+		out.append("%s playerInput" % _input_type())
+	if several:
+		for name in n.inputs:
+			out.append("%s %s" % [name, input_param(name)])
+	return out
 
 
 func _declare_input(c: Dictionary) -> void:
-	if not _input.is_empty() and _input.file != c.file:
-		_error(c.line, 1, "PGD0117", "%s and %s (%s) both extend SimulatedInput, and a game has one input: what a player does in a tick. Move the fields into one of them." % [c.name, _input.name, _input.file.get_file()])
-		return
 	if _reserved_class(c.name):
 		_error(c.line, 1, "PGD0102", "`%s` is reserved for a simulation type. Rename the class, for example to `Game%s`." % [c.name, c.name])
 	for b in c.bindings + c.commands + c.view_calls + c.misplaced_bindings:
@@ -5059,9 +5099,10 @@ func _declare_input(c: Dictionary) -> void:
 	var consts := {}
 	for k in c.consts:
 		consts[k.name] = k
-	_input = {"name": c.name, "file": c.file, "line": c.line, "fields": {}, "funcs": c.funcs, "consts": consts, "const_list": c.consts,
+	var given := {"name": c.name, "file": c.file, "line": c.line, "fields": {}, "funcs": c.funcs, "consts": consts, "const_list": c.consts,
 		"enums_list": c.enums, "taken": false, "called": {}}
-	_input.enums = _register_enums(c)
+	_inputs[c.name] = given
+	given.enums = _register_enums(c)
 	for f in c.fields:
 		if f.name.begins_with("_"):
 			continue
@@ -5075,7 +5116,7 @@ func _declare_input(c: Dictionary) -> void:
 				f.type = t
 			elif t.begins_with("Enum:"):
 				f.type = t.substr(5)
-		_input.fields[f.name] = f
+		given.fields[f.name] = f
 	# What a late player's guessed input does with a field, said in `_init`
 	for fn in c.funcs:
 		for m in guess_marks(fn.get("view_tokens", fn.get("guess_tokens", []))):
@@ -5106,19 +5147,20 @@ func _guess_mark(c: Dictionary, fn: Dictionary, m: Dictionary) -> void:
 		_renamed_guess_mark(m)
 		return
 	var call := "Simulated.%s" % m.mark
+	var fields: Dictionary = _inputs[c.name].fields
 	if fn.name != "_init":
 		_error(m.line, m.col, "PGD0117", "Say `%s(field)` in %s's `func _init() -> void:`, which is where it's read, not in `%s`." % [call, c.name, fn.name])
 		return
 	if m.name == "":
-		_error(m.line, m.col, "PGD0117", "`%s` takes one of %s's fields by its name: `%s(%s)`." % [call, c.name, call, _input.fields.keys()[0] if not _input.fields.is_empty() else "yaw"])
+		_error(m.line, m.col, "PGD0117", "`%s` takes one of %s's fields by its name: `%s(%s)`." % [call, c.name, call, fields.keys()[0] if not fields.is_empty() else "yaw"])
 		return
 	if m.name.begins_with("_"):
 		_error(m.line, m.col, "PGD0117", "`%s` stays on this machine, so no other machine guesses it. Remove `%s(%s)`." % [m.name, call, m.name])
 		return
-	if not _input.fields.has(m.name):
-		_error(m.line, m.col, "PGD0117", "%s has no field `%s`. Name one of its fields: %s." % [c.name, m.name, ", ".join(_input.fields.keys().map(func(k): return "`%s`" % k))])
+	if not fields.has(m.name):
+		_error(m.line, m.col, "PGD0117", "%s has no field `%s`. Name one of its fields: %s." % [c.name, m.name, ", ".join(fields.keys().map(func(k): return "`%s`" % k))])
 		return
-	var f: Dictionary = _input.fields[m.name]
+	var f: Dictionary = fields[m.name]
 	if f.has("guess"):
 		if f.guess == GUESS_MARKS[m.mark]:
 			_error(m.line, m.col, "PGD0117", "`%s` already has `%s` on line %d. Remove this one." % [m.name, call, f.guess_line])
@@ -5140,35 +5182,38 @@ func _misplaced_guess_marks(tokens: Array) -> void:
 			_renamed_guess_mark(m)
 			continue
 		_error(m.line, m.col, "PGD0117", "`Simulated.%s(field)` says what a late player's guessed input does with one of its fields, and goes in the `func _init() -> void:` of the script that extends SimulatedInput%s." % [
-			m.mark, "" if _input.is_empty() else " (%s)" % _input.file.get_file()])
+			m.mark, "" if _inputs.is_empty() else " (%s)" % ", ".join(_inputs.values().map(func(own): return own.file.get_file()))])
 
 
-# Whether a function of the match takes the input: one nothing reads isn't sent
+# Whether a function of the match takes each input: one nothing reads isn't sent
 func _input_taken(scripts: Array) -> void:
-	if _input.is_empty():
+	if _inputs.is_empty():
 		return
 	for c in scripts:
 		for f in c.funcs:
-			if f.read and f.params.any(func(p): return is_input(p.type)):
-				_input.taken = true
-	for f in _input.fields.values():
-		_file = _input.file
-		check_name(f)
-		var kind := _purr_type(f.type, _input.name)
-		if f.type == "":
-			_error(f.line, f.col, "PGD0003", "Give `%s` a type or infer it with `var %s := value`." % [f.name, f.name])
-		elif kind == "" or kind == "string" or kind == "Audience" or kind.contains("<") or kind.contains("."):
-			_error(f.line, f.col, "PGD0117", "`%s` can't be `%s`: every tick's input is sent, so it holds only numbers, bools, vectors, a Quaternion, a Color, enums and nodes of the match. Send anything longer with `Simulated.send_command`." % [f.name, f.type])
+			if f.read:
+				for p in f.params:
+					if is_input(p.type):
+						_inputs[p.type].taken = true
+	for given in _inputs.values():
+		for f in given.fields.values():
+			_file = given.file
+			check_name(f)
+			var kind := _purr_type(f.type, given.name)
+			if f.type == "":
+				_error(f.line, f.col, "PGD0003", "Give `%s` a type or infer it with `var %s := value`." % [f.name, f.name])
+			elif kind == "" or kind == "string" or kind == "Audience" or kind.contains("<") or kind.contains("."):
+				_error(f.line, f.col, "PGD0117", "`%s` can't be `%s`: every tick's input is sent, so it holds only numbers, bools, vectors, a Quaternion, a Color, enums and nodes of the match. Send anything longer with `Simulated.send_command`." % [f.name, f.type])
 	_file = ""
 
 
-func _input_fields() -> Array:
+func _input_fields(given: Dictionary) -> Array:
 	var out := []
-	_file = _input.file
-	for f in _input.fields.values():
-		var line := "    %s%s %s" % ["[%s] " % f.guess if f.has("guess") else "", _purr_type(f.type, _input.name), word(f.name)]
+	_file = given.file
+	for f in given.fields.values():
+		var line := "    %s%s %s" % ["[%s] " % f.guess if f.has("guess") else "", _purr_type(f.type, given.name), word(f.name)]
 		if f.value != null and f.value.k != "null":
-			var v := _expr_const(f.value, f.type, _input.name)
+			var v := _expr_const(f.value, f.type, given.name)
 			if v != "":
 				line += " = " + v
 		out.append({"text": line + ";", "line": f.line})
@@ -5176,9 +5221,9 @@ func _input_fields() -> Array:
 	return out
 
 
-# `f` without its input, which the match hands it by its type wherever it is written; what's left is what its signal has
+# `f` without its inputs, which the match hands it by their types wherever they are written; what's left is what its signal has
 func _without_input(f: Dictionary) -> Dictionary:
-	if _input.is_empty() or f.is_empty() or not f.params.any(func(p): return is_input(p.type)):
+	if _inputs.is_empty() or f.is_empty() or not f.params.any(func(p): return is_input(p.type)):
 		return f
 	var out := f.duplicate()
 	out.params = f.params.filter(func(p): return not is_input(p.type))
@@ -5190,7 +5235,7 @@ func _name_input(ctx: RefCounted, f: Dictionary) -> void:
 	for p in f.get("inputs", []):
 		check_name(p)
 		ctx.locals[p.name] = "Input:" + p.type
-		ctx.renamed[p.name] = "playerInput"
+		ctx.renamed[p.name] = input_param(p.type)
 
 
 # A helper's parameter's Purr type: the input is one only here, handed on by the function the match calls
@@ -5209,56 +5254,62 @@ func _asks_input(f: Dictionary) -> bool:
 	return false
 
 
-# The input's own functions simulated code calls (`input.wish()`), each a function of its fields, and its constants
+# An input's own functions simulated code calls (`input.wish()`), each a function of its fields, and its constants
 func _input_functions() -> void:
-	if _input.is_empty():
-		return
-	_file = _input.file
-	_cur_class = _input.name
-	if not _input.const_list.is_empty():
-		_emit("", _input.file, _input.line)
-		_consts({"name": _input.name, "file": _input.file, "consts": _input.const_list})
+	for given in _inputs.values():
+		if not given.const_list.is_empty():
+			_file = given.file
+			_cur_class = given.name
+			_emit("", given.file, given.line)
+			_consts({"name": given.name, "file": given.file, "consts": given.const_list})
 	var written := {}
-	while written.size() < _input.called.size():
-		for name in _input.called.keys():
-			if not written.has(name):
-				written[name] = true
-				_input_function(_find_func_any(_input.name, name))
+	var more := true
+	while more:   # One of them may call another's
+		more = false
+		for given in _inputs.values():
+			for name in given.called.keys():
+				var of := "%s.%s" % [given.name, name]
+				if not written.has(of):
+					written[of] = true
+					more = true
+					_file = given.file
+					_cur_class = given.name
+					_input_function(given, _find_func_any(given.name, name))
 	_cur_class = ""
 	_file = ""
 
 
-func _input_function(f: Dictionary) -> void:
+func _input_function(own: Dictionary, f: Dictionary) -> void:
 	var ctx := _ctx_of({}, "helper")
 	ctx.fname = f.name
-	ctx.fclass = _input.name
-	ctx.scope_class = _input.name
-	ctx.const_class = _input.name
+	ctx.fclass = own.name
+	ctx.scope_class = own.name
+	ctx.const_class = own.name
 	ctx.input_self = "playerInput"
 	ctx.assigned = _assigned(f.body)
-	ctx.ret_type = ret_ctx_type(_input.name, f.name, f.ret)
-	var params := ["%s playerInput" % _input.name]
+	ctx.ret_type = ret_ctx_type(own.name, f.name, f.ret)
+	var params := ["%s playerInput" % own.name]
 	var pre := []
 	for pi in f.params.size():
 		var p: Dictionary = f.params[pi]
 		check_name(p)
-		var t := _param_type(param_gd_type(_input.name, f.name, pi, p.type), _input.name)
+		var t := _param_type(param_gd_type(own.name, f.name, pi, p.type), own.name)
 		if t == "":
 			_type_error(p.line, p.col, "PGD0056", "`%s` parameter `%s`" % [f.name, p.name], p.type, "%s: float" % p.name)
 			return
-		ctx.locals[p.name] = param_ctx_type(_input.name, f.name, pi, p.type)
-		params.append(_param_text(_input.name, f, pi, t, pre))
+		ctx.locals[p.name] = param_ctx_type(own.name, f.name, pi, p.type)
+		params.append(_param_text(own.name, f, pi, t, pre))
 	ctx.run(f.body)
 	if ctx.awaits or ctx.needs.key() != _needs_new().key():
-		_error(f.line, 1, "PGD0117", "Simulated code calls `%s.%s`, so it may read only the input's own fields and what it is passed. Pass what else it needs as a parameter." % [_input.name, f.name])
+		_error(f.line, 1, "PGD0117", "Simulated code calls `%s.%s`, so it may read only the input's own fields and what it is passed. Pass what else it needs as a parameter." % [own.name, f.name])
 		return
 	var ret := "void"
 	if f.ret != "" and f.ret != "void":
-		ret = _purr_type(f.ret, _input.name)
+		ret = _purr_type(f.ret, own.name)
 		if ret == "":
 			_error(f.line, 1, "PGD0057", "`%s` can't return %s. Return a type the match supports, such as `float` or `Vector3`." % [f.name, f.ret])
 			return
-	_emit_body(ctx, f, _input.file, "\n%s %s_%s(%s)" % [ret, _input.name, f.name, ", ".join(params)], pre)
+	_emit_body(ctx, f, own.file, "\n%s %s_%s(%s)" % [ret, own.name, f.name, ", ".join(params)], pre)
 
 
 ## The runner's sampler of what the code asks of the camera and the screen, a GDScript compiled where the game runs:
@@ -5522,8 +5573,7 @@ func _system_params(ctx: RefCounted, filter_cls := "") -> Array:
 		out.append("%sTime.Scale timeScale" % ("mut " if n.time_scale == 2 else ""))
 	if n.devices:
 		out.append("Devices devices")
-	if n.screen or n.input:
-		out.append("%s playerInput" % _input_type())
+	out.append_array(_input_params(n))
 	if n.world > 0:
 		out.append(("mut " if n.world == 2 else "") + "World world")
 	if n.physics:
@@ -5590,7 +5640,7 @@ func _system_handler(sys: Dictionary, f: Dictionary, event: String, var_name: St
 		ctx.is_global_sys = false
 	var per_row: bool = (binding.kind in ["global_event", "world_signal"] or binding.get("world", false)) and not ctx.is_global_sys
 	ctx.run(f.body)
-	if (per_row or binding.kind in ["global_event", "world_signal"]) and ctx.needs.input and _refuse_per_node(ctx, f, _heard_by(event)):
+	if (per_row or binding.kind in ["global_event", "world_signal"]) and not ctx.needs.inputs.is_empty() and _refuse_per_node(ctx, f, _heard_by(event)):
 		return
 	# A match's event has no target: every entity with the components it takes hears it
 	var attrs := _order_attrs(sys, binding) + ("[Each]\n" if per_row else "")
@@ -5860,7 +5910,7 @@ func _chunk_system_handler(sys: Dictionary, f: Dictionary, event: String, bindin
 	ctx.is_global_sys = false
 	_name_input(ctx, f)
 	ctx.run(f.body)
-	if ctx.needs.input and _refuse_per_node(ctx, f, _heard_by(event)):
+	if not ctx.needs.inputs.is_empty() and _refuse_per_node(ctx, f, _heard_by(event)):
 		return
 	var params := ["Chunks.Chunk " + pname]
 	params.append_array(_system_params(ctx))

@@ -883,12 +883,12 @@ purr_view_schema *purr_view_schema_parse(const char *json, const size_t size, ch
     purr_json_begin(&j, (purr_str){json, (int32_t)size, 0});
 
     tmp_vec types = {0}, metas = {0}, enums = {0}, components = {0}, singletons = {0};
-    tmp_vec commands = {0}, events = {0}, prefabs = {0}, scenes = {0}, workers = {0}, shapes = {0};
+    tmp_vec commands = {0}, events = {0}, prefabs = {0}, scenes = {0}, workers = {0}, shapes = {0}, inputs = {0};
 
     static const char *const root_keys[] = {"abi",        "hash",       "typesHash", "game",   "tickRate",
                                             "types",      "enums",      "components", "singletons",
                                             "commands",   "events",     "prefabs",   "scenes",
-                                            "workers",    "input",      "shapes"};
+                                            "workers",    "input",      "shapes",     "inputs"};
 
     if (!purr_json_object(&j)) {
         set_error(error, error_size, "schema root is not a JSON object");
@@ -991,6 +991,9 @@ purr_view_schema *purr_view_schema_parse(const char *json, const size_t size, ch
             }
             if (j.failed) goto fail;
             break;
+        case 16:
+            if (!parse_u32_array(&j, &inputs)) goto fail;
+            break;
         default:
             if (!purr_json_skip(&j)) goto fail;
             break;
@@ -1026,6 +1029,17 @@ purr_view_schema *purr_view_schema_parse(const char *json, const size_t size, ch
         memcpy(arr, components.data, (size_t)components.count * sizeof *arr);
         s->components = arr;
         s->component_count = components.count;
+    }
+    if (inputs.count == 0 && s->input >= 0) { // A schema that says one alone
+        const uint32_t one = (uint32_t)s->input;
+        if (!tmp_vec_push(&inputs, &one, sizeof one)) goto fail;
+    }
+    if (inputs.count > 0) {
+        uint32_t *arr = (uint32_t *)arena_alloc(&in->mem, (size_t)inputs.count * sizeof *arr, _Alignof(uint32_t));
+        if (!arr) goto fail;
+        memcpy(arr, inputs.data, (size_t)inputs.count * sizeof *arr);
+        s->inputs = arr;
+        s->input_count = inputs.count;
     }
     if (singletons.count > 0) {
         uint32_t *arr = (uint32_t *)arena_alloc(&in->mem, (size_t)singletons.count * sizeof *arr, _Alignof(uint32_t));
@@ -1106,6 +1120,12 @@ purr_view_schema *purr_view_schema_parse(const char *json, const size_t size, ch
     if (s->input >= 0 && (uint32_t)s->input >= s->type_count) {
         set_error(error, error_size, "input type %d out of range", (int)s->input);
         goto fail;
+    }
+    for (uint32_t i = 0; i < s->input_count; i++) {
+        if (s->inputs[i] >= s->type_count) {
+            set_error(error, error_size, "inputs[%u] type %u out of range", (unsigned)i, (unsigned)s->inputs[i]);
+            goto fail;
+        }
     }
     for (uint32_t i = 0; i < s->component_count; i++) {
         if (s->components[i] >= s->type_count) {
@@ -1192,6 +1212,7 @@ purr_view_schema *purr_view_schema_parse(const char *json, const size_t size, ch
     tmp_vec_free(&scenes);
     tmp_vec_free(&workers);
     tmp_vec_free(&shapes);
+    tmp_vec_free(&inputs);
     purr_scratch_reset(mark);
     return s;
 
@@ -1208,6 +1229,7 @@ fail:
     tmp_vec_free(&scenes);
     tmp_vec_free(&workers);
     tmp_vec_free(&shapes);
+    tmp_vec_free(&inputs);
     purr_scratch_reset(mark);
     purr_view_schema_free(s);
     return NULL;
@@ -1272,6 +1294,39 @@ const purr_view_type *purr_view_schema_find_event(const purr_view_schema *schema
     const schema_internal *in = (const schema_internal *)schema->internal_;
     uint32_t id = 0;
     return str_map_find(&in->events_by_name, name, &id) ? purr_view_schema_type(schema, id) : NULL;
+}
+
+const purr_view_type *purr_view_schema_find_input(const purr_view_schema *schema, const char *name)
+{
+    for (uint32_t i = 0; schema && name && i < schema->input_count; i++) {
+        const purr_view_type *t = purr_view_schema_type(schema, schema->inputs[i]);
+        if (t && strcmp(t->name, name) == 0) return t;
+    }
+    return NULL;
+}
+
+uint32_t purr_view_schema_input_names(const purr_view_schema *schema, const char *made, char *out, const size_t size)
+{
+    uint32_t count = 0;
+    size_t len = 0;
+    if (size) out[0] = 0;
+    for (uint32_t i = 0; schema && i < schema->input_count; i++) {
+        const purr_view_type *t = purr_view_schema_type(schema, schema->inputs[i]);
+        if (!t || strcmp(t->name, made) == 0) continue;
+        const int wrote = len < size ? snprintf(out + len, size - len, "%s%s", count ? ", " : "", t->name) : 0;
+        len += wrote > 0 ? (size_t)wrote : 0;
+        count++;
+    }
+    return count;
+}
+
+// Whether a program sets the input `type_id` is
+static bool input_type(const purr_view_schema *schema, const uint32_t type_id)
+{
+    for (uint32_t i = 0; i < schema->input_count; i++) {
+        if (schema->inputs[i] == type_id) return true;
+    }
+    return false;
 }
 
 const purr_view_enum *purr_view_schema_enum(const purr_view_schema *schema, const uint32_t enum_id)
@@ -2812,7 +2867,7 @@ bool purr_view_cmd_begin(purr_view_command_builder *b, const purr_view_schema *s
     b->failed = true;
 
     const purr_view_type *t = purr_view_schema_type(schema, type_id);
-    if (!t || (t->kind != PURR_VIEW_TYPE_COMMAND && t->kind != PURR_VIEW_TYPE_WORK && schema->input != (int32_t)type_id)) return false;
+    if (!t || (t->kind != PURR_VIEW_TYPE_COMMAND && t->kind != PURR_VIEW_TYPE_WORK && !input_type(schema, type_id))) return false;
 
     if (t->size > 0 && !grow_bytes(&b->value, &b->value_cap, t->size)) return false;
     if (t->size > 0) {

@@ -115,7 +115,7 @@ enum {
     N_ENTITY = 1, N_PLACE = 2, N_PLACE_SET = 4, N_TIME = 8, N_DEVICES = 16, N_WORLD = 32, N_WORLD_SET = 64, N_ACTIONS = 128,
     N_BODY = 256, N_BODY_SET = 512, N_PHYSICS = 1024, N_SCALE = 2048, N_SCALE_SET = 4096, N_CHUNKS = 8192, N_CHUNKS_SET = 16384,
     N_ANIMATOR = 1 << 15, N_ANIMATOR_SET = 1 << 16,
-    N_SCENES = 1 << 17, N_RESULT = 1 << 18, N_RESULT_SET = 1 << 19,
+    N_SCENES = 1 << 17, N_RESULT = 1 << 18, N_RESULT_SET = 1 << 19, N_INPUT = 1 << 20,
 };
 
 // What a FindAll loop reads at its own row: a component of the entity it's at
@@ -232,7 +232,8 @@ typedef struct decl {
     loc at;
     const tok *body; // After its '{'
     bool parsed, used, simulated, is_event;
-    bool is_input; // The player's input, which plain code sets: a USTRUCT that derives from FMatchInput
+    bool is_input; // A player's input, which plain code sets: a USTRUCT that derives from FMatchInput
+    bool taken;    // ...and simulated code takes it
     bool is_result; // What the match came to: a USTRUCT that derives from FMatchResult (result.inc)
     bool loose; // A USTRUCT a Data Table's rows are of, or made in the editor: the match has what it can hold of one
     bool sent_to_match, sent_to_entity;

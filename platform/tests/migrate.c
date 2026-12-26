@@ -264,14 +264,13 @@ PURR_TEST(migrate_an_input_by_its_fields_names)
     purr_layout after = {.type_count = 1, .types = &new_type, .match = {.input = 0}};
     const aim_before set = {.yaw = -12.5f, .steps = -4, .fire = true};
     aim_after got = {0};
-    PURR_REQUIRE(purr_migrate_input(&before, &set, &after, &got));
+    PURR_REQUIRE(purr_migrate_input(&before, 0, &set, &after, 0, &got));
     PURR_CHECK(got.fire && got.yaw == -12.5f && got.steps == -4.0f && got.zoom == 2.5f);
 
     aim_after untouched = {.yaw = 1.0f};
     new_type.name = "Look";
-    PURR_CHECK(!purr_migrate_input(&before, &set, &after, &untouched));
-    after.match.input = -1;
-    PURR_CHECK(!purr_migrate_input(&before, &set, &after, &untouched) && untouched.yaw == 1.0f);
+    PURR_CHECK(!purr_migrate_input(&before, 0, &set, &after, 0, &untouched));
+    PURR_CHECK(!purr_migrate_input(&before, 0, &set, &after, -1, &untouched) && untouched.yaw == 1.0f);
     new_type.name = "Aim";
 }
 

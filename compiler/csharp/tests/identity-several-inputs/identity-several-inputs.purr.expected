@@ -1,0 +1,114 @@
+settings
+{
+    title = "Pilot";
+    tickRate = 30;
+    maxPlayers = 4;
+}
+
+input MovementInput
+{
+    [Clamp(-1, 1)] float2 move;
+    bool jump;
+}
+
+scene Main { }
+
+event(PlayerJoined joined) Game_AddPlayer()
+{
+    Spawn(Pilot, Owner { player = joined.player });
+}
+
+component Pilot
+{
+    float2 at;
+    float yaw;
+    int jumps;
+    int shots;
+    float3 aim;
+}
+
+[Tick]
+system Pilot_Move(mut Pilot pilot, MovementInput movement, with Owner)
+{
+    pilot.at += movement.move;
+    if (Pilot_Pressed(movement.jump)) pilot.jumps++;
+}
+
+[Tick]
+system Pilot_Shoot(mut Pilot pilot, MovementInput movement, Aiming.AimInput input, with Owner)
+{
+    pilot.yaw = input.yaw;
+    if (input.fire && !movement.jump) pilot.shots++;
+}
+
+[Tick]
+system Pilot_Look(mut Pilot pilot, Aiming.AimInput input, UnityInput playerInput, with Owner)
+{
+    if (input.fire) pilot.aim = UnityAnglesForward(playerInput.screen0);
+}
+
+[Tick]
+system Pilot_Point(mut Pilot pilot, UnityInput playerInput, with Owner)
+{
+    pilot.aim = UnityAnglesForward(playerInput.screen0);
+}
+
+bool Pilot_Pressed(bool held)
+{
+    return held;
+}
+
+namespace Aiming
+{
+    input AimInput
+    {
+        [Absolute] float yaw;
+        bool fire;
+
+        Sample(Devices devices)
+        {
+            fire = devices.mouse.left.pressed;
+        }
+
+        Sanitize()
+        {
+            yaw = UnityMathfClamp(yaw, -180.0, 180.0);
+        }
+    }
+}
+
+// The way a pitch and a yaw in degrees look, as Unity's `Quaternion.Euler(x, y, 0f) * Vector3.forward`.
+float3 UnityAnglesForward(float2 angles)
+{
+    float2 turn = angles * 0.017453292;
+    float level = Math.Cos(turn.x);
+    return float3(Math.Sin(turn.y) * level, -Math.Sin(turn.x), Math.Cos(turn.y) * level);
+}
+
+// The player's input, made for what the code asks of the camera and the screen: each where it is, so a guess keeps it.
+input UnityInput
+{
+    [Absolute] float2 screen0;
+
+    Sample(UnityScreen screen)
+    {
+        screen0 = screen.screen0;
+    }
+}
+
+// Unity's Mathf.Clamp: min first, so a min above max gives min.
+float UnityMathfClamp(float value, float min, float max)
+{
+    if (value < min) return min;
+    if (value > max) return max;
+    return value;
+}
+
+// What the simulation's code asks of the player's camera and screen, worked out on the player's machine each frame
+// (Unity's side: what the generator writes, ScreenSampling) and sent as the player's input: the owner's for an
+// object a player owns, the host's for one nobody owns.
+local singleton UnityScreen
+{
+    // Camera.main.ScreenPointToRay(Input.mousePosition).direction, as angles (Pilot.cs line 75)
+    float2 screen0;
+}

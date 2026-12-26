@@ -1,49 +1,63 @@
 using System;
+using System.Collections.Generic;
+using System.Linq;
 using UnityEngine;
 
 namespace PurrNet.Cheetah.Unity
 {
-    // The player's input set by a script: the game's own IInput struct, which the engine
-    // keeps in the local state and each tick's Sample starts from (purr_embed_local_value by the schema's "input").
+    // The player's input set by a script: the game's own IInput structs, each set on its own, which the engine
+    // keeps in the local state and each tick's Sample starts from (purr_embed_local_value by the schema's "inputs").
     public sealed unsafe partial class PurrRunner
     {
-        PurrGivenInput inputGiven; // The last one set, which a game keeps over a new build of it itself
-        bool inputWaits;           // For a game that hasn't had it: one that isn't there yet, or was started since
+        readonly List<PurrGivenInput> inputsGiven = new(); // The last of each type set, which a game keeps over a new build of it itself
+        bool inputWaits; // For a game that hasn't had them: one that isn't there yet, or was started since
 
         /// <summary>
         /// Sets this player's input: the struct your simulated code reads as <c>in PlayerInput input</c>. The last
         /// value set is what every tick sends, so set it each frame. A bool that was true in any frame since the last
         /// tick is true in the next one, so a short press is never lost. Set before the game runs, it is kept and used
-        /// once the game starts. Returns false, with the reason in the Console, if <typeparamref name="T"/> isn't the
-        /// game's <c>IInput</c> struct.
+        /// once the game starts. A game with several <c>IInput</c> structs sets each on its own, and the others stay as
+        /// they are. Returns false, with the reason in the Console, if <typeparamref name="T"/> isn't an <c>IInput</c>
+        /// struct of the game's.
         /// </summary>
         public bool SetInput<T>(T input) where T : struct
         {
-            if (!(inputGiven is PurrGivenInput<T> given)) inputGiven = given = new PurrGivenInput<T>();
+            PurrGivenInput<T> given = null;
+            for (var i = 0; i < inputsGiven.Count && given == null; i++) given = inputsGiven[i] as PurrGivenInput<T>;
+            if (given == null) inputsGiven.Add(given = new PurrGivenInput<T>());
             given.Value = input;
-            inputWaits = embed == IntPtr.Zero || schema == null;
-            return inputWaits || given.Give(this);
+            if (embed == IntPtr.Zero || schema == null) return inputWaits = true;
+            return inputWaits ? GiveInputs(given) : given.Give(this);
         }
 
-        // Before a frame of a game that hasn't had it
-        void GiveInput()
+        // All of them, to a game that hasn't had them, before a frame of it. Whether it took `asked`
+        bool GiveInputs(PurrGivenInput asked)
         {
             inputWaits = false;
-            inputGiven.Give(this);
+            var took = false;
+            for (var i = inputsGiven.Count - 1; i >= 0; i--) // From the last, as one that is no input goes
+            {
+                var given = inputsGiven[i];
+                took |= given.Give(this) && given == asked;
+            }
+            return took;
         }
 
         internal bool GiveInput<T>(in T input) where T : struct
         {
             var type = PurrValue<T>.Index(schema);
-            if (type < 0 || type != schema.input)
+            if (type < 0 || Array.IndexOf(schema.inputs, type) < 0)
             {
+                inputsGiven.RemoveAll(given => given is PurrGivenInput<T>); // Or the next game would refuse it again
                 if (FirstRefusal(typeof(T), NoInput))
                 {
                     var name = typeof(T).Name;
-                    var own = schema.Type(schema.input)?.name;
+                    // (The one made for what the code reads of the camera and of Input Actions is none of the game's)
+                    var own = schema.inputs.Select(one => schema.Type(one)?.name).Where(one => one != null && one != "UnityInput" && !one.StartsWith("purr_")).ToArray();
                     Debug.LogError(type < 0
                         ? $"Purr: {name} isn't in the running build, so SetInput<{name}> set nothing. Make it the game's input (`public struct {name} : IInput`) and build the game again."
-                        : own != null ? $"Purr: {name} isn't this game's input, so SetInput<{name}> set nothing. The game's IInput struct is {own}: pass that."
+                        : own.Length > 1 ? $"Purr: {name} isn't an input of this game's, so SetInput<{name}> set nothing. The game's IInput structs are {string.Join(", ", own)}: pass one of those."
+                        : own.Length == 1 ? $"Purr: {name} isn't this game's input, so SetInput<{name}> set nothing. The game's IInput struct is {own[0]}: pass that."
                         : $"Purr: {name} isn't an input, so SetInput<{name}> set nothing. Declare it as `public struct {name} : IInput`.", this);
                 }
                 return false;

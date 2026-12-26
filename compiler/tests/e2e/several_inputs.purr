@@ -1,0 +1,96 @@
+// A game of several inputs: each is sampled, held to its own bounds and guessed by its own rules, and a player's are all
+// sent together. A system takes the ones it wants.
+settings { maxRewind = 0.25; }
+
+enum Stance { Standing, Crouched }
+
+local singleton Stick { float2 at; bool trigger; string note; }
+
+input Walking
+{
+    [Clamp(-1, 1)] float2 direction;
+    bool jump;
+    [DontExtrapolate] bool dash;
+    int steps = 2;
+
+    Sample(Stick stick, Devices devices)
+    {
+        direction = stick.at;
+        jump = devices.keyboard.space.pressed;
+        steps += 1;
+    }
+
+    Sanitize() { if (steps > 5) steps = 5; }
+}
+
+namespace Game
+{
+    input Aim
+    {
+        [Absolute] float yaw = 10;
+        [Absolute] bool fire;
+        float turning;
+        Stance stance;
+
+        Sample(Stick stick)
+        {
+            yaw = yaw * 2;
+            fire = stick.trigger;
+        }
+
+        Sanitize() { yaw = Math.Clamp(yaw, -180, 180); }
+
+        Extrapolate() { yaw += turning; }
+    }
+}
+
+// Neither sampled nor held to anything
+input Menu { int page; }
+
+scene Main { }
+
+component Body { float2 at; int jumps; }
+component Gun { float yaw; int shots; int releases; int crouched; }
+component Both { float2 at; float yaw; int page; ViewTime walked; ViewTime aimed; ViewTime taken; int spaces; }
+
+event(EarlySpawned) Setup(with Main)
+{
+    Spawn(Body, Gun, Both, Owner { player = PlayerID(0) });
+    Spawn(Body, Gun, Both, Owner { player = PlayerID(1) });
+}
+
+singleton Server { float yaw; int steps; }
+
+system Walk(Walking input, mut Body body, with Owner)
+{
+    body.at += input.direction;
+    if (input.jump.down) body.jumps += 1;
+}
+
+bool Fired(Game.Aim aim) { return aim.fire.down; }
+ViewTime When(Game.Aim aim) { return aim.viewTime; }
+
+system Shoot(Game.Aim aim, mut Gun gun, with Owner)
+{
+    gun.yaw = aim.yaw;
+    if (Fired(aim)) gun.shots += 1;
+    if (aim.fire.up) gun.releases += 1;
+    if (aim.stance == Stance.Crouched) gun.crouched += 1;
+}
+
+system Together(Menu menu, Game.Aim aim, Walking walking, Devices devices, ViewTime time, mut Both both, with Owner)
+{
+    both.at = walking.direction;
+    both.yaw = aim.yaw;
+    both.page = menu.page;
+    both.walked = walking.viewTime;
+    both.aimed = When(aim);
+    both.taken = time;
+    if (devices.keyboard.space.down) both.spaces += 1;
+}
+
+system Serve(Walking walking, Game.Aim aim, mut Server server)
+{
+    server.steps = walking.steps;
+    server.yaw = aim.yaw;
+}

@@ -180,6 +180,7 @@ PURR_TEST(devices_buttons_go_down_once)
     purr_button_set(&d.keyboard.space, false);
     purr_devices_consume(&d);
     purr_world_set_input(&world, purr_player_from_index(0), purr_input_sample(&d, NULL));
+    purr_devices_consume(&d);
     purr_world_tick(&world);
     purr_button_set(&d.keyboard.space, true);
     purr_world_set_input(&world, purr_player_from_index(0), purr_input_sample(&d, NULL));

@@ -287,6 +287,63 @@ func _step(delta: float, aim: Aim) -> void:             # the owner's, on every 
 A handler of the node's own signals takes it the same way, after the signal's own parameters, and either can hand it on
 to a helper. The input's own functions can be called too, if all they read is its fields.
 
+### Several inputs
+
+A game can have as many inputs as it has things to say: how a player moves in one, where they aim in another. Each is set
+on its own, by whichever of your scripts knows it, and setting one leaves the others as they were.
+
+Each is a script of its own, here how they move:
+
+```gdscript
+class_name MoveInput
+extends SimulatedInput
+
+var direction := Vector2.ZERO
+var jump := false
+```
+
+And where they aim:
+
+```gdscript
+class_name AimInput
+extends SimulatedInput
+
+var yaw := 0.0
+var fire := false
+
+
+func _init() -> void:
+	Simulated.absolute(yaw)
+```
+
+Simulated code takes those it wants, in any order:
+
+```gdscript
+class_name Hover
+extends SimulatedIdentity
+
+var shots := 0
+
+
+func _ready() -> void:
+	Simulated.on(tick, _move)
+	Simulated.on(tick, _shoot)
+
+
+func _move(delta: float, move: MoveInput) -> void:      # only how they move
+	position += Vector3(move.direction.x, 0.0, move.direction.y) * 5.0 * delta
+
+
+func _shoot(_delta: float, aim: AimInput, move: MoveInput) -> void:  # both
+	quaternion = Quaternion(Vector3.UP, aim.yaw)
+	if aim.fire and not move.jump:
+		shots += 1
+```
+
+Each tick sends the inputs simulated code takes, all in one message of about 1 KB at most. One that nothing takes isn't sent.
+
+### What to know
+
 - **The last value you set is what every tick sends**, until you set another. So set totals (the yaw), not what the
   mouse moved this frame: a tick can cover several frames, or a frame several ticks.
 - **A bool that belongs to a number needs care.** The bool stays true until it's sampled and the number is the last
@@ -297,7 +354,7 @@ to a helper. The input's own functions can be called too, if all they read is it
   keep it in your local controls until your own player object is ready, then submit it once.
   Clear the pending tap if you leave. To test startup, log the value on the object's first tick
   as well as the frame when you pressed the button.
-- A game has one input type, of numbers, bools, vectors and enums. Simulated code can still read the devices beside it.
+- An input holds numbers, bools, vectors and enums. Simulated code can still read the devices beside it.
 - **A guest predicts other players' input** from their last samples so their objects move on without waiting.
   A guess keeps each field for 0.15 seconds and then lets it go back to its default, as if they let go. A field that
   says where or which (where they face, a weapon chosen) is marked absolute, and a guess keeps it however long it goes

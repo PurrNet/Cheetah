@@ -1679,22 +1679,36 @@ static void embed_gather(sb *o, const decl *d, const field *f, const char *made,
 }
 
 // The input another program sets: what the next Sample starts from
-static void gen_embed_write_input(sb *o, const decl *d, const int index)
+// (`d`: the game's, or with several each of them, and `place` its place among those)
+static void gen_embed_write_input(gen *g, const decl *d, const int index, const int place)
 {
+    sb *o = &g->c;
     const char *name = type_cname(d);
     const type t = {TY_STRUCT, (decl *)d};
-    sb_printf(o, "    case %d: { // " STR_FMT ", the input to send\n        if (size < sizeof(%s)) break;\n        %s made;\n"
+    sb_printf(o, "    case %d: { // " STR_FMT ", %s input to send\n        if (size < sizeof(%s)) break;\n        %s made;\n"
                  "        memcpy(&made, value, sizeof made);\n"
                  "        const purr_embed_said from = {(const uint8_t *)value + sizeof made, size - (uint32_t)sizeof made, false};\n"
                  "        (void)from;\n        ok = true;\n",
-              index, STR_ARG(d->qualified), name, name);
+              index, STR_ARG(d->qualified), d->sent_in ? "an" : "the", name, name);
     for (int k = 0; k < d->fields.count; k++) {
         sb lv = {0};
         sb_printf(&lv, "made.%s", field_cname(&d->fields.items[k]));
         embed_make_value(o, d->fields.items[k].type, lv.data, "&from", "        ", 0);
     }
-    sb_put(o, "        if (!ok) break;\n        l->purr_input_set = made;\n");
     sb kept = {0};
+    if (d->sent_in) { // The others stay as they are: their defaults until they're set
+        sb_put(o, "        if (!ok) break;\n        if (!l->purr_input_is_given) l->purr_input_given = l->purr_input_set = ");
+        gen_value(g, o, d->sent_in, NULL, 0);
+        sb_printf(o, ";\n        l->purr_input_set.%s = made;\n", name);
+        sb was = {0};
+        sb_printf(&was, "l->purr_input_given.%s", name);
+        embed_keep_pressed(&kept, t, "made", was.data, "            ", 0);
+        if (kept.len) sb_printf(o, "        if (l->purr_input_is_new[%d]) {\n%s        }\n", place, kept.data);
+        sb_printf(o, "        l->purr_input_given.%s = made;\n        l->purr_input_is_given = l->purr_input_is_new[%d] = true;\n"
+                     "        break;\n    }\n", name, place);
+        return;
+    }
+    sb_put(o, "        if (!ok) break;\n        l->purr_input_set = made;\n");
     embed_keep_pressed(&kept, t, "made", "l->purr_input_given", "            ", 0);
     if (kept.len) sb_printf(o, "        if (l->purr_input_is_new) {\n%s        }\n", kept.data);
     sb_put(o, "        l->purr_input_given = made;\n        l->purr_input_is_given = l->purr_input_is_new = true;\n"
@@ -1907,7 +1921,8 @@ static void gen_embed_writes(gen *g)
     // ...and what a worker another program starts takes: made the same way, of what follows its inputs
     embed_worker_reach(prog, &r);
     // ...and the input it sets
-    for (int k = 0; prog->input && k < prog->input->fields.count; k++) embed_reach_type(&r, prog->input->fields.items[k].type);
+    const sent_fields sent = sent_fields_of(prog);
+    for (int k = 0; k < sent.count; k++) embed_reach_type(&r, sent.items[k].f->type);
     if (!writable.count && !matched.count && !prog->input && !embed_worker_count(prog)) {
         gen_embed_no_writes(g, true, true);
         return;
@@ -2167,7 +2182,10 @@ static void gen_embed_writes(gen *g)
         if (placed) sb_printf(o, "        (void)purr_store_%s(l, e, &held);\n", type_cname(d->local_placement));
         sb_put(o, "        break;\n    }\n");
     }
-    if (prog->input) gen_embed_write_input(o, prog->input, layout_index(&types, prog->input));
+    for (int i = 0; several_inputs(prog) && i < prog->inputs.count; i++) {
+        gen_embed_write_input(g, prog->inputs.items[i], layout_index(&types, prog->inputs.items[i]), i);
+    }
+    if (prog->input && !several_inputs(prog)) gen_embed_write_input(g, prog->input, layout_index(&types, prog->input), 0);
     sb_put(o, "    default:\n        break;\n    }\n    purr_scratch_reset(mark);\n    purr_text_use(was[0], was[1]);\n    return ok;\n}\n\n");
 
     // Single-field local write (purr_embed_game.write_local_field): writes only the field at `offset` of `type`
@@ -2758,12 +2776,21 @@ static void gen_embed(gen *g)
         sb_printf(o, "\n_Static_assert(sizeof(%s) == sizeof(purr_camera_sent), \"the camera as the host writes it\");\n",
                   type_cname(prog->camera_now));
     }
+    if (prog->input) {
+        sb_put(o, "\nstatic const int32_t purr_embed_inputs[] = {");
+        if (several_inputs(prog)) {
+            for (int i = 0; i < prog->inputs.count; i++) sb_printf(o, "%s%d", i ? ", " : "", layout_index(&types, prog->inputs.items[i]));
+        } else {
+            sb_printf(o, "%d", layout_index(&types, prog->input));
+        }
+        sb_put(o, "}; // What this machine sends\n");
+    }
     sb_printf(o, "\nconst purr_embed_game purr_game_embed = {\n"
                  "    %d, %s, %s, %s,\n    %d, %s, %s,\n    %d, %s,\n    %d, %s,\n    %d, %s,\n    %s,\n    %d, %s, %s,\n"
                  "    purr_embed_view, purr_embed_command, purr_embed_start, purr_embed_schema, purr_embed_defaults,\n"
                  "    %d, %s,\n    purr_embed_set_local,\n    purr_embed_write_local,\n    purr_embed_write_local_field,\n    purr_embed_read_local_field,\n    %d, %s, %s,\n    %s,\n"
                  "    purr_embed_write_match_field,\n    %s,\n    %d,\n    %d,\n    %s, %du,\n    %d, %s, %s, %s, %s, %s, %s,\n    %s,\n    %s,\n"
-                 "    %du, // The front end's words (purr_front)\n};\n",
+                 "    %du, // The front end's words (purr_front)\n    %d, %s,\n};\n",
               components, components ? "purr_embed_components" : "NULL", components ? "purr_embed_component_locals" : "NULL",
               components ? "purr_embed_component_scenes" : "NULL",
               singletons, singletons ? "purr_embed_singletons" : "NULL", singletons ? "purr_embed_singleton_locals" : "NULL",
@@ -2780,5 +2807,6 @@ static void gen_embed(gen *g)
               workers, workers ? "purr_embed_workers" : "NULL", workers ? "purr_embed_work" : "NULL",
               workers ? "purr_embed_work_take" : "NULL", workers ? "purr_embed_work_forget" : "NULL",
               workers ? "purr_embed_work_priority" : "NULL", workers ? "purr_embed_work_frame" : "NULL",
-              events ? "purr_embed_taken" : "NULL", events ? "purr_embed_hear_again" : "NULL", (unsigned)embed_front());
+              events ? "purr_embed_taken" : "NULL", events ? "purr_embed_hear_again" : "NULL", (unsigned)embed_front(),
+              !prog->input ? 0 : several_inputs(prog) ? prog->inputs.count : 1, prog->input ? "purr_embed_inputs" : "NULL");
 }

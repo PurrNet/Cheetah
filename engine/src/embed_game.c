@@ -1315,7 +1315,9 @@ uint32_t purr_schema_json(const purr_layout *layout, const purr_embed_game *embe
     put(&j, "]", 1);
     put_indices(&j, "components", embed ? embed->components : NULL, embed ? embed->component_count : 0);
     put_indices(&j, "singletons", embed ? embed->singletons : NULL, embed ? embed->singleton_count : 0);
-    putf(&j, ",\"input\":%d", (int)(layout->match.input)); // The type a player's input is, -1 for none
+    putf(&j, ",\"input\":%d,\"inputs\":[", (int)(layout->match.input)); // The type of what a player sends, -1 for none
+    for (uint32_t i = 0; embed && i < embed->input_count; i++) putf(&j, "%s%d", i ? "," : "", (int)embed->inputs[i]); // ...and those a program sets
+    put(&j, "]", 1);
     put(&j, ",\"commands\":[", 13);
     for (uint32_t i = 0; embed && i < embed->command_count; i++) {
         if (i) put(&j, ",", 1);

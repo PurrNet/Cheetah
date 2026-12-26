@@ -1115,28 +1115,26 @@ namespace PurrNet.Cheetah.CSharp
 
         // ---- A root, written ----
 
-        // The input the screen's fields go in: the game's own (a struct that implements IInput), or the one made for them
-        INamedTypeSymbol gameInput;
-        bool gameInputLooked;
+        // The game's own inputs (structs that implement IInput)
+        List<INamedTypeSymbol> gameInputs;
 
-        INamedTypeSymbol GameInput()
+        List<INamedTypeSymbol> GameInputs()
         {
-            if (!gameInputLooked)
+            if (gameInputs != null)
+                return gameInputs;
+            gameInputs = new List<INamedTypeSymbol>();
+            foreach (var tree in GameTrees())
             {
-                gameInputLooked = true;
-                foreach (var tree in GameTrees())
-                {
-                    var m = ModelOf(tree);
-                    foreach (var declared in tree.Declared<StructDeclarationSyntax>())
-                        if (m.GetDeclaredSymbol(declared) is INamedTypeSymbol type && Implements(type, "IInput"))
-                        {
-                            gameInput = type;
-                            return gameInput;
-                        }
-                }
+                var m = ModelOf(tree);
+                foreach (var declared in tree.Declared<StructDeclarationSyntax>())
+                    if (m.GetDeclaredSymbol(declared) is INamedTypeSymbol type && Implements(type, "IInput") && !gameInputs.Any(known => Same(known, type)))
+                        gameInputs.Add(type);
             }
-            return gameInput;
+            return gameInputs;
         }
+
+        // The input the screen's fields go in: the game's own one, or, where it has none or several, the one made for them
+        INamedTypeSymbol GameInput() => GameInputs().Count == 1 ? GameInputs()[0] : null;
 
         string ScreenInputType() => GameInput() is INamedTypeSymbol own ? Reference(own) : ScreenInputName;
 

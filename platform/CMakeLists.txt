@@ -426,6 +426,16 @@ if(NOT PURR_WEB)
     set_tests_properties(purr_platform_embed_set_input PROPERTIES TIMEOUT 60)
 endif()
 
+# ...and of a game with several, each set on its own
+purr_add_game(purr_platform_embed_set_inputs SOURCES tests/embed_set_inputs.purr NAME game EMBED
+    HOST tests/embed_set_inputs.c "${PROJECT_SOURCE_DIR}/tests/test_main.c")
+target_include_directories(purr_platform_embed_set_inputs PRIVATE "${PROJECT_SOURCE_DIR}/tests" src)
+target_link_libraries(purr_platform_embed_set_inputs PRIVATE purr_platform)
+if(NOT PURR_WEB)
+    add_test(NAME purr_platform_embed_set_inputs COMMAND purr_platform_embed_set_inputs)
+    set_tests_properties(purr_platform_embed_set_inputs PROPERTIES TIMEOUT 60)
+endif()
+
 # A run carries the server's store out as each tick ends, so it repeats. Desktop only: a page's files have no thread
 # of their own anyway
 if(NOT PURR_WEB AND NOT PURR_ANDROID)

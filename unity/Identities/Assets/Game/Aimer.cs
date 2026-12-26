@@ -12,6 +12,13 @@ namespace Identities
         public Grip grip;
     }
 
+    // The game's other input, which another script sets on its own
+    public struct Pedals : IInput
+    {
+        public float push;
+        public bool hop;
+    }
+
     public enum Grip { Loose, Firm }
 
     // Turns toward where the player points (the Aim scene, made by Assets/Editor/AimSetup.cs; AimTests.cs plays it).
@@ -28,6 +35,8 @@ namespace Identities
         public Vector2 lean;
         public int fired;
         public Grip grip;
+        public float pushed, pushedAt;
+        public int hops;
 
         [Simulate]
         void Aim()
@@ -54,6 +63,15 @@ namespace Identities
             lean = stick.lean;
             grip = stick.grip;
             if (stick.fire) fired++;
+        }
+
+        // Both inputs
+        [Simulate]
+        void Pedal(in Pedals pedals, in Stick stick)
+        {
+            pushed = pedals.push;
+            pushedAt = stick.yaw;
+            if (pedals.hop) hops++;
         }
     }
 }

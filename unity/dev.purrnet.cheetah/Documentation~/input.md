@@ -580,6 +580,49 @@ public class Walker : SimulatedIdentity
 }
 ```
 
+### Several inputs
+
+A game can have as many inputs as it has things to say: how a player moves in one, where they aim in another. Each is set
+on its own, by whichever of your scripts knows it, and setting one leaves the others as they were.
+
+Simulated code takes those it wants, in any order:
+
+```csharp
+public struct MoveInput : IInput
+{
+    public Vector2 direction;
+    [DontExtrapolate] public bool jump;
+}
+
+public struct AimInput : IInput
+{
+    [Absolute] public float yaw;
+    [DontExtrapolate] public bool fire;
+}
+
+public class Hover : SimulatedIdentity
+{
+    public int shots;
+
+    [Simulate, With<Owner>]
+    void Move(in MoveInput move)                        // only how they move
+    {
+        transform.localPosition += new Vector3(move.direction.x, 0f, move.direction.y) * 5f * Match.deltaTime;
+    }
+
+    [Simulate, With<Owner>]
+    void Shoot(in AimInput aim, in MoveInput move)      // both
+    {
+        transform.localRotation = Quaternion.Euler(0f, aim.yaw, 0f);
+        if (aim.fire && !move.jump) shots++;
+    }
+}
+```
+
+Each tick sends the inputs simulated code takes, all in one message of about 1 KB at most. One that nothing takes isn't sent.
+
+### What to know
+
 - **The last value you set is what every tick sends**, until you set another. So set totals (the yaw), not what the
   mouse moved this frame: a tick can cover several frames, or a frame several ticks.
 - **A bool that belongs to a number needs care.** The bool stays true until it's sampled and the number is the last
@@ -590,7 +633,7 @@ public class Walker : SimulatedIdentity
   keep it in your local controls until your own player object is ready, then submit it once.
   Clear the pending tap if you leave. To test startup, log the value on the object's first tick
   as well as the frame when you pressed the button.
-- A game has one input type, of numbers, bools, vectors and enums. Simulated code can still read the devices beside it.
+- An input holds numbers, bools, vectors and enums. Simulated code can still read the devices beside it.
 - **A guest predicts other players' input** from their last samples so their objects move on without waiting.
   A guess keeps each field for 0.15 seconds and then lets it go back to its default, as if they let go. A field that
   says where or which (where they face, a weapon chosen) is marked absolute, and a guess keeps it however long it goes
@@ -600,7 +643,7 @@ public class Walker : SimulatedIdentity
   the menu before the match starts does not carry over. A tap during connection can reach a
   tick before the first frame showing your player.
 
-- `SetInput` with any other struct sets nothing, and the Console says which struct the game's input is.
+- `SetInput` with any other struct sets nothing, and the Console says which structs the game's inputs are.
 
 To have the input read the devices itself as well, give it a sample method (above). It runs once a tick on the player's
 machine, after what you set: the fields have your values, and it can change them.

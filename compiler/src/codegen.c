@@ -1730,6 +1730,21 @@ static const decl *local_part_of(const type t)
     return t.decl && !t.decl->is_local ? t.decl->local_part : NULL;
 }
 
+// Whether the game declares several inputs, so what a player sends (program.input) holds one of each
+static bool several_inputs(const program *prog)
+{
+    return prog->inputs.count > 1;
+}
+
+// The function that does `base` to `input`: that itself for the game's one, and one of its own for one of several
+static const char *input_function(const char *base, const decl *input)
+{
+    if (!input->sent_in) return base;
+    sb b = {0};
+    sb_printf(&b, "%s_of_%s", base, type_cname(input));
+    return b.data;
+}
+
 // Whether each input says when its player saw the match: not where nothing asks and the input is the camera's alone
 // (--embed's, of a game that declares none)
 static bool sends_view_time(const program *prog)
@@ -3568,10 +3583,22 @@ static bool column_of_walk(const expr *e)
     return !matrix->hoisted && matrix->kind == E_METHOD && matrix->call == CALL_TRANSFORM && matrix->type.kind == TY_FLOAT4X4;
 }
 
+// All a player sent (program.input), from a pointer at `input`, one of a game's several, which is always a field of it
+static const char *sent_whole_of(const decl *input, const char *pointer)
+{
+    const char *all = type_cname(input->sent_in);
+    sb b = {0};
+    sb_printf(&b, "((const %s *)(const void *)((const uint8_t *)(const void *)%s - offsetof(%s, %s)))", all, pointer, all,
+              type_cname(input));
+    return b.data;
+}
+
 static const char *object_access(gen *g, const expr *obj)
 {
     sb b = {0};
-    if (obj->kind == E_NAME && obj->bind == BIND_PARAM && is_pointer_param(obj->param)) {
+    if (obj->sent_whole) { // aim.viewTime of one of several inputs
+        sb_printf(&b, "%s->", sent_whole_of(obj->object->type.decl, local_cname(g, obj->object->name)));
+    } else if (obj->kind == E_NAME && obj->bind == BIND_PARAM && is_pointer_param(obj->param)) {
         sb_printf(&b, "%s->", local_cname(g, obj->name));
     } else if (obj->kind == E_INDEX && !obj->kept && pointerable(obj)
                && (obj->object->type.kind == TY_LIST || obj->object->type.kind == TY_MAP || obj->object->type.kind == TY_ARRAY)) {
@@ -11951,7 +11978,9 @@ static void gen_header(gen *g)
 
     if (prog->input) {
         const char *name = type_cname(prog->input);
-        sb_put(o, "// One player's input for one tick\n\n");
+        sb_put(o, several_inputs(prog) ? "// One player's inputs for one tick, then all of them as they're sent\n\n"
+                                       : "// One player's input for one tick\n\n");
+        for (int i = 0; several_inputs(prog) && i < prog->inputs.count; i++) gen_type(g, o, prog->inputs.items[i]);
         gen_type(g, o, prog->input);
         sb_put(o, "// For hosts that work with any game: whether it has an input, and its type by a fixed name.\n");
         sb_printf(o, "#define PURR_HAS_INPUT 1\ntypedef %s purr_input;\n\n", name);
@@ -12255,8 +12284,9 @@ static void gen_header(gen *g)
     if (g->opts->embed && prog->input) {
         sb_put(o, "    purr_input purr_input_set;   // The input the other program set (purr_embed_game.write_local), as it last was,\n"
                   "    purr_input purr_input_given; // ...and as the next Sample starts from it: a bool set since the last one stays true\n"
-                  "    bool purr_input_is_given;    // ...once it set one\n"
-                  "    bool purr_input_is_new;      // ...and since the last Sample\n");
+                  "    bool purr_input_is_given;    // ...once it set one\n");
+        if (several_inputs(prog)) sb_printf(o, "    bool purr_input_is_new[%d];   // ...and which of them since the last Sample\n", prog->inputs.count);
+        else sb_put(o, "    bool purr_input_is_new;      // ...and since the last Sample\n");
         for (int i = 0; i < prog->singletons.count; i++) {
             const decl *d = prog->singletons.items[i];
             if (!decl_gathers(d)) continue;
@@ -23426,7 +23456,15 @@ static void gen_system_args(gen *g, const decl *sys, const int a)
         case TY_INPUT:
             // This tick's input and last tick's: the owner's, or the server's for
             // entities without an Owner and for systems that run once.
-            if (reads_owner(g, sys, a)) {
+            if (p->type.decl->sent_in) { // One of the several a player sends
+                const char *name = type_cname(p->type.decl);
+                if (reads_owner(g, sys, a)) {
+                    sb_printf(o, ", &purr_input_of(purr_w, purr_owner.player, false)->%s, &purr_input_of(purr_w, purr_owner.player, true)->%s",
+                              name, name);
+                } else {
+                    sb_printf(o, ", &purr_w->inputs[PURR_SERVER_INPUT].%s, &purr_w->previous_inputs[PURR_SERVER_INPUT].%s", name, name);
+                }
+            } else if (reads_owner(g, sys, a)) {
                 sb_put(o, ", purr_input_of(purr_w, purr_owner.player, false), purr_input_of(purr_w, purr_owner.player, true)");
             } else {
                 sb_put(o, ", &purr_w->inputs[PURR_SERVER_INPUT], &purr_w->previous_inputs[PURR_SERVER_INPUT]");
@@ -25732,11 +25770,11 @@ static void mark_inline_code(gen *g)
             inline_walk_stmt(d->body, &w);
         }
         if (d->sanitize) {
-            inline_caller_walk w = {cands.items, cands.count, -1, inline_split_bucket("purr_input_sanitize")};
+            inline_caller_walk w = {cands.items, cands.count, -1, inline_split_bucket(input_function("purr_input_sanitize", d))};
             inline_walk_stmt(d->sanitize, &w);
         }
         if (d->extrapolate) {
-            inline_caller_walk w = {cands.items, cands.count, -1, inline_split_bucket("purr_input_extrapolate")};
+            inline_caller_walk w = {cands.items, cands.count, -1, inline_split_bucket(input_function("purr_input_extrapolate", d))};
             inline_walk_stmt(d->extrapolate, &w);
         }
         if (d->value) {
@@ -26027,24 +26065,43 @@ static void gen_keep_devices(gen *g)
     sb_put(o, "    }\n}\n\n");
 }
 
-static void gen_sample(gen *g)
+// What every input a player sends carries beside the game's own: the devices match code reads, as they are now
+static void gen_sample_devices(gen *g)
 {
-    const decl *input = g->prog->input;
+    if (!g->prog->match_devices) return;
+    line(g, &g->c, "purr_self.purr_dev = *purr_dev;");
+    line(g, &g->c, "purr_keep_devices(&purr_self.purr_dev);");
+}
+
+// ...and the player's camera, last: as the host, or a view, wrote it this frame (add_player_camera)
+static void gen_sample_camera(gen *g)
+{
+    if (!g->prog->camera_now || !(g->prog->embedding || g->prog->camera_read)) return;
+    line(g, &g->c, "if (purr_l) purr_self.%s = purr_l->%s.%s;", camera_field(g->prog->input, "purrCamera"),
+         type_cname(g->prog->camera_now), camera_field(g->prog->camera_now, "camera"));
+}
+
+// The Sample of `input`: the game's, or one of its several, which gen_samples puts together
+static void gen_sample(gen *g, const decl *input)
+{
     sb *o = &g->c;
     const char *name = type_cname(input);
+    const char *fn = input_function("purr_input_sample", input);
     const char *params = "const purr_devices *restrict purr_dev, const purr_local *restrict purr_l";
 
-    sb_put(o, "// The input's Sample\n");
+    if (input->sent_in) sb_printf(o, "// " STR_FMT "'s Sample\n", STR_ARG(input->name));
+    else sb_put(o, "// The input's Sample\n");
     // With text, the body is a function of its own, and purr_input_sample clears what it made.
     if (g->prog->uses_text) {
-        sb_printf(o, "static %s purr_input_sample_body(%s);\n\n", name, params);
-        sb_printf(o, "%s purr_input_sample(%s)\n{\n"
+        sb_printf(o, "static %s %s_body(%s);\n\n", name, fn, params);
+        sb_printf(o, "%s%s %s(%s)\n{\n"
                      "    const uint64_t purr_mark = purr_scratch_mark();\n"
-                     "    const %s input = purr_input_sample_body(purr_dev, purr_l);\n"
-                     "    purr_scratch_reset(purr_mark);\n    return input;\n}\n\n", name, params, name);
+                     "    const %s input = %s_body(purr_dev, purr_l);\n"
+                     "    purr_scratch_reset(purr_mark);\n    return input;\n}\n\n", input->sent_in ? "static " : "", name, fn,
+                  params, name, fn);
     }
     code_start(g, input->at);
-    sb_printf(o, "%s%s purr_input_sample%s(%s)\n{\n", g->prog->uses_text ? "static " : "", name,
+    sb_printf(o, "%s%s %s%s(%s)\n{\n", g->prog->uses_text || input->sent_in ? "static " : "", name, fn,
               g->prog->uses_text ? "_body" : "", params);
     g->indent = 1;
     indent(g, o);
@@ -26052,11 +26109,11 @@ static void gen_sample(gen *g)
     gen_value(g, o, input, NULL, 0);
     sb_put(o, ";\n");
     line(g, o, "(void)purr_dev; (void)purr_l;");
-    if (g->opts->embed) line(g, o, "if (purr_l && purr_l->purr_input_is_given) purr_self = purr_l->purr_input_given;");
-    if (g->prog->match_devices) {
-        line(g, o, "purr_self.purr_dev = *purr_dev;");
-        line(g, o, "purr_keep_devices(&purr_self.purr_dev);");
+    if (g->opts->embed) {
+        line(g, o, "if (purr_l && purr_l->purr_input_is_given) purr_self = purr_l->purr_input_given%s%s;", input->sent_in ? "." : "",
+             input->sent_in ? name : "");
     }
+    if (!input->sent_in) gen_sample_devices(g);
     // Its sampled devices and local singletons
     for (int i = 0; i < input->params.count; i++) {
         const param *p = &input->params.items[i];
@@ -26076,19 +26133,48 @@ static void gen_sample(gen *g)
         for (int i = 0; i < input->body->stmts.count; i++) gen_stmt(g, input->body->stmts.items[i]);
     }
     g->in_input = false;
-    if (g->prog->camera_now && (g->prog->embedding || g->prog->camera_read)) { // The player's camera, last: as the host, or a view, wrote it this frame (add_player_camera)
-        line(g, o, "if (purr_l) purr_self.%s = purr_l->%s.%s;", camera_field(input, "purrCamera"), type_cname(g->prog->camera_now),
-             camera_field(g->prog->camera_now, "camera"));
-    }
+    if (!input->sent_in) gen_sample_camera(g);
     line(g, o, "return purr_self;");
     g->indent = 0;
     sb_put(o, "}\n");
     line_reset(g);
     sb_put(o, "\n");
+}
+
+static void gen_samples(gen *g)
+{
+    const program *prog = g->prog;
+    sb *o = &g->c;
+    if (several_inputs(prog)) {
+        for (int i = 0; i < prog->inputs.count; i++) gen_sample(g, prog->inputs.items[i]);
+        const char *name = type_cname(prog->input);
+        sb_printf(o, "// All a player sends: each input's Sample\n%s purr_input_sample(const purr_devices *restrict purr_dev, "
+                     "const purr_local *restrict purr_l)\n{\n    %s purr_self = ", name, name);
+        gen_value(g, o, prog->input, NULL, 0);
+        sb_put(o, ";\n");
+        g->indent = 1;
+        for (int i = 0; i < prog->inputs.count; i++) {
+            const decl *input = prog->inputs.items[i];
+            line(g, o, "purr_self.%s = %s(purr_dev, purr_l);", type_cname(input), input_function("purr_input_sample", input));
+        }
+        gen_sample_devices(g);
+        gen_sample_camera(g);
+        g->indent = 0;
+        sb_put(o, "    return purr_self;\n}\n\n");
+    } else {
+        gen_sample(g, prog->input);
+    }
     if (g->opts->embed) {
-        sb_put(o, "void purr_input_taken(purr_local *local)\n{\n    if (!local) return;\n"
-                  "    if (local->purr_input_is_new) {\n"
-                  "        local->purr_input_given = local->purr_input_set;\n        local->purr_input_is_new = false;\n    }\n");
+        sb_put(o, "void purr_input_taken(purr_local *local)\n{\n    if (!local) return;\n");
+        for (int i = 0; several_inputs(prog) && i < prog->inputs.count; i++) {
+            const char *of = type_cname(prog->inputs.items[i]);
+            sb_printf(o, "    if (local->purr_input_is_new[%d]) {\n        local->purr_input_given.%s = local->purr_input_set.%s;\n"
+                         "        local->purr_input_is_new[%d] = false;\n    }\n", i, of, of, i);
+        }
+        if (!several_inputs(prog)) {
+            sb_put(o, "    if (local->purr_input_is_new) {\n"
+                      "        local->purr_input_given = local->purr_input_set;\n        local->purr_input_is_new = false;\n    }\n");
+        }
         for (int i = 0; i < g->prog->singletons.count; i++) { // What was gathered is in the sample just made
             const decl *d = g->prog->singletons.items[i];
             if (!decl_gathers(d)) continue;
@@ -26116,25 +26202,24 @@ static void gen_sample(gen *g)
     }
 }
 
-// The input's Sanitize, which every input passes through on its way into the
-// world (see purr_world_set_input).
-static void gen_sanitize(gen *g)
+// A step an input goes through, as a function of its value that gives it back: `body` of `input`, the input's `what`
+static void gen_input_step(gen *g, const decl *input, const stmt *body, const char *what, const char *base)
 {
-    const decl *input = g->prog->input;
     sb *o = &g->c;
-    sb_printf(o, "// " STR_FMT "'s Sanitize\n", STR_ARG(input->name));
+    const char *name = type_cname(input);
+    const char *fn = input_function(base, input);
+    sb_printf(o, "// " STR_FMT "'s %s\n", STR_ARG(input->name), what);
     if (g->prog->uses_text) {
-        sb_printf(o, "static %s purr_input_sanitize_body(%s purr_self);\n\n", type_cname(input), type_cname(input));
-        sb_printf(o, "static %s purr_input_sanitize(%s input)\n{\n"
+        sb_printf(o, "static %s %s_body(%s purr_self);\n\n", name, fn, name);
+        sb_printf(o, "static %s %s(%s input)\n{\n"
                      "    const uint64_t purr_mark = purr_scratch_mark();\n"
-                     "    input = purr_input_sanitize_body(input);\n"
-                     "    purr_scratch_reset(purr_mark);\n    return input;\n}\n\n", type_cname(input), type_cname(input));
+                     "    input = %s_body(input);\n"
+                     "    purr_scratch_reset(purr_mark);\n    return input;\n}\n\n", name, fn, name, fn);
     }
-    sb_printf(o, "static %s purr_input_sanitize%s(%s purr_self)\n{\n", type_cname(input), g->prog->uses_text ? "_body" : "",
-              type_cname(input));
+    sb_printf(o, "static %s %s%s(%s purr_self)\n{\n", name, fn, g->prog->uses_text ? "_body" : "", name);
     g->indent = 1;
     g->in_input = true;
-    for (int i = 0; i < input->sanitize->stmts.count; i++) gen_stmt(g, input->sanitize->stmts.items[i]);
+    for (int i = 0; i < body->stmts.count; i++) gen_stmt(g, body->stmts.items[i]);
     g->in_input = false;
     line(g, o, "return purr_self;");
     g->indent = 0;
@@ -26143,29 +26228,45 @@ static void gen_sanitize(gen *g)
     sb_put(o, "\n");
 }
 
-static void gen_extrapolate(gen *g)
+// Whether an input the game declares has a Sanitize, or an Extrapolate
+static bool inputs_sanitize(const program *prog)
 {
-    const decl *input = g->prog->input;
-    sb *o = &g->c;
-    sb_printf(o, "// " STR_FMT "'s Extrapolate\n", STR_ARG(input->name));
-    if (g->prog->uses_text) {
-        sb_printf(o, "static %s purr_input_extrapolate_body(%s purr_self);\n\n", type_cname(input), type_cname(input));
-        sb_printf(o, "static %s purr_input_extrapolate(%s input)\n{\n"
-                     "    const uint64_t purr_mark = purr_scratch_mark();\n"
-                     "    input = purr_input_extrapolate_body(input);\n"
-                     "    purr_scratch_reset(purr_mark);\n    return input;\n}\n\n", type_cname(input), type_cname(input));
+    for (int i = 0; i < prog->inputs.count; i++) {
+        if (prog->inputs.items[i]->sanitize) return true;
     }
-    sb_printf(o, "static %s purr_input_extrapolate%s(%s purr_self)\n{\n", type_cname(input), g->prog->uses_text ? "_body" : "",
-              type_cname(input));
-    g->indent = 1;
-    g->in_input = true;
-    for (int i = 0; i < input->extrapolate->stmts.count; i++) gen_stmt(g, input->extrapolate->stmts.items[i]);
-    g->in_input = false;
-    line(g, o, "return purr_self;");
-    g->indent = 0;
-    sb_put(o, "}\n");
-    line_reset(g);
-    sb_put(o, "\n");
+    return false;
+}
+
+static bool inputs_extrapolate(const program *prog)
+{
+    for (int i = 0; i < prog->inputs.count; i++) {
+        if (prog->inputs.items[i]->extrapolate) return true;
+    }
+    return false;
+}
+
+// Sanitize, which every input passes through on its way into the world (see purr_world_set_input), or Extrapolate:
+// each input's own, then with several one that takes all a player sends through each
+static void gen_input_steps(gen *g, const bool extrapolate)
+{
+    const program *prog = g->prog;
+    sb *o = &g->c;
+    const char *base = extrapolate ? "purr_input_extrapolate" : "purr_input_sanitize";
+    const char *what = extrapolate ? "Extrapolate" : "Sanitize";
+    for (int i = 0; i < prog->inputs.count; i++) {
+        const decl *input = prog->inputs.items[i];
+        const stmt *body = extrapolate ? input->extrapolate : input->sanitize;
+        if (body) gen_input_step(g, input, body, what, base);
+    }
+    if (!several_inputs(prog)) return;
+    const char *name = type_cname(prog->input);
+    sb_printf(o, "// Each input's %s\nstatic %s %s(%s input)\n{\n", what, name, base, name);
+    for (int i = 0; i < prog->inputs.count; i++) {
+        const decl *input = prog->inputs.items[i];
+        if (!(extrapolate ? input->extrapolate : input->sanitize)) continue;
+        sb_printf(o, "    input.%s = %s(input.%s);\n", type_cname(input), input_function(base, input), type_cname(input));
+    }
+    sb_put(o, "    return input;\n}\n\n");
 }
 
 // Whether a type holds floats, which input from other machines could make NaN
@@ -26240,12 +26341,38 @@ static bool field_absolute(const field *f)
     return false;
 }
 
+// A field of an input, and where it is in all a player sends: `yaw`, or `Aim.yaw` of one of several inputs. What the
+// compiler adds beside those (viewTime, the devices, the camera) are fields as well.
+typedef struct sent_field {
+    const field *f;
+    const char *at;
+} sent_field;
+
+typedef VEC(sent_field) sent_fields;
+
+static sent_fields sent_fields_of(const program *prog)
+{
+    sent_fields out = {0};
+    for (int i = 0; prog->input && i < prog->input->fields.count; i++) {
+        const field *f = &prog->input->fields.items[i];
+        const decl *input = f->type.kind == TY_STRUCT && f->type.decl->sent_in == prog->input ? f->type.decl : NULL;
+        if (!input) vec_push(out, ((sent_field){f, field_cname(f)}));
+        for (int k = 0; input && k < input->fields.count; k++) {
+            sb at = {0};
+            sb_printf(&at, "%s.%s", field_cname(f), field_cname(&input->fields.items[k]));
+            vec_push(out, ((sent_field){&input->fields.items[k], at.data}));
+        }
+    }
+    return out;
+}
+
 // Whether a guess of this input has anything to let go of: a field that isn't
 // [Absolute], the devices match code reads among them.
-static bool input_lets_go(const decl *input)
+static bool input_lets_go(const program *prog)
 {
-    for (int i = 0; i < input->fields.count; i++) {
-        if (!field_absolute(&input->fields.items[i])) return true;
+    const sent_fields sent = sent_fields_of(prog);
+    for (int i = 0; i < sent.count; i++) {
+        if (!field_absolute(sent.items[i].f)) return true;
     }
     return false;
 }
@@ -26258,11 +26385,12 @@ static bool field_dont_extrapolate(const field *f)
     return false;
 }
 
-static bool input_predicts(const decl *input)
+static bool input_predicts(const program *prog)
 {
-    if (input->extrapolate) return true;
-    for (int i = 0; i < input->fields.count; i++) {
-        if (field_dont_extrapolate(&input->fields.items[i])) return true;
+    if (inputs_extrapolate(prog)) return true;
+    const sent_fields sent = sent_fields_of(prog);
+    for (int i = 0; i < sent.count; i++) {
+        if (field_dont_extrapolate(sent.items[i].f)) return true;
     }
     return false;
 }
@@ -26534,7 +26662,7 @@ static void gen_repair(gen *g)
 static void gen_incoming_input(const gen *g, sb *o, const char *value)
 {
     const bool repair = input_needs_repair(g->prog->input);
-    const bool sanitize = g->prog->input->sanitize != NULL;
+    const bool sanitize = inputs_sanitize(g->prog);
     sb_printf(o, "%s%s%s%s%s", sanitize ? "purr_input_sanitize(" : "", repair ? "purr_input_repair(" : "", value,
               repair ? ")" : "", sanitize ? ")" : "");
 }
@@ -32346,9 +32474,9 @@ static void gen_place_input(gen *g, sb *o, bool let_go)
               type_cname(input));
     gen_value(g, o, input, NULL, 0);
     sb_put(o, ";\n");
-    for (int i = 0; let_go && i < input->fields.count; i++) {
-        const field *f = &input->fields.items[i];
-        if (field_absolute(f)) gen_keep_input(o, field_cname(f), f->type, 0);
+    const sent_fields sent = sent_fields_of(g->prog);
+    for (int i = 0; let_go && i < sent.count; i++) {
+        if (field_absolute(sent.items[i].f)) gen_keep_input(o, sent.items[i].at, sent.items[i].f->type, 0);
     }
     sb_put(o, "        w->inputs[purr_slot] = ");
     gen_incoming_input(g, o, "purr_declared");
@@ -35668,11 +35796,12 @@ static void gen_game_api(gen *g)
         sb_printf(o, "static void purr_game_world_input(const void *w, uint32_t slot, void *input)\n{\n"
                      "    *(%s *)input = ((const purr_world *)w)->inputs[slot < PURR_SERVER_INPUT ? slot : PURR_SERVER_INPUT];\n}\n\n",
                   in);
-        if (input_predicts(input)) {
+        const sent_fields sent = sent_fields_of(prog);
+        if (input_predicts(prog)) {
             sb_put(o, "static bool purr_game_predict_inputs(void *world, const purr_player_set *keep)\n{\n"
                       "    purr_world *w = world;\n");
             bool defaults = false;
-            for (int i = 0; i < input->fields.count; i++) defaults |= field_dont_extrapolate(&input->fields.items[i]);
+            for (int i = 0; i < sent.count; i++) defaults |= field_dont_extrapolate(sent.items[i].f);
             if (defaults) {
                 sb_printf(o, "    const %s purr_declared = ", in);
                 gen_value(g, o, input, NULL, 0);
@@ -35682,12 +35811,11 @@ static void gen_game_api(gen *g)
                          "    for (uint32_t i = 0; i <= PURR_SERVER_INPUT; i++) {\n"
                          "        if (purr_players_has(keep, i)) continue;\n"
                          "        %s purr_guess = w->inputs[i];\n", in);
-            for (int i = 0; i < input->fields.count; i++) {
-                const field *f = &input->fields.items[i];
-                if (field_dont_extrapolate(f))
-                    sb_printf(o, "        purr_guess.%s = purr_declared.%s;\n", field_cname(f), field_cname(f));
+            for (int i = 0; i < sent.count; i++) {
+                if (field_dont_extrapolate(sent.items[i].f))
+                    sb_printf(o, "        purr_guess.%s = purr_declared.%s;\n", sent.items[i].at, sent.items[i].at);
             }
-            if (input->extrapolate) sb_put(o, "        purr_guess = purr_input_extrapolate(purr_guess);\n");
+            if (inputs_extrapolate(prog)) sb_put(o, "        purr_guess = purr_input_extrapolate(purr_guess);\n");
             sb_put(o, "        purr_guess = ");
             gen_incoming_input(g, o, "purr_guess");
             sb_put(o, ";\n"
@@ -35699,7 +35827,7 @@ static void gen_game_api(gen *g)
         // has gone on long enough: the defaults, but for the [Absolute] fields,
         // through the steps any input takes. The tick before is given the same
         // input, so the tick sees no button go up.
-        if (input_lets_go(input)) {
+        if (input_lets_go(prog)) {
             sb_printf(o, "static bool purr_game_let_go_inputs(void *world, const purr_player_set *keep)\n{\n"
                          "    purr_world *w = world;\n    const %s purr_declared = ", in);
             gen_value(g, o, input, NULL, 0);
@@ -35707,11 +35835,10 @@ static void gen_game_api(gen *g)
                          "    for (uint32_t i = 0; i <= PURR_SERVER_INPUT; i++) {\n"
                          "        if (purr_players_has(keep, i)) continue;\n"
                          "        %s purr_guess = purr_declared;\n", in);
-            for (int i = 0; i < input->fields.count; i++) {
-                const field *f = &input->fields.items[i];
-                if (field_absolute(f)) sb_printf(o, "        purr_guess.%s = w->inputs[i].%s;\n", field_cname(f), field_cname(f));
+            for (int i = 0; i < sent.count; i++) {
+                if (field_absolute(sent.items[i].f)) sb_printf(o, "        purr_guess.%s = w->inputs[i].%s;\n", sent.items[i].at, sent.items[i].at);
             }
-            if (input_needs_repair(input) || input->sanitize) {
+            if (input_needs_repair(input) || inputs_sanitize(prog)) {
                 sb_put(o, "        purr_guess = ");
                 gen_incoming_input(g, o, "purr_guess");
                 sb_put(o, ";\n");
@@ -35725,7 +35852,11 @@ static void gen_game_api(gen *g)
     // A player's input goes whole in one datagram, after the datagram's own part: one that can pack to more than
     // the largest datagram has room for would never be sent on any network, and the match would go on with every
     // player's input doing nothing (purr/net.h's purr_input_room; a session refuses the same on a smaller network)
-    if (input && bytes > purr_input_room(PURR_NET_MTU)) {
+    if (input && bytes > purr_input_room(PURR_NET_MTU) && several_inputs(prog)) {
+        diag_error(input->at, "the game's %d inputs can pack to %u bytes together, and the limit is %u; make them smaller, and "
+                   "send big or rare data with a command", prog->inputs.count, (unsigned)bytes,
+                   (unsigned)purr_input_room(PURR_NET_MTU));
+    } else if (input && bytes > purr_input_room(PURR_NET_MTU)) {
         diag_error(input->at, "input '" STR_FMT "' can pack to %u bytes, and the limit is %u; make it smaller, and "
                    "send big or rare data with a command", STR_ARG(input->name), (unsigned)bytes,
                    (unsigned)purr_input_room(PURR_NET_MTU));
@@ -35805,8 +35936,8 @@ static void gen_game_api(gen *g)
         sb_put(o, "    .write_input_delta_bits = purr_game_write_input_delta_bits,\n"
                   "    .read_input_delta_bits = purr_game_read_input_delta_bits,\n");
         sb_put(o, "    .world_input = purr_game_world_input,\n");
-        if (input_lets_go(input)) sb_put(o, "    .let_go_inputs = purr_game_let_go_inputs,\n");
-        if (input_predicts(input)) sb_put(o, "    .predict_inputs = purr_game_predict_inputs,\n");
+        if (input_lets_go(prog)) sb_put(o, "    .let_go_inputs = purr_game_let_go_inputs,\n");
+        if (input_predicts(prog)) sb_put(o, "    .predict_inputs = purr_game_predict_inputs,\n");
     }
     if (predicts_near(g)) sb_put(o, "    .predict_far = purr_game_predict_far,\n    .near_same = purr_game_near_same,\n");
     sb_put(o, "    .ended = purr_game_ended,\n");
@@ -35865,6 +35996,7 @@ static layout_decls layout_types(const program *prog)
     for (int i = 0; i < prog->local_parts.count; i++) { // The components' local fields; the singletons' are singletons
         if (prog->local_parts.items[i]->kind == DECL_COMPONENT) vec_push(out, prog->local_parts.items[i]);
     }
+    for (int i = 0; several_inputs(prog) && i < prog->inputs.count; i++) vec_push(out, prog->inputs.items[i]);
     if (prog->input) vec_push(out, prog->input);
     return out;
 }
@@ -36966,9 +37098,9 @@ bool codegen(program *prog, const codegen_options *opts)
     gen_blend_helpers(&g); // After the routines: a type's Interpolate is one
     gen_correction_state(&g);
     if (prog->match_devices) gen_keep_devices(&g);
-    if (prog->input) gen_sample(&g);
-    if (prog->input && prog->input->sanitize) gen_sanitize(&g);
-    if (prog->input && prog->input->extrapolate) gen_extrapolate(&g);
+    if (prog->input) gen_samples(&g);
+    if (inputs_sanitize(prog)) gen_input_steps(&g, false);
+    if (inputs_extrapolate(prog)) gen_input_steps(&g, true);
     if (prog->input && input_needs_repair(prog->input)) gen_repair(&g);
     gen_tasks(&g);
     gen_stored(&g); // After the tasks' frames: an awaited load's answer goes into one

@@ -11451,8 +11451,22 @@ static bool unscaled_time_member(checker *c, expr *e, type *out)
     return false;
 }
 
+// What a player sends beside a game's several inputs, read off any of them as off the one a game has: the field of
+// all they send (decl.sent_in), or NULL. `camera`: the engine's own, which only the front ends' camera reads name
+static field *sent_beside(const checker *c, const decl *input, const str name)
+{
+    for (int i = 0; input && input->sent_in && i < input->sent_in->fields.count; i++) {
+        field *f = &input->sent_in->fields.items[i];
+        if (f->type.kind != TY_STRUCT || !str_eq(f->name, name)) continue;
+        const bool camera = f->hidden && c->prog->camera_read && f->type.decl == c->prog->camera_sent;
+        if (camera || (!f->hidden && f->type.decl == c->prog->view_time)) return f;
+    }
+    return NULL;
+}
+
 static type check_member(checker *c, expr *e)
 {
+    if (e->sent_whole) return e->type; // Made below, of an input already checked
     // items.Where(one) { ... }.count: how many pass, with no list made of them
     if (e->object && e->object->kind == E_METHOD && e->object->block && str_eq_c(e->object->name, "Where") && str_eq_c(e->member, "count")) {
         *e = *e->object;
@@ -11818,6 +11832,18 @@ static type check_member(checker *c, expr *e)
                 return f->type;
             }
         }
+        field *beside = obj.kind == TY_INPUT ? sent_beside(c, obj.decl, e->member) : NULL;
+        if (beside) {
+            expr *whole = NEW(expr);
+            whole->kind = E_MEMBER;
+            whole->object = e->object;
+            whole->at = e->at;
+            whole->type = (type){TY_INPUT, obj.decl->sent_in};
+            whole->sent_whole = true;
+            e->object = whole;
+            e->field = beside;
+            return beside->type;
+        }
         field *local = (obj.kind == TY_COMPONENT || obj.kind == TY_SINGLETON) ? local_field_of(obj.decl, e->member) : NULL;
         if (local) return check_local_field(c, e, local, obj);
         // gun.kick: a tweak field, every Gun's, which no value holds
@@ -11970,6 +11996,12 @@ static type check_name(checker *c, expr *e)
         e->bind = BIND_FIELD;
         e->field = f;
         return f->type;
+    }
+    if (c->in_input && sent_beside(c, c->system, e->name)) {
+        diag_error(e->at, "'" STR_FMT "' comes with all of a player's inputs, so '" STR_FMT "' can't read it here",
+                   STR_ARG(e->name), STR_ARG(c->system->name));
+        diag_note("read it off the input in a system, like 'input." STR_FMT "'", STR_ARG(e->name));
+        return T_ERR;
     }
     if (c->method && c->method->owner) {
         property *prop = find_property(c->method->owner, e->name);
@@ -21144,7 +21176,6 @@ static void check_params(const checker *c, decl *sys)
 {
     const program *prog = c->prog;
     const param *entity = NULL; // The Entity or LocalEntity parameter
-    bool has_input = false;
     bool has_devices = false;
     bool has_view_time = false;
     bool has_world = false;
@@ -21365,8 +21396,11 @@ static void check_params(const checker *c, decl *sys)
             if (p->mode != PARAM_READ) {
                 diag_error(p->at, "input can't be 'mut', 'with' or 'without': it's read-only");
             }
-            if (has_input) diag_error(p->at, "a system can only have one input parameter");
-            has_input = true;
+            for (int j = 0; j < i; j++) {
+                if (sys->params.items[j].type.kind != TY_INPUT || sys->params.items[j].type.decl != d) continue;
+                diag_error(p->at, "'" STR_FMT "' appears twice", STR_ARG(d->name));
+                break;
+            }
             p->type = (type){TY_INPUT, d};
             continue;
         }
@@ -22539,6 +22573,34 @@ static void split_local_fields(program *prog, decl *d)
     d->fields.count = kept;
 }
 
+// A game's several inputs, as the one value a player sends for a tick: a struct of the compiler's own with a field for
+// each, in their order, and what every input carries beside them (viewTime, the devices, the camera). It's in no list
+// of declarations, so no code names it. A game with one input sends that.
+static void send_inputs(program *prog)
+{
+    if (prog->inputs.count < 2) return;
+    decl *all = NEW(decl);
+    all->kind = DECL_INPUT;
+    all->name = str_from("purr_inputs");
+    all->qualified = all->name;
+    all->builtin = true;
+    all->at = prog->inputs.items[0]->at;
+    all->unit = prog->inputs.items[0]->unit;
+    for (int i = 0; i < prog->inputs.count; i++) {
+        decl *d = prog->inputs.items[i];
+        d->sent_in = all;
+        sb name = {0};
+        c_name_of(d, &name);
+        field f = {0};
+        f.name = (str){name.data, (int)name.len};
+        f.at = d->at;
+        f.type_name = d->qualified;
+        f.type = (type){TY_STRUCT, d};
+        vec_push(all->fields, f);
+    }
+    prog->input = all;
+}
+
 static void collect_decls(program *prog)
 {
     const decl_index *by_c_name = decls_by(prog, true);
@@ -22689,9 +22751,8 @@ static void collect_decls(program *prog)
             }
             break;
         case DECL_INPUT:
-            if (prog->input) diag_error(d->at, "a game can only have one input, and '" STR_FMT "' is already declared",
-                                        STR_ARG(prog->input->name));
-            else prog->input = d;
+            if (!prog->input) prog->input = d;
+            vec_push(prog->inputs, d);
             break;
         case DECL_RECORD:
         case DECL_ENUM:
@@ -22726,6 +22787,7 @@ static void collect_decls(program *prog)
             break;
         }
     }
+    send_inputs(prog);
 }
 
 // ---------------------------------------------------------------------------
@@ -27136,9 +27198,13 @@ bool check(program *prog)
     check_settings(&c);
     check_startup(&c);
     if (prog->max_rewind > 0.0f && prog->input) {
-        if (field_named(prog->input, str_from("viewTime"))) {
-            diag_error(prog->input->at, "viewTime is built in: remove this field from the input");
-        } else {
+        bool taken = false;
+        for (int i = 0; i < prog->inputs.count; i++) {
+            if (!field_named(prog->inputs.items[i], str_from("viewTime"))) continue;
+            diag_error(prog->inputs.items[i]->at, "viewTime is built in: remove this field from the input");
+            taken = true;
+        }
+        if (!taken) {
             field f = {0};
             f.name = str_from("viewTime");
             f.type_name = str_from("ViewTime");
@@ -27251,17 +27317,18 @@ bool check(program *prog)
     }
     for (int i = 0; i < prog->replaced.count; i++) check_replaced(&c, prog->replaced.items[i]);
     probe_uncalled_generics(&c);
-    if (prog->input) {
-        c.unit = prog->input->unit;
-        check_sample(&c, prog->input);
-        check_sanitize(&c, prog->input);
-        if (prog->input->extrapolate) {
-            c.system = prog->input;
+    for (int i = 0; i < prog->inputs.count; i++) {
+        decl *input = prog->inputs.items[i];
+        c.unit = input->unit;
+        check_sample(&c, input);
+        check_sanitize(&c, input);
+        if (input->extrapolate) {
+            c.system = input;
             c.in_input = c.in_sanitize = c.in_extrapolate = true;
             const int outs = c.outs;
             const int errors = diag_error_count();
-            check_stmt(&c, prog->input->extrapolate);
-            check_body_assigned(&c, NULL, prog->input->extrapolate, outs, errors);
+            check_stmt(&c, input->extrapolate);
+            check_body_assigned(&c, NULL, input->extrapolate, outs, errors);
             c.in_input = c.in_sanitize = c.in_extrapolate = false;
             c.system = NULL;
         }

@@ -15,7 +15,7 @@ var shapes: Array = []    # what each kind of value is and holds, as the compile
 var prefabs: Array = []
 var commands: Array = []
 var workers: Array = []   # [{name, inputs, result}]: the types of what a worker takes and returns (-1: none)
-var input := -1           # the place of the player's input, which a script may set: -1 for none
+var inputs: Array = []    # the places of the player's inputs, each of which a script may set
 var _workers := {}        # name: the worker's place
 var _index := {}   # name: the type's place
 var _owners := {}  # a local-fields type's place: the name of the type whose local fields they are
@@ -34,7 +34,7 @@ static func parse(text: String) -> PurrSchema:
 	s.prefabs = json.get("prefabs", [])
 	s.commands = json.get("commands", [])
 	s.workers = json.get("workers", [])
-	s.input = int(json.get("input", -1))
+	s.inputs = json.get("inputs", []).map(func(place): return int(place))
 	for i in s.workers.size():
 		s._workers[s.workers[i].get("name", "")] = i
 	return s
@@ -58,6 +58,14 @@ func type_at(place: int) -> Dictionary:
 ## The place of the type named `name`, -1 for none
 func type_named(name: String) -> int:
 	return _index.get(name, -1)
+
+
+## The place of the player's input named `name`, -1 for none
+func input_named(name: String) -> int:
+	for place: int in inputs:
+		if type_at(place).get("name", "") == name:
+			return place
+	return -1
 
 
 ## The place of the worker named `name`, -1 for none

@@ -2961,17 +2961,18 @@ func command_raw(cmd_name: String, birth: int, lineage: int, values: Array = [])
 # The player's input a script of this machine sets (C#'s Session.SetInput): its struct's name
 # and its fields. The last one set is every tick's: kept here for a game still starting, and by the game itself after that,
 # over a build swapped in too
-var _given_input := []   # [name, fields], or none set yet
+var _given_inputs := {}  # The fields of each input set, by its name
 var _input_names := {}   # An input's script: [its name in the game, its fields']
-var _input_waits := false
+var _inputs_wait := {}   # Those the game hasn't had: it's still starting
 var _input_said := {}    # What was refused, each said once a build
 
 
 ## Sets what this player's input is from now on: an object of the script that extends `SimulatedInput`. Call it in a
 ## plain script's `_process`, as often as it changes. The last one set is every tick's, and a bool that was true for one
-## frame is in the next tick. Its fields are copied, so you can keep one object and set it again.
+## frame is in the next tick. Its fields are copied, so you can keep one object and set it again. A game with several
+## sets each on its own, and the others stay as they are.
 ##   Purr.set_input(aim)
-## False, said once, where it isn't the game's input.
+## False, said once, where it isn't an input of the game's.
 func set_input(input: SimulatedInput) -> bool:
 	var script := (input.get_script() if input else null) as Script
 	if script == null or script.resource_path.ends_with("/simulated_input.gd"):
@@ -3009,16 +3010,18 @@ func _refuse_input(why: String) -> bool:
 ## Sets this player's input by its struct's name and its fields (used by C#'s Session.SetInput). False, said once, for
 ## one that isn't the game's input
 func input_raw(input_name: String, fields: Dictionary) -> bool:
-	_given_input = [input_name, fields]
-	return _give_input()
+	_given_inputs[input_name] = fields
+	return _give_input(input_name)
 
 
-func _give_input() -> bool:
-	_input_waits = simulation == null or not simulation.is_running()
-	if _input_waits:
+func _give_input(input_name: String) -> bool:
+	if simulation == null or not simulation.is_running():
+		_inputs_wait[input_name] = true
 		return true
-	var became: int = simulation.set_input(_given_input[0], _given_input[1])
-	_input_waits = became == 1
+	_inputs_wait.erase(input_name)
+	var became: int = simulation.set_input(input_name, _given_inputs[input_name])
+	if became == 1:
+		_inputs_wait[input_name] = true
 	if became != 2:
 		return true
 	return _refuse_input(simulation.last_error())
@@ -3267,8 +3270,8 @@ func _process(delta: float) -> void:
 		if _screen_script != null:
 			_sample_screen(viewport, mouse)
 		_send_gamepad()
-	if _input_waits:
-		_give_input()
+	for waiting in _inputs_wait.keys():
+		_give_input(waiting)
 	if _network:
 		_network.before_frame(simulation)
 	# A stall before this poll can be missing from Godot's delta or show up

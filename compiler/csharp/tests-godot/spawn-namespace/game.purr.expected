@@ -1,0 +1,45 @@
+settings
+{
+    title = "SpawnNamespace";
+    tickRate = 60;
+}
+
+scene Main { }
+
+namespace Game
+{
+    component Projectile
+    {
+        float Speed = 14.0;
+    }
+
+    component Spawner
+    {
+        bool Done;
+    }
+
+    event(EarlySpawned) Spawner_Init(with Main)
+    {
+        Spawn(Spawner);
+    }
+
+    [Tick]
+    system Spawner_Fire(mut Spawner spawner)
+    {
+        if (spawner.Done) return;
+        spawner.Done = true;
+        Spawn(GodotScene0_Game_Projectile(), Transform { localPosition = GodotScene0__position(), localRotation = GodotScene0__rotation() }, GodotScene { scene = 0 });
+        mut Projectile fastProjectile = GodotScene0_Game_Projectile();
+        fastProjectile.Speed = 40.0;
+        Spawn(fastProjectile, Transform { localPosition = GodotScene0__position(), localRotation = GodotScene0__rotation() }, GodotScene { scene = 0 });
+    }
+}
+
+Game.Projectile GodotScene0_Game_Projectile() { return Game.Projectile { }; } // @scene 0 Game.Projectile
+
+float3 GodotScene0__position() { return default; } // @scene 0 @position float3
+
+quaternion GodotScene0__rotation() { return quaternion.identity; } // @scene 0 @rotation quaternion
+
+// Which PackedScene an instantiated simulated node stands for (synced by PurrRunner)
+component GodotScene { int scene; }

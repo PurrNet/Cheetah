@@ -1,0 +1,11 @@
+// expect: the game's 2 inputs can pack to 1031 bytes together, and the limit is 1029; make them smaller, and send big or rare data with a command
+component Jumps { int count; }
+input MoveInput { byte[500] samples; }
+input AimInput { byte[416] samples; }
+scene Main { }
+
+event(EarlySpawned) Setup(with Main) { Spawn(Jumps, Owner); }
+system Land(MoveInput input, AimInput aim, mut Jumps jumps)
+{
+    jumps.count += input.samples[0] + aim.samples[0];
+}

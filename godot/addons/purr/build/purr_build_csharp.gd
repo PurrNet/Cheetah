@@ -369,7 +369,7 @@ func _check_unresolved_links(packed: PackedScene, nodes: Array) -> void:
 
 
 func _bake_scenes(manifest: Dictionary, game_text: String, scene_purr_path: String) -> Dictionary:
-	var main_path: String = ProjectSettings.get_setting("application/run/main_scene", "")
+	var main_path: String = PurrLower.main_scene_path()
 	var godot_json := {
 		"scene": main_path,
 		"host": "godot-csharp",
@@ -1017,7 +1017,7 @@ func _read_scene(root: Node, by_path: Dictionary, by_name: Dictionary, shapes: A
 	var found := []
 	walk._walk(root, root, _simulated(root, by_path, by_name), found)
 	diagnostics.append_array(walk.diagnostics)
-	var file := root.scene_file_path if root.scene_file_path != "" else str(ProjectSettings.get_setting("application/run/main_scene", ""))
+	var file := root.scene_file_path if root.scene_file_path != "" else PurrLower.main_scene_path()
 	for n: Dictionary in found:
 		var node := root.get_node_or_null(NodePath(n.path))   # none for a TileMapLayer's other layers
 		var ident := _ident_of(node, by_path, by_name) if node != null else {}

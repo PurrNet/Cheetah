@@ -725,16 +725,19 @@ static purr_unreal_input_set set_input(purr_unreal_match *m, const char *name, c
                                        char *why, const uint32_t capacity)
 {
     if (!m->schema && !learn(m, 0)) return PURR_UNREAL_INPUT_LATER;
-    const purr_view_type *own = m->schema->input >= 0 ? purr_view_schema_type(m->schema, (uint32_t)m->schema->input) : NULL;
-    if (own && strcmp(own->name, "UnrealInput") == 0) own = NULL; // Input Actions alone, with no struct of the game's
-    if (!own) {
+    char has[512];
+    const uint32_t inputs = purr_view_schema_input_names(m->schema, "UnrealInput", has, sizeof has); // Without Input Actions', which is no struct of the game's
+    const purr_view_type *own = purr_view_schema_find_input(m->schema, name);
+    if (!inputs) {
         snprintf(why, capacity, "%s isn't in the running match as its input, so setting it did nothing. Take it in a simulated method, "
                                 "SIMULATE(WithOwner) void Move(const %s& In), and build the match again", name, name);
         return PURR_UNREAL_INPUT_REFUSED;
     }
-    if (strcmp(own->name, name) != 0) {
-        snprintf(why, capacity, "%s isn't this match's input, so setting it did nothing. The match's input is %s: set that, or build the "
-                                "match again if you just renamed it", name, own->name);
+    if (!own) {
+        snprintf(why, capacity, inputs > 1 ? "%s isn't an input of this match's, so setting it did nothing. The match's inputs are %s: set one of those, or "
+                                             "build the match again if you just renamed it"
+                                           : "%s isn't this match's input, so setting it did nothing. The match's input is %s: set that, or build the "
+                                             "match again if you just renamed it", name, has);
         return PURR_UNREAL_INPUT_REFUSED;
     }
     if (!purr_view_cmd_begin(&m->sending, m->schema, own->id)) {

@@ -1,0 +1,9 @@
+// expect: 'viewTime' comes with all of a player's inputs, so 'AimInput' can't read it here
+settings { maxRewind = 0.25; }
+input MoveInput { bool jump; }
+input AimInput
+{
+    int tick;
+    Sanitize() { tick = viewTime.tick; }
+}
+scene Main { }

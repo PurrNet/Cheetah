@@ -19,7 +19,7 @@ class _Needs:
 	var time := false
 	var time_scale := 0  # the match's time scale, Time.Scale: 0 none, 1 read, 2 written
 	var devices := false
-	var input := false   # the game's own input, a parameter of the function the match calls (SimulatedInput)
+	var inputs := {}     # the game's own inputs, parameters of the function the match calls (SimulatedInput): their names
 	var screen := false  # what the code asks of the player's camera and screen: the input, GodotInput (screen.md)
 	var world := 0
 	var physics := false # Box3D's world, read: a raycast
@@ -35,7 +35,7 @@ class _Needs:
 	var random := false       # the match's random numbers (randf, randi): no parameter, and what a worker can't use
 
 	func key() -> String:
-		return "%s%d%s%s%d%s%d%s%s%d%s%s%s%s%d%d%d%d%d%s%d" % [input, comp, parents, statics, xf, time, time_scale, devices, screen, world, physics, view_time, queries, me, layers, character, character3d, chunks_streaming, animator, random, vehicle]
+		return "%s%d%s%s%d%s%d%s%s%d%s%s%s%s%d%d%d%d%d%s%d" % [inputs, comp, parents, statics, xf, time, time_scale, devices, screen, world, physics, view_time, queries, me, layers, character, character3d, chunks_streaming, animator, random, vehicle]
 
 
 const TYPES := PurrLower.TYPES
@@ -129,8 +129,8 @@ func _const(cls: String, name: String) -> Array:
 		if t == "":
 			t = expr(k.value)[1]
 		return ["%s_%s" % [cls, name], _const_type(t, cls)]
-	if lower.is_input(cls) and lower._input.consts.has(name):
-		var k: Dictionary = lower._input.consts[name]
+	if lower.input_named(cls).get("consts", {}).has(name):
+		var k: Dictionary = lower.input_named(cls).consts[name]
 		return ["%s_%s" % [cls, name], k.type if k.type != "" else expr(k.value)[1]]
 	return []
 
@@ -2618,8 +2618,8 @@ func _name(e: Dictionary, target: bool) -> Array:
 	if input_self != "" and not locals.has(id):
 		if id == "self":
 			return _input_value(e, input_self, "Input:" + fclass, target)
-		if lower._input.fields.has(id):
-			return _input_field(e, input_self, id, target)
+		if lower.input_named(fclass).fields.has(id):
+			return _input_field(e, fclass, input_self, id, target)
 	if locals.has(id):
 		var t: String = locals[id]
 		if t.begins_with("Row:"):
@@ -3058,18 +3058,19 @@ func _input_value(e: Dictionary, text: String, type: String, target: bool) -> Ar
 	if target:
 		err(e, "PGD0117", "`%s` is what the player did, which simulated code only reads. Keep your own copy in a local or a field (`var yaw := %s.yaw`)." % [e.id, e.id])
 		return ["", ""]
-	if text == "playerInput" and input_self == "":
+	var own := type.trim_prefix("Input:")
+	if text == lower.input_param(own) and input_self == "":
 		if _waits:
 			err(e, "PGD0117", "`%s` waits (`await`), and the input is a tick's. Read it in the node's tick and keep what you need in a field." % fname)
 			return ["", ""]
-		needs.input = true
+		needs.inputs[own] = true
 		if not firsts.has("input"):
 			firsts["input"] = {"line": e.line, "col": e.col}
 	return [text, type]
 
 
-func _input_field(e: Dictionary, text: String, name: String, target: bool) -> Array:
-	var given: Dictionary = lower._input
+func _input_field(e: Dictionary, own: String, text: String, name: String, target: bool) -> Array:
+	var given := lower.input_named(own)
 	if target:
 		err(e, "PGD0117", "`%s` is what the player did, which simulated code only reads. Keep your own copy in a local or a field (`var %s := ...`)." % [name, name])
 		return ["", ""]
@@ -3083,8 +3084,8 @@ func _input_field(e: Dictionary, text: String, name: String, target: bool) -> Ar
 
 
 # `input.wish(0.5)`: a function of the input's, read from its fields
-func _input_call(e: Dictionary, text: String, name: String) -> Array:
-	var given: Dictionary = lower._input
+func _input_call(e: Dictionary, own: String, text: String, name: String) -> Array:
+	var given := lower.input_named(own)
 	var f := lower._find_func_any(given.name, name)
 	if f.is_empty() or f.get("static", false) or name.begins_with("_"):
 		err(e, "PGD0117", "%s has no function `%s` simulated code can call. Write `func %s() -> float:` in %s." % [given.name, name, name.lstrip("_"), given.file.get_file()])
@@ -3112,7 +3113,7 @@ func _attr(e: Dictionary, target: bool) -> Array:
 	var name: String = e.name
 	if obj.k == "name" and (str(locals.get(obj.id, "")).begins_with("Input:") or (obj.id == "self" and input_self != "")):
 		var held := _name(obj, false)
-		return _input_field(e, held[0], name, target) if held[0] != "" else held
+		return _input_field(e, held[1].trim_prefix("Input:"), held[0], name, target) if held[0] != "" else held
 	# Which scene the match has: get_tree().current_scene's path and name
 	if obj.k == "attr" and obj.name == "current_scene" and is_get_tree(obj.obj):
 		return _scene_read(e, name, target)
@@ -3573,9 +3574,9 @@ func _call(e: Dictionary) -> Array:
 		return ["", ""]
 	if callee.k == "attr" and callee.obj.k == "name" and (str(locals.get(callee.obj.id, "")).begins_with("Input:") or (callee.obj.id == "self" and input_self != "")):
 		var held := _name(callee.obj, false)
-		return _input_call(e, held[0], callee.name) if held[0] != "" else held
+		return _input_call(e, held[1].trim_prefix("Input:"), held[0], callee.name) if held[0] != "" else held
 	if callee.k == "name" and input_self != "" and not lower._find_func_any(fclass, callee.id).is_empty():
-		return _input_call(e, input_self, callee.id)
+		return _input_call(e, fclass, input_self, callee.id)
 	var change := scene_change_of(e)
 	if change != "":
 		return _scene_change(e, change)

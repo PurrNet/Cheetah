@@ -190,6 +190,35 @@ namespace Identities.Tests
             yield return Until(() => aimer.stickYaw == 33f, 30, () => $"the game that starts to have the input set before it; it reads {aimer.stickYaw}");
         }
 
+        // A game's other input: each is set on its own, and the other stays as it was, also over the match's start
+        [UnityTest]
+        public IEnumerator EachOfSeveralInputsIsSetOnItsOwn()
+        {
+            Assert.IsTrue(runner.SetInput(new Stick { yaw = 3f, grip = Grip.Firm }));
+            Assert.IsTrue(runner.SetInput(new Pedals { push = 0.5f, hop = true }));
+            yield return null;
+            runner.SetInput(new Pedals { push = 0.5f });
+            yield return Until(() => aimer.pushed == 0.5f && aimer.pushedAt == 3f && aimer.stickYaw == 3f && aimer.hops > 0, 30,
+                () => $"both inputs in a tick; it reads {aimer.pushed}, {aimer.pushedAt}, {aimer.stickYaw}, hopped {aimer.hops}");
+            var hops = aimer.hops;
+            runner.SetInput(new Stick { yaw = 4f });
+            yield return Until(() => aimer.stickYaw == 4f && aimer.pushedAt == 4f, 30, "the first set again");
+            Assert.AreEqual(0.5f, aimer.pushed, "the other is as it was");
+            Assert.AreEqual(Grip.Loose, aimer.grip);
+            Assert.AreEqual(hops, aimer.hops, "a bool let go stays so");
+
+            LogAssert.Expect(LogType.Error, new System.Text.RegularExpressions.Regex("SetInput<Vector3>"));
+            Assert.IsFalse(runner.SetInput(Vector3.up));
+
+            runner.enabled = false;
+            yield return null;
+            Assert.IsTrue(runner.SetInput(new Pedals { push = 0.25f }), "kept for the game that starts");
+            Assert.IsTrue(runner.SetInput(new Stick { yaw = 5f }), "and this one beside it");
+            runner.enabled = true;
+            yield return Until(() => aimer.pushed == 0.25f && aimer.pushedAt == 5f, 30,
+                () => $"the game that starts to have both; it reads {aimer.pushed} and {aimer.pushedAt}");
+        }
+
         // A finger on the screen: counted, Began once, and the ray through it the camera's, where it touched and where
         // it moved to; gone when it lifts
         [UnityTest]
