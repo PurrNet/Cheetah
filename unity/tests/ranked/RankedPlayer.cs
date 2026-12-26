@@ -26,7 +26,11 @@ public sealed class RankedPlayer : MonoBehaviour
     }
 
     static void Say(string what) => Console.WriteLine("[ranked] " + what);
+#if UNITY_6000_5_OR_NEWER // (which has the search with no sort mode, and says the one with it is obsolete)
+    static Mover[] Bodies => FindObjectsByType<Mover>();
+#else
     static Mover[] Bodies => FindObjectsByType<Mover>(FindObjectsSortMode.None);
+#endif
     static string Scenes => string.Join("+", Enumerable.Range(0, SceneManager.sceneCount).Select(i => SceneManager.GetSceneAt(i).name));
     static bool InMatch => PurrRunner.current != null && PurrRunner.current.status.consensus == 2
                            && PurrRunner.current.state == PurrSessionState.Connected && Bodies.Any(b => b.isOwner);

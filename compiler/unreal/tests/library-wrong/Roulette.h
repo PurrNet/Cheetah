@@ -21,5 +21,6 @@ public:
 		Turn += UKismetMathLibrary::RandomBool() ? 1 : 0;
 		Turn = K::Percent_FloatFloat(Turn, 360);
 		Turn = K::PerlinNoise1D(Turn);
+		Turn += GetTypeHash(FString(TEXT("a")));
 	}
 };

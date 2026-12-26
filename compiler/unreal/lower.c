@@ -2398,6 +2398,31 @@ static value sum_call(lowering *l, const expr *call, const unreal_sum *sum, cons
 static const type *color_type(lowering *l); // colors.inc
 static bool color_sum(lowering *l, const expr *call, const char *name, value first, value *gives);
 
+// GetTypeHash: Math.Hash, a number from 0 to 2147483647 and the same on every machine. Unreal's own is a uint32, which the
+// match has no type for, of a double's bytes, which the match keeps as a float. Equal values have one number, so a
+// fraction's -0 is made 0 first (-0 + 0 is 0).
+static value type_hash(lowering *l, const expr *call)
+{
+    const value v = lower_expr(l, call->args.items[0]);
+    const char *on = wrap(v);
+    switch (v.type->kind) {
+    case K_BOOL: return made(text("Math.Hash(%s ? 1 : 0)", on), &t_int);
+    case K_BYTE: case K_CHAR: case K_ENUM: return made(text("Math.Hash(int(%s))", v.s), &t_int);
+    case K_INT: case K_LONG: case K_INT2: case K_INT3: return made(text("Math.Hash(%s)", v.s), &t_int);
+    case K_FLOAT: return made(text("Math.Hash(%s + 0.0)", on), &t_int);
+    case K_DOUBLE: return made(text("Math.Hash(%s + 0.0d)", on), &t_int);
+    case K_VEC2: return made(text("Math.Hash(%s + float2(0, 0))", on), &t_int);
+    case K_VEC3: return made(text("Math.Hash(%s + float3(0, 0, 0))", on), &t_int);
+    case K_VEC4: return made(text("Math.Hash(%s + float4(0, 0, 0, 0))", on), &t_int);
+    case K_QUAT: return made(text("Math.Hash(%s.value + float4(0, 0, 0, 0))", on), &t_int);
+    case K_BAD: return lost(l);
+    default: break;
+    }
+    SAY(l, call->at, "PUE0002: simulated code can't call GetTypeHash of " STR_FMT, STR_ARG(v.type->name));
+    NOTE(l, "it takes a number, a bool, an enum, an FVector, FVector2D, FVector4, FIntPoint, FIntVector or FQuat. Hash a struct's parts, and put them together with HashCombine");
+    return lost(l);
+}
+
 static value math_call(lowering *l, const expr *call, const str n)
 {
     const unreal_sum *sum = unreal_sum_of(str_from("FMath"), n);
@@ -3722,6 +3747,9 @@ static value lower_call(lowering *l, const expr *e)
         return (value){.s = text(STR_FMT "." STR_FMT, STR_ARG(use_assets(l, e->type->of)->name), STR_ARG(e->args.items[0]->name)), .type = asset_type(e->type->of), .simple = true};
     }
     if (makes_asset(l, e, n)) return lost(l);
+    if (str_eq_c(n, "GetTypeHash") && takes(l, e, 1, 1)) return type_hash(l, e);
+    if ((str_eq_c(n, "HashCombine") || str_eq_c(n, "HashCombineFast")) && takes(l, e, 2, 2))
+        return made(text("Math.Hash(int2(%s, %s))", arg(l, e, 0, &t_int), arg(l, e, 1, &t_int)), &t_int);
     if (str_eq_c(n, "GetNameSafe") && e->args.count == 1) {
         const value v = lower_expr(l, e->args.items[0]);
         if (v.type->kind == K_ASSET) return asset_name(l, v, true, e->at);

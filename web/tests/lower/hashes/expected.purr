@@ -1,0 +1,30 @@
+// Written by @purrnet/vite from the game's simulated TypeScript. Don't edit it: it's written again
+// each time the TypeScript changes, and purr's errors in it are said at the TypeScript's lines.
+settings
+{
+    title = "hashes";
+}
+
+scene Main { }
+
+/// `hash()` of a vector and a rotation: a whole number, the same on every machine.
+component Tile
+{
+    float2 cell = float2(3.0, 4.0);
+    float3 at;
+    quaternion facing = quaternion.identity;
+    int look;
+    int seed;
+}
+
+event(EarlySpawned) Tile_start(with Main)
+{
+    Spawn(Tile, Transform);
+}
+
+[Tick]
+system Tile_pick(mut Tile purrSelf)
+{
+    purrSelf.look = Math.Hash(purrSelf.cell + float2(0, 0)) % 6;
+    purrSelf.seed = Math.Hash((purrSelf.at + float3(0, 1, 0)) + float3(0, 0, 0)) * 31 + Math.Hash(purrSelf.facing.value + float4(0, 0, 0, 0));
+}

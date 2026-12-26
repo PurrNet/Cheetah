@@ -18,7 +18,11 @@ public class ReadmeTests
         if (right) input.Hold("rightArrow");
     }
 
+#if UNITY_6000_5_OR_NEWER // (which has the search with no sort mode, and says the one with it is obsolete)
+    static Component Cube => Object.FindObjectsByType<SimulatedIdentity>().FirstOrDefault(one => one.GetType().Name == "Mover");
+#else
     static Component Cube => Object.FindObjectsByType<SimulatedIdentity>(FindObjectsSortMode.None).FirstOrDefault(one => one.GetType().Name == "Mover");
+#endif
 
     [UnityTest]
     public IEnumerator TheRightArrowMovesTheCube()

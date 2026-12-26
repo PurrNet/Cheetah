@@ -102,9 +102,9 @@ namespace Identities.Tests.Generated
                 Assert.AreEqual(14, view.Get<Game.Glint>().level, "its component reads as the data struct");
                 Assert.AreEqual(new Vector3(2, 40, 0), last.transform.position, "...where its Transform puts it");
                 var shown = 0;
-                // (This assembly has no game beside it, so not its SceneObjects: Unity 6000.6 has the search with no
+                // (This assembly has no game beside it, so not its SceneObjects: Unity 6000.5 has the search with no
                 // sort mode and says the one with it is obsolete, and the editors before it have that one alone)
-#if UNITY_6000_6_OR_NEWER
+#if UNITY_6000_5_OR_NEWER
                 var entities = Object.FindObjectsByType<PurrEntity>();
 #else
                 var entities = Object.FindObjectsByType<PurrEntity>(FindObjectsSortMode.None);

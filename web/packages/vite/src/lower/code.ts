@@ -4210,6 +4210,7 @@ export class Code {
             case "mul": return { code: `(${v} * ${oneOp(QUAT)})`, type: QUAT };
             case "rotate": return { code: `(${v} * ${oneOp(VEC3)})`, type: VEC3 };
             case "inverse": this.args(node, 0); return { code: `Math.Inverse(${v})`, type: QUAT };
+            case "hash": this.args(node, 0); return { code: `Math.Hash(${v}.value + float4(0, 0, 0, 0))`, type: INT }; // (-0 + 0 is 0)
             case "forward": this.args(node, 0); return { code: `Math.Forward(${v})`, type: VEC3 };
             case "equals": return { code: `(${v}.value == ${oneOp(QUAT)}.value)`, type: BOOL };
             }
@@ -4225,6 +4226,7 @@ export class Code {
         case "dot": return { code: `Math.Dot(${v}, ${one(type)})`, type: FLOAT };
         case "length": this.args(node, 0); return { code: `Math.Length(${v})`, type: FLOAT };
         case "lengthSq": this.args(node, 0); return { code: `Math.LengthSq(${v})`, type: FLOAT };
+        case "hash": this.args(node, 0); return { code: `Math.Hash(${v} + ${type.k === "vec2" ? "float2(0, 0)" : "float3(0, 0, 0)"})`, type: INT };
         case "distance": return { code: `Math.Distance(${v}, ${one(type)})`, type: FLOAT };
         case "normalized": this.args(node, 0); return { code: `Math.Normalize(${v})`, type };
         case "equals": return { code: `(${v} == ${oneOp(type)})`, type: BOOL };

@@ -61,6 +61,10 @@ void ACellBoard::Keyed()
 	Filled.Add(Mark.Block);
 	Mark.Cell.Y = Filled.Num();
 	UE_LOG(LogTemp, Display, TEXT("%d filled, %s"), Filled.Num(), *Mark.Cell.ToString());
+	const int32 Tile = GetTypeHash(At) % 6;
+	UE_LOG(LogTemp, Display, TEXT("%d, %d, %d"), Tile, GetTypeHash(Corner), HashCombine(GetTypeHash(Corner), GetTypeHash(Ticks)));
+	const FVector None(0, 0, 0);
+	UE_LOG(LogTemp, Display, TEXT("%d %d, %d, %d"), GetTypeHash(None), GetTypeHash(-None), GetTypeHash(FQuat::Identity), GetTypeHash(2.5f));
 	ShowCell(Mark.Cell, Corner, Tint);
 }
 

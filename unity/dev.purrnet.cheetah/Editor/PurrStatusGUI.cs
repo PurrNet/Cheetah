@@ -240,6 +240,9 @@ namespace PurrNet.Cheetah.Editor
         }
     }
 
+    // Unity 7 has the Label, the Button and the Clickable in a module of their own (UIElementsControls): a project without
+    // it has no toolbar of Cheetah's.
+#if !UNITY_7000_0_OR_NEWER || PURR_UI_CONTROLS
 #if !UNITY_6000_3_OR_NEWER
     [InitializeOnLoad]
 #endif
@@ -408,4 +411,5 @@ namespace PurrNet.Cheetah.Editor
             button.style.unityFontStyleAndWeight = color.HasValue ? FontStyle.Bold : FontStyle.Normal;
         }
     }
+#endif
 }

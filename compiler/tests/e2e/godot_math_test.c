@@ -78,5 +78,13 @@ PURR_TEST(godot_csharp_math_is_godots)
     PURR_CHECK(is3("Rotated", s.turned3, 1.988546f, 3.0f, -6.003806f));
     PURR_CHECK(is("AngleTo", s.angleTo3, 1.1278853f));
     PURR_CHECK(is("SignedAngleTo", s.signed3, -1.2810446f));
+    // A vector's hash is Math.Hash's, where GodotSharp's is another each time the game starts; 0 and -0 are one
+    PURR_CHECK(s.hashCell == purr_hash_i3((purr_int3){1, 2, 3}));
+    PURR_CHECK(s.hashAt == purr_hash_f3((purr_float3){2, 4, 6}));
+    PURR_CHECK(s.hashZero == purr_hash_f3((purr_float3){0, 0, 0}) && s.hashNegative == s.hashZero);
+    PURR_CHECK(s.hashGd == purr_hash_i2((purr_int2){4, 5}));
+    PURR_CHECK(s.hashTurn == purr_hash_f4((purr_float4){0, 0, 0, 1}));
+    PURR_CHECK(s.hashTint == purr_hash_f4((purr_float4){1, 0.5f, 0.25f, 1}));
+    PURR_CHECK(s.hashNumber == 0x40200000); // .NET's own of a float: its bits
     purr_world_free(&w);
 }

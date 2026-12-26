@@ -1607,7 +1607,7 @@ namespace Identities.Tests
                 yield return null;
                 CollectionAssert.AreEquivalent(new[] { 3, 5 }, Lamps().Keys, "the ones still lit");
                 yield return null;
-                Assert.AreEqual(2, Object.FindObjectsByType<PurrEntity>(FindObjectsSortMode.None).Count(e => e.name.StartsWith("lit") || e.name.StartsWith("dark")), "nothing is left of the others");
+                Assert.AreEqual(2, SceneObjects.All<PurrEntity>().Count(e => e.name.StartsWith("lit") || e.name.StartsWith("dark")), "nothing is left of the others");
 
                 // A rule taken away as the match plays takes its objects, and another prefab in one replaces them
                 rules[0].prefab = dark;

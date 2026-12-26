@@ -137,6 +137,12 @@ public static class Game
         box.total += System.Convert.ToInt32(half + 1f); // expect: PCS0200
         box.total += System.Convert.ToInt32("12"); // expect: PCS0200
         box.total ^= System.HashCode.Combine(box.total, 3); // expect: PCS0200
+        box.total ^= System.HashCode.Combine(box.total + 1, box.at, half); // expect: PCS0200
+        box.total ^= "text".GetHashCode(); // expect: PCS0200
+        box.total ^= 2.5.GetHashCode(); // expect: PCS0200
+        box.total ^= new Point { x = 1 }.GetHashCode(); // expect: PCS0200
+        box.total ^= unchecked((int)(Unity.Mathematics.math.hash(box.at) + 1u)); // expect: PCS0200
+        box.total ^= (int)Unity.Mathematics.math.hash(new Unity.Mathematics.bool2(true, false)); // expect: PCS0200
     }
 
     // Assignments whose value is taken in the middle of a line, and a chain whose place depends on another of its own

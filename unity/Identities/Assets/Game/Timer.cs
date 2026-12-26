@@ -80,7 +80,7 @@ namespace Identities
         }
 
         // Unity's older spellings of the search, as a game written before has them: the simulation's search either way.
-        // Unity says each is obsolete (the first from 6000.6 on), and they are what is tested
+        // Unity says each is obsolete (the first from 6000.5 on), and they are what is tested
 #pragma warning disable CS0618
         int Found()
         {

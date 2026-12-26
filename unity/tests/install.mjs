@@ -33,7 +33,8 @@
 import { spawnSync } from "node:child_process";
 import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
-import { arguments_, builtIn, editorData, editorVersion, explain, fail, launch, named, nothingLeft, repository as checkout, results, say } from "./batch.mjs";
+import { arguments_, builtIn, editorVersion, explain, fail, launch, named, nothingLeft, repository as checkout, results, say } from "./batch.mjs";
+import { csharpCompiler, msbuildCommand, msbuildRecords } from "./compiler.mjs";
 import { folder as served, serve } from "../../tools/test_program.mjs";
 
 named("unity install");
@@ -116,6 +117,8 @@ mkdirSync(packageCache, { recursive: true });
 // the package from git at `tag`
 const modules = ["ai", "animation", "assetbundle", "audio", "director", "imageconversion", "imgui", "jsonserialize", "particlesystem",
     "physics", "physics2d", "screencapture", "terrain", "terrainphysics", "tilemap", "ui", "uielements", "unitywebrequest", "video"];
+// ...and UI Toolkit's Label, Button and TextField, a module of their own from Unity 7000.0.0b2 on, which PurrNet needs
+if (builtIn(editor, "com.unity.modules.uielementscontrols", null)) modules.push("uielementscontrols");
 function manifest(project, tag) {
     writeFileSync(join(project.folder, "Packages", "manifest.json"), JSON.stringify({
         dependencies: {
@@ -192,11 +195,13 @@ function expect(what, held) {
 }
 // The machine's purrs: exactly the folders named, each whole, and nothing half done beside them. The package says
 // nothing in the Console of a fetch, so the folders show it: a machine starts with none, and one that was there at an
-// earlier step is still the folder made then (fetched again, it would be a new one)
+// earlier step is still the folder made then (fetched again, it would be a new one). A fetch's lock is a file beside its
+// folder, which stays except on Windows (PurrToolchain.Hold).
 const made = new Map(); // A purr's folder: when it was made
 function purrs(on, ...folders) {
-    const there = readdirSync(on.toolchains).sort();
     const wanted = [...new Set(folders)].sort();
+    const locks = process.platform === "win32" ? [] : wanted.map((folder) => `${folder}.lock`);
+    const there = readdirSync(on.toolchains).filter((entry) => !locks.includes(entry)).sort();
     expect(`${on.name} has ${there.join(", ") || "no purr"} in ${on.toolchains}, and should have exactly ${wanted.join(", ")}`, there.join("|") === wanted.join("|"));
     for (const folder of wanted) {
         const command = join(on.toolchains, folder, "bin", process.platform === "win32" ? "purr.exe" : "purr");
@@ -346,17 +351,27 @@ if (steps.includes("compiler")) {
             commands.push({ assembly, file: `Library/Bee/artifacts/${folder}/${file}` });
         }
     }
-    expect(`C has no kept compiler command of an assembly with game code under ${artifacts}`, commands.length > 0);
-    const data = editorData(editor);
-    const dotnet = join(data, "NetCoreRuntime", process.platform === "win32" ? "dotnet.exe" : "dotnet");
-    const csc = join(data, "DotNetSdkRoslyn", "csc.dll");
-    expect(`the editor has no C# compiler at ${csc}`, existsSync(dotnet) && existsSync(csc));
+    // Unity 7 keeps what the command is made of (compiler.mjs)
+    for (const { name, assemblies } of msbuildRecords(c.folder)) {
+        const out = join(work, "compiled", name);
+        for (const assembly of assemblies) {
+            if (!existsSync(join(c.folder, "Library", "Purr", "csharp", `${assembly.name}.purr`))) continue;
+            if (!assembly.analyzerPaths.some((path) => path.endsWith("PurrNet.Cheetah.CSharp.Analyzer.dll"))) continue;
+            mkdirSync(out, { recursive: true });
+            const file = join(out, `${assembly.name}.rsp`);
+            writeFileSync(file, msbuildCommand(c.folder, assembly, join(out, assembly.name)));
+            commands.push({ assembly: assembly.name, file });
+        }
+    }
+    expect(`C has no kept compiler command of an assembly with game code under ${artifacts} or Library/MSBuild`, commands.length > 0);
+    const { dotnet, csc } = csharpCompiler(editor);
     const times = 40;
     for (const command of commands) {
         const ended = [];
         for (let i = 0; i < times; i++) {
-            const ran = spawnSync(dotnet, ["exec", csc, "-nostdlib", "-noconfig", `@${command.file}`], { cwd: c.folder, encoding: "utf8", windowsHide: true });
-            if (ran.status !== 0) ended.push(`${ran.status}: ${`${ran.stdout}${ran.stderr}`.split(/\r?\n/).find((line) => line.trim()) ?? ""}`);
+            const ran = spawnSync(dotnet, ["exec", csc, "-nostdlib", "-noconfig", "-nologo", `@${command.file}`], { cwd: c.folder, encoding: "utf8", windowsHide: true });
+            const lines = `${ran.stdout}${ran.stderr}`.split(/\r?\n/).filter((line) => line.trim());
+            if (ran.status !== 0) ended.push(`${ran.status}: ${lines.find((line) => /\berror\b/.test(line)) ?? lines[0] ?? ""}`);
         }
         expect(`${command.assembly} was compiled ${times} times with ${to}'s analyzer, and the compiler ended badly ${ended.length} times:\n  ${[...new Set(ended)].join("\n  ")}`, ended.length === 0);
     }

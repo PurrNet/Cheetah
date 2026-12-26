@@ -20,6 +20,7 @@ func _ready() -> void:
 func _step(delta: float) -> void:
 	aim = lerp_angle(aim, PI, TURN) + round(aim) + wrapf(aim, -PI, PI)
 	aim = rotate_toward(aim, 1.0, delta) + fposmod(aim, 2.0) + snapped(aim, 0.5)
+	steps = hash(flat) % 6 + hash(solid) + hash(Vector3i(steps, 2, 3)) + hash(steps) + hash(aim) + hash(near)
 	steps = wrapi(steps + 1, 0, 8) + roundi(aim) + posmod(-steps, 5) + round(steps) + snapped(steps, 4)
 	near = is_equal_approx(aim, 1.0) or is_zero_approx(flat.x - 1.0)
 	flat = (flat + Vector2.ONE).direction_to(flat * 2.0).rotated(aim).limit_length()

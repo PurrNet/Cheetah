@@ -54,6 +54,33 @@ calls to use instead: the match seeds its rolls as it starts, and a roll depends
 method it's in, so the order machines run things in can't change it. A generator of your own (an xorshift in a field)
 works too, but there's no need.
 
+## A number from a position
+
+A hash turns a value into a whole number, the same on every machine and every time the game starts. Use one to give
+each cell of a map its own look or loot, without keeping it:
+
+```csharp
+public partial class Tile : SimulatedIdentity
+{
+    public Vector3I Cell;
+    public int Look;
+
+    [Simulate]
+    void Pick()
+    {
+        Look = Cell.GetHashCode() % 6;    // 0 to 5
+    }
+}
+```
+
+`GetHashCode()` and `GD.Hash()` take an `int`, a `float`, a `bool`, a vector, a `Quaternion` or a `Color`. A vector's is
+from 0 to 2147483647. In simulated code the number is the match's: in a view, GodotSharp's `GetHashCode()` gives a
+vector another number each time the game starts. `HashCode.Combine` is refused (PCS0200): write
+`a.GetHashCode() * 31 + b.GetHashCode()`.
+
+Positions that look equal can differ slightly, and then their hashes have nothing in common. Hash a cell of whole
+numbers instead of a position.
+
 ## What only this machine shows
 
 In this machine's code, a `[View]` method (or unmarked `_Process`), a method marked `[On<T>, Local]` or a View, the same calls are the engine's own: each

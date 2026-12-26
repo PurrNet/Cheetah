@@ -21,7 +21,11 @@ public class OnlineTests
         if (held != null) input.Hold(held);
     }
 
+#if UNITY_6000_5_OR_NEWER // (which has the search with no sort mode, and says the one with it is obsolete)
+    static Player[] Players => UnityEngine.Object.FindObjectsByType<Player>();
+#else
     static Player[] Players => UnityEngine.Object.FindObjectsByType<Player>(FindObjectsSortMode.None);
+#endif
 
     static IEnumerator Until(Func<bool> met, float seconds, string what)
     {

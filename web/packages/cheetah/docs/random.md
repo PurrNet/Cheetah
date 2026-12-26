@@ -33,6 +33,30 @@ export class Wanderer extends Simulated {
 
 `Math.random()` rolls the match's numbers, from 0 up to 1.
 
+## A number from a position
+
+A hash turns a value into a whole number, the same on every machine and every time the game starts. Use one to give
+each cell of a map its own look or loot, without keeping it:
+
+```ts
+import { simulate, Simulated, Vec2, type i32 } from "@purrnet/cheetah";
+
+export class Tile extends Simulated {
+    cell = Vec2.zero;
+    look: i32 = 0;
+
+    @simulate pick() {
+        this.look = this.cell.hash() % 6;            // 0 to 5
+    }
+}
+```
+
+`hash()` of a `Vec2`, a `Vec3` or a `Quat` gives 0 to 2147483647, and the page's own code gets the same number for the
+same value.
+
+Positions that look equal can differ slightly, and then their hashes have nothing in common. Hash a cell of whole
+numbers instead of a position.
+
 ## What only this machine shows
 
 In this machine's code, a `@view` method, a method marked `@on(T) @local` or a View, the same calls are the engine's own: each

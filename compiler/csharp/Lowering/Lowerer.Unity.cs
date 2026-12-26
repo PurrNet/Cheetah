@@ -234,6 +234,8 @@ namespace PurrNet.Cheetah.CSharp
                     if (name == "radians" && args.Count == 1 && model.GetConstantValue(call.ArgumentList.Arguments[0].Expression) is { HasValue: true } degrees
                         && (degrees.Value is int || degrees.Value is float || degrees.Value is double))
                         return Number(Convert.ToDouble(degrees.Value, System.Globalization.CultureInfo.InvariantCulture), true) + "deg";
+                    if (name == "hash" && args.Count == 1) // (Lowerer.Hashes.cs)
+                        return MathHashCall(call, method, args[0]);
                     if (!PurrMathHas(MathName(name)))
                         return Refused(call, $"`math.{name}` has no simulated version. Use a function from `PurrNet.Cheetah.Math`.");
                     return "Math." + MathName(name) + "(" + all + ")";

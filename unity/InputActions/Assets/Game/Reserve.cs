@@ -21,8 +21,11 @@ public class Reserve : SimulatedIdentity
         nextTicks = next.ticks;
         nextStarted = next.started;
         markAt = (int)mark.position.x;
+        // Unity's spelling with a sort mode, as a game written before 6000.5 has it (which says it is obsolete)
+#pragma warning disable CS0618
         on = FindObjectsByType<Reserve>(FindObjectsSortMode.None).Length;
         all = FindObjectsByType<Reserve>(FindObjectsInactive.Include, FindObjectsSortMode.None).Length;
+#pragma warning restore CS0618
     }
 
     void Call() => calls += 1;

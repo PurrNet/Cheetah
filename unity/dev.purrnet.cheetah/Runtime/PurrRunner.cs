@@ -1,7 +1,8 @@
 // Follow the same Development Build switch as PurrPostProcessor, including when managed checks are enabled separately.
+// The console's panel also needs Unity 7's UIElementsControls module (PurrRunner.Console.cs).
 #pragma warning disable UAC0009
-#if UNITY_EDITOR || DEVELOPMENT_BUILD
-#define PURR_HAS_DEV_CONSOLE
+#if (UNITY_EDITOR || DEVELOPMENT_BUILD) && (!UNITY_7000_0_OR_NEWER || PURR_UI_CONTROLS)
+#define PURR_HAS_CONSOLE_PANEL
 #endif
 #pragma warning restore UAC0009
 
@@ -1049,7 +1050,7 @@ namespace PurrNet.Cheetah.Unity
                 return;
             }
             LoadSchema();
-#if PURR_HAS_DEV_CONSOLE
+#if PURR_HAS_CONSOLE_PANEL
             LoadShortcuts();
 #endif
             OpenWithStartScenes();
@@ -1570,7 +1571,7 @@ namespace PurrNet.Cheetah.Unity
         void OnDisable()
         {
             if (borrowed != 0) { disableAfterRead = true; return; }
-#if PURR_HAS_DEV_CONSOLE
+#if PURR_HAS_CONSOLE_PANEL
             DestroyConsole();
 #endif
             if (waitingNow)
@@ -1979,7 +1980,7 @@ namespace PurrNet.Cheetah.Unity
             PurrInputReader.Read(ref input, 1f, readFrame != Time.frameCount);
             readFrame = Time.frameCount;
             editInput?.Invoke(ref input);
-#if PURR_HAS_DEV_CONSOLE
+#if PURR_HAS_CONSOLE_PANEL
             if (ConsoleCapturesInput()) input = default;
             else if (boundKeys != 0) ConsoleShortcuts(ref input);
 #endif
