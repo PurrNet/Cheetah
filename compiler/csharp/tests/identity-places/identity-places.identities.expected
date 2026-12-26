@@ -17,6 +17,7 @@
         { "name": "turn", "key": "turn", "kind": "state", "serialized": true, "shape": 3, "default": "90" }
       ],
       "requires": [],
+      "movesTransform": true,
       "methods": [{ "purr": "Mover_Sets", "method": "Sets", "kind": "simulate", "line": 19 }, { "purr": "Mover_Moves", "method": "Moves", "kind": "simulate", "line": 31 }, { "purr": "Mover_Turns", "method": "Turns", "kind": "simulate", "line": 42 }, { "purr": "Mover_Looks", "method": "Looks", "kind": "simulate", "line": 50 }, { "purr": "Mover_Orbits", "method": "Orbits", "kind": "simulate", "line": 59 }, { "purr": "Mover_Places", "method": "Places", "kind": "simulate", "line": 66 }, { "purr": "Mover_Advance", "method": "Advance", "kind": "simulate", "line": 74 }, { "purr": "Mover_AdvanceAlone", "method": "AdvanceAlone", "kind": "simulate", "line": 78 }],
       "commands": [] },
     { "name": "Pusher", "class": "Pusher", "file": "Pusher.cs", "line": 8, "transform": true,
@@ -39,6 +40,7 @@
         { "name": "near", "key": "near", "kind": "state", "serialized": true, "shape": 4 }
       ],
       "requires": [],
+      "movesTransform": true,
       "methods": [{ "purr": "Reader_Twice", "method": "Twice", "kind": "simulate", "line": 14 }, { "purr": "Reader_Carried", "method": "Carried", "kind": "simulate", "line": 28 }, { "purr": "Reader_Returned", "method": "Returned", "kind": "simulate", "line": 37 }, { "purr": "Reader_Maybe", "method": "Maybe", "kind": "simulate", "line": 43 }, { "purr": "Reader_Between", "method": "Between", "kind": "simulate", "line": 50 }, { "purr": "Reader_Among", "method": "Among", "kind": "simulate", "line": 63 }],
       "commands": [] },
     { "name": "Seeker", "class": "Seeker", "file": "Seeker.cs", "line": 5, "transform": true,
@@ -63,6 +65,8 @@
     { "form": "literal", "type": "float4x4", "cs": "UnityEngine.Matrix4x4" }
   ],
   "enums": [],
+  "movesTransforms": true,
+  "movesOthers": true,
   "classes": [
     { "name": "Game", "class": "Game", "file": "Game.cs", "line": 14, "methods": [{ "purr": "Game_Setup", "method": "Setup", "kind": "on", "line": 17 }], "commands": [] }
   ] }

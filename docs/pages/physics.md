@@ -177,10 +177,11 @@ from the body after each step.
 Add Component > PurrNet Cheetah > Purr Rigidbody, beside Unity's colliders. It has the fields of Unity's
 `Rigidbody` in the Inspector (Mass, Linear and Angular Damping, Automatic Center Of Mass, Use Gravity, Is Kinematic,
 Collision Detection, Constraints) and its members in code. The object has no body in Unity's own physics: nothing of
-Unity's moves it, and the simulation's physics does, as on this whole page. To teleport or move an object that has a
-`PurrRigidbody` (dynamic or kinematic) in simulated code, write `rb.position` / `rb.MovePosition(...)` rather than
-`transform.position`, which Box3D overwrites from the body's pose after each step. What it takes and refuses in code is
-under [Your object's `PurrRigidbody` in simulated code](#your-objects-purrrigidbody-in-simulated-code), below.
+Unity's moves it, and the simulation's physics does, as on this whole page. A `transform.position` or
+`transform.rotation` written in simulated code puts the body there at the next step, its speed kept, as Unity's does; in
+a tick that also sets `rb.position` or `rb.rotation`, those win. To move a kinematic body so that it pushes and carries
+what it meets, send it with `rb.MovePosition(...)`. What it takes and refuses in code is under
+[Your object's `PurrRigidbody` in simulated code](#your-objects-purrrigidbody-in-simulated-code), below.
 
 **Objects made with Unity's own** are made the package's by a right-click:
 
@@ -235,7 +236,7 @@ clicks).
 | Several colliders of one kind on an object (an L of two boxes) | Each one: the first in the Inspector is the object's, and each after it one more part of the body |
 | **Material** (a Physics Material) | Its **Dynamic Friction** and **Bounciness**, the collider's friction and bounce (without one, Unity's default: 0.6 and 0). How two mix differs from Unity's (below) |
 | **Is Trigger** | A sensor: bodies pass through it, queries meet it, and it sends `OnTriggerEnter` and `OnTriggerExit` (below) |
-| A collider on a child of a `PurrRigidbody`'s object, at any depth | A part of that body, placed and turned as the child and the objects between put it |
+| A collider on a child of a `PurrRigidbody`'s object, at any depth | A part of that body, placed and turned as the child and the objects between put it, and where simulated code moves or turns one of those (`stick.transform.localPosition = reach`, a door turned on its hinge), the part goes with it from the next step, as in Unity. The child needs no `PurrRigidbody` of its own: one that has one is a body by itself, which its parent doesn't carry |
 | `PurrWheelCollider` on a `PurrRigidbody`'s object or a child of it | A wheel of that body ([Cars and wheels](cars.md)) |
 | A collider with no `PurrRigidbody` on or above it | Scenery: a static body, the match's and Unity's both. Where your code moves or turns its object or one above it (`transform.position += ...`, a door's hinge object turned), the body goes where the Transform is at each step, turned as it is, as Unity moves the collider |
 | **Fixed Timestep** (Project Settings > Time) | Nothing: it is only for Unity's own physics. The match steps at [its tick rate](settings.md#the-tick-rate) |
@@ -247,7 +248,8 @@ own, and everything under it, stays Unity's own.
 
 A prefab spawned at another scale than its own (`transform.localScale = ...` on the lines right after its
 `Instantiate`) has its box, sphere, capsule and mesh colliders sized by that scale, as Unity sizes them. A scale set
-once it's in the match doesn't resize them.
+once it's in the match doesn't resize them. A `PurrWheelCollider` stays where it was built on its car, whatever moves
+its object.
 
 **Not carried yet, and said as a warning of the object when the game is built** (the rest of the game still builds and
 plays): a `MeshCollider` that isn't **Convex** on or under a `PurrRigidbody`, a terrain's trees,

@@ -13,6 +13,7 @@
         { "name": "leader", "key": "leader", "kind": "state", "serialized": true, "shape": 2 }
       ],
       "requires": [],
+      "movesTransform": true,
       "methods": [{ "purr": "Enemy_Fall", "method": "Fall", "kind": "simulate", "line": 10 }],
       "commands": [] },
     { "name": "Spawner", "class": "Spawner", "file": "Spawner.cs", "line": 9, "transform": false,
@@ -33,6 +34,8 @@
     { "form": "prefab", "type": "Prefab<Enemy>", "of": "Enemy" }
   ],
   "enums": [],
+  "movesTransforms": true,
+  "movesOthers": true,
   "classes": [
     { "name": "Game", "class": "Game", "file": "Game.cs", "line": 9, "methods": [{ "purr": "Game_Setup", "method": "Setup", "kind": "on", "line": 13 }], "commands": [] }
   ] }

@@ -5,6 +5,7 @@
         { "name": "age", "key": "age", "kind": "state", "serialized": true, "shape": 0 }
       ],
       "requires": [],
+      "movesTransform": true,
       "methods": [{ "purr": "Bullet_Fly", "method": "Fly", "kind": "simulate", "line": 11 }],
       "commands": [] },
     { "name": "Gun", "class": "Gun", "file": "Gun.cs", "line": 11, "transform": true,
@@ -53,4 +54,5 @@
     { "form": "prefab", "type": "Prefab" },
     { "form": "entity", "type": "Entity" }
   ],
-  "enums": [] }
+  "enums": [],
+  "movesTransforms": true }

@@ -44,6 +44,7 @@
         { "name": "unitLayer", "key": "unitLayer", "kind": "state", "serialized": true, "shape": 4 }
       ],
       "requires": [],
+      "movesTransform": true,
       "methods": [{ "purr": "Separation_OnTick", "method": "OnTick", "kind": "simulate", "line": 19 }],
       "commands": [] }
   ],
@@ -56,6 +57,7 @@
   ],
   "enums": [],
   "active": true,
+  "movesTransforms": true,
   "classes": [
     { "name": "Rules", "class": "Rules", "file": "Rules.cs", "line": 21, "methods": [{ "purr": "Rules_Setup", "method": "Setup", "kind": "on", "line": 28 }], "commands": [] }
   ] }

@@ -25,6 +25,7 @@
         { "name": "slot", "key": "slot", "kind": "state", "serialized": true, "shape": 4 }
       ],
       "requires": [],
+      "movesTransform": true,
       "methods": [{ "purr": "Mover_OnTick", "method": "OnTick", "kind": "simulate", "line": 14 }],
       "commands": [] },
     { "name": "Turret", "class": "Turret", "file": "Turret.cs", "line": 6, "transform": false,
@@ -44,6 +45,7 @@
     { "form": "number", "type": "int" }
   ],
   "enums": [],
+  "movesTransforms": true,
   "axes": [
     { "name": "Horizontal", "functions": "UnityEngine.Axes.Horizontal", "reads": ["raw"], "file": "Mover.cs", "line": 16, "code": "Input.GetAxisRaw(\"Horizontal\")" },
     { "name": "Jump", "functions": "UnityEngine.Axes.Jump", "reads": ["down"], "file": "Mover.cs", "line": 21, "code": "Input.GetButtonDown(\"Jump\")" },

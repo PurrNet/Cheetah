@@ -203,7 +203,7 @@ aren't read. The build says nothing of one, but where it surely isn't meant:
 | A **Physics Material 2D**, the collider's, or else its `PurrRigidbody2D`'s | Its **Friction** and **Bounciness**. Two colliders mix as Unity's defaults have them: friction as **Mean** (the square root of the two multiplied), bounciness as **Maximum** (the larger) |
 | Several colliders of one kind on an object | Each one: the first in the Inspector is the object's, and each after it one more part of the body |
 | **Is Trigger** | A sensor: bodies pass through it. Beside a solid collider it weighs nothing, as in Unity |
-| A collider on a child of a `PurrRigidbody2D`'s object, at any depth | A part of that body, placed and turned as the child and the objects between put it |
+| A collider on a child of a `PurrRigidbody2D`'s object, at any depth | A part of that body, placed and turned as the child and the objects between put it, and where simulated code moves or turns one of those (`stick.transform.localPosition = reach`), the part goes with it from the next step, as in Unity. The child needs no `PurrRigidbody2D` of its own: one that has one is a body by itself, which its parent doesn't carry |
 | A collider with no `PurrRigidbody2D` on or above it | Scenery: a static body. Where your code moves or turns its object or one above it (`transform.position += ...`, `transform.rotation = ...`), the body goes where the Transform is at each step, as Unity moves the collider: what rests on it is woken, pushed up or left to fall after it, and isn't carried along, as in Unity. A static `PurrRigidbody2D` goes where its Transform goes too, and where your code sets its `position` or `rotation`, its Transform goes there |
 | A `TilemapCollider2D` or `CompositeCollider2D` of a scene | Its shapes, exported by the editor as it builds the game |
 | **Fixed Timestep** (Project Settings > Time) | Nothing: it is only for Unity's own physics. The match steps at [its tick rate](settings.md#the-tick-rate) |
@@ -219,6 +219,11 @@ An object with `UnityOnlyPhysics` or a `Rigidbody2D` of Unity's own, and everyth
 A prefab spawned at another scale than its own (`transform.localScale = ...` on the lines right after its
 `Instantiate`) has its colliders sized by that scale, as Unity sizes them; an **Edge Radius** keeps its size. A scale
 set once it's in the match doesn't resize them.
+
+A `transform.position` or `transform.rotation` written in simulated code on a `PurrRigidbody2D`'s object puts the body
+there at the next step, its speed kept, as Unity's does; in a tick that also sets `rb.position` or `rb.rotation`, those
+win. Two things don't follow a child object that moves on its body yet: a one-way platform's way up, and a collider
+whose offset or material your code changes (any child's, where code changes those of another object's collider).
 
 **Not carried yet, and said as a warning of the object when the game is built** (the rest of the game still builds
 and plays):

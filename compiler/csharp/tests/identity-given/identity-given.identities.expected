@@ -15,6 +15,7 @@
         { "name": "next", "key": "next", "kind": "state", "serialized": true, "shape": 1 }
       ],
       "requires": [],
+      "movesTransform": true,
       "interfaces": ["IHurt"],
       "methods": [],
       "commands": [] },
@@ -99,6 +100,7 @@
     { "form": "entity", "type": "Entity", "of": "Siren" }
   ],
   "enums": [],
+  "movesTransforms": true,
   "classes": [
     { "name": "Game", "class": "Game", "file": "Game.cs", "line": 20, "methods": [{ "purr": "Game_Setup", "method": "Setup", "kind": "on", "line": 23 }, { "purr": "Game_Each", "method": "Each", "kind": "simulate", "line": 40 }], "commands": [] }
   ] }

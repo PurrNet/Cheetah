@@ -9,6 +9,7 @@
         { "name": "target", "key": "target", "kind": "state", "serialized": false, "shape": 3 }
       ],
       "requires": [],
+      "movesTransform": true,
       "methods": [{ "purr": "Creep_OnSpawned", "method": "OnSpawned", "kind": "on", "line": 14 }, { "purr": "Creep_OnTick", "method": "OnTick", "kind": "simulate", "line": 20 }],
       "commands": [] },
     { "name": "Level", "class": "Level", "file": "Game.cs", "line": 11, "transform": false,
@@ -35,4 +36,5 @@
     { "form": "prefab", "type": "Prefab" },
     { "form": "list", "type": "List<Entity>", "element": 3 }
   ],
-  "enums": [] }
+  "enums": [],
+  "movesTransforms": true }

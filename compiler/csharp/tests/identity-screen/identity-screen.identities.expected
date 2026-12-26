@@ -17,6 +17,7 @@
         { "name": "above", "key": "above", "kind": "state", "serialized": true, "shape": 2 }
       ],
       "requires": [],
+      "movesTransform": true,
       "methods": [{ "purr": "Turret_OnTick", "method": "OnTick", "kind": "simulate", "line": 19 }],
       "commands": [] },
     { "name": "Visor", "class": "Visor", "file": "Visor.cs", "line": 8, "transform": false,
@@ -47,6 +48,7 @@
     { "form": "number", "type": "int" }
   ],
   "enums": [],
+  "movesTransforms": true,
   "classes": [
     { "name": "Game", "class": "Game", "file": "Support.cs", "line": 15, "methods": [{ "purr": "Game_Setup", "method": "Setup", "kind": "on", "line": 19 }, { "purr": "Game_AddPlayer", "method": "AddPlayer", "kind": "on", "line": 26 }], "commands": [] }
   ],

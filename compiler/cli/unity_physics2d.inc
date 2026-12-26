@@ -305,6 +305,8 @@ static double physics2d_polygon_area(double points[][2], const int count, const 
 }
 
 // A 2D collider `o` of `n`'s (of `kind`) as a Box2D shape on the body whose frame is `b`
+static bool physics2d_goes(const node *n);
+
 static physics2d_shape physics2d_shape_of(const node *n, const owned *o, const physics_kind kind, const physics2d_frame *b)
 {
     physics2d_shape sh;
@@ -332,7 +334,8 @@ static physics2d_shape physics2d_shape_of(const node *n, const owned *o, const p
         for (int i = 0; i < 2; i++) {
             for (int j = 0; j < 2; j++) largest = fmax(largest, fabs(at.m[i][j]));
         }
-        const bool square = fabs(at.m[0][1]) <= 1e-7 * largest && fabs(at.m[1][0]) <= 1e-7 * largest;
+        // (one code may turn on its body is a polygon from the start: unity_moved.inc)
+        const bool square = fabs(at.m[0][1]) <= 1e-7 * largest && fabs(at.m[1][0]) <= 1e-7 * largest && !physics2d_goes(n);
         sh.unity_area = w * h * fabs(at.m[0][0] * at.m[1][1] - at.m[0][1] * at.m[1][0]); // Unity's leaves out the rounding
         if (square && edge == 0) {
             sh.form = PHYSICS2D_BOX;
@@ -1594,6 +1597,71 @@ static void physics2d_shape_put(emitter *e, const physics2d_shape *sh, const phy
     free(values.s);
 }
 
+// Whether code may move `n` on the body it's a part of (part_moves). Not where code gives its colliders another offset,
+// which goes by the place the bake has them (UnityCollider2DShape)
+static bool physics2d_goes(const node *n)
+{
+    return !physics2d_moved(n) && part_moves(n, physics2d_body(n));
+}
+
+// Beside a part's shape, where it is on `n`'s own object: the point of it each point of the shape is, in the package's
+// CircleAt, CapsuleAt, SegmentAt or PolygonAt, from which the package puts the shape again (unity_moved.inc)
+static void physics2d_part_at(emitter *e, const node *n, const physics2d_shape *sh, const int depth)
+{
+    part_map to;
+    const node *body = physics2d_body(n);
+    if (!physics2d_goes(n) || !part_mapped(n, body, &to)) return;
+    // The body's axes are its angle's alone (physics2d_frame_of), and its object's may be turned about x and y too
+    const physics2d_frame frame = physics2d_frame_of(body);
+    const physics_frame whole = physics_frame_of(body);
+    double m[2][2], d[2];
+    for (int j = 0; j < 3; j++) {
+        const double from[3] = {j < 2 ? to.m[0][j] : to.at[0], j < 2 ? to.m[1][j] : to.at[1], j < 2 ? to.m[2][j] : to.at[2]};
+        double v[3];
+        rotate(whole.q, from, v);
+        const double x = frame.c * v[0] + frame.s * v[1], y = -frame.s * v[0] + frame.c * v[1];
+        if (j < 2) m[0][j] = x, m[1][j] = y;
+        else d[0] = x, d[1] = y;
+    }
+    const double size = m[0][0] * m[1][1] - m[0][1] * m[1][0];
+    if (!(fabs(size) > 1e-12)) return;
+    e->p->parts_moved_2d = true;
+    double points[PHYSICS2D_CORNERS][2] = {{sh->offset[0], sh->offset[1]}};
+    int count = 1;
+    if (sh->form == PHYSICS2D_CAPSULE || sh->form == PHYSICS2D_SEGMENT) {
+        memcpy(points[0], sh->a, sizeof points[0]);
+        memcpy(points[1], sh->b, sizeof points[1]);
+        count = 2;
+    } else if (sh->form == PHYSICS2D_POLYGON) {
+        memcpy(points, sh->points, sizeof points[0] * (size_t)sh->count);
+        count = sh->count;
+    }
+    for (int i = 0; i < count; i++) {
+        const double x = points[i][0] - d[0], y = points[i][1] - d[1];
+        points[i][0] = (m[1][1] * x - m[0][1] * y) / size;
+        points[i][1] = (m[0][0] * y - m[1][0] * x) / size;
+    }
+    physics2d_tidy(&points[0][0], 2 * count);
+    text values = {0};
+    puts_(&values, "");
+    if (sh->form == PHYSICS2D_POLYGON) {
+        puts_(&values, "points = [");
+        for (int i = 0; i < count; i++) {
+            if (i) puts_(&values, ", ");
+            put_vector(&values, "float2", 2, points[i]);
+        }
+        puts_(&values, "]");
+    } else if (count == 2) {
+        physics2d_put_vector(&values, "a", points[0]);
+        physics2d_put_vector(&values, "b", points[1]);
+    } else if (points[0][0] != 0 || points[0][1] != 0) {
+        physics2d_put_vector(&values, "center", points[0]);
+    }
+    char what[32];
+    snprintf(what, sizeof what, "Box2D.%sAt", physics2d_forms[sh->form]);
+    part_at_put(e, what, &values, depth);
+}
+
 // A one-way platform's OneWay, after its shapes, in radians where Unity has degrees: its up turned by Rotational
 // Offset (counterclockwise, as Unity's and Box2D's turns are) and by its object's turn on its body, where it's a part of
 // another's; Surface Arc, the arc about up from which a body is held, the whole turn where Use One Way is off (its
@@ -1756,6 +1824,7 @@ static void physics2d_write(emitter *e, node *n, const int depth)
         indent(&e->out, depth);
         if (values.n) putf(&e->out, "Box2D.Body { %s };\n", values.s);
         else puts_(&e->out, "Box2D.Body;\n");
+        body_left_at(e, n, "Box2D", depth); // Under another's object, which code may move (unity_moved.inc)
         // Its object's own, which a Static one is told from scenery's by where any code asks (Box2D.OwnBody)
         if (e->p->asks_bodies_2d && (type == 2 || e->p->sets_body_type_2d)) {
             indent(&e->out, depth);
@@ -1802,6 +1871,7 @@ static void physics2d_write(emitter *e, node *n, const int depth)
         const physics2d_shape *sh = &all[i].shape;
         const physics2d_material m = physics2d_material_of(e, n, all[i].o);
         physics2d_shape_put(e, sh, &m, weighs != NULL, weighs ? physics2d_density(sh, weighs, &w) : 1, depth);
+        physics2d_part_at(e, n, sh, depth);
     }
     if (count > 0) physics2d_filter(e, n, depth, physics2d_switch_of(n, &all[0]), all[0].o);
     if (count > 0) physics2d_shape_need_put(e, n, &frame, &all[0], depth);
@@ -1820,6 +1890,7 @@ static void physics2d_write(emitter *e, node *n, const int depth)
         const physics2d_shape *sh = &all[i].shape;
         const physics2d_material m = physics2d_material_of(e, n, all[i].o);
         physics2d_shape_put(e, sh, &m, weighs != NULL, weighs ? physics2d_density(sh, weighs, &w) : 1, depth + 1);
+        physics2d_part_at(e, n, sh, depth + 1);
         made_at(e, n, "Box2D", depth + 1);
         physics2d_filter(e, n, depth + 1, physics2d_switch_of(n, &all[i]), all[i].o);
         physics2d_shape_need_put(e, n, &frame, &all[i], depth + 1);

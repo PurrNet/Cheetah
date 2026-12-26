@@ -447,6 +447,7 @@ static void mesh_shape(emitter *e, const node *n, const owned *o, const node *bo
         indent(&e->out, depth);
         putf(&e->out, "Box3D.HullCollider { %s };\n", values.s);
         free(values.s);
+        part_at(e, n, body, "HullCollider", &placed, depth); // (unity_moved.inc)
         return;
     }
     indent(&e->out, depth);

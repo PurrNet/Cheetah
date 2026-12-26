@@ -189,6 +189,7 @@ typedef struct map_component {
     bool switches_colliders; // ...whose code turns its object's collider off and on, or makes it a trigger or asks (the
                              // facts' `switchesColliders`): each of the object's colliders is an entity of its own, whose
                              // filter is its switch and whose one shape is the trigger (physics_apart)
+    bool moves_transform;     // ...and moves its own object by its Transform (`movesTransform`): unity_moved.inc
     bool switches_controller; // ...and turns its object's CharacterController off and on (`switchesController`)
     bool children; // ...whose code asks what is under its own object (the facts' `children`): unity_children.inc
     bool finds;    // ...and finds under it by name (the facts' `finds`): unity_names.inc
@@ -322,6 +323,7 @@ typedef struct project {
     int parts_3d, parts_2d;     // The second colliders of a kind baked, each a part of its own (physics_part_begin)
     bool parts_hear_3d, parts_hear_2d; // A part whose object has a script that hears touches baked (physics_hears): the
                                        // package's "partsSource" is in its glue (parts_glue)
+    bool parts_moved_3d, parts_moved_2d; // ...one that code may move on its body: its "partsMovedSource" (unity_moved.inc)
     bool parts_switch_3d; // ...one in 3D whose collider code may make a trigger, or solid: its "partsSwitchedSource" too
     struct input_names *input; // The Input Manager's names the code reads and what it reads them by (unity_input.inc)
     struct action_limits *action_limits; // ...and the Input System's actions whose values it reads (unity_actions.inc)
@@ -813,6 +815,9 @@ static bool joints_measured, joints_reconnected, joints_sprung, joints_driven;
 static void joints_read(const json *facts);
 // ...and sets a Transform's scale: each shaped entity is baked with the scale it's made at (unity_physics.inc, made_at)
 static bool scales_set;
+// ...and moves objects by their Transforms (unity_moved.inc)
+static bool moves_transforms, moves_others;
+static void moves_read(const json *facts);
 // ...and the names it finds objects by (unity_names.inc)
 static void names_read(const json *facts);
 static void names_reset(void);
@@ -875,6 +880,8 @@ static void read_identities(void *user, const char *path)
             m->disabled = read_strings(json_get(j, "disabled"), &m->disabled_count); // (unity_active.inc)
             const json *switches = json_get(j, "switchesColliders");
             m->switches_colliders = switches && switches->kind == JSON_TRUE;
+            const json *moves = json_get(j, "movesTransform");
+            m->moves_transform = moves && moves->kind == JSON_TRUE;
             const json *controller = json_get(j, "switchesController");
             m->switches_controller = controller && controller->kind == JSON_TRUE;
             const json *children = json_get(j, "children");
@@ -942,6 +949,7 @@ static void read_identities(void *user, const char *path)
         joints_read(facts); // ...and measures joints or connects them elsewhere (unity_joints.inc)
         const json *scales = json_get(facts, "scalesSet");
         scales_set = scales_set || (scales && scales->kind == JSON_TRUE); // ...and sets a Transform's scale
+        moves_read(facts); // ...and moves objects by their Transforms (unity_moved.inc)
         names_read(facts); // ...and the names it finds objects by (unity_names.inc)
         listeners_read(facts); // ...and the pairs of its UnityEvents' Inspector listeners it read (unity_listeners.inc)
         animators_facts_read(facts); // ...and the names its code uses of PurrAnimators, and its clips' events (unity_animators.inc)
@@ -1224,6 +1232,7 @@ static void read_components(project *p)
     children_any = false; // ...or asks what is under any entity's object (unity_children.inc)
     joints_measured = joints_reconnected = joints_sprung = joints_driven = false; // ...or measures, connects or springs joints (unity_joints.inc)
     scales_set = false; // ...or sets a Transform's scale (unity_physics.inc)
+    moves_transforms = moves_others = false; // ...or moves an object by its Transform (unity_moved.inc)
     names_reset(); // ...or finds objects by a name (unity_names.inc)
     active_sent = 0;
     either_kept = false; // ...and has a field the Inspector decides (unity_effects.inc)
@@ -5226,6 +5235,7 @@ static void hints_note(const emitter *e, const node *n, const char *what, const 
 #include "unity_animators.inc"
 #include "unity_models.inc"
 #include "unity_joints.inc"
+#include "unity_moved.inc"
 #include "unity_physics2d.inc"
 #include "unity_joints2d.inc"
 
