@@ -305,6 +305,15 @@ PURR_TEST(box3d_wheels_wake)
     PURR_CHECK(near(car(&w).position.y, high - 1, 0.01f));
     purr_world_free(&w);
 
+    // The ground gets thinner where it is, by its box's own size: the car comes down with its top
+    rest(&w, Kind_Settle);
+    Box3D_Box slab = purr_get_Box3D_Box(&w, w.Garage.ground);
+    slab.size.y -= 0.5f;
+    purr_set_Box3D_Box(&w, w.Garage.ground, slab);
+    steps(&w, 100);
+    PURR_CHECK(near(car(&w).position.y, high - 0.25f, 0.01f));
+    purr_world_free(&w);
+
     // The plank under it is taken away: a car on a body that can move stays awake, as that body does
     start(&w, Kind_Plank);
     steps(&w, 300);

@@ -1,0 +1,16 @@
+using Godot;
+using PurrNet.Cheetah;
+
+// walker.gd in C#: walks past what its reach, an area under it, meets
+public partial class RigWalker : SimulatedCharacterBody3D
+{
+    public int Ticks;
+
+    [Simulate]
+    void Step()
+    {
+        Ticks++;
+        Velocity = new Vector3(3, 0, 0);
+        MoveAndSlide();
+    }
+}

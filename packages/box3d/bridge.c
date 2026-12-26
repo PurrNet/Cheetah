@@ -1130,12 +1130,24 @@ static void wake(const b3BodyId id)
 // and leaves asleep what rested on a body that's moved from under it. Code has
 // no other way to say a body should wake than to move it, so a body that's
 // moved is awake, and so is what it touched. It follows from the move, which
-// is what's noted.
+// is what's noted. A step doesn't see whether a static body has come to touch
+// one that's asleep, so what's near it wakes too, as in Box2D: a wall that's
+// moved on, tick after tick, pushes what lies in its way.
 static void wake_moved(const b3BodyId id)
 {
     static b3ContactData *touching;
     static int room;
     wake(id);
+    if (b3Body_GetType(id) == b3_staticBody) {
+        b3World *in = b3GetWorld(id.world0);
+        for (int key = b3GetBodyFullId(in, id)->headContactKey; key != B3_NULL_INDEX;) {
+            const b3Contact *near = b3Array_Get(in->contacts, key >> 1);
+            const int other = near->edges[(key & 1) ^ 1].bodyId;
+            key = near->edges[key & 1].nextKey;
+            wake(b3MakeBodyId(in, other));
+        }
+        return;
+    }
     const int most = b3Body_GetContactCapacity(id);
     if (most == 0) return;
     if (most > room) {
@@ -1746,10 +1758,20 @@ typedef struct cooked_from {
 } cooked_from;
 static void named_note(const cooked_from *from, uint32_t what, const void *cooked, int32_t bytes); // named.inc
 
+static bool bounded_point(purr_float3 p); // shapes.inc
+
+// Whether a cooked mesh may have that scale on its body (MeshCollider's moveScale): its box stays where a point may be
+static bool mesh_scales(const b3MeshData *mesh, const purr_float3 by)
+{
+    if (!finite3(by) || by.x == 0 || by.y == 0 || by.z == 0) return false;
+    const b3AABB box = b3ComputeMeshAABB(mesh, b3Transform_identity, vec(by));
+    return bounded_point(float3(box.lowerBound)) && bounded_point(float3(box.upperBound));
+}
+
 // A mesh on a static body, cooked once: the world owns the result. `lists`: those it's of, its baked one or its points and triangles,
 // or NULL where they aren't known.
 static int64_t attach_mesh(const int64_t on, const mesh_in *in, const purr_list *lists, const purr_float3 scale, const purr_float3 offset,
-                           const purr_quaternion rotation, const float friction, const float bounce)
+                           const purr_quaternion rotation, const purr_float3 move_scale, const float friction, const float bounce)
 {
     if (!active || on == 0) return 0;
     const b3BodyId owner = body_of(active, on);
@@ -1757,6 +1779,12 @@ static int64_t attach_mesh(const int64_t on, const mesh_in *in, const purr_list 
     if (!finite1(friction) || friction < 0 || !finite1(bounce) || bounce < 0 || bounce > 1) return 0;
     b3MeshData *cooked = cook_mesh(in, scale, offset, rotation);
     if (!cooked) return 0;
+    if (!mesh_scales(cooked, move_scale)) {
+        cooking = true;
+        b3DestroyMesh(cooked);
+        cooking = false;
+        return 0;
+    }
     if (lists) {
         const purr_float4 q = rotation.value;
         cooked_from from = {.lists = {lists[0], lists[1]}, .elements = {in->baked_count ? 1 : sizeof(purr_float3), sizeof(int32_t)},
@@ -1766,11 +1794,12 @@ static int64_t attach_mesh(const int64_t on, const mesh_in *in, const purr_list 
     const b3MeshData *kept = keep_mesh(cooked);
     if (!kept) return 0;
     const b3ShapeDef def = shape_def(0, friction, bounce, false);
-    const b3ShapeId made = b3CreateMeshShape(owner, &def, kept, b3Vec3_one);
+    const b3ShapeId made = b3CreateMeshShape(owner, &def, kept, vec(move_scale));
     if (made.index1 == 0) return 0;
     note('m', &on, sizeof on);
     note('m', &kept->byteCount, sizeof kept->byteCount);
     note('m', kept, (size_t)kept->byteCount);
+    note('m', &move_scale, sizeof move_scale);
     note('m', &friction, sizeof friction);
     note('m', &bounce, sizeof bounce);
     return handle(made.index1, made.generation);
@@ -1782,13 +1811,15 @@ typedef struct mesh_collider {
     purr_list vertices, indices, baked;
     purr_float3 scale, offset;
     purr_quaternion rotation;
+    purr_float3 move_scale;
     float friction, bounce;
     bool off;
     uint8_t cache_padding[3];
     int32_t cache;
+    uint8_t padding_end[4];
 } mesh_collider;
 typedef struct part { purr_entity of; int64_t box, sphere, capsule, mesh, hull, height_field, body; } part;
-_Static_assert(sizeof(mesh_collider) == 80 && sizeof(part) == 72, "mesh component ABI changed");
+_Static_assert(sizeof(mesh_collider) == 96 && sizeof(part) == 72, "mesh component ABI changed");
 
 static int64_t attach_mesh_component(const int64_t on, const mesh_collider *m)
 {
@@ -1801,7 +1832,7 @@ static int64_t attach_mesh_component(const int64_t on, const mesh_collider *m)
     in.indices = purr_list_flatten(m->indices, sizeof(int32_t), false, &copied_indices);
     in.baked = purr_list_flatten(m->baked, 1, false, &copied_baked);
     const purr_list lists[2] = {in.baked_count ? m->baked : m->vertices, in.baked_count ? (purr_list){0} : m->indices};
-    const int64_t shape = attach_mesh(on, &in, lists, m->scale, m->offset, m->rotation, m->friction, m->bounce);
+    const int64_t shape = attach_mesh(on, &in, lists, m->scale, m->offset, m->rotation, m->move_scale, m->friction, m->bounce);
     purr_list_unflatten(m->vertices, (void *)(uintptr_t)in.vertices, sizeof(purr_float3), false, copied_vertices);
     purr_list_unflatten(m->indices, (void *)(uintptr_t)in.indices, sizeof(int32_t), false, copied_indices);
     purr_list_unflatten(m->baked, (void *)(uintptr_t)in.baked, 1, false, copied_baked);
@@ -3833,14 +3864,15 @@ scene_bounds b3t_capsule_bounds(const capsule *shape, const purr_quaternion rota
 // keep a body's shapes make them
 int64_t b3t_copy_mesh(const int64_t on, const purr_float3 *vertices, const int32_t vertex_count, const int32_t *indices,
                       const int32_t index_count, const uint8_t *baked, const int32_t baked_count, const purr_float3 scale,
-                      const purr_float3 offset, const purr_quaternion rotation, const float friction, const float bounce)
+                      const purr_float3 offset, const purr_quaternion rotation, const purr_float3 move_scale, const float friction,
+                      const float bounce)
 {
     note('M', &on, sizeof on);
     const mesh_in in = {.vertices = vertices, .indices = indices, .baked = baked, .vertex_count = vertex_count,
                         .index_count = index_count, .baked_count = baked_count};
     // Its asset isn't known here, so a player who joins is sent this one as it's cooked (named.inc)
     geometry_short = 0;
-    const int64_t made = attach_mesh(on, &in, NULL, scale, offset, rotation, friction, bounce);
+    const int64_t made = attach_mesh(on, &in, NULL, scale, offset, rotation, move_scale, friction, bounce);
     if (geometry_short) shape_crowded(3, "a copy of another shard's object", on);
     return made;
 }

@@ -1,0 +1,15 @@
+using Godot;
+using PurrNet.Cheetah;
+
+// cart2d.gd in C#: code makes it, and it drives off with the tray and the deck under it
+public partial class RigCart2D : SimulatedAnimatableBody2D
+{
+    public int Ticks;
+
+    [Simulate]
+    void Step()
+    {
+        Ticks++;
+        Position += new Vector2(100, 0) * Match.DeltaTime;
+    }
+}

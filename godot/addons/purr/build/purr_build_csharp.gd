@@ -424,6 +424,7 @@ func _bake_scenes(manifest: Dictionary, game_text: String, scene_purr_path: Stri
 		return godot_json
 
 	var shapes: Array = idents_root.get("shapes", []) if typeof(idents_root) == TYPE_DICTIONARY else []
+	var moves := PurrLowerCarried.moves(game_text)
 	var export_scenes := {}   # field name or "Class.Field" -> res:// path
 	var scene_nodes := []     # described simulated C# nodes in main.tscn
 	var fixed_nodes := []     # described static scenery bodies in main.tscn
@@ -433,6 +434,7 @@ func _bake_scenes(manifest: Dictionary, game_text: String, scene_purr_path: Stri
 		_read_scene(root, by_path, by_name, shapes, scene_nodes, fixed_nodes, joint_nodes, export_scenes)
 		_check_unresolved_links(packed, scene_nodes)
 		_link_shapes(scene_nodes + fixed_nodes, main_path)
+		PurrLowerCarried.settle(scene_nodes + fixed_nodes, {}, moves, _classes_on, _paths_held)
 		_build().free_instance(root)
 
 	# If main.tscn has no C# simulated nodes (e.g. pure Purr ECS project), leave scene.purr absent and godot.json empty;
@@ -553,6 +555,8 @@ func _bake_scenes(manifest: Dictionary, game_text: String, scene_purr_path: Stri
 					for comp in sdesc.root.get("chain_comps", []):
 						_scene_values["%d %s" % [i, comp["class"]]] = comp.fields
 					_build().free_instance(sroot)
+		PurrLowerCarried.settle(sdesc.nodes + sdesc.fixed, sdesc.root.merged({"path": ".", "body": sdesc.body, "animator_desc": sdesc.get("animator_desc", {})}, true),
+			moves, _classes_on, _paths_held)
 		var parts := _parts_shown(sdesc.nodes)
 		_bind_contact_bodies(parts, sdesc.fixed, heard_events)
 		sdesc["shape_parts"] = _shapes_shown(parts, [{"path": ".", "body": sdesc.body}] + sdesc.nodes + sdesc.fixed)
@@ -569,6 +573,8 @@ func _bake_scenes(manifest: Dictionary, game_text: String, scene_purr_path: Stri
 	var levels := _levels_of(game_text, main_path, export_scenes, by_path, by_name, shapes)
 	if levels.is_empty() and _names_scenes(game_text):
 		return godot_json   # what's wrong is said
+	for k in range(1, levels.size()):
+		PurrLowerCarried.settle(levels[k].nodes + levels[k].fixed, {}, moves, _classes_on, _paths_held)
 
 	# Build godot.json nodes list with stable hashes matching GodotSource { node = id }.
 	var path_to_index := {}
@@ -578,13 +584,13 @@ func _bake_scenes(manifest: Dictionary, game_text: String, scene_purr_path: Stri
 			"id": n.id,
 			"path": n.path,
 			"class": n["class"],
-			"scale": _scale_shown(n.scale),
+			"scale": _own_scale(n),
 			"parent": -1,
 		})
 		for c in n.components:
 			godot_json["components"].append({"path": c.path, "class": c["class"], "owner_id": n.id})
 	for i in scene_nodes.size():
-		var ppath: String = scene_nodes[i].get("parent", "")
+		var ppath := PurrLowerCarried.up(scene_nodes[i])
 		if ppath != "" and path_to_index.has(ppath):
 			godot_json["nodes"][i]["parent"] = path_to_index[ppath]
 
@@ -751,15 +757,17 @@ func _level_problem(game_text: String, at: int, message: String) -> void:
 
 
 # Keep scenery in its original spawn order. Only local contact listeners need its node
-# in the runner. Append after ordinary parts so their indices and owners stay unchanged.
+# in the runner, and what code moves is shown there. Append after ordinary parts so their indices and owners stay unchanged.
 static func _bind_contact_bodies(shown: Array, fixed: Array, heard: Array) -> void:
 	var hears := func(names: Array) -> bool: return names.any(func(n: String) -> bool: return ("PurrNet.Cheetah.Events+" + n) in heard)
 	var contacts_2d: bool = hears.call(["Touched2D", "Parted2D", "Hit2D"])
 	var contacts_3d: bool = hears.call(["Touched", "Parted", "Hit"])
 	for n in fixed:
-		if n.get("scriptless_static", false) and (contacts_2d if n.flat else contacts_3d):
+		if n.has("moved") or n.get("scriptless_static", false) and (contacts_2d if n.flat else contacts_3d):
 			n["contact_node"] = shown.size()
-			shown.append({"id": n.id, "path": n.path, "class": "", "scale": _scale_shown(n.scale), "parent": -1})
+			var up := PurrLowerCarried.up(n)
+			shown.append({"id": n.id, "path": n.path, "class": "", "scale": _own_scale(n),
+				"parent": -1 if up == "" else shown.find_custom(func(s: Dictionary) -> bool: return s.path == up)})
 
 
 # The shapes of a scene's bodies that simulated code can reach, marked (PurrLowerShape.mark), and each path of
@@ -812,7 +820,26 @@ static func _nodes_shown(nodes: Array) -> Array:
 	for i in nodes.size():
 		index[nodes[i].path] = i
 	return nodes.map(func(n: Dictionary) -> Dictionary:
-		return {"id": n.id, "path": n.path, "class": n["class"], "scale": _scale_shown(n.scale), "parent": index.get(n.get("parent", ""), -1)})
+		return {"id": n.id, "path": n.path, "class": n["class"], "scale": _own_scale(n), "parent": index.get(PurrLowerCarried.up(n), -1)})
+
+
+# The names of a node's components of the game's own, its classes' and its SimulatedComponent children's
+static func _classes_on(n: Dictionary) -> Array:
+	return _all_chain_comps(n).map(func(cc: Dictionary) -> String: return cc["class"])
+
+
+# The paths of the nodes in their fields
+static func _paths_held(n: Dictionary) -> Array:
+	var held := []
+	for cc in _all_chain_comps(n):
+		for paths in cc.links.values():
+			held.append_array((paths if paths is Array else [paths]).filter(func(p: String) -> bool: return p != ""))
+	return held
+
+
+# The scale the runner places a node with: none for one that grows with the node above it, which has its node's own
+static func _own_scale(n: Dictionary) -> Array:
+	return [] if n.has("grows") else _scale_shown(n.scale)
 
 
 # A node's scale as godot.json has it
@@ -924,7 +951,7 @@ static func _parts_shown(nodes: Array) -> Array:
 	for i in nodes.size():
 		index[nodes[i].path] = i
 	return nodes.map(func(n: Dictionary) -> Dictionary:
-		return {"path": n.path, "class": n["class"], "parent": index.get(n.parent, -1), "scale": _scale_shown(n.scale)})
+		return {"path": n.path, "class": n["class"], "parent": index.get(PurrLowerCarried.up(n), -1), "scale": _own_scale(n)})
 
 
 # Whether a node is a SimulatedComponent's: of all the simulated bases, the one that is a plain Node (the others are
@@ -1128,6 +1155,7 @@ func _emit_scene_purr(game_text: String, scene_nodes: Array, fixed_nodes: Array,
 				all_bodies.append(under.body)
 
 	var carried := false   # a body has a simulated node under it
+	_takes = false
 	if not scene_nodes.is_empty() or not levels.is_empty():
 		if phys_mode == "2d":
 			out.append(PurrLowerScene.pixels(_links))
@@ -1210,7 +1238,10 @@ func _emit_scene_purr(game_text: String, scene_nodes: Array, fixed_nodes: Array,
 		out.append(PurrLower.PARTS.replace("\r", ""))
 		out.append("")
 	if carried:
-		out.append(PurrLower.follow_body(phys_mode == "2d"))
+		out.append(PurrLower.follow_body(phys_mode == "2d", _takes))
+		out.append("")
+	if _takes:
+		out.append(PurrLowerCarried.glue(phys_mode == "2d"))
 		out.append("")
 
 	var wheeled := func(s: Dictionary) -> bool: return s.nodes.any(func(n: Dictionary) -> bool: return n.has("wheel"))
@@ -1311,6 +1342,7 @@ func _emit_fill(out: PackedStringArray, scene_nodes: Array, fixed_nodes: Array, 
 			return _joint_lines(j, bodies) if phys_mode == ("2d" if j.joint.get("flat", false) else "3d") else PackedStringArray(),
 	})):
 		out.append("    " + line)
+	_takes = _takes or lower.carried
 	return lower._carries
 
 
@@ -1324,12 +1356,7 @@ static func _scenery(fixed: Array) -> Array:
 func _says(more: Dictionary) -> Dictionary:
 	return more.merged({
 		"values": _values,
-		"fields": func(n: Dictionary) -> Array:
-			var held := []
-			for cc in _all_chain_comps(n):
-				for paths in cc.links.values():
-					held.append_array((paths if paths is Array else [paths]).filter(func(p: String) -> bool: return p != ""))
-			return held,
+		"fields": _paths_held,
 		"links": _link_lines,
 	})
 
@@ -1346,6 +1373,7 @@ func _joint_lines(j: Dictionary, bodies: Dictionary, under := false) -> PackedSt
 	return out
 
 
+var _takes := false   # a body goes with the node it's under (PurrLowerCarried)
 # PurrLower, which writes a GDScript game's bodies: a mesh or a height map it writes to a file is the whole build's
 static var _mesh_fields := {}
 static var _mesh_files := {}
@@ -1498,7 +1526,7 @@ func _spawn_parts(idx: int, s: Dictionary) -> PackedStringArray:
 	var body: bool = not (s.body as Dictionary).is_empty()
 	# One whose class is a plain node's is made with a Transform (GodotCSharp_GiveSceneBodies)
 	var by_body: bool = body and s.get("typed_body", s.body.get("type", "") != "Static")
-	var above_root: bool = body and s.nodes.any(func(n: Dictionary) -> bool: return n.parent == ".")
+	var above_root: bool = body and PurrLowerCarried.any_under_root(s.nodes + s.fixed)
 	var out := PackedStringArray()
 	if above_root and by_body:
 		out.append("this.Add(Transform { localPosition = %s, localRotation = %s, localScale = %s });" % [
@@ -1521,6 +1549,7 @@ func _spawn_parts(idx: int, s: Dictionary) -> PackedStringArray:
 		"owned": func(n: Dictionary) -> bool: return not n.has("scenery"),
 	}), {"name": "this", "node": at_root, "owner": "owner.player"}))
 	s["carried"] = above_root or lower._carries
+	_takes = _takes or lower.carried
 	var place := PackedStringArray()
 	if flat:
 		place.append("    var position = %s;" % ("body.position" if by_body else "float2(transform.localPosition.x, transform.localPosition.y)"))
@@ -1581,7 +1610,7 @@ static func _give_bodies(made: Array, dim: String) -> PackedStringArray:
 			"turn": "2.0 * Math.Atan2(tr.localRotation.value.z, tr.localRotation.value.w)" if s.flat else "tr.localRotation"}
 		out.append("    if (gs.scene == %d)" % entry.index)
 		out.append("    {")
-		if not s.nodes.any(func(under: Dictionary) -> bool: return under.parent == "."):
+		if not PurrLowerCarried.any_under_root(s.nodes + s.fixed):
 			out.append("        this.Remove(Transform);")
 		for comp in _body_components(n):
 			out.append("        this.Add(%s);" % comp)

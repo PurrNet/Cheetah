@@ -189,6 +189,26 @@ static void wanted_tops(const int scale, float tops[ROWS][2])
 #endif
 }
 
+#if !UNITY_GLUE_3D
+PURR_TEST(box2d_in_unity_a_one_way_platforms_up_turns_with_its_object)
+{
+    purr_world_init(&world, 1.0f / 60.0f);
+    int found = 0;
+    for (int tick = 0; tick < 60; tick++) {
+        purr_world_tick(&world);
+        for (uint32_t i = 0; i < world.entities.next_unused; i++) {
+            const purr_entity e = purr_entity_in_slot(&world.entities, i);
+            if (!purr_entity_alive(&world.entities, e) || !purr_has_Platform(&world, e)) continue;
+            found++;
+            // Whole turns aside
+            PURR_CHECK(near("the platform's up", fmodf(purr_get_Box2D_OneWay(&world, e).angle, 6.28318531f), tick < 30 ? 0.8f : tick < 50 ? 1.5f : 2.2f));
+        }
+    }
+    PURR_CHECK(found == 60);
+    purr_world_free(&world);
+}
+#endif
+
 NAMED_TEST(NAME(a_collider_is_as_large_as_its_object))
 {
     purr_world_init(&world, 1.0f / 60.0f);
@@ -207,7 +227,11 @@ NAMED_TEST(NAME(a_collider_is_as_large_as_its_object))
 #if UNITY_GLUE_3D
         const Box3D_Wheel wheel = purr_get_Box3D_Wheel(&world, *(const purr_entity *)purr_list_at(world.Grown.made, 8, sizeof(purr_entity)));
         const float by = tick / 10 == 1 ? 3.0f : 1.0f, across = tick / 10 == 1 ? 2.0f : tick / 10 == 2 ? -2.0f : 1.0f;
+        // A mesh on its body's own object is the one that was cooked, at its body's scale
+        const Box3D_MeshCollider mesh = purr_get_Box3D_MeshCollider(&world, *(const purr_entity *)purr_list_at(world.Grown.made, 5, sizeof(purr_entity)));
+        PURR_CHECK(mesh.scale.x == 1 && mesh.scale.y == 1 && mesh.off == (tick / 10 == 3));
         if (tick / 10 != 3) {
+            PURR_CHECK(near("the mesh's scale", mesh.moveScale.x, across) && near("...and up", mesh.moveScale.y, by));
             PURR_CHECK(near("the wheel's radius", wheel.radius, 0.4f * by) && near("...its travel", wheel.suspensionDistance, 0.3f * by));
             PURR_CHECK(near("...its place", wheel.center.x, across) && near("...along z", wheel.center.z, 1));
         }

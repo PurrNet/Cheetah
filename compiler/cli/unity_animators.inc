@@ -623,6 +623,7 @@ static void animator_need_fix(const emitter *e, const node *n, const bool prefab
 // Colliders on bones
 
 static char *joint_path(const emitter *e, const node *target); // unity_joints.inc
+static void part_at_put(emitter *e, const char *what, text *values, int depth);
 
 static void anim_mul(const double a[4], const double b[4], double out[4])
 {
@@ -856,6 +857,14 @@ static void animator_bone(emitter *e, const node *n, const owned *o, const physi
     indent(&e->out, depth);
     putf(&e->out, "Animator.OnBone { %s };\n", values.s);
     free(values.s);
+    if (!bone_goes(n)) return;
+    // The animator's object may go on the body, or be sized (unity_moved.inc): what the shape was made with
+    e->p->parts_moved_3d = true;
+    text was = {0};
+    puts_(&was, "");
+    if (scale[0] != 1 || scale[1] != 1 || scale[2] != 1) physics_put_vector(&was, "scale", scale);
+    if (rest[0] != 1 || rest[1] != 1 || rest[2] != 1) physics_put_vector(&was, "rest", rest);
+    part_at_put(e, "Box3D.OnBoneAt", &was, depth);
 }
 
 // ---------------------------------------------------------------------------

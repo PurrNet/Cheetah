@@ -1052,6 +1052,8 @@ static func _describe(root: Node, node: Node, simulated: Dictionary) -> Dictiona
 		d["components"] = comps
 	if not bone.is_empty():
 		d["bone"] = bone
+	else:
+		d["carried"] = PurrLowerCarried.above(root, node, simulated, body)
 	var anim3 := PurrBuildAnimator.describe(node, str(root.get_path_to(node)))
 	if not anim3.is_empty():
 		d["animator"] = anim3

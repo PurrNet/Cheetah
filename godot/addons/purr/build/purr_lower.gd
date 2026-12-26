@@ -141,6 +141,8 @@ var _signals := {}       # name: {params, file, line}, and `world`: the events a
 var _autoloads := {}     # an events autoload's name: true
 var _input_used := {}    # Godot action names the code reads: their functions are written once
 var _carries := false    # a body has a simulated node nested under it
+var carried := false     # a body goes with the node it's under (PurrLowerCarried)
+var moves := {"names": {}, "others": false, "ends": false, "under": false, "scales": false}   # what the game's own code moves (PurrLowerCarried.moves)
 var _placing := ""       # the scene code instantiates whose nodes are being placed, "" for the match's own scenes
 var _parted := false     # a spawned scene creates a GodotPart, including bodies and joints the runner doesn't show
 var _ids := {}           # the main scene's nodes' numbers (_node_id) given so far
@@ -541,13 +543,16 @@ func _lower(scripts: Array, scene: Array, actions: Dictionary, title: String) ->
 	_emit_behavior_trees()
 	_emit_state_machines()
 	_emit_by_class()
+	moves = PurrLowerCarried.moves("\n".join(_out))
 	_scene(scene)
 	_levels()
 	_scenes_code()
 	for handler in link_handlers():
 		_emit(handler, "", 0)
 	if _carries:
-		_emit(follow_body(flat), "", 0)
+		_emit(follow_body(flat, carried), "", 0)
+	if carried:
+		_emit(PurrLowerCarried.glue(flat), "", 0)
 	if _parted:
 		_emit(PARTS.replace("\r", ""), "", 0)
 	if _helpers_used.has("Animate2D"):
@@ -3618,6 +3623,7 @@ func _scene(scene: Array, level := 0) -> void:
 	var scene_file: String = levels[level].path if level > 0 else _scene_file()
 	PurrLowerVehicle.link(self, scene, scene_file)
 	PurrLowerShape.link(self, scene, scene_file)
+	PurrLowerCarried.settle(scene, {}, moves, _classes_on, _linked)
 	for n in scene:
 		_keeps_nested(n, scene_file)
 		_on_a_body(n, scene_file)
@@ -3651,7 +3657,7 @@ func _scene(scene: Array, level := 0) -> void:
 			if _still(n):
 				return "GodotFixed { node = %d }" % n.id if main else ""   # not shown: there for Godot_Refill to find
 			at[n.path] = shown.size()
-			shown.append(_scaled({"path": n.path, "class": n.get("class", ""), "parent": at.get(n.get("parent", ""), -1), "id": n.id}, n))
+			shown.append(_scaled({"path": n.path, "class": n.get("class", ""), "parent": at.get(PurrLowerCarried.up(n), -1), "id": n.id}, n))
 			return "GodotSource { node = %d }" % n.id,
 		"shape_of": func(path: String) -> String:
 			if path == "":
@@ -3690,9 +3696,18 @@ func _own_values(n: Dictionary) -> Array:
 	return [] if n.get("class", "") == "" else _chain_values(n["class"], n.fields, n.get("animator", {}))
 
 
-# Whether a node is scenery, which nothing moves and no code of the match's is on: the runner has nothing to show of it
+# The names of the simulated classes a node has: its own, its SimulatedComponent children's, and their bases'
+func _classes_on(n: Dictionary) -> Array:
+	var out := []
+	for holder: Dictionary in [n] + n.get("components", []):
+		out.append_array(_classes.get(holder.get("class", ""), {}).get("chain", []))
+	return out
+
+
+# Whether a node is scenery, which nothing moves but a node above it and no code of the match's is on: the runner has
+# nothing to show of it
 static func _still(n: Dictionary) -> bool:
-	return not n.has("wheel") and n.get("class", "") == "" and n.get("components", []).is_empty() and n.body.get("type", "") == "Static"
+	return not n.has("wheel") and not n.has("moved") and n.get("class", "") == "" and n.get("components", []).is_empty() and n.body.get("type", "") == "Static"
 
 
 # The components of a node's SimulatedComponent children, which go on its entity, with the Inspector's values; each is
@@ -3852,8 +3867,10 @@ func _joint(j: Dictionary, bodies: Dictionary, scene := "") -> PackedStringArray
 
 
 ## A shown node's entry in godot.json, with a body's scale where it has one: the runner places the node with it, as
-## Godot's physics writes a RigidBody3D's transform back with none
+## Godot's physics writes a RigidBody3D's transform back with none. One that grows with the node above it has its node's own
 static func _scaled(entry: Dictionary, n: Dictionary) -> Dictionary:
+	if n.has("grows"):
+		return entry
 	if n.get("flat", false):
 		var f: Vector2 = n.get("scale", Vector2.ONE)
 		if not n.get("body", {}).is_empty() and not f.is_equal_approx(Vector2.ONE):
@@ -4009,19 +4026,19 @@ system Godot_Animate2D(mut Box2D.Body body, mut Box2D.Target target)
 }""".replace("\r", "")
 
 
-## A body with simulated nodes under it: the Transform theirs are under goes where the step leaves it. `before`: the
-## systems that read it, in the same tick
-static func follow_body(flat: bool) -> String:
+## A body with simulated nodes under it: the Transform theirs are under goes where the step leaves it. `carried`: whether
+## bodies go with nodes too, whose Transform it is that says where they are (PurrLowerCarried)
+static func follow_body(flat: bool, carried := false) -> String:
 	var dim := "2D" if flat else "3D"
 	return """
 // A body a simulated node is nested under: its Transform, which the node's is under, where the step left it. The step's
 // last system: every tick after the step finds the Transform there
 [Stage(Box%s.PhysicsStages.Step, 1000)]
-system Godot_FollowBody(Box%s.Body body, mut Transform transform)
+system Godot_FollowBody(Box%s.Body body, mut Transform transform%s)
 {
     transform.localPosition = %s;
     transform.localRotation = %s;
-}""".replace("\r", "") % [dim, dim, "float3(body.position.x, body.position.y, 0.0)" if flat else "body.position",
+}""".replace("\r", "") % [dim, dim, ", without GodotCarried" if carried else "", "float3(body.position.x, body.position.y, 0.0)" if flat else "body.position",
 		"quaternion.AxisAngle(float3(0.0, 0.0, 1.0), body.angle)" if flat else "body.rotation"]
 
 
@@ -4302,7 +4319,7 @@ func _shapes_held(n: Dictionary, scene := "") -> bool:
 
 # A HeightMapShape3D: a static body of its own, as Box3D's height field has no offset and starts at its body's origin
 # where Godot's is centered on its node: the body is put at the grid's corner (one unit a cell, as Godot's)
-func _height_fields(n: Dictionary) -> PackedStringArray:
+func _height_fields(n: Dictionary, takes := false, called := "") -> PackedStringArray:
 	var out := PackedStringArray()
 	var fields := []   # those code can reach, which PurrLowerShape.spawns writes
 	var scale: Vector3 = n.get("scale", Vector3.ONE)
@@ -4335,10 +4352,13 @@ func _height_fields(n: Dictionary) -> PackedStringArray:
 			f.append("off = true")
 		var its := "Box3D.Body { type = Box3D.BodyType.Static, position = %s, rotation = %s }, %s, Box3D.HeightFieldCollider { %s }" % [
 			_float3(place), _quat(way), PurrLowerLayers.body(n.body), ", ".join(f)]
+		if takes:
+			its = ", ".join([its, "Transform { localPosition = %s, localRotation = %s, localScale = %s }" % [_float3(place), _quat(way), _float3(scale)],
+				"GodotCarried"] + PurrLowerCarried.sized(self, n))
 		if s.has("linked"):
 			fields.append([s, its])
 		else:
-			out.append("Spawn(%s); // %s's height map" % [its, n.path])
+			out.append("%sSpawn(%s); // %s's height map" % ["var %s_%d = " % [called, out.size()] if takes else "", its, n.path])
 	n["linked_fields"] = fields
 	return out
 
@@ -4604,6 +4624,7 @@ func _scenes_code() -> void:
 			_placing = scenes[i].path
 			PurrLowerVehicle.link(self, [info] + info.get("nested", []), scenes[i].path)
 			PurrLowerShape.link(self, [info] + info.get("nested", []), scenes[i].path)
+			PurrLowerCarried.settle(info.get("nested", []), info.merged({"path": "."}, true), moves, _classes_on, _linked)
 			_on_a_body(info, scenes[i].path)
 			_check_unresolved_links(info, scenes[i].path)
 			for under in info.get("nested", []):
@@ -4639,7 +4660,7 @@ func _scenes_code() -> void:
 			if not nest.is_empty():
 				nests.append("    void Nest%d(Entity root, %s value, %s, bool owned, PlayerID owner)\n    {\n%s\n    }" % [i, cls,
 					place, "\n".join(nest)])
-				if not info.get("body", {}).is_empty() and info.nested.any(func(n): return n.get("parent", "") == "."):
+				if not info.get("body", {}).is_empty() and PurrLowerCarried.any_under_root(info.nested):
 					# A body a simulated node is nested under: its Transform follows it (Godot_FollowBody)
 					parts.insert(1, _carried_at(info, "position", "rotation"))
 					owned.insert(1, parts[1])
@@ -4698,7 +4719,7 @@ func _nest(i: int, info: Dictionary, scene_comps: Array = []) -> Array:
 			if _still(n):
 				return part.call(-1)   # not shown; it goes with the root (Godot_PartsGo)
 			at[n.path] = shown.size()
-			shown.append(_scaled({"path": n.path, "class": n.get("class", ""), "parent": at.get(n.get("parent", ""), -1)}, n))
+			shown.append(_scaled({"path": n.path, "class": n.get("class", ""), "parent": at.get(PurrLowerCarried.up(n), -1)}, n))
 			return part.call(shown.size() - 1),
 		"shape_of": func(shape: String) -> String:
 			if shape == "":

@@ -30,6 +30,7 @@ static func describe(root: Node, node: Node2D, simulated: Dictionary) -> Diction
 		if layers.is_empty():
 			return {}
 		d["body"] = layers[0]
+		d["carried"] = PurrLowerCarried.above(root, node, simulated, layers[0])
 		var more := []
 		for i in range(1, layers.size()):
 			var m := d.duplicate()
@@ -42,6 +43,7 @@ static func describe(root: Node, node: Node2D, simulated: Dictionary) -> Diction
 	if cls == "" and body.get("type", "") in ["", "Area"]:
 		return {}
 	d["body"] = body
+	d["carried"] = PurrLowerCarried.above(root, node, simulated, body)
 	if cls != "" and body.is_empty():
 		d["parent"] = _build().simulated_above(root, node, simulated)
 	return d

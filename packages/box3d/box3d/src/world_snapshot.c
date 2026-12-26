@@ -2649,7 +2649,7 @@ void b3SnapNoteOp( b3World* world, int op )
 		case b3_recOpBodyEnable:
 		// A shape's settings, in the shape and its material array: said in each setter, with what a filter
 		// or a sphere or capsule written over it destroys and makes again of its contacts and its proxy
-		// (b3ResetProxy). A hull is recorded by hand, and says so itself (b3Shape_SetHull).
+		// (b3ResetProxy). A hull and a mesh are recorded by hand, and say so themselves (b3Shape_SetHull).
 		case b3_recOpShapeSetDensity:
 		case b3_recOpShapeSetFriction:
 		case b3_recOpShapeSetRestitution:

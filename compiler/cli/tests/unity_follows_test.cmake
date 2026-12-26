@@ -12,6 +12,8 @@
 #   alone, a board turned under one that's then flipped, a man with a CharacterController; and in 2D a crate, a disc, a pill
 #   and an edge. Each collider is as large as Unity has it (measured in 6000.0), is as good as gone at no size, and is its
 #   own size again after. A crate that moves keeps its mass, in 3D and in 2D.
+# - A puff whose prefab is saved with no size, which its own code gives it once it's spawned.
+# - A one-way shelf turned over on its raft lets down what falls on it; one left as it was holds it.
 #
 #   cmake -DDOTNET=<dotnet> -DPURR=<an installation's purr> -DSOURCE=<repository> -DWORK=<scratch folder> -P unity_follows_test.cmake
 
@@ -37,6 +39,9 @@ set(RUNNER 7e570000000000000000000000000004)
 set(RINK 7e570000000000000000000000000005)
 set(SPAWNED 7e570000000000000000000000000006)
 set(GROWER 7e570000000000000000000000000007)
+set(PUFF 7e570000000000000000000000000008)
+set(PUFFED 7e570000000000000000000000000009)
+set(RAFT 7e57000000000000000000000000000a)
 
 # The blade is half a meter by two, long along its z: turned a quarter, along the skater's x
 script(Skater ${SKATER} "public class Skater : SimulatedIdentity
@@ -73,6 +78,7 @@ script(Lever ${LEVER} "public class Lever : SimulatedIdentity
 {
     public Transform wall;
     public Skater prefab;
+    public Puff puff;
     public int ticks;
 
     [Simulate]
@@ -84,11 +90,44 @@ script(Lever ${LEVER} "public class Lever : SimulatedIdentity
             var made = Instantiate(prefab, new Vector3(-40, 0, 0), Quaternion.identity);
             made.transform.localScale = new Vector3(2, 2, 2);
             made.scale = 2;
+            Instantiate(puff, new Vector3(-80, 0, 0), Quaternion.identity);
         }
+        if (ticks == 4 || ticks == 60)
+            Debug.Log($\"puff at {ticks}: {Physics.Raycast(new Vector3(-79.1f, 5, 0), Vector3.down, 10f)}\");
         if (ticks == 10)
             wall.position = new Vector3(20, 0, 5);
         if (ticks == 60)
             Debug.Log($\"wall: is {Physics.Raycast(new Vector3(20, 5, 5), Vector3.down, 10f)} was {Physics.Raycast(new Vector3(20, 5, 0), Vector3.down, 10f)}\");
+    }
+}
+")
+script(Puff ${PUFF} "public class Puff : SimulatedIdentity
+{
+    public int ticks;
+
+    [Simulate]
+    void Grow()
+    {
+        ticks += 1;
+        if (ticks == 10)
+            transform.localScale = new Vector3(2, 2, 2);
+    }
+}
+")
+script(Raft ${RAFT} "public class Raft : SimulatedIdentity
+{
+    public Transform shelf;
+    public PurrRigidbody2D dropped, held;
+    public int ticks;
+
+    [Simulate]
+    void Turn()
+    {
+        ticks += 1;
+        if (ticks == 2)
+            shelf.localRotation = Quaternion.Euler(0, 0, 180);
+        if (ticks == 80)
+            Debug.Log($\"shelves: dropped {dropped.position.y < -1f} held {held.position.y > 0.4f}\");
     }
 }
 ")
@@ -226,6 +265,7 @@ script(Grower ${GROWER} "public class Grower : SimulatedIdentity
 # An object of a scene or a prefab, added to `yaml`: its Transform's fileID is its own and one more, its components'
 # from there on, each its class number and its text with its GameObject's line left out
 set(turn "{x: 0, y: 0, z: 0, w: 1}")
+set(size "{x: 1, y: 1, z: 1}")
 function(object id name parent position kids)
     set(text "--- !u!1 &${id}\nGameObject:\n  m_Component:\n")
     math(EXPR transform "${id} + 1")
@@ -241,7 +281,7 @@ function(object id name parent position kids)
     endforeach()
     string(APPEND text "  m_Layer: 0\n  m_Name: ${name}\n  m_TagString: Untagged\n  m_IsActive: 1\n--- !u!4 &${transform}\nTransform:\n"
         "  m_GameObject: {fileID: ${id}}\n  m_LocalRotation: ${turn}\n  m_LocalPosition: ${position}\n"
-        "  m_LocalScale: {x: 1, y: 1, z: 1}\n  m_Children:")
+        "  m_LocalScale: ${size}\n  m_Children:")
     if(kids)
         foreach(kid IN LISTS kids)
             math(EXPR kid "${kid} + 1")
@@ -272,8 +312,16 @@ object(1000 Skater 0 "{x: 0, y: 0, z: 0}" "1100" "${BODY}" "${TWIN}${SKATER}, ty
 object(1100 Blade 1000 "{x: 0, y: 0, z: 1}" "" "${BLADE}")
 file(WRITE "${PROJECT}/Assets/Skater.prefab" "${yaml}")
 file(WRITE "${PROJECT}/Assets/Skater.prefab.meta" "fileFormatVersion: 2\nguid: ${SPAWNED}\n")
+set(skater "${yaml}")
+set(yaml "%YAML 1.1\n%TAG !u! tag:unity3d.com,2011:\n")
+set(size "{x: 0, y: 0, z: 0}")
+object(1000 Puff 0 "{x: 0, y: 0, z: 0}" "" "${BODY}" "${TWIN}${PUFF}, type: 3}\n" "${CUBE}")
+set(size "{x: 1, y: 1, z: 1}")
+file(WRITE "${PROJECT}/Assets/Puff.prefab" "${yaml}")
+file(WRITE "${PROJECT}/Assets/Puff.prefab.meta" "fileFormatVersion: 2\nguid: ${PUFFED}\n")
+set(yaml "${skater}")
 
-object(2000 Lever 0 "{x: 0, y: 0, z: 40}" "" "${TWIN}${LEVER}, type: 3}\n  wall: {fileID: 2101}\n  prefab: {fileID: 1003, guid: ${SPAWNED}, type: 3}\n")
+object(2000 Lever 0 "{x: 0, y: 0, z: 40}" "" "${TWIN}${LEVER}, type: 3}\n  wall: {fileID: 2101}\n  prefab: {fileID: 1003, guid: ${SPAWNED}, type: 3}\n  puff: {fileID: 1003, guid: ${PUFFED}, type: 3}\n")
 object(2100 Wall 0 "{x: 20, y: 0, z: 0}" "" "${CUBE}")
 object(3000 Cart 0 "{x: 0, y: 0, z: -40}" "3100" "${BODY}" "${TWIN}${CART}, type: 3}\n  load: {fileID: 3102}\n" "${CUBE}")
 object(3100 Load 3000 "{x: 0, y: 2, z: 0}" "" "${BODY}" "${CUBE}")
@@ -312,6 +360,25 @@ object(8100 Board 8000 "{x: 1, y: 0, z: 0}" "" "${PLANK}")
 set(turn "{x: 0, y: 0, z: 0, w: 1}")
 object(8200 Pushed 0 "{x: 0, y: 0, z: 300}" "" "${TWIN}f8e2000234d74842ac12187a75f5c70d, type: 3}\n  m_Mass: 2\n  m_UseGravity: 0\n  m_IsKinematic: 0\n  m_LinearDamping: 0\n" "${CUBE}")
 object(8300 Pushed2D 0 "{x: 0, y: 300, z: 0}" "" "${TWIN}82bcb3f7a75f468da94d804f0c34d8e4, type: 3}\n  m_BodyType: 0\n  m_Simulated: 1\n  m_Mass: 2\n  m_GravityScale: 0\n  m_LinearDamping: 0\n" "${FIST}")
+set(SHELF "--- !u!61 &@ID\nBoxCollider2D:\n@OBJECT  m_Enabled: 1\n  m_Density: 1\n  m_IsTrigger: 0\n  m_UsedByEffector: 1\n  m_Offset: {x: 0, y: 0}\n  m_Size: {x: 2, y: 0.5}\n"
+    "--- !u!251 &@ID\nPlatformEffector2D:\n@OBJECT  m_Enabled: 1\n  m_UseColliderMask: 0\n  m_RotationalOffset: 0\n  m_UseOneWay: 1\n  m_UseOneWayGrouping: 0\n  m_SurfaceArc: 180\n")
+foreach(raft IN ITEMS "8400 Raft 200 dropped" "8700 Still 210 held")
+    separate_arguments(raft)
+    list(GET raft 0 id)
+    list(GET raft 1 name)
+    list(GET raft 2 x)
+    list(GET raft 3 ball)
+    math(EXPR shelf "${id} + 100")
+    math(EXPR loose "${id} + 200")
+
+    set(its "${BODY_2D}")
+    if(name STREQUAL "Raft")
+        list(APPEND its "${TWIN}${RAFT}, type: 3}\n  shelf: {fileID: 8501}\n  dropped: {fileID: 8602}\n  held: {fileID: 8902}\n")
+    endif()
+    object(${id} ${name} 0 "{x: ${x}, y: 0, z: 0}" "${shelf}" ${its})
+    object(${shelf} Shelf ${id} "{x: 0, y: 0, z: 0}" "" ${SHELF})
+    object(${loose} Loose 0 "{x: ${x}, y: 1, z: 0}" "" "${TWIN}82bcb3f7a75f468da94d804f0c34d8e4, type: 3}\n  m_BodyType: 0\n  m_Simulated: 1\n  m_Mass: 1\n  m_GravityScale: 1\n  m_LinearDamping: 0\n" "${FIST}")
+endforeach()
 object(9000 Grower 0 "{x: 0, y: 0, z: 0}" "" "${TWIN}${GROWER}, type: 3}\n${fields}  flipped: {fileID: 8001}\n  pushed: {fileID: 8202}\n  pushed2D: {fileID: 8302}\n")
 file(WRITE "${PROJECT}/Assets/Rink.unity" "${yaml}")
 file(WRITE "${PROJECT}/Assets/Rink.unity.meta" "fileFormatVersion: 2\nguid: ${RINK}\n")
@@ -339,6 +406,7 @@ function(play)
 endfunction()
 play()
 foreach(line IN ITEMS "skater 1: is true long true across false was false" "skater 2: is true long true across false was false"
+        "puff at 4: false" "puff at 60: true" "shelves: dropped true held true"
         "wall: is true was false" "load: off false" "fist flipped: is true was false" "fist turned: is true was false"
         "fist offset: is true was false"
         "at 1: crate none none ball 1.50 pill 1.00 none lying 0.50 none"
@@ -369,7 +437,7 @@ endif()
 
 # A game whose code sizes objects and moves none, whose packages have what sizes them alone
 file(REMOVE_RECURSE "${PROJECT}/Assets/Scripts" "${PROJECT}/Library")
-file(REMOVE "${PROJECT}/Assets/Skater.prefab" "${PROJECT}/Assets/Skater.prefab.meta")
+file(REMOVE "${PROJECT}/Assets/Skater.prefab" "${PROJECT}/Assets/Skater.prefab.meta" "${PROJECT}/Assets/Puff.prefab" "${PROJECT}/Assets/Puff.prefab.meta")
 script(Swell ${GROWER} "public class Swell : SimulatedIdentity
 {
     public Transform crate;

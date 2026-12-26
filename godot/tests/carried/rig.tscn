@@ -1,0 +1,242 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://tests/carried/pivot.gd" id="pivot"]
+[ext_resource type="Script" path="res://tests/carried/grower.gd" id="grower"]
+[ext_resource type="Script" path="res://tests/carried/lever.gd" id="lever"]
+[ext_resource type="Script" path="res://tests/carried/rider.gd" id="rider"]
+[ext_resource type="Script" path="res://tests/carried/walker.gd" id="walker"]
+[ext_resource type="Script" path="res://tests/carried/reach.gd" id="reach"]
+[ext_resource type="Script" path="res://tests/carried/prize.gd" id="prize"]
+[ext_resource type="Script" path="res://tests/carried/doomed.gd" id="doomed"]
+[ext_resource type="Script" path="res://tests/carried/rail.gd" id="rail"]
+[ext_resource type="Script" path="res://tests/carried/lift.gd" id="lift"]
+[ext_resource type="PackedScene" path="res://tests/carried/cart.tscn" id="cart"]
+
+[sub_resource type="BoxShape3D" id="box"]
+size = Vector3(1, 1, 1)
+
+[sub_resource type="BoxShape3D" id="deck"]
+size = Vector3(4, 1, 4)
+
+[sub_resource type="BoxShape3D" id="track"]
+size = Vector3(60, 1, 2)
+
+[sub_resource type="SphereShape3D" id="ball"]
+radius = 0.5
+
+[sub_resource type="HeightMapShape3D" id="heights"]
+map_width = 3
+map_depth = 3
+map_data = PackedFloat32Array(0, 0, 0, 0, 0, 0, 0, 0, 0)
+
+[node name="Rig" type="Node3D"]
+
+[node name="Pivot" type="Node3D" parent="."]
+script = ExtResource("pivot")
+
+[node name="Arm" type="Node3D" parent="Pivot"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1, 0, 0)
+
+[node name="Door" type="StaticBody3D" parent="Pivot/Arm"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1, 0, 0)
+
+[node name="Shape" type="CollisionShape3D" parent="Pivot/Arm/Door"]
+shape = SubResource("box")
+
+[node name="Apart" type="StaticBody3D" parent="Pivot"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -2, 0, 0)
+top_level = true
+
+[node name="Shape" type="CollisionShape3D" parent="Pivot/Apart"]
+shape = SubResource("box")
+
+[node name="OnDoor" type="RigidBody3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 2, 1, 0)
+
+[node name="Shape" type="CollisionShape3D" parent="OnDoor"]
+shape = SubResource("ball")
+
+[node name="OverDoor" type="RigidBody3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 4, -2)
+
+[node name="Shape" type="CollisionShape3D" parent="OverDoor"]
+shape = SubResource("ball")
+
+[node name="OnApart" type="RigidBody3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -2, 1, 0)
+
+[node name="Shape" type="CollisionShape3D" parent="OnApart"]
+shape = SubResource("ball")
+
+[node name="Grower" type="Node3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 20)
+script = ExtResource("grower")
+
+[node name="Block" type="StaticBody3D" parent="Grower"]
+transform = Transform3D(1, 0, 0, 0, 0.5, 0, 0, 0, 1, 0, 0, 0)
+
+[node name="Shape" type="CollisionShape3D" parent="Grower/Block"]
+shape = SubResource("box")
+
+[node name="Other" type="CollisionShape3D" parent="Grower/Block"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 3, 0, 0)
+shape = SubResource("box")
+
+[node name="Lift" type="AnimatableBody3D" parent="Grower"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 3)
+
+[node name="Shape" type="CollisionShape3D" parent="Grower/Lift"]
+shape = SubResource("box")
+
+[node name="Field" type="StaticBody3D" parent="Grower"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, -5)
+
+[node name="Shape" type="CollisionShape3D" parent="Grower/Field"]
+shape = SubResource("heights")
+
+[node name="OnBlock" type="RigidBody3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.75, 20)
+
+[node name="Shape" type="CollisionShape3D" parent="OnBlock"]
+shape = SubResource("ball")
+
+[node name="OverOther" type="RigidBody3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 6, 4, 20)
+
+[node name="Shape" type="CollisionShape3D" parent="OverOther"]
+shape = SubResource("ball")
+
+[node name="OverLift" type="RigidBody3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 4, 26)
+
+[node name="Shape" type="CollisionShape3D" parent="OverLift"]
+shape = SubResource("ball")
+
+[node name="Wall" type="StaticBody3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 40)
+
+[node name="Shape" type="CollisionShape3D" parent="Wall"]
+shape = SubResource("box")
+
+[node name="Ground" type="CollisionShape3D" parent="Wall"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 3, 0, 0)
+shape = SubResource("heights")
+
+[node name="Slab" type="AnimatableBody3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 10, 0, 40)
+
+[node name="Shape" type="CollisionShape3D" parent="Slab"]
+shape = SubResource("box")
+
+[node name="Holder" type="Node3D" parent="Slab"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1, 0, 0)
+
+[node name="Side" type="StaticBody3D" parent="Slab/Holder"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 2, 0, 0)
+
+[node name="Shape" type="CollisionShape3D" parent="Slab/Holder/Side"]
+shape = SubResource("box")
+
+[node name="OverWall" type="RigidBody3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 4, 44)
+
+[node name="Shape" type="CollisionShape3D" parent="OverWall"]
+shape = SubResource("ball")
+
+[node name="OverGround" type="RigidBody3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 3, 4, 44)
+
+[node name="Shape" type="CollisionShape3D" parent="OverGround"]
+shape = SubResource("ball")
+
+[node name="OverField" type="RigidBody3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1.7, 4, 10)
+
+[node name="Shape" type="CollisionShape3D" parent="OverField"]
+shape = SubResource("ball")
+
+[node name="OverSide" type="RigidBody3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 13, 4, 44)
+
+[node name="Shape" type="CollisionShape3D" parent="OverSide"]
+shape = SubResource("ball")
+
+[node name="Lever" type="Node3D" parent="." node_paths=PackedStringArray("wall", "slab")]
+script = ExtResource("lever")
+wall = NodePath("../Wall")
+slab = NodePath("../Slab")
+cart = ExtResource("cart")
+
+[node name="Track" type="StaticBody3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -1, 63)
+
+[node name="Shape" type="CollisionShape3D" parent="Track"]
+shape = SubResource("track")
+
+[node name="Pushed" type="RigidBody3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 3, 0, 63)
+
+[node name="Shape" type="CollisionShape3D" parent="Pushed"]
+shape = SubResource("ball")
+
+[node name="Rider" type="CharacterBody3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1, 6, 55)
+script = ExtResource("rider")
+
+[node name="Shape" type="CollisionShape3D" parent="Rider"]
+shape = SubResource("box")
+
+[node name="Walker" type="CharacterBody3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 80)
+script = ExtResource("walker")
+
+[node name="Shape" type="CollisionShape3D" parent="Walker"]
+shape = SubResource("ball")
+
+[node name="Reach" type="Area3D" parent="Walker"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 2)
+script = ExtResource("reach")
+
+[node name="Shape" type="CollisionShape3D" parent="Walker/Reach"]
+shape = SubResource("box")
+
+[node name="Prize" type="RigidBody3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 5, 0, 82)
+gravity_scale = 0.0
+script = ExtResource("prize")
+
+[node name="Shape" type="CollisionShape3D" parent="Prize"]
+shape = SubResource("ball")
+
+[node name="Doomed" type="Node3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, -20)
+script = ExtResource("doomed")
+
+[node name="Shelf" type="StaticBody3D" parent="Doomed"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1, 0, 0)
+
+[node name="Shape" type="CollisionShape3D" parent="Doomed/Shelf"]
+shape = SubResource("box")
+
+[node name="OnShelf" type="RigidBody3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1, 1, -20)
+
+[node name="Shape" type="CollisionShape3D" parent="OnShelf"]
+shape = SubResource("ball")
+
+[node name="Rail" type="Node3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, -40)
+script = ExtResource("rail")
+
+[node name="Riser" type="AnimatableBody3D" parent="Rail"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0)
+script = ExtResource("lift")
+
+[node name="Shape" type="CollisionShape3D" parent="Rail/Riser"]
+shape = SubResource("deck")
+
+[node name="OnRiser" type="RigidBody3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1, -40)
+
+[node name="Shape" type="CollisionShape3D" parent="OnRiser"]
+shape = SubResource("box")

@@ -30,3 +30,5 @@ PCS0300 `ulong` >> Use `long`
 PGC0003 PackedScene field directly >> each branch >> `var node = Scene.Instantiate<T>();` >> `AddSibling(node);` >> `AddChild(node);`
 PCS0506 `Position` is the match's, and `_Process`, which runs on this machine only, can't change it >> move a child node of `this`
 PCS0506 `LinearVelocity` is the match's >> [Simulate], [On<T>] or [Command]
+PGC0003 `Scale` of a physics body >> give it a collision shape of each size
+PGC0003 `Scale` of a physics body >> put it under a SimulatedIdentity and scale that

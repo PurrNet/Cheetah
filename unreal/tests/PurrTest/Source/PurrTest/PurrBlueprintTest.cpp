@@ -83,6 +83,7 @@
 #include "runs/Counter.h"
 #include "physics/Crate.h"
 #include "rescale/Block.h"
+#include "resize/Swell.h"
 #include "rewind/Marksman.h"
 #include "parts/Parts.h"
 #include "streams/Streamer.h"
@@ -101,6 +102,7 @@
 #include "trees/Sentinels.h"
 #include "GameFramework/WorldSettings.h"
 #include "Components/BoxComponent.h"
+#include "PhysicalMaterials/PhysicalMaterial.h"
 #include "Components/CapsuleComponent.h"
 #include "Components/SphereComponent.h"
 #include "Engine/SimpleConstructionScript.h"
@@ -2059,6 +2061,46 @@ static void CheckRescale(UPurrMatch* Match, UWorld* World)
 	Floor->Destroy();
 }
 
+// An Actor of a level, and one that code spawns, given another scale in the match (compiler/unreal/tests/resize): each of its
+// boxes is as large from then on, and what's on it is up there, until it's of no size and that falls
+static void CheckResize(UPurrMatch* Match, UWorld* World)
+{
+	AStaticMeshActor* Floor = World->SpawnActor<AStaticMeshActor>(FVector(0, 0, -50), FRotator::ZeroRotator);
+	Floor->SetMobility(EComponentMobility::Movable);
+	Floor->GetStaticMeshComponent()->SetStaticMesh(LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cube.Cube")));
+	Floor->SetActorScale3D(FVector(40, 40, 1));
+	ASwell* Swell = World->SpawnActor<ASwell>(FVector(0, 0, 50), FRotator::ZeroRotator);
+	Swell->Grows = FVector(3, 2, 2);
+	AFeather* On = World->SpawnActor<AFeather>(FVector(0, 0, 130), FRotator::ZeroRotator), *Beside = World->SpawnActor<AFeather>(FVector(600, 0, 780), FRotator::ZeroRotator);
+	UPhysicalMaterial* Still = NewObject<UPhysicalMaterial>(); // Nothing bounces, so each is at rest when it's read
+	Still->Restitution = 0;
+	for (AActor* One : TArray<AActor*>{ Swell, On, Beside, Floor })
+	{
+		One->ForEachComponent<UPrimitiveComponent>(false, [&](UPrimitiveComponent* Its) { Its->SetPhysMaterialOverride(Still); });
+	}
+	Check(FPurrBuild::Build(World) && Match->Start(FString()), TEXT("a level whose code gives an Actor another scale builds"));
+	auto Until = [&](int32 Ticks)
+	{
+		for (int32 Frame = 0; Frame < 600 && On->Ticks < Ticks; Frame++)
+		{
+			Match->Advance(1 / 60.0f);
+		}
+		UE_LOG(LogTemp, Display, TEXT("PURR_TEST      at scale %s, what's on it at %f and beside it at %f"), *Swell->GetActorScale3D().ToString(), On->GetActorLocation().Z, Beside->GetActorLocation().Z);
+	};
+	Until(29);
+	Check(FMath::IsNearlyEqual(On->GetActorLocation().Z, 120.0, 1.0), TEXT("a box stands on one of a meter"));
+	Until(85);
+	Check(FMath::IsNearlyEqual(On->GetActorLocation().Z, 170.0, 1.0) && FMath::IsNearlyEqual(Beside->GetActorLocation().Z, 170.0, 1.0) && Swell->GetActorScale3D().Equals(FVector(3, 2, 2), 0.001),
+		TEXT("on twice that once code has made it so, and on its second box where that is then"));
+	Until(130);
+	Check(FMath::IsNearlyEqual(Beside->GetActorLocation().Z, 20.0, 1.0), TEXT("and falls where it's of no size"));
+	Match->Stop();
+	for (AActor* One : TArray<AActor*>{ Swell, On, Beside, Floor })
+	{
+		One->Destroy();
+	}
+}
+
 // A level's Landscape is the match's ground: a crate stands on it where it's raised and where it isn't, and falls through
 // where it's painted a hole. Its components are one field
 static void CheckLand(UPurrMatch* Match, UWorld* World)
@@ -3914,6 +3956,7 @@ static void CheckAlso(UGameInstance* Game, UPurrMatch* Match, UWorld* World, con
 		{ TEXT("Visibility"), [&] { CheckVisibility(Match, World); } },
 		{ TEXT("Cameras"), [&] { CheckCameras(Game, Match, World); } },
 		{ TEXT("Rescale"), [&] { CheckRescale(Match, World); } },
+		{ TEXT("Resize"), [&] { CheckResize(Match, World); } },
 		{ TEXT("Wheels"), [&] { CheckWheels(Match, World); } },
 		{ TEXT("OpenLevel"), [&] { CheckOpenLevel(World); } },
 		{ TEXT("ServerAuth"), [&] { CheckServerAuth(Match, World); } },

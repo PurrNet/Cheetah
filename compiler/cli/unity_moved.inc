@@ -86,6 +86,16 @@ static bool part_moves(const node *n, const node *body)
     return resizes(n);
 }
 
+// Whether the animator's object of the bone a collider of `n`'s is on may go on that collider's body, or be sized
+static bool bone_goes(const node *n)
+{
+    const node *a, *b, *body = physics_body(n);
+    const owned *ao;
+    anim_pair *x;
+    int bone;
+    return anim_follows(n, body, &a, &ao, &x, &bone, &b) && (resizes(a) || part_moves(a, body));
+}
+
 // Whether scenery may be moved or sized: its object, or one above it, by code or by a body of its own
 static bool scenery_moves(const node *n)
 {
@@ -96,6 +106,14 @@ static bool scenery_moves(const node *n)
     return resizes(n);
 }
 
+// An object's place under its parent, its scale as its colliders are sized by it
+static trs part_trs(const node *n)
+{
+    trs t = trs_of(n);
+    for (int i = 0; i < 3; i++) t.scale[i] = physics_own_scale(n, i);
+    return t;
+}
+
 // A point of `n`'s object in the object of `body`, above it, as the entities' Transforms between the two have it (each
 // written as placement_under has it), and `turn` how it's turned there: what the package's Under works out
 static void part_under(const node *n, const node *body, double v[3], double turn[4])
@@ -104,8 +122,8 @@ static void part_under(const node *n, const node *body, double v[3], double turn
     memcpy(turn, none, sizeof none);
     for (const node *at = n; at && at != body;) {
         const node *above = moved_above(at, body);
-        trs t = trs_of(at);
-        for (const node *up = at->parent; up && up != above; up = up->parent) t = compose(trs_of(up), t);
+        trs t = part_trs(at);
+        for (const node *up = at->parent; up && up != above; up = up->parent) t = compose(part_trs(up), t);
         double scaled[3], turned[3];
         for (int i = 0; i < 3; i++) scaled[i] = t.scale[i] * v[i];
         rotate(t.rot, scaled, turned);
@@ -122,7 +140,7 @@ static void part_sized(const node *body, double v[3])
 {
     double turned[4] = {0, 0, 0, 1}, back[4], out[3];
     for (const node *at = body; at; at = at->parent) {
-        for (int i = 0; i < 3; i++) out[i] = at->scale[i] * v[i];
+        for (int i = 0; i < 3; i++) out[i] = physics_own_scale(at, i) * v[i];
         rotate(at->rot, out, v);
         anim_mul(at->rot, turned, turned);
     }

@@ -121,7 +121,7 @@ Mass** weighs what its colliders do at their new size.
 
 A `transform.position` or `transform.rotation` written in simulated code on a `PurrRigidbody2D`'s object puts the body
 there at the next step, its speed kept, as Unity's does; in a tick that also sets `rb.position` or `rb.rotation`, those
-win. A one-way platform's way up doesn't follow a child object that turns on its body yet.
+win.
 
 **Not carried yet, and said as a warning of the object when the game is built** (the rest of the game still builds
 and plays):

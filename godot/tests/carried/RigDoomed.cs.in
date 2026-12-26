@@ -1,0 +1,16 @@
+using Godot;
+using PurrNet.Cheetah;
+
+// doomed.gd in C#: stands still until it's freed, and what's under it
+public partial class RigDoomed : SimulatedIdentity
+{
+    public int Ticks;
+
+    [Simulate]
+    void Step()
+    {
+        Ticks++;
+        if (Ticks == 30)
+            QueueFree();
+    }
+}

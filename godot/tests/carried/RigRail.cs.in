@@ -1,0 +1,15 @@
+using Godot;
+using PurrNet.Cheetah;
+
+// rail.gd in C#: goes along every tick, with the lift under it that has a script of its own
+public partial class RigRail : SimulatedIdentity
+{
+    public int Ticks;
+
+    [Simulate]
+    void Step()
+    {
+        Ticks++;
+        Position += new Vector3(2, 0, 0) * Match.DeltaTime;
+    }
+}

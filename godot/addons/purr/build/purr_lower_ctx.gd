@@ -2782,7 +2782,7 @@ func _transform(id: String, e: Dictionary, target: bool) -> Array:
 		needs.xf = maxi(needs.xf, 1)
 		return _angles(id, "body.rotation" if body_class else "transform.localRotation", body_class, info.get("base", "") == "SimulatedIdentity2D")
 	if id in ["transform", "global_transform", "basis", "scale"]:
-		err(e, "PGD0015", "Use position or quaternion instead of `%s`.%s" % [id, " Resize the collision shapes to scale a body." if body_class and id == "scale" else ""])
+		err(e, "PGD0015", "Use position or quaternion instead of `%s`.%s" % [id, PurrLowerCarried.scaled_how(info.base) if body_class and id == "scale" else ""])
 		return ["", ""]
 	return []
 
@@ -2806,7 +2806,7 @@ func _transform_2d(id: String, e: Dictionary, target: bool) -> Array:
 		needs.xf = 2 if target else maxi(needs.xf, 1)
 		return map[id]
 	if id in ["rotation_degrees", "global_rotation_degrees", "transform", "global_transform", "scale", "global_scale", "skew"]:
-		err(e, "PGD0015", "Use position or rotation (radians) instead of `%s`.%s" % [id, " Resize the collision shapes to scale a body." if "scale" in id else ""])
+		err(e, "PGD0015", "Use position or rotation (radians) instead of `%s`.%s" % [id, PurrLowerCarried.scaled_how(info.base) if "scale" in id else ""])
 		return ["", ""]
 	return []
 

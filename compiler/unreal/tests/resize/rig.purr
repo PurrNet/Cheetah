@@ -1,0 +1,49 @@
+// What the editor writes of a level whose code gives Actors another scale in the match (PurrBuild.cpp, PurrBodies.cpp): what
+// each one's shapes were sized by (Box3D.FollowsScale), and each of its Parts'
+prefab Class_AToy
+{
+    ASimulatedActor; AToy { Wheel = PurrWheel0 };
+    Box3D.Body { type = Box3D.BodyType.Dynamic, mass = 1000 }; Box3D.Target;
+    Box3D.CollisionFilter { category = 2, mask = 4294967279 }; Box3D.Box { size = float3(400, 180, 20), density = 0.001 };
+    Box3D.FollowsScale { scale = float3(1, 1, 1), unreal = true }; Transform { localScale = float3(1, 1, 1) };
+    entity PurrWheel0 { Box3D.Part { of = this.root }; Box3D.Wheel { center = float3(130, -80, -15), rotation = quaternion(0.5, 0.5, 0.5, 0.5), radius = 35, mass = 20, dampingRate = 2500, suspensionDistance = 25, forceAppPointDistance = 0, spring = 35000, damper = 4500, targetPosition = 0.4, substepSpeed = 500, category = 2, mask = 3, enabled = true, expansionLimited = false }; UPurrWheelComponent { Which = 1, Turn = quaternion(0, 0, 0, 1), Scale = 1, Size = float3(1, 1, 1) }; }
+    entity PurrWheel1 { Box3D.Part { of = this.root }; Box3D.Wheel { center = float3(130, 80, -15), rotation = quaternion(0.5, 0.5, 0.5, 0.5), radius = 35, mass = 20, dampingRate = 2500, suspensionDistance = 25, forceAppPointDistance = 0, spring = 35000, damper = 4500, targetPosition = 0.4, substepSpeed = 500, category = 2, mask = 3, enabled = true, expansionLimited = false }; UPurrWheelComponent { Which = 2, Turn = quaternion(0, 0, 0, 1), Scale = 1, Size = float3(1, 1, 1) }; }
+    entity PurrWheel2 { Box3D.Part { of = this.root }; Box3D.Wheel { center = float3(-130, -80, -15), rotation = quaternion(0.5, 0.5, 0.5, 0.5), radius = 35, mass = 20, dampingRate = 2500, suspensionDistance = 25, forceAppPointDistance = 0, spring = 35000, damper = 4500, targetPosition = 0.4, substepSpeed = 500, category = 2, mask = 3, enabled = true, expansionLimited = false }; UPurrWheelComponent { Which = 3, Turn = quaternion(0, 0, 0, 1), Scale = 1, Size = float3(1, 1, 1) }; }
+    entity PurrWheel3 { Box3D.Part { of = this.root }; Box3D.Wheel { center = float3(-130, 80, -15), rotation = quaternion(0.5, 0.5, 0.5, 0.5), radius = 35, mass = 20, dampingRate = 2500, suspensionDistance = 25, forceAppPointDistance = 0, spring = 35000, damper = 4500, targetPosition = 0.4, substepSpeed = 500, category = 2, mask = 3, enabled = true, expansionLimited = false }; UPurrWheelComponent { Which = 4, Turn = quaternion(0, 0, 0, 1), Scale = 1, Size = float3(1, 1, 1) }; }
+}
+
+event(EarlySpawned) Rig(with Main)
+{
+    Spawn(Box3D.Body { type = Box3D.BodyType.Static, position = float3(0, 0, -50) }, Box3D.Box { size = float3(20000, 20000, 100), density = 0.001 },
+        Box3D.CollisionFilter { category = 1, mask = 0xFFFFFFEF });
+    // 1: three times as long, and twice as wide and as high. 2: its second box, beside the first. 3: a ball, by the shortest of its sides alone. 4: a mesh's
+    // triangles, a meter of them, near the edge they then have. 5: another block, on the first
+    Entity first = Spawn(ASimulatedActor, ASwell { Grows = float3(3, 2, 2) }, Transform { localPosition = float3(0, 0, 50) }, Box3D.Body { type = Box3D.BodyType.Kinematic }, Box3D.Target,
+        Box3D.Box { size = float3(100, 100, 100), density = 0.001 }, Box3D.CollisionFilter { category = 2, mask = 4294967279 }, Box3D.FollowsScale { scale = float3(1, 1, 1), unreal = true }, PurrParts { Which = 0 });
+    Spawn(ASimulatedActor, AFeather { On = 1 }, Transform { localPosition = float3(45, 0, 130) }, Box3D.Body { type = Box3D.BodyType.Dynamic }, Box3D.Target,
+        Box3D.Box { size = float3(40, 40, 40), density = 0.001 }, Box3D.CollisionFilter { category = 2, mask = 4294967279 }, Box3D.BodySettings { lockPositionX = true, lockPositionY = true, lockRotationX = true, lockRotationY = true, lockRotationZ = true }, Box3D.FollowsScale { scale = float3(1, 1, 1), unreal = true });
+    Spawn(ASimulatedActor, AFeather { On = 2 }, Transform { localPosition = float3(740, 0, 780) }, Box3D.Body { type = Box3D.BodyType.Dynamic }, Box3D.Target,
+        Box3D.Box { size = float3(40, 40, 40), density = 0.001 }, Box3D.CollisionFilter { category = 2, mask = 4294967279 }, Box3D.BodySettings { lockPositionX = true, lockPositionY = true, lockRotationX = true, lockRotationY = true, lockRotationZ = true }, Box3D.FollowsScale { scale = float3(1, 1, 1), unreal = true });
+    Spawn(ASimulatedActor, ASwell { Grows = float3(1, 2, 3) }, Transform { localPosition = float3(1000, 0, 50) }, Box3D.Body { type = Box3D.BodyType.Kinematic }, Box3D.Target,
+        Box3D.Sphere { radius = 50, density = 0.001 }, Box3D.CollisionFilter { category = 2, mask = 4294967279 }, Box3D.FollowsScale { scale = float3(1, 1, 1), unreal = true });
+    Spawn(ASimulatedActor, AFeather { On = 3 }, Transform { localPosition = float3(1000, 0, 130) }, Box3D.Body { type = Box3D.BodyType.Dynamic }, Box3D.Target,
+        Box3D.Box { size = float3(40, 40, 40), density = 0.001 }, Box3D.CollisionFilter { category = 2, mask = 4294967279 }, Box3D.BodySettings { lockPositionX = true, lockPositionY = true, lockRotationX = true, lockRotationY = true, lockRotationZ = true }, Box3D.FollowsScale { scale = float3(1, 1, 1), unreal = true });
+    Spawn(ASimulatedActor, ASwell { Grows = float3(3, 3, 3) }, Transform { localPosition = float3(2000, 0, 50) }, Box3D.Body { type = Box3D.BodyType.Static }, Box3D.Target,
+        Box3D.MeshCollider { vertices = [float3(-50, -50, 0), float3(50, -50, 0), float3(50, 50, 0), float3(-50, 50, 0)], indices = [0, 1, 2, 0, 2, 3], friction = 0.7 }, Box3D.CollisionFilter { category = 2, mask = 4294967279 }, Box3D.FollowsScale { scale = float3(1, 1, 1), unreal = true });
+    Spawn(ASimulatedActor, AFeather { On = 4 }, Transform { localPosition = float3(2140, 0, 500) }, Box3D.Body { type = Box3D.BodyType.Dynamic }, Box3D.Target,
+        Box3D.Box { size = float3(40, 40, 40), density = 0.001 }, Box3D.CollisionFilter { category = 2, mask = 4294967279 }, Box3D.BodySettings { lockPositionX = true, lockPositionY = true, lockRotationX = true, lockRotationY = true, lockRotationZ = true }, Box3D.FollowsScale { scale = float3(1, 1, 1), unreal = true });
+    Spawn(ASimulatedActor, ABonnet { On = first }, Transform { localPosition = float3(0, 600, 0) }, Box3D.Body { type = Box3D.BodyType.Kinematic }, Box3D.Target,
+        Box3D.Box { size = float3(100, 100, 100), density = 0.001 }, Box3D.CollisionFilter { category = 2, mask = 4294967279 }, Box3D.FollowsScale { scale = float3(1, 1, 1), unreal = true });
+    Spawn(ASimulatedActor, AFeather { On = 5 }, Transform { localPosition = float3(140, 1200, 780) }, Box3D.Body { type = Box3D.BodyType.Dynamic }, Box3D.Target,
+        Box3D.Box { size = float3(40, 40, 40), density = 0.001 }, Box3D.CollisionFilter { category = 2, mask = 4294967279 }, Box3D.BodySettings { lockPositionX = true, lockPositionY = true, lockRotationX = true, lockRotationY = true, lockRotationZ = true }, Box3D.FollowsScale { scale = float3(1, 1, 1), unreal = true });
+    Spawn(Class_AToy, Transform { localPosition = float3(4000, 0, 82) });
+}
+
+component PurrParts { int Which; }
+event(EarlySpawned) PurrAddParts(PurrParts parts)
+{
+    if (parts.Which == 0)
+    {
+        Spawn(Box3D.Part { of = this }, Box3D.Box { size = float3(100, 100, 100), offset = float3(200, 0, 0), density = 0.001 }, Box3D.CollisionFilter { category = 2, mask = 4294967279 }, Box3D.FollowsScale { scale = float3(1, 1, 1), of = this, unreal = true });
+    }
+}

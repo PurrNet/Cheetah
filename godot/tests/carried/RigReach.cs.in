@@ -1,0 +1,13 @@
+using Godot;
+using PurrNet.Cheetah;
+
+// reach.gd in C#: an area under a character, which throws what comes into it
+public partial class RigReach : SimulatedArea3D
+{
+    [On<Events.Touched>]
+    void OnTouched(Events.Touched t)
+    {
+        if (t.Other is RigPrize prize)
+            prize.LinearVelocity = new Vector3(0, 3, 0);
+    }
+}

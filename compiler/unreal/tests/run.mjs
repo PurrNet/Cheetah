@@ -156,8 +156,8 @@ async function lower(name) {
         // (a crate says its walker's, and is another)
         const crate = (line) => / has a crate /.test(line);
         if (["walks", "timers", "lifespans"].includes(name)) said.sort((a, b) => (a ? parseInt(a) : Infinity) - (b ? parseInt(b) : Infinity) || crate(a) - crate(b));
-        // ...and channels, collision-enabled, joints, constraints, rescale and tick-order by the name or the place each says first
-        const of = { channels: /^\w+/, "collision-enabled": /^\w+/, joints: /^\w+/, constraints: /^\w+/, rescale: /^.*/, "tick-order": /^(the dancer)?/ }[name];
+        // ...and channels, collision-enabled, joints, constraints, rescale, resize and tick-order by the name or the place each says first
+        const of = { channels: /^\w+/, "collision-enabled": /^\w+/, joints: /^\w+/, constraints: /^\w+/, rescale: /^.*/, resize: /^.*/, "tick-order": /^(the dancer)?/ }[name];
         if (of) said.sort((a, b) => (!a - !b) || (of.exec(a) ?? [""])[0].localeCompare((of.exec(b) ?? [""])[0], "en"));
         const logged = said.join("\n");
         if (!logged.trim()) return fail(name, `  it logged nothing\n${played.said}`);

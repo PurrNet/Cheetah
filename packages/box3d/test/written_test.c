@@ -105,7 +105,7 @@ PURR_TEST(box3d_written_lists_do_as_made_ones)
     PURR_CHECK(lists_of_the_pack(&w, &all) == 5);
     PURR_CHECK(look(&w).met == 1);
     printf("  its world's hash: %016llx\n", (unsigned long long)purr_world_hash(&w));
-    PURR_CHECK(purr_world_hash(&w) == UINT64_C(0x2791a4906286a1ab)); // On a desktop and in a browser
+    PURR_CHECK(purr_world_hash(&w) == UINT64_C(0x7c28e26f1960d76f)); // On a desktop and in a browser
     purr_world_free(&joined);
     purr_world_free(&w);
 }

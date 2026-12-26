@@ -3,7 +3,8 @@
 void AStroller::Aim()
 {
 	const int64 Now = Match::Tick();
-	if (Now != 12 && Now != 50 && Now != 90) return;
+	if (Now == 100) SetActorScale3D(FVector(2)); // Its hand is as much larger, and as much farther from where it is
+	if (Now != 12 && Now != 50 && Now != 90 && Now != 120) return;
 	FHitResult Hit;
 	const FVector Hand = Animator->GetSocketLocation(TEXT("hand_r"));
 	if (Match::LineTrace(Hit, Hand + FVector(0, 0, 300), Hand)) // Its shape of the last tick, which the step ahead moves

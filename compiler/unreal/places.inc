@@ -14,6 +14,13 @@ static void attaches(lowering *l)
     l->attaches = l->uses_rotation = true;
 }
 
+// Code gives an Actor of the match another scale, which its shapes go by (put_wheels_rescale)
+static void resizes(lowering *l)
+{
+    l->grew |= !l->resizes;
+    l->resizes = true;
+}
+
 // `line`, where `$P` is a Transform's place in the level, `$A` the entity `e`'s, whose Transform `at` is as its method has left it
 // so far, and `$W` a World for what asks what's above it. In a match with nothing attached that's its own place, with nothing to ask
 static const char *placed(const lowering *l, const char *line)
@@ -276,6 +283,7 @@ static value attach_call(lowering *l, const expr *call, const value on, const de
     }
     if (!rules_of(l, call->args.items[1], false, rules)) return lost(l);
     attaches(l);
+    if (rules[2] != RULE_WORLD) resizes(l);
     use(l, to.type->of);
     // Its place where it is now is put on the other before the tick's end
     for (int i = l->linked.count - 1; !on.fresh && !all_of(rules, RULE_WORLD) && !all_of(rules, RULE_RELATIVE) && i >= 0; i--) {
@@ -315,6 +323,7 @@ static value detach_call(lowering *l, const expr *call, const char *e, const dec
 {
     int rules[3] = {0};
     if (!takes(l, call, 1, 1) || !rules_of(l, call->args.items[0], true, rules)) return lost(l);
+    if (rules[2] != RULE_WORLD) resizes(l);
     if (!all_of(rules, RULE_WORLD) && !all_of(rules, RULE_RELATIVE)) {
         if (too_late(l, call->at, e, call->a->name, true)) return lost(l);
         put_rules(l, call->at, e, NULL, rules);
@@ -429,6 +438,7 @@ static bool move_call(lowering *l, const expr *call, const str n, const char *e,
     }
     const loc at = call->at;
     const bool own = moves[i].own;
+    if (moves[i].what == SCALE || moves[i].what == WHOLE) resizes(l);
     if (moves[i].what != LOCAL_TURN && too_late(l, at, e, n, !own)) return *v = lost(l), true;
     const char *to = arg(l, call, 0, moves[i].type ? moves[i].type : transform_type(l)), *was = e ? "purrOther" : place(l, true);
     switch (moves[i].what) {

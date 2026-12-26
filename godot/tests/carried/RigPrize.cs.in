@@ -1,0 +1,14 @@
+using Godot;
+using PurrNet.Cheetah;
+
+// prize.gd in C#: a body with no weight, for a reach to meet
+public partial class RigPrize : SimulatedRigidBody3D
+{
+    public int Ticks;
+
+    [Simulate]
+    void Step()
+    {
+        Ticks++;
+    }
+}
