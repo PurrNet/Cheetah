@@ -276,6 +276,12 @@ jobs:
           targets=(purr_cli purrls)
           if [ "$RUNNER_OS" != Windows ]; then targets+=(purr_platform); fi
           cmake --build --preset package --target "${targets[@]}"
+          # A Mac's games are for Intel too, which takes both halves of each library
+          if [ "$RUNNER_OS" = macOS ]; then
+            cmake --preset macos-x86_64 -DPURR_VERSION="$PURR_VERSION"
+            cmake --build --preset macos-x86_64 --target purr_platform
+            sh .github/mac-universal.sh platform/libpurr_platform.a
+          fi
           cmake --preset web-package -DPURR_VERSION="$PURR_VERSION"
           cmake --build --preset web-package --target purr_platform
           if [ "$RUNNER_OS" != Linux ]; then
@@ -299,6 +305,8 @@ jobs:
             done
           fi
           if [ "$RUNNER_OS" = macOS ]; then
+            cmake --build --preset macos-x86_64 --target purr_godot_addon
+            sh .github/mac-universal.sh godot/addons/purr/bin/purr_godot.macos.dylib
             cmake --preset ios-device -DPURR_VERSION="$PURR_VERSION"
             cmake --build --preset ios-device --target purr_godot
             cp build/ios-device/godot/extension/libpurr_godot.ios.arm64.a build/package/godot/addons/purr/bin/
@@ -308,6 +316,10 @@ jobs:
       - name: The Unreal plugin's library
         run: |
           cmake --build --preset package --target purr_unreal
+          if [ "$RUNNER_OS" = macOS ]; then
+            cmake --build --preset macos-x86_64 --target purr_unreal
+            sh .github/mac-universal.sh unreal/native/libpurr_unreal.dylib
+          fi
           mkdir -p build/unreal-library
           find build/package -type f \( -name purr_unreal.dll -o -name libpurr_unreal.so -o -name libpurr_unreal.dylib \) -exec cp {} build/unreal-library/ \;
           ls -l build/unreal-library
@@ -347,6 +359,19 @@ jobs:
           node compiler/cli/tests/linux_test.mjs --purr "$purr"
           "$purr" build build/try --linux --distribution -o build/tried/built-on-${{ matrix.platform }}/game
           PURR_TEST_PACKAGE_VERSION="$PURR_VERSION" node --test --test-name-pattern="^the packaged CLI" tools/install.test.mjs
+          # A Mac's games for both of its CPUs: played here, and by an Intel Mac below
+          if [ "$RUNNER_OS" = macOS ]; then
+            node compiler/cli/tests/mac_universal_test.mjs --purr "$purr" --keep build/mac-games
+            tar -czf build/mac-games.tgz -C build mac-games
+          fi
+      - uses: actions/upload-artifact@v4
+        if: runner.os == 'macOS'
+        with:
+          name: mac-games
+          path: build/mac-games.tgz
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 1
       - uses: actions/upload-artifact@v4
         with:
           name: purr-${{ matrix.platform }}
@@ -427,6 +452,27 @@ jobs:
             sh .github/try-package.sh purr
           fi
 
+  # The games the Mac's package built, on an Intel Mac: supported through the end of 2027 (docs/pages/limits.md), when
+  # GitHub has none any more either
+  intel-mac:
+    name: On an Intel Mac
+    needs: [version, package]
+    if: needs.version.outputs.published == 'true'
+    runs-on: macos-15-intel
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.version.outputs.sha }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - uses: actions/download-artifact@v4
+        with:
+          name: mac-games
+      - run: |
+          tar -xzf mac-games.tgz
+          node compiler/cli/tests/mac_universal_test.mjs --played mac-games
+
   # A phone and a new Mac play the same match as a PC (cmake/cpu_tests.cmake):
   # the tests that pin a simulation's bits, on an ARM Linux machine, which costs
   # a tenth of a Mac's minutes.
@@ -474,7 +520,7 @@ jobs:
 
   release:
     name: Release
-    needs: [version, package, oldest, arm]
+    needs: [version, package, oldest, intel-mac, arm]
     if: needs.version.outputs.published == 'true'
     runs-on: ubuntu-24.04
     env:

@@ -635,5 +635,5 @@ static func _native_library() -> String:
 		return "libpurr_game.so"
 	var beside := OS.get_executable_path().get_base_dir()
 	if OS.has_feature("macos"):
-		beside = beside.get_base_dir().path_join("Frameworks")
+		beside = beside.get_base_dir().path_join("Resources")
 	return beside.path_join("purr/game" + suffix)

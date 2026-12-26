@@ -57,13 +57,13 @@ func _initialize() -> void:
 		elif not ("Export it on a %s machine" % PurrExport.SYSTEMS[other] in said and "Linux" in said):
 			failures.append("%s export from %s should be refused, saying where it's done and what this one does, got: '%s'" % [other, here, said])
 	# A CPU purr builds no game for: the preset's own architecture, refused with the one to pick
-	var ours := "arm64" if here == "macos" else "x86_64"
+	var ours := ["universal", "arm64", "x86_64"] if here == "macos" else ["x86_64"]
 	for cpu in ["universal", "x86_64", "x86_32", "arm64", "arm32"]:
 		var said := PurrExport.refusal(PackedStringArray([here, cpu]))
-		if cpu == ours and said != "":
+		if cpu in ours and said != "":
 			failures.append("%s %s export was unexpectedly refused: %s" % [here, cpu, said])
-		elif cpu != ours and not (cpu in said and "Architecture to %s" % ours in said):
-			failures.append("%s %s export should be refused naming %s, got: '%s'" % [here, cpu, ours, said])
+		elif not cpu in ours and not (cpu in said and "Architecture to %s" % ours[0] in said):
+			failures.append("%s %s export should be refused naming %s, got: '%s'" % [here, cpu, ours[0], said])
 
 	# 2. Android refusals & ABI mapping
 	if PurrExport.refusal(PackedStringArray(["android", "arm64"])) != "":

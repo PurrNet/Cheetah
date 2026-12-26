@@ -1,0 +1,21 @@
+# Every week, universal Mac games on both CPUs: Validate's `mac` suite on dev, with Godot's export and the tests that pin
+# a simulation's bits, which a release's own check on an Intel Mac hasn't (release.yml). Intel Macs are supported through
+# the end of 2027 (docs/pages/limits.md): this goes with them.
+name: Intel Mac
+on:
+  schedule:
+    - cron: '17 4 * * 1'
+
+permissions:
+  actions: write
+
+jobs:
+  validate:
+    name: Ask for it
+    if: github.repository == 'PurrNet/Cheetah'
+    runs-on: ubuntu-24.04
+    steps:
+      - run: gh workflow run validate.yml --ref dev -f ref=dev -f suites=mac
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}

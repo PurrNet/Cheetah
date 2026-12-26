@@ -21,8 +21,8 @@
 # `ios`, the same in a simulator on a Mac, `unreal-editor` on a dedicated Windows machine, and `unreal-linux`
 # or `unreal-linux-smoke` on a larger GitHub-hosted runner.
 #
-# Not every push: the repository is private and the minutes are billed (Linux one, Windows two, macOS ten
-# a minute), and dev is pushed to many times a day.
+# Not every push: dev is pushed to many times a day. GitHub's standard machines are free for a public repository,
+# Macs too; the larger ones are billed.
 name: Validate
 run-name: Validate ${{ inputs.ref }} (${{ inputs.systems }}, ${{ inputs.suites }})
 
@@ -684,6 +684,8 @@ jobs:
             unreal/native/libpurr_unreal.dylib
           cmake --install build/package --prefix "$RUNNER_TEMP/purr" --component purr
           cmake --install build/linux-release --prefix "$RUNNER_TEMP/purr" --component purr_linux
+      - name: Build and play purr's own
+        run: node compiler/cli/tests/mac_universal_test.mjs --purr "$RUNNER_TEMP/purr/bin/purr" --keep "$RUNNER_TEMP/kept/games"
       - name: Godot
         run: |
           from="https://github.com/godotengine/godot/releases/download/$GODOT_VERSION-stable/Godot_v$GODOT_VERSION-stable"
@@ -699,6 +701,56 @@ jobs:
           node godot/tests/export_players.mjs --godot "$RUNNER_TEMP/godot/Godot.app/Contents/MacOS/Godot" \
             --addon build/package/godot/addons/purr --purr "$RUNNER_TEMP/purr/bin/purr" \
             --templates "$RUNNER_TEMP/godot/templates" --work "$RUNNER_TEMP/exports"
+      # LLVM has no release for Intel Macs, so the tests that pin a simulation's bits are built here for one
+      - name: The pinned tests, for Intel
+        run: cmake --build --preset macos-x86_64 --target purr_cpu_tests
+      # In a tar: an artifact keeps no file's permissions
+      - name: What the Intel Mac runs
+        run: |
+          mkdir -p "$RUNNER_TEMP/kept/exports/out/macos"
+          cp "$RUNNER_TEMP/exports/macos.ticks" "$RUNNER_TEMP/kept/exports/"
+          ditto "$RUNNER_TEMP/exports/out/macos/app" "$RUNNER_TEMP/kept/exports/out/macos/app"
+          tar -czf kept.tgz -C "$RUNNER_TEMP" kept
+          tar -czf tests.tgz --exclude '*.o' --exclude '*.a' build/macos-x86_64
+          ls -l kept.tgz tests.tgz
+      - uses: actions/upload-artifact@v4
+        with:
+          name: for-intel
+          path: |
+            kept.tgz
+            tests.tgz
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 1
+
+  # An Intel Mac plays the files the job above made and played: the same match, tick for tick
+  mac-intel:
+    name: Universal Mac games on Intel
+    needs: [plan, mac]
+    runs-on: macos-15-intel
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.plan.outputs.sha }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '^24.22.1'
+          check-latest: true
+      - uses: actions/download-artifact@v4
+        with:
+          name: for-intel
+      - run: |
+          tar -xzf kept.tgz
+          tar -xzf tests.tgz
+      - name: Play purr's own
+        run: node compiler/cli/tests/mac_universal_test.mjs --played kept/games
+      - name: Play Godot's
+        run: node godot/tests/export_players.mjs --played kept/exports
+      - name: The pinned tests
+        run: |
+          ctest --test-dir build/macos-x86_64 --output-on-failure -j "$(sysctl -n hw.ncpu)" --timeout 900 --no-tests=error \
+            -R "$(cat build/macos-x86_64/cpu_tests.txt)"
 
   # Godot and Unreal's engine-independent tests share the Windows toolchain and installed purr.
   windows-frontends:

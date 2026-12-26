@@ -18,7 +18,8 @@ target_compile_options(purr_flags INTERFACE
 # ends by calling itself with another struct into a loop that writes over its argument, and can put that into a caller
 # without a copy: the caller's own struct is then the other one. So purrc wrote an array's C as its element's, and a
 # game's function read what it never was given. purr builds games the same way (compiler/cli/build.c, OWN_CALLS).
-if(PURR_WEB OR (NOT WIN32 AND CMAKE_SYSTEM_PROCESSOR MATCHES "x86_64|AMD64"))
+# (The Intel half of a Mac's libraries is built on Apple silicon, which only CMAKE_OSX_ARCHITECTURES says)
+if(PURR_WEB OR (NOT WIN32 AND "${CMAKE_SYSTEM_PROCESSOR} ${CMAKE_OSX_ARCHITECTURES}" MATCHES "x86_64|AMD64"))
     target_compile_options(purr_flags INTERFACE -fno-optimize-sibling-calls)
 endif()
 

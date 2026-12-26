@@ -11,12 +11,15 @@ refused before Play, at its line, with what to write. This page is for what you 
 |---|---|---|
 | Windows, x64 | Windows | Windows 10 |
 | Linux, x64 | Windows, Linux or macOS | Ubuntu 20.04, Debian 11 (or newer, where your engine's own player asks for it) |
-| macOS, Apple silicon | macOS | macOS 12 |
+| macOS, Apple silicon and Intel | macOS on Apple silicon | macOS 12 |
 | Android, ARM64 and x64 | Windows, Linux or macOS | Android 10 |
 | iOS | Windows, Linux or macOS, then Xcode on a Mac | iOS 15 |
 | Web | Windows, Linux or macOS | Chrome, Edge, Firefox and Safari with WebAssembly threads and SIMD |
 
-- There are no builds for Intel Macs, for Windows or Linux on ARM, or for consoles.
+- A macOS game is one app for Apple silicon and Intel. Intel Macs are supported through the end of 2027, and later only
+  if a release says so. If the game uses native libraries of your own, make each one universal. With an Apple
+  silicon-only library, the game runs only on Apple silicon, and the build warns you.
+- There are no builds for Windows or Linux on ARM, or for consoles.
 - A dedicated server runs on Windows, Linux or macOS.
 - The editor side runs on Windows 10, Ubuntu 20.04 or macOS 14 on Apple silicon, and newer.
 

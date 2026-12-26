@@ -1,4 +1,5 @@
-# Makes the purr package for this machine from the package build trees:
+# Makes the purr package for this machine from the package build trees (on a Mac, once .github/mac-universal.sh gave the
+# native one's libraries their Intel half):
 #
 #   cmake --preset package && cmake --build --preset package
 #   cmake --preset web-package && cmake --build --preset web-package

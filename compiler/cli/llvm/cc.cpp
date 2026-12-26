@@ -4,7 +4,7 @@
 // `purr cc <clang arguments>` works like clang: its driver runs in this
 // process, compiles in it (as clang does by default), and links with lld in it
 // too, instead of running a linker program, but for a Mac's own programs,
-// which Apple's linker links (link_apple). clang's own main isn't in a
+// which Apple's linker links and Apple's lipo joins for two CPUs (run_apple). clang's own main isn't in a
 // library, so this is a small version of it (clang/tools/driver in LLVM).
 
 #include "cc.h"
@@ -35,6 +35,7 @@
 #include "llvm/Support/CrashRecoveryContext.h"
 #include "llvm/Support/ErrorHandling.h"
 #include "llvm/Support/FileSystem.h"
+#include "llvm/Support/Path.h"
 #include "llvm/Support/Process.h"
 #include "llvm/Support/Program.h"
 #include "llvm/Support/Signals.h"
@@ -179,15 +180,18 @@ static int cc1(llvm::ArrayRef<const char *> args, const char *self)
 // clang's driver writes ld64's arguments for it, as it does for lld.
 static const char apple_ld[] = "/usr/bin/ld";
 
-static int link_apple(const llvm::opt::ArgStringList &args)
+// Joins what was made for each CPU into one universal file, for a command line with two -arch.
+static const char apple_lipo[] = "/usr/bin/lipo";
+
+static int run_apple(const char *program, const llvm::opt::ArgStringList &args)
 {
-    std::vector<llvm::StringRef> argv{"ld"};
+    std::vector<llvm::StringRef> argv{llvm::sys::path::filename(program)};
     for (const char *arg : args) argv.push_back(arg);
     std::string error;
     bool failed = false;
-    const int code = llvm::sys::ExecuteAndWait(apple_ld, argv, std::nullopt, {}, 0, 0, &error, &failed);
+    const int code = llvm::sys::ExecuteAndWait(program, argv, std::nullopt, {}, 0, 0, &error, &failed);
     if (failed) {
-        llvm::errs() << "purr: error: Apple's linker (" << apple_ld << ") didn't run: " << error << "\n";
+        llvm::errs() << "purr: error: " << program << " didn't run: " << error << "\n";
         return 1;
     }
     return code;
@@ -197,7 +201,7 @@ static int link_apple(const llvm::opt::ArgStringList &args)
 static int link(const llvm::Triple &triple, const llvm::opt::ArgStringList &args)
 {
 #ifdef __APPLE__
-    if (triple.isOSDarwin() && llvm::sys::fs::can_execute(apple_ld)) return link_apple(args);
+    if (triple.isOSDarwin() && llvm::sys::fs::can_execute(apple_ld)) return run_apple(apple_ld, args);
 #endif
     // lld picks its flavor from the program's name, as the driver would have
     // run it; ld.lld also links MinGW, which the driver asks for with -m.
@@ -261,6 +265,10 @@ static int driver(llvm::SmallVectorImpl<const char *> &args)
             bool failed = false;
             code = job.Execute({}, &error, &failed);
             if (failed) llvm::errs() << "purr: error: " << error << "\n";
+#ifdef __APPLE__
+        } else if (llvm::sys::path::filename(job.getExecutable()) == "lipo") {
+            code = run_apple(apple_lipo, job_args);
+#endif
         } else {
             code = link(triple, job_args);
         }

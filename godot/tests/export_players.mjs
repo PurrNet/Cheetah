@@ -8,7 +8,9 @@
 //       [--linux-library <purr_godot.linux.x86_64.so>]
 //
 // On a Mac the player is a universal app, unpacked and held to its signature, and its ticks are left in
-// <work>/macos.ticks: what an Intel Mac's run of the same app is compared with (validate.yml).
+// <work>/macos.ticks: what an Intel Mac's run of the same app is compared with, given that folder (validate.yml):
+//
+//   node godot/tests/export_players.mjs --played <work>
 //
 // The Linux player needs the addon's Linux library, in the addon's bin, named, or where
 // cmake --build --preset linux-release --target purr_godot builds it, on any system. It's run on Linux, or in a container of the oldest a game of purr's
@@ -25,6 +27,26 @@ const tests = dirname(fileURLToPath(import.meta.url));
 const options = {};
 for (let i = 2; i < process.argv.length; i += 2) options[process.argv[i].replace(/^--/, "")] = process.argv[i + 1];
 const fail = (why) => { console.error(`godot exports: ${why}`); process.exit(1); };
+const ticksOf = (said) => new Map([...said.matchAll(/#tick (\d+) (\S+)/g)].map((m) => [Number(m[1]), m[2]]));
+// The ticks both matches have come to the same world hash
+function same(one, two, what) {
+    const both = [...one.keys()].filter((tick) => two.has(tick));
+    const differs = both.find((tick) => one.get(tick) !== two.get(tick));
+    if (both.length < 100 || differs !== undefined) fail(`${what} differ at tick ${differs} (of ${both.length} both have): ${one.get(differs)} and ${two.get(differs)}`);
+    console.log(`godot exports: ${both.length} ticks have the same world hash in both, the last ${one.get(both.at(-1))}`);
+}
+const macProgram = (at) => {
+    const app = readdirSync(at).find((name) => name.endsWith(".app")) ?? fail(`${at} has no app in it`);
+    const programs = join(at, app, "Contents", "MacOS");
+    return { app: join(at, app), starts: join(programs, readdirSync(programs)[0]) };
+};
+const play = (starts) => spawnSync(starts, ["--headless"], { encoding: "utf8", windowsHide: true, timeout: 90000, env: { ...process.env, PURR_HIDDEN: "1" } });
+if (options.played) {
+    const run = play(macProgram(join(resolve(options.played), "out", "macos", "app")).starts);
+    if (run.status !== 0 || !/#played on/.test(run.stdout)) fail(`the player didn't play on ${process.arch} (${run.status}):\n${run.stdout}${run.stderr}${run.error ?? ""}`);
+    same(ticksOf(readFileSync(join(resolve(options.played), "macos.ticks"), "utf8")), ticksOf(run.stdout), `the other Mac's match and ${process.arch}'s`);
+    process.exit(0);
+}
 for (const needed of ["godot", "addon", "purr", "templates", "work"]) {
     if (!options[needed]) fail(`--${needed} is missing: see the top of godot/tests/export_players.mjs`);
     options[needed] = resolve(options[needed]);
@@ -108,7 +130,7 @@ function unpackedMac(p) {
         if (status !== 0) fail(`the ${p.name} export: ${command} ${args.join(" ")} said (${status}):\n${stdout}${stderr}${error ?? ""}`);
     };
     run("ditto", ["-x", "-k", program(p), at]);
-    const app = join(at, readdirSync(at).find((name) => name.endsWith(".app")) ?? fail(`the ${p.name} export has no app in it`));
+    const { app, starts } = macProgram(at);
     const files = readdirSync(app, { recursive: true, withFileTypes: true }).filter((e) => e.isFile()).map((e) => join(e.parentPath, e.name));
     const libraries = files.filter((file) => file.endsWith(".dylib"));
     for (const name of ["game.dylib", "libpurr_embed.dylib", "purr_godot.macos.dylib"]) {
@@ -120,8 +142,7 @@ function unpackedMac(p) {
         if (asks.length) fail(`the ${p.name} export needs a newer system than a game does: ${file} ${asks.join(", ")}`);
     }
     run("codesign", ["--verify", "--deep", "--strict", app]);
-    const programs = join(app, "Contents", "MacOS");
-    return join(programs, readdirSync(programs)[0]);
+    return starts;
 }
 const exported = (p) => {
     mkdirSync(join(out, p.name), { recursive: true });
@@ -144,21 +165,16 @@ for (const p of presets) {
         continue;
     }
     const run = p.system === "linux" ? runOnLinux(program(p), ["--headless"], { seconds: 90 })
-        : spawnSync(starts, ["--headless"], { encoding: "utf8", windowsHide: true, timeout: 90000, env: { ...process.env, PURR_HIDDEN: "1" } });
+        : play(starts);
     const player = `${run.stdout}${run.stderr}${run.error ?? ""}`;
     if (run.status !== 0 || !/#played on/.test(run.stdout)) fail(`the ${p.name} player didn't play (${run.status}):\n${player}`);
-    played[p.name] = new Map([...run.stdout.matchAll(/#tick (\d+) (\S+)/g)].map((m) => [Number(m[1]), m[2]]));
+    played[p.name] = ticksOf(run.stdout);
     if (played[p.name].size < 100) fail(`the ${p.name} player kept ${played[p.name].size} ticks, not over 100:\n${player}`);
     if (p.system === "macos") writeFileSync(join(options.work, "macos.ticks"), `${run.stdout.split("\n").filter((line) => line.startsWith("#tick ")).join("\n")}\n`);
     console.log(`godot exports: the ${p.name} player played ${played[p.name].size} ticks`);
 }
 const [one, two] = Object.values(played);
-if (one && two) {
-    const both = [...one.keys()].filter((tick) => two.has(tick));
-    const differs = both.find((tick) => one.get(tick) !== two.get(tick));
-    if (both.length < 100 || differs !== undefined) fail(`the two players' matches differ at tick ${differs} (of ${both.length} both have): ${one.get(differs)} and ${two.get(differs)}`);
-    console.log(`godot exports: ${both.length} ticks have the same world hash in both, the last ${one.get(both.at(-1))}`);
-}
+if (one && two) same(one, two, "the two players' matches");
 
 for (const p of refused) {
     const { code, said } = exported(p);

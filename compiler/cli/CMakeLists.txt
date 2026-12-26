@@ -403,6 +403,16 @@ if(PURR_TEST_INSTALLATION AND PURR_NODE)
             COMMAND "${PURR_NODE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/linux_test.mjs" --purr "${installed_purr}")
         set_tests_properties(purr_cli_linux PROPERTIES TIMEOUT 1800 LABELS installation)
     endif()
+    # A Mac's games for both of its CPUs, where the installation has both (.github/mac-universal.sh)
+    if(APPLE)
+        execute_process(COMMAND lipo "${PURR_TEST_INSTALLATION}/lib/native/libpurr_platform.a" -verify_arch arm64 x86_64
+            RESULT_VARIABLE installed_universal OUTPUT_QUIET ERROR_QUIET)
+        if(installed_universal EQUAL 0)
+            add_test(NAME purr_cli_mac_universal
+                COMMAND "${PURR_NODE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/mac_universal_test.mjs" --purr "${installed_purr}")
+            set_tests_properties(purr_cli_mac_universal PROPERTIES TIMEOUT 1800 LABELS installation)
+        endif()
+    endif()
     # The packages that come with purr give the same bits in every mode: a Box3D game's and a Box2D game's debug build
     # and release are one simulation, each replaying the match the other recorded (package_modes_test.mjs)
     add_test(NAME purr_cli_package_modes

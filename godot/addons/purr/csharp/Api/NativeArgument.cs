@@ -43,7 +43,7 @@ namespace PurrNet.Cheetah
             if (OperatingSystem.IsIOS()) return NativeLibrary.GetExport(NativeLibrary.GetMainProgramHandle(), "purr_native_call");
             string suffix = OperatingSystem.IsWindows() ? ".dll" : OperatingSystem.IsMacOS() ? ".dylib" : ".so";
             string beside = Path.GetDirectoryName(global::Godot.OS.GetExecutablePath())!;
-            if (OperatingSystem.IsMacOS()) beside = Path.Combine(beside, "..", "Frameworks");
+            if (OperatingSystem.IsMacOS()) beside = Path.Combine(beside, "..", "Resources");
             string path = OperatingSystem.IsAndroid() ? "libpurr_game.so" : Path.Combine(beside, "purr", "game" + suffix);
             if (global::Godot.OS.HasFeature("editor"))
             {

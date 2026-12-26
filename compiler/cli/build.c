@@ -785,6 +785,11 @@ static bool for_another_system(const build_options *opts)
 #endif
 }
 
+// A Mac game that ships is for both of a Mac's CPUs in one file, whichever Mac built it: clang's driver compiles and
+// links each and joins them. x86-64's takes OWN_CALLS, as its other systems' do.
+static const char *const universal_cpus[] = {"-arch", "arm64", "-arch", "x86_64", NULL};
+static const char *const universal_flags[] = {"-Xarch_x86_64", OWN_CALLS, NULL};
+
 static const char *const *libs_of(const build_options *opts)
 {
     return for_linux(opts) ? linux_libs : native_libs;
@@ -899,6 +904,7 @@ typedef struct build {
     bool replay_library; // Isolated distribution of the player's simulation for private replay
     const char *play_cache; // Paired editor only: local build whose unchanged generated objects can be reused
     int abi;      // For a Unity Android player: which of Android's CPUs is being built (android_abis)
+    bool universal; // For both of a Mac's CPUs (ships_universal)
     char *folder;
     const char *name;
     char *include;
@@ -966,6 +972,10 @@ static void config_flags(args *a, const build *b, const bool cpp, const c_kind k
         if (!b->replay_library) arg(a, "-pthread");
         else arg(a, "-DPURR_REPLAY_REACTOR=1");
         arg(a, "-msimd128"); // WebAssembly's SIMD, the same on every machine (not relaxed SIMD)
+    }
+    if (b->universal) {
+        arg_list(a, universal_cpus);
+        arg_list(a, universal_flags);
     }
     arg_list(a, cpp ? cpp_flags : c_flags);
     arg_list(a, common_flags);
@@ -1565,6 +1575,19 @@ static bool run_compiles(build *b, compiles *list)
     return ok;
 }
 
+// Whether the build is for both of a Mac's CPUs: one that's handed to players, or a server put online. What runs here
+// and now (an editor's Play, purr run) is for this Mac's alone, which compiles once. So is any build of an installation
+// whose platform layer is for one: purr's own repository, which builds it for the machine.
+static bool ships_universal(const build *b)
+{
+    const build_options *o = b->opts;
+    if (!for_macos(o) || !(o->release || o->server) || o->watch || o->run_pack || (b->library && !o->unity)) return false;
+    char *platform_lib = path_join(b->root, "lib/native/libpurr_platform.a");
+    const unsigned cpus = lib_identify_file(platform_lib).cpus, both = LIB_ARM64 | LIB_X64;
+    free(platform_lib);
+    return (cpus & both) == both;
+}
+
 // Finds the compiler and makes the game's .purr folder. False after saying
 // what's wrong.
 static bool setup(build *b, const char *root, const build_options *opts, const bool library)
@@ -1620,6 +1643,7 @@ static bool setup(build *b, const char *root, const build_options *opts, const b
     }
 #endif
     if (!find_target(root, opts)) return false;
+    b->universal = ships_universal(b);
     b->headers = header_stamp(b->include);
     // Files compile as many at once as the machine has processors, or as
     // PURR_JOBS says: for a machine short of memory, and for measuring.
@@ -1761,6 +1785,7 @@ typedef struct c_side {
     file_list dynamic; // ...those the program loads as it starts, which go next to it
     file_list names;   // On Android, the name each of those goes in the player by
     file_list unsure;  // On Android, ELF libraries for its CPU left out as Linux's
+    bool one_cpu;      // On a Mac, one of its libraries is for Apple silicon alone, and so is the game then
 } c_side;
 
 static void free_game_c(c_side *c)
@@ -1842,7 +1867,8 @@ static void prepare_pch(build *b, const char *gen, const char *out_dir)
     b->pch_checked = true;
     b->pch_ready = false;
     b->pch_build = false;
-    if (!splits_plumbing(b) || b->opts->web || b->opts->android || b->opts->ios || sys_env("PURR_TEST_BUILD_EVENTS")) return;
+    // (clang makes no precompiled header for two CPUs at once)
+    if (!splits_plumbing(b) || b->universal || b->opts->web || b->opts->android || b->opts->ios || sys_env("PURR_TEST_BUILD_EVENTS")) return;
     char *header_path = path_join(gen, "game.h");
     char *header = sys_read_file(header_path, NULL);
     const uint64_t written = sys_file_stamp(header_path);
@@ -2201,6 +2227,13 @@ static bool splits_plumbing(const build *b)
     return !b->opts->release && !b->opts->distribution && !b->opts->optimization;
 }
 
+// Whether a part the generate marks for ThinLTO is compiled for it. On a Mac it's an object as any other: Apple's
+// linker and lipo read no bitcode of a newer LLVM than their own.
+static bool takes_thin(const build *b)
+{
+    return !splits_plumbing(b) && !for_macos(b->opts);
+}
+
 // The game's C, and its packages'.
 static void queue_game_c(const build *b, compiles *list, c_side *out, const char *gen)
 {
@@ -2273,7 +2306,7 @@ static bool queue_game(build *b, compiles *list, const char *gen, const char *ga
                 bool early = false;
                 for (int i = 0; i < b->early_queued.count; i++) early = early || strcmp(b->early_queued.items[i], name) == 0;
                 stamps[n] = (part_stamp){.b = b, .header = header, .source = path_join(gen, name), .first = main, .plumbing = plumbing,
-                                         .thin = line[2] == '1' && !splits_plumbing(b),
+                                         .thin = line[2] == '1' && takes_thin(b),
                                          .lean = !plumbing && !main && splits_plumbing(b), .wanted = !early && have_header};
             }
             free(name);
@@ -2293,7 +2326,7 @@ static bool queue_game(build *b, compiles *list, const char *gen, const char *ga
                 ok = false;
                 break;
             }
-            const bool plumbing = line[0] == '1', thin = line[2] == '1' && !splits_plumbing(b);
+            const bool plumbing = line[0] == '1', thin = line[2] == '1' && takes_thin(b);
             const char *name = line + 4;
             const bool main = strcmp(name, "game.c") == 0;
             char *source = path_join(gen, name);
@@ -2436,6 +2469,11 @@ static bool find_libraries_in(const build *b, const char *folder, c_side *out)
         // fails, one taken for Linux's may be why
         if (platform == LIB_ANDROID && info.platform == LIB_LINUX && (info.cpus & cpu)) add_file(&out->unsure, path);
         if (info.platform != platform || !(info.cpus & cpu)) continue;
+        if (b->universal && !(info.cpus & LIB_X64)) {
+            say_warning("%s has no x86_64 code, so this build won't run on Intel Macs", path);
+            say_note("to support them, use a universal library: `lipo -create` joins an arm64 one and an x86_64 one");
+            out->one_cpu = true;
+        }
         if (!info.dynamic) {
             add_file(&out->link, path);
             continue;
@@ -2570,32 +2608,22 @@ static uint64_t link_stamp(const args *a, const build *b, const char *pdb_flag)
     return h;
 }
 
-// The same ThinLTO policy on native, web and Android links. Cache keys include target and flags.
+// The same ThinLTO policy on native, web and Android links (none on a Mac: takes_thin). Cache keys include target and flags.
 static void generated_lto_flags(args *a, const build *b, char **cache_flag, char **jobs_flag)
 {
     if (!b->generated_lto) return;
     const build_options *opts = b->opts;
     char *lto_cache = NULL, *lto_jobs = NULL;
     arg(a, "-flto=thin");
-    if (!opts->web && !for_macos(opts)) arg(a, "-fuse-ld=lld");
+    if (!opts->web) arg(a, "-fuse-ld=lld");
     char *cache = path_join(b->cache, "thinlto");
     sys_mkdirs(cache);
-    if (for_macos(opts)) {
-        arg(a, "-Xlinker");
-        arg(a, "-cache_path_lto");
-        lto_cache = copy_text(cache);
-    } else {
-        lto_cache = format("--thinlto-cache-dir=%s", cache, NULL);
-    }
+    lto_cache = format("--thinlto-cache-dir=%s", cache, NULL);
     arg(a, "-Xlinker");
     arg(a, lto_cache);
     char jobs[32];
     snprintf(jobs, sizeof jobs, "%d", b->jobs);
-    if (for_macos(opts)) {
-        arg(a, "-Xlinker");
-        arg(a, "-mllvm");
-        lto_jobs = format("-threads=%s", jobs, NULL);
-    } else lto_jobs = format("--thinlto-jobs=%s", jobs, NULL);
+    lto_jobs = format("--thinlto-jobs=%s", jobs, NULL);
     arg(a, "-Xlinker");
     arg(a, lto_jobs);
     free(cache);
@@ -2673,7 +2701,8 @@ static bool engine_object_has_constructor(const char *path)
 
 static void ensure_engine_archive(build *b)
 {
-    if (b->installed_engine || !b->llvm_ar || b->engine.count == 0 || b->opts->web || b->opts->android || b->opts->ios) return;
+    // (Apple's linker takes no universal objects from an archive)
+    if (b->installed_engine || b->universal || !b->llvm_ar || b->engine.count == 0 || b->opts->web || b->opts->android || b->opts->ios) return;
     char *engine_dir = path_dir(b->engine.items[0]);
     char *archive = path_join(engine_dir, "libengine.a");
     char *stamp_path = format("%s.stamp", archive, NULL);
@@ -2813,6 +2842,10 @@ static bool link_objects(build *b, const file_list *objects, const c_side *c, co
             arg(&a, build_target.flag);
             arg(&a, build_target.sysroot_flag);
         }
+        if (b->universal && c && c->one_cpu) {
+            arg(&a, "-arch"); // Its half of each object
+            arg(&a, "arm64");
+        } else if (b->universal) arg_list(&a, universal_cpus);
         if (shared) arg(&a, "-shared");
         generated_lto_flags(&a, b, &lto_cache, &lto_jobs);
         for (int i = 0; i < objects->count; i++) arg(&a, objects->items[i]);
@@ -5532,6 +5565,7 @@ static bool start_embed_host_link(run *r, embed_host_build *h)
         arg(&a, build_target.flag);
         arg(&a, build_target.sysroot_flag);
     }
+    if (r->b.universal) arg_list(&a, universal_cpus);
     arg(&a, "-shared");
     arg(&a, h->object);
     link_object_list(&a, &r->b.engine, false, true);
@@ -6297,7 +6331,7 @@ static void unity_built_key(const build *b, const char *gen, const char *dir, co
     key_text(&h, o->unity_assets);
     key_text(&h, b->compiler);
     key_number(&h, sys_file_stamp(b->compiler));
-    const uint8_t flags[] = {o->unity, o->ios, o->declarations};
+    const uint8_t flags[] = {o->unity, o->ios, o->declarations, b->universal};
     purr_sha256_add(&h, flags, sizeof flags);
     // C in a Unity project's Assets, which purr builds none of and warns of beside the game's .purr files
     // (warn_unity_c): no stamp of the game's has it, and one that came is a warning the next build says

@@ -1,6 +1,7 @@
 ## An export of the project brings its game: built by purr as an export has it (optimized, no DEBUG, in a folder of its
 ## own), staged, and added to the exported player for desktop (Windows, Linux, macOS), Android, iOS, or Web.
-## - Desktop: embed, game.<ext>, pack, godot.json, schema.json, made-by in `purr/` beside the executable.
+## - Desktop: embed, game.<ext>, pack, godot.json, schema.json, made-by in `purr/` beside the executable, or in a Mac's
+##   app in Contents/Resources/purr.
 ## - Android: per-ABI `libpurr_game.so` (and any game extern libs) as shared objects, plus metadata in `res://.purr-export/`.
 ## - iOS: generated C sources + `sources.txt` beside the Xcode project, `NSLocalNetworkUsageDescription` plist entry,
 ##   frameworks (`Security`, `CoreFoundation`), plus metadata and optional `pack` in `res://.purr-export/`.
@@ -18,6 +19,9 @@ const WEB_OUT := "res://.godot/purr-export/web"
 const LINUX_OUT := "res://.godot/purr-export/linux"
 ## The folder beside a desktop exported executable the game's files go in
 const TARGET := "purr"
+## ...and a Mac app's, which Godot takes from the .app itself: a signed app has nothing outside its Contents, and its
+## Frameworks holds only libraries, where the game's folder has its pack too
+const MAC_TARGET := "Contents/Resources/purr"
 ## Virtual resource folder bundled inside mobile/web PCK archives via add_file()
 const BUNDLED := "res://.purr-export"
 ## Filename of the generated WebAssembly + purr.js runtime placed beside the exported .html
@@ -85,7 +89,7 @@ func _export_begin(features: PackedStringArray, _is_debug: bool, path: String, _
 			_web_script_src = str(staged.get("web_script", ""))
 		_:
 			for file in DirAccess.get_files_at(staged.folder):
-				add_shared_object(staged.folder.path_join(file), PackedStringArray(), TARGET)
+				add_shared_object(staged.folder.path_join(file), PackedStringArray(), MAC_TARGET if _export_platform == "macos" else TARGET)
 
 
 # Ends the export as failed. Godot gives a plugin no way to say so, and an export that goes on leaves a game that

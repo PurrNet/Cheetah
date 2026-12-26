@@ -5,13 +5,13 @@ class_name PurrTargets
 extends RefCounted
 
 const ALL: Array[Dictionary] = [
-	{"system": "windows", "cpu": "x86_64", "flag": "", "from": ["windows"]},
-	{"system": "linux", "cpu": "x86_64", "flag": "--linux", "from": ["windows", "linux", "macos"]},
-	{"system": "macos", "cpu": "arm64", "flag": "", "from": ["macos"]},
-	{"system": "android", "cpu": "arm64", "flag": "--android", "from": ["windows", "linux", "macos"]},
-	{"system": "android", "cpu": "x86_64", "flag": "--android", "from": ["windows", "linux", "macos"]},
-	{"system": "ios", "cpu": "arm64", "flag": "--ios", "from": ["windows", "linux", "macos"]},
-	{"system": "web", "cpu": "wasm32", "flag": "--web", "from": ["windows", "linux", "macos"]},
+	{"system": "windows", "cpus": ["x86_64"], "flag": "", "from": ["windows"]},
+	{"system": "linux", "cpus": ["x86_64"], "flag": "--linux", "from": ["windows", "linux", "macos"]},
+	{"system": "macos", "cpus": ["universal", "arm64", "x86_64"], "flag": "", "from": ["macos"]},
+	{"system": "android", "cpus": ["arm64"], "flag": "--android", "from": ["windows", "linux", "macos"]},
+	{"system": "android", "cpus": ["x86_64"], "flag": "--android", "from": ["windows", "linux", "macos"]},
+	{"system": "ios", "cpus": ["arm64"], "flag": "--ios", "from": ["windows", "linux", "macos"]},
+	{"system": "web", "cpus": ["wasm32"], "flag": "--web", "from": ["windows", "linux", "macos"]},
 ]
 
 
@@ -28,12 +28,12 @@ static func builds(system: String, from := here()) -> bool:
 	return false
 
 
-## The CPUs a game for `system` is built for: x86_64, arm64 or wasm32
+## The CPUs an export for `system` can be for, the one to pick first: x86_64, arm64, universal (a Mac's both) or wasm32
 static func cpus(system: String) -> PackedStringArray:
 	var found := PackedStringArray()
 	for t in ALL:
 		if t.system == system:
-			found.append(t.cpu)
+			found.append_array(PackedStringArray(t.cpus))
 	return found
 
 

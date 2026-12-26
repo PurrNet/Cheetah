@@ -288,12 +288,13 @@ try {
     put(join(defined, "game.purr"), "scene Main { }\n");
 
     // Large generated code is in parts, as many as its size takes, and its data's, with ThinLTO compilation and a
-    // cached link.
+    // cached link; on a Mac, whose linker and lipo read no newer LLVM's bitcode, as plain objects.
+    const thin = process.platform === "darwin" ? "PURR_TEST_BUILD_FORBID_THIN" : "PURR_TEST_BUILD_REQUIRE_THIN";
     const large = join(root, "large");
     const largeSource = amount => "scene Main { }\nsingleton State { int value; }\nsystem Tick(mut State state) {\n"
         + "state.value += 1;\n".repeat(80000) + `state.value += ${amount};\n}\n`;
     put(join(large, "game.purr"), largeSource(1));
-    env.PURR_TEST_BUILD_REQUIRE_THIN = "1";
+    env[thin] = "1";
     const largeReport = join(root, "reports", "large.json");
     const largeBuild = await run(["build", large, "--release", "--report", largeReport]);
     assert.equal(largeBuild.code, 0, largeBuild.said);
@@ -314,7 +315,7 @@ try {
     assert.equal(largeEdit.code, 0, largeEdit.said);
     assert(compiledLarge().length >= 1 && compiledLarge().length <= 2, `only the body and identity parts rebuild: ${compiledLarge()}`);
     assert(compiledLarge().every(name => partNames.includes(name)), `${compiledLarge()}`);
-    delete env.PURR_TEST_BUILD_REQUIRE_THIN;
+    delete env[thin];
 
     // A debug build's plumbing is in parts too, each an object of its own: no ThinLTO, whose link compiled every
     // part again as one (and far slower) whenever a layout changed. Its game.c stays whole.

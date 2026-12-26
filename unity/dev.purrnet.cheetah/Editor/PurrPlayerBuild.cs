@@ -166,14 +166,15 @@ namespace PurrNet.Cheetah.Editor
             }
             if (kind == Kind.Desktop)
             {
-                // The CPU the player is for, where this Unity asks for one: purr's desktop games are for one each
+                // The CPU the player is for, where this Unity asks for one
                 var cpu = Architecture(target);
-                var asks = cpu == null ? null : cpu.Equals("x64", StringComparison.OrdinalIgnoreCase) ? "x86_64" : cpu.ToLowerInvariant();
+                var asks = cpu == null ? null : cpu.Equals("x64", StringComparison.OrdinalIgnoreCase) ? "x86_64"
+                    : cpu.Equals("x64ARM64", StringComparison.OrdinalIgnoreCase) ? "universal" : cpu.ToLowerInvariant();
                 if (asks != null && !PurrTargets.Cpus(SystemOf(target)).Contains(asks))
                 {
-                    throw new BuildFailedException(target == BuildTarget.StandaloneOSX
-                        ? $"Purr: macOS players for Intel aren't supported, only Apple silicon. In Build Profiles > macOS (or Build Settings), set Architecture to Apple silicon. From a script, set UnityEditor.OSXStandalone.UserBuildSettings.architecture = OSArchitecture.ARM64."
-                        : $"Purr: the {(target == BuildTarget.StandaloneLinux64 ? "Linux" : "Windows")} player is set to {cpu}, which isn't supported. In Build Profiles (or Build Settings), set Architecture to Intel 64-bit.");
+                    var name = target == BuildTarget.StandaloneOSX ? "macOS" : target == BuildTarget.StandaloneLinux64 ? "Linux" : "Windows";
+                    var pick = target == BuildTarget.StandaloneOSX ? "Intel 64-bit + Apple silicon" : "Intel 64-bit";
+                    throw new BuildFailedException($"Purr: the {name} player is set to {cpu}, which isn't supported. In Build Profiles (or Build Settings), set Architecture to {pick}.");
                 }
             }
             if (kind == Kind.Android)

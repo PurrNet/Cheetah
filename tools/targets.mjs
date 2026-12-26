@@ -16,7 +16,10 @@ const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const LIST = "frontends/targets.json";
 const SYSTEMS = ["windows", "linux", "macos", "android", "ios", "web"];
 const NAMES = { windows: "Windows", linux: "Linux", macos: "macOS", android: "Android", ios: "iOS", web: "Web" };
-const CPUS = { x86_64: "x86-64", arm64: "ARM64", wasm32: "WebAssembly" };
+const CPUS = { x86_64: "x86-64", arm64: "ARM64", universal: "Apple silicon and Intel, in one file", wasm32: "WebAssembly" };
+
+// What an engine may ask for and get: a universal game is a game for either of its CPUs too
+const asks = (cpu) => (cpu === "universal" ? ["universal", "arm64", "x86_64"] : [cpu]);
 
 export const loadPurr = (from = root) => JSON.parse(readFileSync(join(from, LIST), "utf8")).purr;
 
@@ -33,7 +36,7 @@ export function loadTargets(from = root) {
 const written = (mark) => `${mark} Written by tools/targets.mjs from ${LIST}: change the list, and run it.`;
 
 function csharp(targets) {
-    const rows = targets.map((t) => `            ("${t.system}", "${t.cpu}", "${t.flag}", "${t.from.join(" ")}"),`).join("\n");
+    const rows = targets.map((t) => `            ("${t.system}", "${asks(t.cpu).join(" ")}", "${t.flag}", "${t.from.join(" ")}"),`).join("\n");
     return `${written("//")}
 using System;
 using System.Linq;
@@ -43,7 +46,7 @@ namespace PurrNet.Cheetah.Editor
     /// <summary>What purr builds games for, and from which systems: the one list every engine's package has.</summary>
     static class PurrTargets
     {
-        static readonly (string system, string cpu, string flag, string from)[] all =
+        static readonly (string system, string cpus, string flag, string from)[] all =
         {
 ${rows}
         };
@@ -51,8 +54,8 @@ ${rows}
         /// <summary>Whether a game for \`system\` (windows, linux, macos, android, ios, web) is built on \`here\`.</summary>
         public static bool Builds(string system, string here) => all.Any(t => t.system == system && t.from.Split(' ').Contains(here));
 
-        /// <summary>The CPUs a game for \`system\` is built for: x86_64, arm64 or wasm32.</summary>
-        public static string[] Cpus(string system) => all.Where(t => t.system == system).Select(t => t.cpu).ToArray();
+        /// <summary>The CPUs a player for \`system\` can be for: x86_64, arm64, universal (a Mac's both) or wasm32.</summary>
+        public static string[] Cpus(string system) => all.Where(t => t.system == system).SelectMany(t => t.cpus.Split(' ')).ToArray();
 
         /// <summary>What purr is asked for \`system\` with: "--linux", or "" where it's the system purr runs on.</summary>
         public static string Flag(string system) => all.FirstOrDefault(t => t.system == system).flag ?? "";
@@ -62,7 +65,7 @@ ${rows}
 }
 
 function gdscript(targets) {
-    const rows = targets.map((t) => `\t{"system": "${t.system}", "cpu": "${t.cpu}", "flag": "${t.flag}", "from": [${t.from.map((s) => `"${s}"`).join(", ")}]},`).join("\n");
+    const rows = targets.map((t) => `\t{"system": "${t.system}", "cpus": [${asks(t.cpu).map((c) => `"${c}"`).join(", ")}], "flag": "${t.flag}", "from": [${t.from.map((s) => `"${s}"`).join(", ")}]},`).join("\n");
     return `${written("##")}
 ## What purr builds games for, and from which systems: the one list every engine's package has.
 @tool
@@ -87,12 +90,12 @@ static func builds(system: String, from := here()) -> bool:
 	return false
 
 
-## The CPUs a game for \`system\` is built for: x86_64, arm64 or wasm32
+## The CPUs an export for \`system\` can be for, the one to pick first: x86_64, arm64, universal (a Mac's both) or wasm32
 static func cpus(system: String) -> PackedStringArray:
 	var found := PackedStringArray()
 	for t in ALL:
 		if t.system == system:
-			found.append(t.cpu)
+			found.append_array(PackedStringArray(t.cpus))
 	return found
 
 
@@ -112,7 +115,8 @@ function typescript(targets) {
 /** A system a dedicated server is built for, with its CPU, purr's option for it and the systems it's built on. */
 export interface ServerTarget {
     readonly system: "windows" | "linux" | "macos";
-    readonly cpu: "x86_64" | "arm64";
+    /** "universal": both of a Mac's, in one file. */
+    readonly cpu: "x86_64" | "universal";
     readonly flag: string;
     readonly from: readonly string[];
 }

@@ -342,7 +342,7 @@ static func default_game_folder() -> String:
 			return "res://.purr-export"
 		var beside := OS.get_executable_path().get_base_dir()
 		if OS.get_name() == "macOS":
-			beside = beside.get_base_dir().path_join("Frameworks")   # a .app's Contents/Frameworks
+			beside = beside.get_base_dir().path_join("Resources")   # a .app's Contents/Resources (PurrExport.MAC_TARGET)
 		var target := beside.path_join("purr")   # PurrExport.TARGET: that class is the editor's, and isn't in an export
 		if DirAccess.dir_exists_absolute(target):
 			return target
