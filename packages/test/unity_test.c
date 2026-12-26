@@ -44,6 +44,7 @@ typedef Box3D_Body BODY;
 #define TEST_NAME box3d_in_unity_a_transform_is_where_its_body_is_each_tick
 #define REST_NAME box3d_in_unity_a_tick_at_rest_writes_no_transform
 #define UNDER_NAME box3d_in_unity_a_body_under_a_transform_is_where_the_world_has_it
+#define ARM_NAME box3d_in_unity_a_static_body_turns_with_the_object_above_it
 #define PHYSICS Box3D_Physics
 #define PACKAGE "Box3D."
 // The game's archetypes with a body (unity.h): the level's, the crates on it, the riders, the ball
@@ -56,6 +57,7 @@ typedef Box2D_Body BODY;
 #define TEST_NAME box2d_in_unity_a_transform_is_where_its_body_is_each_tick
 #define REST_NAME box2d_in_unity_a_tick_at_rest_writes_no_transform
 #define UNDER_NAME box2d_in_unity_a_body_under_a_transform_is_where_the_world_has_it
+#define ARM_NAME box2d_in_unity_a_static_body_turns_with_the_object_above_it
 #define PHYSICS Box2D_Physics
 #define PACKAGE "Box2D."
 // ...and the turned floor and the box at rest on it
@@ -343,6 +345,22 @@ static bool near(const float a, const float b)
     return fabsf(a - b) <= 1e-3f * (1.0f + fabsf(b));
 }
 
+static purr_quaternion turn_of(const BODY *body)
+{
+#if UNITY_GLUE_3D
+    return body->rotation;
+#else
+    return purr_euler_q((purr_float3){0, 0, body->angle});
+#endif
+}
+
+// Whether two quaternions are one turn, to within a float's rounding: q and -q are
+static bool same_place_turned(const purr_quaternion a, const purr_quaternion b)
+{
+    const float dot = a.value.x * b.value.x + a.value.y * b.value.y + a.value.z * b.value.z + a.value.w * b.value.w;
+    return fabsf(dot) > 1.0f - 1e-5f;
+}
+
 // A body under an entity with a Transform of its own, as a prefab's nested object is, is where the physics world
 // has it whatever is above it, and its Transform says the place under its parent that puts it there. The cart
 // above the rider goes and turns every tick and is twice the size (unity.purr): the rider falls straight down as
@@ -386,13 +404,11 @@ NAMED_TEST(UNDER_NAME)
         PURR_CHECK(body.position.z == first.position.z);
         PURR_CHECK(near(at.z, body.position.z));
 #endif
-        // Its turn is the body's own, as any body's Transform has it: about z the other way from the ball in 2D, so
-        // its angle is below zero, which is where a turn about z written without Euler's product has other zeros
-#if UNITY_GLUE_3D
-        PURR_CHECK(memcmp(&t.localRotation, &body.rotation, sizeof body.rotation) == 0);
-#else
-        const purr_quaternion turned = purr_euler_q((purr_float3){0, 0, body.angle});
-        PURR_CHECK(memcmp(&t.localRotation, &turned, sizeof turned) == 0);
+        // Its Transform's turn is one under the cart too, which with the cart's is the body's own: about z the other
+        // way from the ball in 2D, so its angle goes below zero
+        const purr_quaternion turned = purr_mul_q(purr_normalize_q(above.localRotation), t.localRotation);
+        PURR_CHECK(same_place_turned(turned, turn_of(&body)));
+#if !UNITY_GLUE_3D
         if (body.angle < 0.0f) below++;
 #endif
         // ...and the Transform isn't the body's place itself: it's a place under the cart
@@ -403,6 +419,57 @@ NAMED_TEST(UNDER_NAME)
 #if !UNITY_GLUE_3D
     PURR_CHECK(below > 50);
 #endif
+    purr_world_free(&world);
+}
+
+static purr_entity the_arm(const purr_world *w)
+{
+    for (uint32_t i = 0; i < w->entities.next_unused; i++) {
+        const purr_entity e = purr_entity_in_slot(&w->entities, i);
+        if (purr_entity_alive(&w->entities, e) && purr_has_Arm(w, e)) return e;
+    }
+    return (purr_entity){0};
+}
+
+static purr_entity the_blade(const purr_world *w)
+{
+    for (uint32_t i = 0; i < w->entities.next_unused; i++) {
+        const purr_entity e = purr_entity_in_slot(&w->entities, i);
+        if (purr_entity_alive(&w->entities, e) && purr_has_Blade(w, e)) return e;
+    }
+    return (purr_entity){0};
+}
+
+// A collider with no Rigidbody on a child of an object code turns (unity.purr, Arms): it goes round with that object
+// and turns as it does, in the physics world too, from its first step. It once went round and kept its own turn, so a
+// door on a hinge object was solid where it had been. And once the arm stops, no tick writes its body
+NAMED_TEST(ARM_NAME)
+{
+    enum { TICKS = 90, TURNS = 60 }; // The arm turns in the first TURNS (unity.purr, TurnArm)
+    purr_world_init(&world, DT);
+    world.Plan.swing = true;
+    int stepped = 0, written = 0;
+    BODY before = {0};
+    purr_quaternion first = {0}, last = {0};
+    for (int tick = 0; tick < TICKS; tick++) {
+        purr_world_tick(&world);
+        const purr_entity blade = the_blade(&world), arm = the_arm(&world);
+        if (purr_entity_is_null(blade) || purr_entity_is_null(arm)) continue;
+        const BODY body = BODY_GET(&world, blade);
+        if (body.id == 0) continue; // Not stepped yet
+        const Transform t = purr_get_Transform(&world, blade), above = purr_get_Transform(&world, arm);
+        const purr_float3 at = purr_transform_f4x4(purr_trs_f4x4(above.localPosition, purr_normalize_q(above.localRotation), above.localScale), t.localPosition);
+        PURR_CHECK(near(body.position.x, at.x) && near(body.position.y, at.y));
+        last = turn_of(&body);
+        PURR_CHECK(same_place_turned(last, purr_mul_q(purr_normalize_q(above.localRotation), t.localRotation)));
+        if (!stepped++) first = last;
+        else if (tick > TURNS + 1 && memcmp(&body, &before, sizeof body) != 0) written++;
+        before = body;
+    }
+    printf("    the blade was stepped in %d ticks, a ray met its far end in %d, and it was written in %d after the arm stopped\n", stepped,
+           world.Edge.met, written);
+    PURR_CHECK(stepped > TURNS && world.Edge.met >= stepped - 1 && written == 0);
+    PURR_CHECK(!same_place_turned(first, last)); // It did turn
     purr_world_free(&world);
 }
 
