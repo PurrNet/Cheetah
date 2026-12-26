@@ -313,7 +313,7 @@ int purr_platform_room_migrated(purr_transport *out, purr_address *server);
 // A room of another program's network (PurrNet's NetworkManager), which goes by the name its game gives it: the program
 // says where it is and whether this machine makes it.
 typedef struct purr_consensus_route {
-    const char *name; // 1 to 64 letters, digits, - and _
+    const char *name; // 1 to 64 letters, digits, - and _: a pass too, for which `create` says nothing
     bool create;
     const char *balancer; // "" for none: the relay on this machine at `port`, which takes whoever comes (for tests)
     const char *project;  // Its public key, "" for none
@@ -321,7 +321,9 @@ typedef struct purr_consensus_route {
     uint16_t port;
 } purr_consensus_route;
 typedef struct purr_consensus_room {
-    const char *code; // The room to join, NULL to open one of a new code
+    // The room to join, NULL to open one of a new code. A pass to a match a studio's server made (purrnet.dev's Consensus
+    // API) is one too, which gives the player a seat of their own there: whoever comes with theirs first opens its room
+    const char *code;
     const purr_consensus_route *route; // In place of `code` and `region`, NULL for a room of this program's own
     uint8_t simulation[32];
     uint32_t players; // How many it holds: 2 to 64
@@ -344,7 +346,8 @@ typedef enum purr_consensus_state {
 bool purr_platform_consensus_begin(const purr_consensus_room *want, purr_transport *out, purr_address *relay);
 purr_consensus_state purr_platform_consensus_state(void); // Moves it on: call it once a frame
 const char *purr_platform_consensus_why(void);
-void purr_platform_consensus_code(char *out, size_t size); // "" until it's admitted
+void purr_platform_consensus_code(char *out, size_t size); // "" until it's admitted. Of a pass, the match's part alone:
+void purr_platform_consensus_hide(char *room); // ...which this leaves of it, and all of any other room's name
 // The next change of who is in a room of another program's network: a bit each for the players in the match, and for
 // those who left and may come back. False for none.
 bool purr_platform_consensus_roster(uint64_t *here, uint64_t *returning);

@@ -728,7 +728,7 @@ static inline bool purr_run_consensus_begin(const char *code)
     if (opening) memcpy(&opening_bytes, opening, sizeof opening_bytes);
     purr_consensus_room want = {.code = code, .players = purr_game_players(game), .region = purr_run_region,
                                 .tick_rate = purr_run_rate(), .registers = purr_run_registers,
-                                .opening = opening ? opening + sizeof opening_bytes : NULL, .opening_bytes = opening_bytes};
+                                .opening = opening ? opening + 2u * sizeof opening_bytes : NULL, .opening_bytes = opening_bytes};
     memcpy(want.simulation, purr_game_simulation(game), 32);
     return purr_platform_consensus_begin(&want, &purr_run_consensus_network, &purr_run_consensus_relay);
 }
@@ -3054,8 +3054,10 @@ static inline int purr_run_frame(void *user, const float frame_seconds)
         if (purr_run_hosting && purr_run_hosting_joined)
             snprintf(room, sizeof room, "%s/%llu", purr_run_hosting_endpoint,
                      (unsigned long long)purr_hosting_client_match(purr_run_hosting));
-        else if (purr_run_network.on) purr_network_match_address(&purr_run_network, room);
-        else if (purr_run_consensus_room == CONSENSUS_IN) purr_platform_consensus_code(room, sizeof room);
+        else if (purr_run_network.on) {
+            purr_network_match_address(&purr_run_network, room);
+            if (purr_run_supplied_consensus) purr_platform_consensus_hide(room);
+        } else if (purr_run_consensus_room == CONSENSUS_IN) purr_platform_consensus_code(room, sizeof room);
         else if (purr_platform_players()) purr_platform_players_code(room, sizeof room);
         else purr_platform_room_code(room, sizeof room);
     }

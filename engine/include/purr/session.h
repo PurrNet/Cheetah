@@ -121,8 +121,9 @@ typedef struct purr_game {
     // only on a network that has room for it (purr/net.h's purr_input_room; purr_session_input_fits)
     uint32_t max_input_bytes;
     uint32_t start_size;      // sizeof(purr_start)
-    // Where in a purr_start its opening is, the size (4 bytes) and then its commands, and the most bytes of those: 0
-    // for a game whose starts take none. A Consensus room's every machine starts with its creator's
+    // Where in a purr_start its opening is, the size (4 bytes), which player says it (4 bytes, from 0) and then its
+    // commands, and the most bytes of those: 0 for a game whose starts take none. A Consensus room's every machine
+    // starts with its creator's
     uint32_t start_opening, opening_bytes;
     // Clears the world and starts the match: `start` is a purr_start, the scene
     // it starts in, or NULL for Main. `seed` is the match's (Time.seed, its
@@ -1240,15 +1241,18 @@ uint32_t purr_session_timeout(const purr_session *s);
 // another player's world: one the relay keeps a copy of, of up to PURR_CONSENSUS_SNAPSHOT_BYTES, or one it passes on
 // as it's given, of up to PURR_CONSENSUS_WORLD_BYTES. Joining the room again after its connection was lost (a
 // Disconnected other than PURR_DISCONNECT_LEFT and _ENDED), this session's player starts from the world it had.
-// `opened` is for the machine that opened the room, NULL on any other: a purr_start, whose opening the match has on
-// every machine. The adapter has sent its commands already, right behind its hello, each a command (0x11, numbered from
-// 1) of two bytes 0xff and then its own.
+// `opened` is for the machine that opened the room, NULL on any other (or see PURR_CONSENSUS_ENTERED): a purr_start,
+// whose opening the match has on every machine. The adapter has sent its commands already, right behind its hello, each
+// a command (0x11, numbered from 1) of two bytes 0xff and then its own.
 #define PURR_CONSENSUS_SNAPSHOT_BYTES (8u * 1024u * 1024u)
 #define PURR_CONSENSUS_WORLD_BYTES (64u * 1024u * 1024u)
 // Before the welcome an adapter may give the session a message of its own, no relay's: this byte and a uint32_t, the
 // milliseconds the relay took to answer its hello. The player's inputs then go far enough ahead for that round trip from
 // the first tick on, rather than once enough of them came too late.
 #define PURR_CONSENSUS_TRIP 0x8eu
+// ...and this byte alone, in a room that whoever comes first opens: another player was there before this one. What
+// `opened` has wasn't sent then, and the first tick says what the match opens with.
+#define PURR_CONSENSUS_ENTERED 0x8fu
 void purr_session_join_consensus(purr_session *s, purr_transport network, purr_address relay, const void *opened, double now);
 // ...where the adapter knows nothing of the opening: called right after the join, this session sends those commands itself,
 // behind the simulation's ID, which is the adapter's word to say its hello.

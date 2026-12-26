@@ -964,26 +964,26 @@ PURR_TEST(consensus_session_verifies_outcome_from_seed_and_stops_at_first_finish
 
 typedef struct room_opening {
     int32_t scene;
-    uint32_t size;
+    uint32_t size, by;
     uint8_t bytes[8];
 } room_opening;
+
+static uint32_t room_opener; // The seat that joined first, whose the opening is
 
 static void room_open_start(void *world, float dt, const void *start, uint32_t seed)
 {
     const room_opening *in = start;
-    PURR_REQUIRE(in && in->scene == -1 && in->size == 4 && !memcmp(in->bytes, (const uint8_t[]){2, 0, 4, 9}, 4));
+    PURR_REQUIRE(in && in->scene == -1 && in->size == 4 && in->by == room_opener);
+    PURR_REQUIRE(!memcmp(in->bytes, (const uint8_t[]){2, 0, 4, 9}, 4));
     room_start(world, dt, NULL, seed);
     ((room_world *)world)->score = 100;
 }
 
-// What the room's creator opened it with is in the first tick, from the first seat: the start's and no command's.
-// From another seat, or later, it's nothing, and the game's own commands count without it.
+// What the room's creator opened it with is in the first tick, from whoever joined first in it (any seat, in a match with
+// a pass for each player): the start's and no command's. From another seat, or later, it's nothing, and the game's own
+// commands count without it.
 PURR_TEST(consensus_session_starts_with_the_opening_its_first_tick_has)
 {
-    static const uint8_t decisions[] = {
-        0, 2, 0, 0, 0, 1, 0, 1, 3, 1, 2, 3, 0, 1, 4, 255, 255, 4, 9, 1, 1, 3, 255, 255, 8, 0, 2, 1, 5,
-        1, 0, 3, 1, 0, 3, 3, 255, 255, 6,
-    };
     purr_game game = room_game;
     game.uses_finish = false;
     game.ended = NULL;
@@ -991,15 +991,23 @@ PURR_TEST(consensus_session_starts_with_the_opening_its_first_tick_has)
     game.start_size = sizeof(room_opening);
     game.start_opening = offsetof(room_opening, size);
     game.opening_bytes = 8;
-    uint8_t digest[32];
-    const purr_consensus_record record = room_archive(decisions, sizeof decisions, 2, digest);
-    uint64_t hashes[2];
-    uint32_t applied = 0;
-    room_world world = {0};
-    PURR_REQUIRE(purr_consensus_verify(&game, &record, &world, hashes, &applied));
-    PURR_CHECK(applied == 2 && world.sequence[0] == 1 && !world.sequence[1]);
-    PURR_CHECK(hashes[0] == room_hash(&(room_world){.seed = 87, .tick = 1, .active = 3, .score = 112}));
-    PURR_CHECK(hashes[1] == room_hash(&(room_world){.seed = 87, .tick = 2, .active = 3, .score = 119}));
+    for (uint8_t by = 0; by < 2; by++) {
+        const uint8_t other = 1 - by;
+        const uint8_t decisions[] = {
+            0, 2, 0, by, 0, other, 0, 1, 3, 1, 2, 3, by, 1, 4, 255, 255, 4, 9, other, 1, 3, 255, 255, 8, by, 2, 1, 5,
+            1, 0, 3, 1, by, 3, 3, 255, 255, 6,
+        };
+        uint8_t digest[32];
+        const purr_consensus_record record = room_archive(decisions, sizeof decisions, 2, digest);
+        uint64_t hashes[2];
+        uint32_t applied = 0;
+        room_world world = {0};
+        room_opener = by;
+        PURR_REQUIRE(purr_consensus_verify(&game, &record, &world, hashes, &applied));
+        PURR_CHECK(applied == 2 && world.sequence[by] == 1 && !world.sequence[other]);
+        PURR_CHECK(hashes[0] == room_hash(&(room_world){.seed = 87, .tick = 1, .active = 3, .score = 112}));
+        PURR_CHECK(hashes[1] == room_hash(&(room_world){.seed = 87, .tick = 2, .active = 3, .score = 119}));
+    }
 }
 
 PURR_TEST(consensus_session_playback_exposes_only_applied_worlds_and_requires_the_tail)

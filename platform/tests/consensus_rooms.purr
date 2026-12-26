@@ -23,6 +23,7 @@ singleton Tally
     int bumps;
     int level; // What the match was opened in, and what its first tick found of it
     int began;
+    PlayerID placer; // Who said that level
 }
 
 input Keys
@@ -79,13 +80,16 @@ command(int by) Bump(mut Tally tally, PlayerID sender)
 command(int level) Place(mut Tally tally, PlayerID sender)
 {
     tally.level = tally.level * 10 + level;
+    tally.placer = sender;
 }
 
-extern void Seen(int ticks, int players, int held, int bumps, int level, int began);
+extern void Seen(int ticks, int players, int held, int bumps, int level, int began, int placer);
 extern int Bumping(); // 1 for a frame that bumps
 
 view Show(Tally tally)
 {
-    Seen(tally.ticks, tally.players, tally.held, tally.bumps, tally.level, tally.began + define(SHOWN, 0));
+    mut var placer = 0;
+    for (int i = 0; i < 64; i++) if (tally.placer == PlayerID(i)) placer = i + 1;
+    Seen(tally.ticks, tally.players, tally.held, tally.bumps, tally.level, tally.began + define(SHOWN, 0), placer);
     if (Bumping() == 1) Bump(1);
 }
