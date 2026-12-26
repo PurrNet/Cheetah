@@ -111,7 +111,8 @@ typedef struct unity_glue {
     char *parts;   // What its "partsSource" adds, in a game with a part whose object has a script that hears touches, or NULL
     char *switched; // ...and its "partsSwitchedSource", where code may make such a part's collider a trigger, or solid, or NULL
     char *moved;       // ...its "movedSource", in a game whose code moves objects by their Transforms, or NULL
-    char *parts_moved; // ...and its "partsMovedSource", where one is a collider's under a body, or NULL
+    char *parts_moved; // ...its "partsMovedSource", where a collider may go on its body or be sized, or NULL
+    char *parts_offset; // ...and its "partsOffsetSource", where code sets such a one's Offset too, or NULL
 } unity_glue;
 
 typedef struct unity_mappings {

@@ -322,6 +322,11 @@ fixture b2t_sync_capsule(const fixture *old, purr_entity owner, int64_t on, cons
     if (fixture_kept(old, on, key, 2)) return *old;
     b2t_drop_fixture(old);
     const b2Capsule shape = {scene_vec(s->a), scene_vec(s->b), s->radius};
+    // Box2D makes nothing of one whose ends are in one place: it's a circle
+    if (b2DistanceSquared(shape.center1, shape.center2) <= 0.005f * 0.005f) {
+        const b2Circle round = {b2Lerp(shape.center1, shape.center2, 0.5f), shape.radius};
+        return remade(old, fixture_made(shape_handle(b2CreateCircleShape(body_of(active, on), &def, &round)), on, key, 2));
+    }
     return remade(old, fixture_made(shape_handle(b2CreateCapsuleShape(body_of(active, on), &def, &shape)), on, key, 2));
 }
 

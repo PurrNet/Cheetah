@@ -29,6 +29,7 @@
         { "name": "rootPlace", "key": "rootPlace", "kind": "state", "serialized": true, "shape": 4 }
       ],
       "requires": [],
+      "movesTransform": true,
       "methods": [{ "purr": "Leaf_Climb", "method": "Climb", "kind": "simulate", "line": 14 }, { "purr": "Leaf_Look", "method": "Look", "kind": "simulate", "line": 25 }],
       "commands": [] },
     { "name": "Leaver", "class": "Leaver", "file": "Leaver.cs", "line": 5, "transform": true,
@@ -38,6 +39,7 @@
         { "name": "place", "key": "place", "kind": "state", "serialized": true, "shape": 4 }
       ],
       "requires": [],
+      "movesTransform": true,
       "methods": [{ "purr": "Leaver_Leave", "method": "Leave", "kind": "simulate", "line": 12 }, { "purr": "Leaver_Look", "method": "Look", "kind": "simulate", "line": 23 }],
       "commands": [] },
     { "name": "Looker", "class": "Looker", "file": "Looker.cs", "line": 4, "transform": true,
@@ -78,6 +80,7 @@
         { "name": "matrix", "key": "matrix", "kind": "state", "serialized": true, "shape": 6 }
       ],
       "requires": [],
+      "movesTransform": true,
       "methods": [{ "purr": "Probe_Look", "method": "Look", "kind": "simulate", "line": 20 }],
       "commands": [] },
     { "name": "Spinner", "class": "Spinner", "file": "Spinner.cs", "line": 5, "transform": true,
@@ -118,6 +121,7 @@
         { "name": "joined", "key": "joined", "kind": "state", "serialized": true, "shape": 3 }
       ],
       "requires": [],
+      "movesTransform": true,
       "methods": [{ "purr": "Under_Join", "method": "Join", "kind": "simulate", "line": 11 }],
       "commands": [] },
     { "name": "Watcher", "class": "Watcher", "file": "Watcher.cs", "line": 5, "transform": false,
@@ -149,7 +153,7 @@
   "enums": [],
   "scalesSet": true,
   "movesTransforms": true,
-  "movesOthers": true,
+  "setsParents": true,
   "classes": [
     { "name": "Game", "class": "Game", "file": "Game.cs", "line": 20, "methods": [{ "purr": "Game_Setup", "method": "Setup", "kind": "on", "line": 25 }], "commands": [] }
   ] }

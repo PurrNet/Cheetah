@@ -62,4 +62,6 @@
   "enabling": true,
   "disabling": true,
   "unstarted": true,
-  "settles": true }
+  "settles": true,
+  "movesHeld": true,
+  "setsParents": true }

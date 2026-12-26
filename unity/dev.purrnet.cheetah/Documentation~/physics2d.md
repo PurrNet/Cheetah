@@ -113,14 +113,15 @@ bounce. A body moves in x and y and turns about z; its object's z stays where yo
 disabled collider are left out, and a body that isn't **Simulated** is out of the physics until its code puts it in.
 An object with `UnityOnlyPhysics` or a `Rigidbody2D` of Unity's own, and everything under it, stays Unity's own.
 
-A prefab spawned at another scale than its own (`transform.localScale = ...` on the lines right after its
-`Instantiate`) has its colliders sized by that scale, as Unity sizes them; an **Edge Radius** keeps its size. A scale
-set once it's in the match doesn't resize them.
+Colliders are as large as their objects are, as Unity's: `transform.localScale = ...` in simulated code, on an object
+or one above it, sizes them from the next step, as the match goes or on the lines right after an `Instantiate`; an
+**Edge Radius** keeps its size. A scale of -1 on an axis mirrors them, as a character that turns around; at 0 they
+meet nothing, and are back once it's larger. A `PurrRigidbody2D` keeps its speed and its **Mass**, or with **Use Auto
+Mass** weighs what its colliders do at their new size.
 
 A `transform.position` or `transform.rotation` written in simulated code on a `PurrRigidbody2D`'s object puts the body
 there at the next step, its speed kept, as Unity's does; in a tick that also sets `rb.position` or `rb.rotation`, those
-win. Two things don't follow a child object that moves on its body yet: a one-way platform's way up, and a collider
-whose offset or material your code changes (any child's, where code changes those of another object's collider).
+win. A one-way platform's way up doesn't follow a child object that turns on its body yet.
 
 **Not carried yet, and said as a warning of the object when the game is built** (the rest of the game still builds
 and plays):

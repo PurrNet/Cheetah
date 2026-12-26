@@ -63,4 +63,5 @@
     { "form": "list", "type": "List<Prefab<Enemy>>", "element": 3 },
     { "form": "struct", "type": "Wave", "fields": [{ "name": "what", "key": "what", "shape": 3 }, { "name": "count", "key": "count", "shape": 0 }] }
   ],
-  "enums": [] }
+  "enums": [],
+  "setsParents": true }

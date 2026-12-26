@@ -1280,7 +1280,7 @@ namespace PurrNet.Cheetah.CSharp
                 // ...or its CharacterController (Unity.Controller): it touches nothing then (Identity.Hides)
                 if (facts.Values.Any(f => Same(f.Identity, symbol) && f.ControllerSwitched))
                     json.Append("      \"switchesController\": true,\n");
-                json.Append(MovedKey(symbol)); // Its code moves its object by its Transform (Unity.Physics.Moved)
+                json.Append(MovedKeys(symbol)); // Code moves its objects by their Transforms, or sizes them (Unity.Physics.Moved)
                 json.Append(ChildrenKey(symbol)); // Its code asks what is under its object (Identity.Children)
                 json.Append(FindsKey(symbol)); // ...and finds under it by name (Identity.Names)
                 json.Append(TouchesKey(symbol)); // ...and the touches its handlers hear (Touches)
@@ -1376,7 +1376,7 @@ namespace PurrNet.Cheetah.CSharp
             json.Append(NameFacts()); // The names and paths it finds objects by (Identity.Names)
             json.Append(JointFacts()); // Whether it measures joints or connects them elsewhere (Unity.Physics.Joints.Code)
             json.Append(ScaleFacts()); // ...and sets a Transform's scale, which a spawned body's shapes take (Unity.Physics.Scales)
-            json.Append(MovedFacts()); // ...and moves an object by its Transform, which its physics follows (Unity.Physics.Moved)
+            json.Append(MovedFacts()); // ...and whose Transforms it moves or sizes, which their physics follows (Unity.Physics.Moved)
             json.Append(SourceFacts()); // Whether it asks which entity is a shown object (Unity.Physics.Queries)
             // The ScriptableObject classes whose assets the bake makes rows of, where the game has any
             if (data != null)

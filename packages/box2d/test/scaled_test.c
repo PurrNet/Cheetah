@@ -25,7 +25,8 @@ PURR_TEST(box2d_a_shape_is_sized_by_the_scale_its_spawned_at)
     const Box2D_Circle circle = purr_get_Box2D_Circle(&w, made(&w, 2));
     PURR_CHECK(fabsf(circle.radius - 1.5f) < 1e-5f && is(circle.offset, 2, -3));
     const Box2D_Capsule capsule = purr_get_Box2D_Capsule(&w, made(&w, 3));
-    PURR_CHECK(is(capsule.a, 0, 1.5f) && is(capsule.b, 0, -1.5f) && fabsf(capsule.radius - 0.5f) < 1e-5f);
+    // 0.5 by 1.5, so 1 by 4.5: its ends a radius in from its tips, as Unity's
+    PURR_CHECK(is(capsule.a, 0, 1.75f) && is(capsule.b, 0, -1.75f) && fabsf(capsule.radius - 0.5f) < 1e-5f);
     const Box2D_Polygon polygon = purr_get_Box2D_Polygon(&w, made(&w, 4));
     const purr_float2 *points = purr_list_at(polygon.points, 0, sizeof *points);
     PURR_CHECK(is(points[1], 2, 0) && is(points[2], 0, -3) && polygon.radius == 0.1f);

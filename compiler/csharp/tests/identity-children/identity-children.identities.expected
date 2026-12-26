@@ -23,6 +23,7 @@
         { "name": "items", "key": "items", "kind": "state", "serialized": true, "shape": 2 }
       ],
       "requires": [],
+      "movesTransform": true,
       "methods": [{ "purr": "Slot_Fill", "method": "Fill", "kind": "simulate", "line": 9 }],
       "commands": [] }
   ],
@@ -36,6 +37,7 @@
   "enums": [],
   "childrenOfAny": true,
   "movesTransforms": true,
+  "setsParents": true,
   "classes": [
     { "name": "Game", "class": "Game", "file": "Game.cs", "line": 14, "methods": [{ "purr": "Game_Setup", "method": "Setup", "kind": "on", "line": 17 }], "commands": [] }
   ] }

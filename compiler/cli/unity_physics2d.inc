@@ -334,7 +334,7 @@ static physics2d_shape physics2d_shape_of(const node *n, const owned *o, const p
         for (int i = 0; i < 2; i++) {
             for (int j = 0; j < 2; j++) largest = fmax(largest, fabs(at.m[i][j]));
         }
-        // (one code may turn on its body is a polygon from the start: unity_moved.inc)
+        // (one code may turn on its body, or size, is a polygon from the start: unity_moved.inc)
         const bool square = fabs(at.m[0][1]) <= 1e-7 * largest && fabs(at.m[1][0]) <= 1e-7 * largest && !physics2d_goes(n);
         sh.unity_area = w * h * fabs(at.m[0][0] * at.m[1][1] - at.m[0][1] * at.m[1][0]); // Unity's leaves out the rounding
         if (square && edge == 0) {
@@ -365,15 +365,18 @@ static physics2d_shape physics2d_shape_of(const node *n, const owned *o, const p
         const bool horizontal = physics_number(o, "m_Direction", 0) == 1;
         const double across = horizontal ? h : w, along = horizontal ? w : h;
         sh.radius = across / 2;
-        const double half = along / 2 - sh.radius;
-        if (!(half > 1e-6 * along)) {
+        double half = along / 2 - sh.radius;
+        const bool stays = resizes(n); // (sized again later, it's a capsule from the start, of no length till a scale makes it longer)
+        if (stays && !(half > 1e-6 * along)) half = 0;
+        if (!stays && !(half > 1e-6 * along)) {
             sh.form = PHYSICS2D_CIRCLE; // As Unity makes one no longer than it's wide
             memcpy(sh.offset, center, sizeof center);
             physics2d_tidy(sh.offset, 2);
             sh.unity_area = sh.area = pi * sh.radius * sh.radius;
         } else {
             const double length = horizontal ? x_axis : y_axis;
-            const double dx = (horizontal ? at.m[0][0] : at.m[0][1]) / length, dy = (horizontal ? at.m[1][0] : at.m[1][1]) / length;
+            const double dx = length > 0 ? (horizontal ? at.m[0][0] : at.m[0][1]) / length : 0;
+            const double dy = length > 0 ? (horizontal ? at.m[1][0] : at.m[1][1]) / length : 0;
             sh.form = PHYSICS2D_CAPSULE;
             double ends[4] = {center[0] - dx * half, center[1] - dy * half, center[0] + dx * half, center[1] + dy * half};
             physics2d_tidy(ends, 4);
@@ -1125,6 +1128,7 @@ static bool physics2d_no_transform(const emitter *e, const node *n)
     for (int i = 0; i < n->owned_count; i++) {
         if (!n->owned[i].removed && n->owned[i].component->identity) return false;
     }
+    if (scenery_moves(n)) return false;
     node **kids = NULL;
     int count = 0, capacity = 0;
     collect((node *)n, &kids, &count, &capacity);
@@ -1597,19 +1601,20 @@ static void physics2d_shape_put(emitter *e, const physics2d_shape *sh, const phy
     free(values.s);
 }
 
-// Whether code may move `n` on the body it's a part of (part_moves). Not where code gives its colliders another offset,
-// which goes by the place the bake has them (UnityCollider2DShape)
+// Whether code may move `n` on the body it's a part of (part_moves), or size it
 static bool physics2d_goes(const node *n)
 {
-    return !physics2d_moved(n) && part_moves(n, physics2d_body(n));
+    return part_moves(n, physics2d_body(n)) || resizes(n);
 }
 
-// Beside a part's shape, where it is on `n`'s own object: the point of it each point of the shape is, in the package's
-// CircleAt, CapsuleAt, SegmentAt or PolygonAt, from which the package puts the shape again (unity_moved.inc)
-static void physics2d_part_at(emitter *e, const node *n, const physics2d_shape *sh, const int depth)
+// Beside a shape of the collider `o`, where it is on `n`'s own object: the point of it each point of the shape is, in the
+// package's CircleAt, CapsuleAt, SegmentAt or PolygonAt, from which the package makes the shape again (unity_moved.inc); and
+// where code may size it, a circle's and a capsule's radius before any scale, and a capsule's ends with their rounds
+static void physics2d_part_at(emitter *e, const node *n, const owned *o, const physics2d_shape *sh, const int depth)
 {
     part_map to;
-    const node *body = physics2d_body(n);
+    const bool sized = resizes(n);
+    const node *body = physics2d_body(n) ? physics2d_body(n) : n;
     if (!physics2d_goes(n) || !part_mapped(n, body, &to)) return;
     // The body's axes are its angle's alone (physics2d_frame_of), and its object's may be turned about x and y too
     const physics2d_frame frame = physics2d_frame_of(body);
@@ -1626,7 +1631,7 @@ static void physics2d_part_at(emitter *e, const node *n, const physics2d_shape *
     const double size = m[0][0] * m[1][1] - m[0][1] * m[1][0];
     if (!(fabs(size) > 1e-12)) return;
     e->p->parts_moved_2d = true;
-    double points[PHYSICS2D_CORNERS][2] = {{sh->offset[0], sh->offset[1]}};
+    double points[PHYSICS2D_CORNERS][2] = {{sh->offset[0], sh->offset[1]}}, radius = 0;
     int count = 1;
     if (sh->form == PHYSICS2D_CAPSULE || sh->form == PHYSICS2D_SEGMENT) {
         memcpy(points[0], sh->a, sizeof points[0]);
@@ -1640,6 +1645,21 @@ static void physics2d_part_at(emitter *e, const node *n, const physics2d_shape *
         const double x = points[i][0] - d[0], y = points[i][1] - d[1];
         points[i][0] = (m[1][1] * x - m[0][1] * y) / size;
         points[i][1] = (m[0][0] * y - m[1][0] * x) / size;
+    }
+    if (sized && (sh->form == PHYSICS2D_CIRCLE || sh->form == PHYSICS2D_CAPSULE)) {
+        const double x_axis = hypot(m[0][0], m[1][0]), y_axis = hypot(m[0][1], m[1][1]);
+        const bool horizontal = physics_number(o, "m_Direction", 0) == 1;
+        radius = part_unscaled(sh->radius, sh->form == PHYSICS2D_CIRCLE ? fmax(x_axis, y_axis) : horizontal ? y_axis : x_axis);
+        if (sh->form == PHYSICS2D_CAPSULE) {
+            const int along = horizontal ? 0 : 1;
+            const double middle[2] = {(points[0][0] + points[1][0]) / 2, (points[0][1] + points[1][1]) / 2};
+            const double half = fabs(physics_number(o, horizontal ? "m_Size.x" : "m_Size.y", horizontal ? 0.5 : 1)) / 2;
+            for (int i = 0; i < 2; i++) {
+                points[i][0] = middle[0];
+                points[i][1] = middle[1];
+                points[i][along] += i ? half : -half;
+            }
+        }
     }
     physics2d_tidy(&points[0][0], 2 * count);
     text values = {0};
@@ -1657,9 +1677,19 @@ static void physics2d_part_at(emitter *e, const node *n, const physics2d_shape *
     } else if (points[0][0] != 0 || points[0][1] != 0) {
         physics2d_put_vector(&values, "center", points[0]);
     }
+    if (radius > 0) physics_put(&values, "radius", radius);
     char what[32];
     snprintf(what, sizeof what, "Box2D.%sAt", physics2d_forms[sh->form]);
     part_at_put(e, what, &values, depth);
+    if (!physics2d_moved(n)) return;
+    // The Offset these points have, which code may set (UnityCollider2DShape)
+    double offset[3];
+    read_vector(o, "m_Offset", 2, offset);
+    text has = {0};
+    puts_(&has, "");
+    if (offset[0] != 0 || offset[1] != 0) physics2d_put_vector(&has, "offset", offset);
+    part_at_put(e, "Box2D.OffsetAt", &has, depth);
+    e->p->parts_offset_2d = true;
 }
 
 // A one-way platform's OneWay, after its shapes, in radians where Unity has degrees: its up turned by Rotational
@@ -1736,19 +1766,29 @@ static void physics2d_platform_need_put(emitter *e, const node *n, const int dep
 static void physics2d_joints_write(emitter *e, node *n, int depth);
 static void physics2d_joints_unsaid(const emitter *e, const node *n);
 
-// An entity's 2D physics as the Box2D package's components: its Rigidbody2D's Body, or a static body of its
-// colliders' own, or for one under a Rigidbody2D a part of that body; then its colliders' shapes, the first of each
-// of Box2D's kinds its own and each after it a part of its own. With no Box2D in the build, an error that says to
-// add it.
+// Whether a collider of `body`'s, its object's or one's under it with no Rigidbody2D of its own, may be sized by code
+// (resizes), or with `spawned` is one at all, which the object may be spawned at another scale with
+static bool physics2d_sized_on(const node *n, const node *body, const bool spawned)
+{
+    if (n != body && physics2d_rigidbody(n)) return false;
+    if (physics2d_shaped(n) && (spawned || resizes(n))) return true;
+    for (int i = 0; i < n->child_count; i++) {
+        if (physics2d_sized_on(n->children[i], body, spawned)) return true;
+    }
+    return false;
+}
+
 // Whether a Rigidbody2D's object has a Weight: where its class's code reads or sets its mass or inertia (physics_sent),
 // and every one where any code of the game does another object's (the facts' "weighsEveryBody2D"); and where code may
-// switch one of several colliders of a body that moves, or one that Auto Mass weighs, so its mass stays what Unity's
-// does as they leave it and come back. One collider's alone is its Mass whatever it is, and needs none
+// switch one of several colliders of a body that moves, or one that Auto Mass weighs, or size one, or spawn it at another
+// scale, so its mass stays what Unity's does as they leave it, come back and grow. One collider's alone is its Mass whatever
+// it is, and needs none
 static bool physics2d_weighed(const emitter *e, const node *n)
 {
     if (physics_sent(n, PHYSICS2D_WEIGHT_NEED) || e->p->weighs_every_body_2d) return true;
     const owned *rb = physics2d_rigidbody(n);
     if (!rb || (physics_number(rb, "m_BodyType", 0) != 0 && !e->p->sets_body_type_2d)) return false;
+    if (physics2d_sized_on(n, n, scales_set && !e->scene)) return true;
     const physics2d_frame frame = physics2d_frame_of(n);
     physics2d_weights w = {0};
     physics2d_weigh(n, n, &frame, &w);
@@ -1774,6 +1814,10 @@ static void physics2d_weight_put(emitter *e, const node *n, const owned *rb, con
     free(values.s);
 }
 
+// An entity's 2D physics as the Box2D package's components: its Rigidbody2D's Body, or a static body of its
+// colliders' own, or for one under a Rigidbody2D a part of that body; then its colliders' shapes, the first of each
+// of Box2D's kinds its own and each after it a part of its own. With no Box2D in the build, an error that says to
+// add it.
 static void physics2d_write(emitter *e, node *n, const int depth)
 {
     if (!physics2d_entity(n)) return;
@@ -1871,7 +1915,7 @@ static void physics2d_write(emitter *e, node *n, const int depth)
         const physics2d_shape *sh = &all[i].shape;
         const physics2d_material m = physics2d_material_of(e, n, all[i].o);
         physics2d_shape_put(e, sh, &m, weighs != NULL, weighs ? physics2d_density(sh, weighs, &w) : 1, depth);
-        physics2d_part_at(e, n, sh, depth);
+        physics2d_part_at(e, n, all[i].o, sh, depth);
     }
     if (count > 0) physics2d_filter(e, n, depth, physics2d_switch_of(n, &all[0]), all[0].o);
     if (count > 0) physics2d_shape_need_put(e, n, &frame, &all[0], depth);
@@ -1890,7 +1934,7 @@ static void physics2d_write(emitter *e, node *n, const int depth)
         const physics2d_shape *sh = &all[i].shape;
         const physics2d_material m = physics2d_material_of(e, n, all[i].o);
         physics2d_shape_put(e, sh, &m, weighs != NULL, weighs ? physics2d_density(sh, weighs, &w) : 1, depth + 1);
-        physics2d_part_at(e, n, sh, depth + 1);
+        physics2d_part_at(e, n, all[i].o, sh, depth + 1);
         made_at(e, n, "Box2D", depth + 1);
         physics2d_filter(e, n, depth + 1, physics2d_switch_of(n, &all[i]), all[i].o);
         physics2d_shape_need_put(e, n, &frame, &all[i], depth + 1);

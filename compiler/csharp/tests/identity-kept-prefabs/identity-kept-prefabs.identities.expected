@@ -44,4 +44,5 @@
     { "form": "entity", "type": "Entity", "of": "Unit" },
     { "form": "entity", "type": "Entity", "of": "Barracks" }
   ],
-  "enums": [] }
+  "enums": [],
+  "setsParents": true }

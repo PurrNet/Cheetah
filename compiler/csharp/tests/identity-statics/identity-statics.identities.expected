@@ -208,8 +208,6 @@
     { "form": "entity", "type": "Entity", "of": "Wisp" }
   ],
   "enums": [],
-  "movesTransforms": true,
-  "movesOthers": true,
   "clipEvents": [
     { "function": "Paid", "type": "Paid", "float": null, "int": null, "string": null }
   ],

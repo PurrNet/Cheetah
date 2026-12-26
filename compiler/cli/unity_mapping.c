@@ -225,14 +225,16 @@ static bool read_file(unity_mappings *out, const char *path, const char *package
         // ...and one with such a part whose collider code may make a trigger, or solid
         const json *switched = json_get(root, "partsSwitchedSource");
         char *switched_text = switched && switched->kind == JSON_ARRAY ? joined("\n", switched) : NULL;
-        // ...and one whose code moves objects by their Transforms, and colliders under a body among them (unity_moved.inc)
-        const json *moved = json_get(root, "movedSource"), *parts_moved = json_get(root, "partsMovedSource");
+        // ...and one whose code moves objects by their Transforms, colliders on their bodies, and their offsets (unity_moved.inc)
+        const json *moved = json_get(root, "movedSource"), *parts_moved = json_get(root, "partsMovedSource"),
+                   *parts_offset = json_get(root, "partsOffsetSource");
         char *moved_text = moved && moved->kind == JSON_ARRAY ? joined("\n", moved) : NULL;
         char *parts_moved_text = parts_moved && parts_moved->kind == JSON_ARRAY ? joined("\n", parts_moved) : NULL;
+        char *parts_offset_text = parts_offset && parts_offset->kind == JSON_ARRAY ? joined("\n", parts_offset) : NULL;
         char name[256];
         snprintf(name, sizeof name, "Library/Purr/Unity.%s.purr", package);
         out->glue = more(out->glue, out->glue_count, sizeof *out->glue);
-        out->glue[out->glue_count++] = (unity_glue){copy(package), copy(name), text, parts_text, switched_text, moved_text, parts_moved_text};
+        out->glue[out->glue_count++] = (unity_glue){copy(package), copy(name), text, parts_text, switched_text, moved_text, parts_moved_text, parts_offset_text};
     }
     for (int i = 0; components && components->kind == JSON_OBJECT && i < components->count; i++) {
         unity_component_rules r = {0};
@@ -300,6 +302,7 @@ void unity_mappings_free(unity_mappings *m)
         free(m->glue[i].switched);
         free(m->glue[i].moved);
         free(m->glue[i].parts_moved);
+        free(m->glue[i].parts_offset);
     }
     free(m->glue);
     *m = (unity_mappings){0};

@@ -238,7 +238,7 @@ clicks).
 | **Is Trigger** | A sensor: bodies pass through it, queries meet it, and it sends `OnTriggerEnter` and `OnTriggerExit` (below) |
 | A collider on a child of a `PurrRigidbody`'s object, at any depth | A part of that body, placed and turned as the child and the objects between put it, and where simulated code moves or turns one of those (`stick.transform.localPosition = reach`, a door turned on its hinge), the part goes with it from the next step, as in Unity. The child needs no `PurrRigidbody` of its own: one that has one is a body by itself, which its parent doesn't carry |
 | `PurrWheelCollider` on a `PurrRigidbody`'s object or a child of it | A wheel of that body ([Cars and wheels](cars.md)) |
-| A collider with no `PurrRigidbody` on or above it | Scenery: a static body, the match's and Unity's both. Where your code moves or turns its object or one above it (`transform.position += ...`, a door's hinge object turned), the body goes where the Transform is at each step, turned as it is, as Unity moves the collider |
+| A collider with no `PurrRigidbody` on or above it | Scenery: a static body, the match's and Unity's both. Where your code moves or turns its object or one above it (`transform.position += ...`, a door's hinge object turned), the body goes where the Transform is at each step, turned as it is, as Unity moves the collider. That is so of another object's script too (`wall.position = open`, a wall with nothing but its collider) |
 | **Fixed Timestep** (Project Settings > Time) | Nothing: it is only for Unity's own physics. The match steps at [its tick rate](settings.md#the-tick-rate) |
 | **Gravity** and **Bounce Threshold** (Project Settings > Physics) | The same, set as the match starts |
 | The object's **Layer**, and the **Layer Collision Matrix** (Project Settings > Physics) | Each of its colliders on that layer, meeting the layers its row of the matrix meets, as in Unity |
@@ -246,10 +246,18 @@ clicks).
 An inactive object or a disabled collider is left out. An object with `UnityOnlyPhysics` or a `Rigidbody` of Unity's
 own, and everything under it, stays Unity's own.
 
-A prefab spawned at another scale than its own (`transform.localScale = ...` on the lines right after its
-`Instantiate`) has its box, sphere, capsule and mesh colliders sized by that scale, as Unity sizes them. A scale set
-once it's in the match doesn't resize them. A `PurrWheelCollider` stays where it was built on its car, whatever moves
-its object.
+Colliders are as large as their objects are, as Unity's: `transform.localScale = ...` in simulated code, on an object
+or one above it, sizes them from the next step, as the match goes or on the lines right after an `Instantiate`. That goes
+for scenery, a `PurrCharacterController`, whose `height`, `radius` and `center` still read as the Inspector has them,
+and a `PurrWheelCollider`. A scale of -1 on an axis mirrors them; at 0 they're too small to meet anything, and are back
+once it's larger. A `PurrRigidbody` keeps its mass and its speed, and turns as its new size makes it. One that
+rests wakes, and one that grows into the floor is pushed out of it, where Unity leaves a sleeping one sunk in. Two
+things to know:
+
+- A `MeshCollider` that isn't **Convex** is built again at each new scale: size one now and then, not every tick. The
+  others are cheap to size.
+- A collider on an animated bone keeps the scale it had as the game was built, and follows its animation's alone; and a
+  `PurrWheelCollider` stays where it was built on its car, whatever moves its object.
 
 **Not carried yet, and said as a warning of the object when the game is built** (the rest of the game still builds and
 plays): a `MeshCollider` that isn't **Convex** on or under a `PurrRigidbody`, a terrain's trees,

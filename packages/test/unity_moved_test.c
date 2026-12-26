@@ -134,3 +134,90 @@ NAMED_TEST(NAME(a_child_collider_goes_where_its_object_goes_on_the_body))
     PURR_CHECK(world.Seen.wrote == 0);
     purr_world_free(&world);
 }
+
+// What Unity's colliders are at each scale (6000.0): how high a ray down meets one 0.3 to the right of its object's middle,
+// and 0.3 to the left, or NONE. The scales: as made, 2 3 1, -2 1 1, 0 0 0, and back
+#define NONE -100.0f
+#if UNITY_GLUE_3D
+enum { ROWS = 9 };
+static const char *const whats[ROWS] = {"box", "sphere", "capsule", "capsule along z", "hull", "mesh", "character", "board", "wheel"};
+#else
+enum { ROWS = 6 };
+static const char *const whats[ROWS] = {"box", "circle", "capsule", "capsule along x", "edge", "board"};
+#endif
+
+// The top of a round `off` from its middle, over which its round end is `up`
+static float round_top(const float up, const float radius, const float off)
+{
+    return up + sqrtf(radius * radius - off * off);
+}
+
+static void wanted_tops(const int scale, float tops[ROWS][2])
+{
+    for (int i = 0; i < ROWS; i++) tops[i][0] = tops[i][1] = NONE;
+    if (scale == 3) return; // As small as nothing: under no ray that isn't through its middle
+    const float x = scale == 1 ? 2.0f : scale == 2 ? -2.0f : 1.0f, y = scale == 1 ? 3.0f : 1.0f, wide = fabsf(x);
+    const int side = x > 0 ? 0 : 1; // Where what is on one side of its object only is
+    const float c = cosf(0.5235988f), s = sinf(0.5235988f);
+    tops[0][side] = 0.5f * y;
+    for (int k = 0; k < 2; k++) {
+        const float at = (k ? -0.3f : 0.3f) - x;
+#if UNITY_GLUE_3D
+        const float off = sqrtf(0.3f * 0.3f + 0.1f * 0.1f); // (the rays are 0.1 along z too)
+        const float most = fmaxf(wide, y);
+        tops[3][k] = scale == 0 || scale == 4 ? 0.4f : round_top(0, 0.5f * most, off); // 2 long along z, and as wide or wider: a ball
+        // Half as high from tick 15 on, by code, and never less high than wide
+        tops[6][k] = scale == 0 ? round_top(1.5f, 0.5f, off) : scale == 1 ? round_top(3.5f, 1, off) : round_top(1, 0.5f * wide, off);
+        // Turned as its object is, which is mirrored with what's above it, and sized along its own axes there
+        const float thick = 0.1f * (wide * s * s + y * c * c);
+        tops[7][k] = at * (x > 0 ? s : -s) / c + thick / c;
+#else
+        const float off = 0.3f, most = fmaxf(wide, y);
+        tops[3][k] = 0.5f * y;
+        // Its points as its object's are, wherever those go
+        tops[5][k] = y * (s * (at / x + 0.1f * s) / c + 0.1f * c);
+#endif
+        tops[1][k] = round_top(y, 0.5f * most, off);
+        // As high as its object is, and as wide: round where that's no higher than it's wide
+        tops[2][k] = round_top(fmaxf(y - 0.5f * wide, 0), 0.5f * wide, off);
+    }
+#if UNITY_GLUE_3D
+    tops[4][side] = y * (1 - 0.3f / wide - 0.1f); // Its far face, x + y + z = 1 before any scale
+    tops[5][side] = y;
+#else
+    tops[4][side] = y;
+#endif
+}
+
+NAMED_TEST(NAME(a_collider_is_as_large_as_its_object))
+{
+    purr_world_init(&world, 1.0f / 60.0f);
+    int wrong = 0;
+    for (int tick = 0; tick < 50; tick++) {
+        purr_world_tick(&world);
+        if (tick % 10 != 8) continue;
+        float tops[ROWS][2];
+        wanted_tops(tick / 10, tops);
+        for (int i = 0; i < 2 * ROWS; i++) {
+            const float is = *(const float *)purr_list_at(world.Grown.tops, i, sizeof is), should = tops[i / 2][i % 2];
+            printf("%s%s %g", i ? ", " : "    ", i % 2 ? "and" : whats[i / 2], (double)is);
+            if (fabsf(is - should) > 2e-3f && ++wrong) printf(" (wanted %g)", (double)should);
+        }
+        printf("\n");
+#if UNITY_GLUE_3D
+        const Box3D_Wheel wheel = purr_get_Box3D_Wheel(&world, *(const purr_entity *)purr_list_at(world.Grown.made, 8, sizeof(purr_entity)));
+        const float by = tick / 10 == 1 ? 3.0f : 1.0f, across = tick / 10 == 1 ? 2.0f : tick / 10 == 2 ? -2.0f : 1.0f;
+        if (tick / 10 != 3) {
+            PURR_CHECK(near("the wheel's radius", wheel.radius, 0.4f * by) && near("...its travel", wheel.suspensionDistance, 0.3f * by));
+            PURR_CHECK(near("...its place", wheel.center.x, across) && near("...along z", wheel.center.z, 1));
+        }
+#endif
+    }
+    PURR_CHECK(wrong == 0);
+#if UNITY_GLUE_3D
+    // Spawned at half the scale its prefab was baked at
+    const Box3D_Sphere half = purr_get_Box3D_Sphere(&world, *(const purr_entity *)purr_list_at(world.Grown.made, 9, sizeof(purr_entity)));
+    PURR_CHECK(near("a sphere spawned smaller, its radius", half.radius, 0.5f) && near("...and its height", half.offset.y, 1));
+#endif
+    purr_world_free(&world);
+}

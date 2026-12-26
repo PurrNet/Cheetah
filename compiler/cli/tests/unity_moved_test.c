@@ -2,7 +2,8 @@
 // Unity saves it (tests/unity_moved, and unity_moved2d for 2D) with the facts of the C# test of the name
 // (compiler/csharp/tests/identity-moved). What the bake writes is what the suites run with that test's lowered C#
 // (compiler/tests/e2e/identity_moved_run_yard.tprefab). A game whose code moves none bakes byte for byte as it
-// would with none of the package's "movedSource" at all.
+// would with none of the package's "movedSource" at all. And which objects of a scene are baked so, by the facts of
+// identity-moved-who and identity-moved-any, which say whose Transforms code moves and whose it sizes.
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -196,7 +197,7 @@ PURR_TEST(unity_moved_only_where_code_moves)
     static const unity_package box3d = {PURR_BOX3D_PACKAGE, "Box3D"};
     char *facts = facts_of("identity-moved");
     PURR_REQUIRE(facts);
-    char *own = with(facts, ",\n  \"movesOthers\": true", "");
+    char *own = with(facts, ",\n  \"movesHeld\": true", "");
     unity_sources s;
     // The Poker moves its own object, which the stick is under, but that object is the body's; the Door is under one
     PURR_REQUIRE(baked("own", PURR_UNITY_MOVED_FIXTURE, own, &box3d, &s));
@@ -214,4 +215,127 @@ PURR_TEST(unity_moved_only_where_code_moves)
     free(own);
     free(less);
     free(none);
+}
+
+// An object of a scene, its Transform's fileID its own and one more, with `components`, each a document whose class number
+// and text are given and whose fileIDs go on from there, under the object `parent` (0 for none), with one under it (`kid`)
+static void object(char *scene, const int id, const char *name, const int parent, const int kid, const char *turn, const char *scale,
+                   const char *const *components)
+{
+    char *at = scene + strlen(scene);
+    at += sprintf(at, "--- !u!1 &%d\nGameObject:\n  m_Component:\n  - component: {fileID: %d}\n", id, id + 1);
+    for (int i = 0; components[2 * i]; i++) at += sprintf(at, "  - component: {fileID: %d}\n", id + 2 + i);
+    at += sprintf(at, "  m_Layer: 0\n  m_Name: %s\n  m_TagString: Untagged\n  m_IsActive: 1\n--- !u!4 &%d\nTransform:\n"
+                      "  m_GameObject: {fileID: %d}\n  m_LocalRotation: %s\n  m_LocalPosition: {x: 1, y: 0, z: 0}\n  m_LocalScale: %s\n  m_Children:",
+                  name, id + 1, id, turn, scale);
+    if (kid) at += sprintf(at, "\n  - {fileID: %d}\n", kid + 1);
+    else at += sprintf(at, " []\n");
+    at += sprintf(at, "  m_Father: {fileID: %d}\n", parent ? parent + 1 : 0);
+    for (int i = 0; components[2 * i]; i++) {
+        const char *type = components[2 * i + 1], *line = strchr(type, '\n') + 1;
+        at += sprintf(at, "--- !u!%s &%d\n%.*s  m_GameObject: {fileID: %d}\n%s", components[2 * i], id + 2 + i, (int)(line - type), type, id, line);
+    }
+}
+
+// What a scene's text has of its object `name`, up to the next object's (malloc'd); NULL where it has none
+static char *object_text(const char *scene, const char *name)
+{
+    char from[64];
+    snprintf(from, sizeof from, "entity %s ", name);
+    const char *at = scene ? strstr(scene, from) : NULL;
+    if (!at) return NULL;
+    const char *end = strstr(at + 1, " entity ");
+    const size_t n = end ? (size_t)(end - at) : strlen(at);
+    char *text = malloc(n + 1);
+    if (!text) abort();
+    memcpy(text, at, n);
+    text[n] = '\0';
+    return text;
+}
+
+#define PLAIN "{x: 0, y: 0, z: 0, w: 1}"
+#define ONE "{x: 1, y: 1, z: 1}"
+#define SCRIPT(guid, fields) "MonoBehaviour:\n  m_Enabled: 1\n  m_Script: {fileID: 11500000, guid: " guid ", type: 3}\n" fields
+#define PLAYER "7e570000000000000000000000000011"
+#define WALKER "7e570000000000000000000000000012"
+#define CRANE "7e570000000000000000000000000013"
+
+// The scene `who` with the facts of the C# test `test`, with `without` left out of them (NULL for none), in `s`
+static bool scene_baked(const char *name, const char *test, const char *without, unity_sources *s)
+{
+    static const unity_package box3d = {PURR_BOX3D_PACKAGE, "Box3D"};
+    static const char *const box[] = {"65", "BoxCollider:\n  m_IsTrigger: 0\n  m_Enabled: 1\n  m_Size: {x: 2, y: 1, z: 1}\n  m_Center: {x: 0, y: 1, z: 0}\n", NULL};
+    static const char *const pill[] = {"136", "CapsuleCollider:\n  m_IsTrigger: 0\n  m_Enabled: 1\n  m_Radius: 0.5\n  m_Height: 0.5\n  m_Direction: 0\n  m_Center: {x: 0, y: 0, z: 0}\n", NULL};
+    static const char *const player[] = {"114", SCRIPT(PLAYER, "  blade: {fileID: 1101}\n  swings: 0\n"), NULL};
+    static const char *const walker[] = {"114", SCRIPT(WALKER, ""), box[0], box[1], NULL};
+    static const char *const crane[] = {"114", SCRIPT(CRANE, ""), NULL};
+    static char scene[16384];
+    strcpy(scene, "%YAML 1.1\n%TAG !u! tag:unity3d.com,2011:\n");
+    object(scene, 1000, "Player", 0, 0, PLAIN, ONE, player);
+    object(scene, 1100, "Blade", 0, 0, PLAIN, ONE, box);
+    object(scene, 1200, "Wall", 0, 0, PLAIN, ONE, box);
+    object(scene, 1300, "Walker", 0, 1400, PLAIN, "{x: 2, y: 3, z: 1}", walker);
+    object(scene, 1400, "Nose", 1300, 0, PLAIN, ONE, pill);
+    object(scene, 1500, "Crane", 0, 1600, PLAIN, ONE, crane);
+    object(scene, 1600, "Hook", 1500, 0, PLAIN, ONE, box);
+    char *root = path_join(PURR_UNITY_MOVED_SCRATCH, name), *facts = facts_of(test);
+    sys_remove_tree(root);
+    char *said = facts ? with(facts, without ? without : "\r", "") : NULL;
+    bool good = said && put(root, UNITY_CSHARP_FOLDER "Game" UNITY_IDENTITIES_SUFFIX, said) && put(root, "Assets/Who.unity", scene)
+        && put(root, "Assets/Who.unity.meta", "fileFormatVersion: 2\nguid: 7e570000000000000000000000000010\n")
+        && put(root, "Assets/Scripts/Player.cs.meta", "fileFormatVersion: 2\nguid: " PLAYER "\n")
+        && put(root, "Assets/Scripts/Walker.cs.meta", "fileFormatVersion: 2\nguid: " WALKER "\n")
+        && put(root, "Assets/Scripts/Crane.cs.meta", "fileFormatVersion: 2\nguid: " CRANE "\n");
+    // Each other class of the two tests, which nothing here has
+    static const char *const others[] = {"Badge", "Door", "Gun", "Lever", "Reader", "Shrinker", "Teleport"};
+    for (int i = 0; good && i < (int)(sizeof others / sizeof *others); i++) {
+        char file[64], meta[80];
+        snprintf(file, sizeof file, "Assets/Scripts/%s.cs.meta", others[i]);
+        snprintf(meta, sizeof meta, "fileFormatVersion: 2\nguid: 7e57000000000000000000000000002%d\n", i);
+        good = put(root, file, meta);
+    }
+    char *assets = path_join(root, "Assets");
+    const bool read = good && unity_assets_read(assets, &box3d, 1, s);
+    free(assets);
+    free(said);
+    free(facts);
+    free(root);
+    return read;
+}
+
+static bool object_has(const char *scene, const char *name, const char *part, const bool wanted)
+{
+    char *text = object_text(scene, name);
+    const bool good = text && (wanted ? has(text, part) : lacks(text, part));
+    if (!text) printf("    no object %s in:\n%s\n", name, scene ? scene : "(missing)");
+    free(text);
+    return good;
+}
+
+// Scenery, a collider with no body of its own to move, has a Transform for its body to go by only where code may move it: a
+// field is set to it, or a class moves what is under its object. And what code sizes has its size before any scale
+PURR_TEST(unity_moved_scenery)
+{
+    unity_sources s;
+    PURR_REQUIRE(scene_baked("who", "identity-moved-who", NULL, &s));
+    const char *scene = text_of(&s, "Assets/Who.unity");
+    PURR_CHECK(object_has(scene, "Blade", " Transform {", true) && object_has(scene, "Hook", " Transform {", true));
+    PURR_CHECK(object_has(scene, "Wall", " Transform {", false));
+    PURR_CHECK(object_has(scene, "Blade", "BoxAt", false));
+    // Turned around by its scale (Walker): both it and what is under it. A box 2 by 1 by 1, a meter up, at 2 3 1; and a
+    // capsule no longer than it's wide is one still, as another scale may make it longer
+    PURR_CHECK(object_has(scene, "Walker", "Box3D.Box { size = float3(4, 3, 1), offset = float3(0, 3, 0)", true));
+    PURR_CHECK(object_has(scene, "Walker", "Box3D.BoxAt { center = float3(0, 1, 0), size = float3(2, 1, 1) }", true));
+    PURR_CHECK(object_has(scene, "Nose", "Box3D.Capsule {", true) && object_has(scene, "Nose", "radius = 0.5, height = 0.5 }", true));
+    unity_sources_free(&s);
+    // With nothing sized, none of it
+    PURR_REQUIRE(scene_baked("unsized", "identity-moved-who", "      \"scalesTransform\": true,\n", &s));
+    scene = text_of(&s, "Assets/Who.unity");
+    PURR_CHECK(object_has(scene, "Walker", "BoxAt", false) && object_has(scene, "Nose", "Box3D.Sphere", true));
+    unity_sources_free(&s);
+    // And where code finds objects by what they are, any of them
+    PURR_REQUIRE(scene_baked("any", "identity-moved-any", NULL, &s));
+    scene = text_of(&s, "Assets/Who.unity");
+    PURR_CHECK(object_has(scene, "Wall", " Transform {", true) && object_has(scene, "Wall", "Box3D.BoxAt { center = float3(0, 1, 0), size = float3(2, 1, 1) }", true));
+    unity_sources_free(&s);
 }

@@ -40,4 +40,4 @@
   ],
   "enums": [],
   "movesTransforms": true,
-  "movesOthers": true }
+  "movesHeld": true }

@@ -23,6 +23,7 @@
         { "name": "done", "key": "done", "kind": "state", "serialized": true, "shape": 3 }
       ],
       "requires": [],
+      "movesTransform": true,
       "methods": [{ "purr": "Hung_Hang", "method": "Hang", "kind": "simulate", "line": 10 }],
       "commands": [] },
     { "name": "Lobby", "class": "Lobby", "file": "Lobby.cs", "line": 5, "transform": true,
@@ -72,7 +73,7 @@
   ],
   "enums": [],
   "movesTransforms": true,
-  "movesOthers": true,
+  "setsParents": true,
   "clipEvents": [
     { "function": "Seated", "type": "Seated", "refused": "`Seated.by` is a `Lobby`, but a clip event carries only a float, an int and a string. Use one of those, or send `Seated` from code." },
     { "function": "Freed", "type": "Freed", "refused": "`Freed.player` is a `PlayerID`, but a clip event carries only a float, an int and a string. Use one of those, or send `Freed` from code." }

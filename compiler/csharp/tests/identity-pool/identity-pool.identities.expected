@@ -54,4 +54,4 @@
   "enabling": true,
   "settles": true,
   "movesTransforms": true,
-  "movesOthers": true }
+  "setsParents": true }

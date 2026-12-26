@@ -3908,15 +3908,20 @@ event(EarlySpawned) RescaleCircle(mut Circle circle, MadeAt made, Transform tran
     circle.offset = RescaledPlace(circle.offset, now, made.scale);
 }
 
-// Its radius by the axis across it
+// Its radius by the axis across it, and its length, from one round end to the other, by the one along it
 event(EarlySpawned) RescaleCapsule(mut Capsule capsule, MadeAt made, Transform transform, World world)
 {
     float3 now = ScaleOf(world, this, transform);
     if (now == made.scale) return;
-    float2 along = Math.Abs(capsule.b - capsule.a);
-    capsule.radius = capsule.radius * (along.x >= along.y ? Rescaled(now.y, made.scale.y) : Rescaled(now.x, made.scale.x));
-    capsule.a = RescaledPlace(capsule.a, now, made.scale);
-    capsule.b = RescaledPlace(capsule.b, now, made.scale);
+    float2 half = (capsule.b - capsule.a) * 0.5;
+    float2 middle = RescaledPlace((capsule.a + capsule.b) * 0.5, now, made.scale);
+    float length = Math.Length(half);
+    mut float2 end = length > 0 ? RescaledPlace(half * ((length + capsule.radius) / length), now, made.scale) : float2(0, 0);
+    capsule.radius = capsule.radius * (Math.Abs(half.x) >= Math.Abs(half.y) ? Rescaled(now.y, made.scale.y) : Rescaled(now.x, made.scale.x));
+    float reach = Math.Length(end);
+    end = reach > capsule.radius ? end * ((reach - capsule.radius) / reach) : float2(0, 0);
+    capsule.a = middle - end;
+    capsule.b = middle + end;
 }
 
 // What rounds its corners stays (Unity's Edge Radius): that's no scale's

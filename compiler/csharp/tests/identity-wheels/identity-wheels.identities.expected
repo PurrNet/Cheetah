@@ -7,6 +7,7 @@
         { "name": "hung", "key": "hung", "kind": "state", "serialized": true, "shape": 2 }
       ],
       "requires": ["Box3D.Wheel"],
+      "movesTransform": true,
       "methods": [{ "purr": "Corner_Hang", "method": "Hang", "kind": "on", "line": 14 }],
       "commands": [] },
     { "name": "Driver", "class": "Driver", "file": "Driver.cs", "line": 16, "transform": false,
@@ -108,6 +109,7 @@
   "layers": [
     { "layer": "Water", "name": "Water" }
   ],
+  "setsParents": true,
   "classes": [
     { "name": "Rules", "class": "Rules", "file": "Rules.cs", "line": 20, "methods": [{ "purr": "Rules_Setup", "method": "Setup", "kind": "on", "line": 28 }], "commands": [] }
   ] }

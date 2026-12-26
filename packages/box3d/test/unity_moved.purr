@@ -133,7 +133,7 @@ void See(mut Seen seen, float3 at, float3 should, quaternion turn, quaternion sh
 quaternion TurnOf(float4x4 place) { return quaternion.LookRotation(place.c2.xyz, place.c1.xyz); }
 
 // Each shape is where its object's Transform has it once the step is done, wherever the player went and turned
-[After(PhysicsStages.Step)] system SeeBox(Box shape, BoxAt on, Part part, World world, mut Seen seen)
+[After(PhysicsStages.Step)] system SeeBox(Box shape, BoxAt on, Part part, World world, mut Seen seen, without Flipped)
 {
     if (!world.TryGet<Body>(part.of, out var body) || body.id == 0) return;
     var place = world.LocalToWorld(this);
@@ -164,7 +164,7 @@ quaternion TurnOf(float4x4 place) { return quaternion.LookRotation(place.c2.xyz,
 
 // Rays down through what the box was moved to, 1.5 meters along z from its middle, where only a box that was turned is:
 // how high each met it, or -1
-singleton Rays { float dyn; float kin; float turner; float late; float hand; }
+singleton Rays { float dyn; float kin; float turner; float late; }
 
 [After(PhysicsStages.Step)] system Cast(mut Rays rays, Physics physics, Time time)
 {
@@ -179,4 +179,69 @@ float Down(Physics physics, float x)
 {
     if (!physics.Raycast(float3(x, 40, 1.5), float3(x, 1, 1.5), out RayHit hit)) return -1;
     return hit.point.y;
+}
+
+// Colliders whose objects code sizes: 2, 3 and 1 times at tick 10, flipped to -2, 1 and 1 at 20, to nothing at 30, and back
+// at 40 (unity_moved_test.c, which has what Unity's are then). In the order of `made`, 20 meters apart along x at z 100
+singleton Grown { List<Entity> made; List<float> tops; }
+component Grows { }
+component Flipped { } // Under one that grows (Unity's turn under a flipped object isn't its Transform's axes)
+
+event(EarlySpawned) BuildGrown(with Main, mut Grown all)
+{
+    quaternion lying = quaternion.Euler(float3(1.5707964, 0, 0));
+    Body held = Body { type = BodyType.Kinematic };
+    all.made.Add(Spawn(Place(0), Body { gravityScale = 0, mass = 2 }, Box { offset = float3(0.5, 0, 0) },
+                       BoxAt { center = float3(0.5, 0, 0), size = float3(1, 1, 1) }, Grows));
+    all.made.Add(Spawn(Place(1), held, Sphere { offset = float3(0, 1, 0) }, SphereAt { center = float3(0, 1, 0), radius = 0.5 }, Grows));
+    all.made.Add(Spawn(Place(2), held, Capsule, CapsuleAt { radius = 0.5, height = 2 }, Grows));
+    all.made.Add(Spawn(Place(3), held, Capsule { rotation = lying }, CapsuleAt { axis = lying, radius = 0.5, height = 2 }, Grows));
+    all.made.Add(Spawn(Place(4), held, HullCollider { vertices = [float3(0, 0, 0), float3(1, 0, 0), float3(0, 1, 0), float3(0, 0, 1)] }, HullAt { sized = true }, Grows));
+    all.made.Add(Spawn(Place(5), Body { type = BodyType.Static }, MeshCollider { vertices = [float3(0, 1, -1), float3(0, 1, 1), float3(1, 1, 1), float3(1, 1, -1)],
+                       indices = [0, 1, 2, 0, 2, 3] }, MeshAt, Grows));
+    // A character 2 meters high whose feet are where its object is, and which code makes 1 meter high at tick 15
+    all.made.Add(Spawn(Place(6), held, CharacterController, Target, Capsule { offset = float3(0, 1, 0) }, Resizes, Grows));
+    // A board turned on an object that's sized with the body it's on: it's flipped with it, turn and all
+    var body = Spawn(Place(7), held, Grows);
+    quaternion turn = quaternion.Euler(float3(0, 0, 0.5235988));
+    var board = Spawn(Transform { localPosition = float3(1, 0, 0), localRotation = turn }, Part, Box { size = float3(4, 0.2, 0.2), offset = float3(1, 0, 0), rotation = turn },
+                      BoxAt { size = float3(4, 0.2, 0.2) }, Flipped);
+    board.SetParent(body, false);
+    all.made.Add(board);
+    // A wheel, on the car's own object
+    all.made.Add(Spawn(Place(8), held, Wheel { center = float3(1, 0, 1), radius = 0.4, suspensionDistance = 0.3 }, WheelAt, Grows));
+    // ...and one a prefab of twice the size was baked with, spawned at 1
+    all.made.Add(Spawn(Place(9), held, Sphere { offset = float3(0, 2, 0), radius = 1 }, SphereAt { center = float3(0, 1, 0), radius = 0.5 }));
+}
+
+Transform Place(int index) { return Transform { localPosition = float3(300 + 20 * index, 50, 100) }; }
+
+[Before(PhysicsStages.Step)] system Grow(mut Transform t, Time time, with Grows)
+{
+    if (time.tick == 10) t.localScale = float3(2, 3, 1);
+    if (time.tick == 20) t.localScale = float3(-2, 1, 1);
+    if (time.tick == 30) t.localScale = float3(0, 0, 0);
+    if (time.tick == 40) t.localScale = float3(1, 1, 1);
+}
+
+[Before(PhysicsStages.Step)] system Shorten(mut Capsule capsule, CharacterController controller, Time time, with Grows)
+{
+    if (time.tick == 15) capsule.height = controller.scale.y; // (`controller.height = 1`)
+}
+
+// How high rays down meet each, a little off its middle on the side it was made on and on the other, over where it is
+[After(PhysicsStages.Step)] system SeeGrown(mut Grown all, Physics physics)
+{
+    all.tops.Clear();
+    for (int i = 0; i < 9; i++)
+    {
+        all.tops.Add(Over(physics, 300 + 20 * i + 0.3));
+        all.tops.Add(Over(physics, 300 + 20 * i - 0.3));
+    }
+}
+
+float Over(Physics physics, float x)
+{
+    if (!physics.Raycast(float3(x, 90, 100.1), float3(x, 10, 100.1), out RayHit hit)) return -100;
+    return hit.point.y - 50;
 }

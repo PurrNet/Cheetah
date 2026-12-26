@@ -429,8 +429,11 @@ static void mesh_shape(emitter *e, const node *n, const owned *o, const node *bo
     puts_(&values, "baked = UnityEngine.Meshes.");
     mesh_asset_name(x, &values);
     if (s[0] != 1 || s[1] != 1 || s[2] != 1) physics_put_vector(&values, "scale", s);
-    if (placed.offset[0] != 0 || placed.offset[1] != 0 || placed.offset[2] != 0) physics_put_vector(&values, "offset", placed.offset);
-    physics_put_turn(&values, "rotation", placed.q);
+    // A hull code may size is cooked in its object's own frame, and moved from there to where that is (unity_moved.inc)
+    const bool whole = mesh_convex(o) && resizes(n) && !place.on_bone;
+    if (placed.offset[0] != 0 || placed.offset[1] != 0 || placed.offset[2] != 0)
+        physics_put_vector(&values, whole ? "moveOffset" : "offset", placed.offset);
+    physics_put_turn(&values, whole ? "moveRotation" : "rotation", placed.q);
     if (place.on_bone) {
         double at[3];
         for (int a = 0; a < 3; a++) at[a] = place.bone_at[a];
@@ -447,7 +450,7 @@ static void mesh_shape(emitter *e, const node *n, const owned *o, const node *bo
         indent(&e->out, depth);
         putf(&e->out, "Box3D.HullCollider { %s };\n", values.s);
         free(values.s);
-        part_at(e, n, body, "HullCollider", &placed, depth); // (unity_moved.inc)
+        part_at(e, n, body, "HullCollider", &placed, NULL, depth); // (unity_moved.inc)
         return;
     }
     indent(&e->out, depth);
@@ -462,6 +465,7 @@ static void mesh_shape(emitter *e, const node *n, const owned *o, const node *bo
         meshes.cooked[meshes.cooked_count++] = (mesh_cooked){e->file->local, key.s, mesh_bytes(x)};
     }
     free(values.s);
+    if (resizes(n)) part_at(e, n, body, "MeshCollider", &placed, NULL, depth); // (unity_moved.inc)
 }
 
 // ---------------------------------------------------------------------------

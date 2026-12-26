@@ -66,5 +66,4 @@
   ],
   "enums": [],
   "scalesSet": true,
-  "movesTransforms": true,
-  "movesOthers": true }
+  "setsParents": true }

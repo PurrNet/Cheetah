@@ -13,6 +13,7 @@
         { "name": "there", "key": "there", "kind": "state", "serialized": true, "shape": 5 }
       ],
       "requires": [],
+      "movesTransform": true,
       "methods": [{ "purr": "Gun_Reads", "method": "Reads", "kind": "simulate", "line": 20 }, { "purr": "Gun_Changes", "method": "Changes", "kind": "simulate", "line": 34 }, { "purr": "Gun_Keeps", "method": "Keeps", "kind": "simulate", "line": 43 }, { "purr": "Gun_Ends", "method": "Ends", "kind": "simulate", "line": 63 }],
       "commands": [] },
     { "name": "Health", "class": "Health", "file": "Health.cs", "line": 3, "transform": false,
@@ -20,6 +21,7 @@
         { "name": "hp", "key": "hp", "kind": "state", "serialized": true, "shape": 4, "default": "10" }
       ],
       "requires": [],
+      "movesTransform": true,
       "methods": [{ "purr": "Health_Mend", "method": "Mend", "kind": "simulate", "line": 8 }],
       "commands": [] }
   ],
@@ -33,7 +35,8 @@
   ],
   "enums": [],
   "movesTransforms": true,
-  "movesOthers": true,
+  "movesHeld": true,
+  "setsParents": true,
   "classes": [
     { "name": "Game", "class": "Game", "file": "Game.cs", "line": 12, "methods": [{ "purr": "Game_Setup", "method": "Setup", "kind": "on", "line": 15 }], "commands": [] }
   ] }

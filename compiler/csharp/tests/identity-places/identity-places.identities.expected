@@ -6,6 +6,7 @@
         { "name": "seen", "key": "seen", "kind": "state", "serialized": true, "shape": 1 }
       ],
       "requires": [],
+      "movesTransform": true,
       "methods": [{ "purr": "Mark_Watch", "method": "Watch", "kind": "simulate", "line": 11 }],
       "commands": [] },
     { "name": "Mover", "class": "Mover", "file": "Mover.cs", "line": 10, "transform": true,
@@ -66,7 +67,6 @@
   ],
   "enums": [],
   "movesTransforms": true,
-  "movesOthers": true,
   "classes": [
     { "name": "Game", "class": "Game", "file": "Game.cs", "line": 14, "methods": [{ "purr": "Game_Setup", "method": "Setup", "kind": "on", "line": 17 }], "commands": [] }
   ] }

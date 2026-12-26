@@ -29,6 +29,7 @@
         { "name": "anim", "key": "anim", "kind": "unity", "serialized": false, "own": true }
       ],
       "requires": ["Animator.Animated"],
+      "movesTransform": true,
       "methods": [{ "purr": "Model_Read", "method": "Read", "kind": "simulate", "line": 13 }, { "purr": "Model_Back", "method": "Back", "kind": "simulate", "line": 15 }],
       "commands": [] }
   ],
@@ -42,6 +43,8 @@
     { "form": "entity", "type": "Entity", "of": "Hero" }
   ],
   "enums": [],
+  "movesHeld": true,
+  "setsParents": true,
   "animator": [
     { "class": "Hero", "kind": "parameter", "name": "Speed", "type": "Float", "layer": -1, "on": "elsewhere", "at": "Hero.cs:41" },
     { "class": "Hero", "kind": "parameter", "name": "Search", "type": "Float", "layer": -1, "on": "under", "at": "Hero.cs:42" },

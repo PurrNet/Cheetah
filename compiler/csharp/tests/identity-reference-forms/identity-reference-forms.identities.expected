@@ -16,6 +16,7 @@
         { "name": "aim", "key": "aim", "kind": "state", "serialized": true, "shape": 0 }
       ],
       "requires": [],
+      "movesTransform": true,
       "methods": [{ "purr": "Enemy_Close", "method": "Close", "kind": "simulate", "line": 19 }, { "purr": "Enemy_Infect", "method": "Infect", "kind": "simulate", "line": 26 }, { "purr": "Enemy_Warn", "method": "Warn", "kind": "simulate", "line": 34 }, { "purr": "Enemy_Hurt", "method": "Hurt", "kind": "on", "line": 41 }],
       "commands": [{ "purr": "Enemy_Stun", "method": "Stun", "payload": [], "line": 48 }] },
     { "name": "Glider", "class": "Glider", "file": "Glider.cs", "line": 6, "transform": true,
@@ -62,7 +63,6 @@
   ],
   "enums": [],
   "movesTransforms": true,
-  "movesOthers": true,
   "clipEvents": [
     { "function": "Shot", "type": "Shot", "refused": "`Shot.victim` is an `Enemy`, but a clip event carries only a float, an int and a string. Use one of those, or send `Shot` from code." }
   ],

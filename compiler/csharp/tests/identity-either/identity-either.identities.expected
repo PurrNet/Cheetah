@@ -55,4 +55,5 @@
     { "form": "entity", "type": "Entity" }
   ],
   "enums": [],
-  "movesTransforms": true }
+  "movesTransforms": true,
+  "setsParents": true }

@@ -35,4 +35,5 @@
     { "form": "number", "type": "int" },
     { "form": "literal", "type": "Map<string, List<Entity>>", "cs": "System.Collections.Generic.Dictionary<string, System.Collections.Generic.List<UnityEngine.Transform>>" }
   ],
-  "enums": [] }
+  "enums": [],
+  "setsParents": true }

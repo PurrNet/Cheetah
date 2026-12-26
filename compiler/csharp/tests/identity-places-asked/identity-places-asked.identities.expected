@@ -48,6 +48,7 @@
   ],
   "enums": [],
   "movesTransforms": true,
+  "setsParents": true,
   "classes": [
     { "name": "Game", "class": "Game", "file": "Game.cs", "line": 15, "methods": [{ "purr": "Game_Setup", "method": "Setup", "kind": "on", "line": 18 }], "commands": [] }
   ] }

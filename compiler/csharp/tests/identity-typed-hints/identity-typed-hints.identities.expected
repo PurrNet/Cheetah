@@ -45,6 +45,7 @@
       ],
       "requires": [],
       "movesTransform": true,
+      "scalesTransform": true,
       "methods": [{ "purr": "Turret_Face", "method": "Face", "kind": "simulate", "line": 11 }, { "purr": "Turret_Scale", "method": "Scale", "kind": "simulate", "line": 19 }],
       "commands": [] },
     { "name": "Typed", "class": "Typed", "file": "Typed.cs", "line": 5, "transform": true,

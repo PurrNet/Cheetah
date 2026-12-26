@@ -1,0 +1,65 @@
+scene Main { }
+
+event(EarlySpawned) Game_Setup(with Main)
+{
+    Spawn(Teleport, Transform);
+    Spawn(Shrinker, Transform);
+}
+
+component Shrinker
+{
+    string what;
+}
+
+[Tick]
+system Shrinker_Shrink(query (with UnityEngine.Tags.Shrinks) everyTaggedShrinks, mut World world, with Shrinker)
+{
+    mut Entity found2 = default;
+    foreach (var row in everyTaggedShrinks)
+    {
+        found2 = row.entity;
+        break;
+    }
+    var found = found2;
+    if (found != default) Shrinker_Half(found);
+}
+
+component Teleport
+{
+    Entity exit;
+}
+
+[Tick]
+system Teleport_Take(Teleport teleport, query (with UnityEngine.Tags.Player) everyTaggedPlayer, mut World world)
+{
+    mut Entity found = default;
+    foreach (var row in everyTaggedPlayer)
+    {
+        found = row.entity;
+        break;
+    }
+    var player = found;
+    if (player == default) return;
+    mut Entity moved = player;
+    world.Edit<Transform>(moved, movedTransform)
+    {
+        movedTransform.position = world.LocalToWorld(teleport.exit).c3.xyz;
+    }
+    moved.SetParent(default);
+}
+
+void Shrinker_Half(Entity one) given (mut World world)
+{
+    mut Entity one2 = one;
+    world.Edit<Transform>(one2, oneTransform)
+    {
+        oneTransform.localScale = oneTransform.localScale * 0.5;
+    }
+}
+
+// Unity's tags that the code names: an entity has a tag's component while it has the tag
+namespace UnityEngine.Tags
+{
+    component Player { }
+    component Shrinks { }
+}

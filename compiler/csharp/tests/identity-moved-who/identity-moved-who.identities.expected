@@ -1,0 +1,88 @@
+{ "version": 1, "assembly": "Game",
+  "identities": [
+    { "name": "Badge", "class": "Badge", "file": "Badge.cs", "line": 5, "transform": false,
+      "fields": [
+        { "name": "icon", "key": "icon", "kind": "unity", "serialized": true },
+        { "name": "rank", "key": "rank", "kind": "state", "serialized": true, "shape": 0 }
+      ],
+      "requires": [],
+      "methods": [{ "purr": "Badge_Rank", "method": "Rank", "kind": "simulate", "line": 17 }],
+      "commands": [],
+      "shown": [
+        { "timing": "once", "view": "predicted", "method": "Rank", "line": 20, "lines": 1, "event": "PurrShown_Game_int", "id": 25830135, "plays": "Purr__Once0", "values": [{ "name": "rank", "type": "int" }], "reads": [] }
+      ],
+      "views": [{ "method": "Show", "kind": "view", "takes": [], "line": 11 }] },
+    { "name": "Crane", "class": "Crane", "file": "Crane.cs", "line": 5, "transform": false,
+      "fields": [
+        { "name": "hook", "key": "hook", "kind": "state", "serialized": false, "shape": 1 }
+      ],
+      "requires": [],
+      "movesUnder": true,
+      "children": true,
+      "methods": [{ "purr": "Crane_Lower", "method": "Lower", "kind": "simulate", "line": 10 }],
+      "commands": [] },
+    { "name": "Door", "class": "Door", "file": "Door.cs", "line": 5, "transform": false,
+      "fields": [
+        { "name": "open", "key": "open", "kind": "state", "serialized": true, "shape": 2 }
+      ],
+      "requires": [],
+      "movesTransform": true,
+      "methods": [],
+      "commands": [] },
+    { "name": "Gun", "class": "Gun", "file": "Gun.cs", "line": 6, "transform": true,
+      "fields": [
+        { "name": "shot", "key": "shot", "kind": "prefab", "serialized": true, "spawned": { "file": "Gun.cs", "line": 24 }, "shape": 3 },
+        { "name": "pool", "key": "pool", "kind": "state", "serialized": false, "shape": 4, "default": "Queue<Entity> { }" },
+        { "name": "flying", "key": "flying", "kind": "state", "serialized": false, "shape": 5, "default": "[]" }
+      ],
+      "requires": [],
+      "methods": [{ "purr": "Gun_Fire", "method": "Fire", "kind": "simulate", "line": 13 }],
+      "commands": [] },
+    { "name": "Lever", "class": "Lever", "file": "Lever.cs", "line": 4, "transform": false,
+      "fields": [
+        { "name": "door", "key": "door", "kind": "state", "serialized": true, "shape": 6 }
+      ],
+      "requires": [],
+      "methods": [{ "purr": "Lever_Pull", "method": "Pull", "kind": "simulate", "line": 9 }],
+      "commands": [] },
+    { "name": "Player", "class": "Player", "file": "Player.cs", "line": 11, "transform": false,
+      "fields": [
+        { "name": "blade", "key": "blade", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "swings", "key": "swings", "kind": "state", "serialized": true, "shape": 0 }
+      ],
+      "requires": [],
+      "methods": [{ "purr": "Player_Swing", "method": "Swing", "kind": "simulate", "line": 17 }],
+      "commands": [] },
+    { "name": "Reader", "class": "Reader", "file": "Reader.cs", "line": 5, "transform": false,
+      "fields": [
+        { "name": "watched", "key": "watched", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "at", "key": "at", "kind": "state", "serialized": true, "shape": 7 }
+      ],
+      "requires": [],
+      "methods": [{ "purr": "Reader_Watch", "method": "Watch", "kind": "simulate", "line": 11 }],
+      "commands": [] },
+    { "name": "Walker", "class": "Walker", "file": "Walker.cs", "line": 5, "transform": true,
+      "fields": [],
+      "requires": [],
+      "movesTransform": true,
+      "scalesTransform": true,
+      "methods": [{ "purr": "Walker_Walk", "method": "Walk", "kind": "simulate", "line": 8 }],
+      "commands": [] }
+  ],
+  "shapes": [
+    { "form": "number", "type": "int" },
+    { "form": "entity", "type": "Entity" },
+    { "form": "bool", "type": "bool" },
+    { "form": "prefab", "type": "Prefab" },
+    { "form": "literal", "type": "Queue<Entity>", "cs": "System.Collections.Generic.Queue<UnityEngine.GameObject>" },
+    { "form": "list", "type": "List<Entity>", "element": 1 },
+    { "form": "entity", "type": "Entity", "of": "Door" },
+    { "form": "float3", "type": "float3", "cs": "UnityEngine.Vector3" }
+  ],
+  "enums": [],
+  "scalesSet": true,
+  "movesTransforms": true,
+  "movesHeld": true,
+  "classes": [
+    { "name": "Game", "class": "Game", "file": "Game.cs", "line": 7, "methods": [{ "purr": "Game_Setup", "method": "Setup", "kind": "on", "line": 10 }], "commands": [] }
+  ] }

@@ -1,0 +1,199 @@
+component Badge
+{
+    int rank;
+}
+
+[Tick]
+system Badge_Rank(mut Badge badge)
+{
+    badge.rank++;
+    Send(PurrShown_Game_int { self = this, line = 25830135, a0 = badge.rank });
+}
+
+component Crane
+{
+    Entity hook;
+}
+
+[Tick]
+system Crane_Lower(mut Crane crane, mut World world)
+{
+    crane.hook = world.Child(this, 0);
+    world.Edit<Transform>(Crane_Hook(), otherTransform)
+    {
+        otherTransform.localPosition = float3(0, -1, 0);
+    }
+}
+
+component Door
+{
+    bool open;
+}
+
+scene Main { }
+
+event(EarlySpawned) Game_Setup(with Main)
+{
+    Spawn(Player, Transform);
+    Spawn(Walker, Transform);
+    Spawn(Door, Transform);
+    Spawn(Lever, Transform);
+    Spawn(Crane, Transform);
+    Spawn(Gun, Transform);
+    Spawn(Badge, Transform);
+    Spawn(Reader, Transform);
+}
+
+component Gun
+{
+    Prefab shot;
+    Queue<Entity> pool = Queue<Entity> { };
+    List<Entity> flying = [];
+}
+
+[Tick]
+system Gun_Fire(Transform transform, mut Gun gun, mut World world)
+{
+    Entity made = gun.pool.Count() > 0 ? gun.pool.Dequeue() : Gun_Make();
+    world.Edit<Transform>(made, madeTransform)
+    {
+        var rotation = Math.Mul(UnityRotationOf(world.ParentToWorld(this)), transform.localRotation);
+        madeTransform.position = transform.position;
+        madeTransform.localRotation = Math.Mul(Math.Inverse(UnityRotationOf(world.ParentToWorld(made))), rotation);
+    }
+    gun.flying.Add(made);
+    for (int i = 0; i < gun.flying.count; i++)
+    {
+        world.Edit<Transform>(gun.flying[i], otherTransform)
+        {
+            otherTransform.position += float3(0, 0, 1);
+        }
+    }
+}
+
+component Lever
+{
+    Entity<Door> door;
+}
+
+[Tick]
+system Lever_Pull(Lever lever, mut World world)
+{
+    world.Edit<Transform>(lever.door, doorTransform)
+    {
+        doorTransform.localRotation = Math.Mul(doorTransform.localRotation, quaternion.Euler(float3(0, 90, 0) * 0.017453292));
+    }
+}
+
+component Player
+{
+    Entity blade;
+    int swings;
+}
+
+[Tick]
+system Player_Swing(mut Player player, mut World world)
+{
+    player.swings++;
+    Player_Place(player.blade, float3(0, 0, player.swings));
+}
+
+component Reader
+{
+    Entity watched;
+    float3 at;
+}
+
+[Tick]
+system Reader_Watch(mut Reader reader, World world)
+{
+    reader.at = world.LocalToWorld(reader.watched).c3.xyz;
+}
+
+component Walker { }
+
+[Tick]
+system Walker_Walk(mut Transform transform, with Walker)
+{
+    transform.position += float3(1, 0, 0);
+    if (transform.position.x > 5) transform.localScale = float3(-1, 1, 1);
+}
+
+Entity Crane_Hook() given (Crane crane)
+{
+    return crane.hook;
+}
+
+Entity Gun_Make() given (mut Gun gun)
+{
+    var one = Spawn(gun.shot);
+    gun.pool.Enqueue(one);
+    return one;
+}
+
+void Player_Place(Entity what, float3 where) given (mut World world)
+{
+    mut Entity what2 = what;
+    world.Edit<Transform>(what2, whatTransform)
+    {
+        whatTransform.localPosition = where;
+    }
+}
+
+// .NET's Queue<T>: a list, and the place of its first element beside it, so that taking one moves nothing. What
+// was taken is dropped once it is half of the list (and 16 at least): each element is moved once at most.
+// An empty queue gives the type's zero where .NET throws.
+[InPlace]
+struct Queue<T>
+{
+    List<T> items;
+    int head;
+
+    int Count() { return items.count - head; }
+    mut void Enqueue(T item) { items.Add(item); }
+    T Peek()
+    {
+        T none = default;
+        return head < items.count ? items[head] : none;
+    }
+    mut T Dequeue()
+    {
+        mut T item = default;
+        if (head >= items.count) return item;
+        item = items[head];
+        head += 1;
+        if (head == items.count)
+        {
+            items.Clear();
+            head = 0;
+        }
+        else if (head >= 16 && head * 2 >= items.count)
+        {
+            for (int i = head; i < items.count; i++) items[i - head] = items[i];
+            items.Resize(items.count - head);
+            head = 0;
+        }
+        return item;
+    }
+    mut void Clear()
+    {
+        items.Clear();
+        head = 0;
+    }
+}
+
+// The rotation of what a matrix places: where its z axis points, with its y axis up. Unity's transform.rotation
+// of an entity is this of what is above it (world.ParentToWorld), before its own localRotation. Under a parent
+// that is turned and scaled unevenly Unity's differs: it keeps each parent's rotation whatever the scales do.
+quaternion UnityRotationOf(float4x4 matrix)
+{
+    return quaternion.LookRotation(matrix.c2.xyz, matrix.c1.xyz);
+}
+
+[Shown]
+event PurrShown_Game_int
+{
+    Entity self;
+    int line;
+    int a0;
+}

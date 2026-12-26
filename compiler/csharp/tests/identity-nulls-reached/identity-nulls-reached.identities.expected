@@ -65,7 +65,7 @@
   "enums": [],
   "active": true,
   "movesTransforms": true,
-  "movesOthers": true,
+  "movesHeld": true,
   "classes": [
     { "name": "Rules", "class": "Rules", "file": "Rules.cs", "line": 14, "methods": [{ "purr": "Rules_Setup", "method": "Setup", "kind": "on", "line": 17 }], "commands": [] }
   ] }
