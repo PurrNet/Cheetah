@@ -43,6 +43,12 @@ PCS0104 This text contains an unsupported control character (U+0000). Remove it,
 PCS0200 `Convert.ToInt32` isn't available in simulated code. Write `(int)Math.Round(half + 1f)` for the nearest whole number, or `(int)(half + 1f)` to drop the decimals.
 PCS0200 `Convert.ToInt32` isn't available in simulated code. Read the number with `int.TryParse("12", out var value)`.
 PCS0200 `HashCode.Combine` isn't available in simulated code. It gives another number each time the game starts. Write your own: `box.total * 31 + 3`.
+PCS0200 `HashCode.Combine` isn't available in simulated code. It gives another number each time the game starts. Write your own: `((box.total + 1) * 31 + box.at.GetHashCode()) * 31 + half.GetHashCode()`.
+PCS0200 `string.GetHashCode` can give another number each time the game starts. Compare the text itself, or use it as a dictionary's key.
+PCS0200 `double.GetHashCode` has no simulated version. Use `PurrNet.Cheetah.Math.Hash(2.5)`, which is the same on every machine.
+PCS0200 Simulated code can't call `Point.GetHashCode`. Put its sum in a method with another name, like `int Hash()`, and call that.
+PCS0200 `math.hash` gives a `uint`, which simulated code can't keep. Cast it where it's made: `(int)Unity.Mathematics.math.hash(box.at)`.
+PCS0200 `math.hash` of a `bool2` has no simulated version. Use `PurrNet.Cheetah.Math.Hash`, or hash its parts.
 
 # Assignments used as values
 PCS0200 `at = box.total` can't be used as a value in the middle of a line in simulated code. Write `at = box.total;` on its own line first, then use `at`.

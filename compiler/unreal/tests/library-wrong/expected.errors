@@ -18,3 +18,7 @@ Roulette.h:23:10: error: PUE0007: simulated code's UKismetMathLibrary has no Per
    23 | 		Turn = K::PerlinNoise1D(Turn);
       | 		       ^
       = note: it has the library's math of numbers, vectors, rotators, transforms and colors. The rest is called from Tick, which runs every frame on this machine
+Roulette.h:24:11: error: PUE0002: simulated code can't call GetTypeHash of FString
+   24 | 		Turn += GetTypeHash(FString(TEXT("a")));
+      | 		        ^
+      = note: it takes a number, a bool, an enum, an FVector, FVector2D, FVector4, FIntPoint, FIntVector or FQuat. Hash a struct's parts, and put them together with HashCombine

@@ -153,6 +153,121 @@ an `FRandomStream` in simulated code are refused, and the message names the one 
 match's. The nodes are **Match Random Integer** and **Match Random Float**.
 :::
 
+## A number from a position
+
+A hash turns a value into a whole number, the same on every machine and every time the game starts. Use one to give
+each cell of a map its own look or loot, without keeping it:
+
+```csharp unity
+public class Tile : SimulatedIdentity
+{
+    public Vector3Int cell;
+    public int look;
+    public int seed;
+
+    [Simulate]
+    void Pick()
+    {
+        look = PurrNet.Cheetah.Math.Hash(cell) % 6;   // 0 to 5
+        seed = cell.GetHashCode();                    // Unity's own number for it, which can be negative
+    }
+}
+```
+
+```gdscript godot file=tile.gd
+class_name Tile
+extends SimulatedIdentity
+
+var cell := Vector3i.ZERO
+var look := 0
+
+
+func _ready() -> void:
+	Simulated.on(tick, _pick)
+
+
+func _pick(_delta: float) -> void:
+	look = hash(cell) % 6             # 0 to 5
+```
+
+```csharp godot-csharp file=Tile.cs
+public partial class Tile : SimulatedIdentity
+{
+    public Vector3I Cell;
+    public int Look;
+
+    [Simulate]
+    void Pick()
+    {
+        Look = Cell.GetHashCode() % 6;    // 0 to 5
+    }
+}
+```
+
+```ts web
+import { simulate, Simulated, Vec2, type i32 } from "@purrnet/cheetah";
+
+export class Tile extends Simulated {
+    cell = Vec2.zero;
+    look: i32 = 0;
+
+    @simulate pick() {
+        this.look = this.cell.hash() % 6;            // 0 to 5
+    }
+}
+```
+
+```cpp unreal
+UCLASS()
+class ATile : public ASimulatedActor
+{
+	GENERATED_BODY()
+public:
+	UPROPERTY() FIntVector Cell = FIntVector::ZeroValue;
+	UPROPERTY() int32 Look = 0;
+
+	SIMULATE() void Pick()
+	{
+		Look = GetTypeHash(Cell) % 6;       // 0 to 5
+	}
+};
+```
+
+:::unity
+- `PurrNet.Cheetah.Math.Hash` takes a number, a vector (`Vector3`, `Vector3Int`, `float3`, `int3` and the like), and
+  gives 0 to 2147483647, so `%` never goes negative. Neighboring cells get unrelated numbers.
+- `GetHashCode()` of a number, an enum, a vector, a `Quaternion` or a `Color` gives the number Unity gives. It follows
+  the value closely, so `% 6` of it can show stripes, and it can be negative.
+- `math.hash` gives Unity's number too. It's a `uint`, so cast it where it's made: `(int)math.hash(cell)` or
+  `(int)(math.hash(cell) % 6)`.
+- `HashCode.Combine` is refused (PCS0200), since .NET's gives another number each time the game starts. Write
+  `a.GetHashCode() * 31 + b.GetHashCode()`.
+
+`Math.Hash` gives 0 and -0 different numbers, and `GetHashCode()` the same one.
+:::
+:::godot
+`hash()` takes an `int`, a `float`, a `bool`, a vector, a `Quaternion` or a `Color`, and gives 0 to 2147483647. In
+simulated code the number is the match's, and isn't the one `hash()` gives in a view.
+:::
+:::godot-csharp
+`GetHashCode()` and `GD.Hash()` take an `int`, a `float`, a `bool`, a vector, a `Quaternion` or a `Color`. A vector's is
+from 0 to 2147483647. In simulated code the number is the match's: in a view, GodotSharp's `GetHashCode()` gives a
+vector another number each time the game starts. `HashCode.Combine` is refused (PCS0200): write
+`a.GetHashCode() * 31 + b.GetHashCode()`.
+:::
+:::web
+`hash()` of a `Vec2`, a `Vec3` or a `Quat` gives 0 to 2147483647, and the page's own code gets the same number for the
+same value.
+:::
+:::unreal
+`GetTypeHash` takes a number, a `bool`, an enum, an `FVector`, `FVector2D`, `FVector4`, `FIntPoint`, `FIntVector` or
+`FQuat`, and gives 0 to 2147483647. `HashCombine(A, B)` puts two together. In simulated code the number is the match's,
+and isn't the one `GetTypeHash` gives in `Tick`.
+:::
+
+Positions that look equal can differ slightly, and then their hashes have nothing in common. Hash a cell of whole
+numbers instead of a position.
+
 ## What only this machine shows
 
 In this machine's code, a {{view-method}}, a {{local-handler}} or a View, the same calls are the engine's own: each

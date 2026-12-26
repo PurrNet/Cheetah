@@ -761,6 +761,8 @@ namespace PurrNet.Cheetah.CSharp
                 return SceneCall(call, method);
             if (IsSceneValue(method.ContainingType) && !method.IsStatic)
                 return SceneMethod(call, method);
+            if (HashCodeCall(call, method) is string hashed) // (Lowerer.Hashes.cs)
+                return hashed;
             if (IsUnity(method.ContainingType) || IsMathematics(method.ContainingType))
                 return UnityCall(call, method);
             if (IsGodot(method.ContainingType))
@@ -1070,6 +1072,8 @@ namespace PurrNet.Cheetah.CSharp
             var from = model.GetTypeInfo(cast.Expression).Type;
             if (EveryValueArray(cast) is string every)
                 return every;
+            if (MathHashCast(cast, from, to) is string hashed) // (Lowerer.Hashes.cs)
+                return hashed;
             // What the cast holds is written once, whichever way the cast goes: written again for each way tried, a
             // refusal under a cast was said twice (`(float)(aim?.magnitude ?? 0f)`)
             var held = Expression(cast.Expression);

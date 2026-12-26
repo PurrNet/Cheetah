@@ -15,6 +15,7 @@ public struct Sums : ISingleton
     public float angleTo, angleToPoint, angleTo3, signed3, farSquared, turn;
     public Vector3 euler;
     public float gateRoll;
+    public int hashCell, hashAt, hashZero, hashNegative, hashGd, hashTurn, hashTint, hashNumber;
     // GD.RandRange(int, int) at int's ends: how many of 64 rolls gave each end (both ends included)
     public int top, belowTop, bottom, aboveBottom, swappedLow, swappedHigh, swappedOut, wholeNegative, wholePositive;
 }
@@ -71,6 +72,15 @@ public static class Logic
         s.turned3 = w.Rotated(Vector3.Up, half);
         s.angleTo3 = w.AngleTo(Vector3.Up);
         s.signed3 = w.SignedAngleTo(Vector3.Right, Vector3.Down);
+
+        s.hashCell = new Vector3I(1, 2, 3).GetHashCode();
+        s.hashAt = (w + Vector3.Up).GetHashCode();
+        s.hashZero = Vector3.Zero.GetHashCode();
+        s.hashNegative = (-Vector3.Zero).GetHashCode();
+        s.hashGd = GD.Hash(new Vector2I(4, 5));
+        s.hashTurn = new Quaternion(0, 0, 0, 1).GetHashCode();
+        s.hashTint = new Color(1, 0.5f, 0.25f, 1).GetHashCode();
+        s.hashNumber = half.GetHashCode();
 
         for (int i = 0; i < 64; i++)
         {

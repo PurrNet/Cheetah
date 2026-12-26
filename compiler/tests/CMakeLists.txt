@@ -1574,6 +1574,10 @@ target_include_directories(purrc_e2e_linq_more_run PRIVATE "${CMAKE_CURRENT_BINA
 configure_file("${PROJECT_SOURCE_DIR}/compiler/csharp/tests/bool-vectors/bool-vectors.purr.expected"
     "${CMAKE_CURRENT_BINARY_DIR}/bool_vectors_run/game.purr" COPYONLY)
 purr_e2e_test(bool_vectors_run SOURCES "${CMAKE_CURRENT_BINARY_DIR}/bool_vectors_run/game.purr")
+# GetHashCode and math.hash, each the number Unity gives
+configure_file("${PROJECT_SOURCE_DIR}/compiler/csharp/tests/hashes/hashes.purr.expected"
+    "${CMAKE_CURRENT_BINARY_DIR}/hashes_run/game.purr" COPYONLY)
+purr_e2e_test(hashes_run SOURCES "${CMAKE_CURRENT_BINARY_DIR}/hashes_run/game.purr")
 # ...and what a reach of a place in the world keeps: the code's own entity's Transform and no other for its own
 # (`transform.forward`), every offered one for another entity's (`target.transform.position`)
 add_test(NAME purrc_transform_kept_places
