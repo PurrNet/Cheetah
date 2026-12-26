@@ -6,7 +6,7 @@
 // late ones by itself.
 
 #if !defined(_WIN32)
-#define _POSIX_C_SOURCE 200809L // setenv, unsetenv
+#define _DEFAULT_SOURCE // setenv under strict C, with a Mac's INADDR_LOOPBACK
 #endif
 
 #ifdef _WIN32

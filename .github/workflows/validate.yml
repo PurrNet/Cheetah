@@ -703,7 +703,7 @@ jobs:
             --templates "$RUNNER_TEMP/godot/templates" --work "$RUNNER_TEMP/exports"
       # LLVM has no release for Intel Macs, so the tests that pin a simulation's bits are built here for one
       - name: The pinned tests, for Intel
-        run: cmake --build --preset macos-x86_64 --target purr_cpu_tests
+        run: cmake --build --preset macos-x86_64 --target purr_cpu_tests -- -k 0
       # In a tar: an artifact keeps no file's permissions
       - name: What the Intel Mac runs
         run: |
