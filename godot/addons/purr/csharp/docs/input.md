@@ -60,7 +60,7 @@ public partial class Mover : SimulatedIdentity
 {
     [Export] public float Speed = 5f;
 
-    [Simulate, With<Owner>]
+    [Simulate]
     void Move()                                      // reads the owner's actions
     {
         Vector2 input = Input.GetVector("move_left", "move_right", "move_forward", "move_back");
@@ -98,8 +98,7 @@ To take the object out of the match, see
 
 A `[View]` method (or unmarked `_Process`) reads **this machine's** input, this frame's: it only shows.
 
-Give the method `[With<Owner>]` so it runs for owned objects. The compiler gives a hint (PCS0935) where a
-method reads input and nothing says whose.
+To skip objects nobody owns, mark the method `[Simulate, With<Owner>]`.
 
 A menu button that changes the match sends a command instead: [Commands](commands.md).
 
@@ -128,7 +127,7 @@ public partial class Boat : SimulatedIdentity
 {
     [Export] public float Speed = 5f;
 
-    [Simulate, With<Owner>]
+    [Simulate]
     void Steer(in Steering input)
     {
         Vector2 way = input.Move.LimitLength(1f);            // no faster diagonally
@@ -148,7 +147,7 @@ public partial class Shooter : SimulatedIdentity
     public float Heading;
     public bool Sprinting, Aiming;
 
-    [Simulate, With<Owner>]
+    [Simulate]
     void Aim()
     {
         float turn = Input.GetAxis("move_left", "move_right");
@@ -181,7 +180,7 @@ public partial class Aimer : SimulatedIdentity
     public Vector3 AimFrom, AimAlong;
     public Vector2 Share;
 
-    [Simulate, With<Owner>]
+    [Simulate]
     void Aim()
     {
         var camera = GetViewport().GetCamera3D();
@@ -256,7 +255,7 @@ public partial class Kicker : SimulatedIdentity
     public int Kicks;
     public Vector2 AimedAt;
 
-    [Simulate, With<Owner>]
+    [Simulate]
     void Kick(in Aim aim)                                   // the owner's Aim, that tick
     {
         AimedAt = aim.At;
@@ -312,7 +311,7 @@ public partial class Walker : SimulatedIdentity
     public float Speed = 5f;
     public int Jumps;
 
-    [Simulate, With<Owner>]
+    [Simulate]
     void OnTick(in PlayerInput input)                   // the owner's, on every machine
     {
         Quaternion facing = new Quaternion(Vector3.Up, input.Yaw);
@@ -347,13 +346,13 @@ public partial class Hover : SimulatedIdentity
 {
     public int Shots;
 
-    [Simulate, With<Owner>]
+    [Simulate]
     void Move(in MoveInput move)                        // only how they move
     {
         Position += new Vector3(move.Direction.X, 0f, move.Direction.Y) * 5f * Match.DeltaTime;
     }
 
-    [Simulate, With<Owner>]
+    [Simulate]
     void Shoot(in AimInput aim, in MoveInput move)      // both
     {
         Quaternion = new Quaternion(Vector3.Up, aim.Yaw);

@@ -255,7 +255,6 @@ PCS0510 `Steer` reads player input, so `Invoke` can't run it later. Read it in a
 PCS0510 `Steer` reads player input and can't be called here, because `Waits` is a coroutine. Read input in a [Simulate] method and store what you need in a field.
 PCS0510 `Input.GetKey` can't be read here, because `Fire` is a [Command] >> `if (Input.GetKeyDown(KeyCode.E)) Fire();`
 PCS0510 `Input.GetKey` can't be read here, because `Joined` runs once for the match, not for a player's object. Read input in a [Simulate] method.
-PCS0935 `Unowned` reads player input (`Input.GetKey(KeyCode.U)`), but its object may have no owner and would get the host's input. Spawn it with `new Owner { player = joined.player }` and mark `Unowned` `[With<Owner>]`. For a single-player game, set `[assembly: Settings(maxPlayers = 1)]`.
 PCS0935 `Toggle` reads player input (`Input.GetKeyDown(KeyCode.Escape)`) but runs for no object, so it gets the host's input on every machine. For each player's input, read it in a method of the player's own object.
 PCS0934 `Input.GetAxis("Vertical")` isn't smoothed in simulated code. Use `GetAxisRaw`, or smooth it yourself: `move = Mathf.MoveTowards(move, Input.GetAxisRaw("Vertical"), 3 * Match.deltaTime);`
 

@@ -212,10 +212,10 @@ public class ArenaTests
   ticks, so in high-FPS headless `-batchmode -nographics` tests a newly set float (such as a cooldown jumping from `0`
   to `3.0`) may read a tiny blended value on its first frame unless marked `[Snap]` (e.g. `[Snap] public float stunTimer;`).
   Transforms glide between ticks the same way unless snapped (`entity.Snap()` in an `[On<T>]` handler).
-- **A target to shoot at**: a scene of its own, with a `Player` placed in it that nobody owns. It stands still,
-  since `With<Owner>` runs only for an owned one. Put the scene in the build's scene list too. The match
-  plays the scenes open as the runner starts, and the build's first scene isn't loaded unless it's one of them, a
-  match the test starts again included.
+- **A target to shoot at**: a scene of its own, with a `Player` placed in it that nobody owns. An object
+  nobody owns reads the host's keys, so mark `Control` `[Simulate, With<Owner>]` to keep the target still. Put the
+  scene in the build's scene list too. The match plays the scenes open as the runner starts, and the build's first
+  scene isn't loaded unless it's one of them, a match the test starts again included.
 
 ## Find what doesn't agree: the desync check
 

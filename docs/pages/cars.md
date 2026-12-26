@@ -146,7 +146,7 @@ public class Car : SimulatedIdentity
     public float motor = 1500, brakes = 3000, steering = 30;
     float turn;
 
-    [Simulate, With<Owner>]
+    [Simulate]
     void Drive()
     {
         float gas = Input.GetAxisRaw("Vertical") * motor;
@@ -189,7 +189,7 @@ public partial class Car : SimulatedVehicleBody3D
     [Export] public float Motor = 1500;
     [Export] public float Brakes = 30;
 
-    [Simulate, With<Owner>]
+    [Simulate]
     void Drive()
     {
         EngineForce = Input.GetAxis("move_back", "move_forward") * Motor;

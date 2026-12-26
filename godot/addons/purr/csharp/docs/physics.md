@@ -519,7 +519,7 @@ public partial class Pusher : SimulatedCharacterBody3D
     [Export] public float Speed = 5f;
     [Export] public float Shove = 3f;
 
-    [Simulate, With<Owner>]
+    [Simulate]
     void Walk()
     {
         Vector2 input = Input.GetVector("ui_left", "ui_right", "ui_up", "ui_down");

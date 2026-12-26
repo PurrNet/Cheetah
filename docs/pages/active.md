@@ -27,7 +27,7 @@ public class Racket : SimulatedIdentity
     public GameObject racketUp;      // two children of the prefab, one for each pose
     public GameObject racketDown;
 
-    [Simulate, With<Owner>]
+    [Simulate]
     void Swing()
     {
         if (Input.GetKeyDown(KeyCode.Mouse0)) raised = !raised;

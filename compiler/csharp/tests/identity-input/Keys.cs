@@ -15,7 +15,7 @@ public class Keys : SimulatedIdentity
     public int named;
 
     // Nobody owns a `Keys`: the host's devices, in a game of one player or of several
-    [Simulate] public void OnTick()                                               // expect: PCS0935
+    [Simulate] public void OnTick()
     {
         letters = 0;
         if (Input.GetKey(KeyCode.A)) letters++;

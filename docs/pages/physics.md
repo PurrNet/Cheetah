@@ -2150,7 +2150,7 @@ public class Walker : SimulatedIdentity
     CharacterController controller;
     float fall;
     [On<Events.EarlySpawned>] void OnEarlySpawned() { controller = GetComponent<CharacterController>(); }
-    [Simulate, With<Owner>]
+    [Simulate]
     void OnTick()
     {
         if (controller.isGrounded && fall < 0) fall = -2;
@@ -2413,7 +2413,7 @@ public partial class Pusher : SimulatedCharacterBody3D
     [Export] public float Speed = 5f;
     [Export] public float Shove = 3f;
 
-    [Simulate, With<Owner>]
+    [Simulate]
     void Walk()
     {
         Vector2 input = Input.GetVector("ui_left", "ui_right", "ui_up", "ui_down");
@@ -2484,7 +2484,7 @@ public class Shooter : SimulatedIdentity
 {
     public bool hitAny;
 
-    [Simulate, With<Owner>]
+    [Simulate]
     void Fire()
     {
         if (!Input.GetKeyDown(KeyCode.F)) return;
