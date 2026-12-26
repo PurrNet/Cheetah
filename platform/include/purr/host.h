@@ -380,7 +380,7 @@ static bool (*purr_run_holds)(const void *start);
 static bool purr_run_held;
 static bool purr_run_held_start;
 static bool purr_run_releasing; // ...as it's started, which no hold stops
-static bool purr_run_held_room; // ...where what's held is a room's match, asked for with no start
+static bool purr_run_held_room; // ...where what's held is a room's match, asked for with no start (or left for with a pass)
 // While a frame's requests are read: a start waits for the ones after it, so Session.Start(); Session.Open(); of a
 // Consensus game is one match, its room's
 static bool purr_run_gathering;
@@ -719,11 +719,12 @@ static inline void purr_run_main_start(void *start)
     memcpy(start, &(int32_t){-1}, sizeof(int32_t)); // A purr_start's scene is its first field
 }
 
-// Asks for a room: `code`, or one of its own with NULL, whose match opens with what was held for it
-static inline bool purr_run_consensus_begin(const char *code)
+// Asks for a room: `code`, or one of its own with NULL. Where `opens`, its match opens with what was held for it
+static inline bool purr_run_consensus_begin(const char *code, const bool opens)
 {
     const purr_game *game = purr_run_game->game;
-    const uint8_t *opening = !code && purr_run_held_start && game->start_opening ? (const uint8_t *)purr_run_kept_start + game->start_opening : NULL;
+    const uint8_t *opening = opens && purr_run_held_start && game->start_opening
+                           ? (const uint8_t *)purr_run_kept_start + game->start_opening : NULL;
     uint32_t opening_bytes = 0;
     if (opening) memcpy(&opening_bytes, opening, sizeof opening_bytes);
     purr_consensus_room want = {.code = code, .players = purr_game_players(game), .region = purr_run_region,
@@ -972,9 +973,12 @@ static inline purr_refusal purr_run_try_request(const purr_session_request *requ
         // A start held: an open waits for it, and what starts, joins or leaves a match goes in its place
         switch (request->kind) {
         case PURR_REQUEST_OPEN:
+            if (purr_run_held_open.kind == PURR_REQUEST_JOIN)
+                return purr_run_supplied_consensus ? PURR_REFUSED_ROOMS : PURR_REFUSED_IN_MATCH;
             purr_run_held_open = *request;
             return PURR_REFUSED_NOT;
         case PURR_REQUEST_CLOSE:
+            if (purr_run_held_open.kind == PURR_REQUEST_JOIN) break; // Of the match it leaves
             purr_run_held_open = (purr_session_request){0};
             if (purr_run_held_room) purr_run_held = false; // Nothing is left of it
             return PURR_REFUSED_NOT;
@@ -997,6 +1001,14 @@ static inline purr_refusal purr_run_try_request(const purr_session_request *requ
     if (request->kind == PURR_REQUEST_JOIN && !purr_run_releasing && purr_run_supplied_consensus && purr_run_supplied_opens
         && purr_run_holds && purr_run_holds(NULL)) {
         purr_run_hold(NULL); // The room that program opens has a match with the opening a start of its own would
+        purr_run_held_open = *request;
+        return PURR_REFUSED_NOT;
+    }
+    if (request->kind == PURR_REQUEST_JOIN && !purr_run_releasing && purr_run_in_consensus() && purr_run_holds && purr_run_holds(NULL)
+        && purr_platform_consensus_pass(request->text)) {
+        // Whoever comes first with a pass opens its match: from where this machine is, as Session.Open would
+        purr_run_hold(NULL);
+        purr_run_held_room = true;
         purr_run_held_open = *request;
         return PURR_REFUSED_NOT;
     }
@@ -1077,7 +1089,7 @@ static inline purr_refusal purr_run_try_request(const purr_session_request *requ
             if (purr_run_consensus_room == CONSENSUS_OPENING) break;
             purr_run_consensus_leave(); // One left for the match this machine runs now
             const char *refusal = purr_run_consensus_refusal();
-            if (!refusal && !purr_run_consensus_begin(NULL)) refusal = "Not enough memory to open a room.";
+            if (!refusal && !purr_run_consensus_begin(NULL, true)) refusal = "Not enough memory to open a room.";
             if (refusal) purr_run_consensus_deny(refusal);
             else {
                 purr_run_opening.failure[0] = '\0';
@@ -1128,16 +1140,18 @@ static inline purr_refusal purr_run_try_request(const purr_session_request *requ
         purr_network_match_leave(&purr_run_network);
         if (purr_run_in_consensus()) {
             const char *refusal = purr_run_consensus_refusal();
+            const bool opens = purr_run_releasing && purr_run_held_start; // With a pass, where it's the first there
             // The relay hears this machine left the room it's in before it's asked for the next
             if (!refusal) purr_session_leave_for_another(s);
-            if (!refusal && !purr_run_consensus_begin(request->text)) refusal = "Not enough memory to join a room.";
+            if (!refusal && !purr_run_consensus_begin(request->text, opens)) refusal = "Not enough memory to join a room.";
             if (refusal) {
                 purr_session_fail_message(s, PURR_DISCONNECT_FAILED, refusal);
                 break;
             }
             purr_run_consensus_room = CONSENSUS_IN;
             purr_session_name_server(s, request->text);
-            purr_session_join_consensus(s, purr_run_consensus_network, purr_run_consensus_relay, NULL, purr_run_now);
+            purr_session_join_consensus(s, purr_run_consensus_network, purr_run_consensus_relay, opens ? purr_run_kept_start : NULL,
+                                        purr_run_now);
             break;
         }
         if (!(own ? purr_network_match_join(&purr_run_network, own, request->text, &network, &server)
@@ -2033,7 +2047,7 @@ static inline void purr_run_release_start(void)
     purr_run_held_open = (purr_session_request){0};
     const bool only = purr_run_held_room; // Of the match this machine is in, which goes on until the room is open
     purr_run_held_room = false;
-    if (open.kind == PURR_REQUEST_JOIN) { // Into the room a supplied network opens
+    if (open.kind == PURR_REQUEST_JOIN) { // Into the room a supplied network opens, or a pass's
         purr_run_releasing = true;
         purr_run_request(&open, NULL);
         purr_run_releasing = false;

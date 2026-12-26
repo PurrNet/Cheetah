@@ -1102,6 +1102,11 @@ static bool room_name(const char *name)
     return n && n <= NAME_MOST;
 }
 
+bool purr_platform_consensus_pass(const char *code)
+{
+    return match_name(code + strspn(code, " \t\r\n"));
+}
+
 bool purr_platform_consensus_begin(const purr_consensus_room *want, purr_transport *out, purr_address *relay)
 {
     close_room();

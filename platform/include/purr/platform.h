@@ -360,6 +360,7 @@ typedef enum purr_consensus_way {
 purr_consensus_way purr_platform_consensus_way(void); // What reaches the relay, once it does
 // The match of this room, or of the one just closed, is over: this player has no place in it to come back to
 void purr_platform_consensus_ended(void);
+bool purr_platform_consensus_pass(const char *code); // It's a pass, whose room this machine opens where no one has
 bool purr_platform_consensus_opened(void); // This machine opened the room it's admitted to: no one was there before it
 void purr_platform_consensus_registered(const char *why); // The build is registered now, or `why` it couldn't be
 void purr_platform_consensus_flush(void); // Sends what the session said this frame, after its update

@@ -230,6 +230,33 @@ test('a pass meets the build it is registered for', { registered: [], matches: {
     await a.done();
     check(seated(a) === `m_${MATCH} player 2`, seated(a));
 });
+// A pass may be the first of its match, which then opens in the levels a room opened here would (Session.Open)
+test('a match joined with a pass opens in the levels of who comes first', { matches: { [MATCH]: { players: 3 } } }, async (lay, player) => {
+    const b = player('second', mode, ['starts:37', 'rooms:12', 'solo', 'forget', 'join:' + pass(1), 'in', 'players:3', 'bump', 'bumps:3', 'players:1', 'leave']);
+    await b.line(/^room/);
+    const a = player('first', mode, ['starts:8', 'solo', 'leave', 'forget', 'join:' + pass(0), 'in', 'players:3', 'bump', 'bumps:3', 'leave']);
+    const c = player('third', [...mode, '--join', pass(2)], ['starts:47', 'in', 'players:3', 'bump', 'bumps:3', 'leave']);
+    await Promise.all([a.done(), b.done(), c.done()]);
+    check(b.lines.includes('solo in 37'), b.lines.join('; '));
+    for (const [seat, p] of [a, b, c].entries()) {
+        check(/^level 12, began in 12,/.test(levels(p)) && p.lines.includes('placed by 2'), `${levels(p)}, ${p.lines.filter(l => l.startsWith('placed'))}`);
+        check(seated(p) === `m_${MATCH} player ${seat + 1}`, seated(p));
+    }
+});
+test('a pass from no match opens in the level this player is in', { matches: { [MATCH]: { players: 2 } } }, async (lay, player) => {
+    const a = player('first', mode, ['starts:4', 'leave', 'forget', 'join:' + pass(1), 'in', 'players:2', 'bump', 'bumps:2', 'leave']);
+    await a.line(/^room/);
+    const b = player('second', [...mode, '--join', pass(0)], ['starts:6', 'in', 'players:2', 'bump', 'bumps:2', 'leave']);
+    await Promise.all([a.done(), b.done()]);
+    for (const p of [a, b]) check(/^level 4, began in 4,/.test(levels(p)) && p.lines.includes('placed by 2'), levels(p));
+});
+test('a game started with a pass opens its match in its own level', { matches: { [MATCH]: { players: 2 } } }, async (lay, player) => {
+    const a = player('first', [...mode, '--join', pass(1)], ['starts:6', 'in', 'players:2', 'bump', 'bumps:2', 'leave']);
+    await a.line(/^room/);
+    const b = player('second', mode, ['starts:4', 'solo', 'forget', 'join:' + pass(0), 'in', 'players:2', 'bump', 'bumps:2', 'leave']);
+    await Promise.all([a.done(), b.done()]);
+    for (const p of [a, b]) check(/^level 6, began in 6,/.test(levels(p)), levels(p));
+});
 // What a NetworkManager's room opens with is said by who is there first, in whatever seat
 test('a pass as the name of a named room, which opens in the levels of who comes first', { warmup: 600, matches: { [MATCH]: { players: 3 } } }, async (lay, player) => {
     const b = player('second', network, ['starts:6', to(lay), 'makes:' + pass(1), 'in', 'players:3', 'bump', 'bumps:3', 'players:1', 'leave']);
