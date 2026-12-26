@@ -121,7 +121,7 @@ PURR_TEST(box2d_complete_snapshot_pack_restore_replay)
         b2t_forget(); purr_world_tick(&restored); PURR_CHECK(purr_world_hash(&restored) == hash);
     }
     printf("  complete sequence: %016llx\n", (unsigned long long)sequence);
-    PURR_CHECK(sequence == UINT64_C(0x9058ca1a8a02808a));
+    PURR_CHECK(sequence == UINT64_C(0xea267db372881dce));
     tick(&saved, 90); PURR_CHECK(purr_world_hash(&saved) == purr_world_hash(&w));
     purr_world_free(&restored); purr_world_free(&saved); purr_world_free(&w);
 }

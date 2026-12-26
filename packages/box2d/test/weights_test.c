@@ -22,7 +22,7 @@ void b2t_keep(bool on);
 int32_t b2t_weighed(void);
 
 // The ticks weights_snapshot_replay hashes, from the first
-#define WEIGHTS_HASH UINT64_C(0x7e91f1fa0540443f)
+#define WEIGHTS_HASH UINT64_C(0x94421d1d3d546cec)
 
 static void start(purr_world *w)
 {

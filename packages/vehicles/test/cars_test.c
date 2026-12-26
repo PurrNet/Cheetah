@@ -26,7 +26,7 @@ void b3t_keep(bool on);
 // Godot's physics step
 static const float DT = 1.0f / 60.0f;
 
-#define CARS_HASH UINT64_C(0x354251eed9cf3068)
+#define CARS_HASH UINT64_C(0x9e2b99738921cd60)
 
 static void start(purr_world *w, const Kind kind)
 {

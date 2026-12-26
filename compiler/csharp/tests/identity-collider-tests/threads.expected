@@ -35,6 +35,7 @@ Box2D.KeepOneWay (per entity, in C)
 Box2D.Leave (per entity, in C)
 Box2D.MoveTargets (per entity, in C)
 Box2D.Own (once, in C)
+Box2D.PutPartsBack (per entity): on one thread: it edits Box2D.Box through its World, on any entity, and Box2D.Polygon holds text, lists or grids
 Box2D.ReadJoints (per entity): across threads
 Box2D.RecordFixtures (once)
 Box2D.RemoveJoints (once)
@@ -43,6 +44,7 @@ Box2D.SealHistory (once, in C)
 Box2D.Simulate (once)
 Box2D.SpendTargets (per entity): across threads
 Box2D.SynchronizeJoints (per entity): on one thread: it changes the singleton Box2D.Physics
+Box2D.TakePartsOff (per entity): on one thread: it edits Box2D.Box through its World, on any entity, and Box2D.Polygon holds text, lists or grids
 Box2D.TurnOff (per entity): on one thread: it changes the singleton Box2D.Physics
 Box2D.TurnOn (once)
 Box2D.Weigh (per entity): on one thread: it changes the singleton Box2D.Physics
@@ -94,6 +96,7 @@ Box3D.Own (once)
 Box3D.PlaceTargets (per entity, in C)
 Box3D.PrepareParts (per entity): across threads
 Box3D.PruneShapes (once)
+Box3D.PutPartsBack (per entity): on one thread: it changes the text, lists or grids of Box3D.MeshCollider, which share one heap, so its entities run in order
 Box3D.PutWheelsBack (per entity): across threads
 Box3D.ReadJoints (per entity): across threads
 Box3D.RecordParts (per entity): across threads
@@ -105,6 +108,7 @@ Box3D.SealHistory (once, in C)
 Box3D.Simulate (once)
 Box3D.SpendTargets (per entity): across threads
 Box3D.SynchronizeJoints (per entity): on one thread: it changes the singleton Box3D.Physics
+Box3D.TakePartsOff (per entity): on one thread: it changes the text, lists or grids of Box3D.MeshCollider, which share one heap, so its entities run in order
 Box3D.TakeWheelsOff (per entity): across threads
 Box3D.TurnOff (per entity): on one thread: it changes the singleton Box3D.Physics
 Box3D.TurnOn (once)

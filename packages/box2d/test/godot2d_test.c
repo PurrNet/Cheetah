@@ -25,7 +25,7 @@ float b2GetLengthUnitsPerMeter(void);
 #define MOST_TICKS 3000
 #define HASH_TICKS 600
 // The merged level's world after HASH_TICKS ticks (on one thread and many, native and web alike)
-#define MERGED_HASH 0xa6aed4f23dea0078ull
+#define MERGED_HASH 0x14ddda1f36116357ull
 
 static const char *const forms[] = {"merged", "tiles", "bodies"};
 

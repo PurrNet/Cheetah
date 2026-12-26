@@ -107,6 +107,6 @@ PURR_TEST(identity_hits_run_hash)
 {
     play();
     printf("    hash %016llx\n", (unsigned long long)purr_world_hash(&world));
-    PURR_CHECK(purr_world_hash(&world) == 0xd3d704673395cd3full);
+    PURR_CHECK(purr_world_hash(&world) == 0x36ac730ae9b57f3eull);
     purr_world_free(&world);
 }

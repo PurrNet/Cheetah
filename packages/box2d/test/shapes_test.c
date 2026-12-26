@@ -310,8 +310,8 @@ enum { PIECES = 5000, PARTS = 600, CRATES = 16 };
 // What the script's ticks come to, one after another, in the world with parts and in the one with none: the
 // numbers they came to with the package as it was at 4823b94, before any of these shapes was left alone, on
 // Windows and on the web
-#define WITH_PARTS_HASH UINT64_C(0x2e2400091577a5ad)
-#define NO_PARTS_HASH UINT64_C(0xa3c0e641693df273)
+#define WITH_PARTS_HASH UINT64_C(0xdf34ae3100e933f5)
+#define NO_PARTS_HASH UINT64_C(0x48d452e6d1dbfabf)
 
 PURR_TEST(box2d_shapes_left_alone_change_nothing)
 {

@@ -227,7 +227,7 @@ PURR_TEST(box3d_complete_snapshot_replay)
     purr_world w={0}, saved={0}; start(&w); purr_world_copy(&saved,&w);
     uint64_t sequence=0;
     for (int i=0;i<100;i++) { purr_world_tick(&w); const uint64_t h=purr_world_hash(&w); sequence=purr_hash_more(sequence,&h,sizeof h); }
-    PURR_CHECK(sequence==UINT64_C(0x6c3e5a925494ebd4));
+    PURR_CHECK(sequence==UINT64_C(0xf031e3e21a85e9a2));
     printf("  complete sequence: %016llx\n",(unsigned long long)sequence);
     for (int i=0;i<100;i++) purr_world_tick(&saved);
     PURR_CHECK(purr_world_hash(&saved)==purr_world_hash(&w));

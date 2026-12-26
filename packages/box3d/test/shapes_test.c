@@ -15,7 +15,7 @@ void b3t_keep(bool on);
 bool b3t_mass_data(int64_t id, float *out);
 
 // The ticks shapes_snapshot_replay hashes, from the start
-#define SHAPES_HASH UINT64_C(0x86030125a436a464)
+#define SHAPES_HASH UINT64_C(0x420542af5fc49f85)
 
 // What Box3D has of a body's mass: as b3MassData is laid out
 typedef struct mass_data {

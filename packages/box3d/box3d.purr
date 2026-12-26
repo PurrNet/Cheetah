@@ -171,6 +171,7 @@ component BodySettings
 // query finds it, nothing moves it, a Target sends it nowhere, and what it touched stops touching it. When it's in
 // again it's where its component says, awake, with the speeds its component has (which Unity's 3D physics keeps
 // through an object being off, a speed set while it was off among them), and what it touches starts touching it.
+// On a Part, its own shapes are out of its body, which goes on without them (TakePartsOff).
 // An entity that's never off pays nothing for it.
 [Sparse] component Off { }
 
@@ -2859,6 +2860,62 @@ system ControllerApartUnfiltered(mut CharacterController controller, without Col
     controller.apart = true;
     controller.kept = KeptFilter { category = all.category, mask = all.mask, group = all.group };
     this.Add(CollisionFilter { category = 0, mask = 0, group = 0 });
+}
+
+// A part whose entity is off (Off) while its body isn't, until it's on again: its shapes are turned off by their own `off`,
+// so nothing meets them, no query finds them and they weigh nothing in the body. Kept beside it with which of them were on,
+// a bit each, so that one the game had off stays off, and a part that never is costs nothing. A part of a body that's off
+// is out of the world with it, its shapes as they are
+[Sparse] component PartOff { int shapes; }
+
+[Stage(PhysicsStages.Step, 5)]
+system TakePartsOff(Part part, with Off, without PartOff, mut World world)
+{
+    if (world.Has<Off>(part.of)) return;
+    mut int turned = 0;
+    if (world.TryGet<Box>(this, out var box) && !box.off)
+    {
+        turned |= 1;
+        world.Edit<Box>(this, shape) { shape.off = true; }
+    }
+    if (world.TryGet<Sphere>(this, out var sphere) && !sphere.off)
+    {
+        turned |= 2;
+        world.Edit<Sphere>(this, shape) { shape.off = true; }
+    }
+    if (world.TryGet<Capsule>(this, out var capsule) && !capsule.off)
+    {
+        turned |= 4;
+        world.Edit<Capsule>(this, shape) { shape.off = true; }
+    }
+    if (world.TryGet<MeshCollider>(this, out var mesh) && !mesh.off)
+    {
+        turned |= 8;
+        world.Edit<MeshCollider>(this, shape) { shape.off = true; }
+    }
+    if (world.TryGet<HullCollider>(this, out var hull) && !hull.off)
+    {
+        turned |= 16;
+        world.Edit<HullCollider>(this, shape) { shape.off = true; }
+    }
+    if (world.TryGet<HeightFieldCollider>(this, out var height) && !height.off)
+    {
+        turned |= 32;
+        world.Edit<HeightFieldCollider>(this, shape) { shape.off = true; }
+    }
+    this.Add(PartOff { shapes = turned });
+}
+
+[Stage(PhysicsStages.Step, 5)]
+system PutPartsBack(PartOff taken, without Off, mut World world)
+{
+    if ((taken.shapes & 1) != 0 && world.Has<Box>(this)) world.Edit<Box>(this, shape) { shape.off = false; }
+    if ((taken.shapes & 2) != 0 && world.Has<Sphere>(this)) world.Edit<Sphere>(this, shape) { shape.off = false; }
+    if ((taken.shapes & 4) != 0 && world.Has<Capsule>(this)) world.Edit<Capsule>(this, shape) { shape.off = false; }
+    if ((taken.shapes & 8) != 0 && world.Has<MeshCollider>(this)) world.Edit<MeshCollider>(this, shape) { shape.off = false; }
+    if ((taken.shapes & 16) != 0 && world.Has<HullCollider>(this)) world.Edit<HullCollider>(this, shape) { shape.off = false; }
+    if ((taken.shapes & 32) != 0 && world.Has<HeightFieldCollider>(this)) world.Edit<HeightFieldCollider>(this, shape) { shape.off = false; }
+    this.Remove(PartOff);
 }
 
 // Written through the World where the two differ, so that the filters of a tick in which no layer was set are as they were

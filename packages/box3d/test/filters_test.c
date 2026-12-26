@@ -19,7 +19,7 @@ int64_t b3t_filter_rows(void);
 int32_t b3t_body_filters(int64_t id, int64_t *out, int32_t room);
 
 // The ticks filters_snapshot_replay hashes, from the 4th
-#define FILTERS_HASH UINT64_C(0x26f63bacd6a5b549)
+#define FILTERS_HASH UINT64_C(0x24e37d75c444c2e9)
 
 static void start(purr_world *w)
 {

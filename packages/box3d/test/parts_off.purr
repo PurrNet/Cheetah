@@ -1,0 +1,53 @@
+using Box3D;
+
+// A part turned off on its own (Off), and with its body (parts_off_test.c): `car` is a box with two parts, a box three
+// meters along x, and a sphere six along with a box nine along that's off from the start. `rest` lies on the first part.
+// What the game changes it changes at ticks of its own; an Off added or taken away in a tick is the next tick's.
+scene Main { }
+
+singleton Parts
+{
+    Entity car;
+    Entity near;
+    Entity far;
+    int seen;   // What rays down along x find after the step: 1 the car's own box, 2 the near part, 4 the far one's sphere, 8 its box
+    int parted; // How often `rest` parted from something
+    int tick;
+}
+
+component Rest { }
+
+event(EarlySpawned) Setup(with Main, mut Parts s)
+{
+    s.car = Spawn(Body { type = BodyType.Kinematic }, Box);
+    s.near = Spawn(Part { of = s.car }, Box { offset = float3(3, 0, 0) });
+    s.far = Spawn(Part { of = s.car }, Sphere { offset = float3(6, 0, 0) }, Box { offset = float3(9, 0, 0), off = true });
+    Spawn(Body { position = float3(3.4, 1, 0) }, Box { size = float3(0.2, 1, 0.2) }, Rest);
+}
+
+// The near part off and on, the far one, the car with both, the car alone back, then the parts
+[Before(PhysicsStages.Step)]
+system Turn(mut Parts s)
+{
+    s.tick += 1;
+    if (s.tick == 10) s.near.Add(Off);
+    if (s.tick == 12) s.near.Remove(Off);
+    if (s.tick == 14) s.far.Add(Off);
+    if (s.tick == 16) s.far.Remove(Off);
+    if (s.tick == 18) { s.car.Add(Off); s.near.Add(Off); s.far.Add(Off); }
+    if (s.tick == 20) s.car.Remove(Off);
+    if (s.tick == 22) s.near.Remove(Off);
+    if (s.tick == 24) s.far.Remove(Off);
+}
+
+event(Parted) Left(with Rest, mut Parts s) { s.parted += 1; }
+
+[After(PhysicsStages.Step)]
+system Look(mut Parts s, Physics physics)
+{
+    s.seen = 0;
+    if (physics.Raycast(float3(0, 5, 0), float3(0, -5, 0), out var _)) s.seen |= 1;
+    if (physics.Raycast(float3(2.6, 5, 0), float3(2.6, -5, 0), out var _)) s.seen |= 2;
+    if (physics.Raycast(float3(6, 5, 0), float3(6, -5, 0), out var _)) s.seen |= 4;
+    if (physics.Raycast(float3(9, 5, 0), float3(9, -5, 0), out var _)) s.seen |= 8;
+}

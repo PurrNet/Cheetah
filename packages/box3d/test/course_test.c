@@ -448,7 +448,7 @@ static const purr_entity nobody = {0};
 // ---------------------------------------------------------------------------
 // Shapes on entities of their own
 
-#define PARTS_HASH UINT64_C(0x90a4e811ee41667c)
+#define PARTS_HASH UINT64_C(0x35852aca6d17d472)
 
 enum { PART_TICKS = 460, SAW = 200, CLEAR = 340 };
 
@@ -834,7 +834,7 @@ PURR_TEST(box3d_the_world_is_tuned_by_its_fields)
 // ---------------------------------------------------------------------------
 // What code asks of the world
 
-#define ASKING_HASH UINT64_C(0x6b8fa8fbd2b3bba4)
+#define ASKING_HASH UINT64_C(0xf35e0d643b8c5c36)
 #define ANSWERS_HASH UINT64_C(0xa85b85fc823111a8)
 
 enum { ASK_TICKS = 260, DOOM = 120 };

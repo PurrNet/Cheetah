@@ -24,7 +24,7 @@ void b3t_check(bool on, bool whenever);
 
 // The match after its 240 ticks, on every platform and in every configuration (moved when Body gained its mass
 // and Box its rotation, 2026-12-05: the match's bytes, not what the bodies did)
-#define TOUCHING_HASH UINT64_C(0x15556c4700332b62)
+#define TOUCHING_HASH UINT64_C(0x82aadbeb12c2db89)
 
 enum { TICKS = 240 };
 

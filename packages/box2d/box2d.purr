@@ -156,8 +156,9 @@ component OwnBody { }
 // this. Nothing meets it, no query finds it, nothing moves it, and what it touched stops touching it, which sends
 // Parted. When it's in again it's where its component says, awake and still, as Unity's 2D physics has it, and what it
 // touches starts touching it. While it's out its component says no speed, as Unity's reads none, and a speed written
-// into it then is gone at the step. A body that's `paused` stays out when its entity is on again, until it isn't. An
-// entity that's never off pays nothing for it.
+// into it then is gone at the step. A body that's `paused` stays out when its entity is on again, until it isn't. On a
+// Part, its own shapes are out of its body, which goes on without them (TakePartsOff). An entity that's never off pays
+// nothing for it.
 [Sparse]
 component Off { }
 
@@ -1789,6 +1790,62 @@ extern system Enter(mut Body body, mut Physics physics);
 [Stage(PhysicsStages.Step, 5)]
 [NativeName("b2t_own")]
 extern system Own(mut Physics physics);
+
+// A part whose entity is off (Off) while its body isn't, until it's on again: its shapes are turned off by their own `off`,
+// so nothing meets them, no query finds them and they weigh nothing in the body. Kept beside it with which of them were on,
+// a bit each, so that one the game had off stays off, and a part that never is costs nothing. A part of a body that's off
+// is out of the world with it, its shapes as they are
+[Sparse] component PartOff { int shapes; }
+
+[Stage(PhysicsStages.Step, 5)]
+system TakePartsOff(Part part, with Off, without PartOff, mut World world)
+{
+    if (world.Has<Off>(part.of)) return;
+    mut int turned = 0;
+    if (world.TryGet<Box>(this, out var box) && !box.off)
+    {
+        turned |= 1;
+        world.Edit<Box>(this, shape) { shape.off = true; }
+    }
+    if (world.TryGet<Circle>(this, out var circle) && !circle.off)
+    {
+        turned |= 2;
+        world.Edit<Circle>(this, shape) { shape.off = true; }
+    }
+    if (world.TryGet<Capsule>(this, out var capsule) && !capsule.off)
+    {
+        turned |= 4;
+        world.Edit<Capsule>(this, shape) { shape.off = true; }
+    }
+    if (world.TryGet<Polygon>(this, out var polygon) && !polygon.off)
+    {
+        turned |= 8;
+        world.Edit<Polygon>(this, shape) { shape.off = true; }
+    }
+    if (world.TryGet<Segment>(this, out var segment) && !segment.off)
+    {
+        turned |= 16;
+        world.Edit<Segment>(this, shape) { shape.off = true; }
+    }
+    if (world.TryGet<Chain>(this, out var chain) && !chain.off)
+    {
+        turned |= 32;
+        world.Edit<Chain>(this, shape) { shape.off = true; }
+    }
+    this.Add(PartOff { shapes = turned });
+}
+
+[Stage(PhysicsStages.Step, 5)]
+system PutPartsBack(PartOff taken, without Off, mut World world)
+{
+    if ((taken.shapes & 1) != 0 && world.Has<Box>(this)) world.Edit<Box>(this, shape) { shape.off = false; }
+    if ((taken.shapes & 2) != 0 && world.Has<Circle>(this)) world.Edit<Circle>(this, shape) { shape.off = false; }
+    if ((taken.shapes & 4) != 0 && world.Has<Capsule>(this)) world.Edit<Capsule>(this, shape) { shape.off = false; }
+    if ((taken.shapes & 8) != 0 && world.Has<Polygon>(this)) world.Edit<Polygon>(this, shape) { shape.off = false; }
+    if ((taken.shapes & 16) != 0 && world.Has<Segment>(this)) world.Edit<Segment>(this, shape) { shape.off = false; }
+    if ((taken.shapes & 32) != 0 && world.Has<Chain>(this)) world.Edit<Chain>(this, shape) { shape.off = false; }
+    this.Remove(PartOff);
+}
 
 // Written through the World where the two differ, so that the filters of a tick in which no layer was set are as they were
 [Stage(PhysicsStages.Step, 5)]

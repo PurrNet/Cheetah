@@ -10,8 +10,10 @@ BeforeEnter
 Box2D.RemoveJoints
 Box2D.CopyParts
 Box2D.Enter
+Box2D.TakePartsOff
 Box2D.FilterPartsAsBodies
 BeforeOwn
+Box2D.PutPartsBack
 Box2D.Own
 Box2D.AttachBoxes
 Box2D.AttachFilteredBoxes

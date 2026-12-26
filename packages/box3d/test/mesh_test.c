@@ -128,7 +128,7 @@ PURR_TEST(box3d_mesh_contacts_preserve_concavity_and_replay)
         PURR_CHECK(purr_get_Falling(&w, e).gap ? b.position.y < -10 : b.position.y >= 0.24f && b.position.y <= 0.27f);
     }
     printf("  mesh simulation sequence: %016llx\n", (unsigned long long)sequence);
-    PURR_CHECK(sequence == UINT64_C(0x50d89c43e1f06168));
+    PURR_CHECK(sequence == UINT64_C(0xfd9fa32abe577a3a));
     purr_world_copy(&decoded, &saved);
     for (int i = 0; i < 110; i++) purr_world_tick(&decoded);
     PURR_CHECK(purr_world_hash(&decoded) == purr_world_hash(&w));

@@ -19,6 +19,8 @@ Box3D.PrepareParts
 Box3D.KnowOwnBody
 Box3D.ControllerApart
 Box3D.ControllerApartUnfiltered
+Box3D.TakePartsOff
+Box3D.PutPartsBack
 BeforeOwn
 Box3D.Own
 Box3D.AttachBoxes

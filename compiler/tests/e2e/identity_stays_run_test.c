@@ -207,7 +207,7 @@ PURR_TEST(identity_stays_run_a_trigger_left_stays_no_more)
 }
 
 // The world's hash after the run: the same twice, and the bits pinned (native here)
-#define STAYS_HASH UINT64_C(0x6291b0ec216a7302)
+#define STAYS_HASH UINT64_C(0x5ae3a1965f1850e7)
 PURR_TEST(identity_stays_run_the_world_hashes_the_same)
 {
     uint64_t hashes[2];

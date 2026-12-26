@@ -52,7 +52,7 @@ const SHOWN = {
         breaks: { of: "Measured", fields: ["breakForce", "breakTorque"] },
         events: ["Touched", "Parted", "Hit", "JointBroke"],
         world: { lacks: ["contactStiffness", "contactDamping", "contactSpeed"] },
-        lacks: ["HeightFieldCollider", "MotorJoint", "ParallelJoint", "JointDrive", "Target", "Off"],
+        lacks: ["HeightFieldCollider", "MotorJoint", "ParallelJoint", "JointDrive", "Target", "Off", "PartOff"],
         own: ["Part", "MadeAt", "FollowsScale", "FiltersAsBody", "ColliderOnly", "WheelOff"],
     },
     2: {
@@ -75,7 +75,7 @@ const SHOWN = {
         },
         events: ["Touched", "Parted", "Hit"],
         world: { lacks: ["contactStiffness", "contactDamping", "contactSpeed"] },
-        lacks: ["Breakable", "MoverJoint", "PogoJoint", "OneWay", "Weight", "Target", "Off"],
+        lacks: ["Breakable", "MoverJoint", "PogoJoint", "OneWay", "Weight", "Target", "Off", "PartOff"],
         own: ["Part", "MadeAt", "FollowsScale", "BoxMade", "CircleMade", "ColliderOnly", "OwnBody", "FiltersAsBody"],
     },
 };

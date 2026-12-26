@@ -461,6 +461,13 @@ target_include_directories(purr_box2d_switched PRIVATE "${PROJECT_SOURCE_DIR}/te
 target_link_libraries(purr_box2d_switched PRIVATE purr_box2d)
 add_test(NAME purr_box2d_switched COMMAND purr_box2d_switched)
 
+# A part turned off on its own, and with its body (box2d/test/parts_off_test.c)
+purr_add_game(purr_box2d_parts_off SOURCES box2d/bridge.c box2d/test/parts_off.purr NAME parts_off PACKAGES Box2D box2d/box2d.purr
+    HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" box2d/test/parts_off_test.c)
+target_include_directories(purr_box2d_parts_off PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+target_link_libraries(purr_box2d_parts_off PRIVATE purr_box2d)
+add_test(NAME purr_box2d_parts_off COMMAND purr_box2d_parts_off)
+
 # Each kind of collider turned off and on by its own `off` (box2d/test/shapes_off_test.c)
 purr_add_game(purr_box2d_shapes_off SOURCES box2d/bridge.c box2d/test/shapes_off.purr NAME shapes_off PACKAGES Box2D box2d/box2d.purr
     HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" box2d/test/shapes_off_test.c)
@@ -892,6 +899,14 @@ target_include_directories(purr_box3d_switched PRIVATE "${PROJECT_SOURCE_DIR}/te
 target_link_libraries(purr_box3d_switched PRIVATE purr_box3d)
 add_test(NAME purr_box3d_switched COMMAND purr_box3d_switched)
 set_tests_properties(purr_box3d_switched PROPERTIES TIMEOUT 120)
+
+# A part turned off on its own, and with its body (box3d/test/parts_off_test.c)
+purr_add_game(purr_box3d_parts_off SOURCES box3d/bridge.c box3d/test/parts_off.purr NAME parts_off PACKAGES Box3D box3d/box3d.purr
+    HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" box3d/test/parts_off_test.c)
+target_include_directories(purr_box3d_parts_off PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+target_link_libraries(purr_box3d_parts_off PRIVATE purr_box3d)
+add_test(NAME purr_box3d_parts_off COMMAND purr_box3d_parts_off)
+set_tests_properties(purr_box3d_parts_off PROPERTIES TIMEOUT 120)
 
 # Each kind of collider turned off and on by its own `off` (box3d/test/shapes_off_test.c)
 purr_add_game(purr_box3d_shapes_off SOURCES box3d/bridge.c box3d/test/shapes_off.purr NAME shapes_off PACKAGES Box3D box3d/box3d.purr
