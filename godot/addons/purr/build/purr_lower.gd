@@ -3498,9 +3498,20 @@ static func scene_root_name(path: String) -> String:
 	return path.get_file().get_basename().to_pascal_case()
 
 
+## The project's main scene by its res:// path, which a running scene is known by (the editor's Set as Main Scene saves
+## a uid://); as the setting has it where the project doesn't know the uid
+static func main_scene_path() -> String:
+	var path := str(ProjectSettings.get_setting("application/run/main_scene", ""))
+	if path.begins_with("uid://"):
+		var uid := ResourceUID.text_to_id(path)
+		if ResourceUID.has_id(uid):
+			return ResourceUID.get_id_path(uid)
+	return path
+
+
 ## The scene a problem of a scene's node is in: the level being filled, or the main scene
 func _scene_file() -> String:
-	return _level_file if _level_file != "" else (main_scene if main_scene != "" else str(ProjectSettings.get_setting("application/run/main_scene", "")))
+	return _level_file if _level_file != "" else (main_scene if main_scene != "" else main_scene_path())
 
 
 ## The number of a scene simulated code changes to, by its res:// path (the main scene is 0), read the first time it's

@@ -6,9 +6,11 @@
 //   over: the level is the main scene, and the page's menu is over it: the player is there, and nothing is said
 //   lobby: the main scene is the page's lobby, whose command changes the scene: the level is the match's, and its
 //     spawner makes the player, and nothing is said
+//   uid: the lobby again, the main scene set as the editor's Set as Main Scene saves it, a uid://, and named by its path in
+//     the level's simulated code: the match has it once, by its path
 //
 //   node godot/tests/menu_scene.mjs --godot <Godot console executable> --addon <the addon> --purr <purr> --work <folder>
-//     [--case plain,over,lobby] [--csharp]     (--csharp: the page's C# scripts and C# ones of the game's, on a Godot .NET)
+//     [--case plain,over,lobby,uid] [--csharp]     (--csharp: the page's C# scripts and C# ones of the game's, on a Godot .NET)
 
 import { spawnSync } from "node:child_process";
 import { cpSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -18,7 +20,7 @@ import { parseArgs } from "node:util";
 import { run as program } from "../../tools/test_program.mjs";
 
 const { values } = parseArgs({ options: { godot: { type: "string" }, addon: { type: "string" }, work: { type: "string" }, purr: { type: "string" },
-    case: { type: "string", default: "plain,over,lobby" }, csharp: { type: "boolean" } } });
+    case: { type: "string", default: "plain,over,lobby,uid" }, csharp: { type: "boolean" } } });
 const csharp = values.csharp ?? false, said = `godot menu scene${csharp ? " (C#)" : ""}`;
 function fail(message) {
     console.error(`${said}: FAILED: ${message}`);
@@ -36,8 +38,8 @@ function shown(file) {
 const scene = (parts, nodes) => `[gd_scene format=3]\n\n${parts.map((path, i) => `[ext_resource type="${path.endsWith(".tscn") ? "PackedScene" : "Script"}" path="res://${path}" id="${i + 1}"]\n`).join("")}\n${nodes}`;
 const node = (name, type, script, more = "") => `[node name="${name}" type="${type}"${more}]\n${script ? `script = ExtResource("${script}")\n` : ""}\n`;
 const under = ' parent="."';
-const S = csharp ? { spawner: "Spawner.cs", player: "Player.cs", menu: "Menu.cs", over: "TitleMenu.cs", lobby: "Lobby.cs", button: "LobbyButton.cs", prop: "PlayerScene" }
-    : { spawner: "spawner.gd", player: "player.gd", menu: "menu.gd", over: "title_menu.gd", lobby: "lobby.gd", button: "lobby_button.gd", prop: "player_scene" };
+const S = csharp ? { spawner: "Spawner.cs", player: "Player.cs", menu: "Menu.cs", over: "TitleMenu.cs", lobby: "Lobby.cs", button: "LobbyButton.cs", back: "Back.cs", prop: "PlayerScene" }
+    : { spawner: "spawner.gd", player: "player.gd", menu: "menu.gd", over: "title_menu.gd", lobby: "lobby.gd", button: "lobby_button.gd", back: "back.gd", prop: "player_scene" };
 const level = [S.spawner, "player.tscn"];
 const spawner = node("Spawner", "Node3D", 1, under).trimEnd() + `\n${S.prop} = ExtResource("2")\n\n`;
 const files = {
@@ -170,7 +172,7 @@ func _run() -> void:
 				printerr("FAIL: the menu is still there")
 				get_tree().quit(1)
 				return
-		"lobby":
+		"lobby", "uid":
 			get_tree().current_scene.get_node("Button").call("Press")
 			await _wait("the level", _is_at.bind("res://arena.tscn"))
 			await _wait("a player in the level", func() -> bool: return _players().size() == 1)
@@ -178,6 +180,7 @@ func _run() -> void:
 	get_tree().quit()
 `,
 };
+const mainUid = "uid://c5h5fmc5fl7wk";
 const cases = {
     plain: () => ({ main: "menu.tscn" }),
     over: () => ({
@@ -200,6 +203,40 @@ func Press() -> void:
 `,
         "main.tscn": scene([S.lobby, S.button], node("Main", "Node3D") + node("Lobby", "Node3D", 1, under) + node("Button", "Button", 2, under)),
     }),
+    uid: () => {
+        const lobby = cases.lobby();
+        return {
+            ...lobby, setting: mainUid, "main.tscn": lobby["main.tscn"].replace("format=3", `format=3 uid="${mainUid}"`),
+            [S.back]: csharp ? `using Godot;
+using PurrNet.Cheetah;
+
+public partial class Back : SimulatedIdentity
+{
+    public bool Leaving;
+
+    [Simulate]
+    void Step()
+    {
+        if (Leaving) GetTree().ChangeSceneToFile("res://main.tscn");
+    }
+}
+` : `class_name Back
+extends SimulatedIdentity
+
+var leaving := false
+
+
+func _ready() -> void:
+	Simulated.on(tick, _step)
+
+
+func _step(_delta: float) -> void:
+	if leaving:
+		get_tree().change_scene_to_file("res://main.tscn")
+`,
+            "arena.tscn": scene([...level, S.back], node("Arena", "Node3D") + spawner + node("Back", "Node3D", 3, under)),
+        };
+    },
 };
 const warned = "res://arena.tscn was changed to by this machine's code";
 
@@ -218,7 +255,7 @@ async function run(what, seconds, project, args, allowed = "\0", ends = 0) {
 }
 
 for (const name of values.case.split(",")) {
-    const { main, ...own } = cases[name]();
+    const { main, setting, ...own } = cases[name]();
     const project = join(work, name);
     rmSync(project, { recursive: true, force: true });
     mkdirSync(join(project, ".godot"), { recursive: true });
@@ -261,6 +298,11 @@ enabled=PackedStringArray("res://addons/purr/plugin.cfg")
     };
     compile();
     await run(`${name}: imported`, 120, project, ["--import"]);
+    // Set once the project knows the scene's uid, as in the editor: Godot's first import may look it up before its own scan
+    if (setting) {
+        const settings = join(project, "project.godot");
+        writeFileSync(settings, readFileSync(settings, "utf8").replace(`run/main_scene="res://${main}"`, `run/main_scene="${setting}"`));
+    }
     if (name === "plain") {
         // The spawner's scene is set in the level, which the match doesn't have: the build says that, not to set it. In C#
         // the menu, with nothing of the match in it, makes no match at all
@@ -284,6 +326,11 @@ enabled=PackedStringArray("res://addons/purr/plugin.cfg")
     const built = await run(`${name}: built`, 300, project, ["--script", "res://build_game.gd"], "\0", idle ? 1 : 0); // (1 for a warning too)
     if (idle && (!/spawner\.gd:\d+:\d+: warning: this method never runs: no node in a scene of the match has Spawner/.test(built) || / error: /.test(built)))
         fail(`the build doesn't say, as a warning, that the spawner never runs\n${built.slice(-4000)}`);
+    if (name === "uid") {
+        const { scene: of, levels } = JSON.parse(readFileSync(join(project, ".godot/purr/godot.json"), "utf8"));
+        const paths = levels.map((l) => l.path).sort().join(" ");
+        if (of !== "res://main.tscn" || paths !== "res://arena.tscn res://main.tscn") fail(`uid: built for ${of}, with the scenes ${paths}`);
+    }
     const out = await run(`${name}: played`, 60, project, ["--", name], name === "plain" ? warned : "\0");
     if (!out.includes(`ok: ${name}`)) fail(`${name} didn't end\n${out.slice(-4000)}`);
     if (name !== "plain") continue;
