@@ -49,8 +49,8 @@ PURR_TEST(optional_fields_all_checks_pass)
     PURR_REQUIRE(purr_has_Results(&world, HOLDER));
     const Results r = purr_get_Results(&world, HOLDER);
     if (r.firstFailure) printf("    check %d failed\n", (int)r.firstFailure);
-    if (r.checks != 86) printf("    %d checks\n", (int)r.checks);
-    PURR_CHECK(r.checks == 86);
+    if (r.checks != 88) printf("    %d checks\n", (int)r.checks);
+    PURR_CHECK(r.checks == 88);
     PURR_CHECK(r.passed == r.checks);
     PURR_CHECK(purr_scratch_mark() == 0); // Every run cleared what it made
     // Events: one with its fields and one with none of them

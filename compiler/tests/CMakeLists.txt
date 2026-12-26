@@ -2542,7 +2542,7 @@ target_compile_definitions(purrc_e2e_json PRIVATE JSON_HASH=9747776051619718582u
 purr_e2e_test(json_vectors) # ...vectors, quaternions and colors as arrays, sets as arrays, and maps by a number or an enum
 target_compile_definitions(purrc_e2e_json_vectors PRIVATE JSON_VECTORS_CHECKS=46 JSON_VECTORS_HASH=3213805059950208566ull)
 purr_e2e_test(optional_fields) # T? fields: in structs, components, singletons, scenes, events, commands and the input
-target_compile_definitions(purrc_e2e_optional_fields PRIVATE OPTIONAL_FIELDS_HASH=3188615634171522954ull)
+target_compile_definitions(purrc_e2e_optional_fields PRIVATE OPTIONAL_FIELDS_HASH=6731833000654755689ull)
 purr_e2e_test(grids SOURCES e2e/grids.purr e2e/grids_c.c) # Grids
 purr_e2e_test(grid_values) # Grids code owns: locals, mut parameters, returns and Copy
 purr_e2e_test(grid_bytes) # cells.ToBytes() and Grid3<T>.FromBytes(bytes): round trips, repairs, refusals, the bytes pinned

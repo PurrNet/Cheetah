@@ -4381,7 +4381,8 @@ static void gen_value_of(gen *g, sb *o, expr *e, const type want)
         sb_put(o, ", .ok = true})");
         return;
     }
-    if (!type_has_list(e->type) || is_fresh(e)) {
+    // A field declared T? takes what it's kept as, which gen_as makes with the lists copied
+    if (!type_has_list(e->type) || is_fresh(e) || is_stored_optional(want)) {
         gen_as(g, o, e, want);
         return;
     }

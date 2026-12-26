@@ -400,6 +400,15 @@ void Containers(mut Results r, mut Holder holder)
     // Past the end: nothing is written, and what's read is nothing
     holder.slots[9].item = 1;
     Expect(r, holder.slots[9].item == null && holder.slots.count == 3);
+    // A list given to an element's T? field is the field's own copy
+    mut List<Kinds> made = [Kinds { }, Kinds { }];
+    mut List<int> chosen = [1, 2];
+    made[0].picks = chosen;
+    chosen[0] = 9;
+    Expect(r, made[0].picks!.count == 2 && made[0].picks![0] == 1);
+    made[1].picks = made[0].picks;
+    made[0].picks = null;
+    Expect(r, made[0].picks == null && made[1].picks![1] == 2);
 }
 
 void Wired(mut Results r, mut Holder holder)
