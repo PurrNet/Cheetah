@@ -30,7 +30,7 @@ jobs:
             echo "::error::Add an npm token with publish rights as this repository's NPM_TOKEN secret (Settings > Secrets and variables > Actions)."
             exit 1
           fi
-          for p in cheetah vite ts-plugin three pixi phaser r3f babylon create-purr; do
+          for p in cheetah vite ts-plugin three pixi phaser r3f babylon consensus create-purr; do
             dir="packages/$p"
             name=$(node -p "require('./$dir/package.json').name")
             version=$(node -p "require('./$dir/package.json').version")

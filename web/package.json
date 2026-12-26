@@ -11,10 +11,11 @@
     "packages/r3f",
     "packages/babylon",
     "packages/vite",
-    "packages/ts-plugin"
+    "packages/ts-plugin",
+    "packages/consensus"
   ],
   "scripts": {
-    "build": "tsc -b packages/cheetah packages/three packages/pixi packages/phaser packages/r3f packages/babylon packages/vite packages/ts-plugin",
+    "build": "tsc -b packages/cheetah packages/three packages/pixi packages/phaser packages/r3f packages/babylon packages/vite packages/ts-plugin packages/consensus",
     "test": "node tests/run.mjs"
   },
   "devDependencies": {

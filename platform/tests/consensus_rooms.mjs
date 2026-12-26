@@ -87,6 +87,9 @@ const mode = ['--hosting', 'consensus'];
 // Ports of this run's own: another checkout may run the same test at the same time
 const ports = 20000 + process.pid % 10000 * 2;
 const paths = lay => lay.asked.map(a => a.path);
+const levels = p => p.lines.filter(l => l.startsWith('level ')).join('; ');
+const to = (lay, key = KEY, regions = ['local']) => 'route:' + [lay.url, key, ...regions].join('|');
+const network = ['--network', '1200', '--consensus'];
 
 test('two players meet, a third comes late, and each hears the others', { regions: ['far', 'local'], slow: ['far'] }, async (lay, player) => {
     // From a solo match that has run a while: the room's match is a fresh one. Each bumps once it saw three players, and
@@ -184,6 +187,90 @@ test('a build is registered by a program that can, the match going on until then
     await a.done();
 });
 
+// ---- A match a studio's server made: each player joins with a pass of their own, and has the seat it says ----
+
+const MATCH = '0f'.repeat(16), pass = (seat, match = MATCH) => `m_${match}_0${seat}_${'aB3-_xYz9k'.repeat(3).slice(0, 22)}`;
+const seated = p => p.lines.filter(l => l.startsWith('room ')).map(l => l.split(' ').slice(1, 4).join(' ')).join('; ');
+test('players with a pass each have its seat, whoever comes first', { matches: { [MATCH]: { players: 3 } } }, async (lay, player) => {
+    // The second is there before the others, so it opens the room
+    const b = player('second', mode, [`join: ${pass(1)}\n`, 'in', 'players:3', 'bump', 'bumps:3', 'players:1', 'leave', 'join:' + pass(1), 'gone']);
+    await b.line(/^room/);
+    const all = [0, 2].map(seat => player('seat ' + seat, seat ? [...mode, '--join', pass(seat)] : mode,
+        [...seat ? [] : ['join:' + pass(seat)], 'in', 'players:3', 'bump', 'bumps:3', 'leave']));
+    await Promise.all([b, ...all].map(p => p.done()));
+    // The game hears the match's name, which gives nobody a seat
+    check(seated(b) === `m_${MATCH} player 2`, seated(b));
+    for (const seat of [0, 2]) check(seated(all[seat / 2]) === `m_${MATCH} player ${seat + 1}`, seated(all[seat / 2]));
+    check(b.lines.some(l => /^gone \d+, server 0: This match is over\.$/.test(l)), 'the match was played again');
+    const opened = lay.asked.filter(a => a.path === '/consensus/allocate');
+    check(opened.length === 2 && opened[0].headers.name === pass(1) && opened[0].headers.region === 'local', 'who opened it');
+    check(![b, ...all].some(p => p.lines.some(l => l.includes(pass(1)) && !l.startsWith('did '))), 'a pass was told');
+});
+test('players with a pass who come all at once meet', { matches: { [MATCH]: { players: 4 } }, regions: ['far', 'local'], slow: ['far'] }, async (lay, player) => {
+    const all = [3, 2, 1, 0].map(seat => player('seat ' + seat, [...mode, '--join', pass(seat)], ['in', 'players:4', 'bump', 'bumps:4', 'leave']));
+    await Promise.all(all.map(p => p.done()));
+    all.forEach((p, i) => check(seated(p) === `m_${MATCH} player ${4 - i}`, seated(p)));
+});
+test('a game that was restarted has its seat back with its pass, and so does one that comes back', { matches: { [MATCH]: { players: 2 } } }, async (lay, player) => {
+    const a = player('opener', mode, ['join:' + pass(0), 'in', 'players:2', 'bumps:3', 'leave']);
+    await a.line(/^room/);
+    const b = player('before', mode, ['join:' + pass(1), 'in', 'players:2', 'bump', 'bumps:1', 'gone', 'stay']);
+    await b.line(/^did bumps:1/);
+    // As the game runs elsewhere: the relay hasn't missed it there yet
+    const c = player('after', mode, ['join:' + pass(1), 'in', 'players:2', 'bump', 'bumps:2', 'gone', `join:m_${MATCH}`, 'in', 'bump', 'bumps:3', 'leave']);
+    check(/^Lost the connection/.test((await b.line(/^gone \d+, server 0: (.*)/))[1]), 'the seat was had twice');
+    await c.line(/^did bumps:2/);
+    lay.drop(`m_${MATCH}`, 1);
+    await Promise.all([a.done(), c.done()]); // ...by the room its Session.room said
+    check(seated(c) === `m_${MATCH} player 2; m_${MATCH} player 2`, seated(c));
+});
+test('a pass meets the build it is registered for', { registered: [], matches: { [MATCH]: { players: 2 } } }, async (lay, player) => {
+    const a = player('editor', mode, ['registers', 'join:' + pass(1), 'register', 'in', 'leave']);
+    lay.registered.push((await a.line(/^register (\w{64}) for 64/))[1]);
+    await a.done();
+    check(seated(a) === `m_${MATCH} player 2`, seated(a));
+});
+// A pass may be the first of its match, which then opens in the levels a room opened here would (Session.Open)
+test('a match joined with a pass opens in the levels of who comes first', { matches: { [MATCH]: { players: 3 } } }, async (lay, player) => {
+    const b = player('second', mode, ['starts:37', 'rooms:12', 'solo', 'forget', 'join:' + pass(1), 'in', 'players:3', 'bump', 'bumps:3', 'players:1', 'leave']);
+    await b.line(/^room/);
+    const a = player('first', mode, ['starts:8', 'solo', 'leave', 'forget', 'join:' + pass(0), 'in', 'players:3', 'bump', 'bumps:3', 'leave']);
+    const c = player('third', [...mode, '--join', pass(2)], ['starts:47', 'in', 'players:3', 'bump', 'bumps:3', 'leave']);
+    await Promise.all([a.done(), b.done(), c.done()]);
+    check(b.lines.includes('solo in 37'), b.lines.join('; '));
+    for (const [seat, p] of [a, b, c].entries()) {
+        check(/^level 12, began in 12,/.test(levels(p)) && p.lines.includes('placed by 2'), `${levels(p)}, ${p.lines.filter(l => l.startsWith('placed'))}`);
+        check(seated(p) === `m_${MATCH} player ${seat + 1}`, seated(p));
+    }
+});
+test('a pass from no match opens in the level this player is in', { matches: { [MATCH]: { players: 2 } } }, async (lay, player) => {
+    const a = player('first', mode, ['starts:4', 'leave', 'forget', 'join:' + pass(1), 'in', 'players:2', 'bump', 'bumps:2', 'leave']);
+    await a.line(/^room/);
+    const b = player('second', [...mode, '--join', pass(0)], ['starts:6', 'in', 'players:2', 'bump', 'bumps:2', 'leave']);
+    await Promise.all([a.done(), b.done()]);
+    for (const p of [a, b]) check(/^level 4, began in 4,/.test(levels(p)) && p.lines.includes('placed by 2'), levels(p));
+});
+test('a game started with a pass opens its match in its own level', { matches: { [MATCH]: { players: 2 } } }, async (lay, player) => {
+    const a = player('first', [...mode, '--join', pass(1)], ['starts:6', 'in', 'players:2', 'bump', 'bumps:2', 'leave']);
+    await a.line(/^room/);
+    const b = player('second', mode, ['starts:4', 'solo', 'forget', 'join:' + pass(0), 'in', 'players:2', 'bump', 'bumps:2', 'leave']);
+    await Promise.all([a.done(), b.done()]);
+    for (const p of [a, b]) check(/^level 6, began in 6,/.test(levels(p)), levels(p));
+});
+// What a NetworkManager's room opens with is said by who is there first, in whatever seat
+test('a pass as the name of a named room, which opens in the levels of who comes first', { warmup: 600, matches: { [MATCH]: { players: 3 } } }, async (lay, player) => {
+    const b = player('second', network, ['starts:6', to(lay), 'makes:' + pass(1), 'in', 'players:3', 'bump', 'bumps:3', 'players:1', 'leave']);
+    await within((async () => { while (!lay.rooms.get(`m_${MATCH}`)?.capacity) await new Promise(r => setTimeout(r, 2)); })(), 20, 'the room');
+    const a = player('first', network, ['starts:8', to(lay), 'makes:' + pass(0), 'in', 'players:3', 'bump', 'bumps:3', 'leave']);
+    await a.line(/^room/);
+    const c = player('third', network, ['starts:47', to(lay), 'makes:' + pass(2), 'in', 'players:3', 'bump', 'bumps:3', 'leave']);
+    await Promise.all([a.done(), b.done(), c.done()]);
+    for (const [seat, p] of [a, b, c].entries()) {
+        check(/^level 6, began in 6,/.test(levels(p)) && p.lines.includes('placed by 2'), `${levels(p)}, ${p.lines.filter(l => l.startsWith('placed'))}`);
+        check(seated(p) === `m_${MATCH} player ${seat + 1}`, seated(p));
+    }
+});
+
 // An editor with no project linked: its rooms need no build registered and are apart from every project's
 test('editors with no project meet in rooms of their own', { registered: [] }, async (lay, player) => {
     const none = { PURR_PROJECT_KEY: '' };
@@ -254,6 +341,13 @@ refusal('a relay with no Consensus', {}, mode, { PURR_RELAY: 'ws://127.0.0.1:9' 
 refusal('a project PurrLay does not know', { projects: [] }, mode, {}, ['open'], /doesn't know this game's project key/);
 refusal('no region has it', { without: ['local'] }, mode, {}, ['open'], /^No region this project can use has Consensus/);
 refusal('a room that is not there', {}, mode, {}, ['join:ZZZZZZ'], /^No room with the code ZZZZZZ/, 1);
+refusal('a pass to no match of the project', {}, mode, {}, ['join:' + pass(0)], /^This pass is not for a match of this game\./, 1);
+refusal('a pass with some of it missing', { matches: { [MATCH]: { players: 2 } } }, mode, {}, ['join:' + pass(0).slice(0, 50)], /^This pass is not for a match of this game\./, 1);
+refusal('a pass with more to it', {}, mode, {}, ['join:' + pass(0) + '/more'], /^This isn't a whole pass/, 0);
+refusal('a pass to a match of another version', { matches: { [MATCH]: { players: 2, build: 'ab'.repeat(32) } } }, mode, {}, ['join:' + pass(0)],
+    /^This match is for another version of the game\. Update the game\./, 1);
+refusal('a pass where no region opens it', { without: ['local'], matches: { [MATCH]: { players: 2 } } }, mode, {}, ['join:' + pass(0)],
+    /^No region this project can use has Consensus/);
 refusal('what is no code', {}, mode, {}, ['join:hello there'], /^'hello there' isn't a room code/, 0);
 refusal('a relay of fewer players', { sized: false }, mode, {}, ['open'], /^The relay couldn't open the room\./);
 refusal('a redirect', { redirect: 'http://127.0.0.1:9/elsewhere' }, [...mode, '--region', 'local'], {}, ['open'], /answered HTTP 302|didn't answer while opening a room/, 1);
@@ -338,8 +432,7 @@ if (!web) test('a player in no match opens one of their own', {}, async (lay, pl
     await p.done();
 });
 
-// The levels a match's start opens with, as Unity gives it the scenes open: the room's match has the opener's
-const levels = p => p.lines.filter(l => l.startsWith('level ')).join('; ');
+// The levels a match's start opens with, as Unity gives it the scenes open (`levels`): the room's match has the opener's
 test('a room is in the levels it was opened from, for everyone and from its first tick', {}, async (lay, player) => {
     const a = player('opener', mode, ['starts:37', 'rooms:12', 'solo', 'open', 'opening', 'forget', 'wait:0', 'in', 'players:3', 'bump', 'bumps:2', 'players:1', 'leave']);
     const [, code] = await a.line(/^room (\w{6})/);
@@ -438,8 +531,6 @@ if (!web) test('a player lost over UDP comes back to their place', { udp: {} }, 
 
 // ---- Rooms of another program's network, by a name (Unity's NetworkManager): purr_embed_consensus_room ----
 
-const network = ['--network', '1200', '--consensus'];
-const to = (lay, key = KEY, regions = ['local']) => 'route:' + [lay.url, key, ...regions].join('|');
 const direct = web ? { webrtc: page.answer } : { udp: {} };
 test('a room of another program\'s network, by its name', direct, async (lay, player) => {
     const a = player('host', network, [to(lay), 'makes:Friday-1', 'in', 'players:2', 'bumps:1', 'players:1', 'leave']);

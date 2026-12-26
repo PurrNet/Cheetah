@@ -547,6 +547,11 @@
           "label": "@purrnet/ts-plugin's @purrnet/vite dependency"
         },
         {
+          "path": "web/packages/consensus/package.json",
+          "format": "json-version",
+          "label": "@purrnet/consensus"
+        },
+        {
           "path": "web/packages/create-purr/package.json",
           "format": "json-version",
           "label": "create-purr"

@@ -85,7 +85,8 @@ In `SprintRace.cs`, the clock is already running when the first player joins. Th
 players before accepting a step. Each `[Command]` uses the caller's `[Sender]` to select the lane, so a
 button can't choose another player's score. Store the winner in the [match's result](match-result.md) and call
 `Match.Finish()` to end a game. `View(verified: true, ...)` presents the result once the local simulation
-has applied the relay's closed tick. Competitive rewards still need independent validation.
+has applied the relay's closed tick. Before you grant a rank or a reward, [have your server check the
+match](ranked-matches.md).
 
 - Late arrivals appear when the relay has their first input, even when it is neutral. Give objects
   an owner to read that player's keys. Unowned objects read neutral input.

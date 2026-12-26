@@ -4379,7 +4379,8 @@ namespace PurrNet.Cheetah.Unity
         // is) and opens with UnityEngine.OpenScene for each scene, the first with `only` (purr_embed_opening), whose
         // handler runs before Main's EarlySpawned handlers, so UnityEngine.Begin finds them opened and loads nothing.
         // Every machine has the match so: one that joins gets the host's world, or its start, opening and all. A match
-        // joined, and one started in a scene named (Session.Start(Arena)), aren't held and take none.
+        // joined, and one started in a scene named (Session.Start(Arena)), aren't held and take none, but for one joined
+        // with a pass, which the first player there opens.
         //
         // None where the one scene of them open is Build Settings' first: the match starts with that scene by itself
         // (UnityEngine.Begin), so the editor's match is the one a player of this project plays, tick for tick and
@@ -4440,7 +4441,8 @@ namespace PurrNet.Cheetah.Unity
         }
 
         // A start held for them (PurrEmbedStatus.startHeld) takes the scenes, by the running build's numbers: then the
-        // next frame, or request, starts it. One of a room this machine's match is opened in takes that match's
+        // next frame, or request, starts it. One of a room this machine's match is opened in, or left for, takes that
+        // match's
         void OpenWithStartScenes()
         {
             if (!holdsStarts || embed == IntPtr.Zero || schema == null) return;
@@ -5284,8 +5286,9 @@ namespace PurrNet.Cheetah.Unity
 #if UNITY_WEBGL && !UNITY_EDITOR
             if (!done) Debug.LogWarning("Purr: " + Refused(), this); // Elsewhere it's among what the game says (Said)
 #endif
-            // Held for them, where it's Main's, or a Consensus room's
-            if (done && (kind == PurrRequest.Start || (kind == PurrRequest.Open && before.startHeld == 0))) OpenWithStartScenes();
+            // Held for them, where it's Main's, or a Consensus room's: a join with a pass may be who opens it
+            if (done && (kind == PurrRequest.Start || kind == PurrRequest.Join || (kind == PurrRequest.Open && before.startHeld == 0)))
+                OpenWithStartScenes();
             if (done && dedicatedConnect && kind == PurrRequest.Leave) dedicatedSeenActive = true;
             return done;
         }
@@ -5366,14 +5369,19 @@ namespace PurrNet.Cheetah.Unity
             return false;
         }
 
-        // An open asked for in no match while a scene loads waits for it: the match is started with that level
-        bool WaitsForLevel()
+        // An open asked for in no match while a scene loads waits for it: the match is started with that level. So does a
+        // join with a pass, whose match starts with it where this player is the first there
+        bool WaitsForLevel(Asked one)
         {
+            if (one.kind != PurrRequest.Open && !(one.kind == PurrRequest.Join && IsPass(one.text))) return false;
             if (networkNow is IPurrNetworkScenes || !SceneLoading()) return false;
             PurrEmbedStatus now;
             library.Status(embed, &now);
             return now.startHeld == 0 && now.consensus == 0 && (PurrSessionState)now.state == PurrSessionState.Offline;
         }
+
+        // A pass to a match a studio's server made (m_...), and no room's code, which is letters and digits
+        internal static bool IsPass(string code) => code != null && code.TrimStart().StartsWith("m_", StringComparison.Ordinal);
 
         // The frame's turn: Frame calls it before anything else of a frame
         void TakeAsked()
@@ -5382,7 +5390,7 @@ namespace PurrNet.Cheetah.Unity
             for (var i = 0; i < sessionAsked.Count; i++)
             {
                 var one = sessionAsked[i];
-                if (one.kind == PurrRequest.Open && WaitsForLevel())
+                if (WaitsForLevel(one))
                 {
                     sessionAsked.RemoveRange(0, i);
                     return;

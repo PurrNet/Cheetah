@@ -35,7 +35,7 @@ __declspec(dllimport) void __stdcall Sleep(unsigned long ms);
 #define SPACE 36u // In purr_keyboard's order
 
 static purr_embed *embed;
-static int ticks, players, held, bumps, to_bump, level, began_in, seen_in = -1;
+static int ticks, players, held, bumps, to_bump, level, began_in, placer, seen_in = -1;
 static const char *starts_in, *rooms_in; // `starts` and `rooms`: the levels a match's start opens with, a digit each
 static char **steps;
 static int step_count, step;
@@ -47,8 +47,9 @@ static char route[512]; // `route`: what says where another program's rooms are,
 static bool makes;      // ...and whether this machine opens the one it asked for
 static uint32_t given;  // The asking that has its room
 
-void Seen(const int t, const int p, const int h, const int b, const int l, const int began)
+void Seen(const int t, const int p, const int h, const int b, const int l, const int began, const int who)
 {
+    placer = who;
     if (seen_in < 0) seen_in = l;
     level = l;
     began_in = began;
@@ -78,9 +79,9 @@ static void say(const char *name, const char *value)
 static void hear_library(void)
 {
     const char *seen = getenv("PURR_TEST_SEEN");
-    int v[6];
-    if (seen && sscanf(seen, "%d %d %d %d %d %d", &v[0], &v[1], &v[2], &v[3], &v[4], &v[5]) == 6)
-        Seen(v[0], v[1], v[2], v[3], v[4], v[5]);
+    int v[7];
+    if (seen && sscanf(seen, "%d %d %d %d %d %d %d", &v[0], &v[1], &v[2], &v[3], &v[4], &v[5], &v[6]) == 7)
+        Seen(v[0], v[1], v[2], v[3], v[4], v[5], v[6]);
     if (Bumping()) say("PURR_TEST_BUMP", "1");
 }
 #endif
@@ -222,6 +223,7 @@ static bool over(const char *name, const char *value, const bool began, const pu
     if (strcmp(name, "in") == 0) {
         if (s->state != PURR_SESSION_CONNECTED || s->consensus != 2u || !s->room[0] || (starts_in && !ticks)) return false;
         if (starts_in) printf("level %d, began in %d, first seen in %d\n", level, began_in, seen_in);
+        if (starts_in && placer) printf("placed by %d\n", placer);
         printf("room %s player %u server %d ticks %d\n", s->room, (unsigned)s->player, s->server, ticks);
         return true;
     }

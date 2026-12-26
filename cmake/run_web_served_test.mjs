@@ -117,6 +117,7 @@ const child = spawn(browser, [
     '--no-default-browser-check',
     '--disable-extensions',
     '--mute-audio', // Headless, it still plays through the machine's device once a page's AudioContext runs
+    '--enable-unsafe-swiftshader', // WebGL in software on a machine with no graphics
     '--remote-debugging-pipe', // DevTools on fds 3 and 4
     `--user-data-dir=${profileDir}`,
     ...logging,

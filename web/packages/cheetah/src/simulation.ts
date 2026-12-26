@@ -2291,7 +2291,7 @@ function checkPlayer(member: string, player: PlayerID): number {
 export const Session: {
     /** Lets others join this machine's match. The code appears in `Session.room`. */
     open(): void;
-    /** Joins a match by `code`, from its host's `Session.room`. */
+    /** Joins a match by `code`: its `Session.room`, or the pass your own server made for this player. */
     join(code: string): void;
     /** Leaves the current match. */
     leave(): void;
@@ -2324,7 +2324,7 @@ export const Session: {
     },
     join(code: string): void {
         const sim = activeSimulation("Session.join(...)");
-        if (typeof code !== "string" || !/^[0-9a-z]+(\/[0-9]+)?$/i.test(code.trim())) {
+        if (typeof code !== "string" || !/^[\w-]+(\/[0-9]+)?$/.test(code.trim())) { // A pass has - and _ too
             throw new PurrError("PWB0010", `Session.join needs a room code from the host's Session.room, like "K7QF2M", not ${described(code)}`);
         }
         sim.request(SessionRequest.Join, "Session.join(...)", code.trim());

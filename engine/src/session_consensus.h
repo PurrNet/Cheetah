@@ -11,7 +11,8 @@ enum {
     // A decoded row: the hash, its parts, three bytes more an event than the relay's, two masks and longer varints.
     CONSENSUS_FRAME = CONSENSUS_PACKET + 1024,
     CONSENSUS_LEAD = 3, CONSENSUS_REPLAY_BATCH = 128,
-    CONSENSUS_TRIP = PURR_CONSENSUS_TRIP,
+    CONSENSUS_TRIP = PURR_CONSENSUS_TRIP, CONSENSUS_ENTERED = PURR_CONSENSUS_ENTERED,
+    CONSENSUS_OPENING_HEAD = 8, // Before an opening's commands in a purr_start: its size and whose it is
     CONSENSUS_MORE = 0, CONSENSUS_LIVE = 1, CONSENSUS_READY = 2,
     CONSENSUS_CHECKPOINT_INTERVAL = 300,
     CONSENSUS_PAST = 64, // How many ticks back an input's difference can be from
@@ -119,6 +120,7 @@ typedef struct consensus_client {
     pending_frame first;
     bool seeded, waits;
     bool says; // This session sends `said` itself (purr_session_send_opening)
+    bool entered; // Another player opened the room, whatever seat this one has (CONSENSUS_ENTERED)
     purr_preparation *preparation;
     bool paged, pulling, compact;
     bool ended;
@@ -503,16 +505,22 @@ static const uint8_t *consensus_opening_next(const purr_game *g, const uint8_t *
 {
     const uint32_t size = consensus_opening_size(g, start);
     if (*at + 2u > size) return NULL;
-    const uint8_t *bytes = start + g->start_opening + sizeof(uint32_t) + *at;
+    const uint8_t *bytes = start + g->start_opening + CONSENSUS_OPENING_HEAD + *at;
     *n = (uint32_t)bytes[0] | (uint32_t)bytes[1] << 8u;
     if (!*n || *n > size - *at - 2u) return NULL;
     *at += 2u + *n;
     return bytes + 2;
 }
 
+// Whose the opening of `start` is, a purr_start: its commands are theirs
+static void consensus_opening_of(const purr_game *g, uint8_t *start, uint32_t player)
+{
+    if (g->start_opening) memcpy(start + g->start_opening + sizeof(uint32_t), &player, sizeof player);
+}
+
 // A command of the opening in the first tick, onto the start every machine makes of them. One there's no room for is
 // left out by all of them alike.
-static void consensus_hear_opening(purr_client *c, const uint8_t *data, uint32_t n)
+static void consensus_hear_opening(purr_client *c, uint32_t player, const uint8_t *data, uint32_t n)
 {
     const purr_game *g = c->desc.game;
     consensus_client *room = c->consensus;
@@ -520,10 +528,11 @@ static void consensus_hear_opening(purr_client *c, const uint8_t *data, uint32_t
     if (!room->heard) {
         room->heard = purr_alloc_zeroed(1, g->start_size);
         memcpy(room->heard, &(int32_t){-1}, sizeof(int32_t)); // Main's
+        consensus_opening_of(g, room->heard, player);
     }
     uint32_t size = consensus_opening_size(g, room->heard);
     if (g->opening_bytes - size < 2u + n) return;
-    uint8_t *to = room->heard + g->start_opening + sizeof size + size;
+    uint8_t *to = room->heard + g->start_opening + CONSENSUS_OPENING_HEAD + size;
     to[0] = (uint8_t)n;
     to[1] = (uint8_t)(n >> 8u);
     memcpy(to + 2, data, n);
@@ -802,7 +811,8 @@ static void consensus_opened(purr_client *c)
     const purr_game *g = c->desc.game;
     consensus_client *room = c->consensus;
     const uint32_t said = consensus_opening_size(g, room->said), heard = consensus_opening_size(g, room->heard);
-    const bool same = said == heard && (!said || !memcmp(room->said + g->start_opening, room->heard + g->start_opening, sizeof said + said));
+    const bool same = said == heard && (!said || !memcmp(room->said + g->start_opening, room->heard + g->start_opening,
+                                                         CONSENSUS_OPENING_HEAD + said));
     if (c->welcomed && same) return;
     room->waits = false;
     consensus_enter(c, room->heard);
@@ -829,16 +839,16 @@ static bool consensus_welcome(purr_client *c, purr_reader *r)
         (protocol < 3 && (players != 2 || ticks != CONSENSUS_TICKS)) ||
         (protocol == 3 && c->limit < PURR_NET_MTU) ||
         (history && protocol == 1)) return false;
+    consensus_client *room = c->consensus;
     // The room's rate is the one it was opened with, and whoever joins it runs at that. The first seat of a room nothing
     // closed in yet is the one that opened it: a relay from before rooms had a rate gives it another than it asked for.
     const uint32_t asked = consensus_rate(c->game, c->desc.tick_rate);
-    if (rate != asked && !player && !history) {
+    if (rate != asked && !player && !history && !room->entered) {
         snprintf(c->message, sizeof c->message, "This relay runs the room at %u ticks a second and the game runs at %u. "
                  "Use Player Hosted, or a tick rate of %u.", (unsigned)rate, (unsigned)asked, (unsigned)rate);
         return consensus_unfit(c);
     }
     if (!client_windows(c, rate)) return false;
-    consensus_client *room = c->consensus;
     room->paged = protocol == 3;
     room->players = players;
     room->limit = ticks;
@@ -877,7 +887,8 @@ static bool consensus_welcome(purr_client *c, purr_reader *r)
     }
     // The first tick is on its way and has the opening. The one who opened the room knows it and starts at once, as the
     // relay's first seat does; another would show a match that may be in another scene
-    room->waits = room->paged && player && !room->said && c->game->start_opening;
+    room->waits = room->paged && (player || room->entered) && !room->said && c->game->start_opening;
+    if (room->said) consensus_opening_of(c->game, room->said, player);
     if (!room->waits) consensus_enter(c, consensus_opening_size(c->game, room->said) ? room->said : NULL);
     return true;
 }
@@ -1038,6 +1049,7 @@ static bool consensus_decode(purr_client *c, purr_reader *r, bool historical, ui
         written += r->data[r->at + 2u * i] == 0 && c->game->player_numbered ? 2u : 1u;
     if (tick % CONSENSUS_CHECKPOINT_INTERVAL == 0) consensus_forget_builds(room);
     uint64_t joined = 0;
+    uint32_t first = CONSENSUS_PLAYERS; // Who came first of those who join: the relay says them in that order
     if (events) purr_write_varint(&w, written);
     for (uint32_t i = 0; i < events; i++) {
         const uint32_t kind = purr_read_u8(r), slot = purr_read_u8(r);
@@ -1046,6 +1058,7 @@ static bool consensus_decode(purr_client *c, purr_reader *r, bool historical, ui
         // The relay cancels a join immediately followed by a leave in
         // the same interval. A leave followed by a rejoin survives.
         if ((joined & bit) || ((room->active & bit) != 0) != (kind == 1)) return false;
+        if (kind == 0 && !joined) first = slot;
         if (kind == 0) joined |= bit;
         room->active ^= bit;
         room->sizes[slot] = 0;
@@ -1150,7 +1163,8 @@ static bool consensus_decode(purr_client *c, purr_reader *r, bool historical, ui
         if (!data || !n || n > room->inline_size || p >= room->players ||
             !(room->active & consensus_bit(p)) || sequence != ++room->received[p]) return false;
         if (n > 2u && data[0] == CONSENSUS_OPENING && data[1] == CONSENSUS_OPENING) {
-            if (!tick && !p) consensus_hear_opening(c, data + 2, n - 2u); // Later, its player says it again (consensus_opened)
+            // Who opened the room was there first. Later, its player says it again (consensus_opened)
+            if (!tick && p == first) consensus_hear_opening(c, p, data + 2, n - 2u);
             continue;
         }
         if (n > 2u && data[0] == CONSENSUS_OPENING && (data[1] == CONSENSUS_READIED || data[1] == CONSENSUS_REBUILT)) {
@@ -1752,6 +1766,15 @@ static bool consensus_receive(purr_client *c, const uint8_t *data, uint32_t size
         if (r.failed || r.at != r.size) return false;
         room->trip = (ms < 10000u ? ms : 10000u) / 1000.0;
         c->ping_ms = ms < 10000u ? ms : 10000u;
+        return true;
+    }
+    if (!c->welcomed && !room->replay && !room->waits && type == CONSENSUS_ENTERED) {
+        // Its word too: the opening this machine has is nobody's, and none of it went
+        if (r.at != r.size) return false;
+        free(room->said);
+        room->said = NULL;
+        room->uploaded = 0;
+        room->entered = true;
         return true;
     }
     if (!c->welcomed && !room->replay && !room->waits) return type == 0x80 && consensus_welcome(c, &r);

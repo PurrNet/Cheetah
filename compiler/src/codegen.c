@@ -12191,11 +12191,11 @@ static void gen_header(gen *g)
         sb_printf(o, "        %s %s; // %d\n", name, name, i);
     }
     sb_put(o, "    } value;\n");
-    // ...and, in a game with commands, its opening: commands the match takes as its first player sent them, before
+    // ...and, in a game with commands, its opening: commands the match takes as who opened it sent them, before
     // the scene loads, each its size (2 bytes, little-endian) and its bytes as the wire has them. A program Purr is
     // inside of gives them (purr_embed_opening): Unity's editor, the scenes it has open
     if (prog->command_types.count) {
-        sb_put(o, "    uint32_t opening_size;\n    uint8_t opening[PURR_START_OPENING];\n");
+        sb_put(o, "    uint32_t opening_size, opening_by; // `opening_by`: that player, from 0\n    uint8_t opening[PURR_START_OPENING];\n");
     }
     sb_put(o, "} purr_start;\n\n");
 
@@ -35076,16 +35076,16 @@ static void gen_commands_api(gen *g)
     }
     g->indent = 0;
     sb_put(o, "    default: break;\n    }\n    return ok;\n}\n\n");
-    // ...and the opening's, each as the match's first player sent it, before anything of the start
+    // ...and the opening's, each as the player who opened the match sent it, before anything of the start
     sb_put(o, "static void purr_game_open_commands(purr_world *w, const purr_start *start)\n{\n"
-              "    if (!start || start->opening_size > PURR_START_OPENING) return;\n");
+              "    if (!start || start->opening_size > PURR_START_OPENING || start->opening_by >= PURR_GAME_PLAYERS) return;\n");
     if (text) sb_put(o, "    const uint64_t mark = purr_scratch_mark();\n");
     sb_put(o, "    for (uint32_t at = 0, n = 0; at + 2u <= start->opening_size; n++) {\n"
               "        const uint32_t size = (uint32_t)start->opening[at] | (uint32_t)start->opening[at + 1u] << 8u;\n"
               "        at += 2u;\n"
               "        if (size > start->opening_size - at) break;\n"
               "        if (purr_game_check_command(start->opening + at, size, NULL)) {\n"
-              "            (void)purr_game_push_command(w, purr_player_from_index(0), purr_causal_mix(UINT64_C(0x4f50454e494e47), n), start->opening + at, size);\n"
+              "            (void)purr_game_push_command(w, purr_player_from_index((int32_t)start->opening_by), purr_causal_mix(UINT64_C(0x4f50454e494e47), n), start->opening + at, size);\n"
               "        }\n        at += size;\n    }\n");
     if (text) sb_put(o, "    purr_scratch_reset(mark);\n");
     sb_put(o, "}\n\n");

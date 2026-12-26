@@ -36,7 +36,7 @@ function npm(dir, cache, ...args) {
 function stage(work, version, routes) {
     const tree = join(work, version);
     for (const path of ["VERSION", "frontends/registry.json", "frontends/catalog.json",
-        unity, godot, "unreal/Purr", "unreal/PurrNet", "unreal/native/purr_unreal.h", ...["vite", "cheetah", "three", "pixi", "phaser", "r3f", "babylon", "ts-plugin", "create-purr"].map(name => join(web, name))]) {
+        unity, godot, "unreal/Purr", "unreal/PurrNet", "unreal/native/purr_unreal.h", ...["vite", "cheetah", "three", "pixi", "phaser", "r3f", "babylon", "ts-plugin", "consensus", "create-purr"].map(name => join(web, name))]) {
         cpSync(join(root, path), join(tree, path), {
             recursive: true, filter: path => basename(path) !== "node_modules",
         });

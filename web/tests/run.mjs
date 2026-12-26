@@ -53,7 +53,7 @@ mkdirSync(out, { recursive: true });
 // TypeScript's own script, run by this Node: no shell for a .cmd on Windows
 const tsc = join(web, 'node_modules', 'typescript', 'bin', 'tsc');
 const packages = 'building the packages (tsc -b)';
-run(packages, process.execPath, [tsc, '-b', 'packages/cheetah', 'packages/three', 'packages/pixi', 'packages/phaser', 'packages/r3f', 'packages/babylon', 'packages/vite', 'packages/ts-plugin'], { after: [] });
+run(packages, process.execPath, [tsc, '-b', 'packages/cheetah', 'packages/three', 'packages/pixi', 'packages/phaser', 'packages/r3f', 'packages/babylon', 'packages/vite', 'packages/ts-plugin', 'packages/consensus'], { after: [] });
 run('view_want + view_again filtering (tests/view_want.mjs)', process.execPath, [join(web, 'tests', 'view_want.mjs')]);
 run("the packages' functions outside simulated code (tests/plain_calls.mjs)", process.execPath, [join(web, 'tests', 'plain_calls.mjs')]);
 run("the game's values on the page (tests/values.mjs)", process.execPath, [join(web, 'tests', 'values.mjs')]);
@@ -88,6 +88,9 @@ if (browser) run('Shared Play between Vite servers', process.execPath, [join(web
 if (browser) run('Consensus rooms of a page (tests/consensus.mjs)', process.execPath, [join(web, 'tests', 'consensus.mjs'), resolve(purr), browser]);
 run('dedicated server build & run (tests/dedicated_server.mjs)', process.execPath, [
     join(web, 'tests', 'dedicated_server.mjs'), '--purr', resolve(purr),
+]);
+run("a match checked on a studio's own server (tests/consensus_check.mjs)", process.execPath, [
+    join(web, 'tests', 'consensus_check.mjs'), '--purr', resolve(purr),
 ]);
 run('playable Three.js Arena demo check (tests/arena_demo_check.mjs)', process.execPath, [join(web, 'tests', 'arena_demo_check.mjs')]);
 run('C11_frame_perf benchmark (tests/bench.mjs)', process.execPath, [join(web, 'tests', 'bench.mjs')], { alone: true });

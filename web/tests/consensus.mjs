@@ -1,6 +1,6 @@
 // Consensus rooms of a page: Simulation.load's region, a dev server that signs in by a
 // link and registers the build a room waits for, a second page in the room, which plays on when the one that opened it
-// leaves, a save that waits until its page left, rooms of the dev server's pages with no project (by code and by link), and `vite build`
+// leaves, a save that waits until its page left, a match with a pass for each, rooms of the dev server's pages with no project (by code and by link), and `vite build`
 // registering what it made or warning that it has no project. The balancer, the relay and purrnet.dev are this machine's.
 //
 //   node web/tests/consensus.mjs <an installed purr> <chrome or edge>   (after `npm --prefix web run build`)
@@ -148,6 +148,18 @@ try {
     await until("ana's next room runs the save", () => ana.now.hostless && ana.now.speed === 7);
     assert.ok(asked.length === 2 && asked[1].build !== asked[0].build);
     step('a save waits until its page left the room, which goes on without the one who opened it');
+
+    // A pass to a match a studio's server made is joined with as a code is, and the page is told the match's name
+    ben.order = 'leave';
+    await until('ben has the save too', () => ben.now.reloads === 1);
+    const match = '0f'.repeat(16), pass = seat => `m_${match}_0${seat}_${'aB3-_xYz9kQ'.repeat(2)}`;
+    lay.matches[match] = { players: 2 };
+    ana.order = pass(1);
+    await until('ana opened the match', () => ana.now.hostless && ana.now.here === 1 && ana.now.room === 'm_' + match);
+    ben.order = pass(0);
+    await until('both in the match', () => [ana, ben].every(p => p.now.hostless && p.now.here === 2 && p.now.room === 'm_' + match));
+    assert.equal(asked.length, 2);
+    step('two pages meet in a match with a pass each');
 
     // With no project, the dev server's pages have rooms of their own and nothing is registered. The save reloads both
     writeFileSync(join(root, 'src/main.ts'), main('""'));

@@ -59,7 +59,8 @@
 #define LOCAL_SECONDS 5.0  // ENTER_SECONDS of a relay on this machine that's reached with no ticket
 #define FREED_SECONDS 5.0  // A room this player just left has its name a moment longer: how long it's asked for again...
 #define FREED_AGAIN 0.25   // ...and how often
-#define NAME_MOST 64u      // A code, or another network's name of a room
+#define NAME_MOST 64u      // A code, another network's name of a room, or a pass
+#define MATCH_LENGTH 34u   // A pass begins with its match, m_ and 32 hex digits, whose room everyone knows by that
 #define ROSTERS_MOST 64u
 #define SEAT_SECONDS 3720.0 // How long a seat is kept, until the room's welcome says how long this one lasts
 
@@ -99,6 +100,9 @@ typedef struct lay_room {
     // Opened with the code the game asked for (purr_platform_room_want): whoever comes first makes the room, and the
     // others join it. `apart`: that room has another build of the game, and this one is in a room of its build's
     bool meets, apart;
+    // `code` is a pass: the player's own way into a match a studio's server made, with their seat and its proof. It's
+    // told to nobody but the balancer and the relay. `entered`: the session knows whether another opened the room
+    bool pass, entered;
     bool named; // Another program's network has it, by a name its game gave it (purr_consensus_route)
     bool changing; // Its players just changed the game's code: they take nobody in until there's a world of the new one
     int stage, tries;
@@ -197,6 +201,16 @@ static void to_hex(char out[65], const uint8_t *bytes)
     for (int i = 0; i < 32; i++) snprintf(out + 2 * i, 3, "%02x", bytes[i]);
 }
 
+// Whether `name` is of a match a studio's server made, a pass to it or the match's part alone
+static bool match_name(const char *name)
+{
+    if (name[0] != 'm' || name[1] != '_') return false;
+    for (uint32_t i = 2; i < MATCH_LENGTH; i++) {
+        if (!((name[i] >= '0' && name[i] <= '9') || (name[i] >= 'a' && name[i] <= 'f'))) return false;
+    }
+    return true;
+}
+
 static void new_code(char code[PURR_ROOM_CODE_LENGTH + 1])
 {
     uint64_t random = purr_platform_entropy();
@@ -257,6 +271,18 @@ static void drop_seat(const lay_room *r)
 {
     lay_seat *s = seat_of(r);
     if (s) memset(s, 0, sizeof *s);
+}
+
+// The room of a match a studio's server made: whoever comes first opens it, with a pass of their own
+static void take_pass(lay_room *r)
+{
+    r->pass = r->meets = true;
+    r->create = false;
+    // The game may have the match's part alone, which its Session.room says: to come back with the pass it had
+    const double now = lay_now();
+    for (uint32_t i = 0; i < SEATS_MOST && !r->code[MATCH_LENGTH]; i++) {
+        if (seats[i].until > now && strncmp(seats[i].code, r->code, MATCH_LENGTH) == 0) memcpy(r->code, seats[i].code, sizeof r->code);
+    }
 }
 
 // ---- The balancer ----
@@ -619,6 +645,18 @@ static void refused(lay_room *r, const int32_t status)
     fail(r, why);
 }
 
+// A pass that opens nothing, in the balancer's own words, which are for the player: the match is over, say
+static void turn_away(lay_room *r, const int32_t status, const char *text)
+{
+    char said[PURR_MESSAGE_BYTES];
+    bool plain = status != 409 && rtc_json_string(rtc_json_get(rtc_json_of(text, strlen(text)), "error"), said, sizeof said) && said[0];
+    for (const char *c = said; plain && *c; c++) plain = *c >= 0x20 && *c < 0x7f;
+    fail(r, plain ? said
+          : status == 403 ? "This pass isn't for a match of this game. Ask for a new one."
+          : status == 410 ? "This match is over."
+                          : "This match is played with another version of the game. Update the game, then join it again.");
+}
+
 static void read_grant(lay_room *r, const int32_t status, const char *text)
 {
     if (status == 0) {
@@ -635,7 +673,11 @@ static void read_grant(lay_room *r, const int32_t status, const char *text)
         return;
     }
     if (r->meets && !r->create && (status == 404 || status == 410)) { // It isn't quite there yet, or has just closed
-        ask_again(r, true, MEET_SECONDS);
+        ask_again(r, true, r->region_count ? MEET_SECONDS : 0.0);
+        return;
+    }
+    if (r->pass && (status == 403 || status == 409 || status == 410)) {
+        turn_away(r, status, text);
         return;
     }
     if (status == 409 && ask_as_opened(r)) {
@@ -817,6 +859,7 @@ static void step(lay_room *r)
     if (r->stage < LIVE && r->stage != UNREGISTERED && lay_now() - r->began > (r->balancer[0] ? ENTER_SECONDS : LOCAL_SECONDS)) {
         fail(r, r->changing ? "The players in this room just changed the game's code, and couldn't take this player in yet. Join "
                               "again in a few seconds."
+              : r->pass ? "The match couldn't take this player in yet. Join it again in a few seconds."
               : r->meets && !r->create ? "The room couldn't take this player in. It may be full."
                                        : "PurrLay took too long to let this player in. Check the network connection and try again.");
         return;
@@ -847,7 +890,9 @@ static void step(lay_room *r)
         read_grant(r, status, text);
         break;
     case AGAIN:
-        if (lay_now() >= r->again) ask(r);
+        if (lay_now() < r->again) break;
+        if (r->create && !r->region_count) begin(r); // It was only joined until now
+        else ask(r);
         break;
     case CONNECT: {
         const int state = lay_socket_state(r->socket);
@@ -983,6 +1028,14 @@ static uint32_t room_receive(void *self, purr_address *from, void *data, const u
         *from = relay_address;
         return sizeof trip;
     }
+    if (r->pass && !r->entered && capacity) {
+        r->entered = true;
+        if (!r->create) {
+            *(uint8_t *)data = PURR_CONSENSUS_ENTERED;
+            *from = relay_address;
+            return 1u;
+        }
+    }
     if (!read_ahead(r) || r->next_size > capacity) return 0;
     const uint32_t size = r->next_size;
     const uint8_t *m = r->next;
@@ -1049,6 +1102,11 @@ static bool room_name(const char *name)
     return n && n <= NAME_MOST;
 }
 
+bool purr_platform_consensus_pass(const char *code)
+{
+    return match_name(code + strspn(code, " \t\r\n"));
+}
+
 bool purr_platform_consensus_begin(const purr_consensus_room *want, purr_transport *out, purr_address *relay)
 {
     close_room();
@@ -1098,6 +1156,7 @@ bool purr_platform_consensus_begin(const purr_consensus_room *want, purr_transpo
         }
         snprintf(r->balancer, sizeof r->balancer, "%s", route->balancer);
         snprintf(project, sizeof project, "%s", route->project);
+        if (match_name(r->code)) take_pass(r);
     } else {
         lay_balancer(r->balancer, sizeof r->balancer);
         lay_project(project, sizeof project);
@@ -1132,7 +1191,7 @@ bool purr_platform_consensus_begin(const purr_consensus_room *want, purr_transpo
     }
     snprintf(r->project, sizeof r->project, "%.120s", project);
     if (r->named) {
-        for (const char *at = route->regions; r->create && at && *at && r->region_count < REGIONS_MOST;) {
+        for (const char *at = route->regions; (r->create || r->pass) && at && *at && r->region_count < REGIONS_MOST;) {
             const size_t n = strcspn(at, "\n");
             lay_region *g = &r->regions[r->region_count];
             if (n && n < sizeof g->name) {
@@ -1157,6 +1216,19 @@ bool purr_platform_consensus_begin(const purr_consensus_room *want, purr_transpo
     } else {
         size_t n = 0;
         bool valid = true;
+        const char *given = want->code + strspn(want->code, " \t\r\n");
+        if (match_name(given)) { // Whose case does
+            n = strcspn(given, " \t\r\n");
+            snprintf(r->code, sizeof r->code, "%.*s", (int)(n < sizeof r->code ? n : 0u), given);
+            if (!room_name(r->code)) {
+                fail(r, "This isn't a whole pass to a match. Ask for it again.");
+                return true;
+            }
+            take_pass(r);
+            go(r, WAIT);
+            step(r);
+            return true;
+        }
         for (const char *c = want->code; *c && valid; c++) { // Case and spaces don't matter
             if (*c == ' ') continue;
             const char upper = *c >= 'a' && *c <= 'z' ? (char)(*c - 'a' + 'A') : *c;
@@ -1195,7 +1267,14 @@ const char *purr_platform_consensus_why(void)
 
 void purr_platform_consensus_code(char *out, const size_t size)
 {
-    if (size) snprintf(out, size, "%s", room && !room->failed && room->stage >= WELCOME ? room->code : "");
+    if (!size) return;
+    snprintf(out, size, "%s", room && !room->failed && room->stage >= WELCOME ? room->code : "");
+    purr_platform_consensus_hide(out);
+}
+
+void purr_platform_consensus_hide(char *name)
+{
+    if (match_name(name)) name[MATCH_LENGTH] = '\0';
 }
 
 bool purr_platform_consensus_roster(uint64_t *here, uint64_t *returning)

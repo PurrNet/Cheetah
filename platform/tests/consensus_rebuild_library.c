@@ -23,10 +23,10 @@ static void say(const char *name, const char *value)
 #endif
 }
 
-void Seen(const int ticks, const int players, const int held, const int bumps, const int level, const int began)
+void Seen(const int ticks, const int players, const int held, const int bumps, const int level, const int began, const int placer)
 {
     char text[96];
-    snprintf(text, sizeof text, "%d %d %d %d %d %d", ticks, players, held, bumps, level, began);
+    snprintf(text, sizeof text, "%d %d %d %d %d %d %d", ticks, players, held, bumps, level, began, placer);
     say("PURR_TEST_SEEN", text);
 }
 

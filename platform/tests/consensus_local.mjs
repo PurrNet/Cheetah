@@ -34,6 +34,8 @@ const CORS = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Methods
 // relay takes no connection. kept: rooms whose name in `rooms` begins with one of these go on with nobody in them, as if somebody were.
 // tools: whether it passes on what development tools say to each other (0x1b, 0x90, 0x91), and has whoever joins ask with the
 // build most of its players say they run (0x1c), as a relay from before 2026-12-24 doesn't.
+// matches: the ones a studio's server made, by their IDs of 32 hex digits, each `{ players, build, over }`. A pass to one is
+// its room's name m_<ID>, the player's seat in two digits and a proof of 22 characters, which here is any.
 // udp: whether a ticket names the relay's UDP port as well, with createRelayUdp's options (relay_udp.mjs), or null.
 // webrtc: what a page's offer is answered with, a function of the offer and the relay's address, or null for no WebRTC.
 // grant: what a ticket says instead of what it would.
@@ -42,7 +44,7 @@ const CORS = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Methods
 // A test changes any of them as it goes. `over` counts the players of each way in.
 export async function createConsensus(options = {}) {
     const lay = { projects: [], registered: null, unlinked: true, regions: ['local'], without: [], says: false, slow: [], away: {}, taken: 0, batches: true, sized: true, piece: 1200, warmup: 150, strays: Infinity,
-        redirect: null, down: false, kept: [], tools: true, udp: null, webrtc: null, older: false, late: 0, over: { udp: 0, websocket: 0, webrtc: 0 }, ...options, asked: [], rooms: new Map(), batched: 0, plain: 0, reports: 0, apart: undefined, farewells: 0, parted: 0, claims: 0, whispers: 0 };
+        redirect: null, down: false, kept: [], tools: true, matches: {}, udp: null, webrtc: null, older: false, late: 0, over: { udp: 0, websocket: 0, webrtc: 0 }, ...options, asked: [], rooms: new Map(), batched: 0, plain: 0, reports: 0, apart: undefined, farewells: 0, parted: 0, claims: 0, whispers: 0 };
     const tickets = new Map();
 
     const relay = createServer((request, response) => response.writeHead(404).end());
@@ -91,20 +93,25 @@ export async function createConsensus(options = {}) {
         const h = request.headers;
         const unlinked = !h.project_key && lay.unlinked && /^([2-9]|[1-5]\d|6[0-4])$/.test(h.unlinked_players ?? '');
         if (!unlinked && !lay.projects.includes(h.project_key)) return answer(401, { error: 'Unknown project.' });
-        const name = unlinked ? 'unlinked:' + h.name : h.name;
+        const made = /^m_([0-9a-f]{32})/.exec(h.name ?? ''), pass = /^m_[0-9a-f]{32}_(\d\d)_[\w-]{22}$/.exec(h.name ?? '');
+        const match = made && !unlinked ? lay.matches[made[1]] : undefined, seat = pass ? Number(pass[1]) : undefined;
+        if (made && (!match || !pass || seat >= match.players)) return answer(403, { error: 'This pass is not for a match of this game. Ask for a new one.' });
+        if (match?.build && match.build !== h.build) return answer(403, { error: 'This match is for another version of the game. Update the game.' });
+        const name = unlinked ? 'unlinked:' + h.name : match ? made[0] : h.name;
         if (h.protocol !== '3' || !/^[0-9a-f]{64}$/.test(h.build ?? '') || !h.name) return answer(400, { error: 'Invalid.' });
         const room = lay.rooms.get(name);
         if (create) {
             if (room || lay.taken-- > 0) return answer(409, { error: 'Room already exists.' });
+            if (match?.over) return answer(410, { error: 'This match is over.' });
             if (!lay.regions.includes(h.region) || lay.without.includes(h.region)) return answer(503, { error: 'Unavailable.' });
             if (!unlinked && lay.registered && !lay.registered.includes(h.build)) return answer(428, { code: 'build_required' });
-            makeRoom(name, h);
+            makeRoom(name, { ...h, name: match ? name : h.name }, match);
         } else {
             if (!room) return answer(404, { error: 'Room not found.' });
             if (room.build !== h.build) return answer(409, { error: 'Another build.' });
         }
         const ticket = randomBytes(32).toString('hex');
-        tickets.set(ticket, name);
+        tickets.set(ticket, { name, seat });
         answer(200, { protocol: 3, build: h.build, host: '127.0.0.1', webSocketsPort: port, roomName: h.name, ticket,
             ...direct && { udpPortV2: direct.port, udpTlsSha256: direct.pin },
             ...lay.webrtc && { webRtcUrl: `${lay.url}/relay/${'ab'.repeat(16)}/webrtc/offer` }, ...lay.grant });
@@ -113,15 +120,15 @@ export async function createConsensus(options = {}) {
     lay.url = `http://127.0.0.1:${balancer.address().port}`;
     lay.port = port;
 
-    function makeRoom(key, { name, build, region }) {
-        lay.rooms.set(key, { key, name, build, region, capacity: 0, seats: [], tick: 0, chain: Buffer.alloc(32), rows: [],
+    function makeRoom(key, { name, build, region }, match) {
+        lay.rooms.set(key, { key, name, build, region, match, came: 0, capacity: 0, seats: [], tick: 0, chain: Buffer.alloc(32), rows: [],
             hashes: [], events: [], commands: [], seed: 1 + randomBytes(3).readUIntBE(0, 3), timer: null });
     }
 
     // A tick of the room: what everyone hears of it, and what a late player is given of it
     function closeTick(room) {
-        for (const c of room.seats) {
-            if (c?.live !== 'next') continue;
+        // In the order they came
+        for (const c of room.seats.filter(s => s?.live === 'next').sort((a, b) => a.came - b.came)) {
             c.live = true;
             room.events.push(0, c.slot);
         }
@@ -165,16 +172,22 @@ export async function createConsensus(options = {}) {
 
     function admit(conn, hello) {
         if (lay.older && hello.create && !lay.rooms.has(hello.room)) makeRoom(hello.room, { name: hello.room, build: hello.build });
-        const room = lay.rooms.get(lay.older ? hello.room : tickets.get(hello.ticket));
+        const ticket = lay.older ? { name: hello.room } : tickets.get(hello.ticket), room = lay.rooms.get(ticket?.name);
         tickets.delete(hello.ticket);
-        if (!room || hello.protocol !== 2 || hello.room !== room.name || hello.build !== room.build || hello.recovery !== 3
+        if (!room || hello.protocol !== 2 || !(room.match ? hello.room.startsWith(room.name + '_') : hello.room === room.name) || hello.build !== room.build || hello.recovery !== 3
             || hello.create !== !room.capacity) return conn.close();
         const inline = lay.sized && hello.inline || 64, rate = lay.sized && hello.rate || 60;
         if (hello.capacity > (lay.sized ? 64 : 8)) return conn.close();
         if (!room.capacity) Object.assign(room, { capacity: lay.older ? 2 : hello.capacity, inline, rate });
         if (rate !== room.rate || inline < room.inline) return conn.close();
         let slot;
-        if (hello.resume) {
+        if (ticket.seat !== undefined) { // Theirs, wherever they were with it before
+            slot = ticket.seat;
+            const before = room.seats[slot];
+            before?.close();
+            conn.token = before?.token ?? randomBytes(32).toString('hex');
+            conn.sequence = before?.sequence ?? 0;
+        } else if (hello.resume) {
             slot = room.seats.findIndex(s => s && !s.open && s.token === hello.resume);
             if (slot < 0) return conn.close();
             conn.token = hello.resume;
@@ -186,7 +199,7 @@ export async function createConsensus(options = {}) {
             conn.token = randomBytes(32).toString('hex');
             conn.sequence = 0;
         }
-        Object.assign(conn, { room, slot, inputs: new Map(), live: false, lost: false, farewell: false, history: room.tick,
+        Object.assign(conn, { room, slot, came: room.came++, inputs: new Map(), live: false, lost: false, farewell: false, history: room.tick,
             batches: lay.batches && hello.batch === 1, tools: lay.tools && hello.tools === 1, runs: null });
         room.seats[slot] = conn;
         lay.over[conn.over]++;
@@ -311,10 +324,13 @@ export async function createConsensus(options = {}) {
         conn.lost = !conn.farewell;
         if (conn.tools) sayTools(room);
         if (lay.kept.some(name => room.key.startsWith(name))) return;
+        // A match of passes waits for each of its players to have been there
+        if (Object.keys(room.seats).length < (room.match?.players ?? 0)) return;
         if (room.seats.every(s => !s.open && !s.lost)) remove(room);
     }
 
     function remove(room) {
+        if (room.match) room.match.over = true;
         clearInterval(room.timer);
         lay.rooms.delete(room.key);
     }

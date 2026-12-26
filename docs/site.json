@@ -4,7 +4,7 @@
     { "title": "Start", "pages": ["index", "getting-started", "shooter", "upgrade", "porting", "hints"] },
     { "title": "Simulated code", "pages": ["scripts", "spawning", "commands", "events", "views", "effects", "inheritance", "active", "time-scale", "match-result", "coroutines", "random", "collections", "linq", "text", "native-functions", "workers", "dev", "saved", "scriptable-objects", "curves"] },
     { "title": "The world", "pages": ["input", "scenes", "scene-loads", "physics", "cars", "physics2d", "animator", "behavior-trees", "state-machines", "navigation", "geometry", "chunks"] },
-    { "title": "Playing together", "pages": ["share-link", "network", "settings", "consensus", "who-joins", "refused-join", "visibility", "shared-play", "shared-libraries"] },
+    { "title": "Playing together", "pages": ["share-link", "network", "settings", "consensus", "ranked-matches", "who-joins", "refused-join", "visibility", "shared-play", "shared-libraries"] },
     { "title": "Making it", "pages": ["testing", "run-without-unity", "limits"] }
   ]
 }
