@@ -21,7 +21,7 @@ const frontendSuites = [
     ...(frontendIds.has("web") ? ["web-packages"] : []),
 ];
 // Run only when named, each on the machine it needs, whichever systems are asked for
-const asked = ["players", "android", "ios"];
+const asked = ["players", "android", "ios", "mac"];
 const known = [...Object.keys(kinds), ...frontendSuites, ...asked];
 const suites = (process.env.SUITES ?? "").trim().split(/[\s+,]+/).filter(Boolean);
 for (const s of suites) if (!known.includes(s)) throw new Error(`there is no suite ${s}: the suites are ${known.join(", ")}`);

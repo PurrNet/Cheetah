@@ -16,7 +16,8 @@
 # Nothing is pushed or released.
 #
 # Extra suites run only when they are named, whichever systems are asked for: `players`, what the engines themselves
-# export for Linux, run (Unity's player and Godot's); `android`, the tests that pin a simulation's bits in an emulator;
+# export for Linux, run (Unity's player and Godot's); `mac`, universal games made on Apple silicon and played on
+# both CPUs; `android`, the tests that pin a simulation's bits in an emulator;
 # `ios`, the same in a simulator on a Mac, `unreal-editor` on a dedicated Windows machine, and `unreal-linux`
 # or `unreal-linux-smoke` on a larger GitHub-hosted runner.
 #
@@ -38,7 +39,7 @@ on:
         type: choice
         options: [windows, linux, linux-arm, windows+linux, windows+linux+linux-arm, windows+linux+macos]
       suites:
-        description: Space-separated suites. Optional players, android, ios, unreal-editor (Windows), unreal-linux or unreal-linux-smoke (paid Linux runner).
+        description: Space-separated suites. Optional players, android, ios, mac, unreal-editor (Windows), unreal-linux or unreal-linux-smoke (paid Linux runner).
         default: native web mingw tsan godot unreal unity web-packages
         type: string
       editors:
@@ -88,6 +89,7 @@ jobs:
       players: ${{ steps.plan.outputs.players }}
       android: ${{ steps.plan.outputs.android }}
       ios: ${{ steps.plan.outputs.ios }}
+      mac: ${{ steps.plan.outputs.mac }}
       sha: ${{ steps.plan.outputs.sha }}
     steps:
       - uses: actions/checkout@v6
@@ -620,6 +622,83 @@ jobs:
           xcrun simctl bootstatus "$device" -b
           PURR_IOS_SIMULATOR="$device" ctest --preset ios-simulator --timeout 900 --no-tests=error \
             -R "$(cat build/ios-simulator/cpu_tests.txt)"
+
+  # Mac games are universal whatever engine they're of: built here by a purr made as a release's is, played on this CPU,
+  # and kept for the Intel Mac below. The tests that pin a simulation's bits are built here too: Homebrew has no LLVM
+  # ready for an Intel Mac.
+  mac:
+    name: Universal Mac games
+    needs: plan
+    if: needs.plan.outputs.mac == 'yes'
+    runs-on: macos-latest
+    timeout-minutes: 90
+    env:
+      GODOT_VERSION: 4.7.2
+      CMAKE_C_COMPILER_LAUNCHER: ccache
+      CMAKE_CXX_COMPILER_LAUNCHER: ccache
+      CCACHE_DIR: ${{ github.workspace }}/build/ccache
+      CCACHE_MAXSIZE: 500M
+      CCACHE_COMPILERCHECK: content
+      CCACHE_NODIRECT: 'true'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.plan.outputs.sha }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '^24.22.1'
+          check-latest: true
+      - name: Install tools
+        run: |
+          brew install ninja llvm lld zstd ccache
+          echo "LLVM_ROOT=$(brew --prefix llvm)" >> "$GITHUB_ENV"
+          echo "$(brew --prefix lld)/bin" >> "$GITHUB_PATH"
+      - uses: actions/cache@v4
+        with:
+          path: build/linux-sysroot-*
+          key: linux-sysroot-${{ runner.os }}-${{ hashFiles('cmake/linux-toolchain.cmake') }}
+      - uses: actions/cache@v4
+        with:
+          path: build/llvm-[0-9]*
+          key: llvm-${{ runner.os }}-${{ hashFiles('cmake/LLVM.cmake') }}
+      - uses: actions/cache@v4
+        with:
+          path: build/package/lto-cache
+          key: lto-1-${{ hashFiles('cmake/LLVM.cmake', 'compiler/cli/llvm/cc.cpp') }}
+          restore-keys: lto-1-
+      - name: Cache compiled objects
+        uses: actions/cache@v4
+        with:
+          path: build/ccache
+          key: ccache-mac-${{ hashFiles('cmake/LLVM.cmake') }}-${{ needs.plan.outputs.sha }}
+          restore-keys: ccache-mac-${{ hashFiles('cmake/LLVM.cmake') }}-
+      - name: Build purr as a release has it
+        run: |
+          cmake --preset package
+          cmake --build --preset package --target purr_cli purrls purr_platform purr_godot_addon purr_unreal
+          cmake --preset macos-x86_64
+          cmake --build --preset macos-x86_64 --target purr_platform purr_godot_addon purr_unreal
+          cmake --preset linux-release
+          cmake --build --preset linux-release --target purr_platform purr_godot
+          sh .github/mac-universal.sh platform/libpurr_platform.a godot/addons/purr/bin/purr_godot.macos.dylib \
+            unreal/native/libpurr_unreal.dylib
+          cmake --install build/package --prefix "$RUNNER_TEMP/purr" --component purr
+          cmake --install build/linux-release --prefix "$RUNNER_TEMP/purr" --component purr_linux
+      - name: Godot
+        run: |
+          from="https://github.com/godotengine/godot/releases/download/$GODOT_VERSION-stable/Godot_v$GODOT_VERSION-stable"
+          mkdir -p "$RUNNER_TEMP/godot"
+          cd "$RUNNER_TEMP/godot"
+          curl -fsSL -o godot.zip "${from}_macos.universal.zip"
+          curl -fsSL -o templates.tpz "${from}_export_templates.tpz"
+          unzip -q godot.zip
+          unzip -q templates.tpz templates/macos.zip templates/linux_release.x86_64 templates/windows_release_x86_64.exe
+          rm godot.zip templates.tpz
+      - name: Export and play Godot's
+        run: |
+          node godot/tests/export_players.mjs --godot "$RUNNER_TEMP/godot/Godot.app/Contents/MacOS/Godot" \
+            --addon build/package/godot/addons/purr --purr "$RUNNER_TEMP/purr/bin/purr" \
+            --templates "$RUNNER_TEMP/godot/templates" --work "$RUNNER_TEMP/exports"
 
   # Godot and Unreal's engine-independent tests share the Windows toolchain and installed purr.
   windows-frontends:

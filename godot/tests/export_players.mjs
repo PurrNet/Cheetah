@@ -7,13 +7,16 @@
 //       --templates <folder of the same Godot's export templates> --work <folder>
 //       [--linux-library <purr_godot.linux.x86_64.so>]
 //
+// On a Mac the player is a universal app, unpacked and held to its signature, and its ticks are left in
+// <work>/macos.ticks: what an Intel Mac's run of the same app is compared with (validate.yml).
+//
 // The Linux player needs the addon's Linux library, in the addon's bin, named, or where
 // cmake --build --preset linux-release --target purr_godot builds it, on any system. It's run on Linux, or in a container of the oldest a game of purr's
 // runs on (tools/on_linux.mjs).
 
 import { spawnSync } from "node:child_process";
-import { copyFileSync, cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { dirname, join, resolve } from "node:path";
+import { copyFileSync, cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { askedTooMuch } from "../../tools/oldest_systems.mjs";
 import { noLinux, runOnLinux } from "../../tools/on_linux.mjs";
@@ -42,6 +45,8 @@ const settings = join(project, "project.godot");
 writeFileSync(settings, readFileSync(settings, "utf8").replace(/\[autoload\]\r?\n/, '$&\nExportedMatch="*res://exported_match.gd"\n'));
 // No Consensus rooms, or the export asks for a PurrNet project to be linked
 writeFileSync(settings, readFileSync(settings, "utf8").replace(/\[cheetah\]\r?\n/, "$&\nhosting_mode=0\n"));
+// What Godot asks of a project before a universal Mac export
+if (process.platform === "darwin") writeFileSync(settings, readFileSync(settings, "utf8") + "\n[rendering]\n\ntextures/vram_compression/import_etc2_astc=true\n");
 // Godot faults on an extension it finds in the middle of its first import
 mkdirSync(join(project, ".godot"));
 writeFileSync(join(project, ".godot", "extension_list.cfg"), "res://addons/purr/purr.gdextension\n");
@@ -52,9 +57,8 @@ const systems = {
     macos: { platform: "macOS", template: "macos.zip", program: "game.zip" },
 };
 const here = { win32: "windows", linux: "linux", darwin: "macos" }[process.platform];
-const cpu = here === "macos" ? "arm64" : "x86_64";
 const presets = [
-    ...new Set([here, "linux"])].filter((s) => s !== "macos").map((system) => ({ name: system, system, cpu: "x86_64" }));
+    ...new Set([here, "linux"])].map((system) => ({ name: system, system, cpu: system === "macos" ? "universal" : "x86_64" }));
 const refused = [
     { name: "other-cpu", system: here === "macos" ? "linux" : here, cpu: "arm64", says: /Architecture to x86_64/ },
     ...(here === "windows" ? [] : [{ name: "other-system", system: "windows", cpu: "x86_64", says: /Export it on a Windows machine/ }]),
@@ -81,6 +85,8 @@ binary_format/embed_pck=false
 binary_format/architecture="${p.cpu}"
 texture_format/s3tc_bptc=true
 application/modify_resources=false
+application/bundle_identifier="dev.purrnet.exports"
+codesign/codesign=1
 `).join("\n"));
 
 function godot(args, seconds) {
@@ -93,6 +99,30 @@ const imported = godot(["--import"], 240);
 if (imported.code !== 0) fail(`the project's import failed (${imported.code}):\n${imported.said}`);
 
 const program = (p) => join(out, p.name, systems[p.system].program);
+
+// A Mac's export is a zip with its app: unpacked, its signature read as macOS does, and every library in it for both CPUs
+function unpackedMac(p) {
+    const at = join(out, p.name, "app");
+    const run = (command, args) => {
+        const { status, stdout, stderr, error } = spawnSync(command, args, { encoding: "utf8" });
+        if (status !== 0) fail(`the ${p.name} export: ${command} ${args.join(" ")} said (${status}):\n${stdout}${stderr}${error ?? ""}`);
+    };
+    run("ditto", ["-x", "-k", program(p), at]);
+    const app = join(at, readdirSync(at).find((name) => name.endsWith(".app")) ?? fail(`the ${p.name} export has no app in it`));
+    const files = readdirSync(app, { recursive: true, withFileTypes: true }).filter((e) => e.isFile()).map((e) => join(e.parentPath, e.name));
+    const libraries = files.filter((file) => file.endsWith(".dylib"));
+    for (const name of ["game.dylib", "libpurr_embed.dylib", "purr_godot.macos.dylib"]) {
+        if (!libraries.some((file) => basename(file) === name)) fail(`the ${p.name} export has no ${name}:\n${files.join("\n")}`);
+    }
+    for (const file of libraries) {
+        run("lipo", [file, "-verify_arch", "arm64", "x86_64"]);
+        const asks = askedTooMuch(readFileSync(file));
+        if (asks.length) fail(`the ${p.name} export needs a newer system than a game does: ${file} ${asks.join(", ")}`);
+    }
+    run("codesign", ["--verify", "--deep", "--strict", app]);
+    const programs = join(app, "Contents", "MacOS");
+    return join(programs, readdirSync(programs)[0]);
+}
 const exported = (p) => {
     mkdirSync(join(out, p.name), { recursive: true });
     return godot(["--export-release", p.name, program(p)], 600);
@@ -103,8 +133,9 @@ for (const p of presets) {
     const { code, said } = exported(p);
     if (code !== 0 || !existsSync(program(p))) fail(`the ${p.name} export failed (${code}):\n${said}`);
     if (/Purr: /.test(said)) fail(`the ${p.name} export said something of Purr's:\n${said}`);
+    const starts = p.system === "macos" ? unpackedMac(p) : program(p);
     const game = join(out, p.name, "purr", p.system === "windows" ? "game.dll" : "game.so");
-    if (!existsSync(game)) fail(`the ${p.name} export has no match: ${game} isn't there`);
+    if (p.system !== "macos" && !existsSync(game)) fail(`the ${p.name} export has no match: ${game} isn't there`);
     const tooNew = p.system !== "linux" ? [] : [game, join(dirname(game), "libpurr_embed.so"), library]
         .flatMap((file) => askedTooMuch(readFileSync(file)).map((asks) => `${file} ${asks}`));
     if (tooNew.length) fail(`the ${p.name} export needs a newer system than a game does:\n${tooNew.join("\n")}`);
@@ -113,11 +144,12 @@ for (const p of presets) {
         continue;
     }
     const run = p.system === "linux" ? runOnLinux(program(p), ["--headless"], { seconds: 90 })
-        : spawnSync(program(p), ["--headless"], { encoding: "utf8", windowsHide: true, timeout: 90000, env: { ...process.env, PURR_HIDDEN: "1" } });
+        : spawnSync(starts, ["--headless"], { encoding: "utf8", windowsHide: true, timeout: 90000, env: { ...process.env, PURR_HIDDEN: "1" } });
     const player = `${run.stdout}${run.stderr}${run.error ?? ""}`;
     if (run.status !== 0 || !/#played on/.test(run.stdout)) fail(`the ${p.name} player didn't play (${run.status}):\n${player}`);
     played[p.name] = new Map([...run.stdout.matchAll(/#tick (\d+) (\S+)/g)].map((m) => [Number(m[1]), m[2]]));
     if (played[p.name].size < 100) fail(`the ${p.name} player kept ${played[p.name].size} ticks, not over 100:\n${player}`);
+    if (p.system === "macos") writeFileSync(join(options.work, "macos.ticks"), `${run.stdout.split("\n").filter((line) => line.startsWith("#tick ")).join("\n")}\n`);
     console.log(`godot exports: the ${p.name} player played ${played[p.name].size} ticks`);
 }
 const [one, two] = Object.values(played);
