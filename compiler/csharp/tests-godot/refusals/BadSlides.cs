@@ -17,5 +17,6 @@ public partial class BadSlides : SimulatedCharacterBody3D
         if (last == null) return;
         tested = MoveAndCollide(Velocity, safeMargin: 0.1f); // expect: PGC0003
         Velocity = last.GetColliderVelocity(); // expect: PGC0003
+        Scale = Vector3.One * 2; // expect: PGC0003
     }
 }

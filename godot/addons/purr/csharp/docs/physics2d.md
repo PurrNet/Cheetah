@@ -40,7 +40,8 @@ public partial class Jumper : SimulatedRigidBody2D
 | `ConvexPolygonShape2D`, `CollisionPolygon2D` in Solids mode | A polygon: a concave outline cut into convex pieces, each over 8 points a fan of polygons |
 | `ConcavePolygonShape2D`, `SegmentShape2D`, `CollisionPolygon2D` in Segments mode | A segment each, the last back to the first for a polygon's outline |
 | A second shape of a kind | One more part of the body |
-| The node's scale and the shape's | Baked into the points: a box's size by each axis, a circle's radius by the larger, a capsule's by x |
+| The node's scale and the shape's | In the points: a box's size by each axis, a circle's radius by the larger, a capsule's by x |
+| A `StaticBody2D`, `AnimatableBody2D`, `Area2D` or `TileMapLayer` under a node that moves, turns or is scaled | It goes with it, as [in 3D](physics.md#a-body-under-a-node-that-moves). A `RigidBody2D` or a `CharacterBody2D` goes its own way |
 | The body's **Mass** | Spread over its solid shapes by their area |
 | **Linear** and **Angular Damp**, Combine or Replace | The project's default (0.1 and 1) plus the body's, or the body's |
 | **Linear** and **Angular Velocity**, **Gravity Scale**, **Lock Rotation**, **Continuous CD**, **Can Sleep** off, **Sleeping** | What it starts at, the same scale, no turn, swept against every body, never sleeps, starts asleep |

@@ -41,6 +41,14 @@ singleton Sums
     float turn;
     float3 euler;
     float gateRoll;
+    int hashCell;
+    int hashAt;
+    int hashZero;
+    int hashNegative;
+    int hashGd;
+    int hashTurn;
+    int hashTint;
+    int hashNumber;
     int top;
     int belowTop;
     int bottom;
@@ -99,6 +107,14 @@ system Logic_Step(mut Sums s)
     s.turned3 = Math.Rotate(quaternion.AxisAngle(float3(0, 1, 0), half), w);
     s.angleTo3 = Godot.AngleTo(w, float3(0, 1, 0));
     s.signed3 = Godot.SignedAngleTo(w, float3(1, 0, 0), float3(0, -1, 0));
+    s.hashCell = Godot.Hash(int3(1, 2, 3));
+    s.hashAt = Godot.Hash((w + float3(0, 1, 0)));
+    s.hashZero = Godot.Hash(float3(0, 0, 0));
+    s.hashNegative = Godot.Hash((-float3(0, 0, 0)));
+    s.hashGd = Godot.Hash(int2(4, 5));
+    s.hashTurn = Godot.Hash(quaternion(0, 0, 0, 1));
+    s.hashTint = Godot.Hash(Color(1, 0.5, 0.25, 1));
+    s.hashNumber = UnityHashOfFloat(half);
     for (int i = 0; i < 64; i++)
     {
         int high = Godot.RandRangeInt(2147483646, 2147483647);
@@ -115,4 +131,10 @@ system Logic_Step(mut Sums s)
         if (whole < 0) s.wholeNegative += 1;
         else s.wholePositive += 1;
     }
+}
+
+// .NET's hash of a float: its bits, with 0 and -0 one number and every NaN another.
+int UnityHashOfFloat(float value)
+{
+    return value == 0 ? 0 : value != value ? 2139095040 : Math.AsInt(value);
 }

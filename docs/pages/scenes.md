@@ -538,7 +538,8 @@ public:
 :::
 
 :::godot godot-csharp
-- A physics body can't be put under another node.
+- A physics body can't be put under another node. One that's under it in the scene
+  [goes with it](physics.md#a-body-under-a-node-that-moves).
 :::
 
 :::unreal

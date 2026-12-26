@@ -1,0 +1,27 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://tests/carried/cart2d.gd" id="cart"]
+
+[sub_resource type="RectangleShape2D" id="box"]
+size = Vector2(50, 50)
+
+[sub_resource type="RectangleShape2D" id="deck"]
+size = Vector2(300, 50)
+
+[node name="Cart" type="AnimatableBody2D"]
+script = ExtResource("cart")
+
+[node name="Shape" type="CollisionShape2D" parent="."]
+shape = SubResource("box")
+
+[node name="Tray" type="StaticBody2D" parent="."]
+position = Vector2(0, 200)
+
+[node name="Shape" type="CollisionShape2D" parent="Tray"]
+shape = SubResource("box")
+
+[node name="Deck" type="AnimatableBody2D" parent="."]
+position = Vector2(0, -250)
+
+[node name="Shape" type="CollisionShape2D" parent="Deck"]
+shape = SubResource("deck")

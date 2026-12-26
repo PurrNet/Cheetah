@@ -315,3 +315,56 @@ quaternion LookingAt(float3 target, float3 up) // Basis.looking_at: -Z points al
 {
     return quaternion.LookRotation(-target, up);
 }
+
+// What `hash(value)` in GDScript, and GetHashCode() and GD.Hash in C#, are in the match: a number from 0 to 2147483647,
+// the same on every machine. Godot's own goes past an int, and GodotSharp's is another each time the game starts. Values
+// that are equal have one number, so -0 is made 0 first (-0 + 0 is 0).
+int Hash(int value)
+{
+    return Math.Hash(value);
+}
+
+int Hash(bool value)
+{
+    return Math.Hash(value ? 1 : 0);
+}
+
+int Hash(float value)
+{
+    return Math.Hash(value + 0.0);
+}
+
+int Hash(float2 value)
+{
+    return Math.Hash(value + float2(0, 0));
+}
+
+int Hash(float3 value)
+{
+    return Math.Hash(value + float3(0, 0, 0));
+}
+
+int Hash(float4 value)
+{
+    return Math.Hash(value + float4(0, 0, 0, 0));
+}
+
+int Hash(int2 value)
+{
+    return Math.Hash(value);
+}
+
+int Hash(int3 value)
+{
+    return Math.Hash(value);
+}
+
+int Hash(quaternion value)
+{
+    return Godot.Hash(value.value);
+}
+
+int Hash(Color value)
+{
+    return Godot.Hash(float4(value.r, value.g, value.b, value.a));
+}

@@ -312,7 +312,7 @@ namespace PurrNet.Cheetah.CSharp
         {
             var args = call.ArgumentList.Arguments;
             if (owner.Name == "HashCode")
-                return "It gives another number each time the game starts. Write your own: `" + (args.Count > 1 ? $"{args[0].Expression} * 31 + {args[1].Expression}" : "a * 31 + b") + "`.";
+                return "It gives another number each time the game starts. Write your own: `" + (args.Count > 1 ? HashesTogether(args.Select(a => a.Expression)) : "a * 31 + b") + "`.";
             if (owner.Name != "Convert" || args.Count != 1)
                 return null;
             var given = args[0].Expression;

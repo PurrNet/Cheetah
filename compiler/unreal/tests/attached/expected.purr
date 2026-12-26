@@ -45,6 +45,38 @@ component AYard
     int Step = 0;
 }
 
+// A wheel as large as its Actor's scale makes it, from the one it was sized by
+void UnrealSizeWheel(mut Box3D.Wheel wheel, mut UPurrWheelComponent its, float3 now)
+{
+    float by = Box3D.Rescaled(now.z, its.Size.z);
+    float3 rest = Box3D.RescaledPlace(wheel.center - float3(0, 0, UnrealRaiseOf(wheel)), now, its.Size);
+    wheel.radius *= by;
+    wheel.suspensionDistance *= by;
+    wheel.forceAppPointDistance *= by;
+    wheel.center = rest + float3(0, 0, UnrealRaiseOf(wheel));
+    its.Scale *= by;
+    its.Size = now;
+}
+
+event(EarlySpawned) UnrealRescaleWheels(with Box3D.FollowsScale, Transform at, mut World world)
+{
+    float3 now = Box3D.ScaleOf(world, this, at, true);
+    for (var e = world.FirstChild(this); e != default; e = world.NextSibling(e))
+    {
+        if (!world.TryGet<UPurrWheelComponent>(e, out mut var its) || its.Size == now) continue;
+        world.Edit<Box3D.Wheel>(e, wheel) { UnrealSizeWheel(wheel, its, now); }
+        world.Edit<UPurrWheelComponent>(e, sized) { sized = its; }
+    }
+}
+
+[Stage(Box3D.PhysicsStages.Step, 0)]
+system UnrealResizeWheels(mut Box3D.Wheel wheel, mut UPurrWheelComponent its, Box3D.Part part, World world)
+{
+    if (!world.TryGet<Transform>(part.of, out var at)) return;
+    float3 now = Box3D.ScaleOf(world, part.of, at, true);
+    if (!Box3D.SameScale(now, its.Size)) UnrealSizeWheel(wheel, its, now);
+}
+
 // A body that simulates goes by its physics alone, as in Unreal, so its Actor is attached to nothing
 system UnrealLoose(Box3D.Body body, World world)
 {

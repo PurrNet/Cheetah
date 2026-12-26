@@ -1746,8 +1746,9 @@ void b3Shape_SetMesh( b3ShapeId shapeId, const b3MeshData* meshData, b3Vec3 scal
 
 	world->locked = true;
 
-	// Purr: a call that's recorded by hand, so not one b3SnapNoteOp hears of
-	b3SnapTouchAll( world );
+	// Purr: a call that's recorded by hand, so not one b3SnapNoteOp hears of: it says what it writes itself, as
+	// b3Shape_SetHull does. The mesh is the world's, or the caller's: no image holds its bytes
+	b3SnapTouchShape( world, shapeId.index1 - 1 );
 
 	if ( world->recording != NULL )
 	{

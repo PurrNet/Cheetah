@@ -31,7 +31,11 @@ public class ReserveTests
         yield return EditorSceneManager.LoadSceneAsyncInPlayMode("Assets/Scenes/Reserve.unity", new LoadSceneParameters(LoadSceneMode.Single));
         var front = GameObject.Find("Front").GetComponent<Reserve>();
         Reserve back = front.next, spare = null;
+#if UNITY_6000_5_OR_NEWER // (which has the search with no sort mode, and says the one with it is obsolete)
+        foreach (var each in Object.FindObjectsByType<Reserve>(FindObjectsInactive.Include))
+#else
         foreach (var each in Object.FindObjectsByType<Reserve>(FindObjectsInactive.Include, FindObjectsSortMode.None))
+#endif
             if (each.name == "Spare") spare = each;
         Assert.IsNotNull(spare, "the scene has Spare, which no field is set to");
         yield return Until(() => front.ticks > 20 && back.calls > 20, "Front to tick, and its calls of Back to show");

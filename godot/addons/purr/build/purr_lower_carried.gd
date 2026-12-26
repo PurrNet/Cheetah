@@ -1,0 +1,233 @@
+## A static body, a moving platform (AnimatableBody3D, AnimatableBody2D) or an area under a node that moves, or that code
+## frees, goes with it, as in Godot, where a node's place is its parent's too: in the match a body's place is the world's, so
+## before each step it's put where the node above it has it (GodotCarried). For a GDScript game's scenes (PurrLower) and a C# game's
+## (PurrBuildCSharp), in 3D and 2D. A RigidBody and a CharacterBody go their own way. `lower` is a PurrLower, not named, as
+## a cycle of names leaks the scripts at exit.
+@tool
+class_name PurrLowerCarried
+extends RefCounted
+
+const KINDS := ["Static", "Kinematic", "Area"]
+
+
+## The path of the node that carries a body as it moves: the nearest above it that the match has a place of, a simulated
+## script's or a physics body. "" for none, or where Godot's own chain of places is broken between them (Top Level, or a
+## plain Node). `simulated`: as PurrBuild has it
+static func above(root: Node, node: Node, simulated: Dictionary, body: Dictionary) -> String:
+	if not body.get("type", "") in KINDS or node is RigidBody3D or node is RigidBody2D:   # (a frozen one is code's to let go)
+		return ""
+	var at := node
+	while at != root and not at.get("top_level"):
+		at = at.get_parent()
+		if not (at is Node3D or at is Node2D):
+			return ""
+		if at is PhysicsBody3D or at is PhysicsBody2D or _simulated(at, simulated, true):
+			return str(root.get_path_to(at))
+		if at is Node3D and at.get_children().any(func(c: Node) -> bool: return _simulated(c, simulated, "component")):
+			return str(root.get_path_to(at))
+	return ""
+
+
+static func _simulated(node: Node, simulated: Dictionary, kind: Variant) -> bool:
+	var s := node.get_script() as Script
+	var has: Variant = simulated.get(s.resource_path) if s != null else null
+	return typeof(has) == typeof(kind) and has == kind
+
+
+## How a body is made larger, where code sets the `scale` of one, which isn't its to set. `base`: its script's
+static func scaled_how(base: String) -> String:
+	if base.contains("Animatable") or base.contains("Area"):
+		return " To resize it, put it under a SimulatedIdentity and scale that: the body goes with it."
+	return " To resize it, give it a collision shape of each size, and set `disabled` on all but the one it has now."
+
+
+## What a game's own code moves or takes away, read from the Purr it became: {names: the words of every signature that
+## changes a place or ends its own (its class's among them), others: whether any changes another node's, ends: whether any
+## frees another, under: whether any puts a node under another, scales: whether any scales a node}
+static func moves(code: String) -> Dictionary:
+	var out := {"names": {}, "others": false, "ends": false, "under": false, "scales": false}
+	var word := RegEx.create_from_string("[A-Za-z_][\\w.]*")
+	var of := ""   # the signature a line is under
+	for line in code.split("\n"):
+		if line.contains("(") and not line[0] in [" ", "\t", "[", "/"]:
+			of = line
+		var ends := line.contains(".Destroy(")
+		out.ends = out.ends or ends and not line.contains("this.Destroy(")
+		if line.contains("mut Transform ") or line.contains("mut Box3D.Body ") or line.contains("mut Box2D.Body ") or ends:
+			for m in word.search_all(of if ends else line):
+				out.names[m.get_string()] = true
+		if line.contains(".SetParent("):
+			out.under = true
+			out.others = out.others or not line.contains("__ent.SetParent(")   # (one it just made)
+	out.others = out.others or RegEx.create_from_string("world\\.Edit<(Transform|Box[23]D\\.Body)>|Godot\\.Set\\w*(Position|Rotation|Angle)Of").search(code) != null
+	out.scales = RegEx.create_from_string("\\.localScale(\\.\\w+)?\\s*[-+*/]?=[^=]").search(code) != null
+	return out
+
+
+## Leaves `carried` on those of a scene's nodes alone that go with a node that moves, `grows` with it where code scales any,
+## and marks `moved` the static bodies code moves by a field. `moves`: as above. `root`: a made scene's, {} for one the match opens. `classes(n)`: the names of
+## a node's components of the game's own; `fields(n)`: the paths of the nodes in its fields
+static func settle(nodes: Array, root: Dictionary, moves: Dictionary, classes: Callable, fields: Callable) -> void:
+	var by := {}
+	var held := {}
+	for n: Dictionary in nodes + ([root] if not root.is_empty() else []):
+		if n.has("joint") or n.has("wheel"):
+			continue
+		by[n.path] = n
+		for path: String in fields.call(n):
+			held[path] = true
+	for n: Dictionary in by.values():
+		if moves.others and held.has(n.path) and n.get("body", {}).get("type", "") == "Static":
+			n["moved"] = true
+	var still := []
+	for n: Dictionary in by.values():
+		if n.get("carried", "") != "" and not _goes(by, n.carried, root, moves, classes):
+			still.append(n)
+	for n: Dictionary in still:
+		n.erase("carried")
+	for n: Dictionary in by.values():
+		if moves.scales and n.get("carried", "") != "":
+			n["grows"] = true
+
+
+# Whether the node at a path moves in the match, by itself or with one above it, or leaves it
+static func _goes(by: Dictionary, path: String, root: Dictionary, moves: Dictionary, classes: Callable) -> bool:
+	while by.has(path):
+		var n: Dictionary = by[path]
+		var type: String = n.get("body", {}).get("type", "")
+		if moves.ends or n.has("moved") or not type in ["", "Static"]:
+			return true
+		if type == "" and (moves.others or n.get("animator_desc", n.get("animator", {})).get("apply_root_motion", false)):
+			return true
+		if moves.under and not root.is_empty() and path == root.path:
+			return true
+		if classes.call(n).any(func(c: String) -> bool: return moves.names.has(c)):
+			return true
+		path = up(n)
+	return false
+
+
+## The path of what a node is under in the match, a body that's carried too
+static func up(n: Dictionary) -> String:
+	return n.get("carried", "") if n.get("carried", "") != "" else n.get("parent", "")
+
+
+## Whether anything of these nodes is under the scene's root in the match
+static func any_under_root(nodes: Array) -> bool:
+	return nodes.any(func(n: Dictionary) -> bool: return up(n) == ".")
+
+
+## What sizes a body's shapes by the scale it has as it grows, as components: none where it doesn't. `body`: the variable of
+## the body, for a shape of its that is a Part
+static func sized(lower: RefCounted, n: Dictionary, body := "") -> Array:
+	if not n.has("grows"):
+		return []
+	var flat: bool = n.get("flat", false)
+	return ["%s.FollowsScale { scale = %s%s }" % ["Box2D" if flat else "Box3D",
+		"float3(%s, %s, 1.0)" % [lower._float(n.scale.x), lower._float(n.scale.y)] if flat else lower._float3(n.scale),
+		"" if body == "" else ", of = " + body]]
+
+
+## The Purr that takes them along, once in a game that has one. In the tick's order: code moves what it moves, what a body
+## carries is put where that has the body, each carried one goes along, and then characters ride and the step runs
+static func glue(flat: bool) -> String:
+	return (GLUE_2D if flat else GLUE_3D).replace("\r", "")
+
+
+const GLUE_3D := """
+// A static body, a platform or an area under a node that moves: before each step it goes where that node has it, and
+// where its own code puts it, it goes on from there
+component GodotCarried { float3 position; quaternion rotation = quaternion.identity; } // Where the node above last had it
+
+event(EarlySpawned) Godot_CarriedFrom(mut GodotCarried carried, Box3D.Body body)
+{
+    carried.position = body.position;
+    carried.rotation = body.rotation;
+}
+
+// What carries them, where this tick's code has it
+[FixedStep, Stage(Box3D.PhysicsStages.Step, -3)]
+system Godot_Carries(Box3D.Body body, mut Transform transform, without GodotCarried)
+{
+    transform.localPosition = body.position;
+    transform.localRotation = body.rotation;
+}
+
+// The turn of a node placed by a matrix, a mirrored one's as Godot reads it
+quaternion Godot_CarriedTurn(float4x4 at)
+{
+    float way = Math.Dot(Math.Cross(at.c0.xyz, at.c1.xyz), at.c2.xyz) < 0.0 ? -1.0 : 1.0;
+    return quaternion.LookRotation(at.c2.xyz * way, at.c1.xyz * way);
+}
+
+[FixedStep, Stage(Box3D.PhysicsStages.Step, -2)]
+system Godot_Carry(mut Box3D.Body body, mut Transform transform, mut GodotCarried carried, World world)
+{
+    // What its own code does this tick is from where it stood, whatever the node above does in it
+    var stood = body.id == 0 ? carried.position : body.stepPosition;
+    var faced = body.id == 0 ? carried.rotation : body.stepRotation;
+    if (body.position != stood) transform.position = world.LocalToWorld(this).c3.xyz + (body.position - stood);
+    if (body.rotation.value != faced.value)
+    {
+        var above = world.ParentToWorld(this);
+        transform.localRotation = Math.Inverse(Godot_CarriedTurn(above)) * (body.rotation * Math.Inverse(faced)) * Godot_CarriedTurn(world.LocalToWorld(this));
+    }
+    var at = world.LocalToWorld(this);
+    quaternion turn = Godot_CarriedTurn(at);
+    if (at.c3.xyz != carried.position)
+    {
+        carried.position = at.c3.xyz;
+        body.position = at.c3.xyz;
+    }
+    if (turn.value != carried.rotation.value)
+    {
+        carried.rotation = turn;
+        body.rotation = turn;
+    }
+}"""
+
+const GLUE_2D := """
+// A static body, a platform or an area under a node that moves: before each step it goes where that node has it, and
+// where its own code puts it, it goes on from there
+component GodotCarried { float2 position; float angle; } // Where the node above last had it
+
+event(EarlySpawned) Godot_CarriedFrom(mut GodotCarried carried, Box2D.Body body)
+{
+    carried.position = body.position;
+    carried.angle = body.angle;
+}
+
+// What carries them, where this tick's code has it
+[FixedStep, Stage(Box2D.PhysicsStages.Step, -3)]
+system Godot_Carries(Box2D.Body body, mut Transform transform, without GodotCarried)
+{
+    transform.localPosition = float3(body.position.x, body.position.y, 0.0);
+    transform.localRotation = quaternion.AxisAngle(float3(0.0, 0.0, 1.0), body.angle);
+}
+
+[FixedStep, Stage(Box2D.PhysicsStages.Step, -2)]
+system Godot_Carry(mut Box2D.Body body, mut Transform transform, mut GodotCarried carried, World world)
+{
+    // What its own code does this tick is from where it stood, whatever the node above does in it
+    var stood = body.id == 0 ? carried.position : body.stepPosition;
+    var faced = body.id == 0 ? carried.angle : body.stepAngle;
+    if (body.position != stood) transform.position = world.LocalToWorld(this).c3.xyz + float3(body.position.x - stood.x, body.position.y - stood.y, 0.0);
+    if (body.angle != faced)
+    {
+        var above = world.ParentToWorld(this);
+        float way = above.c0.x * above.c1.y < above.c0.y * above.c1.x ? -1.0 : 1.0; // Under a mirrored one it turns the other way
+        transform.localRotation = quaternion.AxisAngle(float3(0.0, 0.0, 1.0), way * (body.angle - faced)) * transform.localRotation;
+    }
+    var at = world.LocalToWorld(this);
+    float turn = Math.Atan2(at.c0.y, at.c0.x);
+    if (at.c3.xy != carried.position)
+    {
+        carried.position = at.c3.xy;
+        body.position = at.c3.xy;
+    }
+    if (turn != carried.angle)
+    {
+        carried.angle = turn;
+        body.angle = turn;
+    }
+}"""

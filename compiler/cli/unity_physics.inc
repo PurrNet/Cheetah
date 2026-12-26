@@ -140,6 +140,8 @@ typedef struct part_size {
 static void part_at(emitter *e, const node *n, const node *body, const char *shape, const physics_placed *placed, const part_size *size,
                     int depth); // (unity_moved.inc)
 static bool resizes(const node *n);
+static bool moved_by_code(const node *n, bool scale);
+static bool bone_goes(const node *n);
 static bool scenery_moves(const node *n);
 static void character_resizes(emitter *e, const node *n, int depth);
 static void wheel_resizes(emitter *e, const node *n, const node *body, int depth);
@@ -511,6 +513,14 @@ static void physics_look(const double m[3][3], double q[4])
     for (int i = 0; i < 4; i++) q[i] /= whole;
 }
 
+// An object's own scale along an axis, as its colliders are sized by it. Where it's none and code sizes the object, they are
+// made as large as they are at 1: the match makes them nothing in its first step, and has their size as the object grows
+static double physics_own_scale(const node *n, const int axis)
+{
+    const double s = n->scale[axis];
+    return fabs(s) < 0.001 && moved_by_code(n, true) ? 1 : s;
+}
+
 static physics_frame physics_frame_of(const node *n)
 {
     physics_frame f;
@@ -522,7 +532,7 @@ static physics_frame physics_frame_of(const node *n)
     physics_rotation_matrix(q, r);
     double local[3][3];
     for (int i = 0; i < 3; i++) {
-        for (int j = 0; j < 3; j++) local[i][j] = r[i][j] * n->scale[j];
+        for (int j = 0; j < 3; j++) local[i][j] = r[i][j] * physics_own_scale(n, j);
     }
     if (!n->parent) {
         memcpy(f.m, local, sizeof f.m);
@@ -573,7 +583,7 @@ static bool physics_lossy(const node *n, const physics_frame *f, double s[3])
     physics_rotation_matrix(f->turn, r);
     double largest = 0, product[3] = {1, 1, 1};
     for (const node *at = n; at; at = at->parent) {
-        for (int a = 0; a < 3; a++) product[a] *= at->scale[a];
+        for (int a = 0; a < 3; a++) product[a] *= physics_own_scale(at, a);
     }
     for (int a = 0; a < 3; a++) {
         s[a] = r[0][a] * f->m[0][a] + r[1][a] * f->m[1][a] + r[2][a] * f->m[2][a];
@@ -877,10 +887,10 @@ static char *parts_glue(const project *p, const unity_glue *g, char *glue)
 // An entity's shapes were sized by its object's scale (physics_shape): in a game whose code sets a Transform's scale,
 // what it was is kept for the package to size them again by the scale the entity is spawned at (Box3D.MadeAt). Not on
 // a scene's object, which is never spawned, and not on one with no Transform (physics_no_transform); nor on one sized in
-// every step, its first among them (unity_moved.inc)
+// every step, its first among them (unity_moved.inc), itself or with the animator's object whose bone it's on
 static void made_at(emitter *e, const node *n, const char *package, const int depth)
 {
-    if (!scales_set || e->scene || resizes(n)) return;
+    if (!scales_set || e->scene || resizes(n) || bone_goes(n)) return;
     const physics_frame f = physics_frame_of(n);
     double s[3];
     physics_lossy(n, &f, s);

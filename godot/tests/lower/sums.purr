@@ -21,6 +21,7 @@ system Surveyor__step(mut Surveyor surveyor, Time time)
     float delta = time.delta;
     surveyor.aim = Godot.LerpAngle(surveyor.aim, Math.PI, Surveyor_TURN) + Godot.Round(surveyor.aim) + Godot.Wrap(surveyor.aim, -Math.PI, Math.PI);
     surveyor.aim = Godot.RotateToward(surveyor.aim, 1.0, delta) + Godot.FPosMod(surveyor.aim, 2.0) + Godot.Snapped(surveyor.aim, 0.5);
+    surveyor.steps = Godot.Hash(surveyor.flat) % 6 + Godot.Hash(surveyor.solid) + Godot.Hash(int3(surveyor.steps, 2, 3)) + Godot.Hash(surveyor.steps) + Godot.Hash(surveyor.aim) + Godot.Hash(surveyor.near);
     surveyor.steps = Godot.WrapInt(surveyor.steps + 1, 0, 8) + int(Godot.Round(surveyor.aim)) + Godot.PosMod(-surveyor.steps, 5) + surveyor.steps + int(Godot.Snapped(surveyor.steps, 4));
     surveyor.near = Godot.IsEqualApprox(surveyor.aim, 1.0) || Godot.IsZeroApprox(surveyor.flat.x - 1.0);
     surveyor.flat = Godot.LimitLength((Godot.Rotated((Math.Normalize((surveyor.flat * 2.0) - ((surveyor.flat + float2(1, 1))))), surveyor.aim)), 1.0);

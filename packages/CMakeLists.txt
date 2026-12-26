@@ -212,6 +212,14 @@ target_link_libraries(purr_box2d_scaled PRIVATE purr_box2d)
 add_test(NAME purr_box2d_scaled COMMAND purr_box2d_scaled)
 set_tests_properties(purr_box2d_scaled PROPERTIES TIMEOUT 120)
 
+# ...and as it changes in the match (FollowsScale)
+purr_add_game(purr_box2d_resized SOURCES box2d/bridge.c box2d/test/resized.purr NAME resized PACKAGES Box2D box2d/box2d.purr
+    HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" box2d/test/resized_test.c)
+target_include_directories(purr_box2d_resized PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+target_link_libraries(purr_box2d_resized PRIVATE purr_box2d)
+add_test(NAME purr_box2d_resized COMMAND purr_box2d_resized)
+set_tests_properties(purr_box2d_resized PROPERTIES TIMEOUT 120)
+
 purr_add_game(purr_box2d_towing SOURCES box2d/bridge.c box2d/test/towing.purr NAME towing PACKAGES Box2D box2d/box2d.purr
     HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" box2d/test/towing_test.c)
 target_include_directories(purr_box2d_towing PRIVATE "${PROJECT_SOURCE_DIR}/tests")
@@ -784,6 +792,13 @@ target_include_directories(purr_box3d_moved_hull SYSTEM PRIVATE "${CMAKE_CURRENT
 target_link_libraries(purr_box3d_moved_hull PRIVATE purr_box3d)
 add_test(NAME purr_box3d_moved_hull COMMAND purr_box3d_moved_hull)
 set_tests_properties(purr_box3d_moved_hull PROPERTIES TIMEOUT 120)
+purr_add_game(purr_box3d_moved_mesh SOURCES box3d/bridge.c box3d/test/moved_mesh.purr NAME moved_mesh PACKAGES Box3D box3d/box3d.purr
+    HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" box3d/test/moved_mesh_test.c)
+target_include_directories(purr_box3d_moved_mesh PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+target_include_directories(purr_box3d_moved_mesh SYSTEM PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/box3d/box3d/src")
+target_link_libraries(purr_box3d_moved_mesh PRIVATE purr_box3d)
+add_test(NAME purr_box3d_moved_mesh COMMAND purr_box3d_moved_mesh)
+set_tests_properties(purr_box3d_moved_mesh PROPERTIES TIMEOUT 120)
 
 purr_add_game(purr_box3d_joints SOURCES box3d/bridge.c box3d/test/joints.purr NAME joints PACKAGES Box3D box3d/box3d.purr
     HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" box3d/test/joints_test.c)
@@ -1030,6 +1045,14 @@ target_link_libraries(purr_box3d_scaled PRIVATE purr_box3d)
 add_test(NAME purr_box3d_scaled COMMAND purr_box3d_scaled)
 set_tests_properties(purr_box3d_scaled PROPERTIES TIMEOUT 120)
 
+# ...and as it changes in the match (FollowsScale)
+purr_add_game(purr_box3d_resized SOURCES box3d/bridge.c box3d/test/resized.purr NAME resized PACKAGES Box3D box3d/box3d.purr
+    HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" box3d/test/resized_test.c)
+target_include_directories(purr_box3d_resized PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+target_link_libraries(purr_box3d_resized PRIVATE purr_box3d)
+add_test(NAME purr_box3d_resized COMMAND purr_box3d_resized)
+set_tests_properties(purr_box3d_resized PROPERTIES TIMEOUT 120)
+
 purr_add_game(purr_box3d_explosions SOURCES box3d/bridge.c box3d/test/explosions.purr NAME explosions PACKAGES Box3D box3d/box3d.purr
     HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" box3d/test/explosions_test.c)
 target_include_directories(purr_box3d_explosions PRIVATE "${PROJECT_SOURCE_DIR}/tests")
@@ -1260,6 +1283,14 @@ purr_add_game(purr_animator_bodies SOURCES box2d/bridge.c box3d/bridge.c animato
 target_include_directories(purr_animator_bodies PRIVATE "${PROJECT_SOURCE_DIR}/tests")
 target_link_libraries(purr_animator_bodies PRIVATE purr_box2d purr_box3d)
 add_test(NAME purr_animator_bodies COMMAND purr_animator_bodies)
+# ...and shapes on the bones of an animator whose object a Unity project's code moves and sizes, with Box3D's glue for one
+purr_add_game(purr_animator_bones_moved SOURCES box3d/bridge.c animator/animator_bridge.c animator/test/bones_moved.purr NAME bones_moved
+    PACKAGES Box3D box3d/box3d.purr "${CMAKE_CURRENT_BINARY_DIR}/unity_glue/Unity.Box3D.purr" "${CMAKE_CURRENT_BINARY_DIR}/unity_glue/Unity.Box3D.moved.purr"
+        Animator animator/animator.purr animator/bones.purr
+    HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" animator/test/bones_moved_test.c)
+target_include_directories(purr_animator_bones_moved PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+target_link_libraries(purr_animator_bones_moved PRIVATE purr_box3d)
+add_test(NAME purr_animator_bones_moved COMMAND purr_animator_bones_moved)
 
 # Every test here whose program links the platform layer ticks a game on its pool: the label `threads`, which the
 # tsan preset runs (cmake/ThreadTests.cmake)

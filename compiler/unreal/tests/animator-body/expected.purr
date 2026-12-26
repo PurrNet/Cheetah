@@ -33,6 +33,38 @@ component ARoller
 {
 }
 
+// A wheel as large as its Actor's scale makes it, from the one it was sized by
+void UnrealSizeWheel(mut Box3D.Wheel wheel, mut UPurrWheelComponent its, float3 now)
+{
+    float by = Box3D.Rescaled(now.z, its.Size.z);
+    float3 rest = Box3D.RescaledPlace(wheel.center - float3(0, 0, UnrealRaiseOf(wheel)), now, its.Size);
+    wheel.radius *= by;
+    wheel.suspensionDistance *= by;
+    wheel.forceAppPointDistance *= by;
+    wheel.center = rest + float3(0, 0, UnrealRaiseOf(wheel));
+    its.Scale *= by;
+    its.Size = now;
+}
+
+event(EarlySpawned) UnrealRescaleWheels(with Box3D.FollowsScale, Transform at, mut World world)
+{
+    float3 now = Box3D.ScaleOf(world, this, at, true);
+    for (var e = world.FirstChild(this); e != default; e = world.NextSibling(e))
+    {
+        if (!world.TryGet<UPurrWheelComponent>(e, out mut var its) || its.Size == now) continue;
+        world.Edit<Box3D.Wheel>(e, wheel) { UnrealSizeWheel(wheel, its, now); }
+        world.Edit<UPurrWheelComponent>(e, sized) { sized = its; }
+    }
+}
+
+[Stage(Box3D.PhysicsStages.Step, 0)]
+system UnrealResizeWheels(mut Box3D.Wheel wheel, mut UPurrWheelComponent its, Box3D.Part part, World world)
+{
+    if (!world.TryGet<Transform>(part.of, out var at)) return;
+    float3 now = Box3D.ScaleOf(world, part.of, at, true);
+    if (!Box3D.SameScale(now, its.Size)) UnrealSizeWheel(wheel, its, now);
+}
+
 [Tick]
 system AStroller_Walk(with AStroller, mut Animator.Animated purrAnimator, Time purrTime)
 {
@@ -41,11 +73,15 @@ system AStroller_Walk(with AStroller, mut Animator.Animated purrAnimator, Time p
 
 [Tick]
 [After(Animator.AnimatorStages.Step)]
-system AStroller_Aim(with AStroller, Transform purrPlace, Animator.Animated purrAnimator, Time purrTime, Box3D.Physics purrPhysics, World purrWorld)
+system AStroller_Aim(with AStroller, mut Transform purrPlace, Animator.Animated purrAnimator, Time purrTime, Box3D.Physics purrPhysics, World purrWorld)
 {
     Entity purrMe = this;
     long Now = purrTime.tick;
-    if ((Now != 12) && (Now != 50) && (Now != 90))
+    if (Now == 100)
+    {
+        purrPlace.localScale = float3(2);
+    }
+    if ((Now != 12) && (Now != 50) && (Now != 90) && (Now != 120))
     {
         return;
     }
@@ -269,6 +305,23 @@ string UnrealBoneMet(World world, Entity part)
     if (!world.TryGet<Animator.OnBone>(part, out var on) || !world.TryGet<Animator.Animated>(on.animated, out var a)) return "";
     return on.bone < a.controller.boneNames.count ? a.controller.boneNames[on.bone] : "";
 }
+
+// A shape on a bone goes by its Actor's scale, which `scale` is, and by it on every side, as a bone's sides aren't its
+// Actor's: it's grown from the bone's (`rest`)
+void UnrealSizeOnBone(World world, mut Animator.OnBone on)
+{
+    if (!world.TryGet<Transform>(on.animated, out var at)) return;
+    float3 now = Box3D.ScaleOf(world, on.animated, at, true);
+    if (Box3D.SameScale(now, on.scale)) return;
+    on.rest = on.rest / Math.Max(Box3D.Rescaled(now.x, on.scale.x), Math.Max(Box3D.Rescaled(now.y, on.scale.y), Box3D.Rescaled(now.z, on.scale.z)));
+    on.at = Box3D.RescaledPlace(on.at, now, on.scale);
+    on.scale = now;
+}
+
+event(EarlySpawned) UnrealRescaleOnBone(mut Animator.OnBone on, World world) { UnrealSizeOnBone(world, on); }
+
+[After(Animator.AnimatorStages.Step), Before(Animator.FollowBonesBox), Before(Animator.FollowBonesSphere), Before(Animator.FollowBonesCapsule), Before(Animator.FollowBonesHull)]
+system UnrealResizeOnBone(mut Animator.OnBone on, World world) { UnrealSizeOnBone(world, on); }
 
 // Root motion walks by the capsule's queries, as AddActorWorldOffset does: through all while they're off (UnrealMoveCapsule)
 [Before(Animator.AnimatorStages.Step)]

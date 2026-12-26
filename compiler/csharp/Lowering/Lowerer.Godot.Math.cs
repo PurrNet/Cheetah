@@ -191,12 +191,16 @@ namespace PurrNet.Cheetah.CSharp
                         return "Random.NextFloat()";
                     case "Randi":
                         return "Random.NextInt()";
+                    case "Hash" when args.Count == 1 && GodotHashes(model.GetTypeInfo(call.ArgumentList.Arguments[0].Expression).Type): // (Lowerer.Hashes.cs)
+                        return "Godot.Hash(" + args[0] + ")";
+                    case "Hash":
+                        return Refused(call, "`GD.Hash` can't take this in simulated code. Hash an `int`, a `float`, a `bool`, a vector, a `Quaternion` or a `Color`: `GD.Hash(cell)`.");
                     case "RandRange" when args.Count == 2:
                         return method.ReturnType.SpecialType == SpecialType.System_Int32
                             ? "Godot.RandRangeInt(" + args[0] + ", " + args[1] + ")" // Both ends included
                             : "Random.NextFloat(float(" + args[0] + "), float(" + args[1] + "))";
                 }
-                return Refused(call, $"`GD.{name}` isn't supported in simulated code. Use `GD.Print`, `GD.Randf`, `GD.Randi` or `GD.RandRange`, or wrap it in `View(() => ...)`.");
+                return Refused(call, $"`GD.{name}` isn't supported in simulated code. Use `GD.Print`, `GD.Randf`, `GD.Randi`, `GD.RandRange` or `GD.Hash`, or wrap it in `View(() => ...)`.");
             }
 
             if (type == "Dictionary" && IsGodotCollections(method.ContainingType) && !method.IsStatic

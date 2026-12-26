@@ -198,6 +198,7 @@ typedef struct lowering {
     decl *collider;   // UPrimitiveComponent
     bool physics; // The match has bodies
     bool scales; // ...and a class is spawned at a scale code gives it (put_wheels_rescale)
+    bool resizes; // ...or one in the match is given one: SetActorScale3D, or what it's attached to
     float gravity;
     level_names levels; // What OpenLevel names, the 1st level is 1: the level Play opened, `level`, is 0
     const char *level;
@@ -2398,6 +2399,31 @@ static value sum_call(lowering *l, const expr *call, const unreal_sum *sum, cons
 static const type *color_type(lowering *l); // colors.inc
 static bool color_sum(lowering *l, const expr *call, const char *name, value first, value *gives);
 
+// GetTypeHash: Math.Hash, a number from 0 to 2147483647 and the same on every machine. Unreal's own is a uint32, which the
+// match has no type for, of a double's bytes, which the match keeps as a float. Equal values have one number, so a
+// fraction's -0 is made 0 first (-0 + 0 is 0).
+static value type_hash(lowering *l, const expr *call)
+{
+    const value v = lower_expr(l, call->args.items[0]);
+    const char *on = wrap(v);
+    switch (v.type->kind) {
+    case K_BOOL: return made(text("Math.Hash(%s ? 1 : 0)", on), &t_int);
+    case K_BYTE: case K_CHAR: case K_ENUM: return made(text("Math.Hash(int(%s))", v.s), &t_int);
+    case K_INT: case K_LONG: case K_INT2: case K_INT3: return made(text("Math.Hash(%s)", v.s), &t_int);
+    case K_FLOAT: return made(text("Math.Hash(%s + 0.0)", on), &t_int);
+    case K_DOUBLE: return made(text("Math.Hash(%s + 0.0d)", on), &t_int);
+    case K_VEC2: return made(text("Math.Hash(%s + float2(0, 0))", on), &t_int);
+    case K_VEC3: return made(text("Math.Hash(%s + float3(0, 0, 0))", on), &t_int);
+    case K_VEC4: return made(text("Math.Hash(%s + float4(0, 0, 0, 0))", on), &t_int);
+    case K_QUAT: return made(text("Math.Hash(%s.value + float4(0, 0, 0, 0))", on), &t_int);
+    case K_BAD: return lost(l);
+    default: break;
+    }
+    SAY(l, call->at, "PUE0002: simulated code can't call GetTypeHash of " STR_FMT, STR_ARG(v.type->name));
+    NOTE(l, "it takes a number, a bool, an enum, an FVector, FVector2D, FVector4, FIntPoint, FIntVector or FQuat. Hash a struct's parts, and put them together with HashCombine");
+    return lost(l);
+}
+
 static value math_call(lowering *l, const expr *call, const str n)
 {
     const unreal_sum *sum = unreal_sum_of(str_from("FMath"), n);
@@ -3722,6 +3748,9 @@ static value lower_call(lowering *l, const expr *e)
         return (value){.s = text(STR_FMT "." STR_FMT, STR_ARG(use_assets(l, e->type->of)->name), STR_ARG(e->args.items[0]->name)), .type = asset_type(e->type->of), .simple = true};
     }
     if (makes_asset(l, e, n)) return lost(l);
+    if (str_eq_c(n, "GetTypeHash") && takes(l, e, 1, 1)) return type_hash(l, e);
+    if ((str_eq_c(n, "HashCombine") || str_eq_c(n, "HashCombineFast")) && takes(l, e, 2, 2))
+        return made(text("Math.Hash(int2(%s, %s))", arg(l, e, 0, &t_int), arg(l, e, 1, &t_int)), &t_int);
     if (str_eq_c(n, "GetNameSafe") && e->args.count == 1) {
         const value v = lower_expr(l, e->args.items[0]);
         if (v.type->kind == K_ASSET) return asset_name(l, v, true, e->at);
@@ -5886,39 +5915,56 @@ static void put_types(lowering *l)
 }
 
 // A class spawned at another scale than its own has its shapes sized by it, as Unreal sizes a component's collision by
-// its Actor's scale: where this says code spawns one at a scale it gives, the editor writes the
-// scale a class's shapes were sized by, its root's (Box3D.MadeAt, PurrBuild.cpp), and the package sizes them. Its wheels
-// are here, as each is an entity under the Actor's with a raise of its own. Before the project's own methods, so what one
-// sets of a wheel as its Actor spawns stands
+// its Actor's scale: where this says code spawns one at a scale it gives, the editor writes the scale a class's shapes were
+// sized by, its root's (Box3D.MadeAt, PurrBuild.cpp), and the package sizes them; and where code gives one another as the
+// match runs, that of every Actor's (Box3D.FollowsScale), which the package keeps them at. Its wheels are here, as each is
+// an entity under the Actor's with a raise of its own. Before the project's own methods, so what one sets of a wheel as its
+// Actor spawns stands
 static void put_wheels_rescale(lowering *l)
 {
     static const char *const glue[] = {
-        "event(EarlySpawned) UnrealRescaleWheels(Box3D.MadeAt made, Transform at, mut World world)",
+        "// A wheel as large as its Actor's scale makes it, from the one it was sized by",
+        "void UnrealSizeWheel(mut Box3D.Wheel wheel, mut UPurrWheelComponent its, float3 now)",
         "{",
-        "    if (at.localScale == made.scale) return;",
-        "    float by = Box3D.Rescaled(at.localScale.z, made.scale.z);",
+        "    float by = Box3D.Rescaled(now.z, its.Size.z);",
+        "    float3 rest = Box3D.RescaledPlace(wheel.center - float3(0, 0, UnrealRaiseOf(wheel)), now, its.Size);",
+        "    wheel.radius *= by;",
+        "    wheel.suspensionDistance *= by;",
+        "    wheel.forceAppPointDistance *= by;",
+        "    wheel.center = rest + float3(0, 0, UnrealRaiseOf(wheel));",
+        "    its.Scale *= by;",
+        "    its.Size = now;",
+        "}",
+        "",
+    };
+    static const char *const spawned[] = {
+        "event(EarlySpawned) UnrealRescaleWheels(with %s, Transform at, mut World world)",
+        "{",
+        "    float3 now = Box3D.ScaleOf(world, this, at, true);",
         "    for (var e = world.FirstChild(this); e != default; e = world.NextSibling(e))",
         "    {",
-        "        if (!world.Has<UPurrWheelComponent>(e)) continue;",
-        "        world.Edit<Box3D.Wheel>(e, wheel)",
-        "        {",
-        "            float3 rest = Box3D.RescaledPlace(wheel.center - float3(0, 0, UnrealRaiseOf(wheel)), at.localScale, made.scale);",
-        "            wheel.radius *= by;",
-        "            wheel.suspensionDistance *= by;",
-        "            wheel.forceAppPointDistance *= by;",
-        "            wheel.center = rest + float3(0, 0, UnrealRaiseOf(wheel));",
-        "        }",
-        "        world.Edit<UPurrWheelComponent>(e, its)",
-        "        {",
-        "            its.Scale *= by;",
-        "            its.Size = at.localScale;",
-        "        }",
+        "        if (!world.TryGet<UPurrWheelComponent>(e, out mut var its) || its.Size == now) continue;",
+        "        world.Edit<Box3D.Wheel>(e, wheel) { UnrealSizeWheel(wheel, its, now); }",
+        "        world.Edit<UPurrWheelComponent>(e, sized) { sized = its; }",
         "    }",
         "}",
         "",
     };
-    if (!l->physics || !l->scales) return;
-    for (size_t i = 0; i < sizeof glue / sizeof *glue; i++) put(l, (loc){0}, "%s", glue[i]);
+    static const char *const follows[] = {
+        "[Stage(Box3D.PhysicsStages.Step, 0)]",
+        "system UnrealResizeWheels(mut Box3D.Wheel wheel, mut UPurrWheelComponent its, Box3D.Part part, World world)",
+        "{",
+        "    if (!world.TryGet<Transform>(part.of, out var at)) return;",
+        "    float3 now = Box3D.ScaleOf(world, part.of, at, true);",
+        "    if (!Box3D.SameScale(now, its.Size)) UnrealSizeWheel(wheel, its, now);",
+        "}",
+        "",
+    };
+    if (!l->physics || (!l->scales && !l->resizes)) return;
+    PUT_LINES(l, glue);
+    put(l, (loc){0}, spawned[0], l->resizes ? "Box3D.FollowsScale" : "Box3D.MadeAt");
+    for (size_t i = 1; i < sizeof spawned / sizeof *spawned; i++) put(l, (loc){0}, "%s", spawned[i]);
+    if (l->resizes) PUT_LINES(l, follows);
 }
 
 // A match with bodies: Box3D in Unreal's centimeters, each Actor's body where its Actor is put, and the Actor where the
@@ -6182,7 +6228,8 @@ static void put_physics(lowering *l)
     };
     if (!l->physics) return;
     if (l->said) sb_put(&l->held, "physics\n");
-    if (l->said && l->scales) sb_put(&l->held, "scales\n"); // So each class's bodies say their scale (PurrBuild.cpp)
+    // So each class's bodies say their scale, or every Actor's do (PurrBuild.cpp)
+    if (l->said && (l->scales || l->resizes)) sb_put(&l->held, l->resizes ? "resizes\n" : "scales\n");
     if (l->said && l->asks_kinds) sb_put(&l->held, "kinds\n"); // ...and what is only asked for, which kinds of object it blocks
     if (l->said && l->asks_past && !l->sets_rewind) sb_put(&l->held, "rewinds\n"); // ...and it warns where none keeps its past
     put(l, (loc){0}, "event(EarlySpawned) UnrealPhysics(with Main, mut Box3D.Physics physics)");

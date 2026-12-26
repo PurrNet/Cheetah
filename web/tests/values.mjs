@@ -7,7 +7,7 @@ import { array, byte, char, color, ensureMockWindow, float3, grid, int, list, ma
     TRANSFORM_TYPE } from './mock_embed.mjs';
 
 ensureMockWindow();
-const { Simulation } = await import(new URL('../packages/cheetah/dist/index.js', import.meta.url).href);
+const { Quat, Simulation, Vec2, Vec3 } = await import(new URL('../packages/cheetah/dist/index.js', import.meta.url).href);
 
 let passed = 0;
 async function test(name, body) {
@@ -171,6 +171,16 @@ await test('a value that is wrong is refused, saying what is taken, where and wh
     } finally {
         sim.close();
     }
+});
+
+// What engine/include/purr/math.h gives for the same floats: a page and the match have one number
+await test("a vector's hash on the page is the match's", () => {
+    assert.equal(new Vec2(3, -4.1).hash(), 747158784);
+    assert.equal(new Vec3(1, 2.5, -3).hash(), 1976166288);
+    assert.equal(new Vec3(0, 0, 0).hash(), 834198146);
+    assert.equal(new Vec3(-0, 0, -0).hash(), 834198146);
+    assert.equal(new Quat(0.1, -0.2, 0.3, 0.9).hash(), 566089535);
+    assert.equal(new Vec2(NaN, 0).hash(), 916462596);
 });
 
 console.log(`${passed} passed`);

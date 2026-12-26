@@ -16,7 +16,10 @@ const GLOBALS := {
 	"remap": [5, "float", "Godot.Remap({0}, {1}, {2}, {3}, {4})"],
 	"angle_difference": [2, "float", "Godot.AngleDifference({0}, {1})"], "lerp_angle": [3, "float", "Godot.LerpAngle({0}, {1}, {2})"],
 	"rotate_toward": [3, "float", "Godot.RotateToward({0}, {1}, {2})"],
-	"is_equal_approx": [2, "bool", "Godot.IsEqualApprox({0}, {1})"], "is_zero_approx": [1, "bool", "Godot.IsZeroApprox({0})"]}
+	"is_equal_approx": [2, "bool", "Godot.IsEqualApprox({0}, {1})"], "is_zero_approx": [1, "bool", "Godot.IsZeroApprox({0})"], "hash": [1, "int", "Godot.Hash({0})"]}
+
+# What `hash` takes in the match: text, arrays and nodes have none there
+const HASHED := ["int", "float", "bool", "Vector2", "Vector3", "Vector2i", "Vector3i", "Quaternion", "Color"]
 
 const BOTH := {
 	"direction_to": [1, "", "Math.Normalize({0} - {s})"], "limit_length": [1, "", "Godot.LimitLength({s}, {0})", "1.0"],

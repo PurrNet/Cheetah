@@ -269,6 +269,7 @@ namespace Godot
         public static void PushWarning(params object[] what) { }
         public static float Randf() => 0f;
         public static uint Randi() => 0;
+        public static int Hash(Variant var) => 0;
         public static int RandRange(int from, int to) => 0;
         public static double RandRange(double from, double to) => 0.0;
         public static T Load<T>(string path) where T : class => null;

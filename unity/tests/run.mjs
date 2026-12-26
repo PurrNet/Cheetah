@@ -113,7 +113,7 @@ if (!only || only.includes("build")) {
     if (basename(copy) === "Identities" && !options.filter) {
         const { compiled, failed } = await withoutModules(editor, copy, packageFolder, work);
         if (failed.length) fail(`the package doesn't compile in a project without one of Unity's modules: put what names its types under the module's define (PURR_UNITY_...).\n  ${failed.join("\n  ")}`);
-        say(`the package compiles without Unity's Physics, Physics 2D, Vehicles, Terrain or Animation module on Unity ${version} (${compiled} assemblies compiled)`);
+        say(`the package compiles without each of Unity's modules it has a define for on Unity ${version} (${compiled} assemblies compiled)`);
     }
 }
 const ran = [];

@@ -57,7 +57,7 @@ PURR_TEST(box3d_a_level_is_said_by_its_assets)
     }
     // ...the same on a desktop and in a browser, either of which may name the level for the other
     printf("  its world's hash: %016llx\n", (unsigned long long)purr_world_hash(&w));
-    PURR_CHECK(purr_world_hash(&w) == UINT64_C(0xa7a0afe61557364d));
+    PURR_CHECK(purr_world_hash(&w) == UINT64_C(0x3baa7be429c949d1));
     // It can say so in its turn, to whoever joins next
     uint32_t again = 0;
     uint8_t *theirs = sent(&joined, true, &again);

@@ -1,0 +1,232 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://tests/carried/pivot2d.gd" id="pivot"]
+[ext_resource type="Script" path="res://tests/carried/grower2d.gd" id="grower"]
+[ext_resource type="Script" path="res://tests/carried/lever2d.gd" id="lever"]
+[ext_resource type="Script" path="res://tests/carried/rider2d.gd" id="rider"]
+[ext_resource type="Script" path="res://tests/carried/walker2d.gd" id="walker"]
+[ext_resource type="Script" path="res://tests/carried/reach2d.gd" id="reach"]
+[ext_resource type="Script" path="res://tests/carried/prize2d.gd" id="prize"]
+[ext_resource type="Script" path="res://tests/carried/doomed2d.gd" id="doomed"]
+[ext_resource type="Script" path="res://tests/carried/rail2d.gd" id="rail"]
+[ext_resource type="Script" path="res://tests/carried/lift2d.gd" id="lift"]
+[ext_resource type="PackedScene" path="res://tests/carried/cart2d.tscn" id="cart"]
+[ext_resource type="Texture2D" path="res://addons/purrnet/icons/purricon.png" id="icon"]
+
+[sub_resource type="RectangleShape2D" id="box"]
+size = Vector2(50, 50)
+
+[sub_resource type="RectangleShape2D" id="deck"]
+size = Vector2(300, 50)
+
+[sub_resource type="RectangleShape2D" id="track"]
+size = Vector2(3000, 50)
+
+[sub_resource type="CircleShape2D" id="ball"]
+radius = 25.0
+
+[sub_resource type="TileSetAtlasSource" id="atlas"]
+texture = ExtResource("icon")
+texture_region_size = Vector2i(32, 32)
+0:0/0 = 0
+0:0/0/physics_layer_0/polygon_0/points = PackedVector2Array(-32, -32, 32, -32, 32, 32, -32, 32)
+
+[sub_resource type="TileSet" id="tiles"]
+tile_size = Vector2i(64, 64)
+physics_layer_0/collision_layer = 1
+sources/0 = SubResource("atlas")
+
+[node name="Rig" type="Node2D"]
+
+[node name="Pivot" type="Node2D" parent="."]
+script = ExtResource("pivot")
+
+[node name="Arm" type="Node2D" parent="Pivot"]
+position = Vector2(50, 0)
+
+[node name="Door" type="StaticBody2D" parent="Pivot/Arm"]
+position = Vector2(150, 0)
+
+[node name="Shape" type="CollisionShape2D" parent="Pivot/Arm/Door"]
+shape = SubResource("box")
+
+[node name="Apart" type="StaticBody2D" parent="Pivot"]
+position = Vector2(-400, 0)
+top_level = true
+
+[node name="Shape" type="CollisionShape2D" parent="Pivot/Apart"]
+shape = SubResource("box")
+
+[node name="Ground" type="TileMapLayer" parent="Pivot"]
+position = Vector2(-32, 300)
+tile_map_data = PackedByteArray(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0)
+tile_set = SubResource("tiles")
+
+[node name="OnDoor" type="RigidBody2D" parent="."]
+position = Vector2(200, -50)
+
+[node name="Shape" type="CollisionShape2D" parent="OnDoor"]
+shape = SubResource("ball")
+
+[node name="OverDoor" type="RigidBody2D" parent="."]
+position = Vector2(0, -100)
+
+[node name="Shape" type="CollisionShape2D" parent="OverDoor"]
+shape = SubResource("ball")
+
+[node name="OnApart" type="RigidBody2D" parent="."]
+position = Vector2(-400, -50)
+
+[node name="Shape" type="CollisionShape2D" parent="OnApart"]
+shape = SubResource("ball")
+
+[node name="OverGround" type="RigidBody2D" parent="."]
+position = Vector2(-315, -200)
+
+[node name="Shape" type="CollisionShape2D" parent="OverGround"]
+shape = SubResource("ball")
+
+[node name="Grower" type="Node2D" parent="."]
+position = Vector2(2000, 0)
+script = ExtResource("grower")
+
+[node name="Block" type="StaticBody2D" parent="Grower"]
+scale = Vector2(1, 0.5)
+
+[node name="Shape" type="CollisionShape2D" parent="Grower/Block"]
+shape = SubResource("box")
+
+[node name="Other" type="CollisionShape2D" parent="Grower/Block"]
+position = Vector2(200, 0)
+shape = SubResource("box")
+
+[node name="Lift" type="AnimatableBody2D" parent="Grower"]
+position = Vector2(-150, 0)
+
+[node name="Shape" type="CollisionShape2D" parent="Grower/Lift"]
+shape = SubResource("box")
+
+[node name="OnBlock" type="RigidBody2D" parent="."]
+position = Vector2(2000, -37.5)
+
+[node name="Shape" type="CollisionShape2D" parent="OnBlock"]
+shape = SubResource("ball")
+
+[node name="OverOther" type="RigidBody2D" parent="."]
+position = Vector2(2400, -200)
+
+[node name="Shape" type="CollisionShape2D" parent="OverOther"]
+shape = SubResource("ball")
+
+[node name="OverLift" type="RigidBody2D" parent="."]
+position = Vector2(1700, -250)
+
+[node name="Shape" type="CollisionShape2D" parent="OverLift"]
+shape = SubResource("ball")
+
+[node name="Wall" type="StaticBody2D" parent="."]
+position = Vector2(4000, 0)
+
+[node name="Shape" type="CollisionShape2D" parent="Wall"]
+shape = SubResource("box")
+
+[node name="Slab" type="AnimatableBody2D" parent="."]
+position = Vector2(5000, 0)
+
+[node name="Shape" type="CollisionShape2D" parent="Slab"]
+shape = SubResource("box")
+
+[node name="Holder" type="Node2D" parent="Slab"]
+position = Vector2(50, 0)
+
+[node name="Side" type="StaticBody2D" parent="Slab/Holder"]
+position = Vector2(100, 0)
+
+[node name="Shape" type="CollisionShape2D" parent="Slab/Holder/Side"]
+shape = SubResource("box")
+
+[node name="OverWall" type="RigidBody2D" parent="."]
+position = Vector2(4200, -200)
+
+[node name="Shape" type="CollisionShape2D" parent="OverWall"]
+shape = SubResource("ball")
+
+[node name="OverSide" type="RigidBody2D" parent="."]
+position = Vector2(5350, -200)
+
+[node name="Shape" type="CollisionShape2D" parent="OverSide"]
+shape = SubResource("ball")
+
+[node name="Lever" type="Node2D" parent="." node_paths=PackedStringArray("wall", "slab")]
+script = ExtResource("lever")
+wall = NodePath("../Wall")
+slab = NodePath("../Slab")
+cart = ExtResource("cart")
+
+[node name="Track" type="StaticBody2D" parent="."]
+position = Vector2(0, 3250)
+
+[node name="Shape" type="CollisionShape2D" parent="Track"]
+shape = SubResource("track")
+
+[node name="Pushed" type="RigidBody2D" parent="."]
+position = Vector2(200, 3200)
+
+[node name="Shape" type="CollisionShape2D" parent="Pushed"]
+shape = SubResource("ball")
+
+[node name="Rider" type="CharacterBody2D" parent="."]
+position = Vector2(50, 2300)
+script = ExtResource("rider")
+
+[node name="Shape" type="CollisionShape2D" parent="Rider"]
+shape = SubResource("box")
+
+[node name="Walker" type="CharacterBody2D" parent="."]
+position = Vector2(0, 5000)
+script = ExtResource("walker")
+
+[node name="Shape" type="CollisionShape2D" parent="Walker"]
+shape = SubResource("ball")
+
+[node name="Reach" type="Area2D" parent="Walker"]
+position = Vector2(0, 100)
+script = ExtResource("reach")
+
+[node name="Shape" type="CollisionShape2D" parent="Walker/Reach"]
+shape = SubResource("box")
+
+[node name="Prize" type="RigidBody2D" parent="."]
+position = Vector2(250, 5100)
+gravity_scale = 0.0
+script = ExtResource("prize")
+
+[node name="Shape" type="CollisionShape2D" parent="Prize"]
+shape = SubResource("ball")
+
+[node name="Doomed" type="Node2D" parent="."]
+position = Vector2(-2000, 0)
+script = ExtResource("doomed")
+
+[node name="Shelf" type="StaticBody2D" parent="Doomed"]
+position = Vector2(50, 0)
+
+[node name="Shape" type="CollisionShape2D" parent="Doomed/Shelf"]
+shape = SubResource("box")
+
+[node name="OnShelf" type="RigidBody2D" parent="."]
+position = Vector2(-1950, -50)
+
+[node name="Shape" type="CollisionShape2D" parent="OnShelf"]
+shape = SubResource("ball")
+
+[node name="Rail" type="Node2D" parent="."]
+position = Vector2(-6000, 0)
+script = ExtResource("rail")
+
+[node name="Riser" type="AnimatableBody2D" parent="Rail"]
+position = Vector2(0, 0)
+script = ExtResource("lift")
+
+[node name="Shape" type="CollisionShape2D" parent="Rail/Riser"]
+shape = SubResource("box")

@@ -1,0 +1,68 @@
+// A match for the package's test of a mesh resized without cooking it again (moved_mesh_test.c): a square of a meter whose
+// moveScale is another every tick, flipped among them, as scenery code resizes is, and one beside it that's cooked again at
+// each instead. What rays meet of the two is the same, and a ball on each has something to touch.
+using Box3D;
+
+scene Main { }
+
+component Deck { bool cooked; } // `cooked`: by its scale, not its moveScale
+component Ball { }
+
+singleton Made { int tick; bool holds; } // `holds`: the test's, at the scale it has now
+
+singleton Seen
+{
+    float3 scale; // The two decks' this tick
+    int met; // Rays that met the first
+    int apart; // ...of which it and the second answer other than each other
+}
+
+[Before(PhysicsStages.Step)]
+system Arrange(mut Made made)
+{
+    made.tick++;
+    if (made.tick > 1) return;
+    // Two triangles, one of them sloped, off the middle: a scale moves them as well
+    List<float3> points = [float3(-0.5, 0, -0.5), float3(0.5, 0, -0.5), float3(0.5, 0.2, 0.5), float3(-0.5, 0, 0.5)];
+    List<int> triangles = [0, 2, 1, 0, 3, 2];
+    for (var i = 0; i < 2; i++)
+    {
+        Spawn(Body { type = BodyType.Static, position = float3(100 * i, 0, 0) },
+              MeshCollider { vertices = points, indices = triangles, offset = float3(0.25, 0.5, 0) }, Deck { cooked = i == 1 });
+        Spawn(Body { position = float3(100 * i + 0.4, 4, 0.1) }, Sphere { radius = 0.25 }, Ball);
+    }
+}
+
+// From a fifth to three times as large, its x flipped for half of it, which turns the triangles over: Box3D's meet what comes
+// at their front, so they're turned back
+float3 ScaleAt(int tick)
+{
+    var x = 1.6 + 1.4 * Math.Sin(0.11 * tick);
+    return float3(tick / 30 % 2 == 1 ? -x : x, 1 + 0.5 * Math.Cos(0.05 * tick), 1.6 + 1.4 * Math.Cos(0.17 * tick));
+}
+
+[Before(PhysicsStages.Step), After(Arrange)]
+system Resize(mut MeshCollider mesh, Deck deck, Made made, mut Seen seen)
+{
+    if (made.holds) return;
+    seen.scale = ScaleAt(made.tick);
+    if (!deck.cooked) { mesh.moveScale = seen.scale; return; }
+    mesh.scale = seen.scale;
+    mesh.offset = seen.scale * float3(0.25, 0.5, 0);
+}
+
+[After(PhysicsStages.Step)]
+system Look(Physics physics, World world, mut Seen seen)
+{
+    seen.met = 0;
+    seen.apart = 0;
+    for (var i = 0; i < 81; i++)
+    {
+        var at = float3(-3.95 + i % 9, 0, -1.95 + 0.5 * (i / 9));
+        var first = physics.Raycast(at + float3(0, 5, 0), at - float3(0, 5, 0), out var one);
+        var second = physics.Raycast(at + float3(100, 5, 0), at + float3(100, -5, 0), out var other);
+        if ((first && world.Has<Ball>(one.entity)) || (second && world.Has<Ball>(other.entity))) continue; // Falling on its own
+        if (first) seen.met++;
+        if (first != second || (first && Math.Abs(one.point.y - other.point.y) > 1e-4)) seen.apart++;
+    }
+}

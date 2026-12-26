@@ -1,6 +1,8 @@
 // Match the native command exports and [Dev] stripping. A runtime check would ship the console in release builds.
+// Unity 7 has the Label, Button, TextField and ScrollView in a module of their own (UIElementsControls): a project
+// without it has no console.
 #pragma warning disable UAC0009
-#if UNITY_EDITOR || DEVELOPMENT_BUILD
+#if (UNITY_EDITOR || DEVELOPMENT_BUILD) && (!UNITY_7000_0_OR_NEWER || PURR_UI_CONTROLS)
 #pragma warning restore UAC0009
 using UnityEngine;
 using UnityEngine.UIElements;

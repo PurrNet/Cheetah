@@ -2319,7 +2319,26 @@ static void apply_poses(purr_simulation *self)
         const GDExtensionObjectPtr child = gd.object_of(node->id);
         if (!child) continue;
         if (pose->in_world) {
-            node_put(node->space, child, &pose->place, false);
+            if (isfinite(node->scale[0])) {
+                node_put(node->space, child, &pose->place, false);
+            } else if (node->space == 3u) { // Its node's own scale, now that what it's under has its
+                gd_transform3 now;
+                float scale[3];
+                node_transform(3u, child, &now);
+                transform3_scale(&now, scale);
+                if (scale[0] * scale[1] * scale[2] == 0.0f) continue; // Under one of no size it has no place of its own
+                const gd_transform3 size = {{{scale[0], 0.0f, 0.0f}, {0.0f, scale[1], 0.0f}, {0.0f, 0.0f, scale[2]}}, {0.0f, 0.0f, 0.0f}};
+                now = transform3_times((const gd_transform3 *)&pose->place, &size);
+                node_put(3u, child, &now, false);
+            } else {
+                float scale[2];
+                gd.ptrcall(gd.node2_scale, child, NULL, scale);
+                if (scale[0] * scale[1] == 0.0f) continue;
+                const float at[2] = {0.0f, 0.0f};
+                const gd_transform2 size = transform2_of(0.0, scale, at);
+                const gd_transform2 now = transform2_times((const gd_transform2 *)&pose->place, &size);
+                node_put(2u, child, &now, false);
+            }
             continue;
         }
         const GDExtensionObjectPtr parent = gd.object_of(node->parent);
@@ -2380,7 +2399,9 @@ static void place_row(purr_simulation *self, const moved_row *row)
         memcpy(at, value + self->f_b3_pos, sizeof at);
         memcpy(turn, value + self->f_b3_rot, sizeof turn);
         memcpy(scale, node->scale, sizeof scale);
-        if (!isfinite(scale[0])) {
+        if (!isfinite(scale[0]) && node->how & NODE_BODY_UNDER) { // (apply_poses gives it one)
+            scale[0] = scale[1] = scale[2] = 1.0f;
+        } else if (!isfinite(scale[0])) {
             gd_transform3 now;
             node_transform(3u, object, &now);
             transform3_scale(&now, scale);
@@ -2394,7 +2415,8 @@ static void place_row(purr_simulation *self, const moved_row *row)
         float at[2], angle, scale[2] = {node->scale[0], node->scale[1]};
         memcpy(at, value + self->f_b2_pos, sizeof at);
         memcpy(&angle, value + self->f_b2_angle, sizeof angle);
-        if (!isfinite(scale[0])) gd.ptrcall(gd.node2_scale, object, NULL, scale);
+        if (!isfinite(scale[0]) && node->how & NODE_BODY_UNDER) scale[0] = scale[1] = 1.0f;
+        else if (!isfinite(scale[0])) gd.ptrcall(gd.node2_scale, object, NULL, scale);
         const gd_transform2 place = transform2_of((double)angle, scale, at);
         if (node->how & NODE_BODY_UNDER) hold_pose(self, row->slot, true, &place, sizeof place);
         else node_put(2u, object, &place, false);

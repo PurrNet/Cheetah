@@ -2782,7 +2782,7 @@ func _transform(id: String, e: Dictionary, target: bool) -> Array:
 		needs.xf = maxi(needs.xf, 1)
 		return _angles(id, "body.rotation" if body_class else "transform.localRotation", body_class, info.get("base", "") == "SimulatedIdentity2D")
 	if id in ["transform", "global_transform", "basis", "scale"]:
-		err(e, "PGD0015", "Use position or quaternion instead of `%s`.%s" % [id, " Resize the collision shapes to scale a body." if body_class and id == "scale" else ""])
+		err(e, "PGD0015", "Use position or quaternion instead of `%s`.%s" % [id, PurrLowerCarried.scaled_how(info.base) if body_class and id == "scale" else ""])
 		return ["", ""]
 	return []
 
@@ -2806,7 +2806,7 @@ func _transform_2d(id: String, e: Dictionary, target: bool) -> Array:
 		needs.xf = 2 if target else maxi(needs.xf, 1)
 		return map[id]
 	if id in ["rotation_degrees", "global_rotation_degrees", "transform", "global_transform", "scale", "global_scale", "skew"]:
-		err(e, "PGD0015", "Use position or rotation (radians) instead of `%s`.%s" % [id, " Resize the collision shapes to scale a body." if "scale" in id else ""])
+		err(e, "PGD0015", "Use position or rotation (radians) instead of `%s`.%s" % [id, PurrLowerCarried.scaled_how(info.base) if "scale" in id else ""])
 		return ["", ""]
 	return []
 
@@ -3867,6 +3867,9 @@ func _call(e: Dictionary) -> Array:
 		if not sum.is_empty():
 			if args.any(func(a): return a[1] == "PlayerID"):
 				_player_arith_err(e, name)
+				return ["", ""]
+			if name == "hash" and args.size() == 1 and args[0][0] != "" and not args[0][1] in PurrLowerMath.HASHED:
+				err(e, "PGD0022", "`hash` can't take this in simulated code. Hash a number, a bool, a vector, a `Quaternion` or a `Color`: `hash(cell)`.")
 				return ["", ""]
 			return _sum(e, name, sum, "", "", args)
 		if MATH.has(name):
@@ -5131,7 +5134,7 @@ const _VIEW_GLOBALS := ["str", "print", "prints", "printt", "printerr", "push_wa
 	"clamp", "clampf", "clampi", "floor", "floorf", "floori", "ceil", "ceilf", "ceili", "round", "roundf", "roundi", "sqrt",
 	"sin", "cos", "tan", "asin", "acos", "atan", "atan2", "pow", "exp", "log", "lerp", "lerpf", "move_toward", "wrapf", "wrapi", "fmod", "fposmod", "posmod",
 	"pingpong", "snapped", "snappedf", "snappedi", "inverse_lerp", "remap", "angle_difference", "lerp_angle", "rotate_toward",
-	"is_equal_approx", "is_zero_approx",
+	"is_equal_approx", "is_zero_approx", "hash",
 	"deg_to_rad", "rad_to_deg", "smoothstep", "is_instance_valid", "typeof", "int", "float", "bool",
 	"range", "len", "load", "preload", "randf", "randi", "randf_range", "randi_range", "weakref"]
 

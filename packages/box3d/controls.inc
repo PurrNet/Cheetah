@@ -174,8 +174,6 @@ void b3t_default_body_settings(purr_rows *rows, physics *p)
 #define LIGHTEST 1e-7f
 #define HEAVIEST 1e9f
 
-static bool bounded_point(purr_float3 p); // shapes.inc
-
 // Which of its mass and its center a body is to have of its own: none where it isn't dynamic, as Box3D has no
 // mass for one that isn't. A mass that isn't a number, or is none, is what its shapes make; a center that isn't
 // a number, or is further than a shape's offset can be, is where they put it.

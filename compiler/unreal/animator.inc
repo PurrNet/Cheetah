@@ -366,6 +366,25 @@ static void put_animators(lowering *l)
         "}",
         "",
     };
+    static const char *const follows[] = {
+        "// A shape on a bone goes by its Actor's scale, which `scale` is, and by it on every side, as a bone's sides aren't its",
+        "// Actor's: it's grown from the bone's (`rest`)",
+        "void UnrealSizeOnBone(World world, mut Animator.OnBone on)",
+        "{",
+        "    if (!world.TryGet<Transform>(on.animated, out var at)) return;",
+        "    float3 now = Box3D.ScaleOf(world, on.animated, at, true);",
+        "    if (Box3D.SameScale(now, on.scale)) return;",
+        "    on.rest = on.rest / Math.Max(Box3D.Rescaled(now.x, on.scale.x), Math.Max(Box3D.Rescaled(now.y, on.scale.y), Box3D.Rescaled(now.z, on.scale.z)));",
+        "    on.at = Box3D.RescaledPlace(on.at, now, on.scale);",
+        "    on.scale = now;",
+        "}",
+        "",
+        "event(EarlySpawned) UnrealRescaleOnBone(mut Animator.OnBone on, World world) { UnrealSizeOnBone(world, on); }",
+        "",
+        "[After(Animator.AnimatorStages.Step), Before(Animator.FollowBonesBox), Before(Animator.FollowBonesSphere), Before(Animator.FollowBonesCapsule), Before(Animator.FollowBonesHull)]",
+        "system UnrealResizeOnBone(mut Animator.OnBone on, World world) { UnrealSizeOnBone(world, on); }",
+        "",
+    };
     static const char *const switches[] = {
         "// Root motion walks by the capsule's queries, as AddActorWorldOffset does: through all while they're off (UnrealMoveCapsule)",
         "[Before(Animator.AnimatorStages.Step)]",
@@ -379,7 +398,8 @@ static void put_animators(lowering *l)
     if (!l->animator) return;
     if (l->said) sb_put(&l->held, "animator\n"); // The editor bakes its Animation Blueprints (PurrAnimBake.cpp)
     if (l->physics) PUT_LINES(l, bodies);
-    if (l->physics && l->scales) PUT_LINES(l, scales);
+    if (l->physics && l->resizes) PUT_LINES(l, follows);
+    else if (l->physics && l->scales) PUT_LINES(l, scales);
     if (l->physics && l->collider->used) PUT_LINES(l, switches);
     tell_notifies(l);
 }

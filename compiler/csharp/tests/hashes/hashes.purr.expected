@@ -1,0 +1,211 @@
+scene Main { }
+
+singleton Given
+{
+    float2 flat;
+    float3 at;
+    float4 wide;
+    quaternion turn;
+    Color tint;
+    int2 tile;
+    int3 cell;
+    float2 flatM;
+    float3 atM;
+    float4 wideM;
+    quaternion turnM;
+    int2 tileM;
+    int3 cellM;
+    int4 four;
+    float number;
+    int whole;
+    long big;
+    bool on;
+    char letter;
+    byte small;
+    Kind kind;
+}
+
+singleton Hashed
+{
+    int flat;
+    int at;
+    int wide;
+    int turn;
+    int tint;
+    int tile;
+    int cell;
+    int flatM;
+    int atM;
+    int wideM;
+    int turnM;
+    int tileM;
+    int cellM;
+    int four;
+    int number;
+    int whole;
+    int big;
+    int on;
+    int letter;
+    int small;
+    int kind;
+    int cast;
+    int ofUnity;
+    int six;
+    int half;
+    int byCount;
+    int together;
+    long kept;
+    bool high;
+    bool same;
+    int purrTile;
+    int purrCell;
+}
+
+[Tick]
+system Hashes_Own(Given g, mut Hashed h)
+{
+    h.flat = UnityHashOfVector2(g.flat);
+    h.at = UnityHashOfVector3((g.at + g.at));
+    h.wide = UnityHashOfVector4(g.wide);
+    h.turn = UnityHashOfQuaternion(g.turn);
+    h.tint = UnityHashOfColor(g.tint);
+    h.tile = UnityHashOfVector2Int(g.tile);
+    h.cell = UnityHashOfVector3Int(g.cell);
+    h.flatM = UnityMathHashOfFloat2(g.flatM);
+    h.atM = UnityMathHashOfFloat3(g.atM);
+    h.wideM = UnityMathHashOfFloat4(g.wideM);
+    h.turnM = UnityMathHashOfFloat4(g.turnM.value);
+    h.tileM = UnityMathHashOfInt2(g.tileM);
+    h.cellM = UnityMathHashOfInt3(g.cellM);
+    h.four = UnityMathHashOfInt4(g.four);
+    h.number = UnityHashOfFloat(g.number);
+    h.whole = g.whole;
+    h.big = UnityHashOfLong(g.big);
+    h.on = (g.on ? 1 : 0);
+    h.letter = UnityHashOfChar(g.letter);
+    h.small = int(g.small);
+    h.kind = int(g.kind);
+    h.together = UnityHashOfVector3(g.at) * 31 + UnityHashOfVector3Int(g.cell);
+}
+
+[Tick]
+system Hashes_Sums(Given g, mut Hashed h)
+{
+    h.cast = UnityMathHashOfInt3(g.cellM);
+    h.ofUnity = UnityMathHashOfFloat3(g.at);
+    h.six = int(((long(UnityMathHashOfInt3(g.cellM)) & 4294967295) % 6));
+    h.half = int((((long(UnityMathHashOfFloat3(g.atM)) & 4294967295) >> 1) & 0xFFFF));
+    h.byCount = int(((long(UnityMathHashOfInt2(g.tileM)) & 4294967295) % g.whole));
+    h.kept = (long(UnityMathHashOfInt4(g.four)) & 4294967295);
+    h.high = (long(UnityMathHashOfInt3(g.cellM)) & 4294967295) > 2147483648;
+    h.same = (long(UnityMathHashOfInt3(g.cellM)) & 4294967295) == (long(UnityMathHashOfInt3(g.cellM)) & 4294967295);
+}
+
+[Tick]
+system Hashes_Purr(Given g, mut Hashed h)
+{
+    h.purrTile = Math.Hash(g.tile);
+    h.purrCell = Math.Hash(g.cell);
+}
+
+enum Kind
+{
+    Grass,
+    Rock = 7,
+}
+
+// .NET's hash of a char.
+int UnityHashOfChar(char value)
+{
+    return int(value) | int(value) << 16;
+}
+
+// Unity's hash of a Color.
+int UnityHashOfColor(Color value)
+{
+    return UnityHashOfFloat(value.r) ^ UnityHashOfFloat(value.g) << 2 ^ UnityHashOfFloat(value.b) >> 2 ^ UnityHashOfFloat(value.a) >> 1;
+}
+
+// .NET's hash of a float: its bits, with 0 and -0 one number and every NaN another.
+int UnityHashOfFloat(float value)
+{
+    return value == 0 ? 0 : value != value ? 2139095040 : Math.AsInt(value);
+}
+
+// .NET's hash of a long: its two halves in one.
+int UnityHashOfLong(long value)
+{
+    return int(value) ^ int(value >> 32);
+}
+
+// Unity's hash of a Quaternion.
+int UnityHashOfQuaternion(quaternion value)
+{
+    return UnityHashOfFloat(value.value.x) ^ UnityHashOfFloat(value.value.y) << 2 ^ UnityHashOfFloat(value.value.z) >> 2 ^ UnityHashOfFloat(value.value.w) >> 1;
+}
+
+// Unity's hash of a Vector2.
+int UnityHashOfVector2(float2 value)
+{
+    return UnityHashOfFloat(value.x) ^ UnityHashOfFloat(value.y) << 2;
+}
+
+// Unity's hash of a Vector2Int.
+int UnityHashOfVector2Int(int2 value)
+{
+    return value.x * 73856093 ^ value.y * 83492791;
+}
+
+// Unity's hash of a Vector3.
+int UnityHashOfVector3(float3 value)
+{
+    return UnityHashOfFloat(value.x) ^ UnityHashOfFloat(value.y) << 2 ^ UnityHashOfFloat(value.z) >> 2;
+}
+
+// Unity's hash of a Vector3Int.
+int UnityHashOfVector3Int(int3 value)
+{
+    return value.x ^ value.y << 4 ^ value.y >> 28 ^ value.z >> 4 ^ value.z << 28;
+}
+
+// Unity's hash of a Vector4.
+int UnityHashOfVector4(float4 value)
+{
+    return UnityHashOfFloat(value.x) ^ UnityHashOfFloat(value.y) << 2 ^ UnityHashOfFloat(value.z) >> 2 ^ UnityHashOfFloat(value.w) >> 1;
+}
+
+// Unity.Mathematics' math.hash of a float2, as an int of the same bits.
+int UnityMathHashOfFloat2(float2 value)
+{
+    return Math.AsInt(value.x) * -96849275 + Math.AsInt(value.y) * -1386899043 + -589475007;
+}
+
+// Unity.Mathematics' math.hash of a float3, as an int of the same bits.
+int UnityMathHashOfFloat3(float3 value)
+{
+    return Math.AsInt(value.x) * -1693206227 + Math.AsInt(value.y) * 1254033427 + Math.AsInt(value.z) * -2046394269 + -682290183;
+}
+
+// Unity.Mathematics' math.hash of a float4, as an int of the same bits.
+int UnityMathHashOfFloat4(float4 value)
+{
+    return Math.AsInt(value.x) * -426367233 + Math.AsInt(value.y) * -1124004117 + Math.AsInt(value.z) * -1662131759 + Math.AsInt(value.w) * 1136528209 + -1350340895;
+}
+
+// Unity.Mathematics' math.hash of an int2, as an int of the same bits.
+int UnityMathHashOfInt2(int2 value)
+{
+    return value.x * -2085256649 + value.y * -2093072855 + -1445389889;
+}
+
+// Unity.Mathematics' math.hash of an int3, as an int of the same bits.
+int UnityMathHashOfInt3(int3 value)
+{
+    return value.x * 1283419601 + value.y * 1210229737 + value.z * -1430011299 + -769849019;
+}
+
+// Unity.Mathematics' math.hash of an int4, as an int of the same bits.
+int UnityMathHashOfInt4(int4 value)
+{
+    return value.x * 1845824257 + value.y * 1963973621 + value.z * 2134758553 + value.w * 1391111867 + 1167706003;
+}

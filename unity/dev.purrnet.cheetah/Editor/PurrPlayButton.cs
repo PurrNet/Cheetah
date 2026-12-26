@@ -1,3 +1,5 @@
+// (With PurrToolbar, which says when it's there)
+#if !UNITY_7000_0_OR_NEWER || PURR_UI_CONTROLS
 using UnityEditor;
 using UnityEngine;
 using UnityEngine.UIElements;
@@ -197,3 +199,4 @@ namespace PurrNet.Cheetah.Editor
         }
     }
 }
+#endif

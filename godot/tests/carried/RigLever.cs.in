@@ -1,0 +1,28 @@
+using Godot;
+using PurrNet.Cheetah;
+
+// lever.gd in C#: moves a wall and a slab that have no script, and has a cart made
+public partial class RigLever : SimulatedIdentity
+{
+    [Export] public StaticBody3D Wall;
+    [Export] public AnimatableBody3D Slab;
+    [Export] public PackedScene Cart;
+    public int Ticks;
+
+    [Simulate]
+    void Step()
+    {
+        Ticks++;
+        if (Ticks == 30)
+        {
+            Wall.Position += new Vector3(0, 0, 4);
+            Slab.Position += new Vector3(0, 0, 4);
+        }
+        if (Ticks == 40)
+        {
+            var made = Cart.Instantiate<RigCart>();
+            made.Position = new Vector3(0, 0, 60);
+            AddSibling(made);
+        }
+    }
+}

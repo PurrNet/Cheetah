@@ -1,0 +1,27 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://tests/carried/cart.gd" id="cart"]
+
+[sub_resource type="BoxShape3D" id="box"]
+size = Vector3(1, 1, 1)
+
+[sub_resource type="BoxShape3D" id="deck"]
+size = Vector3(4, 1, 4)
+
+[node name="Cart" type="AnimatableBody3D"]
+script = ExtResource("cart")
+
+[node name="Shape" type="CollisionShape3D" parent="."]
+shape = SubResource("box")
+
+[node name="Tray" type="StaticBody3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 3)
+
+[node name="Shape" type="CollisionShape3D" parent="Tray"]
+shape = SubResource("box")
+
+[node name="Deck" type="AnimatableBody3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, -5)
+
+[node name="Shape" type="CollisionShape3D" parent="Deck"]
+shape = SubResource("deck")

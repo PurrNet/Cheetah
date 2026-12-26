@@ -1569,9 +1569,10 @@ namespace Yard2D.Tests
             var crouching = croucherTwins.Select(t => t.own.GetComponent<Yard2D.Crouching2D>()).ToArray();
             yield return Until(() => skaters.All(s => s.ticks > 91) && crouchers.All(c => c.ticks > 61), 30, "the bodies' 91 ticks");
             yield return Until(() => skating.All(s => s.steps > 91) && crouching.All(c => c.steps > 61), 30, "Unity's bodies' 91 steps");
-            // Unity says a NaN or an infinity is no friction or bounciness, and keeps what the material had
+            // Unity says a NaN or an infinity is no friction or bounciness, and keeps what the material had (it names the
+            // material, which has no name here, and Unity 7 gives its ID)
             foreach (var (member, value) in new[] { ("friction", "NaN"), ("bounciness", "Infinity"), ("bounciness", "NaN") })
-                LogAssert.Expect(LogType.Error, $"PhysicsMaterial2D.{member} assign attempt for '' is not valid. Input {member} is {{ {value} }}.");
+                LogAssert.Expect(LogType.Error, new System.Text.RegularExpressions.Regex($@"^PhysicsMaterial2D\.{member} assign attempt for '\d*' is not valid\. Input {member} is \{{ {value} \}}\.$"));
             var odd = new PhysicsMaterial2D { friction = float.NaN, bounciness = -1 };
             var huge = new PhysicsMaterial2D { friction = 1e9f, bounciness = float.PositiveInfinity };
             var below = new PhysicsMaterial2D { friction = -1, bounciness = float.NaN };

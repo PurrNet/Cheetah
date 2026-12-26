@@ -118,6 +118,10 @@ void ACellBoard_Keyed() given (mut ACellBoard self, Entity purrMe, Transform pur
     self.Filled.Add(self.Mark.Block);
     self.Mark.Cell.y = self.Filled.count;
     Debug.Log($"{self.Filled.count} filled, {UnrealText(self.Mark.Cell)}");
+    int Tile = Math.Hash(At) % 6;
+    Debug.Log($"{Tile}, {Math.Hash(self.Corner)}, {Math.Hash(int2(Math.Hash(self.Corner), Math.Hash(self.Ticks)))}");
+    float3 None = float3(0, 0, 0);
+    Debug.Log($"{Math.Hash(None + float3(0, 0, 0))} {Math.Hash(-None + float3(0, 0, 0))}, {Math.Hash(quaternion.identity.value + float4(0, 0, 0, 0))}, {Math.Hash(2.5 + 0.0)}");
     Send(PurrShown_ACellBoard_ShowCell { self = purrMe, line = 0, a0 = self.Mark.Cell, a1 = self.Corner, a2 = self.Tint });
 }
 

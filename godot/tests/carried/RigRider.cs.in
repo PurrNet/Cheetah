@@ -1,0 +1,16 @@
+using Godot;
+using PurrNet.Cheetah;
+
+// rider.gd in C#: stands on the deck under a cart, and rides it
+public partial class RigRider : SimulatedCharacterBody3D
+{
+    public int Ticks;
+
+    [Simulate]
+    void Step()
+    {
+        Ticks++;
+        Velocity = new Vector3(0, Velocity.Y - 9.8f * Match.DeltaTime, 0);
+        MoveAndSlide();
+    }
+}

@@ -104,6 +104,10 @@ Command history lasts for this play session.
 
 Play in the editor or tick **Development Build**. A normal player leaves out the console and the simulated dev commands.
 
+On Unity 7, the console also needs the built-in **UIElements Controls** module
+(`com.unity.modules.uielementscontrols`). Without it, Cheetah still compiles, but there is no console
+and Cheetah adds no buttons to the main toolbar.
+
 Run the server and players with the same dev setting when the game has simulated dev commands.
 A development dedicated server also accepts `help`, `calc`, `matches`, `network`, `inspect <match>` and `hash <match>`
 on standard input. These only read the matches. Send player commands from a connected game.

@@ -36,6 +36,41 @@ These `UnityEngine.Random` members roll the match's numbers: `Random.Range(float
 `Random.onUnitSphere`, `Random.rotation` and `Random.rotationUniform`. Nothing of `PurrNet.Cheetah` is named
 `Random`, so write `Random` as in any Unity script.
 
+## A number from a position
+
+A hash turns a value into a whole number, the same on every machine and every time the game starts. Use one to give
+each cell of a map its own look or loot, without keeping it:
+
+```csharp
+public class Tile : SimulatedIdentity
+{
+    public Vector3Int cell;
+    public int look;
+    public int seed;
+
+    [Simulate]
+    void Pick()
+    {
+        look = PurrNet.Cheetah.Math.Hash(cell) % 6;   // 0 to 5
+        seed = cell.GetHashCode();                    // Unity's own number for it, which can be negative
+    }
+}
+```
+
+- `PurrNet.Cheetah.Math.Hash` takes a number, a vector (`Vector3`, `Vector3Int`, `float3`, `int3` and the like), and
+  gives 0 to 2147483647, so `%` never goes negative. Neighboring cells get unrelated numbers.
+- `GetHashCode()` of a number, an enum, a vector, a `Quaternion` or a `Color` gives the number Unity gives. It follows
+  the value closely, so `% 6` of it can show stripes, and it can be negative.
+- `math.hash` gives Unity's number too. It's a `uint`, so cast it where it's made: `(int)math.hash(cell)` or
+  `(int)(math.hash(cell) % 6)`.
+- `HashCode.Combine` is refused (PCS0200), since .NET's gives another number each time the game starts. Write
+  `a.GetHashCode() * 31 + b.GetHashCode()`.
+
+`Math.Hash` gives 0 and -0 different numbers, and `GetHashCode()` the same one.
+
+Positions that look equal can differ slightly, and then their hashes have nothing in common. Hash a cell of whole
+numbers instead of a position.
+
 ## What only this machine shows
 
 In this machine's code, a `[View]` method, a method marked `[On<T>, Local]` or a View, the same calls are the engine's own: each

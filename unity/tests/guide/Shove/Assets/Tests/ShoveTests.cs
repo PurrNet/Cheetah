@@ -21,10 +21,20 @@ public class ShoveTests
         foreach (var key in held) input.Hold(key);
     }
 
-    static Shover[] Players => UnityEngine.Object.FindObjectsByType<Shover>(FindObjectsSortMode.None);
+    static Shover[] Players => All<Shover>();
     static Shover Me => Players.FirstOrDefault(p => p.isOwner);
     static Round Round => UnityEngine.Object.FindAnyObjectByType<Round>();
     static Hud Hud => UnityEngine.Object.FindAnyObjectByType<Hud>();
+
+    // Unity's search in no order, by the call the editor has: from Unity 6000.5 on the one with a sort mode is obsolete
+    static T[] All<T>() where T : UnityEngine.Object
+    {
+#if UNITY_6000_5_OR_NEWER
+        return UnityEngine.Object.FindObjectsByType<T>();
+#else
+        return UnityEngine.Object.FindObjectsByType<T>(FindObjectsSortMode.None);
+#endif
+    }
 
     IEnumerator Until(Func<bool> met, float seconds, string what)
     {
@@ -89,7 +99,7 @@ public class ShoveTests
             var most = 0;
             while (Round.state == RoundState.Playing)
             {
-                var coin = UnityEngine.Object.FindObjectsByType<Coin>(FindObjectsSortMode.None).OrderBy(c => (c.transform.position - Me.transform.position).sqrMagnitude).FirstOrDefault();
+                var coin = All<Coin>().OrderBy(c => (c.transform.position - Me.transform.position).sqrMagnitude).FirstOrDefault();
                 if (coin != null) Toward(PastTheHunter(coin.transform.position));
                 most = Mathf.Max(most, Me.coins);
                 yield return null;
@@ -98,7 +108,7 @@ public class ShoveTests
             Assert.Greater(most, 2, $"coins were taken. {State()}");
             Assert.AreEqual(RoundState.Over, Round.state);
             yield return Until(() => Hud.line.text.Contains("won with"), 5, "the winner on the screen");
-            Assert.AreEqual(0, UnityEngine.Object.FindObjectsByType<Coin>(FindObjectsSortMode.None).Length, "the round's coins are gone");
+            Assert.AreEqual(0, All<Coin>().Length, "the round's coins are gone");
         }
         Debug.Log($"[measured] Shove alone: {Hud.line.text}, the hunter hit {UnityEngine.Object.FindAnyObjectByType<Hunter>().hits} times");
         yield return Closed();
