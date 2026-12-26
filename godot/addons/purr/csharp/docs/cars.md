@@ -43,7 +43,7 @@ public partial class Car : SimulatedVehicleBody3D
     [Export] public float Motor = 1500;
     [Export] public float Brakes = 30;
 
-    [Simulate, With<Owner>]
+    [Simulate]
     void Drive()
     {
         EngineForce = Input.GetAxis("move_back", "move_forward") * Motor;

@@ -213,7 +213,7 @@ public class Mover : SimulatedIdentity
     public float speed = 5;
 
     // Once a tick, on every machine, with the input of the player who owns this object
-    [Simulate, With<Owner>]
+    [Simulate]
     void Move()
     {
         var input = new Vector3(Input.GetAxisRaw("Horizontal"), 0, Input.GetAxisRaw("Vertical"));
@@ -253,7 +253,7 @@ public partial class Mover : SimulatedIdentity
     [Export] public float Speed = 5f;
 
     // Once a tick, on every machine, with the input of the player who owns this node
-    [Simulate, With<Owner>]
+    [Simulate]
     void Move()
     {
         var input = Input.GetVector("ui_left", "ui_right", "ui_up", "ui_down");

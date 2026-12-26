@@ -979,7 +979,7 @@ public class Gunner : SimulatedIdentity
 {
     public bool hitAny;
 
-    [Simulate, With<Owner>]
+    [Simulate]
     void Fire()
     {
         if (!Input.GetKeyDown(KeyCode.F)) return;
