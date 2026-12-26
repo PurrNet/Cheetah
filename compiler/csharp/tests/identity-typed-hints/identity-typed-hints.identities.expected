@@ -13,6 +13,7 @@
         { "name": "rival", "key": "rival", "kind": "state", "serialized": true, "shape": 0 }
       ],
       "requires": [],
+      "movesTransform": true,
       "methods": [{ "purr": "Enemy_Walk", "method": "Walk", "kind": "simulate", "line": 10 }, { "purr": "Enemy_Envy", "method": "Envy", "kind": "simulate", "line": 17 }, { "purr": "Enemy_Chase", "method": "Chase", "kind": "simulate", "line": 25 }],
       "commands": [] },
     { "name": "Health", "class": "Health", "file": "Health.cs", "line": 3, "transform": false,
@@ -27,6 +28,7 @@
         { "name": "target", "key": "target", "kind": "state", "serialized": true, "shape": 3 }
       ],
       "requires": [],
+      "movesTransform": true,
       "methods": [{ "purr": "Mortar_Lob", "method": "Lob", "kind": "simulate", "line": 13 }, { "purr": "Mortar_Turn", "method": "Turn", "kind": "simulate", "line": 25 }],
       "commands": [] },
     { "name": "Tower", "class": "Tower", "file": "Tower.cs", "line": 5, "transform": false,
@@ -42,6 +44,7 @@
         { "name": "target", "key": "target", "kind": "state", "serialized": true, "shape": 3 }
       ],
       "requires": [],
+      "movesTransform": true,
       "methods": [{ "purr": "Turret_Face", "method": "Face", "kind": "simulate", "line": 11 }, { "purr": "Turret_Scale", "method": "Scale", "kind": "simulate", "line": 19 }],
       "commands": [] },
     { "name": "Typed", "class": "Typed", "file": "Typed.cs", "line": 5, "transform": true,
@@ -49,6 +52,7 @@
         { "name": "target", "key": "target", "kind": "state", "serialized": true, "shape": 0 }
       ],
       "requires": ["Health"],
+      "movesTransform": true,
       "methods": [{ "purr": "Typed_Leech", "method": "Leech", "kind": "simulate", "line": 10 }, { "purr": "Typed_Face", "method": "Face", "kind": "simulate", "line": 17 }],
       "commands": [] }
   ],
@@ -60,6 +64,7 @@
   ],
   "enums": [],
   "scalesSet": true,
+  "movesTransforms": true,
   "classes": [
     { "name": "Game", "class": "Game", "file": "Game.cs", "line": 21, "methods": [{ "purr": "Game_Setup", "method": "Setup", "kind": "on", "line": 24 }], "commands": [] }
   ] }

@@ -7,6 +7,7 @@
         { "name": "blasts", "key": "blasts", "kind": "state", "serialized": true, "shape": 0 }
       ],
       "requires": [],
+      "movesTransform": true,
       "methods": [{ "purr": "Barrel_Burn", "method": "Burn", "kind": "simulate", "line": 19 }],
       "commands": [],
       "shown": [
@@ -27,6 +28,7 @@
         { "name": "hits", "key": "hits", "kind": "state", "serialized": true, "shape": 0 }
       ],
       "requires": [],
+      "movesTransform": true,
       "methods": [{ "purr": "Bullet_Fly", "method": "Fly", "kind": "simulate", "line": 15 }],
       "commands": [],
       "shown": [
@@ -63,6 +65,7 @@
   ],
   "enums": [],
   "scalesSet": true,
+  "movesTransforms": true,
   "classes": [
     { "name": "Support", "class": "Support", "file": "Support.cs", "line": 11, "methods": [{ "purr": "Support_Setup", "method": "Setup", "kind": "on", "line": 14 }], "commands": [] }
   ] }

@@ -42,6 +42,8 @@ singleton Plan
     bool slide; // The post slides (Slide)
     bool hang; // A body hangs from a joint to the world (Hang)
     bool hung;
+    bool swing; // An arm turns with a blade under it (Arms)
+    bool armed;
 }
 
 system Level(mut Plan plan)
@@ -173,4 +175,39 @@ system Drag(mut Transform transform, Plan plan, with Anchor)
 {
     if (!plan.hang) return;
     transform.localPosition = transform.localPosition + float3(0.05, 0, 0);
+}
+
+component Arm { }
+
+component Blade { }
+
+// An arm with nothing but a Transform, turned as it's made, that code turns, and a static body under it, as a collider
+// with no Rigidbody on a child of an object code turns: the body goes round with the arm, turned as it is, and stays
+// where it is once the arm stops. Where the host asks, and last in the file, as Hang is
+system Arms(mut Plan plan)
+{
+    if (!plan.swing || plan.armed) return;
+    plan.armed = true;
+    var arm = Spawn(Transform { localPosition = float3(-40, 40, 0), localRotation = quaternion.Euler(float3(0, 0, 0.5)) }, Arm);
+    var blade = Spawn(Transform { localPosition = float3(2, 0, 0), localRotation = quaternion.Euler(float3(0, 0, 0.3)) }, Body { type = BodyType.Static }, Box { size = float2(4, 0.4) }, Blade);
+    blade.SetParent(arm, false);
+}
+
+[Before(PhysicsStages.Step)]
+system TurnArm(mut Transform transform, Time time, with Arm)
+{
+    if (time.tick < 60) transform.localRotation = transform.localRotation * quaternion.AxisAngle(float3(0, 0, 1), 0.03);
+}
+
+// How many ticks a ray through the blade's far end met the blade there
+singleton Edge { int met; }
+
+[After(PhysicsStages.Step)]
+system Meet(mut Edge edge, Physics physics, World world, with Blade)
+{
+    // The blade's far end, 3.5 meters out from the arm: where the arm's turn has it
+    var place = world.LocalToWorld(this);
+    var end = Math.Transform(place, float3(1.5, 0, 0)).xy;
+    var up = Math.Normalize(place.c1.xy);
+    if (physics.Raycast(end + up, end - up, out RayHit hit) && hit.entity == this) edge.met++;
 }

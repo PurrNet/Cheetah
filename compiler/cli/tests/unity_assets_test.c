@@ -527,7 +527,7 @@ PURR_TEST(unity_physics_components_by_their_rules)
     // A ridge mirrored in x: its chain's points mirrored, in the other order, so its sides stay its sides
     PURR_CHECK(strstr(yard, "        Box2D.Chain { points = [float2(-2, 1), float2(-1, 0), float2(0, 0)], loop = false };\n") != NULL);
     const char *glue = text_of(&s, "Library/Purr/Unity.Box3D.purr");
-    PURR_CHECK(glue && strstr(glue, "    system StartAtTransform(mut Body body, Transform transform, without CharacterController)\n") != NULL
+    PURR_CHECK(glue && strstr(glue, "    system StartAtTransform(mut Body body, Transform transform, World world, without CharacterController)\n") != NULL
                && strstr(glue, "    system PartOfTheBodyAbove(mut Part part, World world)\n") != NULL);
     glue = text_of(&s, "Library/Purr/Unity.Box2D.purr");
     PURR_CHECK(glue && strstr(glue, "    system PartOfTheBodyAbove(mut Part part, World world)\n") != NULL);

@@ -7,6 +7,7 @@
         { "name": "seenAt", "key": "seenAt", "kind": "state", "serialized": true, "shape": 1 }
       ],
       "requires": [],
+      "movesTransform": true,
       "methods": [],
       "commands": [] },
     { "name": "Striker", "class": "Striker", "file": "Striker.cs", "line": 5, "transform": false,
@@ -61,6 +62,7 @@
     { "form": "entity", "type": "Entity", "of": "Fighter" }
   ],
   "enums": [],
+  "movesTransforms": true,
   "classes": [
     { "name": "Support", "class": "Support", "file": "Support.cs", "line": 12, "methods": [{ "purr": "Support_Setup", "method": "Setup", "kind": "on", "line": 15 }], "commands": [] }
   ] }

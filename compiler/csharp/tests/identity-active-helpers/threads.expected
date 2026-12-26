@@ -1,0 +1,2 @@
+Lamp_Glow (per entity): across threads
+Switch_OnTick (per entity): across threads

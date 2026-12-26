@@ -27,8 +27,17 @@ namespace PurrNet.Cheetah.CSharp
         // entity: no ask of Unity's (AskedOfUnity's hook).
         bool HandedTurn(ISymbol symbol, IdentifierNameSyntax name, CachedModel m) =>
             symbol is IParameterSymbol parameter && IsEntityObject(parameter.Type) && parameter.Type.Name == "GameObject"
-            && Up(name) is MemberAccessExpressionSyntax turned && Strip(turned.Expression) == name && IsActiveMember(m.GetSymbolInfo(turned).Symbol)
-            && UnitysCall(parameter) == null;
+            && AskedActive(name, m) && UnitysCall(parameter) == null;
+
+        // Whether what is asked of a value is a turn or whether it is on: `obj.SetActive(false)`, `obj?.SetActive(false)`
+        static bool AskedActive(ExpressionSyntax value, CachedModel m) =>
+            Up(value) switch
+            {
+                MemberAccessExpressionSyntax access when Strip(access.Expression) == value => IsActiveMember(m.GetSymbolInfo(access).Symbol),
+                ConditionalAccessExpressionSyntax maybe when Strip(maybe.Expression) == value && First(maybe.WhenNotNull) is MemberBindingExpressionSyntax binding
+                    => IsActiveMember(m.GetSymbolInfo(binding).Symbol),
+                _ => false,
+            };
 
         SyntaxNode UnitysCall(IParameterSymbol parameter)
         {
@@ -56,6 +65,7 @@ namespace PurrNet.Cheetah.CSharp
         void HandedAgain()
         {
             handedUnitys.Clear();
+            turnsBelow.Clear(); // (Identity.Active.Helpers)
             foreach (var parameter in askedOfUnity.Keys.OfType<IParameterSymbol>().ToList())
                 askedOfUnity.Remove(parameter);
         }
@@ -82,10 +92,11 @@ namespace PurrNet.Cheetah.CSharp
                         continue;
                     if (!(m.GetSymbolInfo(name).Symbol is IMethodSymbol named) || !Same((named.ReducedFrom ?? named).OriginalDefinition, method.OriginalDefinition))
                         continue;
-                    var called = name.Parent is MemberAccessExpressionSyntax access && access.Name == name ? (ExpressionSyntax)access : name;
+                    // `pool.Return(obj)`, `pool?.Return(obj)`, `Return(obj)`
+                    var called = name.Parent is MemberAccessExpressionSyntax access && access.Name == name || name.Parent is MemberBindingExpressionSyntax ? (ExpressionSyntax)name.Parent : name;
                     if (!(called.Parent is InvocationExpressionSyntax call) || call.Expression != called)
                         return name; // the method as a value: what it is handed isn't seen
-                    var given = HandedValue(call, parameter);
+                    var given = HandedValue(call, named, parameter);
                     if (given != null && !IsNull(given) && !IsEntityValue(given, m))
                         return call;
                 }
@@ -176,13 +187,17 @@ namespace PurrNet.Cheetah.CSharp
         };
 
         // The value a call hands the parameter: by its name, or in its place; null where the parameter's default is used.
-        static ExpressionSyntax HandedValue(InvocationExpressionSyntax call, IParameterSymbol parameter)
+        // An extension method called on its first (`obj.Hide()`) is handed what it is called on, and the rest one along.
+        static ExpressionSyntax HandedValue(InvocationExpressionSyntax call, IMethodSymbol called, IParameterSymbol parameter)
         {
+            bool extended = called.ReducedFrom != null;
+            if (extended && parameter.Ordinal == 0)
+                return ReceiverOf(call);
             var arguments = call.ArgumentList.Arguments;
             foreach (var argument in arguments)
                 if (argument.NameColon?.Name.Identifier.ValueText == parameter.Name)
                     return argument.Expression;
-            int at = parameter.Ordinal;
+            int at = extended ? parameter.Ordinal - 1 : parameter.Ordinal;
             return at < arguments.Count && arguments.Take(at + 1).All(a => a.NameColon == null) ? arguments[at].Expression : null;
         }
 

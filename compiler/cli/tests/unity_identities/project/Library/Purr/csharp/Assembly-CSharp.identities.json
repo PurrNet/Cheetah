@@ -6,6 +6,7 @@
         { "name": "kind", "key": "kind", "kind": "state", "serialized": true, "shape": 1 }
       ],
       "requires": ["Health"],
+      "movesTransform": true,
       "methods": [{ "purr": "Game.Enemy_Chase", "method": "Chase", "kind": "simulate", "line": 13 }],
       "commands": [{ "purr": "Game.Enemy_Poison", "method": "Poison", "payload": [2, 0], "line": 20 }, { "purr": "Game.Enemy_Heal", "method": "Heal", "payload": [], "line": 23 }] },
     { "name": "Health", "class": "Health", "file": "Assets/Scripts/Health.cs", "line": 4, "transform": false,
@@ -173,4 +174,5 @@
     { "name": "Game.Wide", "size": 2, "members": ["Near", "Far"], "values": [0, 40000] },
     { "name": "Game.Sides", "flags": true, "members": ["None", "Left", "Right", "Up"], "values": [0, 1, 2, 4] }
   ],
-  "leavesOff": true }
+  "leavesOff": true,
+  "movesTransforms": true }

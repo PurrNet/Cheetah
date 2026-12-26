@@ -1,0 +1,43 @@
+{ "version": 1, "assembly": "Game",
+  "identities": [
+    { "name": "Door", "class": "Door", "file": "Door.cs", "line": 5, "transform": true,
+      "fields": [
+        { "name": "ticks", "key": "ticks", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "shut", "key": "shut", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "open", "key": "open", "kind": "state", "serialized": true, "shape": 1 }
+      ],
+      "requires": [],
+      "movesTransform": true,
+      "methods": [{ "purr": "Door_Swing", "method": "Swing", "kind": "simulate", "line": 11 }, { "purr": "Door_Look", "method": "Look", "kind": "simulate", "line": 19 }],
+      "commands": [] },
+    { "name": "Level", "class": "Level", "file": "Level.cs", "line": 5, "transform": false,
+      "fields": [
+        { "name": "yard", "key": "yard", "kind": "prefab", "serialized": true, "spawned": { "file": "Level.cs", "line": 10 }, "shape": 2 }
+      ],
+      "requires": [],
+      "methods": [{ "purr": "Level_OnEarlySpawned", "method": "OnEarlySpawned", "kind": "on", "line": 10 }],
+      "commands": [] },
+    { "name": "Poker", "class": "Poker", "file": "Poker.cs", "line": 11, "transform": true,
+      "fields": [
+        { "name": "stickObject", "key": "stickObject", "kind": "state", "serialized": true, "shape": 3 },
+        { "name": "pokePosition", "key": "pokePosition", "kind": "state", "serialized": true, "shape": 4 },
+        { "name": "pokeCheck", "key": "pokeCheck", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "ticks", "key": "ticks", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "home", "key": "home", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "poked", "key": "poked", "kind": "state", "serialized": true, "shape": 1 }
+      ],
+      "requires": ["Box2D.ColliderOnly"],
+      "movesTransform": true,
+      "methods": [{ "purr": "Poker_Control", "method": "Control", "kind": "simulate", "line": 20 }, { "purr": "Poker_Look", "method": "Look", "kind": "simulate", "line": 40 }],
+      "commands": [] }
+  ],
+  "shapes": [
+    { "form": "number", "type": "int" },
+    { "form": "bool", "type": "bool" },
+    { "form": "prefab", "type": "Prefab" },
+    { "form": "entity", "type": "Entity" },
+    { "form": "float3", "type": "float3", "cs": "UnityEngine.Vector3" }
+  ],
+  "enums": [],
+  "movesTransforms": true,
+  "movesOthers": true }

@@ -37,6 +37,7 @@
         { "name": "cancelAt", "key": "cancelAt", "kind": "state", "serialized": true, "shape": 0 }
       ],
       "requires": [],
+      "movesTransform": true,
       "methods": [{ "purr": "Bell_OnTick", "method": "OnTick", "kind": "simulate", "line": 13 }, { "purr": "Bell_Ding_Invoke", "method": "Ding", "kind": "on", "line": 11 }],
       "commands": [] },
     { "name": "Dawn", "class": "Dawn", "file": "Dawn.cs", "line": 9, "transform": false,
@@ -66,6 +67,7 @@
     { "form": "number", "type": "float" }
   ],
   "enums": [],
+  "movesTransforms": true,
   "classes": [
     { "name": "Support", "class": "Support", "file": "Support.cs", "line": 13, "methods": [{ "purr": "Support_Setup", "method": "Setup", "kind": "on", "line": 16 }], "commands": [] }
   ] }

@@ -74,7 +74,7 @@ namespace PurrNet.Cheetah.CSharp
             said += "." + UnityAnimatorWords(node, m); // Unity's Animator: the wrap is for one only shown, and the match's is PurrAnimator (Unity.Animator)
             if (!f.Entry && Callers(f) is string callers)
                 said += $" `{f.Method.Name}` is simulated code because {callers}." + HelperWords(f.Method, set);
-            return said;
+            return said + TurnedFieldWords(node, m); // (Identity.Active.Helpers)
         }
 
         // What PCS0548 says of the helper a line is in, where the whole method may be this machine's: the mark makes each call

@@ -1,0 +1,126 @@
+settings
+{
+    title = "Colliders moved by their objects in 2D, run";
+    tickRate = 50;
+    maxPlayers = 1;
+}
+
+component Door
+{
+    int ticks;
+    bool shut;
+    bool open;
+}
+
+[Tick]
+system Door_Swing(mut Transform transform, mut Door door)
+{
+    door.ticks += 1;
+    if (door.ticks == 5) transform.localRotation = quaternion.Euler(float3(0, 0, 90) * 0.017453292);
+    if (door.ticks == 10) transform.localRotation = quaternion.identity;
+}
+
+[After(Door_Swing)]
+[Tick]
+system Door_Look(Transform transform, mut Door door, Box2D.Physics physics2D)
+{
+    door.shut = UnityOverlapPoint2D(physics2D, (transform.position + float3(2, 0, 0)).xy, -5) != default;
+    door.open = UnityOverlapPoint2D(physics2D, (transform.position + float3(0, 2, 0)).xy, -5) != default;
+}
+
+component Level
+{
+    Prefab yard;
+}
+
+event(EarlySpawned) Level_OnEarlySpawned(Level level)
+{
+    Spawn(level.yard);
+}
+
+scene Main { }
+
+component Poker
+{
+    Entity stickObject;
+    float3 pokePosition;
+    bool pokeCheck;
+    int ticks;
+    bool home;
+    bool poked;
+}
+
+[Tick]
+system Poker_Control(mut Transform transform, mut Poker poker, mut World world)
+{
+    poker.ticks += 1;
+    if (poker.ticks == 5 || poker.ticks == 10)
+    {
+        poker.pokeCheck = !poker.pokeCheck;
+        Poker_ApplyPoke();
+    }
+    if (poker.ticks == 15 && (world.Has<Box2D.Body>(this) && !world.Has<Box2D.ColliderOnly>(this))) transform.position += float3(1, 0, 0) * 20;
+}
+
+[After(Poker_Control)]
+[Tick]
+system Poker_Look(Transform transform, mut Poker poker)
+{
+    poker.home = Poker_Meets(transform.position);
+    poker.poked = Poker_Meets(transform.position + poker.pokePosition);
+}
+
+void Poker_ApplyPoke() given (Poker poker, mut World world)
+{
+    world.Edit<Transform>(poker.stickObject, stickObjectTransform)
+    {
+        if (poker.pokeCheck) stickObjectTransform.localPosition = poker.pokePosition;
+        else stickObjectTransform.localPosition = float3(0, 0, 0);
+    }
+}
+
+bool Poker_Meets(float3 at) given (Box2D.Physics physics2D)
+{
+    return UnityOverlapPoint2D(physics2D, at.xy, -5) != default;
+}
+
+// The first of what an overlap found, or none.
+Entity UnityFirst2D(List<Entity> found)
+{
+    if (found.count == 0) return default;
+    return found[0];
+}
+
+// Unity's Physics2D.OverlapPoint: the first of them.
+Entity UnityOverlapPoint2D(Box2D.Physics physics, float2 point, int layers)
+{
+    return UnityFirst2D(UnityOverlapPointAll2D(physics, point, layers));
+}
+
+// Unity's Physics2D.OverlapPointAll: the entities of the colliders a point is in, or on (a child collider's own).
+List<Entity> UnityOverlapPointAll2D(Box2D.Physics physics, float2 point, int layers)
+{
+    physics.OverlapPointParts(point, out var found, true, UnityQueryFilter2D(layers));
+    return found;
+}
+
+// Unity's layers as the package's filter: a collider is met where its layer's bit is in the mask, which has no bit
+// past Unity's 32 (a one-way platform's category has one).
+Box2D.QueryFilter UnityQueryFilter2D(int layers)
+{
+    return Box2D.QueryFilter { category = -1, mask = long(layers) & 0xFFFFFFFFL };
+}
+
+// Unity's RaycastHit2D: the entity of the body met (`transform`), that of its collider (`collider`: a part's,
+// or the body's own), where, the surface there, where the cast's middle was, how far it went, and how much of
+// the way that was.
+struct UnityRaycastHit2D
+{
+    Entity entity;
+    Entity part;
+    float2 point;
+    float2 normal;
+    float2 centroid;
+    float distance;
+    float fraction;
+}

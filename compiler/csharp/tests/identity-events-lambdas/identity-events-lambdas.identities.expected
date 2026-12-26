@@ -23,6 +23,7 @@
         { "name": "losses", "key": "losses", "kind": "state", "serialized": true, "shape": 0 }
       ],
       "requires": [],
+      "movesTransform": true,
       "methods": [{ "purr": "TurnManager_OnSpawned", "method": "OnSpawned", "kind": "on", "line": 18 }, { "purr": "TurnManager_OnLost", "method": "OnLost", "kind": "on", "line": 47 }],
       "commands": [],
       "statics": { "singleton": "TurnManagerStatics", "fields": [{ "name": "order", "key": "order", "kind": "state", "shape": 0 }, { "name": "defeats", "key": "defeats", "kind": "state", "shape": 0 }] } }
@@ -35,6 +36,7 @@
   "enums": [
     { "name": "Phase", "members": ["Setup", "PlayerTurn", "Defeat"], "values": [0, 1, 2] }
   ],
+  "movesTransforms": true,
   "clipEvents": [
     { "function": "Lost", "type": "Lost", "float": null, "int": null, "string": null }
   ],

@@ -1,0 +1,21 @@
+// Where a Poker and a Door are, for this folder's C# to be compiled with. The yard the test runs is the bake's, of a
+// Unity prefab (compiler/tests/e2e/identity_moved_run_yard.tprefab).
+prefab Yard
+{
+    entity Player
+    {
+        offered Transform;
+        Poker;
+        Box3D.Body;
+    }
+    entity Door
+    {
+        offered Transform;
+        Door;
+    }
+}
+
+prefab Start
+{
+    Level { yard = Yard };
+}

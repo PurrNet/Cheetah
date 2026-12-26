@@ -14,6 +14,7 @@
         { "name": "same", "key": "same", "kind": "state", "serialized": true, "shape": 4 }
       ],
       "requires": [],
+      "movesTransform": true,
       "children": true,
       "methods": [{ "purr": "Rack_Counts", "method": "Counts", "kind": "simulate", "line": 15 }, { "purr": "Rack_Walks", "method": "Walks", "kind": "simulate", "line": 31 }, { "purr": "Rack_Others", "method": "Others", "kind": "simulate", "line": 46 }, { "purr": "Rack_Counted", "method": "Counted", "kind": "simulate", "line": 55 }, { "purr": "Rack_Left", "method": "Left", "kind": "simulate", "line": 78 }, { "purr": "Rack_Clears", "method": "Clears", "kind": "simulate", "line": 106 }, { "purr": "Rack_Moves", "method": "Moves", "kind": "simulate", "line": 117 }, { "purr": "Rack_Starts", "method": "Starts", "kind": "simulate", "line": 133 }, { "purr": "Rack_Calls", "method": "Calls", "kind": "simulate", "line": 140 }],
       "commands": [] },
@@ -34,6 +35,7 @@
   ],
   "enums": [],
   "childrenOfAny": true,
+  "movesTransforms": true,
   "classes": [
     { "name": "Game", "class": "Game", "file": "Game.cs", "line": 14, "methods": [{ "purr": "Game_Setup", "method": "Setup", "kind": "on", "line": 17 }], "commands": [] }
   ] }

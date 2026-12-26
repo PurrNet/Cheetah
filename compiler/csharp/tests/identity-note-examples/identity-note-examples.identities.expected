@@ -11,6 +11,7 @@
         { "name": "radius", "key": "radius", "kind": "state", "serialized": true, "shape": 1, "default": "20" }
       ],
       "requires": [],
+      "movesTransform": true,
       "methods": [{ "purr": "Body_Move", "method": "Move", "kind": "simulate", "line": 12 }],
       "commands": [] },
     { "name": "Chaser", "class": "Chaser", "file": "Chaser.cs", "line": 5, "transform": true,
@@ -19,6 +20,7 @@
         { "name": "speed", "key": "speed", "kind": "state", "serialized": true, "shape": 1 }
       ],
       "requires": [],
+      "movesTransform": true,
       "methods": [{ "purr": "Chaser_Chase", "method": "Chase", "kind": "simulate", "line": 12 }],
       "commands": [] },
     { "name": "Clickable", "class": "Clickable", "file": "Clickable.cs", "line": 6, "transform": false,
@@ -61,6 +63,7 @@
     { "form": "entity", "type": "Entity", "of": "Health" }
   ],
   "enums": [],
+  "movesTransforms": true,
   "clipEvents": [
     { "function": "Hit", "type": "Hit", "float": null, "int": "damage", "string": null }
   ],

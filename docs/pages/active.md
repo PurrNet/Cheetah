@@ -101,6 +101,41 @@ of one), and on a `GameObject` field that the simulation keeps as an object of t
 that it compares, sets or passes on; see below). `SetActive(true)` puts the object back as it was left: every field as
 it is.
 
+The line can be in any method your simulated code calls: one of the script's own, one of another simulated object's, or a
+static helper or extension method:
+
+```csharp unity
+public static class Turns
+{
+    public static void Hide(this GameObject obj) => obj.SetActive(false);
+}
+```
+
+Called from a simulated method, both of these turn the lamp for every machine:
+
+```csharp unity
+public class Fuse : SimulatedIdentity
+{
+    public Lamp lamp;
+    public int ticks;
+
+    [Simulate]
+    void OnTick()
+    {
+        ticks += 1;
+        if (ticks == 30) lamp.gameObject.Hide();
+        if (ticks == 60) Relight();
+    }
+
+    void Relight() => lamp.gameObject.SetActive(true);
+}
+```
+
+Name the object by its simulated class (`public Lamp lamp;`), in a field and as a helper's parameter. A `GameObject` field
+that no other simulated line uses is taken for one of Unity's own (PCS0548: see "Unity's own objects"), and a parameter
+that can be any `Component` or `MonoBehaviour` is refused (PCS0510). So is a helper that also uses what only Unity has,
+such as a `Renderer`: put that in a method of its own and call it in a `View`.
+
 While an object is off:
 
 - its `[Simulate]` and `[View]` methods don't run;
@@ -172,7 +207,7 @@ public class Switch : SimulatedIdentity
 
 While a script is off:
 
-- its `[Simulate]` methods don't run (its `[View]` methods still do: see below); its object's other scripts go on;
+- its `[Simulate]` and `[View]` methods don't run; its object's other scripts go on;
 - turning it off sends it `Disabled`, and on again `Enabled`;
 - its coroutines and its `Invoke`s go on, its `[On<T>]` messages and commands still reach it, and other objects still
   read its fields and call its methods, as in Unity;
@@ -332,7 +367,8 @@ each list (`pool.Zip(shots, (o, s) => o.activeSelf && s != null)`).
   later in the same tick still runs for it. From the next tick it is off everywhere.
 - **`SetActive` is a statement of its own** (`x.SetActive(false);`), not part of a longer expression.
 - **Not in a `[View]` method**: a view shows the match and changes nothing of it, and an object turned off is off on
-  every machine. Turn it off in a `[Simulate]` method, an `[On<T>]` method or a `[Command]`. The same goes for `enabled`.
+  every machine. Turn it off in a `[Simulate]` method, an `[On<T>]` method or a `[Command]`. The same goes for `enabled`,
+  and for a method the view calls that turns one.
 - **A script turned off is turned at the end of the tick too**: `enabled` reads `true` for the rest of that tick.
 - **A `Spawned` already on its way still comes**: an object turned off, or a script disabled, in the tick it was made
   still gets its `Spawned` (and a script that disables itself as it hears `EarlySpawned` gets `Enabled` and `Spawned`

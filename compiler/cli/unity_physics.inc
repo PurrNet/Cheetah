@@ -132,6 +132,9 @@ static int physics_kind_of(const yaml_document *d)
 
 static void animator_bone(emitter *e, const node *n, const owned *o, physics_kind kind, const node *body, int depth,
                           const char *others); // (unity_animators.inc)
+typedef struct physics_placed physics_placed;
+static void part_at(emitter *e, const node *n, const node *body, const char *shape, const physics_placed *placed, int depth); // (unity_moved.inc)
+static void body_left_at(emitter *e, const node *n, const char *package, int depth);
 
 // Where `component` is among its GameObject's in the Inspector (the document's m_Component), or -1
 static int physics_place(const yaml_document *game_object, const int64_t component)
@@ -537,9 +540,9 @@ static double physics_clean(const double v)
 
 // A collider as its body has it: `offset`, its center in the body's frame (the body's object's position and rotation,
 // as a Rigidbody's are), and `q`, its turn there, the body's own conjugate times the collider's object's
-typedef struct physics_placed {
+struct physics_placed {
     double offset[3], q[4];
-} physics_placed;
+};
 
 static physics_placed physics_place_on(const node *n, const owned *o, const node *body)
 {
@@ -791,7 +794,9 @@ static bool physics_hears(const node *n, const unsigned touches)
 }
 
 // The package's glue as the game has it: `glue` (its own, with what the time scale adds), and its "partsSource" where
-// a part of that package's hears touches (physics_hears). A game with none has the glue it always had, byte for byte
+// a part of that package's hears touches (physics_hears), its "movedSource" where the code moves objects by their
+// Transforms, and its "partsMovedSource" where one is a collider's under a body (unity_moved.inc). A game with none has
+// the glue it always had, byte for byte
 static char *parts_glue(const project *p, const unity_glue *g, char *glue)
 {
     if (!g->package) return glue;
@@ -800,9 +805,11 @@ static char *parts_glue(const project *p, const unity_glue *g, char *glue)
     const bool three = strcmp(lower, "box3d") == 0;
     const char *hears = (three ? p->parts_hear_3d : strcmp(lower, "box2d") == 0 && p->parts_hear_2d) ? g->parts : NULL;
     const char *switched = three && p->parts_switch_3d ? g->switched : NULL;
-    if (!hears && !switched) return glue;
+    const char *moved = moves_transforms ? g->moved : NULL;
+    const char *parts_moved = (three ? p->parts_moved_3d : strcmp(lower, "box2d") == 0 && p->parts_moved_2d) ? g->parts_moved : NULL;
+    if (!hears && !switched && !moved && !parts_moved) return glue;
     text t = {0};
-    putf(&t, "%s%s%s", glue, hears ? hears : "", switched ? switched : "");
+    putf(&t, "%s%s%s%s%s", glue, hears ? hears : "", switched ? switched : "", moved ? moved : "", parts_moved ? parts_moved : "");
     free(glue);
     return t.s;
 }
@@ -1163,6 +1170,7 @@ static void physics_shape(emitter *e, const node *n, const owned *o, const physi
     if (values.n) putf(&e->out, "Box3D.%s { %s };\n", shape, values.s);
     else putf(&e->out, "Box3D.%s;\n", shape);
     free(values.s);
+    part_at(e, n, body, shape, &placed, depth); // Where it is on its own object, which code may move (unity_moved.inc)
 }
 
 // What the objects from `n` down have that the simulation can't carry yet, said of each (physics_unsaid): every
@@ -1594,6 +1602,7 @@ static void physics_write(emitter *e, node *n, const int depth)
         }
         indent(&e->out, depth);
         putf(&e->out, "Box3D.Body { %s };\n", values.s);
+        body_left_at(e, n, "Box3D", depth); // Under another's object, which code may move (unity_moved.inc)
         active_body(e, n, depth, "Box3D"); // Out of the physics where its object is off (unity_active.inc)
         // Its Constraints as the package's locks, an axis a bit (RigidbodyConstraints: FreezePositionX is 2 up to
         // FreezeRotationZ's 64). Box3D locks the world's axes, as Unity's position constraints are. A body whose class's

@@ -43,6 +43,7 @@
         { "name": "born", "key": "born", "kind": "state", "serialized": false, "shape": 0 }
       ],
       "requires": [],
+      "movesTransform": true,
       "methods": [{ "purr": "Mover_Move", "method": "Move", "kind": "simulate", "line": 14 }, { "purr": "Mover_Turn", "method": "Turn", "kind": "simulate", "line": 18 }, { "purr": "Mover_Settle", "method": "Settle", "kind": "simulate", "line": 28 }, { "purr": "Mover_Wrap", "method": "Wrap", "kind": "simulate", "line": 47 }, { "purr": "Mover_Grow", "method": "Grow", "kind": "simulate", "line": 56 }, { "purr": "Mover_Old", "method": "Old", "kind": "simulate", "line": 68 }],
       "commands": [] },
     { "name": "Spawner", "class": "Spawner", "file": "Spawner.cs", "line": 5, "transform": false,
@@ -60,6 +61,7 @@
   ],
   "enums": [],
   "scalesSet": true,
+  "movesTransforms": true,
   "clipEvents": [
     { "function": "Emptied", "type": "Emptied", "float": null, "int": null, "string": null }
   ],

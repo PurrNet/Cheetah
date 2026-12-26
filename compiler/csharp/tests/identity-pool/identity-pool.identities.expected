@@ -52,4 +52,6 @@
   "enums": [],
   "active": true,
   "enabling": true,
-  "settles": true }
+  "settles": true,
+  "movesTransforms": true,
+  "movesOthers": true }

@@ -37,6 +37,7 @@
         { "name": "atFreeVelocity", "key": "atFreeVelocity", "kind": "state", "serialized": true, "shape": 2 }
       ],
       "requires": [],
+      "movesTransform": true,
       "methods": [{ "purr": "Follower_Ease", "method": "Ease", "kind": "simulate", "line": 24 }, { "purr": "Follower_Turn", "method": "Turn", "kind": "simulate", "line": 35 }, { "purr": "Follower_Glide", "method": "Glide", "kind": "simulate", "line": 43 }, { "purr": "Follower_Settle", "method": "Settle", "kind": "simulate", "line": 55 }],
       "commands": [] },
     { "name": "Mark", "class": "Mark", "file": "Mark.cs", "line": 5, "transform": false,
@@ -80,6 +81,7 @@
         { "name": "tilt", "key": "tilt", "kind": "state", "serialized": true, "shape": 0 }
       ],
       "requires": [],
+      "movesTransform": true,
       "methods": [{ "purr": "Turret_Reads", "method": "Reads", "kind": "simulate", "line": 15 }, { "purr": "Turret_Sets", "method": "Sets", "kind": "simulate", "line": 26 }],
       "commands": [] }
   ],
@@ -94,6 +96,7 @@
     { "form": "quaternion", "type": "quaternion", "cs": "UnityEngine.Quaternion" }
   ],
   "enums": [],
+  "movesTransforms": true,
   "classes": [
     { "name": "Support", "class": "Support", "file": "Support.cs", "line": 12, "methods": [{ "purr": "Support_Setup", "method": "Setup", "kind": "on", "line": 15 }], "commands": [] }
   ] }

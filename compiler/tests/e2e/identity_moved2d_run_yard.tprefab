@@ -1,0 +1,54 @@
+// What the build writes of the Yard: compiler/cli/tests/unity_moved_test.c holds this file to it, and writes it
+// with PURR_UNITY_EXPECTED_UPDATE set.
+// From Assets/Yard.prefab, as Purr's package for Unity writes it (PurrEntity)
+
+prefab Yard
+{
+    offered Transform { localPosition = float3(0, 0, 0), localRotation = quaternion(0, 0, 0, 1), localScale = float3(1, 1, 1) };
+    entity Player // Player
+    {
+        offered Transform { localPosition = float3(0, 0, 0), localRotation = quaternion(0, 0, 0, 1), localScale = float3(1, 1, 1) };
+        Poker { stickObject = Player.Stick, pokePosition = float3(0, 3, 0), pokeCheck = false };
+        Box2D.Body { gravityScale = 0, angularDamping = 0.05 };
+        Box2D.LeftAt;
+        entity Stick // Stick
+        {
+            offered Transform { localPosition = float3(0, 0, 0), localRotation = quaternion(0, 0, 0, 1), localScale = float3(1, 1, 1) };
+            Box2D.Part;
+            Box2D.Polygon { points = [float2(0.25, -0.25), float2(0.25, 0.25), float2(-0.25, 0.25), float2(-0.25, -0.25)], density = 4, friction = 0.4 };
+            Box2D.PolygonAt { points = [float2(0.25, -0.25), float2(0.25, 0.25), float2(-0.25, 0.25), float2(-0.25, -0.25)] };
+        }
+    }
+    entity Frame // Frame
+    {
+        offered Transform { localPosition = float3(0, 40, 0), localRotation = quaternion(0, 0, 0, 1), localScale = float3(1, 1, 1) };
+        Box2D.Body { gravityScale = 0, angularDamping = 0.05 };
+        Box2D.LeftAt;
+        entity Door // Door
+        {
+            offered Transform { localPosition = float3(0, 0, 0), localRotation = quaternion(0, 0, 0, 1), localScale = float3(1, 1, 1) };
+            Door;
+            entity Panel // Panel
+            {
+                offered Transform { localPosition = float3(2, 0, 0), localRotation = quaternion(0, 0, 0, 1), localScale = float3(1, 1, 1) };
+                Box2D.Part;
+                Box2D.Polygon { points = [float2(2.5, -0.200000003), float2(2.5, 0.200000003), float2(1.5, 0.200000003), float2(1.5, -0.200000003)], density = 1.41289742, friction = 0.4 };
+                Box2D.PolygonAt { points = [float2(0.5, -0.200000003), float2(0.5, 0.200000003), float2(-0.5, 0.200000003), float2(-0.5, -0.200000003)] };
+                Box2D.Circle { radius = 0.25, offset = float2(2.5, 0), density = 1.41289742, friction = 0.4 };
+                Box2D.CircleAt { center = float2(0.5, 0) };
+            }
+            entity Handle // Handle
+            {
+                offered Transform { localPosition = float3(1, 0, 0), localRotation = quaternion(0, 0, 0, 1), localScale = float3(1, 1, 1) };
+                Box2D.Part;
+                Box2D.Capsule { a = float2(1, -0.200000003), b = float2(1, 0.200000003), radius = 0.1, density = 1.41289742, friction = 0.4 };
+                Box2D.CapsuleAt { a = float2(0, -0.200000003), b = float2(0, 0.200000003) };
+            }
+        }
+    }
+}
+
+prefab Start
+{
+    Level { yard = Yard };
+}

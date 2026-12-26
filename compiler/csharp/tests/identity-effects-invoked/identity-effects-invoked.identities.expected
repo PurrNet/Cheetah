@@ -7,6 +7,7 @@
         { "name": "blasts", "key": "blasts", "kind": "state", "serialized": true, "shape": 0 }
       ],
       "requires": [],
+      "movesTransform": true,
       "methods": [{ "purr": "Mine_Arm", "method": "Arm", "kind": "simulate", "line": 17 }, { "purr": "Mine_Blow_Invoke", "method": "Blow", "kind": "on", "line": 25 }],
       "commands": [],
       "shown": [
@@ -18,6 +19,7 @@
   ],
   "enums": [],
   "scalesSet": true,
+  "movesTransforms": true,
   "classes": [
     { "name": "Support", "class": "Support", "file": "Support.cs", "line": 10, "methods": [{ "purr": "Support_Setup", "method": "Setup", "kind": "on", "line": 13 }], "commands": [] }
   ] }

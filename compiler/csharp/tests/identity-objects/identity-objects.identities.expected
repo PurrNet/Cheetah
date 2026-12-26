@@ -32,6 +32,8 @@
     { "form": "bool", "type": "bool" }
   ],
   "enums": [],
+  "movesTransforms": true,
+  "movesOthers": true,
   "classes": [
     { "name": "Game", "class": "Game", "file": "Game.cs", "line": 12, "methods": [{ "purr": "Game_Setup", "method": "Setup", "kind": "on", "line": 15 }], "commands": [] }
   ] }

@@ -960,7 +960,14 @@ namespace PurrNet.Cheetah.CSharp
             // said once its local's readers are known (ShownLocalUses): a line of the simulation's that reads it is
             // given what Unity answered, which a View can't mend either
             if (!line.Refused && !IsRaise(node, m) && line.Declares.Count == 0 && !f.Deciding)
-                Refuse(line, node, "PCS0548", Apart(f, line));
+            {
+                // A call that turns a simulated object is no View's: what keeps its method out of the simulation
+                // (Identity.Active.Helpers)
+                if (TurnedApart(node, m, out var turning) is string kept)
+                    Refuse(line, turning, "PCS0510", kept);
+                else
+                    Refuse(line, node, "PCS0548", Apart(f, line));
+            }
             if (!line.Refused)
                 Values(f, line);
             if (!line.Refused)

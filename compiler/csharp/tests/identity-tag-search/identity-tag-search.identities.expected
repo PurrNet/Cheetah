@@ -6,6 +6,7 @@
         { "name": "walked", "key": "walked", "kind": "state", "serialized": true, "shape": 1 }
       ],
       "requires": [],
+      "movesTransform": true,
       "methods": [{ "purr": "Creep_OnEarlySpawned", "method": "OnEarlySpawned", "kind": "on", "line": 12 }, { "purr": "Creep_OnTick", "method": "OnTick", "kind": "simulate", "line": 17 }],
       "commands": [] },
     { "name": "Turret", "class": "Turret", "file": "Turret.cs", "line": 7, "transform": true,
@@ -38,6 +39,7 @@
     { "tag": "Boss", "component": "UnityEngine.Tags.Boss", "name": "Boss", "set": true },
     { "tag": "Enemy", "component": "UnityEngine.Tags.Enemy", "name": "Enemy", "set": true }
   ],
+  "movesTransforms": true,
   "tag_fields": [
     { "class": "Creep", "field": "kind", "functions": "UnityEngine.TagFields.Creep.kind", "declared": "Enemy", "assigned": ["Boss"], "reads": ["set"], "number": true },
     { "class": "Turret", "field": "enemyTag", "functions": "UnityEngine.TagFields.Turret.enemyTag", "declared": "Enemy", "assigned": ["Boss", "Enemy"], "reads": [], "number": true, "searched": ["Boss", "Enemy"] }

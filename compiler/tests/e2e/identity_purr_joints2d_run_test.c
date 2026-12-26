@@ -275,7 +275,7 @@ PURR_TEST(identity_purr_joints2d_run_a_world_weld_on_a_prefab_spawned_turned_hol
 
 // The world's hash after 200 ticks of every rig, the welds broken by force and by torque and turned off among them: the
 // same run twice, and the bits pinned (crossplatform: native here; web wasn't run by the piece that pinned it)
-#define JOINTS2D_HASH UINT64_C(0xaebc1991bcdbd9c5)
+#define JOINTS2D_HASH UINT64_C(0x086245d9391f78cc)
 PURR_TEST(identity_purr_joints2d_run_the_world_with_breaking_joints_hashes_the_same)
 {
     uint64_t hashes[2];

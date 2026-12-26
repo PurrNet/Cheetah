@@ -1,0 +1,182 @@
+// A Unity project's game whose code moves and turns objects with physics on them by their Transforms: built with what the
+// package's unity.json adds to one ("source"), and to one whose code does so ("movedSource", "partsMovedSource"), with
+// the components as purr unity bakes them (packages/test/unity_moved_test.c).
+
+using Box3D;
+
+scene Main { }
+
+component Top { } // What a baked scene's objects are under: an entity with no Transform
+
+// What the checks found: the furthest a shape was from where its object is in any tick, and in how many
+singleton Seen
+{
+    float shapeOff;
+    float turnOff;
+    int shapes;
+    int wrote; // Ticks a shape nothing moved was another than it was made
+}
+
+// Long thin boxes (4, 1, 0.4), each its own case
+component Dyn { }    // A Rigidbody moved and turned by its Transform
+component Kin { }    // ...a kinematic one
+component Turner { } // ...a kinematic one only turned
+component Late { }   // ...moved after the step, as a method that only writes its Transform is
+component Both { }   // ...whose body code puts elsewhere in the same tick
+component Rest { }   // ...asleep on the floor
+component Cart { }   // An object that goes and turns every tick
+component Nested { } // A Rigidbody under it, moved by its own Transform once, after the step
+component Child { }  // ...and one that isn't
+
+component Player { } // A Rigidbody that goes and turns, twice the size
+component Pivot { }  // An object under it, turned and three times the size
+component Hand { }   // ...and under that, one with a collider of each kind and a second box
+component Still { }  // A collider of the player's nothing moves
+
+event(EarlySpawned) Build(with Main)
+{
+    var top = Spawn(Top);
+    Box long = Box { size = float3(4, 1, 0.4) };
+    Spawn(Transform { localPosition = float3(0, -0.5, 0) }, Body { type = BodyType.Static }, Box { size = float3(600, 1, 20) });
+    var dyn = Spawn(Transform { localPosition = float3(0, 5, 0) }, Body { gravityScale = 0, velocity = float3(1, 0, 0) }, long, Dyn);
+    dyn.SetParent(top, false);
+    var kin = Spawn(Transform { localPosition = float3(20, 5, 0) }, Body { type = BodyType.Kinematic }, long, Kin);
+    kin.SetParent(top, false);
+    Spawn(Transform { localPosition = float3(40, 5, 0) }, Body { type = BodyType.Kinematic }, long, Turner);
+    var late = Spawn(Transform { localPosition = float3(60, 5, 0) }, Body { type = BodyType.Kinematic }, long, Late);
+    late.SetParent(top, false);
+    var both = Spawn(Transform { localPosition = float3(80, 5, 0) }, Body { type = BodyType.Kinematic }, long, Both);
+    both.SetParent(top, false);
+    Spawn(Transform { localPosition = float3(100, 0.5, 0) }, Body, long, Rest);
+    quaternion tilt = quaternion.Euler(float3(0.2, 0.7, 0));
+    var cart = Spawn(Transform { localPosition = float3(120, 5, 0), localRotation = tilt, localScale = float3(2, 2, 2) }, Cart);
+    var nested = Spawn(Transform { localPosition = float3(0, 3, 0) }, Body { type = BodyType.Kinematic }, long, Nested, LeftAt);
+    cart.SetParent(top, false);
+    nested.SetParent(cart, false);
+    var child = Spawn(Transform { localPosition = float3(5, 3, 0) }, Body { type = BodyType.Kinematic }, long, Child, LeftAt);
+    child.SetParent(cart, false);
+
+    var player = Spawn(Transform { localPosition = float3(160, 5, 0), localRotation = tilt, localScale = float3(2, 2, 2) },
+                       Body { gravityScale = 0, velocity = float3(1, 0, 0.5), angularVelocity = float3(0.5, 2, 0) }, Player);
+    player.SetParent(top, false);
+    var pivot = Spawn(Transform { localPosition = float3(1, 0, 0), localRotation = quaternion.Euler(float3(0, 0, 0.5)), localScale = float3(3, 3, 3) }, Pivot);
+    pivot.SetParent(player, false);
+    // Where the bake has them on the body: the hand's center out along the pivot, the shapes at theirs on the hand
+    quaternion turn = quaternion.Euler(float3(0, 0, 0.5));
+    float3 at = 2 * (float3(1, 0, 0) + Math.Rotate(turn, 3 * float3(1, 0, 0)));
+    float3 center = at + Math.Rotate(turn, 6 * float3(0.1, 0.2, 0.3));
+    quaternion lying = quaternion.Euler(float3(1.5707964, 0, 0));
+    var hand = Spawn(Transform { localPosition = float3(1, 0, 0) }, Part,
+        Box { size = float3(1, 0.5, 0.5), offset = center, rotation = turn }, BoxAt { center = float3(0.1, 0.2, 0.3) },
+        Sphere { offset = at }, SphereAt,
+        Capsule { offset = center, rotation = Math.Mul(turn, lying) }, CapsuleAt { center = float3(0.1, 0.2, 0.3), axis = lying },
+        HullCollider { vertices = [float3(0, 0, 0), float3(1, 0, 0), float3(0, 1, 0), float3(0, 0, 1)], offset = at, rotation = turn },
+        HullAt { at = float3(1, 0, 0) + Math.Rotate(turn, float3(3, 0, 0)), turn = turn }, Hand);
+    hand.SetParent(pivot, false);
+    var second = Spawn(Transform, Part, Box { offset = at, rotation = turn }, BoxAt);
+    second.SetParent(hand, false);
+    var still = Spawn(Transform { localPosition = float3(0, 1, 0), localRotation = turn }, Part, Box { offset = float3(0, 2, 0), rotation = turn }, BoxAt, Still);
+    still.SetParent(player, false);
+}
+
+void Go(mut Transform t)
+{
+    t.position = t.position + float3(0, 10, 0);
+    t.localRotation = quaternion.Euler(float3(0, 1.5707964, 0));
+}
+
+[Before(PhysicsStages.Step)] system MoveDyn(mut Transform t, Time time, with Dyn) { if (time.tick == 30) Go(t); }
+[Before(PhysicsStages.Step)] system MoveKin(mut Transform t, Time time, with Kin) { if (time.tick == 30) Go(t); }
+[Before(PhysicsStages.Step)] system TurnTurner(mut Transform t, Time time, with Turner) { if (time.tick == 30) t.localRotation = quaternion.Euler(float3(0, 1.5707964, 0)); }
+[After(PhysicsStages.Step)] system MoveLate(mut Transform t, Time time, with Late) { if (time.tick == 30) Go(t); }
+[Before(PhysicsStages.Step)] system MoveBoth(mut Transform t, mut Body body, Time time, with Both)
+{
+    if (time.tick != 30) return;
+    Go(t);
+    body.position = float3(80, 7, 0);
+}
+[Before(PhysicsStages.Step)] system MoveRest(mut Transform t, Time time, with Rest) { if (time.tick == 200) t.position = t.position + float3(0, 3, 0); }
+[After(PhysicsStages.Step)] system MoveCart(mut Transform t, with Cart)
+{
+    t.localPosition = t.localPosition + float3(0.02, 0, 0);
+    t.localRotation = t.localRotation * quaternion.AxisAngle(float3(0, 1, 0), 0.01);
+}
+[After(PhysicsStages.Step)] system MoveNested(mut Transform t, Time time, with Nested) { if (time.tick == 30) t.position = float3(120, 30, 0); }
+
+// The hand goes out and turns from tick 30 on, a little each tick, and back where it was at tick 60; its pivot turns and
+// grows from tick 90 to 100
+[Before(PhysicsStages.Step)] system Poke(mut Transform t, Time time, with Hand)
+{
+    if (time.tick >= 30 && time.tick < 60)
+    {
+        t.localPosition = float3(1 + 0.05 * (time.tick - 29), 0, 0);
+        t.localRotation = quaternion.Euler(float3(0, 0.05 * (time.tick - 29), 0));
+    }
+    if (time.tick == 60)
+    {
+        t.localPosition = float3(1, 0, 0);
+        t.localRotation = quaternion.identity;
+    }
+}
+[Before(PhysicsStages.Step)] system Swing(mut Transform t, Time time, with Pivot)
+{
+    if (time.tick >= 90 && time.tick < 100) t.localRotation = t.localRotation * quaternion.AxisAngle(float3(0, 1, 0), 0.1);
+}
+
+void See(mut Seen seen, float3 at, float3 should, quaternion turn, quaternion shouldTurn)
+{
+    seen.shapes++;
+    seen.shapeOff = Math.Max(seen.shapeOff, Math.Length(at - should));
+    seen.turnOff = Math.Max(seen.turnOff, 1 - Math.Abs(Math.Dot(turn.value, shouldTurn.value)));
+}
+
+quaternion TurnOf(float4x4 place) { return quaternion.LookRotation(place.c2.xyz, place.c1.xyz); }
+
+// Each shape is where its object's Transform has it once the step is done, wherever the player went and turned
+[After(PhysicsStages.Step)] system SeeBox(Box shape, BoxAt on, Part part, World world, mut Seen seen)
+{
+    if (!world.TryGet<Body>(part.of, out var body) || body.id == 0) return;
+    var place = world.LocalToWorld(this);
+    See(seen, body.position + Math.Rotate(body.rotation, shape.offset), Math.Transform(place, on.center), Math.Mul(body.rotation, shape.rotation), Math.Mul(TurnOf(place), on.axis));
+}
+[After(PhysicsStages.Step)] system SeeSphere(Sphere shape, SphereAt on, Part part, World world, mut Seen seen)
+{
+    if (!world.TryGet<Body>(part.of, out var body) || body.id == 0) return;
+    See(seen, body.position + Math.Rotate(body.rotation, shape.offset), Math.Transform(world.LocalToWorld(this), on.center), quaternion.identity, quaternion.identity);
+}
+[After(PhysicsStages.Step)] system SeeCapsule(Capsule shape, CapsuleAt on, Part part, World world, mut Seen seen)
+{
+    if (!world.TryGet<Body>(part.of, out var body) || body.id == 0) return;
+    var place = world.LocalToWorld(this);
+    See(seen, body.position + Math.Rotate(body.rotation, shape.offset), Math.Transform(place, on.center), Math.Mul(body.rotation, shape.rotation), Math.Mul(TurnOf(place), on.axis));
+}
+[After(PhysicsStages.Step)] system SeeHull(HullCollider shape, Part part, World world, mut Seen seen, with HullAt)
+{
+    if (!world.TryGet<Body>(part.of, out var body) || body.id == 0) return;
+    var place = world.LocalToWorld(this);
+    See(seen, body.position + Math.Rotate(body.rotation, shape.moveOffset + Math.Rotate(shape.moveRotation, shape.offset)), Math.Transform(place, float3(0, 0, 0)),
+        Math.Mul(body.rotation, Math.Mul(shape.moveRotation, shape.rotation)), TurnOf(place));
+}
+[After(PhysicsStages.Step)] system SeeStill(Box shape, mut Seen seen, with Still)
+{
+    if (shape.offset != float3(0, 2, 0) || shape.rotation.value != quaternion.Euler(float3(0, 0, 0.5)).value) seen.wrote++;
+}
+
+// Rays down through what the box was moved to, 1.5 meters along z from its middle, where only a box that was turned is:
+// how high each met it, or -1
+singleton Rays { float dyn; float kin; float turner; float late; float hand; }
+
+[After(PhysicsStages.Step)] system Cast(mut Rays rays, Physics physics, Time time)
+{
+    if (time.tick != 40) return;
+    rays.dyn = Down(physics, 40.0 / 60);
+    rays.kin = Down(physics, 20);
+    rays.turner = Down(physics, 40);
+    rays.late = Down(physics, 60);
+}
+
+float Down(Physics physics, float x)
+{
+    if (!physics.Raycast(float3(x, 40, 1.5), float3(x, 1, 1.5), out RayHit hit)) return -1;
+    return hit.point.y;
+}

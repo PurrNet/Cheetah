@@ -903,6 +903,24 @@ if(NOT PURR_TOOLS_ONLY)
         e2e/identity_purr_joints2d_run_scene.purr
         PACKAGES Box3D "${PROJECT_SOURCE_DIR}/packages/box3d/box3d.purr")
     target_link_libraries(purrc_e2e_identity_colliders_others_run PRIVATE purr_box3d)
+    # ...and moved by its object's Transform, as a collider under one is (compiler/csharp/tests/identity-moved), on what the
+    # bake writes of a Unity prefab, with what it adds to a game whose code moves any (packages/CMakeLists.txt)
+    configure_file("${PROJECT_SOURCE_DIR}/compiler/csharp/tests/identity-moved/identity-moved.purr.expected"
+        "${CMAKE_CURRENT_BINARY_DIR}/identity_moved_run/game.purr" COPYONLY)
+    purr_e2e_test(identity_moved_run SOURCES "${PROJECT_SOURCE_DIR}/packages/box3d/bridge.c"
+        "${CMAKE_CURRENT_BINARY_DIR}/identity_moved_run/game.purr" e2e/identity_moved_run_yard.tprefab
+        e2e/identity_purr_joints2d_run_scene.purr
+        PACKAGES Box3D "${PROJECT_SOURCE_DIR}/packages/box3d/box3d.purr"
+            "${PROJECT_BINARY_DIR}/packages/unity_glue/Unity.Box3D.purr" "${PROJECT_BINARY_DIR}/packages/unity_glue/Unity.Box3D.moved.purr")
+    target_link_libraries(purrc_e2e_identity_moved_run PRIVATE purr_box3d)
+    configure_file("${PROJECT_SOURCE_DIR}/compiler/csharp/tests/identity-moved2d/identity-moved2d.purr.expected"
+        "${CMAKE_CURRENT_BINARY_DIR}/identity_moved2d_run/game.purr" COPYONLY)
+    purr_e2e_test(identity_moved2d_run SOURCES "${PROJECT_SOURCE_DIR}/packages/box2d/bridge.c"
+        "${CMAKE_CURRENT_BINARY_DIR}/identity_moved2d_run/game.purr" e2e/identity_moved2d_run_yard.tprefab
+        e2e/identity_purr_joints2d_run_scene.purr
+        PACKAGES Box2D "${PROJECT_SOURCE_DIR}/packages/box2d/box2d.purr"
+            "${PROJECT_BINARY_DIR}/packages/unity_glue/Unity.Box2D.purr" "${PROJECT_BINARY_DIR}/packages/unity_glue/Unity.Box2D.moved.purr")
+    target_link_libraries(purrc_e2e_identity_moved2d_run PRIVATE purr_box2d)
     # ...and a PurrRigidbody sent to a place over a step (MovePosition, MoveRotation, Move): a kinematic one there to the bit
     # and still, carrying what rides it, and a dynamic one put there (compiler/csharp/tests/identity-moves)
     configure_file("${PROJECT_SOURCE_DIR}/compiler/csharp/tests/identity-moves/identity-moves.purr.expected"
@@ -3499,7 +3517,8 @@ endforeach()
 # through a reference, a field turned off by a value, the searches, a snapshot taken while one is off;
 # identity-active-messages: OnDisable and OnEnable as they are turned, an object saved off woken, a coroutine stopped,
 # an Invoke kept; identity-active-enabled: a script's `enabled`, its Update left out while it is off and its object's
-# other scripts not, OnDisable and OnEnable as it is turned, a script saved off woken and started as it is enabled),
+# other scripts not, OnDisable and OnEnable as it is turned, a script saved off woken and started as it is enabled;
+# identity-active-helpers: turned through an extension method, `?.` and methods of the scripts' own),
 # and LateUpdate after every Update and FixedUpdate of the tick (identity-late: a follower reads this tick's place, a
 # clamp holds after the move, each stamped after every Update),
 # and a UnityEvent's listeners added by simulated scripts and lambdas subscribed to C# events, each with what it keeps
@@ -3528,7 +3547,7 @@ foreach(name IN ITEMS identity_messages identity_clock identity_coroutines ident
         identity_joins identity_tested identity_getters identity_stops identity_chains identity_linq_entities identity_lists
         identity_small identity_small_unity identity_coroutine_reach identity_found_waits identity_meets
         identity_other_coroutines identity_inherit_messages identity_other_stops identity_active identity_active_messages
-        identity_active_enabled identity_events identity_events_turned identity_events_unity identity_events_lambdas identity_events_inspector identity_code_fields identity_code_lists identity_late identity_reach_others identity_reach_inline identity_given
+        identity_active_enabled identity_active_helpers identity_events identity_events_turned identity_events_unity identity_events_lambdas identity_events_inspector identity_code_fields identity_code_lists identity_late identity_reach_others identity_reach_inline identity_given
         identity_collection_properties identity_reach_properties identity_handed_entity identity_loop_edits identity_effects
         identity_effects_invoked identity_time_scale)
     string(REPLACE "_" "-" folder "${name}")

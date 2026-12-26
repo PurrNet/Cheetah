@@ -11,6 +11,7 @@
         { "name": "steps", "key": "steps", "kind": "state", "serialized": true, "shape": 3 }
       ],
       "requires": [],
+      "movesTransform": true,
       "methods": [{ "purr": "Climber_Reads", "method": "Reads", "kind": "simulate", "line": 13 }, { "purr": "Climber_Through", "method": "Through", "kind": "simulate", "line": 27 }, { "purr": "Climber_Sets", "method": "Sets", "kind": "simulate", "line": 38 }, { "purr": "Climber_Others", "method": "Others", "kind": "simulate", "line": 50 }, { "purr": "Climber_Pushes", "method": "Pushes", "kind": "simulate", "line": 61 }, { "purr": "Climber_Calls", "method": "Calls", "kind": "simulate", "line": 68 }, { "purr": "Climber_Follows", "method": "Follows", "kind": "simulate", "line": 80 }],
       "commands": [] },
     { "name": "Mark", "class": "Mark", "file": "Mark.cs", "line": 4, "transform": false,
@@ -28,6 +29,8 @@
     { "form": "number", "type": "int" }
   ],
   "enums": [],
+  "movesTransforms": true,
+  "movesOthers": true,
   "classes": [
     { "name": "Game", "class": "Game", "file": "Game.cs", "line": 13, "methods": [{ "purr": "Game_Setup", "method": "Setup", "kind": "on", "line": 16 }], "commands": [] }
   ] }

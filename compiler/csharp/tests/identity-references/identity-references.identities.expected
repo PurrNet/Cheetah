@@ -5,6 +5,7 @@
         { "name": "velocity", "key": "velocity", "kind": "state", "serialized": true, "shape": 0 }
       ],
       "requires": [],
+      "movesTransform": true,
       "methods": [{ "purr": "Body_Move", "method": "Move", "kind": "simulate", "line": 9 }],
       "commands": [] },
     { "name": "Chaser", "class": "Chaser", "file": "Chaser.cs", "line": 4, "transform": true,
@@ -13,6 +14,7 @@
         { "name": "speed", "key": "speed", "kind": "state", "serialized": true, "shape": 2 }
       ],
       "requires": [],
+      "movesTransform": true,
       "methods": [{ "purr": "Chaser_Chase", "method": "Chase", "kind": "simulate", "line": 12 }],
       "commands": [] },
     { "name": "Fighter", "class": "Fighter", "file": "Fighter.cs", "line": 4, "transform": false,
@@ -44,6 +46,7 @@
     { "form": "entity", "type": "Entity", "of": "Health" }
   ],
   "enums": [],
+  "movesTransforms": true,
   "clipEvents": [
     { "function": "Hit", "type": "Hit", "float": null, "int": "damage", "string": null }
   ],

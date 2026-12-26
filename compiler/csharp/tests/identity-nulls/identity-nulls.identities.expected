@@ -9,6 +9,7 @@
         { "name": "poked", "key": "poked", "kind": "state", "serialized": true, "shape": 0 }
       ],
       "requires": [],
+      "movesTransform": true,
       "methods": [{ "purr": "Health_Tick", "method": "Tick", "kind": "simulate", "line": 27 }],
       "commands": [] },
     { "name": "Seeker", "class": "Seeker", "file": "Seeker.cs", "line": 7, "transform": false,
@@ -80,6 +81,7 @@
     { "form": "literal", "type": "Pair?" }
   ],
   "enums": [],
+  "movesTransforms": true,
   "classes": [
     { "name": "Support", "class": "Support", "file": "Support.cs", "line": 23, "methods": [{ "purr": "Support_Setup", "method": "Setup", "kind": "on", "line": 26 }], "commands": [] }
   ] }
