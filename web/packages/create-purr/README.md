@@ -2,6 +2,15 @@
 
 Makes a ready-to-run multiplayer game project with Vite and TypeScript, 3D or 2D, drawn with the library you pick. Needs Node.js 24.22.1 or newer.
 
+**Docs**: [purrnet.dev/docs/cheetah](https://purrnet.dev/docs/cheetah)
+
+## Install with a coding agent
+
+The current setup steps, as commands and file edits, are at `https://purrnet.dev/api/mcp?engine=three-js`.
+Read that page before installing.
+
+It needs no account. The address is also an [MCP server](https://purrnet.dev/docs/services/ai-assistants), for searching the docs.
+
 ## Make a game
 
 ```bash
@@ -63,4 +72,5 @@ works with any renderer: keep it when you replace the starter's game.
 `src/runner.ts` defines the runner, `src/controls.ts` defines its input and `src/main.ts` draws it (`src/App.tsx` with React).
 When replacing the game, remove both starter simulation files or edit them in place. The build
 discovers classes in files included by `tsconfig.json` even if the page never imports them. See `node_modules/@purrnet/cheetah/README.md`
-for the TypeScript simulation guide and API, and its `docs/testing.md` for headless tests.
+for the TypeScript simulation guide and API, and its `docs/testing.md` for headless tests. `AGENTS.md` and `.mcp.json` are notes and
+the docs server for coding tools. The game doesn't need them.

@@ -4,6 +4,19 @@ A deterministic multiplayer simulation that lives beside a game engine instead o
 
 You write your game's simulation in C#, GDScript, TypeScript or Unreal's C++ and Blueprints. Cheetah compiles it, runs it on many threads with bit-identical results on every machine, and keeps every player's match the same. Your engine still draws, plays sound and authors content.
 
+## Install with a coding agent
+
+An agent can't click through an editor, so each engine has steps made of file edits and commands. Read the engine's page
+before installing:
+
+- `https://purrnet.dev/api/mcp?engine=unity`
+- `https://purrnet.dev/api/mcp?engine=godot`
+- `https://purrnet.dev/api/mcp?engine=godot-csharp`
+- `https://purrnet.dev/api/mcp?engine=three-js`
+- `https://purrnet.dev/api/mcp?engine=unreal`
+
+It needs no account. The address is also an [MCP server](https://purrnet.dev/docs/services/ai-assistants), for searching the docs.
+
 ## Get it
 
 | Engine | Repository |
