@@ -171,7 +171,7 @@ try {
         return { body, headers: { 'webhook-id': id, 'webhook-timestamp': time, 'webhook-signature': `v1,${mac}` } };
     };
     // purrnet.dev runs it: asked and looked at again, or waited for
-    const hosted = new ConsensusServer({ secretKey: key, site: address });
+    const hosted = new ConsensusServer({ secretKey: key, site: `${address}//` });
     assert.equal((await hosted.askCheck(finished)).check.status, 'waiting');
     assert.equal((await hosted.match(finished.id)).check.status, 'waiting');
     assert.deepEqual(await hosted.check(finished.id), settled);

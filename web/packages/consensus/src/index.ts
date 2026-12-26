@@ -163,7 +163,10 @@ export class ConsensusServer {
     constructor(private readonly options: ConsensusServerOptions) {
         if (!options.secretKey?.startsWith("sk_"))
             throw new Error("secretKey is the project's secret key, which starts with sk_. Never put it in the game.");
-        this.site = (options.site ?? "https://purrnet.dev").replace(/\/+$/, "");
+        const site = options.site ?? "https://purrnet.dev";
+        let end = site.length;
+        while (site[end - 1] === "/") end--;
+        this.site = site.slice(0, end);
     }
 
     /**
