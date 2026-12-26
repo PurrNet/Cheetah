@@ -361,7 +361,7 @@ namespace PurrNet.Cheetah.CSharp
                     // A turn or a read of whether it is on is the entity's where the code keeps it among entities
                     // (`kept`, Identity.Collections) or where it is a parameter every call hands an entity
                     // (Identity.Active.Handed), and Unity's otherwise; anything else only Unity has is Unity's
-                    if (Up(name) is MemberAccessExpressionSyntax access && Strip(access.Expression) == name && IsActiveMember(m.GetSymbolInfo(access).Symbol))
+                    if (AskedActive(name, m))
                         turned |= !HandedTurn(symbol, name, m);
                     else if (UnitysUse(name, m))
                         return askedOfUnity[symbol] = true;

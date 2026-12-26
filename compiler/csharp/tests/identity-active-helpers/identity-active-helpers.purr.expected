@@ -1,0 +1,106 @@
+settings
+{
+    title = "Active helpers";
+    tickRate = 30;
+    maxPlayers = 1;
+}
+
+scene Main { }
+
+event(EarlySpawned) Game_Setup(with Main)
+{
+    var extended = Spawn(Lamp);
+    var asked = Spawn(Lamp);
+    var given = Spawn(Lamp);
+    var own = Spawn(Lamp);
+    var itself = Spawn(Lamp);
+    var named = Spawn(Lamp);
+    Spawn(Switch { extended = extended, asked = asked, given = given, own = own, itself = itself, named = named });
+}
+
+component Lamp
+{
+    int lit;
+}
+
+[Tick]
+system Lamp_Glow(mut Lamp lamp, without UnityEngine.Inactive)
+{
+    lamp.lit += 1;
+}
+
+component Switch
+{
+    Entity<Lamp> extended;
+    Entity<Lamp> asked;
+    Entity<Lamp> given;
+    Entity<Lamp> own;
+    Entity<Lamp> itself;
+    Entity<Lamp> named;
+    Entity<Lamp> none;
+    int ticks;
+}
+
+[Tick]
+system Switch_OnTick(mut Switch ownSwitch, World world, without UnityEngine.Inactive)
+{
+    ownSwitch.ticks += 1;
+    if (ownSwitch.ticks == 3) Switch_TurnAll(false);
+    if (ownSwitch.ticks == 6) Switch_TurnAll(true);
+    if (ownSwitch.ticks == 9) Turns_TurnBoth(ownSwitch.extended, ownSwitch.asked, false);
+}
+
+void Switch_TurnAll(bool on) given (Switch ownSwitch, World world, Entity self)
+{
+    Turns_Turn(ownSwitch.extended, on);
+    Turns_TurnAny(ownSwitch.asked, on);
+    Turns_TurnAny((world.Has<Lamp>(ownSwitch.none) ? ownSwitch.none : default), on);
+    if (world.Has<Lamp>(ownSwitch.itself)) Lamp_TurnOther(ownSwitch.given, on) at ownSwitch.itself;
+    Switch_TurnOwn(on);
+    Lamp_Turn(on) at ownSwitch.itself;
+    Turns_Turn(on: on, obj: ownSwitch.named);
+}
+
+void Turns_TurnBoth(Entity obj, Entity other, bool on)
+{
+    if (on) obj.Remove(UnityEngine.InactiveSelf, UnityEngine.Inactive, UnityEngine.Unawoken); else obj.Add(UnityEngine.InactiveSelf, UnityEngine.Inactive);
+    if (on) other.Remove(UnityEngine.InactiveSelf, UnityEngine.Inactive, UnityEngine.Unawoken); else other.Add(UnityEngine.InactiveSelf, UnityEngine.Inactive);
+}
+
+void Turns_Turn(Entity obj, bool on)
+{
+    if (on) obj.Remove(UnityEngine.InactiveSelf, UnityEngine.Inactive, UnityEngine.Unawoken); else obj.Add(UnityEngine.InactiveSelf, UnityEngine.Inactive);
+}
+
+void Turns_TurnAny(Entity obj, bool on) given (World world)
+{
+    if (world.Exists(obj))
+    {
+        if (on) obj.Remove(UnityEngine.InactiveSelf, UnityEngine.Inactive, UnityEngine.Unawoken); else obj.Add(UnityEngine.InactiveSelf, UnityEngine.Inactive);
+    }
+}
+
+void Lamp_TurnOther(Entity other, bool on)
+{
+    if (on) other.Remove(UnityEngine.InactiveSelf, UnityEngine.Inactive, UnityEngine.Unawoken); else other.Add(UnityEngine.InactiveSelf, UnityEngine.Inactive);
+}
+
+void Switch_TurnOwn(bool on) given (Switch ownSwitch)
+{
+    if (on) ownSwitch.own.Remove(UnityEngine.InactiveSelf, UnityEngine.Inactive, UnityEngine.Unawoken); else ownSwitch.own.Add(UnityEngine.InactiveSelf, UnityEngine.Inactive);
+}
+
+void Lamp_Turn(bool on) given (Entity self)
+{
+    if (on) self.Remove(UnityEngine.InactiveSelf, UnityEngine.Inactive, UnityEngine.Unawoken); else self.Add(UnityEngine.InactiveSelf, UnityEngine.Inactive);
+}
+
+// Unity's objects that are off: an entity has InactiveSelf while `activeSelf` is false, and Inactive while
+// `activeInHierarchy` is (what Unity runs no method of); Unawoken while it was never on (Unity sent it no
+// Awake). A turn sends it Enabling or Disabling where Unity's messages hear them
+namespace UnityEngine
+{
+    [Sparse] component InactiveSelf { }
+    component Inactive { }
+    [Sparse] component Unawoken { }
+}

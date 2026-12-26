@@ -1,0 +1,34 @@
+{ "version": 1, "assembly": "Game",
+  "identities": [
+    { "name": "Lamp", "class": "Lamp", "file": "Lamp.cs", "line": 5, "transform": false,
+      "fields": [
+        { "name": "lit", "key": "lit", "kind": "state", "serialized": true, "shape": 0 }
+      ],
+      "requires": [],
+      "methods": [{ "purr": "Lamp_Glow", "method": "Glow", "kind": "simulate", "line": 10 }],
+      "commands": [] },
+    { "name": "Switch", "class": "Switch", "file": "Switch.cs", "line": 5, "transform": false,
+      "fields": [
+        { "name": "extended", "key": "extended", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "asked", "key": "asked", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "given", "key": "given", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "own", "key": "own", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "itself", "key": "itself", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "named", "key": "named", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "none", "key": "none", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "ticks", "key": "ticks", "kind": "state", "serialized": true, "shape": 0 }
+      ],
+      "requires": [],
+      "methods": [{ "purr": "Switch_OnTick", "method": "OnTick", "kind": "simulate", "line": 11 }],
+      "commands": [] }
+  ],
+  "shapes": [
+    { "form": "number", "type": "int" },
+    { "form": "entity", "type": "Entity", "of": "Lamp" }
+  ],
+  "enums": [],
+  "active": true,
+  "classes": [
+    { "name": "Game", "class": "Game", "file": "Game.cs", "line": 14, "methods": [{ "purr": "Game_Setup", "method": "Setup", "kind": "on", "line": 17 }], "commands": [] },
+    { "name": "Turns", "class": "Turns", "file": "Game.cs", "line": 29, "methods": [], "commands": [] }
+  ] }

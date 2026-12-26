@@ -1,0 +1,25 @@
+# What a call of a method that turns a simulated object is told, in a view and in simulated code that can't run the method.
+
+# In a view: the method and the line of it that turns the object
+PCS0553 `Off()` turns a simulated object on or off (`gameObject.SetActive(false)`), which a [View] can't do >> [Simulate]
+PCS0553 `Turns.Turn(gameObject, false)` turns a simulated object on or off (`obj.SetActive(on)`), which a [View] can't do >> [Simulate]
+PCS0553 `Turns.Through(other.gameObject)` turns a simulated object on or off (`obj.SetActive(on)`), which a [View] can't do >> [Simulate]
+PCS0553 `gameObject.Ask()` turns a simulated object on or off (`obj?.SetActive(false)`), which a [View] can't do >> [Simulate]
+PCS0553 `Turns.Turn(obj, false)` turns a simulated object on or off (`obj.SetActive(on)`), which a [View] can't do >> [Simulate]
+PCS0553 `Turns.Any(this, false)` turns a simulated object on or off (`any.gameObject.SetActive(on)`), which a [View] can't do >> [Simulate]
+PCS0553 `Turns.Disable(other)` turns a simulated object on or off (`script.enabled = false`), which a [View] can't do >> [Simulate]
+PCS0553 `Turns.Turn(gameObject, false)` turns a simulated object on or off (`obj.SetActive(on)`), which an [On<T>, Local] method can't do >> [Simulate]
+PCS0553 `Turns.Turn(gameObject, false)` turns a simulated object on or off (`obj.SetActive(on)`), which `View(...)` can't do >> outside the `View`
+PCS0553 `Off()` turns a simulated object on or off (`gameObject.SetActive(false)`), which `View(...)` can't do >> outside the `View`
+
+# In simulated code: what keeps the method out of the simulation, and never a View
+PCS0510 `any` can be any `Component` >> (`Lamp any`), or make it `GameObject any`
+PCS0510 `each` can be any `T` >> (`Lamp each`), or make it `GameObject each`
+PCS0510 `script` can be any `MonoBehaviour` >> (`Lamp script`)
+PCS0510 `Fade` isn't simulated code, because it uses `faded.GetComponent<Renderer>().material.color` too >> call it in a `View`
+PCS0510 `Dim` isn't simulated code, because `Dimmer` isn't a simulated class >> Make `Dim` static
+PCS0510 `either` is a Unity object here, because Lamp.cs line 48 passes one (`Turns.Either(badge)`) >> Pass a simulated object instead
+
+# A GameObject field may only show, or be a simulated object named without its class: both are said
+PCS0548 Simulated code can't use plain C# (`Turns.Either(badge)`) >> pass `badge.gameObject` here
+PCS0548 Simulated code can't use Unity's objects (`target.SetActive(false)`) >> write `target.gameObject.SetActive(...)` here

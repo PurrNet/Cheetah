@@ -481,6 +481,7 @@ namespace PurrNet.Cheetah.CSharp
                 if ((node is InvocationExpressionSyntax || node is AssignmentExpressionSyntax) && UnityChange(node, model, kind) is string unity)
                 {
                     Report(node, "PCS0553", unity);
+                    viewChangesSaid.Add(node);
                     return false;
                 }
                 // An IK goal set in an [On<T>, Local] method, which runs once: a [View]'s is this machine's own (Unity.Animator)
@@ -547,6 +548,9 @@ namespace PurrNet.Cheetah.CSharp
             return true;
         }
 
+        // The lines a [View] or an [On<T>, Local] was refused for (UnityChange), which are said once (PlainCalls)
+        readonly HashSet<SyntaxNode> viewChangesSaid = new HashSet<SyntaxNode>();
+
         // A Transform's places, and its calls that move it or change what it is under
         static readonly HashSet<string> TransformPlaces = new HashSet<string> { "position", "localPosition", "rotation", "localRotation", "eulerAngles", "localEulerAngles", "localScale", "parent", "forward", "up", "right" };
         static readonly HashSet<string> TransformMoves = new HashSet<string> { "Translate", "Rotate", "RotateAround", "LookAt", "SetPositionAndRotation", "SetLocalPositionAndRotation", "SetParent", "SetAsFirstSibling", "SetAsLastSibling", "SetSiblingIndex", "DetachChildren" };
@@ -577,6 +581,9 @@ namespace PurrNet.Cheetah.CSharp
                 return $"`{Brief(call)}` would change the scenes on this machine only, and {view} can't change the match's. Put it in {simulation}, or call a [Command] whose body loads it.";
             if (method.Name == "SetActive" && IsActiveMember(method) && SimulatedObject(ReceiverOf(call), model))
                 return $"`{Brief(call)}` turns a simulated object on or off, which {view} can't do. Put it in {simulation}, or use an object that only shows (`public GameObject panel;`).";
+            // ...or a method of the game's that does (Identity.Active.Helpers)
+            if (TurnBelow(call, model) is TurnFound below)
+                return $"`{Brief(call)}` turns a simulated object on or off (`{below.Written}`), which {view} can't do. Put it in {simulation}, or use an object that only shows (`public GameObject panel;`).";
             if (TransformMoves.Contains(method.Name) && IsUnity(method.ContainingType) && method.ContainingType.Name == "Transform" && SimulatedObject(ReceiverOf(call), model))
                 return Moved(call);
             if (method.Name == "Instantiate" && IsMaking(method) && call.ArgumentList.Arguments.Count > 0)

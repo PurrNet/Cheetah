@@ -1164,7 +1164,7 @@ namespace PurrNet.Cheetah.CSharp
                     Report(call, "PCS0525", $"`{Brief(call)}` in plain C# reads component structs. `{type}` is a simulated class. Use `UnityEngine.Object.FindObjectsByType<{type}>(FindObjectsSortMode.None)` here, or loop over `FindAll<{type}>()` in simulated code.");
                     continue;
                 }
-                if (callee == null || !run.Contains(callee) && !writers.Contains(callee))
+                if (callee == null || !run.Contains(callee) && !writers.Contains(callee) || viewChangesSaid.Contains(call))
                     continue;
                 if (!(m.GetSymbolInfo(call).Symbol is IMethodSymbol target))
                     continue;
