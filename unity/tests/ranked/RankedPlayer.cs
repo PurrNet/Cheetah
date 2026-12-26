@@ -71,7 +71,8 @@ public sealed class RankedPlayer : MonoBehaviour
         }
         Session.Join(Pass);
         if (Way != "level") SceneManager.LoadScene(Level);
-        while (!InMatch) yield return null;
+        // The match's level is loaded beside the one this player was in, which is unloaded then: both are there for a moment
+        while (!InMatch || SceneManager.sceneCount > 1) yield return null;
         Say($"in {Scenes} as player {PurrRunner.current.status.player} of {PurrRunner.current.room}");
         PurrRunner.current.editInput += Press;
         while (Bodies.Length < 2) yield return null;
