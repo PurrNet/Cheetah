@@ -48,6 +48,8 @@ func _process(_delta: float) -> bool:
 		return _fail("tick %d: first is %s, and shared has %d" % [t, inst_to_dict(pack.first), DataPack.shared.gold])
 	if pack.by_id.keys() != [4] or pack.by_id[4].count != 40 or pack.by_id[4].reward.names != ["a", "b"]:
 		return _fail("tick %d: by_id is %s" % [t, pack.by_id])
+	if pack.paid != 24 + t or pack.stock != {"axe": 2} or DataPack.PRICES != {"apple": 3, "axe": 12}:
+		return _fail("tick %d: paid is %d, stock %s and PRICES %s" % [t, pack.paid, pack.stock, DataPack.PRICES])
 	if (pack.held == null) != (t / 20 % 2 == 0):
 		return _fail("tick %d: held is %s" % [t, pack.held])
 	if pack.held == null:

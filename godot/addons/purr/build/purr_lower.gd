@@ -768,6 +768,8 @@ func _declare(c: Dictionary) -> void:
 	var statics := {}
 	var local_statics := {}
 	for sf in c.get("statics", []):
+		if sf.get("in_match", false):
+			continue   # a constant, among them since an earlier build
 		if sf.name.begins_with("_"):
 			local_statics[sf.name] = sf
 		else:
@@ -808,8 +810,21 @@ func _declare(c: Dictionary) -> void:
 				f.type = t
 			elif t.begins_with("Enum:"):
 				f.type = t.substr(5)
-			elif f in c.consts and t.begins_with("Array["):   # `const STEPS := [1, 2]`
+			elif f in c.consts and (t.begins_with("Array[") or t.begins_with("Dictionary[")):   # `const STEPS := [1, 2]`
 				f.type = t.replace("Enum:", "")
+	# A constant dictionary or list of text, which no constant of Purr's holds: a static the match keeps, which nothing sets
+	for k in c.consts:
+		if k.value != null and _kept_in_match(k, c.name):
+			k.in_match = true
+			statics[k.name] = k
+			if not k in c.statics:
+				c.statics.append(k)
+
+
+func _kept_in_match(k: Dictionary, cls: String) -> bool:
+	if k.value.k == "dictionary":
+		return k.type.begins_with("Dictionary[") and not k.value.pairs.is_empty() and _purr_type(k.type, cls) != ""
+	return k.value.k == "array" and k.type == "Array[String]" and not k.value.items.is_empty()
 
 
 # The last class of `chain` has its own `name` (written, or copied): each ancestor's that has one runs without it
@@ -2327,10 +2342,11 @@ func _field_decl_line(c: Dictionary, f: Dictionary, is_static: bool) -> String:
 		if (f.value.k == "array" and f.value.items.is_empty()) \
 				or (PACKED_ARRAYS.has(f.type) and _empty_packed_array(f.value) == f.type):
 			pass   # Purr List<T> defaults to empty
-		elif f.value.k == "dictionary":
-			if not f.value.pairs.is_empty():
-				_error(f.line, f.col, "PGD0005", "Start `%s` empty (`= {}`) and fill it in `early_spawned` or `spawned`." % f.name)
-				return ""
+		elif f.value.k == "dictionary" and f.value.pairs.is_empty():
+			pass
+		elif f.value.k == "dictionary" and ("PlayerID" in t or "Entity" in t):
+			_error(f.line, f.col, "PGD0005", "Start `%s` empty (`= {}`) and fill it in `early_spawned` or `spawned`: the match has no players or nodes before then." % f.name)
+			return ""
 		else:
 			var v := _expr_const(f.value, f.type, c.name)
 			if v != "":
@@ -2363,7 +2379,7 @@ func _class(c: Dictionary) -> void:
 	var static_body := PackedStringArray()
 	var static_from := []
 	for sf in c.get("statics", []):
-		if sf.name.begins_with("_"):
+		if sf.name.begins_with("_") and not sf.get("in_match", false):
 			continue
 		# A tree's and a machine's own state go in the class's component: where the node is in that tree, and which state
 		# it last entered and since when
@@ -2497,6 +2513,8 @@ func const_list_of(t: String, cls: String) -> String:
 # elsewhere as `<Class>.NAME`
 func _consts(c: Dictionary) -> void:
 	for k in c.consts:
+		if k.get("in_match", false):
+			continue
 		var t: String = k.type   # inferred in _declare where it wasn't written
 		var held := const_list_of(t, c.name)
 		if held != "" and k.value != null and k.value.k == "array" and not k.value.items.is_empty():
@@ -2506,7 +2524,9 @@ func _consts(c: Dictionary) -> void:
 			continue
 		if not TYPES.has(t):
 			if t == "Array" or t.begins_with("Array[") or (k.value != null and k.value.k == "array"):
-				_error(k.line, k.col, "PGD0031", "A constant array holds numbers, bools, vectors, colors or an enum's members, all of one type: `const %s: Array[int] = [1, 2, 3]`. Keep anything else in a typed field, or a display-only array in a plain script." % k.name)
+				_error(k.line, k.col, "PGD0031", "A constant array holds numbers, bools, vectors, colors or an enum's members, all of one type: `const %s: Array[int] = [1, 2, 3]`. A simulated node's or component's can hold text. Keep anything else in a typed field, or a display-only array in a plain script." % k.name)
+			elif k.value != null and k.value.k == "dictionary":
+				_error(k.line, k.col, "PGD0031", "A constant dictionary goes in a simulated node's or component's script, with keys of one type and values of one: `const %s: Dictionary[int, int] = {1: 50}`." % k.name)
 			else:
 				_error(k.line, k.col, "PGD0031", "Give `%s` a supported constant type (%s)." % [k.name, ", ".join(TYPES.keys())])
 			continue

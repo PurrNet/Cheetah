@@ -28,8 +28,12 @@ class Slot:
 		return count * reward.gold
 
 
+const PRICES := {"apple": 3, "axe": 12}
+
 static var shared := Reward.new()
 
+var stock: Dictionary[String, int] = {"axe": 2}
+var paid := 0
 var slots: Array[Slot] = []
 var by_id: Dictionary[int, Slot] = {}
 var held: Slot
@@ -44,6 +48,7 @@ func _ready() -> void:
 
 func _step(_delta: float) -> void:
 	ticks += 1
+	paid = PRICES["axe"] * stock["axe"] + ticks
 	if ticks == 1:
 		for i in 3:
 			slots.append(Slot.new(i))

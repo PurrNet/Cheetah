@@ -15,7 +15,9 @@ const GLOBALS := {
 	"snappedi": [2, "int", "int(Godot.Snapped({0}, {1}))"], "inverse_lerp": [3, "float", "Godot.InverseLerp({0}, {1}, {2})"],
 	"remap": [5, "float", "Godot.Remap({0}, {1}, {2}, {3}, {4})"],
 	"angle_difference": [2, "float", "Godot.AngleDifference({0}, {1})"], "lerp_angle": [3, "float", "Godot.LerpAngle({0}, {1}, {2})"],
-	"rotate_toward": [3, "float", "Godot.RotateToward({0}, {1}, {2})"],
+	"rotate_toward": [3, "float", "Godot.RotateToward({0}, {1}, {2})"], "ease": [2, "float", "Godot.Ease({0}, {1})"],
+	"cubic_interpolate": [5, "float", "Godot.CubicInterpolate({0}, {1}, {2}, {3}, {4})"],
+	"bezier_interpolate": [5, "float", "Godot.BezierInterpolate({0}, {1}, {2}, {3}, {4})"],
 	"is_equal_approx": [2, "bool", "Godot.IsEqualApprox({0}, {1})"], "is_zero_approx": [1, "bool", "Godot.IsZeroApprox({0})"], "hash": [1, "int", "Godot.Hash({0})"]}
 
 # What `hash` takes in the match: text, arrays and nodes have none there
@@ -28,6 +30,8 @@ const BOTH := {
 	"clamp": [2, "", "Math.Clamp({s}, {0}, {1})"], "clampf": [2, "", "Math.Clamp({s}, {0}, {1})"],
 	"min": [1, "", "Math.Min({s}, {0})"], "max": [1, "", "Math.Max({s}, {0})"], "minf": [1, "", "Math.Min({s}, {0})"],
 	"maxf": [1, "", "Math.Max({s}, {0})"], "snapped": [1, "", "Godot.Snapped({s}, {0})"], "snappedf": [1, "", "Godot.Snapped({s}, {0})"],
+	"slerp": [2, "", "Godot.Slerp({s}, {0}, {1})"], "cubic_interpolate": [4, "", "Godot.CubicInterpolate({s}, {0}, {1}, {2}, {3})"],
+	"bezier_interpolate": [4, "", "Godot.BezierInterpolate({s}, {0}, {1}, {2}, {3})"],
 	"inverse": [0, "", "(1.0 / {s})"], "is_equal_approx": [1, "bool", "Godot.IsEqualApprox({s}, {0})"],
 	"is_zero_approx": [0, "bool", "Godot.IsZeroApprox({s})"], "is_normalized": [0, "bool", "(Math.Abs(Math.LengthSq({s}) - 1.0) < 0.001)"]}
 const FLAT := {

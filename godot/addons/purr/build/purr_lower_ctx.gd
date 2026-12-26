@@ -123,6 +123,8 @@ func _const(cls: String, name: String) -> Array:
 	var owner_cls := lower.declaring(cls, "consts", name)   # its own, or an ancestor's
 	if owner_cls != "":
 		var k: Dictionary = lower._classes[owner_cls].consts[name]
+		if k.get("in_match", false):
+			return []   # among the class's statics
 		var t: String = k.type
 		if t == "":
 			t = expr(k.value)[1]
@@ -2783,6 +2785,9 @@ func _name(e: Dictionary, target: bool) -> Array:
 	var st_owner := lower.declaring(info.get("name", ""), "statics", id)
 	if st_owner != "":
 		if target:
+			if lower._classes[st_owner].statics[id].get("in_match", false):
+				err(e, "PGD0031", "`%s` is a constant and can't be changed. Change a copy: `var mine := %s.duplicate()`." % [id, id])
+				return ["", ""]
 			lower.statics_set["%s.%s" % [st_owner, id]] = true
 		needs.statics[st_owner] = 2 if target else maxi(needs.statics.get(st_owner, 0), 1)
 		return ["%sStatics.%s" % [PurrLower._comp_name(st_owner), id], lower.field_ctx_type(lower._classes[st_owner].statics[id], st_owner)]
@@ -3417,6 +3422,9 @@ func _attr(e: Dictionary, target: bool) -> Array:
 			var st_cls := lower.declaring(obj.id, "statics", name)
 			if st_cls != "":
 				if target:
+					if lower._classes[st_cls].statics[name].get("in_match", false):
+						err(e, "PGD0031", "`%s.%s` is a constant and can't be changed. Change a copy: `var mine := %s.%s.duplicate()`." % [obj.id, name, obj.id, name])
+						return ["", ""]
 					lower.statics_set["%s.%s" % [st_cls, name]] = true
 				needs.statics[st_cls] = 2 if target else maxi(needs.statics.get(st_cls, 0), 1)
 				return ["%sStatics.%s" % [PurrLower._comp_name(st_cls), name], lower.field_ctx_type(lower._classes[st_cls].statics[name], st_cls)]
@@ -5229,6 +5237,8 @@ func _dictionary(e: Dictionary) -> Array:
 	if "?" in types or lower.purr_of_ctx(type) == "":
 		err(e, "PGD0029", "Put this Dictionary in a typed local (`var d: Dictionary[int, int] = { ... }`) or assign entries with `d[k] = v`.")
 		return ["", ""]
+	if kind == "const":   # a constant's, or a field's first value
+		return ["[%s]" % ", ".join(entries.map(func(entry): return "%s: %s" % [entry[0][0], entry[1][0]])), type]
 	var kept := _kept_ahead(e, "[]", type, "entries")
 	for entry in entries:
 		_ahead.append({"text": "%s[%s] = %s;" % [kept, entry[0][0], entry[1][0]], "line": e.line})
@@ -5414,7 +5424,7 @@ const _VIEW_GLOBALS := ["str", "print", "prints", "printt", "printerr", "push_wa
 	"clamp", "clampf", "clampi", "floor", "floorf", "floori", "ceil", "ceilf", "ceili", "round", "roundf", "roundi", "sqrt",
 	"sin", "cos", "tan", "asin", "acos", "atan", "atan2", "pow", "exp", "log", "lerp", "lerpf", "move_toward", "wrapf", "wrapi", "fmod", "fposmod", "posmod",
 	"pingpong", "snapped", "snappedf", "snappedi", "inverse_lerp", "remap", "angle_difference", "lerp_angle", "rotate_toward",
-	"is_equal_approx", "is_zero_approx", "hash",
+	"is_equal_approx", "is_zero_approx", "hash", "ease", "cubic_interpolate", "bezier_interpolate",
 	"deg_to_rad", "rad_to_deg", "smoothstep", "is_instance_valid", "typeof", "int", "float", "bool",
 	"range", "len", "load", "preload", "randf", "randi", "randf_range", "randi_range", "weakref"]
 

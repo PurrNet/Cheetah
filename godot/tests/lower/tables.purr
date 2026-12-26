@@ -1,0 +1,76 @@
+// Generated from the project's simulated GDScript by Purr's Godot addon. Do not edit: edit the scripts.
+settings { title = "Test"; tickRate = 60; maxPlayers = 16; }
+scene Main { }
+component GodotSource { int node; } // Which node of the main scene an entity stands for
+component GodotScene { int scene; } // Which scene an entity code instantiated stands for
+
+enum Shop_Tier { WOOD = 0, IRON = 3 }
+
+
+component Shop
+{
+    List<int> said;
+    Map<string, int> stock = ["axe": 3, "bow": 1];
+    Shop_Tier tier = Shop_Tier.IRON;
+}
+
+singleton ShopStatics
+{
+    Map<int, int> sold = [1: 1];
+    Map<int, int> COSTS = [1: 50, 2: 75, 7: 120];
+    Map<string, float> WEIGHTS = ["axe": 1.5, "bow": 2];
+    List<string> NAMES = ["axe", "bow", "sword"];
+    List<string> HINTS = ["left", "right"];
+    Map<int2, int> SPOTS = [int2(1, 2): 4, int2(0, 0): 9];
+    Map<Shop_Tier, int> HARD = [Shop_Tier.WOOD: 1, Shop_Tier.IRON: 6];
+    Map<int, int> _KEPT = [5: 25];
+}
+
+[Tick]
+system Shop__step(mut Shop shop, mut ShopStatics shopStatics)
+{
+    if (!(shop.said.count == 0))
+    {
+        return;
+    }
+    shop.said.Add(shopStatics.COSTS[1] + shopStatics.COSTS[7]);
+    shop.said.Add((shopStatics.COSTS.Get(9) ?? -1));
+    shop.said.Add(shopStatics.COSTS.count);
+    shop.said.Add((shopStatics.COSTS.Has(2) ? 1 : 0));
+    foreach (var id__entry in shopStatics.COSTS)
+    {
+        shop.said.Add(id__entry.key * 1000 + shopStatics.COSTS[id__entry.key]);
+    }
+    shop.said.Add(int(shopStatics.WEIGHTS["axe"] * 10.0) + int(shopStatics.WEIGHTS["bow"]));
+    foreach (var name in shopStatics.NAMES)
+    {
+        shop.said.Add(name.length);
+    }
+    shop.said.Add(shopStatics.NAMES.IndexOf("sword"));
+    shop.said.Add((shopStatics.HINTS[1] == "right" ? 1 : 0));
+    shop.said.Add(shopStatics.SPOTS[int2(1, 2)] + shopStatics.SPOTS[int2(0, 0)]);
+    shop.said.Add(shopStatics.HARD[shop.tier] + shopStatics._KEPT[5]);
+    mut Map<int, int> mine = shopStatics.COSTS;
+    mine[1] = 7;
+    shop.said.Add(mine[1] * 1000 + shopStatics.COSTS[1]);
+    shop.stock["axe"] -= 1;
+    shop.stock["sword"] = 8;
+    shop.said.Add(shop.stock["axe"] * 100 + shop.stock["bow"] * 10 + shop.stock["sword"]);
+    shopStatics.sold[1] += 4;
+    shop.said.Add(shopStatics.sold[1]);
+    shop.said.Add(int(Godot.Ease(0.3, 2.5) * 1000.0) + int(Math.Length(Godot.Slerp(float2(2, 0), float2(0, 4), 0.5)) * 100.0));
+}
+
+event(EarlySpawned) FillMain(with Main)
+{
+}
+
+// What this machine's code hears of Purr's own events (the runner's signals)
+[Embed] local event(PlayerJoined heard) PurrEmbed_PlayerJoined() { }
+[Embed] local event(verified PlayerJoined heard) PurrEmbed_PlayerJoined_Verified() { }
+[Embed] local event(PlayerLeft heard) PurrEmbed_PlayerLeft() { }
+[Embed] local event(verified PlayerLeft heard) PurrEmbed_PlayerLeft_Verified() { }
+[Embed] local event(verified Spawned heard) PurrEmbed_Spawned_Verified() { }
+[Embed] local event(verified Destroyed heard) PurrEmbed_Destroyed_Verified() { }
+[Embed] local event(verified Shown heard) PurrEmbed_Shown_Verified() { }
+[Embed] local event(verified Hidden heard) PurrEmbed_Hidden_Verified() { }

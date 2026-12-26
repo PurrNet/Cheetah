@@ -1,0 +1,17 @@
+// The match of godot/tests/lower/tables.gd's lowered Purr (godot_tables_test.c): one Shop, whose answers a singleton
+// copies for the test to read
+
+singleton Answers
+{
+    List<int> said;
+}
+
+event(EarlySpawned) Start(with Main)
+{
+    Spawn(Shop { });
+}
+
+system Copy(Shop s, mut Answers a)
+{
+    a.said = s.said;
+}

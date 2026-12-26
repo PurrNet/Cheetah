@@ -118,6 +118,68 @@ float RotateToward(float from, float to, float by)
     return from + Math.Clamp(by, size - Math.PI, size) * (apart >= 0.0 ? 1.0 : -1.0);
 }
 
+float Ease(float x, float curve)
+{
+    float at = Math.Clamp(x, 0.0, 1.0);
+    if (curve > 0.0) return curve < 1.0 ? 1.0 - Math.Pow(1.0 - at, 1.0 / curve) : Math.Pow(at, curve);
+    if (curve == 0.0) return 0.0;
+    if (at < 0.5) return Math.Pow(at * 2.0, -curve) * 0.5;
+    return (1.0 - Math.Pow(1.0 - (at - 0.5) * 2.0, -curve)) * 0.5 + 0.5;
+}
+
+float CubicInterpolate(float from, float to, float before, float after, float by)
+{
+    return 0.5 * (from * 2.0 + (to - before) * by + (2.0 * before - 5.0 * from + 4.0 * to - after) * (by * by)
+        + (3.0 * from - before - 3.0 * to + after) * (by * by * by));
+}
+
+float2 CubicInterpolate(float2 from, float2 to, float2 before, float2 after, float by)
+{
+    return float2(CubicInterpolate(from.x, to.x, before.x, after.x, by), CubicInterpolate(from.y, to.y, before.y, after.y, by));
+}
+
+float3 CubicInterpolate(float3 from, float3 to, float3 before, float3 after, float by)
+{
+    return float3(CubicInterpolate(from.x, to.x, before.x, after.x, by), CubicInterpolate(from.y, to.y, before.y, after.y, by),
+        CubicInterpolate(from.z, to.z, before.z, after.z, by));
+}
+
+float BezierInterpolate(float from, float first, float second, float to, float by)
+{
+    float rest = 1.0 - by;
+    return from * rest * rest * rest + first * rest * rest * by * 3.0 + second * rest * by * by * 3.0 + to * by * by * by;
+}
+
+float2 BezierInterpolate(float2 from, float2 first, float2 second, float2 to, float by)
+{
+    return float2(BezierInterpolate(from.x, first.x, second.x, to.x, by), BezierInterpolate(from.y, first.y, second.y, to.y, by));
+}
+
+float3 BezierInterpolate(float3 from, float3 first, float3 second, float3 to, float by)
+{
+    return float3(BezierInterpolate(from.x, first.x, second.x, to.x, by), BezierInterpolate(from.y, first.y, second.y, to.y, by),
+        BezierInterpolate(from.z, first.z, second.z, to.z, by));
+}
+
+// Turned the short way around, its length going from one's to the other's. One with no length is only lerped
+float2 Slerp(float2 from, float2 to, float by)
+{
+    float start = Math.Length(from);
+    float end = Math.Length(to);
+    if (start == 0.0 || end == 0.0) return Math.Lerp(from, to, by);
+    return Rotated(from, AngleTo(from, to) * by) * (Math.Lerp(start, end, by) / start);
+}
+
+float3 Slerp(float3 from, float3 to, float by)
+{
+    float start = Math.Length(from);
+    float end = Math.Length(to);
+    float3 around = Math.Cross(from, to);
+    float across = Math.Length(around);
+    if (start == 0.0 || end == 0.0 || across == 0.0) return Math.Lerp(from, to, by);
+    return (quaternion.AxisAngle(around / across, AngleTo(from, to) * by) * from) * (Math.Lerp(start, end, by) / start);
+}
+
 bool IsZeroApprox(float x)
 {
     return Math.Abs(x) < 0.00001;
