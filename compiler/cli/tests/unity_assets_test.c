@@ -1776,10 +1776,10 @@ static bool read_saying_with(const unity_package *packages, const int count, cha
 }
 
 // A collider of an object under a Rigidbody (a part of that body) saved off, or under an object saved off below the
-// body, where the code turns objects off: the build says so where it is, as the simulation keeps the collider in the
-// body while it is off (unity_active.inc, active_part; the front end's physics gap 1). One on, and any where no code
-// turns objects off (what is saved off is then out of the match), is said nothing of.
-PURR_TEST(unity_a_collider_saved_off_in_a_body_is_said)
+// body, where the code turns objects off: it is out of the body from the start, by the package's Off, as Unity's is, with
+// what the package has besides for it ("partsOffSource"), and nothing is said of it. A 2D body weighs its Mass whichever
+// are on. Where no code turns objects off, what is saved off is out of the match, and none of it is there.
+PURR_TEST(unity_a_collider_saved_off_in_a_body_is_out_of_it)
 {
     static const unity_package packages[] = {{PURR_BOX3D_PACKAGE, "Box3D"}, {PURR_BOX2D_PACKAGE, "Box2D"}};
 #define A_YARD_OBJECT(id, name, active, children, father) \
@@ -1806,7 +1806,8 @@ PURR_TEST(unity_a_collider_saved_off_in_a_body_is_said)
     sys_write_text(PURR_UNITY_SCRATCH "/" UNITY_CSHARP_FOLDER "Game" UNITY_IDENTITIES_SUFFIX,
         "{ \"version\": 1, \"assembly\": \"Game\", \"identities\": [], \"shapes\": [], \"enums\": [], \"active\": true }\n");
     // Cart's Rigidbody with Lid (saved off), Shelf (saved off, no collider) with Pin under it, and Wheel (on); Sled's
-    // Rigidbody2D with Runner (saved off)
+    // Rigidbody2D with Runner (saved off); and Skiff, a Rigidbody2D saved off itself, 2 by 2, whose shape weighs its Mass
+    // all the same
     sys_write_text(PURR_UNITY_SCRATCH "/Assets/Yard.unity",
         "%YAML 1.1\n%TAG !u! tag:unity3d.com,2011:\n"
         A_YARD_OBJECT(1, "Cart", "1", "\n  - {fileID: 201}\n  - {fileID: 301}\n  - {fileID: 501}", "0") A_RIGIDBODY(1) A_BOX_COLLIDER(1)
@@ -1817,27 +1818,50 @@ PURR_TEST(unity_a_collider_saved_off_in_a_body_is_said)
         A_YARD_OBJECT(6, "Sled", "1", "\n  - {fileID: 701}", "0") A_RIGIDBODY2D(6) A_BOX_COLLIDER2D(6)
         A_YARD_OBJECT(7, "Runner", "0", " []", "601") A_BOX_COLLIDER2D(7)
         "--- !u!1660057539 &9223372036854775807\nSceneRoots:\n  m_Roots:\n  - {fileID: 101}\n  - {fileID: 601}\n");
+    sys_write_text(PURR_UNITY_SCRATCH "/Assets/Dock.unity",
+        "%YAML 1.1\n%TAG !u! tag:unity3d.com,2011:\n"
+        A_YARD_OBJECT(8, "Skiff", "0", " []", "0") A_RIGIDBODY2D(8)
+        "--- !u!61 &803\nBoxCollider2D:\n  m_GameObject: {fileID: 800}\n  m_Enabled: 1\n  m_IsTrigger: 0\n"
+        "  m_Offset: {x: 0, y: 0}\n  m_Size: {x: 2, y: 2}\n  m_EdgeRadius: 0\n"
+        "--- !u!1660057539 &9223372036854775807\nSceneRoots:\n  m_Roots:\n  - {fileID: 801}\n");
+    sys_write_text(PURR_UNITY_SCRATCH "/Assets/Dock.unity.meta", "fileFormatVersion: 2\nguid: 7e57000000000000000000000000f00f\n");
     sys_write_text(PURR_UNITY_SCRATCH "/Assets/Yard.unity.meta", "fileFormatVersion: 2\nguid: 7e57000000000000000000000000f00e\n");
     static char said[8192];
     PURR_REQUIRE(read_saying_with(packages, 2, said, sizeof said));
     printf("%s", said);
-
-    PURR_CHECK(has(said, "Assets/Yard.unity: warning: Lid (\"Cart/Lid\") has a collider in the PurrRigidbody of Cart, "
-                         "which is inactive, but the simulation still collides with it. Turn off the Collider itself "
-                         "instead of the object, or remove it"));
-    PURR_CHECK(has(said, "Assets/Yard.unity: warning: Pin (\"Cart/Shelf/Pin\") has a collider in the PurrRigidbody of "
-                         "Cart, which is under an inactive object, but the simulation still collides with it. Turn "
-                         "off the Collider itself instead of the object, or remove it"));
-    PURR_CHECK(has(said, "Assets/Yard.unity: warning: Runner (\"Sled/Runner\") has a 2D collider in the "
-                         "PurrRigidbody2D of Sled, which is inactive, but the simulation still collides with it. Turn "
-                         "off the Collider2D itself instead of the object, or remove it"));
-
-    PURR_CHECK(!strstr(said, "Wheel") && !strstr(said, "Shelf (") && !strstr(said, "Cart (\""));
-    // No assembly turns objects off: what is saved off is out of the match, and nothing is said
+    PURR_CHECK(!strstr(said, "warning"));
+    unity_sources baked;
+    PURR_REQUIRE(unity_assets_read(PURR_UNITY_SCRATCH "/Assets", packages, 2, &baked));
+    const char *yard = text_of(&baked, "Assets/Yard.unity");
+    static const char *const wanted[] = {
+        "entity Lid", "Box3D.Part;\n            Box3D.Off;\n            Box3D.Box;", // Its own flag's
+        "entity Pin", "Box3D.Part;\n                Box3D.Off;\n                Box3D.Box;", // Shelf's
+        "entity Wheel", "Box3D.Part;\n            Box3D.Box;", "entity Sled",
+        "Box2D.Weight { mass = 1, inertiaPerKilogram = 0.166666667 };\n        Box2D.Box { friction = 0.4 };",
+        "entity Runner", "Box2D.Part;\n            Box2D.Off;\n            Box2D.Box"};
+    const char *at = yard;
+    for (size_t i = 0; at && i < sizeof wanted / sizeof *wanted; i++) {
+        const char *next = strstr(at, wanted[i]);
+        if (!next) printf("    no '%s' in:\n%s", wanted[i], at);
+        at = next;
+    }
+    PURR_CHECK(at != NULL);
+    PURR_CHECK(has(text_of(&baked, "Assets/Dock.unity"), "Box2D.Off;\n        Box2D.Box { size = float2(2, 2), density = 0.25,"));
+    for (int i = 0; i < 2; i++) {
+        PURR_CHECK(has(text_of(&baked, i ? "Library/Purr/Unity.Box2D.purr" : "Library/Purr/Unity.Box3D.purr"), "system TakePartOff("));
+    }
+    unity_sources_free(&baked);
+    // No assembly turns objects off: what is saved off is out of the match
     sys_write_text(PURR_UNITY_SCRATCH "/" UNITY_CSHARP_FOLDER "Game" UNITY_IDENTITIES_SUFFIX,
         "{ \"version\": 1, \"assembly\": \"Game\", \"identities\": [], \"shapes\": [], \"enums\": [] }\n");
-    PURR_REQUIRE(read_saying_with(packages, 2, said, sizeof said));
-    PURR_CHECK(!strstr(said, "collider in the Rigidbody"));
+    PURR_REQUIRE(unity_assets_read(PURR_UNITY_SCRATCH "/Assets", packages, 2, &baked));
+    yard = text_of(&baked, "Assets/Yard.unity");
+    PURR_CHECK(has(yard, "Wheel") && !strstr(yard, "Lid") && !strstr(yard, ".Off;") && !strstr(yard, "Box2D.Weight"));
+    for (int i = 0; i < 2; i++) {
+        const char *glue = text_of(&baked, i ? "Library/Purr/Unity.Box2D.purr" : "Library/Purr/Unity.Box3D.purr");
+        PURR_CHECK(glue && !strstr(glue, "PartOff"));
+    }
+    unity_sources_free(&baked);
     sys_remove_tree(PURR_UNITY_SCRATCH);
 #undef A_BOX_COLLIDER2D
 #undef A_RIGIDBODY2D

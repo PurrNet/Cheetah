@@ -3,13 +3,15 @@
 // The packages do it for an entity with their own `Off`: a turn
 // adds and removes it with UnityEngine.Inactive, where the game has the package. What Unity sends of it differs by
 // physics, as Unity 6000.0.85f2 was seen to: its 3D physics sends neither side an `OnCollisionExit` or
-// `OnTriggerExit` as one goes off, where Box3D says both parted, so a 3D exit is dropped where either side is off; its
+// `OnTriggerExit` as one goes off, where Box3D says both parted, so a 3D exit is dropped where either side is off, or
+// the collider's own object is, a child of either's; its
 // 2D physics sends both their exits (`Physics2D.callbacksOnDisable`), as Box2D says them, so a 2D one is kept. Both
 // send the enter again as the object is back, as the packages do.
 //
 // Nothing of it is written where the code turns nothing off: a game that doesn't lowers to the text it had.
 
 using System.Collections.Generic;
+using System.Linq;
 using Microsoft.CodeAnalysis;
 
 namespace PurrNet.Cheetah.CSharp
@@ -40,11 +42,14 @@ namespace PurrNet.Cheetah.CSharp
 
         // ...and the line its handler starts with, after the one that tells a sensor's from a collider's
         // (Unity.Physics.Messages, TouchHanded): the parting of an object that is off, or of one with an object that
-        // is, is none of Unity's
+        // is, is none of Unity's; nor is that of a collider of either one's body whose own object is (a child turned off)
         IEnumerable<string> OffTouchLines(IMethodSymbol method, string touch)
         {
             if (OffDropsExit(method))
-                yield return "if (" + code.WorldName + ".Has<" + InactiveComponent + ">(" + code.Own + ") || " + code.WorldName + ".Has<" + InactiveComponent + ">(" + touch + ".other)) return;";
+                yield return OffPartedLine(touch);
         }
+
+        string OffPartedLine(string touch) =>
+            "if (" + string.Join(" || ", new[] { code.Own, touch + ".other", touch + ".part", touch + ".otherPart" }.Select(e => code.WorldName + ".Has<" + InactiveComponent + ">(" + e + ")")) + ") return;";
     }
 }

@@ -1,0 +1,127 @@
+// A Unity project's game whose code turns off objects under Rigidbodies, colliders and all, while the bodies stay: built
+// with what the package's unity.json adds to one ("source"), and to one whose code does so ("partsOffSource") and sizes
+// them too ("movedSource", "partsMovedSource"), with the components as purr unity bakes them and `Off` put and taken as
+// the lowering's turns do (packages/test/unity_parts_off_test.c, which has what each should be).
+
+using Box3D;
+
+scene Main { }
+
+singleton Seen
+{
+    Entity crate;  // A Rigidbody of 2 kg with a box of its own...
+    Entity arm;    // ...a child 2 along with a box, and a second collider 3 along
+    Entity second;
+    Entity tip;    // ...and a child of that 4 along
+    Entity late;   // Another, whose child is saved off and turned on
+    Entity lateArm;
+    Entity lone;   // One of 3 kg whose child has its only collider
+    Entity loneArm;
+    Entity plank;  // A kinematic one whose child holds a ball up
+    Entity leg;
+    Entity ball;
+    Entity stand;  // One whose child's collider is turned off by its own `enabled` too
+    Entity shelf;
+    Entity rack;   // One whose child's collider code sizes to nothing while its object is off
+    Entity slab;
+    int touched;   // What the ball was told
+    int parted;
+    List<bool> hits; // Whether a ray down met each: the crate's four, late's two, lone's, the shelf's, the slab's
+    List<float2> weights; // What the crate, late and lone weigh, and how far along each is centered
+}
+
+event(EarlySpawned) Build(with Main, mut Seen seen)
+{
+    Body held = Body { type = BodyType.Kinematic };
+    seen.crate = Spawn(At(0), Body { gravityScale = 0, mass = 2 }, Box);
+    seen.arm = Spawn(At(2), Part, Box { offset = float3(2, 0, 0) });
+    seen.second = Spawn(Transform, Part, Sphere { offset = float3(3, 0, 0) });
+    seen.tip = Spawn(At(2), Part, Box { offset = float3(4, 0, 0) });
+    seen.arm.SetParent(seen.crate, false);
+    seen.second.SetParent(seen.arm, false);
+    seen.tip.SetParent(seen.arm, false);
+
+    seen.late = Spawn(At(20), Body { gravityScale = 0, mass = 2 }, Box);
+    seen.lateArm = Spawn(At(2), Part, Off, Box { offset = float3(2, 0, 0) });
+    seen.lateArm.SetParent(seen.late, false);
+
+    seen.lone = Spawn(At(40), Body { gravityScale = 0, mass = 3 });
+    seen.loneArm = Spawn(At(2), Part, Box { offset = float3(2, 0, 0) });
+    seen.loneArm.SetParent(seen.lone, false);
+
+    seen.plank = Spawn(At(60), held, Box);
+    seen.leg = Spawn(At(2), Part, Box { offset = float3(2, 0, 0) });
+    seen.leg.SetParent(seen.plank, false);
+    seen.ball = Spawn(Transform { localPosition = float3(62, 1, 0) }, Body, Sphere, Ball);
+
+    seen.stand = Spawn(At(80), held);
+    seen.shelf = Spawn(At(2), Part, Box { offset = float3(2, 0, 0) }, CollisionFilter);
+    seen.shelf.SetParent(seen.stand, false);
+
+    seen.rack = Spawn(At(100), held);
+    seen.slab = Spawn(Transform, Part, HullCollider { vertices = [float3(0, 0, -1), float3(1, 0, -1), float3(0, 1, -1), float3(0, 0, 1)] }, HullAt { sized = true });
+    seen.slab.SetParent(seen.rack, false);
+}
+
+component Ball { }
+
+event(Touched touched) BallTouched(mut Seen seen, with Ball) { seen.touched++; }
+event(Parted parted) BallParted(mut Seen seen, with Ball) { seen.parted++; }
+
+Transform At(float x) { return Transform { localPosition = float3(x, 0, 0) }; }
+
+void Turn(Entity entity, bool on)
+{
+    if (on) entity.Remove(Off);
+    else entity.Add(Off);
+}
+
+[Before(PhysicsStages.Step)] system Turns(Seen seen, Time time, mut World world)
+{
+    int tick = time.tick;
+    if (tick == 10 || tick == 20 || tick == 40)
+    {
+        Turn(seen.arm, tick == 20);
+        Turn(seen.second, tick == 20);
+        Turn(seen.tip, tick == 20);
+    }
+    if (tick == 30) Turn(seen.tip, false);
+    if (tick == 40) Turn(seen.crate, false);
+    if (tick == 50)
+    {
+        Turn(seen.crate, true);
+        Turn(seen.arm, true);
+        Turn(seen.second, true);
+    }
+    if (tick == 60) Turn(seen.tip, true);
+    if (tick == 15) Turn(seen.lateArm, true);
+    if (tick == 10 || tick == 30) Turn(seen.loneArm, tick == 30);
+    if (tick == 60) Turn(seen.leg, false);
+    if (tick == 15 || tick == 20) Turn(seen.shelf, tick == 20);
+    if (tick == 10 || tick == 30) Enable(world, seen.shelf, tick == 30);
+    if (tick == 10 || tick == 20) Turn(seen.slab, tick == 20);
+    if (tick == 15) world.Edit<Transform>(seen.slab, its) { its.localScale = float3(0, 0, 0); }
+    if (tick == 30) world.Edit<Transform>(seen.slab, its) { its.localScale = float3(1, 1, 1); }
+}
+
+// A collider's own `enabled`, as the lowering writes it
+void Enable(mut World world, Entity entity, bool on)
+{
+    world.Edit<CollisionFilter>(entity, its) { its.category = on ? 1 : 0; its.mask = on ? -1 : 0; }
+}
+
+void Weigh(mut Seen seen, World world, Physics physics, Entity entity)
+{
+    if (world.TryGet<Body>(entity, out var body)) seen.weights.Add(float2(physics.MassOf(body), physics.LocalCenterOf(body).x));
+}
+
+[After(PhysicsStages.Step)] system Look(mut Seen seen, World world, Physics physics)
+{
+    seen.hits.Clear();
+    float[9] at = [0, 2, 3.2, 4, 20, 22, 42, 82, 100.3];
+    foreach (float x in at) seen.hits.Add(physics.Raycast(float3(x, 5, 0), float3(x, -5, 0), out _));
+    seen.weights.Clear();
+    Weigh(seen, world, physics, seen.crate);
+    Weigh(seen, world, physics, seen.late);
+    Weigh(seen, world, physics, seen.lone);
+}

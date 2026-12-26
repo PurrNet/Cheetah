@@ -325,6 +325,7 @@ typedef struct project {
     bool parts_hear_3d, parts_hear_2d; // A part whose object has a script that hears touches baked (physics_hears): the
                                        // package's "partsSource" is in its glue (parts_glue)
     bool parts_moved_3d, parts_moved_2d; // A collider that code may move on its body, or size: its "partsMovedSource" (unity_moved.inc)
+    bool parts_off_3d, parts_off_2d;     // A collider whose object may be off while its Rigidbody's is on: its "partsOffSource" (part_off)
     bool parts_offset_2d;                // ...one in 2D whose Offset code may set: its "partsOffsetSource" too
     bool parts_switch_3d; // ...one in 3D whose collider code may make a trigger, or solid: its "partsSwitchedSource" too
     struct input_names *input; // The Input Manager's names the code reads and what it reads them by (unity_input.inc)
@@ -5246,7 +5247,7 @@ static void check_identities(emitter *e, const node *n)
 }
 
 static void active_body(emitter *e, const node *n, int depth, const char *package); // unity_active.inc
-static void active_part(const emitter *e, const node *n, const node *body, bool flat); // unity_active.inc
+static bool active_part(const node *n, const node *body); // unity_active.inc
 static void hints_note(const emitter *e, const node *n, const char *what, const char *why); // unity_hints.inc
 #include "unity_kept.inc"
 #include "unity_physics.inc"

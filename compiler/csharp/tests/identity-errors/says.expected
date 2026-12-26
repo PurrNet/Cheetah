@@ -61,10 +61,10 @@ PCS0544 `spawnPoint` is a simulated entity, so a View can't use it as Unity's ob
 
 # One the code only asks Unity's own of stays Unity's object: its lines are shown lines, and the one that can't be
 # shown says what the simulation has instead (Panels.cs)
-PCS0540 `Panels` has a `View(...)` (line 15), so it must be partial: `public partial class Panels`
-PCS0542 This sets the simulated field `seen` based on `hearts[0].activeSelf`, which isn't simulated >> `public bool active;`
+PCS0540 `Panels` has a `View(...)` (line 17), so it must be partial: `public partial class Panels`
+PCS0542 This sets the simulated field `seen` based on `hearts[0].gameObject.activeSelf`, which isn't simulated >> `public bool active;`
 PCS0542 This sets the simulated field `seen` based on `hearts`, which isn't simulated
-PCS0542 This sets the simulated field `seen` based on `panel.activeSelf`, which isn't simulated >> `public bool active;`
+PCS0542 This sets the simulated field `seen` based on `lamp.gameObject.activeSelf`, which isn't simulated >> `public bool active;`
 
 # Tags and searches of the scene (Tags.cs): a tag the code works out while the game runs, the empty one, a tag read
 # as its name, two compared, one added to; a search by an object's name, by a type handed over as a value, and for

@@ -1,0 +1,44 @@
+{ "version": 1, "assembly": "Game",
+  "identities": [
+    { "name": "Doors", "class": "Doors", "file": "Doors.cs", "line": 9, "transform": false,
+      "fields": [
+        { "name": "ticks", "key": "ticks", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "named", "key": "named", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "asked", "key": "asked", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "maybe", "key": "maybe", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "kept", "key": "kept", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "handed", "key": "handed", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "extended", "key": "extended", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "below", "key": "below", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "wrapped", "key": "wrapped", "kind": "unity", "serialized": true },
+        { "name": "left", "key": "left", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "right", "key": "right", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "elements", "key": "elements", "kind": "state", "serialized": true, "shape": 2 },
+        { "name": "looped", "key": "looped", "kind": "state", "serialized": true, "shape": 2 },
+        { "name": "each", "key": "each", "kind": "state", "serialized": true, "shape": 2 },
+        { "name": "found", "key": "found", "kind": "state", "serialized": true, "shape": 2 },
+        { "name": "panel", "key": "panel", "kind": "unity", "serialized": true, "hides": "object" },
+        { "name": "flash", "key": "flash", "kind": "unity", "serialized": true },
+        { "name": "spark", "key": "spark", "kind": "unity", "serialized": true, "hides": "object" },
+        { "name": "menu", "key": "menu", "kind": "unity", "serialized": true, "hides": "object" }
+      ],
+      "requires": [],
+      "methods": [{ "purr": "Doors_OnTick", "method": "OnTick", "kind": "simulate", "line": 21 }],
+      "commands": [],
+      "shown": [
+        { "timing": "once", "view": "predicted", "method": "OnTick", "line": 38, "lines": 1, "event": "PurrShown_Game", "id": 1229024732, "plays": "Purr__Once0", "values": [], "reads": [] },
+        { "timing": "once", "view": "predicted", "method": "Sparkle", "line": 47, "lines": 1, "event": "PurrShown_Game", "id": 519097301, "plays": "Purr__Once1", "values": [], "reads": [] }
+      ],
+      "views": [{ "method": "Show", "kind": "view", "takes": [], "line": 52 }] }
+  ],
+  "shapes": [
+    { "form": "number", "type": "int" },
+    { "form": "entity", "type": "Entity" },
+    { "form": "list", "type": "List<Entity>", "element": 1 }
+  ],
+  "enums": [],
+  "active": true,
+  "classes": [
+    { "name": "Game", "class": "Game", "file": "Game.cs", "line": 9, "methods": [{ "purr": "Game_Setup", "method": "Setup", "kind": "on", "line": 12 }], "commands": [] },
+    { "name": "Shutting", "class": "Shutting", "file": "Doors.cs", "line": 61, "methods": [], "commands": [] }
+  ] }

@@ -853,8 +853,9 @@ static bool physics_hears(const node *n, const unsigned touches)
 
 // The package's glue as the game has it: `glue` (its own, with what the time scale adds), and its "partsSource" where
 // a part of that package's hears touches (physics_hears), its "movedSource" where the code moves objects by their
-// Transforms, its "partsMovedSource" where a collider may go on its body or be sized (unity_moved.inc), and its
-// "partsOffsetSource" where code sets such a one's Offset. A game with none has the glue it always had, byte for byte
+// Transforms, its "partsMovedSource" where a collider may go on its body or be sized (unity_moved.inc), its
+// "partsOffsetSource" where code sets such a one's Offset, and its "partsOffSource" where a collider's object may be off
+// while its body's is on (part_off). A game with none has the glue it always had, byte for byte
 static char *parts_glue(const project *p, const unity_glue *g, char *glue)
 {
     if (!g->package) return glue;
@@ -866,10 +867,11 @@ static char *parts_glue(const project *p, const unity_glue *g, char *glue)
     const char *moved = moves.any ? g->moved : NULL;
     const char *parts_moved = (three ? p->parts_moved_3d : strcmp(lower, "box2d") == 0 && p->parts_moved_2d) ? g->parts_moved : NULL;
     const char *offset = !three && p->parts_offset_2d ? g->parts_offset : NULL;
-    if (!hears && !switched && !moved && !parts_moved) return glue;
+    const char *off = (three ? p->parts_off_3d : strcmp(lower, "box2d") == 0 && p->parts_off_2d) ? g->parts_off : NULL;
+    if (!hears && !switched && !moved && !parts_moved && !off) return glue;
     text t = {0};
-    putf(&t, "%s%s%s%s%s%s", glue, hears ? hears : "", switched ? switched : "", moved ? moved : "", parts_moved ? parts_moved : "",
-         parts_moved && offset ? offset : "");
+    putf(&t, "%s%s%s%s%s%s%s", glue, hears ? hears : "", switched ? switched : "", moved ? moved : "", parts_moved ? parts_moved : "",
+         parts_moved && offset ? offset : "", off ? off : "");
     free(glue);
     return t.s;
 }
@@ -943,10 +945,11 @@ static double physics_volume_of(const node *n, const owned *o, const physics_kin
 }
 
 // The volume of a body's colliders: its object's, and those of the objects under it that have no Rigidbody of their
-// own (each is a body of its own), as Unity's Rigidbody has them. The solid ones', or with `triggers` the triggers'.
+// own (each is a body of its own), as Unity's Rigidbody has them; not those saved off under it, though it may be itself.
+// The solid ones', or with `triggers` the triggers'.
 static double physics_volume(const node *n, const node *body, const bool triggers)
 {
-    if (!n->active || physics_unity_only(n) || (n != body && physics_owned(n, PHYSICS_RIGIDBODY))) return 0;
+    if ((n != body && !n->active) || physics_unity_only(n) || (n != body && physics_owned(n, PHYSICS_RIGIDBODY))) return 0;
     double v = 0;
     for (int k = PHYSICS_BOX; k <= PHYSICS_TERRAIN; k++) {
         const owned **all;
@@ -956,6 +959,18 @@ static double physics_volume(const node *n, const node *body, const bool trigger
     }
     for (int i = 0; i < n->child_count; i++) v += physics_volume(n->children[i], body, triggers);
     return v;
+}
+
+// Whether a body has a collider on an object saved off under its own (or under one that is), which its code may turn on
+static bool physics_volume_off(const node *n, const node *body, bool off)
+{
+    off = off || (n != body && !n->active);
+    if (n->gone || physics_unity_only(n) || (n != body && physics_owned(n, PHYSICS_RIGIDBODY))) return false;
+    if (off && physics_shaped(n)) return true;
+    for (int i = 0; i < n->child_count; i++) {
+        if (physics_volume_off(n->children[i], body, off)) return true;
+    }
+    return false;
 }
 
 // Said once where the component is the file's own (a prefab's are said at the prefab, not at each instance of it)
@@ -1129,7 +1144,8 @@ static void physics_unsaid(const emitter *e, const node *n)
                            "left out. Remove the PurrRigidbody");
     }
     if (rb && !cc && physics_said_here(e, rb)) {
-        if (physics_number(rb, "m_IsKinematic", 0) == 0 && physics_volume(n, n, false) == 0 && physics_volume(n, n, true) == 0) {
+        if (physics_number(rb, "m_IsKinematic", 0) == 0 && physics_volume(n, n, false) == 0 && physics_volume(n, n, true) == 0
+            && !(active_kept && physics_volume_off(n, n, false))) {
             physics_warn(e, n, "a PurrRigidbody and no simulated collider", "so torque doesn't turn it and nothing hits it. Add "
                                "a BoxCollider, SphereCollider or CapsuleCollider (a trigger if nothing should hit it), or "
                                "turn on Is Kinematic");
@@ -1467,6 +1483,15 @@ static void physics_part_unheard(emitter *e, const node *n, const node *body)
     }
 }
 
+// A part of a body, whose object may be off while the body is on: out of the physics where it's saved off (active_body),
+// and the package's "partsOffSource" in the game's glue, which has its shapes go by that (parts_glue)
+static void part_off(emitter *e, const node *n, const node *body, const bool flat, const int depth)
+{
+    if (!active_part(n, body)) return;
+    active_body(e, n, depth, flat ? "Box2D" : "Box3D");
+    *(flat ? &e->p->parts_off_2d : &e->p->parts_off_3d) = true;
+}
+
 static void physics_filter(emitter *e, const node *n, const bool off, const int depth)
 {
     if (!off) {
@@ -1485,6 +1510,7 @@ static void physics_more_part(emitter *e, node *n, const physics_laid *laid, con
     physics_part_begin(e, n, kind, laid->place, 0, "Box3D.Part", depth);
     physics_part_mark(e, laid->collider, 0, depth + 1);
     if (body != n) physics_part_hears(e, n, o, "Box3D", true, depth + 1, true); // A part's second of a kind
+    if (mass) part_off(e, n, body, false, depth + 1);
     physics_shape(e, n, o, kind, body, mass, solid, depth + 1);
     made_at(e, n, "Box3D", depth + 1); // Its Transform is none of its own, so its scale is its object's
     physics_filter(e, n, physics_number(o, "m_Enabled", 1) == 0, depth + 1);
@@ -1721,12 +1747,12 @@ static void physics_write(emitter *e, node *n, const int depth)
         puts_(&e->out, "Box3D.Part;\n");
         physics_part_hears(e, n, NULL, "Box3D", true, depth, false); // Where its object's scripts hear its touches
         physics_part_unheard(e, n, body);
-        if (shaped) active_part(e, n, body, false); // Said where it is saved off, as its shape stays in the body (unity_active.inc)
+        if (shaped) part_off(e, n, body, false, depth);
     }
     free(values.s);
     if (wheel) {
         physics_wheel_write(e, n, wheel, body, depth);
-        if (!rb && !cc && (body || !shaped)) active_body(e, n, depth, "Box3D"); // Out of its car where its object is off
+        if (!rb && !cc && !shaped) active_body(e, n, depth, "Box3D"); // Out of its car where its object is off
     }
     const node *on = body ? body : n; // Scenery's colliders are on its own static body
     const bool mass = body != NULL;

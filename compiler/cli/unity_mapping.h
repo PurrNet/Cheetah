@@ -112,6 +112,7 @@ typedef struct unity_glue {
     char *switched; // ...and its "partsSwitchedSource", where code may make such a part's collider a trigger, or solid, or NULL
     char *moved;       // ...its "movedSource", in a game whose code moves objects by their Transforms, or NULL
     char *parts_moved; // ...its "partsMovedSource", where a collider may go on its body or be sized, or NULL
+    char *parts_off;    // ...its "partsOffSource", where a collider's object may be off while its Rigidbody's is on, or NULL
     char *parts_offset; // ...and its "partsOffsetSource", where code sets such a one's Offset too, or NULL
 } unity_glue;
 

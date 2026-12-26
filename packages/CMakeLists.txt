@@ -1211,6 +1211,38 @@ foreach(dimension 2 3)
     add_test(NAME purr_box${dimension}d_unity_moved COMMAND purr_box${dimension}d_unity_moved)
     set_tests_properties(purr_box${dimension}d_unity_moved PROPERTIES TIMEOUT 120)
 endforeach()
+# ...and in one whose code turns off objects under Rigidbodies (box3d/test/unity_parts_off.purr and box2d's), with what
+# unity.json adds to it: its "movedSource", "partsMovedSource" and "partsOffSource"
+foreach(dimension 2 3)
+    set(off_glue "${CMAKE_CURRENT_BINARY_DIR}/unity_glue/Unity.Box${dimension}D.parts_off.purr")
+    file(READ "${CMAKE_CURRENT_SOURCE_DIR}/box${dimension}d/unity.json" off_rules)
+    set(off_text "// From packages/box${dimension}d/unity.json: what a game whose code turns off objects under Rigidbodies has besides\n")
+    foreach(off_key movedSource partsMovedSource partsOffSource)
+        string(JSON off_lines LENGTH "${off_rules}" ${off_key})
+        math(EXPR off_last "${off_lines} - 1")
+        foreach(off_line RANGE ${off_last})
+            string(JSON off_said GET "${off_rules}" ${off_key} ${off_line})
+            string(APPEND off_text "${off_said}\n")
+        endforeach()
+    endforeach()
+    set(off_was "")
+    if(EXISTS "${off_glue}")
+        file(READ "${off_glue}" off_was)
+    endif()
+    if(NOT off_was STREQUAL off_text)
+        file(WRITE "${off_glue}" "${off_text}")
+    endif()
+    purr_add_game(purr_box${dimension}d_unity_parts_off
+        SOURCES box${dimension}d/bridge.c box${dimension}d/test/unity_parts_off.purr
+        NAME unity_parts_off PACKAGES Box${dimension}D box${dimension}d/box${dimension}d.purr
+            "${CMAKE_CURRENT_BINARY_DIR}/unity_glue/Unity.Box${dimension}D.purr" "${off_glue}"
+        HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" test/unity_parts_off_test.c)
+    target_include_directories(purr_box${dimension}d_unity_parts_off PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+    target_compile_definitions(purr_box${dimension}d_unity_parts_off PRIVATE UNITY_GLUE_${dimension}D=1)
+    target_link_libraries(purr_box${dimension}d_unity_parts_off PRIVATE purr_box${dimension}d)
+    add_test(NAME purr_box${dimension}d_unity_parts_off COMMAND purr_box${dimension}d_unity_parts_off)
+    set_tests_properties(purr_box${dimension}d_unity_parts_off PROPERTIES TIMEOUT 120)
+endforeach()
 # ...and a static 2D body on an object that is off, slid by its Transform and turned on (box2d/test/unity_off.purr):
 # the glue's StaticAtTransform and the package's Off together
 purr_add_game(purr_box2d_unity_off

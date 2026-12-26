@@ -1,0 +1,101 @@
+settings
+{
+    title = "Active fields";
+    tickRate = 30;
+    maxPlayers = 1;
+}
+
+component Doors
+{
+    int ticks;
+    Entity named;
+    Entity asked;
+    Entity maybe;
+    Entity kept;
+    Entity handed;
+    Entity extended;
+    Entity below;
+    Entity left;
+    Entity right;
+    List<Entity> elements;
+    List<Entity> looped;
+    List<Entity> each;
+    List<Entity> found;
+}
+
+[Tick]
+system Doors_OnTick(mut Doors doors, World world, without UnityEngine.Inactive)
+{
+    doors.ticks += 1;
+    if (doors.ticks % 2 == 0) doors.named.Remove(UnityEngine.InactiveSelf, UnityEngine.Inactive, UnityEngine.Unawoken); else doors.named.Add(UnityEngine.InactiveSelf, UnityEngine.Inactive);
+    if (!world.Has<UnityEngine.Inactive>(Entity<UnityEngine.Inactive>(doors.asked))) doors.ticks += 1;
+    if (world.Exists(doors.maybe))
+    {
+        doors.maybe.Add(UnityEngine.InactiveSelf, UnityEngine.Inactive);
+    }
+    var door = doors.kept;
+    door.Add(UnityEngine.InactiveSelf, UnityEngine.Inactive);
+    Doors_Hide(doors.handed);
+    Shutting_Shut(doors.extended);
+    Doors_Close();
+    (doors.ticks > 3 ? doors.left : doors.right).Add(UnityEngine.InactiveSelf, UnityEngine.Inactive);
+    doors.elements[0].Add(UnityEngine.InactiveSelf, UnityEngine.Inactive);
+    foreach (var one in doors.looped)
+    {
+        one.Remove(UnityEngine.InactiveSelf, UnityEngine.Inactive, UnityEngine.Unawoken);
+    }
+    foreach (var one2 in doors.each)
+    {
+        one2.Add(UnityEngine.InactiveSelf, UnityEngine.Inactive);
+    }
+    mut int count = 0;
+    foreach (var one in doors.found)
+    {
+        if (!world.Has<UnityEngine.InactiveSelf>(Entity<UnityEngine.InactiveSelf>(one))) count += 1;
+    }
+    if (count > 1) doors.ticks += 1;
+    Send(PurrShown_Game { self = this, line = 1229024732 });
+    Send(PurrShown_Game { self = this, line = 519097301 });
+}
+
+scene Main { }
+
+event(EarlySpawned) Game_Setup(with Main)
+{
+    Spawn(Doors);
+}
+
+void Doors_Hide(Entity obj)
+{
+    obj.Add(UnityEngine.InactiveSelf, UnityEngine.Inactive);
+}
+
+void Shutting_Shut(Entity obj) given (World world)
+{
+    if (!world.Has<UnityEngine.InactiveSelf>(Entity<UnityEngine.InactiveSelf>(obj)))
+    {
+        obj.Add(UnityEngine.InactiveSelf, UnityEngine.Inactive);
+    }
+}
+
+void Doors_Close() given (Doors doors)
+{
+    doors.below.Add(UnityEngine.InactiveSelf, UnityEngine.Inactive);
+}
+
+[Shown]
+event PurrShown_Game
+{
+    Entity self;
+    int line;
+}
+
+// Unity's objects that are off: an entity has InactiveSelf while `activeSelf` is false, and Inactive while
+// `activeInHierarchy` is (what Unity runs no method of); Unawoken while it was never on (Unity sent it no
+// Awake). A turn sends it Enabling or Disabling where Unity's messages hear them
+namespace UnityEngine
+{
+    [Sparse] component InactiveSelf { }
+    component Inactive { }
+    [Sparse] component Unawoken { }
+}

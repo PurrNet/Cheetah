@@ -36,11 +36,13 @@ namespace PurrNet.Cheetah.CSharp
         readonly HashSet<ISymbol> objectFields = new HashSet<ISymbol>(SymbolEqualityComparer.Default);
 
         // Which of those fields are the simulation's. One is where a line names it that the simulation runs, that
-        // asks more of it than Unity alone has (`SetActive`, its tag, a component of Unity's), and that is no shown
-        // line with every such field read as Unity's object. So a field only shown lines and plain methods name
-        // stays Unity's (`gameOver.SetActive(true)`), as does one the code only asks Unity's own of, where the
-        // line that can't be shown says so; and one the simulation reads the place or the components of, compares,
-        // sets, keeps or passes on is the entity, in every line that names it.
+        // asks more of it than Unity alone has (its tag, a component of Unity's), and that is no shown line with every
+        // such field read as Unity's object. So a field only shown lines and plain methods name stays Unity's, as does
+        // one the code only asks Unity's own of, where the line that can't be shown says so; and one the simulation
+        // reads the place or the components of, compares, sets, keeps or passes on is the entity, in every line that
+        // names it. So is one it turns off or on, or asks whether it is on, itself or through a local, a loop or a
+        // method it is handed to (TurnedInUse): a turn in simulated code is always the match's, whatever the object is,
+        // and one on this machine only is written in a View.
         void Objects()
         {
             // The fields there are to ask of, by how they are spelled: most assemblies have none, and in one that
@@ -142,6 +144,9 @@ namespace PurrNet.Cheetah.CSharp
                 method = (method.ReducedFrom ?? method).OriginalDefinition;
                 if (!reached.Add(method))
                     return;
+                // ...but nothing in a [ViewCall]'s, whose call is a `View(...)` (Identity.ViewCall)
+                if (IsCalledView(method))
+                    return;
                 foreach (var declared in method.DeclaringSyntaxReferences)
                     if (declared.GetSyntax() is MethodDeclarationSyntax syntax && !IsShownTree(syntax.SyntaxTree))
                         todo.Push(syntax);
@@ -238,8 +243,13 @@ namespace PurrNet.Cheetah.CSharp
             // Plain C#: a message of Unity's, a button's method
             if (!reached.Contains(method.OriginalDefinition))
                 return false;
+            var value = name.Parent is MemberAccessExpressionSyntax through && through.Name == name ? (ExpressionSyntax)through : name;
+            // Turned, or asked whether it is on: the match's, but in this machine's own code
+            if (!IsCalledView(method) && !Has(method, "View") && !Has(method, "Local") && !InViewLambda(name, m)
+                && TurnedInUse(value, m, new HashSet<ISymbol>(SymbolEqualityComparer.Default)))
+                return true;
             // What only Unity has an answer for is asked of Unity's object, whether or not the line can be shown
-            if (UnitysUse(name.Parent is MemberAccessExpressionSyntax through && through.Name == name ? (ExpressionSyntax)through : name, m))
+            if (UnitysUse(value, m))
                 return false;
             if (method.IsStatic || !IsIdentity(method.ContainingType))
                 return true;
@@ -255,6 +265,71 @@ namespace PurrNet.Cheetah.CSharp
                 if (f.Out.TryGetValue(at, out var line))
                     return line.Refused;
             return true;
+        }
+
+        // Whether a GameObject (or a list or an array of them) is turned off or on where it is used, or asked whether it
+        // is on: `panel.SetActive(false)`, `panels[i].activeSelf`, `foreach (var p in panels) p.SetActive(false)`,
+        // `var p = panel; p.SetActive(false)`, `panels.ForEach(p => p.SetActive(false))`, and `Hide(panel)`, whose
+        // method does it. `asked` holds the locals and parameters gone through, so one handed on to itself ends.
+        bool TurnedInUse(ExpressionSyntax value, CachedModel m, HashSet<ISymbol> asked)
+        {
+            if (value.Parent is ParenthesizedExpressionSyntax || value.Parent is PostfixUnaryExpressionSyntax sure && sure.IsKind(SyntaxKind.SuppressNullableWarningExpression))
+                return TurnedInUse((ExpressionSyntax)value.Parent, m, asked);
+            if (AskedActive(Strip(value), m))
+                return true;
+            bool Any(ISymbol symbol)
+            {
+                if (symbol == null || !asked.Add(symbol))
+                    return false;
+                foreach (var declared in symbol.DeclaringSyntaxReferences)
+                {
+                    var at = declared.GetSyntax();
+                    var within = at.Ancestors().OfType<MemberDeclarationSyntax>().FirstOrDefault();
+                    if (within == null || IsShownTree(at.SyntaxTree))
+                        continue;
+                    var model = ModelOf(at.SyntaxTree);
+                    foreach (var use in within.Under<IdentifierNameSyntax>())
+                        if (use.Identifier.ValueText == symbol.Name && Same(model.GetSymbolInfo(use).Symbol, symbol) && !InViewLambda(use, model) && TurnedInUse(use, model, asked))
+                            return true;
+                }
+                return false;
+            }
+            switch (value.Parent)
+            {
+                case ElementAccessExpressionSyntax element when element.Expression == value:
+                    return TurnedInUse(element, m, asked);
+                case CastExpressionSyntax cast:
+                    return TurnedInUse(cast, m, asked);
+                case ConditionalExpressionSyntax either when either.Condition != value:
+                    return TurnedInUse(either, m, asked);
+                case BinaryExpressionSyntax none when none.IsKind(SyntaxKind.CoalesceExpression):
+                    return TurnedInUse(none, m, asked);
+                case ForEachStatementSyntax loop when loop.Expression == value:
+                    return Any(m.GetDeclaredSymbol(loop));
+                case EqualsValueClauseSyntax set when set.Parent is VariableDeclaratorSyntax made:
+                    return m.GetDeclaredSymbol(made) is ILocalSymbol local && Any(local);
+                case AssignmentExpressionSyntax set when set.Right == value:
+                    return m.GetSymbolInfo(Strip(set.Left)).Symbol is ILocalSymbol kept && Any(kept);
+                case ArgumentSyntax argument when argument.Parent?.Parent is InvocationExpressionSyntax call && m.GetSymbolInfo(call).Symbol is IMethodSymbol handed:
+                {
+                    var called = (handed.ReducedFrom ?? handed).OriginalDefinition;
+                    return !IsCalledView(called) && !Has(called, "View") && called.Parameters.FirstOrDefault(p => HandedValue(call, handed, p) == value) is IParameterSymbol of && Any(of);
+                }
+                // A method called on it: an extension's `this`, or a list's or a chain's, whose lambdas take its elements
+                // and which may give one of them, or some
+                case MemberAccessExpressionSyntax access when access.Expression == value && access.Parent is InvocationExpressionSyntax call && call.Expression == access
+                    && m.GetSymbolInfo(call).Symbol is IMethodSymbol method:
+                {
+                    if (method.ReducedFrom != null && method.ReducedFrom.DeclaringSyntaxReferences.Length > 0)
+                        return !IsCalledView(method) && Any(method.ReducedFrom.OriginalDefinition.Parameters[0]);
+                    if (!HoldsEntityObject(m.GetTypeInfo(value).Type) || IsEntityObject(m.GetTypeInfo(value).Type))
+                        return false;
+                    return call.ArgumentList.Arguments.Select(a => a.Expression).OfType<LambdaExpressionSyntax>()
+                            .Any(lambda => m.GetSymbolInfo(lambda).Symbol is IMethodSymbol takes && takes.Parameters.Any(p => IsEntityObject(p.Type) && Any(p)))
+                        || HoldsEntityObject(m.GetTypeInfo(call).Type) && TurnedInUse(call, m, asked);
+                }
+            }
+            return false;
         }
 
         // A value that is an entity to the simulation: a Transform, one of the fields above or what it holds, the

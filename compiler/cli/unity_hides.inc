@@ -67,7 +67,7 @@ static bool hides_collider_here(const emitter *e, const node *n)
 }
 
 // The first such object from `n` down that this file is the one to say: any where the field is set `here`, and else one it
-// gives a collider. NULL for none. What is saved off is said where it is (active_part)
+// gives a collider. NULL for none, and for one saved off, whose collider is off with it
 static const node *hides_touching_from(const emitter *e, const node *n, const bool here)
 {
     if (!in_match(n) || saved_off(n)) return NULL;

@@ -161,9 +161,10 @@ namespace PurrNet.Cheetah.CSharp
             return null;
         }
 
-        // What PCS0548 adds of a line that turns, or asks whether it is on, a GameObject field no simulated line uses
-        // (`target.SetActive(false)`, `Hide(target)`): the simulation doesn't know its object, which may be a simulated one.
-        // Then it is named by its class, and the turn is the match's. Empty for any other line.
+        // What PCS0548 adds of a line that turns, or asks whether it is on, the object of a component of Unity's in a field
+        // (`bulb.gameObject.SetActive(false)`, `Hide(bulb.gameObject)`): a GameObject field's turn is the match's
+        // (Identity.Objects, TurnedInUse), and a Light's or a Renderer's object is none the simulation has. Empty for any
+        // other line.
         string TurnedFieldWords(SyntaxNode line, CachedModel m)
         {
             if (IsGodotHost)
@@ -171,21 +172,23 @@ namespace PurrNet.Cheetah.CSharp
             foreach (var node in line.DescendantNodesAndSelf().OfType<ExpressionSyntax>())
             {
                 var symbol = m.GetSymbolInfo(node).Symbol;
-                if (IsActiveMember(symbol) && ReceiverOf(node) is ExpressionSyntax of && Unknown(of))
-                    return Words(of, $"write `{Strip(of)}.gameObject.{symbol.Name}{(symbol is IMethodSymbol ? "(...)" : "")}` here");
+                if (IsActiveMember(symbol) && ComponentField(ReceiverOf(node)) is ExpressionSyntax of)
+                    return Words(of, $"write `{of}.{symbol.Name}{(symbol is IMethodSymbol ? "(...)" : "")}`");
                 if (node is InvocationExpressionSyntax call)
                     foreach (var given in call.ArgumentList.Arguments.Select(a => a.Expression).Concat(new[] { ReceiverOf(call) }))
-                        if (given != null && Unknown(given) && TurnBelow(call, m, NoneTurned, given) != null)
-                            return Words(given, $"pass `{Strip(given)}.gameObject` here");
+                        if (ComponentField(given) is ExpressionSyntax field && TurnBelow(call, m, NoneTurned, given) != null)
+                            return Words(field, $"pass `{field}`");
             }
             return "";
 
-            bool Unknown(ExpressionSyntax e) =>
-                m.GetSymbolInfo(Strip(e)).Symbol is ISymbol field && (field is IFieldSymbol || field is IPropertySymbol) && IsIdentity(field.ContainingType)
-                && field.DeclaringSyntaxReferences.Length > 0 && m.GetTypeInfo(Strip(e)).Type is INamedTypeSymbol { Name: "GameObject" } && !SimulatedObject(e, m);
+            // The field of `bulb.gameObject`
+            ExpressionSyntax ComponentField(ExpressionSyntax e) =>
+                e != null && m.GetSymbolInfo(Strip(e)).Symbol is IPropertySymbol { Name: "gameObject" } object_ && IsUnity(object_.ContainingType) && ReceiverOf(Strip(e)) is ExpressionSyntax on
+                && m.GetSymbolInfo(Strip(on)).Symbol is ISymbol field && (field is IFieldSymbol || field is IPropertySymbol) && IsIdentity(field.ContainingType)
+                && field.DeclaringSyntaxReferences.Length > 0 && !SimulatedObject(on, m) ? Strip(on) : null;
 
             string Words(ExpressionSyntax e, string here) =>
-                $" If `{Strip(e)}` is a simulated object, use its simulated class as the field's type instead of `GameObject`, and {here}.";
+                $" To turn it on or off for everyone in the match instead, use `GameObject` as the type of `{e}`, and {here}.";
         }
     }
 }

@@ -12,17 +12,12 @@ namespace PurrNet.Cheetah.Unity
         // The schema's UnityEngine.InactiveSelf, read from the match from its binding on; -1 where it has none
         int inactiveSelfType = -1;
 
-        // Whether the build has parts of bodies (Box3D.Part, Box2D.Part: a collider of an object under a PurrRigidbody),
-        // whose objects the simulation turns off are looked at as they go off (PartsOff)
-        bool partsBaked;
-
         void ActiveBound()
         {
             inactiveSelfType = schema?.TypeIndex("UnityEngine.InactiveSelf") ?? -1;
             if (inactiveSelfType >= 0) asked[ownerOf[inactiveSelfType]] = true;
             activeAll = true; // What was turned while the schema had none is not listed
             activeTurned.Clear();
-            partsBaked = schema != null && (schema.TypeIndex("Box3D.Part") >= 0 || schema.TypeIndex("Box2D.Part") >= 0);
         }
 
         // Whether the packet's entity at `row` is off: its own flag
@@ -129,7 +124,6 @@ namespace PurrNet.Cheetah.Unity
             var shown = view.gameObject;
             if (shown.activeSelf == on) return;
             if (turned) TurnedBack(shown, on);
-            if (!on && partsBaked) PartsOff(shown);
             shown.SetActive(on);
         }
 
@@ -144,62 +138,6 @@ namespace PurrNet.Cheetah.Unity
             global::UnityEngine.Debug.LogWarning(
                 $"Purr: {shown.name} was turned {(on ? "off" : "on")} outside simulated code, so the match turned it back {(on ? "on" : "off")}. " +
                 "Call gameObject.SetActive in a [Simulate], [On<T>] or [Command] method. To hide it on this machine only, turn off a child object that isn't an entity.", shown);
-        }
-
-        // ---------------------------------------------------------------------------------------------------------------
-        // A collider in the body of a PurrRigidbody above the object the simulation turns off (on it, or under it): the
-        // packages take a part's shapes out of the world only with its body, so the simulation keeps the collider in the
-        // body while it is off, touching and weighing, where Unity takes it out.
-        // Said once for each object turned so, as it first goes off, with what to write; the build says the same of one
-        // saved off (compiler/cli/unity_active.inc, active_part). Looked at only in a frame that turns an object off, and
-        // each kind only where the project has its module (a project with neither has no parts to bake).
-
-#if PURR_UNITY_PHYSICS
-        readonly System.Collections.Generic.List<global::UnityEngine.Collider> partColliders = new System.Collections.Generic.List<global::UnityEngine.Collider>();
-#endif
-#if PURR_UNITY_PHYSICS2D
-        readonly System.Collections.Generic.List<global::UnityEngine.Collider2D> partColliders2D = new System.Collections.Generic.List<global::UnityEngine.Collider2D>();
-#endif
-        System.Collections.Generic.HashSet<global::UnityEngine.GameObject> partsSaid;
-
-        internal void PartsOff(global::UnityEngine.GameObject turned)
-        {
-            if (partsSaid != null && partsSaid.Contains(turned)) return;
-            var above = turned.transform;
-#if PURR_UNITY_PHYSICS
-            turned.GetComponentsInChildren(false, partColliders);
-            foreach (var collider in partColliders)
-            {
-                var body = PurrBodyClass != null ? collider.GetComponentInParent(PurrBodyClass) : null;
-                if (body != null && !body.transform.IsChildOf(above))
-                {
-                    PartSaid(turned, collider, body.gameObject, "Collider");
-                    return;
-                }
-            }
-#endif
-#if PURR_UNITY_PHYSICS2D
-            turned.GetComponentsInChildren(false, partColliders2D);
-            foreach (var collider in partColliders2D)
-            {
-                var body = PurrBody2DClass != null ? collider.GetComponentInParent(PurrBody2DClass) : null;
-                if (body != null && !body.transform.IsChildOf(above))
-                {
-                    PartSaid(turned, collider, body.gameObject, "Collider2D");
-                    return;
-                }
-            }
-#endif
-        }
-
-        void PartSaid(global::UnityEngine.GameObject turned, global::UnityEngine.Component collider, global::UnityEngine.GameObject body, string kind)
-        {
-            partsSaid ??= new System.Collections.Generic.HashSet<global::UnityEngine.GameObject>();
-            partsSaid.Add(turned);
-            var whose = collider.gameObject.name + "'s " + kind;
-            global::UnityEngine.Debug.LogWarning(
-                $"Purr: {whose} stays part of {body.name}'s PurrRigidbody{(kind == "Collider2D" ? "2D" : "")} while {turned.name} is off, so it still collides. " +
-                $"To stop that, also turn the collider off in simulated code with `GetComponent<{kind}>().enabled = false;`.", turned);
         }
     }
 }

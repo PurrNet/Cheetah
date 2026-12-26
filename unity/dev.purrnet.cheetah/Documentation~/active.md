@@ -16,8 +16,11 @@ only show or hide.
 
 ## Show or hide a child
 
-Two poses of a racket, a lamp, a panel: if only players see it, it isn't the match's to turn off. Keep a field that says
-which one is seen, and call `SetActive` in a `[View]` method:
+Who calls `SetActive` decides whose it is. In simulated code it's the match's: the object goes off for every player. In a
+`[View]` it's this machine's: only this player's screen changes. Nothing guesses between the two.
+
+Two poses of a racket, a lamp, a panel: if only players see it, leave it to a `[View]`. Keep a field that says which one
+is seen, and call `SetActive` in the `[View]` method:
 
 ```csharp
 public class Racket : SimulatedIdentity
@@ -47,35 +50,29 @@ An `[OnChanged(nameof(raised)), Local]` method runs only when the field changes:
 
 **It's the match's when another object has to feel it**: the child has a collider that should stop touching, or
 `[Simulate]` methods that should stop. A `[View]` would only hide it, and its collider would still touch, so the build
-warns when a field a `[View]` turns off holds an object with a collider. Give the child a simulated class of its own, and
-turn it off in your simulated code:
+warns when a field a `[View]` turns off holds an object with a collider. Turn it off in your simulated code instead, with
+the same `GameObject` fields:
 
 ```csharp
 public class SolidRacket : SimulatedIdentity
 {
     public bool raised;
-    public RacketPose poseUp;        // two children, each with a collider
-    public RacketPose poseDown;
+    public GameObject racketUp;      // two children, each with a collider
+    public GameObject racketDown;
 
     [On<Events.Spawned>] void Begin() => TurnPoses();
     [OnChanged(nameof(raised))] void OnRaised() => TurnPoses();
 
     void TurnPoses()
     {
-        poseUp.gameObject.SetActive(raised);
-        poseDown.gameObject.SetActive(!raised);
+        racketUp.SetActive(raised);
+        racketDown.SetActive(!raised);
     }
 }
 ```
 
-The class on each pose can be empty:
-
-```csharp
-public class RacketPose : SimulatedIdentity { }
-```
-
-A collider that is part of a `PurrRigidbody` above it needs one more line: see "Not yet". The rest of this page is about
-objects the match turns off.
+The children need no simulated class of their own. A collider that is part of a `PurrRigidbody` above it leaves that body
+while its object is off (see "Physics"). The rest of this page is about objects the match turns off.
 
 ## Turning one off and on
 
@@ -96,9 +93,11 @@ public class Lamp : SimulatedIdentity
 ```
 
 `SetActive` works on the object's own `gameObject`, on another simulated object's (`partner.gameObject`, `GetComponent`
-of one), and on a `GameObject` field that the simulation keeps as an object of the match (one whose place it reads,
-that it compares, sets or passes on; see below). `SetActive(true)` puts the object back as it was left: every field as
-it is.
+of one), and on a `GameObject` field, whatever its object is: a door with a collider, an empty object, a UI panel. The
+field's object is then the match's. `SetActive(true)` puts the object back as it was left: every field as it is.
+
+**A HUD panel turned off in a `[Simulate]` method goes off for everyone.** For one player's screen, call it in a `[View]`,
+a `View(() => ...)` or a `[ViewCall]` method (see "Unity's own objects").
 
 The line can be in any method your simulated code calls: one of the script's own, one of another simulated object's, or a
 static helper or extension method:
@@ -130,10 +129,11 @@ public class Fuse : SimulatedIdentity
 }
 ```
 
-Name the object by its simulated class (`public Lamp lamp;`), in a field and as a helper's parameter. A `GameObject` field
-that no other simulated line uses is taken for one of Unity's own (PCS0548: see "Unity's own objects"), and a parameter
-that can be any `Component` or `MonoBehaviour` is refused (PCS0510). So is a helper that also uses what only Unity has,
-such as a `Renderer`: put that in a method of its own and call it in a `View`.
+Name the object by its simulated class (`public Lamp lamp;`) or as a `GameObject`, in a field and as a helper's parameter.
+A parameter that can be any `Component` or `MonoBehaviour` is refused (PCS0510). So is a helper that also uses what only
+Unity has, such as a `Renderer`: put that in a method of its own and call it in a `View`. A field of one of Unity's own
+components (`public Light bulb;`) is Unity's, and so `bulb.gameObject.SetActive(false)` in simulated code is an error
+(PCS0548): to turn it for everyone, make the field a `GameObject`.
 
 While an object is off:
 
@@ -305,6 +305,11 @@ move, the place forgotten. `FindObjectsOfType<PurrRigidbody>()` leaves it out, a
 Both hear the enter again as it comes back touching. An object saved off in a scene or prefab is out of the physics until
 your code turns it on.
 
+**A child whose collider is part of a body above it** (no `PurrRigidbody` of its own) takes that collider out of the body
+while it is off, itself or by an object between them, and puts it back as it comes on. The body goes on without it: it
+keeps its **Mass**, and its center of mass and its turning follow the colliders that are left. A collider you turned off
+by its own `enabled` stays off when its object comes back. What it touched hears its exit as above: in 2D, and not in 3D.
+
 ## A pool
 
 A pool that fills itself works as in Unity:
@@ -403,21 +408,17 @@ each list (`pool.Zip(shots, (o, s) => o.activeSelf && s != null)`).
 
 ## Unity's own objects
 
-A `GameObject` field that only lines reaching Unity name (a UI panel: `View(() => gameOver.SetActive(true));`, or a
-`[View]`) is Unity's object, not the match's: the line runs on each machine (see [What only this machine
-shows](views.md)), and turns off nothing of the match. Left in a simulated method outside a View, the line is
-an error whose fix wraps it. Don't point such a field at a simulated object: its object follows the match, and comes
-back on the next frame. Reach a simulated object through its class (`public Lamp partner;` and
-`partner.gameObject.SetActive(...)`), and it is the match's.
+A `GameObject` field that only this machine's code turns (a UI panel: `View(() => gameOver.SetActive(true));`, a `[View]`,
+a `[ViewCall]` method or plain C#) is Unity's object, not the match's: the line runs on each machine (see [What only this
+machine shows](views.md)), and turns off nothing of the match. Don't point such a field at a simulated object: its object
+follows the match, and comes back on the next frame.
+
+One line of simulated code that turns the field's object, or asks whether it is on, makes it the match's. A `[View]` may
+still ask (`if (door.activeSelf)`), but turning it there is an error (PCS0553): an object is turned by the match or by
+this machine, not both.
 
 ## Not yet
 
-- A collider in a body above it: an object with a collider and no `PurrRigidbody` of its own, under an object with one, is
-  part of that body. Turned off itself, or under an object turned off below the body, its collider stays in the body,
-  touching and weighing, until it is on again, where Unity takes it out. The build warns of one saved so, at the object,
-  and the Console of one your code turns off, once for each object. Where it must stop touching, turn its collider off
-  as well, in a class of that object's own (`GetComponent<Collider>().enabled = false;`), which takes its weight out of
-  the body's balance too. An object with a `PurrRigidbody` of its own leaves the physics whole, as in Unity.
 - `Instantiate` of a prefab saved off is made off and waits for your code to turn it on, but no test runs one yet.
 - One assembly turning off another assembly's objects: put the code that turns objects off in the same assembly as
   their classes.

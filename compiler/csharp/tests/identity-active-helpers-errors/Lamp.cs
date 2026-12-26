@@ -6,7 +6,9 @@ public partial class Lamp : SimulatedIdentity
     public int hp;
     public Lamp other;
     public Dimmer dimmer;
-    public GameObject panel, badge, target; // no simulated line uses one: Unity's own
+    public GameObject panel;  // no simulated line uses it: Unity's own
+    public GameObject target; // the match's, as simulated code turns it
+    public Light bulb;        // a component of Unity's, whose object the simulation doesn't have
 
     void Off() => gameObject.SetActive(false);
     [Command, WithOwnership] void TurnOff() => Off();
@@ -28,12 +30,15 @@ public partial class Lamp : SimulatedIdentity
     [View] void Blinks() => Blink();                                    // expect: PCS0553
     void Start() => Off();                                              // expect: PCS0506
 
+    [View] void TurnsTarget() => target.SetActive(true);                // expect: PCS0553
+
     // What only shows, and a command, which the server runs
     [View]
     void Shows()
     {
         Turns.Show(panel, hp > 0);
         if (hp < 0) TurnOff();
+        Debug.Log(target.activeSelf);
     }
 
     // ---- In simulated code ----
@@ -51,8 +56,10 @@ public partial class Lamp : SimulatedIdentity
         Turns.Fade(other.gameObject);                                   // expect: PCS0510
         dimmer.Dim(other.gameObject);                                   // expect: PCS0510
         Turns.Either(other.gameObject);                                 // expect: PCS0510
-        Turns.Either(badge);                                            // expect: PCS0548
-        target.SetActive(false);                                        // expect: PCS0548
-        if (target.activeSelf) hp += 1;                                 // expect: PCS0542
+        Turns.Either(bulb.gameObject);                                  // expect: PCS0548
+        bulb.gameObject.SetActive(false);                               // expect: PCS0548
+        if (bulb.gameObject.activeSelf) hp += 1;                        // expect: PCS0542
+        target.SetActive(false);
+        if (target.activeSelf) hp += 1;
     }
 }

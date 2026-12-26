@@ -204,6 +204,8 @@ namespace PurrNet.Cheetah.CSharp
                 Line(depth, "var " + local + " = " + entity + ";");
                 entity = local;
             }
+            else if (Strip(ReceiverOf(call)) is ConditionalExpressionSyntax || Strip(ReceiverOf(call)) is BinaryExpressionSyntax)
+                entity = "(" + entity + ")"; // `(open ? left : right).SetActive(false);`
             if (on.HasValue)
             {
                 foreach (var line in Turned(entity, on.Value))

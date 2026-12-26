@@ -1154,26 +1154,35 @@ static bool physics_transformless(const emitter *e, const node *n)
 // weigh nothing
 typedef struct physics2d_weights {
     double solid, triggers;
+    double off; // ...and what those on objects saved off under the body's would, which code may turn on
     bool edges;
-    int colliders; // How many weigh anything, solid or not
-    bool switched; // Whether code may turn one of them off or on, or make it a trigger or solid (physics2d_switchable)
+    int colliders; // How many weigh anything, solid or not, on or off
+    bool switched; // Whether code may turn one of them off or on, its object too (active_part), or make it a trigger or
+                   // solid (physics2d_switchable)
 } physics2d_weights;
 
-static void physics2d_weigh(const node *n, const node *body, const physics2d_frame *b, physics2d_weights *w)
+// `off`: an object between the body's and this is saved off. The body's own may be: its colliders are its all the same
+static void physics2d_weigh_under(const node *n, const node *body, const physics2d_frame *b, bool off, physics2d_weights *w)
 {
-    if (!n->active || physics_unity_only(n) || (n != body && physics2d_rigidbody(n))) return;
+    off = off || (n != body && !n->active);
+    if ((off && (!active_kept || n->gone)) || physics_unity_only(n) || (n != body && physics2d_rigidbody(n))) return;
     physics2d_collider *all;
     const int count = physics2d_colliders_of(n, b, &all);
     for (int i = 0; i < count; i++) {
         const physics2d_shape *sh = &all[i].shape;
-        *(sh->light ? &w->triggers : &w->solid) += sh->density * sh->unity_area;
+        *(off ? &w->off : sh->light ? &w->triggers : &w->solid) += sh->density * sh->unity_area;
         w->edges |= all[i].kind == PHYSICS_EDGE_2D;
         if (sh->unity_area == 0) continue;
         w->colliders += i == 0 || all[i].o != all[i - 1].o;
-        w->switched |= physics2d_switchable(n);
+        w->switched |= physics2d_switchable(n) || (n != body && active_kept);
     }
     free(all);
-    for (int i = 0; i < n->child_count; i++) physics2d_weigh(n->children[i], body, b, w);
+    for (int i = 0; i < n->child_count; i++) physics2d_weigh_under(n->children[i], body, b, off, w);
+}
+
+static void physics2d_weigh(const node *n, const node *body, const physics2d_frame *b, physics2d_weights *w)
+{
+    physics2d_weigh_under(n, body, b, false, w);
 }
 
 // A Rigidbody2D's Mass, as Unity holds one: from 0.0001 to a million
@@ -1199,6 +1208,8 @@ static double physics2d_density(const physics2d_shape *sh, const owned *rb, cons
         k = automatic ? 1 : mass / w->solid;
     } else if (w->triggers > 0) {
         k = (automatic ? 1 : mass) / w->triggers;
+    } else if (w->off > 0) {
+        k = automatic ? 1 : mass / w->off; // Nothing of it is on: its Mass, as Unity's is, and once one is
     } else {
         return sh->density;
     }
@@ -1267,7 +1278,7 @@ typedef struct physics2d_mass_sum {
 static void physics2d_masses(const node *n, const node *body, const physics2d_frame *b, const owned *rb, const physics2d_weights *w,
                              physics2d_mass_sum *sum)
 {
-    if (!n->active || physics_unity_only(n) || (n != body && physics2d_rigidbody(n))) return;
+    if ((n != body && !n->active) || physics_unity_only(n) || (n != body && physics2d_rigidbody(n))) return;
     physics2d_collider *all;
     const int count = physics2d_colliders_of(n, b, &all);
     for (int i = 0; i < count; i++) {
@@ -1898,7 +1909,7 @@ static void physics2d_write(emitter *e, node *n, const int depth)
         indent(&e->out, depth);
         puts_(&e->out, "Box2D.Part;\n");
         physics_part_hears(e, n, NULL, "Box2D", false, depth, false); // Where its object's scripts hear its touches
-        active_part(e, n, body, true); // Said where it is saved off, as its shape stays in the body (unity_active.inc)
+        part_off(e, n, body, true, depth);
     }
     free(values.s);
     // What its shapes weigh, where they're a Rigidbody2D's
@@ -1931,6 +1942,7 @@ static void physics2d_write(emitter *e, node *n, const int depth)
         physics_part_begin(e, n, all[i].kind, all[i].place, all[i].piece, "Box2D.Part", depth);
         physics_part_mark(e, all[i].collider, all[i].piece > 0 ? all[i].piece - 1 : 0, depth + 1);
         if (body && body != n) physics_part_hears(e, n, NULL, "Box2D", false, depth + 1, true); // A part's second, or piece
+        part_off(e, n, body, true, depth + 1);
         const physics2d_shape *sh = &all[i].shape;
         const physics2d_material m = physics2d_material_of(e, n, all[i].o);
         physics2d_shape_put(e, sh, &m, weighs != NULL, weighs ? physics2d_density(sh, weighs, &w) : 1, depth + 1);
@@ -2105,7 +2117,9 @@ static void physics2d_unsaid(const emitter *e, const node *n)
         const physics2d_frame b = physics2d_frame_of(n);
         physics2d_weights w = {0};
         physics2d_weigh(n, n, &b, &w);
-        if (w.solid == 0 && w.triggers == 0 && w.edges) {
+        if (w.solid == 0 && w.triggers == 0 && w.off > 0) {
+            // Only colliders whose objects are off, for its code to turn on
+        } else if (w.solid == 0 && w.triggers == 0 && w.edges) {
             physics_warn(e, n, "a PurrRigidbody2D with only EdgeCollider2Ds", "which have no mass, so it doesn't fall. Add a "
                                "BoxCollider2D, CircleCollider2D, CapsuleCollider2D or PolygonCollider2D, or make it "
                                "Kinematic");

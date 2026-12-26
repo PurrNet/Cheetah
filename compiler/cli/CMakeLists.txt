@@ -441,7 +441,12 @@ if(PURR_TEST_INSTALLATION AND PURR_NODE)
             COMMAND "${CMAKE_COMMAND}" "-DDOTNET=${PURR_DOTNET}" "-DPURR=${installed_purr}" "-DSOURCE=${PROJECT_SOURCE_DIR}"
                     "-DWORK=${CMAKE_CURRENT_BINARY_DIR}/unity_follows_played"
                     -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/unity_follows_test.cmake")
-        set_tests_properties(purr_cli_unity_follows PROPERTIES RESOURCE_LOCK purr_csharp_build TIMEOUT 1800 LABELS installation)
+        # ...and objects under a body that the C# turns off, colliders and all (tests/unity_parts_off_test.cmake)
+        add_test(NAME purr_cli_unity_parts_off
+            COMMAND "${CMAKE_COMMAND}" "-DDOTNET=${PURR_DOTNET}" "-DPURR=${installed_purr}" "-DSOURCE=${PROJECT_SOURCE_DIR}"
+                    "-DWORK=${CMAKE_CURRENT_BINARY_DIR}/unity_parts_off_played"
+                    -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/unity_parts_off_test.cmake")
+        set_tests_properties(purr_cli_unity_follows purr_cli_unity_parts_off PROPERTIES RESOURCE_LOCK purr_csharp_build TIMEOUT 1800 LABELS installation)
     endif()
     # The file a Consensus match is watched with is of the simulation every host's build is of, the same for each
     if(installed_web_cmake)

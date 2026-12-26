@@ -18,8 +18,9 @@ PCS0510 `each` can be any `T` >> (`Lamp each`), or make it `GameObject each`
 PCS0510 `script` can be any `MonoBehaviour` >> (`Lamp script`)
 PCS0510 `Fade` isn't simulated code, because it uses `faded.GetComponent<Renderer>().material.color` too >> call it in a `View`
 PCS0510 `Dim` isn't simulated code, because `Dimmer` isn't a simulated class >> Make `Dim` static
-PCS0510 `either` is a Unity object here, because Lamp.cs line 54 passes one (`Turns.Either(badge)`) >> Pass a simulated object instead
+PCS0510 `either` is a Unity object here, because Lamp.cs line 59 passes one (`Turns.Either(bulb.gameObject)`) >> Pass a simulated object instead
 
-# A GameObject field may only show, or be a simulated object named without its class: both are said
-PCS0548 Simulated code can't use plain C# (`Turns.Either(badge)`) >> pass `badge.gameObject` here
-PCS0548 Simulated code can't use Unity's objects (`target.SetActive(false)`) >> write `target.gameObject.SetActive(...)` here
+# A GameObject field turned in simulated code is the match's; the object of a component of Unity's isn't, and both ways are said
+PCS0548 Simulated code can't use plain C# (`Turns.Either(bulb.gameObject)`) >> use `GameObject` as the type of `bulb`, and pass `bulb`
+PCS0548 Simulated code can't use Unity's objects (`bulb.gameObject.SetActive(false)`) >> write `View(() => bulb.gameObject.SetActive(false));` >> To turn it on or off for everyone in the match instead, use `GameObject` as the type of `bulb`, and write `bulb.SetActive(...)`
+PCS0553 `target.SetActive(true)` turns a simulated object on or off, which a [View] can't do >> [Simulate]

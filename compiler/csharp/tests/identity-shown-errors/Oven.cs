@@ -9,8 +9,8 @@ public class Oven : SimulatedIdentity
     public float heat;
     public Light lamp;
     public AudioSource hiss;
-    public GameObject glow;
-    public GameObject flash;
+    public Light glow;
+    public Light flash;
     public AudioSource alarm;
 
     [OnChanged(nameof(heat))]
@@ -24,7 +24,7 @@ public class Oven : SimulatedIdentity
     void Cook(float at) => lamp.range = at; // expect: PCS0548
 
     [On<Events.Spawned>]
-    void Begin() => glow.SetActive(heat > 3f); // expect: PCS0548
+    void Begin() => glow.enabled = heat > 3f; // expect: PCS0548
 
     [Simulate]
     void Tick()
@@ -35,7 +35,7 @@ public class Oven : SimulatedIdentity
 
     void Burn()
     {
-        flash.SetActive(true); // expect: PCS0548
+        flash.enabled = true; // expect: PCS0548
         alarm.Play(); // expect: PCS0548
     }
 }
