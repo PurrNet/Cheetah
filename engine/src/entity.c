@@ -2238,6 +2238,7 @@ bool purr_entities_unpack_delta(purr_entities *t, const purr_entities *base, pur
         purr_entity *base_keys = base ? birth_keys(base, &base_count) : NULL;
         const uint32_t pages = birth_pages(count);
         ok = !d->xor && pages <= (uint64_t)birth_pages(base_count) + (d->bytes.size - d->bytes.at);
+        ok = ok && purr_budget_take((uint64_t)count * sizeof(birth_entry) * 4u); // Its set is half empty, and grew to that
         uint8_t *scratch = ok && pages ? purr_alloc(BIRTH_BYTES) : NULL;
         purr_entity previous = {0};
         for (uint32_t p = 0; ok && p < pages; p++)
@@ -2257,6 +2258,7 @@ bool purr_entities_unpack_delta(purr_entities *t, const purr_entities *base, pur
     ok = ok && purr_delta_closed(d);
     next.pages = (uint32_t)(((uint64_t)next.next_unused + SLOTS - 1u) >> PURR_ENTITY_PAGE_SHIFT);
     ok = ok && next.pages <= (uint64_t)(base ? base->pages : 0u) + (d->bytes.size - d->bytes.at);
+    ok = ok && purr_budget_take((uint64_t)next.pages * (PAGE_BYTES / 2u)); // Its index, made again whatever is shared
     if (ok)
     {
         make_room(&next, next.pages);

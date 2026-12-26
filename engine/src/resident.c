@@ -945,8 +945,9 @@ static bool unpack_short(purr_resident *r, purr_delta_reader *d)
     const uint32_t n = purr_read_u32(&d->bytes);
     const uint8_t *bytes = purr_read_bytes(&d->bytes, n);
     if (d->bytes.failed || !bytes || !k || !k->lengthen) return false;
+    if (!purr_budget_take(size)) return false;
     purr_reader rd = {bytes, n, 0, false};
-    purr_writer w = {.grows = true};
+    purr_writer w = {.data = purr_alloc(size ? size : 1u), .capacity = size}; // No more than it says
     bool ok = k->lengthen(k->context, &rd, &w) && !rd.failed && !w.overflow && w.size == size;
     if (ok) {
         sections cut;
@@ -1099,7 +1100,7 @@ bool purr_resident_unpack_delta(purr_resident *r, const purr_resident *base, pur
     }
     ok = ok && purr_delta_closed(d);
     ok = ok && pieces <= (uint64_t)pieces_in(was_size, PURR_RESIDENT_PIECE) + had.count + (d->bytes.size - d->bytes.at) / 2u;
-    if (!ok) return false;
+    if (!ok || !purr_budget_take(total)) return false;
     now.start[now.count] = (uint32_t)total;
     uint8_t *bytes = purr_alloc(total ? (size_t)total : 1u);
     for (uint32_t s = 0; ok && s < now.count; s++) {

@@ -552,6 +552,7 @@ bool purr_table_unpack_delta(purr_table *t, const purr_table *base, const purr_c
     const uint32_t chunks = (uint32_t)(((uint64_t)count + full_room(c) - 1u) >> c->shift);
     const uint64_t pages = (uint64_t)chunks * c->count;
     if (pages > (uint64_t)(base ? base->chunks * c->count : 0u) + (d->bytes.size - d->bytes.at)) return false;
+    if (!purr_budget_take(pages * sizeof *t->pages * 2u)) return false; // Room is made for twice as many at most
     make_room(t, c, chunks);
     const uint32_t room = room_for(c, count);
     t->count = count; // For purr_table_rows: its chunks follow
