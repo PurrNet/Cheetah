@@ -146,9 +146,26 @@ event(PlayerJoined joined) First(mut Ending ending) { ending.outcome.winner = jo
 
     // A game with a package's C, and one that doesn't compile
     const solid = game("solid", "", "box3d\n");
-    const physics = await replay(solid, await built(solid, "unity", "--release"));
+    writeFileSync(join(solid, "crates.purr"), `using Box3D;
+struct Fell { float3 at; int landed; }
+singleton Ending { [MatchResult] Fell fell; }
+component Crate { }
+event(EarlySpawned) Setup(with Main)
+{
+    Spawn(Body { type = BodyType.Static }, Box { size = float3(60, 1, 60) });
+    Spawn(Body { position = float3(0, 3, 0) }, Box { size = float3(1, 1, 1) }, Crate);
+}
+[After(Tick)] system Fall(Body body, Crate crate, mut Ending ending) { ending.fell.at = body.position; if (body.position.y < 1.1) ending.fell.landed += 1; }
+`);
+    const solidId = await built(solid, "unity", "--release"), physics = await replay(solid, solidId);
     assert.equal(physics.code, 0, physics.said);
-    parts(physics.bytes);
+    const long = [opened, ...Array.from({ length: 119 }, (_, i) => row(i + 1))], fallen = given(physics.bytes, solidId, long, 120);
+    assert.deepEqual(played(fallen), [120, 1], "a match with physics runs to its end");
+    const { at: [, height], landed } = JSON.parse(result(fallen));
+    assert(height > 0.9 && height < 1.1 && landed > 60, `the crate lies on the ground: ${result(fallen)}`);
+    const again = given(physics.bytes, solidId, long, 120);
+    assert(again.purr_replay_verify());
+    assert.equal(result(again), result(fallen), "...and lies there again");
     const old = join(root, "old.prw");
     writeFileSync(old, "another game's");
     writeFileSync(join(plain, "more.purr"), "system Broken() { nothing(); }\n");
