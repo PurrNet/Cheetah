@@ -21,7 +21,7 @@ namespace PurrNet.Cheetah.Unity
         public PurrSchemaEnum[] enums = Array.Empty<PurrSchemaEnum>();
         public int[] components = Array.Empty<int>(); // Match components, by type index
         public int[] singletons = Array.Empty<int>(); // Match singletons, by type index
-        public int input = -1; // The player's input (IInput), by type index, or -1 for a game with none
+        public int[] inputs = Array.Empty<int>(); // What a player sends (each IInput), by type index
         public PurrSchemaCommand[] commands = Array.Empty<PurrSchemaCommand>();
         public PurrSchemaWorker[] workers = Array.Empty<PurrSchemaWorker>(); // What another program starts ([Embed] local worker)
         public string[] prefabs = Array.Empty<string>();

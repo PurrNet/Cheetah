@@ -119,7 +119,7 @@ function verify(project, release) {
     for (const [renderer, page] of [["pixi", "main.ts"], ["phaser", "main.ts"], ["r3f", "App.tsx"], ["babylon", "main.ts"]]) {
         const made = join(project, `${renderer} ${version}`);
         if (!existsSync(made)) run(project, process.execPath, ["node_modules/create-purr/index.mjs", made, "--renderer", renderer]);
-        for (const file of [".gitignore", "src/runner.ts", "src/invite.ts", "publish-game.mjs", "src/" + page]) assert.ok(existsSync(join(made, file)), file);
+        for (const file of [".gitignore", "AGENTS.md", ".mcp.json", "src/runner.ts", "src/invite.ts", "publish-game.mjs", "src/" + page]) assert.ok(existsSync(join(made, file)), file);
         assert.equal(json(join(made, "package.json")).dependencies["@purrnet/" + renderer], "^" + version);
     }
 }

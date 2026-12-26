@@ -64,7 +64,7 @@ const wrong = spawnSync(process.execPath, [join(web, 'packages', 'create-purr', 
 check('...and names the folder it looks for in one that isn\'t a checkout', wrong.status === 1
     && wrong.stderr.includes('packages/three/package.json') && wrong.stderr.includes('Cheetah-Web'), wrong.stderr);
 for (const file of ['package.json', 'vite.config.ts', 'index.html', 'src/main.ts', 'src/runner.ts', 'src/controls.ts',
-                    '.gitignore', 'tsconfig.json']) {
+                    '.gitignore', 'tsconfig.json', 'AGENTS.md', '.mcp.json']) {
     check(`it has ${file}`, existsSync(join(app, file)));
 }
 check('generated shared declarations are git-ignored', readFileSync(join(app, '.gitignore'), 'utf8').includes('src/purr.generated.d.ts'));

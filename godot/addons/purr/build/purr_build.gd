@@ -317,7 +317,7 @@ static func _resource(inputs: Dictionary, reference: String) -> void:
 
 
 static func _main_input(inputs: Dictionary) -> void:
-	var main := str(ProjectSettings.get_setting("application/run/main_scene", ""))
+	var main := PurrLower.main_scene_path()
 	inputs["application/run/main_scene"] = main
 	_resource(inputs, main)
 
@@ -488,7 +488,7 @@ func lower_project() -> PurrLower:
 	var simulated := _simulated_paths(scripts)
 	lower.scene_reader = func(path: String) -> Dictionary: return _scene_root(path, simulated)
 	# A scene simulated code changes to: its nodes as the main scene's
-	lower.main_scene = ProjectSettings.get_setting("application/run/main_scene", "")
+	lower.main_scene = PurrLower.main_scene_path()
 	lower.level_reader = func(path: String): return _scene_nodes(path, simulated)
 	var simulated_in := func(_root: Node) -> Dictionary: return simulated
 	lower.levels_finder = func() -> Array: return _level_scenes(simulated_in)
@@ -546,7 +546,7 @@ func lower_project() -> PurrLower:
 	var packages := SOURCE.path_join("purr.packages")
 	if FileAccess.file_exists(packages):
 		DirAccess.remove_absolute(ProjectSettings.globalize_path(packages))
-	_write(OUT.path_join("godot.json"), JSON.stringify({"scene": ProjectSettings.get_setting("application/run/main_scene", ""),
+	_write(OUT.path_join("godot.json"), JSON.stringify({"scene": PurrLower.main_scene_path(),
 		"nodes": lower.nodes, "scenes": lower.scenes, "levels": _levels_shown(lower.levels), "components": lower.components, "views": lower.views, "system_views": lower.system_views,
 		"screen": lower.screen_sampler()}, "  "))
 	return lower
@@ -751,7 +751,7 @@ static func _simulated_paths(scripts: Array) -> Dictionary:
 # The main scene's nodes the match has, as the scene places them: those that carry a simulated script, and the static
 # bodies (scenery, whatever their script)
 func _main_scene(scripts: Array) -> Array:
-	var found = _scene_nodes(ProjectSettings.get_setting("application/run/main_scene", ""), _simulated_paths(scripts))
+	var found = _scene_nodes(PurrLower.main_scene_path(), _simulated_paths(scripts))
 	return found if found != null else []
 
 
@@ -890,7 +890,7 @@ static func _is_component_node(node: Node, simulated: Dictionary) -> bool:
 
 # A SimulatedComponent whose parent the match has no entity for: its fields would go nowhere
 func _stray_component(root: Node, node: Node) -> void:
-	var where := root.scene_file_path if root.scene_file_path != "" else str(ProjectSettings.get_setting("application/run/main_scene", ""))
+	var where := root.scene_file_path if root.scene_file_path != "" else PurrLower.main_scene_path()
 	var cls := (node.get_script() as Script).get_global_name()
 	diagnostics.append({"file": where, "line": 0, "col": 0, "severity": "error", "code": "",
 		"message": "Purr: %s (%s, a SimulatedComponent) isn't right under a simulated node, whose entity its fields go on. Move it under the simulated node or body it belongs to, in %s." % [

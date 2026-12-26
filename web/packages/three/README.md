@@ -2,6 +2,15 @@
 
 Connects a [`@purrnet/cheetah`](https://www.npmjs.com/package/@purrnet/cheetah) match to a Three.js `Scene`: loads the compiled WebAssembly game, spawns and removes `THREE.Object3D` models as simulated entities come and go, interpolates transforms every frame, and invokes `@view` methods.
 
+**Docs**: [purrnet.dev/docs/cheetah](https://purrnet.dev/docs/cheetah)
+
+## Install with a coding agent
+
+The current setup steps, as commands and file edits, are at `https://purrnet.dev/api/mcp?engine=three-js`.
+Read that page before installing.
+
+It needs no account. The address is also an [MCP server](https://purrnet.dev/docs/services/ai-assistants), for searching the docs.
+
 ## Usage
 
 ```ts

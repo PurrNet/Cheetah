@@ -1281,44 +1281,66 @@ static void write_camera(void *local)
     embed->write_local(local, embed->player_camera, 0, 0, &camera_sent, (uint32_t)sizeof camera_sent);
 }
 
-// The input the other program last set (purr_embed_local_value by the input's type), which the local state goes with: given
-// again to the one made after a checkpoint or a build (input_again). `value` is the running build's; `left` is one of
-// another build, waiting for the frame that gives it to this one: an input_block's bytes
+// The inputs the other program last set (purr_embed_local_value by an input's type), which the local state goes with: given
+// again to the one made after a checkpoint or a build (input_again). `values` are the running build's, one for each of
+// its inputs (purr_embed_game.inputs) and NULL for one not set; `left` are those of another build, waiting for the frame
+// that gives them to this one: an input_block's bytes
 static struct {
-    uint8_t *value, *left;
-    uint32_t size, left_size;
+    uint8_t **values, *left;
+    uint32_t count, left_size;
     bool again;
 } set_input;
 
-// An input with the layout that says what its bytes are: this, the layout (purr_layout_pack), the value
+// Inputs with the layout that says what their bytes are: this, the layout (purr_layout_pack), then `count` input_values,
+// each with where its bytes are from the block's start
 typedef struct input_block {
-    uint32_t layout, layout_size, value, value_size;
+    uint32_t layout, layout_size, values, count;
 } input_block;
+
+typedef struct input_value {
+    uint32_t type, value, size, none;
+} input_value;
+
+static void forget_values(void)
+{
+    for (uint32_t i = 0; i < set_input.count; i++) free(set_input.values[i]);
+    free(set_input.values);
+    set_input.values = NULL;
+    set_input.count = 0u;
+}
 
 static void forget_input(void)
 {
-    free(set_input.value);
+    forget_values();
     free(set_input.left);
     memset(&set_input, 0, sizeof set_input);
+}
+
+// The place of `type` among the running game's inputs, or -1
+static int32_t input_place(const uint32_t type)
+{
+    const purr_embed_game *embed = purr_run_game ? purr_run_game->embed : NULL;
+    for (uint32_t i = 0; embed && i < embed->input_count; i++) {
+        if (embed->inputs[i] >= 0 && (uint32_t)embed->inputs[i] == type) return (int32_t)i;
+    }
+    return -1;
 }
 
 static void remember_input(const uint32_t type, const void *value)
 {
     const purr_layout *layout = purr_run_layout();
-    if (!layout || layout->match.input < 0 || type != (uint32_t)layout->match.input) return;
-    const uint32_t size = layout->types[type].size; // It holds no text or lists, so nothing of it is after it
-    if (size != set_input.size) {
-        free(set_input.value);
-        set_input.value = purr_alloc(size);
-        set_input.size = size;
+    const int32_t place = layout ? input_place(type) : -1;
+    if (place < 0) return;
+    if (!set_input.values) {
+        set_input.count = purr_run_game->embed->input_count;
+        set_input.values = purr_alloc_zeroed(set_input.count, sizeof *set_input.values);
     }
-    if (value != set_input.value) memcpy(set_input.value, value, size);
-    free(set_input.left);
-    set_input.left = NULL;
-    set_input.again = false;
+    const uint32_t size = layout->types[type].size; // It holds no text or lists, so nothing of it is after it
+    if (!set_input.values[place]) set_input.values[place] = purr_alloc(size);
+    if (value != set_input.values[place]) memcpy(set_input.values[place], value, size);
 }
 
-// The last input set as an input_block's bytes (free() it): NULL for none. One still waiting for a frame is that one
+// The last inputs set as an input_block's bytes (free() them): NULL for none. Those still waiting for a frame are those
 static uint8_t *pack_input(uint32_t *size)
 {
     if (set_input.left) {
@@ -1328,28 +1350,43 @@ static uint8_t *pack_input(uint32_t *size)
         return bytes;
     }
     const purr_layout *layout = purr_run_game ? purr_run_layout() : NULL;
-    if (!layout || !set_input.size) return NULL;
-    input_block b = {.layout = (uint32_t)sizeof b, .value_size = set_input.size};
+    if (!layout || !set_input.count) return NULL;
+    input_block b = {.layout = (uint32_t)sizeof b};
     void *packed = purr_layout_pack(layout, &b.layout_size);
     if (!packed) return NULL;
-    b.value = (b.layout + b.layout_size + 7u) & ~7u;
-    uint8_t *bytes = purr_alloc_zeroed((size_t)b.value + b.value_size, 1);
+    b.values = (b.layout + b.layout_size + 7u) & ~7u;
+    const int32_t *const types = purr_run_game->embed->inputs;
+    uint32_t end = 0u;
+    for (uint32_t i = 0; i < set_input.count; i++) {
+        if (!set_input.values[i]) continue;
+        b.count++;
+        end += (layout->types[types[i]].size + 7u) & ~7u;
+    }
+    uint32_t at = b.values + b.count * (uint32_t)sizeof(input_value);
+    end += at;
+    uint8_t *bytes = purr_alloc_zeroed(end, 1);
     memcpy(bytes, &b, sizeof b);
     memcpy(bytes + b.layout, packed, b.layout_size);
-    memcpy(bytes + b.value, set_input.value, b.value_size);
     free(packed);
-    *size = b.value + b.value_size;
+    uint32_t head = b.values;
+    for (uint32_t i = 0; i < set_input.count; i++) {
+        if (!set_input.values[i]) continue;
+        const input_value one = {.type = (uint32_t)types[i], .value = at, .size = layout->types[types[i]].size};
+        memcpy(bytes + head, &one, sizeof one);
+        memcpy(bytes + at, set_input.values[i], one.size);
+        head += (uint32_t)sizeof one;
+        at += (one.size + 7u) & ~7u;
+    }
+    *size = end;
     return bytes;
 }
 
 #if !defined(__wasm__)
-// The build it was set in goes: it stays as that one had it, till there's a next
+// The build they were set in goes: they stay as that one had them, till there's a next
 static void input_leaves(void)
 {
     if (!set_input.left && !(set_input.left = pack_input(&set_input.left_size))) return;
-    free(set_input.value);
-    set_input.value = NULL;
-    set_input.size = 0u;
+    forget_values();
     set_input.again = true;
 }
 #endif
@@ -1362,15 +1399,20 @@ static bool give_input(const uint32_t type, const uint8_t *value, const uint32_t
     return true;
 }
 
-// Before a frame's ticks: the last input set, where the local state is one that never had it
-static void input_again(void)
+// Before a frame's ticks: the last inputs set, where the local state is one that never had them. `setting` is the type of
+// one being set, or -1: the new value is in, so it isn't given its last one, and an input of another build that this
+// one hasn't is let go without a word, as the program knows what this one has
+static void input_again(const int32_t setting)
 {
     if (!set_input.again || !purr_run_local) return;
     set_input.again = false;
     const purr_layout *now = purr_run_layout();
-    const int32_t type = now ? now->match.input : -1;
+    const purr_embed_game *embed = purr_run_game->embed;
     if (!set_input.left) {
-        if (type >= 0 && set_input.size == now->types[type].size) give_input((uint32_t)type, set_input.value, set_input.size);
+        for (uint32_t i = 0; now && i < set_input.count; i++) {
+            const int32_t type = embed->inputs[i];
+            if (set_input.values[i] && type != setting) give_input((uint32_t)type, set_input.values[i], now->types[type].size);
+        }
         return;
     }
     input_block b;
@@ -1378,15 +1420,24 @@ static void input_again(void)
     uint8_t *left = set_input.left;
     set_input.left = NULL;
     const purr_layout *was = purr_layout_unpack(left + b.layout, b.layout_size);
-    const purr_layout_type *of = was && was->match.input >= 0 ? &was->types[was->match.input] : NULL;
-    if (of && of->size == b.value_size && now) {
+    for (uint32_t k = 0; was && now && k < b.count; k++) {
+        input_value one;
+        memcpy(&one, left + b.values + k * sizeof one, sizeof one);
+        if (one.type >= was->type_count || was->types[one.type].size != one.size) continue;
+        int32_t type = -1;
+        for (uint32_t i = 0; type < 0 && embed && i < embed->input_count; i++) {
+            if (strcmp(now->types[embed->inputs[i]].name, was->types[one.type].name) == 0) type = embed->inputs[i];
+        }
+        if (type >= 0 && type == setting) continue;
         uint8_t *value = type >= 0 ? purr_alloc_zeroed(now->types[type].size, 1) : NULL;
-        if (value && purr_migrate_input(was, left + b.value, now, value)) {
+        if (value && purr_migrate_input(was, (int32_t)one.type, left + one.value, now, type, value)) {
             give_input((uint32_t)type, value, now->types[type].size);
-        } else {
+        } else if (setting < 0) {
+            const bool any = embed && embed->input_count > 0u;
             char text[512];
-            snprintf(text, sizeof text, "purr: %s is no longer this game's input, so the one that was set last is gone%s%s", of->name,
-                     type >= 0 ? ". Set the new one: " : "", type >= 0 ? now->types[type].name : "");
+            snprintf(text, sizeof text, "purr: %s is no longer this game's input, so the one that was set last is gone%s%s",
+                     was->types[one.type].name, !any ? "" : embed->input_count > 1u ? ". Set one it has, like " : ". Set the new one: ",
+                     any ? now->types[embed->inputs[0]].name : "");
             notice(text);
         }
         free(value);
@@ -2141,7 +2192,7 @@ double purr_embed_frame(purr_embed *e, const float seconds, const purr_embed_inp
     }
 #endif
     if (!purr_run_game) return 0.0; // A build that didn't load after a restart: it said why
-    input_again();
+    input_again(-1);
     write_camera(purr_run_local);
     travel_follow();
     desync_frame();
@@ -2579,7 +2630,7 @@ static bool checkpoint_load_unpacked(void *data, const uint32_t size, const char
     purr_run_from_world = world; // purr_run_begin starts from it
     purr_run_from_player = player;
     travel_reload(purr_run_game, NULL); // What time travel kept is of the match that ends here
-    set_input.again |= set_input.size != 0u;
+    set_input.again |= set_input.count != 0u;
     purr_run_end();
     purr_devices_consume(&purr_run_devices);
     purr_run_begin();
@@ -2817,8 +2868,13 @@ bool purr_embed_input_again(purr_embed *e, const uint8_t *bytes, const uint32_t 
     input_block b;
     if (e != &the_embed || !running || !bytes || size < sizeof b) return false;
     memcpy(&b, bytes, sizeof b);
-    if (b.layout != sizeof b || b.layout_size > size - b.layout || b.value % 8u || b.value < b.layout + b.layout_size
-        || b.value > size || b.value_size != size - b.value) return false;
+    if (b.layout != sizeof b || b.layout_size > size - b.layout || b.values % 8u || b.values < b.layout + b.layout_size
+        || b.values > size || !b.count || b.count > (size - b.values) / sizeof(input_value)) return false;
+    for (uint32_t k = 0; k < b.count; k++) {
+        input_value one;
+        memcpy(&one, bytes + b.values + k * sizeof one, sizeof one);
+        if (one.value % 8u || one.value < b.values + b.count * sizeof one || one.value > size || one.size > size - one.value) return false;
+    }
     forget_input();
     set_input.left = purr_alloc(size);
     memcpy(set_input.left, bytes, size);
@@ -3311,7 +3367,10 @@ bool purr_embed_local_value(purr_embed *e, const uint32_t type, const uint64_t b
         return local && embed->write_local(local, (int32_t)type, birth, lineage, value, size) ? took() : refuse_local(birth);
     }
     if (!embed->write_local(purr_run_local, (int32_t)type, birth, lineage, value, size)) return refuse_local(birth);
-    remember_input(type, value);
+    if (input_place(type) >= 0) {
+        input_again((int32_t)type); // Its others, which a new local state hasn't yet
+        remember_input(type, value);
+    }
     // ...and to the frames showing another tick now, whose views run on their own local state
     if (travel.local) embed->write_local(travel.local, (int32_t)type, birth, lineage, value, size);
     return took();

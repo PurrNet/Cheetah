@@ -2784,6 +2784,7 @@ purr_e2e_test(frame_time) # Frame.dt: the frame's length a host gives, read by l
 purr_e2e_test(session_main) # Session.Start() with no scene is Main, and Application.title the title setting
 purr_e2e_test(net)
 purr_e2e_test(view_time)
+purr_e2e_test(several_inputs) # Each sampled, bounded and guessed by its own rules, and sent as one
 purr_e2e_test(net_no_input)
 purr_e2e_test(net_ended)
 purr_e2e_test(match_finish)

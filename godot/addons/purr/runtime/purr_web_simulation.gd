@@ -5,7 +5,7 @@ class_name PurrWebSimulation
 extends Object
 
 # <embed_api abi>
-const EMBED_ABI := 63
+const EMBED_ABI := 64
 # </embed_api>
 const TEXT_MAX := 32
 
@@ -951,16 +951,21 @@ func set_input(input_name: String, fields: Dictionary) -> int:
 		schema()
 	if _schema == null or not _running or not _bridge_ready:
 		return 1
-	var own := _schema.type_at(_schema.input) if _schema.input >= 0 else {}
-	if own.get("name", "") != input_name:
-		_error = ("Purr: %s isn't this game's input, so setting it did nothing. The game's input is %s: pass that, or build the game again if you just renamed it." % [input_name, own.name]) if not own.is_empty() \
-			else "Purr: %s isn't in the running game as its input, so setting it did nothing. Take it as a parameter of a simulated function that runs each tick and build the game again." % input_name
+	var place := _schema.input_named(input_name)
+	if place < 0:
+		var has := _schema.inputs.map(func(one): return str(_schema.type_at(one).get("name", ""))).filter(func(one): return one != "GodotInput")
+		if has.size() > 1:
+			_error = "Purr: %s isn't an input of this game's, so setting it did nothing. The game's inputs are %s: pass one of those, or build the game again if you just renamed it." % [input_name, ", ".join(has)]
+		elif has.size() == 1:
+			_error = "Purr: %s isn't this game's input, so setting it did nothing. The game's input is %s: pass that, or build the game again if you just renamed it." % [input_name, has[0]]
+		else:
+			_error = "Purr: %s isn't in the running game as its input, so setting it did nothing. Take it as a parameter of a simulated function that runs each tick and build the game again." % input_name
 		return 2
-	var encoded := _schema.encode_named(own, fields)
+	var encoded := _schema.encode_named(_schema.type_at(place), fields)
 	if encoded.error != "":
 		_error = "Purr: input `%s` %s." % [input_name, encoded.error]
 		return 2
-	if _local_value(_schema.input, encoded.bytes):
+	if _local_value(place, encoded.bytes):
 		return 0
 	_error = "Purr: the input %s wasn't set: %s" % [input_name, _text_of("refused()")]
 	return 2

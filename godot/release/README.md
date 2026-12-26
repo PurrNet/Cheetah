@@ -2,6 +2,16 @@
 
 Add multiplayer prediction and rollback to a Godot 4.4 or newer project. Write the simulation in GDScript or C#.
 
+**Docs**: [purrnet.dev/docs/cheetah](https://purrnet.dev/docs/cheetah)
+
+## Install with a coding agent
+
+The steps under Install are clicks in the Godot editor, which an agent can't do. The same install as file edits and
+commands is at `https://purrnet.dev/api/mcp?engine=godot` (GDScript)
+or `https://purrnet.dev/api/mcp?engine=godot-csharp` (C#). Read that page before installing.
+
+It needs no account. The address is also an [MCP server](https://purrnet.dev/docs/services/ai-assistants), for searching the docs.
+
 ## Install
 
 1. Download the [Cheetah addon ZIP](https://github.com/PurrNet/Cheetah-Godot/archive/refs/heads/main.zip).

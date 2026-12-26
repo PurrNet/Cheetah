@@ -6,6 +6,15 @@ Draws nothing by itself. Pair with [`@purrnet/three`](https://www.npmjs.com/pack
 
 More pages, in `docs/`: [Testing a game](https://purrnet.github.io/Cheetah/testing.html?engine=web) (headless checks, two machines), [What only this machine shows](https://purrnet.github.io/Cheetah/views.html?engine=web), [Who may join a match](https://purrnet.github.io/Cheetah/who-joins.html?engine=web), [The match clock, pausing and slow motion](https://purrnet.github.io/Cheetah/time-scale.html?engine=web), [Finishing a match and its result](https://purrnet.github.io/Cheetah/match-result.html?engine=web), [Sharing simulation libraries](https://purrnet.github.io/Cheetah/shared-libraries.html?engine=web), [Trying simulation edits together](https://purrnet.github.io/Cheetah/shared-play.html?engine=web), [Playing together with Consensus](https://purrnet.github.io/Cheetah/consensus.html?engine=web). The build's options are in [`@purrnet/vite`](https://www.npmjs.com/package/@purrnet/vite).
 
+**Docs**: [purrnet.dev/docs/cheetah](https://purrnet.dev/docs/cheetah)
+
+## Install with a coding agent
+
+The current setup steps, as commands and file edits, are at `https://purrnet.dev/api/mcp?engine=three-js`.
+Read that page before installing.
+
+It needs no account. The address is also an [MCP server](https://purrnet.dev/docs/services/ai-assistants), for searching the docs.
+
 ## Mental model: simulation vs. view
 
 Simulated code runs identically on every machine and inside rollback. Visuals, audio, Three.js objects, and DOM live outside the match:

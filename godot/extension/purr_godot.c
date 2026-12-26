@@ -4336,11 +4336,16 @@ enum { INPUT_SET, INPUT_LATER, INPUT_REFUSED };
 static int set_input(purr_simulation *self, const char *name, GDExtensionConstVariantPtr fields)
 {
     if (!self->embed || (!self->schema && !refresh_schema(self))) return INPUT_LATER;
-    const purr_view_type *own = self->schema->input >= 0 ? purr_view_schema_type(self->schema, (uint32_t)self->schema->input) : NULL;
-    if (!own || strcmp(own->name, name) != 0) {
-        if (own) {
+    const purr_view_type *own = purr_view_schema_find_input(self->schema, name);
+    if (!own) {
+        char has[512];
+        const uint32_t count = purr_view_schema_input_names(self->schema, "GodotInput", has, sizeof has);
+        if (count > 1) {
+            say(self, "Purr: %s isn't an input of this game's, so setting it did nothing. The game's inputs are %s: pass one of "
+                      "those, or build the game again if you just renamed it.", name, has);
+        } else if (count) {
             say(self, "Purr: %s isn't this game's input, so setting it did nothing. The game's input is %s: pass that, or build "
-                      "the game again if you just renamed it.", name, own->name);
+                      "the game again if you just renamed it.", name, has);
         } else {
             say(self, "Purr: %s isn't in the running game as its input, so setting it did nothing. Take it as a parameter of a "
                       "simulated function that runs each tick and build the game again.", name);

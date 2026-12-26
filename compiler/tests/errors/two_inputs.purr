@@ -1,4 +1,0 @@
-// expect: a game can only have one input, and 'PlayerInput' is already declared
-input PlayerInput { bool jump; }
-input OtherInput { bool fire; }
-scene Main { }

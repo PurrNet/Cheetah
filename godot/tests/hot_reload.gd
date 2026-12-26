@@ -34,11 +34,15 @@ func _process(_delta: float) -> bool:
 				# Set once, and every tick's from then on, in the next build too, which lays the input out anew
 				var steer := Steer.new()
 				steer.turn = 2.5
-				given = runner.set_input(steer)
+				var sway := Sway.new()
+				sway.by = 1.5
+				given = runner.set_input(steer) and runner.set_input(sway)
 			if tick < 30:
 				return false
 			if mover.turned != 2.5:
 				return _finish("FAIL: Purr.set_input's turn of 2.5 should be the Mover's, which has %s" % mover.turned)
+			if mover.swayed != 1.5:
+				return _finish("FAIL: the other input's 1.5 should be the Mover's too, which has %s" % mover.swayed)
 			before = {"tick": tick, "x": mover.global_position.x, "speed": mover.global_position.x / tick}
 			runner.logged.connect(func(kind: int, _text: String) -> void:
 				if kind == PurrRunner.Log.RELOADED and reloaded < 0:
@@ -87,6 +91,8 @@ func _process(_delta: float) -> bool:
 			var speed: float = (mover.global_position.x - after.x) / (tick - after.tick)
 			if mover.turned != 2.5:
 				return _finish("FAIL: the input set before the reload should be the new build's too: turn 2.5, and the Mover has %s" % mover.turned)
+			if mover.swayed != 1.5:
+				return _finish("FAIL: and so should the other one: 1.5, and the Mover has %s" % mover.swayed)
 			if reloaded < before.tick:
 				return _finish("FAIL: the match started over at the reload (tick %d, and it was at %d)" % [reloaded, before.tick])
 			if speed < before.speed * 5.0:

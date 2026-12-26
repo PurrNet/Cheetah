@@ -329,7 +329,40 @@ void CheckMadeEvents(UPurrMatch* Match, UWorld* World)
 	Match->Stop();
 	A->Destroy();
 
-	// What the match can't have of one, and a second input: said on the node
+	// Another graph's input, beside the first: each is set on its own
+	FFlowDrawing Zoom(TEXT("BP_Zoomer"), ASimulatedActor::StaticClass());
+	Zoom.Variable(TEXT("Tilted"), D::Type(S::PC_Real));
+	Zoom.Compile();
+	UEdGraphNode* const Came = Zoom.Event(TEXT("OnPlayerJoined"));
+	Zoom.From(Came);
+	Zoom.Wire(Came, TEXT("Player"), Zoom.Do(Zoom.Call(ASimulatedActor::StaticClass(), TEXT("GiveOwnership"))), TEXT("Player"));
+	UEdGraphNode* const Looks = Hear(Zoom, Look, EMatchHeard::Input, false);
+	Zoom.From(Looks);
+	Zoom.Wire(Looks, *(TEXT("Input_") + KeptName(Look, TEXT("Pitch"))), Zoom.Do(Zoom.Set(TEXT("Tilted"))), TEXT("Tilted"));
+	Zoom.Custom(TEXT("Press"));
+	UEdGraphNode* const Up = Make(Zoom, Look);
+	Zoom.Say(Up, *KeptName(Look, TEXT("Pitch")), TEXT("8"));
+	Zoom.Wire(Up, TEXT("S_Look"), Zoom.Do(Zoom.Call(UPurrInputNodes::StaticClass(), TEXT("SetInput"))), TEXT("Input"));
+	AActor* const Turner = World->SpawnActor<AActor>(Sheet.Blueprint->GeneratedClass, FVector::ZeroVector, FRotator::ZeroRotator);
+	AActor* const Zoomer = World->SpawnActor<AActor>(Zoom.Compile(), FVector::ZeroVector, FRotator::ZeroRotator);
+	{
+		const FListens Log;
+		bRuns = FPurrBuild::Build(World) && Match->Start(FString());
+		if (!bRuns) UE_LOG(LogTemp, Display, TEXT("PURR_TEST      said: %s"), *Log.Said);
+	}
+	Check(bRuns, TEXT("a game whose graphs take an input each builds"));
+	Frames(10);
+	Turner->ProcessEvent(Turner->FindFunctionChecked(TEXT("Press")), nullptr);
+	Frames(10);
+	Check(Read<double>(Turner, TEXT("Turned")) == 3 && Read<double>(Zoomer, TEXT("Tilted")) == 0, TEXT("the first is set, and the second is as it starts"));
+	Zoomer->ProcessEvent(Zoomer->FindFunctionChecked(TEXT("Press")), nullptr);
+	Frames(10);
+	Check(Read<double>(Zoomer, TEXT("Tilted")) == 8 && Read<double>(Turner, TEXT("Turned")) == 3, TEXT("then the second, and the first stays as it was set"));
+	Match->Stop();
+	Zoomer->Destroy();
+	Turner->Destroy();
+
+	// What the match can't have of one: said on the node
 	const auto Refuses = [&](const TCHAR* Name, UUserDefinedStruct* Struct, EMatchHeard Hears, const TCHAR* Says, const TCHAR* What)
 	{
 		FDrawing Wrong(Name, ASimulatedActor::StaticClass());
@@ -343,13 +376,9 @@ void CheckMadeEvents(UPurrMatch* Match, UWorld* World)
 			const FListens Log;
 			Said = FPurrBuild::Build(World) ? TEXT("nothing, it was built") : Log.Said;
 		}
-		// Of two inputs, it's the one written second that is told
-		Check(Said.Contains(Says) && (Hears == EMatchHeard::Input || (Node->bHasCompilerMessage && Node->ErrorMsg.Contains(Says))), What);
+		Check(Said.Contains(Says) && Node->bHasCompilerMessage && Node->ErrorMsg.Contains(Says), What);
 		UE_LOG(LogTemp, Display, TEXT("PURR_TEST      said: %s"), *Said);
 		B->Destroy();
 	};
 	Refuses(TEXT("BP_Looter"), Loot, EMatchHeard::Event, TEXT("Icon"), TEXT("an event with what only Unreal has says which member it is"));
-	AActor* const Again = World->SpawnActor<AActor>(Sheet.Blueprint->GeneratedClass, FVector::ZeroVector, FRotator::ZeroRotator);
-	Refuses(TEXT("BP_Zoomer"), Look, EMatchHeard::Input, TEXT("one input"), TEXT("a second input says the game has one"));
-	Again->Destroy();
 }

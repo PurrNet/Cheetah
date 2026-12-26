@@ -556,8 +556,8 @@ typedef struct purr_embed_game {
     // char that's no character are their zero. All or nothing: false, with nothing written, for a type that's no such
     // local state, too few bytes, no entity where one's needed, a handle past what follows, text that isn't UTF-8, or
     // a container that isn't what it says, and for a local entity that isn't there or hasn't the component.
-    // By the input's type (zeros for the entity), the input this machine sends: its Sample starts from the value last
-    // set rather than from its fields' defaults, and may change it. A bool set true since the last sample is true in
+    // By an input's type (one of `inputs`, zeros for the entity), the input this machine sends: its Sample starts from the
+    // value last set rather than from its fields' defaults, and may change it. A bool set true since the last sample is true in
     // the next one even if it was set false after, so a press between two ticks isn't lost.
     bool (*write_local)(void *local, int32_t type, uint64_t birth, uint64_t lineage, const void *value, uint32_t size);
     // Writes a single field at `offset` of the local state `type` (same types and tail layout as write_local), without
@@ -634,6 +634,10 @@ typedef struct purr_embed_game {
     void (*hear_again)(const uint32_t *events, uint32_t count);
     // Whose words the host says a refused Session call in (purr_front): the front end that lowered the game
     uint32_t front;
+    // The types write_local takes as what this machine sends: the game's input, or each of its several, set on its own.
+    // The layout's input is then a type of the compiler's, with a field of each. NULL, and 0, for a game with none.
+    uint32_t input_count;
+    const int32_t *inputs;
 } purr_embed_game;
 
 // The schema another program binds a game by, as JSON: the layout's types with their fields' offsets, what each

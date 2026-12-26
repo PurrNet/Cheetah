@@ -1,0 +1,9 @@
+// expect: 'MoveInput' appears twice
+input MoveInput { bool jump; }
+input AimInput { bool fire; }
+component Body { int jumps; }
+scene Main { }
+system Act(MoveInput input, AimInput aim, MoveInput again, mut Body body)
+{
+    if (input.jump && again.jump && aim.fire) body.jumps += 1;
+}

@@ -1,0 +1,53 @@
+// Written by @purrnet/vite from the game's simulated TypeScript. Don't edit it: it's written again
+// each time the TypeScript changes, and purr's errors in it are said at the TypeScript's lines.
+settings
+{
+    title = "inputs-several";
+}
+
+scene Main { }
+
+/// One of the game's inputs, which the page sets on its own.
+input Move
+{
+    float2 direction;
+    bool jump;
+}
+
+/// ...and one read off the devices.
+input Aim
+{
+    [Absolute] float yaw;
+    bool fire;
+
+    Sample(Devices devices)
+    {
+        fire = devices.mouse.left.pressed;
+    }
+}
+
+component Pilot
+{
+    float gone;
+    float shots;
+}
+
+event(PlayerJoined e) Pilot_joined()
+{
+    Spawn(Pilot, Transform { localPosition = float3(0, 0, 0) }, Owner { player = e.player });
+}
+
+[Tick]
+system Pilot_walk(Move move, mut Pilot purrSelf)
+{
+    purrSelf.gone += move.direction.y;
+}
+
+[Tick]
+system Pilot_shoot(Aim aim, Move move, mut Pilot purrSelf)
+{
+    if (aim.fire && !move.jump)
+    {
+        purrSelf.shots += aim.yaw;
+    }
+}

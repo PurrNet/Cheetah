@@ -23,7 +23,7 @@ typedef struct purr_embed purr_embed;
 
 // What another language binds against: a change to anything here that it lays
 // out or calls changes the number, and purr_embed_abi says it.
-#define PURR_EMBED_ABI 63u
+#define PURR_EMBED_ABI 64u
 uint32_t purr_embed_abi(void);
 
 typedef struct purr_embed_desc {
@@ -376,10 +376,10 @@ const uint8_t *purr_embed_carry(purr_embed *e, uint32_t *size);
 // player, and one it hosted goes on from the checkpoint loaded next, open in the same room, whose players come back to
 // it. False where the bytes aren't that, for this game.
 bool purr_embed_carried(purr_embed *e, const uint8_t *bytes, uint32_t size);
-// The input last set (purr_embed_local_value by the input's type) for the next program, which a build that comes in there
+// The inputs last set (purr_embed_local_value by an input's type) for the next program, which a build that comes in there
 // has by itself: until the next call; NULL where none was set
 const uint8_t *purr_embed_input_kept(purr_embed *e, uint32_t *size);
-// ...and in the next program, before its first frame. False for bytes that aren't such an input's
+// ...and in the next program, before its first frame. False for bytes that aren't such inputs'
 bool purr_embed_input_again(purr_embed *e, const uint8_t *bytes, uint32_t size);
 
 // Only development hosts export this. The UTF-8 reply lasts until the next call.

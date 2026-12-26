@@ -226,8 +226,10 @@ static bool read_local_field(const void *l, const int32_t type, const uint32_t o
     return true;
 }
 
+static const int32_t inputs[] = {0}; // The Aim, which the program sets
 static const purr_embed_game embed = {
     .schema = schema, .player_camera = -1, .write_local = write_local, .read_local_field = read_local_field,
+    .input_count = 1, .inputs = inputs,
 };
 
 PURR_HOST_EXPORT const purr_host_game *purr_host_library(void)

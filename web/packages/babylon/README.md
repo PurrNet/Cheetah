@@ -2,6 +2,15 @@
 
 Shows a [`@purrnet/cheetah`](https://www.npmjs.com/package/@purrnet/cheetah) match with [Babylon.js](https://www.babylonjs.com) 9: a mesh for each simulated entity, moved to where the match has it every frame.
 
+**Docs**: [purrnet.dev/docs/cheetah](https://purrnet.dev/docs/cheetah)
+
+## Install with a coding agent
+
+The current setup steps, as commands and file edits, are at `https://purrnet.dev/api/mcp?engine=three-js`.
+Read that page before installing.
+
+It needs no account. The address is also an [MCP server](https://purrnet.dev/docs/services/ai-assistants), for searching the docs.
+
 ## Install
 
 ```bash

@@ -1,0 +1,63 @@
+// platform/tests/embed_set_inputs.c runs this through purr/embed.h: a game of two inputs, each set on its own
+// (purr_embed_local_value by its type), whose Samples start from what was set.
+settings { tickRate = 60; maxPlayers = 2; }
+
+scene Main { }
+
+input Drive
+{
+    float2 move;
+    bool jump;
+    int sampled; // Sample's own
+    int gear = 1;
+
+    Sample() { sampled += 1; }
+}
+
+input Look
+{
+    float yaw = 3.0;
+    bool fire;
+    bool[2] slots;
+    int sampled;
+    bool seat;
+
+    Sample(Devices devices)
+    {
+        sampled += 1;
+        seat = devices.keyboard.space.pressed;
+    }
+}
+
+// What the last tick had, and how many ticks had each button
+singleton Seen
+{
+    float2 move;
+    float yaw;
+    int gear;
+    int driven;
+    int looked;
+    int jumps;
+    int fires;
+    int slots;
+    int seats;
+    int ticks;
+}
+
+component Seat { int counts = 1; }
+
+event(PlayerJoined joined) Sit() { Spawn(Seat, Owner { player = joined.player }); }
+
+system Fly(Drive drive, Look look, Seat seat, mut Seen seen, with Owner)
+{
+    seen.ticks += seat.counts;
+    seen.move = drive.move;
+    seen.gear = drive.gear;
+    seen.driven = drive.sampled;
+    seen.yaw = look.yaw;
+    seen.looked = look.sampled;
+    if (drive.jump) seen.jumps += 1;
+    if (look.fire) seen.fires += 1;
+    if (look.slots[1]) seen.slots += 1;
+    if (look.seat) seen.seats += 1;
+}

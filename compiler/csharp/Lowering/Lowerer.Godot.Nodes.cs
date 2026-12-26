@@ -1071,7 +1071,7 @@ namespace PurrNet.Cheetah.CSharp
                 // What the Inspector sets on the scene's root, which the addon's bake knows, and over it what the code sets
                 if (c.GetMembers().Any(m => m is IFieldSymbol or IPropertySymbol && m.GetAttributes().Any(a => a.AttributeClass?.Name == "ExportAttribute") && FieldKind(m) == "state"))
                 {
-                    string inScene = GodotSceneValues(sceneId, compName) + "()";
+                    string inScene = GodotSceneValues(sceneId, Qualified(c)) + "()";
                     if (cf.Count > 0)
                     {
                         string made = FreshName(statements[index], local.Name + compName.Replace(".", "_"));
@@ -1159,6 +1159,7 @@ namespace PurrNet.Cheetah.CSharp
 
         // A scene's root's component as the Inspector has it. The addon writes the line again with the values
         // (godot/addons/purr/build/purr_build_csharp.gd, with_scene_values), by the mark at its end; here, the script's own.
+        // It is outside every namespace, so `component` is the full name, which the addon knows the class by too.
         string GodotSceneValues(int scene, string component)
         {
             string name = $"GodotScene{scene}_{component.Replace(".", "_")}";

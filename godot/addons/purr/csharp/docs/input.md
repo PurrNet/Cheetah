@@ -323,6 +323,49 @@ public partial class Walker : SimulatedIdentity
 }
 ```
 
+### Several inputs
+
+A game can have as many inputs as it has things to say: how a player moves in one, where they aim in another. Each is set
+on its own, by whichever of your scripts knows it, and setting one leaves the others as they were.
+
+Simulated code takes those it wants, in any order:
+
+```csharp
+public struct MoveInput : IInput
+{
+    public Vector2 Direction;
+    [DontExtrapolate] public bool Jump;
+}
+
+public struct AimInput : IInput
+{
+    [Absolute] public float Yaw;
+    [DontExtrapolate] public bool Fire;
+}
+
+public partial class Hover : SimulatedIdentity
+{
+    public int Shots;
+
+    [Simulate, With<Owner>]
+    void Move(in MoveInput move)                        // only how they move
+    {
+        Position += new Vector3(move.Direction.X, 0f, move.Direction.Y) * 5f * Match.DeltaTime;
+    }
+
+    [Simulate, With<Owner>]
+    void Shoot(in AimInput aim, in MoveInput move)      // both
+    {
+        Quaternion = new Quaternion(Vector3.Up, aim.Yaw);
+        if (aim.Fire && !move.Jump) Shots++;
+    }
+}
+```
+
+Each tick sends the inputs simulated code takes, all in one message of about 1 KB at most. One that nothing takes isn't sent.
+
+### What to know
+
 - **The last value you set is what every tick sends**, until you set another. So set totals (the yaw), not what the
   mouse moved this frame: a tick can cover several frames, or a frame several ticks.
 - **A bool that belongs to a number needs care.** The bool stays true until it's sampled and the number is the last
@@ -333,7 +376,7 @@ public partial class Walker : SimulatedIdentity
   keep it in your local controls until your own player object is ready, then submit it once.
   Clear the pending tap if you leave. To test startup, log the value on the object's first tick
   as well as the frame when you pressed the button.
-- A game has one input type, of numbers, bools, vectors and enums. Simulated code can still read the devices beside it.
+- An input holds numbers, bools, vectors and enums. Simulated code can still read the devices beside it.
 - **A guest predicts other players' input** from their last samples so their objects move on without waiting.
   A guess keeps each field for 0.15 seconds and then lets it go back to its default, as if they let go. A field that
   says where or which (where they face, a weapon chosen) is marked absolute, and a guess keeps it however long it goes

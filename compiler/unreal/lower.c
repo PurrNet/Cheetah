@@ -157,8 +157,8 @@ typedef struct lowering {
     }) linked; // Actors attached or let go of earlier in it, which keep their place in the level, or on what they're on (places.inc)
     VEC(str) chosen;  // ...those of them a TSubclassOf chose
     VEC(action) actions;
-    decl *input;      // The game's own input, NULL for none
-    bool takes_input; // Simulated code takes it
+    decl *input;      // The first of the game's own inputs simulated code takes, NULL for none
+    int takes_inputs; // How many it takes
     decl *result;     // What the match came to, NULL for none (result.inc)
     bool result_set;  // Simulated code sets it
     int slots;
@@ -467,10 +467,17 @@ static bool is_input(const type *t)
     return t->kind == K_STRUCT && t->of && t->of->is_input;
 }
 
-// The one input a game has, as its type is in the Purr: the game's own, with the actions' fields in it, or theirs alone
+// The input the actions' fields and the camera's are in, as its type is in the Purr: the game's own where it takes one, and
+// else one of theirs alone
 static const char *input_name(const lowering *l)
 {
-    return l->takes_input ? str_to_cstr(l->input->name) : "UnrealInput";
+    return l->takes_inputs == 1 ? str_to_cstr(l->input->name) : "UnrealInput";
+}
+
+// What a system or a handler calls the game's own input `d` it takes
+static char *input_param(const lowering *l, const decl *d)
+{
+    return l->takes_inputs > 1 ? text("purrInput_" STR_FMT, STR_ARG(d->name)) : text("purrInput");
 }
 
 // The match's own types whose names C++ gives an F, and what one is when nothing is given
@@ -509,10 +516,12 @@ static const type *native_in(const type *t, const bool passes)
     return NULL;
 }
 
-static void take_input(lowering *l)
+static void take_input(lowering *l, decl *d)
 {
-    cpp_parse_decl(&l->prog, l->input);
-    if (!l->takes_input) l->takes_input = l->grew = true;
+    cpp_parse_decl(&l->prog, d);
+    if (d->taken) return;
+    d->taken = l->grew = true;
+    if (!l->takes_inputs++) l->input = d;
 }
 
 static void own_need(lowering *l, const char *purr);
@@ -2214,10 +2223,9 @@ static void put_action(lowering *l, const action *a, const bool sent)
 static void put_members(lowering *l, const decl *d);
 static bool holds_more(const type *t);
 
-// The game's own fields in its input: what every tick of every player can send
-static void put_input_fields(lowering *l)
+// The game's own fields in its input `d`: what every tick of every player can send
+static void put_input_fields(lowering *l, decl *d)
 {
-    decl *d = l->input;
     for (int i = 0; i < d->fields.count; i++) {
         const field *f = &d->fields.items[i];
         const type *t = f->type;
@@ -2232,8 +2240,8 @@ static void put_input_fields(lowering *l)
     put_members(l, d);
 }
 
-// What this machine makes of its actions, and the player's input: the game's own fields, and the actions'. A button's is
-// held since the last tick, so none is lost
+// What this machine makes of its actions, and the player's input: the game's own fields, and the actions'. Of several of
+// the game's own, each is an input, and so are the actions'. A button's is held since the last tick, so none is lost
 static void put_input(lowering *l)
 {
     const int count = l->actions.count;
@@ -2262,11 +2270,23 @@ static void put_input(lowering *l)
         put(l, (loc){0}, "}");
         put(l, (loc){0}, "");
     }
-    if (!count && !l->takes_input && !(l->screens & (SCREEN_CAMERA | SCREEN_PAST | SCREEN_TOUCHES))) return;
-    put(l, l->takes_input ? l->input->at : (loc){0}, "input %s", input_name(l));
+    const bool one = l->takes_inputs == 1;
+    for (int i = 0; !one && i < l->prog.decls.count; i++) {
+        decl *d = l->prog.decls.items[i];
+        if (!d->taken) continue;
+        put(l, d->at, "input " STR_FMT, STR_ARG(d->name));
+        put(l, (loc){0}, "{");
+        l->depth++;
+        put_input_fields(l, d);
+        l->depth--;
+        put(l, (loc){0}, "}");
+        put(l, (loc){0}, "");
+    }
+    if (!count && !one && !(l->screens & (SCREEN_CAMERA | SCREEN_PAST | SCREEN_TOUCHES))) return;
+    put(l, one ? l->input->at : (loc){0}, "input %s", input_name(l));
     put(l, (loc){0}, "{");
     l->depth++;
-    if (l->takes_input) put_input_fields(l);
+    if (one) put_input_fields(l, l->input);
     for (int i = 0; i < count; i++) put_action(l, &l->actions.items[i], true);
     put_screen_fields(l, true);
     if (count || screen) {
@@ -5282,7 +5302,9 @@ static char *needs_of(const lowering *l, const method *m, const decl *of)
     if (n->bits & N_SCENES) ADD("SceneLoads.Scenes purrScenes");
     if (n->bits & N_RESULT) ADD("%sUnrealMatchResult purrResult", n->bits & N_RESULT_SET ? "mut " : "");
     if (n->bits & N_DEVICES) ADD("Devices purrDevices");
-    if (n->bits & N_ACTIONS) ADD("%s purrInput", input_name(l));
+    if (n->bits & N_ACTIONS || (n->bits & N_INPUT && l->takes_inputs < 2)) ADD("%s purrInput", input_name(l));
+    for (int i = 0; of && l->takes_inputs > 1 && i < m->params.count; i++)
+        if (is_input(m->params.items[i].type)) ADD(STR_FMT " %s", STR_ARG(m->params.items[i].type->of->name), input_param(l, m->params.items[i].type->of));
     if (n->bits & N_WORLD) ADD("%sWorld purrWorld", n->bits & N_WORLD_SET ? "mut " : "");
     for (int i = 0; i < n->queries.count; i++) ADD("%s", query_of(n, n->queries.items[i]));
 #undef ADD
@@ -5300,11 +5322,14 @@ static char *given_clause(const lowering *l, const method *m)
 // and not a function's it calls
 static void put_takes(const lowering *l, sb *out, const method *m, const run_for *one, const bool comma)
 {
-    bool input = false;
-    for (int i = 0; i < m->params.count; i++) input |= is_input(m->params.items[i].type);
     sb all = {0};
     sb_put(&all, m->called ? text("with " STR_FMT, STR_ARG(one->of->name)) : needs_of(l, m, one->of));
-    if (m->called && input) sb_printf(&all, ", %s purrInput", input_name(l));
+    for (int i = 0; m->called && i < m->params.count; i++) {
+        const type *t = m->params.items[i].type;
+        bool had = !is_input(t);
+        for (int k = 0; k < i; k++) had |= is_input(m->params.items[k].type) && m->params.items[k].type->of == t->of;
+        if (!had) sb_printf(&all, ", " STR_FMT " %s", STR_ARG(t->of->name), input_param(l, t->of));
+    }
     if (m->with_owner) sb_put(&all, ", with Owner");
     if (m->with_ownership) sb_put(&all, ", with ownership");
     for (int i = 0; i < one->without.count; i++) sb_printf(&all, ", without " STR_FMT, STR_ARG(one->without.items[i]->name));
@@ -5403,7 +5428,7 @@ typedef VEC(const param *) params;
 // A parameter that is the game's input, given whole: read, and never written
 static void take_whole(lowering *l, const param *p)
 {
-    take_input(l);
+    take_input(l, p->type->of);
     if (!p->changes) return;
     SAY(l, p->at, "PUE0011: " STR_FMT " is what the player sent, which simulated code only reads", STR_ARG(p->type->of->name));
     NOTE(l, "write const " STR_FMT "& " STR_FMT, STR_ARG(p->type->of->name), STR_ARG(str_starts_with_c(p->name, CPP_UNUSED) ? str_from("In") : p->name));
@@ -5415,27 +5440,29 @@ static void say_input_waits(lowering *l, const param *p)
     NOTE(l, "take the fields it needs as they are when it starts: FMatchTask Charge(float Yaw)");
 }
 
-// The input a method the match calls takes, which is its system's or its handler's own parameter. The rest of its
+// The inputs a method the match calls takes, which are its system's or its handler's own parameters. The rest of its
 // parameters are `left`'s, in their order
-static void own_input(lowering *l, const method *m, params *left)
+static void own_inputs(lowering *l, const method *m, params *left)
 {
-    const param *had = NULL;
     for (int i = 0; i < m->params.count; i++) {
         const param *p = &m->params.items[i];
         if (!is_input(p->type)) {
             vec_push(*left, p);
             continue;
         }
-        if (had) SAY(l, p->at, "PUE0011: it takes " STR_FMT " twice. Take one off", STR_ARG(p->type->of->name));
-        had = p;
+        for (int k = 0; k < i; k++) {
+            if (!is_input(m->params.items[k].type) || m->params.items[k].type->of != p->type->of) continue;
+            SAY(l, p->at, "PUE0011: it takes " STR_FMT " twice. Take one off", STR_ARG(p->type->of->name));
+            break;
+        }
         if (waits(m)) {
             say_input_waits(l, p);
             continue;
         }
         take_whole(l, p);
-        reach(l, N_ACTIONS);
+        reach(l, N_INPUT);
         local *v = add_local(l, p->name, p->type);
-        v->out = "purrInput";
+        v->out = input_param(l, p->type->of);
         v->constant = true;
     }
 }
@@ -5502,7 +5529,7 @@ static void lower_run(lowering *l, method *m, const run_for *one)
     int copied = 0;
     params takes = {0};
     bool each = false; // Said to the match, it's heard by every Actor of the class, each as if it were said to that one
-    if (m->mark != M_COMMAND) own_input(l, m, &takes);
+    if (m->mark != M_COMMAND) own_inputs(l, m, &takes);
     if (m->mark == M_SIMULATE) {
         if (takes.count) {
             SAY(l, takes.items[0]->at, "PUE0003: a SIMULATE method takes the player's input or nothing");
@@ -5624,8 +5651,10 @@ static void lower_run(lowering *l, method *m, const run_for *one)
             SAY(l, d->sent_at, "PUE0003: %s is sent to the match here and to one Actor elsewhere. Make two events of it", event);
         }
         if (takes.count < m->params.count && (players_own || (d && d->sent_to_match))) {
+            int in = 0;
+            while (!is_input(m->params.items[in].type)) in++;
             SAY(l, m->at, "PUE0011: " STR_FMT " is said to the whole match, and not to one player's Actor, so there's no one's " STR_FMT " here", STR_ARG(m->event),
-                STR_ARG(l->input->name));
+                STR_ARG(m->params.items[in].type->of->name));
             NOTE(l, "read it in a SIMULATE(WithOwner) method%s", players_own ? "" : ", or send the event to one Actor: Other->Send(...)");
             return;
         }
@@ -5647,7 +5676,7 @@ static void lower_run(lowering *l, method *m, const run_for *one)
     sb_printf(&call, "%s(", m->mark == M_COMMAND ? any_name(l, m, m->owner) : version(l, m, one->of));
     // In the order it takes them. A local's name may be none, so the input is told by its type
     for (int i = 0; i < m->params.count; i++)
-        sb_printf(&call, "%s%s", i ? ", " : "", is_input(m->params.items[i].type) ? "purrInput" : find_local(l, m->params.items[i].name)->out);
+        sb_printf(&call, "%s%s", i ? ", " : "", is_input(m->params.items[i].type) ? input_param(l, m->params.items[i].type->of) : find_local(l, m->params.items[i].name)->out);
     put(l, m->at, "%s);", call.data);
     l->depth--;
     put(l, (loc){0}, "}");
@@ -7403,11 +7432,8 @@ bool unreal_lower(source *sources, const int count, const unreal_game *game, unr
         d->is_input = d->kind == D_STRUCT && derives(&l.prog, d, "FMatchInput");
         if (d->is_input && !str_eq_c(d->base, "FMatchInput")) {
             diag_error(d->at, "PUE0011: " STR_FMT " derives from " STR_FMT ", and a game's input derives from FMatchInput itself", STR_ARG(d->name), STR_ARG(d->base));
-            diag_note("a game has one input: put the fields of both in it");
-        } else if (d->is_input && l.input && !str_eq(d->name, l.input->name)) {
-            diag_error(d->at, "PUE0011: " STR_FMT " and " STR_FMT " both derive from FMatchInput, and a game has one input", STR_ARG(l.input->name), STR_ARG(d->name));
-            diag_note("put the fields of both in one");
-        } else if (d->is_input && !l.input) l.input = d;
+            diag_note("derive it from FMatchInput too, with the fields it adds: a method may take several inputs");
+        }
         d->is_result = d->kind == D_STRUCT && derives(&l.prog, d, "FMatchResult");
         for (int k = 1; d->kind == D_STRUCT && k < d->bases.count; k++) // One made in the editor may be a table's row too
             d->is_result |= str_eq_c(d->bases.items[k], "FMatchResult");

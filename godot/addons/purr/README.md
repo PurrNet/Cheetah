@@ -6,6 +6,8 @@ part of the match when it extends `SimulatedIdentity` instead of `Node3D`.
 
 You need Godot 4.4 or newer.
 
+**Docs**: [purrnet.dev/docs/cheetah](https://purrnet.dev/docs/cheetah)
+
 ## Start here
 
 **[Your first game](docs/getting-started.md)**: install, two scripts, press Play, and play with someone. About ten
@@ -14,6 +16,14 @@ minutes.
 **[All the guides](docs/index.md)**: a page for each thing you may need, from physics to dedicated servers.
 
 **Godot .NET** · [C# setup](csharp/docs/getting-started.md) · [C# tests](csharp/docs/testing.md) · [C# guide](csharp/README.md)
+
+## Install with a coding agent
+
+The steps under Install are clicks in the Godot editor, which an agent can't do. The same install as file edits and
+commands is at `https://purrnet.dev/api/mcp?engine=godot` (GDScript)
+or `https://purrnet.dev/api/mcp?engine=godot-csharp` (C#). Read that page before installing.
+
+It needs no account. The address is also an [MCP server](https://purrnet.dev/docs/services/ai-assistants), for searching the docs.
 
 ## Install
 
