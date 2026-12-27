@@ -3824,6 +3824,35 @@ PURR_TEST(unity_yaml_text_closed_at_a_lines_start)
     yaml_free(&f);
 }
 
+// A reference Unity wrapped over two lines, as it does a long one: under a list's dash, as a list's item and as a map's
+// value, each read whole, and what's after it still read
+PURR_TEST(unity_yaml_reference_over_two_lines)
+{
+    yaml_file f;
+    PURR_REQUIRE(yaml_read("%YAML 1.1\n%TAG !u! tag:unity3d.com,2011:\n--- !u!1001 &1\nPrefabInstance:\n  m_Modification:\n"
+                           "    m_Modifications:\n"
+                           "    - target: {fileID: 1234567890123456789, guid: 0123456789abcdef0123456789abcdef,\n        type: 3}\n"
+                           "      propertyPath: m_Name\n      value: Player\n"
+                           "    m_RemovedComponents:\n"
+                           "    - {fileID: 1234567890123456789, guid: 0123456789abcdef0123456789abcdef,\r\n      type: 3}\r\n"
+                           "    - {fileID: 7}\n"
+                           "  m_SourcePrefab: {fileID: 100100000, guid: 7e57000000000000000000000000beef,\n    type: 3}\n"
+                           "  m_After: 5\n", &f));
+    PURR_REQUIRE(f.count == 1);
+    const yaml_node *body = f.documents[0].body, *changes = yaml_get(body, "m_Modification");
+    const yaml_node *set = yaml_get(changes, "m_Modifications"), *removed = yaml_get(changes, "m_RemovedComponents");
+    PURR_REQUIRE(set && set->kind == YAML_SEQ && set->count == 1);
+    PURR_CHECK(yaml_number(yaml_get(set->items[0], "target"), "type", 0) == 3);
+    PURR_CHECK(strcmp(yaml_text(set->items[0], "value", ""), "Player") == 0);
+    PURR_REQUIRE(removed && removed->kind == YAML_SEQ && removed->count == 2);
+    PURR_CHECK(yaml_number(removed->items[0], "type", 0) == 3 && yaml_number(removed->items[1], "fileID", 0) == 7);
+    char guid[33];
+    yaml_reference(yaml_get(body, "m_SourcePrefab"), guid);
+    PURR_CHECK(strcmp(guid, "7e57000000000000000000000000beef") == 0);
+    PURR_CHECK(yaml_number(yaml_get(body, "m_SourcePrefab"), "type", 0) == 3 && yaml_number(body, "m_After", 0) == 5);
+    yaml_free(&f);
+}
+
 // A list of lists, as Unity writes a PolygonCollider2D's paths: each list's first item on its dash's line after a
 // second dash (`- - {x: 0, y: 0}`), the rest under it; a third list in a list as deep, and the map going on after
 PURR_TEST(unity_yaml_list_of_lists)

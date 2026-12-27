@@ -368,16 +368,14 @@ static yaml_node *inline_value(reader *r, const line *l, const int from, const i
         t++;
         n--;
     }
-    if (n > 0 && (*t == '{' || *t == '[')) {
-        const char *at = t;
-        return flow(r->arena, &at, t + n);
-    }
-    // Fast path for the common single-line unquoted scalar (no continuation line further indented than `indent`)
+    const bool nested = n > 0 && (*t == '{' || *t == '[');
+    // Fast path for the common single-line unquoted value (no continuation line further indented than `indent`)
     const char quote = n > 0 && (*t == '\'' || *t == '"') ? *t : '\0';
     if (!quote && (r->at >= r->count || blank(&r->lines[r->at]) || r->lines[r->at].indent <= indent)) {
-        return scalar(r->arena, copy(r->arena, t, (size_t)n));
+        const char *at = t;
+        return nested ? flow(r->arena, &at, t + n) : scalar(r->arena, copy(r->arena, t, (size_t)n));
     }
-    // A scalar, which goes on over the lines further in than its key. A quoted one goes on to its closing quote, as
+    // A value, which goes on over the lines further in than its key. A quoted one goes on to its closing quote, as
     // YAML folds it: a line break is a space, and one with empty lines after it is a line break of the text's for each
     // (Unity writes a text's "a\\nb" as `'a`, an empty line, `    b'`); a `\\` ending a double-quoted line joins the next
     // to it with nothing between.
@@ -428,6 +426,12 @@ static yaml_node *inline_value(reader *r, const line *l, const int from, const i
         if (quote) state = scan_quoted(quote, joined, &scanned, size);
     }
     joined[size] = '\0';
+    if (nested) {
+        const char *at = joined;
+        yaml_node *whole = flow(r->arena, &at, joined + size);
+        free(joined);
+        return whole;
+    }
     char *result;
     if (size && (joined[0] == '\'' || joined[0] == '"')) {
         const char *at = joined;

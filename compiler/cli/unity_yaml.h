@@ -3,8 +3,8 @@
 // The YAML Unity writes its text assets in (Force Text serialization): a file
 // of documents, each `--- !u!<class> &<fileID>` (and `stripped` for an object
 // of a prefab instance), holding one object. Enough of YAML for those: block
-// maps and sequences, flow maps and sequences on one line, and plain, single-
-// and double-quoted scalars, which can go on over following lines.
+// maps and sequences, and flow maps and sequences and plain, single- and
+// double-quoted scalars, which can go on over following lines.
 
 #include <stdbool.h>
 #include <stddef.h>
