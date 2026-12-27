@@ -1,0 +1,73 @@
+// The build a match is kept by (held.purr has the game): what its lists, maps, sets, arrays and grids hold.
+
+enum Mood { Calm, Cross, Sleepy }
+enum Tile { None, Wall, Door }
+
+flags enum Trait { Fast = 1, Tall = 2, Loud = 4 }
+
+struct Item
+{
+    int count;
+    Mood mood;
+}
+
+struct Patch
+{
+    int count;
+    Mood mood;
+}
+
+struct Mind
+{
+    [Kind("Hunt", "Rest")] int kind;
+    int steps;
+}
+
+struct Crate
+{
+    List<Item> items;
+    string label;
+    string note; // The next build has none
+}
+
+// Sleepy is gone from the next build: what was it is that build's first member, and a key that was it goes
+string Named(Mood m)
+{
+    return m == Mood.Cross ? "cross" : m == Mood.Calm ? "calm" : "bored";
+}
+
+Mood Tired()
+{
+    return Mood.Sleepy;
+}
+
+bool Stays(Mood m)
+{
+    return m != Mood.Sleepy;
+}
+
+string KindOf(Mind m)
+{
+    return m.kind == 1 ? "hunt" : m.kind == 2 ? "rest" : "none";
+}
+
+int HuntKind()
+{
+    return 1;
+}
+
+int RestKind()
+{
+    return 2;
+}
+
+// What the next build's new fields say of everything this one made
+string Added(Item i)
+{
+    return "  7 0";
+}
+
+Crate CrateOf(string label)
+{
+    return Crate { label = label, note = $"a note on {label} long enough to have a block of its own" };
+}

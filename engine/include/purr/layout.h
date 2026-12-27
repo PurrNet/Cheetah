@@ -19,14 +19,25 @@ typedef enum purr_layout_kind {
     PURR_LAYOUT_BYTE,   // byte (`dim` 1): also to ints, longs and floats
     PURR_LAYOUT_DOUBLE, // double and double vectors; byte/int/long/float widen into these
     PURR_LAYOUT_FLAGS,  // A flags enum's value (`decl`, an enum): each member it has, by its name
+    // What holds many of a type: each element as a field of that type carries over. `decl` is the type past
+    // `type_count` that says what one is (purr_layout, below). A field of a build before these were said is
+    // PURR_LAYOUT_PLAIN: its bytes as they are
+    PURR_LAYOUT_LIST,  // List<T>
+    PURR_LAYOUT_ARRAY, // T[N] (`dim`: N), side by side in the field
+    PURR_LAYOUT_MAP,   // Map<K, V> and Set<K>: an entry's key and value
+    PURR_LAYOUT_GRID,  // Grid2<T> and Grid3<T> (`dim`: its axes, and above them how its chunks are cut: PURR_LAYOUT_CELLS)
 } purr_layout_kind;
+
+// A grid's `dim`: its axes in the low byte, then a byte each for the cells along a chunk's x, y and z, as powers of two
+// (purr_grid_shape)
+#define PURR_LAYOUT_CELLS(dims, x, y, z) ((uint32_t)(dims) | (uint32_t)(x) << 8 | (uint32_t)(y) << 16 | (uint32_t)(z) << 24)
 
 typedef struct purr_layout_field {
     const char *name;
     const char *type; // Its type's name
     uint32_t kind;    // purr_layout_kind
     uint32_t dim;     // Numeric kinds: how many numbers
-    int32_t decl;     // PURR_LAYOUT_STRUCT: a type; PURR_LAYOUT_ENUM and PURR_LAYOUT_FLAGS: an enum
+    int32_t decl;     // PURR_LAYOUT_STRUCT, LIST, ARRAY, MAP and GRID: a type; PURR_LAYOUT_ENUM and FLAGS: an enum
     uint32_t offset;
     uint32_t size;
     // A component's or singleton's field that holds text, lists, maps, sets
@@ -93,6 +104,10 @@ typedef struct purr_layout_tasks {
 typedef struct purr_layout_binding {
     const uint32_t *archetype_numbers;
     bool (*reclaim)(uint8_t *bytes, uint32_t *size, uint32_t heap_at);
+    // What makes its lists, maps and grids again where their elements changed (purr/carry.h), in this build's own
+    // engine; and by type past `type_count`, a map's purr_map_kind and a grid's purr_grid_shape. NULL: it has none
+    const struct purr_carry_api *carry;
+    const void *const *ways;
 } purr_layout_binding;
 
 // The match (purr_world) or the local world (purr_local), as its bytes are
@@ -160,6 +175,9 @@ typedef struct purr_layout_offered {
 
 typedef struct purr_layout {
     uint32_t type_count;
+    // Past `type_count`, for carrying over alone, one for each kind of list, array, map, set and grid its fields hold:
+    // what an element takes and has, as one field `item`, or a map's entry's `key` and `value`. No tool that goes
+    // through the game's types meets them; purr_layout_types_all counts them, by the fields that name them
     const purr_layout_type *types;
     uint32_t enum_count;
     const purr_layout_enum *enums;
@@ -170,3 +188,16 @@ typedef struct purr_layout {
     uint32_t offered_count;
     const purr_layout_offered *offered;
 } purr_layout;
+
+// How many types `types` has, those past `type_count` too.
+static inline uint32_t purr_layout_types_all(const purr_layout *l)
+{
+    uint32_t n = l->type_count;
+    for (uint32_t i = 0; i < n; i++) {
+        for (uint32_t k = 0; k < l->types[i].field_count; k++) {
+            const purr_layout_field *f = &l->types[i].fields[k];
+            if (f->kind >= PURR_LAYOUT_LIST && f->decl >= 0 && (uint32_t)f->decl >= n) n = (uint32_t)f->decl + 1u;
+        }
+    }
+    return n;
+}

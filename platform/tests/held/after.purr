@@ -1,0 +1,79 @@
+// The build that match goes on in (held.purr has the game): members moved, one gone and one new, and structs with fields
+// moved, new, gone, and of another number.
+
+enum Mood { Bored, Cross, Calm }
+enum Tile { None, Door, Window, Wall }
+
+flags enum Trait { Tall = 1, Loud = 2, Fast = 4 }
+
+struct Item
+{
+    string name; // (New text starts empty, whatever its default)
+    float3 at;
+    float count;
+    Mood mood;
+    int extra = 7;
+    List<Mood> moods;
+}
+
+struct Patch
+{
+    float3 slope;
+    Mood mood;
+    byte wet;
+    int count;
+    int4 more;
+}
+
+struct Mind
+{
+    float steps;
+    [Kind("Rest", "Walk", "Hunt")] int kind;
+}
+
+struct Crate
+{
+    string label;
+    bool open;
+    List<Item> items;
+}
+
+string Named(Mood m)
+{
+    return m == Mood.Cross ? "cross" : m == Mood.Calm ? "calm" : "bored";
+}
+
+Mood Tired()
+{
+    return Mood.Bored;
+}
+
+bool Stays(Mood m)
+{
+    return true;
+}
+
+string KindOf(Mind m)
+{
+    return m.kind == 3 ? "hunt" : m.kind == 1 ? "rest" : "none";
+}
+
+int HuntKind()
+{
+    return 3;
+}
+
+int RestKind()
+{
+    return 1;
+}
+
+string Added(Item i)
+{
+    return $" {i.name} {i.extra} {i.moods.count}";
+}
+
+Crate CrateOf(string label)
+{
+    return Crate { label = label };
+}

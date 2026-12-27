@@ -1,0 +1,182 @@
+// A match whose lists, maps, sets, arrays and grids hold enums and structs, kept by one build (before.purr) and gone on
+// with in the next (after.purr), for platform/tests/held.c. Say() is told what there is by name: the two builds say
+// the same of the match as it was kept, and again once each has gone on with it.
+
+component Bag
+{
+    int number;
+    List<Item> items;
+    List<Mind> minds;
+    Mood[3] moods;
+}
+
+singleton Store
+{
+    List<Item> many; // More than a page of them
+    List<Mood> moods;
+    List<Crate> crates; // A list in a struct in a list
+    List<List<Mood>> days;
+    Map<int, Item> byNumber;
+    Map<Mood, int> byMood;
+    Map<string, Mind> byName;
+    Map<int2, Mood> bySpot;
+    Map<Mood, List<Item>> shelves;
+    Set<Mood> seen;
+    Set<string> names;
+    List<Trait> traits;
+    List<string> words;
+    List<int> plain; // Nothing of it changes
+    int turn;
+}
+
+singleton Ground
+{
+    Grid2<Tile> tiles;
+    Grid2<Patch> patches; // Cells of another size, so its chunks are cut otherwise
+    Grid3<Mood> air;
+}
+
+local singleton Notes
+{
+    List<Item> items;
+    Map<Mood, string> said;
+}
+
+scene Main { }
+
+extern void Say(string line);
+
+Mood MoodOf(int i)
+{
+    return i % 3 == 0 ? Mood.Cross : i % 3 == 1 ? Mood.Calm : Mood.Cross;
+}
+
+Tile TileOf(int i)
+{
+    return i % 3 == 0 ? Tile.Wall : i % 3 == 1 ? Tile.Door : Tile.None;
+}
+
+Trait TraitOf(int i)
+{
+    return i % 3 == 0 ? Trait.Fast | Trait.Loud : i % 3 == 1 ? Trait.Tall : Trait.Fast;
+}
+
+event(EarlySpawned) Setup(with Main, mut Store s, mut Ground g)
+{
+    // A member the next build hasn't: in a list it's the first one there, and as a key it goes
+    s.moods.Add(Tired());
+    s.many.Add(Item { count = 5, mood = Tired() });
+    s.byMood[Tired()] = -1;
+    s.shelves[Tired()].Add(Item { count = 6, mood = Mood.Cross });
+    s.seen.Add(Tired());
+    for (int i = 0; i < 300; i++) Spawn(Bag { number = i });
+    g.tiles = Grid2<Tile>(100, 70);
+}
+
+// Every bag's own, so in runs on threads
+system Fill(mut Bag b)
+{
+    if (b.items.count > 40) b.items.RemoveAt(b.number % 7);
+    b.items.Add(Item { count = b.number + b.items.count, mood = MoodOf(b.number + b.items.count) });
+    b.minds.Add(Mind { kind = b.number % 2 == 0 ? HuntKind() : RestKind(), steps = b.items.count });
+    if (b.minds.count > 5) b.minds.Clear();
+    b.moods[b.items.count % 3] = MoodOf(b.items.count);
+}
+
+system Turn(mut Store s, mut Ground g)
+{
+    s.turn += 1;
+    int t = s.turn;
+    for (int i = 0; i < 120; i++)
+    {
+        int n = t * 120 + i;
+        s.many.Add(Item { count = n, mood = MoodOf(n) });
+        s.byNumber[n] = Item { count = n * 2, mood = MoodOf(n + 1) };
+        if (i % 3 == 0) s.byNumber.Remove(n - 60);
+        s.bySpot[int2(n % 37 - 18, n % 11)] = MoodOf(n);
+        g.tiles[int2(n % 100, n * 7 % 70)] = TileOf(n);
+        g.patches[int2(n % 90 - 45, n % 53 - 20)] = Patch { count = n + 1, mood = MoodOf(n) };
+        g.air[int3(n % 40 - 20, n % 9, n % 33 - 5)] = MoodOf(n);
+        s.plain.Add(n);
+    }
+    s.moods.Add(MoodOf(t));
+    mut var crate = CrateOf($"crate {t}");
+    for (int i = 0; i < t % 5; i++) crate.items.Add(Item { count = i, mood = MoodOf(i + t) });
+    s.crates.Add(crate);
+    mut List<Mood> day = [];
+    for (int i = 0; i < t % 4; i++) day.Add(MoodOf(i * t));
+    s.days.Add(day);
+    s.byMood[MoodOf(t)] = t;
+    s.byName[$"mind {t}"] = Mind { kind = t % 2 == 0 ? HuntKind() : RestKind(), steps = t };
+    if (t % 4 == 0) s.byName.Remove($"mind {t - 2}");
+    s.shelves[MoodOf(t)].Add(Item { count = t, mood = MoodOf(t + 1) });
+    s.seen.Add(MoodOf(t));
+    s.names.Add($"name {t}");
+    s.traits.Add(TraitOf(t));
+    s.words.Add($"word {t}");
+}
+
+// Each frame, before it's told
+view Note(mut Notes n)
+{
+    n.items.Add(Item { count = n.items.count, mood = MoodOf(n.items.count) });
+    n.said[MoodOf(n.items.count)] = $"said {n.items.count}";
+}
+
+string Line(Item i)
+{
+    return $"{int(i.count)} {Named(i.mood)}{Added(i)}";
+}
+
+string TileName(Tile t)
+{
+    return t == Tile.Wall ? "#" : t == Tile.Door ? "D" : t == Tile.None ? "." : "?";
+}
+
+view Tell(Store s, Ground g)
+{
+    Say($"turn {s.turn}, {s.many.count} many, {s.byNumber.count} by number, {s.bySpot.count} spots, {s.plain.count} plain");
+    foreach (var i in s.many) Say($"many {Line(i)}");
+    foreach (var m in s.moods) Say($"mood {Named(m)}");
+    foreach (var c in s.crates)
+    {
+        Say($"{c.label}, {c.items.count}");
+        foreach (var i in c.items) Say($"  {Line(i)}");
+    }
+    foreach (var d in s.days)
+    {
+        Say($"day of {d.count}");
+        foreach (var m in d) Say($"  {Named(m)}");
+    }
+    foreach (var e in s.byNumber) Say($"number {e.key}: {Line(e.value)}, found {Line(s.byNumber[e.key])}");
+    foreach (var e in s.byMood) if (Stays(e.key)) Say($"by mood {Named(e.key)}: {e.value}, found {s.byMood[e.key]}");
+    foreach (var e in s.byName) Say($"{e.key}: {KindOf(e.value)} {int(e.value.steps)}, found {int(s.byName[e.key].steps)}");
+    foreach (var e in s.bySpot) Say($"spot {e.key.x} {e.key.y}: {Named(e.value)}, found {Named(s.bySpot[e.key])}");
+    foreach (var e in s.shelves)
+    {
+        if (!Stays(e.key)) continue;
+        Say($"shelf {Named(e.key)}, {e.value.count}");
+        foreach (var i in e.value) Say($"  {Line(i)}");
+    }
+    foreach (var m in s.seen) if (Stays(m)) Say($"seen {Named(m)}, found {s.seen.Has(m)}");
+    foreach (var n in s.names) Say($"{n}, found {s.names.Has(n)}");
+    foreach (var t in s.traits) Say($"trait {(t & Trait.Fast) == Trait.Fast} {(t & Trait.Tall) == Trait.Tall} {(t & Trait.Loud) == Trait.Loud}");
+    foreach (var w in s.words) Say(w);
+    foreach (var p in s.plain) Say($"plain {p}");
+    for (int y = 0; y < 70; y++) for (int x = 0; x < 100; x++) if (g.tiles[int2(x, y)] != Tile.None) Say($"tile {x} {y} {TileName(g.tiles[int2(x, y)])}");
+    for (int y = -25; y < 40; y++) for (int x = -50; x < 50; x++) if (g.patches[int2(x, y)].count != 0) Say($"patch {x} {y} {g.patches[int2(x, y)].count} {Named(g.patches[int2(x, y)].mood)}");
+    for (int z = -6; z < 30; z++) for (int y = 0; y < 9; y++) for (int x = -21; x < 21; x++) if (g.air[int3(x, y, z)] == Mood.Cross) Say($"air {x} {y} {z}");
+}
+
+view TellBags(Bag b)
+{
+    Say($"bag {b.number}, {b.items.count}, {b.minds.count}, {Named(b.moods[0])} {Named(b.moods[1])} {Named(b.moods[2])}");
+    foreach (var i in b.items) Say($"  {Line(i)}");
+    foreach (var m in b.minds) Say($"  {KindOf(m)} {int(m.steps)}");
+}
+
+view TellNotes(Notes n)
+{
+    foreach (var i in n.items) Say($"note {Line(i)}");
+    foreach (var e in n.said) Say($"said {Named(e.key)}: {e.value}, found {n.said[e.key]}");
+}

@@ -172,7 +172,8 @@ typedef struct purr_host_game {
     ((uint64_t)((sizeof(purr_host_game) + sizeof(struct purr_embed_game) + sizeof(purr_packet)) & 0xFFFF)            \
      | (uint64_t)(sizeof(purr_game) & 0xFFFF) << 16                                                                   \
      | (uint64_t)(sizeof(purr_io) & 0xFFFF) << 32 /* The files' provider the host hands it */                         \
-     | (uint64_t)((sizeof(purr_layout) + 3u * sizeof(purr_layout_type) + 7u * sizeof(purr_layout_field)) & 0xFFFF) << 48)
+     | (uint64_t)((sizeof(purr_layout) + 3u * sizeof(purr_layout_type) + 7u * sizeof(purr_layout_field)                \
+                   + 11u * sizeof(purr_layout_binding)) & 0xFFFF) << 48)
 #ifdef _WIN32
 #define PURR_HOST_EXPORT __declspec(dllexport)
 #else

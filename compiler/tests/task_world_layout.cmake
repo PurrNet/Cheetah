@@ -7,7 +7,9 @@
 # - its body reaches another entity through that World: other code, dropped;
 # - a system is added elsewhere, or a plain function the task calls is changed: the same code and frame, carried
 #   (it goes on in the new build and calls the new function);
-# - a function it awaits is changed: that function's frame and place are part of the task's, dropped.
+# - a function it awaits is changed: that function's frame and place are part of the task's, dropped;
+# - the names of a [Kind] it holds a value of change places, as when a class is added to a family: its number is for
+#   another now, dropped.
 #
 # cmake -DPURRC=<purrc> -DOUT=<a folder> -P task_world_layout.cmake
 function(game name signature after tip extra setup call dent)
@@ -58,6 +60,11 @@ game(reaches "${world}" "${edit}" "" "" "${world}" ", world" "")
 game(elsewhere "${world}" "${edit}" "" "system Tick(mut Board board) { board.done += 0; }" "${world}" ", world" "")
 game(called "${world}" "${edit}" "" "" "${world}" ", world" " + 1")
 game(awaited "${world}" "${edit}" " + 1" "" "${world}" ", world" "")
+set(minds "    var mind = Mind { kind = got };
+    await Wait.Ticks(1);
+    board.done += mind.kind;")
+game(hunts "" "${minds}" "" "struct Mind { [Kind(\"Hunt\", \"Rest\")] int kind; }" "" "" "")
+game(rests "" "${minds}" "" "struct Mind { [Kind(\"Rest\", \"Hunt\")] int kind; }" "" "" "")
 
 if(plain STREQUAL handed)
     message(FATAL_ERROR "a function that gained a World parameter has the fingerprint it had (${plain}): a task waiting in the old code would go on in the new")
@@ -73,5 +80,8 @@ if(NOT reaches STREQUAL called)
 endif()
 if(reaches STREQUAL awaited)
     message(FATAL_ERROR "a change in a function Burn awaits left its fingerprint (${reaches}): a task waiting in the awaited function's old code would go on in the new")
+endif()
+if(hunts STREQUAL rests)
+    message(FATAL_ERROR "a [Kind] whose names changed places left the fingerprint (${hunts}) of a function that holds one: a task waiting in it would go on as another kind")
 endif()
 message(STATUS "plain ${plain}, handed the World ${handed}, reaching through it ${reaches}, awaiting other code ${awaited}")

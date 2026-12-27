@@ -36719,6 +36719,49 @@ static int layout_index(const layout_decls *list, const decl *d)
     return -1;
 }
 
+// The lists, arrays, maps, sets and grids the types' fields hold, and those these hold: each a type of the layout's
+// own past the game's (purr_layout.types), which says what one of its elements is
+typedef VEC(type) layout_helds;
+
+static bool layout_holds(const type t)
+{
+    if (t.kind == TY_ARRAY) return !array_unwritten(t.decl);
+    return t.kind == TY_LIST || t.kind == TY_MAP || t.kind == TY_SET || t.kind == TY_GRID;
+}
+
+static int layout_held_index(const layout_helds *helds, const type t)
+{
+    for (int i = 0; i < helds->count; i++) {
+        if (helds->items[i].kind == t.kind && helds->items[i].decl == t.decl) return i;
+    }
+    return -1;
+}
+
+static void layout_hold(layout_helds *helds, const type t)
+{
+    if (!layout_holds(t) || layout_held_index(helds, t) >= 0) return;
+    vec_push(*helds, t);
+    for (int i = 0; i < t.decl->fields.count; i++) layout_hold(helds, t.decl->fields.items[i].type);
+}
+
+static layout_helds layout_held_types(const layout_decls *types)
+{
+    layout_helds out = {0};
+    for (int i = 0; i < types->count; i++) {
+        for (int k = 0; k < types->items[i]->fields.count; k++) layout_hold(&out, types->items[i]->fields.items[k].type);
+    }
+    return out;
+}
+
+// ...whether a world's heap holds any: every one but an array, which is in its field
+static bool layout_helds_in_heap(const layout_helds *helds)
+{
+    for (int i = 0; i < helds->count; i++) {
+        if (helds->items[i].kind != TY_ARRAY) return true;
+    }
+    return false;
+}
+
 // A type as the layout names it: an Entity<Enemy> is an Entity there, and a list of them a list of entities. The
 // bytes are the same, so a field changed from one to the other keeps its handles over a reload.
 static type layout_plain(type t)
@@ -36811,6 +36854,7 @@ static const char *layout_type_name(const decl *d)
 
 static const char *layout_kind(const type t)
 {
+    if (layout_holds(t)) return t.kind == TY_LIST ? "PURR_LAYOUT_LIST" : t.kind == TY_ARRAY ? "PURR_LAYOUT_ARRAY" : t.kind == TY_GRID ? "PURR_LAYOUT_GRID" : "PURR_LAYOUT_MAP";
     if (t.kind == TY_STRUCT) return "PURR_LAYOUT_STRUCT";
     if (t.kind == TY_ENUM && t.decl->is_flags) return "PURR_LAYOUT_FLAGS"; // Each member it has, by its name
     if (t.kind == TY_ENUM) return "PURR_LAYOUT_ENUM";
@@ -36829,6 +36873,12 @@ typedef struct task_schema_outer {
     const struct task_schema_outer *previous;
 } task_schema_outer;
 
+static uint64_t task_schema_text(uint64_t h, const str text)
+{
+    for (int k = 0; k < text.len; k++) h = (h ^ (uint8_t)text.ptr[k]) * UINT64_C(1099511628211);
+    return h;
+}
+
 static uint64_t task_schema_fingerprint(uint64_t h, const type t, const task_schema_outer *outer)
 {
     sb part = {0};
@@ -36844,6 +36894,9 @@ static uint64_t task_schema_fingerprint(uint64_t h, const type t, const task_sch
         const enum_member *m = &t.decl->members.items[i];
         for (int k = 0; k < m->name.len; k++) h = (h ^ (uint8_t)m->name.ptr[k]) * UINT64_C(1099511628211);
         h = (h ^ (uint64_t)m->number) * UINT64_C(1099511628211);
+    }
+    for (int i = 0; t.decl->kinds && i < t.decl->kinds->values.count; i++) { // The names its [Kind]'s numbers are for
+        h = task_schema_text(h ^ (uint64_t)(i + 1), t.decl->kinds->values.items[i]->text);
     }
     for (int i = 0; i < t.decl->fields.count; i++) {
         const field *f = &t.decl->fields.items[i];
@@ -36871,7 +36924,7 @@ static uint64_t frame_fingerprint(gen *g, const task_info *ti)
     return h;
 }
 
-static void gen_layout_world(gen *g, const layout_decls *types, const bool local)
+static void gen_layout_world(gen *g, const layout_decls *types, const layout_helds *helds, const bool local)
 {
     const program *prog = g->prog;
     sb *o = &g->c;
@@ -36976,8 +37029,8 @@ static void gen_layout_world(gen *g, const layout_decls *types, const bool local
     sb_printf(o, "static const purr_layout_binding purr_layout_%s_binding = {", side);
     if (archetypes) sb_printf(o, "purr_layout_%s_numbers, ", side);
     else sb_put(o, "NULL, ");
-    if (world_heap(prog, local)) sb_printf(o, "%s_reclaim};\n\n", world);
-    else sb_put(o, "NULL};\n\n");
+    if (world_heap(prog, local)) sb_printf(o, "%s_reclaim, %s};\n\n", world, layout_helds_in_heap(helds) ? "&purr_carry_heaps, purr_layout_ways" : "NULL, NULL");
+    else sb_put(o, "NULL, NULL, NULL};\n\n");
     sb_printf(o, "#define PURR_LAYOUT_%s {sizeof(%s), %d, ", local ? "LOCAL" : "MATCH", world, singletons);
     if (singletons) sb_printf(o, "purr_layout_%s_singletons, ", side);
     else sb_put(o, "NULL, ");
@@ -37009,12 +37062,72 @@ static void gen_layout_world(gen *g, const layout_decls *types, const bool local
     sb_printf(o, "true, {.binding = &purr_layout_%s_binding}}\n\n", side);
 }
 
+// What a layout's fields name by number: its types, its enums, then its types' kinds, and what holds many past its types
+typedef struct layout_refs {
+    layout_decls types, enums, kinds;
+    layout_helds helds;
+} layout_refs;
+
+// A field, `at` its offset and `size` its bytes in C. `named`: the struct whose [Kind] names its kinds, for that field
+static void gen_layout_field(sb *o, const layout_refs *r, const str name, const type t, const decl *named, const char *at,
+                             const char *size, const unsigned heap, const bool hidden)
+{
+    const int ref = layout_holds(t)        ? r->types.count + layout_held_index(&r->helds, t)
+                  : t.kind == TY_STRUCT    ? layout_index(&r->types, t.decl)
+                  : t.kind == TY_ENUM      ? layout_index(&r->enums, t.decl)
+                  : named                  ? r->enums.count + layout_index(&r->kinds, named)
+                                           : -1;
+    sb dim = {0};
+    if (t.kind == TY_GRID) {
+        int cell, shift[3];
+        grid_shape(t.decl, &cell, shift);
+        sb_printf(&dim, "PURR_LAYOUT_CELLS(%d, %d, %d, %d)", t.decl->dims, shift[0], shift[1], shift[2]);
+    } else {
+        sb_printf(&dim, "%d", layout_holds(t) ? t.kind == TY_ARRAY ? t.decl->array_length : 0
+                              : type_dim(t) > 0 ? type_dim(t) : t.kind == TY_LONG ? 1 : 0);
+    }
+    sb_printf(o, "    {\"" STR_FMT "\", \"%s\", %s, %s, %d, %s, %s, %u, %s},\n", STR_ARG(name), layout_field_name(t),
+              named ? "PURR_LAYOUT_ENUM" : layout_kind(t), dim.data, ref, at, size, heap, hidden ? "true" : "false");
+}
+
+// What an element of each list, array, map, set and grid is, for the types past the game's; and by their places there,
+// how a map's keys are found and a grid's cells are cut, for what makes them again (purr_layout_binding)
+static void gen_layout_helds(sb *o, const layout_refs *r)
+{
+    for (int i = 0; i < r->helds.count; i++) {
+        const type t = r->helds.items[i];
+        const bool map = t.kind == TY_MAP || t.kind == TY_SET;
+        sb_printf(o, "static const purr_layout_field purr_layout_held%d[] = {\n", i);
+        for (int k = 0; k < t.decl->fields.count && k < (map ? 2 : 1); k++) {
+            const type e = t.decl->fields.items[k].type;
+            const char *slot = k ? "value" : "key";
+            sb at = {0}, size = {0};
+            if (map) sb_printf(&at, "offsetof(purr_map%d_entry, %s)", t.decl->index, slot);
+            else sb_put(&at, "0");
+            if (map) sb_printf(&size, "sizeof(((purr_map%d_entry *)0)->%s)", t.decl->index, slot);
+            else sb_printf(&size, "sizeof(%s)", elem_ctype(e));
+            gen_layout_field(o, r, str_from(map ? slot : "item"), e, NULL, at.data, size.data, 0u, false);
+        }
+        sb_put(o, "};\n\n");
+    }
+    if (!layout_helds_in_heap(&r->helds)) return;
+    sb_put(o, "#include \"purr/carry.h\"\n\nstatic const void *const purr_layout_ways[] = {\n");
+    for (int i = 0; i < r->helds.count; i++) {
+        const type t = r->helds.items[i];
+        if (t.kind == TY_MAP || t.kind == TY_SET) sb_printf(o, "    &purr_map%d_kind,\n", t.decl->index);
+        else if (t.kind == TY_GRID) sb_printf(o, "    &%s,\n", grid_shape_name(t.decl));
+        else sb_put(o, "    NULL,\n");
+    }
+    sb_put(o, "};\n\n");
+}
+
 static void gen_layout(gen *g)
 {
     const program *prog = g->prog;
     sb *o = &g->c;
     const layout_decls types = layout_types(prog);
     const layout_decls enums = layout_enums(prog), kinds = layout_kinds(&types);
+    const layout_refs refs = {types, enums, kinds, layout_held_types(&types)};
     sb_put(o, "// The data layout, for hot reloading (purr/layout.h)\n\n#include \"purr/layout.h\"\n\n");
 
     for (int i = 0; i < types.count; i++) {
@@ -37039,23 +37152,18 @@ static void gen_layout(gen *g)
         sb_printf(o, "static const purr_layout_field purr_layout_fields%d[] = {\n", i);
         for (int k = 0; k < d->fields.count; k++) {
             const field *f = &d->fields.items[k];
-            const type t = f->type;
-            const bool named = d->kinds && k == d->kind_field - 1;
-            const int ref = t.kind == TY_STRUCT ? layout_index(&types, t.decl)
-                          : t.kind == TY_ENUM   ? layout_index(&enums, t.decl)
-                          : named               ? enums.count + layout_index(&kinds, d)
-                                                : -1;
-            const int dim = type_dim(t) > 0 ? type_dim(t) : t.kind == TY_LONG ? 1 : 0;
-            const char *type_name = layout_field_name(t);
+            sb at = {0}, size = {0};
+            sb_printf(&at, "offsetof(%s, %s)", name, field_cname(f));
+            sb_printf(&size, "sizeof(((%s *)0)->%s)", name, field_cname(f));
             // Its handles say which heap its blocks are in (decl.heap_id): in a
             // build where that's another, the field starts again rather than
             // carry handles into a heap that hasn't their blocks
-            sb_printf(o, "    {\"" STR_FMT "\", \"%s\", %s, %d, %d, offsetof(%s, %s), sizeof(((%s *)0)->%s), %u, %s},\n",
-                      STR_ARG(f->name), type_name, named ? "PURR_LAYOUT_ENUM" : layout_kind(t), dim, ref, name, field_cname(f), name,
-                      field_cname(f), type_has_text(t) ? (unsigned)d->heap_id : 0u, f->hidden ? "true" : "false");
+            gen_layout_field(o, &refs, f->name, f->type, d->kinds && k == d->kind_field - 1 ? d : NULL, at.data, size.data,
+                             type_has_text(f->type) ? (unsigned)d->heap_id : 0u, f->hidden);
         }
         sb_put(o, "};\n\n");
     }
+    gen_layout_helds(o, &refs);
     sb_put(o, "static const purr_layout_type purr_layout_types[] = {\n");
     for (int i = 0; i < types.count; i++) {
         const decl *d = types.items[i];
@@ -37063,6 +37171,13 @@ static void gen_layout(gen *g)
                   d->kind == DECL_COMPONENT && d->is_scene ? "true" : "false", d->fields.count);
         if (d->fields.count) sb_printf(o, "purr_layout_fields%d, purr_layout_defaults%d},\n", i, i);
         else sb_printf(o, "NULL, purr_layout_defaults%d},\n", i);
+    }
+    for (int i = 0; i < refs.helds.count; i++) { // Past the count the layout says
+        const type t = refs.helds.items[i];
+        sb_printf(o, "    {\"%s\", ", layout_field_name(t));
+        if (t.kind == TY_MAP || t.kind == TY_SET) sb_printf(o, "sizeof(purr_map%d_entry), false, %d, ", t.decl->index, t.kind == TY_MAP ? 2 : 1);
+        else sb_printf(o, "sizeof(%s), false, 1, ", elem_ctype(t.decl->fields.items[0].type));
+        sb_printf(o, "purr_layout_held%d, NULL},\n", i);
     }
     sb_put(o, "};\n\n");
 
@@ -37099,8 +37214,8 @@ static void gen_layout(gen *g)
         sb_put(o, "};\n\n");
     }
 
-    gen_layout_world(g, &types, false);
-    gen_layout_world(g, &types, true);
+    gen_layout_world(g, &types, &refs.helds, false);
+    gen_layout_world(g, &types, &refs.helds, true);
     // The entities prefabs offer a Transform, and whether this build makes each with it and without
     // (transform_kept.inc): a game with none says nothing, and the description is as it was
     const int offered = g->prog->offered_names.count;

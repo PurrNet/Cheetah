@@ -13,10 +13,17 @@
 //   vector a float vector of the same size, is converted; an enum keeps its
 //   member by name. Any other field, and every new one, has its declared
 //   default; new text and lists start empty.
+// - What a list, an array, a map, a set or a grid holds carries over the same
+//   way, element by element: a struct's fields and an enum's members by name.
+//   A list's or an array's element whose member is gone is 0, the enum's own
+//   default (a map's key whose member is gone goes, with its value), and a
+//   grid's cell that is all zeros, as one nobody set is, stays zeros. A build
+//   made before layouts said what these hold has them carried byte for byte.
 // - Entities keep their IDs. An entity whose component was removed goes where
 //   entities with the rest of its components go, and is dropped when no such
 //   storage exists in the new build.
-// - The inputs carry over like singletons, and the heap as it is.
+// - The inputs carry over like singletons, and the heap as it is but for what
+//   is made again there.
 // - A waiting task carries over to a build where its code and its frame are
 //   the same (its table has the same name); the others are dropped, counted
 //   and their functions named.
