@@ -52,7 +52,7 @@ system CrateState_look(mut CrateState purrSelf, Body body, Physics purrPhysics, 
     }
     purrSelf.along = purrSweep2D(purrPhysics, body, float2(2.0, 0.0), false, false).entity != default;
     purrSelf.left = purrSweep2D(purrPhysics, body, float2(-10.0, 0.0), false, false).entity != default;
-    RayHit masked = purrSweepBy2D(purrPhysics, body, float2(-10.0, 0.0), QueryFilter { mask = 2 }, false, false);
+    RayHit masked = purrSweepBy2D(purrPhysics, body, float2(-10.0, 0.0), QueryFilter { category = -1, mask = 2 }, false, false);
     if (masked.entity != default)
     {
         purrSelf.leftByMask = masked.fraction * 10.0;

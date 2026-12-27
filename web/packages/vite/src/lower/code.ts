@@ -4929,12 +4929,11 @@ export class Code {
         return map;
     }
 
+    /** Of every category unless it says: QueryFilter's own default is layer 1's, which misses a body whose mask leaves that out. */
     private queryFilterCode(opts: Map<string, ts.Expression>): string {
         const cat = opts.get("category");
         const mask = opts.get("mask");
-        if (!cat && !mask) return "default";
-        const parts: string[] = [];
-        if (cat) parts.push(`category = ${this.renderPhysicsOption(cat, INT, true)}`);
+        const parts = [`category = ${cat ? this.renderPhysicsOption(cat, INT, true) : "-1"}`];
         if (mask) parts.push(`mask = ${this.renderPhysicsOption(mask, INT, true)}`);
         return `QueryFilter { ${parts.join(", ")} }`;
     }
@@ -5023,8 +5022,7 @@ export class Code {
                 this.support.add(`purrBodyTurned${suffix}`);
                 body = `purrBodyTurned${suffix}(${body}, ${this.typed(turn, dim === 3 ? QUAT : FLOAT)})`;
             }
-            const filter = this.queryFilterCode(opts);
-            const by = filter === "default" ? "" : `, ${filter}`; // Its shapes' own layers, where none is said
+            const by = opts.has("category") || opts.has("mask") ? `, ${this.queryFilterCode(opts)}` : ""; // Its shapes' own layers, where none is said
             const flag = (option: string): string => opts.has(option) ? this.typed(opts.get(option)!, BOOL) : "false";
             const fn = `purr${name === "sweep" ? "Sweep" : "SweepAll"}${by ? "By" : ""}${suffix}`;
             this.support.add(fn);

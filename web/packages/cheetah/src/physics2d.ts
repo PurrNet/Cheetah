@@ -386,7 +386,7 @@ export namespace Physics2D {
     export interface QueryOptions {
         readonly ignore?: EntityTarget | null;
         readonly includeSensors?: boolean;
-        /** The query's category bits, checked against each body's `mask` (default `-1`). */
+        /** The layers the query is on, which a body's `mask` must have one of (default `-1`: a body's `mask` isn't asked). */
         readonly category?: i32;
         /** Body `layer` bits this query can hit (default `-1`, all layers). */
         readonly mask?: i32;
@@ -415,7 +415,7 @@ export namespace Physics2D {
     export interface OverlapOptions {
         readonly angle?: f32;
         readonly includeSensors?: boolean;
-        /** The query's category bits, checked against each body's `mask` (default `-1`). */
+        /** The layers the query is on, which a body's `mask` must have one of (default `-1`: a body's `mask` isn't asked). */
         readonly category?: i32;
         /** Body `layer` bits this query can hit (default `-1`, all layers). */
         readonly mask?: i32;

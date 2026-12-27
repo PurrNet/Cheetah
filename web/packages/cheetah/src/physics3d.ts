@@ -699,7 +699,9 @@ export namespace Physics3D {
     export interface QueryOptions {
         readonly ignore?: EntityTarget | null;
         readonly includeSensors?: boolean;
+        /** The layers the query is on, which a body's `mask` must have one of (default `-1`: a body's `mask` isn't asked). */
         readonly category?: i32;
+        /** Body `layer` bits this query can hit (default `-1`, all layers). */
         readonly mask?: i32;
         /** Test against where colliders were on the owning player's screen. Needs `purr({ maxRewind })`. */
         readonly rewind?: boolean;
@@ -726,7 +728,9 @@ export namespace Physics3D {
     export interface OverlapOptions {
         readonly rotation?: Quat;
         readonly includeSensors?: boolean;
+        /** The layers the query is on, which a body's `mask` must have one of (default `-1`: a body's `mask` isn't asked). */
         readonly category?: i32;
+        /** Body `layer` bits this query can hit (default `-1`, all layers). */
         readonly mask?: i32;
         /** Test against where colliders were on the owning player's screen. Needs `purr({ maxRewind })`. */
         readonly rewind?: boolean;

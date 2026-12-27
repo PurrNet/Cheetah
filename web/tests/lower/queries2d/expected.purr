@@ -1,0 +1,75 @@
+// Written by @purrnet/vite from the game's simulated TypeScript. Don't edit it: it's written again
+// each time the TypeScript changes, and purr's errors in it are said at the TypeScript's lines.
+using Box2D;
+settings
+{
+    title = "queries2d";
+}
+
+scene Main { }
+
+component Asker
+{
+    int any;
+    int itsLayer;
+    int another;
+    int asLayer1;
+}
+
+component Eye { }
+
+component Wall { }
+
+[Tick]
+system Asker_look(mut Asker purrSelf, Physics purrPhysics)
+{
+    float2 from = float2(-5.0, 0.0);
+    float2 to = float2(5.0, 0.0);
+    Circle ball = Circle { radius = 0.25 };
+    purrSelf.any = int((purrRaycast2D(purrPhysics, from, to, default, false, QueryFilter { category = -1 }).entity != default ? 1.0 : 0.0) + purrRaycastAll2D(purrPhysics, from, to, default, false, QueryFilter { category = -1 }).count + (purrCastCircle2D(purrPhysics, ball, from, 0.0, to, default, false, QueryFilter { category = -1 }, 0.0).entity != default ? 1.0 : 0.0) + purrCastAllCircle2D(purrPhysics, ball, from, 0.0, to, default, false, QueryFilter { category = -1 }, 0.0).count + purrOverlapCircle2D(purrPhysics, ball, float2(0, 0), 0.0, false, QueryFilter { category = -1 }).count + purrOverlapPoint2D(purrPhysics, float2(0, 0), false, QueryFilter { category = -1 }).count);
+    purrSelf.itsLayer = int((purrRaycast2D(purrPhysics, from, to, default, false, QueryFilter { category = -1, mask = 2 }).entity != default ? 1.0 : 0.0) + purrRaycastAll2D(purrPhysics, from, to, default, false, QueryFilter { category = -1, mask = 2 }).count + (purrCastCircle2D(purrPhysics, ball, from, 0.0, to, default, false, QueryFilter { category = -1, mask = 2 }, 0.0).entity != default ? 1.0 : 0.0) + purrCastAllCircle2D(purrPhysics, ball, from, 0.0, to, default, false, QueryFilter { category = -1, mask = 2 }, 0.0).count + purrOverlapCircle2D(purrPhysics, ball, float2(0, 0), 0.0, false, QueryFilter { category = -1, mask = 2 }).count);
+    purrSelf.another = int((purrRaycast2D(purrPhysics, from, to, default, false, QueryFilter { category = -1, mask = 1 }).entity != default ? 1.0 : 0.0) + purrOverlapCircle2D(purrPhysics, ball, float2(0, 0), 0.0, false, QueryFilter { category = -1, mask = 1 }).count);
+    purrSelf.asLayer1 = int((purrRaycast2D(purrPhysics, from, to, default, false, QueryFilter { category = 1, mask = 2 }).entity != default ? 1.0 : 0.0) + purrOverlapCircle2D(purrPhysics, ball, float2(0, 0), 0.0, false, QueryFilter { category = 1 }).count);
+}
+
+event(EarlySpawned) Asker_start(with Main)
+{
+    Spawn(Eye, Asker, Transform { localPosition = float3(0.0, 50.0, 0.0) });
+    Spawn(Wall, Body { position = float2(float3(0.0, 0.0, 0.0).x, float3(0.0, 0.0, 0.0).y), type = BodyType.Static }, CollisionFilter { category = 2, mask = 2 }, Box { size = float2(1.0, 2.0) });
+}
+
+List<RayHit> purrCastAllCircle2D(Physics physics, Circle shape, float2 from, float angle, float2 to, Body ignore, bool includeSensors, QueryFilter filter, float skin)
+{
+    if (physics.CastAll(shape, from, angle, to, out var hits, ignore, includeSensors, filter, skin)) return hits;
+    return [];
+}
+
+RayHit purrCastCircle2D(Physics physics, Circle shape, float2 from, float angle, float2 to, Body ignore, bool includeSensors, QueryFilter filter, float skin)
+{
+    if (physics.Cast(shape, from, angle, to, out var hit, ignore, includeSensors, filter, skin)) return hit;
+    return default;
+}
+
+List<Entity> purrOverlapCircle2D(Physics physics, Circle shape, float2 at, float angle, bool includeSensors, QueryFilter filter)
+{
+    if (physics.Overlap(shape, at, angle, out var found, includeSensors, filter)) return found;
+    return [];
+}
+
+List<Entity> purrOverlapPoint2D(Physics physics, float2 at, bool includeSensors, QueryFilter filter)
+{
+    if (physics.OverlapPoint(at, out var found, includeSensors, filter)) return found;
+    return [];
+}
+
+RayHit purrRaycast2D(Physics physics, float2 from, float2 to, Body ignore, bool includeSensors, QueryFilter filter)
+{
+    if (physics.Raycast(from, to, out var hit, ignore, includeSensors, filter)) return hit;
+    return default;
+}
+
+List<RayHit> purrRaycastAll2D(Physics physics, float2 from, float2 to, Body ignore, bool includeSensors, QueryFilter filter)
+{
+    if (physics.RaycastAll(from, to, out var hits, ignore, includeSensors, filter)) return hits;
+    return [];
+}
