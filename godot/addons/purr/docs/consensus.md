@@ -10,8 +10,8 @@ the agreed inputs differ. The person who created the room can leave and everyone
 
 It's on already: Consensus is the default. While you play from the editor, rooms work with nothing set up.
 
-**Before you export**, link a PurrNet project at the top of the **Cheetah** panel: a new free one, or one you already
-have. Without one, an exported game can't open or join rooms.
+**Before you export**, [link a PurrNet project](link-project.md) at the top of the **Cheetah** panel, at the bottom of the
+editor: a new free one, or one you already have. Without one, an exported game can't open or join rooms.
 
 If your project was set to **Player Hosted**, change **Project Settings > Cheetah > Hosting Mode** to **Consensus**. A
 `PurrRunner` node can have its own choice in the Inspector.
@@ -36,7 +36,7 @@ Session.leave()
 
 ## When a room won't open
 
-- **No project**: rooms without one work only while you play from the editor. Link one at the top of the Cheetah panel
+- **No project**: rooms without one work only while you play from the editor. [Link one](link-project.md)
   and export again. Rooms made with a project and rooms made without one are apart.
 - **Unregistered build**: a room takes only builds its project knows. Sign in there as a member of the project. Then
   opening a room in Play registers what you play, and an export registers what it carries.

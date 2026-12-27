@@ -83,7 +83,7 @@ npx playwright install chromium
 
 The test starts Vite's dev server itself, the one `npm run dev` runs, which builds the game. A new project's rooms open
 on that server's pages. On a built page (`npm run build`, then `vite preview`) they need a
-[linked project](consensus.md) or [a relay of your own](#two-machines).
+[linked project](link-project.md) or [a relay of your own](#two-machines).
 
 If a test calls an `@dev` command, use a debug simulation on every peer. `vite build --mode test`
 sets Vite's environment, but Cheetah still defaults to a distribution build. The call can pass

@@ -398,7 +398,7 @@ namespace PurrNet.Cheetah.Editor
                     using (new EditorGUI.DisabledScope(PurrAccount.Busy != null))
                     {
                         if (GUILayout.Button(new GUIContent(PurrAccount.Busy ?? PurrAccount.LinkLabel, "Makes a free project on purrnet.dev, named after this game, and links it"))) Do(() => PurrAccount.Link());
-                        if (PurrAccount.CanList && GUILayout.Button(new GUIContent("Use Existing...", "Link one of your projects on purrnet.dev"), GUILayout.ExpandWidth(false))) Do(PurrAccount.List);
+                        if (GUILayout.Button(new GUIContent("Use Existing...", "Link one of your projects on purrnet.dev. Signs in first if you aren't"), GUILayout.ExpandWidth(false))) Do(PurrAccount.List);
                     }
                     Cancel();
                 }
@@ -461,7 +461,7 @@ namespace PurrNet.Cheetah.Editor
         // This machine's sign-in, in Project Settings alone
         internal static void Account()
         {
-            if (!PurrAccount.CanList) return;
+            if (!PurrAccount.HasAccount) return;
             using (new EditorGUILayout.HorizontalScope())
             {
                 EditorGUILayout.PrefixLabel(new GUIContent("PurrNet account", "Registers this game's builds for Consensus rooms. Kept for you on this machine, outside the project."));

@@ -13,10 +13,11 @@ and [C# tests](https://github.com/PurrNet/Cheetah-Godot/blob/main/addons/purr/cs
 
 1. Download [the addon's zip](https://github.com/PurrNet/Cheetah-Godot/archive/refs/heads/main.zip).
 2. In Godot, open the **AssetLib** tab at the top, press **Import...** and pick the zip. Tick **Ignore Asset Root**,
-   then press **Install**. You now have `res://addons/purr/plugin.cfg`.
+   then press **Install**. You now have `res://addons/purr/plugin.cfg`, and `res://addons/purrnet`, which signs in to
+   purrnet.dev and [links your project](link-project.md).
 3. Open **Project > Project Settings > Plugins** and tick **PurrNet Cheetah**.
 
-By hand instead: copy the zip's `addons/purr` folder into your project's `addons` folder, so that
+By hand instead: copy the zip's `addons/purr` and `addons/purrnet` folders into your project's `addons` folder, so that
 `res://addons/purr/plugin.cfg` exists. Check there is one copy: `addons/purr/purr/` or `addons/addons/purr/` makes Godot
 load the addon twice. Without the editor (a CI runner), see [Testing your game](testing.md).
 
@@ -175,8 +176,8 @@ need the same build of the game. A Join from another is refused with a sentence 
 
 The menu's **Copy Invite**, which only a web build shows, copies that link.
 
-**Before you export the game**, link a free PurrNet project at the top of the Cheetah panel. Rooms without one work only
-while you play from the editor. [Where a match is played](network.md) has the local network and dedicated servers.
+**Before you export the game**, [link a free PurrNet project](link-project.md) at the top of the **Cheetah** panel, at the
+bottom of the editor. Rooms without one work only while you play from the editor. [Where a match is played](network.md) has the local network and dedicated servers.
 
 ## Before you write more
 

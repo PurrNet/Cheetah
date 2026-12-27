@@ -20,14 +20,31 @@ func show_note(text: String) -> void:
 ## The PurrNet project's link (addons/purrnet), on top: the autoload that runs the match has no inspector, so this is
 ## where a project links
 const LINK_ROW := "res://addons/purrnet/purrnet_link_row.gd"
+const NO_LINK := "To link a PurrNet project, which exported games need for Consensus rooms, add the PurrNet addon: copy addons/purrnet from the Cheetah zip into this project's addons folder, then choose Project > Reload Current Project."
+const ADDON_ZIP := "https://github.com/PurrNet/Cheetah-Godot/archive/refs/heads/main.zip"
 
 
 # Load the optional editor scripts only after the first scan has finished reloading them.
 func add_project_link() -> void:
-	if ResourceLoader.exists(LINK_ROW):
-		var row: Node = load(LINK_ROW).new()
-		add_child(row)
-		move_child(row, 0)
+	var row: Control = load(LINK_ROW).new() if ResourceLoader.exists(LINK_ROW) else _without_link()
+	add_child(row)
+	move_child(row, 0)
+
+
+# In the link's place where the project has addons/purr alone: what is missing, and where it is
+func _without_link() -> Control:
+	var row := HBoxContainer.new()
+	var why := Label.new()
+	why.text = NO_LINK
+	why.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	why.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(why)
+	var download := Button.new()
+	download.text = "Download"
+	download.tooltip_text = ADDON_ZIP
+	download.pressed.connect(func() -> void: OS.shell_open(ADDON_ZIP))
+	row.add_child(download)
+	return row
 
 
 func _init() -> void:

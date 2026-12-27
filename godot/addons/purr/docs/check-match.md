@@ -12,7 +12,7 @@ purrnet.dev replays the match on its own servers and tells you the real result. 
 You need:
 
 - A game with a [match result](match-result.md). That's what the check gives you.
-- A build of the game made with its PurrNet project linked. Matches from Play Mode can't be checked.
+- A build of the game made with its [PurrNet project linked](link-project.md). Matches from Play Mode can't be checked.
 - A server of your own. The examples use Node.js.
 - Your project's **secret key**. It starts with `sk_` and is on your project's API keys page on
   [purrnet.dev](https://purrnet.dev).

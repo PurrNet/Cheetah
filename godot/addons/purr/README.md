@@ -32,7 +32,7 @@ It needs no account. The address is also an [MCP server](https://purrnet.dev/doc
 3. Turn on **Project > Project Settings > Plugins > PurrNet Cheetah**.
 4. Press Play.
 
-By hand instead: unzip it and copy its `addons/purr` folder into your project's `addons` folder, so that the file
+By hand instead: unzip it and copy its `addons/purr` and `addons/purrnet` folders into your project's `addons` folder, so that the file
 `res://addons/purr/plugin.cfg` exists. One copy only: a folder one level too deep (`addons/purr/purr/` or
 `addons/addons/purr/`) beside another makes Godot load the addon twice. Then tick the plugin as in step 3.
 
@@ -41,14 +41,14 @@ On a machine that never opens the editor (a CI runner), write the plugin's two l
 
 The addon downloads `purr`, which builds your game, the first time it's needed. Play waits until it is there.
 
-To update, close Godot, delete `addons/purr`, and copy the new one in its place. Copied over the old one, files the new
-version no longer has stay behind, and a C# project then doesn't compile. Coming from PurrNet Simulation (0.15 or
+To update, close Godot, delete `addons/purr` and `addons/purrnet`, and copy the new ones in their place. Copied over the old ones,
+files the new version no longer has stay behind, and a C# project then doesn't compile. Coming from PurrNet Simulation (0.15 or
 older), also rename the `[purr]` section of `project.godot` to `[cheetah]`, and `PurrNet.Simulation` to
 `PurrNet.Cheetah` in C# scripts and the `.csproj`.
 
 ## What you get in the editor
 
-- **The Cheetah panel**, at the bottom: mistakes in simulated scripts as you save them, each a double-click away from
+- **The Cheetah panel**, at the bottom: the PurrNet project your game is linked to, and mistakes in simulated scripts as you save them, each a double-click away from
   its line.
 - **Project > Tools > Cheetah**: build, check, see the order your code runs in, build a dedicated server.
 - **The debugger's Cheetah tabs**: where each tick's time goes, and time travel.

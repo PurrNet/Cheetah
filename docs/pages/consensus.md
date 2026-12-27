@@ -12,8 +12,8 @@ the agreed inputs differ. The person who created the room can leave and everyone
 
 It's on already: Consensus is the default. While you play from the editor, rooms work with nothing set up.
 
-**Before you export**, link a PurrNet project at the top of the **Cheetah** panel: a new free one, or one you already
-have. Without one, an exported game can't open or join rooms.
+**Before you export**, [link a PurrNet project](link-project.md) at the top of the **Cheetah** panel, at the bottom of the
+editor: a new free one, or one you already have. Without one, an exported game can't open or join rooms.
 
 If your project was set to **Player Hosted**, change **Project Settings > Cheetah > Hosting Mode** to **Consensus**. A
 `PurrRunner` node can have its own choice in the Inspector.
@@ -24,7 +24,7 @@ If your project was set to **Player Hosted**, change **Project Settings > Cheeta
 
 It's on already: Consensus is the default. On the pages of `npm run dev`, rooms work with nothing set up.
 
-**Before you release the page**, give it the public key of a free project from [purrnet.dev](https://purrnet.dev).
+**Before you release the page**, [give it the public key of a free PurrNet project](link-project.md).
 Without one, a built page has rooms only while it is published to a [temporary link](share-link.md):
 
 ```ts web fragment
@@ -171,7 +171,7 @@ A game with no NetworkManager can use Consensus through `Session`, and doesn't n
 
 It's the default, so there is nothing to turn on, and in the editor there is nothing to set up either.
 
-**Before you build**, link a PurrNet project in **Project Settings → PurrNet Cheetah**: **Sign In & Link Free Project**
+**Before you build**, [link a PurrNet project](link-project.md) in **Project Settings → PurrNet Cheetah**: **Sign In & Link Free Project**
 makes one. Without it, a built game can't open or join rooms, except a web build published to a
 [temporary link](share-link.md), which is for trying it with friends.
 
@@ -203,8 +203,8 @@ These rooms connect the same way: over UDP, or WebRTC in a browser, and over sec
   Consensus, update Lion as described above. If an earlier beta shows a separate
   **PurrLay URL**, check that it points to `https://purrtransport.purrservers.com/`.
 
-- **Missing project** — rooms without one work only in the editor and in a [temporary link](share-link.md). Link it,
-  then build again. With PurrTransport, check the active Editor and Player Builds links. A public
+- **Missing project** — rooms without one work only in the editor and in a [temporary link](share-link.md).
+  [Link one](link-project.md), then build again. With PurrTransport, check the active Editor and Player Builds links. A public
   `transport.projectKey` override takes precedence. Keep private credentials out of the game.
 - **Unregistered build** — sign in as a project member, on the PurrRunner's Inspector or, with Lion
   installed, under **Tools → PurrNet → PurrBackend**.
@@ -229,7 +229,7 @@ These rooms connect the same way: over UDP, or WebRTC in a browser, and over sec
 :::godot godot-csharp
 ## When a room won't open
 
-- **No project**: rooms without one work only while you play from the editor. Link one at the top of the Cheetah panel
+- **No project**: rooms without one work only while you play from the editor. [Link one](link-project.md)
   and export again. Rooms made with a project and rooms made without one are apart.
 - **Unregistered build**: a room takes only builds its project knows. Sign in there as a member of the project. Then
   opening a room in Play registers what you play, and an export registers what it carries.
@@ -240,8 +240,8 @@ These rooms connect the same way: over UDP, or WebRTC in a browser, and over sec
 :::web
 ## When a room won't open
 
-- **No project**: rooms without one work on the dev server's pages and on a [temporary link](share-link.md) only. Give `Simulation.load` a `projectKey` and build
-  again. Rooms made with a project and rooms made without one are apart.
+- **No project**: rooms without one work on the dev server's pages and on a [temporary link](share-link.md) only.
+  [Give `Simulation.load` a `projectKey`](link-project.md) and build again. Rooms made with a project and rooms made without one are apart.
 - **Unregistered build**: a room takes only builds its project knows. `npm run dev` registers what you play. The first
   time, the room is refused with a link that signs you in to purrnet.dev. Open a room again once you have.
 - **`npm run build`** registers what it built. On a build machine, set `PURR_CONSENSUS_PUBLISHER_TOKEN` to the token on

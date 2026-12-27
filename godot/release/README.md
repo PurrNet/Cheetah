@@ -18,7 +18,7 @@ It needs no account. The address is also an [MCP server](https://purrnet.dev/doc
 2. In Godot, choose **AssetLib > Import**, select the ZIP, tick **Ignore Asset Root** and press **Install**.
 3. Enable **Project > Project Settings > Plugins > PurrNet Cheetah**.
 
-You can also copy [addons/purr](addons/purr) into your project's `addons` folder. The plugin downloads the
+You can also copy [addons/purr](addons/purr) and [addons/purrnet](addons/purrnet), which links your PurrNet project, into your project's `addons` folder. The plugin downloads the
 compiler the first time you play.
 
 Start with [GDScript](addons/purr/docs/getting-started.md) or [C#](addons/purr/csharp/docs/getting-started.md).

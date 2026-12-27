@@ -160,7 +160,7 @@ error that says so: make the prefab, and the next build has it.
 
 With no `NetworkManager` in the scene, this is how a game goes online: one player opens a room and the others type its
 code. In the editor it works in a new project as it is, with no account, no linked project and no setting to change. So
-does a web build [published to a temporary link](share-link.md). Any other build needs a linked project, which is free.
+does a web build [published to a temporary link](share-link.md). Any other build needs a [linked project](link-project.md), which is free.
 
 ```csharp
 using PurrNet.Cheetah;
@@ -201,7 +201,7 @@ The **Host and Join** sample is this menu, ready made. It uses Unity UI: in a mi
 2. Press Play and press **Host**. After a moment the menu shows a room code: rooms work in the editor with nothing set
    up.
 3. For a second player, link a project: in **Project Settings > PurrNet Cheetah**, press **Sign In & Link Free
-   Project**. A desktop build can't open or join rooms without one.
+   Project** ([Link your PurrNet project](link-project.md)). A desktop build can't open or join rooms without one.
 4. In **File > Build Profiles**, add your scene to the scene list and make a [development build](dev.md#which-builds-have-dev-code).
 5. Press Play, press **Host**, start the player, type the code and press **Join**. A second cube joins.
 

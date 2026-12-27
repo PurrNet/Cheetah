@@ -143,8 +143,8 @@ Call `Session.open()` with the default transport to open a room on PurrNet's rel
 
 A player anywhere can join with the room code. Nobody needs to forward a port.
 
-Until you link your PurrNet project, Player Hosted rooms are on PurrNet's shared test relay, which is not for a released
-game.
+Until you [link your PurrNet project](link-project.md), Player Hosted rooms are on PurrNet's shared test relay, which is
+not for a released game.
 
 Give the project's key as the page loads the game: `Simulation.load(game, { projectKey: "..." })`.
 

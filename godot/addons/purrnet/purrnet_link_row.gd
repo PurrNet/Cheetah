@@ -60,23 +60,22 @@ func _fill() -> void:
 		button.disabled = link.busy()
 		button.pressed.connect(link.start)
 		line.add_child(button)
-		if PurrNetAuth.api_key() != "":
-			if link.projects.size() > 0:
-				var picks := OptionButton.new()
-				picks.add_item("Your projects...")
-				for project in link.projects:
-					picks.add_item(str(project.get("name", "")) + (" (member)" if project.get("role") == "member" else ""))
-				picks.item_selected.connect(func(index: int) -> void:
-					if index > 0:
-						link.use(link.projects[index - 1]))
-				line.add_child(picks)
-			else:
-				var existing := Button.new()
-				existing.text = "Use Existing..."
-				existing.tooltip_text = "Link one of your projects on purrnet.dev."
-				existing.disabled = link.busy()
-				existing.pressed.connect(link.list)
-				line.add_child(existing)
+		if link.projects.size() > 0:
+			var picks := OptionButton.new()
+			picks.add_item("Your projects...")
+			for project in link.projects:
+				picks.add_item(str(project.get("name", "")) + (" (member)" if project.get("role") == "member" else ""))
+			picks.item_selected.connect(func(index: int) -> void:
+				if index > 0:
+					link.use(link.projects[index - 1]))
+			line.add_child(picks)
+		else:
+			var existing := Button.new()
+			existing.text = "Use Existing..."
+			existing.tooltip_text = "Link one of your projects on purrnet.dev. Signs in first if you aren't."
+			existing.disabled = link.busy()
+			existing.pressed.connect(link.list)
+			line.add_child(existing)
 		add_child(line)
 	if link.problem != "":
 		var problem := Label.new()

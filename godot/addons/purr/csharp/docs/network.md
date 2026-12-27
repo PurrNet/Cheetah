@@ -203,10 +203,10 @@ Call `Session.Open()` with the default transport to open a room on PurrNet's rel
 
 A player anywhere can join with the room code. Nobody needs to forward a port.
 
-Until you link your PurrNet project, Player Hosted rooms are on PurrNet's shared test relay, which is not for a released
-game.
+Until you [link your PurrNet project](link-project.md), Player Hosted rooms are on PurrNet's shared test relay, which is
+not for a released game.
 
-**Sign In & Link Free Project**, at the top of the Cheetah panel, makes a project and links it.
+Link it at the top of the **Cheetah** panel, at the bottom of the editor.
 
 With a port, the room also listens on that UDP port: a machine on the same network, or a player on this one, joins it
 directly at the host's address (`"127.0.0.1"` on this one), with no relay between them.

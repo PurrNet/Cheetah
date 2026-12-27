@@ -92,6 +92,8 @@ if (args[0] === "--lay" || args[0] === "--lay-sample") {
         }
     }
     cpSync(join(root, fe.release.sourceDir), join(args[2], targetDir), { recursive: true });
+    // What goes beside the plugin, in the repository and the sample: Godot's link to a PurrNet project is an addon of its own
+    for (const [from, to] of Object.entries(fe.release.with ?? {})) cpSync(join(root, from), join(args[2], to), { recursive: true });
     if (gitignore) writeFileSync(join(args[2], ".gitignore"), gitignore);
     process.exit(0);
 }

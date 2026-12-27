@@ -50,7 +50,7 @@ If your page asks for something first, such as a name, use another word in the l
 | Rooms | Test rooms, with no project linked. Each lasts up to an hour of play | Your project's rooms |
 
 - **Test rooms are for temporary links.** A build with no project linked has no Consensus rooms anywhere else: not on
-  another site, on desktop or on a phone. Before you release, link a free project and build again
-  ([Playing together with Consensus](consensus.md)).
+  another site, on desktop or on a phone. Before you release, [link a free project](link-project.md) and build
+  again.
 - **To keep a temporary game**, open the second link the script printed and pick a project. The game's link stays the
-  same. Then link that project in your game, build it and publish it again: a project's game needs its project's rooms.
+  same. Then [link that project in your game](link-project.md), build it and publish it again: a project's game needs its project's rooms.

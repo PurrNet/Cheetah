@@ -337,8 +337,8 @@ Call `Session.Open()` with the default transport to open a room on PurrNet's rel
 
 A player anywhere can join with the room code. Nobody needs to forward a port.
 
-Until you link your PurrNet project, Player Hosted rooms are on PurrNet's shared test relay, which is not for a released
-game.
+Until you [link your PurrNet project](link-project.md), Player Hosted rooms are on PurrNet's shared test relay, which is
+not for a released game.
 
 Link it in **Project Settings > PurrNet Cheetah**. The Console reminds you when a room opens on the test relay.
 

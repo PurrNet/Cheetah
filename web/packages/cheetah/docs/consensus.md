@@ -10,7 +10,7 @@ the agreed inputs differ. The person who created the room can leave and everyone
 
 It's on already: Consensus is the default. On the pages of `npm run dev`, rooms work with nothing set up.
 
-**Before you release the page**, give it the public key of a free project from [purrnet.dev](https://purrnet.dev).
+**Before you release the page**, [give it the public key of a free PurrNet project](link-project.md).
 Without one, a built page has rooms only while it is published to a [temporary link](share-link.md):
 
 ```ts
@@ -36,8 +36,8 @@ Session.leave();
 
 ## When a room won't open
 
-- **No project**: rooms without one work on the dev server's pages and on a [temporary link](share-link.md) only. Give `Simulation.load` a `projectKey` and build
-  again. Rooms made with a project and rooms made without one are apart.
+- **No project**: rooms without one work on the dev server's pages and on a [temporary link](share-link.md) only.
+  [Give `Simulation.load` a `projectKey`](link-project.md) and build again. Rooms made with a project and rooms made without one are apart.
 - **Unregistered build**: a room takes only builds its project knows. `npm run dev` registers what you play. The first
   time, the room is refused with a link that signs you in to purrnet.dev. Open a room again once you have.
 - **`npm run build`** registers what it built. On a build machine, set `PURR_CONSENSUS_PUBLISHER_TOKEN` to the token on

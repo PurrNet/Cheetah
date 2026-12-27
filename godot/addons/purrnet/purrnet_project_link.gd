@@ -28,6 +28,7 @@ var _auth := PurrNetAuth.new()
 var _client := PurrNetClient.new()
 var _busy := false
 var _waiting := false   # for the browser's sign-in, to link after it
+var _lists := false     # that sign-in is for list(): the account's projects come after it, and none is made
 
 static var _shared: PurrNetProjectLink
 
@@ -130,7 +131,12 @@ func start() -> void:
 		if not linked():
 			_link()
 		return
+	_sign_in(false)
+
+
+func _sign_in(lists: bool) -> void:
 	_waiting = true
+	_lists = lists
 	sign_in_url = _auth.sign_in(open_browser)
 	if sign_in_url == "":
 		_waiting = false
@@ -145,6 +151,8 @@ func _signed_in() -> void:
 	if PurrNetAuth.api_key() != "":
 		if linked():
 			changed.emit()
+		elif _lists:
+			list()
 		else:
 			_link()
 		return
@@ -152,9 +160,13 @@ func _signed_in() -> void:
 	changed.emit()
 
 
-## Asks purrnet.dev for the account's projects, for one of them to be linked with `use`
+## Asks purrnet.dev for the account's projects, for one of them to be linked with `use`. Signs in first when nobody is
 func list() -> void:
 	if busy():
+		return
+	problem = ""
+	if PurrNetAuth.api_key() == "":
+		_sign_in(true)
 		return
 	_busy = true
 	changed.emit()

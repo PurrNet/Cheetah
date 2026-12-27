@@ -23,7 +23,7 @@ const SETTINGS := {
 ## thread or while it exports. {word, why}: "" and "" once it's registered, or purr's word for why not and what to do.
 static func register(purr: String, what: PackedStringArray, publisher := false) -> Dictionary:
 	if not publisher and not ResourceLoader.exists(ACCOUNT):
-		return {"word": "sign-in", "why": "The PurrNet addon, which signs in, isn't in this project. Copy addons/purrnet from the Cheetah release beside addons/purr."}
+		return {"word": "sign-in", "why": "The PurrNet addon, which signs in, isn't in this project. Copy addons/purrnet from the Cheetah zip (https://github.com/PurrNet/Cheetah-Godot/archive/refs/heads/main.zip) into this project's addons folder, beside addons/purr, and reload the project."}
 	var args := PackedStringArray(["register"]) + what + PackedStringArray(["--messages", "json"])
 	if not publisher:
 		args.append("--token-stdin")

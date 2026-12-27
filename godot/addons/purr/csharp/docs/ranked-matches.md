@@ -11,7 +11,7 @@ When you [check the match](check-match.md), the result has your own account IDs 
 
 You need:
 
-- A game that plays in [Consensus rooms](consensus.md), with its PurrNet project linked.
+- A game that plays in [Consensus rooms](consensus.md), with its [PurrNet project linked](link-project.md).
 - A server that knows which players are signed in.
 - The `@purrnet/consensus` package and your secret key on that server. See
   [Check a finished match](check-match.md#before-you-start).

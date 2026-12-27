@@ -149,7 +149,7 @@ func _register(built: String, platform: String, replay: Dictionary) -> void:
 	if not PurrRunner.opens_consensus(_runners_mode()):
 		return
 	if project == "":
-		_warn("this export has no PurrNet project, so Session.open() and Session.join() will be refused in it. Rooms without one work only while you play from the editor, and in a web export published to a temporary link. Link a free project in the Cheetah dock and export again. If the game doesn't use Consensus, set Project Settings > Cheetah > Hosting Mode to Player Hosted.")
+		_warn("this export has no PurrNet project, so Session.open() and Session.join() will be refused in it. Rooms without one work only while you play from the editor, and in a web export published to a temporary link. Link a free project at the top of the Cheetah panel, at the bottom of the editor, and export again. If the game doesn't use Consensus, set Project Settings > Cheetah > Hosting Mode to Player Hosted.")
 		return
 	var publisher := DisplayServer.get_name() == "headless" and OS.get_environment(PurrRegistration.PUBLISHER) != ""
 	var said := PurrRegistration.register(str(replay.purr), PackedStringArray([built, "--platform", platform, "--project", project]) + replay.args, publisher)

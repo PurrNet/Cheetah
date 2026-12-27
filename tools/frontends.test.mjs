@@ -474,7 +474,11 @@ test("release repositories install the plugin alone and the optional Arenas carr
                 assert.ok(existsSync(join(sample, file)), `${file} is in the sample`);
             }
         }
-        assert.deepEqual(readdirSync(join(into, "godot/addons")), ["purr"]);
+        // The Cheetah panel's link to a PurrNet project is addons/purrnet's: without it a game can't be linked
+        for (const dir of ["godot", "godot-arena"]) {
+            assert.deepEqual(readdirSync(join(into, dir, "addons")).sort(), ["purr", "purrnet"]);
+            assert.ok(existsSync(join(into, dir, "addons/purrnet/purrnet_link_row.gd")), `${dir} can link a project`);
+        }
         assert.deepEqual(readdirSync(join(into, "godot")).sort(), [".gitattributes", "LICENSE", "README.md", "addons"]);
         const unreal = join(into, "unreal");
         assert.ok(!existsSync(join(unreal, "Plugins")));

@@ -127,6 +127,13 @@ public static class RunnerSetup
         PurrAccount.Link(); // The next answer of the fixture's is 401
         await Until(() => PurrAccount.Busy == null, "revoked");
         Check(!PurrAccount.SignedIn && PurrAccount.Problem.Contains("Sign in again"), "A revoked sign-in: " + PurrAccount.Problem);
+        page = null;
+        PurrAccount.List(); // Signed out, a developer with a project already signs in and picks it: none is made
+        Check(PurrAccount.WaitsForBrowser && page != null, "Use Existing didn't sign in first");
+        editor = "http://localhost:" + page.Substring(page.IndexOf('=') + 1) + "/?key=";
+        Check(await Page(site, account, HttpMethod.Get) == 200, "The page's key was refused");
+        await Until(() => PurrAccount.Projects != null, "listed after signing in");
+        Check(settings.projectKey == project && PurrAccount.Projects.Count == 2, "Signing in to pick a project linked another");
         PurrAccount.SignIn();
         PurrAccount.Cancel();
         Check(PurrAccount.Busy == null, "Cancelled");

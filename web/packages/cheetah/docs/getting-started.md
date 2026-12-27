@@ -166,7 +166,8 @@ need the same build of the game. A Join from another is refused with a sentence 
 **To play with friends now, share a link.** Publish a web build with one command, no account needed:
 [A link anyone can play](share-link.md). Adding `?join=` and a room's code to the link puts whoever opens it in that room.
 
-**Before you release the page**, give `Simulation.load` your free PurrNet project's key (`projectKey`). Rooms without one
+**Before you release the page**, give `Simulation.load` your free PurrNet project's key
+([Link your PurrNet project](link-project.md)). Rooms without one
 work on the dev server's pages and in a temporary link only. [Where a match is played](network.md) has the rest.
 
 ## Before you write more

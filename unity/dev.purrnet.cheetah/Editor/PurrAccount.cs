@@ -35,7 +35,7 @@ namespace PurrNet.Cheetah.Editor
         sealed class Waiting
         {
             public HttpListener listener;
-            public bool link; // Link a new project once signed in
+            public Action then; // What the sign-in was for, once signed in: a new project linked, or the account's listed
         }
 
         static Waiting waiting;
@@ -46,7 +46,7 @@ namespace PurrNet.Cheetah.Editor
 
         internal static bool SignedIn => PurrConsensusRegistration.SignedIn;
         // The key this window signs in with, which lists and makes projects. PurrServices' own session doesn't
-        static bool HasAccount => PurrConsensusRegistration.IsAccount(PurrConsensusRegistration.Account);
+        internal static bool HasAccount => PurrConsensusRegistration.IsAccount(PurrConsensusRegistration.Account);
 
         /// <summary>What it's doing now, null when nothing.</summary>
         internal static string Busy => waiting != null ? "Waiting for sign-in..." : asking ? "Asking purrnet.dev..." : null;
@@ -57,7 +57,6 @@ namespace PurrNet.Cheetah.Editor
         internal static List<Project> Projects { get; private set; }
 
         internal static string LinkLabel => HasAccount ? "Link Free Project" : "Sign In & Link Free Project";
-        internal static bool CanList => HasAccount;
 
         [InitializeOnLoadMethod]
         static void Hook()
@@ -73,13 +72,13 @@ namespace PurrNet.Cheetah.Editor
         }
 
         /// <summary>Opens purrnet.dev in the browser, which hands this editor the account's key.</summary>
-        internal static void SignIn(bool link = false)
+        internal static void SignIn(Action then = null)
         {
             Cancel();
             var site = PurrConsensusRegistration.Site;
             if (site == null) return;
             var port = FreePort();
-            var now = new Waiting { listener = new HttpListener(), link = link };
+            var now = new Waiting { listener = new HttpListener(), then = then };
             now.listener.Prefixes.Add($"http://localhost:{port}/");
             try
             {
@@ -205,7 +204,7 @@ namespace PurrNet.Cheetah.Editor
             PurrConsensusRegistration.Account = key;
             Projects = null;
             Changed();
-            if (now.link) Link();
+            now.then?.Invoke();
         }
 
         /// <summary>Makes a free project named after the game and links it, signing in first where needed.</summary>
@@ -213,7 +212,7 @@ namespace PurrNet.Cheetah.Editor
         {
             if (Busy != null) return;
             if (HasAccount) _ = Make();
-            else SignIn(true);
+            else SignIn(Link);
         }
 
         [Serializable]
@@ -241,10 +240,15 @@ namespace PurrNet.Cheetah.Editor
             public Project[] projects = null;
         }
 
-        /// <summary>Asks for the account's projects, its own and those it's a member of.</summary>
+        /// <summary>Asks for the account's projects, its own and those it's a member of, signing in first where needed.</summary>
         internal static async void List()
         {
             if (Busy != null) return;
+            if (!HasAccount)
+            {
+                SignIn(List);
+                return;
+            }
             var listed = await Ask<Listed>(HttpMethod.Get, "/api/projects?shared=1", null);
             if (listed == null) return;
             var projects = new List<Project>();

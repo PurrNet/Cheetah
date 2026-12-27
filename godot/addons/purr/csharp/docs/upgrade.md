@@ -18,7 +18,7 @@ To pin a release, copy the addon of its tag (`v0.3.0` here) into your project in
 
 ```
 git clone --depth 1 --branch v0.3.0 https://github.com/PurrNet/Cheetah-Godot.git
-cp -R Cheetah-Godot/addons/purr <your project>/addons/purr
+cp -R Cheetah-Godot/addons/purr Cheetah-Godot/addons/purrnet <your project>/addons/
 ```
 
 The addon fetches its `purr` the first time it's needed. The **Cheetah** panel at the bottom of the editor shows how
@@ -60,8 +60,8 @@ The built game is in `.godot/purr`, which Godot's own `.godot` folder holds. Not
 
 ## Upgrading
 
-Close Godot, delete `addons/purr`, and copy the new one in its place. Copied over the old one, files the new version no
-longer has stay behind, and a C# project then doesn't compile. Open the project: the addon fetches the new version's
+Close Godot, delete `addons/purr` and `addons/purrnet`, and copy the new ones in their place. Copied over the old ones,
+files the new version no longer has stay behind, and a C# project then doesn't compile. Open the project: the addon fetches the new version's
 `purr`. (If you set Purr Path or `PURR_COMMAND`, update it to the matching version or clear it so the addon uses its own.)
 
 ## From PurrNet Simulation (0.15 and older)

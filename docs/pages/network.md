@@ -850,8 +850,8 @@ Call `Match->Open()` to open a room on PurrNet's relay.
 
 A player anywhere can join with the room code. Nobody needs to forward a port.
 
-Until you link your PurrNet project, Player Hosted rooms are on PurrNet's shared test relay, which is not for a released
-game.
+Until you [link your PurrNet project](link-project.md), Player Hosted rooms are on PurrNet's shared test relay, which is
+not for a released game.
 
 :::unity
 Link it in **Project Settings > PurrNet Cheetah**. The Console reminds you when a room opens on the test relay.
@@ -864,7 +864,7 @@ joins it directly with `Session.Connect("192.168.1.20")` (`"127.0.0.1"`), with n
 :::
 
 :::godot godot-csharp
-**Sign In & Link Free Project**, at the top of the Cheetah panel, makes a project and links it.
+Link it at the top of the **Cheetah** panel, at the bottom of the editor.
 
 With a port, the room also listens on that UDP port: a machine on the same network, or a player on this one, joins it
 directly at the host's address (`"127.0.0.1"` on this one), with no relay between them.
@@ -875,12 +875,6 @@ Give the project's key as the page loads the game: `Simulation.load(game, { proj
 :::
 
 :::unreal
-1. Make a free project on [purrnet.dev](https://purrnet.dev) and paste its key in **Project Settings > Plugins > PurrNet
-   Cheetah > Project Key**.
-2. Extract [the PurrNet plugin's zip](https://github.com/PurrNet/Cheetah/releases/latest/download/purrnet-unreal-plugin.zip)
-   into `Plugins`, beside `Plugins/Purr`, and open the editor again.
-3. Sign in under **Tools > PurrNet > PurrNet Packages**. Packaging then registers each build with your project.
-
 `Open()` also listens on port 7777: a machine on the same network, or a player on this one, joins it directly with
 `ConnectTo(TEXT("192.168.1.20"))` (`TEXT("127.0.0.1")`), with no relay between them.
 :::

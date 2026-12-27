@@ -252,6 +252,7 @@
         "secret": "GODOT_REPOSITORY_KEY",
         "sourceDir": "godot/addons/purr",
         "targetDir": "addons/purr",
+        "with": { "godot/addons/purrnet": "addons/purrnet" },
         "rootDir": "godot/release",
         "sample": { "rootDir": "godot/Demo", "targetDir": "addons/purr" }
       },

@@ -29,7 +29,8 @@
 #   extension's library for each of the three systems in its bin/
 #   (godot/extension, built by each system's Package job), is pushed to its
 #   own repository, Cheetah-Godot, as addons/purr of a commit of its main
-#   branch tagged v<version>: what a Godot project copies. The secret
+#   branch tagged v<version>: what a Godot project copies, with
+#   addons/purrnet beside it, which links the PurrNet project. The secret
 #   GODOT_REPOSITORY_KEY is its deploy key's private half;
 # - Cheetah-Unreal gets the Purr plugin at the root, including the native
 #   libraries and header. UNREAL_REPOSITORY_KEY grants access;
@@ -731,7 +732,8 @@ jobs:
 
           # The Godot addon so written, as addons/purr in a zip: what the PurrNet Packages window in Godot installs,
           # through purrnet.dev, which hands a Godot package the zip named for its addon folder (purr-, purrnet-).
-          # The window itself is a package too: downloaded once from its purrnet.dev page, then it updates itself
+          # The window itself is a package too, and updates itself. Cheetah-Godot and the sample carry both addons
+          # (the registry's release.with); each zip here holds one, as the window installs one folder a package
           (cd godot && zip -qr "../dist/purr-godot-addon.zip" addons/purr)
           (cd godot && zip -qr "../dist/purrnet-godot-addon.zip" addons/purrnet)
           # Unreal's two plugins the same way, each as its folder of a project's Plugins

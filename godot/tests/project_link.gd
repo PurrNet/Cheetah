@@ -2,7 +2,7 @@
 ## against a purrnet.dev of this test's own on 127.0.0.1: signed out, the link signs in first (the browser hands the
 ## key to a listener on 127.0.0.1) and then makes the project, POST /api/projects {name} with the key; its public key,
 ## id and name are kept in project.godot, where PurrRunner.project_key() reads them for the embed; Unlink forgets
-## them; a project purrnet.dev refuses (400) or answers without a key says so and links nothing. The inspector row is
+## them; Use Existing... signs in and lists without making one; a project purrnet.dev refuses (400) or answers without a key says so and links nothing. The inspector row is
 ## on a PurrRunner alone.
 extends SceneTree
 
@@ -98,6 +98,21 @@ func _run() -> void:
 	_check("didn't send its key" in link.problem and not PurrNetProjectLink.linked(),
 		"a project without a key links nothing and says so: %s" % link.problem)
 
+	# Signed out with a project already: Use Existing... signs in, lists the account's and makes none
+	PurrNetAuth.clear()
+	var made := asked.size()
+	link.list()
+	_check(link.busy(), "signed out, listing waits for the browser")
+	at = int(link.sign_in_url.get_slice("port=", 1))
+	await Kit.ask(at, "GET /?key=pk_good HTTP/1.1\r\nHost: localhost:%d\r\nOrigin: http://127.0.0.1:%d\r\n\r\n" % [at, port])
+	_holds(await Kit.until("the account's projects", func() -> bool: return not link.busy()))
+	_check(link.projects.size() == 1 and link.problem == "", "the account's projects are listed: %s %s" % [link.projects, link.problem])
+	_check(asked.size() == made and not PurrNetProjectLink.linked(), "signing in to pick a project makes none")
+	if link.projects.size() > 0:
+		link.use(link.projects[0])
+	_check(PurrRunner.project_key() == "pk_live_mine", "the picked project is linked: '%s'" % PurrRunner.project_key())
+	PurrNetProjectLink.unlink()
+
 	# The inspector row: on a PurrRunner (and a script extending it), not on other nodes
 	var runner := PurrRunner.new()
 	var other := Node.new()
@@ -163,6 +178,8 @@ func _serve() -> void:
 				_send(peer, 401, {"error": "Authentication required"})
 			else:
 				_send(peer, answer.code, answer.body)
+		elif method == "GET" and path == "/api/projects" and auth == "Bearer pk_good":
+			_send(peer, 200, {"projects": [{"id": "proj_9", "name": "Mine", "publicKey": "pk_live_mine", "role": "owner"}]})
 		elif path == "/api/me" and auth == "Bearer pk_good":
 			_send(peer, 200, {"id": "u1", "username": "Tester", "is_admin": false})
 		else:
