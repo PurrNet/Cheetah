@@ -158,8 +158,14 @@ try {
     put(join(installation, "web", "purr.js"), "// page runtime\n");
     put(join(installation, "web", "purr.release.js"), "// page runtime\n");
     for (const [mode, magic] of [[["--release"], "PURRPKLZ"], [[], "PURRPACK"]]) {
+        env.PURR_TEST_BUILD_LINKS = join(root, `web links ${magic}`);
         const page = await run(["build", game, "--web", ...mode]);
         assert.equal(page.code, 0, page.said);
+        // An -O would have clang run any wasm-opt on PATH (#49)
+        const linked = readFileSync(env.PURR_TEST_BUILD_LINKS, "utf8").split(/\r?\n/);
+        delete env.PURR_TEST_BUILD_LINKS;
+        assert(linked.includes("-o"));
+        assert(!linked.some((a) => /^(-O|--(no-)?wasm-opt)/.test(a)), `a page built with ${mode} links with:\n${linked.join("\n")}`);
         const pagePack = readFileSync(join(game, ".build", "web", "index.pack"));
         assert.equal(pagePack.subarray(0, 8).toString(), magic, `a page built with ${mode}`);
         assert.match(readFileSync(join(game, ".build", "web", "index.html"), "utf8"),

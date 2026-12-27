@@ -2863,7 +2863,8 @@ static bool link_objects(build *b, const file_list *objects, const c_side *c, co
         if (!shared && !b->replay_library) arg(&a, platform_lib);
         arg(&a, "-o");
         arg(&a, output);
-        build_flags(&a, opts, b->generated_lto && splits_plumbing(b) ? C_GENERATED : C_GAME);
+        // With an -O, clang runs any `wasm-opt` on PATH after a web link (clang 18 has no --no-wasm-opt)
+        if (!opts->web) build_flags(&a, opts, b->generated_lto && splits_plumbing(b) ? C_GENERATED : C_GAME);
         // Hot-reload libraries keep their public symbols and their existing link
         // policy. Standalone releases only need code reachable from their entry;
         // distributions also strip their symbols.
