@@ -18,7 +18,7 @@
   "samples": [
     {
       "displayName": "Consensus Sprint",
-      "description": "Race a friend to ten steps. Open ConsensusSprint.unity, create a room and join with the same code. Use a fresh project because the sample sets 60 Hz and two players for the whole game. Requires Unity UI and PurrNet 1.27.0-beta.13 or newer. A build needs a linked PurrServices project.",
+      "description": "Race a friend to ten steps. Open ConsensusSprint.unity, create a room and join with the same code. Requires Unity UI and PurrNet 1.27.0-beta.13 or newer. A build needs a linked PurrServices project.",
       "path": "Samples~/ConsensusSprint"
     },
     {

@@ -76,9 +76,10 @@ namespace ConsensusSprint
             bool idle = manager.clientState == ConnectionState.Disconnected;
             bool playing = manager.isClient && race != null;
             bool ready = playing && race.blueHere && race.goldHere;
+            bool full = playing && race.gold != default && race.gold != manager.localPlayer && race.blue != manager.localPlayer;
             room.interactable = idle;
             create.interactable = join.interactable = idle && !string.IsNullOrWhiteSpace(room.text);
-            sprint.interactable = ready && Result.Length == 0;
+            sprint.interactable = ready && !full && Result.Length == 0;
             leave.interactable = !idle;
 
             if (Result.Length > 0) return;
@@ -86,7 +87,9 @@ namespace ConsensusSprint
             Draw(playing ? race.goldSteps : 0, goldScore, goldProgress);
             if (playing)
             {
-                if (race.blue == manager.localPlayer)
+                if (full)
+                    status.text = "This race already has two players. You can watch, or leave and create your own.";
+                else if (race.blue == manager.localPlayer)
                     status.text = ready ? "Blue lane. Tap Sprint!" : "Blue lane. Waiting for the other player.";
                 else
                     status.text = ready ? "Gold lane. Tap Sprint!" : "Gold lane. Waiting for the other player.";

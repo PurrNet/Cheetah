@@ -1,9 +1,6 @@
 using PurrNet;
 using PurrNet.Cheetah;
 
-// Settings apply to the entire game. Import this sample in a fresh project.
-[assembly: Settings(maxPlayers = 2)]
-
 namespace ConsensusSprint
 {
     // One instance in the scene. Both clients run these same methods.
@@ -22,7 +19,7 @@ namespace ConsensusSprint
                 blue = e.player;
                 blueHere = true;
             }
-            else
+            else if (gold == default || gold == e.player) // Anyone else only watches
             {
                 gold = e.player;
                 goldHere = true;

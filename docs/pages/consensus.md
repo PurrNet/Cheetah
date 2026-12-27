@@ -102,7 +102,7 @@ NetworkManager's **Tick Rate**) with two players.
 
 A room runs at the tick rate of the machine that creates it, its NetworkManager's **Tick Rate**, up to 120, and
 everyone who joins runs at the room's ([The tick rate](settings.md#the-tick-rate)). For the most players, use your
-game's existing settings or declare them once, above your classes. For a two-player game use the same as the sample.
+game's existing settings or declare them once, above your classes. For a two-player game:
 
 ```csharp unity
 using PurrNet.Cheetah;
