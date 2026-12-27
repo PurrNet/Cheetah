@@ -9636,6 +9636,22 @@ static void pin_file_time(const char *name)
 #endif
 }
 
+// A file written over a moment after it was read, its size and time as they were. Only the system's own time of the
+// change tells the two apart, and some systems move that on every few milliseconds: written until it says another
+static void rewrite_file(const char *name, const char *text)
+{
+    char path[640];
+    game_path(path, sizeof path, name);
+    unsigned long long size = 0, before = 0, now = 0;
+    PURR_REQUIRE(folder_file_version(path, &size, &before));
+    for (int i = 0; i < 100000 && (now == 0 || now == before); i++) {
+        write_file(name, text);
+        pin_file_time(name);
+        PURR_REQUIRE(folder_file_version(path, &size, &now));
+    }
+    PURR_CHECK(now != before);
+}
+
 static void notify_file(const char *uri, const int type)
 {
     char message[1024];
@@ -11018,8 +11034,7 @@ PURR_TEST(lsp_skinned_fbx_catalogs_complete_names_paths_and_refresh)
     char replacement[sizeof fbx_catalog_fixture];
     memcpy(replacement, fbx_catalog_fixture, sizeof fbx_catalog_fixture);
     memcpy(strstr(replacement, "Idle"), "Walk", 4);
-    write_file("lsp_fbx/art/hero.FBX", replacement);
-    pin_file_time("lsp_fbx/art/hero.FBX");
+    rewrite_file("lsp_fbx/art/hero.FBX", replacement);
     open_uri(uri_main, text);
     // Seen with no notification, though its size and time are the old ones
     completion = request_at(uri_main, "textDocument/completion", 5, 13, "");
@@ -11783,8 +11798,7 @@ PURR_TEST(lsp_animation_assets_use_cached_catalogs_and_refresh_names)
     memcpy(replacement, metadata, sizeof metadata);
     memcpy(strstr(replacement, "Idle"), "Walk", 4);
     memcpy(strstr(replacement, "Run"), "Jog", 3);
-    write_file("lsp_animations/art/movement.gltf", replacement);
-    pin_file_time("lsp_animations/art/movement.gltf");
+    rewrite_file("lsp_animations/art/movement.gltf", replacement);
     snprintf(text, sizeof text, "%sview V()\n{\n    movement.\n}\n", prefix);
     open_uri(uri_main, text);
     // Seen with no notification, though its size and time are the old ones
