@@ -104,6 +104,19 @@ PURR_TEST(root_motion_walks_a_character_up_to_a_wall)
     PURR_CHECK(body(34).position.z > 2.5f); // the wall's on a layer it doesn't meet
 }
 
+// One with no filter passes by a wall that leaves out layer 1, as its Move does, also while it lets bodies through and after
+PURR_TEST(root_motion_meets_the_same_after_bodies_were_let_through)
+{
+    start(4);
+    Box3D_CharacterController on = purr_get_Box3D_CharacterController(&w, of(36));
+    PURR_CHECK(on.apart);
+    on.detectCollisions = true;
+    purr_set_Box3D_CharacterController(&w, of(36), on);
+    for (int i = 0; i < 44; i++) purr_world_tick(&w);
+    PURR_CHECK(!purr_get_Box3D_CharacterController(&w, of(36)).apart);
+    PURR_CHECK(body(35).position.z > 2.5f && near(body(36).position.z, body(35).position.z));
+}
+
 // In 2D, a body's in its plane: its speed in x and y and its spin about z
 PURR_TEST(root_motion_in_the_plane)
 {

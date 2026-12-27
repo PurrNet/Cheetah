@@ -2,7 +2,7 @@ using Box3D;
 
 // Characters with no CollisionFilter, turned off and on again from code (characters_test.c): one off (`enabled`), one that
 // lets bodies through (`detectCollisions`) and one that stands as made, a box dropped on each. The first two are back on
-// from tick 90, by when their boxes have fallen through them, and a second box is dropped on each.
+// from tick 90, by when their boxes have fallen through them, and a second box, that only meets layer 2, is dropped on each.
 scene Main { }
 
 singleton Characters
@@ -38,6 +38,6 @@ system Switch(mut Characters all, mut World world)
             controller.detectCollisions = true;
         }
         all.first[i].Destroy();
-        all.second.Add(Spawn(Body { position = float3(-10 + 10 * i, 4, 0) }, Box { size = float3(1, 1, 1) }));
+        all.second.Add(Spawn(Body { position = float3(-10 + 10 * i, 4, 0) }, Box { size = float3(1, 1, 1) }, CollisionFilter { mask = 2 }));
     }
 }

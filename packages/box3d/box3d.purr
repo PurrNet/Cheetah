@@ -2912,9 +2912,8 @@ system ControllerApart(mut CharacterController controller, CollisionFilter filte
 system ControllerApartUnfiltered(mut CharacterController controller, without CollisionFilter)
 {
     if (controller.enabled && controller.detectCollisions) return;
-    CollisionFilter all = CollisionFilter {};
     controller.apart = true;
-    controller.kept = KeptFilter { category = all.category, mask = all.mask, group = all.group };
+    controller.kept = KeptFilter { category = -1, mask = -1 }; // Every layer, as a shape with no filter is
     this.Add(CollisionFilter { category = 0, mask = 0, group = 0 });
 }
 

@@ -1,6 +1,6 @@
 // A character with no CollisionFilter (characters.purr), as the web's are: off, or letting bodies through, a box dropped
 // on it falls through it to the floor, as one does through a character that has a filter (mover_test.c); on again, the
-// next one lands on its head. One that was never off is given no filter.
+// next one lands on its head, as it's on every layer again. One that was never off is given no filter.
 
 #include <stdbool.h>
 #include <stdint.h>

@@ -58,6 +58,14 @@ event(EarlySpawned) Setup(with Main)
         Box3D.Capsule { radius = 0.4, height = 1.8 }, Box3D.CharacterController);
     Spawn(Box3D.Body { type = Box3D.BodyType.Static, position = float3(110, 0, 1.5) }, Box3D.Box { size = float3(4, 4, 1) });
 
+    // ...and a wall that only meets layer 2 ahead of two with no filter, the second given one as it lets bodies through
+    for (var i = 0; i < 2; i++)
+    {
+        Spawn(Case { which = 35 + i }, walks, Box3D.Body { type = Box3D.BodyType.Kinematic, position = float3(220 + 10 * i, 0, 0) },
+            Box3D.Capsule { radius = 0.4, height = 1.8 }, Box3D.CharacterController { detectCollisions = i == 0 });
+        Spawn(Box3D.Body { type = Box3D.BodyType.Static, position = float3(220 + 10 * i, 0, 1.5) }, Box3D.Box { size = float3(4, 4, 1) }, Box3D.CollisionFilter { category = 2, mask = 2 });
+    }
+
     // ...by a RootMotionWalks: its own capsule, one the component says, and one that passes by the wall's layer
     Spawn(Case { which = 32 }, walks, Transform { localPosition = float3(160, 0, 0) }, Box3D.Body { type = Box3D.BodyType.Kinematic, position = float3(160, 0, 0) },
         Box3D.Capsule { radius = 0.4, height = 1.8 }, RootMotionWalks);

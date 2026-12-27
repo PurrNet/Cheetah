@@ -96,9 +96,11 @@ system PushPlacedByRootMotion(Animated a, mut Box3D.Body body, Box3D.Physics phy
 // What a character's moves meet: what its CollisionFilter says, also while that is kept aside
 Box3D.QueryFilter RootMeets(World world, Entity e, Box3D.CharacterController controller)
 {
-    if (controller.apart) return Box3D.QueryFilter { category = controller.kept.category, mask = controller.kept.mask };
-    if (world.TryGet<Box3D.CollisionFilter>(e, out var filter)) return Box3D.QueryFilter { category = filter.category, mask = filter.mask };
-    return Box3D.QueryFilter { };
+    mut var meets = Box3D.QueryFilter { };
+    if (controller.apart) meets = Box3D.QueryFilter { category = controller.kept.category, mask = controller.kept.mask };
+    else if (world.TryGet<Box3D.CollisionFilter>(e, out var filter)) meets = Box3D.QueryFilter { category = filter.category, mask = filter.mask };
+    if (meets.category == -1) meets.category = 1; // One given its filter as it was turned off, which moves as with none
+    return meets;
 }
 
 // A CharacterController's: moved as its Move moves it, through the world as the last step left it
