@@ -1,0 +1,4 @@
+# What to send instead (Heroes.cs)
+PCS0040 `to` can't be sent, because `Hero` is a component >> `public struct HeroChange {
+PCS0040 `from` can't be sent
+PCS0040 because `Score` is a singleton >> `ScoreChange to`
