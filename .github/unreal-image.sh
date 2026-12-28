@@ -7,13 +7,12 @@ case "${1:-}" in
     editor) engine=/home/ue4/UnrealEngine ;;
     *) echo "unreal-image.sh smoke | editor [all | editor | demo | package]" >&2; exit 2 ;;
 esac
-# On several machines each runs a part, and the tests that need no engine are the demo's machine's, whose own is short
+# On several machines each runs a part, and the tests that need no engine are smoke's
 part="${2:-all}"
 case "$part" in
     smoke) native=yes tests= ;;
     all) native=yes tests='editor|demo|package' ;;
-    demo) native=yes tests=demo ;;
-    editor|package) native=no tests=$part ;;
+    editor|demo|package) native=no tests=$part ;;
     *) echo "There is no part $part: the parts are all, editor, demo and package" >&2; exit 2 ;;
 esac
 
