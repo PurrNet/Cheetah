@@ -3657,12 +3657,18 @@ func _request(kind: Request, text: String, number: int) -> int:
 	if simulation == null or not simulation.is_running():
 		push_error("Purr: the game isn't running, so this did nothing: %s" % (error if error != "" else "it hasn't started yet"))
 		return 0
+	var here: Dictionary = simulation.status()
 	var asked: int = simulation.request(kind, text, number)
 	if asked == 0:
 		return 0
-	if kind in [Request.START, Request.JOIN, Request.CONNECT, Request.LEAVE, Request.CLOSE, Request.END]:
+	# The match this game runs with no player of its own is one it can join, by its room or by this computer's own address
+	# (purr_run_joins_own): it hosts on, under the room it has. Any other it joins has it leave that one
+	var hosts_on: bool = here.get("server", false) and here.get("open", false) and here.get("player", 0) == 0 and (
+			(kind == Request.JOIN and text.nocasecmp_to(here.get("room", "")) == 0)
+			or (kind == Request.CONNECT and simulation.status().get("server", false)))
+	if kind in [Request.START, Request.JOIN, Request.CONNECT, Request.LEAVE, Request.CLOSE, Request.END] and not hosts_on:
 		PurrStarts.left()
-	if kind == Request.JOIN:
+	if kind == Request.JOIN and not hosts_on:
 		_joined_room = text
 	elif kind == Request.START or kind == Request.CONNECT or kind == Request.LEAVE or kind == Request.END:
 		_joined_room = ""

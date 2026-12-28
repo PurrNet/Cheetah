@@ -1168,6 +1168,70 @@ static void checked_end(void)
     memset(own_gates, 0, sizeof own_gates);
 }
 
+// What the embed tells of the call numbered `request`, as code that awaits it hears it (Session.JoinAsync): NULL while it
+// isn't over. `connected` counts the matches it says this machine came into
+static const purr_embed_session_event *own_answer(const uint32_t request, uint32_t *connected)
+{
+    static purr_embed_session_event answer;
+    const purr_embed_session_event *found = NULL;
+    for (purr_embed_session_event event; purr_embed_session_next(bench.e, &event);) {
+        *connected += event.kind == PURR_EMBED_SESSION_CONNECTED;
+        if (event.kind != PURR_EMBED_SESSION_ASKED || event.request != request) continue;
+        answer = event;
+        found = &answer;
+    }
+    return found;
+}
+
+// Code that awaits the join of the match this machine runs hears how it went, once: let in as they're in it, and not
+// while they're being checked, or why not
+PURR_TEST(embed_network_a_servers_own_join_is_answered)
+{
+    const char *const accounts[ENDS] = {NULL, "7656", "7657", "7658", "7659"};
+    for (uint32_t checks = 0; checks < 2; checks++) {
+        checked_server();
+        if (!checks) purr_embed_authenticates(bench.e, PURR_EMBED_WHO_ANYONE);
+        uint32_t connected = 0;
+        (void)own_answer(0u, &connected);
+        PURR_CHECK(connected == 1u); // As the server it is
+        const purr_embed_session_event *answer = NULL;
+        purr_embed_check check;
+        if (checks) {
+            const uint32_t denied = purr_embed_request(bench.e, PURR_REQUEST_JOIN, own_room, 0u);
+            PURR_REQUIRE(denied && purr_embed_proof_wanted(bench.e));
+            checked_run(0.3, accounts);
+            PURR_CHECK(own_answer(denied, &connected) == NULL); // Not known yet
+            purr_embed_prove(bench.e, (const uint8_t *)"mine", 4u);
+            PURR_REQUIRE(purr_embed_check_next(bench.e, &check));
+            PURR_CHECK(purr_embed_check_answer(bench.e, check.id, NULL, 0u, "Buy the game first."));
+            checked_run(0.3, accounts);
+            answer = own_answer(denied, &connected);
+            PURR_REQUIRE(answer != NULL);
+            PURR_CHECK(!answer->ok && answer->number == PURR_DISCONNECT_DENIED && strcmp(answer->text, "Buy the game first.") == 0);
+            PURR_CHECK(connected == 1u);
+        }
+        const uint32_t request = purr_embed_request(bench.e, PURR_REQUEST_JOIN, own_room, 0u);
+        PURR_REQUIRE(request);
+        if (checks) {
+            PURR_REQUIRE(purr_embed_proof_wanted(bench.e));
+            checked_run(0.3, accounts);
+            PURR_CHECK(own_answer(request, &connected) == NULL);
+            purr_embed_prove(bench.e, (const uint8_t *)"mine", 4u);
+            PURR_REQUIRE(purr_embed_check_next(bench.e, &check));
+            PURR_CHECK(purr_embed_check_answer(bench.e, check.id, (const uint8_t *)"mine", 4u, NULL));
+        }
+        answer = NULL;
+        for (uint32_t i = 0; i < 60u && !answer; i++) {
+            step();
+            answer = own_answer(request, &connected);
+        }
+        PURR_CHECK(status().player == 1u && connected == 2u); // In it as a player now, which it's told
+        PURR_REQUIRE(answer != NULL);
+        PURR_CHECK(answer->ok && strcmp(answer->room, own_room) == 0);
+        checked_end();
+    }
+}
+
 // Its own player is checked as they join, as any other: denied, or never proven, the match goes on as it was and says
 // why; let in, they play in it, even where it was closed to others meanwhile
 PURR_TEST(embed_network_a_server_with_no_player_checks_its_own)

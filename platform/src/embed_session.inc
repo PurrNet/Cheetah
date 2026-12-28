@@ -11,6 +11,7 @@ typedef struct session_ask {
     purr_session_request_kind kind;
     uint32_t gone;    // The disconnects counted before it: one past them is its own
     uint64_t match;   // The match this machine was in, or had been
+    bool played;      // ...with a player of its own in it: one it ran with none is the match it joins (purr_session_play_here)
     uint32_t moves;   // purr_run_moves once it was taken: another since goes in its place
     bool port;        // An open that said its port, where others find the match with no room
     double since;     // An open: when the match was first seen open with no room, by the frames' clock. 0 till then
@@ -172,7 +173,7 @@ static void look_at_session(void)
         } else if (!tells.in || !connected) {
             i++;
         } else if (ask->kind != PURR_REQUEST_OPEN) {
-            if (match != ask->match) ask_over(i, true, PURR_DISCONNECT_LEFT, NULL);
+            if (match != ask->match || (!ask->played && s.client.player.id)) ask_over(i, true, PURR_DISCONNECT_LEFT, NULL);
             else i++;
         } else if (tells.room[0]) {
             ask_over(i, true, PURR_DISCONNECT_LEFT, NULL);
@@ -193,9 +194,11 @@ static void look_at_session(void)
 static session_ask ask_begin(const purr_session_request *request)
 {
     look_at_session();
+    const purr_session_status s = purr_session_status_of(purr_run_session);
     return (session_ask){
         .kind = request->kind,
-        .gone = purr_session_status_of(purr_run_session).disconnects,
+        .gone = s.disconnects,
+        .played = s.client.player.id != 0u,
         .match = purr_session_data_generation(purr_run_session),
         .port = request->port != PURR_PORT_UNSAID,
     };

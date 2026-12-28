@@ -126,6 +126,49 @@ namespace MatchTransportTests
             Assert.AreEqual("sesame open sesame crash open open", string.Join(" ", DoorAuth.asked), "the host retry, then each guest proof once");
             role.Write("done");
         }
+
+        // A match this editor runs with no player in it takes this machine's own once the class lets them in, and code that
+        // awaits the join hears how it went
+        [UnityTest, Timeout(300000)]
+        public IEnumerator TheServersOwnPlayerIsCheckedAsItJoins()
+        {
+            LogAssert.ignoreFailingMessages = true;
+            DoorAuth.asked.Clear();
+            DoorAuth.name = "own";
+            yield return Play(() => Loopback(FreePort()), null, 300);
+            Assert.IsTrue(runner.Request(PurrRequest.Start, null, 1), "a match with no player here, as with the server's start flag alone");
+            Assert.IsTrue(runner.Request(PurrRequest.Open));
+            yield return Until(() => runner.unplayed && runner.status.open != 0 && runner.room.Length > 0, 30, "the server's match to open");
+            Assert.AreEqual(0, DoorAuth.asked.Count, "nobody is asked to open a match nobody plays in here");
+            var room = runner.room;
+            var match = runner.status.match;
+            heard.Clear();
+            Session.Disconnected += Hears;
+
+            DoorAuth.word = "sesame";
+            var refused = Session.JoinAsync(room);
+            yield return Until(() => refused.IsCompleted, 30, "the join to be refused");
+            Assert.IsFalse(refused.Result.ok);
+            Assert.AreEqual((Reason.Denied, "Not with “sesame”."), (refused.Result.reason, refused.Result.message));
+            Assert.AreEqual(1, heard.Count);
+            Assert.AreEqual((Reason.Denied, "Not with “sesame”."), heard[0]);
+            Assert.IsTrue(runner.unplayed && runner.status.open != 0, "the match goes on with no player here");
+
+            DoorAuth.word = "open";
+            var joined = Session.JoinAsync(room);
+            yield return Until(() => joined.IsCompleted, 30, "the join to be let in");
+            Assert.IsTrue(joined.Result.ok, joined.Result.message);
+            Assert.AreEqual(room, joined.Result.room);
+            Assert.IsFalse(runner.unplayed);
+            Assert.AreEqual(1, runner.status.server);
+            Assert.AreEqual(match, runner.status.match, "the same match");
+            Assert.AreNotEqual(0u, runner.status.player);
+            yield return Until(() => (launcher = GameObject.Find("Launcher")) != null && Shown(launcher), 60, "the match to show the scene's Launcher");
+            var from = runner.status.verifiedTick;
+            yield return Until(() => runner.status.verifiedTick >= from + 60, 30, "a second of the match");
+            Assert.AreEqual("sesame open", string.Join(" ", DoorAuth.asked), "each join was checked once");
+            Assert.AreEqual(1, heard.Count, "only the refused join was heard");
+        }
     }
 
     [Category("AuthClient")]
