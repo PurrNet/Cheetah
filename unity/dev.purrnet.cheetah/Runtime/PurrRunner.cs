@@ -102,14 +102,16 @@ namespace PurrNet.Cheetah.Unity
             {
                 using var socket = new System.Net.Sockets.Socket(System.Net.Sockets.AddressFamily.InterNetwork, System.Net.Sockets.SocketType.Dgram, System.Net.Sockets.ProtocolType.Udp);
                 socket.Connect(System.Net.IPAddress.Loopback, port);
+                socket.Blocking = false;
                 socket.Send(new byte[1]);
-                if (!socket.Poll(100000, System.Net.Sockets.SelectMode.SelectRead)) return true;
+                // Until there's an answer or an error. What it returns isn't asked: on Linux, Unity 7's says no to an error
+                socket.Poll(100000, System.Net.Sockets.SelectMode.SelectRead);
                 socket.Receive(new byte[16]);
                 return true;
             }
-            catch (System.Net.Sockets.SocketException)
+            catch (System.Net.Sockets.SocketException e)
             {
-                return false;
+                return e.SocketErrorCode == System.Net.Sockets.SocketError.WouldBlock; // It took the byte and says nothing
             }
 #endif
         }
