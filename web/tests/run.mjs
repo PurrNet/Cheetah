@@ -59,7 +59,7 @@ mkdirSync(out, { recursive: true });
 // TypeScript's own script, run by this Node: no shell for a .cmd on Windows
 const tsc = join(web, 'node_modules', 'typescript', 'bin', 'tsc');
 const packages = 'building the packages (tsc -b)';
-run(packages, process.execPath, [tsc, '-b', 'packages/cheetah', 'packages/three', 'packages/pixi', 'packages/phaser', 'packages/r3f', 'packages/babylon', 'packages/vite', 'packages/ts-plugin', 'packages/consensus'], { after: [] });
+run(packages, process.execPath, [tsc, '-b', 'packages/cheetah', 'packages/three', 'packages/pixi', 'packages/pixi3d', 'packages/phaser', 'packages/r3f', 'packages/babylon', 'packages/vite', 'packages/ts-plugin', 'packages/consensus'], { after: [] });
 run('view_want + view_again filtering (tests/view_want.mjs)', process.execPath, [join(web, 'tests', 'view_want.mjs')]);
 run("the packages' functions outside simulated code (tests/plain_calls.mjs)", process.execPath, [join(web, 'tests', 'plain_calls.mjs')]);
 run("the game's values on the page (tests/values.mjs)", process.execPath, [join(web, 'tests', 'values.mjs')]);
@@ -81,6 +81,11 @@ if (browser) for (const [version, page] of [['', 'instances_draw_babylon'], [' o
 }
 run('a match shown by React components (tests/r3f.mjs)', process.execPath, [join(web, 'tests', 'r3f.mjs')]);
 run("models that are Babylon.js's nodes (tests/babylon.mjs)", process.execPath, [join(web, 'tests', 'babylon.mjs')]);
+run("models that are PixiJS 3D's nodes (tests/pixi3d.mjs)", process.execPath, [join(web, 'tests', 'pixi3d.mjs')]);
+if (browser) run("...and drawn by PixiJS 3D's renderers, with a 2D HUD over them (tests/pixi3d_draw.html)", process.execPath, [
+    join(repository, 'cmake', 'run_web_served_test.mjs'), browser, join(web, 'tests', 'pixi3d_draw.html'), join(web, 'tests', '.out', 'pixi3d_draw'),
+    '--routes', join(web, 'tests', 'routes.mjs'), '--seconds', '60',
+]);
 run('the oldest version of each renderer (tests/oldest.mjs)', process.execPath, [join(web, 'tests', 'oldest.mjs')]);
 run('taps shorter than a frame (tests/input.mjs)', process.execPath, [join(web, 'tests', 'input.mjs')]);
 run("purr-relay's copy of the relay (tests/relay_copy.mjs)", process.execPath, [join(web, 'tests', 'relay_copy.mjs')]);

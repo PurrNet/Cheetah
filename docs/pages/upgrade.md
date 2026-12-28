@@ -114,6 +114,7 @@ To draw with something else, install its package in place of `@purrnet/three`:
 | `@purrnet/three` | Three.js 0.170 and newer |
 | `@purrnet/r3f` (with `@purrnet/three`) | React Three Fiber 8.13 and newer with React 18, or 9 with React 19 |
 | `@purrnet/babylon` | Babylon.js 7.30 and newer |
+| `@purrnet/pixi3d` | PixiJS 3D 0.2.1 and newer, with PixiJS 8.24 or newer |
 | `@purrnet/pixi` | PixiJS 8 |
 | `@purrnet/phaser` | Phaser 3.60 and newer, or 4 |
 :::

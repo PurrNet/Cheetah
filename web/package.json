@@ -7,6 +7,7 @@
     "packages/cheetah",
     "packages/three",
     "packages/pixi",
+    "packages/pixi3d",
     "packages/phaser",
     "packages/r3f",
     "packages/babylon",
@@ -15,11 +16,12 @@
     "packages/consensus"
   ],
   "scripts": {
-    "build": "tsc -b packages/cheetah packages/three packages/pixi packages/phaser packages/r3f packages/babylon packages/vite packages/ts-plugin packages/consensus",
+    "build": "tsc -b packages/cheetah packages/three packages/pixi packages/pixi3d packages/phaser packages/r3f packages/babylon packages/vite packages/ts-plugin packages/consensus",
     "test": "node tests/run.mjs"
   },
   "devDependencies": {
     "@babylonjs/core": "9.40.0",
+    "@pixi/3d": "0.2.1",
     "@react-three/fiber": "9.8.2",
     "@types/node": "24.19.3",
     "@types/react": "19.3.4",
