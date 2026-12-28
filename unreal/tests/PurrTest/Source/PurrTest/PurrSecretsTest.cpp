@@ -62,7 +62,7 @@ void CheckSecrets(UGameInstance* Game, UWorld* World, const FString& RoomFile, b
 {
 	ASafe* Open = Put<ASafe>(World, TEXT("Open"), FVector(100, 0, 0));
 	ASafe* Secret = Put<ASafe>(World, TEXT("Secret"), FVector(200, 0, 0));
-	ABall* Butler = Put<ABall>(World, TEXT("Butler"), FVector(300, 0, 0));
+	AButler* Butler = Put<AButler>(World, TEXT("Butler"), FVector(300, 0, 0));
 	Secret->bSecret = true;
 	Secret->Code = 2;
 	ACoach* Coach = Put<ACoach>(World, TEXT("Coach"), FVector(0, 2000, 500));
@@ -79,7 +79,7 @@ void CheckSecrets(UGameInstance* Game, UWorld* World, const FString& RoomFile, b
 	Lamp->AttachToActor(Secret, FAttachmentTransformRules::KeepWorldTransform);
 	Lamp->PrimaryActorTick.bCanEverTick = true;
 	auto Sees = [](const ASafe* Safe) { return Safe->TryGetComponent<UPurse>() != nullptr; };
-	ABall* Ball = Butler;
+	ABall* Ball = Put<ABall>(World, TEXT("Ball"), FVector(500, 0, 0));
 	Ball->Last.Speed = 7;
 	Ball->Last.Shout = TEXT("ready");
 	UPurrMatch* Match = Game->GetSubsystem<UPurrMatch>();
@@ -103,7 +103,7 @@ void CheckSecrets(UGameInstance* Game, UWorld* World, const FString& RoomFile, b
 	FString Room;
 	auto Asks = [&](EAsked What, TFunctionRef<bool()> Done)
 	{
-		Butler->SendCommand<&ABall::Ask>(What);
+		Butler->SendCommand<&AButler::Ask>(What);
 		return Until(Match, 20, Done);
 	};
 	Until(Match, 200, [&] { return FFileHelper::LoadFileToString(Room, *RoomFile, FFileHelper::EHashOptions::None, FILEREAD_Silent) && Room.Len() == 6; });
@@ -143,7 +143,7 @@ void CheckSecrets(UGameInstance* Game, UWorld* World, const FString& RoomFile, b
 	Check(Asks(EAsked::DestroyOpen, [&] { return !Left.IsValid(); }), TEXT("a level's Actor that the match destroys is destroyed, and doesn't rest"));
 	const auto Buoy = [&](int32 Chunk)
 	{
-		for (TActorIterator<AIslet> It(World); It; ++It)
+		for (TActorIterator<ABuoy> It(World); It; ++It)
 		{
 			if (It->Chunk.At.X == Chunk) return true;
 		}

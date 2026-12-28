@@ -18,7 +18,4 @@ public:
 
 	SIMULATE() void Drift();
 	SIMULATE() void Hurry();
-
-	// Opens the level it's in again, and names no other: PurrSessionTest.cpp, which plays with this file's code alone
-	COMMAND(WithSender) void Restart(FPlayerID Sender);
 };

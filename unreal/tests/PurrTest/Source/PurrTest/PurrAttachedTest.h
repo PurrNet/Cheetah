@@ -6,7 +6,7 @@
 #include "Simulated.h"
 #include "PurrAttachedTest.generated.h"
 
-class AFerry; // One class for what several tests need: the project's classes are all in one match, which has room for 256
+class AFerry;
 
 USTRUCT()
 struct FStopAt
@@ -33,12 +33,6 @@ public:
 	virtual void BeginPlay() override;
 
 	SIMULATE(After = Stages::Tick) void Look() { Where = GetActorLocation(); }
-
-	// What stands on the ground of a level that the editor leaves unloaded: PurrWholeTest.cpp
-	UPROPERTY(EditAnywhere) int32 Which = 0;
-	UPROPERTY() int32 Stood = 0;
-
-	SIMULATE() void Stand() { Stood++; }
 };
 
 UCLASS()
