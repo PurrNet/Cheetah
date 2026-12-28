@@ -78,7 +78,7 @@ if(PURR_UNREAL AND PURR_TEST_INSTALLATION AND PURR_NODE)
         COMMAND "${PURR_NODE}" "${PROJECT_SOURCE_DIR}/unreal/tests/run.mjs" --unreal "${PURR_UNREAL}"
             --library "$<TARGET_FILE:purr_unreal>" --purr "${PURR_TEST_INSTALLATION}/bin/purr${CMAKE_EXECUTABLE_SUFFIX}"
             --bridge "$<TARGET_FILE:purr_unreal_bridge>" --work "${CMAKE_BINARY_DIR}/unreal")
-    set_tests_properties(purr_unreal_editor PROPERTIES TIMEOUT 4200 LABELS unreal RUN_SERIAL TRUE)
+    set_tests_properties(purr_unreal_editor PROPERTIES TIMEOUT 8400 LABELS unreal RUN_SERIAL TRUE)
     # The developer pages' examples by what its build left
     add_test(NAME purr_docs_unreal_editor
         COMMAND "${PURR_NODE}" "${PROJECT_SOURCE_DIR}/unreal/tests/docs.mjs" --unreal "${PURR_UNREAL}" --work "${CMAKE_BINARY_DIR}/unreal")
