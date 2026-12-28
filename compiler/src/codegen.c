@@ -1056,7 +1056,8 @@ static void gen_seeding(const gen *g, sb *o, const char *indent_text, const decl
         // Local state and components keep their existing numbering.
         const decl *of = d->part_of ? d->part_of : d;
         const int index = !local && d->kind == DECL_SINGLETON ? of->match_singleton_index : of->index;
-        const int place = (d->kind == DECL_SINGLETON ? 0x10000 : 0) | (d->part_of ? 0x20000 : 0) | (index << 8);
+        // Its number above 255 goes over the two marks, or the 257th singleton would be seeded as the first
+        const int place = (d->kind == DECL_SINGLETON ? 0x10000 : 0) | (d->part_of ? 0x20000 : 0) | (index & 255) << 8 | (index >> 8) << 18;
         sb_printf(o, "%spurr_random_seed_place(&%s.%s, %s, %s, %du);\n", indent_text, value, paths.items[i].path, from.data, entity,
                   place + i);
     }

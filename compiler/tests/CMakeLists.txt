@@ -2962,6 +2962,12 @@ purr_add_game(purrc_e2e_leave_input_hidden SOURCES e2e/leave_input.purr NAME gam
 target_include_directories(purrc_e2e_leave_input_hidden PRIVATE "${PROJECT_SOURCE_DIR}/tests")
 target_compile_definitions(purrc_e2e_leave_input_hidden PRIVATE HIDDEN)
 add_test(NAME purrc_e2e_leave_input_hidden COMMAND purrc_e2e_leave_input_hidden)
+purr_e2e_test(many_components) # Components and singletons with a number past 255
+purr_add_game(purrc_e2e_many_components_hidden SOURCES e2e/many_components.purr NAME game DEFINES HIDDEN # ...each sent its own part
+    HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" e2e/many_components_test.c)
+target_include_directories(purrc_e2e_many_components_hidden PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+target_compile_definitions(purrc_e2e_many_components_hidden PRIVATE HIDDEN)
+add_test(NAME purrc_e2e_many_components_hidden COMMAND purrc_e2e_many_components_hidden)
 purr_e2e_test(accumulate) # [Accumulate] fields and the devices' movement: one tick's, and none lost to a late input
 foreach(variant HIDDEN SANITIZED) # ...in a game that hides state, and one whose Sanitize goes by the movement
     string(TOLOWER "purrc_e2e_accumulate_${variant}" target)
