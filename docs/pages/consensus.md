@@ -310,7 +310,7 @@ import { game } from "./game/game.js";
 import { Peer } from "./peer.js";
 
 const sim = await Simulation.load(game);
-interface Link { peer: Peer; connection: RTCPeerConnection; channel: RTCDataChannel; proven: boolean }
+interface Link { room: string; peer: Peer; connection: RTCPeerConnection; channel: RTCDataChannel; proven: boolean }
 const links = new Set<Link>();
 
 // "" for a description that names no fingerprint, or more than one: it could prove either
@@ -344,7 +344,7 @@ function isTheirs(link: Link) {
 // Joining another room from this one says no onDisconnected
 function leftRoom() { for (const link of links) drop(link); }
 Session.onDisconnected(leftRoom);
-Session.onRoomChanged(leftRoom);
+Session.onRoomChanged(room => { for (const link of links) if (link.room !== room) drop(link); });
 Session.onConnected(() => {
     leftRoom();
     sim.entities(Peer).find(peer => peer.isOwner)?.connectsWith(fingerprint);
@@ -364,7 +364,7 @@ export function connectTo(player: PlayerID): RTCPeerConnection | null {
     if (!Session.room || !peer || peer.isOwner) return null;
     const connection = new RTCPeerConnection({ certificates: [certificate] });
     const channel = connection.createDataChannel("inputs", { negotiated: true, id: 0, ordered: false, maxRetransmits: 0 });
-    const link: Link = { peer, connection, channel, proven: false };
+    const link: Link = { room: Session.room, peer, connection, channel, proven: false };
     links.add(link);
     channel.binaryType = "arraybuffer";
     channel.onclose = () => drop(link);

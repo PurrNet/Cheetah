@@ -2,7 +2,7 @@
 // pages in frames of one page. Ana and Ben pass each other their inputs; Cy, who isn't in the room, says to be Ben and
 // neither gets Ana's inputs nor is heard; Ben, whose page closes no connection of its own, leaves and takes his seat again
 // with the same certificate while Ana's page stands still, and only a new connection counts; and Ana goes straight to Cy's room, with no leave, where the channel and an
-// offer of the last room are over and Cy's channel is used. The pages pass on the offers and answers here, as the example
+// offer of the last room are over, and the connection to Cy that she makes as she hears she's in is used. The pages pass on the offers and answers here, as the example
 // leaves that to the game.
 //
 //   node web/tests/unverified_inputs_docs.mjs <an installed purr> <chrome or edge>   (after `npm --prefix web run build`)
@@ -88,9 +88,23 @@ else {
         channel.addEventListener("message", () => { says.got[id]!++; });
         return peer;
     }
+    async function offer(other: string, id: string, as: number, here: number) {
+        const peer = make(id, as);
+        await peer.setLocalDescription();
+        await settled(peer);
+        if (other !== "nobody") send(other, id, { offer: peer.localDescription!.toJSON(), as: here });
+    }
+    // Whom to connect to as soon as the page is in the next room, and by which id
+    let greet: [string, string] | null = null;
+    Session.onConnected(() => {
+        const [other, id] = greet ?? [], as = Session.players.find(player => player !== sim.status.player);
+        greet = null;
+        if (other && id) void offer(other, id, as!, sim.status.player);
+    });
     signal.onmessage = async ({ data }) => {
         if (data.to !== who) return;
         if (data.offer) {
+            while (data.as && !Session.players.includes(data.as)) await new Promise(done => setTimeout(done, 20));
             const peer = make(data.id, data.as);
             await peer.setRemoteDescription(data.offer);
             await peer.setLocalDescription();
@@ -123,15 +137,15 @@ else {
         const order = await fetch("/result?who=" + who, { method: "POST", body: JSON.stringify(says) }).then(r => r.text());
         const [what, ...rest] = order.split(" ");
         if (what === "open") Session.open();
-        else if (what === "join") Session.join(rest[0]!);
+        else if (what === "join") {
+            greet = rest[1] ? [rest[1], rest[2]!] : null;
+            Session.join(rest[0]!);
+        }
         else if (what === "leave") Session.leave();
         else if (what === "pause") says.paused = !says.paused;
         else if (what === "connect") { // To whom, by which id, as which player they are here, and as which this one is there
             const [other, id, as, here] = rest as [string, string, string, string];
-            const peer = make(id, Number(as));
-            await peer.setLocalDescription();
-            await settled(peer);
-            if (other !== "nobody") send(other, id, { offer: peer.localDescription!.toJSON(), as: Number(here) });
+            await offer(other, id, Number(as), Number(here));
         }
     }, 16);
 }
@@ -147,7 +161,7 @@ async function receive(request, response) {
     response.end(one?.orders.shift() ?? '');
 }
 const dev = await createServer({ configFile: false, root, cacheDir: join(root, '.vite'), logLevel: process.env.PURR_TEST_LOG ?? 'silent',
-    server: { host: '127.0.0.1', port: 0 },
+    server: { host: '127.0.0.1', port: 0, watch: null }, // A file written just before may be told of late, and load the pages again
     plugins: [{ name: 'results', enforce: 'pre', configureServer(server) { server.middlewares.use('/result', receive); } }, purr({ title: 'Inputs', purr: exe, maxPlayers: 2 })] });
 await dev.listen();
 const shown = showPage(browser, join(folder, 'profile'), dev.resolvedUrls.local[0]);
@@ -191,14 +205,15 @@ try {
     await until('ana with an offer nobody answered', () => ana.now.over.late === false);
     cy.orders.push('open');
     await until('cy in a room', () => cy.now.room && cy.now.room !== ana.now.room);
-    ana.orders.push('join ' + cy.now.room);
+    const before = { ana: ana.now.taken, cy: cy.now.taken };
+    ana.orders.push(`join ${cy.now.room} cy cy`);
     await until("ana in cy's room", () => ana.now.room === cy.now.room && ana.now.players === 2 && cy.now.players === 2);
     await until("ben's channel is closed", () => ben.now.state.again === 'closed' && ana.now.over.again && ana.now.over.late);
+    const last = ben.now.got.again;
     assert.deepEqual([ana.now.left, ana.now.kept], [0, 0], 'she left the first by joining the other, and no connection stayed');
-    cy.orders.push(`connect ana cy ${ana.now.player} ${cy.now.player}`);
-    const before = { ana: ana.now.taken, cy: cy.now.taken, ben: ben.now.got.again };
-    await until("each has the other's inputs in it", () => ana.now.taken > before.ana + 60 && cy.now.taken > before.cy + 60);
-    assert.equal(ben.now.got.again, before.ben, sees());
+    await until("each has the other's inputs in it", () => ana.now.got.cy > 60 && ana.now.taken > before.ana + 60 && cy.now.taken > before.cy + 60);
+    assert.equal(ana.now.over.cy, false, 'and the room told after it left the connection made as she came in');
+    assert.equal(ben.now.got.again, last, sees());
     assert.equal(ana.now.forged, 0, sees());
     assert.ok(lay.apart === undefined, `the worlds differ for ${lay.apart}`);
     step('a room joined from another starts with no connection of the last');

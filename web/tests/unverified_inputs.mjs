@@ -112,7 +112,7 @@ async function receive(request, response) {
     if (page) page.order = '';
 }
 const dev = await createServer({ configFile: false, root, cacheDir: join(root, '.vite'), logLevel: process.env.PURR_TEST_LOG ?? 'silent',
-    server: { host: '127.0.0.1', port: 0 },
+    server: { host: '127.0.0.1', port: 0, watch: null }, // A file written just before may be told of late, and load the pages again
     plugins: [{ name: 'results', enforce: 'pre', configureServer(server) { server.middlewares.use('/result', receive); } }, purr({ title: 'Inputs', purr: exe, maxPlayers: 2 })] });
 await dev.listen();
 const shown = showPage(browser, join(folder, 'profile'), dev.resolvedUrls.local[0]);

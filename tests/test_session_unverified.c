@@ -758,7 +758,7 @@ PURR_TEST(unverified_inputs_wait_for_the_seats_that_changed_hands)
     for (uint32_t step = 91; step < 120; step++) {
         purr_session_update(room.s, 0.1 + step / 60.0);
         const bool shown = ((const early_world *)purr_session_world(room.s))->seated[1] == 2;
-        const bool took = purr_session_add_unverified_input(room.s, second, 60 + step, input, EARLY_INPUT);
+        const bool took = purr_session_add_unverified_input(room.s, second, step, input, EARLY_INPUT);
         const bool gave = purr_session_next_input(room.s, &tick, &size) != NULL;
         PURR_CHECK(shown || (!took && !gave));
         behind += !shown;
