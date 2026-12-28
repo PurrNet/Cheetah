@@ -1,0 +1,25 @@
+// expect: 'Only' takes PlayerID, not int
+// expect: 'From' takes List<PlayerID>, not List<int>
+// expect: 'Add' takes PlayerID, not int
+// expect: 'Remove' takes PlayerID, not bool
+// expect: 'Contains' takes PlayerID, not int
+// expect: 'CreateGroup' takes Audience, not PlayerID
+// expect: 'Set' takes VisibilityGroup, not int
+// expect: 'Set' takes Audience, not PlayerID
+// expect: 'IsClientHidden' takes VisibilityGroup, not int
+// expect: 'DestroyGroup' takes VisibilityGroup, not string
+singleton Teams { Audience red; VisibilityGroup group; List<int> seats; bool there; }
+scene Main { }
+system Change(mut Teams teams)
+{
+    teams.red = Audience.Only(1);
+    teams.red = Audience.From(teams.seats);
+    teams.red.Add(1);
+    teams.red.Remove(true);
+    teams.there = teams.red.Contains(2);
+    teams.group = Visibility.CreateGroup(PlayerID(1));
+    Visibility.Set(5, Audience.All);
+    Visibility.Set(teams.group, PlayerID(1));
+    teams.there = Visibility.IsClientHidden(7);
+    Visibility.DestroyGroup("group");
+}

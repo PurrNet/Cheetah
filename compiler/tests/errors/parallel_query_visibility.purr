@@ -2,7 +2,7 @@
 component Body { float x; Entity friend; }
 event Hit { }
 scene Main { }
-singleton Cards { int group; }
+singleton Cards { VisibilityGroup group; }
 system Hits(query (Body body) bodies, Cards cards)
 {
     parallel (var f in bodies)
