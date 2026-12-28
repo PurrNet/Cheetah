@@ -67,10 +67,7 @@ class_name SpyVisibility
 extends SimulatedSystem
 
 
-static func _ready() -> void:
-	Simulated.on(func(a: SpyAgent): return a.spawned, _hide)
-
-
+#@on(SpyAgent.spawned)
 static func _hide(agent: SpyAgent) -> void:
 	Visibility.set_component(agent, SpyAgent, Audience.only(agent.owner_id))
 ```
@@ -91,12 +88,7 @@ extends SimulatedIdentity
 var clues: VisibilityGroup
 
 
-func _ready() -> void:
-	Simulated.on(spawned, _begin)
-	Simulated.command(unlock).with_sender()
-	Simulated.command(lock).with_sender()
-
-
+#@on(spawned)
 func _begin() -> void:
 	clues = Visibility.create_group(Audience.none)   # nobody sees the clues yet
 	var clue := clue_scene.instantiate() as VaultClue
@@ -105,15 +97,17 @@ func _begin() -> void:
 	add_child(clue)
 
 
+#@command @sender
 func unlock(sender: int) -> void:
 	Visibility.update_group(clues, Audience.only(sender))
 
 
+#@command @sender
 func lock(_sender: int) -> void:
 	Visibility.update_group(clues, Audience.none)
 ```
 
-Each clue hears it when this machine starts or stops receiving it, in a function connected with `Simulated.local(<signal>, fn)` in `_ready`:
+Each clue hears it when this machine starts or stops receiving it, in a function with `#@on(<signal>) @local` above it:
 
 ```gdscript
 class_name VaultClue
@@ -122,15 +116,12 @@ extends SimulatedIdentity
 var code := 0
 
 
-func _ready() -> void:
-	Simulated.local(shown, _appear)                 # this machine starts receiving it
-	Simulated.local(hidden, _vanish)                # ...and stops
-
-
+#@on(shown) @local   # this machine starts receiving it
 func _appear() -> void:
 	($Found as AudioStreamPlayer3D).play()
 
 
+#@on(hidden) @local   # ...and stops
 func _vanish() -> void:
 	($Found as AudioStreamPlayer3D).stop()
 ```
@@ -151,15 +142,12 @@ extends SimulatedIdentity
 var code := 1234
 
 
-func _ready() -> void:
-	Simulated.on(spawned, _begin)
-	Simulated.command(share).with_ownership()
-
-
+#@on(spawned)
 func _begin() -> void:
 	Visibility.set_component(self, Dossier, Audience.only(owner_id))
 
 
+#@command @with_ownership
 func share() -> void:
 	Visibility.set_component(self, Dossier, Audience.all)   # everyone receives it from now on
 ```
@@ -186,21 +174,18 @@ extends SimulatedIdentity
 var card := 0
 
 
-func _ready() -> void:
-	Simulated.on(spawned, _hide_card)
-	Simulated.command(choose).with_ownership()
-	Simulated.command(reveal).with_ownership()
-
-
+#@on(spawned)
 func _hide_card() -> void:
 	Visibility.set_component(self, Seat, Audience.only(owner_id))   # the player in this seat alone
 
 
+#@command @with_ownership
 func choose(value: int) -> void:
 	if card == 0 and value >= 1 and value <= 52:
 		card = value
 
 
+#@command @with_ownership
 func reveal() -> void:
 	if card == 0:
 		return
@@ -218,16 +203,12 @@ var turn := 0                                       # whose turn: an index into 
 var cards: VisibilityGroup
 
 
-func _ready() -> void:
-	Simulated.on(spawned, _open)
-	Simulated.command(sit_down).with_sender()
-	Simulated.command(end_turn).with_sender()
-
-
+#@on(spawned)
 func _open() -> void:
 	cards = Visibility.create_group(Audience.none)
 
 
+#@command @sender
 func sit_down(sender: int) -> void:
 	if seated.has(sender):
 		return
@@ -235,6 +216,7 @@ func sit_down(sender: int) -> void:
 	Visibility.update_group(cards, Audience.from(seated))   # the table's cards, for everyone seated
 
 
+#@command @sender
 func end_turn(sender: int) -> void:
 	if seated.is_empty() or seated[turn] != sender:
 		return                                      # only the player whose turn it is
@@ -258,10 +240,7 @@ extends SimulatedIdentity
 @export var hider_scene: PackedScene
 
 
-func _ready() -> void:
-	Simulated.on(Simulated.player_joined, _on_player_joined)
-
-
+#@on(Simulated.player_joined)
 func _on_player_joined(player: int) -> void:
 	for theirs: Hider in Simulated.find_all(Hider):
 		if theirs.owner_id == player:
@@ -284,10 +263,7 @@ extends SimulatedCharacterBody3D
 var group: VisibilityGroup
 
 
-func _ready() -> void:
-	Simulated.on(tick, _sight)
-
-
+#@simulate
 func _sight(_delta: float) -> void:
 	var seen_by := Audience.only(owner_id)
 	var space := get_world_3d().direct_space_state
@@ -305,15 +281,15 @@ class_name Seeker
 extends SimulatedCharacterBody3D
 ```
 
-On a machine that can no longer see it, the hider is hidden, and it comes back when it's seen again: draw that with
-`Simulated.local(hidden, ...)` and `Simulated.local(shown, ...)`.
+On a machine that can no longer see it, the hider is hidden, and it comes back when it's seen again: draw that in functions
+with `#@on(hidden) @local` and `#@on(shown) @local` above them.
 
 ## Predicting without a secret
 
 A guest can run a join handler before receiving the server's correction. If that handler deals both
 players' cards from shared inputs, the guest can create both hands locally, even when the server sends
 only one. Filtering the HUD cannot make that deal private. Keep private decisions on the server: deal in a
-[command](commands.md#who-runs-a-command) marked `.secret()`, which runs only there. Another option is to place the
+[command](commands.md#who-runs-a-command) marked `@secret`, which runs only there. Another option is to place the
 dealer in a group with no audience **before** guests join and deal only where the dealer is present. For
 unpredictable outcomes, keep the source of the secret off the guest as well. A shared random sequence
 can be reproduced locally.

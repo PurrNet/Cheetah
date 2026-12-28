@@ -1,1 +1,1 @@
-8:2 Name the static variables that say what the match came to: `Simulated.match_result(winner, scores)`
+8:2 Write `#@match_result` above each static variable that says what the match came to

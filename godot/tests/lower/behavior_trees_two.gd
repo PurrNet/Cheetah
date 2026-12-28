@@ -15,10 +15,7 @@ static var voice: BehaviorTree = BehaviorTree.selector([
 	BehaviorTree.cooldown(5, func(s): return s.shout())])
 
 
-func _ready() -> void:
-	Simulated.on(tick, _think)
-
-
+#@simulate
 func _think(_delta: float) -> void:
 	legs.run(self)
 	voice.run(self)

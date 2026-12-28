@@ -7,10 +7,7 @@ extends SimulatedIdentity
 var seen := Vector3.ZERO
 
 
-func _ready() -> void:
-	Simulated.on(tick, _step)
-
-
+#@simulate
 func _step(_delta: float) -> void:
 	position.x += 0.0
 	if spot != null:

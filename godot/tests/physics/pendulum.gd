@@ -8,10 +8,7 @@ extends PendulumWeight
 var tag_ticks := 0
 
 
-func _ready() -> void:
-	Simulated.on(tick, _count)
-
-
+#@simulate
 func _count(_delta: float) -> void:
 	if tag != null:
 		tag_ticks = tag.ticks

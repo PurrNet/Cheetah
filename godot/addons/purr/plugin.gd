@@ -15,6 +15,7 @@ var _schedule: PurrScheduleWindow
 var _port: PortWindow
 var _port_menus: Array[EditorContextMenuPlugin] = []
 var _tints := PurrLineTints.new()
+var _marks := PurrMarkHelp.new()
 var _checking := false
 var _edits: RefCounted   # the host's edits in every editor of its match
 
@@ -119,12 +120,14 @@ func _enter_tree() -> void:
 	ProjectSettings.set_as_basic(Resume.SETTING, true)
 	ProjectSettings.add_property_info({"name": Resume.SETTING, "type": TYPE_BOOL})
 	if not ProjectSettings.has_setting("autoload/" + PurrBuild.AUTOLOAD):
-		add_autoload_singleton(PurrBuild.AUTOLOAD, PurrBuild.RUNNER)
+		add_autoload_singleton(PurrBuild.AUTOLOAD, PurrBuild.RUNNER)   # which saves the settings
+		PurrBuild.allow_signals()
 	_dock = PurrDock.new()
 	_dock.name = "Cheetah"
 	add_control_to_bottom_panel(_dock, "Cheetah")
 	add_tool_menu_item("Cheetah: Build", _build_now)
 	add_tool_menu_item("Cheetah: Check", _check_now)
+	add_tool_menu_item("Cheetah: Update Scripts", _update_scripts)
 	add_tool_menu_item("Cheetah: Build Dedicated Server...", _build_server)
 	add_tool_menu_item("Cheetah: Discard Saved Match", _discard_saved_match)
 	_schedule = PurrScheduleWindow.new()
@@ -143,6 +146,7 @@ func _enter_tree() -> void:
 	_actions = _input_map()
 	ProjectSettings.settings_changed.connect(_settings_changed)
 	EditorInterface.get_script_editor().editor_script_changed.connect(_script_opened)
+	_marks.refresh()
 	_export = PurrExport.new()
 	add_export_plugin(_export)
 	_debugger = PurrDebugger.new()
@@ -267,6 +271,7 @@ func _exit_tree() -> void:
 	ProjectSettings.settings_changed.disconnect(_settings_changed)
 	EditorInterface.get_script_editor().editor_script_changed.disconnect(_script_opened)
 	_tints.clear()
+	_marks.clear()
 	if _export:
 		remove_export_plugin(_export)
 		_export = null
@@ -277,6 +282,7 @@ func _exit_tree() -> void:
 		_debugger = null
 	remove_tool_menu_item("Cheetah: Build")
 	remove_tool_menu_item("Cheetah: Check")
+	remove_tool_menu_item("Cheetah: Update Scripts")
 	remove_tool_menu_item("Cheetah: Build Dedicated Server...")
 	remove_tool_menu_item("Cheetah: Discard Saved Match")
 	remove_tool_menu_item("Cheetah: Schedule...")
@@ -370,6 +376,47 @@ func _check_now() -> void:
 	_run(false)
 
 
+# Project > Tools > Cheetah: Update Scripts: the old calls (`Simulated.on(tick, _move)`) of every script as attributes
+# (`#@simulate`). A script that's open is changed in the script editor, with what isn't saved of it, and Undo takes it back
+func _update_scripts() -> void:
+	var codes := PurrLineTints.open_codes()
+	var open := {}
+	for path: String in codes:
+		open[path] = codes[path].text
+	var build := PurrBuild.new()
+	var changed := build.update_scripts(open)
+	for said in build.diagnostics:
+		push_error(said.message)
+	var unsaved := PackedStringArray()
+	for path: String in changed:
+		if codes.has(path):
+			_rewrite(codes[path], changed[path])
+			unsaved.append(path)
+		elif ResourceLoader.has_cached(path):   # or the script editor opens it as it was
+			(load(path) as GDScript).source_code = changed[path]
+		EditorInterface.get_resource_filesystem().update_file(path)
+	if changed.is_empty():
+		print("Purr: no script has an old call to update")
+	else:
+		print("Purr: updated %d script%s: %s%s" % [changed.size(), "" if changed.size() == 1 else "s", ", ".join(changed.keys()),
+			"" if unsaved.is_empty() else ". Save those open in the script editor: " + ", ".join(unsaved)])
+	if unsaved.is_empty():
+		_run(false)   # what is left, like a script that can't be read
+
+
+# All of an open script's text, as one step of its Undo, with the caret and the lines shown where they were
+static func _rewrite(code: CodeEdit, text: String) -> void:
+	var at := [code.get_caret_line(), code.get_caret_column(), code.scroll_vertical]
+	code.begin_complex_operation()
+	code.remove_secondary_carets()
+	code.select_all()
+	code.insert_text_at_caret(text)
+	code.end_complex_operation()
+	code.set_caret_line(mini(at[0], code.get_line_count() - 1))
+	code.set_caret_column(mini(at[1], code.get_line(code.get_caret_line()).length()))
+	code.scroll_vertical = at[2]
+
+
 # Project > Tools > Cheetah: Make Simulated...: the scripts and folders selected in the FileSystem dock, or the open script
 func _make_selected_simulated() -> void:
 	var paths := PackedStringArray()
@@ -461,6 +508,7 @@ func _settings_changed() -> void:
 
 func _script_opened(_script: Script) -> void:
 	_tints.refresh()
+	_marks.refresh()
 
 
 var _actions := ""

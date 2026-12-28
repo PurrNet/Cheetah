@@ -6,10 +6,10 @@ res://coin.gd
 + var value := 5
   
   func _ready():
-+ 	Simulated.on(spawned, _on_spawned)
   	super()
 + 
 + 
++ #@on(spawned)
 + func _on_spawned() -> void:
   	value = 10
   
@@ -18,27 +18,65 @@ res://coin.gd
   	super(delta)
   	position.y += sin(delta)
 
+res://door.gd   It is in one line of classes with gate.gd, and those are simulated together.
+  line 1
+  class_name Door
+- extends Area3D
++ extends SimulatedArea3D
+  
+  signal opened
+  
+- var open = false
+- 
+- 
+- # Called when the node enters the scene tree for the first time.
+- func _ready():
+-     # Walking in opens it
+-     body_entered.connect(_on_walked_in)
++ var open := false
+  
+  
++ # Walking in opens it
++ #@on(body_entered)
+  ## Opens it for good
+  func _on_walked_in(_body):
+
+res://gate.gd
+  line 1
+  extends Door
+  
+- var wide = 2.0
++ var wide := 2.0
+  
+  
+- func _ready(): opened.connect(_ring)
++ func _ready():
++ 	Simulated.local(opened, _ring)
+  
+
 res://pickup.gd   It is in one line of classes with coin.gd, and those are simulated together.
   line 1
 - class_name Pickup extends Area3D
 + class_name Pickup extends SimulatedArea3D
   
   signal picked(by)
-  line 6
+  line 5
+  var taken := false
   
-  func _ready():
+- func _ready():
 - 	body_entered.connect(_on_body_entered)
-+ 	Simulated.on(body_entered, _on_body_entered)
-+ 	Simulated.on(tick, _update)
-  
+- 
 - func _process(delta):
++ #@simulate
 + func _update(delta: float):
   	rotate_y(delta * spin)
 - 	$Glow.light_energy = 1.0 + sin(Time.get_ticks_msec() * 0.01)
 + 	Simulated.view(func(): $Glow.light_energy = 1.0 + sin(Time.get_ticks_msec() * 0.01))
   
++ #@on(body_entered)
   func _on_body_entered(body):
-  line 18
+  	if taken:
+  line 16
   	taken = true
   	picked.emit(body)
 - 	_give(body)
@@ -78,15 +116,13 @@ res://player.gd
 + @onready var _label = $Label3D
   
   
-  func _ready():
-+ 	Simulated.on(tick, _tick)
-+ 	Simulated.local(died, _on_died)
-+ 	Simulated.on(spawned, _on_spawned)
+  line 17
   	add_to_group("players")
   	$Area3D.body_entered.connect(_on_area_body_entered)
 - 	died.connect(_on_died)
 + 
 + 
++ #@on(spawned)
 + func _on_spawned() -> void:
   	hp = 5
 - 	label.text = str(hp)
@@ -94,10 +130,11 @@ res://player.gd
   
   
 - func _physics_process(delta):
++ #@simulate
 + func _tick(delta: float):
   	var dir = Input.get_vector("ui_left", "ui_right", "ui_up", "ui_down")
   	velocity.x = dir.x * speed
-  line 35
+  line 34
   	if Input.is_action_just_pressed("ui_accept") and is_on_floor():
   		velocity.y = 4.5
 - 		anim.play("jump")
@@ -128,6 +165,12 @@ res://player.gd
 + 	Simulated.view(func(): _label.text = str(hp))
   	print("hit")
   	if hp <= 0:
+  line 62
+  
+  
++ #@on(died) @local
+  func _on_died():
+  	$AnimationPlayer.play("die")
 
 res://trap.gd
   line 1
@@ -135,29 +178,28 @@ res://trap.gd
 + extends SimulatedArea3D
   
   var _sprung = false
-+ 
-+ 
-+ func _ready() -> void:
-+ 	Simulated.local(body_entered, _on_body_entered)
   
   
++ #@on(body_entered) @local
+  func _on_body_entered(_body):
+  	if not _sprung:
 
 Check these:
   res://coin.gd:10  What `_ready` set of the match is in `_on_spawned` now, which the match runs once everything made with the node is there.
   res://coin.gd:13  `_process` changed the match, so it is `_update` now and runs every tick, not every frame.
-  res://pickup.gd:11  `_process` changed the match, so it is `_update` now and runs every tick, not every frame.
-  res://pickup.gd:25  `_give` is `give` now: the match calls it, and a `_` keeps a function on this machine.
+  res://pickup.gd:8  `_process` changed the match, so it is `_update` now and runs every tick, not every frame.
+  res://pickup.gd:23  `_give` is `give` now: the match calls it, and a `_` keeps a function on this machine.
   res://player.gd:10  `_cooldown` is `cooldown` now: the match uses it, and a `_` keeps a field on this machine.
-  res://player.gd:24  What `_ready` set of the match is in `_on_spawned` now, which the match runs once everything made with the node is there.
-  res://player.gd:44  `_shoot` is `shoot` now: the match calls it, and a `_` keeps a function on this machine.
+  res://player.gd:22  What `_ready` set of the match is in `_on_spawned` now, which the match runs once everything made with the node is there.
+  res://player.gd:43  `_shoot` is `shoot` now: the match calls it, and a `_` keeps a function on this machine.
 
 Left for you:
   res://pickup.gd:3  Signal `picked` parameter `by` needs a supported simulation type. Try `by: int`.
-  res://pickup.gd:26  Can't read `score` without the node's class. Write `(node as Target).score` or type the variable (`var t: Target`).
+  res://pickup.gd:24  Can't read `score` without the node's class. Write `(node as Target).score` or type the variable (`var t: Target`).
   res://player.gd:8  `hit_sound` is an AudioStream, which this machine shows. Name it `_hit_sound` here and where it's used, and set it again in the Inspector.
-  res://player.gd:46  Type the scene root, e.g. `var bullet := scene.instantiate() as Enemy`.
-  res://player.gd:62  `take_damage` changes `hp` (line 52), and this code is this machine's. Call it from a simulated handler, or send a command that does.
-  res://trap.gd:10  trap.tscn connects `body_entered` to `_on_body_entered` in the editor's Node dock too. Disconnect it there: the script connects it now.
+  res://player.gd:45  Type the scene root, e.g. `var bullet := scene.instantiate() as Enemy`.
+  res://player.gd:61  `take_damage` changes `hp` (line 51), and this code is this machine's. Call it from a simulated handler, or send a command that does.
+  res://trap.gd:7  trap.tscn connects `body_entered` to `_on_body_entered` in the editor's Node dock too. Disconnect it there: `#@on(body_entered)` above it has it run now.
 
 
 res://enemy.gd
@@ -187,13 +229,12 @@ res://enemy.gd
   
   
   func _ready() -> void:
-+ 	Simulated.on(spawned, _on_spawned)
-+ 	Simulated.on(tick, _tick)
   	randomize()
 + 	_sprite.play("idle")
 + 	$HitBox.area_entered.connect(_on_hit_box_area_entered)
 + 
 + 
++ #@on(spawned)
 + func _on_spawned() -> void:
 + 	start_position = position
   	# Each one starts a bit different
@@ -210,6 +251,7 @@ res://enemy.gd
   
   
 - func _physics_process(delta: float) -> void:
++ #@simulate
 + func _tick(delta: float) -> void:
   	match state:
   		State.IDLE:
@@ -253,7 +295,7 @@ res://enemy.gd
   		queue_free()
 
 Check these:
-  res://enemy.gd:27  What `_ready` set of the match is in `_on_spawned` now, which the match runs once everything made with the node is there.
+  res://enemy.gd:26  What `_ready` set of the match is in `_on_spawned` now, which the match runs once everything made with the node is there.
   res://enemy.gd:52  `_look` is `look` now: the match calls it, and a `_` keeps a function on this machine.
 
 Left for you:

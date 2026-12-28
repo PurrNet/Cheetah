@@ -9,13 +9,7 @@ var back := 0
 var last: int
 
 
-func _ready() -> void:
-	Simulated.on(Simulated.player_joined, _count)
-	Simulated.on(Simulated.player_joined, _untyped)
-	Simulated.on(Simulated.player_joined, _keep)
-	Simulated.on(Simulated.player_left, _left)
-
-
+#@on(Simulated.player_joined)
 func _count(_player: int, rejoined: bool) -> void:
 	if rejoined:
 		back += 1
@@ -23,15 +17,18 @@ func _count(_player: int, rejoined: bool) -> void:
 		fresh += 1
 
 
+#@on(Simulated.player_joined)
 func _untyped(player: int, again) -> void:
 	if not again and owner_id == player:
 		fresh += 1
 
 
+#@on(Simulated.player_joined)
 func _keep(player: int) -> void:
 	last = player
 
 
+#@on(Simulated.player_left)
 func _left(player: int) -> void:
 	if last == player:
 		back = 0

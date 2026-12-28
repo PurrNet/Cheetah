@@ -29,10 +29,7 @@ var _asked := false
 var _said := ""
 
 
-func _ready() -> void:
-	Simulated.on(tick, _step)
-
-
+#@simulate
 func _step(_delta: float) -> void:
 	n += 1
 

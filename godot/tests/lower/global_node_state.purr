@@ -33,6 +33,15 @@ component Seat
     int free_seats = 0;
 }
 
+[Tick]
+system Seat__step(Seat seat)
+{
+    if (seat.left)
+    {
+        Send(Godot.Signals.reset {  });
+    }
+}
+
 [Each]
 event(PlayerJoined e) Seat__on_joined(mut Seat seat, World world, query (Seat seat) everySeat)
 {
@@ -66,15 +75,6 @@ event(Godot.Signals.reset e) Seat__on_reset(mut Seat seat, mut Transform transfo
 {
     transform.localPosition = float3(0, 1, 0);
     seat.taken = false;
-}
-
-[Tick]
-system Seat__step(Seat seat)
-{
-    if (seat.left)
-    {
-        Send(Godot.Signals.reset {  });
-    }
 }
 
 component KidSeat

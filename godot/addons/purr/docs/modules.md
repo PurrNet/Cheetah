@@ -42,10 +42,7 @@ var reload := Modules.Cooldown.new(0.4)
 var shots := 0
 
 
-func _ready() -> void:
-	Simulated.on(tick, _fire)
-
-
+#@simulate
 func _fire(_delta: float) -> void:
 	reload.step()
 	if reload.use():
@@ -64,10 +61,7 @@ var lit := false
 var alarms := 0
 
 
-func _ready() -> void:
-	Simulated.on(tick, _pulse)
-
-
+#@simulate
 func _pulse(_delta: float) -> void:
 	blink.step()
 	alarm.step()
@@ -78,7 +72,7 @@ func _pulse(_delta: float) -> void:
 ```
 
 - **Its fields are the match's**, as the script's own are: predicted, rolled back and the same on every machine.
-- **Nothing in it runs by itself.** Your function connected with `Simulated.on(tick, fn)` in `_ready` calls it, so the order is the one you read there. A cooldown whose
+- **Nothing in it runs by itself.** Your function with `#@simulate` above it calls it, so the order is the one you read there. A cooldown whose
   step you never call never ends.
 - **Each field is one of its own.** `blink` and `alarm` count apart, and so do two beacons.
 
@@ -117,10 +111,7 @@ extends SimulatedIdentity
 var hop := Hops.Hop.new()
 
 
-func _ready() -> void:
-	Simulated.on(tick, _move)
-
-
+#@simulate
 func _move(_delta: float) -> void:
 	hop.step(self)
 ```
@@ -145,10 +136,7 @@ var spells: Array[Modules.Cooldown] = [Modules.Cooldown.new(1.0), Modules.Cooldo
 var casts := 0
 
 
-func _ready() -> void:
-	Simulated.on(tick, _step)
-
-
+#@simulate
 func _step(_delta: float) -> void:
 	for spell in spells:
 		spell.step()

@@ -37,23 +37,23 @@ extends SimulatedIdentity
 @export var speed := 5.0
 
 
-func _ready() -> void:
-	Simulated.on(tick, _move)
-
-
 # Once a tick, on every machine, with the input of the player who owns this node
+#@simulate
 func _move(delta: float) -> void:
 	var input := Input.get_vector("ui_left", "ui_right", "ui_up", "ui_down")
 	advance(input, delta)
 
 
-# _move is registered above. An ordinary simulated helper needs a name without a leading underscore.
+# A helper that simulated code calls. Its name has no `_` in front
 func advance(direction: Vector2, delta: float) -> void:
 	position += Vector3(direction.x, 0.0, direction.y) * speed * delta
 ```
 
 A script that extends `SimulatedIdentity` (or one of the simulated bodies) is part of the match. The server is in charge of it, your own moves show at once, and every
 machine ends up with the same result.
+
+The match runs the function under `#@simulate` every tick. To Godot that line is a comment, and Cheetah reads it: it is one
+of the [attributes](scripts.md#attributes) that say what a function or a field is for.
 
 The match reads the devices bound to each Input Map action. For a scripted key press in GDScript, send an
 `InputEventKey` with `physical_keycode` set to the bound key and `pressed = true` through
@@ -72,10 +72,7 @@ extends SimulatedIdentity
 var joined := 0
 
 
-func _ready() -> void:
-	Simulated.on(Simulated.player_joined, _join)
-
-
+#@on(Simulated.player_joined)
 func _join(player: int) -> void:
 	for mover: Mover in Simulated.find_all(Mover):
 		if mover.owner_id == player:

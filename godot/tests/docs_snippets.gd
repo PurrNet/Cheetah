@@ -67,6 +67,8 @@ func _initialize() -> void:
 		lower.lower(simulated, main, actions, project)
 		# A page with no scenes: a scene a script instantiates, which no scene of the page's has a root of, is the game's
 		var errors := lower.errors.filter(func(e: Dictionary) -> bool: return not scenes.is_empty() or e.code != "PGD0063")
+		# The pages show the attributes, and not the calls they replace
+		errors.append_array(lower.warnings.filter(func(w: Dictionary) -> bool: return w.code == PurrGDUpgrade.CODE))
 		if errors.is_empty() and lower.errors.is_empty():
 			errors = _checked(lower, folder, purrc, packages)
 		if errors.is_empty():

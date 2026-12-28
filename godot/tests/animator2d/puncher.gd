@@ -20,13 +20,8 @@ var stood := Vector2.ZERO   # where the foot is, by the leg _bend turned
 var astray := 0.0   # how far from where it's meant to be it was ever read
 
 
-func _ready() -> void:
-	Simulated.on(tick, _reach)
-	Simulated.on(tick, _judge).after(_reach)
-	Simulated.on(tick, _bend).after(Stages.ANIMATION)
-
-
 # It says nothing of the animator: it's after the animator's step by what it reads
+#@simulate
 func _reach(_delta: float) -> void:
 	reached = muzzle.global_position
 	facing = muzzle.global_rotation
@@ -34,6 +29,7 @@ func _reach(_delta: float) -> void:
 	pointed = point.global_position
 
 
+#@simulate @after(_reach)
 func _judge(_delta: float) -> void:
 	ticks += 1
 	var turn := minf(anim.get_current_state_info(0).normalized_time, 1.0) * PI / 2
@@ -42,6 +38,7 @@ func _judge(_delta: float) -> void:
 
 
 # Each tick the animation turns the leg again, so this never adds up; the sight has no animation, and stays where it's put
+#@simulate @after(Stages.ANIMATION)
 func _bend(_delta: float) -> void:
 	leg.rotation += 0.5
 	stood = leg.to_global(Vector2(30, 0))

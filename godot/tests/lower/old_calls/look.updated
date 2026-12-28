@@ -1,0 +1,12 @@
+class_name Look
+extends SimulatedInput
+
+var yaw := 0.0
+#@absolute
+var at := Vector3.ZERO
+#@dont_extrapolate
+var jump := false
+#@accumulate
+var steps := 0
+#@precision(0.01)
+var hand := TrackedTransform.new()

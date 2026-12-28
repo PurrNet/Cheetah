@@ -10,12 +10,7 @@ const SPEED := 2.0
 var hp := 3
 
 
-func _ready() -> void:
-	Simulated.on(tick, _step)
-	Simulated.on(hurt, _hurt)
-	Simulated.command(taunt).with_sender()
-
-
+#@simulate
 func _step(_delta: float) -> void:
 	hp = maxi(hp, 0)
 	if hp == 0:
@@ -27,6 +22,7 @@ func mend() -> void:
 	heal()
 
 
+#@on(hurt)
 func _hurt(amount: int) -> void:
 	hp -= amount
 
@@ -35,5 +31,6 @@ func heal() -> void:
 	hp += 1
 
 
+#@command @sender
 func taunt(_sender: int, by: int) -> void:
 	hp += by

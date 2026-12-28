@@ -6,10 +6,7 @@ extends SimulatedVehicleBody3D
 var fastest := 0.0
 
 
-func _ready() -> void:
-	Simulated.on(tick, _drive)
-
-
+#@simulate
 func _drive(_delta: float) -> void:
 	car.throttle = Input.get_axis("ui_down", "ui_up")
 	car.steer = Input.get_axis("ui_right", "ui_left")

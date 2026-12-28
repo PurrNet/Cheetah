@@ -5,10 +5,7 @@ extends SimulatedIdentity
 
 
 
-func _ready() -> void:
-	Simulated.on(Simulated.player_joined, _on_joined)
-
-
+#@on(Simulated.player_joined)
 func _on_joined(player: int) -> void:
 	var body := preload("res://hide_arena.tscn").instantiate() as HideArena
 	var audience := Audience.only(player)

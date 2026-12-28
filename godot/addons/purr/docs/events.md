@@ -16,15 +16,12 @@ var hp := 3
 var home := Vector3.ZERO
 
 
-func _ready() -> void:
-	Simulated.on(spawned, _placed)
-	Simulated.on(hit, _hurt)                       # in the match: every machine agrees on the health
-
-
+#@on(spawned)
 func _placed() -> void:
 	home = position
 
 
+#@on(hit)   # in the match: every machine agrees on the health
 func _hurt(damage: int, _from: Vector3) -> void:
 	hp -= damage
 	if hp > 0:
@@ -42,10 +39,7 @@ extends SimulatedIdentity
 var reach := 1.0
 
 
-func _ready() -> void:
-	Simulated.on(tick, _prick)
-
-
+#@simulate
 func _prick(_delta: float) -> void:
 	for player: Player in Simulated.find_all(Player):
 		if player.position.distance_to(position) < reach:
@@ -57,13 +51,13 @@ func _prick(_delta: float) -> void:
 - **Heard at the end of the tick**, after every per-tick method ran, on every machine alike. What a handler changes is
   the match's, rolled back and checked as any field.
 
-A signal declared on a simulated script is one of the match's events. Connect its handlers at the very top of
-`_ready()`; the function takes the signal's values, each typed. Emit it on the node it's sent to:
+A signal declared on a simulated script is one of the match's events. Write `#@on(hit)` on the line above the function
+that handles it, which takes the signal's values, each typed. Emit it on the node it's sent to:
 `player.hit.emit(1, position)`.
 
 A signal of one name is one event of the match, so two unrelated scripts can't both have a signal of one name with
-different parameters: give them different names. A signal only another script emits gets
-`@warning_ignore("unused_signal")` above it, or Godot warns as the game plays.
+different parameters: give them different names. Godot warns of a signal that only other scripts emit, as most of these
+are, so the addon turns that warning off when it sets your project up (`debug/gdscript/warnings/unused_signal`).
 
 ## To the whole match
 
@@ -76,9 +70,7 @@ this machine's.
 ```gdscript
 extends SimulatedEvents
 
-@warning_ignore("unused_signal")
 signal round_over(number: int)
-@warning_ignore("unused_signal")
 signal match_restarted
 ```
 
@@ -90,11 +82,7 @@ var rounds := 0
 var time_left := 60.0
 
 
-func _ready() -> void:
-	Simulated.on(tick, _count)
-	Simulated.on(Events.round_over, _begin)
-
-
+#@simulate
 func _count(delta: float) -> void:
 	time_left -= delta
 	if time_left > 0.0:
@@ -103,12 +91,13 @@ func _count(delta: float) -> void:
 	Events.round_over.emit(rounds + 1)                # to the whole match
 
 
+#@on(Events.round_over)
 func _begin(number: int) -> void:
 	rounds = number
 ```
 
 A handler of `Simulated.player_joined`, `Simulated.player_left` or a whole match's signal isn't one node's: it runs
-once for every node of the script that connected it, and each time it reads and changes that node as the node's own
+once for every node of the script that has it, and each time it reads and changes that node as the node's own
 handlers do: its fields (its own and those it inherits), its place and turn, its body, its parent. It may also read
 and change other nodes, spawn nodes and give them owners, and free itself.
 
@@ -123,18 +112,15 @@ signal sent_home
 var home := Vector3.ZERO
 
 
-func _ready() -> void:
-	Simulated.on(Events.match_restarted, _on_match_restarted)
-	Simulated.on(sent_home, _on_sent_home)
-
-
 # For every ball. It may move itself here, but it waits first, so it tells itself
+#@on(Events.match_restarted)
 func _on_match_restarted() -> void:
 	await get_tree().create_timer(1.0).timeout
 	sent_home.emit()
 
 
 # One ball's own handler, a second later
+#@on(sent_home)
 func _on_sent_home() -> void:
 	position = home
 	Simulated.snap(self)
@@ -147,16 +133,15 @@ leaving, bodies touching.
 
 | Signal | When |
 |---|---|
-| `tick(delta)` | Every tick of the match |
 | `early_spawned` | The entity is made, before its first tick |
 | `spawned` | Then, once every `early_spawned` of what was made with it has run |
 | `destroyed` | The entity is destroyed |
-| `shown`, `hidden` | This machine starts showing it (made, or there as it joined) / stops without its destruction (a rollback took it back). `Simulated.local` and `Simulated.verified` only |
+| `shown`, `hidden` | This machine starts showing it (made, or there as it joined) / stops without its destruction (a rollback took it back). With `@local` only |
 | `Simulated.player_joined`, `Simulated.player_left` | A player (the handler's `int`) joined or left. A join's handler may take a second parameter, `rejoined: bool`: whether they [were here before](#a-player-who-comes-back) |
 | `body_entered`, `body_exited` | On an area: a body comes in or goes out (see [Physics](physics.md)) |
 
-`tick` and `early_spawned` are the match's alone: `Simulated.local` or `Simulated.verified` of them is refused
-(`PGD0097`), as is `Simulated.on` of `shown` or `hidden`.
+A tick has a mark of its own, `#@simulate`. `early_spawned` is the match's alone: `#@on(early_spawned) @local` is refused
+(`PGD0097`), as is `#@on(shown)` or `#@on(hidden)` with no `@local`.
 
 **A plain script**, such as a menu's, isn't simulated, so none of these reach it. `Session` tells it who joined and left:
 [Show who is in the match](network.md#show-who-is-in-the-match).
@@ -181,10 +166,7 @@ extends SimulatedIdentity
 var scores: Dictionary[int, int] = {}
 
 
-func _ready() -> void:
-	Simulated.on(Simulated.player_joined, _joined)
-
-
+#@on(Simulated.player_joined)
 func _joined(player: int, rejoined: bool) -> void:
 	if not rejoined:
 		scores[player] = 0                     # someone new
@@ -202,15 +184,15 @@ someone new, unless your game [checks who joins](who-joins.md): the same account
 
 ## On this machine
 
-The same event can start an effect on this machine: a function connected with `Simulated.local(<signal>, fn)` in `_ready` hears it as this machine predicted the tick,
-and a function connected with `Simulated.verified(<signal>, fn)` in `_ready` once the server confirmed it. A field that changes has handlers of its own. Both are in
+The same event can start an effect on this machine: a function with `#@on(<signal>) @local` above it hears it as this machine predicted the tick,
+and a function with `#@on(<signal>) @local @verified` above it once the server confirmed it. A field that changes has handlers of its own. Both are in
 [What only this machine shows](views.md), with its "Reacting when a field changes".
 
 | Handler | Runs | For |
 |---|---|---|
 | In the match | On every machine, in the match | Rules: health, score, spawning |
-| function connected with `Simulated.local(<signal>, fn)` in `_ready` | On this machine, at once | Effects that should feel instant |
-| function connected with `Simulated.verified(<signal>, fn)` in `_ready` | On this machine, once the server confirmed it | What must never be wrong: a "you won" screen, an achievement |
+| function with `#@on(<signal>) @local` above it | On this machine, at once | Effects that should feel instant |
+| function with `#@on(<signal>) @local @verified` above it | On this machine, once the server confirmed it | What must never be wrong: a "you won" screen, an achievement |
 
 A confirmed event can arrive without a predicted one. For example, your machine may predict
 that a remote musician pressed no keys, then hear the chord only when the server confirms the tick.
@@ -223,7 +205,7 @@ scripts run in. When the player comes back, the handlers hear what happened mean
 latest 1024 events are kept, and the browser's console says how many were lost. So keep what must be right after a break, such
 as the score or whose turn it is, in a field, and show it from there. Events are for what matters as it happens.
 
-A `static var` watched in the match with `Simulated.changed` is the whole match's: its function runs once for every
+A `static var` watched in the match with `#@on_changed(...)` is the whole match's: its function runs once for every
 node of the script, and may do what a handler of a whole match's signal does (To the whole match, above).
 
 Plain code, a HUD or a sound player, hears the match's events too, as predicted or once confirmed:

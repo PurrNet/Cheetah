@@ -12,10 +12,7 @@ var last := 9.0
 var none_before := true
 
 
-func _ready() -> void:
-	Simulated.on(tick, _step)
-
-
+#@simulate
 func _step(delta: float) -> void:
 	if get_last_slide_collision() != null and met == 0:
 		none_before = false

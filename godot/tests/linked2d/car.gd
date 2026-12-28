@@ -12,15 +12,12 @@ var loaded := 0
 var beginnings := 0
 
 
-func _ready() -> void:
-	Simulated.on(early_spawned, _begin)
-	Simulated.on(tick, _step)
-
-
+#@on(early_spawned)
 func _begin() -> void:
 	beginnings += 1
 
 
+#@simulate
 func _step(_delta: float) -> void:
 	ticks += 1
 	linear_velocity = Vector2(60, 0)

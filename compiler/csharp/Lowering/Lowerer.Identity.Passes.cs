@@ -46,7 +46,17 @@ namespace PurrNet.Cheetah.CSharp
 
         // The views an `[After]` or `[Before]` of view `m` names: `nameof(Show)` (or its text) of the class's own, or
         // another class's through nameof; `<T>` (or typeof(T)) every view of `T`'s. None for what names no view.
+        // With each, its overrides, which run in its place.
         List<IMethodSymbol> OrderedViews(IMethodSymbol m, AttributeData a, IReadOnlyCollection<IMethodSymbol> views)
+        {
+            var named = NamedViews(m, a, views);
+            if (Inherits)
+                named.AddRange(views.Where(v => v.IsOverride && !named.Contains(v, SymbolEqualityComparer.Default)
+                    && named.Any(n => Overridable(n) && Same(Slot(n), Slot(v)) && IsUnder(v.ContainingType, n.ContainingType))).ToList());
+            return named;
+        }
+
+        List<IMethodSymbol> NamedViews(IMethodSymbol m, AttributeData a, IReadOnlyCollection<IMethodSymbol> views)
         {
             var named = new List<IMethodSymbol>();
             INamedTypeSymbol of = a.AttributeClass.Arity == 1 ? a.AttributeClass.TypeArguments[0] as INamedTypeSymbol
@@ -69,7 +79,8 @@ namespace PurrNet.Cheetah.CSharp
                 if (named.Count > 0)
                     return named;
             }
-            named.AddRange(views.Where(v => Same(v.ContainingType, m.ContainingType) && v.Name == name));
+            for (var type = m.ContainingType; type != null && named.Count == 0; type = type.BaseType)
+                named.AddRange(views.Where(v => Same(v.ContainingType, type.OriginalDefinition) && v.Name == name));
             return named;
         }
 

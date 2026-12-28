@@ -5,10 +5,7 @@ extends SimulatedIdentity2D
 var ticks := 0
 
 
-func _ready() -> void:
-	Simulated.on(tick, _slide)
-
-
+#@simulate
 func _slide(_delta: float) -> void:
 	ticks += 1
 	if ticks == 30:

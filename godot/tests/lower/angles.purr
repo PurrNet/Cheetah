@@ -16,19 +16,19 @@ system Vane__step(mut Vane vane, mut Transform transform, Time time, mut World w
 {
     float delta = time.delta;
     transform.localRotation = quaternion.Euler(float3(0, delta, 0));
-    { mut var turned_17_7 = Godot.Euler(transform.localRotation); turned_17_7 += float3(delta, 0, 0); transform.localRotation = quaternion.Euler(turned_17_7); }
-    { mut var turned_18_2 = Godot.Euler(transform.localRotation); turned_18_2.y += delta * 2.0; transform.localRotation = quaternion.Euler(turned_18_2); }
+    { mut var turned_14_7 = Godot.Euler(transform.localRotation); turned_14_7 += float3(delta, 0, 0); transform.localRotation = quaternion.Euler(turned_14_7); }
+    { mut var turned_15_2 = Godot.Euler(transform.localRotation); turned_15_2.y += delta * 2.0; transform.localRotation = quaternion.Euler(turned_15_2); }
     transform.localRotation = quaternion.Euler((float3(0, 90, 0)) * 0.017453292519943295);
-    { mut var turned_20_2 = (Godot.Euler(transform.localRotation) * 57.29577951308232); turned_20_2.x = 45; transform.localRotation = quaternion.Euler((turned_20_2) * 0.017453292519943295); }
+    { mut var turned_17_2 = (Godot.Euler(transform.localRotation) * 57.29577951308232); turned_17_2.x = 45; transform.localRotation = quaternion.Euler((turned_17_2) * 0.017453292519943295); }
     transform.localRotation = Godot.TurnBack(world, this) * quaternion.Euler(vane.seen);
-    { mut var turned_22_2 = (Godot.Euler((Math.Inverse(Godot.TurnBack(world, this)) * transform.localRotation)) * 57.29577951308232); turned_22_2.z -= 1.0; transform.localRotation = Godot.TurnBack(world, this) * quaternion.Euler((turned_22_2) * 0.017453292519943295); }
+    { mut var turned_19_2 = (Godot.Euler((Math.Inverse(Godot.TurnBack(world, this)) * transform.localRotation)) * 57.29577951308232); turned_19_2.z -= 1.0; transform.localRotation = Godot.TurnBack(world, this) * quaternion.Euler((turned_19_2) * 0.017453292519943295); }
     vane.seen = Godot.Euler(transform.localRotation);
     vane.heading = Godot.Euler(transform.localRotation).y + (Godot.Euler(transform.localRotation) * 57.29577951308232).y + Godot.Euler((Math.Inverse(Godot.TurnBack(world, this)) * transform.localRotation)).y + (Godot.Euler((Math.Inverse(Godot.TurnBack(world, this)) * transform.localRotation)) * 57.29577951308232).y;
     if (world.Exists(vane.target))
     {
         Godot.SetRotationOf(world, vane.target, quaternion.Euler(Godot.Euler(transform.localRotation)));
-        { mut var turned_27_10 = Godot.Euler(Godot.RotationOf(world, vane.target)); turned_27_10.y -= delta; Godot.SetRotationOf(world, vane.target, quaternion.Euler(turned_27_10)); }
-        { mut var turned_28_10 = (Godot.Euler(Godot.RotationOf(world, vane.target)) * 57.29577951308232); turned_28_10 += float3(0, 1, 0); Godot.SetRotationOf(world, vane.target, quaternion.Euler((turned_28_10) * 0.017453292519943295)); }
+        { mut var turned_24_10 = Godot.Euler(Godot.RotationOf(world, vane.target)); turned_24_10.y -= delta; Godot.SetRotationOf(world, vane.target, quaternion.Euler(turned_24_10)); }
+        { mut var turned_25_10 = (Godot.Euler(Godot.RotationOf(world, vane.target)) * 57.29577951308232); turned_25_10 += float3(0, 1, 0); Godot.SetRotationOf(world, vane.target, quaternion.Euler((turned_25_10) * 0.017453292519943295)); }
         vane.heading = Godot.Euler(Godot.RotationOf(world, vane.target)).y + (Godot.Euler(Godot.RotationOf(world, vane.target)) * 57.29577951308232).x;
     }
 }

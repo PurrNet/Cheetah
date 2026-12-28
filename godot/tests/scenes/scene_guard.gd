@@ -7,10 +7,7 @@ var steps := 0
 var on_ground := false
 
 
-func _ready() -> void:
-	Simulated.on(tick, _step)
-
-
+#@simulate
 func _step(_delta: float) -> void:
 	steps += 1
 	var down := PhysicsRayQueryParameters3D.create(global_position, global_position + Vector3.DOWN * 2.0)

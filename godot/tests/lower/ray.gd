@@ -9,10 +9,7 @@ var seen: Node3D
 var blocked := false
 
 
-func _ready() -> void:
-	Simulated.on(tick, _step)
-
-
+#@simulate
 func _step(_delta: float) -> void:
 	var space := get_world_3d().direct_space_state
 	var down := space.intersect_ray(PhysicsRayQueryParameters3D.create(position, position + Vector3.DOWN * 10.0))

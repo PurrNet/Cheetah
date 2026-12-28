@@ -4,7 +4,7 @@
 ## the folder given, for purrc to check. Run by purr_godot_lower.
 extends SceneTree
 
-const TICKS := "\n\nfunc _ready() -> void:\n\tSimulated.on(tick, _run)\n\n\nfunc _run(_delta: float) -> void:\n"
+const TICKS := "\n\n#@simulate\nfunc _run(_delta: float) -> void:\n"
 
 var failed := 0
 var cases := 0
@@ -162,31 +162,31 @@ func _missing() -> void:
 	var s := _script("extends SimulatedRigidBody3D" + TICKS + "\t$Dor.disabled = true\n")
 	_case("a shape its scene doesn't have is said at its line, with those it has",
 		_lower(_root([_node(RigidBody3D.new(), "Crate", s, [_shape("Door", BoxShape3D.new())])]), [s]), [],
-		[":8 PGD0121 `$Dor` names no collision shape in res://arena.tscn from Crate. The scene's shapes are Crate/Door."])
+		[":5 PGD0121 `$Dor` names no collision shape in res://arena.tscn from Crate. The scene's shapes are Crate/Door."])
 
 
 func _misused() -> void:
 	var s := _script("extends SimulatedRigidBody3D\n\n@onready var door: CollisionShape3D = $Door" + TICKS + "\tdoor.rotation = Vector3.ZERO\n\tdoor.disabled = 3\n\tdoor.set_deferred(\"shape\", null)\n\tdoor.shape = null\n")
 	_case("what else a shape has isn't the match's", _lower(_root([_node(RigidBody3D.new(), "Crate", s, [_shape("Door", BoxShape3D.new())])]), [s]), [],
-		[":10 PGD0121 `rotation` of a collision shape", ":11 PGD0121 `disabled` is a bool. This is an int.", ":12 PGD0121 Simulated code sets only a shape's `disabled`", ":13 PGD0121 Simulated code can't give a collision shape another `shape`"])
+		[":7 PGD0121 `rotation` of a collision shape", ":8 PGD0121 `disabled` is a bool. This is an int.", ":9 PGD0121 Simulated code sets only a shape's `disabled`", ":10 PGD0121 Simulated code can't give a collision shape another `shape`"])
 
 
 func _in_a_view() -> void:
 	var s := _script("extends SimulatedRigidBody3D\n\n@onready var door: CollisionShape3D = $Door" + TICKS + "\tdoor.disabled = true\n\n\nfunc _process(_delta: float) -> void:\n\tdoor.disabled = false\n")
 	_case("this machine's code only reads it", _lower(_root([_node(RigidBody3D.new(), "Crate", s, [_shape("Door", BoxShape3D.new())])]), [s]), [],
-		[":14 PGD0099"])
+		[":11 PGD0099"])
 
 
 func _component() -> void:
 	var body := _script("extends SimulatedRigidBody3D" + TICKS + "\tapply_central_impulse(Vector3.UP)\n")
-	var s := _script("extends SimulatedComponent" + TICKS.replace("(tick", "(Simulated.tick") + "\t$\"../Door\".disabled = true\n")
+	var s := _script("extends SimulatedComponent" + TICKS + "\t$\"../Door\".disabled = true\n")
 	_case("a component names a shape of the body it's under", _lower(_root([_node(RigidBody3D.new(), "Crate", body,
 		[_shape("Door", BoxShape3D.new()), _node(Node.new(), "Part", s, [])])]), [body, s]), ["godot_shape_0 = body_0_shape_0"])
 
 
 func _system() -> void:
 	var crate := _script("class_name CaseDoor\nextends SimulatedRigidBody3D\n\n@onready var door: CollisionShape3D = $Door\nvar shut := false\n")
-	var s := _script("extends SimulatedSystem\n\nstatic func _ready() -> void:\n\tSimulated.on(Simulated.tick, _run)\n\n\nstatic func _run(_delta: float, crate: CaseDoor) -> void:\n\tcrate.door.disabled = not crate.shut\n")
+	var s := _script("extends SimulatedSystem\n\n#@simulate\nstatic func _run(_delta: float, crate: CaseDoor) -> void:\n\tcrate.door.disabled = not crate.shut\n")
 	_case("a system switches the shapes of the bodies it runs for", _lower(_root([_node(RigidBody3D.new(), "Crate", crate, [_shape("Door", BoxShape3D.new())])]), [crate, s]),
 		["Godot.DisableShape(world, "])
 
@@ -297,9 +297,9 @@ func _layers() -> void:
 
 
 func _early() -> void:
-	var s := _script("extends SimulatedRigidBody3D\n\nfunc _ready() -> void:\n\tSimulated.on(early_spawned, _made)\n\n\nfunc _made() -> void:\n\t$Door.disabled = true\n")
+	var s := _script("extends SimulatedRigidBody3D\n\n#@on(early_spawned)\nfunc _made() -> void:\n\t$Door.disabled = true\n")
 	_case("`early_spawned` has no shapes yet", _lower(_root([_node(RigidBody3D.new(), "Crate", s, [_shape("Door", BoxShape3D.new())])]), [s]), [],
-		[":8 PGD0121 The collision shapes code reaches are made after `early_spawned`"])
+		[":5 PGD0121 The collision shapes code reaches are made after `early_spawned`"])
 
 
 func _sizes() -> void:
@@ -327,7 +327,7 @@ func _sizes_refused() -> void:
 	var s := _script("extends SimulatedRigidBody3D\n\n@onready var ball: SphereShape3D = $Door.shape\n@export var loose: BoxShape3D" + TICKS +
 		"\tball.size = Vector3.ONE\n\t$Door.shape.margin = 0.1\n\t$Door.shape.size = 1.0\n\t$Door.shape.size.w = 1.0\n")
 	_case("what a Shape doesn't have is said", _lower(_root([_node(RigidBody3D.new(), "Crate", s, [_shape("Door", BoxShape3D.new())])]), [s]), [],
-		[":4 PGD0121 `loose` holds no node's Shape.", ":11 PGD0121 A SphereShape3D has no `size`.", ":12 PGD0121 `margin` of a Shape3D isn't part of the match", ":13 PGD0121 `size` is a Vector3. This is a float.", ":14 PGD0121 `size` is a Vector3, which has no `w`."])
+		[":4 PGD0121 `loose` holds no node's Shape.", ":8 PGD0121 A SphereShape3D has no `size`.", ":9 PGD0121 `margin` of a Shape3D isn't part of the match", ":10 PGD0121 `size` is a Vector3. This is a float.", ":11 PGD0121 `size` is a Vector3, which has no `w`."])
 
 
 func _sizes_shared() -> void:

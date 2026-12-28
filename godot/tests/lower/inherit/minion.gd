@@ -7,14 +7,11 @@ extends Enemy
 var lane := 1
 
 
-func _ready() -> void:
-	Simulated.on(early_spawned, _setup)
-
-
 func heal() -> void:
 	hp += 2
 
 
+#@on(early_spawned)
 func _setup() -> void:
 	for e: Enemy in Simulated.find_all(Boss):
 		lane = e.hp

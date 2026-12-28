@@ -2,10 +2,7 @@ class_name VaultRules
 extends SimulatedSystem
 
 
-static func _ready() -> void:
-	Simulated.on(func(v: Vault): return v.spawned, _hide)
-
-
+#@on(Vault.spawned)
 static func _hide(v: Vault) -> void:
 	var group := Visibility.create_group(Audience.only(v.owner_id))
 	var everyone := Visibility.create_group(Audience.all)

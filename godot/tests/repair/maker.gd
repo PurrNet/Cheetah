@@ -7,11 +7,7 @@ extends SimulatedIdentity
 var ticks := 0
 
 
-func _ready() -> void:
-	Simulated.on(tick, _step)
-	Simulated.command(clear).with_sender()
-
-
+#@simulate
 func _step(_delta: float) -> void:
 	ticks += 1
 	if ticks == 3:
@@ -20,6 +16,7 @@ func _step(_delta: float) -> void:
 		add_sibling(crate)
 
 
+#@command @sender
 func clear(_sender: int) -> void:
 	for tower: RepairTower in Simulated.find_all(RepairTower):
 		tower.queue_free()

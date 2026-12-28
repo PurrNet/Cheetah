@@ -7,10 +7,7 @@ var other: Lift
 var aim := Vector3.ZERO
 
 
-func _ready() -> void:
-	Simulated.on(tick, _step)
-
-
+#@simulate
 func _step(delta: float) -> void:
 	other.position.y = 1.0
 	other.global_position.x += aim.x * delta

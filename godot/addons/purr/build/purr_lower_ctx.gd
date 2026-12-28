@@ -2038,7 +2038,7 @@ func _spawn_call(s: Dictionary, pad: String, out: Array) -> bool:
 	return false
 
 
-# What a function of this node handles through `Simulated.on`, as the script names it: [what, the signal to emit or
+# What a function of this node handles in the match, as the script names it: [what, the signal to emit or
 # ""], [] for a function that handles nothing
 func _handled_by(fn: String) -> Array:
 	if info.is_empty():
@@ -3944,17 +3944,17 @@ func _called(e: Dictionary) -> Array:
 			err(e, "PGD0100", "`Match` has no function `%s`. Simulated code can call `Match.finish()`, and read `Match.time`, `delta_time` and `tick`." % callee.name)
 			return ["", ""]
 		if not e.args.is_empty():
-			err(e, "PGD0100", "`Match.finish()` takes no arguments. Keep what the match came to in static variables, and name them in `Simulated.match_result(...)`.")
+			err(e, "PGD0100", "`Match.finish()` takes no arguments. Keep what the match came to in static variables, with `#@match_result` above each.")
 			return ["", ""]
 		return ["Scene.Finish()", "void"]
 	if callee.k == "attr" and callee.obj.k == "name" and callee.obj.id == "Simulated":
 		if callee.name == "view" or callee.name == "view_verified":
 			return _view_call(e, callee.name == "view_verified")
 		if callee.name == lower.PRECISION:
-			err(e, "PGD0117", "`Simulated.precision(field, 0.001)` says how fine an input's TrackedTransform is sent, and goes in the `func _init() -> void:` of the script that extends SimulatedInput.")
+			err(e, "PGD0117", lower._goes_on_input(callee.name))
 			return ["", ""]
 		if lower.GUESS_MARKS.has(callee.name):
-			err(e, "PGD0117", lower._goes_in_init(callee.name) + ".")
+			err(e, "PGD0117", lower._goes_on_input(callee.name))
 			return ["", ""]
 		if callee.name == "snap":
 			if e.args.size() != 1:
@@ -3996,7 +3996,7 @@ func _called(e: Dictionary) -> Array:
 			err(e, "PGD0100", "`Simulated.snap` can't snap `%s`. Use `self`, another simulated node or a simulated field." % v[1])
 			return ["", ""]
 		if callee.name in PurrGDParser.REG_KINDS:
-			err(e, "PGD0097", "Move `Simulated.%s(...)` to the top of `_ready()`, outside any branch or loop." % callee.name)
+			err(e, "PGD0097", lower._misplaced_says({"kind": callee.name}))
 			return ["", ""]
 		if callee.name == "send_command":
 			err(e, "PGD0097", "Call `Simulated.send_command` from local code. Send a signal inside the match.")
@@ -4096,7 +4096,7 @@ func _called(e: Dictionary) -> Array:
 				return ["", ""]
 			return ["quaternion.Euler(%s)" % ev[0], "Quaternion"]
 	if callee.k == "attr" and callee.obj.k == "name" and callee.obj.id == "multiplayer" and callee.name == "get_remote_sender_id":
-		err(e, "PGD0069", "Register the command with `.with_sender()` and take its sender as an `int` parameter.")
+		err(e, "PGD0069", "Write `#@command @sender` above the command, whose first parameter is then who sent it: `func rename(sender: int, ...)`.")
 		return ["", ""]
 	if callee.k == "name" and callee.id == "str":
 		return _str_call(e)
@@ -4276,7 +4276,7 @@ func _called(e: Dictionary) -> Array:
 		var heard := _handled_by(name)
 		if not heard.is_empty():
 			var helper_name := name.trim_prefix("_")
-			err(e, "PGD0021", "`%s` handles %s (`Simulated.on`), so the match calls it, not code. %sove what it does into a helper function both call (`func %s() -> void:`)." % [
+			err(e, "PGD0021", "`%s` handles %s, so the match calls it, not code. %sove what it does into a helper function both call (`func %s() -> void:`)." % [
 				name, heard[0], "Emit the signal (`%s.emit(...)`), or m" % heard[1] if heard[1] != "" else "M", helper_name if helper_name != name else "do_" + name])
 			return ["", ""]
 		if name in ["get_node", "get_node_or_null"]:
@@ -4289,7 +4289,7 @@ func _called(e: Dictionary) -> Array:
 				err(e, "PGD0021", "`%s` starts with `_`, so it is this machine's, and simulated code can't call it. If it only shows things, write `Simulated.view(func(): %s(%s))`. If the match needs it, remove the leading `_` from its name and its calls." % [
 					name, name, "" if e.args.is_empty() else "..."], name)
 				return ["", ""]
-			extra_hint = " A callback registered with `Simulated.on` can start with `_`. Remove the leading `_` from an ordinary simulated helper's name and its calls."
+			extra_hint = " A function under `#@simulate` or `#@on(...)` can start with `_`. Remove the leading `_` from an ordinary simulated helper's name and its calls."
 		err(e, "PGD0021", "Cannot call `%s` in simulation. Move local work to a view or `_process`.%s" % [name, extra_hint], name)
 		return ["", ""]
 	var mutating_recv: bool = name in PurrLower.MUTATING_METHODS
@@ -5725,7 +5725,7 @@ func _view_call(e: Dictionary, verified: bool) -> Array:
 		var t: Dictionary = toks[i]
 		# A scene change in a view would change the scene on this machine alone
 		if t.k == "ident" and t.text in SCENE_CHANGES and i > 0 and toks[i - 1].text == ".":
-			err(t, "PGD0112", "`%s` in `Simulated.%s` would change the scene on this machine alone, and the match would go on in the old one. Change it outside the view, where the function `Simulated.on` runs changes it for the whole match." % [t.text, fn_label])
+			err(t, "PGD0112", "`%s` in `Simulated.%s` would change the scene on this machine alone, and the match would go on in the old one. Change it outside the view, where simulated code changes it for the whole match." % [t.text, fn_label])
 			return ["", ""]
 		# Reject nested Simulated.view / Simulated.view_verified
 		if t.k == "ident" and t.text == "Simulated" and i + 2 < n and toks[i + 1].text == "." \

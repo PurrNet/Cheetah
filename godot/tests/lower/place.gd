@@ -5,18 +5,15 @@ extends SimulatedIdentity
 
 var target: Seeker
 var gap := 0.0
+#@rotation
 var facing := Quaternion.IDENTITY
+#@position
 var nearest := Vector3.ZERO
+#@rotation
 static var heading := 0.0
 
 
-func _ready() -> void:
-	Simulated.rotation(facing)
-	Simulated.position(nearest)
-	Simulated.rotation(heading)
-	Simulated.on(tick, _step)
-
-
+#@simulate
 func _step(_delta: float) -> void:
 	if target != null:
 		gap = global_position.distance_to(target.global_position)

@@ -7,10 +7,7 @@ var seen := Vector2.ZERO
 var turned := 0.0
 
 
-func _ready() -> void:
-	Simulated.on(tick, _bend)
-
-
+#@simulate
 func _bend(_delta: float) -> void:
 	if limb != null:
 		limb.rotation += 0.5

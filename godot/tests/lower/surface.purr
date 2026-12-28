@@ -30,6 +30,28 @@ singleton HeroStatics
     List<float> samples;
 }
 
+event(EarlySpawned) Hero__setup(mut Hero hero)
+{
+    hero.score[1] = 10;
+    hero.opened[1] = true;
+}
+
+event(Spawned) Hero__begin(with Hero, mut HeroStatics heroStatics)
+{
+    heroStatics.collected += 1;
+}
+
+event(Destroyed) Hero__gone(with Hero, mut HeroStatics heroStatics)
+{
+    heroStatics.collected -= 1;
+}
+
+[Each]
+event(PlayerJoined e) Hero__joined(with Hero)
+{
+    this.Add(Owner { player = e.player });
+}
+
 [Tick(First)]
 system Hero__prep(with Hero, Time time, mut Time.Scale timeScale)
 {
@@ -96,28 +118,6 @@ system Hero__after_move(Hero hero)
     }
 }
 
-event(EarlySpawned) Hero__setup(mut Hero hero)
-{
-    hero.score[1] = 10;
-    hero.opened[1] = true;
-}
-
-event(Spawned) Hero__begin(with Hero, mut HeroStatics heroStatics)
-{
-    heroStatics.collected += 1;
-}
-
-event(Destroyed) Hero__gone(with Hero, mut HeroStatics heroStatics)
-{
-    heroStatics.collected -= 1;
-}
-
-[Each]
-event(PlayerJoined e) Hero__joined(with Hero)
-{
-    this.Add(Owner { player = e.player });
-}
-
 event(Godot.Signals.damaged e) Hero__hurt(mut Hero hero)
 {
     hero.hp -= e.amount;
@@ -125,10 +125,10 @@ event(Godot.Signals.damaged e) Hero__hurt(mut Hero hero)
     {
         hero.hp -= e.tags[0];
     }
-    Send(Godot.Views.V0 { self = this, line = 99, a0 = hero.hp, a1 = e.note });
+    Send(Godot.Views.V0 { self = this, line = 91, a0 = hero.hp, a1 = e.note });
     if (hero.hp <= 0)
     {
-        Send(Godot.Views.V1 { self = this, line = 105 });
+        Send(Godot.Views.V1 { self = this, line = 97 });
     }
 }
 

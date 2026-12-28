@@ -32,8 +32,8 @@ system Pusher3__step(Pusher3 pusher3, mut Transform transform, Time time, mut Wo
     world.Edit<Transform>(pusher3.o3, edited) { edited.localScale += float3(1, 1, 1) * delta; }
     world.Edit<Godot.Character3D>(pusher3.b3, edited) { edited.velocity.y += 1.0; }
     world.Edit<Godot.Character3D>(pusher3.b3, edited) { edited.velocity = float3(0, 0, 0); }
-    { mut var placed_21_18 = transform.position; placed_21_18.z -= 1.0; transform.position = placed_21_18; }
-    { mut var placed_22_18 = transform.position; placed_22_18.x = 2.0; transform.position = placed_22_18; }
+    { mut var placed_18_18 = transform.position; placed_18_18.z -= 1.0; transform.position = placed_18_18; }
+    { mut var placed_19_18 = transform.position; placed_19_18.x = 2.0; transform.position = placed_19_18; }
     transform.localPosition.y += 1.0;
     transform.localPosition += c + world.Get<Godot.Character3D>(pusher3.b3).velocity;
 }

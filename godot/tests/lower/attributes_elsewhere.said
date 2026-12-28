@@ -1,0 +1,2 @@
+hud.gd:6:2 `#@on` does nothing here: hud.gd isn't simulated. To hear a signal in this script, connect it in code: `Simulated.local(node.damaged, _flash)`.
+events.gd:3:2 `#@on` does nothing here: events.gd isn't simulated (it extends SimulatedEvents, which only has signals). To hear a signal in this script, connect it in code: `Simulated.local(round_over, _over)`.

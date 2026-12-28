@@ -57,13 +57,13 @@ func _shown() -> _Shown:
 
 
 # Whether the match has this animator, so that a change by this machine's code is left undone, and said
-func _kept(change: String, instead := "Change it in simulated code (a function given to Simulated.on or "
-		+ "Simulated.command), and send a command to ask for it from here.") -> bool:
+func _kept(change: String, instead := "Change it in simulated code (a function with #@simulate, #@on(...) or "
+		+ "#@command above it), and send a command to ask for it from here.") -> bool:
 	var shown := _shown()
 	return shown != null and shown.kept(self, change, instead)
 
 
-const OWN_IK := "Set it every tick in simulated code (a function given to Simulated.on(tick, ...)). For IK that only this machine shows, " \
+const OWN_IK := "Set it every tick in simulated code (a function with #@simulate above it). For IK that only this machine shows, " \
 	+ "add a skeleton modifier, like LookAtModifier3D, under the Skeleton3D."
 
 

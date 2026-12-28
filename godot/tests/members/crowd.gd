@@ -10,13 +10,8 @@ var made := 0
 var churning := false
 
 
-func _ready() -> void:
-	Simulated.on(tick, _step)
-	Simulated.command(fill).with_sender()
-	Simulated.command(order).with_sender()
-
-
 # `count` more members, a hundred a row, or as many viewers or keepers
+#@command @sender
 func fill(_sender: int, count: int, viewers: bool, keepers: bool) -> void:
 	for i in range(count):
 		if viewers:
@@ -45,6 +40,7 @@ func add() -> void:
 
 # One in `walk` of them walks (0: none), one in `shout` sends an event a tick and one in `beat` changes a field whose
 # change it hears. `churn`: one comes and one goes a tick
+#@command @sender
 func order(_sender: int, walk: int, shout: int, beat: int, churn: bool) -> void:
 	churning = churn
 	for member: Member in Simulated.find_all(Member):
@@ -53,6 +49,7 @@ func order(_sender: int, walk: int, shout: int, beat: int, churn: bool) -> void:
 		member.beating = beat > 0 and member.number % beat == 0
 
 
+#@simulate
 func _step(_delta: float) -> void:
 	if not churning:
 		return

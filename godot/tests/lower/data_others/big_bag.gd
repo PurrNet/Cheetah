@@ -1,8 +1,7 @@
 class_name BigBag
 extends BaseBag
 var last: Item
-func _ready() -> void:
-	Simulated.on(tick, _step)
+#@simulate
 func _step(_delta: float) -> void:
 	add(3)
 	items[0].tag("old")
