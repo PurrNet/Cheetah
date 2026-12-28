@@ -424,6 +424,8 @@ namespace PurrNet.Cheetah.CSharp
                 }
                 payload.Add(PassedAttributes(p) + TypeOf(p, p.Type, syntax) + " " + p.Name + DefaultArgument(p));
             }
+            if (ComponentSent(handed))
+                return;
             var bindings = Bindings(method, handed, "command");
             if (bindings == null)
                 return;
@@ -434,6 +436,24 @@ namespace PurrNet.Cheetah.CSharp
                 identityNames.Add(PurrName(method));
             Line(0, "command(" + string.Join(", ", payload) + ") " + PurrName(method) + "(" + string.Join(", ", bindings) + ")");
             Body(syntax, 0);
+        }
+
+        // `Change(Hero to, ref Hero hero)`: each parameter of a component's type is the entity's own, so the one that isn't
+        // `ref` was meant to be what the player sends
+        bool ComponentSent(List<IParameterSymbol> handed)
+        {
+            bool found = false;
+            foreach (var same in handed.Where(p => IsMarked(p.Type) && !IsIdentity(p.Type) && !Has(p, "Sender")).GroupBy(p => p.Type, SymbolEqualityComparer.Default).Where(g => g.Count() > 1))
+            {
+                var kept = same.FirstOrDefault(p => p.RefKind != RefKind.None) ?? same.First();
+                string type = kept.Type.Name;
+                foreach (var p in same.Where(p => !Same(p, kept)))
+                {
+                    found = true;
+                    Report(p.DeclaringSyntaxReferences[0].GetSyntax(), "PCS0040", $"`{p.Name}` can't be sent, because `{type}` is a {Kind(kept.Type)}: a command gets its own `{type}` from the match, as `{kept.Name}`. Send a struct of your own with the fields to change: `public struct {type}Change {{ ... }}` and `{type}Change {p.Name}`.");
+                }
+            }
+            return found;
         }
 
         readonly Dictionary<string, IMethodSymbol> commandNames = new Dictionary<string, IMethodSymbol>(StringComparer.Ordinal);

@@ -14,7 +14,7 @@
 //
 // CTest runs it as purr_web_packages (compiler/cli/CMakeLists.txt) when the configure names an installation with the
 // web platform in it (PURR_TEST_INSTALLATION), and a browser. It needs
-// web/'s packages installed: `npm ci` in web/.
+// web/'s packages installed: `npm ci` in web/ and in web/tests/oldest/.
 import { existsSync, mkdirSync, rmSync } from 'node:fs';
 import { availableParallelism } from 'node:os';
 import { basename, join, resolve } from 'node:path';
@@ -38,6 +38,10 @@ if (!purr || !existsSync(purr)) {
 }
 if (!existsSync(join(web, 'node_modules', 'typescript')) || !existsSync(join(web, 'node_modules', 'three'))) {
     console.log("SKIPPED: web/'s packages aren't installed: run `npm ci` in web/ once, then the test again");
+    process.exit(0);
+}
+if (!existsSync(join(web, 'tests', 'oldest', 'node_modules', 'three'))) {
+    console.log("SKIPPED: web/tests/oldest's packages aren't installed: run `npm ci --prefix web/tests/oldest` once, then the test again");
     process.exit(0);
 }
 process.env.PURR_HIDDEN = '1';
@@ -69,12 +73,15 @@ if (browser) for (const [version, page] of [['', 'instances_draw'], [' of the ol
 }
 run("models that are Phaser's game objects (tests/phaser.mjs)", process.execPath, [join(web, 'tests', 'phaser.mjs')]);
 run('a kind of entity drawn by one Babylon.js mesh (tests/instances_babylon.mjs)', process.execPath, [join(web, 'tests', 'instances_babylon.mjs')]);
-if (browser) run("...and drawn by Babylon.js's engines (tests/instances_draw_babylon.js)", process.execPath, [
-    join(repository, 'cmake', 'run_web_served_test.mjs'), browser, join(web, 'tests', 'instances_draw_babylon.html'), join(web, 'tests', '.out', 'instances-babylon'),
-    '--routes', join(web, 'tests', 'routes.mjs'), '--seconds', '60',
-]);
+if (browser) for (const [version, page] of [['', 'instances_draw_babylon'], [' of the oldest version', 'instances_draw_babylon_oldest']]) {
+    run(`...and drawn by Babylon.js's engines${version} (tests/${page}.html)`, process.execPath, [
+        join(repository, 'cmake', 'run_web_served_test.mjs'), browser, join(web, 'tests', `${page}.html`), join(web, 'tests', '.out', page),
+        '--routes', join(web, 'tests', 'routes.mjs'), '--seconds', '60',
+    ]);
+}
 run('a match shown by React components (tests/r3f.mjs)', process.execPath, [join(web, 'tests', 'r3f.mjs')]);
 run("models that are Babylon.js's nodes (tests/babylon.mjs)", process.execPath, [join(web, 'tests', 'babylon.mjs')]);
+run('the oldest version of each renderer (tests/oldest.mjs)', process.execPath, [join(web, 'tests', 'oldest.mjs')]);
 run('taps shorter than a frame (tests/input.mjs)', process.execPath, [join(web, 'tests', 'input.mjs')]);
 run("purr-relay's copy of the relay (tests/relay_copy.mjs)", process.execPath, [join(web, 'tests', 'relay_copy.mjs')]);
 run('time travel & inspect (tests/time_travel.mjs)', process.execPath, [join(web, 'tests', 'time_travel.mjs')]);
@@ -113,6 +120,9 @@ run("npm create purr's project, built with @purrnet/vite (tests/app.mjs)", proce
 ]);
 run("npm create purr's projects drawn with other renderers (tests/app_renderers.mjs)", process.execPath, [
     join(web, 'tests', 'app_renderers.mjs'), '--purr', resolve(purr), '--browser', browser,
+]);
+run("...and with the oldest version of each (tests/app_renderers.mjs --oldest)", process.execPath, [
+    join(web, 'tests', 'app_renderers.mjs'), '--purr', resolve(purr), '--browser', browser, '--oldest',
 ]);
 run("the developer pages' whole games, made from what the pages show (tests/docs_game.mjs)", process.execPath, [
     join(web, 'tests', 'docs_game.mjs'), '--purr', resolve(purr), '--browser', browser,

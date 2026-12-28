@@ -1,0 +1,29 @@
+using Godot;
+using PurrNet.Cheetah;
+
+public partial class Planter : SimulatedCharacterBody3D
+{
+    [Export] public Node3D Sole;
+    public int Walked;
+    public Vector3 Planted = new Vector3(-10f, 0.3f, 10.1f);
+    public Vector3 Felt;
+
+    [Simulate]
+    void Plant(PurrAnimator anim)
+    {
+        Walked++;
+        Velocity = Walked <= 60 ? new Vector3(0.3f, 0f, 0f) : Vector3.Zero;
+        MoveAndSlide();
+        anim.SetIKPosition("foot.L", Planted);
+        anim.SetIKPositionWeight("foot.L", 1f);
+        anim.SetLookAtHead("skull");
+        anim.SetLookAtPosition(GlobalPosition + new Vector3(5f, 1.7f, 0f));
+        anim.SetLookAtWeight(1f);
+    }
+
+    [Simulate, After(nameof(Plant))]
+    void Feel()
+    {
+        if (Sole != null) Felt = Sole.GlobalPosition;
+    }
+}

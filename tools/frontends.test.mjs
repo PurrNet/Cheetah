@@ -280,6 +280,12 @@ test("tools/release.mjs stamps all registry versionFiles, purr.json, and nativeL
     }
 });
 
+test("purr.gdextension names the libraries of Android and iOS lib*, as Godot's exports for them take", () => {
+    const listed = [...readFileSync(join(ROOT, "godot/addons/purr/purr.gdextension"), "utf8").matchAll(/^(android|ios)[\w.]*\s*=\s*"([^"]+)"/gm)];
+    assert.deepEqual([...new Set(listed.map(([, system]) => system))].sort(), ["android", "ios"]);
+    for (const [line, , path] of listed) assert.match(path, /\/lib[^/]+$/, line);
+});
+
 // A zip of empty files with these names, as cmake -E tar writes one: each file's local header, then the central
 // directory and its end record (which is all tools/release.mjs reads)
 function zipOf(names) {
@@ -384,7 +390,12 @@ test("tools/release.mjs --targets and .github/validate-plan.mjs read from regist
     assert.match(planRun.stdout, /^unreal_linux=no$/m);
     assert.match(planRun.stdout, /^web_packages=yes$/m);
     const plan = Object.fromEntries(planRun.stdout.trim().split(/\r?\n/).map((line) => [line.slice(0, line.indexOf("=")), line.slice(line.indexOf("=") + 1)]));
-    assert.deepEqual(JSON.parse(plan.frontends).include.map((m) => m.part + (m.shard ?? "")), ["conformance", "godot1", "godot2", "godot3", "unreal1", "unreal2", "unreal3"]);
+    const machines = JSON.parse(plan.frontends).include;
+    assert.deepEqual(machines.map((m) => m.part + (m.part === "godot" ? ` ${m.godot} ` : "") + (m.shard ?? "")), ["conformance", "godot 4.7.2 1", "godot 4.7.2 2", "godot 4.7.2 3",
+        "godot 4.5.2 1", "godot 4.5.2 2", "godot 4.8 1", "godot 4.8 2", "unreal1", "unreal2", "unreal3"]);
+    // The oldest Godot that Validate runs is the one the addon says it needs
+    const oldest = readFileSync(join(ROOT, "godot/addons/purr/purr.gdextension"), "utf8").match(/compatibility_minimum = "([\d.]+)"/)[1];
+    assert.ok(machines.some((m) => m.godot?.startsWith(`${oldest}.`)), `Validate has no machine with Godot ${oldest}`);
     assert.deepEqual(JSON.parse(plan.unity).include.filter((m) => m.project === "Identities" && m.editor === plan.editor).map((m) => m.part), ["1/2", "2/2"]);
 
     // game-ci has images of Unity's releases alone: a beta runs in a release's

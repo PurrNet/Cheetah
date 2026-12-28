@@ -54,6 +54,7 @@ typedef struct type {
     const struct type *item; // A list's, a set's, a map's values'
     const struct type *key;  // A map's
     str name;                // As written, for K_BAD's message. K_STRING's is a text's, or FName
+    bool plain;              // A pointer to an Actor of a class that isn't simulated: AActor*, ATargetPoint* (plain.inc)
 } type;
 
 extern const type cpp_name_key; // An FName as a map's key or a set's item, in small letters (texts.inc)
@@ -241,7 +242,7 @@ typedef struct field {
     const tok *replicated; // Its UPROPERTY's Replicated or ReplicatedUsing, NULL for neither
     const char *purr; // Its name in the Purr, of one of decl.purr's, NULL for its own
     bool timed;       // An FTimerHandle the match's code names: one it doesn't is this machine's own
-    bool asked;       // A collision component's the match's code names: one it doesn't is this machine's own (colliders.inc)
+    bool asked;       // A collision component's, or a plain Actor's (type.plain), the match's code names: one it doesn't is this machine's own (colliders.inc, plain.inc)
     bool any_timer;   // An FTimerHandle that may name a timer that isn't its own entity's (timers.inc)
 } field;
 

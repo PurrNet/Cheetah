@@ -26,6 +26,10 @@
 #   purr_godot_menu_scene, purr_godot_csharp_menu_scene: a game that opens in a menu, with the scripts of docs/pages/scenes.md:
 #     the menu over the level, a lobby whose command opens the level, and a menu whose plain script opens it, which the
 #     build and the running game say (menu_scene.mjs)
+#   purr_godot_resume, purr_godot_csharp_resume: Play stopped and pressed again in a real editor goes on with its match, or
+#     starts over and says why (resume.mjs)
+#   purr_godot_port: "Make Simulated" over a game written the ordinary way: what it changes, what it lists as left, and the
+#     same keys ending the same way before and after (port.mjs)
 #   purr_godot_docs_shooter: the shooter of docs/pages/shooter.md, imported, built, tested and played by the commands of
 #     docs/pages/testing.md three times over, each process ending with 0 (docs_shooter.mjs)
 #   purr_godot_shove: a whole game written from the addon's pages (shove/), made in an empty project from the install on
@@ -92,8 +96,8 @@
 #     travel driven from GDScript (export_web.mjs), where the configure names the templates
 #   purr_godot_panel: the editor with no window: a script with a problem saved, its row in the Cheetah panel
 #     double-clicked, the script opened at the line
-set(PURR_GODOT "" CACHE FILEPATH "A Godot 4.4 or later, by its console executable, that the Godot addon's tests run in")
-set(PURR_GODOT_DOTNET "" CACHE FILEPATH "A Godot 4.4+ .NET (Mono) console executable for live Godot C# addon tests (auto-detected when PURR_GODOT has GodotSharp beside it)")
+set(PURR_GODOT "" CACHE FILEPATH "A Godot 4.5 or later, by its console executable, that the Godot addon's tests run in")
+set(PURR_GODOT_DOTNET "" CACHE FILEPATH "A Godot 4.5+ .NET (Mono) console executable for live Godot C# addon tests (auto-detected when PURR_GODOT has GodotSharp beside it)")
 set(PURR_GODOT_TEMPLATES "" CACHE PATH "The export templates of PURR_GODOT's version, unpacked, that the exported players' test exports with")
 if(PURR_GODOT AND NOT PURR_GODOT_DOTNET)
     get_filename_component(_purr_godot_dir "${PURR_GODOT}" DIRECTORY)
@@ -199,6 +203,16 @@ if(PURR_TEST_INSTALLATION)
                 --addon "${CMAKE_BINARY_DIR}/godot/addons/purr" --purr "${PURR_TEST_INSTALLATION}/bin/purr${CMAKE_EXECUTABLE_SUFFIX}"
                 --work "${CMAKE_CURRENT_BINARY_DIR}/menu_scene")
         set_tests_properties(purr_godot_menu_scene PROPERTIES TIMEOUT 600 LABELS godot)
+        add_test(NAME purr_godot_resume
+            COMMAND "${PURR_NODE}" "${CMAKE_CURRENT_SOURCE_DIR}/resume.mjs" --godot "${PURR_GODOT}"
+                --addon "${CMAKE_BINARY_DIR}/godot/addons/purr" --purr "${PURR_TEST_INSTALLATION}/bin/purr${CMAKE_EXECUTABLE_SUFFIX}"
+                --work "${CMAKE_CURRENT_BINARY_DIR}/resume")
+        set_tests_properties(purr_godot_resume PROPERTIES TIMEOUT 900 LABELS godot)
+        add_test(NAME purr_godot_port
+            COMMAND "${PURR_NODE}" "${CMAKE_CURRENT_SOURCE_DIR}/port.mjs" --godot "${PURR_GODOT}"
+                --addon "${CMAKE_BINARY_DIR}/godot/addons/purr" --purr "${PURR_TEST_INSTALLATION}/bin/purr${CMAKE_EXECUTABLE_SUFFIX}"
+                --work "${CMAKE_CURRENT_BINARY_DIR}/port")
+        set_tests_properties(purr_godot_port PROPERTIES TIMEOUT 600 LABELS godot)
         add_test(NAME purr_godot_docs_shooter
             COMMAND "${PURR_NODE}" "${CMAKE_CURRENT_SOURCE_DIR}/docs_shooter.mjs" --godot "${PURR_GODOT}"
                 --addon "${CMAKE_BINARY_DIR}/godot/addons/purr" --purr "${PURR_TEST_INSTALLATION}/bin/purr${CMAKE_EXECUTABLE_SUFFIX}"
@@ -338,6 +352,11 @@ if(PURR_GODOT_DOTNET AND PURR_TEST_INSTALLATION)
                 --addon "${CMAKE_BINARY_DIR}/godot/addons/purr" --purr "${PURR_TEST_INSTALLATION}/bin/purr${CMAKE_EXECUTABLE_SUFFIX}"
                 --work "${CMAKE_CURRENT_BINARY_DIR}/menu_scene_csharp")
         set_tests_properties(purr_godot_csharp_menu_scene PROPERTIES TIMEOUT 600 LABELS "godot;godot-csharp")
+        add_test(NAME purr_godot_csharp_resume
+            COMMAND "${PURR_NODE}" "${CMAKE_CURRENT_SOURCE_DIR}/resume.mjs" --csharp --godot "${PURR_GODOT_DOTNET}"
+                --addon "${CMAKE_BINARY_DIR}/godot/addons/purr" --purr "${PURR_TEST_INSTALLATION}/bin/purr${CMAKE_EXECUTABLE_SUFFIX}"
+                --work "${CMAKE_CURRENT_BINARY_DIR}/resume_csharp")
+        set_tests_properties(purr_godot_csharp_resume PROPERTIES TIMEOUT 900 LABELS "godot;godot-csharp")
     endif()
     add_test(NAME purr_godot_csharp_animator
         COMMAND ${purr_godot_csharp_run} -DMODE=animator_csharp

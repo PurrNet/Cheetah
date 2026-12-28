@@ -1,0 +1,4 @@
+# The place each copy came from, as C# writes to it (Lost.cs), and never purrc's own `out mut var`
+PCS0401 copy's `Taken`. Write it back after: `world.Set(row.entity, hero);`
+PCS0401 copy's `Slots`. Write it back after: `bags.ByPlayer[1] = bag;`
+PCS0401 Store `bag` where it belongs after the change.

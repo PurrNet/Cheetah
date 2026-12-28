@@ -1,0 +1,43 @@
+[gd_scene load_steps=9 format=3]
+
+[ext_resource type="Script" path="res://player.gd" id="1"]
+[ext_resource type="Script" path="res://coin.gd" id="2"]
+[ext_resource type="Script" path="res://hud.gd" id="3"]
+[ext_resource type="PackedScene" path="res://shot.tscn" id="4"]
+[sub_resource type="CapsuleShape3D" id="body"]
+[sub_resource type="SphereShape3D" id="coin"]
+[sub_resource type="BoxShape3D" id="floor"]
+size = Vector3(40, 1, 40)
+
+[node name="Main" type="Node3D"]
+
+[node name="Floor" type="StaticBody3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.5, 0)
+
+[node name="Shape" type="CollisionShape3D" parent="Floor"]
+shape = SubResource("floor")
+
+[node name="Player" type="CharacterBody3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.1, 0)
+script = ExtResource("1")
+speed = 6.0
+shot_scene = ExtResource("4")
+
+[node name="Shape" type="CollisionShape3D" parent="Player"]
+shape = SubResource("body")
+
+[node name="Label3D" type="Label3D" parent="Player"]
+
+[node name="Coin" type="Area3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 4, 1, 0)
+script = ExtResource("2")
+worth = 7
+
+[node name="Shape" type="CollisionShape3D" parent="Coin"]
+shape = SubResource("coin")
+
+[node name="Hud" type="CanvasLayer" parent="." node_paths=PackedStringArray("player")]
+script = ExtResource("3")
+player = NodePath("../Player")
+
+[node name="Coins" type="Label" parent="Hud"]

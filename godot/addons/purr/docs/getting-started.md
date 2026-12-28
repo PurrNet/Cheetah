@@ -5,7 +5,7 @@
 A cube for each player, moved with the arrow keys, played by two people. It takes two scripts and about ten minutes.
 Every page is listed in [index.md](index.md).
 
-You need Godot 4.4 or newer. This guide uses GDScript. For .NET, open
+You need Godot 4.5 or newer. This guide uses GDScript. For .NET, open
 [C# setup](https://github.com/PurrNet/Cheetah-Godot/blob/main/addons/purr/csharp/docs/getting-started.md)
 and [C# tests](https://github.com/PurrNet/Cheetah-Godot/blob/main/addons/purr/csharp/docs/testing.md).
 
@@ -202,6 +202,7 @@ without one work only while you play from the editor. [Where a match is played](
 
 ## Next steps
 
+- [Making your scripts simulated](porting.md): bring a game you already have.
 - [Simulated scripts](scripts.md): what a simulated script may hold and do.
 - [Physics](physics.md) and [2D physics](physics2d.md): bodies that fall and collide.
 - [A whole small game](shooter.md): players, shots, hits, a score, a HUD and effects.

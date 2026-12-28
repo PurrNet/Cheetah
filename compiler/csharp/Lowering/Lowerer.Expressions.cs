@@ -403,7 +403,7 @@ namespace PurrNet.Cheetah.CSharp
                     return "_";
                 case DeclarationExpressionSyntax d when d.Designation is SingleVariableDesignationSyntax single:
                     // `out int count` that the code changes after is `out mut`: Purr's `out var` is read-only, as a `var` is.
-                    // A list it changes is another thing (Lowerer.Collections.Slots.cs)
+                    // A list, or one in a struct, is another thing (Lowerer.Collections.Slots.cs)
                     return (d.Parent is ArgumentSyntax given && given.RefKindKeyword.IsKind(SyntaxKind.OutKeyword) && model.GetDeclaredSymbol(single) is ILocalSymbol declared
                             && OutMut(declared) ? "mut " : "")
                         + (d.Type.IsVar ? "var" : TypeOf(model.GetDeclaredSymbol(single), model.GetTypeInfo(d.Type).Type, d)) + " " + single.Identifier.ValueText;

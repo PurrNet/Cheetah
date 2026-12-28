@@ -164,7 +164,7 @@ func _initialize() -> void:
 	# A 2D blend space, by its triangles
 	var space := AnimationNodeBlendSpace2D.new()
 	for p in [Vector2(0, 0), Vector2(1, 0), Vector2(0, 2)]:
-		space.add_blend_point(plays("walk"), p, -1, "at %s" % p)
+		space.callv("add_blend_point", [plays("walk"), p, -1] + (["at %s" % p] if Engine.get_version_info().hex >= 0x040700 else []))   # A name, from 4.7 on
 	guard = object({"Move": space}, {"walk": animation(1.0)}, {"blend_parameters": {"Move": "x,y"}})
 	d = PurrBuildAnimator.describe(guard)
 	check(d.faults.is_empty(), "a 2D blend space is taken: %s" % str(d.faults))
@@ -215,6 +215,28 @@ func _initialize() -> void:
 	var walks := PurrBuildAnimator.component_expr(PurrBuildAnimator.describe(guard))
 	check("applyRootMotion = true" in walks and "Animator.RootMotionWalks { slopeLimit = 30" in walks and "radius = 0.5" in walks and "height = 2" in walks and "offset = float3(0" in walks,
 		"a character's root motion walks it: " + walks)
+	guard.free()
+
+	# Where the skeleton is under the object, which IK's places are put in the bones' space by, and a humanoid's bones by
+	# Godot's names for them, facing where its left and its right say
+	guard = object({"Walk": plays("walk")}, {"walk": animation(1.0)})
+	d = PurrBuildAnimator.describe(guard)
+	check(not d.controller.has("rigPosition") and not d.controller.has("human") and not d.controller.has("forward"), "a skeleton at the object, of no humanoid: %s" % [d.controller.keys()])
+	var rig := guard.get_child(0) as Skeleton3D
+	rig.transform = Transform3D(Basis(Vector3.UP, PI / 2).scaled(Vector3.ONE * 0.5), Vector3(0, 5, 0))
+	for side: Array in [["LeftUpperArm", Vector3(0, 0, 1)], ["RightUpperArm", Vector3(0, 0, -1)], ["RightHand", Vector3(0, 0, -2)]]:
+		rig.set_bone_rest(rig.add_bone(side[0]), Transform3D(Basis.IDENTITY, side[1]))
+	d = PurrBuildAnimator.describe(guard)
+	check(d.controller.rigPosition == [0.0, 5.0, 0.0] and absf(d.controller.rigRotation[1] - sqrt(0.5)) < 0.00001 and absf(d.controller.rigScale[0] - 0.5) < 0.00001,
+		"where the skeleton is: %s %s %s" % [d.controller.rigPosition, d.controller.rigRotation, d.controller.rigScale])
+	check(d.controller.human.size() == 55 and d.controller.human[13] == 1 and d.controller.human[14] == 2 and d.controller.human[18] == 3 and d.controller.human[10] == -1,
+		"a humanoid's arms and hand, and no head: %s" % [d.controller.human])
+	check(Vector3(d.controller.forward[0], d.controller.forward[1], d.controller.forward[2]).is_equal_approx(Vector3(-1, 0, 0)), "it faces -x: %s" % [d.controller.forward])
+	got = baked(d)
+	check(got[0] == 0 and "rigged = true" in got[1] and "rigPosition = float3(0, 5, 0)" in got[1] and "forward = float3(-1, 0, 0)" in got[1], "purr takes all of it: " + got[1])
+	# A bone the skeleton hasn't, at the script's line
+	got = baked(d, [use.merged({"kind": "bone", "name": "RihgtHand", "type": ""}, true)])
+	check(got[0] != 0 and "guard.gd:3:5" in got[1] and "RihgtHand" in got[1] and "skeleton" in got[1], "a bone's name misspelled: " + got[1])
 	guard.free()
 
 	# With no PurrAnimator the tree is this machine's own

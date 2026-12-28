@@ -8021,8 +8021,85 @@ func _animator_transition_method(e: Dictionary, tr: String, name: String) -> Arr
 	return ["", ""]
 
 
+# The match's IK goals, by their name: [the package's setter, what the second argument is ("place" and "turn" in the
+# world, "weight")]. The first is the bone at the end of the limb, by its name
+const IK_GOALS := {"set_ik_position": ["SetIKPosition", "place"], "set_ik_position_weight": ["SetIKPositionWeight", "weight"],
+	"set_ik_rotation": ["SetIKRotation", "turn"], "set_ik_rotation_weight": ["SetIKRotationWeight", "weight"],
+	"set_ik_hint_position": ["SetIKHintPosition", "place"], "set_ik_hint_position_weight": ["SetIKHintPositionWeight", "weight"]}
+const LOOKS := ["set_look_at_position", "set_look_at_weight", "set_look_at_head"]
+
+
+func _animator_ik(e: Dictionary, a: String, name: String, sys_pid: String) -> Array:
+	var n: int = e.args.size()
+	if lower.flat or str(info.get("base", "")).ends_with("2D"):
+		err(e, "PGD0022", "`PurrAnimator.%s` is for 3D. In 2D, turn the bone's own node in simulated code." % name)
+		return ["", ""]
+	if sys_pid != "" and name in ["set_ik_position", "set_ik_rotation", "set_ik_hint_position", "set_look_at_position"]:
+		err(e, "PGD0022", "A `SimulatedSystem` can't call `PurrAnimator.%s`. Call it in the script of the node the PurrAnimator is under." % name)
+		return ["", ""]
+	_mark_animator(sys_pid, true)
+	needs.time = true
+	if name == "set_look_at_weight":
+		if n < 1 or n > 5:
+			err(e, "PGD0022", "`PurrAnimator.set_look_at_weight` takes `(weight[, body_weight[, head_weight[, eyes_weight[, clamp_weight]]]])`.")
+			return ["", ""]
+		var weights := PackedStringArray()
+		for arg: Dictionary in e.args:
+			var w := _ik_value(arg, name, "weight")
+			if w == "":
+				return ["", ""]
+			weights.append(w)
+		return ["Animator.SetLookAtWeight(%s, time, %s)" % [a, ", ".join(weights)], "void"]
+	if name == "set_look_at_position":
+		if n != 1: return _bad_arity(e, "PurrAnimator." + name, 1)
+		var place := _ik_value(e.args[0], name, "place")
+		return ["Animator.SetLookAtPosition(%s, time, %s)" % [a, place], "void"] if place != "" else ["", ""]
+	if name == "set_look_at_head":
+		if n != 1: return _bad_arity(e, "PurrAnimator." + name, 1)
+		var head := _anim_bone_expr(a, e.args[0], sys_pid, name)
+		return ["Animator.SetLookAtHead(%s, time, %s)" % [a, head], "void"] if head != "" else ["", ""]
+	if n != 2: return _bad_arity(e, "PurrAnimator." + name, 2)
+	var bone := _anim_bone_expr(a, e.args[0], sys_pid, name)
+	var value := _ik_value(e.args[1], name, IK_GOALS[name][1])
+	return ["Animator.%s(%s, time, %s, %s)" % [IK_GOALS[name][0], a, bone, value], "void"] if bone != "" and value != "" else ["", ""]
+
+
+func _anim_bone_expr(a: String, arg_node: Dictionary, sys_pid: String, name: String) -> String:
+	_anim_uses(arg_node, sys_pid, "bone", arg_node)
+	var v := expr(arg_node)
+	if v[0] == "":
+		return ""
+	if not v[1] in ["String", "StringName"]:
+		err(arg_node, "PGD0021", "`%s` takes a bone's name, as the Skeleton3D has it. This is a %s." % [name, v[1]])
+		return ""
+	return "Animator.BoneIndex(%s.controller, %s)" % [a, v[0]]
+
+
+# A goal's value: a weight, or a place or a turn in the world as this node has it on its own axes
+func _ik_value(arg: Dictionary, name: String, kind: String) -> String:
+	var wanted: String = {"weight": "float", "place": "Vector3", "turn": "Quaternion"}[kind]
+	var v := expr(arg)
+	if v[0] == "":
+		return ""
+	if v[1] != wanted and not (kind == "weight" and v[1] == "int"):
+		err(arg, "PGD0021", "`%s` takes a %s here. This is a %s." % [name, wanted, v[1]])
+		return ""
+	if kind == "weight":
+		return v[0] if v[1] == "float" else "float(%s)" % v[0]
+	if kind == "place":
+		return _frame_call({"args": [arg], "line": arg.line, "col": arg.col}, "to_local", {"k": "name", "id": "self", "line": arg.line, "col": arg.col}, "")[0]
+	var own: String = _transform("quaternion", arg, false)[0]
+	if body_class:
+		return "(Math.Inverse(%s) * %s)" % [own, v[0]]
+	needs.world = maxi(needs.world, 1)
+	lower._helpers_used["TurnBack"] = true
+	return "(Math.Inverse(%s) * (Godot.TurnBack(world, %s) * %s))" % [own, me(), v[0]]
+
+
 func _animator_method(e: Dictionary, a: String, name: String, sys_pid: String) -> Array:
 	var n: int = e.args.size()
+	if IK_GOALS.has(name) or name in LOOKS:
+		return _animator_ik(e, a, name, sys_pid)
 	match name:
 		"set_trigger":
 			if n != 1: return _bad_arity(e, "PurrAnimator.set_trigger", 1)

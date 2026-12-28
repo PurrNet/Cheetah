@@ -1,261 +1,134 @@
-// expect: too many components; the limit is 256 for now
+// expect: too many components; the limit is 1024 for now
 // The game's own and Main are at the limit, and Transform, which a game has only once it names it, is past it. It was
 // taken in without a bit in any set, and the C read a column it never declared
-component C0 { int value; }
-component C1 { int value; }
-component C2 { int value; }
-component C3 { int value; }
-component C4 { int value; }
-component C5 { int value; }
-component C6 { int value; }
-component C7 { int value; }
-component C8 { int value; }
-component C9 { int value; }
-component C10 { int value; }
-component C11 { int value; }
-component C12 { int value; }
-component C13 { int value; }
-component C14 { int value; }
-component C15 { int value; }
-component C16 { int value; }
-component C17 { int value; }
-component C18 { int value; }
-component C19 { int value; }
-component C20 { int value; }
-component C21 { int value; }
-component C22 { int value; }
-component C23 { int value; }
-component C24 { int value; }
-component C25 { int value; }
-component C26 { int value; }
-component C27 { int value; }
-component C28 { int value; }
-component C29 { int value; }
-component C30 { int value; }
-component C31 { int value; }
-component C32 { int value; }
-component C33 { int value; }
-component C34 { int value; }
-component C35 { int value; }
-component C36 { int value; }
-component C37 { int value; }
-component C38 { int value; }
-component C39 { int value; }
-component C40 { int value; }
-component C41 { int value; }
-component C42 { int value; }
-component C43 { int value; }
-component C44 { int value; }
-component C45 { int value; }
-component C46 { int value; }
-component C47 { int value; }
-component C48 { int value; }
-component C49 { int value; }
-component C50 { int value; }
-component C51 { int value; }
-component C52 { int value; }
-component C53 { int value; }
-component C54 { int value; }
-component C55 { int value; }
-component C56 { int value; }
-component C57 { int value; }
-component C58 { int value; }
-component C59 { int value; }
-component C60 { int value; }
-component C61 { int value; }
-component C62 { int value; }
-component C63 { int value; }
-component C64 { int value; }
-component C65 { int value; }
-component C66 { int value; }
-component C67 { int value; }
-component C68 { int value; }
-component C69 { int value; }
-component C70 { int value; }
-component C71 { int value; }
-component C72 { int value; }
-component C73 { int value; }
-component C74 { int value; }
-component C75 { int value; }
-component C76 { int value; }
-component C77 { int value; }
-component C78 { int value; }
-component C79 { int value; }
-component C80 { int value; }
-component C81 { int value; }
-component C82 { int value; }
-component C83 { int value; }
-component C84 { int value; }
-component C85 { int value; }
-component C86 { int value; }
-component C87 { int value; }
-component C88 { int value; }
-component C89 { int value; }
-component C90 { int value; }
-component C91 { int value; }
-component C92 { int value; }
-component C93 { int value; }
-component C94 { int value; }
-component C95 { int value; }
-component C96 { int value; }
-component C97 { int value; }
-component C98 { int value; }
-component C99 { int value; }
-component C100 { int value; }
-component C101 { int value; }
-component C102 { int value; }
-component C103 { int value; }
-component C104 { int value; }
-component C105 { int value; }
-component C106 { int value; }
-component C107 { int value; }
-component C108 { int value; }
-component C109 { int value; }
-component C110 { int value; }
-component C111 { int value; }
-component C112 { int value; }
-component C113 { int value; }
-component C114 { int value; }
-component C115 { int value; }
-component C116 { int value; }
-component C117 { int value; }
-component C118 { int value; }
-component C119 { int value; }
-component C120 { int value; }
-component C121 { int value; }
-component C122 { int value; }
-component C123 { int value; }
-component C124 { int value; }
-component C125 { int value; }
-component C126 { int value; }
-component C127 { int value; }
-component C128 { int value; }
-component C129 { int value; }
-component C130 { int value; }
-component C131 { int value; }
-component C132 { int value; }
-component C133 { int value; }
-component C134 { int value; }
-component C135 { int value; }
-component C136 { int value; }
-component C137 { int value; }
-component C138 { int value; }
-component C139 { int value; }
-component C140 { int value; }
-component C141 { int value; }
-component C142 { int value; }
-component C143 { int value; }
-component C144 { int value; }
-component C145 { int value; }
-component C146 { int value; }
-component C147 { int value; }
-component C148 { int value; }
-component C149 { int value; }
-component C150 { int value; }
-component C151 { int value; }
-component C152 { int value; }
-component C153 { int value; }
-component C154 { int value; }
-component C155 { int value; }
-component C156 { int value; }
-component C157 { int value; }
-component C158 { int value; }
-component C159 { int value; }
-component C160 { int value; }
-component C161 { int value; }
-component C162 { int value; }
-component C163 { int value; }
-component C164 { int value; }
-component C165 { int value; }
-component C166 { int value; }
-component C167 { int value; }
-component C168 { int value; }
-component C169 { int value; }
-component C170 { int value; }
-component C171 { int value; }
-component C172 { int value; }
-component C173 { int value; }
-component C174 { int value; }
-component C175 { int value; }
-component C176 { int value; }
-component C177 { int value; }
-component C178 { int value; }
-component C179 { int value; }
-component C180 { int value; }
-component C181 { int value; }
-component C182 { int value; }
-component C183 { int value; }
-component C184 { int value; }
-component C185 { int value; }
-component C186 { int value; }
-component C187 { int value; }
-component C188 { int value; }
-component C189 { int value; }
-component C190 { int value; }
-component C191 { int value; }
-component C192 { int value; }
-component C193 { int value; }
-component C194 { int value; }
-component C195 { int value; }
-component C196 { int value; }
-component C197 { int value; }
-component C198 { int value; }
-component C199 { int value; }
-component C200 { int value; }
-component C201 { int value; }
-component C202 { int value; }
-component C203 { int value; }
-component C204 { int value; }
-component C205 { int value; }
-component C206 { int value; }
-component C207 { int value; }
-component C208 { int value; }
-component C209 { int value; }
-component C210 { int value; }
-component C211 { int value; }
-component C212 { int value; }
-component C213 { int value; }
-component C214 { int value; }
-component C215 { int value; }
-component C216 { int value; }
-component C217 { int value; }
-component C218 { int value; }
-component C219 { int value; }
-component C220 { int value; }
-component C221 { int value; }
-component C222 { int value; }
-component C223 { int value; }
-component C224 { int value; }
-component C225 { int value; }
-component C226 { int value; }
-component C227 { int value; }
-component C228 { int value; }
-component C229 { int value; }
-component C230 { int value; }
-component C231 { int value; }
-component C232 { int value; }
-component C233 { int value; }
-component C234 { int value; }
-component C235 { int value; }
-component C236 { int value; }
-component C237 { int value; }
-component C238 { int value; }
-component C239 { int value; }
-component C240 { int value; }
-component C241 { int value; }
-component C242 { int value; }
-component C243 { int value; }
-component C244 { int value; }
-component C245 { int value; }
-component C246 { int value; }
-component C247 { int value; }
-component C248 { int value; }
-component C249 { int value; }
-component C250 { int value; }
-component C251 { int value; }
-component C252 { int value; }
-component C253 { int value; }
-component C254 { int value; }
+component C0 { int value; } component C1 { int value; } component C2 { int value; } component C3 { int value; } component C4 { int value; } component C5 { int value; } component C6 { int value; } component C7 { int value; }
+component C8 { int value; } component C9 { int value; } component C10 { int value; } component C11 { int value; } component C12 { int value; } component C13 { int value; } component C14 { int value; } component C15 { int value; }
+component C16 { int value; } component C17 { int value; } component C18 { int value; } component C19 { int value; } component C20 { int value; } component C21 { int value; } component C22 { int value; } component C23 { int value; }
+component C24 { int value; } component C25 { int value; } component C26 { int value; } component C27 { int value; } component C28 { int value; } component C29 { int value; } component C30 { int value; } component C31 { int value; }
+component C32 { int value; } component C33 { int value; } component C34 { int value; } component C35 { int value; } component C36 { int value; } component C37 { int value; } component C38 { int value; } component C39 { int value; }
+component C40 { int value; } component C41 { int value; } component C42 { int value; } component C43 { int value; } component C44 { int value; } component C45 { int value; } component C46 { int value; } component C47 { int value; }
+component C48 { int value; } component C49 { int value; } component C50 { int value; } component C51 { int value; } component C52 { int value; } component C53 { int value; } component C54 { int value; } component C55 { int value; }
+component C56 { int value; } component C57 { int value; } component C58 { int value; } component C59 { int value; } component C60 { int value; } component C61 { int value; } component C62 { int value; } component C63 { int value; }
+component C64 { int value; } component C65 { int value; } component C66 { int value; } component C67 { int value; } component C68 { int value; } component C69 { int value; } component C70 { int value; } component C71 { int value; }
+component C72 { int value; } component C73 { int value; } component C74 { int value; } component C75 { int value; } component C76 { int value; } component C77 { int value; } component C78 { int value; } component C79 { int value; }
+component C80 { int value; } component C81 { int value; } component C82 { int value; } component C83 { int value; } component C84 { int value; } component C85 { int value; } component C86 { int value; } component C87 { int value; }
+component C88 { int value; } component C89 { int value; } component C90 { int value; } component C91 { int value; } component C92 { int value; } component C93 { int value; } component C94 { int value; } component C95 { int value; }
+component C96 { int value; } component C97 { int value; } component C98 { int value; } component C99 { int value; } component C100 { int value; } component C101 { int value; } component C102 { int value; } component C103 { int value; }
+component C104 { int value; } component C105 { int value; } component C106 { int value; } component C107 { int value; } component C108 { int value; } component C109 { int value; } component C110 { int value; } component C111 { int value; }
+component C112 { int value; } component C113 { int value; } component C114 { int value; } component C115 { int value; } component C116 { int value; } component C117 { int value; } component C118 { int value; } component C119 { int value; }
+component C120 { int value; } component C121 { int value; } component C122 { int value; } component C123 { int value; } component C124 { int value; } component C125 { int value; } component C126 { int value; } component C127 { int value; }
+component C128 { int value; } component C129 { int value; } component C130 { int value; } component C131 { int value; } component C132 { int value; } component C133 { int value; } component C134 { int value; } component C135 { int value; }
+component C136 { int value; } component C137 { int value; } component C138 { int value; } component C139 { int value; } component C140 { int value; } component C141 { int value; } component C142 { int value; } component C143 { int value; }
+component C144 { int value; } component C145 { int value; } component C146 { int value; } component C147 { int value; } component C148 { int value; } component C149 { int value; } component C150 { int value; } component C151 { int value; }
+component C152 { int value; } component C153 { int value; } component C154 { int value; } component C155 { int value; } component C156 { int value; } component C157 { int value; } component C158 { int value; } component C159 { int value; }
+component C160 { int value; } component C161 { int value; } component C162 { int value; } component C163 { int value; } component C164 { int value; } component C165 { int value; } component C166 { int value; } component C167 { int value; }
+component C168 { int value; } component C169 { int value; } component C170 { int value; } component C171 { int value; } component C172 { int value; } component C173 { int value; } component C174 { int value; } component C175 { int value; }
+component C176 { int value; } component C177 { int value; } component C178 { int value; } component C179 { int value; } component C180 { int value; } component C181 { int value; } component C182 { int value; } component C183 { int value; }
+component C184 { int value; } component C185 { int value; } component C186 { int value; } component C187 { int value; } component C188 { int value; } component C189 { int value; } component C190 { int value; } component C191 { int value; }
+component C192 { int value; } component C193 { int value; } component C194 { int value; } component C195 { int value; } component C196 { int value; } component C197 { int value; } component C198 { int value; } component C199 { int value; }
+component C200 { int value; } component C201 { int value; } component C202 { int value; } component C203 { int value; } component C204 { int value; } component C205 { int value; } component C206 { int value; } component C207 { int value; }
+component C208 { int value; } component C209 { int value; } component C210 { int value; } component C211 { int value; } component C212 { int value; } component C213 { int value; } component C214 { int value; } component C215 { int value; }
+component C216 { int value; } component C217 { int value; } component C218 { int value; } component C219 { int value; } component C220 { int value; } component C221 { int value; } component C222 { int value; } component C223 { int value; }
+component C224 { int value; } component C225 { int value; } component C226 { int value; } component C227 { int value; } component C228 { int value; } component C229 { int value; } component C230 { int value; } component C231 { int value; }
+component C232 { int value; } component C233 { int value; } component C234 { int value; } component C235 { int value; } component C236 { int value; } component C237 { int value; } component C238 { int value; } component C239 { int value; }
+component C240 { int value; } component C241 { int value; } component C242 { int value; } component C243 { int value; } component C244 { int value; } component C245 { int value; } component C246 { int value; } component C247 { int value; }
+component C248 { int value; } component C249 { int value; } component C250 { int value; } component C251 { int value; } component C252 { int value; } component C253 { int value; } component C254 { int value; } component C255 { int value; }
+component C256 { int value; } component C257 { int value; } component C258 { int value; } component C259 { int value; } component C260 { int value; } component C261 { int value; } component C262 { int value; } component C263 { int value; }
+component C264 { int value; } component C265 { int value; } component C266 { int value; } component C267 { int value; } component C268 { int value; } component C269 { int value; } component C270 { int value; } component C271 { int value; }
+component C272 { int value; } component C273 { int value; } component C274 { int value; } component C275 { int value; } component C276 { int value; } component C277 { int value; } component C278 { int value; } component C279 { int value; }
+component C280 { int value; } component C281 { int value; } component C282 { int value; } component C283 { int value; } component C284 { int value; } component C285 { int value; } component C286 { int value; } component C287 { int value; }
+component C288 { int value; } component C289 { int value; } component C290 { int value; } component C291 { int value; } component C292 { int value; } component C293 { int value; } component C294 { int value; } component C295 { int value; }
+component C296 { int value; } component C297 { int value; } component C298 { int value; } component C299 { int value; } component C300 { int value; } component C301 { int value; } component C302 { int value; } component C303 { int value; }
+component C304 { int value; } component C305 { int value; } component C306 { int value; } component C307 { int value; } component C308 { int value; } component C309 { int value; } component C310 { int value; } component C311 { int value; }
+component C312 { int value; } component C313 { int value; } component C314 { int value; } component C315 { int value; } component C316 { int value; } component C317 { int value; } component C318 { int value; } component C319 { int value; }
+component C320 { int value; } component C321 { int value; } component C322 { int value; } component C323 { int value; } component C324 { int value; } component C325 { int value; } component C326 { int value; } component C327 { int value; }
+component C328 { int value; } component C329 { int value; } component C330 { int value; } component C331 { int value; } component C332 { int value; } component C333 { int value; } component C334 { int value; } component C335 { int value; }
+component C336 { int value; } component C337 { int value; } component C338 { int value; } component C339 { int value; } component C340 { int value; } component C341 { int value; } component C342 { int value; } component C343 { int value; }
+component C344 { int value; } component C345 { int value; } component C346 { int value; } component C347 { int value; } component C348 { int value; } component C349 { int value; } component C350 { int value; } component C351 { int value; }
+component C352 { int value; } component C353 { int value; } component C354 { int value; } component C355 { int value; } component C356 { int value; } component C357 { int value; } component C358 { int value; } component C359 { int value; }
+component C360 { int value; } component C361 { int value; } component C362 { int value; } component C363 { int value; } component C364 { int value; } component C365 { int value; } component C366 { int value; } component C367 { int value; }
+component C368 { int value; } component C369 { int value; } component C370 { int value; } component C371 { int value; } component C372 { int value; } component C373 { int value; } component C374 { int value; } component C375 { int value; }
+component C376 { int value; } component C377 { int value; } component C378 { int value; } component C379 { int value; } component C380 { int value; } component C381 { int value; } component C382 { int value; } component C383 { int value; }
+component C384 { int value; } component C385 { int value; } component C386 { int value; } component C387 { int value; } component C388 { int value; } component C389 { int value; } component C390 { int value; } component C391 { int value; }
+component C392 { int value; } component C393 { int value; } component C394 { int value; } component C395 { int value; } component C396 { int value; } component C397 { int value; } component C398 { int value; } component C399 { int value; }
+component C400 { int value; } component C401 { int value; } component C402 { int value; } component C403 { int value; } component C404 { int value; } component C405 { int value; } component C406 { int value; } component C407 { int value; }
+component C408 { int value; } component C409 { int value; } component C410 { int value; } component C411 { int value; } component C412 { int value; } component C413 { int value; } component C414 { int value; } component C415 { int value; }
+component C416 { int value; } component C417 { int value; } component C418 { int value; } component C419 { int value; } component C420 { int value; } component C421 { int value; } component C422 { int value; } component C423 { int value; }
+component C424 { int value; } component C425 { int value; } component C426 { int value; } component C427 { int value; } component C428 { int value; } component C429 { int value; } component C430 { int value; } component C431 { int value; }
+component C432 { int value; } component C433 { int value; } component C434 { int value; } component C435 { int value; } component C436 { int value; } component C437 { int value; } component C438 { int value; } component C439 { int value; }
+component C440 { int value; } component C441 { int value; } component C442 { int value; } component C443 { int value; } component C444 { int value; } component C445 { int value; } component C446 { int value; } component C447 { int value; }
+component C448 { int value; } component C449 { int value; } component C450 { int value; } component C451 { int value; } component C452 { int value; } component C453 { int value; } component C454 { int value; } component C455 { int value; }
+component C456 { int value; } component C457 { int value; } component C458 { int value; } component C459 { int value; } component C460 { int value; } component C461 { int value; } component C462 { int value; } component C463 { int value; }
+component C464 { int value; } component C465 { int value; } component C466 { int value; } component C467 { int value; } component C468 { int value; } component C469 { int value; } component C470 { int value; } component C471 { int value; }
+component C472 { int value; } component C473 { int value; } component C474 { int value; } component C475 { int value; } component C476 { int value; } component C477 { int value; } component C478 { int value; } component C479 { int value; }
+component C480 { int value; } component C481 { int value; } component C482 { int value; } component C483 { int value; } component C484 { int value; } component C485 { int value; } component C486 { int value; } component C487 { int value; }
+component C488 { int value; } component C489 { int value; } component C490 { int value; } component C491 { int value; } component C492 { int value; } component C493 { int value; } component C494 { int value; } component C495 { int value; }
+component C496 { int value; } component C497 { int value; } component C498 { int value; } component C499 { int value; } component C500 { int value; } component C501 { int value; } component C502 { int value; } component C503 { int value; }
+component C504 { int value; } component C505 { int value; } component C506 { int value; } component C507 { int value; } component C508 { int value; } component C509 { int value; } component C510 { int value; } component C511 { int value; }
+component C512 { int value; } component C513 { int value; } component C514 { int value; } component C515 { int value; } component C516 { int value; } component C517 { int value; } component C518 { int value; } component C519 { int value; }
+component C520 { int value; } component C521 { int value; } component C522 { int value; } component C523 { int value; } component C524 { int value; } component C525 { int value; } component C526 { int value; } component C527 { int value; }
+component C528 { int value; } component C529 { int value; } component C530 { int value; } component C531 { int value; } component C532 { int value; } component C533 { int value; } component C534 { int value; } component C535 { int value; }
+component C536 { int value; } component C537 { int value; } component C538 { int value; } component C539 { int value; } component C540 { int value; } component C541 { int value; } component C542 { int value; } component C543 { int value; }
+component C544 { int value; } component C545 { int value; } component C546 { int value; } component C547 { int value; } component C548 { int value; } component C549 { int value; } component C550 { int value; } component C551 { int value; }
+component C552 { int value; } component C553 { int value; } component C554 { int value; } component C555 { int value; } component C556 { int value; } component C557 { int value; } component C558 { int value; } component C559 { int value; }
+component C560 { int value; } component C561 { int value; } component C562 { int value; } component C563 { int value; } component C564 { int value; } component C565 { int value; } component C566 { int value; } component C567 { int value; }
+component C568 { int value; } component C569 { int value; } component C570 { int value; } component C571 { int value; } component C572 { int value; } component C573 { int value; } component C574 { int value; } component C575 { int value; }
+component C576 { int value; } component C577 { int value; } component C578 { int value; } component C579 { int value; } component C580 { int value; } component C581 { int value; } component C582 { int value; } component C583 { int value; }
+component C584 { int value; } component C585 { int value; } component C586 { int value; } component C587 { int value; } component C588 { int value; } component C589 { int value; } component C590 { int value; } component C591 { int value; }
+component C592 { int value; } component C593 { int value; } component C594 { int value; } component C595 { int value; } component C596 { int value; } component C597 { int value; } component C598 { int value; } component C599 { int value; }
+component C600 { int value; } component C601 { int value; } component C602 { int value; } component C603 { int value; } component C604 { int value; } component C605 { int value; } component C606 { int value; } component C607 { int value; }
+component C608 { int value; } component C609 { int value; } component C610 { int value; } component C611 { int value; } component C612 { int value; } component C613 { int value; } component C614 { int value; } component C615 { int value; }
+component C616 { int value; } component C617 { int value; } component C618 { int value; } component C619 { int value; } component C620 { int value; } component C621 { int value; } component C622 { int value; } component C623 { int value; }
+component C624 { int value; } component C625 { int value; } component C626 { int value; } component C627 { int value; } component C628 { int value; } component C629 { int value; } component C630 { int value; } component C631 { int value; }
+component C632 { int value; } component C633 { int value; } component C634 { int value; } component C635 { int value; } component C636 { int value; } component C637 { int value; } component C638 { int value; } component C639 { int value; }
+component C640 { int value; } component C641 { int value; } component C642 { int value; } component C643 { int value; } component C644 { int value; } component C645 { int value; } component C646 { int value; } component C647 { int value; }
+component C648 { int value; } component C649 { int value; } component C650 { int value; } component C651 { int value; } component C652 { int value; } component C653 { int value; } component C654 { int value; } component C655 { int value; }
+component C656 { int value; } component C657 { int value; } component C658 { int value; } component C659 { int value; } component C660 { int value; } component C661 { int value; } component C662 { int value; } component C663 { int value; }
+component C664 { int value; } component C665 { int value; } component C666 { int value; } component C667 { int value; } component C668 { int value; } component C669 { int value; } component C670 { int value; } component C671 { int value; }
+component C672 { int value; } component C673 { int value; } component C674 { int value; } component C675 { int value; } component C676 { int value; } component C677 { int value; } component C678 { int value; } component C679 { int value; }
+component C680 { int value; } component C681 { int value; } component C682 { int value; } component C683 { int value; } component C684 { int value; } component C685 { int value; } component C686 { int value; } component C687 { int value; }
+component C688 { int value; } component C689 { int value; } component C690 { int value; } component C691 { int value; } component C692 { int value; } component C693 { int value; } component C694 { int value; } component C695 { int value; }
+component C696 { int value; } component C697 { int value; } component C698 { int value; } component C699 { int value; } component C700 { int value; } component C701 { int value; } component C702 { int value; } component C703 { int value; }
+component C704 { int value; } component C705 { int value; } component C706 { int value; } component C707 { int value; } component C708 { int value; } component C709 { int value; } component C710 { int value; } component C711 { int value; }
+component C712 { int value; } component C713 { int value; } component C714 { int value; } component C715 { int value; } component C716 { int value; } component C717 { int value; } component C718 { int value; } component C719 { int value; }
+component C720 { int value; } component C721 { int value; } component C722 { int value; } component C723 { int value; } component C724 { int value; } component C725 { int value; } component C726 { int value; } component C727 { int value; }
+component C728 { int value; } component C729 { int value; } component C730 { int value; } component C731 { int value; } component C732 { int value; } component C733 { int value; } component C734 { int value; } component C735 { int value; }
+component C736 { int value; } component C737 { int value; } component C738 { int value; } component C739 { int value; } component C740 { int value; } component C741 { int value; } component C742 { int value; } component C743 { int value; }
+component C744 { int value; } component C745 { int value; } component C746 { int value; } component C747 { int value; } component C748 { int value; } component C749 { int value; } component C750 { int value; } component C751 { int value; }
+component C752 { int value; } component C753 { int value; } component C754 { int value; } component C755 { int value; } component C756 { int value; } component C757 { int value; } component C758 { int value; } component C759 { int value; }
+component C760 { int value; } component C761 { int value; } component C762 { int value; } component C763 { int value; } component C764 { int value; } component C765 { int value; } component C766 { int value; } component C767 { int value; }
+component C768 { int value; } component C769 { int value; } component C770 { int value; } component C771 { int value; } component C772 { int value; } component C773 { int value; } component C774 { int value; } component C775 { int value; }
+component C776 { int value; } component C777 { int value; } component C778 { int value; } component C779 { int value; } component C780 { int value; } component C781 { int value; } component C782 { int value; } component C783 { int value; }
+component C784 { int value; } component C785 { int value; } component C786 { int value; } component C787 { int value; } component C788 { int value; } component C789 { int value; } component C790 { int value; } component C791 { int value; }
+component C792 { int value; } component C793 { int value; } component C794 { int value; } component C795 { int value; } component C796 { int value; } component C797 { int value; } component C798 { int value; } component C799 { int value; }
+component C800 { int value; } component C801 { int value; } component C802 { int value; } component C803 { int value; } component C804 { int value; } component C805 { int value; } component C806 { int value; } component C807 { int value; }
+component C808 { int value; } component C809 { int value; } component C810 { int value; } component C811 { int value; } component C812 { int value; } component C813 { int value; } component C814 { int value; } component C815 { int value; }
+component C816 { int value; } component C817 { int value; } component C818 { int value; } component C819 { int value; } component C820 { int value; } component C821 { int value; } component C822 { int value; } component C823 { int value; }
+component C824 { int value; } component C825 { int value; } component C826 { int value; } component C827 { int value; } component C828 { int value; } component C829 { int value; } component C830 { int value; } component C831 { int value; }
+component C832 { int value; } component C833 { int value; } component C834 { int value; } component C835 { int value; } component C836 { int value; } component C837 { int value; } component C838 { int value; } component C839 { int value; }
+component C840 { int value; } component C841 { int value; } component C842 { int value; } component C843 { int value; } component C844 { int value; } component C845 { int value; } component C846 { int value; } component C847 { int value; }
+component C848 { int value; } component C849 { int value; } component C850 { int value; } component C851 { int value; } component C852 { int value; } component C853 { int value; } component C854 { int value; } component C855 { int value; }
+component C856 { int value; } component C857 { int value; } component C858 { int value; } component C859 { int value; } component C860 { int value; } component C861 { int value; } component C862 { int value; } component C863 { int value; }
+component C864 { int value; } component C865 { int value; } component C866 { int value; } component C867 { int value; } component C868 { int value; } component C869 { int value; } component C870 { int value; } component C871 { int value; }
+component C872 { int value; } component C873 { int value; } component C874 { int value; } component C875 { int value; } component C876 { int value; } component C877 { int value; } component C878 { int value; } component C879 { int value; }
+component C880 { int value; } component C881 { int value; } component C882 { int value; } component C883 { int value; } component C884 { int value; } component C885 { int value; } component C886 { int value; } component C887 { int value; }
+component C888 { int value; } component C889 { int value; } component C890 { int value; } component C891 { int value; } component C892 { int value; } component C893 { int value; } component C894 { int value; } component C895 { int value; }
+component C896 { int value; } component C897 { int value; } component C898 { int value; } component C899 { int value; } component C900 { int value; } component C901 { int value; } component C902 { int value; } component C903 { int value; }
+component C904 { int value; } component C905 { int value; } component C906 { int value; } component C907 { int value; } component C908 { int value; } component C909 { int value; } component C910 { int value; } component C911 { int value; }
+component C912 { int value; } component C913 { int value; } component C914 { int value; } component C915 { int value; } component C916 { int value; } component C917 { int value; } component C918 { int value; } component C919 { int value; }
+component C920 { int value; } component C921 { int value; } component C922 { int value; } component C923 { int value; } component C924 { int value; } component C925 { int value; } component C926 { int value; } component C927 { int value; }
+component C928 { int value; } component C929 { int value; } component C930 { int value; } component C931 { int value; } component C932 { int value; } component C933 { int value; } component C934 { int value; } component C935 { int value; }
+component C936 { int value; } component C937 { int value; } component C938 { int value; } component C939 { int value; } component C940 { int value; } component C941 { int value; } component C942 { int value; } component C943 { int value; }
+component C944 { int value; } component C945 { int value; } component C946 { int value; } component C947 { int value; } component C948 { int value; } component C949 { int value; } component C950 { int value; } component C951 { int value; }
+component C952 { int value; } component C953 { int value; } component C954 { int value; } component C955 { int value; } component C956 { int value; } component C957 { int value; } component C958 { int value; } component C959 { int value; }
+component C960 { int value; } component C961 { int value; } component C962 { int value; } component C963 { int value; } component C964 { int value; } component C965 { int value; } component C966 { int value; } component C967 { int value; }
+component C968 { int value; } component C969 { int value; } component C970 { int value; } component C971 { int value; } component C972 { int value; } component C973 { int value; } component C974 { int value; } component C975 { int value; }
+component C976 { int value; } component C977 { int value; } component C978 { int value; } component C979 { int value; } component C980 { int value; } component C981 { int value; } component C982 { int value; } component C983 { int value; }
+component C984 { int value; } component C985 { int value; } component C986 { int value; } component C987 { int value; } component C988 { int value; } component C989 { int value; } component C990 { int value; } component C991 { int value; }
+component C992 { int value; } component C993 { int value; } component C994 { int value; } component C995 { int value; } component C996 { int value; } component C997 { int value; } component C998 { int value; } component C999 { int value; }
+component C1000 { int value; } component C1001 { int value; } component C1002 { int value; } component C1003 { int value; } component C1004 { int value; } component C1005 { int value; } component C1006 { int value; } component C1007 { int value; }
+component C1008 { int value; } component C1009 { int value; } component C1010 { int value; } component C1011 { int value; } component C1012 { int value; } component C1013 { int value; } component C1014 { int value; } component C1015 { int value; }
+component C1016 { int value; } component C1017 { int value; } component C1018 { int value; } component C1019 { int value; } component C1020 { int value; } component C1021 { int value; } component C1022 { int value; }
 scene Main { }
 system Count(mut C0 c, Transform t)
 {

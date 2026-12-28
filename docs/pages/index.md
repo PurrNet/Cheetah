@@ -62,6 +62,12 @@ they share.
 | [Telemetry](telemetry.md) | The anonymous usage data Cheetah sends, and how to turn it off |
 :::
 
+:::godot godot-csharp
+| Page | What it answers |
+|---|---|
+| [Making your scripts simulated](porting.md) | Moving an ordinary Godot script or game into the match, and what each thing becomes |
+:::
+
 ## Simulated code
 
 | Page | What it answers |

@@ -89,11 +89,15 @@ PURR_TEST(godot_bar_crossing)
             }
             // Wall face at -19.3. Never exceed the free gap or launch out of the squeeze.
             PURR_CHECK(p.rider.z <= -19.7f && p.rider.z >= -19.834f);
-            if (tick >= 15) PURR_CHECK(p.rider.z > -19.71f);
+            // Held at the wall while the bar is in the way, and out of the bar where there is room beside it
+            if (tick >= 15) PURR_CHECK(p.rider.z > -19.71f || purr_abs_f(side) > 0.645f);
+            // Out of it, it rides the lift again (its top is 0.9 m under the rider, and it rises 1 m/s)
+            if (tick == 65 && turn == 0.95f) PURR_CHECK(purr_abs_f(side) > 0.65f && purr_abs_f(p.rider.y - 2.95f) < 0.01f);
             const float dx = p.rider.x - prior.rider.x, dz = p.rider.z - prior.rider.z;
             const float limit = turn && tick == 11 ? 0.16f : 0.045f;
             PURR_CHECK(dx*dx + dz*dz <= limit*limit);
-            PURR_CHECK(purr_abs_f(p.rider.y - prior.rider.y) < 0.045f);
+            // A floor that came up into it lifts it by 5 cm at most
+            PURR_CHECK(purr_abs_f(p.rider.y - prior.rider.y) < 0.05f);
         }
         for (int tick = 10; tick <= 65; ++tick) {
             purr_world_tick(&replay);

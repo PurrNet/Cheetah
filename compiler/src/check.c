@@ -21528,6 +21528,10 @@ static void check_entity_query(const checker *c, decl *sys, param *query)
             vec_push(sys->world_uses, u);
         }
     }
+    if (query->query.count > MAX_SYSTEM_PARAMS) {
+        diag_error(query->at, "a query can take at most %d components, and this one takes %d", MAX_SYSTEM_PARAMS, query->query.count);
+        diag_note("leave out the ones its code doesn't use, or split it in two");
+    }
     if (mask_intersects(query->query_need_mask, query->query_without_mask)) {
         diag_error(query->at, "a query both requires and excludes the same component");
     }
@@ -21875,6 +21879,12 @@ static void check_params(const checker *c, decl *sys)
         break;
     }
 
+    if (sys->params.count > MAX_SYSTEM_PARAMS) {
+        const char *what = sys->is_view ? "view" : sys->is_handler ? "handler" : "system";
+        diag_error(sys->at, "a %s can have at most %d parameters, and '" STR_FMT "' has %d", what, MAX_SYSTEM_PARAMS, STR_ARG(sys->name),
+                   sys->params.count);
+        diag_note("split it in two");
+    }
     if (sys->ownership == OWNERSHIP_WITH && mask_has(sys->without_mask, prog->owner->index)) {
         diag_error(sys->at, "%s '" STR_FMT "' never runs: it has both 'with ownership' and 'without Owner'",
                    sys->is_view ? "view" : "handler", STR_ARG(sys->name));

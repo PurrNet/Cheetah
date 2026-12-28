@@ -1,0 +1,378 @@
+// Nearly the most components a game can have. The ones the match moves come after 1010 others, and those
+// 256 before them have entities of their own, to show it if one took another's place: each is told apart in what a tick
+// runs, saves, sends and shows. More singletons than that too, each with a Random of its own. With HIDDEN one runner is
+// one player's alone, so each machine is sent its own part. many_components_test.c checks it.
+
+settings { maxPlayers = 2; }
+
+scene Main { }
+
+component Low0 { int value; } component Low1 { int value; } component Low2 { int value; } component Low3 { int value; } component Low4 { int value; }
+component Low5 { int value; } component Low6 { int value; } component Low7 { int value; } component Low8 { int value; } component Low9 { int value; }
+component Low10 { int value; } component Low11 { int value; } component Low12 { int value; } component Low13 { int value; } component Low14 { int value; }
+component Low15 { int value; } component Low16 { int value; } component Low17 { int value; } component Low18 { int value; } component Low19 { int value; }
+component Low20 { int value; } component Low21 { int value; } component Low22 { int value; } component Low23 { int value; } component Low24 { int value; }
+component Low25 { int value; } component Low26 { int value; } component Low27 { int value; } component Low28 { int value; } component Low29 { int value; }
+component Low30 { int value; } component Low31 { int value; } component Low32 { int value; } component Low33 { int value; } component Low34 { int value; }
+component Low35 { int value; } component Low36 { int value; } component Low37 { int value; } component Low38 { int value; } component Low39 { int value; }
+component Low40 { int value; } component Low41 { int value; } component Low42 { int value; } component Low43 { int value; } component Low44 { int value; }
+component Low45 { int value; } component Low46 { int value; } component Low47 { int value; } component Low48 { int value; } component Low49 { int value; }
+component Low50 { int value; } component Low51 { int value; } component Low52 { int value; } component Low53 { int value; } component Low54 { int value; }
+component Low55 { int value; } component Low56 { int value; } component Low57 { int value; } component Low58 { int value; } component Low59 { int value; }
+component Low60 { int value; } component Low61 { int value; } component Low62 { int value; } component Low63 { int value; } component Low64 { int value; }
+component Low65 { int value; } component Low66 { int value; } component Low67 { int value; } component Low68 { int value; } component Low69 { int value; }
+component Low70 { int value; } component Low71 { int value; } component Low72 { int value; } component Low73 { int value; } component Low74 { int value; }
+component Low75 { int value; } component Low76 { int value; } component Low77 { int value; } component Low78 { int value; } component Low79 { int value; }
+component Low80 { int value; } component Low81 { int value; } component Low82 { int value; } component Low83 { int value; } component Low84 { int value; }
+component Low85 { int value; } component Low86 { int value; } component Low87 { int value; } component Low88 { int value; } component Low89 { int value; }
+component Low90 { int value; } component Low91 { int value; } component Low92 { int value; } component Low93 { int value; } component Low94 { int value; }
+component Low95 { int value; } component Low96 { int value; } component Low97 { int value; } component Low98 { int value; } component Low99 { int value; }
+component Low100 { int value; } component Low101 { int value; } component Low102 { int value; } component Low103 { int value; } component Low104 { int value; }
+component Low105 { int value; } component Low106 { int value; } component Low107 { int value; } component Low108 { int value; } component Low109 { int value; }
+component Low110 { int value; } component Low111 { int value; } component Low112 { int value; } component Low113 { int value; } component Low114 { int value; }
+component Low115 { int value; } component Low116 { int value; } component Low117 { int value; } component Low118 { int value; } component Low119 { int value; }
+component Low120 { int value; } component Low121 { int value; } component Low122 { int value; } component Low123 { int value; } component Low124 { int value; }
+component Low125 { int value; } component Low126 { int value; } component Low127 { int value; } component Low128 { int value; } component Low129 { int value; }
+component Low130 { int value; } component Low131 { int value; } component Low132 { int value; } component Low133 { int value; } component Low134 { int value; }
+component Low135 { int value; } component Low136 { int value; } component Low137 { int value; } component Low138 { int value; } component Low139 { int value; }
+component Low140 { int value; } component Low141 { int value; } component Low142 { int value; } component Low143 { int value; } component Low144 { int value; }
+component Low145 { int value; } component Low146 { int value; } component Low147 { int value; } component Low148 { int value; } component Low149 { int value; }
+component Low150 { int value; } component Low151 { int value; } component Low152 { int value; } component Low153 { int value; } component Low154 { int value; }
+component Low155 { int value; } component Low156 { int value; } component Low157 { int value; } component Low158 { int value; } component Low159 { int value; }
+component Low160 { int value; } component Low161 { int value; } component Low162 { int value; } component Low163 { int value; } component Low164 { int value; }
+component Low165 { int value; } component Low166 { int value; } component Low167 { int value; } component Low168 { int value; } component Low169 { int value; }
+component Low170 { int value; } component Low171 { int value; } component Low172 { int value; } component Low173 { int value; } component Low174 { int value; }
+component Low175 { int value; } component Low176 { int value; } component Low177 { int value; } component Low178 { int value; } component Low179 { int value; }
+component Low180 { int value; } component Low181 { int value; } component Low182 { int value; } component Low183 { int value; } component Low184 { int value; }
+component Low185 { int value; } component Low186 { int value; } component Low187 { int value; } component Low188 { int value; } component Low189 { int value; }
+component Low190 { int value; } component Low191 { int value; } component Low192 { int value; } component Low193 { int value; } component Low194 { int value; }
+component Low195 { int value; } component Low196 { int value; } component Low197 { int value; } component Low198 { int value; } component Low199 { int value; }
+component Low200 { int value; } component Low201 { int value; } component Low202 { int value; } component Low203 { int value; } component Low204 { int value; }
+component Low205 { int value; } component Low206 { int value; } component Low207 { int value; } component Low208 { int value; } component Low209 { int value; }
+component Low210 { int value; } component Low211 { int value; } component Low212 { int value; } component Low213 { int value; } component Low214 { int value; }
+component Low215 { int value; } component Low216 { int value; } component Low217 { int value; } component Low218 { int value; } component Low219 { int value; }
+component Low220 { int value; } component Low221 { int value; } component Low222 { int value; } component Low223 { int value; } component Low224 { int value; }
+component Low225 { int value; } component Low226 { int value; } component Low227 { int value; } component Low228 { int value; } component Low229 { int value; }
+component Low230 { int value; } component Low231 { int value; } component Low232 { int value; } component Low233 { int value; } component Low234 { int value; }
+component Low235 { int value; } component Low236 { int value; } component Low237 { int value; } component Low238 { int value; } component Low239 { int value; }
+component Low240 { int value; } component Low241 { int value; } component Low242 { int value; } component Low243 { int value; } component Low244 { int value; }
+component Low245 { int value; } component Low246 { int value; } component Low247 { int value; } component Low248 { int value; } component Low249 { int value; }
+component Low250 { int value; } component Low251 { int value; } component Low252 { int value; } component Low253 { int value; } component Low254 { int value; }
+component Low255 { int value; } component Low256 { int value; } component Low257 { int value; } component Low258 { int value; } component Low259 { int value; }
+component Low260 { int value; } component Low261 { int value; } component Low262 { int value; } component Low263 { int value; } component Low264 { int value; }
+component Low265 { int value; } component Low266 { int value; } component Low267 { int value; } component Low268 { int value; } component Low269 { int value; }
+component Low270 { int value; } component Low271 { int value; } component Low272 { int value; } component Low273 { int value; } component Low274 { int value; }
+component Low275 { int value; } component Low276 { int value; } component Low277 { int value; } component Low278 { int value; } component Low279 { int value; }
+component Low280 { int value; } component Low281 { int value; } component Low282 { int value; } component Low283 { int value; } component Low284 { int value; }
+component Low285 { int value; } component Low286 { int value; } component Low287 { int value; } component Low288 { int value; } component Low289 { int value; }
+component Low290 { int value; } component Low291 { int value; } component Low292 { int value; } component Low293 { int value; } component Low294 { int value; }
+component Low295 { int value; } component Low296 { int value; } component Low297 { int value; } component Low298 { int value; } component Low299 { int value; }
+component Low300 { int value; } component Low301 { int value; } component Low302 { int value; } component Low303 { int value; } component Low304 { int value; }
+component Low305 { int value; } component Low306 { int value; } component Low307 { int value; } component Low308 { int value; } component Low309 { int value; }
+component Low310 { int value; } component Low311 { int value; } component Low312 { int value; } component Low313 { int value; } component Low314 { int value; }
+component Low315 { int value; } component Low316 { int value; } component Low317 { int value; } component Low318 { int value; } component Low319 { int value; }
+component Low320 { int value; } component Low321 { int value; } component Low322 { int value; } component Low323 { int value; } component Low324 { int value; }
+component Low325 { int value; } component Low326 { int value; } component Low327 { int value; } component Low328 { int value; } component Low329 { int value; }
+component Low330 { int value; } component Low331 { int value; } component Low332 { int value; } component Low333 { int value; } component Low334 { int value; }
+component Low335 { int value; } component Low336 { int value; } component Low337 { int value; } component Low338 { int value; } component Low339 { int value; }
+component Low340 { int value; } component Low341 { int value; } component Low342 { int value; } component Low343 { int value; } component Low344 { int value; }
+component Low345 { int value; } component Low346 { int value; } component Low347 { int value; } component Low348 { int value; } component Low349 { int value; }
+component Low350 { int value; } component Low351 { int value; } component Low352 { int value; } component Low353 { int value; } component Low354 { int value; }
+component Low355 { int value; } component Low356 { int value; } component Low357 { int value; } component Low358 { int value; } component Low359 { int value; }
+component Low360 { int value; } component Low361 { int value; } component Low362 { int value; } component Low363 { int value; } component Low364 { int value; }
+component Low365 { int value; } component Low366 { int value; } component Low367 { int value; } component Low368 { int value; } component Low369 { int value; }
+component Low370 { int value; } component Low371 { int value; } component Low372 { int value; } component Low373 { int value; } component Low374 { int value; }
+component Low375 { int value; } component Low376 { int value; } component Low377 { int value; } component Low378 { int value; } component Low379 { int value; }
+component Low380 { int value; } component Low381 { int value; } component Low382 { int value; } component Low383 { int value; } component Low384 { int value; }
+component Low385 { int value; } component Low386 { int value; } component Low387 { int value; } component Low388 { int value; } component Low389 { int value; }
+component Low390 { int value; } component Low391 { int value; } component Low392 { int value; } component Low393 { int value; } component Low394 { int value; }
+component Low395 { int value; } component Low396 { int value; } component Low397 { int value; } component Low398 { int value; } component Low399 { int value; }
+component Low400 { int value; } component Low401 { int value; } component Low402 { int value; } component Low403 { int value; } component Low404 { int value; }
+component Low405 { int value; } component Low406 { int value; } component Low407 { int value; } component Low408 { int value; } component Low409 { int value; }
+component Low410 { int value; } component Low411 { int value; } component Low412 { int value; } component Low413 { int value; } component Low414 { int value; }
+component Low415 { int value; } component Low416 { int value; } component Low417 { int value; } component Low418 { int value; } component Low419 { int value; }
+component Low420 { int value; } component Low421 { int value; } component Low422 { int value; } component Low423 { int value; } component Low424 { int value; }
+component Low425 { int value; } component Low426 { int value; } component Low427 { int value; } component Low428 { int value; } component Low429 { int value; }
+component Low430 { int value; } component Low431 { int value; } component Low432 { int value; } component Low433 { int value; } component Low434 { int value; }
+component Low435 { int value; } component Low436 { int value; } component Low437 { int value; } component Low438 { int value; } component Low439 { int value; }
+component Low440 { int value; } component Low441 { int value; } component Low442 { int value; } component Low443 { int value; } component Low444 { int value; }
+component Low445 { int value; } component Low446 { int value; } component Low447 { int value; } component Low448 { int value; } component Low449 { int value; }
+component Low450 { int value; } component Low451 { int value; } component Low452 { int value; } component Low453 { int value; } component Low454 { int value; }
+component Low455 { int value; } component Low456 { int value; } component Low457 { int value; } component Low458 { int value; } component Low459 { int value; }
+component Low460 { int value; } component Low461 { int value; } component Low462 { int value; } component Low463 { int value; } component Low464 { int value; }
+component Low465 { int value; } component Low466 { int value; } component Low467 { int value; } component Low468 { int value; } component Low469 { int value; }
+component Low470 { int value; } component Low471 { int value; } component Low472 { int value; } component Low473 { int value; } component Low474 { int value; }
+component Low475 { int value; } component Low476 { int value; } component Low477 { int value; } component Low478 { int value; } component Low479 { int value; }
+component Low480 { int value; } component Low481 { int value; } component Low482 { int value; } component Low483 { int value; } component Low484 { int value; }
+component Low485 { int value; } component Low486 { int value; } component Low487 { int value; } component Low488 { int value; } component Low489 { int value; }
+component Low490 { int value; } component Low491 { int value; } component Low492 { int value; } component Low493 { int value; } component Low494 { int value; }
+component Low495 { int value; } component Low496 { int value; } component Low497 { int value; } component Low498 { int value; } component Low499 { int value; }
+component Low500 { int value; } component Low501 { int value; } component Low502 { int value; } component Low503 { int value; } component Low504 { int value; }
+component Low505 { int value; } component Low506 { int value; } component Low507 { int value; } component Low508 { int value; } component Low509 { int value; }
+component Low510 { int value; } component Low511 { int value; } component Low512 { int value; } component Low513 { int value; } component Low514 { int value; }
+component Low515 { int value; } component Low516 { int value; } component Low517 { int value; } component Low518 { int value; } component Low519 { int value; }
+component Low520 { int value; } component Low521 { int value; } component Low522 { int value; } component Low523 { int value; } component Low524 { int value; }
+component Low525 { int value; } component Low526 { int value; } component Low527 { int value; } component Low528 { int value; } component Low529 { int value; }
+component Low530 { int value; } component Low531 { int value; } component Low532 { int value; } component Low533 { int value; } component Low534 { int value; }
+component Low535 { int value; } component Low536 { int value; } component Low537 { int value; } component Low538 { int value; } component Low539 { int value; }
+component Low540 { int value; } component Low541 { int value; } component Low542 { int value; } component Low543 { int value; } component Low544 { int value; }
+component Low545 { int value; } component Low546 { int value; } component Low547 { int value; } component Low548 { int value; } component Low549 { int value; }
+component Low550 { int value; } component Low551 { int value; } component Low552 { int value; } component Low553 { int value; } component Low554 { int value; }
+component Low555 { int value; } component Low556 { int value; } component Low557 { int value; } component Low558 { int value; } component Low559 { int value; }
+component Low560 { int value; } component Low561 { int value; } component Low562 { int value; } component Low563 { int value; } component Low564 { int value; }
+component Low565 { int value; } component Low566 { int value; } component Low567 { int value; } component Low568 { int value; } component Low569 { int value; }
+component Low570 { int value; } component Low571 { int value; } component Low572 { int value; } component Low573 { int value; } component Low574 { int value; }
+component Low575 { int value; } component Low576 { int value; } component Low577 { int value; } component Low578 { int value; } component Low579 { int value; }
+component Low580 { int value; } component Low581 { int value; } component Low582 { int value; } component Low583 { int value; } component Low584 { int value; }
+component Low585 { int value; } component Low586 { int value; } component Low587 { int value; } component Low588 { int value; } component Low589 { int value; }
+component Low590 { int value; } component Low591 { int value; } component Low592 { int value; } component Low593 { int value; } component Low594 { int value; }
+component Low595 { int value; } component Low596 { int value; } component Low597 { int value; } component Low598 { int value; } component Low599 { int value; }
+component Low600 { int value; } component Low601 { int value; } component Low602 { int value; } component Low603 { int value; } component Low604 { int value; }
+component Low605 { int value; } component Low606 { int value; } component Low607 { int value; } component Low608 { int value; } component Low609 { int value; }
+component Low610 { int value; } component Low611 { int value; } component Low612 { int value; } component Low613 { int value; } component Low614 { int value; }
+component Low615 { int value; } component Low616 { int value; } component Low617 { int value; } component Low618 { int value; } component Low619 { int value; }
+component Low620 { int value; } component Low621 { int value; } component Low622 { int value; } component Low623 { int value; } component Low624 { int value; }
+component Low625 { int value; } component Low626 { int value; } component Low627 { int value; } component Low628 { int value; } component Low629 { int value; }
+component Low630 { int value; } component Low631 { int value; } component Low632 { int value; } component Low633 { int value; } component Low634 { int value; }
+component Low635 { int value; } component Low636 { int value; } component Low637 { int value; } component Low638 { int value; } component Low639 { int value; }
+component Low640 { int value; } component Low641 { int value; } component Low642 { int value; } component Low643 { int value; } component Low644 { int value; }
+component Low645 { int value; } component Low646 { int value; } component Low647 { int value; } component Low648 { int value; } component Low649 { int value; }
+component Low650 { int value; } component Low651 { int value; } component Low652 { int value; } component Low653 { int value; } component Low654 { int value; }
+component Low655 { int value; } component Low656 { int value; } component Low657 { int value; } component Low658 { int value; } component Low659 { int value; }
+component Low660 { int value; } component Low661 { int value; } component Low662 { int value; } component Low663 { int value; } component Low664 { int value; }
+component Low665 { int value; } component Low666 { int value; } component Low667 { int value; } component Low668 { int value; } component Low669 { int value; }
+component Low670 { int value; } component Low671 { int value; } component Low672 { int value; } component Low673 { int value; } component Low674 { int value; }
+component Low675 { int value; } component Low676 { int value; } component Low677 { int value; } component Low678 { int value; } component Low679 { int value; }
+component Low680 { int value; } component Low681 { int value; } component Low682 { int value; } component Low683 { int value; } component Low684 { int value; }
+component Low685 { int value; } component Low686 { int value; } component Low687 { int value; } component Low688 { int value; } component Low689 { int value; }
+component Low690 { int value; } component Low691 { int value; } component Low692 { int value; } component Low693 { int value; } component Low694 { int value; }
+component Low695 { int value; } component Low696 { int value; } component Low697 { int value; } component Low698 { int value; } component Low699 { int value; }
+component Low700 { int value; } component Low701 { int value; } component Low702 { int value; } component Low703 { int value; } component Low704 { int value; }
+component Low705 { int value; } component Low706 { int value; } component Low707 { int value; } component Low708 { int value; } component Low709 { int value; }
+component Low710 { int value; } component Low711 { int value; } component Low712 { int value; } component Low713 { int value; } component Low714 { int value; }
+component Low715 { int value; } component Low716 { int value; } component Low717 { int value; } component Low718 { int value; } component Low719 { int value; }
+component Low720 { int value; } component Low721 { int value; } component Low722 { int value; } component Low723 { int value; } component Low724 { int value; }
+component Low725 { int value; } component Low726 { int value; } component Low727 { int value; } component Low728 { int value; } component Low729 { int value; }
+component Low730 { int value; } component Low731 { int value; } component Low732 { int value; } component Low733 { int value; } component Low734 { int value; }
+component Low735 { int value; } component Low736 { int value; } component Low737 { int value; } component Low738 { int value; } component Low739 { int value; }
+component Low740 { int value; } component Low741 { int value; } component Low742 { int value; } component Low743 { int value; } component Low744 { int value; }
+component Low745 { int value; } component Low746 { int value; } component Low747 { int value; } component Low748 { int value; } component Low749 { int value; }
+component Low750 { int value; } component Low751 { int value; } component Low752 { int value; } component Low753 { int value; } component Low754 { int value; }
+component Low755 { int value; } component Low756 { int value; } component Low757 { int value; } component Low758 { int value; } component Low759 { int value; }
+component Low760 { int value; } component Low761 { int value; } component Low762 { int value; } component Low763 { int value; } component Low764 { int value; }
+component Low765 { int value; } component Low766 { int value; } component Low767 { int value; } component Low768 { int value; } component Low769 { int value; }
+component Low770 { int value; } component Low771 { int value; } component Low772 { int value; } component Low773 { int value; } component Low774 { int value; }
+component Low775 { int value; } component Low776 { int value; } component Low777 { int value; } component Low778 { int value; } component Low779 { int value; }
+component Low780 { int value; } component Low781 { int value; } component Low782 { int value; } component Low783 { int value; } component Low784 { int value; }
+component Low785 { int value; } component Low786 { int value; } component Low787 { int value; } component Low788 { int value; } component Low789 { int value; }
+component Low790 { int value; } component Low791 { int value; } component Low792 { int value; } component Low793 { int value; } component Low794 { int value; }
+component Low795 { int value; } component Low796 { int value; } component Low797 { int value; } component Low798 { int value; } component Low799 { int value; }
+component Low800 { int value; } component Low801 { int value; } component Low802 { int value; } component Low803 { int value; } component Low804 { int value; }
+component Low805 { int value; } component Low806 { int value; } component Low807 { int value; } component Low808 { int value; } component Low809 { int value; }
+component Low810 { int value; } component Low811 { int value; } component Low812 { int value; } component Low813 { int value; } component Low814 { int value; }
+component Low815 { int value; } component Low816 { int value; } component Low817 { int value; } component Low818 { int value; } component Low819 { int value; }
+component Low820 { int value; } component Low821 { int value; } component Low822 { int value; } component Low823 { int value; } component Low824 { int value; }
+component Low825 { int value; } component Low826 { int value; } component Low827 { int value; } component Low828 { int value; } component Low829 { int value; }
+component Low830 { int value; } component Low831 { int value; } component Low832 { int value; } component Low833 { int value; } component Low834 { int value; }
+component Low835 { int value; } component Low836 { int value; } component Low837 { int value; } component Low838 { int value; } component Low839 { int value; }
+component Low840 { int value; } component Low841 { int value; } component Low842 { int value; } component Low843 { int value; } component Low844 { int value; }
+component Low845 { int value; } component Low846 { int value; } component Low847 { int value; } component Low848 { int value; } component Low849 { int value; }
+component Low850 { int value; } component Low851 { int value; } component Low852 { int value; } component Low853 { int value; } component Low854 { int value; }
+component Low855 { int value; } component Low856 { int value; } component Low857 { int value; } component Low858 { int value; } component Low859 { int value; }
+component Low860 { int value; } component Low861 { int value; } component Low862 { int value; } component Low863 { int value; } component Low864 { int value; }
+component Low865 { int value; } component Low866 { int value; } component Low867 { int value; } component Low868 { int value; } component Low869 { int value; }
+component Low870 { int value; } component Low871 { int value; } component Low872 { int value; } component Low873 { int value; } component Low874 { int value; }
+component Low875 { int value; } component Low876 { int value; } component Low877 { int value; } component Low878 { int value; } component Low879 { int value; }
+component Low880 { int value; } component Low881 { int value; } component Low882 { int value; } component Low883 { int value; } component Low884 { int value; }
+component Low885 { int value; } component Low886 { int value; } component Low887 { int value; } component Low888 { int value; } component Low889 { int value; }
+component Low890 { int value; } component Low891 { int value; } component Low892 { int value; } component Low893 { int value; } component Low894 { int value; }
+component Low895 { int value; } component Low896 { int value; } component Low897 { int value; } component Low898 { int value; } component Low899 { int value; }
+component Low900 { int value; } component Low901 { int value; } component Low902 { int value; } component Low903 { int value; } component Low904 { int value; }
+component Low905 { int value; } component Low906 { int value; } component Low907 { int value; } component Low908 { int value; } component Low909 { int value; }
+component Low910 { int value; } component Low911 { int value; } component Low912 { int value; } component Low913 { int value; } component Low914 { int value; }
+component Low915 { int value; } component Low916 { int value; } component Low917 { int value; } component Low918 { int value; } component Low919 { int value; }
+component Low920 { int value; } component Low921 { int value; } component Low922 { int value; } component Low923 { int value; } component Low924 { int value; }
+component Low925 { int value; } component Low926 { int value; } component Low927 { int value; } component Low928 { int value; } component Low929 { int value; }
+component Low930 { int value; } component Low931 { int value; } component Low932 { int value; } component Low933 { int value; } component Low934 { int value; }
+component Low935 { int value; } component Low936 { int value; } component Low937 { int value; } component Low938 { int value; } component Low939 { int value; }
+component Low940 { int value; } component Low941 { int value; } component Low942 { int value; } component Low943 { int value; } component Low944 { int value; }
+component Low945 { int value; } component Low946 { int value; } component Low947 { int value; } component Low948 { int value; } component Low949 { int value; }
+component Low950 { int value; } component Low951 { int value; } component Low952 { int value; } component Low953 { int value; } component Low954 { int value; }
+component Low955 { int value; } component Low956 { int value; } component Low957 { int value; } component Low958 { int value; } component Low959 { int value; }
+component Low960 { int value; } component Low961 { int value; } component Low962 { int value; } component Low963 { int value; } component Low964 { int value; }
+component Low965 { int value; } component Low966 { int value; } component Low967 { int value; } component Low968 { int value; } component Low969 { int value; }
+component Low970 { int value; } component Low971 { int value; } component Low972 { int value; } component Low973 { int value; } component Low974 { int value; }
+component Low975 { int value; } component Low976 { int value; } component Low977 { int value; } component Low978 { int value; } component Low979 { int value; }
+component Low980 { int value; } component Low981 { int value; } component Low982 { int value; } component Low983 { int value; } component Low984 { int value; }
+component Low985 { int value; } component Low986 { int value; } component Low987 { int value; } component Low988 { int value; } component Low989 { int value; }
+component Low990 { int value; } component Low991 { int value; } component Low992 { int value; } component Low993 { int value; } component Low994 { int value; }
+component Low995 { int value; } component Low996 { int value; } component Low997 { int value; } component Low998 { int value; } component Low999 { int value; }
+component Low1000 { int value; } component Low1001 { int value; } component Low1002 { int value; } component Low1003 { int value; } component Low1004 { int value; }
+component Low1005 { int value; } component Low1006 { int value; } component Low1007 { int value; } component Low1008 { int value; } component Low1009 { int value; }
+
+#if !HIDDEN
+singleton Deck0 { Random random; } singleton Deck1 { Random random; } singleton Deck2 { Random random; } singleton Deck3 { Random random; } singleton Deck4 { Random random; }
+singleton Deck5 { Random random; } singleton Deck6 { Random random; } singleton Deck7 { Random random; } singleton Deck8 { Random random; } singleton Deck9 { Random random; }
+singleton Deck10 { Random random; } singleton Deck11 { Random random; } singleton Deck12 { Random random; } singleton Deck13 { Random random; } singleton Deck14 { Random random; }
+singleton Deck15 { Random random; } singleton Deck16 { Random random; } singleton Deck17 { Random random; } singleton Deck18 { Random random; } singleton Deck19 { Random random; }
+singleton Deck20 { Random random; } singleton Deck21 { Random random; } singleton Deck22 { Random random; } singleton Deck23 { Random random; } singleton Deck24 { Random random; }
+singleton Deck25 { Random random; } singleton Deck26 { Random random; } singleton Deck27 { Random random; } singleton Deck28 { Random random; } singleton Deck29 { Random random; }
+singleton Deck30 { Random random; } singleton Deck31 { Random random; } singleton Deck32 { Random random; } singleton Deck33 { Random random; } singleton Deck34 { Random random; }
+singleton Deck35 { Random random; } singleton Deck36 { Random random; } singleton Deck37 { Random random; } singleton Deck38 { Random random; } singleton Deck39 { Random random; }
+singleton Deck40 { Random random; } singleton Deck41 { Random random; } singleton Deck42 { Random random; } singleton Deck43 { Random random; } singleton Deck44 { Random random; }
+singleton Deck45 { Random random; } singleton Deck46 { Random random; } singleton Deck47 { Random random; } singleton Deck48 { Random random; } singleton Deck49 { Random random; }
+singleton Deck50 { Random random; } singleton Deck51 { Random random; } singleton Deck52 { Random random; } singleton Deck53 { Random random; } singleton Deck54 { Random random; }
+singleton Deck55 { Random random; } singleton Deck56 { Random random; } singleton Deck57 { Random random; } singleton Deck58 { Random random; } singleton Deck59 { Random random; }
+singleton Deck60 { Random random; } singleton Deck61 { Random random; } singleton Deck62 { Random random; } singleton Deck63 { Random random; } singleton Deck64 { Random random; }
+singleton Deck65 { Random random; } singleton Deck66 { Random random; } singleton Deck67 { Random random; } singleton Deck68 { Random random; } singleton Deck69 { Random random; }
+singleton Deck70 { Random random; } singleton Deck71 { Random random; } singleton Deck72 { Random random; } singleton Deck73 { Random random; } singleton Deck74 { Random random; }
+singleton Deck75 { Random random; } singleton Deck76 { Random random; } singleton Deck77 { Random random; } singleton Deck78 { Random random; } singleton Deck79 { Random random; }
+singleton Deck80 { Random random; } singleton Deck81 { Random random; } singleton Deck82 { Random random; } singleton Deck83 { Random random; } singleton Deck84 { Random random; }
+singleton Deck85 { Random random; } singleton Deck86 { Random random; } singleton Deck87 { Random random; } singleton Deck88 { Random random; } singleton Deck89 { Random random; }
+singleton Deck90 { Random random; } singleton Deck91 { Random random; } singleton Deck92 { Random random; } singleton Deck93 { Random random; } singleton Deck94 { Random random; }
+singleton Deck95 { Random random; } singleton Deck96 { Random random; } singleton Deck97 { Random random; } singleton Deck98 { Random random; } singleton Deck99 { Random random; }
+singleton Deck100 { Random random; } singleton Deck101 { Random random; } singleton Deck102 { Random random; } singleton Deck103 { Random random; } singleton Deck104 { Random random; }
+singleton Deck105 { Random random; } singleton Deck106 { Random random; } singleton Deck107 { Random random; } singleton Deck108 { Random random; } singleton Deck109 { Random random; }
+singleton Deck110 { Random random; } singleton Deck111 { Random random; } singleton Deck112 { Random random; } singleton Deck113 { Random random; } singleton Deck114 { Random random; }
+singleton Deck115 { Random random; } singleton Deck116 { Random random; } singleton Deck117 { Random random; } singleton Deck118 { Random random; } singleton Deck119 { Random random; }
+singleton Deck120 { Random random; } singleton Deck121 { Random random; } singleton Deck122 { Random random; } singleton Deck123 { Random random; } singleton Deck124 { Random random; }
+singleton Deck125 { Random random; } singleton Deck126 { Random random; } singleton Deck127 { Random random; } singleton Deck128 { Random random; } singleton Deck129 { Random random; }
+singleton Deck130 { Random random; } singleton Deck131 { Random random; } singleton Deck132 { Random random; } singleton Deck133 { Random random; } singleton Deck134 { Random random; }
+singleton Deck135 { Random random; } singleton Deck136 { Random random; } singleton Deck137 { Random random; } singleton Deck138 { Random random; } singleton Deck139 { Random random; }
+singleton Deck140 { Random random; } singleton Deck141 { Random random; } singleton Deck142 { Random random; } singleton Deck143 { Random random; } singleton Deck144 { Random random; }
+singleton Deck145 { Random random; } singleton Deck146 { Random random; } singleton Deck147 { Random random; } singleton Deck148 { Random random; } singleton Deck149 { Random random; }
+singleton Deck150 { Random random; } singleton Deck151 { Random random; } singleton Deck152 { Random random; } singleton Deck153 { Random random; } singleton Deck154 { Random random; }
+singleton Deck155 { Random random; } singleton Deck156 { Random random; } singleton Deck157 { Random random; } singleton Deck158 { Random random; } singleton Deck159 { Random random; }
+singleton Deck160 { Random random; } singleton Deck161 { Random random; } singleton Deck162 { Random random; } singleton Deck163 { Random random; } singleton Deck164 { Random random; }
+singleton Deck165 { Random random; } singleton Deck166 { Random random; } singleton Deck167 { Random random; } singleton Deck168 { Random random; } singleton Deck169 { Random random; }
+singleton Deck170 { Random random; } singleton Deck171 { Random random; } singleton Deck172 { Random random; } singleton Deck173 { Random random; } singleton Deck174 { Random random; }
+singleton Deck175 { Random random; } singleton Deck176 { Random random; } singleton Deck177 { Random random; } singleton Deck178 { Random random; } singleton Deck179 { Random random; }
+singleton Deck180 { Random random; } singleton Deck181 { Random random; } singleton Deck182 { Random random; } singleton Deck183 { Random random; } singleton Deck184 { Random random; }
+singleton Deck185 { Random random; } singleton Deck186 { Random random; } singleton Deck187 { Random random; } singleton Deck188 { Random random; } singleton Deck189 { Random random; }
+singleton Deck190 { Random random; } singleton Deck191 { Random random; } singleton Deck192 { Random random; } singleton Deck193 { Random random; } singleton Deck194 { Random random; }
+singleton Deck195 { Random random; } singleton Deck196 { Random random; } singleton Deck197 { Random random; } singleton Deck198 { Random random; } singleton Deck199 { Random random; }
+singleton Deck200 { Random random; } singleton Deck201 { Random random; } singleton Deck202 { Random random; } singleton Deck203 { Random random; } singleton Deck204 { Random random; }
+singleton Deck205 { Random random; } singleton Deck206 { Random random; } singleton Deck207 { Random random; } singleton Deck208 { Random random; } singleton Deck209 { Random random; }
+singleton Deck210 { Random random; } singleton Deck211 { Random random; } singleton Deck212 { Random random; } singleton Deck213 { Random random; } singleton Deck214 { Random random; }
+singleton Deck215 { Random random; } singleton Deck216 { Random random; } singleton Deck217 { Random random; } singleton Deck218 { Random random; } singleton Deck219 { Random random; }
+singleton Deck220 { Random random; } singleton Deck221 { Random random; } singleton Deck222 { Random random; } singleton Deck223 { Random random; } singleton Deck224 { Random random; }
+singleton Deck225 { Random random; } singleton Deck226 { Random random; } singleton Deck227 { Random random; } singleton Deck228 { Random random; } singleton Deck229 { Random random; }
+singleton Deck230 { Random random; } singleton Deck231 { Random random; } singleton Deck232 { Random random; } singleton Deck233 { Random random; } singleton Deck234 { Random random; }
+singleton Deck235 { Random random; } singleton Deck236 { Random random; } singleton Deck237 { Random random; } singleton Deck238 { Random random; } singleton Deck239 { Random random; }
+singleton Deck240 { Random random; } singleton Deck241 { Random random; } singleton Deck242 { Random random; } singleton Deck243 { Random random; } singleton Deck244 { Random random; }
+singleton Deck245 { Random random; } singleton Deck246 { Random random; } singleton Deck247 { Random random; } singleton Deck248 { Random random; } singleton Deck249 { Random random; }
+singleton Deck250 { Random random; } singleton Deck251 { Random random; } singleton Deck252 { Random random; } singleton Deck253 { Random random; } singleton Deck254 { Random random; }
+singleton Deck255 { Random random; } singleton Deck256 { Random random; } singleton Deck257 { Random random; } singleton Deck258 { Random random; } singleton Deck259 { Random random; }
+#endif
+
+component Runner
+{
+    [Position] float2 position;
+    int id;
+    Random random;
+    int rolled;
+    int hits;
+    int ticks;
+    local int shown = 3;
+}
+
+component Health { int value = 100; }
+component Carried { int by; }
+[Sparse] component Marked { int stamp; }
+component Tail { List<int> path; }
+
+singleton Totals
+{
+    int carried;
+    int marked;
+    int runners;
+    int low;
+    int lows;
+}
+
+event(EarlySpawned) Setup(with Main)
+{
+#if HIDDEN
+    var secret = Visibility.CreateGroup(Audience.Only(PlayerID(1)));
+#endif
+    for (var i = 0; i < 12; i++)
+    {
+#if HIDDEN
+        if (i == 7) Spawn(Runner { id = i }, Health, Visibility { group = secret });
+        else
+#endif
+        if (i % 2 == 0) Spawn(Runner { id = i }, Health, Tail);
+        else Spawn(Runner { id = i }, Health);
+    }
+    // The ones 256 before the runners' five, and the last
+    Spawn(Low754 { value = 1754 }); Spawn(Low755 { value = 1755 }); Spawn(Low756 { value = 1756 }); Spawn(Low757 { value = 1757 });
+    Spawn(Low758 { value = 1758 }); Spawn(Low1009 { value = 2009 });
+}
+
+system Run(mut Runner runner)
+{
+    runner.position.x += runner.id;
+    runner.rolled = runner.random.NextInt(1000000);
+    runner.ticks += 1;
+}
+
+system Hurt(mut Health health, Runner runner, Time time)
+{
+    if (time.tick % 4 == runner.id % 4) health.value -= 1;
+}
+
+event(Changed<Health.value> change) Hit(mut Runner runner)
+{
+    runner.hits += change.old - change.value;
+}
+
+// Given at one tick, taken at another: entities move from layout to layout by components of a high number
+system Give(Runner runner, Time time, without Carried)
+{
+    if (time.tick == 5 && runner.id % 2 == 0) this.Add(Carried { by = runner.id });
+}
+
+system Take(Carried carried, Time time)
+{
+    if (time.tick == 40 && carried.by % 4 == 0) this.Remove(Carried);
+}
+
+system Mark(Runner runner, Time time, without Marked)
+{
+    if (time.tick == 6 && runner.id % 3 == 0) this.Add(Marked { stamp = runner.id * 10 });
+}
+
+system Trace(mut Tail tail, Runner runner, with Carried)
+{
+    if (tail.path.count < 20) tail.path.Add(int(runner.position.x));
+}
+
+system Count(mut Totals totals, query (Carried carried) carriers, query (Marked marked) marks, query (with Runner) runners,
+             query (Low754 low) four, query (Low755 low) five, query (Low756 low) six, query (Low757 low) seven, query (Low758 low) eight,
+             query (Low1009 low) last)
+{
+    totals.carried = 0;
+    totals.marked = 0;
+    totals.runners = 0;
+    totals.low = 0;
+    totals.lows = 0;
+    foreach (var row in carriers) totals.carried += 1 + row.carried.by * 100;
+    foreach (var row in marks) totals.marked += 1 + row.marked.stamp * 100;
+    foreach (var row in runners) totals.runners += 1;
+    foreach (var row in four) { totals.low += row.low.value; totals.lows += 1; }
+    foreach (var row in five) { totals.low += row.low.value; totals.lows += 1; }
+    foreach (var row in six) { totals.low += row.low.value; totals.lows += 1; }
+    foreach (var row in seven) { totals.low += row.low.value; totals.lows += 1; }
+    foreach (var row in eight) { totals.low += row.low.value; totals.lows += 1; }
+    foreach (var row in last) { totals.low += row.low.value; totals.lows += 1; }
+}
+
+local singleton Panel { int seen; int ids; int hits; }
+
+view Show(Runner runner, mut Panel panel)
+{
+    panel.seen += runner.shown;
+    panel.ids += runner.id;
+}
+
+local event(Changed<Health.value> change) Flash(mut Panel panel) { panel.hits += 1; }

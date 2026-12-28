@@ -1263,7 +1263,10 @@ namespace PurrNet.Cheetah.CSharp
                     }
                 }
             }
-            string spawnCall = "Spawn(" + string.Join(", ", comps) + ");";
+            // A scene's root can be of a class that extends this one, which only the addon knows: it adds what else that is
+            // to this line (godot/addons/purr/build/purr_build_csharp.gd, with_scene_values)
+            string whole = IdentityTypes().Any(t => !Same(t, spawnedType) && Lineage(t).Any(c => Same(c, spawnedType))) ? $" // @spawn {sceneId} {Qualified(spawnedType)}" : "";
+            string spawnCall = "Spawn(" + string.Join(", ", comps) + ");" + whole;
             Line(depth, usedAfter || spawnParent != null ? $"Entity<{ComponentName(spawnedType)}> {local.Name} = {spawnCall}" : spawnCall);
             if (spawnParent != null)
                 Line(depth, $"{local.Name}.SetParent({spawnParent}, false);");

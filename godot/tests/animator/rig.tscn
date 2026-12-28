@@ -5,6 +5,8 @@
 [ext_resource type="Script" path="res://tests/animator/walker.gd" id="walker"]
 [ext_resource type="Script" path="res://tests/animator/asked.gd" id="asked"]
 [ext_resource type="Script" path="res://tests/animator/grip.gd" id="grip"]
+[ext_resource type="Script" path="res://tests/animator/reacher.gd" id="reacher"]
+[ext_resource type="Script" path="res://tests/animator/planter.gd" id="planter"]
 
 [sub_resource type="Animation" id="raise"]
 resource_name = "Raise"
@@ -84,6 +86,11 @@ states/Walk/position = Vector2(400, 100)
 states/Run/node = SubResource("steps_once")
 states/Run/position = Vector2(600, 100)
 transitions = ["Start", "Walk", SubResource("start")]
+
+[sub_resource type="AnimationNodeStateMachine" id="stand"]
+states/Stand/node = SubResource("steps_once")
+states/Stand/position = Vector2(400, 100)
+transitions = ["Start", "Stand", SubResource("start")]
 
 [node name="World" type="Node3D"]
 
@@ -216,3 +223,97 @@ libraries = { &"": SubResource("steps") }
 tree_root = SubResource("moves")
 anim_player = NodePath("../AnimationPlayer")
 active = false
+
+[node name="Reacher" type="Node3D" parent="." node_paths=PackedStringArray("palm")]
+transform = Transform3D(0, 0, 2, 0, 2, 0, -2, 0, 0, -10, 1, 0)
+script = ExtResource("reacher")
+palm = NodePath("Model/Rig/Palm")
+
+[node name="PurrAnimator" type="Node" parent="Reacher"]
+script = ExtResource("animator")
+
+[node name="AnimationPlayer" type="AnimationPlayer" parent="Reacher"]
+libraries = { &"": SubResource("steps") }
+
+[node name="AnimationTree" type="AnimationTree" parent="Reacher"]
+tree_root = SubResource("stand")
+anim_player = NodePath("../AnimationPlayer")
+active = false
+
+[node name="Model" type="Node3D" parent="Reacher"]
+transform = Transform3D(-0.5, 0, 0, 0, 0.5, 0, 0, 0, -0.5, 0, 0.2, 0.1)
+
+[node name="Rig" type="Skeleton3D" parent="Reacher/Model"]
+bones/0/name = "Hips"
+bones/0/parent = -1
+bones/0/rest = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1, 0)
+bones/1/name = "Spine"
+bones/1/parent = 0
+bones/1/rest = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.2, 0)
+bones/2/name = "Head"
+bones/2/parent = 1
+bones/2/rest = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.5, 0)
+bones/3/name = "LeftUpperArm"
+bones/3/parent = 1
+bones/3/rest = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.2, 0.3, 0)
+bones/4/name = "LeftLowerArm"
+bones/4/parent = 3
+bones/4/rest = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.3, 0, 0)
+bones/5/name = "LeftHand"
+bones/5/parent = 4
+bones/5/rest = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.3, 0, 0)
+bones/6/name = "RightUpperArm"
+bones/6/parent = 1
+bones/6/rest = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.2, 0.3, 0)
+bones/7/name = "RightLowerArm"
+bones/7/parent = 6
+bones/7/rest = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.3, 0, 0)
+bones/8/name = "RightHand"
+bones/8/parent = 7
+bones/8/rest = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.3, 0, 0)
+
+[node name="Palm" type="BoneAttachment3D" parent="Reacher/Model/Rig"]
+bone_name = "RightHand"
+bone_idx = 8
+
+[node name="Planter" type="CharacterBody3D" parent="." node_paths=PackedStringArray("sole")]
+transform = Transform3D(0, 0, 1, 0, 1, 0, -1, 0, 0, -10, 0.01, 10)
+script = ExtResource("planter")
+sole = NodePath("Rig/Sole")
+
+[node name="Shape" type="CollisionShape3D" parent="Planter"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.9, 0)
+shape = SubResource("body")
+
+[node name="PurrAnimator" type="Node" parent="Planter"]
+script = ExtResource("animator")
+
+[node name="AnimationPlayer" type="AnimationPlayer" parent="Planter"]
+libraries = { &"": SubResource("steps") }
+
+[node name="AnimationTree" type="AnimationTree" parent="Planter"]
+tree_root = SubResource("stand")
+anim_player = NodePath("../AnimationPlayer")
+active = false
+
+[node name="Rig" type="Skeleton3D" parent="Planter"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.1, 0)
+bones/0/name = "pelvis"
+bones/0/parent = -1
+bones/0/rest = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1, 0)
+bones/1/name = "thigh.L"
+bones/1/parent = 0
+bones/1/rest = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.1, 0, 0)
+bones/2/name = "shin.L"
+bones/2/parent = 1
+bones/2/rest = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.5, 0)
+bones/3/name = "foot.L"
+bones/3/parent = 2
+bones/3/rest = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.5, 0)
+bones/4/name = "skull"
+bones/4/parent = 0
+bones/4/rest = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.6, 0)
+
+[node name="Sole" type="BoneAttachment3D" parent="Planter/Rig"]
+bone_name = "foot.L"
+bone_idx = 3

@@ -12,13 +12,13 @@ Cheetah supports Unity 2022.3 and newer. Unity 7 is in beta, so support for it i
 :::
 
 :::godot
-You need Godot 4.4 or newer. This guide uses GDScript. For .NET, open
+You need Godot 4.5 or newer. This guide uses GDScript. For .NET, open
 [C# setup](https://github.com/PurrNet/Cheetah-Godot/blob/main/addons/purr/csharp/docs/getting-started.md)
 and [C# tests](https://github.com/PurrNet/Cheetah-Godot/blob/main/addons/purr/csharp/docs/testing.md).
 :::
 
 :::godot-csharp
-You need Godot's .NET build, 4.4 or newer, and the .NET SDK 8.0.400 or newer (10 or newer for Godot 4.8).
+You need Godot's .NET build, 4.5 or newer, and the .NET SDK 8.0.400 or newer (10 or newer for Godot 4.8).
 For GDScript, open
 [GDScript setup](https://github.com/PurrNet/Cheetah-Godot/blob/main/addons/purr/docs/getting-started.md)
 and [GDScript tests](https://github.com/PurrNet/Cheetah-Godot/blob/main/addons/purr/docs/testing.md).
@@ -73,7 +73,8 @@ Keep the project's other dependencies. It installs the newest release. To pin on
 **On first open**, Cheetah writes a language version to `Assets/csc.rsp` and beside each game `.asmdef`
 so Unity can compile generic attributes like `[On<T>]`: `-langversion:11` in Unity 6000.5 and newer, and
 `-langversion:preview` before that, whose compiler has them only as a preview feature. A project that has `preview`
-from an older Unity is moved to `11` when a newer one opens it. If your scripts already use them, the log can repeat
+from an older Unity is moved to `11` when a newer one opens it. If that first open stops on CS0023 errors in
+`com.unity.test-framework`, write `-langversion:11` in `Assets/csc.rsp` yourself and open the project again. If your scripts already use them, the log can repeat
 `CS8652: The feature 'generic attributes' is currently in Preview` and show `Tundra build failed`.
 Unity picks up the new files and recompiles in the same run. Wait for `Tundra build success`.
 Unity 2022.3 does this only in a project that has compiled with Cheetah before. If it stops on CS8652 the first time it
@@ -1021,6 +1022,9 @@ free PurrNet project in a packaged game: [Link your PurrNet project](link-projec
 
 ## Next steps
 
+:::godot godot-csharp
+- [Making your scripts simulated](porting.md): bring a game you already have.
+:::
 :::unity
 - **Existing scripts**: select them in the Project window, then right-click > **PurrNet Cheetah > Make
   Simulated...**. It shows every change before it writes anything, and lists what it left for you

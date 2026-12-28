@@ -37,12 +37,12 @@ for (const system of systems)
     }
 
 // The editor the projects are of, which they share, the oldest Unity the package is for (unity/tests/older.mjs) and
-// the next one, in beta; others when asked
-const oldest = "2022.3.62f3", next = "7000.0.0b2";
+// the long-term release after the projects' own, and the next one, in beta; others when asked
+const oldest = "2022.3.62f3", supported = "6000.3.31f1", next = "7000.0.0b2";
 const projects = ["Identities", "Physics", "Physics2D", "InputActions"];
 const of = projects.map((p) => readFileSync(`unity/${p}/ProjectSettings/ProjectVersion.txt`, "utf8").match(/m_EditorVersion: (\S+)/)[1]);
 if (new Set(of).size !== 1) throw new Error(`the Unity projects are of different editors (${projects.map((p, i) => p + " " + of[i]).join(", ")}): they share one`);
-const editors = (process.env.EDITORS ?? "").trim() ? process.env.EDITORS.trim().split(/\s+/) : [of[0], oldest, next];
+const editors = (process.env.EDITORS ?? "").trim() ? process.env.EDITORS.trim().split(/\s+/) : [of[0], oldest, supported, next];
 // game-ci has images of releases alone: an alpha or a beta is downloaded (.github/unity-editor.sh) and runs in the image
 // of the projects' own editor
 const imageOf = (editor) => /[ab]\d+$/.test(editor) ? of[0] : editor;
@@ -62,10 +62,14 @@ console.log("unity=" + JSON.stringify({ include: unity }));
 console.log("editor=" + imageOf(editors[0]));
 console.log("godot=" + (suites.includes("godot") && systems.includes("windows") ? "yes" : "no"));
 console.log("unreal=" + (suites.includes("unreal") && systems.includes("windows") ? "yes" : "no"));
-// The Windows machines those two run on: how every front end's simulation compares needs what Godot's tests do
+// The Windows machines those two run on: how every front end's simulation compares needs what Godot's tests do. Godot's
+// run in the version the projects are of, the oldest the addon is for (purr.gdextension's compatibility_minimum) and the
+// newest, whose .NET builds are .NET 10's
+const godots = [{ godot: "4.7.2", dotnet: "8.0.x", machines: 3 }, { godot: "4.5.2", dotnet: "8.0.x", machines: 2 }, { godot: "4.8", dotnet: "10.0.x", machines: 2 }];
 const frontends = [];
 if (systems.includes("windows") && suites.includes("godot"))
-    frontends.push({ part: "conformance" }, ...[1, 2, 3].map((shard) => ({ part: "godot", shard, shards: 3 })));
+    frontends.push({ part: "conformance", godot: godots[0].godot, dotnet: godots[0].dotnet }, ...godots.flatMap(({ godot, dotnet, machines }) =>
+        Array.from({ length: machines }, (_, i) => ({ part: "godot", godot, dotnet, shard: i + 1, shards: machines }))));
 if (systems.includes("windows") && suites.includes("unreal")) frontends.push(...[1, 2, 3].map((shard) => ({ part: "unreal", shard, shards: 3 })));
 console.log("frontends=" + JSON.stringify({ include: frontends }));
 console.log("unreal_editor=" + (suites.includes("unreal-editor") ? "yes" : "no"));

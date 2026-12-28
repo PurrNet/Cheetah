@@ -23,7 +23,7 @@ import { optionText } from "./lower/loads.js";
 import { pathKey, PurrFailed, type Read, reads, runPurr, saidAt, shown, type Said } from "./output.js";
 import { PROFILED, PROFILER, PROFILER_PAGE, PROFILER_PLACES, profilerPage, profilerPlaces } from "./profiler.js";
 import { SCHEDULE, schedulePage, scheduleRefused, threadHints } from "./schedule.js";
-import { settingOrigins, simulationSettings } from "./settings.js";
+import { isRange, PREDICTIONS, settingOrigins, simulationSettings } from "./settings.js";
 import { prepareShared, sharedFile, type Shared } from "./shared.js";
 import { findPurr, webCommandError } from "./toolchain.js";
 
@@ -57,6 +57,17 @@ export interface PurrOptions {
     readonly timeout?: number;
     /** Seconds of collider history for lag compensation. `0` turns it off. */
     readonly maxRewind?: number;
+    /**
+     * How clients keep up. `"rollback"` guesses other players' inputs and runs ticks again when a guess was wrong,
+     * `"delay"` never guesses and delays input until it reaches the host in time, and `"owned"` predicts what this
+     * player owns (and its children) and shows everything else from the host's confirmed ticks. Default: `"rollback"`.
+     */
+    readonly prediction?: "rollback" | "delay" | "owned";
+    /**
+     * With `prediction: "rollback"`, how far from this player's entities a client predicts, in world units. Entities
+     * farther away show their last confirmed state. Default: everything is predicted.
+     */
+    readonly predictionRange?: number;
     /** Move the match to another player when the host leaves. Needs PurrLay or a relay, and can't be used with hidden state. */
     readonly hostMigration?: boolean;
     /** Give an entity's owner to its children too, and take it from them with it. `false` leaves each child's its own. Default: true. */
@@ -69,7 +80,7 @@ export interface PurrOptions {
 }
 
 const MODES = ["debug", "release", "distribution"] as const;
-const OPTIONS = ["out", "mode", "purr", "title", "tickRate", "maxPlayers", "timeout", "maxRewind", "hostMigration", "propagateOwnership", "authenticator"];
+const OPTIONS = ["out", "mode", "purr", "title", "tickRate", "maxPlayers", "timeout", "maxRewind", "prediction", "predictionRange", "hostMigration", "propagateOwnership", "authenticator"];
 
 // The dev server's page hears its game's program fail (@purrnet/cheetah's `purr:failure` event, PWB0005) and says
 // so to the server, which puts it in the terminal and the overlay, as a build's error is; and receives `purr:reload`
@@ -777,6 +788,12 @@ function check(options: PurrOptions): void {
     }
     if (options.maxRewind !== undefined && (typeof options.maxRewind !== "number" || !Number.isFinite(options.maxRewind) || options.maxRewind < 0)) {
         throw new Error(prefixed(`purr({ maxRewind }) must be a number of seconds of at least 0, not ${JSON.stringify(options.maxRewind)}`));
+    }
+    if (options.prediction !== undefined && !PREDICTIONS.includes(options.prediction)) {
+        throw new Error(prefixed(`purr({ prediction }) must be "rollback", "delay" or "owned", not ${JSON.stringify(options.prediction)}`));
+    }
+    if (options.predictionRange !== undefined && !isRange(options.predictionRange)) {
+        throw new Error(prefixed(`purr({ predictionRange }) must be a number above 0, in world units, not ${JSON.stringify(options.predictionRange)}`));
     }
     if (options.hostMigration !== undefined && typeof options.hostMigration !== "boolean") {
         throw new Error(prefixed(`purr({ hostMigration }) must be true or false, not ${JSON.stringify(options.hostMigration)}`));

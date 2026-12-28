@@ -309,7 +309,7 @@ godot --headless --path . --quit-after 60
 
 The last command plays the main scene for 60 frames. The first build waits for `purr` to download.
 
-If Godot 4.7.2 on Windows exits with `0xC0000005` (sometimes reported as 139) on import, build or
+If Godot on Windows (seen with 4.5 and 4.7) exits with `0xC0000005` (sometimes reported as 139) on import, build or
 test, check for scripts that reference each other's types. Godot can crash while unloading scripts
 even when the build log shows only the banner or the import log ends with a completed step.
 For example, a climber may export
@@ -1701,6 +1701,20 @@ compiles, then Play starts, and it keeps moving for as long as you're playing op
 
 If you can't see the button in Unity 6000.3 or newer, right-click the main toolbar and turn on **Cheetah > Play
 Optimized**.
+:::
+
+:::godot godot-csharp
+## Go on where you stopped
+
+Play starts the match from its start. While you tune one place in the game, turn on **Project Settings > Cheetah >
+Debug > Resume Match**: the next Play goes on from where you stopped the last one, with your code as it is now. The game saves
+its match once a second, so up to a second of it can be missing.
+
+- It starts from the start once you change a scene or a value set in one, and says so in the editor.
+- To start over yourself, choose **Project > Tools > Cheetah: Discard Saved Match**.
+- Only a match of this machine's own is kept, not one that others could join: set **Hosting Mode** to **Single Player**
+  while you use it.
+- If the match starts from a menu, it goes on once you start it there.
 :::
 
 :::unreal

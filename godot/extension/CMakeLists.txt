@@ -23,6 +23,7 @@ else()
         "${PROJECT_SOURCE_DIR}/platform/src/embed_view.c")
     set(purr_godot_prefix "")
     if(PURR_ANDROID)
+        set(purr_godot_prefix "lib") # Android has an app's lib*.so alone, so Godot's export refuses another name
         set(_purr_abi "${PURR_ANDROID_ABI}")
         if(NOT _purr_abi AND DEFINED ANDROID_ABI)
             set(_purr_abi "${ANDROID_ABI}")

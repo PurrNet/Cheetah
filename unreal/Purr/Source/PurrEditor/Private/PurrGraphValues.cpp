@@ -135,9 +135,16 @@ FString FPurrGraphWriter::TypeName(const FEdGraphPinType& Type)
 	}
 	else if (Kind == S::PC_Object || Kind == S::PC_Class)
 	{
-		// What a node of Unreal's calls an Actor is one of the match's here
-		const UClass* Class = Of == AActor::StaticClass() ? ASimulatedActor::StaticClass() : Cast<UClass>(Of);
-		if (Purr::IsSimulated(Class))
+		const UClass* Class = Cast<UClass>(Of);
+		if (Kind == S::PC_Class && Class == AActor::StaticClass())
+		{
+			Class = ASimulatedActor::StaticClass(); // The match makes no others
+		}
+		if (Class && Kind == S::PC_Object && Class->IsChildOf(AActor::StaticClass()) && !Purr::IsSimulated(Class))
+		{
+			Is = TEXT("AActor*"); // All the match has of any whose class isn't simulated (compiler/unreal/plain.inc)
+		}
+		else if (Purr::IsSimulated(Class))
 		{
 			const FString Name = Purr::CodeName(*const_cast<UClass*>(Class)->GetAuthoritativeClass());
 			Is = Kind == S::PC_Object ? Name + TEXT("*") : TEXT("TSubclassOf<") + Name + TEXT(">");
@@ -177,14 +184,6 @@ FString FPurrGraphWriter::TypeName(const FEdGraphPinType& Type)
 		return TEXT("TSet<") + Is + TEXT(">");
 	}
 	return Type.IsArray() ? TEXT("TArray<") + Is + TEXT(">") : Is;
-}
-
-// The type of what's kept in the match by a name of the project's own: a variable of the type Actor is this machine's, which may be
-// any Actor of Unreal's
-FString FPurrGraphWriter::FieldType(const FEdGraphPinType& Type)
-{
-	const UClass* Any = AActor::StaticClass();
-	return Type.PinSubCategoryObject == Any || Type.PinValueType.TerminalSubCategoryObject == Any ? FString() : TypeName(Type);
 }
 
 // What another Blueprint's name stands for has to be written too
@@ -487,11 +486,7 @@ FString FPurrGraphWriter::Variable(const UEdGraphNode* Node)
 		{
 			return Fail(Node, FString::Printf(TEXT("%s is Transient, so it's this machine's and the match has none of it. For one the match keeps, untick Transient in its Details, under Advanced."), *Is->GetVarNameString()));
 		}
-		if (Var.VarType.PinSubCategoryObject == AActor::StaticClass() || Var.VarType.PinValueType.TerminalSubCategoryObject == AActor::StaticClass())
-		{
-			return Fail(Node, FString::Printf(TEXT("%s is of the type Actor, which may be any of Unreal's, so the match has none of it. Choose Simulated Actor as its type, or the class of the Actors it has."), *Is->GetVarNameString()));
-		}
-		if (FieldType(Var.VarType).IsEmpty() && !IsAction(Var.VarType))
+		if (TypeName(Var.VarType).IsEmpty() && !IsAction(Var.VarType))
 		{
 			return Fail(Node, FString::Printf(TEXT("%s is of a type only Unreal has, so the match has none of it. Read it in Event Tick or an event of this machine's%s."), *Is->GetVarNameString(), bAsset ? TEXT(", from the same asset") : TEXT("")));
 		}

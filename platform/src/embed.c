@@ -32,9 +32,6 @@
 #if !defined(__wasm__)
 // Loading the game's libraries as purr run's host does, on this host's state
 #include "reload_library.inc"
-#if !defined(_WIN32)
-#include <dirent.h>
-#endif
 #endif
 
 struct purr_embed {
@@ -1108,42 +1105,6 @@ static void embed_options(const purr_embed_desc *desc)
 }
 
 #if !defined(__wasm__)
-// The highest n of a file `<prefix><n><suffix>` in `dir`, or 0 for none.
-static uint32_t newest(const char *dir, const char *prefix, const char *suffix)
-{
-    uint32_t most = 0;
-    const size_t prefix_size = strlen(prefix), suffix_size = strlen(suffix);
-#ifdef _WIN32
-    char pattern[4096];
-    snprintf(pattern, sizeof pattern, "%s/%s*", dir, prefix);
-    WIN32_FIND_DATAA found;
-    const HANDLE find = FindFirstFileA(pattern, &found);
-    if (find == INVALID_HANDLE_VALUE) return 0;
-    do {
-        const char *name = found.cFileName;
-#else
-    DIR *d = opendir(dir);
-    if (!d) return 0;
-    for (const struct dirent *entry; (entry = readdir(d)) != NULL;) {
-        const char *name = entry->d_name;
-#endif
-        const size_t size = strlen(name);
-        if (size <= prefix_size + suffix_size || strncmp(name, prefix, prefix_size) != 0
-            || strcmp(name + size - suffix_size, suffix) != 0) continue;
-        uint64_t n = 0;
-        size_t i = prefix_size;
-        for (; i < size - suffix_size && name[i] >= '0' && name[i] <= '9' && n <= UINT32_MAX; i++) n = n * 10u + (uint64_t)(name[i] - '0');
-        if (i == size - suffix_size && n > most && n <= UINT32_MAX) most = (uint32_t)n;
-#ifdef _WIN32
-    } while (FindNextFileA(find, &found));
-    FindClose(find);
-#else
-    }
-    closedir(d);
-#endif
-    return most;
-}
-
 static bool same_bytes(const char *a, const char *b)
 {
     FILE *one = fopen(a, "rb" PURR_OWN_FILE), *two = fopen(b, "rb" PURR_OWN_FILE);
@@ -1157,11 +1118,6 @@ static bool same_bytes(const char *a, const char *b)
     if (one) fclose(one);
     if (two) fclose(two);
     return same;
-}
-
-static uint32_t newest_build(void)
-{
-    return newest(reload.dir, "game-", LIBRARY_SUFFIX);
 }
 
 // The newest build purr made in `dir`, as reload.c loads one, with its pack: NULL after saying why, with what the

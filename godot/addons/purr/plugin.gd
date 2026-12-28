@@ -6,15 +6,23 @@ extends EditorPlugin
 
 const SETTING := "cheetah/purr_path"
 const CS_SETTING := "cheetah/purr_cs_path"
+const PortWindow = preload("res://addons/purr/build/purr_port_window.gd")
+const PortMenu = preload("res://addons/purr/build/purr_port_menu.gd")
+const OLDEST := 0x040500   # The Godot the addon needs, as purr.gdextension's compatibility_minimum
 
 var _dock: PurrDock
 var _schedule: PurrScheduleWindow
+var _port: PortWindow
+var _port_menus: Array[EditorContextMenuPlugin] = []
 var _tints := PurrLineTints.new()
 var _checking := false
 var _edits: RefCounted   # the host's edits in every editor of its match
 
 
 func _enter_tree() -> void:
+	if Engine.get_version_info().hex < OLDEST:   # Most of the addon's scripts don't compile there
+		push_error("Purr: Cheetah needs Godot 4.5 or newer, and this is Godot %s. Open the project in a newer Godot." % Engine.get_version_info().string)
+		return
 	var copies: String = load(PurrBuild.RUNNER).other_copies()
 	if copies != "":
 		push_error(copies)
@@ -105,6 +113,11 @@ func _enter_tree() -> void:
 		ProjectSettings.set_setting(PurrRunner.DESYNC_CHECK_SETTING, false)
 	ProjectSettings.set_initial_value(PurrRunner.DESYNC_CHECK_SETTING, false)
 	ProjectSettings.add_property_info({"name": PurrRunner.DESYNC_CHECK_SETTING, "type": TYPE_BOOL})
+	if not ProjectSettings.has_setting(Resume.SETTING):
+		ProjectSettings.set_setting(Resume.SETTING, false)
+	ProjectSettings.set_initial_value(Resume.SETTING, false)
+	ProjectSettings.set_as_basic(Resume.SETTING, true)
+	ProjectSettings.add_property_info({"name": Resume.SETTING, "type": TYPE_BOOL})
 	if not ProjectSettings.has_setting("autoload/" + PurrBuild.AUTOLOAD):
 		add_autoload_singleton(PurrBuild.AUTOLOAD, PurrBuild.RUNNER)
 	_dock = PurrDock.new()
@@ -113,9 +126,19 @@ func _enter_tree() -> void:
 	add_tool_menu_item("Cheetah: Build", _build_now)
 	add_tool_menu_item("Cheetah: Check", _check_now)
 	add_tool_menu_item("Cheetah: Build Dedicated Server...", _build_server)
+	add_tool_menu_item("Cheetah: Discard Saved Match", _discard_saved_match)
 	_schedule = PurrScheduleWindow.new()
 	EditorInterface.get_base_control().add_child(_schedule)
 	add_tool_menu_item("Cheetah: Schedule...", _schedule.open)
+	_port = PortWindow.new()
+	_port.written.connect(_ported)
+	EditorInterface.get_base_control().add_child(_port)
+	add_tool_menu_item("Cheetah: Make Simulated...", _make_selected_simulated)
+	for slot: EditorContextMenuPlugin.ContextMenuSlot in [EditorContextMenuPlugin.CONTEXT_SLOT_FILESYSTEM, EditorContextMenuPlugin.CONTEXT_SLOT_SCRIPT_EDITOR]:
+		var menu := PortMenu.new()
+		menu.ask = _make_simulated
+		_port_menus.append(menu)
+		add_context_menu_plugin(slot, menu)
 	resource_saved.connect(_saved)
 	_actions = _input_map()
 	ProjectSettings.settings_changed.connect(_settings_changed)
@@ -162,6 +185,9 @@ var _scanning: PurrBuild.Shared._Watch
 
 # The addon's own purr on its way, and any background save/hot-reload build: polled without blocking the editor thread
 func _process(_delta: float) -> void:
+	if _edits == null:   # A Godot too old
+		set_process(false)
+		return
 	_edits.poll()
 	if not _settled and not _settle():
 		return
@@ -230,6 +256,8 @@ func _settle() -> bool:
 
 
 func _exit_tree() -> void:
+	if _edits == null:   # A Godot too old
+		return
 	if _scan_task >= 0:
 		WorkerThreadPool.wait_for_task_completion(_scan_task)
 		_scan_task = -1
@@ -250,7 +278,15 @@ func _exit_tree() -> void:
 	remove_tool_menu_item("Cheetah: Build")
 	remove_tool_menu_item("Cheetah: Check")
 	remove_tool_menu_item("Cheetah: Build Dedicated Server...")
+	remove_tool_menu_item("Cheetah: Discard Saved Match")
 	remove_tool_menu_item("Cheetah: Schedule...")
+	remove_tool_menu_item("Cheetah: Make Simulated...")
+	for menu in _port_menus:
+		remove_context_menu_plugin(menu)
+	_port_menus.clear()
+	if _port:
+		_port.queue_free()
+		_port = null
 	if _schedule:
 		_schedule.queue_free()
 		_schedule = null
@@ -267,6 +303,8 @@ func _disable_plugin() -> void:
 
 ## Before Play: the game is built, or Play doesn't start and the dock says why
 func _build() -> bool:
+	if _edits == null:   # A Godot too old
+		return false
 	# `godot --headless --build-solutions`: no panel to show a problem in and no Play to start later, so the build
 	# waits for the addon's purr where it's on its way and says each problem on the console, or Godot says only that
 	# "an EditorPlugin build callback failed"
@@ -282,13 +320,23 @@ func _build() -> bool:
 		_libraries = build.shared.watch
 		if built:
 			_built(build)   # a headless editor's Play too: its games take the host's edits
-		return built and _build_local_server()
+		built = built and _build_local_server()
+		if built:
+			Resume.before_play()
+		return built
 	_play_when_fetched = false
 	var ok := _run(true) and _build_local_server()
 	# The addon's own purr on its way: no error; the main scene plays when it's here (Godot doesn't say
 	# which Play was pressed)
 	_play_when_fetched = not ok and _last_waiting
+	if ok:
+		Resume.before_play()
 	return ok
+
+
+# Project > Tools > Cheetah: Discard Saved Match: the next Play starts from the beginning (purr_resume.gd)
+func _discard_saved_match() -> void:
+	Resume.forget()
 
 
 # The dedicated server Play runs on this computer (purr_local_server.gd), of the game as it was just built. True where the
@@ -307,6 +355,7 @@ func _runs_server() -> bool:
 	return not PurrExport.runners(&"godot_network", false) and PurrStarts.runs_server(PurrExport.runners_mode())
 
 
+const Resume := preload("res://addons/purr/build/purr_resume.gd")
 const LocalServer := preload("res://addons/purr/build/purr_local_server.gd")
 var _server_program := ""   # The one a save builds while the game plays
 
@@ -319,6 +368,43 @@ func _build_now() -> void:
 
 func _check_now() -> void:
 	_run(false)
+
+
+# Project > Tools > Cheetah: Make Simulated...: the scripts and folders selected in the FileSystem dock, or the open script
+func _make_selected_simulated() -> void:
+	var paths := PackedStringArray()
+	for path in EditorInterface.get_selected_paths():
+		if path.get_extension() in ["gd", "cs"]:
+			paths.append(path)
+	var open := EditorInterface.get_script_editor().get_current_script()
+	if paths.is_empty() and open != null:
+		paths.append(open.resource_path)
+	_make_simulated(paths)
+
+
+func _make_simulated(paths: PackedStringArray) -> void:
+	var unsaved := _tints.unsaved()
+	if not unsaved.is_empty():   # What is on the disk is what is ported and written
+		EditorInterface.get_editor_toaster().push_toast("Save your scripts first (File > Save All in the script editor): %s" % ", ".join(unsaved),
+			EditorToaster.SEVERITY_WARNING)
+		return
+	_port.open(paths)
+
+
+# Make Simulated wrote these: the editor goes on with them as they are now, and they're checked as saved scripts are
+func _ported(paths: PackedStringArray) -> void:
+	for path in paths:
+		var script := load(path) as GDScript
+		if script != null:
+			script.source_code = FileAccess.get_file_as_string(path)
+	for path in paths:
+		_tints.reread(path)
+		EditorInterface.get_resource_filesystem().update_file(path)
+	for path in paths:
+		var script := load(path) as GDScript
+		if script != null:
+			script.reload(true)
+	_run_async(false)
 
 
 # A dedicated server of the match, built by purr alone, where the developer picks

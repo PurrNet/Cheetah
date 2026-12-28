@@ -289,6 +289,43 @@ public class Recoil : SimulatedIdentity
 - **`animator.GetBoneTransform(...)`** is for reading. In the tick you move a bone, it has the animation's place until the
   physics step has run. A field has yours at once.
 
+## Reach for a place
+
+A hand that holds a ledge, a foot that stays on a step, a head that follows a player: give the `PurrAnimator` a place in
+the world, and it turns the bones to get there. The match and every player's screen have the hand in the same place, and so
+does a hitbox on it.
+
+```csharp
+using UnityEngine;
+using PurrNet.Cheetah;
+
+public class Climber : SimulatedIdentity
+{
+    public Vector3 ledge, elbow, watched;
+
+    [Simulate]
+    void Hold(PurrAnimator anim)
+    {
+        anim.SetIKPosition(AvatarIKGoal.RightHand, ledge);
+        anim.SetIKPositionWeight(AvatarIKGoal.RightHand, 1f);
+        anim.SetIKHintPosition(AvatarIKHint.RightElbow, elbow);   // where the elbow points
+        anim.SetIKHintPositionWeight(AvatarIKHint.RightElbow, 1f);
+        anim.SetLookAtPosition(watched);
+        anim.SetLookAtWeight(1f);
+    }
+}
+```
+
+- **Set it every tick.** A tick with no goal has the animation's pose again.
+- **The weight** is how far the bone goes, from `0`, where the animation has it, to `1`. It starts at `0`, so a place with no
+  weight does nothing. Move it over a few ticks to ease in and out.
+- **Move first, then reach.** In a character that moves in the same method, set the place after the move.
+- **Too far away**, the arm or leg is straight and points there.
+
+- `SetIKRotation` and `SetIKRotationWeight` turn the hand or foot itself.
+- On a Generic rig, name the bone by its path: `anim.SetIKPosition("Hips/LeftUpperLeg/LeftLowerLeg/LeftFoot", place)`.
+- For only this machine's screen, make the same calls in a `[View]` method. They hold for one frame.
+
 ## Bones and time
 
 - **Bones**: the bones of the model are placed from the match's pose every frame, so what a player sees is what the
